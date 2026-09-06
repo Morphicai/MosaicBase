@@ -227,27 +227,43 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
 <div class="flow">
   <div class="fstep"><b>打开权限分配弹窗</b></div>
   <div class="farr">▼</div>
-  <div class="fstep"><b>看到一份钥匙清单</b><span>每把钥匙下面写着「可进入：分类管理、全部文章…」</span></div>
+  <div class="fstep"><b>看到一份清单，一行一类东西</b><span>每行下面写着「可进入：分类管理、全部文章…」</span></div>
   <div class="farr">▼</div>
-  <div class="fstep"><b>勾选需要的钥匙</b><span>可以搜权限码，也可以搜页面名</span></div>
+  <div class="fstep"><b>每行选一档</b><span>不给 / 只读 / 读写</span></div>
   <div class="farr">▼</div>
   <div class="fstep ok"><b>确定保存</b></div>
   <div class="farr"><i>该角色下的人</i>▼</div>
   <div class="fstep ok"><b>重新登录后生效</b><span>菜单自动出现对应的页面</span></div>
 </div>
 
+<h3>三档分别是什么意思</h3>
+<table>
+<thead><tr><th>档位</th><th>他能做什么</th><th>什么时候选</th></tr></thead>
+<tbody>
+<tr><td><strong>不给</strong></td><td>菜单里看不到这些页面，直接输网址也进不去</td><td>与他工作无关的东西</td></tr>
+<tr><td><strong>只读</strong></td><td>能进页面、能看列表和详情；<strong>按保存或删除会被拒</strong></td><td>需要了解情况但不该动手的人：查数据、做报表、外部协作方</td></tr>
+<tr><td><strong>读写</strong></td><td>这一类东西都能改、能删</td><td>真正负责这块业务的人</td></tr>
+</tbody>
+</table>
+
 <div class="note g">
   <span class="lbl">这里的关键改进</span>
-  <p>清单上每一条都直接告诉你<strong>「勾上它，他能进哪些页面」</strong>。
-  你不需要知道技术细节，只要确认这些页面是不是他该看的。</p>
+  <p>清单上每一行都直接告诉你<strong>「给了它，他能进哪些页面」</strong>。
+  你不需要知道技术细节，只要确认这些页面是不是他该看的、该不该让他改。</p>
 </div>
 
-<h3>清单上你会看到的两个标记</h3>
+<div class="note w">
+  <span class="lbl">看到「另有 N 个码将原样保留」的提示时</span>
+  <p>那是一些<strong>没有界面、只管后台接口</strong>的权限（比如权限管理本身）。
+  保存不会动它们，<strong>你也不用管</strong>。要清理请先找工程师确认——
+  它们看起来没用，删掉却可能让某个接口对所有人失效。</p>
+</div>
+
+<h3>清单上的标记</h3>
 <table>
 <thead><tr><th>标记</th><th>含义</th><th>怎么处理</th></tr></thead>
 <tbody>
-<tr><td><span class="s s-plan">子应用</span></td><td>这是外挂的独立业务模块（如合伙人服务），不是主系统自带的</td><td>正常勾选即可</td></tr>
-<tr><td><span class="s s-no">未对应任何页面</span></td><td>这把钥匙开不了任何门。要么它管的是后台接口没有界面，要么是历史遗留没清理</td><td>先问工程师，确认后可以取消勾选</td></tr>
+<tr><td><span class="s s-plan">子应用</span></td><td>这是外挂的独立业务模块（如合伙人服务），不是主系统自带的</td><td>正常授权即可</td></tr>
 </tbody>
 </table>
 </section>

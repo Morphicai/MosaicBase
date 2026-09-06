@@ -112,6 +112,8 @@ td code{font-size:12px}
 .layer .body{flex:1;min-width:0}
 .layer .t{font-weight:650;font-size:14.5px;margin-bottom:2px}
 .layer .d{font-size:13px;color:var(--ink-2)}
+.layer.done{border-color:var(--accent);background:var(--accent-bg)}
+.layer.done .tag{background:var(--accent);color:var(--bg)}
 .arrow{text-align:center;color:var(--ink-3);font-size:15px;line-height:1;margin:-2px 0}
 
 /* ── perspective cards ── */
@@ -142,7 +144,7 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
     <span class="pill on">目标模型已定稿</span>
     <span class="pill on">一期 核心包 · 已完成</span>
     <span class="pill on">二期 菜单 requires · 已完成</span>
-    <span class="pill off">三期 三段码迁移 · 未开始</span>
+    <span class="pill on">三期 三段码迁移 · 已完成</span>
   </div>
 
   <nav class="toc">
@@ -186,6 +188,9 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
   <span class="s s-now">已实现</span> 的是当前代码的真实状态，
   <span class="s s-plan">目标</span> 的尚未开始，
   <span class="s s-bug">缺陷</span> 的是已验证存在的问题。不要把目标当现状读。</p>
+  <p><b>2026-09-06 起</b>：三段码迁移已落地。第 2 节「现状」记的是<b>迁移前</b>的
+  事实，保留是因为后面的设计推导全部建立在那些事实上；读的时候注意它描述的是历史，
+  不是今天。按钮级权限与数据范围仍未开始。</p>
 </div>
 </section>
 
@@ -312,7 +317,7 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
   <div class="legend">
     <div class="a"><b>namespace</b>归属。一个服务只能声明自己命名空间下的码</div>
     <div class="b"><b>resource</b>对什么。同一服务的不同资源可区分</div>
-    <div class="c"><b>action</b>做什么。当前完全缺失的维度</div>
+    <div class="c"><b>action</b>做什么。目前只有 <code>read</code> / <code>write</code> 两个值</div>
   </div>
 </div>
 
@@ -479,7 +484,7 @@ scope（挂在角色上，跟着 introspect 下发），子服务负责<em>翻�
 <thead><tr><th>状态</th><th>写法</th><th>语义</th></tr></thead>
 <tbody>
 <tr><td>公开</td><td><code>public: true</code></td><td>登录即可见，不看任何码（工作台、使用说明、个人中心）</td></tr>
-<tr><td>需要权限</td><td><code>requires: ['ContentManagement']</code></td><td><strong>任一命中</strong>即可见</td></tr>
+<tr><td>需要权限</td><td><code>requires: ['platform:content:read']</code></td><td><strong>任一命中</strong>即可见。声明侧必须是<strong>具体码</strong>，不写通配</td></tr>
 <tr><td>容器</td><td>不写 <code>requires</code>，只有 <code>children</code></td><td>可见性由子节点决定；子节点全被挡掉则自己消失</td></tr>
 </tbody>
 </table>
@@ -807,26 +812,39 @@ op_sys_role_menu                     角色↔码 · 已有，语义不变
   但仍需完整对照表 + 回滚脚本，且迁移后要逐个角色实际登录验证菜单与接口。</p>
 </div>
 <h4>重命名只改名，不改语义</h4>
-<p>一个码原先能做什么，迁完还是能做什么（<code>PermUsers</code> →
-<code>platform:user:manage</code>，而不是趁机拆成 read/write）。
-<strong>拆分动作粒度是独立决策</strong>，等出现真实的"只读角色"需求时按资源逐个拆——
-把重命名和语义变更混在一次做，出问题时分不清是哪一类原因。</p>
+<p>一个码原先能做什么，迁完还是能做什么。
+<strong>拆分动作粒度是独立决策</strong>，把重命名和语义变更混在一次做，
+出问题时分不清是哪一类原因。</p>
+
+<div class="note g">
+  <span class="lbl">实际执行（2026-09-06）：声明侧当场拆，授权侧保持不变</span>
+  <p>原计划是先统一迁成 <code>platform:user:manage</code>，等有需求再拆 read/write。
+  实际做法调整为：<b>接口声明侧直接按读写落位</b>（类上标
+  <code>@PermResource("platform:content")</code>，动作由守卫按 HTTP 方法推导），
+  <b>而角色持有的码一律迁成通配</b> <code>platform:content:*</code>。</p>
+  <p>这样既没有改变任何角色的实际能力（通配覆盖读写两个动作），又让"只读"
+  从这一刻起就是<b>配得出来的</b>——而不是需要再排一期。判据仍然成立：
+  迁移前后各角色可访问的端点集合逐条比对，必须完全一致。</p>
+  <p>代价是<b>声明侧的正确性依赖 HTTP 方法与语义一致</b>：一个用 GET 做删除的接口
+  会被推导成 <code>:read</code>，只读角色就能删数据。迁移时逐条核对过
+  （方法级 <code>@Perm</code> 可覆盖推导），但这是需要长期守住的一条约定。</p>
+</div>
 
 <h3>四期</h3>
 <div class="layers">
-  <div class="layer">
-    <span class="tag">第一期</span>
+  <div class="layer done">
+    <span class="tag">第一期 · 已完成</span>
     <div class="body">
       <div class="t"><code>@optimus/permission</code> 纯核心</div>
       <div class="d">parse / matches / evaluate / definePermissions + 单测。<strong>零风险，不接线</strong>，不影响任何运行中的代码</div>
     </div>
   </div>
   <div class="arrow">↓</div>
-  <div class="layer">
-    <span class="tag">第二期</span>
+  <div class="layer done">
+    <span class="tag">第二期 · 已完成</span>
     <div class="body">
-      <div class="t">40 个码一次性迁到三段式</div>
-      <div class="d">纯重命名，不改语义。三处原子切换：<code>@Perm</code> 声明 / <code>SYSTEM_ROUTES</code> 的 <code>code</code> / <code>op_sys_role_menu</code> 数据。<strong>排在建字典之前</strong>——否则字典一出生就装着一批要改的码</div>
+      <div class="t">存量码一次性迁到三段式</div>
+      <div class="d">三处原子切换：<code>@Perm</code> / <code>@PermResource</code> 声明、<code>SYSTEM_ROUTES</code> 的 <code>requires</code>、<code>op_sys_role_menu</code> 数据。<strong>排在建字典之前</strong>——否则字典一出生就装着一批要改的码。<br><b>已完成</b>：判定收敛到 <code>@optimus/permission</code>（前端菜单/路由、平台守卫、子服务守卫、server-sdk 同一份实现）；授权界面改为按资源三档；CI 加了形态检查与角色可达端点基线</div>
     </div>
   </div>
   <div class="arrow">↓</div>
