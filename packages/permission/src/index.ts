@@ -432,3 +432,50 @@ export function defineCatalog<N extends string, C extends PermissionCatalog>(
         Object.assign({}, defined, { $catalog: catalog }),
     ) as unknown as DefinedCatalog<N, C>;
 }
+
+// ─────────────────────── 授予的授予（不可传递的能力） ───────────────────────
+
+/**
+ * 「能配权限」这件事本身不可由非超管传递出去。
+ *
+ * 没有这条,自我排除(不能改自己所属角色的权限)就是空的:我给同事配上
+ * `platform:permission:write`,再请他来改我的角色——他不属于我的角色,
+ * 自我排除拦不住他。
+ *
+ * 清单**写死在这里**,不做成配置项:变更频率极低,而「能改这份清单的人」
+ * 本身就是一个新的提权入口。放在权限包里是为了让 api 与 ui 读同一份——
+ * 两份清单不同步时,界面看着拦住了,接口没拦。
+ */
+export const PRIVILEGED_CAPABILITY_CODES = [
+    "platform:permission:write",
+    "platform:role:write",
+] as const;
+
+/**
+ * 授予的范围是否宽到命名空间级(或全局)。
+ *
+ * `*` 与 `ns:*` / `ns:*:*` 算;`ns:res:*` **不算**——
+ * 「这个资源整个给他」是真实且常用的授权意图,不构成提权。
+ */
+export function isNamespaceWideGrant(code: unknown): boolean {
+    if (!validateGrant(code)) return false;
+    if (code === WILDCARD) return true;
+    const parts = (code as string).split(":");
+    return parts.length < 3 || parts[1] === WILDCARD;
+}
+
+/**
+ * 这个码是否覆盖了某个不可传递的能力。
+ *
+ * **参数顺序容易搞反**:待授予的码放在 `matches` 的**持有侧**,问的是
+ * 「它能覆盖到这个能力吗」。写反了就退化成「只拦精确等于清单里那几个串的码」,
+ * `platform:permission:*` 会直接漏过去。
+ */
+export function grantsPrivilegedCapability(code: unknown): boolean {
+    return PRIVILEGED_CAPABILITY_CODES.some((cap) => matches(code, cap));
+}
+
+/** 非超管不得授予的码：范围宽到命名空间级，或覆盖了不可传递的能力 */
+export function isNonDelegatable(code: unknown): boolean {
+    return isNamespaceWideGrant(code) || grantsPrivilegedCapability(code);
+}

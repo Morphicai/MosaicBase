@@ -1,4 +1,4 @@
-import { Injectable, Inject } from "@nestjs/common";
+import { Injectable, Inject, ForbiddenException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, Like, getManager, getConnection, In } from "typeorm";
@@ -344,12 +344,19 @@ export class UserService {
     }
 
     /** 更新用户信息 */
-    async update(dto: UpdateUserDto): Promise<ResultData> {
+    async update(dto: UpdateUserDto, actor: UserEntity): Promise<ResultData> {
         const existing = await this.findOneById(dto.id);
         if (!existing) return ResultData.fail(AppHttpCode.USER_NOT_FOUND, "当前用户不存在或已删除");
         if (existing.status === 0)
             return ResultData.fail(AppHttpCode.USER_ACCOUNT_FORBIDDEN, "当前用户已被禁用，不可更新用户信息");
         const roleIds = dto.roleIds || [];
+        // 这个端点也能改角色归属,是「把自己加进角色」的第二条路径。
+        // roleIds 是覆盖式的,所以「新增」= 传进来的里面有当前还没有的
+        if (dto.roleIds) {
+            const held = (await this.findUserRoleByUserId(dto.id)).map(String);
+            const adding = roleIds.map(String).filter((r) => !held.includes(r));
+            await this.assertNotSelfEscalating(actor, [dto.id], adding);
+        }
         // 白名单,不是黑名单。原先是 classToPlain 后 delete roleIds——只挡掉知道的那一个,
         // 请求体里多带的 `type: 0` 会顺着 TypeORM update 写进列,持 platform:user:write
         // 的普通管理员就能把任意账号(含自己)提成超管。
@@ -470,6 +477,22 @@ export class UserService {
         };
     }
 
+    /**
+     * 非超管把自己加进某个角色 = 直接给自己发权限（回流路径 R2）。
+     *
+     * 判据只看**主体与对象的关系**，不看主体持有什么码——后者会随权限模型演化，
+     * 前者不会。移出自己不拦：移出不扩大权力。
+     *
+     * 两条写入路径都要经过这里（`POST /user/role/update` 与 `PUT /user` 的 roleIds），
+     * 只拦一条等于没拦。
+     */
+    private async assertNotSelfEscalating(actor: UserEntity, userIds: string[], addingRoleIds: string[]) {
+        if (Number(actor?.type) === UserType.SUPER_ADMIN) return;
+        if (!userIds.map(String).includes(String(actor.id))) return;
+        if (!addingRoleIds.length) return;
+        throw new ForbiddenException("不能把自己加入角色。需要调整请找超级管理员");
+    }
+
     /** 创建 or 更新用户-角色 */
     async createOrUpdateUserRole(dto: CreateOrUpdateUserRolesDto): Promise<ResultData> {
         const userRoleList = plainToClass(
@@ -553,7 +576,9 @@ export class UserService {
         userIds: string[],
         roleId: string,
         createOrCancel: "create" | "cancel",
+        actor: UserEntity,
     ): Promise<ResultData> {
+        await this.assertNotSelfEscalating(actor, userIds, createOrCancel === "create" ? [roleId] : []);
         const res = await getManager().transaction(async (transactionalEntityManager) => {
             if (createOrCancel === "create") {
                 const dto = plainToClass(

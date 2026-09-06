@@ -10,6 +10,7 @@ import { RoleService } from "./role.service";
 import { RoleEntity } from "./entities/role.entity";
 import { CreateRoleDto } from "./dto/create-role.dto";
 import { UpdateRoleDto } from "./dto/update-role.dto";
+import { UpdateRolePermsDto } from "./dto/update-role-perms.dto";
 import { CreateRoleLeadersDto } from "./dto/create-role-leaders.dto";
 import { RemoveRoleLeadersDto } from "./dto/remove-role-leaders.dto";
 import { FindRoleListDto } from "./dto/find-role-list.dto";
@@ -27,8 +28,8 @@ export class RoleController {
     @Get("list")
     @ApiOperation({ summary: "查询 role 列表" })
     @ApiResult(RoleEntity, true, true)
-    async findList(@Req() req, @Query() search: FindRoleListDto): Promise<ResultData> {
-        return await this.roleService.findList(req.user.type, req.user.id, search);
+    async findList(@Query() search: FindRoleListDto): Promise<ResultData> {
+        return await this.roleService.findList(search);
     }
 
     @Get("one/:id/perms")
@@ -46,8 +47,8 @@ export class RoleController {
         action: "create",
         description: "创建角色",
     })
-    async create(@Body() dto: CreateRoleDto, @Req() req): Promise<ResultData> {
-        return await this.roleService.create(dto, req.user);
+    async create(@Body() dto: CreateRoleDto): Promise<ResultData> {
+        return await this.roleService.create(dto);
     }
 
     @Put()
@@ -60,6 +61,29 @@ export class RoleController {
     })
     async update(@Body() dto: UpdateRoleDto): Promise<ResultData> {
         return await this.roleService.update(dto);
+    }
+
+    /**
+     * 配权限是独立能力：`platform:permission:write`，不是 `platform:role:write`。
+     *
+     * 拆成独立端点而非按请求体分叉——守卫拿不到 body，一个端点也只能对应一个码，
+     * 可达性基线正是按「端点 → 所需码」建立的。
+     */
+    @Put(":id/perms")
+    @Perm("platform:permission:write")
+    @ApiOperation({ summary: "配置角色权限（覆盖式）" })
+    @ApiResult()
+    @OperationLog({
+        module: "role",
+        action: "update_perms",
+        description: "配置角色权限 {id}",
+    })
+    async updatePerms(
+        @Param("id") id: string,
+        @Body() dto: UpdateRolePermsDto,
+        @Req() req,
+    ): Promise<ResultData> {
+        return await this.roleService.updatePerms(id, dto.menuCodes, req.user);
     }
 
     @Delete(":id")

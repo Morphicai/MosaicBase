@@ -103,11 +103,8 @@ const RoleManagement = () => {
       if (editingRecord) {
         result = await RoleService.update(editingRecord.id, values);
       } else {
-        // 新增角色时，默认不分配任何权限
-        result = await RoleService.create({
-          ...values,
-          menuCodes: [] // 空权限，后续通过权限分配功能设置
-        });
+        // 建出来就是空角色，权限走「权限分配」入口（后端是独立端点、独立权限码）
+        result = await RoleService.create(values);
       }
 
       if (result.success) {

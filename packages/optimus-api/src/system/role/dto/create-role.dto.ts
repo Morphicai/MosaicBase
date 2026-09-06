@@ -1,5 +1,14 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsString, Length, IsOptional, IsArray, IsNumber, IsNotEmpty } from "class-validator";
+import { IsString, Length, IsOptional } from "class-validator";
+
+/**
+ * **不含权限码**。建出来的是空角色,权限走 `PUT /role/:id/perms`
+ * (`platform:permission:write`)。
+ *
+ * 合在一起的话,同一个端点要按请求体里有没有 menuCodes 切换所需权限码——
+ * 守卫拿不到 body,判定只能下沉进 service,绕开 @Perm/@PermResource 那套声明;
+ * 可达性基线按「端点 → 所需码」建立,也表达不了一个端点两个码。
+ */
 export class CreateRoleDto {
     @ApiProperty({ description: "角色名称" })
     @IsString({ message: "remark 类型错误, 正确类型 string" })
@@ -11,10 +20,4 @@ export class CreateRoleDto {
     @Length(0, 100, { message: "name 字符长度在 0~100" })
     @IsOptional()
     remark?: string;
-
-    @ApiProperty({ description: "当前角色所拥有的权限编码组" })
-    @IsArray({ message: "menuCodes 类型错误，正确类型 string[]" })
-    @IsString({ each: true, message: "权限编码组内类型错误" })
-    @IsNotEmpty({ each: true, message: "权限编码不能为空" })
-    menuCodes: string[];
 }

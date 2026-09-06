@@ -44,9 +44,10 @@ class RoleService extends BaseService {
    */
   async create(roleData) {
     try {
-      const data = { ...roleData };
-      // 使用权限编码而不是菜单ID
-      data.menuCodes = data?.menuCodes || [];
+      // 建出来的是空角色。权限码不走这里，走 updateRoleMenus —— 配权限
+      // (platform:permission:write) 与建角色 (platform:role:write) 是两个能力，
+      // 后端已按此拆成两个端点
+      const { menuCodes, ...data } = roleData;
 
       const response = await request({
         type: 'post',
@@ -74,11 +75,8 @@ class RoleService extends BaseService {
    */
   async update(id, roleData) {
     try {
-      const data = { ...roleData, id };
-      // 使用权限编码而不是菜单ID
-      if (data.menuCodes) {
-        data.menuCodes = data.menuCodes || [];
-      }
+      // 同 create：权限码不经这个端点，后端已不接受该字段
+      const { menuCodes, ...data } = { ...roleData, id };
 
       const response = await request({
         type: 'put',
@@ -301,15 +299,13 @@ class RoleService extends BaseService {
    */
   async updateRoleMenus(roleId, menuCodes) {
     try {
+      // 独立端点，要求 platform:permission:write。覆盖式：传的是该角色应持有的全集
       const response = await request({
         type: 'put',
-        url: '/role',
-        data: {
-          id: String(roleId),
-          menuCodes: menuCodes // 直接使用权限编码字符串数组
-        }
+        url: `/role/${roleId}/perms`,
+        data: { menuCodes }
       });
-      
+
       return {
         success: response.success,
         data: response.data,

@@ -11,61 +11,69 @@
 
 ## 1. 层 1 · 可见性与成员关系解耦
 
-- [ ] 1.1 `role.service.ts` 的 `findList` 去掉按 `sur.user_id` 过滤的分支，
-      改为持 `platform:role:read` 即返回全部角色。保留 leaders 的 join（展示用）
-- [ ] 1.2 删除 `create()` 里「非超管自动自绑」那段（`role.service.ts:47-51`）
-- [ ] 1.3 确认没有别处依赖「创建者一定是成员」这个隐含前提
-      （`findRoleIdsByUserId` 用在登录返回，不受影响；确认前端角色页也不依赖）
-- [ ] 1.4 **不要删** `op_sys_role_leader` 与 `RoleLeaderEntity`——见 design OQ1
+- [x] 1.1 ~~`findList`~~ 已去掉分支。守卫已按类级 `@PermResource` + GET 判过
+      `platform:role:read`，行级再过滤一遍是多余且有害的
+- [x] 1.2 ~~删自绑~~ 已删。`create()` 现在只存角色本体
+- [x] 1.3 ~~查依赖~~ 外部只有 `auth.service` 与 `user.service` 调 `findRoleIdsByUserId`
+      （登录返回用），不依赖成员关系做可见性。前端角色页只列表不过滤
+- [x] 1.4 ~~保留 leader~~ 未动。`findLeaderRoleIdsByUserId` 仍是死代码，留给 OQ1
 
 ## 2. 层 2 · 拆码：配权限 ≠ 改角色
 
-- [ ] 2.1 新增 `PUT /role/:id/perms`，方法级 `@Perm("platform:permission:write")`
-- [ ] 2.2 `CreateRoleDto` / `UpdateRoleDto` 去掉 `menuCodes`；
-      `create()` 建出空角色，`update()` 不再碰 `RoleMenuEntity`
-- [ ] 2.3 `platform-permissions` 里 `permission` 资源的两个动作从 `derived`
-      改成 `explicit`（现在真的有端点显式要它了），purpose 改掉「休眠」的说法
-- [ ] 2.4 跑 `perm-sync --check`：`platform:permission` 应从休眠列表里消失
-- [ ] 2.5 跑 `perm-snapshot --check`：**它会红，而且应该红**。
-      基线的 `access` 是「每个角色能访问哪些端点」，新增一个端点就会改变它。
-      唯一允许的差异是：**管理员 +1 条 `PUT /role/:id/perms`（因为它持有
-      `platform:permission:*`），运营 0 变化，且没有任何端点从任何角色的
-      集合里消失**。逐条核对这个 diff 之后再 `perm-snapshot.mjs --write`——
-      「反正会红，直接重写基线」是这套机制唯一的失效方式
-- [ ] 2.6 前端配权限的调用改指向新端点
+- [x] 2.1 ~~新端点~~ `PUT /role/:id/perms` + 方法级 `@Perm`，覆盖式语义
+- [x] 2.2 ~~DTO 去字段~~ 两个 DTO 都去掉了；`update()` 不再碰 `RoleMenuEntity`。
+      新增 `UpdateRolePermsDto` 只做形态校验，语义判定在 service（要读操作者身份）
+- [x] 2.3 ~~改目录~~ 比任务描述多一步：**`read` 被删掉了，只留 `write`**。
+      没有任何端点要 `platform:permission:read`——「看某角色配了什么」是
+      `GET /role/one/:id/perms`，归 `platform:role:read`。所以权限管理员的
+      最小组合是 `platform:permission:write` + `platform:role:read`
+- [x] 2.4 ~~perm-sync~~ 先红后绿，且**红得很准**：「多声明 permission:read」+
+      「来源不符 permission:write 目录写 derived 代码是 explicit」两条，正是实际改动
+- [x] 2.5 ~~基线~~ 红出的**正是**预判的那一条：`✗ 1:管理员 多了 PUT /role/:id/perms`，
+      运营 131 不变、普通用户 0 不变，没有任何端点消失。核对后重写，
+      新基线 155 / 131 / 0，diff 只有 +1 端点 / +1 码 / admin 列表 +1 行
+- [x] 2.6 ~~前端~~ `RoleService.updateRoleMenus` 改指新端点；`create`/`update`
+      不再发 `menuCodes`（前端本来就有独立的 updateRoleMenus，只是都 POST 到 `PUT /role`）
 
 ## 3. 层 3 · 自我排除
 
-- [ ] 3.1 在权限包里加一个「主体是否属于该角色」的查询封装，
-      避免 role / user 两个模块各写一遍
-- [ ] 3.2 **S1**：`PUT /role/:id/perms` 里，非超管且属于目标角色 → 403
-- [ ] 3.3 **S2**：角色成员的写入路径拦「把自己加进去」。
-      **两处都要改**：role 模块的成员端点，与 `POST /user/role/update`
-- [ ] 3.4 移出自己仍然允许（移出不扩大权力），确认没被 3.3 误伤
-- [ ] 3.5 `type=0` 全程不受 S1/S2 约束
+- [x] 3.1 ~~查询封装~~ **没放进权限包**——那是一次数据库查询，权限包是零依赖纯函数包，
+      放进去要么带上 ORM 依赖、要么变成需要注入的空壳。改为各模块用自己已有的仓储：
+      role 侧 `userRoleRepo.findOne`，user 侧私有的 `assertNotSelfEscalating`
+- [x] 3.2 ~~S1~~ 已实现，抛 `ForbiddenException`（真 403，与守卫拒绝同形）
+      而非 `ResultData.fail`（那是 HTTP 200 + 业务码，给校验失败用的）
+- [x] 3.3 ~~S2~~ 两条路径都拦了，但**不是任务描述里那两条**：role 模块删掉自绑后
+      已经没有成员写入端点了。实际的两条都在 user 模块——
+      `POST /user/role/update`（createOrCancelUserRole）与 `PUT /user` 的 `roleIds`（覆盖式）
+- [x] 3.4 ~~移出~~ 两条路径都验了：`cancel` 自己成功，`roleIds` 减少成功
+- [x] 3.5 ~~超管豁免~~ S1/S2 各有一条超管断言
 
 ## 4. 层 4 · 提权类码不可传递
 
-- [ ] 4.1 在 `@optimus/permission` 导出禁授清单与判定函数。
-      **清单写死在代码里**，不做成配置（design OQ4）
-- [ ] 4.2 判定用 `matches(待授予码, 禁授项)`——待授予的码在**持有侧**。
-      写反了 `platform:*` 会漏过去
-- [ ] 4.3 接进 `PUT /role/:id/perms`：非超管授予命中清单 → 整份拒绝
-- [ ] 4.4 单测钉住方向：`*` / `platform:*` / `platform:permission:*` 拦，
-      `platform:order:*` 放行
+- [x] 4.1 ~~导出~~ `PRIVILEGED_CAPABILITY_CODES` + `isNamespaceWideGrant` /
+      `grantsPrivilegedCapability` / `isNonDelegatable`，写死在包里
+- [x] 4.2 ~~方向~~ 参数顺序已按此写。**反向验证做了**：故意写反后
+      「覆盖到不可传递能力的码不可授予」这条变红（54→53 pass）
+- [x] 4.3 ~~接线~~ 已接，命中即抛 403，且**一行都不写**
+- [x] 4.4 ~~单测~~ 权限包 6 条 + role service 6 条（含 9 正常码混 1 越界那条）
 - [ ] 4.5 前端授权界面同样按这份清单置灰，但**后端才是判据**——
       界面只是少让人白填一次
 
 ## 5. 落库前校验（permission-codes 的 MODIFIED）
 
-- [ ] 5.1 `PUT /role/:id/perms` 里每个码过 `validateGrant` + `belongsTo`
-- [ ] 5.2 任一不通过 → 整份不生效，且错误信息指出是哪个码
-- [ ] 5.3 已停用服务的码不因停用被拒（停用是运维状态，不是授权决定）
+- [x] 5.1 ~~校验~~ 已加。归属用**服务目录**（运行期事实源）而非
+      `permissions.registry.json`（构建期清单，这个进程读不到）
+- [x] 5.2 ~~整份不生效~~ 校验在事务外先跑完；断言同时检查「没写入」与「没删除」
+- [x] 5.3 ~~停用~~ `list()` 返回全量（只有 `listEmbedEntries` 按 enabled 过滤），
+      天然满足。已在 `grantableNamespaces` 注释里写明**不能换成过滤版本**——
+      否则某服务一停用，管理员保存任何角色都会被一个他没改过的码拒掉
 
 ## 6. 审计
 
-- [ ] 6.1 权限变更走 `@OperationLog`，记录操作者、目标角色、**改前改后的码集合**
-- [ ] 6.2 确认日志里读得出改前 `[a,b]` 改后 `[a,c]`，而不只是「更新了角色 X」
+- [x] 6.1 ~~审计~~ `@OperationLog({action:"update_perms"})`。拦截器把
+      `response.data` 存进 `afterData`，而 `updatePerms` 返回 `{roleId, before, after}`，
+      所以改前改后都在日志里
+- [x] 6.2 ~~读得出~~ 有单测钉住返回结构；落库那一环由拦截器既有逻辑保证
 
 ## 7. 盘点脚本
 

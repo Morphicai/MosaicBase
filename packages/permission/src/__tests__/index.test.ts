@@ -10,6 +10,7 @@ import {
     parse, validate, validateGrant, format, matches,
     evaluate, can, canAny, definePermissions, belongsTo, holdsCode,
     defineCatalog,
+    isNamespaceWideGrant, grantsPrivilegedCapability, isNonDelegatable,
     type Subject, type EvaluateRule,
 } from "../index";
 
@@ -393,4 +394,55 @@ test("忘了 as const 则退化成模板串类型（运行期仍正确）", () =
     assert.equal(P.campaign.write, "partner:campaign:write");
     const loose: `partner:campaign:${string}` = P.campaign.write;
     assert.equal(loose, "partner:campaign:write");
+});
+
+// ─────────── 授予的授予 ───────────
+
+// 这组断言钉的是「哪些码非超管不能发出去」。方向搞反(把待授予码放到
+// matches 的要求侧)会让 platform:permission:* 静默漏过,而那正是
+// 「借同事之手改回自己角色」那条路径的入口
+test("全局与命名空间级通配不可授予", () => {
+    for (const code of ["*", "platform:*", "platform:*:*", "partner-service:*"]) {
+        assert.equal(isNamespaceWideGrant(code), true, code);
+        assert.equal(isNonDelegatable(code), true, code);
+    }
+});
+
+test("资源级通配可以授予——「这个资源整个给他」不是提权", () => {
+    for (const code of ["platform:order:*", "platform:content:*", "partner-service:partner:*"]) {
+        assert.equal(isNamespaceWideGrant(code), false, code);
+        assert.equal(isNonDelegatable(code), false, code);
+    }
+});
+
+test("覆盖到不可传递能力的码不可授予", () => {
+    for (const code of [
+        "platform:permission:write",
+        "platform:permission:*", // 通配形态最容易漏
+        "platform:role:write",
+        "platform:role:*",
+    ]) {
+        assert.equal(grantsPrivilegedCapability(code), true, code);
+        assert.equal(isNonDelegatable(code), true, code);
+    }
+});
+
+test("只读那一半可以授予——看得见角色不等于能改", () => {
+    for (const code of ["platform:permission:read", "platform:role:read"]) {
+        assert.equal(isNonDelegatable(code), false, code);
+    }
+});
+
+// 职责分离的正向断言:权限管理员要能把业务权限配出去,
+// 哪怕他自己一个业务权限都没有
+test("普通业务码不受限制", () => {
+    for (const code of ["platform:order:read", "platform:user:write", "demo-activity:app:*"]) {
+        assert.equal(isNonDelegatable(code), false, code);
+    }
+});
+
+test("非法码不算「命名空间级通配」,由 validateGrant 那条路径拒绝", () => {
+    for (const code of ["", "*:b:c", "platform:*:read", null, 42]) {
+        assert.equal(isNamespaceWideGrant(code), false, String(code));
+    }
 });

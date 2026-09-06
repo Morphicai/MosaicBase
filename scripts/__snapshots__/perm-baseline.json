@@ -1,8 +1,8 @@
 {
   "counts": {
-    "total": 257,
-    "admin": 154,
-    "codes": 37
+    "total": 258,
+    "admin": 155,
+    "codes": 38
   },
   "endpoints": [
     {
@@ -582,6 +582,10 @@
       "code": "platform:form:write"
     },
     {
+      "endpoint": "PUT /role/:id/perms",
+      "code": "platform:permission:write"
+    },
+    {
       "endpoint": "PUT /role",
       "code": "platform:role:write"
     },
@@ -769,6 +773,7 @@
       "PUT /category/:id",
       "PUT /form/:id",
       "PUT /role",
+      "PUT /role/:id/perms",
       "PUT /system/dictionary-collection/:id",
       "PUT /system/dictionary/:id",
       "PUT /system/i18n/entries/:id",

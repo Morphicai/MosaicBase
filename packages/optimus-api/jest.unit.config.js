@@ -37,5 +37,6 @@ module.exports = {
         "**/deploy-webhook/**/*.spec.ts",
         "**/database-backup/**/*.spec.ts",
         "**/user/__tests__/*.spec.ts",
+        "**/role/__tests__/*.spec.ts",
     ],
 };

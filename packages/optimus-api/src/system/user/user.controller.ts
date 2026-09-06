@@ -80,8 +80,8 @@ export class UserController {
         action: "update_role",
         description: "更新用户角色关联",
     })
-    async createOrCancelUserRole(@Body() dto: CreateOrUpdateRoleUsersDto): Promise<ResultData> {
-        return await this.userService.createOrCancelUserRole(dto.userIds, dto.roleId, dto.type);
+    async createOrCancelUserRole(@Body() dto: CreateOrUpdateRoleUsersDto, @Req() req): Promise<ResultData> {
+        return await this.userService.createOrCancelUserRole(dto.userIds, dto.roleId, dto.type, req.user);
     }
 
     @Put()
@@ -92,8 +92,8 @@ export class UserController {
         action: "update",
         description: "更新用户信息 {id}",
     })
-    async update(@Body() dto: UpdateUserDto): Promise<ResultData> {
-        return await this.userService.update(dto);
+    async update(@Body() dto: UpdateUserDto, @Req() req): Promise<ResultData> {
+        return await this.userService.update(dto, req.user);
     }
 
     @Put("/status/change")

@@ -145,6 +145,8 @@ describe("后台账号权力字段不可由请求体注入", () => {
     });
 
     describe("update(PUT /user,需要 platform:user:write)", () => {
+        // 操作者:超管,以便绕开自我排除(那条规则由 role/__tests__/ 单独测)
+        const actor = { id: "1", type: 0 } as any;
         const makeService = () => {
             const updates: any[] = [];
             const userRepo = {
@@ -180,7 +182,7 @@ describe("后台账号权力字段不可由请求体注入", () => {
                 metatype: UpdateUserDto,
             } as any);
 
-            await svc.update(dto);
+            await svc.update(dto, actor);
 
             expect(updates).toHaveLength(1);
             expect(updates[0]).not.toHaveProperty("type");
@@ -194,7 +196,7 @@ describe("后台账号权力字段不可由请求体注入", () => {
                 metatype: UpdateUserDto,
             } as any);
 
-            await svc.update(dto);
+            await svc.update(dto, actor);
 
             expect(updates[0]).not.toHaveProperty("roleIds");
         });
@@ -206,7 +208,7 @@ describe("后台账号权力字段不可由请求体注入", () => {
                 { type: "body", metatype: UpdateUserDto } as any,
             );
 
-            await svc.update(dto);
+            await svc.update(dto, actor);
 
             expect(updates[0]).toEqual({
                 fullName: "李四",

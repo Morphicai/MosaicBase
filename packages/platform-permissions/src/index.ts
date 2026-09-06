@@ -81,14 +81,17 @@ export const PLATFORM = defineCatalog("platform", {
         purpose: "订单",
         actions: { read: "derived" },
     },
-    // 当前**不守任何端点**:/perm 下三个接口都是 @AllowNoPerm,那是对的——
-    // "我有哪些权限"必须能被已登录的人问自己,否则前端拿不到码就渲染不出任何东西。
-    // 这两个动作是留给「配权限」用的:今天"给角色配权限"混在 PUT /role
-    // (platform:role:write)里,改角色和发权限是同一个码;要做到"能配权限但不能提权",
-    // 就得把发权限这件事拆出来挂到这里。perm-sync 把它列为休眠资源。
+    // 只有 write。守的是 `PUT /role/:id/perms`——「给角色配权限」这件事,
+    // 已从「改角色」(platform:role:write)里拆出来:两者分开,任一单独持有
+    // 都不足以把权力绕回自己身上。
+    //
+    // 没有 read 是**故意的**:/perm 下三个接口都是 @AllowNoPerm(「我有哪些权限」
+    // 必须能被已登录的人问自己,否则前端拿不到码就渲染不出任何东西);
+    // 而「看某角色配了什么」是 `GET /role/one/:id/perms`,归 platform:role:read。
+    // 所以权限管理员的最小组合是 platform:permission:write + platform:role:read。
     permission: {
-        purpose: "权限的授予与查询(目前无端点要求它,详见上方注释)",
-        actions: { read: "derived", write: "derived" },
+        purpose: "给角色配置权限码",
+        actions: { write: "explicit" },
     },
     "reward-claim": {
         purpose: "奖励发放记录(曾无权限门)",

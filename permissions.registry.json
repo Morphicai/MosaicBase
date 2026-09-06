@@ -64,7 +64,7 @@
     },
     { "resource": "platform:user",          "purpose": "后台用户", "owners": ["optimus-api/src/system/user/user.controller.ts"] },
     { "resource": "platform:role",          "purpose": "角色", "owners": ["optimus-api/src/system/role/role.controller.ts"] },
-    { "resource": "platform:permission",    "purpose": "权限的授予与查询(休眠:/perm 下三个接口都是 @AllowNoPerm,当前无端点要求它)", "owners": ["optimus-api/src/system/perm/perm.controller.ts"] },
+    { "resource": "platform:permission",    "purpose": "给角色配置权限码(只有 write;/perm 下的自省接口是 @AllowNoPerm)", "owners": ["optimus-api/src/system/perm/perm.controller.ts", "optimus-api/src/system/role/role.controller.ts"] },
     { "resource": "platform:document",      "purpose": "官网文案与文档", "owners": ["optimus-api/src/system/document/document.controller.ts"] },
     { "resource": "platform:file",          "purpose": "对象存储与文件管理", "owners": ["optimus-api/src/system/oss/oss.controller.ts"] },
     { "resource": "platform:form",          "purpose": "动态表单定义", "owners": ["optimus-api/src/system/form/form.controller.ts"] },
