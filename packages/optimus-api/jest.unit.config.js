@@ -36,5 +36,6 @@ module.exports = {
         "**/user-profile-query/**/*.spec.ts",
         "**/deploy-webhook/**/*.spec.ts",
         "**/database-backup/**/*.spec.ts",
+        "**/user/__tests__/*.spec.ts",
     ],
 };

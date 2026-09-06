@@ -14,7 +14,7 @@ import { BaseService } from "./base.service";
 import { ResultData } from "../../shared/utils/result";
 import { AppHttpCode } from "../../shared/enums/code.enum";
 import { validPhone, validEmail } from "../../shared/utils/validate";
-import { UserType } from "../../shared/enums/user.enum";
+import { UserType, UserStatus } from "../../shared/enums/user.enum";
 
 import { UserEntity, UserDeleted } from "./user.entity";
 import { UserRoleEntity } from "./user-role.entity";
@@ -67,8 +67,23 @@ export class UserService {
         // 防止重复创建 end
         const salt = await genSalt();
         dto.password = await hash(dto.password, salt);
-        // plainToClass  忽略转换 @Exclude 装饰器
-        const user = plainToClass(UserEntity, { salt, ...dto }, { ignoreDecorators: true });
+        // 只取白名单字段,**不能展开 dto**。全局 ValidationPipe 没开 `whitelist`,
+        // 请求体里多带的键会原样留在 dto 实例上,展开就直接落到实体列。
+        // `type` / `status` / `isDeleted` 三列决定账号的权力与可用性,只能由服务端定:
+        // 这个方法的唯一入口 `POST /register` 是 @AllowAnonymous 的,一旦 `type` 可控,
+        // 任何人 curl 一次就能拿到 type=0(超管 → 权限码 `['*']`)。
+        // 反过来,DTO 新增字段时这里不改就不会入库——那是显性 bug,比静默扩权好。
+        const user = plainToClass(
+            UserEntity,
+            {
+                ..._pick(dto, ["account", "fullName", "password", "phoneNum", "email", "avatar"]),
+                salt,
+                type: UserType.ORDINARY_USER,
+                status: UserStatus.NORMAL,
+                isDeleted: UserDeleted.NO,
+            },
+            { ignoreDecorators: true },
+        );
         const result = await getManager().transaction(async (transactionalEntityManager) => {
             return await transactionalEntityManager.save<UserEntity>(user);
         });
@@ -335,8 +350,10 @@ export class UserService {
         if (existing.status === 0)
             return ResultData.fail(AppHttpCode.USER_ACCOUNT_FORBIDDEN, "当前用户已被禁用，不可更新用户信息");
         const roleIds = dto.roleIds || [];
-        const userInfo = classToPlain(dto);
-        delete userInfo.roleIds;
+        // 白名单,不是黑名单。原先是 classToPlain 后 delete roleIds——只挡掉知道的那一个,
+        // 请求体里多带的 `type: 0` 会顺着 TypeORM update 写进列,持 platform:user:write
+        // 的普通管理员就能把任意账号(含自己)提成超管。
+        const userInfo = _pick(classToPlain(dto), ["status", "fullName", "phoneNum", "email", "avatar"]);
         const { affected } = await getManager().transaction(async (transactionalEntityManager) => {
             await this.createOrUpdateUserRole({ userId: dto.id, roleIds });
             return await transactionalEntityManager.update<UserEntity>(UserEntity, dto.id, userInfo);
