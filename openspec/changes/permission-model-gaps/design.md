@@ -100,8 +100,19 @@ C 是 A 的具体形态：**界面语义不变，存储语义变**。
    这会让"通配"彻底成为一个只存在于界面与判定的概念。
    倾向：要，但放在展开迁移完成之后，否则检查会先红一片。
 
-3. **动作集合从哪里来？**
-   展开需要知道"这个资源有哪些动作"。当前只能从代码里扫 `@Perm` / 推导得出。
-   落到 `permissions.registry.json` 里更稳（每个 resource 显式列 actions），
-   但那会和缺口 5「码落表」重叠。
-   ——需要决定是在本期先把 actions 加进清单，还是等落表。
+3. ~~动作集合从哪里来？~~ **已有答案（2026-09-06）：权限目录。**
+
+   `subapp-manifest-registration` 已经把它做出来了：
+   - 平台的动作集合在 `packages/platform-permissions`（19 个资源，`defineCatalog` 声明）
+   - 子应用的在各自 manifest 里
+   - `pnpm check:perm-sync` 保证目录不落后于代码、也不腐烂
+
+   所以本变更展开 `资源:*` 时，输入是目录而不是扫描结果。**这个次序不能反**：
+   直接拿扫描结果展开等于拿一个会出错的东西当权威——上游 `perm-snapshot`
+   就因正则未锚定行首漏掉过 `POST /backups/trigger`，若据此展开
+   `platform:backup:*` → `[read]`，手动触发备份会对所有非超管失效。
+
+   **依赖关系**：本变更（缺口 ①）的前置是 `subapp-manifest-registration`。
+
+   注意目录里的动作带 `source` 标记（`explicit` / `derived`）。
+   展开只看动作名，不看 source——source 是缺口 ③ 的待办清单，与展开无关。

@@ -122,7 +122,9 @@
 - [ ] 12.1 `PERMISSION_MODEL.html` §00 图 5：把「② 子应用还不能真正自己声明」移出「在做」
 - [ ] 12.2 `PERMISSION_MODEL.html` §15：第四期「子应用声明 + 自动发现」已被本变更吃掉，更新
 - [ ] 12.3 `PERMISSION_GUIDE.html`（面向运营）：补子应用资源如何出现在授权界面
-- [ ] 12.4 `permission-model-gaps/design.md` 的 OQ3（动作集合从哪来）现在有答案，回填
+- [x] 12.4 ~~回填 OQ3~~ `permission-model-gaps/design.md` 已写明：动作集合来自权限目录，
+      并标明本变更是缺口 ① 的**前置**（次序不能反——拿扫描结果当权威会重蹈
+      `POST /backups/trigger` 那个洞）
 - [ ] 12.5 `CLAUDE.md` 的「微服务基建四条主链路」补上 manifest 注册这条
 - [ ] 12.6 `THIRD_PARTY_ONBOARDING.md`：三方接入清单加 manifest 一节
 - [ ] 12.7 最终 `perm-snapshot --check` + `check:perm-codes` + `perm:sync --check` 全绿
