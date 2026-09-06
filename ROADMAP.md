@@ -338,7 +338,46 @@ ComingSoon 文档页、ArticleSDK 双实现合并。
 `CategoryManagement`，而它调的 category 接口要 `ContentManagement`；只持前者的角色
 会看得见菜单、点进去 403。
 
-因此第二期**不是"纯重命名"**，得先决定那 17 个纯菜单码的去向（详见 TASKS 对应条目）。
+#### 逐个排查后（Docker 起回来查了真实数据），结论比预想的清楚
+
+三个"后端零接口在用"的可疑码，**都不是安全问题**：
+
+| 菜单码 | 它调的接口要什么码 | 性质 |
+|---|---|---|
+| `DictionaryManagement` | `DataCollections` | 菜单细、接口粗 |
+| `ShortToken` | `ContentShortLink` | 与「短链管理」同接口，**重复入口** |
+| `DocumentPreviewEditor` | 无后端接口 | 纯前端 iframe 预览工具 |
+
+**真正的发现是：菜单码与接口码是两套，粒度不同，而两者的依赖关系没有被记录在任何地方。**
+
+这本身不是缺陷——导航粒度本就可以比访问控制细（一个 `DataCollections` 接口码，
+对应「数据集合」「字典管理」两个菜单入口）。缺陷在于**授权时没有任何东西
+提示这层依赖**，于是配出来的角色必然对不齐。真实数据佐证：
+
+```
+「运营」角色 23 个码 → 30 个菜单叶子里只看得见 17 个
+  ❌ 有 ContentManagement(接口码) 却没有 AllArticles / CategoryManagement(菜单码)
+     → 内容岗位能调接口，却看不见「全部文章」「分类管理」
+  ❌ HelpPage 这种人人该有的也要手工授予，漏了就没有
+  ⚠️ PartnerDataManagement 是孤儿码——静态路由下线时没清理角色数据
+```
+
+> 方向上是安全的（"能调接口但看不见菜单"，而不是反过来），
+> 但**当前没有任何用户持有「运营」角色**，所以这 13 个不可见菜单还没被撞上。
+> 一旦有人拿到这个角色就会立刻暴露。
+
+#### 因此第二期的形状改为
+
+不是"40 个码机械改名"，而是：
+
+1. **把菜单码 → 接口码的依赖显式化**，记进码字典（授权界面据此提示/联动）
+2. **删掉不该是码的**：下钻页（`ArticleCreate`/`ArticleEdit`/`DocumentEdit`/
+   `DictionaryDataManagement`）、hidden 路由（`EmbedApp`/`FormFill`/`Setup`）、
+   人人可见页（`Dashboard`/`HelpPage`/`UserProfile` → 改"登录即可见"）
+3. **清理孤儿码**（`PartnerDataManagement`）与重复入口（`ShortToken` vs 短链管理）
+4. 剩下的才是改名
+
+**第 1 项是这一期真正的价值**——它解释了为什么现在的授权是乱的。
 
 ### 第三期会顺带修掉的四个已验证缺陷
 
