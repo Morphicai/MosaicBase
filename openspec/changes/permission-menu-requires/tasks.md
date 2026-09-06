@@ -1,0 +1,95 @@
+## 1. 确定映射表
+
+- [ ] 1.1 用 `scripts/menu-perm-map.py` 复算一遍，与下表比对。脚本**不区分
+      加载期/交互期调用**（见 design 的"已知局限"），下表的第三列是人工核对结果
+- [ ] 1.2 逐页确认「加载期 vs 交互期」。已核对的见下表，未标注的需要打开页面看
+      `useEffect` / `useMount` 里到底调了什么
+
+**最终 `requires`（第三列进不了 `requires`，那是按钮粒度，四期再做）**
+
+| 菜单 | `requires` | 交互期依赖（不进 requires） |
+|---|---|---|
+| 工作台 Dashboard | `public: true` | `PermUsers`,`PermRoles`（已 `showTip:false` 静默降级） |
+| 用户列表 PermUsers | `['PermUsers']` | `PermRoles` |
+| 角色管理 PermRoles | `['PermRoles']` | `PermUsers` |
+| 分类管理 | `['ContentManagement']` | |
+| 全部文章 | `['ContentManagement']` | |
+| 新闻管理 | `['ContentManagement']` | |
+| 活动管理(文章) | `['ContentManagement']` | |
+| 创建文章 | **删码，继承列表页** | `Files`（图片上传） |
+| 编辑文章 | **删码，继承列表页** | `Files` |
+| 表单管理 | `['FormManagement']` | |
+| 数据集合 | `['DataCollections']` | `FormManagement`（智能生成按钮，已核对） |
+| 多语言管理 | `['I18nManagement']` | |
+| 智能助理 | `['AgentConsole']` | 走 `/agent-api`，由 agent-service introspect 校验 |
+| 服务状态 | `['ServiceOps']` | |
+| 子应用 EmbedApp | `public: true`（现状保留） | |
+| 表单填报 FormFill | `public: true`（现状保留） | |
+| 文案管理 | `['DocumentManagement']` | |
+| 文档编辑 | **删码，继承文案管理** | |
+| 官网编辑器 | **删码，继承文案管理** | |
+| 文件管理 | `['Files']` | |
+| 短链管理 | `['ContentShortLink']` | |
+| 活动中心 | `['ActivityCenter']` | |
+| 奖励发放记录 | `['RewardClaimRecord']` | |
+| 订单管理 | `['OrderManagement']` | |
+| 预约管理 | `['Appointment']` | |
+| 操作日志 | `['OperationLog']` | |
+| 数据库备份 | `['DatabaseBackup']` | |
+| 字典管理 | `['DataCollections']` | |
+| 字典数据管理 | **删码，继承字典管理** | |
+| ShortToken | **整条删除**（与短链管理指向同一批接口的重复入口） | |
+| 使用说明 HelpPage | `public: true`（纯静态，不打任何接口） | |
+| 系统安装 Setup | 保持 `hidden`（匿名接口 `/setup/*`） | |
+| 个人中心 UserProfile | `public: true` | 只调 `/changePassword`，挂在无 `@Perm` 的 `@Controller()` 上 |
+
+- [ ] 1.3 确认 `PartnerDataManagement` 是孤儿码可删（见 design 的 Open Questions）
+
+## 2. 断言测试先行（必须先红）
+
+- [ ] 2.1 写一致性断言：对种子数据每个角色 × 每个菜单叶子，若角色持有该叶子
+      `requires` 里任一码，则叶子必须出现在 `getMenuTree` 结果与 `getReactRoutes` 中
+- [ ] 2.2 **确认它对着当前代码是红的**，且失败信息precisely指出那 9 个页面
+      （分类管理/全部文章/创建文章/编辑文章/文档编辑/官网编辑器/字典管理/
+      字典数据管理/ShortToken）。红不起来说明断言写错了，不要往下走
+- [ ] 2.3 补一条反向断言：不持有任何 `requires` 码 → 叶子必须既不在菜单也不在路由
+      （防止改出"藏了菜单但路由还在"的假安全）
+
+## 3. 改造 routes.js
+
+- [ ] 3.1 按 1.2 的表改写 `SYSTEM_ROUTES`：删 `code`，加 `requires`；
+      下钻页整条删除（路由改由所属列表页的 `requires` 一并注册）
+- [ ] 3.2 实现局部 `canAny(perms, requires)`（十行内）：
+      `requires.some(c => perms.includes('*') || perms.includes(c))`。
+      **空数组返回 false**——语义是"无人可见"而非"无限制"
+- [ ] 3.3 `getReactRoutes` 改用它。注意下钻页现在没有自己的 `requires`，
+      要跟随父节点一起注册
+- [ ] 3.4 `filterMenus` 改用它，容器节点走 `hasChildPermission`
+- [ ] 3.5 修掉已知的顶层泄漏：`children.some(child => child.isDynamicMenu || ...)`
+      会让无权限用户看到顶层容器（排查阶段已确认，一并处理）
+
+## 4. 授权界面
+
+- [ ] 4.1 `PermissionModal` 的勾选项从「菜单树」改为「接口码清单」
+- [ ] 4.2 勾某个码时展示"这会让他能进哪些页面"（反查 `requires` 包含该码的叶子）。
+      这是本期对使用者最直接的价值：配错了当场看得见
+- [ ] 4.3 数据源改为动态——现状是 `const menuTreeData = convertMenusToTreeData(SYSTEM_ROUTES)`
+      写死静态路由，动态服务菜单（embed 子应用）根本勾不到
+
+## 5. 种子数据与收尾
+
+- [ ] 5.1 跑 2.1 的断言，按结果修正角色种子数据。**预期改动很小**——
+      管理员本来就持有那 4 个接口码，缺陷在于菜单要私有码；
+      去掉私有码后角色数据可能一行都不用动（见 design Open Questions）
+- [ ] 5.2 删除 `op_sys_role_menu` 里已失效的菜单码行（`ShortToken`、
+      各下钻页码、确认后的 `PartnerDataManagement`），SQL 与种子文件同步
+- [ ] 5.3 在**全新库**上跑一遍初始化，与 dev 库做字节比对（沿用 embed-submenu
+      那期的做法——种子数据的坑只在新装时暴露）
+- [ ] 5.4 起 optimus-api + optimus-ui，用一个 `type=1` 且持「管理员」角色的账号
+      实际登录，走一遍：进新闻管理 → 点编辑 → 能打开。这是本期缺陷的复现路径，
+      必须人肉验一次，不能只看测试绿
+
+## 6. 文档
+
+- [ ] 6.1 更新 `docs/PERMISSION_MODEL.html` 的菜单模型章节，写明三种可见性状态
+- [ ] 6.2 在 `scripts/menu-perm-map.py` 顶部写清两张前缀表要跟着新控制器同步
