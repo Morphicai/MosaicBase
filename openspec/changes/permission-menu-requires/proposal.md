@@ -53,9 +53,9 @@
   控制器 `@Perm`」得出，不是拍脑袋填的
 - `getReactRoutes` / `filterMenus` / 容器折叠三处判定改用同一个 `canAny` 语义
   （本期在 `routes.js` 内局部实现，十行以内）
-- 清理两个已确认的坏码：`PartnerDataManagement`（孤儿码，不对应任何页面或接口）、
-  `ShortToken` 这个**菜单码**（页面保留，改为 `requires: ['ContentShortLink']`——
-  它与短链管理是同一控制器上的两个不同视图，不是重复入口）
+- `ShortToken` 改为 `requires: ['ContentShortLink']`，页面保留。
+  （立项时以为它和短链管理是重复入口，复查后不是：它带统计卡片、管所有来源，
+  短链管理带二维码与新建，是同一控制器上的两个不同视图）
 - 删除不该是码的码：下钻页（`ArticleCreate`/`ArticleEdit`/`DocumentEdit`/
   `DocumentPreviewEditor`/`DictionaryDataManagement`）不再单独授权，
   它们的可达性由所属列表页的 `requires` 决定

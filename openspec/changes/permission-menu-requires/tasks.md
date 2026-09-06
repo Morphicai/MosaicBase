@@ -43,9 +43,12 @@
 | 系统安装 Setup | 保持 `hidden`（匿名接口 `/setup/*`） | |
 | 个人中心 UserProfile | `public: true` | 只调 `/changePassword`，挂在无 `@Perm` 的 `@Controller()` 上 |
 
-- [x] 1.3 删 `PartnerDataManagement`——孤儿码，来历见 `ROADMAP.md:362`：partner 页面
-      迁到 partner-service embed、静态路由下线时没清理角色数据。两个角色的
-      `op_sys_role_menu` 行一并删（种子在 `perm_hardening_20260824.sql:14`）
+- [x] 1.3 ~~删 `PartnerDataManagement`~~ —— **判断错误，已回滚**。它没有页面，
+      但**仍是活的接口码**：守着 partner-service 的
+      `POST /biz/partner/admin/cache/refresh`。`ROADMAP.md:362` 说的"孤儿码"指的是
+      页面下线，不是码没用了；我只 grep 了 optimus-api 就下了结论。
+      删掉的后果是除超管外没人能刷新积分缓存，且没有任何地方会报错。
+      已补断言「每个后端 `@Perm` 码都至少有一个角色持有」钉死这个方向
 
 ## 2. 断言测试先行（必须先红）
 
@@ -104,7 +107,7 @@
       本表只有 `PRIMARY KEY(id)`，没有 `UNIQUE(role_id, permission_code)`，
       换 id 会让 `INSERT IGNORE` 在 dev 上插出重复行
 - [x] 5.2 删除 `op_sys_role_menu` 里已失效的**菜单码**行（`ShortToken` 及各下钻页码——
-      页面都保留，只是不再用私有码判可见性；`PartnerDataManagement` 是孤儿码，
+      页面都保留，只是不再用私有码判可见性）。`PartnerDataManagement` **不删**——
       页面也一并下线），SQL 与种子文件同步
 - [x] 5.3 在**全新库**上跑一遍初始化，与 dev 库做字节比对（沿用 embed-submenu
       那期的做法——种子数据的坑只在新装时暴露）
@@ -114,7 +117,7 @@
       - 零码账号 → 侧边栏只剩「工作台」「使用说明」两个 public 页；
         访问 `/#/articles/create` 得到 **「无权限访问，需要 `ContentManagement`」**
       - 授权界面：`PartnerManagement` 标「子应用」→ 可进入合伙人服务1；
-        `PartnerDataManagement` 标「未对应任何页面」
+        `PartnerDataManagement` 标「未对应任何页面」(它确实没页面,但接口码是活的)
 - [ ] 5.5 **给 dev 种一个非超管账号**。本期这个缺陷能长期存在，根因就是唯一的
       真实账号是 `type=0` 超管、走 `['*']` 绕过全部判定——没人能在日常开发里
       撞到按角色授权的行为。仅 dev 用，不进生产种子

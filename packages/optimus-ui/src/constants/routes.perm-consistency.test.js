@@ -20,6 +20,7 @@ import { getMenusFromDocument } from '../apis/document';
 import storage from '../shared/utils/storage';
 
 const { loadSeedRoles, ROLE_NAMES } = require('./__fixtures__/seedRoles');
+const { loadBackendCodes, loadRegistryCodes } = require('./__fixtures__/backendCodes');
 
 jest.mock('../apis/serviceOps', () => ({ serviceOpsApi: { entries: jest.fn() } }));
 jest.mock('../apis/document', () => ({ getMenusFromDocument: jest.fn() }));
@@ -63,6 +64,8 @@ function visibleIds(tree) {
 
 const SEED_ROLES = loadSeedRoles();
 const LEAVES = requiringLeaves();
+const BACKEND_CODES = loadBackendCodes();
+const REGISTRY_CODES = loadRegistryCodes();
 
 describe('种子角色与菜单 requires 的一致性', () => {
     it('种子里解析出了预期的三个角色', () => {
@@ -70,14 +73,6 @@ describe('种子角色与菜单 requires 的一致性', () => {
     });
 
     it('每个叶子的 requires 都指向后端真实存在的接口码', () => {
-        // 后端 @Perm 全集（`grep -rhoE '@Perm\("[^"]+"\)'` 的结果，去掉两个 README 示例）
-        const BACKEND_CODES = new Set([
-            'ActivityCenter', 'AgentConsole', 'Appointment', 'ConfigCenter',
-            'ContentManagement', 'ContentShortLink', 'DataCollections', 'DatabaseBackup',
-            'DocumentManagement', 'Files', 'FormManagement', 'I18nManagement',
-            'OperationLog', 'OrderManagement', 'PermRoles', 'PermUsers',
-            'PermissionManagement', 'RewardClaimRecord', 'ServiceOps',
-        ]);
         const bogus = [];
         for (const leaf of LEAVES) {
             for (const code of leaf.requires) {
@@ -85,6 +80,27 @@ describe('种子角色与菜单 requires 的一致性', () => {
             }
         }
         expect(bogus).toEqual([]);
+    });
+
+    // 曾经把 partner-service 的 PartnerDataManagement 当成孤儿码删掉——只 grep 了
+    // optimus-api。它守着 POST /biz/partner/admin/cache/refresh,删了等于除超管外
+    // 没人能刷新积分缓存。所以这里**扫全部包**,不写死清单。
+    it('种子里授出去的码,都还对应着某个真实的 @Perm', () => {
+        const granted = new Set([...SEED_ROLES.values()].flatMap((s) => [...s]));
+        const declaredInMenus = new Set(LEAVES.flatMap((l) => l.requires));
+        const dead = [...granted].filter(
+            (c) => !BACKEND_CODES.has(c) && !declaredInMenus.has(c) && !REGISTRY_CODES.has(c),
+        );
+        expect(dead).toEqual([]);
+    });
+
+    // 上面那条抓的是"授了一个没人用的死码"。而真正犯过的错是**反过来的**：
+    // 把还活着的码从种子里删掉（PartnerDataManagement），结果那个接口除超管外
+    // 谁都调不了——而且没有任何地方会报错。这条就是为那个方向准备的。
+    it('每个后端 @Perm 码都至少有一个角色持有,否则该接口除超管外无人可用', () => {
+        const granted = new Set([...SEED_ROLES.values()].flatMap((s) => [...s]));
+        const unreachable = [...BACKEND_CODES].filter((c) => !granted.has(c)).sort();
+        expect(unreachable).toEqual([]);
     });
 
     // 「普通用户」在工作台与个人中心改成 public 之后就是零码角色。
