@@ -202,15 +202,26 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
 <thead><tr><th>消费方</th><th>判据</th><th>状态</th></tr></thead>
 <tbody>
 <tr><td>接口</td><td><code>@Perm("X")</code> → <code>perms.includes("X")</code>，精确匹配</td><td><span class="s s-now">已实现</span></td></tr>
-<tr><td>菜单</td><td><code>menu.code</code> → <code>perms.includes(code)</code></td><td><span class="s s-now">已实现</span></td></tr>
+<tr><td>菜单</td><td><del><code>menu.code</code></del> → <code>menu.requires</code>，见 <a href="#s9">09</a></td><td><span class="s s-now">已改</span></td></tr>
 <tr><td>服务能力</td><td><code>@RequireGrant("user-profile:read-full")</code> → 服务目录的 grants</td><td><span class="s s-now">已实现</span></td></tr>
 </tbody>
 </table>
 
+<div class="note w">
+  <span class="lbl">"同一个码同时管接口和菜单" —— 这条曾写在这里，是错的</span>
+  <p>原文说这避免了"菜单看得见、接口 403"，并要求目标模型保留。实测<strong>不成立</strong>：
+  分类管理的菜单码是 <code>CategoryManagement</code>，而它调的接口要
+  <code>ContentManagement</code>，两者从来就是两套字符串。</p>
+  <p>真实后果比预想的更严重，方向还相反 —— 不是"看得见点进去 403"，而是
+  <strong>接口调得通、菜单和路由却根本不给</strong>：管理员角色持有
+  <code>ContentManagement</code>，但创建文章／编辑文章／分类管理等 9 个页面的路由压根不注册。
+  长期没被撞到，只因唯一的真实账号是 <code>type=0</code> 超管，走 <code>['*']</code> 绕过了整条判定。</p>
+  <p>这正是改用 <code>requires</code> 的直接动因：让页面声明它依赖哪个<strong>接口码</strong>，
+  两套字符串合并成一套。</p>
+</div>
+
 <div class="note g">
   <span class="lbl">值得保留的性质</span>
-  <p><strong>同一个码同时管接口和菜单。</strong>这避免了"菜单看得见、接口 403"这类不一致，
-  目标模型保留这条。</p>
   <p><strong>接口 fail-closed。</strong>没挂 <code>@Perm</code> / <code>@AllowNoPerm</code> /
   <code>@RequireSuperAdmin</code> 一律 403 —— 2026-08-24 审计时改的，此前默认放行，
   当时发现"改积分余额、清空数据、读全量订单"等接口都在裸奔。</p>
@@ -230,14 +241,18 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
 </tbody>
 </table>
 
-<h3>已验证的四个缺陷</h3>
+<h3>已验证的缺陷</h3>
 <table>
-<thead><tr><th>缺陷</th><th>后果</th><th>验证方式</th></tr></thead>
+<thead><tr><th>缺陷</th><th>后果</th><th>状态</th></tr></thead>
 <tbody>
-<tr><td>菜单顶层泄漏 <span class="s s-bug">缺陷</span></td><td><code>filterMenus</code> 里 <code>children.some(c =&gt; c.isDynamicMenu)</code> 恒为真，父节点无条件通过过滤；末尾 <code>menu.path || children.length</code> 又因有 path 留下它 —— <strong>无任何权限的人也能看见应用入口</strong></td><td>实测确认</td></tr>
-<tr><td><code>PermissionModal</code> 只读 <code>SYSTEM_ROUTES</code> <span class="s s-bug">缺陷</span></td><td>① 动态注册的码授不出去；② 勾任意静态项保存会<strong>静默清掉</strong>角色已有的动态码</td><td>读代码确认</td></tr>
-<tr><td><code>orderNum</code> 是死字段 <span class="s s-bug">缺陷</span></td><td><code>filterMenus</code> 完全没有 sort，菜单顺序 = 数组字面顺序</td><td>grep 确认</td></tr>
-<tr><td><code>config_center</code> 替换而非合并 <span class="s s-bug">缺陷</span></td><td><code>children: dynamicDocMenus</code> 直接覆盖，谁给它加静态子菜单会被静默冲掉</td><td>读代码确认</td></tr>
+<tr><td>菜单码与接口码无关联 <span class="s s-bug">缺陷</span></td><td>管理员持有 <code>ContentManagement</code>，创建文章／编辑文章／分类管理等 <strong>9 个页面的路由压根不注册</strong>；被 <code>type=0</code> 超管旁路长期掩盖</td><td><span class="s s-now">已修</span> 改用 <code>requires</code></td></tr>
+<tr><td><code>filterMenus</code> fail-open <span class="s s-bug">缺陷</span></td><td><code>if (!userPermissions.length) return true</code>，而取权限的函数在接口失败时正好返回 <code>[]</code> —— <code>/perm/user/codes</code> 一挂，<strong>所有人看到完整菜单</strong></td><td><span class="s s-now">已修</span></td></tr>
+<tr><td>菜单顶层泄漏 <span class="s s-bug">缺陷</span></td><td><code>children.some(c =&gt; c.isDynamicMenu)</code> 恒为真，父节点无条件通过过滤 —— 无任何权限的人也能看见应用入口</td><td><span class="s s-now">已修</span> 改后序递归</td></tr>
+<tr><td>层级写死只看两层 <span class="s s-bug">缺陷</span></td><td><code>hasChildPermission</code> 手工展开 child / grandChild，<strong>第三层的权限根本不看</strong></td><td><span class="s s-now">已修</span></td></tr>
+<tr><td><code>PermissionModal</code> 只读 <code>SYSTEM_ROUTES</code> <span class="s s-bug">缺陷</span></td><td>① 动态注册的码授不出去；② 勾任意静态项保存会<strong>静默清掉</strong>角色已有的动态码</td><td><span class="s s-now">已修</span> 改为勾接口码 + 反查页面</td></tr>
+<tr><td><code>FormManagement</code> 漏配种子 <span class="s s-bug">缺陷</span></td><td>只在 dev 库手工插过、从未进种子文件，<strong>全新安装的管理员进不去表单管理</strong></td><td><span class="s s-now">已修</span></td></tr>
+<tr><td><code>orderNum</code> 是死字段 <span class="s s-bug">缺陷</span></td><td><code>filterMenus</code> 完全没有 sort，菜单顺序 = 数组字面顺序</td><td>待修</td></tr>
+<tr><td><code>config_center</code> 替换而非合并 <span class="s s-bug">缺陷</span></td><td><code>children: dynamicDocMenus</code> 直接覆盖，谁给它加静态子菜单会被静默冲掉</td><td>待修</td></tr>
 </tbody>
 </table>
 
@@ -456,23 +471,65 @@ scope（挂在角色上，跟着 introspect 下发），子服务负责<em>翻�
 <pre><code>{ title: '合伙人管理', requires: ['partner:campaign:read'] }
 { title: '数据总览',   requires: ['partner:campaign:read', 'partner:settlement:read'] }</code></pre>
 
-<h3>五条判定规则</h3>
+<h3>三种可见性状态 <span class="s s-now">已实现</span></h3>
+<p>互斥且穷尽，每个节点必属其一：</p>
+<table>
+<thead><tr><th>状态</th><th>写法</th><th>语义</th></tr></thead>
+<tbody>
+<tr><td>公开</td><td><code>public: true</code></td><td>登录即可见，不看任何码（工作台、使用说明、个人中心）</td></tr>
+<tr><td>需要权限</td><td><code>requires: ['ContentManagement']</code></td><td><strong>任一命中</strong>即可见</td></tr>
+<tr><td>容器</td><td>不写 <code>requires</code>，只有 <code>children</code></td><td>可见性由子节点决定；子节点全被挡掉则自己消失</td></tr>
+</tbody>
+</table>
+
 <table>
 <thead><tr><th>情形</th><th>行为</th></tr></thead>
 <tbody>
 <tr><td><code>requires</code> 任一命中</td><td>显示</td></tr>
-<tr><td>自身不命中，但有子节点命中</td><td>显示为<strong>分组容器</strong>，<strong>去掉 <code>path</code></strong>（点它只展开，进不去页面）</td></tr>
+<tr><td>自身不命中，但有子节点命中</td><td>显示为分组容器，只渲染命中的那些子节点</td></tr>
 <tr><td>自身与全部子节点都不命中</td><td>整个节点消失</td></tr>
 <tr><td>超管 <code>*</code></td><td>全见</td></tr>
-<tr><td><code>requires</code> 为<strong>空数组</strong></td><td><strong>fail-closed</strong> —— 只有超管可见</td></tr>
+<tr><td><code>requires</code> 为<strong>空数组</strong>或缺失</td><td><strong>fail-closed</strong> —— 无人可见</td></tr>
+<tr><td>用户权限数组为<strong>空</strong></td><td><strong>fail-closed</strong> —— 只剩 <code>public</code> 页面</td></tr>
 </tbody>
 </table>
 
 <div class="note w">
-  <span class="lbl">第二条与第五条必须显式实现</span>
-  <p>第二条是<a href="#s2">现存泄漏</a>的修复：不去掉 path，用户就能点进他没权限的应用默认页。</p>
-  <p>第五条钉死"空 = 最严"而非"空 = 不限制"。现在的等价物是 <code>permCode || 'ServiceOps'</code>（缺省从紧），
-  新模型里"空数组"是个容易被误读成"无限制"的形态。</p>
+  <span class="lbl">最后两条是 fail-open 的修复，不是锦上添花</span>
+  <p><code>requires</code> 为空必须是"无人可见"而非"不限制"。这条极易写反，因为空数组直觉上像"没有限制"。</p>
+  <p>用户权限为空同理。旧实现有一行 <code>if (!userPermissions.length) return true</code>，
+  而取权限的函数在接口失败时<strong>正好返回 <code>[]</code></strong> ——
+  <code>/perm/user/codes</code> 一挂，所有人看到完整菜单。</p>
+</div>
+
+<div class="note">
+  <span class="lbl">"分组容器去掉 path" 这条规则已作废</span>
+  <p>原设计要求容器去掉 <code>path</code>，否则用户能点进没权限的默认页。
+  有了<a href="#s9g">路由守卫</a>之后不需要了：点进去会得到写明缺哪个码的提示页，
+  比一个被静默摘掉的链接更好排查。实现上也没有实例——
+  唯一同时带 <code>path</code> 和 <code>children</code> 的节点（文案管理），
+  其子节点的 <code>requires</code> 与它相同，两者同进同出。</p>
+</div>
+
+<h3 id="s9g">路由：全量注册 + 守卫 <span class="s s-now">已实现</span></h3>
+<p>路由<strong>不按权限过滤</strong>，全部注册；能不能进由 <code>&lt;RequirePerm&gt;</code> 判，
+不通过渲染「无权限，需要 <code>X</code>」而不是 404。</p>
+<table>
+<thead><tr><th>访问</th><th>结果</th></tr></thead>
+<tbody>
+<tr><td>路径存在 + 有权限</td><td>渲染页面</td></tr>
+<tr><td>路径存在 + 无权限</td><td><strong>403 提示页</strong>，写明缺哪个码</td></tr>
+<tr><td>路径不存在</td><td>404 —— 与"没权限"必须区分开</td></tr>
+</tbody>
+</table>
+<p>判定不通过时<strong>不触发懒加载</strong>：守卫先判，通过才渲染 <code>&lt;Suspense&gt;</code>。</p>
+
+<div class="note">
+  <span class="lbl">这不是安全边界，两种做法的安全性都是零</span>
+  <p>旧做法是"没权限就不生成 <code>&lt;Route&gt;</code>"，URL 于是落到 <code>path="*"</code> 吃 404。
+  但 <code>routes.js</code> 编译进 bundle，路由表和权限码本来就是公开的，藏与不藏一样；
+  真正的边界是后端 <code>@Perm</code>。既然安全性无差别，就该按体验选 —— 收藏的链接点开
+  显示"页面不存在"，既误导又没法自助排查。</p>
 </div>
 
 <h3>结构：两层封顶</h3>

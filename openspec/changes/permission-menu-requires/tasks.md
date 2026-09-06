@@ -106,7 +106,7 @@
 - [x] 5.2 删除 `op_sys_role_menu` 里已失效的**菜单码**行（`ShortToken` 及各下钻页码——
       页面都保留，只是不再用私有码判可见性；`PartnerDataManagement` 是孤儿码，
       页面也一并下线），SQL 与种子文件同步
-- [ ] 5.3 在**全新库**上跑一遍初始化，与 dev 库做字节比对（沿用 embed-submenu
+- [x] 5.3 在**全新库**上跑一遍初始化，与 dev 库做字节比对（沿用 embed-submenu
       那期的做法——种子数据的坑只在新装时暴露）
 - [ ] 5.4 起 optimus-api + optimus-ui，用一个 `type=1` 且持「管理员」角色的账号
       实际登录，走一遍：进新闻管理 → 点编辑 → 能打开。这是本期缺陷的复现路径，
@@ -114,5 +114,5 @@
 
 ## 6. 文档
 
-- [ ] 6.1 更新 `docs/PERMISSION_MODEL.html` 的菜单模型章节，写明三种可见性状态
+- [x] 6.1 更新 `docs/PERMISSION_MODEL.html` 的菜单模型章节，写明三种可见性状态
 - [x] 6.2 在 `scripts/menu-perm-map.py` 顶部写清两张前缀表要跟着新控制器同步
