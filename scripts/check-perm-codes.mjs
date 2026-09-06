@@ -16,6 +16,14 @@
  *   - 要求侧（`@Perm` / 菜单 requires / 目录 perm_code）→ `validate`，必须具体
  *   - 授予侧（种子里发给角色的码）→ `validateGrant`，允许后缀通配
  * 写反的后果是"要求"也能写成通配，等于让声明方自己把门放宽。
+ *
+ * **形态合法不等于没问题。** 光看码写得对不对，拦不住三类真实事故：
+ *   - 越界：子服务声明 `platform:*` 下的码。命名空间是这套设计的安全支点，
+ *     越界等于绕过归属——`belongsTo()` 早就写好了，但一直零调用点
+ *   - 撞名：新模块选了 `platform:file`，不知道 OSS 已经占着。
+ *     授一个 `platform:file:read` 顺带解锁了对方的接口，且没有任何提示
+ *   - 手写判定：不走装饰器、自己 `perms.includes(code)`。通配码下恒为 false
+ * 后两类各有一段专门的扫描；越界靠 `permissions.registry.json` 的 owner 声明。
  */
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname, resolve, relative } from "node:path";
@@ -57,11 +65,39 @@ function walk(dir, test, out = []) {
     return out;
 }
 
+// ── 资源清单 ──────────────────────────────────────────────────────
+// 形态检查拦不住两类真实事故：撞名（新模块选了别人已占用的 resource）和
+// 越界（子服务声明 platform 下的码）。清单是这两件事的唯一登记处。
+const REGISTRY = join(ROOT, "permissions.registry.json");
+let registry;
+try {
+    registry = JSON.parse(readFileSync(REGISTRY, "utf8"));
+} catch (e) {
+    console.error(`读不到 permissions.registry.json：${e.message}`);
+    process.exit(2);
+}
+const registered = new Map(registry.resources.map((r) => [r.resource, r]));
+const nsOwner = new Map(Object.entries(registry.namespaces).map(([ns, v]) => [ns, v.owner]));
+
+/**
+ * 包能声明哪个 namespace。
+ *
+ * 规则来自清单的 `namespaces[].owner`，而不是写死在脚本里——
+ * 新拆一个服务时改清单即可，改这里的人才会去想"它归谁"。
+ */
+function namespaceAllowedFor(pkg, ns) {
+    return nsOwner.get(ns) === pkg;
+}
+
+/** 记录每个 resource 实际被哪些文件声明了，用于反向校验 owners */
+const declaredBy = new Map();
+
 // ── 要求侧：后端装饰器 ────────────────────────────────────────────
 for (const pkg of readdirSync(PKGS)) {
     const src = join(PKGS, pkg, "src");
     if (!existsSync(src)) continue;
     for (const file of walk(src, (n) => n.endsWith(".ts") || n.endsWith(".tsx"))) {
+        const rel = relative(PKGS, file);
         const lines = readFileSync(file, "utf8").split("\n");
         lines.forEach((l, i) => {
             // 注释/文档里的示例不算数——但示例写错了同样会被人抄走，所以只跳过
@@ -69,17 +105,72 @@ for (const pkg of readdirSync(PKGS)) {
             const s = l.trim();
             if (s.startsWith("*") || s.startsWith("//")) return;
 
+            /** 同一个 resource 的两处校验：登记过没有、namespace 归不归这个包 */
+            const checkResource = (resource, line) => {
+                const [ns] = resource.split(":");
+                if (!namespaceAllowedFor(pkg, ns)) {
+                    const owner = nsOwner.get(ns);
+                    flag(
+                        file,
+                        line,
+                        owner
+                            ? `namespace "${ns}" 属于 ${owner}，${pkg} 不能声明它的码——命名空间边界是归属校验的支点`
+                            : `namespace "${ns}" 未在 permissions.registry.json 登记`,
+                    );
+                    return;
+                }
+                if (!registered.has(resource)) {
+                    flag(
+                        file,
+                        line,
+                        `资源 "${resource}" 未登记。先在 permissions.registry.json 加一行并写清用途——` +
+                            `这一步就是用来撞见"是不是已经有现成的"的`,
+                    );
+                    return;
+                }
+                if (!declaredBy.has(resource)) declaredBy.set(resource, new Set());
+                declaredBy.get(resource).add(rel);
+            };
+
             for (const m of l.matchAll(/@Perm\(\s*"([^"]*)"\s*\)/g)) {
                 if (!validate(m[1])) {
                     flag(file, i + 1, `@Perm("${m[1]}") 不是合法的具体三段码`);
+                    continue;
                 }
+                checkResource(m[1].split(":").slice(0, 2).join(":"), i + 1);
             }
             for (const m of l.matchAll(/@PermResource\(\s*"([^"]*)"\s*\)/g)) {
                 if (!validateResource(m[1])) {
                     flag(file, i + 1, `@PermResource("${m[1]}") 应形如 namespace:resource`);
+                    continue;
                 }
+                checkResource(m[1], i + 1);
             }
         });
+    }
+}
+
+// ── 清单与代码互相对账 ────────────────────────────────────────────
+// 只做单向检查（代码⊆清单）不够：清单会烂。owners 写错、模块删了却没清，
+// 都会让"共用是有意的"这个前提悄悄失效。
+for (const entry of registry.resources) {
+    const actual = declaredBy.get(entry.resource) || new Set();
+    const listed = new Set(entry.owners || []);
+
+    for (const f of listed) {
+        if (!actual.has(f)) {
+            flag(REGISTRY, 0, `"${entry.resource}" 的 owners 列了 ${f}，但那里并没有声明这个资源`);
+        }
+    }
+    for (const f of actual) {
+        if (!listed.has(f)) {
+            flag(
+                REGISTRY,
+                0,
+                `"${entry.resource}" 被 ${f} 声明了，但不在 owners 里——` +
+                    `多处共用一个资源是允许的，但必须显式列出（这正是区分"有意共用"和"不知情撞名"的地方）`,
+            );
+        }
     }
 }
 
@@ -193,4 +284,10 @@ if (problems.length) {
     console.error("授予侧可用后缀通配（platform:content:*），要求侧必须具体。");
     process.exit(1);
 }
-console.log("权限码检查通过：装饰器、菜单 requires、种子授予、服务目录 perm_code 形态均合法");
+console.log(
+    "权限码检查通过：\n" +
+        "  形态  装饰器 / 菜单 requires / 种子授予 / 服务目录 perm_code\n" +
+        "  归属  每个 namespace 只由它的 owner 包声明\n" +
+        "  登记  代码里的每个 resource 都在 permissions.registry.json 里，且 owners 与实际声明双向一致\n" +
+        "  判定  没有绕过 @optimus/permission 的手写 includes",
+);
