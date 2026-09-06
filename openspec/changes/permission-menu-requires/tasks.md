@@ -43,7 +43,9 @@
 | 系统安装 Setup | 保持 `hidden`（匿名接口 `/setup/*`） | |
 | 个人中心 UserProfile | `public: true` | 只调 `/changePassword`，挂在无 `@Perm` 的 `@Controller()` 上 |
 
-- [ ] 1.3 确认 `PartnerDataManagement` 是孤儿码可删（见 design 的 Open Questions）
+- [ ] 1.3 删 `PartnerDataManagement`——孤儿码，来历见 `ROADMAP.md:362`：partner 页面
+      迁到 partner-service embed、静态路由下线时没清理角色数据。两个角色的
+      `op_sys_role_menu` 行一并删（种子在 `perm_hardening_20260824.sql:14`）
 
 ## 2. 断言测试先行（必须先红）
 
@@ -82,7 +84,7 @@
       管理员本来就持有那 4 个接口码，缺陷在于菜单要私有码；
       去掉私有码后角色数据可能一行都不用动（见 design Open Questions）
 - [ ] 5.2 删除 `op_sys_role_menu` 里已失效的菜单码行（`ShortToken`、
-      各下钻页码、确认后的 `PartnerDataManagement`），SQL 与种子文件同步
+      各下钻页码、`PartnerDataManagement`），SQL 与种子文件同步
 - [ ] 5.3 在**全新库**上跑一遍初始化，与 dev 库做字节比对（沿用 embed-submenu
       那期的做法——种子数据的坑只在新装时暴露）
 - [ ] 5.4 起 optimus-api + optimus-ui，用一个 `type=1` 且持「管理员」角色的账号
