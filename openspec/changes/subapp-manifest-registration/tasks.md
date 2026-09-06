@@ -38,12 +38,19 @@
 
 ## 4. 对账工具 perm:sync
 
-- [ ] 4.1 实现 `--check`：声明 vs 代码实际用法，不一致非零退出
-- [ ] 4.2 实现 `--write`：把差异写进声明；**不提供自动同步模式**
-- [ ] 4.3 验证它真的会红：故意删声明里一个动作，确认 `--check` 报错
-- [ ] 4.4 验证它不会假红：注释里写一个 `@Perm("platform:xxx:yyy")`，
-      确认不被当成真声明（正则必须锚定行首，同 perm-snapshot 踩过的坑）
-- [ ] 4.5 接入 CI，与 `check:perm-codes` 并列
+- [x] 4.1 ~~`--check`~~ 三类致命：缺声明 / 多声明 / 来源不符。
+      第四类**休眠资源**（有 `@PermResource` 但零活端点，如 `platform:permission`）
+      单列且不致命——那是合法状态，不是目录腐烂
+- [x] 4.2 ~~`--write`~~ 一致时无操作；补回动作时**保留已有 purpose**（用途是人写的，
+      扫描器造不出来）。无第三档自动同步，传别的参数直接退出码 2
+- [x] 4.3 ~~会红~~ 三种都验过：删 `role:write`→缺声明；加 `order:delete`→多声明；
+      把 `order:read` 标成 explicit→来源不符。均退出码 1。
+      （第一次验证用的替换串没匹配上，看着像“没拦住”，实为测试写错）
+- [x] 4.4 ~~不假红~~ 在 controller 类注释里塞 `@Perm("platform:nonexistent:read")`
+      与 `@AllowNoPerm`，对账仍通过。三个正则全部锚定 `^@`
+- [x] 4.5 ~~接入 CI~~ `.github/workflows/perm-codes.yml` 加一步；
+      install filter 改成 `@optimus/platform-permissions...`（已验证连带解析出 permission）。
+      根 `package.json` 加 `check:perm-sync` / `perm:sync:write` 两个脚本
 
 ## 5. 服务目录接收 manifest
 

@@ -21,6 +21,8 @@
     "lint": "pnpm -r run lint",
     "check:sdk-usage": "node scripts/check-sdk-usage.mjs",
     "check:perm-codes": "pnpm --filter @optimus/permission build && node scripts/check-perm-codes.mjs",
+    "check:perm-sync": "pnpm --filter @optimus/permission build && pnpm --filter @optimus/platform-permissions build && node scripts/perm-sync.mjs --check",
+    "perm:sync:write": "pnpm --filter @optimus/permission build && pnpm --filter @optimus/platform-permissions build && node scripts/perm-sync.mjs --write",
     "perm:snapshot": "node scripts/perm-snapshot.mjs",
     "clean": "./scripts/clean.sh",
     "doctor": "./scripts/doctor.sh",

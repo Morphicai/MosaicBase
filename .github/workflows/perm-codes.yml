@@ -25,15 +25,23 @@ jobs:
       # 搅乱整个 workspace 链接——本仓库为此付出过"生产镜像构建不出来"的代价
       - uses: pnpm/action-setup@v4
 
-      # 只装权限包这一支。它零运行时依赖，devDeps 只有 tsc，
+      # 只装权限这一支。`platform-permissions...` 连带装上它依赖的
+      # @optimus/permission，两者都零运行时依赖、devDeps 只有 tsc，
       # 全量 install 在这条流水线上纯属浪费
-      - name: 安装并构建 @optimus/permission
+      - name: 安装并构建权限包
         run: |
-          pnpm install --filter @optimus/permission... --frozen-lockfile
+          pnpm install --filter @optimus/platform-permissions... --frozen-lockfile
           pnpm --filter @optimus/permission build
+          pnpm --filter @optimus/platform-permissions build
 
       - name: 校验权限码形态
         run: node scripts/check-perm-codes.mjs
+
+      # 目录与代码对账：代码里要求的动作必须都在权限目录里，反之亦然。
+      # 目录是权威（授权界面与通配展开都读它），它落后于代码时不会有任何
+      # 运行期症状——只会在某天展开通配时少给一个动作
+      - name: 校验权限目录与代码一致
+        run: node scripts/perm-sync.mjs --check
 
       # 端点可达性基线：迁移期间"某个角色少了/多了一个端点"是最难靠人眼发现的
       # 回归。endpoints 变了是允许的，access 变了就是错的
