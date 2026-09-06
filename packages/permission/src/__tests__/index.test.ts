@@ -285,13 +285,23 @@ test("不依赖任何 node 内置模块（浏览器可用）", () => {
 
 // ───────────────── 类型承诺 ─────────────────
 
-// 没有 `const S` 修饰的话，["read","write"] 会退化成 string[]，
-// 产出类型变成 `partner:campaign:${string}`，拼错编译器不报——DSL 的类型承诺就是空的
-test("声明产出的是字面量类型，不是模板串", () => {
-    const P = definePermissions("partner", { campaign: ["read", "write"] });
+// 带 `as const` 时，["read","write"] 保持字面量，产出 "partner:campaign:write"。
+// 少了它就退化成 `partner:campaign:${string}`，拼错编译器不报——类型承诺就是空的。
+test("带 as const 时产出字面量类型，不是模板串", () => {
+    const P = definePermissions("partner", { campaign: ["read", "write"] } as const);
     const exact: "partner:campaign:write" = P.campaign.write;
     assert.equal(exact, "partner:campaign:write");
     // @ts-expect-error 拼错的 action 必须在编译期被抓到
     const typo = P.campaign.writ;
     assert.equal(typo, undefined);
+});
+
+// 这条钉住"忘了 as const 会怎样"——不是为了鼓励这么写，而是让退化行为
+// 有据可查：产出仍然可用（运行期完全正确），只是**丢掉编译期的拼写保护**。
+// 将来消费方升到 TS 5.x、换回 `const S` 修饰符时，这条会变红，提醒去掉它。
+test("忘了 as const 则退化成模板串类型（运行期仍正确）", () => {
+    const P = definePermissions("partner", { campaign: ["read", "write"] });
+    assert.equal(P.campaign.write, "partner:campaign:write");
+    const loose: `partner:campaign:${string}` = P.campaign.write;
+    assert.equal(loose, "partner:campaign:write");
 });

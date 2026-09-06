@@ -10,7 +10,7 @@ import { MemoryRouter } from 'react-router-dom';
 import RequirePerm from './RequirePerm';
 
 const Page = () => <div>页面内容</div>;
-const route = (extra) => ({ id: 'x', name: '分类管理', requires: ['ContentManagement'], ...extra });
+const route = (extra) => ({ id: 'x', name: '分类管理', requires: ['platform:content:read'], ...extra });
 
 const show = (perms, r = route(), Comp = Page) =>
   render(
@@ -20,12 +20,12 @@ const show = (perms, r = route(), Comp = Page) =>
   );
 
 test('持有所需码 → 渲染页面', () => {
-  show(['ContentManagement']);
+  show(['platform:content:read']);
   expect(screen.getByText('页面内容')).toBeInTheDocument();
 });
 
 test('不持有 → 给「无权限」而不是 404', () => {
-  show(['SomethingElse']);
+  show(['platform:other:read']);
   expect(screen.getByText('无权限访问')).toBeInTheDocument();
   expect(screen.queryByText('页面内容')).not.toBeInTheDocument();
   expect(screen.queryByText(/页面不存在/)).not.toBeInTheDocument();
@@ -33,7 +33,7 @@ test('不持有 → 给「无权限」而不是 404', () => {
 
 test('提示里写明缺的是哪个码', () => {
   show([]);
-  expect(screen.getByText('ContentManagement')).toBeInTheDocument();
+  expect(screen.getByText('platform:content:read')).toBeInTheDocument();
 });
 
 test('超管通吃', () => {
@@ -48,12 +48,12 @@ test('public 页面不看权限', () => {
 
 // 空数组直觉像"无限制",语义必须是最严——这条容易写反
 test('requires 为空或缺失 → 拒绝', () => {
-  show(['ContentManagement'], route({ requires: [] }));
+  show(['platform:content:read'], route({ requires: [] }));
   expect(screen.getByText('无权限访问')).toBeInTheDocument();
 });
 
 test('判定不通过时不触发懒加载', () => {
   const load = jest.fn(() => Promise.resolve({ default: Page }));
-  show(['Nope'], route(), React.lazy(load));
+  show(['platform:nope:read'], route(), React.lazy(load));
   expect(load).not.toHaveBeenCalled();
 });

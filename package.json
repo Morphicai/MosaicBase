@@ -20,6 +20,8 @@
     "test:e2e": "echo true",
     "lint": "pnpm -r run lint",
     "check:sdk-usage": "node scripts/check-sdk-usage.mjs",
+    "check:perm-codes": "pnpm --filter @optimus/permission build && node scripts/check-perm-codes.mjs",
+    "perm:snapshot": "node scripts/perm-snapshot.mjs",
     "clean": "./scripts/clean.sh",
     "doctor": "./scripts/doctor.sh",
     "docker:dev": "docker compose -f docker-compose.dev.yml up -d",
@@ -30,7 +32,5 @@
     "lodash": "^4.17.21",
     "@infisical/sdk": "^4.0.4"
   },
-  "dependencies": {
-    
-  }
+  "dependencies": {}
 }

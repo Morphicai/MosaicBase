@@ -15,6 +15,7 @@
  * 会让正向断言变绿而把门敞开，反向那条会拦住。
  */
 import { getMenuTree, getReactRoutes, canAccessRoute, SYSTEM_ROUTES } from './routes';
+import { matches } from '@optimus/permission';
 import { serviceOpsApi } from '../apis/serviceOps';
 import { getMenusFromDocument } from '../apis/document';
 import storage from '../shared/utils/storage';
@@ -82,25 +83,52 @@ describe('种子角色与菜单 requires 的一致性', () => {
         expect(bogus).toEqual([]);
     });
 
+    // 下面两条都必须用 `matches` 而不是集合成员判断：角色持有的是**通配码**
+    // （`platform:content:*`），后端声明的是**具体码**（`platform:content:read`）。
+    // 拿 Set.has 去比，两边永远对不上，断言会全红或全绿——都是假的。
+    const ALL_GRANTED = [...SEED_ROLES.values()].flatMap((s) => [...s]);
+
     // 曾经把 partner-service 的 PartnerDataManagement 当成孤儿码删掉——只 grep 了
     // optimus-api。它守着 POST /biz/partner/admin/cache/refresh,删了等于除超管外
     // 没人能刷新积分缓存。所以这里**扫全部包**,不写死清单。
-    it('种子里授出去的码,都还对应着某个真实的 @Perm', () => {
-        const granted = new Set([...SEED_ROLES.values()].flatMap((s) => [...s]));
-        const declaredInMenus = new Set(LEAVES.flatMap((l) => l.requires));
-        const dead = [...granted].filter(
-            (c) => !BACKEND_CODES.has(c) && !declaredInMenus.has(c) && !REGISTRY_CODES.has(c),
-        );
+    it('种子里授出去的码,都还覆盖着某个真实声明', () => {
+        const known = [...BACKEND_CODES, ...LEAVES.flatMap((l) => l.requires), ...REGISTRY_CODES];
+        const dead = ALL_GRANTED.filter((g) => !known.some((k) => matches(g, k))).sort();
         expect(dead).toEqual([]);
     });
 
     // 上面那条抓的是"授了一个没人用的死码"。而真正犯过的错是**反过来的**：
     // 把还活着的码从种子里删掉（PartnerDataManagement），结果那个接口除超管外
     // 谁都调不了——而且没有任何地方会报错。这条就是为那个方向准备的。
-    it('每个后端 @Perm 码都至少有一个角色持有,否则该接口除超管外无人可用', () => {
-        const granted = new Set([...SEED_ROLES.values()].flatMap((s) => [...s]));
-        const unreachable = [...BACKEND_CODES].filter((c) => !granted.has(c)).sort();
+    it('每个后端声明的码都至少有一个角色覆盖,否则该接口除超管外无人可用', () => {
+        const unreachable = [...BACKEND_CODES]
+            .filter((c) => !ALL_GRANTED.some((g) => matches(g, c)))
+            .sort();
         expect(unreachable).toEqual([]);
+    });
+
+    // 三段码的全部理由就是这一条。迁移前一个码 = 一个模块的全部操作:
+    // 给了 `ContentManagement` 就等于给了增删改查,想要"能看不能改"只能改代码。
+    // 「只读运营」「外包审核员」这类角色**在旧模型里根本表达不出来**。
+    //
+    // 断言里先钉住 write 码确实存在——否则"只读角色拿不到写权限"会因为
+    // 压根没有写权限而空转变绿,那是最难发现的一种假绿。
+    it('只读角色是可表达的：拿 :read 拿不到同资源的 :write', () => {
+        const readOnly = ['platform:content:read'];
+        const contentCodes = [...BACKEND_CODES].filter((c) => c.startsWith('platform:content:')).sort();
+
+        expect(contentCodes).toContain('platform:content:write');
+        expect(contentCodes.filter((c) => readOnly.some((g) => matches(g, c)))).toEqual([
+            'platform:content:read',
+        ]);
+    });
+
+    it('只读角色照样看得见内容管理的菜单——只读不等于看不见', async () => {
+        const seen = visibleIds(await getMenuTree(['platform:content:read']));
+        expect(seen.has('all_articles')).toBe(true);
+        expect(seen.has('category_management')).toBe(true);
+        // 但别的模块一个都不能露出来
+        expect(seen.has('order_management')).toBe(false);
     });
 
     // 「普通用户」在工作台与个人中心改成 public 之后就是零码角色。
@@ -117,7 +145,8 @@ describe('种子角色与菜单 requires 的一致性', () => {
         const codes = [...SEED_ROLES.get(roleId)];
         const name = ROLE_NAMES[roleId] || String(roleId);
 
-        const holds = (l) => l.requires.some((c) => codes.includes(c));
+        // 同样必须用 `matches`：角色持有 `platform:content:*`，页面要 `platform:content:read`
+        const holds = (l) => l.requires.some((c) => codes.some((g) => matches(g, c)));
         const label = (l) => `${l.name}(${l.id}) 需 ${l.requires.join('/')}`;
 
         // 页面能不能进,看的是路由;菜单里出不出现是另一回事——

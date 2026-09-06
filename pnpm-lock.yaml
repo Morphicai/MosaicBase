@@ -100,6 +100,9 @@ importers:
 
   packages/optimus-api:
     dependencies:
+      '@optimus/permission':
+        specifier: workspace:*
+        version: link:../permission
       '@casl/ability':
         specifier: ^5.4.3
         version: 5.4.4
@@ -477,6 +480,9 @@ importers:
 
   packages/optimus-ui:
     dependencies:
+      '@optimus/permission':
+        specifier: workspace:*
+        version: link:../permission
       '@ant-design/icons':
         specifier: ^5.2.0
         version: 5.6.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -610,6 +616,9 @@ importers:
 
   packages/partner-service:
     dependencies:
+      '@optimus/permission':
+        specifier: workspace:*
+        version: link:../permission
       '@nestjs/common':
         specifier: ^8.4.7
         version: 8.4.7(class-transformer@0.5.1)(class-validator@0.13.2)(reflect-metadata@0.1.14)(rxjs@7.8.2)

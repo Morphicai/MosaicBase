@@ -1,0 +1,41 @@
+name: 权限码检查
+
+# 三段码这套约定，运行期不会因为写错而报错——把 `@Perm("platform:content:read")`
+# 敲成 `ContentManagement`，代码照样编译、服务照样启动，只是非超管账号从此静默 403。
+# 迁移前那批扁平码就是这么活了一年多的。这条流水线是唯一会喊出来的地方。
+#
+# 与 sdk-usage 分开：那条是零依赖的 diff 检查，这条要构建 @optimus/permission
+# （判定逻辑必须复用守卫那一份，不能在检查器里重写一遍正则）。
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # 版本必须跟 packageManager 一致。装错大版本会重写 lockfile 格式、
+      # 搅乱整个 workspace 链接——本仓库为此付出过"生产镜像构建不出来"的代价
+      - uses: pnpm/action-setup@v4
+
+      # 只装权限包这一支。它零运行时依赖，devDeps 只有 tsc，
+      # 全量 install 在这条流水线上纯属浪费
+      - name: 安装并构建 @optimus/permission
+        run: |
+          pnpm install --filter @optimus/permission... --frozen-lockfile
+          pnpm --filter @optimus/permission build
+
+      - name: 校验权限码形态
+        run: node scripts/check-perm-codes.mjs
+
+      # 端点可达性基线：迁移期间"某个角色少了/多了一个端点"是最难靠人眼发现的
+      # 回归。endpoints 变了是允许的，access 变了就是错的
+      - name: 校验角色可达端点未漂移
+        run: node scripts/perm-snapshot.mjs --check

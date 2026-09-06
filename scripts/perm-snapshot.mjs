@@ -55,13 +55,16 @@ function scanController(file, pkg) {
     const rows = [];
 
     let clsPerm = null;
+    let clsResource = null;
     let clsKind = null;
     let base = "";
     for (const l of lines) {
         const m = /^@Perm\("([^"]+)"\)/.exec(l);
         if (m) clsPerm = m[1];
+        const r = /^@PermResource\("([^"]+)"\)/.exec(l);
+        if (r) clsResource = r[1];
         if (/^@ClientUserAuth/.test(l)) clsKind = "client";
-        else if (/^@(AllowNoPerm|Public)\b/.test(l)) clsKind = "anon";
+        else if (/^@(AllowNoPerm|AllowAnonymous|Public)\b/.test(l)) clsKind = "anon";
         const c = /^@Controller\(\s*"?([^")]*)/.exec(l);
         if (c) base = c[1].replace(/"/g, "").trim();
     }
@@ -85,7 +88,13 @@ function scanController(file, pkg) {
             // 写反过（类级优先）会凭空多出几个"管理端端点"，让基线失真：
             // document.controller 上有类级 @Perm，但 getAppResource 等三个方法
             // 各自挂了 @AllowAnonymous/@AllowNoPerm，实际根本不查码。
-            const code = kind ? null : (perm || clsPerm);
+            // 必须**镜像守卫的判定顺序**：方法级放行标记 > 方法级 @Perm >
+            // 类级 @Perm > 类级 @PermResource + HTTP 方法推导。
+            // 这里和守卫任何一处不一致，基线就会骗人。
+            const derived = clsResource
+                ? `${clsResource}:${http[0] === "GET" ? "read" : "write"}`
+                : null;
+            const code = kind ? null : (perm || clsPerm || derived);
             rows.push({
                 pkg,
                 endpoint: `${http[0]} /${[base, http[1]].filter(Boolean).join("/").replace(/\/+/g, "/").replace(/^\//, "")}`,

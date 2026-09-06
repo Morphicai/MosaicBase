@@ -31,7 +31,16 @@ function controllers(dir, out = []) {
     return out;
 }
 
-/** 所有包里 @Perm("X") 用到的 X */
+/**
+ * 所有包里真实存在的权限码。两个来源：
+ *
+ * - `@Perm("ns:res:action")` —— 方法级显式声明，直接就是一个码
+ * - `@PermResource("ns:res")` —— 类级声明资源，**动作由守卫按 HTTP 方法推导**，
+ *   所以它等价于声明了 `ns:res:read` 和 `ns:res:write` 两个码
+ *
+ * 漏掉第二种会让 166 个端点里的 145 个凭空消失（绝大多数走类级声明），
+ * 断言随之失效。
+ */
 function loadBackendCodes() {
     const codes = new Set();
     for (const pkg of fs.readdirSync(PKGS)) {
@@ -39,6 +48,10 @@ function loadBackendCodes() {
         for (const f of controllers(src)) {
             const text = fs.readFileSync(f, 'utf8');
             for (const m of text.matchAll(/@Perm\(\s*"([^"]+)"\s*\)/g)) codes.add(m[1]);
+            for (const m of text.matchAll(/@PermResource\(\s*"([^"]+)"\s*\)/g)) {
+                codes.add(`${m[1]}:read`);
+                codes.add(`${m[1]}:write`);
+            }
         }
     }
     return codes;

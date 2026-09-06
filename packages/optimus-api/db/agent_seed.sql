@@ -3,5 +3,5 @@
 -- 经 GET /system/agent/tools 暴露;轨迹在 agent-service 本地 jsonl
 
 -- 权限码:智能助理控制台
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (66, 1, 'AgentConsole'), (67, 2, 'AgentConsole');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (66, 1, 'platform:agent:*'), (67, 2, 'platform:agent:*');
 

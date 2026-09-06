@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, HttpExcept
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Request } from "express";
 
-import { Perm } from "../../shared/decorators/perm.decorator";
+import { Perm, PermResource } from "../../shared/decorators/perm.decorator";
 import { ResultData } from "../../shared/utils/result";
 import { FormService } from "./form.service";
 import { AiService } from "../ai/ai.service";
@@ -23,7 +23,7 @@ function checkGenRate(userId: string): boolean {
 }
 
 @ApiTags("表单管理")
-@Perm("FormManagement")
+@PermResource("platform:form")
 @Controller("form")
 export class FormController {
     constructor(private readonly formService: FormService, private readonly aiService: AiService) {}

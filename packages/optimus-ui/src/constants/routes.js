@@ -13,6 +13,7 @@ import * as Icons from '@ant-design/icons';
 import { getMenusFromDocument } from '../apis/document';
 import { serviceOpsApi } from '../apis/serviceOps';
 import storage from '../shared/utils/storage';
+import { canAny as permCanAny } from '@optimus/permission';
 
 // 菜单类型枚举
 export const MENU_TYPES = {
@@ -122,7 +123,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'user_list',
         name: '用户列表',
-        requires: ['PermUsers'],
+        requires: ['platform:user:read'],
         type: MENU_TYPES.MENU,
         path: '/sys/user',
         component: 'PermUsers',
@@ -135,7 +136,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'role_management',
         name: '角色管理',
-        requires: ['PermRoles'],
+        requires: ['platform:role:read'],
         type: MENU_TYPES.MENU,
         path: '/sys/role',
         component: 'PermRoles',
@@ -160,7 +161,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'category_management',
         name: '分类管理',
-        requires: ['ContentManagement'],
+        requires: ['platform:content:read'],
         type: MENU_TYPES.MENU,
         path: '/articles/categories',
         component: 'CategoryManagement',
@@ -173,7 +174,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'all_articles',
         name: '全部文章',
-        requires: ['ContentManagement'],
+        requires: ['platform:content:read'],
         type: MENU_TYPES.MENU,
         path: '/articles',
         component: 'ArticleManagement',
@@ -186,7 +187,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'news_articles',
         name: '新闻管理',
-        requires: ['ContentManagement'],
+        requires: ['platform:content:read'],
         type: MENU_TYPES.MENU,
         path: '/articles/news',
         component: 'NewsManagement',
@@ -199,7 +200,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'activity_articles',
         name: '活动管理',
-        requires: ['ContentManagement'],
+        requires: ['platform:content:read'],
         type: MENU_TYPES.MENU,
         path: '/articles/activity',
         component: 'ActivityManagement',
@@ -212,7 +213,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'article_create',
         name: '创建文章',
-        requires: ['ContentManagement'],
+        requires: ['platform:content:read'],
         type: MENU_TYPES.MENU,
         path: '/articles/create',
         component: 'ArticleEditor',
@@ -225,7 +226,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'article_edit',
         name: '编辑文章',
-        requires: ['ContentManagement'],
+        requires: ['platform:content:read'],
         type: MENU_TYPES.MENU,
         path: '/articles/edit/:id',
         component: 'ArticleEditor',
@@ -242,7 +243,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'form_management',
     name: '表单管理',
-    requires: ['FormManagement'],
+    requires: ['platform:form:read'],
     type: MENU_TYPES.MENU,
     path: '/form',
     component: 'FormManagement',
@@ -255,7 +256,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'data_collections',
     name: '数据集合',
-    requires: ['DataCollections'],
+    requires: ['platform:dictionary:read'],
     type: MENU_TYPES.MENU,
     path: '/data-collections',
     component: 'DataCollectionManagement',
@@ -269,7 +270,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'i18n_management',
     name: '多语言管理',
-    requires: ['I18nManagement'],
+    requires: ['platform:i18n:read'],
     type: MENU_TYPES.MENU,
     path: '/i18n',
     component: 'I18nManagement',
@@ -283,7 +284,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'agent_console',
     name: '智能助理',
-    requires: ['AgentConsole'],
+    requires: ['platform:agent:read'],
     type: MENU_TYPES.MENU,
     path: '/agent',
     component: 'AgentConsole',
@@ -297,7 +298,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'service_ops',
     name: '服务状态',
-    requires: ['ServiceOps'],
+    requires: ['platform:service:read'],
     type: MENU_TYPES.MENU,
     path: '/service-ops',
     component: 'ServiceOps',
@@ -349,7 +350,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'document_management',
         name: '文案管理',
-        requires: ['DocumentManagement'],
+        requires: ['platform:document:read'],
         type: MENU_TYPES.MENU,
         path: '/document',
         component: 'DocumentManagement',
@@ -363,7 +364,7 @@ export const SYSTEM_ROUTES = [
           {
             id: 'document_edit',
             name: '文档编辑',
-            requires: ['DocumentManagement'],
+            requires: ['platform:document:read'],
             type: MENU_TYPES.MENU,
             path: '/edit-doc/:id',
             component: 'DocumentEdit',
@@ -378,7 +379,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'file_management',
         name: '文件管理',
-        requires: ['Files'],
+        requires: ['platform:file:read'],
         type: MENU_TYPES.MENU,
         path: '/files',
         component: 'Files',
@@ -392,7 +393,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'document_preview_editor',
         name: '官网编辑器',
-        requires: ['DocumentManagement'],
+        requires: ['platform:document:read'],
         type: MENU_TYPES.MENU,
         path: '/document-preview-editor',
         component: 'DocumentPreviewEditor',
@@ -406,7 +407,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'content_short_link',
         name: '短链管理',
-        requires: ['ContentShortLink'],
+        requires: ['platform:short-link:read'],
         type: MENU_TYPES.MENU,
         path: '/content/short-link',
         component: 'ContentShortLink',
@@ -431,7 +432,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'activity_management',
         name: '活动管理',
-        requires: ['ActivityCenter'],
+        requires: ['platform:activity:read'],
         type: MENU_TYPES.MENU,
         path: '/biz/activity-center',
         component: 'ActivityCenter',
@@ -444,7 +445,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'reward_claim_record',
         name: '奖励发放记录',
-        requires: ['RewardClaimRecord'],
+        requires: ['platform:reward-claim:read'],
         type: MENU_TYPES.MENU,
         path: '/biz/reward-claim-record',
         component: 'RewardClaimRecord',
@@ -461,7 +462,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'config_center',
     name: '配置中心',
-    requires: ['ConfigCenter'],
+    requires: ['platform:contact:read'],
     type: MENU_TYPES.MENU,
     icon: 'SettingOutlined',
     orderNum: 35,
@@ -484,7 +485,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'order_management',
         name: '订单管理',
-        requires: ['OrderManagement'],
+        requires: ['platform:order:read'],
         type: MENU_TYPES.MENU,
         path: '/biz/order',
         component: 'OrderManagement',
@@ -497,7 +498,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'appointment',
         name: '预约管理',
-        requires: ['Appointment'],
+        requires: ['platform:appointment:read'],
         type: MENU_TYPES.MENU,
         path: '/biz/appointment',
         component: 'Appointment',
@@ -525,7 +526,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'operation_log',
         name: '操作日志',
-        requires: ['OperationLog'],
+        requires: ['platform:operation-log:read'],
         type: MENU_TYPES.MENU,
         path: '/sys/operation-log',
         component: 'OperationLog',
@@ -538,7 +539,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'database_backup',
         name: '数据库备份',
-        requires: ['DatabaseBackup'],
+        requires: ['platform:backup:read'],
         type: MENU_TYPES.MENU,
         path: '/sys/database-backup',
         component: 'DatabaseBackup',
@@ -551,7 +552,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'dictionary_management',
         name: '字典管理',
-        requires: ['DataCollections'],
+        requires: ['platform:dictionary:read'],
         type: MENU_TYPES.MENU,
         path: '/sys/dictionary',
         component: 'DictionaryManagement',
@@ -564,7 +565,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'short_token',
         name: 'ShortToken',
-        requires: ['ContentShortLink'],
+        requires: ['platform:short-link:read'],
         type: MENU_TYPES.MENU,
         path: '/sys/short-token',
         component: 'ShortToken',
@@ -584,7 +585,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'dictionary_data_management',
     name: '字典数据管理',
-    requires: ['DataCollections'],
+    requires: ['platform:dictionary:read'],
     type: MENU_TYPES.MENU,
     path: '/sys/dictionary/:collection',
     component: 'DictionaryDataManagement',
@@ -848,7 +849,7 @@ export async function getDynamicDocumentMenus() {
       .map(doc => ({
         id: `doc_${doc.id}`,
         name: doc.description,
-        requires: ['ConfigCenter'],
+        requires: ['platform:contact:read'],
         type: MENU_TYPES.MENU,
         path: `/edit-doc/${doc.id}`, // 路径指向固定的动态路由
         icon: 'EditOutlined',
@@ -886,7 +887,7 @@ export async function getDynamicServiceMenus() {
       return {
         id: `svc_${e.key}`,
         name: e.menuTitle || e.key,
-        requires: [e.permCode || 'ServiceOps'],
+        requires: [e.permCode || 'platform:service:read'],
         type: MENU_TYPES.MENU,
         ...(e.embedUrl ? { path: `/embed/${e.key}` } : {}),
         icon: e.menuIcon && Icons[e.menuIcon] ? e.menuIcon : 'AppstoreOutlined',
@@ -946,9 +947,10 @@ export async function getFullMenuConfig() {
  * @param {Array<string>} requires 节点声明依赖的接口码
  */
 export function canAny(userPermissions = [], requires) {
-  if (userPermissions.includes('*')) return true;
-  if (!Array.isArray(requires) || requires.length === 0) return false;
-  return requires.some(code => userPermissions.includes(code));
+  // 判定本身委托给 @optimus/permission —— 与 optimus-api 守卫、partner-service
+  // 守卫用的是同一份实现。这行判断此前在四处各存一份,必然漂移(菜单与路由
+  // 的判据就已经漂过一次,一边 fail-open 一边 fail-closed)。
+  return permCanAny({ type: 'admin', codes: userPermissions }, requires);
 }
 
 /**

@@ -1,6 +1,6 @@
 -- 动态表单两张表。回滚：
 --   DROP TABLE op_sys_form_entry; DROP TABLE op_sys_form_schema;
---   DELETE FROM op_sys_role_menu WHERE permission_code='FormManagement';
+--   DELETE FROM op_sys_role_menu WHERE permission_code='platform:form:*';
 
 CREATE TABLE IF NOT EXISTS `op_sys_form_schema` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
@@ -31,4 +31,4 @@ CREATE TABLE IF NOT EXISTS `op_sys_form_entry` (
 -- id 用 31 是为了与 dev 现存行对齐:本表只有 PRIMARY KEY(id),没有
 -- UNIQUE(role_id, permission_code),换个 id 会让 INSERT IGNORE 在 dev 上插出重复行。
 INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES
-  (31, 1, 'FormManagement');
+  (31, 1, 'platform:form:*');

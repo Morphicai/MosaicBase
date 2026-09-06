@@ -1,12 +1,12 @@
 import { Controller, Get } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
-import { Perm } from "../../shared/decorators/perm.decorator";
+import { Perm, PermResource } from "../../shared/decorators/perm.decorator";
 import { ResultData } from "../../shared/utils/result";
 import { listAgentTools } from "./agent-tool-registry";
 
 /** 工具提供方端点:agent-service 用发起人 token 来拉,权限门与控制台一致 */
 @ApiTags("Agent 工具")
-@Perm("AgentConsole")
+@PermResource("platform:agent")
 @Controller("system/agent")
 export class AgentToolsController {
     @Get("tools")

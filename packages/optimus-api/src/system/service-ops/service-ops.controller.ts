@@ -25,7 +25,7 @@ export class ServiceOpsController {
     // ---- 服务目录:唯一接入面。注意路由顺序,具名子路径要在 :key 参数路由之前 ----
 
     @Get("services")
-    @Perm("ServiceOps")
+    @Perm("platform:service:read")
     @ApiOperation({ summary: "完整服务目录(治理视角)" })
     async listServices(): Promise<ResultData> {
         return ResultData.ok(await this.registry.list());
@@ -39,14 +39,14 @@ export class ServiceOpsController {
     }
 
     @Get("services/tool-providers")
-    @Perm("AgentConsole")
+    @Perm("platform:agent:read")
     @ApiOperation({ summary: "Agent 工具提供方(最小披露:key/baseUrl/toolsPath)" })
     async toolProviders(): Promise<ResultData> {
         return ResultData.ok(await this.registry.listToolProviders());
     }
 
     @Post("services")
-    @Perm("ServiceOps")
+    @Perm("platform:service:write")
     @ApiOperation({ summary: "登记服务" })
     async register(@Body() body: { key?: string } & ServiceEntry, @Req() req: Request): Promise<ResultData> {
         const { key, ...entry } = body ?? {};
@@ -55,7 +55,7 @@ export class ServiceOpsController {
     }
 
     @Put("services/:key")
-    @Perm("ServiceOps")
+    @Perm("platform:service:write")
     @ApiOperation({ summary: "更新服务登记" })
     async updateService(@Param("key") key: string, @Body() entry: ServiceEntry, @Req() req: Request): Promise<ResultData> {
         await this.registry.upsert(key, entry, this.by(req));
@@ -63,7 +63,7 @@ export class ServiceOpsController {
     }
 
     @Delete("services/:key")
-    @Perm("ServiceOps")
+    @Perm("platform:service:write")
     @ApiOperation({ summary: "下线服务登记" })
     async removeService(@Param("key") key: string, @Req() req: Request): Promise<ResultData> {
         await this.registry.remove(key, this.by(req));
@@ -75,14 +75,14 @@ export class ServiceOpsController {
     }
 
     @Get("services/status")
-    @Perm("ServiceOps")
+    @Perm("platform:service:read")
     @ApiOperation({ summary: "注册服务的探测状态(内存态,15s 一轮)" })
     status(): ResultData {
         return ResultData.ok(this.probe.getStatus());
     }
 
     @Get("events")
-    @Perm("ServiceOps")
+    @Perm("platform:service:read")
     @ApiOperation({ summary: "事件流:带 after 为游标消费(升序),否则最近 N 条(降序)" })
     async list(
         @Query("after") after?: string,
@@ -98,7 +98,7 @@ export class ServiceOpsController {
     }
 
     @Post("events")
-    @Perm("AgentConsole")
+    @Perm("platform:agent:write")
     @ApiOperation({ summary: "发布服务事件(outbox 写入)" })
     async emit(
         @Body() body: { source?: string; type?: string; payload?: unknown },

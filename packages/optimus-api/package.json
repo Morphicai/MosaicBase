@@ -44,6 +44,7 @@
     "@nestjs/typeorm": "^7.1.5",
     "@nestjs/websockets": "^8.4.3",
     "@optimus/common": "workspace:*",
+    "@optimus/permission": "workspace:*",
     "@sentry/nestjs": "^10.25.0",
     "ali-oss": "^6.17.1",
     "axios": "^0.27.2",

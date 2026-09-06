@@ -48,6 +48,35 @@ POST/PUT/PATCH/DELETE   → write
 > （`list|query|search|export|detail|...`），命中 4 个，人工核实后 3 个是真的，
 > 第 4 个 `/user/status/change` 是正则匹到 `stat` 的误报。
 
+## D2b：类声明**资源**，守卫推导**动作**
+
+D2 说 action 按 HTTP 方法推导，但推导发生在**哪一步**是另一个决定。
+数据决定了答案：**166 个端点里 145 个靠类级 `@Perm` 覆盖**，只有 21 个有方法级。
+
+如果在迁移脚本里推导，就必须把类级 `@Perm` 展开成 145 个方法级装饰器——
+一次巨大的 diff，145 次判断机会，而且此后每加一个接口都要记得写对动作。
+
+改为在**运行时**推导：
+
+```ts
+@PermResource("platform:content")   // 类级:声明这个 controller 管哪个资源
+class ArticleController {
+    @Get("list")        // 守卫按 GET 推出 platform:content:read
+    @Delete(":id")      // 按 DELETE 推出 platform:content:write
+    @Perm("platform:document:read")   // 需要覆盖时,方法级仍然显式声明
+}
+```
+
+- 类级 `@Perm("X")` → `@PermResource("ns:res")`，22 处
+- 方法级 `@Perm("X")` → `@Perm("ns:res:action")`，21 处（含 3 个覆盖）
+
+**要求侧仍然是具体码。** `@PermResource` 声明的是资源，守卫在请求时算出
+`platform:content:read` 这样的具体码再去匹配——没有把通配带进"要求"那一侧。
+
+代价：读 controller 时看不到具体要什么码，得知道这条推导规则。
+换来的是**新接口不可能漏标动作**——GET 自动是 read，写方法自动是 write，
+忘记写装饰器仍然 fail-closed（类上没有 `@PermResource` 就没有资源，直接拒）。
+
 ## D3：resource 段按业务资源命名，不照抄旧码
 
 旧码是"功能模块名"（`ContentManagement`），新码的 resource 是"资源名"

@@ -2,7 +2,7 @@ import { Body, Controller, HttpException, HttpStatus, Post, Req } from "@nestjs/
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Request } from "express";
 
-import { Perm } from "../../shared/decorators/perm.decorator";
+import { Perm, PermResource } from "../../shared/decorators/perm.decorator";
 import { ResultData } from "../../shared/utils/result";
 import { AiService } from "./ai.service";
 import { AssistDto } from "./dto/assist.dto";
@@ -27,7 +27,7 @@ function checkRate(userId: string): boolean {
 }
 
 @ApiTags("智能辅助")
-@Perm("ContentManagement")
+@PermResource("platform:content")
 @Controller("ai")
 export class AiController {
     constructor(private readonly aiService: AiService) {}

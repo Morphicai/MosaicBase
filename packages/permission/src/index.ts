@@ -263,11 +263,23 @@ export type DefinedPermissions<N extends string, S extends PermissionSpec> = {
  * 非法的 namespace / resource / action **在声明时就抛错**:声明是启动期行为,
  * 此时抛错远好过运行期静默失效(拼错的码表现为"莫名其妙 403",很难想到是配置问题)。
  *
- * `const S` 这个修饰不能删:没有它,`["read","write"]` 会被推断成 `string[]`,
- * 产出的类型退化成 `` `partner:campaign:${string}` `` —— `P.campaign.writ` 这种拼错
- * **编译器不报**,整个 DSL 的类型承诺就是空的。有测试钉住这一点。
+ * ## 调用时必须带 `as const`
+ *
+ * ```ts
+ * definePermissions('partner', { campaign: ['read', 'write'] } as const)
+ * //                                                          ^^^^^^^^ 不能省
+ * ```
+ *
+ * 没有它,`["read","write"]` 被推断成 `string[]`,产出类型退化成
+ * `` `partner:campaign:${string}` `` —— `P.campaign.writ` 这种拼错**编译器不报**,
+ * 整个 DSL 的类型承诺就是空的。有测试钉住这一点。
+ *
+ * 本来用 TS 5.0 的 `const S` 修饰符可以免掉调用方这个 `as const`,但**不能用**:
+ * 消费方(optimus-api / partner-service / optimus-ui)都还在 TS 4.9,
+ * `const` 类型参数会出现在 `.d.ts` 里,它们直接解析失败、整个包用不了。
+ * 少写九个字符不值得为此卡住三个消费方。等消费方升到 5.x 再换回去。
  */
-export function definePermissions<N extends string, const S extends PermissionSpec>(
+export function definePermissions<N extends string, S extends PermissionSpec>(
     namespace: N,
     spec: S,
 ): DefinedPermissions<N, S> {

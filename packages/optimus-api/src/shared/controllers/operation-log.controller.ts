@@ -5,7 +5,7 @@ import { OperationLogEntity } from "../entities/operation-log.entity";
 import { ResultData } from "../utils/result";
 import { ApiResult } from "../decorators/api-result.decorator";
 import { JwtAuthGuard } from "../guards/auth.guard";
-import { Perm } from "../decorators/perm.decorator";
+import { Perm, PermResource } from "../decorators/perm.decorator";
 
 /**
  * 操作日志控制器
@@ -18,7 +18,7 @@ import { Perm } from "../decorators/perm.decorator";
 @ApiExtraModels(ResultData, OperationLogEntity)
 @Controller("operation-log")
 @UseGuards(JwtAuthGuard)
-@Perm("OperationLog")
+@PermResource("platform:operation-log")
 export class OperationLogController {
     constructor(private readonly operationLogService: OperationLogService) {}
 

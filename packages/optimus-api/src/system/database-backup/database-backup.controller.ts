@@ -6,20 +6,20 @@ import { FindBackupsDto } from "./dto/find-backups.dto";
 import { JwtAuthGuard } from "../../shared/guards/auth.guard";
 import { RolesGuard } from "../../shared/guards/roles.guard";
 import { ResultData } from "../../shared/utils/result";
-import { Perm } from "../../shared/decorators/perm.decorator";
+import { Perm, PermResource } from "../../shared/decorators/perm.decorator";
 import { OperationLog } from "../../shared/decorators/operation-log.decorator";
 import { OperationLogInterceptor } from "../../shared/interceptors/operation-log.interceptor";
 
 /**
  * 数据库备份控制器
  * 提供备份管理相关的 API 接口
- * 权限门 @Perm("DatabaseBackup"):备份下载=整库数据,这里曾经全员 @AllowNoPerm
+ * 权限门 @Perm("platform:backup:read"):备份下载=整库数据,这里曾经全员 @AllowNoPerm
  * 裸奔(AllowNoPerm 在 guard 里先于超管检查直接放行,注释还宣称"仅超管"),
  * 任何登录账号都能拖走全量备份——教训同 dictionary-collection:方法级放行会盖掉一切
  */
 @ApiTags("数据库备份管理")
 @ApiBearerAuth()
-@Perm("DatabaseBackup")
+@PermResource("platform:backup")
 @Controller("backups")
 @UseGuards(JwtAuthGuard, RolesGuard)
 @UseInterceptors(OperationLogInterceptor)
@@ -31,7 +31,7 @@ export class DatabaseBackupController {
     /**
      * 手动触发备份
      * POST /backups/trigger
-     * 权限：类级 @Perm("DatabaseBackup")
+     * 权限：类级 @Perm("platform:backup:read")
      */
     @Post("trigger")
     @ApiOperation({ summary: "手动触发数据库备份" })
@@ -71,7 +71,7 @@ export class DatabaseBackupController {
     /**
      * 列出所有备份文件
      * GET /backups
-     * 权限：类级 @Perm("DatabaseBackup")
+     * 权限：类级 @Perm("platform:backup:read")
      */
     @Get()
     @ApiOperation({ summary: "获取备份文件列表" })
@@ -104,7 +104,7 @@ export class DatabaseBackupController {
     /**
      * 获取备份统计信息
      * GET /backups/stats
-     * 权限：类级 @Perm("DatabaseBackup")
+     * 权限：类级 @Perm("platform:backup:read")
      */
     @Get("stats")
     @ApiOperation({ summary: "获取备份统计信息" })
@@ -129,7 +129,7 @@ export class DatabaseBackupController {
     /**
      * 下载并解密备份文件
      * GET /backups/download?fileKey=xxx
-     * 权限：类级 @Perm("DatabaseBackup")
+     * 权限：类级 @Perm("platform:backup:read")
      * 返回解密后的 .sql.gz 文件流
      */
     @Get("download")
@@ -196,7 +196,7 @@ export class DatabaseBackupController {
     /**
      * 生成备份文件下载 URL
      * GET /backups/download-url?fileKey=xxx
-     * 权限：类级 @Perm("DatabaseBackup")
+     * 权限：类级 @Perm("platform:backup:read")
      * 返回临时访问 URL（JSON 格式）
      * 注意：此接口返回的是加密文件的直接下载链接，不会自动解密
      */

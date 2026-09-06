@@ -17,8 +17,14 @@ const path = require('path');
 
 const DB_DIR = path.resolve(__dirname, '../../../../optimus-api/db');
 
-/** `(74, 1, 'OrderManagement')` → [roleId, code] */
-const ROW_RE = /\(\s*\d+\s*,\s*(\d+)\s*,\s*'([A-Za-z][A-Za-z0-9_]*)'\s*\)/g;
+/**
+ * `(74, 1, 'platform:order:*')` → [roleId, code]
+ *
+ * 码里的字符集**不要写死**。这里原本是 `[A-Za-z][A-Za-z0-9_]*`，三段码迁移后
+ * 码变成 `platform:order:*`，正则一条都匹配不到——解析结果是空的，
+ * 而"空集合"不会让断言报错，只会让它变成永远绿的摆设。
+ */
+const ROW_RE = /\(\s*\d+\s*,\s*(\d+)\s*,\s*'([^']+)'\s*\)/g;
 
 /** 去掉 `--` 行注释,避免把回滚说明里的 SQL 当成真语句 */
 function stripComments(sql) {
