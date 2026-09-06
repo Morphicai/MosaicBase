@@ -76,11 +76,16 @@ function scanController(file, pkg) {
         const p = /@Perm\("([^"]+)"\)/.exec(s);
         if (p && l.startsWith(" ")) perm = p[1];
         if (/@ClientUserAuth/.test(s) && l.startsWith(" ")) kind = "client";
-        if (/@(AllowNoPerm|Public)\b/.test(s) && l.startsWith(" ")) kind = "anon";
+        if (/@(AllowNoPerm|AllowAnonymous|Public)\b/.test(s) && l.startsWith(" ")) kind = "anon";
 
         // 方法签名行：不是装饰器、不是注释、含左括号
         if (http && s && !s.startsWith("@") && !s.startsWith("//") && !s.startsWith("*") && !s.startsWith("/*") && s.includes("(")) {
-            const code = perm || clsPerm;
+            // **方法级的放行标记盖过类级 @Perm**。守卫里 allowNoPerm/allowAnonymous
+            // 在码校验之前就 return 了，类上挂着 @Perm 也不生效。
+            // 写反过（类级优先）会凭空多出几个"管理端端点"，让基线失真：
+            // document.controller 上有类级 @Perm，但 getAppResource 等三个方法
+            // 各自挂了 @AllowAnonymous/@AllowNoPerm，实际根本不查码。
+            const code = kind ? null : (perm || clsPerm);
             rows.push({
                 pkg,
                 endpoint: `${http[0]} /${[base, http[1]].filter(Boolean).join("/").replace(/\/+/g, "/").replace(/^\//, "")}`,

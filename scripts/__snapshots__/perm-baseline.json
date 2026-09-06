@@ -1,8 +1,8 @@
 {
   "counts": {
     "total": 257,
-    "admin": 166,
-    "codes": 22
+    "admin": 153,
+    "codes": 21
   },
   "endpoints": [
     {
@@ -270,14 +270,6 @@
       "code": "Files"
     },
     {
-      "endpoint": "GET /files/env-check",
-      "code": "Files"
-    },
-    {
-      "endpoint": "GET /files/health",
-      "code": "Files"
-    },
-    {
       "endpoint": "GET /files/list",
       "code": "Files"
     },
@@ -306,10 +298,6 @@
       "code": "ConfigCenter"
     },
     {
-      "endpoint": "GET /m/contact",
-      "code": "ConfigCenter"
-    },
-    {
       "endpoint": "GET /operation-log/detail/:id",
       "code": "OperationLog"
     },
@@ -328,14 +316,6 @@
     {
       "endpoint": "GET /operation-log/user/:userId",
       "code": "OperationLog"
-    },
-    {
-      "endpoint": "GET /perm/user/check/:permission",
-      "code": "PermissionManagement"
-    },
-    {
-      "endpoint": "GET /perm/user/codes",
-      "code": "PermissionManagement"
     },
     {
       "endpoint": "GET /role/leaders/:roleId",
@@ -470,10 +450,6 @@
       "code": "ContentManagement"
     },
     {
-      "endpoint": "POST /backups/trigger",
-      "code": "DatabaseBackup"
-    },
-    {
       "endpoint": "POST /biz/partner/admin/cache/refresh",
       "code": "PartnerDataManagement"
     },
@@ -494,18 +470,6 @@
       "code": "ContentManagement"
     },
     {
-      "endpoint": "POST /document/getAppLatestResource",
-      "code": "DocumentManagement"
-    },
-    {
-      "endpoint": "POST /document/getAppResource",
-      "code": "DocumentManagement"
-    },
-    {
-      "endpoint": "POST /document/getResById/:id",
-      "code": "DocumentManagement"
-    },
-    {
       "endpoint": "POST /document/updateById/:id",
       "code": "DocumentManagement"
     },
@@ -516,10 +480,6 @@
     {
       "endpoint": "POST /document",
       "code": "DocumentManagement"
-    },
-    {
-      "endpoint": "POST /files/client-upload",
-      "code": "Files"
     },
     {
       "endpoint": "POST /files/test-connection",
@@ -538,20 +498,12 @@
       "code": "FormManagement"
     },
     {
-      "endpoint": "POST /m/contact/feedback",
-      "code": "ConfigCenter"
-    },
-    {
       "endpoint": "POST /m/contact/update/:id",
       "code": "ConfigCenter"
     },
     {
       "endpoint": "POST /m/contact",
       "code": "ConfigCenter"
-    },
-    {
-      "endpoint": "POST /perm/user/verify",
-      "code": "PermissionManagement"
     },
     {
       "endpoint": "POST /role/createRoleLeaders",
@@ -584,10 +536,6 @@
     {
       "endpoint": "POST /system/services",
       "code": "ServiceOps"
-    },
-    {
-      "endpoint": "POST /system/short-link/client-shorten",
-      "code": "ContentShortLink"
     },
     {
       "endpoint": "POST /system/short-link",
@@ -738,23 +686,18 @@
       "GET /document/getAllMenuDocuments",
       "GET /document/list",
       "GET /files/checkFileExisting",
-      "GET /files/env-check",
-      "GET /files/health",
       "GET /files/list",
       "GET /files/performance",
       "GET /files/secure/:fileKey",
       "GET /files/status",
       "GET /form/:id/entries",
       "GET /form/list",
-      "GET /m/contact",
       "GET /m/contact/feedback/list",
       "GET /operation-log/detail/:id",
       "GET /operation-log/list",
       "GET /operation-log/module/:module",
       "GET /operation-log/statistics",
       "GET /operation-log/user/:userId",
-      "GET /perm/user/check/:permission",
-      "GET /perm/user/codes",
       "GET /role/leaders/:roleId",
       "GET /role/list",
       "GET /role/one/:id/perms",
@@ -788,27 +731,20 @@
       "POST /article/:id/archive",
       "POST /article/:id/publish",
       "POST /article/:id/restore",
-      "POST /backups/trigger",
       "POST /biz/partner/admin/cache/refresh",
       "POST /biz/partner/admin/partners/:partnerId/correct-uplink",
       "POST /biz/partner/admin/partners/:partnerId/fix-invite-tasks",
       "POST /category",
       "POST /category/:id/validate-article",
       "POST /document",
-      "POST /document/getAppLatestResource",
-      "POST /document/getAppResource",
-      "POST /document/getResById/:id",
       "POST /document/update",
       "POST /document/updateById/:id",
-      "POST /files/client-upload",
       "POST /files/test-connection",
       "POST /files/upload",
       "POST /form",
       "POST /form/generate",
       "POST /m/contact",
-      "POST /m/contact/feedback",
       "POST /m/contact/update/:id",
-      "POST /perm/user/verify",
       "POST /role",
       "POST /role/createRoleLeaders",
       "POST /role/removeRoleLeaders",
@@ -818,7 +754,6 @@
       "POST /system/i18n/entries",
       "POST /system/services",
       "POST /system/short-link",
-      "POST /system/short-link/client-shorten",
       "POST /user/import",
       "POST /user/role/update",
       "PUT /article/:id",
@@ -903,13 +838,10 @@
       "GET /document/getAllMenuDocuments",
       "GET /document/list",
       "GET /files/checkFileExisting",
-      "GET /files/env-check",
-      "GET /files/health",
       "GET /files/list",
       "GET /files/performance",
       "GET /files/secure/:fileKey",
       "GET /files/status",
-      "GET /m/contact",
       "GET /m/contact/feedback/list",
       "GET /operation-log/detail/:id",
       "GET /operation-log/list",
@@ -943,23 +875,17 @@
       "POST /article/:id/archive",
       "POST /article/:id/publish",
       "POST /article/:id/restore",
-      "POST /backups/trigger",
       "POST /biz/partner/admin/cache/refresh",
       "POST /biz/partner/admin/partners/:partnerId/correct-uplink",
       "POST /biz/partner/admin/partners/:partnerId/fix-invite-tasks",
       "POST /category",
       "POST /category/:id/validate-article",
       "POST /document",
-      "POST /document/getAppLatestResource",
-      "POST /document/getAppResource",
-      "POST /document/getResById/:id",
       "POST /document/update",
       "POST /document/updateById/:id",
-      "POST /files/client-upload",
       "POST /files/test-connection",
       "POST /files/upload",
       "POST /m/contact",
-      "POST /m/contact/feedback",
       "POST /m/contact/update/:id",
       "POST /system/dictionary",
       "POST /system/dictionary-collection",
@@ -967,7 +893,6 @@
       "POST /system/i18n/entries",
       "POST /system/services",
       "POST /system/short-link",
-      "POST /system/short-link/client-shorten",
       "PUT /article/:id",
       "PUT /article/:id/schedule",
       "PUT /biz/partner/admin/partners/:partnerId/freeze",
