@@ -165,18 +165,18 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
 <div class="cards">
   <div class="card">
     <div class="t"><span class="ico">🔑</span>钥匙 = 权限码</div>
-    <div class="d">一串英文名字，代表"一类能力"。比如管内容、管订单、管用户。</div>
-    <div class="eg">例：<code>ContentManagement</code>（内容管理）</div>
+    <div class="d">代表"对哪一类东西、能做什么"。写成三段：<b>归谁管 : 管什么 : 做什么</b>。</div>
+    <div class="eg">例：<code>platform:content:read</code><br>= 平台的 · 内容 · 只读</div>
   </div>
   <div class="card">
     <div class="t"><span class="ico">🚪</span>门 = 页面</div>
     <div class="d">每个页面自己写明需要哪把钥匙。同一把钥匙可以开好几扇门。</div>
-    <div class="eg">分类管理、全部文章、创建文章 —— 都用同一把 <code>ContentManagement</code></div>
+    <div class="eg">分类管理、全部文章、创建文章 —— 都用同一把 <code>platform:content:read</code></div>
   </div>
   <div class="card">
     <div class="t"><span class="ico">📎</span>钥匙串 = 角色</div>
     <div class="d">一组钥匙打个包，起个名字。管理员、运营、普通用户就是三个包。</div>
-    <div class="eg">「运营」这串现在有 18 把钥匙</div>
+    <div class="eg">「运营」这串现在有 19 把钥匙，多数是<code>:*</code>（该模块全部动作）</div>
   </div>
 </div>
 
@@ -196,7 +196,7 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
   <div class="farr"><i>属于</i>▼</div>
   <div class="fstep hi"><b>角色</b><span>管理员 / 运营 / 普通用户</span></div>
   <div class="farr"><i>包含一组</i>▼</div>
-  <div class="fstep hi"><b>权限码</b><span>ContentManagement、OrderManagement…</span></div>
+  <div class="fstep hi"><b>权限码</b><span>platform:content:read<br>platform:order:*　…</span></div>
   <div class="fnote">一个人可以有多个角色，钥匙会累加（并集）</div>
 </div>
 
@@ -204,8 +204,8 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
 <table>
 <thead><tr><th>角色</th><th>钥匙数</th><th>大致能做什么</th></tr></thead>
 <tbody>
-<tr><td><strong>管理员</strong></td><td>22</td><td>除了权限管理本身，基本全都能进</td></tr>
-<tr><td><strong>运营</strong></td><td>18</td><td>内容、活动、订单、数据；<strong>不能</strong>管用户和角色</td></tr>
+<tr><td><strong>管理员</strong></td><td>23</td><td>基本全都能进</td></tr>
+<tr><td><strong>运营</strong></td><td>19</td><td>内容、活动、订单、数据；<strong>不能</strong>管用户、角色、权限、表单</td></tr>
 <tr><td><strong>普通用户</strong></td><td>0</td><td>只有人人可见的页面（工作台、使用说明、个人中心）</td></tr>
 </tbody>
 </table>
@@ -371,10 +371,13 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
   <div>合伙人服务这类独立模块，权限在同一个界面里管，不用切系统。</div>
 </div></div>
 
-<div class="cap n"><span class="mk">✕</span><div class="tx">
-  <b>做不到：只读</b>
-  <div><strong>现在没有"能看不能改"这一档。</strong>给了某个模块的钥匙，这个人就既能看、也能改、也能删。
-  要区分需要给权限码加上"动作"的概念，已在规划中但尚未开发。</div>
+<div class="cap y"><span class="mk">✓</span><div class="tx">
+  <b>只读（能看不能改）</b>
+  <div>钥匙的第三段就是"做什么"：<code>read</code> 只能看，<code>write</code> 才能改和删。
+  给一个人 <code>platform:content:read</code>，他能进内容管理的所有页面、能看列表和详情，
+  但一按保存/删除就会被拒。<br>
+  <b>这是 2026-09 才有的能力</b>——以前一把钥匙等于整个模块的全部操作，
+  「只读运营」「外包审核员」这类角色根本表达不出来。</div>
 </div></div>
 
 <div class="cap n"><span class="mk">✕</span><div class="tx">
@@ -390,14 +393,17 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
 
 <div class="cap l"><span class="mk">!</span><div class="tx">
   <b>有个小缺口：一把钥匙暂时配不了</b>
-  <div><code>PermissionManagement</code>（权限管理本身）因为不直接对应页面，
+  <div><code>platform:permission:*</code>（权限管理本身）因为不直接对应页面，
   在界面上勾不到。需要给新角色开这把钥匙时请找工程师。其余全部可以自助配置。</div>
 </div></div>
 
 <div class="note w">
   <span class="lbl">对外沟通建议</span>
-  <p>被问到"能不能只让他看不让他改"时，正确回答是<strong>「目前还不行，在规划中」</strong>，
-  不要承诺可以通过配置实现——现在的模型里没有这个位置。</p>
+  <p>被问到"能不能只让他看不让他改"时，回答是<strong>「可以」</strong>——但要说清楚粒度：
+  是<strong>按模块</strong>的只读（内容能看不能改），不是按单个按钮、也不是按数据范围。
+  「他只能看自己那批订单」目前仍然做不到。</p>
+  <p>还有一点要交代：<strong>只读角色进得去页面，页面上的按钮也都在</strong>，
+  按下去才被拒。要的是"看不到按钮"，那属于下面的按钮级控制，还没有。</p>
 </div>
 </section>
 
@@ -435,7 +441,7 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
 <table>
 <thead><tr><th>你会听到的说法</th><th>意思</th></tr></thead>
 <tbody>
-<tr><td>权限码 / 码 / <code>ContentManagement</code> 这类英文</td><td>一把钥匙，代表一类能力</td></tr>
+<tr><td>权限码 / 码 / <code>platform:content:read</code> 这类英文</td><td>一把钥匙：归谁管 : 管什么 : 做什么</td></tr>
 <tr><td>角色</td><td>一串钥匙的打包，起了个名字</td></tr>
 <tr><td>超管 / 超级管理员</td><td>不看钥匙、直接全通的那个账号</td></tr>
 <tr><td>菜单 / 目录</td><td>左侧那一栏，按人渲染</td></tr>
@@ -458,10 +464,10 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
 <div class="flow">
   <div class="fsplit">
     <div>
-      <div class="fstep"><b>后端接口</b><span><code>@Perm("ContentManagement")</code><br>写在 controller 上</span></div>
+      <div class="fstep"><b>后端接口</b><span><code>@PermResource("platform:content")</code><br>写在 controller 上，读写自动区分</span></div>
     </div>
     <div>
-      <div class="fstep"><b>前端页面</b><span><code>requires: ['ContentManagement']</code><br>写在 SYSTEM_ROUTES</span></div>
+      <div class="fstep"><b>前端页面</b><span><code>requires: ['platform:content:read']</code><br>写在 SYSTEM_ROUTES</span></div>
     </div>
     <div>
       <div class="fstep"><b>子应用入口</b><span><code>perm_code</code> 列<br>服务目录表，人工登记</span></div>
@@ -473,16 +479,20 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
   <div class="fstep hi"><b><code>op_sys_role_menu</code></b><span>role_id + permission_code</span></div>
 </div>
 
-<div class="note w">
-  <span class="lbl">现状：声明是散的，没有单一事实源</span>
-  <p>三处各写各的，靠人保持一致。目前唯一的约束是一致性测试（对着种子数据跑）：</p>
+<div class="note g">
+  <span class="lbl">声明仍是散的，但错了会被自动挡住</span>
+  <p>后端接口、前端页面、角色配置三处各写各的，没有单一事实源。
+  真正拦住"写错了没人发现"的是三道自动检查：</p>
   <ul>
-    <li>每个 <code>requires</code> 必须指向真实存在的后端码</li>
-    <li>角色持有某码 → 依赖它的页面必须进得去</li>
-    <li>不持有 → 必须进不去，菜单和路由都不给</li>
+    <li><b>形态检查</b>：所有码必须是合法三段码，旧的扁平写法一律拦下</li>
+    <li><b>一致性测试</b>（对着真实种子数据跑）：每个页面要的码必须真实存在；
+      角色持有某码 → 依赖它的页面必须进得去；不持有 → 必须进不去</li>
+    <li><b>可达性基线</b>：每个角色能访问的接口清单被记录下来，
+      意外多了或少了都会在提交时报错</li>
   </ul>
-  <p>下一步是三段码迁移（<code>命名空间:资源:动作</code>），把三处声明收敛到一个共享包，
-  同时让"只读 / 可改"这一档成为可能。</p>
+  <p>判定逻辑本身已经收敛到一个共享包（<code>@optimus/permission</code>），
+  前端菜单、前端路由、平台接口、子服务接口<b>跑的是同一份代码</b>——
+  这行判断以前各存一份，已经漂移过一次。</p>
 </div>
 </section>
 

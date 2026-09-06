@@ -765,19 +765,28 @@ export function getReactRoutes() {
 }
 
 /**
- * 授权界面的数据源:每个可授予的接口码,以及勾上它能进哪些页面。
+ * 授权界面的数据源:每个可授予的**资源**,以及授权它能进哪些页面。
  *
- * 由菜单的 `requires` **反查**得出,而不是另外维护一份清单——两份迟早会漂,
- * 而这正是本期要根除的那类问题。
+ * 单位是资源(`platform:content`)而不是完整的码,因为三段码之后
+ * "给不给"和"给到什么程度"是两个问题。界面上一个资源给三档:
+ * 不给 / 只读(`ns:res:read`) / 读写(`ns:res:*`)。
+ *
+ * 为什么不按码平铺:页面的 `requires` 里只会出现 `:read`(进页面看东西
+ * 不该要求写权限),照着平铺就只能授出只读码。而角色实际持有的是
+ * `platform:content:*`——那些码在清单里一个都找不到,会被整片标成
+ * "未对应任何页面"的孤儿,配置的人照着提示取消勾选就把写权限全删了。
+ *
+ * `pages` 由菜单的 `requires` **反查**得出,而不是另外维护一份清单——
+ * 两份迟早会漂,而这正是这两期要根除的那类问题。
  *
  * 含动态菜单(embed 子应用、文档菜单),所以是 async:旧的授权界面直接读
  * `SYSTEM_ROUTES` 静态常量,子应用的码根本勾不到。
  *
- * 注意它**只覆盖"有页面的码"**。后端还存在不挂任何页面的码(如
- * `PermissionManagement` 守着 /perm 下的接口),那些得由调用方补——
- * 完整的码字典要等三期落表,这里不假装自己是事实源。
+ * 注意它**只覆盖"有页面的资源"**。后端还存在不挂任何页面的码(如
+ * `platform:permission:*` 守着 /perm 下的接口),那些得由调用方补——
+ * 完整的码字典要等落表,这里不假装自己是事实源。
  *
- * @returns {Promise<Array<{code: string, pages: string[], dynamic: boolean}>>}
+ * @returns {Promise<Array<{resource: string, pages: string[], dynamic: boolean}>>}
  */
 export async function getGrantableCodes() {
   const menus = await getFullMenuConfig();
@@ -786,8 +795,12 @@ export async function getGrantableCodes() {
   const walk = (nodes) => {
     for (const node of nodes || []) {
       for (const code of node.requires || []) {
-        if (!byCode.has(code)) byCode.set(code, { code, pages: [], dynamic: false });
-        const entry = byCode.get(code);
+        // 取前两段作为资源。拿不到两段的(理论上不该有,CI 会拦)按原样兜底,
+        // 免得一个畸形码把整份清单弄空
+        const parts = String(code).split(':');
+        const resource = parts.length >= 2 ? `${parts[0]}:${parts[1]}` : code;
+        if (!byCode.has(resource)) byCode.set(resource, { resource, pages: [], dynamic: false });
+        const entry = byCode.get(resource);
         if (node.path && node.name && !entry.pages.includes(node.name)) {
           entry.pages.push(node.name);
         }
@@ -798,7 +811,30 @@ export async function getGrantableCodes() {
   };
   walk(menus);
 
-  return [...byCode.values()].sort((a, b) => a.code.localeCompare(b.code));
+  return [...byCode.values()].sort((a, b) => a.resource.localeCompare(b.resource));
+}
+
+/**
+ * 授权界面的三档语义。放在这里而不是组件里,是因为读写它的地方不止一处
+ * (弹窗渲染、回填、保存、测试),各写一遍必然对不上。
+ *
+ * 只有 read/write 两个动作,所以"读写"直接授通配 `ns:res:*`——
+ * 和种子里的形态一致,将来加了第三个动作也不用回来改数据。
+ */
+export const GRANT_LEVELS = { NONE: 'none', READ: 'read', FULL: 'full' };
+
+/** 某资源在这串已持有的码下是哪一档 */
+export function grantLevelOf(heldCodes = [], resource) {
+  if (canAny(heldCodes, [`${resource}:write`])) return GRANT_LEVELS.FULL;
+  if (canAny(heldCodes, [`${resource}:read`])) return GRANT_LEVELS.READ;
+  return GRANT_LEVELS.NONE;
+}
+
+/** 一档对应要写进 op_sys_role_menu 的码(NONE 不产生任何码) */
+export function codesForLevel(resource, level) {
+  if (level === GRANT_LEVELS.FULL) return [`${resource}:*`];
+  if (level === GRANT_LEVELS.READ) return [`${resource}:read`];
+  return [];
 }
 
 /**
