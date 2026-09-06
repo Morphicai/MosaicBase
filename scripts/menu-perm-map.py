@@ -34,7 +34,11 @@ for m in re.finditer(r"^\s*(id|code|name|path|hidden|public|component):\s*(.+?),
     if m.group(1) == "id":
         if cur: nodes.append(cur)
         cur = {}
-    if cur is not None: cur[m.group(1)] = m.group(2).strip().rstrip(',').strip("'\"")
+    if cur is None: continue
+    # 先剥行尾注释再剥引号——`public: true, // 说明` 直接 strip 会留下整串注释,
+    # 于是 public 判不出来(help_center/setup_page 都是这个写法)
+    val = re.sub(r"\s*//.*$", "", m.group(2)).strip().rstrip(",").strip("'\"")
+    cur[m.group(1)] = val
 if cur: nodes.append(cur)
 leaves = [n for n in nodes if "path" in n and "code" in n]
 

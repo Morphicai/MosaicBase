@@ -1,0 +1,118 @@
+/**
+ * 角色配置 × 菜单可达性的一致性断言。
+ *
+ * 断言一句话：**角色持有某页面 `requires` 里的任一码，那个页面就必须看得见。**
+ *
+ * 为什么需要它：菜单可见性走菜单码（`getReactRoutes`/`filterMenus` 读 `route.code`），
+ * 接口放行走接口码（后端 `@Perm`）。两套字符串没有任何关联机制，靠人肉同步。
+ * 已经因此产生过真实缺陷——「管理员」角色持有 `ContentManagement`，却进不去
+ * 分类管理/全部文章/创建文章/编辑文章等 9 个页面（路由压根不注册）。
+ * 长期没被撞到，只因唯一的真实账号是 `type=0` 超管，走 `['*']` 绕过了整条判定。
+ *
+ * 这条断言**对着种子 SQL 跑**，所以它管的是真实配置而不是测试里编的数据。
+ *
+ * 反向断言（不持有 → 必须看不见）同样重要：只改可见性、不改判据的"修复"
+ * 会让正向断言变绿而把门敞开，反向那条会拦住。
+ */
+import { getMenuTree, SYSTEM_ROUTES } from './routes';
+import { serviceOpsApi } from '../apis/serviceOps';
+import { getMenusFromDocument } from '../apis/document';
+import storage from '../shared/utils/storage';
+
+const { loadSeedRoles, ROLE_NAMES } = require('./__fixtures__/seedRoles');
+
+jest.mock('../apis/serviceOps', () => ({ serviceOpsApi: { entries: jest.fn() } }));
+jest.mock('../apis/document', () => ({ getMenusFromDocument: jest.fn() }));
+jest.mock('../shared/utils/storage', () => ({ __esModule: true, default: jest.fn() }));
+
+beforeEach(() => {
+    jest.clearAllMocks();
+    storage.mockReturnValue('fake-token');
+    // 动态菜单不参与本断言——它的可见性由服务目录决定，是另一套机制
+    serviceOpsApi.entries.mockResolvedValue({ data: [] });
+    getMenusFromDocument.mockResolvedValue({ success: true, data: [] });
+});
+
+/** 拍平静态菜单，只留声明了 requires 的叶子（public 的不参与——它们无条件可见） */
+function requiringLeaves() {
+    const out = [];
+    const walk = (nodes) => {
+        for (const n of nodes || []) {
+            if (n.path && Array.isArray(n.requires) && n.requires.length && !n.public) {
+                out.push(n);
+            }
+            walk(n.children);
+        }
+    };
+    walk(SYSTEM_ROUTES);
+    return out;
+}
+
+/** getMenuTree 结果里出现过的所有 id（含各层级） */
+function visibleIds(tree) {
+    const ids = new Set();
+    const walk = (nodes) => {
+        for (const n of nodes || []) {
+            ids.add(n.id);
+            walk(n.children);
+        }
+    };
+    walk(tree);
+    return ids;
+}
+
+const SEED_ROLES = loadSeedRoles();
+const LEAVES = requiringLeaves();
+
+describe('种子角色与菜单 requires 的一致性', () => {
+    it('种子里解析出了预期的三个角色', () => {
+        expect([...SEED_ROLES.keys()].sort()).toEqual([1, 2, 3]);
+    });
+
+    it('每个叶子的 requires 都指向后端真实存在的接口码', () => {
+        // 后端 @Perm 全集（`grep -rhoE '@Perm\("[^"]+"\)'` 的结果，去掉两个 README 示例）
+        const BACKEND_CODES = new Set([
+            'ActivityCenter', 'AgentConsole', 'Appointment', 'ConfigCenter',
+            'ContentManagement', 'ContentShortLink', 'DataCollections', 'DatabaseBackup',
+            'DocumentManagement', 'Files', 'FormManagement', 'I18nManagement',
+            'OperationLog', 'OrderManagement', 'PermRoles', 'PermUsers',
+            'PermissionManagement', 'RewardClaimRecord', 'ServiceOps',
+        ]);
+        const bogus = [];
+        for (const leaf of LEAVES) {
+            for (const code of leaf.requires) {
+                if (!BACKEND_CODES.has(code)) bogus.push(`${leaf.id} → ${code}`);
+            }
+        }
+        expect(bogus).toEqual([]);
+    });
+
+    describe.each([...SEED_ROLES.keys()].sort())('角色 %s', (roleId) => {
+        const codes = [...SEED_ROLES.get(roleId)];
+        const name = ROLE_NAMES[roleId] || String(roleId);
+
+        it(`${name}：持有 requires 里任一码的页面必须可见`, async () => {
+            const tree = await getMenuTree(codes);
+            const seen = visibleIds(tree);
+
+            const shouldSee = LEAVES.filter((l) => l.requires.some((c) => codes.includes(c)));
+            const missing = shouldSee
+                .filter((l) => !seen.has(l.id))
+                .map((l) => `${l.name}(${l.id}) 需 ${l.requires.join('/')}`);
+
+            expect(missing).toEqual([]);
+        });
+
+        it(`${name}：不持有任何 requires 码的页面必须不可见`, async () => {
+            const tree = await getMenuTree(codes);
+            const seen = visibleIds(tree);
+
+            const shouldNotSee = LEAVES.filter((l) => !l.requires.some((c) => codes.includes(c)));
+            const leaked = shouldNotSee
+                .filter((l) => seen.has(l.id))
+                .map((l) => `${l.name}(${l.id}) 需 ${l.requires.join('/')}`);
+
+            expect(leaked).toEqual([]);
+        });
+    });
+});
