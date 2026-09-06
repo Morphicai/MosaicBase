@@ -113,6 +113,44 @@ td code{font-size:12px}
 .layer .t{font-weight:650;font-size:14.5px;margin-bottom:2px}
 .layer .d{font-size:13px;color:var(--ink-2)}
 .layer.done{border-color:var(--accent);background:var(--accent-bg)}
+
+/* ── 架构图：分层泳道 ───────────────────────────────────────── */
+.arch{margin:22px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.lane{display:flex;align-items:stretch;border-top:1px solid var(--line)}
+.lane:first-child{border-top:none}
+.lane>.lab{flex:0 0 118px;padding:13px 12px;background:var(--code-bg);
+  border-right:1px solid var(--line);font-size:12px;font-weight:650;color:var(--ink-2);
+  display:flex;flex-direction:column;justify-content:center;gap:3px}
+.lane>.lab i{font-style:normal;font-weight:400;font-size:11px;color:var(--ink-3);line-height:1.5}
+.lane>.bd{flex:1;padding:11px;display:flex;flex-wrap:wrap;gap:7px;align-items:center;min-width:0}
+.node{border:1px solid var(--line-2);border-radius:7px;padding:6px 10px;background:var(--panel);font-size:12.5px;line-height:1.4}
+.node>b{display:block;font-weight:650;font-size:12.5px}
+.node em b{font-weight:650;color:var(--ink-2)}
+.node em{font-style:normal;color:var(--ink-3);font-size:11px;font-family:var(--mono);word-break:break-all}
+.node.hi{border-color:var(--accent);background:var(--accent-bg)}
+.node.gap{border-color:var(--danger);background:var(--danger-bg);border-style:dashed}
+.node.plan{border-style:dashed;opacity:.72}
+.sep{color:var(--ink-3);font-size:15px;padding:0 1px;flex:0 0 auto}
+
+/* ── 架构图：链路管道 ───────────────────────────────────────── */
+.pipe{display:flex;flex-wrap:wrap;margin:20px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.pipe>div{flex:1 1 128px;padding:11px 12px;border-left:1px solid var(--line);background:var(--panel);min-width:0}
+.pipe>div:first-child{border-left:none}
+.pipe .t{font-weight:650;font-size:12.5px;margin-bottom:3px}
+.pipe .d{font-size:11.5px;color:var(--ink-3);line-height:1.55;word-break:break-word}
+.pipe .no{background:var(--danger-bg)}
+.pipe .ok{background:var(--accent-bg)}
+.toc .lead{margin:0 0 10px;padding-bottom:10px;border-bottom:1px solid var(--line);font-size:13.5px}
+.toc .lead a{font-weight:650}
+.toc .lead span{color:var(--ink-3);font-size:12.5px}
+.tick{color:var(--accent);font-family:var(--mono);font-weight:700}
+.cross{color:var(--danger);font-family:var(--mono);font-weight:700}
+
+/* ── 架构图：两栏对照 ───────────────────────────────────────── */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin:20px 0}
+@media(max-width:760px){.two{grid-template-columns:1fr}.lane{flex-direction:column}.lane>.lab{flex:none;border-right:none;border-bottom:1px solid var(--line)}}
+.two>div{border:1px solid var(--line);border-radius:9px;padding:13px 15px;background:var(--panel)}
+.two>div>h4{margin:0 0 7px;font-size:13.5px}
 .layer.done .tag{background:var(--accent);color:var(--bg)}
 .arrow{text-align:center;color:var(--ink-3);font-size:15px;line-height:1;margin:-2px 0}
 
@@ -149,6 +187,7 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
 
   <nav class="toc">
     <b>目录</b>
+    <p class="lead"><a href="#s0">终局架构总览</a><span>—— 五张图看完整套方案，先读这个</span></p>
     <ol>
       <li><a href="#s1">这份文档解决什么</a></li>
       <li><a href="#s2">现状（写在设计之前）</a></li>
@@ -169,6 +208,228 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
     </ol>
   </nav>
 </header>
+
+<!-- ══════════════ 0 ══════════════ --><section id="s0">
+<h2><span class="n">00</span>终局架构总览</h2>
+
+<p><strong>每个应用声明自己有哪些权限 → 管理员把权限配给角色 → 判定只有一份实现。</strong></p>
+
+<div class="note i">
+  <span class="lbl">这一节怎么读</span>
+  <p>这里描述的是<b>终局</b>，包含尚未建成的部分，并且<b>刻意不逐条标注"已实现/未实现"</b>——
+  那样读者要一边读一边分辨，反而看不清方案本身。</p>
+  <p>今天离终局差什么，集中写在<b>图 5</b>。第 2 节起是每个决定的推导过程与历史，
+  想知道"为什么这么定"再往下看。</p>
+</div>
+
+<h3>图 1 · 三步：声明 → 授权 → 判定</h3>
+
+<p>整套体系只有三个动作，各自由不同的人在不同时机完成。搞清楚"谁在哪一步做什么"，
+剩下的都是细节。</p>
+
+<div class="arch">
+  <div class="lane">
+    <div class="lab">① 声明<i>开发者做<br>每个应用一次</i></div>
+    <div class="bd">
+      <div class="node hi"><b>应用声明自己的权限</b><em>definePermissions("platform", { content: ["read","write"], order: ["read"] })</em></div>
+      <span class="sep">→</span>
+      <div class="node"><b>子应用同样声明</b><em>definePermissions("partner-service", …) · 注册时把 $all 上报给平台</em></div>
+      <span class="sep">→</span>
+      <div class="node hi"><b>只能声明自己 namespace 下的</b><em>belongsTo() 强制 · 子应用不能声明 platform:*</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">② 授权<i>管理员做<br>随时</i></div>
+    <div class="bd">
+      <div class="node"><b>资源清单</b><em>= 所有应用声明的汇总（平台 + 各子应用）</em></div>
+      <span class="sep">→</span>
+      <div class="node hi"><b>界面按资源选档</b><em>无 / 只读 / 读写</em></div>
+      <span class="sep">→</span>
+      <div class="node hi"><b>落库存具体动作码</b><em>op_sys_role_menu · 存 read、write 两条，不存 :*</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">③ 判定<i>每个请求<br>自动</i></div>
+    <div class="bd">
+      <div class="node"><b>门上要什么</b><em>@PermResource + HTTP 方法推导，@Perm 可覆盖</em></div>
+      <span class="sep">×</span>
+      <div class="node"><b>这个人有什么</b><em>角色持有的码</em></div>
+      <span class="sep">→</span>
+      <div class="node hi"><b>matches() 一份实现</b><em>平台守卫 / 子服务守卫 / 前端菜单 / SDK 全用它</em></div>
+      <span class="sep">→</span>
+      <div class="node"><b>没声明 = 拒绝</b><em>fail-closed</em></div>
+    </div>
+  </div>
+</div>
+
+<p>权限码的形状是 <code>命名空间:资源:动作</code>，三段都是小写 slug：</p>
+
+<div class="two">
+  <div>
+    <h4>三段各是什么</h4>
+    <p><code>platform</code> : <code>order</code> : <code>read</code></p>
+    <ul class="meta" style="margin:10px 0 0;padding-left:18px">
+      <li><b>命名空间</b> —— 谁的地盘（平台 / 某个子应用）。<b>这是安全边界</b></li>
+      <li><b>资源</b> —— 管什么（订单、文章、备份）</li>
+      <li><b>动作</b> —— 能干什么（读 / 写）</li>
+    </ul>
+  </div>
+  <div>
+    <h4>为什么要分三段</h4>
+    <p class="meta">迁移前的码是 <code>OrderManagement</code> 这样的不透明字符串。
+    平台看着它<b>无法判断</b>它属于谁、能做什么、有没有越界——
+    子应用报一个码上来，平台只能选择相信。<br>
+    分段之后这三个问题都能程序化回答。</p>
+  </div>
+</div>
+
+<h3>图 2 · 一次请求怎么被判定</h3>
+
+<div class="pipe">
+  <div><div class="t">1 · 请求到达</div><div class="d"><code>POST /backups/trigger</code><br>带 JWT</div></div>
+  <div><div class="t">2 · 这个人有什么</div><div class="d">查角色持有的码<br>超管在这一步得到 <code>['*']</code></div></div>
+  <div><div class="t">3 · 门上要什么</div><div class="d">类上 <code>@PermResource("platform:backup")</code><br>方法是 POST（非 GET）<br>→ 要求 <code>platform:backup:write</code></div></div>
+  <div><div class="t">4 · 比对</div><div class="d"><code>matches(持有, 要求)</code></div></div>
+  <div class="ok"><div class="t">5a · 命中</div><div class="d">放行 → 200</div></div>
+  <div class="no"><div class="t">5b · 没命中</div><div class="d">403</div></div>
+</div>
+
+<p>拿仓库里的真实数据跑一遍（角色码来自种子 SQL，端点要求来自扫描守卫声明）：</p>
+
+<pre><code>POST /backups/trigger
+   门上要求      platform:backup:write
+   管理员    持 23 码  放行   命中 platform:backup:*
+   运营      持 19 码  放行   命中 platform:backup:*
+   普通用户   持  0 码  403
+
+GET /user/list
+   门上要求      platform:user:read
+   管理员    持 23 码  放行   命中 platform:user:*
+   运营      持 19 码  403          ← 运营没有用户管理的码
+   普通用户   持  0 码  403</code></pre>
+
+<p>换成一个<strong>只持 <code>read</code> 的角色</strong>，同一批端点：</p>
+
+<pre><code>GET    /user/list       要求 platform:user:read      放行
+GET    /user/:id/role   要求 platform:user:read      放行
+PUT    /user            要求 platform:user:write     403
+DELETE /user/:id        要求 platform:user:write     403</code></pre>
+
+<p>同一个人、同一个模块，<strong>读得了、改不了</strong>。这就是整套设计要拿到的能力。</p>
+
+<h3>图 3 · 事实来源：每个问题只有一个地方说了算</h3>
+
+<p>权限出事故，多数不是判定写错，是<strong>同一个问题有两个地方给答案</strong>，
+而它们悄悄不一致了。终局里每个问题只有一个出处。</p>
+
+<div class="arch">
+  <div class="lane">
+    <div class="lab">有哪些权限<i>存在性</i></div>
+    <div class="bd">
+      <div class="node hi"><b>应用的声明文件</b><em>definePermissions(…) · 在应用自己的代码里，与实现同库同版本</em></div>
+      <span class="sep">·</span>
+      <div class="node"><b>它是权威，不是代码的镜像</b><em>工具可以对账并生成 diff，但不自动改它——"新增一个动作"必须是一个有人过目的决定</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">谁持有什么<i>授权决定</i></div>
+    <div class="bd">
+      <div class="node hi"><b>op_sys_role_menu</b><em>管理员在某个时点做出的决定，存具体动作码</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">给不给<i>判定</i></div>
+    <div class="bd">
+      <div class="node hi"><b>@optimus/permission</b><em>matches / validate / belongsTo · 四个消费方共用同一份</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">不是事实来源<i>会骗人</i></div>
+    <div class="bd">
+      <div class="node gap"><b>注释与文档</b><em>会过期，且骗过扫描器：一句"这里曾经全员 @AllowNoPerm"就让一个端点从基线里消失过</em></div>
+      <div class="node gap"><b>种子 SQL 里手写的码</b><em>没有声明背书的码，无法验证是否真实存在</em></div>
+    </div>
+  </div>
+</div>
+
+<h3>图 4 · 四条不能破的规则</h3>
+
+<div class="arch">
+  <div class="lane">
+    <div class="lab">规则一<i>两侧不对称</i></div>
+    <div class="bd">
+      <div class="node"><b><span class="tick">✔</span> 门上必须写具体码</b><em>@Perm("platform:order:write")</em></div>
+      <div class="node"><b><span class="cross">✘</span> 门上不能写通配</b><em>否则声明方自己把门放宽了</em></div>
+      <span class="sep">·</span>
+      <div class="node hi"><b>通配只活在判定语义里，不进存储</b><em>界面仍是"读写"一档，保存时展开成当时声明的具体动作</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">规则二<i>命名空间归属</i></div>
+    <div class="bd">
+      <div class="node hi"><b>只能声明自己 namespace 下的码</b><em>少了这条，"子应用声明自己所需权限"就等于"子应用自己发权限"</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">规则三<i>fail-closed</i></div>
+    <div class="bd">
+      <div class="node hi"><b>没声明 = 拒绝</b><em>忘记标注权限的接口一律 403。忘写的后果应该是报错，不该是放行</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">规则四<i>判定单一实现</i></div>
+    <div class="bd">
+      <div class="node hi"><b>不许手写 perms.includes(code)</b><em>持有 platform:content:* 时 includes 恒为 false，症状是除超管外全员静默 403</em></div>
+    </div>
+  </div>
+</div>
+
+<div class="note">
+  <span class="lbl">两个不受这四条约束的东西</span>
+  <p><b>超管的 <code>['*']</code></b>——按用户类型当场算出来的，不入库。它是<b>身份判定</b>，
+  不是授权记录，所以不存在"某次授权决定被静默扩大"的问题，也不需要展开。</p>
+  <p><b>服务目录的 <code>grants</code></b>——平台<b>授予服务</b>的能力（服务身份），
+  与"角色持有什么"是两条独立的线。别一并"修"掉。</p>
+</div>
+
+<h3>图 5 · 今天离终局差什么</h3>
+
+<div class="arch">
+  <div class="lane">
+    <div class="lab">在做<i>两件</i></div>
+    <div class="bd">
+      <div class="node gap"><b>① 角色授权存的是通配 <code>资源:*</code></b><em>现在库里 23 个码全是通配、具体码 0 个。<code>platform:content:*</code> 的含义在判定时才展开，所以"这个角色能做什么"取决于代码里此刻有哪些动作——明天加一个 delete，所有持 <code>:*</code> 的角色自动获得，没人批准过。改成存具体码，界面不变</em></div>
+      <div class="node gap"><b>② 子应用还不能真正"自己声明"</b><em><code>definePermissions</code> 写好了但生产代码零调用；服务目录没有字段接收上报的清单；授权界面的资源列表是从前端静态菜单推的，读不到子应用的码。所以现在子应用的权限是手写进种子 SQL 的</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">排队<i>不急</i></div>
+    <div class="bd">
+      <div class="node plan"><b>③ 动作只有 read/write</b><em>"能改不能删"表达不出来</em></div>
+      <div class="node plan"><b>④ 动作由 HTTP 方法推导</b><em>GET /export/all 被判成 read</em></div>
+      <div class="node plan"><b>⑤ 没有数据范围</b><em>"只看自己负责的" 做不到</em></div>
+      <div class="node plan"><b>⑥ 授权变更无审计</b></div>
+      <div class="node plan"><b>⑦ 角色是扁平的</b><em>逼近 15 个再做</em></div>
+      <div class="node plan"><b>⑧ 无按钮级控制</b><em>UX 问题，门在后端</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">已建成<i>在跑</i></div>
+    <div class="bd">
+      <div class="node hi"><b>三段码</b></div>
+      <div class="node hi"><b>判定收敛到一个包</b></div>
+      <div class="node hi"><b>命名空间归属校验</b></div>
+      <div class="node hi"><b>四层 CI 检查</b><em>形态 / 归属 / 登记 / 判定</em></div>
+      <div class="node hi"><b>可达性基线</b><em>改动前后每个角色可访问端点必须逐条一致</em></div>
+      <div class="node hi"><b>读写分档授权界面</b></div>
+    </div>
+  </div>
+</div>
+
+<p>完整的八条缺口评估与优先级理由在 <code>openspec/changes/permission-model-gaps/</code>。
+其中<strong>只有 ① 是会自动扩权的</strong>，其余都只是能力不足，可以等真实需求。</p>
+
+</section>
 
 <!-- ══════════════ 1 ══════════════ -->
 <section id="s1">
@@ -796,7 +1057,17 @@ op_sys_role_menu                     角色↔码 · 已有，语义不变
 <section id="s15">
 <h2><span class="n">15</span>迁移与分期</h2>
 
-<h3>存量 40 个扁平码：一次迁完，不做兼容</h3>
+<div class="note i">
+  <span class="lbl">先对一下编号</span>
+  <p>页首徽章按<b>实际交付的增量</b>计数（一期核心包 / 二期菜单 requires / 三期三段码迁移），
+  下面这张路线图是<b>最初的四期计划</b>。两者粒度不同：计划里的「第二期」在实际交付中
+  被拆成了二期与三期。<b>已完成的边界以徽章为准</b>——截至 2026-09-06，
+  下面的第一、二期已落地，第三、四期未开始。</p>
+  <p>今天还差什么，看 <a href="#s0">00 · 图 5</a>；八条缺口的完整评估在
+  <code>openspec/changes/permission-model-gaps/</code>。</p>
+</div>
+
+<h3>存量 23 个扁平码：一次迁完，不做兼容</h3>
 <div class="note g">
   <span class="lbl">已拍板（2026-09-06）</span>
   <p><strong>不建兼容层。</strong>项目尚未上线，没有存量用户的账号在依赖这批码。
@@ -872,7 +1143,7 @@ op_sys_role_menu                     角色↔码 · 已有，语义不变
 <p>下列三点于 2026-09-06 确认，实现按此执行。</p>
 
 <div class="dec">
-  <div class="q">① 存量 40 个码：<b>一次迁完，不做兼容</b></div>
+  <div class="q">① 存量 23 个码：<b>一次迁完，不做兼容</b></div>
   <div class="a">项目尚未上线，没有存量用户在依赖这批码。<b>不要被兼容拖住</b>——
   双格式解析的维护成本会一直挂着，而"某天来清理"通常不会到来。
   判定核心因此<b>只认三段式</b>，实现更简单。代价是重命名要原子完成（见第 15 章）。</div>

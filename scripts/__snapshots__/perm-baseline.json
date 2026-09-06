@@ -1,8 +1,8 @@
 {
   "counts": {
     "total": 257,
-    "admin": 153,
-    "codes": 36
+    "admin": 154,
+    "codes": 37
   },
   "endpoints": [
     {
@@ -450,6 +450,10 @@
       "code": "platform:content:write"
     },
     {
+      "endpoint": "POST /backups/trigger",
+      "code": "platform:backup:write"
+    },
+    {
       "endpoint": "POST /biz/partner/admin/cache/refresh",
       "code": "partner-service:cache:write"
     },
@@ -731,6 +735,7 @@
       "POST /article/:id/archive",
       "POST /article/:id/publish",
       "POST /article/:id/restore",
+      "POST /backups/trigger",
       "POST /biz/partner/admin/cache/refresh",
       "POST /biz/partner/admin/partners/:partnerId/correct-uplink",
       "POST /biz/partner/admin/partners/:partnerId/fix-invite-tasks",
@@ -875,6 +880,7 @@
       "POST /article/:id/archive",
       "POST /article/:id/publish",
       "POST /article/:id/restore",
+      "POST /backups/trigger",
       "POST /biz/partner/admin/cache/refresh",
       "POST /biz/partner/admin/partners/:partnerId/correct-uplink",
       "POST /biz/partner/admin/partners/:partnerId/fix-invite-tasks",

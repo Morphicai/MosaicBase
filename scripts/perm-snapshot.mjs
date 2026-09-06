@@ -76,10 +76,16 @@ function scanController(file, pkg) {
         const s = l.trim();
         const h = /^@(Get|Post|Put|Patch|Delete)\(\s*"?([^")]*)/.exec(s);
         if (h) http = [h[1].toUpperCase(), h[2].replace(/"/g, "").trim()];
-        const p = /@Perm\("([^"]+)"\)/.exec(s);
+        // 三个正则**必须锚定行首**。不锚定就会把文档注释里提到的装饰器当成真声明:
+        // database-backup.controller 的类注释写着"这里曾经全员 @AllowNoPerm"(在讲历史),
+        // 未锚定时它把 kind 置成 "anon",于是紧随其后的 POST /backups/trigger 被判成
+        // 匿名端点、整条从 admin 集合里消失——基线少算一个端点,而且**两侧用的是同一个
+        // 扫描器,所以"迁移前后一致"永远查不出这个洞**。
+        // `l.startsWith(" ")` 拦不住:注释同样是缩进的。
+        const p = /^@Perm\("([^"]+)"\)/.exec(s);
         if (p && l.startsWith(" ")) perm = p[1];
-        if (/@ClientUserAuth/.test(s) && l.startsWith(" ")) kind = "client";
-        if (/@(AllowNoPerm|AllowAnonymous|Public)\b/.test(s) && l.startsWith(" ")) kind = "anon";
+        if (/^@ClientUserAuth/.test(s) && l.startsWith(" ")) kind = "client";
+        if (/^@(AllowNoPerm|AllowAnonymous|Public)\b/.test(s) && l.startsWith(" ")) kind = "anon";
 
         // 方法签名行：不是装饰器、不是注释、含左括号
         if (http && s && !s.startsWith("@") && !s.startsWith("//") && !s.startsWith("*") && !s.startsWith("/*") && s.includes("(")) {
