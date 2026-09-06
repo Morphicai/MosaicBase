@@ -69,6 +69,12 @@
 - [ ] 3.4 `filterMenus` 改用它，容器节点走 `hasChildPermission`
 - [ ] 3.5 修掉已知的顶层泄漏：`children.some(child => child.isDynamicMenu || ...)`
       会让无权限用户看到顶层容器（排查阶段已确认，一并处理）
+- [ ] 3.6 **修掉 `filterMenus` 的 fail-open**（`routes.js:921`）：
+      `if (!userPermissions.length) return true;` —— 权限数组为空时**显示全部菜单**。
+      而 `getUserPermissions` 在接口失败时正是返回 `[]`（`App.js` catch 分支 +
+      `getUserPermissionCodes` 自身 catch）。即 `/perm/user/codes` 一挂，
+      所有人看到完整菜单。路由侧没有这条旁路，所以表现为"菜单全出来、点进去全 404"。
+      菜单 fail-open、路由 fail-closed，方向还相反。改为返回 false
 
 ## 4. 授权界面
 
