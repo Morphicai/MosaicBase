@@ -1,8 +1,8 @@
 ## 1. 确定映射表
 
-- [ ] 1.1 用 `scripts/menu-perm-map.py` 复算一遍，与下表比对。脚本**不区分
+- [x] 1.1 用 `scripts/menu-perm-map.py` 复算一遍，与下表比对。脚本**不区分
       加载期/交互期调用**（见 design 的"已知局限"），下表的第三列是人工核对结果
-- [ ] 1.2 逐页确认「加载期 vs 交互期」。已核对的见下表，未标注的需要打开页面看
+- [x] 1.2 逐页确认「加载期 vs 交互期」。已核对的见下表，未标注的需要打开页面看
       `useEffect` / `useMount` 里到底调了什么
 
 **最终 `requires`（第三列进不了 `requires`，那是按钮粒度，四期再做）**
@@ -49,34 +49,37 @@
 
 ## 2. 断言测试先行（必须先红）
 
-- [ ] 2.1 写一致性断言：对种子数据每个角色 × 每个菜单叶子，若角色持有该叶子
+- [x] 2.1 写一致性断言：对种子数据每个角色 × 每个菜单叶子，若角色持有该叶子
       `requires` 里任一码，则叶子必须出现在 `getMenuTree` 结果中，
       且访问其路径时 `RequirePerm` 必须放行
-- [ ] 2.2 **确认它对着当前代码是红的**，且失败信息precisely指出那 9 个页面
+- [x] 2.2 **确认它对着当前代码是红的**，且失败信息precisely指出那 9 个页面
       （分类管理/全部文章/创建文章/编辑文章/文档编辑/官网编辑器/字典管理/
       字典数据管理/ShortToken）。红不起来说明断言写错了，不要往下走
-- [ ] 2.3 补一条反向断言：不持有任何 `requires` 码 → 叶子不在菜单，且守卫拒绝
+- [x] 2.3 补一条反向断言：不持有任何 `requires` 码 → 叶子不在菜单，且守卫拒绝
       （防止改出"藏了菜单但守卫放行"的假安全）
 
 ## 3. 改造 routes.js
 
-- [ ] 3.1 按 1.2 的表改写 `SYSTEM_ROUTES`：删 `code`，加 `requires`。
-      下钻页**保留节点**（它们有各自的 path，仍要注册路由），只是不写自己的
-      `requires`，改为继承所属列表页的——别读成"把节点删掉"
-- [ ] 3.2 实现局部 `canAny(perms, requires)`（十行内）：
+- [x] 3.1 按 1.2 的表给 `SYSTEM_ROUTES` 加 `requires`（28 个节点）。
+      下钻页**保留节点**（它们有各自的 path，仍要注册路由），`requires` 直接
+      写成与所属列表页相同的值——"继承"不做成机制，多一层间接没有收益
+- [ ] 3.7 删掉 `code` 字段。**卡在 4.1**：`PermissionModal` 与
+      `routes.service-menu.test.js` 还在读它。判定逻辑已经不用 `code` 了，
+      留着只是没清理干净，不影响行为
+- [x] 3.2 实现局部 `canAny(perms, requires)`（十行内）：
       `requires.some(c => perms.includes('*') || perms.includes(c))`。
       **空数组返回 false**——语义是"无人可见"而非"无限制"
-- [ ] 3.3 **路由改为全量注册 + 页面守卫**（见 design D5）：
+- [x] 3.3 **路由改为全量注册 + 页面守卫**（见 design D5）：
       - `getReactRoutes` 去掉按码过滤，只做「有 path + 有 component」的形态过滤
       - 新增 `<RequirePerm requires={...}>`，不通过时渲染「无权限」页，
         写明缺哪个码；**通过才渲染 `<Suspense><Component/></Suspense>`**，
         不通过不触发 `import()`
       - `<Route path="*">` 仍是 404——「没权限」与「不存在」必须区分开
       - 下钻页用所属列表页的 `requires`
-- [ ] 3.4 `filterMenus` 改用它，容器节点走 `hasChildPermission`
-- [ ] 3.5 修掉已知的顶层泄漏：`children.some(child => child.isDynamicMenu || ...)`
+- [x] 3.4 `filterMenus` 改用它，容器节点走 `hasChildPermission`
+- [x] 3.5 修掉已知的顶层泄漏：`children.some(child => child.isDynamicMenu || ...)`
       会让无权限用户看到顶层容器（排查阶段已确认，一并处理）
-- [ ] 3.6 **修掉 `filterMenus` 的 fail-open**（`routes.js:921`）：
+- [x] 3.6 **修掉 `filterMenus` 的 fail-open**（`routes.js:921`）：
       `if (!userPermissions.length) return true;` —— 权限数组为空时**显示全部菜单**。
       而 `getUserPermissions` 在接口失败时正是返回 `[]`（`App.js` catch 分支 +
       `getUserPermissionCodes` 自身 catch）。即 `/perm/user/codes` 一挂，
@@ -93,9 +96,13 @@
 
 ## 5. 种子数据与收尾
 
-- [ ] 5.1 跑 2.1 的断言，按结果修正角色种子数据。**预期改动很小**——
-      管理员本来就持有那 4 个接口码，缺陷在于菜单要私有码；
-      去掉私有码后角色数据可能一行都不用动（见 design Open Questions）
+- [x] 5.1 跑 2.1 的断言。**预判成立：角色的码一行都没改**——管理员本来就持有
+      那几个接口码，缺陷全在菜单要私有码，改判定就够了。
+      （另补了一条 `FormManagement` 种子，但那是独立的漏配，见下）
+- [x] 5.1b 补种子 `FormManagement`：它只在 dev 库手工插过、从未进任何种子文件，
+      全新安装的管理员拿不到，表单管理页直接进不去。id 沿用 dev 的 31——
+      本表只有 `PRIMARY KEY(id)`，没有 `UNIQUE(role_id, permission_code)`，
+      换 id 会让 `INSERT IGNORE` 在 dev 上插出重复行
 - [ ] 5.2 删除 `op_sys_role_menu` 里已失效的**菜单码**行（`ShortToken` 及各下钻页码——
       页面都保留，只是不再用私有码判可见性；`PartnerDataManagement` 是孤儿码，
       页面也一并下线），SQL 与种子文件同步
@@ -108,4 +115,4 @@
 ## 6. 文档
 
 - [ ] 6.1 更新 `docs/PERMISSION_MODEL.html` 的菜单模型章节，写明三种可见性状态
-- [ ] 6.2 在 `scripts/menu-perm-map.py` 顶部写清两张前缀表要跟着新控制器同步
+- [x] 6.2 在 `scripts/menu-perm-map.py` 顶部写清两张前缀表要跟着新控制器同步
