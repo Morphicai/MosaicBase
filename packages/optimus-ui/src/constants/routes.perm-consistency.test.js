@@ -14,7 +14,7 @@
  * 反向断言（不持有 → 必须看不见）同样重要：只改可见性、不改判据的"修复"
  * 会让正向断言变绿而把门敞开，反向那条会拦住。
  */
-import { getMenuTree, SYSTEM_ROUTES } from './routes';
+import { getMenuTree, getReactRoutes, canAccessRoute, SYSTEM_ROUTES } from './routes';
 import { serviceOpsApi } from '../apis/serviceOps';
 import { getMenusFromDocument } from '../apis/document';
 import storage from '../shared/utils/storage';
@@ -91,28 +91,34 @@ describe('种子角色与菜单 requires 的一致性', () => {
         const codes = [...SEED_ROLES.get(roleId)];
         const name = ROLE_NAMES[roleId] || String(roleId);
 
-        it(`${name}：持有 requires 里任一码的页面必须可见`, async () => {
-            const tree = await getMenuTree(codes);
-            const seen = visibleIds(tree);
+        const holds = (l) => l.requires.some((c) => codes.includes(c));
+        const label = (l) => `${l.name}(${l.id}) 需 ${l.requires.join('/')}`;
 
-            const shouldSee = LEAVES.filter((l) => l.requires.some((c) => codes.includes(c)));
-            const missing = shouldSee
-                .filter((l) => !seen.has(l.id))
-                .map((l) => `${l.name}(${l.id}) 需 ${l.requires.join('/')}`);
-
-            expect(missing).toEqual([]);
+        // 页面能不能进,看的是路由;菜单里出不出现是另一回事——
+        // 下钻页(displayNone)本来就不进菜单,但必须进得去
+        it(`${name}：持有 requires 里任一码的页面,路由必须可达`, () => {
+            const reachable = new Set(
+                getReactRoutes().filter((r) => canAccessRoute(codes, r)).map((r) => r.id),
+            );
+            expect(LEAVES.filter(holds).filter((l) => !reachable.has(l.id)).map(label)).toEqual([]);
         });
 
-        it(`${name}：不持有任何 requires 码的页面必须不可见`, async () => {
-            const tree = await getMenuTree(codes);
-            const seen = visibleIds(tree);
+        it(`${name}：不持有任何 requires 码的页面,路由必须不可达`, () => {
+            const reachable = new Set(
+                getReactRoutes().filter((r) => canAccessRoute(codes, r)).map((r) => r.id),
+            );
+            expect(LEAVES.filter((l) => !holds(l)).filter((l) => reachable.has(l.id)).map(label)).toEqual([]);
+        });
 
-            const shouldNotSee = LEAVES.filter((l) => !l.requires.some((c) => codes.includes(c)));
-            const leaked = shouldNotSee
-                .filter((l) => seen.has(l.id))
-                .map((l) => `${l.name}(${l.id}) 需 ${l.requires.join('/')}`);
+        it(`${name}：持有码且非下钻页的,必须出现在菜单里`, async () => {
+            const seen = visibleIds(await getMenuTree(codes));
+            const inMenu = LEAVES.filter((l) => !l.displayNone && !l.hidden);
+            expect(inMenu.filter(holds).filter((l) => !seen.has(l.id)).map(label)).toEqual([]);
+        });
 
-            expect(leaked).toEqual([]);
+        it(`${name}：不持有码的,不得出现在菜单里`, async () => {
+            const seen = visibleIds(await getMenuTree(codes));
+            expect(LEAVES.filter((l) => !holds(l)).filter((l) => seen.has(l.id)).map(label)).toEqual([]);
         });
     });
 });

@@ -793,31 +793,36 @@ export function getRouteByCode(code) {
  * @param {Array} userPermissions 用户权限编码数组
  * @returns {Array} 路由配置数组
  */
-export function getReactRoutes(userPermissions = []) {
+export function getReactRoutes() {
   const flatRoutes = getFlatRoutes();
 
+  // **全量注册**,不按权限过滤——访问控制交给 `<RequirePerm>` 守卫。
+  // 以前是"没权限就不生成 <Route>",URL 于是落到 path="*" 吃 404:
+  // 收藏的链接、别人发来的链接,点开都显示"页面不存在",既误导又没法自助排查。
+  // 前端路由本来就不是安全边界(routes.js 编译进 bundle,谁都能读),
+  // 真正的边界是后端 @Perm;既然藏与不藏的安全性都一样,就该按体验选。
   return flatRoutes
-    .filter(route => {
-      // 过滤条件：
-      // 1. 有路径的路由
-      // 2. 用户有权限或者是超级管理员或者是公开页面
-      return (
-        route.path &&
-        route.component &&
-        (route.public ||
-          userPermissions.includes('*') ||
-          userPermissions.includes(route.code))
-      );
-    })
+    .filter(route => route.path && route.component)
     .map(route => ({
       id: route.id,
       path: route.path,
       component: COMPONENT_MAP[route.component],
       exact: route.exact || false,
       name: route.name,
-      code: route.code,
+      requires: route.requires,
       public: route.public,
     }));
+}
+
+/**
+ * 守卫判据:这个用户能不能进这条路由。
+ *
+ * 抽成独立函数是为了让 `<RequirePerm>` 与一致性测试**用同一份判断**——
+ * 两边各写一遍,迟早会漂(菜单与路由的判据已经漂过一次,见 canAny 的注释)。
+ */
+export function canAccessRoute(userPermissions = [], route) {
+  if (!route) return false;
+  return Boolean(route.public) || canAny(userPermissions, route.requires);
 }
 
 /**
@@ -849,6 +854,7 @@ export async function getDynamicDocumentMenus() {
         id: `doc_${doc.id}`,
         name: doc.description,
         code: `ConfigCenter`,
+        requires: ['ConfigCenter'],
         type: MENU_TYPES.MENU,
         path: `/edit-doc/${doc.id}`, // 路径指向固定的动态路由
         icon: 'EditOutlined',
@@ -887,6 +893,7 @@ export async function getDynamicServiceMenus() {
         id: `svc_${e.key}`,
         name: e.menuTitle || e.key,
         code: e.permCode || 'ServiceOps',
+        requires: [e.permCode || 'ServiceOps'],
         type: MENU_TYPES.MENU,
         ...(e.embedUrl ? { path: `/embed/${e.key}` } : {}),
         icon: e.menuIcon && Icons[e.menuIcon] ? e.menuIcon : 'AppstoreOutlined',
@@ -930,6 +937,28 @@ export async function getFullMenuConfig() {
 }
 
 /**
+ * 判断用户是否满足一个节点的 `requires`——**任一命中即可**。
+ *
+ * 一个页面常聚合多种资源(工作台同时展示角色数与用户数),缺一块就整页不可见
+ * 太严;缺的那块由页面自己降级。
+ *
+ * 两处容易写反、都会导致 fail-open:
+ * - `requires` 为空/缺失 → **false**。"没声明要求"的语义必须是"无人可见",
+ *   不是"无限制"
+ * - 用户权限数组为空 → 也走同一条路返回 false。旧实现在这里有一条
+ *   `if (!userPermissions.length) return true`,而 `getUserPermissions` 在接口
+ *   失败时正是返回 `[]`——`/perm/user/codes` 一挂,所有人看到完整菜单
+ *
+ * @param {Array<string>} userPermissions 用户持有的权限码
+ * @param {Array<string>} requires 节点声明依赖的接口码
+ */
+export function canAny(userPermissions = [], requires) {
+  if (userPermissions.includes('*')) return true;
+  if (!Array.isArray(requires) || requires.length === 0) return false;
+  return requires.some(code => userPermissions.includes(code));
+}
+
+/**
  * 获取菜单树结构（用于侧边栏渲染，包含动态文档菜单）
  * @param {Array} userPermissions 用户权限编码数组
  * @returns {Promise<Array>} 过滤后的菜单树
@@ -938,50 +967,26 @@ export async function getMenuTree(userPermissions = []) {
   // 获取包含动态菜单项的完整配置
   const fullMenus = await getFullMenuConfig();
 
+  // **后序**:先递归过滤子节点,再判断自己。这样"容器的可见性由子节点决定"
+  // 是自然结果,不必像以前那样把层级数写死在条件里(旧实现只手工展开了两层,
+  // 第三层的权限根本不看)。
   function filterMenus(menus) {
     return menus
-      .filter(menu => {
-        // 标记为 hidden 的路由不进侧边栏(路由本身仍可达)
-        if (menu.hidden) return false;
-
-        // 如果是超级管理员，显示所有菜单
-        if (userPermissions.includes('*')) return true;
-
-        // 如果没有传入权限数组，返回所有菜单
-        if (!userPermissions.length) return true;
-
-        // 检查当前菜单是否有权限或者是公开页面
-        const hasPermission =
-          menu.public || userPermissions.includes(menu.code);
-
-        // 检查子菜单是否有权限
-        const hasChildPermission =
-          menu.children &&
-          menu.children.some(
-            child =>
-              child.isDynamicMenu ||
-              child.public ||
-              userPermissions.includes(child.code) ||
-              (child.children &&
-                child.children.some(
-                  grandChild =>
-                    grandChild.isDynamicMenu ||
-                    grandChild.public ||
-                    userPermissions.includes(grandChild.code)
-                ))
-          );
-
-        return hasPermission || hasChildPermission;
-      })
       .map(menu => ({
         ...menu,
         icon: menu.icon ? React.createElement(Icons[menu.icon]) : null,
         children: menu.children ? filterMenus(menu.children) : undefined,
       }))
       .filter(menu => {
-        // 过滤掉隐藏的菜单和非菜单类型
+        // hidden 只是不进侧边栏,路由本身仍可达(如 /setup)
+        if (menu.hidden) return false;
         if (menu.displayNone || menu.type !== MENU_TYPES.MENU) return false;
 
+        // 自己够格,或者是容器且还剩下可见的子节点
+        const self = menu.public || canAny(userPermissions, menu.requires);
+        if (!self && !(menu.children && menu.children.length)) return false;
+
+        // 容器没有 path,子项被挡光后留下就是个点不动的空壳
         return menu.path || menu?.children?.length > 0;
       });
   }
