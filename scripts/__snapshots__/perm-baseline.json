@@ -2,620 +2,620 @@
   "counts": {
     "total": 257,
     "admin": 153,
-    "codes": 21
+    "codes": 36
   },
   "endpoints": [
     {
       "endpoint": "DELETE /article/:articleId/version/:versionId",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "DELETE /article/:articleId/version/drafts/bulk",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "DELETE /article/:id/permanent",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "DELETE /article/:id/schedule",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "DELETE /article/:id",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "DELETE /biz/partner/admin/partners/:partnerId/clear-data",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:write"
     },
     {
       "endpoint": "DELETE /biz/partner/admin/partners/clear-all-data",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:write"
     },
     {
       "endpoint": "DELETE /biz/reward-claim-record",
-      "code": "RewardClaimRecord"
+      "code": "platform:reward-claim:write"
     },
     {
       "endpoint": "DELETE /category/:id",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "DELETE /document/:id",
-      "code": "DocumentManagement"
+      "code": "platform:document:write"
     },
     {
       "endpoint": "DELETE /files/:id",
-      "code": "Files"
+      "code": "platform:file:write"
     },
     {
       "endpoint": "DELETE /form/:id",
-      "code": "FormManagement"
+      "code": "platform:form:write"
     },
     {
       "endpoint": "DELETE /role/:id",
-      "code": "PermRoles"
+      "code": "platform:role:write"
     },
     {
       "endpoint": "DELETE /system/dictionary-collection/:id",
-      "code": "DataCollections"
+      "code": "platform:dictionary:write"
     },
     {
       "endpoint": "DELETE /system/dictionary/:id",
-      "code": "DataCollections"
+      "code": "platform:dictionary:write"
     },
     {
       "endpoint": "DELETE /system/i18n/entries/:id",
-      "code": "I18nManagement"
+      "code": "platform:i18n:write"
     },
     {
       "endpoint": "DELETE /system/services/:key",
-      "code": "ServiceOps"
+      "code": "platform:service:write"
     },
     {
       "endpoint": "DELETE /system/short-link/:id",
-      "code": "ContentShortLink"
+      "code": "platform:short-link:write"
     },
     {
       "endpoint": "DELETE /user/:id",
-      "code": "PermUsers"
+      "code": "platform:user:write"
     },
     {
       "endpoint": "GET /admin/external-task/statistics",
-      "code": "ExternalTaskReview"
+      "code": "partner-service:external-task:read"
     },
     {
       "endpoint": "GET /admin/external-task/submissions/:id",
-      "code": "ExternalTaskReview"
+      "code": "partner-service:external-task:read"
     },
     {
       "endpoint": "GET /admin/external-task/submissions",
-      "code": "ExternalTaskReview"
+      "code": "partner-service:external-task:read"
     },
     {
       "endpoint": "GET /admin/order/:orderNo",
-      "code": "OrderManagement"
+      "code": "platform:order:read"
     },
     {
       "endpoint": "GET /admin/order/list",
-      "code": "OrderManagement"
+      "code": "platform:order:read"
     },
     {
       "endpoint": "GET /admin/order/stats",
-      "code": "OrderManagement"
+      "code": "platform:order:read"
     },
     {
       "endpoint": "GET /article/:articleId/version/:versionId/can-delete",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /article/:articleId/version/:versionId/compare/:targetVersionId",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /article/:articleId/version/:versionId",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /article/:articleId/version/stats",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /article/:articleId/version",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /article/:id/can-permanent-delete",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /article/:id/operation-logs/:type",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /article/:id/operation-logs",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /article/:id",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /article/deleted/list",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /article/scheduled/pending",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /article/search",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /article/slug/:slug",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /article/stats/summary",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /article",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /backups/download-url",
-      "code": "DatabaseBackup"
+      "code": "platform:backup:read"
     },
     {
       "endpoint": "GET /backups/download",
-      "code": "DatabaseBackup"
+      "code": "platform:backup:read"
     },
     {
       "endpoint": "GET /backups/stats",
-      "code": "DatabaseBackup"
+      "code": "platform:backup:read"
     },
     {
       "endpoint": "GET /backups",
-      "code": "DatabaseBackup"
+      "code": "platform:backup:read"
     },
     {
       "endpoint": "GET /biz/activity",
-      "code": "ActivityCenter"
+      "code": "platform:activity:read"
     },
     {
       "endpoint": "GET /biz/appointment/export",
-      "code": "Appointment"
+      "code": "platform:appointment:read"
     },
     {
       "endpoint": "GET /biz/appointment/list",
-      "code": "Appointment"
+      "code": "platform:appointment:read"
     },
     {
       "endpoint": "GET /biz/partner/admin/dashboard",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:read"
     },
     {
       "endpoint": "GET /biz/partner/admin/partners/:partnerId/analyze-invite-tasks",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:read"
     },
     {
       "endpoint": "GET /biz/partner/admin/partners/:partnerId/channels",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:read"
     },
     {
       "endpoint": "GET /biz/partner/admin/partners/:partnerId/points",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:read"
     },
     {
       "endpoint": "GET /biz/partner/admin/partners/:partnerId/task-logs",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:read"
     },
     {
       "endpoint": "GET /biz/partner/admin/partners/:partnerId/team",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:read"
     },
     {
       "endpoint": "GET /biz/partner/admin/partners/:partnerId",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:read"
     },
     {
       "endpoint": "GET /biz/partner/admin/partners",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:read"
     },
     {
       "endpoint": "GET /biz/points/admin/:partnerId",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:read"
     },
     {
       "endpoint": "GET /biz/reward-claim-record",
-      "code": "RewardClaimRecord"
+      "code": "platform:reward-claim:read"
     },
     {
       "endpoint": "GET /category/:id/config",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /category/:id",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /category/built-in/list",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /category/code/:code",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /category",
-      "code": "ContentManagement"
+      "code": "platform:content:read"
     },
     {
       "endpoint": "GET /document/checkDocKey/:docKey",
-      "code": "DocumentManagement"
+      "code": "platform:document:read"
     },
     {
       "endpoint": "GET /document/getAllMenuDocuments",
-      "code": "DocumentManagement"
+      "code": "platform:document:read"
     },
     {
       "endpoint": "GET /document/list",
-      "code": "DocumentManagement"
+      "code": "platform:document:read"
     },
     {
       "endpoint": "GET /files/checkFileExisting",
-      "code": "Files"
+      "code": "platform:file:read"
     },
     {
       "endpoint": "GET /files/list",
-      "code": "Files"
+      "code": "platform:file:read"
     },
     {
       "endpoint": "GET /files/performance",
-      "code": "Files"
+      "code": "platform:file:read"
     },
     {
       "endpoint": "GET /files/secure/:fileKey",
-      "code": "Files"
+      "code": "platform:file:read"
     },
     {
       "endpoint": "GET /files/status",
-      "code": "Files"
+      "code": "platform:file:read"
     },
     {
       "endpoint": "GET /form/:id/entries",
-      "code": "FormManagement"
+      "code": "platform:form:read"
     },
     {
       "endpoint": "GET /form/list",
-      "code": "FormManagement"
+      "code": "platform:form:read"
     },
     {
       "endpoint": "GET /m/contact/feedback/list",
-      "code": "ConfigCenter"
+      "code": "platform:contact:read"
     },
     {
       "endpoint": "GET /operation-log/detail/:id",
-      "code": "OperationLog"
+      "code": "platform:operation-log:read"
     },
     {
       "endpoint": "GET /operation-log/list",
-      "code": "OperationLog"
+      "code": "platform:operation-log:read"
     },
     {
       "endpoint": "GET /operation-log/module/:module",
-      "code": "OperationLog"
+      "code": "platform:operation-log:read"
     },
     {
       "endpoint": "GET /operation-log/statistics",
-      "code": "OperationLog"
+      "code": "platform:operation-log:read"
     },
     {
       "endpoint": "GET /operation-log/user/:userId",
-      "code": "OperationLog"
+      "code": "platform:operation-log:read"
     },
     {
       "endpoint": "GET /role/leaders/:roleId",
-      "code": "PermRoles"
+      "code": "platform:role:read"
     },
     {
       "endpoint": "GET /role/list",
-      "code": "PermRoles"
+      "code": "platform:role:read"
     },
     {
       "endpoint": "GET /role/one/:id/perms",
-      "code": "PermRoles"
+      "code": "platform:role:read"
     },
     {
       "endpoint": "GET /system/agent/tools",
-      "code": "AgentConsole"
+      "code": "platform:agent:read"
     },
     {
       "endpoint": "GET /system/dictionary-collection/:name",
-      "code": "DataCollections"
+      "code": "platform:dictionary:read"
     },
     {
       "endpoint": "GET /system/dictionary-collection",
-      "code": "DataCollections"
+      "code": "platform:dictionary:read"
     },
     {
       "endpoint": "GET /system/dictionary/:collection/:key",
-      "code": "DataCollections"
+      "code": "platform:dictionary:read"
     },
     {
       "endpoint": "GET /system/dictionary/collection/:collection",
-      "code": "DataCollections"
+      "code": "platform:dictionary:read"
     },
     {
       "endpoint": "GET /system/dictionary",
-      "code": "DataCollections"
+      "code": "platform:dictionary:read"
     },
     {
       "endpoint": "GET /system/events",
-      "code": "ServiceOps"
+      "code": "platform:service:read"
     },
     {
       "endpoint": "GET /system/i18n/entries",
-      "code": "I18nManagement"
+      "code": "platform:i18n:read"
     },
     {
       "endpoint": "GET /system/i18n/missing",
-      "code": "I18nManagement"
+      "code": "platform:i18n:read"
     },
     {
       "endpoint": "GET /system/i18n/namespaces",
-      "code": "I18nManagement"
+      "code": "platform:i18n:read"
     },
     {
       "endpoint": "GET /system/services/status",
-      "code": "ServiceOps"
+      "code": "platform:service:read"
     },
     {
       "endpoint": "GET /system/services/tool-providers",
-      "code": "AgentConsole"
+      "code": "platform:agent:read"
     },
     {
       "endpoint": "GET /system/services",
-      "code": "ServiceOps"
+      "code": "platform:service:read"
     },
     {
       "endpoint": "GET /system/short-link/:id",
-      "code": "ContentShortLink"
+      "code": "platform:short-link:read"
     },
     {
       "endpoint": "GET /system/short-link/raw",
-      "code": "ContentShortLink"
+      "code": "platform:short-link:read"
     },
     {
       "endpoint": "GET /system/short-link",
-      "code": "ContentShortLink"
+      "code": "platform:short-link:read"
     },
     {
       "endpoint": "GET /user/:id/role",
-      "code": "PermUsers"
+      "code": "platform:user:read"
     },
     {
       "endpoint": "GET /user/list",
-      "code": "PermUsers"
+      "code": "platform:user:read"
     },
     {
       "endpoint": "GET /user/one/info",
-      "code": "PermUsers"
+      "code": "platform:user:read"
     },
     {
       "endpoint": "PATCH /article/:articleId/version/:versionId",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "POST /admin/external-task/submissions/:id/approve",
-      "code": "ExternalTaskReview"
+      "code": "partner-service:external-task:write"
     },
     {
       "endpoint": "POST /admin/external-task/submissions/:id/reject",
-      "code": "ExternalTaskReview"
+      "code": "partner-service:external-task:write"
     },
     {
       "endpoint": "POST /ai/assist",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "POST /article/:articleId/version/:versionId/revert",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "POST /article/:articleId/version/:versionId/set-current",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "POST /article/:articleId/version",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "POST /article/:id/archive",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "POST /article/:id/publish",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "POST /article/:id/restore",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "POST /article",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "POST /biz/partner/admin/cache/refresh",
-      "code": "PartnerDataManagement"
+      "code": "partner-service:cache:write"
     },
     {
       "endpoint": "POST /biz/partner/admin/partners/:partnerId/correct-uplink",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:write"
     },
     {
       "endpoint": "POST /biz/partner/admin/partners/:partnerId/fix-invite-tasks",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:write"
     },
     {
       "endpoint": "POST /category/:id/validate-article",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "POST /category",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "POST /document/updateById/:id",
-      "code": "DocumentManagement"
+      "code": "platform:document:write"
     },
     {
       "endpoint": "POST /document/update",
-      "code": "DocumentManagement"
+      "code": "platform:document:write"
     },
     {
       "endpoint": "POST /document",
-      "code": "DocumentManagement"
+      "code": "platform:document:write"
     },
     {
       "endpoint": "POST /files/test-connection",
-      "code": "Files"
+      "code": "platform:file:write"
     },
     {
       "endpoint": "POST /files/upload",
-      "code": "Files"
+      "code": "platform:file:write"
     },
     {
       "endpoint": "POST /form/generate",
-      "code": "FormManagement"
+      "code": "platform:form:write"
     },
     {
       "endpoint": "POST /form",
-      "code": "FormManagement"
+      "code": "platform:form:write"
     },
     {
       "endpoint": "POST /m/contact/update/:id",
-      "code": "ConfigCenter"
+      "code": "platform:contact:write"
     },
     {
       "endpoint": "POST /m/contact",
-      "code": "ConfigCenter"
+      "code": "platform:contact:write"
     },
     {
       "endpoint": "POST /role/createRoleLeaders",
-      "code": "PermRoles"
+      "code": "platform:role:write"
     },
     {
       "endpoint": "POST /role/removeRoleLeaders",
-      "code": "PermRoles"
+      "code": "platform:role:write"
     },
     {
       "endpoint": "POST /role",
-      "code": "PermRoles"
+      "code": "platform:role:write"
     },
     {
       "endpoint": "POST /system/dictionary-collection",
-      "code": "DataCollections"
+      "code": "platform:dictionary:write"
     },
     {
       "endpoint": "POST /system/dictionary",
-      "code": "DataCollections"
+      "code": "platform:dictionary:write"
     },
     {
       "endpoint": "POST /system/events",
-      "code": "AgentConsole"
+      "code": "platform:agent:write"
     },
     {
       "endpoint": "POST /system/i18n/entries",
-      "code": "I18nManagement"
+      "code": "platform:i18n:write"
     },
     {
       "endpoint": "POST /system/services",
-      "code": "ServiceOps"
+      "code": "platform:service:write"
     },
     {
       "endpoint": "POST /system/short-link",
-      "code": "ContentShortLink"
+      "code": "platform:short-link:write"
     },
     {
       "endpoint": "POST /user/import",
-      "code": "PermUsers"
+      "code": "platform:user:write"
     },
     {
       "endpoint": "POST /user/role/update",
-      "code": "PermUsers"
+      "code": "platform:user:write"
     },
     {
       "endpoint": "PUT /article/:id/schedule",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "PUT /article/:id",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "PUT /biz/partner/admin/partners/:partnerId/freeze",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:write"
     },
     {
       "endpoint": "PUT /biz/partner/admin/partners/:partnerId/remark",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:write"
     },
     {
       "endpoint": "PUT /biz/partner/admin/partners/:partnerId/unfreeze",
-      "code": "PartnerManagement"
+      "code": "partner-service:partner:write"
     },
     {
       "endpoint": "PUT /category/:id",
-      "code": "ContentManagement"
+      "code": "platform:content:write"
     },
     {
       "endpoint": "PUT /form/:id",
-      "code": "FormManagement"
+      "code": "platform:form:write"
     },
     {
       "endpoint": "PUT /role",
-      "code": "PermRoles"
+      "code": "platform:role:write"
     },
     {
       "endpoint": "PUT /system/dictionary-collection/:id",
-      "code": "DataCollections"
+      "code": "platform:dictionary:write"
     },
     {
       "endpoint": "PUT /system/dictionary/:id",
-      "code": "DataCollections"
+      "code": "platform:dictionary:write"
     },
     {
       "endpoint": "PUT /system/i18n/entries/:id",
-      "code": "I18nManagement"
+      "code": "platform:i18n:write"
     },
     {
       "endpoint": "PUT /system/i18n/translation",
-      "code": "I18nManagement"
+      "code": "platform:i18n:write"
     },
     {
       "endpoint": "PUT /system/services/:key",
-      "code": "ServiceOps"
+      "code": "platform:service:write"
     },
     {
       "endpoint": "PUT /system/short-link/:id",
-      "code": "ContentShortLink"
+      "code": "platform:short-link:write"
     },
     {
       "endpoint": "PUT /user/password/reset/:userId",
-      "code": "PermUsers"
+      "code": "platform:user:write"
     },
     {
       "endpoint": "PUT /user/status/change",
-      "code": "PermUsers"
+      "code": "platform:user:write"
     },
     {
       "endpoint": "PUT /user",
-      "code": "PermUsers"
+      "code": "platform:user:write"
     }
   ],
   "access": {

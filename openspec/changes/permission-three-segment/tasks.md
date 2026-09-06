@@ -28,10 +28,9 @@
 
 - [x] 4.1 种子 SQL 的 `op_sys_role_menu` 全部改成**通配码**
       （`platform:content:*`），保证行为不变
-- [ ] 4.2 dev 库一次性 UPDATE（脚本 + 先备份）
-      → 脚本已就绪：`packages/optimus-api/db/perm_three_segment_20260906.sql`
-        （事务内执行，末尾自检"是否还有不含冒号的码"）；备份已取。
-        **等确认后执行**——含 DELETE
+- [x] 4.2 dev 库一次性 UPDATE（脚本 + 先备份）
+      → `packages/optimus-api/db/perm_three_segment_20260906.sql`，事务内执行，
+        末尾自检"是否还有不含冒号的码"（返回空）。执行后 42 条授权与种子完全一致
 - [x] 4.3 全新库跑一遍种子，与解析器比对一致
 
 ## 5. 比基线（第一次）
@@ -63,9 +62,18 @@
 - [x] 8.2 **验证这条检查有判别力**：故意写一个扁平码，CI 必须红
 - [x] 8.3 加测试证明只读角色可表达：只给 `platform:content:read`，
       列表接口通、写接口 403
-- [ ] 8.4 真实登录验证一遍（沿用二期 5.4 的做法，验完删账号）
-      → 依赖 4.2（库还是扁平码，现在登录看到的是迁移前的状态）。
-        建账号的脚本已就绪：`scripts/dev-seed-role-account.mjs`
+- [x] 8.4 真实登录验证一遍（沿用二期 5.4 的做法，验完删账号）
+      → 建了两个临时账号对照：`devops`(运营，19 个通配码) 与
+        `readonlycheck`(仅 `platform:content:read`)。验完已删，角色 90 也已删。
+      - 接口层：只读账号 GET 200 / DELETE 403；读写账号同一个 DELETE 不被拒
+        （落到 404 = 文章不存在，已过守卫）。不持有的 user/role/form 一律 403
+      - 菜单层：只读账号只看得见 工作台、使用说明（public）+ 文章管理下的
+        分类管理/全部文章/新闻管理/活动管理，其余一个不露
+      - 路由层：`#/sys/role` → 「无权限访问，需要 platform:role:read」；
+        不存在的路径 → 404。两者区分正确
+      - 授权界面：运营角色 20 个资源，17 档"读写"、3 档"不给"
+        （platform:form/role/user，正是它比管理员少的那三个）；
+        无页面的 partner-service:cache:* 与 :external-task:* 走"原样保留"提示
 
 ## 9. 文档
 
