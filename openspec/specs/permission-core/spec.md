@@ -1,7 +1,14 @@
 # permission-core Specification
 
 ## Purpose
-TBD - created by archiving change permission-model-core. Update Purpose after archive.
+`@optimus/permission` 这个包本身的契约：三段码的解析、通配匹配、判定入口与声明 DSL。
+
+**零运行时依赖、不碰任何 node 内置模块**——它要能在浏览器里跑，也要能被平台外的
+团队独立安装。本包**只判定，不获取**：codes 从哪来（introspect / embed 握手 /
+服务目录）是消费方的事。
+
+码的使用规则（归属、登记、动作粒度）见 `permission-codes`；
+菜单可见性见 `admin-menu`。
 ## Requirements
 ### Requirement: 三段式权限码的解析与校验
 `@optimus/permission` SHALL 提供权限码的解析与格式校验，码的形态为

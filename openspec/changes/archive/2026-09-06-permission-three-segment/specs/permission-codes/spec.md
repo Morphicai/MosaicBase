@@ -86,3 +86,59 @@
 #### Scenario: 菜单声明读权限而非通配
 - **WHEN** 菜单节点声明进入页面所需的权限
 - **THEN** 声明的是具体的 `:read` 码——进页面只需要读，不该要求写
+
+### Requirement: 命名空间归属可校验
+每个命名空间 SHALL 有唯一的归属包，且该归属 MUST 可被静态检查强制。
+一个包 SHALL NOT 声明不属于自己命名空间的码。
+
+#### Scenario: 子服务不得声明平台命名空间
+- **WHEN** partner-service 的 controller 声明 `platform:backup` 下的码
+- **THEN** 静态检查失败，并指出该命名空间属于 optimus-api
+
+#### Scenario: 归属规则是数据而非代码
+- **WHEN** 新拆出一个服务、需要一个新命名空间
+- **THEN** 在资源清单里登记其 owner 即可，不需要改检查脚本
+
+### Requirement: 资源必须登记，共用必须显式
+每个 `namespace:resource` SHALL 在资源清单中登记并写明用途。
+多个 controller 共用同一资源 MAY 允许，但 MUST 在清单中显式列出全部声明处。
+
+#### Scenario: 未登记的新资源被拦下
+- **WHEN** 某 controller 声明了清单里没有的 `platform:report`
+- **THEN** 静态检查失败，提示先登记并写清用途
+
+#### Scenario: 不知情的撞名被拦下
+- **WHEN** 新模块声明 `platform:file`，而该资源的登记处并未包含该文件
+- **THEN** 静态检查失败——共用是允许的，但必须是显式的
+
+#### Scenario: 清单与代码双向一致
+- **WHEN** 清单里某资源的 owners 指向一个并不声明它的文件
+- **THEN** 静态检查失败（只查"代码⊆清单"不够，清单自身会腐烂）
+
+### Requirement: 判定不得绕过共享实现
+任何"主体持有的码"与"所需码"的比对 SHALL 通过 `@optimus/permission`，
+SHALL NOT 使用字符串相等或数组 `includes`。
+
+#### Scenario: 手写判定被静态检查拦下
+- **WHEN** 代码中出现 `perms.includes(requiredCode)` 形式的比对
+- **THEN** 静态检查失败——通配码下该比对恒为假，症状是"除超管外全员静默拒绝"
+
+#### Scenario: 覆盖不挂装饰器的消费方
+- **WHEN** 某服务不使用 Nest 守卫、自行调 introspect 后比对权限
+- **THEN** 该处同样受检查覆盖
+
+### Requirement: 授权界面以资源为单位，按动作分档
+授权界面 SHALL 以**资源**为单位，每个资源提供"不给 / 只读 / 读写"三档。
+界面 SHALL NOT 以完整三段码为勾选单位。
+
+#### Scenario: 已持有的通配码正确回填
+- **WHEN** 角色持有 `platform:content:*`
+- **THEN** 该资源显示为"读写"档
+
+#### Scenario: 打开不改直接保存不改变权限
+- **WHEN** 打开授权界面、不做任何修改、直接保存
+- **THEN** 该角色的权限码集合与保存前完全一致
+
+#### Scenario: 无对应页面的码原样保留
+- **WHEN** 角色持有守护无界面接口的码（如 `platform:permission:*`）
+- **THEN** 该码不混入主列表，单独提示并在保存时原样保留
