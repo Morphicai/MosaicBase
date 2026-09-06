@@ -40,9 +40,31 @@ function roleMenuValueBlocks(sql) {
     return blocks;
 }
 
+/**
+ * 先从 `op_sys_role` 建出全部角色（**哪怕它一个码都没有**）。
+ *
+ * 只从 role_menu 反推会漏掉零码角色——「普通用户」在工作台与个人中心改成
+ * public 之后正是零码，而"零码角色"恰恰是最该被断言覆盖的一种：
+ * 它应当只看得见 public 页面，一个都不能多。
+ */
+const ROLE_RE = /INSERT[^;]*?`?op_sys_role`?\s*\([^)]*\)\s*VALUES\s*\(\s*(\d+)\s*,\s*'([^']+)'/gi;
+
 function loadSeedRoles() {
     const byRole = new Map();
-    for (const file of fs.readdirSync(DB_DIR).filter((f) => f.endsWith('.sql')).sort()) {
+    const files = fs.readdirSync(DB_DIR).filter((f) => f.endsWith('.sql')).sort();
+
+    for (const file of files) {
+        const sql = stripComments(fs.readFileSync(path.join(DB_DIR, file), 'utf8'));
+        let r;
+        ROLE_RE.lastIndex = 0;
+        while ((r = ROLE_RE.exec(sql)) !== null) {
+            const id = Number(r[1]);
+            if (!byRole.has(id)) byRole.set(id, new Set());
+            ROLE_NAMES[id] = r[2];
+        }
+    }
+
+    for (const file of files) {
         const sql = stripComments(fs.readFileSync(path.join(DB_DIR, file), 'utf8'));
         for (const block of roleMenuValueBlocks(sql)) {
             let row;
@@ -57,7 +79,7 @@ function loadSeedRoles() {
     return byRole;
 }
 
-/** 角色 id → 名称。种子里就这三个,没必要再解析一次 op_sys_role */
-const ROLE_NAMES = { 1: '管理员', 2: '运营', 3: '普通用户' };
+/** 角色 id → 名称,由 loadSeedRoles 从种子里填 */
+const ROLE_NAMES = {};
 
 module.exports = { loadSeedRoles, ROLE_NAMES, DB_DIR };

@@ -87,6 +87,16 @@ describe('种子角色与菜单 requires 的一致性', () => {
         expect(bogus).toEqual([]);
     });
 
+    // 「普通用户」在工作台与个人中心改成 public 之后就是零码角色。
+    // 光有反向断言不够——把所有页面都藏掉也能让它通过,得正面钉一条。
+    it('零码角色仍看得见 public 页面', async () => {
+        const seen = visibleIds(await getMenuTree([]));
+        expect(seen.has('dashboard')).toBe(true);
+        expect(seen.has('help_center')).toBe(true);
+        // 但一个需要授权的页面都不能有
+        expect(LEAVES.filter((l) => seen.has(l.id)).map((l) => l.id)).toEqual([]);
+    });
+
     describe.each([...SEED_ROLES.keys()].sort())('角色 %s', (roleId) => {
         const codes = [...SEED_ROLES.get(roleId)];
         const name = ROLE_NAMES[roleId] || String(roleId);

@@ -43,7 +43,7 @@
 | 系统安装 Setup | 保持 `hidden`（匿名接口 `/setup/*`） | |
 | 个人中心 UserProfile | `public: true` | 只调 `/changePassword`，挂在无 `@Perm` 的 `@Controller()` 上 |
 
-- [ ] 1.3 删 `PartnerDataManagement`——孤儿码，来历见 `ROADMAP.md:362`：partner 页面
+- [x] 1.3 删 `PartnerDataManagement`——孤儿码，来历见 `ROADMAP.md:362`：partner 页面
       迁到 partner-service embed、静态路由下线时没清理角色数据。两个角色的
       `op_sys_role_menu` 行一并删（种子在 `perm_hardening_20260824.sql:14`）
 
@@ -63,7 +63,7 @@
 - [x] 3.1 按 1.2 的表给 `SYSTEM_ROUTES` 加 `requires`（28 个节点）。
       下钻页**保留节点**（它们有各自的 path，仍要注册路由），`requires` 直接
       写成与所属列表页相同的值——"继承"不做成机制，多一层间接没有收益
-- [ ] 3.7 删掉 `code` 字段。**卡在 4.1**：`PermissionModal` 与
+- [x] 3.7 删掉 `code` 字段。**卡在 4.1**：`PermissionModal` 与
       `routes.service-menu.test.js` 还在读它。判定逻辑已经不用 `code` 了，
       留着只是没清理干净，不影响行为
 - [x] 3.2 实现局部 `canAny(perms, requires)`（十行内）：
@@ -88,10 +88,10 @@
 
 ## 4. 授权界面
 
-- [ ] 4.1 `PermissionModal` 的勾选项从「菜单树」改为「接口码清单」
-- [ ] 4.2 勾某个码时展示"这会让他能进哪些页面"（反查 `requires` 包含该码的叶子）。
+- [x] 4.1 `PermissionModal` 的勾选项从「菜单树」改为「接口码清单」
+- [x] 4.2 勾某个码时展示"这会让他能进哪些页面"（反查 `requires` 包含该码的叶子）。
       这是本期对使用者最直接的价值：配错了当场看得见
-- [ ] 4.3 数据源改为动态——现状是 `const menuTreeData = convertMenusToTreeData(SYSTEM_ROUTES)`
+- [x] 4.3 数据源改为动态——现状是 `const menuTreeData = convertMenusToTreeData(SYSTEM_ROUTES)`
       写死静态路由，动态服务菜单（embed 子应用）根本勾不到
 
 ## 5. 种子数据与收尾
@@ -103,7 +103,7 @@
       全新安装的管理员拿不到，表单管理页直接进不去。id 沿用 dev 的 31——
       本表只有 `PRIMARY KEY(id)`，没有 `UNIQUE(role_id, permission_code)`，
       换 id 会让 `INSERT IGNORE` 在 dev 上插出重复行
-- [ ] 5.2 删除 `op_sys_role_menu` 里已失效的**菜单码**行（`ShortToken` 及各下钻页码——
+- [x] 5.2 删除 `op_sys_role_menu` 里已失效的**菜单码**行（`ShortToken` 及各下钻页码——
       页面都保留，只是不再用私有码判可见性；`PartnerDataManagement` 是孤儿码，
       页面也一并下线），SQL 与种子文件同步
 - [ ] 5.3 在**全新库**上跑一遍初始化，与 dev 库做字节比对（沿用 embed-submenu

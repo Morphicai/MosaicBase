@@ -11,7 +11,8 @@ INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUE
   (80, 1, 'RewardClaimRecord'),    (81, 2, 'RewardClaimRecord'),
   (82, 1, 'ActivityCenter'),       (83, 2, 'ActivityCenter'),
   (84, 1, 'PartnerManagement'),    (85, 2, 'PartnerManagement'),
-  (86, 1, 'PartnerDataManagement'),(87, 2, 'PartnerDataManagement'),
+  -- 86/87 原为 PartnerDataManagement,已删:合伙人相关页面迁到 partner-service
+  -- embed 之后静态路由下线,这个码不对应任何页面也不对应任何 @Perm(见 ROADMAP.md:362)
   (88, 1, 'ExternalTaskReview'),   (89, 2, 'ExternalTaskReview'),
   (90, 1, 'OperationLog'),         (91, 2, 'OperationLog');
 COMMIT;
