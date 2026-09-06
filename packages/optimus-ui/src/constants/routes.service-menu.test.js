@@ -47,7 +47,7 @@ describe('getDynamicServiceMenus', () => {
     expect(item).toMatchObject({
       id: 'svc_partner-service',
       name: '合伙人服务',
-      code: 'PartnerManagement',
+      requires: ['PartnerManagement'],
       path: '/embed/partner-service',
       parentId: null,
     });
@@ -73,7 +73,7 @@ describe('getDynamicServiceMenus', () => {
 
   it('未配 permCode 的条目缺省从紧（只有 ServiceOps 看得见）', async () => {
     serviceOpsApi.entries.mockResolvedValue({ data: [{ key: 'k', menuTitle: 'K', embedUrl: 'http://k' }] });
-    expect((await getDynamicServiceMenus())[0].code).toBe('ServiceOps');
+    expect((await getDynamicServiceMenus())[0].requires).toEqual(['ServiceOps']);
   });
 
   it('未登录不请求目录', async () => {
