@@ -4,14 +4,14 @@
 TBD - created by archiving change dynamic-form-foundation. Update Purpose after archive.
 ## Requirements
 ### Requirement: 表单定义管理
-系统 SHALL 提供表单定义的增删改查接口，管理接口以权限码 `FormManagement` 保护。每个定义包含：名称、唯一 slug、schema（JSON）、启用状态、schema 版本号；schema 每次修改版本号 SHALL 递增。
+系统 SHALL 提供表单定义的增删改查接口，管理接口以类级 `@PermResource("platform:form")` 保护——读接口要 `platform:form:read`，写接口要 `platform:form:write`。每个定义包含：名称、唯一 slug、schema（JSON）、启用状态、schema 版本号；schema 每次修改版本号 SHALL 递增。
 
 #### Scenario: 创建并启用一个表单
-- **WHEN** 持有 FormManagement 的用户创建定义并置为启用
+- **WHEN** 持有 platform:form:write 的用户创建定义并置为启用
 - **THEN** 列表可见该定义，公开填报地址按 slug 可访问
 
 #### Scenario: 无权限管理被拒
-- **WHEN** 不持有 FormManagement 的用户调用任一管理接口
+- **WHEN** 不持有对应 platform:form 码的用户调用任一管理接口
 - **THEN** 返回 403
 
 #### Scenario: schema 修改递增版本

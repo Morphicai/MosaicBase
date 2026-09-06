@@ -6,7 +6,7 @@ TBD - created by archiving change agent-foundation. Update Purpose after archive
 ### Requirement: 独立服务与鉴权
 
 Agent 能力 SHALL 以独立服务（agent-service）提供，`POST /run` 须携带管理端
-token，服务经 introspect 验证（active 且权限码含 AgentConsole 或 "*"）后执行；
+token，服务经 introspect 验证（active 且权限码含 platform:agent:read 或 "*"）后执行；
 工具调用平台接口时 SHALL 透传发起人 token（Agent 以发起人身份行动）。
 
 #### Scenario: 无效 token 被拒

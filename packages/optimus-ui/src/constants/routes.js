@@ -738,15 +738,6 @@ export async function getAllPermissionCodesWithDynamic() {
 }
 
 /**
- * 根据权限编码获取路由信息
- * @param {string} code 权限编码
- * @returns {Object|null} 路由信息
- */
-export function getRouteByCode(code) {
-  return getFlatRoutes().find(route => route.code === code) || null;
-}
-
-/**
  * 获取有路径的路由（用于React Router）
  * 注意：现在只使用静态路由，动态文档通过固定的 /edit-doc/:id 路由处理
  * @param {Array} userPermissions 用户权限编码数组
@@ -1095,10 +1086,13 @@ const routeConfig = {
   getRoutesByType,
   getAllPermissionCodes,
   getAllPermissionCodesWithDynamic,
-  getRouteByCode,
+  getGrantableCodes,
   getReactRoutes,
+  canAny,
+  canAccessRoute,
   getMenuTree,
   getDynamicDocumentMenus,
+  getDynamicServiceMenus,
   getFullMenuConfig,
   // getButtonPermissions, // 已移除按钮权限功能
   generateCASLRules,

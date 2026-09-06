@@ -78,7 +78,7 @@ C 端接口走 `@ClientUserAuth()`，凭据是 `clientAccessToken` httpOnly cook
 | GET | `/api/biz/points/me` | `@ClientUserAuth` | 查自己的积分总额与明细 |
 | GET | `/api/biz/points/monthly-summary` | `@ClientUserAuth` | 查自己的月度汇总 |
 | POST | `/api/biz/points/notify` | `@ClientUserAuth` | C 端上报游戏行为任务完成 |
-| GET | `/api/biz/points/admin/:partnerId` | `@Perm("PartnerManagement")` | 管理端查任意合伙人积分明细 |
+| GET | `/api/biz/points/admin/:partnerId` | `@PermResource("partner-service:partner")` | 管理端查任意合伙人积分明细 |
 | GET | `/api/biz/points/cache/stats` | `@RequireSuperAdmin` | 调试：缓存命中统计 |
 | POST | `/api/biz/points/cache/invalidate/:partnerId` | `@RequireSuperAdmin` | 调试：失效某人缓存 |
 

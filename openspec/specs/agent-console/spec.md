@@ -5,7 +5,7 @@ TBD - created by archiving change agent-foundation. Update Purpose after archive
 ## Requirements
 ### Requirement: 管理端控制台
 
-管理端 SHALL 提供"智能助理"页（@Perm("AgentConsole")）：输入任务发起 run、
+管理端 SHALL 提供"智能助理"页（@PermResource("platform:agent")）：输入任务发起 run、
 展示工具清单、逐步轨迹与历史记录。
 
 #### Scenario: 发起任务并看轨迹
@@ -18,6 +18,6 @@ TBD - created by archiving change agent-foundation. Update Purpose after archive
   公开接口 fr-FR 返回法语
 
 #### Scenario: 权限
-- **WHEN** 未持有 AgentConsole 权限码
+- **WHEN** 未持有 platform:agent:read 权限码
 - **THEN** 菜单不可见且接口被拒
 

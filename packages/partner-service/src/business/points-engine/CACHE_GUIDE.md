@@ -114,7 +114,7 @@ this.pointsCacheService.invalidateUserCache(result.partnerId);
 ### 3. 手动清除缓存（调试用，锁超管）
 
 > 这个接口和下面的 `cache/stats` 都挂了 `@RequireSuperAdmin()`——纯调试用途，
-> 没有正当的普通管理员用例，普通后台账号（哪怕有 `PartnerManagement` 权限码）调用一律 403。
+> 没有正当的普通管理员用例，普通后台账号（哪怕有 `partner-service:partner:read` 权限码）调用一律 403。
 > 拿超管 token 走 `Authorization: Bearer` 头，admin 模式不读 cookie。
 
 ```typescript

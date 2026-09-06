@@ -9,6 +9,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 // server-sdk 是 CommonJS 包,ESM import CJS 没问题
 import { OptimusServerSdk } from "@optimus/server-sdk";
+import { matches } from "@optimus/permission";
 import { runTask } from "./runner.js";
 import { loadToolDefs } from "./tools.js";
 import { metricsSnapshot, requestStatsMiddleware } from "./metrics.js";
@@ -22,14 +23,26 @@ const app = express();
 app.use(express.json({ limit: "64kb" }));
 app.use(requestStatsMiddleware);
 
-/** 鉴权:token 有效且持有 AgentConsole(或超管通配) */
-async function authorize(req: express.Request): Promise<{ ok: boolean; token: string; user?: string }> {
+/**
+ * 鉴权:token 有效且持有覆盖 `required` 的权限码。
+ *
+ * 判定必须走 `@optimus/permission` 的 matches,**不能用 includes**:
+ * 用户持有的通常是通配码(`platform:agent:*`),字符串相等永远比不中。
+ * 这里曾经就是 `perms.includes("AgentConsole")`——三段码迁移后除超管外
+ * 全员静默 401,而且不会有任何地方报错。
+ *
+ * 看清单是读、跑任务是写:控制台可以只给人看"它能干什么",不给跑。
+ */
+async function authorize(
+    req: express.Request,
+    required: string,
+): Promise<{ ok: boolean; token: string; user?: string }> {
     const token = String(req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
     if (!token) return { ok: false, token: "" };
     try {
         const r = await sdk.introspect(token, "admin");
         if (!r.active || !Array.isArray(r.perms)) return { ok: false, token };
-        const ok = r.perms.includes("*") || r.perms.includes("AgentConsole");
+        const ok = r.perms.some((held: string) => matches(held, required));
         return { ok, token, user: String((r.user as any)?.account ?? "") };
     } catch {
         // introspect 打不通(平台侧故障)按拒绝处理,不放行
@@ -43,7 +56,7 @@ app.get("/metrics-lite", (_req, res) => res.json(metricsSnapshot()));
 
 /**
  * run 结束发 agent.run.finished 到平台事件通道(outbox)。
- * 带发起人 token——发事件的权限门与跑 agent 是同一个(AgentConsole)。
+ * 带发起人 token——发事件的权限门与跑 agent 是同一个(platform:agent:write)。
  * fire-and-forget:事件是旁路,发不出去绝不能影响 run 的返回。
  */
 function emitRunFinished(token: string, record: { status: string; toolCalls: number; durationMs: number; task: string }): void {
@@ -67,7 +80,7 @@ function emitRunFinished(token: string, record: { status: string; toolCalls: num
 }
 
 app.get("/tools", async (req, res) => {
-    const auth = await authorize(req);
+    const auth = await authorize(req, "platform:agent:read");
     if (!auth.ok) return res.status(401).json({ code: 401, msg: "未授权" });
     // 工具清单直接回注册表定义(不含执行细节),给控制台展示"它能干什么"
     try {
@@ -79,7 +92,7 @@ app.get("/tools", async (req, res) => {
 });
 
 app.post("/run", async (req, res) => {
-    const auth = await authorize(req);
+    const auth = await authorize(req, "platform:agent:write");
     if (!auth.ok) return res.status(401).json({ code: 401, msg: "未授权" });
     const task = String(req.body?.task ?? "").trim();
     if (!task) return res.status(400).json({ code: 400, msg: "task 不能为空" });
@@ -102,7 +115,7 @@ app.post("/run", async (req, res) => {
 });
 
 app.get("/runs", async (req, res) => {
-    const auth = await authorize(req);
+    const auth = await authorize(req, "platform:agent:read");
     if (!auth.ok) return res.status(401).json({ code: 401, msg: "未授权" });
     // 读今天与昨天的 jsonl,最多返回最近 50 条——审计场景翻文件即可,不上库
     const days = [0, 1].map((d) => {

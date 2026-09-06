@@ -6,7 +6,7 @@ TBD - created by archiving change agent-tool-protocol. Update Purpose after arch
 ### Requirement: 代码级工具注册
 
 业务模块 SHALL 在代码里声明自己贡献的 Agent 工具（name/description/params/
-method/path），经 `GET /system/agent/tools`（@Perm("AgentConsole")）聚合暴露；
+method/path），经 `GET /system/agent/tools`（@PermResource("platform:agent")）聚合暴露；
 工具声明与其业务实现同库同版本。
 
 #### Scenario: 聚合清单
@@ -14,7 +14,7 @@ method/path），经 `GET /system/agent/tools`（@Perm("AgentConsole")）聚合�
 - **THEN** 返回 i18n 与 dictionary 模块各自注册的工具
 
 #### Scenario: 权限
-- **WHEN** 无 AgentConsole 权限码调用
+- **WHEN** 无 platform:agent:read 权限码调用
 - **THEN** 被拒
 
 ### Requirement: 基座从 provider 拉取

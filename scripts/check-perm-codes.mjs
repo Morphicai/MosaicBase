@@ -83,6 +83,42 @@ for (const pkg of readdirSync(PKGS)) {
     }
 }
 
+// ── 手写判定 ──────────────────────────────────────────────────────
+// 上面三段只看**码写得对不对**，看不见"码比对得对不对"。三段码迁移时正是
+// 这个盲区放跑了三处真实故障：agent-service 的 `perms.includes("AgentConsole")`、
+// server-sdk 的 `hasPerm`、perm.controller 的批量校验——它们都不是装饰器，
+// 扫描器一个都没碰到，而症状是"除超管外全员静默 403/false"。
+//
+// 通配码下 `includes` 恒为 false：用户持有 `platform:content:*`，
+// 你拿 `platform:content:read` 去 includes，永远比不中。
+// 判定必须走 `@optimus/permission` 的 matches。
+// 只认**明确表示"主体持有的码"**的变量名。`codes` 这类泛名不列入：
+// 勾选框的选中集合、查重用的数组都叫 codes，拿它们比对是对的。
+// 一个动不动误报的检查很快会被 --no-verify 掉，宁可窄一点。
+const PERM_ARRAY = /\b(perms|permissions|permCodes|userPermissions|heldCodes)\b[\w.?]*\.(includes|indexOf)\s*\(/;
+
+for (const pkg of readdirSync(PKGS)) {
+    const src = join(PKGS, pkg, "src");
+    if (!existsSync(src)) continue;
+    // 跳过 `.bak.` 备份文件。它们不参与构建（`routes.bak.new.js` 甚至 import
+    // 了早已不存在的 `constants/menus`，根本跑不起来），但里面确实留着旧的
+    // 手写判定。让检查器永远报一条无法修的问题，人只会学会忽略它。
+    // 这些文件该删，删除不属于本次迁移的范围。
+    for (const file of walk(src, (n) => /\.(ts|tsx|js|jsx)$/.test(n) && !/\.(spec|test|bak)\./.test(n))) {
+        // 判定核心自己就是 matches 的实现，不该被自己的规则拦住
+        if (file.includes(join("packages", "permission", "src"))) continue;
+        readFileSync(file, "utf8").split("\n").forEach((l, i) => {
+            const s = l.trim();
+            if (s.startsWith("*") || s.startsWith("//")) return;
+            const m = PERM_ARRAY.exec(l);
+            if (!m) return;
+            // `includes("*")` 是纯字面量比对，语义明确，不算手写判定
+            if (/\.(includes|indexOf)\s*\(\s*["'`]\*["'`]\s*\)/.test(l)) return;
+            flag(file, i + 1, `疑似手写权限判定 \`${m[0]}…\`——通配码下恒为 false，请改用 @optimus/permission 的 matches`);
+        });
+    }
+}
+
 // ── 要求侧：管理端菜单 requires ───────────────────────────────────
 const routesFile = join(PKGS, "optimus-ui/src/constants/routes.js");
 if (existsSync(routesFile)) {

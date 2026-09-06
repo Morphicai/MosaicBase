@@ -103,10 +103,16 @@ op_sys_dictionary
 
 ### 权限说明
 
-后台管理的两个控制器都是类级 `@Perm("DataCollections")`。
+后台管理的两个控制器都是类级 `@PermResource("platform:dictionary")`。
+**动作由守卫按 HTTP 方法推导**：`GET` 要 `platform:dictionary:read`，
+其余（POST/PUT/PATCH/DELETE）要 `platform:dictionary:write`。
+
 ADMIN 模式在 `unified-auth.guard.ts` 里 fail-closed：方法上没挂 `@AllowNoPerm`
-就继承类级权限门，所以**下面第一节（后台管理 API）的所有接口都需要 `DataCollections` 权限码**，
+就继承类级权限门，所以**下面第一节（后台管理 API）的所有接口都要码**，
 没有"内部使用免权限"的口子。
+
+只授 `platform:dictionary:read` 的角色能看列表和详情，但增删改一律 403——
+这是三段码带来的能力，扁平码时代做不到。
 
 ---
 
@@ -118,7 +124,7 @@ ADMIN 模式在 `unified-auth.guard.ts` 里 fail-closed：方法上没挂 `@Allo
 
 ```
 POST /api/system/dictionary-collection
-权限: 类级 @Perm("DataCollections")
+权限: 类级 @PermResource("platform:dictionary") → POST 需 platform:dictionary:write
 ```
 
 **请求参数：**
@@ -160,21 +166,21 @@ POST /api/system/dictionary-collection
 
 ```
 PUT /api/system/dictionary-collection/:id
-权限: 类级 @Perm("DataCollections")
+权限: 类级 @PermResource("platform:dictionary") → PUT 需 platform:dictionary:write
 ```
 
 #### 1.3 删除集合
 
 ```
 DELETE /api/system/dictionary-collection/:id
-权限: 类级 @Perm("DataCollections")
+权限: 类级 @PermResource("platform:dictionary") → DELETE 需 platform:dictionary:write
 ```
 
 #### 1.4 查询集合列表
 
 ```
 GET /api/system/dictionary-collection
-权限: 类级 @Perm("DataCollections")
+权限: 类级 @PermResource("platform:dictionary") → GET 需 platform:dictionary:read
 Query: name, accessType, status, page, pageSize
 ```
 
@@ -182,7 +188,7 @@ Query: name, accessType, status, page, pageSize
 
 ```
 GET /api/system/dictionary-collection/:name
-权限: 类级 @Perm("DataCollections")
+权限: 类级 @PermResource("platform:dictionary") → GET 需 platform:dictionary:read
 ```
 
 ---
@@ -193,7 +199,7 @@ GET /api/system/dictionary-collection/:name
 
 ```
 POST /api/system/dictionary
-权限: 类级 @Perm("DataCollections")
+权限: 类级 @PermResource("platform:dictionary") → POST 需 platform:dictionary:write
 ```
 
 **请求参数：**
@@ -215,21 +221,21 @@ POST /api/system/dictionary
 
 ```
 PUT /api/system/dictionary/:id
-权限: 类级 @Perm("DataCollections")
+权限: 类级 @PermResource("platform:dictionary") → PUT 需 platform:dictionary:write
 ```
 
 #### 2.3 删除字典
 
 ```
 DELETE /api/system/dictionary/:id
-权限: 类级 @Perm("DataCollections")
+权限: 类级 @PermResource("platform:dictionary") → DELETE 需 platform:dictionary:write
 ```
 
 #### 2.4 查询字典列表
 
 ```
 GET /api/system/dictionary
-权限: 类级 @Perm("DataCollections")
+权限: 类级 @PermResource("platform:dictionary") → GET 需 platform:dictionary:read
 Query: collection, key, status, page, pageSize
 ```
 
@@ -237,14 +243,14 @@ Query: collection, key, status, page, pageSize
 
 ```
 GET /api/system/dictionary/collection/:collection
-权限: 类级 @Perm("DataCollections")（方法级没挂 @AllowNoPerm，继承类级权限门）
+权限: 类级 @PermResource("platform:dictionary") → GET 需 platform:dictionary:read（方法级没挂 @AllowNoPerm，继承类级权限门）
 ```
 
 #### 2.6 获取字典值
 
 ```
 GET /api/system/dictionary/:collection/:key
-权限: 类级 @Perm("DataCollections")（方法级没挂 @AllowNoPerm，继承类级权限门）
+权限: 类级 @PermResource("platform:dictionary") → GET 需 platform:dictionary:read（方法级没挂 @AllowNoPerm，继承类级权限门）
 ```
 
 ---
