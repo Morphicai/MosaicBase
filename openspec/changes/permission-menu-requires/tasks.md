@@ -38,7 +38,7 @@
 | 数据库备份 | `['DatabaseBackup']` | |
 | 字典管理 | `['DataCollections']` | |
 | 字典数据管理 | **删码，继承字典管理** | |
-| ShortToken | **整条删除**（与短链管理指向同一批接口的重复入口） | |
+| ShortToken | `['ContentShortLink']` | 与短链管理**不是**同一个页面：这个带统计卡片、管所有来源，那个带二维码与新建 |
 | 使用说明 HelpPage | `public: true`（纯静态，不打任何接口） | |
 | 系统安装 Setup | 保持 `hidden`（匿名接口 `/setup/*`） | |
 | 个人中心 UserProfile | `public: true` | 只调 `/changePassword`，挂在无 `@Perm` 的 `@Controller()` 上 |
@@ -89,8 +89,9 @@
 - [ ] 5.1 跑 2.1 的断言，按结果修正角色种子数据。**预期改动很小**——
       管理员本来就持有那 4 个接口码，缺陷在于菜单要私有码；
       去掉私有码后角色数据可能一行都不用动（见 design Open Questions）
-- [ ] 5.2 删除 `op_sys_role_menu` 里已失效的菜单码行（`ShortToken`、
-      各下钻页码、`PartnerDataManagement`），SQL 与种子文件同步
+- [ ] 5.2 删除 `op_sys_role_menu` 里已失效的**菜单码**行（`ShortToken` 及各下钻页码——
+      页面都保留，只是不再用私有码判可见性；`PartnerDataManagement` 是孤儿码，
+      页面也一并下线），SQL 与种子文件同步
 - [ ] 5.3 在**全新库**上跑一遍初始化，与 dev 库做字节比对（沿用 embed-submenu
       那期的做法——种子数据的坑只在新装时暴露）
 - [ ] 5.4 起 optimus-api + optimus-ui，用一个 `type=1` 且持「管理员」角色的账号
