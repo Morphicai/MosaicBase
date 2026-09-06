@@ -215,6 +215,8 @@ pnpm dev           # Next.js dev on :8086
 - `TASKS.md` — 迭代级进展记录，比本文件更新更勤，优先看它
 - `ROADMAP.md` — 全局导航：阶段划分与依赖、每阶段完成判据、贯穿全程的不变量
 - `ARCHITECTURE.md` — 终局架构：三层职责、层间依赖的具体接口、信任模型、部署拓扑
+- `docs/PERMISSION_GUIDE.html` — 权限说明（面向运营/产品/客服，无需技术背景）；
+  技术设计见 `docs/PERMISSION_MODEL.html`
 - `docs/THIRD_PARTY_ONBOARDING.md` — 三方（外包）服务接入：给什么/不给什么、
   派生密钥带外分发、检查清单
 - `HANDOFF.md` — 交接文档：分层架构、已拍板的决策、待实施变更的依赖顺序
