@@ -1,7 +1,8 @@
 ## MODIFIED Requirements
 
 ### Requirement: 资源必须登记，共用必须显式
-每个 `namespace:resource` SHALL 来自某个应用的权限声明，并写明用途。
+每个 `namespace:resource` SHALL 来自某个应用的声明（平台自身的声明文件，
+或子应用 manifest 的权限清单），并写明用途。
 多个 controller 共用同一资源 MAY 允许，但 MUST 显式列出全部声明处。
 
 手工维护的资源清单文件 SHALL 只保留两类内容：namespace 的归属，
@@ -28,13 +29,14 @@
 授权界面 SHALL 以**资源**为单位，每个资源提供"不给 / 只读 / 读写"三档。
 界面 SHALL NOT 以完整三段码为勾选单位。
 
-资源清单 SHALL 来自**所有应用声明的汇总**（平台自身 + 各子服务上报），
+资源清单 SHALL 来自**所有应用声明的汇总**（平台自身的声明 + 各子应用 manifest），
 SHALL NOT 从前端静态菜单推导——后者读不到子应用的资源。
 界面 SHALL 展示每个资源的用途描述。
 
 #### Scenario: 子应用的资源可被授权
-- **WHEN** `partner-service` 上报了它的权限清单
-- **THEN** 管理员在授权界面能看到它的资源并配给角色，无需平台改代码或改种子数据
+- **WHEN** `partner-service` 的 manifest 已被平台接受
+- **THEN** 管理员在授权界面能看到它的资源并配给角色，
+  无需平台改代码或改种子数据
 
 #### Scenario: 已持有的通配码正确回填
 - **WHEN** 角色持有 `platform:content:*`
@@ -47,8 +49,3 @@ SHALL NOT 从前端静态菜单推导——后者读不到子应用的资源。
 #### Scenario: 无对应页面的码原样保留
 - **WHEN** 角色持有守护无界面接口的码（如 `platform:permission:*`）
 - **THEN** 该码不混入主列表，单独提示并在保存时原样保留
-
-#### Scenario: 服务下线后其码不消失
-- **WHEN** 某子服务被停用或删除，而角色仍持有它的码
-- **THEN** 这些码原样保留并单独提示——授权是已经做出的决定，
-  不因服务当前是否在线而被静默清除
