@@ -2,33 +2,39 @@
 
 - [x] 1.1 ~~定 OQ1~~ **已定：单独成包**，api 与 ui 都 import。
       例外边界（仅限 platform 命名空间）写进包 README
-- [ ] 1.2 定 OQ2：裁决界面放哪（服务状态页加待决区 / 复用通知机制）
+- [x] 1.2 ~~定 OQ2~~ **已定：服务状态页加待决区**。裁决要看的上下文全在那一页
 - [x] 1.3 ~~定 OQ3~~ **已定：端点拉取，路径约定固定**。子应用调不了登记接口；
       拉取与 health/metrics/tools 同模式，且符合注册制语义
-- [ ] 1.4 定 OQ4：对账要不要区分「显式 `@Perm`」与「HTTP 推导」两类动作。
-      不区分就等于把缺口 ③ 固化进 manifest
-- [ ] 1.5 OQ5（`routes.js` 转 `.ts`）本期不做，确认后写进 design 的结论
+- [x] 1.4 ~~定 OQ4~~ **已定：区分，推导来的动作带标记**。
+      那些标记是缺口 ③ 未来收敛时的待办清单
+- [x] 1.5 ~~OQ5~~ **已定：本期不改 `routes.js` 形态**，只改它的数据来源。转 TS 另开变更
 
 ## 2. 定协议 v1（纯设计，不动代码）
 
-- [ ] 2.1 写出 v1 manifest 的完整字段表，逐字段标注「自声明 / 平台裁决」
-- [ ] 2.2 逐字段给出变更档位（直接生效 / 产生待决 / 必须裁决 / 忽略）
-- [ ] 2.3 定指纹算法：对哪些字段算、字段顺序如何归一化
-      （否则同内容不同序会算出不同指纹，产生假变更）
-- [ ] 2.4 定协议版本策略：支持范围、超出范围时的状态展示形态
-- [ ] 2.5 定固定路径（如 `/.well-known/optimus-manifest`）、拉取时机
-      （定期 + 管理员手动刷新），以及 manifest 端点要不要鉴权
+- [x] 2.1 ~~字段表~~ 见 design「协议 v1 · 字段表」。`baseUrl` 不进 manifest
+      （子应用不知道自己被挂在哪），全用相对路径
+- [x] 2.2 ~~变更档位~~ 已逐字段标注。`entryType` 也列为必须裁决——
+      从 none 改成 embed 等于给自己开一个后台入口
+- [x] 2.3 ~~指纹算法~~ 只对自声明字段算（含平台裁决字段会让平台改一次
+      sortOrder 就产生假的"子应用变更"）；键排序、数组保序、空值归一
+- [x] 2.4 ~~版本策略~~ 只承诺保留上一版；超出范围不生效并保留上一个生效版本；
+      解析必须按版本分支，v1 的解析函数只增不改
+- [x] 2.5 ~~路径/时机/鉴权~~ `/.well-known/optimus-manifest`，不做 manifestPath 字段；
+      低频轮询（5min）+ 手动刷新；**不鉴权**（不含凭据与数据，同 /health 一档）
 
 ## 3. 平台先声明权限（纯新增，不改行为）
 
-- [ ] 3.1 若 `definePermissions` 需支持资源带 `purpose`，先改 `packages/permission`
-      并补测试（注意 TS 4.9，不能用 `const` 类型参数）
-- [ ] 3.2 按 1.1 的结论创建平台声明文件，写入当前 18 个 `platform` 资源与动作
-      （初始值可由 `perm-snapshot` 基线聚合，但**必须人工过一遍**——
-      扫描器出过注释污染，`platform:backup` 就差点被写成只有 `read`）
-- [ ] 3.3 逐条核对声明与 controller 实际情况，重点是只有 `read` 的 5 个资源
-      （activity / appointment / backup / operation-log / order）
-- [ ] 3.4 跑 `perm-snapshot --check`：必须绿（此步不该改变任何角色可访问范围）
+- [x] 3.1 ~~改 `packages/permission`~~ **新增 `defineCatalog`,不动 `definePermissions`**
+      （纯增量,原 40 个测试未受影响）。意外收获:catalog 形态**不需要 `as const`**——
+      动作是对象的键,TS 对键的推断天然保持字面量;数组形态才会退化。已加测试钉住
+- [x] 3.2 ~~创建平台声明~~ `packages/platform-permissions`，**19 个资源**（不是 18——
+      `platform:permission` 的类级 `@PermResource` 是活的，尽管三个方法全 `@AllowNoPerm`）。
+      28 个动作标 `derived`
+- [x] 3.3 ~~人工核对~~ 逐个 controller 看过：activity 1 个 `@Get`、operation-log 5 个全 `@Get`、
+      order 3 个全 `@Get`、appointment 两个管理端 `@Get` 都是显式 `@Perm`（那个 `@Post`
+      是 `@ClientUserAuth`，正确排除）。**backup 有 `write`**（`POST /backups/trigger`），
+      任务描述里说的 5 个只读资源实际是 4 个
+- [x] 3.4 ~~基线~~ 154 / 131 / 0，与基线一致。本步纯新增，无行为改变
 
 ## 4. 对账工具 perm:sync
 

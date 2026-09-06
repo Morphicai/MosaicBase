@@ -9,6 +9,7 @@ import { join } from "node:path";
 import {
     parse, validate, validateGrant, format, matches,
     evaluate, can, canAny, definePermissions, belongsTo, holdsCode,
+    defineCatalog,
     type Subject, type EvaluateRule,
 } from "../index";
 
@@ -256,6 +257,94 @@ test("非法 namespace / resource / action 在声明时抛错", () => {
 test("产出对象冻结，防止运行期被改", () => {
     const P = definePermissions("partner", { campaign: ["read"] });
     assert.throws(() => { (P as never as Record<string, unknown>).campaign = {}; }, TypeError);
+});
+
+// ───────────────── defineCatalog ─────────────────
+
+test("目录产出与 definePermissions 一致的码,外加用途与来源", () => {
+    const P = defineCatalog("partner", {
+        campaign: { purpose: "活动", actions: { read: "explicit", write: "derived" } },
+    } as const);
+    assert.equal(P.campaign.write, "partner:campaign:write");
+    assert.equal(P.$namespace, "partner");
+    assert.deepEqual([...P.$all], ["partner:campaign:read", "partner:campaign:write"]);
+    assert.equal(P.$catalog.campaign.purpose, "活动");
+    assert.equal(P.$catalog.campaign.actions.write, "derived");
+});
+
+// purpose 是授权界面向管理员解释这个资源的唯一来源,省了界面上就只剩一个码
+test("缺 purpose 在声明时抛错", () => {
+    assert.throws(
+        () => defineCatalog("partner", { campaign: { actions: { read: "explicit" } } } as never),
+        /purpose/,
+    );
+    assert.throws(
+        () => defineCatalog("partner", { campaign: { purpose: "  ", actions: { read: "explicit" } } } as never),
+        /purpose/,
+    );
+});
+
+test("非法 source 在声明时抛错", () => {
+    assert.throws(
+        () => defineCatalog("partner", { campaign: { purpose: "活动", actions: { read: "guessed" } } } as never),
+        /source/,
+    );
+});
+
+// 形态规则完全委托给 definePermissions,这条确保委托没断——
+// 两份规则迟早会不一致,所以只能有一份
+test("形态校验与 definePermissions 同源", () => {
+    assert.throws(() => defineCatalog("Partner", { a: { purpose: "x", actions: { read: "explicit" } } } as never), /namespace/);
+    assert.throws(() => defineCatalog("partner", { Campaign: { purpose: "x", actions: { read: "explicit" } } } as never), /resource/);
+    assert.throws(() => defineCatalog("partner", { campaign: { purpose: "x", actions: { Read: "explicit" } } } as never), /action/);
+    assert.throws(() => defineCatalog("partner", { campaign: { purpose: "x", actions: {} } } as never), /至少要声明一个 action/);
+});
+
+test("目录产出的码全部能通过 validate", () => {
+    const P = defineCatalog("partner-service", {
+        "user-profile": { purpose: "用户档案", actions: { "read-basic": "explicit" } },
+    } as const);
+    for (const code of P.$all) assert.equal(validate(code), true, code);
+});
+
+test("目录产出对象冻结", () => {
+    const P = defineCatalog("partner", {
+        campaign: { purpose: "活动", actions: { read: "explicit" } },
+    } as const);
+    assert.throws(() => { (P as never as Record<string, unknown>).campaign = {}; }, TypeError);
+});
+
+// 钉住类型映射本身:退化成 Record<string,string> 时这条会红两处
+// (字面量赋值失败 + @ts-expect-error 变成未使用)。
+// 注意它**不是**在钉 as const——见下一条。
+test("目录产出字面量类型,拼错的动作编译期被抓", () => {
+    const P = defineCatalog("partner", {
+        campaign: { purpose: "活动", actions: { read: "explicit", write: "explicit" } },
+    } as const);
+    const exact: "partner:campaign:write" = P.campaign.write;
+    assert.equal(exact, "partner:campaign:write");
+    // @ts-expect-error 拼错的 action 必须在编译期被抓到
+    const typo = P.campaign.writ;
+    assert.equal(typo, undefined);
+});
+
+// defineCatalog 不需要 as const,这是它相对 definePermissions 的实际好处:
+// 动作是**对象的键**,TS 对键的推断天然保持字面量;definePermissions 收数组,
+// 元素不加 as const 就退化成 string。这条钉住两种写法等价——
+// 将来若有人把 catalog 的 actions 改成数组形态,这条会红。
+test("目录不需要 as const:两种写法产出相同的字面量类型", () => {
+    const withConst = defineCatalog("partner", {
+        campaign: { purpose: "活动", actions: { read: "explicit", write: "explicit" } },
+    } as const);
+    const without = defineCatalog("partner", {
+        campaign: { purpose: "活动", actions: { read: "explicit", write: "explicit" } },
+    });
+    const a: "partner:campaign:write" = withConst.campaign.write;
+    const b: "partner:campaign:write" = without.campaign.write;
+    assert.equal(a, b);
+    // @ts-expect-error 不带 as const 时拼错同样要被抓到
+    const typo = without.campaign.writ;
+    assert.equal(typo, undefined);
 });
 
 // ───────────────── belongsTo ─────────────────

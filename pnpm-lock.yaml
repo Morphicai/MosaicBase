@@ -735,7 +735,27 @@ importers:
         specifier: ^5.0.0
         version: 5.8.3
 
+  packages/platform-permissions:
+    dependencies:
+      '@optimus/permission':
+        specifier: workspace:*
+        version: link:../permission
+    devDependencies:
+      '@types/node':
+        specifier: ^18.0.0
+        version: 18.19.130
+      rimraf:
+        specifier: ^3.0.2
+        version: 3.0.2
+      typescript:
+        specifier: ^5.0.0
+        version: 5.8.3
+
   packages/server-sdk:
+    dependencies:
+      '@optimus/permission':
+        specifier: workspace:*
+        version: link:../permission
     devDependencies:
       '@types/node':
         specifier: ^18.0.0
