@@ -1,0 +1,986 @@
+{
+  "counts": {
+    "total": 257,
+    "admin": 166,
+    "codes": 22
+  },
+  "endpoints": [
+    {
+      "endpoint": "DELETE /article/:articleId/version/:versionId",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "DELETE /article/:articleId/version/drafts/bulk",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "DELETE /article/:id/permanent",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "DELETE /article/:id/schedule",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "DELETE /article/:id",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "DELETE /biz/partner/admin/partners/:partnerId/clear-data",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "DELETE /biz/partner/admin/partners/clear-all-data",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "DELETE /biz/reward-claim-record",
+      "code": "RewardClaimRecord"
+    },
+    {
+      "endpoint": "DELETE /category/:id",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "DELETE /document/:id",
+      "code": "DocumentManagement"
+    },
+    {
+      "endpoint": "DELETE /files/:id",
+      "code": "Files"
+    },
+    {
+      "endpoint": "DELETE /form/:id",
+      "code": "FormManagement"
+    },
+    {
+      "endpoint": "DELETE /role/:id",
+      "code": "PermRoles"
+    },
+    {
+      "endpoint": "DELETE /system/dictionary-collection/:id",
+      "code": "DataCollections"
+    },
+    {
+      "endpoint": "DELETE /system/dictionary/:id",
+      "code": "DataCollections"
+    },
+    {
+      "endpoint": "DELETE /system/i18n/entries/:id",
+      "code": "I18nManagement"
+    },
+    {
+      "endpoint": "DELETE /system/services/:key",
+      "code": "ServiceOps"
+    },
+    {
+      "endpoint": "DELETE /system/short-link/:id",
+      "code": "ContentShortLink"
+    },
+    {
+      "endpoint": "DELETE /user/:id",
+      "code": "PermUsers"
+    },
+    {
+      "endpoint": "GET /admin/external-task/statistics",
+      "code": "ExternalTaskReview"
+    },
+    {
+      "endpoint": "GET /admin/external-task/submissions/:id",
+      "code": "ExternalTaskReview"
+    },
+    {
+      "endpoint": "GET /admin/external-task/submissions",
+      "code": "ExternalTaskReview"
+    },
+    {
+      "endpoint": "GET /admin/order/:orderNo",
+      "code": "OrderManagement"
+    },
+    {
+      "endpoint": "GET /admin/order/list",
+      "code": "OrderManagement"
+    },
+    {
+      "endpoint": "GET /admin/order/stats",
+      "code": "OrderManagement"
+    },
+    {
+      "endpoint": "GET /article/:articleId/version/:versionId/can-delete",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /article/:articleId/version/:versionId/compare/:targetVersionId",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /article/:articleId/version/:versionId",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /article/:articleId/version/stats",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /article/:articleId/version",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /article/:id/can-permanent-delete",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /article/:id/operation-logs/:type",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /article/:id/operation-logs",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /article/:id",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /article/deleted/list",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /article/scheduled/pending",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /article/search",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /article/slug/:slug",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /article/stats/summary",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /article",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /backups/download-url",
+      "code": "DatabaseBackup"
+    },
+    {
+      "endpoint": "GET /backups/download",
+      "code": "DatabaseBackup"
+    },
+    {
+      "endpoint": "GET /backups/stats",
+      "code": "DatabaseBackup"
+    },
+    {
+      "endpoint": "GET /backups",
+      "code": "DatabaseBackup"
+    },
+    {
+      "endpoint": "GET /biz/activity",
+      "code": "ActivityCenter"
+    },
+    {
+      "endpoint": "GET /biz/appointment/export",
+      "code": "Appointment"
+    },
+    {
+      "endpoint": "GET /biz/appointment/list",
+      "code": "Appointment"
+    },
+    {
+      "endpoint": "GET /biz/partner/admin/dashboard",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "GET /biz/partner/admin/partners/:partnerId/analyze-invite-tasks",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "GET /biz/partner/admin/partners/:partnerId/channels",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "GET /biz/partner/admin/partners/:partnerId/points",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "GET /biz/partner/admin/partners/:partnerId/task-logs",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "GET /biz/partner/admin/partners/:partnerId/team",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "GET /biz/partner/admin/partners/:partnerId",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "GET /biz/partner/admin/partners",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "GET /biz/points/admin/:partnerId",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "GET /biz/reward-claim-record",
+      "code": "RewardClaimRecord"
+    },
+    {
+      "endpoint": "GET /category/:id/config",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /category/:id",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /category/built-in/list",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /category/code/:code",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /category",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "GET /document/checkDocKey/:docKey",
+      "code": "DocumentManagement"
+    },
+    {
+      "endpoint": "GET /document/getAllMenuDocuments",
+      "code": "DocumentManagement"
+    },
+    {
+      "endpoint": "GET /document/list",
+      "code": "DocumentManagement"
+    },
+    {
+      "endpoint": "GET /files/checkFileExisting",
+      "code": "Files"
+    },
+    {
+      "endpoint": "GET /files/env-check",
+      "code": "Files"
+    },
+    {
+      "endpoint": "GET /files/health",
+      "code": "Files"
+    },
+    {
+      "endpoint": "GET /files/list",
+      "code": "Files"
+    },
+    {
+      "endpoint": "GET /files/performance",
+      "code": "Files"
+    },
+    {
+      "endpoint": "GET /files/secure/:fileKey",
+      "code": "Files"
+    },
+    {
+      "endpoint": "GET /files/status",
+      "code": "Files"
+    },
+    {
+      "endpoint": "GET /form/:id/entries",
+      "code": "FormManagement"
+    },
+    {
+      "endpoint": "GET /form/list",
+      "code": "FormManagement"
+    },
+    {
+      "endpoint": "GET /m/contact/feedback/list",
+      "code": "ConfigCenter"
+    },
+    {
+      "endpoint": "GET /m/contact",
+      "code": "ConfigCenter"
+    },
+    {
+      "endpoint": "GET /operation-log/detail/:id",
+      "code": "OperationLog"
+    },
+    {
+      "endpoint": "GET /operation-log/list",
+      "code": "OperationLog"
+    },
+    {
+      "endpoint": "GET /operation-log/module/:module",
+      "code": "OperationLog"
+    },
+    {
+      "endpoint": "GET /operation-log/statistics",
+      "code": "OperationLog"
+    },
+    {
+      "endpoint": "GET /operation-log/user/:userId",
+      "code": "OperationLog"
+    },
+    {
+      "endpoint": "GET /perm/user/check/:permission",
+      "code": "PermissionManagement"
+    },
+    {
+      "endpoint": "GET /perm/user/codes",
+      "code": "PermissionManagement"
+    },
+    {
+      "endpoint": "GET /role/leaders/:roleId",
+      "code": "PermRoles"
+    },
+    {
+      "endpoint": "GET /role/list",
+      "code": "PermRoles"
+    },
+    {
+      "endpoint": "GET /role/one/:id/perms",
+      "code": "PermRoles"
+    },
+    {
+      "endpoint": "GET /system/agent/tools",
+      "code": "AgentConsole"
+    },
+    {
+      "endpoint": "GET /system/dictionary-collection/:name",
+      "code": "DataCollections"
+    },
+    {
+      "endpoint": "GET /system/dictionary-collection",
+      "code": "DataCollections"
+    },
+    {
+      "endpoint": "GET /system/dictionary/:collection/:key",
+      "code": "DataCollections"
+    },
+    {
+      "endpoint": "GET /system/dictionary/collection/:collection",
+      "code": "DataCollections"
+    },
+    {
+      "endpoint": "GET /system/dictionary",
+      "code": "DataCollections"
+    },
+    {
+      "endpoint": "GET /system/events",
+      "code": "ServiceOps"
+    },
+    {
+      "endpoint": "GET /system/i18n/entries",
+      "code": "I18nManagement"
+    },
+    {
+      "endpoint": "GET /system/i18n/missing",
+      "code": "I18nManagement"
+    },
+    {
+      "endpoint": "GET /system/i18n/namespaces",
+      "code": "I18nManagement"
+    },
+    {
+      "endpoint": "GET /system/services/status",
+      "code": "ServiceOps"
+    },
+    {
+      "endpoint": "GET /system/services/tool-providers",
+      "code": "AgentConsole"
+    },
+    {
+      "endpoint": "GET /system/services",
+      "code": "ServiceOps"
+    },
+    {
+      "endpoint": "GET /system/short-link/:id",
+      "code": "ContentShortLink"
+    },
+    {
+      "endpoint": "GET /system/short-link/raw",
+      "code": "ContentShortLink"
+    },
+    {
+      "endpoint": "GET /system/short-link",
+      "code": "ContentShortLink"
+    },
+    {
+      "endpoint": "GET /user/:id/role",
+      "code": "PermUsers"
+    },
+    {
+      "endpoint": "GET /user/list",
+      "code": "PermUsers"
+    },
+    {
+      "endpoint": "GET /user/one/info",
+      "code": "PermUsers"
+    },
+    {
+      "endpoint": "PATCH /article/:articleId/version/:versionId",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "POST /admin/external-task/submissions/:id/approve",
+      "code": "ExternalTaskReview"
+    },
+    {
+      "endpoint": "POST /admin/external-task/submissions/:id/reject",
+      "code": "ExternalTaskReview"
+    },
+    {
+      "endpoint": "POST /ai/assist",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "POST /article/:articleId/version/:versionId/revert",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "POST /article/:articleId/version/:versionId/set-current",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "POST /article/:articleId/version",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "POST /article/:id/archive",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "POST /article/:id/publish",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "POST /article/:id/restore",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "POST /article",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "POST /backups/trigger",
+      "code": "DatabaseBackup"
+    },
+    {
+      "endpoint": "POST /biz/partner/admin/cache/refresh",
+      "code": "PartnerDataManagement"
+    },
+    {
+      "endpoint": "POST /biz/partner/admin/partners/:partnerId/correct-uplink",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "POST /biz/partner/admin/partners/:partnerId/fix-invite-tasks",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "POST /category/:id/validate-article",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "POST /category",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "POST /document/getAppLatestResource",
+      "code": "DocumentManagement"
+    },
+    {
+      "endpoint": "POST /document/getAppResource",
+      "code": "DocumentManagement"
+    },
+    {
+      "endpoint": "POST /document/getResById/:id",
+      "code": "DocumentManagement"
+    },
+    {
+      "endpoint": "POST /document/updateById/:id",
+      "code": "DocumentManagement"
+    },
+    {
+      "endpoint": "POST /document/update",
+      "code": "DocumentManagement"
+    },
+    {
+      "endpoint": "POST /document",
+      "code": "DocumentManagement"
+    },
+    {
+      "endpoint": "POST /files/client-upload",
+      "code": "Files"
+    },
+    {
+      "endpoint": "POST /files/test-connection",
+      "code": "Files"
+    },
+    {
+      "endpoint": "POST /files/upload",
+      "code": "Files"
+    },
+    {
+      "endpoint": "POST /form/generate",
+      "code": "FormManagement"
+    },
+    {
+      "endpoint": "POST /form",
+      "code": "FormManagement"
+    },
+    {
+      "endpoint": "POST /m/contact/feedback",
+      "code": "ConfigCenter"
+    },
+    {
+      "endpoint": "POST /m/contact/update/:id",
+      "code": "ConfigCenter"
+    },
+    {
+      "endpoint": "POST /m/contact",
+      "code": "ConfigCenter"
+    },
+    {
+      "endpoint": "POST /perm/user/verify",
+      "code": "PermissionManagement"
+    },
+    {
+      "endpoint": "POST /role/createRoleLeaders",
+      "code": "PermRoles"
+    },
+    {
+      "endpoint": "POST /role/removeRoleLeaders",
+      "code": "PermRoles"
+    },
+    {
+      "endpoint": "POST /role",
+      "code": "PermRoles"
+    },
+    {
+      "endpoint": "POST /system/dictionary-collection",
+      "code": "DataCollections"
+    },
+    {
+      "endpoint": "POST /system/dictionary",
+      "code": "DataCollections"
+    },
+    {
+      "endpoint": "POST /system/events",
+      "code": "AgentConsole"
+    },
+    {
+      "endpoint": "POST /system/i18n/entries",
+      "code": "I18nManagement"
+    },
+    {
+      "endpoint": "POST /system/services",
+      "code": "ServiceOps"
+    },
+    {
+      "endpoint": "POST /system/short-link/client-shorten",
+      "code": "ContentShortLink"
+    },
+    {
+      "endpoint": "POST /system/short-link",
+      "code": "ContentShortLink"
+    },
+    {
+      "endpoint": "POST /user/import",
+      "code": "PermUsers"
+    },
+    {
+      "endpoint": "POST /user/role/update",
+      "code": "PermUsers"
+    },
+    {
+      "endpoint": "PUT /article/:id/schedule",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "PUT /article/:id",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "PUT /biz/partner/admin/partners/:partnerId/freeze",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "PUT /biz/partner/admin/partners/:partnerId/remark",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "PUT /biz/partner/admin/partners/:partnerId/unfreeze",
+      "code": "PartnerManagement"
+    },
+    {
+      "endpoint": "PUT /category/:id",
+      "code": "ContentManagement"
+    },
+    {
+      "endpoint": "PUT /form/:id",
+      "code": "FormManagement"
+    },
+    {
+      "endpoint": "PUT /role",
+      "code": "PermRoles"
+    },
+    {
+      "endpoint": "PUT /system/dictionary-collection/:id",
+      "code": "DataCollections"
+    },
+    {
+      "endpoint": "PUT /system/dictionary/:id",
+      "code": "DataCollections"
+    },
+    {
+      "endpoint": "PUT /system/i18n/entries/:id",
+      "code": "I18nManagement"
+    },
+    {
+      "endpoint": "PUT /system/i18n/translation",
+      "code": "I18nManagement"
+    },
+    {
+      "endpoint": "PUT /system/services/:key",
+      "code": "ServiceOps"
+    },
+    {
+      "endpoint": "PUT /system/short-link/:id",
+      "code": "ContentShortLink"
+    },
+    {
+      "endpoint": "PUT /user/password/reset/:userId",
+      "code": "PermUsers"
+    },
+    {
+      "endpoint": "PUT /user/status/change",
+      "code": "PermUsers"
+    },
+    {
+      "endpoint": "PUT /user",
+      "code": "PermUsers"
+    }
+  ],
+  "access": {
+    "1:管理员": [
+      "DELETE /article/:articleId/version/:versionId",
+      "DELETE /article/:articleId/version/drafts/bulk",
+      "DELETE /article/:id",
+      "DELETE /article/:id/permanent",
+      "DELETE /article/:id/schedule",
+      "DELETE /biz/partner/admin/partners/:partnerId/clear-data",
+      "DELETE /biz/partner/admin/partners/clear-all-data",
+      "DELETE /biz/reward-claim-record",
+      "DELETE /category/:id",
+      "DELETE /document/:id",
+      "DELETE /files/:id",
+      "DELETE /form/:id",
+      "DELETE /role/:id",
+      "DELETE /system/dictionary-collection/:id",
+      "DELETE /system/dictionary/:id",
+      "DELETE /system/i18n/entries/:id",
+      "DELETE /system/services/:key",
+      "DELETE /system/short-link/:id",
+      "DELETE /user/:id",
+      "GET /admin/external-task/statistics",
+      "GET /admin/external-task/submissions",
+      "GET /admin/external-task/submissions/:id",
+      "GET /admin/order/:orderNo",
+      "GET /admin/order/list",
+      "GET /admin/order/stats",
+      "GET /article",
+      "GET /article/:articleId/version",
+      "GET /article/:articleId/version/:versionId",
+      "GET /article/:articleId/version/:versionId/can-delete",
+      "GET /article/:articleId/version/:versionId/compare/:targetVersionId",
+      "GET /article/:articleId/version/stats",
+      "GET /article/:id",
+      "GET /article/:id/can-permanent-delete",
+      "GET /article/:id/operation-logs",
+      "GET /article/:id/operation-logs/:type",
+      "GET /article/deleted/list",
+      "GET /article/scheduled/pending",
+      "GET /article/search",
+      "GET /article/slug/:slug",
+      "GET /article/stats/summary",
+      "GET /backups",
+      "GET /backups/download",
+      "GET /backups/download-url",
+      "GET /backups/stats",
+      "GET /biz/activity",
+      "GET /biz/appointment/export",
+      "GET /biz/appointment/list",
+      "GET /biz/partner/admin/dashboard",
+      "GET /biz/partner/admin/partners",
+      "GET /biz/partner/admin/partners/:partnerId",
+      "GET /biz/partner/admin/partners/:partnerId/analyze-invite-tasks",
+      "GET /biz/partner/admin/partners/:partnerId/channels",
+      "GET /biz/partner/admin/partners/:partnerId/points",
+      "GET /biz/partner/admin/partners/:partnerId/task-logs",
+      "GET /biz/partner/admin/partners/:partnerId/team",
+      "GET /biz/points/admin/:partnerId",
+      "GET /biz/reward-claim-record",
+      "GET /category",
+      "GET /category/:id",
+      "GET /category/:id/config",
+      "GET /category/built-in/list",
+      "GET /category/code/:code",
+      "GET /document/checkDocKey/:docKey",
+      "GET /document/getAllMenuDocuments",
+      "GET /document/list",
+      "GET /files/checkFileExisting",
+      "GET /files/env-check",
+      "GET /files/health",
+      "GET /files/list",
+      "GET /files/performance",
+      "GET /files/secure/:fileKey",
+      "GET /files/status",
+      "GET /form/:id/entries",
+      "GET /form/list",
+      "GET /m/contact",
+      "GET /m/contact/feedback/list",
+      "GET /operation-log/detail/:id",
+      "GET /operation-log/list",
+      "GET /operation-log/module/:module",
+      "GET /operation-log/statistics",
+      "GET /operation-log/user/:userId",
+      "GET /perm/user/check/:permission",
+      "GET /perm/user/codes",
+      "GET /role/leaders/:roleId",
+      "GET /role/list",
+      "GET /role/one/:id/perms",
+      "GET /system/agent/tools",
+      "GET /system/dictionary",
+      "GET /system/dictionary-collection",
+      "GET /system/dictionary-collection/:name",
+      "GET /system/dictionary/:collection/:key",
+      "GET /system/dictionary/collection/:collection",
+      "GET /system/events",
+      "GET /system/i18n/entries",
+      "GET /system/i18n/missing",
+      "GET /system/i18n/namespaces",
+      "GET /system/services",
+      "GET /system/services/status",
+      "GET /system/services/tool-providers",
+      "GET /system/short-link",
+      "GET /system/short-link/:id",
+      "GET /system/short-link/raw",
+      "GET /user/:id/role",
+      "GET /user/list",
+      "GET /user/one/info",
+      "PATCH /article/:articleId/version/:versionId",
+      "POST /admin/external-task/submissions/:id/approve",
+      "POST /admin/external-task/submissions/:id/reject",
+      "POST /ai/assist",
+      "POST /article",
+      "POST /article/:articleId/version",
+      "POST /article/:articleId/version/:versionId/revert",
+      "POST /article/:articleId/version/:versionId/set-current",
+      "POST /article/:id/archive",
+      "POST /article/:id/publish",
+      "POST /article/:id/restore",
+      "POST /backups/trigger",
+      "POST /biz/partner/admin/cache/refresh",
+      "POST /biz/partner/admin/partners/:partnerId/correct-uplink",
+      "POST /biz/partner/admin/partners/:partnerId/fix-invite-tasks",
+      "POST /category",
+      "POST /category/:id/validate-article",
+      "POST /document",
+      "POST /document/getAppLatestResource",
+      "POST /document/getAppResource",
+      "POST /document/getResById/:id",
+      "POST /document/update",
+      "POST /document/updateById/:id",
+      "POST /files/client-upload",
+      "POST /files/test-connection",
+      "POST /files/upload",
+      "POST /form",
+      "POST /form/generate",
+      "POST /m/contact",
+      "POST /m/contact/feedback",
+      "POST /m/contact/update/:id",
+      "POST /perm/user/verify",
+      "POST /role",
+      "POST /role/createRoleLeaders",
+      "POST /role/removeRoleLeaders",
+      "POST /system/dictionary",
+      "POST /system/dictionary-collection",
+      "POST /system/events",
+      "POST /system/i18n/entries",
+      "POST /system/services",
+      "POST /system/short-link",
+      "POST /system/short-link/client-shorten",
+      "POST /user/import",
+      "POST /user/role/update",
+      "PUT /article/:id",
+      "PUT /article/:id/schedule",
+      "PUT /biz/partner/admin/partners/:partnerId/freeze",
+      "PUT /biz/partner/admin/partners/:partnerId/remark",
+      "PUT /biz/partner/admin/partners/:partnerId/unfreeze",
+      "PUT /category/:id",
+      "PUT /form/:id",
+      "PUT /role",
+      "PUT /system/dictionary-collection/:id",
+      "PUT /system/dictionary/:id",
+      "PUT /system/i18n/entries/:id",
+      "PUT /system/i18n/translation",
+      "PUT /system/services/:key",
+      "PUT /system/short-link/:id",
+      "PUT /user",
+      "PUT /user/password/reset/:userId",
+      "PUT /user/status/change"
+    ],
+    "2:运营": [
+      "DELETE /article/:articleId/version/:versionId",
+      "DELETE /article/:articleId/version/drafts/bulk",
+      "DELETE /article/:id",
+      "DELETE /article/:id/permanent",
+      "DELETE /article/:id/schedule",
+      "DELETE /biz/partner/admin/partners/:partnerId/clear-data",
+      "DELETE /biz/partner/admin/partners/clear-all-data",
+      "DELETE /biz/reward-claim-record",
+      "DELETE /category/:id",
+      "DELETE /document/:id",
+      "DELETE /files/:id",
+      "DELETE /system/dictionary-collection/:id",
+      "DELETE /system/dictionary/:id",
+      "DELETE /system/i18n/entries/:id",
+      "DELETE /system/services/:key",
+      "DELETE /system/short-link/:id",
+      "GET /admin/external-task/statistics",
+      "GET /admin/external-task/submissions",
+      "GET /admin/external-task/submissions/:id",
+      "GET /admin/order/:orderNo",
+      "GET /admin/order/list",
+      "GET /admin/order/stats",
+      "GET /article",
+      "GET /article/:articleId/version",
+      "GET /article/:articleId/version/:versionId",
+      "GET /article/:articleId/version/:versionId/can-delete",
+      "GET /article/:articleId/version/:versionId/compare/:targetVersionId",
+      "GET /article/:articleId/version/stats",
+      "GET /article/:id",
+      "GET /article/:id/can-permanent-delete",
+      "GET /article/:id/operation-logs",
+      "GET /article/:id/operation-logs/:type",
+      "GET /article/deleted/list",
+      "GET /article/scheduled/pending",
+      "GET /article/search",
+      "GET /article/slug/:slug",
+      "GET /article/stats/summary",
+      "GET /backups",
+      "GET /backups/download",
+      "GET /backups/download-url",
+      "GET /backups/stats",
+      "GET /biz/activity",
+      "GET /biz/appointment/export",
+      "GET /biz/appointment/list",
+      "GET /biz/partner/admin/dashboard",
+      "GET /biz/partner/admin/partners",
+      "GET /biz/partner/admin/partners/:partnerId",
+      "GET /biz/partner/admin/partners/:partnerId/analyze-invite-tasks",
+      "GET /biz/partner/admin/partners/:partnerId/channels",
+      "GET /biz/partner/admin/partners/:partnerId/points",
+      "GET /biz/partner/admin/partners/:partnerId/task-logs",
+      "GET /biz/partner/admin/partners/:partnerId/team",
+      "GET /biz/points/admin/:partnerId",
+      "GET /biz/reward-claim-record",
+      "GET /category",
+      "GET /category/:id",
+      "GET /category/:id/config",
+      "GET /category/built-in/list",
+      "GET /category/code/:code",
+      "GET /document/checkDocKey/:docKey",
+      "GET /document/getAllMenuDocuments",
+      "GET /document/list",
+      "GET /files/checkFileExisting",
+      "GET /files/env-check",
+      "GET /files/health",
+      "GET /files/list",
+      "GET /files/performance",
+      "GET /files/secure/:fileKey",
+      "GET /files/status",
+      "GET /m/contact",
+      "GET /m/contact/feedback/list",
+      "GET /operation-log/detail/:id",
+      "GET /operation-log/list",
+      "GET /operation-log/module/:module",
+      "GET /operation-log/statistics",
+      "GET /operation-log/user/:userId",
+      "GET /system/agent/tools",
+      "GET /system/dictionary",
+      "GET /system/dictionary-collection",
+      "GET /system/dictionary-collection/:name",
+      "GET /system/dictionary/:collection/:key",
+      "GET /system/dictionary/collection/:collection",
+      "GET /system/events",
+      "GET /system/i18n/entries",
+      "GET /system/i18n/missing",
+      "GET /system/i18n/namespaces",
+      "GET /system/services",
+      "GET /system/services/status",
+      "GET /system/services/tool-providers",
+      "GET /system/short-link",
+      "GET /system/short-link/:id",
+      "GET /system/short-link/raw",
+      "PATCH /article/:articleId/version/:versionId",
+      "POST /admin/external-task/submissions/:id/approve",
+      "POST /admin/external-task/submissions/:id/reject",
+      "POST /ai/assist",
+      "POST /article",
+      "POST /article/:articleId/version",
+      "POST /article/:articleId/version/:versionId/revert",
+      "POST /article/:articleId/version/:versionId/set-current",
+      "POST /article/:id/archive",
+      "POST /article/:id/publish",
+      "POST /article/:id/restore",
+      "POST /backups/trigger",
+      "POST /biz/partner/admin/cache/refresh",
+      "POST /biz/partner/admin/partners/:partnerId/correct-uplink",
+      "POST /biz/partner/admin/partners/:partnerId/fix-invite-tasks",
+      "POST /category",
+      "POST /category/:id/validate-article",
+      "POST /document",
+      "POST /document/getAppLatestResource",
+      "POST /document/getAppResource",
+      "POST /document/getResById/:id",
+      "POST /document/update",
+      "POST /document/updateById/:id",
+      "POST /files/client-upload",
+      "POST /files/test-connection",
+      "POST /files/upload",
+      "POST /m/contact",
+      "POST /m/contact/feedback",
+      "POST /m/contact/update/:id",
+      "POST /system/dictionary",
+      "POST /system/dictionary-collection",
+      "POST /system/events",
+      "POST /system/i18n/entries",
+      "POST /system/services",
+      "POST /system/short-link",
+      "POST /system/short-link/client-shorten",
+      "PUT /article/:id",
+      "PUT /article/:id/schedule",
+      "PUT /biz/partner/admin/partners/:partnerId/freeze",
+      "PUT /biz/partner/admin/partners/:partnerId/remark",
+      "PUT /biz/partner/admin/partners/:partnerId/unfreeze",
+      "PUT /category/:id",
+      "PUT /system/dictionary-collection/:id",
+      "PUT /system/dictionary/:id",
+      "PUT /system/i18n/entries/:id",
+      "PUT /system/i18n/translation",
+      "PUT /system/services/:key",
+      "PUT /system/short-link/:id"
+    ],
+    "3:普通用户": []
+  }
+}
