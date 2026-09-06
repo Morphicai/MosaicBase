@@ -7,11 +7,11 @@
 
 #### Scenario: 持有依赖码即可见
 - **WHEN** 菜单节点声明 `requires: ['ContentManagement']`，用户持有 `ContentManagement`
-- **THEN** 该节点在菜单中可见，且其路由被注册
+- **THEN** 该节点在菜单中可见，访问其路径正常渲染页面
 
 #### Scenario: 不持有任何依赖码则不可见
 - **WHEN** 节点声明 `requires: ['ContentManagement']`，用户不持有该码
-- **THEN** 节点不可见，且路由不注册
+- **THEN** 节点不在菜单中；直接访问其路径渲染「无权限」页而非 404
 
 #### Scenario: 任一命中即可见（聚合型页面）
 - **WHEN** 节点声明 `requires: ['PermUsers', 'PermRoles']`，用户只持有 `PermRoles`
@@ -47,11 +47,27 @@
 
 #### Scenario: 能看列表就能打开编辑页
 - **WHEN** 用户可见「新闻管理」列表（持有 `ContentManagement`）
-- **THEN** `/article/create` 与 `/article/edit/:id` 的路由被注册，点「编辑」能打开
+- **THEN** 点「编辑」进入 `/article/edit/:id` 正常渲染
 
-#### Scenario: 看不到列表则编辑页也不注册
+#### Scenario: 看不到列表则编辑页也进不去
 - **WHEN** 用户不持有 `ContentManagement`
-- **THEN** 文章相关的列表页与编辑页路由均不注册
+- **THEN** 直接访问 `/article/edit/:id` 渲染「无权限」页
+
+### Requirement: 无权限时渲染「无权限」页而非 404
+所有 `SYSTEM_ROUTES` 中的路由 SHALL 全量注册；访问控制由页面守卫完成。
+守卫拒绝时 MUST 渲染「无权限」页并写明缺少哪个码，MUST NOT 落到 404。
+
+#### Scenario: 无权限访问给出可行动的提示
+- **WHEN** 用户访问一个自己不满足 `requires` 的路径
+- **THEN** 页面显示「无权限」，并写明需要的权限码
+
+#### Scenario: 不存在的路径仍是 404
+- **WHEN** 用户访问一个 `SYSTEM_ROUTES` 里根本没有的路径
+- **THEN** 显示 404——「没有权限」与「不存在」是两件事，不能都表现成 404
+
+#### Scenario: 守卫不触发未授权页面的懒加载
+- **WHEN** 守卫判定不通过
+- **THEN** 该页面组件的 `import()` 不被触发
 
 ### Requirement: 角色配置与页面可达性的一致性断言
 测试 SHALL 对种子数据中的每个角色断言：若角色持有某菜单节点 `requires` 中的

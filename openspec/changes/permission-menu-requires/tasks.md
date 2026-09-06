@@ -50,22 +50,29 @@
 ## 2. 断言测试先行（必须先红）
 
 - [ ] 2.1 写一致性断言：对种子数据每个角色 × 每个菜单叶子，若角色持有该叶子
-      `requires` 里任一码，则叶子必须出现在 `getMenuTree` 结果与 `getReactRoutes` 中
+      `requires` 里任一码，则叶子必须出现在 `getMenuTree` 结果中，
+      且访问其路径时 `RequirePerm` 必须放行
 - [ ] 2.2 **确认它对着当前代码是红的**，且失败信息precisely指出那 9 个页面
       （分类管理/全部文章/创建文章/编辑文章/文档编辑/官网编辑器/字典管理/
       字典数据管理/ShortToken）。红不起来说明断言写错了，不要往下走
-- [ ] 2.3 补一条反向断言：不持有任何 `requires` 码 → 叶子必须既不在菜单也不在路由
-      （防止改出"藏了菜单但路由还在"的假安全）
+- [ ] 2.3 补一条反向断言：不持有任何 `requires` 码 → 叶子不在菜单，且守卫拒绝
+      （防止改出"藏了菜单但守卫放行"的假安全）
 
 ## 3. 改造 routes.js
 
-- [ ] 3.1 按 1.2 的表改写 `SYSTEM_ROUTES`：删 `code`，加 `requires`；
-      下钻页整条删除（路由改由所属列表页的 `requires` 一并注册）
+- [ ] 3.1 按 1.2 的表改写 `SYSTEM_ROUTES`：删 `code`，加 `requires`。
+      下钻页**保留节点**（它们有各自的 path，仍要注册路由），只是不写自己的
+      `requires`，改为继承所属列表页的——别读成"把节点删掉"
 - [ ] 3.2 实现局部 `canAny(perms, requires)`（十行内）：
       `requires.some(c => perms.includes('*') || perms.includes(c))`。
       **空数组返回 false**——语义是"无人可见"而非"无限制"
-- [ ] 3.3 `getReactRoutes` 改用它。注意下钻页现在没有自己的 `requires`，
-      要跟随父节点一起注册
+- [ ] 3.3 **路由改为全量注册 + 页面守卫**（见 design D5）：
+      - `getReactRoutes` 去掉按码过滤，只做「有 path + 有 component」的形态过滤
+      - 新增 `<RequirePerm requires={...}>`，不通过时渲染「无权限」页，
+        写明缺哪个码；**通过才渲染 `<Suspense><Component/></Suspense>`**，
+        不通过不触发 `import()`
+      - `<Route path="*">` 仍是 404——「没权限」与「不存在」必须区分开
+      - 下钻页用所属列表页的 `requires`
 - [ ] 3.4 `filterMenus` 改用它，容器节点走 `hasChildPermission`
 - [ ] 3.5 修掉已知的顶层泄漏：`children.some(child => child.isDynamicMenu || ...)`
       会让无权限用户看到顶层容器（排查阶段已确认，一并处理）
