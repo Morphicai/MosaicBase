@@ -74,8 +74,11 @@ backup:
     ossPath: ${BACKUP_OSS_PATH:database-backups}
     # 加密算法
     encryptionAlgorithm: "aes-256-cbc"
-    # 默认加密密钥（生产环境应通过环境变量 BACKUP_ENCRYPTION_SECRET 覆盖）
-    defaultEncryptionSecret: "default-backup-encryption-secret-key-change-in-production"
+    # 加密密钥只从环境变量来，开发环境也不例外。
+    # 这里曾经写着一个 "default-...-change-in-production" 常量：仓库有过公开期，
+    # 那个值必须视为已泄露；而"默认能用"的密钥迟早会被带上生产。
+    # 本地要试备份/恢复，在 .env 里给 BACKUP_ENCRYPTION_SECRET 随便设一个值即可。
+    defaultEncryptionSecret: ${BACKUP_ENCRYPTION_SECRET:}
 
 # 智能辅助(文章模块)。密钥只从环境变量来,这个文件里永远不要出现真实 key
 ai:
