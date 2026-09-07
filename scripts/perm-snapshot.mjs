@@ -65,6 +65,7 @@ function scanController(file, pkg) {
         if (r) clsResource = r[1];
         if (/^@ClientUserAuth/.test(l)) clsKind = "client";
         else if (/^@(AllowNoPerm|AllowAnonymous|Public)\b/.test(l)) clsKind = "anon";
+        else if (/^@RequireSuperAdmin\b/.test(l)) clsKind = "superadmin";
         const c = /^@Controller\(\s*"?([^")]*)/.exec(l);
         if (c) base = c[1].replace(/"/g, "").trim();
     }
@@ -86,6 +87,15 @@ function scanController(file, pkg) {
         if (p && l.startsWith(" ")) perm = p[1];
         if (/^@ClientUserAuth/.test(s) && l.startsWith(" ")) kind = "client";
         if (/^@(AllowNoPerm|AllowAnonymous|Public)\b/.test(s) && l.startsWith(" ")) kind = "anon";
+        // @RequireSuperAdmin 必须单独成一类,**不能落进 unmarked**。
+        // 守卫里它在码校验之前就判完:非 type=0 直接 403,持什么码都没用。
+        // 不认它有两个后果:
+        //   1. 挂在**没有**类级 @PermResource 的 controller 上 → 归入 unmarked,
+        //      与"忘了声明权限"同桶。points.controller 那两个调试接口就是这样
+        //   2. 挂在**有**类级 @PermResource 的 controller 上 → 被推导成
+        //      `资源:write`,于是基线声称持该码的角色能进——而实际只有超管能进。
+        //      user.controller 有类级 @PermResource,超管管理接口正落在这一档
+        if (/^@RequireSuperAdmin\b/.test(s) && l.startsWith(" ")) kind = "superadmin";
 
         // 方法签名行：不是装饰器、不是注释、含左括号
         if (http && s && !s.startsWith("@") && !s.startsWith("//") && !s.startsWith("*") && !s.startsWith("/*") && s.includes("(")) {

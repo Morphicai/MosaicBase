@@ -1,7 +1,7 @@
 {
   "counts": {
-    "total": 258,
-    "admin": 155,
+    "total": 259,
+    "admin": 153,
     "codes": 38
   },
   "endpoints": [
@@ -24,14 +24,6 @@
     {
       "endpoint": "DELETE /article/:id",
       "code": "platform:content:write"
-    },
-    {
-      "endpoint": "DELETE /biz/partner/admin/partners/:partnerId/clear-data",
-      "code": "partner-service:partner:write"
-    },
-    {
-      "endpoint": "DELETE /biz/partner/admin/partners/clear-all-data",
-      "code": "partner-service:partner:write"
     },
     {
       "endpoint": "DELETE /biz/reward-claim-record",
@@ -633,8 +625,6 @@
       "DELETE /article/:id",
       "DELETE /article/:id/permanent",
       "DELETE /article/:id/schedule",
-      "DELETE /biz/partner/admin/partners/:partnerId/clear-data",
-      "DELETE /biz/partner/admin/partners/clear-all-data",
       "DELETE /biz/reward-claim-record",
       "DELETE /category/:id",
       "DELETE /document/:id",
@@ -790,8 +780,6 @@
       "DELETE /article/:id",
       "DELETE /article/:id/permanent",
       "DELETE /article/:id/schedule",
-      "DELETE /biz/partner/admin/partners/:partnerId/clear-data",
-      "DELETE /biz/partner/admin/partners/clear-all-data",
       "DELETE /biz/reward-claim-record",
       "DELETE /category/:id",
       "DELETE /document/:id",

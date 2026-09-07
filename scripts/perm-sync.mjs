@@ -110,6 +110,11 @@ function scanCode() {
                 }
                 if (/^@ClientUserAuth/.test(s) && l.startsWith(" ")) kind = "client";
                 if (/^@(AllowNoPerm|AllowAnonymous|Public)\b/.test(s) && l.startsWith(" ")) kind = "anon";
+                // 超管专属端点不消费权限码(守卫在码校验之前就按 type 判完),
+                // 所以它不该给权限目录贡献动作。不认它的话,一个挂在
+                // @PermResource 类下的 @RequireSuperAdmin 方法会凭空要求
+                // 一个"资源:write",逼着目录里多出一个没人真正要求的动作
+                if (/^@RequireSuperAdmin\b/.test(s) && l.startsWith(" ")) kind = "superadmin";
 
                 const isMethodSig =
                     http && s && !s.startsWith("@") && !s.startsWith("//") &&

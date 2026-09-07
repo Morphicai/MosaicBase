@@ -19,7 +19,7 @@
  * 这里钉住的是**服务层自己防住**,而不是「管道会帮我剥」。管道配置是全局的、
  * 会被别的需求改;这两处的白名单是本地的,改坏了这个文件会红。
  */
-import { ValidationPipe } from "@nestjs/common";
+import { ValidationPipe, ForbiddenException } from "@nestjs/common";
 import { classToPlain } from "class-transformer";
 
 import { UserService } from "../user.service";
@@ -217,5 +217,96 @@ describe("后台账号权力字段不可由请求体注入", () => {
                 email: "a@b.com",
             });
         });
+    });
+});
+
+/**
+ * 超管的提升 / 降级。
+ *
+ * 在这个接口之前，平台侧**造不出第二个超管**：`type=0` 只在初始化时写入一次，
+ * 而 `type` 已被钉死（见本文件上半部分），唯一的路子是改库。
+ *
+ * 这里钉两件事：
+ *   1. 意图用布尔量表达，服务端自己翻译成 `type` —— 请求体里永远没有 `type`
+ *   2. **最后一个超管不能被降级**。降完就没有 `type=0` 了，而造超管的接口自己
+ *      要求 `type=0`，系统会永久锁死，只能改库救
+ *
+ * 端点侧的 `@RequireSuperAdmin()` 拦不拦得住非超管，是**守卫**的职责，
+ * service 层看不到；那条由 scripts/verify-permission-delegation.mjs 打真接口验证。
+ */
+describe("超管的提升与降级", () => {
+    const superAdmin = { id: "1", type: UserType.SUPER_ADMIN, account: "root" } as any;
+
+    /** @param opts.targetType 目标账号当前的 type；@param opts.liveSupers 在用超管总数 */
+    const makeService = (opts: { targetType?: number; liveSupers?: number } = {}) => {
+        const updates: any[] = [];
+        const userRepo = {
+            findOne: jest.fn().mockResolvedValue({
+                id: "7",
+                account: "someone",
+                type: opts.targetType ?? UserType.ORDINARY_USER,
+            }),
+            count: jest.fn().mockResolvedValue(opts.liveSupers ?? 2),
+            update: jest.fn(async (id: string, patch: any) => {
+                updates.push({ id, patch });
+                return { affected: 1 };
+            }),
+        } as any;
+        const svc = new UserService(
+            userRepo,
+            {} as any,
+            {} as any,
+            {} as any,
+            { get: jest.fn() } as any,
+            {} as any,
+            {} as any,
+        );
+        return { svc, updates, userRepo };
+    };
+
+    it("提升普通账号 → 写入 type=0", async () => {
+        const { svc, updates } = makeService();
+        const res: any = await svc.updateSuperAdmin("7", true, superAdmin);
+        expect(res.code).toBe(200);
+        expect(res.data).toMatchObject({ before: false, after: true, changed: true });
+        expect(updates).toEqual([{ id: "7", patch: { type: UserType.SUPER_ADMIN } }]);
+    });
+
+    it("还有别的超管时，可以降级", async () => {
+        const { svc, updates } = makeService({ targetType: UserType.SUPER_ADMIN, liveSupers: 2 });
+        const res: any = await svc.updateSuperAdmin("7", false, superAdmin);
+        expect(res.code).toBe(200);
+        expect(updates).toEqual([{ id: "7", patch: { type: UserType.ORDINARY_USER } }]);
+    });
+
+    // 这条是整个接口唯一的硬约束。少了它，一次误操作就把系统锁死
+    it("最后一个超管不能降级 → 403，且不写库", async () => {
+        const { svc, updates } = makeService({ targetType: UserType.SUPER_ADMIN, liveSupers: 1 });
+        await expect(svc.updateSuperAdmin("7", false, superAdmin)).rejects.toBeInstanceOf(ForbiddenException);
+        expect(updates).toHaveLength(0);
+    });
+
+    // 只数在用的：软删账号登不进来，拿它当"还剩一个"会允许降掉最后一个可用超管
+    it("数超管时排除软删账号", async () => {
+        const { svc, userRepo } = makeService({ targetType: UserType.SUPER_ADMIN, liveSupers: 2 });
+        await svc.updateSuperAdmin("7", false, superAdmin);
+        expect(userRepo.count).toHaveBeenCalledWith(
+            expect.objectContaining({ type: UserType.SUPER_ADMIN, isDeleted: 1 }),
+        );
+    });
+
+    it("状态没变时不写库（幂等）", async () => {
+        const { svc, updates } = makeService({ targetType: UserType.SUPER_ADMIN });
+        const res: any = await svc.updateSuperAdmin("7", true, superAdmin);
+        expect(res.data).toMatchObject({ changed: false });
+        expect(updates).toHaveLength(0);
+    });
+
+    it("目标账号不存在 → 失败且不写库", async () => {
+        const { svc, updates } = makeService();
+        (svc as any).userRepo = { findOne: jest.fn().mockResolvedValue(undefined) };
+        const res: any = await svc.updateSuperAdmin("999", true, superAdmin);
+        expect(res.code).not.toBe(200);
+        expect(updates).toHaveLength(0);
     });
 });

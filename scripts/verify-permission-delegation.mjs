@@ -385,6 +385,53 @@ async function run() {
         check("9.8d", "超管可以把自己加进角色", d.code === 200, `code ${d.code}`);
     }
 
+    // ── 11 超管管理：@RequireSuperAdmin 在 optimus-api 的第一次真实使用 ──
+    resetFixture();
+    console.log("\n11   超管管理 · @RequireSuperAdmin（平台侧第一次真用它）");
+    {
+        // 这个装饰器在 optimus-api 里一个端点都没用过,也就从未被验证过。
+        // 守卫里它比码校验更早生效:非 type=0 一律 403,持什么码都没用。
+        // 所以这条断言的对象是**守卫**,service 层测不到
+        const a = await call("useradmin", "PUT", `/user/${ids.users.victim}/super-admin`, {
+            isSuperAdmin: true,
+        });
+        const stillNormal = sql(
+            `SELECT type FROM op_sys_user WHERE id = ${ids.users.victim};`,
+        ).trim();
+        check("11a", "普通管理员（持 platform:user:*）提升别人为超管 → 403",
+            isForbidden(a) && stillNormal === "1",
+            `HTTP ${a.http}  目标 type=${stillNormal}`);
+
+        const b = await call("permadmin", "PUT", `/user/${ids.users.victim}/super-admin`, {
+            isSuperAdmin: true,
+        });
+        check("11b", "权限管理员也不行（这不是权限码能换来的能力）", isForbidden(b), `HTTP ${b.http}`);
+
+        const c = await call("root", "PUT", `/user/${ids.users.victim}/super-admin`, {
+            isSuperAdmin: true,
+        });
+        const nowSuper = sql(`SELECT type FROM op_sys_user WHERE id = ${ids.users.victim};`).trim();
+        check("11c", "超管可以提升 → type=0",
+            c.code === 200 && nowSuper === "0",
+            `code ${c.code}  目标 type=${nowSuper}`);
+
+        // 现在库里有 2 个在用超管（root fixture + 被提升的 victim），可以降
+        const d = await call("root", "PUT", `/user/${ids.users.victim}/super-admin`, {
+            isSuperAdmin: false,
+        });
+        check("11d", "还有别的超管时可以降级",
+            d.code === 200 && sql(`SELECT type FROM op_sys_user WHERE id = ${ids.users.victim};`).trim() === "1",
+            `code ${d.code}`);
+
+        // 请求体里塞 type 应当无效——DTO 只有 isSuperAdmin，没有 type
+        const e = await call("root", "PUT", `/user/${ids.users.victim}/super-admin`, {
+            isSuperAdmin: false, type: 0,
+        });
+        check("11e", "请求体夹带 type:0 不生效（DTO 里没这个字段）",
+            sql(`SELECT type FROM op_sys_user WHERE id = ${ids.users.victim};`).trim() === "1",
+            `code ${e.code}`);
+    }
+
     // ── 既有的提权类码：能留、能删、不能加回 ───────────────────
     resetFixture();
     console.log("\n附加  既有的提权类码（这一条是 optimus-ui 往返测试逼出来的）");

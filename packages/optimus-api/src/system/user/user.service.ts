@@ -571,6 +571,67 @@ export class UserService {
         return ResultData.ok(roleIds);
     }
 
+    /**
+     * 提升 / 降级超级管理员。
+     *
+     * 在这个接口之前，平台侧**没有任何办法造出第二个超管**：`type=0` 只在
+     * `setup.service` 初始化时写入一次，而 `type` 已被钉死在服务端（不接受请求体注入），
+     * 于是唯一的路子是直接改库。
+     *
+     * 端点挂 `@RequireSuperAdmin()`——**这是它在 optimus-api 里的第一次真实使用**。
+     * 守卫里它在码校验之前就判完：非 `type=0` 直接 403，持什么码都没用。
+     * 也因此它不消费权限码，两个扫描器都为它单列了一类；不单列的话，
+     * 因为 `user.controller` 有类级 `@PermResource`，这个端点会被推导成
+     * `platform:user:write`，基线于是声称持该码的普通管理员能进。
+     *
+     * 唯一的硬约束是**不能降掉最后一个超管**：降完就没有 `type=0` 了，
+     * 而造超管的接口自己要求 `type=0`——系统会永久锁死，只能改库救。
+     */
+    async updateSuperAdmin(userId: string, isSuperAdmin: boolean, actor: UserEntity): Promise<ResultData> {
+        const target = await this.userRepo.findOne({ id: userId, isDeleted: UserDeleted.NO });
+        if (!target) {
+            return ResultData.fail(AppHttpCode.USER_NOT_FOUND, "该用户不存在或已删除");
+        }
+
+        const was = Number(target.type) === UserType.SUPER_ADMIN;
+        if (was === isSuperAdmin) {
+            return ResultData.ok({
+                userId,
+                account: target.account,
+                before: was,
+                after: was,
+                changed: false,
+            });
+        }
+
+        if (!isSuperAdmin) {
+            // 只数**在用**的超管。软删的账号登不进来，不能拿它当"还剩一个"的依据——
+            // 那会允许把最后一个可用超管降掉，然后系统只能靠改库恢复
+            const remaining = await this.userRepo.count({
+                type: UserType.SUPER_ADMIN,
+                isDeleted: UserDeleted.NO,
+            });
+            if (remaining <= 1) {
+                throw new ForbiddenException(
+                    "不能降级最后一个超级管理员：降完之后没有任何接口能再造出超管，只能改库恢复",
+                );
+            }
+        }
+
+        await this.userRepo.update(userId, {
+            type: isSuperAdmin ? UserType.SUPER_ADMIN : UserType.ORDINARY_USER,
+        });
+
+        return ResultData.ok({
+            userId,
+            account: target.account,
+            operator: actor?.account,
+            before: was,
+            after: isSuperAdmin,
+            changed: true,
+        });
+    }
+
     /** 生成用户角色关系, 单个角色， 多个用户 */
     async createOrCancelUserRole(
         userIds: string[],
