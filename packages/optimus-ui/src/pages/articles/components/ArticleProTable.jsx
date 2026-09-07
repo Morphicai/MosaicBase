@@ -1,9 +1,10 @@
 import React, { useRef } from 'react';
 import { ProTable } from '@ant-design/pro-table';
-import { Button, Space, Popconfirm, message, Image, Tag } from 'antd';
+import { Space, message, Image, Tag } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, CheckOutlined, InboxOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
+import PermButton from '../../../shared/components/PermButton';
 import ArticleService from '../../../services/ArticleService';
 import { getFullFileUrl } from '../../../shared/utils/fileUtils';
 import { useCategories } from '../../../shared/contexts/CategoryContext';
@@ -211,60 +212,66 @@ const ArticleProTable = ({ categoryId = null, showCategoryFilter = true }) => {
       search: false,
       render: (_, record) => (
         <Space size={4}>
-          <Button 
-            type="link" 
-            size="small" 
-            icon={<EditOutlined />} 
+          <PermButton
+            code="platform:content:write"
+            what="增删改内容"
+            type="link"
+            size="small"
+            icon={<EditOutlined />}
             onClick={() => handleEdit(record)}
             style={{ padding: '0 8px' }}
           >
             编辑
-          </Button>
+          </PermButton>
           {record.status === 'draft' && (
-            <Button 
-              type="link" 
-              size="small" 
-              icon={<CheckOutlined />} 
+            <PermButton
+              code="platform:content:write"
+              what="增删改内容"
+              type="link"
+              size="small"
+              icon={<CheckOutlined />}
               onClick={() => handlePublish(record)}
               style={{ padding: '0 8px' }}
             >
               发布
-            </Button>
+            </PermButton>
           )}
           {record.status === 'published' && (
-            <Popconfirm
-              title="确定要归档这篇文章吗？"
-              description="归档后文章将不再显示在前台"
-              onConfirm={() => handleArchive(record)}
-              okText="确定"
-              cancelText="取消"
-            >
-              <Button 
-                type="link" 
-                size="small" 
-                icon={<InboxOutlined />}
-                style={{ padding: '0 8px' }}
-              >
-                归档
-              </Button>
-            </Popconfirm>
-          )}
-          <Popconfirm 
-            title="确定要删除这篇文章吗？" 
-            onConfirm={() => handleDelete(record)} 
-            okText="确定" 
-            cancelText="取消"
-          >
-            <Button 
-              type="link" 
-              size="small" 
-              danger 
-              icon={<DeleteOutlined />}
+            <PermButton
+              code="platform:content:write"
+              what="增删改内容"
+              type="link"
+              size="small"
+              icon={<InboxOutlined />}
               style={{ padding: '0 8px' }}
+              confirm={{
+                title: '确定要归档这篇文章吗？',
+                description: '归档后文章将不再显示在前台',
+                onConfirm: () => handleArchive(record),
+                okText: '确定',
+                cancelText: '取消',
+              }}
             >
-              删除
-            </Button>
-          </Popconfirm>
+              归档
+            </PermButton>
+          )}
+          <PermButton
+            code="platform:content:write"
+            what="增删改内容"
+            type="link"
+            size="small"
+            danger
+            icon={<DeleteOutlined />}
+            style={{ padding: '0 8px' }}
+            confirm={{
+              title: '确定要删除这篇文章吗？',
+              onConfirm: () => handleDelete(record),
+              okText: '确定',
+              cancelText: '取消',
+            }}
+          >
+            删除
+          </PermButton>
         </Space>
       ),
     },
@@ -341,9 +348,15 @@ const ArticleProTable = ({ categoryId = null, showCategoryFilter = true }) => {
       headerTitle="文章列表"
       toolBarRender={() => [
         <div key="actions" style={{ display: 'flex', justifyContent: 'flex-end', width: '100%' }}>
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
+          <PermButton
+            code="platform:content:write"
+            what="增删改内容"
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={handleCreate}
+          >
             新建文章
-          </Button>
+          </PermButton>
         </div>,
       ]}
       scroll={{ x: 1400 }}

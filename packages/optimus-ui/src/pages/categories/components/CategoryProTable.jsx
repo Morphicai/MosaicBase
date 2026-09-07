@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { ProTable } from '@ant-design/pro-table';
-import { Button, Space, Popconfirm, message, Tag } from 'antd';
+import { Space, message, Tag } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import PermButton from '../../../shared/components/PermButton';
 import CategoryService from '../../../services/CategoryService';
 import CategoryFormModal from './CategoryFormModal';
 
@@ -163,7 +164,9 @@ const CategoryProTable = () => {
       search: false,
       render: (_, record) => (
         <Space size={4}>
-          <Button
+          <PermButton
+            code="platform:content:write"
+            what="增删改内容"
             type="link"
             size="small"
             icon={<EditOutlined />}
@@ -172,26 +175,27 @@ const CategoryProTable = () => {
             style={{ padding: '0 8px' }}
           >
             编辑
-          </Button>
-          <Popconfirm
-            title="确定要删除这个分类吗？"
-            description={record.isBuiltIn ? '内置分类不能删除' : '删除后不可恢复'}
-            onConfirm={() => handleDelete(record)}
-            okText="确定"
-            cancelText="取消"
+          </PermButton>
+          <PermButton
+            code="platform:content:write"
+            what="增删改内容"
+            type="link"
+            size="small"
+            danger
+            icon={<DeleteOutlined />}
             disabled={record.isBuiltIn}
+            style={{ padding: '0 8px' }}
+            confirm={{
+              title: '确定要删除这个分类吗？',
+              description: record.isBuiltIn ? '内置分类不能删除' : '删除后不可恢复',
+              onConfirm: () => handleDelete(record),
+              okText: '确定',
+              cancelText: '取消',
+              disabled: record.isBuiltIn,
+            }}
           >
-            <Button
-              type="link"
-              size="small"
-              danger
-              icon={<DeleteOutlined />}
-              disabled={record.isBuiltIn}
-              style={{ padding: '0 8px' }}
-            >
-              删除
-            </Button>
-          </Popconfirm>
+            删除
+          </PermButton>
         </Space>
       ),
     },
@@ -278,9 +282,15 @@ const CategoryProTable = () => {
         headerTitle="分类列表"
         toolBarRender={() => [
           <div key="actions" style={{ display: 'flex', justifyContent: 'flex-end', width: '100%' }}>
-            <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
+            <PermButton
+              code="platform:content:write"
+              what="增删改内容"
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={handleCreate}
+            >
               新建分类
-            </Button>
+            </PermButton>
           </div>,
         ]}
         scroll={{ x: 1200 }}

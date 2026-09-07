@@ -662,6 +662,19 @@ examples/demo-activity 全流程验收过。
   顺带修掉服务条目写死 `50`、动态文档用 `parseInt(doc.id)` 两处。
   钉桩：`src/constants/routes.order.test.js`（21 条），
   另在 `validateRouteConfig` 加了重号/越段/漏写自检
+- **活动管理页有 3 颗按钮指向不存在的接口**（铺按钮级权限时发现）：
+  `pages/activity-center` 的 编辑/删除/新建 调 `ActivityService` 的
+  `create` / `update` / `delete`（`POST|PUT|DELETE /biz/activity`），
+  但 `activity.controller.ts` **只有一个 `@Get()`**——点了就是 404。
+  权限目录里 `platform:activity` 也只有 `read`，与后端一致。
+  所以这三颗不能挂 `platform:activity:write`（那个码不存在），
+  要么补后端，要么删按钮。**别为了"能挂上"去给目录加一个假动作**
+- **`pages/perm` 是不可达的死页**（同上发现）：`pages/perm/index.jsx` 渲染
+  `MenuManagement`（菜单还存在库里那个时代的产物，至今有 orderNum 列），
+  但它不在 `COMPONENT_MAP` 里、也没有任何地方 import 它。
+  同类还有 `pages/routes.bak.js` / `pages/routes.bak.new.js` /
+  `utils/menuMigration.js`——后两个 import 的 `constants/menus` **文件根本不存在**，
+  所以它们必然不在构建图里。清理时一并处理
 - **CI 不跑 optimus-ui 的测试**（做 orderNum 钉桩时发现）：只有 `perm-codes.yml`
   和 `sdk-usage.yml` 两条流水线，前者故意只 `pnpm install --filter
   @optimus/platform-permissions...`（注释：全量 install 纯属浪费），后者是零依赖 diff 检查。
