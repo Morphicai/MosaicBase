@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { ProTable } from '@ant-design/pro-table';
-import { Button, Modal, Form, Input, Select, Tag, message } from 'antd';
+import { Modal, Form, Input, Select, Tag, message } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import ActionButtons from '../../../components/common/ActionButtons';
+import PermButton from '../../../shared/components/PermButton';
 import UserService from '../../../services/UserService';
 import RoleService from '../../../services/RoleService';
 import { GlobalConsumer } from "../../../shared/contexts/useGlobalContext";
@@ -184,6 +185,8 @@ export default function UserPage() {
           onEdit={handleEdit}
           onDelete={handleDelete}
           showView={false}
+          writeCode="platform:user:write"
+          writeWhat="增删改用户"
         />
       ),
     },
@@ -204,14 +207,16 @@ export default function UserPage() {
               labelWidth: 'auto',
             }}
             toolBarRender={() => [
-              <Button
+              <PermButton
                 key="add"
+                code="platform:user:write"
+                what="增删改用户"
                 type="primary"
                 icon={<PlusOutlined />}
                 onClick={handleAdd}
               >
                 新建用户
-              </Button>,
+              </PermButton>,
             ]}
             pagination={{
               defaultPageSize: 10,

@@ -5,6 +5,7 @@ import { SaveOutlined, RollbackOutlined } from "@ant-design/icons";
 import createDocumentParams from "../helps/createDocumentParams";
 import * as documentApi from "../../../apis/document";
 import * as modal from "../components/FormModal";
+import PermButton from "../../../shared/components/PermButton";
 
 const Footer = ({ onOk = () => {}, onCancel = () => {}, children = "保存" }) => (
     <Row justify="end" style={{ marginTop: 24, paddingTop: 24, borderTop: '1px solid var(--color-border)' }}>
@@ -13,9 +14,15 @@ const Footer = ({ onOk = () => {}, onCancel = () => {}, children = "保存" }) =
                 <Button onClick={onCancel} icon={<RollbackOutlined />}>
                     返回列表
                 </Button>
-                <Button onClick={onOk} type="primary" icon={<SaveOutlined />}>
+                <PermButton
+                    code="platform:document:write"
+                    what="增删改文案"
+                    onClick={onOk}
+                    type="primary"
+                    icon={<SaveOutlined />}
+                >
                     {children}
-                </Button>
+                </PermButton>
             </Space>
         </Col>
     </Row>
