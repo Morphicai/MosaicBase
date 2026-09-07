@@ -960,12 +960,17 @@ export async function getFullMenuConfig() {
     getDynamicServiceMenus(),
   ]);
 
-  // 将动态文档菜单项添加到配置中心的子菜单
+  // 将动态文档菜单项**追加**到配置中心的子菜单。
+  //
+  // 原先是 `children: dynamicDocMenus` 直接覆盖:今天 config_center 恰好没有
+  // 静态子菜单,所以看不出问题——谁哪天给它加一条,会被静默冲掉,而且不报错、
+  // 不留痕,只是"我明明写了却看不见"。改成合并,并保持静态项在前
+  // (静态是人手写的、有明确顺序;动态文档按 doc.id 排,顺序本就不稳定)。
   const menusWithDynamic = SYSTEM_ROUTES.map(route => {
     if (route.id === 'config_center') {
       return {
         ...route,
-        children: dynamicDocMenus,
+        children: [...(route.children || []), ...dynamicDocMenus],
       };
     }
     return route;

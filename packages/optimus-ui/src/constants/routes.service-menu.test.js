@@ -5,7 +5,7 @@
  * 两个 API 与 storage 换成桩——`entries()` 的入参形状直接取自真实库的
  * listEmbedEntries() 输出（见 embed-submenu 变更的 4.1 验收）。
  */
-import { getDynamicServiceMenus, getMenuTree } from './routes';
+import { getDynamicServiceMenus, getMenuTree, getFullMenuConfig, SYSTEM_ROUTES } from './routes';
 import { serviceOpsApi } from '../apis/serviceOps';
 import { getMenusFromDocument } from '../apis/document';
 import storage from '../shared/utils/storage';
@@ -107,5 +107,64 @@ describe('getMenuTree 渲染分组菜单', () => {
   it('所有子项都无权限时，父菜单自己消失', async () => {
     const tree = await getMenuTree(['platform:other:read']);
     expect(tree.find((m) => m.id === 'svc_partner-group')).toBeUndefined();
+  });
+});
+
+/**
+ * 配置中心的子菜单是**合并**动态文档项，不是覆盖。
+ *
+ * ⚠️ **这组断言必须自己注入一个静态子项。** config_center 今天有 0 个静态子菜单，
+ * 所以覆盖式(`children: dynamicDocMenus`)与合并式给出的结果**完全相同**——
+ * 第一版断言就是这么写的，把覆盖式改回去照样全绿，等于什么都没验。
+ * 这也正是这个缺陷被记为「已验证」却长期没人碰的原因：它在当前数据下不可观测。
+ *
+ * 所以下面临时往真实的 SYSTEM_ROUTES 里塞一条静态子项(afterEach 复原)。
+ * 改动共享模块常量不好看，但这是唯一能让断言有判别力的办法。
+ */
+describe('getFullMenuConfig 合并配置中心子菜单', () => {
+  const STATIC_CHILD = {
+    id: 'cc_static_probe',
+    name: '静态探针',
+    requires: ['platform:content:read'],
+    parentId: 'config_center',
+  };
+  let cc;
+  let original;
+
+  // getDynamicDocumentMenus 的三个门槛,少一个就静默返回 []:
+  // ① storage("access-token") 要有值(未登录不请求) ② 数据在 data.list
+  // ③ 每项要有 description(它就是菜单名)且 showOnMenu 为真
+  beforeEach(() => {
+    cc = SYSTEM_ROUTES.find((r) => r.id === 'config_center');
+    original = cc.children;
+    cc.children = [STATIC_CHILD];
+
+    storage.mockImplementation((k) => (k === 'access-token' ? 'tok' : undefined));
+    serviceOpsApi.entries.mockResolvedValue({ data: [] });
+    getMenusFromDocument.mockResolvedValue({
+      success: true,
+      data: { list: [{ id: '7', description: '某篇文档', showOnMenu: true }] },
+    });
+  });
+
+  afterEach(() => {
+    if (original === undefined) delete cc.children;
+    else cc.children = original;
+  });
+
+  it('静态子菜单不被动态项冲掉，且静态在前', async () => {
+    const merged = (await getFullMenuConfig()).find((m) => m.id === 'config_center');
+    expect(merged.children.map((c) => c.id)).toEqual(['cc_static_probe', 'doc_7']);
+  });
+
+  it('文档接口返回空时，静态子菜单原样保留', async () => {
+    getMenusFromDocument.mockResolvedValue({ success: true, data: { list: [] } });
+    const merged = (await getFullMenuConfig()).find((m) => m.id === 'config_center');
+    expect(merged.children).toEqual([STATIC_CHILD]);
+  });
+
+  it('config_center 之外的菜单项不受影响', async () => {
+    const menus = await getFullMenuConfig();
+    expect(menus.length).toBe(SYSTEM_ROUTES.length);
   });
 });
