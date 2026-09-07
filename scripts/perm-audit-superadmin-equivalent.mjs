@@ -79,21 +79,33 @@ function fromDatabase() {
     );
     const CONTAINER = process.env.DB_CONTAINER || "morphixai-cms-db-1";
 
-    // is_deleted 的枚举是反直觉的：1=有效，0=已删除
+    /*
+     * **软删的账号也要拉出来。** `is_deleted` 的枚举是反直觉的（1=有效，0=已删除），
+     * 而"删除"是虚拟的——把它改回 1 是一条 UPDATE。所以一个躺在高权角色里的
+     * 软删账号是**潜伏**的等价超管，不是不存在的问题。只报活账号会漏掉它。
+     *
+     * 也不能用 JOIN 过滤掉"一个码都没有"的账号：那样输出会变成"扫描 0 个主体"，
+     * 读起来像"系统里没有非超管账号"，而事实可能是有好几个、只是都没配权限。
+     * 分不清这两者的报告，比没有报告更容易让人放心。
+     */
     const sql = `
-SELECT u.id, u.account, u.type, r.name AS role_name, rm.permission_code
+SELECT u.id, u.account, u.type, u.is_deleted,
+       COALESCE(r.name, ''), COALESCE(rm.permission_code, '')
 FROM op_sys_user u
-JOIN op_sys_user_role ur ON ur.user_id = u.id
-JOIN op_sys_role r       ON r.id = ur.role_id
-JOIN op_sys_role_menu rm ON rm.role_id = r.id
-WHERE u.type <> 0 AND u.is_deleted = 1;
+LEFT JOIN op_sys_user_role ur ON ur.user_id = u.id
+LEFT JOIN op_sys_role r       ON r.id = ur.role_id
+LEFT JOIN op_sys_role_menu rm ON rm.role_id = r.id
+WHERE u.type <> 0;
 `;
     let out;
     try {
         out = execFileSync(
             "docker",
+            // --default-character-set=utf8mb4 是必需的：不传的话角色名（中文）
+            // 在管道里变成 `???`，而角色名正是这份报告里人唯一认得的东西
             ["exec", "-i", "-e", `MYSQL_PWD=${env.DATABASE_PASSWORD || ""}`, CONTAINER,
-             "mysql", "-u" + (env.DATABASE_USERNAME || "root"), "-N", "-B", env.DATABASE_NAME || "optimus"],
+             "mysql", "-u" + (env.DATABASE_USERNAME || "root"),
+             "--default-character-set=utf8mb4", "-N", "-B", env.DATABASE_NAME || "optimus"],
             { input: sql, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
         );
     } catch (e) {
@@ -104,11 +116,19 @@ WHERE u.type <> 0 AND u.is_deleted = 1;
 
     const users = new Map();
     for (const line of out.split("\n").filter(Boolean)) {
-        const [id, account, type, roleName, code] = line.split("\t");
-        if (!users.has(id)) users.set(id, { account, type: Number(type), codes: [], roles: [] });
+        const [id, account, type, isDeleted, roleName, code] = line.split("\t");
+        if (!users.has(id)) {
+            users.set(id, {
+                account,
+                type: Number(type),
+                deleted: Number(isDeleted) === 0, // 反直觉：0 才是已删除
+                codes: [],
+                roles: [],
+            });
+        }
         const u = users.get(id);
-        u.codes.push(code);
-        if (!u.roles.includes(roleName)) u.roles.push(roleName);
+        if (code) u.codes.push(code);
+        if (roleName && !u.roles.includes(roleName)) u.roles.push(roleName);
     }
     return users;
 }
@@ -172,24 +192,51 @@ if (offline) {
     console.log("判定逻辑与连库模式相同，但**不能代替**连库盘点。\n");
 }
 
-const flagged = [];
+const active = [];
+const latent = []; // 软删的：现在登不进来，但"删除"是虚拟的，改回一个字段就复活
 for (const [id, u] of users) {
     const { reasons, hits } = judge([...new Set(u.codes)]);
-    if (reasons.length) flagged.push({ id, ...u, reasons, hits });
+    if (!reasons.length) continue;
+    (u.deleted ? latent : active).push({ id, ...u, reasons, hits });
 }
 
-if (!flagged.length) {
-    console.log(`扫描 ${users.size} 个非超管主体，没有等价超管的持有组合。`);
+// 先把口径说清楚。「扫描 0 个」如果不解释，读起来像"系统里没有非超管账号",
+// 而事实可能是有好几个、只是都没配权限——那两件事的处置完全不同
+const withCodes = [...users.values()].filter((u) => u.codes.length).length;
+const deletedCount = [...users.values()].filter((u) => u.deleted).length;
+console.log(
+    `口径：${users.size} 个非超管主体，其中 ${withCodes} 个持有至少一个码` +
+        (deletedCount ? `，${deletedCount} 个已软删` : "") +
+        "。",
+);
+
+const report = (list, title) => {
+    console.log(`\n${title}\n`);
+    for (const f of list) {
+        const tag = f.isRole ? "" : `  (id=${f.id}, type=${f.type}${f.deleted ? ", 已软删" : ""})`;
+        console.log(`  ${f.account}${tag}`);
+        console.log(`    角色    ${f.roles.join(" / ") || "（无）"}`);
+        for (const r of f.reasons) console.log(`    原因    ${r}`);
+        console.log();
+    }
+};
+
+if (active.length) report(active, `发现 ${active.length} 个**在用**的非超管主体持有等价超管的权力：`);
+
+if (latent.length) {
+    report(
+        latent,
+        `另有 ${latent.length} 个**已软删**的主体，一旦恢复即为等价超管：`,
+    );
+    console.log("软删不是删除：`is_deleted` 从 0 改回 1 是一条 UPDATE，账号连同角色一起复活。");
+    console.log("要么把它从高权角色里移出去，要么真删。留着它等于留一把备用钥匙。\n");
+}
+
+if (!active.length && !latent.length) {
+    console.log("\n没有等价超管的持有组合。");
     process.exit(0);
 }
 
-console.log(`发现 ${flagged.length} 个非超管主体持有等价超管的权力：\n`);
-for (const f of flagged) {
-    console.log(`  ${f.account}${f.isRole ? "" : `  (id=${f.id}, type=${f.type})`}`);
-    console.log(`    角色    ${f.roles.join(" / ")}`);
-    for (const r of f.reasons) console.log(`    原因    ${r}`);
-    console.log();
-}
 console.log("这不是新出现的问题——第四层只管新的授予，不回收既有授权。");
 console.log("请超管逐个裁决：是收回这些码，还是把该账号改成正式超管（type=0）。");
 // 退出码 0：这是盘点，不是检查。让它非零会诱使人把它接进 CI，
