@@ -9,7 +9,7 @@ import { Button, Modal, Form, Input, Tag, message, Space, Popconfirm, Tooltip } 
 import { PlusOutlined, EditOutlined, DeleteOutlined, TeamOutlined, SafetyOutlined } from '@ant-design/icons';
 import RoleService from '../../services/RoleService';
 import PermissionModal from './components/PermissionModal';
-import { usePerm } from '../../utils/PermissionManager';
+import { hasPerm } from '../../utils/PermissionManager';
 
 const RoleManagement = () => {
   const [form] = Form.useForm();
@@ -24,8 +24,8 @@ const RoleManagement = () => {
   // 权限管理员只有 permission:write，能配权限但不能增删角色。
   // 置灰而非隐藏——行里一个按钮都不剩会让人以为数据坏了，而灰按钮带 tooltip
   // 说得出原因。与权限弹窗里锁档位的处理保持一致。
-  const canWritePerms = usePerm('platform:permission:write');
-  const canWriteRole = usePerm('platform:role:write');
+  const canWritePerms = hasPerm('platform:permission:write');
+  const canWriteRole = hasPerm('platform:role:write');
 
   // 获取角色列表
   const fetchRoles = useCallback(async (params) => {

@@ -21,10 +21,16 @@
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
+import { makeAuthDecoratorClassifier } from "./lib/auth-decorators.mjs";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PKGS = join(ROOT, "packages");
+
+// 装饰器识别规则与 perm-sync 共用一份，且模式装饰器从定义处解析——
+// 名单散在多处手写是「漏认 @RequireSuperAdmin」和「漏认 @AnonymousAuth」
+// 这两个 bug 的共同根因。详见该文件注释
+const AUTH = makeAuthDecoratorClassifier(join(PKGS, "optimus-api/src"));
 const BASELINE = join(ROOT, "scripts/__snapshots__/perm-baseline.json");
 
 // ─────────────────── 扫端点 ───────────────────
@@ -63,9 +69,11 @@ function scanController(file, pkg) {
         if (m) clsPerm = m[1];
         const r = /^@PermResource\("([^"]+)"\)/.exec(l);
         if (r) clsResource = r[1];
-        if (/^@ClientUserAuth/.test(l)) clsKind = "client";
-        else if (/^@(AllowNoPerm|AllowAnonymous|Public)\b/.test(l)) clsKind = "anon";
-        else if (/^@RequireSuperAdmin\b/.test(l)) clsKind = "superadmin";
+        // 类级装饰器在列 0，所以直接把整行喂进去（未 trim 即代表未缩进）
+        if (l === l.trimStart()) {
+            const k = AUTH.kindOf(l);
+            if (k) clsKind = k;
+        }
         const c = /^@Controller\(\s*"?([^")]*)/.exec(l);
         if (c) base = c[1].replace(/"/g, "").trim();
     }
@@ -85,8 +93,10 @@ function scanController(file, pkg) {
         // `l.startsWith(" ")` 拦不住:注释同样是缩进的。
         const p = /^@Perm\("([^"]+)"\)/.exec(s);
         if (p && l.startsWith(" ")) perm = p[1];
-        if (/^@ClientUserAuth/.test(s) && l.startsWith(" ")) kind = "client";
-        if (/^@(AllowNoPerm|AllowAnonymous|Public)\b/.test(s) && l.startsWith(" ")) kind = "anon";
+        if (l.startsWith(" ")) {
+            const k = AUTH.kindOf(s);
+            if (k) kind = k;
+        }
         // @RequireSuperAdmin 必须单独成一类,**不能落进 unmarked**。
         // 守卫里它在码校验之前就判完:非 type=0 直接 403,持什么码都没用。
         // 不认它有两个后果:
@@ -95,7 +105,6 @@ function scanController(file, pkg) {
         //   2. 挂在**有**类级 @PermResource 的 controller 上 → 被推导成
         //      `资源:write`,于是基线声称持该码的角色能进——而实际只有超管能进。
         //      user.controller 有类级 @PermResource,超管管理接口正落在这一档
-        if (/^@RequireSuperAdmin\b/.test(s) && l.startsWith(" ")) kind = "superadmin";
 
         // 方法签名行：不是装饰器、不是注释、含左括号
         if (http && s && !s.startsWith("@") && !s.startsWith("//") && !s.startsWith("*") && !s.startsWith("/*") && s.includes("(")) {

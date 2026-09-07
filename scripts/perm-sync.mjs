@@ -29,9 +29,14 @@ import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, resolve, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { makeAuthDecoratorClassifier } from "./lib/auth-decorators.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PKGS = join(ROOT, "packages");
+
+// 与 perm-snapshot 共用同一份识别规则（模式装饰器从定义处解析）。
+// 名单散在多处手写，是漏认 @RequireSuperAdmin / @AnonymousAuth 的共同根因
+const AUTH = makeAuthDecoratorClassifier(join(PKGS, "optimus-api/src"));
 const require = createRequire(import.meta.url);
 
 /** 目录所在：命名空间 → { 包, 声明文件 } */
@@ -89,11 +94,16 @@ function scanCode() {
         for (const file of walk(src)) {
             const lines = readFileSync(file, "utf8").split("\n");
 
-            let clsPerm = null, clsResource = null;
+            let clsPerm = null, clsResource = null, clsKind = null;
             for (const l of lines) {
                 let m;
                 if ((m = /^@Perm\("([^"]+)"\)/.exec(l))) clsPerm = m[1];
                 if ((m = /^@PermResource\("([^"]+)"\)/.exec(l))) clsResource = m[1];
+                // 类级放行/超管标记：整行未缩进即为类级
+                if (l === l.trimStart()) {
+                    const k = AUTH.kindOf(l);
+                    if (k) clsKind = k;
+                }
             }
             if (clsResource) noteResource(clsResource, file);
             if (clsPerm) noteResource(clsPerm.split(":").slice(0, 2).join(":"), file);
@@ -108,19 +118,20 @@ function scanCode() {
                     perm = m[1];
                     noteResource(perm.split(":").slice(0, 2).join(":"), file);
                 }
-                if (/^@ClientUserAuth/.test(s) && l.startsWith(" ")) kind = "client";
-                if (/^@(AllowNoPerm|AllowAnonymous|Public)\b/.test(s) && l.startsWith(" ")) kind = "anon";
-                // 超管专属端点不消费权限码(守卫在码校验之前就按 type 判完),
-                // 所以它不该给权限目录贡献动作。不认它的话,一个挂在
-                // @PermResource 类下的 @RequireSuperAdmin 方法会凭空要求
+                // 放行类装饰器一律不给权限目录贡献动作。以 @RequireSuperAdmin 为例:
+                // 守卫在码校验之前就按 type 判完,端点不消费任何权限码;不认它的话,
+                // 一个挂在 @PermResource 类下的 @RequireSuperAdmin 方法会凭空要求
                 // 一个"资源:write",逼着目录里多出一个没人真正要求的动作
-                if (/^@RequireSuperAdmin\b/.test(s) && l.startsWith(" ")) kind = "superadmin";
+                if (l.startsWith(" ")) {
+                    const k = AUTH.kindOf(s);
+                    if (k) kind = k;
+                }
 
                 const isMethodSig =
                     http && s && !s.startsWith("@") && !s.startsWith("//") &&
                     !s.startsWith("*") && !s.startsWith("/*") && s.includes("(");
                 if (isMethodSig) {
-                    if (!kind) {
+                    if (!(kind || clsKind)) {
                         if (perm) noteAction(perm, "explicit", file);
                         else if (clsPerm) noteAction(clsPerm, "explicit", file);
                         else if (clsResource) {

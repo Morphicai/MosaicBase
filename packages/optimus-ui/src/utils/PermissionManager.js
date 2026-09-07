@@ -165,22 +165,28 @@ export function usePermission(permissions) {
 }
 
 /**
- * React Hook - 单个具体码的判定。按钮级控制用这个。
+ * 单个具体码的判定。按钮级控制用这个。
+ *
+ * **故意不叫 `usePerm`。** 它只是读一次单例，没有任何订阅
+ * （没有 useState / useEffect / useSyncExternalStore）。起 `use` 前缀会让人
+ * 以为权限变了组件会重渲染——不会。今天够用，只因为 `App.js` 在 routes 就绪前
+ * 就喂好了数据、页面之后才挂载；权限真变了要重新登录，那会整页刷新。
+ * 哪天需要真的响应式，先给 PermissionManager 加订阅，再改名成 `usePerm`。
  *
  * `code` **必须是具体三段码**（`platform:role:write`），不能传通配——
  * 要求侧写通配等于让声明方自己把门放宽，与后端 `validate()` 同一条规矩。
  *
  * 权限还没加载时返回 `false`（`canAny` 对空集合是 fail-closed）。
- * 所以按钮是"先藏后现"，不会先闪一下再消失——反过来才是问题。
+ * 所以按钮是"先灰后亮"，不会先亮一下再变灰——反过来才是问题。
  *
- * **一律走这个 hook，别在页面里写 `perms.includes('platform:role:write')`**——
+ * **一律走这个函数，别在页面里写 `perms.includes('platform:role:write')`**——
  * 持 `platform:role:*` 的人会静默看不见按钮。通配匹配的坑后端踩过，
  * 见 PERMISSION_MODEL 图 4 规则四。
  *
  * @param {string} code 具体三段码
  * @returns {boolean}
  */
-export function usePerm(code) {
+export function hasPerm(code) {
   return globalPermissionManager.hasPermission(code);
 }
 

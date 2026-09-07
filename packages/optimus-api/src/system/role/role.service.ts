@@ -167,8 +167,20 @@ export class RoleService {
     /**
      * 可被授予的命名空间 = `platform` + 服务目录里所有已登记服务的 key。
      *
-     * 用服务目录而不是 `permissions.registry.json`：后者是构建期清单，
-     * 运行期这个进程读不到，也不该读——登记谁能接入是运行期的事实。
+     * `"platform"` 是**写死的**，不是漏了：平台自己的命名空间叫 `platform`，
+     * 而它在服务目录里的 key 是 `optimus-api`——两套命名不重合。这条对应关系
+     * 登记在根目录 `permissions.registry.json` 的 `namespaces.platform.owner`，
+     * 那份清单才是权威（`pnpm check:perm-codes` 强制它）。这里重复一遍，
+     * 是因为它是构建期清单、**运行期这个进程读不到**，也不该读——
+     * 登记谁能接入是运行期的事实。见 tasks 5.1。
+     *
+     * ⚠️ **运行期比 CI 松。** 这里接受服务目录里的每个 key，而
+     * `permissions.registry.json` 只登记了 platform / partner-service /
+     * demo-activity 三个命名空间。差集（optimus-api / optimus-ui / optimus-next /
+     * agent-service / zone-activity）在这里会被放过，于是超管能存下
+     * `optimus-api:foo:read` 这类**匹配不到任何端点的死码**——是脏数据，
+     * 但不构成提权（`isNonDelegatable` 仍拦命名空间级）。要收紧就得让运行期
+     * 也能读到那份清单，那是 `subapp-manifest-registration` 的事。
      *
      * **必须用 `list()`（全量），不能换成按 `enabled` 过滤的变体。** 停用是运维状态，
      * 不是授权决定：某个子服务临时停用时，已授予它的码要原样保留，否则管理员

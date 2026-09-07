@@ -11,16 +11,16 @@
  *    等于让人白点一次，还会看见一个必然 403 的响应
  */
 import { renderHook } from '@testing-library/react';
-import { usePerm, globalPermissionManager } from './PermissionManager';
+import { hasPerm, globalPermissionManager } from './PermissionManager';
 
 const withPerms = (perms, code) => {
   globalPermissionManager.setUserPermissions(perms);
-  return renderHook(() => usePerm(code)).result.current;
+  return renderHook(() => hasPerm(code)).result.current;
 };
 
 afterEach(() => globalPermissionManager.setUserPermissions([]));
 
-describe('usePerm', () => {
+describe('hasPerm', () => {
   it('持有具体码 → true', () => {
     expect(withPerms(['platform:permission:write'], 'platform:permission:write')).toBe(true);
   });
@@ -55,6 +55,6 @@ describe('usePerm', () => {
   });
 
   it('未调 setUserPermissions 也不炸，判否', () => {
-    expect(renderHook(() => usePerm('platform:role:write')).result.current).toBe(false);
+    expect(renderHook(() => hasPerm('platform:role:write')).result.current).toBe(false);
   });
 });

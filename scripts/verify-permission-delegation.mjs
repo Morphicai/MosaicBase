@@ -158,14 +158,21 @@ function resetFixture() {
 
 function teardown(quiet = false) {
     // 硬删。这些是脚本造的，不走软删——留着才是问题（见 perm:audit 报的那条）
+    //
+    // **操作日志必须第一句删**，因为它要 JOIN op_sys_user 才能认出哪些是 fixture 的；
+    // 等账号删完了就只剩一个 user_id，再也分不清是脚本造的还是真人操作的。
+    // 不删的后果实测过：dev 库 261 行操作日志里 170 行是这个脚本的，
+    // 84 条成功记录全部指向已硬删的角色 id——真要查一次人工授权变更，
+    // 得先从这堆噪声里捞。
     sql(`
+DELETE ol FROM op_sys_operation_log ol JOIN op_sys_user u ON u.id = ol.user_id WHERE u.account LIKE ${q(TAG + "%")};
 DELETE rm FROM op_sys_role_menu rm JOIN op_sys_role r ON r.id = rm.role_id WHERE r.name LIKE ${q(TAG + "%")};
 DELETE ur FROM op_sys_user_role ur JOIN op_sys_role r ON r.id = ur.role_id WHERE r.name LIKE ${q(TAG + "%")};
 DELETE ur FROM op_sys_user_role ur JOIN op_sys_user u ON u.id = ur.user_id WHERE u.account LIKE ${q(TAG + "%")};
 DELETE FROM op_sys_role WHERE name LIKE ${q(TAG + "%")};
 DELETE FROM op_sys_user WHERE account LIKE ${q(TAG + "%")};
 `);
-    if (!quiet) console.log("\nfixture 已清理（角色 / 账号 / 授权全部硬删）");
+    if (!quiet) console.log("\nfixture 已清理（角色 / 账号 / 授权 / 操作日志全部硬删）");
 }
 
 // ── HTTP ──────────────────────────────────────────────────────────

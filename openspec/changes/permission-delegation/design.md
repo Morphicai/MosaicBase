@@ -168,11 +168,14 @@ const nonDelegatable = (code) => NON_DELEGATABLE.some((f) => matches(code, f));
    倾向：本期不做——它会引入一套新的归属判定，而层 1~4 不依赖它。
    但本期**不要删**这张表，给它留位置。
 
-2. **超管账号可以有多个，谁能创建第二个超管？**
-   `type=0` 只在 `setup.service` 初始化时写入一次，之后**没有任何接口能创建超管**
-   （`type` 已被钉死在服务端）。所以第二个超管只能改库。
-   这是不是我们要的？如果要一个「超管管理」接口，它必须挂 `@RequireSuperAdmin`
-   ——而 optimus-api 现在一个都没有，这个装饰器在平台侧从未被验证过。
+2. ~~**超管账号可以有多个，谁能创建第二个超管？**~~ **已结（见 tasks 10.5）**。
+   开了 `PUT /user/:id/super-admin` + `@RequireSuperAdmin`；DTO 只有一个布尔
+   `isSuperAdmin`，**故意不收 `type`**——`type` 是权力字段，不该由请求体里的数值
+   决定。带最后一个超管保护（只数 `isDeleted: NO`）。
+   写这段时的那句「optimus-api 现在一个 `@RequireSuperAdmin` 都没有」已不成立：
+   现在 optimus-api 有 1 个、partner-service 有 4 个。
+   而正是这一步逼出了扫描器不认 `@RequireSuperAdmin` 的洞——基线曾谎称
+   管理员和运营能进 partner-service 的两个清库端点。
 
 3. **删自绑之后，非超管建的角色由谁维护？**
    改成「持 `platform:role:read` 看全部」之后不存在孤儿角色。
