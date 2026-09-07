@@ -102,13 +102,14 @@ function scanCode() {
                 // 类级放行/超管标记：整行未缩进即为类级
                 if (l === l.trimStart()) {
                     const k = AUTH.kindOf(l);
-                    if (k) clsKind = k;
+                    if (k !== undefined) clsKind = k === "admin" ? null : k;
                 }
             }
             if (clsResource) noteResource(clsResource, file);
             if (clsPerm) noteResource(clsPerm.split(":").slice(0, 2).join(":"), file);
 
-            let http = null, perm = null, kind = null;
+            // kind 初始为 undefined = 没声明(继承类级)。初始成 null 会与"显式要查码"混淆
+            let http = null, perm = null, kind = undefined;
             for (const l of lines) {
                 const s = l.trim();
                 let m;
@@ -124,21 +125,24 @@ function scanCode() {
                 // 一个"资源:write",逼着目录里多出一个没人真正要求的动作
                 if (l.startsWith(" ")) {
                     const k = AUTH.kindOf(s);
-                    if (k) kind = k;
+                    // 三态:undefined=没声明(继承类级)、"admin"=显式要查码(压过类级)、
+                    // 其他=归那一类。混成两态会让方法级的 @AdminAuth 顶不回类级的放行标记
+                    if (k !== undefined) kind = k === "admin" ? null : k;
                 }
 
                 const isMethodSig =
                     http && s && !s.startsWith("@") && !s.startsWith("//") &&
                     !s.startsWith("*") && !s.startsWith("/*") && s.includes("(");
                 if (isMethodSig) {
-                    if (!(kind || clsKind)) {
+                    const effective = kind !== undefined ? kind : clsKind;
+                    if (!effective) {
                         if (perm) noteAction(perm, "explicit", file);
                         else if (clsPerm) noteAction(clsPerm, "explicit", file);
                         else if (clsResource) {
                             noteAction(`${clsResource}:${http === "GET" ? "read" : "write"}`, "derived", file);
                         }
                     }
-                    http = null; perm = null; kind = null;
+                    http = null; perm = null; kind = undefined;
                 }
             }
         }

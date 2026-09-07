@@ -62,6 +62,49 @@ function judge(codes) {
 // ── 取数：两种来源，同一套判定 ────────────────────────────────────
 
 /** @returns {Map<string, {account: string, type: number, codes: string[], roles: string[]}>} */
+/**
+ * 连库跑一条只读 SQL，返回按 tab 切好的行。
+ *
+ * 抽出来是因为这个脚本要看**三套授权机制**，不只角色权限码：见文件末尾
+ * `reportOtherMechanisms`。三处各写一遍 docker exec，早晚有一处忘了
+ * `--default-character-set=utf8mb4`，中文变 `???`。
+ */
+function dbQuery(sql) {
+    const envPath = join(ROOT, "packages/optimus-api/.env");
+    if (!existsSync(envPath)) {
+        console.error(`没找到 ${envPath}。若只想离线看种子数据，用 --from-sql <文件>`);
+        process.exit(2);
+    }
+    const env = Object.fromEntries(
+        readFileSync(envPath, "utf8")
+            .split("\n")
+            .filter((l) => l.includes("=") && !l.trimStart().startsWith("#"))
+            .map((l) => {
+                const i = l.indexOf("=");
+                return [l.slice(0, i).trim(), l.slice(i + 1).trim()];
+            }),
+    );
+    const CONTAINER = process.env.DB_CONTAINER || "morphixai-cms-db-1";
+    try {
+        return execFileSync(
+            "docker",
+            // --default-character-set=utf8mb4 是必需的：不传的话中文（角色名、集合名）
+            // 在管道里变成 `???`，而那正是这份报告里人唯一认得的东西
+            ["exec", "-i", "-e", `MYSQL_PWD=${env.DATABASE_PASSWORD || ""}`, CONTAINER,
+             "mysql", "-u" + (env.DATABASE_USERNAME || "root"),
+             "--default-character-set=utf8mb4", "-N", "-B", env.DATABASE_NAME || "optimus"],
+            { input: sql, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
+        )
+            .split("\n")
+            .filter(Boolean)
+            .map((l) => l.split("\t"));
+    } catch (e) {
+        console.error("查库失败：", (e.stderr || e.message).toString().trim());
+        console.error("（数据库没起时用 --from-sql 只能看种子，看不到实例的真实授权）");
+        process.exit(1);
+    }
+}
+
 function fromDatabase() {
     const envPath = join(ROOT, "packages/optimus-api/.env");
     if (!existsSync(envPath)) {
@@ -97,26 +140,10 @@ LEFT JOIN op_sys_role r       ON r.id = ur.role_id
 LEFT JOIN op_sys_role_menu rm ON rm.role_id = r.id
 WHERE u.type <> 0;
 `;
-    let out;
-    try {
-        out = execFileSync(
-            "docker",
-            // --default-character-set=utf8mb4 是必需的：不传的话角色名（中文）
-            // 在管道里变成 `???`，而角色名正是这份报告里人唯一认得的东西
-            ["exec", "-i", "-e", `MYSQL_PWD=${env.DATABASE_PASSWORD || ""}`, CONTAINER,
-             "mysql", "-u" + (env.DATABASE_USERNAME || "root"),
-             "--default-character-set=utf8mb4", "-N", "-B", env.DATABASE_NAME || "optimus"],
-            { input: sql, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
-        );
-    } catch (e) {
-        console.error("查库失败：", (e.stderr || e.message).toString().trim());
-        console.error("（数据库没起时用 --from-sql 只能看种子，看不到实例的真实授权）");
-        process.exit(1);
-    }
+    const rows = dbQuery(sql);
 
     const users = new Map();
-    for (const line of out.split("\n").filter(Boolean)) {
-        const [id, account, type, isDeleted, roleName, code] = line.split("\t");
+    for (const [id, account, type, isDeleted, roleName, code] of rows) {
         if (!users.has(id)) {
             users.set(id, {
                 account,
@@ -232,12 +259,57 @@ if (latent.length) {
     console.log("要么把它从高权角色里移出去，要么真删。留着它等于留一把备用钥匙。\n");
 }
 
+/**
+ * 另外两套授权机制。
+ *
+ * 三段码不是这个系统里唯一的授权机制——review 时才发现还有两套，
+ * 它们既不在权限模型里、也不在可达性基线里、也不进操作日志：
+ *
+ *   1. **字典集合的 accessType**（`op_sys_dictionary_collection`）
+ *      `public-dictionary.controller` 挂 `@AnonymousAuth`，门禁下移到
+ *      `dictionary.service.checkWriteAccess()`——而那个函数**只看集合的
+ *      accessType，完全不看调用者是谁**。所以标成 `public_write` 的集合，
+ *      公网上任何人都能写。这是有意设计（C 端报名表单就靠它），
+ *      但"哪些集合开着"必须有人定期看一眼
+ *
+ *   2. **逐文档 ACL**（`op_sys_document_perm{user_id, role_id, document_id}`）
+ *      按单篇文档授权给人或角色，粒度比三段码细，与三段码并行存在。
+ *      基线看不见它：同一个 `platform:document:read` 端点对不同文档给出
+ *      不同结果，而基线只比"端点集合"
+ *
+ * 报出来不代表有问题，是**别让它们继续隐形**。真正的收敛（要不要纳入统一模型）
+ * 是产品决定，不是这个脚本能做的。
+ */
+function reportOtherMechanisms() {
+    console.log("\n" + "─".repeat(60));
+    console.log("另外两套授权机制（不在三段码模型内，一并列出）\n");
+
+    const cols = dbQuery(
+        "SELECT name, access_type FROM op_sys_dictionary_collection ORDER BY access_type, name;",
+    );
+    const open = cols.filter(([, t]) => t === "public_write");
+    console.log(`1. 字典集合 ${cols.length} 个，其中 **${open.length} 个 public_write**`);
+    console.log("   public_write = 不带任何凭据即可写入（checkWriteAccess 不看调用者身份）");
+    for (const [name, t] of cols) {
+        console.log(`   ${t === "public_write" ? "⚠" : " "} ${name.padEnd(26)} ${t}`);
+    }
+
+    const docs = dbQuery(`
+SELECT COUNT(*), COUNT(DISTINCT document_id), COUNT(DISTINCT user_id), COUNT(DISTINCT role_id)
+FROM op_sys_document_perm;`);
+    const [total, byDoc, byUser, byRole] = (docs[0] || ["0", "0", "0", "0"]).map(Number);
+    console.log(`\n2. 逐文档 ACL ${total} 条：覆盖 ${byDoc} 篇文档，涉及 ${byUser} 个用户 / ${byRole} 个角色`);
+    console.log("   同一个端点对不同文档给出不同结果——可达性基线看不见这一层");
+}
+
 if (!active.length && !latent.length) {
     console.log("\n没有等价超管的持有组合。");
+    reportOtherMechanisms();
     process.exit(0);
 }
 
 console.log("这不是新出现的问题——第四层只管新的授予，不回收既有授权。");
 console.log("请超管逐个裁决：是收回这些码，还是把该账号改成正式超管（type=0）。");
+reportOtherMechanisms();
 // 退出码 0：这是盘点，不是检查。让它非零会诱使人把它接进 CI，
 // 而 CI 里没有实例数据，只会得到一个永远绿的摆设

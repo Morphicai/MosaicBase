@@ -72,7 +72,7 @@ function scanController(file, pkg) {
         // 类级装饰器在列 0，所以直接把整行喂进去（未 trim 即代表未缩进）
         if (l === l.trimStart()) {
             const k = AUTH.kindOf(l);
-            if (k) clsKind = k;
+            if (k !== undefined) clsKind = k === "admin" ? null : k;
         }
         const c = /^@Controller\(\s*"?([^")]*)/.exec(l);
         if (c) base = c[1].replace(/"/g, "").trim();
@@ -80,7 +80,9 @@ function scanController(file, pkg) {
 
     let http = null;
     let perm = null;
-    let kind = null;
+    // undefined = 这个方法没声明认证模式(继承类级)。**不能初始化成 null**——
+    // null 的语义是"显式声明要查码"，两者混淆会让类级的放行标记压不下去
+    let kind = undefined;
     for (const l of lines) {
         const s = l.trim();
         const h = /^@(Get|Post|Put|Patch|Delete)\(\s*"?([^")]*)/.exec(s);
@@ -95,7 +97,9 @@ function scanController(file, pkg) {
         if (p && l.startsWith(" ")) perm = p[1];
         if (l.startsWith(" ")) {
             const k = AUTH.kindOf(s);
-            if (k) kind = k;
+            // 三态：undefined=没声明(继承类级)，"admin"=显式要查码(压过类级)，
+            // 其他=归那一类。混成两态会让方法级的 @AdminAuth 顶不回类级的 @AnonymousAuth
+            if (k !== undefined) kind = k === "admin" ? null : k;
         }
         // @RequireSuperAdmin 必须单独成一类,**不能落进 unmarked**。
         // 守卫里它在码校验之前就判完:非 type=0 直接 403,持什么码都没用。
@@ -119,16 +123,26 @@ function scanController(file, pkg) {
             const derived = clsResource
                 ? `${clsResource}:${http[0] === "GET" ? "read" : "write"}`
                 : null;
-            const code = kind ? null : (perm || clsPerm || derived);
+            // **类级放行标记必须抑制码**。少了 clsKind 这一项就是个真洞:
+            // 整个 controller 挂 @AnonymousAuth 后已经人人可进,而基线仍按
+            // 类级 @PermResource 把它算成"只有持某码的角色能进"。
+            // 反向验证过:漏掉时"给 role.controller 加类级 @AnonymousAuth"这个
+            // 改动在基线上一条差异都不产生
+            const effective = kind !== undefined ? kind : clsKind;
+            const code = effective ? null : (perm || clsPerm || derived);
             rows.push({
                 pkg,
-                endpoint: `${http[0]} /${[base, http[1]].filter(Boolean).join("/").replace(/\/+/g, "/").replace(/^\//, "")}`,
+                // **端点标识必须带包名。** 各服务都暴露 `/health` 与 `/metrics-lite`,
+                // 不带包名时 optimus-api 与 partner-service 的这两条撞成同一个字符串,
+                // 而 `--check` 是按集合比的——撞名即静默合并。今天只影响两个探活接口,
+                // 但两个服务哪天出现同路径不同码的管理端点,改动一边就会被掩盖。
+                endpoint: `${pkg} ${http[0]} /${[base, http[1]].filter(Boolean).join("/").replace(/\/+/g, "/").replace(/^\//, "")}`,
                 code: code || null,
-                kind: code ? "admin" : (kind || clsKind || "unmarked"),
+                kind: code ? "admin" : (effective || "unmarked"),
             });
             http = null;
             perm = null;
-            kind = null;
+            kind = undefined;
         }
     }
     return rows;
@@ -197,6 +211,36 @@ function covers(granted, required) {
     return g.length === r.length;
 }
 
+/**
+ * 非角色主体的通道。**这四类不消费权限码**，所以它们不在"角色 × 码"的模型里——
+ * 但它们照样是"谁能碰到什么"，必须一起钉住。
+ *
+ * 加这几条之前有个洞：`--check` 只比 `access`，而 `access` 里只有角色。
+ * 于是**新增一个匿名端点不会让基线变红**（`counts.total` 会变，但 counts 不参与比对）。
+ * 把一个接口改成公开，是最需要有人看一眼的那种改动，却恰好是唯一不报警的。
+ *
+ * 顺带修掉一处口径误导：以前输出「普通用户 可访问 0」，读起来像"陌生人碰不到东西"。
+ * 那个 0 说的是"按权限码可达 0"。实测不带任何 token 就能拿到 200 的有一批
+ * （`/api/public/api-routes`、`/api/environment`、`POST /api/auth/introspect` …）。
+ * 现在匿名单独成一条，数字直接摆出来。
+ */
+const NON_ROLE_LANES = [
+    ["匿名:无凭据", "anon"],
+    ["客户端用户:C端 token", "client"],
+    ["服务身份:service token", "service"],
+    ["超管专属:type=0", "superadmin"],
+];
+
+/** 分组打印。角色按码可达，非角色按主体类型——两者口径不同,混在一起印会被误读 */
+function printAccess(snap) {
+    const laneNames = new Set(NON_ROLE_LANES.map(([lane]) => lane));
+    const roles = Object.keys(snap.access).filter((k) => !laneNames.has(k));
+    console.log("  按权限码可达（角色）:");
+    for (const r of roles) console.log(`    ${r.padEnd(14)} ${snap.access[r].length}`);
+    console.log("  不消费权限码（另一类主体）:");
+    for (const [lane] of NON_ROLE_LANES) console.log(`    ${lane.padEnd(22)} ${snap.access[lane].length}`);
+}
+
 function snapshot() {
     const endpoints = scanEndpoints();
     const admin = endpoints.filter((e) => e.kind === "admin");
@@ -209,6 +253,37 @@ function snapshot() {
             .filter((e) => held.some((h) => covers(h, e.code)))
             .map((e) => e.endpoint)
             .sort();
+    }
+    for (const [lane, kind] of NON_ROLE_LANES) {
+        access[lane] = endpoints
+            .filter((e) => e.kind === kind)
+            .map((e) => e.endpoint)
+            .sort();
+    }
+
+    // 标识必须唯一。撞名会在按集合比对时静默合并,基线就不再是逐条一致
+    const dup = Object.entries(
+        endpoints.reduce((m, e) => ((m[e.endpoint] = (m[e.endpoint] || 0) + 1), m), {}),
+    ).filter(([, n]) => n > 1);
+    if (dup.length) {
+        throw new Error(
+            `端点标识撞名 ${dup.length} 处，基线会把它们合并成一条：\n` +
+                dup.map(([k, n]) => `  ${k} ×${n}`).join("\n"),
+        );
+    }
+
+    // 每个端点必须恰好落进一类。不成立说明分类漏了一种 kind——
+    // 那正是漏认 @RequireSuperAdmin / @AnonymousAuth 时的现象（端点掉进
+    // 一个没人比对的桶里），所以这里直接拦住，不靠人去看数字对不对。
+    const laneTotal = admin.length + NON_ROLE_LANES.reduce((n, [lane]) => n + access[lane].length, 0);
+    if (laneTotal !== endpoints.length) {
+        const seen = new Set(["admin", ...NON_ROLE_LANES.map(([, k]) => k)]);
+        const strays = [...new Set(endpoints.filter((e) => !seen.has(e.kind)).map((e) => e.kind))];
+        throw new Error(
+            `端点分类不完整：${endpoints.length} 个端点只归类了 ${laneTotal} 个。\n` +
+                `未纳入任何通道的 kind：${strays.join(", ") || "(无，说明有端点被重复计数)"}\n` +
+                `请在 NON_ROLE_LANES 里给它一条通道，否则这些端点永远不会被基线比对。`,
+        );
     }
 
     return {
@@ -231,9 +306,7 @@ if (arg === "--write") {
     writeFileSync(BASELINE, JSON.stringify(snap, null, 2) + "\n");
     console.log(`基线已写入 ${BASELINE.replace(ROOT + "/", "")}`);
     console.log(`  管理端端点 ${snap.counts.admin} / 码 ${snap.counts.codes}`);
-    for (const [role, eps] of Object.entries(snap.access)) {
-        console.log(`  ${role.padEnd(14)} 可访问 ${eps.length}`);
-    }
+    printAccess(snap);
 } else if (arg === "--check") {
     if (!existsSync(BASELINE)) {
         console.error("没有基线文件，先跑 --write");
@@ -259,7 +332,5 @@ if (arg === "--write") {
     process.exit(bad ? 1 : 0);
 } else {
     console.log(`端点 ${snap.counts.total}（管理端 ${snap.counts.admin}，${snap.counts.codes} 个码）`);
-    for (const [role, eps] of Object.entries(snap.access)) {
-        console.log(`  ${role.padEnd(14)} 可访问 ${eps.length}`);
-    }
+    printAccess(snap);
 }

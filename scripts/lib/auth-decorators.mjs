@@ -46,9 +46,11 @@ const FIXED = {
 
 /** AuthMode 的每个取值归到哪一类。加新模式必须同步加这里，否则抛错 */
 const MODE_KIND = {
-    // 管理员模式是默认模式，它**不是**一个 kind：挂了它仍要继续解析
-    // @Perm / @PermResource 才知道要哪个码。返回 null 表示"不改变分类"
-    ADMIN: null,
+    // 管理员模式要消费权限码，所以它归 "admin"——注意这**不是**"不改变分类"。
+    // 它是一个显式声明：`@AdminAuth` 挂在方法上要能把类级的 @AnonymousAuth
+    // 顶回来（守卫的 getAllAndOverride 就是方法优先）。所以调用方拿到 "admin"
+    // 时要把 kind 归零、继续解析 @Perm/@PermResource，而不是当成没看见
+    ADMIN: "admin",
     CLIENT_USER: "client",
     ANONYMOUS: "anon",
     // 服务身份**不等于**匿名：认不出服务就 401（实测 `GET /service/user-profile/basic/1`
@@ -87,9 +89,12 @@ function readAuthModeDecorators(apiSrc) {
  * 建一个分类器。
  *
  * @param {string} apiSrc optimus-api 的 src 目录（模式装饰器的定义处）
- * @returns {{ kindOf: (trimmedLine: string) => string|null|undefined, names: string[] }}
- *   `kindOf` 返回 `string` = 归到这一类；`null` = 认识但不改变分类（如 @AdminAuth）；
- *   `undefined` = 这行不是认证装饰器
+ * @returns {{ kindOf: (trimmedLine: string) => string|undefined, names: string[] }}
+ *   `kindOf` 返回 `"admin"` = 显式声明要消费权限码（调用方应把继承来的 kind 归零）；
+ *   其他字符串 = 归到那一类，不消费码；`undefined` = 这行不是认证装饰器。
+ *
+ *   **三态是必要的**：`undefined`（没声明，继承类级）与 `"admin"`（声明了要查码，
+ *   压过类级）不能混成一个值，否则方法级顶不回类级——而守卫是方法优先。
  */
 export function makeAuthDecoratorClassifier(apiSrc) {
     const table = { ...FIXED, ...readAuthModeDecorators(apiSrc) };
