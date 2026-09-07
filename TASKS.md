@@ -653,9 +653,22 @@ examples/demo-activity 全流程验收过。
   自带尾斜杠。同文件的 `OssImage.tsx:23-26` 有补尾斜杠的归一化，这里没有——
   env 配成 `https://cdn.example.com`（无尾斜杠，正是文档推荐写法）时会拼出
   `https://cdn.example.comimg1.jpg`。两处行为应统一
-- **`orderNum` 是死字段**（同上，整理菜单文档时发现）：`optimus-ui` 的 `routes.js`
-  和 `ConstantSiderMenus.jsx` 里**没有任何 sort**，菜单按数组顺序渲染，
-  `orderNum` 完全不生效。要么实现排序，要么删掉这个字段
+- ~~**`orderNum` 是死字段**（整理菜单文档时发现）：`routes.js` 和
+  `ConstantSiderMenus.jsx` 里没有任何 sort，`orderNum` 完全不生效~~
+  **已修**：拍板保留字段，做法是把当时实际可见的顺序固化进 `orderNum`
+  （每层 10 起、步长 10），再在 `filterMenus` 每层启用稳定排序——视觉零变化，
+  字段从此是权威。动态项统一落在 `DYNAMIC_ORDER_BASE`（10000）之上，
+  「静态在前、动态在后」不再依赖数组拼接顺序。
+  顺带修掉服务条目写死 `50`、动态文档用 `parseInt(doc.id)` 两处。
+  钉桩：`src/constants/routes.order.test.js`（21 条），
+  另在 `validateRouteConfig` 加了重号/越段/漏写自检
+- **CI 不跑 optimus-ui 的测试**（做 orderNum 钉桩时发现）：只有 `perm-codes.yml`
+  和 `sdk-usage.yml` 两条流水线，前者故意只 `pnpm install --filter
+  @optimus/platform-permissions...`（注释：全量 install 纯属浪费），后者是零依赖 diff 检查。
+  于是 optimus-ui 的 13 个 suite / 127 条断言**只在本地跑**——包括菜单顺序钉桩、
+  按钮级权限、`RequirePerm`、`PermissionModal` 锁定这几组防回归的。
+  「写了但从不执行」是这个仓库栽过的坑（`perm-codes.yml` 自己就一次都没跑过），
+  要么加一条前端测试流水线，要么明确承认这些断言只是本地开发辅助
 - **`@optimus/common` 未导出文件评估**：`constants/menus.js`、`utils/permission.js`、
   `utils/images.js`、`utils/transformTree.js`、`hooks/useMount.js` 在 `index.ts` 里的
   导出都是注释掉的，`dist/` 里也没有——包外 import 不到。菜单实际在 optimus-ui 的

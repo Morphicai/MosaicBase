@@ -297,7 +297,7 @@ ai-writing-assist 的代码全部写完（AiService、`POST /api/ai/assist` + �
 - embed 端 React 胶水代码抽进 `@optimus/admin-embed`（已排进 ③）
 
 **可延后**
-antd v4→v5 弃用 API、dashboard 数据源、`orderNum` 死字段（`routes.js` 无 sort，字段不生效）、
+antd v4→v5 弃用 API、dashboard 数据源、
 `@optimus/common` 未导出文件评估、GameWemade 废弃 env 变量、i18n-platform 内部化、
 ComingSoon 文档页、ArticleSDK 双实现合并。
 
@@ -391,7 +391,9 @@ ComingSoon 文档页、ArticleSDK 双实现合并。
    （进页仍会 403），但注册制下顶层永远有 `embedUrl`，会从"碰巧没触发"变成"默认发生"
 2. **`PermissionModal` 只读 `SYSTEM_ROUTES`** —— 动态服务的码授不出去；
    且勾任意静态项保存会**静默清掉**角色已有的动态码
-3. **`orderNum` 是死字段** —— `filterMenus` 完全没有 sort，菜单顺序=数组字面顺序
+3. ~~**`orderNum` 是死字段** —— `filterMenus` 完全没有 sort，菜单顺序=数组字面顺序~~
+   **已修**：顺序固化进 `orderNum` 后启用稳定排序，动态项落 `DYNAMIC_ORDER_BASE`
+   保留段。子应用菜单要按注册表的 `sortOrder`（平台裁决字段）落位，前提就是这个
 4. **`config_center` 是替换不是合并** —— `children: dynamicDocMenus` 直接覆盖，
    谁给它加静态子菜单就会被静默冲掉
 

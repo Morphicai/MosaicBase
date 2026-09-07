@@ -154,7 +154,7 @@ export const SYSTEM_ROUTES = [
     name: '文章管理',
     type: MENU_TYPES.MENU,
     icon: 'FileTextOutlined',
-    orderNum: 32,
+    orderNum: 30,
     parentId: null,
     description: '文章管理系统，包含分类管理和文章管理',
     children: [
@@ -217,7 +217,7 @@ export const SYSTEM_ROUTES = [
         type: MENU_TYPES.MENU,
         path: '/articles/create',
         component: 'ArticleEditor',
-        orderNum: 0,
+        orderNum: 50,
         parentId: null,
         exact: true,
         displayNone: true,
@@ -230,7 +230,7 @@ export const SYSTEM_ROUTES = [
         type: MENU_TYPES.MENU,
         path: '/articles/edit/:id',
         component: 'ArticleEditor',
-        orderNum: 0,
+        orderNum: 60,
         parentId: null,
         exact: true,
         displayNone: true,
@@ -248,7 +248,7 @@ export const SYSTEM_ROUTES = [
     path: '/form',
     component: 'FormManagement',
     icon: 'FormOutlined',
-    orderNum: 44,
+    orderNum: 40,
     parentId: null,
     exact: true,
     description: '动态表单定义与数据收集',
@@ -261,7 +261,7 @@ export const SYSTEM_ROUTES = [
     path: '/data-collections',
     component: 'DataCollectionManagement',
     icon: 'DatabaseOutlined',
-    orderNum: 45,
+    orderNum: 50,
     parentId: null,
     exact: true,
     description: 'entity schema 驱动的数据增删改查(无代码地基)',
@@ -275,7 +275,7 @@ export const SYSTEM_ROUTES = [
     path: '/i18n',
     component: 'I18nManagement',
     icon: 'GlobalOutlined',
-    orderNum: 44,
+    orderNum: 60,
     parentId: null,
     exact: true,
     description: 'namespace/key 维度的多语言文案,支持 AI 补全缺失语言',
@@ -289,7 +289,7 @@ export const SYSTEM_ROUTES = [
     path: '/agent',
     component: 'AgentConsole',
     icon: 'RobotOutlined',
-    orderNum: 43,
+    orderNum: 70,
     parentId: null,
     exact: true,
     description: '给目标,Agent 自主调用平台工具完成任务;基座零业务,工具注册即能力',
@@ -303,7 +303,7 @@ export const SYSTEM_ROUTES = [
     path: '/service-ops',
     component: 'ServiceOps',
     icon: 'CloudServerOutlined',
-    orderNum: 42,
+    orderNum: 80,
     parentId: null,
     exact: true,
     description: '各服务健康与轻量指标,事件流(agent.run.finished 等)',
@@ -317,7 +317,7 @@ export const SYSTEM_ROUTES = [
     type: MENU_TYPES.MENU,
     path: '/embed/:serviceKey',
     component: 'EmbedApp',
-    orderNum: 998,
+    orderNum: 90,
     parentId: null,
     exact: true,
     public: true,
@@ -331,7 +331,7 @@ export const SYSTEM_ROUTES = [
     type: MENU_TYPES.MENU,
     path: '/f/:slug',
     component: 'FormFill',
-    orderNum: 999,
+    orderNum: 100,
     parentId: null,
     exact: true,
     public: true,
@@ -343,7 +343,7 @@ export const SYSTEM_ROUTES = [
     name: '内容管理',
     type: MENU_TYPES.MENU,
     icon: 'FileTextOutlined',
-    orderNum: 30,
+    orderNum: 110,
     parentId: null,
     description: '内容管理中心',
     children: [
@@ -355,7 +355,7 @@ export const SYSTEM_ROUTES = [
         path: '/document',
         component: 'DocumentManagement',
         icon: 'EditOutlined',
-        orderNum: 30,
+        orderNum: 10,
         parentId: 'content_management',
         exact: true,
         description: '文案编辑和管理',
@@ -368,7 +368,7 @@ export const SYSTEM_ROUTES = [
             type: MENU_TYPES.MENU,
             path: '/edit-doc/:id',
             component: 'DocumentEdit',
-            orderNum: 0,
+            orderNum: 10,
             parentId: null,
             exact: true,
             displayNone: true, // 不在菜单中显示，但路由始终存在
@@ -384,7 +384,7 @@ export const SYSTEM_ROUTES = [
         path: '/files',
         component: 'Files',
         icon: 'FolderOutlined',
-        orderNum: 40,
+        orderNum: 20,
         parentId: 'content_management',
         exact: true,
         description: '系统文件管理',
@@ -398,7 +398,7 @@ export const SYSTEM_ROUTES = [
         path: '/document-preview-editor',
         component: 'DocumentPreviewEditor',
         icon: 'GlobalOutlined',
-        orderNum: 50,
+        orderNum: 30,
         parentId: 'content_management',
         exact: true,
         description: '官网编辑器，实时预览和编辑官网页面内容',
@@ -412,7 +412,7 @@ export const SYSTEM_ROUTES = [
         path: '/content/short-link',
         component: 'ContentShortLink',
         icon: 'LinkOutlined',
-        orderNum: 60,
+        orderNum: 40,
         parentId: 'content_management',
         exact: true,
         description: '短链管理，支持多平台配置',
@@ -425,7 +425,7 @@ export const SYSTEM_ROUTES = [
     name: '活动配置中心',
     type: MENU_TYPES.MENU,
     icon: 'GiftOutlined',
-    orderNum: 34,
+    orderNum: 120,
     parentId: null,
     description: '活动配置中心，包含活动管理和奖励发放记录查看',
     children: [
@@ -465,7 +465,7 @@ export const SYSTEM_ROUTES = [
     requires: ['platform:contact:read'],
     type: MENU_TYPES.MENU,
     icon: 'SettingOutlined',
-    orderNum: 35,
+    orderNum: 130,
     parentId: null,
     description: '配置中心，包含动态文档管理',
     // 注意：这个菜单的子项会通过 getMenusFromDocument 动态生成
@@ -478,7 +478,7 @@ export const SYSTEM_ROUTES = [
     name: '业务数据',
     type: MENU_TYPES.MENU,
     icon: 'DatabaseOutlined',
-    orderNum: 36,
+    orderNum: 140,
     parentId: null,
     description: '业务数据管理模块',
     children: [
@@ -490,7 +490,7 @@ export const SYSTEM_ROUTES = [
         path: '/biz/order',
         component: 'OrderManagement',
         icon: 'ShoppingCartOutlined',
-        orderNum: 30,
+        orderNum: 10,
         parentId: 'business_data',
         exact: true,
         description: '订单查看和查询管理',
@@ -503,7 +503,7 @@ export const SYSTEM_ROUTES = [
         path: '/biz/appointment',
         component: 'Appointment',
         icon: 'CalendarOutlined',
-        orderNum: 40,
+        orderNum: 20,
         parentId: 'business_data',
         exact: true,
         description: '预约记录管理，支持查看和导出',
@@ -519,7 +519,7 @@ export const SYSTEM_ROUTES = [
     name: '系统管理',
     type: MENU_TYPES.MENU,
     icon: 'SettingOutlined',
-    orderNum: 37,
+    orderNum: 150,
     parentId: null,
     description: '系统管理模块',
     children: [
@@ -589,7 +589,7 @@ export const SYSTEM_ROUTES = [
     type: MENU_TYPES.MENU,
     path: '/sys/dictionary/:collection',
     component: 'DictionaryDataManagement',
-    orderNum: 0,
+    orderNum: 160,
     parentId: null,
     exact: true,
     displayNone: true,
@@ -604,7 +604,7 @@ export const SYSTEM_ROUTES = [
     path: '/help',
     component: 'HelpPage',
     icon: 'QuestionCircleOutlined',
-    orderNum: 40,
+    orderNum: 170,
     parentId: null,
     exact: true,
     description: '系统使用说明和帮助文档',
@@ -617,7 +617,7 @@ export const SYSTEM_ROUTES = [
     path: '/setup',
     component: 'Setup',
     icon: 'SettingOutlined',
-    orderNum: 998,
+    orderNum: 180,
     parentId: null,
     exact: true,
     public: true, // 标记为公开页面，不需要登录
@@ -635,7 +635,7 @@ export const SYSTEM_ROUTES = [
     type: MENU_TYPES.MENU,
     path: '/sys/profile',
     component: 'UserProfile',
-    orderNum: 0,
+    orderNum: 190,
     parentId: null,
     exact: true,
     displayNone: true,
@@ -870,6 +870,22 @@ export function canAccessRoute(userPermissions = [], route) {
  * 获取动态文档菜单项（仅用于菜单显示，不生成路由）
  * @returns {Promise<Array>} 动态文档菜单项数组
  */
+/**
+ * 动态菜单项的 `orderNum` 保留段起点。
+ *
+ * 静态项按文档顺序编号（每层 10 起、步长 10，顶层到 190），动态项一律落在
+ * 这个段之上，于是「静态在前、动态追加在后」这件事由**字段本身**保证，
+ * 而不再依赖 `getFullMenuConfig` 里的数组拼接顺序。
+ *
+ * 段内用 `BASE + index * 10` 保持接口返回的相对顺序：
+ * - 服务目录条目的顺序是后端 `rows()` 按 `sortOrder ASC, id ASC` 排好的，
+ *   `listEmbedEntries()` 只保序、**不把 sortOrder 带到响应里**，所以前端拿到的
+ *   是"已经排好的数组"，只能保序不能重排
+ * - 动态文档没有稳定顺序（原先拿 `parseInt(doc.id)` 当 orderNum，那是文档主键，
+ *   跟展示顺序无关），保持接口顺序即可
+ */
+const DYNAMIC_ORDER_BASE = 10000;
+
 export async function getDynamicDocumentMenus() {
   try {
     // 检查登录状态，未登录不请求
@@ -891,14 +907,14 @@ export async function getDynamicDocumentMenus() {
 
     return documentList
       .filter(doc => Boolean(doc.description) && doc.showOnMenu) // 只显示有描述且开启菜单显示的文档
-      .map(doc => ({
+      .map((doc, i) => ({
         id: `doc_${doc.id}`,
         name: doc.description,
         requires: ['platform:contact:read'],
         type: MENU_TYPES.MENU,
         path: `/edit-doc/${doc.id}`, // 路径指向固定的动态路由
         icon: 'EditOutlined',
-        orderNum: parseInt(doc.id) || 0,
+        orderNum: DYNAMIC_ORDER_BASE + i * 10,
         parentId: 'config_center',
         description: `编辑文档：${doc.description}`,
         isDynamicMenu: true, // 标记为动态菜单项
@@ -927,8 +943,8 @@ export async function getDynamicServiceMenus() {
   try {
     if (!storage('access-token')) return [];
     const res = await serviceOpsApi.entries();
-    const toMenu = (e, parentId = null) => {
-      const children = (e.children || []).map((c) => toMenu(c, `svc_${e.key}`));
+    const toMenu = (e, i, parentId = null) => {
+      const children = (e.children || []).map((c, ci) => toMenu(c, ci, `svc_${e.key}`));
       return {
         id: `svc_${e.key}`,
         name: e.menuTitle || e.key,
@@ -936,13 +952,15 @@ export async function getDynamicServiceMenus() {
         type: MENU_TYPES.MENU,
         ...(e.embedUrl ? { path: `/embed/${e.key}` } : {}),
         icon: e.menuIcon && Icons[e.menuIcon] ? e.menuIcon : 'AppstoreOutlined',
-        orderNum: 50,
+        // 保序，不重排：后端已按 sortOrder 排好且不把该字段带出来。
+        // 原先这里写死 50，启用排序后所有服务条目会挤到静态项中间
+        orderNum: DYNAMIC_ORDER_BASE + i * 10,
         parentId,
         isDynamicMenu: true,
         ...(children.length ? { children } : {}),
       };
     };
-    return (res?.data || []).map((e) => toMenu(e));
+    return (res?.data || []).map((e, i) => toMenu(e, i));
   } catch (error) {
     // 目录接口打不通只影响动态入口,静态菜单照常
     console.warn('[Routes] 获取服务目录入口失败:', error?.message || error);
@@ -1033,13 +1051,20 @@ export async function getMenuTree(userPermissions = []) {
 
         // 容器没有 path,子项被挡光后留下就是个点不动的空壳
         return menu.path || menu?.children?.length > 0;
-      });
+      })
+      // 每层按 orderNum 升序。**必须是稳定排序**(ES2019 起 Array#sort 保证):
+      // 同值时保持数组顺序,否则服务目录条目之间的相对顺序会乱——它们的顺序是
+      // 后端排好的,前端只能保序
+      //
+      // 这个 sort 在今天是**恒等变换**:静态项的 orderNum 已按文档顺序重编号
+      // (每层 10 起、步长 10),动态项在 DYNAMIC_ORDER_BASE 之上。加它的意义是
+      // 让 `orderNum` 从此真的生效——此前这个字段被 19 个顶层节点认真填着,
+      // 但整条渲染链上没有任何 sort,改它不会有任何反应
+      .sort((a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0));
   }
 
   return filterMenus(fullMenus);
 }
-
-// 按钮权限相关函数已移除 - 不再支持按钮级别权限控制
 
 /**
  * 生成CASL权限规则（简化版本）
@@ -1121,6 +1146,40 @@ export function validateRouteConfig() {
       }
     }
   });
+
+  // orderNum 自检。这个字段曾经烂掉过一次——19 个顶层节点认真填着值,但渲染链上
+  // 没有任何 sort,于是值可以随手写(出现过两个 44、两个 998、两个 0)也没人发现。
+  // 现在它是权威字段,下面两条守住它别再退化:
+  //
+  // ① **同层重号**只是"由数组顺序兜着"的隐性歧义(稳定排序),不算错,所以记 warning。
+  //    但同层重号的两项之间没法插东西,是编号该重排的信号
+  // ② **静态项越过保留段**会破坏"静态在前、动态在后":动态项一律在
+  //    DYNAMIC_ORDER_BASE 之上,静态项跨过去就会被服务菜单夹在中间。这条记 error
+  const checkOrder = (nodes, scope) => {
+    const seen = new Map();
+    nodes.forEach(n => {
+      if (typeof n.orderNum !== 'number') {
+        warnings.push(`路由 ${n.id} 没有 orderNum,排序时按 0 处理(会排到同层最前)`);
+        return;
+      }
+      if (n.orderNum >= DYNAMIC_ORDER_BASE) {
+        errors.push(
+          `路由 ${n.id} 的 orderNum(${n.orderNum}) 进了动态项保留段(>=${DYNAMIC_ORDER_BASE}),` +
+            `会与服务目录/动态文档菜单交错`
+        );
+      }
+      if (seen.has(n.orderNum)) {
+        warnings.push(
+          `${scope} 下 ${seen.get(n.orderNum)} 与 ${n.id} 的 orderNum 都是 ${n.orderNum},` +
+            `相对顺序只由数组顺序决定`
+        );
+      } else {
+        seen.set(n.orderNum, n.id);
+      }
+      if (n.children?.length) checkOrder(n.children, n.id);
+    });
+  };
+  checkOrder(SYSTEM_ROUTES, '顶层');
 
   return {
     isValid: errors.length === 0,

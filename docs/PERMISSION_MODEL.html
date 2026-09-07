@@ -648,20 +648,30 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
 </tbody>
 </table>
 
-<div class="note w">
-  <span class="lbl"><code>orderNum</code> 这条的记法是错的</span>
-  <p>它写着「待修」，暗示修法是<b>让 <code>orderNum</code> 生效</b>。实测按它排序会
-  <b>重排 19 个顶层菜单里的 18 个</b>，而且结果更差：<code>orderNum: 0</code> 的
-  「字典数据管理」「个人中心」会跳到「工作台」前面，另有两项都是 <code>44</code>
-  （并列顺序随机）。</p>
-  <p>原因是这些值属于<b>菜单还存在数据库里那个时代</b>（<code>MenuManagement.jsx</code>
-  至今还有 <code>orderNum</code> 列，那是另一套系统）。菜单搬进
+<div class="note g">
+  <span class="lbl"><code>orderNum</code> 已定案：保留字段，并让它真的生效</span>
+  <p>原先记成「死字段待修」，暗示修法是<b>让它生效</b>。但直接按当时的值排序会
+  <b>把可见顶层菜单大幅重排</b>且结果更差：内容管理从第 9 位跳到第 3 位，
+  服务状态从第 8 位掉到第 10 位，表单管理与多语言管理都是 <code>44</code>（并列）。
+  原因是这些值属于<b>菜单还存在数据库里那个时代</b>（<code>MenuManagement.jsx</code>
+  至今还有 <code>orderNum</code> 列——那是另一套系统，而且已经不可达）。菜单搬进
   <code>SYSTEM_ROUTES</code> 常量之后，真正被维护的是<b>数组顺序</b>，
   <code>orderNum</code> 从此没人更新。</p>
-  <p>所以真实选项是两个，都不是「修 bug」：<b>(a)</b> 删掉这个死字段，
-  承认数组顺序即事实（顺手消掉「改了 orderNum 却没反应」这个陷阱）；
-  <b>(b)</b> 重新排定 19 个值再启用排序——那是<b>菜单顺序的产品决定</b>，不是技术决定。
-  <b>等拍板，不擅自选。</b></p>
+  <p>拍板结果是<b>保留</b>。而「重要」与「改了没反应」并存是最坏的状态，
+  所以做法不是二选一，而是先消掉冲突：<b>把当时实际可见的顺序固化进
+  <code>orderNum</code>（每层从 10 起、步长 10），再在 <code>filterMenus</code>
+  的每一层启用稳定排序</b>。视觉零变化，字段从此是权威。</p>
+  <p>顺带修掉两处因「反正不生效」而随手写的值：服务目录条目写死 <code>50</code>、
+  动态文档拿 <code>parseInt(doc.id)</code>（文档主键，与展示顺序无关）——
+  这两处一旦启用排序就会把动态项插进静态项中间。现在动态项统一落在
+  <code>DYNAMIC_ORDER_BASE</code>（10000）之上，于是「静态在前、动态在后」
+  由字段本身保证，不再依赖数组拼接顺序。</p>
+  <p>这不是外观整理。服务注册表的 <code>sortOrder</code> 是
+  <b>平台裁决字段</b>（子应用自称一律忽略），子应用菜单要能按平台编排的顺序落位，
+  前提就是渲染层真的读顺序字段。钉桩见
+  <code>packages/optimus-ui/src/constants/routes.order.test.js</code>：
+  第一组钉「顺序没变」，第二组钉「改 <code>orderNum</code> 能改顺序」——
+  只有后者在删掉 <code>.sort()</code> 时会红。</p>
 </div>
 
 <div class="note d">
@@ -719,7 +729,7 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
 <tr><td>层级写死只看两层 <span class="s s-bug">缺陷</span></td><td><code>hasChildPermission</code> 手工展开 child / grandChild，<strong>第三层的权限根本不看</strong></td><td><span class="s s-now">已修</span></td></tr>
 <tr><td><code>PermissionModal</code> 只读 <code>SYSTEM_ROUTES</code> <span class="s s-bug">缺陷</span></td><td>① 动态注册的码授不出去；② 勾任意静态项保存会<strong>静默清掉</strong>角色已有的动态码</td><td><span class="s s-now">已修</span> 改为勾接口码 + 反查页面</td></tr>
 <tr><td><code>FormManagement</code> 漏配种子 <span class="s s-bug">缺陷</span></td><td>只在 dev 库手工插过、从未进种子文件，<strong>全新安装的管理员进不去表单管理</strong></td><td><span class="s s-now">已修</span></td></tr>
-<tr><td><code>orderNum</code> 是死字段 <span class="s s-bug">缺陷</span></td><td><code>filterMenus</code> 完全没有 sort，菜单顺序 = 数组字面顺序</td><td><span class="s s-plan">这条记法不对</span> 见下</td></tr>
+<tr><td><code>orderNum</code> 曾是死字段 <span class="s s-bug">缺陷</span></td><td><code>filterMenus</code> 完全没有 sort，菜单顺序 = 数组字面顺序</td><td><span class="s s-now">已修</span> 固化顺序后启用排序，见下</td></tr>
 <tr><td><code>config_center</code> 替换而非合并 <span class="s s-bug">缺陷</span></td><td><code>children: dynamicDocMenus</code> 直接覆盖，谁给它加静态子菜单会被静默冲掉</td><td><span class="s s-now">已修</span> 改为合并 + 3 条断言</td></tr>
 </tbody>
 </table>
