@@ -108,11 +108,30 @@ function isAllowed(lines, index) {
     return ALLOW_MARK.test(lines[index] ?? "") || ALLOW_MARK.test(lines[index - 1] ?? "");
 }
 
+/**
+ * 整行都是注释吗。
+ *
+ * **注释里的路径不是违规**——它是文档。第一次在 PR 上跑这条检查就红在这里：
+ * 两处命中都是注释里在讲"哪些端点不带 token 也能访问"，不是裸调用。
+ *
+ * 拿 `sdk-usage-allow` 去豁免是错的:那个标记的语义是"确有必要绕过",
+ * 而这里根本没有绕过。留一个假的豁免标记,下一个人读到会以为这里真在绕 SDK。
+ *
+ * 只判行首,不做 AST——与本文件的既有取向一致。判据是**整行是注释**:
+ * `const u = "/auth/introspect"; // 说明` 这种行首不是注释,照样会被抓,
+ * 而那正是要抓的形态。反过来也没有绕过空间:JS 里以 `*` 开头的行不可能是可执行调用。
+ */
+function isCommentLine(text) {
+    const t = (text ?? "").trimStart();
+    return t.startsWith("//") || t.startsWith("*") || t.startsWith("/*");
+}
+
 function findings(path, lines, lineNumbers) {
     const hits = [];
     for (const lineNo of lineNumbers) {
         const text = lines[lineNo - 1];
         if (text === undefined) continue;
+        if (isCommentLine(text)) continue;
         for (const rule of RULES) {
             if (!rule.pattern.test(text)) continue;
             if (isAllowed(lines, lineNo - 1)) continue;
