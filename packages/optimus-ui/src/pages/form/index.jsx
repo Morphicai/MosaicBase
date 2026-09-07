@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Button, Card, Col, Drawer, Input, Modal, Popconfirm, Row, Space, Switch, Table, Tag, Typography, message,
+  Button, Card, Col, Drawer, Input, Modal, Row, Space, Switch, Table, Tag, Typography, message,
 } from 'antd';
 import { PlusOutlined, RobotOutlined, LinkOutlined } from '@ant-design/icons';
 import { formApi } from '../../apis/form';
 import SchemaFormRenderer from './components/SchemaFormRenderer';
+import PermButton from '../../shared/components/PermButton';
 
 /**
  * 表单管理：列表 + 编辑器(JSON + 实时预览 + 智能生成) + 数据查看。
@@ -99,18 +100,34 @@ const FormManagement = () => {
       title: '操作', width: 300,
       render: (_, row) => (
         <Space>
-          <Button size="small" onClick={() => openEdit(row)}>编辑</Button>
+          <PermButton
+            code="platform:form:write"
+            what="增删改表单"
+            size="small"
+            onClick={() => openEdit(row)}
+          >
+            编辑
+          </PermButton>
           <Button size="small" onClick={() => openEntries(row)}>数据</Button>
           <Button size="small" icon={<LinkOutlined />} disabled={!row.enabled}
             onClick={() => { navigator.clipboard.writeText(fillUrl(row)); message.success('填报链接已复制'); }}>
             链接
           </Button>
-          <Popconfirm title="删除表单及其全部数据？" onConfirm={async () => {
-            const res = await formApi.remove(row.id);
-            if (res.success) { message.success('已删除'); load(); }
-          }}>
-            <Button size="small" danger>删除</Button>
-          </Popconfirm>
+          <PermButton
+            code="platform:form:write"
+            what="增删改表单"
+            size="small"
+            danger
+            confirm={{
+              title: '删除表单及其全部数据？',
+              onConfirm: async () => {
+                const res = await formApi.remove(row.id);
+                if (res.success) { message.success('已删除'); load(); }
+              },
+            }}
+          >
+            删除
+          </PermButton>
         </Space>
       ),
     },
@@ -119,7 +136,17 @@ const FormManagement = () => {
   return (
     <Card
       title="表单管理"
-      extra={<Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建表单</Button>}
+      extra={
+        <PermButton
+          code="platform:form:write"
+          what="增删改表单"
+          type="primary"
+          icon={<PlusOutlined />}
+          onClick={openCreate}
+        >
+          新建表单
+        </PermButton>
+      }
     >
       <Table rowKey="id" loading={loading} dataSource={list} columns={columns} pagination={false} />
 

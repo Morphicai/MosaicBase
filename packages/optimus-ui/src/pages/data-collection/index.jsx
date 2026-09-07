@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Button, Card, Col, Drawer, Input, Modal, Popconfirm, Row, Select, Space, Table, Tag, Typography, message,
+  Button, Card, Col, Drawer, Input, Modal, Row, Select, Space, Table, Tag, Typography, message,
 } from 'antd';
+import PermButton from '../../shared/components/PermButton';
 import { PlusOutlined, RobotOutlined } from '@ant-design/icons';
 import { dataCollectionApi } from '../../apis/dataCollection';
 import { formApi } from '../../apis/form';
@@ -149,14 +150,30 @@ const DataCollectionManagement = () => {
       title: '操作', width: 240,
       render: (_, row) => (
         <Space>
-          <Button size="small" onClick={() => openEdit(row)}>编辑</Button>
+          <PermButton
+            code="platform:dictionary:write"
+            what="增删改数据集合"
+            size="small"
+            onClick={() => openEdit(row)}
+          >
+            编辑
+          </PermButton>
           <Button size="small" type="primary" ghost onClick={() => openRows(row)}>数据</Button>
-          <Popconfirm title="删除集合？其下数据一并不可访问" onConfirm={async () => {
-            const res = await dataCollectionApi.removeCollection(row.id);
-            if (res.success) { message.success('已删除'); load(); }
-          }}>
-            <Button size="small" danger>删除</Button>
-          </Popconfirm>
+          <PermButton
+            code="platform:dictionary:write"
+            what="增删改数据集合"
+            size="small"
+            danger
+            confirm={{
+              title: '删除集合？其下数据一并不可访问',
+              onConfirm: async () => {
+                const res = await dataCollectionApi.removeCollection(row.id);
+                if (res.success) { message.success('已删除'); load(); }
+              },
+            }}
+          >
+            删除
+          </PermButton>
         </Space>
       ),
     },
@@ -180,13 +197,29 @@ const DataCollectionManagement = () => {
       title: '操作', width: 140, fixed: 'right',
       render: (_, row) => (
         <Space>
-          <Button size="small" onClick={() => setRowEditing(row)}>编辑</Button>
-          <Popconfirm title="删除该行？" onConfirm={async () => {
-            const res = await dataCollectionApi.removeRow(row.id);
-            if (res.success) { message.success('已删除'); loadRows(rowsOf); }
-          }}>
-            <Button size="small" danger>删除</Button>
-          </Popconfirm>
+          <PermButton
+            code="platform:dictionary:write"
+            what="增删改数据集合"
+            size="small"
+            onClick={() => setRowEditing(row)}
+          >
+            编辑
+          </PermButton>
+          <PermButton
+            code="platform:dictionary:write"
+            what="增删改数据集合"
+            size="small"
+            danger
+            confirm={{
+              title: '删除该行？',
+              onConfirm: async () => {
+                const res = await dataCollectionApi.removeRow(row.id);
+                if (res.success) { message.success('已删除'); loadRows(rowsOf); }
+              },
+            }}
+          >
+            删除
+          </PermButton>
         </Space>
       ),
     },
@@ -195,7 +228,17 @@ const DataCollectionManagement = () => {
   return (
     <Card
       title="数据集合"
-      extra={<Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建集合</Button>}
+      extra={
+        <PermButton
+          code="platform:dictionary:write"
+          what="增删改数据集合"
+          type="primary"
+          icon={<PlusOutlined />}
+          onClick={openCreate}
+        >
+          新建集合
+        </PermButton>
+      }
     >
       <Table rowKey="id" loading={loading} dataSource={list} columns={columns} pagination={false} />
 
@@ -251,7 +294,20 @@ const DataCollectionManagement = () => {
         open={!!rowsOf}
         onClose={() => { setRowsOf(null); setRows([]); }}
         width={860}
-        extra={<Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => setRowEditing({})}>新增一行</Button>}
+        extra={
+          // 这个抽屉是从「数据」按钮打开的，而那颗是只读跳转、没有设门——
+          // 所以只读用户能走到这里，这颗必须自己判
+          <PermButton
+            code="platform:dictionary:write"
+            what="增删改数据集合"
+            type="primary"
+            size="small"
+            icon={<PlusOutlined />}
+            onClick={() => setRowEditing({})}
+          >
+            新增一行
+          </PermButton>
+        }
       >
         <Table
           rowKey="id"

@@ -568,8 +568,7 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
   <div class="lane">
     <div class="lab">在做<i>三件</i></div>
     <div class="bd">
-      <div class="node gap"><b>① 角色授权存的是通配 <code>资源:*</code></b><em>现在库里 23 个码全是通配、具体码 0 个。<code>platform:content:*</code> 的含义在判定时才展开，所以"这个角色能做什么"取决于代码里此刻有哪些动作——明天加一个 delete，所有持 <code>:*</code> 的角色自动获得，没人批准过。改成存具体码，界面不变</em></div>
-      <div class="node gap"><b>⑧ 按钮级控制只落了一个页面</b><em>原缺口 ⑧。<code>usePerm(code)</code> 已接上（判定复用 <code>canAny</code>，与后端同一份匹配实现），但只用在角色管理页的四颗按钮上。其余页面按钮照旧全在，点了才被后端拒。<b>这是 UX 缺口不是安全缺口</b>——门一直在后端，铺开只是省用户白点一次</em></div>
+      <div class="node gap"><b>① 角色授权存的是通配 <code>资源:*</code></b><em>实测库里 <b>42 个码全是通配、具体码 0 个</b>（管理员 23 / 运营 19）。<code>platform:content:*</code> 的含义在判定时才展开，所以"这个角色能做什么"取决于代码里此刻有哪些动作——明天加一个 delete，所有持 <code>:*</code> 的角色自动获得，没人批准过。改成存具体码，界面不变</em></div>
       <div class="node gap"><b>② 子应用还不能真正"自己声明"</b><em><code>definePermissions</code> 写好了但生产代码零调用；服务目录没有字段接收上报的清单；授权界面的资源列表是从前端静态菜单推的，读不到子应用的码。所以现在子应用的权限是手写进种子 SQL 的</em></div>
     </div>
   </div>
@@ -624,7 +623,7 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
   <span class="s s-bug">缺陷</span> 的是已验证存在的问题。不要把目标当现状读。</p>
   <p><b>2026-09-06 起</b>：三段码迁移已落地。第 2 节「现状」记的是<b>迁移前</b>的
   事实，保留是因为后面的设计推导全部建立在那些事实上；读的时候注意它描述的是历史，
-  不是今天。数据范围仍未开始；按钮级权限已有可用机制但只铺了角色管理页（见图 6 缺口 ⑧）。</p>
+  不是今天。数据范围仍未开始；按钮级权限已铺到 19 个文件 / 50 颗写按钮（见图 6「已建成」）。</p>
 </div>
 </section>
 
@@ -1104,11 +1103,27 @@ scope（挂在角色上，跟着 introspect 下发），子服务负责<em>翻�
 <h2><span class="n">10</span>按钮与页面内元素</h2>
 <p>三段码让按钮级权限自然回归。但实现方式要和常见中后台框架反着来。</p>
 
-<div class="note w">
+<div class="note g">
   <span class="lbl">落地状态（2026-09-07）</span>
-  <p>机制已接上，<strong>但只用在角色管理页</strong>。本节其余部分是设计意图：
-  <code>op_sys_permission</code> 表与 <code>definePermissions</code> 上报仍是缺口 ①②，
-  所以今天按钮判定读的是登录时下发的那份权限码，不是从库里查的按钮清单。</p>
+  <p><strong>已铺开</strong>：<code>&lt;PermButton code="…"&gt;</code>
+  （<code>packages/optimus-ui/src/shared/components/PermButton.jsx</code>）
+  用在 19 个文件 / 50 颗写按钮上，判定复用 <code>canAny</code>——与后端守卫同一份匹配实现。
+  <strong>新增按钮不要手写 <code>&lt;Button disabled&gt;</code></strong>。</p>
+  <p>组件封装的关键不是 tooltip，而是 <b>antd 的 <code>disabled</code> 按钮不触发
+  <code>onConfirm</code>、但 Popconfirm 仍接管 hover</b>——于是 tooltip 弹不出来，
+  用户看到一颗灰按钮、点不动、也没有任何解释。每颗「删除」都会踩。</p>
+  <p><code>check-perm-codes</code> 有三道相关检查（都在 CI 里）：
+  <b>存在</b>（码引用的动作必须在权限目录里）、<b>对位</b>（码必须与所在页面的资源一致，
+  拦「接反」）、<b>字面量</b>（<code>&lt;PermButton code&gt;</code> 的数量必须与解析出的
+  字面量数量相等——正则不能静默漏）。</p>
+  <p>「存在」这条是必需的，理由不直观：<code>platform:activity:write</code> 三段齐全、
+  命名空间没越界，但目录里活动只有 <code>read</code>。而库里 42 个授权码<b>全是通配</b>，
+  <code>matches('platform:activity:*', 'platform:activity:write')</code> 为真——
+  所以挂在不存在的码上的按钮<b>今天是亮的</b>，等缺口 ① 展开通配后才永久置灰，
+  那时症状离原因隔着一次迁移。</p>
+  <p>本节其余部分仍是设计意图：<code>op_sys_permission</code> 表与
+  <code>definePermissions</code> 上报是缺口 ①②，所以今天按钮判定读的是登录时下发的
+  那份权限码，不是从库里查的按钮清单。</p>
 </div>
 
 <div class="note d">

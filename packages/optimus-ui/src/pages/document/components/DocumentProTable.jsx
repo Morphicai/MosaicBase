@@ -4,6 +4,7 @@ import { Button, Space, Popconfirm, message, Tag } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import DocumentService from '../../../services/DocumentService';
 import DocumentFormModal from './DocumentFormModal';
+import PermButton from '../../../shared/components/PermButton';
 
 /**
  * 文案管理 ProTable 组件
@@ -181,7 +182,9 @@ const DocumentProTable = () => {
       search: false,
       render: (_, record) => (
         <Space size={4}>
-          <Button
+          <PermButton
+            code="platform:document:write"
+            what="增删改文案"
             type="link"
             size="small"
             icon={<EditOutlined />}
@@ -189,23 +192,24 @@ const DocumentProTable = () => {
             style={{ padding: '0 8px' }}
           >
             编辑
-          </Button>
-          <Popconfirm
-            title="确定要删除这条文档吗？"
-            onConfirm={() => handleDelete(record)}
-            okText="确定"
-            cancelText="取消"
+          </PermButton>
+          <PermButton
+            code="platform:document:write"
+            what="增删改文案"
+            type="link"
+            size="small"
+            danger
+            icon={<DeleteOutlined />}
+            style={{ padding: '0 8px' }}
+            confirm={{
+              title: '确定要删除这条文档吗？',
+              onConfirm: () => handleDelete(record),
+              okText: '确定',
+              cancelText: '取消',
+            }}
           >
-            <Button 
-              type="link" 
-              size="small" 
-              danger 
-              icon={<DeleteOutlined />}
-              style={{ padding: '0 8px' }}
-            >
-              删除
-            </Button>
-          </Popconfirm>
+            删除
+          </PermButton>
         </Space>
       ),
     },
@@ -277,14 +281,16 @@ const DocumentProTable = () => {
         dateFormatter="string"
         headerTitle="文案列表"
         toolBarRender={() => [
-          <Button
+          <PermButton
             key="create"
+            code="platform:document:write"
+            what="增删改文案"
             type="primary"
             icon={<PlusOutlined />}
             onClick={handleCreate}
           >
             新增文案
-          </Button>,
+          </PermButton>,
         ]}
         scroll={{ x: 1200 }}
         options={{

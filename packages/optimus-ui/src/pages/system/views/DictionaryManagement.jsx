@@ -10,7 +10,6 @@ import {
     Modal,
     message,
     Tag,
-    Popconfirm,
     InputNumber,
 } from "antd";
 import {
@@ -24,6 +23,7 @@ import { useMount } from "../../../shared/hooks";
 import { useNavigate } from "react-router-dom";
 import dictionaryService from "../../../services/DictionaryService";
 import SchemaEditor from "../../../shared/components/SchemaEditor";
+import PermButton from "../../../shared/components/PermButton";
 
 const { Option } = Select;
 const { TextArea } = Input;
@@ -257,20 +257,33 @@ const DictionaryManagement = () => {
             fixed: "right",
             render: (_, record) => (
                 <Space>
-                    <Button type="link" size="small" icon={<EditOutlined />} onClick={() => handleEdit(record)}>
-                        编辑
-                    </Button>
-                    <Popconfirm
-                        title="确定要删除这个集合吗？"
-                        description="删除集合将同时删除该集合下的所有数据"
-                        onConfirm={() => handleDelete(record.id)}
-                        okText="确定"
-                        cancelText="取消"
+                    <PermButton
+                        code="platform:dictionary:write"
+                        what="增删改字典集合"
+                        type="link"
+                        size="small"
+                        icon={<EditOutlined />}
+                        onClick={() => handleEdit(record)}
                     >
-                        <Button type="link" size="small" danger icon={<DeleteOutlined />}>
-                            删除
-                        </Button>
-                    </Popconfirm>
+                        编辑
+                    </PermButton>
+                    <PermButton
+                        code="platform:dictionary:write"
+                        what="增删改字典集合"
+                        type="link"
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                        confirm={{
+                            title: "确定要删除这个集合吗？",
+                            description: "删除集合将同时删除该集合下的所有数据",
+                            onConfirm: () => handleDelete(record.id),
+                            okText: "确定",
+                            cancelText: "取消",
+                        }}
+                    >
+                        删除
+                    </PermButton>
                 </Space>
             ),
         },
@@ -318,9 +331,15 @@ const DictionaryManagement = () => {
                             <Button icon={<ReloadOutlined />} onClick={handleReset}>
                                 重置
                             </Button>
-                            <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
+                            <PermButton
+                                code="platform:dictionary:write"
+                                what="增删改字典集合"
+                                type="primary"
+                                icon={<PlusOutlined />}
+                                onClick={handleCreate}
+                            >
                                 新建集合
-                            </Button>
+                            </PermButton>
                         </Space>
                     </Form.Item>
                 </Form>

@@ -5,6 +5,7 @@ import {
 import { PlayCircleOutlined, RobotOutlined, ToolOutlined } from '@ant-design/icons';
 import axios from 'axios';
 import storage from '../../shared/utils/storage';
+import PermButton from '../../shared/components/PermButton';
 
 /**
  * 智能助理控制台——agent-service(独立进程 8087,经 /agent-api 同源代理)的前端。
@@ -96,9 +97,17 @@ const AgentConsole = () => {
               value={task}
               onChange={(e) => setTask(e.target.value)}
             />
-            <Button type="primary" icon={<PlayCircleOutlined />} loading={running} onClick={handleRun} style={{ height: 'auto' }}>
+            <PermButton
+              code="platform:agent:write"
+              what="运行智能助理任务"
+              type="primary"
+              icon={<PlayCircleOutlined />}
+              loading={running}
+              onClick={handleRun}
+              style={{ height: 'auto' }}
+            >
               执行
-            </Button>
+            </PermButton>
           </Space.Compact>
 
           {running && (

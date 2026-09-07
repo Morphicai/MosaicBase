@@ -24,6 +24,7 @@ import {
 import fileService from '../../../services/FileService';
 import OssImage from '../../../shared/components/OssImage';
 import { getFullFileUrl } from '../../../shared/utils/fileUtils';
+import PermButton from '../../../shared/components/PermButton';
 
 /**
  * 文件管理页面
@@ -451,13 +452,15 @@ const FilePage = () => {
         )}
         toolBarRender={() => [
           <div key="actions" style={{ display: 'flex', justifyContent: 'flex-end', width: '100%' }}>
-            <Button
+            <PermButton
+              code="platform:file:write"
+              what="上传文件"
               type="primary"
               icon={<PlusOutlined />}
               onClick={() => setUploadModalVisible(true)}
             >
               上传文件
-            </Button>
+            </PermButton>
           </div>,
         ]}
         options={{

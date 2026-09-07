@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Button, Card, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography, message,
+  Button, Card, Input, Modal, Select, Space, Table, Tag, Typography, message,
 } from 'antd';
 import { PlusOutlined, RobotOutlined, SearchOutlined } from '@ant-design/icons';
 import { i18nApi } from '../../apis/i18n';
+import PermButton from '../../shared/components/PermButton';
 
 /**
  * 多语言管理:namespace + key → 各语言文案。
@@ -104,13 +105,29 @@ const I18nManagement = () => {
       title: '操作', width: 130, fixed: 'right',
       render: (_, row) => (
         <Space>
-          <Button size="small" onClick={() => openEdit(row)}>编辑</Button>
-          <Popconfirm title="删除该键？" onConfirm={async () => {
-            const res = await i18nApi.remove(row.id);
-            if (res.success) { message.success('已删除'); load(); loadNamespaces(); }
-          }}>
-            <Button size="small" danger>删</Button>
-          </Popconfirm>
+          <PermButton
+            code="platform:i18n:write"
+            what="增删改多语言文案"
+            size="small"
+            onClick={() => openEdit(row)}
+          >
+            编辑
+          </PermButton>
+          <PermButton
+            code="platform:i18n:write"
+            what="增删改多语言文案"
+            size="small"
+            danger
+            confirm={{
+              title: '删除该键？',
+              onConfirm: async () => {
+                const res = await i18nApi.remove(row.id);
+                if (res.success) { message.success('已删除'); load(); loadNamespaces(); }
+              },
+            }}
+          >
+            删
+          </PermButton>
         </Space>
       ),
     },
@@ -147,10 +164,26 @@ const I18nManagement = () => {
             style={{ width: 200 }} prefix={<SearchOutlined />} placeholder="搜 key 或文案" allowClear
             value={keyword} onChange={(e) => setKeyword(e.target.value)} onPressEnter={() => load(1)}
           />
-          <Button icon={<RobotOutlined />} loading={translating} onClick={handleTranslate} disabled={!ns}>
+          <PermButton
+            code="platform:i18n:write"
+            what="增删改多语言文案"
+            icon={<RobotOutlined />}
+            loading={translating}
+            onClick={handleTranslate}
+            disabled={!ns}
+          >
             AI 补全缺失语言
-          </Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate} disabled={!ns}>新建键</Button>
+          </PermButton>
+          <PermButton
+            code="platform:i18n:write"
+            what="增删改多语言文案"
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={openCreate}
+            disabled={!ns}
+          >
+            新建键
+          </PermButton>
         </Space>
       }
     >

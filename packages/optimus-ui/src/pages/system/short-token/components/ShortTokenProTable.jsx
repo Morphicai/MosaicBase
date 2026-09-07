@@ -5,6 +5,7 @@ import { EditOutlined, DeleteOutlined, CopyOutlined, ReloadOutlined, EyeOutlined
 import dayjs from 'dayjs';
 import ShortLinkService from '../../../../services/ShortLinkService';
 import { useMount } from '../../../../shared/hooks';
+import PermButton from '../../../../shared/components/PermButton';
 
 const { TextArea } = Input;
 
@@ -299,15 +300,19 @@ const ShortTokenProTable = () => {
           >
             详情
           </Button>
-          <Button
+          <PermButton
+            code="platform:short-link:write"
+            what="增删改 ShortToken"
             type="link"
             size="small"
             icon={<EditOutlined />}
             onClick={() => handleOpenModal(record)}
           >
             编辑
-          </Button>
-          <Button
+          </PermButton>
+          <PermButton
+            code="platform:short-link:write"
+            what="增删改 ShortToken"
             type="link"
             size="small"
             danger
@@ -315,7 +320,7 @@ const ShortTokenProTable = () => {
             onClick={() => handleDelete(record)}
           >
             删除
-          </Button>
+          </PermButton>
         </Space>
       ),
     },

@@ -10,7 +10,6 @@ import {
     Modal,
     message,
     Tag,
-    Popconfirm,
     InputNumber,
     Breadcrumb,
 } from "antd";
@@ -27,6 +26,7 @@ import { useMount } from "../../../shared/hooks";
 import { useParams, useNavigate } from "react-router-dom";
 import dictionaryService from "../../../services/DictionaryService";
 import JsonEditorBySchema from "../../../shared/components/JsonEditorBySchema";
+import PermButton from "../../../shared/components/PermButton";
 
 const { Option } = Select;
 const { TextArea } = Input;
@@ -235,19 +235,32 @@ const DictionaryDataManagement = () => {
             fixed: "right",
             render: (_, record) => (
                 <Space>
-                    <Button type="link" size="small" icon={<EditOutlined />} onClick={() => handleEdit(record)}>
-                        编辑
-                    </Button>
-                    <Popconfirm
-                        title="确定要删除这条数据吗？"
-                        onConfirm={() => handleDelete(record.id)}
-                        okText="确定"
-                        cancelText="取消"
+                    <PermButton
+                        code="platform:dictionary:write"
+                        what="增删改字典数据"
+                        type="link"
+                        size="small"
+                        icon={<EditOutlined />}
+                        onClick={() => handleEdit(record)}
                     >
-                        <Button type="link" size="small" danger icon={<DeleteOutlined />}>
-                            删除
-                        </Button>
-                    </Popconfirm>
+                        编辑
+                    </PermButton>
+                    <PermButton
+                        code="platform:dictionary:write"
+                        what="增删改字典数据"
+                        type="link"
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                        confirm={{
+                            title: "确定要删除这条数据吗？",
+                            onConfirm: () => handleDelete(record.id),
+                            okText: "确定",
+                            cancelText: "取消",
+                        }}
+                    >
+                        删除
+                    </PermButton>
                 </Space>
             ),
         },
@@ -335,9 +348,15 @@ const DictionaryDataManagement = () => {
                             <Button icon={<ReloadOutlined />} onClick={handleReset}>
                                 重置
                             </Button>
-                            <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
+                            <PermButton
+                                code="platform:dictionary:write"
+                                what="增删改字典数据"
+                                type="primary"
+                                icon={<PlusOutlined />}
+                                onClick={handleCreate}
+                            >
                                 新建数据
-                            </Button>
+                            </PermButton>
                         </Space>
                     </Form.Item>
                 </Form>

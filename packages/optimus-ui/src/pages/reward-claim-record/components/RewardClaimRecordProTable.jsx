@@ -4,6 +4,7 @@ import { Tag, Button, Popconfirm, message } from 'antd';
 import { DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import RewardClaimRecordService from '../../../services/RewardClaimRecordService';
+import PermButton from '../../../shared/components/PermButton';
 
 /**
  * 状态枚举
@@ -187,22 +188,23 @@ const RewardClaimRecordProTable = () => {
       fixed: 'right',
       hideInSearch: true,
       render: (_, record) => (
-        <Popconfirm
-          title="确认删除"
-          description="确定要删除这条奖励发放记录吗？"
-          onConfirm={() => handleDelete(record)}
-          okText="确定"
-          cancelText="取消"
+        <PermButton
+          code="platform:reward-claim:write"
+          what="删除奖励发放记录"
+          type="link"
+          danger
+          icon={<DeleteOutlined />}
+          size="small"
+          confirm={{
+            title: '确认删除',
+            description: '确定要删除这条奖励发放记录吗？',
+            onConfirm: () => handleDelete(record),
+            okText: '确定',
+            cancelText: '取消',
+          }}
         >
-          <Button
-            type="link"
-            danger
-            icon={<DeleteOutlined />}
-            size="small"
-          >
-            删除
-          </Button>
-        </Popconfirm>
+          删除
+        </PermButton>
       ),
     },
   ];

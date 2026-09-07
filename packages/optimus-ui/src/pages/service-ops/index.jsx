@@ -5,6 +5,7 @@ import {
 } from 'antd';
 import { CloudServerOutlined, PlusOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { serviceOpsApi } from '../../apis/serviceOps';
+import PermButton from '../../shared/components/PermButton';
 
 /**
  * 服务状态面板:目录登记(唯一接入面) + 探测结果(api 侧 15s 一轮,内存态)
@@ -277,9 +278,16 @@ const ServiceOps = () => {
         title="服务登记(目录)"
         size="small"
         extra={
-          <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => setEditing({})}>
+          <PermButton
+            code="platform:service:write"
+            what="登记/下线服务"
+            type="primary"
+            size="small"
+            icon={<PlusOutlined />}
+            onClick={() => setEditing({})}
+          >
             登记服务
-          </Button>
+          </PermButton>
         }
       >
         <Table
@@ -329,13 +337,29 @@ const ServiceOps = () => {
               title: '操作', width: 120,
               render: (_, row) => (
                 <Space>
-                  <Button size="small" onClick={() => setEditing(row)}>编辑</Button>
-                  <Popconfirm title={`下线 ${row.key}?探测/入口/工具一并移除`} onConfirm={async () => {
-                    const res = await serviceOpsApi.remove(row.key);
-                    if (res.success) { message.success('已下线'); load(); }
-                  }}>
-                    <Button size="small" danger>下线</Button>
-                  </Popconfirm>
+                  <PermButton
+                    code="platform:service:write"
+                    what="登记/下线服务"
+                    size="small"
+                    onClick={() => setEditing(row)}
+                  >
+                    编辑
+                  </PermButton>
+                  <PermButton
+                    code="platform:service:write"
+                    what="登记/下线服务"
+                    size="small"
+                    danger
+                    confirm={{
+                      title: `下线 ${row.key}?探测/入口/工具一并移除`,
+                      onConfirm: async () => {
+                        const res = await serviceOpsApi.remove(row.key);
+                        if (res.success) { message.success('已下线'); load(); }
+                      },
+                    }}
+                  >
+                    下线
+                  </PermButton>
                 </Space>
               ),
             },
