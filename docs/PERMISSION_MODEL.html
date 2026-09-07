@@ -178,7 +178,7 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
   <h1>权限模型技术文档</h1>
   <div class="sub">Optimus CMS · 面向多方开发的中台权限设计<br>不需要技术背景的说明见 <code>PERMISSION_GUIDE.html</code></div>
   <div class="meta">
-    <span class="pill">2026-09-06</span>
+    <span class="pill">2026-09-07</span>
     <span class="pill on">目标模型已定稿</span>
     <span class="pill on">一期 核心包 · 已完成</span>
     <span class="pill on">二期 菜单 requires · 已完成</span>
@@ -187,7 +187,7 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
 
   <nav class="toc">
     <b>目录</b>
-    <p class="lead"><a href="#s0">终局架构总览</a><span>—— 五张图看完整套方案，先读这个</span></p>
+    <p class="lead"><a href="#s0">终局架构总览</a><span>—— 六张图看完整套方案，先读这个</span></p>
     <ol>
       <li><a href="#s1">这份文档解决什么</a></li>
       <li><a href="#s2">现状（写在设计之前）</a></li>
@@ -218,7 +218,7 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
   <span class="lbl">这一节怎么读</span>
   <p>这里描述的是<b>终局</b>，包含尚未建成的部分，并且<b>刻意不逐条标注"已实现/未实现"</b>——
   那样读者要一边读一边分辨，反而看不清方案本身。</p>
-  <p>今天离终局差什么，集中写在<b>图 5</b>。第 2 节起是每个决定的推导过程与历史，
+  <p>今天离终局差什么，集中写在<b>图 6</b>。第 2 节起是每个决定的推导过程与历史，
   想知道"为什么这么定"再往下看。</p>
 </div>
 
@@ -382,6 +382,12 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
       <div class="node hi"><b>不许手写 perms.includes(code)</b><em>持有 platform:content:* 时 includes 恒为 false，症状是除超管外全员静默 403</em></div>
     </div>
   </div>
+  <div class="lane">
+    <div class="lab">规则五<i>授权不可回流</i></div>
+    <div class="bd">
+      <div class="node hi"><b>非超管授出去的权力不能绕回自己身上</b><em>见图 5。注意约束的对象是"回流"，不是"授予我没有的权限"——后者恰恰是权限管理员的本职</em></div>
+    </div>
+  </div>
 </div>
 
 <div class="note">
@@ -392,7 +398,86 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
   与"角色持有什么"是两条独立的线。别一并"修"掉。</p>
 </div>
 
-<h3>图 5 · 今天离终局差什么</h3>
+<h3>图 5 · 谁可以授权给谁</h3>
+
+<p>前四条规则管的是"这个码合不合法、谁持有它、给不给放行"。这一条管的是
+<strong>发码的人本身受什么约束</strong>——少了它，一个持有"角色管理"写权限的普通管理员
+一次请求就是超管：</p>
+
+<pre><code>POST /role  { "name": "x", "menuCodes": ["*"] }</code></pre>
+
+<p>四件事凑起来：<code>menuCodes</code> 从不校验；<code>*</code> 是合法授予值且
+<code>matches("*", 任意码)</code> 恒真；创建角色时系统<strong>自动把非超管创建者绑进这个角色</strong>；
+而 <code>optimus-api</code> 一个 <code>@RequireSuperAdmin</code> 端点都没有——所以
+<code>*</code> 与 <code>type=0</code> 在平台侧的可达端点集合<strong>完全相同</strong>。</p>
+
+<div class="note w">
+  <span class="lbl">为什么不是"只能授予自己已有的权限"</span>
+  <p>这是防提权最容易想到的规则，但它会逼出反效果：权限管理员要能配所有资源，
+  就必须先持有所有资源——<strong>为了防提权而造出一个最高权限账号</strong>。</p>
+  <p>真实组织里，「<b>配权限的能力</b>」与「<b>被配的权限</b>」是两个正交维度：
+  IT/安全岗要能给运营配 <code>platform:order:write</code>，同时自己看不到任何订单。
+  这是职责分离，不是权限不足。所以约束的对象是<strong>回流</strong>，不是授予。</p>
+</div>
+
+<p>回流路径穷举之后，四层逐条对应：</p>
+
+<div class="arch">
+  <div class="lane">
+    <div class="lab">层一<i>拦"建角色顺带把自己装进去"</i></div>
+    <div class="bd">
+      <div class="node hi"><b>可见性与成员关系解耦</b><em>角色列表可见范围由 platform:role:read 决定，不再按"你属不属于它"过滤</em></div>
+      <span class="sep">→</span>
+      <div class="node hi"><b>删掉创建时的自动自绑</b><em>那段补丁本来就是为绕开可见性限制而加的，而它自己是提权路径</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">层二<i>把两个能力拆开</i></div>
+    <div class="bd">
+      <div class="node hi"><b>platform:role:write</b><em>角色本体：名称、备注、成员、负责人</em></div>
+      <div class="node hi"><b>platform:permission:write</b><em>只管权限码，独立端点 PUT /role/:id/perms</em></div>
+      <span class="sep">·</span>
+      <div class="node"><b>拆端点，不按字段分叉</b><em>守卫拿不到 body；一个端点也只能对应一个码，可达性基线正是按此建立的</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">层三<i>自我排除（直接回流）</i></div>
+    <div class="bd">
+      <div class="node hi"><b>不能改自己所属角色的权限</b></div>
+      <div class="node hi"><b>不能把自己加入任何角色</b><em>移出无害，加入才有害。两条写入路径都要拦，只拦一条等于没拦</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">层四<i>不可传递（间接回流）</i></div>
+    <div class="bd">
+      <div class="node hi"><b>非超管不得授出 <code>*</code> / <code>ns:*</code></b><em>资源级 <code>ns:res:*</code> 不算——"这个资源整个给他"是真实的授权意图</em></div>
+      <div class="node hi"><b>也不得授出 permission:write / role:write</b><em>否则可以给同事配上"配权限"的能力，再请他来改自己的角色——层三拦不住他</em></div>
+    </div>
+  </div>
+</div>
+
+<p>层三、层四<strong>都不看主体持有什么码</strong>：层三只看"主体与对象的关系"，
+层四只看"被授予的码是什么"。两者都不会随权限模型演化而失效——
+而"只能授予自己已有的"会：今天 <code>platform:content:*</code> 覆盖两个动作，
+明天加一个 delete 它就覆盖三个。</p>
+
+<div class="note">
+  <span class="lbl">约束的是"授予"，不是"持有"</span>
+  <p>三道校验（形态 / 归属 / 不可传递）<strong>只作用于本次新增的码</strong>，既有的原样放行。
+  否则"打开授权界面、不改、直接保存"会失败：某角色若已持有 <code>platform:role:*</code>，
+  非超管连改它一个不相干的资源都做不到。存量里的坏码同理——
+  对它报错会让那个角色<strong>永远存不了</strong>，而清理它的唯一办法恰恰是保存一次去掉它。</p>
+  <p>所以这一层<strong>不回收既有授权</strong>。加锁之前就已经等价超管的账号照样是，
+  而且从此更不显眼——因此有一个盘点命令（<code>pnpm perm:audit</code>）把它们列出来交给超管裁决。
+  跑种子数据的结果：<b>「管理员」角色同时持有 <code>platform:permission:*</code> 与
+  <code>platform:role:*</code>，判为等价超管</b>。</p>
+</div>
+
+<p><strong>必须记住的一条组合</strong>：同时持有 <code>platform:permission:write</code> 与
+<code>platform:role:write</code> ≈ 超管等价（能造高权角色再把自己加进去）。
+层四保证非超管无法把这个组合发出去，但超管手动配是允许的——授权界面会对此给出警告。</p>
+
+<h3>图 6 · 今天离终局差什么</h3>
 
 <div class="arch">
   <div class="lane">
@@ -408,7 +493,6 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
       <div class="node plan"><b>③ 动作只有 read/write</b><em>"能改不能删"表达不出来</em></div>
       <div class="node plan"><b>④ 动作由 HTTP 方法推导</b><em>GET /export/all 被判成 read</em></div>
       <div class="node plan"><b>⑤ 没有数据范围</b><em>"只看自己负责的" 做不到</em></div>
-      <div class="node plan"><b>⑥ 授权变更无审计</b></div>
       <div class="node plan"><b>⑦ 角色是扁平的</b><em>逼近 15 个再做</em></div>
       <div class="node plan"><b>⑧ 无按钮级控制</b><em>UX 问题，门在后端</em></div>
     </div>
@@ -422,6 +506,9 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
       <div class="node hi"><b>四层 CI 检查</b><em>形态 / 归属 / 登记 / 判定</em></div>
       <div class="node hi"><b>可达性基线</b><em>改动前后每个角色可访问端点必须逐条一致</em></div>
       <div class="node hi"><b>读写分档授权界面</b></div>
+      <div class="node hi"><b>授权的授权约束</b><em>见图 5 四层。配权限与改角色已拆成两个能力</em></div>
+      <div class="node hi"><b>授权变更审计</b><em>原缺口 ⑥。操作日志记改前改后的码集合</em></div>
+      <div class="node hi"><b>等价超管盘点</b><em>pnpm perm:audit</em></div>
     </div>
   </div>
 </div>
@@ -1063,7 +1150,7 @@ op_sys_role_menu                     角色↔码 · 已有，语义不变
   下面这张路线图是<b>最初的四期计划</b>。两者粒度不同：计划里的「第二期」在实际交付中
   被拆成了二期与三期。<b>已完成的边界以徽章为准</b>——截至 2026-09-06，
   下面的第一、二期已落地，第三、四期未开始。</p>
-  <p>今天还差什么，看 <a href="#s0">00 · 图 5</a>；八条缺口的完整评估在
+  <p>今天还差什么，看 <a href="#s0">00 · 图 6</a>；八条缺口的完整评估在
   <code>openspec/changes/permission-model-gaps/</code>。</p>
 </div>
 

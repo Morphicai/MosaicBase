@@ -134,7 +134,7 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
   <div class="meta">
     <span class="pill on">已上线</span>
     <span class="pill">面向运营 / 产品 / 客服</span>
-    <span class="pill">最后更新 2026-09-06</span>
+    <span class="pill">最后更新 2026-09-07</span>
   </div>
 </header>
 
@@ -266,6 +266,31 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
 <tr><td><span class="s s-plan">子应用</span></td><td>这是外挂的独立业务模块（如合伙人服务），不是主系统自带的</td><td>正常授权即可</td></tr>
 </tbody>
 </table>
+
+<h3>有几档是灰的，点不了</h3>
+
+<p>如果你不是<strong>超级管理员</strong>，「角色管理」和「权限管理」这两行的
+<strong>读写</strong>档会是灰的。</p>
+
+<p>原因：那两档发出去的是<strong>「配权限」和「改角色」的能力本身</strong>。
+拿到它的人可以自己造一个高权限角色、再把自己加进去——等于绕过你给别人开权限。
+这两把钥匙只有超级管理员能发。</p>
+
+<div class="note g">
+  <span class="lbl">你自己不需要拥有某个权限，也能把它配给别人</span>
+  <p>这是刻意设计的。你可以给运营开「订单 读写」，而<strong>你自己看不到任何订单</strong>——
+  「能配权限」和「有这个权限」是两件事。</p>
+  <p>所以别因为「我自己都没有这个权限，是不是配不了」而来找工程师：配得了。
+  真正配不了的只有上面那两档，界面会直接置灰告诉你。</p>
+</div>
+
+<div class="note w">
+  <span class="lbl">两件你做不到的事（不是 bug）</span>
+  <p><strong>① 不能改自己所在角色的权限。</strong>要调整自己的权限，请找超级管理员。
+  这不是不信任你，是任何人都不该能给自己加权限——超级管理员同样受这套逻辑约束的例外
+  仅因为他本来就有全部权限。</p>
+  <p><strong>② 不能把自己加进某个角色。</strong>把自己<em>移出</em>角色是可以的。</p>
+</div>
 </section>
 
 <!-- ══════════════ 4 ══════════════ -->
@@ -396,6 +421,13 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
   「只读运营」「外包审核员」这类角色根本表达不出来。</div>
 </div></div>
 
+<div class="cap y"><span class="mk">✓</span><div class="tx">
+  <b>做得到：把「配权限」这件事本身交给别人</b>
+  <div>清单里有一行<strong>「权限管理」</strong>（没有对应页面，只管后台接口）。
+  开给某人，他就能替你给其他角色配权限——而且<strong>不需要拥有那些权限</strong>。
+  这一档只有<strong>超级管理员</strong>能开，别人看到的是灰的。</div>
+</div></div>
+
 <div class="cap n"><span class="mk">✕</span><div class="tx">
   <b>做不到：按钮级控制</b>
   <div>不能做到"页面能进，但某个按钮藏起来"。页面进得去，页面上的按钮就都在。
@@ -405,12 +437,6 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
 <div class="cap n"><span class="mk">✕</span><div class="tx">
   <b>做不到：按数据范围</b>
   <div>不能做到"只能看自己负责的那批订单"。有订单钥匙的人看到的是全部订单。</div>
-</div></div>
-
-<div class="cap l"><span class="mk">!</span><div class="tx">
-  <b>有个小缺口：一把钥匙暂时配不了</b>
-  <div><code>platform:permission:*</code>（权限管理本身）因为不直接对应页面，
-  在界面上勾不到。需要给新角色开这把钥匙时请找工程师。其余全部可以自助配置。</div>
 </div></div>
 
 <div class="note w">

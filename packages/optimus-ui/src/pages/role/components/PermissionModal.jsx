@@ -279,7 +279,7 @@ const PermissionModal = ({ open, onCancel, onOk, roleInfo }) => {
                     <div style={{ marginTop: 2, fontSize: 12, opacity: 0.65 }}>
                       {entry.pages.length > 0
                         ? `可进入：${entry.pages.join('、')}`
-                        : '仅接口权限，不解锁页面'}
+                        : entry.note || '仅接口权限，不解锁页面'}
                     </div>
                   </div>
                   <Radio.Group

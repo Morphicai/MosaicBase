@@ -119,7 +119,8 @@
 
 ## 12. 收口
 
-- [ ] 12.1 `PERMISSION_MODEL.html` §00 图 5：把「② 子应用还不能真正自己声明」移出「在做」
+- [ ] 12.1 `PERMISSION_MODEL.html` §00 **图 6**（`permission-delegation` 插了一张图，
+      原图 5 已顺延）：把「② 子应用还不能真正自己声明」移出「在做」
 - [ ] 12.2 `PERMISSION_MODEL.html` §15：第四期「子应用声明 + 自动发现」已被本变更吃掉，更新
 - [ ] 12.3 `PERMISSION_GUIDE.html`（面向运营）：补子应用资源如何出现在授权界面
 - [x] 12.4 ~~回填 OQ3~~ `permission-model-gaps/design.md` 已写明：动作集合来自权限目录，

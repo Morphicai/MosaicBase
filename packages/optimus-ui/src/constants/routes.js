@@ -788,9 +788,27 @@ export function getReactRoutes() {
  *
  * @returns {Promise<Array<{resource: string, pages: string[], dynamic: boolean}>>}
  */
+/**
+ * 不挂任何页面、但必须能被授权的资源。
+ *
+ * 这是上面那句「那些得由调用方补」的落地。它是个**过渡措施**:
+ * 真正的解法是后端按权限目录(`@optimus/platform-permissions` + 子应用 manifest)
+ * 返回汇总清单,见 `openspec/changes/subapp-manifest-registration` 的 9.1。
+ * 那之前,这里少一条就意味着某个资源**在界面上根本配不出来**。
+ *
+ * `platform:permission` 就是活例子:它是「配权限」这个能力本身,
+ * 没有对应页面,于是权限管理员这个角色一度只能靠改库产生。
+ */
+const PAGELESS_RESOURCES = [
+  { resource: 'platform:permission', note: '给角色配置权限（无页面，只管接口）' },
+];
+
 export async function getGrantableCodes() {
   const menus = await getFullMenuConfig();
   const byCode = new Map();
+  for (const r of PAGELESS_RESOURCES) {
+    byCode.set(r.resource, { resource: r.resource, pages: [], dynamic: false, note: r.note });
+  }
 
   const walk = (nodes) => {
     for (const node of nodes || []) {

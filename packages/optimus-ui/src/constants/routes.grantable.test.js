@@ -111,3 +111,13 @@ describe('三档语义', () => {
         }
     });
 });
+
+// 没有页面的资源也必须能授权。少一条就意味着那个资源在界面上**根本配不出来**——
+// `platform:permission`（配权限的能力本身）曾经就是这样，导致权限管理员这个角色
+// 只能靠改库产生
+test('无页面但必须可授权的资源在清单里', async () => {
+    const entry = find(await getGrantableCodes(), 'platform:permission');
+    expect(entry).toBeTruthy();
+    expect(entry.pages).toEqual([]);
+    expect(entry.note).toBeTruthy(); // 没有页面，得靠说明告诉配置的人这是什么
+});
