@@ -248,14 +248,15 @@ getFullMenuConfig()
                                       // 因此不给 path，点它只展开子项
   // 图标名先在 @ant-design/icons 里校验存在，写错了就退回默认图标
   icon: e.menuIcon && Icons[e.menuIcon] ? e.menuIcon : 'AppstoreOutlined',
-  orderNum: 50,
+  orderNum: DYNAMIC_ORDER_BASE + i * 10,   // 保留段，保序不重排（见「排序」一节）
   parentId: null,
   isDynamicMenu: true,
 }
 ```
 
-条目的 `menuTitle` / `menuIcon` / `permCode` / `embedUrl` / `parentKey` 都存在服务注册表
-（`optimus-api` 的 `op_sys_service_registry`），在「服务状态」页里登记和维护，改菜单不用改这份代码。
+条目的 `menuTitle` / `menuIcon` / `permCode` / `embedUrl` / `parentKey` / `sortOrder`
+都存在服务注册表（`optimus-api` 的 `op_sys_service_registry`），在「服务状态」页里登记和维护，
+改菜单不用改这份代码——**包括顺序**：接口按 `sortOrder ASC, id ASC` 排好后返回，前端只保序。
 
 分组的三条行为值得记住（后端 `listEmbedEntries()` 里有对应注释）：
 父节点可以是没有 `embedUrl` 的纯分组条目；父节点被禁用时子节点**提升到顶层**而不是
@@ -313,8 +314,20 @@ getFullMenuConfig()
 3. **路径唯一性**：`path` 不能重复，同样在自检范围内
 4. **组件映射**：`component` 字符串必须在 `COMPONENT_MAP` 里能找到
 5. **图标名称**：`icon` 用 Ant Design 图标名，动态菜单那边会先校验图标是否存在，静态这边不校验，写错就是运行时报错
-6. **排序**：`orderNum` 目前只是声明性字段，`getMenuTree` 里**没有任何 sort**，
-   菜单实际按 `SYSTEM_ROUTES` 的数组顺序渲染（动态服务菜单固定追加在最后）。
-   想调顺序就挪数组位置，改 `orderNum` 不会有效果
+6. **排序**：`orderNum` 是**权威字段**，`getMenuTree` 的 `filterMenus` 在每一层
+   按它升序（稳定排序，同值保持数组顺序）。静态项按文档顺序编号，每层从 10 起、
+   步长 10，留出插入空间——顶层是 10…190。**改顺序改 `orderNum`，不要挪数组位置**
+   （挪位置只在同值时才起作用）。
+   > 这个字段曾长期只是装饰：19 个顶层节点都认真填着值，但整条渲染链上没有任何
+   > sort，改它没有任何反应。启用排序时把当时实际可见的顺序固化进了编号，
+   > 所以那次改动视觉零变化；钉桩见 `routes.order.test.js` 第一组。
+   > 顺便修掉两处因"反正不生效"而随手写的值：服务条目写死 `50`、
+   > 动态文档拿 `parseInt(doc.id)`（文档主键，与展示顺序无关）
+   >
+   > **动态项落在 `DYNAMIC_ORDER_BASE`（10000）之上**，段内 `BASE + index * 10`。
+   > 于是"静态在前、动态追加在后"由字段本身保证，不再依赖 `getFullMenuConfig`
+   > 里的数组拼接顺序。服务条目的顺序是后端按 `sortOrder ASC, id ASC` 排好的，
+   > 而 `listEmbedEntries()` **不把 sortOrder 带进响应**——前端只能保序，不能重排；
+   > 要调服务菜单顺序，改注册表的 `sortOrder`
 7. **异步陷阱**：`getMenuTree` / `getFullMenuConfig` / `getFlatMenusWithDynamic` /
    `getAllPermissionCodesWithDynamic` / 两个 `getDynamic*Menus` 全是 async，别当同步用
