@@ -105,12 +105,19 @@
       `RoleService.updateRoleMenus` 也早就是单独方法，只是都 POST 到 `PUT /role`）。
       这一步实际只是把 URL 改到新端点
 - [x] 8.2 ~~列表页~~ 逐行看过：ProTable 直接渲染接口返回，没有这个假设
-- [ ] 8.3 **有意不做**（不是漏了）。这个代码库**没有按钮级权限判定**——
-      `userPermissions` 是从 App 层逐级传给 `RequirePerm` 的 prop，页面组件拿不到。
-      要做就得新引一个 hook 或在页面里读 localStorage，两者都是新模式。
-      而 `RequirePerm` 自己的注释已经写明这条原则:「这不是安全边界……
-      藏与不藏的安全性一样，所以按体验选」。后端已经给出带原因的 403。
-      **若要做，应当作为「统一引入按钮级判定」单独一个变更，覆盖所有页面**
+- [x] 8.3 ~~按钮级判定~~ **做了，先前的不做理由是错的**。原判断是「得新引一个模式」，
+      实际上模式早就在：`PermissionManager.js` 导出 `globalPermissionManager`，
+      `App.js:77` 在 `setRoutes` 之前就喂好了数据——它只是**从来没有调用方**
+      （文件自己的注释写着这句）。所以接上按钮级只是把 `usePerm(code)` 补出来，
+      不是引入新模式。
+      顺手清掉两个坏的：`useRoutePermission` 调的 `canAccessRoute` 早被删掉了，
+      调用即抛；`useButtonPermissions` 是「已移除」时期的空壳。两者都无调用方。
+      **只铺了角色管理页四颗按钮**（权限→`permission:write`，
+      增删改→`role:write`），其余页面仍是缺口，已记进 PERMISSION_MODEL 图 6 ⑧。
+      选「灰 + tooltip」而非隐藏：一行里按钮全没了像数据坏了。
+      测试 13 条（`usePerm.test.jsx` 8 + `role/index.perm.test.jsx` 5），
+      三次反向验证都红在预期位置：改成 `includes` → 通配那 3 条红；
+      两个码接反 → 2 红；去掉 `disabled` → 4 红
 - [x] 8.4 ~~回归~~ optimus-ui 全套 89 条全绿（10 suites），含那两条往返测试。
       **是它们逼出了一处真设计缺陷**：角色若已持有 `platform:role:*`，
       非超管「打开不改直接保存」会被拒——于是把三道校验都改成只作用于新增的码
@@ -166,11 +173,17 @@
       （见 10.6——写这段时才发现它真的配不了）
 - [x] 10.4 ~~复核 purpose~~ 两处都指向「给角色配置权限码」，
       registry 的 owners 补上了 `role.controller.ts`（它现在也声明这个资源）
-- [ ] 10.5 **等你决定**（不是漏了）。已查清事实：`type=0` 只在 `setup.service`
-      初始化时写入一次，`type` 现已钉死在服务端，所以**平台侧没有任何接口能创建
-      第二个超管**，只能改库。这算不算问题、要不要开一个挂 `@RequireSuperAdmin`
-      的超管管理接口，是产品决定。注意 optimus-api 现在一个 `@RequireSuperAdmin`
-      都没有——这个装饰器在平台侧从未被真实验证过
+- [x] 10.5 ~~创建第二个超管~~ **已开接口**：`PUT /user/:id/super-admin` +
+      `@RequireSuperAdmin`。DTO 只有一个布尔 `isSuperAdmin`，**故意没有 `type` 字段**——
+      `type` 是权力字段，不该由请求体里的数值决定（那正是已修的那条免鉴权提权）。
+      带最后一个超管保护（只数 `isDeleted: NO`，不然软删的账号会被算进去，
+      把自己降级后没人能升回来）。
+      这一步逼出了一个真基线缺陷：两个扫描器都不认 `@RequireSuperAdmin`，
+      于是 `partner-admin.controller.ts` 的 `clear-data` / `clear-all-data`
+      被类级 `@PermResource` 推导成 `partner-service:partner:write`,
+      基线**谎称管理员和运营能进这两个清库端点**，而删掉 `@RequireSuperAdmin()`
+      也不会变红。两个扫描器都已教会，新增 `superadmin` 一类，
+      基线从 155/131/0 修正为 153/129/0
 - [x] 10.6 ~~补上「权限管理员在界面上配不出来」~~ **写运营文档时发现的真缺口**：
       `getGrantableCodes()` 只覆盖**有页面的资源**，而 `platform:permission` 没有页面,
       于是它根本不在授权清单里——本变更的核心能力（权限管理员）只能靠改库产生。

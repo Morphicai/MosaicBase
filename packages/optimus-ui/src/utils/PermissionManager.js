@@ -3,11 +3,14 @@
  *
  * 提供权限相关的工具函数和管理功能。
  *
- * ⚠️ **当前没有任何调用方**。App.js 只调 `setUserPermissions()` 喂数据，
- * 之后一个查询方法都没用过（CASL 规则那边是 App.js 自己调
- * `generateCASLRules` 算的，和这里算的那份互不相干）。
- * 保留是因为删一个跨模块的类不在权限迁移的范围内——但要用它之前，
- * 先确认它是不是还该存在。判定逻辑本身已跟随三段码修正过。
+ * `App.js` 在路由初始化时调 `setUserPermissions()` 喂数据；页面只在 routes
+ * 就绪后才挂载，所以任何组件读到的都是已填好的那份。
+ *
+ * **它一度没有任何调用方**（只被喂数据、没人查询），按钮级判定就是在这里接上的。
+ * 判定委托给 `canAny` → `@optimus/permission`，与 optimus-api 守卫同一份实现。
+ *
+ * ⚠️ **这不是安全边界。** `routes.js` 编译进 bundle，权限码本来就是公开的；
+ * 真正的门在后端 `@Perm` / `@RequireSuperAdmin`。这里只解决"别让人白点一次"。
  */
 
 import {
@@ -162,23 +165,23 @@ export function usePermission(permissions) {
 }
 
 /**
- * React Hook - 路由权限检查
- * @param {string} path 路由路径
- * @returns {boolean} 是否可访问
+ * React Hook - 单个具体码的判定。按钮级控制用这个。
+ *
+ * `code` **必须是具体三段码**（`platform:role:write`），不能传通配——
+ * 要求侧写通配等于让声明方自己把门放宽，与后端 `validate()` 同一条规矩。
+ *
+ * 权限还没加载时返回 `false`（`canAny` 对空集合是 fail-closed）。
+ * 所以按钮是"先藏后现"，不会先闪一下再消失——反过来才是问题。
+ *
+ * **一律走这个 hook，别在页面里写 `perms.includes('platform:role:write')`**——
+ * 持 `platform:role:*` 的人会静默看不见按钮。通配匹配的坑后端踩过，
+ * 见 PERMISSION_MODEL 图 4 规则四。
+ *
+ * @param {string} code 具体三段码
+ * @returns {boolean}
  */
-export function useRoutePermission(path) {
-  return globalPermissionManager.canAccessRoute(path);
-}
-
-/**
- * React Hook - 按钮权限（已废弃）
- * @deprecated 按钮级别权限控制已移除，请在组件内部基于菜单权限控制
- * @param {string} module 模块名称
- * @returns {Array} 空数组
- */
-export function useButtonPermissions(module) {
-  console.warn('useButtonPermissions 已废弃：按钮级别权限控制已移除，请在组件内部基于菜单权限控制');
-  return [];
+export function usePerm(code) {
+  return globalPermissionManager.hasPermission(code);
 }
 
 /**

@@ -481,9 +481,10 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
 
 <div class="arch">
   <div class="lane">
-    <div class="lab">在做<i>两件</i></div>
+    <div class="lab">在做<i>三件</i></div>
     <div class="bd">
       <div class="node gap"><b>① 角色授权存的是通配 <code>资源:*</code></b><em>现在库里 23 个码全是通配、具体码 0 个。<code>platform:content:*</code> 的含义在判定时才展开，所以"这个角色能做什么"取决于代码里此刻有哪些动作——明天加一个 delete，所有持 <code>:*</code> 的角色自动获得，没人批准过。改成存具体码，界面不变</em></div>
+      <div class="node gap"><b>⑧ 按钮级控制只落了一个页面</b><em>原缺口 ⑧。<code>usePerm(code)</code> 已接上（判定复用 <code>canAny</code>，与后端同一份匹配实现），但只用在角色管理页的四颗按钮上。其余页面按钮照旧全在，点了才被后端拒。<b>这是 UX 缺口不是安全缺口</b>——门一直在后端，铺开只是省用户白点一次</em></div>
       <div class="node gap"><b>② 子应用还不能真正"自己声明"</b><em><code>definePermissions</code> 写好了但生产代码零调用；服务目录没有字段接收上报的清单；授权界面的资源列表是从前端静态菜单推的，读不到子应用的码。所以现在子应用的权限是手写进种子 SQL 的</em></div>
     </div>
   </div>
@@ -494,7 +495,6 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
       <div class="node plan"><b>④ 动作由 HTTP 方法推导</b><em>GET /export/all 被判成 read</em></div>
       <div class="node plan"><b>⑤ 没有数据范围</b><em>"只看自己负责的" 做不到</em></div>
       <div class="node plan"><b>⑦ 角色是扁平的</b><em>逼近 15 个再做</em></div>
-      <div class="node plan"><b>⑧ 无按钮级控制</b><em>UX 问题，门在后端</em></div>
     </div>
   </div>
   <div class="lane">
@@ -538,7 +538,7 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
   <span class="s s-bug">缺陷</span> 的是已验证存在的问题。不要把目标当现状读。</p>
   <p><b>2026-09-06 起</b>：三段码迁移已落地。第 2 节「现状」记的是<b>迁移前</b>的
   事实，保留是因为后面的设计推导全部建立在那些事实上；读的时候注意它描述的是历史，
-  不是今天。按钮级权限与数据范围仍未开始。</p>
+  不是今天。数据范围仍未开始；按钮级权限已有可用机制但只铺了角色管理页（见图 6 缺口 ⑧）。</p>
 </div>
 </section>
 
@@ -901,6 +901,13 @@ scope（挂在角色上，跟着 introspect 下发），子服务负责<em>翻�
 <h2><span class="n">10</span>按钮与页面内元素</h2>
 <p>三段码让按钮级权限自然回归。但实现方式要和常见中后台框架反着来。</p>
 
+<div class="note w">
+  <span class="lbl">落地状态（2026-09-07）</span>
+  <p>机制已接上，<strong>但只用在角色管理页</strong>。本节其余部分是设计意图：
+  <code>op_sys_permission</code> 表与 <code>definePermissions</code> 上报仍是缺口 ①②，
+  所以今天按钮判定读的是登录时下发的那份权限码，不是从库里查的按钮清单。</p>
+</div>
+
 <div class="note d">
   <span class="lbl">关键决策：按钮不落库</span>
   <p>常见做法（如 RuoYi）是把按钮作为菜单表里 <code>type=按钮</code> 的行。<strong>不要这样</strong>：
@@ -920,17 +927,33 @@ scope（挂在角色上，跟着 introspect 下发），子服务负责<em>翻�
 <p>管理员在角色页勾选 <code>partner:campaign:publish</code>，按钮就出现了 ——
 不需要有人去"配置这个按钮"。</p>
 
-<pre><code>&lt;Can do={P.campaign.publish}&gt;&lt;Button&gt;发布&lt;/Button&gt;&lt;/Can&gt;
+<pre><code>// 实际 API（optimus-ui/src/utils/PermissionManager.js）
+import { usePerm } from '../../utils/PermissionManager';
 
-// 或
-const can = useCan();
-&lt;Button disabled={!can(P.campaign.publish)}&gt;发布&lt;/Button&gt;</code></pre>
+const canWriteRole = usePerm('platform:role:write');   // 必须是具体三段码
+&lt;Button disabled={!canWriteRole}&gt;新增角色&lt;/Button&gt;</code></pre>
+
+<div class="note d">
+  <span class="lbl">两个容易写错的点</span>
+  <p><b>一、别用 <code>perms.includes(code)</code>。</b> 用户手上拿的多半是
+  <code>platform:role:*</code> 而不是 <code>...:write</code>，includes 会让这些人
+  静默看不见按钮——而按钮消失不报错，只会变成一张"功能坏了"的工单。
+  <code>usePerm</code> 内部走 <code>canAny</code> → <code>@optimus/permission</code>，
+  和后端守卫是同一份匹配实现。</p>
+  <p><b>二、要求侧不能写通配。</b> <code>usePerm('platform:role:*')</code> 等于让调用方
+  自己把门放宽，与后端 <code>validate()</code> 拒绝通配是同一条规矩。</p>
+  <p>权限未加载时 <code>usePerm</code> 返回 <code>false</code>（<code>canAny</code> 对空集合
+  fail-closed），所以按钮是<b>先灰后亮</b>。反过来才是问题：先亮再变灰等于让人白点一次。</p>
+</div>
 
 <div class="note d">
   <span class="lbl">必须写进文档第一行</span>
-  <p><code>&lt;Can&gt;</code> 是<strong>体验，不是安全边界</strong>。
-  真正的门是接口上的 <code>@RequirePermission</code>。
-  前端藏起来的按钮，直接打接口一样会 403。</p>
+  <p><code>usePerm</code> 是<strong>体验，不是安全边界</strong>。
+  <code>routes.js</code> 编译进 bundle，权限码本来就是公开的；
+  真正的门是接口上的 <code>@Perm</code> / <code>@RequireSuperAdmin</code>。
+  前端灰掉或藏掉的按钮，直接打接口一样会 403。</p>
+  <p>因此「灰」还是「藏」按体验选，不按安全选。角色管理页选的是<b>灰 + tooltip 说明缺哪个码</b>：
+  一行里按钮全没了看起来像数据坏了，而灰按钮说得出原因，用户不必去问人。</p>
 </div>
 </section>
 

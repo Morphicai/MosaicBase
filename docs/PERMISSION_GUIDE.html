@@ -428,10 +428,12 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
   这一档只有<strong>超级管理员</strong>能开，别人看到的是灰的。</div>
 </div></div>
 
-<div class="cap n"><span class="mk">✕</span><div class="tx">
-  <b>做不到：按钮级控制</b>
-  <div>不能做到"页面能进，但某个按钮藏起来"。页面进得去，页面上的按钮就都在。
-  （点了之后如果后台不允许，还是会被拒绝——只是不会提前藏起来。）</div>
+<div class="cap l"><span class="mk">◐</span><div class="tx">
+  <b>部分做得到：按钮级控制（目前只有「角色管理」页）</b>
+  <div>在角色管理页上，你点不了的按钮是<strong>灰的</strong>，鼠标停上去会说缺哪一项。
+  比如权限管理员看到的是「权限」按钮能点、「新增/编辑/删除角色」是灰的。
+  <strong>其他页面还没有</strong>——按钮都在，点了才被拒。
+  这不是"藏起来就安全了"：真正的门一直在后台，灰按钮只是省你白点一次。</div>
 </div></div>
 
 <div class="cap n"><span class="mk">✕</span><div class="tx">
@@ -442,10 +444,10 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
 <div class="note w">
   <span class="lbl">对外沟通建议</span>
   <p>被问到"能不能只让他看不让他改"时，回答是<strong>「可以」</strong>——但要说清楚粒度：
-  是<strong>按模块</strong>的只读（内容能看不能改），不是按单个按钮、也不是按数据范围。
+  是<strong>按模块</strong>的只读（内容能看不能改），不是按数据范围。
   「他只能看自己那批订单」目前仍然做不到。</p>
-  <p>还有一点要交代：<strong>只读角色进得去页面，页面上的按钮也都在</strong>，
-  按下去才被拒。要的是"看不到按钮"，那属于下面的按钮级控制，还没有。</p>
+  <p>还有一点要交代：<strong>除角色管理页外，只读角色进得去页面，页面上的按钮也都在</strong>，
+  按下去才被拒。所以别把「按钮还在」当成有权限——<strong>能不能做，看的是被拒还是成功</strong>。</p>
 </div>
 </section>
 
