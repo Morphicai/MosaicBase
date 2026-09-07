@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "dependencies": {
+    "@optimus/permission": "workspace:*",
     "@ant-design/icons": "^5.2.0",
     "@ant-design/pro-form": "^2.20.0",
     "@ant-design/pro-table": "^3.12.0",

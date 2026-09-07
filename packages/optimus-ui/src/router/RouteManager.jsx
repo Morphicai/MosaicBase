@@ -8,9 +8,10 @@
  * 4. 统一的路由配置管理
  */
 
-import React, { Suspense } from 'react';
+import React from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { Spin } from 'antd';
+import RequirePerm from './RequirePerm';
 import { getReactRoutes, validateRouteConfig } from '../constants/routes.js';
 
 // 路由加载中组件
@@ -34,126 +35,9 @@ const NotFound = () => (
     color: '#666'
   }}>
     <h2>404 - 页面不存在</h2>
-    <p>您访问的页面不存在或您没有访问权限</p>
+    <p>这条路径不存在。若是有权限问题，页面会明确提示缺哪个权限码，而不是这一页</p>
   </div>
 );
-
-/**
- * 路由管理器组件
- */
-class RouteManager extends React.Component {
-  constructor(props) {
-    super(props);
-    this.state = {
-      routes: [],
-      isLoading: true,
-      error: null
-    };
-  }
-
-  componentDidMount() {
-    this.initializeRoutes();
-  }
-
-  componentDidUpdate(prevProps) {
-    // 当用户权限发生变化时重新初始化路由
-    if (prevProps.userPermissions !== this.props.userPermissions) {
-      this.initializeRoutes();
-    }
-  }
-
-  /**
-   * 初始化路由
-   */
-  initializeRoutes = () => {
-    try {
-      // 验证路由配置
-      const validation = validateRouteConfig();
-      if (!validation.isValid) {
-        console.error('路由配置验证失败:', validation.errors);
-        this.setState({
-          error: `路由配置错误: ${validation.errors.join(', ')}`,
-          isLoading: false
-        });
-        return;
-      }
-
-      // 根据用户权限生成路由（使用固定路由，动态文档通过 /edit-doc/:id 处理）
-      const { userPermissions = [] } = this.props;
-      const routes = getReactRoutes(userPermissions);
-
-      this.setState({
-        routes,
-        isLoading: false,
-        error: null
-      });
-    } catch (error) {
-      console.error('路由初始化失败:', error);
-      this.setState({
-        error: `路由初始化失败: ${error.message}`,
-        isLoading: false
-      });
-    }
-  };
-
-  /**
-   * 渲染单个路由
-   */
-  renderRoute = (route) => {
-    const { component: Component, path, id } = route;
-
-    if (!Component) {
-      console.warn(`路由 ${id} 缺少组件配置`);
-      return null;
-    }
-
-    return (
-      <Route
-        key={id}
-        path={path}
-        element={
-          <Suspense fallback={<RouteLoading />}>
-            <Component />
-          </Suspense>
-        }
-      />
-    );
-  };
-
-  render() {
-    const { isLoading, error, routes } = this.state;
-    const { fallbackComponent: FallbackComponent = NotFound } = this.props;
-
-    if (isLoading) {
-      return <RouteLoading />;
-    }
-
-    if (error) {
-      return (
-        <div style={{
-          textAlign: 'center',
-          padding: '50px',
-          color: 'red'
-        }}>
-          <h3>路由系统错误</h3>
-          <p>{error}</p>
-        </div>
-      );
-    }
-
-    return (
-      <Routes>
-        {/* 渲染所有有权限的路由 */}
-        {routes.map(this.renderRoute)}
-
-        {/* 首页路由已经在routes中定义，无需额外重定向 */}
-
-        {/* 404页面 */}
-        <Route path="*" element={<FallbackComponent />} />
-      </Routes>
-    );
-  }
-}
 
 /**
  * 路由管理器Hook版本
@@ -171,8 +55,8 @@ export const useRouteManager = (userPermissions = []) => {
         throw new Error(`路由配置错误: ${validation.errors.join(', ')}`);
       }
 
-      // 根据用户权限生成路由（使用固定路由，动态文档通过 /edit-doc/:id 处理）
-      const generatedRoutes = getReactRoutes(userPermissions);
+      // 全量注册,不按权限过滤——能不能进由 <RequirePerm> 判
+      const generatedRoutes = getReactRoutes();
 
       setRoutes(generatedRoutes);
       setError(null);
@@ -182,7 +66,7 @@ export const useRouteManager = (userPermissions = []) => {
     } finally {
       setIsLoading(false);
     }
-  }, [userPermissions]);
+  }, []);
 
   return { routes, isLoading, error };
 };
@@ -228,18 +112,18 @@ export const FunctionalRouteManager = ({
             key={id}
             path={path}
             element={
-              <Suspense fallback={<RouteLoading />}>
-                <Component />
-              </Suspense>
+              <RequirePerm
+                userPermissions={userPermissions}
+                route={route}
+                component={Component}
+              />
             }
           />
         );
       })}
 
-      {/* 404页面 */}
+      {/* 404:仅用于"这条路径不存在"。"没权限"由 RequirePerm 给 403,两者必须分开 */}
       <Route path="*" element={<FallbackComponent />} />
     </Routes>
   );
 };
-
-export default RouteManager;

@@ -14,7 +14,7 @@ import { ClearPartnerDataDto } from "../dto/clear-partner-data.dto";
 import { ClearAllPartnerDataDto } from "../dto/clear-all-partner-data.dto";
 import { ResultData } from "../../../shared/utils/result";
 import { ForbiddenException } from "@nestjs/common";
-import { Perm } from "../../../shared/decorators/auth.decorators";
+import { Perm, PermResource } from "../../../shared/decorators/auth.decorators";
 import { RequireSuperAdmin } from "../../../shared/decorators/auth.decorators";
 
 /**
@@ -30,7 +30,7 @@ import { RequireSuperAdmin } from "../../../shared/decorators/auth.decorators";
 @ApiTags("合伙人管理后台")
 @ApiBearerAuth()
 @Controller("biz/partner/admin")
-@Perm("PartnerManagement")
+@PermResource("partner-service:partner")
 export class PartnerAdminController {
     constructor(
         private readonly partnerService: PartnerService,
@@ -202,7 +202,7 @@ export class PartnerAdminController {
      * 刷新积分缓存
      */
     @Post("cache/refresh")
-    @Perm("PartnerDataManagement")
+    @Perm("partner-service:cache:write")
     @ApiOperation({
         summary: "刷新积分缓存",
         description: "清空所有合伙人的积分缓存，下次查询时会重新计算",

@@ -34,9 +34,27 @@ constants/routes.js
 
 ### 权限编码规则
 
-只有一种：**菜单权限直接用路由自己的 `code`**，如 `"Dashboard"`、`"PermUsers"`、`"ServiceOps"`。
-早期设想过 `"模块:操作"` 形式的按钮权限（`perm_users:edit` 之类），那一整套连同
-`getButtonPermissions()` 已经删掉了，`MENU_TYPES.BUTTON` 也注释掉了——不要再往这个方向写。
+**三段码：`namespace:resource:action`**，全小写 slug，如 `platform:user:read`、
+`partner-service:partner:write`。三段的含义：
+
+- `namespace` — 谁声明的。平台自己的是 `platform`，业务子服务用服务目录里的 `key`
+- `resource` — 管哪一类东西（`user` / `content` / `order`）
+- `action` — 做什么。目前只有 `read` 与 `write` 两种
+
+页面**声明自己需要什么**，写在 `requires` 数组里（任一命中即可进）。声明侧必须是
+**具体码**，不能写通配——`requires: ['platform:content:*']` 语义含糊（"任意内容权限"？
+"全部内容权限"？），等于让声明方自己把门放宽。
+
+授权侧（发给角色的码）允许**后缀通配**：`platform:content:*` 覆盖该资源的所有动作，
+`platform:*` 覆盖整个命名空间。通配只能是后缀——`*:content:read` 这种中缀通配不支持，
+因为命名空间边界是整套设计的安全支点，一个服务只能声明自己 namespace 下的码。
+
+判定统一走 `@optimus/permission` 的 `matches()`，**前端菜单、前端路由守卫、
+optimus-api 守卫、子服务守卫四处同一份实现**。这行判断此前各存一份，已经漂过一次。
+
+> 早年是扁平码（`ContentManagement` 之类），一个码等于一个模块的全部操作，
+> "能看不能改"这种角色根本表达不出来。扁平码现在**不是合法形态**，`matches()`
+> 对它 fail-closed；`pnpm check:perm-codes` 会在 CI 上拦住漏改的地方。
 
 ### 单条路由长什么样
 
@@ -44,7 +62,7 @@ constants/routes.js
 {
   id: 'user_list',                 // 全局唯一
   name: '用户列表',                 // 菜单显示名
-  code: 'PermUsers',               // 权限编码，同时是 CASL subject 的来源
+  requires: ['platform:user:read'],// 需要的权限码（任一命中即可）
   type: MENU_TYPES.MENU,
   path: '/sys/user',               // 没有 path 的是纯目录（父菜单）
   component: 'PermUsers',          // 必须在 COMPONENT_MAP 里有对应项
@@ -60,6 +78,9 @@ constants/routes.js
 }
 ```
 
+> `requires: []` 与缺失 `requires` 都是**拒绝**，不是"无限制"。空数组直觉上像放行，
+> 语义必须取最严的那个——这条容易写反。要放行请显式写 `public: true`。
+
 ## API 一览
 
 | 导出 | 同步/异步 | 说明 |
@@ -69,16 +90,18 @@ constants/routes.js
 | `getFlatRoutes()` | 同步 | 拍平**静态**路由树 |
 | `getFlatMenusWithDynamic()` | **async** | 拍平「静态 + 动态」完整菜单 |
 | `getRoutesByType(type)` | 同步 | 按 `MENU_TYPES` 过滤 |
-| `getAllPermissionCodes()` | 同步 | 所有**静态**路由的 code |
-| `getAllPermissionCodesWithDynamic()` | **async** | 含动态菜单项的 code |
-| `getRouteByCode(code)` | 同步 | 按权限编码查单条路由，查不到返回 `null` |
-| `getReactRoutes(userPermissions)` | 同步 | 生成 React Router 用的路由表（只走静态路由） |
+| `getAllPermissionCodes()` | 同步 | 所有**静态**路由 `requires` 里出现过的码 |
+| `getAllPermissionCodesWithDynamic()` | **async** | 含动态菜单项的码 |
+| `getGrantableCodes()` | **async** | 授权界面的数据源：每个码 + 它解锁哪些页面 |
+| `getReactRoutes()` | 同步 | React Router 路由表。**全量注册，不按权限过滤** |
+| `canAny(userPermissions, requires)` | 同步 | 判定：持有的码里有没有覆盖 `requires` 任一项的 |
+| `canAccessRoute(userPermissions, route)` | 同步 | 守卫判据：`public` 或 `canAny` |
 | `getDynamicDocumentMenus()` | **async** | 文档系统生成的菜单项 |
 | `getDynamicServiceMenus()` | **async** | 服务目录 embed 入口生成的菜单项 |
 | `getFullMenuConfig()` | **async** | 静态 + 上面两种动态，合成完整菜单配置 |
 | `getMenuTree(userPermissions)` | **async** | 按权限过滤后的侧边栏菜单树 |
 | `generateCASLRules(userPermissions)` | 同步 | 转成 CASL 规则 |
-| `validateRouteConfig()` | 同步 | 自检：id/code/path 唯一性、组件映射、父子关系 |
+| `validateRouteConfig()` | 同步 | 自检：id/path 唯一性、组件映射、父子关系 |
 
 **注意 `getMenuTree` 是 async**。它内部要去拉文档菜单和服务目录条目，必须 `await`，
 直接当同步用会拿到一个 Promise，渲染出空菜单。
@@ -91,7 +114,14 @@ constants/routes.js
 import { getAllPermissionCodes } from '../constants/routes';
 
 const allPermissions = getAllPermissionCodes();
-// ['Dashboard', 'PermissionManagement', 'PermUsers', 'PermRoles', ...]
+// ['platform:user:read', 'platform:role:read', 'platform:content:read', ...]
+```
+
+角色授权界面要的不是裸码列表，而是「这个码能解锁哪些页面」——用 `getGrantableCodes()`：
+
+```javascript
+const list = await getGrantableCodes();
+// [{ code: 'platform:content:read', pages: ['分类管理', '全部文章', ...], dynamic: false }, ...]
 ```
 
 需要连动态菜单一起算（比如角色授权页要列全量可授权项）时用异步版：
@@ -107,7 +137,7 @@ const allPermissions = await getAllPermissionCodesWithDynamic();
 ```javascript
 import { getMenuTree } from '../constants/routes';
 
-const userPermissions = ['Dashboard', 'PermUsers', 'ServiceOps'];
+const userPermissions = ['platform:user:read', 'platform:service:*'];
 const menuTree = await getMenuTree(userPermissions);
 ```
 
@@ -126,44 +156,46 @@ React.useEffect(() => {
 }, [userPermissions]);
 ```
 
-权限过滤规则：`userPermissions` 含 `'*'`（超管）全放行；数组为空时也全放行（未登录/未初始化的兜底）；
-否则要么自己的 `code` 命中，要么子菜单里有命中项（父目录跟着子项出现）。`hidden` / `displayNone`
-的项不进菜单，非 `MENU_TYPES.MENU` 的项也不进。
+权限过滤规则：`userPermissions` 含 `'*'`（超管）全放行；否则要么自己的 `requires`
+被命中，要么子菜单里有命中项（**容器菜单可见 iff 有子项可见**，所以过滤是后序的：
+先决定孩子，再决定父亲）。`hidden` / `displayNone` 的项不进菜单，非 `MENU_TYPES.MENU`
+的项也不进。
 
-### 3. 按权限编码反查路由
+> **空权限数组 = 什么都看不见**，不是兜底放行。以前这里对空数组 fail-open，
+> 理由是"未登录/未初始化的兜底"——实际效果是任何拿不到权限的时刻整个后台全部敞开。
 
-```javascript
-import { getRouteByCode } from '../constants/routes';
-
-function hasRoute(code) {
-  return getRouteByCode(code) !== null;
-}
-```
-
-只查静态路由。动态菜单项要查得用 `getFlatMenusWithDynamic()`。
-
-### 4. 生成 React Router 路由表
+### 3. 生成 React Router 路由表
 
 ```javascript
 import { getReactRoutes } from '../constants/routes';
 
-const routes = getReactRoutes(userPermissions);
-// [{ id, path, component, exact, name, code, public }, ...]
+const routes = getReactRoutes();
+// [{ id, path, component, exact, name, requires, public }, ...]
 ```
 
-只有同时满足「有 `path`」「有 `component`」「(`public` 或超管或权限命中)」的静态路由才会出现在结果里。
+只要「有 `path`」「有 `component`」就会出现在结果里——**路由全量注册，不按权限过滤**。
+访问控制交给 `<RequirePerm>` 守卫：没权限时渲染「无权限访问」并写明缺哪个码，
+而不是让 URL 落到 `path="*"` 吃 404。
+
+> 为什么不是"没权限就不生成 `<Route>`"：那样收藏的链接、别人发来的链接点开都是
+> "页面不存在"，既误导又没法自助排查——用户看到 404 只会以为链接坏了。
+> 守卫另外保证判定不通过时**不触发懒加载**，不该给的代码不会下发。
+
 动态菜单不生成路由——它们都指向已经存在的参数化路由（见下一节）。
 
-### 5. 页面里的权限判断
+### 4. 页面里的权限判断
 
-按钮级权限已经没有了，页面级判断直接比对权限编码：
+按钮级权限已经没有了。页面级判断用 `canAny`，**不要自己写 `includes`**：
 
 ```jsx
-import { getRouteByCode } from '../constants/routes';
+import { canAny } from '../constants/routes';
 
 // 用户权限数组通常来自登录态
-const canSeeServiceOps = userPermissions.includes('*') || userPermissions.includes('ServiceOps');
+const canSeeServiceOps = canAny(userPermissions, ['platform:service:read']);
 ```
+
+`includes` 在三段码下是错的：用户持有的可能是 `platform:service:*`，
+字符串相等永远比不中。`canAny` 委托给 `@optimus/permission`，和后端守卫同一份判定。
 
 ## 动态菜单机制
 
@@ -188,7 +220,7 @@ getFullMenuConfig()
 {
   id: `doc_${doc.id}`,
   name: doc.description,
-  code: 'ConfigCenter',          // 复用父菜单的权限码
+  requires: ['platform:contact:read'],  // 复用父菜单的权限码
   path: `/edit-doc/${doc.id}`,   // 指向固定的动态路由，不新增路由
   parentId: 'config_center',
   isDynamicMenu: true,
@@ -211,7 +243,7 @@ getFullMenuConfig()
 {
   id: `svc_${e.key}`,
   name: e.menuTitle || e.key,
-  code: e.permCode || 'ServiceOps',   // 没配 permCode 时缺省从紧，只有 ServiceOps 能看见
+  requires: [e.permCode || 'platform:service:read'],  // 没配 permCode 时缺省从紧
   path: `/embed/${e.key}`,            // 全部指向同一个宿主路由；纯分组父节点没有 embedUrl，
                                       // 因此不给 path，点它只展开子项
   // 图标名先在 @ant-design/icons 里校验存在，写错了就退回默认图标
@@ -247,7 +279,7 @@ getFullMenuConfig()
 
 ### 添加新菜单（静态）
 
-1. 在 `SYSTEM_ROUTES` 里加配置，`id` 全局唯一、`code` 遵循命名规范
+1. 在 `SYSTEM_ROUTES` 里加配置，`id` 全局唯一、`requires` 用具体三段码
 2. 正确设置 `parentId` 建立父子关系
 3. 在 `COMPONENT_MAP` 里补上 `component` 对应的懒加载组件——漏了 `validateRouteConfig()` 会报错
 4. 补上 `description`
@@ -259,19 +291,24 @@ getFullMenuConfig()
 
 ### 修改菜单权限
 
-1. 改对应路由的 `code`
-2. 同步更新引用了这个 code 的地方（`userPermissions.includes('XxxCode')`）
-3. 后台角色配置里的旧编码也要一起改，否则老角色会突然看不见菜单
+1. 改对应路由的 `requires`
+2. 后端对应接口的 `@Perm` / `@PermResource` 要一起改——**菜单看得见但接口 403
+   是最难排查的一类问题**，页面能打开、一按就报错，用户不会知道差的是哪个码
+3. 后台角色配置里的旧码也要一起改，否则老角色会突然看不见菜单
+4. `pnpm check:perm-codes` 校验形态，`pnpm perm:snapshot -- --check` 校验
+   各角色可达的端点集合有没有意外变化
 
 ### 删除菜单
 
 1. 从 `SYSTEM_ROUTES` 移除
 2. 清理 `COMPONENT_MAP` 里对应项
-3. 检查是否还有代码在比对这个 code
+3. 确认这个码没有别的页面/接口还在用——`routes.perm-consistency.test.js` 里
+   有一条断言专门盯"授出去的码还覆盖着某个真实声明"，删过头会红
 
 ## 注意事项
 
-1. **权限编码唯一性**：`code` 必须全局唯一，`validateRouteConfig()` 会查重
+1. **权限码复用是正常的**：多个页面共用一个 `requires` 码（内容管理下的六个页面
+   都用 `platform:content:read`），不需要也不应该一页一码
 2. **父子关系正确性**：`parentId` 必须指向存在的父路由 `id`
 3. **路径唯一性**：`path` 不能重复，同样在自检范围内
 4. **组件映射**：`component` 字符串必须在 `COMPONENT_MAP` 里能找到

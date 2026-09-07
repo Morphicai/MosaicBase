@@ -11,10 +11,10 @@ import {
 } from "./dto/dictionary.dto";
 import { ResultData } from "../../shared/utils/result";
 import { ApiResult } from "../../shared/decorators/api-result.decorator";
-import { Perm } from "../../shared/decorators/perm.decorator";
+import { Perm, PermResource } from "../../shared/decorators/perm.decorator";
 
 @ApiTags("字典管理")
-@Perm("DataCollections")
+@PermResource("platform:dictionary")
 @Controller("/system/dictionary")
 export class DictionaryController {
     constructor(private readonly dictionaryService: DictionaryService) {}

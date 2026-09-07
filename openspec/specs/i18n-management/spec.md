@@ -13,7 +13,7 @@ TBD - created by archiving change i18n-foundation. Update Purpose after archive.
 - **THEN** 列表出现该键，(portal, hero.title) 重复创建被拒
 
 #### Scenario: 权限控制
-- **WHEN** 未持有 I18nManagement 权限码的用户调用管理接口
+- **WHEN** 未持有 platform:i18n:read 权限码的用户调用管理接口
 - **THEN** 被拒绝
 
 ### Requirement: AI 补全缺失语言

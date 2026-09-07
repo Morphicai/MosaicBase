@@ -3,10 +3,11 @@ import { ApiTags, ApiOperation } from "@nestjs/swagger";
 import { PermService } from "./perm.service";
 import { ResultData } from "../../shared/utils/result";
 import { AllowNoPerm } from "../../shared/decorators/perm.decorator";
-import { Perm } from "../../shared/decorators/perm.decorator";
+import { Perm, PermResource } from "../../shared/decorators/perm.decorator";
+import { matches } from "@optimus/permission";
 
 @ApiTags("权限管理")
-@Perm("PermissionManagement")
+@PermResource("platform:permission")
 @Controller("perm")
 export class PermController {
     constructor(private readonly permService: PermService) {}
@@ -36,9 +37,12 @@ export class PermController {
         try {
             const userPermissions = await this.permService.findUserPermissionCodes(req.user.id, req.user.type);
 
+            // 判定走 @optimus/permission,不能用 includes:用户持有的多半是通配码
+            // (platform:content:*),字符串相等永远比不中。这个接口是前端问
+            // "我能不能干这件事"的依据,比错了会让页面按钮全部消失
             const result = {};
             body.permissions.forEach((permission) => {
-                result[permission] = userPermissions.includes("*") || userPermissions.includes(permission);
+                result[permission] = userPermissions.some((held) => matches(held, permission));
             });
 
             return ResultData.ok(result);
@@ -58,7 +62,7 @@ export class PermController {
             const permission = req.params.permission;
             const userPermissions = await this.permService.findUserPermissionCodes(req.user.id, req.user.type);
 
-            const hasPermission = userPermissions.includes("*") || userPermissions.includes(permission);
+            const hasPermission = userPermissions.some((held) => matches(held, permission));
             return ResultData.ok(hasPermission);
         } catch (error) {
             return ResultData.fail(500, "权限检查失败", error.message);

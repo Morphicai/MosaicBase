@@ -73,8 +73,10 @@ backup:
     ossPath: ${BACKUP_OSS_PATH:database-backups}
     # 加密算法
     encryptionAlgorithm: "aes-256-cbc"
-    # 默认加密密钥（生产环境必须通过环境变量 BACKUP_ENCRYPTION_SECRET 设置）
-    defaultEncryptionSecret: "default-backup-encryption-secret-key-change-in-production"
+    # 加密密钥**只从环境变量来**，这里刻意不给默认值。
+    # 备份文件是整库数据，用一个写在仓库里的常量加密等于没加密；
+    # 未配置时 DatabaseBackupService 拒绝备份与恢复，并在启动日志里告警。
+    defaultEncryptionSecret: ${BACKUP_ENCRYPTION_SECRET:}
 
 ai:
     baseUrl: ${AI_BASE_URL:}

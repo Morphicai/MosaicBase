@@ -9,6 +9,8 @@ import { join } from "node:path";
 import {
     parse, validate, validateGrant, format, matches,
     evaluate, can, canAny, definePermissions, belongsTo, holdsCode,
+    defineCatalog,
+    isNamespaceWideGrant, grantsPrivilegedCapability, isNonDelegatable,
     type Subject, type EvaluateRule,
 } from "../index";
 
@@ -258,6 +260,94 @@ test("产出对象冻结，防止运行期被改", () => {
     assert.throws(() => { (P as never as Record<string, unknown>).campaign = {}; }, TypeError);
 });
 
+// ───────────────── defineCatalog ─────────────────
+
+test("目录产出与 definePermissions 一致的码,外加用途与来源", () => {
+    const P = defineCatalog("partner", {
+        campaign: { purpose: "活动", actions: { read: "explicit", write: "derived" } },
+    } as const);
+    assert.equal(P.campaign.write, "partner:campaign:write");
+    assert.equal(P.$namespace, "partner");
+    assert.deepEqual([...P.$all], ["partner:campaign:read", "partner:campaign:write"]);
+    assert.equal(P.$catalog.campaign.purpose, "活动");
+    assert.equal(P.$catalog.campaign.actions.write, "derived");
+});
+
+// purpose 是授权界面向管理员解释这个资源的唯一来源,省了界面上就只剩一个码
+test("缺 purpose 在声明时抛错", () => {
+    assert.throws(
+        () => defineCatalog("partner", { campaign: { actions: { read: "explicit" } } } as never),
+        /purpose/,
+    );
+    assert.throws(
+        () => defineCatalog("partner", { campaign: { purpose: "  ", actions: { read: "explicit" } } } as never),
+        /purpose/,
+    );
+});
+
+test("非法 source 在声明时抛错", () => {
+    assert.throws(
+        () => defineCatalog("partner", { campaign: { purpose: "活动", actions: { read: "guessed" } } } as never),
+        /source/,
+    );
+});
+
+// 形态规则完全委托给 definePermissions,这条确保委托没断——
+// 两份规则迟早会不一致,所以只能有一份
+test("形态校验与 definePermissions 同源", () => {
+    assert.throws(() => defineCatalog("Partner", { a: { purpose: "x", actions: { read: "explicit" } } } as never), /namespace/);
+    assert.throws(() => defineCatalog("partner", { Campaign: { purpose: "x", actions: { read: "explicit" } } } as never), /resource/);
+    assert.throws(() => defineCatalog("partner", { campaign: { purpose: "x", actions: { Read: "explicit" } } } as never), /action/);
+    assert.throws(() => defineCatalog("partner", { campaign: { purpose: "x", actions: {} } } as never), /至少要声明一个 action/);
+});
+
+test("目录产出的码全部能通过 validate", () => {
+    const P = defineCatalog("partner-service", {
+        "user-profile": { purpose: "用户档案", actions: { "read-basic": "explicit" } },
+    } as const);
+    for (const code of P.$all) assert.equal(validate(code), true, code);
+});
+
+test("目录产出对象冻结", () => {
+    const P = defineCatalog("partner", {
+        campaign: { purpose: "活动", actions: { read: "explicit" } },
+    } as const);
+    assert.throws(() => { (P as never as Record<string, unknown>).campaign = {}; }, TypeError);
+});
+
+// 钉住类型映射本身:退化成 Record<string,string> 时这条会红两处
+// (字面量赋值失败 + @ts-expect-error 变成未使用)。
+// 注意它**不是**在钉 as const——见下一条。
+test("目录产出字面量类型,拼错的动作编译期被抓", () => {
+    const P = defineCatalog("partner", {
+        campaign: { purpose: "活动", actions: { read: "explicit", write: "explicit" } },
+    } as const);
+    const exact: "partner:campaign:write" = P.campaign.write;
+    assert.equal(exact, "partner:campaign:write");
+    // @ts-expect-error 拼错的 action 必须在编译期被抓到
+    const typo = P.campaign.writ;
+    assert.equal(typo, undefined);
+});
+
+// defineCatalog 不需要 as const,这是它相对 definePermissions 的实际好处:
+// 动作是**对象的键**,TS 对键的推断天然保持字面量;definePermissions 收数组,
+// 元素不加 as const 就退化成 string。这条钉住两种写法等价——
+// 将来若有人把 catalog 的 actions 改成数组形态,这条会红。
+test("目录不需要 as const:两种写法产出相同的字面量类型", () => {
+    const withConst = defineCatalog("partner", {
+        campaign: { purpose: "活动", actions: { read: "explicit", write: "explicit" } },
+    } as const);
+    const without = defineCatalog("partner", {
+        campaign: { purpose: "活动", actions: { read: "explicit", write: "explicit" } },
+    });
+    const a: "partner:campaign:write" = withConst.campaign.write;
+    const b: "partner:campaign:write" = without.campaign.write;
+    assert.equal(a, b);
+    // @ts-expect-error 不带 as const 时拼错同样要被抓到
+    const typo = without.campaign.writ;
+    assert.equal(typo, undefined);
+});
+
 // ───────────────── belongsTo ─────────────────
 
 // 这是"子应用不能声明宽松码蹭可见性"的唯一防线
@@ -285,13 +375,74 @@ test("不依赖任何 node 内置模块（浏览器可用）", () => {
 
 // ───────────────── 类型承诺 ─────────────────
 
-// 没有 `const S` 修饰的话，["read","write"] 会退化成 string[]，
-// 产出类型变成 `partner:campaign:${string}`，拼错编译器不报——DSL 的类型承诺就是空的
-test("声明产出的是字面量类型，不是模板串", () => {
-    const P = definePermissions("partner", { campaign: ["read", "write"] });
+// 带 `as const` 时，["read","write"] 保持字面量，产出 "partner:campaign:write"。
+// 少了它就退化成 `partner:campaign:${string}`，拼错编译器不报——类型承诺就是空的。
+test("带 as const 时产出字面量类型，不是模板串", () => {
+    const P = definePermissions("partner", { campaign: ["read", "write"] } as const);
     const exact: "partner:campaign:write" = P.campaign.write;
     assert.equal(exact, "partner:campaign:write");
     // @ts-expect-error 拼错的 action 必须在编译期被抓到
     const typo = P.campaign.writ;
     assert.equal(typo, undefined);
+});
+
+// 这条钉住"忘了 as const 会怎样"——不是为了鼓励这么写，而是让退化行为
+// 有据可查：产出仍然可用（运行期完全正确），只是**丢掉编译期的拼写保护**。
+// 将来消费方升到 TS 5.x、换回 `const S` 修饰符时，这条会变红，提醒去掉它。
+test("忘了 as const 则退化成模板串类型（运行期仍正确）", () => {
+    const P = definePermissions("partner", { campaign: ["read", "write"] });
+    assert.equal(P.campaign.write, "partner:campaign:write");
+    const loose: `partner:campaign:${string}` = P.campaign.write;
+    assert.equal(loose, "partner:campaign:write");
+});
+
+// ─────────── 授予的授予 ───────────
+
+// 这组断言钉的是「哪些码非超管不能发出去」。方向搞反(把待授予码放到
+// matches 的要求侧)会让 platform:permission:* 静默漏过,而那正是
+// 「借同事之手改回自己角色」那条路径的入口
+test("全局与命名空间级通配不可授予", () => {
+    for (const code of ["*", "platform:*", "platform:*:*", "partner-service:*"]) {
+        assert.equal(isNamespaceWideGrant(code), true, code);
+        assert.equal(isNonDelegatable(code), true, code);
+    }
+});
+
+test("资源级通配可以授予——「这个资源整个给他」不是提权", () => {
+    for (const code of ["platform:order:*", "platform:content:*", "partner-service:partner:*"]) {
+        assert.equal(isNamespaceWideGrant(code), false, code);
+        assert.equal(isNonDelegatable(code), false, code);
+    }
+});
+
+test("覆盖到不可传递能力的码不可授予", () => {
+    for (const code of [
+        "platform:permission:write",
+        "platform:permission:*", // 通配形态最容易漏
+        "platform:role:write",
+        "platform:role:*",
+    ]) {
+        assert.equal(grantsPrivilegedCapability(code), true, code);
+        assert.equal(isNonDelegatable(code), true, code);
+    }
+});
+
+test("只读那一半可以授予——看得见角色不等于能改", () => {
+    for (const code of ["platform:permission:read", "platform:role:read"]) {
+        assert.equal(isNonDelegatable(code), false, code);
+    }
+});
+
+// 职责分离的正向断言:权限管理员要能把业务权限配出去,
+// 哪怕他自己一个业务权限都没有
+test("普通业务码不受限制", () => {
+    for (const code of ["platform:order:read", "platform:user:write", "demo-activity:app:*"]) {
+        assert.equal(isNonDelegatable(code), false, code);
+    }
+});
+
+test("非法码不算「命名空间级通配」,由 validateGrant 那条路径拒绝", () => {
+    for (const code of ["", "*:b:c", "platform:*:read", null, 42]) {
+        assert.equal(isNamespaceWideGrant(code), false, String(code));
+    }
 });

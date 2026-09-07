@@ -13,6 +13,7 @@ import * as Icons from '@ant-design/icons';
 import { getMenusFromDocument } from '../apis/document';
 import { serviceOpsApi } from '../apis/serviceOps';
 import storage from '../shared/utils/storage';
+import { canAny as permCanAny } from '@optimus/permission';
 
 // 菜单类型枚举
 export const MENU_TYPES = {
@@ -98,7 +99,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'dashboard',
     name: '工作台',
-    code: 'Dashboard',
+    public: true, // 登录后的落地页,不该需要额外授权
     type: MENU_TYPES.MENU,
     path: '/',
     component: 'Dashboard',
@@ -113,7 +114,6 @@ export const SYSTEM_ROUTES = [
   {
     id: 'permission_management',
     name: '权限管理',
-    code: 'PermissionManagement',
     type: MENU_TYPES.MENU,
     icon: 'SafetyOutlined',
     orderNum: 20,
@@ -123,7 +123,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'user_list',
         name: '用户列表',
-        code: 'PermUsers',
+        requires: ['platform:user:read'],
         type: MENU_TYPES.MENU,
         path: '/sys/user',
         component: 'PermUsers',
@@ -136,7 +136,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'role_management',
         name: '角色管理',
-        code: 'PermRoles',
+        requires: ['platform:role:read'],
         type: MENU_TYPES.MENU,
         path: '/sys/role',
         component: 'PermRoles',
@@ -152,7 +152,6 @@ export const SYSTEM_ROUTES = [
   {
     id: 'article_management',
     name: '文章管理',
-    code: 'ArticleManagement',
     type: MENU_TYPES.MENU,
     icon: 'FileTextOutlined',
     orderNum: 32,
@@ -162,7 +161,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'category_management',
         name: '分类管理',
-        code: 'CategoryManagement',
+        requires: ['platform:content:read'],
         type: MENU_TYPES.MENU,
         path: '/articles/categories',
         component: 'CategoryManagement',
@@ -175,7 +174,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'all_articles',
         name: '全部文章',
-        code: 'AllArticles',
+        requires: ['platform:content:read'],
         type: MENU_TYPES.MENU,
         path: '/articles',
         component: 'ArticleManagement',
@@ -188,7 +187,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'news_articles',
         name: '新闻管理',
-        code: 'NewsArticles',
+        requires: ['platform:content:read'],
         type: MENU_TYPES.MENU,
         path: '/articles/news',
         component: 'NewsManagement',
@@ -201,7 +200,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'activity_articles',
         name: '活动管理',
-        code: 'ActivityArticles',
+        requires: ['platform:content:read'],
         type: MENU_TYPES.MENU,
         path: '/articles/activity',
         component: 'ActivityManagement',
@@ -214,7 +213,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'article_create',
         name: '创建文章',
-        code: 'ArticleCreate',
+        requires: ['platform:content:read'],
         type: MENU_TYPES.MENU,
         path: '/articles/create',
         component: 'ArticleEditor',
@@ -227,7 +226,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'article_edit',
         name: '编辑文章',
-        code: 'ArticleEdit',
+        requires: ['platform:content:read'],
         type: MENU_TYPES.MENU,
         path: '/articles/edit/:id',
         component: 'ArticleEditor',
@@ -244,7 +243,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'form_management',
     name: '表单管理',
-    code: 'FormManagement',
+    requires: ['platform:form:read'],
     type: MENU_TYPES.MENU,
     path: '/form',
     component: 'FormManagement',
@@ -257,7 +256,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'data_collections',
     name: '数据集合',
-    code: 'DataCollections',
+    requires: ['platform:dictionary:read'],
     type: MENU_TYPES.MENU,
     path: '/data-collections',
     component: 'DataCollectionManagement',
@@ -271,7 +270,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'i18n_management',
     name: '多语言管理',
-    code: 'I18nManagement',
+    requires: ['platform:i18n:read'],
     type: MENU_TYPES.MENU,
     path: '/i18n',
     component: 'I18nManagement',
@@ -285,7 +284,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'agent_console',
     name: '智能助理',
-    code: 'AgentConsole',
+    requires: ['platform:agent:read'],
     type: MENU_TYPES.MENU,
     path: '/agent',
     component: 'AgentConsole',
@@ -299,7 +298,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'service_ops',
     name: '服务状态',
-    code: 'ServiceOps',
+    requires: ['platform:service:read'],
     type: MENU_TYPES.MENU,
     path: '/service-ops',
     component: 'ServiceOps',
@@ -315,7 +314,6 @@ export const SYSTEM_ROUTES = [
   {
     id: 'embed_app',
     name: '子应用',
-    code: 'EmbedApp',
     type: MENU_TYPES.MENU,
     path: '/embed/:serviceKey',
     component: 'EmbedApp',
@@ -330,7 +328,6 @@ export const SYSTEM_ROUTES = [
   {
     id: 'form_fill',
     name: '表单填报',
-    code: 'FormFill',
     type: MENU_TYPES.MENU,
     path: '/f/:slug',
     component: 'FormFill',
@@ -344,7 +341,6 @@ export const SYSTEM_ROUTES = [
   {
     id: 'content_management',
     name: '内容管理',
-    code: 'ContentManagement',
     type: MENU_TYPES.MENU,
     icon: 'FileTextOutlined',
     orderNum: 30,
@@ -354,7 +350,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'document_management',
         name: '文案管理',
-        code: 'DocumentManagement',
+        requires: ['platform:document:read'],
         type: MENU_TYPES.MENU,
         path: '/document',
         component: 'DocumentManagement',
@@ -368,7 +364,7 @@ export const SYSTEM_ROUTES = [
           {
             id: 'document_edit',
             name: '文档编辑',
-            code: 'DocumentEdit',
+            requires: ['platform:document:read'],
             type: MENU_TYPES.MENU,
             path: '/edit-doc/:id',
             component: 'DocumentEdit',
@@ -383,7 +379,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'file_management',
         name: '文件管理',
-        code: 'Files',
+        requires: ['platform:file:read'],
         type: MENU_TYPES.MENU,
         path: '/files',
         component: 'Files',
@@ -397,7 +393,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'document_preview_editor',
         name: '官网编辑器',
-        code: 'DocumentPreviewEditor',
+        requires: ['platform:document:read'],
         type: MENU_TYPES.MENU,
         path: '/document-preview-editor',
         component: 'DocumentPreviewEditor',
@@ -411,7 +407,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'content_short_link',
         name: '短链管理',
-        code: 'ContentShortLink',
+        requires: ['platform:short-link:read'],
         type: MENU_TYPES.MENU,
         path: '/content/short-link',
         component: 'ContentShortLink',
@@ -427,7 +423,6 @@ export const SYSTEM_ROUTES = [
   {
     id: 'activity_config_center',
     name: '活动配置中心',
-    code: 'ActivityConfigCenter',
     type: MENU_TYPES.MENU,
     icon: 'GiftOutlined',
     orderNum: 34,
@@ -437,7 +432,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'activity_management',
         name: '活动管理',
-        code: 'ActivityCenter',
+        requires: ['platform:activity:read'],
         type: MENU_TYPES.MENU,
         path: '/biz/activity-center',
         component: 'ActivityCenter',
@@ -450,7 +445,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'reward_claim_record',
         name: '奖励发放记录',
-        code: 'RewardClaimRecord',
+        requires: ['platform:reward-claim:read'],
         type: MENU_TYPES.MENU,
         path: '/biz/reward-claim-record',
         component: 'RewardClaimRecord',
@@ -467,7 +462,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'config_center',
     name: '配置中心',
-    code: 'ConfigCenter',
+    requires: ['platform:contact:read'],
     type: MENU_TYPES.MENU,
     icon: 'SettingOutlined',
     orderNum: 35,
@@ -481,7 +476,6 @@ export const SYSTEM_ROUTES = [
   {
     id: 'business_data',
     name: '业务数据',
-    code: 'BusinessData',
     type: MENU_TYPES.MENU,
     icon: 'DatabaseOutlined',
     orderNum: 36,
@@ -491,7 +485,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'order_management',
         name: '订单管理',
-        code: 'OrderManagement',
+        requires: ['platform:order:read'],
         type: MENU_TYPES.MENU,
         path: '/biz/order',
         component: 'OrderManagement',
@@ -504,7 +498,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'appointment',
         name: '预约管理',
-        code: 'Appointment',
+        requires: ['platform:appointment:read'],
         type: MENU_TYPES.MENU,
         path: '/biz/appointment',
         component: 'Appointment',
@@ -523,7 +517,6 @@ export const SYSTEM_ROUTES = [
   {
     id: 'system_management',
     name: '系统管理',
-    code: 'SystemManagement',
     type: MENU_TYPES.MENU,
     icon: 'SettingOutlined',
     orderNum: 37,
@@ -533,7 +526,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'operation_log',
         name: '操作日志',
-        code: 'OperationLog',
+        requires: ['platform:operation-log:read'],
         type: MENU_TYPES.MENU,
         path: '/sys/operation-log',
         component: 'OperationLog',
@@ -546,7 +539,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'database_backup',
         name: '数据库备份',
-        code: 'DatabaseBackup',
+        requires: ['platform:backup:read'],
         type: MENU_TYPES.MENU,
         path: '/sys/database-backup',
         component: 'DatabaseBackup',
@@ -559,7 +552,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'dictionary_management',
         name: '字典管理',
-        code: 'DictionaryManagement',
+        requires: ['platform:dictionary:read'],
         type: MENU_TYPES.MENU,
         path: '/sys/dictionary',
         component: 'DictionaryManagement',
@@ -572,7 +565,7 @@ export const SYSTEM_ROUTES = [
       {
         id: 'short_token',
         name: 'ShortToken',
-        code: 'ShortToken',
+        requires: ['platform:short-link:read'],
         type: MENU_TYPES.MENU,
         path: '/sys/short-token',
         component: 'ShortToken',
@@ -592,7 +585,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'dictionary_data_management',
     name: '字典数据管理',
-    code: 'DictionaryDataManagement',
+    requires: ['platform:dictionary:read'],
     type: MENU_TYPES.MENU,
     path: '/sys/dictionary/:collection',
     component: 'DictionaryDataManagement',
@@ -607,7 +600,6 @@ export const SYSTEM_ROUTES = [
   {
     id: 'help_center',
     name: '使用说明',
-    code: 'HelpPage',
     type: MENU_TYPES.MENU,
     path: '/help',
     component: 'HelpPage',
@@ -621,7 +613,6 @@ export const SYSTEM_ROUTES = [
   {
     id: 'setup_page',
     name: '系统安装',
-    code: 'Setup',
     type: MENU_TYPES.MENU,
     path: '/setup',
     component: 'Setup',
@@ -640,7 +631,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'user_profile',
     name: '个人中心',
-    code: 'UserProfile',
+    public: true, // 只调 /changePassword,该接口挂在无 @Perm 的 @Controller() 上
     type: MENU_TYPES.MENU,
     path: '/sys/profile',
     component: 'UserProfile',
@@ -734,9 +725,7 @@ export function getRoutesByType(type) {
  * @returns {Array} 权限编码数组
  */
 export function getAllPermissionCodes() {
-  return getFlatRoutes()
-    .map(route => route.code)
-    .filter(Boolean);
+  return [...new Set(getFlatRoutes().flatMap(route => route.requires || []))];
 }
 
 /**
@@ -745,16 +734,7 @@ export function getAllPermissionCodes() {
  */
 export async function getAllPermissionCodesWithDynamic() {
   const flatMenus = await getFlatMenusWithDynamic();
-  return flatMenus.map(menu => menu.code).filter(Boolean);
-}
-
-/**
- * 根据权限编码获取路由信息
- * @param {string} code 权限编码
- * @returns {Object|null} 路由信息
- */
-export function getRouteByCode(code) {
-  return getFlatRoutes().find(route => route.code === code) || null;
+  return [...new Set(flatMenus.flatMap(menu => menu.requires || []))];
 }
 
 /**
@@ -763,31 +743,127 @@ export function getRouteByCode(code) {
  * @param {Array} userPermissions 用户权限编码数组
  * @returns {Array} 路由配置数组
  */
-export function getReactRoutes(userPermissions = []) {
+export function getReactRoutes() {
   const flatRoutes = getFlatRoutes();
 
+  // **全量注册**,不按权限过滤——访问控制交给 `<RequirePerm>` 守卫。
+  // 以前是"没权限就不生成 <Route>",URL 于是落到 path="*" 吃 404:
+  // 收藏的链接、别人发来的链接,点开都显示"页面不存在",既误导又没法自助排查。
+  // 前端路由本来就不是安全边界(routes.js 编译进 bundle,谁都能读),
+  // 真正的边界是后端 @Perm;既然藏与不藏的安全性都一样,就该按体验选。
   return flatRoutes
-    .filter(route => {
-      // 过滤条件：
-      // 1. 有路径的路由
-      // 2. 用户有权限或者是超级管理员或者是公开页面
-      return (
-        route.path &&
-        route.component &&
-        (route.public ||
-          userPermissions.includes('*') ||
-          userPermissions.includes(route.code))
-      );
-    })
+    .filter(route => route.path && route.component)
     .map(route => ({
       id: route.id,
       path: route.path,
       component: COMPONENT_MAP[route.component],
       exact: route.exact || false,
       name: route.name,
-      code: route.code,
+      requires: route.requires,
       public: route.public,
     }));
+}
+
+/**
+ * 授权界面的数据源:每个可授予的**资源**,以及授权它能进哪些页面。
+ *
+ * 单位是资源(`platform:content`)而不是完整的码,因为三段码之后
+ * "给不给"和"给到什么程度"是两个问题。界面上一个资源给三档:
+ * 不给 / 只读(`ns:res:read`) / 读写(`ns:res:*`)。
+ *
+ * 为什么不按码平铺:页面的 `requires` 里只会出现 `:read`(进页面看东西
+ * 不该要求写权限),照着平铺就只能授出只读码。而角色实际持有的是
+ * `platform:content:*`——那些码在清单里一个都找不到,会被整片标成
+ * "未对应任何页面"的孤儿,配置的人照着提示取消勾选就把写权限全删了。
+ *
+ * `pages` 由菜单的 `requires` **反查**得出,而不是另外维护一份清单——
+ * 两份迟早会漂,而这正是这两期要根除的那类问题。
+ *
+ * 含动态菜单(embed 子应用、文档菜单),所以是 async:旧的授权界面直接读
+ * `SYSTEM_ROUTES` 静态常量,子应用的码根本勾不到。
+ *
+ * 注意它**只覆盖"有页面的资源"**。后端还存在不挂任何页面的码(如
+ * `platform:permission:*` 守着 /perm 下的接口),那些得由调用方补——
+ * 完整的码字典要等落表,这里不假装自己是事实源。
+ *
+ * @returns {Promise<Array<{resource: string, pages: string[], dynamic: boolean}>>}
+ */
+/**
+ * 不挂任何页面、但必须能被授权的资源。
+ *
+ * 这是上面那句「那些得由调用方补」的落地。它是个**过渡措施**:
+ * 真正的解法是后端按权限目录(`@optimus/platform-permissions` + 子应用 manifest)
+ * 返回汇总清单,见 `openspec/changes/subapp-manifest-registration` 的 9.1。
+ * 那之前,这里少一条就意味着某个资源**在界面上根本配不出来**。
+ *
+ * `platform:permission` 就是活例子:它是「配权限」这个能力本身,
+ * 没有对应页面,于是权限管理员这个角色一度只能靠改库产生。
+ */
+const PAGELESS_RESOURCES = [
+  { resource: 'platform:permission', note: '给角色配置权限（无页面，只管接口）' },
+];
+
+export async function getGrantableCodes() {
+  const menus = await getFullMenuConfig();
+  const byCode = new Map();
+  for (const r of PAGELESS_RESOURCES) {
+    byCode.set(r.resource, { resource: r.resource, pages: [], dynamic: false, note: r.note });
+  }
+
+  const walk = (nodes) => {
+    for (const node of nodes || []) {
+      for (const code of node.requires || []) {
+        // 取前两段作为资源。拿不到两段的(理论上不该有,CI 会拦)按原样兜底,
+        // 免得一个畸形码把整份清单弄空
+        const parts = String(code).split(':');
+        const resource = parts.length >= 2 ? `${parts[0]}:${parts[1]}` : code;
+        if (!byCode.has(resource)) byCode.set(resource, { resource, pages: [], dynamic: false });
+        const entry = byCode.get(resource);
+        if (node.path && node.name && !entry.pages.includes(node.name)) {
+          entry.pages.push(node.name);
+        }
+        if (node.isDynamicMenu) entry.dynamic = true;
+      }
+      walk(node.children);
+    }
+  };
+  walk(menus);
+
+  return [...byCode.values()].sort((a, b) => a.resource.localeCompare(b.resource));
+}
+
+/**
+ * 授权界面的三档语义。放在这里而不是组件里,是因为读写它的地方不止一处
+ * (弹窗渲染、回填、保存、测试),各写一遍必然对不上。
+ *
+ * 只有 read/write 两个动作,所以"读写"直接授通配 `ns:res:*`——
+ * 和种子里的形态一致,将来加了第三个动作也不用回来改数据。
+ */
+export const GRANT_LEVELS = { NONE: 'none', READ: 'read', FULL: 'full' };
+
+/** 某资源在这串已持有的码下是哪一档 */
+export function grantLevelOf(heldCodes = [], resource) {
+  if (canAny(heldCodes, [`${resource}:write`])) return GRANT_LEVELS.FULL;
+  if (canAny(heldCodes, [`${resource}:read`])) return GRANT_LEVELS.READ;
+  return GRANT_LEVELS.NONE;
+}
+
+/** 一档对应要写进 op_sys_role_menu 的码(NONE 不产生任何码) */
+export function codesForLevel(resource, level) {
+  if (level === GRANT_LEVELS.FULL) return [`${resource}:*`];
+  if (level === GRANT_LEVELS.READ) return [`${resource}:read`];
+  return [];
+}
+
+/**
+ * 守卫判据:这个用户能不能进这条路由。
+ *
+ * 抽成独立函数是为了让 `<RequirePerm>` 与一致性测试**用同一份判断**——
+ * 两边各写一遍,迟早会漂(菜单与路由的判据已经漂过一次,见 canAny 的注释)。
+ */
+export function canAccessRoute(userPermissions = [], route) {
+  if (!route) return false;
+  return Boolean(route.public) || canAny(userPermissions, route.requires);
 }
 
 /**
@@ -818,7 +894,7 @@ export async function getDynamicDocumentMenus() {
       .map(doc => ({
         id: `doc_${doc.id}`,
         name: doc.description,
-        code: `ConfigCenter`,
+        requires: ['platform:contact:read'],
         type: MENU_TYPES.MENU,
         path: `/edit-doc/${doc.id}`, // 路径指向固定的动态路由
         icon: 'EditOutlined',
@@ -856,7 +932,7 @@ export async function getDynamicServiceMenus() {
       return {
         id: `svc_${e.key}`,
         name: e.menuTitle || e.key,
-        code: e.permCode || 'ServiceOps',
+        requires: [e.permCode || 'platform:service:read'],
         type: MENU_TYPES.MENU,
         ...(e.embedUrl ? { path: `/embed/${e.key}` } : {}),
         icon: e.menuIcon && Icons[e.menuIcon] ? e.menuIcon : 'AppstoreOutlined',
@@ -884,12 +960,17 @@ export async function getFullMenuConfig() {
     getDynamicServiceMenus(),
   ]);
 
-  // 将动态文档菜单项添加到配置中心的子菜单
+  // 将动态文档菜单项**追加**到配置中心的子菜单。
+  //
+  // 原先是 `children: dynamicDocMenus` 直接覆盖:今天 config_center 恰好没有
+  // 静态子菜单,所以看不出问题——谁哪天给它加一条,会被静默冲掉,而且不报错、
+  // 不留痕,只是"我明明写了却看不见"。改成合并,并保持静态项在前
+  // (静态是人手写的、有明确顺序;动态文档按 doc.id 排,顺序本就不稳定)。
   const menusWithDynamic = SYSTEM_ROUTES.map(route => {
     if (route.id === 'config_center') {
       return {
         ...route,
-        children: dynamicDocMenus,
+        children: [...(route.children || []), ...dynamicDocMenus],
       };
     }
     return route;
@@ -897,6 +978,29 @@ export async function getFullMenuConfig() {
 
   // 服务目录 embed 条目作为顶层菜单项追加
   return [...menusWithDynamic, ...dynamicServiceMenus];
+}
+
+/**
+ * 判断用户是否满足一个节点的 `requires`——**任一命中即可**。
+ *
+ * 一个页面常聚合多种资源(工作台同时展示角色数与用户数),缺一块就整页不可见
+ * 太严;缺的那块由页面自己降级。
+ *
+ * 两处容易写反、都会导致 fail-open:
+ * - `requires` 为空/缺失 → **false**。"没声明要求"的语义必须是"无人可见",
+ *   不是"无限制"
+ * - 用户权限数组为空 → 也走同一条路返回 false。旧实现在这里有一条
+ *   `if (!userPermissions.length) return true`,而 `getUserPermissions` 在接口
+ *   失败时正是返回 `[]`——`/perm/user/codes` 一挂,所有人看到完整菜单
+ *
+ * @param {Array<string>} userPermissions 用户持有的权限码
+ * @param {Array<string>} requires 节点声明依赖的接口码
+ */
+export function canAny(userPermissions = [], requires) {
+  // 判定本身委托给 @optimus/permission —— 与 optimus-api 守卫、partner-service
+  // 守卫用的是同一份实现。这行判断此前在四处各存一份,必然漂移(菜单与路由
+  // 的判据就已经漂过一次,一边 fail-open 一边 fail-closed)。
+  return permCanAny({ type: 'admin', codes: userPermissions }, requires);
 }
 
 /**
@@ -908,50 +1012,26 @@ export async function getMenuTree(userPermissions = []) {
   // 获取包含动态菜单项的完整配置
   const fullMenus = await getFullMenuConfig();
 
+  // **后序**:先递归过滤子节点,再判断自己。这样"容器的可见性由子节点决定"
+  // 是自然结果,不必像以前那样把层级数写死在条件里(旧实现只手工展开了两层,
+  // 第三层的权限根本不看)。
   function filterMenus(menus) {
     return menus
-      .filter(menu => {
-        // 标记为 hidden 的路由不进侧边栏(路由本身仍可达)
-        if (menu.hidden) return false;
-
-        // 如果是超级管理员，显示所有菜单
-        if (userPermissions.includes('*')) return true;
-
-        // 如果没有传入权限数组，返回所有菜单
-        if (!userPermissions.length) return true;
-
-        // 检查当前菜单是否有权限或者是公开页面
-        const hasPermission =
-          menu.public || userPermissions.includes(menu.code);
-
-        // 检查子菜单是否有权限
-        const hasChildPermission =
-          menu.children &&
-          menu.children.some(
-            child =>
-              child.isDynamicMenu ||
-              child.public ||
-              userPermissions.includes(child.code) ||
-              (child.children &&
-                child.children.some(
-                  grandChild =>
-                    grandChild.isDynamicMenu ||
-                    grandChild.public ||
-                    userPermissions.includes(grandChild.code)
-                ))
-          );
-
-        return hasPermission || hasChildPermission;
-      })
       .map(menu => ({
         ...menu,
         icon: menu.icon ? React.createElement(Icons[menu.icon]) : null,
         children: menu.children ? filterMenus(menu.children) : undefined,
       }))
       .filter(menu => {
-        // 过滤掉隐藏的菜单和非菜单类型
+        // hidden 只是不进侧边栏,路由本身仍可达(如 /setup)
+        if (menu.hidden) return false;
         if (menu.displayNone || menu.type !== MENU_TYPES.MENU) return false;
 
+        // 自己够格,或者是容器且还剩下可见的子节点
+        const self = menu.public || canAny(userPermissions, menu.requires);
+        if (!self && !(menu.children && menu.children.length)) return false;
+
+        // 容器没有 path,子项被挡光后留下就是个点不动的空壳
         return menu.path || menu?.children?.length > 0;
       });
   }
@@ -1001,14 +1081,18 @@ export function validateRouteConfig() {
     errors.push(`重复的路由ID: ${duplicateIds.join(', ')}`);
   }
 
-  // 检查权限编码唯一性
-  const codes = flatRoutes.map(route => route.code).filter(Boolean);
-  const duplicateCodes = codes.filter(
-    (code, index) => codes.indexOf(code) !== index
-  );
-  if (duplicateCodes.length > 0) {
-    errors.push(`重复的权限编码: ${duplicateCodes.join(', ')}`);
-  }
+  // 每个能进的页面都必须说清楚它要什么。
+  // 以前这里查的是"权限码唯一"——换成 requires 之后码本来就该重复
+  // (6 个文章页都要 ContentManagement),那条检查既没意义也会误报。
+  // 真正该守的是这个:漏写 requires 且没标 public,守卫会拒绝所有人,
+  // 表现为"这个页面谁都进不去",而且没有任何报错指向原因
+  flatRoutes.forEach(route => {
+    if (!route.path) return;
+    if (route.public) return;
+    if (!Array.isArray(route.requires) || route.requires.length === 0) {
+      errors.push(`路由 ${route.id} 既没有 requires 也没标 public,将对所有人不可见`);
+    }
+  });
 
   // 检查路径唯一性
   const paths = flatRoutes.map(route => route.path).filter(Boolean);
@@ -1061,10 +1145,13 @@ const routeConfig = {
   getRoutesByType,
   getAllPermissionCodes,
   getAllPermissionCodesWithDynamic,
-  getRouteByCode,
+  getGrantableCodes,
   getReactRoutes,
+  canAny,
+  canAccessRoute,
   getMenuTree,
   getDynamicDocumentMenus,
+  getDynamicServiceMenus,
   getFullMenuConfig,
   // getButtonPermissions, // 已移除按钮权限功能
   generateCASLRules,

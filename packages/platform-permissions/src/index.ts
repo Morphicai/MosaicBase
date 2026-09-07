@@ -1,0 +1,122 @@
+import { defineCatalog } from "@optimus/permission";
+
+/**
+ * 平台自身（`platform` 命名空间）的权限目录。
+ *
+ * ## 为什么单独成包
+ *
+ * 平台的实现横跨两个包：守卫在 `optimus-api`，菜单 `requires` 在 `optimus-ui`。
+ * 两边要引用同一份码，而 UI 不该反向依赖 API 源码——所以目录只能放在它们
+ * 共同的下游。
+ *
+ * 这是对「声明与实现同库同版本」的**有意例外，仅限本包**。
+ * 子服务（`partner-service` 等）的目录必须留在它们自己的包里，
+ * 因为它们的实现确实就在同一个库。**不要照抄这个包的位置。**
+ *
+ * ## 动作的来源
+ *
+ * `explicit` 是代码里显式 `@Perm(...)` 写的；`derived` 是由类级
+ * `@PermResource` + HTTP 方法推导出来的——**没人确认过它的语义**。
+ * 推导规则是 `GET → read`，其余 `→ write`，所以一个 `GET /export/all`
+ * 会被判成 `read`。
+ *
+ * 这些 `derived` 标记不参与判定，它们是「动作粒度该收敛哪些」的待办清单。
+ *
+ * ## 改这个文件
+ *
+ * 它是**权威**，不是代码的镜像：`pnpm perm:sync --check` 对账，不一致就红；
+ * `--write` 生成 diff 供人过目。没有「自动同步」那一档——
+ * 新增一个动作必须是有人看过的决定。
+ */
+export const PLATFORM = defineCatalog("platform", {
+    activity: {
+        purpose: "活动",
+        actions: { read: "derived" },
+    },
+    agent: {
+        purpose: "智能助理:工具清单与运行。service-ops 里的 agent 事件接口同属此资源",
+        actions: { read: "derived", write: "explicit" },
+    },
+    appointment: {
+        purpose: "预约记录(含手机号,曾无权限门)",
+        actions: { read: "explicit" },
+    },
+    backup: {
+        purpose: "数据库备份。下载=整库数据,权限门要紧",
+        actions: { read: "derived", write: "derived" },
+    },
+    contact: {
+        purpose: "联系方式与配置中心",
+        actions: { read: "derived", write: "derived" },
+    },
+    content: {
+        purpose: "文章、分类、版本与 AI 写作辅助——同一份内容资产的不同侧面",
+        actions: { read: "derived", write: "derived" },
+    },
+    dictionary: {
+        purpose: "数据集合与字典项。集合是容器、字典是内容,共用一把钥匙",
+        actions: { read: "derived", write: "derived" },
+    },
+    document: {
+        purpose: "官网文案与文档",
+        actions: { read: "derived", write: "derived" },
+    },
+    file: {
+        purpose: "对象存储与文件管理",
+        actions: { read: "derived", write: "derived" },
+    },
+    form: {
+        purpose: "动态表单定义",
+        actions: { read: "derived", write: "derived" },
+    },
+    i18n: {
+        purpose: "多语言词条",
+        actions: { read: "derived", write: "derived" },
+    },
+    "operation-log": {
+        purpose: "操作日志",
+        actions: { read: "derived" },
+    },
+    order: {
+        purpose: "订单",
+        actions: { read: "derived" },
+    },
+    // 只有 write。守的是 `PUT /role/:id/perms`——「给角色配权限」这件事,
+    // 已从「改角色」(platform:role:write)里拆出来:两者分开,任一单独持有
+    // 都不足以把权力绕回自己身上。
+    //
+    // 没有 read 是**故意的**:/perm 下三个接口都是 @AllowNoPerm(「我有哪些权限」
+    // 必须能被已登录的人问自己,否则前端拿不到码就渲染不出任何东西);
+    // 而「看某角色配了什么」是 `GET /role/one/:id/perms`,归 platform:role:read。
+    // 所以权限管理员的最小组合是 platform:permission:write + platform:role:read。
+    permission: {
+        purpose: "给角色配置权限码",
+        actions: { write: "explicit" },
+    },
+    "reward-claim": {
+        purpose: "奖励发放记录(曾无权限门)",
+        actions: { read: "explicit", write: "explicit" },
+    },
+    role: {
+        purpose: "角色",
+        actions: { read: "derived", write: "derived" },
+    },
+    service: {
+        purpose: "服务目录与探测面板",
+        actions: { read: "explicit", write: "explicit" },
+    },
+    "short-link": {
+        purpose: "短链",
+        actions: { read: "derived", write: "derived" },
+    },
+    user: {
+        purpose: "后台用户",
+        actions: { read: "derived", write: "derived" },
+    },
+} as const);
+
+/** 平台的全部权限码，扁平清单 */
+export const PLATFORM_CODES = PLATFORM.$all;
+
+/** 资源 → 用途与动作来源。授权界面与对账工具用 */
+export const PLATFORM_CATALOG = PLATFORM.$catalog;

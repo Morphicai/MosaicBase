@@ -1,13 +1,22 @@
 /**
  * 权限管理工具
- * 
- * 提供权限相关的工具函数和管理功能
+ *
+ * 提供权限相关的工具函数和管理功能。
+ *
+ * `App.js` 在路由初始化时调 `setUserPermissions()` 喂数据；页面只在 routes
+ * 就绪后才挂载，所以任何组件读到的都是已填好的那份。
+ *
+ * **它一度没有任何调用方**（只被喂数据、没人查询），按钮级判定就是在这里接上的。
+ * 判定委托给 `canAny` → `@optimus/permission`，与 optimus-api 守卫同一份实现。
+ *
+ * ⚠️ **这不是安全边界。** `routes.js` 编译进 bundle，权限码本来就是公开的；
+ * 真正的门在后端 `@Perm` / `@RequireSuperAdmin`。这里只解决"别让人白点一次"。
  */
 
 import {
   getAllPermissionCodes,
   generateCASLRules,
-  getFlatRoutes
+  canAny
 } from '../constants/routes.js';
 
 /**
@@ -31,16 +40,15 @@ class PermissionManager {
 
   /**
    * 检查用户是否有指定权限
-   * @param {string} permissionCode 权限编码
+   *
+   * 判定委托给 `canAny`(→ `@optimus/permission`),**不能用 includes**:
+   * 用户持有的多半是通配码(`platform:content:*`),字符串相等永远比不中。
+   *
+   * @param {string} permissionCode 具体三段码,如 'platform:content:read'
    * @returns {boolean} 是否有权限
    */
   hasPermission(permissionCode) {
-    // 超级管理员拥有所有权限
-    if (this.userPermissions.includes('*')) {
-      return true;
-    }
-
-    return this.userPermissions.includes(permissionCode);
+    return canAny(this.userPermissions, [permissionCode]);
   }
 
   /**
@@ -56,32 +64,10 @@ class PermissionManager {
     return result;
   }
 
-  /**
-   * 检查用户是否有访问指定路由的权限
-   * @param {string} path 路由路径
-   * @returns {boolean} 是否有权限
-   */
-  canAccessRoute(path) {
-    const routes = getFlatRoutes();
-    const route = routes.find(r => r.path === path);
-
-    if (!route) {
-      return false;
-    }
-
-    return this.hasPermission(route.code);
-  }
-
-  /**
-   * 获取用户可访问的路由列表
-   * @returns {Array} 可访问的路由数组
-   */
-  getAccessibleRoutes() {
-    const routes = getFlatRoutes();
-    return routes.filter(route =>
-      route.path && this.hasPermission(route.code)
-    );
-  }
+  // canAccessRoute / getAccessibleRoutes 已删除:它们读的是 `route.code`,
+  // 那个字段随三段码迁移一起去掉了(路由现在声明 `requires` 数组)。留着只会
+  // 对任何输入都返回 false/空数组——一个静默给错答案的权限函数比没有更糟。
+  // 需要这两件事请直接用 constants/routes 的 `canAccessRoute` / `getReactRoutes`。
 
   /**
    * 获取用户的按钮权限（已废弃）
@@ -179,23 +165,29 @@ export function usePermission(permissions) {
 }
 
 /**
- * React Hook - 路由权限检查
- * @param {string} path 路由路径
- * @returns {boolean} 是否可访问
+ * 单个具体码的判定。按钮级控制用这个。
+ *
+ * **故意不叫 `usePerm`。** 它只是读一次单例，没有任何订阅
+ * （没有 useState / useEffect / useSyncExternalStore）。起 `use` 前缀会让人
+ * 以为权限变了组件会重渲染——不会。今天够用，只因为 `App.js` 在 routes 就绪前
+ * 就喂好了数据、页面之后才挂载；权限真变了要重新登录，那会整页刷新。
+ * 哪天需要真的响应式，先给 PermissionManager 加订阅，再改名成 `usePerm`。
+ *
+ * `code` **必须是具体三段码**（`platform:role:write`），不能传通配——
+ * 要求侧写通配等于让声明方自己把门放宽，与后端 `validate()` 同一条规矩。
+ *
+ * 权限还没加载时返回 `false`（`canAny` 对空集合是 fail-closed）。
+ * 所以按钮是"先灰后亮"，不会先亮一下再变灰——反过来才是问题。
+ *
+ * **一律走这个函数，别在页面里写 `perms.includes('platform:role:write')`**——
+ * 持 `platform:role:*` 的人会静默看不见按钮。通配匹配的坑后端踩过，
+ * 见 PERMISSION_MODEL 图 4 规则四。
+ *
+ * @param {string} code 具体三段码
+ * @returns {boolean}
  */
-export function useRoutePermission(path) {
-  return globalPermissionManager.canAccessRoute(path);
-}
-
-/**
- * React Hook - 按钮权限（已废弃）
- * @deprecated 按钮级别权限控制已移除，请在组件内部基于菜单权限控制
- * @param {string} module 模块名称
- * @returns {Array} 空数组
- */
-export function useButtonPermissions(module) {
-  console.warn('useButtonPermissions 已废弃：按钮级别权限控制已移除，请在组件内部基于菜单权限控制');
-  return [];
+export function hasPerm(code) {
+  return globalPermissionManager.hasPermission(code);
 }
 
 /**

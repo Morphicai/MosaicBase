@@ -1,12 +1,12 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
-import { Perm } from "../../shared/decorators/perm.decorator";
+import { Perm, PermResource } from "../../shared/decorators/perm.decorator";
 import { ResultData } from "../../shared/utils/result";
 import { I18nService } from "./i18n.service";
 
 /** 多语言键值管理。权限码 I18nManagement,与菜单同源 */
 @ApiTags("多语言管理")
-@Perm("I18nManagement")
+@PermResource("platform:i18n")
 @Controller("system/i18n")
 export class I18nController {
     constructor(private readonly i18nService: I18nService) {}

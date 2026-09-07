@@ -359,7 +359,8 @@ ComingSoon 文档页、ArticleSDK 双实现合并。
   ❌ 有 ContentManagement(接口码) 却没有 AllArticles / CategoryManagement(菜单码)
      → 内容岗位能调接口，却看不见「全部文章」「分类管理」
   ❌ HelpPage 这种人人该有的也要手工授予，漏了就没有
-  ⚠️ PartnerDataManagement 是孤儿码——静态路由下线时没清理角色数据
+  ⚠️ PartnerDataManagement 没有页面,但**不是**孤儿码——它是 partner-service 的活
+     接口码(POST /biz/partner/admin/cache/refresh)。别按"没页面"就清掉
 ```
 
 > 方向上是安全的（"能调接口但看不见菜单"，而不是反过来），
@@ -374,7 +375,8 @@ ComingSoon 文档页、ArticleSDK 双实现合并。
 2. **删掉不该是码的**：下钻页（`ArticleCreate`/`ArticleEdit`/`DocumentEdit`/
    `DictionaryDataManagement`）、hidden 路由（`EmbedApp`/`FormFill`/`Setup`）、
    人人可见页（`Dashboard`/`HelpPage`/`UserProfile` → 改"登录即可见"）
-3. **清理孤儿码**（`PartnerDataManagement`）与重复入口（`ShortToken` vs 短链管理）
+3. ~~清理孤儿码~~ —— 复查后两个都不是坏码：`PartnerDataManagement` 是
+   partner-service 的活接口码；`ShortToken` 与短链管理是同一控制器上的两个不同视图
 4. 剩下的才是改名
 
 **第 1 项是这一期真正的价值**——它解释了为什么现在的授权是乱的。

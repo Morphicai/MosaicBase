@@ -4,7 +4,7 @@
 TBD - created by archiving change dynamic-form-foundation. Update Purpose after archive.
 ## Requirements
 ### Requirement: 自然语言生成 schema 草稿
-系统 SHALL 提供接口：输入一段自然语言描述，返回符合 schema 协议的表单草稿。接口挂 `@Perm('FormManagement')` 并复用平台既有的模型接入与按用户限频。
+系统 SHALL 提供接口：输入一段自然语言描述，返回符合 schema 协议的表单草稿。接口挂类级 `@PermResource("platform:form")`，它是 POST，因此要 `platform:form:write`；复用平台既有的模型接入与按用户限频。
 
 #### Scenario: 描述生成草稿
 - **WHEN** 用户输入"活动报名表：姓名、手机号、参加场次（上午/下午）、是否需要停车位"

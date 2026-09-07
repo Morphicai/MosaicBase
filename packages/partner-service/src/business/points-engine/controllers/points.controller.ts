@@ -206,7 +206,7 @@ export class PointsController {
      * GET /api/biz/points/admin/:partnerId
      */
     @Get("admin/:partnerId")
-    @Perm("PartnerManagement") // 曾无 @Perm,任何后台账号可读任意合伙人积分明细
+    @Perm("partner-service:partner:read") // 曾无 @Perm,任何后台账号可读任意合伙人积分明细
     @ApiOperation({
         summary: "查询指定用户积分（管理后台，需要JWT认证）",
         description: "管理员查询指定合伙人的积分和明细",

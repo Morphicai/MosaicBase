@@ -28,11 +28,11 @@ export class DatabaseBackupService {
         @InjectRepository(BackupRecordEntity)
         private readonly backupRecordRepository: Repository<BackupRecordEntity>,
     ) {
-        // 从环境变量或配置文件读取，使用默认值作为后备
+        // 环境变量优先，其次配置文件。**代码里不再提供默认值**——
+        // 见 assertUsableSecret：一个"默认能用"的备份密钥等于备份没加密
         this.encryptionSecret = this.getConfigValue(
             "BACKUP_ENCRYPTION_SECRET",
             "backup.defaultEncryptionSecret",
-            "default-backup-encryption-secret-key",
         );
         this.ossPath = this.getConfigValue("BACKUP_OSS_PATH", "backup.ossPath", "database-backups");
         this.retentionDays = parseInt(this.getConfigValue("BACKUP_RETENTION_DAYS", "backup.retentionDays", "30"));
@@ -47,8 +47,47 @@ export class DatabaseBackupService {
         this.logger.log(`   Provider: ${storageProvider.toUpperCase()}`);
         this.logger.log(`   Backup Path: ${this.ossPath}`);
         this.logger.log(`   Retention Days: ${this.retentionDays}`);
-        this.logger.log(`   Encryption: ${this.encryptionSecret ? "Enabled" : "Disabled"}`);
+        this.logger.log(`   Encryption: ${this.secretIsUsable() ? "Enabled" : "⚠️ 不可用(见下方告警)"}`);
         this.logger.log("=".repeat(80));
+
+        // 启动时就吼出来。等到某天真要恢复备份才发现"密钥是公开常量",
+        // 那时候已经晚了
+        if (!this.secretIsUsable()) {
+            this.logger.error(
+                "⚠️ BACKUP_ENCRYPTION_SECRET 未配置或仍是占位值——备份与恢复都会被拒绝。" +
+                    "备份文件是整库数据,用公开常量加密等于没加密。",
+            );
+        }
+    }
+
+    /**
+     * 已经泄露 / 属于占位性质的密钥值。
+     *
+     * 这些字符串曾经写在配置文件里,而仓库有过一段公开期,所以**必须当作已泄露**。
+     * 换成读环境变量但沿用旧值等于没改。
+     */
+    private static readonly LEAKED_SECRETS = new Set([
+        "default-backup-encryption-secret-key-change-in-production",
+        "default-backup-encryption-secret-key",
+    ]);
+
+    /** 密钥是否可用于加解密。空值与已泄露的占位值都算不可用 */
+    private secretIsUsable(): boolean {
+        const s = this.encryptionSecret;
+        return Boolean(s) && !DatabaseBackupService.LEAKED_SECRETS.has(s);
+    }
+
+    /**
+     * 加解密前的硬闸。
+     *
+     * **宁可备份失败,不要静默地用公开常量加密**——失败会有人来问,
+     * "加密了但密钥全世界都有"不会有任何人发现。
+     */
+    private assertUsableSecret(): void {
+        if (this.secretIsUsable()) return;
+        throw new Error(
+            "备份加密密钥未正确配置:请设置环境变量 BACKUP_ENCRYPTION_SECRET(不能沿用配置文件里的占位值)。",
+        );
     }
 
     /**
@@ -177,6 +216,7 @@ export class DatabaseBackupService {
      */
     private async encryptData(data: Buffer): Promise<Buffer> {
         try {
+            this.assertUsableSecret();
             this.logger.log("Encrypting backup data...");
 
             const { key, iv } = this.deriveKeyAndIV(this.encryptionSecret);
@@ -315,6 +355,7 @@ export class DatabaseBackupService {
      */
     private async decryptData(encryptedData: Buffer): Promise<Buffer> {
         try {
+            this.assertUsableSecret();
             this.logger.log("Decrypting backup data...");
 
             const { key, iv } = this.deriveKeyAndIV(this.encryptionSecret);

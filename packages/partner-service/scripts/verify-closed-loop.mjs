@@ -41,12 +41,23 @@ const OPTIMUS_API = "http://localhost:8084/api";
 const OPTIMUS_NEXT = "http://localhost:8086/api"; // C 端代理入口,不是直连
 const PARTNER_SERVICE = "http://localhost:8089"; // 管理端直连(embed 页同源)
 
+// 凭据一律从环境变量来。这里曾经写死过 root 密码与 admin 密码,
+// 而仓库有过公开期——那些值必须视为已泄露,不能沿用。
+const need = (k) => {
+    const v = process.env[k];
+    if (!v) {
+        console.error(`✗ 缺少环境变量 ${k}。本脚本不内置任何默认凭据。`);
+        process.exit(2);
+    }
+    return v;
+};
+
 const DB_CONFIG = {
-    host: "localhost",
-    port: 3306,
-    user: "root",
-    password: "OptimusRoot2024Secure",
-    database: "optimus",
+    host: process.env.DATABASE_HOST || "localhost",
+    port: Number(process.env.DATABASE_PORT || 3306),
+    user: process.env.DATABASE_USER || "root",
+    password: need("DATABASE_PASSWORD"),
+    database: process.env.DATABASE_NAME || "optimus",
 };
 
 const failures = [];
@@ -161,7 +172,12 @@ async function main() {
         const res = await fetch(`${OPTIMUS_API}/login`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ account: "admin", password: "admin123", captchaId: "x", verifyCode: "0000" }),
+            body: JSON.stringify({
+                account: process.env.ADMIN_ACCOUNT || "admin",
+                password: need("ADMIN_PASSWORD"),
+                captchaId: "x",
+                verifyCode: "0000",
+            }),
         });
         const body = await json(res);
         adminToken = body?.data?.accessToken;

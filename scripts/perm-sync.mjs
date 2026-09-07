@@ -1,0 +1,326 @@
+#!/usr/bin/env node
+/**
+ * 权限目录与代码的对账。
+ *
+ *   node scripts/perm-sync.mjs --check    # 不一致则非零退出（CI 用）
+ *   node scripts/perm-sync.mjs --write    # 把差异写进目录，diff 进 git 供人过目
+ *
+ * **没有第三档「自动同步」，这是刻意的。**
+ *
+ * 目录是「这个应用有哪些权限」的**权威**，不是代码的镜像。让工具无人过目地
+ * 改写它，等于把"新增一个动作"变成一件自动发生的事——而那正是缺口 ①
+ * （通配码落库→加一个 action 就给所有持通配的角色发权限）的另一半。
+ *
+ * 另一个理由是工具会错：`perm-snapshot` 的扫描器曾因正则未锚定行首，把类注释里
+ * 提到的 `@AllowNoPerm`（在讲历史）当成真声明，让 `POST /backups/trigger` 整条从
+ * 基线里消失，`platform:backup` 差点被写成只有 `read`。若目录由扫描自动生成，
+ * 那个洞会直接变成目录的洞，而**基线与目录同源，永远查不出来**。
+ *
+ * 所以下面所有匹配装饰器的正则**必须锚定行首**（`^@`）。注释同样是缩进的，
+ * `l.startsWith(" ")` 拦不住它。
+ *
+ * ## 判定顺序必须镜像守卫
+ *
+ * `unified-auth.guard.ts:321` 的顺序是：
+ *   方法级放行标记 > 方法级 @Perm > 类级 @Perm > 类级 @PermResource + HTTP 推导
+ * 这里和它任何一处不一致，对账结果就是假的。
+ */
+import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
+import { join, resolve, dirname, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { makeAuthDecoratorClassifier } from "./lib/auth-decorators.mjs";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const PKGS = join(ROOT, "packages");
+
+// 与 perm-snapshot 共用同一份识别规则（模式装饰器从定义处解析）。
+// 名单散在多处手写，是漏认 @RequireSuperAdmin / @AnonymousAuth 的共同根因
+const AUTH = makeAuthDecoratorClassifier(join(PKGS, "optimus-api/src"));
+const require = createRequire(import.meta.url);
+
+/** 目录所在：命名空间 → { 包, 声明文件 } */
+const CATALOGS = [
+    {
+        namespace: "platform",
+        pkg: "platform-permissions",
+        dist: join(PKGS, "platform-permissions/dist/index.js"),
+        source: join(PKGS, "platform-permissions/src/index.ts"),
+        exportName: "PLATFORM",
+    },
+];
+
+// ── 扫描：代码里实际要求了什么 ────────────────────────────────────
+
+function walk(dir, out = []) {
+    let entries;
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+    for (const e of entries) {
+        if (["node_modules", "dist", "build"].includes(e.name) || e.name.startsWith(".")) continue;
+        const p = join(dir, e.name);
+        if (e.isDirectory()) walk(p, out);
+        else if (/\.controller\.ts$/.test(e.name)) out.push(p);
+    }
+    return out;
+}
+
+/**
+ * @returns {{ actions: Map<string, Map<string, {source: string, files: Set<string>}>>,
+ *             declaredResources: Map<string, Set<string>> }}
+ *   actions           —— 有活端点的 资源 → 动作 → 来源
+ *   declaredResources —— 出现过 @PermResource / @Perm 的资源（哪怕零活端点）
+ */
+function scanCode() {
+    const actions = new Map();
+    const declaredResources = new Map();
+
+    const noteResource = (res, file) => {
+        if (!declaredResources.has(res)) declaredResources.set(res, new Set());
+        declaredResources.get(res).add(relative(ROOT, file));
+    };
+    const noteAction = (code, source, file) => {
+        const [ns, res, act] = code.split(":");
+        const key = `${ns}:${res}`;
+        if (!actions.has(key)) actions.set(key, new Map());
+        const m = actions.get(key);
+        if (!m.has(act)) m.set(act, { sources: new Set(), files: new Set() });
+        m.get(act).sources.add(source);
+        m.get(act).files.add(relative(ROOT, file));
+    };
+
+    for (const pkg of readdirSync(PKGS)) {
+        const src = join(PKGS, pkg, "src");
+        if (!existsSync(src)) continue;
+        for (const file of walk(src)) {
+            const lines = readFileSync(file, "utf8").split("\n");
+
+            let clsPerm = null, clsResource = null, clsKind = null;
+            for (const l of lines) {
+                let m;
+                if ((m = /^@Perm\("([^"]+)"\)/.exec(l))) clsPerm = m[1];
+                if ((m = /^@PermResource\("([^"]+)"\)/.exec(l))) clsResource = m[1];
+                // 类级放行/超管标记：整行未缩进即为类级
+                if (l === l.trimStart()) {
+                    const k = AUTH.kindOf(l);
+                    if (k !== undefined) clsKind = k === "admin" ? null : k;
+                }
+            }
+            if (clsResource) noteResource(clsResource, file);
+            if (clsPerm) noteResource(clsPerm.split(":").slice(0, 2).join(":"), file);
+
+            // kind 初始为 undefined = 没声明(继承类级)。初始成 null 会与"显式要查码"混淆
+            let http = null, perm = null, kind = undefined;
+            for (const l of lines) {
+                const s = l.trim();
+                let m;
+                if ((m = /^@(Get|Post|Put|Patch|Delete)\(/.exec(s))) http = m[1].toUpperCase();
+                // 三个正则都锚定行首。见文件头：注释里提到的装饰器不是声明
+                if ((m = /^@Perm\("([^"]+)"\)/.exec(s)) && l.startsWith(" ")) {
+                    perm = m[1];
+                    noteResource(perm.split(":").slice(0, 2).join(":"), file);
+                }
+                // 放行类装饰器一律不给权限目录贡献动作。以 @RequireSuperAdmin 为例:
+                // 守卫在码校验之前就按 type 判完,端点不消费任何权限码;不认它的话,
+                // 一个挂在 @PermResource 类下的 @RequireSuperAdmin 方法会凭空要求
+                // 一个"资源:write",逼着目录里多出一个没人真正要求的动作
+                if (l.startsWith(" ")) {
+                    const k = AUTH.kindOf(s);
+                    // 三态:undefined=没声明(继承类级)、"admin"=显式要查码(压过类级)、
+                    // 其他=归那一类。混成两态会让方法级的 @AdminAuth 顶不回类级的放行标记
+                    if (k !== undefined) kind = k === "admin" ? null : k;
+                }
+
+                const isMethodSig =
+                    http && s && !s.startsWith("@") && !s.startsWith("//") &&
+                    !s.startsWith("*") && !s.startsWith("/*") && s.includes("(");
+                if (isMethodSig) {
+                    const effective = kind !== undefined ? kind : clsKind;
+                    if (!effective) {
+                        if (perm) noteAction(perm, "explicit", file);
+                        else if (clsPerm) noteAction(clsPerm, "explicit", file);
+                        else if (clsResource) {
+                            noteAction(`${clsResource}:${http === "GET" ? "read" : "write"}`, "derived", file);
+                        }
+                    }
+                    http = null; perm = null; kind = undefined;
+                }
+            }
+        }
+    }
+    return { actions, declaredResources };
+}
+
+/** 多个端点对同一动作给出不同来源时取 derived——只要还有推导来的，就没人确认过 */
+function resolveSource(sources) {
+    return sources.has("derived") ? "derived" : "explicit";
+}
+
+// ── 对账 ──────────────────────────────────────────────────────────
+
+function loadCatalog(c) {
+    if (!existsSync(c.dist)) {
+        console.error(`${c.pkg} 没有构建产物，先跑 pnpm --filter @optimus/${c.pkg} build`);
+        process.exit(2);
+    }
+    const mod = require(c.dist);
+    const defined = mod[c.exportName];
+    if (!defined?.$catalog) {
+        console.error(`${c.pkg} 的 ${c.exportName} 不是 defineCatalog 的产物`);
+        process.exit(2);
+    }
+    return defined.$catalog;
+}
+
+function reconcile(c, scanned) {
+    const catalog = loadCatalog(c);
+    const missing = [];   // 代码要求了，目录里没有 —— 致命
+    const stale = [];     // 目录里有，代码里没有 —— 致命
+    const drifted = [];   // 动作在，但 source 不符 —— 致命
+    const dormant = [];   // 资源已声明，但当前不守任何端点 —— 只报告
+
+    const inNs = (res) => res.startsWith(`${c.namespace}:`);
+    const short = (res) => res.slice(c.namespace.length + 1);
+
+    // 代码 → 目录
+    for (const [res, acts] of scanned.actions) {
+        if (!inNs(res)) continue;
+        const entry = catalog[short(res)];
+        if (!entry) {
+            missing.push({ what: `资源 ${res}`, detail: `代码里要求了 ${[...acts.keys()].join("/")}，目录里没有这个资源` });
+            continue;
+        }
+        for (const [act, info] of acts) {
+            const declared = entry.actions[act];
+            const actual = resolveSource(info.sources);
+            if (!declared) {
+                missing.push({ what: `${res}:${act}`, detail: `代码里要求（${actual}），目录里没有。来源：${[...info.files][0]}` });
+            } else if (declared !== actual) {
+                drifted.push({ what: `${res}:${act}`, detail: `目录写 ${declared}，代码实际是 ${actual}` });
+            }
+        }
+    }
+
+    // 目录 → 代码
+    for (const [resShort, entry] of Object.entries(catalog)) {
+        const res = `${c.namespace}:${resShort}`;
+        const acts = scanned.actions.get(res);
+        if (!acts) {
+            // 整个资源零活端点。若代码里确实声明过它（@PermResource 挂着但方法全部
+            // 放行），这是**合法状态**：资源存在、暂时不守门。哪天加一个不放行的
+            // 方法它立刻生效，所以目录留着是对的。
+            if (scanned.declaredResources.has(res)) {
+                dormant.push({ what: res, detail: `已声明但当前不守任何端点（方法可能全是 @AllowNoPerm）` });
+            } else {
+                stale.push({ what: `资源 ${res}`, detail: `目录里有，但代码里既无声明也无端点` });
+            }
+            continue;
+        }
+        for (const act of Object.keys(entry.actions)) {
+            if (!acts.has(act)) {
+                stale.push({ what: `${res}:${act}`, detail: `目录里有，但没有端点要求它` });
+            }
+        }
+    }
+
+    return { catalog, missing, stale, drifted, dormant };
+}
+
+// ── 写回 ──────────────────────────────────────────────────────────
+
+function renderCatalogBlock(c, scanned, catalog) {
+    const merged = {};
+    // 以代码为输入生成建议值，但**保留目录里已有的 purpose**——
+    // 用途是人写的，扫描器造不出来
+    for (const [res, acts] of [...scanned.actions].sort()) {
+        if (!res.startsWith(`${c.namespace}:`)) continue;
+        const key = res.slice(c.namespace.length + 1);
+        merged[key] = {
+            purpose: catalog[key]?.purpose ?? "TODO: 写清这个资源是干什么的",
+            actions: Object.fromEntries([...acts].sort().map(([a, i]) => [a, resolveSource(i.sources)])),
+        };
+    }
+    // 零活端点但已声明的资源原样保留（见 reconcile 里的 dormant）
+    for (const [key, entry] of Object.entries(catalog)) {
+        if (merged[key]) continue;
+        if (scanned.declaredResources.has(`${c.namespace}:${key}`)) merged[key] = entry;
+    }
+
+    let out = "";
+    for (const key of Object.keys(merged).sort()) {
+        const e = merged[key];
+        const name = /^[a-z][a-zA-Z0-9]*$/.test(key) ? key : JSON.stringify(key);
+        const acts = Object.entries(e.actions).sort().map(([a, s]) => `${a}: "${s}"`).join(", ");
+        out += `    ${name}: {\n        purpose: ${JSON.stringify(e.purpose)},\n        actions: { ${acts} },\n    },\n`;
+    }
+    return out;
+}
+
+function writeCatalog(c, scanned, catalog) {
+    const src = readFileSync(c.source, "utf8");
+    const head = `export const ${c.exportName} = defineCatalog("${c.namespace}", {\n`;
+    const tail = "} as const);";
+    const i = src.indexOf(head);
+    const j = src.indexOf(tail, i);
+    if (i < 0 || j < 0) {
+        console.error(`在 ${relative(ROOT, c.source)} 里找不到 defineCatalog 块，无法写回`);
+        process.exit(2);
+    }
+    const next = src.slice(0, i + head.length) + renderCatalogBlock(c, scanned, catalog) + src.slice(j);
+    if (next === src) return false;
+    writeFileSync(c.source, next);
+    return true;
+}
+
+// ── CLI ───────────────────────────────────────────────────────────
+
+const mode = process.argv[2];
+if (mode !== "--check" && mode !== "--write") {
+    console.error("用法: perm-sync.mjs --check | --write");
+    console.error("（没有自动同步模式——目录是权威，不是代码的镜像）");
+    process.exit(2);
+}
+
+const scanned = scanCode();
+let fatal = 0;
+let changed = false;
+
+for (const c of CATALOGS) {
+    const { catalog, missing, stale, drifted, dormant } = reconcile(c, scanned);
+
+    if (mode === "--write") {
+        if (writeCatalog(c, scanned, catalog)) {
+            changed = true;
+            console.log(`已写入 ${relative(ROOT, c.source)}——**请 review 这段 diff**`);
+        }
+        continue;
+    }
+
+    const report = (title, rows) => {
+        if (!rows.length) return;
+        console.error(`\n${title}（${rows.length}）：`);
+        for (const r of rows) console.error(`  ${r.what}\n    ${r.detail}`);
+    };
+    report(`【缺声明】代码里要求了但目录没有 — ${c.namespace}`, missing);
+    report(`【多声明】目录里有但没有端点要求 — ${c.namespace}`, stale);
+    report(`【来源不符】explicit / derived 标错 — ${c.namespace}`, drifted);
+    fatal += missing.length + stale.length + drifted.length;
+
+    if (dormant.length) {
+        console.log(`\n休眠资源（${dormant.length}，不算问题）：`);
+        for (const r of dormant) console.log(`  ${r.what} —— ${r.detail}`);
+    }
+}
+
+if (mode === "--write") {
+    if (!changed) console.log("目录与代码已一致，无需改动");
+    else console.log("跑 pnpm --filter @optimus/platform-permissions build 后再 perm:sync --check");
+    process.exit(0);
+}
+
+if (fatal) {
+    console.error(`\n对账未通过，${fatal} 处。`);
+    console.error("补声明用 `pnpm perm:sync --write`，然后**看一遍那段 diff**——");
+    console.error("新增一个动作意味着扩大可授权范围，必须是有人过目的决定。");
+    process.exit(1);
+}
+console.log("权限目录对账通过：代码要求的动作与目录逐条一致（含 explicit/derived 来源）");

@@ -263,11 +263,23 @@ export type DefinedPermissions<N extends string, S extends PermissionSpec> = {
  * 非法的 namespace / resource / action **在声明时就抛错**:声明是启动期行为,
  * 此时抛错远好过运行期静默失效(拼错的码表现为"莫名其妙 403",很难想到是配置问题)。
  *
- * `const S` 这个修饰不能删:没有它,`["read","write"]` 会被推断成 `string[]`,
- * 产出的类型退化成 `` `partner:campaign:${string}` `` —— `P.campaign.writ` 这种拼错
- * **编译器不报**,整个 DSL 的类型承诺就是空的。有测试钉住这一点。
+ * ## 调用时必须带 `as const`
+ *
+ * ```ts
+ * definePermissions('partner', { campaign: ['read', 'write'] } as const)
+ * //                                                          ^^^^^^^^ 不能省
+ * ```
+ *
+ * 没有它,`["read","write"]` 被推断成 `string[]`,产出类型退化成
+ * `` `partner:campaign:${string}` `` —— `P.campaign.writ` 这种拼错**编译器不报**,
+ * 整个 DSL 的类型承诺就是空的。有测试钉住这一点。
+ *
+ * 本来用 TS 5.0 的 `const S` 修饰符可以免掉调用方这个 `as const`,但**不能用**:
+ * 消费方(optimus-api / partner-service / optimus-ui)都还在 TS 4.9,
+ * `const` 类型参数会出现在 `.d.ts` 里,它们直接解析失败、整个包用不了。
+ * 少写九个字符不值得为此卡住三个消费方。等消费方升到 5.x 再换回去。
  */
-export function definePermissions<N extends string, const S extends PermissionSpec>(
+export function definePermissions<N extends string, S extends PermissionSpec>(
     namespace: N,
     spec: S,
 ): DefinedPermissions<N, S> {
@@ -311,4 +323,159 @@ export function definePermissions<N extends string, const S extends PermissionSp
 export function belongsTo(code: unknown, namespace: string): boolean {
     const p = parse(code);
     return p.ok && p.namespace === namespace;
+}
+
+// ─────────────────────────── 资源目录 ───────────────────────────
+
+/**
+ * 动作的来源。
+ *
+ * - `explicit` —— 代码里显式 `@Perm("ns:res:action")` 声明的
+ * - `derived`  —— 由类级 `@PermResource` + HTTP 方法推导出来的,**没人确认过语义**
+ *
+ * 为什么要分:推导规则是 `GET → read`,其余 `→ write`。一个
+ * `GET /export/all` 触发全量导出却被判成 `read`,一旦写进目录就成了"官方事实"。
+ * 标出来之后,这些 `derived` 就是"动作粒度该收敛哪些"的待办清单——
+ * 知道逐条确认哪些,而不是全量重审。
+ *
+ * 它**不参与判定**,只描述这个动作的语义有多确定。
+ */
+export type ActionSource = "explicit" | "derived";
+
+export interface ResourceCatalogEntry {
+    /** 这个资源是干什么的。授权界面向管理员解释它的唯一来源,不能省 */
+    readonly purpose: string;
+    /** 动作 → 它的来源 */
+    readonly actions: Readonly<Record<string, ActionSource>>;
+}
+
+export type PermissionCatalog = Readonly<Record<string, ResourceCatalogEntry>>;
+
+export type DefinedCatalog<N extends string, C extends PermissionCatalog> = {
+    readonly [R in keyof C & string]: {
+        readonly [A in keyof C[R]["actions"] & string]: `${N}:${R}:${A}`;
+    };
+} & {
+    /** 命名空间 */
+    readonly $namespace: N;
+    /** 扁平清单 */
+    readonly $all: readonly string[];
+    /** 原始目录:用途与来源。汇总给授权界面、对账工具用 */
+    readonly $catalog: C;
+};
+
+/**
+ * 声明本应用的权限**目录**——比 `definePermissions` 多带用途与动作来源。
+ *
+ * ```ts
+ * export const P = defineCatalog('platform', {
+ *   content: {
+ *     purpose: '文章、分类、版本与 AI 写作辅助',
+ *     actions: { read: 'explicit', write: 'derived' },
+ *   },
+ * } as const);
+ *
+ * P.content.write   // → "platform:content:write",带类型,拼错编译期就报
+ * P.$catalog        // → 用途与来源,给授权界面和 perm:sync 用
+ * ```
+ *
+ * 形态校验完全复用 `definePermissions`(同一套 namespace/resource/action 规则),
+ * 这里只额外要求 `purpose` 非空、`source` 合法。
+ *
+ * ## 不需要 `as const`
+ *
+ * 这是它相对 `definePermissions` 的一个实际好处:动作在这里是**对象的键**,
+ * TS 对键的推断天然保持字面量;而 `definePermissions` 收的是数组
+ * `["read","write"]`,元素类型不加 `as const` 就退化成 `string`,
+ * `P.content.writ` 这种拼错编译器不报。
+ *
+ * 换句话说这个形态**去掉了那个坑**,而不是继承它。加 `as const` 也无害,
+ * 但不是必需。有测试钉住两种写法产出的类型相同。
+ */
+export function defineCatalog<N extends string, C extends PermissionCatalog>(
+    namespace: N,
+    catalog: C,
+): DefinedCatalog<N, C> {
+    if (!catalog || typeof catalog !== "object") {
+        throw new Error("catalog 需为 { resource: { purpose, actions } } 形态的对象");
+    }
+
+    const spec: Record<string, string[]> = {};
+    for (const [resource, entry] of Object.entries(catalog)) {
+        if (!entry || typeof entry !== "object") {
+            throw new Error(`资源 ${resource} 需为 { purpose, actions } 对象`);
+        }
+        if (typeof entry.purpose !== "string" || entry.purpose.trim() === "") {
+            throw new Error(
+                `资源 ${resource} 必须写明 purpose——授权界面向管理员解释这个资源的唯一来源就是它`,
+            );
+        }
+        if (!entry.actions || typeof entry.actions !== "object") {
+            throw new Error(`资源 ${resource} 的 actions 需为 { action: source } 对象`);
+        }
+        const actions = Object.entries(entry.actions);
+        for (const [action, source] of actions) {
+            if (source !== "explicit" && source !== "derived") {
+                throw new Error(
+                    `${resource}.${action} 的 source 需为 "explicit" 或 "derived",收到 ${JSON.stringify(source)}`,
+                );
+            }
+        }
+        spec[resource] = actions.map(([a]) => a);
+    }
+
+    // namespace / resource / action 的形态校验与码的拼装全部委托,
+    // 避免这里再写一份规则——两份规则迟早会不一致
+    const defined = definePermissions(namespace, spec) as unknown as Record<string, unknown>;
+
+    return Object.freeze(
+        Object.assign({}, defined, { $catalog: catalog }),
+    ) as unknown as DefinedCatalog<N, C>;
+}
+
+// ─────────────────────── 授予的授予（不可传递的能力） ───────────────────────
+
+/**
+ * 「能配权限」这件事本身不可由非超管传递出去。
+ *
+ * 没有这条,自我排除(不能改自己所属角色的权限)就是空的:我给同事配上
+ * `platform:permission:write`,再请他来改我的角色——他不属于我的角色,
+ * 自我排除拦不住他。
+ *
+ * 清单**写死在这里**,不做成配置项:变更频率极低,而「能改这份清单的人」
+ * 本身就是一个新的提权入口。放在权限包里是为了让 api 与 ui 读同一份——
+ * 两份清单不同步时,界面看着拦住了,接口没拦。
+ */
+export const PRIVILEGED_CAPABILITY_CODES = [
+    "platform:permission:write",
+    "platform:role:write",
+] as const;
+
+/**
+ * 授予的范围是否宽到命名空间级(或全局)。
+ *
+ * `*` 与 `ns:*` / `ns:*:*` 算;`ns:res:*` **不算**——
+ * 「这个资源整个给他」是真实且常用的授权意图,不构成提权。
+ */
+export function isNamespaceWideGrant(code: unknown): boolean {
+    if (!validateGrant(code)) return false;
+    if (code === WILDCARD) return true;
+    const parts = (code as string).split(":");
+    return parts.length < 3 || parts[1] === WILDCARD;
+}
+
+/**
+ * 这个码是否覆盖了某个不可传递的能力。
+ *
+ * **参数顺序容易搞反**:待授予的码放在 `matches` 的**持有侧**,问的是
+ * 「它能覆盖到这个能力吗」。写反了就退化成「只拦精确等于清单里那几个串的码」,
+ * `platform:permission:*` 会直接漏过去。
+ */
+export function grantsPrivilegedCapability(code: unknown): boolean {
+    return PRIVILEGED_CAPABILITY_CODES.some((cap) => matches(code, cap));
+}
+
+/** 非超管不得授予的码：范围宽到命名空间级，或覆盖了不可传递的能力 */
+export function isNonDelegatable(code: unknown): boolean {
+    return isNamespaceWideGrant(code) || grantsPrivilegedCapability(code);
 }

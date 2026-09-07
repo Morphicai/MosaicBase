@@ -1,4 +1,4 @@
-import { Injectable, Inject } from "@nestjs/common";
+import { Injectable, Inject, ForbiddenException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, Like, getManager, getConnection, In } from "typeorm";
@@ -14,7 +14,7 @@ import { BaseService } from "./base.service";
 import { ResultData } from "../../shared/utils/result";
 import { AppHttpCode } from "../../shared/enums/code.enum";
 import { validPhone, validEmail } from "../../shared/utils/validate";
-import { UserType } from "../../shared/enums/user.enum";
+import { UserType, UserStatus } from "../../shared/enums/user.enum";
 
 import { UserEntity, UserDeleted } from "./user.entity";
 import { UserRoleEntity } from "./user-role.entity";
@@ -67,8 +67,23 @@ export class UserService {
         // 防止重复创建 end
         const salt = await genSalt();
         dto.password = await hash(dto.password, salt);
-        // plainToClass  忽略转换 @Exclude 装饰器
-        const user = plainToClass(UserEntity, { salt, ...dto }, { ignoreDecorators: true });
+        // 只取白名单字段,**不能展开 dto**。全局 ValidationPipe 没开 `whitelist`,
+        // 请求体里多带的键会原样留在 dto 实例上,展开就直接落到实体列。
+        // `type` / `status` / `isDeleted` 三列决定账号的权力与可用性,只能由服务端定:
+        // 这个方法的唯一入口 `POST /register` 是 @AllowAnonymous 的,一旦 `type` 可控,
+        // 任何人 curl 一次就能拿到 type=0(超管 → 权限码 `['*']`)。
+        // 反过来,DTO 新增字段时这里不改就不会入库——那是显性 bug,比静默扩权好。
+        const user = plainToClass(
+            UserEntity,
+            {
+                ..._pick(dto, ["account", "fullName", "password", "phoneNum", "email", "avatar"]),
+                salt,
+                type: UserType.ORDINARY_USER,
+                status: UserStatus.NORMAL,
+                isDeleted: UserDeleted.NO,
+            },
+            { ignoreDecorators: true },
+        );
         const result = await getManager().transaction(async (transactionalEntityManager) => {
             return await transactionalEntityManager.save<UserEntity>(user);
         });
@@ -329,14 +344,23 @@ export class UserService {
     }
 
     /** 更新用户信息 */
-    async update(dto: UpdateUserDto): Promise<ResultData> {
+    async update(dto: UpdateUserDto, actor: UserEntity): Promise<ResultData> {
         const existing = await this.findOneById(dto.id);
         if (!existing) return ResultData.fail(AppHttpCode.USER_NOT_FOUND, "当前用户不存在或已删除");
         if (existing.status === 0)
             return ResultData.fail(AppHttpCode.USER_ACCOUNT_FORBIDDEN, "当前用户已被禁用，不可更新用户信息");
         const roleIds = dto.roleIds || [];
-        const userInfo = classToPlain(dto);
-        delete userInfo.roleIds;
+        // 这个端点也能改角色归属,是「把自己加进角色」的第二条路径。
+        // roleIds 是覆盖式的,所以「新增」= 传进来的里面有当前还没有的
+        if (dto.roleIds) {
+            const held = (await this.findUserRoleByUserId(dto.id)).map(String);
+            const adding = roleIds.map(String).filter((r) => !held.includes(r));
+            await this.assertNotSelfEscalating(actor, [dto.id], adding);
+        }
+        // 白名单,不是黑名单。原先是 classToPlain 后 delete roleIds——只挡掉知道的那一个,
+        // 请求体里多带的 `type: 0` 会顺着 TypeORM update 写进列,持 platform:user:write
+        // 的普通管理员就能把任意账号(含自己)提成超管。
+        const userInfo = _pick(classToPlain(dto), ["status", "fullName", "phoneNum", "email", "avatar"]);
         const { affected } = await getManager().transaction(async (transactionalEntityManager) => {
             await this.createOrUpdateUserRole({ userId: dto.id, roleIds });
             return await transactionalEntityManager.update<UserEntity>(UserEntity, dto.id, userInfo);
@@ -453,6 +477,22 @@ export class UserService {
         };
     }
 
+    /**
+     * 非超管把自己加进某个角色 = 直接给自己发权限（回流路径 R2）。
+     *
+     * 判据只看**主体与对象的关系**，不看主体持有什么码——后者会随权限模型演化，
+     * 前者不会。移出自己不拦：移出不扩大权力。
+     *
+     * 两条写入路径都要经过这里（`POST /user/role/update` 与 `PUT /user` 的 roleIds），
+     * 只拦一条等于没拦。
+     */
+    private async assertNotSelfEscalating(actor: UserEntity, userIds: string[], addingRoleIds: string[]) {
+        if (Number(actor?.type) === UserType.SUPER_ADMIN) return;
+        if (!userIds.map(String).includes(String(actor.id))) return;
+        if (!addingRoleIds.length) return;
+        throw new ForbiddenException("不能把自己加入角色。需要调整请找超级管理员");
+    }
+
     /** 创建 or 更新用户-角色 */
     async createOrUpdateUserRole(dto: CreateOrUpdateUserRolesDto): Promise<ResultData> {
         const userRoleList = plainToClass(
@@ -531,12 +571,75 @@ export class UserService {
         return ResultData.ok(roleIds);
     }
 
+    /**
+     * 提升 / 降级超级管理员。
+     *
+     * 在这个接口之前，平台侧**没有任何办法造出第二个超管**：`type=0` 只在
+     * `setup.service` 初始化时写入一次，而 `type` 已被钉死在服务端（不接受请求体注入），
+     * 于是唯一的路子是直接改库。
+     *
+     * 端点挂 `@RequireSuperAdmin()`——**这是它在 optimus-api 里的第一次真实使用**。
+     * 守卫里它在码校验之前就判完：非 `type=0` 直接 403，持什么码都没用。
+     * 也因此它不消费权限码，两个扫描器都为它单列了一类；不单列的话，
+     * 因为 `user.controller` 有类级 `@PermResource`，这个端点会被推导成
+     * `platform:user:write`，基线于是声称持该码的普通管理员能进。
+     *
+     * 唯一的硬约束是**不能降掉最后一个超管**：降完就没有 `type=0` 了，
+     * 而造超管的接口自己要求 `type=0`——系统会永久锁死，只能改库救。
+     */
+    async updateSuperAdmin(userId: string, isSuperAdmin: boolean, actor: UserEntity): Promise<ResultData> {
+        const target = await this.userRepo.findOne({ id: userId, isDeleted: UserDeleted.NO });
+        if (!target) {
+            return ResultData.fail(AppHttpCode.USER_NOT_FOUND, "该用户不存在或已删除");
+        }
+
+        const was = Number(target.type) === UserType.SUPER_ADMIN;
+        if (was === isSuperAdmin) {
+            return ResultData.ok({
+                userId,
+                account: target.account,
+                before: was,
+                after: was,
+                changed: false,
+            });
+        }
+
+        if (!isSuperAdmin) {
+            // 只数**在用**的超管。软删的账号登不进来，不能拿它当"还剩一个"的依据——
+            // 那会允许把最后一个可用超管降掉，然后系统只能靠改库恢复
+            const remaining = await this.userRepo.count({
+                type: UserType.SUPER_ADMIN,
+                isDeleted: UserDeleted.NO,
+            });
+            if (remaining <= 1) {
+                throw new ForbiddenException(
+                    "不能降级最后一个超级管理员：降完之后没有任何接口能再造出超管，只能改库恢复",
+                );
+            }
+        }
+
+        await this.userRepo.update(userId, {
+            type: isSuperAdmin ? UserType.SUPER_ADMIN : UserType.ORDINARY_USER,
+        });
+
+        return ResultData.ok({
+            userId,
+            account: target.account,
+            operator: actor?.account,
+            before: was,
+            after: isSuperAdmin,
+            changed: true,
+        });
+    }
+
     /** 生成用户角色关系, 单个角色， 多个用户 */
     async createOrCancelUserRole(
         userIds: string[],
         roleId: string,
         createOrCancel: "create" | "cancel",
+        actor: UserEntity,
     ): Promise<ResultData> {
+        await this.assertNotSelfEscalating(actor, userIds, createOrCancel === "create" ? [roleId] : []);
         const res = await getManager().transaction(async (transactionalEntityManager) => {
             if (createOrCancel === "create") {
                 const dto = plainToClass(

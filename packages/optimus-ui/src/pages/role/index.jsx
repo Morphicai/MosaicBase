@@ -5,10 +5,11 @@
 
 import { useState, useRef, useCallback } from 'react';
 import { ProTable } from '@ant-design/pro-table';
-import { Button, Modal, Form, Input, Tag, message, Space, Popconfirm } from 'antd';
+import { Button, Modal, Form, Input, Tag, message, Space, Popconfirm, Tooltip } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined, TeamOutlined, SafetyOutlined } from '@ant-design/icons';
 import RoleService from '../../services/RoleService';
 import PermissionModal from './components/PermissionModal';
+import { hasPerm } from '../../utils/PermissionManager';
 
 const RoleManagement = () => {
   const [form] = Form.useForm();
@@ -18,6 +19,13 @@ const RoleManagement = () => {
   const [currentRole, setCurrentRole] = useState(null);
   const [loading, setLoading] = useState(false);
   const actionRef = useRef();
+
+  // 配权限与改角色是**两个码**（见 openspec permission-delegation 层 2）：
+  // 权限管理员只有 permission:write，能配权限但不能增删角色。
+  // 置灰而非隐藏——行里一个按钮都不剩会让人以为数据坏了，而灰按钮带 tooltip
+  // 说得出原因。与权限弹窗里锁档位的处理保持一致。
+  const canWritePerms = hasPerm('platform:permission:write');
+  const canWriteRole = hasPerm('platform:role:write');
 
   // 获取角色列表
   const fetchRoles = useCallback(async (params) => {
@@ -103,11 +111,8 @@ const RoleManagement = () => {
       if (editingRecord) {
         result = await RoleService.update(editingRecord.id, values);
       } else {
-        // 新增角色时，默认不分配任何权限
-        result = await RoleService.create({
-          ...values,
-          menuCodes: [] // 空权限，后续通过权限分配功能设置
-        });
+        // 建出来就是空角色，权限走「权限分配」入口（后端是独立端点、独立权限码）
+        result = await RoleService.create(values);
       }
 
       if (result.success) {
@@ -172,38 +177,54 @@ const RoleManagement = () => {
       width: 260,
       render: (_, record) => (
         <Space>
-          <Button
-            type="link"
-            size="small"
-            icon={<SafetyOutlined />}
-            onClick={() => handlePermission(record)}
-          >
-            权限
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => handleEdit(record)}
-          >
-            编辑
-          </Button>
-          <Popconfirm
-            title="确定要删除这个角色吗？"
-            description="删除后不可恢复，请谨慎操作"
-            onConfirm={() => handleDelete(record)}
-            okText="确定"
-            cancelText="取消"
-          >
+          <Tooltip title={canWritePerms ? '' : '你没有「配置角色权限」的权限'}>
             <Button
               type="link"
               size="small"
-              danger
-              icon={<DeleteOutlined />}
+              icon={<SafetyOutlined />}
+              disabled={!canWritePerms}
+              onClick={() => handlePermission(record)}
             >
-              删除
+              权限
             </Button>
-          </Popconfirm>
+          </Tooltip>
+          <Tooltip title={canWriteRole ? '' : '你没有「增删改角色」的权限'}>
+            <Button
+              type="link"
+              size="small"
+              icon={<EditOutlined />}
+              disabled={!canWriteRole}
+              onClick={() => handleEdit(record)}
+            >
+              编辑
+            </Button>
+          </Tooltip>
+          {/* disabled 的按钮不触发 Popconfirm,所以没权限时直接不套它——
+              否则点了没反应又没提示,比灰着更费解 */}
+          {canWriteRole ? (
+            <Popconfirm
+              title="确定要删除这个角色吗？"
+              description="删除后不可恢复，请谨慎操作"
+              onConfirm={() => handleDelete(record)}
+              okText="确定"
+              cancelText="取消"
+            >
+              <Button
+                type="link"
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+              >
+                删除
+              </Button>
+            </Popconfirm>
+          ) : (
+            <Tooltip title="你没有「增删改角色」的权限">
+              <Button type="link" size="small" danger disabled icon={<DeleteOutlined />}>
+                删除
+              </Button>
+            </Tooltip>
+          )}
         </Space>
       ),
     },
@@ -231,14 +252,16 @@ const RoleManagement = () => {
           labelWidth: 'auto',
         }}
         toolBarRender={() => [
-          <Button
-            key="add"
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={handleAdd}
-          >
-            新增角色
-          </Button>,
+          <Tooltip key="add" title={canWriteRole ? '' : '你没有「增删改角色」的权限'}>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              disabled={!canWriteRole}
+              onClick={handleAdd}
+            >
+              新增角色
+            </Button>
+          </Tooltip>,
         ]}
         request={fetchRoles}
         columns={columns}

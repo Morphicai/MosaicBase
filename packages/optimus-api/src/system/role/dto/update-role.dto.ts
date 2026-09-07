@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsString, Length, IsNotEmpty, IsOptional, IsArray } from "class-validator";
+import { IsString, Length, IsNotEmpty, IsOptional } from "class-validator";
 
 export class UpdateRoleDto {
     @ApiProperty({ description: "id" })
@@ -18,11 +18,4 @@ export class UpdateRoleDto {
     @IsString({ message: "remark 类型错误, 正确类型 string" })
     @Length(0, 100, { message: "remark 字符长度在 0~100" })
     remark?: string;
-
-    @ApiProperty({ description: "当前角色所拥有的权限编码组", required: false })
-    @IsOptional()
-    @IsArray({ message: "menuCodes 类型错误，正确类型 string[]" })
-    @IsString({ each: true, message: "权限编码组内类型错误" })
-    @IsNotEmpty({ each: true, message: "权限编码不能为空" })
-    menuCodes?: string[];
 }

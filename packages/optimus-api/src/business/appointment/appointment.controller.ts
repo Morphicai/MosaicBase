@@ -41,7 +41,7 @@ export class AppointmentController {
     }
 
     @Get("/list")
-    @Perm("Appointment") // 曾无任何权限标注,任何后台账号可读全量预约记录(含手机号)
+    @Perm("platform:appointment:read") // 曾无任何权限标注,任何后台账号可读全量预约记录(含手机号)
     @ApiOperation({ summary: "查询预约记录列表（管理后台）" })
     @ApiResult(AppointmentListResponseDto)
     async list(@Query() queryDto: QueryAppointmentDto): Promise<ResultData> {
@@ -49,7 +49,7 @@ export class AppointmentController {
     }
 
     @Get("/export")
-    @Perm("Appointment")
+    @Perm("platform:appointment:read")
     @ApiOperation({ summary: "导出预约记录为 Excel（管理后台）" })
     @OperationLog({
         module: "appointment",

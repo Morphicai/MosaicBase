@@ -2,7 +2,7 @@ import { Controller, Get, Post, Param, Body, Query, HttpCode } from "@nestjs/com
 import { ApiTags, ApiOperation, ApiBearerAuth } from "@nestjs/swagger";
 
 import { AllowAnonymous } from "../../shared/decorators/allow-anonymous.decorator";
-import { Perm } from "../../shared/decorators/perm.decorator";
+import { Perm, PermResource } from "../../shared/decorators/perm.decorator";
 import { ApiResult } from "../../shared/decorators/api-result.decorator";
 import { ResultData } from "../../shared/utils/result";
 
@@ -20,7 +20,7 @@ import { FeedbackEntity } from "./entities/feedback.entity";
 @ApiTags("联系我们")
 @ApiBearerAuth()
 @Controller("/m/contact")
-@Perm("ConfigCenter")
+@PermResource("platform:contact")
 export class ContactController {
     constructor(private readonly contactService: ContactService) {}
 

@@ -56,12 +56,12 @@ curl -H "Authorization: Bearer <token>" \
 
 ### 1. 手动触发备份
 - **接口**: `POST /api/backups/trigger`
-- **权限**: 类级 `@Perm("DatabaseBackup")`，需要 `DatabaseBackup` 权限码
+- **权限**: 类级 `@PermResource("platform:backup")` + 非 GET → 需要 `platform:backup:write`
 - **说明**: 立即执行一次数据库备份
 
 ### 2. 获取备份列表
 - **接口**: `GET /api/backups`
-- **权限**: 类级 `@Perm("DatabaseBackup")`，需要 `DatabaseBackup` 权限码
+- **权限**: 类级 `@PermResource("platform:backup")` + GET → 需要 `platform:backup:read`
 - **参数**:
   - `page`: 页码（默认 1）
   - `size`: 每页数量（默认 10）
@@ -71,17 +71,17 @@ curl -H "Authorization: Bearer <token>" \
 
 ### 3. 下载并解密备份文件（推荐）
 - **接口**: `GET /api/backups/download?fileKey=<文件键名>`
-- **权限**: 类级 `@Perm("DatabaseBackup")`，需要 `DatabaseBackup` 权限码
+- **权限**: 类级 `@PermResource("platform:backup")` + GET → 需要 `platform:backup:read`
 - **说明**: 自动解密并返回 `.sql.gz` 文件流
 
 ### 4. 生成下载链接（加密文件，不解密）
 - **接口**: `GET /api/backups/download-url?fileKey=<文件键名>`
-- **权限**: 类级 `@Perm("DatabaseBackup")`，需要 `DatabaseBackup` 权限码
+- **权限**: 类级 `@PermResource("platform:backup")` + GET → 需要 `platform:backup:read`
 - **说明**: 返回加密文件（`.enc`）的直接下载链接，不解密。要拿明文用上面的 `download` 接口
 
 ### 5. 获取备份统计信息
 - **接口**: `GET /api/backups/stats`
-- **权限**: 类级 `@Perm("DatabaseBackup")`，需要 `DatabaseBackup` 权限码
+- **权限**: 类级 `@PermResource("platform:backup")` + GET → 需要 `platform:backup:read`
 - **返回**: 总备份数、总大小、自动/手动备份数量等
 
 ## 定时任务
@@ -144,7 +144,8 @@ mysql -u username -p database_name < backup.sql
    - 不要将解密后的文件上传到公共存储
 
 4. **权限控制**: 
-   - 控制器类级挂了 `@Perm("DatabaseBackup")`，只有带该权限码的角色能访问；
+   - 控制器类级挂了 `@PermResource("platform:backup")`，动作由守卫按 HTTP 方法推导
+     （GET → `:read`，其余 → `:write`），只有持有覆盖该码的角色能访问；
      不要在方法上加 `@AllowNoPerm`，方法级放行会盖掉类级的权限门
    - 定期审查备份访问日志
 

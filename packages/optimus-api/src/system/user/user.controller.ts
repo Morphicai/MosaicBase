@@ -27,12 +27,14 @@ import { FindUserListDto } from "./dto/find-user-list.dto";
 import { UpdateUserDto } from "./dto/update-user.dto";
 import { CreateOrUpdateRoleUsersDto } from "./dto/createupdate-role-users.dto";
 import { UpdateStatusDto } from "./dto/update-status.dto";
-import { Perm } from "../../shared/decorators/perm.decorator";
+import { UpdateSuperAdminDto } from "./dto/update-super-admin.dto";
+import { Perm, PermResource } from "../../shared/decorators/perm.decorator";
+import { RequireSuperAdmin } from "../../shared/decorators/super-admin.decorator";
 
 @ApiTags("用户账号相关")
 @ApiBearerAuth()
 @ApiExtraModels(ResultData, UserEntity)
-@Perm("PermUsers")
+@PermResource("platform:user")
 @Controller("user")
 @UseInterceptors(OperationLogInterceptor)
 export class UserController {
@@ -80,8 +82,34 @@ export class UserController {
         action: "update_role",
         description: "更新用户角色关联",
     })
-    async createOrCancelUserRole(@Body() dto: CreateOrUpdateRoleUsersDto): Promise<ResultData> {
-        return await this.userService.createOrCancelUserRole(dto.userIds, dto.roleId, dto.type);
+    async createOrCancelUserRole(@Body() dto: CreateOrUpdateRoleUsersDto, @Req() req): Promise<ResultData> {
+        return await this.userService.createOrCancelUserRole(dto.userIds, dto.roleId, dto.type, req.user);
+    }
+
+    /**
+     * 超管专属：提升 / 降级超级管理员。
+     *
+     * `@RequireSuperAdmin()` 在守卫里比码校验更早生效——非 `type=0` 一律 403，
+     * 持 `platform:user:*` 也进不来。所以这个端点**不消费权限码**，
+     * 两个扫描器都为它单列一类（`superadmin`），不然它会被类级
+     * `@PermResource("platform:user")` 推导成 `platform:user:write`，
+     * 基线就会声称普通管理员能进。
+     */
+    @Put(":id/super-admin")
+    @RequireSuperAdmin()
+    @ApiOperation({ summary: "提升/降级超级管理员（仅超管）" })
+    @ApiResult()
+    @OperationLog({
+        module: "user",
+        action: "update_super_admin",
+        description: "调整超级管理员 {id}",
+    })
+    async updateSuperAdmin(
+        @Param("id") id: string,
+        @Body() dto: UpdateSuperAdminDto,
+        @Req() req,
+    ): Promise<ResultData> {
+        return await this.userService.updateSuperAdmin(id, dto.isSuperAdmin, req.user);
     }
 
     @Put()
@@ -92,8 +120,8 @@ export class UserController {
         action: "update",
         description: "更新用户信息 {id}",
     })
-    async update(@Body() dto: UpdateUserDto): Promise<ResultData> {
-        return await this.userService.update(dto);
+    async update(@Body() dto: UpdateUserDto, @Req() req): Promise<ResultData> {
+        return await this.userService.update(dto, req.user);
     }
 
     @Put("/status/change")

@@ -8,7 +8,7 @@
 
 - **文件上传**: 本服务不直连对象存储。`shared/utils/optimus-api-client.ts` 的 `uploadFileViaOptimusApi()` 用 fetch 把文件转发到 optimus-api 的 `/files/client-upload`，转发的是请求者自己的 clientAccessToken，超时 `AbortSignal.timeout(30000)`
 - **重试机制**: 没有。上传失败直接返回错误，由前端决定是否重试
-- **认证方式**: 全局挂 `IntrospectAuthGuard`（`APP_GUARD`），token 换身份的活交给 optimus-api 的 `/auth/introspect`。C端方法上标 `@ClientUserAuth()` 走 client 模式；管理后台控制器类上标 `@Perm("ExternalTaskReview")` 走 admin 模式，比对的是权限码不是角色名
+- **认证方式**: 全局挂 `IntrospectAuthGuard`（`APP_GUARD`），token 换身份的活交给 optimus-api 的 `/auth/introspect`。C端方法上标 `@ClientUserAuth()` 走 client 模式；管理后台控制器类上标 `@PermResource("partner-service:external-task")` 走 admin 模式，比对的是权限码不是角色名
 - **积分发放**: 审核通过后自动调用积分引擎发放积分
 - **次数限制**: 每个任务类型可配置最大完成次数（审核中+审核通过的总数）
 - **修改功能**: 用户可以修改被拒绝的提交，修改后重新进入审核流程
@@ -49,7 +49,7 @@ const response = await axios.post('https://api.example.com/api/external-task/upl
 ## 接口路径规范
 
 - **C端接口**: `/api/external-task/*` - `IntrospectAuthGuard` client 模式（`@ClientUserAuth()`）
-- **管理后台接口**: `/admin/external-task/*` - `IntrospectAuthGuard` admin 模式，权限码 `ExternalTaskReview`
+- **管理后台接口**: `/admin/external-task/*` - `IntrospectAuthGuard` admin 模式，权限码 `partner-service:external-task:read`
 
 ## C端接口
 
@@ -371,13 +371,13 @@ GET /api/external-task/my-submissions?page=1&pageSize=20&status=PENDING
 
 ## 管理后台接口
 
-所有管理后台接口走全局 `IntrospectAuthGuard` 的 admin 模式，控制器类上标了 `@Perm("ExternalTaskReview")`——比对的是**权限码**，不是角色名。超级管理员（`user.type === 0`）直接放行，其余账号的 `perms` 数组必须包含 `ExternalTaskReview`。
+所有管理后台接口走全局 `IntrospectAuthGuard` 的 admin 模式，控制器类上标了 `@PermResource("partner-service:external-task")`——比对的是**权限码**，不是角色名。超级管理员（`user.type === 0`）直接放行，其余账号的 `perms` 数组必须包含 `partner-service:external-task:read`。
 
 ### 1. 查询提交记录列表
 
 **接口地址**: `GET /admin/external-task/submissions`
 
-**认证方式**: `IntrospectAuthGuard`（admin 模式，`@Perm("ExternalTaskReview")`）
+**认证方式**: `IntrospectAuthGuard`（admin 模式，`@PermResource("partner-service:external-task")`）
 
 **请求头**:
 ```
@@ -434,7 +434,7 @@ GET /admin/external-task/submissions?page=1&pageSize=20&status=PENDING
 
 **接口地址**: `GET /admin/external-task/submissions/:id`
 
-**认证方式**: `IntrospectAuthGuard`（admin 模式，`@Perm("ExternalTaskReview")`）
+**认证方式**: `IntrospectAuthGuard`（admin 模式，`@PermResource("partner-service:external-task")`）
 
 **请求头**:
 ```
@@ -498,7 +498,7 @@ Authorization: Bearer <admin_access_token>
 
 **接口地址**: `POST /admin/external-task/submissions/:id/approve`
 
-**认证方式**: `IntrospectAuthGuard`（admin 模式，`@Perm("ExternalTaskReview")`）
+**认证方式**: `IntrospectAuthGuard`（admin 模式，`@PermResource("partner-service:external-task")`）
 
 **请求头**:
 ```
@@ -533,7 +533,7 @@ Content-Type: application/json
 
 **接口地址**: `POST /admin/external-task/submissions/:id/reject`
 
-**认证方式**: `IntrospectAuthGuard`（admin 模式，`@Perm("ExternalTaskReview")`）
+**认证方式**: `IntrospectAuthGuard`（admin 模式，`@PermResource("partner-service:external-task")`）
 
 **请求头**:
 ```
@@ -567,7 +567,7 @@ Content-Type: application/json
 
 **接口地址**: `GET /admin/external-task/statistics`
 
-**认证方式**: `IntrospectAuthGuard`（admin 模式，`@Perm("ExternalTaskReview")`）
+**认证方式**: `IntrospectAuthGuard`（admin 模式，`@PermResource("partner-service:external-task")`）
 
 **请求头**:
 ```
@@ -634,13 +634,13 @@ Authorization: Bearer <admin_access_token>
 ### 管理后台接口认证
 - **认证方式**: 全局 `IntrospectAuthGuard` 的 admin 模式，走 `POST /auth/introspect`（`type=admin`）
 - **凭据**: `Authorization: Bearer <admin_access_token>` 请求头。admin 模式**不读 cookie**，没有这个头直接 401
-- **权限要求**: 控制器类上是 `@Perm("ExternalTaskReview")`，校验的是 introspect 返回的 `perms` 数组里有没有 `ExternalTaskReview` 这个**权限码**；超级管理员（`user.type === 0`）跳过权限码比对直接放行
+- **权限要求**: 控制器类上是 `@PermResource("partner-service:external-task")`，校验的是 introspect 返回的 `perms` 数组里有没有 `partner-service:external-task:read` 这个**权限码**；超级管理员（`user.type === 0`）跳过权限码比对直接放行
 - **fail-closed**: 没声明 `@Perm` / `@AllowNoPerm` / `@RequireSuperAdmin` 的管理端接口一律 403，不会因为漏标而放行
 
 ## 注意事项
 
 1. **认证要求**: C端接口凭 `clientAccessToken` cookie 识别身份，且用户必须已加入合伙人计划
-2. **权限要求**: 管理后台接口需要 `ExternalTaskReview` 权限码（超级管理员例外，直接放行）
+2. **权限要求**: 管理后台接口需要 `partner-service:external-task:read` 权限码（超级管理员例外，直接放行）
 3. **审核规则**: 
    - 提交记录一旦审核完成（通过或拒绝）不能再次审核
    - 被拒绝的提交可以修改后重新提交

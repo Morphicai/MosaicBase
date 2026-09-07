@@ -16,7 +16,8 @@ import { pathToRegexp } from 'path-to-regexp';
 import { AuthMode } from '../enums/auth-mode.enum';
 import { AUTH_MODE_KEY } from '../decorators/auth-mode.decorator';
 import { ALLOW_ANONYMOUS } from '../decorators/allow-anonymous.decorator';
-import { ALLOW_NO_PERM, PERM_CODE_KEY } from '../decorators/perm.decorator';
+import { ALLOW_NO_PERM, PERM_CODE_KEY, PERM_RESOURCE_KEY } from '../decorators/perm.decorator';
+import { matches } from '@optimus/permission';
 import { SUPER_ADMIN_KEY } from '../decorators/super-admin.decorator';
 import { CHECK_POLICIES_KEY } from '../decorators/use-ability.decorator';
 import { UserType } from '../enums/user.enum';
@@ -307,19 +308,29 @@ export class UnifiedAuthGuard implements CanActivate {
     // 默认放行裸奔的（直接改积分余额、清空数据、读全量订单等，均无权限码）。
     // 新增 ADMIN 模式接口必须显式声明权限语义，否则一律 403，这是有意的：
     // 忘记声明的后果应该是报错，不应该是放行。
-    const requiredPerm = this.reflector.getAllAndOverride<string>(PERM_CODE_KEY, [
+    // 方法级 @Perm 优先；没有就用类级 @PermResource + HTTP 方法推出动作。
+    // 推导规则见 perm.decorator.ts 的 @PermResource 注释。
+    const explicitPerm = this.reflector.getAllAndOverride<string>(PERM_CODE_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
+    const resource = this.reflector.getAllAndOverride<string>(PERM_RESOURCE_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    const requiredPerm =
+      explicitPerm ||
+      (resource ? `${resource}:${request.method === 'GET' ? 'read' : 'write'}` : null);
+
     if (!requiredPerm) {
       this.logger.warn(
-        `接口未声明权限语义(缺 @Perm/@AllowNoPerm/@RequireSuperAdmin): ` +
+        `接口未声明权限语义(缺 @PermResource/@Perm/@AllowNoPerm/@RequireSuperAdmin): ` +
         `user=${user.id}(${user.account}) route=${request.method} ${request.url}`,
       );
       throw new ForbiddenException('接口未声明权限语义，拒绝访问');
     }
     const perms: string[] = Array.isArray(user.perms) ? user.perms : [];
-    if (!perms.includes(requiredPerm)) {
+    if (!perms.some((held) => matches(held, requiredPerm))) {
       // 上线初期误配权限码全靠这行日志定位，别删
       this.logger.warn(
         `权限拒绝: user=${user.id}(${user.account}) route=${request.method} ${request.url} 需要=${requiredPerm}`,

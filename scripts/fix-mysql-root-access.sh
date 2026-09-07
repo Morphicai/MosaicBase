@@ -3,8 +3,18 @@
 # 修复 MySQL root 用户远程访问权限
 # 使用方法: ./scripts/fix-mysql-root-access.sh
 
-CONTAINER_NAME="morphixai-cms-db-1"
-ROOT_PASSWORD="OptimusRoot2024Secure"
+CONTAINER_NAME="${DB_CONTAINER:-morphixai-cms-db-1}"
+
+# 密码从环境变量来，**不写死在脚本里**。仓库有过公开期，写在这里的值
+# 必须视为已泄露；而一个"默认能用"的 root 密码迟早会跟着脚本上生产。
+#   MYSQL_ROOT_PASSWORD=xxx ./scripts/fix-mysql-root-access.sh
+# 或让它自己从 packages/optimus-api/.env 里取 DATABASE_PASSWORD。
+ROOT_PASSWORD="${MYSQL_ROOT_PASSWORD:-$(grep -m1 '^DATABASE_PASSWORD=' packages/optimus-api/.env 2>/dev/null | cut -d= -f2-)}"
+
+if [ -z "$ROOT_PASSWORD" ]; then
+    echo "✗ 没拿到密码。请设 MYSQL_ROOT_PASSWORD，或在 packages/optimus-api/.env 里配 DATABASE_PASSWORD"
+    exit 2
+fi
 
 echo "🔧 正在修复 MySQL root 用户访问权限..."
 

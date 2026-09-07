@@ -7,8 +7,10 @@ import {
     ALLOW_NO_PERM_KEY,
     CLIENT_USER_AUTH_KEY,
     PERM_CODE_KEY,
+    PERM_RESOURCE_KEY,
     SUPER_ADMIN_KEY,
 } from "../decorators/auth.decorators";
+import { matches } from "@optimus/permission";
 
 // 与 optimus-api 的 UserType.SUPER_ADMIN 取值对齐(introspect 透传的就是这个数字)
 const SUPER_ADMIN_TYPE = 0;
@@ -128,15 +130,22 @@ export class IntrospectAuthGuard implements CanActivate {
 
         // fail-closed:和主服务 2026-08-24 收紧的语义一致——没声明权限码的接口一律拒绝,
         // 不能让"忘记声明"的后果是放行
-        const requiredPerm = this.reflector.getAllAndOverride<string>(PERM_CODE_KEY, [
+        // 方法级 @Perm 优先;没有就用类级 @PermResource + HTTP 方法推出动作
+        const explicitPerm = this.reflector.getAllAndOverride<string>(PERM_CODE_KEY, [
             context.getHandler(),
             context.getClass(),
         ]);
+        const resource = this.reflector.getAllAndOverride<string>(PERM_RESOURCE_KEY, [
+            context.getHandler(),
+            context.getClass(),
+        ]);
+        const requiredPerm =
+            explicitPerm || (resource ? `${resource}:${request.method === "GET" ? "read" : "write"}` : null);
         if (!requiredPerm) {
-            this.logger.warn(`接口未声明权限语义(缺 @Perm/@AllowNoPerm/@RequireSuperAdmin): route=${request.method} ${request.url}`);
+            this.logger.warn(`接口未声明权限语义(缺 @PermResource/@Perm/@AllowNoPerm/@RequireSuperAdmin): route=${request.method} ${request.url}`);
             throw new ForbiddenException("接口未声明权限语义，拒绝访问");
         }
-        if (!user.perms.includes(requiredPerm)) {
+        if (!user.perms.some((held) => matches(held, requiredPerm))) {
             this.logger.warn(`权限拒绝: route=${request.method} ${request.url} 需要=${requiredPerm}`);
             throw new ForbiddenException("无权访问该接口");
         }

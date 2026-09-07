@@ -7,7 +7,7 @@ import { ResultData } from "../../shared/utils/result";
 import { ApiResult } from "../../shared/decorators/api-result.decorator";
 import { JwtAuthGuard } from "../../shared/guards/auth.guard";
 import { RolesGuard } from "../../shared/guards/roles.guard";
-import { Perm } from "../../shared/decorators/perm.decorator";
+import { Perm, PermResource } from "../../shared/decorators/perm.decorator";
 
 // 曾经全员无 @Perm(RolesGuard 对无权限码接口也是直接放行),任何后台账号可查
 // 全量订单(用户UID/金额/状态)
@@ -15,7 +15,7 @@ import { Perm } from "../../shared/decorators/perm.decorator";
 @ApiBearerAuth()
 @Controller("admin/order")
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Perm("OrderManagement")
+@PermResource("platform:order")
 export class AdminOrderController {
     constructor(private readonly adminOrderService: AdminOrderService) {}
 

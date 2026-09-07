@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS `op_sys_service_event` (
 
 BEGIN;
 -- ServiceOps 权限码:服务状态面板与事件流读取
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (68, 1, 'ServiceOps'), (69, 2, 'ServiceOps');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (68, 1, 'platform:service:*'), (69, 2, 'platform:service:*');
 
 
 -- ----------------------------
@@ -73,18 +73,18 @@ SET @first_party_grants = JSON_ARRAY(
 INSERT IGNORE INTO `op_sys_service_registry`
   (`key`, `name`, `base_url`, `health_path`, `metrics_path`, `tools_path`, `enabled`, `entry_type`, `embed_url`, `menu_title`, `menu_icon`, `perm_code`, `path_prefix`, `api_path_prefixes`, `trust_level`, `grants`, `sort_order`) VALUES
   ('optimus-api',     '平台服务(optimus-api)',     'http://localhost:8084/api', '/health',   '/metrics-lite', '/system/agent/tools', 1, 'none',  NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 0),
-  ('partner-service', '合伙人服务(partner-service)', 'http://localhost:8089',     '/health',   '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8089/admin/', '合伙人服务', 'TeamOutlined', 'PartnerManagement', NULL, JSON_ARRAY('/biz/partner', '/biz/points', '/external-task'), 'first-party', @first_party_grants, 0),
+  ('partner-service', '合伙人服务(partner-service)', 'http://localhost:8089',     '/health',   '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8089/admin/', '合伙人服务', 'TeamOutlined', 'partner-service:partner:read', NULL, JSON_ARRAY('/biz/partner', '/biz/points', '/external-task'), 'first-party', @first_party_grants, 0),
   ('agent-service',   '智能体服务(agent-service)',   'http://localhost:8087',     '/health',   '/metrics-lite', NULL, 1, 'none',  NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 10),
   ('optimus-ui',      '管理基座(optimus-ui)',      'http://localhost:8082',     '/',         NULL, NULL, 1, 'none',  NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 20),
   ('optimus-next',    'C端官网(optimus-next)',     'http://localhost:8086',     '/',         NULL, NULL, 1, 'none',  NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 30),
-  ('demo-activity',   '演示活动(外部团队)',         'http://localhost:5190',     '/',         NULL, NULL, 1, 'embed', 'http://localhost:5190', '演示活动', 'AppstoreAddOutlined', 'DemoActivity', NULL, NULL, 'first-party', @first_party_grants, 40),
+  ('demo-activity',   '演示活动(外部团队)',         'http://localhost:5190',     '/',         NULL, NULL, 1, 'embed', 'http://localhost:5190', '演示活动', 'AppstoreAddOutlined', 'demo-activity:app:read', NULL, NULL, 'first-party', @first_party_grants, 40),
   ('zone-activity',   '活动中心(zone)',            'http://localhost:8088',     '/activity', NULL, NULL, 1, 'zone',  NULL, NULL, NULL, NULL, '/activity', NULL, 'first-party', @first_party_grants, 50);
 COMMIT;
 
 -- DatabaseBackup 权限码:备份接口曾全员 @AllowNoPerm 裸奔(任何登录账号可下载整库备份),
 -- 2026-08-24 收权为 @Perm("DatabaseBackup"),码只发给管理员角色
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (70, 1, 'DatabaseBackup'), (71, 2, 'DatabaseBackup');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (70, 1, 'platform:backup:*'), (71, 2, 'platform:backup:*');
 
 -- ContentShortLink 权限码:短链管理接口曾无任何权限标注(无标注默认放行=登录即用),
 -- 收权对齐前端菜单码
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (72, 1, 'ContentShortLink'), (73, 2, 'ContentShortLink');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (72, 1, 'platform:short-link:*'), (73, 2, 'platform:short-link:*');

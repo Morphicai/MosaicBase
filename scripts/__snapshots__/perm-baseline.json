@@ -1,0 +1,1024 @@
+{
+  "counts": {
+    "total": 259,
+    "admin": 153,
+    "codes": 38
+  },
+  "endpoints": [
+    {
+      "endpoint": "optimus-api DELETE /article/:articleId/version/:versionId",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /article/:articleId/version/drafts/bulk",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /article/:id/permanent",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /article/:id/schedule",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /article/:id",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /biz/reward-claim-record",
+      "code": "platform:reward-claim:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /category/:id",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /document/:id",
+      "code": "platform:document:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /files/:id",
+      "code": "platform:file:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /form/:id",
+      "code": "platform:form:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /role/:id",
+      "code": "platform:role:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /system/dictionary-collection/:id",
+      "code": "platform:dictionary:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /system/dictionary/:id",
+      "code": "platform:dictionary:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /system/i18n/entries/:id",
+      "code": "platform:i18n:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /system/services/:key",
+      "code": "platform:service:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /system/short-link/:id",
+      "code": "platform:short-link:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /user/:id",
+      "code": "platform:user:write"
+    },
+    {
+      "endpoint": "optimus-api GET /admin/order/:orderNo",
+      "code": "platform:order:read"
+    },
+    {
+      "endpoint": "optimus-api GET /admin/order/list",
+      "code": "platform:order:read"
+    },
+    {
+      "endpoint": "optimus-api GET /admin/order/stats",
+      "code": "platform:order:read"
+    },
+    {
+      "endpoint": "optimus-api GET /article/:articleId/version/:versionId/can-delete",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /article/:articleId/version/:versionId/compare/:targetVersionId",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /article/:articleId/version/:versionId",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /article/:articleId/version/stats",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /article/:articleId/version",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /article/:id/can-permanent-delete",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /article/:id/operation-logs/:type",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /article/:id/operation-logs",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /article/:id",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /article/deleted/list",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /article/scheduled/pending",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /article/search",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /article/slug/:slug",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /article/stats/summary",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /article",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /backups/download-url",
+      "code": "platform:backup:read"
+    },
+    {
+      "endpoint": "optimus-api GET /backups/download",
+      "code": "platform:backup:read"
+    },
+    {
+      "endpoint": "optimus-api GET /backups/stats",
+      "code": "platform:backup:read"
+    },
+    {
+      "endpoint": "optimus-api GET /backups",
+      "code": "platform:backup:read"
+    },
+    {
+      "endpoint": "optimus-api GET /biz/activity",
+      "code": "platform:activity:read"
+    },
+    {
+      "endpoint": "optimus-api GET /biz/appointment/export",
+      "code": "platform:appointment:read"
+    },
+    {
+      "endpoint": "optimus-api GET /biz/appointment/list",
+      "code": "platform:appointment:read"
+    },
+    {
+      "endpoint": "optimus-api GET /biz/reward-claim-record",
+      "code": "platform:reward-claim:read"
+    },
+    {
+      "endpoint": "optimus-api GET /category/:id/config",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /category/:id",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /category/built-in/list",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /category/code/:code",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /category",
+      "code": "platform:content:read"
+    },
+    {
+      "endpoint": "optimus-api GET /document/checkDocKey/:docKey",
+      "code": "platform:document:read"
+    },
+    {
+      "endpoint": "optimus-api GET /document/getAllMenuDocuments",
+      "code": "platform:document:read"
+    },
+    {
+      "endpoint": "optimus-api GET /document/list",
+      "code": "platform:document:read"
+    },
+    {
+      "endpoint": "optimus-api GET /files/checkFileExisting",
+      "code": "platform:file:read"
+    },
+    {
+      "endpoint": "optimus-api GET /files/list",
+      "code": "platform:file:read"
+    },
+    {
+      "endpoint": "optimus-api GET /files/performance",
+      "code": "platform:file:read"
+    },
+    {
+      "endpoint": "optimus-api GET /files/secure/:fileKey",
+      "code": "platform:file:read"
+    },
+    {
+      "endpoint": "optimus-api GET /files/status",
+      "code": "platform:file:read"
+    },
+    {
+      "endpoint": "optimus-api GET /form/:id/entries",
+      "code": "platform:form:read"
+    },
+    {
+      "endpoint": "optimus-api GET /form/list",
+      "code": "platform:form:read"
+    },
+    {
+      "endpoint": "optimus-api GET /m/contact/feedback/list",
+      "code": "platform:contact:read"
+    },
+    {
+      "endpoint": "optimus-api GET /operation-log/detail/:id",
+      "code": "platform:operation-log:read"
+    },
+    {
+      "endpoint": "optimus-api GET /operation-log/list",
+      "code": "platform:operation-log:read"
+    },
+    {
+      "endpoint": "optimus-api GET /operation-log/module/:module",
+      "code": "platform:operation-log:read"
+    },
+    {
+      "endpoint": "optimus-api GET /operation-log/statistics",
+      "code": "platform:operation-log:read"
+    },
+    {
+      "endpoint": "optimus-api GET /operation-log/user/:userId",
+      "code": "platform:operation-log:read"
+    },
+    {
+      "endpoint": "optimus-api GET /role/leaders/:roleId",
+      "code": "platform:role:read"
+    },
+    {
+      "endpoint": "optimus-api GET /role/list",
+      "code": "platform:role:read"
+    },
+    {
+      "endpoint": "optimus-api GET /role/one/:id/perms",
+      "code": "platform:role:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/agent/tools",
+      "code": "platform:agent:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/dictionary-collection/:name",
+      "code": "platform:dictionary:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/dictionary-collection",
+      "code": "platform:dictionary:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/dictionary/:collection/:key",
+      "code": "platform:dictionary:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/dictionary/collection/:collection",
+      "code": "platform:dictionary:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/dictionary",
+      "code": "platform:dictionary:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/events",
+      "code": "platform:service:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/i18n/entries",
+      "code": "platform:i18n:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/i18n/missing",
+      "code": "platform:i18n:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/i18n/namespaces",
+      "code": "platform:i18n:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/services/status",
+      "code": "platform:service:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/services/tool-providers",
+      "code": "platform:agent:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/services",
+      "code": "platform:service:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/short-link/:id",
+      "code": "platform:short-link:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/short-link/raw",
+      "code": "platform:short-link:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/short-link",
+      "code": "platform:short-link:read"
+    },
+    {
+      "endpoint": "optimus-api GET /user/:id/role",
+      "code": "platform:user:read"
+    },
+    {
+      "endpoint": "optimus-api GET /user/list",
+      "code": "platform:user:read"
+    },
+    {
+      "endpoint": "optimus-api GET /user/one/info",
+      "code": "platform:user:read"
+    },
+    {
+      "endpoint": "optimus-api PATCH /article/:articleId/version/:versionId",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api POST /ai/assist",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api POST /article/:articleId/version/:versionId/revert",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api POST /article/:articleId/version/:versionId/set-current",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api POST /article/:articleId/version",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api POST /article/:id/archive",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api POST /article/:id/publish",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api POST /article/:id/restore",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api POST /article",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api POST /backups/trigger",
+      "code": "platform:backup:write"
+    },
+    {
+      "endpoint": "optimus-api POST /category/:id/validate-article",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api POST /category",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api POST /document/updateById/:id",
+      "code": "platform:document:write"
+    },
+    {
+      "endpoint": "optimus-api POST /document/update",
+      "code": "platform:document:write"
+    },
+    {
+      "endpoint": "optimus-api POST /document",
+      "code": "platform:document:write"
+    },
+    {
+      "endpoint": "optimus-api POST /files/test-connection",
+      "code": "platform:file:write"
+    },
+    {
+      "endpoint": "optimus-api POST /files/upload",
+      "code": "platform:file:write"
+    },
+    {
+      "endpoint": "optimus-api POST /form/generate",
+      "code": "platform:form:write"
+    },
+    {
+      "endpoint": "optimus-api POST /form",
+      "code": "platform:form:write"
+    },
+    {
+      "endpoint": "optimus-api POST /m/contact/update/:id",
+      "code": "platform:contact:write"
+    },
+    {
+      "endpoint": "optimus-api POST /m/contact",
+      "code": "platform:contact:write"
+    },
+    {
+      "endpoint": "optimus-api POST /role/createRoleLeaders",
+      "code": "platform:role:write"
+    },
+    {
+      "endpoint": "optimus-api POST /role/removeRoleLeaders",
+      "code": "platform:role:write"
+    },
+    {
+      "endpoint": "optimus-api POST /role",
+      "code": "platform:role:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/dictionary-collection",
+      "code": "platform:dictionary:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/dictionary",
+      "code": "platform:dictionary:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/events",
+      "code": "platform:agent:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/i18n/entries",
+      "code": "platform:i18n:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/services",
+      "code": "platform:service:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/short-link",
+      "code": "platform:short-link:write"
+    },
+    {
+      "endpoint": "optimus-api POST /user/import",
+      "code": "platform:user:write"
+    },
+    {
+      "endpoint": "optimus-api POST /user/role/update",
+      "code": "platform:user:write"
+    },
+    {
+      "endpoint": "optimus-api PUT /article/:id/schedule",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api PUT /article/:id",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api PUT /category/:id",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api PUT /form/:id",
+      "code": "platform:form:write"
+    },
+    {
+      "endpoint": "optimus-api PUT /role/:id/perms",
+      "code": "platform:permission:write"
+    },
+    {
+      "endpoint": "optimus-api PUT /role",
+      "code": "platform:role:write"
+    },
+    {
+      "endpoint": "optimus-api PUT /system/dictionary-collection/:id",
+      "code": "platform:dictionary:write"
+    },
+    {
+      "endpoint": "optimus-api PUT /system/dictionary/:id",
+      "code": "platform:dictionary:write"
+    },
+    {
+      "endpoint": "optimus-api PUT /system/i18n/entries/:id",
+      "code": "platform:i18n:write"
+    },
+    {
+      "endpoint": "optimus-api PUT /system/i18n/translation",
+      "code": "platform:i18n:write"
+    },
+    {
+      "endpoint": "optimus-api PUT /system/services/:key",
+      "code": "platform:service:write"
+    },
+    {
+      "endpoint": "optimus-api PUT /system/short-link/:id",
+      "code": "platform:short-link:write"
+    },
+    {
+      "endpoint": "optimus-api PUT /user/password/reset/:userId",
+      "code": "platform:user:write"
+    },
+    {
+      "endpoint": "optimus-api PUT /user/status/change",
+      "code": "platform:user:write"
+    },
+    {
+      "endpoint": "optimus-api PUT /user",
+      "code": "platform:user:write"
+    },
+    {
+      "endpoint": "partner-service GET /admin/external-task/statistics",
+      "code": "partner-service:external-task:read"
+    },
+    {
+      "endpoint": "partner-service GET /admin/external-task/submissions/:id",
+      "code": "partner-service:external-task:read"
+    },
+    {
+      "endpoint": "partner-service GET /admin/external-task/submissions",
+      "code": "partner-service:external-task:read"
+    },
+    {
+      "endpoint": "partner-service GET /biz/partner/admin/dashboard",
+      "code": "partner-service:partner:read"
+    },
+    {
+      "endpoint": "partner-service GET /biz/partner/admin/partners/:partnerId/analyze-invite-tasks",
+      "code": "partner-service:partner:read"
+    },
+    {
+      "endpoint": "partner-service GET /biz/partner/admin/partners/:partnerId/channels",
+      "code": "partner-service:partner:read"
+    },
+    {
+      "endpoint": "partner-service GET /biz/partner/admin/partners/:partnerId/points",
+      "code": "partner-service:partner:read"
+    },
+    {
+      "endpoint": "partner-service GET /biz/partner/admin/partners/:partnerId/task-logs",
+      "code": "partner-service:partner:read"
+    },
+    {
+      "endpoint": "partner-service GET /biz/partner/admin/partners/:partnerId/team",
+      "code": "partner-service:partner:read"
+    },
+    {
+      "endpoint": "partner-service GET /biz/partner/admin/partners/:partnerId",
+      "code": "partner-service:partner:read"
+    },
+    {
+      "endpoint": "partner-service GET /biz/partner/admin/partners",
+      "code": "partner-service:partner:read"
+    },
+    {
+      "endpoint": "partner-service GET /biz/points/admin/:partnerId",
+      "code": "partner-service:partner:read"
+    },
+    {
+      "endpoint": "partner-service POST /admin/external-task/submissions/:id/approve",
+      "code": "partner-service:external-task:write"
+    },
+    {
+      "endpoint": "partner-service POST /admin/external-task/submissions/:id/reject",
+      "code": "partner-service:external-task:write"
+    },
+    {
+      "endpoint": "partner-service POST /biz/partner/admin/cache/refresh",
+      "code": "partner-service:cache:write"
+    },
+    {
+      "endpoint": "partner-service POST /biz/partner/admin/partners/:partnerId/correct-uplink",
+      "code": "partner-service:partner:write"
+    },
+    {
+      "endpoint": "partner-service POST /biz/partner/admin/partners/:partnerId/fix-invite-tasks",
+      "code": "partner-service:partner:write"
+    },
+    {
+      "endpoint": "partner-service PUT /biz/partner/admin/partners/:partnerId/freeze",
+      "code": "partner-service:partner:write"
+    },
+    {
+      "endpoint": "partner-service PUT /biz/partner/admin/partners/:partnerId/remark",
+      "code": "partner-service:partner:write"
+    },
+    {
+      "endpoint": "partner-service PUT /biz/partner/admin/partners/:partnerId/unfreeze",
+      "code": "partner-service:partner:write"
+    }
+  ],
+  "access": {
+    "1:管理员": [
+      "optimus-api DELETE /article/:articleId/version/:versionId",
+      "optimus-api DELETE /article/:articleId/version/drafts/bulk",
+      "optimus-api DELETE /article/:id",
+      "optimus-api DELETE /article/:id/permanent",
+      "optimus-api DELETE /article/:id/schedule",
+      "optimus-api DELETE /biz/reward-claim-record",
+      "optimus-api DELETE /category/:id",
+      "optimus-api DELETE /document/:id",
+      "optimus-api DELETE /files/:id",
+      "optimus-api DELETE /form/:id",
+      "optimus-api DELETE /role/:id",
+      "optimus-api DELETE /system/dictionary-collection/:id",
+      "optimus-api DELETE /system/dictionary/:id",
+      "optimus-api DELETE /system/i18n/entries/:id",
+      "optimus-api DELETE /system/services/:key",
+      "optimus-api DELETE /system/short-link/:id",
+      "optimus-api DELETE /user/:id",
+      "optimus-api GET /admin/order/:orderNo",
+      "optimus-api GET /admin/order/list",
+      "optimus-api GET /admin/order/stats",
+      "optimus-api GET /article",
+      "optimus-api GET /article/:articleId/version",
+      "optimus-api GET /article/:articleId/version/:versionId",
+      "optimus-api GET /article/:articleId/version/:versionId/can-delete",
+      "optimus-api GET /article/:articleId/version/:versionId/compare/:targetVersionId",
+      "optimus-api GET /article/:articleId/version/stats",
+      "optimus-api GET /article/:id",
+      "optimus-api GET /article/:id/can-permanent-delete",
+      "optimus-api GET /article/:id/operation-logs",
+      "optimus-api GET /article/:id/operation-logs/:type",
+      "optimus-api GET /article/deleted/list",
+      "optimus-api GET /article/scheduled/pending",
+      "optimus-api GET /article/search",
+      "optimus-api GET /article/slug/:slug",
+      "optimus-api GET /article/stats/summary",
+      "optimus-api GET /backups",
+      "optimus-api GET /backups/download",
+      "optimus-api GET /backups/download-url",
+      "optimus-api GET /backups/stats",
+      "optimus-api GET /biz/activity",
+      "optimus-api GET /biz/appointment/export",
+      "optimus-api GET /biz/appointment/list",
+      "optimus-api GET /biz/reward-claim-record",
+      "optimus-api GET /category",
+      "optimus-api GET /category/:id",
+      "optimus-api GET /category/:id/config",
+      "optimus-api GET /category/built-in/list",
+      "optimus-api GET /category/code/:code",
+      "optimus-api GET /document/checkDocKey/:docKey",
+      "optimus-api GET /document/getAllMenuDocuments",
+      "optimus-api GET /document/list",
+      "optimus-api GET /files/checkFileExisting",
+      "optimus-api GET /files/list",
+      "optimus-api GET /files/performance",
+      "optimus-api GET /files/secure/:fileKey",
+      "optimus-api GET /files/status",
+      "optimus-api GET /form/:id/entries",
+      "optimus-api GET /form/list",
+      "optimus-api GET /m/contact/feedback/list",
+      "optimus-api GET /operation-log/detail/:id",
+      "optimus-api GET /operation-log/list",
+      "optimus-api GET /operation-log/module/:module",
+      "optimus-api GET /operation-log/statistics",
+      "optimus-api GET /operation-log/user/:userId",
+      "optimus-api GET /role/leaders/:roleId",
+      "optimus-api GET /role/list",
+      "optimus-api GET /role/one/:id/perms",
+      "optimus-api GET /system/agent/tools",
+      "optimus-api GET /system/dictionary",
+      "optimus-api GET /system/dictionary-collection",
+      "optimus-api GET /system/dictionary-collection/:name",
+      "optimus-api GET /system/dictionary/:collection/:key",
+      "optimus-api GET /system/dictionary/collection/:collection",
+      "optimus-api GET /system/events",
+      "optimus-api GET /system/i18n/entries",
+      "optimus-api GET /system/i18n/missing",
+      "optimus-api GET /system/i18n/namespaces",
+      "optimus-api GET /system/services",
+      "optimus-api GET /system/services/status",
+      "optimus-api GET /system/services/tool-providers",
+      "optimus-api GET /system/short-link",
+      "optimus-api GET /system/short-link/:id",
+      "optimus-api GET /system/short-link/raw",
+      "optimus-api GET /user/:id/role",
+      "optimus-api GET /user/list",
+      "optimus-api GET /user/one/info",
+      "optimus-api PATCH /article/:articleId/version/:versionId",
+      "optimus-api POST /ai/assist",
+      "optimus-api POST /article",
+      "optimus-api POST /article/:articleId/version",
+      "optimus-api POST /article/:articleId/version/:versionId/revert",
+      "optimus-api POST /article/:articleId/version/:versionId/set-current",
+      "optimus-api POST /article/:id/archive",
+      "optimus-api POST /article/:id/publish",
+      "optimus-api POST /article/:id/restore",
+      "optimus-api POST /backups/trigger",
+      "optimus-api POST /category",
+      "optimus-api POST /category/:id/validate-article",
+      "optimus-api POST /document",
+      "optimus-api POST /document/update",
+      "optimus-api POST /document/updateById/:id",
+      "optimus-api POST /files/test-connection",
+      "optimus-api POST /files/upload",
+      "optimus-api POST /form",
+      "optimus-api POST /form/generate",
+      "optimus-api POST /m/contact",
+      "optimus-api POST /m/contact/update/:id",
+      "optimus-api POST /role",
+      "optimus-api POST /role/createRoleLeaders",
+      "optimus-api POST /role/removeRoleLeaders",
+      "optimus-api POST /system/dictionary",
+      "optimus-api POST /system/dictionary-collection",
+      "optimus-api POST /system/events",
+      "optimus-api POST /system/i18n/entries",
+      "optimus-api POST /system/services",
+      "optimus-api POST /system/short-link",
+      "optimus-api POST /user/import",
+      "optimus-api POST /user/role/update",
+      "optimus-api PUT /article/:id",
+      "optimus-api PUT /article/:id/schedule",
+      "optimus-api PUT /category/:id",
+      "optimus-api PUT /form/:id",
+      "optimus-api PUT /role",
+      "optimus-api PUT /role/:id/perms",
+      "optimus-api PUT /system/dictionary-collection/:id",
+      "optimus-api PUT /system/dictionary/:id",
+      "optimus-api PUT /system/i18n/entries/:id",
+      "optimus-api PUT /system/i18n/translation",
+      "optimus-api PUT /system/services/:key",
+      "optimus-api PUT /system/short-link/:id",
+      "optimus-api PUT /user",
+      "optimus-api PUT /user/password/reset/:userId",
+      "optimus-api PUT /user/status/change",
+      "partner-service GET /admin/external-task/statistics",
+      "partner-service GET /admin/external-task/submissions",
+      "partner-service GET /admin/external-task/submissions/:id",
+      "partner-service GET /biz/partner/admin/dashboard",
+      "partner-service GET /biz/partner/admin/partners",
+      "partner-service GET /biz/partner/admin/partners/:partnerId",
+      "partner-service GET /biz/partner/admin/partners/:partnerId/analyze-invite-tasks",
+      "partner-service GET /biz/partner/admin/partners/:partnerId/channels",
+      "partner-service GET /biz/partner/admin/partners/:partnerId/points",
+      "partner-service GET /biz/partner/admin/partners/:partnerId/task-logs",
+      "partner-service GET /biz/partner/admin/partners/:partnerId/team",
+      "partner-service GET /biz/points/admin/:partnerId",
+      "partner-service POST /admin/external-task/submissions/:id/approve",
+      "partner-service POST /admin/external-task/submissions/:id/reject",
+      "partner-service POST /biz/partner/admin/cache/refresh",
+      "partner-service POST /biz/partner/admin/partners/:partnerId/correct-uplink",
+      "partner-service POST /biz/partner/admin/partners/:partnerId/fix-invite-tasks",
+      "partner-service PUT /biz/partner/admin/partners/:partnerId/freeze",
+      "partner-service PUT /biz/partner/admin/partners/:partnerId/remark",
+      "partner-service PUT /biz/partner/admin/partners/:partnerId/unfreeze"
+    ],
+    "2:运营": [
+      "optimus-api DELETE /article/:articleId/version/:versionId",
+      "optimus-api DELETE /article/:articleId/version/drafts/bulk",
+      "optimus-api DELETE /article/:id",
+      "optimus-api DELETE /article/:id/permanent",
+      "optimus-api DELETE /article/:id/schedule",
+      "optimus-api DELETE /biz/reward-claim-record",
+      "optimus-api DELETE /category/:id",
+      "optimus-api DELETE /document/:id",
+      "optimus-api DELETE /files/:id",
+      "optimus-api DELETE /system/dictionary-collection/:id",
+      "optimus-api DELETE /system/dictionary/:id",
+      "optimus-api DELETE /system/i18n/entries/:id",
+      "optimus-api DELETE /system/services/:key",
+      "optimus-api DELETE /system/short-link/:id",
+      "optimus-api GET /admin/order/:orderNo",
+      "optimus-api GET /admin/order/list",
+      "optimus-api GET /admin/order/stats",
+      "optimus-api GET /article",
+      "optimus-api GET /article/:articleId/version",
+      "optimus-api GET /article/:articleId/version/:versionId",
+      "optimus-api GET /article/:articleId/version/:versionId/can-delete",
+      "optimus-api GET /article/:articleId/version/:versionId/compare/:targetVersionId",
+      "optimus-api GET /article/:articleId/version/stats",
+      "optimus-api GET /article/:id",
+      "optimus-api GET /article/:id/can-permanent-delete",
+      "optimus-api GET /article/:id/operation-logs",
+      "optimus-api GET /article/:id/operation-logs/:type",
+      "optimus-api GET /article/deleted/list",
+      "optimus-api GET /article/scheduled/pending",
+      "optimus-api GET /article/search",
+      "optimus-api GET /article/slug/:slug",
+      "optimus-api GET /article/stats/summary",
+      "optimus-api GET /backups",
+      "optimus-api GET /backups/download",
+      "optimus-api GET /backups/download-url",
+      "optimus-api GET /backups/stats",
+      "optimus-api GET /biz/activity",
+      "optimus-api GET /biz/appointment/export",
+      "optimus-api GET /biz/appointment/list",
+      "optimus-api GET /biz/reward-claim-record",
+      "optimus-api GET /category",
+      "optimus-api GET /category/:id",
+      "optimus-api GET /category/:id/config",
+      "optimus-api GET /category/built-in/list",
+      "optimus-api GET /category/code/:code",
+      "optimus-api GET /document/checkDocKey/:docKey",
+      "optimus-api GET /document/getAllMenuDocuments",
+      "optimus-api GET /document/list",
+      "optimus-api GET /files/checkFileExisting",
+      "optimus-api GET /files/list",
+      "optimus-api GET /files/performance",
+      "optimus-api GET /files/secure/:fileKey",
+      "optimus-api GET /files/status",
+      "optimus-api GET /m/contact/feedback/list",
+      "optimus-api GET /operation-log/detail/:id",
+      "optimus-api GET /operation-log/list",
+      "optimus-api GET /operation-log/module/:module",
+      "optimus-api GET /operation-log/statistics",
+      "optimus-api GET /operation-log/user/:userId",
+      "optimus-api GET /system/agent/tools",
+      "optimus-api GET /system/dictionary",
+      "optimus-api GET /system/dictionary-collection",
+      "optimus-api GET /system/dictionary-collection/:name",
+      "optimus-api GET /system/dictionary/:collection/:key",
+      "optimus-api GET /system/dictionary/collection/:collection",
+      "optimus-api GET /system/events",
+      "optimus-api GET /system/i18n/entries",
+      "optimus-api GET /system/i18n/missing",
+      "optimus-api GET /system/i18n/namespaces",
+      "optimus-api GET /system/services",
+      "optimus-api GET /system/services/status",
+      "optimus-api GET /system/services/tool-providers",
+      "optimus-api GET /system/short-link",
+      "optimus-api GET /system/short-link/:id",
+      "optimus-api GET /system/short-link/raw",
+      "optimus-api PATCH /article/:articleId/version/:versionId",
+      "optimus-api POST /ai/assist",
+      "optimus-api POST /article",
+      "optimus-api POST /article/:articleId/version",
+      "optimus-api POST /article/:articleId/version/:versionId/revert",
+      "optimus-api POST /article/:articleId/version/:versionId/set-current",
+      "optimus-api POST /article/:id/archive",
+      "optimus-api POST /article/:id/publish",
+      "optimus-api POST /article/:id/restore",
+      "optimus-api POST /backups/trigger",
+      "optimus-api POST /category",
+      "optimus-api POST /category/:id/validate-article",
+      "optimus-api POST /document",
+      "optimus-api POST /document/update",
+      "optimus-api POST /document/updateById/:id",
+      "optimus-api POST /files/test-connection",
+      "optimus-api POST /files/upload",
+      "optimus-api POST /m/contact",
+      "optimus-api POST /m/contact/update/:id",
+      "optimus-api POST /system/dictionary",
+      "optimus-api POST /system/dictionary-collection",
+      "optimus-api POST /system/events",
+      "optimus-api POST /system/i18n/entries",
+      "optimus-api POST /system/services",
+      "optimus-api POST /system/short-link",
+      "optimus-api PUT /article/:id",
+      "optimus-api PUT /article/:id/schedule",
+      "optimus-api PUT /category/:id",
+      "optimus-api PUT /system/dictionary-collection/:id",
+      "optimus-api PUT /system/dictionary/:id",
+      "optimus-api PUT /system/i18n/entries/:id",
+      "optimus-api PUT /system/i18n/translation",
+      "optimus-api PUT /system/services/:key",
+      "optimus-api PUT /system/short-link/:id",
+      "partner-service GET /admin/external-task/statistics",
+      "partner-service GET /admin/external-task/submissions",
+      "partner-service GET /admin/external-task/submissions/:id",
+      "partner-service GET /biz/partner/admin/dashboard",
+      "partner-service GET /biz/partner/admin/partners",
+      "partner-service GET /biz/partner/admin/partners/:partnerId",
+      "partner-service GET /biz/partner/admin/partners/:partnerId/analyze-invite-tasks",
+      "partner-service GET /biz/partner/admin/partners/:partnerId/channels",
+      "partner-service GET /biz/partner/admin/partners/:partnerId/points",
+      "partner-service GET /biz/partner/admin/partners/:partnerId/task-logs",
+      "partner-service GET /biz/partner/admin/partners/:partnerId/team",
+      "partner-service GET /biz/points/admin/:partnerId",
+      "partner-service POST /admin/external-task/submissions/:id/approve",
+      "partner-service POST /admin/external-task/submissions/:id/reject",
+      "partner-service POST /biz/partner/admin/cache/refresh",
+      "partner-service POST /biz/partner/admin/partners/:partnerId/correct-uplink",
+      "partner-service POST /biz/partner/admin/partners/:partnerId/fix-invite-tasks",
+      "partner-service PUT /biz/partner/admin/partners/:partnerId/freeze",
+      "partner-service PUT /biz/partner/admin/partners/:partnerId/remark",
+      "partner-service PUT /biz/partner/admin/partners/:partnerId/unfreeze"
+    ],
+    "3:普通用户": [],
+    "匿名:无凭据": [
+      "optimus-api DELETE /api/user-data/:collection/:key",
+      "optimus-api GET /",
+      "optimus-api GET /api/debug-sentry",
+      "optimus-api GET /api/dictionary/:collection",
+      "optimus-api GET /api/dictionary/:collection/:key",
+      "optimus-api GET /api/i18n/:namespace",
+      "optimus-api GET /api/user-data/:collection",
+      "optimus-api GET /api/user-data/:collection/:key",
+      "optimus-api GET /biz/order/products",
+      "optimus-api GET /biz/order/products/:productId/params",
+      "optimus-api GET /captcha/img",
+      "optimus-api GET /environment",
+      "optimus-api GET /files/env-check",
+      "optimus-api GET /files/health",
+      "optimus-api GET /health",
+      "optimus-api GET /hooks/deploy",
+      "optimus-api GET /m/contact",
+      "optimus-api GET /metrics-lite",
+      "optimus-api GET /perm/user/check/:permission",
+      "optimus-api GET /perm/user/codes",
+      "optimus-api GET /proxy/file/:fileKey(*",
+      "optimus-api GET /public/api-routes",
+      "optimus-api GET /public/appointment/stats",
+      "optimus-api GET /public/appointment/stats/channel",
+      "optimus-api GET /public/appointment/stats/detail",
+      "optimus-api GET /public/appointment/stats/stage",
+      "optimus-api GET /public/articles",
+      "optimus-api GET /public/articles/:id",
+      "optimus-api GET /public/articles/search",
+      "optimus-api GET /public/articles/slug/:slug",
+      "optimus-api GET /public/document/:docKey",
+      "optimus-api GET /public/form/:slug",
+      "optimus-api GET /public/short-link/resolve/:token",
+      "optimus-api GET /public/zone-routes",
+      "optimus-api GET /setup/status",
+      "optimus-api GET /system/services/entries",
+      "optimus-api POST /api/dictionary/:collection",
+      "optimus-api POST /auth/introspect",
+      "optimus-api POST /biz/order/payment-callback",
+      "optimus-api POST /changePassword",
+      "optimus-api POST /client-user/login",
+      "optimus-api POST /client-user/refresh",
+      "optimus-api POST /client-user/register",
+      "optimus-api POST /document/getAppLatestResource",
+      "optimus-api POST /document/getAppResource",
+      "optimus-api POST /document/getResById/:id",
+      "optimus-api POST /login",
+      "optimus-api POST /m/contact/feedback",
+      "optimus-api POST /perm/user/verify",
+      "optimus-api POST /public/form/:slug/entries",
+      "optimus-api POST /register",
+      "optimus-api POST /setup/initialize",
+      "optimus-api POST /update/token",
+      "optimus-api PUT /api/dictionary/:collection/:key",
+      "optimus-api PUT /api/user-data/:collection/:key",
+      "partner-service GET /health",
+      "partner-service GET /metrics-lite"
+    ],
+    "客户端用户:C端 token": [
+      "optimus-api GET /biz/appointment/status",
+      "optimus-api GET /biz/order/:orderNo/payment-detail",
+      "optimus-api GET /biz/order/:orderNo/payment-status",
+      "optimus-api GET /biz/order/:orderNo/poll-payment",
+      "optimus-api GET /biz/order/list",
+      "optimus-api GET /biz/order/verify",
+      "optimus-api GET /biz/reward-claim-record/my",
+      "optimus-api GET /client-user/external-accounts",
+      "optimus-api GET /client-user/me",
+      "optimus-api GET /client-user/profile",
+      "optimus-api POST /biz/appointment/create",
+      "optimus-api POST /biz/order/:orderNo/confirm",
+      "optimus-api POST /biz/order/:orderNo/mock-payment",
+      "optimus-api POST /biz/order/create-with-auth",
+      "optimus-api POST /biz/reward-claim-record",
+      "optimus-api POST /client-user/logout",
+      "optimus-api POST /files/client-upload",
+      "optimus-api POST /system/short-link/client-shorten",
+      "optimus-api PUT /biz/reward-claim-record/status",
+      "partner-service GET /biz/partner/channels",
+      "partner-service GET /biz/partner/channels/:channelId/statistics",
+      "partner-service GET /biz/partner/channels/summary",
+      "partner-service GET /biz/partner/overview",
+      "partner-service GET /biz/partner/profile",
+      "partner-service GET /biz/partner/team",
+      "partner-service GET /biz/partner/team/:partnerId",
+      "partner-service GET /biz/partner/team/members-with-stats",
+      "partner-service GET /biz/partner/team/statistics",
+      "partner-service GET /biz/points/me",
+      "partner-service GET /biz/points/monthly-summary",
+      "partner-service GET /external-task/my-submissions",
+      "partner-service GET /external-task/task-list",
+      "partner-service GET /external-task/types",
+      "partner-service POST /biz/partner/channels",
+      "partner-service POST /biz/partner/join",
+      "partner-service POST /biz/partner/set-uplink",
+      "partner-service POST /biz/points/notify",
+      "partner-service POST /external-task/submit",
+      "partner-service POST /external-task/upload-proof",
+      "partner-service PUT /biz/partner/channels/:channelId/disable",
+      "partner-service PUT /biz/partner/team-name",
+      "partner-service PUT /external-task/submissions/:id"
+    ],
+    "服务身份:service token": [
+      "optimus-api GET /service/user-profile/basic/:userId",
+      "optimus-api GET /service/user-profile/full/:userId"
+    ],
+    "超管专属:type=0": [
+      "optimus-api PUT /user/:id/super-admin",
+      "partner-service DELETE /biz/partner/admin/partners/:partnerId/clear-data",
+      "partner-service DELETE /biz/partner/admin/partners/clear-all-data",
+      "partner-service GET /biz/points/cache/stats",
+      "partner-service POST /biz/points/cache/invalidate/:partnerId"
+    ]
+  }
+}
