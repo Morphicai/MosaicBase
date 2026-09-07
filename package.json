@@ -23,6 +23,7 @@
     "check:perm-codes": "pnpm --filter @optimus/permission build && node scripts/check-perm-codes.mjs",
     "check:perm-sync": "pnpm --filter @optimus/permission build && pnpm --filter @optimus/platform-permissions build && node scripts/perm-sync.mjs --check",
     "perm:sync:write": "pnpm --filter @optimus/permission build && pnpm --filter @optimus/platform-permissions build && node scripts/perm-sync.mjs --write",
+    "perm:audit": "pnpm --filter @optimus/permission build && node scripts/perm-audit-superadmin-equivalent.mjs",
     "perm:snapshot": "node scripts/perm-snapshot.mjs",
     "clean": "./scripts/clean.sh",
     "doctor": "./scripts/doctor.sh",

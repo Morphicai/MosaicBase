@@ -93,6 +93,15 @@ export class RoleService {
      *   3. 归属————— 命名空间必须是 `platform` 或某个已登记服务的 key
      *   4. 不可传递—— 非超管不得授出命名空间级通配与提权类能力（间接回流）
      *
+     * **2~4 只作用于本次新增的码**（`after \ before`），既有的原样放行。三个理由：
+     *
+     *   - 规则的措辞是「不得**授予**」。原样留着一个早就在那儿的码不是授予，
+     *     本变更也写明了「只管新的授予，不回收既有授权」
+     *   - 否则「打开授权界面、不改、直接保存」会失败：某角色若已持有
+     *     `platform:role:*`，非超管连改它一个不相干的资源都做不到
+     *   - 存量里的坏码（形态非法、命名空间已注销）会让那个角色**永远存不了**，
+     *     而清理它的唯一办法恰恰是保存一次去掉它
+     *
      * 这些判定**不在可达性基线的射程内**：基线只看端点集合，看不见同一端点
      * 对不同主体给出不同结果。所以每条都配了必须看见 403 的反向验证。
      */
@@ -114,8 +123,14 @@ export class RoleService {
             }
         }
 
+        const before = (await this.roleMenuRepo.find({ select: ["permissionCode"], where: { roleId } })).map(
+            (v) => v.permissionCode,
+        );
+        const held = new Set(before);
+        const added = menuCodes.filter((c) => !held.has(c));
+
         const namespaces = await this.grantableNamespaces();
-        for (const code of menuCodes) {
+        for (const code of added) {
             if (!validateGrant(code)) {
                 return ResultData.fail(AppHttpCode.PARAM_INVALID, `权限码格式非法：${code}`);
             }
@@ -130,10 +145,6 @@ export class RoleService {
                 );
             }
         }
-
-        const before = (await this.roleMenuRepo.find({ select: ["permissionCode"], where: { roleId } })).map(
-            (v) => v.permissionCode,
-        );
 
         await getManager().transaction(async (manager) => {
             await manager.delete(RoleMenuEntity, { roleId });

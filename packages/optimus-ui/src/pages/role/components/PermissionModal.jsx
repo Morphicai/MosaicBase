@@ -16,7 +16,9 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Modal, message, Spin, Alert, Button, Input, Tag, Empty, Radio } from 'antd';
 import { SafetyOutlined, SearchOutlined } from '@ant-design/icons';
+import { isNonDelegatable, matches } from '@optimus/permission';
 import RoleService from '../../../services/RoleService';
+import { initUserProfile } from '../../../shared/hooks/useAuth';
 import {
   getGrantableCodes,
   GRANT_LEVELS,
@@ -30,6 +32,29 @@ const LEVEL_OPTIONS = [
   { label: '读写', value: GRANT_LEVELS.FULL },
 ];
 
+/** 同时覆盖这两个能力 = 能造高权角色再把自己加进去，等价超管 */
+const SUPER_EQUIVALENT = ['platform:permission:write', 'platform:role:write'];
+
+/**
+ * 哪些档位这个操作者点不了。
+ *
+ * 界面置灰只是少让人白填一次——**后端才是判据**。这里与
+ * `@optimus/permission` 读同一份清单，就是为了别出现「界面看着能点、
+ * 保存时 403」或反过来的情况。
+ *
+ * 已持有的码不锁：规则是「不得**授予**」，留着一个早就在那儿的码不是授予。
+ * 锁了的话，非超管连「打开不改直接保存」都做不到。
+ */
+export const lockedLevelsOf = (resource, held, isSuperAdmin) => {
+  if (isSuperAdmin) return new Set();
+  const locked = new Set();
+  for (const level of [GRANT_LEVELS.READ, GRANT_LEVELS.FULL]) {
+    const code = codesForLevel(resource, level)[0];
+    if (code && isNonDelegatable(code) && !held.includes(code)) locked.add(level);
+  }
+  return locked;
+};
+
 const PermissionModal = ({ open, onCancel, onOk, roleInfo }) => {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -39,6 +64,10 @@ const PermissionModal = ({ open, onCancel, onOk, roleInfo }) => {
   const [extraCodes, setExtraCodes] = useState([]);
   const [entries, setEntries] = useState([]);
   const [keyword, setKeyword] = useState('');
+  /** 打开时该角色已持有的码。判「哪些档位锁不锁」要用它——已持有的不算新授予 */
+  const [heldCodes, setHeldCodes] = useState([]);
+
+  const isSuperAdmin = useMemo(() => Number(initUserProfile()?.type) === 0, []);
 
   const load = useCallback(async () => {
     if (!roleInfo?.id) return;
@@ -68,6 +97,7 @@ const PermissionModal = ({ open, onCancel, onOk, roleInfo }) => {
       setEntries(grantable);
       setLevels(nextLevels);
       setExtraCodes(orphans);
+      setHeldCodes(held);
     } catch (error) {
       message.error('加载权限数据失败');
       console.error('加载权限数据失败:', error);
@@ -95,11 +125,21 @@ const PermissionModal = ({ open, onCancel, onOk, roleInfo }) => {
 
   const setLevel = (resource, level) => setLevels((prev) => ({ ...prev, [resource]: level }));
 
-  /** 批量把当前筛选结果设成同一档 */
+  /** resource → 该操作者点不了的档位集合 */
+  const locked = useMemo(() => {
+    const m = {};
+    for (const e of entries) m[e.resource] = lockedLevelsOf(e.resource, heldCodes, isSuperAdmin);
+    return m;
+  }, [entries, heldCodes, isSuperAdmin]);
+
+  /** 批量把当前筛选结果设成同一档。锁住的档位跳过——别让「全给读写」制造一个必然 403 的提交 */
   const setAllVisible = (level) =>
     setLevels((prev) => {
       const next = { ...prev };
-      for (const e of visible) next[e.resource] = level;
+      for (const e of visible) {
+        if (locked[e.resource]?.has(level)) continue;
+        next[e.resource] = level;
+      }
       return next;
     });
 
@@ -108,11 +148,32 @@ const PermissionModal = ({ open, onCancel, onOk, roleInfo }) => {
     [entries, levels],
   );
 
-  const handleSave = async () => {
-    const codes = [
+  /** 当前这套选择最终会写下去的码 */
+  const resultCodes = useMemo(
+    () => [
       ...entries.flatMap((e) => codesForLevel(e.resource, levels[e.resource] || GRANT_LEVELS.NONE)),
       ...extraCodes,
-    ];
+    ],
+    [entries, levels, extraCodes],
+  );
+
+  const hasLocked = useMemo(
+    () => Object.values(locked).some((s) => s.size > 0),
+    [locked],
+  );
+
+  /**
+   * 「配权限」+「改角色」两种写能力凑齐 = 可以造一个高权角色再把自己加进去。
+   * 非超管配不出这种组合（那两个码本身就被锁了），所以这条只会对超管出现——
+   * 也正是他该看见的：他是唯一能做这个决定的人。
+   */
+  const superEquivalent = useMemo(
+    () => SUPER_EQUIVALENT.every((cap) => resultCodes.some((c) => matches(c, cap))),
+    [resultCodes],
+  );
+
+  const handleSave = async () => {
+    const codes = resultCodes;
     setSaving(true);
     try {
       const result = await RoleService.updateRoleMenus(roleInfo.id, codes);
@@ -159,6 +220,26 @@ const PermissionModal = ({ open, onCancel, onOk, roleInfo }) => {
             style={{ marginBottom: 16 }}
           />
 
+          {hasLocked && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message="有几档点不了"
+              description="那些档位会把「配权限」或「改角色」的能力本身发出去，或者一次覆盖整个命名空间——两者都能让拿到的人反过来给自己提权。只有超级管理员能授予。该角色原本就持有的不受影响。"
+            />
+          )}
+
+          {superEquivalent && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message="这套权限等价于超级管理员"
+              description="同时拥有「配权限」和「改角色」两种写权限的人，可以自己造一个高权角色再把自己加进去。确认这是你要的授权。"
+            />
+          )}
+
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
             <Input
               allowClear
@@ -204,7 +285,10 @@ const PermissionModal = ({ open, onCancel, onOk, roleInfo }) => {
                   <Radio.Group
                     size="small"
                     optionType="button"
-                    options={LEVEL_OPTIONS}
+                    options={LEVEL_OPTIONS.map((o) => ({
+                      ...o,
+                      disabled: locked[entry.resource]?.has(o.value),
+                    }))}
                     value={levels[entry.resource] || GRANT_LEVELS.NONE}
                     onChange={(e) => setLevel(entry.resource, e.target.value)}
                   />

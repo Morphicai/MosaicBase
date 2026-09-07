@@ -125,6 +125,38 @@ describe("不可传递：提权类码非超管发不出去", () => {
         expect(written.map((w) => w.permissionCode)).toEqual(["*"]);
     });
 
+    // 「不得**授予**」说的是新增。这三条一起定义了既有码的处置方式——
+    // 少了它们，某角色一旦持有 platform:role:*，非超管连改它一个不相干的资源
+    // 都做不到（打开授权界面、不改、直接保存就会 403）
+    describe("既有的提权类码：能留、能删，不能加回来", () => {
+        it("原样保留 → 成功", async () => {
+            const { svc, written } = makeService({ before: ["platform:role:*", "platform:order:read"] });
+            const res: any = await svc.updatePerms(
+                "2",
+                ["platform:role:*", "platform:order:read", "platform:content:read"],
+                normal(),
+            );
+            expect(res.code).toBe(200);
+            expect(written.map((w) => w.permissionCode)).toContain("platform:role:*");
+        });
+
+        it("删掉它 → 成功（清理存量的唯一办法就是保存一次去掉它）", async () => {
+            const { svc, written } = makeService({ before: ["platform:role:*"] });
+            const res: any = await svc.updatePerms("2", ["platform:order:read"], normal());
+            expect(res.code).toBe(200);
+            expect(written.map((w) => w.permissionCode)).toEqual(["platform:order:read"]);
+        });
+
+        it("删掉之后再加回来 → 403", async () => {
+            const { svc, written, wasDeleted } = makeService({ before: ["platform:order:read"] });
+            await expectDeniedAndUntouched(
+                svc.updatePerms("2", ["platform:order:read", "platform:role:*"], normal()),
+                written,
+                wasDeleted,
+            );
+        });
+    });
+
     // 部分生效比全部拒绝更危险：留下的那 9 条没有任何人做过决定
     it("9 个正常码混 1 个 platform:*，另外 9 个也不生效", async () => {
         const { svc, written, wasDeleted } = makeService();
@@ -146,6 +178,19 @@ describe("落库前校验", () => {
         const res: any = await svc.updatePerms("2", ["unknown-service:foo:read"], normal());
         expect(res.code).not.toBe(200);
         expect(res.msg).toContain("命名空间");
+    });
+
+    // 存量里的坏码是惰性的（要求侧必须是具体码，形态非法的授予永远匹配不中），
+    // 但对它报错会让这个角色**再也保存不了**，而清理它正需要保存一次
+    it("存量里的坏码不阻塞保存", async () => {
+        const { svc, written } = makeService({ before: ["LegacyFlatCode", "platform:content:read"] });
+        const res: any = await svc.updatePerms(
+            "2",
+            ["LegacyFlatCode", "platform:content:read", "platform:order:read"],
+            normal(),
+        );
+        expect(res.code).toBe(200);
+        expect(written).toHaveLength(3);
     });
 
     it("已登记子服务的码可以授予", async () => {
