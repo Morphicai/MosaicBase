@@ -15,7 +15,7 @@ Optimus CMS (morphixai-cms) — MorphixAI 的全栈内容管理系统。pnpm mon
 
 | Package | Stack | Port |
 |---------|-------|------|
-| `packages/optimus-api` | NestJS 8 + TypeORM 0.2 + MySQL 8 + JWT + CASL + Socket.io | 8084 |
+| `packages/optimus-api` | NestJS 8 + TypeORM 0.2 + MySQL 8 + JWT + Socket.io | 8084 |
 | `packages/optimus-ui` | React 18 + Ant Design 5 + Craco + Tailwind 3 + SASS（管理后台） | 8082 |
 | `packages/optimus-next` | Next.js 16 + React 19 + Tailwind 4 + CVA（C 端 + API 代理） | 8086 |
 | `packages/agent-service` | ESM + pi-agent-core + OneRouter（AI 执行引擎） | 8087 |
@@ -126,7 +126,12 @@ pnpm dev           # Next.js dev on :8086
 - **入口**: `src/main.ts` — Swagger at `/api/docs`
 - **模块结构**: `src/system/` (系统模块) + `src/business/` (业务模块) + `src/shared/` (通用)
 - **认证**: JWT + Passport → `UnifiedAuthGuard`
-- **权限**: CASL → `CaslAbilityFactory`
+- **权限**: 三段码 `namespace:resource:action`，判定收敛在 `@optimus/permission`，
+  由全局 `UnifiedAuthGuard` 执行。**fail-closed**：接口没声明权限语义就 403。
+  完整机制见 `docs/PERMISSION_MODEL.html` §00「状态速览」与 §07「守卫的真实分支顺序」
+  > CASL 是**死代码**，别照它理解权限：`@CheckPolicies` 零调用点、`PoliciesGuard`
+  > 零使用，`validateAbilityPermissions` 每次都立即返回。`CaslAbilityFactory` 还在
+  > 但不构成判据
 - **存储**: Provider 抽象 — Aliyun OSS / MinIO / Memory
 - **响应格式**: `{ code: number, data: any, msg?: string }`
 - **数据库**: TypeORM entities, `DB_SYNCHRONIZE=false`，用 migration
@@ -140,7 +145,9 @@ pnpm dev           # Next.js dev on :8086
 - **状态**: GlobalContext + 局部 useState
 - **认证**: `useAuth()` hook, token 存 localStorage
 - **API**: axios + `apiFactory` 工厂模式 (`src/shared/utils/axios.js`)
-- **权限**: CASL rules 控制菜单和按钮
+- **权限**: 菜单/路由按 `routes.js` 的 `requires` 判（`canAny` → `@optimus/permission`，
+  与后端同一份匹配实现）；按钮级用 `hasPerm(code)`，目前只铺了角色管理页。
+  `generateCASLRules` 仍在算但没有消费方
 - **组件**: Ant Design 5 + Pro components + Quill + CodeMirror
 
 ### Frontend - optimus-next (Client)

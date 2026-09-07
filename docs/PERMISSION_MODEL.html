@@ -194,7 +194,7 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
       <li><a href="#s3">硬约束：从终局架构反推</a></li>
       <li><a href="#s4">核心：三段式权限码</a></li>
       <li><a href="#s5">命名空间：安全支点</a></li>
-      <li><a href="#s6">三类主体</a></li>
+      <li><a href="#s6">主体：两个轴</a></li>
       <li><a href="#s7">判定核心</a></li>
       <li><a href="#s8">分界：平台判能力，子服务判范围</a></li>
       <li><a href="#s9">菜单模型</a></li>
@@ -216,11 +216,96 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
 
 <div class="note i">
   <span class="lbl">这一节怎么读</span>
-  <p>这里描述的是<b>终局</b>，包含尚未建成的部分，并且<b>刻意不逐条标注"已实现/未实现"</b>——
-  那样读者要一边读一边分辨，反而看不清方案本身。</p>
-  <p>今天离终局差什么，集中写在<b>图 6</b>。第 2 节起是每个决定的推导过程与历史，
-  想知道"为什么这么定"再往下看。</p>
+  <p><b>先看下面的「状态速览」</b>——那是当前真实状态，数字都是跑出来的。
+  只想知道"现在的权限机制是什么样"，读完那一屏就够了。</p>
+  <p>速览之后的<b>六张图</b>描述的是<b>终局</b>，包含尚未建成的部分，并且
+  <b>刻意不逐条标注"已实现/未实现"</b>——那样读者要一边读一边分辨，反而看不清方案本身。
+  今天离终局差什么，集中写在<b>图 6</b>。</p>
+  <p>第 2 节起是每个决定的推导过程与历史，想知道"为什么这么定"再往下看。</p>
 </div>
+
+<h3>状态速览 · <span class="s s-now">2026-09-07 实测</span></h3>
+
+<p>下面这一屏是<b>当前真实状态</b>（不是终局）。数字都是跑出来的，不是估的——
+<b>不信就自己跑</b>：</p>
+
+<pre><code>node scripts/perm-snapshot.mjs   # 端点与七条通道
+pnpm perm:audit                  # 库里的授权 / 等价超管 / 另两套机制</code></pre>
+
+<p>日期是这一屏的<b>快照时间</b>。数字会随代码和实例漂移，但上面两条命令永远说的是当下。</p>
+
+<div class="note g">
+  <span class="lbl">三句话</span>
+  <p><b>一、</b>三段码 <code>namespace:resource:action</code> 是唯一的「角色能做什么」的判据。</p>
+  <p><b>二、</b>但角色只是<b>五类主体之一</b>——超管绕过码、C 端用户与服务身份走各自的
+  认证模式、匿名根本不查码。权限码只对第二类有意义。</p>
+  <p><b>三、</b>而权限码也只是<b>三套授权机制之一</b>：另有字典集合的 <code>accessType</code>
+  与逐文档 ACL，见 §10.5。</p>
+</div>
+
+<h4>五类主体 · 谁能碰到多少端点</h4>
+
+<table>
+<thead><tr><th>主体</th><th>凭据</th><th>判据</th><th>可达端点</th></tr></thead>
+<tbody>
+<tr><td>超级管理员</td><td>管理端 JWT + <code>type=0</code></td><td><b>码校验之前就放行</b>，持什么码都无关</td><td>全部</td></tr>
+<tr><td><b>角色持码者</b></td><td>管理端 JWT</td><td><b>三段码匹配</b> —— 本文档主体</td><td>管理员 153 / 运营 129 / 普通用户 0</td></tr>
+<tr><td>C 端用户</td><td><code>clientAccessToken</code></td><td>只验 JWT，<b>不查码</b></td><td>42</td></tr>
+<tr><td>服务身份</td><td>service token</td><td>只认「你是哪个服务」，能力另由 <code>@RequireGrant</code> 定</td><td>2</td></tr>
+<tr><td>匿名</td><td>无</td><td><b>无条件放行</b></td><td><b>57</b></td></tr>
+<tr><td>（超管专属端点）</td><td><code>type=0</code></td><td>挂 <code>@RequireSuperAdmin</code>，非超管一律 403</td><td>5</td></tr>
+</tbody>
+</table>
+
+<p>端点合计 <b>259</b> = 153 + 57 + 42 + 2 + 5。扫描器有完备性断言：任何一类没被纳入
+通道就直接抛错，不允许端点掉进一个没人比对的桶里。</p>
+
+<div class="note w">
+  <span class="lbl">「匿名 57」是 review 才数出来的</span>
+  <p>基线以前只印「普通用户 可访问 0」，读起来像<b>陌生人碰不到东西</b>。那个 0 说的是
+  「按权限码可达 0」。实测不带任何 token 就能拿到 200 的包括
+  <code>POST /api/auth/introspect</code>、<code>GET /api/public/api-routes</code>、
+  <code>GET /api/environment</code>、<code>GET /api/biz/order/products</code>。
+  这些都是<b>刻意公开</b>的（C 端要用、服务间要用），问题不在它们该不该公开，
+  而在<b>以前没人数过、加一条也不报警</b>。现在匿名是基线的一条通道，
+  新增一个公开端点会让 <code>--check</code> 变红。</p>
+</div>
+
+<h4>库里的实际授权</h4>
+
+<table>
+<thead><tr><th>项</th><th>实测</th></tr></thead>
+<tbody>
+<tr><td>角色</td><td>3 个：管理员 23 码 / 运营 19 码 / 普通用户 0 码</td></tr>
+<tr><td>授权行</td><td>42 行，23 个不同的码，与登记的 23 个资源<b>精确 1:1</b>（零失效、零闲置）</td></tr>
+<tr><td>码的形态</td><td><b>42 行全是资源级通配 <code>ns:res:*</code></b>，具体三段码 0 条 —— 缺口 ①</td></tr>
+<tr><td>命名空间</td><td>platform 34 / partner-service 6 / demo-activity 2</td></tr>
+<tr><td>等价超管</td><td><b>0</b>（<code>pnpm perm:audit</code>）</td></tr>
+<tr><td>脏数据</td><td>孤儿授权 0 / 重复授权 0 / 孤儿成员关系 0</td></tr>
+</tbody>
+</table>
+
+<h4>四道护栏</h4>
+
+<table>
+<thead><tr><th>命令</th><th>管什么</th><th>接 CI</th></tr></thead>
+<tbody>
+<tr><td><code>pnpm check:perm-codes</code></td><td>形态 / 命名空间归属 / 资源登记 / 没有绕过判定包的手写 <code>includes</code></td><td>是</td></tr>
+<tr><td><code>pnpm check:perm-sync</code></td><td>代码要求的动作 ↔ 权限目录逐条一致</td><td>是</td></tr>
+<tr><td><code>perm-snapshot.mjs --check</code></td><td><b>七条通道</b>的可达端点集合逐条一致</td><td>是</td></tr>
+<tr><td><code>pnpm perm:audit</code></td><td>等价超管组合 + 另两套授权机制</td><td><b>否</b>（退出码恒 0，见 §16）</td></tr>
+</tbody>
+</table>
+
+<div class="note d">
+  <span class="lbl">最要紧的一条性质：fail-closed</span>
+  <p><b>忘了声明权限语义的接口，后果是 403，不是放行。</b> 这条 2026-08-24 才生效——
+  之前是「没挂 <code>@Perm</code> 就放行」，当时有直接改积分余额、清空数据、
+  读全量订单的接口靠这条默认放行裸奔。</p>
+  <p>配套的是<b>可达性基线</b>：改动前后每条通道能访问的端点集合必须逐条一致。
+  它管的不是「代码写得对不对」，而是「<b>这次改动有没有悄悄改变谁能进哪里</b>」。</p>
+</div>
+
 
 <h3>图 1 · 三步：声明 → 授权 → 判定</h3>
 
@@ -718,7 +803,23 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
 
 <!-- ══════════════ 6 ══════════════ -->
 <section id="s6">
-<h2><span class="n">06</span>三类主体：统一形态，不统一来源</h2>
+<h2><span class="n">06</span>主体：两个轴，别混起来看</h2>
+
+<div class="note w">
+  <span class="lbl">这里有两个不同的轴，混起来读会以为「只有三类」</span>
+  <p><b>轴一 · 按凭据分的五类主体</b>（运行期事实，守卫按这个分流）。
+  <b>轴二 · 携带权限码的三类</b>（<code>evaluate</code> 的签名，只覆盖会查码的那部分）。</p>
+  <p>两个轴不是一回事：<b>超管</b>在码校验之前就放行、<b>匿名</b>根本不进判定，
+  它们在轴二里没有位置，但在轴一里各是一类。</p>
+</div>
+
+<h3>轴一 · 五类主体 <span class="s s-now">已实现</span></h3>
+
+<p>见 §00「状态速览」的表。要点只有一条：<b>权限码只对「角色持码者」这一类有意义</b>。
+其余四类各有自己的门禁——超管看 <code>type=0</code>，C 端看 <code>clientAccessToken</code>，
+服务身份看 service token，匿名不看。</p>
+
+<h3>轴二 · 携带权限码的三类</h3>
 
 <pre><code>type Subject =
   | { type: 'admin';   codes: string[] }   // 来自 op_sys_role_menu
@@ -726,6 +827,19 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
   | { type: 'service'; codes: string[] }   // 来自服务目录的 grants
 
 can(subject, 'partner:campaign:write')</code></pre>
+
+<div class="note i">
+  <span class="lbl">这三类里只有一类真在查码</span>
+  <p><code>admin</code> 是<b>已实现</b>的：<code>op_sys_role_menu</code> → 登录时下发 →
+  守卫按三段码判。</p>
+  <p><code>client</code> <span class="s s-plan">目标</span>：今天挂
+  <code>@ClientUserAuth</code> 的 42 个端点<b>只验 JWT、不查码</b>。
+  C 端用户还没有码这个概念。</p>
+  <p><code>service</code> <span class="s s-plan">部分</span>：服务目录里有
+  <code>grants</code> 字段，但判定走的是
+  <code>@RequireGrant</code> + <code>ServiceGrantGuard</code>——与角色权限码是<b>两套</b>，
+  同一份码格式、不同的判定路径。</p>
+</div>
 
 <div class="note d">
   <span class="lbl">不可越过的红线</span>
@@ -743,6 +857,57 @@ can(subject, 'partner:campaign:write')</code></pre>
 <!-- ══════════════ 7 ══════════════ -->
 <section id="s7">
 <h2><span class="n">07</span>判定核心</h2>
+
+<h3>守卫的真实分支顺序 <span class="s s-now">已实现</span></h3>
+
+<p>全局 <code>UnifiedAuthGuard</code>（<code>APP_GUARD</code>，每个请求都过）。
+<b>顺序即语义</b>——任何一处调换都会改变谁能进哪里。</p>
+
+<pre><code>@AllowAnonymous ─────────────────────► 放行（在模式分发之前短路）
+
+authMode = @AuthMode（方法级 &gt; 类级），默认 ADMIN
+├─ ANONYMOUS ────────────────────────► 无条件放行，完全不进判定
+├─ CLIENT_USER ──► 验 clientAccessToken JWT
+├─ SERVICE ──────► 验 service token
+└─ ADMIN
+   ├─ 1 验管理端 JWT
+   ├─ 2 角色权限检查 ← 三段码只在这一步生效
+   │   ├─ @AllowNoPerm ──────────────► 放行（要登录，但不查码）
+   │   ├─ 全局白名单（6 条路径正则）─► 放行
+   │   ├─ @RequireSuperAdmin 且 type≠0 ─► 403
+   │   ├─ type=0 ────────────────────► 放行
+   │   ├─ 所需码 = @Perm（方法&gt;类）
+   │   │            ｜｜ @PermResource（方法&gt;类）+ HTTP 推导（GET→read，其余→write）
+   │   ├─ 没有任何声明 ──────────────► 403   ← fail-closed
+   │   └─ matches(持有, 所需) 不成立 ─► 403
+   └─ 3 CASL 细粒度检查 ─────────────► 立即返回（见下）</code></pre>
+
+<div class="note w">
+  <span class="lbl">CASL 是死代码，不要照 CLAUDE.md 的旧描述理解</span>
+  <p><code>handleAdminMode</code> 第三步调 <code>validateAbilityPermissions</code>，
+  而它开头就是「没有 <code>@CheckPolicies</code> 就 return」——
+  实测 <code>@CheckPolicies</code> <b>零调用点</b>、<code>PoliciesGuard</code>
+  <b>零使用</b>。所以后端真正判权的只有三段码那一步。</p>
+  <p><code>CaslAbilityFactory</code> 与前端的 <code>generateCASLRules</code> 都还在，
+  但不构成判据。清理它属于另一个变更。</p>
+</div>
+
+<div class="note d">
+  <span class="lbl">两处容易读错的优先级</span>
+  <p><b>一、类级放行标记会压掉码。</b> 整个 controller 挂
+  <code>@AnonymousAuth</code> 之后，<code>ANONYMOUS</code> 分支直接
+  <code>return true</code>——方法上写着 <code>@Perm</code> 也<b>完全不生效</b>。
+  这个洞曾经让基线撒谎：给 <code>role.controller</code> 加一个类级
+  <code>@AnonymousAuth</code>，整个模块已经人人可进，而基线一条差异都不产生。
+  扫描器已按此修正（三态：未声明 / 显式 admin / 归某一类）。</p>
+  <p><b>二、<code>@RequireSuperAdmin</code> 的端点不消费任何权限码。</b>
+  它在码校验之前判完，持什么码都进不来。所以这类端点<b>不该出现在任何角色的
+  可达集合里</b>——扫描器曾漏认它，于是 partner-service 的两个清库端点被类级
+  <code>@PermResource</code> 推导成 <code>partner-service:partner:write</code>，
+  基线声称管理员和运营能进。</p>
+</div>
+
+<h3>判定函数的签名</h3>
 
 <pre><code>evaluate(subject, required, options?) → Decision
 
