@@ -8,6 +8,7 @@ import VersionPanel from '../components/VersionPanel';
 import useArticleEditor from '../hooks/useArticleEditor';
 import useNavigateBack from '../../../shared/hooks/useNavigateBack';
 import './ArticleEditor.css';
+import PermButton from '../../../shared/components/PermButton';
 
 const { Content, Sider } = Layout;
 
@@ -180,7 +181,11 @@ const ArticleEditor = () => {
           <div className="article-editor-actions">
             <Space size="middle">
               <AiAssistButton article={article} onChange={handleFieldChange} />
-              <Button
+              {/* 这个页面的路由 requires 只有 platform:content:read——只读用户
+                  直连 /articles/create 就能进来，所以两颗写按钮必须自己判 */}
+              <PermButton
+                code="platform:content:write"
+                what="增删改内容"
                 icon={<SaveOutlined />}
                 onClick={handleSave}
                 loading={saving}
@@ -188,8 +193,10 @@ const ArticleEditor = () => {
                 size="large"
               >
                 保存草稿
-              </Button>
-              <Button
+              </PermButton>
+              <PermButton
+                code="platform:content:write"
+                what="增删改内容"
                 type="primary"
                 icon={<SendOutlined />}
                 onClick={handlePublishClick}
@@ -197,7 +204,7 @@ const ArticleEditor = () => {
                 size="large"
               >
                 立即发布
-              </Button>
+              </PermButton>
             </Space>
           </div>
         </Content>

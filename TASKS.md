@@ -662,6 +662,10 @@ examples/demo-activity 全流程验收过。
   顺带修掉服务条目写死 `50`、动态文档用 `parseInt(doc.id)` 两处。
   钉桩：`src/constants/routes.order.test.js`（21 条），
   另在 `validateRouteConfig` 加了重号/越段/漏写自检
+- **缺口⑧ 按钮级权限已铺开**：`<PermButton code>` 用在 19 个文件 / 50 颗写按钮上，
+  `check-perm-codes` 加了三道检查（存在 / 对位 / 字面量）。剩余未覆盖的是编辑器
+  弹窗内部少数按钮（轮播图/URL/schema 编辑器，只能从已置灰的入口打开）与
+  共享的 `SchemaEditor`/`JsonTreeNode`（跨资源复用，要由调用方传码）
 - **活动管理页有 3 颗按钮指向不存在的接口**（铺按钮级权限时发现）：
   `pages/activity-center` 的 编辑/删除/新建 调 `ActivityService` 的
   `create` / `update` / `delete`（`POST|PUT|DELETE /biz/activity`），

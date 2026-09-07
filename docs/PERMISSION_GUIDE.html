@@ -447,12 +447,17 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
   这一档只有<strong>超级管理员</strong>能开，别人看到的是灰的。</div>
 </div></div>
 
-<div class="cap l"><span class="mk">◐</span><div class="tx">
-  <b>部分做得到：按钮级控制（目前只有「角色管理」页）</b>
-  <div>在角色管理页上，你点不了的按钮是<strong>灰的</strong>，鼠标停上去会说缺哪一项。
-  比如权限管理员看到的是「权限」按钮能点、「新增/编辑/删除角色」是灰的。
-  <strong>其他页面还没有</strong>——按钮都在，点了才被拒。
-  这不是"藏起来就安全了"：真正的门一直在后台，灰按钮只是省你白点一次。</div>
+<div class="cap y"><span class="mk">✓</span><div class="tx">
+  <b>做得到：按钮级控制（没权限的写操作按钮是灰的，鼠标停上去说缺哪一项）</b>
+  <div>只读角色进得去页面，但<strong>新建 / 编辑 / 删除这类按钮是灰的</strong>，
+  鼠标停上去会说「你没有「增删改内容」的权限」。已覆盖内容、文章、分类、用户、
+  文案、字典、数据集合、表单、多语言、文件、短链、服务登记、备份、智能助理、
+  奖励记录、角色这些页面的写操作。
+  <div style="margin-top:6px">还没覆盖到的：编辑器<strong>弹窗内部</strong>的少数按钮
+  （轮播图/URL 编辑器、schema 编辑器）——它们只能从已经置灰的入口按钮打开，
+  所以点不到；以及活动管理页那三颗，它们本来就点不动（后端没有对应接口，是个待修的缺陷）。</div>
+  <div style="margin-top:6px">这不是"藏起来就安全了"：真正的门一直在后台，
+  灰按钮只是省你白点一次。</div></div>
 </div></div>
 
 <div class="cap n"><span class="mk">✕</span><div class="tx">
@@ -465,8 +470,10 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
   <p>被问到"能不能只让他看不让他改"时，回答是<strong>「可以」</strong>——但要说清楚粒度：
   是<strong>按模块</strong>的只读（内容能看不能改），不是按数据范围。
   「他只能看自己那批订单」目前仍然做不到。</p>
-  <p>还有一点要交代：<strong>除角色管理页外，只读角色进得去页面，页面上的按钮也都在</strong>，
-  按下去才被拒。所以别把「按钮还在」当成有权限——<strong>能不能做，看的是被拒还是成功</strong>。</p>
+  <p>还有一点要交代：<strong>灰按钮是提示，不是安全边界</strong>。真正的门在后台——
+  所以别把「按钮亮着」当成有权限（可能是这颗还没接上判定），也别把「按钮灰着」
+  当成后台一定拦得住（那是两回事，只是这里两边现在是一致的）。
+  <strong>能不能做，最终看的是被拒还是成功</strong>。</p>
 </div>
 </section>
 

@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import VersionService from '../../../services/VersionService';
 import ArticleService from '../../../services/ArticleService';
 import VersionPreview from './VersionPreview';
+import PermButton from '../../../shared/components/PermButton';
 
 /**
  * VersionPanel - 版本管理面板
@@ -176,24 +177,28 @@ const VersionPanel = ({
                     预览
                   </Button>,
                   version.id !== currentVersionId && (
-                    <Button
+                    <PermButton
+                      code="platform:content:write"
+                      what="增删改内容"
                       type="link"
                       size="small"
                       icon={<RollbackOutlined />}
                       onClick={() => handleRevert(version.id)}
                     >
                       回退
-                    </Button>
+                    </PermButton>
                   ),
                   version.id !== publishedVersionId && (
-                    <Button
+                    <PermButton
+                      code="platform:content:write"
+                      what="增删改内容"
                       type="link"
                       size="small"
                       icon={<CheckOutlined />}
                       onClick={() => handlePublish(version.id)}
                     >
                       发布
-                    </Button>
+                    </PermButton>
                   )
                 ].filter(Boolean)}
               >

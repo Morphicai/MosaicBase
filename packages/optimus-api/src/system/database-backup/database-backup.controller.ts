@@ -13,9 +13,13 @@ import { OperationLogInterceptor } from "../../shared/interceptors/operation-log
 /**
  * 数据库备份控制器
  * 提供备份管理相关的 API 接口
- * 权限门 @Perm("platform:backup:read"):备份下载=整库数据,这里曾经全员 @AllowNoPerm
- * 裸奔(AllowNoPerm 在 guard 里先于超管检查直接放行,注释还宣称"仅超管"),
- * 任何登录账号都能拖走全量备份——教训同 dictionary-collection:方法级放行会盖掉一切
+ * 权限门是**类级 @PermResource + 动作按 HTTP 方法推导**:GET 走
+ * platform:backup:read,POST /backups/trigger 走 platform:backup:write。
+ * 没有类级 @Perm——各方法的注释别再写成 "类级 @Perm(...:read)"。
+ *
+ * 备份下载=整库数据,这里曾经全员 @AllowNoPerm 裸奔(AllowNoPerm 在 guard 里
+ * 先于超管检查直接放行,注释还宣称"仅超管"),任何登录账号都能拖走全量备份——
+ * 教训同 dictionary-collection:方法级放行会盖掉一切
  */
 @ApiTags("数据库备份管理")
 @ApiBearerAuth()
@@ -31,7 +35,7 @@ export class DatabaseBackupController {
     /**
      * 手动触发备份
      * POST /backups/trigger
-     * 权限：类级 @Perm("platform:backup:read")
+     * 权限：platform:backup:write（POST 推导而来，见类注释）
      */
     @Post("trigger")
     @ApiOperation({ summary: "手动触发数据库备份" })
@@ -71,7 +75,7 @@ export class DatabaseBackupController {
     /**
      * 列出所有备份文件
      * GET /backups
-     * 权限：类级 @Perm("platform:backup:read")
+     * 权限：platform:backup:read（GET 推导而来，见类注释）
      */
     @Get()
     @ApiOperation({ summary: "获取备份文件列表" })
@@ -104,7 +108,7 @@ export class DatabaseBackupController {
     /**
      * 获取备份统计信息
      * GET /backups/stats
-     * 权限：类级 @Perm("platform:backup:read")
+     * 权限：platform:backup:read（GET 推导而来，见类注释）
      */
     @Get("stats")
     @ApiOperation({ summary: "获取备份统计信息" })
@@ -129,7 +133,7 @@ export class DatabaseBackupController {
     /**
      * 下载并解密备份文件
      * GET /backups/download?fileKey=xxx
-     * 权限：类级 @Perm("platform:backup:read")
+     * 权限：platform:backup:read（GET 推导而来，见类注释）
      * 返回解密后的 .sql.gz 文件流
      */
     @Get("download")
@@ -196,7 +200,7 @@ export class DatabaseBackupController {
     /**
      * 生成备份文件下载 URL
      * GET /backups/download-url?fileKey=xxx
-     * 权限：类级 @Perm("platform:backup:read")
+     * 权限：platform:backup:read（GET 推导而来，见类注释）
      * 返回临时访问 URL（JSON 格式）
      * 注意：此接口返回的是加密文件的直接下载链接，不会自动解密
      */

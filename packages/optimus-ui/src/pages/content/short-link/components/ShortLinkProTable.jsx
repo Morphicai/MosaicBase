@@ -5,6 +5,7 @@ import { PlusOutlined, EditOutlined, DeleteOutlined, CopyOutlined, ReloadOutline
 import { QRCodeSVG } from 'qrcode.react';
 import dayjs from 'dayjs';
 import ShortLinkService from '../../../../services/ShortLinkService';
+import PermButton from '../../../../shared/components/PermButton';
 
 const { TextArea } = Input;
 const { Panel } = Collapse;
@@ -314,15 +315,19 @@ const ShortLinkProTable = () => {
           >
             详情
           </Button>
-          <Button
+          <PermButton
+            code="platform:short-link:write"
+            what="增删改短链"
             type="link"
             size="small"
             icon={<EditOutlined />}
             onClick={() => handleOpenModal(record)}
           >
             编辑
-          </Button>
-          <Button
+          </PermButton>
+          <PermButton
+            code="platform:short-link:write"
+            what="增删改短链"
             type="link"
             size="small"
             danger
@@ -330,7 +335,7 @@ const ShortLinkProTable = () => {
             onClick={() => handleDelete(record)}
           >
             删除
-          </Button>
+          </PermButton>
         </Space>
       ),
     },
@@ -400,14 +405,16 @@ const ShortLinkProTable = () => {
         dateFormatter="string"
         headerTitle="短链列表"
         toolBarRender={() => [
-          <Button
+          <PermButton
             key="create"
+            code="platform:short-link:write"
+            what="增删改短链"
             type="primary"
             icon={<PlusOutlined />}
             onClick={() => handleOpenModal()}
           >
             创建短链
-          </Button>,
+          </PermButton>,
           <Button
             key="refresh"
             icon={<ReloadOutlined />}

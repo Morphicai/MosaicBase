@@ -5,6 +5,7 @@ import { ReloadOutlined, CloudUploadOutlined, DownloadOutlined } from '@ant-desi
 import dayjs from 'dayjs';
 import BackupService from '../../../services/BackupService';
 import { useMount } from '../../../shared/hooks';
+import PermButton from '../../../shared/components/PermButton';
 
 /**
  * 数据库备份 ProTable 组件
@@ -310,15 +311,19 @@ const DatabaseBackupProTable = () => {
         dateFormatter="string"
         headerTitle="数据库备份列表"
         toolBarRender={() => [
-          <Button
+          // 下载是 read（进这个页面就已经要 backup:read），手动备份是
+          // POST /backups/trigger → 动作由 HTTP 方法推导成 write
+          <PermButton
             key="trigger"
+            code="platform:backup:write"
+            what="手动触发数据库备份"
             type="primary"
             icon={<CloudUploadOutlined />}
             onClick={handleTriggerBackup}
             loading={triggering}
           >
             手动备份
-          </Button>,
+          </PermButton>,
           <Button
             key="refresh"
             icon={<ReloadOutlined />}

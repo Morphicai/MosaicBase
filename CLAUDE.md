@@ -146,7 +146,10 @@ pnpm dev           # Next.js dev on :8086
 - **认证**: `useAuth()` hook, token 存 localStorage
 - **API**: axios + `apiFactory` 工厂模式 (`src/shared/utils/axios.js`)
 - **权限**: 菜单/路由按 `routes.js` 的 `requires` 判（`canAny` → `@optimus/permission`，
-  与后端同一份匹配实现）；按钮级用 `hasPerm(code)`，目前只铺了角色管理页。
+  与后端同一份匹配实现）；按钮级用 `<PermButton code="…">`（`shared/components/PermButton.jsx`，
+  内部走 `hasPerm`），已铺 19 个文件 / 50 颗写按钮。**加按钮别手写 `<Button disabled>`**：
+  `PermButton` 封了「无权限时不套 Popconfirm」这个坑，且 `check-perm-codes` 会校验码
+  存在、与页面资源对位、就地写字面量。
   `generateCASLRules` 仍在算但没有消费方
 - **组件**: Ant Design 5 + Pro components + Quill + CodeMirror
 
