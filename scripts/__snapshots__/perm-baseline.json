@@ -90,18 +90,6 @@
       "code": "platform:user:write"
     },
     {
-      "endpoint": "optimus-api GET /admin/order/:orderNo",
-      "code": "platform:order:read"
-    },
-    {
-      "endpoint": "optimus-api GET /admin/order/list",
-      "code": "platform:order:read"
-    },
-    {
-      "endpoint": "optimus-api GET /admin/order/stats",
-      "code": "platform:order:read"
-    },
-    {
       "endpoint": "optimus-api GET /article/:articleId/version/:versionId/can-delete",
       "code": "platform:content:read"
     },
@@ -554,6 +542,18 @@
       "code": "platform:user:write"
     },
     {
+      "endpoint": "order-service GET /admin/order/:orderNo",
+      "code": "order-service:order:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/order/list",
+      "code": "order-service:order:read"
+    },
+    {
+      "endpoint": "order-service GET /admin/order/stats",
+      "code": "order-service:order:read"
+    },
+    {
       "endpoint": "partner-service GET /admin/external-task/statistics",
       "code": "partner-service:external-task:read"
     },
@@ -657,9 +657,6 @@
       "optimus-api DELETE /system/services/:key",
       "optimus-api DELETE /system/short-link/:id",
       "optimus-api DELETE /user/:id",
-      "optimus-api GET /admin/order/:orderNo",
-      "optimus-api GET /admin/order/list",
-      "optimus-api GET /admin/order/stats",
       "optimus-api GET /article",
       "optimus-api GET /article/:articleId/version",
       "optimus-api GET /article/:articleId/version/:versionId",
@@ -773,6 +770,9 @@
       "optimus-api PUT /user",
       "optimus-api PUT /user/password/reset/:userId",
       "optimus-api PUT /user/status/change",
+      "order-service GET /admin/order/:orderNo",
+      "order-service GET /admin/order/list",
+      "order-service GET /admin/order/stats",
       "partner-service GET /admin/external-task/statistics",
       "partner-service GET /admin/external-task/submissions",
       "partner-service GET /admin/external-task/submissions/:id",
@@ -813,9 +813,6 @@
       "optimus-api DELETE /system/i18n/entries/:id",
       "optimus-api DELETE /system/services/:key",
       "optimus-api DELETE /system/short-link/:id",
-      "optimus-api GET /admin/order/:orderNo",
-      "optimus-api GET /admin/order/list",
-      "optimus-api GET /admin/order/stats",
       "optimus-api GET /article",
       "optimus-api GET /article/:articleId/version",
       "optimus-api GET /article/:articleId/version/:versionId",
@@ -907,6 +904,9 @@
       "optimus-api PUT /system/i18n/translation",
       "optimus-api PUT /system/services/:key",
       "optimus-api PUT /system/short-link/:id",
+      "order-service GET /admin/order/:orderNo",
+      "order-service GET /admin/order/list",
+      "order-service GET /admin/order/stats",
       "partner-service GET /admin/external-task/statistics",
       "partner-service GET /admin/external-task/submissions",
       "partner-service GET /admin/external-task/submissions/:id",
@@ -945,8 +945,6 @@
       "optimus-api GET /api/i18n/:namespace",
       "optimus-api GET /api/user-data/:collection",
       "optimus-api GET /api/user-data/:collection/:key",
-      "optimus-api GET /biz/order/products",
-      "optimus-api GET /biz/order/products/:productId/params",
       "optimus-api GET /captcha/img",
       "optimus-api GET /environment",
       "optimus-api GET /files/env-check",
@@ -971,7 +969,6 @@
       "optimus-api GET /system/services/entries",
       "optimus-api POST /api/dictionary/:collection",
       "optimus-api POST /auth/introspect",
-      "optimus-api POST /biz/order/payment-callback",
       "optimus-api POST /changePassword",
       "optimus-api POST /client-user/login",
       "optimus-api POST /client-user/refresh",
@@ -988,6 +985,12 @@
       "optimus-api POST /update/token",
       "optimus-api PUT /api/dictionary/:collection/:key",
       "optimus-api PUT /api/user-data/:collection/:key",
+      "order-service GET /.well-known/optimus-manifest",
+      "order-service GET /biz/order/products",
+      "order-service GET /biz/order/products/:productId/params",
+      "order-service GET /health",
+      "order-service GET /metrics-lite",
+      "order-service POST /biz/order/payment-callback",
       "partner-service GET /.well-known/optimus-manifest",
       "partner-service GET /health",
       "partner-service GET /metrics-lite"
@@ -998,20 +1001,20 @@
       "marketing-service POST /biz/appointment/create",
       "marketing-service POST /biz/reward-claim-record",
       "marketing-service PUT /biz/reward-claim-record/status",
-      "optimus-api GET /biz/order/:orderNo/payment-detail",
-      "optimus-api GET /biz/order/:orderNo/payment-status",
-      "optimus-api GET /biz/order/:orderNo/poll-payment",
-      "optimus-api GET /biz/order/list",
-      "optimus-api GET /biz/order/verify",
       "optimus-api GET /client-user/external-accounts",
       "optimus-api GET /client-user/me",
       "optimus-api GET /client-user/profile",
-      "optimus-api POST /biz/order/:orderNo/confirm",
-      "optimus-api POST /biz/order/:orderNo/mock-payment",
-      "optimus-api POST /biz/order/create-with-auth",
       "optimus-api POST /client-user/logout",
       "optimus-api POST /files/client-upload",
       "optimus-api POST /system/short-link/client-shorten",
+      "order-service GET /biz/order/:orderNo/payment-detail",
+      "order-service GET /biz/order/:orderNo/payment-status",
+      "order-service GET /biz/order/:orderNo/poll-payment",
+      "order-service GET /biz/order/list",
+      "order-service GET /biz/order/verify",
+      "order-service POST /biz/order/:orderNo/confirm",
+      "order-service POST /biz/order/:orderNo/mock-payment",
+      "order-service POST /biz/order/create-with-auth",
       "partner-service GET /biz/partner/channels",
       "partner-service GET /biz/partner/channels/:channelId/statistics",
       "partner-service GET /biz/partner/channels/summary",

@@ -37,10 +37,11 @@ order 模块是当前业务模块里体量最大、内部逻辑最复杂的一�
 用营销域先验证一遍"迁移路径 + SDK 强约束"组合在没有 partner-service 那种
 `forwardRef` 循环依赖场景下是否顺畅，降低订单域迁移的不确定性。
 
-**删除 `UserModule` 死依赖而不是保留"以防万一"**：全库搜索已确认零调用点，
-和 `extract-partner-service` 迁移前删除 `update-mira`/`update-star` 孤儿方法
-是同一类判断——确认无遗漏调用方后直接清理，不因为"删除模块导入"这个动作本身
-显得风险高就保留一个明确无用的依赖。
+**在迁出前保留 `UserModule` 的运行时依赖**：全库搜索确认 order 业务代码零调用
+`UserService`，但真实启动验证发现 `AdminOrderController` 的旧
+`JwtAuthGuard/RolesGuard` 仍需要该模块提供 `UserService`。因此单体阶段不能提前
+删除导入；独立服务改用 introspect guard 后，`order-service` 不携带 `UserModule`，
+再从 optimus-api 删除整个 order 模块时一并消除这条依赖。
 
 ## Risks / Trade-offs
 
@@ -53,9 +54,10 @@ partner-service 迁移中发现的历史遗留 bug（表名前缀、鉴权挂错
 
 **[风险] 支付回调是外部第三方网关发起的请求，迁移后回调地址（域名/路径）
 如果发生变化，会导致线上支付回调失败**
-→ 缓解：这是本次迁移风险最高的点，需要在 tasks.md 中明确要求：回调路径
-本身（不只是内部路由）必须在迁移后保持完全不变，或者提前协调好网关配置
-更新的时间窗口，不能等迁移完成后才发现回调断了
+→ 缓解：仓库内未发现第三方网关 URL 配置，当前公开路径固定为
+`/api/biz/order/payment-callback`。迁移后保持该路径不变，并由 `optimus-next`
+按 `/biz/order` 动态分流；正式切流前核对支付平台侧的 URL 指向 C 端入口，不能
+指向管理后台 Caddy 的固定 `optimus-api` 上游。
 
 ## Migration Plan
 
@@ -66,12 +68,7 @@ partner-service 迁移中发现的历史遗留 bug（表名前缀、鉴权挂错
 
 ## Open Questions
 
-- 支付网关的回调地址配置是在网关侧后台配置，还是通过某种约定的路径自动
-  跟随服务迁移——需要在"落地前修复"阶段确认，如果是网关侧手动配置，需要
-  在正式切流前协调好变更时间窗口
-  → 已归入 `platform-gateway-topology` 统一处理，不再是本变更独有的
-    未决问题。该变更核实到现有生产网关配置（`Caddyfile`）自项目初始化
-    后从未跟上任何后续架构变化，本条应在 `platform-gateway-topology`
-    完成后重新验证：只要 order 服务的路由前缀和对外可见路径在新拓扑下
-    保持不变，回调地址就不受影响；如果新拓扑改变了对外路径结构，才需要
-    单独协调支付网关侧的回调地址变更窗口
+- 支付网关的回调地址配置：仓库内未发现配置来源，按外部平台手动配置处理。
+  正式切流前必须核对其仍指向 C 端入口的 `/api/biz/order/payment-callback`；
+  如果当前公网域名仍指向管理后台 Caddy，则需要在切流窗口调整入口或 URL，不能
+  把这件事假设为服务目录自动完成。

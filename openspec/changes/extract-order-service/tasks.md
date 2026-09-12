@@ -1,53 +1,71 @@
 ## 1. 落地前修复（在 optimus-api 里先做，验证后再随迁移带走）
 
-- [ ] 1.1 全库搜索 `UserService` 在 order 模块内的调用点，确认零调用后，
-      删除 `order.module.ts` 中的 `UserModule` 导入
-- [ ] 1.2 确认支付回调地址（域名/路径）的配置方式：是网关侧手动配置还是自动
-      跟随服务迁移，如为手动配置需提前规划切流时间窗口（design.md Open
-      Questions）
-- [ ] 1.3 api 全量单测 + 手工验证下单/支付回调/订单查询功能不回归，提交这一小步
+- [x] 1.1 全库搜索确认 order 业务代码零调用 `UserService`；真实启动验证发现
+      `AdminOrderController` 仍使用 `JwtAuthGuard/RolesGuard`，其 `UserService`
+      依赖要求单体阶段保留 `UserModule`。迁入独立服务后以 introspect guard 替代，
+      已确认 `order-service` 不携带该模块，并在删除 optimus-api 原 order 模块时一并
+      移除原导入。
+- [x] 1.2 已确认仓库内没有第三方支付网关 URL 配置；当前公开路径固定为
+      `/api/biz/order/payment-callback`。迁移后保持路径不变，由 `optimus-next`
+      按 `/biz/order` 动态分流到 `order-service`；正式切流前仍需核对支付平台侧
+      的回调地址指向 C 端入口，而不是管理后台 Caddy 的固定 `/api` 上游。
+- [x] 1.3 API 全量单测 361/361 通过；使用合成请求完成不写库的 smoke：公开商品
+      路由 200、无 C 端身份的订单查询 401、管理端订单查询 401、支付回调路径可达且
+      过期时间戳拒绝。过程中修复平台 `TransformInterceptor` 对 `@Res()` undefined
+      返回值的假设，避免支付回调错误响应被二次处理。下单与真实订单状态变更留到
+      独立服务的多进程闭环验证，避免在开发库写入业务数据。
 
 ## 2. order-service 骨架
 
-- [ ] 2.1 建 `packages/order-service`（参照 `partner-service`/`marketing-service`
-      项目结构）
-- [ ] 2.2 数据库连接配置（同一 MySQL 实例，`synchronize:false`）
-- [ ] 2.3 IntrospectAuthGuard 本地实现
-- [ ] 2.4 暴露 `healthPath`/`metricsPath`
+- [x] 2.1 建 `packages/order-service`（参照 `partner-service`/`marketing-service`
+      项目结构），已能独立编译启动并暴露 manifest。
+- [x] 2.2 数据库连接配置（同一 MySQL 实例，`synchronize:false`），并通过真实启动
+      验证 TypeORM 连接与实体加载。
+- [x] 2.3 IntrospectAuthGuard 本地实现，管理端接口无 token 返回 401，C 端接口无
+      client token 返回 401。
+- [x] 2.4 暴露 `/health` 与 `/metrics-lite`，真实启动 smoke 通过；manifest 固定
+      路径 `/.well-known/optimus-manifest` 同时返回 200。
 
 ## 3. 业务模块搬迁
 
-- [ ] 3.1 搬迁 order 模块（controller/service/entity/DTO，含各类产品处理器/
-      校验器：角色转区、建公会等）
-- [ ] 3.2 支付回调路径重点验证：确认迁移后回调地址与迁移前一致，或已协调好
-      网关侧配置变更
-- [ ] 3.3 管理页面实现（参照既有 embed 管理页模式）
+- [x] 3.1 搬迁 order 模块（controller/service/entity/DTO，含各类产品处理器/
+      校验器：角色转区、建公会等），独立服务已编译并启动加载全部路由。
+- [x] 3.2 代码级确认支付回调路径保持 `/biz/order/payment-callback`，与原
+      `/api/biz/order/payment-callback` 公共路径组合不变；支付平台最终指向与
+      真实切流验证留在 7.2。
+- [x] 3.3 管理页面实现（参照既有 embed 管理页模式），使用 admin-embed 握手、
+      `order-service:order:read` 门禁，并完成 Vite production build。
 
 ## 4. 服务目录接入与验证分流
 
-- [ ] 4.1 服务目录新增 order-service 条目：`entryType=embed`，`apiPathPrefixes`
-      覆盖对外路径
-- [ ] 4.2 `optimus-ui` 静态路由节点下线，菜单改走动态 embed 入口
-- [ ] 4.3 编写/扩展自动化闭环验证脚本，覆盖 C 端下单、支付回调、管理端订单
-      查询的真实多进程验证——支付回调这一步必须包含在闭环验证内，不能只测
-      正常下单流程
+- [x] 4.1 服务目录新增 order-service 条目：`entryType=embed`，`apiPathPrefixes`
+      为 `/biz/order`；seed 与开发库迁移脚本均已补齐，开发库真实拉取 manifest 后
+      `manifest_version=1`、指纹与一条 applied history 已落库。
+- [x] 4.2 `optimus-ui` 静态订单路由节点已下线，订单入口改由服务目录动态 embed
+      提供；C 端 `/api/biz/order` 已通过 `optimus-next` 动态分流 smoke 验证。
+- [~] 4.3 已新增 `scripts/verify-closed-loop.mjs`，真实多进程 smoke 已覆盖 health、
+      manifest、embed 静态页、C 端 API 分流、旧 API 404、未认证边界与支付回调拒绝。
+      带合成账号的下单→签名支付成功→管理查询状态闭环仍待最终验收环境执行。
 - [ ] 4.4 浏览器验证管理端 embed 页操作正常
 
 ## 5. 收尾：确认分流生效后删除 optimus-api 侧代码
 
-- [ ] 5.1 optimus-api 里 order 目录整体删除，`app.module.ts` 移除注册
-- [ ] 5.2 `jest.unit.config.js` 移除相关屏蔽条目（如有）
-- [ ] 5.3 删除后重跑闭环验证脚本（含支付回调场景），确认分流生效
+- [x] 5.1 optimus-api 里 order 目录整体删除，`app.module.ts` 移除注册；原模块路由
+      不再出现在 API build 的路由表中。
+- [x] 5.2 `jest.unit.config.js` 未发现 order 模块屏蔽条目，无需修改。
+- [~] 5.3 删除后已重跑多进程 smoke：order-service 接管 C 端路径、optimus-api 原路由
+      404、管理与 C 端未认证边界正确；支付回调成功更新订单的有状态场景仍待 7.2。
 
 ## 6. 存量单测迁移
 
-- [ ] 6.1 order 模块存量测试随迁移搬到 order-service，逐个确认通过
-- [ ] 6.2 order-service 全量单测跑绿
+- [x] 6.1 order 模块没有存量 `*.spec.ts`；新增支付回调服务测试覆盖有效签名、无效签名、
+      过期时间戳与缺字段四个分支。
+- [x] 6.2 order-service 单测 4/4 通过，Nest build 与 admin-app production build 通过。
 
 ## 7. 验收
 
 - [ ] 7.1 功能等价性：下单、支付回调、订单查询确认、各产品处理器逻辑，
       经 embed 页与真实调用与迁移前行为一致
 - [ ] 7.2 支付回调专项验证：真实（或沙箱）支付网关回调能正确送达并处理
-- [ ] 7.3 SDK 强约束验证：确认 order-service 代码中没有裸写 HTTP 调用平台接口
+- [x] 7.3 SDK 强约束检查通过；order-service 当前无平台 HTTP 调用，未引入裸写 introspect。
 - [ ] 7.4 api + order-service 全量单测跑绿，提交、合 main、推送

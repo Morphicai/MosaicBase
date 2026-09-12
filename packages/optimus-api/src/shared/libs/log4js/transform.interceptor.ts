@@ -18,7 +18,7 @@ export class TransformInterceptor implements NestInterceptor {
                   Method: ${req.method}
                   IP: ${req.ip}
                   User: ${JSON.stringify(req.user)}
-                  Response data: ${JSON.stringify(data.data)}
+                  Response data: ${JSON.stringify(data?.data)}
                   -----------------------------------------------------------------------`;
                     Logger.info(logFormat);
                     Logger.access(logFormat);
@@ -29,7 +29,7 @@ export class TransformInterceptor implements NestInterceptor {
                   Method: ${req.method}
                   IP: ${req.ip}
                   User: ${JSON.stringify(req.user)}
-                  Response size: ${JSON.stringify(data.data)?.length || 0} bytes
+                  Response size: ${JSON.stringify(data?.data)?.length || 0} bytes
                   -----------------------------------------------------------------------`;
                     Logger.info(logFormat);
                     Logger.access(logFormat);

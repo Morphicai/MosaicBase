@@ -61,8 +61,6 @@ describe('可见顺序与启用排序前逐项一致（固化钉桩）', () => {
     'agent_console',
     'service_ops',
     'content_management',
-    'activity_config_center',
-    'business_data',
     'system_management',
     'help_center',
   ];
@@ -78,8 +76,6 @@ describe('可见顺序与启用排序前逐项一致（固化钉桩）', () => {
       'content_management',
       ['document_management', 'file_management', 'document_preview_editor', 'content_short_link'],
     ],
-    ['activity_config_center', ['activity_management', 'reward_claim_record']],
-    ['business_data', ['order_management', 'appointment']],
     ['system_management', ['operation_log', 'database_backup', 'dictionary_management', 'short_token']],
   ])('%s 的子项顺序未变', async (id, expected) => {
     expect(await childIds(id)).toEqual(expected);

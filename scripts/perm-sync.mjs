@@ -67,30 +67,30 @@ const REGISTRY = join(ROOT, "permissions.registry.json");
  *   就该是 JSON。**关键收益是零构建**：CI 上对账不必为了读三个资源名去构建整个
  *   NestJS 应用外加 Vite admin-app —— `perm-codes.yml` 刻意只装权限这一支。
  *
- * 加一个子服务 = 这里加一条 + 它自己写一份 manifest。别为每个子服务新建一个
- * 「xxx-permissions」包：那是平台的例外（实现横跨两包），不是通用做法。
+ * 加一个子服务 = 它自己写一份 manifest；脚本自动发现每个 package 的
+ * `src/optimus-manifest.json`。
+ * 别为每个子服务新建一个「xxx-permissions」包：那是平台的例外（实现横跨两包），
+ * 不是通用做法。
  */
+const PLATFORM_CATALOG_CONFIG = {
+    namespace: "platform",
+    kind: "package",
+    pkg: "platform-permissions",
+    dist: join(PKGS, "platform-permissions/dist/index.js"),
+    source: join(PKGS, "platform-permissions/src/index.ts"),
+    exportName: "PLATFORM",
+};
+
 const CATALOGS = [
-    {
-        namespace: "platform",
-        kind: "package",
-        pkg: "platform-permissions",
-        dist: join(PKGS, "platform-permissions/dist/index.js"),
-        source: join(PKGS, "platform-permissions/src/index.ts"),
-        exportName: "PLATFORM",
-    },
-    {
-        namespace: "partner-service",
-        kind: "manifest",
-        pkg: "partner-service",
-        source: join(PKGS, "partner-service/src/optimus-manifest.json"),
-    },
-    {
-        namespace: "marketing-service",
-        kind: "manifest",
-        pkg: "marketing-service",
-        source: join(PKGS, "marketing-service/src/optimus-manifest.json"),
-    },
+    PLATFORM_CATALOG_CONFIG,
+    ...readdirSync(PKGS, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && existsSync(join(PKGS, entry.name, "src/optimus-manifest.json")))
+        .map((entry) => ({
+            namespace: entry.name,
+            kind: "manifest",
+            pkg: entry.name,
+            source: join(PKGS, entry.name, "src/optimus-manifest.json"),
+        })),
 ];
 
 // ── 扫描：代码里实际要求了什么 ────────────────────────────────────

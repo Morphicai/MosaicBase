@@ -5,7 +5,7 @@
 -- 执行方式(dev): docker exec -i morphixai-cms-db-1 mysql -uroot -p*** optimus --default-character-set=utf8mb4 < 本文件
 BEGIN;
 INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES
-  (74, 1, 'platform:order:read'),      (75, 2, 'platform:order:read'),
+  (74, 1, 'order-service:order:read'), (75, 2, 'order-service:order:read'),
   (76, 1, 'marketing-service:appointment:read'),          (77, 2, 'marketing-service:appointment:read'),
   (78, 1, 'platform:contact:read'), (1015, 1, 'platform:contact:write'),         (79, 2, 'platform:contact:read'), (1016, 2, 'platform:contact:write'),
   (80, 1, 'marketing-service:reward-claim:read'), (1017, 1, 'marketing-service:reward-claim:write'),    (81, 2, 'marketing-service:reward-claim:read'), (1018, 2, 'marketing-service:reward-claim:write'),

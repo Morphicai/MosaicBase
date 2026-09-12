@@ -24,6 +24,10 @@
       "owner": "marketing-service",
       "purpose": "营销活动/预约/奖励发放。namespace 与服务目录 key 同名"
     },
+    "order-service": {
+      "owner": "order-service",
+      "purpose": "订单与支付回调。namespace 与服务目录 key 同名"
+    },
     "demo-activity": {
       "owner": "(external)",
       "purpose": "外部团队的演示子应用。无后端 controller,码只出现在服务目录与角色授权里"

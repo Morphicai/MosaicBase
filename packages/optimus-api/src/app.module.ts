@@ -43,7 +43,6 @@ import { WSModule } from "./system/ws/ws.module";
 import { ScheduleModule } from "./system/schedule/schedule.module";
 
 import { ContactModule } from "./business/contact/contact.module";
-import { OrderModule } from "./business/order/order.module";
 import { DatabaseBackupModule } from "./system/database-backup/database-backup.module";
 import { DeployWebhookModule } from "./system/deploy-webhook/deploy-webhook.module";
 import { DictionaryModule } from "./system/dictionary/dictionary.module";
@@ -211,7 +210,6 @@ import { join } from "path";
         UserProfileQueryModule,
         // 业务功能模块
         ContactModule,
-        OrderModule,
         // WebSocket Gateway
         WSModule,
         // 定时任务

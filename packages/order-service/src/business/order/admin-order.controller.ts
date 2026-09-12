@@ -1,21 +1,16 @@
-import { Controller, Get, Query, HttpCode, UseGuards, Param } from "@nestjs/common";
+import { Controller, Get, Query, HttpCode, Param } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiQuery, ApiParam, ApiBearerAuth } from "@nestjs/swagger";
 import { AdminOrderService } from "./admin-order.service";
 import { AdminQueryOrderDto } from "./dto/admin-query-order.dto";
 import { OrderListResponseDto } from "./dto/query-order.dto";
 import { ResultData } from "../../shared/utils/result";
 import { ApiResult } from "../../shared/decorators/api-result.decorator";
-import { JwtAuthGuard } from "../../shared/guards/auth.guard";
-import { RolesGuard } from "../../shared/guards/roles.guard";
-import { Perm, PermResource } from "../../shared/decorators/perm.decorator";
+import { PermResource } from "../../shared/decorators/auth.decorators";
 
-// 曾经全员无 @Perm(RolesGuard 对无权限码接口也是直接放行),任何后台账号可查
-// 全量订单(用户UID/金额/状态)
 @ApiTags("订单管理（后台）")
 @ApiBearerAuth()
 @Controller("admin/order")
-@UseGuards(JwtAuthGuard, RolesGuard)
-@PermResource("platform:order")
+@PermResource("order-service:order")
 export class AdminOrderController {
     constructor(private readonly adminOrderService: AdminOrderService) {}
 

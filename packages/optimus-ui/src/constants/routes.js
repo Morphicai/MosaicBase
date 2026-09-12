@@ -52,7 +52,6 @@ export const COMPONENT_MAP = {
   OperationLog: React.lazy(() => import('../pages/operation-log')), // 操作日志页面
   DatabaseBackup: React.lazy(() => import('../pages/database-backup')), // 数据库备份页面
   // 订单管理组件
-  OrderManagement: React.lazy(() => import('../pages/order')), // 订单管理页面
   // 字典管理组件
   DictionaryManagement: React.lazy(() =>
     import('../pages/system/views/DictionaryManagement')
@@ -429,34 +428,6 @@ export const SYSTEM_ROUTES = [
     description: '配置中心，包含动态文档管理',
     // 注意：这个菜单的子项会通过 getMenusFromDocument 动态生成
     isDynamic: true, // 标记为动态菜单
-  },
-
-  // 7. 业务数据
-  {
-    id: 'business_data',
-    name: '业务数据',
-    type: MENU_TYPES.MENU,
-    icon: 'DatabaseOutlined',
-    orderNum: 140,
-    parentId: null,
-    description: '业务数据管理模块',
-    children: [
-      {
-        id: 'order_management',
-        name: '订单管理',
-        requires: ['platform:order:read'],
-        type: MENU_TYPES.MENU,
-        path: '/biz/order',
-        component: 'OrderManagement',
-        icon: 'ShoppingCartOutlined',
-        orderNum: 10,
-        parentId: 'business_data',
-        exact: true,
-        description: '订单查看和查询管理',
-      },
-      // 合伙人计划、外部任务审核 两个静态路由已下线,改走 partner-service 的
-      // 动态 embed 入口(左侧菜单"合伙人服务"),见 routes.js 顶部说明
-    ],
   },
 
   // 9. 系统管理

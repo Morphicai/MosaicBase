@@ -10,7 +10,7 @@ import { ProductListResponseDto } from "./dto/product.dto";
 import { PaymentCallbackRawParams } from "./services/payment-callback.service";
 import { ResultData } from "../../shared/utils/result";
 import { ApiResult } from "../../shared/decorators/api-result.decorator";
-import { ClientUserAuth, AnonymousAuth } from "../../shared/decorators/auth-mode.decorator";
+import { ClientUserAuth, AllowAnonymous } from "../../shared/decorators/auth.decorators";
 
 @ApiTags("订单相关")
 @Controller("/biz/order")
@@ -35,7 +35,7 @@ export class OrderController {
 
     @Post("payment-callback")
     @HttpCode(200)
-    @AnonymousAuth()
+    @AllowAnonymous()
     @ApiOperation({ summary: "支付回调接口（发放道具接口）" })
     @ApiBody({
         schema: {
@@ -217,7 +217,7 @@ export class OrderController {
 
     @Get("products")
     @HttpCode(200)
-    @AnonymousAuth()
+    @AllowAnonymous()
     @ApiOperation({ summary: "获取产品列表（无需认证）" })
     @ApiResult(ProductListResponseDto)
     async getProducts(): Promise<ResultData> {
@@ -226,7 +226,7 @@ export class OrderController {
 
     @Get("products/:productId/params")
     @HttpCode(200)
-    @AnonymousAuth()
+    @AllowAnonymous()
     @ApiOperation({ summary: "获取商品参数要求（无需认证）" })
     @ApiParam({ name: "productId", description: "产品ID" })
     @ApiResponse({

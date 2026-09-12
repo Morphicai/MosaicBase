@@ -1,0 +1,25 @@
+{
+  "$comment": [
+    "订单服务的 manifest：声明服务自己的入口、路由和权限目录。",
+    "平台裁决字段(key/baseUrl/enabled/trustLevel/grants/parentKey/sortOrder)不在此声明。"
+  ],
+  "manifestVersion": 1,
+  "revision": 1,
+  "name": "订单服务(order-service)",
+  "healthPath": "/health",
+  "metricsPath": "/metrics-lite",
+  "entryType": "embed",
+  "embedPath": "/admin/",
+  "menuTitle": "订单管理",
+  "menuIcon": "ShoppingCartOutlined",
+  "permCode": "order-service:order:read",
+  "apiPathPrefixes": ["/biz/order"],
+  "permissions": {
+    "order": {
+      "purpose": "订单查询、下单与支付状态处理",
+      "actions": {
+        "read": { "source": "derived" }
+      }
+    }
+  }
+}

@@ -114,6 +114,25 @@
 	}
 }
 
+# 订单服务 embed 管理页。生产环境换成 order.admin.example.com。
+:8091 {
+	handle /health {
+		respond `{"status":"ok","scope":"order-service-embed"}`
+	}
+
+	handle /* {
+		reverse_proxy order-service:8091 {
+			header_up Host {upstream_hostport}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}
+
 # 生产环境把上面两块换成真实域名即可,例如:
 #
 #   admin.example.com          { ... 管理后台那块 ... }

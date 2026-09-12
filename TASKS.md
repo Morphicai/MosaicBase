@@ -278,10 +278,10 @@ Broker/Catalog 模式）——现在没有第二个真实的"外部团队想接�
 属于过度设计；触发条件与信任边界分析记在
 `docs/INFRASTRUCTURE_ABSTRACTION.md` §十三。
 
-## 历史流水（2026-09-12）：权限、manifest 与营销子应用均已闭环，开始订单域前置盘点
+## 历史流水（2026-09-12）：权限、manifest 与营销子应用均已闭环，订单服务已完成双跑与切流前收口
 
 `subapp-manifest-registration` 与 `permission-model-gaps` 均已完成并归档。
-`extract-marketing-service` 已完成 24/24、合并并归档；生产拓扑 5.3 也已完成本地真实验收；下一步进入 `extract-order-service`，先处理支付回调与死依赖盘点。
+`extract-marketing-service` 已完成 24/24、合并并归档；生产拓扑 5.3 也已完成本地真实验收；订单服务已完成骨架、manifest、管理台、服务目录接入、动态分流与主服务代码删除；剩余支付回调专项与最终闭环验收。
 「子应用声明自己有什么能力」从设计变成一条真在跑的链路：
 
 - **协议 v1 全链路**：固定路径 `/.well-known/optimus-manifest` → 解析（版本分支 /
@@ -312,11 +312,11 @@ Broker/Catalog 模式）——现在没有第二个真实的"外部团队想接�
 
 ### 权限模型：机制与数据均已闭环
 
-授权界面的新写入逻辑已经按资源动作展开，版本库 seed 与开发库均为 71 条具体动作码
-（管理员 39、运营 32），无通配。scratch 库从零导入、真实登录只读/读写行为、
+授权界面的新写入逻辑已经按资源动作展开，版本库 seed 与开发库均为 73 条具体动作码
+（管理员 40、运营 33），无通配。scratch 库从零导入、真实登录只读/读写行为、
 模拟新增 `platform:content:delete` 与直接 API 写入通配旁路均已验证，`permission-model-gaps` 21/21 完成。
-目录前置已全部齐（platform 16 资源 / partner-service 3 /
-marketing-service 3 / demo-activity 1）。
+目录前置已全部齐（platform 15 资源 / partner-service 3 /
+marketing-service 3 / order-service 1 / demo-activity 1）。
 
 原先的排期漏了一个依赖：`codesForLevel` 在**前端**，要展开就得知道每个资源的
 动作集合。现在 `subapp-manifest-registration` 的 **9.1（后端汇总接口）与

@@ -140,8 +140,8 @@ schema 驱动 CRUD · 文章 / 字典 / 操作日志
 | 域 | 服务 | 模块 | 状态 |
 |---|---|---|---|
 | 合伙人增长 | `partner-service` :8089 | partner / points-engine / external-task | ✅ |
-| 营销 | `marketing-service` | activity / appointment / reward-claim-record | ⏳ ⑦ |
-| 订单 | `order-service` | order（含支付回调） | ⏳ ⑧ |
+| 营销 | `marketing-service` | activity / appointment / reward-claim-record | ✅ |
+| 订单 | `order-service` | order（含支付回调） | 🔧 13/23，最终验收中 |
 | 商业合作 | —— | contact | 明确不拆，留 L1 进程 |
 
 **L2 依赖 L1 的什么**（这是每个业务服务接入时的检查清单）：

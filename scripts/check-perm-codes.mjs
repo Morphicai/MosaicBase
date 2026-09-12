@@ -102,7 +102,9 @@ function declaredCatalogResources() {
             resources.add(`platform:${m[1]}`);
         }
     }
-    for (const namespace of ["partner-service", "marketing-service"]) {
+    for (const entry of readdirSync(PKGS, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const namespace = entry.name;
         const manifest = join(PKGS, namespace, "src/optimus-manifest.json");
         if (!existsSync(manifest)) continue;
         const json = JSON.parse(readFileSync(manifest, "utf8"));

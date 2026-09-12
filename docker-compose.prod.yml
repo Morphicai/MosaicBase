@@ -122,6 +122,27 @@ services:
     networks:
       - optimus-net
 
+  order-service:
+    build:
+      context: .
+      dockerfile: packages/order-service/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_HOST: db
+      DATABASE_PORT: 3306
+      DATABASE_USERNAME: ${ORDER_DB_USERNAME:-${DATABASE_USERNAME:-root}}
+      DATABASE_PASSWORD: ${ORDER_DB_PASSWORD:-${DATABASE_PASSWORD}}
+      DATABASE_NAME: ${DATABASE_NAME:-optimus}
+      OPTIMUS_API_URL: http://optimus-api:8084/api
+      SERVICE_TOKEN_SECRET: ${ORDER_SERVICE_TOKEN_SECRET:?必须提供 order-service 的派生密钥}
+      PAYMENT_CALLBACK_SIGN_KEY: ${PAYMENT_CALLBACK_SIGN_KEY:?必须提供支付回调签名密钥}
+    networks:
+      - optimus-net
+
   # ──────────────────────────────────────────────
   # 管理后台网关。只服务管理后台 + embed 子域名,C 端不经过它
   # ──────────────────────────────────────────────
@@ -131,6 +152,7 @@ services:
     depends_on:
       - optimus-core
       - partner-service
+      - order-service
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./static:/app/static:ro
@@ -140,6 +162,7 @@ services:
       - "${ADMIN_PORT:-8080}:8080"
       # 每个 embed 服务一个端口(生产环境换成子域名 + 443)
       - "${PARTNER_EMBED_PORT:-8090}:8090"
+      - "${ORDER_EMBED_PORT:-8091}:8091"
     networks:
       - optimus-net
 

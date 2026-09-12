@@ -256,12 +256,12 @@ pnpm perm:audit                  # 库里的授权 / 等价超管 / 另两套机
 <tr><td><b>角色持码者</b></td><td>管理端 JWT</td><td><b>三段码匹配</b> —— 本文档主体</td><td>管理员 157 / 运营 132 / 普通用户 0</td></tr>
 <tr><td>C 端用户</td><td><code>clientAccessToken</code></td><td>只验 JWT，<b>不查码</b></td><td>42</td></tr>
 <tr><td>服务身份</td><td>service token</td><td>只认「你是哪个服务」，能力另由 <code>@RequireGrant</code> 定</td><td>2</td></tr>
-<tr><td>匿名</td><td>无</td><td><b>无条件放行</b></td><td><b>61</b></td></tr>
+<tr><td>匿名</td><td>无</td><td><b>无条件放行</b></td><td><b>64</b></td></tr>
 <tr><td>（超管专属端点）</td><td><code>type=0</code></td><td>挂 <code>@RequireSuperAdmin</code>，非超管一律 403</td><td>5</td></tr>
 </tbody>
 </table>
 
-<p>端点合计 <b>267</b> = 157 + 61 + 42 + 2 + 5。扫描器有完备性断言：任何一类没被纳入
+<p>端点合计 <b>270</b> = 157 + 64 + 42 + 2 + 5。扫描器有完备性断言：任何一类没被纳入
 通道就直接抛错，不允许端点掉进一个没人比对的桶里。</p>
 
 <div class="note">
@@ -269,7 +269,7 @@ pnpm perm:audit                  # 库里的授权 / 等价超管 / 另两套机
   <p>上表是 <b>2026-09-12</b> 的快照。要拿当下的数，跑
   <code>node scripts/perm-snapshot.mjs</code>（打印七条通道）与
   <code>pnpm perm:audit</code>（等价超管组合与另两套授权机制）。
-  引用本文档的数字前先跑一次——匿名那一栏当前为 61，包含营销服务的 manifest、health
+  引用本文档的数字前先跑一次——匿名那一栏当前为 64，包含营销服务与订单服务的 manifest、health
   与公开预约统计端点（见 §12）。</p>
 </div>
 
@@ -289,10 +289,10 @@ pnpm perm:audit                  # 库里的授权 / 等价超管 / 另两套机
 <table>
 <thead><tr><th>项</th><th>实测</th></tr></thead>
 <tbody>
-<tr><td>角色</td><td>3 个：管理员 39 码 / 运营 32 码 / 普通用户 0 码</td></tr>
-<tr><td>版本库 seed</td><td>71 条具体动作码，0 条资源级通配；scratch 库从零导入结果一致</td></tr>
-<tr><td>开发库当前状态</td><td>71 条具体动作码，0 条通配；管理员 39 / 运营 32 / 普通用户 0</td></tr>
-<tr><td>命名空间</td><td>platform 51 行 / partner-service 10 行 / marketing-service 8 行 / demo-activity 2 行</td></tr>
+<tr><td>角色</td><td>3 个：管理员 40 码 / 运营 33 码 / 普通用户 0 码</td></tr>
+<tr><td>版本库 seed</td><td>73 条具体动作码，0 条资源级通配；scratch 库从零导入结果一致</td></tr>
+<tr><td>开发库当前状态</td><td>73 条具体动作码，0 条通配；管理员 40 / 运营 33 / 普通用户 0</td></tr>
+<tr><td>命名空间</td><td>platform 51 行 / partner-service 10 行 / marketing-service 8 行 / order-service 2 行 / demo-activity 2 行</td></tr>
 <tr><td>等价超管</td><td><b>0 个在用非超管账号</b>；软删测试账号已从高权角色移出</td></tr>
 <tr><td>脏数据</td><td>当前复核：无通配、无孤儿授权、无重复授权、无孤儿成员关系</td></tr>
 </tbody>
@@ -396,14 +396,14 @@ pnpm perm:audit                  # 库里的授权 / 等价超管 / 另两套机
 
 <pre><code>POST /backups/trigger
    门上要求      platform:backup:write
-   管理员    持 39 码  放行   命中 platform:backup:write
-   运营      持 32 码  放行   命中 platform:backup:write
+   管理员    持 40 码  放行   命中 platform:backup:write
+   运营      持 33 码  放行   命中 platform:backup:write
    普通用户   持  0 码  403
 
 GET /user/list
    门上要求      platform:user:read
-   管理员    持 39 码  放行   命中 platform:user:read
-   运营      持 32 码  403          ← 运营没有用户管理的码
+   管理员    持 40 码  放行   命中 platform:user:read
+   运营      持 33 码  403          ← 运营没有用户管理的码
    普通用户   持  0 码  403</code></pre>
 
 <p>换成一个<strong>只持 <code>read</code> 的角色</strong>，同一批端点：</p>
@@ -456,7 +456,7 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
   <div class="lane">
     <div class="lab">规则一<i>两侧不对称</i></div>
     <div class="bd">
-      <div class="node"><b><span class="tick">✔</span> 门上必须写具体码</b><em>@Perm("platform:order:write")</em></div>
+      <div class="node"><b><span class="tick">✔</span> 门上必须写具体码</b><em>@Perm("order-service:order:read")</em></div>
       <div class="node"><b><span class="cross">✘</span> 门上不能写通配</b><em>否则声明方自己把门放宽了</em></div>
       <span class="sep">·</span>
       <div class="node hi"><b>通配只活在判定语义里，不进存储</b><em>界面仍是"读写"一档，保存时展开成当时声明的具体动作</em></div>
@@ -514,7 +514,7 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
   <p>这是防提权最容易想到的规则，但它会逼出反效果：权限管理员要能配所有资源，
   就必须先持有所有资源——<strong>为了防提权而造出一个最高权限账号</strong>。</p>
   <p>真实组织里，「<b>配权限的能力</b>」与「<b>被配的权限</b>」是两个正交维度：
-  IT/安全岗要能给运营配 <code>platform:order:write</code>，同时自己看不到任何订单。
+  IT/安全岗要能给运营配 <code>order-service:order:read</code>，同时自己看不到任何订单。
   这是职责分离，不是权限不足。所以约束的对象是<strong>回流</strong>，不是授予。</p>
 </div>
 
@@ -603,13 +603,13 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
       <div class="node hi"><b>六层 CI 检查</b><em>形态 / 存在 / 对位 / 归属 / 登记 / 判定。「存在」与「对位」是铺按钮级时加的：码写得合法但<b>动作根本不存在</b>时，通配匹配会让它今天照样亮着</em></div>
       <div class="node hi"><b>可达性基线</b><em>改动前后每个角色可访问端点必须逐条一致。<b>匿名 / C端 / 服务身份 / 超管专属也各是一条通道</b>——四类都不消费权限码，但一样是"谁能碰到什么"，一起钉住。加一条公开接口现在会让基线变红，那以前是唯一不报警的改动</em></div>
       <div class="node hi"><b>读写分档授权界面</b></div>
-      <div class="node hi"><b>具体授权数据闭环</b><em>角色 seed 与开发库均为 71 条具体动作码、0 条角色通配；角色授权检查已禁止持久化通配。真实只读/读写登录与新增 action 不继承验证已通过</em></div>
+      <div class="node hi"><b>具体授权数据闭环</b><em>角色 seed 与开发库均为 73 条具体动作码、0 条角色通配；角色授权检查已禁止持久化通配。真实只读/读写登录与新增 action 不继承验证已通过</em></div>
       <div class="node hi"><b>授权的授权约束</b><em>见图 5 四层。配权限与改角色已拆成两个能力</em></div>
       <div class="node hi"><b>授权变更审计</b><em>原缺口 ⑥。操作日志记改前改后的码集合</em></div>
       <div class="node hi"><b>等价超管盘点</b><em>pnpm perm:audit</em></div>
       <div class="node hi"><b>按钮级权限</b><em>原缺口 ⑧。<code>&lt;PermButton code&gt;</code> 铺到 21 个文件 / 54 颗写按钮，判定复用 <code>canAny</code>。<b>这是 UX 层不是安全层</b>——门一直在后端。剩下的是编辑器弹窗内部少数按钮，只能从已置灰的入口打开</em></div>
       <div class="node hi"><b>手写判定的检查覆盖到子应用前端</b><em>本次审计发现的活缺陷：<code>partner-service/admin-app/src/App.jsx</code> 用<b>三段码迁移后已不存在</b>的扁平码 <code>PartnerManagement</code> 把整个管理台的门焊死，持 <code>partner-service:partner:*</code> 的人打开 embed 页只看到 403，只有超管进得去。「判定」层当时抓不到它，因为有两个盲点：<b>只扫 <code>packages/&lt;pkg&gt;/src</code></b>（漏掉嵌套的 <code>admin-app/src</code>），以及<b>超管豁免是按整行判的</b>（一行里同时有 <code>includes("*")</code> 和 <code>includes("某个码")</code> 时，后半截真正的手写判定被一起放过）。两处已修并各植入探针反向验证过判别力；<code>App.jsx</code> 改用 <code>matches</code>，<code>@optimus/permission</code> 经 <code>file:</code> 依赖进入这个非 workspace 的 Vite 应用</em></div>
-      <div class="node hi"><b>子应用 manifest 注册制</b><em>协议 v1、解析器、平台裁决字段忽略并留痕、归属校验、服务目录 <code>manifest</code> 与历史、固定路径拉取、权限汇总、资源变更提醒、路由裁决、停用保留、embed version 校验与最终护栏均已完成。partner-service、marketing-service、demo-activity、zone-activity 都已真实落库验证。拉取状态与 health 分开展示，拉取失败不清现状。</em></div>
+      <div class="node hi"><b>子应用 manifest 注册制</b><em>协议 v1、解析器、平台裁决字段忽略并留痕、归属校验、服务目录 <code>manifest</code> 与历史、固定路径拉取、权限汇总、资源变更提醒、路由裁决、停用保留、embed version 校验与最终护栏均已完成。partner-service、marketing-service、order-service、demo-activity、zone-activity 都已真实落库验证。拉取状态与 health 分开展示，拉取失败不清现状。</em></div>
     </div>
   </div>
 </div>
@@ -1420,8 +1420,8 @@ GET /.well-known/optimus-manifest
 <h3>① 落库：授权与服务目录</h3>
 
 <pre><code>op_sys_role_menu                     角色↔码 · 唯一的授权存储
-  id / role_id / permission_code     ← seed 与开发库均为 71 条具体动作码
-                                        0 条角色资源级通配（管理员 39 / 运营 32）
+  id / role_id / permission_code     ← seed 与开发库均为 73 条具体动作码
+                                        0 条角色资源级通配（管理员 40 / 运营 33）
 
 op_sys_user_role                     用户↔角色
   id / user_id / role_id

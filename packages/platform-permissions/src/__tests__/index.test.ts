@@ -41,18 +41,18 @@ test("每个资源至少有一个动作，且 source 合法", () => {
 
 // 钉住类型映射：退化成 Record<string,string> 时这条会红
 test("产出字面量类型，拼错的动作编译期被抓", () => {
-    const exact: "platform:order:read" = PLATFORM.order.read;
-    assert.equal(exact, "platform:order:read");
-    // @ts-expect-error order 只有 read，没有 write
-    const nope = PLATFORM.order.write;
+    const exact: "platform:operation-log:read" = PLATFORM["operation-log"].read;
+    assert.equal(exact, "platform:operation-log:read");
+    // @ts-expect-error operation-log 只有 read，没有 write
+    const nope = PLATFORM["operation-log"].write;
     assert.equal(nope, undefined);
 });
 
 // 这几个资源只有 read，是**逐个 controller 人工核对过**的事实：
-// operation-log 5 个全 @Get、order 3 个全 @Get。
-// 哪天给它们加了写接口，perm:sync --check 会红，改完这条也要跟着改。
+// operation-log 5 个全 @Get。
+// 哪天给它加了写接口，perm:sync --check 会红，改完这条也要跟着改。
 test("只读资源确实只有 read", () => {
-    for (const r of ["operation-log", "order"] as const) {
+    for (const r of ["operation-log"] as const) {
         assert.deepEqual(
             Object.keys(PLATFORM_CATALOG[r].actions),
             ["read"],

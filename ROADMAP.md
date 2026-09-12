@@ -22,7 +22,7 @@ L0 接入层     optimus-ui / optimus-next / zone-activity / embed 宿主
 L1 中台基础能力  optimus-api(收缩后) + agent-service + 六个共享包
               中台团队独占维护,业务团队只消费;不依赖任何人(叶子)
                               ▲
-L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-service ⏳
+L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-service 🔧
               contact(商业合作域,明确不拆) · 彼此只走 HTTP
 ```
 
@@ -37,7 +37,7 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 ## 二、当前坐标（2026-09-12）
 
 当前集成基线：`feature-perm-button-rollout-20260907`。权限、manifest 与营销域独立服务
-均已完成并合并，下一条主线是订单域拆分。
+均已完成并合并；订单域已完成双跑、动态分流与原代码切除，正在做支付回调专项与最终验收。
 
 > 2026-09-05 补推了积压的 28 个提交。在那之前 ①⑤⑥②③ 都只存在于本机，
 > `sdk-usage` 这条 CI 因为不在远端而完全没生效——**写好不等于生效**，
@@ -48,8 +48,8 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 | 已归档变更 | 24 个（`openspec/changes/archive/`） |
 | 规格基线 | 31 个能力（`openspec/specs/`） |
 | 活跃变更 | 3 个 |
-| 独立业务服务 | 2 / 3（partner-service、marketing-service；order-service 未开始） |
-| 主线进度 | 阶段一 ✅ · 阶段二 ✅ · 阶段三 ✅ · 阶段四 ✅ · 阶段五营销域 ✅、订单域待开始 |
+| 独立业务服务 | 2 / 3 已完成；order-service 已独立运行并切除主服务代码，最终验收进行中 |
+| 主线进度 | 阶段一 ✅ · 阶段二 ✅ · 阶段三 ✅ · 阶段四 ✅ · 阶段五营销域 ✅、订单域 17/23 |
 | CI | 2 条检查（`sdk-usage` / `perm-codes`），PR #6 均已通过 |
 | SDK 消费方 | **2 个**——partner-service、marketing-service 均已使用 `@optimus/server-sdk` 与 `@optimus/platform-client`；平台级裸 HTTP 客户端已清除 |
 | grants 生效点 | **2 个**（⑦ 的两个路由）——信任模型从「可配置但未生效」变成「真的在拦」，⑧⑨ 已有可复制的样板 |
@@ -60,7 +60,7 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 
 | 变更 | 进度 | 性质 |
 |---|---|---|
-| `extract-order-service` | 0/23 | 主线 · 阶段五 |
+| `extract-order-service` | 17/23（2 项部分完成） | 主线 · 阶段五 · 原代码切除完成，剩有状态闭环与支付回调专项 |
 | `platform-closed-loop` | 21/22 | **收口欠账**，差真实 AI key 验收，见 §七 |
 | `micro-frontend` | 16/19 | **有意挂起**，触发条件未到，见 §七 |
 
@@ -68,8 +68,7 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 > 能提供平台与子应用的动作集合，开发库一次性展开也已执行并通过可达性基线。
 > 权限数据闭环已完成：动作目录、授权界面、seed、开发库和真实登录验证均已对齐。
 > 权限模型与 manifest 扩展基础均已收口并归档。第一个真正业务子应用
-> `extract-marketing-service` 已完成实现、真实验证、合并与归档，当前进入
-> `extract-order-service` 的前置盘点阶段。
+> `extract-marketing-service` 已完成实现、真实验证、合并与归档，当前 `extract-order-service` 已完成前置、骨架、manifest、管理台、服务目录接入、动态分流与原代码切除，剩支付回调专项与最终真实多进程闭环。
 
 ---
 

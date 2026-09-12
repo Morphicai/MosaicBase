@@ -69,10 +69,6 @@ export const PLATFORM = defineCatalog("platform", {
         purpose: "操作日志",
         actions: { read: "derived" },
     },
-    order: {
-        purpose: "订单",
-        actions: { read: "derived" },
-    },
     // 只有 write。守的是 `PUT /role/:id/perms`——「给角色配权限」这件事,
     // 已从「改角色」(platform:role:write)里拆出来:两者分开,任一单独持有
     // 都不足以把权力绕回自己身上。
