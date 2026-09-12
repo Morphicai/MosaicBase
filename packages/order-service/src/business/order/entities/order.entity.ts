@@ -57,9 +57,9 @@ export class OrderEntity {
     @Column({ type: "varchar", length: 100, nullable: true, name: "channel_order_no", comment: "支付渠道订单号" })
     public channelOrderNo?: string;
 
-    @ApiProperty({ description: "支付方式ID", required: false })
-    @Column({ type: "int", nullable: true, name: "pay_type", comment: "支付方式ID" })
-    public payType?: number;
+    @ApiProperty({ description: "支付供应商代码", required: false })
+    @Column({ type: "varchar", length: 50, nullable: true, name: "pay_type", comment: "支付供应商代码" })
+    public payType?: string;
 
     @ApiProperty({ description: "支付时间", required: false })
     @Column({ type: "datetime", nullable: true, name: "pay_time", comment: "支付时间" })

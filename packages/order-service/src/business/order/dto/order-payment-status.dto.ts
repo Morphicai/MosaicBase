@@ -54,8 +54,8 @@ export class OrderPaymentDetailDto extends OrderPaymentStatusDto {
     @ApiPropertyOptional({ description: "支付用户名" })
     payerUsername?: string;
 
-    @ApiPropertyOptional({ description: "支付方式ID" })
-    payType?: number;
+    @ApiPropertyOptional({ description: "支付供应商代码" })
+    payType?: string;
 
     @ApiPropertyOptional({ description: "是否为订阅取消" })
     isSubscriptionCancelled?: boolean;

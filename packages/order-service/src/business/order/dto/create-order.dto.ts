@@ -13,8 +13,13 @@ export class CreateOrderWithAuthDto {
 
     @ApiProperty({ description: "订单金额", example: 100.0 })
     @IsNumber()
-    @Min(0.01)
+    @Min(0)
     amount: number;
+
+    @ApiPropertyOptional({ description: "支付供应商代码；未填写时使用唯一可用供应商", example: "mock" })
+    @IsOptional()
+    @IsString()
+    provider?: string;
 
     @ApiPropertyOptional({ description: "游戏订单号" })
     @IsOptional()

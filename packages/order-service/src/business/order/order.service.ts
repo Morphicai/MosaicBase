@@ -1,15 +1,14 @@
 import { Injectable, Logger, BadRequestException, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
-import { DecryptService } from "./services/decrypt.service";
-import { PaymentCallbackService, PaymentCallbackRawParams } from "./services/payment-callback.service";
+import { EntityManager, getManager, Repository } from "typeorm";
+import { PaymentCallbackHeaders } from "./interfaces/payment-provider.interface";
+import { PaymentProviderRegistry } from "./services/payment-provider-registry.service";
+import { OrderEventService } from "./services/order-event.service";
 import { ProductHandlerService } from "./services/product-handler.service";
 import { ProductValidatorService } from "./services/product-validator.service";
-import { MockPaymentService } from "./services/mock-payment.service";
 import { OrderEntity, OrderStatus } from "./entities/order.entity";
 import { CreateOrderResponseDto, CreateOrderWithAuthDto } from "./dto/create-order.dto";
 import { QueryOrderDto, OrderListResponseDto, OrderInfoDto } from "./dto/query-order.dto";
-import { ConfirmReceiptResponseDto } from "./dto/confirm-receipt.dto";
 import { OrderPaymentStatusDto, OrderPaymentDetailDto } from "./dto/order-payment-status.dto";
 import { ProductListResponseDto } from "./dto/product.dto";
 import { ResultData } from "../../shared/utils/result";
@@ -25,11 +24,10 @@ export class OrderService {
     constructor(
         @InjectRepository(OrderEntity)
         private readonly orderRepository: Repository<OrderEntity>,
-        private readonly decryptService: DecryptService,
-        private readonly paymentCallbackService: PaymentCallbackService,
+        private readonly paymentProviderRegistry: PaymentProviderRegistry,
+        private readonly orderEventService: OrderEventService,
         private readonly productHandlerService: ProductHandlerService,
         private readonly productValidatorService: ProductValidatorService,
-        private readonly mockPaymentService: MockPaymentService,
     ) {}
 
     /**
@@ -59,69 +57,76 @@ export class OrderService {
      */
     async createOrderWithAuth(createOrderDto: CreateOrderWithAuthDto, uid: string): Promise<ResultData> {
         try {
-            // 1. 验证产品ID
             if (!isValidProductId(createOrderDto.productId)) {
                 throw new BadRequestException(`无效的产品ID: ${createOrderDto.productId}`);
             }
-
             const product = getProductById(createOrderDto.productId);
             if (!product) {
                 throw new BadRequestException(`产品不存在: ${createOrderDto.productId}`);
             }
 
-            // 2. 验证商品参数
             const validationResult = this.productValidatorService.validate(createOrderDto);
             if (!validationResult.valid) {
-                throw new BadRequestException({
-                    message: "订单参数验证失败",
-                    errors: validationResult.errors,
-                });
+                throw new BadRequestException({ message: "订单参数验证失败", errors: validationResult.errors });
             }
 
-            // 3. 验证金额（如果提供了金额，应该与产品价格一致）
-            if (createOrderDto.amount && createOrderDto.amount !== product.price) {
+            const orderAmount = product.price;
+            if (createOrderDto.amount !== undefined && Number(createOrderDto.amount) !== Number(product.price)) {
                 this.logger.warn(
-                    `订单金额与产品价格不一致: productPrice=${product.price}, orderAmount=${createOrderDto.amount}`,
+                    `订单金额与产品价格不一致: productPrice=${product.price}, requestAmount=${createOrderDto.amount}`,
                 );
-                // 可以选择使用产品价格或抛出错误，这里使用产品价格
             }
-
-            // 4. 生成订单号
-            const orderNo = this.generateOrderNo(uid);
-
-            // 5. 判断是否为免费订单
-            const orderAmount = createOrderDto.amount || product.price;
             const isFreeOrder = orderAmount === 0;
+            const provider = isFreeOrder ? undefined : this.paymentProviderRegistry.selectProvider(createOrderDto.provider);
+            const orderNo = this.generateOrderNo(uid);
+            const status = isFreeOrder ? OrderStatus.PAID : OrderStatus.PENDING;
+            const payTime = isFreeOrder ? new Date() : null;
 
-            // 6. 创建订单实体
-            const order = this.orderRepository.create({
-                orderNo,
-                uid,
-                productId: createOrderDto.productId,
-                amount: orderAmount,
-                status: isFreeOrder ? OrderStatus.PAID : OrderStatus.PENDING,
-                cpOrderNo: createOrderDto.cpOrderNo,
-                roleName: createOrderDto.roleName,
-                serverName: createOrderDto.serverName,
-                extrasParams: createOrderDto.extrasParams,
-                payTime: isFreeOrder ? new Date() : null,
+            const savedOrder = await getManager().transaction(async (manager: EntityManager) => {
+                const order = manager.getRepository(OrderEntity).create({
+                    orderNo,
+                    uid,
+                    productId: createOrderDto.productId,
+                    amount: orderAmount,
+                    status,
+                    payType: provider ? provider.getProviderCode() : null,
+                    cpOrderNo: createOrderDto.cpOrderNo,
+                    roleName: createOrderDto.roleName,
+                    serverName: createOrderDto.serverName,
+                    extrasParams: createOrderDto.extrasParams,
+                    payTime,
+                });
+                const saved = await manager.getRepository(OrderEntity).save(order);
+                await this.orderEventService.record(
+                    {
+                        orderNo: saved.orderNo,
+                        eventType: "order_created",
+                        statusBefore: null,
+                        statusAfter: saved.status,
+                        success: true,
+                        payload: {
+                            uid: saved.uid,
+                            productId: saved.productId,
+                            amount: Number(saved.amount),
+                            freeOrder: isFreeOrder,
+                            providerCode: saved.payType || null,
+                        },
+                    },
+                    manager,
+                );
+                return saved;
             });
-
-            // 7. 保存订单
-            const savedOrder = await this.orderRepository.save(order);
 
             this.logger.log(
                 `订单创建成功: orderNo=${orderNo}, uid=${uid}, productId=${createOrderDto.productId}, isFree=${isFreeOrder}`,
             );
 
-            // 8. 如果是免费订单，立即触发发货
             if (isFreeOrder) {
                 try {
                     await this.processOrderByProduct(savedOrder);
                     this.logger.log(`免费订单自动发货成功: orderNo=${orderNo}`);
                 } catch (error) {
                     this.logger.error(`免费订单自动发货失败: orderNo=${orderNo}, error=${error.message}`);
-                    // 发货失败不影响订单创建，可以后续手动处理
                 }
             }
 
@@ -134,7 +139,6 @@ export class OrderService {
                 status: savedOrder.status,
                 createdAt: savedOrder.createDate.toISOString(),
             };
-
             return ResultData.ok(response);
         } catch (error) {
             this.logger.error(`订单创建失败: ${error.message}`, error.stack);
@@ -147,67 +151,196 @@ export class OrderService {
      * @param params 支付回调原始参数
      * @returns 处理结果，成功返回 "SUCCESS"，失败返回错误信息
      */
-    async handlePaymentCallback(params: PaymentCallbackRawParams): Promise<string> {
+    async handlePaymentCallback(
+        providerCode: string | undefined,
+        rawHeaders: PaymentCallbackHeaders,
+        rawBody: Buffer,
+    ): Promise<string> {
+        const callbackOrderNo = this.tryReadOrderNo(rawBody);
+        let resolvedProviderCode = providerCode;
         try {
-            // 1. 验证签名并解析支付数据
-            const callbackResult = await this.paymentCallbackService.processCallback(params);
-            const paymentData = callbackResult.data;
+            if (!resolvedProviderCode) {
+                if (!callbackOrderNo) {
+                    throw new BadRequestException("支付回调必须指定支付渠道");
+                }
+                const existingOrder = await this.orderRepository.findOne({ where: { orderNo: callbackOrderNo } });
+                if (!existingOrder || !existingOrder.payType) {
+                    throw new NotFoundException(`无法根据回调确定支付渠道: ${callbackOrderNo}`);
+                }
+                resolvedProviderCode = existingOrder.payType;
+            }
 
-            // 2. 查找订单（根据我们的订单号）
-            const order = await this.orderRepository.findOne({
-                where: { orderNo: paymentData.orderNo },
-            });
+            let paymentData;
+            try {
+                paymentData = await this.paymentProviderRegistry.verifyCallback(resolvedProviderCode, rawHeaders, rawBody);
+            } catch (error) {
+                await this.recordCallbackFailure(callbackOrderNo, resolvedProviderCode, error);
+                throw error;
+            }
 
-            if (!order) {
-                this.logger.warn(`支付回调：订单不存在 orderNo=${paymentData.orderNo}`);
+            const initialOrder = await this.orderRepository.findOne({ where: { orderNo: paymentData.orderNo } });
+            if (!initialOrder) {
+                await this.orderEventService.record({
+                    orderNo: paymentData.orderNo,
+                    providerCode: resolvedProviderCode,
+                    eventType: "payment_rejected",
+                    success: false,
+                    reason: "订单不存在",
+                    payload: { uid: paymentData.uid, amount: paymentData.amount },
+                });
                 throw new NotFoundException(`订单不存在: ${paymentData.orderNo}`);
             }
+            if (initialOrder.payType !== resolvedProviderCode) {
+                await this.orderEventService.record({
+                    orderNo: initialOrder.orderNo,
+                    providerCode: resolvedProviderCode,
+                    eventType: "payment_rejected",
+                    statusBefore: initialOrder.status,
+                    statusAfter: initialOrder.status,
+                    success: false,
+                    reason: "支付渠道与订单渠道不一致",
+                    payload: { orderProviderCode: initialOrder.payType || null },
+                });
+                throw new BadRequestException("支付渠道与订单渠道不一致");
+            }
+            if (initialOrder.uid !== paymentData.uid) {
+                await this.orderEventService.record({
+                    orderNo: initialOrder.orderNo,
+                    providerCode: resolvedProviderCode,
+                    eventType: "payment_rejected",
+                    statusBefore: initialOrder.status,
+                    statusAfter: initialOrder.status,
+                    success: false,
+                    reason: "支付回调用户与订单不一致",
+                    payload: { callbackUid: paymentData.uid },
+                });
+                throw new BadRequestException("支付回调用户与订单不一致");
+            }
+            if (Number(initialOrder.amount) !== Number(paymentData.amount)) {
+                await this.orderEventService.record({
+                    orderNo: initialOrder.orderNo,
+                    providerCode: resolvedProviderCode,
+                    eventType: "payment_rejected",
+                    statusBefore: initialOrder.status,
+                    statusAfter: initialOrder.status,
+                    success: false,
+                    reason: "支付金额与订单金额不一致",
+                    payload: {
+                        orderAmount: Number(initialOrder.amount),
+                        callbackAmount: Number(paymentData.amount),
+                    },
+                });
+                throw new BadRequestException("支付金额与订单金额不一致");
+            }
 
-            // 3. 检查订单状态（判断是否重复发放道具）
-            if (order.status !== OrderStatus.PENDING) {
-                this.logger.warn(
-                    `支付回调：订单状态不是待支付 orderNo=${paymentData.orderNo}, status=${order.status}`,
-                );
-                // 如果订单已经支付，直接返回SUCCESS（幂等性处理）
-                if (order.status === OrderStatus.PAID) {
-                    this.logger.log(`订单已支付，重复回调: orderNo=${paymentData.orderNo}`);
-                    return "SUCCESS";
+            const transactionResult = await getManager().transaction(async (manager: EntityManager) => {
+                const repository = manager.getRepository(OrderEntity);
+                const order = await repository
+                    .createQueryBuilder("order")
+                    .setLock("pessimistic_write")
+                    .where("order.order_no = :orderNo", { orderNo: paymentData.orderNo })
+                    .getOne();
+                if (!order) {
+                    return { kind: "rejected" as const, reason: "订单不存在", status: undefined };
                 }
-                throw new BadRequestException(`订单状态不正确: ${order.status}`);
+                if (order.status === OrderStatus.PAID) {
+                    await this.orderEventService.record(
+                        {
+                            orderNo: order.orderNo,
+                            providerCode: resolvedProviderCode,
+                            eventType: "payment_duplicate",
+                            statusBefore: order.status,
+                            statusAfter: order.status,
+                            success: true,
+                            reason: "订单已支付，重复回调",
+                            payload: { providerOrderNo: paymentData.providerOrderNo || null },
+                        },
+                        manager,
+                    );
+                    return { kind: "duplicate" as const, order };
+                }
+                if (order.status !== OrderStatus.PENDING) {
+                    return { kind: "rejected" as const, reason: `订单状态不正确: ${order.status}`, status: order.status };
+                }
+
+                const statusBefore = order.status;
+                order.status = OrderStatus.PAID;
+                order.payTime = paymentData.payTime;
+                if (paymentData.providerOrderNo) {
+                    order.channelOrderNo = paymentData.providerOrderNo;
+                }
+                if (paymentData.extrasParams) {
+                    order.extrasParams = { ...order.extrasParams, ...paymentData.extrasParams };
+                }
+                await repository.save(order);
+                await this.orderEventService.record(
+                    {
+                        orderNo: order.orderNo,
+                        providerCode: resolvedProviderCode,
+                        eventType: "payment_verified",
+                        statusBefore,
+                        statusAfter: order.status,
+                        success: true,
+                        payload: {
+                            uid: order.uid,
+                            amount: Number(order.amount),
+                            providerOrderNo: paymentData.providerOrderNo || null,
+                        },
+                    },
+                    manager,
+                );
+                return { kind: "paid" as const, order };
+            });
+
+            if (transactionResult.kind === "rejected") {
+                await this.orderEventService.record({
+                    orderNo: paymentData.orderNo,
+                    providerCode: resolvedProviderCode,
+                    eventType: "payment_rejected",
+                    statusBefore: transactionResult.status,
+                    statusAfter: transactionResult.status,
+                    success: false,
+                    reason: transactionResult.reason,
+                });
+                if (transactionResult.reason === "订单不存在") {
+                    throw new NotFoundException(`订单不存在: ${paymentData.orderNo}`);
+                }
+                throw new BadRequestException(transactionResult.reason);
             }
-
-            // 4. 更新订单状态（支付成功）
-            order.status = OrderStatus.PAID;
-            order.amount = paymentData.amount; // 使用通知中的amount金额
-            order.payTime = paymentData.payTime;
-
-            // 保存支付平台订单号（如果有）
-            if (paymentData.platformOrderNo) {
-                order.channelOrderNo = paymentData.platformOrderNo;
+            if (transactionResult.kind === "duplicate") {
+                return "SUCCESS";
             }
-
-            // 更新扩展参数（如果有）
-            if (paymentData.extrasParams) {
-                order.extrasParams = {
-                    ...order.extrasParams,
-                    ...paymentData.extrasParams,
-                };
-            }
-
-            await this.orderRepository.save(order);
-
-            this.logger.log(
-                `订单支付成功: orderNo=${paymentData.orderNo}, uid=${paymentData.uid}, amount=${paymentData.amount}`,
-            );
-
-            // 5. 根据产品ID执行不同的处理逻辑（发放道具）
-            await this.processOrderByProduct(order);
-
-            // 6. 返回 SUCCESS（注意：只能返回这7个字符，不能带其他符号）
+            await this.processOrderByProduct(transactionResult.order);
             return "SUCCESS";
         } catch (error) {
             this.logger.error(`支付回调处理失败: ${error.message}`, error.stack);
             throw error;
+        }
+    }
+
+    private tryReadOrderNo(rawBody: Buffer): string | undefined {
+        try {
+            const body = JSON.parse(rawBody.toString("utf8"));
+            return typeof body?.orderNo === "string" ? body.orderNo : undefined;
+        } catch (_error) {
+            return undefined;
+        }
+    }
+
+    private async recordCallbackFailure(orderNo: string | undefined, providerCode: string | undefined, error: any): Promise<void> {
+        try {
+            await this.orderEventService.record({
+                orderNo: orderNo || null,
+                providerCode: providerCode || null,
+                eventType: "payment_rejected",
+                success: false,
+                reason: error.message || "支付回调验证失败",
+            });
+        } catch (recordError) {
+            this.logger.error(`支付回调失败事件写入失败: ${recordError.message}`, recordError.stack);
+        }
+        if (!orderNo) {
+            this.logger.warn(`支付回调失败但无法提取订单号: provider=${providerCode || "unknown"}, error=${error.message}`);
         }
     }
 
@@ -303,34 +436,39 @@ export class OrderService {
      */
     async confirmReceipt(orderNo: string, uid: string): Promise<ResultData> {
         try {
-            // 1. 查找订单
-            const order = await this.orderRepository.findOne({
-                where: { orderNo, uid },
+            const result = await getManager().transaction(async (manager: EntityManager) => {
+                const order = await manager
+                    .getRepository(OrderEntity)
+                    .createQueryBuilder("order")
+                    .setLock("pessimistic_write")
+                    .where("order.order_no = :orderNo", { orderNo })
+                    .andWhere("order.uid = :uid", { uid })
+                    .getOne();
+                if (!order) {
+                    throw new NotFoundException(`订单不存在: ${orderNo}`);
+                }
+                if (order.status !== OrderStatus.PAID) {
+                    throw new BadRequestException(`订单状态不正确，无法确认收货: ${order.status}`);
+                }
+                const statusBefore = order.status;
+                order.status = OrderStatus.CONFIRMED;
+                order.confirmTime = new Date();
+                await manager.getRepository(OrderEntity).save(order);
+                await this.orderEventService.record(
+                    {
+                        orderNo: order.orderNo,
+                        providerCode: null,
+                        eventType: "order_confirmed",
+                        statusBefore,
+                        statusAfter: order.status,
+                        success: true,
+                        payload: { uid: order.uid },
+                    },
+                    manager,
+                );
+                return order;
             });
-
-            if (!order) {
-                throw new NotFoundException(`订单不存在: ${orderNo}`);
-            }
-
-            // 2. 检查订单状态
-            if (order.status !== OrderStatus.PAID) {
-                throw new BadRequestException(`订单状态不正确，无法确认收货: ${order.status}`);
-            }
-
-            // 3. 更新订单状态
-            order.status = OrderStatus.CONFIRMED;
-            order.confirmTime = new Date();
-            await this.orderRepository.save(order);
-
-            this.logger.log(`订单确认收货成功: orderNo=${orderNo}, uid=${uid}`);
-
-            const response: ConfirmReceiptResponseDto = {
-                orderNo: order.orderNo,
-                status: order.status,
-                confirmTime: order.confirmTime,
-            };
-
-            return ResultData.ok(response);
+            return ResultData.ok({ orderNo: result.orderNo, status: result.status, confirmTime: result.confirmTime });
         } catch (error) {
             this.logger.error(`确认收货失败: ${error.message}`, error.stack);
             throw error;
@@ -520,58 +658,85 @@ export class OrderService {
      */
     async mockPayment(orderNo: string, uid: string): Promise<ResultData> {
         try {
-            // 1. 检查 Mock 支付是否可用
-            if (!this.mockPaymentService.isAvailable()) {
-                throw new BadRequestException("Mock 支付仅在 development 环境可用");
-            }
-
-            // 2. 查找订单
-            const order = await this.orderRepository.findOne({
-                where: { orderNo, uid },
-            });
-
-            if (!order) {
+            const existingOrder = await this.orderRepository.findOne({ where: { orderNo, uid } });
+            if (!existingOrder) {
                 throw new NotFoundException(`订单不存在: ${orderNo}`);
             }
-
-            // 3. 检查订单状态
-            if (order.status !== OrderStatus.PENDING) {
-                throw new BadRequestException(`订单状态不是待支付: ${order.status}`);
+            if (existingOrder.status !== OrderStatus.PENDING) {
+                throw new BadRequestException(`订单状态不是待支付: ${existingOrder.status}`);
+            }
+            const credential = await this.paymentProviderRegistry.createPayment("mock", existingOrder);
+            if (credential.status !== "paid") {
+                throw new BadRequestException("Mock 支付供应商未返回已支付结果");
             }
 
-            // 4. 更新订单状态为已支付
-            const now = new Date();
-            order.status = OrderStatus.PAID;
-            order.payTime = now;
-            order.cpOrderNo = `MOCK_CP_${Date.now()}`;
+            const order = await getManager().transaction(async (manager: EntityManager) => {
+                const repository = manager.getRepository(OrderEntity);
+                const lockedOrder = await repository
+                    .createQueryBuilder("order")
+                    .setLock("pessimistic_write")
+                    .where("order.order_no = :orderNo", { orderNo })
+                    .andWhere("order.uid = :uid", { uid })
+                    .getOne();
+                if (!lockedOrder) {
+                    throw new NotFoundException(`订单不存在: ${orderNo}`);
+                }
+                if (lockedOrder.status !== OrderStatus.PENDING) {
+                    throw new BadRequestException(`订单状态不是待支付: ${lockedOrder.status}`);
+                }
+                const now = new Date();
+                const statusBefore = lockedOrder.status;
+                lockedOrder.status = OrderStatus.PAID;
+                lockedOrder.payTime = now;
+                lockedOrder.cpOrderNo = credential.providerOrderNo;
+                lockedOrder.extrasParams = {
+                    ...lockedOrder.extrasParams,
+                    mock_payment: true,
+                    mock_pay_time: now.toISOString(),
+                };
+                await repository.save(lockedOrder);
+                await this.orderEventService.record(
+                    {
+                        orderNo: lockedOrder.orderNo,
+                        providerCode: credential.providerCode,
+                        eventType: "mock_payment",
+                        statusBefore,
+                        statusAfter: lockedOrder.status,
+                        success: true,
+                        payload: {
+                            uid: lockedOrder.uid,
+                            amount: Number(lockedOrder.amount),
+                            providerOrderNo: credential.providerOrderNo,
+                        },
+                    },
+                    manager,
+                );
+                return lockedOrder;
+            });
 
-            // 添加 Mock 支付标记
-            order.extrasParams = {
-                ...order.extrasParams,
-                mock_payment: true,
-                mock_pay_time: now.toISOString(),
-            };
-
-            await this.orderRepository.save(order);
-
-            this.logger.log(`🎭 Mock 支付成功: orderNo=${orderNo}, uid=${uid}, amount=${order.amount}`);
-
-            // 5. 触发商品处理器（与真实支付回调相同）
             await this.processOrderByProduct(order);
-
-            // 6. 返回结果
-            const response = {
+            return ResultData.ok({
                 message: "Mock 支付成功",
                 orderNo: order.orderNo,
                 status: order.status,
                 payTime: order.payTime,
                 amount: Number(order.amount),
-            };
-
-            return ResultData.ok(response);
+            });
         } catch (error) {
+            try {
+                await this.orderEventService.record({
+                    orderNo,
+                    providerCode: "mock",
+                    eventType: "mock_payment",
+                    success: false,
+                    reason: error.message || "Mock 支付失败",
+                });
+            } catch (recordError) {
+                this.logger.error(`Mock 支付失败事件写入失败: ${recordError.message}`, recordError.stack);
+            }
             this.logger.error(`Mock 支付失败: ${error.message}`, error.stack);
             throw error;
         }
     }
+
 }

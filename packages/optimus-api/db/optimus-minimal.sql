@@ -533,7 +533,7 @@ CREATE TABLE IF NOT EXISTS `op_biz_order` (
   `status` enum('pending','paid','confirmed') NOT NULL DEFAULT 'pending' COMMENT '订单状态: pending-待支付, paid-已支付, confirmed-已确认收货',
   `cp_order_no` varchar(100) DEFAULT NULL COMMENT '游戏订单号',
   `channel_order_no` varchar(100) DEFAULT NULL COMMENT '支付渠道订单号',
-  `pay_type` int DEFAULT NULL COMMENT '支付方式ID',
+  `pay_type` varchar(50) DEFAULT NULL COMMENT '支付供应商代码',
   `pay_time` timestamp NULL DEFAULT NULL COMMENT '支付时间',
   `confirm_time` timestamp NULL DEFAULT NULL COMMENT '确认收货时间',
   `role_name` varchar(100) DEFAULT NULL COMMENT '角色名',
@@ -546,6 +546,25 @@ CREATE TABLE IF NOT EXISTS `op_biz_order` (
   KEY `idx_uid` (`uid`),
   KEY `idx_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='订单表';
+
+-- ----------------------------
+-- Table structure for op_biz_order_event
+-- ----------------------------
+CREATE TABLE IF NOT EXISTS `op_biz_order_event` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '事件ID',
+  `order_no` varchar(100) DEFAULT NULL COMMENT '订单号（无法解析的回调允许为空）',
+  `provider_code` varchar(50) DEFAULT NULL COMMENT '支付供应商代码',
+  `event_type` varchar(64) NOT NULL COMMENT '订单事件类型',
+  `status_before` varchar(32) DEFAULT NULL COMMENT '变化前状态',
+  `status_after` varchar(32) DEFAULT NULL COMMENT '变化后状态',
+  `success` tinyint(1) NOT NULL COMMENT '事件是否成功',
+  `reason` varchar(500) DEFAULT NULL COMMENT '失败或补充原因',
+  `payload` json DEFAULT NULL COMMENT '订单系统筛选后的上下文',
+  `create_date` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '事件时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_order_event_order_date` (`order_no`, `create_date`),
+  KEY `idx_order_event_type_date` (`event_type`, `create_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='订单域不可变事件';
 
 -- ----------------------------
 -- Records of op_biz_order (Empty for now - orders will be created through API)

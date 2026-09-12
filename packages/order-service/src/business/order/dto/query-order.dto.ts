@@ -60,8 +60,8 @@ export class OrderInfoDto {
     @ApiPropertyOptional({ description: "支付渠道订单号" })
     channelOrderNo?: string;
 
-    @ApiPropertyOptional({ description: "支付方式ID" })
-    payType?: number;
+    @ApiPropertyOptional({ description: "支付供应商代码" })
+    payType?: string;
 
     @ApiPropertyOptional({ description: "支付时间" })
     payTime?: Date;

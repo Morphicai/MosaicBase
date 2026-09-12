@@ -5,11 +5,13 @@ import { AdminOrderController } from "./admin-order.controller";
 import { OrderService } from "./order.service";
 import { AdminOrderService } from "./admin-order.service";
 import { OrderEntity } from "./entities/order.entity";
-import { DecryptService } from "./services/decrypt.service";
-import { PaymentCallbackService } from "./services/payment-callback.service";
+import { OrderEventEntity } from "./entities/order-event.entity";
 import { ProductHandlerService } from "./services/product-handler.service";
 import { ProductValidatorService } from "./services/product-validator.service";
-import { MockPaymentService } from "./services/mock-payment.service";
+import { MockPaymentProvider } from "./services/mock-payment.service";
+import { PaymentProviderRegistry, PAYMENT_PROVIDERS } from "./services/payment-provider-registry.service";
+import { DatabaseOrderEventSink } from "./services/database-order-event.sink";
+import { OrderEventService, ORDER_EVENT_SINKS } from "./services/order-event.service";
 import { MultiRegionRoleHandler } from "./handlers/multi-region-role-handler";
 import { CreateGuildHandler } from "./handlers/create-guild-handler";
 // import { CharacterAllServerHandler } from "./handlers/character-all-server-handler"; // 游戏特定功能
@@ -19,16 +21,27 @@ import { MultiRegionRoleValidator } from "./validators/multi-region-role.validat
 import { CreateGuildValidator } from "./validators/create-guild.validator";
 
 @Module({
-    imports: [TypeOrmModule.forFeature([OrderEntity])],
+    imports: [TypeOrmModule.forFeature([OrderEntity, OrderEventEntity])],
     controllers: [OrderController, AdminOrderController],
     providers: [
         OrderService,
         AdminOrderService,
-        DecryptService,
-        PaymentCallbackService,
         ProductHandlerService,
         ProductValidatorService,
-        MockPaymentService,
+        MockPaymentProvider,
+        PaymentProviderRegistry,
+        {
+            provide: PAYMENT_PROVIDERS,
+            useFactory: (mockPaymentProvider: MockPaymentProvider) => [mockPaymentProvider],
+            inject: [MockPaymentProvider],
+        },
+        DatabaseOrderEventSink,
+        OrderEventService,
+        {
+            provide: ORDER_EVENT_SINKS,
+            useFactory: (databaseSink: DatabaseOrderEventSink) => [databaseSink],
+            inject: [DatabaseOrderEventSink],
+        },
         MultiRegionRoleHandler,
         CreateGuildHandler,
         // CharacterAllServerHandler, // 游戏特定功能，已移除
@@ -39,11 +52,10 @@ import { CreateGuildValidator } from "./validators/create-guild.validator";
     ],
     exports: [
         OrderService,
-        DecryptService,
-        PaymentCallbackService,
         ProductHandlerService,
         ProductValidatorService,
-        MockPaymentService,
+        PaymentProviderRegistry,
+        OrderEventService,
     ],
 })
 export class OrderModule {}

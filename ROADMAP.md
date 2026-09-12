@@ -37,7 +37,8 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 ## 二、当前坐标（2026-09-12）
 
 当前集成基线：`feature-perm-button-rollout-20260907`。权限、manifest 与营销域独立服务
-均已完成并合并；订单域已完成双跑、动态分流与原代码切除，正在做支付回调专项与最终验收。
+均已完成并合并；订单域已完成双跑、动态分流与原代码切除；支付 provider 抽象与订单
+事件留痕已完成 Mock 闭环，真实支付渠道接入仍需单独的供应商变更。
 
 > 2026-09-05 补推了积压的 28 个提交。在那之前 ①⑤⑥②③ 都只存在于本机，
 > `sdk-usage` 这条 CI 因为不在远端而完全没生效——**写好不等于生效**，
@@ -56,11 +57,13 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 | 权限模型 | 三段码、统一判定、授权的授权、按钮级权限、具体授权落库均已完成。营销域迁移后旧 `platform:activity/appointment/reward-claim` 授权已直接改到 `marketing-service` namespace；`permission-model-gaps` 21/21 ✅ |
 | 子应用自声明 | manifest 协议 v1、拉取、解析、指纹、归属校验、落库、历史、裁决入口、真实授权验证、version 校验、registry 降级与最终护栏均已完成；`partner-service`、`demo-activity`、`zone-activity` 均有声明。`subapp-manifest-registration` ✅ 已归档 |
 
+已归档的最新支付变更：`payment-provider-abstraction`。Mock provider、provider registry、订单域不可变事件留痕与数据库迁移均已完成；真实支付渠道接入另行排期。
+
 活跃变更的性质要分清，混在一起看就会迷路：
 
 | 变更 | 进度 | 性质 |
 |---|---|---|
-| `extract-order-service` | 17/23（2 项部分完成） | 主线 · 阶段五 · 原代码切除完成，剩有状态闭环与支付回调专项 |
+| `extract-order-service` | 17/23（2 项部分完成） | 主线 · 阶段五 · 原代码切除完成，剩真实支付回调专项 |
 | `platform-closed-loop` | 21/22 | **收口欠账**，差真实 AI key 验收，见 §七 |
 | `micro-frontend` | 16/19 | **有意挂起**，触发条件未到，见 §七 |
 
@@ -68,7 +71,7 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 > 能提供平台与子应用的动作集合，开发库一次性展开也已执行并通过可达性基线。
 > 权限数据闭环已完成：动作目录、授权界面、seed、开发库和真实登录验证均已对齐。
 > 权限模型与 manifest 扩展基础均已收口并归档。第一个真正业务子应用
-> `extract-marketing-service` 已完成实现、真实验证、合并与归档，当前 `extract-order-service` 已完成前置、骨架、manifest、管理台、服务目录接入、动态分流与原代码切除，剩支付回调专项与最终真实多进程闭环。
+> `extract-marketing-service` 已完成实现、真实验证、合并与归档，当前 `extract-order-service` 已完成前置、骨架、manifest、管理台、服务目录接入、动态分流与原代码切除；`payment-provider-abstraction` 已完成 Mock 支付与订单事件留痕闭环，剩真实支付渠道接入与最终真实多进程闭环。
 
 ---
 

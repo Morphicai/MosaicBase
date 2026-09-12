@@ -7,7 +7,7 @@ import { QueryOrderDto, OrderListResponseDto } from "./dto/query-order.dto";
 import { ConfirmReceiptResponseDto } from "./dto/confirm-receipt.dto";
 import { OrderPaymentStatusDto, OrderPaymentDetailDto } from "./dto/order-payment-status.dto";
 import { ProductListResponseDto } from "./dto/product.dto";
-import { PaymentCallbackRawParams } from "./services/payment-callback.service";
+import { PaymentCallbackRequest } from "./interfaces/payment-provider.interface";
 import { ResultData } from "../../shared/utils/result";
 import { ApiResult } from "../../shared/decorators/api-result.decorator";
 import { ClientUserAuth, AllowAnonymous } from "../../shared/decorators/auth.decorators";
@@ -96,9 +96,15 @@ export class OrderController {
             },
         },
     })
-    async paymentCallback(@Body() params: PaymentCallbackRawParams, @Res() res: Response): Promise<void> {
+    async paymentCallback(
+        @Body() params: PaymentCallbackRequest,
+        @Req() req: any,
+        @Query("provider") providerCode: string,
+        @Res() res: Response,
+    ): Promise<void> {
         try {
-            const result = await this.orderService.handlePaymentCallback(params);
+            const rawBody = req.rawBody || Buffer.from(JSON.stringify(params));
+            const result = await this.orderService.handlePaymentCallback(providerCode, req.headers, rawBody);
             // 返回纯字符串 SUCCESS（注意：只能返回这7个字符，不能带其他符号）
             res.status(200).setHeader("Content-Type", "text/plain").send(result);
         } catch (error) {
