@@ -46,8 +46,8 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 
 | 维度 | 状态 |
 |---|---|
-| 已归档变更 | 25 个（`openspec/changes/archive/`） |
-| 规格基线 | 31 个能力（`openspec/specs/`） |
+| 已归档变更 | 26 个（`openspec/changes/archive/`） |
+| 规格基线 | 36 个能力（`openspec/specs/`） |
 | 活跃变更 | 3 个 |
 | 独立业务服务 | 2 / 3 已完成；order-service 已独立运行并切除主服务代码，商品购买闭环已完成 |
 | 主线进度 | 阶段一 ✅ · 阶段二 ✅ · 阶段三 ✅ · 阶段四 ✅ · 阶段五营销域 ✅、订单域购买闭环 ✅ |
@@ -63,7 +63,7 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 
 | 变更 | 进度 | 性质 |
 |---|---|---|
-| `extract-order-service` | 17/23（2 项部分完成） | 主线 · 阶段五 · 原代码切除完成，剩真实支付回调专项 |
+| `extract-order-service` | 17/21（4 项待完成） | 主线 · 阶段五 · 原代码切除完成，剩真实支付回调专项 |
 | `product-catalog-purchase-loop` | ✅ 已完成并归档 | 主线 · 商品目录→下单→Mock支付→履约闭环 |
 | `platform-closed-loop` | 21/22 | **收口欠账**，差真实 AI key 验收，见 §七 |
 | `micro-frontend` | 16/19 | **有意挂起**，触发条件未到，见 §七 |
