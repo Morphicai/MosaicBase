@@ -33,8 +33,11 @@ export class OrderEntity {
     public uid: string;
 
     @ApiProperty({ description: "产品ID" })
-    @Column({ type: "varchar", length: 50, name: "product_id", comment: "产品ID" })
+    @Column({ type: "varchar", length: 100, name: "product_id", comment: "商品代码" })
     public productId: string;
+
+    @Column({ type: "json", nullable: true, name: "product_snapshot", comment: "下单时商品快照" })
+    public productSnapshot?: Record<string, any>;
 
     @ApiProperty({ description: "订单金额" })
     @Column({ type: "decimal", precision: 10, scale: 2, comment: "订单金额" })

@@ -4,15 +4,16 @@ import { EntityManager, getManager, Repository } from "typeorm";
 import { PaymentCallbackHeaders } from "./interfaces/payment-provider.interface";
 import { PaymentProviderRegistry } from "./services/payment-provider-registry.service";
 import { OrderEventService } from "./services/order-event.service";
-import { ProductHandlerService } from "./services/product-handler.service";
 import { ProductValidatorService } from "./services/product-validator.service";
+import { ProductCatalogService } from "./services/product-catalog.service";
+import { OrderFulfillmentService } from "./services/order-fulfillment.service";
 import { OrderEntity, OrderStatus } from "./entities/order.entity";
 import { CreateOrderResponseDto, CreateOrderWithAuthDto } from "./dto/create-order.dto";
 import { QueryOrderDto, OrderListResponseDto, OrderInfoDto } from "./dto/query-order.dto";
 import { OrderPaymentStatusDto, OrderPaymentDetailDto } from "./dto/order-payment-status.dto";
 import { ProductListResponseDto } from "./dto/product.dto";
 import { ResultData } from "../../shared/utils/result";
-import { getProductById, isValidProductId, getAllProducts } from "./constants/products";
+
 
 /**
  * 订单服务
@@ -26,8 +27,9 @@ export class OrderService {
         private readonly orderRepository: Repository<OrderEntity>,
         private readonly paymentProviderRegistry: PaymentProviderRegistry,
         private readonly orderEventService: OrderEventService,
-        private readonly productHandlerService: ProductHandlerService,
         private readonly productValidatorService: ProductValidatorService,
+        private readonly productCatalogService: ProductCatalogService,
+        private readonly orderFulfillmentService: OrderFulfillmentService,
     ) {}
 
     /**
@@ -57,12 +59,9 @@ export class OrderService {
      */
     async createOrderWithAuth(createOrderDto: CreateOrderWithAuthDto, uid: string): Promise<ResultData> {
         try {
-            if (!isValidProductId(createOrderDto.productId)) {
-                throw new BadRequestException(`无效的产品ID: ${createOrderDto.productId}`);
-            }
-            const product = getProductById(createOrderDto.productId);
+            const product = await this.productCatalogService.findActiveByCode(createOrderDto.productId);
             if (!product) {
-                throw new BadRequestException(`产品不存在: ${createOrderDto.productId}`);
+                throw new BadRequestException(`商品不存在或未上架: ${createOrderDto.productId}`);
             }
 
             const validationResult = this.productValidatorService.validate(createOrderDto);
@@ -70,7 +69,7 @@ export class OrderService {
                 throw new BadRequestException({ message: "订单参数验证失败", errors: validationResult.errors });
             }
 
-            const orderAmount = product.price;
+            const orderAmount = Number(product.price);
             if (createOrderDto.amount !== undefined && Number(createOrderDto.amount) !== Number(product.price)) {
                 this.logger.warn(
                     `订单金额与产品价格不一致: productPrice=${product.price}, requestAmount=${createOrderDto.amount}`,
@@ -86,7 +85,15 @@ export class OrderService {
                 const order = manager.getRepository(OrderEntity).create({
                     orderNo,
                     uid,
-                    productId: createOrderDto.productId,
+                    productId: product.productCode,
+                    productSnapshot: {
+                        productCode: product.productCode,
+                        productName: product.productName,
+                        price: Number(product.price),
+                        currency: product.currency,
+                        version: product.version,
+                        fulfillmentKey: product.fulfillmentKey,
+                    },
                     amount: orderAmount,
                     status,
                     payType: provider ? provider.getProviderCode() : null,
@@ -138,10 +145,58 @@ export class OrderService {
                 amount: Number(savedOrder.amount),
                 status: savedOrder.status,
                 createdAt: savedOrder.createDate.toISOString(),
+                payType: savedOrder.payType,
             };
             return ResultData.ok(response);
         } catch (error) {
             this.logger.error(`订单创建失败: ${error.message}`, error.stack);
+            throw error;
+        }
+    }
+
+    /** 发起订单支付并返回供应商统一支付凭证。 */
+    async initiatePayment(orderNo: string, uid: string): Promise<ResultData> {
+        let order: OrderEntity | undefined;
+        try {
+            order = (await this.orderRepository.findOne({ where: { orderNo, uid } })) || undefined;
+            if (!order) {
+                throw new NotFoundException(`订单不存在: ${orderNo}`);
+            }
+            if (order.status !== OrderStatus.PENDING) {
+                throw new BadRequestException(`订单状态不是待支付: ${order.status}`);
+            }
+            if (!order.payType) {
+                throw new BadRequestException("订单未绑定支付渠道");
+            }
+
+            const credential = await this.paymentProviderRegistry.createPayment(order.payType, order);
+            await this.orderEventService.record({
+                orderNo: order.orderNo,
+                providerCode: order.payType,
+                eventType: "payment_requested",
+                statusBefore: order.status,
+                statusAfter: order.status,
+                success: true,
+                payload: {
+                    amount: Number(order.amount),
+                    providerOrderNo: credential.providerOrderNo || null,
+                },
+            });
+            return ResultData.ok(credential);
+        } catch (error) {
+            try {
+                await this.orderEventService.record({
+                    orderNo: order?.orderNo || orderNo,
+                    providerCode: order?.payType || null,
+                    eventType: "payment_requested",
+                    statusBefore: order?.status || null,
+                    statusAfter: order?.status || null,
+                    success: false,
+                    reason: error.message || "发起支付失败",
+                });
+            } catch (recordError) {
+                this.logger.error(`发起支付失败事件写入失败: ${recordError.message}`, recordError.stack);
+            }
             throw error;
         }
     }
@@ -349,17 +404,12 @@ export class OrderService {
      * @param order 订单实体
      */
     private async processOrderByProduct(order: OrderEntity): Promise<void> {
-        this.logger.log(`处理订单产品逻辑: orderNo=${order.orderNo}, productId=${order.productId}`);
-
-        // 使用商品处理器服务处理订单
-        const result = await this.productHandlerService.handleOrder(order);
-
+        this.logger.log(`处理订单履约: orderNo=${order.orderNo}, productId=${order.productId}`);
+        const result = await this.orderFulfillmentService.fulfill(order);
         if (result.success) {
-            this.logger.log(`订单产品处理成功: orderNo=${order.orderNo}, message=${result.message}`);
+            this.logger.log(`订单履约成功: orderNo=${order.orderNo}, message=${result.message}`);
         } else {
-            this.logger.error(`订单产品处理失败: orderNo=${order.orderNo}, message=${result.message}`);
-            // 注意：即使处理失败，也不抛出异常，避免影响支付回调返回SUCCESS
-            // 可以在这里记录失败订单，后续人工处理或重试
+            this.logger.error(`订单履约失败: orderNo=${order.orderNo}, message=${result.message}`);
         }
     }
 
@@ -400,6 +450,7 @@ export class OrderService {
                 orderNo: order.orderNo,
                 uid: order.uid,
                 productId: order.productId,
+                productSnapshot: order.productSnapshot,
                 amount: Number(order.amount),
                 status: order.status,
                 cpOrderNo: order.cpOrderNo,
@@ -497,6 +548,7 @@ export class OrderService {
                 isPaid: order.status === OrderStatus.PAID || order.status === OrderStatus.CONFIRMED,
                 amount: Number(order.amount),
                 productId: order.productId,
+                productSnapshot: order.productSnapshot,
                 payTime: order.payTime,
                 cpOrderNo: order.cpOrderNo,
                 channelOrderNo: order.channelOrderNo,
@@ -540,6 +592,7 @@ export class OrderService {
                 isPaid: order.status === OrderStatus.PAID || order.status === OrderStatus.CONFIRMED,
                 amount: Number(order.amount),
                 productId: order.productId,
+                productSnapshot: order.productSnapshot,
                 payTime: order.payTime,
                 cpOrderNo: order.cpOrderNo,
                 channelOrderNo: order.channelOrderNo,
@@ -603,21 +656,19 @@ export class OrderService {
      */
     async getProducts(): Promise<ResultData> {
         try {
-            const products = getAllProducts();
-
-            const response: ProductListResponseDto = {
-                products: products.map((p) => ({
-                    id: p.id,
-                    name: p.name,
-                    price: p.price,
-                    description: p.description,
+            const products = await this.productCatalogService.listActive();
+            return ResultData.ok({
+                products: products.map((product) => ({
+                    id: product.productCode,
+                    name: product.productName,
+                    price: Number(product.price),
+                    description: product.description,
+                    currency: product.currency,
                 })),
                 total: products.length,
-            };
-
-            return ResultData.ok(response);
+            });
         } catch (error) {
-            this.logger.error(`获取产品列表失败: ${error.message}`, error.stack);
+            this.logger.error(`获取商品列表失败: ${error.message}`, error.stack);
             throw error;
         }
     }
@@ -630,8 +681,9 @@ export class OrderService {
     async getProductParams(productId: string): Promise<ResultData> {
         try {
             // 验证产品是否存在
-            if (!isValidProductId(productId)) {
-                throw new BadRequestException(`无效的产品ID: ${productId}`);
+            const product = await this.productCatalogService.findActiveByCode(productId);
+            if (!product) {
+                throw new BadRequestException(`商品不存在或未上架: ${productId}`);
             }
 
             const requiredParams = this.productValidatorService.getRequiredParams(productId);
@@ -666,9 +718,6 @@ export class OrderService {
                 throw new BadRequestException(`订单状态不是待支付: ${existingOrder.status}`);
             }
             const credential = await this.paymentProviderRegistry.createPayment("mock", existingOrder);
-            if (credential.status !== "paid") {
-                throw new BadRequestException("Mock 支付供应商未返回已支付结果");
-            }
 
             const order = await getManager().transaction(async (manager: EntityManager) => {
                 const repository = manager.getRepository(OrderEntity);

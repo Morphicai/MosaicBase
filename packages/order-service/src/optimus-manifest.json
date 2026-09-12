@@ -18,7 +18,15 @@
     "order": {
       "purpose": "订单查询、下单与支付状态处理",
       "actions": {
-        "read": { "source": "derived" }
+        "read": { "source": "derived" },
+        "write": { "source": "derived" }
+      }
+    },
+    "product": {
+      "purpose": "商品目录维护与上下架",
+      "actions": {
+        "read": { "source": "derived" },
+        "write": { "source": "derived" }
       }
     }
   }

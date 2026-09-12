@@ -31,7 +31,10 @@ async function main() {
   const manifestBody = await json(manifest);
   assert(
     manifest.status === 200 && manifestBody.manifestVersion === 1 &&
-      manifestBody.permissions?.order?.actions?.read,
+      manifestBody.permissions?.order?.actions?.read &&
+      manifestBody.permissions?.order?.actions?.write &&
+      manifestBody.permissions?.product?.actions?.read &&
+      manifestBody.permissions?.product?.actions?.write,
     "order-service manifest",
     manifestBody,
   );
@@ -41,7 +44,13 @@ async function main() {
   console.log("== B. C 端动态分流 ==");
   const products = await fetch(`${NEXT}/biz/order/products`);
   const productsBody = await json(products);
-  assert(products.status === 200 && productsBody.code === 200, "products 经 optimus-next 分流");
+  assert(
+    products.status === 200 && productsBody.code === 200 &&
+      Array.isArray(productsBody.data?.products) && productsBody.data.products.every((product) =>
+        product.id && typeof product.price === "number" && product.currency),
+    "products 经 optimus-next 分流并返回目录价格",
+    productsBody,
+  );
 
   const oldApi = await fetch(`${API}/biz/order/products`);
   assert(oldApi.status === 404, "optimus-api 不再承载 order 路由");
@@ -52,9 +61,13 @@ async function main() {
   console.log("== C. 管理端与支付回调边界 ==");
   const adminList = await fetch(`${SERVICE}/admin/order/list`);
   assert(adminList.status === 401, "订单管理接口无 admin token 拒绝");
+  const adminProducts = await fetch(`${SERVICE}/admin/products`);
+  assert(adminProducts.status === 401, "商品管理接口无 admin token 拒绝");
+  const payWithoutAuth = await fetch(`${NEXT}/biz/order/synthetic-order/pay`, { method: "POST" });
+  assert(payWithoutAuth.status === 401, "发起支付接口无 client token 拒绝");
 
   const now = Math.floor(Date.now() / 1000).toString();
-  const callback = await fetch(`${NEXT}/biz/order/payment-callback`, {
+  const callback = await fetch(`${NEXT}/biz/order/payment-callback?provider=mock`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({

@@ -3,15 +3,16 @@ import { IProductHandler, ProductHandlerResult } from "../interfaces/product-han
 import { OrderEntity } from "../entities/order.entity";
 
 /**
- * 多区创建角色处理器
- * 处理 MULTI_REGION_CREATE_ROLE 产品的支付成功逻辑
+ * 多区创建角色演示履约处理器
+ * 处理 CHARACTER_ALL_SERVER 商品的支付成功逻辑
  */
 @Injectable()
 export class MultiRegionRoleHandler implements IProductHandler {
     private readonly logger = new Logger(MultiRegionRoleHandler.name);
+    readonly executionMode = "demo" as const;
 
-    getProductId(): string {
-        return "MULTI_REGION_CREATE_ROLE";
+    getFulfillmentKey(): string {
+        return "multi-region-create-role";
     }
 
     async validate(order: OrderEntity): Promise<boolean> {
@@ -50,20 +51,22 @@ export class MultiRegionRoleHandler implements IProductHandler {
             //   extrasParams: order.extrasParams,
             // });
 
-            // 临时实现：记录日志
+            // 当前仓库没有游戏权益服务，先用可追踪的 demo 结果验证订单闭环。
             this.logger.log(
                 `多区创建角色处理完成: orderNo=${order.orderNo}, uid=${order.uid}, serverName=${order.serverName}, roleName=${order.roleName}`,
             );
 
             return {
                 success: true,
-                message: "多区创建角色权限已开通",
+                message: "演示履约成功：未发放真实角色权限",
                 data: {
+                    demo: true,
                     uid: order.uid,
                     productId: order.productId,
                     serverName: order.serverName,
                     roleName: order.roleName,
                 },
+                demo: true,
             };
         } catch (error) {
             this.logger.error(`多区创建角色处理失败: ${error.message}`, error.stack);

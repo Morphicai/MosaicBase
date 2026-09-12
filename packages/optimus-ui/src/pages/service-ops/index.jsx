@@ -114,11 +114,19 @@ const RegistryModal = ({ open, initial, registry, onClose, onSaved }) => {
     // 免得漏改导致外部供应商拿到一方的默认授权集
     if (!open) return;
     const base = initial || { enabled: true, entryType: 'none', trustLevel: 'first-party' };
-    form.setFieldsValue({ ...base, parentKey: base.parentKey || ROOT_PARENT });
+    const permCodes = Array.isArray(base.permCodes)
+      ? base.permCodes
+      : (base.permCode ? [base.permCode] : []);
+    form.setFieldsValue({ ...base, permCodes: permCodes.join('\n'), parentKey: base.parentKey || ROOT_PARENT });
   }, [open, initial, form]);
 
   const submit = async () => {
     const values = await form.validateFields();
+    if (typeof values.permCodes === 'string') {
+      const permCodes = values.permCodes.split(/[\n,]/).map((code) => code.trim()).filter(Boolean);
+      if (permCodes.length) values.permCodes = permCodes;
+      else delete values.permCodes;
+    }
     // 后端把空串也归一成 null,这里再转一次是为了请求体本身就干净
     if (values.parentKey === ROOT_PARENT) values.parentKey = undefined;
     const doSave = async () => {
@@ -213,11 +221,20 @@ const RegistryModal = ({ open, initial, registry, onClose, onSaved }) => {
           <Form.Item name="menuIcon" label="菜单图标" style={{ flex: 1, marginLeft: 8 }}>
             <Input placeholder="antd 图标名,如 AppstoreOutlined" />
           </Form.Item>
-          <Form.Item name="permCode" label="权限码" style={{ flex: 1, marginLeft: 8 }}
-            rules={[{ pattern: /^[a-z][a-z0-9-]{0,49}:[a-z][a-z0-9-]{0,49}:[a-z][a-z0-9-]{0,49}$/, message: '需填写具体三段权限码，如 partner-service:partner:read' }]}
-            extra="需在权限管理为角色分配后生效;空=仅 ServiceOps 可见">
-            <Input placeholder="如 partner-service:partner:read" />
+          <Form.Item name="permCodes" label="入口权限码(任一命中)" style={{ flex: 1, marginLeft: 8 }}
+            rules={[{ validator: (_, value) => {
+              const codes = String(value || '').split(/[\n,]/).map((code) => code.trim()).filter(Boolean);
+              if (!codes.length || codes.every((code) => /^[a-z][a-z0-9-]{0,49}:[a-z][a-z0-9-]{0,49}:[a-z][a-z0-9-]{0,49}$/.test(code))) return Promise.resolve();
+              return Promise.reject(new Error('每行需填写具体三段权限码，如 order-service:product:read'));
+            } }]}
+            extra="每行一个权限码；任一命中即可显示应用入口。空=仅 ServiceOps 可见"
+          >
+            <Input.TextArea rows={2} placeholder={'order-service:order:read\norder-service:product:read'} />
           </Form.Item>
+          <Form.Item name="permCode" hidden>
+            <Input />
+          </Form.Item>
+          {/* 旧 permCode 继续保留在请求模型中，服务端会把多权限列表首项同步为兼容值。 */}
         </Space.Compact>
         <Space.Compact block>
           <Form.Item name="trustLevel" label="信任级别" style={{ width: 200 }}
@@ -331,7 +348,13 @@ const ServiceOps = () => {
                 return <Typography.Text type="secondary">-</Typography.Text>;
               },
             },
-            { title: '权限码', dataIndex: 'permCode', width: 130, render: (v) => (v ? <Typography.Text code>{v}</Typography.Text> : '-') },
+            {
+              title: '入口权限', dataIndex: 'permCodes', width: 220,
+              render: (v, row) => {
+                const codes = Array.isArray(v) && v.length ? v : (row.permCode ? [row.permCode] : []);
+                return codes.length ? <Tooltip title={codes.join('\n')}><Typography.Text code>{codes.join(', ')}</Typography.Text></Tooltip> : '-';
+              },
+            },
             {
               // 三方标红:一眼能看出哪些服务是外部提供方,巡检时这是最该被注意的一列
               title: '信任', dataIndex: 'trustLevel', width: 90,

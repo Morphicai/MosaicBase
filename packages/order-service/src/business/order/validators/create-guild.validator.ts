@@ -8,7 +8,11 @@ import { CreateOrderWithAuthDto } from "../dto/create-order.dto";
 @Injectable()
 export class CreateGuildValidator implements IProductValidator {
     getProductId(): string {
-        return "CREATE_GUILD";
+        return "GUILD_SINGLE_SERVER";
+    }
+
+    getProductIds(): string[] {
+        return ["GUILD_SINGLE_SERVER", "GUILD_ALL_SERVER"];
     }
 
     validate(dto: CreateOrderWithAuthDto): ValidationResult {

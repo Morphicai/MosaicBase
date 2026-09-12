@@ -5,6 +5,7 @@ import { OrderEntity, OrderStatus } from "./entities/order.entity";
 import { AdminQueryOrderDto, AdminOrderStatsDto } from "./dto/admin-query-order.dto";
 import { OrderListResponseDto, OrderInfoDto } from "./dto/query-order.dto";
 import { ResultData } from "../../shared/utils/result";
+import { OrderFulfillmentService } from "./services/order-fulfillment.service";
 
 /**
  * 订单管理服务（后台）
@@ -16,6 +17,7 @@ export class AdminOrderService {
     constructor(
         @InjectRepository(OrderEntity)
         private readonly orderRepository: Repository<OrderEntity>,
+        private readonly fulfillmentService: OrderFulfillmentService,
     ) {}
 
     /**
@@ -85,11 +87,13 @@ export class AdminOrderService {
             const [orders, total] = await queryBuilder.getManyAndCount();
 
             // 转换为响应格式
-            const items: OrderInfoDto[] = orders.map((order) => ({
+            const items: OrderInfoDto[] = await Promise.all(orders.map(async (order) => ({
+                fulfillment: await this.getFulfillmentView(order.orderNo),
                 id: order.id,
                 orderNo: order.orderNo,
                 uid: order.uid,
                 productId: order.productId,
+                productSnapshot: order.productSnapshot,
                 amount: Number(order.amount),
                 status: order.status,
                 cpOrderNo: order.cpOrderNo,
@@ -102,7 +106,7 @@ export class AdminOrderService {
                 extrasParams: order.extrasParams,
                 createDate: order.createDate,
                 updateDate: order.updateDate,
-            }));
+            })));
 
             const response: OrderListResponseDto = {
                 items,
@@ -172,10 +176,12 @@ export class AdminOrderService {
             }
 
             const orderInfo: OrderInfoDto = {
+                fulfillment: await this.getFulfillmentView(order.orderNo),
                 id: order.id,
                 orderNo: order.orderNo,
                 uid: order.uid,
                 productId: order.productId,
+                productSnapshot: order.productSnapshot,
                 amount: Number(order.amount),
                 status: order.status,
                 cpOrderNo: order.cpOrderNo,
@@ -195,5 +201,24 @@ export class AdminOrderService {
             this.logger.error(`查询订单详情失败: ${error.message}`, error.stack);
             throw error;
         }
+    }
+
+    async retryFulfillment(orderNo: string): Promise<ResultData> {
+        const order = await this.orderRepository.findOne({ where: { orderNo } });
+        if (!order) throw new NotFoundException(`订单不存在: ${orderNo}`);
+        const result = await this.fulfillmentService.retry(order);
+        return result.success ? ResultData.ok(result) : ResultData.fail(409, result.message, result);
+    }
+
+    private async getFulfillmentView(orderNo: string): Promise<OrderInfoDto["fulfillment"]> {
+        const fulfillment = await this.fulfillmentService.findByOrderNo(orderNo);
+        if (!fulfillment) return undefined;
+        return {
+            status: fulfillment.status,
+            attempts: fulfillment.attempts,
+            lastError: fulfillment.lastError,
+            fulfilledAt: fulfillment.fulfilledAt,
+            demo: fulfillment.payload?.demo === true,
+        };
     }
 }

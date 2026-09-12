@@ -54,6 +54,16 @@ describe('getDynamicServiceMenus', () => {
     expect(item.children).toBeUndefined();
   });
 
+  it('多个入口权限码使用 OR 语义', async () => {
+    serviceOpsApi.entries.mockResolvedValue({ data: [{
+      key: 'order-service', menuTitle: '订单管理', embedUrl: 'http://order',
+      permCode: 'order-service:order:read',
+      permCodes: ['order-service:order:read', 'order-service:product:read'],
+    }] });
+    const [item] = await getDynamicServiceMenus();
+    expect(item.requires).toEqual(['order-service:order:read', 'order-service:product:read']);
+  });
+
   it('分组条目映射成带 children 的父节点，子项 parentId 指向父', async () => {
     serviceOpsApi.entries.mockResolvedValue({ data: GROUPED_TREE });
     const menus = await getDynamicServiceMenus();

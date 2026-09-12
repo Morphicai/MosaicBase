@@ -52,8 +52,13 @@ export interface CreateChannelDto {
 // 订单相关 DTO
 export interface CreateOrderWithAuthDto {
   productId: string;
+  /** 展示金额，可省略；订单服务始终以商品目录价格为准。 */
+  amount?: number;
+  /** 支付供应商代码；多渠道时必须明确指定。 */
+  provider?: string;
   cpOrderNo?: string;
-  params?: Record<string, any>;
+  roleName?: string;
+  serverName?: string;
   extrasParams?: Record<string, any>;
 }
 
@@ -77,6 +82,13 @@ export interface SubmitExternalTaskDto {
   taskLink?: string;
   proofImages?: string[];
   remark?: string;
+}
+
+function clientAuthHeaders(authToken: string) {
+  return {
+    // order-service 只信任 Bearer/cookie，不再发送可被误记录的自定义 token/uid 头。
+    'Authorization': `Bearer ${authToken}`,
+  };
 }
 
 /**
@@ -180,9 +192,25 @@ export class OrderService {
   async createOrder(data: CreateOrderWithAuthDto, uid: string, authToken: string): Promise<ApiResponse> {
     return post('/biz/order/create-with-auth', data, {
       headers: {
-        'uid': uid,
-        'authToken': authToken
-      }
+        ...clientAuthHeaders(authToken)
+      },
+    });
+  }
+
+  async initiatePayment(orderNo: string, uid: string, authToken: string): Promise<ApiResponse> {
+    return post(`/biz/order/${orderNo}/pay`, {}, {
+      headers: {
+        ...clientAuthHeaders(authToken)
+      },
+    });
+  }
+
+  /** 仅开发环境可用，用于验证 provider → paid → fulfillment 闭环。 */
+  async mockPayment(orderNo: string, uid: string, authToken: string): Promise<ApiResponse> {
+    return post(`/biz/order/${orderNo}/mock-payment`, {}, {
+      headers: {
+        ...clientAuthHeaders(authToken)
+      },
     });
   }
 
@@ -190,27 +218,24 @@ export class OrderService {
     const query = new URLSearchParams(params as any).toString();
     return get(`/biz/order/list?${query}`, {
       headers: {
-        'uid': uid,
-        'authToken': authToken
-      }
+        ...clientAuthHeaders(authToken)
+      },
     });
   }
 
   async confirmOrder(orderNo: string, uid: string, authToken: string): Promise<ApiResponse> {
     return post(`/biz/order/${orderNo}/confirm`, {}, {
       headers: {
-        'uid': uid,
-        'authToken': authToken
-      }
+        ...clientAuthHeaders(authToken)
+      },
     });
   }
 
   async getPaymentStatus(orderNo: string, uid: string, authToken: string): Promise<ApiResponse> {
     return get(`/biz/order/${orderNo}/payment-status`, {
       headers: {
-        'uid': uid,
-        'authToken': authToken
-      }
+        ...clientAuthHeaders(authToken)
+      },
     });
   }
 }

@@ -57,6 +57,25 @@ describe("ServiceRegistryService 校验", () => {
         await expect(s.upsert("a", { ...ok, permCode: "partner-service:partner:read" }, "u")).resolves.toBeUndefined();
     });
 
+    it("permCodes 支持入口权限并集,并把首项同步为旧字段", async () => {
+        const data: any[] = [];
+        const repo = mkRepo(data);
+        await svc(repo).upsert("a", {
+            ...ok,
+            permCodes: ["order-service:order:read", "order-service:product:read"],
+        }, "u");
+        expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({
+            permCode: "order-service:order:read",
+            permCodes: ["order-service:order:read", "order-service:product:read"],
+        }));
+    });
+
+    it("拒绝入口权限并集中的通配码和非法码", async () => {
+        const s = svc();
+        await expect(s.upsert("a", { ...ok, permCodes: ["order-service:order:*"] }, "u")).rejects.toThrow(/非法权限码/);
+        await expect(s.upsert("a", { ...ok, permCodes: ["not-a-permission"] }, "u")).rejects.toThrow(/非法权限码/);
+    });
+
     it("合法登记走通,新建发 service.registered,更新发 service.updated", async () => {
         const data: any[] = [];
         const repo = mkRepo(data);

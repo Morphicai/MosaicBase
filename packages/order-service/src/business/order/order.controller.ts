@@ -33,6 +33,20 @@ export class OrderController {
         return this.orderService.createOrderWithAuth(dto, user.userId);
     }
 
+    @Post(":orderNo/pay")
+    @HttpCode(200)
+    @ClientUserAuth()
+    @ApiOperation({ summary: "发起订单支付" })
+    @ApiParam({ name: "orderNo", description: "待支付订单号" })
+    @ApiResult()
+    async initiatePayment(@Param("orderNo") orderNo: string, @Req() req: Express.Request): Promise<ResultData> {
+        const user = (req as any).clientUser;
+        if (!user || !user.userId) {
+            throw new Error("用户信息未找到");
+        }
+        return this.orderService.initiatePayment(orderNo, user.userId);
+    }
+
     @Post("payment-callback")
     @HttpCode(200)
     @AllowAnonymous()

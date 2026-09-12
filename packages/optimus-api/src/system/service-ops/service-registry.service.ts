@@ -29,6 +29,8 @@ export interface ServiceEntry {
     menuIcon?: string;
     /** 访问权限码。空=仅 ServiceOps 可见,缺省从紧 */
     permCode?: string;
+    /** 应用顶层入口的多个内部模块权限，任一命中即可显示应用入口 */
+    permCodes?: string[];
     /** Agent 工具声明端点(相对路径) */
     toolsPath?: string;
     /** zone 专用:该 zone 负责的 URL 前缀(全域唯一),主 zone 据此生成 rewrites */
@@ -52,6 +54,7 @@ export interface EmbedMenuNode {
     menuTitle: string;
     menuIcon?: string;
     permCode?: string;
+    permCodes?: string[];
     /** 纯分组节点没有这个字段 */
     embedUrl?: string;
     children?: EmbedMenuNode[];
@@ -84,6 +87,11 @@ function toEntry(row: ServiceRegistryEntity): { key: string; sortOrder: number }
         menuTitle: row.menuTitle ?? undefined,
         menuIcon: row.menuIcon ?? undefined,
         permCode: row.permCode ?? undefined,
+        permCodes: Array.isArray(row.permCodes)
+            ? row.permCodes
+            : row.permCode
+              ? [row.permCode]
+              : undefined,
         pathPrefix: row.pathPrefix ?? undefined,
         apiPathPrefixes: row.apiPathPrefixes ?? undefined,
         trustLevel: row.trustLevel ?? DEFAULT_TRUST_LEVEL,
@@ -256,6 +264,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             menuTitle: e.menuTitle || e.name,
             menuIcon: e.menuIcon,
             permCode: e.permCode,
+            permCodes: e.permCodes,
             embedUrl: e.embedUrl,
         });
 
@@ -356,6 +365,11 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         await this.assertGroupingValid(key, parentKey ?? undefined);
         const existing = await this.repo.findOne({ where: { key } });
         const trustLevel = entry.trustLevel ?? existing?.trustLevel ?? DEFAULT_TRUST_LEVEL;
+        const permCodes = entry.permCodes !== undefined
+            ? entry.permCodes
+            : entry.permCode !== undefined
+              ? [entry.permCode]
+              : existing?.permCodes ?? null;
         const fields = {
             name: entry.name,
             baseUrl: entry.baseUrl,
@@ -367,7 +381,8 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             embedUrl: entry.embedUrl ?? null,
             menuTitle: entry.menuTitle ?? null,
             menuIcon: entry.menuIcon ?? null,
-            permCode: entry.permCode ?? null,
+            permCode: entry.permCode ?? permCodes?.[0] ?? null,
+            permCodes,
             // 非 zone 条目前缀强制置空,否则残留值会一直占着唯一索引
             pathPrefix: entry.entryType === "zone" ? entry.pathPrefix! : null,
             apiPathPrefixes: entry.apiPathPrefixes?.length ? entry.apiPathPrefixes : null,
@@ -481,6 +496,15 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         }
         if (entry.permCode && !validatePermissionCode(entry.permCode)) {
             throw new BadRequestException("permCode 需为具体三段权限码(namespace:resource:action)");
+        }
+        if (entry.permCodes !== undefined) {
+            if (!Array.isArray(entry.permCodes) || entry.permCodes.length === 0) {
+                throw new BadRequestException("permCodes 需为至少包含一个具体权限码的数组");
+            }
+            const invalid = entry.permCodes.filter((code) => !validatePermissionCode(code));
+            if (invalid.length) {
+                throw new BadRequestException(`permCodes 包含非法权限码: ${invalid.join(", ")}`);
+            }
         }
     }
 

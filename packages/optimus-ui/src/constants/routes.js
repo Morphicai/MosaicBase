@@ -74,8 +74,6 @@ export const COMPONENT_MAP = {
   // pages/system/views/PartnerDataManagement 三处组件文件仍保留在磁盘上未删,
   // 是有意留到迁移收尾统一清理(openspec/changes/extract-partner-service
   // 的第 6 组),不是遗漏
-  // 商品管理组件
-  ProductManagement: React.lazy(() => import('../pages/product')), // 商品管理页面
   // 动态表单组件
   FormManagement: React.lazy(() => import('../pages/form')), // 表单管理
   DataCollectionManagement: React.lazy(() => import('../pages/data-collection')), // 数据集合
@@ -897,7 +895,9 @@ export async function getDynamicServiceMenus() {
       return {
         id: `svc_${e.key}`,
         name: e.menuTitle || e.key,
-        requires: [e.permCode || 'platform:service:read'],
+        requires: (e.permCodes && e.permCodes.length)
+          ? e.permCodes
+          : [e.permCode || 'platform:service:read'],
         type: MENU_TYPES.MENU,
         ...(e.embedUrl ? { path: `/embed/${e.key}` } : {}),
         icon: e.menuIcon && Icons[e.menuIcon] ? e.menuIcon : 'AppstoreOutlined',

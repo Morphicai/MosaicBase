@@ -8,7 +8,7 @@ import { CreateOrderWithAuthDto } from "../dto/create-order.dto";
 @Injectable()
 export class MultiRegionRoleValidator implements IProductValidator {
     getProductId(): string {
-        return "MULTI_REGION_CREATE_ROLE";
+        return "CHARACTER_ALL_SERVER";
     }
 
     validate(dto: CreateOrderWithAuthDto): ValidationResult {

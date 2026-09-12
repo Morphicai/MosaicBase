@@ -51,6 +51,10 @@ export class ServiceRegistryEntity {
     @Column({ name: "perm_code", length: 50, nullable: true })
     permCode: string | null;
 
+    /** 顶层应用入口可由多个内部模块权限任一命中；permCode 保留兼容单入口服务。 */
+    @Column({ name: "perm_codes", type: "json", nullable: true })
+    permCodes: string[] | null;
+
     /** zone 专用 URL 前缀(页面路由)。DB 唯一索引兜底(MySQL 下多个 NULL 不冲突,非 zone 条目留空) */
     @Index({ unique: true })
     @Column({ name: "path_prefix", length: 50, nullable: true })

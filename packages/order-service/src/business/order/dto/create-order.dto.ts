@@ -11,7 +11,8 @@ export class CreateOrderWithAuthDto {
     @IsNotEmpty()
     productId: string;
 
-    @ApiProperty({ description: "订单金额", example: 100.0 })
+    @ApiPropertyOptional({ description: "展示金额（服务端不信任，可省略）", example: 100.0 })
+    @IsOptional()
     @IsNumber()
     @Min(0)
     amount: number;
@@ -66,4 +67,7 @@ export class CreateOrderResponseDto {
 
     @ApiProperty({ description: "创建时间" })
     createdAt: string;
+
+    @ApiPropertyOptional({ description: "支付供应商代码" })
+    payType?: string;
 }

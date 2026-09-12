@@ -21,6 +21,9 @@ export class OrderPaymentStatusDto {
     @ApiProperty({ description: "产品ID" })
     productId: string;
 
+    @ApiPropertyOptional({ description: "下单时商品快照" })
+    productSnapshot?: Record<string, any>;
+
     @ApiPropertyOptional({ description: "支付时间" })
     payTime?: Date;
 

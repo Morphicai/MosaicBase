@@ -34,11 +34,11 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 
 ---
 
-## 二、当前坐标（2026-09-12）
+## 二、当前坐标（2026-09-13）
 
 当前集成基线：`feature-perm-button-rollout-20260907`。权限、manifest 与营销域独立服务
-均已完成并合并；订单域已完成双跑、动态分流与原代码切除；支付 provider 抽象与订单
-事件留痕已完成 Mock 闭环，真实支付渠道接入仍需单独的供应商变更。
+均已完成并合并；订单域已完成双跑、动态分流与原代码切除；商品目录到购买的 Mock
+闭环已完成，真实支付渠道接入仍需单独的供应商变更。
 
 > 2026-09-05 补推了积压的 28 个提交。在那之前 ①⑤⑥②③ 都只存在于本机，
 > `sdk-usage` 这条 CI 因为不在远端而完全没生效——**写好不等于生效**，
@@ -46,24 +46,25 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 
 | 维度 | 状态 |
 |---|---|
-| 已归档变更 | 24 个（`openspec/changes/archive/`） |
+| 已归档变更 | 25 个（`openspec/changes/archive/`） |
 | 规格基线 | 31 个能力（`openspec/specs/`） |
 | 活跃变更 | 3 个 |
-| 独立业务服务 | 2 / 3 已完成；order-service 已独立运行并切除主服务代码，最终验收进行中 |
-| 主线进度 | 阶段一 ✅ · 阶段二 ✅ · 阶段三 ✅ · 阶段四 ✅ · 阶段五营销域 ✅、订单域 17/23 |
+| 独立业务服务 | 2 / 3 已完成；order-service 已独立运行并切除主服务代码，商品购买闭环已完成 |
+| 主线进度 | 阶段一 ✅ · 阶段二 ✅ · 阶段三 ✅ · 阶段四 ✅ · 阶段五营销域 ✅、订单域购买闭环 ✅ |
 | CI | 2 条检查（`sdk-usage` / `perm-codes`），PR #6 均已通过 |
 | SDK 消费方 | **2 个**——partner-service、marketing-service 均已使用 `@optimus/server-sdk` 与 `@optimus/platform-client`；平台级裸 HTTP 客户端已清除 |
 | grants 生效点 | **2 个**（⑦ 的两个路由）——信任模型从「可配置但未生效」变成「真的在拦」，⑧⑨ 已有可复制的样板 |
 | 权限模型 | 三段码、统一判定、授权的授权、按钮级权限、具体授权落库均已完成。营销域迁移后旧 `platform:activity/appointment/reward-claim` 授权已直接改到 `marketing-service` namespace；`permission-model-gaps` 21/21 ✅ |
 | 子应用自声明 | manifest 协议 v1、拉取、解析、指纹、归属校验、落库、历史、裁决入口、真实授权验证、version 校验、registry 降级与最终护栏均已完成；`partner-service`、`demo-activity`、`zone-activity` 均有声明。`subapp-manifest-registration` ✅ 已归档 |
 
-已归档的最新支付变更：`payment-provider-abstraction`。Mock provider、provider registry、订单域不可变事件留痕与数据库迁移均已完成；真实支付渠道接入另行排期。
+已归档的最新支付变更：`payment-provider-abstraction`。Mock provider、provider registry、订单域不可变事件留痕与数据库迁移均已完成；本轮 `product-catalog-purchase-loop` 又补齐商品维护、服务端定价、商品快照和幂等履约；真实支付渠道接入另行排期。
 
 活跃变更的性质要分清，混在一起看就会迷路：
 
 | 变更 | 进度 | 性质 |
 |---|---|---|
 | `extract-order-service` | 17/23（2 项部分完成） | 主线 · 阶段五 · 原代码切除完成，剩真实支付回调专项 |
+| `product-catalog-purchase-loop` | ✅ 已完成并归档 | 主线 · 商品目录→下单→Mock支付→履约闭环 |
 | `platform-closed-loop` | 21/22 | **收口欠账**，差真实 AI key 验收，见 §七 |
 | `micro-frontend` | 16/19 | **有意挂起**，触发条件未到，见 §七 |
 
@@ -71,7 +72,7 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 > 能提供平台与子应用的动作集合，开发库一次性展开也已执行并通过可达性基线。
 > 权限数据闭环已完成：动作目录、授权界面、seed、开发库和真实登录验证均已对齐。
 > 权限模型与 manifest 扩展基础均已收口并归档。第一个真正业务子应用
-> `extract-marketing-service` 已完成实现、真实验证、合并与归档，当前 `extract-order-service` 已完成前置、骨架、manifest、管理台、服务目录接入、动态分流与原代码切除；`payment-provider-abstraction` 已完成 Mock 支付与订单事件留痕闭环，剩真实支付渠道接入与最终真实多进程闭环。
+> `extract-marketing-service` 已完成实现、真实验证、合并与归档，当前 `extract-order-service` 已完成前置、骨架、manifest、管理台、服务目录接入、动态分流与原代码切除；`product-catalog-purchase-loop` 已补齐一方商品到购买的 Mock 闭环。下一步不是继续堆支付逻辑，而是单独立项接入真实 provider，随后再用订单事件和受控 adapter 支撑营销活动及二方/三方扩展。
 
 ---
 
@@ -96,6 +97,10 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
                     ▼
         阶段五 ⑧ extract-marketing ──► ⑨ extract-order
                （均依赖 ③⑤⑥；⑨ 建议晚于 ⑧）
+                              │
+                              ▼
+        ⑩ product-catalog-purchase-loop ✅
+           商品目录 → 下单 → Mock 支付 → 幂等履约
 ```
 
 **为什么是这个顺序**（每次想抄近路时回来读一遍）：
@@ -190,6 +195,20 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 > ⑧ 实施前要读代码确认：`ActivityService` 现有方法是否覆盖 reward-claim-record 那处
 > 原生 JOIN 所需的全部字段。**不要在设计阶段猜**。
 
+### ⑩ 商品到购买闭环
+
+`product-catalog-purchase-loop` 已完成并归档。一方 order-service 当前具备：
+
+- 数据库商品目录、后台创建/编辑/上下架，`productCode` 不可变；
+- C 端只读取 active 商品，订单金额由服务端目录决定，并保存商品快照；
+- 统一 `/pay` 支付入口和 Mock provider；
+- 不可变订单事件、唯一履约记录、幂等履约和失败重试；
+- order-service 内部订单/商品模块按权限分别显示，入口权限支持 OR 语义。
+
+本阶段的边界：Mock provider 只用于 development，内置履约 handler 明确是 demo，不代表
+真实游戏权益已经发放；真实微信/支付宝/聚合支付、库存/退款/优惠券、营销活动和二方/三方
+远程履约另开 OpenSpec。具体接口和已验证场景见 `docs/ORDER_PURCHASE_LOOP.md`。
+
 ---
 
 ## 五、贯穿全程的不变量
@@ -248,6 +267,18 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 > `trustLevel` 分流即可（一方直连、三方经反代）。
 
 ---
+
+### 商品闭环之后的执行顺序
+
+1. **真实支付 provider 与对账**：继续复用 `PaymentProviderRegistry` 和订单事件，单独接入
+   微信/支付宝或聚合渠道；必须补齐验签、支付查询、退款边界和对账留痕，不能把 Mock
+   直接替换成真实渠道。
+2. **营销/预约活动**：以订单事件和受控同步 adapter 为入口，活动服务不能直接写订单库；
+   发放积分/奖励必须由平台积分引擎按业务规则和幂等键决定，活动方只提交受控能力调用。
+3. **二方接入**：先实现平台内受控的远程履约 adapter，使用独立服务身份、最小 grants、
+   事件订阅和 `orderNo` 幂等键，二方服务不共享订单数据库。
+4. **三方接入暂缓**：启动时只接收源代码，由平台审计、构建、密钥注入和部署；默认禁止
+   直连核心数据库，不能把成品 URL 或数据库凭据交给合作方。
 
 ## 七、不在主线上的两笔账
 

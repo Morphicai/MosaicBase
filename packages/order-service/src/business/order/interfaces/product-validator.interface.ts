@@ -20,6 +20,9 @@ export interface IProductValidator {
      */
     getProductId(): string;
 
+    /** 一个校验器可以服务多个商品代码，例如不同价格的同一履约服务。 */
+    getProductIds?(): string[];
+
     /**
      * 验证订单参数
      * @param dto 创建订单请求

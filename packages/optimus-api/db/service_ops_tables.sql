@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS `op_sys_service_registry` (
   `menu_title` varchar(100) DEFAULT NULL,
   `menu_icon` varchar(50) DEFAULT NULL,
   `perm_code` varchar(50) DEFAULT NULL,
+  `perm_codes` json DEFAULT NULL COMMENT '应用入口可见权限码数组,任一命中即可',
   `path_prefix` varchar(50) DEFAULT NULL COMMENT 'zone 专用 URL 前缀,全域唯一',
   `api_path_prefixes` json DEFAULT NULL COMMENT 'C 端 API 代理路由前缀(可多个),唯一性应用层校验',
   `trust_level` varchar(20) NOT NULL DEFAULT 'first-party' COMMENT '代码提供方可信程度:first-party/second-party/third-party。非业务重要性分级',
@@ -105,16 +106,16 @@ SET @first_party_grants = JSON_ARRAY(
   'cache:read', 'cache:write'
 );
 INSERT IGNORE INTO `op_sys_service_registry`
-  (`key`, `name`, `base_url`, `health_path`, `metrics_path`, `tools_path`, `enabled`, `entry_type`, `embed_url`, `menu_title`, `menu_icon`, `perm_code`, `path_prefix`, `api_path_prefixes`, `trust_level`, `grants`, `sort_order`) VALUES
-  ('optimus-api',     '平台服务(optimus-api)',     'http://localhost:8084/api', '/health',   '/metrics-lite', '/system/agent/tools', 1, 'none',  NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 0),
-  ('partner-service', '合伙人服务(partner-service)', 'http://localhost:8089',     '/health',   '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8089/admin/', '合伙人服务', 'TeamOutlined', 'partner-service:partner:read', NULL, JSON_ARRAY('/biz/partner', '/biz/points', '/external-task'), 'first-party', @first_party_grants, 0),
-  ('marketing-service', '营销服务(marketing-service)', 'http://localhost:8090', '/health', '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8090/admin/', '营销服务', 'NotificationOutlined', 'marketing-service:activity:read', NULL, JSON_ARRAY('/biz/activity', '/biz/appointment', '/biz/reward-claim-record'), 'first-party', @first_party_grants, 60),
-  ('order-service',     '订单服务(order-service)',       'http://localhost:8091', '/health', '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8091/admin/', '订单管理', 'ShoppingCartOutlined', 'order-service:order:read', NULL, JSON_ARRAY('/biz/order'), 'first-party', @first_party_grants, 70),
-  ('agent-service',   '智能体服务(agent-service)',   'http://localhost:8087',     '/health',   '/metrics-lite', NULL, 1, 'none',  NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 10),
-  ('optimus-ui',      '管理基座(optimus-ui)',      'http://localhost:8082',     '/',         NULL, NULL, 1, 'none',  NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 20),
-  ('optimus-next',    'C端官网(optimus-next)',     'http://localhost:8086',     '/',         NULL, NULL, 1, 'none',  NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 30),
-  ('demo-activity',   '演示活动(外部团队)',         'http://localhost:5190',     '/',         NULL, NULL, 1, 'embed', 'http://localhost:5190', '演示活动', 'AppstoreAddOutlined', 'demo-activity:app:read', NULL, NULL, 'first-party', @first_party_grants, 40),
-  ('zone-activity',   '活动中心(zone)',            'http://localhost:8088',     '/activity', NULL, NULL, 1, 'zone',  NULL, NULL, NULL, NULL, '/activity', NULL, 'first-party', @first_party_grants, 50);
+  (`key`, `name`, `base_url`, `health_path`, `metrics_path`, `tools_path`, `enabled`, `entry_type`, `embed_url`, `menu_title`, `menu_icon`, `perm_code`, `perm_codes`, `path_prefix`, `api_path_prefixes`, `trust_level`, `grants`, `sort_order`) VALUES
+  ('optimus-api', '平台服务(optimus-api)', 'http://localhost:8084/api', '/health', '/metrics-lite', '/system/agent/tools', 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 0),
+  ('partner-service', '合伙人服务(partner-service)', 'http://localhost:8089', '/health', '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8089/admin/', '合伙人服务', 'TeamOutlined', 'partner-service:partner:read', JSON_ARRAY('partner-service:partner:read'), NULL, JSON_ARRAY('/biz/partner', '/biz/points', '/external-task'), 'first-party', @first_party_grants, 0),
+  ('marketing-service', '营销服务(marketing-service)', 'http://localhost:8090', '/health', '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8090/admin/', '营销服务', 'NotificationOutlined', 'marketing-service:activity:read', JSON_ARRAY('marketing-service:activity:read'), NULL, JSON_ARRAY('/biz/activity', '/biz/appointment', '/biz/reward-claim-record'), 'first-party', @first_party_grants, 60),
+  ('order-service', '订单服务(order-service)', 'http://localhost:8091', '/health', '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8091/admin/', '订单管理', 'ShoppingCartOutlined', 'order-service:order:read', JSON_ARRAY('order-service:order:read', 'order-service:product:read'), NULL, JSON_ARRAY('/biz/order'), 'first-party', @first_party_grants, 70),
+  ('agent-service', '智能体服务(agent-service)', 'http://localhost:8087', '/health', '/metrics-lite', NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 10),
+  ('optimus-ui', '管理基座(optimus-ui)', 'http://localhost:8082', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 20),
+  ('optimus-next', 'C端官网(optimus-next)', 'http://localhost:8086', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 30),
+  ('demo-activity', '演示活动(外部团队)', 'http://localhost:5190', '/', NULL, NULL, 1, 'embed', 'http://localhost:5190', '演示活动', 'AppstoreAddOutlined', 'demo-activity:app:read', JSON_ARRAY('demo-activity:app:read'), NULL, NULL, 'first-party', @first_party_grants, 40),
+  ('zone-activity', '活动中心(zone)', 'http://localhost:8088', '/activity', NULL, NULL, 1, 'zone', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 50);
 COMMIT;
 
 -- DatabaseBackup 权限码:备份接口曾全员 @AllowNoPerm 裸奔(任何登录账号可下载整库备份),

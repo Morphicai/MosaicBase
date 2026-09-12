@@ -1,8 +1,8 @@
 {
   "counts": {
-    "total": 273,
-    "admin": 157,
-    "codes": 38
+    "total": 276,
+    "admin": 162,
+    "codes": 41
   },
   "endpoints": [
     {
@@ -554,6 +554,26 @@
       "code": "order-service:order:read"
     },
     {
+      "endpoint": "order-service GET /admin/products",
+      "code": "order-service:product:read"
+    },
+    {
+      "endpoint": "order-service PATCH /admin/products/:id/status",
+      "code": "order-service:product:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/order/:orderNo/fulfillment/retry",
+      "code": "order-service:order:write"
+    },
+    {
+      "endpoint": "order-service POST /admin/products",
+      "code": "order-service:product:write"
+    },
+    {
+      "endpoint": "order-service PUT /admin/products/:id",
+      "code": "order-service:product:write"
+    },
+    {
       "endpoint": "partner-service GET /admin/external-task/statistics",
       "code": "partner-service:external-task:read"
     },
@@ -773,6 +793,11 @@
       "order-service GET /admin/order/:orderNo",
       "order-service GET /admin/order/list",
       "order-service GET /admin/order/stats",
+      "order-service GET /admin/products",
+      "order-service PATCH /admin/products/:id/status",
+      "order-service POST /admin/order/:orderNo/fulfillment/retry",
+      "order-service POST /admin/products",
+      "order-service PUT /admin/products/:id",
       "partner-service GET /admin/external-task/statistics",
       "partner-service GET /admin/external-task/submissions",
       "partner-service GET /admin/external-task/submissions/:id",
@@ -1014,6 +1039,7 @@
       "order-service GET /biz/order/verify",
       "order-service POST /biz/order/:orderNo/confirm",
       "order-service POST /biz/order/:orderNo/mock-payment",
+      "order-service POST /biz/order/:orderNo/pay",
       "order-service POST /biz/order/create-with-auth",
       "partner-service GET /biz/partner/channels",
       "partner-service GET /biz/partner/channels/:channelId/statistics",

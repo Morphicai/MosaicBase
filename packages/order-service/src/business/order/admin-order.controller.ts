@@ -1,4 +1,4 @@
-import { Controller, Get, Query, HttpCode, Param } from "@nestjs/common";
+import { Controller, Get, Query, HttpCode, Param, Post } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiQuery, ApiParam, ApiBearerAuth } from "@nestjs/swagger";
 import { AdminOrderService } from "./admin-order.service";
 import { AdminQueryOrderDto } from "./dto/admin-query-order.dto";
@@ -44,5 +44,13 @@ export class AdminOrderController {
     @ApiParam({ name: "orderNo", description: "订单号" })
     async getOrderDetail(@Param("orderNo") orderNo: string): Promise<ResultData> {
         return this.adminOrderService.getOrderDetail(orderNo);
+    }
+
+    @Post(":orderNo/fulfillment/retry")
+    @HttpCode(200)
+    @ApiOperation({ summary: "重试订单履约" })
+    @ApiParam({ name: "orderNo", description: "订单号" })
+    async retryFulfillment(@Param("orderNo") orderNo: string): Promise<ResultData> {
+        return this.adminOrderService.retryFulfillment(orderNo);
     }
 }

@@ -35,6 +35,12 @@ const body = (params: PaymentCallbackRequest) => Buffer.from(JSON.stringify(para
 
 // 保留原测试文件名，避免丢失已有回调验签覆盖；实现已迁移到 MockPaymentProvider。
 describe("MockPaymentProvider.verifyCallback", () => {
+    it("creates a pending payment credential; confirmation is a separate step", async () => {
+        const credential = await makeProvider().createPayment({ orderNo: "order-test-1" } as any);
+        expect(credential.status).toBe("pending");
+        expect(credential.providerCode).toBe("mock");
+    });
+
     it("accepts a fresh valid signed callback", async () => {
         const params = base();
         params.sign = sign(params);

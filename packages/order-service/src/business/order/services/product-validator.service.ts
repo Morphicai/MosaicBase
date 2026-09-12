@@ -33,12 +33,14 @@ export class ProductValidatorService implements OnModuleInit {
      * @param validator 验证器实例
      */
     private registerValidator(validator: IProductValidator): void {
-        const productId = validator.getProductId();
-        if (this.validators.has(productId)) {
-            this.logger.warn(`商品参数验证器已存在，将被覆盖: ${productId}`);
-        }
-        this.validators.set(productId, validator);
-        this.logger.debug(`注册商品参数验证器: ${productId} -> ${validator.constructor.name}`);
+        const productIds = validator.getProductIds ? validator.getProductIds() : [validator.getProductId()];
+        productIds.forEach((productId) => {
+            if (this.validators.has(productId)) {
+                throw new Error(`商品参数验证器已存在，将被覆盖: ${productId}`);
+            }
+            this.validators.set(productId, validator);
+            this.logger.debug(`注册商品参数验证器: ${productId} -> ${validator.constructor.name}`);
+        });
     }
 
     /**

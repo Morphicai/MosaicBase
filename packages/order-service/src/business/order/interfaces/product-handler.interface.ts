@@ -10,17 +10,21 @@ export interface ProductHandlerResult {
     message: string;
     /** 处理数据（可选） */
     data?: any;
+    /** 当前 handler 是否只是本地演示实现，避免把日志成功误认为真实权益已发放。 */
+    demo?: boolean;
 }
 
 /**
- * 商品处理器接口
- * 每个商品类型都需要实现此接口
+ * 商品履约处理器接口。
+ * 商品代码是运营侧稳定标识，履约实现通过 key 绑定，允许多个商品复用同一实现。
  */
-export interface IProductHandler {
+export interface IProductFulfillmentHandler {
+    /** 演示 handler 不代表真实外部权益已经发放。未声明时按 live 处理。 */
+    readonly executionMode?: "demo" | "live";
     /**
-     * 获取处理器支持的产品ID
+     * 获取履约实现的稳定 key
      */
-    getProductId(): string;
+    getFulfillmentKey(): string;
 
     /**
      * 处理订单支付成功后的逻辑
@@ -36,3 +40,6 @@ export interface IProductHandler {
      */
     validate(order: OrderEntity): Promise<boolean>;
 }
+
+/** 兼容已有文件名，运行时不再按 productId 注册。 */
+export type IProductHandler = IProductFulfillmentHandler;

@@ -47,7 +47,8 @@ export class MockPaymentProvider implements IPaymentProvider {
         }
         return {
             providerCode: this.getProviderCode(),
-            status: "paid",
+            // 发起支付只创建支付会话；订单必须等待回调/Mock 确认后才能变为 paid。
+            status: "pending",
             providerOrderNo: `MOCK_CP_${Date.now()}`,
             expiresAt: new Date(Date.now() + 5 * 60 * 1000),
         };

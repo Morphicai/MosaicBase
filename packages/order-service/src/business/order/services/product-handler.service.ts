@@ -1,6 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
-import { ModuleRef } from "@nestjs/core";
-import { IProductHandler, ProductHandlerResult } from "../interfaces/product-handler.interface";
+import { IProductFulfillmentHandler, ProductHandlerResult } from "../interfaces/product-handler.interface";
 import { OrderEntity } from "../entities/order.entity";
 import { MultiRegionRoleHandler } from "../handlers/multi-region-role-handler";
 import { CreateGuildHandler } from "../handlers/create-guild-handler";
@@ -13,12 +12,11 @@ import { CreateGuildHandler } from "../handlers/create-guild-handler";
  * 负责管理和调度所有商品处理器
  */
 @Injectable()
-export class ProductHandlerService implements OnModuleInit {
-    private readonly logger = new Logger(ProductHandlerService.name);
-    private readonly handlers = new Map<string, IProductHandler>();
+export class ProductFulfillmentRegistry implements OnModuleInit {
+    private readonly logger = new Logger(ProductFulfillmentRegistry.name);
+    private readonly handlers = new Map<string, IProductFulfillmentHandler>();
 
     constructor(
-        private readonly moduleRef: ModuleRef,
         private readonly multiRegionRoleHandler: MultiRegionRoleHandler,
         private readonly createGuildHandler: CreateGuildHandler, // private readonly characterAllServerHandler: CharacterAllServerHandler, // 游戏特定功能，已移除 // private readonly guildSingleServerHandler: GuildSingleServerHandler, // 游戏特定功能，已移除 // private readonly guildAllServerHandler: GuildAllServerHandler, // 游戏特定功能，已移除
     ) {}
@@ -26,7 +24,7 @@ export class ProductHandlerService implements OnModuleInit {
     /**
      * 模块初始化时注册所有处理器
      */
-    async onModuleInit() {
+    onModuleInit(): void {
         this.registerHandler(this.multiRegionRoleHandler);
         this.registerHandler(this.createGuildHandler);
         // this.registerHandler(this.characterAllServerHandler); // 游戏特定功能，已移除
@@ -40,13 +38,13 @@ export class ProductHandlerService implements OnModuleInit {
      * 注册商品处理器
      * @param handler 处理器实例
      */
-    private registerHandler(handler: IProductHandler): void {
-        const productId = handler.getProductId();
-        if (this.handlers.has(productId)) {
-            this.logger.warn(`商品处理器已存在，将被覆盖: ${productId}`);
+    private registerHandler(handler: IProductFulfillmentHandler): void {
+        const fulfillmentKey = handler.getFulfillmentKey();
+        if (this.handlers.has(fulfillmentKey)) {
+            throw new Error(`履约处理器 key 重复: ${fulfillmentKey}`);
         }
-        this.handlers.set(productId, handler);
-        this.logger.debug(`注册商品处理器: ${productId} -> ${handler.constructor.name}`);
+        this.handlers.set(fulfillmentKey, handler);
+        this.logger.debug(`注册履约处理器: ${fulfillmentKey} -> ${handler.constructor.name}`);
     }
 
     /**
@@ -54,14 +52,15 @@ export class ProductHandlerService implements OnModuleInit {
      * @param order 订单实体
      * @returns 处理结果
      */
-    async handleOrder(order: OrderEntity): Promise<ProductHandlerResult> {
-        const handler = this.handlers.get(order.productId);
+    async handleOrder(order: OrderEntity, fulfillmentKey?: string): Promise<ProductHandlerResult> {
+        const key = fulfillmentKey || this.resolveFulfillmentKey(order);
+        const handler = this.handlers.get(key);
 
         if (!handler) {
-            this.logger.warn(`未找到商品处理器: productId=${order.productId}`);
+            this.logger.warn(`未找到履约处理器: fulfillmentKey=${key}, productId=${order.productId}`);
             return {
                 success: false,
-                message: `未找到商品处理器: ${order.productId}`,
+                message: `未找到履约处理器: ${key}`,
             };
         }
 
@@ -103,8 +102,8 @@ export class ProductHandlerService implements OnModuleInit {
      * 获取所有已注册的处理器
      * @returns 处理器映射
      */
-    getHandlers(): Map<string, IProductHandler> {
-        return this.handlers;
+    getHandlers(): Map<string, IProductFulfillmentHandler> {
+        return new Map(this.handlers);
     }
 
     /**
@@ -112,7 +111,24 @@ export class ProductHandlerService implements OnModuleInit {
      * @param productId 产品ID
      * @returns 是否支持
      */
-    hasHandler(productId: string): boolean {
-        return this.handlers.has(productId);
+    hasHandler(fulfillmentKey: string): boolean {
+        return this.handlers.has(fulfillmentKey);
+    }
+
+    resolveFulfillmentKey(order: OrderEntity): string {
+        return order.productSnapshot?.fulfillmentKey || LEGACY_FULFILLMENT_KEYS[order.productId] || order.productId;
+    }
+
+    getHandler(fulfillmentKey: string): IProductFulfillmentHandler | undefined {
+        return this.handlers.get(fulfillmentKey);
     }
 }
+
+const LEGACY_FULFILLMENT_KEYS: Record<string, string> = {
+    CHARACTER_ALL_SERVER: "multi-region-create-role",
+    GUILD_SINGLE_SERVER: "create-guild",
+    GUILD_ALL_SERVER: "create-guild",
+};
+
+/** 旧订单没有 productSnapshot 时的只读迁移映射。新订单始终使用快照 key。 */
+export { ProductFulfillmentRegistry as ProductHandlerService };

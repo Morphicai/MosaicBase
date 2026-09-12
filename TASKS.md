@@ -278,16 +278,23 @@ Broker/Catalog 模式）——现在没有第二个真实的"外部团队想接�
 属于过度设计；触发条件与信任边界分析记在
 `docs/INFRASTRUCTURE_ABSTRACTION.md` §十三。
 
-## 历史流水（2026-09-12）：权限、manifest 与营销子应用均已闭环，订单服务已完成双跑与切流前收口
+## 历史流水（2026-09-13）：权限、manifest、营销子应用与一方商品购买闭环均已完成
 
 `subapp-manifest-registration` 与 `permission-model-gaps` 均已完成并归档。
-`extract-marketing-service` 已完成 24/24、合并并归档；生产拓扑 5.3 也已完成本地真实验收；订单服务已完成骨架、manifest、管理台、服务目录接入、动态分流与主服务代码删除；支付 provider 抽象与订单域事件留痕已完成 Mock 闭环，真实支付渠道接入仍是后续变更。
+`extract-marketing-service` 已完成 24/24、合并并归档；生产拓扑 5.3 也已完成本地真实验收；订单服务已完成骨架、manifest、管理台、服务目录接入、动态分流与主服务代码删除。当前又完成 `product-catalog-purchase-loop`：商品目录、后台维护、服务端定价、订单商品快照、Mock 支付、不可变订单事件、幂等履约和失败重试均已落地并通过真实开发环境验证；真实支付渠道、营销活动和二方/三方远程履约仍另开变更。
+
+- **商品→购买闭环已完成**：`op_biz_product` 是运行时商品事实源；C 端只能购买 active 商品，服务端价格覆盖客户端展示金额；支付确认后按 `fulfillmentKey` 执行履约，履约记录与事件可追踪。当前内置 handler 明确为 demo，不代表真实游戏权益已经发放，详见 [`docs/ORDER_PURCHASE_LOOP.md`](docs/ORDER_PURCHASE_LOOP.md)。
 「子应用声明自己有什么能力」从设计变成一条真在跑的链路：
 
 - **支付基础设施已建立**：`PaymentProviderRegistry` 支持按 `providerCode` 分发，
   Mock 是第一个 provider；订单系统通过 `OrderEventService` 记录创建、支付、回调、
   重复通知、免费支付和确认收货，数据库事件表是不可禁用的事实来源。当前尚未接入
   微信、支付宝或聚合支付渠道。
+
+- **一方商品目录已建立**：商品后台接口为 `/admin/products`，同一 order-service embed
+  内部按权限切换订单/商品模块；`productCode` 不可修改、商品只能下架；商品代码与价格
+  不再由前端或 TypeScript 常量决定。`POST /biz/order/:orderNo/pay` 返回统一支付凭证，
+  开发环境通过 `/mock-payment` 完成确认；履约按 handler key 幂等执行。
 
 - **协议 v1 全链路**：固定路径 `/.well-known/optimus-manifest` → 解析（版本分支 /
   平台裁决字段忽略并留痕 / 归属校验）→ 指纹判等 → 落库 + 修订历史 → 面板展示。

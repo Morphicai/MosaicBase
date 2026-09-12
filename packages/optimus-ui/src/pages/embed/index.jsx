@@ -21,7 +21,7 @@ const findEntry = (nodes, key) => {
 /**
  * 服务目录动态入口的宿主页:/embed/:serviceKey。
  * 菜单项由目录生成(见 routes.js getDynamicServiceMenus),这里按 key 取
- * embedUrl 渲染。进页前再校验一次 permCode——菜单过滤挡不住直敲 URL 的人;
+ * embedUrl 渲染。进页前再校验一次入口权限——菜单过滤挡不住直敲 URL 的人;
  * 当然这层也只是体验,真正的门在子应用自己的后端(introspect+hasPerm)。
  */
 const EmbedApp = () => {
@@ -40,7 +40,8 @@ const EmbedApp = () => {
         // 纯分组的父节点没有 embedUrl,直敲它的 URL 没有页面可加载
         if (!entry.embedUrl) { setState('missing'); return; }
         const codes = perms || [];
-        if (entry.permCode && !codes.includes('*') && !codes.includes(entry.permCode)) {
+        const requiredCodes = entry.permCodes?.length ? entry.permCodes : (entry.permCode ? [entry.permCode] : []);
+        if (requiredCodes.length && !codes.includes('*') && !requiredCodes.some((code) => codes.includes(code))) {
           setState('denied');
           return;
         }
