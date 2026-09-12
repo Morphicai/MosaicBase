@@ -294,7 +294,7 @@ pnpm perm:audit                  # 库里的授权 / 等价超管 / 另两套机
 <tr><td>开发库当前状态</td><td>73 条具体动作码，0 条通配；管理员 40 / 运营 33 / 普通用户 0</td></tr>
 <tr><td>命名空间</td><td>platform 51 行 / partner-service 10 行 / marketing-service 8 行 / order-service 2 行 / demo-activity 2 行</td></tr>
 <tr><td>等价超管</td><td><b>0 个在用非超管账号</b>；软删测试账号已从高权角色移出</td></tr>
-<tr><td>脏数据</td><td>当前复核：无通配、无孤儿授权、无重复授权、无孤儿成员关系</td></tr>
+<tr><td>脏数据</td><td><b>seed 无脏数据；开发库仍保留旧 <code>platform:order:read</code>，待订单切流确认后执行清理脚本</b></td></tr>
 </tbody>
 </table>
 
