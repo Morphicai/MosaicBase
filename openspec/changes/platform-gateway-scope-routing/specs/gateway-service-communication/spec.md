@@ -14,7 +14,7 @@
 
 ### Requirement: 服务身份绑定调用方
 
-Internal Plane SHALL 能识别调用服务，并校验目标服务是否允许该调用。Service Token SHALL 只能代表签发服务自身，不能因为调用方传入任意 serviceKey 或持有共享主密钥而冒充其它服务。
+Internal Plane SHALL 能识别调用服务，并校验目标服务是否允许该调用。Service Token SHALL 只能代表签发服务自身，不能因为调用方传入任意 serviceKey 或持有共享主密钥而冒充其它服务。`@ServiceAuth` 只完成身份认证，业务写入或敏感读取还 SHALL 需要 `@RequireGrant` 或等价的目标调用方策略。
 
 #### Scenario: 合法服务调用
 - **WHEN** marketing-service 使用自身 service identity 调用被允许的 points-service 路由
@@ -23,6 +23,10 @@ Internal Plane SHALL 能识别调用服务，并校验目标服务是否允许�
 #### Scenario: 冒充其它服务
 - **WHEN** marketing-service 尝试构造 sub=order-service 的 service token
 - **THEN** 自省、Gateway 或目标服务 SHALL 拒绝该身份
+
+#### Scenario: 合法身份但没有目标能力
+- **WHEN** 一个已登记的服务持有合法 service token，但没有目标 Internal 路由所需 grant
+- **THEN** 目标服务 SHALL 返回 403，不得因为 token 有效就允许业务写入
 
 ### Requirement: 用户身份和服务身份不混用
 

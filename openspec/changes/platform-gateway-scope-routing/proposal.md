@@ -5,10 +5,10 @@
 ## What Changes
 
 - 在 `optimus-api` 内增加统一 Gateway 模块，先以同一进程承载平台 API 和 Gateway，未来可独立拆进程。
-- 平台为服务/应用分配唯一 `scope`，Gateway 按 scope 通配转发，不要求平台逐条维护业务路由。
-- 子应用继续通过 Controller 与现有认证/权限装饰器声明本地路由；路由类型由代码语义自动识别。
+- 平台为业务域分配唯一 `scope`，并按 Public 页面、Public API、Admin、Internal Plane 绑定目标应用；Gateway 按 scope 通配转发，不要求平台逐条维护业务路由。
+- 子应用继续通过 Controller 与现有认证/权限装饰器声明本地路由；v1 统一使用带参数的 `@AllowAnonymous("external"|"internal")` 表达两类匿名语义。
 - 区分 external anonymous、internal anonymous、client、admin、service 五种访问模式。
-- Manifest 改为自动生成的应用能力摘要，不手工列出全部业务路由；权限目录由代码声明派生。
+- Manifest 改为自动生成的应用能力摘要，不手工列出全部业务路由；权限目录由代码声明派生，Gateway 不依赖完整路由清单。
 - 所有 Admin、Public、Internal 流量统一经过 Gateway，业务服务端口不再作为公网入口。
 - 服务间调用经过 Internal Plane 和统一 Service Client；不允许业务服务直连其它服务或平台数据库。
 - 统一注入 requestId/traceId，规范 Gateway 访问日志、安全审计、业务事件和错误响应。

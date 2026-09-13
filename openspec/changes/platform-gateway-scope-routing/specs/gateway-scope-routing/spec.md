@@ -2,14 +2,14 @@
 
 ### Requirement: 服务 scope 由平台分配
 
-平台 SHALL 为每个已登记的服务或应用分配全局唯一的 `scope`，Gateway SHALL 使用 `serviceKey -> scope -> target` 绑定路由请求。子应用 SHALL NOT 自己修改 scope 或占用其它服务的 scope。
+平台 SHALL 为每个业务域分配全局唯一的 `scope`，并按 `plane + scope` 绑定目标应用；v1 中每个 `plane + scope` SHALL 只有一个 target。Gateway SHALL 使用 `scope + plane -> target` 绑定路由请求。子应用 SHALL NOT 自己修改 scope 或占用其它业务域的 scope。
 
 #### Scenario: 新服务按 scope 接入
 - **WHEN** 平台登记 `order-service` 并分配 scope `order`
 - **THEN** Gateway SHALL 能够把 `/api/order/*`、`/admin/order/*` 和 `/internal/order/*` 转发到该服务，并去掉入口前缀后保留本地路径
 
-#### Scenario: scope 冲突被拒绝
-- **WHEN** 两个服务尝试绑定相同 scope
+#### Scenario: 同一入口的 scope 冲突被拒绝
+- **WHEN** 两个 target 尝试绑定相同的 `plane + scope`
 - **THEN** 平台 SHALL 拒绝第二个绑定，不得让同一个入口随机命中不同服务
 
 ### Requirement: Gateway 按 scope 通配转发
@@ -32,13 +32,17 @@ Gateway SHALL 提供 Admin、Public、Internal 三个逻辑入口；同一 scope
 - **WHEN** order-service 本地存在 `/create-order`
 - **THEN** Gateway SHALL 支持 `/admin/order/create-order` 和 `/internal/order/create-order` 分别转发到该本地路径
 
+#### Scenario: Zone 页面使用同一个 scope
+- **WHEN** marketing-zone 和 marketing-service 共同属于 scope `marketing`，且本地页面/API 存在 `/invite`
+- **THEN** Gateway SHALL 把 `/marketing/invite` 转发到 marketing-zone 的 `/invite`，并把 `/api/marketing/*` 转发到 marketing-service 的对应本地 API 路径
+
 #### Scenario: 业务服务端口不可作为公网入口
 - **WHEN** 外部请求直接访问业务服务监听端口
 - **THEN** 部署网络 SHALL 拒绝该请求；公网访问只能通过 Gateway
 
 ### Requirement: 匿名访问按来源区分
 
-系统 SHALL 区分 External Anonymous 与 Internal Anonymous。External Anonymous 可以从 Public Plane 访问；Internal Anonymous 只能从 Internal Plane 访问，且不要求最终用户身份但仍需要内部网络、Gateway 身份或等价的传输保护。
+系统 SHALL 区分 External Anonymous 与 Internal Anonymous。External Anonymous 可以从 Public Plane 访问；Internal Anonymous 只能从 Internal Plane 访问，且不要求最终用户身份但仍需要内部网络、Gateway 身份或等价的传输保护。Gateway SHALL 向上游注入不可由客户端伪造的 `plane` 和 `audience` context，目标服务 SHALL 校验该 context。
 
 #### Scenario: 外部匿名接口
 - **WHEN** 路由声明 External Anonymous
@@ -51,3 +55,19 @@ Gateway SHALL 提供 Admin、Public、Internal 三个逻辑入口；同一 scope
 #### Scenario: 内部匿名不能代替服务身份
 - **WHEN** 业务服务尝试用 Internal Anonymous 调用积分发放、订单创建或其它业务写接口
 - **THEN** 目标服务 SHALL 拒绝该请求，业务写操作必须使用 Service 身份
+
+#### Scenario: Public Plane 不能调用内部匿名接口
+- **WHEN** 外部请求使用 `/api/{scope}/*` 访问一个只声明 Internal Anonymous 的本地路径
+- **THEN** Gateway 或目标服务 SHALL 拒绝该请求，即使本地路径本身存在
+
+### Requirement: Gateway Context 绑定入口
+
+Gateway SHALL 为转发请求注入经过 Gateway 保护的入口 context，至少包含 `plane`、`scope`、`audience` 和 `requestId`。目标服务 SHALL 只信任 Gateway 生成或签名的 context，不得信任客户端同名 Header。
+
+#### Scenario: 客户端伪造 plane
+- **WHEN** 客户端自行提交 `plane=internal` 或 `audience=other-service`
+- **THEN** Gateway 或目标服务 SHALL 拒绝伪造值，不能把外部请求当成内部请求
+
+#### Scenario: 同一 localPath 的不同入口
+- **WHEN** Admin 和 Service 都需要访问相同的本地 `/create-order`
+- **THEN** 子应用 SHALL 为各入口声明独立的认证语义，目标服务 SHALL 根据可信 context 和对应 Guard 区分请求

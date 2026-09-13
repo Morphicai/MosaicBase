@@ -1,41 +1,33 @@
 ## MODIFIED Requirements
 
-### Requirement: 所有外部和内部业务流量经过统一 Gateway
+### Requirement: C 端网关路由权威来自服务目录
 
-生产环境 SHALL 使用 `optimus-api` 的 Gateway Module 作为 Admin、Public、Internal 三类流量的统一入口。`optimus-next`、Caddy 和业务服务不得各自维护一套绕过 Gateway 的业务转发入口。
+生产环境的 Gateway SHALL 使用平台服务目录中的 `serviceKey -> scope -> target` 绑定决定 `/api/{scope}/*`、`/{scope}/*` 和其它入口的转发目标，不得依赖与服务目录脱节的静态业务路由表。子应用新增本地路由不需要额外的 Gateway 手工配置。
 
-#### Scenario: C 端通过 Public Plane 分流
-- **WHEN** C 端请求 `/api/order/list`
-- **THEN** Gateway SHALL 根据 `scope=order` 将请求转发到 order-service 的本地 `/list` 路由
+#### Scenario: 新增子服务的 API 自动可达
+- **WHEN** 一个新的业务子服务在服务目录登记唯一 scope `order` 并设为 enabled，且自身新增本地 `/list`
+- **THEN** Gateway SHALL 自动把 `/api/order/list` 转发到该服务的 `/list`，不需要平台逐条登记 `/list`
 
-#### Scenario: 管理端通过 Admin Plane 分流
-- **WHEN** 管理端请求 `/admin/order/products`
-- **THEN** Gateway SHALL 将请求转发到 order-service 的本地 `/products` 路由，管理端身份由目标服务继续校验
+#### Scenario: 未知本地路由不错误回落
+- **WHEN** 请求匹配到已启用的 scope，但目标服务没有对应本地路由
+- **THEN** 请求 SHALL 到达目标服务并返回 404，Gateway SHALL NOT 把请求回落到其它业务服务
 
-#### Scenario: 服务间通过 Internal Plane 分流
-- **WHEN** marketing-service 调用 points-service
-- **THEN** 请求 SHALL 经过 Internal Plane，目标服务端口 SHALL NOT 直接暴露给调用方
+#### Scenario: 停用服务后 scope 停止转发
+- **WHEN** 服务目录将服务设为 disabled
+- **THEN** 该服务的 Public、Admin、Internal 和页面 scope 入口 SHALL 停止转发
 
-### Requirement: 已登记服务通过 scope 自动接入
+### Requirement: B 端 embed 管理页在生产环境可被浏览器实际加载
 
-平台 SHALL 只要求登记 `serviceKey`、唯一 `scope`、目标服务和启停状态；新增本地业务路由不需要额外的独立 Gateway 配置。服务停用时，该 scope 的所有入口 SHALL 停止转发。
+B 端 iframe、Wujie 或 native module 的页面和 API SHALL 通过 Admin Plane 的 `/admin/{scope}/*` 入口访问，SHALL NOT 直接使用业务服务源地址。访问控制仍由目标服务的管理端认证和权限码负责。
 
-#### Scenario: 服务自主新增本地路由
-- **WHEN** enabled 服务在自己 scope 内新增 `/list`
-- **THEN** Gateway 无需人工新增一条路由即可转发对应的 scope 请求
+#### Scenario: 管理子应用经 Admin Plane 加载
+- **WHEN** 一个已启用的管理子应用绑定 scope `order`
+- **THEN** 管理基座 SHALL 使用 Admin Plane 地址加载其页面和 API，Gateway SHALL 转发到目标服务的本地路径
 
-#### Scenario: 停用服务
-- **WHEN** 服务目录把 order-service 设为 disabled
-- **THEN** `/api/order/*`、`/admin/order/*` 和 `/internal/order/*` SHALL 不再转发到该服务
+#### Scenario: 无管理权限返回拒绝
+- **WHEN** 用户访问 Admin Plane 的业务路径但没有目标服务所需权限
+- **THEN** 目标服务 SHALL 返回 403；前端菜单隐藏只是体验优化，不能代替服务端权限校验
 
-### Requirement: Zone 和 embed 不直接暴露业务服务
-
-Zone 页面、管理端 embed 和其 API 请求 SHALL 使用 Gateway 的 Public/Admin Plane。业务服务的内部 target 地址只能由 Gateway 或内部平台组件使用。
-
-#### Scenario: Zone 通过统一入口访问
-- **WHEN** 用户访问 `/campaign/invite`
-- **THEN** 请求 SHALL 由 Gateway 转发到对应 Zone/页面服务，浏览器不得直接访问该服务端口
-
-#### Scenario: 管理端 embed 通过 Admin Plane 加载
-- **WHEN** 用户打开某个管理子应用
-- **THEN** iframe/Wujie/native 容器加载的页面和 API SHALL 使用 Admin Plane 的统一入口
+#### Scenario: 业务源地址不暴露给浏览器
+- **WHEN** 管理子应用被加载
+- **THEN** 浏览器响应和前端配置 SHALL NOT 暴露只能由 Gateway 使用的内部 target 地址

@@ -8,9 +8,9 @@
 
 **Goals:**
 
-- 为每个服务/应用分配唯一 `scope`，用 scope 作为 Gateway 的业务路由前缀。
+- 为每个业务域分配唯一 `scope`，按入口 Plane 绑定目标应用，用 scope 作为 Gateway 的业务路由前缀。
 - 子应用只维护本地 Controller 路由和认证/权限装饰器，自动形成外部路由。
-- 统一 Admin、Public、Internal 三个入口，并区分 external anonymous 与 internal anonymous。
+- 统一 Admin、Public、Internal 三个入口，并区分 external anonymous 与 internal anonymous；Public Plane 同时承载 `/{scope}/*` 页面和 `/api/{scope}/*` API。
 - 业务服务端口只允许内部网络访问，浏览器和服务间请求都必须经过 Gateway。
 - 复用现有权限守卫：Gateway 只识别身份类型和路由入口，具体权限与数据范围由目标服务负责。
 - Manifest 自动生成应用能力和权限摘要，不把完整业务路由作为人工维护事实源。
@@ -36,12 +36,14 @@ Module 必须保持无业务依赖：Gateway 只读取 scope/target 配置和请
 
 ### 2. Gateway 使用 scope 通配转发
 
-平台为服务登记唯一 scope，例如：
+平台为业务域登记唯一 scope，并为每个入口 Plane 绑定目标应用，例如：
 
 ```text
 order-service -> order
-marketing-service -> marketing
+marketing-service / marketing-zone -> marketing
 ```
+
+v1 中 scope 全局唯一；每个 `plane + scope` 最多绑定一个 target。一个业务域可以让页面和 API 指向不同应用（例如 `marketing-zone` 与 `marketing-service`），但不引入逐路由 target 配置。未来确有需要时再支持更复杂的多版本路由。
 
 子应用只声明相对路径：
 
@@ -58,11 +60,18 @@ Gateway 生成三类通配入口：
 /internal/order/*  -> order-service/*
 ```
 
+Public 页面使用同一 scope 的无 `/api` 前缀，页面和 API 可以绑定不同 target：
+
+```text
+/marketing/*       -> marketing-zone/*
+/api/marketing/*   -> marketing-service/*
+```
+
 Gateway 不需要知道 `/list` 是否存在；前缀去除后由目标服务自己的 Router 返回 404。路由冲突只按 `plane + scope + method + localPath` 处理，scope 本身必须全局唯一。
 
 ### 3. 路由语义来自现有装饰器
 
-不新增平台路由后台。默认使用现有装饰器判断访问模式：
+不新增平台路由后台。v1 只使用一个带参数的匿名装饰器，避免同时维护两套语法：
 
 | 代码声明 | 访问模式 |
 |---|---|
@@ -84,7 +93,7 @@ Gateway 的实际转发只依赖平台目录中的 `serviceKey -> scope -> targe
 
 External Anonymous 可以从公网进入，只表示没有最终用户身份，仍然必须经过 Public Plane 的限流、输入校验和响应白名单。
 
-Internal Anonymous 不要求用户 token，但只能从 Internal Plane 进入，并要求 Gateway/内网/mTLS 或等价的内部边界。它只用于 health、metrics、manifest、路由发现等基础设施接口；业务操作不得使用 Internal Anonymous，必须使用 Service 身份。
+Internal Anonymous 不要求用户 token，但只能从 Internal Plane 进入，并要求 Gateway/内网/mTLS 或等价的内部边界。Gateway 还必须向上游注入经过签名的 `plane=internal` context，目标服务据此拒绝从 Public Plane 进入的同一路径。它只用于 health、metrics、manifest、路由发现等基础设施接口；业务操作不得使用 Internal Anonymous，必须使用 Service 身份。
 
 ### 6. Gateway 不复制细粒度权限
 
@@ -96,11 +105,13 @@ Admin 权限码、业务数据范围和业务规则仍在目标服务执行。�
 
 服务使用统一 Service Client 按 `target service + route` 调用 Internal Plane，不直接使用其他服务的 host/port。Service Client 负责服务身份、目标 audience、超时、重试、幂等键、trace context 和调用错误。
 
-服务 token 必须只能代表当前调用服务；不能因为持有共享主密钥或传入任意 `serviceKey` 就冒充其他服务。目标服务仍需执行 `@ServiceAuth`/`@RequireGrant`，Gateway 的调用方校验不是唯一防线。
+平台只持有服务身份主密钥；每个业务服务部署时只获得自己的派生密钥和固定 serviceKey。Service Client 的 `getServiceToken()` 不接受任意 serviceKey 参数，token 必须包含并校验 `iss`、`sub`、`aud`、`iat`、`exp` 和 `jti`。目标服务仍需执行 `@ServiceAuth`/`@RequireGrant`，Gateway 的调用方校验不是唯一防线。
+
+`@ServiceAuth` 只证明调用方是一个合法服务；涉及业务写入或敏感读取的 Internal 路由还必须使用 `@RequireGrant` 或等价的目标调用方策略。v1 不为每条路由增加后台配置，调用能力仍由代码声明、服务目录 grants 和目标服务 Guard 共同决定。
 
 ### 8. 统一请求上下文和日志
 
-Gateway 为每次请求生成或透传 `requestId`，并透传 W3C `traceparent`。日志分为 Gateway access log、安全审计、业务事件和 metrics，不记录 token、密码和默认完整请求体。
+Gateway 为每次请求生成或透传 `requestId`，并透传 W3C `traceparent`。v1 要求各服务输出结构化日志到 stdout，并使用统一字段；日志采集、集中存储和告警由部署环境负责，不为此新增平台日志数据库。日志分为 Gateway access log、安全审计、业务事件和 metrics，不记录 token、密码和默认完整请求体。
 
 错误响应统一包含可对外暴露的错误码和 `requestId`；堆栈、上游地址和敏感上下文只进入内部日志。
 

@@ -10,7 +10,7 @@
 
 #### Scenario: 路由语义来自装饰器
 - **WHEN** 路由使用 `@AllowAnonymous("external")`、`@AllowAnonymous("internal")`、`@ClientUserAuth()`、`@PermResource()` 或 `@ServiceAuth()`
-- **THEN** 系统 SHALL 能识别该路由的访问模式，且目标服务 SHALL 继续执行对应 Guard
+- **THEN** 系统 SHALL 能识别该路由的访问模式，且目标服务 SHALL 继续执行对应 Guard；Gateway context 中的 plane SHALL 与声明匹配
 
 ### Requirement: Manifest 不要求列出全部业务路由
 
@@ -39,3 +39,7 @@ Manifest SHALL 作为自动生成的应用能力摘要，不得要求开发者�
 #### Scenario: 子应用跨 scope
 - **WHEN** 子应用声明超出自身 scope 或平台保留前缀的路径
 - **THEN** 构建/启动检查 SHALL 拒绝该声明
+
+#### Scenario: 同一 localPath 的多入口声明
+- **WHEN** `/create-order` 同时需要 Admin 和 Service 两种调用方式
+- **THEN** 子应用 SHALL 为两种入口提供独立的认证语义或显式的多模式声明，单独的 Anonymous 声明不得覆盖其它入口
