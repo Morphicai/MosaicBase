@@ -12,6 +12,7 @@ import React from 'react';
 import * as Icons from '@ant-design/icons';
 import { getMenusFromDocument } from '../apis/document';
 import { serviceOpsApi } from '../apis/serviceOps';
+import { getGrantableCatalog } from '../apis/permission';
 import storage from '../shared/utils/storage';
 import { canAny as permCanAny } from '@optimus/permission';
 
@@ -50,11 +51,6 @@ export const COMPONENT_MAP = {
   // 系统管理组件
   OperationLog: React.lazy(() => import('../pages/operation-log')), // 操作日志页面
   DatabaseBackup: React.lazy(() => import('../pages/database-backup')), // 数据库备份页面
-  // 业务管理组件
-  Appointment: React.lazy(() => import('../pages/appointment')), // 预约记录管理页面
-  // 活动配置中心组件
-  ActivityCenter: React.lazy(() => import('../pages/activity-center')), // 活动管理页面
-  RewardClaimRecord: React.lazy(() => import('../pages/reward-claim-record')), // 奖励发放记录查看页面
   // 订单管理组件
   OrderManagement: React.lazy(() => import('../pages/order')), // 订单管理页面
   // 字典管理组件
@@ -419,44 +415,7 @@ export const SYSTEM_ROUTES = [
       },
     ],
   },
-  // 5. 活动配置中心
-  {
-    id: 'activity_config_center',
-    name: '活动配置中心',
-    type: MENU_TYPES.MENU,
-    icon: 'GiftOutlined',
-    orderNum: 120,
-    parentId: null,
-    description: '活动配置中心，包含活动管理和奖励发放记录查看',
-    children: [
-      {
-        id: 'activity_management',
-        name: '活动管理',
-        requires: ['platform:activity:read'],
-        type: MENU_TYPES.MENU,
-        path: '/biz/activity-center',
-        component: 'ActivityCenter',
-        icon: 'CalendarOutlined',
-        orderNum: 10,
-        parentId: 'activity_config_center',
-        exact: true,
-        description: '活动管理，支持创建、编辑、删除活动',
-      },
-      {
-        id: 'reward_claim_record',
-        name: '奖励发放记录',
-        requires: ['platform:reward-claim:read'],
-        type: MENU_TYPES.MENU,
-        path: '/biz/reward-claim-record',
-        component: 'RewardClaimRecord',
-        icon: 'FileTextOutlined',
-        orderNum: 20,
-        parentId: 'activity_config_center',
-        exact: true,
-        description: '奖励发放记录查看，支持按用户、活动、状态筛选',
-      },
-    ],
-  },
+  // 营销域已迁出为 marketing-service,入口由服务目录 manifest 动态提供。
 
   // 6. 配置中心（动态文档菜单的父级）
   {
@@ -494,19 +453,6 @@ export const SYSTEM_ROUTES = [
         parentId: 'business_data',
         exact: true,
         description: '订单查看和查询管理',
-      },
-      {
-        id: 'appointment',
-        name: '预约管理',
-        requires: ['platform:appointment:read'],
-        type: MENU_TYPES.MENU,
-        path: '/biz/appointment',
-        component: 'Appointment',
-        icon: 'CalendarOutlined',
-        orderNum: 20,
-        parentId: 'business_data',
-        exact: true,
-        description: '预约记录管理，支持查看和导出',
       },
       // 合伙人计划、外部任务审核 两个静态路由已下线,改走 partner-service 的
       // 动态 embed 入口(左侧菜单"合伙人服务"),见 routes.js 顶部说明
@@ -765,49 +711,43 @@ export function getReactRoutes() {
 }
 
 /**
- * 授权界面的数据源:每个可授予的**资源**,以及授权它能进哪些页面。
+ * 授权界面的数据源:每个可授予的**资源**,它的用途,以及授权它能进哪些页面。
  *
  * 单位是资源(`platform:content`)而不是完整的码,因为三段码之后
  * "给不给"和"给到什么程度"是两个问题。界面上一个资源给三档:
  * 不给 / 只读(`ns:res:read`) / 读写(`ns:res:*`)。
  *
- * 为什么不按码平铺:页面的 `requires` 里只会出现 `:read`(进页面看东西
- * 不该要求写权限),照着平铺就只能授出只读码。而角色实际持有的是
- * `platform:content:*`——那些码在清单里一个都找不到,会被整片标成
- * "未对应任何页面"的孤儿,配置的人照着提示取消勾选就把写权限全删了。
+ * **资源清单来自后端**(`GET /role/grantable-catalog`,`subapp-manifest-registration`
+ * 9.1),不再从这个文件里的静态菜单树推导。旧实现只能看见当前管理端菜单
+ * `requires` 里出现过的资源——子应用没有对应管理页的资源(如
+ * `partner-service:cache`,只有一个 POST 接口,没有独立的 optimus-ui 路由)
+ * 永远不会出现在授权界面,只能作为「不认识的孤儿码」原样带走。后端汇总了
+ * `@optimus/platform-permissions` + 各子应用 manifest,资源清单不再受"这个
+ * 命名空间在管理端有没有页面"限制,`purpose` 也一并带来,不用再靠调用方
+ * 手写一份说明(原 `PAGELESS_RESOURCES` 就是那个手写的过渡措施,已删除)。
  *
- * `pages` 由菜单的 `requires` **反查**得出,而不是另外维护一份清单——
- * 两份迟早会漂,而这正是这两期要根除的那类问题。
+ * `pages` 仍由菜单的 `requires` **反查**得出并叠加在后端条目上——这部分
+ * 前端仍是事实源:「这个资源的 :read 码能解锁哪些当前管理端页面」是纯
+ * UI 概念,后端不该知道。为不存在于后端清单的孤儿 requires(理论上不该有,
+ * CI 会拦)兜底新建一条,避免一个畸形码让整份清单出错。
  *
- * 含动态菜单(embed 子应用、文档菜单),所以是 async:旧的授权界面直接读
- * `SYSTEM_ROUTES` 静态常量,子应用的码根本勾不到。
- *
- * 注意它**只覆盖"有页面的资源"**。后端还存在不挂任何页面的码(如
- * `platform:permission:*` 守着 /perm 下的接口),那些得由调用方补——
- * 完整的码字典要等落表,这里不假装自己是事实源。
- *
- * @returns {Promise<Array<{resource: string, pages: string[], dynamic: boolean}>>}
+ * @returns {Promise<Array<{resource: string, purpose: string, actions: string[], pages: string[], dynamic: boolean}>>}
  */
-/**
- * 不挂任何页面、但必须能被授权的资源。
- *
- * 这是上面那句「那些得由调用方补」的落地。它是个**过渡措施**:
- * 真正的解法是后端按权限目录(`@optimus/platform-permissions` + 子应用 manifest)
- * 返回汇总清单,见 `openspec/changes/subapp-manifest-registration` 的 9.1。
- * 那之前,这里少一条就意味着某个资源**在界面上根本配不出来**。
- *
- * `platform:permission` 就是活例子:它是「配权限」这个能力本身,
- * 没有对应页面,于是权限管理员这个角色一度只能靠改库产生。
- */
-const PAGELESS_RESOURCES = [
-  { resource: 'platform:permission', note: '给角色配置权限（无页面，只管接口）' },
-];
-
 export async function getGrantableCodes() {
-  const menus = await getFullMenuConfig();
-  const byCode = new Map();
-  for (const r of PAGELESS_RESOURCES) {
-    byCode.set(r.resource, { resource: r.resource, pages: [], dynamic: false, note: r.note });
+  const [catalog, menus] = await Promise.all([getGrantableCatalog(), getFullMenuConfig()]);
+
+  const byResource = new Map();
+  // `_fromCatalog` 是内部记账,返回前会剥掉——用来区分"这条 dynamic 是后端
+  // 按命名空间算出来的权威值"还是"菜单树临时兜底猜的",两者不能互相覆盖
+  for (const c of catalog) {
+    byResource.set(c.resource, {
+      resource: c.resource,
+      purpose: c.purpose,
+      actions: c.actions,
+      pages: [],
+      dynamic: c.dynamic,
+      _fromCatalog: true,
+    });
   }
 
   const walk = (nodes) => {
@@ -817,41 +757,79 @@ export async function getGrantableCodes() {
         // 免得一个畸形码把整份清单弄空
         const parts = String(code).split(':');
         const resource = parts.length >= 2 ? `${parts[0]}:${parts[1]}` : code;
-        if (!byCode.has(resource)) byCode.set(resource, { resource, pages: [], dynamic: false });
-        const entry = byCode.get(resource);
+        if (!byResource.has(resource)) {
+          // 这条资源不在后端目录里(catalog 拉取失败等异常路径)——
+          // 拿不到它真实的动作集合,只能按历史假设兜底成 read+write。
+          // 这比默认空数组安全:空数组会让 codesForLevel 的"读写"档
+          // 产生不出任何码,一个本该能授权的资源变成不管选哪档都存不下去
+          byResource.set(resource, { resource, actions: ['read', 'write'], pages: [], dynamic: false, _fromCatalog: false });
+        }
+        const entry = byResource.get(resource);
         if (node.path && node.name && !entry.pages.includes(node.name)) {
           entry.pages.push(node.name);
         }
-        if (node.isDynamicMenu) entry.dynamic = true;
+        // 后端按命名空间给出的 dynamic 更准确(子应用=true,platform=false),
+        // 只有这条资源根本不在后端目录里(catalog 拉取失败等异常路径)时,
+        // 才退回旧判据——不能让它覆盖权威值
+        if (node.isDynamicMenu && !entry._fromCatalog) entry.dynamic = true;
       }
       walk(node.children);
     }
   };
   walk(menus);
 
-  return [...byCode.values()].sort((a, b) => a.resource.localeCompare(b.resource));
+  return [...byResource.values()]
+    .map(({ _fromCatalog, ...entry }) => entry)
+    .sort((a, b) => a.resource.localeCompare(b.resource));
 }
 
 /**
  * 授权界面的三档语义。放在这里而不是组件里,是因为读写它的地方不止一处
  * (弹窗渲染、回填、保存、测试),各写一遍必然对不上。
- *
- * 只有 read/write 两个动作,所以"读写"直接授通配 `ns:res:*`——
- * 和种子里的形态一致,将来加了第三个动作也不用回来改数据。
  */
 export const GRANT_LEVELS = { NONE: 'none', READ: 'read', FULL: 'full' };
 
-/** 某资源在这串已持有的码下是哪一档 */
+/**
+ * 某资源在这串已持有的码下是哪一档。
+ *
+ * 不用改就能跨过存储形态的迁移(`ns:res:*` → 具体动作码):`canAny` 走
+ * `@optimus/permission` 的 `matches`,持有 `ns:res:*` 时对 `:write` 的要求
+ * 同样判真。迁移前后这个函数逻辑完全不变。
+ */
 export function grantLevelOf(heldCodes = [], resource) {
   if (canAny(heldCodes, [`${resource}:write`])) return GRANT_LEVELS.FULL;
   if (canAny(heldCodes, [`${resource}:read`])) return GRANT_LEVELS.READ;
   return GRANT_LEVELS.NONE;
 }
 
-/** 一档对应要写进 op_sys_role_menu 的码(NONE 不产生任何码) */
-export function codesForLevel(resource, level) {
-  if (level === GRANT_LEVELS.FULL) return [`${resource}:*`];
-  if (level === GRANT_LEVELS.READ) return [`${resource}:read`];
+/**
+ * 一档对应要写进 op_sys_role_menu 的码(NONE 不产生任何码)。
+ *
+ * **FULL 展开成该资源实际存在的全部动作码,不再是笼统的 `ns:res:*`。**
+ * 通配的问题是含义随时间漂移:明天给这个资源加一个新动作,所有持 `:*` 的角色
+ * 自动获得它,没有人做过这个决定——这正是 `permission-model-gaps` 缺口①
+ * 要根除的东西:库里存量 42 行授权 100% 是通配。
+ *
+ * **READ 只在该资源真的声明了 `read` 动作时才产生码。** 没有 `read` 动作的
+ * 资源(如只有一个 POST 接口的 `partner-service:cache`,或只有 `write` 的
+ * `platform:permission`)选"只读"不产生任何码——不存在的能力没法被"只读"
+ * 授予,这是诚实反映现实,不是遗漏。副作用:这类资源上"只读"与"不给"存下的
+ * 结果相同(都是零码),UI 目前没有为此专门禁用"只读"选项,留作后续再议
+ * (不属于本次改造范围,只是实现时才看清的一个边界情形)。
+ *
+ * 反过来,对纯只读资源(只有 `read` 没有 `write`,如 `platform:activity`),
+ * "读写"档会退化成与"只读"相同的码——这不是 bug,是应有的结果:资源没有
+ * 写动作,"读写"和"只读"就该是同一件事。旧实现选"读写"会存下 `ns:res:*`,
+ * 明天给它加一个 `delete` 动作,所有持 `:*` 的角色悄悄多一项没人批准的权限;
+ * 新实现存的是"此刻实际存在的动作",不会有这种隐藏扩权。
+ *
+ * @param {string} resource
+ * @param {string} level
+ * @param {string[]} actions 该资源实际存在的动作名,来自 `getGrantableCodes()` 的 entry.actions
+ */
+export function codesForLevel(resource, level, actions = []) {
+  if (level === GRANT_LEVELS.FULL) return actions.map((a) => `${resource}:${a}`);
+  if (level === GRANT_LEVELS.READ) return actions.includes('read') ? [`${resource}:read`] : [];
   return [];
 }
 

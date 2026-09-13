@@ -12,6 +12,10 @@
     "outDir": "./dist",
     "baseUrl": "./",
     "incremental": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    // optimus-manifest.json 要在运行时被 manifest 端点原样吐出来。
+    // 用 import 而不是 fs.readFileSync:后者要算相对 dist 的路径,
+    // 而 nest build 不会自动搬非 TS 文件——那种缺失只在生产镜像里才暴露
+    "resolveJsonModule": true
   }
 }

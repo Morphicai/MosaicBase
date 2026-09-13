@@ -313,17 +313,17 @@ CREATE TABLE IF NOT EXISTS `op_sys_role_menu` (
 -- ----------------------------
 BEGIN;
 -- 管理员角色拥有所有权限
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (2, 1, 'platform:permission:*');
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (3, 1, 'platform:user:*');
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (4, 1, 'platform:role:*');
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (5, 1, 'platform:content:*');
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (8, 1, 'platform:document:*');
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (9, 1, 'platform:file:*');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (2, 1, 'platform:permission:write');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (3, 1, 'platform:user:read'), (1005, 1, 'platform:user:write');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (4, 1, 'platform:role:read'), (1006, 1, 'platform:role:write');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (5, 1, 'platform:content:read'), (1007, 1, 'platform:content:write');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (8, 1, 'platform:document:read'), (1008, 1, 'platform:document:write');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (9, 1, 'platform:file:read'), (1009, 1, 'platform:file:write');
 
 -- 运营角色拥有内容管理权限
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (12, 2, 'platform:content:*');
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (15, 2, 'platform:document:*');
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (16, 2, 'platform:file:*');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (12, 2, 'platform:content:read'), (1010, 2, 'platform:content:write');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (15, 2, 'platform:document:read'), (1011, 2, 'platform:document:write');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (16, 2, 'platform:file:read'), (1012, 2, 'platform:file:write');
 
 -- 普通用户只有基础权限
 COMMIT;
@@ -923,10 +923,10 @@ COMMIT;
 -- site-features: 官网首页 Features 卡片的数据源,后台可配,前端失败回退硬编码
 -- ----------------------------
 BEGIN;
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (60, 1, 'platform:dictionary:*'), (61, 2, 'platform:dictionary:*');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (60, 1, 'platform:dictionary:read'), (1013, 1, 'platform:dictionary:write'), (61, 2, 'platform:dictionary:read'), (1014, 2, 'platform:dictionary:write');
 
 -- DemoActivity: 外部子应用嵌入协议的验收示例菜单(platform-base-sdk 迭代,验收后可摘)
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (62, 1, 'demo-activity:app:*'), (63, 2, 'demo-activity:app:*');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (62, 1, 'demo-activity:app:read'), (63, 2, 'demo-activity:app:read');
 
 -- demo-activity-config: 嵌入示例读写的公开集合(public_write,受 form 协议 schema 校验)
 INSERT IGNORE INTO `op_sys_dictionary_collection` (`id`, `name`, `display_name`, `description`, `data_type`, `schema`, `access_type`) VALUES

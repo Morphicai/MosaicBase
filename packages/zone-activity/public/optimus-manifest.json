@@ -1,0 +1,25 @@
+{
+  "$comment": [
+    "zone-activity 的 manifest —— 也是「一个没有管理面的 zone 怎么声明」的范例。",
+    "",
+    "这个 zone 没有任何后台管理页,也没有自己的受权限码保护的接口:活动文案来自",
+    "平台的数据集合(activity-pages,public_read),报名走 /activity/api/signup,",
+    "身份靠 cookie 里的 C 端 token 校验,不经三段码权限门。所以",
+    "permissions 是空对象——这不是漏写,是这个 zone 的权限面确实是空的。",
+    "",
+    "entryType 与 permCode 是自声明字段,写在这里会被平台按 SELF_DECLARED_FIELDS",
+    "记录展示,但实际生效的 entry_type / perm_code 是登记时人工填的那份",
+    "（op_sys_service_registry），manifest 拉取不会回写这两列。",
+    "",
+    "revision 只是给人看的参考值,平台按内容算指纹,不拿它当判据。"
+  ],
+
+  "manifestVersion": 1,
+  "revision": 1,
+
+  "name": "活动中心(zone)",
+
+  "entryType": "zone",
+
+  "permissions": {}
+}

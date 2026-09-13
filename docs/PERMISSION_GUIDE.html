@@ -176,7 +176,7 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
   <div class="card">
     <div class="t"><span class="ico">📎</span>钥匙串 = 角色</div>
     <div class="d">一组钥匙打个包，起个名字。管理员、运营、普通用户就是三个包。</div>
-    <div class="eg">「运营」这串现在有 19 把钥匙，多数是<code>:*</code>（该模块全部动作）</div>
+    <div class="eg">「运营」这串现在有 32 把具体钥匙，例如<code>platform:content:read</code>、<code>platform:content:write</code></div>
   </div>
 </div>
 
@@ -215,7 +215,7 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
   <div class="farr"><i>属于</i>▼</div>
   <div class="fstep hi"><b>角色</b><span>管理员 / 运营 / 普通用户</span></div>
   <div class="farr"><i>包含一组</i>▼</div>
-  <div class="fstep hi"><b>权限码</b><span>platform:content:read<br>platform:order:*　…</span></div>
+  <div class="fstep hi"><b>权限码</b><span>platform:content:read<br>platform:order:read　…</span></div>
   <div class="fnote">一个人可以有多个角色，钥匙会累加（并集）</div>
 </div>
 
@@ -223,8 +223,8 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
 <table>
 <thead><tr><th>角色</th><th>钥匙数</th><th>大致能做什么</th></tr></thead>
 <tbody>
-<tr><td><strong>管理员</strong></td><td>23</td><td>基本全都能进</td></tr>
-<tr><td><strong>运营</strong></td><td>19</td><td>内容、活动、订单、数据；<strong>不能</strong>管用户、角色、权限、表单</td></tr>
+<tr><td><strong>管理员</strong></td><td>39</td><td>基本全都能进</td></tr>
+<tr><td><strong>运营</strong></td><td>32</td><td>内容、活动、订单、数据；<strong>不能</strong>管用户、角色、权限、表单</td></tr>
 <tr><td><strong>普通用户</strong></td><td>0</td><td>只有人人可见的页面（工作台、使用说明、个人中心）</td></tr>
 </tbody>
 </table>
@@ -285,6 +285,14 @@ footer{margin-top:74px;padding-top:22px;border-top:1px solid var(--line);color:v
 <tr><td><span class="s s-plan">子应用</span></td><td>这是外挂的独立业务模块（如合伙人服务），不是主系统自带的</td><td>正常授权即可</td></tr>
 </tbody>
 </table>
+
+<div class="note i">
+  <span class="lbl">子应用权限从哪里来</span>
+  <p>子应用会在自己的 <code>/.well-known/optimus-manifest</code> 中声明页面、资源和动作。
+  平台登记服务后自动拉取，授权界面会把这些资源和平台资源放在同一份清单里。</p>
+  <p>运营不需要填写权限码。只需要按「不给 / 只读 / 读写」选择角色权限；平台会把选择保存为
+  具体动作码。子应用不能自己决定谁能看到，也不能给自己授予平台能力。</p>
+</div>
 
 <h3>有几档是灰的，点不了</h3>
 

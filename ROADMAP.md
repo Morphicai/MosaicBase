@@ -1,7 +1,7 @@
 # ROADMAP — Optimus CMS 中台化路线图
 
 > 导航文档。回答三个问题：**现在在哪 / 下一步做什么 / 做完了怎么算数**。
-> 最后更新：2026-09-05。
+> 最后更新：2026-09-12。
 >
 > 与其它文档的分工：本文件是**全局视图与阶段判据**；`ARCHITECTURE.md` 是**终局架构
 > 与层间依赖规则**；`HANDOFF.md` 是**架构决策的来龙去脉**；`TASKS.md` 是**迭代级流水账**；
@@ -22,7 +22,7 @@ L0 接入层     optimus-ui / optimus-next / zone-activity / embed 宿主
 L1 中台基础能力  optimus-api(收缩后) + agent-service + 六个共享包
               中台团队独占维护,业务团队只消费;不依赖任何人(叶子)
                               ▲
-L2 业务领域服务  partner-service ✅ │ marketing-service ⏳ │ order-service ⏳
+L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-service ⏳
               contact(商业合作域,明确不拆) · 彼此只走 HTTP
 ```
 
@@ -34,9 +34,10 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ⏳ │ order-s
 
 ---
 
-## 二、当前坐标（2026-09-06）
+## 二、当前坐标（2026-09-12）
 
-分支 `main`，与 origin 同步、无进行中代码分支。
+当前集成基线：`feature-perm-button-rollout-20260907`。权限、manifest 与营销域独立服务
+均已完成并合并，下一条主线是订单域拆分。
 
 > 2026-09-05 补推了积压的 28 个提交。在那之前 ①⑤⑥②③ 都只存在于本机，
 > `sdk-usage` 这条 CI 因为不在远端而完全没生效——**写好不等于生效**，
@@ -44,25 +45,31 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ⏳ │ order-s
 
 | 维度 | 状态 |
 |---|---|
-| 已归档变更 | 17 个（`openspec/changes/archive/`） |
-| 规格基线 | 25 个能力（`openspec/specs/`） |
-| 活跃变更 | 5 个 |
-| 独立业务服务 | 1 / 3（partner-service） |
-| 主线进度 | 阶段一 ✅ · 阶段二 ✅ · **阶段三 ✅（②③④）· 阶段四 ✅（⑤⑥⑦，⑤ 差 5.3）· 下一步阶段五 ⑧** |
-| CI | 1 条流水线（`sdk-usage`），已推送并跑绿。**但“能拦下违规”还没在真实 PR 上触发过**——只在本地用临时分支验过两条规则 |
-| SDK 消费方 | **仍是 0 个**——`platform-client` 无任何包声明依赖，partner-service 仍用私有 `optimus-api-client.ts`。⑦ 提供了能力，但迁移存量调用方不在其范围内 |
+| 已归档变更 | 24 个（`openspec/changes/archive/`） |
+| 规格基线 | 31 个能力（`openspec/specs/`） |
+| 活跃变更 | 3 个 |
+| 独立业务服务 | 2 / 3（partner-service、marketing-service；order-service 未开始） |
+| 主线进度 | 阶段一 ✅ · 阶段二 ✅ · 阶段三 ✅ · 阶段四 ✅ · 阶段五营销域 ✅、订单域待开始 |
+| CI | 2 条检查（`sdk-usage` / `perm-codes`），PR #6 均已通过 |
+| SDK 消费方 | **2 个**——partner-service、marketing-service 均已使用 `@optimus/server-sdk` 与 `@optimus/platform-client`；平台级裸 HTTP 客户端已清除 |
 | grants 生效点 | **2 个**（⑦ 的两个路由）——信任模型从「可配置但未生效」变成「真的在拦」，⑧⑨ 已有可复制的样板 |
-| 权限模型 | 第一期 ✅（`@optimus/permission` 判定核心，36 例单测，零运行时依赖）。**尚未接线**——`@Perm` / `filterMenus` / 数据库都没动，交付物暂无消费方，这是有意的。见 §九 |
+| 权限模型 | 三段码、统一判定、授权的授权、按钮级权限、具体授权落库均已完成。营销域迁移后旧 `platform:activity/appointment/reward-claim` 授权已直接改到 `marketing-service` namespace；`permission-model-gaps` 21/21 ✅ |
+| 子应用自声明 | manifest 协议 v1、拉取、解析、指纹、归属校验、落库、历史、裁决入口、真实授权验证、version 校验、registry 降级与最终护栏均已完成；`partner-service`、`demo-activity`、`zone-activity` 均有声明。`subapp-manifest-registration` ✅ 已归档 |
 
 活跃变更的性质要分清，混在一起看就会迷路：
 
 | 变更 | 进度 | 性质 |
 |---|---|---|
-| `platform-gateway-topology` | 18/19 | 主线 · 阶段四（代码已合 main，剩 5.3 全栈 embed 握手） |
-| `extract-marketing-service` | 0/24 | 主线 · 阶段五 |
 | `extract-order-service` | 0/23 | 主线 · 阶段五 |
-| `platform-closed-loop` | 21/22 | **收口欠账**，只差一项真实验收，见 §七 |
+| `platform-closed-loop` | 21/22 | **收口欠账**，差真实 AI key 验收，见 §七 |
 | `micro-frontend` | 16/19 | **有意挂起**，触发条件未到，见 §七 |
+
+> **原先的前置依赖已经解除**：manifest 的 9.1 / 9.2 已完成，后端汇总接口现在
+> 能提供平台与子应用的动作集合，开发库一次性展开也已执行并通过可达性基线。
+> 权限数据闭环已完成：动作目录、授权界面、seed、开发库和真实登录验证均已对齐。
+> 权限模型与 manifest 扩展基础均已收口并归档。第一个真正业务子应用
+> `extract-marketing-service` 已完成实现、真实验证、合并与归档，当前进入
+> `extract-order-service` 的前置盘点阶段。
 
 ---
 
@@ -78,7 +85,7 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ⏳ │ order-s
                     │
                     ▼
         阶段四 拓扑与信任边界
-        ⑤ gateway-topology ✅（差 5.3 全栈 embed 握手）
+        ⑤ gateway-topology ✅（独立 Caddy embed 握手已验收）
         ⑥ trust-model ✅ ◄──── ① service-token ✅
                     │
                     ▼
@@ -125,8 +132,8 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ⏳ │ order-s
 | ④ embed-submenu ✅ | 一个服务在管理端渲染出多个子菜单，权限码分别生效 —— 数据层与映射层已验证（真实库 + 26 例单测）；**侧边栏的浏览器目视确认待人工**（需管理员登录） |
 
 **阶段三整体 DoD**：partner-service 里所有"因为没有平台能力而临时凑合"的写法全部
-被替换（HTTP 直调 optimus-api 的 `client-upload`/`client-shorten` 除外，那两处是有意
-的设计），且 ⑧ 的骨架搭建不再需要新增任何平台能力。
+被替换，`client-upload`/`client-shorten` 与 `auth/introspect` 均走官方 SDK，且 ⑧⑨
+的服务骨架不再需要新增平台能力客户端。
 
 ### 阶段四 · ⑤⑥⑦ 拓扑与信任边界
 
@@ -242,7 +249,7 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ⏳ │ order-s
 
 ## 七、不在主线上的两笔账
 
-**`platform-closed-loop` 21/22 —— 收口欠账，2026-09-05 已收 2/3。**
+**`platform-closed-loop` 21/22 —— 收口欠账，2026-09-12 已收 2/3。**
 ai-writing-assist 的代码全部写完（AiService、`POST /api/ai/assist` + 限频、编辑器入口）。
 3.4 的三条验收里，**无 key 配置提示**与**限频 429** 已在真实环境验过
 （返回明确的缺失变量清单、无堆栈；累计第 7 次调用 429 且不进入模型调用）。
@@ -306,18 +313,22 @@ ComingSoon 文档页、ArticleSDK 双实现合并。
 ## 九、权限模型改造（与主线并行的一条支线）
 
 设计定稿见 **`docs/PERMISSION_MODEL.html`**（现状梳理、四个视角、明确不做的清单）。
-这条线不阻塞 ⑧⑨，但**第三期会把菜单四缺陷一并修掉**，越早做越省。
+这条线的目标是给后续子应用开发提供稳定的声明、授权和判定基础，现已完成并归档。
 
 | 期 | 内容 | 状态 |
 |---|---|---|
-| 一 | `@optimus/permission` 纯核心（`parse`/`matches`/`evaluate`/`definePermissions`/`belongsTo`） | ✅ 2026-09-06 归档 |
-| 二 | 扁平码迁三段式。**范围已在盘点后修正——不是"纯重命名"**，见下方「盘点结果」 | ⏳ 待定范围 |
-| 三 | 码字典表 + 菜单表 + 静态菜单入库 + `PermissionModal` 改读字典 | ⏳ |
-| 四 | 子应用声明 `menusPath` + 自动发现 + 后台候选列表（菜单注册制） | ⏳ |
+| 一 | `@optimus/permission` 核心与 `defineCatalog` | ✅ 已归档 |
+| 二 | 扁平码迁三段式、统一判定、授权约束、按钮级权限 | ✅ 代码与验证完成 |
+| 三 | 原计划的权限码表/菜单表 | ↪ **取消该路径**，改为构建期权限目录 + manifest 汇总 |
+| 四 | 版本化 manifest 拉取、子应用权限汇总、状态展示与裁决 | ✅ 已归档 |
+| 四·一 | 具体授权码落库与初始化数据收口 | ✅ 21/21；seed、开发库、真实登录、新增动作与运行时旁路验证均完成 |
 
 **不做兼容层**（2026-09-06 拍板）：项目尚未上线，没有存量用户依赖这批码；
 双格式解析的维护成本会一直挂着。代价是第二期必须原子完成——但接口已 fail-closed，
 **迁错会立刻 403 而不是静默放行**，错误可见。
+
+> 下面的「第二期开工前盘点」和「第三期」文字保留为历史决策记录；当前状态以本节、
+> `openspec list --json` 和各变更的 `tasks.md` 为准。
 
 ### 第二期开工前的盘点结果（2026-09-06）
 

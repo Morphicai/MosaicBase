@@ -3,7 +3,66 @@
 > 保持精简，定期清理，只留进行中的事。
 > **全局路线图与阶段完成判据见根目录 `ROADMAP.md`**，本文件只记迭代流水。
 
-## 当前状态（2026-09-06）：权限模型一/二/三期落地，余 dev 库迁移待执行
+## 当前状态（2026-09-12）：权限、manifest 与营销子应用均已闭环，开始订单域前置盘点
+
+`subapp-manifest-registration` 与 `permission-model-gaps` 均已完成并归档。
+`extract-marketing-service` 已完成 24/24、合并并归档；生产拓扑 5.3 也已完成本地真实验收；下一步进入 `extract-order-service`，先处理支付回调与死依赖盘点。
+「子应用声明自己有什么能力」从设计变成一条真在跑的链路：
+
+- **协议 v1 全链路**：固定路径 `/.well-known/optimus-manifest` → 解析（版本分支 /
+  平台裁决字段忽略并留痕 / 归属校验）→ 指纹判等 → 落库 + 修订历史 → 面板展示。
+  `partner-service`（3 资源 6 动作）、`marketing-service` 与 `demo-activity`（1 资源 1 动作）都已真实落库
+- **拉取范围收窄到 `entryType ∈ {embed, zone}`**。原先拉全部 enabled 服务，把平台
+  自身也拉了进去，`optimus-api` 恒 `HTTP 404`——`platform` 的目录**有意**在
+  `platform-permissions` 包里，走不到 manifest。**常红的信号等于死信号**：
+  `manifest_error` 长期躺三四条，真正该有声明的子应用坏掉时没人认得出来。
+  收窄的同时必须清僵尸失败态，否则旧错误变成永久红，等于没收
+- **服务状态页单独一张卡片**，与 health 分开：一个服务可以 `/health` 200 得很健康
+  同时 manifest 拿不到，那是「活着但没自声明」不是「挂了」
+
+### 顺带修掉的一处活缺陷
+
+文档审计（逐条拿代码核 `PERMISSION_MODEL.html`）抓到：
+`partner-service/admin-app/src/App.jsx` 用 `perms.includes("PartnerManagement")`
+给整个 embed 管理台设门。那行 2026-08-24 写下时是对的，三段码迁移后该扁平码
+不再被授予，于是**除超管外所有人打开管理台都是 403**。迁移当天没暴露，因为唯一
+在用的账号是 `type=0` 超管，走 `['*']` 绕过了整条判定。
+
+「判定」层本该抓到它，两个盲点让它漏了——**都已修并各植入探针反向验证**：
+
+1. 只扫 `packages/<pkg>/src`，漏掉嵌套的 `admin-app/src`。子应用前端恰恰最该扫：
+   离平台最远、迁移时最容易忘
+2. `includes("*")` 的超管豁免按整行判，一行里两者都有时后半截真正的手写判定被
+   一起放过。`fb8ebc5`「补上三处扫描器看不见的手写判定」漏掉的第四处就是这么漏的
+
+### 权限模型：机制与数据均已闭环
+
+授权界面的新写入逻辑已经按资源动作展开，版本库 seed 与开发库均为 71 条具体动作码
+（管理员 39、运营 32），无通配。scratch 库从零导入、真实登录只读/读写行为、
+模拟新增 `platform:content:delete` 与直接 API 写入通配旁路均已验证，`permission-model-gaps` 21/21 完成。
+目录前置已全部齐（platform 16 资源 / partner-service 3 /
+marketing-service 3 / demo-activity 1）。
+
+原先的排期漏了一个依赖：`codesForLevel` 在**前端**，要展开就得知道每个资源的
+动作集合。现在 `subapp-manifest-registration` 的 **9.1（后端汇总接口）与
+9.2（前端改读它）已经完成**，组 2/3 也已执行；剩下的是 seed、严格检查和最终验证，
+不是汇总接口阻塞。
+
+### 台账勘误
+
+两处我自己写错过的，记下来免得后人照抄：
+
+- 任务 1.2 写「demo-activity 是外部子应用，本仓库没有可读的声明，需要外部协作」
+  ——**错的**。它就在 `examples/demo-activity/`，36 行零依赖静态服务器，
+  加一条路由就够了。同处写的「2 码」也是推断，实际只有 `app:read` 一个动作
+- `PERMISSION_MODEL.html` 曾写按钮铺了「19 个文件 / 50 颗」，那个数字**在写下时
+  就是错的**（回到当时的提交实测是 21/54，不是漂移）。现已改为当场数的命令
+
+---
+
+## 历史流水（2026-09-06）：权限模型一/二/三期落地，余 dev 库迁移待执行
+
+> 这是历史记录，不代表当前状态。当前状态见本文件顶部（2026-09-12）。
 
 积压的 11 个已完成变更全部归档，`openspec/changes/` 从 20 个降到 9 个活跃变更，
 同时建立起 `openspec/specs/` 规格基线（18 个能力）。顺带修掉两处台账失真：
@@ -19,7 +78,7 @@
 `platform-closed-loop` 21/22 差一项真实验收（需完整环境，见 ROADMAP §六）、
 `micro-frontend` 16/19 有意挂起等触发条件。
 
-## 权限模型第三期：三段码迁移（2026-09-06）
+## 历史记录：权限模型第三期三段码迁移（2026-09-06）
 
 一/二期把地基砌好（判定核心 + 菜单声明 `requires`），这期把存量 22 个扁平码
 真正换成 `namespace:resource:action`，并让四处判定跑同一份实现。
@@ -213,8 +272,9 @@ service token 会先被当成无效的管理员 JWT 拒掉,`@RequireGrant` 根�
 (3 处跨域注入 + 6 处裸写 HTTP,其中 2 处只是注释提到路径)。原数字是照着一次
 带自匹配噪声的输出写的——那次运行把脚本自己的规则字面量也算了进去。
 
-**仍然没闭的**:`platform-client` 依旧零消费方(partner-service 还在用私有的
-`optimus-api-client.ts`)。⑦ 提供了能力,迁移存量调用方不在其范围内。
+**后续闭环已补齐**：partner-service 原先的私有 `optimus-api-client.ts` 已迁移到
+`@optimus/server-sdk` 与 `@optimus/platform-client`，真实 C 端与管理端 introspect
+均验证通过，平台 SDK 当前已有 partner-service、marketing-service 两个真实消费方。
 
 ## ③ 平台能力 SDK + 架构约束的 CI 检查（2026-09-05，已归档）
 
@@ -284,7 +344,7 @@ platform-client-sdk 的前置,而 ③ 是 ⑧⑨ 的硬依赖。
 **顺带修一处会持续埋坑的配置**:`jest.unit.config.js` 的 `testMatch` 是显式白名单,
 新模块不加进去测试写了也不会执行——这也是 test/ 目录过期表名长期没被发现的原因。
 
-## ⑤ 生产拓扑改造（2026-09-05，16/19）
+## ⑤ 生产拓扑改造（2026-09-12，19/19）
 
 三条流量路径拆开:C 端经 optimus-next 自托管(不经 Caddy)、管理后台走精简 Caddy、
 embed 各自独立站点。Caddyfile 重写并改用 compose 容器名寻址;新增
@@ -306,9 +366,8 @@ optimus-api 同一路径得 **404**。这组对照证明分流真的生效:若�
 改 lockfile 必须在 Linux 容器里做(macOS 上会丢 45 处 lightningcss 的 libc 平台
 字段,而镜像是 alpine),且 pnpm 会读 packageManager 字段自动降级运行。
 
-剩 5.3(经 Caddy 独立站点完成 embed 握手,需起全栈 compose,当前网络下代价过高)
-与合并收尾。
-
+5.3 已完成：经 Caddy 独立站点访问 partner-service，health/admin 与 postMessage 握手均通过；
+完整生产镜像构建属于发布环境验收，不再作为设计闭环阻塞。
 ## 范围决策：先一方二方，三方暂缓（2026-09-05 拍板）
 
 **当前只做一方/二方场景，三方（外部合作方）后续再启动。** 三方方向已定：

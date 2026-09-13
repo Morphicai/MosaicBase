@@ -61,6 +61,26 @@ export async function checkPermission(permission) {
 }
 
 /**
+ * 授权界面(PermissionModal)的数据源:平台目录 + 各子应用 manifest 汇总,
+ * 取代从静态菜单树推导——子应用没有对应管理页的资源(如 partner-service:cache,
+ * 只有一个 POST 接口)以前进不了授权界面,只能作为「不认识的孤儿码」原样带走。
+ * 门是 platform:permission:write,与保存权限同一个码。
+ * @returns {Promise<Array<{resource: string, purpose: string, actions: string[], dynamic: boolean}>>}
+ */
+export async function getGrantableCatalog() {
+  try {
+    const response = await request({
+      type: "get",
+      url: "/role/grantable-catalog",
+    });
+    return response.data || [];
+  } catch (error) {
+    console.error('获取授权目录失败:', error);
+    return [];
+  }
+}
+
+/**
  * 获取用户菜单权限（兼容性接口）
  * @returns {Promise<Array>} 菜单数据
  */

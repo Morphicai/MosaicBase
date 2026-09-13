@@ -14,7 +14,9 @@
     "start:prod": "cross-env NODE_ENV=production node dist/main.js"
   },
   "dependencies": {
+    "@optimus/platform-client": "workspace:*",
     "@optimus/permission": "workspace:*",
+    "@optimus/server-sdk": "workspace:*",
     "@nestjs/common": "^8.4.7",
     "@nestjs/config": "^1.1.5",
     "@nestjs/core": "^8.4.7",

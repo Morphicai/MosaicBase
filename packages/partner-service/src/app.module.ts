@@ -3,6 +3,7 @@ import { APP_GUARD } from "@nestjs/core";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { TypeOrmModule, TypeOrmModuleOptions } from "@nestjs/typeorm";
 import { HealthController } from "./health.controller";
+import { ManifestController } from "./manifest.controller";
 import { IntrospectAuthGuard } from "./shared/guards/introspect-auth.guard";
 import { PartnerModule } from "./business/partner/partner.module";
 import { PointsEngineModule } from "./business/points-engine/points-engine.module";
@@ -42,7 +43,7 @@ import { ExternalTaskModule } from "./business/external-task/external-task.modul
         PointsEngineModule,
         ExternalTaskModule,
     ],
-    controllers: [HealthController],
+    controllers: [HealthController, ManifestController],
     providers: [{ provide: APP_GUARD, useClass: IntrospectAuthGuard }],
 })
 export class AppModule {}

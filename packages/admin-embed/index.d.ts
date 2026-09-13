@@ -20,3 +20,4 @@ export function init(opts: InitOptions): Promise<EmbedContext>;
 export function requestToken(): Promise<string>;
 export function onTokenRefresh(cb: (token: string) => void): () => void;
 export function getContext(): EmbedContext | null;
+export const supportedProtocolVersions: number[];

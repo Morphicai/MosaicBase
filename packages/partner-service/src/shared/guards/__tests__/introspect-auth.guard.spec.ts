@@ -26,7 +26,7 @@ function mkContext(req: any) {
 }
 
 function mockFetchOnce(json: any) {
-    (global as any).fetch = jest.fn().mockResolvedValue({ json: async () => json });
+    (global as any).fetch = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => json });
 }
 
 describe("IntrospectAuthGuard 管理端(admin)模式", () => {

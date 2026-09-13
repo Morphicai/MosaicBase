@@ -39,14 +39,57 @@ const PKGS = join(ROOT, "packages");
 const AUTH = makeAuthDecoratorClassifier(join(PKGS, "optimus-api/src"));
 const require = createRequire(import.meta.url);
 
-/** 目录所在：命名空间 → { 包, 声明文件 } */
+/**
+ * `permissions.registry.json` 的资源登记。
+ *
+ * 它与权限目录**各管一件事**：登记本管「谁占了哪个 resource」（跨包、覆盖全部
+ * 命名空间、零构建），目录管「这个 resource 有哪些动作」（可被 TS 消费、带
+ * explicit/derived 来源）。
+ *
+ * 但 `purpose` 两边都写了——同一句话存两份、没有交叉校验，于是实测漂了一处：
+ * `platform:permission` 在登记本里是「…(只有 write;/perm 下的自省接口是
+ * @AllowNoPerm)」，在目录里只剩前半句。授权界面向管理员解释资源的唯一来源就是
+ * 这句话，两份不一致时没人说得清哪份对。
+ *
+ * **登记本是 purpose 的事实源**（新资源必须先登记，登记那一刻就要写清用途），
+ * 目录里的那份必须逐字一致。下面 `checkPurpose` 强制这条。
+ */
+const REGISTRY = join(ROOT, "permissions.registry.json");
+
+/**
+ * 目录所在。**两种形态，都是同一份「这个应用有哪些权限」的权威：**
+ *
+ * - `kind: "package"` —— 平台专用。目录要被 TS 消费方 import（optimus-api 的守卫、
+ *   optimus-ui 的菜单），所以是 `defineCatalog` 的产物，需先构建再 `require(dist)`。
+ *
+ * - `kind: "manifest"` —— 子应用。声明写在自己的 manifest JSON 里，因为那份 JSON
+ *   最终要经 HTTP 被平台拉取（协议 v1 的 `/.well-known/optimus-manifest`），源文件
+ *   就该是 JSON。**关键收益是零构建**：CI 上对账不必为了读三个资源名去构建整个
+ *   NestJS 应用外加 Vite admin-app —— `perm-codes.yml` 刻意只装权限这一支。
+ *
+ * 加一个子服务 = 这里加一条 + 它自己写一份 manifest。别为每个子服务新建一个
+ * 「xxx-permissions」包：那是平台的例外（实现横跨两包），不是通用做法。
+ */
 const CATALOGS = [
     {
         namespace: "platform",
+        kind: "package",
         pkg: "platform-permissions",
         dist: join(PKGS, "platform-permissions/dist/index.js"),
         source: join(PKGS, "platform-permissions/src/index.ts"),
         exportName: "PLATFORM",
+    },
+    {
+        namespace: "partner-service",
+        kind: "manifest",
+        pkg: "partner-service",
+        source: join(PKGS, "partner-service/src/optimus-manifest.json"),
+    },
+    {
+        namespace: "marketing-service",
+        kind: "manifest",
+        pkg: "marketing-service",
+        source: join(PKGS, "marketing-service/src/optimus-manifest.json"),
     },
 ];
 
@@ -157,7 +200,38 @@ function resolveSource(sources) {
 
 // ── 对账 ──────────────────────────────────────────────────────────
 
+/** manifest 的 `permissions` → 统一的目录形态 `{ res: { purpose, actions: { act: source } } }` */
+function catalogFromManifest(c) {
+    let doc;
+    try {
+        doc = JSON.parse(readFileSync(c.source, "utf8"));
+    } catch (e) {
+        console.error(`读不到 ${relative(ROOT, c.source)}：${e.message}`);
+        process.exit(2);
+    }
+    const out = {};
+    for (const [res, entry] of Object.entries(doc.permissions ?? {})) {
+        if (typeof entry?.purpose !== "string" || entry.purpose.trim() === "") {
+            console.error(`${relative(ROOT, c.source)} 的 ${res} 缺 purpose——授权界面向管理员解释这个资源的唯一来源就是它`);
+            process.exit(2);
+        }
+        const actions = {};
+        for (const [act, meta] of Object.entries(entry.actions ?? {})) {
+            const src = meta?.source;
+            if (src !== "explicit" && src !== "derived") {
+                console.error(`${relative(ROOT, c.source)} 的 ${res}.${act} 的 source 需为 "explicit" 或 "derived"，收到 ${JSON.stringify(src)}`);
+                process.exit(2);
+            }
+            actions[act] = src;
+        }
+        out[res] = { purpose: entry.purpose, actions };
+    }
+    return out;
+}
+
 function loadCatalog(c) {
+    if (c.kind === "manifest") return catalogFromManifest(c);
+
     if (!existsSync(c.dist)) {
         console.error(`${c.pkg} 没有构建产物，先跑 pnpm --filter @optimus/${c.pkg} build`);
         process.exit(2);
@@ -280,6 +354,40 @@ if (mode !== "--check" && mode !== "--write") {
     process.exit(2);
 }
 
+/**
+ * 登记本与目录的 purpose 逐字比对。
+ *
+ * 只报「两边都有但不一致」。「登记本有、目录没有」由 reconcile 的
+ * 缺声明/多声明覆盖，不在这里重复报。
+ */
+function checkPurpose(c) {
+    const rows = [];
+    let reg;
+    try {
+        reg = JSON.parse(readFileSync(REGISTRY, "utf8"));
+    } catch (e) {
+        console.error(`读不到 ${relative(ROOT, REGISTRY)}：${e.message}`);
+        process.exit(2);
+    }
+    const catalog = loadCatalog(c);
+    for (const entry of reg.resources ?? []) {
+        const [ns, res] = String(entry.resource).split(":");
+        if (ns !== c.namespace) continue;
+        const inCatalog = catalog[res];
+        if (!inCatalog) continue;
+        if (inCatalog.purpose !== entry.purpose) {
+            rows.push({
+                what: entry.resource,
+                detail:
+                    `登记本与目录的 purpose 不一致。登记本是事实源，把目录改成与它逐字相同：\n` +
+                    `      登记本：${entry.purpose}\n` +
+                    `      目录  ：${inCatalog.purpose}`,
+            });
+        }
+    }
+    return rows;
+}
+
 const scanned = scanCode();
 let fatal = 0;
 let changed = false;
@@ -303,7 +411,9 @@ for (const c of CATALOGS) {
     report(`【缺声明】代码里要求了但目录没有 — ${c.namespace}`, missing);
     report(`【多声明】目录里有但没有端点要求 — ${c.namespace}`, stale);
     report(`【来源不符】explicit / derived 标错 — ${c.namespace}`, drifted);
-    fatal += missing.length + stale.length + drifted.length;
+    const purposeDrift = checkPurpose(c);
+    report(`【用途不一致】登记本与目录两处写了同一句话 — ${c.namespace}`, purposeDrift);
+    fatal += missing.length + stale.length + drifted.length + purposeDrift.length;
 
     if (dormant.length) {
         console.log(`\n休眠资源（${dormant.length}，不算问题）：`);

@@ -31,4 +31,4 @@ CREATE TABLE IF NOT EXISTS `op_sys_form_entry` (
 -- id 用 31 是为了与 dev 现存行对齐:本表只有 PRIMARY KEY(id),没有
 -- UNIQUE(role_id, permission_code),换个 id 会让 INSERT IGNORE 在 dev 上插出重复行。
 INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES
-  (31, 1, 'platform:form:*');
+  (31, 1, 'platform:form:read'), (1002, 1, 'platform:form:write');

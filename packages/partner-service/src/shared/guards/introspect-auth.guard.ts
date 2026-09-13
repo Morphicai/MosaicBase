@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, 
 import { Reflector } from "@nestjs/core";
 import { ConfigService } from "@nestjs/config";
 import { Request } from "express";
+import { IntrospectResult, OptimusServerSdk } from "@optimus/server-sdk";
 import {
     ALLOW_ANONYMOUS_KEY,
     ALLOW_NO_PERM_KEY,
@@ -15,26 +16,25 @@ import { matches } from "@optimus/permission";
 // 与 optimus-api 的 UserType.SUPER_ADMIN 取值对齐(introspect 透传的就是这个数字)
 const SUPER_ADMIN_TYPE = 0;
 
-interface IntrospectResult {
-    active: boolean;
-    user?: { id?: string; username?: string; nickname?: string; email?: string; account?: string; fullName?: string; type?: number };
-    perms?: string[];
-}
-
 /**
  * partner-service 的全局鉴权守卫。UnifiedAuthGuard 依赖 optimus-api 本地的
  * UserService/AuthService/ClientUserService(直接查库拿 JWT payload、查 perms)——
  * 这些依赖搬不出来,搬了等于把整个用户体系也复制一份,数据双写风险巨大。
- * 这里换成一次 HTTP 调用:token 换身份的活交给 optimus-api 的 /auth/introspect,
+ * 这里通过 @optimus/server-sdk 调平台 introspect：token 换身份的活交给 optimus-api，
  * fail-closed 的判定逻辑(没声明权限语义就拒绝)在本地复刻,和主服务保持同一套心智模型。
  */
 @Injectable()
 export class IntrospectAuthGuard implements CanActivate {
     private readonly logger = new Logger(IntrospectAuthGuard.name);
-    private readonly apiBase: string;
+    private readonly sdk: OptimusServerSdk;
 
     constructor(private readonly reflector: Reflector, private readonly configService: ConfigService) {
-        this.apiBase = (this.configService.get<string>("OPTIMUS_API_URL") || "http://localhost:8084/api").replace(/\/$/, "");
+        this.sdk = new OptimusServerSdk({
+            baseUrl: this.configService.get<string>("OPTIMUS_API_URL") || "http://localhost:8084/api",
+            // 权限撤销需要对下一个请求立即生效，守卫不缓存 introspect 结果。
+            cacheTtlMs: 0,
+            timeoutMs: 5_000,
+        });
     }
 
     async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -62,14 +62,7 @@ export class IntrospectAuthGuard implements CanActivate {
 
     private async introspect(token: string, type: "admin" | "client"): Promise<IntrospectResult> {
         try {
-            const res = await fetch(`${this.apiBase}/auth/introspect`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ token, type }),
-                signal: AbortSignal.timeout(5000),
-            });
-            const json: any = await res.json();
-            return json?.data ?? { active: false };
+            return await this.sdk.introspect(token, type);
         } catch (error) {
             // 主服务不可达时按未认证处理,不能让鉴权失败悄悄放行
             this.logger.warn(`introspect 调用失败: ${(error as Error).message}`);
@@ -104,7 +97,10 @@ export class IntrospectAuthGuard implements CanActivate {
         if (!result.active) {
             throw new UnauthorizedException("Invalid or expired token");
         }
-        const user = { ...result.user, perms: Array.isArray(result.perms) ? result.perms : [] };
+        const user = {
+            ...(result.user ?? {}),
+            perms: Array.isArray(result.perms) ? result.perms : [],
+        } as Record<string, unknown> & { type?: number; perms: string[] };
         (request as any).user = user;
 
         const requireSuperAdmin = this.reflector.getAllAndOverride<boolean>(SUPER_ADMIN_KEY, [

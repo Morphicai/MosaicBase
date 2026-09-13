@@ -27,10 +27,10 @@ UPDATE `op_sys_role_menu` SET `permission_code` = 'platform:backup:*'         WH
 UPDATE `op_sys_role_menu` SET `permission_code` = 'platform:short-link:*'     WHERE `permission_code` = 'ContentShortLink';
 UPDATE `op_sys_role_menu` SET `permission_code` = 'platform:form:*'           WHERE `permission_code` = 'FormManagement';
 UPDATE `op_sys_role_menu` SET `permission_code` = 'platform:order:*'          WHERE `permission_code` = 'OrderManagement';
-UPDATE `op_sys_role_menu` SET `permission_code` = 'platform:appointment:*'    WHERE `permission_code` = 'Appointment';
+UPDATE `op_sys_role_menu` SET `permission_code` = 'marketing-service:appointment:read'    WHERE `permission_code` = 'Appointment';
 UPDATE `op_sys_role_menu` SET `permission_code` = 'platform:contact:*'        WHERE `permission_code` = 'ConfigCenter';
-UPDATE `op_sys_role_menu` SET `permission_code` = 'platform:reward-claim:*'   WHERE `permission_code` = 'RewardClaimRecord';
-UPDATE `op_sys_role_menu` SET `permission_code` = 'platform:activity:*'       WHERE `permission_code` = 'ActivityCenter';
+UPDATE `op_sys_role_menu` SET `permission_code` = 'marketing-service:reward-claim:read'   WHERE `permission_code` = 'RewardClaimRecord';
+UPDATE `op_sys_role_menu` SET `permission_code` = 'marketing-service:activity:read'       WHERE `permission_code` = 'ActivityCenter';
 UPDATE `op_sys_role_menu` SET `permission_code` = 'platform:operation-log:*'  WHERE `permission_code` = 'OperationLog';
 
 -- ── 2. 业务子服务的码（namespace = 服务目录里的 key）────────────────

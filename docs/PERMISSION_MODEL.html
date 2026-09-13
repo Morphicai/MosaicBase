@@ -178,11 +178,15 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
   <h1>权限模型技术文档</h1>
   <div class="sub">Optimus CMS · 面向多方开发的中台权限设计<br>不需要技术背景的说明见 <code>PERMISSION_GUIDE.html</code></div>
   <div class="meta">
-    <span class="pill">2026-09-07</span>
+    <span class="pill">2026-09-12</span>
     <span class="pill on">目标模型已定稿</span>
-    <span class="pill on">一期 核心包 · 已完成</span>
-    <span class="pill on">二期 菜单 requires · 已完成</span>
-    <span class="pill on">三期 三段码迁移 · 已完成</span>
+    <span class="pill on">核心包 · 已完成</span>
+    <span class="pill on">菜单 requires · 已完成</span>
+    <span class="pill on">三段码迁移 · 已完成</span>
+    <span class="pill on">授权的授权约束 · 已完成</span>
+    <span class="pill on">按钮级权限 · 已完成</span>
+    <span class="pill on">子应用 manifest · 已完成</span>
+<span class="pill on">通配授权数据 · 已完成</span>
   </div>
 
   <nav class="toc">
@@ -224,10 +228,10 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
   <p>第 2 节起是每个决定的推导过程与历史，想知道"为什么这么定"再往下看。</p>
 </div>
 
-<h3>状态速览 · <span class="s s-now">2026-09-07 实测</span></h3>
+<h3>状态速览 · <span class="s s-now">2026-09-12 代码与台账复核</span></h3>
 
-<p>下面这一屏是<b>当前真实状态</b>（不是终局）。数字都是跑出来的，不是估的——
-<b>不信就自己跑</b>：</p>
+<p>下面这一屏区分<b>代码基线</b>与<b>数据库状态</b>（不是终局）。端点数字可直接跑命令复核；
+数据库部分会单独标注上次可复核时间，Docker 未启动时不要把历史结果当成当前实例：</p>
 
 <pre><code>node scripts/perm-snapshot.mjs   # 端点与七条通道
 pnpm perm:audit                  # 库里的授权 / 等价超管 / 另两套机制</code></pre>
@@ -249,19 +253,28 @@ pnpm perm:audit                  # 库里的授权 / 等价超管 / 另两套机
 <thead><tr><th>主体</th><th>凭据</th><th>判据</th><th>可达端点</th></tr></thead>
 <tbody>
 <tr><td>超级管理员</td><td>管理端 JWT + <code>type=0</code></td><td><b>码校验之前就放行</b>，持什么码都无关</td><td>全部</td></tr>
-<tr><td><b>角色持码者</b></td><td>管理端 JWT</td><td><b>三段码匹配</b> —— 本文档主体</td><td>管理员 153 / 运营 129 / 普通用户 0</td></tr>
+<tr><td><b>角色持码者</b></td><td>管理端 JWT</td><td><b>三段码匹配</b> —— 本文档主体</td><td>管理员 157 / 运营 132 / 普通用户 0</td></tr>
 <tr><td>C 端用户</td><td><code>clientAccessToken</code></td><td>只验 JWT，<b>不查码</b></td><td>42</td></tr>
 <tr><td>服务身份</td><td>service token</td><td>只认「你是哪个服务」，能力另由 <code>@RequireGrant</code> 定</td><td>2</td></tr>
-<tr><td>匿名</td><td>无</td><td><b>无条件放行</b></td><td><b>57</b></td></tr>
+<tr><td>匿名</td><td>无</td><td><b>无条件放行</b></td><td><b>61</b></td></tr>
 <tr><td>（超管专属端点）</td><td><code>type=0</code></td><td>挂 <code>@RequireSuperAdmin</code>，非超管一律 403</td><td>5</td></tr>
 </tbody>
 </table>
 
-<p>端点合计 <b>259</b> = 153 + 57 + 42 + 2 + 5。扫描器有完备性断言：任何一类没被纳入
+<p>端点合计 <b>267</b> = 157 + 61 + 42 + 2 + 5。扫描器有完备性断言：任何一类没被纳入
 通道就直接抛错，不允许端点掉进一个没人比对的桶里。</p>
 
+<div class="note">
+  <span class="lbl">这些数字会漂，命令不会</span>
+  <p>上表是 <b>2026-09-12</b> 的快照。要拿当下的数，跑
+  <code>node scripts/perm-snapshot.mjs</code>（打印七条通道）与
+  <code>pnpm perm:audit</code>（等价超管组合与另两套授权机制）。
+  引用本文档的数字前先跑一次——匿名那一栏当前为 61，包含营销服务的 manifest、health
+  与公开预约统计端点（见 §12）。</p>
+</div>
+
 <div class="note w">
-  <span class="lbl">「匿名 57」是 review 才数出来的</span>
+  <span class="lbl">「匿名」这一栏是 review 才数出来的</span>
   <p>基线以前只印「普通用户 可访问 0」，读起来像<b>陌生人碰不到东西</b>。那个 0 说的是
   「按权限码可达 0」。实测不带任何 token 就能拿到 200 的包括
   <code>POST /api/auth/introspect</code>、<code>GET /api/public/api-routes</code>、
@@ -276,12 +289,12 @@ pnpm perm:audit                  # 库里的授权 / 等价超管 / 另两套机
 <table>
 <thead><tr><th>项</th><th>实测</th></tr></thead>
 <tbody>
-<tr><td>角色</td><td>3 个：管理员 23 码 / 运营 19 码 / 普通用户 0 码</td></tr>
-<tr><td>授权行</td><td>42 行，23 个不同的码，与登记的 23 个资源<b>精确 1:1</b>（零失效、零闲置）</td></tr>
-<tr><td>码的形态</td><td><b>42 行全是资源级通配 <code>ns:res:*</code></b>，具体三段码 0 条 —— 缺口 ①</td></tr>
-<tr><td>命名空间</td><td>platform 34 / partner-service 6 / demo-activity 2</td></tr>
-<tr><td>等价超管</td><td><b>0</b>（<code>pnpm perm:audit</code>）</td></tr>
-<tr><td>脏数据</td><td>孤儿授权 0 / 重复授权 0 / 孤儿成员关系 0</td></tr>
+<tr><td>角色</td><td>3 个：管理员 39 码 / 运营 32 码 / 普通用户 0 码</td></tr>
+<tr><td>版本库 seed</td><td>71 条具体动作码，0 条资源级通配；scratch 库从零导入结果一致</td></tr>
+<tr><td>开发库当前状态</td><td>71 条具体动作码，0 条通配；管理员 39 / 运营 32 / 普通用户 0</td></tr>
+<tr><td>命名空间</td><td>platform 51 行 / partner-service 10 行 / marketing-service 8 行 / demo-activity 2 行</td></tr>
+<tr><td>等价超管</td><td><b>0 个在用非超管账号</b>；软删测试账号已从高权角色移出</td></tr>
+<tr><td>脏数据</td><td>当前复核：无通配、无孤儿授权、无重复授权、无孤儿成员关系</td></tr>
 </tbody>
 </table>
 
@@ -290,8 +303,8 @@ pnpm perm:audit                  # 库里的授权 / 等价超管 / 另两套机
 <table>
 <thead><tr><th>命令</th><th>管什么</th><th>接 CI</th></tr></thead>
 <tbody>
-<tr><td><code>pnpm check:perm-codes</code></td><td>形态 / 命名空间归属 / 资源登记 / 没有绕过判定包的手写 <code>includes</code></td><td>是</td></tr>
-<tr><td><code>pnpm check:perm-sync</code></td><td>代码要求的动作 ↔ 权限目录逐条一致</td><td>是</td></tr>
+<tr><td><code>pnpm check:perm-codes</code></td><td>形态 / 命名空间归属 / 资源登记 / 没有绕过判定包的手写 <code>includes</code>（含子应用自带前端，如 <code>admin-app/src</code>）</td><td>是</td></tr>
+<tr><td><code>pnpm check:perm-sync</code></td><td>代码要求的动作 ↔ 权限目录逐条一致（缺声明 / 多声明 / 来源不符 / <b>用途不一致</b>）。覆盖平台包与两个业务 manifest：<code>platform</code>、<code>partner-service</code>、<code>marketing-service</code></td><td>是</td></tr>
 <tr><td><code>perm-snapshot.mjs --check</code></td><td><b>七条通道</b>的可达端点集合逐条一致</td><td>是</td></tr>
 <tr><td><code>pnpm perm:audit</code></td><td>等价超管组合 + 另两套授权机制</td><td><b>否</b>（退出码恒 0，见 §16）</td></tr>
 </tbody>
@@ -316,11 +329,11 @@ pnpm perm:audit                  # 库里的授权 / 等价超管 / 另两套机
   <div class="lane">
     <div class="lab">① 声明<i>开发者做<br>每个应用一次</i></div>
     <div class="bd">
-      <div class="node hi"><b>应用声明自己的权限</b><em>definePermissions("platform", { content: ["read","write"], order: ["read"] })</em></div>
+      <div class="node hi"><b>平台声明自己的权限</b><em>defineCatalog("platform", { content: { purpose, actions: { read, write } } }) · 在 packages/platform-permissions</em></div>
       <span class="sep">→</span>
-      <div class="node"><b>子应用同样声明</b><em>definePermissions("partner-service", …) · 注册时把 $all 上报给平台</em></div>
+      <div class="node hi"><b>子应用在自己 manifest 里声明</b><em>optimus-manifest.json 的 permissions 段 · 平台按固定路径拉取</em></div>
       <span class="sep">→</span>
-      <div class="node hi"><b>只能声明自己 namespace 下的</b><em>belongsTo() 强制 · 子应用不能声明 platform:*</em></div>
+      <div class="node hi"><b>只能声明自己 namespace 下的</b><em>belongsTo() 强制 · 子应用不能声明 platform:*，越界则整份不生效</em></div>
     </div>
   </div>
   <div class="lane">
@@ -383,14 +396,14 @@ pnpm perm:audit                  # 库里的授权 / 等价超管 / 另两套机
 
 <pre><code>POST /backups/trigger
    门上要求      platform:backup:write
-   管理员    持 23 码  放行   命中 platform:backup:*
-   运营      持 19 码  放行   命中 platform:backup:*
+   管理员    持 39 码  放行   命中 platform:backup:write
+   运营      持 32 码  放行   命中 platform:backup:write
    普通用户   持  0 码  403
 
 GET /user/list
    门上要求      platform:user:read
-   管理员    持 23 码  放行   命中 platform:user:*
-   运营      持 19 码  403          ← 运营没有用户管理的码
+   管理员    持 39 码  放行   命中 platform:user:read
+   运营      持 32 码  403          ← 运营没有用户管理的码
    普通用户   持  0 码  403</code></pre>
 
 <p>换成一个<strong>只持 <code>read</code> 的角色</strong>，同一批端点：</p>
@@ -411,9 +424,9 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
   <div class="lane">
     <div class="lab">有哪些权限<i>存在性</i></div>
     <div class="bd">
-      <div class="node hi"><b>应用的声明文件</b><em>definePermissions(…) · 在应用自己的代码里，与实现同库同版本</em></div>
+      <div class="node hi"><b>应用的声明文件</b><em>平台是 <code>defineCatalog</code>（packages/platform-permissions），子应用是自己 manifest 的 permissions 段。都在应用自己的代码里，与实现同库同版本</em></div>
       <span class="sep">·</span>
-      <div class="node"><b>它是权威，不是代码的镜像</b><em>工具可以对账并生成 diff，但不自动改它——"新增一个动作"必须是一个有人过目的决定</em></div>
+      <div class="node"><b>它是权威，不是代码的镜像</b><em><code>pnpm check:perm-sync</code> 只对账并生成 diff，不自动改它——"新增一个动作"必须是一个有人过目的决定</em></div>
     </div>
   </div>
   <div class="lane">
@@ -464,7 +477,7 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
   <div class="lane">
     <div class="lab">规则四<i>判定单一实现</i></div>
     <div class="bd">
-      <div class="node hi"><b>不许手写 perms.includes(code)</b><em>持有 platform:content:* 时 includes 恒为 false，症状是除超管外全员静默 403</em></div>
+      <div class="node hi"><b>不许手写 perms.includes(code)</b><em>持有 platform:content:* 时 includes 恒为 false，症状是除超管外全员静默 403。<b>这不是假想</b>——2026-09-07 的文档审计在 partner-service 的 admin-app 里抓到一个正在生效的实例，见图 6「已建成」栏</em></div>
     </div>
   </div>
   <div class="lane">
@@ -566,10 +579,9 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
 
 <div class="arch">
   <div class="lane">
-    <div class="lab">在做<i>三件</i></div>
+    <div class="lab">下一步<i>业务子应用</i></div>
     <div class="bd">
-      <div class="node gap"><b>① 角色授权存的是通配 <code>资源:*</code></b><em>实测库里 <b>42 个码全是通配、具体码 0 个</b>（管理员 23 / 运营 19）。<code>platform:content:*</code> 的含义在判定时才展开，所以"这个角色能做什么"取决于代码里此刻有哪些动作——明天加一个 delete，所有持 <code>:*</code> 的角色自动获得，没人批准过。改成存具体码，界面不变</em></div>
-      <div class="node gap"><b>② 子应用还不能真正"自己声明"</b><em><code>definePermissions</code> 写好了但生产代码零调用；服务目录没有字段接收上报的清单；授权界面的资源列表是从前端静态菜单推的，读不到子应用的码。所以现在子应用的权限是手写进种子 SQL 的</em></div>
+      <div class="node hi"><b>extract-marketing-service</b><em>营销域已迁出为独立服务并归档：SDK、C 端、管理端 embed、旧代码删除与真实闭环均已通过；下一步迁移 order-service。</em></div>
     </div>
   </div>
   <div class="lane">
@@ -588,18 +600,23 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
       <div class="node hi"><b>三段码</b></div>
       <div class="node hi"><b>判定收敛到一个包</b></div>
       <div class="node hi"><b>命名空间归属校验</b></div>
-      <div class="node hi"><b>四层 CI 检查</b><em>形态 / 归属 / 登记 / 判定</em></div>
+      <div class="node hi"><b>六层 CI 检查</b><em>形态 / 存在 / 对位 / 归属 / 登记 / 判定。「存在」与「对位」是铺按钮级时加的：码写得合法但<b>动作根本不存在</b>时，通配匹配会让它今天照样亮着</em></div>
       <div class="node hi"><b>可达性基线</b><em>改动前后每个角色可访问端点必须逐条一致。<b>匿名 / C端 / 服务身份 / 超管专属也各是一条通道</b>——四类都不消费权限码，但一样是"谁能碰到什么"，一起钉住。加一条公开接口现在会让基线变红，那以前是唯一不报警的改动</em></div>
       <div class="node hi"><b>读写分档授权界面</b></div>
+      <div class="node hi"><b>具体授权数据闭环</b><em>角色 seed 与开发库均为 71 条具体动作码、0 条角色通配；角色授权检查已禁止持久化通配。真实只读/读写登录与新增 action 不继承验证已通过</em></div>
       <div class="node hi"><b>授权的授权约束</b><em>见图 5 四层。配权限与改角色已拆成两个能力</em></div>
       <div class="node hi"><b>授权变更审计</b><em>原缺口 ⑥。操作日志记改前改后的码集合</em></div>
       <div class="node hi"><b>等价超管盘点</b><em>pnpm perm:audit</em></div>
+      <div class="node hi"><b>按钮级权限</b><em>原缺口 ⑧。<code>&lt;PermButton code&gt;</code> 铺到 21 个文件 / 54 颗写按钮，判定复用 <code>canAny</code>。<b>这是 UX 层不是安全层</b>——门一直在后端。剩下的是编辑器弹窗内部少数按钮，只能从已置灰的入口打开</em></div>
+      <div class="node hi"><b>手写判定的检查覆盖到子应用前端</b><em>本次审计发现的活缺陷：<code>partner-service/admin-app/src/App.jsx</code> 用<b>三段码迁移后已不存在</b>的扁平码 <code>PartnerManagement</code> 把整个管理台的门焊死，持 <code>partner-service:partner:*</code> 的人打开 embed 页只看到 403，只有超管进得去。「判定」层当时抓不到它，因为有两个盲点：<b>只扫 <code>packages/&lt;pkg&gt;/src</code></b>（漏掉嵌套的 <code>admin-app/src</code>），以及<b>超管豁免是按整行判的</b>（一行里同时有 <code>includes("*")</code> 和 <code>includes("某个码")</code> 时，后半截真正的手写判定被一起放过）。两处已修并各植入探针反向验证过判别力；<code>App.jsx</code> 改用 <code>matches</code>，<code>@optimus/permission</code> 经 <code>file:</code> 依赖进入这个非 workspace 的 Vite 应用</em></div>
+      <div class="node hi"><b>子应用 manifest 注册制</b><em>协议 v1、解析器、平台裁决字段忽略并留痕、归属校验、服务目录 <code>manifest</code> 与历史、固定路径拉取、权限汇总、资源变更提醒、路由裁决、停用保留、embed version 校验与最终护栏均已完成。partner-service、marketing-service、demo-activity、zone-activity 都已真实落库验证。拉取状态与 health 分开展示，拉取失败不清现状。</em></div>
     </div>
   </div>
 </div>
 
 <p>完整的八条缺口评估与优先级理由在 <code>openspec/changes/permission-model-gaps/</code>。
-其中<strong>只有 ① 是会自动扩权的</strong>，其余都只是能力不足，可以等真实需求。</p>
+其中<strong>会自动扩权的通配授权缺口已完成</strong>；剩余动作粒度、数据范围、角色继承等
+属于能力扩展，可等真实需求。</p>
 
 </section>
 
@@ -621,9 +638,9 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
   <span class="s s-now">已实现</span> 的是当前代码的真实状态，
   <span class="s s-plan">目标</span> 的尚未开始，
   <span class="s s-bug">缺陷</span> 的是已验证存在的问题。不要把目标当现状读。</p>
-  <p><b>2026-09-06 起</b>：三段码迁移已落地。第 2 节「现状」记的是<b>迁移前</b>的
-  事实，保留是因为后面的设计推导全部建立在那些事实上；读的时候注意它描述的是历史，
-  不是今天。数据范围仍未开始；按钮级权限已铺到 19 个文件 / 50 颗写按钮（见图 6「已建成」）。</p>
+  <p><b>2026-09-12 起</b>：三段码、manifest、具体授权数据与营销域物理拆分均已完成实现验证。
+  第 2 节仍保留迁移前事实作为设计推导的历史对照，但当前数字以本页快照与
+  <code>perm-snapshot --check</code> 为准。数据范围仍未开始；按钮级权限已铺到 21 个文件 / 54 颗写按钮。</p>
 </div>
 </section>
 
@@ -1107,7 +1124,7 @@ scope（挂在角色上，跟着 introspect 下发），子服务负责<em>翻�
   <span class="lbl">落地状态（2026-09-07）</span>
   <p><strong>已铺开</strong>：<code>&lt;PermButton code="…"&gt;</code>
   （<code>packages/optimus-ui/src/shared/components/PermButton.jsx</code>）
-  用在 19 个文件 / 50 颗写按钮上，判定复用 <code>canAny</code>——与后端守卫同一份匹配实现。
+  用在 21 个文件 / 54 颗写按钮上，判定复用 <code>canAny</code>——与后端守卫同一份匹配实现。
   <strong>新增按钮不要手写 <code>&lt;Button disabled&gt;</code></strong>。</p>
   <p>组件封装的关键不是 tooltip，而是 <b>antd 的 <code>disabled</code> 按钮不触发
   <code>onConfirm</code>、但 Popconfirm 仍接管 hover</b>——于是 tooltip 弹不出来，
@@ -1116,14 +1133,13 @@ scope（挂在角色上，跟着 introspect 下发），子服务负责<em>翻�
   <b>存在</b>（码引用的动作必须在权限目录里）、<b>对位</b>（码必须与所在页面的资源一致，
   拦「接反」）、<b>字面量</b>（<code>&lt;PermButton code&gt;</code> 的数量必须与解析出的
   字面量数量相等——正则不能静默漏）。</p>
-  <p>「存在」这条是必需的，理由不直观：<code>platform:activity:write</code> 三段齐全、
-  命名空间没越界，但目录里活动只有 <code>read</code>。而库里 42 个授权码<b>全是通配</b>，
-  <code>matches('platform:activity:*', 'platform:activity:write')</code> 为真——
-  所以挂在不存在的码上的按钮<b>今天是亮的</b>，等缺口 ① 展开通配后才永久置灰，
-  那时症状离原因隔着一次迁移。</p>
-  <p>本节其余部分仍是设计意图：<code>op_sys_permission</code> 表与
-  <code>definePermissions</code> 上报是缺口 ①②，所以今天按钮判定读的是登录时下发的
-  那份权限码，不是从库里查的按钮清单。</p>
+  <p>「存在」这条是必需的，理由不直观：<code>marketing-service:activity:write</code> 三段齐全、
+  命名空间没越界，但目录里活动只有 <code>read</code>。历史资源级通配会让
+  <code>matches('marketing-service:activity:*', 'marketing-service:activity:write')</code> 为真——
+  所以挂在不存在的码上的按钮可能亮起。现在按钮和授权界面都按动作目录检查；
+  版本库 seed 与开发库现已同步为具体动作码；新增 action 不会被存量角色自动继承。</p>
+  <p>按钮判定读的是<b>登录时下发的那份权限码</b>（<code>globalPermissionManager</code>），
+  不是从库里查的按钮清单——而且不会有那份清单，见下面「按钮不落库」。</p>
 </div>
 
 <div class="note d">
@@ -1134,15 +1150,22 @@ scope（挂在角色上，跟着 introspect 下发），子服务负责<em>翻�
 </div>
 
 <table>
-<thead><tr><th>对象</th><th>存哪</th><th>说明</th></tr></thead>
+<thead><tr><th>对象</th><th>实际存哪</th><th>说明</th></tr></thead>
 <tbody>
-<tr><td>权限码（含 action 级）</td><td><code>op_sys_permission</code></td><td>按钮的码在这里，来自 <code>definePermissions</code> 声明</td></tr>
-<tr><td>菜单节点</td><td><code>op_sys_menu</code></td><td>只有菜单</td></tr>
+<tr><td>权限码（含 action 级）</td><td><b>构建期文件，不落库</b></td><td>资源登记在 <code>permissions.registry.json</code>；动作目录在 <code>packages/platform-permissions</code>（平台）与各子应用 manifest 的 <code>permissions</code> 段</td></tr>
+<tr><td>菜单节点</td><td><b>前端常量 + 服务目录</b></td><td>静态菜单在 <code>routes.js</code> 的 <code>SYSTEM_ROUTES</code>；子应用入口在 <code>op_sys_service_registry</code></td></tr>
 <tr><td>按钮本身</td><td><strong>不落库</strong></td><td>代码里直接判定，是码的消费者而非被管理对象</td></tr>
 </tbody>
 </table>
 
-<p>管理员在角色页勾选 <code>partner:campaign:publish</code>，按钮就出现了 ——
+<div class="note w">
+  <span class="lbl">这里曾计划落表，路径已换</span>
+  <p>原设计是建 <code>op_sys_permission</code>（码字典）与 <code>op_sys_menu</code>（菜单表），
+  <b>两张表从未建过</b>，改成了构建期文件。换路径的理由与代价见下方
+  <a href="#s13-three">三部分模型</a>里的同名说明。</p>
+</div>
+
+<p>管理员在角色页勾选 <code>partner-service:partner:write</code>，按钮就出现了 ——
 不需要有人去"配置这个按钮"。</p>
 
 <pre><code>// 实际 API（optimus-ui/src/utils/PermissionManager.js）
@@ -1219,49 +1242,86 @@ const canWriteRole = usePerm('platform:role:write');   // 必须是具体三段�
 <section id="s11">
 <h2><span class="n">11</span>@optimus/permission 包</h2>
 
-<pre><code>@optimus/permission
-├── (主入口)  零依赖纯核心
-│   ├── parse / format / validate      码的解析与校验
-│   ├── matches(granted, required)     通配匹配，纯函数
-│   ├── evaluate(subject, required)    判定入口
-│   └── definePermissions()            子服务声明自己权限的 DSL
-├── /react    PermissionProvider / useCan / &lt;Can&gt;
-└── /nest     PermissionModule / @RequirePermission</code></pre>
+<pre><code>@optimus/permission                   单一入口，零运行时依赖
+├── parse / format / validate         码的解析与校验(要求侧:必须具体)
+├── validateGrant                     授予侧:允许后缀通配
+├── matches(granted, required)        通配匹配，纯函数 ← 所有判定的唯一实现
+├── can / canAny / holdsCode
+├── evaluate(subject, required)       判定入口，返回 Decision 对象
+├── belongsTo(code, ns)               命名空间归属
+├── defineCatalog()                   声明动作目录(带 purpose 与 explicit/derived)
+├── definePermissions()               较早的简版 DSL，见下
+└── isNonDelegatable / isNamespaceWideGrant / grantsPrivilegedCapability
+                                      授权的授权约束(图 5 层四)</code></pre>
+
+<div class="note w">
+  <span class="lbl">没有 <code>/react</code> 与 <code>/nest</code> 子路径</span>
+  <p>本节早先写过 <code>/react</code>（<code>PermissionProvider</code> / <code>useCan</code> /
+  <code>&lt;Can&gt;</code>）与 <code>/nest</code>（<code>PermissionModule</code> /
+  <code>@RequirePermission</code>）两个子路径导出。<b>它们从未建过</b>——包是单一入口，
+  照那个写法 import 会直接失败。</p>
+  <p>实际用的是各自框架里已有的东西：后端 <code>@Perm</code> / <code>@PermResource</code> +
+  全局 <code>UnifiedAuthGuard</code>；前端 <code>&lt;PermButton code&gt;</code> 与
+  <code>hasPerm()</code>（<code>shared/utils/PermissionManager.js</code>）。
+  两边内部都调本包的 <code>matches</code> / <code>canAny</code>，
+  所以「判定只有一份实现」这条仍然成立——只是没有以子路径适配器的形式提供。</p>
+</div>
+
+<div class="note w">
+  <span class="lbl"><code>definePermissions</code> 有零生产调用方</span>
+  <p>它收数组（<code>{ campaign: ['read','write'] }</code>），元素类型不加
+  <code>as const</code> 会退化成 <code>string</code>，拼错编译器不报。
+  <code>defineCatalog</code> 把动作放在<b>对象的键</b>上，TS 对键的推断天然保持字面量
+  ——<b>去掉了那个坑</b>，而不是继承它，同时多带 <code>purpose</code> 与
+  <code>explicit/derived</code> 来源。</p>
+  <p>更要紧的是：<code>pnpm check:perm-sync</code> 只对账 <code>defineCatalog</code>
+  的产物与 manifest JSON。<b>用 <code>definePermissions</code> 声明的目录不会被对账</b>，
+  所以新增动作时不会报红。要声明目录就用 <code>defineCatalog</code>。</p>
+</div>
 
 <div class="note i">
   <span class="lbl">主入口零依赖是硬要求</span>
-  <p>同一份 <code>matches()</code> 要在<strong>四个地方</strong>跑：optimus-api 守卫、
-  partner-service 守卫、optimus-ui 菜单过滤、子应用 iframe 内部。
-  这行逻辑现在各存一份，正是要消灭的。</p>
+  <p>同一份 <code>matches()</code> 要在<b>多个进程</b>里跑。实测导入本包的生产文件：
+  optimus-api（守卫 / <code>perm.controller</code> / <code>role.service</code> /
+  manifest 解析器）、optimus-ui（<code>routes.js</code> / <code>PermissionModal</code>）、
+  partner-service 守卫、agent-service、server-sdk、platform-permissions
+  —— 外加两个 CI 脚本。<b>判定逻辑曾在这些地方各存一份，那正是被消灭的东西。</b></p>
 </div>
 
 <h3>与 server-sdk 的差异</h3>
 <p><code>@optimus/server-sdk</code> 刻意不做框架集成（"那是消费方三行代码的事，做了反而绑定框架版本"）。
-这里<strong>可以</strong>提供适配，理由不同：那里绑的是通信协议版本，这里绑的只是判定；
-且一二方服务全是 NestJS + React。适配放在子路径导出，不用的人零成本。</p>
+这里<strong>本可以</strong>提供适配，理由不同：那里绑的是通信协议版本，这里绑的只是判定。
+但<b>实际没做</b>（见上），因为各框架里已有对应的东西，再包一层会多出一个没人用的导出。</p>
 
-<h3>一处声明，四处消费</h3>
-<pre><code>// partner-service/src/permissions.ts —— 唯一的声明
-export const P = definePermissions('partner', {
-  campaign:   ['read', 'write', 'publish'],
-  settlement: ['read', 'approve'],
-});</code></pre>
+<h3>一处声明，多处消费</h3>
+<pre><code>// packages/partner-service/src/optimus-manifest.json —— 唯一的声明
+"permissions": {
+  "partner": {
+    "purpose": "合伙人档案与积分明细",
+    "actions": { "read": { "source": "derived" }, "write": { "source": "derived" } }
+  }
+}</code></pre>
 
 <table>
-<thead><tr><th>消费点</th><th>写法</th></tr></thead>
+<thead><tr><th>消费点</th><th>实际写法</th></tr></thead>
 <tbody>
-<tr><td>后端守卫</td><td><code>@RequirePermission(P.campaign.write)</code></td></tr>
-<tr><td>前端按钮</td><td><code>&lt;Can do={P.campaign.publish}&gt;</code></td></tr>
-<tr><td>菜单声明</td><td><code>{ key:'campaign', path:'/campaign', requires:[P.campaign.read] }</code></td></tr>
-<tr><td>码字典注册</td><td>发现时一并上报平台</td></tr>
+<tr><td>后端守卫</td><td>类级 <code>@PermResource("partner-service:partner")</code>，动作由 HTTP 方法推导；或方法级 <code>@Perm("partner-service:cache:write")</code> 覆盖</td></tr>
+<tr><td>前端按钮</td><td><code>&lt;PermButton code="platform:content:write"&gt;</code></td></tr>
+<tr><td>菜单声明</td><td><code>{ requires: ['platform:content:read'] }</code>（<code>SYSTEM_ROUTES</code>）</td></tr>
+<tr><td>目录对账</td><td><code>pnpm check:perm-sync</code> 拿声明与代码逐条比</td></tr>
+<tr><td>上报平台</td><td>平台按固定路径拉取该 manifest，落进服务目录</td></tr>
 </tbody>
 </table>
 
-<div class="note g">
-  <span class="lbl">带类型的常量，不是魔法字符串</span>
-  <p><code>P.campaign.write</code> 拼错在<strong>编译期</strong>就报。
-  这是当前最容易踩的坑 —— 码是自由字符串，错一个字母的表现是"莫名其妙 403"，
-  排查时很难想到是配置里少了个字母。</p>
+<div class="note w">
+  <span class="lbl">码目前仍是字符串字面量，不是带类型的常量</span>
+  <p>本节早先写的是 <code>P.campaign.write</code> 这种<b>带类型的常量</b>，
+  拼错在编译期就报。<b>实际没这么做</b>：声明在 JSON 里（为了能经 HTTP 被拉取、
+  且 CI 零构建可读），所以拿不到 TS 字面量类型；消费点写的是字符串。</p>
+  <p>兜住这个坑的不是类型，而是 <b>CI 的六层检查</b>：形态（三段合法）、
+  存在（引用的 platform 动作必须在目录里）、对位（按钮的码要与所在页面的资源一致）、
+  归属、登记、判定。<code>platform:conten:read</code> 这种拼错会在形态/存在两层被拦下，
+  而不是变成一次"莫名其妙 403"。</p>
 </div>
 </section>
 
@@ -1304,7 +1364,7 @@ export const P = definePermissions('partner', {
   <div class="card">
     <h4><span class="ico" style="background:var(--warn-bg);color:var(--warn)">D</span>子应用开发者</h4>
     <ul>
-      <li><strong>要做</strong>：<code>definePermissions</code> 声明 + 暴露菜单 manifest</li>
+      <li><strong>要做</strong>：提供 <code>optimus-manifest.json</code>，其中声明页面、路由和权限资源；后端接口用 <code>@PermResource</code> / <code>@Perm</code></li>
       <li><strong>不需要</strong>：登记菜单、填 URL、想权限码、追着运营配</li>
       <li><strong>不能</strong>：决定谁能看见自己的页面（权限码是平台的体系）</li>
       <li><strong>不能</strong>：把入口塞进「系统管理」（挂载点由管理员配）</li>
@@ -1313,20 +1373,29 @@ export const P = definePermissions('partner', {
   </div>
 </div>
 
-<h3>子应用接入是各三行</h3>
-<pre><code>// 前端：握手已经带 perms，直接注入
-const ctx = await init({ baseOrigin });            // @optimus/admin-embed（已有）
-&lt;PermissionProvider codes={ctx.perms}&gt;&lt;App /&gt;&lt;/PermissionProvider&gt;
+<h3>子应用接入的最小契约</h3>
+<pre><code>// 1. 子应用仓库提供 JSON manifest
+GET /.well-known/optimus-manifest
+{ "manifestVersion": 1, "permissions": {
+    "campaign": { "actions": { "read": {}, "write": {} } }
+  }
+}
 
-// 后端
-imports: [PermissionModule.forRoot({ optimusApiUrl })]
-// 方法上挂 @RequirePermission(P.campaign.write)</code></pre>
+// 2. 后端接口声明具体权限
+@PermResource("partner-service:campaign")
+@Get("list") // → read
+@Post("save") // → write
+
+// 3. 子应用前端按钮
+&lt;PermButton code="partner-service:campaign:write" /&gt;
+// 或使用 hasPerm/matches，不手写 perms.includes()</code></pre>
 
 <div class="note i">
-  <span class="lbl">数据链路已经通了</span>
+  <span class="lbl">数据链路已经通了，但便利适配器不是包的子路径</span>
   <p><code>@optimus/admin-embed</code> 的 <code>EmbedContext</code> <strong>已经带
   <code>perms: string[]</code></strong> —— 基座握手时就把权限码下发给子应用了。
-  缺的不是链路，是消费侧的便利。</p>
+  当前没有 <code>/react</code> 或 <code>/nest</code> 适配器；子应用直接使用平台提供的
+  <code>matches</code>/<code>canAny</code>，或通过自己的按钮组件封装，禁止复制一套判定逻辑。</p>
 </div>
 
 <h3>一条规矩：子应用不画自己的一级导航</h3>
@@ -1345,35 +1414,71 @@ imports: [PermissionModule.forRoot({ optimusApiUrl })]
 <section id="s13">
 <h2><span class="n">13</span>数据模型</h2>
 
-<pre><code>op_sys_permission                    码字典 · 新增
-  code            partner:campaign:write
-  namespace       partner              ← 注册时校验归属
-  resource / action
-  title / description
-  source          static | service
-  service_key     来源服务（source=service 时）
-  status          active | missing
+<p>权限相关的状态分在<b>三处</b>，各有各的理由。落库的只有「谁持有什么」与
+「哪些服务被登记了」——「有哪些权限」是构建期事实，不进数据库。</p>
 
-op_sys_menu                          菜单树 · 新增
-  id / parent_id / title / icon / sort / visible
-  source          static | service | document
-  service_key
-  path            静态路由 或 子应用内部路径
-  requires        ["partner:campaign:read"]   ← 权限码数组
+<h3>① 落库：授权与服务目录</h3>
 
-op_sys_role_menu                     角色↔码 · 已有，语义不变
-  role_id / permission_code</code></pre>
+<pre><code>op_sys_role_menu                     角色↔码 · 唯一的授权存储
+  id / role_id / permission_code     ← seed 与开发库均为 71 条具体动作码
+                                        0 条角色资源级通配（管理员 39 / 运营 32）
 
-<div class="note g">
-  <span class="lbl">这两张表解决的根子问题</span>
-  <p>菜单是<strong>前端常量</strong>，所以"可分配的权限码集合"也只能从前端常量推 ——
-  这就是 <code>PermissionModal</code> 读 <code>SYSTEM_ROUTES</code> 的原因，
-  不是写错了，是<strong>没有别的地方可读</strong>。</p>
-  <p>两张表落地后，前面聊的合并语义、授不出去、静默丢权限等问题<strong>在根上消失</strong>。</p>
+op_sys_user_role                     用户↔角色
+  id / user_id / role_id
+op_sys_role                          角色
+  id / name / remark / create_date / update_date
+
+op_sys_service_registry              服务目录 · 子应用的登记与自声明
+  key / name / base_url / enabled
+  perm_code                          ← 该入口在菜单里要求的码
+  entry_type / embed_url / menu_* / path_prefix / api_path_prefixes
+  trust_level / grants               ← 服务身份的能力,与角色码体系独立
+  parent_key / sort_order
+  manifest                           ← 拉回来的自声明字段(平台裁决字段不落这里)
+  manifest_version / manifest_fingerprint
+  manifest_fetched_at / manifest_failed_at / manifest_error
+
+op_sys_service_manifest_history      manifest 修订历史
+  service_key / fingerprint / manifest_version / revision
+  manifest / source / applied / reject_reason / ignored_fields
+                                     ↑ 被忽略的平台裁决字段,只能在这里给管理员看
+
+op_sys_document_perm                 逐文档 ACL · 三段码之外的另一套,见 §10.5
+  id / user_id / role_id / document_id</code></pre>
+
+<h3>② 构建期文件：有哪些权限</h3>
+
+<pre><code>permissions.registry.json            资源登记 · 跨包、零构建、CI 强制
+  namespaces{ ns: { owner, purpose } }   ← 归属:只有 owner 包能声明该 ns
+  resources[ { resource, purpose, owners[] } ]
+                                         ↑ owners 双向对账,防不知情撞名
+
+packages/platform-permissions        platform 的动作目录(defineCatalog)
+  { resource: { purpose, actions: { act: explicit|derived } } }
+
+&lt;子应用&gt;/src/optimus-manifest.json   子应用的动作目录(manifest 的 permissions 段)
+  同上形状。平台按固定路径拉取后落进 service_registry.manifest</code></pre>
+
+<h3 id="s13-three">③ 前端常量：菜单树</h3>
+
+<pre><code>routes.js 的 SYSTEM_ROUTES           静态菜单 · 每个节点带 requires[]
+                                     子应用入口由服务目录动态并入</code></pre>
+
+<div class="note w">
+  <span class="lbl">这里曾计划落表，路径已换（2026-09-06 之后）</span>
+  <p>原设计是建 <code>op_sys_permission</code>（码字典）与 <code>op_sys_menu</code>（菜单表），
+  见 <a href="#s15">§15</a> 第三期。当时的论据是：「菜单是前端常量，所以可分配的权限码集合
+  也只能从前端常量推 —— 这就是 <code>PermissionModal</code> 读 <code>SYSTEM_ROUTES</code>
+  的原因」。</p>
+  <p><b>两张表从未建过</b>（实测库里都不存在），而那个论据现在也不成立了：
+  <code>PermissionModal</code> 早已改读 <code>getGrantableCodes()</code>，
+  它当初要解决的「授不出去 / 静默丢权限 / 合并语义」<b>已在迁移中修完</b>
+  （<a href="#s2">§02</a> 八条全部「已修」），没有靠建表。</p>
+  <p>换路径的理由：<b>运行期读不到构建期清单</b>。落表本来是为了让「可分配的权限集合」
+  有权威来源，但同一个来源还要被 CI 静态检查读到，而 CI 里没有数据库。
+  代价是<b>加一个码必须发版</b>——这个代价是有意接受的：没有门的码不可能被判定命中，
+  所以「不发版就能加码」本身没有意义。</p>
 </div>
-
-<p><strong>静态菜单也要入库</strong>，理由不是"为了动态"，是让权限集合有权威来源，
-同时把排序、挂载点、显隐这些运营该管的东西从代码里拿出来。</p>
 </section>
 
 <!-- ══════════════ 14 ══════════════ -->
@@ -1427,12 +1532,18 @@ op_sys_role_menu                     角色↔码 · 已有，语义不变
 
 <div class="note i">
   <span class="lbl">先对一下编号</span>
-  <p>页首徽章按<b>实际交付的增量</b>计数（一期核心包 / 二期菜单 requires / 三期三段码迁移），
+  <p>页首徽章列的是<b>实际交付的增量</b>（不编号，避免与下面的计划期次混淆），
   下面这张路线图是<b>最初的四期计划</b>。两者粒度不同：计划里的「第二期」在实际交付中
-  被拆成了二期与三期。<b>已完成的边界以徽章为准</b>——截至 2026-09-06，
-  下面的第一、二期已落地，第三、四期未开始。</p>
-  <p>今天还差什么，看 <a href="#s0">00 · 图 6</a>；八条缺口的完整评估在
-  <code>openspec/changes/permission-model-gaps/</code>。</p>
+  被拆成了两步，而「授权的授权约束」「按钮级权限」是计划里没有、后来从压测与 review
+  中长出来的。</p>
+  <p><b>计划与实际已经分叉，下面那张图保留是为了记住为什么。</b>
+  第三期原打算建两张表（<code>op_sys_permission</code> / <code>op_sys_menu</code>），
+  实际换成了构建期文件 + 前端常量；第四期不是「未开始」，而是<b>进行中</b>。
+  两处都标在图上了。</p>
+  <p><b>要知道今天还差什么，看 <a href="#s0">00 · 图 6</a>，别看这一章。</b>
+  这一章是历史与决策依据；八条缺口的完整评估在
+  <code>openspec/changes/permission-model-gaps/</code>，
+  子应用声明那条在 <code>openspec/changes/subapp-manifest-registration/</code>。</p>
 </div>
 
 <h3>存量 23 个扁平码：一次迁完，不做兼容</h3>
@@ -1460,8 +1571,8 @@ op_sys_role_menu                     角色↔码 · 已有，语义不变
   <p>原计划是先统一迁成 <code>platform:user:manage</code>，等有需求再拆 read/write。
   实际做法调整为：<b>接口声明侧直接按读写落位</b>（类上标
   <code>@PermResource("platform:content")</code>，动作由守卫按 HTTP 方法推导），
-  <b>而角色持有的码一律迁成通配</b> <code>platform:content:*</code>。</p>
-  <p>这样既没有改变任何角色的实际能力（通配覆盖读写两个动作），又让"只读"
+  <b>初次迁移时角色持有的码先落成通配</b> <code>platform:content:*</code>。</p>
+  <p>随后已补上按动作展开的授权界面、版本库 seed 与开发库迁移。这样既没有改变任何角色的实际能力（通配覆盖读写两个动作），又让"只读"
   从这一刻起就是<b>配得出来的</b>——而不是需要再排一期。判据仍然成立：
   迁移前后各角色可访问的端点集合逐条比对，必须完全一致。</p>
   <p>代价是<b>声明侧的正确性依赖 HTTP 方法与语义一致</b>：一个用 GET 做删除的接口
@@ -1487,19 +1598,31 @@ op_sys_role_menu                     角色↔码 · 已有，语义不变
     </div>
   </div>
   <div class="arrow">↓</div>
-  <div class="layer">
-    <span class="tag">第三期</span>
+  <div class="layer done">
+    <span class="tag">第三期 · 换了路径</span>
     <div class="body">
-      <div class="t">两张表 + 静态菜单入库 + <code>PermissionModal</code> 改读字典</div>
-      <div class="d">这一期做完，<a href="#s2">四个已验证缺陷</a>全部被带掉；现有手工登记模式立刻变好用（能授权、能排序、不泄漏、能挂静态菜单）</div>
+      <div class="t"><s>两张表 + 静态菜单入库 + <code>PermissionModal</code> 改读字典</s></div>
+      <div class="d"><b>这两张表从未建过</b>（实测 <code>op_sys_permission</code> 与 <code>op_sys_menu</code> 在库里都不存在）。
+      改成了<b>构建期文件 + 前端常量</b>：权限目录在 <code>packages/platform-permissions</code>、
+      资源登记在 <code>permissions.registry.json</code>、菜单仍在 <code>routes.js</code> 的 <code>SYSTEM_ROUTES</code>。
+      <br>换路径的理由是<b>运行期读不到构建期清单</b>——落表本来是为了让「可分配的权限集合」有权威来源，
+      但同一个来源还要被 CI 静态检查读到，而 CI 里没有数据库。
+      <br>这一期原本承诺「带掉四个已验证缺陷」，那些缺陷<b>已在二期与三期迁移中修完</b>（见
+      <a href="#s2">§02</a>，八条全部标「已修」），不再依赖建表</div>
     </div>
   </div>
   <div class="arrow">↓</div>
   <div class="layer">
-    <span class="tag">第四期</span>
+    <span class="tag">第四期 · 已完成</span>
     <div class="body">
       <div class="t">子应用声明 + 自动发现 + 候选列表</div>
-      <div class="d">菜单注册制。管理员从"手填八个字段"变成"从候选勾一个、配图标与权限码"</div>
+      <div class="d">即 <code>openspec/changes/subapp-manifest-registration/</code>。
+      协议 v1、解析器、服务目录 <code>manifest</code> 列与修订历史、按固定路径的拉取器、
+      授权汇总接口、资源变更提醒、路由裁决、真实授权验证、清单降级、embed version 与
+      最终护栏均已<b>建成并真实验证</b>；partner-service、marketing-service、demo-activity、zone-activity
+      都已声明并落库。
+      <br>与最初设想的差别：管理员不再「从候选勾一个」，而是<b>先登记服务</b>（注册制——
+      登记谁能接入是管理员的动作），平台再去拉它自称有什么能力</div>
     </div>
   </div>
 </div>
@@ -1541,7 +1664,7 @@ op_sys_role_menu                     角色↔码 · 已有，语义不变
 </section>
 
 <footer>
-  Optimus CMS · 权限模型技术文档 · 2026-09-06<br>
+  Optimus CMS · 权限模型技术文档 · 2026-09-12<br>
   相关：<code>ARCHITECTURE.md</code>（分层与信任模型）·
   <code>docs/SECURITY_MODEL.md</code>（攻击树）·
   <code>ROADMAP.md</code>（阶段与依赖）

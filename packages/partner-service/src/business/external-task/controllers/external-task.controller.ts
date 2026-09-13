@@ -22,7 +22,11 @@ import { ResultData } from "../../../shared/utils/result";
 import { ApiResult } from "../../../shared/decorators/api-result.decorator";
 import { getEnabledExternalTaskConfigs } from "../constants/external-task-configs.constant";
 import { PartnerService } from "../../partner/partner.service";
-import { uploadFileViaOptimusApi, extractClientToken } from "../../../shared/utils/optimus-api-client";
+import { extractClientToken, PlatformClient } from "@optimus/platform-client";
+
+const platformClient = new PlatformClient({
+    baseUrl: (process.env.OPTIMUS_API_URL || "http://localhost:8084/api").replace(/\/$/, ""),
+});
 
 @ApiTags("外部任务（C端）")
 @ApiBearerAuth()
@@ -115,7 +119,7 @@ export class ExternalTaskController {
             if (!token) {
                 return ResultData.fail(401, "登录状态已失效，请重新登录");
             }
-            const uploaded = await uploadFileViaOptimusApi(file, token);
+            const uploaded = await platformClient.uploadFile(file, { token });
 
             this.logger.log(`External task proof uploaded: ${uploaded.url}`);
 

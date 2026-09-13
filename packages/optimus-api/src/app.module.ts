@@ -41,9 +41,6 @@ import { ScheduleModule } from "./system/schedule/schedule.module";
 
 import { ContactModule } from "./business/contact/contact.module";
 import { OrderModule } from "./business/order/order.module";
-import { AppointmentModule } from "./business/appointment/appointment.module";
-import { RewardClaimRecordModule } from "./business/reward-claim-record/reward-claim-record.module";
-import { ActivityModule } from "./business/activity/activity.module";
 import { DatabaseBackupModule } from "./system/database-backup/database-backup.module";
 import { DeployWebhookModule } from "./system/deploy-webhook/deploy-webhook.module";
 import { DictionaryModule } from "./system/dictionary/dictionary.module";
@@ -218,9 +215,6 @@ import { join } from "path";
         // 业务功能模块
         ContactModule,
         OrderModule,
-        AppointmentModule,
-        RewardClaimRecordModule,
-        ActivityModule,
         // WebSocket Gateway
         WSModule,
         // 定时任务

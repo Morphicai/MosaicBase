@@ -83,8 +83,8 @@ describe('种子角色与菜单 requires 的一致性', () => {
         expect(bogus).toEqual([]);
     });
 
-    // 下面两条都必须用 `matches` 而不是集合成员判断：角色持有的是**通配码**
-    // （`platform:content:*`），后端声明的是**具体码**（`platform:content:read`）。
+    // 下面两条都必须用 `matches` 而不是集合成员判断：判定核心仍需支持历史主体
+    // 或服务身份携带的通配语义；当前角色 seed 已落成具体码，要求侧仍必须具体。
     // 拿 Set.has 去比，两边永远对不上，断言会全红或全绿——都是假的。
     const ALL_GRANTED = [...SEED_ROLES.values()].flatMap((s) => [...s]);
 
@@ -145,7 +145,7 @@ describe('种子角色与菜单 requires 的一致性', () => {
         const codes = [...SEED_ROLES.get(roleId)];
         const name = ROLE_NAMES[roleId] || String(roleId);
 
-        // 同样必须用 `matches`：角色持有 `platform:content:*`，页面要 `platform:content:read`
+        // 同样必须用 `matches`：判定函数统一处理主体码与页面 requires 的覆盖关系
         const holds = (l) => l.requires.some((c) => codes.some((g) => matches(g, c)));
         const label = (l) => `${l.name}(${l.id}) 需 ${l.requires.join('/')}`;
 

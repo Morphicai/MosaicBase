@@ -185,6 +185,28 @@ describe("6.7/6.8/6.9 指纹", () => {
         expect(fingerprint(a.declared)).toBe(fingerprint(b.declared));
     });
 
+    // 数字修订号是很自然的写法(第一版 manifest 就写成了 `"revision": 1`),
+    // 只认字符串会把它静默丢掉——作者在管理端看不到修订号也猜不到是类型问题
+    it.each([
+        ["字符串", "2026-09-07.1", "2026-09-07.1"],
+        ["数字", 7, "7"],
+        ["数字 0", 0, "0"],
+        ["带空白的字符串", "  r1  ", "r1"],
+    ])("revision 是%s → 归一成字符串带出", (_label, input, expected) => {
+        expect(ok({ ...base(), revision: input }).revision).toBe(expected);
+    });
+
+    it.each([
+        ["空字符串", ""],
+        ["纯空白", "   "],
+        ["布尔", true],
+        ["对象", { v: 1 }],
+        ["数组", [1]],
+        ["NaN", Number.NaN],
+    ])("revision 是%s → 丢弃(它只用于展示,宁可没有也不要一个说不清的值)", (_label, input) => {
+        expect(ok({ ...base(), revision: input }).revision).toBeUndefined();
+    });
+
     it("6.9 字段顺序不同、内容相同 → 指纹一致", () => {
         const a = ok({ manifestVersion: 1, name: "X", healthPath: "/h", entryType: "none" });
         const b = ok({ entryType: "none", healthPath: "/h", name: "X", manifestVersion: 1 });

@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS `op_sys_i18n_entry` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='多语言键值';
 
 -- 权限码:多语言管理菜单
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (64, 1, 'platform:i18n:*'), (65, 2, 'platform:i18n:*');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (64, 1, 'platform:i18n:read'), (1003, 1, 'platform:i18n:write'), (65, 2, 'platform:i18n:read'), (1004, 2, 'platform:i18n:write');
 
 -- 演示 namespace: portal(仅 zh-CN,验收 AI 补全用)
 INSERT IGNORE INTO `op_sys_i18n_entry` (`id`, `namespace`, `key`, `translations`, `remark`) VALUES

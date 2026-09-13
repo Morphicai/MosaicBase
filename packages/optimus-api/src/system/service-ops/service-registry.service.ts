@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
+import { validate as validatePermissionCode } from "@optimus/permission";
 import { ServiceRegistryEntity } from "./service-registry.entity";
 import { ServiceEventService } from "./service-event.service";
 import {
@@ -54,7 +55,6 @@ export interface EmbedMenuNode {
 }
 
 const KEY_RE = /^[a-z][a-z0-9-]{0,49}$/;
-const PERM_RE = /^[A-Za-z][A-Za-z0-9]{0,49}$/;
 // 单段小写前缀:/activity 合法,/a/b 不合法——zone 边界是业务域,一段足矣,
 // 多段前缀会让 assetPrefix 约定(prefix + "-static")和唯一性判断复杂化
 const PREFIX_RE = /^\/[a-z][a-z0-9-]{0,49}$/;
@@ -357,8 +357,8 @@ export class ServiceRegistryService {
                 }
             }
         }
-        if (entry.permCode && !PERM_RE.test(entry.permCode)) {
-            throw new BadRequestException("permCode 需为字母开头的字母数字(≤50字)");
+        if (entry.permCode && !validatePermissionCode(entry.permCode)) {
+            throw new BadRequestException("permCode 需为具体三段权限码(namespace:resource:action)");
         }
     }
 

@@ -49,10 +49,10 @@ test("产出字面量类型，拼错的动作编译期被抓", () => {
 });
 
 // 这几个资源只有 read，是**逐个 controller 人工核对过**的事实：
-// activity 1 个 @Get、operation-log 5 个全 @Get、order 3 个全 @Get。
+// operation-log 5 个全 @Get、order 3 个全 @Get。
 // 哪天给它们加了写接口，perm:sync --check 会红，改完这条也要跟着改。
 test("只读资源确实只有 read", () => {
-    for (const r of ["activity", "operation-log", "order", "appointment"] as const) {
+    for (const r of ["operation-log", "order"] as const) {
         assert.deepEqual(
             Object.keys(PLATFORM_CATALOG[r].actions),
             ["read"],

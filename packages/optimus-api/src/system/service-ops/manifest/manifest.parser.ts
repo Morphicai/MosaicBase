@@ -73,6 +73,16 @@ export type ParseResult =
     | { ok: true; manifest: ParsedManifest }
     | { ok: false; reason: string; supportedRange?: string };
 
+/**
+ * 修订号归一。接受字符串与有限数字，其余（对象/数组/布尔/NaN）丢弃。
+ * 只用于展示与排障对照，不参与判等——判等只看内容指纹。
+ */
+function normalizeRevision(v: unknown): string | undefined {
+    if (typeof v === "string") return v.trim() || undefined;
+    if (typeof v === "number" && Number.isFinite(v)) return String(v);
+    return undefined;
+}
+
 /** 版本区间文案。管理员看到「不支持」时必须知道支持到哪 */
 function supportedRange(): string {
     const v = [...SUPPORTED_MANIFEST_VERSIONS];
@@ -153,7 +163,11 @@ function parseV1(obj: Record<string, unknown>): ParseResult {
             version: 1,
             declared,
             ignored,
-            revision: typeof obj.revision === "string" ? obj.revision : undefined,
+            // 数字也接受并转成字符串。修订号的自然写法有好几种(递增整数、
+            // semver、git SHA),只认字符串会把 `"revision": 1` 静默丢掉——
+            // 作者在管理端看不到修订号,也不会知道是因为类型。
+            // 存储列是 varchar(64),所以统一成字符串
+            revision: normalizeRevision(obj.revision),
         },
     };
 }

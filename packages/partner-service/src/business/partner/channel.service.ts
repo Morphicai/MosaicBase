@@ -12,9 +12,13 @@ import {
     PartnerFrozenException,
     ChannelLimitExceededException,
 } from "./exceptions/partner.exception";
-import { shortenViaOptimusApi } from "../../shared/utils/optimus-api-client";
+import { PlatformClient } from "@optimus/platform-client";
 import { TaskCompletionLogEntity } from "../points-engine/entities/task-completion-log.entity";
 import { PointsService } from "../points-engine/services/points.service";
+
+const platformClient = new PlatformClient({
+    baseUrl: (process.env.OPTIMUS_API_URL || "http://localhost:8084/api").replace(/\/$/, ""),
+});
 
 @Injectable()
 export class ChannelService {
@@ -146,17 +150,16 @@ export class ChannelService {
      */
     async generateReferralLink(partnerCode: string, channelCode: string, clientToken: string): Promise<string> {
         try {
-            // 短链不随迁移复制(见 design.md 3.5 节),改成 HTTP 调 optimus-api
             const params = {
                 inviterCode: partnerCode,
                 channelCode: channelCode,
             };
 
-            const result = await shortenViaOptimusApi(
-                params,
-                `合伙人推广渠道: ${partnerCode} - ${channelCode}`,
-                clientToken,
-            );
+            const result = await platformClient.createShortLink({
+                target: params,
+                remark: `合伙人推广渠道: ${partnerCode} - ${channelCode}`,
+                token: clientToken,
+            });
 
             // 返回短链token（前端可以拼接完整URL）
             return result.token;

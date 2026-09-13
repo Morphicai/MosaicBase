@@ -29,17 +29,9 @@ import { defineCatalog } from "@optimus/permission";
  * 新增一个动作必须是有人看过的决定。
  */
 export const PLATFORM = defineCatalog("platform", {
-    activity: {
-        purpose: "活动",
-        actions: { read: "derived" },
-    },
     agent: {
         purpose: "智能助理:工具清单与运行。service-ops 里的 agent 事件接口同属此资源",
         actions: { read: "derived", write: "explicit" },
-    },
-    appointment: {
-        purpose: "预约记录(含手机号,曾无权限门)",
-        actions: { read: "explicit" },
     },
     backup: {
         purpose: "数据库备份。下载=整库数据,权限门要紧",
@@ -90,12 +82,8 @@ export const PLATFORM = defineCatalog("platform", {
     // 而「看某角色配了什么」是 `GET /role/one/:id/perms`,归 platform:role:read。
     // 所以权限管理员的最小组合是 platform:permission:write + platform:role:read。
     permission: {
-        purpose: "给角色配置权限码",
+        purpose: "给角色配置权限码(只有 write;/perm 下的自省接口是 @AllowNoPerm)",
         actions: { write: "explicit" },
-    },
-    "reward-claim": {
-        purpose: "奖励发放记录(曾无权限门)",
-        actions: { read: "explicit", write: "explicit" },
     },
     role: {
         purpose: "角色",

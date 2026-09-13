@@ -8,7 +8,7 @@ import { ServiceRegistryService } from "../service-registry.service";
 
 const rows = [
     { key: "api", sortOrder: 0, name: "API", baseUrl: "http://a/api", toolsPath: "/system/agent/tools" },
-    { key: "app", sortOrder: 10, name: "APP", baseUrl: "http://b", entryType: "embed", embedUrl: "http://b/admin", permCode: "AppAdmin" },
+    { key: "app", sortOrder: 10, name: "APP", baseUrl: "http://b", entryType: "embed", embedUrl: "http://b/admin", permCode: "platform:service:read" },
     { key: "off", sortOrder: 20, name: "OFF", baseUrl: "http://c", enabled: false, toolsPath: "/t", entryType: "embed", embedUrl: "http://c/x" },
 ];
 
@@ -47,6 +47,14 @@ describe("ServiceRegistryService 校验", () => {
         const s = svc();
         await expect(s.upsert("a", { ...ok, entryType: "embed" }, "u")).rejects.toThrow(BadRequestException);
         await expect(s.upsert("a", { ...ok, toolsPath: "system/x" }, "u")).rejects.toThrow(BadRequestException);
+    });
+
+    it("permCode 必须是具体三段权限码", async () => {
+        const s = svc();
+        await expect(s.upsert("a", { ...ok, permCode: "PartnerManagement" }, "u")).rejects.toThrow(
+            /具体三段权限码/,
+        );
+        await expect(s.upsert("a", { ...ok, permCode: "partner-service:partner:read" }, "u")).resolves.toBeUndefined();
     });
 
     it("合法登记走通,新建发 service.registered,更新发 service.updated", async () => {
@@ -171,7 +179,7 @@ describe("ServiceRegistryService 消费视图", () => {
     it("listEmbedEntries 只出 enabled 且 entryType=embed 的,menuTitle 缺省用 name", async () => {
         const out = await svc().listEmbedEntries();
         expect(out).toHaveLength(1);
-        expect(out[0]).toMatchObject({ key: "app", menuTitle: "APP", permCode: "AppAdmin", embedUrl: "http://b/admin" });
+        expect(out[0]).toMatchObject({ key: "app", menuTitle: "APP", permCode: "platform:service:read", embedUrl: "http://b/admin" });
     });
 
     it("无分组条目不带 children——向后兼容,形状与改动前一致", async () => {

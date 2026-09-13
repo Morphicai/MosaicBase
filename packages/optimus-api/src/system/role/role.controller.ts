@@ -39,6 +39,16 @@ export class RoleController {
         return await this.roleService.findOnePerm(id);
     }
 
+    // 门与 PUT :id/perms 同一个码——能打开授权界面看清单,与能保存,
+    // 是同一件事的两半,不该有人只被授予其中一半
+    @Get("grantable-catalog")
+    @Perm("platform:permission:write")
+    @ApiOperation({ summary: "授权界面数据源:平台目录 + 各子应用 manifest 汇总" })
+    @ApiResult()
+    async grantableCatalog(): Promise<ResultData> {
+        return ResultData.ok(await this.roleService.grantableCatalog());
+    }
+
     @Post()
     @ApiOperation({ summary: "创建角色" })
     @ApiResult(RoleEntity)

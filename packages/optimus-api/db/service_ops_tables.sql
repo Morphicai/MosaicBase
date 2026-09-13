@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS `op_sys_service_event` (
 
 BEGIN;
 -- ServiceOps 权限码:服务状态面板与事件流读取
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (68, 1, 'platform:service:*'), (69, 2, 'platform:service:*');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (68, 1, 'platform:service:read'), (1023, 1, 'platform:service:write'), (69, 2, 'platform:service:read'), (1024, 2, 'platform:service:write');
 
 
 -- ----------------------------
@@ -47,12 +47,45 @@ CREATE TABLE IF NOT EXISTS `op_sys_service_registry` (
   `grants` json DEFAULT NULL COMMENT '该服务被授予的平台能力(服务的权限码,与用户权限码体系独立)',
   `parent_key` varchar(50) DEFAULT NULL COMMENT '归组到哪条记录之下(指向另一行的 key)。空=顶层;只支持两层',
   `sort_order` int NOT NULL DEFAULT 0,
+  -- manifest 相关列的设计取舍见 service_registry_manifest.sql(为什么不复用 grants、
+  -- 为什么只落自声明字段、为什么 manifest_failed_at 单独一列)
+  `manifest` json DEFAULT NULL COMMENT '当前生效的 manifest(仅自声明字段,平台裁决字段不落库)',
+  `manifest_version` int DEFAULT NULL COMMENT '当前生效 manifest 的协议版本',
+  `manifest_fingerprint` varchar(64) DEFAULT NULL COMMENT '当前生效指纹(SHA-256 hex)。判等只看它,不看子应用自报的 revision',
+  `manifest_fetched_at` datetime DEFAULT NULL COMMENT '上次拉取**成功**的时间。与 health 探测无关,两者分开看',
+  `manifest_failed_at` datetime DEFAULT NULL COMMENT '上次拉取失败的时间。没有它,manifest_error 说不清是刚失败还是三天前',
+  `manifest_error` varchar(500) DEFAULT NULL COMMENT '最近一次失败原因(拉取成功时清空)',
+  `manifest_pending` json DEFAULT NULL COMMENT '最近一次待管理员裁决的自声明',
+  `manifest_pending_fingerprint` varchar(64) DEFAULT NULL COMMENT '待裁决声明的指纹',
+  `manifest_pending_fields` json DEFAULT NULL COMMENT '待裁决字段及前后值',
+  `manifest_pending_at` datetime DEFAULT NULL COMMENT '待裁决产生时间',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_key` (`key`),
   UNIQUE KEY `uk_path_prefix` (`path_prefix`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='服务目录(基础设施,勿手工删改)';
+
+-- ----------------------------
+-- manifest 修订历史。**没有 UNIQUE(service_key, fingerprint)**:幂等由应用层比对
+-- 目录行的 manifest_fingerprint 完成,那样 A→B→A 的回滚仍会各留一条,
+-- 而唯一索引会把回滚这次真实变更静默吞掉
+-- ----------------------------
+CREATE TABLE IF NOT EXISTS `op_sys_service_manifest_history` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `service_key` varchar(50) NOT NULL COMMENT '服务标识,指向 op_sys_service_registry.key',
+  `fingerprint` varchar(64) NOT NULL COMMENT '该修订的指纹(SHA-256 hex)',
+  `manifest_version` int DEFAULT NULL COMMENT '声明的协议版本(缺失按 1 处理)',
+  `revision` varchar(64) DEFAULT NULL COMMENT '子应用自报的修订号,仅作参考——验证依据不能交给被验证方',
+  `manifest` json DEFAULT NULL COMMENT '该修订的自声明字段',
+  `source` varchar(500) DEFAULT NULL COMMENT '拉取来源 URL',
+  `applied` tinyint(1) NOT NULL DEFAULT 0 COMMENT '是否生效。0=被拒或待裁决,此时线上仍是上一个生效版本',
+  `reject_reason` varchar(500) DEFAULT NULL COMMENT '未生效的原因(版本不支持/命名空间越界/待裁决)',
+  `ignored_fields` json DEFAULT NULL COMMENT '被忽略的平台裁决字段及原因。拉取模式没有回给子应用的通道,只能在这里给管理员看',
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_service_created` (`service_key`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='服务 manifest 修订历史(基础设施)';
 
 -- 内置服务 seed:key 有唯一索引,INSERT IGNORE 天然幂等
 --
@@ -74,6 +107,7 @@ INSERT IGNORE INTO `op_sys_service_registry`
   (`key`, `name`, `base_url`, `health_path`, `metrics_path`, `tools_path`, `enabled`, `entry_type`, `embed_url`, `menu_title`, `menu_icon`, `perm_code`, `path_prefix`, `api_path_prefixes`, `trust_level`, `grants`, `sort_order`) VALUES
   ('optimus-api',     '平台服务(optimus-api)',     'http://localhost:8084/api', '/health',   '/metrics-lite', '/system/agent/tools', 1, 'none',  NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 0),
   ('partner-service', '合伙人服务(partner-service)', 'http://localhost:8089',     '/health',   '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8089/admin/', '合伙人服务', 'TeamOutlined', 'partner-service:partner:read', NULL, JSON_ARRAY('/biz/partner', '/biz/points', '/external-task'), 'first-party', @first_party_grants, 0),
+  ('marketing-service', '营销服务(marketing-service)', 'http://localhost:8090', '/health', '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8090/admin/', '营销服务', 'NotificationOutlined', 'marketing-service:activity:read', NULL, JSON_ARRAY('/biz/activity', '/biz/appointment', '/biz/reward-claim-record'), 'first-party', @first_party_grants, 60),
   ('agent-service',   '智能体服务(agent-service)',   'http://localhost:8087',     '/health',   '/metrics-lite', NULL, 1, 'none',  NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 10),
   ('optimus-ui',      '管理基座(optimus-ui)',      'http://localhost:8082',     '/',         NULL, NULL, 1, 'none',  NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 20),
   ('optimus-next',    'C端官网(optimus-next)',     'http://localhost:8086',     '/',         NULL, NULL, 1, 'none',  NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 30),
@@ -83,8 +117,8 @@ COMMIT;
 
 -- DatabaseBackup 权限码:备份接口曾全员 @AllowNoPerm 裸奔(任何登录账号可下载整库备份),
 -- 2026-08-24 收权为 @Perm("DatabaseBackup"),码只发给管理员角色
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (70, 1, 'platform:backup:*'), (71, 2, 'platform:backup:*');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (70, 1, 'platform:backup:read'), (1025, 1, 'platform:backup:write'), (71, 2, 'platform:backup:read'), (1026, 2, 'platform:backup:write');
 
 -- ContentShortLink 权限码:短链管理接口曾无任何权限标注(无标注默认放行=登录即用),
 -- 收权对齐前端菜单码
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (72, 1, 'platform:short-link:*'), (73, 2, 'platform:short-link:*');
+INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (72, 1, 'platform:short-link:read'), (1027, 1, 'platform:short-link:write'), (73, 2, 'platform:short-link:read'), (1028, 2, 'platform:short-link:write');

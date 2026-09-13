@@ -5,6 +5,11 @@ import { globalContext } from '../../contexts/useGlobalContext';
 import { getUserPermissionCodes } from '../../../apis/permission';
 import { refreshToken } from '../../../apis/user';
 
+export const SUPPORTED_EMBED_PROTOCOL_VERSIONS = [1];
+
+export const isSupportedEmbedProtocolVersion = (version) =>
+  SUPPORTED_EMBED_PROTOCOL_VERSIONS.includes(Number(version));
+
 /**
  * 外部子应用嵌入的基座侧实现(与 @optimus/admin-embed 是同一份协议的两端)。
  * EmbedFrame 是参数化组件:url 可来自服务目录(动态入口 /embed/:key)或
@@ -47,8 +52,22 @@ export const EmbedFrame = ({ url, title = '子应用' }) => {
       if (!msg || typeof msg.type !== 'string') return;
 
       if (msg.type === 'optimus:ready') {
+        if (!isSupportedEmbedProtocolVersion(msg.version)) {
+          event.source.postMessage({
+            type: 'optimus:error',
+            payload: {
+              code: 'UNSUPPORTED_VERSION',
+              message: `不支持的子应用握手协议版本 ${String(msg.version)}，当前支持 ${SUPPORTED_EMBED_PROTOCOL_VERSIONS.join('-')}`,
+            },
+          }, targetOrigin);
+          return;
+        }
         const payload = await buildHandshakePayload();
-        event.source.postMessage({ type: 'optimus:handshake', payload }, targetOrigin);
+        event.source.postMessage({
+          type: 'optimus:handshake',
+          version: SUPPORTED_EMBED_PROTOCOL_VERSIONS[0],
+          payload,
+        }, targetOrigin);
       } else if (msg.type === 'optimus:refresh-token') {
         try {
           const res = await refreshToken();

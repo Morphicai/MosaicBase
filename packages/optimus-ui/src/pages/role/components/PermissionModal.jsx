@@ -44,13 +44,26 @@ const SUPER_EQUIVALENT = ['platform:permission:write', 'platform:role:write'];
  *
  * 已持有的码不锁：规则是「不得**授予**」，留着一个早就在那儿的码不是授予。
  * 锁了的话，非超管连「打开不改直接保存」都做不到。
+ *
+ * **用 `matches` 判"已持有"，不能用精确字符串比对。** `codesForLevel` 的
+ * FULL 现在可能展开成多个具体动作码（如 `read` + `write`），而某个角色可能
+ * 还持有迁移前的通配形态 `ns:res:*`——`matches('ns:res:*', 'ns:res:write')`
+ * 为真，但 `held.includes('ns:res:write')` 为假。用精确比对会把"早就被通配
+ * 覆盖的码"误判成"新授予"，让本该解锁的档位继续锁着。
+ *
+ * **要检查 FULL 展开出的每一个码，不能只看第一个。** 旧实现里 FULL 永远只有
+ * 一个码（`ns:res:*`），取 `[0]` 没问题；现在 FULL 可能是 `[read, write]`
+ * 两个码，只查第一个会漏掉——`platform:role` 正是这样的资源：只查
+ * `platform:role:read` 永远查不到真正危险的 `platform:role:write`，
+ * 会让这一档被错误解锁。
  */
-export const lockedLevelsOf = (resource, held, isSuperAdmin) => {
+export const lockedLevelsOf = (resource, actions, held, isSuperAdmin) => {
   if (isSuperAdmin) return new Set();
   const locked = new Set();
   for (const level of [GRANT_LEVELS.READ, GRANT_LEVELS.FULL]) {
-    const code = codesForLevel(resource, level)[0];
-    if (code && isNonDelegatable(code) && !held.includes(code)) locked.add(level);
+    const codes = codesForLevel(resource, level, actions);
+    const newlyGranted = codes.filter((code) => !held.some((h) => matches(h, code)));
+    if (newlyGranted.some((code) => isNonDelegatable(code))) locked.add(level);
   }
   return locked;
 };
@@ -128,7 +141,7 @@ const PermissionModal = ({ open, onCancel, onOk, roleInfo }) => {
   /** resource → 该操作者点不了的档位集合 */
   const locked = useMemo(() => {
     const m = {};
-    for (const e of entries) m[e.resource] = lockedLevelsOf(e.resource, heldCodes, isSuperAdmin);
+    for (const e of entries) m[e.resource] = lockedLevelsOf(e.resource, e.actions, heldCodes, isSuperAdmin);
     return m;
   }, [entries, heldCodes, isSuperAdmin]);
 
@@ -151,7 +164,7 @@ const PermissionModal = ({ open, onCancel, onOk, roleInfo }) => {
   /** 当前这套选择最终会写下去的码 */
   const resultCodes = useMemo(
     () => [
-      ...entries.flatMap((e) => codesForLevel(e.resource, levels[e.resource] || GRANT_LEVELS.NONE)),
+      ...entries.flatMap((e) => codesForLevel(e.resource, levels[e.resource] || GRANT_LEVELS.NONE, e.actions)),
       ...extraCodes,
     ],
     [entries, levels, extraCodes],
@@ -277,9 +290,15 @@ const PermissionModal = ({ open, onCancel, onOk, roleInfo }) => {
                     <span style={{ fontFamily: 'monospace' }}>{entry.resource}</span>
                     {entry.dynamic && <Tag color="blue" style={{ marginLeft: 8 }}>子应用</Tag>}
                     <div style={{ marginTop: 2, fontSize: 12, opacity: 0.65 }}>
-                      {entry.pages.length > 0
-                        ? `可进入：${entry.pages.join('、')}`
-                        : entry.note || '仅接口权限，不解锁页面'}
+                      {/* purpose 来自后端目录(平台目录 + 各子应用 manifest),每条都有——
+                          它解释"这个资源是什么";pages 是前端反查出的"能进哪些页面",
+                          两者独立,都在就都显示。没有页面的资源(如 platform:permission、
+                          partner-service:cache)以前只能靠没有页面时退回一句手写说明,
+                          现在这句说明本身就来自目录,不再需要单独兜底 */}
+                      {entry.purpose || (entry.pages.length === 0 ? '仅接口权限，不解锁页面' : null)}
+                      {entry.pages.length > 0 && (
+                        <>{entry.purpose ? ' · ' : ''}可进入：{entry.pages.join('、')}</>
+                      )}
                     </div>
                   </div>
                   <Radio.Group

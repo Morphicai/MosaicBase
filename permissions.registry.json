@@ -1,25 +1,16 @@
 {
   "$comment": [
-    "权限资源清单——`namespace:resource` 的唯一登记处。",
+    "权限 namespace 归属与无代码资源例外清单。",
     "",
-    "为什么需要它:光有形态检查(码写得合不合法)拦不住两类真实事故——",
-    "  1. 撞名:新模块选了 `platform:file`,不知道 OSS 已经占着。",
-    "     授一个 `platform:file:read` 就顺带解锁了对方的接口,而且没有任何提示。",
-    "  2. 越界:子服务声明 `platform:*` 下的码。命名空间是这套设计的安全支点,",
-    "     越界就等于绕过归属。",
+    "资源与动作的事实源是各应用声明：平台使用 packages/platform-permissions，子应用使用各自的 optimus-manifest.json。",
+    "本文件不重复登记有代码资源，避免 purpose / owners / actions 产生第二个会漂的事实源。",
     "",
     "规则(由 scripts/check-perm-codes.mjs 强制):",
-    "  - 代码里出现的每个 `namespace:resource` 都必须在这里登记,否则 CI 红",
-    "  - namespace 必须属于声明它的包:optimus-api → `platform`,",
-    "    其余包 → 与自己在服务目录里的 `key` 同名",
-    "  - `owners` 里的每个路径都必须真的声明了这个 resource;",
-    "    多个 controller 共用一个 resource 是允许的,但必须**显式列出**——",
-    "    这正是区分「有意共用」和「不知情撞名」的地方",
-    "",
-    "加新资源 = 在这里加一行 + 写清 purpose。这一步的成本就是它的价值:",
-    "逼你先看一眼有没有现成的。"
+    "  - namespace 必须属于唯一 owner 包；",
+    "  - 有代码资源必须出现在对应应用 catalog/manifest；",
+    "  - exceptions 只用于没有可扫描后端代码的资源，例如纯前端子应用入口。",
+    "  - 同一 catalog/manifest 中的资源声明就是显式共用依据。"
   ],
-
   "namespaces": {
     "platform": {
       "owner": "optimus-api",
@@ -29,71 +20,20 @@
       "owner": "partner-service",
       "purpose": "合伙人/积分/外部任务。namespace 与服务目录 key 同名"
     },
+    "marketing-service": {
+      "owner": "marketing-service",
+      "purpose": "营销活动/预约/奖励发放。namespace 与服务目录 key 同名"
+    },
     "demo-activity": {
       "owner": "(external)",
       "purpose": "外部团队的演示子应用。无后端 controller,码只出现在服务目录与角色授权里"
     }
   },
-
-  "resources": [
-    {
-      "resource": "platform:content",
-      "purpose": "文章、分类、版本与 AI 写作辅助——同一份内容资产的不同侧面",
-      "owners": [
-        "optimus-api/src/system/article/article.controller.ts",
-        "optimus-api/src/system/article-version/article-version.controller.ts",
-        "optimus-api/src/system/category/category.controller.ts",
-        "optimus-api/src/system/ai/ai.controller.ts"
-      ]
-    },
-    {
-      "resource": "platform:dictionary",
-      "purpose": "数据集合与字典项。集合是容器、字典是内容,共用一把钥匙",
-      "owners": [
-        "optimus-api/src/system/dictionary/dictionary.controller.ts",
-        "optimus-api/src/system/dictionary/dictionary-collection.controller.ts"
-      ]
-    },
-    {
-      "resource": "platform:agent",
-      "purpose": "智能助理:工具清单与运行。service-ops 里的 agent 事件接口同属此资源",
-      "owners": [
-        "optimus-api/src/system/agent-tools/agent-tools.controller.ts",
-        "optimus-api/src/system/service-ops/service-ops.controller.ts"
-      ]
-    },
-    { "resource": "platform:user",          "purpose": "后台用户", "owners": ["optimus-api/src/system/user/user.controller.ts"] },
-    { "resource": "platform:role",          "purpose": "角色", "owners": ["optimus-api/src/system/role/role.controller.ts"] },
-    { "resource": "platform:permission",    "purpose": "给角色配置权限码(只有 write;/perm 下的自省接口是 @AllowNoPerm)", "owners": ["optimus-api/src/system/perm/perm.controller.ts", "optimus-api/src/system/role/role.controller.ts"] },
-    { "resource": "platform:document",      "purpose": "官网文案与文档", "owners": ["optimus-api/src/system/document/document.controller.ts"] },
-    { "resource": "platform:file",          "purpose": "对象存储与文件管理", "owners": ["optimus-api/src/system/oss/oss.controller.ts"] },
-    { "resource": "platform:form",          "purpose": "动态表单定义", "owners": ["optimus-api/src/system/form/form.controller.ts"] },
-    { "resource": "platform:i18n",          "purpose": "多语言词条", "owners": ["optimus-api/src/system/i18n/i18n.controller.ts"] },
-    { "resource": "platform:service",       "purpose": "服务目录与探测面板", "owners": ["optimus-api/src/system/service-ops/service-ops.controller.ts"] },
-    { "resource": "platform:short-link",    "purpose": "短链", "owners": ["optimus-api/src/system/short-link/short-link.controller.ts"] },
-    { "resource": "platform:backup",        "purpose": "数据库备份。下载=整库数据,权限门要紧", "owners": ["optimus-api/src/system/database-backup/database-backup.controller.ts"] },
-    { "resource": "platform:operation-log", "purpose": "操作日志", "owners": ["optimus-api/src/shared/controllers/operation-log.controller.ts"] },
-    { "resource": "platform:order",         "purpose": "订单", "owners": ["optimus-api/src/business/order/admin-order.controller.ts"] },
-    { "resource": "platform:activity",      "purpose": "活动", "owners": ["optimus-api/src/business/activity/activity.controller.ts"] },
-    { "resource": "platform:appointment",   "purpose": "预约记录(含手机号,曾无权限门)", "owners": ["optimus-api/src/business/appointment/appointment.controller.ts"] },
-    { "resource": "platform:contact",       "purpose": "联系方式与配置中心", "owners": ["optimus-api/src/business/contact/contact.controller.ts"] },
-    { "resource": "platform:reward-claim",  "purpose": "奖励发放记录(曾无权限门)", "owners": ["optimus-api/src/business/reward-claim-record/reward-claim-record.controller.ts"] },
-
-    {
-      "resource": "partner-service:partner",
-      "purpose": "合伙人档案与积分明细",
-      "owners": [
-        "partner-service/src/business/partner/controllers/partner-admin.controller.ts",
-        "partner-service/src/business/points-engine/controllers/points.controller.ts"
-      ]
-    },
-    { "resource": "partner-service:external-task", "purpose": "外部任务审核", "owners": ["partner-service/src/business/external-task/controllers/external-task-admin.controller.ts"] },
-    { "resource": "partner-service:cache",         "purpose": "积分缓存刷新。无页面,只有一个 POST 接口", "owners": ["partner-service/src/business/partner/controllers/partner-admin.controller.ts"] },
-
+  "exceptions": [
     {
       "resource": "demo-activity:app",
       "purpose": "演示子应用的入口可见性。无后端 controller,只出现在服务目录与角色授权",
-      "owners": []
+      "owner": "(external)"
     }
   ]
 }

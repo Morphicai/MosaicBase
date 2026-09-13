@@ -189,7 +189,7 @@ const RewardClaimRecordProTable = () => {
       hideInSearch: true,
       render: (_, record) => (
         <PermButton
-          code="platform:reward-claim:write"
+          code="marketing-service:reward-claim:write"
           what="删除奖励发放记录"
           type="link"
           danger
@@ -283,4 +283,3 @@ const RewardClaimRecordProTable = () => {
 };
 
 export default RewardClaimRecordProTable;
-

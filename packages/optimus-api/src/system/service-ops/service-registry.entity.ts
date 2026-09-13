@@ -95,6 +95,64 @@ export class ServiceRegistryEntity {
     @Column({ name: "sort_order", default: 0 })
     sortOrder: number;
 
+    /**
+     * 当前生效的 manifest,**只有自声明字段**。
+     *
+     * 不复用 `grants`:那是「平台授予这个服务的能力」,方向与 manifest 相反
+     * (manifest 是「这个服务自称有什么能力」)。混一个字段,下一个人一定搞错——
+     * 一边是平台裁决、子应用自报无效,另一边正是子应用自报的内容。
+     *
+     * 平台裁决字段(key/baseUrl/enabled/trustLevel/grants/parentKey/sortOrder)
+     * 一律不落这里:存进去会让读库的人以为它们生效了。被忽略了什么、为什么,
+     * 记在 manifest 历史的 `ignoredFields` 里给管理员看——拉取模式**没有**
+     * 回给子应用的通道,不给管理员看的话作者会一直以为自己配生效了。
+     */
+    @Column({ name: "manifest", type: "json", nullable: true })
+    manifest: Record<string, unknown> | null;
+
+    @Column({ name: "manifest_version", type: "int", nullable: true })
+    manifestVersion: number | null;
+
+    /**
+     * 当前生效指纹。**判等只看它,不看子应用自报的 `revision`**——
+     * 验证依据不能交给被验证方:子应用完全可以改了内容而不递增版本号,
+     * 平台唯一能自己确认的就是内容本身。
+     */
+    @Column({ name: "manifest_fingerprint", length: 64, nullable: true })
+    manifestFingerprint: string | null;
+
+    /** 上次拉取**成功**的时间。与 health 探测是两回事,展示上也要分开 */
+    @Column({ name: "manifest_fetched_at", type: "datetime", nullable: true })
+    manifestFetchedAt: Date | null;
+
+    /** 上次失败的时间。没有它,`manifestError` 说不清是刚失败还是三天前 */
+    @Column({ name: "manifest_failed_at", type: "datetime", nullable: true })
+    manifestFailedAt: Date | null;
+
+    /**
+     * 最近一次失败原因,拉取成功时清空。
+     *
+     * **拉取失败不清除 `manifest`**:一份半年前的 manifest 被当成现状,比拉不到
+     * 更危险——所以现状留着,同时把「它已经半年没更新过」明确写出来。
+     */
+    @Column({ name: "manifest_error", length: 500, nullable: true })
+    manifestError: string | null;
+
+    /**
+     * 最近一次包含需裁决字段的自声明。它不会改变线上路由/入口，直到管理员批准。
+     */
+    @Column({ name: "manifest_pending", type: "json", nullable: true })
+    manifestPending: Record<string, unknown> | null;
+
+    @Column({ name: "manifest_pending_fingerprint", length: 64, nullable: true })
+    manifestPendingFingerprint: string | null;
+
+    @Column({ name: "manifest_pending_fields", type: "json", nullable: true })
+    manifestPendingFields: Array<{ field: string; from: unknown; to: unknown; reason: string }> | null;
+
+    @Column({ name: "manifest_pending_at", type: "datetime", nullable: true })
+    manifestPendingAt: Date | null;
+
     @CreateDateColumn({ name: "created_at" })
     createdAt: Date;
 

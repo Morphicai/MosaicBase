@@ -1,10 +1,30 @@
 {
   "counts": {
-    "total": 259,
-    "admin": 153,
+    "total": 267,
+    "admin": 157,
     "codes": 38
   },
   "endpoints": [
+    {
+      "endpoint": "marketing-service DELETE /biz/reward-claim-record",
+      "code": "marketing-service:reward-claim:write"
+    },
+    {
+      "endpoint": "marketing-service GET /biz/activity",
+      "code": "marketing-service:activity:read"
+    },
+    {
+      "endpoint": "marketing-service GET /biz/appointment/export",
+      "code": "marketing-service:appointment:read"
+    },
+    {
+      "endpoint": "marketing-service GET /biz/appointment/list",
+      "code": "marketing-service:appointment:read"
+    },
+    {
+      "endpoint": "marketing-service GET /biz/reward-claim-record",
+      "code": "marketing-service:reward-claim:read"
+    },
     {
       "endpoint": "optimus-api DELETE /article/:articleId/version/:versionId",
       "code": "platform:content:write"
@@ -24,10 +44,6 @@
     {
       "endpoint": "optimus-api DELETE /article/:id",
       "code": "platform:content:write"
-    },
-    {
-      "endpoint": "optimus-api DELETE /biz/reward-claim-record",
-      "code": "platform:reward-claim:write"
     },
     {
       "endpoint": "optimus-api DELETE /category/:id",
@@ -162,22 +178,6 @@
       "code": "platform:backup:read"
     },
     {
-      "endpoint": "optimus-api GET /biz/activity",
-      "code": "platform:activity:read"
-    },
-    {
-      "endpoint": "optimus-api GET /biz/appointment/export",
-      "code": "platform:appointment:read"
-    },
-    {
-      "endpoint": "optimus-api GET /biz/appointment/list",
-      "code": "platform:appointment:read"
-    },
-    {
-      "endpoint": "optimus-api GET /biz/reward-claim-record",
-      "code": "platform:reward-claim:read"
-    },
-    {
       "endpoint": "optimus-api GET /category/:id/config",
       "code": "platform:content:read"
     },
@@ -262,6 +262,10 @@
       "code": "platform:operation-log:read"
     },
     {
+      "endpoint": "optimus-api GET /role/grantable-catalog",
+      "code": "platform:permission:write"
+    },
+    {
       "endpoint": "optimus-api GET /role/leaders/:roleId",
       "code": "platform:role:read"
     },
@@ -312,6 +316,10 @@
     {
       "endpoint": "optimus-api GET /system/i18n/namespaces",
       "code": "platform:i18n:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/services/manifests",
+      "code": "platform:service:read"
     },
     {
       "endpoint": "optimus-api GET /system/services/status",
@@ -460,6 +468,14 @@
     {
       "endpoint": "optimus-api POST /system/i18n/entries",
       "code": "platform:i18n:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/services/:key/manifest/approve",
+      "code": "platform:service:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/services/:key/manifest/reject",
+      "code": "platform:service:write"
     },
     {
       "endpoint": "optimus-api POST /system/services",
@@ -620,12 +636,16 @@
   ],
   "access": {
     "1:管理员": [
+      "marketing-service DELETE /biz/reward-claim-record",
+      "marketing-service GET /biz/activity",
+      "marketing-service GET /biz/appointment/export",
+      "marketing-service GET /biz/appointment/list",
+      "marketing-service GET /biz/reward-claim-record",
       "optimus-api DELETE /article/:articleId/version/:versionId",
       "optimus-api DELETE /article/:articleId/version/drafts/bulk",
       "optimus-api DELETE /article/:id",
       "optimus-api DELETE /article/:id/permanent",
       "optimus-api DELETE /article/:id/schedule",
-      "optimus-api DELETE /biz/reward-claim-record",
       "optimus-api DELETE /category/:id",
       "optimus-api DELETE /document/:id",
       "optimus-api DELETE /files/:id",
@@ -659,10 +679,6 @@
       "optimus-api GET /backups/download",
       "optimus-api GET /backups/download-url",
       "optimus-api GET /backups/stats",
-      "optimus-api GET /biz/activity",
-      "optimus-api GET /biz/appointment/export",
-      "optimus-api GET /biz/appointment/list",
-      "optimus-api GET /biz/reward-claim-record",
       "optimus-api GET /category",
       "optimus-api GET /category/:id",
       "optimus-api GET /category/:id/config",
@@ -684,6 +700,7 @@
       "optimus-api GET /operation-log/module/:module",
       "optimus-api GET /operation-log/statistics",
       "optimus-api GET /operation-log/user/:userId",
+      "optimus-api GET /role/grantable-catalog",
       "optimus-api GET /role/leaders/:roleId",
       "optimus-api GET /role/list",
       "optimus-api GET /role/one/:id/perms",
@@ -698,6 +715,7 @@
       "optimus-api GET /system/i18n/missing",
       "optimus-api GET /system/i18n/namespaces",
       "optimus-api GET /system/services",
+      "optimus-api GET /system/services/manifests",
       "optimus-api GET /system/services/status",
       "optimus-api GET /system/services/tool-providers",
       "optimus-api GET /system/short-link",
@@ -735,6 +753,8 @@
       "optimus-api POST /system/events",
       "optimus-api POST /system/i18n/entries",
       "optimus-api POST /system/services",
+      "optimus-api POST /system/services/:key/manifest/approve",
+      "optimus-api POST /system/services/:key/manifest/reject",
       "optimus-api POST /system/short-link",
       "optimus-api POST /user/import",
       "optimus-api POST /user/role/update",
@@ -775,12 +795,16 @@
       "partner-service PUT /biz/partner/admin/partners/:partnerId/unfreeze"
     ],
     "2:运营": [
+      "marketing-service DELETE /biz/reward-claim-record",
+      "marketing-service GET /biz/activity",
+      "marketing-service GET /biz/appointment/export",
+      "marketing-service GET /biz/appointment/list",
+      "marketing-service GET /biz/reward-claim-record",
       "optimus-api DELETE /article/:articleId/version/:versionId",
       "optimus-api DELETE /article/:articleId/version/drafts/bulk",
       "optimus-api DELETE /article/:id",
       "optimus-api DELETE /article/:id/permanent",
       "optimus-api DELETE /article/:id/schedule",
-      "optimus-api DELETE /biz/reward-claim-record",
       "optimus-api DELETE /category/:id",
       "optimus-api DELETE /document/:id",
       "optimus-api DELETE /files/:id",
@@ -811,10 +835,6 @@
       "optimus-api GET /backups/download",
       "optimus-api GET /backups/download-url",
       "optimus-api GET /backups/stats",
-      "optimus-api GET /biz/activity",
-      "optimus-api GET /biz/appointment/export",
-      "optimus-api GET /biz/appointment/list",
-      "optimus-api GET /biz/reward-claim-record",
       "optimus-api GET /category",
       "optimus-api GET /category/:id",
       "optimus-api GET /category/:id/config",
@@ -845,6 +865,7 @@
       "optimus-api GET /system/i18n/missing",
       "optimus-api GET /system/i18n/namespaces",
       "optimus-api GET /system/services",
+      "optimus-api GET /system/services/manifests",
       "optimus-api GET /system/services/status",
       "optimus-api GET /system/services/tool-providers",
       "optimus-api GET /system/short-link",
@@ -874,6 +895,8 @@
       "optimus-api POST /system/events",
       "optimus-api POST /system/i18n/entries",
       "optimus-api POST /system/services",
+      "optimus-api POST /system/services/:key/manifest/approve",
+      "optimus-api POST /system/services/:key/manifest/reject",
       "optimus-api POST /system/short-link",
       "optimus-api PUT /article/:id",
       "optimus-api PUT /article/:id/schedule",
@@ -907,6 +930,13 @@
     ],
     "3:普通用户": [],
     "匿名:无凭据": [
+      "marketing-service GET /.well-known/optimus-manifest",
+      "marketing-service GET /health",
+      "marketing-service GET /metrics-lite",
+      "marketing-service GET /public/appointment/stats",
+      "marketing-service GET /public/appointment/stats/channel",
+      "marketing-service GET /public/appointment/stats/detail",
+      "marketing-service GET /public/appointment/stats/stage",
       "optimus-api DELETE /api/user-data/:collection/:key",
       "optimus-api GET /",
       "optimus-api GET /api/debug-sentry",
@@ -929,10 +959,6 @@
       "optimus-api GET /perm/user/codes",
       "optimus-api GET /proxy/file/:fileKey(*",
       "optimus-api GET /public/api-routes",
-      "optimus-api GET /public/appointment/stats",
-      "optimus-api GET /public/appointment/stats/channel",
-      "optimus-api GET /public/appointment/stats/detail",
-      "optimus-api GET /public/appointment/stats/stage",
       "optimus-api GET /public/articles",
       "optimus-api GET /public/articles/:id",
       "optimus-api GET /public/articles/search",
@@ -962,29 +988,30 @@
       "optimus-api POST /update/token",
       "optimus-api PUT /api/dictionary/:collection/:key",
       "optimus-api PUT /api/user-data/:collection/:key",
+      "partner-service GET /.well-known/optimus-manifest",
       "partner-service GET /health",
       "partner-service GET /metrics-lite"
     ],
     "客户端用户:C端 token": [
-      "optimus-api GET /biz/appointment/status",
+      "marketing-service GET /biz/appointment/status",
+      "marketing-service GET /biz/reward-claim-record/my",
+      "marketing-service POST /biz/appointment/create",
+      "marketing-service POST /biz/reward-claim-record",
+      "marketing-service PUT /biz/reward-claim-record/status",
       "optimus-api GET /biz/order/:orderNo/payment-detail",
       "optimus-api GET /biz/order/:orderNo/payment-status",
       "optimus-api GET /biz/order/:orderNo/poll-payment",
       "optimus-api GET /biz/order/list",
       "optimus-api GET /biz/order/verify",
-      "optimus-api GET /biz/reward-claim-record/my",
       "optimus-api GET /client-user/external-accounts",
       "optimus-api GET /client-user/me",
       "optimus-api GET /client-user/profile",
-      "optimus-api POST /biz/appointment/create",
       "optimus-api POST /biz/order/:orderNo/confirm",
       "optimus-api POST /biz/order/:orderNo/mock-payment",
       "optimus-api POST /biz/order/create-with-auth",
-      "optimus-api POST /biz/reward-claim-record",
       "optimus-api POST /client-user/logout",
       "optimus-api POST /files/client-upload",
       "optimus-api POST /system/short-link/client-shorten",
-      "optimus-api PUT /biz/reward-claim-record/status",
       "partner-service GET /biz/partner/channels",
       "partner-service GET /biz/partner/channels/:channelId/statistics",
       "partner-service GET /biz/partner/channels/summary",

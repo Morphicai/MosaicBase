@@ -32,29 +32,18 @@ function controllers(dir, out = []) {
 }
 
 /**
- * 所有包里真实存在的权限码。两个来源：
+ * 所有管理端与已纳入快照的子服务端点真实使用的权限码。
  *
- * - `@Perm("ns:res:action")` —— 方法级显式声明，直接就是一个码
- * - `@PermResource("ns:res")` —— 类级声明资源，**动作由守卫按 HTTP 方法推导**，
- *   所以它等价于声明了 `ns:res:read` 和 `ns:res:write` 两个码
- *
- * 漏掉第二种会让 166 个端点里的 145 个凭空消失（绝大多数走类级声明），
- * 断言随之失效。
+ * 不再从 `@PermResource` 只按资源名展开 read/write：现在资源可能只有 read、只有
+ * write，或动作集合来自子应用 manifest。`perm-snapshot` 已经按守卫的完整顺序
+ * 计算出每个端点的实际 code，测试直接读取它的 endpoints 结果；快照本身由
+ * `perm-snapshot --check` 负责防止与源码漂移。
  */
 function loadBackendCodes() {
-    const codes = new Set();
-    for (const pkg of fs.readdirSync(PKGS)) {
-        const src = path.join(PKGS, pkg, 'src');
-        for (const f of controllers(src)) {
-            const text = fs.readFileSync(f, 'utf8');
-            for (const m of text.matchAll(/@Perm\(\s*"([^"]+)"\s*\)/g)) codes.add(m[1]);
-            for (const m of text.matchAll(/@PermResource\(\s*"([^"]+)"\s*\)/g)) {
-                codes.add(`${m[1]}:read`);
-                codes.add(`${m[1]}:write`);
-            }
-        }
-    }
-    return codes;
+    const snapshot = JSON.parse(
+        fs.readFileSync(path.join(PKGS, '../scripts/__snapshots__/perm-baseline.json'), 'utf8'),
+    );
+    return new Set(snapshot.endpoints.map((entry) => entry.code));
 }
 
 /**

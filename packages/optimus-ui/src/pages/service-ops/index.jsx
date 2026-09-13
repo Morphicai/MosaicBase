@@ -9,7 +9,10 @@ import PermButton from '../../shared/components/PermButton';
 
 /**
  * 服务状态面板:目录登记(唯一接入面) + 探测结果(api 侧 15s 一轮,内存态)
- * + 事件流(outbox 最近 N 条)。
+ * + 子应用自声明(manifest,落库,60s 一轮) + 事件流(outbox 最近 N 条)。
+ *
+ * manifest 与探测分成两块展示,不是排版偏好:一个服务可以 /health 200 得很健康,
+ * 同时 manifest 拿不到——那是「活着但没自声明」。混在一起迟早有人把两者当一件事。
  * 登记走 /system/services(有 URL/联动校验并发审计事件),不再推荐去数据集合页裸改。
  * 10s 轮询而不是 websocket:运维速览页,实时性要求就到这,别为它建长连接。
  */
@@ -201,8 +204,9 @@ const RegistryModal = ({ open, initial, registry, onClose, onSaved }) => {
             <Input placeholder="antd 图标名,如 AppstoreOutlined" />
           </Form.Item>
           <Form.Item name="permCode" label="权限码" style={{ flex: 1, marginLeft: 8 }}
+            rules={[{ pattern: /^[a-z][a-z0-9-]{0,49}:[a-z][a-z0-9-]{0,49}:[a-z][a-z0-9-]{0,49}$/, message: '需填写具体三段权限码，如 partner-service:partner:read' }]}
             extra="需在权限管理为角色分配后生效;空=仅 ServiceOps 可见">
-            <Input placeholder="如 DemoActivity" />
+            <Input placeholder="如 partner-service:partner:read" />
           </Form.Item>
         </Space.Compact>
         <Space.Compact block>
@@ -238,17 +242,20 @@ const ServiceOps = () => {
   const [services, setServices] = useState([]);
   const [events, setEvents] = useState([]);
   const [registry, setRegistry] = useState([]);
+  const [manifests, setManifests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null); // null=关 {}=新建 {key..}=编辑
   const timer = useRef(null);
 
   const load = useCallback(async () => {
-    const [s, e, r] = await Promise.all([
+    const [s, e, r, m] = await Promise.all([
       serviceOpsApi.status(), serviceOpsApi.events(30), serviceOpsApi.list(),
+      serviceOpsApi.manifests(),
     ]);
     if (s.success) setServices(s.data || []);
     if (e.success) setEvents(e.data || []);
     if (r.success) setRegistry(r.data || []);
+    if (m.success) setManifests(m.data || []);
     setLoading(false);
   }, []);
 
@@ -375,6 +382,152 @@ const ServiceOps = () => {
         onClose={() => setEditing(null)}
         onSaved={() => { setEditing(null); load(); }}
       />
+
+      <Card
+        title="子应用自声明(manifest)"
+        size="small"
+        extra={
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            平台按固定路径 /.well-known/optimus-manifest 每 60s 拉一轮,拉不到不清现状
+          </Typography.Text>
+        }
+      >
+        <Table
+          rowKey="key"
+          size="small"
+          dataSource={manifests}
+          pagination={false}
+          columns={[
+            { title: 'key', dataIndex: 'key', width: 130, render: (v) => <Typography.Text code>{v}</Typography.Text> },
+            {
+              // 「有声明」与「拉得到」是两件事:拉取失败时现状**故意**留着不清,
+              // 因为一份半年前的 manifest 被当成现状比拉不到更危险——所以
+              // 这一列必须能表达「有声明,但最近一次拉失败了」这个中间态
+              title: '声明', dataIndex: 'hasManifest', width: 150,
+              render: (has, row) => {
+                if (!row.probed) return <Tag>无 API 根</Tag>;
+                if (!row.enabled) return <Tag>已停用</Tag>;
+                if (has && row.error) return <Tag color="warning">有声明 · 拉取失败</Tag>;
+                if (has) return <Tag color="success">有声明</Tag>;
+                return <Tag color="default">未声明</Tag>;
+              },
+            },
+            {
+              title: '协议 / 指纹', width: 150,
+              render: (_, row) => (row.hasManifest
+                ? (
+                  <Space size={4}>
+                    <Tag>v{row.manifestVersion}</Tag>
+                    <Tooltip title={row.fingerprint}>
+                      <Typography.Text code style={{ fontSize: 12 }}>{row.fingerprint?.slice(0, 8)}</Typography.Text>
+                    </Tooltip>
+                  </Space>
+                )
+                : '-'),
+            },
+            {
+              title: '声明的资源与动作',
+              render: (_, row) => (row.resources.length === 0
+                ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>-</Typography.Text>
+                : (
+                  <Space size={[4, 4]} wrap>
+                    {row.resources.map((r) => (
+                      <Tooltip key={r.resource} title={r.purpose || '(未写用途)'}>
+                        <Tag style={{ marginInlineEnd: 0 }}>
+                          {r.resource}:{r.actions.join('/')}
+                        </Tag>
+                      </Tooltip>
+                    ))}
+                  </Space>
+                )),
+            },
+            {
+              // 必须展示。没有展示,子应用作者会一直以为自己声明的 trustLevel /
+              // grants 生效了——而那两个恰恰是最危险的两个:自称信任级别等于
+              // 自己发信任凭证,自称 grants 等于自己给自己授权
+              title: '声明了但被忽略', width: 190,
+              render: (_, row) => (row.ignoredFields.length === 0
+                ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>-</Typography.Text>
+                : (
+                  <Space size={[4, 4]} wrap>
+                    {row.ignoredFields.map((f) => (
+                      <Tooltip key={f.field} title={f.reason}>
+                        <Tag color="warning" style={{ marginInlineEnd: 0 }}>{f.field}</Tag>
+                      </Tooltip>
+                    ))}
+                  </Space>
+                )),
+            },
+            {
+              title: '待裁决', width: 230,
+              render: (_, row) => (!row.pending
+                ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>-</Typography.Text>
+                : (
+                  <Space size={4} wrap>
+                    <Tooltip title={row.pendingFields.map((f) => `${f.field}: ${JSON.stringify(f.from)} → ${JSON.stringify(f.to)}`).join('\n')}>
+                      <Tag color="warning">{row.pendingFields.length} 项变更</Tag>
+                    </Tooltip>
+                    {row.pendingFields.every((f) => f.field === 'permissions') && (
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>请检查角色授权</Typography.Text>
+                    )}
+                    {row.pendingFields.some((f) => f.field !== 'permissions') && <PermButton
+                      code="platform:service:write"
+                      what="裁决子应用 manifest"
+                      size="small"
+                      type="link"
+                      confirm={{
+                        title: `批准 ${row.key} 的 manifest 变更?`,
+                        onConfirm: async () => {
+                          const res = await serviceOpsApi.approveManifest(row.key);
+                          if (res.success) { message.success('manifest 变更已批准'); load(); }
+                          else message.error(res.msg || '批准失败');
+                        },
+                      }}
+                    >批准</PermButton>}
+                    {row.pendingFields.some((f) => f.field !== 'permissions') && <PermButton
+                      code="platform:service:write"
+                      what="裁决子应用 manifest"
+                      size="small"
+                      type="link"
+                      danger
+                      confirm={{
+                        title: `拒绝 ${row.key} 的 manifest 变更?`,
+                        onConfirm: async () => {
+                          const res = await serviceOpsApi.rejectManifest(row.key);
+                          if (res.success) { message.success('manifest 变更已拒绝'); load(); }
+                          else message.error(res.msg || '拒绝失败');
+                        },
+                      }}
+                    >拒绝</PermButton>}
+                  </Space>
+                )),
+            },
+            {
+              title: '最近拉取', width: 160,
+              render: (_, row) => {
+                if (!row.fetchedAt && !row.failedAt) return <Typography.Text type="secondary" style={{ fontSize: 12 }}>未拉过</Typography.Text>;
+                const ok = row.fetchedAt && !row.error;
+                const at = (row.error ? row.failedAt : row.fetchedAt) || row.fetchedAt;
+                return (
+                  <Tooltip title={row.error ? `${row.error}\n${row.source || ''}` : row.source || ''}>
+                    <Space direction="vertical" size={0}>
+                      <Typography.Text style={{ fontSize: 12 }} type={ok ? undefined : 'danger'}>
+                        {String(at).replace('T', ' ').slice(0, 19)}
+                      </Typography.Text>
+                      {row.error
+                        ? <Typography.Text type="danger" style={{ fontSize: 11 }} ellipsis>{row.error}</Typography.Text>
+                        : null}
+                    </Space>
+                  </Tooltip>
+                );
+              },
+            },
+          ]}
+          locale={{
+            emptyText: <Empty description="清单为空,或拉取器未跑完第一轮" />,
+          }}
+        />
+      </Card>
 
       <Card title="最近事件" size="small">
         <Table

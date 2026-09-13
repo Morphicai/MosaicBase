@@ -64,6 +64,10 @@ console.log(Buffer.from(hkdfSync("sha256",
 - [ ] **数据库实例独立于平台**，不共用 `optimus` 库、不共用实例
 - [ ] 服务暴露了 `/health` 与 `/metrics-lite`（探测的前提，是义务不是可选项）
 - [ ] 管理页经 `@optimus/admin-embed` 握手，校验 `baseOrigin`
+- [ ] 服务暴露 `GET /.well-known/optimus-manifest`，声明页面、路由和权限资源；平台登记后主动拉取，
+      不需要三方调用平台登记接口
+- [ ] manifest 中只声明自身 namespace 的权限；`trustLevel` / `grants` / `key` / `baseUrl`
+      等平台裁决字段不会因服务自称而生效
 - [ ] 已确认部署位置：镜像交付、**平台侧部署**（推荐），或明确书面同意的其它安排
 - [ ] 联调用的是脱敏数据集
 - [ ] 闭环验证脚本已交付（参照 `packages/partner-service/scripts/verify-closed-loop.mjs`）

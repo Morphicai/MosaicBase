@@ -207,7 +207,8 @@ schema 驱动 CRUD · 文章 / 字典 / 操作日志
 函数，但 service 的 grants 不会因为转发了管理员 token 而变多——这是信任模型的红线。
 
 > 完整设计见 **`docs/PERMISSION_MODEL.html`**（含现状、四个视角、数据模型、
-> 明确不做的清单、分期）。目标模型已定稿，实现分四期，尚未开始。
+> 明确不做的清单、分期）。核心权限机制已落地；子应用 manifest 与通配授权数据
+> 正在收口，版本库 seed 与最终验证完成后才算权限扩展基础闭环。
 
 ---
 
@@ -225,10 +226,27 @@ schema 驱动 CRUD · 文章 / 字典 / 操作日志
 | `entryType='zone'` + `pathPrefix` | **Multi-Zones 路由** | optimus-next |
 | `apiPathPrefixes` (JSON 数组) | **C 端 API 代理分流** | optimus-next |
 | `toolsPath` | **Agent 工具发现** —— 经 `GET /system/services/tool-providers` | agent-service |
+| `manifest` / `manifestVersion` / `manifestFingerprint` / `manifestFetchedAt` / `manifestFailedAt` / `manifestError` | **子应用自声明** —— 60s 拉一轮 `/.well-known/optimus-manifest`，只拉 `entryType ∈ {embed, zone}` | optimus-api |
 | `parentKey` ⏳ ④ | 一个服务挂多个子菜单 | optimus-ui |
 
 **已知的运维陷阱**：动态菜单是**页面加载时**拉取的。登记新服务后，已经打开的
 管理后台页面不会自己出现新菜单，**需要刷新**。
+
+**manifest 这条链路的方向与其余四条相反**，容易搞混：其余四条是「平台读登记，
+去驱动某件事」；manifest 是「子应用说自己有什么，平台拉回来存着」。因此：
+
+- **拉取不是推送**。`POST /system/services` 要 `platform:service:write`，
+  子应用根本没有身份能调它；做推送要先造一整套子应用自注册身份，而拉取只需要
+  它暴露一个只读端点（三方团队零凭据）。这也是注册制的直接推论——
+  登记谁能接入是管理员的动作，manifest 只描述能力。
+- **`grants` 与 manifest 方向相反，不要复用同一个字段**。`grants` 是「平台授予
+  这个服务的能力」，manifest 是「这个服务自称有什么」。混一个字段下一个人必然搞错。
+- **自称的信任与授权一律不认**。`trustLevel` / `grants` / `baseUrl` / `enabled`
+  等是**平台裁决字段**：声明了也忽略，但记进 `op_sys_service_manifest_history`
+  的 `ignored_fields` 给管理员看——不展示的话子应用作者会一直以为自己配生效了。
+- **拉不到不清现状**。一份半年前的声明被当成现状，比拉不到更危险；所以 `manifest`
+  列留着，失败时间与原因单独记两列。
+- **`revision` 只作参考，判等只看平台自己算的指纹**——验证依据不能交给被验证方。
 
 ---
 

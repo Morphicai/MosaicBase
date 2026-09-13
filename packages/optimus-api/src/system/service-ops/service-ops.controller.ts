@@ -3,6 +3,7 @@ import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Request } from "express";
 import { AllowNoPerm, Perm } from "../../shared/decorators/perm.decorator";
 import { ResultData } from "../../shared/utils/result";
+import { ServiceManifestService } from "./manifest/service-manifest.service";
 import { ServiceEventService } from "./service-event.service";
 import { ServiceProbeService } from "./service-probe.service";
 import { ServiceEntry, ServiceRegistryService } from "./service-registry.service";
@@ -20,6 +21,7 @@ export class ServiceOpsController {
         private readonly events: ServiceEventService,
         private readonly probe: ServiceProbeService,
         private readonly registry: ServiceRegistryService,
+        private readonly manifests: ServiceManifestService,
     ) {}
 
     // ---- 服务目录:唯一接入面。注意路由顺序,具名子路径要在 :key 参数路由之前 ----
@@ -79,6 +81,30 @@ export class ServiceOpsController {
     @ApiOperation({ summary: "注册服务的探测状态(内存态,15s 一轮)" })
     status(): ResultData {
         return ResultData.ok(this.probe.getStatus());
+    }
+
+    // 与 services/status 分两个口是有意的:一个服务可以 /health 200 得很健康,
+    // 同时 manifest 拿不到——那是「活着但没自声明」,不是「挂了」。
+    // 生命周期也不同:探测状态在内存 15s 一轮,manifest 在库里 60s 一轮
+    @Get("services/manifests")
+    @Perm("platform:service:read")
+    @ApiOperation({ summary: "子应用自声明(manifest)的拉取状态(落库,60s 一轮)" })
+    async manifestStatus(): Promise<ResultData> {
+        return ResultData.ok(await this.manifests.listStatus());
+    }
+
+    @Post("services/:key/manifest/approve")
+    @Perm("platform:service:write")
+    @ApiOperation({ summary: "批准子应用 manifest 待裁决变更" })
+    async approveManifest(@Param("key") key: string): Promise<ResultData> {
+        return ResultData.ok(await this.manifests.approvePending(key));
+    }
+
+    @Post("services/:key/manifest/reject")
+    @Perm("platform:service:write")
+    @ApiOperation({ summary: "拒绝子应用 manifest 待裁决变更" })
+    async rejectManifest(@Param("key") key: string): Promise<ResultData> {
+        return ResultData.ok(await this.manifests.rejectPending(key));
     }
 
     @Get("events")

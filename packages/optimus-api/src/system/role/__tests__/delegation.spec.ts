@@ -64,7 +64,7 @@ const makeService = (opts: { memberOf?: string[]; services?: string[]; before?: 
             }),
     });
 
-    const svc = new RoleService(roleRepo, {} as any, roleMenuRepo, userRoleRepo, serviceRegistry);
+    const svc = new RoleService(roleRepo, {} as any, roleMenuRepo, userRoleRepo, serviceRegistry, {} as any);
     return { svc, written, wasDeleted: () => deleted };
 };
 
@@ -111,18 +111,20 @@ describe("不可传递：提权类码非超管发不出去", () => {
         },
     );
 
-    it("资源级通配可以授予——「这个资源整个给他」不是提权", async () => {
+    it("资源级通配不是提权，但角色授权端点不允许持久化", async () => {
         const { svc, written } = makeService();
         const res: any = await svc.updatePerms("2", ["platform:order:*"], normal());
-        expect(res.code).toBe(200);
-        expect(written.map((w) => w.permissionCode)).toEqual(["platform:order:*"]);
+        expect(res.code).not.toBe(200);
+        expect(res.msg).toContain("具体三段码");
+        expect(written).toHaveLength(0);
     });
 
-    it("超管可以授予 *", async () => {
+    it("超管也不能把角色通配写入授权表", async () => {
         const { svc, written } = makeService();
         const res: any = await svc.updatePerms("2", ["*"], superAdmin);
-        expect(res.code).toBe(200);
-        expect(written.map((w) => w.permissionCode)).toEqual(["*"]);
+        expect(res.code).not.toBe(200);
+        expect(res.msg).toContain("具体三段码");
+        expect(written).toHaveLength(0);
     });
 
     // 「不得**授予**」说的是新增。这三条一起定义了既有码的处置方式——
@@ -207,9 +209,9 @@ describe("职责分离：配权限不要求持有被配的权限", () => {
     it("一个不持有任何订单权限的人，能把订单权限配给别的角色", async () => {
         const { svc, written } = makeService({ memberOf: ["7"] });
         const permAdmin = normal("42"); // 只有 platform:permission:write，守卫已放行
-        const res: any = await svc.updatePerms("2", ["platform:order:read", "platform:order:*"], permAdmin);
+        const res: any = await svc.updatePerms("2", ["platform:order:read", "platform:order:write"], permAdmin);
         expect(res.code).toBe(200);
-        expect(written.map((w) => w.permissionCode)).toEqual(["platform:order:read", "platform:order:*"]);
+        expect(written.map((w) => w.permissionCode)).toEqual(["platform:order:read", "platform:order:write"]);
     });
 });
 

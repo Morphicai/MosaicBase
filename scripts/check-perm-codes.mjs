@@ -14,7 +14,8 @@
  *
  * 两侧的合法集合不同，**别搞反**：
  *   - 要求侧（`@Perm` / 菜单 requires / 目录 perm_code）→ `validate`，必须具体
- *   - 授予侧（种子里发给角色的码）→ `validateGrant`，允许后缀通配
+ *   - 角色授予侧（`op_sys_role_menu` seed）→ `validate`，必须具体
+ *   - 服务身份 grants 不在这里检查——它是另一套能力边界，允许后缀通配
  * 写反的后果是"要求"也能写成通配，等于让声明方自己把门放宽。
  *
  * **形态合法不等于没问题。** 光看码写得对不对，拦不住三类真实事故：
@@ -41,7 +42,7 @@ try {
     console.error("@optimus/permission 没有构建产物，先跑 pnpm --filter @optimus/permission build");
     process.exit(2);
 }
-const { validate, validateGrant } = perm;
+const { validate } = perm;
 
 /** `@PermResource("ns:res")` 声明的是资源，动作由守卫推导，所以它只有两段 */
 const validateResource = (s) => typeof s === "string" && validate(`${s}:read`);
@@ -66,8 +67,8 @@ function walk(dir, test, out = []) {
 }
 
 // ── 资源清单 ──────────────────────────────────────────────────────
-// 形态检查拦不住两类真实事故：撞名（新模块选了别人已占用的 resource）和
-// 越界（子服务声明 platform 下的码）。清单是这两件事的唯一登记处。
+// 形态检查拦不住 namespace 越界。资源本身的事实来源是各应用声明目录：平台用
+// platform-permissions，子应用用 manifest；这个文件只保留 namespace 归属与无代码例外。
 const REGISTRY = join(ROOT, "permissions.registry.json");
 let registry;
 try {
@@ -76,8 +77,28 @@ try {
     console.error(`读不到 permissions.registry.json：${e.message}`);
     process.exit(2);
 }
-const registered = new Map(registry.resources.map((r) => [r.resource, r]));
 const nsOwner = new Map(Object.entries(registry.namespaces).map(([ns, v]) => [ns, v.owner]));
+const exceptions = new Map((registry.exceptions || []).map((r) => [r.resource, r]));
+
+function declaredCatalogResources() {
+    const resources = new Set();
+    const platformSource = join(PKGS, "platform-permissions/src/index.ts");
+    if (existsSync(platformSource)) {
+        for (const m of readFileSync(platformSource, "utf8").matchAll(/^\s{4}["']?([a-z][a-z0-9-]*)["']?\s*:\s*\{/gm)) {
+            resources.add(`platform:${m[1]}`);
+        }
+    }
+    for (const namespace of ["partner-service", "marketing-service"]) {
+        const manifest = join(PKGS, namespace, "src/optimus-manifest.json");
+        if (!existsSync(manifest)) continue;
+        const json = JSON.parse(readFileSync(manifest, "utf8"));
+        for (const resource of Object.keys(json.permissions || {})) resources.add(`${namespace}:${resource}`);
+    }
+    for (const resource of exceptions.keys()) resources.add(resource);
+    return resources;
+}
+
+const declaredResources = declaredCatalogResources();
 
 /**
  * 包能声明哪个 namespace。
@@ -88,9 +109,6 @@ const nsOwner = new Map(Object.entries(registry.namespaces).map(([ns, v]) => [ns
 function namespaceAllowedFor(pkg, ns) {
     return nsOwner.get(ns) === pkg;
 }
-
-/** 记录每个 resource 实际被哪些文件声明了，用于反向校验 owners */
-const declaredBy = new Map();
 
 // ── 要求侧：后端装饰器 ────────────────────────────────────────────
 for (const pkg of readdirSync(PKGS)) {
@@ -119,17 +137,15 @@ for (const pkg of readdirSync(PKGS)) {
                     );
                     return;
                 }
-                if (!registered.has(resource)) {
+                if (!declaredResources.has(resource)) {
                     flag(
                         file,
                         line,
-                        `资源 "${resource}" 未登记。先在 permissions.registry.json 加一行并写清用途——` +
-                            `这一步就是用来撞见"是不是已经有现成的"的`,
+                        `资源 "${resource}" 未出现在应用权限声明中。先在 platform-permissions 或 manifest 加声明；` +
+                            `无代码资源才登记到 permissions.registry.json 的 exceptions`,
                     );
                     return;
                 }
-                if (!declaredBy.has(resource)) declaredBy.set(resource, new Set());
-                declaredBy.get(resource).add(rel);
             };
 
             for (const m of l.matchAll(/@Perm\(\s*"([^"]*)"\s*\)/g)) {
@@ -150,29 +166,8 @@ for (const pkg of readdirSync(PKGS)) {
     }
 }
 
-// ── 清单与代码互相对账 ────────────────────────────────────────────
-// 只做单向检查（代码⊆清单）不够：清单会烂。owners 写错、模块删了却没清，
-// 都会让"共用是有意的"这个前提悄悄失效。
-for (const entry of registry.resources) {
-    const actual = declaredBy.get(entry.resource) || new Set();
-    const listed = new Set(entry.owners || []);
-
-    for (const f of listed) {
-        if (!actual.has(f)) {
-            flag(REGISTRY, 0, `"${entry.resource}" 的 owners 列了 ${f}，但那里并没有声明这个资源`);
-        }
-    }
-    for (const f of actual) {
-        if (!listed.has(f)) {
-            flag(
-                REGISTRY,
-                0,
-                `"${entry.resource}" 被 ${f} 声明了，但不在 owners 里——` +
-                    `多处共用一个资源是允许的，但必须显式列出（这正是区分"有意共用"和"不知情撞名"的地方）`,
-            );
-        }
-    }
-}
+// 应用权限声明本身就是资源的唯一登记；多个 controller 使用同一资源，
+// 由同一个 catalog/manifest 声明明确表达共用，不再在 registry.json 复制 owners。
 
 // ── 手写判定 ──────────────────────────────────────────────────────
 // 上面三段只看**码写得对不对**，看不见"码比对得对不对"。三段码迁移时正是
@@ -188,9 +183,23 @@ for (const entry of registry.resources) {
 // 一个动不动误报的检查很快会被 --no-verify 掉，宁可窄一点。
 const PERM_ARRAY = /\b(perms|permissions|permCodes|userPermissions|heldCodes)\b[\w.?]*\.(includes|indexOf)\s*\(/;
 
-for (const pkg of readdirSync(PKGS)) {
-    const src = join(PKGS, pkg, "src");
-    if (!existsSync(src)) continue;
+// 扫描范围**不能只看 `<pkg>/src`**。子服务自带的管理前端在
+// `<pkg>/admin-app/src`——一个嵌套的 src 目录，按包根下那一层去找会整个漏掉。
+// 这个漏洞放跑了第四处真实故障：`partner-service/admin-app/src/App.jsx` 用
+// `auth.perms.includes("PartnerManagement")` 给整个管理台设门。那行 2026-08-24
+// 写下时是对的，2b51dad 三段码迁移后那个扁平码不再被授予，于是除超管外
+// **所有人打开 embed 页都是 403**——迁移当天没人发现，因为唯一在用的账号是超管。
+// 子应用的前端恰恰是最该扫的地方：它离平台最远、最容易在迁移时被忘掉。
+function srcRootsOf(pkg) {
+    const roots = [];
+    for (const rel of ["src", join("admin-app", "src")]) {
+        const p = join(PKGS, pkg, rel);
+        if (existsSync(p)) roots.push(p);
+    }
+    return roots;
+}
+
+for (const src of readdirSync(PKGS).flatMap(srcRootsOf)) {
     // 跳过 `.bak.` 备份文件。它们不参与构建（`routes.bak.new.js` 甚至 import
     // 了早已不存在的 `constants/menus`，根本跑不起来），但里面确实留着旧的
     // 手写判定。让检查器永远报一条无法修的问题，人只会学会忽略它。
@@ -201,10 +210,14 @@ for (const pkg of readdirSync(PKGS)) {
         readFileSync(file, "utf8").split("\n").forEach((l, i) => {
             const s = l.trim();
             if (s.startsWith("*") || s.startsWith("//")) return;
-            const m = PERM_ARRAY.exec(l);
+            // `includes("*")` 是纯字面量比对（"是不是超管"），语义明确，不算手写判定。
+            // 但豁免必须**先把它从行里去掉再判**，不能拿整行去 test：
+            // `perms.includes("*") || perms.includes("PartnerManagement")` 这种写法
+            // 一行里两者都有，按整行豁免会把后半截真正的手写判定一起放过——
+            // fb8ebc5「补上三处扫描器看不见的手写判定」漏掉的第四处就是这么漏的。
+            const stripped = l.replace(/\.(includes|indexOf)\s*\(\s*["'`]\*["'`]\s*\)/g, ".__superadminCheck()");
+            const m = PERM_ARRAY.exec(stripped);
             if (!m) return;
-            // `includes("*")` 是纯字面量比对，语义明确，不算手写判定
-            if (/\.(includes|indexOf)\s*\(\s*["'`]\*["'`]\s*\)/.test(l)) return;
             flag(file, i + 1, `疑似手写权限判定 \`${m[0]}…\`——通配码下恒为 false，请改用 @optimus/permission 的 matches`);
         });
     }
@@ -432,7 +445,7 @@ for (const f of existsSync(dbDir) ? readdirSync(dbDir).filter((n) => n.endsWith(
 
     for (const stmt of sql.matchAll(/INSERT[^;]*?`?op_sys_role_menu`?[^;]*?VALUES([^;]*);/gi)) {
         for (const row of stmt[1].matchAll(/\(\s*\d+\s*,\s*\d+\s*,\s*'([^']+)'\s*\)/g)) {
-            if (!validateGrant(row[1])) flag(file, lineOf(row[1]), `授予的码 "${row[1]}" 形态非法`);
+            if (!validate(row[1])) flag(file, lineOf(row[1]), `角色授予的码 "${row[1]}" 必须是具体三段码`);
         }
     }
 
@@ -477,7 +490,7 @@ if (problems.length) {
     console.error(`权限码检查未通过，${problems.length} 处：\n`);
     for (const p of problems) console.error(`  ${p.file}:${p.line}\n    ${p.msg}`);
     console.error("\n三段码形如 namespace:resource:action（小写 slug）。");
-    console.error("授予侧可用后缀通配（platform:content:*），要求侧必须具体。");
+    console.error("角色授权必须是具体动作码；服务身份 grants 是独立语义，不由本检查改写。");
     process.exit(1);
 }
 console.log(
@@ -488,6 +501,6 @@ console.log(
             : "  存在  ⚠ 已跳过（platform-permissions 未构建）\n") +
         "  对位  按钮的码与它所在页面的资源一致（跨资源须登记在 CROSS_RESOURCE_OK）\n" +
         "  归属  每个 namespace 只由它的 owner 包声明\n" +
-        "  登记  代码里的每个 resource 都在 permissions.registry.json 里，且 owners 与实际声明双向一致\n" +
+        "  登记  代码里的每个 resource 必须来自应用 catalog/manifest；registry 只管 namespace 与无代码例外\n" +
         "  判定  没有绕过 @optimus/permission 的手写 includes",
 );

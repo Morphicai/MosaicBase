@@ -147,10 +147,18 @@ pnpm dev           # Next.js dev on :8086
 - **API**: axios + `apiFactory` 工厂模式 (`src/shared/utils/axios.js`)
 - **权限**: 菜单/路由按 `routes.js` 的 `requires` 判（`canAny` → `@optimus/permission`，
   与后端同一份匹配实现）；按钮级用 `<PermButton code="…">`（`shared/components/PermButton.jsx`，
-  内部走 `hasPerm`），已铺 19 个文件 / 50 颗写按钮。**加按钮别手写 `<Button disabled>`**：
+  内部走 `hasPerm`），已铺 21 个文件 / 54 颗写按钮。**加按钮别手写 `<Button disabled>`**：
   `PermButton` 封了「无权限时不套 Popconfirm」这个坑，且 `check-perm-codes` 会校验码
   存在、与页面资源对位、就地写字面量。
   `generateCASLRules` 仍在算但没有消费方
+  > 数字会漂，别照抄。当场数：
+  > `grep -rl '<PermButton' packages/optimus-ui/src --include='*.jsx' | grep -v -E '\.test\.|\.bak\.|shared/components/PermButton\.jsx'`
+- **子应用自带前端也要守这条**：`packages/partner-service/admin-app` 不是 pnpm
+  workspace 成员（自带 npm 依赖），但一样**不许手写 `perms.includes(code)`**——
+  持有 `ns:res:*` 时 `includes` 恒为 false，症状是除超管外全员 403。
+  它经 `file:` 依赖引入 `@optimus/permission` 用 `matches`；该包是 CJS 且软链出
+  root，Vite 需要在 `commonjsOptions.include` 里显式点名。
+  `check-perm-codes` 的「判定」层会扫 `<pkg>/admin-app/src`
 - **组件**: Ant Design 5 + Pro components + Quill + CodeMirror
 
 ### Frontend - optimus-next (Client)
@@ -163,7 +171,7 @@ pnpm dev           # Next.js dev on :8086
 - **API 代理**: `src/app/api/[...path]/route.ts` 按服务目录的 `apiPathPrefixes`
   分流到不同后端（60s TTL 拉路由表），未命中前缀转发给 optimus-api
 
-### 微服务基建（跨服务的四条主链路）
+### 微服务基建（跨服务的五条主链路）
 
 - **服务目录** — 专表 `op_sys_service_registry`，是探测/动态菜单/Agent 工具发现/
   路由分流的唯一事实源。登记即接入，`entryType` 为 `embed`（管理页）或 `zone`
@@ -175,6 +183,15 @@ pnpm dev           # Next.js dev on :8086
   `POST /auth/introspect` 换身份与权限码（`type` 传 `admin` 或 `client`）
 - **探测** — 各服务暴露 `/health` 与 `/metrics-lite`，主服务 15s 轮询，
   结果在管理端服务状态页可见
+- **manifest 自声明** — 子应用在固定路径 `/.well-known/optimus-manifest` 暴露
+  「我有什么能力」，平台 60s 拉一轮（**拉取不是推送**：子应用没有身份能调登记接口）。
+  只拉 `entryType ∈ {embed, zone}`——平台自身的权限目录在 `platform-permissions`
+  包里，不走这条路，拉它只会制造恒 404 的噪声。
+  自声明字段落 `manifest` 列，`trustLevel` / `grants` 等**平台裁决字段被忽略**
+  并记进历史表给管理员看（自称信任级别等于自己发信任凭证）。
+  **拉不到不清现状**——一份半年前的声明被当成现状比拉不到更危险，所以现状留着、
+  失败时间与原因单独记。样例见 `examples/demo-activity/`（含一个"自己没有后端"
+  的子应用怎么声明）
 
 ## Code Style
 

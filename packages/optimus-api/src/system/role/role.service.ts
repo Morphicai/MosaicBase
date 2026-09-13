@@ -2,12 +2,14 @@ import { Injectable, ForbiddenException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, getManager, Transaction, EntityManager, TransactionManager, getConnection } from "typeorm";
 import { plainToClass } from "class-transformer";
-import { validateGrant, isNonDelegatable } from "@optimus/permission";
+import { validate, isNonDelegatable } from "@optimus/permission";
+import { PLATFORM_CATALOG } from "@optimus/platform-permissions";
 
 import { AppHttpCode } from "../../shared/enums/code.enum";
 import { UserType } from "../../shared/enums/user.enum";
 import { ResultData } from "../../shared/utils/result";
 import { ServiceRegistryService } from "../service-ops/service-registry.service";
+import { ServiceManifestService } from "../service-ops/manifest/service-manifest.service";
 
 import { UserRoleEntity } from "../user/user-role.entity";
 import { UserEntity } from "../user/user.entity";
@@ -33,6 +35,7 @@ export class RoleService {
         @InjectRepository(UserRoleEntity)
         private readonly userRoleRepo: Repository<UserRoleEntity>,
         private readonly serviceRegistry: ServiceRegistryService,
+        private readonly serviceManifest: ServiceManifestService,
     ) {}
 
     /**
@@ -88,8 +91,8 @@ export class RoleService {
      * 四道，任一不过则**整份不生效**（部分生效会留下一个没有人做过的授权决定）：
      *
      *   1. 自我排除——非超管不能改自己所属角色的权限（直接回流）
-     *   2. 形态————— `validateGrant`，CI 只覆盖代码与种子里的码，
-     *                 运行期经接口传进来的不在其射程内
+     *   2. 形态————— `validate`，角色授权只能持久化具体动作码；服务身份 grants
+     *                 是另一套语义，不经过这个端点
      *   3. 归属————— 命名空间必须是 `platform` 或某个已登记服务的 key
      *   4. 不可传递—— 非超管不得授出命名空间级通配与提权类能力（间接回流）
      *
@@ -131,18 +134,20 @@ export class RoleService {
 
         const namespaces = await this.grantableNamespaces();
         for (const code of added) {
-            if (!validateGrant(code)) {
-                return ResultData.fail(AppHttpCode.PARAM_INVALID, `权限码格式非法：${code}`);
+            // 提权类码先按授权的授权规则拒绝，保持非超管的 403 语义；
+            // 资源级通配虽不构成提权，但角色存储也不允许持久化，随后由 validate 拒绝。
+            if (!isSuperAdmin && isNonDelegatable(code)) {
+                throw new ForbiddenException(
+                    `不能授予 ${code}——它覆盖了命名空间级范围或权限管理能力本身，只有超级管理员可以授予`,
+                );
+            }
+            if (!validate(code)) {
+                return ResultData.fail(AppHttpCode.PARAM_INVALID, `角色权限码必须是具体三段码：${code}`);
             }
             // 全局通配 `*` 没有命名空间段,跳过归属校验——它是否允许由下面那道判
             const ns = String(code).split(":")[0];
             if (ns !== "*" && !namespaces.has(ns)) {
                 return ResultData.fail(AppHttpCode.PARAM_INVALID, `权限码的命名空间未登记：${code}`);
-            }
-            if (!isSuperAdmin && isNonDelegatable(code)) {
-                throw new ForbiddenException(
-                    `不能授予 ${code}——它覆盖了命名空间级范围或权限管理能力本身，只有超级管理员可以授予`,
-                );
             }
         }
 
@@ -189,6 +194,55 @@ export class RoleService {
     private async grantableNamespaces(): Promise<Set<string>> {
         const services = await this.serviceRegistry.list();
         return new Set(["platform", ...services.map((s) => s.key)]);
+    }
+
+    /**
+     * 授权界面(PermissionModal)的数据源——「有哪些资源可以配」。
+     *
+     * 这是 `subapp-manifest-registration` 9.1：**取代前端从静态菜单树推导**。
+     * 旧实现（`optimus-ui/routes.js` 的 `getGrantableCodes`）只能看见当前管理端
+     * 菜单 `requires` 里出现过的资源——子应用没有对应管理页的资源（如
+     * `partner-service:cache`、`partner-service:external-task`，只有一个
+     * `POST` 接口/一个 iframe 内部 tab，没有独立的 optimus-ui 路由）永远不会
+     * 出现在授权界面，只能作为「不认识的孤儿码」原样带走，管理员看不出它是什么、
+     * 也没法从空白开始把它配给一个新角色。
+     *
+     * **平台的能从包里 import，子应用的只在库里。** `platform` 命名空间的目录
+     * 在 `@optimus/platform-permissions`（api 与 ui 都能 import 的原因见该包
+     * 顶部注释）；子应用的声明只在 `service_registry.manifest` 里——
+     * 这正是不能只改前端、必须先有这个后端接口的原因。
+     *
+     * 复用 `ServiceManifestService.listStatus()` 而不是自己再解析一遍 manifest：
+     * 那个方法已经把 `manifest` 列摊平成 `{resource, purpose, actions}`，
+     * 是服务状态页在用的同一份逻辑，没有理由维护第二份。
+     *
+     * 停用的服务其资源**仍然出现**——与 `grantableNamespaces` 同一个理由：
+     * 停用是运维状态，不是授权决定，已授予的码不该因为服务临时下线就失去
+     * 「这是什么」的解释。
+     */
+    async grantableCatalog(): Promise<
+        Array<{ resource: string; purpose: string; actions: string[]; dynamic: boolean }>
+    > {
+        const platform = Object.entries(PLATFORM_CATALOG).map(([resource, entry]) => ({
+            resource: `platform:${resource}`,
+            purpose: entry.purpose,
+            actions: Object.keys(entry.actions),
+            dynamic: false,
+        }));
+
+        const manifests = await this.serviceManifest.listStatus();
+        const subApps = manifests.flatMap((svc) =>
+            svc.resources.map((r) => ({
+                resource: r.resource,
+                // manifest 的形状校验不强制 purpose 非空（那是 defineCatalog 的规则,
+                // 子应用可能真的没写）——授权界面不能因此空着一行解释都没有
+                purpose: r.purpose || "(子应用未写用途)",
+                actions: r.actions,
+                dynamic: true,
+            })),
+        );
+
+        return [...platform, ...subApps].sort((a, b) => a.resource.localeCompare(b.resource));
     }
 
     async delete(id: string): Promise<ResultData> {
