@@ -10,6 +10,7 @@
 const API = process.env.OPTIMUS_API_URL || "http://127.0.0.1:8084/api";
 const NEXT = process.env.OPTIMUS_NEXT_URL || "http://127.0.0.1:8086/api";
 const SERVICE = process.env.ORDER_SERVICE_URL || "http://127.0.0.1:8091";
+const GATEWAY = process.env.OPTIMUS_GATEWAY_URL || "http://127.0.0.1:8084";
 const failures = [];
 
 const json = async (response) => {
@@ -38,11 +39,11 @@ async function main() {
     "order-service manifest",
     manifestBody,
   );
-  const adminPage = await fetch(`${SERVICE}/admin/`);
+  const adminPage = await fetch(`${GATEWAY}/admin/order/`);
   assert(adminPage.status === 200, "订单管理 embed 静态页");
 
   console.log("== B. C 端动态分流 ==");
-  const products = await fetch(`${NEXT}/biz/order/products`);
+  const products = await fetch(`${NEXT}/order/products`);
   const productsBody = await json(products);
   assert(
     products.status === 200 && productsBody.code === 200 &&
@@ -59,15 +60,15 @@ async function main() {
   assert(clientList.status === 401, "C 端订单列表无 token 拒绝");
 
   console.log("== C. 管理端与支付回调边界 ==");
-  const adminList = await fetch(`${SERVICE}/admin/order/list`);
+  const adminList = await fetch(`${GATEWAY}/admin/order/list`);
   assert(adminList.status === 401, "订单管理接口无 admin token 拒绝");
-  const adminProducts = await fetch(`${SERVICE}/admin/products`);
+  const adminProducts = await fetch(`${GATEWAY}/admin/order/products`);
   assert(adminProducts.status === 401, "商品管理接口无 admin token 拒绝");
-  const payWithoutAuth = await fetch(`${NEXT}/biz/order/synthetic-order/pay`, { method: "POST" });
+  const payWithoutAuth = await fetch(`${NEXT}/order/synthetic-order/pay`, { method: "POST" });
   assert(payWithoutAuth.status === 401, "发起支付接口无 client token 拒绝");
 
   const now = Math.floor(Date.now() / 1000).toString();
-  const callback = await fetch(`${NEXT}/biz/order/payment-callback?provider=mock`, {
+  const callback = await fetch(`${NEXT}/order/payment-callback?provider=mock`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -83,7 +84,7 @@ async function main() {
 
   if (process.env.ORDER_ADMIN_TOKEN) {
     const headers = { Authorization: `Bearer ${process.env.ORDER_ADMIN_TOKEN}` };
-    const response = await fetch(`${SERVICE}/admin/order/list?page=1&pageSize=10`, { headers });
+    const response = await fetch(`${GATEWAY}/admin/order/list?page=1&pageSize=10`, { headers });
     const body = await json(response);
     assert(response.status === 200 && body.code === 200, "管理端订单查询", body);
   } else {

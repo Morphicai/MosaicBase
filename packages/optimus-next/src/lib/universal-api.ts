@@ -350,7 +350,7 @@ export class UniversalPartnerService {
     teamName?: string;
     username: string;
   }, token?: string) {
-    return universalPost('/biz/partner/join', data, {
+    return universalPost('/partner/join', data, {
       useAuth: true,
       token,
     });
@@ -360,7 +360,7 @@ export class UniversalPartnerService {
    * 获取合伙人信息
    */
   static async getProfile(token?: string) {
-    return universalGet('/biz/partner/profile', {
+    return universalGet('/partner/profile', {
       useAuth: true,
       token,
     });
@@ -375,7 +375,7 @@ export class UniversalPartnerService {
     pageSize?: number;
   } = {}, token?: string) {
     const query = new URLSearchParams(params as any).toString();
-    return universalGet(`/biz/partner/team?${query}`, {
+    return universalGet(`/partner/team?${query}`, {
       useAuth: true,
       token,
     });
@@ -426,7 +426,7 @@ export class UniversalPointsService {
    */
   static async getMyPoints(includeDetail: boolean = false, token?: string) {
     const query = includeDetail ? '?includeDetail=true' : '';
-    return universalGet(`/biz/points/me${query}`, {
+    return universalGet(`/points/me${query}`, {
       useAuth: true,
       token,
     });
@@ -440,7 +440,7 @@ export class UniversalPointsService {
     businessParams?: Record<string, any>;
     eventTime?: number;
   }, token?: string) {
-    return universalPost('/biz/points/notify', data, {
+    return universalPost('/points/notify', data, {
       useAuth: true,
       token,
     });

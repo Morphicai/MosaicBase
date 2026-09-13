@@ -19,7 +19,7 @@ export class ClientUserController {
     ) {}
 
     @Post("register")
-    @AnonymousAuth()
+    @AnonymousAuth("external")
     @HttpCode(200)
     @ApiOperation({ summary: "用户注册" })
     @ApiResult()
@@ -49,7 +49,7 @@ export class ClientUserController {
     }
 
     @Post("login")
-    @AnonymousAuth()
+    @AnonymousAuth("external")
     @HttpCode(200)
     @ApiOperation({ summary: "用户登录" })
     @ApiResult()
@@ -106,7 +106,7 @@ export class ClientUserController {
     }
 
     @Post("refresh")
-    @AnonymousAuth()
+    @AnonymousAuth("external")
     @HttpCode(200)
     @ApiOperation({ summary: "刷新访问令牌" })
     @ApiResult()

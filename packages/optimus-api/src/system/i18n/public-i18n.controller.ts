@@ -20,8 +20,8 @@ function checkRate(ip: string): boolean {
 }
 
 @ApiTags("C端公开数据")
-@AnonymousAuth()
-@Controller("api/i18n")
+@AnonymousAuth("external")
+@Controller("i18n")
 export class PublicI18nController {
     constructor(private readonly i18nService: I18nService) {}
 

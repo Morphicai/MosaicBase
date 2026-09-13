@@ -25,7 +25,7 @@ export class BaseController {
     @Post("register")
     @ApiOperation({ summary: "用户注册" })
     @ApiResult(UserEntity)
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     create(@Body() user: CreateUserDto): Promise<ResultData> {
         return this.userService.create(user);
     }
@@ -33,7 +33,7 @@ export class BaseController {
     @Post("login")
     @ApiOperation({ summary: "登录" })
     @ApiResult(CreateTokenDto)
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     login(@Body() user: LoginUser): Promise<ResultData> {
         return this.userService.login(user);
     }
@@ -41,7 +41,7 @@ export class BaseController {
     @Get("captcha/img")
     @ApiOperation({ summary: "获取验证码" })
     @ApiResult()
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     createImageCaptcha(@Param() captcha: ImageCaptchaDto): Promise<ResultData> {
         return this.baseService.createImageCaptcha(captcha);
     }

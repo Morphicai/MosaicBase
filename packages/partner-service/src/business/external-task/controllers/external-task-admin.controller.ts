@@ -11,7 +11,8 @@ import { Perm, PermResource } from "../../../shared/decorators/auth.decorators";
 // 等于绕过指定审核人即可发钱
 @ApiTags("外部任务（管理后台）")
 @ApiBearerAuth()
-@Controller("admin/external-task")
+// Gateway Admin Plane 提供 /admin/partner，服务内部只声明 external-task 子路由。
+@Controller("external-task")
 @PermResource("partner-service:external-task")
 export class ExternalTaskAdminController {
     constructor(

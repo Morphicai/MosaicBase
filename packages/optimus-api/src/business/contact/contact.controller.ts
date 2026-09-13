@@ -36,7 +36,7 @@ export class ContactController {
     @HttpCode(200)
     @ApiOperation({ summary: "获取联系信息" })
     @ApiResult(ContactEntity)
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     findAllContact(): Promise<ResultData> {
         return this.contactService.findAllContact();
     }
@@ -52,7 +52,7 @@ export class ContactController {
     @Post("feedback")
     @HttpCode(200)
     @ApiOperation({ summary: "提交意见反馈" })
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     @ApiResult(FeedbackEntity)
     feedback(@Body() params: CreateContactFeedbackDto): Promise<ResultData> {
         return this.contactService.createFeedback(params);

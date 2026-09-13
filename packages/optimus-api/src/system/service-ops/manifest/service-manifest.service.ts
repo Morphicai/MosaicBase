@@ -54,7 +54,7 @@ interface DeclaredManifest {
     permissions?: Record<string, { purpose?: string; actions?: Record<string, unknown> }>;
 }
 
-type ReviewField = "entryType" | "pathPrefix" | "apiPathPrefixes" | "permCode" | "permissions";
+type ReviewField = "entryType" | "pathPrefix" | "permCode" | "permissions";
 type PendingField = { field: ReviewField; from: unknown; to: unknown; reason: string };
 
 /** 一个服务的 manifest 状态，服务状态页消费 */
@@ -89,7 +89,6 @@ export type FetchOutcome =
 const REVIEW_FIELDS: Array<{ field: ReviewField; reason: string }> = [
     { field: "entryType", reason: "入口形态变化会改变服务是否出现在管理端或 C 端" },
     { field: "pathPrefix", reason: "页面路由前缀影响线上分流且必须全局唯一" },
-    { field: "apiPathPrefixes", reason: "C 端 API 分流前缀影响线上请求路由" },
     { field: "permCode", reason: "入口权限码变化可能改变既有角色的可达性" },
 ];
 
@@ -272,7 +271,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
                 // 不清，所以要让面板能区分「没声明」和「停用了所以不再拉」
                 enabled: row.enabled !== false,
                 probed: Boolean(row.baseUrl),
-                source: row.baseUrl ? `${row.baseUrl.replace(/\/$/, "")}${MANIFEST_PATH}` : null,
+                source: row.baseUrl ? manifestSource(row) : null,
                 hasManifest: Boolean(row.manifest),
                 manifestVersion: row.manifestVersion ?? null,
                 fingerprint: row.manifestFingerprint ?? null,
@@ -346,7 +345,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
     async fetchOne(row: ServiceRegistryEntity): Promise<FetchOutcome> {
         // 字符串拼接而不是 new URL：baseUrl 可含路径前缀，new URL 的绝对路径会把它吃掉
         // （探测那边同样的坑，见 service-probe.service.ts）
-        const source = `${row.baseUrl.replace(/\/$/, "")}${MANIFEST_PATH}`;
+        const source = manifestSource(row);
 
         let raw: unknown;
         try {
@@ -505,4 +504,14 @@ export class ServiceManifestService implements OnApplicationBootstrap {
             clearTimeout(timer);
         }
     }
+}
+
+function manifestSource(row: ServiceRegistryEntity): string {
+    if (row.scope) {
+        const gateway = (process.env.GATEWAY_PUBLIC_ORIGIN || process.env.OPTIMUS_GATEWAY_URL || "http://localhost:8084")
+            .replace(/\/api\/?$/, "")
+            .replace(/\/$/, "");
+        return `${gateway}/internal/${row.scope}${MANIFEST_PATH}`;
+    }
+    return `${row.baseUrl.replace(/\/$/, "")}${MANIFEST_PATH}`;
 }

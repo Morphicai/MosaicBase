@@ -14,6 +14,7 @@ import { AppointmentEntity } from "./business/appointment/entities/appointment.e
 import { RewardClaimRecordEntity } from "./business/reward-claim-record/entities/reward-claim-record.entity";
 import { InstallController } from "./install/install.controller";
 import { ServiceInstallEntity } from "./install/entities/service-install.entity";
+import { InternalGatewayChainController } from "./internal-gateway-chain.controller";
 
 @Module({
   imports: [
@@ -33,7 +34,7 @@ import { ServiceInstallEntity } from "./install/entities/service-install.entity"
         }),
     }),
   ],
-  controllers: [HealthController, ManifestController, InstallController],
+  controllers: [HealthController, ManifestController, InstallController, InternalGatewayChainController],
   providers: [{ provide: APP_GUARD, useClass: IntrospectAuthGuard }],
 })
 export class AppModule {}

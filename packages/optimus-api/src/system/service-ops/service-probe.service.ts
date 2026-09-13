@@ -62,10 +62,14 @@ export class ServiceProbeService implements OnApplicationBootstrap {
             checkedAt: new Date().toISOString(),
         };
         const started = Date.now();
-        // 字符串拼接而不是 new URL:baseUrl 可含路径前缀,new URL 的绝对路径会把它吃掉
-        const root = svc.baseUrl.replace(/\/$/, "");
+        // 有 scope 的服务必须经 Internal Plane；只有未接入 Gateway 的基础设施
+        // 服务才允许探测器使用平台目录里的内部 baseUrl。
+        const root = svc.scope
+            ? `${gatewayOrigin()}/internal/${svc.scope}`
+            : svc.baseUrl.replace(/\/$/, "");
+        const headers = internalHeaders();
         try {
-            const res = await this.fetchWithTimeout(`${root}${svc.healthPath || "/health"}`);
+            const res = await this.fetchWithTimeout(`${root}${svc.healthPath || "/health"}`, headers);
             base.latencyMs = Date.now() - started;
             base.ok = res.ok;
             if (!res.ok) base.error = `health HTTP ${res.status}`;
@@ -77,18 +81,18 @@ export class ServiceProbeService implements OnApplicationBootstrap {
         // metrics 是可选的锦上添花,拉不到不影响 ok 判定
         if (svc.metricsPath) {
             try {
-                const res = await this.fetchWithTimeout(`${root}${svc.metricsPath}`);
+                const res = await this.fetchWithTimeout(`${root}${svc.metricsPath}`, headers);
                 if (res.ok) base.metrics = await res.json();
             } catch { /* 静默:health 过了就算活着 */ }
         }
         return base;
     }
 
-    private async fetchWithTimeout(url: string): Promise<Response> {
+    private async fetchWithTimeout(url: string, headers?: Record<string, string>): Promise<Response> {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), PROBE_TIMEOUT_MS);
         try {
-            return await fetch(url, { signal: ctrl.signal });
+            return await fetch(url, { signal: ctrl.signal, headers });
         } finally {
             clearTimeout(timer);
         }
@@ -97,4 +101,15 @@ export class ServiceProbeService implements OnApplicationBootstrap {
     getStatus(): ServiceStatus[] {
         return [...this.statuses.values()];
     }
+}
+
+function gatewayOrigin(): string {
+    return (process.env.GATEWAY_PUBLIC_ORIGIN || process.env.OPTIMUS_GATEWAY_URL || "http://localhost:8084")
+        .replace(/\/api\/?$/, "")
+        .replace(/\/$/, "");
+}
+
+function internalHeaders(): Record<string, string> {
+    const secret = process.env.OPTIMUS_INTERNAL_CALL_SECRET;
+    return secret ? { "X-Optimus-Internal-Secret": secret } : {};
 }

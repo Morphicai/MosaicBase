@@ -131,7 +131,7 @@ describe("AuthIntrospectController", () => {
         const c = mkController({ verifyService });
         const res = await c.introspect({ token: "expired-or-tampered", type: "service" }, mkReq());
         expect(res.data).toEqual({ active: false });
-        expect(verifyService).toHaveBeenCalledWith("expired-or-tampered");
+        expect(verifyService).toHaveBeenCalledWith("expired-or-tampered", undefined);
     });
 
     it("未知 type 按 admin 处理", async () => {

@@ -1,0 +1,31 @@
+## 1. 平台路由所有权
+
+- [x] 1.1 审计 `optimus-api` 的平台 Controller 一级路径，补齐 `login`、`register`、`captcha`、`update`、`m` 和 `metrics-lite` 的 Gateway 旁路规则
+- [x] 1.2 为平台路由旁路、未知 scope fail-closed 和代表性平台接口补充 Gateway 单元测试
+
+## 2. Admin embed 运行时挂载
+
+- [x] 2.1 确认 order-service 的本地 Admin API/静态资源均使用 `/admin` target basePath
+- [x] 2.2 调整 partner-service、marketing-service 的静态 admin 产物挂载，使根路径 API 与 embed 资源可同时工作
+- [x] 2.3 修正服务注册表初始化 SQL 和当前开发库的 `gatewayTargets.admin.basePath`
+- [x] 2.4 通过 Gateway 验证 order、partner、marketing、demo 页面及 HTML 引用的 JS/CSS/admin-embed 资源
+
+## 3. Internal Plane 入口安全
+
+- [x] 3.1 Gateway 在生产环境校验目标 audience 匹配的 Service Token 或内部共享密钥后再签发 Internal Context
+- [x] 3.2 保留仅限 development loopback 的本地探测便利，生产环境拒绝无身份 Internal 请求
+- [x] 3.3 补充无身份、错误 audience、管理员 Token 和合法 Service Token 的正负向测试
+
+## 4. 演示应用与启动环境
+
+- [x] 4.1 修正 demo-activity 的重复 `/api` 路径，确保通过 Gateway 读取平台字典
+- [x] 4.2 启动并验证 optimus-api、optimus-ui、optimus-next、agent-service、zone-activity、order-service、partner-service、marketing-service 和 demo-activity
+- [x] 4.3 在不执行写入/支付/导出/删除的前提下，完成平台与子应用安全 GET smoke
+
+## 5. 人工验收与发布收口
+
+- [ ] 5.1 使用真实管理员登录后台，逐个点击静态菜单和动态子应用，确认菜单、子菜单、按钮和 iframe 页面表现
+- [ ] 5.2 使用无权限普通管理员验证菜单隐藏、直达 403 和服务端按钮接口拒绝
+- [ ] 5.3 运行仓库级 CI/build/test，确认当前变更与既有 `extract-order-service`、`platform-closed-loop` 不冲突
+- [ ] 5.4 将当前工作树中的实现、SQL、文档和本变更显式 staging 后提交，合并前保留完整验证证据
+- [ ] 5.5 通过合并后的分支重新验证 Gateway 页面、平台路由旁路和 Internal Plane 生产拒绝行为

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { JwtService, JwtSignOptions } from "@nestjs/jwt";
 import { ConfigService } from "@nestjs/config";
-import { hkdfSync } from "node:crypto";
+import { hkdfSync, randomUUID } from "node:crypto";
 
 export const SERVICE_TOKEN_TYPE = "service" as const;
 export const DEFAULT_SERVICE_TOKEN_EXPIRES_IN = "5m";
@@ -16,6 +16,18 @@ export const SERVICE_KEY_HKDF_SALT = "optimus-service-token-v1";
 export const SERVICE_KEY_HKDF_LENGTH = 32;
 
 const SERVICE_KEY_RE = /^[a-z][a-z0-9-]{0,49}$/;
+
+/** Gateway context 与 service token 使用同一套按服务隔离的派生密钥。 */
+export function deriveServiceSecret(masterSecret: string, serviceKey: string): string {
+    const derived = hkdfSync(
+        "sha256",
+        Buffer.from(masterSecret, "utf8"),
+        Buffer.from(SERVICE_KEY_HKDF_SALT, "utf8"),
+        Buffer.from(serviceKey, "utf8"),
+        SERVICE_KEY_HKDF_LENGTH,
+    );
+    return Buffer.from(derived).toString("hex");
+}
 
 /**
  * 服务身份 JWT 的平台侧工具。
@@ -38,13 +50,19 @@ export class ServiceTokenService {
         private readonly config: ConfigService,
     ) {}
 
-    issue(serviceKey: string): string {
+    issue(serviceKey: string, audience = "optimus-internal"): string {
         if (!SERVICE_KEY_RE.test(serviceKey)) {
             throw new BadRequestException("service key 需为小写 slug(≤50字)");
+        }
+        if (!SERVICE_KEY_RE.test(audience)) {
+            throw new BadRequestException("audience 需为小写 service slug(≤50字)");
         }
 
         const options: JwtSignOptions = {
             secret: this.deriveSecret(serviceKey),
+            issuer: "optimus",
+            audience,
+            jwtid: randomUUID(),
             expiresIn: this.config.get<string | number>("SERVICE_TOKEN_EXPIRES_IN", DEFAULT_SERVICE_TOKEN_EXPIRES_IN),
         };
         return this.jwtService.sign({ sub: serviceKey, type: SERVICE_TOKEN_TYPE }, options);
@@ -55,7 +73,7 @@ export class ServiceTokenService {
      * 不验签地读 `sub` 是安全的：它只用来决定"拿谁的密钥来验"，签名校验随后照做。
      * 篡改 `sub` 的后果是验签用的密钥跟着换成被冒充者的，攻击者手里的密钥对不上。
      */
-    verify(token: string): ServiceTokenPayload | null {
+    verify(token: string, expectedAudience?: string): ServiceTokenPayload | null {
         if (!token) return null;
         const raw = token.replace(/^Bearer\s+/i, "");
 
@@ -66,8 +84,16 @@ export class ServiceTokenService {
         try {
             const payload = this.jwtService.verify<ServiceTokenPayload>(raw, {
                 secret: this.deriveSecret(serviceKey),
+                issuer: "optimus",
+                ...(expectedAudience ? { audience: expectedAudience } : {}),
             });
-            if (payload?.type !== SERVICE_TOKEN_TYPE || payload.sub !== serviceKey) {
+            if (
+                payload?.type !== SERVICE_TOKEN_TYPE ||
+                payload.sub !== serviceKey ||
+                payload.iss !== "optimus" ||
+                typeof payload.aud !== "string" ||
+                !payload.jti
+            ) {
                 return null;
             }
             return payload;
@@ -78,14 +104,7 @@ export class ServiceTokenService {
 
     /** HKDF-SHA256(主密钥, salt, info=serviceKey) → hex。与 server-sdk 的实现必须一致 */
     private deriveSecret(serviceKey: string): string {
-        const derived = hkdfSync(
-            "sha256",
-            Buffer.from(this.masterSecret(), "utf8"),
-            Buffer.from(SERVICE_KEY_HKDF_SALT, "utf8"),
-            Buffer.from(serviceKey, "utf8"),
-            SERVICE_KEY_HKDF_LENGTH,
-        );
-        return Buffer.from(derived).toString("hex");
+        return deriveServiceSecret(this.masterSecret(), serviceKey);
     }
 
     private masterSecret(): string {
@@ -98,8 +117,11 @@ export class ServiceTokenService {
 }
 
 export interface ServiceTokenPayload {
+    iss: "optimus";
     sub: string;
+    aud: string;
     type: typeof SERVICE_TOKEN_TYPE;
     iat?: number;
     exp?: number;
+    jti: string;
 }

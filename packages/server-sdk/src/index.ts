@@ -9,7 +9,7 @@
  * 刻意不做框架集成(Nest guard/express 中间件)——那是消费方三行代码的事,
  * 做了反而绑定框架版本。
  */
-import { createHmac, hkdfSync } from "node:crypto";
+import { createHmac, hkdfSync, randomUUID, timingSafeEqual } from "node:crypto";
 import { matches } from "@optimus/permission";
 
 /**
@@ -22,6 +22,41 @@ export const SERVICE_KEY_HKDF_SALT = "optimus-service-token-v1";
 export const SERVICE_KEY_HKDF_LENGTH = 32;
 
 export type TokenType = "admin" | "client" | "service";
+export type GatewayPlane = "page" | "publicApi" | "admin" | "internal";
+
+export interface GatewayContext {
+    plane: GatewayPlane;
+    scope: string;
+    audience: string;
+    requestId: string;
+    issuedAt: number;
+}
+
+/** 校验 Gateway 注入的入口上下文。客户端可伪造 Header，但不能伪造签名。 */
+export function verifyGatewayContext(
+    headers: { context?: string; signature?: string },
+    secret: string | undefined,
+    expected?: { plane?: GatewayPlane; audience?: string },
+): GatewayContext | null {
+    if (!secret || !headers.context || !headers.signature) return null;
+    const actual = createHmac("sha256", secret).update(headers.context).digest("base64url");
+    const a = Buffer.from(actual);
+    const b = Buffer.from(headers.signature);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+    try {
+        const context = JSON.parse(Buffer.from(headers.context, "base64url").toString("utf8")) as GatewayContext;
+        if (!context || !["page", "publicApi", "admin", "internal"].includes(context.plane)) return null;
+        if (!/^[a-z][a-z0-9-]{0,49}$/.test(context.scope)) return null;
+        if (!/^[a-z][a-z0-9-]{0,49}$/.test(context.audience)) return null;
+        if (!/^[A-Za-z0-9._:-]{1,128}$/.test(context.requestId)) return null;
+        if (!Number.isInteger(context.issuedAt) || Math.abs(Math.floor(Date.now() / 1000) - context.issuedAt) > 300) return null;
+        if (expected?.plane && context.plane !== expected.plane) return null;
+        if (expected?.audience && context.audience !== expected.audience) return null;
+        return context;
+    } catch {
+        return null;
+    }
+}
 
 /** 代码提供方的可信程度，与业务重要性无关 */
 export type ServiceTrustLevel = "first-party" | "second-party" | "third-party";
@@ -66,13 +101,56 @@ export interface OptimusServerSdkOptions {
     cacheTtlMs?: number;
     /** 请求超时(ms),默认 5s */
     timeoutMs?: number;
+    /** 当前部署实例的平台服务身份，只能代表自身，不能由 getServiceToken 调用方传入。 */
+    serviceKey?: string;
     /**
      * 服务身份**主密钥**。未传时读取 process.env.SERVICE_TOKEN_SECRET。
      * 实际签名用的是由它按 serviceKey 派生出的专属密钥，主密钥本身不直接签任何 token。
      */
     serviceTokenSecret?: string;
+    /** 当前服务的专属派生密钥。生产部署优先使用它，不向业务服务下发平台主密钥。 */
+    serviceIdentitySecret?: string;
     /** 服务身份令牌有效期，默认读取 SERVICE_TOKEN_EXPIRES_IN 或使用 5m */
     serviceTokenExpiresIn?: string | number;
+}
+
+export interface ServiceClientOptions {
+    /** Gateway origin，不接受业务服务 host/port。 */
+    gatewayUrl: string;
+    sdk: OptimusServerSdk;
+    timeoutMs?: number;
+}
+
+export interface ServiceCallOptions extends Omit<RequestInit, "body"> {
+    /** 目标服务 key，仅用于 audience，不会改变当前 SDK 的 sub。 */
+    targetServiceKey: string;
+    scope: string;
+    path: string;
+    body?: unknown;
+    requestId?: string;
+    traceparent?: string;
+    idempotencyKey?: string;
+    maxRetries?: number;
+}
+
+export interface ServiceCallResult<T = unknown> {
+    status: number;
+    ok: boolean;
+    data: T | null;
+    requestId: string;
+    response: Response;
+}
+
+export class ServiceClientError extends Error {
+    constructor(
+        message: string,
+        public readonly status: number,
+        public readonly requestId: string,
+        public readonly code?: string,
+    ) {
+        super(message);
+        this.name = "ServiceClientError";
+    }
 }
 
 interface CacheEntry {
@@ -84,7 +162,9 @@ export class OptimusServerSdk {
     private readonly baseUrl: string;
     private readonly cacheTtlMs: number;
     private readonly timeoutMs: number;
+    private readonly serviceKey?: string;
     private readonly serviceTokenSecret?: string;
+    private readonly serviceIdentitySecret?: string;
     private readonly serviceTokenExpiresIn: string | number;
     private readonly cache = new Map<string, CacheEntry>();
 
@@ -92,7 +172,9 @@ export class OptimusServerSdk {
         this.baseUrl = options.baseUrl.replace(/\/$/, "");
         this.cacheTtlMs = options.cacheTtlMs ?? 60_000;
         this.timeoutMs = options.timeoutMs ?? 5_000;
+        this.serviceKey = options.serviceKey || process.env.OPTIMUS_SERVICE_KEY || process.env.SERVICE_KEY;
         this.serviceTokenSecret = options.serviceTokenSecret || process.env.SERVICE_TOKEN_SECRET;
+        this.serviceIdentitySecret = options.serviceIdentitySecret || process.env.SERVICE_IDENTITY_SECRET;
         this.serviceTokenExpiresIn = options.serviceTokenExpiresIn || process.env.SERVICE_TOKEN_EXPIRES_IN || "5m";
     }
 
@@ -100,8 +182,8 @@ export class OptimusServerSdk {
      * 校验 token。网络失败抛错(调用方决定降级策略);token 无效不抛,
      * 返回 { active: false }——"验证过了、是假的"和"没验证成"是两回事
      */
-    async introspect(token: string, type: TokenType = "admin"): Promise<IntrospectResult> {
-        const key = `${type}:${token}`;
+    async introspect(token: string, type: TokenType = "admin", audience?: string): Promise<IntrospectResult> {
+        const key = `${type}:${audience || ""}:${token}`;
         const now = Date.now();
         const hit = this.cache.get(key);
         if (hit && hit.expiresAt > now) return hit.result;
@@ -109,7 +191,7 @@ export class OptimusServerSdk {
         const res = await fetch(`${this.baseUrl}/auth/introspect`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ token, type }),
+            body: JSON.stringify({ token, type, ...(audience ? { audience } : {}) }),
             signal: AbortSignal.timeout(this.timeoutMs),
         });
         if (!res.ok) throw new Error(`introspect HTTP ${res.status}`);
@@ -154,27 +236,39 @@ export class OptimusServerSdk {
      * 只能签发自己：即便传入别人的 serviceKey，签名用的也是那个 key 的派生密钥，
      * 而本进程持有的主密钥若只是自己那一份派生结果，根本算不出别人的密钥。
      */
-    getServiceToken(serviceKey: string): string {
-        if (!/^[a-z][a-z0-9-]{0,49}$/.test(serviceKey)) {
-            throw new Error("serviceKey must be a lowercase slug up to 50 characters");
+    getServiceToken(audience = "optimus-internal"): string {
+        if (!this.serviceKey || !/^[a-z][a-z0-9-]{0,49}$/.test(this.serviceKey)) {
+            throw new Error("OPTIMUS_SERVICE_KEY must identify the current service");
         }
-        if (!this.serviceTokenSecret) {
-            throw new Error("SERVICE_TOKEN_SECRET is required to issue a service token");
+        if (!/^[a-z][a-z0-9-]{0,49}$/.test(audience)) {
+            throw new Error("audience must be a lowercase service slug");
+        }
+        const signingSecret = this.serviceIdentitySecret ||
+            (this.serviceTokenSecret ? deriveServiceSecret(this.serviceTokenSecret, this.serviceKey) : undefined);
+        if (!signingSecret) {
+            throw new Error("SERVICE_IDENTITY_SECRET is required to issue a service token");
         }
 
         const issuedAt = Math.floor(Date.now() / 1000);
         const expiresAt = issuedAt + parseDurationSeconds(this.serviceTokenExpiresIn);
         const header = encodeBase64Url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-        const payload = encodeBase64Url(JSON.stringify({ sub: serviceKey, type: "service", iat: issuedAt, exp: expiresAt }));
+        const payload = encodeBase64Url(JSON.stringify({
+            iss: "optimus",
+            sub: this.serviceKey,
+            aud: audience,
+            type: "service",
+            iat: issuedAt,
+            exp: expiresAt,
+            jti: randomUUID(),
+        }));
         const unsigned = `${header}.${payload}`;
-        const secret = deriveServiceSecret(this.serviceTokenSecret, serviceKey);
-        const signature = createHmac("sha256", secret).update(unsigned).digest("base64url");
+        const signature = createHmac("sha256", signingSecret).update(unsigned).digest("base64url");
         return `${unsigned}.${signature}`;
     }
 
     /** 校验服务身份。网络失败抛错，token 无效则返回 active:false。 */
-    async verifyServiceToken(token: string): Promise<IntrospectResult> {
-        const result = await this.introspect(token, "service");
+    async verifyServiceToken(token: string, audience?: string): Promise<IntrospectResult> {
+        const result = await this.introspect(token, "service", audience);
         if (!result.active || result.type !== "service" || !result.service) {
             return { active: false, type: "service" };
         }
@@ -197,6 +291,105 @@ export class OptimusServerSdk {
     clearCache(): void {
         this.cache.clear();
     }
+}
+
+/**
+ * 服务间调用客户端：唯一允许的地址形态是 Gateway 的 `/internal/{scope}/*`。
+ * 它不会暴露 host/port 发现能力，调用方只能声明目标 scope/route，target 由 Gateway
+ * 服务目录裁决。重试只对显式提供幂等键的写请求开放。
+ */
+export class OptimusServiceClient {
+    private readonly gatewayUrl: string;
+    private readonly sdk: OptimusServerSdk;
+    private readonly timeoutMs: number;
+
+    constructor(options: ServiceClientOptions) {
+        this.gatewayUrl = options.gatewayUrl.replace(/\/api\/?$/, "").replace(/\/$/, "");
+        this.sdk = options.sdk;
+        this.timeoutMs = options.timeoutMs ?? 5_000;
+    }
+
+    async call<T = unknown>(options: ServiceCallOptions): Promise<ServiceCallResult<T>> {
+        if (!/^[a-z][a-z0-9-]{0,49}$/.test(options.scope)) throw new Error("scope must be a lowercase slug");
+        if (!/^[a-z][a-z0-9-]{0,49}$/.test(options.targetServiceKey)) throw new Error("targetServiceKey must be a lowercase slug");
+        if (!/^\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$/.test(options.path) || options.path.includes("..")) {
+            throw new Error("path must be a safe local absolute path");
+        }
+        const method = (options.method || "GET").toUpperCase();
+        const write = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
+        const maxRetries = options.maxRetries ?? 0;
+        if (write && maxRetries > 0 && !options.idempotencyKey) {
+            throw new Error("idempotencyKey is required before retrying a write request");
+        }
+        const requestId = options.requestId || randomUUID();
+        const traceparent = options.traceparent || makeTraceparent();
+        const headers = new Headers(options.headers);
+        headers.set("Authorization", `Bearer ${this.sdk.getServiceToken(options.targetServiceKey)}`);
+        headers.set("X-Request-Id", requestId);
+        headers.set("traceparent", traceparent);
+        headers.set("X-Optimus-Service-Call", "1");
+        if (options.idempotencyKey) headers.set("Idempotency-Key", options.idempotencyKey);
+        if (options.body !== undefined && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+
+        const url = `${this.gatewayUrl}/internal/${options.scope}${options.path}`;
+        let attempt = 0;
+        while (true) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+            try {
+                const response = await fetch(url, {
+                    ...options,
+                    method,
+                    headers,
+                    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+                    signal: controller.signal,
+                });
+                const text = await response.text();
+                let data: T | null = null;
+                if (text) {
+                    try { data = JSON.parse(text) as T; } catch { data = null; }
+                }
+                if (!response.ok) {
+                    const body = data as any;
+                    const error = new ServiceClientError(
+                        body?.msg || body?.message || "service call failed",
+                        response.status,
+                        requestId,
+                        body?.code,
+                    );
+                    if (attempt < maxRetries && isRetryable(response.status)) {
+                        attempt += 1;
+                        continue;
+                    }
+                    throw error;
+                }
+                return { status: response.status, ok: true, data, requestId, response };
+            } catch (error) {
+                if (attempt < maxRetries && options.idempotencyKey && isRetryableError(error)) {
+                    attempt += 1;
+                    continue;
+                }
+                if (error instanceof ServiceClientError) throw error;
+                throw new ServiceClientError("service call unavailable", 502, requestId);
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+    }
+}
+
+function isRetryable(status: number): boolean {
+    return status === 408 || status === 425 || status === 429 || status >= 500;
+}
+
+function isRetryableError(error: unknown): boolean {
+    return error instanceof TypeError || (error as any)?.name === "AbortError";
+}
+
+function makeTraceparent(): string {
+    const traceId = randomUUID().replace(/-/g, "").padEnd(32, "0").slice(0, 32);
+    const spanId = randomUUID().replace(/-/g, "").slice(0, 16);
+    return `00-${traceId}-${spanId}-01`;
 }
 
 function encodeBase64Url(value: string): string {

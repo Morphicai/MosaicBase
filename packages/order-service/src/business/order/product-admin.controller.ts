@@ -7,30 +7,31 @@ import { ResultData } from "../../shared/utils/result";
 
 @ApiTags("商品管理（后台）")
 @ApiBearerAuth()
-@Controller("admin/products")
+// Gateway 负责拼接 /admin/order，服务内部只保留 admin/products。
+@Controller("admin")
 @PermResource("order-service:product")
 export class ProductAdminController {
     constructor(private readonly productCatalogService: ProductCatalogService) {}
 
-    @Get()
+    @Get("products")
     @ApiOperation({ summary: "查询商品目录" })
     async list(@Query() query: ProductQueryDto): Promise<ResultData> {
         return this.productCatalogService.list(query);
     }
 
-    @Post()
+    @Post("products")
     @ApiOperation({ summary: "创建商品" })
     async create(@Body() dto: CreateProductDto): Promise<ResultData> {
         return this.productCatalogService.create(dto);
     }
 
-    @Put(":id")
+    @Put("products/:id")
     @ApiOperation({ summary: "编辑商品" })
     async update(@Param("id", ParseIntPipe) id: number, @Body() dto: UpdateProductDto): Promise<ResultData> {
         return this.productCatalogService.update(id, dto);
     }
 
-    @Patch(":id/status")
+    @Patch("products/:id/status")
     @ApiOperation({ summary: "上下架商品" })
     async updateStatus(
         @Param("id", ParseIntPipe) id: number,

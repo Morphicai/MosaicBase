@@ -30,6 +30,7 @@ INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUE
 CREATE TABLE IF NOT EXISTS `op_sys_service_registry` (
   `id` int NOT NULL AUTO_INCREMENT,
   `key` varchar(50) NOT NULL COMMENT '服务标识(slug)',
+  `scope` varchar(50) DEFAULT NULL COMMENT 'Gateway 业务域(scope),全局唯一;NULL=不参与 scope 路由',
   `name` varchar(100) NOT NULL COMMENT '服务名',
   `base_url` varchar(500) NOT NULL COMMENT 'API 根,可含路径前缀,各 path 直接串接',
   `health_path` varchar(200) DEFAULT NULL,
@@ -43,7 +44,11 @@ CREATE TABLE IF NOT EXISTS `op_sys_service_registry` (
   `perm_code` varchar(50) DEFAULT NULL,
   `perm_codes` json DEFAULT NULL COMMENT '应用入口可见权限码数组,任一命中即可',
   `path_prefix` varchar(50) DEFAULT NULL COMMENT 'zone 专用 URL 前缀,全域唯一',
-  `api_path_prefixes` json DEFAULT NULL COMMENT 'C 端 API 代理路由前缀(可多个),唯一性应用层校验',
+  `api_path_prefixes` json DEFAULT NULL COMMENT '已废弃，历史迁移列；Gateway 使用 scope + gateway_targets',
+  `gateway_targets` json DEFAULT NULL COMMENT 'Gateway Plane 到目标服务/本地挂载前缀的映射',
+  `gateway_config_version` int NOT NULL DEFAULT 1 COMMENT 'scope/target 配置版本，由平台递增',
+  `gateway_config_revision` varchar(64) DEFAULT NULL COMMENT '当前 scope/target 配置指纹',
+  `gateway_config_previous` json DEFAULT NULL COMMENT '最近一次配置，供受控回滚',
   `trust_level` varchar(20) NOT NULL DEFAULT 'first-party' COMMENT '代码提供方可信程度:first-party/second-party/third-party。非业务重要性分级',
   `grants` json DEFAULT NULL COMMENT '该服务被授予的平台能力(服务的权限码,与用户权限码体系独立)',
   `parent_key` varchar(50) DEFAULT NULL COMMENT '归组到哪条记录之下(指向另一行的 key)。空=顶层;只支持两层',
@@ -98,24 +103,22 @@ CREATE TABLE IF NOT EXISTS `op_sys_service_manifest_history` (
 -- 这里写死字面量而不是引用应用层常量:SQL 跑在应用之外。两边不一致时,
 -- 以 service-trust.constants.ts 的 DEFAULT_GRANTS_BY_TRUST_LEVEL 为准。
 --
--- api_path_prefixes 同理必须在 seed 里给全:C 端 /api/[...path] 代理按它分流,
--- 缺了这一列,拆出去的服务在新环境里收不到任何 C 端请求(而且是静默的——
--- 请求会照常转给 optimus-api,只是 404)。
+-- Gateway 不依赖逐条 API 前缀。旧 api_path_prefixes 列仅为历史迁移保留，seed 统一置 NULL。
 SET @first_party_grants = JSON_ARRAY(
   'user-profile:read-basic', 'user-profile:read-full', 'points:grant', 'oss:upload', 'shortlink:create',
-  'cache:read', 'cache:write'
+  'cache:read', 'cache:write', 'order:create'
 );
 INSERT IGNORE INTO `op_sys_service_registry`
-  (`key`, `name`, `base_url`, `health_path`, `metrics_path`, `tools_path`, `enabled`, `entry_type`, `embed_url`, `menu_title`, `menu_icon`, `perm_code`, `perm_codes`, `path_prefix`, `api_path_prefixes`, `trust_level`, `grants`, `sort_order`) VALUES
-  ('optimus-api', '平台服务(optimus-api)', 'http://localhost:8084/api', '/health', '/metrics-lite', '/system/agent/tools', 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 0),
-  ('partner-service', '合伙人服务(partner-service)', 'http://localhost:8089', '/health', '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8089/admin/', '合伙人服务', 'TeamOutlined', 'partner-service:partner:read', JSON_ARRAY('partner-service:partner:read'), NULL, JSON_ARRAY('/biz/partner', '/biz/points', '/external-task'), 'first-party', @first_party_grants, 0),
-  ('marketing-service', '营销服务(marketing-service)', 'http://localhost:8090', '/health', '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8090/admin/', '营销服务', 'NotificationOutlined', 'marketing-service:activity:read', JSON_ARRAY('marketing-service:activity:read'), NULL, JSON_ARRAY('/biz/activity', '/biz/appointment', '/biz/reward-claim-record'), 'first-party', @first_party_grants, 60),
-  ('order-service', '订单服务(order-service)', 'http://localhost:8091', '/health', '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8091/admin/', '订单管理', 'ShoppingCartOutlined', 'order-service:order:read', JSON_ARRAY('order-service:order:read', 'order-service:product:read'), NULL, JSON_ARRAY('/biz/order'), 'first-party', @first_party_grants, 70),
-  ('agent-service', '智能体服务(agent-service)', 'http://localhost:8087', '/health', '/metrics-lite', NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 10),
-  ('optimus-ui', '管理基座(optimus-ui)', 'http://localhost:8082', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 20),
-  ('optimus-next', 'C端官网(optimus-next)', 'http://localhost:8086', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 30),
-  ('demo-activity', '演示活动(外部团队)', 'http://localhost:5190', '/', NULL, NULL, 1, 'embed', 'http://localhost:5190', '演示活动', 'AppstoreAddOutlined', 'demo-activity:app:read', JSON_ARRAY('demo-activity:app:read'), NULL, NULL, 'first-party', @first_party_grants, 40),
-  ('zone-activity', '活动中心(zone)', 'http://localhost:8088', '/activity', NULL, NULL, 1, 'zone', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 50);
+  (`key`, `scope`, `name`, `base_url`, `health_path`, `metrics_path`, `tools_path`, `enabled`, `entry_type`, `embed_url`, `menu_title`, `menu_icon`, `perm_code`, `perm_codes`, `path_prefix`, `api_path_prefixes`, `gateway_targets`, `trust_level`, `grants`, `sort_order`) VALUES
+  ('optimus-api', NULL, '平台服务(optimus-api)', 'http://localhost:8084/api', '/health', '/metrics-lite', '/system/agent/tools', 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 0),
+  ('partner-service', 'partner', '合伙人服务(partner-service)', 'http://localhost:8089', '/health', '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8084/admin/partner/', '合伙人服务', 'TeamOutlined', 'partner-service:partner:read', JSON_ARRAY('partner-service:partner:read'), NULL, NULL, JSON_OBJECT('publicApi', JSON_OBJECT('serviceKey', 'partner-service', 'basePath', ''), 'admin', JSON_OBJECT('serviceKey', 'partner-service', 'basePath', ''), 'internal', JSON_OBJECT('serviceKey', 'partner-service', 'basePath', ''), 'page', JSON_OBJECT('serviceKey', 'partner-service', 'basePath', '/admin')), 'first-party', @first_party_grants, 0),
+  ('marketing-service', 'marketing', '营销服务(marketing-service)', 'http://localhost:8090', '/health', '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8084/admin/marketing/', '营销服务', 'NotificationOutlined', 'marketing-service:activity:read', JSON_ARRAY('marketing-service:activity:read'), NULL, NULL, JSON_OBJECT('publicApi', JSON_OBJECT('serviceKey', 'marketing-service', 'basePath', ''), 'admin', JSON_OBJECT('serviceKey', 'marketing-service', 'basePath', ''), 'internal', JSON_OBJECT('serviceKey', 'marketing-service', 'basePath', '')), 'first-party', @first_party_grants, 60),
+  ('order-service', 'order', '订单服务(order-service)', 'http://localhost:8091', '/health', '/metrics-lite', NULL, 1, 'embed', 'http://localhost:8084/admin/order/', '订单管理', 'ShoppingCartOutlined', 'order-service:order:read', JSON_ARRAY('order-service:order:read', 'order-service:product:read'), NULL, NULL, JSON_OBJECT('publicApi', JSON_OBJECT('serviceKey', 'order-service', 'basePath', ''), 'admin', JSON_OBJECT('serviceKey', 'order-service', 'basePath', '/admin'), 'internal', JSON_OBJECT('serviceKey', 'order-service', 'basePath', ''), 'page', JSON_OBJECT('serviceKey', 'order-service', 'basePath', '/admin')), 'first-party', @first_party_grants, 70),
+  ('agent-service', NULL, '智能体服务(agent-service)', 'http://localhost:8087', '/health', '/metrics-lite', NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 10),
+  ('optimus-ui', NULL, '管理基座(optimus-ui)', 'http://localhost:8082', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 20),
+  ('optimus-next', NULL, 'C端官网(optimus-next)', 'http://localhost:8086', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 30),
+  ('demo-activity', 'demo-activity', '演示活动(外部团队)', 'http://localhost:5190', '/', NULL, NULL, 1, 'embed', 'http://localhost:5190', '演示活动', 'AppstoreAddOutlined', 'demo-activity:app:read', JSON_ARRAY('demo-activity:app:read'), NULL, NULL, JSON_OBJECT('admin', JSON_OBJECT('serviceKey', 'demo-activity', 'basePath', '')), 'first-party', @first_party_grants, 40),
+  ('zone-activity', 'activity', '活动中心(zone)', 'http://localhost:8088', '/activity', NULL, NULL, 1, 'zone', NULL, NULL, NULL, NULL, NULL, NULL, NULL, JSON_OBJECT('page', JSON_OBJECT('serviceKey', 'zone-activity', 'basePath', '/activity')), 'first-party', @first_party_grants, 50);
 COMMIT;
 
 -- DatabaseBackup 权限码:备份接口曾全员 @AllowNoPerm 裸奔(任何登录账号可下载整库备份),

@@ -31,7 +31,8 @@ import { extractClientToken } from "@optimus/platform-client";
 @ApiTags("合伙人计划")
 @ApiBearerAuth()
 @ApiExtraModels(ResultData)
-@Controller("biz/partner")
+// Gateway 已经提供 /api/partner scope，本地 Controller 只声明自己的相对路由。
+@Controller()
 export class PartnerController {
     constructor(
         private readonly partnerService: PartnerService,

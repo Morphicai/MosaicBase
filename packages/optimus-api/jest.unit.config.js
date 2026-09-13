@@ -56,6 +56,8 @@ module.exports = {
         "**/i18n/**/*.spec.ts",
         "**/dictionary/**/*.spec.ts",
         "**/service-ops/**/*.spec.ts",
+        "**/gateway/**/*.spec.ts",
+        "**/log4js/**/*.spec.ts",
         "**/environment/**/*.spec.ts",
         "**/cache/**/*.spec.ts",
         "**/user-profile-query/**/*.spec.ts",

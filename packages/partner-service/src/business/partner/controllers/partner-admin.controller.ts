@@ -29,7 +29,8 @@ import { RequireSuperAdmin } from "../../../shared/decorators/auth.decorators";
  */
 @ApiTags("合伙人管理后台")
 @ApiBearerAuth()
-@Controller("biz/partner/admin")
+// Gateway Admin Plane 提供 /admin/partner，服务内部只声明本地管理子路由。
+@Controller()
 @PermResource("partner-service:partner")
 export class PartnerAdminController {
     constructor(

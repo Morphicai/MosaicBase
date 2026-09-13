@@ -1,67 +1,56 @@
 # service-identity-auth Specification
 
 ## Purpose
-TBD - created by archiving change platform-service-token. Update Purpose after archive.
+定义服务间调用的身份边界：每个服务只能代表自己，能力由平台配置的 grants 决定，用户身份
+不得替代服务身份。
+
 ## Requirements
-### Requirement: 服务身份签发
-系统 SHALL 允许已在服务目录（`op_sys_service_registry`）登记且 `enabled` 的服务，
-使用**按其 `key` 派生的专属密钥**为自己签发一个短期 service token，token 的 `sub`
-为该服务的 `key`，`type` 为 `"service"`。
 
-派生 SHALL 满足：由主密钥与 `serviceKey` 确定性地导出该服务的签名密钥；平台侧
-SHALL NOT 存储任何服务的派生密钥（验签时以同一函数现算）；持有某个派生密钥
-SHALL NOT 能够反推主密钥或导出其它服务的派生密钥。
+### Requirement: 服务身份使用专属密钥
 
-#### Scenario: 已登记服务签发 token
-- **WHEN** 一个 `enabled` 的服务持有自己的派生密钥，为自己（`key=partner-service`）
-  签发 token
-- **THEN** 系统返回一个 `type: "service"`、`sub: "partner-service"` 的已签名 JWT，
-  有效期为短期（分钟级，与现有 admin/client token 的短期策略一致）
+平台 SHALL 只保留服务身份主密钥用于派生/验证；业务服务部署时 SHALL 只获得自身专属派生密钥
+和固定 `serviceKey`。SDK 的签发方法 SHALL NOT 接收任意 `serviceKey` 作为调用方身份参数。
 
-#### Scenario: 服务目录泄露不导致身份沦陷
-- **WHEN** 攻击者获得了 `op_sys_service_registry` 表的全部内容
-- **THEN** 其中 SHALL NOT 包含任何可用于签发 service token 的秘密
+#### Scenario: 服务签发自身 token
+- **WHEN** order-service 使用自身配置签发 token
+- **THEN** token 的 `sub` SHALL 为 order-service，使用其它服务的身份参数 SHALL 被拒绝
 
-### Requirement: 服务身份自省
-`/auth/introspect` 接口 SHALL 支持 `type: "service"` 的自省请求，返回该 service token
-对应的服务身份信息、**信任级别与已授予的能力清单**；对已失效、已过期、或对应服务
-已被下线（`enabled=false`）的 token，SHALL 返回 `active: false`。
+#### Scenario: 单服务密钥泄露
+- **WHEN** order-service 的专属密钥泄露
+- **THEN** 攻击者 SHALL 不能签发有效的 marketing-service token
 
-#### Scenario: 有效 service token 自省成功
-- **WHEN** 调用方携带一个未过期、对应服务仍 `enabled` 的 service token 请求
-  `POST /auth/introspect` 且 `type: "service"`
-- **THEN** 系统返回 `{active: true, service: {key, name, trustLevel, grants}}`
+### Requirement: token 绑定签发者和目标
 
-#### Scenario: 对应服务已下线时自省失败
-- **WHEN** 调用方携带的 service token 对应的服务在服务目录中已被设为 `enabled=false`
-- **THEN** 系统返回 `{active: false}`，即使该 token 本身尚未过期
+Service Token SHALL 包含并校验 `iss`、`sub`、`aud`、`iat`、`exp`、`jti`。Gateway/目标服务 SHALL
+校验 audience 与目标服务一致，并检查服务目录中的 enabled 状态。
 
-#### Scenario: 过期 token 自省失败
-- **WHEN** 调用方携带一个已过期的 service token 请求自省
-- **THEN** 系统返回 `{active: false}`
+#### Scenario: audience 不匹配
+- **WHEN** 面向 points-service 的 token 调用 order-service
+- **THEN** Gateway 或 order-service SHALL 返回无效身份
 
-### Requirement: 与既有用户身份自省并存
-新增的 service 类型自省 SHALL 不改变 `/auth/introspect` 对 `type: "admin"` 和
-`type: "client"` 两种既有请求的返回结构与行为。
+### Requirement: 服务自省返回运行时 grants
 
-#### Scenario: 既有 admin 自省行为不受影响
-- **WHEN** 调用方请求 `POST /auth/introspect` 且 `type: "admin"`
-- **THEN** 系统的返回结构与新增 service 分支上线前完全一致
+`POST /api/auth/introspect` 的 `type: service` SHALL 返回服务身份、trustLevel 和当前 grants；
+服务下线后未过期 token 也 SHALL 返回 `active:false`。
 
-### Requirement: 服务身份不冒充其它服务
-系统 SHALL 保证一个服务签发的 service token 只能证明其自身身份，不能被用于冒充
-服务目录中的其它服务。该保证 SHALL 由密钥派生机制提供，而不依赖"密钥不外泄给
-不该持有的一方"这类约定——**即使某个服务的派生密钥完全泄露，泄露方也只能冒充
-该服务本身**。
+#### Scenario: 自省返回当前授权
+- **WHEN** 已启用服务使用有效 token 请求 service introspect
+- **THEN** 返回的 grants SHALL 来自当前服务目录，而不是 token 自带的授权声明
 
-#### Scenario: 篡改 sub 字段的 token 被拒绝
-- **WHEN** 调用方使用不属于自己的服务 `key` 构造 token 的 `sub` 字段，并用自己
-  持有的派生密钥对其重新签名
-- **THEN** 系统在自省时返回 `active: false`——验签使用的是 `sub` 所指服务的派生
-  密钥，与签名者持有的密钥不匹配
+### Requirement: Internal 业务调用需要目标 grant
 
-#### Scenario: 单个服务密钥泄露的爆炸半径受限
-- **WHEN** 某个服务的派生密钥泄露给第三方
-- **THEN** 第三方 SHALL 只能签发 `sub` 为该服务的 token，SHALL NOT 能签发任何
-  其它服务身份的 token
+目标服务 SHALL 使用 `@ServiceAuth()` 认证服务身份，并使用 `@RequireGrant()` 或等价策略判断
+调用方能力。合法 token 本身不得默认获得所有业务写入能力。
 
+#### Scenario: 用户 token 不能替代 service token
+- **WHEN** 调用方只持有 admin/client token
+- **THEN** Internal Plane 的 Service 路由 SHALL 拒绝该请求
+
+### Requirement: 服务调用不转发用户身份取得服务能力
+
+服务间调用 SHALL NOT 因为携带高权限 admin/client token 获得 service grant；若需代表用户，
+必须同时携带受签名、受 audience 限制的 actor context。
+
+#### Scenario: 高权限用户 token 不获得服务能力
+- **WHEN** 调用方把 admin token 放入 Internal Service 路由
+- **THEN** 目标服务 SHALL 将其作为无效 service identity 拒绝

@@ -1,8 +1,10 @@
 /**
- * zone 服务端直连平台 API 的小工具集。
- * 公开集合读写口现状是双 /api 前缀(存量路径瑕疵,公开接口硬化时统一)。
+ * zone 服务端通过统一 Gateway 调平台能力，业务请求不直连平台服务地址。
  */
-const API = (process.env.OPTIMUS_API_URL || "http://localhost:8084/api").replace(/\/$/, "");
+const GATEWAY = (process.env.OPTIMUS_GATEWAY_URL || process.env.OPTIMUS_API_URL || "http://localhost:8084")
+    .replace(/\/api\/?$/, "")
+    .replace(/\/$/, "");
+const API = `${GATEWAY}/api`;
 
 export interface Identity {
     active: boolean;
@@ -41,7 +43,7 @@ export async function introspectClient(token: string | undefined): Promise<Ident
 
 export async function getActivity(id: string): Promise<ActivityPage | null> {
     try {
-        const res = await fetch(`${API}/api/dictionary/activity-pages/${encodeURIComponent(id)}`, { cache: "no-store" });
+        const res = await fetch(`${API}/dictionary/activity-pages/${encodeURIComponent(id)}`, { cache: "no-store" });
         const json = await res.json();
         return json?.code === 200 ? json.data : null;
     } catch {
@@ -51,7 +53,7 @@ export async function getActivity(id: string): Promise<ActivityPage | null> {
 
 export async function getSignups(activityId: string): Promise<Signup[]> {
     try {
-        const res = await fetch(`${API}/api/dictionary/activity-signups`, { cache: "no-store" });
+        const res = await fetch(`${API}/dictionary/activity-signups`, { cache: "no-store" });
         const json = await res.json();
         const items: Array<{ value: Signup }> = json?.data?.items ?? [];
         return items.map((i) => i.value).filter((v) => v.activityId === activityId);
@@ -62,7 +64,7 @@ export async function getSignups(activityId: string): Promise<Signup[]> {
 
 /** 报名写入:key = activityId-userId,collection+key 唯一 → 天然一人一报 */
 export async function writeSignup(activityId: string, userId: string, nickname: string): Promise<{ ok: boolean; msg?: string }> {
-    const res = await fetch(`${API}/api/dictionary/activity-signups`, {
+    const res = await fetch(`${API}/dictionary/activity-signups`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

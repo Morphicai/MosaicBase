@@ -13,7 +13,8 @@
 
 ## 一、终局
 
-把单体 `optimus-api` 收缩成纯 L1 平台服务，业务域按团队边界拆成独立进程。
+把 `optimus-api` 收敛为 L1 平台服务与 Gateway 宿主，业务域按团队边界拆成独立进程；
+所有页面、Public API、Admin、Internal 请求均只从统一 Gateway 进入。
 
 ```
 L0 接入层     optimus-ui / optimus-next / zone-activity / embed 宿主
@@ -36,9 +37,10 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 
 ## 二、当前坐标（2026-09-13）
 
-当前集成基线：`feature-perm-button-rollout-20260907`。权限、manifest 与营销域独立服务
-均已完成并合并；订单域已完成双跑、动态分流与原代码切除；商品目录到购买的 Mock
-闭环已完成，真实支付渠道接入仍需单独的供应商变更。
+当前集成基线：`feature-perm-button-rollout-20260907`。权限、manifest、营销域/订单域
+业务实现已完成主要闭环；`platform-gateway-scope-routing` 已完成实现和真实多进程验证。
+本轮复盘又补齐了平台路由旁路、embed 静态资源挂载、Internal Plane 入口认证和全量安全
+GET smoke，当前剩余工作是提交/CI 收口与后台登录后的人工交互验收。
 
 > 2026-09-05 补推了积压的 28 个提交。在那之前 ①⑤⑥②③ 都只存在于本机，
 > `sdk-usage` 这条 CI 因为不在远端而完全没生效——**写好不等于生效**，
@@ -48,9 +50,9 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 |---|---|
 | 已归档变更 | 26 个（`openspec/changes/archive/`） |
 | 规格基线 | 36 个能力（`openspec/specs/`） |
-| 活跃变更 | 3 个 |
-| 独立业务服务 | 2 / 3 已完成；order-service 已独立运行并切除主服务代码，商品购买闭环已完成 |
-| 主线进度 | 阶段一 ✅ · 阶段二 ✅ · 阶段三 ✅ · 阶段四 ✅ · 阶段五营销域 ✅、订单域购买闭环 ✅ |
+| 活跃变更 | 3 个（以 `openspec list` 为准） |
+| 独立业务服务 | partner/marketing/order 三个进程均已独立运行；`extract-order-service` 仍有 4 项收口任务 |
+| 主线进度 | 阶段一 ✅ · 阶段二 ✅ · 阶段三 ✅ · 阶段四 Gateway 已实现待收口 · 阶段五 Mock 业务闭环 ✅ |
 | CI | 2 条检查（`sdk-usage` / `perm-codes`），PR #6 均已通过 |
 | SDK 消费方 | **2 个**——partner-service、marketing-service 均已使用 `@optimus/server-sdk` 与 `@optimus/platform-client`；平台级裸 HTTP 客户端已清除 |
 | grants 生效点 | **2 个**（⑦ 的两个路由）——信任模型从「可配置但未生效」变成「真的在拦」，⑧⑨ 已有可复制的样板 |
@@ -66,6 +68,7 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 | `extract-order-service` | 17/21（4 项待完成） | 主线 · 阶段五 · 原代码切除完成，剩真实支付回调专项 |
 | `product-catalog-purchase-loop` | ✅ 已完成并归档 | 主线 · 商品目录→下单→Mock支付→履约闭环 |
 | `platform-closed-loop` | 21/22 | **收口欠账**，差真实 AI key 验收，见 §七 |
+| `platform-gateway-scope-routing` | 已实现，待提交收口 | 统一入口与 scope 路由；后续 hardening 已在当前工作树完成并待纳入变更记录 |
 | `micro-frontend` | 16/19 | **有意挂起**，触发条件未到，见 §七 |
 
 > **原先的前置依赖已经解除**：manifest 的 9.1 / 9.2 已完成，后端汇总接口现在
@@ -88,7 +91,7 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
                     │
                     ▼
         阶段四 拓扑与信任边界
-        ⑤ gateway-topology ✅（独立 Caddy embed 握手已验收）
+        ⑤ gateway-topology ✅（历史拓扑基线）
         ⑥ trust-model ✅ ◄──── ① service-token ✅
                     │
                     ▼
@@ -101,6 +104,9 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
                               ▼
         ⑩ product-catalog-purchase-loop ✅
            商品目录 → 下单 → Mock 支付 → 幂等履约
+
+        ⑪ platform-gateway-scope-routing（实现完成，当前收口）
+           /{scope} · /api/{scope} · /admin/{scope} · /internal/{scope}
 ```
 
 **为什么是这个顺序**（每次想抄近路时回来读一遍）：
@@ -146,14 +152,10 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 
 拆分之前必须先修对的两件基础设施，加上被它们解锁的一个能力。
 
-**⑤ gateway-topology DoD**：本地 Docker 完整走一遍新拓扑，四条路径同时成立——
-1. C 端请求经 `optimus-next` 自托管入口 → 服务目录动态分流 → 落到 partner-service
-2. Multi-Zones 的 zone 路径（如 `/activity`）正确落到 optimus-next 而非 optimus-ui
-3. B 端 embed 管理页经各自子域名加载，postMessage 握手与 token 下发正常
-4. `docker-compose.prod.yml` 能起全部服务，partner-service 有独立 Dockerfile
-
-已拍板、**不要再讨论**：embed 可达范围跟随管理后台整体（VPN-only 方案已否决，理由是
-会造成"权限够但不在 VPN 里进不去"的可用性陷阱）；C 端不经 Caddy。
+**⑤ gateway-topology DoD**：历史 Caddy/Zone 基线已经完成；当前
+`platform-gateway-scope-routing` 进一步把 C 端、Admin embed、Zone 和 Internal 调用统一
+到 `optimus-api` 的 Gateway Module。Caddy 只转发 `/api/*`、`/admin/*` 到 Gateway，
+不再建立业务服务直连站点。
 
 **⑥ trust-model DoD**（BREAKING，三条缺一不可）：
 1. **冒充在密码学上不可行** —— 用 A 服务的派生密钥签发 `sub=B` 的 token，自省返回
@@ -226,7 +228,7 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 5. **`DB_SYNCHRONIZE` 永远是 false**，表名前缀 `op_sys_*` / `op_biz_*` 按归属选。
 6. **每个变更完成后立即 `openspec archive`。** 这次一口气积压了 11 个未归档变更，直接
    后果是扫一眼目录分不清"在做的"和"做完的"。
-7. **安全边界靠机制，不靠约定。**（⑥ 之后生效）能被"只要谁不把密钥给错人就没事"
+7. **安全边界靠机制，不靠约定。** 能被"只要谁不把密钥给错人就没事"
    这类话术描述的保证，都不是保证。判据：假设对方拿到了他能拿到的一切，攻击是否
    仍然不可行。应用层的边界规则（如"禁止跨业务 JOIN"）对不可信的代码提供方一律无效。
 
@@ -262,9 +264,8 @@ L2 业务领域服务  partner-service ✅ │ marketing-service ✅ │ order-s
 业务健壮性问题，与信任级别无关——幂等能被绕过、发放无上限、发完查不到，在纯内部场景
 下同样会造成资损。排期位置待定，不阻塞 ⑤。
 
-> 附带解决一处冲突：⑤ 已拍板"embed 各自独立子域名、浏览器直连"，而安全模型说"所有流量
-> 必经统一入口"。**在一二方场景下冲突不存在**——直连自己人的服务可接受。三方启动时按
-> `trustLevel` 分流即可（一方直连、三方经反代）。
+> 当前实现已统一修正这处冲突：embed 页面/API 也进入 `/admin/{scope}/*` Admin Plane，
+> 不再由浏览器直连业务服务；未来第三方源码部署继续沿用同一入口并叠加构建/运行时隔离。
 
 ---
 

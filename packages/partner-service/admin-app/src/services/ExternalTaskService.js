@@ -6,23 +6,23 @@ import { request } from "../lib/request";
  */
 class ExternalTaskService {
     async getSubmissions(params) {
-        return request({ type: "get", url: "/admin/external-task/submissions", data: params });
+        return request({ type: "get", url: "/admin/partner/external-task/submissions", data: params });
     }
 
     async getSubmissionDetail(id) {
-        return request({ type: "get", url: `/admin/external-task/submissions/${id}` });
+        return request({ type: "get", url: `/admin/partner/external-task/submissions/${id}` });
     }
 
     async approveSubmission(id, data = {}) {
-        return request({ type: "post", url: `/admin/external-task/submissions/${id}/approve`, data });
+        return request({ type: "post", url: `/admin/partner/external-task/submissions/${id}/approve`, data });
     }
 
     async rejectSubmission(id, data) {
-        return request({ type: "post", url: `/admin/external-task/submissions/${id}/reject`, data });
+        return request({ type: "post", url: `/admin/partner/external-task/submissions/${id}/reject`, data });
     }
 
     async getStatistics() {
-        return request({ type: "get", url: "/admin/external-task/statistics" });
+        return request({ type: "get", url: "/admin/partner/external-task/statistics" });
     }
 }
 

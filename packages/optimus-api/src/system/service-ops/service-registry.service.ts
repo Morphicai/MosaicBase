@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException, OnApplicationBootstrap } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
+import { createHash } from "node:crypto";
 import { validate as validatePermissionCode } from "@optimus/permission";
 import { ServiceRegistryEntity } from "./service-registry.entity";
 import { ServiceEventService } from "./service-event.service";
@@ -27,6 +28,8 @@ export interface ServiceEntry {
     embedUrl?: string;
     menuTitle?: string;
     menuIcon?: string;
+    /** Gateway 业务域 scope，由平台分配，不由 manifest 自声明。 */
+    scope?: string;
     /** 访问权限码。空=仅 ServiceOps 可见,缺省从紧 */
     permCode?: string;
     /** 应用顶层入口的多个内部模块权限，任一命中即可显示应用入口 */
@@ -35,11 +38,11 @@ export interface ServiceEntry {
     toolsPath?: string;
     /** zone 专用:该 zone 负责的 URL 前缀(全域唯一),主 zone 据此生成 rewrites */
     pathPrefix?: string;
-    /**
-     * API 请求路由前缀(可多个),C 端代理据此把 /api/xxx 转发到对应服务,
-     * 而不是清一色转给 optimus-api。与 pathPrefix 是独立概念,互不影响
-     */
-    apiPathPrefixes?: string[];
+    /** Plane → target service/basePath；未配某个 Plane 时默认使用当前 service。 */
+    gatewayTargets?: Record<string, { serviceKey: string; basePath?: string }>;
+    /** 只读治理信息；写入时由平台递增，不接受请求体覆盖。 */
+    gatewayConfigVersion?: number;
+    gatewayConfigRevision?: string;
     /** 代码提供方可信程度。缺省 first-party;三方服务必须显式声明 */
     trustLevel?: ServiceTrustLevel;
     /** 该服务被授予的平台能力。缺省按 trustLevel 取默认集,三方默认为空 */
@@ -66,10 +69,15 @@ const KEY_RE = /^[a-z][a-z0-9-]{0,49}$/;
 const PREFIX_RE = /^\/[a-z][a-z0-9-]{0,49}$/;
 // 主站自身占用的一级路径,zone 前缀撞上会把主站流量劫走(proxy 里 zone 匹配先于页面路由)
 const RESERVED_PREFIXES = ["/api", "/auth", "/embed"];
-// API 路径前缀允许多段(如 /biz/partner),但仍要求小写 slug 分段
-const API_PREFIX_RE = /^\/[a-z][a-z0-9-]*(?:\/[a-z][a-z0-9-]*)*$/;
-// C 端代理自身逻辑占用的路径,登记成 apiPathPrefixes 会劫走鉴权/自省这些核心请求
-const API_RESERVED_PREFIXES = ["/auth", "/public", "/login", "/embed"];
+const SCOPE_RE = /^[a-z][a-z0-9-]{0,49}$/;
+const RESERVED_SCOPES = new Set([
+    "api", "admin", "internal", "auth", "system", "health", "docs", "public",
+    "dictionary", "i18n", "user-data", "client-user", "category", "form", "document",
+    "article", "article-version", "environment", "perm", "role", "user", "service",
+    "backups", "hooks", "proxy", "files", "ai", "operation-log", "setup",
+]);
+const GATEWAY_PLANES = new Set(["page", "publicApi", "admin", "internal"]);
+const LOCAL_PATH_RE = /^\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$/;
 
 /** 实体 → 对外条目形状(null 列还原为 undefined,消费方判断逻辑不用感知 DB 表示) */
 function toEntry(row: ServiceRegistryEntity): { key: string; sortOrder: number } & ServiceEntry {
@@ -83,9 +91,14 @@ function toEntry(row: ServiceRegistryEntity): { key: string; sortOrder: number }
         toolsPath: row.toolsPath ?? undefined,
         enabled: row.enabled,
         entryType: row.entryType,
-        embedUrl: row.embedUrl ?? undefined,
+        // scope 入口只能返回 Gateway 地址；数据库里的旧直连 embedUrl 只作为迁移历史，
+        // 不得再被浏览器拿去绕过 Gateway。
+        embedUrl: row.scope && row.entryType === "embed"
+            ? `${gatewayOrigin()}/admin/${row.scope}/`
+            : row.embedUrl ?? undefined,
         menuTitle: row.menuTitle ?? undefined,
         menuIcon: row.menuIcon ?? undefined,
+        scope: row.scope ?? undefined,
         permCode: row.permCode ?? undefined,
         permCodes: Array.isArray(row.permCodes)
             ? row.permCodes
@@ -93,7 +106,9 @@ function toEntry(row: ServiceRegistryEntity): { key: string; sortOrder: number }
               ? [row.permCode]
               : undefined,
         pathPrefix: row.pathPrefix ?? undefined,
-        apiPathPrefixes: row.apiPathPrefixes ?? undefined,
+        gatewayTargets: row.gatewayTargets ?? undefined,
+        gatewayConfigVersion: row.gatewayConfigVersion ?? 1,
+        gatewayConfigRevision: row.gatewayConfigRevision ?? undefined,
         trustLevel: row.trustLevel ?? DEFAULT_TRUST_LEVEL,
         // 空数组和"没配"要区分开:三方服务的空 grants 是有意义的状态(什么都不许),
         // 还原成 undefined 会让消费方误以为该取默认集
@@ -206,6 +221,31 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         return row ? toEntry(row) : null;
     }
 
+    /** 只返回 scope 是否存在。Gateway 用它区分「平台页面未命中」和「已登记 scope 被停用」。 */
+    async hasGatewayScope(scope: string): Promise<boolean> {
+        return Boolean(await this.repo.findOne({ where: { scope } }));
+    }
+
+    /** Gateway 使用的 scope 解析。返回 null 表示不是 Gateway 路由或没有可用 target。 */
+    async resolveGatewayTarget(
+        scope: string,
+        plane: "page" | "publicApi" | "admin" | "internal",
+    ): Promise<{ scope: string; plane: string; serviceKey: string; baseUrl: string; basePath: string; entryType: "none" | "embed" | "zone" } | null> {
+        const owner = await this.repo.findOne({ where: { scope } });
+        if (!owner || owner.enabled === false || !owner.scope) return null;
+        const configured = owner.gatewayTargets?.[plane];
+        const target = configured?.serviceKey ? await this.repo.findOne({ where: { key: configured.serviceKey } }) : owner;
+        if (!target || target.enabled === false) return null;
+        return {
+            scope,
+            plane,
+            serviceKey: target.key,
+            baseUrl: target.baseUrl,
+            basePath: normalizeLocalPath(configured?.basePath || ""),
+            entryType: target.entryType,
+        };
+    }
+
     /**
      * 返回原始实体(区别于 getByKey() 的 toEntry() 转换后形状),供
      * reconciler.reconcileOne() 读取 installStatus/installFingerprint 等
@@ -316,23 +356,11 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     }
 
     /** zone 路由表(主 zone 的 proxy 按 TTL 拉取;匿名接口消费,只出这三个字段) */
-    async listZoneRoutes(): Promise<Array<{ key: string; pathPrefix: string; baseUrl: string }>> {
+    async listZoneRoutes(): Promise<Array<{ key: string; pathPrefix: string }>> {
         return (await this.rows())
             .map(toEntry)
             .filter((e) => e.enabled !== false && e.entryType === "zone" && e.pathPrefix)
-            .map(({ key, pathPrefix, baseUrl }) => ({ key, pathPrefix: pathPrefix!, baseUrl }));
-    }
-
-    /**
-     * API 路由表(C 端 /api/[...path] 代理按 TTL 拉取)。一个服务可声明多个前缀,
-     * 按 entryType 无关——不要求走 embed/zone,纯粹是"这段 API 路径归谁处理"的声明,
-     * 展平成 {key, prefix, baseUrl}[],命中即转发,和 zone 页面路由完全独立判断
-     */
-    async listApiRoutes(): Promise<Array<{ key: string; prefix: string; baseUrl: string }>> {
-        return (await this.rows())
-            .map(toEntry)
-            .filter((e) => e.enabled !== false && e.apiPathPrefixes?.length)
-            .flatMap(({ key, apiPathPrefixes, baseUrl }) => apiPathPrefixes!.map((prefix) => ({ key, prefix, baseUrl })));
+            .map(({ key, pathPrefix }) => ({ key, pathPrefix: pathPrefix! }));
     }
 
     async upsert(key: string, entry: ServiceEntry, by: string): Promise<void> {
@@ -340,6 +368,9 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             throw new BadRequestException(`${key} 是平台内置核心服务，由配置声明管理，不支持通过接口修改/删除`);
         }
         if (!KEY_RE.test(key)) throw new BadRequestException("key 需为小写 slug(≤50字)");
+        if (Object.prototype.hasOwnProperty.call(entry, "apiPathPrefixes")) {
+            throw new BadRequestException("apiPathPrefixes 已废弃，请使用 scope + Gateway Plane target");
+        }
         this.validate(entry);
         // zone 前缀全域唯一:两个 zone 抢同一段路径,路由只会命中一个,另一个静默失效。
         // 应用层先查是为了报出占用者;DB 唯一索引兜底并发窗口
@@ -349,15 +380,6 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
                 throw new BadRequestException(`pathPrefix ${entry.pathPrefix} 已被 ${clash.key} 占用`);
             }
         }
-        // apiPathPrefixes 是数组列,DB 唯一索引管不到元素级别,只能应用层全表扫描比对。
-        // 表本身就是治理级别的小表(几十行封顶),扫描成本可忽略
-        if (entry.apiPathPrefixes?.length) {
-            const others = (await this.rows()).filter((r) => r.key !== key);
-            for (const prefix of entry.apiPathPrefixes) {
-                const clash = others.find((r) => r.apiPathPrefixes?.includes(prefix));
-                if (clash) throw new BadRequestException(`apiPathPrefixes ${prefix} 已被 ${clash.key} 占用`);
-            }
-        }
         // 空串/纯空白按"顶层"处理。后台表单用空串表达"不归组",而 `?? null` 只挡
         // null/undefined——不归一的话会往 parent_key 里存一个空字符串:非 NULL,
         // 却又指不到任何记录,查询和排障时都得多绕一圈
@@ -365,6 +387,26 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         await this.assertGroupingValid(key, parentKey ?? undefined);
         const existing = await this.repo.findOne({ where: { key } });
         const trustLevel = entry.trustLevel ?? existing?.trustLevel ?? DEFAULT_TRUST_LEVEL;
+        const scope = entry.scope !== undefined ? entry.scope?.trim() || null : existing?.scope ?? null;
+        if (scope) {
+            const scopeOwner = await this.repo.findOne({ where: { scope } });
+            if (scopeOwner && scopeOwner.key !== key) {
+                throw new BadRequestException(`scope ${scope} 已被 ${scopeOwner.key} 占用`);
+            }
+        }
+        const gatewayTargets = entry.gatewayTargets !== undefined
+            ? entry.gatewayTargets
+            : existing?.gatewayTargets ?? null;
+        await this.assertGatewayTargets(gatewayTargets, key);
+        const gatewayConfigChanged = !existing ||
+            existing.scope !== scope ||
+            JSON.stringify(existing.gatewayTargets ?? null) !== JSON.stringify(gatewayTargets ?? null);
+        const gatewayConfigVersion = existing
+            ? (existing.gatewayConfigVersion || 1) + (gatewayConfigChanged ? 1 : 0)
+            : 1;
+        const gatewayConfigRevision = gatewayConfigChanged
+            ? gatewayConfigFingerprint(scope, gatewayTargets, gatewayConfigVersion)
+            : existing?.gatewayConfigRevision ?? gatewayConfigFingerprint(scope, gatewayTargets, gatewayConfigVersion);
         const permCodes = entry.permCodes !== undefined
             ? entry.permCodes
             : entry.permCode !== undefined
@@ -372,6 +414,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
               : existing?.permCodes ?? null;
         const fields = {
             name: entry.name,
+            scope,
             baseUrl: entry.baseUrl,
             healthPath: entry.healthPath ?? null,
             metricsPath: entry.metricsPath ?? null,
@@ -385,7 +428,16 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             permCodes,
             // 非 zone 条目前缀强制置空,否则残留值会一直占着唯一索引
             pathPrefix: entry.entryType === "zone" ? entry.pathPrefix! : null,
-            apiPathPrefixes: entry.apiPathPrefixes?.length ? entry.apiPathPrefixes : null,
+            gatewayTargets,
+            gatewayConfigVersion,
+            gatewayConfigRevision,
+            gatewayConfigPrevious: existing && gatewayConfigChanged
+                ? {
+                    scope: existing.scope ?? null,
+                    gatewayTargets: existing.gatewayTargets ?? null,
+                    version: existing.gatewayConfigVersion || 1,
+                }
+                : existing?.gatewayConfigPrevious ?? null,
             trustLevel,
             // 只有全新登记才落默认授权集。更新时不传 grants = 保持原样,
             // 否则改个 name 就会把管理员精心收窄过的授权悄悄重置回默认值
@@ -399,6 +451,34 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         }
         // 审计走事件 outbox,发失败不影响登记本身
         await this.emitSafe(existing ? "service.updated" : "service.registered", key, entry, by);
+    }
+
+    /** 只允许回到上一份平台配置；回滚本身也产生新版本，避免覆盖审计事实。 */
+    async rollbackGatewayConfig(key: string, by: string): Promise<{ key: string; rolledBack: boolean; version: number }> {
+        const existing = await this.repo.findOne({ where: { key } });
+        if (!existing) throw new NotFoundException(`服务不存在: ${key}`);
+        const previous = existing.gatewayConfigPrevious;
+        if (!previous) return { key, rolledBack: false, version: existing.gatewayConfigVersion || 1 };
+        if (previous.scope) {
+            const owner = await this.repo.findOne({ where: { scope: previous.scope } });
+            if (owner && owner.key !== key) throw new BadRequestException(`回滚 scope ${previous.scope} 已被 ${owner.key} 占用`);
+        }
+        await this.assertGatewayTargets(previous.gatewayTargets as Record<string, { serviceKey: string; basePath?: string }> | null, key);
+        const version = (existing.gatewayConfigVersion || 1) + 1;
+        const current = {
+            scope: existing.scope ?? null,
+            gatewayTargets: existing.gatewayTargets ?? null,
+            version: existing.gatewayConfigVersion || 1,
+        };
+        await this.repo.save(Object.assign(existing, {
+            scope: previous.scope ?? null,
+            gatewayTargets: previous.gatewayTargets ?? null,
+            gatewayConfigVersion: version,
+            gatewayConfigRevision: gatewayConfigFingerprint(previous.scope ?? null, previous.gatewayTargets as any, version),
+            gatewayConfigPrevious: current,
+        }));
+        await this.emitSafe("service.gateway.rollback", key, { version, previous }, by);
+        return { key, rolledBack: true, version };
     }
 
     async remove(key: string, by: string): Promise<void> {
@@ -455,6 +535,12 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         if (entry.trustLevel !== undefined && !isServiceTrustLevel(entry.trustLevel)) {
             throw new BadRequestException("trustLevel 仅支持 first-party/second-party/third-party");
         }
+        if (entry.scope !== undefined) {
+            const scope = entry.scope.trim();
+            if (scope && (!SCOPE_RE.test(scope) || RESERVED_SCOPES.has(scope))) {
+                throw new BadRequestException("scope 需为未占用的单段小写业务域 slug");
+            }
+        }
         if (entry.grants !== undefined) {
             if (!Array.isArray(entry.grants)) throw new BadRequestException("grants 需为数组");
             // 白名单校验:拼错的 grant code 会静默变成"永远不匹配",
@@ -468,8 +554,10 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             throw new BadRequestException("entryType 仅支持 none/embed/zone");
         }
         if (entry.entryType === "embed") {
-            if (!entry.embedUrl) throw new BadRequestException("entryType=embed 时 embedUrl 必填");
-            this.assertUrl(entry.embedUrl, "embedUrl");
+            // 有 scope 的 embed 地址由平台统一生成 /admin/{scope}/，不接受
+            // 浏览器直连 target；未接入 Gateway 的遗留条目才允许保留显式 URL。
+            if (!entry.embedUrl && !entry.scope) throw new BadRequestException("entryType=embed 时需先填写 scope 或 embedUrl");
+            if (entry.embedUrl) this.assertUrl(entry.embedUrl, "embedUrl");
         }
         if (entry.entryType === "zone") {
             if (!entry.pathPrefix) throw new BadRequestException("entryType=zone 时 pathPrefix 必填");
@@ -484,16 +572,6 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             const v = entry[f];
             if (v && !v.startsWith("/")) throw new BadRequestException(`${f} 需为 / 开头的相对路径`);
         }
-        if (entry.apiPathPrefixes) {
-            for (const prefix of entry.apiPathPrefixes) {
-                if (!API_PREFIX_RE.test(prefix)) {
-                    throw new BadRequestException(`apiPathPrefixes ${prefix} 需为小写分段路径,如 /biz/partner`);
-                }
-                if (API_RESERVED_PREFIXES.some((r) => prefix === r || prefix.startsWith(`${r}/`))) {
-                    throw new BadRequestException(`apiPathPrefixes ${prefix} 为主服务保留路径`);
-                }
-            }
-        }
         if (entry.permCode && !validatePermissionCode(entry.permCode)) {
             throw new BadRequestException("permCode 需为具体三段权限码(namespace:resource:action)");
         }
@@ -505,6 +583,26 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             if (invalid.length) {
                 throw new BadRequestException(`permCodes 包含非法权限码: ${invalid.join(", ")}`);
             }
+        }
+    }
+
+    private async assertGatewayTargets(
+        targets: Record<string, { serviceKey: string; basePath?: string }> | null,
+        ownerKey: string,
+    ): Promise<void> {
+        if (!targets) return;
+        for (const [plane, target] of Object.entries(targets)) {
+            if (!GATEWAY_PLANES.has(plane)) throw new BadRequestException(`不支持的 Gateway Plane: ${plane}`);
+            if (!target?.serviceKey || !KEY_RE.test(target.serviceKey)) {
+                throw new BadRequestException(`gatewayTargets.${plane}.serviceKey 无效`);
+            }
+            if (target.basePath !== undefined && target.basePath !== "" && (!LOCAL_PATH_RE.test(target.basePath) || target.basePath.includes(".."))) {
+                throw new BadRequestException(`gatewayTargets.${plane}.basePath 需为相对路径`);
+            }
+            const targetRow = target.serviceKey === ownerKey
+                ? true
+                : await this.repo.findOne({ where: { key: target.serviceKey } });
+            if (!targetRow) throw new BadRequestException(`gatewayTargets.${plane} 目标服务不存在: ${target.serviceKey}`);
         }
     }
 
@@ -543,9 +641,29 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         return [...merged.values()].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
     }
 
-    private async emitSafe(type: string, key: string, entry: ServiceEntry, by: string): Promise<void> {
+    private async emitSafe(type: string, key: string, entry: any, by: string): Promise<void> {
         try {
             await this.events.emit("optimus-api", type, { key, name: entry.name, baseUrl: entry.baseUrl }, by);
         } catch { /* 事件是旁路 */ }
     }
+}
+
+function normalizeLocalPath(path: string): string {
+    if (!path || path === "/") return "";
+    return `/${path.replace(/^\/+|\/+$/g, "")}`;
+}
+
+function gatewayConfigFingerprint(
+    scope: string | null,
+    targets: Record<string, { serviceKey: string; basePath?: string }> | null,
+    version: number,
+): string {
+    return createHash("sha256")
+        .update(JSON.stringify({ scope, targets, version }), "utf8")
+        .digest("hex");
+}
+
+function gatewayOrigin(): string {
+    return (process.env.GATEWAY_PUBLIC_ORIGIN || process.env.OPTIMUS_GATEWAY_URL || "http://localhost:8084")
+        .replace(/\/$/, "");
 }

@@ -107,7 +107,7 @@ function ProductPage({ token, canWrite }) {
 
   const load = async () => {
     try {
-      const data = await request("/admin/products?page=1&pageSize=100", token);
+      const data = await request("/admin/order/products?page=1&pageSize=100", token);
       setState({ loading: false, error: null, products: data?.items || [] });
     } catch (error) {
       setState({ loading: false, error: error.message, products: [] });
@@ -124,7 +124,7 @@ function ProductPage({ token, canWrite }) {
   const save = async (values) => {
     setSaving(true);
     try {
-      const path = editing?.id ? `/admin/products/${editing.id}` : "/admin/products";
+      const path = editing?.id ? `/admin/order/products/${editing.id}` : "/admin/order/products";
       const method = editing?.id ? "PUT" : "POST";
       const payload = { ...values };
       // productCode 是创建时的稳定标识，UpdateProductDto 不接受它，避免编辑时误改。
@@ -145,7 +145,7 @@ function ProductPage({ token, canWrite }) {
 
   const setStatus = async (product, status) => {
     try {
-      await request(`/admin/products/${product.id}/status`, token, { method: "PATCH", body: JSON.stringify({ status }) });
+      await request(`/admin/order/products/${product.id}/status`, token, { method: "PATCH", body: JSON.stringify({ status }) });
       message.success(status === "active" ? "商品已上架" : "商品已下架");
       await load();
     } catch (error) {

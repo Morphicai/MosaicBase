@@ -17,8 +17,13 @@
  */
 import mysql from "mysql2/promise";
 
-const API = process.env.OPTIMUS_API_URL || "http://127.0.0.1:8084/api";
-const BASE = process.env.MARKETING_SERVICE_URL || "http://127.0.0.1:8090";
+const GATEWAY = (process.env.OPTIMUS_GATEWAY_URL || "http://127.0.0.1:8084")
+    .replace(/\/api\/?$/, "")
+    .replace(/\/$/, "");
+const API = `${GATEWAY}/api`;
+const PUBLIC = `${API}/marketing`;
+const ADMIN = `${GATEWAY}/admin/marketing`;
+const INTERNAL = `${GATEWAY}/internal/marketing`;
 const failures = [];
 
 const need = (key) => {
@@ -73,22 +78,22 @@ async function main() {
 
         console.log("== A. 基础边界 ==");
         {
-            const response = await fetch(`${BASE}/health`);
+            const response = await fetch(`${INTERNAL}/health`);
             const body = await json(response);
             assert(response.status === 200 && body.status === "ok", "health");
         }
         {
-            const response = await fetch(`${BASE}/.well-known/optimus-manifest`);
+            const response = await fetch(`${INTERNAL}/.well-known/optimus-manifest`);
             const body = await json(response);
             assert(response.status === 200 && body.manifestVersion === 1 && body.permissions?.activity, "manifest");
         }
         {
-            const response = await fetch(`${BASE}/public/appointment/stats`);
+            const response = await fetch(`${PUBLIC}/appointment/stats`);
             const body = await json(response);
             assert(response.status === 200 && body.code === 200, "公开预约统计");
         }
         {
-            const response = await fetch(`${BASE}/biz/activity`);
+            const response = await fetch(`${ADMIN}/activity`);
             assert(response.status === 401, "未认证管理端接口拒绝");
         }
 
@@ -126,7 +131,7 @@ async function main() {
         }
 
         {
-            const response = await fetch(`${BASE}/biz/appointment/create`, {
+            const response = await fetch(`${PUBLIC}/appointment/create`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json", Cookie: clientCookie },
                 body: JSON.stringify({
@@ -142,14 +147,14 @@ async function main() {
             assert(isOkStatus(response.status) && body.code === 200 && appointmentId, "C 端预约创建", body);
         }
         {
-            const response = await fetch(`${BASE}/biz/appointment/status?phone=${phone}`, {
+            const response = await fetch(`${PUBLIC}/appointment/status?phone=${phone}`, {
                 headers: { Cookie: clientCookie },
             });
             const body = await json(response);
             assert(response.status === 200 && body.code === 200 && body.data?.hasAppointment === true, "C 端预约状态回读", body);
         }
         {
-            const response = await fetch(`${BASE}/biz/reward-claim-record/my`, { headers: { Cookie: clientCookie } });
+            const response = await fetch(`${PUBLIC}/reward-claim-record/my`, { headers: { Cookie: clientCookie } });
             const body = await json(response);
             assert(response.status === 200 && body.code === 200 && Array.isArray(body.data?.items), "C 端奖励流水查询", body);
         }
@@ -174,12 +179,12 @@ async function main() {
         }
         const adminHeaders = { Authorization: adminToken };
         {
-            const response = await fetch(`${BASE}/biz/activity?page=1&pageSize=10`, { headers: adminHeaders });
+            const response = await fetch(`${ADMIN}/activity?page=1&pageSize=10`, { headers: adminHeaders });
             const body = await json(response);
             assert(response.status === 200 && body.code === 200, "管理端活动列表", body);
         }
         {
-            const response = await fetch(`${BASE}/biz/appointment/list?page=1&pageSize=10&phone=${phone}`, {
+            const response = await fetch(`${ADMIN}/appointment/list?page=1&pageSize=10&phone=${phone}`, {
                 headers: adminHeaders,
             });
             const body = await json(response);
@@ -190,7 +195,7 @@ async function main() {
             );
         }
         {
-            const response = await fetch(`${BASE}/biz/reward-claim-record?page=1&pageSize=10`, { headers: adminHeaders });
+            const response = await fetch(`${ADMIN}/reward-claim-record?page=1&pageSize=10`, { headers: adminHeaders });
             const body = await json(response);
             assert(
                 response.status === 200 && body.code === 200 && Array.isArray(body.data?.items),

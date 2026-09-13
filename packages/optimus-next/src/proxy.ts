@@ -20,16 +20,21 @@ const DEBUG_PREFIXES = [
   '/examples',
 ];
 
-const API_BASE = (process.env.OPTIMUS_API_URL || 'http://localhost:8084/api').replace(/\/$/, '');
+const GATEWAY_URL = (process.env.OPTIMUS_GATEWAY_URL || process.env.OPTIMUS_API_URL || 'http://localhost:8084')
+  .replace(/\/api\/?$/, '')
+  .replace(/\/$/, '');
 const ZONE_TTL_MS = 60_000;
 
-type ZoneRoute = { key: string; pathPrefix: string; baseUrl: string };
+type ZoneRoute = { key: string; pathPrefix: string };
 
 let zoneCache: { routes: ZoneRoute[]; fetchedAt: number } | null = null;
 let inflight: Promise<ZoneRoute[]> | null = null;
 
 async function fetchZoneRoutes(): Promise<ZoneRoute[]> {
-  const res = await fetch(`${API_BASE}/public/zone-routes`, {
+  const res = await fetch(`${GATEWAY_URL}/api/public/zone-routes`, {
+    headers: process.env.OPTIMUS_INTERNAL_CALL_SECRET
+      ? { 'X-Optimus-Internal-Secret': process.env.OPTIMUS_INTERNAL_CALL_SECRET }
+      : undefined,
     signal: AbortSignal.timeout(3000),
   });
   const json: any = await res.json();
@@ -80,8 +85,7 @@ export async function proxy(request: NextRequest) {
 
   const zone = matchZone(pathname, await getZoneRoutes());
   if (zone) {
-    const base = zone.baseUrl.replace(/\/$/, '');
-    return NextResponse.rewrite(new URL(`${base}${pathname}${search}`));
+    return NextResponse.rewrite(new URL(`${GATEWAY_URL}${pathname}${search}`));
   }
 
   return NextResponse.next();

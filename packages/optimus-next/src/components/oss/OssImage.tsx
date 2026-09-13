@@ -20,6 +20,7 @@ export const transformOssUrl = (src: string): string => {
   // 如果路径包含 OSS_FILE_PROXY 前缀，替换为环境变量配置的 CDN 地址
   if (src.startsWith(OSS_FILE_PROXY)) {
     let fileApiPrefix = process.env.NEXT_PUBLIC_FILE_API_PREFIX || '';
+    if (!fileApiPrefix) return src;
     // 确保 fileApiPrefix 以斜杠结尾
     if (fileApiPrefix && !fileApiPrefix.endsWith('/')) {
       fileApiPrefix += '/';
@@ -141,4 +142,3 @@ export const OssImage: React.FC<OssImageProps> = ({
 };
 
 export default OssImage;
-

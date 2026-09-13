@@ -6,7 +6,7 @@ import { request } from '../shared/utils/axios';
  */
 class ActivityService extends BaseService {
   constructor() {
-    super('/biz/activity');
+    super('/marketing/activity');
   }
 
   /**
@@ -20,7 +20,7 @@ class ActivityService extends BaseService {
 
       const response = await request({
         type: 'get',
-        url: '/biz/activity',
+        url: '/marketing/activity',
         data: {
           page,
           pageSize,
@@ -66,7 +66,7 @@ class ActivityService extends BaseService {
     try {
       const response = await request({
         type: 'post',
-        url: '/biz/activity',
+        url: '/marketing/activity',
         data,
       });
 
@@ -101,7 +101,7 @@ class ActivityService extends BaseService {
     try {
       const response = await request({
         type: 'put',
-        url: `/biz/activity/${id}`,
+        url: `/marketing/activity/${id}`,
         data,
       });
 
@@ -135,7 +135,7 @@ class ActivityService extends BaseService {
     try {
       const response = await request({
         type: 'delete',
-        url: `/biz/activity/${id}`,
+        url: `/marketing/activity/${id}`,
       });
 
       if (response.code === 200) {
@@ -167,7 +167,7 @@ class ActivityService extends BaseService {
     try {
       const response = await request({
         type: 'get',
-        url: `/biz/activity/${id}`,
+        url: `/marketing/activity/${id}`,
       });
 
       if (response.code === 200) {
@@ -199,7 +199,7 @@ class ActivityService extends BaseService {
     try {
       const response = await request({
         type: 'get',
-        url: `/biz/activity/code/${activityCode}`,
+        url: `/marketing/activity/code/${activityCode}`,
       });
 
       if (response.code === 200) {
@@ -232,7 +232,7 @@ class ActivityService extends BaseService {
     try {
       const response = await request({
         type: 'put',
-        url: `/biz/activity/${id}/status/${status}`,
+        url: `/marketing/activity/${id}/status/${status}`,
       });
 
       if (response.code === 200) {

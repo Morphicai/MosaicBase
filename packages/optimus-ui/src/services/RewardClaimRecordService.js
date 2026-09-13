@@ -6,7 +6,7 @@ import { request } from '../shared/utils/axios';
  */
 class RewardClaimRecordService extends BaseService {
   constructor() {
-    super('/biz/reward-claim-record');
+    super('/marketing/reward-claim-record');
   }
 
   /**
@@ -20,7 +20,7 @@ class RewardClaimRecordService extends BaseService {
 
       const response = await request({
         type: 'get',
-        url: '/biz/reward-claim-record',
+        url: '/marketing/reward-claim-record',
         data: {
           page,
           pageSize,
@@ -65,7 +65,7 @@ class RewardClaimRecordService extends BaseService {
     try {
       const response = await request({
         type: 'delete',
-        url: '/biz/reward-claim-record',
+        url: '/marketing/reward-claim-record',
         data: { id },
       });
 

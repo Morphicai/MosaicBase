@@ -6,9 +6,9 @@ import { ResultData } from "../../shared/utils/result";
 import { ServiceRegistryService } from "./service-registry.service";
 
 /**
- * zone 路由表的公开读口:主 zone(optimus-next)启动时拉它生成 rewrites。
- * 匿名是因为消费方是 next server 进程,没有用户 token 可带(service token 挂账中)。
- * 泄露面 = enabled zone 的内网地址,与 /health 同级;生产网关不转发本路径即可收口。
+ * zone 路由表的内部读口:主 zone(optimus-next)按 TTL 拉取可用 scope 的页面前缀。
+ * 只返回 key/pathPrefix，不返回 target 地址；页面实际请求仍必须重新经过 Gateway。
+ * 匿名不代表公网开放，生产入口只允许 Internal Plane/内网基础设施访问。
  */
 const READ_LIMIT_PER_MINUTE = 30;
 const buckets = new Map<string, { windowStart: number; count: number }>();
@@ -24,7 +24,7 @@ function checkRate(ip: string): boolean {
 }
 
 @ApiTags("服务治理")
-@AnonymousAuth()
+@AnonymousAuth("internal")
 @Controller("public")
 export class PublicZoneRoutesController {
     constructor(private readonly registry: ServiceRegistryService) {}

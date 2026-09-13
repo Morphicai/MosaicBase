@@ -24,10 +24,12 @@ import { CreateGuildHandler } from "./handlers/create-guild-handler";
 // import { GuildAllServerHandler } from "./handlers/guild-all-server-handler"; // 游戏特定功能
 import { MultiRegionRoleValidator } from "./validators/multi-region-role.validator";
 import { CreateGuildValidator } from "./validators/create-guild.validator";
+import { InternalOrderController } from "./internal-order.controller";
 
 @Module({
     imports: [TypeOrmModule.forFeature([OrderEntity, OrderEventEntity, ProductEntity, OrderFulfillmentEntity])],
-    controllers: [OrderController, AdminOrderController, ProductAdminController],
+    // 静态 products 路由必须先于 :orderNo 动态路由注册，否则 products 会被当成订单号。
+    controllers: [OrderController, ProductAdminController, AdminOrderController, InternalOrderController],
     providers: [
         OrderService,
         AdminOrderService,

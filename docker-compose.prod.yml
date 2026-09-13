@@ -4,13 +4,11 @@
 # optimus-api / optimus-ui / optimus-next 三个进程,partner-service 拆出去之后
 # 在生产环境里【既没被启动也没被暴露】。每多拆一个服务这个缺口就更深一次。
 #
-# 三条流量路径,各走各的,不共用网关:
+# 所有业务流量统一经过 optimus-api Gateway:
 #
-#   ① C 端    浏览器 → optimus-next:8086(自托管公网入口,不经 Caddy)
-#                     → 按服务目录 apiPathPrefixes 分流 → optimus-api / partner-service
-#   ② 管理后台 浏览器 → caddy:8080 → optimus-ui 静态站 + /api/* 固定转发 optimus-api
-#   ③ embed   浏览器 → caddy:8090(生产为独立子域名)→ partner-service 自带的 admin-app
-#                     ★ 浏览器直连子服务,不经主站代理:postMessage 握手要校验 origin
+#   ① C 端    浏览器 → optimus-next:8086 → optimus-api Gateway → Zone/API target
+#   ② 管理后台 浏览器 → caddy:8080 → optimus-ui + optimus-api Gateway
+#   ③ embed   浏览器 → /admin/{scope}/* → optimus-api Gateway → 业务 target
 #
 # 启动:docker compose -f docker-compose.prod.yml up -d --build
 
@@ -81,6 +79,7 @@ services:
       CRYPTO_SECRET: ${CRYPTO_SECRET:?必须显式提供}
       # 服务身份【主密钥】。只有平台持有;子服务拿的是各自的派生密钥
       SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?必须显式提供}
+      OPTIMUS_INTERNAL_CALL_SECRET: ${OPTIMUS_INTERNAL_CALL_SECRET:?必须显式提供}
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-minio}
       MINIO_ENDPOINT: minio
       MINIO_PORT: 9000
@@ -116,9 +115,11 @@ services:
       DATABASE_NAME: ${DATABASE_NAME:-optimus}
       # 服务间调用走容器名
       OPTIMUS_API_URL: http://optimus-api:8084/api
+      OPTIMUS_SERVICE_KEY: partner-service
       # 【本服务自己的派生密钥】,不是平台主密钥。
       # 生成方式见 docs/THIRD_PARTY_ONBOARDING.md §三
       SERVICE_TOKEN_SECRET: ${PARTNER_SERVICE_TOKEN_SECRET:?必须提供 partner-service 的派生密钥}
+      SERVICE_IDENTITY_SECRET: ${PARTNER_SERVICE_TOKEN_SECRET:?必须提供 partner-service 的派生密钥}
     networks:
       - optimus-net
 
@@ -138,13 +139,15 @@ services:
       DATABASE_PASSWORD: ${ORDER_DB_PASSWORD:-${DATABASE_PASSWORD}}
       DATABASE_NAME: ${DATABASE_NAME:-optimus}
       OPTIMUS_API_URL: http://optimus-api:8084/api
+      OPTIMUS_SERVICE_KEY: order-service
       SERVICE_TOKEN_SECRET: ${ORDER_SERVICE_TOKEN_SECRET:?必须提供 order-service 的派生密钥}
+      SERVICE_IDENTITY_SECRET: ${ORDER_SERVICE_TOKEN_SECRET:?必须提供 order-service 的派生密钥}
       PAYMENT_CALLBACK_SIGN_KEY: ${PAYMENT_CALLBACK_SIGN_KEY:?必须提供支付回调签名密钥}
     networks:
       - optimus-net
 
   # ──────────────────────────────────────────────
-  # 管理后台网关。只服务管理后台 + embed 子域名,C 端不经过它
+  # 管理后台入口。页面/API 都只转发到 Gateway，不直连业务容器
   # ──────────────────────────────────────────────
   caddy:
     image: caddy:2-alpine
@@ -160,9 +163,6 @@ services:
       - caddy_config:/config
     ports:
       - "${ADMIN_PORT:-8080}:8080"
-      # 每个 embed 服务一个端口(生产环境换成子域名 + 443)
-      - "${PARTNER_EMBED_PORT:-8090}:8090"
-      - "${ORDER_EMBED_PORT:-8091}:8091"
     networks:
       - optimus-net
 

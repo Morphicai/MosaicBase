@@ -26,8 +26,9 @@ class PublicCreateDictionaryDto {
 // 匿名放行是刻意的：这个 controller 生来就是给 C 端裸访问的，真正的门禁在
 // service 层按集合 accessType 判（public_read/public_write 之外一律拒）。
 // 之前漏了这个装饰器，统一守卫按管理员模式拦成 401，"公开"接口从没公开过。
-@AnonymousAuth()
-@Controller("/api/dictionary")
+@AnonymousAuth("external")
+// 全局前缀已经是 /api，业务 Controller 只声明本地路径，最终入口为 /api/dictionary。
+@Controller("dictionary")
 export class PublicDictionaryController {
     constructor(private readonly dictionaryService: DictionaryService) {}
 

@@ -23,7 +23,8 @@ interface SiteFeatureRow {
 
 async function loadSiteFeatures(): Promise<SiteFeatureRow[] | null> {
   try {
-    const base = process.env.OPTIMUS_API_URL || 'http://localhost:8084/api';
+    const base = (process.env.OPTIMUS_GATEWAY_URL || process.env.OPTIMUS_API_URL || 'http://localhost:8084')
+      .replace(/\/api\/?$/, '').replace(/\/$/, '');
     const res = await fetch(`${base}/api/dictionary/site-features`, { cache: 'no-store' });
     if (!res.ok) return null;
     const json = await res.json();

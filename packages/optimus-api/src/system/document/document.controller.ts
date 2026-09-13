@@ -33,7 +33,7 @@ export class DocumentController {
     @Post("getAppResource")
     @HttpCode(200)
     @ApiOperation({ summary: "获取文案中心 - ToC使用的接口" })
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     @ApiResult(DocumentEntity)
     findOne(@Body() findDocumentDto: FindDocumentDto): Promise<ResultData> {
         return this.documentService.findOne(findDocumentDto);

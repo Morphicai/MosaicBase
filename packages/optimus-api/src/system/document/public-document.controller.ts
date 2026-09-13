@@ -17,7 +17,7 @@ export class PublicDocumentController {
     @HttpCode(200)
     @ApiOperation({ summary: "根据文档标识获取公开文档内容" })
     @ApiParam({ name: "docKey", description: "文档标识符", type: String })
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     @ApiResult(DocumentEntity)
     async getPublicDocument(@Param("docKey") docKey: string): Promise<ResultData> {
         return this.documentService.getPublicDocumentByKey(docKey);

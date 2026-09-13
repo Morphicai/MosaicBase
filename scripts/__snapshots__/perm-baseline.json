@@ -1,28 +1,28 @@
 {
   "counts": {
-    "total": 276,
-    "admin": 162,
+    "total": 279,
+    "admin": 163,
     "codes": 41
   },
   "endpoints": [
     {
-      "endpoint": "marketing-service DELETE /biz/reward-claim-record",
+      "endpoint": "marketing-service DELETE /reward-claim-record",
       "code": "marketing-service:reward-claim:write"
     },
     {
-      "endpoint": "marketing-service GET /biz/activity",
+      "endpoint": "marketing-service GET /activity",
       "code": "marketing-service:activity:read"
     },
     {
-      "endpoint": "marketing-service GET /biz/appointment/export",
+      "endpoint": "marketing-service GET /appointment/export",
       "code": "marketing-service:appointment:read"
     },
     {
-      "endpoint": "marketing-service GET /biz/appointment/list",
+      "endpoint": "marketing-service GET /appointment/list",
       "code": "marketing-service:appointment:read"
     },
     {
-      "endpoint": "marketing-service GET /biz/reward-claim-record",
+      "endpoint": "marketing-service GET /reward-claim-record",
       "code": "marketing-service:reward-claim:read"
     },
     {
@@ -458,6 +458,10 @@
       "code": "platform:i18n:write"
     },
     {
+      "endpoint": "optimus-api POST /system/services/:key/gateway/rollback",
+      "code": "platform:service:write"
+    },
+    {
       "endpoint": "optimus-api POST /system/services/:key/manifest/approve",
       "code": "platform:service:write"
     },
@@ -542,15 +546,11 @@
       "code": "platform:user:write"
     },
     {
-      "endpoint": "order-service GET /admin/order/:orderNo",
+      "endpoint": "order-service GET /admin/:orderNo",
       "code": "order-service:order:read"
     },
     {
-      "endpoint": "order-service GET /admin/order/list",
-      "code": "order-service:order:read"
-    },
-    {
-      "endpoint": "order-service GET /admin/order/stats",
+      "endpoint": "order-service GET /admin/list",
       "code": "order-service:order:read"
     },
     {
@@ -558,11 +558,15 @@
       "code": "order-service:product:read"
     },
     {
+      "endpoint": "order-service GET /admin/stats",
+      "code": "order-service:order:read"
+    },
+    {
       "endpoint": "order-service PATCH /admin/products/:id/status",
       "code": "order-service:product:write"
     },
     {
-      "endpoint": "order-service POST /admin/order/:orderNo/fulfillment/retry",
+      "endpoint": "order-service POST /admin/:orderNo/fulfillment/retry",
       "code": "order-service:order:write"
     },
     {
@@ -574,93 +578,93 @@
       "code": "order-service:product:write"
     },
     {
-      "endpoint": "partner-service GET /admin/external-task/statistics",
+      "endpoint": "partner-service GET /admin/:partnerId",
+      "code": "partner-service:partner:read"
+    },
+    {
+      "endpoint": "partner-service GET /dashboard",
+      "code": "partner-service:partner:read"
+    },
+    {
+      "endpoint": "partner-service GET /external-task/statistics",
       "code": "partner-service:external-task:read"
     },
     {
-      "endpoint": "partner-service GET /admin/external-task/submissions/:id",
+      "endpoint": "partner-service GET /external-task/submissions/:id",
       "code": "partner-service:external-task:read"
     },
     {
-      "endpoint": "partner-service GET /admin/external-task/submissions",
+      "endpoint": "partner-service GET /external-task/submissions",
       "code": "partner-service:external-task:read"
     },
     {
-      "endpoint": "partner-service GET /biz/partner/admin/dashboard",
+      "endpoint": "partner-service GET /partners/:partnerId/analyze-invite-tasks",
       "code": "partner-service:partner:read"
     },
     {
-      "endpoint": "partner-service GET /biz/partner/admin/partners/:partnerId/analyze-invite-tasks",
+      "endpoint": "partner-service GET /partners/:partnerId/channels",
       "code": "partner-service:partner:read"
     },
     {
-      "endpoint": "partner-service GET /biz/partner/admin/partners/:partnerId/channels",
+      "endpoint": "partner-service GET /partners/:partnerId/points",
       "code": "partner-service:partner:read"
     },
     {
-      "endpoint": "partner-service GET /biz/partner/admin/partners/:partnerId/points",
+      "endpoint": "partner-service GET /partners/:partnerId/task-logs",
       "code": "partner-service:partner:read"
     },
     {
-      "endpoint": "partner-service GET /biz/partner/admin/partners/:partnerId/task-logs",
+      "endpoint": "partner-service GET /partners/:partnerId/team",
       "code": "partner-service:partner:read"
     },
     {
-      "endpoint": "partner-service GET /biz/partner/admin/partners/:partnerId/team",
+      "endpoint": "partner-service GET /partners/:partnerId",
       "code": "partner-service:partner:read"
     },
     {
-      "endpoint": "partner-service GET /biz/partner/admin/partners/:partnerId",
+      "endpoint": "partner-service GET /partners",
       "code": "partner-service:partner:read"
     },
     {
-      "endpoint": "partner-service GET /biz/partner/admin/partners",
-      "code": "partner-service:partner:read"
-    },
-    {
-      "endpoint": "partner-service GET /biz/points/admin/:partnerId",
-      "code": "partner-service:partner:read"
-    },
-    {
-      "endpoint": "partner-service POST /admin/external-task/submissions/:id/approve",
-      "code": "partner-service:external-task:write"
-    },
-    {
-      "endpoint": "partner-service POST /admin/external-task/submissions/:id/reject",
-      "code": "partner-service:external-task:write"
-    },
-    {
-      "endpoint": "partner-service POST /biz/partner/admin/cache/refresh",
+      "endpoint": "partner-service POST /cache/refresh",
       "code": "partner-service:cache:write"
     },
     {
-      "endpoint": "partner-service POST /biz/partner/admin/partners/:partnerId/correct-uplink",
+      "endpoint": "partner-service POST /external-task/submissions/:id/approve",
+      "code": "partner-service:external-task:write"
+    },
+    {
+      "endpoint": "partner-service POST /external-task/submissions/:id/reject",
+      "code": "partner-service:external-task:write"
+    },
+    {
+      "endpoint": "partner-service POST /partners/:partnerId/correct-uplink",
       "code": "partner-service:partner:write"
     },
     {
-      "endpoint": "partner-service POST /biz/partner/admin/partners/:partnerId/fix-invite-tasks",
+      "endpoint": "partner-service POST /partners/:partnerId/fix-invite-tasks",
       "code": "partner-service:partner:write"
     },
     {
-      "endpoint": "partner-service PUT /biz/partner/admin/partners/:partnerId/freeze",
+      "endpoint": "partner-service PUT /partners/:partnerId/freeze",
       "code": "partner-service:partner:write"
     },
     {
-      "endpoint": "partner-service PUT /biz/partner/admin/partners/:partnerId/remark",
+      "endpoint": "partner-service PUT /partners/:partnerId/remark",
       "code": "partner-service:partner:write"
     },
     {
-      "endpoint": "partner-service PUT /biz/partner/admin/partners/:partnerId/unfreeze",
+      "endpoint": "partner-service PUT /partners/:partnerId/unfreeze",
       "code": "partner-service:partner:write"
     }
   ],
   "access": {
     "1:管理员": [
-      "marketing-service DELETE /biz/reward-claim-record",
-      "marketing-service GET /biz/activity",
-      "marketing-service GET /biz/appointment/export",
-      "marketing-service GET /biz/appointment/list",
-      "marketing-service GET /biz/reward-claim-record",
+      "marketing-service DELETE /reward-claim-record",
+      "marketing-service GET /activity",
+      "marketing-service GET /appointment/export",
+      "marketing-service GET /appointment/list",
+      "marketing-service GET /reward-claim-record",
       "optimus-api DELETE /article/:articleId/version/:versionId",
       "optimus-api DELETE /article/:articleId/version/drafts/bulk",
       "optimus-api DELETE /article/:id",
@@ -770,6 +774,7 @@
       "optimus-api POST /system/events",
       "optimus-api POST /system/i18n/entries",
       "optimus-api POST /system/services",
+      "optimus-api POST /system/services/:key/gateway/rollback",
       "optimus-api POST /system/services/:key/manifest/approve",
       "optimus-api POST /system/services/:key/manifest/reject",
       "optimus-api POST /system/short-link",
@@ -790,41 +795,41 @@
       "optimus-api PUT /user",
       "optimus-api PUT /user/password/reset/:userId",
       "optimus-api PUT /user/status/change",
-      "order-service GET /admin/order/:orderNo",
-      "order-service GET /admin/order/list",
-      "order-service GET /admin/order/stats",
+      "order-service GET /admin/:orderNo",
+      "order-service GET /admin/list",
       "order-service GET /admin/products",
+      "order-service GET /admin/stats",
       "order-service PATCH /admin/products/:id/status",
-      "order-service POST /admin/order/:orderNo/fulfillment/retry",
+      "order-service POST /admin/:orderNo/fulfillment/retry",
       "order-service POST /admin/products",
       "order-service PUT /admin/products/:id",
-      "partner-service GET /admin/external-task/statistics",
-      "partner-service GET /admin/external-task/submissions",
-      "partner-service GET /admin/external-task/submissions/:id",
-      "partner-service GET /biz/partner/admin/dashboard",
-      "partner-service GET /biz/partner/admin/partners",
-      "partner-service GET /biz/partner/admin/partners/:partnerId",
-      "partner-service GET /biz/partner/admin/partners/:partnerId/analyze-invite-tasks",
-      "partner-service GET /biz/partner/admin/partners/:partnerId/channels",
-      "partner-service GET /biz/partner/admin/partners/:partnerId/points",
-      "partner-service GET /biz/partner/admin/partners/:partnerId/task-logs",
-      "partner-service GET /biz/partner/admin/partners/:partnerId/team",
-      "partner-service GET /biz/points/admin/:partnerId",
-      "partner-service POST /admin/external-task/submissions/:id/approve",
-      "partner-service POST /admin/external-task/submissions/:id/reject",
-      "partner-service POST /biz/partner/admin/cache/refresh",
-      "partner-service POST /biz/partner/admin/partners/:partnerId/correct-uplink",
-      "partner-service POST /biz/partner/admin/partners/:partnerId/fix-invite-tasks",
-      "partner-service PUT /biz/partner/admin/partners/:partnerId/freeze",
-      "partner-service PUT /biz/partner/admin/partners/:partnerId/remark",
-      "partner-service PUT /biz/partner/admin/partners/:partnerId/unfreeze"
+      "partner-service GET /admin/:partnerId",
+      "partner-service GET /dashboard",
+      "partner-service GET /external-task/statistics",
+      "partner-service GET /external-task/submissions",
+      "partner-service GET /external-task/submissions/:id",
+      "partner-service GET /partners",
+      "partner-service GET /partners/:partnerId",
+      "partner-service GET /partners/:partnerId/analyze-invite-tasks",
+      "partner-service GET /partners/:partnerId/channels",
+      "partner-service GET /partners/:partnerId/points",
+      "partner-service GET /partners/:partnerId/task-logs",
+      "partner-service GET /partners/:partnerId/team",
+      "partner-service POST /cache/refresh",
+      "partner-service POST /external-task/submissions/:id/approve",
+      "partner-service POST /external-task/submissions/:id/reject",
+      "partner-service POST /partners/:partnerId/correct-uplink",
+      "partner-service POST /partners/:partnerId/fix-invite-tasks",
+      "partner-service PUT /partners/:partnerId/freeze",
+      "partner-service PUT /partners/:partnerId/remark",
+      "partner-service PUT /partners/:partnerId/unfreeze"
     ],
     "2:运营": [
-      "marketing-service DELETE /biz/reward-claim-record",
-      "marketing-service GET /biz/activity",
-      "marketing-service GET /biz/appointment/export",
-      "marketing-service GET /biz/appointment/list",
-      "marketing-service GET /biz/reward-claim-record",
+      "marketing-service DELETE /reward-claim-record",
+      "marketing-service GET /activity",
+      "marketing-service GET /appointment/export",
+      "marketing-service GET /appointment/list",
+      "marketing-service GET /reward-claim-record",
       "optimus-api DELETE /article/:articleId/version/:versionId",
       "optimus-api DELETE /article/:articleId/version/drafts/bulk",
       "optimus-api DELETE /article/:id",
@@ -917,6 +922,7 @@
       "optimus-api POST /system/events",
       "optimus-api POST /system/i18n/entries",
       "optimus-api POST /system/services",
+      "optimus-api POST /system/services/:key/gateway/rollback",
       "optimus-api POST /system/services/:key/manifest/approve",
       "optimus-api POST /system/services/:key/manifest/reject",
       "optimus-api POST /system/short-link",
@@ -929,59 +935,56 @@
       "optimus-api PUT /system/i18n/translation",
       "optimus-api PUT /system/services/:key",
       "optimus-api PUT /system/short-link/:id",
-      "order-service GET /admin/order/:orderNo",
-      "order-service GET /admin/order/list",
-      "order-service GET /admin/order/stats",
-      "partner-service GET /admin/external-task/statistics",
-      "partner-service GET /admin/external-task/submissions",
-      "partner-service GET /admin/external-task/submissions/:id",
-      "partner-service GET /biz/partner/admin/dashboard",
-      "partner-service GET /biz/partner/admin/partners",
-      "partner-service GET /biz/partner/admin/partners/:partnerId",
-      "partner-service GET /biz/partner/admin/partners/:partnerId/analyze-invite-tasks",
-      "partner-service GET /biz/partner/admin/partners/:partnerId/channels",
-      "partner-service GET /biz/partner/admin/partners/:partnerId/points",
-      "partner-service GET /biz/partner/admin/partners/:partnerId/task-logs",
-      "partner-service GET /biz/partner/admin/partners/:partnerId/team",
-      "partner-service GET /biz/points/admin/:partnerId",
-      "partner-service POST /admin/external-task/submissions/:id/approve",
-      "partner-service POST /admin/external-task/submissions/:id/reject",
-      "partner-service POST /biz/partner/admin/cache/refresh",
-      "partner-service POST /biz/partner/admin/partners/:partnerId/correct-uplink",
-      "partner-service POST /biz/partner/admin/partners/:partnerId/fix-invite-tasks",
-      "partner-service PUT /biz/partner/admin/partners/:partnerId/freeze",
-      "partner-service PUT /biz/partner/admin/partners/:partnerId/remark",
-      "partner-service PUT /biz/partner/admin/partners/:partnerId/unfreeze"
+      "order-service GET /admin/:orderNo",
+      "order-service GET /admin/list",
+      "order-service GET /admin/stats",
+      "partner-service GET /admin/:partnerId",
+      "partner-service GET /dashboard",
+      "partner-service GET /external-task/statistics",
+      "partner-service GET /external-task/submissions",
+      "partner-service GET /external-task/submissions/:id",
+      "partner-service GET /partners",
+      "partner-service GET /partners/:partnerId",
+      "partner-service GET /partners/:partnerId/analyze-invite-tasks",
+      "partner-service GET /partners/:partnerId/channels",
+      "partner-service GET /partners/:partnerId/points",
+      "partner-service GET /partners/:partnerId/task-logs",
+      "partner-service GET /partners/:partnerId/team",
+      "partner-service POST /cache/refresh",
+      "partner-service POST /external-task/submissions/:id/approve",
+      "partner-service POST /external-task/submissions/:id/reject",
+      "partner-service POST /partners/:partnerId/correct-uplink",
+      "partner-service POST /partners/:partnerId/fix-invite-tasks",
+      "partner-service PUT /partners/:partnerId/freeze",
+      "partner-service PUT /partners/:partnerId/remark",
+      "partner-service PUT /partners/:partnerId/unfreeze"
     ],
     "3:普通用户": [],
     "匿名:无凭据": [
       "marketing-service GET /.well-known/optimus-manifest",
+      "marketing-service GET /appointment/stats",
+      "marketing-service GET /appointment/stats/channel",
+      "marketing-service GET /appointment/stats/detail",
+      "marketing-service GET /appointment/stats/stage",
       "marketing-service GET /health",
       "marketing-service GET /metrics-lite",
-      "marketing-service GET /public/appointment/stats",
-      "marketing-service GET /public/appointment/stats/channel",
-      "marketing-service GET /public/appointment/stats/detail",
-      "marketing-service GET /public/appointment/stats/stage",
-      "optimus-api DELETE /api/user-data/:collection/:key",
+      "optimus-api DELETE /user-data/:collection/:key",
       "optimus-api GET /",
       "optimus-api GET /api/debug-sentry",
-      "optimus-api GET /api/dictionary/:collection",
-      "optimus-api GET /api/dictionary/:collection/:key",
-      "optimus-api GET /api/i18n/:namespace",
-      "optimus-api GET /api/user-data/:collection",
-      "optimus-api GET /api/user-data/:collection/:key",
       "optimus-api GET /captcha/img",
+      "optimus-api GET /dictionary/:collection",
+      "optimus-api GET /dictionary/:collection/:key",
       "optimus-api GET /environment",
       "optimus-api GET /files/env-check",
       "optimus-api GET /files/health",
       "optimus-api GET /health",
       "optimus-api GET /hooks/deploy",
+      "optimus-api GET /i18n/:namespace",
       "optimus-api GET /m/contact",
       "optimus-api GET /metrics-lite",
       "optimus-api GET /perm/user/check/:permission",
       "optimus-api GET /perm/user/codes",
       "optimus-api GET /proxy/file/:fileKey(*",
-      "optimus-api GET /public/api-routes",
       "optimus-api GET /public/articles",
       "optimus-api GET /public/articles/:id",
       "optimus-api GET /public/articles/search",
@@ -992,12 +995,14 @@
       "optimus-api GET /public/zone-routes",
       "optimus-api GET /setup/status",
       "optimus-api GET /system/services/entries",
-      "optimus-api POST /api/dictionary/:collection",
+      "optimus-api GET /user-data/:collection",
+      "optimus-api GET /user-data/:collection/:key",
       "optimus-api POST /auth/introspect",
       "optimus-api POST /changePassword",
       "optimus-api POST /client-user/login",
       "optimus-api POST /client-user/refresh",
       "optimus-api POST /client-user/register",
+      "optimus-api POST /dictionary/:collection",
       "optimus-api POST /document/getAppLatestResource",
       "optimus-api POST /document/getAppResource",
       "optimus-api POST /document/getResById/:id",
@@ -1008,64 +1013,65 @@
       "optimus-api POST /register",
       "optimus-api POST /setup/initialize",
       "optimus-api POST /update/token",
-      "optimus-api PUT /api/dictionary/:collection/:key",
-      "optimus-api PUT /api/user-data/:collection/:key",
+      "optimus-api PUT /dictionary/:collection/:key",
+      "optimus-api PUT /user-data/:collection/:key",
       "order-service GET /.well-known/optimus-manifest",
-      "order-service GET /biz/order/products",
-      "order-service GET /biz/order/products/:productId/params",
       "order-service GET /health",
       "order-service GET /metrics-lite",
-      "order-service POST /biz/order/payment-callback",
+      "order-service GET /products",
+      "order-service GET /products/:productId/params",
+      "order-service POST /payment-callback",
       "partner-service GET /.well-known/optimus-manifest",
       "partner-service GET /health",
       "partner-service GET /metrics-lite"
     ],
     "客户端用户:C端 token": [
-      "marketing-service GET /biz/appointment/status",
-      "marketing-service GET /biz/reward-claim-record/my",
-      "marketing-service POST /biz/appointment/create",
-      "marketing-service POST /biz/reward-claim-record",
-      "marketing-service PUT /biz/reward-claim-record/status",
+      "marketing-service GET /appointment/status",
+      "marketing-service GET /reward-claim-record/my",
+      "marketing-service POST /appointment/create",
+      "marketing-service POST /reward-claim-record",
+      "marketing-service PUT /reward-claim-record/status",
       "optimus-api GET /client-user/external-accounts",
       "optimus-api GET /client-user/me",
       "optimus-api GET /client-user/profile",
       "optimus-api POST /client-user/logout",
       "optimus-api POST /files/client-upload",
       "optimus-api POST /system/short-link/client-shorten",
-      "order-service GET /biz/order/:orderNo/payment-detail",
-      "order-service GET /biz/order/:orderNo/payment-status",
-      "order-service GET /biz/order/:orderNo/poll-payment",
-      "order-service GET /biz/order/list",
-      "order-service GET /biz/order/verify",
-      "order-service POST /biz/order/:orderNo/confirm",
-      "order-service POST /biz/order/:orderNo/mock-payment",
-      "order-service POST /biz/order/:orderNo/pay",
-      "order-service POST /biz/order/create-with-auth",
-      "partner-service GET /biz/partner/channels",
-      "partner-service GET /biz/partner/channels/:channelId/statistics",
-      "partner-service GET /biz/partner/channels/summary",
-      "partner-service GET /biz/partner/overview",
-      "partner-service GET /biz/partner/profile",
-      "partner-service GET /biz/partner/team",
-      "partner-service GET /biz/partner/team/:partnerId",
-      "partner-service GET /biz/partner/team/members-with-stats",
-      "partner-service GET /biz/partner/team/statistics",
-      "partner-service GET /biz/points/me",
-      "partner-service GET /biz/points/monthly-summary",
+      "order-service GET /:orderNo/payment-detail",
+      "order-service GET /:orderNo/payment-status",
+      "order-service GET /:orderNo/poll-payment",
+      "order-service GET /list",
+      "order-service GET /verify",
+      "order-service POST /:orderNo/confirm",
+      "order-service POST /:orderNo/mock-payment",
+      "order-service POST /:orderNo/pay",
+      "order-service POST /create-with-auth",
+      "partner-service GET /channels",
+      "partner-service GET /channels/:channelId/statistics",
+      "partner-service GET /channels/summary",
       "partner-service GET /external-task/my-submissions",
       "partner-service GET /external-task/task-list",
       "partner-service GET /external-task/types",
-      "partner-service POST /biz/partner/channels",
-      "partner-service POST /biz/partner/join",
-      "partner-service POST /biz/partner/set-uplink",
-      "partner-service POST /biz/points/notify",
+      "partner-service GET /me",
+      "partner-service GET /monthly-summary",
+      "partner-service GET /overview",
+      "partner-service GET /profile",
+      "partner-service GET /team",
+      "partner-service GET /team/:partnerId",
+      "partner-service GET /team/members-with-stats",
+      "partner-service GET /team/statistics",
+      "partner-service POST /channels",
       "partner-service POST /external-task/submit",
       "partner-service POST /external-task/upload-proof",
-      "partner-service PUT /biz/partner/channels/:channelId/disable",
-      "partner-service PUT /biz/partner/team-name",
-      "partner-service PUT /external-task/submissions/:id"
+      "partner-service POST /join",
+      "partner-service POST /notify",
+      "partner-service POST /set-uplink",
+      "partner-service PUT /channels/:channelId/disable",
+      "partner-service PUT /external-task/submissions/:id",
+      "partner-service PUT /team-name"
     ],
     "服务身份:service token": [
+      "marketing-service GET /chain-check",
       "optimus-api GET /service/user-profile/basic/:userId",
       "optimus-api GET /service/user-profile/full/:userId",
       "optimus-api POST /service/cache/delete",
@@ -1073,14 +1079,16 @@
       "optimus-api POST /service/cache/has",
       "optimus-api POST /service/cache/set",
       "optimus-api POST /service/cache/set-many",
-      "optimus-api POST /service/cache/ttl"
+      "optimus-api POST /service/cache/ttl",
+      "order-service POST /create-order",
+      "partner-service GET /service-check"
     ],
     "超管专属:type=0": [
       "optimus-api PUT /user/:id/super-admin",
-      "partner-service DELETE /biz/partner/admin/partners/:partnerId/clear-data",
-      "partner-service DELETE /biz/partner/admin/partners/clear-all-data",
-      "partner-service GET /biz/points/cache/stats",
-      "partner-service POST /biz/points/cache/invalidate/:partnerId"
+      "partner-service DELETE /partners/:partnerId/clear-data",
+      "partner-service DELETE /partners/clear-all-data",
+      "partner-service GET /cache/stats",
+      "partner-service POST /cache/invalidate/:partnerId"
     ]
   }
 }

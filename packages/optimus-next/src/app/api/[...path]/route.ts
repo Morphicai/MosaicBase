@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { getApiRoutes, matchApiRoute } from '@/lib/api-route-directory';
 
 /**
  * 通用 API 代理路由
@@ -12,12 +11,13 @@ import { getApiRoutes, matchApiRoute } from '@/lib/api-route-directory';
  * 早前版本在这里自己解析响应体再造 cookie，结果解析的字段层级和登录接口的
  * 实际返回对不上，cookie 从来没设上过；教训是代理别替后台实现认证语义。
  *
- * 多后端分流：服务目录里声明了 apiPathPrefixes 的子服务(拆出去的业务模块)按前缀
- * 命中转发到自己的 baseUrl，其余请求维持原有行为转发到主服务——不然子服务一拆出去，
- * C 端这层代理会继续把请求打给已经不再处理这些路由的主服务，业务直接断流
+ * 多后端分流：Next 只把请求交给 optimus-api Gateway。scope、Plane、target 和
+ * 本地路径由 Gateway 根据服务目录决定，浏览器/Next 不再读取或暴露业务服务地址。
  */
 
-const OPTIMUS_API_URL = process.env.OPTIMUS_API_URL || 'http://localhost:8084/api';
+const GATEWAY_URL = (process.env.OPTIMUS_GATEWAY_URL || process.env.OPTIMUS_API_URL || 'http://localhost:8084')
+  .replace(/\/api\/?$/, '')
+  .replace(/\/$/, '');
 
 async function handleRequest(request: NextRequest, method: string) {
   try {
@@ -25,9 +25,8 @@ async function handleRequest(request: NextRequest, method: string) {
     const apiPath = pathname.replace('/api', '');
     const cookieStore = await cookies();
 
-    const route = matchApiRoute(apiPath, await getApiRoutes());
-    const apiBase = (route ? route.baseUrl : OPTIMUS_API_URL).replace(/\/$/, '');
-    const backendUrl = `${apiBase}${apiPath}${search}`;
+    // Next 只作为页面服务器，不再根据 target 自己分流；所有 API 交给 optimus-api Gateway。
+    const backendUrl = `${GATEWAY_URL}${pathname}${search}`;
 
     // 透传 headers（排除逐跳头）
     const forwardHeaders: Record<string, string> = {};
@@ -61,17 +60,20 @@ async function handleRequest(request: NextRequest, method: string) {
       body,
     });
 
-    let responseData: unknown;
-    const contentType = response.headers.get('content-type');
-    if (contentType && contentType.includes('application/json')) {
-      responseData = await response.json();
-    } else {
-      responseData = { data: await response.text() };
-    }
-
-    const nextResponse = NextResponse.json(responseData, {
+    // 不解析/重造响应体：SSE、文件下载和非 JSON 错误都必须原样透传。
+    // 只复制响应头中的关联标识和 cookie，避免 Next 代理成为第二套协议实现。
+    const responseHeaders = new Headers();
+    response.headers.forEach((value, key) => {
+      if (!['connection', 'keep-alive', 'transfer-encoding'].includes(key.toLowerCase()) && key.toLowerCase() !== 'set-cookie') {
+        responseHeaders.set(key, value);
+      }
+    });
+    const requestId = response.headers.get('x-request-id') || request.headers.get('x-request-id');
+    if (requestId) responseHeaders.set('x-request-id', requestId);
+    const nextResponse = new NextResponse(response.body, {
       status: response.status,
       statusText: response.statusText,
+      headers: responseHeaders,
     });
 
     // 转发后台的 Set-Cookie（登录/续期/登出的 httpOnly cookie 由此到达浏览器）

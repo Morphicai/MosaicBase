@@ -11,27 +11,30 @@ const sdk = new OptimusServerSdk({
 });
 
 const identity = await sdk.introspect(userToken, "client");
-const canManage = await sdk.hasPerm(adminToken, "ActivityAdmin");
+const canManage = await sdk.hasPerm(adminToken, "marketing-service:activity:read");
 ```
 
 ## 服务身份
 
-服务在启动时使用环境变量中的共享密钥本地签发短期令牌，再通过平台的
-`/auth/introspect` 验证身份。密钥不要写进代码、数据库或日志：
+服务在启动时使用**自己的派生密钥**本地签发短期令牌，再通过平台的
+`/auth/introspect` 验证身份。平台主密钥永远不下发；密钥不要写进代码、数据库或日志：
 
 ```ts
 const sdk = new OptimusServerSdk({
   baseUrl: process.env.OPTIMUS_API_URL!,
-  serviceTokenSecret: process.env.SERVICE_TOKEN_SECRET!,
+  serviceKey: "partner-service",
+  serviceIdentitySecret: process.env.SERVICE_IDENTITY_SECRET!,
   serviceTokenExpiresIn: "5m",
 });
 
-const token = sdk.getServiceToken("partner-service");
+// 参数是目标 audience，不是签发者身份；sub 永远固定为 partner-service
+const token = sdk.getServiceToken("points-service");
 const identity = await sdk.verifyServiceToken(token);
 if (!identity.active) throw new Error("service token 无效或服务已下线");
 ```
 
-`serviceKey` 必须是服务目录中登记的 key。平台自省还会检查该服务当前是否
+`serviceKey` 必须是当前进程在服务目录中登记的 key，SDK 不接受调用方临时传入另一个
+serviceKey。`getServiceToken(audience)` 的参数只表示目标服务。平台自省还会检查当前服务是否
 `enabled`；服务下线后，尚未过期的旧 token 也会失效。`getServiceToken()` 返回
 不带 `Bearer ` 前缀的 token，放入请求头时再拼接：
 
@@ -41,3 +44,23 @@ Authorization: Bearer <token>
 
 服务身份与 admin/client 用户身份是三种并列身份。service token 只表示“哪个服务
 在调用”，不携带用户权限，也不替代用户 token 的委托调用。
+
+## 服务间调用
+
+```ts
+const client = new OptimusServiceClient({
+  gatewayUrl: process.env.OPTIMUS_GATEWAY_URL!,
+  sdk,
+});
+
+await client.call({
+  targetServiceKey: "points-service",
+  scope: "points",
+  path: "/grant",
+  method: "POST",
+  body: { uid: "u1", amount: 10 },
+  idempotencyKey: "reward-event-123",
+});
+```
+
+该调用只会访问 `/internal/points/grant`，不会暴露或接受业务服务 host/port。

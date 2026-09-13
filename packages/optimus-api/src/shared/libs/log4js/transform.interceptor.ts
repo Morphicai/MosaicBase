@@ -3,6 +3,7 @@ import { Observable } from "rxjs";
 import { map } from "rxjs/operators";
 import { Logger } from "./log4j.util";
 import { shouldLogResponseData } from "../../utils/env.util";
+import { sanitizeLogValue } from "./log-sanitize";
 
 @Injectable()
 export class TransformInterceptor implements NestInterceptor {
@@ -17,8 +18,8 @@ export class TransformInterceptor implements NestInterceptor {
                   Request original url: ${req.originalUrl}
                   Method: ${req.method}
                   IP: ${req.ip}
-                  User: ${JSON.stringify(req.user)}
-                  Response data: ${JSON.stringify(data?.data)}
+                  User: ${JSON.stringify(sanitizeLogValue(req.user))}
+                  Response data: [redacted]
                   -----------------------------------------------------------------------`;
                     Logger.info(logFormat);
                     Logger.access(logFormat);
@@ -28,7 +29,7 @@ export class TransformInterceptor implements NestInterceptor {
                   Request original url: ${req.originalUrl}
                   Method: ${req.method}
                   IP: ${req.ip}
-                  User: ${JSON.stringify(req.user)}
+                  User: ${JSON.stringify(sanitizeLogValue(req.user))}
                   Response size: ${JSON.stringify(data?.data)?.length || 0} bytes
                   -----------------------------------------------------------------------`;
                     Logger.info(logFormat);

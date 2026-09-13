@@ -15,7 +15,7 @@ export class SetupController {
     @Get("status")
     @ApiOperation({ summary: "获取系统状态" })
     @ApiResponse({ status: 200, description: "获取系统状态成功" })
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     @AllowBeforeInitialization()
     async getStatus(): Promise<ResultData> {
         const status = await this.setupService.getStatus();
@@ -26,7 +26,7 @@ export class SetupController {
     @ApiOperation({ summary: "初始化系统" })
     @ApiResponse({ status: 200, description: "系统初始化成功" })
     @ApiResponse({ status: 400, description: "系统初始化失败" })
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     @AllowBeforeInitialization()
     async initialize(@Body() dto: InitializeSystemDto): Promise<ResultData> {
         const { builtinSubapps } = await this.setupService.initializeSystem(dto);

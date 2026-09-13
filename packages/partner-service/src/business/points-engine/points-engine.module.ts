@@ -12,6 +12,7 @@ import { InviteTaskHandler } from "./handlers/invite-task.handler";
 import { GameActionTaskHandler } from "./handlers/game-action-task.handler";
 import { ExternalTaskHandler } from "./handlers/external-task.handler";
 import { PartnerModule } from "../partner/partner.module";
+import { InternalPointsController } from "./controllers/internal-points.controller";
 
 @Module({
     imports: [
@@ -19,7 +20,7 @@ import { PartnerModule } from "../partner/partner.module";
         EventEmitterModule.forRoot(),
         forwardRef(() => PartnerModule),
     ],
-    controllers: [PointsController],
+    controllers: [PointsController, InternalPointsController],
     providers: [
         PointsService,
         PointRuleService,

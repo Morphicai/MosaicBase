@@ -30,7 +30,7 @@ export function __resetRateBuckets(): void {
 }
 
 @ApiTags("C端公开数据")
-@AnonymousAuth()
+@AnonymousAuth("external")
 @Controller("environment")
 export class EnvironmentController {
     constructor(private readonly environmentService: EnvironmentService) {}

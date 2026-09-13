@@ -14,7 +14,7 @@
 |---|---|
 | `@optimus/server-sdk` | introspect 身份自省 + service token 签发/校验。零第三方依赖，可独立安装 |
 | `@optimus/admin-embed` | 管理页嵌入握手协议（`init` / `requestToken` / `onTokenRefresh`） |
-| 服务目录登记规范 | 他们需要报的字段：`key` / `name` / `baseUrl` / `healthPath` / `metricsPath` / `apiPathPrefixes` / `embedUrl` / `menuTitle` / `permCode` |
+| 服务目录登记规范 | 他们需要报的字段：`key` / `name` / `baseUrl` / `healthPath` / `metricsPath` / `scope` 由平台分配 / `menuTitle` / `permCode` |
 | **该服务的派生密钥** | **带外一次性分发**，不走仓库、不走 IM 明文。见下方"密钥怎么给" |
 | 联调环境账号 | 脱敏数据集，**不是生产数据** |
 | 契约文档 | `/auth/introspect` 的请求/响应结构；他们被授予的 grant 列表 |
@@ -46,7 +46,9 @@ console.log(Buffer.from(hkdfSync("sha256",
 ' vendor-activity-service
 ```
 
-对方把这个值配成自己的 `SERVICE_TOKEN_SECRET` 即可用 `getServiceToken()` 自签。
+对方把这个值配成自己的 `SERVICE_IDENTITY_SECRET`，并固定配置
+`OPTIMUS_SERVICE_KEY=<平台分配的 key>`，即可用无参数 `getServiceToken()` 自签；
+调用目标只作为 `getServiceToken(audience)` 参数，不能改变 `sub`。
 
 **这样做的保证**：即使这份派生密钥完全泄露，泄露方**也只能冒充这一个服务**——
 派生是单向的，既反推不出主密钥，也导不出别的服务的密钥。平台侧验签时按 token
@@ -62,12 +64,13 @@ console.log(Buffer.from(hkdfSync("sha256",
 - [ ] `trustLevel` 已设为 `third-party`（**不是默认的 first-party**）
 - [ ] `grants` 按最小必要授予。三方默认为空，每一项都要显式给，并记录授予理由
 - [ ] **数据库实例独立于平台**，不共用 `optimus` 库、不共用实例
-- [ ] 服务暴露了 `/health` 与 `/metrics-lite`（探测的前提，是义务不是可选项）
+- [ ] 服务暴露了 `/health` 与 `/metrics-lite`（通过 Internal Plane 探测）
 - [ ] 管理页经 `@optimus/admin-embed` 握手，校验 `baseOrigin`
 - [ ] 服务暴露 `GET /.well-known/optimus-manifest`，声明页面、路由和权限资源；平台登记后主动拉取，
       不需要三方调用平台登记接口
-- [ ] manifest 中只声明自身 namespace 的权限；`trustLevel` / `grants` / `key` / `baseUrl`
+- [ ] manifest 中只声明自身 namespace 的权限，不列出完整业务路由；`trustLevel` / `grants` / `key` / `baseUrl`
       等平台裁决字段不会因服务自称而生效
+- [ ] 所有浏览器页面/API 使用 `/{scope}/*`、`/api/{scope}/*`、`/admin/{scope}/*`，不直连服务端口
 - [ ] 已确认部署位置：镜像交付、**平台侧部署**（推荐），或明确书面同意的其它安排
 - [ ] 联调用的是脱敏数据集
 - [ ] 闭环验证脚本已交付（参照 `packages/partner-service/scripts/verify-closed-loop.mjs`）

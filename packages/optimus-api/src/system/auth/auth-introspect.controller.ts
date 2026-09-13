@@ -34,7 +34,7 @@ function checkRate(ip: string): boolean {
 }
 
 @ApiTags("认证")
-@AnonymousAuth()
+@AnonymousAuth("external")
 @Controller("auth")
 export class AuthIntrospectController {
     constructor(
@@ -48,7 +48,7 @@ export class AuthIntrospectController {
     @Post("introspect")
     @ApiOperation({ summary: "Token 自省：验证 token 并返回用户与权限" })
     async introspect(
-        @Body() body: { token?: string; type?: string },
+        @Body() body: { token?: string; type?: string; audience?: string },
         @Req() req: Request,
     ): Promise<ResultData> {
         const ip = req.ip || "unknown";
@@ -64,7 +64,8 @@ export class AuthIntrospectController {
         if (!token || token.length > 2048) return inactive;
 
         if (type === "service") {
-            const payload = this.serviceTokenService.verify(token);
+            const audience = body?.audience ? String(body.audience) : undefined;
+            const payload = this.serviceTokenService.verify(token, audience);
             if (!payload) return inactive;
             const service = await this.serviceRegistry.getByKey(payload.sub);
             if (!service || service.enabled === false) return inactive;

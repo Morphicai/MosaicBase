@@ -56,7 +56,7 @@ export class FileProxyController {
      * @param res Express 响应对象
      */
     @Get("file/:fileKey(*)")
-    @AllowAnonymous() // 允许匿名访问，便于直接链接
+    @AllowAnonymous("external") // 允许匿名访问，便于直接链接
     async proxyFileAccess(
         @Param("fileKey") fileKey: string,
         @Res() res: Response,

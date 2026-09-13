@@ -16,6 +16,7 @@ import { ConfigService } from "@nestjs/config";
 import { useContainer } from "class-validator";
 
 import { AppModule } from "./app.module";
+import { GatewayService } from "./system/gateway/gateway.service";
 
 import { logger } from "./shared/libs/log4js/logger.middleware";
 import { Logger } from "./shared/libs/log4js/log4j.util";
@@ -25,6 +26,14 @@ import { ExceptionsFilter } from "./shared/libs/log4js/exceptions-filter";
 import { initializeLogDirectory } from "./shared/utils/log-init";
 import { requestStatsMiddleware } from "./shared/utils/request-stats";
 import { SentryLoggerService } from "./shared/libs/sentry-logger.service";
+
+function headerValue(value: string | string[] | undefined): string | undefined {
+    return Array.isArray(value) ? value[0] : value;
+}
+
+function isLoopback(ip?: string): boolean {
+    return ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
+}
 
 async function bootstrap() {
     // 初始化日志目录
@@ -123,10 +132,100 @@ async function bootstrap() {
     });
 
     // 获取Express实例并添加代理中间件
-    // 匹配所有非 /api/* 和 /health 的请求
     const expressApp = app.getHttpAdapter().getInstance();
+
+    const gatewayService = app.get(GatewayService);
+    const gatewayProxy = createProxyMiddleware({
+        target: "http://127.0.0.1",
+        changeOrigin: true,
+        ws: true,
+        router: (req) => (req as any).__optimusGatewayRoute.baseUrl,
+        pathRewrite: (_path, req) => (req as any).__optimusGatewayRoute.localPath,
+        onProxyReq: (proxyReq, req) => {
+            const route = (req as any).__optimusGatewayRoute;
+            proxyReq.setHeader("X-Optimus-Gateway", "1");
+            proxyReq.setHeader("X-Optimus-Plane", route.plane);
+            proxyReq.setHeader("X-Optimus-Scope", route.scope);
+            proxyReq.setHeader("X-Optimus-Audience", route.serviceKey);
+            proxyReq.setHeader("X-Optimus-Request-Id", route.requestId);
+            proxyReq.setHeader("traceparent", route.traceparent);
+            proxyReq.setHeader("X-Optimus-Gateway-Context", route.context);
+            proxyReq.setHeader("X-Optimus-Gateway-Signature", route.signature);
+        },
+        onProxyRes: (proxyRes, req) => {
+            const requestId = (req as any).__optimusGatewayRoute?.requestId;
+            const route = (req as any).__optimusGatewayRoute;
+            const location = proxyRes.headers.location;
+            if (route && typeof location === "string" && location.startsWith("/")) {
+                const basePath = route.targetBasePath || "";
+                if (location === basePath || (basePath && location.startsWith(`${basePath}/`))) {
+                    const externalPrefix = route.plane === "page"
+                        ? `/${route.scope}`
+                        : `/${route.plane === "publicApi" ? "api" : route.plane}/${route.scope}`;
+                    proxyRes.headers.location = `${externalPrefix}${location.slice(basePath.length) || "/"}`;
+                }
+            }
+            if (requestId && !proxyRes.headers["x-request-id"]) proxyRes.headers["x-request-id"] = requestId;
+            Logger.log(JSON.stringify({
+                component: "gateway",
+                event: "access",
+                method: req.method,
+                path: req.path,
+                plane: (req as any).__optimusGatewayRoute?.plane,
+                scope: (req as any).__optimusGatewayRoute?.scope,
+                status: proxyRes.statusCode,
+                requestId,
+            }), "Gateway");
+        },
+        onError: (error, req, res) => {
+            const requestId = (req as any).__optimusGatewayRoute?.requestId;
+            Logger.error(JSON.stringify({
+                component: "gateway",
+                event: "upstream_error",
+                path: req.path,
+                requestId,
+                error: error.message,
+            }), "Gateway");
+            if (!res.headersSent) {
+                res.writeHead(502, { "Content-Type": "application/json", "X-Request-Id": requestId || "" });
+                res.end(JSON.stringify({ code: 502, msg: "上游服务暂不可用", data: { requestId } }));
+            }
+        },
+    });
+
+    // Gateway 在 body parser 之前运行，保证上传、SSE、WebSocket 和原始请求体不被提前消费。
+    expressApp.use(async (req, res, next) => {
+        try {
+            const route = await gatewayService.resolve(
+                req.originalUrl,
+                req.headers["x-request-id"] as string | undefined,
+                req.headers.traceparent as string | undefined,
+                {
+                    authorization: headerValue(req.headers.authorization),
+                    internalSecret: headerValue(req.headers["x-optimus-internal-secret"]),
+                    loopback: isLoopback(req.ip),
+                },
+            );
+            if (!route) return next();
+            if ("kind" in route && route.kind === "unavailable") {
+                res.setHeader("X-Request-Id", route.requestId);
+                const forbidden = route.reason === "forbidden";
+                return res.status(forbidden ? 403 : 404).json({
+                    code: forbidden ? 403 : 404,
+                    msg: forbidden ? "Gateway Internal Plane 需要服务身份" : "Gateway 路由不可用",
+                    data: { scope: route.scope, plane: route.plane, requestId: route.requestId },
+                });
+            }
+            (req as any).__optimusGatewayRoute = route;
+            return gatewayProxy(req, res, next);
+        } catch (error) {
+            return next(error);
+        }
+    });
+
+    // 匹配所有剩余的非 Gateway 请求并代理到管理基座 UI
     expressApp.use((req, res, next) => {
-        // 如果请求路径以 /api 开头或是 /health，跳过代理
+        // Gateway 已处理的请求不会走到这里；平台 API 和 health 交给 Nest。
         if (req.path.startsWith("/api") || req.path === "/health") {
             return next();
         }

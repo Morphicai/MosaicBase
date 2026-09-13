@@ -34,7 +34,6 @@
   "menuIcon": "TeamOutlined",
   "permCode": "partner-service:partner:read",
 
-  "apiPathPrefixes": ["/biz/partner", "/biz/points", "/external-task"],
 
   "permissions": {
     "partner": {

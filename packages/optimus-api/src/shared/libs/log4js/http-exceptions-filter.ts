@@ -8,6 +8,7 @@ export class HttpExceptionsFilter implements ExceptionFilter {
         const response = ctx.getResponse();
         const request = ctx.getRequest();
         const status = exception.getStatus();
+        const requestId = String(request.headers?.["x-optimus-request-id"] || request.headers?.["x-request-id"] || "");
         const exceptionResponse = exception.getResponse();
         const logFormat = `-----------------------------------------------------------------------
         Request original url: ${request.originalUrl}
@@ -35,6 +36,7 @@ export class HttpExceptionsFilter implements ExceptionFilter {
             code: status,
             error: exceptionResponse?.message || exception.message,
             msg: msg,
+            data: { requestId },
         });
     }
 }

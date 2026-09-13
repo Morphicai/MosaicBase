@@ -1,4 +1,5 @@
-import { SetMetadata, CustomDecorator } from "@nestjs/common";
+import { applyDecorators, SetMetadata, CustomDecorator } from "@nestjs/common";
+import { setRouteClassification } from "./route-classification.decorator";
 
 /**
  * 客户端用户认证元数据键
@@ -70,5 +71,8 @@ export function RequireClientUserAuth(options?: ClientUserAuthOptions): CustomDe
         required: true,
     };
 
-    return SetMetadata(REQUIRE_CLIENT_USER_AUTH_KEY, { ...defaultOptions, ...options });
+    return applyDecorators(
+        SetMetadata(REQUIRE_CLIENT_USER_AUTH_KEY, { ...defaultOptions, ...options }),
+        setRouteClassification("client"),
+    ) as CustomDecorator<string>;
 }

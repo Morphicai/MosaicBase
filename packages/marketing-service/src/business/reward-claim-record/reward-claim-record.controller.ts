@@ -21,7 +21,7 @@ import { Perm } from "../../shared/decorators/auth.decorators";
 
 @ApiTags("奖励发放记录")
 @ApiExtraModels(ResultData, RewardClaimRecordEntity, RewardClaimRecordListResponseDto, RewardClaimRecordInfoDto)
-@Controller("biz/reward-claim-record")
+@Controller("reward-claim-record")
 export class RewardClaimRecordController {
     constructor(private readonly rewardClaimRecordService: RewardClaimRecordService) {}
 

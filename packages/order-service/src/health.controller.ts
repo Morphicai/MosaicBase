@@ -8,7 +8,7 @@ import { metricsSnapshot } from "./shared/utils/request-stats";
 export class HealthController {
     @Get("health")
     @ApiOperation({ summary: "健康检查(服务目录探测器消费)" })
-    @AllowAnonymous()
+    @AllowAnonymous("internal")
     health(): object {
         return {
             status: "ok",
@@ -20,7 +20,7 @@ export class HealthController {
 
     @Get("metrics-lite")
     @ApiOperation({ summary: "轻量进程指标(探测器消费)" })
-    @AllowAnonymous()
+    @AllowAnonymous("internal")
     metricsLite(): object {
         return metricsSnapshot();
     }

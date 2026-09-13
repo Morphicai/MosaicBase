@@ -27,6 +27,7 @@ import { CaslAbilityFactory } from '../casl/casl-ability.factory';
 import { ClientUserService } from '../../business/client-user/client-user.service';
 import { ServiceTokenService } from '../../system/auth/service-token.service';
 import { REQUIRED_GRANT_KEY } from '../decorators/require-grant.decorator';
+import { ANONYMOUS_MODE_KEY, AnonymousMode } from '../decorators/route-classification.decorator';
 
 /**
  * 统一认证守卫
@@ -60,20 +61,25 @@ export class UnifiedAuthGuard implements CanActivate {
       context.getClass(),
     ]) || AuthMode.ADMIN;
 
-    // 检查是否有 @AllowAnonymous 装饰器（向后兼容）
-    const allowAnonymous = this.reflector.getAllAndOverride<boolean>(
+    // 匿名必须带来源语义；不再用一个 boolean 同时代表公网匿名和内部匿名。
+    const allowAnonymous = this.reflector.getAllAndOverride<AnonymousMode | boolean>(
       ALLOW_ANONYMOUS,
       [context.getHandler(), context.getClass()],
     );
+    const anonymousMode = this.reflector.getAllAndOverride<AnonymousMode>(ANONYMOUS_MODE_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]) || (allowAnonymous === true ? 'external' : undefined);
 
     if (allowAnonymous) {
+      this.assertAnonymousSource(request, anonymousMode || 'external');
       return true;
     }
 
     // 根据认证模式执行不同的认证逻辑
     switch (authMode) {
       case AuthMode.ANONYMOUS:
-        return this.handleAnonymousMode(request, context);
+        return this.handleAnonymousMode(request, context, anonymousMode || 'external');
       
       case AuthMode.CLIENT_USER:
         return this.handleClientUserMode(request, context);
@@ -87,14 +93,37 @@ export class UnifiedAuthGuard implements CanActivate {
     }
   }
 
+  private assertAnonymousSource(request: Request, mode: AnonymousMode): void {
+    const gatewayContext = verifyGatewayContext(request.headers as Record<string, string | string[] | undefined>, {
+      plane: mode === 'internal' ? 'internal' : undefined,
+    });
+    const hasGatewayMarker = request.headers['x-optimus-gateway'] === '1';
+    if (hasGatewayMarker && !gatewayContext) {
+      throw new UnauthorizedException('无效的 Gateway context');
+    }
+    if (mode === 'internal') {
+      if (gatewayContext) return;
+      const shared = process.env.OPTIMUS_INTERNAL_CALL_SECRET;
+      const supplied = request.headers['x-optimus-internal-secret'];
+      const loopback = process.env.NODE_ENV !== 'production' && isLoopback(request.ip);
+      if (shared && supplied === shared || loopback) return;
+      throw new ForbiddenException('内部匿名接口仅允许平台内部调用');
+    }
+    if (gatewayContext && !['page', 'publicApi'].includes(gatewayContext.plane)) {
+      throw new ForbiddenException('该匿名接口不属于当前 Gateway Plane');
+    }
+  }
+
   /**
    * 处理匿名模式
    */
   private async handleAnonymousMode(
     request: Request,
     context: ExecutionContext,
+    mode: AnonymousMode,
   ): Promise<boolean> {
     this.logger.debug('Using anonymous mode');
+    this.assertAnonymousSource(request, mode);
     return true;
   }
 
@@ -174,7 +203,10 @@ export class UnifiedAuthGuard implements CanActivate {
       throw new UnauthorizedException('Service token not found');
     }
 
-    const payload = this.serviceTokenService.verify(token);
+    const audience = typeof request.headers['x-optimus-audience'] === 'string'
+      ? request.headers['x-optimus-audience']
+      : undefined;
+    const payload = this.serviceTokenService.verify(token, audience);
     if (!payload) {
       // 不区分"签名不对"/"过期"/"这是个用户 token"——对调用方是同一件事，
       // 区分开只是给探测者提供信息
@@ -393,4 +425,41 @@ export class UnifiedAuthGuard implements CanActivate {
     return false;
   }
 
+}
+
+function isLoopback(ip?: string): boolean {
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
+function verifyGatewayContext(
+  headers: Record<string, string | string[] | undefined>,
+  expected: { plane?: string } = {},
+): { plane: string; audience: string } | null {
+  const context = headerValue(headers['x-optimus-gateway-context']);
+  const signature = headerValue(headers['x-optimus-gateway-signature']);
+  const secret = process.env.GATEWAY_CONTEXT_SECRET || process.env.SERVICE_TOKEN_SECRET;
+  if (!context || !signature || !secret) return null;
+  const actual = crypto.createHmac('sha256', secret).update(context).digest('base64url');
+  const a = Buffer.from(actual);
+  const b = Buffer.from(signature);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(context, 'base64url').toString('utf8')) as {
+      plane?: string;
+      scope?: string;
+      audience?: string;
+      requestId?: string;
+      issuedAt?: number;
+    };
+    if (!parsed.plane || !parsed.scope || !parsed.audience || !parsed.requestId || !Number.isInteger(parsed.issuedAt)) return null;
+    if (expected.plane && parsed.plane !== expected.plane) return null;
+    if (Math.abs(Math.floor(Date.now() / 1000) - parsed.issuedAt!) > 300) return null;
+    return { plane: parsed.plane, audience: parsed.audience };
+  } catch {
+    return null;
+  }
+}
+
+function headerValue(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
 }

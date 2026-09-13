@@ -28,9 +28,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
             timestamp: new Date().toISOString(),
             path: request.url,
             method: request.method,
-            message: errorInfo.message,
+            message: status >= 500 ? "服务内部错误" : errorInfo.message,
             error: errorInfo.error,
-            requestId: this.generateRequestId(),
+            requestId: String(request.headers["x-optimus-request-id"] || request.headers["x-request-id"] || this.generateRequestId()),
         };
 
         // 记录错误日志

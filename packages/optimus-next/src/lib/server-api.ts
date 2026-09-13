@@ -199,7 +199,7 @@ export class ServerPartnerService {
    * 获取合伙人信息
    */
   static async getProfile(token: string) {
-    return serverAuthRequest('/biz/partner/profile', token);
+    return serverAuthRequest('/partner/profile', token);
   }
   
   /**
@@ -211,6 +211,6 @@ export class ServerPartnerService {
     pageSize?: number;
   } = {}) {
     const query = new URLSearchParams(params as any).toString();
-    return serverAuthRequest(`/biz/partner/team?${query}`, token);
+    return serverAuthRequest(`/partner/team?${query}`, token);
   }
 }

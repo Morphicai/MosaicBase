@@ -9,7 +9,6 @@
   "menuTitle": "营销服务",
   "menuIcon": "NotificationOutlined",
   "permCode": "marketing-service:activity:read",
-  "apiPathPrefixes": ["/biz/activity", "/biz/appointment", "/biz/reward-claim-record"],
   "permissions": {
     "activity": { "purpose": "营销活动与公开活动数据", "actions": { "read": { "source": "derived" } } },
     "appointment": { "purpose": "预约与留资记录", "actions": { "read": { "source": "explicit" } } },

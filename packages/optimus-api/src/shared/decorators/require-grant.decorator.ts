@@ -1,4 +1,5 @@
-import { SetMetadata } from "@nestjs/common";
+import { applyDecorators, SetMetadata } from "@nestjs/common";
+import { setRouteClassification } from "./route-classification.decorator";
 
 /**
  * 声明接口所需的**服务**能力授权(grant)。
@@ -13,4 +14,7 @@ import { SetMetadata } from "@nestjs/common";
  */
 export const REQUIRED_GRANT_KEY = "requiredGrant";
 
-export const RequireGrant = (grant: string) => SetMetadata(REQUIRED_GRANT_KEY, grant);
+export const RequireGrant = (grant: string) => applyDecorators(
+    SetMetadata(REQUIRED_GRANT_KEY, grant),
+    setRouteClassification("service"),
+);

@@ -9,7 +9,8 @@ import { PermResource } from "../../shared/decorators/auth.decorators";
 
 @ApiTags("订单管理（后台）")
 @ApiBearerAuth()
-@Controller("admin/order")
+// Gateway 负责拼接 /admin/order，管理服务内部只暴露 admin 下的本地路径。
+@Controller("admin")
 @PermResource("order-service:order")
 export class AdminOrderController {
     constructor(private readonly adminOrderService: AdminOrderService) {}

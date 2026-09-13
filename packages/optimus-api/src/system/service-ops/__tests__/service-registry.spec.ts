@@ -135,49 +135,17 @@ describe("ServiceRegistryService zone 校验", () => {
             { key: "e1", sortOrder: 2, name: "E1", baseUrl: "http://e1", entryType: "embed", embedUrl: "http://e1" },
         ];
         const out = await svc(mkRepo(mixed)).listZoneRoutes();
-        expect(out).toEqual([{ key: "z1", pathPrefix: "/activity", baseUrl: "http://z1" }]);
+        expect(out).toEqual([{ key: "z1", pathPrefix: "/activity" }]);
     });
 });
 
-describe("ServiceRegistryService apiPathPrefixes 校验", () => {
-    const ok = { name: "P", baseUrl: "http://p:1" };
-
-    it("需为 / 开头的小写分段路径,可多段", async () => {
-        const s = svc();
-        await expect(s.upsert("p", { ...ok, apiPathPrefixes: ["biz/partner"] } as any, "u")).rejects.toThrow(BadRequestException);
-        await expect(s.upsert("p", { ...ok, apiPathPrefixes: ["/Biz/Partner"] } as any, "u")).rejects.toThrow(BadRequestException);
-        await expect(s.upsert("p", { ...ok, apiPathPrefixes: ["/biz/partner", "/external-task"] } as any, "u")).resolves.toBeUndefined();
-    });
-
-    it("主服务保留路径(及其子路径)不可登记", async () => {
-        const s = svc();
-        for (const p of ["/auth", "/auth/refresh", "/public", "/login", "/embed"]) {
-            await expect(s.upsert("p", { ...ok, apiPathPrefixes: [p] } as any, "u")).rejects.toThrow(/保留/);
-        }
-    });
-
-    it("跨服务不重叠,撞车报被谁占用;同 key 更新自己不算撞车", async () => {
-        const taken = [{ key: "other", sortOrder: 0, name: "O", baseUrl: "http://o", apiPathPrefixes: ["/biz/partner"] }];
-        const s = svc(mkRepo(taken));
-        await expect(
-            s.upsert("p", { ...ok, apiPathPrefixes: ["/biz/partner"] } as any, "u"),
-        ).rejects.toThrow(/other/);
-        await expect(
-            s.upsert("other", { ...ok, apiPathPrefixes: ["/biz/partner"] } as any, "u"),
-        ).resolves.toBeUndefined();
-    });
-
-    it("listApiRoutes 只出 enabled 条目,一个服务多前缀展平成多行", async () => {
-        const mixed = [
-            { key: "s1", sortOrder: 0, name: "S1", baseUrl: "http://s1", apiPathPrefixes: ["/biz/partner", "/biz/points"] },
-            { key: "s2", sortOrder: 1, name: "S2", baseUrl: "http://s2", apiPathPrefixes: ["/blog"], enabled: false },
-            { key: "s3", sortOrder: 2, name: "S3", baseUrl: "http://s3" },
-        ];
-        const out = await svc(mkRepo(mixed)).listApiRoutes();
-        expect(out).toEqual([
-            { key: "s1", prefix: "/biz/partner", baseUrl: "http://s1" },
-            { key: "s1", prefix: "/biz/points", baseUrl: "http://s1" },
-        ]);
+describe("ServiceRegistryService 旧 API 前缀迁移", () => {
+    it("拒绝继续登记 apiPathPrefixes，避免出现第二套路由事实源", async () => {
+        await expect(svc().upsert("p", {
+            name: "P",
+            baseUrl: "http://p:1",
+            apiPathPrefixes: ["/biz/partner"],
+        } as any, "u")).rejects.toThrow(/已废弃/);
     });
 });
 
@@ -208,6 +176,76 @@ describe("ServiceRegistryService 消费视图", () => {
     it("无分组条目不带 children——向后兼容,形状与改动前一致", async () => {
         const out = await svc().listEmbedEntries();
         expect(out[0].children).toBeUndefined();
+    });
+});
+
+describe("ServiceRegistryService Gateway scope", () => {
+    it("按 scope 和 plane 解析 target,未配置 plane 时默认使用 scope 所属服务", async () => {
+        const data = [
+            {
+                key: "marketing-service",
+                scope: "marketing",
+                sortOrder: 0,
+                name: "Marketing",
+                baseUrl: "http://marketing",
+                enabled: true,
+                gatewayTargets: {
+                    page: { serviceKey: "marketing-zone", basePath: "/marketing" },
+                },
+            },
+            { key: "marketing-zone", sortOrder: 1, name: "Zone", baseUrl: "http://zone", enabled: true },
+        ];
+        const service = svc(mkRepo(data));
+        await expect(service.resolveGatewayTarget("marketing", "publicApi")).resolves.toMatchObject({
+            serviceKey: "marketing-service",
+            basePath: "",
+        });
+        await expect(service.resolveGatewayTarget("marketing", "page")).resolves.toMatchObject({
+            serviceKey: "marketing-zone",
+            basePath: "/marketing",
+        });
+    });
+
+    it("禁用 scope 所属服务或 target 时不返回 Gateway target", async () => {
+        const data = [
+            {
+                key: "order-service",
+                scope: "order",
+                sortOrder: 0,
+                name: "Order",
+                baseUrl: "http://order",
+                enabled: false,
+            },
+        ];
+        await expect(svc(mkRepo(data)).resolveGatewayTarget("order", "publicApi")).resolves.toBeNull();
+    });
+
+    it("拒绝保留 scope 和不存在的 Gateway target", async () => {
+        const service = svc(mkRepo([]));
+        await expect(service.upsert("order-service", { name: "O", baseUrl: "http://o", scope: "api" }, "u"))
+            .rejects.toThrow(/scope/);
+        await expect(service.upsert("order-service", {
+            name: "O", baseUrl: "http://o", gatewayTargets: { internal: { serviceKey: "missing" } },
+        }, "u")).rejects.toThrow(/目标服务不存在/);
+    });
+
+    it("Gateway 配置变更递增版本并支持单步受控回滚", async () => {
+        const data: any[] = [{
+            key: "order-service", scope: "order", name: "Order", baseUrl: "http://order", enabled: true,
+            gatewayConfigVersion: 1, gatewayTargets: { publicApi: { serviceKey: "order-service", basePath: "" } },
+        }];
+        const repo = mkRepo(data);
+        const service = svc(repo);
+        await service.upsert("order-service", {
+            name: "Order", baseUrl: "http://order", scope: "order",
+            gatewayTargets: { publicApi: { serviceKey: "order-service", basePath: "/v2" } },
+        }, "u");
+        expect(repo.save).toHaveBeenLastCalledWith(expect.objectContaining({ gatewayConfigVersion: 2, gatewayConfigPrevious: expect.objectContaining({ version: 1 }) }));
+        await service.rollbackGatewayConfig("order-service", "u");
+        expect(repo.save).toHaveBeenLastCalledWith(expect.objectContaining({
+            gatewayConfigVersion: 3,
+            gatewayTargets: { publicApi: { serviceKey: "order-service", basePath: "" } },
+        }));
     });
 });
 

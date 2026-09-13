@@ -1,7 +1,7 @@
 /**
  * 部署 webhook 的密钥校验。
  *
- * 为什么这个端点值得单独测:它是 `@AllowAnonymous()` 的 **GET**,也就是说
+ * 为什么这个端点值得单独测:它是 `@AllowAnonymous("external")` 的 **GET**,也就是说
  * 一个 URL 就能触发部署。密钥曾经硬编码成 `deploy2024` 写在源码里,而仓库
  * 有过公开期——那段时间任何人 `GET /api/hooks/deploy?secret=deploy2024`
  * 就能部署一次。

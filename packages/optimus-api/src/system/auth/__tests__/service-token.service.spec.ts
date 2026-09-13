@@ -51,7 +51,8 @@ describe("ServiceTokenService", () => {
         const token = service.issue("partner-service");
 
         const payload = new JwtService({ secret: derive(MASTER, "partner-service") }).verify(token) as any;
-        expect(payload).toMatchObject({ sub: "partner-service", type: "service" });
+        expect(payload).toMatchObject({ iss: "optimus", sub: "partner-service", aud: "optimus-internal", type: "service" });
+        expect(payload.jti).toEqual(expect.any(String));
         expect(payload.exp - payload.iat).toBe(300);
     });
 
@@ -74,7 +75,10 @@ describe("ServiceTokenService", () => {
 
     it("自己的密钥签自己仍然有效（确认上一条不是因为全都验不过）", () => {
         const ownSecret = derive(MASTER, "partner-service");
-        const token = new JwtService({ secret: ownSecret }).sign({ sub: "partner-service", type: "service" });
+        const token = new JwtService({ secret: ownSecret }).sign(
+            { sub: "partner-service", type: "service" },
+            { issuer: "optimus", audience: "optimus-internal", jwtid: "test-jti" },
+        );
 
         expect(makeService().verify(token)).toMatchObject({ sub: "partner-service", type: "service" });
     });
@@ -104,6 +108,13 @@ describe("ServiceTokenService", () => {
         expect(service.verify(`Bearer ${service.issue("partner-service")}`)).toMatchObject({
             sub: "partner-service",
         });
+    });
+
+    it("校验 audience，面向 points 的 token 不能调用 order", () => {
+        const service = makeService();
+        const token = service.issue("partner-service", "points-service");
+        expect(service.verify(token, "points-service")).toMatchObject({ aud: "points-service" });
+        expect(service.verify(token, "order-service")).toBeNull();
     });
 
     it("不接受非法 service key", () => {

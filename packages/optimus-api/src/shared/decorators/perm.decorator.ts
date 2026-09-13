@@ -1,11 +1,12 @@
-import { SetMetadata } from "@nestjs/common";
+import { applyDecorators, SetMetadata } from "@nestjs/common";
+import { setRouteClassification } from "./route-classification.decorator";
 
 /**
  * 接口 允许 无权限访问
  */
 export const ALLOW_NO_PERM = "allowNoPerm";
 
-export const AllowNoPerm = () => SetMetadata(ALLOW_NO_PERM, true);
+export const AllowNoPerm = () => applyDecorators(SetMetadata(ALLOW_NO_PERM, true), setRouteClassification("admin"));
 
 /**
  * 声明接口所需的**具体**权限码，形如 `namespace:resource:action`。
@@ -20,7 +21,7 @@ export const AllowNoPerm = () => SetMetadata(ALLOW_NO_PERM, true);
  */
 export const PERM_CODE_KEY = "permCode";
 
-export const Perm = (code: string) => SetMetadata(PERM_CODE_KEY, code);
+export const Perm = (code: string) => applyDecorators(SetMetadata(PERM_CODE_KEY, code), setRouteClassification("admin"));
 
 /**
  * 声明这个 controller 管哪个**资源**（两段：`namespace:resource`），
@@ -44,4 +45,4 @@ export const Perm = (code: string) => SetMetadata(PERM_CODE_KEY, code);
  */
 export const PERM_RESOURCE_KEY = "permResource";
 
-export const PermResource = (resource: string) => SetMetadata(PERM_RESOURCE_KEY, resource);
+export const PermResource = (resource: string) => applyDecorators(SetMetadata(PERM_RESOURCE_KEY, resource), setRouteClassification("admin"));

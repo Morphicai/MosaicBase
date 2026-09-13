@@ -49,6 +49,7 @@ import { DictionaryModule } from "./system/dictionary/dictionary.module";
 import { ShortLinkModule } from "./system/short-link/short-link.module";
 import { ClientUserModule } from "./business/client-user/client-user.module";
 import { SetupModule } from "./system/setup/setup.module";
+import { GatewayModule } from "./system/gateway/gateway.module";
 import { join } from "path";
 
 @Module({
@@ -228,6 +229,7 @@ import { join } from "path";
         ClientUserModule,
         // 系统安装模块
         SetupModule,
+        GatewayModule,
     ],
     // app module 守卫，统一认证守卫依赖多个服务，而这些服务没有设置全局模块，
     // 所以统一守卫不能在 main.ts 设置全局守卫

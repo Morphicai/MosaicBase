@@ -148,32 +148,32 @@ export class ClientUserService {
  */
 export class PartnerService {
   async join(data: JoinPartnerDto): Promise<ApiResponse> {
-    return post('/biz/partner/join', data);
+    return post('/partner/join', data);
   }
 
   async getProfile(): Promise<ApiResponse> {
-    return get('/biz/partner/profile');
+    return get('/partner/profile');
   }
 
   async getTeam(params: QueryTeamDto): Promise<ApiResponse<PaginatedResponse<any>>> {
     const query = new URLSearchParams(params as any).toString();
-    return get(`/biz/partner/team?${query}`);
+    return get(`/partner/team?${query}`);
   }
 
   async getOverview(): Promise<ApiResponse> {
-    return get('/biz/partner/overview');
+    return get('/partner/overview');
   }
 
   async createChannel(data: CreateChannelDto): Promise<ApiResponse> {
-    return post('/biz/partner/channels', data);
+    return post('/partner/channels', data);
   }
 
   async getChannels(): Promise<ApiResponse> {
-    return get('/biz/partner/channels');
+    return get('/partner/channels');
   }
 
   async updateTeamName(teamName: string): Promise<ApiResponse> {
-    return put('/biz/partner/team-name', { teamName });
+    return put('/partner/team-name', { teamName });
   }
 }
 
@@ -246,15 +246,15 @@ export class OrderService {
 export class PointsService {
   async getMyPoints(includeDetail: boolean = false): Promise<ApiResponse> {
     const query = includeDetail ? '?includeDetail=true' : '';
-    return get(`/biz/points/me${query}`);
+    return get(`/points/me${query}`);
   }
 
   async notifyTaskCompletion(data: NotifyTaskCompletionDto): Promise<ApiResponse> {
-    return post('/biz/points/notify', data);
+    return post('/points/notify', data);
   }
 
   async getMonthlySummary(): Promise<ApiResponse> {
-    return get('/biz/points/monthly-summary');
+    return get('/points/monthly-summary');
   }
 }
 
@@ -263,31 +263,31 @@ export class PointsService {
  */
 export class ExternalTaskService {
   async getTaskList(): Promise<ApiResponse> {
-    return get('/external-task/task-list');
+    return get('/partner/external-task/task-list');
   }
 
   async getTaskTypes(): Promise<ApiResponse> {
-    return get('/external-task/types');
+    return get('/partner/external-task/types');
   }
 
   async submitTask(data: SubmitExternalTaskDto): Promise<ApiResponse> {
-    return post('/external-task/submit', data);
+    return post('/partner/external-task/submit', data);
   }
 
   async getMySubmissions(params: { page?: number; pageSize?: number; status?: string } = {}): Promise<ApiResponse<PaginatedResponse<any>>> {
     const query = new URLSearchParams(params as any).toString();
-    return get(`/external-task/my-submissions?${query}`);
+    return get(`/partner/external-task/my-submissions?${query}`);
   }
 
   async updateSubmission(id: string, data: Partial<SubmitExternalTaskDto>): Promise<ApiResponse> {
-    return put(`/external-task/submissions/${id}`, data);
+    return put(`/partner/external-task/submissions/${id}`, data);
   }
 
   async uploadProof(file: File): Promise<ApiResponse> {
     const formData = new FormData();
     formData.append('file', file);
     
-    return post('/external-task/upload-proof', formData, {
+    return post('/partner/external-task/upload-proof', formData, {
       headers: { 
         'Content-Type': 'multipart/form-data'
       }

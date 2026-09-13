@@ -2,7 +2,7 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, 
 import { Reflector } from "@nestjs/core";
 import { ConfigService } from "@nestjs/config";
 import { Request } from "express";
-import { IntrospectResult, OptimusServerSdk } from "@optimus/server-sdk";
+import { IntrospectResult, OptimusServerSdk, GatewayPlane, verifyGatewayContext } from "@optimus/server-sdk";
 import {
     ALLOW_ANONYMOUS_KEY,
     ALLOW_NO_PERM_KEY,
@@ -10,6 +10,8 @@ import {
     PERM_CODE_KEY,
     PERM_RESOURCE_KEY,
     SUPER_ADMIN_KEY,
+    REQUIRED_GRANT_KEY,
+    SERVICE_AUTH_KEY,
 } from "../decorators/auth.decorators";
 import { matches } from "@optimus/permission";
 
@@ -27,6 +29,7 @@ const SUPER_ADMIN_TYPE = 0;
 export class IntrospectAuthGuard implements CanActivate {
     private readonly logger = new Logger(IntrospectAuthGuard.name);
     private readonly sdk: OptimusServerSdk;
+    private readonly serviceKey = process.env.OPTIMUS_SERVICE_KEY || process.env.SERVICE_KEY || "marketing-service";
 
     constructor(private readonly reflector: Reflector, private readonly configService: ConfigService) {
         this.sdk = new OptimusServerSdk({
@@ -40,7 +43,13 @@ export class IntrospectAuthGuard implements CanActivate {
     async canActivate(context: ExecutionContext): Promise<boolean> {
         const request = context.switchToHttp().getRequest<Request>();
 
-        if (this.reflector.getAllAndOverride<boolean>(ALLOW_ANONYMOUS_KEY, [context.getHandler(), context.getClass()])) {
+        const anonymous = this.reflector.getAllAndOverride<boolean | "external" | "internal">(ALLOW_ANONYMOUS_KEY, [
+            context.getHandler(),
+            context.getClass(),
+        ]);
+        if (anonymous) {
+            const mode = anonymous === "internal" ? "internal" : "external";
+            this.assertAnonymousSource(request, mode);
             return true;
         }
 
@@ -48,8 +57,81 @@ export class IntrospectAuthGuard implements CanActivate {
             context.getHandler(),
             context.getClass(),
         ]);
+        const isServiceMode = this.reflector.getAllAndOverride<boolean>(SERVICE_AUTH_KEY, [
+            context.getHandler(),
+            context.getClass(),
+        ]) || Boolean(this.reflector.getAllAndOverride<string>(REQUIRED_GRANT_KEY, [context.getHandler(), context.getClass()]));
 
-        return isClientMode ? this.handleClientMode(request) : this.handleAdminMode(request, context);
+        if (isServiceMode) {
+            this.assertGatewayPlane(request, ["internal"]);
+            return this.handleServiceMode(request, context);
+        }
+        if (isClientMode) {
+            this.assertGatewayPlane(request, ["page", "publicApi"]);
+            return this.handleClientMode(request);
+        }
+        this.assertGatewayPlane(request, ["admin"]);
+        return this.handleAdminMode(request, context);
+    }
+
+    private async handleServiceMode(request: Request, context: ExecutionContext): Promise<boolean> {
+        const requiredGrant = this.reflector.getAllAndOverride<string>(REQUIRED_GRANT_KEY, [
+            context.getHandler(),
+            context.getClass(),
+        ]);
+        if (!requiredGrant) throw new ForbiddenException("服务接口未声明所需 grant");
+        const token = this.extractBearerToken(request);
+        if (!token) throw new UnauthorizedException("Service token not found");
+        let result: IntrospectResult;
+        try {
+            result = await this.sdk.verifyServiceToken(token, this.serviceKey);
+        } catch {
+            throw new UnauthorizedException("Service identity unavailable");
+        }
+        if (!result.active || result.type !== "service" || !result.service) {
+            throw new UnauthorizedException("Invalid service token");
+        }
+        if (!(result.service.grants || []).includes(requiredGrant)) {
+            throw new ForbiddenException("服务未被授予所需能力");
+        }
+        (request as any).serviceIdentity = result.service;
+        return true;
+    }
+
+    private assertAnonymousSource(request: Request, mode: "external" | "internal"): void {
+        const gateway = this.readGatewayContext(request);
+        if (mode === "internal") {
+            if (gateway?.plane === "internal") return;
+            if (gateway) throw new ForbiddenException("内部匿名接口不接受 Public/Admin Plane");
+            const shared = process.env.OPTIMUS_INTERNAL_CALL_SECRET;
+            const supplied = request.headers["x-optimus-internal-secret"];
+            const loopback = process.env.NODE_ENV !== "production" && isLoopback(request.ip);
+            if ((shared && supplied === shared) || loopback) return;
+            throw new ForbiddenException("内部匿名接口仅允许平台内部调用");
+        }
+        if (gateway && !["page", "publicApi"].includes(gateway.plane)) {
+            throw new ForbiddenException("该匿名接口不属于当前 Gateway Plane");
+        }
+    }
+
+    private assertGatewayPlane(request: Request, allowed: GatewayPlane[]): void {
+        const gateway = this.readGatewayContext(request);
+        if (gateway && !allowed.includes(gateway.plane)) {
+            throw new ForbiddenException("当前身份不能通过该 Gateway Plane 访问");
+        }
+    }
+
+    private readGatewayContext(request: Request): { plane: GatewayPlane; audience: string } | null {
+        const context = verifyGatewayContext(
+            {
+                context: headerValue(request.headers["x-optimus-gateway-context"]),
+                signature: headerValue(request.headers["x-optimus-gateway-signature"]),
+            },
+            process.env.GATEWAY_CONTEXT_SECRET || process.env.SERVICE_TOKEN_SECRET,
+            { audience: this.serviceKey },
+        );
+        if (request.headers["x-optimus-gateway"] === "1" && !context) throw new UnauthorizedException("无效的 Gateway context");
+        return context ? { plane: context.plane, audience: context.audience } : null;
     }
 
     private extractBearerToken(request: Request): string | null {
@@ -147,4 +229,12 @@ export class IntrospectAuthGuard implements CanActivate {
         }
         return true;
     }
+}
+
+function headerValue(value: string | string[] | undefined): string | undefined {
+    return Array.isArray(value) ? value[0] : value;
+}
+
+function isLoopback(ip?: string): boolean {
+    return ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
 }

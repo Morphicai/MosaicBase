@@ -18,7 +18,7 @@ class ExternalTaskService {
   async getSubmissions(params) {
     const response = await request({
       type: 'get',
-      url: '/admin/external-task/submissions',
+      url: '/admin/partner/external-task/submissions',
       data: params
     });
     return response;
@@ -32,7 +32,7 @@ class ExternalTaskService {
   async getSubmissionDetail(id) {
     const response = await request({
       type: 'get',
-      url: `/admin/external-task/submissions/${id}`
+      url: `/admin/partner/external-task/submissions/${id}`
     });
     return response;
   }
@@ -47,7 +47,7 @@ class ExternalTaskService {
   async approveSubmission(id, data = {}) {
     const response = await request({
       type: 'post',
-      url: `/admin/external-task/submissions/${id}/approve`,
+      url: `/admin/partner/external-task/submissions/${id}/approve`,
       data
     });
     return response;
@@ -63,7 +63,7 @@ class ExternalTaskService {
   async rejectSubmission(id, data) {
     const response = await request({
       type: 'post',
-      url: `/admin/external-task/submissions/${id}/reject`,
+      url: `/admin/partner/external-task/submissions/${id}/reject`,
       data
     });
     return response;
@@ -76,7 +76,7 @@ class ExternalTaskService {
   async getStatistics() {
     const response = await request({
       type: 'get',
-      url: '/admin/external-task/statistics'
+      url: '/admin/partner/external-task/statistics'
     });
     return response;
   }

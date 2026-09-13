@@ -7,7 +7,7 @@ import { Perm, PermResource } from "../../shared/decorators/auth.decorators";
 
 // 前端调用方是管理端 activity-center 页(权限码 ActivityCenter),曾无任何标注
 @ApiTags("活动管理")
-@Controller("biz/activity")
+@Controller("activity")
 @PermResource("marketing-service:activity")
 export class ActivityController {
     constructor(private readonly activityService: ActivityService) {}

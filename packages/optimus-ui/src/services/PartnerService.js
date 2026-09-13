@@ -18,7 +18,7 @@ class PartnerService {
   async joinPartner(data, options = {}) {
     const response = await request({
       type: 'post',
-      url: '/biz/partner/join',
+      url: '/partner/join',
       data,
       showTip: false
     });
@@ -38,7 +38,7 @@ class PartnerService {
   async getProfile(options = {}) {
     const response = await request({
       type: 'get',
-      url: '/biz/partner/profile',
+      url: '/partner/profile',
       showTip: false
     });
 
@@ -61,7 +61,7 @@ class PartnerService {
   async getTeam(params, options = {}) {
     const response = await request({
       type: 'get',
-      url: '/biz/partner/team',
+      url: '/partner/team',
       data: params,
       showTip: false
     });
@@ -81,7 +81,7 @@ class PartnerService {
   async getOverview(options = {}) {
     const response = await request({
       type: 'get',
-      url: '/biz/partner/overview',
+      url: '/partner/overview',
       showTip: false
     });
 
@@ -102,7 +102,7 @@ class PartnerService {
   async createChannel(data, options = {}) {
     const response = await request({
       type: 'post',
-      url: '/biz/partner/channels',
+      url: '/partner/channels',
       data,
       showTip: false
     });
@@ -122,7 +122,7 @@ class PartnerService {
   async getChannels(options = {}) {
     const response = await request({
       type: 'get',
-      url: '/biz/partner/channels',
+      url: '/partner/channels',
       showTip: false
     });
 
@@ -142,7 +142,7 @@ class PartnerService {
   async disableChannel(channelId, options = {}) {
     const response = await request({
       type: 'put',
-      url: `/biz/partner/channels/${channelId}/disable`,
+      url: `/partner/channels/${channelId}/disable`,
       showTip: false
     });
 

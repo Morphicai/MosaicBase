@@ -40,6 +40,7 @@ import { join } from "node:path";
 const FIXED = {
     AllowNoPerm: "anon",
     AllowAnonymous: "anon",
+    AnonymousAuth: "anon",
     Public: "anon",
     RequireSuperAdmin: "superadmin",
 };

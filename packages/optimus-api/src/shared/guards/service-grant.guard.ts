@@ -36,7 +36,10 @@ export class ServiceGrantGuard implements CanActivate {
             throw new ForbiddenException("此接口需要服务身份调用");
         }
 
-        const payload = this.serviceTokenService.verify(token);
+        const audience = typeof request.headers["x-optimus-audience"] === "string"
+            ? request.headers["x-optimus-audience"]
+            : undefined;
+        const payload = this.serviceTokenService.verify(token, audience);
         if (!payload) {
             throw new ForbiddenException("服务身份无效");
         }

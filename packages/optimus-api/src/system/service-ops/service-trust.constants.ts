@@ -29,6 +29,7 @@ export const GRANT_CODES = [
     "shortlink:create",
     "cache:read",
     "cache:write",
+    "order:create",
 ] as const;
 
 export type GrantCode = (typeof GRANT_CODES)[number];

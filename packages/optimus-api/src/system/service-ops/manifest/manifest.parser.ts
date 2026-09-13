@@ -37,6 +37,7 @@ export const PLATFORM_ADJUDICATED = {
     grants: "自称授权等于自己给自己授权",
     parentKey: "菜单归属由平台编排",
     sortOrder: "菜单顺序由平台编排",
+    apiPathPrefixes: "业务路由由 Controller 与 Gateway scope 通配决定，不接受 manifest 手工分流",
 } as const;
 
 /** 自声明字段（会进指纹）。`revision` 不在此列——它是参考信息，不参与判等 */
@@ -51,7 +52,6 @@ export const SELF_DECLARED_FIELDS = [
     "menuIcon",
     "permCode",
     "pathPrefix",
-    "apiPathPrefixes",
     "permissions",
     "install", // Install_Declaration:{ required: boolean, version?: number }
 ] as const;
@@ -271,7 +271,7 @@ export function validateOwnership(
  *
  * 1. 只取自声明字段（`parseV1` 已做）
  * 2. 对象键按字典序排序，递归
- * 3. 数组**保序**（`apiPathPrefixes` 的顺序影响匹配优先级，是语义的一部分）
+ * 3. 数组保序（声明数组的顺序是内容的一部分）
  * 4. 空值归一：`null` / `""` / `[]` / `{}` 一律丢弃
  * 5. 字符串只做 trim
  * 6. 紧凑 JSON → SHA-256 → hex

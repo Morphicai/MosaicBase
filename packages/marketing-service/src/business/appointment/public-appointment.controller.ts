@@ -12,8 +12,8 @@ import { AllowAnonymous } from "../../shared/decorators/auth.decorators";
  * 类似文章的公开接口，无需认证即可访问
  */
 @ApiTags("预约数据（公开接口）")
-@Controller("public/appointment")
-@AllowAnonymous()
+@Controller("appointment")
+@AllowAnonymous("external")
 export class PublicAppointmentController {
     constructor(
         @InjectRepository(AppointmentEntity)

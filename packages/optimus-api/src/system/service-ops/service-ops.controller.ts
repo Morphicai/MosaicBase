@@ -116,6 +116,13 @@ export class ServiceOpsController {
         return ResultData.ok({ key });
     }
 
+    @Post("services/:key/gateway/rollback")
+    @Perm("platform:service:write")
+    @ApiOperation({ summary: "回滚服务 Gateway scope/target 到上一版本" })
+    async rollbackGateway(@Param("key") key: string, @Req() req: Request): Promise<ResultData> {
+        return ResultData.ok(await this.registry.rollbackGatewayConfig(key, this.by(req)));
+    }
+
     @Delete("services/:key")
     @Perm("platform:service:write")
     @ApiOperation({ summary: "下线服务登记" })

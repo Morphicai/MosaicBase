@@ -13,7 +13,7 @@ export class PublicShortLinkController {
     constructor(private readonly shortLinkService: ShortLinkService) {}
 
     @Get("resolve/:token")
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     @AllowNoPerm()
     @ApiOperation({ summary: "解析短链token，获取目标内容" })
     @ApiParam({ name: "token", description: "6位短链token", example: "abc123" })

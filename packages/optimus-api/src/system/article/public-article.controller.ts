@@ -9,7 +9,7 @@ import { AllowAnonymous } from "../../shared/decorators/allow-anonymous.decorato
 
 @ApiTags("公开文章接口")
 @Controller("public/articles")
-@AllowAnonymous()
+@AllowAnonymous("external")
 export class PublicArticleController {
     constructor(private readonly articleService: ArticleService) {}
 

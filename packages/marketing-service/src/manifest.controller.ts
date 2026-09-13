@@ -23,7 +23,7 @@ import manifest from "./optimus-manifest.json";
 export class ManifestController {
     @Get(".well-known/optimus-manifest")
     @ApiOperation({ summary: "子应用 manifest(平台服务目录按固定路径拉取)" })
-    @AllowAnonymous()
+    @AllowAnonymous("internal")
     getManifest(): object {
         return manifest;
     }

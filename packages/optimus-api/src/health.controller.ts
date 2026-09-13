@@ -9,7 +9,7 @@ import { metricsSnapshot } from "./shared/utils/request-stats";
 export class HealthController {
     @Get()
     @ApiOperation({ summary: "健康检查" })
-    @AllowAnonymous()
+    @AllowAnonymous("internal")
     @AllowBeforeInitialization()
     health(): string {
         return "OK";
@@ -17,7 +17,7 @@ export class HealthController {
 
     @Get("health")
     @ApiOperation({ summary: "详细健康检查" })
-    @AllowAnonymous()
+    @AllowAnonymous("internal")
     @AllowBeforeInitialization()
     healthCheck(): object {
         return {
@@ -30,7 +30,7 @@ export class HealthController {
 
     @Get("metrics-lite")
     @ApiOperation({ summary: "轻量进程指标(探测器消费)" })
-    @AllowAnonymous()
+    @AllowAnonymous("internal")
     @AllowBeforeInitialization()
     // 匿名同 /health:内网探测面,生产网关只转发 /api,这条不出边界
     metricsLite(): object {
@@ -39,7 +39,7 @@ export class HealthController {
 
     @Get("api/debug-sentry")
     @ApiOperation({ summary: "测试 Sentry 错误上报" })
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     testSentry(): void {
         throw new Error("My first Sentry error!");
     }

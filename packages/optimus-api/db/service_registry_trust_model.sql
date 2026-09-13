@@ -22,6 +22,7 @@ SET `grants` = JSON_ARRAY(
   'user-profile:read-full',
   'points:grant',
   'oss:upload',
-  'shortlink:create'
+  'shortlink:create',
+  'order:create'
 )
 WHERE `grants` IS NULL AND `trust_level` = 'first-party';

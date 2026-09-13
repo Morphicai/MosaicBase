@@ -17,6 +17,11 @@ export class ServiceRegistryEntity {
     @Column({ length: 50 })
     key: string;
 
+    /** Gateway 业务域前缀。NULL 表示该服务暂不参与 scope 路由。 */
+    @Index({ unique: true })
+    @Column({ length: 50, nullable: true })
+    scope: string | null;
+
     @Column({ length: 100 })
     name: string;
 
@@ -61,12 +66,27 @@ export class ServiceRegistryEntity {
     pathPrefix: string | null;
 
     /**
-     * API 请求路由前缀(与 pathPrefix 是两个独立概念:pathPrefix 管页面级 zone 路由,
-     * 这个管 API 级请求路由——一个服务可以两者都有、都没有,或只有其中一个)。
-     * 数组存 JSON 列,唯一性(跨服务不重叠)在应用层校验,DB 不便对数组元素做唯一约束
+     * 已废弃的迁移列。历史数据保留以便回滚审计，但运行时不再读取或写入；
+     * Gateway 的唯一路由事实源是 scope + gateway_targets。
      */
     @Column({ name: "api_path_prefixes", type: "simple-json", nullable: true })
     apiPathPrefixes: string[] | null;
+
+    /** 各 Plane 的目标服务与本地挂载前缀。未配置的 Plane 默认指向本行服务。 */
+    @Column({ name: "gateway_targets", type: "json", nullable: true })
+    gatewayTargets: Record<string, { serviceKey: string; basePath?: string }> | null;
+
+    /** scope/target 的配置版本；只由平台递增，便于发布、审计和回滚。 */
+    @Column({ name: "gateway_config_version", default: 1 })
+    gatewayConfigVersion: number;
+
+    /** 当前配置指纹，禁止子应用自声明。 */
+    @Column({ name: "gateway_config_revision", length: 64, nullable: true })
+    gatewayConfigRevision: string | null;
+
+    /** 最近一次生效配置，作为受控回滚输入而不是人工改 JSON。 */
+    @Column({ name: "gateway_config_previous", type: "json", nullable: true })
+    gatewayConfigPrevious: { scope: string | null; gatewayTargets: Record<string, unknown> | null; version: number } | null;
 
     /**
      * 代码提供方的可信程度,**不是业务重要性**——一方服务可以处理核心支付,

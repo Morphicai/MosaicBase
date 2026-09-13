@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { OptimusServerSdk, deriveServiceSecret } from "../index";
+import { OptimusServerSdk, OptimusServiceClient, deriveServiceSecret, verifyGatewayContext } from "../index";
 
 function mockFetch(handler: () => Promise<Response>) {
     let calls = 0;
@@ -50,37 +50,42 @@ test("HTTP 非 200 抛错而不是返回 inactive", async () => {
 });
 
 test("hasPerm: 超管通配与普通码", async () => {
-    mockFetch(async () => okResponse({ active: true, type: "admin", perms: ["FormManagement"] }));
+    mockFetch(async () => okResponse({ active: true, type: "admin", perms: ["platform:form:read"] }));
     const sdk = new OptimusServerSdk({ baseUrl: "http://x/api" });
-    assert.equal(await sdk.hasPerm("t1", "FormManagement"), true);
-    assert.equal(await sdk.hasPerm("t1", "Other"), false);
+    assert.equal(await sdk.hasPerm("t1", "platform:form:read"), true);
+    assert.equal(await sdk.hasPerm("t1", "platform:other:read"), false);
 
     mockFetch(async () => okResponse({ active: true, type: "admin", perms: ["*"] }));
     const sdk2 = new OptimusServerSdk({ baseUrl: "http://x/api" });
-    assert.equal(await sdk2.hasPerm("t2", "Anything"), true);
+    assert.equal(await sdk2.hasPerm("t2", "platform:anything:read"), true);
 });
 
 test("getServiceToken: 生成带 service 身份且短期有效的 JWT", () => {
     const sdk = new OptimusServerSdk({
         baseUrl: "http://x/api",
+        serviceKey: "partner-service",
         serviceTokenSecret: "unit-test-service-secret",
         serviceTokenExpiresIn: "5m",
     });
-    const token = sdk.getServiceToken("partner-service");
+    const token = sdk.getServiceToken("order-service");
     const [, encodedPayload] = token.split(".");
     const payload = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8"));
 
+    assert.equal(payload.iss, "optimus");
     assert.equal(payload.sub, "partner-service");
+    assert.equal(payload.aud, "order-service");
     assert.equal(payload.type, "service");
+    assert.match(payload.jti, /^[0-9a-f-]{36}$/);
     assert.equal(payload.exp - payload.iat, 300);
 });
 
 test("getServiceToken: 缺少密钥或非法 key 时拒绝签发", () => {
-    const withoutSecret = new OptimusServerSdk({ baseUrl: "http://x/api" });
-    assert.throws(() => withoutSecret.getServiceToken("partner-service"), /SERVICE_TOKEN_SECRET/);
+    const withoutSecret = new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "partner-service" });
+    assert.throws(() => withoutSecret.getServiceToken(), /SERVICE_IDENTITY_SECRET/);
 
-    const sdk = new OptimusServerSdk({ baseUrl: "http://x/api", serviceTokenSecret: "secret" });
-    assert.throws(() => sdk.getServiceToken("Partner Service"), /lowercase slug/);
+    const sdk = new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "partner-service", serviceTokenSecret: "secret" });
+    assert.throws(() => sdk.getServiceToken("Partner Service"), /audience/);
+    assert.throws(() => new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "Partner Service", serviceTokenSecret: "secret" }).getServiceToken(), /current service/);
 });
 
 /**
@@ -116,8 +121,8 @@ test("deriveServiceSecret: 不同服务派生出不同密钥，主密钥不等�
 
 test("getServiceToken: 用派生密钥而非主密钥签名", () => {
     const master = "unit-test-service-secret";
-    const sdk = new OptimusServerSdk({ baseUrl: "http://x/api", serviceTokenSecret: master });
-    const token = sdk.getServiceToken("partner-service");
+    const sdk = new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "partner-service", serviceTokenSecret: master });
+    const token = sdk.getServiceToken("order-service");
     const [header, encodedPayload, signature] = token.split(".");
     const unsigned = `${header}.${encodedPayload}`;
 
@@ -132,8 +137,8 @@ test("getServiceToken: 用派生密钥而非主密钥签名", () => {
 
 test("getServiceToken: 修改 sub 后签名不再匹配", () => {
     const master = "unit-test-service-secret";
-    const sdk = new OptimusServerSdk({ baseUrl: "http://x/api", serviceTokenSecret: master });
-    const token = sdk.getServiceToken("partner-service");
+    const sdk = new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "partner-service", serviceTokenSecret: master });
+    const token = sdk.getServiceToken("order-service");
     const [header, encodedPayload, signature] = token.split(".");
     const payload = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8"));
     payload.sub = "order-service";
@@ -186,4 +191,58 @@ test("hasGrant: 按服务身份的 grants 判断，未授予即为 false", async
     // 高权限用户 token 不能替服务提权：它不是 service 类型，直接不成立
     mockFetch(async () => okResponse({ active: true, type: "admin", perms: ["*"] }));
     assert.equal(await sdk.hasGrant("admin-token", "points:grant"), false);
+});
+
+test("ServiceClient 只通过 Internal Plane 调 Gateway，并把 target 放进 audience", async () => {
+    let captured: Request | undefined;
+    (globalThis as any).fetch = async (input: string | URL, init?: RequestInit) => {
+        captured = new Request(input, init);
+        return new Response(JSON.stringify({ code: 200, data: { accepted: true } }), { status: 200 });
+    };
+    const sdk = new OptimusServerSdk({ baseUrl: "http://api/api", serviceKey: "marketing-service", serviceIdentitySecret: "marketing-derived" });
+    const client = new OptimusServiceClient({ gatewayUrl: "http://gateway/api", sdk });
+    const result = await client.call<{ code: number; data: { accepted: boolean } }>({
+        targetServiceKey: "points-service",
+        scope: "points",
+        path: "/grant",
+        method: "POST",
+        body: { uid: "u1", amount: 10 },
+        idempotencyKey: "reward-1",
+        requestId: "trace-request-1",
+        traceparent: "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01",
+    });
+    assert.equal(result.ok, true);
+    assert.equal(captured?.url, "http://gateway/internal/points/grant");
+    assert.equal(captured?.headers.get("X-Optimus-Service-Call"), "1");
+    assert.equal(captured?.headers.get("Idempotency-Key"), "reward-1");
+    assert.equal(captured?.headers.get("X-Request-Id"), "trace-request-1");
+    assert.equal(captured?.headers.get("traceparent"), "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01");
+    const token = captured?.headers.get("Authorization")?.slice(7) || "";
+    const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+    assert.equal(payload.sub, "marketing-service");
+    assert.equal(payload.aud, "points-service");
+});
+
+test("ServiceClient 不允许没有幂等键的写请求自动重试", async () => {
+    const sdk = new OptimusServerSdk({ baseUrl: "http://api/api", serviceKey: "marketing-service", serviceIdentitySecret: "secret" });
+    const client = new OptimusServiceClient({ gatewayUrl: "http://gateway", sdk });
+    await assert.rejects(
+        () => client.call({ targetServiceKey: "points-service", scope: "points", path: "/grant", method: "POST", maxRetries: 1 }),
+        /idempotencyKey/,
+    );
+});
+
+test("verifyGatewayContext: 签名、audience、过期时间任何一项不对都拒绝", () => {
+    const secret = "derived-gateway-secret";
+    const context = Buffer.from(JSON.stringify({
+        plane: "internal",
+        scope: "points",
+        audience: "points-service",
+        requestId: "request-1",
+        issuedAt: Math.floor(Date.now() / 1000),
+    })).toString("base64url");
+    const signature = createHmac("sha256", secret).update(context).digest("base64url");
+    assert.deepEqual(verifyGatewayContext({ context, signature }, secret, { plane: "internal", audience: "points-service" })?.scope, "points");
+    assert.equal(verifyGatewayContext({ context, signature: `${signature}x` }, secret), null);
+    assert.equal(verifyGatewayContext({ context, signature }, secret, { audience: "order-service" }), null);
 });

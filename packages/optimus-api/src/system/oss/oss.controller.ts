@@ -580,7 +580,7 @@ export class OssController {
 
     @Get("health")
     @ApiOperation({ summary: "存储服务健康检查" })
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     @ApiResult()
     async healthCheck(): Promise<ResultData> {
         try {
@@ -599,7 +599,7 @@ export class OssController {
 
     @Get("env-check")
     @ApiOperation({ summary: "检查环境变量配置（调试用）" })
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     @ApiResult()
     async checkEnvironmentVariable(): Promise<ResultData> {
         const envVarName = "REACT_APP_FILE_API_PREFIX";
@@ -690,7 +690,7 @@ export class OssController {
         summary: "校验是否有分片文件存在，主要用于断点续传",
         description: " 2(文件已上传过) 1(断点续传) 0(从未上传) 3(请直接触发merge操作)",
     })
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     @ApiResult()
     checkFileExisting(@Query() file: FileHashCheckDto): ResultData {
         return this.ossService.checkFileExisting(file);

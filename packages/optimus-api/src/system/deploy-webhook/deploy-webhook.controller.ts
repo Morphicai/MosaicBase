@@ -12,7 +12,7 @@ export class DeployWebhookController {
     /**
      * 密钥只从环境变量取,**没有默认值**。
      *
-     * 这里原先硬编码成 `deploy2024`。这个端点是 `@AllowAnonymous()` 的 GET,
+     * 这里原先硬编码成 `deploy2024`。这个端点是 `@AllowAnonymous("external")` 的 GET,
      * 所以那一行等于:任何拿到源码的人 `GET /api/hooks/deploy?secret=deploy2024`
      * 就能触发一次部署。仓库公开过一段时间,**旧值必须视为已泄露,不能沿用**。
      *
@@ -24,7 +24,7 @@ export class DeployWebhookController {
 
     @Get("deploy")
     @HttpCode(HttpStatus.OK)
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     async deploy(@Query("secret") secret: string) {
         this.logger.log("📨 收到部署请求");
 

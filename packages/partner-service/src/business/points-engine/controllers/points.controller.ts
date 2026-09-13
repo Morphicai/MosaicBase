@@ -16,7 +16,8 @@ import { PartnerService } from "../../partner/partner.service";
  */
 @ApiTags("积分系统")
 @ApiBearerAuth()
-@Controller("biz/points")
+// Gateway 已经提供 /api/partner scope，本地 Controller 只声明自己的相对路由。
+@Controller()
 export class PointsController {
     private readonly logger = new Logger(PointsController.name);
 

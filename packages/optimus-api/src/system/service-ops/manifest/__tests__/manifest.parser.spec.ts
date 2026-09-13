@@ -223,12 +223,15 @@ describe("6.7/6.8/6.9 指纹", () => {
         );
     });
 
-    // **数组保序**:apiPathPrefixes 的顺序影响匹配优先级,是语义的一部分。
-    // 排序会把一次真实的路由优先级调整变成"无变更"
-    it("数组顺序变化 → 指纹必须变（顺序是语义）", () => {
-        const a = ok({ ...base(), apiPathPrefixes: ["/biz/partner", "/biz"] });
-        const b = ok({ ...base(), apiPathPrefixes: ["/biz", "/biz/partner"] });
-        expect(fingerprint(a.declared)).not.toBe(fingerprint(b.declared));
+    it("旧 apiPathPrefixes 只作为被忽略字段记录，不进入应用声明", () => {
+        const parsed = parseManifest({ ...base(), apiPathPrefixes: ["/biz/order"] });
+        expect(parsed.ok).toBe(true);
+        if (parsed.ok) {
+            expect(parsed.manifest.declared).not.toHaveProperty("apiPathPrefixes");
+            expect(parsed.manifest.ignored).toEqual(expect.arrayContaining([
+                expect.objectContaining({ field: "apiPathPrefixes" }),
+            ]));
+        }
     });
 
     // 这条走完整流水线,验的是 parseV1 已经把平台裁决字段滤掉了
@@ -259,7 +262,6 @@ describe("6.7/6.8/6.9 指纹", () => {
             name: "X",
             menuTitle: "",
             menuIcon: null,
-            apiPathPrefixes: [],
             permissions: {},
         });
         expect(fingerprint(a.declared)).toBe(fingerprint(b.declared));

@@ -10,7 +10,7 @@ class AdminPartnerService {
   async getDashboard() {
     const response = await request({
       type: 'get',
-      url: '/biz/partner/admin/dashboard',
+      url: '/partner/admin/dashboard',
     });
     return response;
   }
@@ -21,7 +21,7 @@ class AdminPartnerService {
   async list(params) {
     const response = await request({
       type: 'get',
-      url: '/biz/partner/admin/partners',
+      url: '/partner/admin/partners',
       data: params,
     });
     return response;
@@ -33,7 +33,7 @@ class AdminPartnerService {
   async getDetail(partnerId) {
     const response = await request({
       type: 'get',
-      url: `/biz/partner/admin/partners/${partnerId}`,
+      url: `/partner/admin/partners/${partnerId}`,
     });
     return response;
   }
@@ -44,7 +44,7 @@ class AdminPartnerService {
   async getTeam(partnerId, params) {
     const response = await request({
       type: 'get',
-      url: `/biz/partner/admin/partners/${partnerId}/team`,
+      url: `/partner/admin/partners/${partnerId}/team`,
       data: params,
     });
     return response;
@@ -56,7 +56,7 @@ class AdminPartnerService {
   async getPoints(partnerId, params) {
     const response = await request({
       type: 'get',
-      url: `/biz/partner/admin/partners/${partnerId}/points`,
+      url: `/partner/admin/partners/${partnerId}/points`,
       data: params,
     });
     return response;
@@ -68,7 +68,7 @@ class AdminPartnerService {
   async getChannels(partnerId) {
     const response = await request({
       type: 'get',
-      url: `/biz/partner/admin/partners/${partnerId}/channels`,
+      url: `/partner/admin/partners/${partnerId}/channels`,
     });
     return response;
   }
@@ -79,7 +79,7 @@ class AdminPartnerService {
   async freeze(partnerId, reason) {
     const response = await request({
       type: 'put',
-      url: `/biz/partner/admin/partners/${partnerId}/freeze`,
+      url: `/partner/admin/partners/${partnerId}/freeze`,
       data: { reason },
     });
     return response;
@@ -91,7 +91,7 @@ class AdminPartnerService {
   async unfreeze(partnerId) {
     const response = await request({
       type: 'put',
-      url: `/biz/partner/admin/partners/${partnerId}/unfreeze`,
+      url: `/partner/admin/partners/${partnerId}/unfreeze`,
     });
     return response;
   }
@@ -102,7 +102,7 @@ class AdminPartnerService {
   async correctUplink(partnerId, newUplinkPartnerId) {
     const response = await request({
       type: 'post',
-      url: `/biz/partner/admin/partners/${partnerId}/correct-uplink`,
+      url: `/partner/admin/partners/${partnerId}/correct-uplink`,
       data: { newUplinkPartnerId },
     });
     return response;
@@ -114,7 +114,7 @@ class AdminPartnerService {
   async updateRemark(partnerId, remark) {
     const response = await request({
       type: 'put',
-      url: `/biz/partner/admin/partners/${partnerId}/remark`,
+      url: `/partner/admin/partners/${partnerId}/remark`,
       data: { remark },
     });
     return response;
@@ -126,7 +126,7 @@ class AdminPartnerService {
   async refreshCache() {
     const response = await request({
       type: 'post',
-      url: '/biz/partner/admin/cache/refresh',
+      url: '/partner/admin/cache/refresh',
     });
     return response;
   }
@@ -137,7 +137,7 @@ class AdminPartnerService {
   async clearAllData(data) {
     const response = await request({
       type: 'delete',
-      url: '/biz/partner/admin/partners/clear-all-data',
+      url: '/partner/admin/partners/clear-all-data',
       data,
     });
     return response;
@@ -149,7 +149,7 @@ class AdminPartnerService {
   async getTaskLogs(partnerId, page, pageSize) {
     const response = await request({
       type: 'get',
-      url: `/biz/partner/admin/partners/${partnerId}/task-logs`,
+      url: `/partner/admin/partners/${partnerId}/task-logs`,
       data: { page, pageSize },
     });
     return response;
@@ -161,7 +161,7 @@ class AdminPartnerService {
   async analyzeInviteTasks(partnerId) {
     const response = await request({
       type: 'get',
-      url: `/biz/partner/admin/partners/${partnerId}/analyze-invite-tasks`,
+      url: `/partner/admin/partners/${partnerId}/analyze-invite-tasks`,
     });
     return response;
   }
@@ -172,7 +172,7 @@ class AdminPartnerService {
   async fixInviteTasks(partnerId) {
     const response = await request({
       type: 'post',
-      url: `/biz/partner/admin/partners/${partnerId}/fix-invite-tasks`,
+      url: `/partner/admin/partners/${partnerId}/fix-invite-tasks`,
     });
     return response;
   }

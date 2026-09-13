@@ -117,7 +117,12 @@ const RegistryModal = ({ open, initial, registry, onClose, onSaved }) => {
     const permCodes = Array.isArray(base.permCodes)
       ? base.permCodes
       : (base.permCode ? [base.permCode] : []);
-    form.setFieldsValue({ ...base, permCodes: permCodes.join('\n'), parentKey: base.parentKey || ROOT_PARENT });
+    form.setFieldsValue({
+      ...base,
+      permCodes: permCodes.join('\n'),
+      gatewayTargets: base.gatewayTargets ? JSON.stringify(base.gatewayTargets, null, 2) : '',
+      parentKey: base.parentKey || ROOT_PARENT,
+    });
   }, [open, initial, form]);
 
   const submit = async () => {
@@ -126,6 +131,19 @@ const RegistryModal = ({ open, initial, registry, onClose, onSaved }) => {
       const permCodes = values.permCodes.split(/[\n,]/).map((code) => code.trim()).filter(Boolean);
       if (permCodes.length) values.permCodes = permCodes;
       else delete values.permCodes;
+    }
+    if (typeof values.gatewayTargets === 'string') {
+      const raw = values.gatewayTargets.trim();
+      if (raw) {
+        try {
+          values.gatewayTargets = JSON.parse(raw);
+        } catch {
+          message.error('Gateway targets 必须是合法 JSON');
+          return;
+        }
+      } else {
+        delete values.gatewayTargets;
+      }
     }
     // 后端把空串也归一成 null,这里再转一次是为了请求体本身就干净
     if (values.parentKey === ROOT_PARENT) values.parentKey = undefined;
@@ -179,6 +197,17 @@ const RegistryModal = ({ open, initial, registry, onClose, onSaved }) => {
           </Form.Item>
         </Space.Compact>
         <Space.Compact block>
+          <Form.Item name="scope" label="Gateway scope(平台分配)" style={{ flex: 1 }}
+            rules={[{ pattern: /^[a-z][a-z0-9-]{0,49}$/, message: '小写单段业务域，如 order' }]}
+            extra="子应用不在 manifest 中自报；scope 是 /api/{scope}、/admin/{scope} 的唯一业务域">
+            <Input placeholder="如 order" />
+          </Form.Item>
+          <Form.Item name="gatewayTargets" label="Plane targets(JSON)" style={{ flex: 2, marginLeft: 8 }}
+            extra="可选；未配置的 Plane 默认指向本服务。支持 page/publicApi/admin/internal">
+            <Input.TextArea rows={3} placeholder={'{"publicApi":{"serviceKey":"order-service","basePath":""},"admin":{"serviceKey":"order-service","basePath":"/admin"}}'} />
+          </Form.Item>
+        </Space.Compact>
+        <Space.Compact block>
           <Form.Item name="healthPath" label="健康检查路径" style={{ flex: 1 }}>
             <Input placeholder="默认 /health" />
           </Form.Item>
@@ -199,14 +228,14 @@ const RegistryModal = ({ open, initial, registry, onClose, onSaved }) => {
           </Form.Item>
           <Form.Item noStyle shouldUpdate={(p, c) => p.entryType !== c.entryType}>
             {({ getFieldValue }) => getFieldValue('entryType') === 'embed' && (
-              <Form.Item name="embedUrl" label="嵌入地址" rules={[{ required: true }]} style={{ flex: 1, marginLeft: 8 }}>
-                <Input placeholder="子应用页面地址,基座向其 origin 下发 token" />
+              <Form.Item name="embedUrl" label="嵌入地址(无 scope 的遗留服务)" style={{ flex: 1, marginLeft: 8 }}>
+                <Input placeholder="有 Gateway scope 时由平台自动生成 /admin/{scope}/" />
               </Form.Item>
             )}
           </Form.Item>
           <Form.Item noStyle shouldUpdate={(p, c) => p.entryType !== c.entryType}>
             {({ getFieldValue }) => getFieldValue('entryType') === 'zone' && (
-              <Form.Item name="pathPrefix" label="URL 前缀(生效需重启 C 端主应用)" rules={[
+              <Form.Item name="pathPrefix" label="旧 Zone 前缀(迁移中)" rules={[
                 { required: true, pattern: /^\/[a-z][a-z0-9-]{0,49}$/, message: '单段小写路径,如 /activity' },
               ]} style={{ flex: 1, marginLeft: 8 }}>
                 <Input placeholder="如 /activity,全域唯一" />
@@ -332,6 +361,8 @@ const ServiceOps = () => {
           columns={[
             { title: 'key', dataIndex: 'key', width: 130, render: (v) => <Typography.Text code>{v}</Typography.Text> },
             { title: '服务名', dataIndex: 'name', width: 180, ellipsis: true },
+            { title: 'scope', dataIndex: 'scope', width: 120, render: (v) => v ? <Typography.Text code>{v}</Typography.Text> : '-' },
+            { title: 'Gateway 版本', dataIndex: 'gatewayConfigVersion', width: 105, render: (v) => v || 1 },
             { title: 'API 根', dataIndex: 'baseUrl', width: 220, ellipsis: true },
             {
               title: '入口', dataIndex: 'entryType', width: 160,

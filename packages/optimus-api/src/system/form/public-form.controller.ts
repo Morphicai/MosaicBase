@@ -30,7 +30,7 @@ function checkIpRate(ip: string): boolean {
 }
 
 @ApiTags("公开填报")
-@AllowAnonymous()
+@AllowAnonymous("external")
 @Controller("public/form")
 export class PublicFormController {
     constructor(private readonly formService: FormService) {}

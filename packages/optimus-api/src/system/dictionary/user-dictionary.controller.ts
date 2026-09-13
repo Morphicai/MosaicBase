@@ -13,7 +13,7 @@ import { AllowNoPerm } from "../../shared/decorators/perm.decorator";
  * 的可能——性质等同"改自己密码",不是权限漏洞,不需要 RBAC 权限码
  */
 @ApiTags("用户私有数据")
-@Controller("/api/user-data")
+@Controller("user-data")
 @AllowNoPerm()
 export class UserDictionaryController {
     constructor(private readonly dictionaryService: DictionaryService) {}

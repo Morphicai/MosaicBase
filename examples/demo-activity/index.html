@@ -79,7 +79,7 @@
 
   el('btn-load').onclick = function () {
     show('collection-result', '读取中…');
-    fetch(API + '/api/dictionary/demo-activity-config')
+    fetch(API + '/dictionary/demo-activity-config')
       .then(function (r) { return r.json(); })
       .then(function (d) { show('collection-result', d.data || d); })
       .catch(function (e) { show('collection-result', 'ERROR: ' + e.message); });
@@ -88,7 +88,7 @@
   el('btn-save').onclick = function () {
     var title = el('cfg-title').value.trim() || '示例活动标题';
     show('collection-result', '写入中…');
-    fetch(API + '/api/dictionary/demo-activity-config', {
+    fetch(API + '/dictionary/demo-activity-config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ key: 'k' + Date.now().toString(36), value: { title: title, owner: '演示负责人', enabled: true } }),

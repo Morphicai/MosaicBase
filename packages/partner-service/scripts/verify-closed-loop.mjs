@@ -19,7 +19,7 @@
  *      (不是两边各算各的)
  *   D. 渠道管理(C 端,经代理):创建推广渠道(真打 optimus-api 短链服务,
  *      不是 mock)→查列表→禁用→再查确认状态,而不是被物理删除
- *   E. 管理端合伙人详情/备注/渠道列表(直连):改备注→详情接口确认→
+ *   E. 管理端合伙人详情/备注/渠道列表(经 Gateway):改备注→详情接口确认→
  *      按 partnerId 查渠道列表确认能看到 D 里创建的渠道
  *   F. 团队查询的 depth 参数(C 端,验证 Group 7 修的 getTeamMembers
  *      硬编码 level:1 的 bug 在真实路径上确实生效,不只是单测绿):
@@ -37,9 +37,12 @@
  */
 import mysql from "mysql2/promise";
 
-const OPTIMUS_API = "http://localhost:8084/api";
-const OPTIMUS_NEXT = "http://localhost:8086/api"; // C 端代理入口,不是直连
-const PARTNER_SERVICE = "http://localhost:8089"; // 管理端直连(embed 页同源)
+const GATEWAY = (process.env.OPTIMUS_GATEWAY_URL || "http://localhost:8084").replace(/\/api\/?$/, "").replace(/\/$/, "");
+const OPTIMUS_API = `${GATEWAY}/api`;
+// 直接请求 Gateway Public/Admin/Internal Plane，避免验证脚本掩盖绕过 Gateway 的问题。
+const OPTIMUS_NEXT = `${GATEWAY}/api`;
+const ADMIN = `${GATEWAY}/admin/partner`;
+const INTERNAL = `${GATEWAY}/internal/partner`;
 
 // 凭据一律从环境变量来。这里曾经写死过 root 密码与 admin 密码,
 // 而仓库有过公开期——那些值必须视为已泄露,不能沿用。
@@ -124,7 +127,7 @@ async function main() {
 
     // 加入合伙人(经代理分流到 partner-service)
     {
-        const res = await fetch(`${OPTIMUS_NEXT}/biz/partner/join`, {
+        const res = await fetch(`${OPTIMUS_NEXT}/partner/join`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Cookie: clientCookie },
             body: JSON.stringify({ teamName: "闭环验证队", userRegisterTime: ts }),
@@ -137,21 +140,21 @@ async function main() {
 
     // 查档案(经代理)
     {
-        const res = await fetch(`${OPTIMUS_NEXT}/biz/partner/profile`, { headers: { Cookie: clientCookie } });
+        const res = await fetch(`${OPTIMUS_NEXT}/partner/profile`, { headers: { Cookie: clientCookie } });
         const body = await json(res);
         assert(body.code === 200 && body?.data?.totalMira === "300", "profile 经代理返回正确的 totalMira(300,注册积分)", body);
     }
 
     // 查积分(经代理)
     {
-        const res = await fetch(`${OPTIMUS_NEXT}/biz/points/me?includeDetail=true`, { headers: { Cookie: clientCookie } });
+        const res = await fetch(`${OPTIMUS_NEXT}/points/me?includeDetail=true`, { headers: { Cookie: clientCookie } });
         const body = await json(res);
         assert(body.code === 200 && body?.data?.totalPoints === 300, "points/me 经代理返回正确的 totalPoints(300)", body);
     }
 
     // 提交外部任务(经代理)
     {
-        const res = await fetch(`${OPTIMUS_NEXT}/external-task/submit`, {
+        const res = await fetch(`${OPTIMUS_NEXT}/partner/external-task/submit`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Cookie: clientCookie },
             body: JSON.stringify({
@@ -165,7 +168,7 @@ async function main() {
         assert(body.code === 200 && body?.data?.status === "PENDING", "外部任务提交经代理成功,状态 PENDING", body);
     }
 
-    console.log("== B. 管理端闭环(直连 partner-service:8089,embed 页同源) ==");
+    console.log("== B. 管理端闭环(经 Gateway Admin Plane) ==");
 
     // 管理员登录拿 token(走 optimus-api,dev 模式验证码不校验内容只要非空)
     {
@@ -186,7 +189,7 @@ async function main() {
 
     // 合伙人列表能查到刚才那条,且 L1/L2 下线数正确计算(曾经的原生 SQL 表前缀 bug)
     {
-        const res = await fetch(`${PARTNER_SERVICE}/biz/partner/admin/partners?page=1&pageSize=100`, {
+        const res = await fetch(`${ADMIN}/partners?page=1&pageSize=100`, {
             headers: { Authorization: adminToken },
         });
         const body = await json(res);
@@ -197,26 +200,26 @@ async function main() {
 
     // 冻结 → 确认 → 解冻 → 确认(曾经的审计表缺失 bug)
     {
-        const freezeRes = await fetch(`${PARTNER_SERVICE}/biz/partner/admin/partners/${partnerId}/freeze`, {
+        const freezeRes = await fetch(`${ADMIN}/partners/${partnerId}/freeze`, {
             method: "PUT",
             headers: { Authorization: adminToken, "Content-Type": "application/json" },
             body: JSON.stringify({ reason: "闭环自动化验证-冻结" }),
         });
         assert((await json(freezeRes)).code === 200, "冻结请求成功(不再 500)");
 
-        const detailRes = await fetch(`${PARTNER_SERVICE}/biz/partner/admin/partners/${partnerId}`, {
+        const detailRes = await fetch(`${ADMIN}/partners/${partnerId}`, {
             headers: { Authorization: adminToken },
         });
         const detail = await json(detailRes);
         assert(detail?.data?.status === "frozen", "冻结后状态确认为 frozen", detail?.data);
 
-        const unfreezeRes = await fetch(`${PARTNER_SERVICE}/biz/partner/admin/partners/${partnerId}/unfreeze`, {
+        const unfreezeRes = await fetch(`${ADMIN}/partners/${partnerId}/unfreeze`, {
             method: "PUT",
             headers: { Authorization: adminToken },
         });
         assert((await json(unfreezeRes)).code === 200, "解冻请求成功");
 
-        const detailRes2 = await fetch(`${PARTNER_SERVICE}/biz/partner/admin/partners/${partnerId}`, {
+        const detailRes2 = await fetch(`${ADMIN}/partners/${partnerId}`, {
             headers: { Authorization: adminToken },
         });
         const detail2 = await json(detailRes2);
@@ -226,7 +229,7 @@ async function main() {
     // 审核通过 → 确认积分发放
     {
         const listRes = await fetch(
-            `${PARTNER_SERVICE}/admin/external-task/submissions?page=1&pageSize=20&status=PENDING`,
+            `${ADMIN}/external-task/submissions?page=1&pageSize=20&status=PENDING`,
             { headers: { Authorization: adminToken } },
         );
         const listBody = await json(listRes);
@@ -234,7 +237,7 @@ async function main() {
         submissionId = submission?.id;
         assert(!!submissionId, "找到刚提交的待审核记录", { found: !!submissionId });
 
-        const approveRes = await fetch(`${PARTNER_SERVICE}/admin/external-task/submissions/${submissionId}/approve`, {
+        const approveRes = await fetch(`${ADMIN}/external-task/submissions/${submissionId}/approve`, {
             method: "POST",
             headers: { Authorization: adminToken, "Content-Type": "application/json" },
             body: JSON.stringify({ reviewRemark: "闭环自动化验证-通过" }),
@@ -245,7 +248,7 @@ async function main() {
 
     // dashboard(曾经的另一个 500 路径)
     {
-        const res = await fetch(`${PARTNER_SERVICE}/biz/partner/admin/dashboard`, { headers: { Authorization: adminToken } });
+        const res = await fetch(`${ADMIN}/dashboard`, { headers: { Authorization: adminToken } });
         const body = await json(res);
         assert(
             body.code === 200 && typeof body?.data?.overview?.totalPartners === "number",
@@ -256,7 +259,7 @@ async function main() {
 
     console.log("== C. 交叉验证:管理端审核通过后,C 端账本是否同步更新 ==");
     {
-        const res = await fetch(`${OPTIMUS_NEXT}/biz/points/me?includeDetail=true`, { headers: { Cookie: clientCookie } });
+        const res = await fetch(`${OPTIMUS_NEXT}/points/me?includeDetail=true`, { headers: { Cookie: clientCookie } });
         const body = await json(res);
         assert(
             body.code === 200 && body?.data?.totalPoints === 2300,
@@ -269,7 +272,7 @@ async function main() {
 
     console.log("== D. 渠道管理(C 端经代理,创建时真打 optimus-api 短链服务) ==");
     {
-        const createRes = await fetch(`${OPTIMUS_NEXT}/biz/partner/channels`, {
+        const createRes = await fetch(`${OPTIMUS_NEXT}/partner/channels`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Cookie: clientCookie },
             body: JSON.stringify({ name: "闭环验证渠道" }),
@@ -282,18 +285,18 @@ async function main() {
             createBody,
         );
 
-        const listRes = await fetch(`${OPTIMUS_NEXT}/biz/partner/channels`, { headers: { Cookie: clientCookie } });
+        const listRes = await fetch(`${OPTIMUS_NEXT}/partner/channels`, { headers: { Cookie: clientCookie } });
         const listBody = await json(listRes);
         const created = (listBody?.data || []).find((c) => c.id === channelId);
         assert(listBody.code === 200 && !!created, "渠道列表能查到刚创建的渠道", { found: !!created });
 
-        const disableRes = await fetch(`${OPTIMUS_NEXT}/biz/partner/channels/${channelId}/disable`, {
+        const disableRes = await fetch(`${OPTIMUS_NEXT}/partner/channels/${channelId}/disable`, {
             method: "PUT",
             headers: { Cookie: clientCookie },
         });
         assert((await json(disableRes)).code === 200, "禁用渠道请求成功");
 
-        const listRes2 = await fetch(`${OPTIMUS_NEXT}/biz/partner/channels`, { headers: { Cookie: clientCookie } });
+        const listRes2 = await fetch(`${OPTIMUS_NEXT}/partner/channels`, { headers: { Cookie: clientCookie } });
         const listBody2 = await json(listRes2);
         const disabled = (listBody2?.data || []).find((c) => c.id === channelId);
         assert(
@@ -303,22 +306,22 @@ async function main() {
         );
     }
 
-    console.log("== E. 管理端合伙人详情/备注/渠道列表(直连) ==");
+    console.log("== E. 管理端合伙人详情/备注/渠道列表(经 Gateway) ==");
     {
-        const remarkRes = await fetch(`${PARTNER_SERVICE}/biz/partner/admin/partners/${partnerId}/remark`, {
+        const remarkRes = await fetch(`${ADMIN}/partners/${partnerId}/remark`, {
             method: "PUT",
             headers: { Authorization: adminToken, "Content-Type": "application/json" },
             body: JSON.stringify({ remark: "闭环自动化验证-备注" }),
         });
         assert((await json(remarkRes)).code === 200, "更新备注请求成功");
 
-        const detailRes = await fetch(`${PARTNER_SERVICE}/biz/partner/admin/partners/${partnerId}`, {
+        const detailRes = await fetch(`${ADMIN}/partners/${partnerId}`, {
             headers: { Authorization: adminToken },
         });
         const detail = await json(detailRes);
         assert(detail?.data?.remark === "闭环自动化验证-备注", "详情接口能读到刚更新的备注", detail?.data?.remark);
 
-        const channelsRes = await fetch(`${PARTNER_SERVICE}/biz/partner/admin/partners/${partnerId}/channels`, {
+        const channelsRes = await fetch(`${ADMIN}/partners/${partnerId}/channels`, {
             headers: { Authorization: adminToken },
         });
         const channelsBody = await json(channelsRes);
@@ -332,13 +335,13 @@ async function main() {
 
     console.log("== F. 团队查询 depth 参数(验证 Group 7 修的 getTeamMembers level 硬编码 bug) ==");
     {
-        const res1 = await fetch(`${OPTIMUS_NEXT}/biz/partner/team?depth=1&page=1&pageSize=10`, {
+        const res1 = await fetch(`${OPTIMUS_NEXT}/partner/team?depth=1&page=1&pageSize=10`, {
             headers: { Cookie: clientCookie },
         });
         const body1 = await json(res1);
         assert(body1.code === 200 && Array.isArray(body1?.data?.items), "depth=1 正常返回(无下线,列表为空数组)", body1?.data);
 
-        const res2 = await fetch(`${OPTIMUS_NEXT}/biz/partner/team?depth=2&page=1&pageSize=10`, {
+        const res2 = await fetch(`${OPTIMUS_NEXT}/partner/team?depth=2&page=1&pageSize=10`, {
             headers: { Cookie: clientCookie },
         });
         const body2 = await json(res2);
@@ -351,7 +354,7 @@ async function main() {
 
     console.log("== G. 外部任务驳回流程(此前只测过 approve,reject 是另一条分支) ==");
     {
-        const submitRes = await fetch(`${OPTIMUS_NEXT}/external-task/submit`, {
+        const submitRes = await fetch(`${OPTIMUS_NEXT}/partner/external-task/submit`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Cookie: clientCookie },
             body: JSON.stringify({
@@ -365,7 +368,7 @@ async function main() {
         assert(submitBody.code === 200 && submitBody?.data?.status === "PENDING", "第二次提交成功,状态 PENDING", submitBody);
 
         const listRes = await fetch(
-            `${PARTNER_SERVICE}/admin/external-task/submissions?page=1&pageSize=20&status=PENDING`,
+            `${ADMIN}/external-task/submissions?page=1&pageSize=20&status=PENDING`,
             { headers: { Authorization: adminToken } },
         );
         const listBody = await json(listRes);
@@ -373,7 +376,7 @@ async function main() {
         secondSubmissionId = submission?.id;
         assert(!!secondSubmissionId, "找到第二条待审核记录", { found: !!secondSubmissionId });
 
-        const rejectRes = await fetch(`${PARTNER_SERVICE}/admin/external-task/submissions/${secondSubmissionId}/reject`, {
+        const rejectRes = await fetch(`${ADMIN}/external-task/submissions/${secondSubmissionId}/reject`, {
             method: "POST",
             headers: { Authorization: adminToken, "Content-Type": "application/json" },
             body: JSON.stringify({ reviewRemark: "闭环自动化验证-驳回:测试凭证" }),
@@ -381,7 +384,7 @@ async function main() {
         const rejectBody = await json(rejectRes);
         assert(rejectBody.success === true && rejectBody?.data?.status === "REJECTED", "驳回请求成功且状态变为 REJECTED", rejectBody);
 
-        const pointsRes = await fetch(`${OPTIMUS_NEXT}/biz/points/me`, { headers: { Cookie: clientCookie } });
+        const pointsRes = await fetch(`${OPTIMUS_NEXT}/points/me`, { headers: { Cookie: clientCookie } });
         const pointsBody = await json(pointsRes);
         assert(
             pointsBody?.data?.totalPoints === 2300,

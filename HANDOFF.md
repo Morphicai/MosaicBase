@@ -1,5 +1,14 @@
 # 交接文档 — 中台分层架构与 8 个待实施变更
 
+> **2026-09-13 更新（优先于下文旧记录）**：`platform-gateway-scope-routing` 已完成实现，
+> 并经过真实多进程 GET smoke。复盘期间又补齐了平台路由旁路、Partner/Marketing embed
+> 资源挂载和生产 Internal Plane 入口认证；当前代码与数据库配置仍在工作树，尚未提交。
+> `optimus-api` 内的 `GatewayModule` 是当前统一入口；业务路径使用
+> `/{scope}/*`、`/api/{scope}/*`、`/admin/{scope}/*`、`/internal/{scope}/*`。
+> `optimus-next`、Caddy、Embed 均不再直接选择或暴露业务 target；L2 服务端口只允许内部
+> 网络/有效 Gateway context。旧文中“embed 浏览器直连子服务”“apiPathPrefixes 分流”
+> 和“所有流量各走各的”均已被当前 `ARCHITECTURE.md` 与本 OpenSpec 覆盖。
+
 > 写给接手这项工作的下一个 session / agent。
 > 最后更新：2026-08-31，交接时 `main` 分支，`platform-service-token` 已完成，
 > 新增 `platform-gateway-topology`（核查网关/跨服务身份透传现状时发现的缺口），

@@ -16,7 +16,7 @@ import { Perm } from "../../shared/decorators/auth.decorators";
 @ApiTags("预约记录相关")
 @ApiBearerAuth()
 @ApiExtraModels(ResultData, AppointmentEntity, AppointmentListResponseDto, AppointmentStatusResponseDto)
-@Controller("biz/appointment")
+@Controller("appointment")
 export class AppointmentController {
     constructor(private readonly appointmentService: AppointmentService) {}
 

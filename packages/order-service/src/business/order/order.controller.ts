@@ -13,7 +13,8 @@ import { ApiResult } from "../../shared/decorators/api-result.decorator";
 import { ClientUserAuth, AllowAnonymous } from "../../shared/decorators/auth.decorators";
 
 @ApiTags("订单相关")
-@Controller("/biz/order")
+// Gateway 负责拼接 /api/order，服务内部只保留本地业务路径。
+@Controller()
 export class OrderController {
     constructor(private readonly orderService: OrderService) {}
 
@@ -49,7 +50,7 @@ export class OrderController {
 
     @Post("payment-callback")
     @HttpCode(200)
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     @ApiOperation({ summary: "支付回调接口（发放道具接口）" })
     @ApiBody({
         schema: {
@@ -237,7 +238,7 @@ export class OrderController {
 
     @Get("products")
     @HttpCode(200)
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     @ApiOperation({ summary: "获取产品列表（无需认证）" })
     @ApiResult(ProductListResponseDto)
     async getProducts(): Promise<ResultData> {
@@ -246,7 +247,7 @@ export class OrderController {
 
     @Get("products/:productId/params")
     @HttpCode(200)
-    @AllowAnonymous()
+    @AllowAnonymous("external")
     @ApiOperation({ summary: "获取商品参数要求（无需认证）" })
     @ApiParam({ name: "productId", description: "产品ID" })
     @ApiResponse({

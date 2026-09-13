@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import { Logger } from "./log4j.util";
+import { sanitizeLogValue } from "./log-sanitize";
 
 export function logger(req: Request, res: Response, next: NextFunction) {
     const statusCode = res.statusCode;
@@ -8,9 +9,9 @@ export function logger(req: Request, res: Response, next: NextFunction) {
     Method: ${req.method}
     IP: ${req.ip}
     StatusCode: ${statusCode}
-    Params: ${JSON.stringify(req.params)}
-    Query: ${JSON.stringify(req.query)}
-    Body: ${JSON.stringify(req.body)}
+    Params: ${JSON.stringify(sanitizeLogValue(req.params))}
+    Query: ${JSON.stringify(sanitizeLogValue(req.query))}
+    Body: [redacted]
     -----------------------------------------------------------------------`;
 
     next();
