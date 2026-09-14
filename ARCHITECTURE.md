@@ -3,6 +3,9 @@
 > 最后更新：2026-09-13。本文是平台 Gateway scope routing 实施后的权威架构说明；
 > 具体变更进度以 `openspec status --change platform-gateway-scope-routing` 为准。
 
+竞品与外部架构参考记录见 `docs/COMPETITOR_REFERENCE_RESEARCH.md`。外部产品只作为分层
+参考或 Provider 候选，不改变本文定义的 Optimus Gateway、Manifest、Permission 和数据边界。
+
 ## 1. 总体拓扑
 
 ```text

@@ -1,0 +1,1722 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Optimus CMS · 扩展模型技术文档</title>
+<style>
+:root{
+  --bg:#fbfbfa; --panel:#fff; --ink:#1c1c1a; --ink-2:#4a4a46; --ink-3:#78786f;
+  --line:#e4e3de; --line-2:#d0cfc8;
+  --accent:#2f6f4e; --accent-bg:#eaf3ee;
+  --warn:#8a5a1f; --warn-bg:#fbf3e6;
+  --danger:#9b3535; --danger-bg:#fbeeee;
+  --info:#2b5c85; --info-bg:#eaf1f7;
+  --code-bg:#f4f3ef;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#16171a; --panel:#1c1e22; --ink:#e6e5e0; --ink-2:#b4b3ac; --ink-3:#85847d;
+    --line:#2c2f35; --line-2:#3a3e45;
+    --accent:#7fc4a0; --accent-bg:#1a2a22;
+    --warn:#dfae6c; --warn-bg:#2b2419;
+    --danger:#e08b8b; --danger-bg:#2b1c1c;
+    --info:#8ab8de; --info-bg:#182430;
+    --code-bg:#22242a;
+  }
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1080px;margin:0 auto;padding:0 28px 120px}
+
+/* ── header ── */
+header{padding:56px 0 34px;border-bottom:1px solid var(--line)}
+h1{font-size:30px;line-height:1.3;margin:0 0 10px;letter-spacing:-.01em}
+.sub{color:var(--ink-3);font-size:14px}
+.meta{margin-top:18px;display:flex;flex-wrap:wrap;gap:8px}
+.pill{font-size:12px;padding:3px 10px;border-radius:20px;border:1px solid var(--line-2);color:var(--ink-2)}
+.pill.on{background:var(--accent-bg);border-color:transparent;color:var(--accent)}
+.pill.off{background:var(--warn-bg);border-color:transparent;color:var(--warn)}
+
+/* ── toc ── */
+nav.toc{margin:30px 0 0;padding:18px 22px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+nav.toc b{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+nav.toc ol{margin:10px 0 0;padding-left:20px;columns:2;column-gap:34px}
+@media(max-width:720px){nav.toc ol{columns:1}}
+nav.toc li{margin:3px 0;break-inside:avoid}
+nav.toc a{color:var(--ink-2);text-decoration:none}
+nav.toc a:hover{color:var(--accent);text-decoration:underline}
+
+/* ── sections ── */
+section{padding-top:52px}
+h2{font-size:21px;margin:0 0 6px;letter-spacing:-.01em;scroll-margin-top:20px}
+h2 .n{color:var(--ink-3);font-weight:400;margin-right:10px;font-variant-numeric:tabular-nums}
+h3{font-size:16px;margin:30px 0 8px}
+h4{font-size:14px;margin:22px 0 6px;color:var(--ink-2)}
+p{margin:10px 0}
+ul,ol{margin:10px 0;padding-left:22px}
+li{margin:5px 0}
+strong{font-weight:650}
+code{font-family:var(--mono);font-size:.88em;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+pre{background:var(--code-bg);border:1px solid var(--line);border-radius:8px;padding:15px 17px;overflow-x:auto;margin:14px 0}
+pre code{background:none;padding:0;font-size:12.5px;line-height:1.65}
+hr{border:0;border-top:1px solid var(--line);margin:34px 0}
+
+/* ── tables ── */
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13.5px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);font-weight:600;border-bottom:1px solid var(--line-2)}
+tbody tr:last-child td{border-bottom:none}
+td code{font-size:12px}
+
+/* ── callouts ── */
+.note{border-left:3px solid;padding:12px 16px;margin:16px 0;border-radius:0 7px 7px 0;font-size:14px}
+.note p:first-child{margin-top:0}.note p:last-child{margin-bottom:0}
+.note.i{border-color:var(--info);background:var(--info-bg)}
+.note.w{border-color:var(--warn);background:var(--warn-bg)}
+.note.d{border-color:var(--danger);background:var(--danger-bg)}
+.note.g{border-color:var(--accent);background:var(--accent-bg)}
+.note .lbl{font-size:11px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;display:block;margin-bottom:4px;opacity:.85}
+.note.i .lbl{color:var(--info)}.note.w .lbl{color:var(--warn)}
+.note.d .lbl{color:var(--danger)}.note.g .lbl{color:var(--accent)}
+
+/* ── status chips ── */
+.s{font-size:11px;padding:2px 8px;border-radius:5px;white-space:nowrap;font-weight:600;letter-spacing:.02em}
+.s-now{background:var(--accent-bg);color:var(--accent)}
+.s-plan{background:var(--info-bg);color:var(--info)}
+.s-bug{background:var(--danger-bg);color:var(--danger)}
+.s-no{background:var(--code-bg);color:var(--ink-3)}
+
+/* ── code anatomy ── */
+.anat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:26px 22px 20px;margin:18px 0;text-align:center}
+.anat .code{font-family:var(--mono);font-size:26px;letter-spacing:.01em;display:inline-flex;gap:2px;flex-wrap:wrap;justify-content:center}
+.anat .seg{padding:4px 8px;border-radius:6px;position:relative}
+.anat .seg.a{background:var(--accent-bg);color:var(--accent)}
+.anat .seg.b{background:var(--info-bg);color:var(--info)}
+.anat .seg.c{background:var(--warn-bg);color:var(--warn)}
+.anat .sep{color:var(--ink-3);padding:4px 0}
+.anat .legend{display:flex;justify-content:center;gap:34px;margin-top:18px;flex-wrap:wrap;font-size:12.5px}
+.anat .legend div{max-width:210px;color:var(--ink-2)}
+.anat .legend b{display:block;font-family:var(--mono);font-size:12px;margin-bottom:3px}
+.anat .legend .a b{color:var(--accent)}.anat .legend .b b{color:var(--info)}.anat .legend .c b{color:var(--warn)}
+
+/* ── layer diagram ── */
+.layers{margin:20px 0}
+.layer{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:14px 18px;margin:9px 0;display:flex;gap:16px;align-items:flex-start}
+.layer .tag{font-family:var(--mono);font-size:11px;padding:3px 8px;border-radius:5px;background:var(--code-bg);color:var(--ink-3);white-space:nowrap;margin-top:2px}
+.layer .body{flex:1;min-width:0}
+.layer .t{font-weight:650;font-size:14.5px;margin-bottom:2px}
+.layer .d{font-size:13px;color:var(--ink-2)}
+.layer.done{border-color:var(--accent);background:var(--accent-bg)}
+
+/* ── 架构图：分层泳道 ───────────────────────────────────────── */
+.arch{margin:22px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.lane{display:flex;align-items:stretch;border-top:1px solid var(--line)}
+.lane:first-child{border-top:none}
+.lane>.lab{flex:0 0 118px;padding:13px 12px;background:var(--code-bg);
+  border-right:1px solid var(--line);font-size:12px;font-weight:650;color:var(--ink-2);
+  display:flex;flex-direction:column;justify-content:center;gap:3px}
+.lane>.lab i{font-style:normal;font-weight:400;font-size:11px;color:var(--ink-3);line-height:1.5}
+.lane>.bd{flex:1;padding:11px;display:flex;flex-wrap:wrap;gap:7px;align-items:center;min-width:0}
+.node{border:1px solid var(--line-2);border-radius:7px;padding:6px 10px;background:var(--panel);font-size:12.5px;line-height:1.4}
+.node>b{display:block;font-weight:650;font-size:12.5px}
+.node em b{font-weight:650;color:var(--ink-2)}
+.node em{font-style:normal;color:var(--ink-3);font-size:11px;font-family:var(--mono);word-break:break-all}
+.node.hi{border-color:var(--accent);background:var(--accent-bg)}
+.node.gap{border-color:var(--danger);background:var(--danger-bg);border-style:dashed}
+.node.plan{border-style:dashed;opacity:.72}
+.sep{color:var(--ink-3);font-size:15px;padding:0 1px;flex:0 0 auto}
+
+/* ── 架构图：链路管道 ───────────────────────────────────────── */
+.pipe{display:flex;flex-wrap:wrap;margin:20px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.pipe>div{flex:1 1 128px;padding:11px 12px;border-left:1px solid var(--line);background:var(--panel);min-width:0}
+.pipe>div:first-child{border-left:none}
+.pipe .t{font-weight:650;font-size:12.5px;margin-bottom:3px}
+.pipe .d{font-size:11.5px;color:var(--ink-3);line-height:1.55;word-break:break-word}
+.pipe .no{background:var(--danger-bg)}
+.pipe .ok{background:var(--accent-bg)}
+.toc .lead{margin:0 0 10px;padding-bottom:10px;border-bottom:1px solid var(--line);font-size:13.5px}
+.toc .lead a{font-weight:650}
+.toc .lead span{color:var(--ink-3);font-size:12.5px}
+.tick{color:var(--accent);font-family:var(--mono);font-weight:700}
+.cross{color:var(--danger);font-family:var(--mono);font-weight:700}
+
+/* ── 架构图：两栏对照 ───────────────────────────────────────── */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin:20px 0}
+@media(max-width:760px){.two{grid-template-columns:1fr}.lane{flex-direction:column}.lane>.lab{flex:none;border-right:none;border-bottom:1px solid var(--line)}}
+.two>div{border:1px solid var(--line);border-radius:9px;padding:13px 15px;background:var(--panel)}
+.two>div>h4{margin:0 0 7px;font-size:13.5px}
+.layer.done .tag{background:var(--accent);color:var(--bg)}
+.arrow{text-align:center;color:var(--ink-3);font-size:15px;line-height:1;margin:-2px 0}
+
+/* ── perspective cards ── */
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(268px,1fr));gap:14px;margin:18px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:17px 19px}
+.card h4{margin:0 0 9px;font-size:14.5px;color:var(--ink);display:flex;align-items:center;gap:8px}
+.card h4 .ico{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;font-size:11.5px;font-weight:700;flex:none}
+.card ul{margin:0;padding-left:17px;font-size:13.2px;color:var(--ink-2)}
+.card li{margin:5px 0}
+
+/* ── decision boxes ── */
+.dec{border:1px solid var(--line);border-radius:9px;padding:15px 18px;margin:13px 0;background:var(--panel)}
+.dec .q{font-weight:650;margin-bottom:6px;font-size:14.5px}
+.dec .a{font-size:13.5px;color:var(--ink-2)}
+.dec .a b{color:var(--ink)}
+
+footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:var(--ink-3);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>扩展模型技术文档</h1>
+  <div class="sub">Optimus CMS · 从「我们自己的后台」到「初创团队的 infra」<br>系统当前长什么样见 <code>ARCHITECTURE.md</code>，演进路径见 <code>ROADMAP.md</code></div>
+  <div class="meta">
+    <span class="pill">2026-09-07</span>
+    <span class="pill on">产品定位 · 已定稿</span>
+    <span class="pill on">扩展契约 · 已定稿</span>
+    <span class="pill on">事件边界 · 已定稿</span>
+    <span class="pill off">扩展机制 · 待建 9 项</span>
+  </div>
+
+  <nav class="toc">
+    <b>目录</b>
+    <p class="lead"><a href="#s0">总览</a><span>—— 一句话定位 + 三张图，先读这个</span></p>
+    <ol>
+      <li><a href="#s1">定位：我们在做什么产品</a></li>
+      <li><a href="#s2">判定：进内核还是做扩展</a></li>
+      <li><a href="#s3">内核能力清单</a></li>
+      <li><a href="#s4">三类扩展</a></li>
+      <li><a href="#s5">扩展契约 · 五条硬约束</a></li>
+      <li><a href="#s6">manifest：扩展的自我描述</a></li>
+      <li><a href="#s7">安装一个扩展</a></li>
+      <li><a href="#s8">事件机制</a></li>
+      <li><a href="#s9">存储：多 provider 并存</a></li>
+      <li><a href="#s10">身份：多 auth 接入</a></li>
+      <li><a href="#s11">内容：翻译组</a></li>
+      <li><a href="#s12">版本与兼容</a></li>
+      <li><a href="#s13">分发与部署</a></li>
+      <li><a href="#s14">两条不变量</a></li>
+      <li><a href="#s15">明确不做</a></li>
+      <li><a href="#s16">今天差什么 · 待建顺序</a></li>
+      <li><a href="#s17">已拍板的决策</a></li>
+      <li><a href="#s18">扩展者画像：自己人 · 外包 · Agent</a></li>
+      <li><a href="#s19">开箱即用</a></li>
+      <li><a href="#s20">云服务路径</a></li>
+      <li><a href="#s21">参照：Saleor Apps 与我们的差异</a></li>
+      <li><a href="#s22">前端 SDK：架构组的主要接触面</a></li>
+      <li><a href="#s23">防偏移：判据总表</a></li>
+    </ol>
+  </nav>
+</header>
+
+<!-- ══════════════ 0 ══════════════ --><section id="s0">
+<h2><span class="n">00</span>总览</h2>
+
+<p><strong>这套系统要卖的是扩展机制本身，不是内置了多少功能。</strong></p>
+
+<div class="note i">
+  <span class="lbl">这份文档解决什么</span>
+  <p><code>ARCHITECTURE.md</code> 回答的是「我们的系统长什么样」。这份回答的是
+  <b>「我们在做什么产品」</b>——它比前者靠前一层，是后面所有取舍的判据。</p>
+  <p>两份文档的分层图刻意不重复：这里只画<b>扩展怎么接进来</b>，
+  L0/L1/L2 的内部构造仍以 <code>ARCHITECTURE.md</code> 为准。</p>
+</div>
+
+<div class="note w">
+  <span class="lbl">阅读约定 · 三类内容，不要混着读</span>
+  <table style="margin:8px 0 0">
+  <thead><tr><th>类型</th><th>怎么识别</th><th>约束力</th></tr></thead>
+  <tbody>
+  <tr><td><b>目标与判据</b></td><td>§01 产品目标 · §14 不变量 · §15 明确不做 · §16 阶段 · §23 判据表</td>
+  <td><b>已定</b>，实现要对着它验收</td></tr>
+  <tr><td><b>现状事实</b></td><td>带具体文件名、表名、字段名、数字的陈述</td>
+  <td>写作时从代码读出来的<b>快照</b>，会漂移，以代码为准</td></tr>
+  <tr><td><b>方案示意</b></td><td>接口签名、流程步骤、表结构示例、参考做法</td>
+  <td><b>仅供参考，不是决策</b>。实现时按实际情况定，不要把它当规格照抄</td></tr>
+  </tbody>
+  </table>
+  <p style="margin-top:10px">这份文档回答的是<b>「要做什么、目标是什么」</b>，不是「怎么做」。
+  凡是能被更好的实现方案替代的内容，都属于第三类。</p>
+</div>
+
+<div class="note g">
+  <span class="lbl">三句话</span>
+  <p><b>一、</b>默认不内置，可以扩展。判定一个能力进内核还是做扩展，只看两条：
+  <b>是不是所有产品都要</b>、<b>模型是不是统一</b>。</p>
+  <p><b>二、</b>扩展是 <b>Docker 独立服务</b>，不碰基座的库，只经 SDK / HTTP 访问平台能力，
+  带 manifest 自我描述，启动时自己注册。</p>
+  <p><b>三、</b>我们自己的能力<b>也必须走扩展机制实现</b>——否则验证不了产品形态，
+  而产品形态才是要卖的东西。</p>
+</div>
+
+<h3>图 1 · 基座与三类扩展</h3>
+
+<div class="arch">
+  <div class="lane">
+    <div class="lab">L0 接入<i>零业务逻辑</i></div>
+    <div class="bd">
+      <div class="node hi"><b>optimus-next</b><em>C 端入口 · 按服务目录分流 · zone 路由</em></div>
+      <span class="sep">·</span>
+      <div class="node hi"><b>optimus-ui</b><em>后台壳 · embed 宿主 · 动态菜单</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">L1 内核<i>optimus-api<br>所有产品都要<br>且模型统一</i></div>
+    <div class="bd">
+      <div class="node hi"><b>服务目录</b><em>扩展注册的落点</em></div>
+      <div class="node gap"><b>扩展注册 · manifest</b><em>待建</em></div>
+      <div class="node gap"><b>事件总线</b><em>待建</em></div>
+      <div class="node hi"><b>admin 身份 / 角色 / CASL</b><em>已建成</em></div>
+      <div class="node gap"><b>C 端身份映射层</b><em>映射已有 · provider 待建</em></div>
+      <div class="node gap"><b>存储接口 · 多 provider</b><em>接口已有 · 并存待建</em></div>
+      <div class="node gap"><b>通知：触发 + 模板</b><em>真空</em></div>
+      <div class="node hi"><b>内容 article / version</b><em>已建成</em></div>
+      <div class="node gap"><b>page / block · 多语言</b><em>待建</em></div>
+      <div class="node hi"><b>service token · grants</b><em>已建成</em></div>
+      <div class="node hi"><b>i18n · form · oss · short-link</b><em>已建成</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">① provider 扩展<i>填空</i></div>
+    <div class="bd">
+      <div class="node"><b>存储</b><em>S3 · COS · R2 · 七牛</em></div>
+      <div class="node"><b>auth</b><em>Supabase · Google · GitHub · Apple · 微信</em></div>
+      <div class="node"><b>通知渠道</b><em>SMTP · SendGrid · 短信</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">② 能力扩展<i>装应用<br>Docker 独立服务</i></div>
+    <div class="bd">
+      <div class="node"><b>支付</b><em>Paddle · Stripe</em></div>
+      <div class="node"><b>预约</b><em>由 business/appointment 改造而来</em></div>
+      <div class="node"><b>邀请推广</b></div>
+      <div class="node"><b>morphicai-api</b><em>第一个跨仓扩展</em></div>
+      <div class="node"><b>partner-service</b><em>现有，待改造成合规样板</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">③ 界面扩展<i>插槽</i></div>
+    <div class="bd">
+      <div class="node hi"><b>动态菜单</b><em>已建成</em></div>
+      <div class="node gap"><b>配置项注册</b><em>待建</em></div>
+      <div class="node gap"><b>页面插槽</b><em>待建</em></div>
+    </div>
+  </div>
+</div>
+
+<p><span class="tick">■</span> 绿底 = 已建成 &nbsp;·&nbsp;
+<span class="cross">▨</span> 红色虚线 = 待建 &nbsp;·&nbsp; 白底 = 由扩展作者提供</p>
+
+</section>
+
+<!-- ══════════════ 1 ══════════════ --><section id="s1">
+<h2><span class="n">01</span>定位：我们在做什么产品</h2>
+
+<h3>起点是三个真实需求</h3>
+
+<table>
+<thead><tr><th>需求</th><th>真实状态</th></tr></thead>
+<tbody>
+<tr><td>morphix 没有统一管理后台</td><td><code>morphicai-api</code> 的 <code>adminMiddleware.ts</code> 是<b>硬编码邮箱白名单</b>（两个地址）+ 两条 <code>/admin</code> 路由。缺的不是页面，是整个 L1</td></tr>
+<tr><td>记账小程序要接入</td><td>独立项目，在 CMS 仓外。时间点未定</td></tr>
+<tr><td>C 端要宣传站 / blog / 文档站</td><td>现有 <code>morphicai-web</code> 只是<b>功能站</b>（产品本体）</td></tr>
+</tbody>
+</table>
+
+<p>如果只看这三条，结论会是「把 CMS 改造成能装下这些东西」。<b>那是错的方向。</b></p>
+
+<h3>真正的定位</h3>
+
+<div class="note g">
+  <span class="lbl">一句话</span>
+  <p><b>服务于初创团队快速搭建自己的基础功能，作为 infra 存在，并且支持扩展。</b></p>
+  <p>关键在后半句的具体形态：<b>默认不内置，但可以后续扩展</b>——
+  支付、预约、邀请推广这些都不进内核。</p>
+</div>
+
+<h3>三个产品目标</h3>
+
+<table>
+<thead><tr><th>目标</th><th>含义</th><th>判据</th></tr></thead>
+<tbody>
+<tr><td><b>有约束的扩展</b></td><td>外包 / Agent / 自己人在<b>基座给定的边界内</b>扩展，
+不是各写各的</td><td>见 §18 —— 三类扩展者，三种约束手段</td></tr>
+<tr><td><b>开箱即用</b></td><td>拿到就能跑，不是拿到一份需要照着文档拼装的骨架</td>
+<td>见 §19 —— 从零到「后台能登录 + 装上第一个扩展」，不读文档、不编辑任何文件</td></tr>
+<tr><td><b>好用的前端 SDK</b></td><td>业务方写页面时消费平台能力的接触面。
+<b>我们就是整个公司的架构组</b>——SDK 是产出到达业务方的方式</td>
+<td>见 §22 —— 新页面接入平台能力 &lt; 10 分钟，只读类型提示不读文档</td></tr>
+<tr><td><b>后续做成云服务</b></td><td>从自托管走向托管服务</td>
+<td>见 §20 —— 第一形态是<b>托管单租户实例</b>，不是真多租户</td></tr>
+</tbody>
+</table>
+
+<p>四者是有顺序的：<b>约束</b>决定了扩展能不能被信任，<b>SDK</b> 决定了业务方愿不愿意用平台能力，
+<b>开箱即用</b>决定了有没有人愿意开始，<b>云服务</b>是前三者成立之后的商业化形态。
+任何一条走在前面都会返工。</p>
+
+<div class="note i">
+  <span class="lbl">两个面，两类用户</span>
+  <p><b>扩展机制</b>（manifest / Docker / 事件 / 权限）面向<b>装应用的人</b>——少数、低频。</p>
+  <p><b>前端 SDK</b> 面向<b>写页面的人</b>——多数、高频。</p>
+  <p>两者都做完整，「架构组」这个定位才成立。只做前者是平台工程，只做后者是工具库。</p>
+</div>
+
+<p>这句话的推论是决定性的：</p>
+
+<div class="dec">
+  <div class="q">产品是扩展机制本身，不是能力清单。</div>
+  <div class="a">竞争力在<b>扩展点的质量</b>，不在内置了多少功能。
+  内置得越多，越像一个「什么都做一点、什么都不够好」的单体；
+  扩展点越干净，别人越愿意把自己的业务放上来。</div>
+</div>
+
+<h3>因此：自己的能力也必须走扩展机制</h3>
+
+<div class="note w">
+  <span class="lbl">自用验证不了这个产品形态</span>
+  <p>自用只能证明「CMS 装得下我的业务」，证明不了「<b>别人能扩展</b>」。
+  要验证后者只有一条路——</p>
+  <p><b>我们自己的能力也必须走扩展机制实现。</b></p>
+  <ul>
+    <li>morphix 的 Paddle 支付：<b>不写进 CMS</b>，做成第一个能力扩展装上去</li>
+    <li><code>business/appointment</code>：⑧ 拆它的意义随之改变——不是清理历史包袱，
+        是<b>产出扩展样板</b></li>
+    <li><code>morphicai-api</code> 接入：第一个「外部团队装自己的应用」的完整演练</li>
+  </ul>
+</div>
+
+<p>这也回答了最初那个问题：<b>必须是基座扩展，不能是直接改造</b>。
+改造能把功能做出来，但验证不了产品形态，而产品形态才是要卖的东西。</p>
+
+<h3>开源的位置</h3>
+
+<p>开源是<b>自然结果</b>，不是将来的一次重构。它取决于现在的边界纪律：</p>
+
+<ul>
+<li>守住 <b>L0 零业务逻辑</b>（判据：下线任意扩展，L0 不改一行）</li>
+<li>守住 <b>内核不塞业务</b>——<code>optimus-api</code> 的 <code>system/</code> 与 <code>business/</code>
+    分界已经存在，不要模糊它</li>
+<li>开源前必须清的具体项：<code>adminMiddleware.ts</code> 里的两个硬编码个人邮箱</li>
+</ul>
+
+<p>守住这些，抽离几乎零成本；守不住，做多久都抽不出来。</p>
+
+</section>
+
+<!-- ══════════════ 2 ══════════════ --><section id="s2">
+<h2><span class="n">02</span>判定：进内核还是做扩展</h2>
+
+<div class="note w">
+  <span class="lbl">一条被废弃的标准</span>
+  <p>讨论早期用的判据是「<b>有没有第二个消费方</b>」——那是<b>自用定位</b>下的标准。
+  在 infra 定位下它部分失效：初创团队要什么是可预期的共性需求，不需要等消费方出现。</p>
+  <p>但直接换成「都建出来」会掉进另一个坑。真正的标准是下面这个。</p>
+</div>
+
+<h3>两条判据</h3>
+
+<table>
+<thead><tr><th>问题</th><th>结论</th></tr></thead>
+<tbody>
+<tr><td>所有产品都要，<b>且</b>模型统一？</td><td>进内核</td></tr>
+<tr><td>只有部分产品要，或模型因业务而异？</td><td>做扩展</td></tr>
+<tr><td>是「同一能力的不同实现」？</td><td><b>接口</b>进内核，<b>实现</b>做扩展</td></tr>
+</tbody>
+</table>
+
+<h3>逐项落定</h3>
+
+<table>
+<thead><tr><th>能力</th><th>归属</th><th>理由</th></tr></thead>
+<tbody>
+<tr><td>admin 身份 / 角色 / 权限</td><td><b>内核</b> <span class="s s-now">已建成</span></td><td>装什么扩展都要有人登录后台</td></tr>
+<tr><td>C 端身份</td><td><b>映射层</b>进内核（薄）<br>各 auth 做 provider</td><td>身份源必然多样（Supabase / 社交 / 自有），映射逻辑统一</td></tr>
+<tr><td>存储</td><td><b>接口</b>进内核<br>各云做 provider</td><td>所有产品都要存文件，但存哪儿因成本 / 地域 / 合规而异</td></tr>
+<tr><td>通知</td><td><b>触发 + 模板</b>进内核<br>渠道做 provider</td><td>所有扩展都要发东西；发送通道是实现差异</td></tr>
+<tr><td>内容（blog / 宣传站）</td><td><b>内核</b></td><td>任何产品都要官网和内容位</td></tr>
+<tr><td>服务目录 / 信任 / 事件</td><td><b>内核</b></td><td>扩展机制本身的载体</td></tr>
+<tr><td>支付</td><td><b>扩展</b></td><td><b>三产品三模型</b>：Paddle 订阅 / 电商订单 / 不收费。没有共同抽象</td></tr>
+<tr><td>预约</td><td><b>扩展</b></td><td>只有原有业务要，agent 平台和记账都不需要</td></tr>
+<tr><td>邀请推广</td><td><b>扩展</b></td><td>同上</td></tr>
+<tr><td>文档站</td><td><span class="s s-no">不做</span></td><td>留 git + Fumadocs/Nextra 挂 zone，见 §15</td></tr>
+</tbody>
+</table>
+
+<div class="note d">
+  <span class="lbl">支付为什么不能进内核</span>
+  <p>不是「暂时不做」，是<b>三个场景没有共同抽象</b>：</p>
+  <ul>
+    <li>morphicai-api：Paddle MoR + 订阅制 + 用量计费 + 退款（<b>已在真实跑</b>：
+        <code>services/payment/paddleProvider.ts</code> · <code>subscriptionService</code> ·
+        <code>billingService</code> · <code>middleware/billingGate.ts</code>）</li>
+    <li>CMS <code>business/order</code>：电商订单 + 支付回调状态机（<b>只有 mock</b>：
+        <code>mock-payment.service.ts</code>）</li>
+    <li>记账：大概率不收费</li>
+  </ul>
+  <p>现在做通用支付层，等于凭空造一个谁都不完全合用的东西。</p>
+</div>
+
+</section>
+
+<!-- ══════════════ 3 ══════════════ --><section id="s3">
+<h2><span class="n">03</span>内核能力清单</h2>
+
+<table>
+<thead><tr><th>能力</th><th>状态</th><th>说明 / 证据</th></tr></thead>
+<tbody>
+<tr><td>服务目录</td><td><span class="s s-now">已建成</span></td><td><code>op_sys_service_registry</code>，驱动 L0 的全部动态行为</td></tr>
+<tr><td>扩展注册 · manifest</td><td><span class="s s-bug">待建</span></td><td>见 §6，本轮新浮现的必需品</td></tr>
+<tr><td>事件总线</td><td><span class="s s-bug">待建</span></td><td>见 §8</td></tr>
+<tr><td>admin 身份 / 角色 / CASL</td><td><span class="s s-now">已建成</span></td><td><code>system/{user,role,perm,auth}</code></td></tr>
+<tr><td>service token · grants</td><td><span class="s s-now">已建成</span></td><td>HS256 短期 JWT，扩展持派生密钥</td></tr>
+<tr><td>C 端身份映射层</td><td><span class="s s-plan">半成品</span></td><td><code>findOrCreateByExternalAccount</code> 已写好，<b>缺 provider 验证层</b>，见 §10</td></tr>
+<tr><td>存储接口</td><td><span class="s s-plan">半成品</span></td><td>三 provider 已有，<b>但全局单实例</b>，见 §9</td></tr>
+<tr><td>通知：触发 + 模板</td><td><span class="s s-bug">真空</span></td><td>只有 <code>shared/utils/nodemailer.ts</code> 一个裸函数</td></tr>
+<tr><td>内容：article / category / version</td><td><span class="s s-now">已建成</span></td><td>草稿-发布-归档 · 定时发布 · 版本 · SEO 字段 · 软删 · 操作日志 · public 读接口</td></tr>
+<tr><td>内容：page / block</td><td><span class="s s-bug">待建</span></td><td>宣传站需要结构化区块，文章流撑不起来</td></tr>
+<tr><td>内容：多语言</td><td><span class="s s-bug">待建</span></td><td>见 §11，<b>唯一有时间窗的一项</b></td></tr>
+<tr><td>i18n（UI 文案）</td><td><span class="s s-now">已建成</span></td><td><code>op_sys_i18n_entry</code>，注意它<b>不是</b>内容多语言</td></tr>
+<tr><td>form（schema 驱动表单）</td><td><span class="s s-now">已建成</span></td><td>宣传站留资直接用，不用另做</td></tr>
+<tr><td>oss · short-link · dictionary · 操作日志</td><td><span class="s s-now">已建成</span></td><td></td></tr>
+</tbody>
+</table>
+
+</section>
+
+<!-- ══════════════ 4 ══════════════ --><section id="s4">
+<h2><span class="n">04</span>三类扩展</h2>
+
+<p>混在一起谈会做出四不像——三类的<b>机制完全不同</b>。</p>
+
+<div class="cards">
+  <div class="card">
+    <h4><span class="ico" style="background:var(--accent-bg);color:var(--accent)">①</span>Provider 扩展</h4>
+    <ul>
+      <li><b>性质</b>：填空</li>
+      <li><b>例子</b>：存储加 S3、auth 加 Google、通知加短信</li>
+      <li><b>扩展者交付</b>：一个实现类 + 配置</li>
+      <li><b>基座提供</b>：接口定义 · 注册表 · 按 scope 选实例</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h4><span class="ico" style="background:var(--info-bg);color:var(--info)">②</span>能力扩展</h4>
+    <ul>
+      <li><b>性质</b>：装应用</li>
+      <li><b>例子</b>：支付、预约、邀请推广、morphicai-api</li>
+      <li><b>扩展者交付</b>：Docker 镜像 + compose 片段 + caddy 片段 + manifest</li>
+      <li><b>基座提供</b>：服务目录 · embed · 权限 · introspect · SDK · 事件</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h4><span class="ico" style="background:var(--warn-bg);color:var(--warn)">③</span>界面扩展</h4>
+    <ul>
+      <li><b>性质</b>：插槽</li>
+      <li><b>例子</b>：加菜单、加设置页、在已有页面插一块</li>
+      <li><b>扩展者交付</b>：页面 + 配置 schema</li>
+      <li><b>基座提供</b>：动态菜单 <span class="tick">✓</span> · 配置界面机制 <span class="cross">✗</span></li>
+    </ul>
+  </div>
+</div>
+
+</section>
+
+<!-- ══════════════ 5 ══════════════ --><section id="s5">
+<h2><span class="n">05</span>扩展契约 · 五条硬约束</h2>
+
+<div class="layers">
+  <div class="layer">
+    <div class="tag">01</div>
+    <div class="body">
+      <div class="t">不直接读写基座库</div>
+      <div class="d">唯一通道是 <code>@optimus/platform-client</code> / HTTP API。
+      扩展的数据<b>自己带</b>——自带 db，或向基座申请一个独立 database（见 §13）。</div>
+    </div>
+  </div>
+  <div class="layer">
+    <div class="tag">02</div>
+    <div class="body">
+      <div class="t">Docker 独立服务分发</div>
+      <div class="d">镜像（GHCR）+ compose 片段 + caddy 片段。不是 npm 包，不是源码嵌入。</div>
+    </div>
+  </div>
+  <div class="layer">
+    <div class="tag">03</div>
+    <div class="body">
+      <div class="t">带 manifest 自我描述</div>
+      <div class="d">路由 / 权限 / 菜单 / 事件订阅 / 配置项 / 基座版本要求，单一来源。见 §6。</div>
+    </div>
+  </div>
+  <div class="layer">
+    <div class="tag">04</div>
+    <div class="body">
+      <div class="t">注册由机制完成，不靠手工</div>
+      <div class="d">服务目录记录与权限码不手工录入。
+      <b>获取方向（平台拉取 / 扩展上报）属实现选择</b>，本文档不裁定。</div>
+    </div>
+  </div>
+  <div class="layer">
+    <div class="tag">05</div>
+    <div class="body">
+      <div class="t">持派生密钥，不持平台主密钥</div>
+      <div class="d"><code>SERVICE_TOKEN_SECRET</code> 主密钥只有平台持有；
+      每个扩展拿自己的派生密钥。生成方式见 <code>docs/THIRD_PARTY_ONBOARDING.md</code> §三。</div>
+    </div>
+  </div>
+</div>
+
+<div class="note d">
+  <span class="lbl">现有样板违反第 1 条</span>
+  <p><code>docker-compose.prod.yml</code> 里 <code>partner-service</code> 与 <code>optimus-core</code>
+  <b>共用同一个 MySQL、同一个 <code>DATABASE_NAME</code></b>，直接连库读写。</p>
+  <p>它是<b>唯一有真实业务的扩展样板</b>。样板违规，后面每个照抄它的扩展都会违规。</p>
+  <p>这也让 <code>ROADMAP.md</code> 里那条技术债变了性质：「<b>SDK 消费方仍是 0 个</b>」
+  在自用定位下是技术债，在 infra 定位下 <code>platform-client</code>
+  是<b>扩展访问基座的唯一合法通道</b>——0 消费方意味着这条唯一通道<b>从未被真实走通过</b>。</p>
+</div>
+
+<h3>「不写库」的真实代价</h3>
+
+<p>好处是数据边界清晰、扩展可独立部署和迁移。代价也要认，不能假装它不存在：</p>
+
+<ul>
+<li>跨扩展的数据组合只能 HTTP 拼。「邀请推广」要统计每个用户带来多少订单——
+用户在基座、订单在支付扩展，<b>没法一条 SQL join</b></li>
+<li>报表、对账、全局搜索会明显变难</li>
+<li>扩展多了之后，一次页面渲染可能扇出好几个内部调用</li>
+</ul>
+
+<p>这是微服务的经典代价，在本定位下<b>值得付</b>（要卖的就是边界）。
+将来大概率需要一个「数据聚合 / 只读视图」机制——现在不做，但知道它在前面等着。</p>
+
+</section>
+
+<!-- ══════════════ 6 ══════════════ --><section id="s6">
+<h2><span class="n">06</span>manifest：扩展的自我描述</h2>
+
+<p>Docker 分发下，扩展的自我描述必须有<b>单一来源</b>。现在这些信息散在三处，全靠手工：
+服务目录记录（手工录）+ <code>permissions.registry.json</code>（手工加）+ <code>Caddyfile</code>（手工写）。</p>
+
+<div class="note w">
+  <span class="lbl">这是关键分界</span>
+  <p>没有 manifest，「安装」就永远是手工拼装。
+  它是从<b>「我们自己拆服务」</b>到<b>「别人装扩展」</b>的分界线。</p>
+</div>
+
+<h3>要声明什么</h3>
+
+<table>
+<thead><tr><th>分组</th><th>字段</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td rowspan="3">身份</td><td><code>serviceKey</code></td><td>服务目录主键，也是权限命名空间</td></tr>
+<tr><td><code>version</code></td><td>扩展自己的版本</td></tr>
+<tr><td><code>requiredCore</code></td><td>要求的基座契约版本区间，见 §12</td></tr>
+<tr><td rowspan="2">路由</td><td><code>apiPathPrefixes</code></td><td>C 端流量分流依据</td></tr>
+<tr><td><code>embedUrl</code></td><td>后台 iframe 挂载地址</td></tr>
+<tr><td rowspan="2">权限</td><td>注册的 <code>permCode</code></td><td>自己命名空间下的三段码</td></tr>
+<tr><td>需要的 <code>grants</code></td><td>如 <code>user-profile:read-basic</code></td></tr>
+<tr><td>界面</td><td><code>menuTitle</code> · <code>menuIcon</code> · <code>sortOrder</code> · <code>permCode</code></td><td>动态菜单渲染</td></tr>
+<tr><td>事件</td><td>订阅的事件名 + 投递 endpoint</td><td>见 §8</td></tr>
+<tr><td>配置</td><td>需要管理员填什么（schema）</td><td>渲染成后台配置页</td></tr>
+<tr><td>资源</td><td><code>needsDatabase</code></td><td>要不要基座给开一个独立 database，见 §13</td></tr>
+</tbody>
+</table>
+
+<div class="note i">
+  <span class="lbl">怎么定这个格式</span>
+  <p><b>不要凭空设计。</b>先改造 <code>partner-service</code>——它是唯一有真实业务的扩展，
+  用它把 manifest 格式、SDK 通道、事件契约三样东西<b>一次性压出来</b>。</p>
+  <p>反过来先设计 manifest 再找用例，就会重演 ROADMAP 里那三次「建完没消费方」。</p>
+</div>
+
+</section>
+
+<!-- ══════════════ 7 ══════════════ --><section id="s7">
+<h2><span class="n">07</span>安装一个扩展</h2>
+
+<p>这是要卖的<b>核心体验</b>，值得先写出来检验。
+下面是<b>体验的形状</b>，不是接口规格——每一步具体怎么实现由实现时定。</p>
+
+<div class="pipe">
+  <div><div class="t">① 取得</div><div class="d">扩展的部署片段 + 镜像地址</div></div>
+  <div><div class="t">② 起服务</div><div class="d">一条命令，不改基座文件</div></div>
+  <div class="no"><div class="t">③ 注册</div><div class="d">manifest 被解析并落地：服务目录 + permCode + 菜单 + 事件订阅 + 配置项</div></div>
+  <div><div class="t">④ 配置</div><div class="d">管理员在后台填该扩展需要的配置</div></div>
+  <div><div class="t">⑤ 出现</div><div class="d">后台菜单出现该扩展，点进去是它的 embed 页</div></div>
+  <div><div class="t">⑥ 联动</div><div class="d">平台事件发生 → 扩展收到 → 处理</div></div>
+</div>
+
+<p>第 ③ 步是三条决定（不写库 / Docker 分发 / 版本声明）共同引出的必需品。
+<b>目标是「装扩展不需要人工拼装」</b>；获取方向、时机、协议形态都属实现选择。</p>
+
+<div class="note d">
+  <span class="lbl">现在装一个扩展要改基座几处</span>
+  <table style="margin:8px 0 0">
+  <thead><tr><th>#</th><th>改动</th><th>性质</th></tr></thead>
+  <tbody>
+  <tr><td>1</td><td><code>docker-compose.prod.yml</code> 加 service 块</td><td>改基座代码</td></tr>
+  <tr><td>2</td><td>同文件 caddy <code>ports</code> 加端口</td><td>改基座代码</td></tr>
+  <tr><td>3</td><td><code>Caddyfile</code> 加站点块</td><td>改基座代码</td></tr>
+  <tr><td>4</td><td>服务目录登记一条</td><td><span class="tick">✓</span> 数据，正确方式</td></tr>
+  <tr><td>5</td><td>派生密钥环境变量</td><td>改基座编排</td></tr>
+  </tbody>
+  </table>
+  <p style="margin-top:10px">只有第 4 条是动态的。<b>服务目录的动态性止步于 compose 文件</b>——
+  运行时是动态的，部署时是硬编码的。自用单仓时不咬人；
+  一旦要「别人装扩展」，这就是产品不成立。</p>
+</div>
+
+</section>
+
+<!-- ══════════════ 8 ══════════════ --><section id="s8">
+<h2><span class="n">08</span>事件机制</h2>
+
+<p><b>走现有微服务（HTTP + service token + 服务目录），不引入 MQ / Redis。</b></p>
+
+<div class="pipe">
+  <div class="ok"><div class="t">① 事件发生</div><div class="d">用户注册 / 文件上传 / 角色变更</div></div>
+  <div class="ok"><div class="t">② 持久化</div><div class="d">先落地，<b>不在主流程里同步投递</b></div></div>
+  <div class="ok"><div class="t">③ 查订阅</div><div class="d">按事件名找到订阅的扩展</div></div>
+  <div class="ok"><div class="t">④ 异步投递</div><div class="d">带服务身份，扩展可验证来源</div></div>
+  <div class="ok"><div class="t">⑤ 失败重试</div><div class="d">不为此引入新中间件</div></div>
+</div>
+
+<h3>为什么事件机制最要命</h3>
+
+<p>支付扩展要在「订单创建」时介入，邀请推广要在「用户注册」时介入，通知要被任意事件触发。
+<b>没有事件总线，扩展之间只能硬编码互相调用</b>——每个扩展都要知道别的扩展存在，
+扩展生态根本起不来。</p>
+
+<p><code>partner-service</code> 用了 <code>@nestjs/event-emitter</code>，但那是<b>进程内</b>的。跨服务的事件机制是空白。</p>
+
+<h3>边界：现在就写死，不要后来再讨论</h3>
+
+<div class="note d">
+  <span class="lbl">事件是通知，不是事务</span>
+  <p><b>不保证顺序 · 可能重投 · 可能丢。</b></p>
+  <p>任何需要强一致的场景<b>不能用事件</b>——支付对账、库存扣减这类必须走同步 API。</p>
+  <p>扩展侧必须做幂等，这是契约的一部分，不是建议。</p>
+</div>
+
+<table>
+<thead><tr><th>约束</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td>投递方式</td><td><b>必须异步</b>——基座先落库再投递，一个慢扩展不得拖垮主流程</td></tr>
+<tr><td>重试</td><td>队列落 MySQL，不引入 Redis / MQ</td></tr>
+<tr><td>范围</td><td>先<b>只做平台核心事件</b>：用户注册 / 登录 / 文件上传 / 角色变更</td></tr>
+<tr><td>扩展间互发</td><td><span class="s s-no">暂不做</span>——等第二个扩展出现再说</td></tr>
+</tbody>
+</table>
+
+</section>
+
+<!-- ══════════════ 9 ══════════════ --><section id="s9">
+<h2><span class="n">09</span>存储：多 provider 并存</h2>
+
+<h3>「多种接入方式」有两个含义，难度差一个数量级</h3>
+
+<div class="two">
+  <div>
+    <h4>含义一 · 加 provider</h4>
+    <p style="font-size:13.5px;color:var(--ink-2);margin:0">S3 / COS / R2 / 七牛。<b>填空题</b>——
+    <code>IStorageService</code> 接口 + <code>StorageFactory</code> + 三个实现
+    （aliyun / minio / memory）样板都在，加一个是照抄。低风险。</p>
+  </div>
+  <div>
+    <h4>含义二 · 多 provider <b>并存</b></h4>
+    <p style="font-size:13.5px;color:var(--ink-2);margin:0"><b>当前架构不支持。</b>
+    <code>StorageConfigService</code> 持有的是<b>单个</b> <code>storageService</code> 实例，
+    由 <code>StorageFactory.create()</code> 从全局 <code>STORAGE_PROVIDER</code>
+    环境变量决定。整个进程一个存储后端。</p>
+  </div>
+</div>
+
+<div class="note g">
+  <span class="lbl">好消息：不需要数据迁移</span>
+  <p><code>op_sys_oss</code> 表<b>已经有 <code>storageProvider</code> 字段</b>
+  （以及 <code>fileKey</code> / <code>cdnUrl</code>）——历史文件能追溯到自己存在哪个 provider。
+  多 provider 并存的最大成本项已经不存在了。</p>
+</div>
+
+<h3>业务上为什么必须要</h3>
+
+<table>
+<thead><tr><th>理由</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td><b>账要分清</b></td><td>morphix 的用户文件和 CMS 官网的媒体混在一个 bucket，成本分摊只能靠猜</td></tr>
+<tr><td><b>能带走</b></td><td>哪天某个业务要独立部署 / 独立卖，它的文件得能整体迁移，而不是从混合 bucket 里捞。<b>这和「将来抽离开源」是同一件事</b></td></tr>
+<tr><td><b>地域与合规</b></td><td>国内业务放 OSS，面向海外的放 S3 / R2——由产品覆盖范围决定，不是技术偏好</td></tr>
+<tr><td><b>不被单点绑架</b></td><td>某 provider 涨价或故障，能按业务逐个迁，而不是全站停摆</td></tr>
+</tbody>
+</table>
+
+<h3>方向：存储配置按调用方解析，而非全局单选</h3>
+
+<p>目标是<b>「谁在存、存到哪」由配置决定，不由进程级环境变量决定</b>。
+调用方身份从已有的服务身份体系推导，不新建概念。</p>
+
+<div class="note w">
+  <span class="lbl">要一起定的一件事：上传路径</span>
+  <p>如果所有扩展的文件上传都经基座中转，<b>基座会先在流量上被压垮，而不是在功能上</b>。
+  直传能力应当与多 provider 一起考虑。</p>
+</div>
+
+</section>
+
+<!-- ══════════════ 10 ══════════════ --><section id="s10">
+<h2><span class="n">10</span>身份：多 auth 接入</h2>
+
+<h3>现状：映射层已经写好了</h3>
+
+<p><code>business/client-user/client-user.service.ts</code> 里已有一层
+<b>provider 无关的身份映射</b>：</p>
+
+<pre><code>findOrCreateByExternalAccount(platform, externalUserId, externalData)
+bindExternalAccount(...)     // 含重复绑定 + 已被他人绑定的冲突检测
+unbindExternalAccount(...)</code></pre>
+
+<p>配套的 <code>op_biz_client_user_external_account</code> 表有
+<code>platform</code> / <code>externalUserId</code> / <code>externalAvatar</code> / <code>extraData</code>。
+注释说是为某个具体场景写的，但<b>抽象是通用的</b>。</p>
+
+<div class="note d">
+  <span class="lbl">安全：provider 就位前不要接路由</span>
+  <p><code>findOrCreateByExternalAccount</code> 现在是<b>裸的</b>——没有验证环节。
+  谁调它，传任意 <code>platform + externalUserId</code> 就能创建 / 登入用户。</p>
+  <p>把它接上路由而 provider 还没做，<b>就是任意登录漏洞</b>。</p>
+</div>
+
+<h3>缺的是 provider 适配层</h3>
+
+<p>需要补的是<b>「验证这个外部凭据是真的」</b>那一层——验证通过后才调已有的映射层。
+接口形态实现时定。主流 auth 方案按<b>业务含义</b>分三类：</p>
+
+<table>
+<thead><tr><th>类型</th><th>代表</th><th>业务含义</th><th>谁需要</th></tr></thead>
+<tbody>
+<tr><td>托管身份平台</td><td>Supabase · Auth0 · Clerk · Logto · Keycloak</td><td>用户数据不在你手里，省事但受制于人</td><td><b>morphix 已在用 Supabase</b></td></tr>
+<tr><td>社交登录</td><td>Google · GitHub · Apple · 微信</td><td>降低注册门槛</td><td>morphix 面向开发者 → <b>Google + GitHub 是刚需</b></td></tr>
+<tr><td>自有账密 / 手机号</td><td>—</td><td>完全掌握用户，但要自己扛安全</td><td>CMS 官网、记账</td></tr>
+</tbody>
+</table>
+
+<h3>薄方案（已定）</h3>
+
+<div class="two">
+  <div>
+    <h4><span class="tick">✓</span> 薄 · 采用</h4>
+    <ul style="font-size:13.2px;color:var(--ink-2);margin:0;padding-left:17px">
+      <li>CMS 只做<b>身份映射 + 用户目录</b>，不接管认证会话</li>
+      <li>morphix 继续用 Supabase 登录，登录后拿 Supabase token 换 CMS client token</li>
+      <li><b>无数据迁移</b>，morphicai-api 只加一次 token 交换</li>
+    </ul>
+  </div>
+  <div>
+    <h4><span class="cross">✗</span> 厚 · 不采用</h4>
+    <ul style="font-size:13.2px;color:var(--ink-2);margin:0;padding-left:17px">
+      <li>CMS 接管完整认证流程，Supabase 降级为一个 provider</li>
+      <li>要改 morphicai-api 整条认证链路</li>
+      <li>会把各产品的登录特化逻辑<b>吸进基座</b>——那就又变成业务了</li>
+    </ul>
+  </div>
+</div>
+
+<p>薄方案下 CMS 得到的是「<b>认识这个用户</b>」——足够支撑通知（知道发给谁）、内容作者、审计、
+跨应用身份打通。这就是 C 端用户作为基座能力的实际价值，不需要接管认证。</p>
+
+<div class="note i">
+  <span class="lbl">附带结论：client-user 该提到 system/</span>
+  <p>它现在在 <code>business/</code> 下，意味着<b>没被当基座设计过</b>。
+  但「多接入方式」本身就是第二个消费方（Supabase + CMS 自有账密 + 将来记账，
+  三个身份源共用一层映射），满足内核判据。<b>前提是走薄方案</b>。</p>
+</div>
+
+<div class="note w">
+  <span class="lbl">不做统一账号中心</span>
+  <p>各产品<b>独立账号</b>。三个产品的用户重叠度接近于零
+  （开发者 SaaS / 个人记账工具 / 官网访客），为不存在的重叠面做账号打通，
+  又是「为不存在的场景建能力」。等产品矩阵真有交叉销售时再谈。</p>
+</div>
+
+</section>
+
+<!-- ══════════════ 11 ══════════════ --><section id="s11">
+<h2><span class="n">11</span>内容：翻译组</h2>
+
+<h3>问题</h3>
+
+<p><code>article</code> / <code>article_version</code> / <code>document</code> <b>都没有 lang 维度</b>。
+<code>op_sys_i18n_entry</code> 管的是 UI 文案，<b>不是内容本体</b>。
+morphix 面向开发者，宣传站和 blog 要中英双语。</p>
+
+<h3>方案：翻译组（已定）</h3>
+
+<p>每种语言是<b>一行独立记录</b>，用 <code>translation_group_id</code> 串成一组。</p>
+
+<table>
+<thead><tr><th>id</th><th>lang</th><th>slug</th><th>translation_group_id</th><th>status</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>zh-CN</td><td><code>jiagou-sheji</code></td><td>100</td><td>published</td></tr>
+<tr><td>2</td><td>en-US</td><td><code>architecture</code></td><td>100</td><td>draft</td></tr>
+<tr><td>3</td><td>zh-CN</td><td><code>fabu-jilu</code></td><td>101</td><td>published <span class="s s-plan">仅中文</span></td></tr>
+</tbody>
+</table>
+
+<p>URL：<code>/zh/blog/jiagou-sheji</code> 与 <code>/en/blog/architecture</code>。</p>
+
+<div class="note i">
+  <span class="lbl">名字容易误导</span>
+  <p>叫「同 slug 多语言组」，但 <b>slug 不需要相同</b>——英文用英文词，SEO 才有效。
+  本质是「翻译组」。</p>
+</div>
+
+<h4>因为每种语言是完整独立的一行，天然获得</h4>
+
+<ul>
+<li><b>独立发布状态</b>——中文先上，英文翻译好了再发</li>
+<li><b>独立 slug</b>——各语言各自 SEO 友好</li>
+<li><b>独立版本历史</b>——直接复用现有 <code>op_sys_article_version</code>，不用改</li>
+<li><b>独立 SEO 字段</b>——已有的 <code>seoTitle</code> / <code>seoDescription</code> / <code>seoKeywords</code> 各语言各一份</li>
+<li><b>单语言内容</b>——中文专属文章不需要造一个空英文版</li>
+</ul>
+
+<h3>为什么不选翻译关系表</h3>
+
+<table>
+<thead><tr><th></th><th>翻译组 <span class="tick">✓</span></th><th>翻译关系表 <span class="cross">✗</span></th></tr></thead>
+<tbody>
+<tr><td>各语言独立发布</td><td>✓</td><td>✗ 除非译文表也加状态机</td></tr>
+<tr><td>各语言独立 slug</td><td>✓</td><td>要在译文表再加 slug</td></tr>
+<tr><td>各语言独立版本历史</td><td>✓ 复用现有版本表</td><td>✗ 要为译文另建一套</td></tr>
+<tr><td>单语言内容</td><td>✓ 天然</td><td>✗ 别扭</td></tr>
+<tr><td>语言间关系</td><td>对等</td><td>有主次，主语言删了译文成孤儿</td></tr>
+<tr><td>改动量</td><td>主表加两个字段</td><td>新建表 + 改所有读取逻辑</td></tr>
+</tbody>
+</table>
+
+<div class="note d">
+  <span class="lbl">这是唯一有时间窗的一项</span>
+  <p>现在 <code>article.slug</code> 是<b>单列 <code>unique: true</code></b>——两种语言不能用同一个 slug。
+  要改成 <code>(slug, lang)</code> 联合唯一，这是一次 migration。</p>
+  <p>三个因素让它越晚越贵：</p>
+  <ol>
+    <li>内容数据在长（现在自用阶段最少）</li>
+    <li><b><code>page</code> / <code>block</code> 还没建</b>——先建了不带 lang，将来两张表一起改</li>
+    <li>一旦扩展开始消费内容 API，返回结构就成了<b>对外契约</b>，加 lang 是 breaking</li>
+  </ol>
+</div>
+
+</section>
+
+<!-- ══════════════ 12 ══════════════ --><section id="s12">
+<h2><span class="n">12</span>版本与兼容</h2>
+
+<h3>coreApiVersion 是契约版本，不是代码版本</h3>
+
+<p>扩展依赖的不是基座的代码，是这几样<b>契约</b>：</p>
+
+<ul>
+<li>服务目录 / 注册接口</li>
+<li><code>introspect</code> 与 service token 格式</li>
+<li><code>platform-client</code> SDK 接口</li>
+<li>事件名与 payload 结构</li>
+<li>manifest schema 本身</li>
+</ul>
+
+<p>因此单独暴露一个 <code>coreApiVersion</code>，与仓库代码版本解耦。</p>
+
+<div class="note w">
+  <span class="lbl">前置缺口</span>
+  <p>基座现在<b>没有版本号</b>：根 <code>package.json</code> 是 <code>0.0.1</code>，各 package 也都是
+  <code>0.0.1</code>，从没动过。要做兼容性声明，得先有一个<b>会变的、有意义的</b>版本号。</p>
+</div>
+
+<h3>起点与规则</h3>
+
+<table>
+<thead><tr><th>项</th><th>决定</th></tr></thead>
+<tbody>
+<tr><td>起点</td><td><code>0.0.1</code></td></tr>
+<tr><td>0.x 阶段规则</td><td><b>minor = breaking</b>，patch = 兼容</td></tr>
+<tr><td>1.0.0 之后</td><td>major = breaking，minor = 新增且兼容，patch = 修复</td></tr>
+<tr><td>breaking 判据</td><td><b>删接口 / 改字段语义 / 改事件 payload 结构 = 破坏性</b></td></tr>
+<tr><td>何时升 1.0.0</td><td>契约被<b>第二个真实扩展</b>跑通之后（即 morphicai-api 接入完成）</td></tr>
+</tbody>
+</table>
+
+<div class="note w">
+  <span class="lbl">已知的一个坑</span>
+  <p>semver 对 <code>0.0.x</code> 这一档的处理比其他档位严格，
+  按常规写法声明依赖会导致基座发一个 patch 就判定所有扩展不兼容。</p>
+  <p><b>目标是「版本声明真的能拦住不兼容组合，而不是变成装饰」。</b>
+  用什么区间写法、校验器如何实现，落地时定。</p>
+</div>
+
+</section>
+
+<!-- ══════════════ 13 ══════════════ --><section id="s13">
+<h2><span class="n">13</span>分发与部署</h2>
+
+<h3>基座与扩展各自发什么</h3>
+
+<table>
+<thead><tr><th></th><th>基座</th><th>扩展</th></tr></thead>
+<tbody>
+<tr><td>产物</td><td><code>docker-compose.base.yml</code> + 镜像</td><td>镜像 + compose 片段 + caddy 片段 + manifest</td></tr>
+<tr><td>registry</td><td colspan="2"><b>GHCR</b>（代码已在 <code>github.com/Morphicai</code>：免费、跟 repo 权限绑定、公私有都支持）<br>不自建 registry</td></tr>
+<tr><td>启动</td><td colspan="2"><code>docker compose -f base.yml -f ext-a.yml -f ext-b.yml up</code></td></tr>
+</tbody>
+</table>
+
+<h3>要做的两处机制改动</h3>
+
+<div class="layers">
+  <div class="layer">
+    <div class="tag">A</div>
+    <div class="body">
+      <div class="t">Caddyfile 加一行 import</div>
+      <div class="d"><code>import /etc/caddy/conf.d/*.caddy</code>——扩展投放自己的片段，
+      基座 Caddyfile 不再增长。配合通配符证书 <code>*.admin.example.com</code>，新增扩展零证书成本。
+      <b>收益最大的一处改动。</b></div>
+    </div>
+  </div>
+  <div class="layer">
+    <div class="tag">B</div>
+    <div class="body">
+      <div class="t">compose 拆 base</div>
+      <div class="d">基座只发 <code>docker-compose.base.yml</code>（infra + core + caddy）。
+      compose 原生的多文件叠加，零成本。</div>
+    </div>
+  </div>
+</div>
+
+<h3>扩展的数据存储：两条路并存</h3>
+
+<table>
+<thead><tr><th>方式</th><th>怎么用</th><th>适合</th></tr></thead>
+<tbody>
+<tr><td><b>自带</b></td><td>扩展在自己的 compose 片段里带自己的 db 容器</td><td>数据量大、要独立备份 / 迁移的扩展</td></tr>
+<tr><td><b>基座提供默认库</b></td><td>扩展在 manifest 里声明需要，安装时由基座准备一个<b>只属于它的库</b>——
+隔离边界是「该扩展的凭据碰不到基座库」。具体形态实现时定</td><td>小扩展开箱即用</td></tr>
+</tbody>
+</table>
+
+<div class="note i">
+  <span class="lbl">这和「不写基座库」不冲突</span>
+  <p>扩展有<b>自己的 database</b>，只是可以跑在基座那个 MySQL 实例上——<b>逻辑隔离，非物理隔离</b>。
+  代价是共享实例的性能和备份是耦合的，文档里说明白，让扩展作者自己选。</p>
+</div>
+
+<div class="note w">
+  <span class="lbl">不上 k8s</span>
+  <p>compose 对自用够用，对开源是<b>最低门槛</b>（<code>docker compose up</code> 就能跑）。
+  helm / k8s 是多机多租户才需要的档位，现在做又是「为不存在的场景建能力」。</p>
+</div>
+
+</section>
+
+<!-- ══════════════ 14 ══════════════ --><section id="s14">
+<h2><span class="n">14</span>两条不变量</h2>
+
+<div class="note g">
+  <span class="lbl">不变量一 · L0 零业务逻辑</span>
+  <p><b>下线任意扩展，L0 不改一行。</b></p>
+  <p>已有的约束，来自 <code>ARCHITECTURE.md</code>。判据是可执行的：把任何一个扩展停掉，
+  <code>optimus-next</code> / <code>optimus-ui</code> 的代码不需要改，只是服务目录里少一条记录。</p>
+</div>
+
+<div class="note g">
+  <span class="lbl">不变量二 · 新增扩展，基座仓库 git diff 为空</span>
+  <p><b>只增加：扩展自己仓库里的 compose / caddy 片段 + 它启动时注册的那条记录。</b></p>
+  <p>本轮新增。它是从「<b>我们自己拆服务</b>」到「<b>别人装扩展</b>」的分界，
+  也是每个新扩展的验收判据——<code>git diff</code> 不为空就是没做对。</p>
+</div>
+
+<p>两条的关系：第一条管<b>运行时</b>的解耦，第二条管<b>部署时</b>的解耦。
+现有架构只做到了第一条，第二条是本轮的主要缺口。</p>
+
+</section>
+
+<!-- ══════════════ 15 ══════════════ --><section id="s15">
+<h2><span class="n">15</span>明确不做</h2>
+
+<table>
+<thead><tr><th>不做什么</th><th>为什么</th></tr></thead>
+<tbody>
+<tr><td><b>支付进内核</b></td><td>三产品三模型（Paddle 订阅 / 电商订单 / 不收费），没有共同抽象。
+morphicai-api 的 Paddle 那套将来出现第二个消费方时，抽成 L2 扩展，那时抽象才有依据</td></tr>
+<tr><td><b>预约进内核</b></td><td>只有原有业务要。它出现在「基础能力」清单里是惯性——
+因为 <code>business/appointment</code> 在代码里，不是因为哪个产品需要它</td></tr>
+<tr><td><b>文档站进 CMS</b></td><td>开发者文档跟 <b>git</b> 走：写作者是自己、要跟产品版本走（而 article 的版本是编辑历史，两个概念不通用）、
+要 Markdown/MDX + TOC + 全文搜索。这些 Fumadocs / Nextra 开箱就有。
+在 CMS 里重做一遍投入大收益低，还会给基座塞进只有自己需要的特化能力</td></tr>
+<tr><td><b>统一账号中心</b></td><td>各产品独立账号，见 §10</td></tr>
+<tr><td><b>厚认证方案</b></td><td>CMS 不接管登录流程，见 §10</td></tr>
+<tr><td><b>k8s / helm</b></td><td>见 §13</td></tr>
+<tr><td><b>扩展间互发事件</b></td><td>先只做平台核心事件，等第二个扩展出现，见 §8</td></tr>
+<tr><td><b>三方场景</b></td><td>沿用 <code>ROADMAP.md</code> §六：先一方二方。方向已定（只接受源代码、
+由平台审计构建部署），启动时直接实施，见 <code>docs/SECURITY_MODEL.md</code> §八</td></tr>
+<tr><td><b>自建 registry</b></td><td>用 GHCR</td></tr>
+</tbody>
+</table>
+
+<div class="note i">
+  <span class="lbl">「明确不做」也是产品的一部分</span>
+  <p>infra 产品的边界感来自这张表。每往内核加一样「顺手做了」的能力，
+  抽离开源时就多一份债，扩展作者就少一份信任。</p>
+</div>
+
+</section>
+
+<!-- ══════════════ 16 ══════════════ --><section id="s16">
+<h2><span class="n">16</span>今天差什么 · 待建顺序</h2>
+
+<h3>图 2 · 缺口全景</h3>
+
+<div class="arch">
+  <div class="lane">
+    <div class="lab">已建成<i>可直接复用</i></div>
+    <div class="bd">
+      <div class="node hi"><b>服务目录 + 动态分流</b></div>
+      <div class="node hi"><b>embed 握手协议</b><em>差 5.3 全栈验证</em></div>
+      <div class="node hi"><b>admin 身份 / CASL / permCode</b></div>
+      <div class="node hi"><b>service token + grants</b></div>
+      <div class="node hi"><b>blog 内容端到端</b><em>后台 CRUD → public 接口 → C 端</em></div>
+      <div class="node hi"><b>存储三 provider + oss.storageProvider 字段</b></div>
+      <div class="node hi"><b>身份映射层</b><em>findOrCreateByExternalAccount</em></div>
+      <div class="node hi"><b>form schema 驱动</b><em>宣传站留资直接用</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">机制缺口<i>产品不成立</i></div>
+    <div class="bd">
+      <div class="node gap"><b>扩展 manifest</b><em>最关键</em></div>
+      <div class="node gap"><b>启动自注册</b><em>现在全手工</em></div>
+      <div class="node gap"><b>事件总线</b><em>没有它扩展生态起不来</em></div>
+      <div class="node gap"><b>Caddy / compose 解耦</b><em>装扩展要改基座</em></div>
+      <div class="node gap"><b>配置项注册</b></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">能力缺口<i>接入被阻塞</i></div>
+    <div class="bd">
+      <div class="node gap"><b>存储多 provider 并存</b><em>morphicai-api 接入的硬阻塞</em></div>
+      <div class="node gap"><b>auth provider 适配</b><em>Supabase 优先</em></div>
+      <div class="node gap"><b>通知：触发 + 模板</b><em>真空</em></div>
+      <div class="node gap"><b>page / block</b></div>
+      <div class="node gap"><b>内容多语言</b><em>唯一有时间窗</em></div>
+    </div>
+  </div>
+  <div class="lane">
+    <div class="lab">存量违规<i>要先改</i></div>
+    <div class="bd">
+      <div class="node gap"><b>partner-service 直连基座库</b><em>唯一样板违反契约第 1 条</em></div>
+      <div class="node gap"><b>platform-client 0 消费方</b><em>唯一合法通道从未被走通</em></div>
+      <div class="node gap"><b>基座无版本号</b><em>package.json 全是 0.0.1，从没动过</em></div>
+      <div class="node gap"><b>adminMiddleware 硬编码邮箱</b><em>开源前必清</em></div>
+    </div>
+  </div>
+</div>
+
+<h3>顺序</h3>
+
+<table>
+<thead><tr><th>#</th><th>事项</th><th>为什么是这个位置</th></tr></thead>
+<tbody>
+<tr><td><b>1</b></td><td><b>partner-service 改造成合规样板</b></td>
+<td>唯一有真实业务的扩展，现在直连基座库＝违规。改它能<b>一次性用真实用例压出</b>
+manifest 格式 + SDK 通道 + 事件契约三样东西。反过来先设计再找用例，
+就会重演「建完没消费方」</td></tr>
+<tr><td>2</td><td>Caddyfile <code>import conf.d</code> + compose 拆 base</td>
+<td>不变量二的前提，纯机制，半天</td></tr>
+<tr><td>3</td><td>SDK 发包</td>
+<td>跨仓扩展的构建前提。<code>partner-service</code> 现在是 <code>context: .</code>（monorepo 构建），
+跨仓不可能这样。morphicai-api + 记账都在 CMS 仓外，成本摊给 2+ 消费方</td></tr>
+<tr><td>4</td><td>存储 scope 化 + 多 provider 并存 + 预签名直传</td>
+<td>morphicai-api 接入的<b>硬阻塞</b>。<code>op_sys_oss</code> 已有 <code>storageProvider</code> 字段，无需数据迁移</td></tr>
+<tr><td>5</td><td><code>IdentityProvider</code> 接口 + Supabase 适配</td>
+<td>映射层已存在；⚠️ provider 就位前<b>不要接路由</b></td></tr>
+<tr><td>6</td><td>通知（触发 + 模板）</td><td>真空，所有扩展都要用它发东西</td></tr>
+<tr><td><b>7</b></td><td><b>多语言方案落地</b></td>
+<td><b>唯一有时间窗的</b>——<code>slug</code> 唯一约束改 <code>(slug, lang)</code>，
+且必须早于 page/block</td></tr>
+<tr><td>8</td><td>page / block 内容模型</td>
+<td>宣传站验收判据：<b>改一句文案不发版</b>。照 <code>form</code> 的 schema 模式做，
+先只做真正要用的 5~6 个 block type，不做通用页面构建器</td></tr>
+<tr><td><b>9</b></td><td><b>morphicai-api 接入</b></td>
+<td>第一个「外部团队装自己应用」的完整演练。验收判据：<b>基座仓库 git diff 为空</b></td></tr>
+</tbody>
+</table>
+
+<div class="note i">
+  <span class="lbl">对 ROADMAP 的影响</span>
+  <p>阶段五 ⑧ <code>extract-marketing-service</code>（含 <code>appointment</code>）的<b>意义要改写</b>：
+  不是「清理历史包袱」，是<b>产出第二个扩展样板</b>。</p>
+  <p>另外 ⑧ 是同仓拆分的第三次重复（partner 已证过一遍），信息增量低；
+  <b>morphicai-api 跨仓接入是全新维度</b>，且一次性压出发包链路 + 第一个真实 SDK 消费方
+  + embed 握手 5.3 收尾。建议插到 ⑧ 前面。</p>
+</div>
+
+</section>
+
+<!-- ══════════════ 17 ══════════════ --><section id="s17">
+<h2><span class="n">17</span>已拍板的决策</h2>
+
+<table>
+<thead><tr><th>#</th><th>决策</th><th>要点</th></tr></thead>
+<tbody>
+<tr><td>01</td><td><b>定位</b></td><td>服务初创团队的 infra；产品是扩展机制本身，不是能力清单；默认不内置但可扩展</td></tr>
+<tr><td>02</td><td><b>内核判据</b></td><td>所有产品都要 <b>且</b> 模型统一 → 内核；同一能力不同实现 → 接口进内核、实现做扩展</td></tr>
+<tr><td>03</td><td><b>自己也走扩展机制</b></td><td>morphix 的支付做成扩展，不写进 CMS。否则验证不了产品形态</td></tr>
+<tr><td>04</td><td><b>扩展不写基座库</b></td><td>唯一通道 <code>platform-client</code> / HTTP API</td></tr>
+<tr><td>05</td><td><b>扩展数据自己带</b></td><td>自带 db，或 <code>needsDatabase: true</code> 由基座开独立 database</td></tr>
+<tr><td>06</td><td><b>Docker 独立服务分发</b></td><td>镜像 + compose 片段 + caddy 片段</td></tr>
+<tr><td>07</td><td><b>registry 用 GHCR</b></td><td>不自建</td></tr>
+<tr><td>08</td><td><b>manifest 自我描述 + 启动自注册</b></td><td>不手工录服务目录 / 改 permissions.registry.json</td></tr>
+<tr><td>09</td><td><b>扩展声明基座版本要求</b></td><td><code>coreApiVersion</code> 从 <code>0.0.1</code> 起；0.x 阶段 minor = breaking；
+0.0.x 阶段 <code>requiredCore</code> 必须写显式区间，不能用 <code>^</code></td></tr>
+<tr><td>10</td><td><b>事件走现有微服务</b></td><td>HTTP + service token，不引入 MQ / Redis</td></tr>
+<tr><td>11</td><td><b>事件是通知不是事务</b></td><td>不保证顺序 · 可能重投 · 强一致场景走同步 API · 扩展必须幂等</td></tr>
+<tr><td>12</td><td><b>存储多 provider 并存</b></td><td>按 scope（serviceKey）解析 + 预签名直传</td></tr>
+<tr><td>13</td><td><b>C 端身份走薄方案</b></td><td>只做映射，不接管认证；各产品独立账号，不做统一账号中心</td></tr>
+<tr><td>14</td><td><b>内容多语言用翻译组</b></td><td>每语言一行 + <code>translation_group_id</code>；<code>slug</code> 改 <code>(slug, lang)</code> 联合唯一</td></tr>
+<tr><td>15</td><td><b>文档站不进 CMS</b></td><td>留 git + Fumadocs / Nextra，挂 zone</td></tr>
+<tr><td>16</td><td><b>不变量二</b></td><td>新增扩展，基座仓库 <code>git diff</code> 为空</td></tr>
+<tr><td>17</td><td><b>四个产品目标</b></td><td>有约束的扩展 · 好用的前端 SDK · 开箱即用 · 后续云服务。
+顺序不可颠倒，见 §01</td></tr>
+<tr><td>18</td><td><b>前端 SDK 是第四个方向</b></td><td>架构组的产出要到达业务方；
+SDK 面向「写页面的人」，比扩展机制接触频率高得多，见 §22</td></tr>
+<tr><td>19</td><td><b>SDK 边界跟随内核/扩展边界</b></td><td>平台能力 + 内核业务由官方 SDK 提供；
+<b>扩展能力的 SDK 由扩展作者自己提供</b>，平台只给规范和脚手架</td></tr>
+<tr><td>20</td><td><b>SDK 版本跟随 coreApiVersion</b></td><td>SDK 是契约的具体化，
+两个数字必须同步。当前 SDK <code>1.0.0</code> 与 <code>coreApiVersion 0.0.1</code> 打架，待对齐</td></tr>
+<tr><td>21</td><td><b>开箱即用判据</b></td><td>从零到「后台能登录 + 装上第一个扩展」，
+不读文档、不编辑任何文件。密钥<b>自动生成</b>而非内置默认值，见 §19</td></tr>
+<tr><td>22</td><td><b>云服务第一形态是托管单租户</b></td><td>加控制面、不动数据面。
+真多租户是第二阶段，见 §20</td></tr>
+<tr><td>23</td><td><b>云服务的三条「不能做错」</b></td><td>scope 可组合 · 扩展默认零权限 ·
+事件 payload 留租户位。其余全部推迟</td></tr>
+<tr><td>24</td><td><b>manifest 照 Saleor 抄</b></td><td>架构层面与 Saleor Apps 高度重合，
+差异化在约束不在架构。schema 与安装时序直接采用其验证过的形态，见 §21</td></tr>
+</tbody>
+</table>
+
+<div class="note i">
+  <span class="lbl">决策之外，还有一张判据表</span>
+  <p>决策回答「我们定了什么」，<b>§23 的判据总表</b>回答「怎么验证实现有没有跑偏」。
+  开工时对表检验，不要凭记忆。</p>
+</div>
+
+</section>
+
+<!-- ══════════════ 18 ══════════════ --><section id="s18">
+<h2><span class="n">18</span>扩展者画像：自己人 · 外包 · Agent</h2>
+
+<p>这一节是 §01 的展开。<b>扩展者是谁，决定了约束要做到多强</b>——
+同一套扩展机制，面向专业第三方开发者和面向 AI 生成代码，需要的东西不一样。</p>
+
+<h3>三类扩展者</h3>
+
+<table>
+<thead><tr><th></th><th>自己人</th><th>外包</th><th>AI Agent</th></tr></thead>
+<tbody>
+<tr><td><b>了解架构吗</b></td><td>了解</td><td>不了解，且没动力了解</td><td><b>不读文档</b>——读的是模板、类型和报错</td></tr>
+<tr><td><b>最大风险</b></td><td>图省事绕过约束<br>（直连库、裸写 HTTP）</td>
+<td>交付即走<br>代码质量不可控<br>可能留后门</td>
+<td><b>生成能跑但越界的代码</b><br>——语法正确、测试通过、边界错了</td></tr>
+<tr><td><b>信任级别</b></td><td>一方</td><td>三方</td><td>取决于谁在跑它</td></tr>
+<tr><td><b>主要约束手段</b></td><td>CI 护栏</td><td>源码审计 + 构建期密钥注入 + 默认禁出网</td>
+<td>脚手架模板 + 机器可读 schema + <b>快速失败</b></td></tr>
+</tbody>
+</table>
+
+<div class="note w">
+  <span class="lbl">「乱序扩展」具体指什么</span>
+  <p>不是「代码写得烂」，而是<b>每个扩展都发明自己的一套</b>：自己连库、自己定接口、
+  自己塞菜单、自己判权限。三五个之后没人说得清谁能碰什么，也没人敢删任何东西。</p>
+  <p><b>约束的目的不是限制能力，是让「这个扩展能做什么」可以被回答。</b></p>
+</div>
+
+<h3>三层约束，缺一不可</h3>
+
+<div class="layers">
+  <div class="layer">
+    <div class="tag">结构</div>
+    <div class="body">
+      <div class="t">manifest 声明之外的能力拿不到</div>
+      <div class="d">没在 manifest 里声明的 grant、没注册的 permCode、没订阅的事件——
+      运行时一律不给。<b>能力的上界由声明决定，不由代码决定。</b></div>
+    </div>
+  </div>
+  <div class="layer">
+    <div class="tag">静态</div>
+    <div class="body">
+      <div class="t">CI 护栏（已有，本定位下是主要卖点）</div>
+      <div class="d"><code>check:perm-codes</code>（形态 / 命名空间归属 / 资源登记 / 手写 <code>includes</code> 绕过判定包）·
+      <code>check:perm-sync</code>（代码要求的动作 ↔ 权限目录逐条一致）·
+      <code>perm-snapshot --check</code>（<b>可达性基线</b>：改动前后每条通道能访问的端点集合必须一致）·
+      <code>sdk-usage</code>（拦违规调用）</div>
+    </div>
+  </div>
+  <div class="layer">
+    <div class="tag">运行时</div>
+    <div class="body">
+      <div class="t">边界在进程外</div>
+      <div class="d">不写基座库 · 只经 <code>platform-client</code> · grants 限定能调什么 ·
+      <b>fail-closed</b>（忘了声明权限语义的接口返回 403，不是放行）</div>
+    </div>
+  </div>
+</div>
+
+<div class="note g">
+  <span class="lbl">这套护栏是我们真正的差异化</span>
+  <p>扩展机制本身（manifest + 独立服务 + webhook + iframe 挂载）在
+  <b>Saleor Apps</b> 里已有成熟实现，架构层面我们没有新东西（对照见 §21）。</p>
+  <p>但 Saleor 的 app 面向<b>专业第三方开发者做集成</b>——他们知道自己在干什么，平台只需给权限模型。
+  我们面向<b>外包 / Agent / 自己人做业务功能</b>——他们不一定知道边界在哪，
+  <b>平台必须主动约束</b>。</p>
+  <p>上面那套 CI 护栏 + fail-closed + 可达性基线，<b>Saleor 没有对应物</b>。
+  它此前被当作权限模型的实现细节，在本定位下它是产品的主要卖点。</p>
+</div>
+
+<h3>Agent 作为扩展者：新场景，需要额外三样</h3>
+
+<p>AI 会写出<b>能跑但越界</b>的代码——语法正确、测试通过、边界错了。
+针对性的手段和面向人的不一样：</p>
+
+<table>
+<thead><tr><th>要做的</th><th>为什么</th></tr></thead>
+<tbody>
+<tr><td><b>脚手架模板是第一约束</b></td>
+<td>Agent 不读文档，<b>它读的是起点代码</b>。模板决定了生成代码的形状——
+比事后校验有效得多。Saleor 有 App Template，我们必须有</td></tr>
+<tr><td><b>报错信息是产品的一部分</b></td>
+<td>要能让 Agent <b>自我修复</b>：<br>
+<span class="cross">✗</span> <code>403 Forbidden</code><br>
+<span class="tick">✓</span> <code>接口 X 要求 grant "user-profile:read-basic"，但 manifest 未声明。
+在 manifest.grants 中添加后重新注册。</code></td></tr>
+<tr><td><b>本地可跑的 verify 命令</b></td>
+<td>Agent 的迭代循环是「生成 → 验证 → 修」。验证如果要等 CI 或等人 review，
+循环就断了。校验器必须能在扩展仓库里离线跑</td></tr>
+</tbody>
+</table>
+
+<div class="note i">
+  <span class="lbl">fail-closed 对 Agent 尤其重要</span>
+  <p>人忘了声明权限，会在 code review 时被发现。<b>Agent 不会</b>——它只看到接口通了。</p>
+  <p>如果默认是「没挂权限声明就放行」，Agent 生成的每个接口都是裸奔的。
+  fail-closed 把这类错误从「悄悄上线」变成「当场 403」，是 Agent 场景下唯一可靠的兜底。</p>
+</div>
+
+</section>
+
+<!-- ══════════════ 19 ══════════════ --><section id="s19">
+<h2><span class="n">19</span>开箱即用</h2>
+
+<div class="note g">
+  <span class="lbl">判据</span>
+  <p><b>从零到「后台能登录 + 装上第一个扩展」，不需要读文档、不需要编辑任何文件。</b></p>
+</div>
+
+<h3>现状离这个判据有多远</h3>
+
+<p><code>docker-compose.prod.yml</code> 里有 <b>8 个 <code>:?必须显式提供</code></b>：</p>
+
+<pre><code>DATABASE_PASSWORD · JWT_SECRET · CLIENT_USER_JWT_SECRET · CRYPTO_SECRET
+SERVICE_TOKEN_SECRET · MINIO_ROOT_USER · MINIO_ROOT_PASSWORD
+PARTNER_SERVICE_TOKEN_SECRET</code></pre>
+
+<p><code>docker compose up</code> 现在<b>直接失败</b>，要先读文档、生成密钥、填 8 个变量。
+对自用没问题，对「拿到就能跑」是不及格的。</p>
+
+<h3>要达成的四件</h3>
+
+<table>
+<thead><tr><th>#</th><th>目标</th><th>为什么</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><b>启动不需要人先准备密钥</b></td>
+<td>密钥应当被自动处理，但<b>不能是内置默认值</b>——
+弱默认密钥比要求手填更危险。具体机制落地时定</td></tr>
+<tr><td>2</td><td><b>首次访问有引导</b></td>
+<td>建超管 + 基本信息，不需要查文档。<code>system/setup</code> 模块已存在，
+覆盖范围待确认</td></tr>
+<tr><td>3</td><td><b>不依赖任何外部账号即可完整跑通</b></td>
+<td>存储 / 通知 / auth 都要有可用的默认形态，
+让人先跑起来再决定接哪家</td></tr>
+<tr><td>4</td><td><b>装扩展不需要编辑基座文件</b></td>
+<td>依赖 §07 的注册机制和 §13 的部署解耦</td></tr>
+</tbody>
+</table>
+
+<div class="note w">
+  <span class="lbl">开箱即用不等于降低安全性</span>
+  <p>自动生成密钥 ≠ 内置默认密钥。前者每次部署都不同、且明确告知用户存在哪里；
+  后者是所有自托管项目最常见的漏洞来源。</p>
+  <p>同理：默认 provider 可跑 ≠ 默认对公网开放。初始状态应当是
+  <b>能完整跑通、但不假设已经上生产</b>。</p>
+</div>
+
+</section>
+
+<!-- ══════════════ 20 ══════════════ --><section id="s20">
+<h2><span class="n">20</span>云服务路径</h2>
+
+<h3>第一形态是托管单租户，不是真多租户</h3>
+
+<div class="note g">
+  <span class="lbl">这个判断能省掉大量返工</span>
+  <p>Saleor 自己的模型是：<b>app service 多租户，Saleor 实例单租户</b>——
+  一个 app 服务多个 Saleor 部署，每个部署只服务一个客户。Supabase 早期也是这样。</p>
+  <p>因此云服务 = <b>加一层控制面</b>（开通 / 计费 / 监控 / 备份），<b>数据面完全不动</b>。
+  每个客户一套 <code>docker compose</code>，就是现在的架构。</p>
+</div>
+
+<p>真多租户（一套部署服务多客户）是<b>第二阶段</b>——到那时已经有真实客户来验证隔离粒度，
+而不是现在凭空猜。</p>
+
+<h3>现在不能做错的三条</h3>
+
+<p>其余全部推迟，但这三条<b>放开容易、收紧是 breaking</b>：</p>
+
+<table>
+<thead><tr><th>#</th><th>现在要做对</th><th>做错的后果</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><b>scope 设计成可组合的标识</b>，不要写死「scope 就是 serviceKey」
+（影响 §09 存储、§08 事件订阅）</td>
+<td>将来变成 <code>tenant:serviceKey</code> 要改接口</td></tr>
+<tr><td>2</td><td><b>扩展默认零权限</b>——manifest 声明才有</td>
+<td>默认放开之后再收紧，<b>所有存量扩展全挂</b></td></tr>
+<tr><td>3</td><td>事件 payload 留一个<b>实例 / 租户标识位</b></td>
+<td>一个字段的事，将来加是 breaking</td></tr>
+</tbody>
+</table>
+
+<h3>明确推迟的</h3>
+
+<table>
+<thead><tr><th>推迟项</th><th>什么时候做</th></tr></thead>
+<tbody>
+<tr><td>真多租户（共享部署）</td><td>托管单租户跑出真实客户之后</td></tr>
+<tr><td>计费与用量计量</td><td>云服务启动时。<b>事件总线天然是计量的落点</b>，设计事件时留意即可</td></tr>
+<tr><td>扩展 marketplace</td><td>扩展数量 &gt; 手工维护的临界点之后</td></tr>
+<tr><td>三方隔离（源码审计 / 沙箱 / 禁出网）</td><td>见下</td></tr>
+</tbody>
+</table>
+
+<div class="note w">
+  <span class="lbl">三方场景的性质变了</span>
+  <p><code>ROADMAP.md</code> §六把三方定为「暂缓」，理由是<b>当前不存在的场景</b>。</p>
+  <p>但云服务一旦启动，<b>marketplace 上的扩展就是三方</b>——它从「不存在」变成
+  「<b>确定会来，只是不是现在</b>」。</p>
+  <p>处理方式不变（现在仍不做），但要求变了：
+  <b>现在的设计不能让三方隔离无法加入</b>。这就是上面第 2 条「默认零权限」的由来——
+  如果扩展现在默认能访问所有平台 API，将来给三方收紧就是全量 breaking。</p>
+  <p>方向已定，启动时直接实施：不接受成品交付，只接受源代码，由平台审计、构建、部署。
+  见 <code>docs/SECURITY_MODEL.md</code> §八。</p>
+</div>
+
+</section>
+
+<!-- ══════════════ 21 ══════════════ --><section id="s21">
+<h2><span class="n">21</span>参照：Saleor Apps 与我们的差异</h2>
+
+<p>2026-09-07 调研结论。<b>这套扩展架构不是新发明</b>，Saleor Apps 是它的成熟开源实现，
+逐条对得上。</p>
+
+<h3>对照</h3>
+
+<table>
+<thead><tr><th>我们的设计</th><th>Saleor 的对应</th></tr></thead>
+<tbody>
+<tr><td>manifest 自我描述</td><td><b>App Manifest</b>：JSON，声明 metadata + permissions + webhook 订阅 + extension 挂载点</td></tr>
+<tr><td>启动时自注册</td><td>manifest URL + <b>register URL</b> 两个必需 endpoint，安装时 Core 回调</td></tr>
+<tr><td>不写基座库</td><td>technology-agnostic 客户端，<b>Core 从不在进程内执行 app 代码</b></td></tr>
+<tr><td>Docker 独立服务</td><td>部署无关（自托管 / serverless 均可，比我们更宽松）</td></tr>
+<tr><td>service token 派生密钥</td><td>两级：<b>AppToken</b>（服务端，代表 app 自身，不过期，绝不下发前端）+
+<b>AccessToken</b>（用户级 JWT，Dashboard 经 AppBridge 给前端）</td></tr>
+<tr><td><code>@optimus/admin-embed</code> 握手</td><td><b>AppBridge</b> + Dashboard UI Extensions（45+ 挂载点）</td></tr>
+<tr><td>事件 HTTP 投递</td><td>160+ webhooks，subscription query 塑形 payload + filter</td></tr>
+<tr><td><code>requiredCore</code> 版本声明</td><td>App Requirements</td></tr>
+</tbody>
+</table>
+
+<h3>值得参考的三处</h3>
+
+<p>调研发现，<b>不是待办</b>——要不要做、怎么做，实现时结合实际判断。</p>
+
+<div class="cards">
+  <div class="card">
+    <h4><span class="ico" style="background:var(--info-bg);color:var(--info)">?</span>熔断</h4>
+    <ul>
+      <li>Saleor 对同步 webhook 有熔断机制</li>
+      <li>解决的问题与 §08「慢扩展不得拖垮主流程」相同</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h4><span class="ico" style="background:var(--info-bg);color:var(--info)">?</span>token 分级</h4>
+    <ul>
+      <li>服务端凭据与前端凭据分开，前端只拿短期用户级凭据</li>
+      <li>我们目前只有服务身份一层</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h4><span class="ico" style="background:var(--info-bg);color:var(--info)">?</span>payload 由订阅方声明</h4>
+    <ul>
+      <li>扩展声明要事件 payload 里的哪些字段，不由基座定死</li>
+      <li>省流量，且 payload 变更不易 breaking</li>
+    </ul>
+  </div>
+</div>
+
+<h3>反面案例：进程内插件模型</h3>
+
+<table>
+<thead><tr><th>项目</th><th>扩展形态</th><th>问题</th></tr></thead>
+<tbody>
+<tr><td><b>Backstage</b></td><td>plugin 编译进你的 app</td>
+<td>写 plugin 要会 React；维护负担重——Qovery 创始人称「和数百个平台团队聊过，
+惊讶于有多少人对 Backstage 失望」，主因是维护成本</td></tr>
+<tr><td><b>Strapi</b></td><td>npm 包，进程内</td><td>生态最成熟（200+ 插件），但深度定制要懂内部架构</td></tr>
+<tr><td><b>Directus</b></td><td>Express route 加进 Directus 进程</td><td>同上</td></tr>
+<tr><td><b>Payload</b></td><td>code-first，与 app 同仓</td><td>耦合最紧</td></tr>
+</tbody>
+</table>
+
+<div class="note d">
+  <span class="lbl">对「外包 / Agent 写扩展」，进程内模型不可用</span>
+  <p>让不可信的代码<b>编译进你的构建、跑在你的进程里</b>，正是 §18 说的「乱序扩展」。
+  这四个项目的处境就是证据——它们的扩展者是可信的专业开发者，即便如此维护成本仍然是首要抱怨。</p>
+</div>
+
+<h3>空白区</h3>
+
+<p>调研中两次出现明确的 gap：<b>没有开源项目做「通用领域的内部平台 + 面向外包/Agent 的 app framework」</b>。</p>
+
+<div class="pipe">
+  <div class="ok"><div class="t">Saleor</div><div class="d">模型对 ✓<br><b>但绑定电商领域</b></div></div>
+  <div class="no"><div class="t">Backstage</div><div class="d">定位对 ✓<br><b>但进程内 plugin</b></div></div>
+  <div class="no"><div class="t">Strapi / Directus</div><div class="d">通用 ✓<br><b>但进程内 plugin</b></div></div>
+  <div class="no"><div class="t">Agent 沙箱生态</div><div class="d">约束 agent <b>运行时</b><br>不是约束 agent <b>产出的服务</b></div></div>
+</div>
+
+<div class="note g">
+  <span class="lbl">结论：差异化不在架构，在约束</span>
+  <p>架构层面与 Saleor 重合度过高，<b>拿架构做差异化是不成立的</b>——
+  应该直接抄它验证过的 manifest schema 和安装时序，不要自己设计。</p>
+  <p>真正的差异在<b>扩展者画像</b>（§18）：Saleor 面向专业第三方开发者，
+  我们面向外包 / Agent / 自己人。后者需要的<b>主动约束</b>——
+  CI 护栏、fail-closed、可达性基线、脚手架模板、Agent 可读的报错——Saleor 没有对应物。</p>
+</div>
+
+<h4>由此新增的四项待办</h4>
+
+<table>
+<thead><tr><th>#</th><th>事项</th><th>归属</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>manifest schema 与安装时序<b>照 Saleor 抄</b>，不自研</td><td>并入 §16 第 1 项（partner-service 改造）</td></tr>
+<tr><td>2</td><td>补 circuit breaker + 两级 token</td><td>随事件总线一起做</td></tr>
+<tr><td>3</td><td>护栏体系单列为产品特性，不再只是权限章节的实现细节</td><td>本文档 §18 已固定</td></tr>
+<tr><td>4</td><td><b>扩展脚手架模板</b>（对 Agent 场景优先级最高）</td><td>partner-service 改造完成后立即做</td></tr>
+</tbody>
+</table>
+
+<h4>参考来源</h4>
+
+<ul style="font-size:13px">
+<li>Saleor Apps · <a href="https://docs.saleor.io/developer/extending/apps/architecture/overview">Architecture Overview</a> ·
+<a href="https://docs.saleor.io/developer/extending/apps/architecture/manifest">App Manifests</a> ·
+<a href="https://docs.saleor.io/developer/extending/apps/architecture/server-and-client-side-calls">Server and Client Side Calls</a> ·
+<a href="https://docs.saleor.io/developer/extending/apps/installing-apps">Installing and Managing Apps</a></li>
+<li><a href="https://romaricphilogene.substack.com/p/platform-tips-20-why-backstage-is">Platform Tips #20 · Why Backstage is So Complex?</a> ·
+<a href="https://backstage.spotify.com/learn/backstage-for-all/2-concepts">Backstage Concepts</a></li>
+<li><a href="https://www.pkgpulse.com/guides/payload-vs-strapi-vs-directus-headless-cms-nodejs-2026">Payload vs Strapi vs Directus 2026</a></li>
+<li><a href="https://spreecommerce.org/open-source-multi-tenant-alternative-to-shopify/">Spree · Open Source Multi-Tenant Alternative to Shopify</a></li>
+</ul>
+
+</section>
+
+<!-- ══════════════ 22 ══════════════ --><section id="s22">
+<h2><span class="n">22</span>前端 SDK：架构组的主要接触面</h2>
+
+<p><b>我们就是整个公司的架构组</b>——架构组的产出必须<b>到达业务方</b>，
+而 SDK 就是到达的方式。这一面和扩展机制同等重要，且接触频率高得多。</p>
+
+<h3>现状：全套「要发布」的姿态，从未发布</h3>
+
+<table>
+<thead><tr><th>包</th><th>版本</th><th>private</th><th>入口</th><th>消费方</th></tr></thead>
+<tbody>
+<tr><td><code>@optimus/client-sdk</code></td><td>1.0.0</td><td>否</td><td><code>dist/index.js</code></td><td>—</td></tr>
+<tr><td><code>@optimus/platform-client</code></td><td>1.0.0</td><td>否</td><td><code>dist/index.js</code></td><td><b>0</b></td></tr>
+<tr><td><code>@optimus/server-sdk</code></td><td>1.0.0</td><td>否</td><td><code>dist/index.js</code></td><td>—</td></tr>
+<tr><td><code>@optimus/admin-embed</code></td><td>1.0.0</td><td>否</td><td><code>index.js</code></td><td>—</td></tr>
+<tr><td><code>@optimus/auth-ui</code></td><td>1.0.0</td><td>否</td><td><code>dist/index.js</code></td><td>—</td></tr>
+<tr><td><code>@optimus/permission</code></td><td>—</td><td>否</td><td>—</td><td>partner-service</td></tr>
+</tbody>
+</table>
+
+<div class="note d">
+  <span class="lbl">六个包全是按对外发布设计的，一个都没发过</span>
+  <p>版本 <code>1.0.0</code> · 非 private · 有 <code>dist</code> 入口——姿态齐全，
+  但从未发布，<code>platform-client</code> 的消费方是 <b>0</b>。
+  <code>optimus-next</code> 用的是自己 <code>src/</code> 里的 SDK，
+  <code>partner-service</code> 用的是私有的 <code>optimus-api-client.ts</code>。</p>
+  <p><b>SDK 一直是「写给自己用」，从没被当成对外交付物。</b>
+  在自用定位下这是技术债；在架构组定位下，这是<b>产出没有到达用户</b>。</p>
+</div>
+
+<h3>已有的雏形，位置不对</h3>
+
+<p>你要的「插入文章内容的 SDK」<b>已经存在</b>，只是在应用内部而不是包里：</p>
+
+<pre><code>optimus-next/src/sdk/business/ArticleSDK.ts
+optimus-next/src/sdk/business/DynamicContentSDK.ts</code></pre>
+
+<p>而 <code>client-sdk</code> 下正好有一个空的 <code>business/</code> 目录在等它们
+（同级还有 <code>http/</code> 和 <code>storage/</code>）。</p>
+
+<p>「翻译的 SDK」——前端<b>grep 不到任何 i18n 消费</b>，是真空。
+后端有 <code>op_sys_i18n_entry</code>，但没有前端消费路径。</p>
+
+<h3>三层边界：SDK 的边界必须跟着内核/扩展的边界走</h3>
+
+<table>
+<thead><tr><th>层</th><th>内容</th><th>谁提供</th></tr></thead>
+<tbody>
+<tr><td><b>平台能力</b></td><td>存储上传 · 短链 · 环境信息 · 身份</td><td>官方 <code>platform-client</code> / <code>client-sdk</code></td></tr>
+<tr><td><b>内核业务</b></td><td>文章 · 动态内容 · <b>翻译</b> · 表单 · page/block</td><td>官方 <code>client-sdk/business</code></td></tr>
+<tr><td><b>扩展能力</b></td><td>支付 · 预约 · 邀请推广</td><td><b>扩展作者自己</b>，按平台规范</td></tr>
+</tbody>
+</table>
+
+<div class="note w">
+  <span class="lbl">这条边界不守，「默认不内置」就废了</span>
+  <p>如果支付是扩展，那「支付 SDK」<b>不该由平台提供</b>——该由支付扩展自己提供，
+  平台提供的是 <b>SDK 的规范和脚手架</b>。</p>
+  <p>否则官方 SDK 会变成一个什么都塞的大杂烩，内核的边界在后端守住了、在前端漏掉了。</p>
+</div>
+
+<h3>版本策略：SDK 跟随 coreApiVersion</h3>
+
+<div class="note d">
+  <span class="lbl">现在是打架的</span>
+  <p>SDK 是 <code>1.0.0</code>，而 §12 定的 <code>coreApiVersion</code> 是 <code>0.0.1</code>。
+  <b>SDK 就是契约的具体化</b>，两个数字必须同步，否则扩展作者不知道该信哪个。</p>
+  <p><b>原则</b>：SDK 版本跟随 <code>coreApiVersion</code>。
+  <b>待办</b>：六个包统一对齐到起始版本后再一起往上走——改动很小，但影响所有后续发包，
+  越晚做越贵。</p>
+</div>
+
+<h3>成功判据</h3>
+
+<div class="note g">
+  <span class="lbl">不是功能数量，是接入耗时</span>
+  <p>一个新页面要用平台能力（取文章 / 上传文件 / 取翻译），
+  <b>从零到能跑 &lt; 10 分钟，只读类型提示、不读文档。</b></p>
+</div>
+
+<p>这条同时是 <b>Agent 场景的判据</b>——Agent 就是靠类型提示工作的。
+SDK 的类型定义<b>就是给 Agent 的约束面</b>，和 §18「脚手架模板是第一约束」是同一个逻辑：</p>
+
+<ul>
+<li>类型窄 → Agent 生成的调用天然合规</li>
+<li>类型宽（到处 <code>any</code> / 裸字符串） → Agent 会生成能编译但语义错误的代码</li>
+<li>报错信息清楚 → Agent 能自我修复；只有 <code>400</code> → 循环断掉</li>
+</ul>
+
+<h3>待办</h3>
+
+<table>
+<thead><tr><th>#</th><th>事项</th><th>依赖</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>ArticleSDK</code> / <code>DynamicContentSDK</code> 从 <code>optimus-next/src</code>
+提到 <code>client-sdk/business</code></td><td>无，可立即做</td></tr>
+<tr><td>2</td><td><b>翻译 SDK</b>（前端消费 <code>op_sys_i18n_entry</code>）</td><td>无</td></tr>
+<tr><td>3</td><td>六个包版本对齐 <code>coreApiVersion</code></td><td>§12 版本号落地</td></tr>
+<tr><td>4</td><td>真实发布一次（GHCR / npm registry）+ 让 <code>optimus-next</code> 改用包而非 <code>src/</code></td>
+<td>§16 第 3 项（SDK 发包）</td></tr>
+<tr><td>5</td><td>扩展 SDK 规范 + 脚手架（扩展作者按此提供自己的 SDK）</td><td>§16 第 1 项之后</td></tr>
+</tbody>
+</table>
+
+</section>
+
+<!-- ══════════════ 23 ══════════════ --><section id="s23">
+<h2><span class="n">23</span>防偏移：判据总表</h2>
+
+<div class="note i">
+  <span class="lbl">这张表的用途</span>
+  <p>全文的判据集中在这里，<b>每条都能被执行、被验证</b>。
+  后续实现时（无论是自己人、外包还是 Agent）<b>对表检验</b>，而不是凭记忆判断有没有跑偏。</p>
+  <p>一条判据如果无法被具体动作验证，它就不是判据，是愿望——那样的条目不应该进这张表。</p>
+  <p><b>「判据」列是已定的，「怎么验」列只是示例做法</b>——
+  有更好的验证方式就换，只要验的还是同一条判据。</p>
+</div>
+
+<table>
+<thead><tr><th>#</th><th>判据</th><th>怎么验</th><th>出处</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><b>L0 零业务逻辑</b></td><td>停掉任意一个扩展，<code>optimus-next</code> /
+<code>optimus-ui</code> 代码不需要改一行</td><td>§14</td></tr>
+<tr><td>2</td><td><b>新增扩展，基座仓库 git diff 为空</b></td><td>装一个扩展后在基座仓库跑
+<code>git diff</code>，必须无输出</td><td>§14</td></tr>
+<tr><td>3</td><td><b>扩展不写基座库</b></td><td>扩展的 DB 账号对基座库<b>无任何权限</b>；
+用它连基座库应当被拒绝</td><td>§05</td></tr>
+<tr><td>4</td><td><b>扩展默认零权限</b></td><td>manifest 里删掉一条 grant，
+对应接口立即 403（而不是仍然可用）</td><td>§20</td></tr>
+<tr><td>5</td><td><b>fail-closed</b></td><td>新写一个不挂权限声明的接口，
+访问必须 403，不是放行</td><td>§18</td></tr>
+<tr><td>6</td><td><b>可达性基线</b></td><td><code>perm-snapshot.mjs --check</code> 绿；
+任何改动不得悄悄改变谁能进哪里</td><td>§18</td></tr>
+<tr><td>7</td><td><b>事件不拖垮主流程</b></td><td>把一个扩展的事件 endpoint 改成 sleep 30s，
+基座主流程延迟<b>不受影响</b></td><td>§08</td></tr>
+<tr><td>8</td><td><b>scope 可组合</b></td><td>代码里搜不到「scope 即 serviceKey」的硬编码假设；
+加一层前缀不需要改接口签名</td><td>§20</td></tr>
+<tr><td>9</td><td><b>开箱即用</b></td><td>全新环境执行 <code>docker compose up</code>，
+到「后台能登录 + 装上第一个扩展」<b>不读文档、不编辑任何文件</b></td><td>§19</td></tr>
+<tr><td>10</td><td><b>装扩展 = 填一个 manifest URL</b></td><td>安装过程不touch
+<code>docker-compose</code> / <code>Caddyfile</code> / <code>permissions.registry.json</code></td><td>§19</td></tr>
+<tr><td>11</td><td><b>SDK 接入 &lt; 10 分钟</b></td><td>找一个没接触过的人（或 Agent）写一个取文章的页面，
+<b>只给类型提示不给文档</b>，计时</td><td>§22</td></tr>
+<tr><td>12</td><td><b>SDK 版本 = coreApiVersion</b></td><td>六个包的 version 字段与
+基座暴露的 <code>coreApiVersion</code> 一致</td><td>§22</td></tr>
+<tr><td>13</td><td><b>宣传站文案不发版</b></td><td>改一句首页文案，
+<b>不经过任何构建与部署</b>即生效</td><td>§16</td></tr>
+<tr><td>14</td><td><b>内容多语言</b></td><td><code>article.slug</code> 是
+<code>(slug, lang)</code> 联合唯一；同一 <code>translation_group_id</code>
+下各语言可独立发布</td><td>§11</td></tr>
+<tr><td>15</td><td><b>Agent 可自我修复</b></td><td>故意漏声明一个 grant，
+报错信息必须<b>指出漏了哪个、该加在哪</b>，而不是裸 403</td><td>§18</td></tr>
+</tbody>
+</table>
+
+<div class="note w">
+  <span class="lbl">最容易偏移的三处</span>
+  <ol>
+    <li><b>第 3 条</b>——「先直连库跑通，回头再改」。<code>partner-service</code> 已经是这么来的，
+    改造成本比一开始就做对高得多</li>
+    <li><b>第 4 条</b>——默认放开权限「方便调试」。放开容易，收紧时所有存量扩展全挂</li>
+    <li><b>第 2 条</b>——「就加一行 compose 而已」。加一次就破了不变量，
+    之后每个扩展都会照抄这个先例</li>
+  </ol>
+</div>
+
+</section>
+
+<footer>
+  Optimus CMS · 扩展模型技术文档 · 2026-09-07<br>
+  上游：无（本文档是最靠前的一层）&nbsp;·&nbsp;
+  下游：<code>ARCHITECTURE.md</code>（系统长什么样）· <code>ROADMAP.md</code>（演进路径）·
+  <code>docs/SECURITY_MODEL.md</code>（信任与三方）· <code>docs/PERMISSION_MODEL.html</code>（权限判定）
+</footer>
+
+</div>
+</body>
+</html>
