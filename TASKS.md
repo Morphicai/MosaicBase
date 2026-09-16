@@ -3,7 +3,85 @@
 > 保持精简，定期清理，只留进行中的事。
 > **全局路线图与阶段完成判据见根目录 `ROADMAP.md`**，本文件只记迭代流水。
 
-## 当前状态（2026-09-12）：权限、manifest 与营销子应用均已闭环，开始订单域前置盘点
+## 当前状态（2026-09-16）：基础设施抽象支线交付 `cache-provider-abstraction`（两轮），订单域主线未动
+
+这是与 `extract-order-service` 主线并行的一条支线（`docs/INFRASTRUCTURE_ABSTRACTION.md`
+路线图 Spec 1），**不阻塞、也不改变主线状态**——`extract-order-service` 仍是
+0/23，尚未开工，下一次要推进主线时从它开始。
+
+`cache-provider-abstraction`（`.kiro/specs/cache-provider-abstraction/`）分两轮
+交付，均已完成：
+
+- **第一轮（任务 1-13）**：`@optimus/cache-contract`（`ICacheService` 接口 +
+  开放的 `CacheProviderRegistry` + `CacheFactory` 单例工厂 + 内置零依赖的
+  `MemoryCacheService`）与 `@optimus/cache-redis`（`RedisCacheService`），形状
+  对齐仓库已验证的 OSS 样板，但修正了它的两处历史欠账（封闭 switch → 开放
+  Registry；接口内嵌 → 独立 workspace 包）。`optimus-api` 完成最小装配
+  （`CacheModule`，DI 令牌 `CACHE_SERVICE`）。
+- **第二轮（任务 14-19）**：交付后发现第一轮遗留一个错的隐含假设——"任何微服务
+  可以各自 `import` 该包、各自实例化"，这与"基座提供能力、微服务是消费者"的
+  原则冲突。修正为：只有 `optimus-api` 直接调 `CacheFactory`；新增
+  `CacheServiceController`（`/service/cache/*`，service token 鉴权 +
+  `cache:read`/`cache:write` grant，与 `platform-user-profile-query` 同一鉴权
+  范式）把本地缓存实例暴露成跨服务能力；新增 `@optimus/cache-remote` 包
+  （`RemoteCacheService`，实现同一个 `ICacheService`，业务代码切
+  `CACHE_PROVIDER=remote` 即可透明切换）。**隔离机制**：最终存储命名空间
+  由 `buildCacheKey(调用方经 service token 验证出的身份, 调用方自定义
+  namespace)` 组合而成，身份段完全来自鉴权结果，调用方无法通过请求参数
+  影响它。
+
+验证：`cache-contract` 26/26、`cache-redis` 15/15、`cache-remote` 13/13、
+`optimus-api`（`jest.unit.config.js`）26 套件/367 测试，合计 421 个测试全绿；
+`optimus-api` 全量 `tsc --noEmit` 无新增编译错误。端到端联调
+（`examples/infra-demo/run.mjs`，7/7）跑通真实 `optimus-api` + 真实
+`RemoteCacheService`，过程中发现并修复一个真实 bug（`has()` 命中 `false` 被
+`ResultData` 的 `data || null` 坍缩成 `null`）。
+
+**第三轮（2026-09-16 追加）：第一个真实业务接入点 + 死代码清理**——两轮交付
+完成后审计发现，`CACHE_SERVICE` 此前零处真实业务消费，纯粹是抽象+实现没有
+接进任何功能。已处理：
+- `shared/guards/initialization.guard.ts`（全局守卫，判定"系统是否已初始化"）
+  把手写的 5 秒 TTL 布尔字段缓存换成了 `CACHE_SERVICE.get/set/delete`。
+  顺带修了一个此前存在的潜在 bug：这个 guard 在 `AppModule`
+  （`{provide:APP_GUARD, useClass:InitializationGuard}`）和
+  `InitializationModule`（供 `SetupService` 注入调 `clearCache()`）里各自
+  注册了一份实例，`clearCache()` 清的是它自己那份从未被请求读过的缓存，对
+  真正拦请求的实例毫无影响；换成共享的 `CACHE_SERVICE` 单例后两边天然共享
+  同一份缓存状态。新增 6 条测试（含一条专门验证这条跨实例可见性）。
+- 审计一并发现 `shared/cache/` 下有一条完全死掉的调用链
+  （`auto-cache.ts`→`redis-cache.ts`/`memory-cache.adapter.ts`/
+  `cache.interface.ts`，顶层 `AutoCache` 类全仓库零消费者），已删除四个文件。
+  **注意区分**：同目录的 `memory-cache.ts`（`MemoryCache` 类）不是死代码，
+  被 `temporary-url.service.ts`（OSS 临时签名 URL 缓存）和
+  `short-link.service.ts`（短链解析缓存）两处真实业务直接使用，予以保留。
+- 限流用的 9 处手写 `Map<string,{windowStart,count}>` **刻意不迁移**——限流
+  要"读到即原子自增"，`ICacheService` 的 get/set 不是原子操作，硬套有竞态，
+  这是另一个能力语义，留给 ROADMAP.md 里排定的 Spec 2
+  （`rate-limit-provider-abstraction`）处理。
+
+验证：`optimus-api` 全量 27 套件/375 测试全绿（新增 6 条）；`tsc --noEmit`
+仍是同一批 16 个存量错误，无新增；重新 `pnpm build` + 起真实进程后
+`pnpm verify:infra-demo` 7/7 通过。
+
+**待办、明确不在本轮实施**（用户已确认"记录即可，不需要现在实现"）：
+服务注册表 `op_sys_service_registry` 目前 100% 靠数据库驱动
+（`service_ops_tables.sql` 种子 + admin 端"登记服务"POST），内置一方服务
+（`optimus-api` 自己、`optimus-ui`、`optimus-next`、`agent-service` 等）
+没有任何 JSON/环境变量兜底路径——种子 SQL 没跑过或者这行被误删，连平台
+自己都会从服务目录里消失。用户希望内置服务改走 JSON/环境变量声明、只有
+非内置（三方/后续动态接入）的服务才走数据库。这是核心机制
+（`ServiceRegistryService` 读路径、admin 写路径要不要拦截内置 key、
+`CLAUDE.md`"登记即接入"表述）的架构变更，留待单独一轮处理，先记在此处
+和 `docs/INFRASTRUCTURE_ABSTRACTION.md` 里，避免和这轮的缓存业务接入互相
+打断。
+
+已明确记录为**暂缓、不做**的方向：让第三方团队像"注册服务"一样把自己的
+缓存后端接进 `CacheProviderRegistry`（Open Service Broker API 式的
+Broker/Catalog 模式）——现在没有第二个真实的"外部团队想接自己后端"的需求，
+属于过度设计；触发条件与信任边界分析记在
+`docs/INFRASTRUCTURE_ABSTRACTION.md` §十三。
+
+## 历史流水（2026-09-12）：权限、manifest 与营销子应用均已闭环，开始订单域前置盘点
 
 `subapp-manifest-registration` 与 `permission-model-gaps` 均已完成并归档。
 `extract-marketing-service` 已完成 24/24、合并并归档；生产拓扑 5.3 也已完成本地真实验收；下一步进入 `extract-order-service`，先处理支付回调与死依赖盘点。

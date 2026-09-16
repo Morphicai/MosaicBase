@@ -27,6 +27,8 @@ export const GRANT_CODES = [
     "points:grant",
     "oss:upload",
     "shortlink:create",
+    "cache:read",
+    "cache:write",
 ] as const;
 
 export type GrantCode = (typeof GRANT_CODES)[number];

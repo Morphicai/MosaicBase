@@ -33,6 +33,7 @@ module.exports = {
         "**/i18n/**/*.spec.ts",
         "**/service-ops/**/*.spec.ts",
         "**/environment/**/*.spec.ts",
+        "**/cache/**/*.spec.ts",
         "**/user-profile-query/**/*.spec.ts",
         "**/deploy-webhook/**/*.spec.ts",
         "**/database-backup/**/*.spec.ts",

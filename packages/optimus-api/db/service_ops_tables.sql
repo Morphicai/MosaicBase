@@ -101,7 +101,8 @@ CREATE TABLE IF NOT EXISTS `op_sys_service_manifest_history` (
 -- 缺了这一列,拆出去的服务在新环境里收不到任何 C 端请求(而且是静默的——
 -- 请求会照常转给 optimus-api,只是 404)。
 SET @first_party_grants = JSON_ARRAY(
-  'user-profile:read-basic', 'user-profile:read-full', 'points:grant', 'oss:upload', 'shortlink:create'
+  'user-profile:read-basic', 'user-profile:read-full', 'points:grant', 'oss:upload', 'shortlink:create',
+  'cache:read', 'cache:write'
 );
 INSERT IGNORE INTO `op_sys_service_registry`
   (`key`, `name`, `base_url`, `health_path`, `metrics_path`, `tools_path`, `enabled`, `entry_type`, `embed_url`, `menu_title`, `menu_icon`, `perm_code`, `path_prefix`, `api_path_prefixes`, `trust_level`, `grants`, `sort_order`) VALUES

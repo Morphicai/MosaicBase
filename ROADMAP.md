@@ -1,7 +1,7 @@
 # ROADMAP — Optimus CMS 中台化路线图
 
 > 导航文档。回答三个问题：**现在在哪 / 下一步做什么 / 做完了怎么算数**。
-> 最后更新：2026-09-12。
+> 最后更新：2026-09-16。
 >
 > 与其它文档的分工：本文件是**全局视图与阶段判据**；`ARCHITECTURE.md` 是**终局架构
 > 与层间依赖规则**；`HANDOFF.md` 是**架构决策的来龙去脉**；`TASKS.md` 是**迭代级流水账**；
@@ -421,7 +421,37 @@ CASL 作为平台判定地基。理由**不是**"以前没用过"，而是：条
 
 ---
 
-## 十、迷路时怎么重新定位
+## 十、基础设施能力抽象（与主线并行的另一条支线）
+
+和 §九 权限模型改造同性质：不在 `extract-order-service` 主线上，不阻塞主线，
+但需要单独跟踪进度。完整分析、优先级排序、7 个 Spec 的路线图见
+`docs/INFRASTRUCTURE_ABSTRACTION.md`；单个 Spec 的四件套在
+`.kiro/specs/<name>/`（这条支线走 `.kiro/specs`，不是 `openspec`——两套机制
+并存，互不混用，见该文档 §八开头的说明）。
+
+**当前进度（2026-09-16）：Spec 1 `cache-provider-abstraction` 已完成（两轮），
+Spec 2-7 均未启动。**
+
+| Spec | 名称 | 状态 |
+|---|---|---|
+| 1 | `cache-provider-abstraction` | ✅ 已完成（含跨服务访问第二轮，见 `TASKS.md` 2026-09-16 条目） |
+| 2 | `rate-limit-provider-abstraction` | ⬜ 未启动，依赖 Spec 1 |
+| 3 | `realtime-broadcast-abstraction` | ⬜ 未启动，依赖 Spec 1 |
+| 4 | `stateless-scaling-audit` | ⬜ 未启动 |
+| 5 | `database-resilience-abstraction` | ⬜ 未启动，阻塞（数据库抽象目标待拍板） |
+| 6 | `observability-provider-abstraction` | ⬜ 未启动 |
+| 7 | `auth-provider-abstraction` | ⬜ 未启动，阻塞（auth 抽象目标待拍板） |
+
+Spec 1 交付了什么、怎么用、隔离机制是什么，见 `TASKS.md` 当前状态一节的摘要，
+不在此重复；完整设计见
+`.kiro/specs/cache-provider-abstraction/{requirements,design,tasks}.md`。
+
+**独立待办（不是 7 个 Spec 之一，已记录暂不实施）**：服务注册表
+`op_sys_service_registry` 目前 100% 数据库驱动，内置一方服务应改走
+JSON/环境变量声明而非可写数据库行——完整说明见
+`docs/INFRASTRUCTURE_ABSTRACTION.md` §十四。
+
+## 十一、迷路时怎么重新定位
 
 按顺序执行，三步之内一定能回到坐标系：
 

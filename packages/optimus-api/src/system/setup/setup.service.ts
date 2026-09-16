@@ -137,7 +137,7 @@ export class SetupService {
             await queryRunner.commitTransaction();
 
             // 清除初始化守卫的缓存，确保后续请求能获取到最新的初始化状态
-            this.initializationGuard.clearCache();
+            await this.initializationGuard.clearCache();
 
             this.logger.log("✅ System initialization completed successfully");
         } catch (error) {

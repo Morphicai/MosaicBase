@@ -33,6 +33,7 @@ import { AiModule } from "./system/ai/ai.module";
 import { FormModule } from "./system/form/form.module";
 import { I18nModule } from "./system/i18n/i18n.module";
 import { EnvironmentModule } from "./system/environment/environment.module";
+import { CacheModule } from "./system/cache/cache.module";
 import { AgentToolsModule } from "./system/agent-tools/agent-tools.module";
 import { ServiceOpsModule } from "./system/service-ops/service-ops.module";
 import { UserProfileQueryModule } from "./system/user-profile-query/user-profile-query.module";
@@ -209,6 +210,7 @@ import { join } from "path";
         FormModule,
         I18nModule,
         EnvironmentModule,
+        CacheModule,
         AgentToolsModule,
         ServiceOpsModule,
         UserProfileQueryModule,

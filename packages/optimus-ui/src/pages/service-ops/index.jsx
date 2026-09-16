@@ -34,6 +34,8 @@ const GRANT_OPTIONS = [
   'points:grant',
   'oss:upload',
   'shortlink:create',
+  'cache:read',
+  'cache:write',
 ].map((v) => ({ value: v, label: v }));
 
 const fmtUptime = (sec) => {

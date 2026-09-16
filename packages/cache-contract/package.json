@@ -1,0 +1,29 @@
+{
+  "name": "@optimus/cache-contract",
+  "version": "1.0.0",
+  "description": "Optimus 缓存能力契约：ICacheService 接口 + 开放的 CacheProviderRegistry + CacheFactory，内置零依赖的 MemoryCacheService 默认实现",
+  "author": "Optimus Team <team@example.com>",
+  "license": "ISC",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmmirror.com/"
+  },
+  "scripts": {
+    "build": "tsc",
+    "clean": "rimraf dist",
+    "test": "tsc && node --test \"dist/__tests__/*.test.js\""
+  },
+  "devDependencies": {
+    "rimraf": "^3.0.2",
+    "typescript": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "fast-check": "^4.10.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

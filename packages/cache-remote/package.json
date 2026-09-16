@@ -1,0 +1,33 @@
+{
+  "name": "@optimus/cache-remote",
+  "version": "1.0.0",
+  "description": "Optimus 缓存能力的远程实现：RemoteCacheService，通过 optimus-api 暴露的 /service/cache/* 跨服务能力（service token 鉴权）实现 ICacheService，供 L2 微服务消费——不用各自实例化本地缓存、不用各自管连接信息",
+  "author": "Optimus Team <team@example.com>",
+  "license": "ISC",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmmirror.com/"
+  },
+  "scripts": {
+    "build": "tsc",
+    "clean": "rimraf dist",
+    "test": "tsc && node --test \"dist/__tests__/*.test.js\""
+  },
+  "dependencies": {
+    "@optimus/cache-contract": "workspace:*",
+    "@optimus/server-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "rimraf": "^3.0.2",
+    "typescript": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "fast-check": "^4.10.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "@optimus/cache-redis",
+  "version": "1.0.0",
+  "description": "Optimus 缓存能力的 Redis 可插拔实现：RedisCacheService，依赖 @optimus/cache-contract 与 ioredis",
+  "author": "Optimus Team <team@example.com>",
+  "license": "ISC",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmmirror.com/"
+  },
+  "scripts": {
+    "build": "tsc",
+    "clean": "rimraf dist",
+    "test": "tsc && node --test \"dist/__tests__/*.test.js\""
+  },
+  "dependencies": {
+    "@optimus/cache-contract": "workspace:*",
+    "ioredis": "^5.11.1"
+  },
+  "devDependencies": {
+    "rimraf": "^3.0.2",
+    "typescript": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "fast-check": "^4.10.1",
+    "ioredis-mock": "^8.13.1",
+    "@types/ioredis-mock": "^8.2.8"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
