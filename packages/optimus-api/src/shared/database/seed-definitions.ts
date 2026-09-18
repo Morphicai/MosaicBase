@@ -20,6 +20,30 @@ export interface SeedTableDefinition<T = Record<string, unknown>> {
     uniqueBy: (keyof T)[];
     /** 现状 optimus-minimal.sql 中对应表的全部数据行 */
     rows: T[];
+    /**
+     * 字段名列表：本表记录首次插入时，这些字段会被强制置为 `null`（忽略
+     * `rows` 里写的值），全部 `SEED_DEFINITIONS` 写入完成后由 Seed_Runner
+     * 统一执行一次 `UPDATE`，把这些字段的真实值补写回去（见
+     * `SeedRunnerService.run()` 的两阶段流程）。
+     *
+     * 用于解决自引用/循环外键场景——本仓库当前唯一实例：
+     * `op_sys_article.current_version_id`/`published_version_id` 指向
+     * `op_sys_article_version.id`，而 `op_sys_article_version.article_id`
+     * 又指向 `op_sys_article.id`，两表互相引用。现状生产 MySQL 的原始
+     * DDL（`db/optimus-minimal.sql`）从未声明这两处外键约束，只是普通
+     * `bigint` 列，所以 MySQL 下任意插入顺序都能成功；但 SQLite 分支下
+     * TypeORM 从 `@ManyToOne`/`@JoinColumn` 关联自动生成真实外键约束
+     * （`synchronize: true` 是 SQLite 场景固定行为），且
+     * `BetterSqlite3Driver` 连接时硬编码执行 `PRAGMA foreign_keys = ON`
+     * 强制启用外键检查——这意味着任何插入顺序都会在某一步违反外键约束
+     * （已用真实内存 SQLite 连接复现确认：`FOREIGN KEY constraint
+     * failed`）。这是 Requirement 1.4"三引擎行为一致"下必须新增处理的
+     * 跨引擎差异，不是回归：两个字段本身可空（`nullable: true`），先插入
+     * `null`（对可空外键列，SQLite/MySQL/PostgreSQL 均不做约束检查）、
+     * 等被引用的 `op_sys_article_version` 行写入后再补写真实值，插入
+     * 顺序上不再有循环依赖。
+     */
+    deferredFields?: (keyof T)[];
 }
 
 // ============================================================================
@@ -435,6 +459,9 @@ export interface ArticleSeedRow {
 export const articleSeed: SeedTableDefinition<ArticleSeedRow> = {
     table: "op_sys_article",
     uniqueBy: ["slug"],
+    // 见 SeedTableDefinition.deferredFields 头注释：与 op_sys_article_version
+    // 互相引用，先插入 null，article_version 写入后由 Seed_Runner 统一补写。
+    deferredFields: ["currentVersionId", "publishedVersionId"],
     rows: [
         {
             id: 1,

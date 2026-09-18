@@ -354,18 +354,28 @@ export class SetupService {
         this.logger.log(`   Seed Version: ${seedVersion}`);
         this.logger.log(`   App Version: ${appVersion}`);
 
-        // 三引擎写法完全一致的存在性判断，与 SeedRunnerService.runTable()/
-        // recordInitializationInfo() 的判断方式保持一致（design.md Architecture
-        // 决策 2）。注：TypeORM 0.2.x 的 SelectQueryBuilder 没有 getExists() API
-        // （0.3.x 才引入），用语义等价的 getCount() > 0 判断存在性。
-        const existingCount = await queryRunner.manager
+        // 三引擎写法完全一致的存在性判断，与 SeedRunnerService.runTable() 的
+        // 判断方式保持同一原则（design.md Architecture 决策 2），但这里不能
+        // 复用它的 getCount() 写法：`getCount()`/`computeCountExpression()`
+        // 内部要读 `this.expressionMap.mainAlias.metadata.primaryColumns`，
+        // 这要求传入的表名对应一个已注册的 entity。`op_sys_database_info`
+        // 没有注册 entity（本方法与 setSystemInfo() 里操作该表的情况相同），
+        // 传裸字符串表名调 getCount() 会直接抛
+        // `TypeORMError: Cannot get entity metadata for the given alias
+        // "info"`——已用真实内存 SQLite 连接复现确认（这是 Property 3
+        // 属性测试暴露出的真实生产 bug，SeedRunnerService.runTable() 之所以
+        // 用 getCount() 没有踩这个坑，是因为它操作的 9 张种子表全部都有
+        // 对应注册的 entity class）。改用 getRawOne()（与
+        // `getInstallationState()`/`setSystemInfo()` 读取该表当前行时用的
+        // 方式一致，不依赖 entity metadata）判断是否存在，语义完全等价。
+        const existingRow = await queryRunner.manager
             .createQueryBuilder()
-            .select("1")
+            .select("1", "exists_flag")
             .from("op_sys_database_info", "info")
             .where("info.environment = :environment", { environment: currentEnv })
-            .getCount();
+            .getRawOne();
 
-        if (existingCount > 0) {
+        if (existingRow) {
             await queryRunner.manager.update(
                 "op_sys_database_info",
                 { environment: currentEnv },

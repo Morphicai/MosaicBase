@@ -9,6 +9,21 @@ module.exports = {
     testEnvironment: "node",
     moduleNameMapper: {
         "^@/(.*)$": "<rootDir>/$1",
+        // fast-check@4.x 是纯 ESM 包（package.json `main` 指向 ESM 入口，`exports`
+        // 只暴露 CJS 子路径给 `require` 条件），Jest 27 的默认解析器不支持
+        // `exports` 条件映射，会解析到 ESM 入口导致 "Cannot use import statement
+        // outside a module"。直接映射到物理 CJS 产物文件绕开这个解析问题——同一份
+        // fast-check 版本在 packages/database-config 等其它 workspace 包里用
+        // `node:test`（原生支持 package.json exports）消费，不受此问题影响，
+        // 只有 Jest 环境需要这条 moduleNameMapper。
+        "^fast-check$": "<rootDir>/../node_modules/fast-check/lib/cjs/fast-check.js",
+        // fast-check 的 CJS 产物内部又用 exports 子路径 require `pure-rand`
+        // 的具体模块（如 `pure-rand/generator/congruential32`），同样的 Jest 27
+        // exports 解析限制在这里再次出现，同样直接映射到物理文件路径绕开
+        // （`packages/optimus-api/node_modules/pure-rand` 未生成，pnpm 只在
+        // workspace 根 `node_modules/pure-rand` 建了到 `.pnpm` 仓库的符号链接，
+        // 所以这里用相对路径回退三层到 workspace 根）。
+        "^pure-rand/(.*)$": "<rootDir>/../../../node_modules/pure-rand/lib/$1.js",
     },
     testTimeout: 10000,
     // partner/points-engine/external-task 三个业务模块已整体迁到独立的
@@ -31,6 +46,7 @@ module.exports = {
         "**/form/**/*.spec.ts",
         "**/auth/**/*.spec.ts",
         "**/i18n/**/*.spec.ts",
+        "**/dictionary/**/*.spec.ts",
         "**/service-ops/**/*.spec.ts",
         "**/environment/**/*.spec.ts",
         "**/cache/**/*.spec.ts",
@@ -39,5 +55,8 @@ module.exports = {
         "**/database-backup/**/*.spec.ts",
         "**/user/__tests__/*.spec.ts",
         "**/role/__tests__/*.spec.ts",
+        "**/shared/database/installation-state.property.spec.ts",
+        "**/shared/database/seed-runner.property.spec.ts",
+        "**/setup/__tests__/*.spec.ts",
     ],
 };

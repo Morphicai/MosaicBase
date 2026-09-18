@@ -118,8 +118,17 @@ export class DatabaseInitializerService {
                 name: "op_sys_database_info",
                 columns: [
                     {
+                        // 用 "integer"（不是 "bigint"）：op_sys_database_info 每个环境
+                        // 只有一行，永远不会接近 int 范围上限，选 "integer" 是为了三引擎
+                        // 可移植——本表是用 `queryRunner.createTable()` 直接建的，不经过
+                        // entity 装饰器，因此不会被 `fixupSqliteAutoIncrementPrimaryKeyTypes()`
+                        // 修复（该修复只处理 entity 的 `MetadataArgsStorage`，见
+                        // `@optimus/database-config` 里的头注释）。SQLite 的 AUTOINCREMENT
+                        // 只允许加在字面类型正好是 INTEGER 的主键列上，"bigint" 在这里会
+                        // 让 SQLite 建表直接报错——已用真实内存 SQLite 连接验证过
+                        // （建表失败：AUTOINCREMENT is only allowed on an INTEGER PRIMARY KEY）。
                         name: "id",
-                        type: "bigint",
+                        type: "integer",
                         isPrimary: true,
                         isGenerated: true,
                         generationStrategy: "increment",
@@ -178,8 +187,23 @@ export class DatabaseInitializerService {
                         default: "'auto'",
                     },
                     {
+                        // 用 "text"（不是 "simple-json"）：`"simple-json"` 是 TypeORM
+                        // entity-metadata 层面的便利类型，只有列来自 `@Column({ type:
+                        // "simple-json" })` 装饰器（即 `ColumnMetadata` 实例）时，driver 的
+                        // `normalizeType()` 才会把它翻译成真正的 SQL 类型（`AbstractSqliteDriver`
+                        // 翻译成 "text"）。但本表是用 `queryRunner.createTable(new
+                        // Table({...}))` 直接建的裸 `TableColumn`，TypeORM 对这种非
+                        // entity 来源的列改走 `createFullType()`，该函数把 `column.type`
+                        // 原样拼进 DDL 字符串，不做任何别名翻译。`"simple-json"` 内含短横线，
+                        // SQLite 会把它解析成减法表达式 `simple - json`，导致建表直接报
+                        // `near "-": syntax error`——已用真实内存 SQLite 连接验证过。
+                        // 本列的读写本来就是手动 `JSON.parse`/`JSON.stringify`（见
+                        // `SetupService.setSystemInfo()`/`recordInitializationInfo()`
+                        // 头注释：`op_sys_database_info` 没有注册 entity，`manager` 不会
+                        // 自动应用列的 JSON 序列化逻辑），因此声明为 "text" 即可，语义上
+                        // 与 "simple-json" 最终生成的物理列类型完全一致。
                         name: "metadata",
-                        type: "simple-json",
+                        type: "text",
                         isNullable: true,
                     },
                 ],

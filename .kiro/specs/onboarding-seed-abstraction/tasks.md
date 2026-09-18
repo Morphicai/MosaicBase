@@ -168,9 +168,40 @@
 
 - [x] 6. Checkpoint - 确保任务 1-5 单元测试全部通过
   - Ensure all tests pass, ask the user if questions arise.
+  - 已验证：`pnpm jest --config jest.unit.config.js`（optimus-api 全量）31 个
+    套件 / 390 个测试全绿。过程中用真实内存 SQLite 连接复现并修复了两个
+    真实 bug（不是测试代码的问题，是 7.1/7.2 属性测试暴露出的生产代码缺陷）：
+    1. `ensureDatabaseInfoTable()` 的 `id`/`metadata` 两列类型选择在
+       `queryRunner.createTable()` 路径下不成立——`type: "bigint"` 在
+       SQLite 建表阶段触发 `AUTOINCREMENT is only allowed on an INTEGER
+       PRIMARY KEY`；`type: "simple-json"` 是仅对 entity 装饰器列生效的
+       TypeORM 便利类型，走 `Table`/`TableColumn` 裸建表时会被
+       `createFullType()` 原样拼进 DDL，字符串中的短横线被 SQLite 解析成
+       减法运算符，报 `near "-": syntax error`。修正：`id` 改用
+       `"integer"`，`metadata` 改用 `"text"`（详见该方法代码内注释）。
+    2. `op_sys_article.current_version_id`/`published_version_id` 与
+       `op_sys_article_version.article_id` 构成循环外键引用——现状生产
+       MySQL 的原始 DDL 从未声明这两处外键约束，但 SQLite 分支下
+       `synchronize: true` 由 entity 的 `@ManyToOne`/`@JoinColumn` 关联
+       自动生成真实外键约束，且 `BetterSqlite3Driver` 连接时固定执行
+       `PRAGMA foreign_keys = ON`，导致任意插入顺序都会撞上
+       `FOREIGN KEY constraint failed`。这是 Requirement 1.4 要求的
+       "三引擎行为一致"下必须处理的跨引擎新增差异。修正：给
+       `SeedTableDefinition` 新增 `deferredFields` 字段，`SeedRunnerService.run()`
+       改为两阶段——阶段一全部插入（`deferredFields` 声明的列先写
+       `null`），阶段二对声明了 `deferredFields` 的表统一 `UPDATE` 补写
+       真实值（只在当前值为 `null` 时更新，保持幂等）；`articleSeed`
+       声明 `deferredFields: ["currentVersionId", "publishedVersionId"]`。
+       已用真实 SQLite 连接验证首次写入与幂等重入两种路径均正确。
+    另修复一处纯测试代码问题（不是生产代码缺陷）：
+    `installation-state.property.spec.ts` 里 `fc.record()` 在某些收缩
+    路径下产出 null-prototype 对象，TypeORM `InsertQueryBuilder.getValueSets()`
+    的 `instanceof Object` 判断对这种对象为 false，误抛
+    `InsertValuesMissingError`——改为插入前 `{ ...dirtyRow }` 展开成
+    普通对象规避。
 
 - [ ] 7. 三条 Correctness Properties 的属性测试
-  - [ ]* 7.1 编写 `seed-runner.property.spec.ts`
+  - [x]* 7.1 编写 `seed-runner.property.spec.ts`
         **Feature: onboarding-seed-abstraction, Property 1: 种子写入对
         已存在记录是幂等的**：用 `fast-check` 对
         `fc.subarray(SEED_DEFINITIONS[0].rows, { minLength: 1 })` 做
@@ -180,7 +211,7 @@
         的记录被正确写入；每次迭代使用全新的内存 SQLite 连接
         （`:memory:`），避免跨迭代状态污染
     - _Requirements: 1.3_
-  - [ ]* 7.2 编写 `installation-state.property.spec.ts`
+  - [x]* 7.2 编写 `installation-state.property.spec.ts`
         **Feature: onboarding-seed-abstraction, Property 2:
         Installation_State 的判定只依赖 op_sys_database_info 表本身的
         状态**：`fc.asyncProperty` 对"其它表任意随机脏数据组合"×
@@ -189,7 +220,7 @@
         `getInstallationState()`，断言返回结果只由
         `infoTableExists`/`hasEnvRecord` 决定，与其它表内容无关
     - _Requirements: 2.1_
-  - [ ]* 7.3 编写 `initialize-system-rollback.property.spec.ts`
+  - [x]* 7.3 编写 `initialize-system-rollback.property.spec.ts`
         **Feature: onboarding-seed-abstraction, Property 3: 初始化流程
         在任意步骤失败时都完全回滚，失败后可安全重试**：
         `fc.asyncProperty` 对"失败注入点"（`SEED_DEFINITIONS` 中任意一条
@@ -202,8 +233,23 @@
         断言成功完成
     - _Requirements: 3.1, 3.2, 3.4_
 
-- [~] 8. Checkpoint - 确保三条属性测试全部通过（每条至少 100 次迭代）
+- [x] 8. Checkpoint - 确保三条属性测试全部通过（每条至少 100 次迭代）
   - Ensure all tests pass, ask the user if questions arise.
+  - 已验证：三个属性测试文件独立跑均全绿——`seed-runner.property.spec.ts`
+    （Property 1，100 次迭代）、`installation-state.property.spec.ts`
+    （Property 2，100 次迭代）、
+    `system/setup/__tests__/initialize-system-rollback.property.spec.ts`
+    （Property 3，100 次迭代 × 4 个失败注入点均覆盖，`fc.constantFrom`
+    保证每次迭代随机抽取但整体 100 次运行下四个点均被覆盖多次）。
+  - 复现 Property 3 的过程中额外发现并修复了第三个真实生产 bug：
+    `SetupService.recordInitializationInfo()` 原来的 `getCount()` 存在性
+    判断依赖 entity metadata，而 `op_sys_database_info` 没有注册 entity，
+    导致**任何一次成功执行到第四步的初始化请求**都会抛
+    `TypeORMError: Cannot get entity metadata for the given alias "info"`
+    ——这条路径此前从未被真实跑通过（现状盘点里"MySQL 现状路径回归"这条
+    验收项此前只验证过失败分支，未验证过全流程成功分支）。已改用与
+    `getInstallationState()`/`setSystemInfo()` 一致的 `getRawOne()` 写法
+    修复，详见该方法代码注释。
 
 - [ ] 9. 三引擎（sqlite/postgresql/mysql）集成测试
   - [ ]* 9.1 编写 `setup.sqlite-integration.spec.ts`（`DATABASE_PROVIDER=sqlite`，
@@ -233,7 +279,7 @@
     - _Requirements: 1.4, 4.4_
 
 - [ ] 10. `optimus-ui` 侧 fixture 同步方案
-  - [~] 10.1 创建 `packages/optimus-api/scripts/export-seed-definitions.mjs`：
+  - [ ] 10.1 创建 `packages/optimus-api/scripts/export-seed-definitions.mjs`：
         用 `ts-node`（或已编译的 `dist` 产物）`require` 出
         `seed-definitions.ts` 里的 `roleSeed`/`roleMenuSeed` 两个常量，
         序列化成 JSON，写入
@@ -241,7 +287,7 @@
         （只需这两个表的数据，`seedRoles.js`/`backendCodes.js` 不消费
         其它 7 张表）
     - _Requirements: 5.1_
-  - [~] 10.2 改写 `packages/optimus-ui/src/constants/__fixtures__/seedRoles.js`：
+  - [ ] 10.2 改写 `packages/optimus-ui/src/constants/__fixtures__/seedRoles.js`：
         `loadSeedRoles()` 改为 `require("./seed-role-menu.generated.json")`
         后从 `roleSeed`/`roleMenuSeed` 的 JSON 内容构造 `Map<roleId,
         Set<permissionCode>>`，`ROLE_NAMES` 从 `roleSeed` 的 `name` 字段
@@ -249,7 +295,7 @@
         `ROW_RE`/`ROLE_RE`/`roleMenuValueBlocks`/`stripComments`/`DB_DIR`
         等仅服务于 SQL 文本解析的代码）
     - _Requirements: 5.1, 5.3_
-  - [~] 10.3 改写 `packages/optimus-ui/src/constants/__fixtures__/backendCodes.js`
+  - [ ] 10.3 改写 `packages/optimus-ui/src/constants/__fixtures__/backendCodes.js`
         里 `loadRegistryCodes()`：确认它解析的是 `op_sys_service_registry`
         表（该表现状全部 `INSERT`/`ALTER` 语句仍分散在 `db/*.sql` 其它
         文件里，不属于本 spec Requirement 1 改造范围——不改动
@@ -267,13 +313,13 @@
         改造前先跑一次现状 `loadSeedRoles()` 保存快照，再在改造后的测试
         里断言新实现返回值与快照相等
     - _Requirements: 5.2_
-  - [~] 10.5 创建 `scripts/check-seed-fixture-sync.mjs`（同
+  - [ ] 10.5 创建 `scripts/check-seed-fixture-sync.mjs`（同
         `scripts/perm-snapshot.mjs --check` 的模式）：重新从
         `seed-definitions.ts` 生成一份内存版本，与
         `seed-role-menu.generated.json` 深比较，不一致则非零退出并打印
         差异摘要
     - _Requirements: 5.3, 5.4_
-  - [~] 10.6 在 `.github/workflows/perm-codes.yml` 里新增一步"校验种子
+  - [ ] 10.6 在 `.github/workflows/perm-codes.yml` 里新增一步"校验种子
         fixture 与 Seed_Definition 一致"，运行
         `node scripts/check-seed-fixture-sync.mjs`，与现有"校验角色可达
         端点未漂移"步骤同级（放在其后），确保"改了种子数据忘记重新生成
@@ -284,7 +330,7 @@
         内部数据源变了），运行该测试文件确认全部断言仍然通过
     - _Requirements: 5.2, 5.3_
 
-- [~] 11. Checkpoint - 确保任务 9/10 全部测试通过（sqlite/mysql 集成
+- [ ] 11. Checkpoint - 确保任务 9/10 全部测试通过（sqlite/mysql 集成
       测试纳入本次验证，postgres 集成测试若本地无 Docker 环境可手动
       运行后报告结果）
   - Ensure all tests pass, ask the user if questions arise.
