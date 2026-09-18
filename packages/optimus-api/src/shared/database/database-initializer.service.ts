@@ -1,8 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { Connection, QueryRunner } from "typeorm";
-import { readFileSync, existsSync } from "fs";
-import { join } from "path";
+import { Connection, QueryRunner, Table } from "typeorm";
+import { SeedRunnerService } from "./seed-runner.service";
 
 export interface DatabaseInfo {
     id?: number;
@@ -23,7 +22,25 @@ export class DatabaseInitializerService {
     private readonly CURRENT_SCHEMA_VERSION = "2025-10-30";
     private readonly CURRENT_SEED_VERSION = "2025-11-01";
 
-    constructor(private readonly configService: ConfigService) {}
+    constructor(
+        private readonly configService: ConfigService,
+        private readonly seedRunner: SeedRunnerService,
+    ) {}
+
+    /**
+     * 当前 schema 版本号，对外暴露为 public getter 供 `SetupService.recordInitializationInfo()`
+     * 读取（任务 5.3），避免在两处维护两份版本号字面量。
+     */
+    get currentSchemaVersion(): string {
+        return this.CURRENT_SCHEMA_VERSION;
+    }
+
+    /**
+     * 当前种子数据版本号，用途同上。
+     */
+    get currentSeedVersion(): string {
+        return this.CURRENT_SEED_VERSION;
+    }
 
     /**
      * 检查数据库是否需要初始化
@@ -52,14 +69,11 @@ export class DatabaseInitializerService {
                 return true;
             }
 
-            // 3. 检查 op_sys_database_info 表是否存在
-            const infoTableExists = await queryRunner.query(`
-        SELECT COUNT(*) as exists_count
-        FROM information_schema.tables 
-        WHERE table_schema = DATABASE() 
-        AND table_name = 'op_sys_database_info'
-      `);
-            const hasInfoTable = Number(infoTableExists[0]?.exists_count || 0) > 0;
+            // 3. 检查 op_sys_database_info 表是否存在且有当前环境记录
+            //    委托给 getInstallationState() 单点判定（三引擎通用 API，
+            //    不再使用 MySQL 专属的 information_schema.tables 查询）
+            const installationState = await this.getInstallationState(connection, currentEnv);
+            const hasInfoTable = installationState !== null;
 
             // 4. op_sys_database_info 表不存在 - 需要初始化
             if (!hasInfoTable) {
@@ -85,293 +99,149 @@ export class DatabaseInitializerService {
     }
 
     /**
-     * 初始化数据库
-     * 完整流程：创建 op_sys_database_info 表 → 执行种子数据 → 记录环境初始化信息
+     * 确保 op_sys_database_info 表存在（独立、显式的建表步骤）
+     *
+     * 三引擎通用 API（`hasTable`/`createTable`），不依赖种子文件里隐式
+     * 内嵌的 `CREATE TABLE` 语句。已存在则直接返回；不存在则按现状真实
+     * DDL（见 db/optimus-minimal.sql）对齐的列定义建表。`metadata` 列
+     * 使用 TypeORM 可移植类型 `simple-json`（不用 MySQL 原生 `json` 类型，
+     * Architecture 决策 3）。
      */
-    async initializeDatabase(connection: Connection, forceInit = false): Promise<void> {
+    async ensureDatabaseInfoTable(queryRunner: QueryRunner): Promise<void> {
+        const exists = await queryRunner.hasTable("op_sys_database_info");
+        if (exists) {
+            return;
+        }
+
+        await queryRunner.createTable(
+            new Table({
+                name: "op_sys_database_info",
+                columns: [
+                    {
+                        name: "id",
+                        type: "bigint",
+                        isPrimary: true,
+                        isGenerated: true,
+                        generationStrategy: "increment",
+                    },
+                    {
+                        name: "schema_version",
+                        type: "varchar",
+                        length: "50",
+                        isNullable: false,
+                    },
+                    {
+                        name: "seed_version",
+                        type: "varchar",
+                        length: "50",
+                        isNullable: false,
+                    },
+                    {
+                        name: "environment",
+                        type: "varchar",
+                        length: "20",
+                        isNullable: false,
+                        isUnique: true,
+                    },
+                    {
+                        name: "initialized_at",
+                        type: "datetime",
+                        isNullable: false,
+                        default: "CURRENT_TIMESTAMP",
+                    },
+                    {
+                        name: "last_updated_at",
+                        type: "datetime",
+                        isNullable: false,
+                        default: "CURRENT_TIMESTAMP",
+                        onUpdate: "CURRENT_TIMESTAMP",
+                    },
+                    {
+                        name: "node_env",
+                        type: "varchar",
+                        length: "20",
+                        isNullable: false,
+                        default: "''",
+                    },
+                    {
+                        name: "app_version",
+                        type: "varchar",
+                        length: "50",
+                        isNullable: false,
+                        default: "''",
+                    },
+                    {
+                        name: "initialization_source",
+                        type: "varchar",
+                        length: "100",
+                        isNullable: false,
+                        default: "'auto'",
+                    },
+                    {
+                        name: "metadata",
+                        type: "simple-json",
+                        isNullable: true,
+                    },
+                ],
+            }),
+            true, // ifNotExist
+        );
+    }
+
+    /**
+     * Installation_State 计算：仅依据 op_sys_database_info 表是否存在
+     * 且能查到当前环境记录，不参考任何其它表的内容或种子执行的中间状态。
+     *
+     * 使用三引擎通用 API（`hasTable`/`createQueryBuilder`），不依赖
+     * MySQL 专属的 `information_schema.tables` 查询。queryRunner 必须
+     * 无条件 release：对齐 `getDatabaseInitializationStatus()` 上方注释
+     * 强调的连接池泄漏教训。
+     */
+    async getInstallationState(connection: Connection, environment: string): Promise<DatabaseInfo | null> {
         const queryRunner = connection.createQueryRunner();
-        const currentEnv = this.getCurrentEnvironment();
-        const dbName = this.configService.get("db.mysql.database");
-
         try {
-            await queryRunner.startTransaction();
+            const hasTable = await queryRunner.hasTable("op_sys_database_info");
+            if (!hasTable) {
+                return null;
+            }
 
-            this.logger.log("🚀 Starting database initialization...");
-            this.logger.log(`   Environment: ${currentEnv}`);
-            this.logger.log(`   Database: ${dbName}`);
-            this.logger.log(`   Force Init: ${forceInit}`);
+            const result = await queryRunner.manager
+                .createQueryBuilder()
+                .select("*")
+                .from("op_sys_database_info", "info")
+                .where("info.environment = :environment", { environment })
+                .getRawOne();
 
-            // 步骤 2: 执行种子数据
-            this.logger.log("🌱 Step 2: Executing seed data...");
-            await this.executeSeedData(queryRunner);
-            // await this.createDatabaseInfoTable(queryRunner);
-            // 步骤 3: 记录当前环境的初始化信息到 op_sys_database_info 表
-            this.logger.log("📝 Step 3: Recording initialization info for current environment...");
-            await this.recordInitializationInfo(queryRunner);
-
-            await queryRunner.commitTransaction();
-
-            this.logger.log("✅ Database initialization completed successfully");
-            this.logger.log(`   Environment '${currentEnv}' has been initialized`);
-            this.logger.log(`   Schema Version: ${this.CURRENT_SCHEMA_VERSION}`);
-            this.logger.log(`   Seed Version: ${this.CURRENT_SEED_VERSION}`);
-        } catch (error) {
-            await queryRunner.rollbackTransaction();
-            this.logger.error("❌ Database initialization failed:", error);
-            throw error;
+            return result ?? null;
         } finally {
             await queryRunner.release();
         }
     }
 
     /**
-     * 获取数据库文件的绝对路径
-     * 使用 __dirname 从当前文件位置向上查找
+     * 初始化数据库
+     *
+     * 职责收缩为"接收调用方传入的 queryRunner，在这个 queryRunner 上执行建表+种子写入"
+     * （design.md Architecture 决策 4）：不再自己 createQueryRunner()/startTransaction()/
+     * commitTransaction()/rollbackTransaction()/release()，事务的开启、提交、回滚统一收归
+     * 给调用方（`SetupService.initializeSystem()`，任务 5.3）。
+     *
+     * 依次调用 ensureDatabaseInfoTable(queryRunner) → SeedRunnerService.run(queryRunner)。
+     * 不再调用 executeSeedData()/recordInitializationInfo()——后者被移到调用方
+     * （`SetupService`）作为整个事务流程的最后一步（任务 5.3），本方法不负责调用它。
      */
-    private getDbFilePath(relativePath: string): string {
-        // __dirname 指向编译后的文件位置，通常是 dist/shared/database
-        // 需要向上三级到达 packages/optimus-api 目录
-        return join(__dirname, "../../../", relativePath);
-    }
+    async initializeDatabase(queryRunner: QueryRunner): Promise<void> {
+        this.logger.log("🚀 Starting database initialization...");
 
-    /**
-     * 创建数据库信息表
-     */
-    private async createDatabaseInfoTable(queryRunner: QueryRunner): Promise<void> {
-        try {
-            // 检查表是否已存在
-            const tableExists = await queryRunner.query(`
-        SELECT COUNT(*) as exists_count
-        FROM information_schema.tables 
-        WHERE table_schema = DATABASE() 
-        AND table_name = 'op_sys_database_info'
-      `);
+        // 步骤 1: 确保 op_sys_database_info 表存在（独立、显式的建表步骤）
+        this.logger.log("📦 Step 1: Ensuring op_sys_database_info table exists...");
+        await this.ensureDatabaseInfoTable(queryRunner);
 
-            if (tableExists[0]?.exists_count > 0) {
-                this.logger.log("   op_sys_database_info table already exists, skipping creation");
-                return;
-            }
+        // 步骤 2: 执行种子数据（引擎无关的 TypeORM 编程式写入）
+        this.logger.log("🌱 Step 2: Running seed data...");
+        await this.seedRunner.run(queryRunner);
 
-            const schemaPath = this.getDbFilePath("db/schema/op_sys_database_info.sql");
-
-            if (!existsSync(schemaPath)) {
-                throw new Error(`Database info schema file not found: ${schemaPath}`);
-            }
-
-            const schemaSql = readFileSync(schemaPath, "utf8");
-            this.logger.log(`   Reading schema from: ${schemaPath}`);
-
-            // 分割SQL语句并执行
-            const statements = this.splitSqlStatements(schemaSql);
-
-            for (const statement of statements) {
-                if (statement.trim()) {
-                    try {
-                        await queryRunner.query(statement);
-                    } catch (error) {
-                        // 如果是表已存在的错误，忽略它
-                        if (
-                            error.message.includes("already exists") ||
-                            (error.message.includes("Table") && error.message.includes("already exists"))
-                        ) {
-                            this.logger.warn(
-                                `   Table creation statement skipped (table may already exist): ${error.message}`,
-                            );
-                            continue;
-                        }
-                        throw error;
-                    }
-                }
-            }
-
-            this.logger.log("   ✅ op_sys_database_info table created successfully");
-        } catch (error) {
-            this.logger.error("   ❌ Failed to create op_sys_database_info table:", error);
-            throw error;
-        }
-    }
-
-    /**
-     * 执行种子数据
-     */
-    private async executeSeedData(queryRunner: QueryRunner): Promise<void> {
-        const seedPath = this.getDbFilePath("db/optimus-minimal.sql");
-
-        if (!existsSync(seedPath)) {
-            throw new Error(`Seed data file not found: ${seedPath}`);
-        }
-
-        const seedSql = readFileSync(seedPath, "utf8");
-        this.logger.log(`   Reading seed data from: ${seedPath}`);
-
-        // 分割SQL语句并执行
-        const statements = this.splitSqlStatements(seedSql);
-        this.logger.log(`   Found ${statements.length} SQL statements to execute`);
-
-        let successCount = 0;
-        let skipCount = 0;
-
-        for (const statement of statements) {
-            if (statement.trim() && !statement.trim().startsWith("--")) {
-                try {
-                    await queryRunner.query(statement);
-                    successCount++;
-                } catch (error) {
-                    // 记录错误但继续执行（某些语句可能因为表已存在而失败）
-                    this.logger.warn(`   SQL statement failed (continuing): ${error.message}`);
-                    skipCount++;
-                }
-            }
-        }
-
-        this.logger.log(`   ✅ Seed data execution completed: ${successCount} successful, ${skipCount} skipped`);
-
-        // 执行自定义初始化逻辑
-        await this.executeCustomInitialization(queryRunner);
-    }
-
-    /**
-     * 执行自定义初始化逻辑
-     */
-    private async executeCustomInitialization(queryRunner: QueryRunner): Promise<void> {
-        this.logger.log("   🔧 Executing custom initialization logic...");
-
-        try {
-            // 确保内置分类存在（防止数据被意外删除）
-            await this.ensureBuiltInCategories(queryRunner);
-
-            this.logger.log("   ✅ Custom initialization completed");
-        } catch (error) {
-            this.logger.error("   ❌ Custom initialization failed:", error);
-            throw error;
-        }
-    }
-
-    /**
-     * 确保内置分类存在
-     */
-    private async ensureBuiltInCategories(queryRunner: QueryRunner): Promise<void> {
-        const builtInCategories = [
-            {
-                id: 1,
-                name: "News",
-                code: "news",
-                description: "News and information articles",
-                config: { maxCoverImages: 3, maxVersions: 10 },
-                sortWeight: 100,
-            },
-            {
-                id: 2,
-                name: "Activity",
-                code: "activity",
-                description: "Activity related articles",
-                config: { maxCoverImages: 5, maxVersions: 15 },
-                sortWeight: 90,
-            },
-            {
-                id: 3,
-                name: "Announcement",
-                code: "announcement",
-                description: "Announcement and notice articles",
-                config: { maxCoverImages: 1, maxVersions: 5 },
-                sortWeight: 80,
-            },
-        ];
-
-        // 直接执行插入，假设表结构已正确同步
-        for (const category of builtInCategories) {
-            try {
-                await queryRunner.query(
-                    `
-                    INSERT IGNORE INTO op_sys_category 
-                    (id, name, code, description, is_built_in, config, sort_weight, create_date, update_date)
-                    VALUES (?, ?, ?, ?, true, ?, ?, NOW(), NOW())
-                    ON DUPLICATE KEY UPDATE
-                    name = VALUES(name),
-                    description = VALUES(description),
-                    config = VALUES(config),
-                    sort_weight = VALUES(sort_weight),
-                    update_date = NOW()
-                `,
-                    [
-                        category.id,
-                        category.name,
-                        category.code,
-                        category.description,
-                        JSON.stringify(category.config),
-                        category.sortWeight,
-                    ],
-                );
-
-                this.logger.log(`     ✓ Built-in category ensured: ${category.name} (${category.code})`);
-            } catch (error) {
-                this.logger.warn(`     ⚠ Failed to ensure built-in category ${category.name}: ${error.message}`);
-            }
-        }
-    }
-
-    /**
-     * 记录初始化信息到 op_sys_database_info 表
-     * 为当前环境创建或更新记录
-     */
-    private async recordInitializationInfo(queryRunner: QueryRunner): Promise<void> {
-        const currentEnv = this.getCurrentEnvironment();
-        const appVersion = this.getAppVersion();
-        const dbName = this.configService.get("db.mysql.database");
-        const dbHost = this.configService.get("db.mysql.host");
-
-        const dbInfo: Partial<DatabaseInfo> = {
-            schema_version: this.CURRENT_SCHEMA_VERSION,
-            seed_version: this.CURRENT_SEED_VERSION,
-            environment: currentEnv,
-            node_env: process.env.NODE_ENV || "development",
-            app_version: appVersion,
-            initialization_source: "auto",
-            metadata: {
-                initialized_by: "DatabaseInitializerService",
-                timestamp: new Date().toISOString(),
-                config: {
-                    database: dbName,
-                    host: dbHost,
-                },
-                versions: {
-                    schema: this.CURRENT_SCHEMA_VERSION,
-                    seed: this.CURRENT_SEED_VERSION,
-                    app: appVersion,
-                },
-            },
-        };
-
-        this.logger.log(`   Recording initialization info for environment: ${currentEnv}`);
-        this.logger.log(`   Schema Version: ${dbInfo.schema_version}`);
-        this.logger.log(`   Seed Version: ${dbInfo.seed_version}`);
-        this.logger.log(`   App Version: ${dbInfo.app_version}`);
-
-        // 使用 INSERT ... ON DUPLICATE KEY UPDATE 来处理重复环境
-        await queryRunner.query(
-            `
-      INSERT INTO op_sys_database_info 
-      (schema_version, seed_version, environment, node_env, app_version, initialization_source, metadata)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-      ON DUPLICATE KEY UPDATE
-      schema_version = VALUES(schema_version),
-      seed_version = VALUES(seed_version),
-      last_updated_at = CURRENT_TIMESTAMP(6),
-      app_version = VALUES(app_version),
-      metadata = VALUES(metadata)
-    `,
-            [
-                dbInfo.schema_version,
-                dbInfo.seed_version,
-                dbInfo.environment,
-                dbInfo.node_env,
-                dbInfo.app_version,
-                dbInfo.initialization_source,
-                JSON.stringify(dbInfo.metadata),
-            ],
-        );
-
-        this.logger.log(`   ✅ Environment '${currentEnv}' record created/updated in op_sys_database_info`);
+        this.logger.log("✅ Database initialization (table + seed) completed successfully");
     }
 
     /**
@@ -385,36 +255,6 @@ export class DatabaseInitializerService {
         }
 
         return nodeEnv || "development";
-    }
-
-    /**
-     * 获取应用版本
-     */
-    private getAppVersion(): string {
-        try {
-            const packagePath = this.getDbFilePath("package.json");
-            const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
-            return packageJson.version || "0.0.1";
-        } catch (error) {
-            this.logger.warn("Could not read app version from package.json");
-            return "0.0.1";
-        }
-    }
-
-    /**
-     * 分割SQL语句
-     */
-    private splitSqlStatements(sql: string): string[] {
-        // 移除注释和空行
-        const cleanSql = sql
-            .split("\n")
-            .filter((line) => !line.trim().startsWith("--") && line.trim() !== "")
-            .join("\n");
-
-        // 按分号分割，但要考虑存储过程等复杂情况
-        const statements = cleanSql.split(";");
-
-        return statements.map((stmt) => stmt.trim()).filter((stmt) => stmt.length > 0);
     }
 
     /**
@@ -463,42 +303,15 @@ export class DatabaseInitializerService {
      * 获取数据库初始化状态
      */
     async getDatabaseInitializationStatus(connection: Connection): Promise<DatabaseInfo | null> {
-        // 初始化守卫每 5s 缓存过期就调一次这里。之前 queryRunner 建了不还,
-        // 等于按 5s/个 的速度漏干连接池——池空后本查询超时,catch 返回 null,
-        // 守卫把"已初始化"的系统判成未初始化,全接口 403。release 必须无条件执行
-        const queryRunner = connection.createQueryRunner();
+        // 初始化守卫每 5s 缓存过期就调一次这里。委托给 getInstallationState()
+        // 单点判定（三引擎通用 API，queryRunner 的创建/release 由该方法内部
+        // 无条件处理，对齐此前强调的连接池泄漏教训）
         try {
             const currentEnv = this.getCurrentEnvironment();
-
-            // 先检查 op_sys_database_info 表是否存在
-            const tableExists = await queryRunner.query(`
-        SELECT COUNT(*) as exists_count
-        FROM information_schema.tables 
-        WHERE table_schema = DATABASE() 
-        AND table_name = 'op_sys_database_info'
-      `);
-
-            const existsCount = Number(tableExists[0]?.exists_count || 0);
-            this.logger.log(`op_sys_database_info table exists check: ${existsCount}`);
-
-            if (existsCount === 0) {
-                this.logger.log("op_sys_database_info table does not exist, skipping status query");
-                return null;
-            }
-
-            const result = await queryRunner.query(
-                `
-        SELECT * FROM op_sys_database_info WHERE environment = ?
-      `,
-                [currentEnv],
-            );
-
-            return result.length > 0 ? result[0] : null;
+            return await this.getInstallationState(connection, currentEnv);
         } catch (error) {
             this.logger.warn("Could not get database initialization status:", error.message);
             return null;
-        } finally {
-            await queryRunner.release();
         }
     }
 }

@@ -2,6 +2,7 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { ConfigService } from "@nestjs/config";
 import { Connection, QueryRunner } from "typeorm";
 import { DatabaseInitializerService } from "./database-initializer.service";
+import { SeedRunnerService } from "./seed-runner.service";
 
 // Mock console.log to avoid noise in tests
 const originalConsoleLog = console.log;
@@ -36,12 +37,20 @@ describe("DatabaseInitializerService", () => {
             get: jest.fn(),
         };
 
+        const mockSeedRunner = {
+            run: jest.fn(),
+        };
+
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 DatabaseInitializerService,
                 {
                     provide: ConfigService,
                     useValue: mockConfigService,
+                },
+                {
+                    provide: SeedRunnerService,
+                    useValue: mockSeedRunner,
                 },
             ],
         }).compile();
@@ -57,9 +66,15 @@ describe("DatabaseInitializerService", () => {
     });
 
     describe("shouldInitializeDatabase", () => {
+        // shouldInitializeDatabase() 内部委托给 getInstallationState() 单点判定
+        // 是否需要初始化（不再直接裸查 information_schema.tables）。这里直接
+        // mock getInstallationState 本身而不是它内部使用的 queryRunner.hasTable/
+        // getRawOne 调用链，因为这组测试意图是验证 shouldInitializeDatabase 的
+        // 行为（"installation state 为 null 时返回 true，否则返回 false"），
+        // getInstallationState 内部实现细节由它自己的测试覆盖。
         it("should return true for empty database", async () => {
             jest.spyOn(connection, "createQueryRunner").mockReturnValue(queryRunner);
-            jest.spyOn(queryRunner, "query").mockResolvedValueOnce([{ table_count: 0 }]); // Empty database
+            jest.spyOn(service, "getInstallationState").mockResolvedValueOnce(null); // Empty database
 
             const result = await service.shouldInitializeDatabase(connection);
             expect(result).toBe(true);
@@ -67,9 +82,7 @@ describe("DatabaseInitializerService", () => {
 
         it("should return true when sys_database_info table does not exist", async () => {
             jest.spyOn(connection, "createQueryRunner").mockReturnValue(queryRunner);
-            jest.spyOn(queryRunner, "query")
-                .mockResolvedValueOnce([{ table_count: 5 }]) // Has tables
-                .mockResolvedValueOnce([{ exists_count: 0 }]); // No sys_database_info
+            jest.spyOn(service, "getInstallationState").mockResolvedValueOnce(null); // No op_sys_database_info
 
             const result = await service.shouldInitializeDatabase(connection);
             expect(result).toBe(true);
@@ -79,10 +92,14 @@ describe("DatabaseInitializerService", () => {
             process.env.NODE_ENV = "development";
 
             jest.spyOn(connection, "createQueryRunner").mockReturnValue(queryRunner);
-            jest.spyOn(queryRunner, "query")
-                .mockResolvedValueOnce([{ table_count: 5 }]) // Has tables
-                .mockResolvedValueOnce([{ exists_count: 1 }]) // Has sys_database_info
-                .mockResolvedValueOnce([{ environment: "development" }]); // Already initialized
+            jest.spyOn(service, "getInstallationState").mockResolvedValueOnce({
+                schema_version: "2025-10-30",
+                seed_version: "2025-11-01",
+                environment: "development",
+                node_env: "development",
+                app_version: "",
+                initialization_source: "auto",
+            }); // Already initialized
 
             const result = await service.shouldInitializeDatabase(connection);
             expect(result).toBe(false);
@@ -92,7 +109,7 @@ describe("DatabaseInitializerService", () => {
     describe("validateInitializationSafety", () => {
         it("should return error for e2e environment without _e2e suffix", async () => {
             process.env.NODE_ENV = "e2e";
-            jest.spyOn(configService, "get").mockReturnValue("optimus_e2e"); // Wrong name
+            jest.spyOn(configService, "get").mockReturnValue("optimus"); // Wrong name (missing _e2e suffix)
 
             const result = await service.validateInitializationSafety();
 

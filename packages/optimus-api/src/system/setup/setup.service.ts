@@ -9,8 +9,7 @@ import { plainToClass } from "class-transformer";
 
 import { DatabaseInitializerService, DatabaseInfo } from "../../shared/database/database-initializer.service";
 import { InitializationGuard } from "../../shared/guards/initialization.guard";
-import { UserEntity, UserDeleted } from "../user/user.entity";
-import { UserRoleEntity } from "../user/user-role.entity";
+import { UserEntity } from "../user/user.entity";
 import { RoleEntity } from "../role/entities/role.entity";
 import { InitializeSystemDto } from "./dto/initialize-system.dto";
 import { SetupStatusDto } from "./dto/setup-status.dto";
@@ -98,13 +97,10 @@ export class SetupService {
      */
     private async checkInitializationStatus(): Promise<DatabaseInfo | null> {
         try {
-            // 直接查询 op_sys_database_info 表，如果表不存在会抛出错误，捕获后返回 null
+            // 委托给 DatabaseInitializerService.getInstallationState() 单点判定
+            // （三引擎通用 API，不再直接裸查 op_sys_database_info 表）
             const currentEnv = this.getCurrentEnvironment();
-            const result = await this.connection.query(
-                `SELECT * FROM op_sys_database_info WHERE environment = ? LIMIT 1`,
-                [currentEnv],
-            );
-            return result.length > 0 ? result[0] : null;
+            return await this.databaseInitializer.getInstallationState(this.connection, currentEnv);
         } catch (error) {
             // 表不存在或其他错误，返回 null（表示未初始化）
             return null;
@@ -113,26 +109,46 @@ export class SetupService {
 
     /**
      * 初始化系统
+     *
+     * 单个 `queryRunner`/事务包裹全流程（design.md Architecture 决策 4）：
+     * 数据库建表+种子写入、管理员创建、系统信息设置、初始化信息记录四步
+     * 共用同一个事务，任一步失败则整体回滚，不会出现"种子数据已 commit，
+     * 管理员创建失败"这类部分成功的中间态（Requirement 3.1/3.2/3.4）。
+     *
+     * 每一步单独 try/catch 并记录 `currentStep` 步骤名，catch 块统一
+     * `rollbackTransaction()` 后据此拼出"哪一步失败+具体原因"的错误消息
+     * （Requirement 3.3），不再是笼统的 `系统初始化失败: ${error.message}`
+     * （现状那种与真实原因无关、甚至可能是 `no such savepoint` 这类误导性
+     * 报错）。
      */
     async initializeSystem(dto: InitializeSystemDto): Promise<void> {
         const queryRunner = this.connection.createQueryRunner();
+        let currentStep = "初始化数据库（建表+种子数据）";
 
         try {
             await queryRunner.startTransaction();
 
             this.logger.log("🚀 Starting system initialization...");
 
-            // 步骤 1: 初始化数据库
+            // 步骤 1: 初始化数据库（建表 + 种子数据，新签名只接收 queryRunner，
+            // 不再自己开启/提交事务——事务边界统一收归到本方法）
             this.logger.log("📦 Step 1: Initializing database...");
-            await this.databaseInitializer.initializeDatabase(this.connection, false);
+            await this.databaseInitializer.initializeDatabase(queryRunner);
 
             // 步骤 2: 创建管理员用户
+            currentStep = "创建管理员用户";
             this.logger.log("👤 Step 2: Creating admin user...");
             const userId = await this.createAdminUser(queryRunner, dto);
 
             // 步骤 3: 设置系统信息
+            currentStep = "设置系统信息";
             this.logger.log("⚙️  Step 3: Setting system information...");
             await this.setSystemInfo(queryRunner, dto, userId);
+
+            // 步骤 4: 记录初始化信息到 op_sys_database_info
+            currentStep = "记录初始化信息";
+            this.logger.log("📝 Step 4: Recording initialization info...");
+            await this.recordInitializationInfo(queryRunner);
 
             await queryRunner.commitTransaction();
 
@@ -142,8 +158,8 @@ export class SetupService {
             this.logger.log("✅ System initialization completed successfully");
         } catch (error) {
             await queryRunner.rollbackTransaction();
-            this.logger.error("❌ System initialization failed:", error);
-            throw new BadRequestException(`系统初始化失败: ${error.message}`);
+            this.logger.error(`❌ System initialization failed at step "${currentStep}":`, error);
+            throw new BadRequestException(`${currentStep}失败：${error.message}`);
         } finally {
             await queryRunner.release();
         }
@@ -151,14 +167,34 @@ export class SetupService {
 
     /**
      * 创建管理员用户
+     *
+     * 改为 `queryRunner.manager` API 调用，不再使用原生 MySQL 专属 SQL
+     * （`INSERT ... VALUES (..., NOW(), NOW())`）。字符串表名 + camelCase
+     * 属性名是这里的关键约束：`UserEntity`/`RoleEntity` 都已经用装饰器注册了
+     * `@Entity("op_sys_user")`/`@Entity("op_sys_role")` 元数据（`user.module.ts`/
+     * `role.module.ts` 通过 `TypeOrmModule.forFeature()` 引入），所以传入表名
+     * 字符串时 TypeORM 仍然能查到对应的 entity metadata——此时 `where`/插入字段
+     * 的 key 必须用 entity 属性名（camelCase，如 `fullName`/`phoneNum`），
+     * 不是数据库列名（snake_case），这一点已经在任务 2.1
+     * （`SeedRunnerService`，`uniqueBy` 全部用 camelCase）与任务 4.1
+     * （`getInstallationState()`，`op_sys_database_info` 无 entity 时改用
+     * `createQueryBuilder().where("info.environment = :environment", ...)`
+     * 的具名参数写法而非对象字面量）验证过，本方法保持一致写法。
+     *
+     * `op_sys_user_role`（`UserRoleEntity`）同样有 entity 元数据（`user-role.entity.ts`
+     * 匹配 app.module.ts 里全局 entities glob 加载模式，不依赖本文件是否
+     * `import` 它），字段名同样是 camelCase 的 `userId`/`roleId`，写法与上面
+     * 保持一致。
      */
     private async createAdminUser(queryRunner: QueryRunner, dto: InitializeSystemDto): Promise<number> {
         // 检查是否已存在该账号的用户（无论是否删除）
-        const existingUser = await queryRunner.query(`SELECT id FROM op_sys_user WHERE account = ?`, [dto.account]);
+        const existingUser = await queryRunner.manager.findOne<UserEntity>("op_sys_user", {
+            where: { account: dto.account },
+        });
 
-        if (existingUser.length > 0) {
+        if (existingUser) {
             this.logger.warn(`User with account '${dto.account}' already exists, skipping creation`);
-            return existingUser[0].id;
+            return Number(existingUser.id);
         }
 
         // 生成密码哈希
@@ -166,23 +202,33 @@ export class SetupService {
         const hashedPassword = await hash(dto.password, salt);
 
         // 获取管理员角色ID（默认为1）
-        const adminRole = await queryRunner.query(`SELECT id FROM op_sys_role WHERE id = 1 LIMIT 1`);
-        if (adminRole.length === 0) {
+        const adminRole = await queryRunner.manager.findOne<RoleEntity>("op_sys_role", { where: { id: "1" } });
+        if (!adminRole) {
             throw new Error("管理员角色不存在，请先初始化数据库");
         }
-        const roleId = adminRole[0].id;
+        const roleId = adminRole.id;
 
-        // 创建用户
-        const userResult = await queryRunner.query(
-            `INSERT INTO op_sys_user (account, password, salt, full_name, email, phone_num, status, is_deleted, type, create_date, update_date)
-             VALUES (?, ?, ?, ?, ?, ?, 1, 1, 0, NOW(), NOW())`,
-            [dto.account, hashedPassword, salt, dto.fullName || "系统管理员", dto.email || "", dto.phoneNum || ""],
-        );
+        // 创建用户：create_date/update_date 用 JS 里的 new Date() 代替 SQL 的
+        // NOW()（MySQL 专属函数，SQLite/PostgreSQL 需要显式传时间值，不能依赖默认值）
+        const now = new Date();
+        const insertResult = await queryRunner.manager.insert("op_sys_user", {
+            account: dto.account,
+            password: hashedPassword,
+            salt,
+            fullName: dto.fullName || "系统管理员",
+            email: dto.email || "",
+            phoneNum: dto.phoneNum || "",
+            status: 1,
+            isDeleted: 1,
+            type: 0,
+            createDate: now,
+            updateDate: now,
+        });
 
-        const userId = userResult.insertId;
+        const userId = Number((insertResult.identifiers[0] as { id: string | number }).id);
 
         // 分配管理员角色
-        await queryRunner.query(`INSERT INTO op_sys_user_role (user_id, role_id) VALUES (?, ?)`, [userId, roleId]);
+        await queryRunner.manager.insert("op_sys_user_role", { userId, roleId });
 
         this.logger.log(`✅ Admin user created: ${dto.account} (ID: ${userId})`);
         return userId;
@@ -190,48 +236,159 @@ export class SetupService {
 
     /**
      * 设置系统信息
+     *
+     * 改为 `queryRunner.manager` API 调用，不再依赖 MySQL 专属的 `JSON_SET()`
+     * 函数：先读出 `op_sys_database_info` 当前行的 `metadata` 字段（该列是
+     * `simple-json` 类型，但 `op_sys_database_info` 没有对应注册的 entity
+     * class，`manager` 在无 entity metadata 时不会自动应用列的
+     * JSON.parse/JSON.stringify 逻辑——已用内存 SQLite 验证：无 entity 时
+     * `getRawOne()` 拿到的 `metadata` 是原始字符串，`manager.update()` 直传
+     * JS 对象会因未序列化而在驱动层报错），所以这里手动
+     * `JSON.parse`/合并字段/`JSON.stringify` 后整体写回。
+     *
+     * `op_sys_document`（`DocumentEntity`）有注册的 entity metadata，
+     * `manager.update()` 的 criteria/更新字段的 key 因此必须用 camelCase
+     * 属性名（`docKey`/`userId`），与 `createAdminUser()` 保持一致的写法。
      */
     private async setSystemInfo(queryRunner: QueryRunner, dto: InitializeSystemDto, userId: number): Promise<void> {
-        // 更新 sys_database_info 表的 metadata 字段，添加站点信息
+        // 更新 op_sys_database_info 表的 metadata 字段，添加站点信息
         const currentEnv = this.getCurrentEnvironment();
-        const metadata = {
+
+        const currentRow = await queryRunner.manager
+            .createQueryBuilder()
+            .select("metadata")
+            .from("op_sys_database_info", "info")
+            .where("info.environment = :environment", { environment: currentEnv })
+            .getRawOne<{ metadata: string | null }>();
+
+        const existingMetadata: Record<string, unknown> =
+            currentRow?.metadata != null ? JSON.parse(currentRow.metadata) : {};
+
+        const mergedMetadata = {
+            ...existingMetadata,
             siteName: dto.siteName || "Optimus CMS",
             siteDescription: dto.siteDescription || "",
             initializedBy: dto.account,
             initializedAt: new Date().toISOString(),
         };
 
-        await queryRunner.query(
-            `UPDATE op_sys_database_info 
-             SET metadata = JSON_SET(COALESCE(metadata, '{}'), '$.siteName', ?, '$.siteDescription', ?, '$.initializedBy', ?, '$.initializedAt', ?)
-             WHERE environment = ?`,
-            [metadata.siteName, metadata.siteDescription, metadata.initializedBy, metadata.initializedAt, currentEnv],
+        await queryRunner.manager.update(
+            "op_sys_database_info",
+            { environment: currentEnv },
+            { metadata: JSON.stringify(mergedMetadata) },
         );
 
         // 更新 document 表中的站点名称和站点描述
         // 如果提供了站点名称，则更新对应的 document
         if (dto.siteName) {
-            await queryRunner.query(
-                `UPDATE op_sys_document 
-                 SET content = ?, user_id = ?
-                 WHERE doc_key = 'site_name' AND source = 'config'`,
-                [dto.siteName, String(userId)],
+            await queryRunner.manager.update(
+                "op_sys_document",
+                { docKey: "site_name", source: "config" },
+                { content: dto.siteName, userId: String(userId) },
             );
             this.logger.log(`✅ Site name updated in document: ${dto.siteName}`);
         }
 
         // 如果提供了站点描述，则更新对应的 document
         if (dto.siteDescription) {
-            await queryRunner.query(
-                `UPDATE op_sys_document 
-                 SET content = ?, user_id = ?
-                 WHERE doc_key = 'site_description' AND source = 'seo'`,
-                [dto.siteDescription, String(userId)],
+            await queryRunner.manager.update(
+                "op_sys_document",
+                { docKey: "site_description", source: "seo" },
+                { content: dto.siteDescription, userId: String(userId) },
             );
             this.logger.log(`✅ Site description updated in document: ${dto.siteDescription}`);
         }
 
         this.logger.log("✅ System information updated");
+    }
+
+    /**
+     * 记录初始化信息到 op_sys_database_info 表
+     *
+     * 从 `DatabaseInitializerService.recordInitializationInfo()`（原生
+     * MySQL 专属 `INSERT ... ON DUPLICATE KEY UPDATE` 写法）迁移改造而来，
+     * 作为 `initializeSystem()` 事务流程的最后一步（任务 5.3），改为
+     * `queryRunner.manager` API：先查询当前环境的记录是否已存在，存在则
+     * `manager.update()`，不存在则 `manager.insert()`——这是等价于
+     * `INSERT ... ON DUPLICATE KEY UPDATE` 的跨引擎写法（三引擎写法一致，
+     * 不依赖任何引擎专属 upsert 语法，与 `SeedRunnerService.runTable()`
+     * 判断记录存在性的方式保持一致，见 Architecture 决策 2）。
+     *
+     * `op_sys_database_info` 没有注册 entity（与 `setSystemInfo()` 里
+     * 操作该表时的情况相同），`manager.insert()`/`manager.update()` 的
+     * 字段 key 必须用数据库真实列名（snake_case：`schema_version`/
+     * `seed_version`/`node_env`/`app_version`/`initialization_source`/
+     * `metadata`），`metadata` 需要手动 `JSON.stringify`（无 entity 时
+     * `manager` 不会自动应用列的 JSON 序列化逻辑，任务 5.2 已验证过这一点）。
+     *
+     * `schema_version`/`seed_version` 的当前值通过
+     * `DatabaseInitializerService` 暴露的 `currentSchemaVersion`/
+     * `currentSeedVersion` public getter 读取，不在 `SetupService` 里
+     * 另外维护一份重复的版本号字面量常量（这两个值的唯一权威来源仍然是
+     * `DatabaseInitializerService`，避免升级版本号时漏改一处）。
+     */
+    private async recordInitializationInfo(queryRunner: QueryRunner): Promise<void> {
+        const currentEnv = this.getCurrentEnvironment();
+        const appVersion = this.getAppVersion();
+        const dbName = this.configService.get("db.mysql.database");
+        const dbHost = this.configService.get("db.mysql.host");
+        const schemaVersion = this.databaseInitializer.currentSchemaVersion;
+        const seedVersion = this.databaseInitializer.currentSeedVersion;
+
+        const metadata = {
+            initialized_by: "SetupService",
+            timestamp: new Date().toISOString(),
+            config: {
+                database: dbName,
+                host: dbHost,
+            },
+            versions: {
+                schema: schemaVersion,
+                seed: seedVersion,
+                app: appVersion,
+            },
+        };
+
+        this.logger.log(`   Recording initialization info for environment: ${currentEnv}`);
+        this.logger.log(`   Schema Version: ${schemaVersion}`);
+        this.logger.log(`   Seed Version: ${seedVersion}`);
+        this.logger.log(`   App Version: ${appVersion}`);
+
+        // 三引擎写法完全一致的存在性判断，与 SeedRunnerService.runTable()/
+        // recordInitializationInfo() 的判断方式保持一致（design.md Architecture
+        // 决策 2）。注：TypeORM 0.2.x 的 SelectQueryBuilder 没有 getExists() API
+        // （0.3.x 才引入），用语义等价的 getCount() > 0 判断存在性。
+        const existingCount = await queryRunner.manager
+            .createQueryBuilder()
+            .select("1")
+            .from("op_sys_database_info", "info")
+            .where("info.environment = :environment", { environment: currentEnv })
+            .getCount();
+
+        if (existingCount > 0) {
+            await queryRunner.manager.update(
+                "op_sys_database_info",
+                { environment: currentEnv },
+                {
+                    schema_version: schemaVersion,
+                    seed_version: seedVersion,
+                    app_version: appVersion,
+                    metadata: JSON.stringify(metadata),
+                },
+            );
+        } else {
+            await queryRunner.manager.insert("op_sys_database_info", {
+                schema_version: schemaVersion,
+                seed_version: seedVersion,
+                environment: currentEnv,
+                node_env: process.env.NODE_ENV || "development",
+                app_version: appVersion,
+                initialization_source: "auto",
+                metadata: JSON.stringify(metadata),
+            });
+        }
+
+        this.logger.log(`   ✅ Environment '${currentEnv}' record created/updated in op_sys_database_info`);
     }
 
     /**

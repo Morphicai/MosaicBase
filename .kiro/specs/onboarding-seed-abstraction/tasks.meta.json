@@ -1,0 +1,317 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 创建 `packages/optimus-api/src/shared/database/seed-definitions.ts`，": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701949041
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701973620
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789703109687
+      }
+    ],
+    "1.2 按依赖顺序（`documentSeed` 先于 `documentPermSeed`；": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701950215
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789703123883
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789703268788
+      }
+    ],
+    "2.1 创建 `packages/optimus-api/src/shared/database/seed-runner.service.ts`，": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701950682
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789703278469
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789704176570
+      }
+    ],
+    "2.2 `runTable()` 的写入 `catch` 块包装错误为": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701950803
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789704226222
+      }
+    ],
+    "2.3 在 `packages/optimus-api/src/shared/database/database-initializer.module.ts`": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701950960
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789704232839
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789704417179
+      }
+    ],
+    "2.4 新增 `packages/optimus-api` 的 `devDependencies`：": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701951271
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789703279609
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789704174818
+      }
+    ],
+    "3.1 在 `database-initializer.service.ts` 内新增": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701951710
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789703280612
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789704174033
+      }
+    ],
+    "3.2 删除现状被注释掉的 `createDatabaseInfoTable()` 私有方法及其": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701952043
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789704233842
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789704579131
+      }
+    ],
+    "4.1 在 `database-initializer.service.ts` 内新增": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701952273
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789703281293
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789704343374
+      }
+    ],
+    "4.2 用 `information_schema.tables`（MySQL 专属）判断表存在性的三处": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701952404
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789704636318
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789704786044
+      }
+    ],
+    "5.1 改造 `DatabaseInitializerService.initializeDatabase()`：不再": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701952612
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789704794382
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789705367118
+      }
+    ],
+    "5.2 将 `SetupService.createAdminUser()`/`setSystemInfo()` 里的": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701953047
+      },
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789705367639
+      },
+      {
+        "executionId": "8ca56ca9-7aef-4438-8097-d5f9c4813bef",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789711058726
+      }
+    ],
+    "5.3 重写 `SetupService.initializeSystem()`：单个": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701953381
+      },
+      {
+        "executionId": "8ca56ca9-7aef-4438-8097-d5f9c4813bef",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789711059006
+      },
+      {
+        "executionId": "8ca56ca9-7aef-4438-8097-d5f9c4813bef",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789711593472
+      }
+    ],
+    "6. Checkpoint - 确保任务 1-5 单元测试全部通过": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701953830
+      },
+      {
+        "executionId": "8ca56ca9-7aef-4438-8097-d5f9c4813bef",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789711949663
+      }
+    ],
+    "8. Checkpoint - 确保三条属性测试全部通过（每条至少 100 次迭代）": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701954046
+      }
+    ],
+    "10.1 创建 `packages/optimus-api/scripts/export-seed-definitions.mjs`：": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701954278
+      }
+    ],
+    "10.2 改写 `packages/optimus-ui/src/constants/__fixtures__/seedRoles.js`：": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701954391
+      }
+    ],
+    "10.3 改写 `packages/optimus-ui/src/constants/__fixtures__/backendCodes.js`": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701955070
+      }
+    ],
+    "10.5 创建 `scripts/check-seed-fixture-sync.mjs`（同": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701959396
+      }
+    ],
+    "10.6 在 `.github/workflows/perm-codes.yml` 里新增一步\"校验种子": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701959553
+      }
+    ],
+    "11. Checkpoint - 确保任务 9/10 全部测试通过（sqlite/mysql 集成": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789701959743
+      }
+    ],
+    "1. 新增 Seed_Definition：`seed-definitions.ts` 纯数据模块": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789703269004
+      }
+    ],
+    "2. 实现 SeedRunnerService：种子数据写入组件": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789704417455
+      }
+    ],
+    "3. 独立建表步骤：`ensureDatabaseInfoTable()`": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789704579187
+      }
+    ],
+    "4. 初始化判定单点化：`getInstallationState()`": [
+      {
+        "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789704786219
+      }
+    ],
+    "5. `SetupService.initializeSystem()` 事务收归：单一 `queryRunner` + fail-fast": [
+      {
+        "executionId": "8ca56ca9-7aef-4438-8097-d5f9c4813bef",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789711593908
+      }
+    ]
+  }
+}
