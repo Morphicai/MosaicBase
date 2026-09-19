@@ -1,9 +1,11 @@
 import { Injectable, Logger, OnApplicationBootstrap } from "@nestjs/common";
 import { Interval } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
-import { In, Not, Repository } from "typeorm";
+import { Brackets, In, Not, Repository } from "typeorm";
 import { ServiceRegistryEntity } from "../service-registry.entity";
 import { ServiceManifestHistoryEntity } from "../service-manifest-history.entity";
+import { ServiceInstallReconcilerService } from "../service-install-reconciler.service";
+import { ServiceRegistryService } from "../service-registry.service";
 import {
     fingerprint,
     parseManifest,
@@ -138,22 +140,65 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         private readonly repo: Repository<ServiceRegistryEntity>,
         @InjectRepository(ServiceManifestHistoryEntity)
         private readonly history: Repository<ServiceManifestHistoryEntity>,
+        private readonly reconciler: ServiceInstallReconcilerService,
+        private readonly registryService: ServiceRegistryService,
     ) {}
 
-    onApplicationBootstrap(): void {
+    /**
+     * 先登记再拉取(决策 7):不依赖 Nest 触发多个 OnApplicationBootstrap
+     * 实现的框架顺序——即便 ServiceRegistryService 的自动登记因为某种原因
+     * 没有先跑完,这里显式 `await` 一次幂等的 `ensureBuiltinSubappsRegistered()`
+     * 兜底,失败只 `logger.warn`,不阻断首轮 manifest 拉取。
+     */
+    async onApplicationBootstrap(): Promise<void> {
+        await this.registryService
+            .ensureBuiltinSubappsRegistered()
+            .catch((e) => this.logger.warn(`Builtin_Subapp 自动登记失败: ${e?.message ?? e}`));
         void this.fetchAll().catch((e) => this.logger.warn(`首轮 manifest 拉取失败: ${e?.message ?? e}`));
     }
 
     @Interval(FETCH_INTERVAL_MS)
     async fetchAll(): Promise<void> {
         // 只拉**已登记且启用**的服务。未登记的即使暴露了合法 manifest 也不接入——
-        // 这是注册制的直接推论，也是 `enabled=0` 下线一个服务应有的效果
-        const rows = await this.repo.find({ where: { enabled: true, entryType: In(MANIFEST_ENTRY_TYPES) } });
+        // 这是注册制的直接推论，也是 `enabled=0` 下线一个服务应有的效果。
+        //
+        // 拉取范围（Requirement 3.1, 5.5）：entryType 命中既有范围 OR 从未成功
+        // 拉取过 manifest——后一个 OR 分支让新登记的 Discovery_Anchor/Builtin_Subapp
+        // （entryType 默认 "none"，直到首次拉取后经 REVIEW_FIELDS 裁决升级）也能被
+        // 60 秒节拍捡到，不必等管理员先手动改 entryType。这条查询条件只影响
+        // fetchAll()（谁被纳入这一轮批量拉取），不影响 fetchOne(row) 本身，也与
+        // 下面 clearStaleFailures() 按 entryType 反选清理残留失败态是完全独立的
+        // 两件事，不需要同步修改。
+        const rows = await this.repo
+            .createQueryBuilder("r")
+            .where("r.enabled = :enabled", { enabled: true })
+            .andWhere(
+                new Brackets((qb) =>
+                    qb
+                        .where("r.entryType IN (:...types)", { types: MANIFEST_ENTRY_TYPES })
+                        .orWhere("r.manifestFetchedAt IS NULL"),
+                ),
+            )
+            .getMany();
         await Promise.all(
             rows.map(async (row) => {
                 if (!row.baseUrl) return;
                 try {
-                    await this.fetchOne(row);
+                    const outcome = await this.fetchOne(row);
+                    // Requirement 3.1:不按 entryType 过滤——这里不判断 outcome.kind 是否
+                    // 属于某个子集,只要 fetchOne 没有整体异常,就把(可能是刚拉到的、也可能是
+                    // 本来就没变的)row 交给 reconciler 自己判断是否需要动作
+                    if (outcome.kind === "applied" || outcome.kind === "unchanged") {
+                        // applied 分支必须重新 findOne():fetchOne() 的 applied 分支只更新了
+                        // 数据库行,没有回填传入的 row 对象本身,直接用旧 row(manifest 字段是
+                        // 拉取前的旧值)交给 reconciler 会让 desiredFp 算出上一轮的指纹,永远慢
+                        // 一拍。unchanged 分支不需要重新查——unchanged 定义就是"这次拉到的内容
+                        // 与已经落库的内容指纹相同",旧 row 与最新库内容在 install 相关字段上
+                        // 是等价的。
+                        const fresh =
+                            outcome.kind === "applied" ? await this.repo.findOne({ where: { key: row.key } }) : row;
+                        if (fresh) await this.reconciler.reconcileOne(fresh);
+                    }
                 } catch (e: any) {
                     // 单个服务的异常不能掀翻整轮
                     this.logger.warn(`${row.key} manifest 拉取异常: ${e?.message ?? e}`);

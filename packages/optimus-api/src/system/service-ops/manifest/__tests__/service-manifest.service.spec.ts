@@ -58,11 +58,63 @@ const matchOne = (actual: any, cond: any): boolean => {
     return actual === cond;
 };
 
+/**
+ * `fetchAll()` 改为 `createQueryBuilder()` 之后（Requirement 3.1, 5.5：
+ * `enabled=true AND (entryType IN (...) OR manifestFetchedAt IS NULL)`），
+ * 这里给 `find()`（`fetchOne`/`clearStaleFailures`/`approvePending` 等仍在
+ * 用）之外再补一个假 QueryBuilder，只实现被测代码链路里真正用到的那几个方法
+ * （`where`/`andWhere`/`getMany`），按 `MANIFEST_ENTRY_TYPES` 常量语义在内存里
+ * 复算同一个过滤条件——不去真的解析 SQL 字符串，只要谓词等价即可。
+ */
 const mkRepo = (rows: any[]) => ({
     find: jest.fn().mockImplementation(async (opts?: any) =>
         rows.filter((r) => !opts?.where || Object.entries(opts.where).every(([k, v]) => matchOne(r[k], v))),
     ),
-    update: jest.fn().mockResolvedValue({ affected: 1 }),
+    // fetchAll() 的 applied 分支重新 findOne() 拿最新落库的 row 交给 reconciler
+    // （见 service-manifest.service.ts 的协作调用点注释）。这里按 key 在内存行里
+    // 查——必须是 update() 打过补丁之后的最新内容，否则"重新 findOne() 拿到的是
+    // 不是拉取前的旧 row"这条断言在测试里就没法体现（同 update 的实现取舍）
+    findOne: jest.fn().mockImplementation(async (opts?: any) =>
+        rows.find((r) => !opts?.where || Object.entries(opts.where).every(([k, v]) => matchOne(r[k], v))) ?? null,
+    ),
+    // 把补丁并进内存行，模拟真实 UPDATE 后再查到的效果（同
+    // service-install-reconciler.property.spec.ts 的 mkRepo 取舍）——否则
+    // findOne() 在 update() 之后查到的仍是更新前的旧对象
+    update: jest.fn().mockImplementation(async (where: any, patch: Record<string, unknown>) => {
+        const key = where?.key?._value ?? where?.key;
+        for (const r of rows) {
+            const matches = key !== undefined ? matchOne(r.key, where.key) : Object.entries(where).every(([k, v]) => matchOne(r[k], v));
+            if (matches) Object.assign(r, patch);
+        }
+        return { affected: 1 };
+    }),
+    createQueryBuilder: jest.fn().mockImplementation(() => {
+        let entryTypes: string[] = [];
+        const qb: any = {
+            where: jest.fn().mockReturnThis(),
+            andWhere: jest.fn().mockImplementation((builderOrSql: any) => {
+                if (typeof builderOrSql === "function") {
+                    // Brackets 回调：喂一个能记录 where/orWhere 的假 qb 进去，
+                    // 只关心它调用 `entryType IN (:...types)` 时传入的 types
+                    const inner = {
+                        where: (sql: string, params: any) => {
+                            if (params?.types) entryTypes = params.types;
+                            return inner;
+                        },
+                        orWhere: () => inner,
+                    };
+                    builderOrSql(inner);
+                }
+                return qb;
+            }),
+            getMany: jest.fn().mockImplementation(async () =>
+                rows.filter(
+                    (r) => r.enabled === true && (entryTypes.includes(r.entryType) || r.manifestFetchedAt === null),
+                ),
+            ),
+        };
+        return qb;
+    }),
 });
 /**
  * `rows` 是历史表里已有的行。`listStatus` 会按当前指纹去查它们的
@@ -77,7 +129,26 @@ const mkHistory = (rows: any[] = []) => ({
     }),
 });
 
-const svc = (repo: any, history: any) => new ServiceManifestService(repo, history);
+/**
+ * reconciler 是第三个构造参数（Requirement 3.1）。多数既有用例不关心
+ * install 协作调用本身，给一个默认的 no-op stub；需要断言协作调用的新用例
+ * 自己传一个 `jest.fn()` 进来接管。
+ */
+const mkReconciler = () => ({
+    reconcileOne: jest.fn().mockResolvedValue({ key: "x", status: "not_declared", triggered: false }),
+});
+
+/**
+ * registryService 是新的第四个构造参数（Requirement 7.1，决策 7）。
+ * 多数既有用例不关心 Builtin_Subapp 自动登记本身，给一个默认的 no-op
+ * stub；需要断言"先登记再拉取"顺序的新用例自己传一个 `jest.fn()` 进来接管。
+ */
+const mkRegistryService = () => ({
+    ensureBuiltinSubappsRegistered: jest.fn().mockResolvedValue(undefined),
+});
+
+const svc = (repo: any, history: any, reconciler: any = mkReconciler(), registryService: any = mkRegistryService()) =>
+    new ServiceManifestService(repo, history, reconciler, registryService);
 
 /** 把全局 fetch 换成给定的响应序列 */
 function stubFetch(impl: (url: string) => Promise<any> | any) {
@@ -103,19 +174,36 @@ describe("拉取路径", () => {
         const rows = [mkRow(), mkRow({ key: "off", enabled: false })];
         const repo = mkRepo(rows);
         await svc(repo, mkHistory()).fetchAll();
-        // 只有 enabled 的那条被拉
+        // 只有 enabled 的那条被拉。拉取范围改为 QueryBuilder 之后（Requirement
+        // 3.1, 5.5），不再是 `repo.find({ where })`，改断言查询构造链本身有没有
+        // 表达 "enabled = true" 这条件
         expect((global as any).fetch).toHaveBeenCalledTimes(1);
-        const where = repo.find.mock.calls[0][0].where;
-        expect(where.enabled).toBe(true);
+        const qb = repo.createQueryBuilder.mock.results[0].value;
+        expect(qb.where).toHaveBeenCalledWith("r.enabled = :enabled", { enabled: true });
     });
 
     it("不拉 entry_type=none —— 平台自身的目录在 platform-permissions 包里,走不到 manifest", async () => {
         stubFetch(() => jsonOk(validManifest()));
+        // entryType=none 的两条要设置一个非空 manifestFetchedAt(表示"已经拉取过、
+        // 从未真的需要拉"这一稳定态)才能落在拉取范围之外——manifestFetchedAt 为
+        // null 现在会命中 Requirement 5.5 新增的 OR 分支(从未拉取过也纳入范围),
+        // 这与"不拉 entry_type=none"这条既有断言测的是两件不同的事,不应该混在
+        // 一起验证:这里测的是"entryType=none 且早就拉取过"的稳定态确实不再被拉
         const rows = [
             mkRow(),                                                            // embed → 拉
             mkRow({ key: "z", entryType: "zone", baseUrl: "http://zone:8088" }), // zone  → 拉
-            mkRow({ key: "optimus-api", entryType: "none", baseUrl: "http://self:8084" }),
-            mkRow({ key: "optimus-ui", entryType: "none", baseUrl: "http://self:8082" }),
+            mkRow({
+                key: "optimus-api",
+                entryType: "none",
+                baseUrl: "http://self:8084",
+                manifestFetchedAt: new Date("2026-09-01T00:00:00Z"),
+            }),
+            mkRow({
+                key: "optimus-ui",
+                entryType: "none",
+                baseUrl: "http://self:8082",
+                manifestFetchedAt: new Date("2026-09-01T00:00:00Z"),
+            }),
         ];
         const repo = mkRepo(rows);
         await svc(repo, mkHistory()).fetchAll();
@@ -126,6 +214,16 @@ describe("拉取路径", () => {
         // 别拿 MANIFEST_PATH 里的 "optimus" 当判据——那个路径自己就含这个词
         expect(urls.some((u: string) => u.includes("self:"))).toBe(false);
     });
+
+    it("entryType=none 但从未拉取过(manifestFetchedAt=null)仍会被纳入拉取范围(Requirement 5.5)", async () => {
+        stubFetch(() => jsonOk(validManifest()));
+        const rows = [
+            mkRow({ key: "new-subapp", entryType: "none", baseUrl: "http://sub:8090", manifestFetchedAt: null }),
+        ];
+        const repo = mkRepo(rows);
+        await svc(repo, mkHistory()).fetchAll();
+        expect((global as any).fetch).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe("收窄范围后清理僵尸失败态", () => {
@@ -133,10 +231,13 @@ describe("收窄范围后清理僵尸失败态", () => {
         stubFetch(() => jsonOk(validManifest()));
         const rows = [
             mkRow(),
-            // 收窄之前留下的失败记录:没人再更新它,留着就是一条永久红
+            // 收窄之前留下的失败记录:没人再更新它,留着就是一条永久红。
+            // manifestFetchedAt 设为非空,确认它是"早就拉过、稳定在 none 档"的
+            // 服务,不会因为 Requirement 5.5 新增的 OR 分支被重新纳入拉取范围
             mkRow({
                 key: "optimus-api",
                 entryType: "none",
+                manifestFetchedAt: new Date("2026-09-01T00:00:00Z"),
                 manifestFailedAt: new Date("2026-09-07T00:00:00Z"),
                 manifestError: "HTTP 404",
             }),
@@ -154,7 +255,10 @@ describe("收窄范围后清理僵尸失败态", () => {
 
     it("没有僵尸时一次写都不发生", async () => {
         stubFetch(() => jsonOk(validManifest()));
-        const rows = [mkRow(), mkRow({ key: "optimus-api", entryType: "none" })];
+        const rows = [
+            mkRow(),
+            mkRow({ key: "optimus-api", entryType: "none", manifestFetchedAt: new Date("2026-09-01T00:00:00Z") }),
+        ];
         const repo = mkRepo(rows);
         await svc(repo, mkHistory()).fetchAll();
         // 只应有拉取那条自己的写,没有清理写
@@ -491,5 +595,74 @@ describe("manifest 变更裁决", () => {
         expect(patch.manifestPendingFields).toEqual([
             expect.objectContaining({ field: "permissions" }),
         ]);
+    });
+});
+
+/**
+ * `fetchAll()` 与 `ServiceInstallReconcilerService` 的协作调用点
+ * （Architecture 决策 3；design.md "为什么 applied 分支要重新 findOne()"）。
+ *
+ * 这里只测"协作调用是否发生、调用时拿到的是不是新鲜的 row"这一层——
+ * `reconcileOne()` 内部的判断表已经在
+ * `__tests__/service-install-reconciler.property.spec.ts`（Property 3-6）
+ * 钉住，不在这里重复。
+ */
+describe("fetchAll() 与 reconciler 的协作调用", () => {
+    it("fetchOne 返回 applied 时,重新 findOne() 取最新落库的 row 交给 reconciler(不是拉取前的旧 row)", async () => {
+        stubFetch(() => jsonOk(validManifest({ install: { required: true } })));
+        const row = mkRow({ manifestFingerprint: "旧指纹" });
+        const repo = mkRepo([row]);
+        const reconciler = { reconcileOne: jest.fn().mockResolvedValue({ key: row.key, status: "installed", triggered: true }) };
+
+        await svc(repo, mkHistory(), reconciler).fetchAll();
+
+        expect(reconciler.reconcileOne).toHaveBeenCalledTimes(1);
+        const passedRow = reconciler.reconcileOne.mock.calls[0][0];
+        // 拉取前的旧 row.manifest 是 null;重新 findOne() 之后应该已经是刚落库的
+        // effective manifest(含 install 声明),不是拉取前的旧值——否则
+        // installFingerprint() 会算出滞后一拍的指纹
+        expect(passedRow.manifest).toMatchObject({ install: { required: true } });
+    });
+
+    it("fetchOne 返回 unchanged 时,直接把旧 row 交给 reconciler,不重新查库", async () => {
+        const body = validManifest();
+        stubFetch(() => jsonOk(body));
+        // 先跑一轮拿到真实指纹,第二轮用这个指纹让 fetchOne 判定为 unchanged
+        const first = await svc(mkRepo([]), mkHistory()).fetchOne(mkRow());
+        const fp = (first as any).fingerprint;
+
+        const row = mkRow({ manifestFingerprint: fp });
+        const repo = mkRepo([row]);
+        const reconciler = { reconcileOne: jest.fn().mockResolvedValue({ key: row.key, status: "not_declared", triggered: false }) };
+
+        await svc(repo, mkHistory(), reconciler).fetchAll();
+
+        expect(reconciler.reconcileOne).toHaveBeenCalledTimes(1);
+        expect(reconciler.reconcileOne).toHaveBeenCalledWith(row);
+        // unchanged 分支不应该多打一次 findOne(与 applied 分支的行为区分开)
+        expect(repo.findOne).not.toHaveBeenCalled();
+    });
+
+    it("fetchOne 返回 rejected/failed 时,不调用 reconciler", async () => {
+        stubFetch(() => ({ ok: false, status: 502, json: async () => ({}) }));
+        const row = mkRow();
+        const repo = mkRepo([row]);
+        const reconciler = { reconcileOne: jest.fn() };
+
+        await svc(repo, mkHistory(), reconciler).fetchAll();
+
+        expect(reconciler.reconcileOne).not.toHaveBeenCalled();
+    });
+
+    it("reconciler.reconcileOne() 抛异常不掀翻整轮(与 fetchOne 的异常处理同一个 try/catch)", async () => {
+        stubFetch(() => jsonOk(validManifest()));
+        const rows = [mkRow(), mkRow({ key: "z", entryType: "zone", baseUrl: "http://zone:8088" })];
+        const repo = mkRepo(rows);
+        const reconciler = { reconcileOne: jest.fn().mockRejectedValue(new Error("install 端点炸了")) };
+        const history = mkHistory();
+
+        await expect(svc(repo, history, reconciler).fetchAll()).resolves.toBeUndefined();
+        // 两个服务都各自落库成功(reconciler 异常不影响 manifest 本身已经落库这件事)
+        expect(history.insert).toHaveBeenCalledTimes(2);
     });
 });
