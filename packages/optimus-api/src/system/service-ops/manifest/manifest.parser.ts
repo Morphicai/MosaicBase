@@ -53,6 +53,7 @@ export const SELF_DECLARED_FIELDS = [
     "pathPrefix",
     "apiPathPrefixes",
     "permissions",
+    "install", // Install_Declaration:{ required: boolean, version?: number }
 ] as const;
 
 export type ManifestAction = { source: "explicit" | "derived" };
@@ -157,6 +158,11 @@ function parseV1(obj: Record<string, unknown>): ParseResult {
         if (err) return { ok: false, reason: err };
     }
 
+    if (declared.install !== undefined) {
+        const err = shapeOfInstall(declared.install);
+        if (err) return { ok: false, reason: err };
+    }
+
     return {
         ok: true,
         manifest: {
@@ -202,6 +208,25 @@ function shapeOfPermissions(p: unknown): string | null {
                 return `动作 ${res}:${a} 的 source 必须是 explicit 或 derived`;
             }
         }
+    }
+    return null;
+}
+
+/**
+ * `install` 字段的形状校验。形状不对整份 reject（决策 2，复用现有
+ * `parseV1()` 的 reject 分支，不引入新的裁决态）。
+ */
+function shapeOfInstall(v: unknown): string | null {
+    if (v === null || typeof v !== "object" || Array.isArray(v)) {
+        return "install 必须是对象";
+    }
+    const obj = v as Record<string, unknown>;
+    if (typeof obj.required !== "boolean") {
+        return `install.required 必须是布尔值，收到 ${JSON.stringify(obj.required)}`;
+    }
+    // version 可选；提供时必须是数字，但不参与判等（同 revision 处理原则）
+    if (obj.version !== undefined && typeof obj.version !== "number") {
+        return `install.version 必须是数字，收到 ${JSON.stringify(obj.version)}`;
     }
     return null;
 }
@@ -287,4 +312,22 @@ export function fingerprint(declared: Record<string, unknown>): string {
     }
     const norm = normalize(picked) ?? {};
     return createHash("sha256").update(JSON.stringify(norm)).digest("hex");
+}
+
+/**
+ * Desired_Install_State 的窄指纹：只对 `declared.install` 子对象计算，
+ * 不是 `fingerprint(整个declared)`。与 `fingerprint()` 是两个不同粒度的
+ * 判等：`manifestFingerprint` 判"manifest 整体变了吗"，`installFingerprint`
+ * 判"安装声明变了吗"——`install` 字段本身也在 `SELF_DECLARED_FIELDS` 里，
+ * 所以 `install` 变化必然导致 `manifestFingerprint` 也变，但反过来不成立
+ * （改 `menuTitle` 不该触发重新安装）。
+ *
+ * 未声明 `install` 或 `required !== true` 时返回 `null`（无 Desired 状态，
+ * Requirement 1.3）。`version` 不参与指纹（Requirement 1.2），只取
+ * `required` 本身。
+ */
+export function installFingerprint(declared: Record<string, unknown>): string | null {
+    const install = declared.install as { required?: boolean; version?: number } | undefined;
+    if (!install || install.required !== true) return null;
+    return createHash("sha256").update(JSON.stringify({ required: true })).digest("hex");
 }

@@ -7,9 +7,11 @@
  * 组 6 里涉及拉取与落库的三条（6.10 超时保留上一版 / 6.11 未登记服务不拉取 /
  * 6.8 重复拉取不产生修订）在 fetch service 的测试里，那三条离不开 HTTP 与 ORM。
  */
+import fc from "fast-check";
 import {
     parseManifest,
     fingerprint,
+    installFingerprint,
     validateOwnership,
     SUPPORTED_MANIFEST_VERSIONS,
     PLATFORM_ADJUDICATED,
@@ -302,4 +304,112 @@ describe("形状校验：读不懂的权限声明整份不生效", () => {
             expect(parseManifest(raw).ok).toBe(false);
         },
     );
+});
+
+describe("Property 1: install 声明被正确识别并落入 declared（Requirement 1.1）", () => {
+    // 任意合法 install 声明，嵌入合法 manifest 原始输入，应当被识别为
+    // 自声明字段，原样落入 declared.install（不被裁决、不被丢弃）
+    const arbInstall = fc.record(
+        {
+            required: fc.boolean(),
+            version: fc.double({ noNaN: true, min: -1e9, max: 1e9 }),
+        },
+        { requiredKeys: ["required"] },
+    );
+
+    it("任意合法 install 声明 → declared.install 与输入深度相等", () => {
+        fc.assert(
+            fc.property(arbInstall, (install) => {
+                const r = parseManifest({ ...base(), install });
+                expect(r.ok).toBe(true);
+                expect((r as Ok).manifest.declared.install).toEqual(install);
+            }),
+        );
+    });
+});
+
+describe("install 形状校验：畸形输入整份不生效（Requirement 1.4）", () => {
+    it.each([
+        ["required 是字符串", { required: "true" }],
+        ["required 是数字", { required: 1 }],
+        ["required 是 null", { required: null }],
+        ["required 是对象", { required: {} }],
+        ["required 是数组", { required: [] }],
+        ["required 缺失", {}],
+    ])("%s → 拒绝且原因含 install.required", (_label, install) => {
+        const r = fail({ ...base(), install });
+        expect(r.reason).toContain("install.required");
+    });
+
+    it.each([
+        ["version 是字符串", { required: true, version: "1" }],
+        ["version 是对象", { required: true, version: {} }],
+        ["version 是数组", { required: true, version: [] }],
+    ])("%s → 拒绝且原因含 install.version", (_label, install) => {
+        const r = fail({ ...base(), install });
+        expect(r.reason).toContain("install.version");
+    });
+
+    it.each([
+        ["install 本身是字符串", "yes"],
+        ["install 本身是数字", 1],
+        ["install 本身是 null", null],
+        ["install 本身是数组", []],
+    ])("%s → 拒绝且原因说明 install 必须是对象", (_label, install) => {
+        expect(fail({ ...base(), install }).reason).toContain("install 必须是对象");
+    });
+
+    it("required=true 且 version 缺省 → 合法（version 可选）", () => {
+        expect(ok({ ...base(), install: { required: true } }).declared.install).toEqual({ required: true });
+    });
+});
+
+describe("Property 2: Desired_Install_State 判等只看 required，不看 version（Requirement 1.2）", () => {
+    it("仅 version 不同（required 相同）→ installFingerprint 相等", () => {
+        fc.assert(
+            fc.property(
+                fc.boolean(),
+                fc.double({ noNaN: true, min: -1e9, max: 1e9 }),
+                fc.double({ noNaN: true, min: -1e9, max: 1e9 }),
+                (required, versionA, versionB) => {
+                    const a = installFingerprint({ install: { required, version: versionA } });
+                    const b = installFingerprint({ install: { required, version: versionB } });
+                    expect(a).toBe(b);
+                },
+            ),
+        );
+    });
+
+    it("required 不同 → installFingerprint 不相等（true vs false/未声明）", () => {
+        fc.assert(
+            fc.property(
+                fc.double({ noNaN: true, min: -1e9, max: 1e9 }),
+                fc.double({ noNaN: true, min: -1e9, max: 1e9 }),
+                (versionA, versionB) => {
+                    const a = installFingerprint({ install: { required: true, version: versionA } });
+                    const b = installFingerprint({ install: { required: false, version: versionB } });
+                    expect(a).not.toBe(b);
+                    expect(b).toBeNull();
+                },
+            ),
+        );
+    });
+
+    it("required=true 时指纹恒定（内容维度只剩 required 一项）", () => {
+        expect(installFingerprint({ install: { required: true } })).toBe(
+            installFingerprint({ install: { required: true, version: 999 } }),
+        );
+    });
+
+    it("未声明 install → null", () => {
+        expect(installFingerprint({})).toBeNull();
+    });
+
+    it("required=false → null（与未声明同义）", () => {
+        expect(installFingerprint({ install: { required: false } })).toBeNull();
+    });
+
+    it("指纹是 64 位十六进制（SHA-256）", () => {
+        expect(installFingerprint({ install: { required: true } })).toMatch(/^[0-9a-f]{64}$/);
+    });
 });
