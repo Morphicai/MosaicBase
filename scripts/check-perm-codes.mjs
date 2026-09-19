@@ -14,9 +14,19 @@
  *
  * 两侧的合法集合不同，**别搞反**：
  *   - 要求侧（`@Perm` / 菜单 requires / 目录 perm_code）→ `validate`，必须具体
- *   - 角色授予侧（`op_sys_role_menu` seed）→ `validate`，必须具体
+ *   - 角色授予侧（`seed-definitions.ts` 的 `roleMenuSeed`）→ `validate`，必须具体
  *   - 服务身份 grants 不在这里检查——它是另一套能力边界，允许后缀通配
  * 写反的后果是"要求"也能写成通配，等于让声明方自己把门放宽。
+ *
+ * 角色授予侧的数据源是 `packages/optimus-api/src/shared/database/
+ * seed-definitions.ts`（onboarding-seed-abstraction spec），不再解析
+ * `db/*.sql`——那份数据已经并入了历史上 5 个迁移 SQL 文件对
+ * `op_sys_role_menu` 的追加记录，是比散落的 SQL 文件更准确的来源，且与
+ * `scripts/perm-snapshot.mjs` 共用同一份提取逻辑（`seed-fixture-data.mjs`），
+ * 避免两处各自维护一份读取代码而彼此漂移。
+ * 服务目录 `op_sys_service_registry` 的 `perm_code` 仍然只存在于
+ * `db/*.sql`（尚未纳入 `seed-definitions.ts` 的改造范围，见
+ * `subapp-lifecycle-protocol` spec），这里继续扫 SQL。
  *
  * **形态合法不等于没问题。** 光看码写得对不对，拦不住三类真实事故：
  *   - 越界：子服务声明 `platform:*` 下的码。命名空间是这套设计的安全支点，
@@ -30,10 +40,14 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname, resolve, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { buildSeedFixtureData } from "../packages/optimus-api/scripts/lib/seed-fixture-data.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PKGS = join(ROOT, "packages");
 const require = createRequire(import.meta.url);
+// 让后续 require() 能直接加载 .ts 源文件（seed-definitions.ts），
+// 与 export-seed-definitions.mjs/check-seed-fixture-sync.mjs 相同的做法。
+require("ts-node/register");
 
 let perm;
 try {
@@ -431,7 +445,24 @@ if (existsSync(uiSrc)) {
     }
 }
 
-// ── 授予侧 + 目录：种子 SQL ───────────────────────────────────────
+// ── 授予侧：角色权限（seed-definitions.ts） ───────────────────────
+// 数据源见文件头注释。只校验码的形态，不重新实现 SeedRunner 的写入语义。
+{
+    const seedDefinitionsPath = join(PKGS, "optimus-api/src/shared/database/seed-definitions.ts");
+    const { roleMenus } = buildSeedFixtureData(require, seedDefinitionsPath);
+    // 行号靠在源文件里找该码第一次出现——与下方 SQL 扫描定位精度保持一致
+    const seedLines = readFileSync(seedDefinitionsPath, "utf8").split("\n");
+    const lineOf = (code) => seedLines.findIndex((l) => l.includes(`"${code}"`)) + 1;
+    for (const { id, permissionCode } of roleMenus) {
+        if (!validate(permissionCode)) {
+            flag(seedDefinitionsPath, lineOf(permissionCode), `角色授予的码 "${permissionCode}"（roleMenuSeed id=${id}）必须是具体三段码`);
+        }
+    }
+}
+
+// ── 要求侧：服务目录种子 SQL ───────────────────────────────────────
+// op_sys_service_registry 的 perm_code 尚未纳入 seed-definitions.ts
+// 改造范围（见 subapp-lifecycle-protocol spec），继续扫 db/*.sql。
 const dbDir = join(PKGS, "optimus-api/db");
 const stripComments = (sql) =>
     sql.split("\n").map((l) => (l.trimStart().startsWith("--") ? "" : l)).join("\n");
@@ -442,12 +473,6 @@ for (const f of existsSync(dbDir) ? readdirSync(dbDir).filter((n) => n.endsWith(
     // 行号靠在原文里找该码第一次出现——SQL 一条 INSERT 常跨多行，
     // 精确定位不值得，能指到文件和码就够排查了
     const lineOf = (code) => sql.split("\n").findIndex((l) => l.includes(`'${code}'`)) + 1;
-
-    for (const stmt of sql.matchAll(/INSERT[^;]*?`?op_sys_role_menu`?[^;]*?VALUES([^;]*);/gi)) {
-        for (const row of stmt[1].matchAll(/\(\s*\d+\s*,\s*\d+\s*,\s*'([^']+)'\s*\)/g)) {
-            if (!validate(row[1])) flag(file, lineOf(row[1]), `角色授予的码 "${row[1]}" 必须是具体三段码`);
-        }
-    }
 
     // 目录的 perm_code 会被当成动态菜单的 requires，所以它属于**要求侧**，必须具体
     for (const stmt of sql.matchAll(/INSERT[^;]*?op_sys_service_registry`?\s*\(([^)]*)\)\s*VALUES([^;]*);/gis)) {

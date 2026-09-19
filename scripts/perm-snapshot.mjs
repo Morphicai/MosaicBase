@@ -22,7 +22,9 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { makeAuthDecoratorClassifier } from "./lib/auth-decorators.mjs";
+import { buildSeedFixtureData } from "../packages/optimus-api/scripts/lib/seed-fixture-data.mjs";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PKGS = join(ROOT, "packages");
@@ -159,34 +161,37 @@ function scanEndpoints() {
     return rows.sort((a, b) => (a.endpoint + a.code).localeCompare(b.endpoint + b.code));
 }
 
-// ─────────────────── 角色码（从种子 SQL） ───────────────────
+// ─────────────────── 角色码（从 seed-definitions.ts） ───────────────────
+//
+// 角色权限的权威数据源是 packages/optimus-api/src/shared/database/
+// seed-definitions.ts（onboarding-seed-abstraction spec）——它的 roleMenuSeed
+// 已经并入了历史上 5 个迁移 SQL 文件（agent_seed.sql/form_tables.sql/
+// i18n_tables.sql/perm_hardening_20260824.sql/service_ops_tables.sql）对
+// op_sys_role_menu 的追加数据，是比直接解析 db/*.sql 更准确、更单一的来源。
+// 提取逻辑与 optimus-ui fixture 同步共用一份（scripts/lib/seed-fixture-data.mjs），
+// 避免这里再维护一份平行的"从 seed-definitions.ts 读数据"代码。
+//
+// op_sys_service_registry 的 perm_code（服务目录）不在 seed-definitions.ts
+// 范围内——那部分数据还没有从 SQL 迁移出来，继续由 check-perm-codes.mjs
+// 单独解析 db/*.sql（见该文件"授予侧 + 目录：种子 SQL"一节）。
 
-const stripComments = (sql) =>
-    sql.split("\n").filter((l) => !l.trimStart().startsWith("--")).join("\n");
+const require = createRequire(import.meta.url);
+require("ts-node/register");
+
+const SEED_DEFINITIONS_PATH = join(PKGS, "optimus-api/src/shared/database/seed-definitions.ts");
 
 function seedRoles() {
-    const dbDir = join(PKGS, "optimus-api/db");
+    const { roles, roleMenus } = buildSeedFixtureData(require, SEED_DEFINITIONS_PATH);
     const byRole = new Map();
     const names = {};
-    const files = readdirSync(dbDir).filter((f) => f.endsWith(".sql")).sort();
 
-    for (const f of files) {
-        const sql = stripComments(readFileSync(join(dbDir, f), "utf8"));
-        for (const m of sql.matchAll(/INSERT[^;]*?`?op_sys_role`?\s*\([^)]*\)\s*VALUES\s*\(\s*(\d+)\s*,\s*'([^']+)'/gi)) {
-            const id = Number(m[1]);
-            if (!byRole.has(id)) byRole.set(id, new Set());
-            names[id] = m[2];
-        }
+    for (const { id, name } of roles) {
+        if (!byRole.has(id)) byRole.set(id, new Set());
+        names[id] = name;
     }
-    for (const f of files) {
-        const sql = stripComments(readFileSync(join(dbDir, f), "utf8"));
-        for (const stmt of sql.matchAll(/INSERT[^;]*?`?op_sys_role_menu`?[^;]*?VALUES([^;]*);/gi)) {
-            for (const row of stmt[1].matchAll(/\(\s*\d+\s*,\s*(\d+)\s*,\s*'([^']+)'\s*\)/g)) {
-                const id = Number(row[1]);
-                if (!byRole.has(id)) byRole.set(id, new Set());
-                byRole.get(id).add(row[2]);
-            }
-        }
+    for (const { id, roleId, permissionCode } of roleMenus) {
+        if (!byRole.has(roleId)) byRole.set(roleId, new Set());
+        byRole.get(roleId).add(permissionCode);
     }
     return { byRole, names };
 }
