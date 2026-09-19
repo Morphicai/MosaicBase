@@ -153,6 +153,34 @@ export class ServiceRegistryEntity {
     @Column({ name: "manifest_pending_at", type: "datetime", nullable: true })
     manifestPendingAt: Date | null;
 
+    /**
+     * Observed_Install_State。与 manifest* 字段组物理分列——
+     * 两者性质不同:manifest* 记录"平台上次拉取到了什么",install* 记录
+     * "平台上次尝试调用安装端点的结果",复用同一组列会让"拉取成功但安装
+     * 失败"这种常见的中间态无法表达。
+     */
+    @Column({ name: "install_status", length: 20, default: "not_declared" })
+    installStatus: "not_declared" | "pending" | "in_progress" | "installed" | "failed";
+
+    /**
+     * Desired_Install_State 的窄指纹(installFingerprint()计算),不是
+     * manifestFingerprint。为 null 表示"从未成功安装过"。
+     */
+    @Column({ name: "install_fingerprint", length: 64, nullable: true })
+    installFingerprint: string | null;
+
+    /** 上次安装**成功**的时间 */
+    @Column({ name: "installed_at", type: "datetime", nullable: true })
+    installedAt: Date | null;
+
+    /** 上次安装失败的时间。与 manifestFailedAt 同样的理由:没有它说不清是刚失败还是很久以前 */
+    @Column({ name: "install_failed_at", type: "datetime", nullable: true })
+    installFailedAt: Date | null;
+
+    /** 最近一次失败原因,安装成功时清空 */
+    @Column({ name: "install_error", length: 500, nullable: true })
+    installError: string | null;
+
     @CreateDateColumn({ name: "created_at" })
     createdAt: Date;
 
