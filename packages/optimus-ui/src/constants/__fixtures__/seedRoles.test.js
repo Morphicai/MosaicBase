@@ -2,11 +2,18 @@
  * `loadSeedRoles()`/`ROLE_NAMES` 的回归快照比较。
  *
  * 这不是单元测试（不逐行验证 `seedRoles.js` 的分组逻辑），而是锁定
- * "改造前对旧 `optimus-minimal.sql`（含 5 个历史迁移文件追加记录后的
- * 最终状态，71 条 roleMenus）正则解析出来的结果" 与
  * "改造后 `loadSeedRoles()` 从 `seed-role-menu.generated.json` 读出来的结果"
- * 完全一致（Requirement 5.2）。改造前后曾经用子代理跑过一次这个对比
- * （diff 0 差异），这个文件把那次一次性验证变成可重复运行的测试。
+ * 与 "独立于被测函数、直接从同一份 JSON 重新计算出来的预期值" 完全一致
+ * （Requirement 5.2）。
+ *
+ * 记录数基准（roleMenus 长度）会随 seed-definitions.ts 的合法业务变更调整，
+ * 不是一个永久不变的常量：
+ *   - 改造刚完成时是 71 条（旧 optimus-minimal.sql 含 5 个历史迁移文件
+ *     追加记录后的最终状态，改造前后曾用子代理跑过一次 diff 0 差异的对比）
+ *   - 演示数据治理（移除 demo-activity 验收示例菜单权限码）后降为 69 条
+ * 这个数字存在的意义是防止 `loadSeedRoles()` 误用一份窄范围快照
+ * （例如改造前 23 条的旧格式），不是防止 seed-definitions.ts 本身的
+ * 数据变更——后者应该同步更新这里的期望值，而不是被这个测试拦住。
  *
  * 预期值直接来自 `seed-role-menu.generated.json`（而不是重新 import
  * `seedRoles.js` 内部用来计算的同一段逻辑），这样如果 `loadSeedRoles()`
@@ -39,8 +46,9 @@ function expectedRolesFromFixture() {
 }
 
 describe('loadSeedRoles() 回归快照', () => {
-    it('roles 快照本身覆盖预期的 71 条 roleMenus 记录（防止误用改造前 23 条的窄范围快照）', () => {
-        expect(seedRoleMenu.roleMenus).toHaveLength(71);
+    it('roles 快照本身覆盖预期的 69 条 roleMenus 记录（防止误用改造前 23 条的窄范围快照）', () => {
+        // 69 = 71（改造完成时基准） - 2（演示数据治理移除的 demo-activity 验收示例菜单权限码）
+        expect(seedRoleMenu.roleMenus).toHaveLength(69);
     });
 
     it('角色 id 集合排序后等于 [1, 2, 3]', () => {
@@ -69,7 +77,7 @@ describe('loadSeedRoles() 回归快照', () => {
         }
     });
 
-    it('权限码集合总数与快照一致（71 条 roleMenus 按 roleId 分组后不多不少）', () => {
+    it('权限码集合总数与快照一致（69 条 roleMenus 按 roleId 分组后不多不少）', () => {
         const actual = loadSeedRoles();
         const totalCodes = [...actual.values()].reduce((sum, s) => sum + s.size, 0);
 

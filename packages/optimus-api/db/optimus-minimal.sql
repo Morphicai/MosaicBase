@@ -878,13 +878,13 @@ CREATE TABLE IF NOT EXISTS `op_sys_dictionary_collection` (
 
 -- ----------------------------
 -- Records of op_sys_dictionary_collection
--- dynamic-content: C 端官网动态文案集合。public_read 让匿名前台可读，
--- 写入仍只能走管理端——这是首页文案后台可配的数据源
+-- 当前无内置字典集合：原有的 dynamic-content（官网首页 Hero 文案）/
+-- site-features（官网首页 Features 卡片文案）/demo-activity-config
+-- （子应用嵌入协议验收示例，access_type 为 public_write 匿名可写）三个
+-- 集合都是平台自己的演示/营销内容，不属于通用 CMS 应内置的初始化数据，
+-- 已整体移除（真实用户走安装向导时不需要看到别人官网的产品介绍文案）。
+-- 表结构保留：用户仍会用字典功能管理自己的业务数据。
 -- ----------------------------
-BEGIN;
-INSERT IGNORE INTO `op_sys_dictionary_collection` (`id`, `name`, `display_name`, `description`, `data_type`, `access_type`, `status`) VALUES
-(1, 'dynamic-content', '官网动态文案', 'C端官网可配置文案（首页 Hero 等），前台匿名只读', 'object', 'public_read', 'active');
-COMMIT;
 
 -- ----------------------------
 -- Table structure for op_sys_dictionary
@@ -909,49 +909,18 @@ CREATE TABLE IF NOT EXISTS `op_sys_dictionary` (
 
 -- ----------------------------
 -- Records of op_sys_dictionary
--- 首页 Hero 初始文案：值与前端 defaultValue 一致，导入后视觉零变化，
--- 后台改这两条即可验证"文案后台可配"闭环
+-- 当前无内置字典数据：随上方 op_sys_dictionary_collection 一并移除，
+-- 原有的首页 Hero 文案（dynamic-content，2 条）与首页 Features 卡片
+-- 文案（site-features，16 条）均已整体清空。
 -- ----------------------------
-BEGIN;
-INSERT IGNORE INTO `op_sys_dictionary` (`collection`, `key`, `value`, `remark`) VALUES
-('dynamic-content', 'hero.title', '{"type": "text", "value": "Build Something Amazing"}', '首页主标题'),
-('dynamic-content', 'hero.subtitle', '{"type": "text", "value": "The best way to build modern web applications"}', '首页副标题');
-COMMIT;
 
 -- ----------------------------
--- Records: DataCollections 权限码 + site-features 集合(entity-schema-crud 迭代)
--- site-features: 官网首页 Features 卡片的数据源,后台可配,前端失败回退硬编码
+-- Records: DataCollections 权限码(entity-schema-crud 迭代)
+-- platform:dictionary:* 是字典管理这个通用 CMS 能力的权限码，与具体字典
+-- 集合内容无关，不随上方演示数据清理受影响，继续保留。
 -- ----------------------------
 BEGIN;
 INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (60, 1, 'platform:dictionary:read'), (1013, 1, 'platform:dictionary:write'), (61, 2, 'platform:dictionary:read'), (1014, 2, 'platform:dictionary:write');
-
--- DemoActivity: 外部子应用嵌入协议的验收示例菜单(platform-base-sdk 迭代,验收后可摘)
-INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUES (62, 1, 'demo-activity:app:read'), (63, 2, 'demo-activity:app:read');
-
--- demo-activity-config: 嵌入示例读写的公开集合(public_write,受 form 协议 schema 校验)
-INSERT IGNORE INTO `op_sys_dictionary_collection` (`id`, `name`, `display_name`, `description`, `data_type`, `schema`, `access_type`) VALUES
-(3, 'demo-activity-config', '演示活动配置', '外部子应用嵌入示例的读写演示数据', 'object',
- '{"title":"演示活动配置","fields":[{"key":"title","label":"活动标题","type":"text","required":true},{"key":"owner","label":"负责人","type":"text"},{"key":"enabled","label":"是否启用","type":"switch"}]}',
- 'public_write');
-INSERT IGNORE INTO `op_sys_dictionary_collection` (`id`, `name`, `display_name`, `description`, `data_type`, `schema`, `access_type`, `status`) VALUES
-(2, 'site-features', '官网Features', '首页功能卡片列表,schema 为表单协议', 'object', '{"title": "官网 Features", "fields": [{"key": "fid", "label": "标识", "type": "text", "required": true, "unique": true}, {"key": "icon", "label": "图标(lucide 组件名)", "type": "text", "required": true}, {"key": "title", "label": "标题", "type": "text", "required": true}, {"key": "description", "label": "描述", "type": "textarea", "required": true}, {"key": "status", "label": "状态标记", "type": "text", "placeholder": "如 Coming Soon,留空即已上线"}]}', 'public_read', 'active');
-INSERT IGNORE INTO `op_sys_dictionary` (`collection`, `key`, `value`, `sort_order`) VALUES
-('site-features', 'ai-driven', '{"fid": "ai-driven", "icon": "Zap", "title": "AI-Driven CMS", "description": "Leverage AI technology to automatically generate pages, modules, and content. Provides intelligent content recommendations and code assistance to significantly improve development efficiency."}', 0),
-('site-features', 'micro-frontend', '{"fid": "micro-frontend", "icon": "Layout", "title": "Micro-Frontend Architecture", "description": "Support modular development with unified base management. Support dynamic loading and hot-swapping for more efficient team collaboration."}', 10),
-('site-features', 'dynamic-content', '{"fid": "dynamic-content", "icon": "FileText", "title": "Dynamic Content Center", "description": "Backend configurable content management system supporting multiple content types including text, HTML, images, and links. Works with React components to separate content from presentation."}', 20),
-('site-features', 'short-link', '{"fid": "short-link", "icon": "Link2", "title": "Short Link System", "description": "Built-in short link and short token support. Provides URL shortening, access statistics, QR code generation, and more. Suitable for marketing and temporary authorization scenarios."}', 30),
-('site-features', 'visual-editor', '{"fid": "visual-editor", "icon": "Edit3", "title": "Visual Editor", "description": "Drag-and-drop page builder integrated with dynamic content and short link system. Built-in React component library allows non-technical staff to quickly create pages."}', 40),
-('site-features', 'roundtable', '{"fid": "roundtable", "icon": "Users", "title": "Roundtable Development", "description": "Expose key interfaces through SDK, support third-party developers to extend functionality while protecting core code. Enable a secure ecosystem."}', 50),
-('site-features', 'tech-1', '{"fid": "tech-1", "icon": "Code2", "title": "Modern Tech Stack", "description": "NestJS + React + Next.js + TypeScript with Monorepo architecture and complete type safety."}', 60),
-('site-features', 'tech-2', '{"fid": "tech-2", "icon": "Shield", "title": "Enterprise-Grade Security", "description": "JWT authentication, RBAC permission control, data encryption, and audit logs to meet enterprise security compliance requirements."}', 70),
-('site-features', 'tech-3', '{"fid": "tech-3", "icon": "Gauge", "title": "High-Performance Architecture", "description": "Event-driven architecture, cache optimization, request deduplication, and CDN acceleration ensure efficient and stable system operation."}', 80),
-('site-features', 'tech-4', '{"fid": "tech-4", "icon": "Database", "title": "Flexible Data Storage", "description": "Support for MySQL and PostgreSQL. Integrated with Aliyun OSS/MinIO for file storage. Easy to scale."}', 90),
-('site-features', 'future-1', '{"fid": "future-1", "icon": "Sparkles", "title": "AI Low-Code/No-Code", "description": "AI-powered visual development platform enabling rapid application building with minimal coding. Intelligent component generation and workflow automation.", "status": "Coming Soon"}', 100),
-('site-features', 'future-2', '{"fid": "future-2", "icon": "Key", "title": "Third-Party Auth Integration", "description": "Seamless integration with Supabase, Auth0, Firebase, and other leading authentication providers for flexible identity management.", "status": "Coming Soon"}', 110),
-('site-features', 'future-3', '{"fid": "future-3", "icon": "Workflow", "title": "N8N Workflow Automation", "description": "Built-in N8N integration for powerful workflow automation, data synchronization, and business process orchestration.", "status": "Coming Soon"}', 120),
-('site-features', 'future-4', '{"fid": "future-4", "icon": "Puzzle", "title": "MCP Protocol Support", "description": "Support for Model Context Protocol (MCP) enabling advanced AI model integration and context-aware intelligent features.", "status": "Coming Soon"}', 130),
-('site-features', 'future-5', '{"fid": "future-5", "icon": "Boxes", "title": "Strapi Integration", "description": "Compatible with Strapi headless CMS for flexible content management and API-first architecture.", "status": "Coming Soon"}', 140),
-('site-features', 'future-6', '{"fid": "future-6", "icon": "CreditCard", "title": "Stripe Payment Integration", "description": "Full-featured Stripe integration for subscriptions, one-time payments, invoicing, and comprehensive payment management.", "status": "Coming Soon"}', 150);
 COMMIT;
 
 SET FOREIGN_KEY_CHECKS = 1;

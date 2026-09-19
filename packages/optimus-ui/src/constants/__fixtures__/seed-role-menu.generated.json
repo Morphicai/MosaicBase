@@ -123,16 +123,6 @@
       "permissionCode": "platform:dictionary:write"
     },
     {
-      "id": 62,
-      "roleId": 1,
-      "permissionCode": "demo-activity:app:read"
-    },
-    {
-      "id": 63,
-      "roleId": 2,
-      "permissionCode": "demo-activity:app:read"
-    },
-    {
       "id": 66,
       "roleId": 1,
       "permissionCode": "platform:agent:read"

@@ -337,7 +337,7 @@ export const documentPermSeed: SeedTableDefinition<DocumentPermSeedRow> = {
 };
 
 // ============================================================================
-// op_sys_role_menu（对应 optimus-minimal.sql 第 316-326 行 + 第 926/929 行，23 行）
+// op_sys_role_menu（对应 optimus-minimal.sql 第 316-326 行 + 第 926 行，21 行）
 // ============================================================================
 
 export interface RoleMenuSeedRow {
@@ -396,9 +396,6 @@ export const roleMenuSeed: SeedTableDefinition<RoleMenuSeedRow> = {
         { id: 1013, roleId: 1, permissionCode: "platform:dictionary:write" },
         { id: 61, roleId: 2, permissionCode: "platform:dictionary:read" },
         { id: 1014, roleId: 2, permissionCode: "platform:dictionary:write" },
-        // DemoActivity 验收示例菜单 —— 对应现状第 929 行，2 条记录
-        { id: 62, roleId: 1, permissionCode: "demo-activity:app:read" },
-        { id: 63, roleId: 2, permissionCode: "demo-activity:app:read" },
         // agent_seed.sql：智能助理控制台权限码
         { id: 66, roleId: 1, permissionCode: "platform:agent:read" },
         { id: 1000, roleId: 1, permissionCode: "platform:agent:write" },
@@ -615,7 +612,7 @@ Optimus CMS empowers developers and content creators to build and manage sophist
 };
 
 // ============================================================================
-// op_sys_dictionary_collection（对应 optimus-minimal.sql 第 886-887/933-937 行，3 行）
+// op_sys_dictionary_collection（现状 0 行 —— 演示数据治理清空，见下方说明）
 // ============================================================================
 
 export interface DictionaryCollectionSeedRow {
@@ -632,61 +629,32 @@ export interface DictionaryCollectionSeedRow {
 /**
  * uniqueBy 用 `name`：op_sys_dictionary_collection 的 `idx_name`（`UNIQUE`）
  * 是现状 INSERT IGNORE 真正依赖的唯一约束（不是主键 id）。
+ *
+ * `rows` 现为空数组：`dynamic-content`（optimus-next 官网首页 Hero 文案）、
+ * `site-features`（官网首页 Features 卡片文案）、`demo-activity-config`
+ * （子应用嵌入协议验收示例，且 `access_type` 是 `public_write`——匿名可写，
+ * 是不必要的匿名写入口）三个集合都是"平台自己的演示/营销内容"，不属于
+ * 通用 CMS 应该内置的初始化种子（真实用户走安装向导时不需要也不应该看到
+ * 别人官网的产品介绍文案），已在一次演示数据治理里整体移除（用户实测
+ * 全新环境安装向导流程后确认）。`op_sys_dictionary_collection`/
+ * `op_sys_dictionary` 两张表本身是通用字典功能表，用户仍会用它们管理
+ * 自己的业务数据字典——字典管理功能对应的 `platform:dictionary:read`/
+ * `platform:dictionary:write` 权限码（见 `roleMenuSeed`）不受此次清理
+ * 影响，继续保留。
+ *
+ * 保留这个空数组条目（而非从 `SEED_DEFINITIONS` 里整条移除）：
+ * `Seed_Runner.run()` 对空 `rows` 是安全的（`for...of` 空数组直接跳过，
+ * 见 `seed-runner.service.ts`），且保留占位可以在未来需要内置字典集合时
+ * 直接在这里补充，不需要重新接入 `SEED_DEFINITIONS` 数组。
  */
 export const dictionaryCollectionSeed: SeedTableDefinition<DictionaryCollectionSeedRow> = {
     table: "op_sys_dictionary_collection",
     uniqueBy: ["name"],
-    rows: [
-        {
-            id: 1,
-            name: "dynamic-content",
-            displayName: "官网动态文案",
-            description: "C端官网可配置文案（首页 Hero 等），前台匿名只读",
-            dataType: "object",
-            accessType: "public_read",
-            status: "active",
-        },
-        {
-            id: 2,
-            name: "site-features",
-            displayName: "官网Features",
-            description: "首页功能卡片列表,schema 为表单协议",
-            dataType: "object",
-            accessType: "public_read",
-            status: "active",
-            schema: {
-                title: "官网 Features",
-                fields: [
-                    { key: "fid", label: "标识", type: "text", required: true, unique: true },
-                    { key: "icon", label: "图标(lucide 组件名)", type: "text", required: true },
-                    { key: "title", label: "标题", type: "text", required: true },
-                    { key: "description", label: "描述", type: "textarea", required: true },
-                    { key: "status", label: "状态标记", type: "text", placeholder: "如 Coming Soon,留空即已上线" },
-                ],
-            },
-        },
-        {
-            id: 3,
-            name: "demo-activity-config",
-            displayName: "演示活动配置",
-            description: "外部子应用嵌入示例的读写演示数据",
-            dataType: "object",
-            accessType: "public_write",
-            schema: {
-                title: "演示活动配置",
-                fields: [
-                    { key: "title", label: "活动标题", type: "text", required: true },
-                    { key: "owner", label: "负责人", type: "text" },
-                    { key: "enabled", label: "是否启用", type: "switch" },
-                ],
-            },
-        },
-    ],
+    rows: [],
 };
 
 // ============================================================================
-// op_sys_dictionary（对应 optimus-minimal.sql 第 917-919/939-955 行，18 行：
-// dynamic-content 2 条 + site-features 16 条）
+// op_sys_dictionary（现状 0 行 —— 演示数据治理清空，见下方说明）
 // ============================================================================
 
 export interface DictionarySeedRow {
@@ -701,221 +669,17 @@ export interface DictionarySeedRow {
  * uniqueBy 用 `collection`+`key` 组合：op_sys_dictionary 的 `uk_collection_key_user`
  * 复合唯一索引里，本批种子数据均不携带 `user_id`（对应通用字典项，非 user_private
  * 类型），因此这里只需以 `collection`+`key` 判断唯一性即可等价覆盖 INSERT IGNORE 的语义。
+ *
+ * `rows` 现为空数组：原有的 `dynamic-content`（首页 Hero 标题/副标题文案，2 条）与
+ * `site-features`（首页 Features 卡片文案，16 条）都是这两个字典集合名下的数据行，
+ * 随 `dictionaryCollectionSeed` 一并清空（详见该常量头注释——这些是
+ * optimus-next 官网自己的营销站内容，不是通用 CMS 的初始化数据）。`demo-activity-config`
+ * 集合原本就没有预置数据行，不影响本次清空范围。
  */
 export const dictionarySeed: SeedTableDefinition<DictionarySeedRow> = {
     table: "op_sys_dictionary",
     uniqueBy: ["collection", "key"],
-    rows: [
-        // dynamic-content：首页 Hero 初始文案 —— 对应现状第 917-919 行，2 条记录
-        {
-            collection: "dynamic-content",
-            key: "hero.title",
-            value: { type: "text", value: "Build Something Amazing" },
-            remark: "首页主标题",
-        },
-        {
-            collection: "dynamic-content",
-            key: "hero.subtitle",
-            value: { type: "text", value: "The best way to build modern web applications" },
-            remark: "首页副标题",
-        },
-        // site-features：官网首页 Features 卡片 —— 对应现状第 939-955 行，16 条记录
-        {
-            collection: "site-features",
-            key: "ai-driven",
-            sortOrder: 0,
-            value: {
-                fid: "ai-driven",
-                icon: "Zap",
-                title: "AI-Driven CMS",
-                description:
-                    "Leverage AI technology to automatically generate pages, modules, and content. Provides intelligent content recommendations and code assistance to significantly improve development efficiency.",
-            },
-        },
-        {
-            collection: "site-features",
-            key: "micro-frontend",
-            sortOrder: 10,
-            value: {
-                fid: "micro-frontend",
-                icon: "Layout",
-                title: "Micro-Frontend Architecture",
-                description:
-                    "Support modular development with unified base management. Support dynamic loading and hot-swapping for more efficient team collaboration.",
-            },
-        },
-        {
-            collection: "site-features",
-            key: "dynamic-content",
-            sortOrder: 20,
-            value: {
-                fid: "dynamic-content",
-                icon: "FileText",
-                title: "Dynamic Content Center",
-                description:
-                    "Backend configurable content management system supporting multiple content types including text, HTML, images, and links. Works with React components to separate content from presentation.",
-            },
-        },
-        {
-            collection: "site-features",
-            key: "short-link",
-            sortOrder: 30,
-            value: {
-                fid: "short-link",
-                icon: "Link2",
-                title: "Short Link System",
-                description:
-                    "Built-in short link and short token support. Provides URL shortening, access statistics, QR code generation, and more. Suitable for marketing and temporary authorization scenarios.",
-            },
-        },
-        {
-            collection: "site-features",
-            key: "visual-editor",
-            sortOrder: 40,
-            value: {
-                fid: "visual-editor",
-                icon: "Edit3",
-                title: "Visual Editor",
-                description:
-                    "Drag-and-drop page builder integrated with dynamic content and short link system. Built-in React component library allows non-technical staff to quickly create pages.",
-            },
-        },
-        {
-            collection: "site-features",
-            key: "roundtable",
-            sortOrder: 50,
-            value: {
-                fid: "roundtable",
-                icon: "Users",
-                title: "Roundtable Development",
-                description:
-                    "Expose key interfaces through SDK, support third-party developers to extend functionality while protecting core code. Enable a secure ecosystem.",
-            },
-        },
-        {
-            collection: "site-features",
-            key: "tech-1",
-            sortOrder: 60,
-            value: {
-                fid: "tech-1",
-                icon: "Code2",
-                title: "Modern Tech Stack",
-                description: "NestJS + React + Next.js + TypeScript with Monorepo architecture and complete type safety.",
-            },
-        },
-        {
-            collection: "site-features",
-            key: "tech-2",
-            sortOrder: 70,
-            value: {
-                fid: "tech-2",
-                icon: "Shield",
-                title: "Enterprise-Grade Security",
-                description:
-                    "JWT authentication, RBAC permission control, data encryption, and audit logs to meet enterprise security compliance requirements.",
-            },
-        },
-        {
-            collection: "site-features",
-            key: "tech-3",
-            sortOrder: 80,
-            value: {
-                fid: "tech-3",
-                icon: "Gauge",
-                title: "High-Performance Architecture",
-                description:
-                    "Event-driven architecture, cache optimization, request deduplication, and CDN acceleration ensure efficient and stable system operation.",
-            },
-        },
-        {
-            collection: "site-features",
-            key: "tech-4",
-            sortOrder: 90,
-            value: {
-                fid: "tech-4",
-                icon: "Database",
-                title: "Flexible Data Storage",
-                description: "Support for MySQL and PostgreSQL. Integrated with Aliyun OSS/MinIO for file storage. Easy to scale.",
-            },
-        },
-        {
-            collection: "site-features",
-            key: "future-1",
-            sortOrder: 100,
-            value: {
-                fid: "future-1",
-                icon: "Sparkles",
-                title: "AI Low-Code/No-Code",
-                description:
-                    "AI-powered visual development platform enabling rapid application building with minimal coding. Intelligent component generation and workflow automation.",
-                status: "Coming Soon",
-            },
-        },
-        {
-            collection: "site-features",
-            key: "future-2",
-            sortOrder: 110,
-            value: {
-                fid: "future-2",
-                icon: "Key",
-                title: "Third-Party Auth Integration",
-                description:
-                    "Seamless integration with Supabase, Auth0, Firebase, and other leading authentication providers for flexible identity management.",
-                status: "Coming Soon",
-            },
-        },
-        {
-            collection: "site-features",
-            key: "future-3",
-            sortOrder: 120,
-            value: {
-                fid: "future-3",
-                icon: "Workflow",
-                title: "N8N Workflow Automation",
-                description:
-                    "Built-in N8N integration for powerful workflow automation, data synchronization, and business process orchestration.",
-                status: "Coming Soon",
-            },
-        },
-        {
-            collection: "site-features",
-            key: "future-4",
-            sortOrder: 130,
-            value: {
-                fid: "future-4",
-                icon: "Puzzle",
-                title: "MCP Protocol Support",
-                description:
-                    "Support for Model Context Protocol (MCP) enabling advanced AI model integration and context-aware intelligent features.",
-                status: "Coming Soon",
-            },
-        },
-        {
-            collection: "site-features",
-            key: "future-5",
-            sortOrder: 140,
-            value: {
-                fid: "future-5",
-                icon: "Boxes",
-                title: "Strapi Integration",
-                description: "Compatible with Strapi headless CMS for flexible content management and API-first architecture.",
-                status: "Coming Soon",
-            },
-        },
-        {
-            collection: "site-features",
-            key: "future-6",
-            sortOrder: 150,
-            value: {
-                fid: "future-6",
-                icon: "CreditCard",
-                title: "Stripe Payment Integration",
-                description:
-                    "Full-featured Stripe integration for subscriptions, one-time payments, invoicing, and comprehensive payment management.",
-                status: "Coming Soon",
-            },
-        },
-    ],
+    rows: [],
 };
 
 // ============================================================================
