@@ -25,6 +25,7 @@ import { globalPermissionManager } from "./utils/PermissionManager";
 import { getUserPermissionCodes } from "./apis/permission";
 // 导入系统安装API
 import { setupApi } from "./apis/setup";
+import { setSystemInitializationStatus } from "./shared/utils/systemStatus";
 
 const ability = new Ability();
 
@@ -104,6 +105,11 @@ const Routers = ({ shouldUpdate }) => {
           const dbConnected = response.data.databaseStatus?.connected !== false;
           const initialized = response.data.isInitialized || !dbConnected;
           setIsInitialized(initialized);
+          // 广播给挂在 Router 外层、不等待这条检查链路的其它 Provider
+          // （比如 CategoryProvider）——它们只看 localStorage 里有没有
+          // token 就会发请求，缺了这一步会在系统真正被判定为"未初始化"
+          // 之前抢先发出请求、吃到 403（见 systemStatus.js 头注释）
+          setSystemInitializationStatus(initialized);
 
           // 如果未初始化且当前不在 setup 页面，自动跳转
           if (!initialized) {
@@ -117,6 +123,7 @@ const Routers = ({ shouldUpdate }) => {
         console.error('检查系统状态失败:', error);
         // 如果检查失败，假设已初始化，避免阻塞用户
         setIsInitialized(true);
+        setSystemInitializationStatus(true);
       } finally {
         setIsCheckingSetup(false);
       }
