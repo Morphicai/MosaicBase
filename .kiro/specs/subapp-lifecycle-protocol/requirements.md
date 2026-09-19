@@ -184,8 +184,10 @@
 #### Acceptance Criteria
 
 1. WHEN 子应用实现 `.well-known/optimus-install` 端点 THEN 该端点
-   SHALL 允许匿名访问，不要求平台传递任何共享密钥或 Token——延续现有
-   manifest 端点"三方团队零凭据接入"的原则
+   SHALL 允许匿名访问，不要求平台传递任何共享密钥或 Token，平台侧
+   SHALL NOT 对该调用施加 IP 白名单、请求签名校验等任何身份验证机制——
+   延续现有 manifest 端点"三方团队零凭据接入"的原则，验证责任完全
+   在子应用自己的幂等实现（Requirement 4.2），不在传输层
 2. WHEN 该端点被调用多次（无论是平台重试还是并发请求） THEN 子应用
    SHALL 自行保证多次调用与一次调用的最终效果一致，不产生重复数据或
    报错——幂等实现是子应用自己的职责，平台不代为保证，也不因此在自身
@@ -229,15 +231,18 @@ manifest/install 流程）不依赖种子 SQL 或数据库行才能被服务目�
 
 #### Acceptance Criteria
 
-1. WHEN 系统启动 THEN `optimus-api`/`optimus-ui`/`optimus-next`/
+1. WHEN 系统启动完成 THEN `optimus-api`/`optimus-ui`/`optimus-next`/
    `agent-service` 四个 Builtin_Core_Service 的 `key`/`name`/`baseUrl`/
    `healthPath`/`toolsPath` 等字段 SHALL 从新增的配置声明（JSON 或
    环境变量映射，非数据库）读取，不依赖 `op_sys_service_registry`
-   表中是否存在对应行
+   表中是否存在对应行——这一约束只在系统启动完成后成立，不要求在
+   启动过程中的任意中间时刻都已生效
 2. WHEN `ServiceRegistryService` 的读路径（`listToolProviders()` 等
-   现有消费方法）被调用 THEN 其返回结果 SHALL 是配置声明的
-   Builtin_Core_Service 与数据库中动态服务的合并视图；WHERE 同一个
-   `key` 同时出现在配置声明与数据库中 THE 配置声明 SHALL 优先生效
+   现有消费方法）被调用 THEN（且仅在被调用时）其返回结果 SHALL 是
+   配置声明的 Builtin_Core_Service 与数据库中动态服务的合并视图；
+   WHERE 同一个 `key` 同时出现在配置声明与数据库中 THE 配置声明
+   SHALL 优先生效——本条不要求系统在读路径未被调用的任何时刻主动
+   维护这份合并视图
 3. WHEN 管理员尝试通过现有 `upsert()`/`remove()` 写路径修改或删除某个
    Builtin_Core_Service 的 `key` THEN 系统 SHALL 拒绝该操作并返回明确
    错误，防止出现"配置与数据库两个事实源互相矛盾"的状态
@@ -259,13 +264,21 @@ manifest/install 流程）不依赖种子 SQL 或数据库行才能被服务目�
    `op_sys_service_registry` 表中尚不存在对应行的服务，SHALL 自动插入
    一条最小记录（`enabled = true`，`entryType` 待 manifest 拉取后再
    升级）
-2. IF `op_sys_service_registry` 表中已存在该 `key` 对应的行 THEN
-   Requirement 7.1 描述的启动时自动登记 SHALL 跳过该行，不覆盖已有的
-   观测状态（`manifest*`/`install*` 等字段）
-3. WHEN Builtin_Subapp 完成自动登记后 THEN 该服务 SHALL 与人工登记的
-   第三方服务走完全相同的 manifest 拉取、`REVIEW_FIELDS` 裁决、
-   Install_Reconciler 流程，SHALL NOT 有任何特殊豁免或加速路径——
-   自动登记只解决"这一行数据从哪来"，不改变后续处理方式
+2. 无论 `op_sys_service_registry` 表中是否已存在该 `key` 对应的行，
+   系统 SHALL 为每个 Builtin_Subapp 配置项定义一次登记更新判断动作
+   （registry_update_action）：IF 该行已存在 THEN 该动作 SHALL 判定为
+   "跳过"，不覆盖已有的观测状态（`manifest*`/`install*` 等字段）；
+   IF 该行不存在 THEN 该动作 SHALL 判定为"插入"（Requirement 7.1）——
+   两种分支都必须由同一个判断动作覆盖，不能只在"行已存在"时才存在
+   这个判断逻辑
+3. Builtin_Subapp 与人工登记的第三方服务在 manifest 拉取、
+   `REVIEW_FIELDS` 裁决、Install_Reconciler 流程上的处理方式 SHALL
+   始终保持一致，SHALL NOT 有任何特殊豁免或加速路径——这一致性要求
+   不以"自动登记已完成"为前提条件：自动登记完成前（该服务尚未在
+   registry 中出现）它自然不参与这些流程，但一旦登记完成（无论是
+   Requirement 7.1 的自动登记还是管理员的人工登记），就立即适用完全
+   相同的后续处理，不存在"自动登记的服务需要额外等待期才能对齐"的
+   中间状态。自动登记只解决"这一行数据从哪来"，不改变后续处理方式
 
 ### Requirement 8: onboard 阶段对内置应用触发 best-effort 同步安装
 
@@ -274,10 +287,12 @@ manifest/install 流程）不依赖种子 SQL 或数据库行才能被服务目�
 
 #### Acceptance Criteria
 
-1. WHEN `POST /api/setup/initialize` 完成 `onboarding-seed-abstraction`
-   定义的系统种子数据写入与管理员账号创建后 THEN 系统 SHALL 对
-   Requirement 7 描述的已自动登记的 Builtin_Subapp 逐个触发一次同步
-   manifest 拉取与安装判断（复用 Requirement 5.2 的同步快路径）
+1. IF `POST /api/setup/initialize` 已经完成 `onboarding-seed-abstraction`
+   定义的系统种子数据写入与管理员账号创建 THEN（且仅在此前提成立时）
+   系统 SHALL 对 Requirement 7 描述的已自动登记的 Builtin_Subapp 逐个
+   触发一次同步 manifest 拉取与安装判断（复用 Requirement 5.2 的同步
+   快路径）——本条触发是 `onboarding-seed-abstraction` 流程成功之后的
+   延伸动作，不要求在该流程未完成或失败时也执行
 2. WHEN Requirement 8.1 描述的同步调用因目标服务尚未启动、网络不可达
    等原因失败 THEN 该失败 SHALL 被记录为该服务的 `manifestError`/
    `installError`，SHALL NOT 导致 `POST /api/setup/initialize` 本身
