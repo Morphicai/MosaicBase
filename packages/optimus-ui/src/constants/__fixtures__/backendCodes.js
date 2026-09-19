@@ -8,6 +8,30 @@
  *
  * 教训很具体：**这个系统是多服务的，"后端"不等于 optimus-api**。
  * 任何"这个码还有人用吗"的判断都必须扫 `packages/*​/src`。
+ *
+ * ---
+ *
+ * **本文件与 `seedRoles.js` 的边界**（`onboarding-seed-abstraction` spec）：
+ *
+ * 同目录下的 `seedRoles.js` 已经改为消费
+ * `packages/optimus-api/scripts/export-seed-definitions.mjs` 生成的
+ * `seed-role-menu.generated.json`，不再正则解析 `db/*.sql`——这是该 spec
+ * Requirement 1"种子数据改为引擎无关的 TypeORM 编程式实现"落地后，
+ * Requirement 5 要求同步改造的一部分。
+ *
+ * 本文件的两个函数**都不需要跟着改，保持现状不变**：
+ * - `loadRegistryCodes()` 解析的是 `op_sys_service_registry` 表，这张表
+ *   的全部 `INSERT`/`ALTER` 语句分散在 `db/service_ops_tables.sql`、
+ *   `db/service_registry_*.sql` 等文件里——这些文件不属于 Requirement 1
+ *   的改造范围（Requirement 1 只覆盖 `optimus-minimal.sql` 里
+ *   `op_sys_role`/`op_sys_role_menu`/`op_sys_document` 等 9 张系统种子
+ *   数据表，不覆盖服务注册表；服务注册表相关的改造属于
+ *   `subapp-lifecycle-protocol` spec 的范围，见
+ *   `onboarding-seed-abstraction` requirements.md 的"已知不在本 spec
+ *   范围内"一节）。
+ * - `loadBackendCodes()` 读取的是 `perm-baseline.json` 快照（由
+ *   `scripts/perm-snapshot.mjs --write` 生成），与种子数据格式变化完全
+ *   无关。
  */
 const fs = require('fs');
 const path = require('path');

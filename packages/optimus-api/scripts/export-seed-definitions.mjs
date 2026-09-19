@@ -12,11 +12,17 @@
  *
  * 只提取 roleSeed/roleMenuSeed 的 rows 数组（不需要 SeedTableDefinition 的
  * table/uniqueBy 元信息）——seedRoles.js/backendCodes.js 不消费其它 7 张表。
+ *
+ * 提取逻辑本身在 scripts/lib/seed-fixture-data.mjs 里，与仓库根目录的
+ * scripts/check-seed-fixture-sync.mjs 共用同一份——两处都不允许各自维护
+ * 一份从 seed-definitions.ts 读数据的代码，否则"生成"与"比较"分叉本身
+ * 就会变成新的漂移源。
  */
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
+import { buildSeedFixtureData } from "./lib/seed-fixture-data.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -29,27 +35,8 @@ const seedDefinitionsPath = path.resolve(
     __dirname,
     "../src/shared/database/seed-definitions.ts",
 );
-const { roleSeed, roleMenuSeed } = require(seedDefinitionsPath);
 
-if (!roleSeed || !Array.isArray(roleSeed.rows)) {
-    throw new Error(`未能从 ${seedDefinitionsPath} 读取到有效的 roleSeed.rows`);
-}
-if (!roleMenuSeed || !Array.isArray(roleMenuSeed.rows)) {
-    throw new Error(`未能从 ${seedDefinitionsPath} 读取到有效的 roleMenuSeed.rows`);
-}
-
-const output = {
-    roles: roleSeed.rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        remark: row.remark,
-    })),
-    roleMenus: roleMenuSeed.rows.map((row) => ({
-        id: row.id,
-        roleId: row.roleId,
-        permissionCode: row.permissionCode,
-    })),
-};
+const output = buildSeedFixtureData(require, seedDefinitionsPath);
 
 const outputPath = path.resolve(
     __dirname,
