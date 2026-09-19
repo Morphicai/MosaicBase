@@ -1,6 +1,6 @@
 {
   "counts": {
-    "total": 267,
+    "total": 273,
     "admin": 157,
     "codes": 38
   },
@@ -1038,7 +1038,13 @@
     ],
     "服务身份:service token": [
       "optimus-api GET /service/user-profile/basic/:userId",
-      "optimus-api GET /service/user-profile/full/:userId"
+      "optimus-api GET /service/user-profile/full/:userId",
+      "optimus-api POST /service/cache/delete",
+      "optimus-api POST /service/cache/get",
+      "optimus-api POST /service/cache/has",
+      "optimus-api POST /service/cache/set",
+      "optimus-api POST /service/cache/set-many",
+      "optimus-api POST /service/cache/ttl"
     ],
     "超管专属:type=0": [
       "optimus-api PUT /user/:id/super-admin",
