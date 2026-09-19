@@ -1,16 +1,19 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException, OnApplicationBootstrap } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { validate as validatePermissionCode } from "@optimus/permission";
 import { ServiceRegistryEntity } from "./service-registry.entity";
 import { ServiceEventService } from "./service-event.service";
 import {
+    DEFAULT_GRANTS_BY_TRUST_LEVEL,
     DEFAULT_TRUST_LEVEL,
     GRANT_CODES,
     ServiceTrustLevel,
     defaultGrantsFor,
     isServiceTrustLevel,
 } from "./service-trust.constants";
+import { builtinCoreServices, isBuiltinCoreServiceKey, toBuiltinCoreServiceRow } from "./builtin-services.config";
+import { builtinSubapps } from "./builtin-subapps.config";
 
 /** 目录条目——服务的自我声明。存储为 op_sys_service_registry 专表一行 */
 export interface ServiceEntry {
@@ -92,28 +95,141 @@ function toEntry(row: ServiceRegistryEntity): { key: string; sortOrder: number }
 }
 
 /**
+ * 实体 → 治理视角条目形状,在 toEntry() 基础上追加 Observed_Install_State
+ * 五个新列(Requirement 5.4)。只有 `list()`(ServiceOps 门后的治理接口)
+ * 使用——探测/菜单/Agent 工具/zone 路由四个消费者用的是 toEntry(),
+ * Observed_Install_State 是平台内部治理状态,不该混进那四个对外形状。
+ */
+function toGovernanceEntry(
+    row: ServiceRegistryEntity,
+): { key: string; sortOrder: number } & ServiceEntry & {
+    installStatus: ServiceRegistryEntity["installStatus"];
+    installFingerprint: string | null;
+    installedAt: Date | null;
+    installFailedAt: Date | null;
+    installError: string | null;
+} {
+    return {
+        ...toEntry(row),
+        installStatus: row.installStatus,
+        installFingerprint: row.installFingerprint ?? null,
+        installedAt: row.installedAt ?? null,
+        installFailedAt: row.installFailedAt ?? null,
+        installError: row.installError ?? null,
+    };
+}
+
+/**
  * 服务目录:唯一事实源,探测/菜单/Agent 工具/zone 路由四个消费者读同一份数据。
  * 存储在专表 op_sys_service_registry(见 entity 注释:与通用字典物理隔离,防误删)。
  * 校验在这里而不靠 form schema——URL 协议、字段联动这类规则 form 协议表达不了,
  * 而且这个接入面必须自己站得住,不能依赖"数据恰好是从受校验的入口进来的"。
  */
 @Injectable()
-export class ServiceRegistryService {
+export class ServiceRegistryService implements OnApplicationBootstrap {
     constructor(
         @InjectRepository(ServiceRegistryEntity)
         private readonly repo: Repository<ServiceRegistryEntity>,
         private readonly events: ServiceEventService,
     ) {}
 
-    /** 完整目录(治理视角,ServiceOps 门后使用) */
-    async list(): Promise<Array<{ key: string; sortOrder: number } & ServiceEntry>> {
-        return (await this.rows()).map(toEntry);
+    async onApplicationBootstrap(): Promise<void> {
+        await this.ensureBuiltinSubappsRegistered();
+    }
+
+    /**
+     * 幂等:可安全重复调用。已存在/不存在两个分支必须由同一次遍历覆盖,
+     * 不能只在"发现不存在"时才有判断逻辑存在(Requirement 7.1, 7.2)。
+     *
+     * - 已存在:跳过,不覆盖 manifest 与 install 相关的观测字段
+     * - 不存在:插入最小记录,entryType 先落 "none",待首次 manifest 拉取后
+     *   经 REVIEW_FIELDS 裁决升级
+     *
+     * `ServiceRegistryService`/`ServiceManifestService` 两个 provider 各自的
+     * `OnApplicationBootstrap` 钩子被 Nest 用 `Promise.all()` 并发调用(不是
+     * 依次调用),`ServiceManifestService.onApplicationBootstrap()` 又会显式
+     * 再 `await` 一次这个方法(决策 7,为了不依赖触发顺序)——这意味着同一批
+     * `builtinSubapps()` 存在被两次几乎同时调用的窗口,`findOne()` 判断存在性
+     * 之后、`save()` 落库之前的间隙不是原子的,两次调用都可能读到"不存在"。
+     * 不加行级锁:`key` 列本身有唯一索引兜底,插入撞上唯一约束时按"对方已经
+     * 完成了这次登记"处理,直接吞掉,不当成真正的失败——这与决策 3 里
+     * "60 秒节拍内同一服务被并发触发两次"的错误处理策略是同一类取舍。
+     */
+    async ensureBuiltinSubappsRegistered(): Promise<void> {
+        for (const cfg of builtinSubapps()) {
+            const existing = await this.repo.findOne({ where: { key: cfg.key } });
+            if (existing) continue; // 跳过分支:不覆盖已有观测状态
+            try {
+                await this.repo.save(
+                    this.repo.create({
+                        key: cfg.key,
+                        name: cfg.key, // 占位,同 Discovery_Anchor,首次 manifest 拉取后覆盖
+                        baseUrl: cfg.baseUrl,
+                        enabled: true,
+                        entryType: "none",
+                        trustLevel: "first-party",
+                        grants: DEFAULT_GRANTS_BY_TRUST_LEVEL["first-party"],
+                    }),
+                );
+            } catch {
+                continue; // 唯一索引冲突 = 并发的另一次调用已经插入过,视为已登记
+            }
+            await this.emitSafe(
+                "service.registered",
+                cfg.key,
+                { name: cfg.key, baseUrl: cfg.baseUrl } as ServiceEntry,
+                "system:bootstrap",
+            );
+        }
+    }
+
+    /**
+     * 完整目录(治理视角,ServiceOps 门后使用)。透出 Observed_Install_State
+     * 五个新列(Requirement 5.4)——`list()` 的消费方只有 ServiceOps 门后的
+     * 治理接口,本身就应该看到全部治理相关字段,不需要额外开一个方法。
+     */
+    async list(): Promise<Array<ReturnType<typeof toGovernanceEntry>>> {
+        return (await this.rows()).map(toGovernanceEntry);
     }
 
     /** 按服务 key 查询目录。认证等平台内核场景只需要这一行,避免每次拉取完整目录。 */
     async getByKey(key: string): Promise<({ key: string; sortOrder: number } & ServiceEntry) | null> {
         const row = await this.repo.findOne({ where: { key } });
         return row ? toEntry(row) : null;
+    }
+
+    /**
+     * 返回原始实体(区别于 getByKey() 的 toEntry() 转换后形状),供
+     * reconciler.reconcileOne() 读取 installStatus/installFingerprint 等
+     * 新列——这些字段是平台内部治理状态,toEntry() 不透出(与决策一致)。
+     */
+    async getRawByKey(key: string): Promise<ServiceRegistryEntity | null> {
+        return this.repo.findOne({ where: { key } });
+    }
+
+    /**
+     * Discovery_Anchor 最小接入:只要求 key+baseUrl(Requirement 5.1)。
+     * 内部构造最小 ServiceEntry 调用现有 upsert()——复用不是绕开:upsert()
+     * 内部的 KEY_RE 校验、内置 key 拦截(决策 5)、审计事件对
+     * Discovery_Anchor 同样适用,只是免除了"必须先填 name"这一层。
+     *
+     * name: key 是刻意的占位选择:name 不在 SELF_DECLARED_FIELDS,不参与
+     * fingerprint(),用 key 占位到第一次 manifest 拉取覆盖之间不影响任何
+     * 判等逻辑(决策 6)。
+     */
+    async registerDiscoveryAnchor(key: string, baseUrl: string, by: string): Promise<ServiceRegistryEntity> {
+        await this.upsert(
+            key,
+            {
+                name: key,
+                baseUrl,
+                trustLevel: "third-party",
+                grants: [],
+                enabled: true,
+            },
+            by,
+        );
+        return (await this.repo.findOne({ where: { key } }))!;
     }
 
     /**
@@ -211,6 +327,9 @@ export class ServiceRegistryService {
     }
 
     async upsert(key: string, entry: ServiceEntry, by: string): Promise<void> {
+        if (isBuiltinCoreServiceKey(key)) {
+            throw new BadRequestException(`${key} 是平台内置核心服务，由配置声明管理，不支持通过接口修改/删除`);
+        }
         if (!KEY_RE.test(key)) throw new BadRequestException("key 需为小写 slug(≤50字)");
         this.validate(entry);
         // zone 前缀全域唯一:两个 zone 抢同一段路径,路由只会命中一个,另一个静默失效。
@@ -268,6 +387,9 @@ export class ServiceRegistryService {
     }
 
     async remove(key: string, by: string): Promise<void> {
+        if (isBuiltinCoreServiceKey(key)) {
+            throw new BadRequestException(`${key} 是平台内置核心服务，由配置声明管理，不支持通过接口修改/删除`);
+        }
         const existing = await this.repo.findOne({ where: { key } });
         if (!existing) throw new NotFoundException(`服务不存在: ${key}`);
         // 不做级联删除:那会在删一条父记录时静默带走几条子记录,误伤起来不可撤销。
@@ -380,8 +502,21 @@ export class ServiceRegistryService {
         }
     }
 
+    /**
+     * 合并视图:数据库行 + Builtin_Core_Service 配置声明。6 个消费方法
+     * (list/getByKey/listEmbedEntries/listToolProviders/listZoneRoutes/
+     * listApiRoutes)全部走这一处,天然获得合并视图(design.md 决策 4)。
+     *
+     * 用 Map 按 key 后写覆盖先写:先填数据库行,再用配置声明的伪 entity
+     * 覆盖同 key 项——配置声明始终优先(Requirement 6.2),数据库独有的
+     * key 不受影响。最后按 sortOrder/id 在内存中重新排序输出。
+     */
     private async rows(): Promise<ServiceRegistryEntity[]> {
-        return this.repo.find({ order: { sortOrder: "ASC", id: "ASC" } });
+        const dbRows = await this.repo.find({ order: { sortOrder: "ASC", id: "ASC" } });
+        const merged = new Map<string, ServiceRegistryEntity>();
+        for (const row of dbRows) merged.set(row.key, row);
+        for (const cfg of builtinCoreServices()) merged.set(cfg.key, toBuiltinCoreServiceRow(cfg));
+        return [...merged.values()].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
     }
 
     private async emitSafe(type: string, key: string, entry: ServiceEntry, by: string): Promise<void> {

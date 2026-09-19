@@ -172,8 +172,12 @@ describe("ServiceRegistryService 消费视图", () => {
     });
 
     it("listToolProviders 只出 enabled 且有 toolsPath 的,最小披露三字段", async () => {
+        // rows() 现在是数据库行 + Builtin_Core_Service 配置声明的合并视图,
+        // 后者(optimus-api)同样声明了 toolsPath,断言时用 key 过滤掉配置声明项,
+        // 只钂数据库行(key: "api")本身的过滤/披露语义,不断言配置声明项的存在
+        // (那是 builtin-services-merge.property.spec.ts / 7.2 单测的职责)
         const out = await svc().listToolProviders();
-        expect(out).toEqual([{ key: "api", baseUrl: "http://a/api", toolsPath: "/system/agent/tools" }]);
+        expect(out.find((p) => p.key === "api")).toEqual({ key: "api", baseUrl: "http://a/api", toolsPath: "/system/agent/tools" });
     });
 
     it("listEmbedEntries 只出 enabled 且 entryType=embed 的,menuTitle 缺省用 name", async () => {
@@ -321,5 +325,90 @@ describe("ServiceRegistryService 父子关系校验", () => {
         const repo = mkRepo([row("solo")]);
         await svc(repo).remove("solo", "u");
         expect(repo.remove).toHaveBeenCalled();
+    });
+});
+
+describe("ServiceRegistryService.registerDiscoveryAnchor (Discovery_Anchor 最小接入)", () => {
+    it("不传 name/trustLevel/grants,落库结果 trustLevel=third-party、grants=[]、enabled=true(Requirement 5.1)", async () => {
+        // mkRepo 的 save() 不会自动把新行并回 mkRepo 的内存数组(与既有"合法登记走通"
+        // 用例同样的取舍),registerDiscoveryAnchor() 内部在 upsert() 之后还要
+        // findOne() 一次落库结果——这里让 save 顺手把新行推进数组,模拟真实持久化
+        const data: any[] = [];
+        const repo = mkRepo(data);
+        repo.save.mockImplementation(async (x: any) => {
+            data.push(x);
+            return x;
+        });
+        const row = await svc(repo).registerDiscoveryAnchor("new-anchor", "http://anchor:9000", "admin");
+        expect(row).toMatchObject({
+            key: "new-anchor",
+            baseUrl: "http://anchor:9000",
+            trustLevel: "third-party",
+            enabled: true,
+        });
+        expect(row.grants).toEqual([]);
+    });
+
+    it("内部复用 upsert():KEY_RE 校验/内置 key 拦截/审计事件一个不少", async () => {
+        const events = mkEvents();
+        await expect(svc(mkRepo([]), events).registerDiscoveryAnchor("Bad Key", "http://x:1", "u")).rejects.toThrow(
+            BadRequestException,
+        );
+        await expect(
+            svc(mkRepo([]), events).registerDiscoveryAnchor("optimus-api", "http://x:1", "u"),
+        ).rejects.toThrow(/内置核心服务/);
+
+        await svc(mkRepo([]), events).registerDiscoveryAnchor("third-svc", "http://x:1", "admin");
+        expect(events.emit).toHaveBeenLastCalledWith(
+            "optimus-api",
+            "service.registered",
+            expect.objectContaining({ key: "third-svc" }),
+            "admin",
+        );
+    });
+});
+
+describe("ServiceRegistryService.getRawByKey", () => {
+    it("返回原始实体(未经 toEntry() 转换),不存在时返回 null", async () => {
+        const repo = mkRepo([{ key: "api", sortOrder: 0, name: "API", baseUrl: "http://a", installStatus: "installed" }]);
+        await expect(svc(repo).getRawByKey("api")).resolves.toMatchObject({ key: "api", installStatus: "installed" });
+        await expect(svc(repo).getRawByKey("missing")).resolves.toBeNull();
+    });
+});
+
+describe("ServiceRegistryService.list (治理视角扩展)", () => {
+    it("透出 Observed_Install_State 五个新列(Requirement 5.4)", async () => {
+        const repo = mkRepo([
+            {
+                key: "api",
+                sortOrder: 0,
+                name: "API",
+                baseUrl: "http://a/api",
+                toolsPath: "/system/agent/tools",
+                installStatus: "installed",
+                installFingerprint: "fp-1",
+                installedAt: new Date("2026-01-01T00:00:00Z"),
+                installFailedAt: null,
+                installError: null,
+            },
+        ]);
+        const list = await svc(repo).list();
+        const api = list.find((r) => r.key === "api")!;
+        expect(api).toMatchObject({
+            installStatus: "installed",
+            installFingerprint: "fp-1",
+            installedAt: new Date("2026-01-01T00:00:00Z"),
+            installFailedAt: null,
+            installError: null,
+        });
+    });
+
+    it("未设置观测字段的行,安装状态列取安全默认值(not_declared/null)", async () => {
+        const list = await svc(mkRepo([{ key: "api", sortOrder: 0, name: "API", baseUrl: "http://a/api" }])).list();
+        const api = list.find((r) => r.key === "api")!;
+        expect(api.installFingerprint).toBeNull();
+        expect(api.installedAt).toBeNull();
+        expect(api.installFailedAt).toBeNull();
+        expect(api.installError).toBeNull();
     });
 });
