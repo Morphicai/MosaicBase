@@ -349,6 +349,24 @@ export interface RoleMenuSeedRow {
 /**
  * uniqueBy 用 `id`：op_sys_role_menu 除主键外没有其它唯一索引，
  * 现状 INSERT IGNORE 实际依赖的就是主键 id 的唯一性。
+ *
+ * `rows` 不仅覆盖 `optimus-minimal.sql` 本体，还并入了 `db/` 目录下 5 个
+ * 历史迁移文件里对 `op_sys_role_menu` 的追加 `INSERT IGNORE`（`agent_seed.sql`/
+ * `form_tables.sql`/`i18n_tables.sql`/`perm_hardening_20260824.sql`/
+ * `service_ops_tables.sql`）——这些文件本身仍然是"不属于 Requirement 1
+ * 改造范围的历史一次性迁移脚本"（不会被拆成 SeedRunner 消费的表定义，
+ * 不影响本 spec Requirement 1 的写入实现），但它们的授权结果是生产环境
+ * 里角色真实持有的权限码集合的一部分。`optimus-ui` 的
+ * `routes.perm-consistency.test.js` 断言的是"角色权限 × 菜单可达性"的
+ * 完整一致性，必须看到角色的完整持码集合，否则会把 `platform:agent:*`/
+ * `platform:backup:*`/`platform:form:*`/`platform:short-link:*` 等真实
+ * 存在、真实被授权的码误判为"无人可用"（Requirement 5.2 的回归要求：
+ * 改造后 `loadSeedRoles()` 解析结果必须与改造前对全部 `db/*.sql` 解析
+ * 结果完全一致）。`perm_three_segment_20260906.sql`/
+ * `marketing_permission_namespace_migration_20260912.sql` 两个文件只是
+ * UPDATE/DELETE 迁移（把旧扁平码改写成三段码），`optimus-minimal.sql`
+ * 本体已经是迁移后的最终三段码形态，这两个文件不再贡献任何新增行，
+ * 因此不需要在这里体现。
  */
 export const roleMenuSeed: SeedTableDefinition<RoleMenuSeedRow> = {
     table: "op_sys_role_menu",
@@ -381,6 +399,63 @@ export const roleMenuSeed: SeedTableDefinition<RoleMenuSeedRow> = {
         // DemoActivity 验收示例菜单 —— 对应现状第 929 行，2 条记录
         { id: 62, roleId: 1, permissionCode: "demo-activity:app:read" },
         { id: 63, roleId: 2, permissionCode: "demo-activity:app:read" },
+        // agent_seed.sql：智能助理控制台权限码
+        { id: 66, roleId: 1, permissionCode: "platform:agent:read" },
+        { id: 1000, roleId: 1, permissionCode: "platform:agent:write" },
+        { id: 67, roleId: 2, permissionCode: "platform:agent:read" },
+        { id: 1001, roleId: 2, permissionCode: "platform:agent:write" },
+        // i18n_tables.sql：多语言管理菜单权限码
+        { id: 64, roleId: 1, permissionCode: "platform:i18n:read" },
+        { id: 1003, roleId: 1, permissionCode: "platform:i18n:write" },
+        { id: 65, roleId: 2, permissionCode: "platform:i18n:read" },
+        { id: 1004, roleId: 2, permissionCode: "platform:i18n:write" },
+        // form_tables.sql：表单管理权限码
+        { id: 31, roleId: 1, permissionCode: "platform:form:read" },
+        { id: 1002, roleId: 1, permissionCode: "platform:form:write" },
+        // perm_hardening_20260824.sql：权限收权迭代补发的权限码
+        { id: 74, roleId: 1, permissionCode: "platform:order:read" },
+        { id: 75, roleId: 2, permissionCode: "platform:order:read" },
+        { id: 76, roleId: 1, permissionCode: "marketing-service:appointment:read" },
+        { id: 77, roleId: 2, permissionCode: "marketing-service:appointment:read" },
+        { id: 78, roleId: 1, permissionCode: "platform:contact:read" },
+        { id: 1015, roleId: 1, permissionCode: "platform:contact:write" },
+        { id: 79, roleId: 2, permissionCode: "platform:contact:read" },
+        { id: 1016, roleId: 2, permissionCode: "platform:contact:write" },
+        { id: 80, roleId: 1, permissionCode: "marketing-service:reward-claim:read" },
+        { id: 1017, roleId: 1, permissionCode: "marketing-service:reward-claim:write" },
+        { id: 81, roleId: 2, permissionCode: "marketing-service:reward-claim:read" },
+        { id: 1018, roleId: 2, permissionCode: "marketing-service:reward-claim:write" },
+        { id: 82, roleId: 1, permissionCode: "marketing-service:activity:read" },
+        { id: 83, roleId: 2, permissionCode: "marketing-service:activity:read" },
+        { id: 84, roleId: 1, permissionCode: "partner-service:partner:read" },
+        { id: 1019, roleId: 1, permissionCode: "partner-service:partner:write" },
+        { id: 85, roleId: 2, permissionCode: "partner-service:partner:read" },
+        { id: 1020, roleId: 2, permissionCode: "partner-service:partner:write" },
+        // PartnerDataManagement 迁移后的码：没有对应页面（合伙人页面已迁 embed），
+        // 但仍是活的接口码——守着 partner-service 的
+        // POST /biz/partner/admin/cache/refresh，删掉会导致除超管外没人能刷新
+        // 积分缓存（见 perm_hardening_20260824.sql 原始注释）
+        { id: 86, roleId: 1, permissionCode: "partner-service:cache:write" },
+        { id: 87, roleId: 2, permissionCode: "partner-service:cache:write" },
+        { id: 88, roleId: 1, permissionCode: "partner-service:external-task:read" },
+        { id: 1021, roleId: 1, permissionCode: "partner-service:external-task:write" },
+        { id: 89, roleId: 2, permissionCode: "partner-service:external-task:read" },
+        { id: 1022, roleId: 2, permissionCode: "partner-service:external-task:write" },
+        { id: 90, roleId: 1, permissionCode: "platform:operation-log:read" },
+        { id: 91, roleId: 2, permissionCode: "platform:operation-log:read" },
+        // service_ops_tables.sql：ServiceOps/DatabaseBackup/ContentShortLink 权限码
+        { id: 68, roleId: 1, permissionCode: "platform:service:read" },
+        { id: 1023, roleId: 1, permissionCode: "platform:service:write" },
+        { id: 69, roleId: 2, permissionCode: "platform:service:read" },
+        { id: 1024, roleId: 2, permissionCode: "platform:service:write" },
+        { id: 70, roleId: 1, permissionCode: "platform:backup:read" },
+        { id: 1025, roleId: 1, permissionCode: "platform:backup:write" },
+        { id: 71, roleId: 2, permissionCode: "platform:backup:read" },
+        { id: 1026, roleId: 2, permissionCode: "platform:backup:write" },
+        { id: 72, roleId: 1, permissionCode: "platform:short-link:read" },
+        { id: 1027, roleId: 1, permissionCode: "platform:short-link:write" },
+        { id: 73, roleId: 2, permissionCode: "platform:short-link:read" },
+        { id: 1028, roleId: 2, permissionCode: "platform:short-link:write" },
     ],
 };
 

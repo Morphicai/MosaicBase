@@ -1,0 +1,376 @@
+{
+  "roles": [
+    {
+      "id": 1,
+      "name": "管理员",
+      "remark": "系统管理员，拥有所有权限"
+    },
+    {
+      "id": 2,
+      "name": "运营",
+      "remark": "运营人员，拥有内容管理权限"
+    },
+    {
+      "id": 3,
+      "name": "普通用户",
+      "remark": "普通用户，基础权限"
+    }
+  ],
+  "roleMenus": [
+    {
+      "id": 2,
+      "roleId": 1,
+      "permissionCode": "platform:permission:write"
+    },
+    {
+      "id": 3,
+      "roleId": 1,
+      "permissionCode": "platform:user:read"
+    },
+    {
+      "id": 1005,
+      "roleId": 1,
+      "permissionCode": "platform:user:write"
+    },
+    {
+      "id": 4,
+      "roleId": 1,
+      "permissionCode": "platform:role:read"
+    },
+    {
+      "id": 1006,
+      "roleId": 1,
+      "permissionCode": "platform:role:write"
+    },
+    {
+      "id": 5,
+      "roleId": 1,
+      "permissionCode": "platform:content:read"
+    },
+    {
+      "id": 1007,
+      "roleId": 1,
+      "permissionCode": "platform:content:write"
+    },
+    {
+      "id": 8,
+      "roleId": 1,
+      "permissionCode": "platform:document:read"
+    },
+    {
+      "id": 1008,
+      "roleId": 1,
+      "permissionCode": "platform:document:write"
+    },
+    {
+      "id": 9,
+      "roleId": 1,
+      "permissionCode": "platform:file:read"
+    },
+    {
+      "id": 1009,
+      "roleId": 1,
+      "permissionCode": "platform:file:write"
+    },
+    {
+      "id": 12,
+      "roleId": 2,
+      "permissionCode": "platform:content:read"
+    },
+    {
+      "id": 1010,
+      "roleId": 2,
+      "permissionCode": "platform:content:write"
+    },
+    {
+      "id": 15,
+      "roleId": 2,
+      "permissionCode": "platform:document:read"
+    },
+    {
+      "id": 1011,
+      "roleId": 2,
+      "permissionCode": "platform:document:write"
+    },
+    {
+      "id": 16,
+      "roleId": 2,
+      "permissionCode": "platform:file:read"
+    },
+    {
+      "id": 1012,
+      "roleId": 2,
+      "permissionCode": "platform:file:write"
+    },
+    {
+      "id": 60,
+      "roleId": 1,
+      "permissionCode": "platform:dictionary:read"
+    },
+    {
+      "id": 1013,
+      "roleId": 1,
+      "permissionCode": "platform:dictionary:write"
+    },
+    {
+      "id": 61,
+      "roleId": 2,
+      "permissionCode": "platform:dictionary:read"
+    },
+    {
+      "id": 1014,
+      "roleId": 2,
+      "permissionCode": "platform:dictionary:write"
+    },
+    {
+      "id": 62,
+      "roleId": 1,
+      "permissionCode": "demo-activity:app:read"
+    },
+    {
+      "id": 63,
+      "roleId": 2,
+      "permissionCode": "demo-activity:app:read"
+    },
+    {
+      "id": 66,
+      "roleId": 1,
+      "permissionCode": "platform:agent:read"
+    },
+    {
+      "id": 1000,
+      "roleId": 1,
+      "permissionCode": "platform:agent:write"
+    },
+    {
+      "id": 67,
+      "roleId": 2,
+      "permissionCode": "platform:agent:read"
+    },
+    {
+      "id": 1001,
+      "roleId": 2,
+      "permissionCode": "platform:agent:write"
+    },
+    {
+      "id": 64,
+      "roleId": 1,
+      "permissionCode": "platform:i18n:read"
+    },
+    {
+      "id": 1003,
+      "roleId": 1,
+      "permissionCode": "platform:i18n:write"
+    },
+    {
+      "id": 65,
+      "roleId": 2,
+      "permissionCode": "platform:i18n:read"
+    },
+    {
+      "id": 1004,
+      "roleId": 2,
+      "permissionCode": "platform:i18n:write"
+    },
+    {
+      "id": 31,
+      "roleId": 1,
+      "permissionCode": "platform:form:read"
+    },
+    {
+      "id": 1002,
+      "roleId": 1,
+      "permissionCode": "platform:form:write"
+    },
+    {
+      "id": 74,
+      "roleId": 1,
+      "permissionCode": "platform:order:read"
+    },
+    {
+      "id": 75,
+      "roleId": 2,
+      "permissionCode": "platform:order:read"
+    },
+    {
+      "id": 76,
+      "roleId": 1,
+      "permissionCode": "marketing-service:appointment:read"
+    },
+    {
+      "id": 77,
+      "roleId": 2,
+      "permissionCode": "marketing-service:appointment:read"
+    },
+    {
+      "id": 78,
+      "roleId": 1,
+      "permissionCode": "platform:contact:read"
+    },
+    {
+      "id": 1015,
+      "roleId": 1,
+      "permissionCode": "platform:contact:write"
+    },
+    {
+      "id": 79,
+      "roleId": 2,
+      "permissionCode": "platform:contact:read"
+    },
+    {
+      "id": 1016,
+      "roleId": 2,
+      "permissionCode": "platform:contact:write"
+    },
+    {
+      "id": 80,
+      "roleId": 1,
+      "permissionCode": "marketing-service:reward-claim:read"
+    },
+    {
+      "id": 1017,
+      "roleId": 1,
+      "permissionCode": "marketing-service:reward-claim:write"
+    },
+    {
+      "id": 81,
+      "roleId": 2,
+      "permissionCode": "marketing-service:reward-claim:read"
+    },
+    {
+      "id": 1018,
+      "roleId": 2,
+      "permissionCode": "marketing-service:reward-claim:write"
+    },
+    {
+      "id": 82,
+      "roleId": 1,
+      "permissionCode": "marketing-service:activity:read"
+    },
+    {
+      "id": 83,
+      "roleId": 2,
+      "permissionCode": "marketing-service:activity:read"
+    },
+    {
+      "id": 84,
+      "roleId": 1,
+      "permissionCode": "partner-service:partner:read"
+    },
+    {
+      "id": 1019,
+      "roleId": 1,
+      "permissionCode": "partner-service:partner:write"
+    },
+    {
+      "id": 85,
+      "roleId": 2,
+      "permissionCode": "partner-service:partner:read"
+    },
+    {
+      "id": 1020,
+      "roleId": 2,
+      "permissionCode": "partner-service:partner:write"
+    },
+    {
+      "id": 86,
+      "roleId": 1,
+      "permissionCode": "partner-service:cache:write"
+    },
+    {
+      "id": 87,
+      "roleId": 2,
+      "permissionCode": "partner-service:cache:write"
+    },
+    {
+      "id": 88,
+      "roleId": 1,
+      "permissionCode": "partner-service:external-task:read"
+    },
+    {
+      "id": 1021,
+      "roleId": 1,
+      "permissionCode": "partner-service:external-task:write"
+    },
+    {
+      "id": 89,
+      "roleId": 2,
+      "permissionCode": "partner-service:external-task:read"
+    },
+    {
+      "id": 1022,
+      "roleId": 2,
+      "permissionCode": "partner-service:external-task:write"
+    },
+    {
+      "id": 90,
+      "roleId": 1,
+      "permissionCode": "platform:operation-log:read"
+    },
+    {
+      "id": 91,
+      "roleId": 2,
+      "permissionCode": "platform:operation-log:read"
+    },
+    {
+      "id": 68,
+      "roleId": 1,
+      "permissionCode": "platform:service:read"
+    },
+    {
+      "id": 1023,
+      "roleId": 1,
+      "permissionCode": "platform:service:write"
+    },
+    {
+      "id": 69,
+      "roleId": 2,
+      "permissionCode": "platform:service:read"
+    },
+    {
+      "id": 1024,
+      "roleId": 2,
+      "permissionCode": "platform:service:write"
+    },
+    {
+      "id": 70,
+      "roleId": 1,
+      "permissionCode": "platform:backup:read"
+    },
+    {
+      "id": 1025,
+      "roleId": 1,
+      "permissionCode": "platform:backup:write"
+    },
+    {
+      "id": 71,
+      "roleId": 2,
+      "permissionCode": "platform:backup:read"
+    },
+    {
+      "id": 1026,
+      "roleId": 2,
+      "permissionCode": "platform:backup:write"
+    },
+    {
+      "id": 72,
+      "roleId": 1,
+      "permissionCode": "platform:short-link:read"
+    },
+    {
+      "id": 1027,
+      "roleId": 1,
+      "permissionCode": "platform:short-link:write"
+    },
+    {
+      "id": 73,
+      "roleId": 2,
+      "permissionCode": "platform:short-link:read"
+    },
+    {
+      "id": 1028,
+      "roleId": 2,
+      "permissionCode": "platform:short-link:write"
+    }
+  ]
+}

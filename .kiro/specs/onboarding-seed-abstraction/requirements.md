@@ -122,9 +122,19 @@ onboarding/种子数据实现，发现四条一致规律：
   模式，本 spec 不会给它们加上不需要的复杂度。
 - **不涉及** 生产环境是否真的从 MySQL 切换到 SQLite/PostgreSQL 的运维
   决策——本 spec 只负责让安装向导在三种引擎下代码层面都能正确工作。
-- **不涉及** `db/` 目录下其它 17 个历史一次性迁移 SQL 文件的改造——它们
-  服务于"给已存在的 MySQL 生产库打补丁"这个完全不同的场景（数据库已经
-  存在、已经跑在生产，需要增量 ALTER），与"全新环境从零初始化"是两类
+- **范围修正（任务 10.2 执行时发现，已与用户确认）**：`db/` 目录下 17 个
+  其它 `.sql` 文件不是同质的一批——其中 `agent_seed.sql`/`form_tables.sql`/
+  `i18n_tables.sql`/`perm_hardening_20260824.sql`/`service_ops_tables.sql`
+  五个文件的注释明确写着"新环境安装时随 `optimus-minimal.sql` 之后执行"，
+  是新环境安装流程真实依赖的一部分，不是纯历史一次性补丁。这五个文件对
+  `op_sys_role_menu` 的追加 `INSERT IGNORE`（48 条记录）已经并入
+  `roleMenuSeed`（`seed-definitions.ts`），因为 `routes.perm-consistency.
+  test.js` 断言的是角色的**完整**持码集合，缺了这 48 条会让 27 个真实存在
+  的权限码断言失败（"每个后端声明的码都至少有一个角色覆盖"）。**这五个
+  文件本身的建表 DDL 与非 role_menu 的 INSERT 语句不在本次范围内**——
+  只有它们对 `op_sys_role_menu` 的追加记录被纳入，其余 12 个文件（含这五
+  个文件里除 role_menu 之外的部分）维持"给已存在 MySQL 生产库打补丁"的
+  原判断，与"全新环境从零初始化"是两类
   不同性质的操作，混在一起处理会不必要地扩大本 spec 范围。
 
 ## Glossary
@@ -290,7 +300,9 @@ onboarding/种子数据实现，发现四条一致规律：
 
 - **`db/` 目录下其它 17 个历史一次性迁移 SQL 文件**的改造——它们是"给
   已存在生产库打补丁"场景，不属于"全新环境从零初始化"，性质不同，不在
-  本 spec 范围
+  本 spec 范围（**例外**：其中 5 个文件对 `op_sys_role_menu` 的追加记录
+  已并入 `roleMenuSeed`，详见"范围"一节的"范围修正"条目——这个例外只覆盖
+  role_menu 记录本身，不覆盖这 5 个文件的建表 DDL 或其它表的 INSERT）
 - **PostgreSQL 生产环境的真实迁移策略**（如何管理增量 schema 变更）——
   本 spec 的 PostgreSQL 验证（Requirement 4.2）只证明"安装向导代码层面
   在 PostgreSQL 下能跑通"，不等于"PostgreSQL 已经是生产可用的迁移方案"，

@@ -23,7 +23,8 @@
     "test:cov": "jest --coverage",
     "test:e2e": "cross-env NODE_ENV=e2e jest --config ./test/jest-e2e.json",
     "test:auth": "cross-env NODE_ENV=e2e jest --config ./test/jest-e2e.json --testPathPattern=auth",
-    "test:oss": "cross-env NODE_ENV=e2e jest --config ./test/jest-e2e.json --testPathPattern=oss"
+    "test:oss": "cross-env NODE_ENV=e2e jest --config ./test/jest-e2e.json --testPathPattern=oss",
+    "export-seed-definitions": "node scripts/export-seed-definitions.mjs"
   },
   "dependencies": {
     "@casl/ability": "^5.4.3",
