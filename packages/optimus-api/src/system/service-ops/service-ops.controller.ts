@@ -6,6 +6,7 @@ import { ResultData } from "../../shared/utils/result";
 import { ServiceManifestService } from "./manifest/service-manifest.service";
 import { ServiceEventService } from "./service-event.service";
 import { ServiceProbeService } from "./service-probe.service";
+import { ReconcileOutcome, ServiceInstallReconcilerService } from "./service-install-reconciler.service";
 import { ServiceEntry, ServiceRegistryService } from "./service-registry.service";
 
 /**
@@ -22,6 +23,7 @@ export class ServiceOpsController {
         private readonly probe: ServiceProbeService,
         private readonly registry: ServiceRegistryService,
         private readonly manifests: ServiceManifestService,
+        private readonly reconciler: ServiceInstallReconcilerService,
     ) {}
 
     // ---- 服务目录:唯一接入面。注意路由顺序,具名子路径要在 :key 参数路由之前 ----
@@ -31,6 +33,31 @@ export class ServiceOpsController {
     @ApiOperation({ summary: "完整服务目录(治理视角)" })
     async listServices(): Promise<ResultData> {
         return ResultData.ok(await this.registry.list());
+    }
+
+    @Post("services/discover")
+    @Perm("platform:service:write")
+    @ApiOperation({ summary: "最小接入(Discovery_Anchor):仅需 key+baseUrl,同步拉取 manifest 并触发安装判断" })
+    async discover(@Body() body: { key: string; baseUrl: string }, @Req() req: Request): Promise<ResultData> {
+        const row = await this.registry.registerDiscoveryAnchor(body.key, body.baseUrl, this.by(req));
+        // Requirement 5.2:同步执行一次拉取,不等 60s 节拍
+        const manifestOutcome = await this.manifests.fetchOne(row);
+        let installOutcome: ReconcileOutcome | null = null;
+        if (manifestOutcome.kind === "applied" || manifestOutcome.kind === "unchanged") {
+            const fresh = await this.registry.getRawByKey(body.key); // 拉取后的最新行
+            if (fresh) installOutcome = await this.reconciler.reconcileOne(fresh);
+        }
+        // Requirement 5.4:组合结果,manifest 与 install 两部分都要有,
+        // 不因其中一项缺失就误判另一项已完成
+        return ResultData.ok({
+            key: body.key,
+            manifest: {
+                kind: manifestOutcome.kind,
+                ...("reason" in manifestOutcome ? { reason: (manifestOutcome as any).reason } : {}),
+                ...("error" in manifestOutcome ? { error: (manifestOutcome as any).error } : {}),
+            },
+            install: installOutcome ?? { status: "not_declared", triggered: false },
+        });
     }
 
     @Get("services/entries")
