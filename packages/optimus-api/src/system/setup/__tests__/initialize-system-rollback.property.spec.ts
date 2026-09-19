@@ -243,11 +243,31 @@ describe("Feature: onboarding-seed-abstraction, Property 3: 初始化流程在�
                         } as any;
                         const seedRunner = new SeedRunnerService();
                         const databaseInitializer = new DatabaseInitializerService(configServiceMock, seedRunner);
+                        // onboard 阶段 best-effort 触发(design.md 决策 8)新增的三个
+                        // 依赖——本属性测试只验证事务回滚/重试语义,不关心 onboard 阶段
+                        // 行为,mock 成"查不到任何行"即可(getRawByKey 返回 null 会被
+                        // onboardBuiltinSubapps() 当成边界情况记录为 failed,不抛异常,
+                        // 不影响本文件的断言)。
+                        const serviceRegistryMock = {
+                            getRawByKey: async () => null,
+                            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                        } as any;
+                        const serviceManifestMock = {
+                            fetchOne: async () => ({ kind: "unchanged", fingerprint: "" }),
+                            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                        } as any;
+                        const installReconcilerMock = {
+                            reconcileOne: async () => ({ key: "", status: "not_declared", triggered: false }),
+                            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                        } as any;
                         const service = new SetupService(
                             connection,
                             configServiceMock,
                             databaseInitializer,
                             initializationGuardMock,
+                            serviceRegistryMock,
+                            serviceManifestMock,
+                            installReconcilerMock,
                         );
 
                         const dto = { account: "property3admin", password: "password123" };

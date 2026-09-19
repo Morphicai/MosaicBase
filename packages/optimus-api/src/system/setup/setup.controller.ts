@@ -29,7 +29,7 @@ export class SetupController {
     @AllowAnonymous()
     @AllowBeforeInitialization()
     async initialize(@Body() dto: InitializeSystemDto): Promise<ResultData> {
-        await this.setupService.initializeSystem(dto);
-        return ResultData.ok(null, "系统初始化成功");
+        const { builtinSubapps } = await this.setupService.initializeSystem(dto);
+        return ResultData.ok({ builtinSubapps }, "系统初始化成功");
     }
 }

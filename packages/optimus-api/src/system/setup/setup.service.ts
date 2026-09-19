@@ -13,6 +13,24 @@ import { UserEntity } from "../user/user.entity";
 import { RoleEntity } from "../role/entities/role.entity";
 import { InitializeSystemDto } from "./dto/initialize-system.dto";
 import { SetupStatusDto } from "./dto/setup-status.dto";
+import { ServiceRegistryService } from "../service-ops/service-registry.service";
+import { ServiceManifestService } from "../service-ops/manifest/service-manifest.service";
+import { ServiceInstallReconcilerService } from "../service-ops/service-install-reconciler.service";
+import { builtinSubapps } from "../service-ops/builtin-subapps.config";
+
+/**
+ * onboard 阶段 best-effort 触发（design.md Architecture 决策 8）对每个
+ * `Builtin_Subapp` 的处理结果摘要。`status` 是简化的三态（不是
+ * `ServiceInstallReconcilerService.InstallStatus` 全部五态）——onboard
+ * 阶段只关心"这一项本轮处理成功了吗"，`ok` 覆盖 manifest 拉取+安装判断
+ * 都未抛异常的情况（包含 install 未声明的 `not_declared`），`failed`
+ * 覆盖抛出异常或行不存在的边界情况。
+ */
+export interface BuiltinSubappOnboardResult {
+    key: string;
+    status: "ok" | "failed";
+    reason?: string;
+}
 
 @Injectable()
 export class SetupService {
@@ -23,6 +41,9 @@ export class SetupService {
         private readonly configService: ConfigService,
         private readonly databaseInitializer: DatabaseInitializerService,
         private readonly initializationGuard: InitializationGuard,
+        private readonly serviceRegistry: ServiceRegistryService,
+        private readonly serviceManifest: ServiceManifestService,
+        private readonly installReconciler: ServiceInstallReconcilerService,
     ) {}
 
     /**
@@ -120,8 +141,16 @@ export class SetupService {
      * （Requirement 3.3），不再是笼统的 `系统初始化失败: ${error.message}`
      * （现状那种与真实原因无关、甚至可能是 `no such savepoint` 这类误导性
      * 报错）。
+     *
+     * `commitTransaction()`/`clearCache()` 之后追加 onboard 阶段
+     * best-effort 触发（design.md Architecture 决策 8）：对每个已自动
+     * 登记的 `Builtin_Subapp` 执行同步快路径（`fetchOne` +
+     * `reconciler.reconcileOne`，复用 Discovery_Anchor/Requirement 5.2
+     * 的实现），包在**独立于事务内 try/catch** 的一段 try/catch 里——
+     * 任何异常只 `logger.warn`，绝不重新抛出，因为事务此刻已经 commit，
+     * 这一步失败不代表安装向导失败（Requirement 8.2）。
      */
-    async initializeSystem(dto: InitializeSystemDto): Promise<void> {
+    async initializeSystem(dto: InitializeSystemDto): Promise<{ builtinSubapps: BuiltinSubappOnboardResult[] }> {
         const queryRunner = this.connection.createQueryRunner();
         let currentStep = "初始化数据库（建表+种子数据）";
 
@@ -163,6 +192,53 @@ export class SetupService {
         } finally {
             await queryRunner.release();
         }
+
+        // onboard 阶段 best-effort 触发：事务已提交、缓存已清除之后才执行，
+        // 独立于上面的 try/catch（决策 8）——网络失败不能让已经成功的
+        // initializeSystem() 变成失败。
+        const builtinSubappsResult = await this.onboardBuiltinSubapps();
+        return { builtinSubapps: builtinSubappsResult };
+    }
+
+    /**
+     * onboard 阶段 best-effort 触发（Requirement 8.1, 8.2, 8.3）。
+     *
+     * 遍历 `builtinSubapps()` 配置声明的每一项，先用 `getRawByKey()` 查
+     * `ensureBuiltinSubappsRegistered()`（应用启动 `OnApplicationBootstrap`
+     * 阶段，理论上早于 setup 阶段完成）已经登记好的行，再对该行调用
+     * `fetchOne()` + `reconcileOne()` 同步快路径（与 Discovery_Anchor/
+     * Requirement 5.2 复用同一实现）。
+     *
+     * 任何单项异常只 `logger.warn`，不重新抛出——本方法本身也不会抛出，
+     * 调用方（`initializeSystem()`）在事务已提交后调用它，不需要额外包
+     * try/catch。查不到行（理论上不应该发生，`ensureBuiltinSubappsRegistered()`
+     * 应该已经跑过）时记录为失败状态，同样不抛异常。
+     */
+    private async onboardBuiltinSubapps(): Promise<BuiltinSubappOnboardResult[]> {
+        const results: BuiltinSubappOnboardResult[] = [];
+        for (const cfg of builtinSubapps()) {
+            try {
+                const row = await this.serviceRegistry.getRawByKey(cfg.key);
+                if (!row) {
+                    // 边界情况:理论上不应该发生(ensureBuiltinSubappsRegistered()
+                    // 应该已经在应用启动阶段登记过),记录为失败而不是抛异常
+                    this.logger.warn(`onboard: Builtin_Subapp ${cfg.key} 未找到已登记的服务行,跳过本轮处理`);
+                    results.push({ key: cfg.key, status: "failed", reason: "服务行未登记" });
+                    continue;
+                }
+                const manifestOutcome = await this.serviceManifest.fetchOne(row);
+                if (manifestOutcome.kind === "applied" || manifestOutcome.kind === "unchanged") {
+                    const fresh = await this.serviceRegistry.getRawByKey(cfg.key);
+                    if (fresh) await this.installReconciler.reconcileOne(fresh);
+                }
+                results.push({ key: cfg.key, status: "ok" });
+            } catch (error: any) {
+                const reason = String(error?.message ?? error);
+                this.logger.warn(`onboard: Builtin_Subapp ${cfg.key} 处理失败: ${reason}`);
+                results.push({ key: cfg.key, status: "failed", reason });
+            }
+        }
+        return results;
     }
 
     /**
