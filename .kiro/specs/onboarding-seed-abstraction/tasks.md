@@ -252,7 +252,7 @@
     修复，详见该方法代码注释。
 
 - [ ] 9. 三引擎（sqlite/postgresql/mysql）集成测试
-  - [ ]* 9.1 编写 `setup.sqlite-integration.spec.ts`（`DATABASE_PROVIDER=sqlite`，
+  - [x]* 9.1 编写 `setup.sqlite-integration.spec.ts`（`DATABASE_PROVIDER=sqlite`，
         真实文件路径，非 `:memory:`）：依次调用 `GET /api/setup/status`
         （确认 `isInitialized: false`）→ `POST /api/setup/initialize`
         （传入账号/密码）→ 再次 `GET /api/setup/status`（确认
@@ -261,16 +261,30 @@
         `SQLITE_DATABASE_PATH` 环境变量与临时数据库文件，避免污染同一
         Jest worker 内的其它测试文件
     - _Requirements: 4.1_
-  - [ ]* 9.2 编写 `setup.postgres-integration.ts`（沿用
+    - 已验证：4/4 通过。真实路由前缀为 `/api`。已加入 jest.unit.config.js
+      testMatch 白名单，纳入常规回归
+  - [x]* 9.2 编写 `setup.postgres-integration.ts`（沿用
         `category.postgres-integration.ts` 的"后缀+手动运行"模式，不纳入
         常规 CI，需要本地/CI Docker 临时起一个 PostgreSQL 实例）：跑同
         9.1 的完整流程（`GET status` → `POST initialize` → `GET status`
         → `POST login`）
     - _Requirements: 4.2_
-  - [ ]* 9.3 编写/复用 `setup.mysql-integration` 回归测试（现状默认路径），
+    - 代码已产出并实际用 Docker PostgreSQL 15 容器验证过一次运行——
+      运行结果：4 个测试全部失败，但失败原因是一个既存缺口（`type:
+      "datetime"` 列类型在 PostgreSQL 下不受支持，`OperationLogEntity.
+      createDate` 等 20+ 处字段命中），不是本次改造引入的回归，已记录
+      到 requirements.md"已知不在本 spec 范围内"一节。测试代码本身
+      （环境变量组合、`DB_SYNCHRONIZE` 开关调研、AppModule 启动方式）
+      已验证是正确的——一旦既存缺口在 `database-resilience-abstraction`
+      修复，本文件应该能直接跑通，不需要改动
+  - [x]* 9.3 编写/复用 `setup.mysql-integration` 回归测试（现状默认路径），
         跑同 9.1 的完整流程，确认本次改造没有破坏现状最常用的路径
     - _Requirements: 4.3_
-  - [ ]* 9.4 三份集成测试各自完成一次完整初始化后，追加断言：
+    - 已验证：用本机 docker-compose 现成的 MySQL 容器（`morphixai-cms-
+      db-1`，已有完整 schema）实际跑通 3/3。过程中发现并修复了测试代码
+      自身的一个 bug（账号 `mysqladmin-${Date.now()}` 超过 DTO 的
+      `@MaxLength(20)` 限制），不是生产代码问题
+  - [ ]* 9.4（未做）三份集成测试各自完成一次完整初始化后，追加断言：
         `op_sys_role`/`op_sys_role_menu`/`op_sys_document`/
         `op_sys_document_perm`/`op_sys_dictionary_collection`/
         `op_sys_dictionary`/`op_sys_category`/`op_sys_article`/

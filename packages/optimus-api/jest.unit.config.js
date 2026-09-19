@@ -24,6 +24,14 @@ module.exports = {
         // workspace 根 `node_modules/pure-rand` 建了到 `.pnpm` 仓库的符号链接，
         // 所以这里用相对路径回退三层到 workspace 根）。
         "^pure-rand/(.*)$": "<rootDir>/../../../node_modules/pure-rand/lib/$1.js",
+        // 同样的 Jest 27 `exports` 子路径解析限制：`@sentry/nestjs/setup` 只在
+        // package.json `exports` 里声明了 `"./setup"` 子路径映射，Jest 27 的
+        // 默认解析器不认这个字段，会直接报 "Cannot find module"。这个子路径只在
+        // `app.module.ts`（`SetupModule` 引入的 `AppModule` 全量依赖树）里被
+        // import 一次（`SentryModule.forRoot()`），只有本文件（起完整 AppModule
+        // 的 setup.sqlite-integration.spec.ts）会触发这条解析路径，直接映射到
+        // 物理 CJS 产物文件绕开。
+        "^@sentry/nestjs/setup$": "<rootDir>/../../../node_modules/@sentry/nestjs/build/cjs/setup.js",
     },
     testTimeout: 10000,
     // partner/points-engine/external-task 三个业务模块已整体迁到独立的
@@ -58,5 +66,6 @@ module.exports = {
         "**/shared/database/installation-state.property.spec.ts",
         "**/shared/database/seed-runner.property.spec.ts",
         "**/setup/__tests__/*.spec.ts",
+        "**/setup/setup.sqlite-integration.spec.ts",
     ],
 };
