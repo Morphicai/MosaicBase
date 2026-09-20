@@ -69,7 +69,7 @@ export class UserEntity {
     public isDeleted: UserDeleted;
 
     @Column({
-        type: "timestamp",
+        type: "datetime",
         name: "deleted_date",
         nullable: true,
         select: false,
@@ -91,7 +91,7 @@ export class UserEntity {
 
     @ApiProperty({ type: Date, description: "创建时间" })
     @CreateDateColumn({
-        type: "timestamp",
+        type: "datetime",
         name: "create_date",
         comment: "创建时间",
     })
@@ -99,14 +99,14 @@ export class UserEntity {
 
     @ApiProperty({ type: Date, description: "更新时间" })
     @UpdateDateColumn({
-        type: "timestamp",
+        type: "datetime",
         name: "update_date",
         comment: "更新时间",
     })
     updateDate: Date;
 
     @Column({
-        type: "timestamp",
+        type: "datetime",
         name: "last_login_time",
         comment: "最后一次登录时间",
         nullable: true,

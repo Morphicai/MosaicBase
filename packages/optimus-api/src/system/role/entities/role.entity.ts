@@ -16,9 +16,9 @@ export class RoleEntity {
     @Column({ type: "varchar", length: 100, default: "", comment: "角色备注" })
     remark: string;
 
-    @CreateDateColumn({ type: "timestamp", name: "create_date", comment: "创建时间" })
+    @CreateDateColumn({ type: "datetime", name: "create_date", comment: "创建时间" })
     createDate: Date;
 
-    @UpdateDateColumn({ type: "timestamp", name: "update_date", comment: "更新时间" })
+    @UpdateDateColumn({ type: "datetime", name: "update_date", comment: "更新时间" })
     updateDate: Date;
 }

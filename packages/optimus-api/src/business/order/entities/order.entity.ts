@@ -42,7 +42,7 @@ export class OrderEntity {
 
     @ApiProperty({ description: "订单状态", enum: OrderStatus })
     @Column({
-        type: "enum",
+        type: "simple-enum",
         enum: OrderStatus,
         default: OrderStatus.PENDING,
         comment: "订单状态: pending-待支付, paid-已支付, confirmed-已确认收货",
@@ -62,11 +62,11 @@ export class OrderEntity {
     public payType?: number;
 
     @ApiProperty({ description: "支付时间", required: false })
-    @Column({ type: "timestamp", nullable: true, name: "pay_time", comment: "支付时间" })
+    @Column({ type: "datetime", nullable: true, name: "pay_time", comment: "支付时间" })
     public payTime?: Date;
 
     @ApiProperty({ description: "确认收货时间", required: false })
-    @Column({ type: "timestamp", nullable: true, name: "confirm_time", comment: "确认收货时间" })
+    @Column({ type: "datetime", nullable: true, name: "confirm_time", comment: "确认收货时间" })
     public confirmTime?: Date;
 
     @ApiProperty({ description: "角色名", required: false })
@@ -78,14 +78,14 @@ export class OrderEntity {
     public serverName?: string;
 
     @ApiProperty({ description: "扩展参数（JSON格式）", required: false })
-    @Column({ type: "json", nullable: true, name: "extras_params", comment: "扩展参数" })
+    @Column({ type: "simple-json", nullable: true, name: "extras_params", comment: "扩展参数" })
     public extrasParams?: Record<string, any>;
 
     @ApiProperty({ description: "创建时间" })
-    @CreateDateColumn({ type: "timestamp", name: "create_date", comment: "创建时间" })
+    @CreateDateColumn({ type: "datetime", name: "create_date", comment: "创建时间" })
     public createDate: Date;
 
     @ApiProperty({ description: "更新时间" })
-    @UpdateDateColumn({ type: "timestamp", name: "update_date", comment: "更新时间" })
+    @UpdateDateColumn({ type: "datetime", name: "update_date", comment: "更新时间" })
     public updateDate: Date;
 }

@@ -95,8 +95,8 @@ export class BackupRecordEntity {
     /**
      * 是否已删除
      */
-    @Column({ type: "tinyint", default: 0, comment: "是否已删除：0-否，1-是" })
-    isDeleted: number;
+    @Column({ type: "boolean", default: false, comment: "是否已删除" })
+    isDeleted: boolean;
 
     /**
      * 删除时间

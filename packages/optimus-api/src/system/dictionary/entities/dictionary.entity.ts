@@ -28,13 +28,13 @@ export class DictionaryEntity {
     @Column({ name: "user_id", nullable: true, comment: "用户ID（仅user_private类型集合使用）" })
     userId: number;
 
-    @Column({ type: "json", comment: "字典值（JSON格式）" })
+    @Column({ type: "simple-json", comment: "字典值（JSON格式）" })
     value: any;
 
     @Column({ name: "sort_order", default: 0, comment: "排序顺序" })
     sortOrder: number;
 
-    @Column({ type: "enum", enum: DictionaryStatus, default: DictionaryStatus.ACTIVE, comment: "状态" })
+    @Column({ type: "simple-enum", enum: DictionaryStatus, default: DictionaryStatus.ACTIVE, comment: "状态" })
     status: DictionaryStatus;
 
     @Column({ length: 500, nullable: true, comment: "备注说明" })

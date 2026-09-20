@@ -15,10 +15,10 @@ export class ArticleOperationLogEntity {
     @Column({ type: "text", nullable: true, comment: "操作描述" })
     public description: string;
 
-    @Column({ type: "json", nullable: true, comment: "操作前数据" })
+    @Column({ type: "simple-json", nullable: true, comment: "操作前数据" })
     public beforeData: Record<string, any>;
 
-    @Column({ type: "json", nullable: true, comment: "操作后数据" })
+    @Column({ type: "simple-json", nullable: true, comment: "操作后数据" })
     public afterData: Record<string, any>;
 
     @Column({ type: "varchar", length: 50, name: "user_id", comment: "操作用户ID" })
@@ -30,7 +30,7 @@ export class ArticleOperationLogEntity {
     @Column({ type: "text", nullable: true, comment: "错误信息" })
     public errorMessage: string;
 
-    @CreateDateColumn({ type: "timestamp", name: "create_date", comment: "操作时间" })
+    @CreateDateColumn({ type: "datetime", name: "create_date", comment: "操作时间" })
     createDate: Date;
 
     @ManyToOne(() => ArticleEntity)

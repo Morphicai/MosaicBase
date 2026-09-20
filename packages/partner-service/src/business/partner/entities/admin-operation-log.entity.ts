@@ -19,12 +19,12 @@ export class AdminOperationLogEntity {
     @Column({ type: "text", nullable: true })
     reason: string | null;
 
-    @Column({ type: "json", nullable: true, name: "before_data" })
+    @Column({ type: "simple-json", nullable: true, name: "before_data" })
     beforeData: any;
 
-    @Column({ type: "json", nullable: true, name: "after_data" })
+    @Column({ type: "simple-json", nullable: true, name: "after_data" })
     afterData: any;
 
-    @CreateDateColumn({ type: "timestamp", name: "created_at" })
+    @CreateDateColumn({ type: "datetime", name: "created_at" })
     createdAt: Date;
 }

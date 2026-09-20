@@ -12,12 +12,12 @@ export class FormEntryEntity {
     @Column({ name: "schema_version", type: "int" })
     schemaVersion: number;
 
-    @Column({ name: "data_json", type: "json" })
+    @Column({ name: "data_json", type: "simple-json" })
     dataJson: Record<string, unknown>;
 
     @Column({ name: "source_ip", length: 64, nullable: true })
     sourceIp: string | null;
 
-    @CreateDateColumn({ name: "create_date", type: "timestamp" })
+    @CreateDateColumn({ name: "create_date", type: "datetime" })
     createDate: Date;
 }

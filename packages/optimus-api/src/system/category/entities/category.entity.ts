@@ -30,7 +30,7 @@ export class CategoryEntity {
     public description: string;
 
     @ApiProperty({ description: "分类配置(JSON格式)" })
-    @Column({ type: "json", nullable: true, comment: "分类配置(JSON格式)" })
+    @Column({ type: "simple-json", nullable: true, comment: "分类配置(JSON格式)" })
     public config: Record<string, any>;
 
     @ApiProperty({ description: "是否为内置分类" })
@@ -46,11 +46,11 @@ export class CategoryEntity {
     public parentId: number;
 
     @ApiProperty({ description: "创建时间" })
-    @CreateDateColumn({ type: "timestamp", name: "create_date", comment: "创建时间" })
+    @CreateDateColumn({ type: "datetime", name: "create_date", comment: "创建时间" })
     createDate: Date;
 
     @ApiProperty({ description: "更新时间" })
-    @UpdateDateColumn({ type: "timestamp", name: "update_date", comment: "更新时间" })
+    @UpdateDateColumn({ type: "datetime", name: "update_date", comment: "更新时间" })
     updateDate: Date;
 
     // 自关联关系

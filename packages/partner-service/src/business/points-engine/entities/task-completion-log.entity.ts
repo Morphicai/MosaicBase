@@ -13,7 +13,7 @@ export class TaskCompletionLogEntity {
     taskCode: string;
 
     @Column({
-        type: "enum",
+        type: "simple-enum",
         enum: TaskType,
         name: "task_type",
     })
@@ -37,16 +37,16 @@ export class TaskCompletionLogEntity {
     @Column({ type: "varchar", length: 128, name: "event_id" })
     eventId: string;
 
-    @Column({ type: "json", nullable: true, name: "business_params" })
+    @Column({ type: "simple-json", nullable: true, name: "business_params" })
     businessParams: Record<string, any> | null;
 
     @Column({
-        type: "enum",
+        type: "simple-enum",
         enum: TaskStatus,
         default: TaskStatus.COMPLETED,
     })
     status: TaskStatus;
 
-    @CreateDateColumn({ type: "timestamp", name: "created_at" })
+    @CreateDateColumn({ type: "datetime", name: "created_at" })
     createdAt: Date;
 }

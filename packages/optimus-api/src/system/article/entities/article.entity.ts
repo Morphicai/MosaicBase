@@ -23,15 +23,15 @@ export class ArticleEntity {
     public slug: string | null;
 
     @ApiProperty({ description: "当前发布状态" })
-    @Column({ type: "enum", enum: ["draft", "published", "archived"], default: "draft", comment: "当前发布状态" })
+    @Column({ type: "simple-enum", enum: ["draft", "published", "archived"], default: "draft", comment: "当前发布状态" })
     public status: string;
 
     @ApiProperty({ description: "预定发布时间" })
-    @Column({ type: "timestamp", nullable: true, name: "scheduled_at", comment: "预定发布时间" })
+    @Column({ type: "datetime", nullable: true, name: "scheduled_at", comment: "预定发布时间" })
     public scheduledAt: Date;
 
     @ApiProperty({ description: "实际发布时间" })
-    @Column({ type: "timestamp", nullable: true, name: "published_at", comment: "实际发布时间" })
+    @Column({ type: "datetime", nullable: true, name: "published_at", comment: "实际发布时间" })
     public publishedAt: Date;
 
     @ApiProperty({ description: "当前版本ID" })
@@ -55,7 +55,7 @@ export class ArticleEntity {
     public isDeleted: boolean;
 
     @ApiProperty({ description: "删除时间" })
-    @Column({ type: "timestamp", nullable: true, name: "deleted_at", comment: "删除时间" })
+    @Column({ type: "datetime", nullable: true, name: "deleted_at", comment: "删除时间" })
     public deletedAt: Date;
 
     @ApiProperty({ description: "删除者ID" })
@@ -63,11 +63,11 @@ export class ArticleEntity {
     public deletedBy: string;
 
     @ApiProperty({ description: "创建时间" })
-    @CreateDateColumn({ type: "timestamp", name: "create_date", comment: "创建时间" })
+    @CreateDateColumn({ type: "datetime", name: "create_date", comment: "创建时间" })
     createDate: Date;
 
     @ApiProperty({ description: "更新时间" })
-    @UpdateDateColumn({ type: "timestamp", name: "update_date", comment: "更新时间" })
+    @UpdateDateColumn({ type: "datetime", name: "update_date", comment: "更新时间" })
     updateDate: Date;
 
     // 关联关系

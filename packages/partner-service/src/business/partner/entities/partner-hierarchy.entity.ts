@@ -19,7 +19,7 @@ export class PartnerHierarchyEntity {
     @Column({ type: "bigint", nullable: true, name: "source_channel_id" })
     sourceChannelId: string | null;
 
-    @CreateDateColumn({ type: "timestamp", name: "bind_time" })
+    @CreateDateColumn({ type: "datetime", name: "bind_time" })
     bindTime: Date;
 
     @Column({ type: "boolean", default: true, name: "is_active" })

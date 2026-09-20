@@ -32,7 +32,7 @@ export class ClientUserEntity {
     avatar: string | null;
 
     @Column({
-        type: "enum",
+        type: "simple-enum",
         enum: UserStatus,
         default: UserStatus.ACTIVE,
     })
@@ -45,19 +45,19 @@ export class ClientUserEntity {
     @Column({ type: "varchar", length: 45, nullable: true, name: "register_ip" })
     registerIp: string | null;
 
-    @Column({ type: "timestamp", nullable: true, name: "last_login_at" })
+    @Column({ type: "datetime", nullable: true, name: "last_login_at" })
     lastLoginAt: Date | null;
 
     @Column({ type: "varchar", length: 45, nullable: true, name: "last_login_ip" })
     lastLoginIp: string | null;
 
-    @CreateDateColumn({ type: "timestamp", name: "created_at" })
+    @CreateDateColumn({ type: "datetime", name: "created_at" })
     @Index()
     createdAt: Date;
 
-    @UpdateDateColumn({ type: "timestamp", name: "updated_at" })
+    @UpdateDateColumn({ type: "datetime", name: "updated_at" })
     updatedAt: Date;
 
-    @Column({ type: "json", nullable: true, name: "extra_data" })
+    @Column({ type: "simple-json", nullable: true, name: "extra_data" })
     extraData: Record<string, any> | null;
 }

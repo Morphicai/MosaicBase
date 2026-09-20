@@ -23,11 +23,11 @@ export class ActivityEntity {
     public name: string;
 
     @ApiProperty({ description: "活动开始时间" })
-    @Column({ type: "timestamp", name: "start_time", comment: "活动开始时间" })
+    @Column({ type: "datetime", name: "start_time", comment: "活动开始时间" })
     public startTime: Date;
 
     @ApiProperty({ description: "活动结束时间" })
-    @Column({ type: "timestamp", name: "end_time", comment: "活动结束时间" })
+    @Column({ type: "datetime", name: "end_time", comment: "活动结束时间" })
     public endTime: Date;
 
     @ApiProperty({ description: "活动规则", required: false })
@@ -36,7 +36,7 @@ export class ActivityEntity {
 
     @ApiProperty({ description: "活动类型", enum: ActivityType })
     @Column({
-        type: "enum",
+        type: "simple-enum",
         enum: ActivityType,
         comment: "活动类型，用于识别走哪一类的活动",
     })
@@ -47,15 +47,15 @@ export class ActivityEntity {
     public isDeleted: boolean;
 
     @ApiProperty({ description: "删除时间", required: false })
-    @Column({ type: "timestamp", nullable: true, name: "deleted_at", comment: "删除时间" })
+    @Column({ type: "datetime", nullable: true, name: "deleted_at", comment: "删除时间" })
     public deletedAt: Date | null;
 
     @ApiProperty({ description: "创建时间" })
-    @CreateDateColumn({ type: "timestamp", name: "create_date", comment: "创建时间" })
+    @CreateDateColumn({ type: "datetime", name: "create_date", comment: "创建时间" })
     public createDate: Date;
 
     @ApiProperty({ description: "更新时间" })
-    @UpdateDateColumn({ type: "timestamp", name: "update_date", comment: "更新时间" })
+    @UpdateDateColumn({ type: "datetime", name: "update_date", comment: "更新时间" })
     public updateDate: Date;
 }
 

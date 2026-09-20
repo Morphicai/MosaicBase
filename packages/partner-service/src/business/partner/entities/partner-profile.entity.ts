@@ -39,7 +39,7 @@ export class PartnerProfileEntity {
     partnerCode: string;
 
     @Column({
-        type: "enum",
+        type: "simple-enum",
         enum: PartnerStatus,
         default: PartnerStatus.ACTIVE,
     })
@@ -56,16 +56,16 @@ export class PartnerProfileEntity {
     @Column({ type: "bigint", default: 0, name: "total_mira" })
     totalMira: string;
 
-    @CreateDateColumn({ type: "timestamp", name: "join_time" })
+    @CreateDateColumn({ type: "datetime", name: "join_time" })
     joinTime: Date;
 
-    @UpdateDateColumn({ type: "timestamp", name: "last_update_time" })
+    @UpdateDateColumn({ type: "datetime", name: "last_update_time" })
     lastUpdateTime: Date;
 
     @Column({ type: "varchar", length: 255, nullable: true })
     remark: string;
 
-    @Column({ type: "json", nullable: true, name: "extra_data" })
+    @Column({ type: "simple-json", nullable: true, name: "extra_data" })
     extraData: Record<string, any>;
 
     @Column({ type: "varchar", length: 100, nullable: true, name: "team_name" })

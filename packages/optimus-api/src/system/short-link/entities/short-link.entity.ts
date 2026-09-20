@@ -118,10 +118,10 @@ export class ShortLinkEntity {
     @Column({ type: "text", comment: "目标内容（支持字符串或JSON格式）", transformer: targetTransformer })
     target: any;
 
-    @Column({ type: "enum", enum: ShortLinkStatus, default: ShortLinkStatus.ACTIVE, comment: "状态" })
+    @Column({ type: "simple-enum", enum: ShortLinkStatus, default: ShortLinkStatus.ACTIVE, comment: "状态" })
     status: ShortLinkStatus;
 
-    @Column({ type: "enum", enum: ShortLinkSource, default: ShortLinkSource.ADMIN, comment: "来源" })
+    @Column({ type: "simple-enum", enum: ShortLinkSource, default: ShortLinkSource.ADMIN, comment: "来源" })
     source: ShortLinkSource;
 
     @Column({ type: "boolean", default: false, comment: "是否禁用" })
@@ -130,10 +130,10 @@ export class ShortLinkEntity {
     @Column({ name: "use_count", type: "int", default: 0, comment: "使用次数" })
     useCount: number;
 
-    @Column({ name: "last_used_at", type: "timestamp", nullable: true, comment: "最后使用时间" })
+    @Column({ name: "last_used_at", type: "datetime", nullable: true, comment: "最后使用时间" })
     lastUsedAt: Date;
 
-    @Column({ type: "json", nullable: true, comment: "扩展字段（JSON格式）" })
+    @Column({ type: "simple-json", nullable: true, comment: "扩展字段（JSON格式）" })
     extra: any;
 
     @Column({ name: "created_by", nullable: true, comment: "创建人ID" })

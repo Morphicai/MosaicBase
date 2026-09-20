@@ -32,7 +32,7 @@ export class RewardClaimRecordEntity {
 
     @ApiProperty({ description: "领取状态", enum: RewardClaimStatus })
     @Column({
-        type: "enum",
+        type: "simple-enum",
         enum: RewardClaimStatus,
         default: RewardClaimStatus.CLAIMING,
         comment: "领取状态：CLAIMING(领取中)、CLAIMED(已发放)、FAILED(领取失败)",
@@ -57,17 +57,17 @@ export class RewardClaimRecordEntity {
 
     @ApiProperty({ description: "奖励信息数组" })
     @Column({
-        type: "json",
+        type: "simple-json",
         nullable: false,
         comment: "奖励信息数组，格式：[{ id: string, name: string, quantity: number }]",
     })
     public rewards: Array<{ id: string; name: string; quantity: number }>;
 
     @ApiProperty({ description: "创建时间" })
-    @CreateDateColumn({ type: "timestamp", name: "create_date", comment: "创建时间" })
+    @CreateDateColumn({ type: "datetime", name: "create_date", comment: "创建时间" })
     public createDate: Date;
 
     @ApiProperty({ description: "更新时间" })
-    @UpdateDateColumn({ type: "timestamp", name: "update_date", comment: "更新时间" })
+    @UpdateDateColumn({ type: "datetime", name: "update_date", comment: "更新时间" })
     public updateDate: Date;
 }

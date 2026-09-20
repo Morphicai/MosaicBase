@@ -32,16 +32,16 @@ export class ClientUserExternalAccountEntity {
     @Column({ type: "varchar", length: 500, nullable: true, name: "external_avatar" })
     externalAvatar: string | null;
 
-    @CreateDateColumn({ type: "timestamp", name: "bind_time" })
+    @CreateDateColumn({ type: "datetime", name: "bind_time" })
     bindTime: Date;
 
-    @Column({ type: "timestamp", nullable: true, name: "last_sync_time" })
+    @Column({ type: "datetime", nullable: true, name: "last_sync_time" })
     lastSyncTime: Date | null;
 
     @Column({ type: "boolean", default: false, name: "is_primary" })
     isPrimary: boolean;
 
-    @Column({ type: "json", nullable: true, name: "extra_data" })
+    @Column({ type: "simple-json", nullable: true, name: "extra_data" })
     extraData: Record<string, any> | null;
 
     @ManyToOne(() => ClientUserEntity, { onDelete: "CASCADE" })

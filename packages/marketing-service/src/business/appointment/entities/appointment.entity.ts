@@ -27,7 +27,7 @@ export class AppointmentEntity {
     public channel: string;
 
     @ApiProperty({ description: "预约时间" })
-    @Column({ type: "timestamp", name: "appointment_time", comment: "预约时间" })
+    @Column({ type: "datetime", name: "appointment_time", comment: "预约时间" })
     public appointmentTime: Date;
 
     @ApiProperty({ description: "额外字段1", required: false })
@@ -35,10 +35,10 @@ export class AppointmentEntity {
     public extraField1?: string;
 
     @ApiProperty({ description: "创建时间" })
-    @CreateDateColumn({ type: "timestamp", name: "create_date", comment: "创建时间" })
+    @CreateDateColumn({ type: "datetime", name: "create_date", comment: "创建时间" })
     public createDate: Date;
 
     @ApiProperty({ description: "更新时间" })
-    @UpdateDateColumn({ type: "timestamp", name: "update_date", comment: "更新时间" })
+    @UpdateDateColumn({ type: "datetime", name: "update_date", comment: "更新时间" })
     public updateDate: Date;
 }

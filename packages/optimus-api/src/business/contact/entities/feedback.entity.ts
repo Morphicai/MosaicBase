@@ -31,6 +31,6 @@ export class FeedbackEntity {
     readonly message: string;
 
     @ApiProperty({ description: "提交时间" })
-    @CreateDateColumn({ type: "timestamp", name: "create_date", comment: "创建时间" })
+    @CreateDateColumn({ type: "datetime", name: "create_date", comment: "创建时间" })
     readonly createDate: Date;
 }

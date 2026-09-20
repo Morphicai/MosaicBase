@@ -31,11 +31,11 @@ export class OperationLogEntity {
     public userId?: string;
 
     @ApiProperty({ description: "操作前数据" })
-    @Column({ type: "json", nullable: true, name: "before_data", comment: "操作前数据" })
+    @Column({ type: "simple-json", nullable: true, name: "before_data", comment: "操作前数据" })
     public beforeData: Record<string, any>;
 
     @ApiProperty({ description: "操作后数据" })
-    @Column({ type: "json", nullable: true, name: "after_data", comment: "操作后数据" })
+    @Column({ type: "simple-json", nullable: true, name: "after_data", comment: "操作后数据" })
     public afterData: Record<string, any>;
 
     @ApiProperty({ description: "操作状态" })
@@ -67,6 +67,6 @@ export class OperationLogEntity {
     public path: string;
 
     @ApiProperty({ description: "操作时间" })
-    @CreateDateColumn({ type: "timestamp", name: "create_date", comment: "操作时间" })
+    @CreateDateColumn({ type: "datetime", name: "create_date", comment: "操作时间" })
     createDate: Date;
 }

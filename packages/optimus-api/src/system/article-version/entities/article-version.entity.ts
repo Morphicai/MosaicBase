@@ -39,11 +39,11 @@ export class ArticleVersionEntity {
     public summary: string | null;
 
     @ApiProperty({ description: "文章内容(HTML格式)" })
-    @Column({ type: "longtext", comment: "文章内容(HTML格式)" })
+    @Column({ type: "text", comment: "文章内容(HTML格式)" })
     public content: string;
 
     @ApiProperty({ description: "封面图片数组" })
-    @Column({ type: "json", nullable: true, name: "cover_images", comment: "封面图片数组" })
+    @Column({ type: "simple-json", nullable: true, name: "cover_images", comment: "封面图片数组" })
     public coverImages: string[];
 
     @ApiProperty({ description: "排序权重，数值越大越靠前" })
@@ -63,7 +63,7 @@ export class ArticleVersionEntity {
     public seoKeywords: string;
 
     @ApiProperty({ description: "版本状态" })
-    @Column({ type: "enum", enum: ["draft", "published", "archived"], comment: "版本状态" })
+    @Column({ type: "simple-enum", enum: ["draft", "published", "archived"], comment: "版本状态" })
     public status: string;
 
     @ApiProperty({ description: "是否为当前版本" })
@@ -75,7 +75,7 @@ export class ArticleVersionEntity {
     public userId: string;
 
     @ApiProperty({ description: "版本创建时间" })
-    @CreateDateColumn({ type: "timestamp", name: "create_date", comment: "版本创建时间" })
+    @CreateDateColumn({ type: "datetime", name: "create_date", comment: "版本创建时间" })
     createDate: Date;
 
     // 关联关系

@@ -39,14 +39,14 @@ export class ServiceManifestHistoryEntity {
     @Column({ name: "revision", length: 64, nullable: true })
     revision: string | null;
 
-    @Column({ name: "manifest", type: "json", nullable: true })
+    @Column({ name: "manifest", type: "simple-json", nullable: true })
     manifest: Record<string, unknown> | null;
 
     @Column({ name: "source", length: 500, nullable: true })
     source: string | null;
 
     /** 是否生效。false = 被拒或待裁决,**此时线上仍是上一个生效版本** */
-    @Column({ name: "applied", type: "tinyint", width: 1, default: 0 })
+    @Column({ name: "applied", type: "boolean", default: false })
     applied: boolean;
 
     @Column({ name: "reject_reason", length: 500, nullable: true })
@@ -59,7 +59,7 @@ export class ServiceManifestHistoryEntity {
      * **拉取模式没有回给子应用的响应通道**,所以「我声明了却没生效」这件事
      * 只能在这里让管理员看到——不展示的话子应用作者会一直以为自己配生效了。
      */
-    @Column({ name: "ignored_fields", type: "json", nullable: true })
+    @Column({ name: "ignored_fields", type: "simple-json", nullable: true })
     ignoredFields: Array<{ field: string; reason: string }> | null;
 
     @CreateDateColumn({ name: "created_at" })

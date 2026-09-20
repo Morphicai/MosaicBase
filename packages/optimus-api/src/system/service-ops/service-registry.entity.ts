@@ -61,7 +61,7 @@ export class ServiceRegistryEntity {
      * 这个管 API 级请求路由——一个服务可以两者都有、都没有,或只有其中一个)。
      * 数组存 JSON 列,唯一性(跨服务不重叠)在应用层校验,DB 不便对数组元素做唯一约束
      */
-    @Column({ name: "api_path_prefixes", type: "json", nullable: true })
+    @Column({ name: "api_path_prefixes", type: "simple-json", nullable: true })
     apiPathPrefixes: string[] | null;
 
     /**
@@ -77,7 +77,7 @@ export class ServiceRegistryEntity {
      * 这是**服务的**权限码,与用户权限码(perm_code + CASL)平行但体系独立:
      * 服务的授权不能通过转发一个高权限用户的 token 获得。
      */
-    @Column({ name: "grants", type: "json", nullable: true })
+    @Column({ name: "grants", type: "simple-json", nullable: true })
     grants: string[] | null;
 
     /**
@@ -107,7 +107,7 @@ export class ServiceRegistryEntity {
      * 记在 manifest 历史的 `ignoredFields` 里给管理员看——拉取模式**没有**
      * 回给子应用的通道,不给管理员看的话作者会一直以为自己配生效了。
      */
-    @Column({ name: "manifest", type: "json", nullable: true })
+    @Column({ name: "manifest", type: "simple-json", nullable: true })
     manifest: Record<string, unknown> | null;
 
     @Column({ name: "manifest_version", type: "int", nullable: true })
@@ -141,13 +141,13 @@ export class ServiceRegistryEntity {
     /**
      * 最近一次包含需裁决字段的自声明。它不会改变线上路由/入口，直到管理员批准。
      */
-    @Column({ name: "manifest_pending", type: "json", nullable: true })
+    @Column({ name: "manifest_pending", type: "simple-json", nullable: true })
     manifestPending: Record<string, unknown> | null;
 
     @Column({ name: "manifest_pending_fingerprint", length: 64, nullable: true })
     manifestPendingFingerprint: string | null;
 
-    @Column({ name: "manifest_pending_fields", type: "json", nullable: true })
+    @Column({ name: "manifest_pending_fields", type: "simple-json", nullable: true })
     manifestPendingFields: Array<{ field: string; from: unknown; to: unknown; reason: string }> | null;
 
     @Column({ name: "manifest_pending_at", type: "datetime", nullable: true })

@@ -38,13 +38,13 @@ export class DocumentEntity {
     public type: string;
 
     @ApiProperty({ description: "文案内容" })
-    @Column({ type: "longtext", comment: "文案内容" })
+    @Column({ type: "text", comment: "文案内容" })
     @IsString({ message: "content 必须为字符串类型" })
     @IsNotEmpty({ message: "content 不能为空" })
     public content: string;
 
     @ApiProperty({ description: "创建时间" })
-    @CreateDateColumn({ type: "timestamp", name: "create_date", comment: "创建时间" })
+    @CreateDateColumn({ type: "datetime", name: "create_date", comment: "创建时间" })
     createDate: Date;
 
     @ApiProperty({ description: "操作人" })

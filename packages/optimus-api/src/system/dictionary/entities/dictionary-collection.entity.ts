@@ -51,13 +51,13 @@ export class DictionaryCollectionEntity {
     @Column({ length: 500, nullable: true, comment: "集合描述" })
     description: string;
 
-    @Column({ name: "data_type", type: "enum", enum: DataType, default: DataType.OBJECT, comment: "数据类型" })
+    @Column({ name: "data_type", type: "simple-enum", enum: DataType, default: DataType.OBJECT, comment: "数据类型" })
     dataType: DataType;
 
-    @Column({ type: "json", nullable: true, comment: "数据结构定义（JSON Schema）" })
+    @Column({ type: "simple-json", nullable: true, comment: "数据结构定义（JSON Schema）" })
     schema: any;
 
-    @Column({ name: "access_type", type: "enum", enum: AccessType, default: AccessType.PRIVATE, comment: "访问类型" })
+    @Column({ name: "access_type", type: "simple-enum", enum: AccessType, default: AccessType.PRIVATE, comment: "访问类型" })
     accessType: AccessType;
 
     @Column({ name: "max_items", default: 1000, comment: "最大条目数" })
@@ -66,7 +66,7 @@ export class DictionaryCollectionEntity {
     @Column({ name: "max_items_per_user", default: 100, comment: "每个用户最大条目数" })
     maxItemsPerUser: number;
 
-    @Column({ type: "enum", enum: CollectionStatus, default: CollectionStatus.ACTIVE, comment: "状态" })
+    @Column({ type: "simple-enum", enum: CollectionStatus, default: CollectionStatus.ACTIVE, comment: "状态" })
     status: CollectionStatus;
 
     @CreateDateColumn({ name: "created_at", comment: "创建时间" })

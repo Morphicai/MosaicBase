@@ -19,16 +19,16 @@ export class I18nEntryEntity {
     key: string;
 
     /** { "zh-CN": "...", "en-US": "..." }。zh-CN 是回退源语言 */
-    @Column({ type: "json" })
+    @Column({ type: "simple-json" })
     translations: Record<string, string>;
 
     /** 给译者(或翻译模型)的上下文备注 */
     @Column({ length: 255, nullable: true })
     remark: string | null;
 
-    @CreateDateColumn({ name: "create_date", type: "timestamp" })
+    @CreateDateColumn({ name: "create_date", type: "datetime" })
     createDate: Date;
 
-    @UpdateDateColumn({ name: "update_date", type: "timestamp" })
+    @UpdateDateColumn({ name: "update_date", type: "datetime" })
     updateDate: Date;
 }

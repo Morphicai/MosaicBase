@@ -18,7 +18,7 @@ export class ServiceEventEntity {
     @Column({ length: 100, comment: "事件类型,如 agent.run.finished" })
     type: string;
 
-    @Column({ type: "json", nullable: true, comment: "事件载荷" })
+    @Column({ type: "simple-json", nullable: true, comment: "事件载荷" })
     payload: any;
 
     // 服务端从 token 主体记录,不信任 body 自报——伪造事件能查到发件人

@@ -15,7 +15,7 @@ export class ExternalTaskSubmissionEntity {
     submissionCode: string;
 
     @Column({
-        type: "enum",
+        type: "simple-enum",
         enum: ExternalTaskType,
         name: "task_type",
     })
@@ -30,14 +30,14 @@ export class ExternalTaskSubmissionEntity {
     @Column({ type: "varchar", length: 500, nullable: true, name: "task_link" })
     taskLink: string | null;
 
-    @Column({ type: "json", nullable: true, name: "proof_images" })
+    @Column({ type: "simple-json", nullable: true, name: "proof_images" })
     proofImages: string[] | null;
 
     @Column({ type: "text", nullable: true })
     remark: string | null;
 
     @Column({
-        type: "enum",
+        type: "simple-enum",
         enum: SubmissionStatus,
         default: SubmissionStatus.PENDING,
     })
@@ -46,7 +46,7 @@ export class ExternalTaskSubmissionEntity {
     @Column({ type: "bigint", nullable: true, name: "reviewer_id" })
     reviewerId: string | null;
 
-    @Column({ type: "timestamp", nullable: true, name: "review_time" })
+    @Column({ type: "datetime", nullable: true, name: "review_time" })
     reviewTime: Date | null;
 
     @Column({ type: "text", nullable: true, name: "review_remark" })
@@ -58,9 +58,9 @@ export class ExternalTaskSubmissionEntity {
     @Column({ type: "bigint", nullable: true, name: "task_log_id" })
     taskLogId: string | null;
 
-    @CreateDateColumn({ type: "timestamp", name: "created_at" })
+    @CreateDateColumn({ type: "datetime", name: "created_at" })
     createdAt: Date;
 
-    @UpdateDateColumn({ type: "timestamp", name: "updated_at" })
+    @UpdateDateColumn({ type: "datetime", name: "updated_at" })
     updatedAt: Date;
 }
