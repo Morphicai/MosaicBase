@@ -14,6 +14,7 @@
     "start:prod": "cross-env NODE_ENV=production node dist/main.js"
   },
   "dependencies": {
+    "@optimus/database-config": "workspace:*",
     "@optimus/platform-client": "workspace:*",
     "@optimus/permission": "workspace:*",
     "@optimus/server-sdk": "workspace:*",
