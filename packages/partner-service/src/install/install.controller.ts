@@ -28,7 +28,7 @@ export class InstallController {
 
     @Post(".well-known/optimus-install")
     @ApiOperation({ summary: "子应用安装端点(平台 Install_Reconciler 调用)" })
-    @AllowAnonymous()
+    @AllowAnonymous("internal")
     async install(): Promise<{ ok: true }> {
         try {
             await this.repo.insert({ key: SELF_KEY, installVersion: CURRENT_INSTALL_VERSION });
