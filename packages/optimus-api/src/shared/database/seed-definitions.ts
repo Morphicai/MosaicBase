@@ -693,11 +693,253 @@ export const dictionarySeed: SeedTableDefinition<DictionarySeedRow> = {
 // SEED_DEFINITIONS：全部种子表定义的有序集合（Seed_Runner 消费方按此顺序写入）
 // ============================================================================
 
+// ============================================================================
+// op_sys_service_registry（对应 db/service_ops_tables.sql 的 INSERT IGNORE 段，
+// 9 行原始数据中的 7 行——partner-service/marketing-service 不搬，见下方说明）
+// ============================================================================
+
 /**
- * 全部 9 张种子表的定义，按依赖顺序排列：
+ * 服务目录种子——2026-09-20 补齐：`onboarding-seed-abstraction`（Requirement 1）
+ * 当时把 `service_ops_tables.sql` 划为"不属于本 spec 改造范围的历史一次性迁移
+ * 脚本"（design.md 有记录），但那份判断只覆盖了它的 `CREATE TABLE`/权限码
+ * `INSERT` 两段——权限码那段确实已经在 `roleMenuSeed` 里了，`CREATE TABLE`
+ * 那段本身也不需要迁移（TypeORM `synchronize` 在 sqlite 分支固定为 true，
+ * 表结构由 entity 装饰器自动同步，不依赖这份 SQL 里的 DDL）。
+ *
+ * 但**服务目录本身的种子数据**被这份"不用管 SQL 文件"的判断误连带排除了，
+ * 这张表在 TypeORM 种子体系里完全没有对应条目——全新 SQLite 环境走完安装向导
+ * 后 `op_sys_service_registry` 是空的（`ServiceInstallReconcilerService` 自动
+ * 登记的 2 条 `entry_type=none` 最小记录不算），动态菜单/embed 入口/Gateway
+ * 跳转这些依赖服务目录数据的功能因此测不出真实效果。这是种子数据要做到
+ * "不依赖 MySQL 就能闭环"这个目标下必须堵上的缺口，不是可以维持现状的选择。
+ *
+ * **只补 7 条，不是 SQL 版本的全部 9 条**：`service_ops_tables.sql` 里
+ * `partner-service`/`marketing-service` 两行的完整信息（`embedUrl`/`permCode`/
+ * `gatewayTargets` 等）故意不搬进来——`ServiceRegistryService.
+ * ensureBuiltinSubappsRegistered()` 的设计本来就是只登记 key+baseUrl 最小锚点、
+ * `entryType` 占位成 `"none"`，真正的完整信息交给 manifest 拉取协议动态补全
+ * （`service-manifest.service.ts` 的拉取范围明确包含"从未拉取过"的 `none`
+ * 服务，拉到后经 `REVIEW_FIELDS` 裁决升级 `entryType`）。种子数据如果预填这
+ * 两行的完整值，会造成"种子写的值"和"manifest 真实拉取到的值"两个事实源
+ * 打架——种子数据的 `uniqueBy: key` 幂等判断会让 `ensureBuiltinSubappsRegistered()`
+ * 抢先插入的占位行挡住种子数据，即便种子数据真写了完整值也不会生效，这不是
+ * bug，是"谁先谁说话"的幂等语义在正确工作，只是提醒不要在种子里给这两个 key
+ * 填非占位值（填了也没用，且会误导读种子数据的人）。
+ *
+ * `permCodes`/`gatewayTargets`/`grants`/`apiPathPrefixes` 等字段直接用嵌套对象/
+ * 数组表达（`SeedRunnerService.runTable()` 最终调用 `queryRunner.manager.insert()`，
+ * TypeORM 按 entity 的 `simple-json` 列类型自动序列化，三引擎写法一致，不需要
+ * 像 SQL 版本那样手写 `JSON_ARRAY()`/`JSON_OBJECT()` 函数）。
+ */
+export interface ServiceRegistrySeedRow {
+    key: string;
+    scope: string | null;
+    name: string;
+    baseUrl: string;
+    healthPath: string | null;
+    metricsPath: string | null;
+    toolsPath: string | null;
+    enabled: boolean;
+    entryType: "none" | "embed" | "zone";
+    embedUrl: string | null;
+    menuTitle: string | null;
+    menuIcon: string | null;
+    permCode: string | null;
+    permCodes: string[] | null;
+    pathPrefix: string | null;
+    gatewayTargets: Record<string, { serviceKey: string; basePath?: string }> | null;
+    trustLevel: "first-party" | "second-party" | "third-party";
+    grants: string[] | null;
+    sortOrder: number;
+}
+
+/** 对应 service_ops_tables.sql 的 `@first_party_grants`，与 service-trust.constants.ts 的 GRANT_CODES 一致 */
+const FIRST_PARTY_GRANTS = [
+    "user-profile:read-basic",
+    "user-profile:read-full",
+    "points:grant",
+    "oss:upload",
+    "shortlink:create",
+    "cache:read",
+    "cache:write",
+    "order:create",
+];
+
+export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = {
+    table: "op_sys_service_registry",
+    uniqueBy: ["key"],
+    rows: [
+        {
+            key: "optimus-api",
+            scope: null,
+            name: "平台服务(optimus-api)",
+            baseUrl: "http://localhost:8084/api",
+            healthPath: "/health",
+            metricsPath: "/metrics-lite",
+            toolsPath: "/system/agent/tools",
+            enabled: true,
+            entryType: "none",
+            embedUrl: null,
+            menuTitle: null,
+            menuIcon: null,
+            permCode: null,
+            permCodes: null,
+            pathPrefix: null,
+            gatewayTargets: null,
+            trustLevel: "first-party",
+            grants: FIRST_PARTY_GRANTS,
+            sortOrder: 0,
+        },
+        // partner-service/marketing-service 不在这里：见上方头注释，它们的完整
+        // 信息交给 ServiceRegistryService.ensureBuiltinSubappsRegistered() +
+        // manifest 拉取协议动态补全，种子数据只负责其余 7 个没有 manifest 自
+        // 声明能力的内置服务（optimus-api/agent-service/optimus-ui/optimus-next
+        // 是纯后端能力或纯静态前端，demo-activity/order-service/zone-activity
+        // 当前也未接入 manifest 拉取，行为对齐 SQL 版本原样保留）。
+        {
+            key: "order-service",
+            scope: "order",
+            name: "订单服务(order-service)",
+            baseUrl: "http://localhost:8091",
+            healthPath: "/health",
+            metricsPath: "/metrics-lite",
+            toolsPath: null,
+            enabled: true,
+            entryType: "embed",
+            embedUrl: "http://localhost:8084/admin/order/",
+            menuTitle: "订单管理",
+            menuIcon: "ShoppingCartOutlined",
+            permCode: "order-service:order:read",
+            permCodes: ["order-service:order:read", "order-service:product:read"],
+            pathPrefix: null,
+            gatewayTargets: {
+                publicApi: { serviceKey: "order-service", basePath: "" },
+                admin: { serviceKey: "order-service", basePath: "/admin" },
+                internal: { serviceKey: "order-service", basePath: "" },
+                page: { serviceKey: "order-service", basePath: "/admin" },
+            },
+            trustLevel: "first-party",
+            grants: FIRST_PARTY_GRANTS,
+            sortOrder: 70,
+        },
+        {
+            key: "agent-service",
+            scope: null,
+            name: "智能体服务(agent-service)",
+            baseUrl: "http://localhost:8087",
+            healthPath: "/health",
+            metricsPath: "/metrics-lite",
+            toolsPath: null,
+            enabled: true,
+            entryType: "none",
+            embedUrl: null,
+            menuTitle: null,
+            menuIcon: null,
+            permCode: null,
+            permCodes: null,
+            pathPrefix: null,
+            gatewayTargets: null,
+            trustLevel: "first-party",
+            grants: FIRST_PARTY_GRANTS,
+            sortOrder: 10,
+        },
+        {
+            key: "optimus-ui",
+            scope: null,
+            name: "管理基座(optimus-ui)",
+            baseUrl: "http://localhost:8082",
+            healthPath: "/",
+            metricsPath: null,
+            toolsPath: null,
+            enabled: true,
+            entryType: "none",
+            embedUrl: null,
+            menuTitle: null,
+            menuIcon: null,
+            permCode: null,
+            permCodes: null,
+            pathPrefix: null,
+            gatewayTargets: null,
+            trustLevel: "first-party",
+            grants: FIRST_PARTY_GRANTS,
+            sortOrder: 20,
+        },
+        {
+            key: "optimus-next",
+            scope: null,
+            name: "C端官网(optimus-next)",
+            baseUrl: "http://localhost:8086",
+            healthPath: "/",
+            metricsPath: null,
+            toolsPath: null,
+            enabled: true,
+            entryType: "none",
+            embedUrl: null,
+            menuTitle: null,
+            menuIcon: null,
+            permCode: null,
+            permCodes: null,
+            pathPrefix: null,
+            gatewayTargets: null,
+            trustLevel: "first-party",
+            grants: FIRST_PARTY_GRANTS,
+            sortOrder: 30,
+        },
+        {
+            key: "demo-activity",
+            scope: "demo-activity",
+            name: "演示活动(外部团队)",
+            baseUrl: "http://localhost:5190",
+            healthPath: "/",
+            metricsPath: null,
+            toolsPath: null,
+            enabled: true,
+            entryType: "embed",
+            embedUrl: "http://localhost:5190",
+            menuTitle: "演示活动",
+            menuIcon: "AppstoreAddOutlined",
+            permCode: "demo-activity:app:read",
+            permCodes: ["demo-activity:app:read"],
+            pathPrefix: null,
+            gatewayTargets: {
+                admin: { serviceKey: "demo-activity", basePath: "" },
+            },
+            trustLevel: "first-party",
+            grants: FIRST_PARTY_GRANTS,
+            sortOrder: 40,
+        },
+        {
+            key: "zone-activity",
+            scope: "activity",
+            name: "活动中心(zone)",
+            baseUrl: "http://localhost:8088",
+            healthPath: "/activity",
+            metricsPath: null,
+            toolsPath: null,
+            enabled: true,
+            entryType: "zone",
+            embedUrl: null,
+            menuTitle: null,
+            menuIcon: null,
+            permCode: null,
+            permCodes: null,
+            pathPrefix: null,
+            gatewayTargets: {
+                page: { serviceKey: "zone-activity", basePath: "/activity" },
+            },
+            trustLevel: "first-party",
+            grants: FIRST_PARTY_GRANTS,
+            sortOrder: 50,
+        },
+    ],
+};
+
+/**
+ * 全部 10 张种子表的定义，按依赖顺序排列：
  * - `documentSeed` 先于 `documentPermSeed`（后者的 `documentId` 外键引用前者）
  * - `articleSeed` 先于 `articleVersionSeed`（后者的 `articleId` 外键引用前者）
  * - `dictionaryCollectionSeed` 先于 `dictionarySeed`（后者的 `collection` 引用前者的 `name`）
+ * - `serviceRegistrySeed` 无跨表依赖，放在最后
  *
  * 数组元素类型宽化为 `SeedTableDefinition`（默认 `T = Record<string, unknown>`），
  * 因为各常量的具体 `T` 类型不同，无法用单一具体类型参数统一表达。
@@ -712,4 +954,5 @@ export const SEED_DEFINITIONS: SeedTableDefinition[] = [
     articleVersionSeed,
     dictionaryCollectionSeed,
     dictionarySeed,
+    serviceRegistrySeed,
 ] as unknown as SeedTableDefinition[];

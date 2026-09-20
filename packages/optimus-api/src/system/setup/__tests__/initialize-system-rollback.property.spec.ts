@@ -16,6 +16,7 @@ import { DictionaryCollectionEntity } from "../../dictionary/entities/dictionary
 import { DictionaryEntity } from "../../dictionary/entities/dictionary.entity";
 import { UserEntity } from "../../user/user.entity";
 import { UserRoleEntity } from "../../user/user-role.entity";
+import { ServiceRegistryEntity } from "../../service-ops/service-registry.entity";
 
 /**
  * Feature: onboarding-seed-abstraction, Property 3: 初始化流程在任意步骤失败时都
@@ -116,6 +117,7 @@ const ALL_ENTITIES = [
     DictionaryEntity,
     UserEntity,
     UserRoleEntity,
+    ServiceRegistryEntity,
 ];
 
 /** 与被测流程实际读写的表保持一致，用于建立"数据库全表快照"。 */

@@ -13,6 +13,7 @@ import { ArticleEntity } from "../../system/article/entities/article.entity";
 import { ArticleVersionEntity } from "../../system/article-version/entities/article-version.entity";
 import { DictionaryCollectionEntity } from "../../system/dictionary/entities/dictionary-collection.entity";
 import { DictionaryEntity } from "../../system/dictionary/entities/dictionary.entity";
+import { ServiceRegistryEntity } from "../../system/service-ops/service-registry.entity";
 
 /**
  * Feature: onboarding-seed-abstraction, Property 1: 种子写入对已存在记录是幂等的
@@ -58,6 +59,8 @@ import { DictionaryEntity } from "../../system/dictionary/entities/dictionary.en
  * - `op_sys_dictionary_collection` → `DictionaryCollectionEntity`（自包含，
  *   `collection`/`name` 只是业务语义关联，不是 TypeORM 外键关联）
  * - `op_sys_dictionary`            → `DictionaryEntity`（自包含，同上）
+ * - `op_sys_service_registry`      → `ServiceRegistryEntity`（自包含，无关联；
+ *   2026-09-20 补充 `serviceRegistrySeed` 后第 10 张种子表）
  *
  * `RoleEntity` 源码里 import 了 `RoleLeaderEntity`，但检查其字段列表后确认
  * 没有任何 `@OneToMany`/`@ManyToOne` 使用它（死代码 import），因此不需要
@@ -99,6 +102,7 @@ const ALL_SEED_TABLE_ENTITIES = [
     ArticleVersionEntity,
     DictionaryCollectionEntity,
     DictionaryEntity,
+    ServiceRegistryEntity,
 ];
 
 describe("Feature: onboarding-seed-abstraction, Property 1: 种子写入对已存在记录是幂等的", () => {
