@@ -3,31 +3,34 @@
 > 保持精简，定期清理，只留进行中的事。
 > **全局路线图与阶段完成判据见根目录 `ROADMAP.md`**，本文件只记迭代流水。
 
-## 待处理问题记录（2026-09-20，合并悬空分支时发现的既有缺口：服务目录种子未纳入 TypeORM 化）
+## 已修复（2026-09-20）：服务目录种子未纳入 TypeORM 化——种子数据不依赖 MySQL 的最后一块缺口
 
 合并 `feature-perm-button-rollout-20260907`（Gateway Scope Routing +
 order-service 独立化）后用零配置 SQLite 真实走了一遍安装向导做验证，发现
-`op_sys_service_registry`（服务目录）表的完整种子数据（`entry_type`/
-`embed_url`/`perm_code`/`gateway_targets` 等，来自 `db/service_ops_tables.sql`）
-从未被纳入 `onboarding-seed-abstraction` 那次种子数据 TypeORM 化改造——
-该 spec 的 design.md 明确记录了这一排除范围（"这些文件本身仍然是不属于
-Requirement 1 改造范围的历史一次性迁移脚本"），所以**不是这次合并引入的
-回归，是既有的、独立的缺口**。
+`op_sys_service_registry`（服务目录）表完全没有对应的 TypeORM 种子——
+`onboarding-seed-abstraction` 当时把 `db/service_ops_tables.sql` 整个划为
+"不属于改造范围的历史一次性迁移脚本"，但那份判断只对了建表 DDL 和权限码
+两段，服务目录本身的种子数据被错误地一并排除。
 
-实测现象：全新 SQLite 环境走完 `/api/setup/initialize` 后，
+实测现象（修复前）：全新 SQLite 环境走完 `/api/setup/initialize` 后，
 `op_sys_service_registry` 只有 `ServiceInstallReconcilerService`
-自动登记的 2 条最小记录（`partner-service`/`marketing-service`，
-`entry_type=none`，无 `embed_url`/`perm_code`），服务目录相关的动态菜单
-接口（`/api/system/services/entries`）返回空数组——无法在零配置 SQLite
-环境下验证 Gateway 跳转/embed 菜单/按钮权限的真实前端表现。生产环境
-不受影响，因为现状是靠人工执行 `docker exec -i ... mysql <
-service_ops_tables.sql` 手动导入这份种子，一次性设置好之后就不再依赖
-这条路径；只有"全新 SQLite 环境从零开始走安装向导"这条此前从未被验证
-过的路径会暴露这个缺口。
+自动登记的 2 条最小记录，动态菜单接口（`/api/system/services/entries`）
+返回空数组。
 
-暂不处理，留给后续统一评估是否要把服务目录种子也纳入 TypeORM 化范围
-（或者接受"服务目录种子保持手动/独立于安装向导"这个现状，只需要在
-文档里明确写清楚）。
+**用户明确要求把种子数据不依赖 MySQL 定为本次任务的真实目标**，于是找根因
+补上：`seed-definitions.ts` 新增 `serviceRegistrySeed`，搬 7 行
+（`optimus-api`/`agent-service`/`optimus-ui`/`optimus-next`/`demo-activity`/
+`zone-activity`/`order-service`）。`partner-service`/`marketing-service`
+两行**刻意不搬**——它们的完整信息设计上交给
+`ensureBuiltinSubappsRegistered()` + manifest 拉取协议动态补全，种子数据
+预填反而会跟真实拉取结果打架（且因为 `uniqueBy: key` 幂等判断也不会生效，
+`ensureBuiltinSubappsRegistered()` 的占位行会抢先插入）。
+
+真实验证：零配置 SQLite 环境走完整安装向导后 7 条完整数据 + 2 条 manifest
+占位数据均正确落库，动态菜单接口真实返回 `demo-activity`/`order-service`
+两个 embed 入口。同时发现并修复两个属性测试文件缺失 `ServiceRegistryEntity`
+注册的连带问题。`optimus-api` 49/49 套件 492/492 测试、
+`check:perm-sync`/`check:perm-codes`/`check:sdk-usage` 全部通过。
 
 ## 待处理问题记录（2026-09-17，onboard 流程完善前的问题清单）
 

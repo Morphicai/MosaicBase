@@ -47,9 +47,9 @@
       manifest、embed 静态页、C 端 API 分流、旧 API 404、未认证边界与支付回调拒绝。
       带合成账号的下单→签名支付成功→管理查询状态闭环仍待最终验收环境执行。
 - [ ] 4.4 浏览器验证管理端 embed 页操作正常
-      （2026-09-20 合并会话：此机器无 Chrome 可用，且服务目录种子数据在零配置
-      SQLite 环境下为空（既有缺口，见 TASKS.md），动态 embed 菜单验证不了；
-      MySQL 环境下补做留待下次）
+      （2026-09-20：服务目录种子数据缺口已修复（见 TASKS.md），
+      `/api/system/services/entries` 真实返回 order-service embed 入口验证
+      通过；此机器仍无 Chrome 可用，真正的浏览器点击操作留待下次）
 
 ## 5. 收尾：确认分流生效后删除 optimus-api 侧代码
 

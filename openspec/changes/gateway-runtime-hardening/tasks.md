@@ -25,12 +25,12 @@
 ## 5. 人工验收与发布收口
 
 - [ ] 5.1 使用真实管理员登录后台，逐个点击静态菜单和动态子应用，确认菜单、子菜单、按钮和 iframe 页面表现
-      （2026-09-20 合并会话：此机器无 Chrome 可用；改用真实 HTTP 请求验证了登录/
-      系统初始化/子应用自动 install 全流程成功。动态 embed 菜单点击这部分因服务
-      目录种子在零配置 SQLite 环境下为空（既有缺口，见 TASKS.md）未能验证，
-      需要 MySQL 环境 + 浏览器补做）
+      （2026-09-20：真实 HTTP 请求验证了登录/系统初始化/子应用自动 install
+      全流程成功。服务目录种子数据缺口已修复（见 TASKS.md），
+      `/api/system/services/entries` 真实返回 demo-activity/order-service
+      两个 embed 入口。此机器仍无 Chrome 可用，真正的浏览器点击操作留待下次）
 - [ ] 5.2 使用无权限普通管理员验证菜单隐藏、直达 403 和服务端按钮接口拒绝
-      （2026-09-20：同 5.1，依赖服务目录数据和浏览器，本次未做）
+      （2026-09-20：服务目录数据缺口已解除，仍缺浏览器环境，本次未做）
 - [x] 5.3 运行仓库级 CI/build/test，确认当前变更与既有 `extract-order-service`、
       `platform-closed-loop` 不冲突（2026-09-20：本地等价验证——optimus-api/
       order-service/partner-service/marketing-service 四服务构建全部成功，
