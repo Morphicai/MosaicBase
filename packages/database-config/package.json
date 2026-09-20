@@ -1,0 +1,35 @@
+{
+  "name": "@optimus/database-config",
+  "version": "1.0.0",
+  "description": "Database_Config_Factory：按 DATABASE_PROVIDER 环境变量组装 TypeORM 配置，支持 mysql/postgresql/sqlite 三种引擎，供 optimus-api/partner-service/marketing-service 三个服务共享消费，避免各自复制粘贴连接池/keepalive 配置导致漂移",
+  "author": "Optimus Team <team@example.com>",
+  "license": "ISC",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmmirror.com/"
+  },
+  "scripts": {
+    "build": "tsc",
+    "clean": "rimraf dist",
+    "test": "tsc && node --test \"dist/__tests__/*.test.js\""
+  },
+  "dependencies": {
+    "typeorm": "^0.2.41"
+  },
+  "devDependencies": {
+    "rimraf": "^3.0.2",
+    "typescript": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "fast-check": "^4.10.1",
+    "@nestjs/typeorm": "^7.1.5",
+    "better-sqlite3": "^12.11.1",
+    "reflect-metadata": "^0.1.13"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
