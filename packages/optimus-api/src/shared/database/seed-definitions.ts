@@ -410,8 +410,11 @@ export const roleMenuSeed: SeedTableDefinition<RoleMenuSeedRow> = {
         { id: 31, roleId: 1, permissionCode: "platform:form:read" },
         { id: 1002, roleId: 1, permissionCode: "platform:form:write" },
         // perm_hardening_20260824.sql：权限收权迭代补发的权限码
-        { id: 74, roleId: 1, permissionCode: "platform:order:read" },
-        { id: 75, roleId: 2, permissionCode: "platform:order:read" },
+        // order-service 独立化(Gateway Scope Routing 迭代)后命名空间由
+        // platform:order:* 迁移为 order-service:order:*，见
+        // order_service_permission_migration_20260912.sql
+        { id: 74, roleId: 1, permissionCode: "order-service:order:read" },
+        { id: 75, roleId: 2, permissionCode: "order-service:order:read" },
         { id: 76, roleId: 1, permissionCode: "marketing-service:appointment:read" },
         { id: 77, roleId: 2, permissionCode: "marketing-service:appointment:read" },
         { id: 78, roleId: 1, permissionCode: "platform:contact:read" },
@@ -453,6 +456,10 @@ export const roleMenuSeed: SeedTableDefinition<RoleMenuSeedRow> = {
         { id: 1027, roleId: 1, permissionCode: "platform:short-link:write" },
         { id: 73, roleId: 2, permissionCode: "platform:short-link:read" },
         { id: 1028, roleId: 2, permissionCode: "platform:short-link:write" },
+        // order_service_product_permission_seed.sql：商品目录管理权限码
+        { id: 1030, roleId: 1, permissionCode: "order-service:product:read" },
+        { id: 1031, roleId: 1, permissionCode: "order-service:product:write" },
+        { id: 1032, roleId: 1, permissionCode: "order-service:order:write" },
     ],
 };
 

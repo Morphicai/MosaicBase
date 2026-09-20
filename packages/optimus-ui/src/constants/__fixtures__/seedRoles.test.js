@@ -46,9 +46,10 @@ function expectedRolesFromFixture() {
 }
 
 describe('loadSeedRoles() 回归快照', () => {
-    it('roles 快照本身覆盖预期的 69 条 roleMenus 记录（防止误用改造前 23 条的窄范围快照）', () => {
-        // 69 = 71（改造完成时基准） - 2（演示数据治理移除的 demo-activity 验收示例菜单权限码）
-        expect(seedRoleMenu.roleMenus).toHaveLength(69);
+    it('roles 快照本身覆盖预期的 72 条 roleMenus 记录（防止误用改造前 23 条的窄范围快照）', () => {
+        // 72 = 71（改造完成时基准） - 2（演示数据治理移除的 demo-activity 验收示例菜单权限码）
+        //      + 3（Gateway Scope Routing 迭代新增的 order-service:product:*/order:write）
+        expect(seedRoleMenu.roleMenus).toHaveLength(72);
     });
 
     it('角色 id 集合排序后等于 [1, 2, 3]', () => {

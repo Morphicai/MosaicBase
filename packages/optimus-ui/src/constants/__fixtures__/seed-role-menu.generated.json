@@ -175,12 +175,12 @@
     {
       "id": 74,
       "roleId": 1,
-      "permissionCode": "platform:order:read"
+      "permissionCode": "order-service:order:read"
     },
     {
       "id": 75,
       "roleId": 2,
-      "permissionCode": "platform:order:read"
+      "permissionCode": "order-service:order:read"
     },
     {
       "id": 76,
@@ -361,6 +361,21 @@
       "id": 1028,
       "roleId": 2,
       "permissionCode": "platform:short-link:write"
+    },
+    {
+      "id": 1030,
+      "roleId": 1,
+      "permissionCode": "order-service:product:read"
+    },
+    {
+      "id": 1031,
+      "roleId": 1,
+      "permissionCode": "order-service:product:write"
+    },
+    {
+      "id": 1032,
+      "roleId": 1,
+      "permissionCode": "order-service:order:write"
     }
   ]
 }
