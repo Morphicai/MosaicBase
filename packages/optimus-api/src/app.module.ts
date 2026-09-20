@@ -6,6 +6,8 @@ import * as Sentry from "@sentry/nestjs";
 
 import { APP_GUARD, APP_FILTER, APP_INTERCEPTOR } from "@nestjs/core";
 
+import { createDatabaseConfig } from "@optimus/database-config";
+
 import configuration from "./shared/config";
 import { SentryTypeOrmLogger } from "./shared/database/sentry-typeorm-logger";
 
@@ -157,30 +159,23 @@ import { join } from "path";
                 logger.log(`DB_CHARSET (env): ${process.env.DB_CHARSET || "未设置"}`);
                 logger.log("====================");
 
-                return {
-                    type: "mysql",
+                // dbConfig 只在用户真的配置了 MySQL（YAML/DATABASE_HOST）时才应该
+                // 覆盖工厂产出的配置——之前这里无条件展开 dbConfig，如果
+                // DATABASE_PROVIDER 被设成 postgresql/sqlite（或者本次新增的
+                // 零配置回退触发了 sqlite），dbConfig 里 mysql 专属的
+                // host/port/username/password 会被错误地糊到非 mysql 的配置上。
+                // 只有 factory 解析出的引擎确实是 mysql 时才展开 dbConfig。
+                const dbFactoryConfig = createDatabaseConfig({
                     entities: [`${__dirname}/**/*.entity{.ts,.js}`],
-                    keepConnectionAlive: true,
-                    connectTimeout: 60000, // 60秒连接超时
-                    // acquireTimeout 不是 MySQL2 的有效配置选项，已移除
-                    timeout: 60000, // 60秒查询超时
-                    retryAttempts: 3, // 减少重试次数到 3 次
-                    retryDelay: 3000, // 每次重试间隔 3 秒
                     logger: new SentryTypeOrmLogger(), // 使用自定义 Logger 捕获错误
-                    extra: {
-                        // 容器化 MySQL 走宿主机端口转发（localhost:3306）时，闲置连接会被
-                        // 转发层静默掐断：服务端 processlist 里仍是 Sleep，客户端写入却永远
-                        // 无响应，池里整批死连接，恢复访问后连 SELECT 1 都超时。
-                        // 双保险：DATABASE_HOST 直连容器地址绕开转发层（见 CLAUDE.md
-                        // 启动要点）+ PoolKeepaliveService 池医生兜底。
-                        // 别配 maxIdle/idleTimeout 开 mysql2 自带的闲置回收——3.23.4 实测
-                        // 满池并发后回收器会把池搞挂（回收不完整,之后 checkout 永久排队),
-                        // 复现与结论见 pool-keepalive.service.ts 头注释。
-                        enableKeepAlive: true,
-                        keepAliveInitialDelay: 10000,
-                        connectionLimit: 10,
-                    },
-                    ...dbConfig,
+                    synchronize: dbConfig?.synchronize,
+                    fallbackSqlitePath: "./data/optimus-api.sqlite",
+                });
+                const isMysql = dbFactoryConfig.type === "mysql";
+
+                return {
+                    ...dbFactoryConfig,
+                    ...(isMysql ? dbConfig : {}),
                 } as TypeOrmModuleOptions;
             },
         }),

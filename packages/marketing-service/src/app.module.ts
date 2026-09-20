@@ -1,7 +1,8 @@
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
-import { ConfigModule, ConfigService } from "@nestjs/config";
+import { ConfigModule } from "@nestjs/config";
 import { TypeOrmModule, TypeOrmModuleOptions } from "@nestjs/typeorm";
+import { createDatabaseConfig } from "@optimus/database-config";
 import { HealthController } from "./health.controller";
 import { ManifestController } from "./manifest.controller";
 import { IntrospectAuthGuard } from "./shared/guards/introspect-auth.guard";
@@ -11,34 +12,28 @@ import { RewardClaimRecordModule } from "./business/reward-claim-record/reward-c
 import { ActivityEntity } from "./business/activity/entities/activity.entity";
 import { AppointmentEntity } from "./business/appointment/entities/appointment.entity";
 import { RewardClaimRecordEntity } from "./business/reward-claim-record/entities/reward-claim-record.entity";
+import { InstallController } from "./install/install.controller";
+import { ServiceInstallEntity } from "./install/entities/service-install.entity";
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    TypeOrmModule.forFeature([ActivityEntity, AppointmentEntity, RewardClaimRecordEntity]),
+    TypeOrmModule.forFeature([ActivityEntity, AppointmentEntity, RewardClaimRecordEntity, ServiceInstallEntity]),
     ActivityModule,
     AppointmentModule,
     RewardClaimRecordModule,
     TypeOrmModule.forRootAsync({
-      imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: (config: ConfigService): TypeOrmModuleOptions => ({
-        type: "mysql",
-        host: config.get<string>("DATABASE_HOST") || "localhost",
-        port: parseInt(config.get<string>("DATABASE_PORT") || "3306", 10),
-        username: config.get<string>("DATABASE_USERNAME") || "root",
-        password: config.get<string>("DATABASE_PASSWORD"),
-        database: config.get<string>("DATABASE_NAME") || "optimus",
-        entities: [`${__dirname}/**/*.entity{.ts,.js}`],
-        synchronize: false,
-        keepConnectionAlive: true,
-        connectTimeout: 60000,
-        retryAttempts: 3,
-        retryDelay: 3000,
-      }),
+      useFactory: (): TypeOrmModuleOptions =>
+        createDatabaseConfig({
+          entities: [`${__dirname}/**/*.entity{.ts,.js}`],
+          synchronize: false,
+          // 未配置任何数据库连接信息时零配置回退到内置 SQLite——专属路径，
+          // 避免和 optimus-api/partner-service 同时回退时抢占同一个文件
+          fallbackSqlitePath: "./data/marketing-service.sqlite",
+        }),
     }),
   ],
-  controllers: [HealthController, ManifestController],
+  controllers: [HealthController, ManifestController, InstallController],
   providers: [{ provide: APP_GUARD, useClass: IntrospectAuthGuard }],
 })
 export class AppModule {}
