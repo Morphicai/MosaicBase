@@ -205,17 +205,70 @@ WebSocket：
    - (b) 隔离强制（每服务独立 DB 账号/库，把"禁止跨业务 JOIN"从应用层约定
      变成物理强制）—— `ROADMAP.md` §八已把这条列为"加固项"
 
-   **阶段性结论（本次调研已推进，详见第十二节）**：方向 (a) 已确认可行，
-   但范围明确限定在 SQL 家族（MySQL/PostgreSQL/SQLite）——这几种数据库
-   在 TypeORM 下共用同一套 `Repository`/`QueryBuilder` 编程模型，切换本质
-   是配置项；前置需要先做一次 entity 级别的列类型兼容性审计（不同 SQL
-   引擎对特定列类型的支持有差异），这项审计应作为 Spec 5 requirements
-   阶段的具体前置任务。NoSQL（MongoDB）已明确**排除**在这同一个"多实现
-   可切换"接口范围之外——不是因为 TypeORM 不支持 MongoDB（它支持），而是
-   MongoDB 驱动下的编程模型（主键装饰器、关联关系、schema 迁移、查询构建
-   方式）与 SQL 家族结构性不同，塞进同一个 `IDataSource` 接口无法同构，
-   需要作为独立方向记录，不与本次 Spec 5 合并。方向 (b)（隔离强制）仍然
-   待拍板，未受本次讨论影响。
+   **方向 (a) 已完成交付**：`@optimus/database-config`（`packages/database-config/`）
+   已落地，`createDatabaseConfig()` 按 `DATABASE_PROVIDER` 环境变量
+   （`mysql`/`postgresql`/`sqlite`，非法值回退 mysql）组装 TypeORM 配置，
+   `optimus-api`/`partner-service`/`marketing-service` 三个服务的
+   `app.module.ts` 均已改为调用这个共享工厂（顺带修复了 `marketing-service`
+   缺失连接池调优配置的历史漂移）。新增"零配置回退"：`DATABASE_PROVIDER`
+   和 `DATABASE_HOST` 都未设置时自动回退到内置 SQLite（判定只看两个环境
+   变量是否存在，不做任何连接尝试，不会被"偶尔连不上"误判成"没配置"）。
+   `optimus-api` 28 个 entity 的列类型兼容性审计（`column-audit.md`）已
+   完成并据此迁移：21 个 JSON 字段迁移到 `simple-json`、10 个 ENUM 字段
+   迁移到 `simple-enum`、3 个 TINYINT 布尔字段迁移到 `boolean`；2 个原本
+   因依赖 MySQL 原生 JSON 查询函数被判定"高风险"的字段
+   （`I18nEntryEntity.translations`/`DictionaryEntity.value`）后来也完成
+   迁移到 `simple-json`，配套重写了 `listEntries()`/`validateUniqueness()`
+   两处查询逻辑（DB 层查询改为应用层全量拉取+过滤，接受这个性能特征变化）
+   并补齐了单测。`UserEntity` 的 3 个字段（`status`/`isDeleted`/`type`）
+   因涉及跨前后端数值契约，经用户确认维持 `tinyint` 现状不动（`tinyint`
+   本身不受列类型改造影响，SQLite/MySQL/PostgreSQL 都原生支持）。三个服务
+   的全部 entity（`optimus-api` 28 个、`partner-service` 6 个、
+   `marketing-service` 3 个）已完成 `timestamp`→`datetime`、
+   `enum`→`simple-enum`、`json`→`simple-json`、`longtext`→`text` 四类列
+   类型改造，PostgreSQL 端到端验证（此前因本地 Docker 代理配置残留失败，
+   已修复后重跑通过）与真实三服务零配置回退到 SQLite 的启动验证均已跑通
+   （详见下方"SQLite AUTOINCREMENT 兼容性修复"）。NoSQL（MongoDB）仍如
+   原计划排除在外，作为独立方向记录，不与 Spec 5 合并。**方向 (b)
+   （隔离强制）本轮不做，维持暂缓**，设计与现状审计保留在
+   `.kiro/specs/database-resilience-abstraction/` 的 requirements.md/design.md
+   "未来方向（暂缓）"一节，触发条件已写明，未受本轮交付影响。
+
+   **SQLite AUTOINCREMENT 兼容性修复（真实 bug，三服务零配置回退到 SQLite
+   时发现）**：三个服务几乎所有 entity 的自增主键都写成
+   `@PrimaryGeneratedColumn({ type: "bigint" })`（或 `"int"`/`"tinyint"`
+   等数值类型别名字符串）。TypeORM 0.2.x 的 sqlite driver
+   （`AbstractSqliteDriver.normalizeType()`）只对 JS 原生 `Number` 类型
+   做 `integer` 归一化，遇到字符串 `"bigint"` 会原样透传成列的 SQL 类型，
+   生成 `"id" bigint PRIMARY KEY AUTOINCREMENT`——但 SQLite 的语法规则是
+   `AUTOINCREMENT` 只能加在字面类型正好是 `INTEGER` 的主键列上，于是
+   `synchronize` 建表阶段直接报
+   `SqliteError: AUTOINCREMENT is only allowed on an INTEGER PRIMARY KEY`，
+   三个服务在零配置回退到 SQLite 时全部无法真正启动（此前的 Spec 5
+   SQLite 端到端验证意外选用了没有显式指定主键类型的
+   `DictionaryCollectionEntity` 作为样本，绕过了这个系统性问题，导致
+   长期未被发现）。
+
+   修复方案（`packages/database-config/src/database-config.sqlite-primary-key-fixup.ts`）：
+   在 `createDatabaseConfig()` 的 sqlite 分支里，直接改写 TypeORM 全局共享
+   的 `MetadataArgsStorage`——找到所有自增主键列，如果类型是 SQLite 不认的
+   数值类型别名字符串，改写为 JS 原生 `Number`。只影响 sqlite 分支，不改
+   entity 源码，mysql/postgresql 分支完全不受影响（已用测试验证三个分支
+   的行为隔离）。之所以不直接改 entity 源码去掉 `type: "bigint"`：
+   TypeORM 对 `type === "bigint"` 的自增主键有特殊处理（强制把返回值转成
+   字符串，规避超过 2^53 精度丢失），去掉这个类型声明会把主键运行时类型
+   从 `string` 变成 `number`，波及全代码库的类型标注和 API 契约，是一次
+   不必要的破坏性变更。之所以不直接 monkeypatch
+   `AbstractSqliteDriver.prototype`：pnpm 给 `database-config`/三个服务
+   各自解析到了不同的 typeorm 物理拷贝（peer dependency 后缀不同），直接
+   打补丁大概率不会生效于服务实际用到的那个 typeorm 实例；改写
+   `MetadataArgsStorage` 能规避这个问题，因为 TypeORM 自己就把它存在
+   Node.js 的 `global` 对象上（专门用来让同一进程里不同 typeorm 物理
+   拷贝共享 entity 元数据），已用真实的两份不同 typeorm 物理拷贝验证过
+   跨副本生效。修复后已实测三个服务在真实零配置回退到 SQLite（非
+   `:memory:`，真实文件）下完整启动、监听端口、响应真实 HTTP 请求，且
+   `PRAGMA table_info` 确认全部主键列都是 `INTEGER PRIMARY KEY
+   AUTOINCREMENT`。
 
 3. **Provider 的"开发者自定义实现"要开到哪一层？**
    - 仅平台内部可切换（配置选内置实现）
@@ -271,7 +324,7 @@ Phase B（依赖 Spec 1）
   Spec 3: realtime-broadcast-abstraction    （WebSocket 跨实例广播）
 Phase C（审计型，可并行）
   Spec 4: stateless-scaling-audit           （optimus-api 自身能否水平扩容的单点审计）
-Phase D（阻塞：数据库抽象目标待拍板，需设计 Registry+Resolver 而非单纯 Factory）
+Phase D（方向 a 已完成；方向 b 暂缓）
   Spec 5: database-resilience-abstraction
 Phase E（独立，随时可插入）
   Spec 6: observability-provider-abstraction（日志 log4js + 错误监控 Sentry）
@@ -287,11 +340,11 @@ Phase F（阻塞：auth 抽象目标待拍板，需设计 Registry+Resolver，�
 | 2 | `rate-limit-provider-abstraction` | Spec 1 | ⬜ 未启动 | 消灭 6 处重复的进程内 Map 限频实现（见第二节表格 #4） |
 | 3 | `realtime-broadcast-abstraction` | Spec 1 | ⬜ 未启动 | WebSocket 跨实例广播，对应 `large-uploadfile.gateway.ts` 的单实例假设 |
 | 4 | `stateless-scaling-audit` | 无（可并行） | ⬜ 未启动 | 审计型任务，非实现型：判断 `optimus-api` 自身能否水平扩容。对应第四节"更根本的问题" |
-| 5 | `database-resilience-abstraction` | 阻塞 | ⬜ 未启动 | 阻塞原因已部分解除（详见第十二节）：SQL 家族（MySQL/PostgreSQL/SQLite）多实现可切换的方向已确认可行，NoSQL（MongoDB）已明确排除出本次范围；NoSQL 独立方向经调研（12.6-12.8）后决定暂缓、非删除，不影响 Spec 5 的 SQL 家族范围。仍待拍板：隔离强制（方向 b）以及 Registry+Resolver 的具体设计 |
+| 5 | `database-resilience-abstraction` | 无 | ✅ 方向(a)已完成（含 SQLite/PostgreSQL 端到端验证），方向(b)暂缓 | 方向 (a)（多引擎可切换）已交付：`@optimus/database-config` 共享包 + 三服务接入 + 列类型改造 + SQLite/PostgreSQL 端到端验证均已跑通（PostgreSQL 首次因本地 Docker 代理配置残留失败，修复后重跑通过），详见第五节问题 2 与 `.kiro/specs/database-resilience-abstraction/`。后续追加了零配置回退到内置 SQLite 的能力（未配置任何外部数据库时自动生效，判定只看配置是否存在，不受连接失败影响）。方向 (b)（隔离强制）用户明确本轮不做，维持暂缓 |
 | 6 | `observability-provider-abstraction` | 无（可随时插入） | ⬜ 未启动 | 日志 log4js + 错误监控 Sentry 的接口化，对应第二节表格 #6、#7 |
 | 7 | `auth-provider-abstraction` | 阻塞 | ⬜ 未启动 | 阻塞原因：auth 抽象目标未拍板（第五节问题 1），需设计 Registry+Resolver，暂缓 |
 
-**当前进度（2026-09-16）：Spec 1 已完成，其余未启动。**
+**当前进度（2026-09-16）：Spec 1 已完成；Spec 5 方向 (a) 已完成、方向 (b) 暂缓；其余未启动。**
 
 **端到端验证 demo 的约定（用户明确要求）：全部 7 个 Spec 共用同一个
 `examples/infra-demo/`，不要一个 Spec/一个能力开一个 demo 文件夹。** Spec 1
@@ -876,7 +929,7 @@ Machine / 动态凭证是同一类思路（见"Redis ACL 实现多租户隔离"�
 
 ---
 
-## 十四、待办（已记录、明确不在本轮实施）：服务注册表"内置服务走配置、非内置走数据库"
+## 十四、服务注册表"内置服务走配置、非内置走数据库"（已设计，见 `subapp-lifecycle-protocol`）
 
 `cache-provider-abstraction` 落地后审计 `op_sys_service_registry` 发现：
 现状是 **100% 数据库驱动**，没有任何 JSON/环境变量的兜底路径——
@@ -895,22 +948,41 @@ Machine / 动态凭证是同一类思路（见"Redis ACL 实现多租户隔离"�
 应该分两类——**内置服务走 JSON/环境变量声明（随代码走、部署即生效、不可
 被误删），非内置的服务才走数据库（可运营、可在管理台增删改）**。
 
-**明确记录为待办、本轮不实施**（用户已确认"记录即可"）。真正开工前需要
-先设计清楚（属于下一轮的架构决策，不是这次顺手能做的小改动）：
+**本节记录的四个未决问题已经在讨论"子应用发现→注册→安装"生命周期协议
+（用户要求"用解耦的方式实现，任何子应用都可以"）时被自然回答，设计已
+正式落地为 `.kiro/specs/subapp-lifecycle-protocol/requirements.md`**，
+不再是"下一轮才设计"的待办：
 
-1. `ServiceRegistryService` 的读路径要变成"配置声明的内置服务 + 数据库里的
-   动态服务"两个来源的合并视图，且要定好合并优先级/冲突处理（同一个
-   `key` 如果配置和数据库都有,听谁的）
-2. admin 端"登记服务"的写路径（新增/编辑/删除）要不要拦截对内置 key 的
-   修改——如果内置服务的权威声明来自配置文件，数据库里就不该再允许改写
-   同名 key，否则又变回两个事实源
-3. `CLAUDE.md`"登记即接入"这条现有表述、以及"专表是唯一事实源"这个提法
-   要跟着改，避免文档和代码不一致
-4. 需要判断"内置服务"和"非内置服务"的边界怎么划——现有种子数据里
-   `optimus-api`/`optimus-ui`/`optimus-next`/`agent-service` 相对清楚是
-   平台自身，但 `partner-service`/`marketing-service` 这类"仓库里也有源码、
-   但业务上更像可插拔子服务"的算不算"内置"，需要和用户对齐口径
+1. **合并优先级/冲突处理** → `ServiceRegistryService` 的读路径改为"配置
+   声明的 Builtin_Core_Service + 数据库里的动态服务"合并视图，同一个
+   `key` 若两处都有，**配置声明优先**（`subapp-lifecycle-protocol`
+   Requirement 6.2）
+2. **admin 写路径要不要拦截内置 key** → 拦截：`upsert()`/`remove()`
+   对 Builtin_Core_Service 的 `key` 直接拒绝，防止配置与数据库两个
+   事实源互相矛盾（`subapp-lifecycle-protocol` Requirement 6.3）
+3. **`CLAUDE.md`/`ARCHITECTURE.md` 表述要跟着改** → 交付时"专表是唯一
+   事实源"改为"专表是**动态接入服务**的唯一事实源，平台自身核心组成
+   部分走配置声明"，避免文档与代码不一致（`subapp-lifecycle-protocol`
+   设计阶段处理）
+4. **内置/非内置边界怎么划** → 判据不是"谁写的代码"，是"有没有运行时
+   会变化的观测状态"：`optimus-api`/`optimus-ui`/`optimus-next`/
+   `agent-service`（`entry_type = "none"`，不接 manifest/install 流程、
+   字段永不被平台运行时写回）是 Builtin_Core_Service，挪配置声明；
+   `partner-service`/`marketing-service` 尽管是自己团队写的代码，但接入
+   了 manifest 拉取与 install reconcile 流程（`manifestFetchedAt`/
+   `installStatus` 等字段每轮可能被平台写回），归为 Builtin_Subapp——
+   `key`/`baseUrl` 由配置自动登记免去人工首次登记，但可变观测状态仍
+   走数据库，与第三方动态接入的服务走同一条 Install_Reconciler 路径，
+   无特殊待遇（`subapp-lifecycle-protocol` Requirement 6/7，Introduction
+   "设计依据：为什么内置应用要拆成两类处理"）
 
-暂不涉及本文档 §八路线图的 7 个 Spec 排期——这是独立于那条线的另一个待办，
-等缓存的真实业务接入（`InitializationGuard` 迁移，见 `TASKS.md` 第三轮）
-收尾后再单独开一轮设计，避免两件事互相打断。
+具体设计细节（`ServiceRegistryEntity` 新增列、`ServiceInstallReconcilerService`
+的 reconcile loop、manifest 的 `install` 声明扩展、Discovery_Anchor 最小
+登记流程）见 `.kiro/specs/subapp-lifecycle-protocol/requirements.md`，
+后续 design.md/tasks.md 也在该目录下产出。
+
+暂不涉及本文档 §八路线图的 7 个 Spec 排期——`subapp-lifecycle-protocol`
+与 `onboarding-seed-abstraction`（optimus-api 自身系统种子数据，处理
+`/api/setup/initialize` 在 SQLite 下的初始化缺口）是路线图之外新出现的
+两个架构缺口 spec，彼此边界已在各自文档中互相标注，不与 §八 的 7 个
+Spec 排期合并管理。

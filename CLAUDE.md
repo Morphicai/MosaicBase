@@ -237,6 +237,12 @@ pnpm dev           # Next.js dev on :8086
 > 改造前的 `/next/*` 转发与"入口 8080 统管一切"已废弃：那份配置自项目初始化后从未改过，
 > `/api/*` 硬编码转发 8084 会拦在动态分流之前，拆出去的服务在生产下直接失效。
 
+> **新拆一个共用平台数据库的一方服务 = `app.module.ts` 调 `@optimus/database-config` 的
+> `createDatabaseConfig()`，不允许手写 TypeORM 配置对象字面量。**
+> 这条只管一方服务，三方服务是完全相反的规则，见 `docs/THIRD_PARTY_ONBOARDING.md` §四
+> （三方服务必须用自己独立的数据库实例，不共用 `optimus` 库、不共用实例）——两条规则
+> 对象不同、方向相反，别搞混。
+
 ## Key Files
 
 - `TASKS.md` — 迭代级进展记录，比本文件更新更勤，优先看它

@@ -35,6 +35,12 @@ pids
 *.seed
 *.pid.lock
 
+# database-resilience-abstraction: 零配置回退到内置 SQLite 时,
+# optimus-api/partner-service/marketing-service 各自在自己目录下的
+# data/ 生成的 sqlite 文件（含 better-sqlite3 WAL 模式产物 -shm/-wal），
+# 是运行时数据,不入库
+packages/*/data/*.sqlite*
+
 # Coverage directory used by tools like istanbul
 coverage/
 *.lcov
