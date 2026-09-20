@@ -57,5 +57,6 @@
         "write": { "source": "explicit" }
       }
     }
-  }
+  },
+  "install": { "required": true, "version": 1 }
 }

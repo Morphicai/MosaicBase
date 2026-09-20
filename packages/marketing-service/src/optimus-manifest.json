@@ -14,5 +14,6 @@
     "activity": { "purpose": "营销活动与公开活动数据", "actions": { "read": { "source": "derived" } } },
     "appointment": { "purpose": "预约与留资记录", "actions": { "read": { "source": "explicit" } } },
     "reward-claim": { "purpose": "奖励发放记录", "actions": { "read": { "source": "explicit" }, "write": { "source": "explicit" } } }
-  }
+  },
+  "install": { "required": true, "version": 1 }
 }
