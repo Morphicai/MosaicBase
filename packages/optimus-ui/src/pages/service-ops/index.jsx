@@ -38,6 +38,14 @@ const GRANT_OPTIONS = [
   'cache:write',
 ].map((v) => ({ value: v, label: v }));
 
+/**
+ * Builtin_Core_Service 固定四个 key(与后端 builtin-services.config.ts 的
+ * builtinCoreServices() 一一对应)。这些行 entryType 固定为 none,不接
+ * manifest/install 流程,后端 upsert()/remove() 会直接 400 拒绝——这里
+ * 提前拦截只是为了不让运维填完整张表单才收到失败,不是唯一的把关点。
+ */
+const BUILTIN_CORE_SERVICE_KEYS = new Set(['optimus-api', 'agent-service', 'optimus-ui', 'optimus-next']);
+
 const fmtUptime = (sec) => {
   if (sec == null) return '-';
   if (sec < 3600) return `${Math.floor(sec / 60)}m`;
@@ -341,36 +349,97 @@ const ServiceOps = () => {
               },
             },
             { title: '工具', dataIndex: 'toolsPath', width: 70, render: (v) => (v ? <Tag color="purple">有</Tag> : '-') },
+            {
+              // installStatus 等字段后端 list() 早就透出了(toGovernanceEntry()),
+              // 之前这里没渲染——运维只能靠等 60s reconcile loop 或者去看后端日志,
+              // 看不到 partner-service/marketing-service 这类子应用的真实安装状态
+              title: '安装', width: 150,
+              render: (_, row) => {
+                if (BUILTIN_CORE_SERVICE_KEYS.has(row.key)) return <Typography.Text type="secondary" style={{ fontSize: 12 }}>-</Typography.Text>;
+                const status = row.installStatus || 'not_declared';
+                const map = {
+                  not_declared: { color: 'default', text: '未声明' },
+                  pending: { color: 'default', text: '待处理' },
+                  in_progress: { color: 'processing', text: '安装中' },
+                  installed: { color: 'success', text: '已安装' },
+                  failed: { color: 'error', text: '失败' },
+                };
+                const { color, text } = map[status] || map.not_declared;
+                const tooltip = status === 'failed' && row.installError
+                  ? row.installError
+                  : status === 'installed' && row.installedAt
+                    ? `${String(row.installedAt).replace('T', ' ').slice(0, 19)}`
+                    : undefined;
+                return (
+                  <Space size={4}>
+                    <Tooltip title={tooltip}><Tag color={color}>{text}</Tag></Tooltip>
+                    {status === 'failed' && (
+                      <PermButton
+                        code="platform:service:write"
+                        what="手动重装子应用"
+                        size="small"
+                        type="link"
+                        confirm={{
+                          title: `立即重装 ${row.key}?不等 60s 自动重试`,
+                          onConfirm: async () => {
+                            const res = await serviceOpsApi.retryInstall(row.key);
+                            if (res.success) { message.success('已触发重装'); load(); }
+                            else message.error(res.msg || '重装失败');
+                          },
+                        }}
+                      >
+                        重装
+                      </PermButton>
+                    )}
+                  </Space>
+                );
+              },
+            },
             { title: '启用', dataIndex: 'enabled', width: 60, render: (v) => <Badge status={v === false ? 'default' : 'success'} /> },
             {
               title: '操作', width: 120,
-              render: (_, row) => (
-                <Space>
-                  <PermButton
-                    code="platform:service:write"
-                    what="登记/下线服务"
-                    size="small"
-                    onClick={() => setEditing(row)}
-                  >
-                    编辑
-                  </PermButton>
-                  <PermButton
-                    code="platform:service:write"
-                    what="登记/下线服务"
-                    size="small"
-                    danger
-                    confirm={{
-                      title: `下线 ${row.key}?探测/入口/工具一并移除`,
-                      onConfirm: async () => {
-                        const res = await serviceOpsApi.remove(row.key);
-                        if (res.success) { message.success('已下线'); load(); }
-                      },
-                    }}
-                  >
-                    下线
-                  </PermButton>
-                </Space>
-              ),
+              render: (_, row) => {
+                // Builtin_Core_Service 由配置声明管理,后端 upsert()/remove() 一律
+                // 400——这里提前拦成禁用态+提示,不让运维填完整张表单才收到失败
+                const isBuiltin = BUILTIN_CORE_SERVICE_KEYS.has(row.key);
+                if (isBuiltin) {
+                  return (
+                    <Tooltip title="平台内置核心服务,由配置声明管理,不支持通过界面编辑/下线">
+                      <Space>
+                        <Button size="small" disabled>编辑</Button>
+                        <Button size="small" danger disabled>下线</Button>
+                      </Space>
+                    </Tooltip>
+                  );
+                }
+                return (
+                  <Space>
+                    <PermButton
+                      code="platform:service:write"
+                      what="登记/下线服务"
+                      size="small"
+                      onClick={() => setEditing(row)}
+                    >
+                      编辑
+                    </PermButton>
+                    <PermButton
+                      code="platform:service:write"
+                      what="登记/下线服务"
+                      size="small"
+                      danger
+                      confirm={{
+                        title: `下线 ${row.key}?探测/入口/工具一并移除`,
+                        onConfirm: async () => {
+                          const res = await serviceOpsApi.remove(row.key);
+                          if (res.success) { message.success('已下线'); load(); }
+                        },
+                      }}
+                    >
+                      下线
+                    </PermButton>
+                  </Space>
+                );
+              },
             },
           ]}
           locale={{ emptyText: <Empty description="目录为空" /> }}

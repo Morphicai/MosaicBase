@@ -17,4 +17,6 @@ export const serviceOpsApi = {
   remove: (key) => request({ type: "delete", url: `/system/services/${key}` }),
   // embed 入口条目(登录即可;动态菜单与嵌入页消费)
   entries: () => request({ type: "get", url: "/system/services/entries" }),
+  // 手动立即重装:仅在 installStatus=failed 时后端才受理,不等 60s 节拍
+  retryInstall: (key) => request({ type: "post", url: `/system/services/${key}/install/retry` }),
 };

@@ -48,13 +48,15 @@ export class ServiceInstallReconcilerService {
      * 对象——调用方负责保证这一点，本方法不重新查库，减少一次不必要的往返，
      * 也避免"查到的 row 与调用方判断用的 row 不是同一份数据"的竞态。
      */
-    async reconcileOne(row: ServiceRegistryEntity): Promise<ReconcileOutcome> {
+    async reconcileOne(row: ServiceRegistryEntity, opts?: { force?: boolean }): Promise<ReconcileOutcome> {
         const declared = (row.manifest ?? {}) as Record<string, unknown>;
         const desiredFp = installFingerprint(declared);
+        const force = opts?.force === true;
 
         // Requirement 1.3:未声明或 required=false → 跳过,不产生任何调用/写入。
         // 但如果当前 installStatus 不是 not_declared(比如子应用撤回了 install
-        // 声明),仍需要把状态归位——这不算"产生安装相关的调用",只是状态归零
+        // 声明),仍需要把状态归位——这不算"产生安装相关的调用",只是状态归零。
+        // force 对这一分支不生效:强制重装一个根本没声明 install 的服务没有意义。
         if (desiredFp === null) {
             if (row.installStatus !== "not_declared") {
                 await this.repo.update({ key: row.key }, { installStatus: "not_declared" });
@@ -62,13 +64,16 @@ export class ServiceInstallReconcilerService {
             return { key: row.key, status: "not_declared", triggered: false };
         }
 
-        // Requirement 2.2:in_progress 时跳过,防止 60s 节拍内重复触发
+        // Requirement 2.2:in_progress 时跳过,防止 60s 节拍内重复触发。
+        // force 对这一分支也不生效:已经在飞的调用不该被第二次调用打断。
         if (row.installStatus === "in_progress") {
             return { key: row.key, status: "in_progress", triggered: false };
         }
 
-        // Requirement 3.2:指纹相等,reconcile loop 核心特性——零成本跳过
-        if (desiredFp === row.installFingerprint) {
+        // Requirement 3.2:指纹相等,reconcile loop 核心特性——零成本跳过。
+        // 手动重装(force=true)只在上次失败时才有意义地绕开这条短路——
+        // 已安装成功的服务指纹没变就没有"重装"的必要,维持零成本跳过语义。
+        if (desiredFp === row.installFingerprint && !(force && row.installStatus === "failed")) {
             return { key: row.key, status: row.installStatus, triggered: false };
         }
 

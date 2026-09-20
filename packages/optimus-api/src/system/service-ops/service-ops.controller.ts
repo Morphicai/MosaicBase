@@ -1,4 +1,16 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req } from "@nestjs/common";
+import {
+    BadRequestException,
+    Body,
+    Controller,
+    Delete,
+    Get,
+    NotFoundException,
+    Param,
+    Post,
+    Put,
+    Query,
+    Req,
+} from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Request } from "express";
 import { AllowNoPerm, Perm } from "../../shared/decorators/perm.decorator";
@@ -58,6 +70,19 @@ export class ServiceOpsController {
             },
             install: installOutcome ?? { status: "not_declared", triggered: false },
         });
+    }
+
+    @Post("services/:key/install/retry")
+    @Perm("platform:service:write")
+    @ApiOperation({ summary: "手动立即重装:仅在上次安装失败(installStatus=failed)时生效,绕开指纹短路,不等 60s 节拍" })
+    async retryInstall(@Param("key") key: string): Promise<ResultData> {
+        const row = await this.registry.getRawByKey(key);
+        if (!row) throw new NotFoundException(`服务不存在: ${key}`);
+        if (row.installStatus !== "failed") {
+            throw new BadRequestException(`${key} 当前状态是 ${row.installStatus},不是 failed,不支持手动重装`);
+        }
+        const outcome = await this.reconciler.reconcileOne(row, { force: true });
+        return ResultData.ok(outcome);
     }
 
     @Get("services/entries")

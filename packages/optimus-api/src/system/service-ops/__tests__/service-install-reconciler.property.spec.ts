@@ -335,3 +335,99 @@ describe("安装调用的固定路径/method/无凭据头（Requirements 3.4, 3.
         jest.useRealTimers();
     });
 });
+
+describe("手动重装(force):仅在 installStatus=failed 且指纹相等时才绕开短路（缺口2 修复）", () => {
+    it("failed + 指纹相等 + force=true → 绕开短路,真的发起一次网络调用", async () => {
+        const row = mkRow({
+            installStatus: "failed",
+            installFingerprint: FIXED_REQUIRED_TRUE_FP,
+            manifest: { install: { required: true } },
+        });
+        const repo = mkRepo(row);
+        stubFetch(() => httpRes(200));
+
+        const outcome = await svc(repo).reconcileOne(row, { force: true });
+
+        expect((global as any).fetch).toHaveBeenCalledTimes(1);
+        expect(outcome).toEqual({ key: row.key, status: "installed", triggered: true });
+        expect(row.installStatus).toBe("installed");
+    });
+
+    it("failed + 指纹相等 + force=false(默认) → 仍维持零成本短路,不发起调用", async () => {
+        const row = mkRow({
+            installStatus: "failed",
+            installFingerprint: FIXED_REQUIRED_TRUE_FP,
+            manifest: { install: { required: true } },
+        });
+        const repo = mkRepo(row);
+        stubFetch(() => httpRes(200));
+
+        const outcome = await svc(repo).reconcileOne(row);
+
+        expect((global as any).fetch).not.toHaveBeenCalled();
+        expect(outcome).toEqual({ key: row.key, status: "failed", triggered: false });
+    });
+
+    it.each(["not_declared", "pending", "installed"] as InstallStatus[])(
+        "installStatus=%s 时即使 force=true 也不改变短路结果(force 只对 failed 生效)",
+        async (installStatus) => {
+            const row = mkRow({
+                installStatus,
+                installFingerprint: FIXED_REQUIRED_TRUE_FP,
+                manifest: { install: { required: true } },
+            });
+            const repo = mkRepo(row);
+            stubFetch(() => httpRes(200));
+
+            await svc(repo).reconcileOne(row, { force: true });
+
+            expect((global as any).fetch).not.toHaveBeenCalled();
+        },
+    );
+
+    it("in_progress 时即使 force=true 也不触发第二次调用(不打断已在飞的调用)", async () => {
+        const row = mkRow({
+            installStatus: "in_progress",
+            installFingerprint: null,
+            manifest: { install: { required: true } },
+        });
+        const repo = mkRepo(row);
+        stubFetch(() => httpRes(200));
+
+        const outcome = await svc(repo).reconcileOne(row, { force: true });
+
+        expect((global as any).fetch).not.toHaveBeenCalled();
+        expect(outcome).toEqual({ key: row.key, status: "in_progress", triggered: false });
+    });
+
+    it("desiredFp===null(未声明/撤回声明) 时即使 force=true 也不触发,只做状态归位", async () => {
+        const row = mkRow({ installStatus: "failed", manifest: null });
+        const repo = mkRepo(row);
+        stubFetch(() => httpRes(200));
+
+        const outcome = await svc(repo).reconcileOne(row, { force: true });
+
+        expect((global as any).fetch).not.toHaveBeenCalled();
+        expect(outcome).toEqual({ key: row.key, status: "not_declared", triggered: false });
+    });
+
+    it("force 强制重装若再次失败,行为与自动重试一致:保留上次成功值,只更新失败字段", async () => {
+        const row = mkRow({
+            installStatus: "failed",
+            installFingerprint: FIXED_REQUIRED_TRUE_FP,
+            installedAt: new Date("2024-06-01T00:00:00Z"),
+            installError: "上一次失败原因",
+            manifest: { install: { required: true } },
+        });
+        const repo = mkRepo(row);
+        stubFetch(() => Promise.reject(new Error("重装还是炸了")));
+
+        const outcome = await svc(repo).reconcileOne(row, { force: true });
+
+        expect(row.installStatus).toBe("failed");
+        expect(row.installFingerprint).toBe(FIXED_REQUIRED_TRUE_FP); // 指纹本来就没变,保留
+        expect(row.installedAt).toEqual(new Date("2024-06-01T00:00:00Z")); // 上次成功时间保留
+        expect(row.installError).toBe("重装还是炸了"); // 失败原因刷新为本次的
+        expect(outcome).toEqual({ key: row.key, status: "failed", triggered: true });
+    });
+});
