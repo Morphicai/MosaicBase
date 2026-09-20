@@ -1,7 +1,7 @@
 {
   "counts": {
-    "total": 279,
-    "admin": 163,
+    "total": 289,
+    "admin": 165,
     "codes": 41
   },
   "endpoints": [
@@ -462,11 +462,19 @@
       "code": "platform:service:write"
     },
     {
+      "endpoint": "optimus-api POST /system/services/:key/install/retry",
+      "code": "platform:service:write"
+    },
+    {
       "endpoint": "optimus-api POST /system/services/:key/manifest/approve",
       "code": "platform:service:write"
     },
     {
       "endpoint": "optimus-api POST /system/services/:key/manifest/reject",
+      "code": "platform:service:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/services/discover",
       "code": "platform:service:write"
     },
     {
@@ -775,8 +783,10 @@
       "optimus-api POST /system/i18n/entries",
       "optimus-api POST /system/services",
       "optimus-api POST /system/services/:key/gateway/rollback",
+      "optimus-api POST /system/services/:key/install/retry",
       "optimus-api POST /system/services/:key/manifest/approve",
       "optimus-api POST /system/services/:key/manifest/reject",
+      "optimus-api POST /system/services/discover",
       "optimus-api POST /system/short-link",
       "optimus-api POST /user/import",
       "optimus-api POST /user/role/update",
@@ -795,14 +805,6 @@
       "optimus-api PUT /user",
       "optimus-api PUT /user/password/reset/:userId",
       "optimus-api PUT /user/status/change",
-      "order-service GET /admin/:orderNo",
-      "order-service GET /admin/list",
-      "order-service GET /admin/products",
-      "order-service GET /admin/stats",
-      "order-service PATCH /admin/products/:id/status",
-      "order-service POST /admin/:orderNo/fulfillment/retry",
-      "order-service POST /admin/products",
-      "order-service PUT /admin/products/:id",
       "partner-service GET /admin/:partnerId",
       "partner-service GET /dashboard",
       "partner-service GET /external-task/statistics",
@@ -923,8 +925,10 @@
       "optimus-api POST /system/i18n/entries",
       "optimus-api POST /system/services",
       "optimus-api POST /system/services/:key/gateway/rollback",
+      "optimus-api POST /system/services/:key/install/retry",
       "optimus-api POST /system/services/:key/manifest/approve",
       "optimus-api POST /system/services/:key/manifest/reject",
+      "optimus-api POST /system/services/discover",
       "optimus-api POST /system/short-link",
       "optimus-api PUT /article/:id",
       "optimus-api PUT /article/:id/schedule",
@@ -935,9 +939,6 @@
       "optimus-api PUT /system/i18n/translation",
       "optimus-api PUT /system/services/:key",
       "optimus-api PUT /system/short-link/:id",
-      "order-service GET /admin/:orderNo",
-      "order-service GET /admin/list",
-      "order-service GET /admin/stats",
       "partner-service GET /admin/:partnerId",
       "partner-service GET /dashboard",
       "partner-service GET /external-task/statistics",
@@ -968,6 +969,7 @@
       "marketing-service GET /appointment/stats/stage",
       "marketing-service GET /health",
       "marketing-service GET /metrics-lite",
+      "marketing-service POST /.well-known/optimus-install",
       "optimus-api DELETE /user-data/:collection/:key",
       "optimus-api GET /",
       "optimus-api GET /api/debug-sentry",
@@ -1023,7 +1025,8 @@
       "order-service POST /payment-callback",
       "partner-service GET /.well-known/optimus-manifest",
       "partner-service GET /health",
-      "partner-service GET /metrics-lite"
+      "partner-service GET /metrics-lite",
+      "partner-service POST /.well-known/optimus-install"
     ],
     "客户端用户:C端 token": [
       "marketing-service GET /appointment/status",
