@@ -12,6 +12,8 @@ import {
     ApiOutlined,
     UserOutlined,
     SettingOutlined,
+    CloudServerOutlined,
+    LoadingOutlined,
 } from "@ant-design/icons";
 import { setupApi } from "../../apis/setup";
 
@@ -22,6 +24,16 @@ const SetupPage = () => {
     const [loading, setLoading] = useState(true);
     const [initializing, setInitializing] = useState(false);
     const [status, setStatus] = useState(null);
+    // 初始化响应里的子应用(Builtin_Subapp)best-effort onboard 结果——
+    // 后端 setup.service.ts 的 onboardBuiltinSubapps() 早就在返回体里带了
+    // 这个字段(design.md 决策 8),这里之前一直被忽略,用户走完向导看不到
+    // partner-service/marketing-service 有没有装上
+    const [onboardResult, setOnboardResult] = useState(null);
+    // 'idle'(未提交) -> 'syncing'(initialize 请求已发出,子应用同步正在进行,
+    // 后端是同步跑完 onboardBuiltinSubapps() 才返回响应,这里的 syncing
+    // 态覆盖的是"请求发出到响应回来"这段真实的等待区间,不是虚构的进度条)
+    // -> 'done'(响应已回来,结果已填入 onboardResult)
+    const [onboardPhase, setOnboardPhase] = useState("idle");
     const [form] = Form.useForm();
 
     // 获取系统状态
@@ -50,9 +62,17 @@ const SetupPage = () => {
     const handleInitialize = async (values) => {
         try {
             setInitializing(true);
+            // 数据库初始化 + 管理员创建 + 子应用同步这三步在后端是同一个请求
+            // 里顺序执行完的(setup.service.ts: initializeSystem() 内部事务
+            // 提交后紧接着调用 onboardBuiltinSubapps(),没有独立的后台任务或
+            // 轮询接口)。这里把"提交"到"拿到响应"这段真实存在的等待时间,
+            // 界面上归为"同步子应用"这一步,而不是虚构一个不存在的进度条
+            setOnboardPhase("syncing");
             const response = await setupApi.initialize(values);
             if (response.success) {
                 message.success("系统初始化成功！");
+                setOnboardResult(response.data?.builtinSubapps || null);
+                setOnboardPhase("done");
                 // 重新获取状态
                 await fetchStatus();
                 // 延迟跳转到登录页面
@@ -60,13 +80,15 @@ const SetupPage = () => {
                     window.location.hash = '/';
                     // 刷新页面以确保应用重新检查初始化状态
                     window.location.reload();
-                }, 1500);
+                }, 4000);
             } else {
                 message.error(response.msg || "系统初始化失败");
+                setOnboardPhase("idle");
             }
         } catch (error) {
             console.error("系统初始化失败:", error);
             message.error("系统初始化失败");
+            setOnboardPhase("idle");
         } finally {
             setInitializing(false);
         }
@@ -87,12 +109,40 @@ const SetupPage = () => {
     return (
         <div style={{ padding: "24px", maxWidth: "1200px", margin: "0 auto" }}>
             <Card title={<h2>系统安装向导</h2>} style={{ marginBottom: "24px" }}>
-                <Steps current={isInitialized ? 3 : dbConnected ? 1 : 0} style={{ marginBottom: "32px" }}>
+                <Steps
+                    current={
+                        onboardPhase === "syncing"
+                            ? 3
+                            : isInitialized
+                              ? 4
+                              : dbConnected
+                                ? 1
+                                : 0
+                    }
+                    style={{ marginBottom: "32px" }}
+                >
                     <Step title="检查环境" icon={<ApiOutlined />} />
                     <Step title="初始化数据库" icon={<DatabaseOutlined />} />
                     <Step title="设置管理员" icon={<UserOutlined />} />
+                    <Step
+                        title="同步子应用"
+                        icon={onboardPhase === "syncing" ? <LoadingOutlined /> : <CloudServerOutlined />}
+                    />
                     <Step title="完成" icon={<CheckCircleOutlined />} />
                 </Steps>
+
+                {/* "同步子应用"这一步的过程态:请求已发出,响应还没回来。
+                    不是虚构的分步进度条——真实状态就是"正在等待这一个请求" */}
+                {onboardPhase === "syncing" && (
+                    <Alert
+                        message="正在同步子应用"
+                        description="正在为 partner-service / marketing-service 拉取声明并触发安装，请稍候……这一步完成后系统初始化即告完成。"
+                        type="info"
+                        showIcon
+                        icon={<LoadingOutlined />}
+                        style={{ marginBottom: "24px" }}
+                    />
+                )}
 
                 {/* 系统状态展示 */}
                 <Card title="系统状态" style={{ marginBottom: "24px" }}>
@@ -164,8 +214,54 @@ const SetupPage = () => {
                     />
                 )}
 
-                {/* 如果未初始化，显示初始化表单 */}
-                {!isInitialized && (
+                {/* 子应用(Builtin_Subapp)安装结果:best-effort,失败不代表安装向导
+                    本身失败(design.md 决策8)——这里只是把结果如实展示给用户,
+                    失败项不需要用户在这个页面上重试,60s reconcile loop 会自动重试,
+                    或去"服务状态"页手动重装(installStatus=failed 时可用) */}
+                {onboardResult && onboardResult.length > 0 && (
+                    <Card
+                        title={
+                            <span>
+                                <CloudServerOutlined style={{ marginRight: 8 }} />
+                                子应用安装结果
+                            </span>
+                        }
+                        style={{ marginBottom: "24px" }}
+                    >
+                        <Alert
+                            message="以下为随平台代码交付的子应用(partner-service/marketing-service)的自动接入结果"
+                            description="失败不影响本次系统初始化成功。失败项会在平台后台每 60 秒自动重试，也可以在「服务状态」页手动重装。"
+                            type="info"
+                            showIcon
+                            style={{ marginBottom: "16px" }}
+                        />
+                        <Descriptions column={2} bordered size="small">
+                            {onboardResult.map((item) => (
+                                <Descriptions.Item key={item.key} label={item.key}>
+                                    {item.status === "ok" ? (
+                                        <Tag color="success" icon={<CheckCircleOutlined />}>
+                                            已接入
+                                        </Tag>
+                                    ) : (
+                                        <Tag color="warning" icon={<CloseCircleOutlined />}>
+                                            暂未接入
+                                            {item.reason && (
+                                                <span style={{ marginLeft: "8px", fontSize: "12px" }}>
+                                                    ({item.reason})
+                                                </span>
+                                            )}
+                                        </Tag>
+                                    )}
+                                </Descriptions.Item>
+                            ))}
+                        </Descriptions>
+                    </Card>
+                )}
+
+                {/* 如果未初始化，显示初始化表单。syncing 阶段响应还没回来但
+                    表单已经提交,不应该再展示一份仍可交互的表单——上面的
+                    "正在同步子应用" Alert 已经在说明当前状态 */}
+                {!isInitialized && onboardPhase !== "syncing" && (
                     <Card title="系统初始化" style={{ marginBottom: "24px" }}>
                         {!dbConnected && (
                             <Alert
