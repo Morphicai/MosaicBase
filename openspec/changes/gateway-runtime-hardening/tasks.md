@@ -25,7 +25,20 @@
 ## 5. 人工验收与发布收口
 
 - [ ] 5.1 使用真实管理员登录后台，逐个点击静态菜单和动态子应用，确认菜单、子菜单、按钮和 iframe 页面表现
+      （2026-09-20 合并会话：此机器无 Chrome 可用；改用真实 HTTP 请求验证了登录/
+      系统初始化/子应用自动 install 全流程成功。动态 embed 菜单点击这部分因服务
+      目录种子在零配置 SQLite 环境下为空（既有缺口，见 TASKS.md）未能验证，
+      需要 MySQL 环境 + 浏览器补做）
 - [ ] 5.2 使用无权限普通管理员验证菜单隐藏、直达 403 和服务端按钮接口拒绝
-- [ ] 5.3 运行仓库级 CI/build/test，确认当前变更与既有 `extract-order-service`、`platform-closed-loop` 不冲突
-- [ ] 5.4 将当前工作树中的实现、SQL、文档和本变更显式 staging 后提交，合并前保留完整验证证据
-- [ ] 5.5 通过合并后的分支重新验证 Gateway 页面、平台路由旁路和 Internal Plane 生产拒绝行为
+      （2026-09-20：同 5.1，依赖服务目录数据和浏览器，本次未做）
+- [x] 5.3 运行仓库级 CI/build/test，确认当前变更与既有 `extract-order-service`、
+      `platform-closed-loop` 不冲突（2026-09-20：本地等价验证——optimus-api/
+      order-service/partner-service/marketing-service 四服务构建全部成功，
+      835 个测试全绿；`check:perm-sync`/`check:perm-codes`/`check:sdk-usage`
+      权限与架构约束对账全部通过。未跑真正的 GitHub Actions CI 流水线）
+- [x] 5.4 将当前工作树中的实现、SQL、文档和本变更显式 staging 后提交，合并前
+      保留完整验证证据（`merge-main-20260920` 分支 15 个 commit，每步均有
+      构建/测试验证记录）
+- [ ] 5.5 通过合并后的分支重新验证 Gateway 页面、平台路由旁路和 Internal Plane
+      生产拒绝行为（依赖 5.1/5.2 的浏览器环境，本次未做；此外本条设计上就是
+      "合并回 main 之后"才能做的验证，顺序上排在合并之后）
