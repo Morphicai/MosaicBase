@@ -255,6 +255,11 @@
         "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
         "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
         "timestamp": 1789701955070
+      },
+      {
+        "executionId": "e96e79ba-2647-43c4-aa99-47643603bd5c",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789782197139
       }
     ],
     "10.5 创建 `scripts/check-seed-fixture-sync.mjs`（同": [
@@ -262,6 +267,11 @@
         "executionId": "fdffdec4-8f7c-4407-ac9b-f00c7d8b6949",
         "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
         "timestamp": 1789701959396
+      },
+      {
+        "executionId": "e96e79ba-2647-43c4-aa99-47643603bd5c",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789782716628
       }
     ],
     "10.6 在 `.github/workflows/perm-codes.yml` 里新增一步\"校验种子": [
@@ -311,6 +321,34 @@
         "executionId": "8ca56ca9-7aef-4438-8097-d5f9c4813bef",
         "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
         "timestamp": 1789711593908
+      }
+    ],
+    "7.1 编写 `seed-runner.property.spec.ts`": [
+      {
+        "executionId": "33282bd8-434d-4dcc-975b-92589c64799a",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789712574419
+      }
+    ],
+    "7.2 编写 `installation-state.property.spec.ts`": [
+      {
+        "executionId": "33282bd8-434d-4dcc-975b-92589c64799a",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789712575008
+      }
+    ],
+    "7.3 编写 `initialize-system-rollback.property.spec.ts`": [
+      {
+        "executionId": "33282bd8-434d-4dcc-975b-92589c64799a",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789712575818
+      }
+    ],
+    "10.4 编写/更新 `seedRoles.test.js`：断言改造后 `loadSeedRoles()`": [
+      {
+        "executionId": "e96e79ba-2647-43c4-aa99-47643603bd5c",
+        "chatSessionId": "sess_13c8b25f-25f0-4872-80bc-63124729a845",
+        "timestamp": 1789782394514
       }
     ]
   }

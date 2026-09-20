@@ -293,7 +293,7 @@
     - _Requirements: 1.4, 4.4_
 
 - [ ] 10. `optimus-ui` 侧 fixture 同步方案
-  - [ ] 10.1 创建 `packages/optimus-api/scripts/export-seed-definitions.mjs`：
+  - [x] 10.1 创建 `packages/optimus-api/scripts/export-seed-definitions.mjs`：
         用 `ts-node`（或已编译的 `dist` 产物）`require` 出
         `seed-definitions.ts` 里的 `roleSeed`/`roleMenuSeed` 两个常量，
         序列化成 JSON，写入
@@ -301,7 +301,7 @@
         （只需这两个表的数据，`seedRoles.js`/`backendCodes.js` 不消费
         其它 7 张表）
     - _Requirements: 5.1_
-  - [ ] 10.2 改写 `packages/optimus-ui/src/constants/__fixtures__/seedRoles.js`：
+  - [x] 10.2 改写 `packages/optimus-ui/src/constants/__fixtures__/seedRoles.js`：
         `loadSeedRoles()` 改为 `require("./seed-role-menu.generated.json")`
         后从 `roleSeed`/`roleMenuSeed` 的 JSON 内容构造 `Map<roleId,
         Set<permissionCode>>`，`ROLE_NAMES` 从 `roleSeed` 的 `name` 字段
@@ -309,7 +309,7 @@
         `ROW_RE`/`ROLE_RE`/`roleMenuValueBlocks`/`stripComments`/`DB_DIR`
         等仅服务于 SQL 文本解析的代码）
     - _Requirements: 5.1, 5.3_
-  - [ ] 10.3 改写 `packages/optimus-ui/src/constants/__fixtures__/backendCodes.js`
+  - [x] 10.3 改写 `packages/optimus-ui/src/constants/__fixtures__/backendCodes.js`
         里 `loadRegistryCodes()`：确认它解析的是 `op_sys_service_registry`
         表（该表现状全部 `INSERT`/`ALTER` 语句仍分散在 `db/*.sql` 其它
         文件里，不属于本 spec Requirement 1 改造范围——不改动
@@ -320,26 +320,26 @@
         两个函数保持读取现状数据源不变"，避免后续维护者误以为整个文件
         都需要跟着 Requirement 1 改造
     - _Requirements: 5.1_
-  - [ ]* 10.4 编写/更新 `seedRoles.test.js`：断言改造后 `loadSeedRoles()`
+  - [x]* 10.4 编写/更新 `seedRoles.test.js`：断言改造后 `loadSeedRoles()`
         的解析结果（角色 id 集合 `[1, 2, 3]`、每个角色持有的权限码集合）
         与改造前对旧 `optimus-minimal.sql` 的解析结果完全一致（回归快照
         比较，example-based，对应 Requirement 1.2 的跨端复核）——可以在
         改造前先跑一次现状 `loadSeedRoles()` 保存快照，再在改造后的测试
         里断言新实现返回值与快照相等
     - _Requirements: 5.2_
-  - [ ] 10.5 创建 `scripts/check-seed-fixture-sync.mjs`（同
+  - [x] 10.5 创建 `scripts/check-seed-fixture-sync.mjs`（同
         `scripts/perm-snapshot.mjs --check` 的模式）：重新从
         `seed-definitions.ts` 生成一份内存版本，与
         `seed-role-menu.generated.json` 深比较，不一致则非零退出并打印
         差异摘要
     - _Requirements: 5.3, 5.4_
-  - [ ] 10.6 在 `.github/workflows/perm-codes.yml` 里新增一步"校验种子
+  - [x] 10.6 在 `.github/workflows/perm-codes.yml` 里新增一步"校验种子
         fixture 与 Seed_Definition 一致"，运行
         `node scripts/check-seed-fixture-sync.mjs`，与现有"校验角色可达
         端点未漂移"步骤同级（放在其后），确保"改了种子数据忘记重新生成
         JSON"在 CI 阶段被拦住
     - _Requirements: 5.3, 5.4_
-  - [ ]* 10.7 确认 `routes.perm-consistency.test.js` 本体不需要修改
+  - [x]* 10.7 确认 `routes.perm-consistency.test.js` 本体不需要修改
         （Requirement 5.3 要求解析逻辑代码不变，只是 `seedRoles.js`
         内部数据源变了），运行该测试文件确认全部断言仍然通过
     - _Requirements: 5.2, 5.3_
