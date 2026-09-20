@@ -3,6 +3,32 @@
 > 保持精简，定期清理，只留进行中的事。
 > **全局路线图与阶段完成判据见根目录 `ROADMAP.md`**，本文件只记迭代流水。
 
+## 待处理问题记录（2026-09-20，合并悬空分支时发现的既有缺口：服务目录种子未纳入 TypeORM 化）
+
+合并 `feature-perm-button-rollout-20260907`（Gateway Scope Routing +
+order-service 独立化）后用零配置 SQLite 真实走了一遍安装向导做验证，发现
+`op_sys_service_registry`（服务目录）表的完整种子数据（`entry_type`/
+`embed_url`/`perm_code`/`gateway_targets` 等，来自 `db/service_ops_tables.sql`）
+从未被纳入 `onboarding-seed-abstraction` 那次种子数据 TypeORM 化改造——
+该 spec 的 design.md 明确记录了这一排除范围（"这些文件本身仍然是不属于
+Requirement 1 改造范围的历史一次性迁移脚本"），所以**不是这次合并引入的
+回归，是既有的、独立的缺口**。
+
+实测现象：全新 SQLite 环境走完 `/api/setup/initialize` 后，
+`op_sys_service_registry` 只有 `ServiceInstallReconcilerService`
+自动登记的 2 条最小记录（`partner-service`/`marketing-service`，
+`entry_type=none`，无 `embed_url`/`perm_code`），服务目录相关的动态菜单
+接口（`/api/system/services/entries`）返回空数组——无法在零配置 SQLite
+环境下验证 Gateway 跳转/embed 菜单/按钮权限的真实前端表现。生产环境
+不受影响，因为现状是靠人工执行 `docker exec -i ... mysql <
+service_ops_tables.sql` 手动导入这份种子，一次性设置好之后就不再依赖
+这条路径；只有"全新 SQLite 环境从零开始走安装向导"这条此前从未被验证
+过的路径会暴露这个缺口。
+
+暂不处理，留给后续统一评估是否要把服务目录种子也纳入 TypeORM 化范围
+（或者接受"服务目录种子保持手动/独立于安装向导"这个现状，只需要在
+文档里明确写清楚）。
+
 ## 待处理问题记录（2026-09-17，onboard 流程完善前的问题清单）
 
 在"三服务能在 SQLite 下真正启动"验证完成后，用户要求进一步验证种子数据/
