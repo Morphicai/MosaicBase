@@ -57,7 +57,7 @@ export class ServiceRegistryEntity {
     permCode: string | null;
 
     /** 顶层应用入口可由多个内部模块权限任一命中；permCode 保留兼容单入口服务。 */
-    @Column({ name: "perm_codes", type: "json", nullable: true })
+    @Column({ name: "perm_codes", type: "simple-json", nullable: true })
     permCodes: string[] | null;
 
     /** zone 专用 URL 前缀(页面路由)。DB 唯一索引兜底(MySQL 下多个 NULL 不冲突,非 zone 条目留空) */
@@ -73,7 +73,7 @@ export class ServiceRegistryEntity {
     apiPathPrefixes: string[] | null;
 
     /** 各 Plane 的目标服务与本地挂载前缀。未配置的 Plane 默认指向本行服务。 */
-    @Column({ name: "gateway_targets", type: "json", nullable: true })
+    @Column({ name: "gateway_targets", type: "simple-json", nullable: true })
     gatewayTargets: Record<string, { serviceKey: string; basePath?: string }> | null;
 
     /** scope/target 的配置版本；只由平台递增，便于发布、审计和回滚。 */
@@ -85,7 +85,7 @@ export class ServiceRegistryEntity {
     gatewayConfigRevision: string | null;
 
     /** 最近一次生效配置，作为受控回滚输入而不是人工改 JSON。 */
-    @Column({ name: "gateway_config_previous", type: "json", nullable: true })
+    @Column({ name: "gateway_config_previous", type: "simple-json", nullable: true })
     gatewayConfigPrevious: { scope: string | null; gatewayTargets: Record<string, unknown> | null; version: number } | null;
 
     /**

@@ -26,10 +26,10 @@ export class ProductEntity {
     @Column({ type: "decimal", precision: 10, scale: 2, name: "original_price" })
     public originalPrice: number;
 
-    @Column({ type: "char", length: 3, default: "CNY" })
+    @Column({ type: "varchar", length: 3, default: "CNY" })
     public currency: string;
 
-    @Column({ type: "enum", enum: ProductStatus, default: ProductStatus.INACTIVE })
+    @Column({ type: "simple-enum", enum: ProductStatus, default: ProductStatus.INACTIVE })
     public status: ProductStatus;
 
     @Column({ type: "varchar", length: 100, name: "fulfillment_key" })
@@ -38,7 +38,7 @@ export class ProductEntity {
     @Column({ type: "int", default: 1 })
     public version: number;
 
-    @Column({ type: "json", nullable: true })
+    @Column({ type: "simple-json", nullable: true })
     public metadata?: Record<string, any>;
 
     @Column({ type: "tinyint", width: 1, name: "is_built_in", default: 0 })
@@ -47,9 +47,9 @@ export class ProductEntity {
     @Column({ type: "varchar", length: 500, nullable: true })
     public description?: string;
 
-    @CreateDateColumn({ type: "timestamp", name: "create_date" })
+    @CreateDateColumn({ type: "datetime", name: "create_date" })
     public createDate: Date;
 
-    @UpdateDateColumn({ type: "timestamp", name: "update_date" })
+    @UpdateDateColumn({ type: "datetime", name: "update_date" })
     public updateDate: Date;
 }

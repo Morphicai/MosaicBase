@@ -22,7 +22,7 @@ export class OrderFulfillmentEntity {
     @Column({ type: "varchar", length: 100, name: "fulfillment_key" })
     public fulfillmentKey: string;
 
-    @Column({ type: "enum", enum: OrderFulfillmentStatus, default: OrderFulfillmentStatus.PENDING })
+    @Column({ type: "simple-enum", enum: OrderFulfillmentStatus, default: OrderFulfillmentStatus.PENDING })
     public status: OrderFulfillmentStatus;
 
     @Column({ type: "int", default: 0 })
@@ -31,15 +31,15 @@ export class OrderFulfillmentEntity {
     @Column({ type: "varchar", length: 500, name: "last_error", nullable: true })
     public lastError?: string;
 
-    @Column({ type: "timestamp", name: "fulfilled_at", nullable: true })
+    @Column({ type: "datetime", name: "fulfilled_at", nullable: true })
     public fulfilledAt?: Date;
 
-    @Column({ type: "json", nullable: true })
+    @Column({ type: "simple-json", nullable: true })
     public payload?: Record<string, any>;
 
-    @CreateDateColumn({ type: "timestamp", name: "create_date" })
+    @CreateDateColumn({ type: "datetime", name: "create_date" })
     public createDate: Date;
 
-    @UpdateDateColumn({ type: "timestamp", name: "update_date" })
+    @UpdateDateColumn({ type: "datetime", name: "update_date" })
     public updateDate: Date;
 }

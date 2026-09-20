@@ -32,9 +32,9 @@ export class OrderEventEntity {
     @Column({ type: "varchar", length: 500, nullable: true })
     public reason?: string;
 
-    @Column({ type: "json", nullable: true })
+    @Column({ type: "simple-json", nullable: true })
     public payload?: Record<string, any>;
 
-    @CreateDateColumn({ type: "timestamp", name: "create_date" })
+    @CreateDateColumn({ type: "datetime", name: "create_date" })
     public createDate: Date;
 }

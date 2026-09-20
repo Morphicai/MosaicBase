@@ -36,7 +36,7 @@ export class OrderEntity {
     @Column({ type: "varchar", length: 100, name: "product_id", comment: "商品代码" })
     public productId: string;
 
-    @Column({ type: "json", nullable: true, name: "product_snapshot", comment: "下单时商品快照" })
+    @Column({ type: "simple-json", nullable: true, name: "product_snapshot", comment: "下单时商品快照" })
     public productSnapshot?: Record<string, any>;
 
     @ApiProperty({ description: "订单金额" })
