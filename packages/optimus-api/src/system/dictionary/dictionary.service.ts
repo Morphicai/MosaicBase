@@ -273,6 +273,17 @@ export class DictionaryService {
 
     /**
      * 验证字段唯一性
+     *
+     * value 字段现在是 simple-json（纯文本列，反序列化后才是对象），MySQL 专属的
+     * JSON_EXTRACT(...) = :value 在 SQLite/PostgreSQL 下会直接报语法错误。改为：
+     * 按 collection 全量拉取记录，应用层比较 value[field]。
+     * 类型比较依据：调用方在此之前已经用 validateEntry/validateFieldType 校验过
+     * field 的类型（number 字段传入的就是 JS number，text/radio/date 传入的就是
+     * JS string），且 simple-json 走 JSON.stringify/JSON.parse 往返，类型不会丢失，
+     * 所以这里用 === 严格比较即可复现原 MySQL JSON 值级比较的语义，无需额外转换。
+     * 权衡：该校验从"DB 层精确查询"变成"应用层全量拉取该 collection 下记录+过滤"，
+     * 性能特征变化，但字典集合（op_sys_dictionary 按 collection 分组）是后台配置型
+     * 数据，单个 collection 下的数据量级可控，这个权衡可接受。
      */
     private async validateUniqueness(
         collectionName: string,
@@ -280,24 +291,14 @@ export class DictionaryService {
         value: any,
         currentId?: number,
     ): Promise<void> {
-        // 查询是否存在相同值的记录
-        const queryBuilder = this.dictionaryRepository
-            .createQueryBuilder("dictionary")
-            .where("dictionary.collection = :collection", { collection: collectionName });
-
-        // 使用 JSON 查询语法检查字段值。
-        // 参数必须传原始值：MySQL 比较 JSON 值与 SQL 字符串时按字面量比,
-        // 传 JSON.stringify 的结果(多一层引号)恒不相等——这里曾因此整个失效
-        queryBuilder.andWhere(`JSON_EXTRACT(dictionary.value, '$.${field}') = :value`, {
-            value,
+        const records = await this.dictionaryRepository.find({
+            where: { collection: collectionName },
         });
 
-        // 如果是更新操作，排除当前记录
-        if (currentId) {
-            queryBuilder.andWhere("dictionary.id != :id", { id: currentId });
-        }
-
-        const existing = await queryBuilder.getOne();
+        const existing = records.find((record) => {
+            if (currentId && record.id === currentId) return false;
+            return record.value?.[field] === value;
+        });
 
         if (existing) {
             throw new BadRequestException(`字段 ${field} 的值 "${value}" 已存在，该字段要求唯一`);

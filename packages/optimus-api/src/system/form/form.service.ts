@@ -37,7 +37,7 @@ export class FormService {
         return ResultData.ok(saved);
     }
 
-    async update(id: string, patch: { name?: string; schemaJson?: unknown; enabled?: number }): Promise<ResultData> {
+    async update(id: string, patch: { name?: string; schemaJson?: unknown; enabled?: boolean }): Promise<ResultData> {
         const row = await this.schemaRepo.findOne({ where: { id } });
         if (!row) return ResultData.fail(404, "表单不存在");
         if (patch.schemaJson !== undefined) {
@@ -48,7 +48,7 @@ export class FormService {
             row.schemaVersion += 1;
         }
         if (patch.name !== undefined) row.name = patch.name;
-        if (patch.enabled !== undefined) row.enabled = patch.enabled ? 1 : 0;
+        if (patch.enabled !== undefined) row.enabled = Boolean(patch.enabled);
         const saved = await this.schemaRepo.save(row);
         return ResultData.ok(saved);
     }
@@ -75,7 +75,7 @@ export class FormService {
     // 未启用与不存在同样返回 null:公开接口不区分"没有"和"停用",不暴露存在性
 
     async findEnabledBySlug(slug: string): Promise<FormSchemaEntity | null> {
-        const row = await this.schemaRepo.findOne({ where: { slug, enabled: 1 } });
+        const row = await this.schemaRepo.findOne({ where: { slug, enabled: true } });
         return row ?? null;
     }
 

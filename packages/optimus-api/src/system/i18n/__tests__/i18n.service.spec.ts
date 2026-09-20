@@ -17,6 +17,21 @@ const mkRepo = (rows: any[] = []) => ({
 
 const svc = (repo: any) => new I18nService(repo as any);
 
+/**
+ * listEntries 无关键词分支走 createQueryBuilder 链式调用,mkRepo 的
+ * createQueryBuilder 本身没配置返回值,这里补一个支持
+ * where/orderBy/skip/take/getManyAndCount 链式调用的假 qb。
+ */
+const mkChainableQb = (list: any[], total: number) => {
+    const qb: any = {};
+    qb.where = jest.fn().mockReturnValue(qb);
+    qb.orderBy = jest.fn().mockReturnValue(qb);
+    qb.skip = jest.fn().mockReturnValue(qb);
+    qb.take = jest.fn().mockReturnValue(qb);
+    qb.getManyAndCount = jest.fn().mockResolvedValue([list, total]);
+    return qb;
+};
+
 describe("I18nService", () => {
     describe("publicRead", () => {
         const rows = [
@@ -49,6 +64,94 @@ describe("I18nService", () => {
         });
     });
 
+});
+
+describe("listEntries", () => {
+    describe("无关键词:走 createQueryBuilder 的 DB 层分页", () => {
+        it("链式调用 where/orderBy/skip/take,返回 list/total/page/pageSize", async () => {
+            const dbList = [{ key: "a", translations: { "zh-CN": "甲" } }];
+            const repo = mkRepo();
+            const qb = mkChainableQb(dbList, 1);
+            repo.createQueryBuilder.mockReturnValue(qb);
+
+            const out = await svc(repo).listEntries("portal", 2, 10);
+
+            expect(repo.createQueryBuilder).toHaveBeenCalledWith("e");
+            expect(qb.where).toHaveBeenCalledWith("e.namespace = :namespace", { namespace: "portal" });
+            expect(qb.orderBy).toHaveBeenCalledWith("e.key", "ASC");
+            // page=2, pageSize=10 → skip 10
+            expect(qb.skip).toHaveBeenCalledWith(10);
+            expect(qb.take).toHaveBeenCalledWith(10);
+            expect(out).toEqual({ list: dbList, total: 1, page: 2, pageSize: 10 });
+        });
+
+        it("默认 page/pageSize 生效(page=1, pageSize=50 → skip 0)", async () => {
+            const repo = mkRepo();
+            const qb = mkChainableQb([], 0);
+            repo.createQueryBuilder.mockReturnValue(qb);
+
+            await svc(repo).listEntries("portal");
+
+            expect(qb.skip).toHaveBeenCalledWith(0);
+            expect(qb.take).toHaveBeenCalledWith(50);
+        });
+    });
+
+    describe("有关键词:应用层过滤 + 排序 + 分页", () => {
+        const rows = [
+            { key: "greeting", translations: { "zh-CN": "你好", "en-US": "Hello" } },
+            { key: "farewell", translations: { "zh-CN": "再见", "en-US": "Bye" } },
+            { key: "notice", translations: { "zh-CN": "通知", "en-US": "Notice board" } },
+        ];
+
+        it("关键词命中 key(不区分大小写)", async () => {
+            const out = await svc(mkRepo(rows)).listEntries("portal", 1, 50, "GREET");
+            expect(out.list).toEqual([rows[0]]);
+            expect(out.total).toBe(1);
+        });
+
+        it("关键词命中 translations 里某个 locale 的译文值(不区分大小写)", async () => {
+            const out = await svc(mkRepo(rows)).listEntries("portal", 1, 50, "hello");
+            expect(out.list).toEqual([rows[0]]);
+            expect(out.total).toBe(1);
+        });
+
+        it("关键词完全不匹配任何记录:返回空列表,total 为 0", async () => {
+            const out = await svc(mkRepo(rows)).listEntries("portal", 1, 50, "不存在的词xyz");
+            expect(out.list).toEqual([]);
+            expect(out.total).toBe(0);
+        });
+
+        it("多条记录匹配时按 key 升序排列", async () => {
+            // 三条都命中 "e"(farewell/greeting 的 key 含 e,notice 译文 "Notice" 也含 e)
+            const out = await svc(mkRepo(rows)).listEntries("portal", 1, 50, "e");
+            expect(out.list.map((r: any) => r.key)).toEqual(["farewell", "greeting", "notice"]);
+            expect(out.total).toBe(3);
+        });
+
+        it("分页:超过一页时按 page/pageSize 切片,total 是过滤后的全部匹配数", async () => {
+            // 6 条记录 key 全部含 "item",按字母序排列后验证分页切片
+            const manyRows = Array.from({ length: 6 }, (_, i) => ({
+                key: `item-${i}`,
+                translations: { "zh-CN": `条目${i}` },
+            }));
+            const svcInst = svc(mkRepo(manyRows));
+
+            const page1 = await svcInst.listEntries("portal", 1, 2, "item");
+            expect(page1.list.map((r: any) => r.key)).toEqual(["item-0", "item-1"]);
+            expect(page1.total).toBe(6);
+            expect(page1.page).toBe(1);
+            expect(page1.pageSize).toBe(2);
+
+            const page2 = await svcInst.listEntries("portal", 2, 2, "item");
+            expect(page2.list.map((r: any) => r.key)).toEqual(["item-2", "item-3"]);
+            expect(page2.total).toBe(6);
+
+            const page3 = await svcInst.listEntries("portal", 3, 2, "item");
+            expect(page3.list.map((r: any) => r.key)).toEqual(["item-4", "item-5"]);
+            expect(page3.total).toBe(6);
+        });
+    });
 });
 
 describe("agent 工具端点的业务逻辑", () => {

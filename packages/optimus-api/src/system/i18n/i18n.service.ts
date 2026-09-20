@@ -27,19 +27,40 @@ export class I18nService {
     }
 
     async listEntries(namespace: string, page = 1, pageSize = 50, keyword?: string) {
-        const qb = this.repo.createQueryBuilder("e").where("e.namespace = :namespace", { namespace });
-        if (keyword?.trim()) {
-            // key 和译文都搜——找一条文案时通常只记得中文原文
-            qb.andWhere("(e.key LIKE :kw OR JSON_SEARCH(e.translations, 'one', :kwRaw) IS NOT NULL)", {
-                kw: `%${keyword.trim()}%`,
-                kwRaw: `%${keyword.trim()}%`,
-            });
+        const kw = keyword?.trim();
+        if (!kw) {
+            // 无关键词：维持原有 DB 层分页，性能不受影响
+            const [list, total] = await this.repo
+                .createQueryBuilder("e")
+                .where("e.namespace = :namespace", { namespace })
+                .orderBy("e.key", "ASC")
+                .skip((page - 1) * pageSize)
+                .take(pageSize)
+                .getManyAndCount();
+            return { list, total, page, pageSize };
         }
-        const [list, total] = await qb
-            .orderBy("e.key", "ASC")
-            .skip((page - 1) * pageSize)
-            .take(pageSize)
-            .getManyAndCount();
+
+        // 有关键词：translations 现在是 simple-json（纯文本列，反序列化后才是对象），
+        // 判断"任意一个 locale 的译文是否包含关键词"是应用层才能做的事，DB 层做不到
+        // （除非再引入原生 JSON 函数，但那正是这次迁移要摆脱的 MySQL 专属依赖）。
+        // 因此改为：按 namespace 全量拉取该命名空间下的记录，应用层过滤 + 排序 + 分页。
+        // 权衡：查询方式从"DB 层分页"变成"应用层全量拉取+过滤+分页"，数据量大时会变慢，
+        // 但 i18n 表的数据量级（单平台多语言词条）不会大到应用层过滤不可接受
+        // （参见 docs/INFRASTRUCTURE_ABSTRACTION.md §12.7）。
+        const rows = await this.repo.find({ where: { namespace } });
+        const lowerKw = kw.toLowerCase();
+        const filtered = rows.filter((row) => {
+            if (row.key.toLowerCase().includes(lowerKw)) return true;
+            const translations = row.translations;
+            if (!translations) return false;
+            return Object.values(translations).some(
+                (text) => typeof text === "string" && text.toLowerCase().includes(lowerKw),
+            );
+        });
+        filtered.sort((a, b) => a.key.localeCompare(b.key));
+        const total = filtered.length;
+        const start = (page - 1) * pageSize;
+        const list = filtered.slice(start, start + pageSize);
         return { list, total, page, pageSize };
     }
 

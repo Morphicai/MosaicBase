@@ -41,7 +41,7 @@ export class FormController {
     @Put(":id")
     update(
         @Param("id") id: string,
-        @Body() body: { name?: string; schemaJson?: unknown; enabled?: number },
+        @Body() body: { name?: string; schemaJson?: unknown; enabled?: boolean },
     ): Promise<ResultData> {
         return this.formService.update(id, body);
     }
