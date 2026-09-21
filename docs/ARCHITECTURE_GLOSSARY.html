@@ -21,7 +21,7 @@
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">平台基础设施层</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">单向被业务服务依赖，自己不感知任何具体业务方是谁，变更节奏应远低于业务服务。判据是<b>依赖方向</b>（谁依赖谁）和<b>影响半径</b>（它出问题会波及所有依赖它的服务），不是"是否独立部署"或"是否看起来像AI/像业务"。现有成员：Gateway、Service-Ops、Auth-service、Dictionary、Agent-service。<b>contributor-deploy 不在此列</b>，它是自成体系的独立模块，不依赖这一层，也不是这一层的成员（见下）。</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">单向被业务服务依赖，自己不感知任何具体业务方是谁，变更节奏应远低于业务服务。判据是<b>依赖方向</b>（谁依赖谁）和<b>影响半径</b>（它出问题会波及所有依赖它的服务），不是"是否独立部署"或"是否看起来像AI/像业务"。现有成员：Gateway、Service-Ops、contributor-deploy、Auth-service、Dictionary、Agent-service。<b>contributor-deploy 也在此列</b>：它本质是服务于业务（实现具体业务逻辑的人依赖它部署代码），自己不感知具体是哪个业务，跟 Auth-service 是同一种关系——但它<b>自成体系</b>，不复用这一层其他模块的具体实现（自己的门禁、自己的账号体系），"归属这一层"是分层判据层面的结论，不代表实现上要跟 Gateway/Auth-service 共享代码或基础设施。</td>
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">业务微服务层 / biz</td>
@@ -47,20 +47,23 @@
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">我们自己的部署</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">平台自己团队开发维护的服务（optimus-core/order-service/partner-service等）的部署方式，用现在的方式（Zeabur/docker-compose），走正常 git 工作流，能直接改平台核心源码。范围之外，不需要新设计。</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">内置服务（optimus-core/order-service/partner-service/marketing-service等）<b>现在的过渡部署方式</b>，用现在的方式（Zeabur/docker-compose），走正常 git 工作流。等 contributor-deploy 建成后，这些内置服务原则上也可以迁移过去，不需要永久保留两条路径。</td>
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">contributor-deploy</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">专门给外包/第三方开发者用的<b>自成体系</b>模块：自己的门禁判定 + 自己的部署执行方式，不依赖平台基础设施层的任何模块，也不要求跟"我们自己的部署"共用同一套执行引擎——两边各自维护自己的部署实现即可，没有强制统一的必要。不叫 infra，是为了避免跟"平台整体基础设施"混在一起。跟"我们自己的部署"是两条完全独立、信任边界不同的路径。</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">归属<b>平台基础设施层</b>（服务于业务、自己不感知具体业务，判据同 Auth-service），但<b>自成体系</b>：自己的门禁判定 + 自己的部署执行方式 + <b>自己独立的账号/权限体系</b>（不并入 Auth-service），不复用基础设施层其他模块的具体实现，也不要求跟"我们自己的部署"共用同一套执行方式。不叫 infra，是为了避免跟"平台整体基础设施"混在一起。实现选型可以直接用 GitLab（自部署或托管）当底层载体，复用它现成的仓库权限/CI变量机制。管理界面通过 embed 接入 optimus-ui。</td>
       </tr>
       <tr>
-        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">外包方 / 第三方</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">信任边界的主体，指人或团队本身。<b>与 agent-service 无关</b>——agent-service 是服务于平台内部业务方的基础业务模块，不是外包/第三方接入平台的通道，contributor-deploy 也不依赖 agent-service。</td>
-      </tr>
-      <tr>
-        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">"外包 Agent 自动化"（范围澄清）</td>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">"我们自己的部署" vs "contributor-deploy"（判据澄清）</td>
         <td style="padding:6px 10px; border:1px solid #ddd; background:#fff3e0;">
-          指"外包方按标准文档消费平台能力，用 Agent 自动实现业务逻辑并部署"这个<b>最终目标</b>，<b>当前完全空白，不代表现在要立即支持</b>，具体怎么做尚无设计。<b>不涉及 agent-service</b>——不要把这个未来目标和 agent-service（平台内部业务方使用的通用能力）混为一谈，两者是不相关的概念，之前的讨论一度把它们错误关联过，已纠正。
+          区分"谁走哪条路径"的判据<b>不是</b>"我们自己人 vs 外包"这种雇佣关系，<b>是</b>"碰的是什么"：D1（我们自己的部署）是<b>维护平台核心/基础设施本身</b>的人走的路（内置服务目前也暂时走这条路，属过渡）；contributor-deploy 是<b>实现具体业务逻辑</b>的人走的路，不分内部员工还是外包，两者在这条路径上没有区别。同一个人可以两种身份都有，不冲突——内部员工既可能改平台核心（走D1），也可能只是写一个业务微服务（走contributor-deploy）。<br/>
+          <b>D1/D2 编号已不再使用</b>：contributor-deploy 现在归属基础设施层，不再是跟"我们自己的部署"并列的独立 Deploy 层成员，"D2"这个编号在文档里已废弃，改用 L5。
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">"代码管理 + Agent 自动化实现业务逻辑"（范围澄清）</td>
+        <td style="padding:6px 10px; border:1px solid #ddd; background:#fff3e0;">
+          指"业务逻辑实现者按标准文档消费平台能力，用 Agent 自动实现业务逻辑并部署"这个<b>最终目标</b>，<b>当前完全空白，不代表现在要立即支持</b>，具体怎么做尚无设计。<b>不涉及 agent-service</b>——不要把这个未来目标和 agent-service（平台内部业务方使用的通用能力）混为一谈，两者是不相关的概念，之前的讨论一度把它们错误关联过，已纠正。
         </td>
       </tr>
     </table>
