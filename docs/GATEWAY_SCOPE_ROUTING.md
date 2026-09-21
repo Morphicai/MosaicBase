@@ -1,5 +1,9 @@
 # Gateway Scope Routing 接入说明
 
+> 本文档是面向"接入这套 Gateway 的开发者"的 How-to 接入手册。架构总览与权威架构定义
+> 见 `ARCHITECTURE.md` §3-6（Gateway 路由契约 / 认证与权限边界 / 服务间调用），两者
+> 描述同一套 scope/plane/target 模型，如有出入以 `ARCHITECTURE.md` 为准。
+
 ## 一句话
 
 子应用只负责写自己的 Controller 路由；平台给应用分配一个 `scope`。用户看到的路径由

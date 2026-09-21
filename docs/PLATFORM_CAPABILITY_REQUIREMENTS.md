@@ -10,6 +10,13 @@
 外部竞品和架构参考见 [`COMPETITOR_REFERENCE_RESEARCH.md`](./COMPETITOR_REFERENCE_RESEARCH.md)。
 本文只保留经过筛选后的平台需求，不把任何单一竞品当作实现事实源。
 
+与 [`INFRASTRUCTURE_ABSTRACTION.md`](./INFRASTRUCTURE_ABSTRACTION.md) 的分工：本文定义
+"要不要做、目标是什么"（需求基线）；那份文档定义"现在做到哪、具体怎么做"（现状盘点 +
+已拍板的 Spec 路线图，含进度追踪）。两者范围有重叠（都涉及 Auth/Storage/Database/Cache
+等 L1 能力），但视角不同，请对照阅读，避免只看一份产生认知落差（例如 Cache 能力已在
+`INFRASTRUCTURE_ABSTRACTION.md` 的 Spec 1 完成，但本文第 12 节的优先级排序未必会同步
+体现，请以 `INFRASTRUCTURE_ABSTRACTION.md` 的进度表为准）。
+
 ## 1. 产品目标
 
 Optimus CMS 的核心产品不是内置多少业务模块，而是提供一套可控、可扩展、可验证的平台能力，
