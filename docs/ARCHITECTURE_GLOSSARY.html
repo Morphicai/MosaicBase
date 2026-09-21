@@ -21,7 +21,7 @@
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">平台基础设施层</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">单向被业务服务依赖，自己不感知任何具体业务方是谁，变更节奏应远低于业务服务。判据是<b>依赖方向</b>（谁依赖谁）和<b>影响半径</b>（它出问题会波及所有依赖它的服务），不是"是否独立部署"或"是否看起来像AI/像业务"。现有成员：Gateway、Service-Ops、部署执行引擎、Auth-service、Dictionary、Agent-service。</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">单向被业务服务依赖，自己不感知任何具体业务方是谁，变更节奏应远低于业务服务。判据是<b>依赖方向</b>（谁依赖谁）和<b>影响半径</b>（它出问题会波及所有依赖它的服务），不是"是否独立部署"或"是否看起来像AI/像业务"。现有成员：Gateway、Service-Ops、Auth-service、Dictionary、Agent-service。<b>contributor-deploy 不在此列</b>，它是自成体系的独立模块，不依赖这一层，也不是这一层的成员（见下）。</td>
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">业务微服务层 / biz</td>
@@ -51,27 +51,16 @@
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">contributor-deploy</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">专门给外包/第三方开发者用的<b>信任边界与门禁</b>模块。只负责"谁能触发部署、谁能碰哪些资源"这层判定，<b>本身不执行部署动作</b>。不叫 infra，是为了避免跟"平台整体基础设施"混在一起。跟"我们自己的部署"是两条完全独立、信任边界不同的路径。</td>
-      </tr>
-      <tr>
-        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">部署执行引擎</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">真正执行"代码到能运行"这个动作的模块，归属<b>平台基础设施层</b>，是 Service-Ops 同一条生命周期链路的更早一步。谁能触发它由 contributor-deploy 判定，它自己只管执行。<b>当前状态：只确定了归属层，实现尚未开始</b>，现状里完全不存在这个组件，是纯理想架构占位概念。</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">专门给外包/第三方开发者用的<b>自成体系</b>模块：自己的门禁判定 + 自己的部署执行方式，不依赖平台基础设施层的任何模块，也不要求跟"我们自己的部署"共用同一套执行引擎——两边各自维护自己的部署实现即可，没有强制统一的必要。不叫 infra，是为了避免跟"平台整体基础设施"混在一起。跟"我们自己的部署"是两条完全独立、信任边界不同的路径。</td>
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">外包方 / 第三方</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">信任边界的主体，指人或团队本身（不是操作接口）。同一个外包方可以用"人操作界面/CLI"或"用 Agent 调用工具"两种方式接入，信任身份挂在外包方身上，不挂在操作方式上。</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">信任边界的主体，指人或团队本身。<b>与 agent-service 无关</b>——agent-service 是服务于平台内部业务方的基础业务模块，不是外包/第三方接入平台的通道，contributor-deploy 也不依赖 agent-service。</td>
       </tr>
       <tr>
-        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">Agent 外包（用法澄清）</td>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">"外包 Agent 自动化"（范围澄清）</td>
         <td style="padding:6px 10px; border:1px solid #ddd; background:#fff3e0;">
-          <b>不是</b>一个独立于"人员外包"的新第三方类型。<b>是</b>外包方/第三方用 Agent 接口（而不是人工操作界面）触达平台能力的一种接入方式。判据：Agent 只是接口形态，不是身份主体。<br/>
-          机制上复用 <b>agent-service</b>（把 API 聚合成 Agent 工具的通用机制）：contributor-deploy 把"触发部署/查询状态/申请资源"注册成标准工具，外包方的 Agent 通过 agent-service 消费，权限透传发起人（该外包方）token。
-        </td>
-      </tr>
-      <tr>
-        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">"AI 外包" / "AI 开发新服务"（范围澄清）</td>
-        <td style="padding:6px 10px; border:1px solid #ddd; background:#fff3e0;">
-          指"外包方按标准文档消费平台能力，用 Agent 自动实现业务逻辑并部署"这个<b>最终目标</b>，<b>当前完全空白，不代表现在要立即支持</b>。现在做的统一门禁入口 / agent-service 工具化等设计，是为了将来能撑起这个目标，不是说这个能力现在就要交付。依赖两个未完成组件（部署执行引擎、agent-service 生产部署），目前无法验证可行性，只是设计方向。
+          指"外包方按标准文档消费平台能力，用 Agent 自动实现业务逻辑并部署"这个<b>最终目标</b>，<b>当前完全空白，不代表现在要立即支持</b>，具体怎么做尚无设计。<b>不涉及 agent-service</b>——不要把这个未来目标和 agent-service（平台内部业务方使用的通用能力）混为一谈，两者是不相关的概念，之前的讨论一度把它们错误关联过，已纠正。
         </td>
       </tr>
     </table>
@@ -126,7 +115,7 @@
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">Agent-service</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">通用 Agent 能力层，<b>不是</b>"业务后台 Agent 化"。自己不含任何业务逻辑，只提供"把业务方自己的 API 聚合成 Agent 工具"的通用机制。归属平台基础设施层，不进运维"业务服务部署清单"（该不该编排上生产是基础设施层建设进度问题）。</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">基础业务模块之一，<b>服务于平台内部业务方</b>（如 order-service），不是"业务后台 Agent 化"，<b>也不是外包/第三方的接入通道</b>——跟 contributor-deploy 管理的外包场景无关，两者不搭边。自己不含任何业务逻辑，只提供"把业务方自己的 API 聚合成 Agent 工具"的通用机制。归属平台基础设施层，不进运维"业务服务部署清单"（该不该编排上生产是基础设施层建设进度问题）。</td>
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">Dictionary</td>

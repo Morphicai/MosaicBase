@@ -10,7 +10,7 @@
 
   <div style="font-size: 13px; color: #888; margin-bottom: 16px; border-left: 3px solid #2e7d32; padding-left: 10px;">
     这份图是<b>运维视角</b>的理想架构：关注"要部署哪些服务、每个服务怎么配置、怎么让外部访问到它"——是一份决策清单，不是调用关系图（后端视角）也不是UI组装图（前端视角）。三张图共享同一份分层判据，只是站在不同岗位角度回答不同问题。
-    <br/><b>范围说明</b>：以下①②③三节讨论的都是<b>我们自己团队开发维护的业务/平台服务</b>（optimus-core/order-service/marketing-service等），不是外包交付的服务。外包服务的部署由专门的 <code>contributor-deploy</code> 模块管理（见后端视角文档），信任边界和这里完全不同，不能混在同一份清单里判断"要不要上生产"。平台基础设施层模块（Gateway/Service-Ops/部署执行引擎/Auth-service/Dictionary/Agent-service）的建设进度不属于这份"业务服务部署清单"，见后端视角文档。
+    <br/><b>范围说明</b>：以下①②③三节讨论的都是<b>我们自己团队开发维护的业务/平台服务</b>（optimus-core/order-service/marketing-service等），不是外包交付的服务。外包服务的部署由专门的 <code>contributor-deploy</code> 模块管理（见后端视角文档），它是自成体系的独立模块，信任边界和执行方式都跟这里完全不同，不能混在同一份清单里判断"要不要上生产"。平台基础设施层模块（Gateway/Service-Ops/Auth-service/Dictionary/Agent-service）的建设进度不属于这份"业务服务部署清单"，见后端视角文档。
   </div>
 
   <!-- 问题一：部署哪些服务 -->
@@ -101,7 +101,7 @@
   <div style="border: 2px solid #333; border-radius: 6px; padding: 16px 20px; background: #fff;">
     <div style="font-weight: 700; font-size: 15px; margin-bottom: 8px;">④ 外包/第三方交付的服务　<span style="font-weight:400; font-size:12px; color:#888;">运维视角下走一条完全独立的线，不进①的清单表</span></div>
     <div style="font-size:12px; color:#555; line-height:1.7;">
-      这类服务不由平台运维直接决定"要不要上生产"，而是通过 <code>contributor-deploy</code> 这个专门模块做门禁——外包方在受限的协议边界内提交/触发部署请求，<code>contributor-deploy</code> 判断"允许不允许"，真正的部署执行动作由平台基础设施层的<b>部署执行引擎</b>完成（跟①②③节里我们自己团队的服务用的是同一套执行引擎，只是触发权限不同）。运维只需要在 <code>contributor-deploy</code> 里做审批/监督，不直接接触外包的源码和部署凭据。
+      这类服务不由平台运维直接决定"要不要上生产"，而是通过 <code>contributor-deploy</code> 这个专门模块管理——外包方在受限的协议边界内提交/触发部署请求，contributor-deploy 自己完成门禁判定和部署执行，<b>不依赖①②③节我们自己团队服务用的任何基础设施</b>，是完全自成体系的一条独立路径。运维只需要在 <code>contributor-deploy</code> 里做审批/监督，不直接接触外包的源码和部署凭据。
       <br/><span style="color:#a35a00;">这条线目前完全空白（调研阶段，见后端视角文档），是理想架构里待建设的部分，不是现状缺口。</span>
     </div>
   </div>
