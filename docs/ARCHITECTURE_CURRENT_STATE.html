@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>当前架构分层图（现状记录，不是期望）</title>
+</head>
+<body>
+
+<div style="font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif; max-width: 960px; margin: 20px auto; padding: 24px; background: #fafafa;">
+
+  <div style="font-size: 13px; color: #888; margin-bottom: 16px; border-left: 3px solid #cc7a00; padding-left: 10px;">
+    这份图记录的是仓库代码里已验证的现状，不代表期望的架构。橙色/虚线标出的地方是发现的偏差点或已确认的调整方向，只记录不擅自改代码。随着架构讨论推进会持续更新。
+  </div>
+
+  <!-- Deploy -->
+  <div style="border: 2px solid #333; border-radius: 6px; padding: 16px 20px; margin-bottom: 4px; background: #fff;">
+    <div style="font-weight: 700; font-size: 15px; margin-bottom: 6px;">Deploy</div>
+    <div style="font-size: 13px; color: #444; line-height: 1.7;">
+      根 Dockerfile（optimus-core：一次构建，三个独立 node 进程）　·　order/partner/marketing/agent/zone-activity 各自独立 Dockerfile　·　docker-compose.prod.yml（生产编排）　·　GitHub Actions：sdk-usage.yml / perm-codes.yml
+    </div>
+  </div>
+
+  <div style="text-align:center; font-size:20px; color:#999;">↓</div>
+
+  <!-- 两个入口 -->
+  <div style="display:flex; gap: 12px; margin-bottom: 4px;">
+    <div style="flex:1; border: 2px solid #333; border-radius: 6px; padding: 14px 16px; background: #fff;">
+      <div style="font-weight:700; font-size:14px;">管理后台入口　:8080</div>
+      <div style="font-size:12px; color:#555; margin-top:6px; line-height:1.6;">
+        浏览器 → <b>Caddy</b>（独立容器）<br/>
+        <code>/api/*</code> <code>/admin/*</code> → optimus-api:8084<br/>
+        其余静态资源 → optimus-ui:8082
+      </div>
+    </div>
+    <div style="flex:1; border: 2px solid #333; border-radius: 6px; padding: 14px 16px; background: #fff;">
+      <div style="font-weight:700; font-size:14px;">C 端入口　:8086　<span style="font-size:11px; color:#888; font-weight:400;">唯一对外暴露端口</span></div>
+      <div style="font-size:12px; color:#555; margin-top:6px; line-height:1.6;">
+        浏览器 → <b>optimus-next</b>（独立进程，不经过 Caddy）<br/>
+        proxy.ts：zone 页面按 pathPrefix 整页转发<br/>
+        api/[...path]：/api/* 透传 cookie 代理<br/>
+        <span style="color:#a35a00;">两条路径都只转发到 optimus-api:8084，自身不含任何业务服务地址</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="text-align:center; font-size:20px; color:#999;">↓　↓</div>
+
+  <!-- optimus-core 容器：三个独立进程，程度不同的“独立” -->
+  <div style="border: 2px solid #333; border-radius: 6px; padding: 16px 20px; margin-bottom: 4px; background: #fff;">
+    <div style="font-weight: 700; font-size: 15px; margin-bottom: 6px;">
+      optimus-core　<span style="font-weight:400; font-size:12px; color:#888;">一个镜像/一次构建/一个容器生命周期，内部 entrypoint 并行拉起三个独立 node 进程</span>
+    </div>
+    <div style="display:flex; gap:12px; margin-top:8px;">
+      <div style="flex:1; border:1px solid #4a90d9; border-radius:4px; padding:10px 12px; background:#eef5fc;">
+        <div style="font-weight:600; font-size:13px;">optimus-api :8084</div>
+        <div style="font-size:12px; color:#555; margin-top:4px; line-height:1.6;">
+          NestJS，真正的业务逻辑与 Gateway 落点<br/>
+          Auth / Gateway / Service-Ops 三块底座都在这个进程内
+        </div>
+      </div>
+      <div style="flex:1; border:1px solid #999; border-radius:4px; padding:10px 12px; background:#f3f3f3;">
+        <div style="font-weight:600; font-size:13px;">optimus-ui :8082</div>
+        <div style="font-size:12px; color:#555; margin-top:4px; line-height:1.6;">
+          <code>serve</code> 托管的纯静态资源，没有独立 Dockerfile，没有后端逻辑<br/>
+          <b style="color:#a35a00;">本质是 optimus-api 的消费方</b>：常规请求走 <code>/api/*</code>（不经 Gateway 转发）；<br/>
+          承载 embed iframe 基座，点开子应用管理页时才让 iframe 走 <code>/admin/{scope}/*</code> 经 Gateway
+        </div>
+      </div>
+      <div style="flex:1; border:1px solid #4a90d9; border-radius:4px; padding:10px 12px; background:#eef5fc;">
+        <div style="font-weight:600; font-size:13px;">optimus-next :8086</div>
+        <div style="font-size:12px; color:#555; margin-top:4px; line-height:1.6;">
+          Next.js server，C 端唯一入口<br/>
+          自身不含目标服务地址表，全部转发给 optimus-api Gateway 二次解析
+        </div>
+      </div>
+    </div>
+    <div style="font-size:11px; color:#999; margin-top:8px;">
+      ⚠️ 这三者不是同一等级的"独立部署单元"：optimus-api/optimus-next 有独立业务逻辑；optimus-ui 只是静态站点，和 order-service 这类真正独立的微服务（独立镜像/独立数据库/独立服务身份）不在同一量级，画图时不应把它跟 order-service 并列成"微服务之一"。
+    </div>
+  </div>
+
+  <div style="text-align:center; font-size:20px; color:#999;">↓　（Gateway 转发目标）</div>
+
+  <!-- Shell -->
+  <div style="border: 2px solid #333; border-radius: 6px; padding: 16px 20px; margin-bottom: 4px; background: #fff;">
+    <div style="font-weight: 700; font-size: 15px; margin-bottom: 6px;">Shell（optimus-api 进程内部三块底座）</div>
+    <div style="display: flex; gap: 12px; margin-top: 8px;">
+      <div style="flex:1; border:1px solid #ccc; border-radius:4px; padding:10px 12px; background:#fcfcfc;">
+        <div style="font-weight:600; font-size:13px;">Auth</div>
+        <div style="font-size:12px; color:#555; margin-top:4px; line-height:1.6;">admin JWT<br/>client JWT<br/>service token<br/><span style="color:#888;">统一收敛于 UnifiedAuthGuard</span></div>
+      </div>
+      <div style="flex:1; border:1px solid #ccc; border-radius:4px; padding:10px 12px; background:#fcfcfc;">
+        <div style="font-weight:600; font-size:13px;">Gateway</div>
+        <div style="font-size:12px; color:#555; margin-top:4px; line-height:1.6;">scope + plane 路由解析<br/>page/publicApi/admin/internal<br/><span style="color:#888;">HMAC 签名转发，唯一持有目标服务地址表</span></div>
+      </div>
+      <div style="flex:1; border:1px solid #ccc; border-radius:4px; padding:10px 12px; background:#fcfcfc;">
+        <div style="font-weight:600; font-size:13px;">Service-Ops</div>
+        <div style="font-size:12px; color:#555; margin-top:4px; line-height:1.6;">服务注册（事实源）<br/>manifest 拉取（60s）<br/>健康探测 / install</div>
+      </div>
+    </div>
+  </div>
+
+  <div style="text-align:center; font-size:20px; color:#999;">↓</div>
+
+  <!-- L2 业务服务：独立镜像/独立容器/独立数据库/独立服务身份 -->
+  <div style="border: 2px solid #333; border-radius: 6px; padding: 16px 20px; margin-bottom: 4px; background: #fff;">
+    <div style="font-weight: 700; font-size: 15px; margin-bottom: 4px;">Auth,docs　⟷　Order, Marketing　⟷　other</div>
+    <div style="font-size: 11px; color: #999; margin-bottom: 8px;">各自独立 Dockerfile、独立数据库连接、独立服务身份密钥，在 compose 里是可独立发布的 service</div>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+      <div style="border:1px solid #4a90d9; border-radius:4px; padding:8px 14px; background:#eef5fc; font-size:13px;">order-service</div>
+      <div style="border:1px solid #4a90d9; border-radius:4px; padding:8px 14px; background:#eef5fc; font-size:13px;">partner-service</div>
+      <div style="border:2px dashed #999; border-radius:4px; padding:8px 14px; background:#f0f0f0; font-size:13px; color:#777;">marketing-service　暂不接入（先落地一两个即可）</div>
+      <div style="border:2px dashed #cc7a00; border-radius:4px; padding:8px 14px; background:#fff3e0; font-size:13px; color:#a35a00;">demo-activity　计划清理，改用一个更全面的 demo 服务替代</div>
+      <div style="border:2px dashed #cc7a00; border-radius:4px; padding:8px 14px; background:#fff3e0; font-size:13px; color:#a35a00;">zone-activity　技术验证 demo（entryType=zone），种子 pathPrefix=null 导致 optimus-next 实际匹配不上；未编排进 prod compose</div>
+      <div style="border:2px dashed #cc7a00; border-radius:4px; padding:8px 14px; background:#fff3e0; font-size:13px; color:#a35a00;">agent-service　真实功能已验收（i18n等模块在用），但同样未编排进 prod compose，生产环境未启动</div>
+    </div>
+    <div style="font-size:11px; color:#999; margin-top:8px;">
+      ⚠️ zone-activity 与 agent-service 都是"开发环境可运行/已验证"，但"生产部署链路未打通"——不是同一种问题：zone-activity 是 Multi-Zones 能力的技术验证 demo（非 NestJS，Next.js），agent-service 是有真实业务逻辑且已被 i18n 等模块消费的功能（非 NestJS，Express），只是卡在 docker-compose 编排缺口上。
+    </div>
+  </div>
+
+  <div style="text-align:center; font-size:20px; color:#999;">↓</div>
+
+  <!-- biz -->
+  <div style="border: 2px dashed #999; border-radius: 6px; padding: 16px 20px; background: #f5f5f5;">
+    <div style="font-weight: 700; font-size: 15px; margin-bottom: 4px; color:#666;">biz　⚠️ 不存在</div>
+    <div style="font-size: 13px; color: #888;">
+      仅 <code>op_biz_*</code> 表名前缀、<code>/biz/*</code> 路径命名习惯，代码里没有对应的独立架构层
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

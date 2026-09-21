@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>理想架构模型 · 后端视角（期望，非现状）</title>
+</head>
+<body>
+
+<div style="font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif; max-width: 960px; margin: 20px auto; padding: 24px; background: #fafafa;">
+
+  <div style="font-size: 13px; color: #888; margin-bottom: 16px; border-left: 3px solid #2e7d32; padding-left: 10px;">
+    这份图是<b>后端视角</b>的理想架构：进程边界 / 网络调用方向 / 部署单元 / 服务协议。关注"谁调用谁、谁依赖谁"。前端视角（UI 如何组装呈现各服务）另见 <code>ARCHITECTURE_TARGET_STATE_FRONTEND.html</code>，两者是同一份分层判据（基础设施层 vs 业务层）在不同维度上的展开，不是互相矛盾的两套架构。现状见 <code>ARCHITECTURE_CURRENT_STATE.html</code>。绿色实线 = 已确认的设计方向；灰色虚线 = 仍在调研/待定；淡灰底色 = 明确后置。
+  </div>
+
+  <!-- Deploy：两条完全独立的部署路径，信任边界不同，不能混在一起 -->
+  <div style="display:flex; gap:12px; margin-bottom: 4px;">
+    <div style="flex:1; border: 2px solid #999; border-radius: 6px; padding: 16px 20px; background: #f8f8f8;">
+      <div style="font-weight: 700; font-size: 15px; margin-bottom: 6px; color:#555;">我们自己的部署</div>
+      <div style="font-size:12px; color:#777; line-height:1.7;">
+        optimus-core / order-service / partner-service 等平台自己团队开发维护的服务。用现在的方式（Zeabur/docker-compose），走正常 git 工作流，能直接改平台源码。
+        <br/><span style="color:#999;">范围之外，不需要新设计，这部分怎么改进由平台团队自己决定。</span>
+      </div>
+    </div>
+    <div style="flex:1; border: 2px solid #333; border-radius: 6px; padding: 16px 20px; background: #fff;">
+      <div style="font-weight: 700; font-size: 15px; margin-bottom: 6px;">contributor-deploy　<span style="font-weight:400; font-size:12px; color:#888;">专门给外包/第三方开发者用的信任边界与门禁</span></div>
+      <div style="font-size:11px; color:#a35a00; margin-bottom:8px;">
+        与"我们自己的部署"的区别是<b>信任边界</b>：外包/第三方开发者只能在协议边界内工作，不能碰平台核心源码，也不该跟平台团队共用同一套部署入口——这是设这个独立模块、给它专门起名的原因，不能叫 infra（太笼统，容易跟"平台整体基础设施"混在一起）
+      </div>
+      <div style="font-size:11px; color:#999; margin-bottom:8px;">
+        真正的"微服务部署执行引擎"已挪到平台基础设施层（跟 Service-Ops 相邻，见下）——这里只负责"谁能触发部署、谁能碰哪些资源"这层门禁/权限判定，判据同样是依赖方向：contributor-deploy 本身不执行部署动作，只决定"允许不允许调用执行引擎"，跟 Service-Ops 判断"这个服务能不能被注册"是同一类角色。
+      </div>
+      <div style="font-size:11px; color:#a35a00; margin-bottom:8px;">
+        权限颗粒度调研结论（判据来自这一层，不是执行引擎那一层）：Coolify / Dokploy 部署执行能力可用，但权限颗粒度都不如已有的 @optimus/permission 三段式——社区均有"权限太粗"的真实反馈，Dokploy 的细粒度角色是付费功能，且有真实安全漏洞记录（GHSA-7r6p-v9gw-pwc8、GHSA-qf9j-c9p4-r4xp）。OpenShip 的"AI agent 触发部署"模式值得关注，但同样不解决权限边界问题。Backstage 权限模型理论上够细，但要自己写策略代码，上手成本高。这也是为什么 contributor-deploy 要单独做门禁判定，不能直接套现成部署平台的权限模型。
+      </div>
+      <div style="display:flex; gap:10px;">
+        <div style="flex:1; border:2px dashed #999; border-radius:4px; padding:10px 12px; background:#f5f5f5;">
+          <div style="font-weight:600; font-size:13px; color:#777;">npm 私有包能力　<span style="font-size:11px; font-weight:400;">已明确后置</span></div>
+          <div style="font-size:12px; color:#888; margin-top:4px; line-height:1.6;">
+            共享代码不出网；远期支撑模块化扩展<br/>优先看开源方案，不自建
+          </div>
+        </div>
+        <div style="flex:1; border:2px dashed #999; border-radius:4px; padding:10px 12px; background:#f5f5f5;">
+          <div style="font-weight:600; font-size:13px; color:#777;">代码管理 + 外包 Agent 自动化</div>
+          <div style="font-size:12px; color:#888; margin-top:4px; line-height:1.6;">
+            管理外包贡献　·　按标准文档消费的 Agent 自动实现业务逻辑并部署<br/>
+            <span style="color:#a35a00;">最终目标，当前空白。OpenShip 的"AI agent 触发部署"模式值得关注，但它不解决权限边界问题</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="text-align:center; font-size:20px; color:#999;">↓</div>
+
+  <!-- 两个入口：保持不变 -->
+  <div style="display:flex; gap: 12px; margin-bottom: 4px;">
+    <div style="flex:1; border: 2px solid #2e7d32; border-radius: 6px; padding: 14px 16px; background: #eef7ee;">
+      <div style="font-weight:700; font-size:14px;">管理后台入口</div>
+      <div style="font-size:12px; color:#555; margin-top:6px; line-height:1.6;">
+        浏览器 → Caddy → optimus-ui（静态外壳）+ Gateway<br/>
+        <span style="color:#888;">与现状一致，不调整</span>
+      </div>
+    </div>
+    <div style="flex:1; border: 2px solid #2e7d32; border-radius: 6px; padding: 14px 16px; background: #eef7ee;">
+      <div style="font-weight:700; font-size:14px;">C 端入口</div>
+      <div style="font-size:12px; color:#555; margin-top:6px; line-height:1.6;">
+        浏览器 → optimus-next（C端网关外壳）<br/>
+        <span style="color:#888;">与现状一致：不含业务逻辑，只转发给 Gateway</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="text-align:center; font-size:20px; color:#999;">↓</div>
+
+  <!-- optimus-ui：后端视角只关心它不是独立业务单元 -->
+  <div style="border: 2px solid #2e7d32; border-radius: 6px; padding: 14px 16px; margin-bottom: 4px; background: #eef7ee;">
+    <div style="font-weight:700; font-size:14px;">optimus-ui / optimus-next　<span style="font-weight:400; font-size:12px; color:#2e7d32;">后端视角下：都不是业务微服务，不持有业务数据/业务规则，只是外壳</span></div>
+    <div style="font-size:12px; color:#555; margin-top:6px; line-height:1.6;">
+      两者如何把各业务服务的前端页面组装呈现，属于前端视角要回答的问题，见 <code>ARCHITECTURE_TARGET_STATE_FRONTEND.html</code>
+    </div>
+  </div>
+
+  <div style="text-align:center; font-size:20px; color:#999;">↓</div>
+
+  <!-- 平台基础设施层：Gateway/Service-Ops/Auth 同层，单向被业务服务依赖 -->
+  <div style="border: 2px solid #2e7d32; border-radius: 6px; padding: 16px 20px; margin-bottom: 4px; background: #eef7ee;">
+    <div style="font-weight: 700; font-size: 15px; margin-bottom: 6px;">
+      平台基础设施层　<span style="font-weight:400; font-size:12px; color:#2e7d32;">技术上/抽象上都不与业务服务平级——单向被依赖，自己不感知任何具体业务，变更节奏应远低于业务服务</span>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 8px;">
+      <div style="border:1px solid #2e7d32; border-radius:4px; padding:10px 12px; background:#fff;">
+        <div style="font-weight:600; font-size:13px;">Gateway</div>
+        <div style="font-size:12px; color:#555; margin-top:4px; line-height:1.6;">scope+plane 路由解析<br/>签名转发，唯一持有目标地址表</div>
+      </div>
+      <div style="border:1px solid #2e7d32; border-radius:4px; padding:10px 12px; background:#fff;">
+        <div style="font-weight:600; font-size:13px;">Service-Ops</div>
+        <div style="font-size:12px; color:#555; margin-top:4px; line-height:1.6;">服务注册 / manifest 拉取<br/>健康探测 / install 编排</div>
+      </div>
+      <div style="border:1px solid #2e7d32; border-radius:4px; padding:10px 12px; background:#fff;">
+        <div style="font-weight:600; font-size:13px;">部署执行引擎　<span style="font-size:11px; font-weight:400; color:#888;">Service-Ops 同一条链路的延伸</span></div>
+        <div style="font-size:12px; color:#555; margin-top:4px; line-height:1.6;">
+          服务从"代码"到"能运行"这一步，比 Service-Ops 管的运行时生命周期更早<br/>
+          Service-Ops 管"服务能不能被注册/运行时健不健康"，这里管"服务怎么从代码构建出来并跑起来"<br/>
+          <span style="color:#999;">谁能触发它、谁能碰哪些资源，由 contributor-deploy 做门禁判定（见上），这里只是执行本身</span>
+        </div>
+      </div>
+      <div style="border:1px solid #2e7d32; border-radius:4px; padding:10px 12px; background:#fff;">
+        <div style="font-weight:600; font-size:13px;">Auth-service　<span style="font-size:11px; font-weight:400; color:#888;">拆成两块，可扩展性不同</span></div>
+        <div style="font-size:12px; color:#555; margin-top:4px; line-height:1.6;">
+          <b>管理员 Auth</b>：平台内置固定实现，不可插拔<br/>
+          <b style="color:#a35a00;">C端用户 Auth</b>：协议可插拔，谁按契约实现都能接管——理由是C端天然可能要接企业自己的用户库/SSO，管理员账号没这个需求<br/>
+          <span style="color:#999;">当前：暂不扩展；后续通过 SSO 方式扩展（未设计具体替换协议，先占位）</span><br/>
+          <span style="color:#999; font-size:11px;">前端呈现方式（登录页UI）见 ARCHITECTURE_TARGET_STATE_FRONTEND.html</span>
+        </div>
+      </div>
+      <div style="border:1px solid #2e7d32; border-radius:4px; padding:10px 12px; background:#fff;">
+        <div style="font-weight:600; font-size:13px;">Dictionary　<span style="font-size:11px; font-weight:400; color:#888;">配置中心性质</span></div>
+        <div style="font-size:12px; color:#555; margin-top:4px; line-height:1.6;">
+          集合+键值项的通用弱schema存储，无外键、无领域规则<br/>
+          任何服务都能拿它当存储通道（配置/文案/用户私有数据）<br/>
+          <span style="color:#999;">今天还没有业务微服务真的依赖它，但性质上适合被依赖</span>
+        </div>
+      </div>
+      <div style="border:1px solid #2e7d32; border-radius:4px; padding:10px 12px; background:#fff;">
+        <div style="font-weight:600; font-size:13px;">Agent-service　<span style="font-size:11px; font-weight:400; color:#888;">通用Agent能力层，非"业务后台Agent化"</span></div>
+        <div style="font-size:12px; color:#555; margin-top:4px; line-height:1.6;">
+          自己不含任何业务逻辑，只提供"把业务方自己的API聚合成Agent工具"的通用机制<br/>
+          依赖方向是业务方主动声明工具（toolsPath登记到服务目录）供其消费，不是反向改造业务<br/>
+          权限完全透传发起人token，Agent以调用者身份行动，不是独立身份操作业务系统<br/>
+          <span style="color:#999;">已验收的真实功能（i18n等模块在用），只差生产部署编排（见运维视角文档）</span>
+        </div>
+      </div>
+    </div>
+    <div style="font-size:11px; color:#a35a00; margin-top:8px;">
+      ⚠️ 修正：Auth 不与 Order/Marketing 平级。判据是依赖方向——Order/Marketing 依赖 Auth 验证身份，Auth 不应反向依赖任何具体业务服务；影响半径也不对等，Auth 出问题是全平台级故障，单个业务服务出问题只影响自己。<b>部署上可以独立成进程（安全边界隔离、密钥独立管理），但架构分层上仍是下层</b>，不因为"物理上独立部署"就等同于"业务平级"。<br/>
+      Dictionary 归入这一层理由相同：无独立领域规则，纯存取通道，判据不是"现在有没有业务服务依赖它"，是"它的性质决定了它适合被任何服务依赖"。<br/>
+      Agent-service 同理：判据不是"它是AI/看起来很业务"，是依赖方向——业务方依赖它获得通用能力，它不依赖任何具体业务，这跟 Auth/Dictionary 是同一种关系。之前曾把它当"运维清单里的一个待部署服务"讨论，遗漏了它在架构分层上的定位。
+    </div>
+  </div>
+
+  <div style="text-align:center; font-size:20px; color:#999;">↓　（业务服务单向依赖基础设施层，彼此之间平级可直接调用）</div>
+
+  <!-- L2 业务服务：真正平级、彼此可直接调用的只有这一层 -->
+  <div style="border: 2px solid #333; border-radius: 6px; padding: 16px 20px; margin-bottom: 4px; background: #fff;">
+    <div style="font-weight: 700; font-size: 15px; margin-bottom: 4px;">业务微服务层（biz 的具体落地）　<span style="font-weight:400; font-size:12px; color:#888;">biz 不是额外的一层，就是这些自定义微服务本身</span></div>
+    <div style="font-size: 11px; color: #999; margin-bottom: 8px;">彼此平级、允许相互直接调用（不必都经 Gateway 中转），各自独立部署/独立数据库/独立服务身份</div>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+      <div style="border:1px solid #4a90d9; border-radius:4px; padding:8px 14px; background:#eef5fc; font-size:13px;">order-service</div>
+      <div style="border:1px solid #4a90d9; border-radius:4px; padding:8px 14px; background:#eef5fc; font-size:13px;">partner-service</div>
+      <div style="border:1px solid #4a90d9; border-radius:4px; padding:8px 14px; background:#eef5fc; font-size:13px;">marketing-service</div>
+      <div style="border:1px solid #4a90d9; border-radius:4px; padding:8px 14px; background:#eef5fc; font-size:13px;">Article-service　内容发布领域：状态机+版本+定时发布，规则密度不输order</div>
+      <div style="border:1px solid #4a90d9; border-radius:4px; padding:8px 14px; background:#eef5fc; font-size:13px;">Form-service　动态表单构建+提交收集，与 Article-service 同属内容管理领域，归业务层</div>
+      <div style="border:1px dashed #bbb; border-radius:4px; padding:8px 14px; background:#f5f5f5; font-size:13px; color:#888;">...更多按需新增的自定义微服务</div>
+    </div>
+    <div style="font-size:11px; color:#a35a00; margin-top:8px;">
+      ⚠️ "Content-service"作为一个整体概念不成立，但不是说三者不能同属业务层：article/dictionary/form 不共享权限模型（各自独立命名空间 platform:content / platform:dictionary / platform:form）、不共享数据访问模式（强schema关系表 / 弱schema键值对 / schema+提交数据两表），代码互不引用，是三个独立部署单元，不该打包成一个服务。但 Article-service 和 Form-service 都有独立业务规则（状态机/版本 vs 版本升级+限流+校验），性质上同属"内容管理"业务领域，归业务层平级——只有 Dictionary（纯存取通道，无领域规则）不一样，归基础设施层（见上）。
+    </div>
+    <div style="display:flex; gap: 6px; margin-top: 10px; align-items:center; flex-wrap: wrap;">
+      <span style="font-size:11px; color:#999;">服务间调用示意（平级互调，图上不逐一列全）：</span>
+      <span style="font-size:12px; border:1px solid #ddd; border-radius:3px; padding:2px 8px; background:#fafafa;">order-service ⟷ marketing-service</span>
+      <span style="font-size:12px; border:1px solid #ddd; border-radius:3px; padding:2px 8px; background:#fafafa;">partner-service ⟷ order-service</span>
+      <span style="font-size:12px; border:1px solid #ddd; border-radius:3px; padding:2px 8px; background:#fafafa;">marketing-service ⟷ Article-service（如营销活动引用文章内容）</span>
+      <span style="font-size:12px; border:1px solid #ddd; border-radius:3px; padding:2px 8px; background:#fafafa;">marketing-service ⟷ Form-service（如活动报名表单）</span>
+      <span style="font-size:12px; border:1px solid #ddd; border-radius:3px; padding:2px 8px; background:#fafafa;">Article-service ⟷ Form-service（如落地页内嵌表单）</span>
+    </div>
+    <div style="display:flex; gap: 6px; margin-top: 6px; align-items:center; flex-wrap: wrap;">
+      <span style="font-size:11px; color:#999;">单向依赖基础设施层（不是平级互调）：</span>
+      <span style="font-size:12px; border:1px solid #2e7d32; border-radius:3px; padding:2px 8px; background:#eef7ee; color:#2e7d32;">order-service → Auth-service（验证身份）</span>
+    </div>
+  </div>
+
+  <div style="text-align:center; font-size:20px; color:#999;">↓</div>
+
+  <!-- 新服务标准流程 -->
+  <div style="border: 2px solid #2e7d32; border-radius: 6px; padding: 16px 20px; background: #eef7ee;">
+    <div style="font-weight: 700; font-size: 15px; margin-bottom: 8px;">新服务从"开发可用"到"生产可用"的标准流程　<span style="font-weight:400; font-size:12px; color:#a35a00;">现状缺口：agent-service（基础设施层）卡在这一步——真实功能已验收，只差④；zone-activity 是技术验证demo暂不需要；marketing-service 是主动决策暂不上——后两者不算"缺口"，是决策，详见运维视角文档</span></div>
+    <div style="display:flex; gap: 8px; align-items:center; flex-wrap: wrap; font-size:12px;">
+      <span style="border:1px solid #2e7d32; border-radius:3px; padding:6px 10px; background:#fff;">① 骨架接入协议<br/>manifest+install+健康检查</span>
+      <span style="color:#999;">→</span>
+      <span style="border:1px solid #2e7d32; border-radius:3px; padding:6px 10px; background:#fff;">② 服务目录注册<br/>scope+gatewayTargets</span>
+      <span style="color:#999;">→</span>
+      <span style="border:1px solid #2e7d32; border-radius:3px; padding:6px 10px; background:#fff;">③ 独立 Dockerfile</span>
+      <span style="color:#999;">→</span>
+      <span style="border:2px solid #cc7a00; border-radius:3px; padding:6px 10px; background:#fff3e0; color:#a35a00;">④ 接入部署编排（平台基础设施层的部署执行引擎）　这一步现状经常缺失</span>
+      <span style="color:#999;">→</span>
+      <span style="border:1px solid #2e7d32; border-radius:3px; padding:6px 10px; background:#fff;">⑤ 生产真正启动</span>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>
