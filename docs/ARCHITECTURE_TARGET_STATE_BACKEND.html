@@ -61,7 +61,7 @@
       </div>
       <div style="border:1px solid #2e7d32; border-radius:4px; padding:10px 12px; background:#fff;">
         <div style="font-weight:600; font-size:13px;">Auth-service　<span style="font-size:11px; font-weight:400; color:#888;">[L2]</span></div>
-        <div style="font-size:12px; color:#555; margin-top:4px;">管理员 Auth（内置固定）+ C端用户 Auth（可插拔，目标架构）+ 接入/暴露 SSO（目标架构）</div>
+        <div style="font-size:12px; color:#555; margin-top:4px;">管理员 Auth（内置固定 + 接入/暴露 SSO，目标架构）+ C端用户 Auth（协议可插拔，目标架构）</div>
       </div>
       <div style="border:1px solid #2e7d32; border-radius:4px; padding:10px 12px; background:#fff;">
         <div style="font-weight:600; font-size:13px;">Dictionary　<span style="font-size:11px; font-weight:400; color:#888;">[L3]</span></div>
@@ -157,10 +157,12 @@
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">L2</td>
         <td style="padding:6px 10px; border:1px solid #ddd;">
-          管理员 Auth <b>验证身份的核心逻辑内置固定实现，不可插拔</b>——这个结论不变，不受下面两个新能力影响。C端用户 Auth 协议可插拔——这是<b>目标架构，不是现有设计</b>，当前并未真正可插拔，也暂不扩展，后续通过 SSO 方式扩展（未设计具体协议，先占位）。理由是C端天然可能要接企业自己的用户库/SSO，管理员账号没这个需求。前端呈现方式见 <code>ARCHITECTURE_TARGET_STATE_FRONTEND.html</code>。<br/>
-          <b>接入 SSO（目标架构）</b>：管理员登录页除了内置账号密码，可以加"用飞书/企业系统登录"这类选项——消费别人的身份，验证逻辑核心仍是我们自己的，只是多一个登录入口，不等于"管理员 Auth 可插拔"（后者指整套验证逻辑被别人的实现替换掉，这个没有发生）。<br/>
+          管理员 Auth <b>验证身份的核心逻辑内置固定实现，不可插拔</b>——这个结论是稳定的，已反复确认，不因为下面的"接入/暴露 SSO"而改变，也不打算做成"验证逻辑可替换"这种更激进的可插拔（管理员账号是平台最高权限入口，一旦验证逻辑可被外部实现替换，风险跟 C端用户 Auth 完全不对等：管理员权限出问题是全平台沦陷，这也是当初"只扩展C端不动管理员核心逻辑"的原始理由）。<br/>
+          <b>接入/暴露 SSO 只针对管理员 Auth，跟 C端用户 Auth 无关</b>——C端用户 Auth 是它自己的"协议可插拔"逻辑（谁按契约实现都能接管整套验证），跟这里说的"管理员 Auth 多一个登录入口/被别人当身份源消费"是两件不同的事，不要混在一起理解。<br/>
+          <b>接入 SSO（目标架构）</b>：管理员登录页除了内置账号密码，可以加"用飞书/企业系统登录"这类选项——消费别人的身份，验证逻辑核心仍是我们自己的，只是多一个登录入口，不等于"管理员 Auth 可插拔"（后者指整套验证逻辑被别人的实现替换掉，这个没有发生，也不打算做）。<br/>
           <b>暴露 SSO（目标架构）</b>：把平台自己的管理员账号体系暴露成 IdP，让 GitLab 等外部系统可以"用我们的账号登录它们"——发行身份给别人，跟"接入"方向相反。<b>跟 contributor-deploy 管理 GitLab 账号权限是两件不同的事</b>：暴露 SSO 解决的是"登录身份来源"（用哪个账号登录 GitLab），contributor-deploy（见 L5）解决的是"部署权限门禁"（这个账号能碰哪些部署资源），不要混在一起讲——一个人可以用暴露的 SSO 身份登录 GitLab，但能不能触发部署仍然由 contributor-deploy 自己的门禁判定说了算。<br/>
-          两者都当前空白，只是目标架构占位，具体协议未设计。<br/>
+          接入/暴露 SSO 都当前空白，只是目标架构占位，具体协议未设计。<br/>
+          C端用户 Auth 协议可插拔——这是<b>目标架构，不是现有设计</b>，当前并未真正可插拔，也暂不扩展，后续通过 SSO 方式扩展（未设计具体协议，先占位）。理由是C端天然可能要接企业自己的用户库/SSO，管理员账号没这个需求。前端呈现方式见 <code>ARCHITECTURE_TARGET_STATE_FRONTEND.html</code>。<br/>
           判据同 L1：Auth 不与业务服务平级，Order/Marketing 依赖 Auth 验证身份，Auth 不反向依赖任何具体业务服务，影响半径不对等（Auth 出问题是全平台故障）。部署上可以独立成进程，但架构分层上仍是下层，不因为"物理独立部署"就等同于"业务平级"。
         </td>
       </tr>
