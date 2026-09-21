@@ -62,30 +62,21 @@ pnpm --filter @optimus/partner-service dev   # 单起某个子服务
 `optimus-next`；动到合伙人业务才需要 `partner-service`。注意 `pnpm dev`（不带 `:all`）
 是**串行**跑各包的 dev，前一个不退出后面就起不来，日常用 `dev:all`。
 
-### 启动要点（踩过的坑，换机必读）
+### 启动要点（踩过的坑，换机必读；历史背景见 `docs/history/HANDOFF_2026-08-31.md`）
 
-1. **包管理器必须用 package.json 锁定的 pnpm 版本**（`npx pnpm@<锁定版> install`）。
-   用不匹配的大版本装包会重写 lockfile 格式并搅乱整个 workspace 链接，api 会报几百个
-   `@nestjs/*` 找不到——那不是代码坏了，是包布局被换了。
-   > `packageManager` 与 `pnpm-lock.yaml` 曾长期矛盾（声明 8.15.1 但 lockfile 是
-   > `lockfileVersion 9.0`），后果是**按声明版本装依赖直接失败**、生产镜像根本构建不出来。
-   > 已于 2026-09-05 统一到 `pnpm@9.15.4`。**改这个字段时必须同步确认 lockfile 版本。**
-2. **改 lockfile 要在 Linux 容器里做，别在 macOS 上直接跑 `pnpm install`。**
-   宿主机解析会丢掉 `lightningcss-linux-*` 等可选依赖的 `libc` 平台字段（实测丢 45 处），
-   而镜像是 alpine(musl)，装错变体很难查。另外 pnpm 会读 `packageManager` 字段**自动降级
-   运行**——即使你显式 `npx pnpm@10`，实际跑的可能是 8.x；要用
-   `npm_config_manage_package_manager_versions=false` 关掉。
-   只加/改依赖时，优先手工在 lockfile 的 importers 段补引用再用 `--frozen-lockfile` 校验。
+1. **包管理器用 `pnpm@9.15.4`**（package.json 锁定版本，`npx pnpm@9.15.4 install`）。
+   版本不对会重写 lockfile 格式并搅乱 workspace 链接，症状是 api 报几百个
+   `@nestjs/*` 找不到——不是代码坏了，是包布局被换了。改这个字段时同步确认 lockfile 版本。
+2. **改 lockfile 要在 Linux 容器里做，别在 macOS 上直接跑 `pnpm install`**（宿主机解析会
+   丢可选依赖的 `libc` 平台字段，装错变体在 alpine 镜像里很难查）。只加/改依赖时，
+   优先手工在 lockfile 的 importers 段补引用再用 `--frozen-lockfile` 校验。
 3. **`packages/common` 要先构建**（`cd packages/common && pnpm build`），否则 api 启动报
    `Cannot find module '@optimus/common/dist/index.js'`。workspace 软链指向的是构建产物。
 4. **DATABASE_HOST 别用 localhost，直连容器地址**（OrbStack 下为
-   `morphixai-cms-db-1.orb.local`）。走宿主机端口转发时闲置连接会被转发层静默掐断，
-   十几分钟不动之后整池死连接，页面显示 "Database check timeout"。.env 不入库，
-   所以这条只能记在这里。
-5. **开发环境验证码是直通的**（`NODE_ENV=development` 下 `checkImgCaptcha` 直接放行），
-   登录时验证码随便输 4 位即可。别为了"固定验证码"去开 TEST_MODE——那个开关会把
-   `getCurrentEnvironment` 标成 e2e，初始化记录按环境名查不到，整个系统被守卫判成
-   "未初始化"，所有接口 403。
+   `morphixai-cms-db-1.orb.local`），否则闲置连接会被端口转发层静默掐断，页面显示
+   "Database check timeout"。
+5. **开发环境验证码是直通的**（`NODE_ENV=development` 下随便输4位即可）。别为了"固定
+   验证码"去开 TEST_MODE——那会把环境判成 e2e，导致系统被守卫判成"未初始化"，接口全 403。
 
 ## Dev Services (docker-compose.dev.yml)
 
@@ -148,12 +139,10 @@ pnpm dev           # Next.js dev on :8086
 - **API**: axios + `apiFactory` 工厂模式 (`src/shared/utils/axios.js`)
 - **权限**: 菜单/路由按 `routes.js` 的 `requires` 判（`canAny` → `@optimus/permission`，
   与后端同一份匹配实现）；按钮级用 `<PermButton code="…">`（`shared/components/PermButton.jsx`，
-  内部走 `hasPerm`），已铺 21 个文件 / 54 颗写按钮。**加按钮别手写 `<Button disabled>`**：
-  `PermButton` 封了「无权限时不套 Popconfirm」这个坑，且 `check-perm-codes` 会校验码
-  存在、与页面资源对位、就地写字面量。
-  `generateCASLRules` 仍在算但没有消费方
-  > 数字会漂，别照抄。当场数：
-  > `grep -rl '<PermButton' packages/optimus-ui/src --include='*.jsx' | grep -v -E '\.test\.|\.bak\.|shared/components/PermButton\.jsx'`
+  内部走 `hasPerm`）。**加按钮别手写 `<Button disabled>`**：`PermButton` 封了「无权限时
+  不套 Popconfirm」这个坑，且 `check-perm-codes` 会校验码存在、与页面资源对位、就地写字面量。
+  `generateCASLRules` 仍在算但没有消费方。当前覆盖范围用命令查（数字会随代码变化，不要
+  记死数字）：`grep -rl '<PermButton' packages/optimus-ui/src --include='*.jsx' | grep -v -E '\.test\.|\.bak\.|shared/components/PermButton\.jsx'`
 - **子应用自带前端也要守这条**：`packages/partner-service/admin-app` 不是 pnpm
   workspace 成员（自带 npm 依赖），但一样**不许手写 `perms.includes(code)`**——
   持有 `ns:res:*` 时 `includes` 恒为 false，症状是除超管外全员 403。

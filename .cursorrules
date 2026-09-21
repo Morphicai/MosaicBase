@@ -1,139 +1,58 @@
 # Cursor AI Rules for Optimus CMS
 
-## Project Context
+> 本文件与 `CLAUDE.md` 同源，是 Cursor 专用的精简版入口。完整的架构、命令、
+> 踩坑记录、Key Files 索引以 `CLAUDE.md` 为准，出现冲突时以 `CLAUDE.md` 为权威。
 
-Optimus CMS is a full-stack content management system built with:
-- **Backend**: NestJS + TypeORM + MySQL
-- **Admin UI**: React + Ant Design
-- **Client UI**: Next.js + TypeScript
-- **Monorepo**: pnpm workspace
+## Project Overview
 
-## Task Management
+Optimus CMS (morphixai-cms) — MorphixAI 的全栈内容管理系统。pnpm monorepo，11 个包。
 
-**📋 Always check TASKS.md before starting work**
+架构上已从单体演进为**单机规模的微服务模式**：optimus-api 是主服务（承载平台基础
+能力），业务域按团队归属逐步拆为独立服务（partner-service 是第一个），通过服务目录
+统一登记、embed iframe 挂载管理页、introspect 换取身份、C 端 API 代理按前缀分流。
+分层边界与后续拆分计划见 `ROADMAP.md`；终局架构见 `ARCHITECTURE.md`。
 
-- Read `TASKS.md` to understand current priorities and ongoing work
-- Update `TASKS.md` when:
-  - Starting a new task (move to "进行中")
-  - Completing a task (move to "已完成")  
-  - Discovering new tasks (add to "接下来需要做")
-- Keep TASKS.md lean - remove completed items older than 1 month
-- Reference specific sections in responses when relevant
+- Backend: NestJS 8 + TypeORM 0.2 + MySQL 8（`packages/optimus-api`，端口见下）
+- Admin UI: React 18 + Ant Design 5 + Craco（`packages/optimus-ui`）
+- Client: Next.js 16 + React 19（`packages/optimus-next`）
+- 业务微服务: `packages/{partner,marketing,order}-service`，均为独立 NestJS 进程
+- 端口分配规则见 `docs/PORT_ALLOCATION.md`
+
+## 开工前必读
+
+**先看 `TASKS.md`**（迭代级进展记录，比本文件更新更勤）了解当前工作重点和待处理问题。
+遇到具体问题时按需查阅：
+
+- `ROADMAP.md` — 全局导航：阶段划分、完成判据、贯穿全程的不变量
+- `ARCHITECTURE.md` — 终局架构：三层职责、信任模型、部署拓扑
+- `docs/PERMISSION_MODEL.html` — 权限机制权威文档（三段式权限码，CASL 已废弃是死代码）
+- `openspec/changes/<name>/` — 每个变更的 proposal/design/specs/tasks 四件套
 
 ## Code Standards
 
-### General
-- Follow existing code style and patterns in the codebase
-- Write clear, self-documenting code with comments for complex logic
-- Prefer TypeScript over JavaScript for new code
-- Use meaningful variable and function names
-
-### React/Next.js
-- Use functional components with hooks
-- Prefer `const` over `let`, avoid `var`
-- Use TypeScript interfaces for props
-- Handle loading and error states
-- Avoid inline styles, use Tailwind CSS or CSS modules
-
-### NestJS
-- Follow NestJS best practices and module structure
-- Use DTOs for request/response validation
-- Implement proper error handling
-- Use dependency injection
-- Write unit tests for services
-
-### Database
-- Use TypeORM entities and repositories
-- Write migrations for schema changes
-- Never expose sensitive data in logs
-- Use proper indexes for performance
-
-### Security
-- Never commit sensitive information (passwords, API keys, tokens)
-- Always use environment variables for configuration
-- Validate and sanitize user input
-- Follow OWASP security guidelines
-
-## Documentation
-
-- Update README.md when adding new features or changing setup
-- Document complex algorithms and business logic
-- Keep inline comments up-to-date
-- Add JSDoc comments for public APIs
+- 遵循已有代码风格，不引入新模式；`DB_SYNCHRONIZE` 永远是 `false`，用 migration
+- API 响应统一格式：`{ code, data, msg }`
+- 权限判定收敛在 `@optimus/permission`（三段码 `namespace:resource:action`），
+  全局 `UnifiedAuthGuard` fail-closed 执行——接口没声明权限语义就 403
+- 按钮级权限用 `<PermButton code="…">`，不要手写 `<Button disabled>`
+- 数据库表名统一 `op_` 前缀：系统/平台能力用 `op_sys_*`，业务数据用 `op_biz_*`
+- 敏感信息必须走环境变量，不能硬编码；新增环境变量需更新 `.env.example`
+- 新拆一个共用平台数据库的一方服务，用 `@optimus/database-config` 的
+  `createDatabaseConfig()`，不允许手写 TypeORM 配置对象字面量
 
 ## Git Workflow
 
-- Write clear, descriptive commit messages
-- Keep commits focused and atomic
-- Reference issue numbers when applicable
-- Never commit to main directly (use feature branches)
+- 提交信息清晰、聚焦、原子化
+- 不要直接提交到 main，用 feature 分支
+- 涉及数据库变更用 migration，不开 `synchronize`
 
-## Project-Specific Rules
+## 任务追踪
 
-### Environment Variables
-- All secrets must be in `.env` files (never committed)
-- Use `.env.example` as template
-- Document new environment variables in README
-- Before open-sourcing: check `OPENSOURCE_PREPARATION.md`
-
-### API Development
-- RESTful endpoint naming conventions
-- Consistent response format: `{ code, data, msg }`
-- Handle 401 errors gracefully (see axios.js interceptor)
-- Use proper HTTP status codes
-
-### Frontend Development  
-- Check authentication before API calls
-- Handle 401 responses properly (see fixes in axios.js)
-- Use shared components from `@/components`
-- Optimize images and assets
-
-### Testing
-- Write tests for critical business logic
-- E2E tests for important user flows
-- Mock external services in tests
-- Maintain test coverage above 60%
-
-## Open Source Preparation
-
-When working on open-source related tasks:
-1. **Never** add real credentials or sensitive data
-2. Use placeholder values in examples (e.g., `example.com`, `your_key_here`)
-3. Check `OPENSOURCE_PREPARATION.md` for sensitive patterns to avoid
-4. Run security scans before committing
-
-## Current Focus Areas
-
-Check `TASKS.md` for current priorities. As of last update:
-- 🔒 Open source preparation and security
-- 🐛 Bug fixes (401 authentication, build errors)
-- 📚 Documentation improvements
-
-## Response Format
-
-When providing code solutions:
-1. Explain the approach briefly
-2. Show the code with proper formatting
-3. Highlight important changes
-4. Mention any side effects or dependencies
-5. Update TASKS.md if completing a tracked task
-
-## File References
-
-Important files to reference:
-- `TASKS.md` - Current tasks and priorities
-- `OPENSOURCE_PREPARATION.md` - Open source security checklist
-- `README.md` - Project overview and setup
-- `CONTRIBUTING.md` - Contribution guidelines (when created)
-
-## Maintenance Reminders
-
-- Review and update `TASKS.md` weekly
-- Clean up old log files monthly
-- Update dependencies quarterly
-- Security audit before each release
+- 开始新任务前先查 `TASKS.md` 的"待处理问题记录"和"待拍板"
+- 完成任务后更新 `TASKS.md`；发现新问题记录进"待处理问题记录"
+- `TASKS.md` 保持精简，历史流水定期归档到 `docs/history/`，不要在主文件堆积
+  已完成事项的详细复盘
 
 ---
 
-**Remember**: Always prioritize security, code quality, and user experience. When in doubt, ask for clarification rather than making assumptions.
-
+**遇到不确定的地方，优先去读 `CLAUDE.md` 和对应的 `docs/` 权威文档，而不是假设。**
