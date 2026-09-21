@@ -182,7 +182,7 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
     <span class="pill on">产品定位 · 已定稿</span>
     <span class="pill on">扩展契约 · 已定稿</span>
     <span class="pill on">事件边界 · 已定稿</span>
-    <span class="pill off">扩展机制 · 待建 9 项</span>
+    <span class="pill off">扩展机制 · 待建 8 项（原9项，manifest已完成，2026-09-16治理时更正，其余数字未逐项复核）</span>
   </div>
 
   <nav class="toc">
@@ -273,7 +273,7 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
       <div class="node hi"><b>服务目录</b><em>扩展注册的落点</em></div>
       <div class="node gap"><b>扩展注册 · manifest</b><em>待建</em></div>
       <div class="node gap"><b>事件总线</b><em>待建</em></div>
-      <div class="node hi"><b>admin 身份 / 角色 / CASL</b><em>已建成</em></div>
+      <div class="node hi"><b>admin 身份 / 角色 / 权限</b><em>已建成（三段码，CASL已废弃）</em></div>
       <div class="node gap"><b>C 端身份映射层</b><em>映射已有 · provider 待建</em></div>
       <div class="node gap"><b>存储接口 · 多 provider</b><em>接口已有 · 并存待建</em></div>
       <div class="node gap"><b>通知：触发 + 模板</b><em>真空</em></div>
@@ -437,7 +437,7 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
 <table>
 <thead><tr><th>能力</th><th>归属</th><th>理由</th></tr></thead>
 <tbody>
-<tr><td>admin 身份 / 角色 / 权限</td><td><b>内核</b> <span class="s s-now">已建成</span></td><td>装什么扩展都要有人登录后台</td></tr>
+<tr><td>admin 身份 / 角色 / 权限（三段码判定，CASL 已废弃）</td><td><b>内核</b> <span class="s s-now">已建成</span></td><td>装什么扩展都要有人登录后台</td></tr>
 <tr><td>C 端身份</td><td><b>映射层</b>进内核（薄）<br>各 auth 做 provider</td><td>身份源必然多样（Supabase / 社交 / 自有），映射逻辑统一</td></tr>
 <tr><td>存储</td><td><b>接口</b>进内核<br>各云做 provider</td><td>所有产品都要存文件，但存哪儿因成本 / 地域 / 合规而异</td></tr>
 <tr><td>通知</td><td><b>触发 + 模板</b>进内核<br>渠道做 provider</td><td>所有扩展都要发东西；发送通道是实现差异</td></tr>
@@ -473,9 +473,9 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
 <thead><tr><th>能力</th><th>状态</th><th>说明 / 证据</th></tr></thead>
 <tbody>
 <tr><td>服务目录</td><td><span class="s s-now">已建成</span></td><td><code>op_sys_service_registry</code>，驱动 L0 的全部动态行为</td></tr>
-<tr><td>扩展注册 · manifest</td><td><span class="s s-bug">待建</span></td><td>见 §6，本轮新浮现的必需品</td></tr>
+<tr><td>扩展注册 · manifest</td><td><span class="s s-now">已建成</span></td><td>manifest 协议 v1、拉取、解析、指纹、归属校验、落库、版本校验均已完成并真实验证（partner-service/marketing-service/order-service/demo-activity/zone-activity 均已声明），见 <code>docs/PERMISSION_MODEL.html</code> §15。本节 2026-09-07 快照已过期，最初写"待建"时该能力尚未落地</td></tr>
 <tr><td>事件总线</td><td><span class="s s-bug">待建</span></td><td>见 §8</td></tr>
-<tr><td>admin 身份 / 角色 / CASL</td><td><span class="s s-now">已建成</span></td><td><code>system/{user,role,perm,auth}</code></td></tr>
+<tr><td>admin 身份 / 角色 / 权限</td><td><span class="s s-now">已建成</span></td><td><code>system/{user,role,perm,auth}</code>；三段式权限码判定生效，<b>CASL 已废弃为死代码</b>（后端零调用点、前端零消费），不要再当成生效的判定机制，见 <code>docs/PERMISSION_MODEL.html</code> 明确不做一节</td></tr>
 <tr><td>service token · grants</td><td><span class="s s-now">已建成</span></td><td>HS256 短期 JWT，扩展持派生密钥</td></tr>
 <tr><td>C 端身份映射层</td><td><span class="s s-plan">半成品</span></td><td><code>findOrCreateByExternalAccount</code> 已写好，<b>缺 provider 验证层</b>，见 §10</td></tr>
 <tr><td>存储接口</td><td><span class="s s-plan">半成品</span></td><td>三 provider 已有，<b>但全局单实例</b>，见 §9</td></tr>
@@ -1097,8 +1097,8 @@ morphicai-api 的 Paddle 那套将来出现第二个消费方时，抽成 L2 扩
   <div class="lane">
     <div class="lab">机制缺口<i>产品不成立</i></div>
     <div class="bd">
-      <div class="node gap"><b>扩展 manifest</b><em>最关键</em></div>
-      <div class="node gap"><b>启动自注册</b><em>现在全手工</em></div>
+      <div class="node hi"><b>扩展 manifest</b><em>已建成，见§3</em></div>
+      <div class="node gap"><b>启动自注册</b><em>manifest已支持自动发现，仍有部分手工环节</em></div>
       <div class="node gap"><b>事件总线</b><em>没有它扩展生态起不来</em></div>
       <div class="node gap"><b>Caddy / compose 解耦</b><em>装扩展要改基座</em></div>
       <div class="node gap"><b>配置项注册</b></div>

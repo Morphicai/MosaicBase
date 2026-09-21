@@ -50,7 +50,7 @@ GET smoke，当前剩余工作是提交/CI 收口与后台登录后的人工交�
 |---|---|
 | 已归档变更 | 26 个（`openspec/changes/archive/`） |
 | 规格基线 | 36 个能力（`openspec/specs/`） |
-| 活跃变更 | 3 个（以 `openspec list` 为准） |
+| 活跃变更 | 5 个（以 `openspec list` 为准）：`extract-order-service`、`gateway-runtime-hardening`、`micro-frontend`、`platform-closed-loop`、`v0-closed-loop-milestone`——`platform-gateway-scope-routing` 已于 2026-09-13 归档，`decouple-frontend-backend` 是空目录残留（待清理，非活跃变更） |
 | 独立业务服务 | partner/marketing/order 三个进程均已独立运行；`extract-order-service` 仍有 4 项收口任务 |
 | 主线进度 | 阶段一 ✅ · 阶段二 ✅ · 阶段三 ✅ · 阶段四 Gateway 已实现待收口 · 阶段五 Mock 业务闭环 ✅ |
 | CI | 2 条检查（`sdk-usage` / `perm-codes`），PR #6 均已通过 |
@@ -68,7 +68,8 @@ GET smoke，当前剩余工作是提交/CI 收口与后台登录后的人工交�
 | `extract-order-service` | 17/21（4 项待完成） | 主线 · 阶段五 · 原代码切除完成，剩真实支付回调专项 |
 | `product-catalog-purchase-loop` | ✅ 已完成并归档 | 主线 · 商品目录→下单→Mock支付→履约闭环 |
 | `platform-closed-loop` | 21/22 | **收口欠账**，差真实 AI key 验收，见 §七 |
-| `platform-gateway-scope-routing` | 已实现，待提交收口 | 统一入口与 scope 路由；后续 hardening 已在当前工作树完成并待纳入变更记录 |
+| `gateway-runtime-hardening` | 见 `openspec show gateway-runtime-hardening` | Gateway 运行时边界收口（平台路由旁路、Internal Plane 认证等），`platform-gateway-scope-routing` 已归档后新开的收口变更 |
+| `v0-closed-loop-milestone` | 见 `openspec show v0-closed-loop-milestone` | 拉齐 order-service 与另两个内置微服务的自治程度，属于 v0.0 里程碑基线校正 |
 | `micro-frontend` | 16/19 | **有意挂起**，触发条件未到，见 §七 |
 
 > **原先的前置依赖已经解除**：manifest 的 9.1 / 9.2 已完成，后端汇总接口现在
@@ -501,6 +502,7 @@ openspec list --specs              # 3. 已交付能力的规格基线
 里面有几处是**故意留给实施者确认的**，不是遗漏（已知的两处：⑤ 的资料查询鉴权范围、
 ⑦ 的 ActivityService 字段覆盖）。
 
-**不要拿来理解现状的文件**：`Caddyfile` 和 `docker-entrypoint.sh` 是化石，
-自 2026-01-01 `init project` 后从未改动，只认识三个进程——它们是 ⑥ 要修的对象，
-不是现状的描述。
+**已过期提醒（保留删除线以防有人还在按旧说法理解现状）**：~~`Caddyfile` 和
+`docker-entrypoint.sh` 是化石，自 2026-01-01 `init project` 后从未改动，只认识
+三个进程~~——这个说法已于 2026-09-05（`platform-gateway-topology`）修复，两个
+文件当前已反映真实拓扑，可以作为现状参考，见 `ARCHITECTURE.md` §7。
