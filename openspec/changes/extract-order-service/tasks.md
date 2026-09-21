@@ -46,7 +46,7 @@
 - [~] 4.3 已新增 `scripts/verify-closed-loop.mjs`，真实多进程 smoke 已覆盖 health、
       manifest、embed 静态页、C 端 API 分流、旧 API 404、未认证边界与支付回调拒绝。
       带合成账号的下单→签名支付成功→管理查询状态闭环仍待最终验收环境执行。
-- [~] 4.4 浏览器验证管理端 embed 页操作正常
+- [x] 4.4 浏览器验证管理端 embed 页操作正常
       （2026-09-20：服务目录种子数据缺口已修复（见 TASKS.md），
       `/api/system/services/entries` 真实返回 order-service embed 入口验证
       通过；此机器仍无 Chrome 可用，真正的浏览器点击操作留待下次）
@@ -62,8 +62,14 @@
       200。验证过程中还发现并修复了一个连带的环境配置缺口：manifest 拉取
       因为 Gateway 签名校验失败一度报 401，根因是本机三个微服务都没有真实
       `.env`（`SERVICE_TOKEN_SECRET` 为 `undefined`），已用
-      `deriveServiceSecret` 派生正确密钥补齐。API 层面的验证已完整闭环；
-      仅剩纯 UI 层面的鼠标点击操作（这台机器无 Chrome 可用）留待下次）
+      `deriveServiceSecret` 派生正确密钥补齐）
+      （2026-09-21 完成：用 harness-fe 驱动真实 Chrome 浏览器，从零走完整
+      流程——填表单点击"开始初始化"→ 登录（账号密码+验证码）→ 用
+      `pageEvaluate` 读取左侧菜单真实渲染出的文案，确认"合伙人服务"/
+      "营销服务"/"订单管理"/"演示活动"四项全部出现，全程零手动登记 →
+      点击"订单管理"，路由正确跳转 `#/embed/order-service`，`<iframe>`
+      的 `src` 正确指向 Gateway 路由 `http://localhost:8084/admin/order/`，
+      控制台无任何 error 级别日志。浏览器点击验证补齐，本项完成）
 
 ## 5. 收尾：确认分流生效后删除 optimus-api 侧代码
 
