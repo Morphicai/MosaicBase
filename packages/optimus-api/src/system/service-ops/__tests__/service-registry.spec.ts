@@ -469,3 +469,128 @@ describe("ServiceRegistryService.list (治理视角扩展)", () => {
         expect(api.installError).toBeNull();
     });
 });
+
+/**
+ * 2026-09-21 修复:upsert() 对 entryType/embedUrl/menuTitle/menuIcon/
+ * permCode/permCodes 六个字段的省略处理,原先永远回退到硬编码默认值
+ * ("none"/null),与 scope/gatewayTargets/trustLevel/grants 四个字段"省略
+ * 回退到 existing"的语义不一致——一次只传部分字段的 PUT 会把 manifest
+ * 拉取协议已经生效的字段静默清空复位。这里钉住修复后的行为:省略即保留
+ * 原值,传了才覆盖,零字段差异地对齐另外四个字段。
+ */
+describe("ServiceRegistryService upsert() 部分字段更新不清空既有值", () => {
+    const matches = (row: any, where: any) =>
+        !where || Object.entries(where).every(([k, v]) => row[k] === v);
+    const mkRepo = (r: any[]) => ({
+        find: jest.fn().mockImplementation(async (opts?: any) => r.filter((row) => matches(row, opts?.where))),
+        findOne: jest.fn().mockImplementation(async ({ where }: any) => r.find((row) => matches(row, where)) ?? null),
+        save: jest.fn().mockImplementation(async (x: any) => x),
+        create: jest.fn().mockImplementation((x: any) => x),
+        remove: jest.fn(),
+    });
+    const mkEvents = () => ({ emit: jest.fn().mockResolvedValue({ id: 1 }) });
+    const svc = (repo: any) => new ServiceRegistryService(repo, mkEvents() as any);
+
+    const existingRow = {
+        key: "order-service",
+        sortOrder: 0,
+        name: "订单服务(order-service)",
+        baseUrl: "http://localhost:8091",
+        enabled: true,
+        entryType: "embed",
+        embedUrl: null,
+        menuTitle: "订单管理",
+        menuIcon: "ShoppingCartOutlined",
+        scope: "order",
+        permCode: "order-service:order:read",
+        permCodes: ["order-service:order:read", "order-service:product:read"],
+        gatewayTargets: { admin: { serviceKey: "order-service", basePath: "/admin" } },
+        gatewayConfigVersion: 1,
+        trustLevel: "first-party",
+        grants: ["cache:read"],
+        parentKey: null,
+    };
+
+    it("只传 name/baseUrl/scope/gatewayTargets,entryType/menuTitle/menuIcon/permCode/permCodes 原样保留", async () => {
+        const repo = mkRepo([{ ...existingRow }]);
+        await svc(repo).upsert("order-service", {
+            name: "订单服务(order-service)",
+            baseUrl: "http://localhost:8091",
+            scope: "order",
+            gatewayTargets: { admin: { serviceKey: "order-service", basePath: "/admin" } },
+        }, "admin");
+
+        expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({
+            entryType: "embed",
+            menuTitle: "订单管理",
+            menuIcon: "ShoppingCartOutlined",
+            permCode: "order-service:order:read",
+            permCodes: ["order-service:order:read", "order-service:product:read"],
+        }));
+    });
+
+    it("显式传 entryType:'none' 才会真的清空(不是省略等价于清空)", async () => {
+        const repo = mkRepo([{ ...existingRow }]);
+        await svc(repo).upsert("order-service", {
+            name: "订单服务(order-service)",
+            baseUrl: "http://localhost:8091",
+            entryType: "none",
+        }, "admin");
+
+        expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ entryType: "none" }));
+    });
+
+    it("显式传 menuTitle 为新值,只覆盖这一个字段,其它字段仍保留", async () => {
+        const repo = mkRepo([{ ...existingRow }]);
+        await svc(repo).upsert("order-service", {
+            name: "订单服务(order-service)",
+            baseUrl: "http://localhost:8091",
+            menuTitle: "订单中心",
+        }, "admin");
+
+        expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({
+            menuTitle: "订单中心",
+            entryType: "embed",
+            menuIcon: "ShoppingCartOutlined",
+            permCode: "order-service:order:read",
+        }));
+    });
+
+    it("只传 permCodes 不传 permCode,permCode 同步取 permCodes 首项(不回退到 existing.permCode)", async () => {
+        const repo = mkRepo([{ ...existingRow }]);
+        await svc(repo).upsert("order-service", {
+            name: "订单服务(order-service)",
+            baseUrl: "http://localhost:8091",
+            permCodes: ["order-service:product:write", "order-service:product:read"],
+        }, "admin");
+
+        expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({
+            permCode: "order-service:product:write",
+            permCodes: ["order-service:product:write", "order-service:product:read"],
+        }));
+    });
+
+    it("新建(existing 为空)时六个字段仍然是硬编码默认值,不受这次修复影响", async () => {
+        const repo = mkRepo([]);
+        await svc(repo).upsert("brand-new", { name: "New", baseUrl: "http://n:1" }, "admin");
+
+        expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({
+            entryType: "none",
+            embedUrl: null,
+            menuTitle: null,
+            menuIcon: null,
+            permCode: null,
+            permCodes: null,
+        }));
+    });
+
+    it("省略 entryType 更新一个已是 zone 的行,pathPrefix 冲突检查仍然生效", async () => {
+        const zoneRow = { key: "z1", sortOrder: 0, name: "Z1", baseUrl: "http://z1", entryType: "zone", pathPrefix: "/activity" };
+        const clashRow = { key: "z2", sortOrder: 0, name: "Z2", baseUrl: "http://z2", entryType: "zone", pathPrefix: "/other" };
+        const repo = mkRepo([{ ...zoneRow }, { ...clashRow }]);
+        // 省略 entryType,但现有行本来就是 zone,resolvedPathPrefix 取 existing 的 "/activity"
+        // 不会撞上 clashRow 的 "/other",应正常写入成功
+        await expect(svc(repo).upsert("z1", { name: "Z1", baseUrl: "http://z1" }, "admin")).resolves.toBeUndefined();
+        expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ entryType: "zone", pathPrefix: "/activity" }));
+    });
+});

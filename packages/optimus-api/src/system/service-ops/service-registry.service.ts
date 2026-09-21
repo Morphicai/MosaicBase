@@ -165,8 +165,24 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
      * 不能只在"发现不存在"时才有判断逻辑存在(Requirement 7.1, 7.2)。
      *
      * - 已存在:跳过,不覆盖 manifest 与 install 相关的观测字段
-     * - 不存在:插入最小记录,entryType 先落 "none",待首次 manifest 拉取后
-     *   经 REVIEW_FIELDS 裁决升级
+     * - 不存在:插入初始记录，`entryType`/`menuTitle`/`menuIcon`/`permCode`/
+     *   `permCodes`/`scope`/`gatewayTargets` 直接取 `builtinSubapps()` 声明的
+     *   初始值（不再是空占位）——**这些值必须与该服务自己 manifest 里的自
+     *   声明字段一致**（写代码时由内置服务与平台一起约定好，见
+     *   `builtin-subapps.config.ts` 头注释），所以不存在"平台裁决字段被
+     *   子应用自报值绕过"的风险：`scope`/`gatewayTargets` 本来就只能由这里
+     *   或管理员手填两条路径写入，manifest 协议从来不读它们；`entryType`
+     *   即使预填为 `"embed"`，首次 manifest 拉取时 `REVIEW_FIELDS` 的裁决
+     *   diff 也会发现"当前值"与"声明值"一致（因为两者本就抄自同一份来源），
+     *   不会产生待审批变更，不会绕过对**动态接入**（第三方/后续新增）服务
+     *   仍然生效的审批流程——那些服务不在 `builtinSubapps()` 里，依然从
+     *   `entryType:"none"` 起步。
+     *
+     *   这样修复了此前的一个真实缺口：内置服务在全新环境走完 setup 后，
+     *   `scope`/`gatewayTargets` 永远不会被自动填充（manifest 协议不填这两个
+     *   平台裁决字段），管理员必须手动登记一次才能让内置服务出现在
+     *   `/api/system/services/entries`（动态菜单）里——这与"内置"的语义
+     *   不符，详见 TASKS.md 2026-09-21 记录。
      *
      * `ServiceRegistryService`/`ServiceManifestService` 两个 provider 各自的
      * `OnApplicationBootstrap` 钩子被 Nest 用 `Promise.all()` 并发调用(不是
@@ -189,7 +205,13 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
                         name: cfg.key, // 占位,同 Discovery_Anchor,首次 manifest 拉取后覆盖
                         baseUrl: cfg.baseUrl,
                         enabled: true,
-                        entryType: "none",
+                        entryType: "embed",
+                        scope: cfg.scope,
+                        menuTitle: cfg.menuTitle,
+                        menuIcon: cfg.menuIcon,
+                        permCode: cfg.permCode,
+                        permCodes: cfg.permCodes,
+                        gatewayTargets: cfg.gatewayTargets,
                         trustLevel: "first-party",
                         grants: DEFAULT_GRANTS_BY_TRUST_LEVEL["first-party"],
                     }),
@@ -372,12 +394,20 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             throw new BadRequestException("apiPathPrefixes 已废弃，请使用 scope + Gateway Plane target");
         }
         this.validate(entry);
+        const existing = await this.repo.findOne({ where: { key } });
+        // entryType 省略时回退到 existing（见下方"六个字段"注释的完整说明）——
+        // zone 前缀冲突检查必须用这个解析后的值，不能只看 entry.entryType：
+        // 否则一次省略 entryType 的部分更新（现有行已经是 zone）会跳过这条
+        // 冲突检查，DB 唯一索引仍会兜底拒绝，但报错会变成不友好的约束异常
+        // 而不是这里明确的业务错误信息。
+        const resolvedEntryType = entry.entryType !== undefined ? entry.entryType : existing?.entryType ?? "none";
+        const resolvedPathPrefix = entry.pathPrefix !== undefined ? entry.pathPrefix : existing?.pathPrefix ?? null;
         // zone 前缀全域唯一:两个 zone 抢同一段路径,路由只会命中一个,另一个静默失效。
         // 应用层先查是为了报出占用者;DB 唯一索引兜底并发窗口
-        if (entry.entryType === "zone") {
-            const clash = await this.repo.findOne({ where: { pathPrefix: entry.pathPrefix! } });
+        if (resolvedEntryType === "zone" && resolvedPathPrefix) {
+            const clash = await this.repo.findOne({ where: { pathPrefix: resolvedPathPrefix } });
             if (clash && clash.key !== key) {
-                throw new BadRequestException(`pathPrefix ${entry.pathPrefix} 已被 ${clash.key} 占用`);
+                throw new BadRequestException(`pathPrefix ${resolvedPathPrefix} 已被 ${clash.key} 占用`);
             }
         }
         // 空串/纯空白按"顶层"处理。后台表单用空串表达"不归组",而 `?? null` 只挡
@@ -385,7 +415,6 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         // 却又指不到任何记录,查询和排障时都得多绕一圈
         const parentKey = entry.parentKey?.trim() || null;
         await this.assertGroupingValid(key, parentKey ?? undefined);
-        const existing = await this.repo.findOne({ where: { key } });
         const trustLevel = entry.trustLevel ?? existing?.trustLevel ?? DEFAULT_TRUST_LEVEL;
         const scope = entry.scope !== undefined ? entry.scope?.trim() || null : existing?.scope ?? null;
         if (scope) {
@@ -407,11 +436,29 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         const gatewayConfigRevision = gatewayConfigChanged
             ? gatewayConfigFingerprint(scope, gatewayTargets, gatewayConfigVersion)
             : existing?.gatewayConfigRevision ?? gatewayConfigFingerprint(scope, gatewayTargets, gatewayConfigVersion);
+        // embedUrl/menuTitle/menuIcon/permCode/permCodes 五个字段:省略时回退到
+        // existing（保留原值），与 scope/gatewayTargets/trustLevel/grants 四个
+        // 字段的语义保持一致（entryType 已在上方解析为 resolvedEntryType，
+        // 复用同一个值，不重复判断）——这是本次修复前的一个真实缺口：这六个
+        // 字段此前省略时永远回退到硬编码默认值（"none"/null），会把 manifest
+        // 拉取协议辛苦按 REVIEW_FIELDS 流程审批过的字段静默清空复位。当前唯一
+        // 消费方 optimus-ui 的编辑表单每次都发送完整对象，不会触发这个问题，
+        // 但任何脚本化/未来的第二个前端调用都会踩到，属于 API 本身的健壮性
+        // 缺陷，不是只在特定调用方下才存在的问题（见 TASKS.md 2026-09-21 记录）。
+        const entryType = resolvedEntryType;
         const permCodes = entry.permCodes !== undefined
             ? entry.permCodes
             : entry.permCode !== undefined
               ? [entry.permCode]
               : existing?.permCodes ?? null;
+        const permCode = entry.permCode !== undefined
+            ? entry.permCode
+            : entry.permCodes !== undefined
+              ? permCodes?.[0] ?? null
+              : existing?.permCode ?? null;
+        const embedUrl = entry.embedUrl !== undefined ? entry.embedUrl : existing?.embedUrl ?? null;
+        const menuTitle = entry.menuTitle !== undefined ? entry.menuTitle : existing?.menuTitle ?? null;
+        const menuIcon = entry.menuIcon !== undefined ? entry.menuIcon : existing?.menuIcon ?? null;
         const fields = {
             name: entry.name,
             scope,
@@ -420,14 +467,14 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             metricsPath: entry.metricsPath ?? null,
             toolsPath: entry.toolsPath ?? null,
             enabled: entry.enabled !== false,
-            entryType: entry.entryType ?? "none",
-            embedUrl: entry.embedUrl ?? null,
-            menuTitle: entry.menuTitle ?? null,
-            menuIcon: entry.menuIcon ?? null,
-            permCode: entry.permCode ?? permCodes?.[0] ?? null,
+            entryType,
+            embedUrl,
+            menuTitle,
+            menuIcon,
+            permCode,
             permCodes,
             // 非 zone 条目前缀强制置空,否则残留值会一直占着唯一索引
-            pathPrefix: entry.entryType === "zone" ? entry.pathPrefix! : null,
+            pathPrefix: entryType === "zone" ? resolvedPathPrefix! : null,
             gatewayTargets,
             gatewayConfigVersion,
             gatewayConfigRevision,

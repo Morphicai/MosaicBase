@@ -62,7 +62,45 @@
       的设计决策问题（不是简单代码缺陷），已按"记录不擅自改"原则处理，
       不在本次迭代内修正
 - [x] 4.2 更新本变更 tasks.md 各项真实完成状态（本次编辑）
-- [ ] 4.3 同步更新 `openspec/changes/extract-order-service/tasks.md`
+- [x] 4.3 同步更新 `openspec/changes/extract-order-service/tasks.md`
       （order-service 相关缺口修复后对应任务状态）
-- [ ] 4.4 提交代码，保留完整验证证据（每步验证的真实输出，不是断言"应该
+- [x] 4.4 提交代码，保留完整验证证据（每步验证的真实输出，不是断言"应该
       没问题"）
+
+## 5. 用户真机验证后要求实际修复 2.4 记录的三个问题（2026-09-21 追加）
+
+用户真实起 4 个服务走完 setup 后确认菜单缺口仍然存在，明确要求实际修复
+打通业务闭环，不再停留在"记录待决策"。
+
+- [x] 5.1 `builtin-subapps.config.ts` 扩展 `scope`/`menuTitle`/`menuIcon`/
+      `permCode`/`permCodes`/`gatewayTargets`（值与各服务自己的
+      `optimus-manifest.json` 一致），解决 2.4①
+- [x] 5.2 `ensureBuiltinSubappsRegistered()` 插入占位行时带上这些字段，
+      `entryType` 直接落 `"embed"`（与自己 manifest 声明一致，不触发
+      REVIEW_FIELDS 待审批变更；不影响第三方/动态接入服务仍从 `"none"`
+      起步走审批流程）
+- [x] 5.3 删除 `seed-definitions.ts` 里 order-service 冗余种子行（bootstrap
+      必然抢先，该行从写下起就是死数据），三个内置微服务统一交给
+      `builtin-subapps.config.ts` 声明，解决 2.4③ 的竞态根因（消除竞态的
+      一方，而不是给另一方加锁）
+- [x] 5.4 `ServiceRegistryService.upsert()` 六个字段的省略处理改为回退到
+      `existing`，解决 2.4②；连带修复 zone `pathPrefix` 冲突检查省略
+      `entryType` 时失效的牵连问题
+- [x] 5.5 新增 6 个针对性单测（`service-registry.spec.ts`）+ 更新
+      `builtin-subapps-registration.property.spec.ts` 的断言
+- [x] 5.6 全量测试/perm-sync/perm-codes/sdk-usage/seed-fixture-sync 全部
+      通过：optimus-api 498、order-service 38、partner-service 128、
+      marketing-service 30、optimus-ui 154，合计 848
+- [x] 5.7 真实端到端验证发现并修复第四个问题（环境配置缺口，非代码缺陷）：
+      `scope` 一旦非空，manifest 拉取会改走 Gateway 签名的 internal plane，
+      而三个微服务本机均无真实 `.env`（`SERVICE_TOKEN_SECRET` 为
+      `undefined`），签名验证必然失败（`HTTP 401`）。用
+      `deriveServiceSecret` 派生出三个服务各自的密钥并创建 `.env` 文件
+      （已确认被 gitignore 覆盖）
+- [x] 5.8 清空全部本机 sqlite 数据，真实起 4 个服务（默认端口/默认配置），
+      全新数据库走完整 `/api/setup/initialize` → 登录 → `GET
+      /api/system/services/entries`：三个内置微服务全部自动出现，
+      `embedUrl` 正确指向 Gateway 路由，经 Gateway 访问三个 embed 页面均
+      返回 200，全程不需要任何管理员手动操作。DB 确认 `install_status`
+      为 `installed`、`manifest_fetched_at` 有值且无 `manifest_error`
+- [x] 5.9 更新 `TASKS.md` 记录本轮修复的完整根因与验证结果

@@ -46,16 +46,24 @@
 - [~] 4.3 已新增 `scripts/verify-closed-loop.mjs`，真实多进程 smoke 已覆盖 health、
       manifest、embed 静态页、C 端 API 分流、旧 API 404、未认证边界与支付回调拒绝。
       带合成账号的下单→签名支付成功→管理查询状态闭环仍待最终验收环境执行。
-- [ ] 4.4 浏览器验证管理端 embed 页操作正常
+- [~] 4.4 浏览器验证管理端 embed 页操作正常
       （2026-09-20：服务目录种子数据缺口已修复（见 TASKS.md），
       `/api/system/services/entries` 真实返回 order-service embed 入口验证
       通过；此机器仍无 Chrome 可用，真正的浏览器点击操作留待下次）
-      （2026-09-21 补充：真实多进程闭环验证进一步确认，`entries` 接口要
-      返回 order-service 需要管理员先手动登记 Gateway `scope`/
-      `gatewayTargets`（manifest 协议不会自动填充这两个平台裁决字段，
-      是设计使然，见 TASKS.md "scope/gatewayTargets 是平台裁决字段"一节）
-      ——用真实 curl 模拟 ServiceOps 表单的完整字段回填后验证通过，Gateway
-      `/admin/order/` 返回 200。浏览器点击验证本身仍留待下次）
+      （2026-09-21 补充：真实多进程闭环验证发现"scope/gatewayTargets 需要
+      管理员手动登记"这个前提本身不合理，已实际修复（见
+      `v0-closed-loop-milestone/tasks.md` 第 5 节）——`builtin-subapps.
+      config.ts` 现在直接声明这些字段，`ensureBuiltinSubappsRegistered()`
+      在应用启动时自动写入，不再需要管理员任何手动操作。清空全部本机
+      sqlite 数据后真实起 4 个服务（默认端口/默认配置）从零验证：新环境
+      走完 `/api/setup/initialize` → 登录 → `GET
+      /api/system/services/entries`，order-service 自动出现，`embedUrl`
+      为 `http://localhost:8084/admin/order/`，经 Gateway 访问该地址返回
+      200。验证过程中还发现并修复了一个连带的环境配置缺口：manifest 拉取
+      因为 Gateway 签名校验失败一度报 401，根因是本机三个微服务都没有真实
+      `.env`（`SERVICE_TOKEN_SECRET` 为 `undefined`），已用
+      `deriveServiceSecret` 派生正确密钥补齐。API 层面的验证已完整闭环；
+      仅剩纯 UI 层面的鼠标点击操作（这台机器无 Chrome 可用）留待下次）
 
 ## 5. 收尾：确认分流生效后删除 optimus-api 侧代码
 
@@ -88,4 +96,7 @@
       （2026-09-21 更新：补齐 order-service 自治能力（install 实体/
       controller、builtin-subapps 注册、manifest install 字段）后，
       order-service 增至 9/9 套件 38/38 测试，全量合计 842 个测试，见
-      `v0-closed-loop-milestone/tasks.md` 3.2）
+      `v0-closed-loop-milestone/tasks.md` 3.2；同日第二轮修复
+      scope/gatewayTargets 自动填充 + upsert() partial update 后新增 6 个
+      单测，optimus-api 增至 498 测试，全量合计 848 个测试，见
+      `v0-closed-loop-milestone/tasks.md` 5.6）

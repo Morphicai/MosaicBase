@@ -9,8 +9,12 @@
  * (a) 对配置声明中 key 已存在于数据库的项，该行更新前后的全部字段值
  *     （含 manifest 与 install 相关观测字段）完全相同；
  * (b) 对配置声明中 key 不存在于数据库的项，数据库中新增一行，
- *     enabled = true，entryType = "none"，且全部 manifest 与 install
- *     相关观测字段为初始空值；
+ *     enabled = true，entryType/scope/menuTitle/menuIcon/permCode/
+ *     permCodes/gatewayTargets 取自 `builtinSubapps()` 声明的初始值
+ *     （2026-09-21 修复：不再是硬编码的空占位，见 builtin-subapps.config.ts
+ *     头注释——内置服务的 Gateway scope 在写代码时就已确定，不应该要求
+ *     管理员在全新环境走完 setup 后还要手动登记一次才能让菜单出现），
+ *     且全部 manifest 与 install 相关观测字段仍为初始空值；
  * (c) 数据库中原本存在、且不属于配置声明列表的行不受影响。
  *
  * mock repository 与 builtin-services-merge.property.spec.ts、
@@ -99,13 +103,21 @@ describe("Feature: subapp-lifecycle-protocol, Property 10: Builtin_Subapp 自动
                         expect(row).toEqual(before.get(key));
                     }
 
-                    // (b) 不存在项:新增一行,enabled=true,entryType="none",
-                    // 观测字段为初始空值
+                    // (b) 不存在项:新增一行,enabled=true,entryType/scope/
+                    // menuTitle/menuIcon/permCode/permCodes/gatewayTargets
+                    // 取自 builtinSubapps() 声明值,观测字段(manifest/install)
+                    // 仍为初始空值
                     for (const cfg of builtinSubapps().filter((s) => !preExistingKeys.includes(s.key))) {
                         const row = db.find((r) => r.key === cfg.key);
                         expect(row).toBeTruthy();
                         expect(row.enabled).toBe(true);
-                        expect(row.entryType).toBe("none");
+                        expect(row.entryType).toBe("embed");
+                        expect(row.scope).toBe(cfg.scope);
+                        expect(row.menuTitle).toBe(cfg.menuTitle);
+                        expect(row.menuIcon).toBe(cfg.menuIcon);
+                        expect(row.permCode).toBe(cfg.permCode);
+                        expect(row.permCodes).toEqual(cfg.permCodes);
+                        expect(row.gatewayTargets).toEqual(cfg.gatewayTargets);
                         expect(row.baseUrl).toBe(cfg.baseUrl);
                         expect(row.trustLevel).toBe("first-party");
                         expect(row.installStatus ?? "not_declared").toBe("not_declared");

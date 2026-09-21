@@ -790,43 +790,28 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
             grants: FIRST_PARTY_GRANTS,
             sortOrder: 0,
         },
-        // partner-service/marketing-service 不在这里：见上方头注释，它们的完整
-        // 信息交给 ServiceRegistryService.ensureBuiltinSubappsRegistered() +
-        // manifest 拉取协议动态补全。
-        // order-service 同样已接入 builtin-subapps 注册 + manifest 拉取协议
-        // （见 builtin-subapps.config.ts 与其自身 optimus-manifest.json 的
-        // entryType:"embed"），下面这条种子只是首次启动前的静态兜底值——
-        // manifest 拉取成功后会被覆盖，保留在此是为了在 manifest 尚未拉取到时
-        // 菜单/权限仍有可用的初始值，行为对齐 SQL 版本原样保留。
+        // partner-service/marketing-service/order-service 三个都不在这里：
+        // 它们的完整信息（scope/gatewayTargets/entryType/menuTitle/menuIcon/
+        // permCode 等）由 `builtin-subapps.config.ts` 声明，经
+        // `ServiceRegistryService.ensureBuiltinSubappsRegistered()`
+        // 在应用启动时写入，加上 manifest 拉取协议做后续确认。
+        //
+        // 2026-09-21 之前这里曾单独给 order-service 补过一条种子行（值与
+        // `builtin-subapps.config.ts` 完全相同），当时的理由是"作为 manifest
+        // 拉取成功前的静态兜底值"——但这个理由本身是错的：
+        // `ensureBuiltinSubappsRegistered()` 在 `onApplicationBootstrap()`
+        // 阶段运行，早于任何 HTTP 请求（包括 `/api/setup/initialize`
+        // 本身），种子数据的写入时机在此之后，`uniqueBy:["key"]` 幂等判断会
+        // 让 bootstrap 占位的行永远抢先、种子这条永远被跳过——它从写下的
+        // 那一刻起就是死数据，不会有任何环境真正读到它的值，反而会让人误以为
+        // "种子数据"是这条记录的事实源。已删除，统一交给
+        // `builtin-subapps.config.ts` 一处声明（详见 TASKS.md 2026-09-21
+        // 记录）。
+        //
         // 其余 6 个内置服务（optimus-api/agent-service/optimus-ui/optimus-next
         // 是纯后端能力或纯静态前端，demo-activity/zone-activity 是纯静态
-        // embed）没有 manifest 自声明能力，不接入 manifest 拉取协议。
-        {
-            key: "order-service",
-            scope: "order",
-            name: "订单服务(order-service)",
-            baseUrl: "http://localhost:8091",
-            healthPath: "/health",
-            metricsPath: "/metrics-lite",
-            toolsPath: null,
-            enabled: true,
-            entryType: "embed",
-            embedUrl: "http://localhost:8084/admin/order/",
-            menuTitle: "订单管理",
-            menuIcon: "ShoppingCartOutlined",
-            permCode: "order-service:order:read",
-            permCodes: ["order-service:order:read", "order-service:product:read"],
-            pathPrefix: null,
-            gatewayTargets: {
-                publicApi: { serviceKey: "order-service", basePath: "" },
-                admin: { serviceKey: "order-service", basePath: "/admin" },
-                internal: { serviceKey: "order-service", basePath: "" },
-                page: { serviceKey: "order-service", basePath: "/admin" },
-            },
-            trustLevel: "first-party",
-            grants: FIRST_PARTY_GRANTS,
-            sortOrder: 70,
-        },
+        // embed）没有 manifest 自声明能力，不接入 manifest 拉取协议，继续
+        // 走这里的种子数据。
         {
             key: "agent-service",
             scope: null,

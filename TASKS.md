@@ -3,58 +3,59 @@
 > 保持精简，定期清理，只留进行中的事。
 > **全局路线图与阶段完成判据见根目录 `ROADMAP.md`**，本文件只记迭代流水。
 
-## 待处理问题记录（2026-09-21，v0.0 里程碑：order-service 自治能力补齐后端到端验证发现的三个问题）
+## 已修复（2026-09-21）：内置微服务走完 setup 后菜单不自动出现——三个架构问题的根因修复
 
-在给 order-service 补齐 install 能力、接入 `builtin-subapps.config.ts` 后，
-用真实起 4 个服务（optimus-api + 3 个微服务，全部零配置 SQLite）走完整
-setup→login→approve manifest→查 embed 入口的闭环验证，确认 order-service
-的 `installStatus` 从 `not_declared` 变成 `installed`（本次修复的目标缺口
-已验证修复）。过程中发现三个此前未记录的问题，均为**记录，不擅自处理**：
+上一轮（同日更早）记录了三个"待架构决策，不擅自改"的问题，用户明确要求
+实际修复以打通业务闭环。修复方案与验证结果：
 
-**1. `scope`/`gatewayTargets` 是平台裁决字段，manifest 拉取协议不会自动填充，
-需要管理员通过 ServiceOps 页面手动登记**——这不是 bug，是 `seed-definitions.ts`
-头注释里已经写明的设计（`partner-service`/`marketing-service` 故意不下种子，
-交给 `ensureBuiltinSubappsRegistered()` + manifest 协议动态补全），但实测
-证实：manifest 协议只会补全 `entryType`/`menuTitle`/`menuIcon`/`permCode`
-等自声明字段（且 `entryType`/`permCode` 还需管理员先 approve 才生效），
-`scope`/`gatewayTargets` 永远不会被自动填充，必须管理员在 ServiceOps 页面
-手动填一次 Gateway scope 才能让该服务出现在 `/api/system/services/entries`
-（动态菜单）里。**换句话说：一个全新环境走完 setup 向导后，
-partner-service/marketing-service/order-service 三个内置微服务默认都不会
-出现在管理端菜单里，除非管理员额外手动操作一次**。这是否符合预期、
-是否需要在 `builtin-subapps.config.ts` 里给内置服务补一份默认
-`scope`/`gatewayTargets`（该配置目前只有 `key`+`baseUrl`），需要产品/
-架构决策，不擅自加。
+**修复 1+3（一起解决）**：`builtin-subapps.config.ts` 从只有 `key`+`baseUrl`
+扩展为同时声明 `scope`/`menuTitle`/`menuIcon`/`permCode`/`permCodes`/
+`gatewayTargets`（值与对应服务自己的 `optimus-manifest.json` 保持一致）。
+`ServiceRegistryService.ensureBuiltinSubappsRegistered()` 插入占位行时直接
+带上这些字段（`entryType` 直接落 `"embed"`，因为与自己 manifest 声明一致，
+首次 manifest 拉取时 REVIEW_FIELDS 裁决 diff 会发现"当前值"与"声明值"相同，
+不产生待审批变更，不影响第三方/动态接入服务仍然从 `"none"` 起步走审批流程）。
+`seed-definitions.ts` 里 order-service 那条冗余种子行已删除（它此前从写下的
+那一刻起就是死数据：`ensureBuiltinSubappsRegistered()` 在应用 bootstrap 阶段
+运行，早于任何 HTTP 请求包括 setup 本身，`uniqueBy:["key"]` 幂等判断必然让
+bootstrap 占位行抢先，种子行永远被跳过），三个内置微服务统一交给
+`builtin-subapps.config.ts` 一处声明。
 
-**2. `ServiceRegistryService.upsert()` 对不同字段的"省略时如何取值"处理不一致，
-partial PUT 不安全**——`packages/optimus-api/src/system/service-ops/service-registry.service.ts`
-第 389-424 行：`scope`/`gatewayTargets`/`trustLevel`/`grants` 四个字段省略时
-会回退到 `existing.字段`（保留原值），但 `entryType`/`embedUrl`/`menuTitle`/
-`menuIcon`/`permCode`/`permCodes` 六个字段省略时永远回退到硬编码默认值
-（`"none"`/`null`），**不会**回退到 `existing`。实测复现：只传
-`{name, baseUrl, scope, gatewayTargets}` 调 `PUT /system/services/:key`，
-会把该服务已经生效的 `entryType:"embed"`/`menuTitle`/`menuIcon`/`permCode`
-静默清空复位——manifest 拉取协议辛苦按 REVIEW_FIELDS 流程审批过的字段，
-一次不完整的 PUT 就能清零，且没有任何报错提示。**实际影响范围有限**：
-`optimus-ui` 唯一消费方 `pages/service-ops/index.jsx` 的编辑表单在打开时用
-`form.setFieldsValue({...base, ...})` 回填了全部字段，提交时是完整对象，
-不会触发这个问题；但任何脚本化调用（运维脚本、未来的第二个前端、直接
-curl 调试）都会踩到。是否要把这六个字段也改成"省略回退到 existing"（改成
-和另外四个字段一致的语义），还是保持现状但在 API 文档/Swagger 里明确标注
-"这是全量替换接口，不支持部分字段更新"，需要架构决策，不擅自改。
+**修复 2**：`ServiceRegistryService.upsert()` 里 `entryType`/`embedUrl`/
+`menuTitle`/`menuIcon`/`permCode`/`permCodes` 六个字段的省略处理，从"永远
+回退硬编码默认值"改为"省略回退到 existing"，与 `scope`/`gatewayTargets`/
+`trustLevel`/`grants` 四个字段语义一致。连带修复一个牵连问题：zone
+`pathPrefix` 冲突检查原先只看 `entry.entryType`（请求体原始值），省略
+`entryType` 更新一个已是 zone 的行会跳过这条检查——已改用解析后的
+`resolvedEntryType`/`resolvedPathPrefix`。新增 6 个针对性单测钉住这些行为
+（`service-registry.spec.ts`）。
 
-**3. `ensureBuiltinSubappsRegistered()`（bootstrap 时机）与 `serviceRegistrySeed`
-（setup 时机）之间有一个隐性的执行顺序耦合**——`onApplicationBootstrap()` 比
-`/api/setup/initialize` 更早执行（应用启动即触发，不需要等 HTTP 请求），
-如果它先把 `order-service`/`partner-service`/`marketing-service` 的 key
-占位插入，随后 `serviceRegistrySeed` 里 `order-service` 那条完整种子数据
-（含 `scope:"order"`/`gatewayTargets`）会因为 `uniqueBy:["key"]` 幂等判断
-（"已存在则跳过"）而被跳过，永远不会写入。这条链路在实测环境里**没有真的
-触发**（因为 optimus-api 启动到调用 setup 之间间隔足够长，具体是否触发
-取决于 `ensureBuiltinSubappsRegistered()` 与用户调用 setup 接口的时序竞争），
-但理论上是一个真实存在的竞态窗口。是否需要让 `serviceRegistrySeed` 优先于
-`ensureBuiltinSubappsRegistered()`，或者让后者也去检查并补齐种子里声明的
-`scope`/`gatewayTargets`，需要架构决策，不擅自改。
+**验证发现的第四个问题（环境配置缺口，非代码缺陷）**：修复后端到端验证时，
+manifest 拉取全部失败（`HTTP 401`）。根因是 `ServiceManifestService.
+manifestSource()` 只要 `row.scope` 非空就会改走 Gateway 签名的
+`/internal/{scope}` plane（此前 `scope` 一直是空，从未走到这条路径），而
+partner-service/marketing-service/order-service 三个微服务在本机都**没有
+真实 `.env` 文件**（只有 `.env.example`），`SERVICE_TOKEN_SECRET`
+是 `undefined`，Gateway 签名验证必然失败。已用 `deriveServiceSecret`
+（`@optimus/server-sdk`）按各服务的 `serviceKey` 从 optimus-api 当前的
+`SERVICE_TOKEN_SECRET` 派生出对应的每服务密钥，为三个服务分别创建了真实
+`.env` 文件（已确认被 `.gitignore` 的 `*.env` 规则覆盖，不会被提交；生产
+环境需要平台侧用真实高强度主密钥重新派生）。这不是这次改动引入的问题——
+是本机环境此前从未真正触发这条鉴权路径，被我的修复第一次照到。
+
+**真实端到端验证（不是单测断言）**：清空本机全部 sqlite 数据，用默认端口/
+默认配置真实起 4 个服务（optimus-api + 3 个微服务），全新数据库走完整
+`/api/setup/initialize` → 登录 → `GET /api/system/services/entries`，三个
+内置微服务全部自动出现在返回结果里（`embedUrl` 正确指向 Gateway 路由
+`http://localhost:8084/admin/{scope}/`），全程不需要任何管理员手动操作；
+经 Gateway 访问三个 embed 页面均返回 200。DB 层确认 `install_status`
+从 `not_declared` 变为 `installed`，`manifest_fetched_at` 有值且无
+`manifest_error`。
+
+测试结果：optimus-api 498/498、order-service 38/38、partner-service
+128/128、marketing-service 30/30、optimus-ui 154/154，合计 848 个测试；
+`check:perm-sync`/`check:perm-codes`/`check:sdk-usage`/种子 fixture 同步
+检查全部通过。
 
 ## 待处理问题记录（2026-09-21，v0.0 里程碑：order-service 权限不对称与微服务缺 README）
 
