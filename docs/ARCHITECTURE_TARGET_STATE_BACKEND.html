@@ -13,18 +13,10 @@
     <br/><b>卡片只放名称和一行定位，判据/调研结论/范围说明统一放在每个区块下方的"说明"栏，带编号对应，避免图本身太啰嗦。</b>
   </div>
 
-  <!-- Deploy：内置服务的过渡方案，长期会迁移到 contributor-deploy -->
+  <!-- Deploy：内置服务现在唯一走的路径 -->
   <div style="border: 2px solid #999; border-radius: 6px; padding: 16px 20px; margin-bottom: 4px; background: #f8f8f8;">
-    <div style="font-weight: 700; font-size: 15px; color:#555;">我们自己的部署　<span style="font-weight:400; font-size:11px;">[D1]　内置服务的过渡方案</span></div>
+    <div style="font-weight: 700; font-size: 15px; color:#555;">我们自己的部署　<span style="font-weight:400; font-size:11px;">[D1]　内置服务现在唯一走的路径</span></div>
     <div style="font-size:12px; color:#777; margin-top:6px;">optimus-core / order-service / partner-service / marketing-service 等内置服务，用现在的方式（Zeabur/docker-compose）</div>
-    <div style="display:flex; gap:10px; margin-top:10px;">
-      <div style="flex:1; border:2px dashed #999; border-radius:4px; padding:8px 10px; background:#f5f5f5;">
-        <div style="font-weight:600; font-size:12px; color:#777;">npm 私有包能力　<span style="font-size:11px; font-weight:400;">[D3] 已后置</span></div>
-      </div>
-      <div style="flex:1; border:2px dashed #999; border-radius:4px; padding:8px 10px; background:#f5f5f5;">
-        <div style="font-weight:600; font-size:12px; color:#777;">代码管理 + Agent 自动化实现业务逻辑　<span style="font-size:11px; font-weight:400; color:#a35a00;">[D4] 最终目标，当前空白</span></div>
-      </div>
-    </div>
   </div>
 
   <div style="text-align:center; font-size:20px; color:#999;">↓</div>
@@ -63,9 +55,9 @@
         <div style="font-weight:600; font-size:13px;">Service-Ops</div>
         <div style="font-size:12px; color:#555; margin-top:4px;">服务注册 / 健康探测 / install 编排</div>
       </div>
-      <div style="border:1px solid #2e7d32; border-radius:4px; padding:10px 12px; background:#fff;">
-        <div style="font-weight:600; font-size:13px;">contributor-deploy　<span style="font-size:11px; font-weight:400; color:#888;">[L5]</span></div>
-        <div style="font-size:12px; color:#555; margin-top:4px;">实现业务逻辑的人（不分内部/外包）用的受限部署，自己的门禁+账号体系</div>
+      <div style="border:2px dashed #999; border-radius:4px; padding:10px 12px; background:#f5f5f5;">
+        <div style="font-weight:600; font-size:13px; color:#777;">contributor-deploy　<span style="font-size:11px; font-weight:400; color:#a35a00;">[L5] 整体延后，当前空白</span></div>
+        <div style="font-size:12px; color:#888; margin-top:4px;">实现业务逻辑的人（不分内部/外包）用的受限部署，自己的门禁+账号体系</div>
       </div>
       <div style="border:1px solid #2e7d32; border-radius:4px; padding:10px 12px; background:#fff;">
         <div style="font-weight:600; font-size:13px;">Auth-service　<span style="font-size:11px; font-weight:400; color:#888;">[L2]</span></div>
@@ -134,15 +126,7 @@
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">D1</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">走正常 git 工作流，能直接改平台源码。<b>这是内置服务（optimus-core/order-service/partner-service/marketing-service等）现在的部署方式，属于过渡方案</b>——等 contributor-deploy（见 L5）建成后，这些内置服务原则上也可以迁移过去，用同一条受限部署路径管理，不需要长期保留两套。判据不是"内置 vs 外包"这种身份区分，是"contributor-deploy 建成前 vs 建成后"的时间线区分。</td>
-      </tr>
-      <tr>
-        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">D3</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">共享代码不出网，远期支撑模块化扩展。已明确后置，优先看开源方案，不自建。</td>
-      </tr>
-      <tr>
-        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">D4</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">管理业务逻辑实现者的代码贡献，按标准文档消费的 Agent 自动实现业务逻辑并部署。<b>最终目标，当前空白，具体怎么做尚无设计</b>——不代表现在要立即支持。<b>跟 agent-service 无关</b>：agent-service 是服务于平台内部业务方的基础业务模块，不是这里说的接入通道，两者是不相关的概念，不要混为一谈（此前讨论一度错误地把两者关联过，已纠正，详见 wiki）。</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">走正常 git 工作流，能直接改平台源码。<b>contributor-deploy 整体建设延后（见 L5），内置服务（optimus-core/order-service/partner-service/marketing-service等）目前只走这一条路径，不存在第二条部署路径</b>——等未来真的要建 contributor-deploy 时，才重新评估这些内置服务是否要迁移过去。</td>
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">F1</td>
@@ -155,13 +139,15 @@
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">L5</td>
         <td style="padding:6px 10px; border:1px solid #ddd;">
+          <b>整体延后：当前空白，contributor-deploy 这个模块本身还没有开始建设</b>，下面所有内容都是理想架构的设计方向，不是现在要做的事——内置服务目前只走 D1 这一条路径（见上）。<br/>
           判据同 L1：contributor-deploy 本质是<b>服务于业务</b>的能力——实现具体业务逻辑的人（不分内部员工还是外包）单向依赖它把代码部署上线，contributor-deploy 自己不感知具体是哪个业务，跟 Auth-service/Dictionary 是同一种关系，因此归入平台基础设施层。<br/>
-          区分"谁走 D1、谁走 contributor-deploy"的判据是"碰的是什么"：D1 是维护平台核心/基础设施代码的人走的路（现在内置服务也暂时走这条路，属过渡），contributor-deploy 是实现具体业务逻辑的人走的路，两者不是雇佣关系区分。同一个人可以两种身份都有。<br/>
+          区分"谁走 D1、谁走 contributor-deploy"的判据是"碰的是什么"：D1 是维护平台核心/基础设施代码的人走的路，contributor-deploy 是实现具体业务逻辑的人走的路，两者不是雇佣关系区分。同一个人可以两种身份都有。<br/>
           <b>自成体系但归属基础设施层</b>：contributor-deploy 有自己的门禁判定、自己的部署执行方式、<b>自己独立的账号/权限体系</b>（不并入 Auth-service，避免跟管理员 Auth/C端用户 Auth 两套身份体系混在一起造成混乱）——"归属基础设施层"指的是分层判据（依赖方向），不代表它要复用 Gateway/Auth-service 的具体实现，两者是不同维度的问题。也不强制跟 D1 共用同一套执行方式。<br/>
           <b>实现选型思路</b>：可以直接用 GitLab（自部署在 Zeabur 上，或购买托管服务）当底层实现载体——GitLab 自带的仓库权限/CI变量/protected branches 机制本身就是"受限协议边界"的现成实现，不需要自己重新造一套。账号开设/权限分配可以直接用 GitLab 自己的用户管理。<br/>
           管理界面通过 embed 接入 optimus-ui，跟业务服务管理页是同一套前端机制，见 <code>ARCHITECTURE_TARGET_STATE_FRONTEND.html</code>。<br/>
           权限颗粒度调研结论：Coolify / Dokploy 部署执行能力可用，但权限颗粒度都不如已有的 @optimus/permission 三段式——社区均有"权限太粗"的真实反馈，Dokploy 细粒度角色是付费功能，且有真实安全漏洞记录（GHSA-7r6p-v9gw-pwc8、GHSA-qf9j-c9p4-r4xp）。OpenShip 的"AI agent 触发部署"模式值得关注，但不解决权限边界问题。Backstage 权限模型理论上够细，但要自己写策略代码，上手成本高。这也是为什么倾向直接用 GitLab 现成的权限模型，而不是套用这些部署平台自己的权限层。<br/>
-          不叫 infra，避免跟"平台整体基础设施"混在一起（词条见 wiki）。
+          不叫 infra，避免跟"平台整体基础设施"混在一起（词条见 wiki）。<br/>
+          <b>衍生能力（同样延后，归在 contributor-deploy 之下）</b>：① npm 私有包能力——共享代码不出网，远期支撑模块化扩展，优先看开源方案不自建；② 代码管理 + Agent 自动化实现业务逻辑——业务逻辑实现者按标准文档消费平台能力，用 Agent 自动实现业务逻辑并部署，最终目标，具体怎么做尚无设计。<b>跟 agent-service 无关</b>：agent-service 是服务于平台内部业务方的基础业务模块，不是这里说的接入通道，两者是不相关的概念（此前讨论一度错误地把两者关联过，已纠正，详见 wiki）。
         </td>
       </tr>
       <tr>
@@ -174,7 +160,7 @@
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">L4</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">自己不含任何业务逻辑，只提供"把业务方自己的API聚合成Agent工具"的通用机制，<b>供平台内部业务方（如 order-service）使用</b>。依赖方向是业务方主动声明工具（toolsPath登记到服务目录）供其消费，不是反向改造业务。<b>跟 contributor-deploy 管理的外包/第三方场景无关</b>，两者不搭边（见 D4）。权限透传发起人token，Agent以调用者身份行动。已验收的真实功能（i18n等模块在用），只差生产部署编排（见运维视角文档），不进运维"业务服务部署清单"（它是基础设施层建设进度问题，不是业务服务上生产决策）。</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">自己不含任何业务逻辑，只提供"把业务方自己的API聚合成Agent工具"的通用机制，<b>供平台内部业务方（如 order-service）使用</b>。依赖方向是业务方主动声明工具（toolsPath登记到服务目录）供其消费，不是反向改造业务。<b>跟 contributor-deploy 管理的业务逻辑实现者部署场景无关</b>，两者不搭边（见 L5）。权限透传发起人token，Agent以调用者身份行动。已验收的真实功能（i18n等模块在用），只差生产部署编排（见运维视角文档），不进运维"业务服务部署清单"（它是基础设施层建设进度问题，不是业务服务上生产决策）。</td>
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">B1</td>

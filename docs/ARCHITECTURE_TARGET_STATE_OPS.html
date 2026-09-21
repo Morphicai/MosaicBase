@@ -10,7 +10,7 @@
 
   <div style="font-size: 13px; color: #888; margin-bottom: 16px; border-left: 3px solid #2e7d32; padding-left: 10px;">
     这份图是<b>运维视角</b>的理想架构：关注"要部署哪些服务、每个服务怎么配置、怎么让外部访问到它"——是一份决策清单，不是调用关系图（后端视角）也不是UI组装图（前端视角）。三张图共享同一份分层判据，只是站在不同岗位角度回答不同问题。
-    <br/><b>范围说明</b>：以下①②③三节讨论的都是<b>目前走"我们自己的部署"这条过渡路径</b>的内置服务（optimus-core/order-service/marketing-service等，见后端视角文档 D1）。走 <code>contributor-deploy</code> 这条受限路径部署的业务服务（不分内部员工还是外包实现，见④节），信任边界和执行方式都跟这里完全不同，不能混在同一份清单里判断"要不要上生产"。<b>contributor-deploy 本身归属平台基础设施层</b>（判据同 Auth-service：服务于业务、自己不感知具体业务，见后端视角文档 L5），但它自成体系不复用这里的具体实现。平台基础设施层其余模块（Gateway/Service-Ops/Auth-service/Dictionary/Agent-service）的建设进度也不属于这份"业务服务部署清单"，见后端视角文档。
+    <br/><b>范围说明</b>：以下①②③三节讨论的都是<b>目前走"我们自己的部署"这条唯一路径</b>的内置服务（optimus-core/order-service/marketing-service等，见后端视角文档 D1）。<code>contributor-deploy</code> 这个模块<b>整体建设延后，当前空白</b>（见后端视角文档 L5），不存在第二条部署路径，④节描述的是它建成后的理想设计方向，不是现在能用的东西。contributor-deploy 建成后归属平台基础设施层（判据同 Auth-service：服务于业务、自己不感知具体业务），但它自成体系不复用这里的具体实现。平台基础设施层其余模块（Gateway/Service-Ops/Auth-service/Dictionary/Agent-service）的建设进度也不属于这份"业务服务部署清单"，见后端视角文档。
   </div>
 
   <!-- 问题一：部署哪些服务 -->
@@ -99,11 +99,10 @@
 
   <!-- 走 contributor-deploy 路径部署的业务服务：单独一条线，不进①②③的清单 -->
   <div style="border: 2px solid #333; border-radius: 6px; padding: 16px 20px; background: #fff;">
-    <div style="font-weight: 700; font-size: 15px; margin-bottom: 8px;">④ 走 contributor-deploy 路径部署的业务服务　<span style="font-weight:400; font-size:12px; color:#888;">运维视角下走一条完全独立的线，不进①的清单表；不分内部员工/外包实现，判据是"走这条受限路径"</span></div>
+    <div style="font-weight: 700; font-size: 15px; margin-bottom: 8px;">④ 走 contributor-deploy 路径部署的业务服务　<span style="font-weight:400; font-size:12px; color:#a35a00;">整体延后，当前空白，以下是理想设计方向，不是现在能用的能力</span></div>
     <div style="font-size:12px; color:#555; line-height:1.7;">
-      这类服务不由平台运维直接决定"要不要上生产"，而是通过 <code>contributor-deploy</code> 这个专门模块管理——业务逻辑实现者（内部员工或外包）在受限的协议边界内提交/触发部署请求，contributor-deploy 自己完成门禁判定和部署执行，用自己独立的账号体系（不是 Auth-service）。虽然 contributor-deploy 归属平台基础设施层（判据同 Auth-service：服务于业务、自己不感知具体业务），但它<b>不依赖①②③节里内置服务用的任何具体实现</b>，是自成体系的一条独立路径。管理界面通过 embed 接入 optimus-ui 供运维/管理员操作（开账号、审批、监督），不直接接触对方的源码和部署凭据。
-      <br/>内置服务（①②③节）目前走"我们自己的部署"这条过渡路径，长期原则上也可以迁移到 contributor-deploy 统一管理，不需要永久保留两条路径。
-      <br/><span style="color:#a35a00;">这条线目前完全空白（调研阶段，见后端视角文档），是理想架构里待建设的部分，不是现状缺口。</span>
+      这类服务不由平台运维直接决定"要不要上生产"，而是通过 <code>contributor-deploy</code> 这个专门模块管理——业务逻辑实现者（内部员工或外包）在受限的协议边界内提交/触发部署请求，contributor-deploy 自己完成门禁判定和部署执行，用自己独立的账号体系（不是 Auth-service）。它归属平台基础设施层（判据同 Auth-service：服务于业务、自己不感知具体业务），但<b>不依赖①②③节里内置服务用的任何具体实现</b>，是自成体系的一条独立路径。管理界面通过 embed 接入 optimus-ui 供运维/管理员操作（开账号、审批、监督），不直接接触对方的源码和部署凭据。
+      <br/><span style="color:#a35a00;">contributor-deploy 这个模块本身还没开始建，①②③节的内置服务目前只走"我们自己的部署"这一条路径，没有第二条路径可用。这条线是理想架构里待建设的部分，不是现状缺口。</span>
     </div>
   </div>
 

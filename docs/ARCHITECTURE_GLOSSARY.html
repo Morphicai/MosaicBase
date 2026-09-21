@@ -47,23 +47,21 @@
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">我们自己的部署</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">内置服务（optimus-core/order-service/partner-service/marketing-service等）<b>现在的过渡部署方式</b>，用现在的方式（Zeabur/docker-compose），走正常 git 工作流。等 contributor-deploy 建成后，这些内置服务原则上也可以迁移过去，不需要永久保留两条路径。</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">内置服务（optimus-core/order-service/partner-service/marketing-service等）<b>现在唯一走的部署路径</b>，用现在的方式（Zeabur/docker-compose），走正常 git 工作流。<b>contributor-deploy 整体建设延后</b>，不存在第二条路径可选——等 contributor-deploy 真的要建时，再重新评估是否迁移。</td>
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">contributor-deploy</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">归属<b>平台基础设施层</b>（服务于业务、自己不感知具体业务，判据同 Auth-service），但<b>自成体系</b>：自己的门禁判定 + 自己的部署执行方式 + <b>自己独立的账号/权限体系</b>（不并入 Auth-service），不复用基础设施层其他模块的具体实现，也不要求跟"我们自己的部署"共用同一套执行方式。不叫 infra，是为了避免跟"平台整体基础设施"混在一起。实现选型可以直接用 GitLab（自部署或托管）当底层载体，复用它现成的仓库权限/CI变量机制。管理界面通过 embed 接入 optimus-ui。</td>
+        <td style="padding:6px 10px; border:1px solid #ddd; background:#fff3e0;">
+          <b>整体延后，当前空白，这个模块本身还没开始建设</b>。归属<b>平台基础设施层</b>（服务于业务、自己不感知具体业务，判据同 Auth-service），但<b>自成体系</b>：自己的门禁判定 + 自己的部署执行方式 + <b>自己独立的账号/权限体系</b>（不并入 Auth-service），不复用基础设施层其他模块的具体实现，也不要求跟"我们自己的部署"共用同一套执行方式。不叫 infra，是为了避免跟"平台整体基础设施"混在一起。实现选型可以直接用 GitLab（自部署或托管）当底层载体，复用它现成的仓库权限/CI变量机制。管理界面通过 embed 接入 optimus-ui。<br/>
+          衍生能力（同样延后，归在这个模块之下，不再单独摆卡片）：npm 私有包能力（已后置，优先看开源方案）、代码管理 + Agent 自动化实现业务逻辑（最终目标，当前空白）。
+        </td>
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">"我们自己的部署" vs "contributor-deploy"（判据澄清）</td>
         <td style="padding:6px 10px; border:1px solid #ddd; background:#fff3e0;">
-          区分"谁走哪条路径"的判据<b>不是</b>"我们自己人 vs 外包"这种雇佣关系，<b>是</b>"碰的是什么"：D1（我们自己的部署）是<b>维护平台核心/基础设施本身</b>的人走的路（内置服务目前也暂时走这条路，属过渡）；contributor-deploy 是<b>实现具体业务逻辑</b>的人走的路，不分内部员工还是外包，两者在这条路径上没有区别。同一个人可以两种身份都有，不冲突——内部员工既可能改平台核心（走D1），也可能只是写一个业务微服务（走contributor-deploy）。<br/>
+          区分"谁走哪条路径"的判据<b>不是</b>"我们自己人 vs 外包"这种雇佣关系，<b>是</b>"碰的是什么"：D1（我们自己的部署）是<b>维护平台核心/基础设施本身</b>的人走的路；contributor-deploy 是<b>实现具体业务逻辑</b>的人走的路，不分内部员工还是外包，两者在这条路径上没有区别。同一个人可以两种身份都有，不冲突。<br/>
+          但这只是<b>判据</b>，不是<b>现状</b>：contributor-deploy 还没建，所以现在所有服务（不管碰的是平台核心还是具体业务逻辑）都只能走 D1，判据要等 contributor-deploy 建成才会真正生效，不要误读成"现在业务逻辑就该走 contributor-deploy"。<br/>
           <b>D1/D2 编号已不再使用</b>：contributor-deploy 现在归属基础设施层，不再是跟"我们自己的部署"并列的独立 Deploy 层成员，"D2"这个编号在文档里已废弃，改用 L5。
-        </td>
-      </tr>
-      <tr>
-        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">"代码管理 + Agent 自动化实现业务逻辑"（范围澄清）</td>
-        <td style="padding:6px 10px; border:1px solid #ddd; background:#fff3e0;">
-          指"业务逻辑实现者按标准文档消费平台能力，用 Agent 自动实现业务逻辑并部署"这个<b>最终目标</b>，<b>当前完全空白，不代表现在要立即支持</b>，具体怎么做尚无设计。<b>不涉及 agent-service</b>——不要把这个未来目标和 agent-service（平台内部业务方使用的通用能力）混为一谈，两者是不相关的概念，之前的讨论一度把它们错误关联过，已纠正。
         </td>
       </tr>
     </table>
