@@ -262,7 +262,7 @@ async function bootstrap() {
     app.useGlobalFilters(new ExceptionsFilter());
     app.useGlobalFilters(new HttpExceptionsFilter());
     // 获取配置端口
-    const port = (config.get("app.port") as number) || 8080;
+    const port = (config.get("app.port") as number) || 8084;
 
     await app.listen(port);
 
