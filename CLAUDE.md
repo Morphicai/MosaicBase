@@ -7,7 +7,8 @@ Optimus CMS (morphixai-cms) — MorphixAI 的全栈内容管理系统。pnpm mon
 架构上已从单体演进为**单机规模的微服务模式**：optimus-api 是主服务（承载平台基础
 能力），业务域按团队归属逐步拆为独立服务（partner-service 是第一个），通过服务目录
 统一登记、embed iframe 挂载管理页、introspect 换取身份、C 端 API 代理按前缀分流。
-分层边界与后续拆分计划见根目录 `HANDOFF.md`。
+分层边界与后续拆分计划见根目录 `ROADMAP.md`（历史决策来龙去脉见已归档的
+`docs/history/HANDOFF_2026-08-31.md`）。
 
 ## Tech Stack
 
@@ -252,7 +253,8 @@ pnpm dev           # Next.js dev on :8086
   技术设计见 `docs/PERMISSION_MODEL.html`
 - `docs/THIRD_PARTY_ONBOARDING.md` — 三方（外包）服务接入：给什么/不给什么、
   派生密钥带外分发、检查清单
-- `HANDOFF.md` — 交接文档：分层架构、已拍板的决策、待实施变更的依赖顺序
+- `docs/history/HANDOFF_2026-08-31.md` — 已归档的交接文档：分层架构、已拍板的决策、
+  待实施变更的依赖顺序（8个变更均已完成，核心结论已被 `ROADMAP.md` 吸收）
 - `openspec/changes/<name>/` — 每个变更的 proposal / design / specs / tasks
   四件套；`design.md` 里的 Open Questions 是**故意留给实施者确认的**，不是遗漏
 - `.cursorrules` — AI 辅助规则

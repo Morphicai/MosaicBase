@@ -4,7 +4,9 @@
 > 最后更新：2026-09-16。
 >
 > 与其它文档的分工：本文件是**全局视图与阶段判据**；`ARCHITECTURE.md` 是**终局架构
-> 与层间依赖规则**；`HANDOFF.md` 是**架构决策的来龙去脉**；`TASKS.md` 是**迭代级流水账**；
+> 与层间依赖规则**；`docs/history/HANDOFF_2026-08-31.md` 是**已归档的架构决策来龙去脉**
+> （2026-08-31 交接快照，8个变更全部完成，核心结论已被本文件吸收，仅供历史考古）；
+> `TASKS.md` 是**迭代级流水账**；
 > `openspec/changes/<name>/` 是**单个变更的四件套**；`openspec/specs/` 是**已交付能力的
 > 规格基线**（归档时自动累积）。
 > 冲突时以 `openspec list` 的实际任务进度为准，文档一律次之。
@@ -191,7 +193,9 @@ GET smoke，当前剩余工作是提交/CI 收口与后台登录后的人工交�
 
 **DoD**（每个）：
 - 复用 `verify-closed-loop.mjs` 的结构写出该域的闭环脚本，打**真实多进程实例**
-  （不是 mock，也不是单服务隔离的 e2e —— 那测不出跨服务分流是否真接通）
+  （不是 mock，也不是单服务隔离的 e2e —— 那测不出跨服务分流是否真接通）。
+  partner-service 那次是 33 项断言覆盖 C 端全流程 + 管理端全流程 + 跨端账本一致性，
+  规模作为参照
 - 全量单测绿；optimus-api 侧原代码已删且 optimus-ui 侧残留页面同步清理
 - ⑨ 额外：**支付回调路径切流前后逐字节比对**，这是全程风险最高的一点
 
@@ -469,7 +473,7 @@ Spec 2-7 均未启动。**
 
 | Spec | 名称 | 状态 |
 |---|---|---|
-| 1 | `cache-provider-abstraction` | ✅ 已完成（含跨服务访问第二轮，见 `TASKS.md` 2026-09-16 条目） |
+| 1 | `cache-provider-abstraction` | ✅ 已完成（含跨服务访问第二轮，见 `docs/history/TASKS_ARCHIVE_2026-08-to-09.md` 2026-09-16 条目） |
 | 2 | `rate-limit-provider-abstraction` | ⬜ 未启动，依赖 Spec 1 |
 | 3 | `realtime-broadcast-abstraction` | ⬜ 未启动，依赖 Spec 1 |
 | 4 | `stateless-scaling-audit` | ⬜ 未启动 |
@@ -477,8 +481,8 @@ Spec 2-7 均未启动。**
 | 6 | `observability-provider-abstraction` | ⬜ 未启动 |
 | 7 | `auth-provider-abstraction` | ⬜ 未启动，阻塞（auth 抽象目标待拍板） |
 
-Spec 1 交付了什么、怎么用、隔离机制是什么，见 `TASKS.md` 当前状态一节的摘要，
-不在此重复；完整设计见
+Spec 1 交付了什么、怎么用、隔离机制是什么，见 `docs/history/TASKS_ARCHIVE_2026-08-to-09.md`
+当前状态一节的摘要，不在此重复；完整设计见
 `.kiro/specs/cache-provider-abstraction/{requirements,design,tasks}.md`。
 
 **独立待办（不是 7 个 Spec 之一，已记录暂不实施）**：服务注册表
