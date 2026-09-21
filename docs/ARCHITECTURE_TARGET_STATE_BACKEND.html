@@ -24,8 +24,8 @@
   <!-- 两个入口 -->
   <div style="display:flex; gap: 12px; margin-bottom: 4px;">
     <div style="flex:1; border: 2px solid #2e7d32; border-radius: 6px; padding: 14px 16px; background: #eef7ee;">
-      <div style="font-weight:700; font-size:14px;">管理后台入口</div>
-      <div style="font-size:12px; color:#555; margin-top:6px;">浏览器 → Caddy → optimus-ui + Gateway</div>
+      <div style="font-weight:700; font-size:14px;">管理后台入口　<span style="font-weight:400; font-size:11px; color:#888;">[F2]</span></div>
+      <div style="font-size:12px; color:#555; margin-top:6px;">浏览器 → Caddy → optimus-ui + Gateway<br/>contributor-deploy 管理界面也走这个入口</div>
     </div>
     <div style="flex:1; border: 2px solid #2e7d32; border-radius: 6px; padding: 14px 16px; background: #eef7ee;">
       <div style="font-weight:700; font-size:14px;">C 端入口</div>
@@ -61,7 +61,7 @@
       </div>
       <div style="border:1px solid #2e7d32; border-radius:4px; padding:10px 12px; background:#fff;">
         <div style="font-weight:600; font-size:13px;">Auth-service　<span style="font-size:11px; font-weight:400; color:#888;">[L2]</span></div>
-        <div style="font-size:12px; color:#555; margin-top:4px;">管理员 Auth（内置固定）+ C端用户 Auth（可插拔，目标架构）</div>
+        <div style="font-size:12px; color:#555; margin-top:4px;">管理员 Auth（内置固定）+ C端用户 Auth（可插拔，目标架构）+ 接入/暴露 SSO（目标架构）</div>
       </div>
       <div style="border:1px solid #2e7d32; border-radius:4px; padding:10px 12px; background:#fff;">
         <div style="font-weight:600; font-size:13px;">Dictionary　<span style="font-size:11px; font-weight:400; color:#888;">[L3]</span></div>
@@ -133,6 +133,10 @@
         <td style="padding:6px 10px; border:1px solid #ddd;">optimus-ui / optimus-next 后端视角下都不是业务微服务，不持有业务数据/业务规则，只是外壳。两者如何组装呈现各服务前端页面，属于前端视角要回答的问题，见 <code>ARCHITECTURE_TARGET_STATE_FRONTEND.html</code>。</td>
       </tr>
       <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">F2</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">contributor-deploy（见 L5）的管理界面（开账号、审批、监督）通过 embed 接入 optimus-ui，跟其他业务服务管理页是同一套前端机制，走的是同一个"管理后台入口"，不是单独开一个新入口。契合它自己独立账号体系的定位——账号体系独立不代表管理界面要独立呈现。</td>
+      </tr>
+      <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">L1</td>
         <td style="padding:6px 10px; border:1px solid #ddd;">技术上/抽象上都不与业务服务平级——单向被依赖，自己不感知任何具体业务，变更节奏应远低于业务服务。判据是依赖方向和影响半径，不是"是否独立部署"（词条见 wiki）。</td>
       </tr>
@@ -152,7 +156,13 @@
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">L2</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">管理员 Auth 内置固定实现，不可插拔。C端用户 Auth 协议可插拔——这是<b>目标架构，不是现有设计</b>，当前并未真正可插拔，也暂不扩展，后续通过 SSO 方式扩展（未设计具体协议，先占位）。理由是C端天然可能要接企业自己的用户库/SSO，管理员账号没这个需求。前端呈现方式见 <code>ARCHITECTURE_TARGET_STATE_FRONTEND.html</code>。判据同 L1：Auth 不与业务服务平级，Order/Marketing 依赖 Auth 验证身份，Auth 不反向依赖任何具体业务服务，影响半径不对等（Auth 出问题是全平台故障）。部署上可以独立成进程，但架构分层上仍是下层，不因为"物理独立部署"就等同于"业务平级"。</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">
+          管理员 Auth <b>验证身份的核心逻辑内置固定实现，不可插拔</b>——这个结论不变，不受下面两个新能力影响。C端用户 Auth 协议可插拔——这是<b>目标架构，不是现有设计</b>，当前并未真正可插拔，也暂不扩展，后续通过 SSO 方式扩展（未设计具体协议，先占位）。理由是C端天然可能要接企业自己的用户库/SSO，管理员账号没这个需求。前端呈现方式见 <code>ARCHITECTURE_TARGET_STATE_FRONTEND.html</code>。<br/>
+          <b>接入 SSO（目标架构）</b>：管理员登录页除了内置账号密码，可以加"用飞书/企业系统登录"这类选项——消费别人的身份，验证逻辑核心仍是我们自己的，只是多一个登录入口，不等于"管理员 Auth 可插拔"（后者指整套验证逻辑被别人的实现替换掉，这个没有发生）。<br/>
+          <b>暴露 SSO（目标架构）</b>：把平台自己的管理员账号体系暴露成 IdP，让 GitLab 等外部系统可以"用我们的账号登录它们"——发行身份给别人，跟"接入"方向相反。<b>跟 contributor-deploy 管理 GitLab 账号权限是两件不同的事</b>：暴露 SSO 解决的是"登录身份来源"（用哪个账号登录 GitLab），contributor-deploy（见 L5）解决的是"部署权限门禁"（这个账号能碰哪些部署资源），不要混在一起讲——一个人可以用暴露的 SSO 身份登录 GitLab，但能不能触发部署仍然由 contributor-deploy 自己的门禁判定说了算。<br/>
+          两者都当前空白，只是目标架构占位，具体协议未设计。<br/>
+          判据同 L1：Auth 不与业务服务平级，Order/Marketing 依赖 Auth 验证身份，Auth 不反向依赖任何具体业务服务，影响半径不对等（Auth 出问题是全平台故障）。部署上可以独立成进程，但架构分层上仍是下层，不因为"物理独立部署"就等同于"业务平级"。
+        </td>
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">L3</td>

@@ -76,7 +76,7 @@
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">管理员 Auth</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">平台内置固定实现，<b>不可插拔</b>，登录页永远是 optimus-ui 内置 <code>Login</code> 组件，不走 embed。这个结论是稳定的，不受 C端 Auth 讨论影响。</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">验证身份的核心逻辑平台内置固定实现，<b>不可插拔</b>，登录页永远是 optimus-ui 内置 <code>Login</code> 组件，不走 embed。这个结论是稳定的，不受 C端 Auth 讨论影响，也不受"接入/暴露 SSO"两个新能力影响（见下两条）——加一个"用飞书登录"的入口，或者把账号暴露给 GitLab 消费，都不等于把验证逻辑本身换成别人的实现。</td>
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">C端用户 Auth</td>
@@ -86,11 +86,11 @@
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">接入 SSO</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">我们的登录页去消费别人的身份——管理员/用户用企业已有的 IdP（GitLab/Okta/Azure AD等）登录我们的系统。跟"暴露 SSO"是相反方向。</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">我们的登录页去消费别人的身份——管理员/用户用企业已有的 IdP（飞书/GitLab/Okta/Azure AD等）登录我们的系统。跟"暴露 SSO"是相反方向。<b>不等于"管理员 Auth 可插拔"</b>：验证身份的核心逻辑仍是我们自己的，只是多一个登录入口，管理员 Auth "内置固定不可插拔"这个结论不受影响。</td>
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">暴露 SSO</td>
-        <td style="padding:6px 10px; border:1px solid #ddd;">让平台自己的用户体系成为身份源（IdP），别的软件通过标准协议（OIDC/SAML）来对接"用平台账号登录别的系统"。跟"接入 SSO"是相反方向，实现复杂度也不对等（要维护 OIDC/SAML 服务端）。</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">让平台自己的用户体系（当前主要指管理员账号）成为身份源（IdP），别的软件（如 GitLab）通过标准协议（OIDC/SAML）来对接"用平台账号登录别的系统"。跟"接入 SSO"是相反方向，实现复杂度也不对等（要维护 OIDC/SAML 服务端）。<b>跟 contributor-deploy 是两件不同的事</b>：暴露 SSO 解决"登录身份来源"，contributor-deploy 解决"部署权限门禁"——用暴露的 SSO 身份登录 GitLab 不代表就有部署权限，权限仍由 contributor-deploy 自己判定，不要混为一谈。</td>
       </tr>
       <tr>
         <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">GitLab/GitHub 对接（范围澄清）</td>
