@@ -792,10 +792,15 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
         },
         // partner-service/marketing-service 不在这里：见上方头注释，它们的完整
         // 信息交给 ServiceRegistryService.ensureBuiltinSubappsRegistered() +
-        // manifest 拉取协议动态补全，种子数据只负责其余 7 个没有 manifest 自
-        // 声明能力的内置服务（optimus-api/agent-service/optimus-ui/optimus-next
-        // 是纯后端能力或纯静态前端，demo-activity/order-service/zone-activity
-        // 当前也未接入 manifest 拉取，行为对齐 SQL 版本原样保留）。
+        // manifest 拉取协议动态补全。
+        // order-service 同样已接入 builtin-subapps 注册 + manifest 拉取协议
+        // （见 builtin-subapps.config.ts 与其自身 optimus-manifest.json 的
+        // entryType:"embed"），下面这条种子只是首次启动前的静态兜底值——
+        // manifest 拉取成功后会被覆盖，保留在此是为了在 manifest 尚未拉取到时
+        // 菜单/权限仍有可用的初始值，行为对齐 SQL 版本原样保留。
+        // 其余 6 个内置服务（optimus-api/agent-service/optimus-ui/optimus-next
+        // 是纯后端能力或纯静态前端，demo-activity/zone-activity 是纯静态
+        // embed）没有 manifest 自声明能力，不接入 manifest 拉取协议。
         {
             key: "order-service",
             scope: "order",

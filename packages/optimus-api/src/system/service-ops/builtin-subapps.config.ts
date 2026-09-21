@@ -13,5 +13,6 @@ export function builtinSubapps(): BuiltinSubappConfig[] {
     return [
         { key: "partner-service", baseUrl: process.env.PARTNER_SERVICE_BASE_URL || "http://localhost:8089" },
         { key: "marketing-service", baseUrl: process.env.MARKETING_SERVICE_BASE_URL || "http://localhost:8090" },
+        { key: "order-service", baseUrl: process.env.ORDER_SERVICE_BASE_URL || "http://localhost:8091" },
     ];
 }

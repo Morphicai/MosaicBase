@@ -28,5 +28,6 @@
         "write": { "source": "derived" }
       }
     }
-  }
+  },
+  "install": { "required": true, "version": 1 }
 }

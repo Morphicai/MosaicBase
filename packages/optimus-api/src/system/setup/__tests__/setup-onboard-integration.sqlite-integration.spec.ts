@@ -20,20 +20,21 @@ import type { AppModule as AppModuleType } from "../../../app.module";
  * 复用 `setup.sqlite-integration.spec.ts` 的完整 `AppModule` 模式（真实
  * SQLite 文件路径 + supertest + 环境变量隔离清理），验证
  * `POST /api/setup/initialize` 成功后响应体包含 `builtinSubapps` 处理
- * 摘要，且其中一个 `Builtin_Subapp` 的 `baseUrl` 指向未启动端口时，整个
+ * 摘要，且其中部分 `Builtin_Subapp` 的 `baseUrl` 指向未启动端口时，整个
  * 请求仍返回 200——这正是 `builtinSubapps()`（`builtin-subapps.config.ts`）
- * 默认配置的天然状态：`partner-service`/`marketing-service` 默认指向
- * `localhost:8089`/`localhost:8090`，测试环境没有真实服务监听这两个端口，
- * 天然构成"未启动"场景，不需要额外构造。
+ * 默认配置的天然状态：`partner-service`/`marketing-service`/`order-service`
+ * 默认指向 `localhost:8089`/`localhost:8090`/`localhost:8091`，测试环境
+ * 没有真实服务监听这些端口，天然构成"未启动"场景，不需要额外构造。
  *
  * 与 `setup.sqlite-integration.spec.ts` 唯一的关键差异：`SetupService.
  * initializeSystem()` 尾部的 onboard best-effort 步骤（decision 8）会对
- * `PARTNER_SERVICE_BASE_URL`/`MARKETING_SERVICE_BASE_URL` 指向的地址发起
- * 真实 `fetch()` 调用——本文件额外起一个真实 HTTP 服务，把其中一个
- * `Builtin_Subapp`（`partner-service`）的 baseUrl 环境变量指向它（验证
- * "正常应答"分支），同时刻意不为另一个（`marketing-service`）起服务、
- * 保持其默认 `localhost:8090`（验证"未启动端口"分支）——一次测试同时
- * 覆盖两种子路径，且不需要修改任何生产代码。
+ * `PARTNER_SERVICE_BASE_URL`/`MARKETING_SERVICE_BASE_URL`/
+ * `ORDER_SERVICE_BASE_URL` 指向的地址发起真实 `fetch()` 调用——本文件
+ * 额外起一个真实 HTTP 服务，把其中一个 `Builtin_Subapp`（`partner-service`）
+ * 的 baseUrl 环境变量指向它（验证"正常应答"分支），同时刻意不为另外两个
+ * （`marketing-service`/`order-service`）起服务、保持其默认端口（验证
+ * "未启动端口"分支）——一次测试同时覆盖两种子路径，且不需要修改任何
+ * 生产代码。
  *
  * `fetch` polyfill 说明见 `discovery-anchor.integration.spec.ts` 头注释：
  * Jest 27 的 `testEnvironment: "node"` 用全新的 `vm` 沙箱 global，不会
@@ -110,11 +111,13 @@ describe("Setup 安装向导 onboard 阶段真实调用链集成测试(完整 Ap
         process.env.TEST_MODE = "true";
         process.env.BYPASS_CAPTCHA = "true";
         // partner-service 指向真实起的替身服务(验证"正常应答"分支);
-        // marketing-service 刻意不设置,保持 builtin-subapps.config.ts 的
-        // 默认值 http://localhost:8090(验证"未启动端口"分支,测试环境没有
-        // 任何服务监听这个端口,天然构成"未启动"场景)
+        // marketing-service/order-service 刻意不设置,保持
+        // builtin-subapps.config.ts 的默认值 http://localhost:8090 /
+        // http://localhost:8091(验证"未启动端口"分支,测试环境没有任何
+        // 服务监听这两个端口,天然构成"未启动"场景)
         process.env.PARTNER_SERVICE_BASE_URL = partnerServerBaseUrl;
         delete process.env.MARKETING_SERVICE_BASE_URL;
+        delete process.env.ORDER_SERVICE_BASE_URL;
 
         // eslint-disable-next-line @typescript-eslint/no-var-requires
         const { AppModule } = require("../../../app.module") as { AppModule: typeof AppModuleType };
@@ -149,6 +152,7 @@ describe("Setup 安装向导 onboard 阶段真实调用链集成测试(完整 Ap
         delete process.env.BYPASS_CAPTCHA;
         delete process.env.PARTNER_SERVICE_BASE_URL;
         delete process.env.MARKETING_SERVICE_BASE_URL;
+        delete process.env.ORDER_SERVICE_BASE_URL;
         delete (global as any).fetch;
 
         for (const suffix of ["", "-shm", "-wal", "-journal"]) {
@@ -172,23 +176,26 @@ describe("Setup 安装向导 onboard 阶段真实调用链集成测试(完整 Ap
 
         const builtinSubapps = response.body.data.builtinSubapps;
         expect(Array.isArray(builtinSubapps)).toBe(true);
-        expect(builtinSubapps).toHaveLength(2); // partner-service + marketing-service
+        expect(builtinSubapps).toHaveLength(3); // partner-service + marketing-service + order-service
 
         const byKey = new Map(builtinSubapps.map((item: any) => [item.key, item]));
         expect(byKey.has("partner-service")).toBe(true);
         expect(byKey.has("marketing-service")).toBe(true);
+        expect(byKey.has("order-service")).toBe(true);
 
         // partner-service:真实替身服务应答成功,manifest 拉取应用成功
         // (不声明 install,onboard 处理摘要为 ok)
         expect((byKey.get("partner-service") as any).status).toBe("ok");
 
-        // marketing-service:baseUrl 指向未启动端口(localhost:8090 无真实
-        // 服务监听),fetchOne() 内部 fetch() 连接失败,recordFailure() 记录
-        // 失败但不抛异常——onboardBuiltinSubapps() 的 try/catch 吞掉后仍标记
-        // 为 ok(design.md: fetchOne 的 failed/rejected 分支不算异常,只是不
+        // marketing-service/order-service:baseUrl 指向未启动端口
+        // (localhost:8090/8091 无真实服务监听),fetchOne() 内部 fetch()
+        // 连接失败,recordFailure() 记录失败但不抛异常——
+        // onboardBuiltinSubapps() 的 try/catch 吞掉后仍标记为 ok
+        // (design.md: fetchOne 的 failed/rejected 分支不算异常,只是不
         // 触发 reconciler;只有抛出未捕获异常或行不存在才标记 failed)。
         // 无论具体落在 ok 还是 failed,关键断言是:HTTP 请求本身不受影响
         expect(["ok", "failed"]).toContain((byKey.get("marketing-service") as any).status);
+        expect(["ok", "failed"]).toContain((byKey.get("order-service") as any).status);
     });
 
     it("初始化后再次 GET /api/setup/status 应返回 isInitialized: true(onboard 阶段的网络问题不影响安装向导本身成功)", async () => {

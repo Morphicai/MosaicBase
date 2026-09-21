@@ -3,6 +3,107 @@
 > 保持精简，定期清理，只留进行中的事。
 > **全局路线图与阶段完成判据见根目录 `ROADMAP.md`**，本文件只记迭代流水。
 
+## 待处理问题记录（2026-09-21，v0.0 里程碑：order-service 自治能力补齐后端到端验证发现的三个问题）
+
+在给 order-service 补齐 install 能力、接入 `builtin-subapps.config.ts` 后，
+用真实起 4 个服务（optimus-api + 3 个微服务，全部零配置 SQLite）走完整
+setup→login→approve manifest→查 embed 入口的闭环验证，确认 order-service
+的 `installStatus` 从 `not_declared` 变成 `installed`（本次修复的目标缺口
+已验证修复）。过程中发现三个此前未记录的问题，均为**记录，不擅自处理**：
+
+**1. `scope`/`gatewayTargets` 是平台裁决字段，manifest 拉取协议不会自动填充，
+需要管理员通过 ServiceOps 页面手动登记**——这不是 bug，是 `seed-definitions.ts`
+头注释里已经写明的设计（`partner-service`/`marketing-service` 故意不下种子，
+交给 `ensureBuiltinSubappsRegistered()` + manifest 协议动态补全），但实测
+证实：manifest 协议只会补全 `entryType`/`menuTitle`/`menuIcon`/`permCode`
+等自声明字段（且 `entryType`/`permCode` 还需管理员先 approve 才生效），
+`scope`/`gatewayTargets` 永远不会被自动填充，必须管理员在 ServiceOps 页面
+手动填一次 Gateway scope 才能让该服务出现在 `/api/system/services/entries`
+（动态菜单）里。**换句话说：一个全新环境走完 setup 向导后，
+partner-service/marketing-service/order-service 三个内置微服务默认都不会
+出现在管理端菜单里，除非管理员额外手动操作一次**。这是否符合预期、
+是否需要在 `builtin-subapps.config.ts` 里给内置服务补一份默认
+`scope`/`gatewayTargets`（该配置目前只有 `key`+`baseUrl`），需要产品/
+架构决策，不擅自加。
+
+**2. `ServiceRegistryService.upsert()` 对不同字段的"省略时如何取值"处理不一致，
+partial PUT 不安全**——`packages/optimus-api/src/system/service-ops/service-registry.service.ts`
+第 389-424 行：`scope`/`gatewayTargets`/`trustLevel`/`grants` 四个字段省略时
+会回退到 `existing.字段`（保留原值），但 `entryType`/`embedUrl`/`menuTitle`/
+`menuIcon`/`permCode`/`permCodes` 六个字段省略时永远回退到硬编码默认值
+（`"none"`/`null`），**不会**回退到 `existing`。实测复现：只传
+`{name, baseUrl, scope, gatewayTargets}` 调 `PUT /system/services/:key`，
+会把该服务已经生效的 `entryType:"embed"`/`menuTitle`/`menuIcon`/`permCode`
+静默清空复位——manifest 拉取协议辛苦按 REVIEW_FIELDS 流程审批过的字段，
+一次不完整的 PUT 就能清零，且没有任何报错提示。**实际影响范围有限**：
+`optimus-ui` 唯一消费方 `pages/service-ops/index.jsx` 的编辑表单在打开时用
+`form.setFieldsValue({...base, ...})` 回填了全部字段，提交时是完整对象，
+不会触发这个问题；但任何脚本化调用（运维脚本、未来的第二个前端、直接
+curl 调试）都会踩到。是否要把这六个字段也改成"省略回退到 existing"（改成
+和另外四个字段一致的语义），还是保持现状但在 API 文档/Swagger 里明确标注
+"这是全量替换接口，不支持部分字段更新"，需要架构决策，不擅自改。
+
+**3. `ensureBuiltinSubappsRegistered()`（bootstrap 时机）与 `serviceRegistrySeed`
+（setup 时机）之间有一个隐性的执行顺序耦合**——`onApplicationBootstrap()` 比
+`/api/setup/initialize` 更早执行（应用启动即触发，不需要等 HTTP 请求），
+如果它先把 `order-service`/`partner-service`/`marketing-service` 的 key
+占位插入，随后 `serviceRegistrySeed` 里 `order-service` 那条完整种子数据
+（含 `scope:"order"`/`gatewayTargets`）会因为 `uniqueBy:["key"]` 幂等判断
+（"已存在则跳过"）而被跳过，永远不会写入。这条链路在实测环境里**没有真的
+触发**（因为 optimus-api 启动到调用 setup 之间间隔足够长，具体是否触发
+取决于 `ensureBuiltinSubappsRegistered()` 与用户调用 setup 接口的时序竞争），
+但理论上是一个真实存在的竞态窗口。是否需要让 `serviceRegistrySeed` 优先于
+`ensureBuiltinSubappsRegistered()`，或者让后者也去检查并补齐种子里声明的
+`scope`/`gatewayTargets`，需要架构决策，不擅自改。
+
+## 待处理问题记录（2026-09-21，v0.0 里程碑：order-service 权限不对称与微服务缺 README）
+
+**order-service 角色2（运营）权限码不对称**：对比仓库其它模块角色2的权限
+模式（几乎全部 read/write 成对授予），`order-service:order:write`/
+`order-service:product:read`/`order-service:product:write` 三个权限码
+角色2（运营）都没有被授予（只有角色1/管理员持有，见
+`seed-definitions.ts` 第 460-462 行一带的种子数据）。这是否是有意的业务
+决策（运营只能查看订单不能改，商品目录完全不对运营开放），还是遗漏，
+需要产品决策，不擅自加。
+
+**三个微服务缺独立 README**：`packages/order-service/`、
+`packages/partner-service/`、`packages/marketing-service/` 均无独立
+`README.md`（新人或外部协作方无法从包目录本身了解这是什么服务、怎么单独
+启动/测试）。是否纳入某个后续里程碑范围，待评估。
+
+## 待处理问题记录（2026-09-21，v0.0 里程碑发现：MySQL 生产环境全新空库启动失败）
+
+在 v0.0 里程碑（`openspec/changes/v0-closed-loop-milestone/`）验证"表结构
+创建不依赖 MySQL 手动执行 SQL 文件"这个原定任务时，用真实临时 MySQL 库
+（`synchronize:false`，模拟安全的生产环境默认值）验证，发现一个比预想严重
+得多的问题：**应用在完全空的 MySQL 库上，启动阶段直接崩溃**——不是"setup
+流程走不通"，是"连 HTTP 服务都起不来，`/api/setup/initialize` 这个端点
+根本访问不到"。
+
+**根因**：`ServiceRegistryService.onApplicationBootstrap()`
+（`packages/optimus-api/src/system/service-ops/service-registry.service.ts`）
+是 NestJS 应用生命周期钩子，在 `NestFactory.create()` 之后、HTTP 服务器
+开始监听之前执行，比任何 HTTP 请求（包括 setup 接口）都更早。这个钩子
+内部的 `ensureBuiltinSubappsRegistered()` 会无条件 `this.repo.findOne(...)`
+查询 `op_sys_service_registry` 表，且这次查询本身没有任何 try/catch 保护
+（只有插入操作的异常被捕获），表不存在时直接抛出未捕获异常，导致整个应用
+启动失败。
+
+**为什么此前一直没暴露**：SQLite 零配置环境下 `synchronize` 固定为
+`true`，这个假设一直成立；`dev.yml` 默认 `synchronize:true` 同样掩盖了
+问题；只有 `prod.yml` 默认的 `synchronize:false`（安全默认值，正确行为）
+才会真正暴露这个缺口，而"全新空库、真的走一遍生产环境启动流程"这条路径
+此前从未被真实验证过。
+
+**影响范围待查**：`ServiceManifestService`/`ServiceProbeService` 等还有
+其它 `OnApplicationBootstrap`/`@Interval` 实现，是否有同样的"假设关键表
+已存在、没有防御性处理"的问题，本次未逐一排查。
+
+**处理方式**：这不是"表结构创建方案"这个技术细节能解决的，是一个更根本
+的架构问题（需要系统排查全部同类钩子，决定统一的防御性处理方式或调整
+应用启动顺序），已从 v0.0 里程碑移出，需要专门的 spec 处理，留待后续
+排定优先级。
+
 ## 已修复（2026-09-20）：服务目录种子未纳入 TypeORM 化——种子数据不依赖 MySQL 的最后一块缺口
 
 合并 `feature-perm-button-rollout-20260907`（Gateway Scope Routing +

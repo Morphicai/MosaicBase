@@ -50,6 +50,12 @@
       （2026-09-20：服务目录种子数据缺口已修复（见 TASKS.md），
       `/api/system/services/entries` 真实返回 order-service embed 入口验证
       通过；此机器仍无 Chrome 可用，真正的浏览器点击操作留待下次）
+      （2026-09-21 补充：真实多进程闭环验证进一步确认，`entries` 接口要
+      返回 order-service 需要管理员先手动登记 Gateway `scope`/
+      `gatewayTargets`（manifest 协议不会自动填充这两个平台裁决字段，
+      是设计使然，见 TASKS.md "scope/gatewayTargets 是平台裁决字段"一节）
+      ——用真实 curl 模拟 ServiceOps 表单的完整字段回填后验证通过，Gateway
+      `/admin/order/` 返回 200。浏览器点击验证本身仍留待下次）
 
 ## 5. 收尾：确认分流生效后删除 optimus-api 侧代码
 
@@ -79,3 +85,7 @@
       partner-service 14/14、marketing-service 2/2、optimus-ui 17/17 均绿，
       合计 835 个测试）；提交已完成（`merge-main-20260920` 分支 15 个 commit），
       合 main 与推送见本变更所属的悬空分支合并记录
+      （2026-09-21 更新：补齐 order-service 自治能力（install 实体/
+      controller、builtin-subapps 注册、manifest install 字段）后，
+      order-service 增至 9/9 套件 38/38 测试，全量合计 842 个测试，见
+      `v0-closed-loop-milestone/tasks.md` 3.2）

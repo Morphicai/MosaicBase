@@ -8,6 +8,8 @@ import { ManifestController } from "./manifest.controller";
 import { IntrospectAuthGuard } from "./shared/guards/introspect-auth.guard";
 import { OrderModule } from "./business/order/order.module";
 import { OrderEntity } from "./business/order/entities/order.entity";
+import { InstallController } from "./install/install.controller";
+import { ServiceInstallEntity } from "./install/entities/service-install.entity";
 
 @Module({
   imports: [
@@ -25,10 +27,10 @@ import { OrderEntity } from "./business/order/entities/order.entity";
           fallbackSqlitePath: "./data/order-service.sqlite",
         }),
     }),
-    TypeOrmModule.forFeature([OrderEntity]),
+    TypeOrmModule.forFeature([OrderEntity, ServiceInstallEntity]),
     OrderModule,
   ],
-  controllers: [HealthController, ManifestController],
+  controllers: [HealthController, ManifestController, InstallController],
   providers: [{ provide: APP_GUARD, useClass: IntrospectAuthGuard }],
 })
 export class AppModule {}
