@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>架构讨论词汇表（避免交流歧义）</title>
+</head>
+<body>
+
+<div style="font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif; max-width: 960px; margin: 20px auto; padding: 24px; background: #fafafa;">
+
+  <div style="font-size: 13px; color: #888; margin-bottom: 16px; border-left: 3px solid #2e7d32; padding-left: 10px;">
+    这份词汇表记录架构讨论中容易产生歧义的术语，统一口径避免后续交流反复确认同一件事。跟其他四份架构文档配套使用：<code>ARCHITECTURE_CURRENT_STATE.html</code>（现状）、<code>ARCHITECTURE_TARGET_STATE_BACKEND.html</code>（理想·后端）、<code>ARCHITECTURE_TARGET_STATE_FRONTEND.html</code>（理想·前端）、<code>ARCHITECTURE_TARGET_STATE_OPS.html</code>（理想·运维）。每个词条只记录"我们怎么用这个词"，不重复展开架构判据本身，判据见对应文档。持续维护，发现新的歧义随时补充。
+  </div>
+
+  <div style="border: 2px solid #333; border-radius: 6px; padding: 16px 20px; margin-bottom: 16px; background: #fff;">
+    <div style="font-weight: 700; font-size: 15px; margin-bottom: 10px;">分层与判据</div>
+    <table style="width:100%; border-collapse: collapse; font-size:12px;">
+      <tr style="background:#f0f0f0;">
+        <th style="text-align:left; padding:6px 10px; border:1px solid #ddd; width:22%;">术语</th>
+        <th style="text-align:left; padding:6px 10px; border:1px solid #ddd;">含义 / 用法</th>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">平台基础设施层</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">单向被业务服务依赖，自己不感知任何具体业务方是谁，变更节奏应远低于业务服务。判据是<b>依赖方向</b>（谁依赖谁）和<b>影响半径</b>（它出问题会波及所有依赖它的服务），不是"是否独立部署"或"是否看起来像AI/像业务"。现有成员：Gateway、Service-Ops、部署执行引擎、Auth-service、Dictionary、Agent-service。</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">业务微服务层 / biz</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;"><code>biz</code> 不是额外的一层，就是这些自定义微服务本身（order-service/partner-service/marketing-service/Article-service/Form-service）。彼此平级，允许相互直接调用，各自独立部署/独立数据库/独立服务身份，单向依赖基础设施层。</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">"分层归属已确认" vs "物理部署已完成"</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">两件不同的事，不要混着问。前者是架构判断（这个模块该不该被当基础设施层看待），后者是工程进度（它现在有没有真的作为独立服务跑起来）。<b>分层归属已确认但物理部署未完成是正常状态，不是矛盾或悬而未决</b>——例如 Auth-service：分层归属已确认为平台基础设施层，但现状仍是 optimus-api 内部模块，还没有独立成服务，这不代表分层判断本身有问题。</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">现状 vs 理想架构不一致</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">正常状态，不是需要追问的问题。<code>ARCHITECTURE_CURRENT_STATE.html</code> 只负责如实记录代码里已验证的事实；四份理想架构文档描述的是<b>期望</b>的方向，两者存在差距是理想架构文档存在的原因，不是文档写错了。</td>
+      </tr>
+    </table>
+  </div>
+
+  <div style="border: 2px solid #333; border-radius: 6px; padding: 16px 20px; margin-bottom: 16px; background: #fff;">
+    <div style="font-weight: 700; font-size: 15px; margin-bottom: 10px;">部署 / 外包相关</div>
+    <table style="width:100%; border-collapse: collapse; font-size:12px;">
+      <tr style="background:#f0f0f0;">
+        <th style="text-align:left; padding:6px 10px; border:1px solid #ddd; width:22%;">术语</th>
+        <th style="text-align:left; padding:6px 10px; border:1px solid #ddd;">含义 / 用法</th>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">我们自己的部署</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">平台自己团队开发维护的服务（optimus-core/order-service/partner-service等）的部署方式，用现在的方式（Zeabur/docker-compose），走正常 git 工作流，能直接改平台核心源码。范围之外，不需要新设计。</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">contributor-deploy</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">专门给外包/第三方开发者用的<b>信任边界与门禁</b>模块。只负责"谁能触发部署、谁能碰哪些资源"这层判定，<b>本身不执行部署动作</b>。不叫 infra，是为了避免跟"平台整体基础设施"混在一起。跟"我们自己的部署"是两条完全独立、信任边界不同的路径。</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">部署执行引擎</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">真正执行"代码到能运行"这个动作的模块，归属<b>平台基础设施层</b>，是 Service-Ops 同一条生命周期链路的更早一步。谁能触发它由 contributor-deploy 判定，它自己只管执行。<b>当前状态：只确定了归属层，实现尚未开始</b>，现状里完全不存在这个组件，是纯理想架构占位概念。</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">外包方 / 第三方</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">信任边界的主体，指人或团队本身（不是操作接口）。同一个外包方可以用"人操作界面/CLI"或"用 Agent 调用工具"两种方式接入，信任身份挂在外包方身上，不挂在操作方式上。</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">Agent 外包（用法澄清）</td>
+        <td style="padding:6px 10px; border:1px solid #ddd; background:#fff3e0;">
+          <b>不是</b>一个独立于"人员外包"的新第三方类型。<b>是</b>外包方/第三方用 Agent 接口（而不是人工操作界面）触达平台能力的一种接入方式。判据：Agent 只是接口形态，不是身份主体。<br/>
+          机制上复用 <b>agent-service</b>（把 API 聚合成 Agent 工具的通用机制）：contributor-deploy 把"触发部署/查询状态/申请资源"注册成标准工具，外包方的 Agent 通过 agent-service 消费，权限透传发起人（该外包方）token。
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">"AI 外包" / "AI 开发新服务"（范围澄清）</td>
+        <td style="padding:6px 10px; border:1px solid #ddd; background:#fff3e0;">
+          指"外包方按标准文档消费平台能力，用 Agent 自动实现业务逻辑并部署"这个<b>最终目标</b>，<b>当前完全空白，不代表现在要立即支持</b>。现在做的统一门禁入口 / agent-service 工具化等设计，是为了将来能撑起这个目标，不是说这个能力现在就要交付。依赖两个未完成组件（部署执行引擎、agent-service 生产部署），目前无法验证可行性，只是设计方向。
+        </td>
+      </tr>
+    </table>
+  </div>
+
+  <div style="border: 2px solid #333; border-radius: 6px; padding: 16px 20px; margin-bottom: 16px; background: #fff;">
+    <div style="font-weight: 700; font-size: 15px; margin-bottom: 10px;">Auth 相关</div>
+    <table style="width:100%; border-collapse: collapse; font-size:12px;">
+      <tr style="background:#f0f0f0;">
+        <th style="text-align:left; padding:6px 10px; border:1px solid #ddd; width:22%;">术语</th>
+        <th style="text-align:left; padding:6px 10px; border:1px solid #ddd;">含义 / 用法</th>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">管理员 Auth</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">平台内置固定实现，<b>不可插拔</b>，登录页永远是 optimus-ui 内置 <code>Login</code> 组件，不走 embed。这个结论是稳定的，不受 C端 Auth 讨论影响。</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">C端用户 Auth</td>
+        <td style="padding:6px 10px; border:1px solid #ddd; background:#fff3e0;">
+          协议可插拔，谁按契约实现都能接管，理由是C端天然可能要接企业自己的用户库/SSO。<b>这是目标架构，不是现有设计</b>：当前并未真正可插拔，也暂不扩展；后续通过 SSO 方式扩展，具体协议尚未设计，只是占位。
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">接入 SSO</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">我们的登录页去消费别人的身份——管理员/用户用企业已有的 IdP（GitLab/Okta/Azure AD等）登录我们的系统。跟"暴露 SSO"是相反方向。</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">暴露 SSO</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">让平台自己的用户体系成为身份源（IdP），别的软件通过标准协议（OIDC/SAML）来对接"用平台账号登录别的系统"。跟"接入 SSO"是相反方向，实现复杂度也不对等（要维护 OIDC/SAML 服务端）。</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">GitLab/GitHub 对接（范围澄清）</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">默认指 <b>OAuth App 集成</b>（contributor-deploy 以应用身份调用 GitLab API 操作外包方仓库/CI），跟"登录身份联合"（用 GitLab 账号登录管理后台）是两件不同的事，不要混着讨论。前者不涉及 Auth-service，后者才涉及。目前只需要前者。</td>
+      </tr>
+    </table>
+  </div>
+
+  <div style="border: 2px solid #333; border-radius: 6px; padding: 16px 20px; background: #fff;">
+    <div style="font-weight: 700; font-size: 15px; margin-bottom: 10px;">其他易混淆概念</div>
+    <table style="width:100%; border-collapse: collapse; font-size:12px;">
+      <tr style="background:#f0f0f0;">
+        <th style="text-align:left; padding:6px 10px; border:1px solid #ddd; width:22%;">术语</th>
+        <th style="text-align:left; padding:6px 10px; border:1px solid #ddd;">含义 / 用法</th>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">optimus-ui / optimus-next</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;"><b>不是</b>独立业务微服务，不持有业务数据/业务规则。optimus-ui 是管理后台外壳（承载各服务管理页 embed），optimus-next 是 C端网关外壳（zone 路由整页转发）。两者都不含目标服务地址表，只转发给 Gateway。</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">Content-service</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">作为一个整体概念<b>不成立</b>，不要再用这个词。已拆分为 Dictionary（基础设施层，纯存取通道无领域规则）+ Article-service（业务层，发布领域模型）+ Form-service（业务层，动态表单）三个独立部署单元，各自独立命名空间和数据访问模式。</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">Agent-service</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">通用 Agent 能力层，<b>不是</b>"业务后台 Agent 化"。自己不含任何业务逻辑，只提供"把业务方自己的 API 聚合成 Agent 工具"的通用机制。归属平台基础设施层，不进运维"业务服务部署清单"（该不该编排上生产是基础设施层建设进度问题）。</td>
+      </tr>
+      <tr>
+        <td style="padding:6px 10px; border:1px solid #ddd; font-weight:600;">Dictionary</td>
+        <td style="padding:6px 10px; border:1px solid #ddd;">集合+键值项的通用弱schema存储，无外键、无领域规则。归基础设施层，判据是"性质上适合被任何服务依赖"，不是"现在有没有业务服务真的在用它"。</td>
+      </tr>
+    </table>
+  </div>
+
+</div>
+
+</body>
+</html>

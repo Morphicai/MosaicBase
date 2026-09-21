@@ -10,7 +10,7 @@
 
   <div style="font-size: 13px; color: #888; margin-bottom: 16px; border-left: 3px solid #2e7d32; padding-left: 10px;">
     这份图是<b>运维视角</b>的理想架构：关注"要部署哪些服务、每个服务怎么配置、怎么让外部访问到它"——是一份决策清单，不是调用关系图（后端视角）也不是UI组装图（前端视角）。三张图共享同一份分层判据，只是站在不同岗位角度回答不同问题。
-    <br/><b>范围说明</b>：以下①②③三节讨论的都是<b>我们自己团队开发维护的服务</b>（optimus-core/order-service/agent-service等），不是外包交付的服务。外包服务的部署由专门的 <code>contributor-deploy</code> 模块管理（见后端视角文档），信任边界和这里完全不同，不能混在同一份清单里判断"要不要上生产"。
+    <br/><b>范围说明</b>：以下①②③三节讨论的都是<b>我们自己团队开发维护的业务/平台服务</b>（optimus-core/order-service/marketing-service等），不是外包交付的服务。外包服务的部署由专门的 <code>contributor-deploy</code> 模块管理（见后端视角文档），信任边界和这里完全不同，不能混在同一份清单里判断"要不要上生产"。平台基础设施层模块（Gateway/Service-Ops/部署执行引擎/Auth-service/Dictionary/Agent-service）的建设进度不属于这份"业务服务部署清单"，见后端视角文档。
   </div>
 
   <!-- 问题一：部署哪些服务 -->
@@ -24,12 +24,14 @@
       </tr>
       <tr><td style="padding:6px 10px; border:1px solid #ddd;">optimus-core（api+ui+next）</td><td style="padding:6px 10px; border:1px solid #ddd; color:#2e7d32;">必须</td><td style="padding:6px 10px; border:1px solid #ddd;">已编排</td></tr>
       <tr><td style="padding:6px 10px; border:1px solid #ddd;">order-service / partner-service</td><td style="padding:6px 10px; border:1px solid #ddd; color:#2e7d32;">要</td><td style="padding:6px 10px; border:1px solid #ddd;">已编排</td></tr>
-      <tr><td style="padding:6px 10px; border:1px solid #ddd;">Auth-service / Dictionary（基础设施层，见后端视角文档）</td><td style="padding:6px 10px; border:1px solid #ddd; color:#a35a00;">理想架构里要独立部署</td><td style="padding:6px 10px; border:1px solid #ddd; color:#cc7a00;">⚠️现状仍是 optimus-api 内部模块，未独立成服务，本行是理想目标不是当前可执行的部署清单</td></tr>
-      <tr><td style="padding:6px 10px; border:1px solid #ddd;">agent-service（基础设施层：通用Agent能力，非业务服务，见后端视角文档）</td><td style="padding:6px 10px; border:1px solid #ddd; color:#a35a00;">该上（真实功能已验收，i18n等模块在用）</td><td style="padding:6px 10px; border:1px solid #ddd; color:#cc7a00;">⚠️有镜像，未编排，生产实际没启动——是缺口不是决策</td></tr>
+      <tr><td style="padding:6px 10px; border:1px solid #ddd;">Auth-service / Dictionary（基础设施层，见后端视角文档）</td><td style="padding:6px 10px; border:1px solid #ddd; color:#a35a00;">理想架构里要独立部署</td><td style="padding:6px 10px; border:1px solid #ddd; color:#cc7a00;">分层归属已确认（平台基础设施层），物理上独立成服务这件事还没做，现状仍是 optimus-api 内部模块——这是"确认了方向、还没执行"，不是悬而未决</td></tr>
       <tr><td style="padding:6px 10px; border:1px solid #ddd;">marketing-service（业务层）</td><td style="padding:6px 10px; border:1px solid #ddd; color:#777;">暂不上，先落地一两个即可</td><td style="padding:6px 10px; border:1px solid #ddd;">有镜像，未编排</td></tr>
       <tr><td style="padding:6px 10px; border:1px solid #ddd;">zone-activity</td><td style="padding:6px 10px; border:1px solid #ddd; color:#777;">技术验证 demo，暂不需要</td><td style="padding:6px 10px; border:1px solid #ddd;">未编排</td></tr>
       <tr><td style="padding:6px 10px; border:1px solid #ddd;">demo-activity</td><td style="padding:6px 10px; border:1px solid #ddd; color:#a35a00;">计划清理，换成更全面的demo集合</td><td style="padding:6px 10px; border:1px solid #ddd;">已编排（旧的）</td></tr>
     </table>
+    <div style="font-size:11px; color:#999; margin-top:8px;">
+      agent-service 不在本表——它属于平台基础设施层的通用能力模块（见后端视角文档），不是"要不要上生产"这种业务服务式的运维决策对象，讨论它该不该编排生产环境属于基础设施层建设进度问题，不应该混进这张"业务/团队服务部署清单"里。
+    </div>
   </div>
 
   <div style="text-align:center; font-size:20px; color:#999;">↓</div>

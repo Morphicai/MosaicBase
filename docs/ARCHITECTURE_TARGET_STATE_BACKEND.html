@@ -47,6 +47,19 @@
           </div>
         </div>
       </div>
+      <div style="border:1px dashed #4a90d9; border-radius:4px; padding:10px 12px; background:#eef5fc; margin-top:10px;">
+        <div style="font-weight:600; font-size:13px; color:#2a5a8a;">外包主体如何接入：人操作 vs Agent 操作，是同一个第三方的两种接口方式　<span style="font-size:11px; font-weight:400; color:#888;">判据：门禁判定只能有一个入口，接入方式可以有两条通道</span></div>
+        <div style="font-size:12px; color:#555; margin-top:4px; line-height:1.6;">
+          <b>"Agent 外包"不是一个独立于"人员外包"的新第三方类型</b>——信任边界的主体始终是那个外包方/第三方本身，Agent 只是这个第三方用来触达平台能力的另一种接口，不是给"Agent"这个技术形态单独发一份信任身份。<br/>
+          人操作：走界面/CLI 交互式发起，人工确认<br/>
+          Agent 操作：复用 <b>agent-service</b> 的"把 API 聚合成 Agent 工具"机制——contributor-deploy 把"触发部署/查询状态/申请资源"注册成标准工具（toolsPath），外包方的 Agent 通过 agent-service 消费，权限仍然透传发起人（该外包方）token<br/>
+          <span style="color:#999;">两条通道最终都收敛到 contributor-deploy 一个判定点，再转发给下面的部署执行引擎——不是给 Agent 操作另开一套权限校验，复用同一套门禁逻辑，避免出现两条判定逻辑分裂导致的绕过漏洞</span>
+        </div>
+        <div style="font-size:11px; color:#a35a00; margin-top:6px;">
+          ⚠️ 范围说明：让"外包方用 Agent 自动实现业务逻辑并部署"这件事本身是<b>未来目标</b>（见上方"代码管理 + 外包 Agent 自动化"卡片，当前空白），不代表现在要立即支持它。现在做的这层设计（统一门禁入口、复用 agent-service 的工具化机制）是为将来能够支撑这个目标打基础，不是说这个能力现在就要交付。<br/>
+          这个方案本身依赖两个尚未建成的组件：<b>部署执行引擎</b>（当前只确定了归属层，实现未开始，见基础设施层卡片）和 <b>agent-service 的生产部署</b>（功能已验收但未编排上生产，见运维视角文档）——在这两者就位前，这里描述的是设计方向，不是可以马上落地的方案。
+        </div>
+      </div>
     </div>
   </div>
 
@@ -109,7 +122,7 @@
         <div style="font-size:12px; color:#555; margin-top:4px; line-height:1.6;">
           <b>管理员 Auth</b>：平台内置固定实现，不可插拔<br/>
           <b style="color:#a35a00;">C端用户 Auth</b>：协议可插拔，谁按契约实现都能接管——理由是C端天然可能要接企业自己的用户库/SSO，管理员账号没这个需求<br/>
-          <span style="color:#999;">当前：暂不扩展；后续通过 SSO 方式扩展（未设计具体替换协议，先占位）</span><br/>
+          <span style="color:#999;">这是<b>目标架构</b>，不是现有设计：当前 C端 Auth 并未真正可插拔，也暂不扩展；后续通过 SSO 方式扩展（未设计具体替换协议，先占位）</span><br/>
           <span style="color:#999; font-size:11px;">前端呈现方式（登录页UI）见 ARCHITECTURE_TARGET_STATE_FRONTEND.html</span>
         </div>
       </div>
