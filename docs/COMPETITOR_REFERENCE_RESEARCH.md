@@ -505,3 +505,79 @@ marketing 子应用经 Gateway 接收
 - [Retool Documentation](https://docs.retool.com/)
 - [Plasmic Developers](https://www.plasmic.app/developers)
 - [Builder Visual Editor AI](https://www.builder.io/c/docs/visual-editor-ai-connect-data)
+
+## 10. 补充调研（2026-09-21）
+
+### 10.1 Foundel — SaaS 基础设施后端（AI-Built Products 定位）
+
+[foundel.dev](https://foundel.dev/en)，定位是"给 AI 生成的 SaaS 产品提供后端基础设施"：
+Auth、组织/团队、计费、角色权限打包成一套托管服务，配一条安装命令让 AI（Vibe Coding
+场景）直接把这些能力接进业务代码，用户在 Foundel 控制台里配置用户/团队/角色/计费，
+不写后端代码。按 Team Member / Active Subscription / Request / Operation 阶梯计费。
+
+**定位判断：** 不是 CMS 或应用平台竞品，是 **Capability Plane 里 Auth + Billing + Org/Team
+的 SaaS-in-a-box 参考**，同类于本文已收录的 Appwrite（但 Appwrite 更底层通用，Foundel
+更偏"AI 生成代码时开箱即用的托管后端"这个细分定位）。它把 Multi-tenant 的组织/团队/计费
+模型做成了托管黑盒，这部分正好是 Optimus 目前用 `packages/optimus-api` 自建、且明确写在
+本文第 5 节"必须由 Optimus 自己掌握的核心"里的内容（Permission、账本、审计），不适合
+直接照搬其托管模式，但其"团队/角色/计费"的数据模型划分可以作为参考。
+
+### 10.2 tiun — AI/SaaS 商用后端（Auth + Billing + Payments）
+
+[tiun.io](https://docs.tiun.io/)，定位是"AI 和 SaaS 产品的商用后端"：把认证、计费、
+用量制/时间制付费（pay-for-what-you-use，而非订阅制）、客户数据库和分析打包成一体化
+后端，主打给内容/媒体类产品做非订阅付费墙（Payment Snippet 嵌入）。
+
+**定位判断：** 同 Foundel，属于 **Capability Plane 的 Payment + Billing 参考**，且更聚焦
+"用量计费/按次付费"这个模型，不覆盖 Gateway、Manifest、子应用治理等 Optimus 的核心分层。
+两者都不构成需要单独分层分析的完整平台竞品，仅记录在案，供未来做 Payment Provider
+选型或计费模型设计时对照。
+
+### 10.3 Untitled UI React — Experience Plane 的 UI 组件参考
+
+[untitledui.com/react](https://www.untitledui.com/react/docs/introduction)，是当前最大的
+开源 React 组件库之一，基于 **React Aria v1.20 + Tailwind CSS v4.3 + TypeScript v5.9**，
+配套同名 Figma UI Kit。关键特征：
+
+- **Copy-paste 模式，不是 npm 依赖**：选中组件后源码直接拷进项目，不作为 `node_modules`
+  依赖引入，没有版本锁定和黑盒样式覆盖的问题，代价是升级需要手动重新拷贝/diff；
+- 组件行为层基于 React Aria（无样式、无障碍优先的行为库），样式层是 Tailwind，
+  两者职责分离；
+- 免费层开源，付费层（$349 起）解锁 5000+ 组件和 250+ 成品页面 + Figma 源文件。
+
+**与本仓库现状的区别（当前是两套并行的前端技术栈）：**
+
+| 维度 | `optimus-ui`（管理后台，现状） | `optimus-next`（C 端，现状） | Untitled UI React |
+|---|---|---|---|
+| React 版本 | React 18 | React 19 | 不限（面向 React 18/19 均可，需 React Aria 支持） |
+| 组件基座 | Ant Design 5（+ Pro Components，UMD 包依赖） | 自建 `src/design-system/` + lucide-react | React Aria（行为）+ Tailwind（样式），copy-paste |
+| 样式方案 | Tailwind 3 + SASS（与 antd 主题叠加） | Tailwind 4 + CVA | Tailwind 4.3 |
+| 引入方式 | npm 依赖，主题靠 antd ConfigProvider/token 覆盖 | 自建组件，源码在仓库里 | 源码直接拷入仓库，非依赖 |
+| 无障碍 | antd 自带，覆盖面广但定制受限 | 视自建组件实现程度而定 | React Aria 原生保证，行业公认基线较高 |
+
+**能不能拿来用，结论：**
+
+- **对 `optimus-next`（C 端）**：技术栈匹配度高——同为 Tailwind 4 + CVA 风格、无 UI 框架
+  运行时依赖、组件源码进仓库这套模式和 `src/design-system/` 现在的自建路线本质相同。
+  如果要扩充 C 端组件库，Untitled UI React 可以作为"抄作业"的参照实现或直接挑选组件
+  拷贝改造，比从零画 Figma 稿再实现快，且不引入新的 npm 依赖和版本风险。
+- **对 `optimus-ui`（管理后台）**：不适合替换。当前管理后台深度绑定 Ant Design 5 +
+  Pro Components（ProTable、表单联动等复杂交互组件是自己写会很贵的部分），迁移成本
+  高且收益不明确——Untitled UI React 没有对标 ProTable 这类企业级中后台组件的现成方案，
+  换栈相当于把管理后台的表格/表单体系推倒重来。TASKS.md/ROADMAP.md 里明确写着 antd
+  v4→v5 清理都被列为"可延后"技术债，说明当前 antd 栈本身还没到必须换的临界点。
+  如需引入，只应作为管理后台里个别新增的、非 Pro-Components 强依赖页面的局部尝试，
+  不作为整体替换方案。
+- **共用前提不成立**：本仓库 `docs/history/TASKS_ARCHIVE_2026-08-to-09.md` 里已经记录过
+  `optimus-ui`（React 18 + antd 5）和 `optimus-next`（React 19 + Tailwind 4）双栈导致
+  共享 `design-system` 抽包被搁置的问题（等第二个真实消费方出现再做）。引入 Untitled UI
+  React 不会消除这个双栈问题——它只能给 Tailwind 那一侧（`optimus-next`）用，不能同时
+  服务 antd 那一侧，所以不构成"统一两个前端 UI 方案"的答案。
+
+**官方资料：**
+
+- [Untitled UI React — Introduction](https://www.untitledui.com/react/docs/introduction)
+- [Untitled UI vs. shadcn/ui](https://www.untitledui.com/blog/untitled-ui-vs-shadcn)
+- [Untitled UI vs. React Aria Components](https://www.untitledui.com/blog/untitled-ui-vs-react-aria)
+- [Foundel](https://foundel.dev/en)
+- [tiun. Docs](https://docs.tiun.io/)
