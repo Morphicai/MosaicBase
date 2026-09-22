@@ -1,0 +1,127 @@
+name: Migration 覆盖检查
+
+# 两层检查，参见 scripts/check-migration-coverage.mjs 头注释：
+#
+# 第一层（下面的 file-check job）：零依赖 diff 检查，只看"entity 改了、
+# migration 有没有同批新增"，对全部 PR 都跑，成本跟 sdk-usage.yml 一档。
+#
+# 第二层（下面的 schema-check job）：语义级校验，真起 MySQL 把改动服务的
+# migration 全部跑一遍，再用 TypeORM `schema:log` 看 entity 与当前库结构
+# 是否还有 diff——这一步能拦住"确实新增了 migration 文件，但内容没有真正
+# 覆盖这次 entity 改动"（file-check 拦不住这种情况，因为它只数文件）。
+# 只在对应服务的 entity/migrations 路径被改动时才触发（`paths` 过滤 +
+# 矩阵按服务收窄），不对不碰 entity 的 PR 收取数据库容器成本——TypeORM
+# 官方确认 schema diff 离不开连接真实数据库（typeorm/typeorm#3430），
+# SQLite 类型系统与 MySQL 有实质差异不能替代（本仓库已有先例：
+# ActivityEntity 唯一索引在 MySQL 报错但 SQLite 不报错），所以第二层
+# 必须是真实 MySQL，但只在必要时才跑。
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  file-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Entity 改动是否配套新增 migration 文件
+        env:
+          MIGRATION_CHECK_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || 'HEAD~1' }}
+        run: node scripts/check-migration-coverage.mjs
+
+  # 只在对应服务的 entity/migrations 路径有改动时才生成对应的 matrix 项，
+  # 避免给完全不碰 entity 的 PR 起 MySQL 容器
+  detect-changed-services:
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.detect.outputs.services }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: detect
+        run: |
+          BASE="${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || 'HEAD~1' }}"
+          CHANGED=$(git diff --name-only --diff-filter=ACMR "$BASE...HEAD" -- \
+            'packages/optimus-api/src/**/*.entity.ts' 'packages/optimus-api/src/migrations/**' \
+            'packages/order-service/src/**/*.entity.ts' 'packages/order-service/src/migrations/**' \
+            'packages/partner-service/src/**/*.entity.ts' 'packages/partner-service/src/migrations/**' \
+            'packages/marketing-service/src/**/*.entity.ts' 'packages/marketing-service/src/migrations/**' \
+            || true)
+          SERVICES="[]"
+          add() { echo "$CHANGED" | grep -q "^packages/$1/" && SERVICES=$(echo "$SERVICES" | node -e "const s=JSON.parse(require('fs').readFileSync(0,'utf8'));s.push('$1');process.stdout.write(JSON.stringify(s))"); }
+          add optimus-api
+          add order-service
+          add partner-service
+          add marketing-service
+          echo "services=$SERVICES" >> "$GITHUB_OUTPUT"
+          echo "检测到需要 schema 校验的服务：$SERVICES"
+
+  schema-check:
+    needs: detect-changed-services
+    if: needs.detect-changed-services.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: ${{ fromJSON(needs.detect-changed-services.outputs.services) }}
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: migration_check_ci
+          MYSQL_DATABASE: migration_check
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -pmigration_check_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DATABASE_HOST: 127.0.0.1
+      DATABASE_PORT: 3306
+      DATABASE_USERNAME: root
+      DATABASE_PASSWORD: migration_check_ci
+      DATABASE_NAME: migration_check
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: pnpm/action-setup@v4
+
+      - name: 安装依赖（仅当前服务及其依赖）
+        run: pnpm install --filter "${{ matrix.service == 'optimus-api' && 'nest-service' || format('@optimus/{0}', matrix.service) }}..." --frozen-lockfile
+
+      - name: 建表（migration:run）
+        working-directory: packages/${{ matrix.service }}
+        run: pnpm migration:run
+
+      - name: 校验 entity 与当前库结构是否还有 diff（schema:log 应为空）
+        # 输出文案已用本机真实 MySQL 8.0 + TypeORM 0.2.45 验证过（不是猜测）：
+        # 无 diff 时打印 "Your schema is up to date - there are no queries to
+        # be executed by schema synchronization."；有 diff 时打印
+        # "-- Schema synchronization will execute following sql queries (N):"
+        # 后跟具体 SQL。判断依据用后者存在与否，比匹配"无 diff"文案更稳妥
+        # （TypeORM 未来若微调"一致"时的措辞，这里不会被动跟着改错判断）。
+        working-directory: packages/${{ matrix.service }}
+        run: |
+          OUTPUT=$(node --require ts-node/register ./node_modules/typeorm/cli.js schema:log -f ormconfig 2>&1)
+          echo "$OUTPUT"
+          if echo "$OUTPUT" | grep -q -- "Schema synchronization will execute following sql queries"; then
+            echo "❌ ${{ matrix.service }}：entity 与当前 migration 建出的库结构仍有差异，" \
+                 "说明这次改动的 entity 变更没有被完整地写进 migration 文件里，见上方 schema:log 输出"
+            exit 1
+          else
+            echo "✅ ${{ matrix.service }}：跑完全部 migration 后，entity 与库结构一致"
+          fi
