@@ -132,26 +132,33 @@ cp env.example .env.local`}
 
                 <div>
                   <h3 className="font-semibold text-gray-900 dark:text-white mb-3">
-                    Step 4: One-Click Environment Initialization
+                    Step 4: Environment Initialization
                   </h3>
                   <div className="bg-gray-900 rounded-lg p-4 mb-3">
                     <pre className="text-green-400 text-sm overflow-x-auto">
 {`# Return to project root directory
 cd ../..
 
-# Run environment check and initialization (auto install dependencies, start database, initialize data)
-npm run doctor`}
+# Install dependencies
+pnpm install
+
+# Start Docker containers (MySQL, Redis, MinIO)
+pnpm docker:dev
+
+# Create database tables for each service (TypeORM migrations)
+pnpm --filter @optimus/optimus-api migration:run
+pnpm --filter @optimus/order-service migration:run
+pnpm --filter @optimus/partner-service migration:run
+pnpm --filter @optimus/marketing-service migration:run`}
                     </pre>
                   </div>
                   <p className="text-gray-600 dark:text-gray-400 text-sm">
-                    The doctor command will automatically complete the following operations:
+                    These commands complete the following operations:
                   </p>
                   <ul className="text-gray-600 dark:text-gray-400 text-sm list-disc ml-6 mt-2">
-                    <li>Check Node.js and pnpm versions</li>
                     <li>Install project dependencies</li>
                     <li>Start Docker containers (MySQL, Redis, MinIO)</li>
-                    <li>Create database and table structures</li>
-                    <li>Import initial data</li>
+                    <li>Create database and table structures for each service, from an empty database</li>
                   </ul>
                 </div>
 
@@ -281,9 +288,11 @@ NEXT_PUBLIC_SITE_URL=http://localhost:8086`}
               <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">
                 Manual Database Initialization
               </h2>
-              
+
               <p className="text-gray-700 dark:text-gray-300 mb-4">
-                If `npm run doctor` fails to initialize the database automatically, you can manually execute the following steps:
+                Each service manages its own database schema through TypeORM migrations. After starting the database with{" "}
+                <code className="bg-gray-200 dark:bg-gray-700 px-2 py-1 rounded">pnpm docker:dev</code>, run the following
+                to create all tables from scratch:
               </p>
 
               <div className="space-y-4">
@@ -293,30 +302,21 @@ NEXT_PUBLIC_SITE_URL=http://localhost:8086`}
                   </h3>
                   <div className="bg-gray-900 rounded-lg p-4">
                     <pre className="text-green-400 text-sm overflow-x-auto">
-{`docker-compose -f docker-compose.local.yml up -d`}
+{`pnpm docker:dev`}
                     </pre>
                   </div>
                 </div>
 
                 <div>
                   <h3 className="font-semibold text-gray-900 dark:text-white mb-3">
-                    2. Import Database Structure
+                    2. Run Migrations for Each Service
                   </h3>
                   <div className="bg-gray-900 rounded-lg p-4">
                     <pre className="text-green-400 text-sm overflow-x-auto">
-{`# Use provided SQL file
-mysql -h localhost -u root -p optimus_cms < packages/optimus-api/db/optimus-minimal.sql`}
-                    </pre>
-                  </div>
-                </div>
-
-                <div>
-                  <h3 className="font-semibold text-gray-900 dark:text-white mb-3">
-                    3. (Optional) Import Test Data
-                  </h3>
-                  <div className="bg-gray-900 rounded-lg p-4">
-                    <pre className="text-green-400 text-sm overflow-x-auto">
-{`mysql -h localhost -u root -p optimus_cms < packages/optimus-api/db/seeds/test-data.sql`}
+{`pnpm --filter @optimus/optimus-api migration:run
+pnpm --filter @optimus/order-service migration:run
+pnpm --filter @optimus/partner-service migration:run
+pnpm --filter @optimus/marketing-service migration:run`}
                     </pre>
                   </div>
                 </div>

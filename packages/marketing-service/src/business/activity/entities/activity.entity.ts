@@ -6,7 +6,6 @@ import { ActivityType } from "../../reward-claim-record/enums/activity-type.enum
  * 活动中心实体
  */
 @Entity("op_biz_activity")
-@Index(["activityCode"], { unique: true })
 @Index(["type"])
 @Index(["isDeleted"])
 export class ActivityEntity {

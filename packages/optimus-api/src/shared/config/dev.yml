@@ -26,7 +26,11 @@ db:
         multipleStatements: true
         maxQueryExecutionTime: 1000
         dropSchema: false
-        synchronize: ${DB_SYNCHRONIZE:true}
+        # database-migration-mechanism：dev 环境默认值从 true 改为 false，
+        # 结束"dev 自动同步、prod/e2e 手动建表"的双轨模式。表结构变更从此
+        # 只能通过 `pnpm migration:run` 完成，全新拉库需要先跑一次这个命令
+        # （见 CLAUDE.md Quick Start）。
+        synchronize: ${DB_SYNCHRONIZE:false}
         supportBigNumbers: true
         bigNumberStrings: true
 

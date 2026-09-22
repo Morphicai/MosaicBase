@@ -106,9 +106,12 @@ C 端接口走 `@ClientUserAuth()`，凭据是 `clientAccessToken` httpOnly cook
 ## 数据模型
 
 `op_biz_task_completion_log` —— 全模块唯一的表，也是积分的唯一事实来源。
-建表脚本在 `packages/partner-service/db/task_completion_log_table.sql`
-（这张表长期没被任何环境创建过，是迁移时补上的，见
-`openspec/changes/extract-partner-service/`）。
+表结构现在由 `packages/partner-service/src/migrations/1733000000001-Baseline.ts`
+（`database-migration-mechanism` 变更引入的正式 TypeORM migration）建出；
+历史上曾用手写建表脚本补过这张表（早期长期没有任何环境创建过，见
+`openspec/changes/archive/2026-09-05-extract-partner-service/`），那份脚本已
+归档到 `docs/history/db-migrations-legacy/partner-service/task_completion_log_table.sql`，
+仅作历史参考，不再被执行。
 
 主要字段：`taskCode` / `taskType` / `partnerId` / `relatedPartnerId` /
 `points` / `status` / `businessParams`(JSON) / `createdAt`。

@@ -180,7 +180,42 @@ test("Feature: database-resilience-abstraction: 显式 DATABASE_PROVIDER=sqlite 
     assert.equal(result.database, "./data/my-service.sqlite");
 });
 
-test("Feature: database-resilience-abstraction: 零配置回退——连接失败不应该触发回退，回退只看配置是否存在", () => {
+// ── migrations 字段透传（database-migration-mechanism 新增） ──────────
+
+test("Feature: database-migration-mechanism: mysql 分支下 migrations 字段原样透传", () => {
+    process.env.DATABASE_HOST = "some-mysql-host";
+    const migrations = ["/fake/path/migrations/*.js"];
+    const result = createDatabaseConfig({ entities: [], migrations }) as Record<string, unknown>;
+    assert.deepEqual(result.migrations, migrations);
+});
+
+test("Feature: database-migration-mechanism: postgresql 分支下 migrations 字段原样透传", () => {
+    process.env.DATABASE_PROVIDER = "postgresql";
+    const migrations = ["/fake/path/migrations/*.js"];
+    const result = createDatabaseConfig({ entities: [], migrations }) as Record<string, unknown>;
+    assert.deepEqual(result.migrations, migrations);
+});
+
+test("Feature: database-migration-mechanism: sqlite 分支下 migrations 字段同样原样透传（即使 synchronize 固定为 true，接口仍保持一致）", () => {
+    process.env.DATABASE_PROVIDER = "sqlite";
+    const migrations = ["/fake/path/migrations/*.js"];
+    const result = createDatabaseConfig({ entities: [], migrations }) as Record<string, unknown>;
+    assert.deepEqual(result.migrations, migrations);
+    assert.equal(result.synchronize, true); // Decision 5：sqlite 分支不受本次变更影响
+});
+
+test("Feature: database-migration-mechanism: 不传 migrations 时返回值上不出现 migrations 这个 key（三个分支都不应该）", () => {
+    process.env.DATABASE_HOST = "some-mysql-host";
+    assert.ok(!("migrations" in createDatabaseConfig({ entities: [] })));
+
+    process.env.DATABASE_PROVIDER = "postgresql";
+    assert.ok(!("migrations" in createDatabaseConfig({ entities: [] })));
+
+    process.env.DATABASE_PROVIDER = "sqlite";
+    assert.ok(!("migrations" in createDatabaseConfig({ entities: [] })));
+});
+
+test("Feature: database-migration-mechanism: 零配置回退——连接失败不应该触发回退，回退只看配置是否存在", () => {
     // 这条测试断言的是设计原则本身：resolveDatabaseProvider 不接受、也不
     // 可能接受任何"连接是否成功"的信号作为输入——它的签名只有两个字符串
     // 参数（环境变量原始值），不存在连接探测逻辑。这里通过设置一个格式

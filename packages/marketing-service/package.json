@@ -11,7 +11,10 @@
     "dev": "cross-env NODE_ENV=development nest start --watch",
     "test": "jest --passWithNoTests --runInBand --forceExit",
     "verify:closed-loop": "node scripts/verify-closed-loop.mjs",
-    "start:prod": "cross-env NODE_ENV=production node dist/main.js"
+    "start:prod": "cross-env NODE_ENV=production node dist/main.js",
+    "migration:generate": "node --require ts-node/register ./node_modules/typeorm/cli.js migration:generate -f ormconfig -d src/migrations -n",
+    "migration:run": "node --require ts-node/register ./node_modules/typeorm/cli.js migration:run -f ormconfig",
+    "migration:revert": "node --require ts-node/register ./node_modules/typeorm/cli.js migration:revert -f ormconfig"
   },
   "dependencies": {
     "@optimus/database-config": "workspace:*",

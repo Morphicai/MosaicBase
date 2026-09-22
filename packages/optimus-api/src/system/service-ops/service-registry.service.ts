@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException, OnApplicationBootstrap } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicationBootstrap } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { createHash } from "node:crypto";
@@ -150,14 +150,40 @@ function toGovernanceEntry(
  */
 @Injectable()
 export class ServiceRegistryService implements OnApplicationBootstrap {
+    private readonly logger = new Logger(ServiceRegistryService.name);
+
     constructor(
         @InjectRepository(ServiceRegistryEntity)
         private readonly repo: Repository<ServiceRegistryEntity>,
         private readonly events: ServiceEventService,
     ) {}
 
+    /**
+     * `database-migration-mechanism` 变更止血层（Decision 7）：
+     * `ensureBuiltinSubappsRegistered()` 内部的 `findOne()` 依赖
+     * `op_sys_service_registry` 表已经存在。迁移机制落地前（或任何未来因
+     * 疏漏未执行迁移的场景），全新空库下这张表不存在，`findOne()` 会直接
+     * 抛出未捕获的数据库异常——此前这里没有 try/catch，异常会一路冒泡到
+     * NestJS 的应用启动流程，导致整个应用（包括 HTTP 服务监听）都起不来，
+     * 不是"某个接口报错"，是完全无法启动。
+     *
+     * 加这层 try/catch 不是"假装问题不存在"：正常情况下（迁移已执行）这里
+     * 永远不会抛错，`ensureBuiltinSubappsRegistered()` 的幂等语义完全不变。
+     * 这是最后一道防线，把"应用完全无法启动"这种最差的失败模式，降级成
+     * "应用能启动但内置服务菜单暂时不出现，日志里有明确报错"——更容易
+     * 排查、影响面更小，且不影响后续 60 秒节拍的 manifest 拉取重试。
+     */
     async onApplicationBootstrap(): Promise<void> {
-        await this.ensureBuiltinSubappsRegistered();
+        try {
+            await this.ensureBuiltinSubappsRegistered();
+        } catch (error) {
+            this.logger.error(
+                "ensureBuiltinSubappsRegistered() 失败，很可能是数据库迁移尚未执行" +
+                    "（op_sys_service_registry 表不存在）。应用将继续启动，但内置服务" +
+                    "菜单在迁移执行前不会出现。请执行 `pnpm migration:run` 后重启服务。",
+                error instanceof Error ? error.stack : error,
+            );
+        }
     }
 
     /**

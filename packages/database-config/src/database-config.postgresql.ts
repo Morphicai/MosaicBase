@@ -16,7 +16,10 @@ import type { TypeOrmModuleOptions } from "@nestjs/typeorm";
  * - `entities` 字段不在这里设置，由调用方在 factory 层合并。
  * - 不 import 任何 `@nestjs/config` 相关模块。
  */
-export function buildPostgresConfig(synchronize?: boolean): TypeOrmModuleOptions {
+export function buildPostgresConfig(
+    synchronize?: boolean,
+    migrations?: TypeOrmModuleOptions["migrations"],
+): TypeOrmModuleOptions {
     return {
         type: "postgres",
         host: process.env.POSTGRES_HOST || "localhost",
@@ -25,5 +28,6 @@ export function buildPostgresConfig(synchronize?: boolean): TypeOrmModuleOptions
         password: process.env.POSTGRES_PASSWORD,
         database: process.env.POSTGRES_DATABASE || "optimus",
         synchronize: synchronize ?? false,
+        ...(migrations ? { migrations } : {}),
     };
 }

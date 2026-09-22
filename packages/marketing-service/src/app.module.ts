@@ -27,6 +27,7 @@ import { InternalGatewayChainController } from "./internal-gateway-chain.control
       useFactory: (): TypeOrmModuleOptions =>
         createDatabaseConfig({
           entities: [`${__dirname}/**/*.entity{.ts,.js}`],
+          migrations: [`${__dirname}/migrations/*{.ts,.js}`],
           synchronize: false,
           // 未配置任何数据库连接信息时零配置回退到内置 SQLite——专属路径，
           // 避免和 optimus-api/partner-service 同时回退时抢占同一个文件

@@ -22,9 +22,10 @@ import type { TypeOrmModuleOptions } from "@nestjs/typeorm";
  * partner-service 现状实现——三个服务本来就共用同一套变量名，这不是本次
  * 新引入的命名约定。
  */
-export function buildMysqlConfig(synchronize?: boolean): TypeOrmModuleOptions {
+export function buildMysqlConfig(synchronize?: boolean, migrations?: TypeOrmModuleOptions["migrations"]): TypeOrmModuleOptions {
     return {
         type: "mysql",
+        ...(migrations ? { migrations } : {}),
         host: process.env.DATABASE_HOST || "localhost",
         port: parseInt(process.env.DATABASE_PORT || "3306", 10),
         username: process.env.DATABASE_USERNAME || "root",

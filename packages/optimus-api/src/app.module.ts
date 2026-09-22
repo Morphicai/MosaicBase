@@ -167,6 +167,10 @@ import { join } from "path";
                 // 只有 factory 解析出的引擎确实是 mysql 时才展开 dbConfig。
                 const dbFactoryConfig = createDatabaseConfig({
                     entities: [`${__dirname}/**/*.entity{.ts,.js}`],
+                    // database-migration-mechanism：表结构变更从此只能经
+                    // migration 完成（见 src/migrations/ 与 package.json 的
+                    // migration:generate/migration:run/migration:revert 脚本）。
+                    migrations: [`${__dirname}/migrations/*{.ts,.js}`],
                     logger: new SentryTypeOrmLogger(), // 使用自定义 Logger 捕获错误
                     synchronize: dbConfig?.synchronize,
                     fallbackSqlitePath: "./data/optimus-api.sqlite",

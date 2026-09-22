@@ -31,10 +31,17 @@ import { TypeOrmModuleOptions } from "@nestjs/typeorm";
  * 回退到内置 SQLite）触发的——两种情况都需要一个服务专属路径，否则多个
  * 服务同时触发这个回退时会抢占同一个通用默认文件 `./data/database.sqlite`。
  */
-export function buildSqliteConfig(defaultDatabasePath?: string): TypeOrmModuleOptions {
+export function buildSqliteConfig(
+    defaultDatabasePath?: string,
+    migrations?: TypeOrmModuleOptions["migrations"],
+): TypeOrmModuleOptions {
     return {
         type: "better-sqlite3",
         database: process.env.SQLITE_DATABASE_PATH || defaultDatabasePath || "./data/database.sqlite",
         synchronize: true,
+        // 接受并传递 migrations 字段以保持三分支接口一致（database-migration-mechanism
+        // Decision 5）——sqlite 分支 synchronize 固定为 true，TypeORM 不会真的执行
+        // 这里的迁移文件，但工厂层不应该因为某一分支不用就悄悄丢弃调用方传入的字段。
+        ...(migrations ? { migrations } : {}),
     };
 }

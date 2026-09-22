@@ -594,3 +594,32 @@ describe("ServiceRegistryService upsert() 部分字段更新不清空既有值",
         expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ entryType: "zone", pathPrefix: "/activity" }));
     });
 });
+
+describe("ServiceRegistryService.onApplicationBootstrap (database-migration-mechanism 止血层)", () => {
+    // 模拟 op_sys_service_registry 表不存在时的真实数据库异常——迁移机制
+    // 落地前（或任何未来因疏漏未执行迁移的场景），findOne() 会抛出这类错误。
+    // 这里直接模拟异常本身，不依赖真实数据库连接，验证的是"这一层有没有
+    // try/catch"，不是"数据库驱动的具体报错格式"。
+    const mkFailingRepo = () => ({
+        find: jest.fn(),
+        findOne: jest.fn().mockRejectedValue(new Error("Table 'optimus.op_sys_service_registry' doesn't exist")),
+        save: jest.fn(),
+        create: jest.fn(),
+        remove: jest.fn(),
+    });
+
+    it("ensureBuiltinSubappsRegistered() 内部查询失败时,onApplicationBootstrap() 不向上抛错(不阻断应用启动)", async () => {
+        const repo = mkFailingRepo();
+        const service = svc(repo as any);
+        await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+        expect(repo.findOne).toHaveBeenCalled();
+    });
+
+    it("表存在、查询正常时,onApplicationBootstrap() 正常完成登记(不因为加了 try/catch 而改变正常路径行为)", async () => {
+        const repo = mkRepo([]); // 空表:所有内置服务都是"不存在"分支
+        const service = svc(repo as any);
+        await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+        // 三个内置子应用（builtinSubapps() 声明的）均应被插入
+        expect(repo.save).toHaveBeenCalled();
+    });
+});

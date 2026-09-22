@@ -10,6 +10,21 @@
  - Permission codes are stored in op_sys_role_menu and defined in frontend constants
  
  Version: 2024-11-11 - Menu Tables Removal
+
+ ============================================================
+ 状态说明（database-migration-mechanism 变更，见 openspec/changes/
+ database-migration-mechanism/）：本文件已不再被任何代码或 CI 读取。
+
+ - DDL（本文件里的全部 CREATE TABLE）已被
+   packages/optimus-api/src/migrations/1732000000000-Baseline.ts
+   （正式 TypeORM migration）取代，全新环境建表统一走 `pnpm migration:run`。
+ - 种子数据（INSERT 语句）已被
+   packages/optimus-api/src/shared/database/seed-definitions.ts
+   （跨引擎的 TypeORM 编程式实现）取代。
+ - 本文件保留仅作为人工阅读用的历史表结构参考文档；文件内容本身可能已经
+   与当前 entity 定义存在 drift（未持续维护同步），不要依赖它的具体列定义，
+   有疑问以 entity 源码和 baseline migration 为准。
+ ============================================================
 */
 
 SET NAMES utf8mb4;

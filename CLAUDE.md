@@ -50,7 +50,12 @@ cp packages/optimus-api/.env.example packages/optimus-api/.env
 # optimus-ui: cp packages/optimus-ui/.env.example packages/optimus-ui/.env.local
 
 # 4. 初始化数据库 (MySQL ready 后)
-# 导入 packages/optimus-api/db/optimus-minimal.sql 到 optimus 数据库
+# 四服务各自跑一次 migration:run 建表（database-migration-mechanism 变更起，
+# 不再手动导入 optimus-minimal.sql——那份文件已归档为人工参考文档）
+pnpm --filter @optimus/optimus-api migration:run
+pnpm --filter @optimus/order-service migration:run
+pnpm --filter @optimus/partner-service migration:run
+pnpm --filter @optimus/marketing-service migration:run
 
 # 5. 启动开发
 pnpm dev:all      # 6 个服务并行启动（推荐）
@@ -93,7 +98,6 @@ pnpm build         # 构建所有包
 pnpm test          # 运行所有测试
 pnpm lint          # lint 所有包
 pnpm clean         # 清理 node_modules/dist/build/.next
-pnpm doctor        # 环境检查
 
 # API
 cd packages/optimus-api
@@ -247,9 +251,11 @@ pnpm dev           # Next.js dev on :8086
 - `openspec/changes/<name>/` — 每个变更的 proposal / design / specs / tasks
   四件套；`design.md` 里的 Open Questions 是**故意留给实施者确认的**，不是遗漏
 - `.cursorrules` — AI 辅助规则
-- `scripts/doctor.sh` — 环境检查
 - `scripts/clean.sh` — 清理构建产物
-- `packages/optimus-api/db/optimus-minimal.sql` — 数据库初始化 SQL
+- 数据库初始化：`pnpm --filter <service> migration:run`（四服务各自的
+  `src/migrations/`，见 `openspec/changes/database-migration-mechanism/`）。
+  `packages/optimus-api/db/optimus-minimal.sql` 已降级为人工阅读用的表结构
+  参考文档，不再被任何代码或命令读取
 
 ## Rules
 
