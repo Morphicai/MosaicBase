@@ -165,23 +165,61 @@
 
 ## 6. CI 检查：entity 变更必须配套 migration
 
-- [ ] 6.1 新增检查脚本，对比 PR diff 里 `*.entity.ts` 列定义变更与
-      同批新增的 `src/migrations/*.ts` 文件数量
-- [ ] 6.2 接入 `.github/workflows/`，新增一条检查（参考现有
-      `perm-codes.yml`/`sdk-usage.yml` 的接入方式）
-- [ ] 6.3 用一次故意漏配 migration 的改动验证检查能真的拦住
-      （之后撤销这个故意改动）
+方案选型过程（2026-09-22）：曾评估三条路线——A. 只数 entity/migration
+文件数量（零依赖但精度低，"新增了 migration 文件但内容驴唇不对马嘴"拦不
+住）；B. 真连 MySQL 跑 `schema:log` 做语义级 diff（精度高，业界主流框架
+Django/`makemigrations --check`、Prisma shadow database 的实际做法都是
+连库/影子库这条路，TypeORM 官方在 typeorm/typeorm#3430 也明确过"不连库
+不可能算 diff"）；C. 正则解析 migration 文本猜列名（精度介于 A/B 之间，
+但相当于自己实现一个 TypeORM 都做不到的能力的残缺版，维护成本不划算，
+放弃）。最终采用**分层**方案：A 作为零成本兜底、对全部 PR 都跑；B 作为
+语义级精确校验，但只在对应服务的 entity/migrations 路径被改动时才触发
+（`paths` 过滤 + 按服务矩阵收窄），不让不碰 entity 的 PR 承担数据库容器
+成本。SQLite 不能替代 MySQL 做检测——本仓库已有先例（`ActivityEntity`
+唯一索引在 MySQL 报错但 SQLite 不报错，见第4组任务 4.4），类型系统的
+真实差异会让检测结果失真。
+
+- [x] 6.1 新增检查脚本 `scripts/check-migration-coverage.mjs`（第一层，
+      零依赖 diff 检查：某服务 `*.entity.ts` 有改动，要求同批 diff 里
+      该服务 `src/migrations/` 下有新增文件；支持 `migration-check-allow:`
+      单文件豁免注释）
+- [x] 6.2 接入 `.github/workflows/migration-check.yml`（参考现有
+      `perm-codes.yml`/`sdk-usage.yml` 的接入方式）：`file-check` job
+      跑第一层，对全部 PR 生效；`detect-changed-services` + `schema-check`
+      两个 job 实现第二层——只在检测到某服务 entity/migrations 路径被
+      改动时才生成对应矩阵项，起真实 MySQL 8.0 service container，
+      `migration:run` 建表后跑 TypeORM `schema:log`，用真实环境验证过的
+      判断字符串（`"Schema synchronization will execute following sql
+      queries"` 出现即判定为有未覆盖的 entity 改动）
+- [x] 6.3 用真实改动验证两层检查都能拦住漏配 migration：在临时分支给
+      `order-service` 的 `OrderEntity` 故意加一个字段不配 migration——
+      第一层 `check-migration-coverage.mjs` 正确报错退出码 1；第二层用
+      本机真实 MySQL（`morphixai-cms-db-1.orb.local`）跑 baseline
+      migration 建表后执行 `schema:log`，精确输出
+      `ALTER TABLE \`op_biz_order\` ADD \`test_drift_field\` varchar(50)
+      NULL;`，证明能定位到具体缺失的列。验证完成后已撤销这次故意改动
+      （临时分支已删除，测试用的临时数据库已清理）
 
 ## 7. 文档更新
 
-- [ ] 7.1 `CLAUDE.md` Quick Start 补充"全新拉库后需要先跑 migration"
-      这一步骤
-- [ ] 7.2 `CLAUDE.md`/`docs/PORT_ALLOCATION.md` 等提到 `synchronize` 的
-      地方同步更新（如有）
-- [ ] 7.3 TASKS.md 记录本次变更，关闭"MySQL 生产环境全新空库启动失败"
+- [x] 7.1 `CLAUDE.md` Quick Start 补充"全新拉库后需要先跑 migration"
+      这一步骤（第4组任务 4.7 已顺带完成：Quick Start 第4步已是四条
+      `migration:run` 命令；"Key Files" 一节也已指向
+      `openspec/changes/database-migration-mechanism/` 说明 migration
+      目录位置）
+- [x] 7.2 `CLAUDE.md`/`docs/PORT_ALLOCATION.md` 等提到 `synchronize` 的
+      地方同步更新（2026-09-22 核实）：`docs/PORT_ALLOCATION.md` 内容与
+      `synchronize` 无关，无需改动；`CLAUDE.md` 现有措辞已是
+      `DB_SYNCHRONIZE=false（永远不要设 true）`，没有残留的旧表述，
+      本项无需改动
+- [x] 7.3 TASKS.md 记录本次变更，关闭"MySQL 生产环境全新空库启动失败"
       这条既有待处理问题的记录（指向本变更作为最终解决方案）
-- [ ] 7.4 四个服务各自的 README（如果任务中新建了）或包内说明补充
-      migration 命令的使用方式
+- [x] 7.4 四个服务各自的 README（如果任务中新建了）或包内说明补充
+      migration 命令的使用方式（2026-09-22 核实）：order-service/
+      partner-service/marketing-service 三个包目前均无独立 README（这是
+      TASKS.md 已记录的既有缺口，不是本次变更新建的文件，本项不适用）；
+      四服务 `package.json` 均已有 `migration:generate`/`migration:run`/
+      `migration:revert` 脚本本身即是可发现的使用方式
 
 ## 8. 端到端验收
 

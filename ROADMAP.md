@@ -344,8 +344,9 @@ ai-writing-assist 的代码全部写完（AiService、`POST /api/ai/assist` + �
 
 **可延后**
 antd v4→v5 弃用 API、dashboard 数据源、
-`@optimus/common` 未导出文件评估、GameWemade 废弃 env 变量、i18n-platform 内部化、
+GameWemade 废弃 env 变量、i18n-platform 内部化、
 ComingSoon 文档页、ArticleSDK 双实现合并。
+（`@optimus/common` 未导出文件评估已于 2026-09-22 完成，5 个死文件已删除，见 TASKS.md）
 
 ---
 

@@ -105,6 +105,17 @@ partner-service/marketing-service/order-service 三个微服务在本机都**没
 应用启动顺序），已从 v0.0 里程碑移出，需要专门的 spec 处理，留待后续
 排定优先级。
 
+**已解决（2026-09-22，`openspec/changes/database-migration-mechanism/`）**：
+专门的变更已完成两件事——① 止血：给 `onApplicationBootstrap()` 补
+try/catch，表不存在时记录日志、应用继续启动，不再整体崩溃（该变更任务
+1.1-1.3，含真实 mock 异常场景的单测钉住）；② 根本修复：四服务从
+`synchronize:true` 切到 TypeORM migration 机制，`synchronize` 固定
+`false`，全新空库通过 `migration:run` 建表而不是依赖自动同步（该变更
+任务2-5）。真实端到端验证：全新 MySQL 空库跑 `migration:run` 建出全部
+表、`synchronize:false` 启动服务成功，与本条记录描述的原始故障场景形成
+对照。该变更还新增了两层 CI 检查防止未来 entity 改动漏配 migration
+（任务6，`.github/workflows/migration-check.yml`）。此条问题记录关闭。
+
 ---
 
 **历史流水已归档**：2026-09-17 ～ 2026-09-20 期间的迭代记录（数据库多引擎抽象、
@@ -122,8 +133,13 @@ SQLite零配置回退、entity列类型系统性改造、服务目录种子TypeO
 
 - antd v4→v5 弃用 API 清理
 - dashboard 统计数据源
-- RolesGuard（旧守卫）清理：权限判断逻辑整段被注释掉、等同永远放行，
-  UnifiedAuthGuard 全局先执行使其无害但属废弃代码，找机会删除
+- **RolesGuard（旧守卫）清理（2026-09-22 部分处理）**：已删除内部一段
+  引用不存在字段（`this.permService`）的死代码注释，不改变实际放行行为。
+  guard 本身仍有 2 个真实调用点（`admin-order.controller.ts`/
+  `database-backup.controller.ts`），权限判断逻辑主体仍是"整段跳过、等同
+  永远放行"——`UnifiedAuthGuard` 全局先执行使其无害，但整体删除
+  RolesGuard + 改这两个 controller 的 `@UseGuards` 仍是独立技术债，
+  未处理，找机会删除
 - i18n-platform 迁移为内部模块（现阶段 iframe 引用）
 - optimus-next 的 ComingSoon 文档页补全与文档搜索后端
 - **GameWemade 收尾**（原 GAMEWEMADE_DEPENDENCY_REMOVAL_PLAN.md 的唯一未完成项，
@@ -177,12 +193,9 @@ SQLite零配置回退、entity列类型系统性改造、服务目录种子TypeO
   按钮级权限、`RequirePerm`、`PermissionModal` 锁定这几组防回归的。
   「写了但从不执行」是这个仓库栽过的坑（`perm-codes.yml` 自己就一次都没跑过），
   要么加一条前端测试流水线，要么明确承认这些断言只是本地开发辅助
-- **`@optimus/common` 未导出文件评估**：`constants/menus.js`、`utils/permission.js`、
-  `utils/images.js`、`utils/transformTree.js`、`hooks/useMount.js` 在 `index.ts` 里的
-  导出都是注释掉的，`dist/` 里也没有——包外 import 不到。菜单实际在 optimus-ui 的
-  `routes.js`、权限实际是 `@Perm` 权限码，这些文件应该是能删的，删前确认一遍
-- **测试 helper 表名过期**：`packages/optimus-api/test/utils/database-test.helper.ts`
-  的 209/288/297/433 行仍硬编码 `sys_user`（应为 `op_sys_user`），会让依赖它的测试失败
+- ~~**测试 helper 表名过期**：`database-test.helper.ts` 209/288/297/433 行硬编码
+  `sys_user`（应为 `op_sys_user`）~~ **记录有误（2026-09-22 核实）**：实际代码这
+  四行查的已经是 `op_sys_user`，不是 `sys_user`，此问题不存在，移除该记录
 
 ## Completed
 
@@ -202,6 +215,11 @@ SQLite零配置回退、entity列类型系统性改造、服务目录种子TypeO
       external-task 拆出为独立 partner-service，验证服务目录+embed+introspect+
       API 代理这套基建；`verify-closed-loop.mjs` 33 项断言 + 全量单测 132+110 全绿）
   - 遗留小项：embed 端 React 集成胶水代码待抽进 `@optimus/admin-embed` 包
+- [x] `@optimus/common` 未导出文件清理（2026-09-22）：确认 `constants/menus.js`、
+      `utils/permission.js`、`utils/images.js`、`utils/transformTree.js`、
+      `hooks/useMount.js` 五个文件在包外均不可达（`index.ts` 导出被注释、`dist/`
+      里也没有），菜单实际在 optimus-ui 的 `routes.js`、权限实际是 `@Perm` 权限码，
+      已删除全部 5 个文件
 
 ## harness-fe 上游待修（本项目已用显式配置绕过）
 
