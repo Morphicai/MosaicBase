@@ -52,22 +52,6 @@ export class RolesGuard implements CanActivate {
             return true;
         }
 
-        // 根据 SWAGGER JSON 获取 API 的权限实现方式
-        // const permApis = await this.permService.findUserPerms(req.user.id);
-        // // 查看当前 API，是否具有访问权限
-        // allowAnon = permApis.some((route) => {
-        //     if (req.method.toUpperCase() === route.method.toUpperCase()) {
-        //         const reqUrl = req.url.split("?")[0];
-        //         return Boolean(pathToRegexp(route.path).exec(reqUrl));
-        //     }
-
-        //     return false;
-        // });
-
-        // if (!allowAnon) {
-        //     throw new HttpException("无权限访问接口", 403);
-        // }
-
         return true;
     }
 }

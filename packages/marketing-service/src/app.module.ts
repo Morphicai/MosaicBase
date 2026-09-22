@@ -1,11 +1,21 @@
 import { Module } from "@nestjs/common";
-import { APP_GUARD } from "@nestjs/core";
-import { ConfigModule } from "@nestjs/config";
+import { APP_GUARD, Reflector } from "@nestjs/core";
+import { ConfigModule, ConfigService } from "@nestjs/config";
 import { TypeOrmModule, TypeOrmModuleOptions } from "@nestjs/typeorm";
 import { createDatabaseConfig } from "@optimus/database-config";
+import { IntrospectAuthGuard } from "@optimus/service-auth-guard";
 import { HealthController } from "./health.controller";
 import { ManifestController } from "./manifest.controller";
-import { IntrospectAuthGuard } from "./shared/guards/introspect-auth.guard";
+import {
+  ALLOW_ANONYMOUS_KEY,
+  CLIENT_USER_AUTH_KEY,
+  PERM_CODE_KEY,
+  PERM_RESOURCE_KEY,
+  ALLOW_NO_PERM_KEY,
+  SUPER_ADMIN_KEY,
+  SERVICE_AUTH_KEY,
+  REQUIRED_GRANT_KEY,
+} from "./shared/decorators/auth.decorators";
 import { ActivityModule } from "./business/activity/activity.module";
 import { AppointmentModule } from "./business/appointment/appointment.module";
 import { RewardClaimRecordModule } from "./business/reward-claim-record/reward-claim-record.module";
@@ -36,6 +46,25 @@ import { InternalGatewayChainController } from "./internal-gateway-chain.control
     }),
   ],
   controllers: [HealthController, ManifestController, InstallController, InternalGatewayChainController],
-  providers: [{ provide: APP_GUARD, useClass: IntrospectAuthGuard }],
+  providers: [
+    {
+      provide: APP_GUARD,
+      inject: [Reflector, ConfigService],
+      useFactory: (reflector: Reflector, configService: ConfigService) =>
+        new IntrospectAuthGuard(reflector, configService, {
+          serviceKey: process.env.OPTIMUS_SERVICE_KEY || process.env.SERVICE_KEY || "marketing-service",
+          decoratorKeys: {
+            allowAnonymous: ALLOW_ANONYMOUS_KEY,
+            clientUserAuth: CLIENT_USER_AUTH_KEY,
+            permCode: PERM_CODE_KEY,
+            permResource: PERM_RESOURCE_KEY,
+            allowNoPerm: ALLOW_NO_PERM_KEY,
+            superAdmin: SUPER_ADMIN_KEY,
+            serviceAuth: SERVICE_AUTH_KEY,
+            requiredGrant: REQUIRED_GRANT_KEY,
+          },
+        }),
+    },
+  ],
 })
 export class AppModule {}

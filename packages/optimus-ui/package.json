@@ -53,8 +53,6 @@
     "routes:enable": "node scripts/enable-constant-routes.js",
     "routes:disable": "node scripts/disable-constant-routes.js",
     "routes:status": "node scripts/check-route-status.js",
-    "permission:migrate": "node scripts/migrate-to-simplified-permissions.js",
-    "permission:check": "node scripts/migrate-to-simplified-permissions.js",
     "test:e2e": "dotenv -e ../../.env.e2e -- playwright test --config=e2e/playwright.config.js",
     "test:e2e:ui": "dotenv -e ../../.env.e2e -- playwright test --config=e2e/playwright.config.js --ui",
     "test:e2e:debug": "dotenv -e ../../.env.e2e -- playwright test --config=e2e/playwright.config.js --debug",

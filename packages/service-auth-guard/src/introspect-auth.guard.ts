@@ -3,47 +3,79 @@ import { Reflector } from "@nestjs/core";
 import { ConfigService } from "@nestjs/config";
 import { Request } from "express";
 import { IntrospectResult, OptimusServerSdk, GatewayPlane, verifyGatewayContext } from "@optimus/server-sdk";
-import {
-    ALLOW_ANONYMOUS_KEY,
-    ALLOW_NO_PERM_KEY,
-    CLIENT_USER_AUTH_KEY,
-    PERM_CODE_KEY,
-    PERM_RESOURCE_KEY,
-    SUPER_ADMIN_KEY,
-    REQUIRED_GRANT_KEY,
-    SERVICE_AUTH_KEY,
-} from "../decorators/auth.decorators";
 import { matches } from "@optimus/permission";
 
 // 与 optimus-api 的 UserType.SUPER_ADMIN 取值对齐(introspect 透传的就是这个数字)
 const SUPER_ADMIN_TYPE = 0;
 
 /**
- * partner-service 的全局鉴权守卫。UnifiedAuthGuard 依赖 optimus-api 本地的
+ * 各业务微服务本地鉴权装饰器读取到的 metadata key 集合。
+ *
+ * 三服务的 `auth.decorators.ts` 逐字节相同（本包新建时核实过），但那份文件
+ * 刻意不抽共享包（见各服务 `auth.decorators.ts` 头注释："两边各自演进,不该被
+ * 一个共享包锁死"），本 Guard 尊重这个既有决策，不去读某个服务的固定 key 字符串，
+ * 而是由调用方在实例化时把自己的 key 集合传进来。
+ */
+export interface AuthDecoratorKeys {
+    allowAnonymous: string;
+    clientUserAuth: string;
+    permCode: string;
+    permResource: string;
+    allowNoPerm: string;
+    superAdmin: string;
+    serviceAuth: string;
+    requiredGrant: string;
+}
+
+export interface IntrospectAuthGuardOptions {
+    /** 当前服务的 key（如 "order-service"），用于 Gateway audience 校验和日志。 */
+    serviceKey: string;
+    /** 各服务本地 auth.decorators.ts 导出的 metadata key 集合。 */
+    decoratorKeys: AuthDecoratorKeys;
+    /** optimus-api 的 base URL，默认读 OPTIMUS_API_URL 环境变量。 */
+    optimusApiUrl?: string;
+    /** introspect 结果缓存 TTL(ms)。权限撤销需要立即生效场景下应设为 0。默认 0。 */
+    cacheTtlMs?: number;
+    /** introspect 请求超时(ms)，默认 5000。 */
+    timeoutMs?: number;
+}
+
+/**
+ * 微服务的全局鉴权守卫。UnifiedAuthGuard 依赖 optimus-api 本地的
  * UserService/AuthService/ClientUserService(直接查库拿 JWT payload、查 perms)——
  * 这些依赖搬不出来,搬了等于把整个用户体系也复制一份,数据双写风险巨大。
  * 这里通过 @optimus/server-sdk 调平台 introspect：token 换身份的活交给 optimus-api，
  * fail-closed 的判定逻辑(没声明权限语义就拒绝)在本地复刻,和主服务保持同一套心智模型。
+ *
+ * 提取自 order-service/partner-service/marketing-service 三份逐字节相同的实现——
+ * 三份手工同步时曾经把 serviceKey 兜底默认值错写成别的服务名（因为环境变量始终配置
+ * 正确，这个 bug 从未真正触发），这正是复制粘贴维护三份同一逻辑的真实代价。
  */
 @Injectable()
 export class IntrospectAuthGuard implements CanActivate {
     private readonly logger = new Logger(IntrospectAuthGuard.name);
     private readonly sdk: OptimusServerSdk;
-    private readonly serviceKey = process.env.OPTIMUS_SERVICE_KEY || process.env.SERVICE_KEY || "order-service";
+    private readonly serviceKey: string;
+    private readonly keys: AuthDecoratorKeys;
 
-    constructor(private readonly reflector: Reflector, private readonly configService: ConfigService) {
+    constructor(
+        private readonly reflector: Reflector,
+        private readonly configService: ConfigService,
+        options: IntrospectAuthGuardOptions,
+    ) {
+        this.serviceKey = options.serviceKey;
+        this.keys = options.decoratorKeys;
         this.sdk = new OptimusServerSdk({
-            baseUrl: this.configService.get<string>("OPTIMUS_API_URL") || "http://localhost:8084/api",
-            // 权限撤销需要对下一个请求立即生效，守卫不缓存 introspect 结果。
-            cacheTtlMs: 0,
-            timeoutMs: 5_000,
+            baseUrl: options.optimusApiUrl || this.configService.get<string>("OPTIMUS_API_URL") || "http://localhost:8084/api",
+            cacheTtlMs: options.cacheTtlMs ?? 0,
+            timeoutMs: options.timeoutMs ?? 5_000,
         });
     }
 
     async canActivate(context: ExecutionContext): Promise<boolean> {
         const request = context.switchToHttp().getRequest<Request>();
 
-        const anonymous = this.reflector.getAllAndOverride<boolean | "external" | "internal">(ALLOW_ANONYMOUS_KEY, [
+        const anonymous = this.reflector.getAllAndOverride<boolean | "external" | "internal">(this.keys.allowAnonymous, [
             context.getHandler(),
             context.getClass(),
         ]);
@@ -53,14 +85,14 @@ export class IntrospectAuthGuard implements CanActivate {
             return true;
         }
 
-        const isClientMode = this.reflector.getAllAndOverride<boolean>(CLIENT_USER_AUTH_KEY, [
+        const isClientMode = this.reflector.getAllAndOverride<boolean>(this.keys.clientUserAuth, [
             context.getHandler(),
             context.getClass(),
         ]);
-        const isServiceMode = this.reflector.getAllAndOverride<boolean>(SERVICE_AUTH_KEY, [
+        const isServiceMode = this.reflector.getAllAndOverride<boolean>(this.keys.serviceAuth, [
             context.getHandler(),
             context.getClass(),
-        ]) || Boolean(this.reflector.getAllAndOverride<string>(REQUIRED_GRANT_KEY, [context.getHandler(), context.getClass()]));
+        ]) || Boolean(this.reflector.getAllAndOverride<string>(this.keys.requiredGrant, [context.getHandler(), context.getClass()]));
 
         if (isServiceMode) {
             this.assertGatewayPlane(request, ["internal"]);
@@ -75,7 +107,7 @@ export class IntrospectAuthGuard implements CanActivate {
     }
 
     private async handleServiceMode(request: Request, context: ExecutionContext): Promise<boolean> {
-        const requiredGrant = this.reflector.getAllAndOverride<string>(REQUIRED_GRANT_KEY, [
+        const requiredGrant = this.reflector.getAllAndOverride<string>(this.keys.requiredGrant, [
             context.getHandler(),
             context.getClass(),
         ]);
@@ -186,7 +218,7 @@ export class IntrospectAuthGuard implements CanActivate {
         } as Record<string, unknown> & { type?: number; perms: string[] };
         (request as any).user = user;
 
-        const requireSuperAdmin = this.reflector.getAllAndOverride<boolean>(SUPER_ADMIN_KEY, [
+        const requireSuperAdmin = this.reflector.getAllAndOverride<boolean>(this.keys.superAdmin, [
             context.getHandler(),
             context.getClass(),
         ]);
@@ -199,7 +231,7 @@ export class IntrospectAuthGuard implements CanActivate {
             return true;
         }
 
-        const allowNoPerm = this.reflector.getAllAndOverride<boolean>(ALLOW_NO_PERM_KEY, [
+        const allowNoPerm = this.reflector.getAllAndOverride<boolean>(this.keys.allowNoPerm, [
             context.getHandler(),
             context.getClass(),
         ]);
@@ -210,11 +242,11 @@ export class IntrospectAuthGuard implements CanActivate {
         // fail-closed:和主服务 2026-08-24 收紧的语义一致——没声明权限码的接口一律拒绝,
         // 不能让"忘记声明"的后果是放行
         // 方法级 @Perm 优先;没有就用类级 @PermResource + HTTP 方法推出动作
-        const explicitPerm = this.reflector.getAllAndOverride<string>(PERM_CODE_KEY, [
+        const explicitPerm = this.reflector.getAllAndOverride<string>(this.keys.permCode, [
             context.getHandler(),
             context.getClass(),
         ]);
-        const resource = this.reflector.getAllAndOverride<string>(PERM_RESOURCE_KEY, [
+        const resource = this.reflector.getAllAndOverride<string>(this.keys.permResource, [
             context.getHandler(),
             context.getClass(),
         ]);

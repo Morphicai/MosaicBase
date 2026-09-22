@@ -226,6 +226,9 @@ importers:
       '@optimus/server-sdk':
         specifier: workspace:*
         version: link:../server-sdk
+      '@optimus/service-auth-guard':
+        specifier: workspace:*
+        version: link:../service-auth-guard
       class-transformer:
         specifier: ^0.5.1
         version: 0.5.1
@@ -845,6 +848,9 @@ importers:
       '@optimus/server-sdk':
         specifier: workspace:*
         version: link:../server-sdk
+      '@optimus/service-auth-guard':
+        specifier: workspace:*
+        version: link:../service-auth-guard
       class-transformer:
         specifier: ^0.5.1
         version: 0.5.1
@@ -930,6 +936,9 @@ importers:
       '@optimus/server-sdk':
         specifier: workspace:*
         version: link:../server-sdk
+      '@optimus/service-auth-guard':
+        specifier: workspace:*
+        version: link:../service-auth-guard
       class-transformer:
         specifier: ^0.5.1
         version: 0.5.1
@@ -1050,6 +1059,46 @@ importers:
       rimraf:
         specifier: ^3.0.2
         version: 3.0.2
+      typescript:
+        specifier: ^5.0.0
+        version: 5.8.3
+
+  packages/service-auth-guard:
+    dependencies:
+      '@optimus/permission':
+        specifier: workspace:*
+        version: link:../permission
+      '@optimus/server-sdk':
+        specifier: workspace:*
+        version: link:../server-sdk
+    devDependencies:
+      '@nestjs/common':
+        specifier: ^8.4.7
+        version: 8.4.7(class-transformer@0.5.1)(class-validator@0.13.2)(reflect-metadata@0.1.14)(rxjs@7.8.2)
+      '@nestjs/config':
+        specifier: ^1.1.5
+        version: 1.2.1(@nestjs/common@8.4.7(class-transformer@0.5.1)(class-validator@0.13.2)(reflect-metadata@0.1.14)(rxjs@7.8.2))(reflect-metadata@0.1.14)(rxjs@7.8.2)
+      '@nestjs/core':
+        specifier: ^8.4.7
+        version: 8.4.7(@nestjs/common@8.4.7(class-transformer@0.5.1)(class-validator@0.13.2)(reflect-metadata@0.1.14)(rxjs@7.8.2))(@nestjs/platform-express@8.4.7)(@nestjs/websockets@8.4.7)(reflect-metadata@0.1.14)(rxjs@7.8.2)
+      '@types/express':
+        specifier: ^4.17.13
+        version: 4.17.25
+      '@types/node':
+        specifier: ^18.0.0
+        version: 18.19.130
+      express:
+        specifier: ^4.19.0
+        version: 4.21.2
+      reflect-metadata:
+        specifier: ^0.1.13
+        version: 0.1.14
+      rimraf:
+        specifier: ^3.0.2
+        version: 3.0.2
+      rxjs:
+        specifier: ^7.8.2
+        version: 7.8.2
       typescript:
         specifier: ^5.0.0
         version: 5.8.3
