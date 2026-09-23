@@ -15,7 +15,7 @@
     "debug": "cross-env NODE_ENV=development nest start --debug --watch",
     "start:debug": "cross-env NODE_ENV=development nest start --debug --watch",
     "start:e2e": "dotenv -e .env.e2e -- cross-env NODE_ENV=e2e nest start",
-    "start:prod": "cross-env NODE_ENV=production node dist/main",
+    "start:prod": "cross-env NODE_ENV=production node dist/src/main.js",
     "install:prod": "pnpm install --prod",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\"",
     "test": "jest --config jest.unit.config.js --passWithNoTests --runInBand --forceExit",

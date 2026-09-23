@@ -7,9 +7,8 @@
 </head>
 <body>
 <div id="root"></div>
-<!-- 绝对路径:构建产物在 public/admin/ 下,admin-embed.js 在 public/ 根,
-     不是 admin-app 自己的资源,不走 Vite 的 base 相对路径解析 -->
-<script src="/admin-embed.js"></script>
+<!-- 相对路径经 Gateway 解析为 /admin/{scope}/admin-embed.js。 -->
+<script src="./admin-embed.js"></script>
 <script type="module" src="/src/main.jsx"></script>
 </body>
 </html>

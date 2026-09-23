@@ -131,7 +131,7 @@ describe("Feature: subapp-lifecycle-protocol, Property 11: manifest/install å¤„ç
                     ({
                         key,
                         name: key,
-                        baseUrl: "http://svc:8089",
+                        baseUrl: "http://svc:8100",
                         enabled: shared.enabled,
                         entryType: shared.entryType,
                         manifest: shared.desiredRequired ? { install: { required: true } } : null,

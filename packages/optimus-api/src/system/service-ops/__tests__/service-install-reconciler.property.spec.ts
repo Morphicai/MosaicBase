@@ -25,7 +25,7 @@ const mkRow = (over: Record<string, unknown> = {}) =>
     ({
         key: "partner-service",
         name: "合伙人服务",
-        baseUrl: "http://svc:8089",
+        baseUrl: "http://svc:8100",
         enabled: true,
         entryType: "embed",
         manifest: null,
@@ -263,8 +263,8 @@ describe("安装调用的固定路径/method/无凭据头（Requirements 3.4, 3.
         });
 
     it.each([
-        ["无尾部斜杠", "http://svc:8089"],
-        ["有尾部斜杠", "http://svc:8089/"],
+        ["无尾部斜杠", "http://svc:8100"],
+        ["有尾部斜杠", "http://svc:8100/"],
     ])("baseUrl %s → 调用 URL 恒为 ${baseUrl}/.well-known/optimus-install", async (_label, baseUrl) => {
         const row = triggerRow();
         row.baseUrl = baseUrl;
@@ -274,7 +274,7 @@ describe("安装调用的固定路径/method/无凭据头（Requirements 3.4, 3.
         await svc(repo).reconcileOne(row);
 
         expect((global as any).fetch).toHaveBeenCalledWith(
-            "http://svc:8089/.well-known/optimus-install",
+            "http://svc:8100/.well-known/optimus-install",
             expect.objectContaining({ method: "POST" }),
         );
     });

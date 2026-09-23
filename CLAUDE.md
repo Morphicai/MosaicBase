@@ -19,9 +19,11 @@ Optimus CMS (morphixai-cms) — MorphixAI 的全栈内容管理系统。pnpm mon
 | `packages/optimus-api` | NestJS 8 + TypeORM 0.2 + MySQL 8 + JWT + Socket.io | 8084 |
 | `packages/optimus-ui` | React 18 + Ant Design 5 + Craco + Tailwind 3 + SASS（管理后台） | 8082 |
 | `packages/optimus-next` | Next.js 16 + React 19 + Tailwind 4 + CVA（C 端 + API 代理） | 8086 |
-| `packages/agent-service` | ESM + pi-agent-core + OneRouter（AI 执行引擎） | 8087 |
-| `packages/zone-activity` | Next.js（C 端 Multi-Zones 示例 zone） | 8088 |
-| `packages/partner-service` | NestJS（合伙人/积分/外部任务，含自带 React admin-app） | 8089 |
+| `packages/agent-service` | ESM + pi-agent-core + OneRouter（AI 执行引擎） | 8088 |
+| `packages/zone-activity` | Next.js（C 端 Multi-Zones 示例 zone） | 8180 |
+| `packages/partner-service` | NestJS（合伙人/积分/外部任务，含自带 React admin-app） | 8100 |
+| `packages/marketing-service` | NestJS（营销域，含自带 React admin-app） | 8102 |
+| `packages/order-service` | NestJS（订单域，含自带 React admin-app） | 8104 |
 
 ### 共享包（无独立进程）
 
@@ -35,6 +37,9 @@ Optimus CMS (morphixai-cms) — MorphixAI 的全栈内容管理系统。pnpm mon
 
 Infrastructure: MySQL 8（所有服务共用同一实例，dev 阶段不拆库）, MinIO (dev storage),
 Caddy (reverse proxy in Docker)
+
+端口按连续双端口槽位分配；业务服务的 Vite admin-app 分别使用 8101、8103、8105，
+生产不直接暴露这些端口。完整规则和本地 `.env` 迁移见 `docs/PORT_ALLOCATION.md`。
 
 ## Quick Start
 
@@ -87,7 +92,7 @@ pnpm --filter @optimus/partner-service dev   # 单起某个子服务
 
 - MySQL: `localhost:3306` (root / OptimusRoot2024Secure)
 - MinIO API: `localhost:9000`, Console: `localhost:9001` (minioadmin / minioadmin123)
-- Adminer: `localhost:8083`
+- Adminer: `localhost:8200`
 
 ## Commands
 
@@ -215,21 +220,22 @@ pnpm dev           # Next.js dev on :8086
 
 ## Docker Production
 
-`docker-compose.prod.yml` 编排，**三条流量路径各走各的，不共用网关**：
+`docker-compose.prod.yml` 编排。浏览器只使用两个入口：
 
-- **C 端** → `optimus-next:8086` 自托管公网入口，**不经 Caddy**。路由决策由它按服务目录
-  （`apiPathPrefixes` / `pathPrefix`）动态完成
-- **管理后台** → `caddy:8080` → optimus-ui 静态站 + `/api/*` **固定**转发 optimus-api
-- **embed** → 各服务独立站点（本地 `:8090`，生产为子域名）→ 该服务自带的 admin-app。
-  浏览器直连子服务，不经主站代理——postMessage 握手要校验 origin
+- **C 端** → `optimus-next:8086` → `optimus-api:8084` Gateway → 目标 Zone/API
+- **管理后台与 embed** → `caddy:8080` → optimus-ui，`/api/*` 与 `/admin/{scope}/*`
+  均进入 `optimus-api:8084` Gateway → 目标服务
+
+L2 端口（8100/8102/8104）只在 Compose 内网监听；浏览器不得直连它们。新增业务服务时，
+先在 `config/port-allocation.json` 领取双端口槽位，再登记服务目录和 Gateway target，
+不再添加 Caddy 直连站点块。
 
 镜像：根 `Dockerfile` 打平台核心（api/ui/next 同镜像，`docker-entrypoint.sh` 拉起，
 **不再启动 Caddy**）；业务子服务各有自己的 Dockerfile（如
 `packages/partner-service/Dockerfile`），可独立发版回滚。
 
-> **新拆一个 embed 服务 = Caddyfile 加一个站点块 + 服务目录登记一条。**
-> 改造前的 `/next/*` 转发与"入口 8080 统管一切"已废弃：那份配置自项目初始化后从未改过，
-> `/api/*` 硬编码转发 8084 会拦在动态分流之前，拆出去的服务在生产下直接失效。
+> **新拆一个 embed 服务 = 分配端口槽位 + 服务目录登记 Gateway target。** Caddy 不读取
+> 服务目录，也不维护业务服务地址；它只把管理流量转发给 Gateway。
 
 > **新拆一个共用平台数据库的一方服务 = `app.module.ts` 调 `@optimus/database-config` 的
 > `createDatabaseConfig()`，不允许手写 TypeORM 配置对象字面量。**

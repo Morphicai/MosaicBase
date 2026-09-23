@@ -9,7 +9,7 @@
  */
 const API = process.env.OPTIMUS_API_URL || "http://127.0.0.1:8084/api";
 const NEXT = process.env.OPTIMUS_NEXT_URL || "http://127.0.0.1:8086/api";
-const SERVICE = process.env.ORDER_SERVICE_URL || "http://127.0.0.1:8091";
+const SERVICE = process.env.ORDER_SERVICE_URL || "http://127.0.0.1:8104";
 const GATEWAY = process.env.OPTIMUS_GATEWAY_URL || "http://127.0.0.1:8084";
 const failures = [];
 

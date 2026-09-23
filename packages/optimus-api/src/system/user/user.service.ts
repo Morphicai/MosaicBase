@@ -516,7 +516,14 @@ export class UserService {
 
     /** 查询用户列表 */
     async findList(dto: FindUserListDto): Promise<ResultData> {
-        const { page, size, account, fullName, status, roleId } = dto;
+        const { account, fullName, status, roleId } = dto;
+        // Query 参数在运行时是字符串；管理端长期传 pageSize，而旧 DTO 只认
+        // size，导致 undefined * "1" 变成 NaN 并被 TypeORM 的 skip() 拒绝。
+        // 两个名字都兼容，分页统一按面向用户的 1-based page 计算 offset。
+        const requestedPage = Number(dto.page);
+        const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+        const requestedSize = Number(dto.size ?? dto.pageSize);
+        const size = Number.isInteger(requestedSize) && requestedSize > 0 ? Math.min(requestedSize, 100) : 20;
         const selectFields = [
             "su.id",
             "su.fullName",
@@ -549,7 +556,7 @@ export class UserService {
         const [list, total] = await connection
             .andWhere(where)
             .orderBy("su.id", "DESC")
-            .skip(size * page)
+            .skip(size * (page - 1))
             .take(size)
             .getManyAndCount();
 

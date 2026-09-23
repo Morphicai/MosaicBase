@@ -30,8 +30,10 @@ ARG NPM_REGISTRY=https://registry.npmjs.org/
 
 # 只复制装依赖需要的清单,让这一层能被缓存
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs ./
+COPY packages/database-config/package.json ./packages/database-config/
 COPY packages/permission/package.json ./packages/permission/
 COPY packages/server-sdk/package.json ./packages/server-sdk/
+COPY packages/service-auth-guard/package.json ./packages/service-auth-guard/
 COPY packages/order-service/package.json ./packages/order-service/
 
 # 网络抖动时 tarball 下载会成片 ETIMEDOUT。默认只重试 2 次、间隔 10s,
@@ -41,16 +43,22 @@ RUN NODE_ENV=development pnpm install --frozen-lockfile --shamefully-hoist \
   --fetch-retries 6 \
   --fetch-retry-maxtimeout 120000 \
   --fetch-timeout 300000 \
-  --filter @optimus/order-service...
+  --filter @optimus/order-service... --filter @optimus/database-config... \
+  --filter @optimus/permission... --filter @optimus/server-sdk... \
+  --filter @optimus/service-auth-guard...
 
 # 复制这个服务真正需要的源码
+COPY packages/database-config ./packages/database-config
 COPY packages/permission ./packages/permission
 COPY packages/server-sdk ./packages/server-sdk
+COPY packages/service-auth-guard ./packages/service-auth-guard
 COPY packages/order-service ./packages/order-service
 
-# workspace SDK 必须先构建:独立镜像不能依赖宿主机已有的 dist。
+# workspace 依赖必须先构建:独立镜像不能依赖宿主机已有的 dist。
 RUN pnpm --filter @optimus/permission build && \
-  pnpm --filter @optimus/server-sdk build
+  pnpm --filter @optimus/server-sdk build && \
+  pnpm --filter @optimus/database-config build && \
+  pnpm --filter @optimus/service-auth-guard build
 
 # nest build + admin-app(独立 Vite 项目)一起构建,产物落 public/admin。
 # admin-app 走的是自己的 npm install(不进 pnpm workspace,见其 package.json 注释),
@@ -73,16 +81,18 @@ WORKDIR /app
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/pnpm-workspace.yaml ./pnpm-workspace.yaml
+COPY --from=builder /app/packages/database-config ./packages/database-config
 COPY --from=builder /app/packages/permission ./packages/permission
 COPY --from=builder /app/packages/server-sdk ./packages/server-sdk
+COPY --from=builder /app/packages/service-auth-guard ./packages/service-auth-guard
 COPY --from=builder /app/packages/order-service ./packages/order-service
 
 WORKDIR /app/packages/order-service
 
-EXPOSE 8091
+EXPOSE 8104
 
 # 探测端点,平台每 15s 轮询一次
 HEALTHCHECK --interval=15s --timeout=3s --start-period=40s --retries=3 \
-  CMD nc -z localhost 8091 || exit 1
+  CMD nc -z localhost 8104 || exit 1
 
 CMD ["pnpm", "run", "start:prod"]

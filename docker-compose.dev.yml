@@ -60,7 +60,7 @@ services:
     image: adminer
     restart: unless-stopped
     ports:
-      - 8083:8080
+      - 8200:8080
     networks:
       - optimus-dev-network
 

@@ -18,7 +18,7 @@ import type { NextConfig } from "next";
  *   （实测 `/optimus-manifest.json` 裸路径 404，`/activity/optimus-manifest.json`
  *   才 200），destination 写裸路径会把自我代理导向一个同样不存在的地址。
  */
-const ORIGIN = `http://localhost:${process.env.PORT || 8088}`;
+const ORIGIN = `http://localhost:${process.env.PORT || 8180}`;
 
 const nextConfig: NextConfig = {
     basePath: "/activity",

@@ -1,5 +1,5 @@
 /**
- * agent-service 的 HTTP 面。独立进程(8087),与 optimus-api 互不拖累。
+ * agent-service 的 HTTP 面。独立进程(8088),与 optimus-api 互不拖累。
  * 鉴权吃自己的狗粮:@optimus/server-sdk introspect——本服务就是
  * "外部团队后端接入平台"范式的第一个真实消费者。
  */
@@ -14,7 +14,7 @@ import { runTask } from "./runner.js";
 import { loadToolDefs } from "./tools.js";
 import { metricsSnapshot, requestStatsMiddleware } from "./metrics.js";
 
-const PORT = Number(process.env.AGENT_SERVICE_PORT || 8087);
+const PORT = Number(process.env.AGENT_SERVICE_PORT || 8088);
 const API_BASE = process.env.OPTIMUS_API_URL || "http://localhost:8084/api";
 const RUNS_DIR = join(dirname(fileURLToPath(import.meta.url)), "../runs");
 

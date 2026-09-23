@@ -5,5 +5,5 @@ export default defineConfig({
   base: "./",
   build: { outDir: "../public/admin", emptyOutDir: true, commonjsOptions: { include: [/node_modules/, /packages[\\/]permission/] } },
   optimizeDeps: { include: ["@optimus/permission"] },
-  server: { port: 5192 },
+  server: { port: 8103 },
 });

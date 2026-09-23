@@ -56,8 +56,12 @@ async function bootstrap() {
   // service controllers intentionally stay at their local root paths. Mount
   // the built admin assets at root so `/admin/{scope}/...` can rewrite to both
   // `/assets/...` and `/dashboard` without inventing a second API prefix.
-  app.useStaticAssets(join(__dirname, "..", "public", "admin"), { prefix: "/" });
-  app.useStaticAssets(join(__dirname, "..", "public"));
+    // Nest 编译入口位于 dist/src；静态 admin 产物保留在包根 public/。
+    app.useStaticAssets(join(__dirname, "..", "..", "public", "admin"), { prefix: "/" });
+    // Gateway 把 /admin/{scope}/admin-embed.js 改写为本地 /admin/admin-embed.js。
+    // 这里将这个局部前缀映射回 public 根的共享 embed SDK。
+    app.useStaticAssets(join(__dirname, "..", "..", "public"), { prefix: "/admin" });
+    app.useStaticAssets(join(__dirname, "..", "..", "public"));
 
     const swaggerOptions = new DocumentBuilder()
         .setTitle("Partner Service")
@@ -75,7 +79,7 @@ async function bootstrap() {
     app.use(requestStatsMiddleware);
 
     const config = app.get(ConfigService);
-    const port = config.get<string>("APP_PORT") || 8089;
+    const port = config.get<string>("APP_PORT") || 8100;
     await app.listen(port);
 
     Logger.log(await app.getUrl(), "partner-service 启动成功");

@@ -51,10 +51,10 @@ RUN pnpm --filter @optimus/permission build && \
 
 WORKDIR /app/packages/agent-service
 
-EXPOSE 8087
+EXPOSE 8088
 
 # 探测端点,平台每 15s 轮询一次
 HEALTHCHECK --interval=15s --timeout=3s --start-period=30s --retries=3 \
-  CMD nc -z localhost 8087 || exit 1
+  CMD nc -z localhost 8088 || exit 1
 
 CMD ["pnpm", "run", "start"]

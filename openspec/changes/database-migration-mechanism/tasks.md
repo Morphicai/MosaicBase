@@ -223,9 +223,14 @@ Django/`makemigrations --check`、Prisma shadow database 的实际做法都是
 
 ## 8. 端到端验收
 
-- [ ] 8.1 清空本机全部数据库状态，四个服务全部从全新空库通过
+- [x] 8.1 在隔离的全新 MySQL 临时库中，四个服务全部从空库通过
       `migration:run` 建表，走完整业务闭环验证（复用现有
-      `verify-closed-loop.mjs` 系列脚本）
-- [ ] 8.2 确认 `check:perm-sync`/`check:perm-codes`/`check:sdk-usage`
+      `verify-closed-loop.mjs` 系列脚本）。验收发现三份 L2 baseline 对共享的
+      `op_biz_service_install` 无条件建表，第二个服务必然失败；已改为
+      `CREATE TABLE IF NOT EXISTS`，从空库重跑四份 migration 成功；四服务
+      `schema:log` 均无差异。随后以 `synchronize:false` 启动 API + 三项 L2，
+      真实 setup/登录、服务目录、Gateway Public/Admin/Internal 与浏览器 iframe
+      闭环全部通过。临时库 `optimus_port_e2e_20260923` 已删除。
+- [x] 8.2 确认 `check:perm-sync`/`check:perm-codes`/`check:sdk-usage`
       全部通过
-- [ ] 8.3 四服务全量单测 + 新增的 migration 一致性 CI 检查全部通过
+- [x] 8.3 四服务全量单测 + 新增的 migration 一致性 CI 检查全部通过

@@ -3,13 +3,13 @@
  * partner-service 迁移闭环自动化验证脚本。
  *
  * 打的是真实跑着的 dev 实例(optimus-api:8084、optimus-next:8086 的 C 端代理、
- * partner-service:8089),不是 mock,也不是 optimus-api 自带的那套会自己拉起
+ * partner-service:8100),不是 mock,也不是 optimus-api 自带的那套会自己拉起
  * 独立测试进程+隔离数据库的 e2e 框架(test/jest-e2e.json)——那套是单服务
  * 隔离测试,这里要验证的是"服务目录 + C 端代理分流 + introspect 鉴权"这套
  * 跨服务基建在真实多进程场景下是否真的接好了,用它反而验证不到点子上。
  *
  * 覆盖范围:
- *   A. C 端闭环,全程走 optimus-next 真实代理(不是直连 8089,证明
+ *   A. C 端闭环,全程走 optimus-next 真实代理(不是直连 8100,证明
  *      apiPathPrefixes 分流生效):注册→登录→加入合伙人→查档案→查积分→
  *      提交外部任务
  *   B. 管理端闭环,直连 partner-service(embed 管理页本来就是同源直连,

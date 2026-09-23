@@ -2,7 +2,7 @@
  * demo-activity 的零依赖静态服务器:服务本目录的 index.html,
  * 并把 @optimus/admin-embed 的 UMD 文件映射成 /admin-embed.js——
  * 示例不复制 SDK 文件,永远用包里的最新版。
- * 起法: node serve.mjs  (默认 5190)
+ * 起法: node serve.mjs  (默认 8182)
  *
  * 除页面外还要伺候两个平台会来打的口,这也是子应用接入的最小面:
  *   /health                        探测器 15s 一轮,只看 HTTP 状态码
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT || 5190);
+const PORT = Number(process.env.PORT || 8182);
 
 const routes = {
     "/": { file: join(here, "index.html"), type: "text/html; charset=utf-8" },

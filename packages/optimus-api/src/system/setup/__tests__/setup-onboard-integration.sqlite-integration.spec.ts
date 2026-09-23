@@ -23,7 +23,7 @@ import type { AppModule as AppModuleType } from "../../../app.module";
  * 摘要，且其中部分 `Builtin_Subapp` 的 `baseUrl` 指向未启动端口时，整个
  * 请求仍返回 200——这正是 `builtinSubapps()`（`builtin-subapps.config.ts`）
  * 默认配置的天然状态：`partner-service`/`marketing-service`/`order-service`
- * 默认指向 `localhost:8089`/`localhost:8090`/`localhost:8091`，测试环境
+ * 默认指向 `localhost:8100`/`localhost:8102`/`localhost:8104`，测试环境
  * 没有真实服务监听这些端口，天然构成"未启动"场景，不需要额外构造。
  *
  * 与 `setup.sqlite-integration.spec.ts` 唯一的关键差异：`SetupService.
@@ -112,8 +112,8 @@ describe("Setup 安装向导 onboard 阶段真实调用链集成测试(完整 Ap
         process.env.BYPASS_CAPTCHA = "true";
         // partner-service 指向真实起的替身服务(验证"正常应答"分支);
         // marketing-service/order-service 刻意不设置,保持
-        // builtin-subapps.config.ts 的默认值 http://localhost:8090 /
-        // http://localhost:8091(验证"未启动端口"分支,测试环境没有任何
+        // builtin-subapps.config.ts 的默认值 http://localhost:8102 /
+        // http://localhost:8104(验证"未启动端口"分支,测试环境没有任何
         // 服务监听这两个端口,天然构成"未启动"场景)
         process.env.PARTNER_SERVICE_BASE_URL = partnerServerBaseUrl;
         delete process.env.MARKETING_SERVICE_BASE_URL;
@@ -188,7 +188,7 @@ describe("Setup 安装向导 onboard 阶段真实调用链集成测试(完整 Ap
         expect((byKey.get("partner-service") as any).status).toBe("ok");
 
         // marketing-service/order-service:baseUrl 指向未启动端口
-        // (localhost:8090/8091 无真实服务监听),fetchOne() 内部 fetch()
+        // (localhost:8102/8104 无真实服务监听),fetchOne() 内部 fetch()
         // 连接失败,recordFailure() 记录失败但不抛异常——
         // onboardBuiltinSubapps() 的 try/catch 吞掉后仍标记为 ok
         // (design.md: fetchOne 的 failed/rejected 分支不算异常,只是不

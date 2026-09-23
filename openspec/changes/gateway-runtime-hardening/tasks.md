@@ -29,6 +29,18 @@
       全流程成功。服务目录种子数据缺口已修复（见 TASKS.md），
       `/api/system/services/entries` 真实返回 demo-activity/order-service
       两个 embed 入口。此机器仍无 Chrome 可用，真正的浏览器点击操作留待下次）
+      （2026-09-23 端口规范 E2E：Playwright 真实管理员登录后点击订单管理，
+      iframe 的 Gateway 请求返回 200 但浏览器落到 `chrome-error://`；根因是
+      Gateway Helmet 在 development 仍发 `X-Frame-Options: SAMEORIGIN`，而
+      UI :8082 与 Gateway :8084 是跨 origin。已改为仅 development 禁用
+      frameguard，生产保留 SAMEORIGIN；待重启后复测 iframe 内容）
+      （同次复测发现三个 admin-app 把 `admin-embed.js` 写成绝对 `/admin-embed.js`，
+      Gateway 因此丢失 scope；已改为相对路径并补业务服务本地 `/admin` 静态映射，
+      待重新构建后复测握手）
+      （2026-09-23 完成：Playwright 真实登录隔离 MySQL 管理员，四项动态菜单
+      均出现；点击订单管理后路由为 `#/embed/order-service`，iframe 通过
+      Gateway 加载订单总数/商品目录/订单列表，相关动态菜单、iframe 和订单
+      请求均无 500 或页面异常）
 - [ ] 5.2 使用无权限普通管理员验证菜单隐藏、直达 403 和服务端按钮接口拒绝
       （2026-09-20：服务目录数据缺口已解除，仍缺浏览器环境，本次未做）
 - [x] 5.3 运行仓库级 CI/build/test，确认当前变更与既有 `extract-order-service`、

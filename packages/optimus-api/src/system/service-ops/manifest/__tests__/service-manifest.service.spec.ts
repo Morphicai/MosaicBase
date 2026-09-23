@@ -26,7 +26,7 @@ const mkRow = (over: Record<string, unknown> = {}) =>
     ({
         key: "partner-service",
         name: "合伙人服务",
-        baseUrl: "http://svc:8089",
+        baseUrl: "http://svc:8100",
         enabled: true,
         // 拉取范围按 entry_type 收窄后，默认值必须是真的会被拉的那一档；
         // partner-service 本来就是 embed
@@ -164,9 +164,9 @@ describe("拉取路径", () => {
     it("按固定路径拉，且用字符串拼接（baseUrl 可含路径前缀）", async () => {
         stubFetch(() => jsonOk(validManifest()));
         const repo = mkRepo([]);
-        await svc(repo, mkHistory()).fetchOne(mkRow({ baseUrl: "http://svc:8089/api/" }));
+        await svc(repo, mkHistory()).fetchOne(mkRow({ baseUrl: "http://svc:8100/api/" }));
         // 尾斜杠被去掉，前缀 /api 保留——new URL 的绝对路径会把 /api 吃掉
-        expect((global as any).fetch).toHaveBeenCalledWith(`http://svc:8089/api${MANIFEST_PATH}`, expect.anything());
+        expect((global as any).fetch).toHaveBeenCalledWith(`http://svc:8100/api${MANIFEST_PATH}`, expect.anything());
     });
 
     it("只拉已登记且启用的服务——未登记的即使暴露合法 manifest 也不接入", async () => {
@@ -218,7 +218,7 @@ describe("拉取路径", () => {
     it("entryType=none 但从未拉取过(manifestFetchedAt=null)仍会被纳入拉取范围(Requirement 5.5)", async () => {
         stubFetch(() => jsonOk(validManifest()));
         const rows = [
-            mkRow({ key: "new-subapp", entryType: "none", baseUrl: "http://sub:8090", manifestFetchedAt: null }),
+            mkRow({ key: "new-subapp", entryType: "none", baseUrl: "http://sub:8102", manifestFetchedAt: null }),
         ];
         const repo = mkRepo(rows);
         await svc(repo, mkHistory()).fetchAll();
@@ -494,10 +494,10 @@ describe("listStatus:面板数据源", () => {
     });
 
     it("source 是固定路径拼出来的,不从登记里读", async () => {
-        const repo = mkRepo([mkRow({ baseUrl: "http://svc:8089/" })]);
+        const repo = mkRepo([mkRow({ baseUrl: "http://svc:8100/" })]);
         const [s] = await svc(repo, mkHistory()).listStatus();
         // 尾斜杠要吃掉,否则拼出 //.well-known
-        expect(s.source).toBe(`http://svc:8089${MANIFEST_PATH}`);
+        expect(s.source).toBe(`http://svc:8100${MANIFEST_PATH}`);
     });
 
     it("被忽略的平台裁决字段要透出来 —— 否则作者一直以为自己声明的 trustLevel 生效了", async () => {

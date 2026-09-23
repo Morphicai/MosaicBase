@@ -35,7 +35,7 @@ export function builtinCoreServices(): BuiltinCoreServiceConfig[] {
         {
             key: "agent-service",
             name: "智能体服务(agent-service)",
-            baseUrl: process.env.AGENT_SERVICE_BASE_URL || "http://localhost:8087",
+            baseUrl: process.env.AGENT_SERVICE_BASE_URL || "http://localhost:8088",
             healthPath: "/health",
             metricsPath: "/metrics-lite",
             sortOrder: 10,

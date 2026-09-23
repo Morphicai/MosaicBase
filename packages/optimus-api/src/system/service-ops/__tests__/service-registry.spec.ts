@@ -495,7 +495,7 @@ describe("ServiceRegistryService upsert() 部分字段更新不清空既有值",
         key: "order-service",
         sortOrder: 0,
         name: "订单服务(order-service)",
-        baseUrl: "http://localhost:8091",
+        baseUrl: "http://localhost:8104",
         enabled: true,
         entryType: "embed",
         embedUrl: null,
@@ -515,7 +515,7 @@ describe("ServiceRegistryService upsert() 部分字段更新不清空既有值",
         const repo = mkRepo([{ ...existingRow }]);
         await svc(repo).upsert("order-service", {
             name: "订单服务(order-service)",
-            baseUrl: "http://localhost:8091",
+            baseUrl: "http://localhost:8104",
             scope: "order",
             gatewayTargets: { admin: { serviceKey: "order-service", basePath: "/admin" } },
         }, "admin");
@@ -533,7 +533,7 @@ describe("ServiceRegistryService upsert() 部分字段更新不清空既有值",
         const repo = mkRepo([{ ...existingRow }]);
         await svc(repo).upsert("order-service", {
             name: "订单服务(order-service)",
-            baseUrl: "http://localhost:8091",
+            baseUrl: "http://localhost:8104",
             entryType: "none",
         }, "admin");
 
@@ -544,7 +544,7 @@ describe("ServiceRegistryService upsert() 部分字段更新不清空既有值",
         const repo = mkRepo([{ ...existingRow }]);
         await svc(repo).upsert("order-service", {
             name: "订单服务(order-service)",
-            baseUrl: "http://localhost:8091",
+            baseUrl: "http://localhost:8104",
             menuTitle: "订单中心",
         }, "admin");
 
@@ -560,7 +560,7 @@ describe("ServiceRegistryService upsert() 部分字段更新不清空既有值",
         const repo = mkRepo([{ ...existingRow }]);
         await svc(repo).upsert("order-service", {
             name: "订单服务(order-service)",
-            baseUrl: "http://localhost:8091",
+            baseUrl: "http://localhost:8104",
             permCodes: ["order-service:product:write", "order-service:product:read"],
         }, "admin");
 

@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 8088",
+    "dev": "next dev -p 8180",
     "build": "next build",
-    "start": "next start -p 8088",
+    "start": "next start -p 8180",
     "test": "echo \"covered by zone acceptance\" && exit 0"
   },
   "dependencies": {

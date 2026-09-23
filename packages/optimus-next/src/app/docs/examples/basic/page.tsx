@@ -34,7 +34,7 @@ export default function BasicExamplesPage() {
               <div className="bg-gray-900 dark:bg-slate-900 rounded-lg p-4">
                 <pre className="text-sm text-green-400 overflow-x-auto">
 {`// 使用 fetch API
-const response = await fetch('http://localhost:3000/api/auth/register', {
+const response = await fetch('http://localhost:8084/api/auth/register', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -57,7 +57,7 @@ console.log('注册成功:', data);`}
               <h3 className="font-semibold mb-3">用户登录</h3>
               <div className="bg-gray-900 dark:bg-slate-900 rounded-lg p-4">
                 <pre className="text-sm text-green-400 overflow-x-auto">
-{`const response = await fetch('http://localhost:3000/api/auth/login', {
+{`const response = await fetch('http://localhost:8084/api/auth/login', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -88,7 +88,7 @@ localStorage.setItem('refreshToken', refreshToken);`}
 {`// 获取当前用户信息
 const token = localStorage.getItem('accessToken');
 
-const response = await fetch('http://localhost:3000/api/users/me', {
+const response = await fetch('http://localhost:8084/api/users/me', {
   headers: {
     'Authorization': \`Bearer \${token}\`
   }
@@ -116,7 +116,7 @@ console.log('当前用户:', user);`}
               <div className="bg-gray-900 dark:bg-slate-900 rounded-lg p-4">
                 <pre className="text-sm text-green-400 overflow-x-auto">
 {`const response = await fetch(
-  'http://localhost:3000/api/articles?page=1&limit=10&sort=-createdAt',
+  'http://localhost:8084/api/articles?page=1&limit=10&sort=-createdAt',
   {
     headers: {
       'Authorization': \`Bearer \${token}\`
@@ -135,7 +135,7 @@ console.log(\`共 \${total} 条记录，当前第 \${page} 页\`);`}
               <div className="bg-gray-900 dark:bg-slate-900 rounded-lg p-4">
                 <pre className="text-sm text-green-400 overflow-x-auto">
 {`const response = await fetch(
-  'http://localhost:3000/api/articles?keyword=技术&status=published&category=tech',
+  'http://localhost:8084/api/articles?keyword=技术&status=published&category=tech',
   {
     headers: {
       'Authorization': \`Bearer \${token}\`
@@ -159,7 +159,7 @@ const articles = await response.json();`}
               <h3 className="font-semibold mb-3">创建文章</h3>
               <div className="bg-gray-900 dark:bg-slate-900 rounded-lg p-4">
                 <pre className="text-sm text-green-400 overflow-x-auto">
-{`const response = await fetch('http://localhost:3000/api/articles', {
+{`const response = await fetch('http://localhost:8084/api/articles', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -185,7 +185,7 @@ console.log('文章创建成功:', article);`}
               <div className="bg-gray-900 dark:bg-slate-900 rounded-lg p-4">
                 <pre className="text-sm text-green-400 overflow-x-auto">
 {`const articleId = '123';
-const response = await fetch(\`http://localhost:3000/api/articles/\${articleId}\`, {
+const response = await fetch(\`http://localhost:8084/api/articles/\${articleId}\`, {
   method: 'PATCH',
   headers: {
     'Content-Type': 'application/json',
@@ -222,7 +222,7 @@ const file = input.files[0];
 const formData = new FormData();
 formData.append('file', file);
 
-const response = await fetch('http://localhost:3000/api/upload/image', {
+const response = await fetch('http://localhost:8084/api/upload/image', {
   method: 'POST',
   headers: {
     'Authorization': \`Bearer \${token}\`
@@ -250,7 +250,7 @@ console.log('图片 URL:', url);`}
           <div className="bg-gray-900 dark:bg-slate-900 rounded-lg p-4 mb-4">
             <pre className="text-sm text-green-400 overflow-x-auto">
 {`try {
-  const response = await fetch('http://localhost:3000/api/users/me', {
+  const response = await fetch('http://localhost:8084/api/users/me', {
     headers: {
       'Authorization': \`Bearer \${token}\`
     }
@@ -351,4 +351,3 @@ function UserProfile() {
     </>
   );
 }
-

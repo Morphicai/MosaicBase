@@ -2,7 +2,7 @@
 #
 # 与 partner-service/Dockerfile 同一套模式(同为从 optimus-api 拆出的业务子服务、
 # 同样的 nest build + admin-app 双构建产物结构),真实 workspace 依赖同样是
-# database-config/platform-client/permission/server-sdk 四个(见 package.json
+# database-config/platform-client/permission/server-sdk/service-auth-guard 五个(见 package.json
 # dependencies 字段),不是 common——照抄 partner-service 早期版本的错误会导致
 # 同样的 Cannot find module 崩溃,这里直接按正确依赖写。
 #
@@ -33,6 +33,7 @@ COPY packages/database-config/package.json ./packages/database-config/
 COPY packages/platform-client/package.json ./packages/platform-client/
 COPY packages/permission/package.json ./packages/permission/
 COPY packages/server-sdk/package.json ./packages/server-sdk/
+COPY packages/service-auth-guard/package.json ./packages/service-auth-guard/
 COPY packages/marketing-service/package.json ./packages/marketing-service/
 
 # 网络抖动时 tarball 下载会成片 ETIMEDOUT。默认只重试 2 次、间隔 10s 不够
@@ -43,13 +44,14 @@ RUN NODE_ENV=development pnpm install --frozen-lockfile --shamefully-hoist \
   --fetch-timeout 300000 \
   --filter @optimus/marketing-service... --filter @optimus/database-config... \
   --filter @optimus/platform-client... --filter @optimus/permission... \
-  --filter @optimus/server-sdk...
+  --filter @optimus/server-sdk... --filter @optimus/service-auth-guard...
 
 # 复制这个服务真正需要的源码
 COPY packages/database-config ./packages/database-config
 COPY packages/platform-client ./packages/platform-client
 COPY packages/permission ./packages/permission
 COPY packages/server-sdk ./packages/server-sdk
+COPY packages/service-auth-guard ./packages/service-auth-guard
 COPY packages/marketing-service ./packages/marketing-service
 
 # 四个 workspace 依赖必须先构建:软链指向的是构建产物(dist/),
@@ -58,7 +60,8 @@ COPY packages/marketing-service ./packages/marketing-service
 RUN pnpm --filter @optimus/permission build && \
   pnpm --filter @optimus/database-config build && \
   pnpm --filter @optimus/platform-client build && \
-  pnpm --filter @optimus/server-sdk build
+  pnpm --filter @optimus/server-sdk build && \
+  pnpm --filter @optimus/service-auth-guard build
 
 # nest build + admin-app(独立 Vite 项目)一起构建,产物落 public/admin。
 # admin-app 走的是自己的 npm install(不进 pnpm workspace),同样要指定 registry
@@ -84,14 +87,15 @@ COPY --from=builder /app/packages/database-config ./packages/database-config
 COPY --from=builder /app/packages/platform-client ./packages/platform-client
 COPY --from=builder /app/packages/permission ./packages/permission
 COPY --from=builder /app/packages/server-sdk ./packages/server-sdk
+COPY --from=builder /app/packages/service-auth-guard ./packages/service-auth-guard
 COPY --from=builder /app/packages/marketing-service ./packages/marketing-service
 
 WORKDIR /app/packages/marketing-service
 
-EXPOSE 8090
+EXPOSE 8102
 
 # 探测端点,平台每 15s 轮询一次
 HEALTHCHECK --interval=15s --timeout=3s --start-period=40s --retries=3 \
-  CMD nc -z localhost 8090 || exit 1
+  CMD nc -z localhost 8102 || exit 1
 
 CMD ["pnpm", "run", "start:prod"]

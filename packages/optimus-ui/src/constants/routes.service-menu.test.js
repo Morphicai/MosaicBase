@@ -21,7 +21,7 @@ const GROUPED_TREE = [
     menuTitle: '合伙人服务',
     menuIcon: 'TeamOutlined',
     permCode: 'partner-service:partner:read',
-    embedUrl: 'http://localhost:8089/admin/',
+    embedUrl: 'http://localhost:8084/admin/partner/',
   },
   {
     key: 'partner-group',

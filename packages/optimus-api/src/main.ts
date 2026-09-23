@@ -82,10 +82,13 @@ async function bootstrap() {
     const prefix = config.get("app.prefix") as string;
     app.setGlobalPrefix(prefix);
 
-    // web 安全，防常见漏洞
-    // 配置 helmet 允许加载 OSS 图片
+    // web 安全，防常见漏洞。生产中的管理页与 Gateway 都经 Caddy 同源，
+    // 继续使用 SAMEORIGIN；本地开发的管理台(:8082)需要 iframe Gateway
+    // (:8084)，所以仅 development 移除 X-Frame-Options，避免浏览器把
+    // `/admin/{scope}/` 直接替换成 chrome-error:// 页面。
     app.use(
         helmet({
+            frameguard: process.env.NODE_ENV === "development" ? false : { action: "sameorigin" },
             contentSecurityPolicy: {
                 directives: {
                     defaultSrc: ["'self'"],

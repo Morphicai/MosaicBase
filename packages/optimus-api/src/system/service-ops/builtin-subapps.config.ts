@@ -34,7 +34,7 @@ export function builtinSubapps(): BuiltinSubappConfig[] {
     return [
         {
             key: "partner-service",
-            baseUrl: process.env.PARTNER_SERVICE_BASE_URL || "http://localhost:8089",
+            baseUrl: process.env.PARTNER_SERVICE_BASE_URL || "http://localhost:8100",
             scope: "partner",
             menuTitle: "合伙人服务",
             menuIcon: "TeamOutlined",
@@ -49,7 +49,7 @@ export function builtinSubapps(): BuiltinSubappConfig[] {
         },
         {
             key: "marketing-service",
-            baseUrl: process.env.MARKETING_SERVICE_BASE_URL || "http://localhost:8090",
+            baseUrl: process.env.MARKETING_SERVICE_BASE_URL || "http://localhost:8102",
             scope: "marketing",
             menuTitle: "营销服务",
             menuIcon: "NotificationOutlined",
@@ -64,7 +64,7 @@ export function builtinSubapps(): BuiltinSubappConfig[] {
         },
         {
             key: "order-service",
-            baseUrl: process.env.ORDER_SERVICE_BASE_URL || "http://localhost:8091",
+            baseUrl: process.env.ORDER_SERVICE_BASE_URL || "http://localhost:8104",
             scope: "order",
             menuTitle: "订单管理",
             menuIcon: "ShoppingCartOutlined",

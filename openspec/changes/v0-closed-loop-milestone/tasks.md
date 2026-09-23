@@ -3,7 +3,7 @@
 - [x] 1.1 撤销范围不足的 `ensureEntityTables()` 改动（见 design.md"范围调整
       记录"，该方案前提已被证明是错的，MySQL 生产环境启动问题移出本次范围）
 - [x] 1.2 `builtin-subapps.config.ts` 新增 order-service 条目
-      （`baseUrl: process.env.ORDER_SERVICE_BASE_URL || "http://localhost:8091"`，
+      （`baseUrl: process.env.ORDER_SERVICE_BASE_URL || "http://localhost:8104"`，
       对齐另外两项的写法）
 - [x] 1.3 新增 `packages/order-service/src/install/entities/service-install.entity.ts`
       + `install.controller.ts`，参照 `packages/partner-service/src/install/`

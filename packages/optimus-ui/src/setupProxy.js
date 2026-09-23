@@ -14,7 +14,7 @@ module.exports = function (app) {
   app.use(
     createProxyMiddleware("/agent-api", {
       changeOrigin: true,
-      target: process.env.AGENT_SERVICE_URL || "http://localhost:8087",
+      target: process.env.AGENT_SERVICE_URL || "http://localhost:8088",
       pathRewrite: { "^/agent-api": "" },
     }),
   );

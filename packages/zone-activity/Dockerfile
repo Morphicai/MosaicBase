@@ -51,10 +51,10 @@ COPY --from=builder /app/packages/zone-activity ./packages/zone-activity
 
 WORKDIR /app/packages/zone-activity
 
-EXPOSE 8088
+EXPOSE 8180
 
 # 端口存活检查,不校验 HTTP 路径——basePath(/activity)前缀对此无影响
 HEALTHCHECK --interval=15s --timeout=3s --start-period=30s --retries=3 \
-  CMD nc -z localhost 8088 || exit 1
+  CMD nc -z localhost 8180 || exit 1
 
 CMD ["pnpm", "run", "start"]

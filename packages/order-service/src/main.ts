@@ -47,13 +47,17 @@ async function bootstrap() {
     next();
   });
 
-  app.useStaticAssets(join(__dirname, "..", "public"));
+  // Nest 编译入口位于 dist/src；静态 admin 产物保留在包根 public/。
+  // Gateway 把 /admin/{scope}/admin-embed.js 改写为本地 /admin/admin-embed.js。
+  // 这里将这个局部前缀映射回 public 根的共享 embed SDK。
+  app.useStaticAssets(join(__dirname, "..", "..", "public"), { prefix: "/admin" });
+  app.useStaticAssets(join(__dirname, "..", "..", "public"));
   const swagger = new DocumentBuilder().setTitle("Order Service").setVersion("0.0.1").addBearerAuth().build();
   SwaggerModule.setup("docs", app, SwaggerModule.createDocument(app, swagger));
   app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
   app.useGlobalFilters(new GatewayExceptionFilter());
   app.use(cookieParser());
-  const port = app.get(ConfigService).get<string>("APP_PORT") || 8091;
+  const port = app.get(ConfigService).get<string>("APP_PORT") || 8104;
   await app.listen(port);
   Logger.log(`订单服务启动成功: http://localhost:${port}`, "order-service");
 }

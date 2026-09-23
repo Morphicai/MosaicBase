@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "policy": {
+    "applicationSlot": "Every application occupies an even runtime port and the immediately following odd port for local frontend or future expansion.",
+    "productionPublicPorts": [8080, 8086]
+  },
+  "applications": [
+    { "key": "caddy", "class": "platform", "runtimePort": 8080, "reservedPort": 8081, "productionPublished": true },
+    { "key": "optimus-ui", "class": "platform", "runtimePort": 8082, "reservedPort": 8083, "productionPublished": false },
+    { "key": "optimus-api", "class": "platform", "runtimePort": 8084, "reservedPort": 8085, "productionPublished": false },
+    { "key": "optimus-next", "class": "platform", "runtimePort": 8086, "reservedPort": 8087, "productionPublished": true },
+    { "key": "agent-service", "class": "platform", "runtimePort": 8088, "reservedPort": 8089, "productionPublished": false },
+    { "key": "partner-service", "class": "l2", "runtimePort": 8100, "reservedPort": 8101, "localFrontendPort": 8101, "productionPublished": false },
+    { "key": "marketing-service", "class": "l2", "runtimePort": 8102, "reservedPort": 8103, "localFrontendPort": 8103, "productionPublished": false },
+    { "key": "order-service", "class": "l2", "runtimePort": 8104, "reservedPort": 8105, "localFrontendPort": 8105, "productionPublished": false },
+    { "key": "zone-activity", "class": "demo", "runtimePort": 8180, "reservedPort": 8181, "productionPublished": false },
+    { "key": "demo-activity", "class": "demo", "runtimePort": 8182, "reservedPort": 8183, "productionPublished": false }
+  ],
+  "developmentTools": [
+    { "key": "adminer", "hostPort": 8200, "containerPort": 8080 }
+  ],
+  "infrastructure": [
+    { "key": "mysql", "port": 3306 },
+    { "key": "redis", "port": 6379 },
+    { "key": "minio-api", "port": 9000 },
+    { "key": "minio-console", "port": 9001 }
+  ]
+}

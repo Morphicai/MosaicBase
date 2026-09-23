@@ -1,72 +1,86 @@
-# 端口号分配规则
+# 端口分配规范
 
-> 记录时间：2026-09-21。目的：把现有 80xx 段"新增服务时顺手往后加"的分配方式，
-> 整理成有规律、可查的区间划分，避免以后继续随意分配导致混乱和冲突。
-> **不推翻现有已占用端口**，现有服务端口全部保持不变，只是把它们归类进对应区间，
-> 并给未来新增服务定下"该落在哪个区间"的规则。
-> 不考虑 Zeabur 或其他云平台的部署约束——当前没有实质性的生产部署，
-> 这份规则只管本地开发和未来自建部署。
+> 2026-09-23 生效。机器可读的唯一事实源是
+> [`config/port-allocation.json`](../config/port-allocation.json)；本文件解释规则和运行
+> 边界。提交前运行 `pnpm check:ports`，CI 也会校验受管启动配置是否与登记表一致。
 
-## 区间划分
+## 核心规则
 
-判据借用架构文档（`ARCHITECTURE_TARGET_STATE_BACKEND.html`）里"平台基础设施层
-vs 业务微服务层"的分层判据：平台自己的进程（网关/中台/外壳）归一组，业务微服务
-归另一组，demo/技术验证类归第三组。都不占用常见前端框架默认端口（3000/5173/4200等）
-或行业惯用默认端口（3306/6379/9000等，那些留给基础设施本身）。
+1. 每个应用占用一对连续端口：**偶数**是主进程监听端口，紧随的**奇数**属于同一应用，
+   用于本地 admin-app、sidecar 或未来扩展。未运行前端也不能把保留端口让给别的服务。
+2. **分配不等于暴露**。生产浏览器只进入 Caddy `:8080`（管理后台）或
+   optimus-next `:8086`（C 端）；L2/demo 的监听端口只在容器内网使用，浏览器经 Gateway
+   的 `/api/{scope}`、`/admin/{scope}`、`/{scope}` 访问它们。
+3. 业务服务的本地 Vite 前端使用其槽位的奇数端口；生产中 admin-app 构建进服务静态产物，
+   不映射该端口。
+4. 新服务必须先在 `config/port-allocation.json` 分配槽位，再添加监听配置、服务目录地址或
+   Compose 映射；不可直接挑一个“看起来空闲”的端口。
 
-| 区间 | 用途 | 现有占用 | 下一个可用 |
-|---|---|---|---|
-| **8080-8088** | 平台核心（Gateway / 中台基础设施 / 前端外壳），不区分具体属于哪个基础设施模块，新增平台级进程从这段找空位 | 8080 Caddy、8082 optimus-ui、8084 optimus-api、8086 optimus-next、8087 agent-service | 8081、8083（dev环境被adminer占用，生产环境空闲）、8085 |
-| **8089-8099** | 业务微服务（L2，order-service这类），新增一个业务微服务就从这段网上依次取号 | 8089 partner-service、8090 marketing-service、8091 order-service | 8092 |
-| **8100-8109** | demo / 技术验证类（不算正式业务微服务，比如探索性质的原型） | 8088 zone-activity（历史遗留，落在8080-8088段内，不移动，仅在此说明它实际属于这一类不是平台核心） | 8100（下一个新的demo类从这里起，不要再往8080-88段挤） |
-| **5190-5199** | 本地开发用 Vite dev server（各业务微服务的 admin-app 子项目，仅本地独立调试用，不进生产构建） | 见下方"Vite admin-app 端口"表 | 5194 |
-| 3306 / 6379 / 9000-9001 | 基础设施（MySQL / Redis / MinIO），沿用官方镜像默认端口，不改 | 见现状 | — |
+## 分配表
 
-**规则**：
-1. 新增一个平台核心/中台进程 → 从 8080-8088 段找空位。
-2. 新增一个业务微服务 → 从 8089 起，取当前最大值 +1。
-3. 新增一个 demo/技术验证类项目 → 从 8100 起，不要占用 8080-8099 段（避免和正式服务混在一起，将来分不清哪个是要长期维护的）。
-4. 基础设施（数据库/缓存/对象存储）继续用官方默认端口，不改。
-5. 任何新端口分配后，回来更新本文档的"现有占用"列。
+### 平台应用：8080–8089
 
-## 现状清单（2026-09-21 盘点结果，未改动分配，仅归类）
+| 应用 | 主端口 | 保留端口 | 生产宿主机暴露 |
+|---|---:|---:|---|
+| Caddy 管理入口 | 8080 | 8081 | 8080 |
+| optimus-ui | 8082 | 8083 | 不直接暴露 |
+| optimus-api / Gateway | 8084 | 8085 | 不直接暴露 |
+| optimus-next | 8086 | 8087 | 8086 |
+| agent-service | 8088 | 8089 | 不直接暴露 |
 
-| 服务 | 端口 | 区间 | 来源 |
-|---|---|---|---|
-| Caddy（管理后台网关入口） | 8080 | 平台核心 | `Caddyfile`、`docker-compose.prod.yml` |
-| optimus-ui（管理后台前端） | 8082 | 平台核心 | `packages/optimus-ui/.env.example` |
-| optimus-api（Gateway/平台核心） | 8084 | 平台核心 | `packages/optimus-api/.env`、根 `.env.example` |
-| optimus-next（C端网关外壳） | 8086 | 平台核心 | `packages/optimus-next/package.json` |
-| agent-service（通用Agent能力） | 8087 | 平台核心 | `packages/agent-service/src/server.ts` |
-| zone-activity（技术验证demo） | 8088 | **demo类**（历史遗留在平台核心段内，不移动） | `packages/zone-activity/package.json` |
-| partner-service（业务微服务） | 8089 | 业务微服务 | `packages/partner-service/.env` |
-| marketing-service（业务微服务） | 8090 | 业务微服务 | `packages/marketing-service/.env` |
-| order-service（业务微服务） | 8091 | 业务微服务 | `packages/order-service/.env` |
+### L2 业务服务：8100–8179
 
-## Vite admin-app 端口（本地开发专用，现状记录，非新分配）
+| 服务 | API/运行端口 | 本地 Vite admin-app | 生产宿主机暴露 |
+|---|---:|---:|---|
+| partner-service | 8100 | 8101 | 不直接暴露 |
+| marketing-service | 8102 | 8103 | 不直接暴露 |
+| order-service | 8104 | 8105 | 不直接暴露 |
+| 下一个业务服务 | 8106 | 8107 | 按 Gateway 拓扑决定，不直接映射 L2 端口 |
 
-三个业务微服务各自的 `admin-app` 子项目（Vite）**已经手工配置了不同端口**，互不
-冲突（此前调研一度误判为"未配置会撞5173"，核实后更正）：
+后续 L2 服务按下一个未占用的偶数槽位递增。
 
-| 子项目 | 端口 | 来源 |
-|---|---|---|
-| `packages/partner-service/admin-app` | 5191 | `admin-app/vite.config.js` `server.port` |
-| `packages/marketing-service/admin-app` | 5192 | `admin-app/vite.config.js` `server.port` |
-| `packages/order-service/admin-app` | 5193 | `admin-app/vite.config.js` `server.port` |
+### Demo：8180–8199
 
-下一个新业务微服务的 admin-app 用 5194，以此类推，纳入 5190-5199 段规则。
+| 应用 | 主端口 | 保留端口 |
+|---|---:|---:|
+| zone-activity | 8180 | 8181 |
+| demo-activity | 8182 | 8183 |
 
-## 本次顺手修复的两处配置问题（不属于"重新分配"，是修复写错的值）
+### 开发工具与基础设施
 
-1. `packages/optimus-api/src/main.ts` 里 `config.get("app.port") || 8080` 的兜底
-   默认值改为 `8084`——原写法与真实生效的 yaml 默认值（`APP_PORT:8084`）不一致，
-   且恰好撞上 Caddy 的 8080，属于死代码但容易误导阅读者，已改成跟实际生效值一致。
-2. 根 `.env.example` 里 `REACT_APP_CLIENT_URL`/`NEXT_PUBLIC_CLIENT_URL` 默认值从
-   `http://localhost:3000` 改为 `http://localhost:8086`——optimus-next 实际监听
-   8086，写 3000 会让照示例配置的人连不上。
+| 组件 | 宿主机端口 | 说明 |
+|---|---:|---|
+| Adminer | 8200 | 容器内部仍监听 8080；仅 `docker-compose.dev.yml` 使用 |
+| MySQL | 3306 | 官方默认端口 |
+| Redis | 6379 | 官方默认端口 |
+| MinIO API / Console | 9000 / 9001 | 官方默认端口 |
 
-## 明确不做的事
+## 本地环境迁移
 
-- 不迁移现有服务已占用的端口，避免无意义的改动成本。
-- 不适配任何云平台（Zeabur等）的端口分配约束——当前没有实质性生产部署，
-  等真正需要部署时再按目标平台的要求另行调整，不在这份规则里预判。
+本次是破坏性本地配置迁移。仓库不跟踪 `.env`，因此已有环境必须自行更新：
+
+```dotenv
+AGENT_SERVICE_PORT=8088
+PARTNER_SERVICE_BASE_URL=http://localhost:8100
+MARKETING_SERVICE_BASE_URL=http://localhost:8102
+ORDER_SERVICE_BASE_URL=http://localhost:8104
+
+# 三个业务服务各自的 .env
+APP_PORT=8100 # partner-service
+APP_PORT=8102 # marketing-service
+APP_PORT=8104 # order-service
+```
+
+未配置覆盖变量时，所有服务会采用对应 `.env.example` 和代码默认值。不要保留旧
+8089–8091 或 5190–5193 地址；它们不会作为兼容监听端口继续运行。
+
+## 验证
+
+```bash
+pnpm check:ports
+node --test scripts/check-port-allocation.test.mjs
+docker compose -f docker-compose.dev.yml config
+```
+
+生产 Compose 必须只映射 `8080` 与 `8086`。任何 L2 服务出现宿主机 `ports:` 映射都违反
+Gateway 拓扑和本规范。

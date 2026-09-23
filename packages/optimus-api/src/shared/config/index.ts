@@ -1,4 +1,4 @@
-import { readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import yaml from "js-yaml";
 import { join } from "path";
 
@@ -101,8 +101,14 @@ export default () => {
         throw new Error(`Invalid NODE_ENV: "${env}". Must be one of: ${Object.keys(configFileNameObj).join(", ")}`);
     }
 
-    const envFilePath = `./${configFileName}.yml`;
-    const configFile = readFileSync(join(__dirname, envFilePath), "utf8");
+    const envFileName = `${configFileName}.yml`;
+    // nest build places configured assets at dist/shared/config while compiled
+    // JavaScript lives at dist/src/shared/config. Keep source/dev execution and
+    // production bundles on the same lookup path.
+    const candidates = [join(__dirname, envFileName), join(__dirname, "../../../shared/config", envFileName)];
+    const configPath = candidates.find((candidate) => existsSync(candidate));
+    if (!configPath) throw new Error(`Config file not found: ${envFileName}`);
+    const configFile = readFileSync(configPath, "utf8");
     const config = yaml.load(configFile) as Record<string, any>;
     return processConfig(config);
 };

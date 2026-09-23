@@ -4,7 +4,7 @@
 **积分余额不落表**，是按任务完成日志实时汇总出来的（带内存缓存，见 `CACHE_GUIDE.md`）。
 
 > 这个模块原先在 `packages/optimus-api` 里，已随合伙人业务整体迁到
-> `packages/partner-service`（独立进程，端口 8089）。文档里如果还能搜到
+> `packages/partner-service`（独立进程，端口 8100）。文档里如果还能搜到
 > `cd packages/optimus-api` 之类的说法，那是没跟上迁移，以本文为准。
 
 ## 设计取舍（v0 至今未变）

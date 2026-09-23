@@ -1,5 +1,8 @@
 # Caddy 配置 — 只服务【管理后台】这一条线。
 #
+# 端口槽位见 config/port-allocation.json：Caddy 持有 8080/8081，其中只监听并
+# 映射 8080；8081 是同一应用的保留端口，不能被其它服务占用。
+#
 # C 端流量由 optimus-next 作为页面服务器接入，但 API/Zone rewrite 最终仍回到
 # optimus-api Gateway。Caddy 不再读取服务目录，也不维护业务路由表。
 #
@@ -80,5 +83,5 @@
 	}
 }
 
-# 不再为 partner/order/其它 embed 服务建立 :8090/:8091 直连站点。
+# 不再为 L2 或 demo 服务建立直连站点。
 # 服务监听端口仅加入内部网络；浏览器只能访问 /admin/{scope}/*。

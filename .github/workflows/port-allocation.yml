@@ -1,0 +1,19 @@
+name: Port allocation check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate allocation registry invariants
+        run: node --test scripts/check-port-allocation.test.mjs
+      - name: Validate owned runtime configuration against allocation registry
+        run: node scripts/check-port-allocation.mjs

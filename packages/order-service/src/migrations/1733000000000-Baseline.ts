@@ -26,7 +26,9 @@ export class Baseline1733000000000 implements MigrationInterface {
     name = "Baseline1733000000000";
 
     public async up(queryRunner: QueryRunner): Promise<void> {
-        await queryRunner.query(`CREATE TABLE \`op_biz_service_install\` (
+        // 内置 L2 服务共用安装状态表；四服务按同一 MySQL 库依次跑 baseline 时，
+        // 先执行的服务负责建表，后续服务必须安全复用它。
+        await queryRunner.query(`CREATE TABLE IF NOT EXISTS \`op_biz_service_install\` (
   \`key\` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   \`install_version\` int NOT NULL,
   \`installed_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

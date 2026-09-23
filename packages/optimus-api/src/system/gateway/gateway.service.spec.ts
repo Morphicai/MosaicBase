@@ -21,7 +21,7 @@ describe("GatewayService", () => {
             scope: "order",
             plane: "publicApi",
             serviceKey: "order-service",
-            baseUrl: "http://order:8091",
+            baseUrl: "http://order:8104",
             basePath: "",
         });
 
@@ -108,7 +108,7 @@ describe("GatewayService", () => {
             scope: "order",
             plane: "internal",
             serviceKey: "order-service",
-            baseUrl: "http://order:8091",
+            baseUrl: "http://order:8104",
             basePath: "",
         });
         await expect(guarded.resolve("/internal/order/health", undefined, undefined, {})).resolves.toMatchObject({

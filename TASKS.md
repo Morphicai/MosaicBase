@@ -3,6 +3,24 @@
 > 保持精简，定期清理，只留进行中的事。
 > **全局路线图与阶段完成判据见根目录 `ROADMAP.md`**，本文件只记迭代流水。
 
+## 已完成（2026-09-23）：端口双槽位规范与全新库端到端验收
+
+- 端口规范已从“按进程随手递增”收敛为“每应用连续双端口槽位”，机器可读权威为
+  `config/port-allocation.json`，说明与本地 `.env` 迁移见
+  `docs/PORT_ALLOCATION.md`。L2 为 partner `8100/8101`、marketing `8102/8103`、
+  order `8104/8105`；demo 为 `8180/8182` 起；Adminer 为 `8200`。生产仍仅映射
+  Caddy `8080` 和 C 端 `8086`，L2 不对宿主机公开。
+- 新增 `check:ports` 与 GitHub Actions 检查，校验运行端口、Vite、Docker、Compose 与
+  服务目录的地址不能偏离端口登记表。
+- 真实浏览器验收：隔离 MySQL 空库跑完四服务 migration 后，以
+  `synchronize:false` 启动 API 与三个 L2，执行 setup、管理员登录、动态服务菜单、
+  Gateway Public/Admin/Internal、订单 iframe 与 Zone 路由；订单管理台真实加载且无
+  500/页面异常。
+- 验收顺带修复四个既有运行缺陷：三份 L2 baseline 重复创建共享
+  `op_biz_service_install`；业务/API 的 `start:prod` 指向不存在的编译入口；
+  L2 静态 admin 产物按错误路径查找；development Gateway 的 iframe frameguard 与
+  `admin-embed.js` 路径使页面落到错误页。临时库已删除。
+
 ## 已修复（2026-09-21）：内置微服务走完 setup 后菜单不自动出现——三个架构问题的根因修复
 
 上一轮（同日更早）记录了三个"待架构决策，不擅自改"的问题，用户明确要求
