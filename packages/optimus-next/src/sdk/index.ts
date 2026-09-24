@@ -4,4 +4,5 @@
  * 新代码建议直接 import '@optimus/client-sdk'。
  */
 export * from '@optimus/client-sdk';
-export { default } from '@optimus/client-sdk';
+export * from './client';
+export * from './supabase';

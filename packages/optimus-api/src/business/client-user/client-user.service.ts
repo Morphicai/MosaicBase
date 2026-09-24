@@ -9,11 +9,13 @@ import { ClientUserExternalAccountEntity } from "./entities/client-user-external
 import { UserStatus } from "./enums/user-status.enum";
 import { RegisterDto } from "./dto/register.dto";
 import { LoginDto } from "./dto/login.dto";
+import { ClientSessionService, VerifiedClientSession } from "../../system/client-auth/client-session.service";
 
 export interface ClientUserTokens {
     accessToken: string;
     refreshToken: string;
     expiresIn: number;
+    sessionId?: string;
 }
 
 /** 跨服务查询的资料档位。basic 是"显示这个人是谁"，full 额外含联系方式与注册时间 */
@@ -51,6 +53,7 @@ export class ClientUserService {
         private readonly externalAccountRepository: Repository<ClientUserExternalAccountEntity>,
         private readonly jwtService: JwtService,
         private readonly configService: ConfigService,
+        private readonly sessionService: ClientSessionService,
     ) {}
 
     /**
@@ -338,32 +341,24 @@ export class ClientUserService {
     /**
      * 生成客户端用户 JWT Token
      */
-    generateTokens(user: ClientUserEntity): ClientUserTokens {
-        const payload = {
-            sub: user.userId,
-            username: user.username,
-            type: 'client_user'
-        };
-
-        const accessToken = this.jwtService.sign(payload, {
-            expiresIn: this.configService.get('CLIENT_USER_JWT_EXPIRES_IN', '2h'),
-        });
-
-        const refreshToken = this.jwtService.sign(payload, {
-            expiresIn: this.configService.get('CLIENT_USER_REFRESH_EXPIRES_IN', '7d'),
-        });
-
-        return {
-            accessToken,
-            refreshToken,
-            expiresIn: 2 * 60 * 60, // 2小时（秒）
-        };
+    async generateTokens(user: ClientUserEntity, previousSessionId?: string): Promise<ClientUserTokens> {
+        if (previousSessionId) await this.sessionService.revoke(previousSessionId);
+        return this.sessionService.issue(user, "local-password", "legacy-client");
     }
 
     /**
      * 验证客户端用户 JWT Token
      */
     async verifyToken(token: string): Promise<ClientUserEntity | null> {
+        const details = await this.verifyTokenDetails(token);
+        return details?.user ?? null;
+    }
+
+    /**
+     * 新 token 必须验证 sid/realm/audience/session 状态；旧 token 没有 sid 时
+     * 走兼容分支，直到自然过期。Guard 和 logout 用这个方法拿到 sessionId。
+     */
+    async verifyTokenDetails(token: string): Promise<VerifiedClientSession | { user: ClientUserEntity; sid?: undefined; realm?: undefined; audience?: undefined } | null> {
         try {
             const payload = this.jwtService.verify(token);
             
@@ -376,8 +371,14 @@ export class ClientUserService {
             if (!user || user.status !== UserStatus.ACTIVE) {
                 return null;
             }
-
-            return user;
+            if (!payload.sid) return { user };
+            const session = await this.sessionService.verify(
+                String(payload.sid),
+                String(payload.sub),
+                String(payload.realm || ""),
+                String(payload.aud || ""),
+            );
+            return session;
         } catch (error) {
             return null;
         }
@@ -387,10 +388,16 @@ export class ClientUserService {
      * 刷新 Token
      */
     async refreshTokens(refreshToken: string): Promise<ClientUserTokens | null> {
+        const decoded = this.jwtService.decode(refreshToken) as { sid?: string } | null;
+        if (decoded?.sid) {
+            return this.sessionService.rotateRefreshToken(refreshToken);
+        }
         try {
             const payload = this.jwtService.verify(refreshToken);
             
-            if (payload.type !== 'client_user') {
+            // Only the pre-Auth legacy tokens reach this branch. New sid-bearing tokens are
+            // validated by ClientSessionService with strict refresh audience/token_use checks.
+            if (payload.type !== 'client_user' || payload.token_use === 'access' || payload.aud === 'client') {
                 return null;
             }
 
@@ -400,9 +407,13 @@ export class ClientUserService {
                 return null;
             }
 
-            return this.generateTokens(user);
+            return this.generateTokens(user, payload.sid ? String(payload.sid) : undefined);
         } catch (error) {
             return null;
         }
+    }
+
+    async revokeSession(sessionId: string): Promise<void> {
+        await this.sessionService.revoke(sessionId);
     }
 }

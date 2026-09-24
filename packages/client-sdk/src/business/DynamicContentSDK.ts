@@ -9,7 +9,7 @@
  * 字典值约定为 `{ type, value }` 对象；手工录入的纯字符串按 text 兼容。
  */
 
-import { BaseHttpService, httpService } from '../http/BaseHttpService';
+import { BaseHttpService } from '../http/BaseHttpService';
 
 export interface DynamicContent {
   key: string;
@@ -37,8 +37,8 @@ export class DynamicContentSDK {
   private cache: Map<string, { data: DynamicContent; timestamp: number }> = new Map();
   private readonly CACHE_TTL = 5 * 60 * 1000; // 5分钟缓存
 
-  constructor(http?: BaseHttpService) {
-    this.httpService = http || httpService;
+  constructor(http: BaseHttpService = new BaseHttpService()) {
+    this.httpService = http;
   }
 
   /** 把字典 value 规整成 DynamicContent（兼容纯字符串录入） */
@@ -64,10 +64,8 @@ export class DynamicContentSDK {
     }
 
     try {
-      // 后端字典公开接口带 /api 自前缀，叠加全局前缀后是 /api/api/...，
-      // 经代理剥掉第一层刚好对上——别"顺手"把这里的 /api 删了
       const response = await this.httpService.get<ResultData<any>>(
-        `/api/dictionary/${COLLECTION}/${encodeURIComponent(key)}`
+        `/dictionary/${COLLECTION}/${encodeURIComponent(key)}`
       );
 
       const content = this.normalize(key, response?.data);
@@ -102,7 +100,7 @@ export class DynamicContentSDK {
     try {
       const response = await this.httpService.get<
         ResultData<{ items: Array<{ key: string; value: any }> }>
-      >(`/api/dictionary/${COLLECTION}`);
+      >(`/dictionary/${COLLECTION}`);
 
       const items = (response?.data?.items || [])
         .map((row) => this.normalize(row.key, row.value))
@@ -193,6 +191,3 @@ export class DynamicContentSDK {
     this.cache.set(key, { data, timestamp: Date.now() });
   }
 }
-
-// 导出默认实例
-export const dynamicContentSDK = new DynamicContentSDK();

@@ -1,0 +1,50 @@
+import { Column, CreateDateColumn, Entity, Index, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
+import { AuthExternalIdentityEntity } from "./auth-external-identity.entity";
+import { AuthRealmConnectionEntity } from "./auth-realm-connection.entity";
+
+const AUTH_PRIMARY_TYPE = process.env.DATABASE_PROVIDER === "sqlite" || (!process.env.DATABASE_PROVIDER && !process.env.DATABASE_HOST) ? "integer" : "bigint";
+
+/** 一个开发者实际拥有的身份源账号配置，例如某个 Supabase Project 或 Auth0 Tenant。 */
+@Entity("op_auth_connection")
+export class AuthConnectionEntity {
+    @PrimaryGeneratedColumn({ type: AUTH_PRIMARY_TYPE, name: "connection_id" })
+    connectionId: string;
+
+    @Column({ type: "varchar", length: 64, unique: true, name: "connection_key" })
+    connectionKey: string;
+
+    /** 已 allowlist 的 Driver 标识；Driver 是代码，Connection 是配置。 */
+    @Column({ type: "varchar", length: 64, name: "driver_key" })
+    @Index()
+    driverKey: string;
+
+    @Column({ type: "varchar", length: 100, default: "system", name: "owner_scope" })
+    ownerScope: string;
+
+    /** Secret Store 的不透明引用；永不存放或返回 Provider 密钥本身。 */
+    @Column({ type: "varchar", length: 191, nullable: true, name: "credential_ref" })
+    credentialRef: string | null;
+
+    @Column({ type: "int", default: 1, name: "credential_version" })
+    credentialVersion: number;
+
+    /** issuer、audience、Project URL 等可安全展示的配置。 */
+    @Column({ type: "simple-json", nullable: true, name: "public_config" })
+    publicConfig: Record<string, unknown> | null;
+
+    @Column({ type: "boolean", default: true })
+    @Index()
+    enabled: boolean;
+
+    @CreateDateColumn({ type: "datetime", name: "created_at" })
+    createdAt: Date;
+
+    @UpdateDateColumn({ type: "datetime", name: "updated_at" })
+    updatedAt: Date;
+
+    @OneToMany(() => AuthRealmConnectionEntity, (binding) => binding.connection)
+    realmBindings: AuthRealmConnectionEntity[];
+
+    @OneToMany(() => AuthExternalIdentityEntity, (identity) => identity.connection)
+    externalIdentities: AuthExternalIdentityEntity[];
+}

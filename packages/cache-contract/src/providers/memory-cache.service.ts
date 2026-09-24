@@ -7,6 +7,7 @@ import {
     CacheBatchEntry,
     CacheHealthStatus,
 } from "../interfaces/cache-service.interface";
+import { IAtomicCacheService } from "../interfaces/atomic-cache-service.interface";
 import { buildCacheKey } from "../key";
 import { CacheSerializationError } from "../errors";
 import { CacheProviderRegistry } from "../registry/cache-provider-registry";
@@ -41,7 +42,7 @@ function readEnvInt(name: string, fallback: number): number {
  * 插入，使其移动到迭代顺序的末尾；容量超限时淘汰迭代顺序最前（最久未
  * 使用）的键。
  */
-export class MemoryCacheService implements ICacheService {
+export class MemoryCacheService implements IAtomicCacheService {
     private readonly maxEntries: number;
     private readonly defaultTtlSeconds: number;
     private readonly store = new Map<string, StoredEntry>();
@@ -56,27 +57,7 @@ export class MemoryCacheService implements ICacheService {
     }
 
     async set(namespace: string, key: string, value: CacheValue, options?: CacheSetOptions): Promise<void> {
-        let serialized: string | undefined;
-        try {
-            serialized = JSON.stringify(value);
-        } catch (cause) {
-            throw new CacheSerializationError(namespace, key, cause);
-        }
-        if (serialized === undefined) {
-            // JSON.stringify 对 undefined 不抛异常而是返回 undefined 本身——
-            // 这同样属于"不可 JSON 序列化"，必须显式拒绝而不是静默存入垃圾值
-            // （Requirement 8.2）。
-            throw new CacheSerializationError(namespace, key, new Error("value is undefined"));
-        }
-
-        const ttlSeconds = options?.ttlSeconds ?? this.defaultTtlSeconds;
-        const storeKey = buildCacheKey(namespace, key);
-        this.store.delete(storeKey);
-        this.store.set(storeKey, {
-            serialized,
-            expiresAt: Date.now() + ttlSeconds * 1000,
-        });
-        this.evictIfNeeded();
+        this.writeSerialized(namespace, key, this.serialize(namespace, key, value), options);
     }
 
     async setMany(entries: CacheBatchEntry[]): Promise<void> {
@@ -128,6 +109,62 @@ export class MemoryCacheService implements ICacheService {
 
     async healthCheck(): Promise<CacheHealthStatus> {
         return "healthy";
+    }
+
+    async requireHealthy(): Promise<void> {
+        // 进程内实现没有外部依赖；生产 Auth 配置会在装配层禁止它。
+    }
+
+    async setIfAbsent(namespace: string, key: string, value: CacheValue, options?: CacheSetOptions): Promise<boolean> {
+        const storeKey = buildCacheKey(namespace, key);
+        const current = this.store.get(storeKey);
+        if (current && Date.now() < current.expiresAt) return false;
+        if (current) this.store.delete(storeKey);
+        this.writeSerialized(namespace, key, this.serialize(namespace, key, value), options);
+        return true;
+    }
+
+    async consume<T = CacheValue>(namespace: string, key: string): Promise<CacheGetResult<T>> {
+        const storeKey = buildCacheKey(namespace, key);
+        const entry = this.store.get(storeKey);
+        if (!entry || Date.now() >= entry.expiresAt) {
+            if (entry) this.store.delete(storeKey);
+            return { hit: false };
+        }
+        this.store.delete(storeKey);
+        return { hit: true, value: JSON.parse(entry.serialized) as T };
+    }
+
+    async increment(namespace: string, key: string, windowSeconds: number): Promise<number> {
+        const storeKey = buildCacheKey(namespace, key);
+        const entry = this.store.get(storeKey);
+        const current = entry && Date.now() < entry.expiresAt ? Number(JSON.parse(entry.serialized)) : 0;
+        if (!Number.isFinite(current)) throw new Error("atomic cache counter is not numeric");
+        const next = current + 1;
+        if (!Number.isFinite(next)) throw new Error("atomic cache counter is not numeric");
+        this.writeSerialized(namespace, key, this.serialize(namespace, key, next), { ttlSeconds: windowSeconds });
+        return next;
+    }
+
+    private serialize(namespace: string, key: string, value: CacheValue): string {
+        let serialized: string | undefined;
+        try {
+            serialized = JSON.stringify(value);
+        } catch (cause) {
+            throw new CacheSerializationError(namespace, key, cause);
+        }
+        if (serialized === undefined) {
+            throw new CacheSerializationError(namespace, key, new Error("value is undefined"));
+        }
+        return serialized;
+    }
+
+    private writeSerialized(namespace: string, key: string, serialized: string, options?: CacheSetOptions): void {
+        const ttlSeconds = options?.ttlSeconds ?? this.defaultTtlSeconds;
+        const storeKey = buildCacheKey(namespace, key);
+        this.store.delete(storeKey);
+        this.store.set(storeKey, { serialized, expiresAt: Date.now() + ttlSeconds * 1000 });
+        this.evictIfNeeded();
     }
 
     private evictIfNeeded(): void {

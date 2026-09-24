@@ -6,10 +6,12 @@ import { ClientUserController } from "./client-user.controller";
 import { ClientUserService } from "./client-user.service";
 import { ClientUserEntity } from "./entities/client-user.entity";
 import { ClientUserExternalAccountEntity } from "./entities/client-user-external-account.entity";
+import { ClientAuthModule } from "../../system/client-auth/client-auth.module";
 
 @Module({
     imports: [
         TypeOrmModule.forFeature([ClientUserEntity, ClientUserExternalAccountEntity]),
+        ClientAuthModule,
         JwtModule.registerAsync({
             imports: [ConfigModule],
             useFactory: async (configService: ConfigService) => ({

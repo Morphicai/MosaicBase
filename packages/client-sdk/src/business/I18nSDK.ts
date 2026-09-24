@@ -1,9 +1,9 @@
 /**
- * 多语言文案的 C 端读取。底层是 /api/i18n/:namespace 公开接口
+ * 多语言文案的 C 端读取。底层是 /i18n/:namespace（BaseHttpService 默认前缀为 /api）公开接口
  * (缺失 locale 服务端回退 zh-CN)。按 namespace+locale 内存缓存——
  * 文案在一次会话里基本不变,别让每个组件都打一次接口。
  */
-import { BaseHttpService, httpService } from '../http/BaseHttpService';
+import { BaseHttpService } from '../http/BaseHttpService';
 
 interface ApiEnvelope<T> {
   code: number;
@@ -20,7 +20,7 @@ interface I18nPayload {
 export class I18nSDK {
   private cache = new Map<string, Record<string, string>>();
 
-  constructor(private readonly http: BaseHttpService = httpService) {}
+  constructor(private readonly http: BaseHttpService = new BaseHttpService()) {}
 
   /** 拉取一个 namespace 在目标 locale 下的键值 map(缓存命中不发请求) */
   async load(namespace: string, locale = 'zh-CN'): Promise<Record<string, string>> {
@@ -30,7 +30,7 @@ export class I18nSDK {
     // locale 拼进 URL 而不是 params:请求去重的 key 只看 URL,
     // 用 params 的话不同 locale 的并发请求会被去重成同一个
     const res = await this.http.get<ApiEnvelope<I18nPayload>>(
-      `/api/i18n/${encodeURIComponent(namespace)}?locale=${encodeURIComponent(locale)}`,
+      `/i18n/${encodeURIComponent(namespace)}?locale=${encodeURIComponent(locale)}`,
     );
     if (res?.code !== 200) throw new Error(res?.msg || `读取多语言失败: ${namespace}`);
     const messages = res.data?.messages ?? {};
@@ -49,5 +49,3 @@ export class I18nSDK {
     this.cache.clear();
   }
 }
-
-export const i18nSDK = new I18nSDK();

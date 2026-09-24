@@ -5,6 +5,11 @@ import * as fs from "fs";
 import { Test, TestingModule } from "@nestjs/testing";
 import { ValidationPipe, INestApplication } from "@nestjs/common";
 import request from "supertest";
+import { Connection } from "typeorm";
+import { AuthConnectionEntity } from "../client-auth/entities/auth-connection.entity";
+import { AuthIdentityDomainEntity } from "../client-auth/entities/auth-identity-domain.entity";
+import { AuthRealmConnectionEntity } from "../client-auth/entities/auth-realm-connection.entity";
+import { AuthRealmEntity } from "../client-auth/entities/auth-realm.entity";
 
 // `AppModule` 的传递依赖里，`shared/config/index.ts` 在模块顶层
 // `const env = process.env.NODE_ENV || "production"` 读取一次
@@ -135,6 +140,26 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
         const response = await request(app.getHttpServer()).get("/api/setup/status").expect(200);
 
         expect(response.body.data.isInitialized).toBe(true);
+    });
+
+    it("初始化事务同时写入安全的 Auth baseline，不预置第三方 Provider", async () => {
+        const connection = app.get(Connection);
+        const domains = await connection.getRepository(AuthIdentityDomainEntity).find();
+        const connections = await connection.getRepository(AuthConnectionEntity).find();
+        const realms = await connection.getRepository(AuthRealmEntity).find();
+        const bindings = await connection.getRepository(AuthRealmConnectionEntity).find();
+
+        expect(domains).toHaveLength(1);
+        expect(connections).toHaveLength(1);
+        expect(realms).toHaveLength(1);
+        expect(bindings).toHaveLength(1);
+        expect(connections[0]).toMatchObject({
+            connectionKey: "legacy-local-password",
+            driverKey: "local-password",
+            credentialRef: null,
+            publicConfig: null,
+        });
+        expect(connections.some((row) => row.driverKey !== "local-password")).toBe(false);
     });
 
     it("POST /api/login 用刚创建的账号密码应登录成功并返回 token", async () => {

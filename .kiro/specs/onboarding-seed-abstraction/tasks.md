@@ -11,6 +11,11 @@
 → 三引擎集成测试 → `optimus-ui` fixture 同步方案。每一步都能独立验证，
 不要求一次性全部完成才能看到进展。
 
+> **当前基线（2026-09-24）**：下方最初转换阶段的 9 表/94 行数字保留为历史实施记录，
+> 不再是当前验收基线。当前 `SEED_DEFINITIONS` 是 10 张通用系统表、128 行；关联 ID
+> 不能硬编码的 Auth baseline 由同一 SeedRunner 事务中的 TypeORM helper 写入。当前
+> 版本与精确行数以 `seed-definitions.ts` 和其直接测试为准。
+
 ## Tasks
 
 - [x] 1. 新增 Seed_Definition：`seed-definitions.ts` 纯数据模块
@@ -33,9 +38,9 @@
         roleMenuSeed, categorySeed, articleSeed, articleVersionSeed,
         dictionaryCollectionSeed, dictionarySeed`
     - _Requirements: 1.1_
-  - [ ]* 1.3 编写 `seed-definitions.spec.ts` 单元测试：逐表核对
-        `rows.length` 与 design.md 数据表列出的行数一致（3/15/27/23/3/1/1/3/18，
-        总计 94 行），并对 `roleSeed`/`categorySeed` 的具体字段值做逐行断言
+  - [x]* 1.3 编写 `seed-definitions.spec.ts` 单元测试：逐表核对
+        当前 `rows.length`（3/15/27/72/3/1/1/0/0/6，总计 128 行）与基线一致，
+        并锁定当前 bootstrap revision；Auth 关联拓扑由独立 TypeORM 测试覆盖
         （对应 Requirement 1.2 的静态回归验证，example-based，不需要属性
         测试——数据是固定常量，不是随机输入）
     - _Requirements: 1.2_
@@ -70,7 +75,7 @@
         `better-sqlite3` + `synchronize: true`，同
         `category.sqlite-integration.spec.ts` 的模式）：验证全部
         `SEED_DEFINITIONS` 一次性写入后各表行数与 `rows` 数组长度一致
-        （94 行）；字段值逐一核对（Requirement 1.2 的回归验证）；
+        （当前通用基线 128 行）；字段值逐一核对（Requirement 1.2 的回归验证）；
         单条记录写入失败时验证抛出的错误消息包含表名与记录内容
         （Requirement 3.3）
     - _Requirements: 1.2, 1.4, 3.1, 3.3_
@@ -288,7 +293,8 @@
         `op_sys_role`/`op_sys_role_menu`/`op_sys_document`/
         `op_sys_document_perm`/`op_sys_dictionary_collection`/
         `op_sys_dictionary`/`op_sys_category`/`op_sys_article`/
-        `op_sys_article_version` 九张表的行数与内容在三引擎下一致
+        `op_sys_article_version`、`op_sys_service_registry` 十张通用表的行数与内容
+        在三引擎下一致，并单独断言 Auth baseline 的关系拓扑
         （对同一份预期数据做逐引擎断言，不要求三份测试互相读取对方结果）
     - _Requirements: 1.4, 4.4_
 

@@ -1,0 +1,111 @@
+export type AuthProviderInput = Record<string, unknown>;
+
+export interface AuthProviderConnection {
+    connectionId: string;
+    connectionKey: string;
+    driverKey: string;
+    publicConfig: Record<string, unknown>;
+    /** Resolved only inside auth-service; never returned to callers. */
+    secrets?: Record<string, string>;
+}
+
+export interface AuthProviderTransaction {
+    transactionId: string;
+    realmKey: string;
+    connectionId: string;
+    driverKey: string;
+    createdAt: Date;
+    expiresAt: Date;
+    /** Driver-specific opaque state. Do not put raw credentials here. */
+    context: Record<string, unknown>;
+}
+
+export interface AuthProviderBeginResult {
+    kind: "redirect" | "challenge" | "credential-request";
+    authorizationUrl?: string;
+    challenge?: Record<string, unknown>;
+    transactionContext?: Record<string, unknown>;
+}
+
+export interface VerifiedExternalIdentity {
+    connectionId: string;
+    issuer: string;
+    subject: string;
+    authenticatedAt: Date;
+    /** Provider credential/session expiry; platform session must not outlive it. */
+    expiresAt?: Date;
+    evidence: {
+        protocol: string;
+        algorithm?: string;
+        accessTokenType?: string;
+    };
+    profile?: Record<string, unknown>;
+}
+
+export interface AuthProviderDriver {
+    readonly driverKey: string;
+    begin(connection: AuthProviderConnection, transaction: AuthProviderTransaction): Promise<AuthProviderBeginResult>;
+    complete(
+        connection: AuthProviderConnection,
+        transaction: AuthProviderTransaction,
+        input: AuthProviderInput,
+    ): Promise<VerifiedExternalIdentity>;
+    /** Optional strict-audience SPA access-token exchange (Auth0 and compatible OIDC). */
+    completeAccessToken?(
+        connection: AuthProviderConnection,
+        transaction: AuthProviderTransaction,
+        input: AuthProviderInput,
+    ): Promise<VerifiedExternalIdentity>;
+}
+
+export function assertProviderDriver(driver: AuthProviderDriver): void {
+    if (!driver || typeof driver.driverKey !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(driver.driverKey)) {
+        throw new Error(`Invalid Auth Provider driver key: ${String(driver?.driverKey)}`);
+    }
+    if (typeof driver.begin !== "function" || typeof driver.complete !== "function") {
+        throw new Error(`Auth Provider driver ${driver.driverKey} must implement begin and complete`);
+    }
+}
+
+/**
+ * Small framework-neutral conformance helper for first/third-party Drivers.
+ * The callback supplies deterministic fixtures and the helper enforces the
+ * invariant that successful output never contains a platform token.
+ */
+export async function runProviderConformanceSuite(
+    driver: AuthProviderDriver,
+    fixture: {
+        connection: AuthProviderConnection;
+        transaction: AuthProviderTransaction;
+        successInput: AuthProviderInput;
+        expiredInput?: AuthProviderInput;
+        replayInput?: AuthProviderInput;
+    },
+): Promise<void> {
+    assertProviderDriver(driver);
+    const result = await driver.complete(fixture.connection, fixture.transaction, fixture.successInput);
+    if (!result.connectionId || !result.issuer || !result.subject || !result.authenticatedAt) {
+        throw new Error("Provider result is not a complete VerifiedExternalIdentity");
+    }
+    const serialized = JSON.stringify(result);
+    if (/accessToken|refreshToken|platformToken|password|secret/i.test(serialized)) {
+        throw new Error("Provider result contains a platform token or secret");
+    }
+    if (fixture.expiredInput) {
+        const expiredInput = fixture.expiredInput;
+        await expectRejected(() => driver.complete(fixture.connection, { ...fixture.transaction, expiresAt: new Date(0) }, expiredInput));
+    }
+    if (fixture.replayInput) {
+        const replayInput = fixture.replayInput;
+        await expectRejected(() => driver.complete(fixture.connection, fixture.transaction, replayInput));
+    }
+}
+
+async function expectRejected(fn: () => Promise<unknown>): Promise<void> {
+    try {
+        await fn();
+    } catch {
+        return;
+    }
+    throw new Error("Provider conformance fixture was accepted but should have been rejected");
+}

@@ -18,6 +18,7 @@
     "dev:next": "pnpm --filter optimus-next dev",
     "test": "pnpm -r --no-bail run test",
     "test:e2e": "echo true",
+    "test:auth-provider-e2e": "node scripts/auth-provider-real-e2e.mjs",
     "lint": "pnpm -r run lint",
     "check:sdk-usage": "node scripts/check-sdk-usage.mjs",
     "check:ports": "node scripts/check-port-allocation.mjs",
@@ -32,9 +33,9 @@
     "verify:infra-demo": "node -r dotenv/config examples/infra-demo/run.mjs dotenv_config_path=packages/optimus-api/.env"
   },
   "devDependencies": {
+    "@infisical/sdk": "^4.0.4",
     "dotenv": "^17.2.3",
     "lodash": "^4.17.21",
-    "@infisical/sdk": "^4.0.4"
-  },
-  "dependencies": {}
+    "playwright": "^1.56.1"
+  }
 }

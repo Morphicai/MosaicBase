@@ -190,7 +190,10 @@ const Routers = ({ shouldUpdate }) => {
       userPermissions={userPermissions}
     >
       <Suspense fallback={<Spin size="large" tip="页面加载中..." />}>
-        <FunctionalRouteManager userPermissions={userPermissions} />
+        <FunctionalRouteManager
+          userPermissions={userPermissions}
+          isSuperAdmin={Number(userInfo?.type) === 0}
+        />
       </Suspense>
     </Panel>
   );

@@ -8,9 +8,7 @@
  *
  * 记录数基准（roleMenus 长度）会随 seed-definitions.ts 的合法业务变更调整，
  * 不是一个永久不变的常量：
- *   - 改造刚完成时是 71 条（旧 optimus-minimal.sql 含 5 个历史迁移文件
- *     追加记录后的最终状态，改造前后曾用子代理跑过一次 diff 0 差异的对比）
- *   - 演示数据治理（移除 demo-activity 验收示例菜单权限码）后降为 69 条
+ *   - 当前基准是 72 条；它会随有意的权限目录变更调整。
  * 这个数字存在的意义是防止 `loadSeedRoles()` 误用一份窄范围快照
  * （例如改造前 23 条的旧格式），不是防止 seed-definitions.ts 本身的
  * 数据变更——后者应该同步更新这里的期望值，而不是被这个测试拦住。
@@ -78,7 +76,7 @@ describe('loadSeedRoles() 回归快照', () => {
         }
     });
 
-    it('权限码集合总数与快照一致（69 条 roleMenus 按 roleId 分组后不多不少）', () => {
+    it('权限码集合总数与快照一致（72 条 roleMenus 按 roleId 分组后不多不少）', () => {
         const actual = loadSeedRoles();
         const totalCodes = [...actual.values()].reduce((sum, s) => sum + s.size, 0);
 

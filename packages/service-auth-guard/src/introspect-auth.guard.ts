@@ -34,6 +34,9 @@ export interface IntrospectAuthGuardOptions {
     decoratorKeys: AuthDecoratorKeys;
     /** optimus-api 的 base URL，默认读 OPTIMUS_API_URL 环境变量。 */
     optimusApiUrl?: string;
+    /** 当前服务的派生 service token 密钥；用于受保护的 internal introspect。 */
+    serviceIdentitySecret?: string;
+    serviceTokenSecret?: string;
     /** introspect 结果缓存 TTL(ms)。权限撤销需要立即生效场景下应设为 0。默认 0。 */
     cacheTtlMs?: number;
     /** introspect 请求超时(ms)，默认 5000。 */
@@ -69,6 +72,8 @@ export class IntrospectAuthGuard implements CanActivate {
             baseUrl: options.optimusApiUrl || this.configService.get<string>("OPTIMUS_API_URL") || "http://localhost:8084/api",
             cacheTtlMs: options.cacheTtlMs ?? 0,
             timeoutMs: options.timeoutMs ?? 5_000,
+            serviceIdentitySecret: options.serviceIdentitySecret || this.configService.get<string>("SERVICE_IDENTITY_SECRET"),
+            serviceTokenSecret: options.serviceTokenSecret || this.configService.get<string>("SERVICE_TOKEN_SECRET"),
         });
     }
 

@@ -5,7 +5,7 @@
 'use client';
 
 import { useState } from 'react';
-import { LogIn, Mail, Lock, Loader2, AlertCircle } from 'lucide-react';
+import { LogIn, Mail, Lock, Loader2, AlertCircle, ShieldCheck } from 'lucide-react';
 import { useAuth } from './AuthProvider';
 
 export interface LoginFormProps {
@@ -19,7 +19,7 @@ export function LoginForm({
   onSwitchToRegister,
   className = '',
 }: LoginFormProps) {
-  const { login } = useAuth();
+  const { login, loginWithAuth0, loginWithSupabase, providerAvailability } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -41,6 +41,30 @@ export function LoginForm({
       onSuccess?.();
     } catch (err: any) {
       setError(err.response?.data?.message || 'Login failed, please check your credentials');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleAuth0 = async () => {
+    setError('');
+    setIsLoading(true);
+    try {
+      await loginWithAuth0();
+    } catch (err: any) {
+      setError(err?.message || 'Auth0 login could not start');
+      setIsLoading(false);
+    }
+  };
+
+  const handleSupabase = async () => {
+    setError('');
+    setIsLoading(true);
+    try {
+      await loginWithSupabase(username, password);
+      onSuccess?.();
+    } catch (err: any) {
+      setError(err?.message || 'Supabase login failed');
     } finally {
       setIsLoading(false);
     }
@@ -138,6 +162,28 @@ export function LoginForm({
               </>
             )}
           </button>
+
+          {(providerAvailability.auth0 || providerAvailability.supabase) && (
+            <>
+              <div className="relative py-1">
+                <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-neutral-200 dark:border-neutral-700" /></div>
+                <div className="relative flex justify-center"><span className="bg-white dark:bg-neutral-900 px-3 text-xs font-medium tracking-[0.16em] text-neutral-400">OR USE A CONNECTED PROVIDER</span></div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {providerAvailability.auth0 && (
+                  <button type="button" onClick={handleAuth0} disabled={isLoading} className="flex min-h-12 items-center justify-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 text-sm font-semibold text-neutral-800 transition-colors hover:border-primary-400 hover:bg-primary-50 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:border-primary-500 dark:hover:bg-primary-950">
+                    <ShieldCheck className="h-4 w-4 text-primary-600" /> Continue with Auth0
+                  </button>
+                )}
+                {providerAvailability.supabase && (
+                  <button type="button" onClick={handleSupabase} disabled={isLoading} className="flex min-h-12 items-center justify-center gap-2 rounded-lg border border-neutral-300 bg-white px-4 text-sm font-semibold text-neutral-800 transition-colors hover:border-emerald-500 hover:bg-emerald-50 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:border-emerald-500 dark:hover:bg-emerald-950">
+                    <span aria-hidden className="font-serif text-base font-bold text-emerald-600">S</span> Continue with Supabase
+                  </button>
+                )}
+              </div>
+              {providerAvailability.supabase && <p className="text-xs leading-5 text-neutral-500">Supabase uses the email and password above, then exchanges only its short-lived user session for a platform Cookie.</p>}
+            </>
+          )}
         </form>
 
         {/* Register link */}
@@ -159,4 +205,3 @@ export function LoginForm({
     </div>
   );
 }
-

@@ -51,6 +51,23 @@ services:
       timeout: 20s
       retries: 3
 
+  # Auth 状态必须跨实例共享；密码只由部署环境注入，Auth Redis 使用 DB 1 与其它缓存隔离。
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:?必须显式提供}
+    volumes:
+      - redis_prod_data:/data
+    networks:
+      - optimus-net
+    healthcheck:
+      test: [ "CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?必须显式提供}
+
   # ──────────────────────────────────────────────
   # 平台核心(L1):三个进程仍打在同一镜像里,由 entrypoint 一起拉起。
   # 有意不拆:它们同属中台团队、同节奏发版,拆开只增加编排复杂度不带来收益。
@@ -65,6 +82,8 @@ services:
         condition: service_healthy
       minio:
         condition: service_started
+      redis:
+        condition: service_healthy
     environment:
       NODE_ENV: production
       # 容器名而非 localhost——各服务在不同容器里,localhost 只会指向自己
@@ -80,6 +99,12 @@ services:
       # 服务身份【主密钥】。只有平台持有;子服务拿的是各自的派生密钥
       SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?必须显式提供}
       OPTIMUS_INTERNAL_CALL_SECRET: ${OPTIMUS_INTERNAL_CALL_SECRET:?必须显式提供}
+      AUTH_SECRET_ENCRYPTION_KEY: ${AUTH_SECRET_ENCRYPTION_KEY:?必须显式提供}
+      CACHE_PROVIDER: redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?必须显式提供}
+      REDIS_DB: 1
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-minio}
       MINIO_ENDPOINT: minio
       MINIO_PORT: 9000
@@ -171,6 +196,7 @@ services:
 volumes:
   mysql_prod_data:
   minio_prod_data:
+  redis_prod_data:
   caddy_data:
   caddy_config:
 

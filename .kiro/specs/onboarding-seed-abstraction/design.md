@@ -292,6 +292,10 @@ async getInstallationState(connection: Connection, environment: string): Promise
 
 ## Data Models
 
+> **当前基线说明（2026-09-24）**：本节的“9 张表/94 行”是最初改造时的历史模型。
+> 当前通用定义已扩展为 10 张表、128 行；需要解析生成 ID 的 Auth baseline 由同一
+> SeedRunner 事务中的 TypeORM helper 写入，不把 ID 硬编码进平铺行数组。
+
 `Seed_Definition` 不引入新的持久化数据模型——它复用现状已存在的 9 张表对应的字段结构（`op_sys_role`/`op_sys_role_menu`/`op_sys_document`/`op_sys_document_perm`/`op_sys_dictionary_collection`/`op_sys_dictionary`/`op_sys_category`/`op_sys_article`/`op_sys_article_version`），这些表的 entity 定义（`RoleEntity`/`RoleMenuEntity`/`DocumentEntity`/`DocumentPermEntity`/`DictionaryCollectionEntity`/`DictionaryEntity`/`CategoryEntity`/`ArticleEntity`/`ArticleVersionEntity`）本身在 `database-resilience-abstraction` spec 里已经完成跨引擎列类型改造（JSON→`simple-json`、ENUM→`simple-enum`），本 spec 不再重复改动这些 entity 定义，只是改变"写入初始数据"这一步的实现方式。
 
 唯一新增的持久化结构是 `op_sys_database_info` 表本身（沿用现状字段定义，只是改变创建方式，见上节）。
@@ -317,7 +321,7 @@ interface SeedTableDefinition<T = Record<string, unknown>> {
 具体做法：
 
 1. `seed-definitions.ts` 所在的模块（`packages/optimus-api/src/shared/database/seed-definitions.ts`）**不 import 任何 `@nestjs/*`/`typeorm` 符号**——它只是导出普通 TS 常量数组（本设计上一节展示的 `roleSeed`/`roleMenuSeed` 等），这一点本身就已经成立，因为这些常量本来就是纯数据字面量，不需要调用任何框架 API。
-2. `optimus-api` 新增一个极小的构建产物：`packages/optimus-api/scripts/export-seed-definitions.mjs`，读取 `seed-definitions.ts` 里 `roleSeed`/`roleMenuSeed` 两个与权限相关的常量（`seedRoles.js`/`backendCodes.js` 只需要这两个表的数据，不需要全部 9 张表），用 `ts-node`/编译后的 `dist` 产物 `require` 出来，序列化成一份**由 CI/预提交 hook 保证与源文件一致**的 JSON 文件，写到 `packages/optimus-ui/src/constants/__fixtures__/seed-role-menu.generated.json`。
+2. `optimus-api` 新增一个极小的构建产物：`packages/optimus-api/scripts/export-seed-definitions.mjs`，读取 `seed-definitions.ts` 里 `roleSeed`/`roleMenuSeed` 两个与权限相关的常量（`seedRoles.js`/`backendCodes.js` 只需要这两个表的数据，不需要完整通用表集合），用 `ts-node`/编译后的 `dist` 产物 `require` 出来，序列化成一份**由 CI/预提交 hook 保证与源文件一致**的 JSON 文件，写到 `packages/optimus-ui/src/constants/__fixtures__/seed-role-menu.generated.json`。
 3. `seedRoles.js`/`backendCodes.js` 改为直接读取这份 JSON（`require("./seed-role-menu.generated.json")`），不再用正则解析 `.sql` 文件。
 4. 新增一条一致性校验（`scripts/check-seed-fixture-sync.mjs`，同 `scripts/perm-snapshot.mjs --check` 的模式）：重新从 `seed-definitions.ts` 生成一份内存版本，与 `seed-role-menu.generated.json` 深比较，不一致则非零退出——这条校验挂在 `packages/optimus-api` 的 CI 步骤里（与 `perm-snapshot.mjs --check` 同级），确保"改了种子数据忘记重新生成 JSON"这件事在 CI 阶段就会被拦住，而不是变成一条静默通过的测试。
 
@@ -372,7 +376,7 @@ interface SeedTableDefinition<T = Record<string, unknown>> {
 
 ### 单元测试
 
-- `SeedRunnerService.run()`：使用内存 SQLite（`better-sqlite3` + `synchronize: true`，同 `database-resilience-abstraction` spec 里 `category.sqlite-integration.spec.ts` 的模式）验证：全部 `SEED_DEFINITIONS` 一次性写入后，各表行数与 `rows` 数组长度一致；字段值逐一核对（对应 Requirement 1.2 的回归验证，这是 example-based 断言，不需要属性测试，因为数据是固定的 94 行常量，不是随机输入）。
+- `SeedRunnerService.run()`：使用内存 SQLite（`better-sqlite3` + `synchronize: true`，同 `database-resilience-abstraction` spec 里 `category.sqlite-integration.spec.ts` 的模式）验证：全部 `SEED_DEFINITIONS` 一次性写入后，各表行数与 `rows` 数组长度一致；字段值逐一核对（对应 Requirement 1.2 的回归验证，这是 example-based 断言，不需要属性测试，因为当前通用模板是固定的 128 行常量，不是随机输入）。
 - `ensureDatabaseInfoTable()`：验证首次调用建表成功、`hasTable()` 返回 `true`；第二次调用不抛错（幂等）；建表后的列结构（字段名、可空性）符合预期。
 - `getInstallationState()`：验证 `op_sys_database_info` 表不存在时返回 `null`；表存在但无当前环境记录时返回 `null`；表存在且有当前环境记录时返回该记录。
 - `SetupService.initializeSystem()`：验证成功路径（建表→种子→管理员→系统信息全部成功→commit→清缓存）；验证失败路径（任一步骤 mock 抛错→rollback→抛出 `BadRequestException`，消息包含具体原因）。

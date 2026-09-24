@@ -188,9 +188,16 @@ export class OptimusServerSdk {
         const hit = this.cache.get(key);
         if (hit && hit.expiresAt > now) return hit.result;
 
-        const res = await fetch(`${this.baseUrl}/auth/introspect`, {
+        const serviceToken = this.serviceKey ? this.getServiceToken("optimus-internal") : undefined;
+        const res = await fetch(`${this.baseUrl}${serviceToken ? "/auth/internal-introspect" : "/auth/introspect"}`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+                "Content-Type": "application/json",
+                ...(serviceToken ? {
+                    Authorization: `Bearer ${serviceToken}`,
+                    "x-optimus-audience": "optimus-internal",
+                } : {}),
+            },
             body: JSON.stringify({ token, type, ...(audience ? { audience } : {}) }),
             signal: AbortSignal.timeout(this.timeoutMs),
         });

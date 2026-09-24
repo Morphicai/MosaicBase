@@ -7,6 +7,8 @@ export interface CacheFactoryConfig {
     provider?: string;
     /** 传递给具体 Provider 工厂函数的原始配置（如 Redis 连接参数） */
     providerConfig?: unknown;
+    /** 认证状态等安全关键能力禁止 provider 构造失败时静默回退 memory。 */
+    fallbackOnConstructionError?: boolean;
 }
 
 /**
@@ -49,6 +51,7 @@ export class CacheFactory {
         } catch (error) {
             // Requirement 7.1：名称已注册，但工厂函数执行时抛异常（如 Redis
             // 初次连接失败）—— 降级到 memory，不让整个宿主应用启动失败。
+            if (this.config.fallbackOnConstructionError === false) throw error;
             this.instance = this.createFallback(error);
         }
 

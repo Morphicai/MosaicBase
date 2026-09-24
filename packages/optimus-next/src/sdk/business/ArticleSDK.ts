@@ -1,2 +1,4 @@
-// re-export 薄壳,本体见 @optimus/client-sdk
-export * from '@optimus/client-sdk';
+// Consumer-owned facade; SDK itself never creates an import-time singleton.
+export { ArticleSDK } from '@optimus/client-sdk';
+export type { Article, ArticleListQuery, ArticleListResponse } from '@optimus/client-sdk';
+export { articleSDK } from '../client';

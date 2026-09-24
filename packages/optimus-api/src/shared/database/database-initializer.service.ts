@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Connection, QueryRunner, Table } from "typeorm";
 import { SeedRunnerService } from "./seed-runner.service";
+import { BOOTSTRAP_DATA_REVISION } from "./seed-definitions";
 
 export interface DatabaseInfo {
     id?: number;
@@ -20,7 +21,6 @@ export interface DatabaseInfo {
 export class DatabaseInitializerService {
     private readonly logger = new Logger(DatabaseInitializerService.name);
     private readonly CURRENT_SCHEMA_VERSION = "2025-10-30";
-    private readonly CURRENT_SEED_VERSION = "2025-11-01";
 
     constructor(
         private readonly configService: ConfigService,
@@ -39,7 +39,7 @@ export class DatabaseInitializerService {
      * 当前种子数据版本号，用途同上。
      */
     get currentSeedVersion(): string {
-        return this.CURRENT_SEED_VERSION;
+        return BOOTSTRAP_DATA_REVISION;
     }
 
     /**

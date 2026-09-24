@@ -440,7 +440,7 @@ export class SetupService {
         // `TypeORMError: Cannot get entity metadata for the given alias
         // "info"`——已用真实内存 SQLite 连接复现确认（这是 Property 3
         // 属性测试暴露出的真实生产 bug，SeedRunnerService.runTable() 之所以
-        // 用 getCount() 没有踩这个坑，是因为它操作的 9 张种子表全部都有
+        // 用 getCount() 没有踩这个坑，是因为它操作的通用种子表全部都有
         // 对应注册的 entity class）。改用 getRawOne()（与
         // `getInstallationState()`/`setSystemInfo()` 读取该表当前行时用的
         // 方式一致，不依赖 entity metadata）判断是否存在，语义完全等价。

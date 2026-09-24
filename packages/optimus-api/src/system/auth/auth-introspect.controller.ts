@@ -1,4 +1,4 @@
-import { Body, Controller, HttpException, HttpStatus, Post, Req } from "@nestjs/common";
+import { Body, Controller, HttpException, HttpStatus, Post, Req, UseGuards } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Request } from "express";
 import { AnonymousAuth } from "../../shared/decorators/auth-mode.decorator";
@@ -9,6 +9,9 @@ import { ClientUserService } from "../../business/client-user/client-user.servic
 import { ServiceRegistryService } from "../service-ops/service-registry.service";
 import { DEFAULT_TRUST_LEVEL } from "../service-ops/service-trust.constants";
 import { ServiceTokenService } from "./service-token.service";
+import { ServiceAuth } from "../../shared/decorators/auth-mode.decorator";
+import { RequireGrant } from "../../shared/decorators/require-grant.decorator";
+import { ServiceGrantGuard } from "../../shared/guards/service-grant.guard";
 
 /**
  * Token 自省（RFC 7662 的极简子集）。
@@ -50,6 +53,29 @@ export class AuthIntrospectController {
     async introspect(
         @Body() body: { token?: string; type?: string; audience?: string },
         @Req() req: Request,
+    ): Promise<ResultData> {
+        return this.performIntrospection(body, req);
+    }
+
+    /**
+     * 新的内部入口：调用方必须先证明自己是已登记服务，并持有 auth:introspect
+     * grant。旧匿名入口保留为迁移兼容，不允许新的平台内部代码继续使用。
+     */
+    @Post("internal-introspect")
+    @ServiceAuth()
+    @RequireGrant("auth:introspect")
+    @UseGuards(ServiceGrantGuard)
+    @ApiOperation({ summary: "内部 Token 自省（需要服务身份与 auth:introspect grant）" })
+    async internalIntrospect(
+        @Body() body: { token?: string; type?: string; audience?: string },
+        @Req() req: Request,
+    ): Promise<ResultData> {
+        return this.performIntrospection(body, req);
+    }
+
+    private async performIntrospection(
+        body: { token?: string; type?: string; audience?: string },
+        req: Request,
     ): Promise<ResultData> {
         const ip = req.ip || "unknown";
         if (!checkRate(ip)) {

@@ -17,14 +17,14 @@ export interface ClientUserInfo {
   [key: string]: unknown;
 }
 
-const USER_INFO_KEY = 'clientUserInfo';
-
 export class UserSessionService {
+  constructor(private readonly storageKey = 'clientUserInfo') {}
+
   /** 缓存用户信息（不含任何 token） */
   setUser(user: ClientUserInfo) {
     if (typeof window === 'undefined') return;
     try {
-      window.localStorage.setItem(USER_INFO_KEY, JSON.stringify(user));
+      window.localStorage.setItem(this.storageKey, JSON.stringify(user));
     } catch {
       // localStorage 不可用（隐私模式等）时静默降级为无缓存
     }
@@ -34,7 +34,7 @@ export class UserSessionService {
   getUser(): ClientUserInfo | null {
     if (typeof window === 'undefined') return null;
     try {
-      const raw = window.localStorage.getItem(USER_INFO_KEY);
+      const raw = window.localStorage.getItem(this.storageKey);
       return raw ? (JSON.parse(raw) as ClientUserInfo) : null;
     } catch {
       return null;
@@ -44,11 +44,9 @@ export class UserSessionService {
   clearUser() {
     if (typeof window === 'undefined') return;
     try {
-      window.localStorage.removeItem(USER_INFO_KEY);
+      window.localStorage.removeItem(this.storageKey);
     } catch {
       // 同上
     }
   }
 }
-
-export const userSessionService = new UserSessionService();

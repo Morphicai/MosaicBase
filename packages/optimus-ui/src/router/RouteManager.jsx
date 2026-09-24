@@ -76,6 +76,7 @@ export const useRouteManager = (userPermissions = []) => {
  */
 export const FunctionalRouteManager = ({
   userPermissions = [],
+  isSuperAdmin = false,
   fallbackComponent: FallbackComponent = NotFound
 }) => {
   const { routes, isLoading, error } = useRouteManager(userPermissions);
@@ -114,6 +115,7 @@ export const FunctionalRouteManager = ({
             element={
               <RequirePerm
                 userPermissions={userPermissions}
+                isSuperAdmin={isSuperAdmin}
                 route={route}
                 component={Component}
               />

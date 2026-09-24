@@ -38,6 +38,11 @@ SQLite/PostgreSQL/MySQL 下真正启动"这条能力，但用户随后要求验�
 PostgreSQL/SQLite 都成立。这个决策参考了 Ghost/Directus/Strapi/Django/
 Rails 等成熟产品的共识做法（详见下方"业界共识依据"），不是凭空设计。
 
+> **当前基线说明（2026-09-24）**：下方“现状盘点（2026-09-17）”中的 9 表/94 行
+> 等数字描述的是本 spec 创建时的历史输入，不是当前模板断言。当前干净安装模板为
+> 10 张通用系统表、128 行，另在同一 TypeORM setup 事务中解析无凭据的 Auth baseline；
+> 具体数值以 `seed-definitions.ts` 与其测试为准。
+
 ### 业界共识依据（决策参考，非本 spec 的验收标准本身）
 
 调研了 Ghost、Directus、WordPress、Strapi、n8n、Django、Rails 七个产品的

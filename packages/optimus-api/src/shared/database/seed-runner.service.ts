@@ -1,12 +1,14 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { QueryRunner } from "typeorm";
 import { SEED_DEFINITIONS, SeedTableDefinition } from "./seed-definitions";
+import { seedAuthBootstrapTopology } from "./auth-bootstrap-seed";
 
 /**
  * Seed_Runner：种子数据写入组件（onboarding-seed-abstraction spec，Requirement 1.1/1.3/3.1/3.3）。
  *
- * 按 `SEED_DEFINITIONS` 顺序逐表写入。对每条记录先用 `uniqueBy` 字段判断是否已存在，
- * 存在则跳过（等价于现状 `INSERT IGNORE` 的幂等行为），不存在则插入。
+ * 按 `SEED_DEFINITIONS` 顺序逐表写入，再写入需要解析自增外键的 Auth baseline。
+ * 对每条记录先用 `uniqueBy` 字段判断是否已存在，存在则跳过（等价于现状
+ * `INSERT IGNORE` 的幂等行为），不存在则插入。
  *
  * 三引擎写法完全一致，不使用任何 `upsert()`/`orIgnore()`/`ON CONFLICT` 引擎专属语法
  * （design.md Architecture 决策 2）。
@@ -40,6 +42,10 @@ export class SeedRunnerService {
                 await this.patchDeferredFields(queryRunner, definition);
             }
         }
+        // Auth rows use generated IDs across four related tables, so they are
+        // resolved by the same TypeORM transaction rather than hard-coded into
+        // the flat table definitions above.
+        await seedAuthBootstrapTopology(queryRunner);
     }
 
     private async runTable(queryRunner: QueryRunner, definition: SeedTableDefinition): Promise<void> {

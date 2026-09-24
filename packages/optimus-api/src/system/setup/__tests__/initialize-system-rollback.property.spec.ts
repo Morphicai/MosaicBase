@@ -17,6 +17,12 @@ import { DictionaryEntity } from "../../dictionary/entities/dictionary.entity";
 import { UserEntity } from "../../user/user.entity";
 import { UserRoleEntity } from "../../user/user-role.entity";
 import { ServiceRegistryEntity } from "../../service-ops/service-registry.entity";
+import { AuthConnectionEntity } from "../../client-auth/entities/auth-connection.entity";
+import { AuthExternalIdentityEntity } from "../../client-auth/entities/auth-external-identity.entity";
+import { AuthIdentityDomainEntity } from "../../client-auth/entities/auth-identity-domain.entity";
+import { AuthRealmConnectionEntity } from "../../client-auth/entities/auth-realm-connection.entity";
+import { AuthRealmEntity } from "../../client-auth/entities/auth-realm.entity";
+import { ClientUserEntity } from "../../../business/client-user/entities/client-user.entity";
 
 /**
  * Feature: onboarding-seed-abstraction, Property 3: 初始化流程在任意步骤失败时都
@@ -118,6 +124,12 @@ const ALL_ENTITIES = [
     UserEntity,
     UserRoleEntity,
     ServiceRegistryEntity,
+    AuthIdentityDomainEntity,
+    AuthConnectionEntity,
+    AuthRealmEntity,
+    AuthRealmConnectionEntity,
+    AuthExternalIdentityEntity,
+    ClientUserEntity,
 ];
 
 /** 与被测流程实际读写的表保持一致，用于建立"数据库全表快照"。 */
@@ -134,6 +146,10 @@ const ALL_TABLES = [
     "op_sys_user",
     "op_sys_user_role",
     "op_sys_database_info",
+    "op_auth_identity_domain",
+    "op_auth_connection",
+    "op_auth_realm",
+    "op_auth_realm_connection",
 ];
 
 type FailurePoint = "seed" | "createAdminUser" | "setSystemInfo" | "recordInitializationInfo";
@@ -307,6 +323,10 @@ describe("Feature: onboarding-seed-abstraction, Property 3: 初始化流程在�
                         expect(afterSuccessSnapshot["op_sys_database_info"]).not.toBeNull();
                         expect((afterSuccessSnapshot["op_sys_database_info"] as unknown[]).length).toBe(1);
                         expect((afterSuccessSnapshot["op_sys_user"] as unknown[]).length).toBe(1);
+                        expect((afterSuccessSnapshot["op_auth_identity_domain"] as unknown[]).length).toBe(1);
+                        expect((afterSuccessSnapshot["op_auth_connection"] as unknown[]).length).toBe(1);
+                        expect((afterSuccessSnapshot["op_auth_realm"] as unknown[]).length).toBe(1);
+                        expect((afterSuccessSnapshot["op_auth_realm_connection"] as unknown[]).length).toBe(1);
                     } finally {
                         await connection.close();
                     }

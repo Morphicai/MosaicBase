@@ -12,10 +12,10 @@ import RequirePerm from './RequirePerm';
 const Page = () => <div>页面内容</div>;
 const route = (extra) => ({ id: 'x', name: '分类管理', requires: ['platform:content:read'], ...extra });
 
-const show = (perms, r = route(), Comp = Page) =>
+const show = (perms, r = route(), Comp = Page, isSuperAdmin = false) =>
   render(
     <MemoryRouter>
-      <RequirePerm userPermissions={perms} route={r} component={Comp} />
+      <RequirePerm userPermissions={perms} isSuperAdmin={isSuperAdmin} route={r} component={Comp} />
     </MemoryRouter>,
   );
 
@@ -43,6 +43,18 @@ test('超管通吃', () => {
 
 test('public 页面不看权限', () => {
   show([], route({ requires: undefined, public: true }));
+  expect(screen.getByText('页面内容')).toBeInTheDocument();
+});
+
+test('superAdmin 页面仅允许星号权限用户', () => {
+  show([], route({ requires: undefined, superAdmin: true }));
+  expect(screen.getByText('无权限访问')).toBeInTheDocument();
+  show(['*'], route({ requires: undefined, superAdmin: true }));
+  expect(screen.getByText('页面内容')).toBeInTheDocument();
+});
+
+test('superAdmin 页面在权限码初始化延迟时仍认可当前登录超管资料', () => {
+  show([], route({ requires: undefined, superAdmin: true }), Page, true);
   expect(screen.getByText('页面内容')).toBeInTheDocument();
 });
 

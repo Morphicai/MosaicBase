@@ -50,6 +50,7 @@ import { ShortLinkModule } from "./system/short-link/short-link.module";
 import { ClientUserModule } from "./business/client-user/client-user.module";
 import { SetupModule } from "./system/setup/setup.module";
 import { GatewayModule } from "./system/gateway/gateway.module";
+import { ClientAuthModule } from "./system/client-auth/client-auth.module";
 import { join } from "path";
 
 @Module({
@@ -110,55 +111,6 @@ import { join } from "path";
                 const dbConfig = config.get("db.mysql");
                 const logger = new Logger("DatabaseConfig");
 
-                // 打印数据库连接信息（隐藏密码）
-                logger.log("=== 数据库连接配置 ===");
-                logger.log(
-                    `连接字符串: mysql://${dbConfig?.username || "未配置"}:***@${dbConfig?.host || "未配置"}:${
-                        dbConfig?.port || "未配置"
-                    }/${dbConfig?.database || "未配置"}`,
-                );
-                logger.log(`Host: ${dbConfig?.host || "未配置"}`);
-                logger.log(`Port: ${dbConfig?.port || "未配置"}`);
-                logger.log(`Database: ${dbConfig?.database || "未配置"}`);
-                logger.log(`Username: ${dbConfig?.username || "未配置"}`);
-                logger.log(`Password: ${dbConfig?.password ? "***已配置***" : "未配置"}`);
-                logger.log(`Password Length: ${dbConfig?.password?.length || 0}`);
-                logger.log(`Charset: ${dbConfig?.charset || dbConfig?.charser || "未配置"}`);
-                logger.log(`Connect Timeout: ${dbConfig?.connectTimeout || 60000}ms`);
-                logger.log(`Query Timeout: ${dbConfig?.timeout || 60000}ms`);
-                logger.log(`Retry Attempts: ${dbConfig?.retryAttempts || 3}`);
-                logger.log(`Retry Delay: ${dbConfig?.retryDelay || 3000}ms`);
-                logger.log(`Keep Connection Alive: ${dbConfig?.keepConnectionAlive !== false}`);
-                logger.log(`NODE_ENV: ${process.env.NODE_ENV || "未设置"}`);
-                logger.log("--- 环境变量检查 ---");
-                logger.log(
-                    `DB_HOST (env): ${process.env.DB_HOST || "未设置"} ${
-                        process.env.DATABASE_HOST ? `(从 DATABASE_HOST 映射)` : ""
-                    }`,
-                );
-                logger.log(
-                    `DB_USERNAME (env): ${process.env.DB_USERNAME || "未设置"} ${
-                        process.env.DATABASE_USERNAME ? `(从 DATABASE_USERNAME 映射)` : ""
-                    }`,
-                );
-                logger.log(
-                    `DB_PASSWORD (env): ${process.env.DB_PASSWORD ? "***已设置***" : "未设置"} ${
-                        process.env.DATABASE_PASSWORD ? `(从 DATABASE_PASSWORD 映射)` : ""
-                    }`,
-                );
-                logger.log(
-                    `DB_DATABASE (env): ${process.env.DB_DATABASE || "未设置"} ${
-                        process.env.DATABASE_NAME ? `(从 DATABASE_NAME 映射)` : ""
-                    }`,
-                );
-                logger.log(
-                    `DB_PORT (env): ${process.env.DB_PORT || "未设置"} ${
-                        process.env.DATABASE_PORT ? `(从 DATABASE_PORT 映射)` : ""
-                    }`,
-                );
-                logger.log(`DB_CHARSET (env): ${process.env.DB_CHARSET || "未设置"}`);
-                logger.log("====================");
-
                 // dbConfig 只在用户真的配置了 MySQL（YAML/DATABASE_HOST）时才应该
                 // 覆盖工厂产出的配置——之前这里无条件展开 dbConfig，如果
                 // DATABASE_PROVIDER 被设成 postgresql/sqlite（或者本次新增的
@@ -176,6 +128,34 @@ import { join } from "path";
                     fallbackSqlitePath: "./data/optimus-api.sqlite",
                 });
                 const isMysql = dbFactoryConfig.type === "mysql";
+
+                // 日志必须反映最终交给 TypeORM 的引擎，而不是总是打印
+                // ConfigService 中保留的 MySQL 默认配置。否则 SQLite/PostgreSQL
+                // 本地验收会看起来像误连 MySQL，掩盖实际的隔离边界。
+                logger.log("=== 数据库连接配置 ===");
+                logger.log(`Provider: ${dbFactoryConfig.type}`);
+                logger.log(`NODE_ENV: ${process.env.NODE_ENV || "未设置"}`);
+                if (isMysql) {
+                    logger.log(
+                        `连接字符串: mysql://${dbConfig?.username || "未配置"}:***@${dbConfig?.host || "未配置"}:${
+                            dbConfig?.port || "未配置"
+                        }/${dbConfig?.database || "未配置"}`,
+                    );
+                    logger.log(`Host: ${dbConfig?.host || "未配置"}`);
+                    logger.log(`Port: ${dbConfig?.port || "未配置"}`);
+                    logger.log(`Database: ${dbConfig?.database || "未配置"}`);
+                    logger.log(`Username: ${dbConfig?.username || "未配置"}`);
+                    logger.log(`Password: ${dbConfig?.password ? "***已配置***" : "未配置"}`);
+                    logger.log(`Charset: ${dbConfig?.charset || dbConfig?.charser || "未配置"}`);
+                    logger.log(`Connect Timeout: ${dbConfig?.connectTimeout || 60000}ms`);
+                    logger.log(`Query Timeout: ${dbConfig?.timeout || 60000}ms`);
+                    logger.log(`Retry Attempts: ${dbConfig?.retryAttempts || 3}`);
+                    logger.log(`Retry Delay: ${dbConfig?.retryDelay || 3000}ms`);
+                } else {
+                    logger.log(`Database: ${String(dbFactoryConfig.database || "未配置")}`);
+                    logger.log(`Synchronize: ${dbFactoryConfig.synchronize === true}`);
+                }
+                logger.log("====================");
 
                 return {
                     ...dbFactoryConfig,
@@ -231,6 +211,8 @@ import { join } from "path";
         // (openspec/changes/extract-partner-service),这里不再注册
         // C端用户模块
         ClientUserModule,
+        // C 端 Auth 控制面、Provider Registry 与 Provider Runtime
+        ClientAuthModule,
         // 系统安装模块
         SetupModule,
         GatewayModule,

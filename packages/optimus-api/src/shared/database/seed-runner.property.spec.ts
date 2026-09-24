@@ -14,6 +14,12 @@ import { ArticleVersionEntity } from "../../system/article-version/entities/arti
 import { DictionaryCollectionEntity } from "../../system/dictionary/entities/dictionary-collection.entity";
 import { DictionaryEntity } from "../../system/dictionary/entities/dictionary.entity";
 import { ServiceRegistryEntity } from "../../system/service-ops/service-registry.entity";
+import { AuthConnectionEntity } from "../../system/client-auth/entities/auth-connection.entity";
+import { AuthIdentityDomainEntity } from "../../system/client-auth/entities/auth-identity-domain.entity";
+import { AuthRealmConnectionEntity } from "../../system/client-auth/entities/auth-realm-connection.entity";
+import { AuthRealmEntity } from "../../system/client-auth/entities/auth-realm.entity";
+import { AuthExternalIdentityEntity } from "../../system/client-auth/entities/auth-external-identity.entity";
+import { ClientUserEntity } from "../../business/client-user/entities/client-user.entity";
 
 /**
  * Feature: onboarding-seed-abstraction, Property 1: 种子写入对已存在记录是幂等的
@@ -25,24 +31,25 @@ import { ServiceRegistryEntity } from "../../system/service-ops/service-registry
  * 记录在数据库里的字段值保持不变；(c) `rows` 数组中不属于 S 的记录被正确写入。
  *
  * 本文件把测试范围收窄到 `SEED_DEFINITIONS[0]`（`roleSeed`，对应 `op_sys_role`
- * 表，3 行数据，没有任何 @ManyToOne/@OneToMany 关联，是全部 9 张种子表里最简单
+ * 表，3 行数据，没有任何 @ManyToOne/@OneToMany 关联，是全部 10 张通用种子表里最简单
  * 的一张——任务描述明确指出选它是为了让断言部分保持简单），只对这张表的记录做
  * 子集选取与断言。
  *
- * === 为什么测试环境仍需要注册全部 9 张种子表的 entity ===
- * `SeedRunnerService.run()` 内部按 `SEED_DEFINITIONS` 顺序遍历全部 9 张表
+ * === 为什么测试环境仍需要注册全部通用种子表和 Auth baseline 的 entity ===
+ * `SeedRunnerService.run()` 内部按 `SEED_DEFINITIONS` 顺序遍历全部 10 张表
  * （没有"只跑一张表"的接口），因此即便本测试只断言 `op_sys_role` 表的记录，
  * `run()` 执行时仍会依次尝试写入 `op_sys_document`/`op_sys_document_perm`/
  * `op_sys_role_menu`/`op_sys_category`/`op_sys_article`/`op_sys_article_version`/
- * `op_sys_dictionary_collection`/`op_sys_dictionary` 这 8 张表。
+ * `op_sys_dictionary_collection`/`op_sys_dictionary` 等其余表，并在最后解析
+ * Auth baseline 的关联 ID。
  * `SeedRunnerService.runTable()` 的存在性判断/插入调用
  * （`queryRunner.manager.createQueryBuilder()...from(definition.table, "t")`/
  * `queryRunner.manager.insert(definition.table, row)`）都是按字符串表名操作，
  * 不要求该表名对应一个已注册的 entity class——但表本身必须真实存在于当前连接
- * 的数据库 schema 里，否则会报 "no such table"。这 9 张表要在内存 SQLite 里
+ * 的数据库 schema 里，否则会报 "no such table"。这些表要在内存 SQLite 里
  * 被 `synchronize: true` 建出来，必须注册它们各自对应的 entity。
  *
- * 9 张表 → entity 的映射（已逐一核对 .entity.ts 源码确认）：
+ * 通用种子表 → entity 的映射（已逐一核对 .entity.ts 源码确认）：
  * - `op_sys_role`                  → `RoleEntity`（自包含，无关联）
  * - `op_sys_document`              → `DocumentEntity`（自包含，无关联）
  * - `op_sys_document_perm`         → `DocumentPermEntity`（自包含，无关联）
@@ -79,7 +86,7 @@ import { ServiceRegistryEntity } from "../../system/service-ops/service-registry
  * 完全等价（`TypeOrmModule.forRoot()` 内部本身就是调用 `createConnection()`）。
  *
  * 使用 `createDatabaseConfig()` 而不是手写 `{ type: "better-sqlite3", ... }`，
- * 是因为 9 张 entity 里多个自增主键列用 `@PrimaryGeneratedColumn({ type:
+ * 是因为这些 entity 里多个自增主键列用 `@PrimaryGeneratedColumn({ type:
  * "bigint" })`，SQLite 建表需要 `createDatabaseConfig()` sqlite 分支内部调用
  * 的 `fixupSqliteAutoIncrementPrimaryKeyTypes()` 修复，否则 `synchronize: true`
  * 建表会因为 "AUTOINCREMENT is only allowed on an INTEGER PRIMARY KEY" 失败
@@ -103,6 +110,12 @@ const ALL_SEED_TABLE_ENTITIES = [
     DictionaryCollectionEntity,
     DictionaryEntity,
     ServiceRegistryEntity,
+    AuthIdentityDomainEntity,
+    AuthConnectionEntity,
+    AuthRealmEntity,
+    AuthRealmConnectionEntity,
+    AuthExternalIdentityEntity,
+    ClientUserEntity,
 ];
 
 describe("Feature: onboarding-seed-abstraction, Property 1: 种子写入对已存在记录是幂等的", () => {

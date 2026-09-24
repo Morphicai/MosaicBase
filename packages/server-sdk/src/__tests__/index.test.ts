@@ -49,6 +49,24 @@ test("HTTP 非 200 抛错而不是返回 inactive", async () => {
     await assert.rejects(() => sdk.introspect("t1"), /introspect HTTP 503/);
 });
 
+test("配置 service identity 时 introspect 走受保护 internal 入口并携带 grant 身份", async () => {
+    let captured: Request | undefined;
+    (globalThis as any).fetch = async (input: string | URL, init?: RequestInit) => {
+        captured = new Request(input, init);
+        return okResponse({ active: true, type: "client", user: { id: "u1" } });
+    };
+    const sdk = new OptimusServerSdk({
+        baseUrl: "http://api/api",
+        serviceKey: "partner-service",
+        serviceIdentitySecret: "partner-derived-secret",
+        cacheTtlMs: 0,
+    });
+    await sdk.introspect("client-token", "client");
+    assert.equal(captured?.url, "http://api/api/auth/internal-introspect");
+    assert.match(captured?.headers.get("Authorization") || "", /^Bearer /);
+    assert.equal(captured?.headers.get("x-optimus-audience"), "optimus-internal");
+});
+
 test("hasPerm: 超管通配与普通码", async () => {
     mockFetch(async () => okResponse({ active: true, type: "admin", perms: ["platform:form:read"] }));
     const sdk = new OptimusServerSdk({ baseUrl: "http://x/api" });

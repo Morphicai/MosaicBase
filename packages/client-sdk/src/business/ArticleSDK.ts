@@ -69,8 +69,8 @@ export interface ArticleListResponse {
 export class ArticleSDK {
   private httpService: BaseHttpService;
 
-  constructor(httpService?: BaseHttpService) {
-    this.httpService = httpService || new BaseHttpService();
+  constructor(httpService: BaseHttpService = new BaseHttpService()) {
+    this.httpService = httpService;
   }
 
   /**
@@ -156,7 +156,4 @@ export class ArticleSDK {
     });
   }
 }
-
-// 导出默认实例
-export const articleSDK = new ArticleSDK();
 

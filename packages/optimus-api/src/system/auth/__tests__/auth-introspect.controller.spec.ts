@@ -4,6 +4,7 @@
  */
 import { HttpException } from "@nestjs/common";
 import { AuthIntrospectController } from "../auth-introspect.controller";
+import { REQUIRED_GRANT_KEY } from "../../../shared/decorators/require-grant.decorator";
 
 const mkController = (
     overrides: Partial<Record<"verifyToken" | "validateUser" | "verifyClient" | "verifyService" | "getService", any>> = {},
@@ -21,6 +22,12 @@ let ipSeq = 0;
 const mkReq = () => ({ ip: `10.0.0.${++ipSeq}` }) as any;
 
 describe("AuthIntrospectController", () => {
+    it("internal introspect 明确要求 auth:introspect grant，不能作为匿名入口", () => {
+        const descriptor = Object.getOwnPropertyDescriptor(AuthIntrospectController.prototype, "internalIntrospect");
+        expect(descriptor).toBeDefined();
+        expect(Reflect.getMetadata(REQUIRED_GRANT_KEY, descriptor?.value)).toBe("auth:introspect");
+    });
+
     it("空 token 返回 inactive", async () => {
         const c = mkController();
         const res = await c.introspect({ token: "", type: "admin" }, mkReq());

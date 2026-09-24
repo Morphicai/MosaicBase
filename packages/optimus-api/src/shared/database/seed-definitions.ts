@@ -5,10 +5,17 @@
  * 这是为了让 `optimus-ui` 能够直接消费这份数据（见 design.md "跨包消费方案"一节），
  * 不需要引入 `optimus-api` 的 NestJS/TypeORM 运行时依赖。
  *
- * 字段值逐行迁移自 `packages/optimus-api/db/optimus-minimal.sql` 第 102-939 行现状数据
- * （角色名称、权限码字符串、内置分类的 `code`/`name` 等业务含义与现状完全一致，不做改写）。
- * 消费方（`SeedRunnerService`，任务 2）负责把这些常量写入对应的数据库表。
+ * 历史基础数据最初逐行迁移自 `packages/optimus-api/db/optimus-minimal.sql`；此后新增的
+ * 权限与服务目录记录也在这里维护。这里是**当前干净安装模板**的唯一事实源，而不是
+ * 历史 SQL 的逐字镜像。消费方（`SeedRunnerService`）负责把这些常量写入对应的数据库表。
  */
+
+/**
+ * 当前干净安装模板的修订号。它随 Seed Definition 或关系型 Auth baseline 改变而递增，
+ * 记录"这个环境最初使用了哪个模板"，不是已有环境的自动升级开关；已有数据的修复
+ * 或迁移仍必须使用 TypeORM migration。
+ */
+export const BOOTSTRAP_DATA_REVISION = "2026-09-24.1";
 
 /**
  * 单张表的种子数据描述。
@@ -925,11 +932,15 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
 };
 
 /**
- * 全部 10 张种子表的定义，按依赖顺序排列：
+ * 全部 10 张通用系统种子表的定义，按依赖顺序排列：
  * - `documentSeed` 先于 `documentPermSeed`（后者的 `documentId` 外键引用前者）
  * - `articleSeed` 先于 `articleVersionSeed`（后者的 `articleId` 外键引用前者）
  * - `dictionaryCollectionSeed` 先于 `dictionarySeed`（后者的 `collection` 引用前者的 `name`）
  * - `serviceRegistrySeed` 无跨表依赖，放在最后
+ *
+ * 当前共 128 条记录。需要运行时解析外键的 Auth baseline 另由
+ * `auth-bootstrap-seed.ts` 定义并在同一个 SeedRunner 事务内执行，不能靠硬编码
+ * 自增 ID 塞进本数组。
  *
  * 数组元素类型宽化为 `SeedTableDefinition`（默认 `T = Record<string, unknown>`），
  * 因为各常量的具体 `T` 类型不同，无法用单一具体类型参数统一表达。

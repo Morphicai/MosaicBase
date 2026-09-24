@@ -11,7 +11,8 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { encryptPasswordFields } from '@optimus/common';
-import { optimusSDK, userSessionService } from '../../sdk';
+import { optimusNextClient } from '../../sdk';
+import { getSupabasePortalAuth } from '../../sdk/supabase';
 import type { ClientUserInfo } from '../../sdk';
 import AuthModals, { AuthModalType } from './AuthModals';
 
@@ -22,8 +23,11 @@ export interface AuthContextValue {
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (username: string, password: string) => Promise<void>;
+  loginWithAuth0: (returnTo?: string) => Promise<void>;
+  loginWithSupabase: (email: string, password: string) => Promise<void>;
+  providerAvailability: { auth0: boolean; supabase: boolean };
   register: (username: string, password: string, email?: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   refreshUser: () => void;
   // Modal 控制
   openLogin: () => void;
@@ -41,15 +45,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [activeModal, setActiveModal] = useState<AuthModalType>(null);
+  const [activeExternalProvider, setActiveExternalProvider] = useState<'supabase' | null>(null);
+  const auth0ConnectionKey = process.env.NEXT_PUBLIC_OPTIMUS_AUTH0_CONNECTION_KEY;
+  const supabaseAuth = getSupabasePortalAuth();
 
   // 向后台校验登录态并同步本地状态
   const refreshUser = useCallback(() => {
-    optimusSDK.fetchCurrentUser().then(setUser);
+    optimusNextClient.auth.me().then(setUser);
   }, []);
 
   // 初始化：先拿缓存乐观渲染，再向后台校验
   useEffect(() => {
-    setUser(optimusSDK.getCurrentUser());
+    setUser(optimusNextClient.auth.getState().user);
     setIsLoading(false);
     refreshUser();
   }, [refreshUser]);
@@ -65,7 +72,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   // 登录：后台在响应里 Set-Cookie（httpOnly），响应体带用户信息
   const login = useCallback(async (identifier: string, password: string) => {
-    const response = await optimusSDK.http.post(
+    const response = await optimusNextClient.http.post(
       '/client-user/login',
       encryptPasswordFields({ ...buildIdentifier(identifier), password })
     );
@@ -74,12 +81,33 @@ export function AuthProvider({ children }: AuthProviderProps) {
       throw new Error(response?.msg || 'Login failed');
     }
 
-    const userInfo = response.data?.user;
-    if (userInfo) {
-      userSessionService.setUser(userInfo);
-      setUser(userInfo);
-    }
+    setUser(await optimusNextClient.auth.me());
   }, []);
+
+  /** Starts an administrator-bound Auth0/OIDC redirect. The browser supplies no provider configuration. */
+  const loginWithAuth0 = useCallback(async (returnTo?: string) => {
+    if (!auth0ConnectionKey) throw new Error('Auth0 login is not configured for this application');
+    const requested = returnTo || new URLSearchParams(window.location.search).get('redirect') || window.location.pathname;
+    const safeReturnTo = requested.startsWith('/') && !requested.startsWith('//') ? requested : '/';
+    // This is Portal-local navigation intent, not a Provider redirect parameter.
+    // The Provider callback remains the fixed, administrator-owned Realm URL.
+    window.sessionStorage.setItem('optimus:auth:return-to', safeReturnTo);
+    const result = await optimusNextClient.auth.begin(auth0ConnectionKey);
+    if (result.kind !== 'redirect' || !result.authorizationUrl) throw new Error('Auth0 did not return a login redirect');
+    window.location.assign(result.authorizationUrl);
+  }, [auth0ConnectionKey]);
+
+  /** Authenticates with the caller's Supabase project, then exchanges its short-lived user JWT for a platform Cookie session. */
+  const loginWithSupabase = useCallback(async (email: string, password: string) => {
+    if (!supabaseAuth) throw new Error('Supabase login is not configured for this application');
+    if (!email.includes('@') || !password) throw new Error('Supabase login requires email and password');
+    const { error } = await supabaseAuth.supabase.auth.signInWithPassword({ email, password });
+    if (error) throw new Error(error.message);
+    const nextUser = await supabaseAuth.exchangeCurrentSession();
+    if (!nextUser) throw new Error('Supabase session exchange did not establish a platform session');
+    setActiveExternalProvider('supabase');
+    setUser(nextUser);
+  }, [supabaseAuth]);
 
   // 注册：注册接口不发 token（后台如此设计），成功后串一次登录补上会话。
   // username 是可选的且规则严格（字母数字下划线），Modal 的邮箱注册流程
@@ -91,7 +119,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const finalEmail = email || (isEmailShaped ? username : undefined);
     if (finalEmail) payload.email = finalEmail;
 
-    const response = await optimusSDK.http.post(
+    const response = await optimusNextClient.http.post(
       '/client-user/register',
       encryptPasswordFields(payload)
     );
@@ -105,11 +133,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
     await login(payload.username || finalEmail!, password);
   }, [login]);
 
-  // 登出：后台清 cookie，SDK 清缓存并跳转 /auth
-  const logout = useCallback(() => {
+  // 登出：后台清 cookie，SDK 清缓存；页面跳转由宿主应用决定。
+  const logout = useCallback(async () => {
+    if (activeExternalProvider === 'supabase' && supabaseAuth) await supabaseAuth.logout();
+    else await optimusNextClient.auth.logout();
+    setActiveExternalProvider(null);
     setUser(null);
-    optimusSDK.logout();
-  }, []);
+  }, [activeExternalProvider, supabaseAuth]);
 
   // Modal 控制
   const openLogin = useCallback(() => setActiveModal('login'), []);
@@ -121,6 +151,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     isLoading,
     isAuthenticated: !!user,
     login,
+    loginWithAuth0,
+    loginWithSupabase,
+    providerAvailability: { auth0: Boolean(auth0ConnectionKey), supabase: Boolean(supabaseAuth) },
     register,
     logout,
     refreshUser,

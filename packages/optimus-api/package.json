@@ -51,6 +51,7 @@
     "@optimus/cache-redis": "workspace:*",
     "@optimus/common": "workspace:*",
     "@optimus/database-config": "workspace:*",
+    "@optimus/auth-provider-contract": "workspace:*",
     "@optimus/permission": "workspace:*",
     "@optimus/platform-permissions": "workspace:*",
     "@sentry/nestjs": "^10.25.0",

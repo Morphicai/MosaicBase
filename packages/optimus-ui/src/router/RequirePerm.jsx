@@ -24,10 +24,11 @@ const RouteLoading = () => (
  * @param {Object} route getReactRoutes() 的一项，带 requires / public
  * @param {React.ComponentType} component 页面组件（懒加载）
  */
-const RequirePerm = ({ userPermissions = [], route, component: Component }) => {
+const RequirePerm = ({ userPermissions = [], isSuperAdmin = false, route, component: Component }) => {
   const navigate = useNavigate();
+  const permitted = canAccessRoute(userPermissions, route) || (route?.superAdmin === true && isSuperAdmin);
 
-  if (!canAccessRoute(userPermissions, route)) {
+  if (!permitted) {
     return (
       <Result
         status="403"
@@ -35,7 +36,7 @@ const RequirePerm = ({ userPermissions = [], route, component: Component }) => {
         subTitle={
           <span>
             需要
-            {(route?.requires || []).map((code) => (
+            {route?.superAdmin ? <Text code>系统超级管理员</Text> : (route?.requires || []).map((code) => (
               <Text code key={code}>{code}</Text>
             ))}
             权限，请联系管理员开通

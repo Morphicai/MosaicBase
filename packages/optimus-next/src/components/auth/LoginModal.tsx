@@ -6,7 +6,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Mail, Loader2, AlertCircle, Apple } from 'lucide-react';
+import { Mail, Loader2, AlertCircle, Apple, ShieldCheck } from 'lucide-react';
 import { useAuth } from './AuthProvider';
 import { Modal } from '../ui/Modal';
 
@@ -23,7 +23,7 @@ export function LoginModal({
   onSwitchToRegister,
   onSuccess,
 }: LoginModalProps) {
-  const { login } = useAuth();
+  const { login, loginWithAuth0, loginWithSupabase, providerAvailability } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -57,6 +57,31 @@ export function LoginModal({
       onClose();
     } catch (err: any) {
       setError(err.response?.data?.message || 'Login failed. Please check your credentials.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleAuth0 = async () => {
+    setError('');
+    setIsLoading(true);
+    try {
+      await loginWithAuth0();
+    } catch (err: any) {
+      setError(err?.message || 'Auth0 login could not start');
+      setIsLoading(false);
+    }
+  };
+
+  const handleSupabase = async () => {
+    setError('');
+    setIsLoading(true);
+    try {
+      await loginWithSupabase(email, password);
+      onSuccess?.();
+      onClose();
+    } catch (err: any) {
+      setError(err?.message || 'Supabase login failed');
     } finally {
       setIsLoading(false);
     }
@@ -119,8 +144,19 @@ export function LoginModal({
                 </div>
               </div>
 
-              {/* 第三方登录 - Disabled */}
+              {/* 已配置的 Provider；按钮只会启动平台预先绑定的入口。 */}
               <div className="space-y-3">
+                {providerAvailability.auth0 && (
+                  <button
+                    type="button"
+                    onClick={handleAuth0}
+                    disabled={isLoading}
+                    className="w-full py-3 px-4 bg-white border border-primary-200 hover:border-primary-500 hover:bg-primary-50 rounded-xl flex items-center justify-center gap-3 text-primary-800 font-medium transition-colors disabled:opacity-50 dark:bg-slate-900 dark:border-primary-900 dark:text-primary-200 dark:hover:bg-primary-950"
+                  >
+                    <ShieldCheck className="w-5 h-5" />
+                    Continue with Auth0
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled
@@ -238,6 +274,17 @@ export function LoginModal({
                   Forgot password?
                 </a>
               </div>
+              {providerAvailability.supabase && (
+                <button
+                  type="button"
+                  onClick={handleSupabase}
+                  disabled={isLoading}
+                  className="w-full py-3 px-4 border border-emerald-200 hover:border-emerald-500 hover:bg-emerald-50 rounded-xl flex items-center justify-center gap-3 text-emerald-800 font-medium transition-colors disabled:opacity-50 dark:border-emerald-900 dark:text-emerald-200 dark:hover:bg-emerald-950"
+                >
+                  <span aria-hidden className="font-serif text-lg font-bold">S</span>
+                  Sign in with Supabase
+                </button>
+              )}
             </form>
           )}
       </div>

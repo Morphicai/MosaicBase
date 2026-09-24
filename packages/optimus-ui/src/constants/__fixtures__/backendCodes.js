@@ -24,7 +24,7 @@
  *   的全部 `INSERT`/`ALTER` 语句分散在 `db/service_ops_tables.sql`、
  *   `db/service_registry_*.sql` 等文件里——这些文件不属于 Requirement 1
  *   的改造范围（Requirement 1 只覆盖 `optimus-minimal.sql` 里
- *   `op_sys_role`/`op_sys_role_menu`/`op_sys_document` 等 9 张系统种子
+ *   `op_sys_role`/`op_sys_role_menu`/`op_sys_document` 等系统种子
  *   数据表，不覆盖服务注册表；服务注册表相关的改造属于
  *   `subapp-lifecycle-protocol` spec 的范围，见
  *   `onboarding-seed-abstraction` requirements.md 的"已知不在本 spec

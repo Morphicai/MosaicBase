@@ -30,8 +30,9 @@ export class BaseHttpService {
 
   constructor(config: HttpConfig = {}) {
     const defaultConfig: HttpConfig = {
-      // 同源相对路径，经 Next 代理转发到后台；部署无需注入前端环境变量
-      baseURL: process.env.NEXT_PUBLIC_API_URL || '/api',
+      // Same-origin is the portable default. SDK import/construction must not inspect
+      // framework-specific process/window globals; callers opt into another endpoint.
+      baseURL: '/api',
       timeout: 30000,
       withCredentials: true,
       ...config,
@@ -148,6 +149,3 @@ export class BaseHttpService {
     return this.client;
   }
 }
-
-// 导出默认实例
-export const httpService = new BaseHttpService();

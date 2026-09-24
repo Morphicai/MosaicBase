@@ -7,6 +7,7 @@ export {
     CacheHealthStatus,
     ICacheService,
 } from "./interfaces/cache-service.interface";
+export { IAtomicCacheService, isAtomicCacheService } from "./interfaces/atomic-cache-service.interface";
 
 export { buildCacheKey } from "./key";
 

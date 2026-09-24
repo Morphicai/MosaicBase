@@ -94,7 +94,7 @@ describe("DatabaseInitializerService", () => {
             jest.spyOn(connection, "createQueryRunner").mockReturnValue(queryRunner);
             jest.spyOn(service, "getInstallationState").mockResolvedValueOnce({
                 schema_version: "2025-10-30",
-                seed_version: "2025-11-01",
+                seed_version: "2026-09-24.1",
                 environment: "development",
                 node_env: "development",
                 app_version: "",

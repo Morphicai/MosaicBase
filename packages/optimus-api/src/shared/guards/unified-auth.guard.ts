@@ -149,7 +149,8 @@ export class UnifiedAuthGuard implements CanActivate {
     }
 
     // 验证 JWT token
-    const user = await this.clientUserService.verifyToken(token);
+    const userDetails = await this.clientUserService.verifyTokenDetails(token);
+    const user = userDetails?.user;
     
     if (!user) {
       throw new UnauthorizedException('Invalid client user token');
@@ -161,6 +162,9 @@ export class UnifiedAuthGuard implements CanActivate {
       username: user.username,
       userSource: 'CLIENT',
       user: user, // 完整用户信息
+      sessionId: userDetails?.sid,
+      realm: userDetails?.realm,
+      audience: userDetails?.audience,
     };
     
     return true;

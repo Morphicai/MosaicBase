@@ -1,2 +1,3 @@
-// re-export 薄壳,本体见 @optimus/client-sdk
-export * from '@optimus/client-sdk';
+export { DynamicContentSDK } from '@optimus/client-sdk';
+export type { DynamicContent, DynamicContentQuery } from '@optimus/client-sdk';
+export { dynamicContentSDK } from '../client';

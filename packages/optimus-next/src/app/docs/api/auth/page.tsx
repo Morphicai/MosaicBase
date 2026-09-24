@@ -54,10 +54,30 @@ export default function ApiAuthPage() {
               </h2>
 
               <div className="space-y-8">
+                <div className="border border-primary-200 bg-primary-50/60 dark:border-primary-900 dark:bg-primary-950/30 rounded-lg p-6">
+                  <h3 className="font-semibold text-primary-950 dark:text-primary-100 mb-3 text-lg">
+                    推荐：平台 Cookie Session（Auth0 / Supabase）
+                  </h3>
+                  <p className="text-primary-900/80 dark:text-primary-100/80 mb-4">
+                    C 端应用通过 <code>@optimus/client-sdk</code> 开始已绑定 Provider 的认证，平台验证外部身份后只写入 HttpOnly Cookie。应用不保存平台 token、Provider secret 或任意 issuer/JWKS 地址。
+                  </p>
+                  <div className="bg-slate-950 rounded-lg p-4 text-sm overflow-x-auto">
+                    <pre className="text-emerald-300">{`const client = createOptimusClient({ apiBaseUrl: '/api', realmKey: 'shop-web' });
+const login = await client.auth.begin('auth0-web');
+if (login.kind === 'redirect') window.location.assign(login.authorizationUrl);
+
+// 固定 callback 返回后
+const user = await client.auth.me();`}</pre>
+                  </div>
+                  <p className="text-xs text-primary-900/70 dark:text-primary-200/70 mt-4">
+                    Auth0 的 Client Secret 只由平台 Auth Console 的 write-only Credential Store 管理；Supabase 浏览器仅使用 Publishable Key，并由平台固定 JWKS 验证用户 JWT。
+                  </p>
+                </div>
+
                 {/* ClientUserGuard */}
                 <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-6">
                   <h3 className="font-semibold text-gray-900 dark:text-white mb-4 text-lg">
-                    1. ClientUserGuard 认证 (C端用户)
+                    兼容：ClientUserGuard 签名认证
                   </h3>
                   
                   <p className="text-gray-600 dark:text-gray-400 mb-4">
@@ -413,4 +433,3 @@ Content-Type: application/json
     </div>
   );
 }
-

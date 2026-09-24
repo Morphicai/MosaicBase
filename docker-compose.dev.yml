@@ -55,6 +55,23 @@ services:
     networks:
       - optimus-dev-network
 
+  # Auth 事务、撤销和 OTP/限流状态。开发环境保留标准 Redis 6379 端口。
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_dev_data:/data
+    networks:
+      - optimus-dev-network
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # 数据库管理工具
   adminer:
     image: adminer
@@ -67,6 +84,7 @@ services:
 volumes:
   mysql_dev_data:
   minio_dev_data:
+  redis_dev_data:
 
 
 networks:

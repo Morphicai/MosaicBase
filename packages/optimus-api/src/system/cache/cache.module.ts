@@ -1,9 +1,9 @@
-import { Module } from "@nestjs/common";
+import { Global, Module } from "@nestjs/common";
 import { ICacheService } from "@optimus/cache-contract";
 import { AuthModule } from "../auth/auth.module";
 import { ServiceOpsModule } from "../service-ops/service-ops.module";
-import { CACHE_SERVICE } from "./cache.constants";
-import { createCacheServiceFromEnv } from "./cache.factory";
+import { ATOMIC_CACHE_SERVICE, CACHE_SERVICE } from "./cache.constants";
+import { createAtomicCacheServiceFromEnv, createCacheServiceFromEnv } from "./cache.factory";
 import { CacheServiceController } from "./cache-service.controller";
 
 /**
@@ -31,6 +31,7 @@ import { CacheServiceController } from "./cache-service.controller";
  * 抄的是 `user-profile-query.module.ts` 的写法——两个都要显式 import，
  * 少一个只有真起进程才会报错，tsc/单测都发现不了。
  */
+@Global()
 @Module({
     imports: [AuthModule, ServiceOpsModule],
     controllers: [CacheServiceController],
@@ -39,7 +40,11 @@ import { CacheServiceController } from "./cache-service.controller";
             provide: CACHE_SERVICE,
             useFactory: (): ICacheService => createCacheServiceFromEnv(),
         },
+        {
+            provide: ATOMIC_CACHE_SERVICE,
+            useFactory: (): ICacheService => createAtomicCacheServiceFromEnv(),
+        },
     ],
-    exports: [CACHE_SERVICE],
+    exports: [CACHE_SERVICE, ATOMIC_CACHE_SERVICE],
 })
 export class CacheModule {}

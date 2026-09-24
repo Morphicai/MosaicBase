@@ -226,7 +226,3 @@ export class StorageService {
   }
 }
 
-// 导出默认实例
-export const localStorage = new StorageService({ prefix: 'optimus_local_' });
-export const sessionStorage = new StorageService({ prefix: 'optimus_session_' });
-

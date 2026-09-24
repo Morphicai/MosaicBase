@@ -1,0 +1,72 @@
+name: Real Auth Provider E2E
+
+# External tenants carry rate limits and real identity state. Fixture tests run
+# on normal PRs; this workflow is deliberately operator-triggered and receives
+# credentials only from GitHub Actions Secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      providers:
+        description: Providers to verify; use auth0 until Supabase E2E secrets are configured.
+        required: true
+        default: auth0
+        type: choice
+        options: [auth0, 'auth0,supabase']
+
+jobs:
+  real-provider-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AUTH_E2E_PROVIDERS: ${{ inputs.providers }}
+      AUTH_E2E_API_ORIGIN: http://127.0.0.1:8084
+      AUTH_E2E_PORTAL_ORIGIN: http://127.0.0.1:8086
+      AUTH_E2E_ADMIN_ACCOUNT: auth-e2e-admin
+      AUTH_E2E_ADMIN_PASSWORD: ${{ secrets.AUTH_E2E_ADMIN_PASSWORD }}
+      AUTH0_DOMAIN: ${{ secrets.AUTH0_DOMAIN }}
+      AUTH0_PROVISIONER_CLIENT_ID: ${{ secrets.AUTH0_PROVISIONER_CLIENT_ID }}
+      AUTH0_PROVISIONER_CLIENT_SECRET: ${{ secrets.AUTH0_PROVISIONER_CLIENT_SECRET }}
+      AUTH_E2E_SUPABASE_URL: ${{ secrets.AUTH_E2E_SUPABASE_URL }}
+      AUTH_E2E_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.AUTH_E2E_SUPABASE_PUBLISHABLE_KEY }}
+      SUPABASE_E2E_PROVISIONER_SECRET_KEY: ${{ secrets.SUPABASE_E2E_PROVISIONER_SECRET_KEY }}
+      # These remain supported for a tenant where the E2E provisioner is not
+      # available, but the default path creates and removes a disposable user.
+      AUTH_E2E_SUPABASE_TEST_EMAIL: ${{ secrets.AUTH_E2E_SUPABASE_TEST_EMAIL }}
+      AUTH_E2E_SUPABASE_TEST_PASSWORD: ${{ secrets.AUTH_E2E_SUPABASE_TEST_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.15.4 }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @optimus/client-sdk build
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Start isolated platform API
+        run: |
+          export AUTH_SECRET_ENCRYPTION_KEY="$(openssl rand -base64 32)"
+          DATABASE_PROVIDER=sqlite SQLITE_DATABASE_PATH=/tmp/auth-provider-e2e.sqlite CACHE_PROVIDER=memory \
+          NODE_ENV=e2e BYPASS_CAPTCHA=true APP_PORT=8084 pnpm --filter nest-service start > /tmp/optimus-api.log 2>&1 &
+          echo $! > /tmp/optimus-api.pid
+      - name: Start C-end Portal with public provider identifiers
+        run: |
+          OPTIMUS_API_URL=http://127.0.0.1:8084/api NEXT_PUBLIC_SITE_URL=http://127.0.0.1:8086 \
+          NEXT_PUBLIC_OPTIMUS_AUTH_REALM_KEY=legacy-client \
+          NEXT_PUBLIC_OPTIMUS_AUTH0_CONNECTION_KEY=auth0-e2e-database \
+          NEXT_PUBLIC_SUPABASE_URL="$AUTH_E2E_SUPABASE_URL" \
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$AUTH_E2E_SUPABASE_PUBLISHABLE_KEY" \
+          NEXT_PUBLIC_OPTIMUS_SUPABASE_CONNECTION_KEY=supabase-e2e \
+          pnpm --filter optimus-next dev > /tmp/optimus-next.log 2>&1 &
+          echo $! > /tmp/optimus-next.pid
+      - name: Wait for local services
+        run: |
+          for i in $(seq 1 45); do curl -fsS http://127.0.0.1:8084/api/health >/dev/null && curl -fsS http://127.0.0.1:8086 >/dev/null && exit 0; sleep 2; done
+          exit 1
+      - name: Run real-provider browser acceptance
+        run: pnpm test:auth-provider-e2e
+      - name: Upload service logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: auth-provider-e2e-logs
+          path: /tmp/optimus-*.log

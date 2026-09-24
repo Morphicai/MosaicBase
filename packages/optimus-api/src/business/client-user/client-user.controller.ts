@@ -70,7 +70,7 @@ export class ClientUserController {
 
         const loginIp = req.ip || (req as any).connection?.remoteAddress;
         const user = await this.clientUserService.login(dto, loginIp);
-        const tokens = this.clientUserService.generateTokens(user);
+        const tokens = await this.clientUserService.generateTokens(user);
 
         // 设置 HTTP-Only Cookie
         const cookieOptions = {
@@ -155,7 +155,11 @@ export class ClientUserController {
     @HttpCode(200)
     @ApiOperation({ summary: "用户退出登录" })
     @ApiResult()
-    async logout(@Res({ passthrough: true }) res: Response): Promise<ResultData> {
+    async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<ResultData> {
+        const sessionId = (req as any).clientUser?.sessionId;
+        if (sessionId) {
+            await this.clientUserService.revokeSession(sessionId);
+        }
         // 清除 Cookie
         const cookieOptions = {
             httpOnly: true,

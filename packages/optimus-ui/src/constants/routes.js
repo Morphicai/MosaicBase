@@ -80,6 +80,7 @@ export const COMPONENT_MAP = {
   I18nManagement: React.lazy(() => import('../pages/i18n')), // 多语言管理(CMS 自己的文案存储)
   AgentConsole: React.lazy(() => import('../pages/agent')), // 智能助理(agent-service 控制台)
   ServiceOps: React.lazy(() => import('../pages/service-ops')), // 服务状态(探测面板+事件流+目录登记)
+  AuthConsole: React.lazy(() => import('../pages/auth-console')), // Auth Realm/Connection/Credential 控制面
   EmbedApp: React.lazy(() => import('../pages/embed')), // 服务目录动态入口宿主(/embed/:serviceKey)
   FormFill: React.lazy(() => import('../pages/form/FillPage')), // 公开填报页(免登录)
   // 系统安装组件
@@ -300,6 +301,19 @@ export const SYSTEM_ROUTES = [
     parentId: null,
     exact: true,
     description: '各服务健康与轻量指标,事件流(agent.run.finished 等)',
+  },
+  {
+    id: 'auth_console',
+    name: '身份认证',
+    superAdmin: true,
+    type: MENU_TYPES.MENU,
+    path: '/auth-console',
+    component: 'AuthConsole',
+    icon: 'SafetyCertificateOutlined',
+    orderNum: 85,
+    parentId: null,
+    exact: true,
+    description: '配置 Auth0、Supabase、Realm、Connection 与 write-only Credential',
   },
   // 服务目录动态入口的宿主:菜单项由目录生成(getDynamicServiceMenus),
   // 都指向这个固定参数化路由。public 指路由可达,权限在页内按目录 permCode 校验,
@@ -676,6 +690,7 @@ export function getReactRoutes() {
       name: route.name,
       requires: route.requires,
       public: route.public,
+      superAdmin: route.superAdmin === true,
     }));
 }
 
@@ -810,7 +825,7 @@ export function codesForLevel(resource, level, actions = []) {
  */
 export function canAccessRoute(userPermissions = [], route) {
   if (!route) return false;
-  return Boolean(route.public) || canAny(userPermissions, route.requires);
+  return Boolean(route.public) || (route.superAdmin === true && userPermissions.includes('*')) || canAny(userPermissions, route.requires);
 }
 
 /**
@@ -995,7 +1010,7 @@ export async function getMenuTree(userPermissions = []) {
         if (menu.displayNone || menu.type !== MENU_TYPES.MENU) return false;
 
         // 自己够格,或者是容器且还剩下可见的子节点
-        const self = menu.public || canAny(userPermissions, menu.requires);
+        const self = menu.public || (menu.superAdmin === true && userPermissions.includes('*')) || canAny(userPermissions, menu.requires);
         if (!self && !(menu.children && menu.children.length)) return false;
 
         // 容器没有 path,子项被挡光后留下就是个点不动的空壳
@@ -1062,7 +1077,7 @@ export function validateRouteConfig() {
   // 表现为"这个页面谁都进不去",而且没有任何报错指向原因
   flatRoutes.forEach(route => {
     if (!route.path) return;
-    if (route.public) return;
+    if (route.public || route.superAdmin === true) return;
     if (!Array.isArray(route.requires) || route.requires.length === 0) {
       errors.push(`路由 ${route.id} 既没有 requires 也没标 public,将对所有人不可见`);
     }

@@ -11,6 +11,7 @@ import {
     CacheSerializationError,
     CacheProviderRegistry,
 } from "@optimus/cache-contract";
+import { IAtomicCacheService } from "@optimus/cache-contract";
 
 export interface RedisCacheConfig {
     /** ioredis 连接参数，或已构造好的 ioredis 实例（便于测试注入 mock） */
@@ -57,7 +58,7 @@ function isRedisInstance(connection: RedisOptions | Redis): connection is Redis 
  * Factory 层通用机制已由任务 5.6 用一个会同步抛错的测试 Provider 验证过，
  * 不要求 RedisCacheService 在网络故障时伪造一次同步抛出。
  */
-export class RedisCacheService implements ICacheService {
+export class RedisCacheService implements IAtomicCacheService {
     private readonly client: Redis;
     private readonly defaultTtlSeconds: number;
 
@@ -160,6 +161,48 @@ export class RedisCacheService implements ICacheService {
 
     async healthCheck(): Promise<CacheHealthStatus> {
         return this.client.status === "ready" ? "healthy" : "degraded";
+    }
+
+    async requireHealthy(): Promise<void> {
+        try {
+            await this.client.ping();
+        } catch (error) {
+            throw new Error(`Redis cache is unavailable: ${(error as Error).message}`);
+        }
+    }
+
+    async setIfAbsent(namespace: string, key: string, value: CacheValue, options?: CacheSetOptions): Promise<boolean> {
+        const serialized = this.serialize(namespace, key, value);
+        const ttlSeconds = options?.ttlSeconds ?? this.defaultTtlSeconds;
+        const result = await this.client.set(buildCacheKey(namespace, key), serialized, "EX", ttlSeconds, "NX");
+        return result === "OK";
+    }
+
+    async consume<T = CacheValue>(namespace: string, key: string): Promise<CacheGetResult<T>> {
+        const raw = await this.client.eval(
+            "local value = redis.call('GET', KEYS[1]); if value then redis.call('DEL', KEYS[1]); end; return value;",
+            1,
+            buildCacheKey(namespace, key),
+        ) as string | null;
+        if (raw === null) return { hit: false };
+        return { hit: true, value: JSON.parse(raw) as T };
+    }
+
+    async increment(namespace: string, key: string, windowSeconds: number): Promise<number> {
+        const storeKey = buildCacheKey(namespace, key);
+        const count = await this.client.incr(storeKey);
+        if (count === 1) await this.client.expire(storeKey, Math.max(1, windowSeconds));
+        return count;
+    }
+
+    private serialize(namespace: string, key: string, value: CacheValue): string {
+        try {
+            const serialized = JSON.stringify(value);
+            if (serialized === undefined) throw new Error("value is undefined");
+            return serialized;
+        } catch (cause) {
+            throw new CacheSerializationError(namespace, key, cause);
+        }
     }
 }
 
