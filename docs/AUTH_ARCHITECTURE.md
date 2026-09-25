@@ -26,7 +26,14 @@ Provider 身份 → External Identity → ClientUser → Platform Session → Co
 
 管理员 Auth、管理员 SSO 与服务身份 token 是独立体系，不属于本文范围。
 
-## 两种已验证的 C 端入口
+## 交付状态
+
+- **已完成**：Auth API、Auth Console、Realm discovery、Auth0/Supabase 真实 Provider、可选内置 `username-password` Provider、SQLite + Memory 以及 MySQL + Redis 闭环。
+- **已完成**：历史本地用户迁移到 Auth-owned identifier/credential，保留原 `ClientUser.userId`；停用、归档、恢复和 session 撤销均已验证。
+- **已移除**：`/client-user/login`、`/client-user/register`、`/client-user/refresh`，刷新统一使用 `/auth/session/refresh`。
+- **后续 change**：`portal-auth-consumption` 负责 Portal、`auth-ui` 和 SDK 的动态 discovery、原生注册表单与旧调用方迁移。当前仓库仍保留 7 个消费文件、18 处旧引用，并由 `pnpm check:legacy-client-auth` 约束在已登记边界内。
+
+## 三种已验证的 C 端入口
 
 ### Auth0：托管登录页
 
@@ -40,7 +47,7 @@ C 端 SDK begin("auth0")
 ```
 
 Auth0 的 Client ID、Client Secret、Issuer 与 Callback URL 仅在 Auth Console 配置。C 端只使用
-`realmKey=default-client` 和 `connectionKey=auth0`，不持有 Auth0 Secret。
+`realmKey=default-client` 和管理员绑定的 `connectionKey`，不持有 Auth0 Secret。
 
 ### Supabase：宿主 SDK 交换
 
@@ -60,6 +67,11 @@ C 端 Supabase SDK 登录
 再映射为 External Identity、ClientUser 与平台 Cookie。旧 client-user 登录、注册和刷新端点已删除；
 注册属于 Auth Realm 的 Connection endpoint，刷新属于 Auth session endpoint。Portal 和登录 SDK 将在
 后续独立重构中消费这些 Auth API。
+
+本地密码的认证事实不再写入业务用户表：`AuthLocalIdentifier` 保存规范化查找 HMAC 和状态，
+`AuthLocalCredential` 保存 bcrypt 等单向哈希及版本信息；`ClientUser` 只保留业务资料和生命周期。
+新用户通过 `POST /auth/realms/:realmKey/connections/:connectionKey/register` 原子注册并立即建立
+平台 Cookie；登录通过 begin → credential transaction → complete；响应不含密码、哈希或平台 token。
 
 ## Connection 生命周期
 
@@ -89,11 +101,12 @@ Provider 展示资料会标准化并写入外部身份快照。首次外部登�
 
 ## 部署与验证
 
-- 本地：SQLite + Memory Cache 仅支持单进程体验；事务与撤销状态不会跨进程持久。
+- 本地：SQLite + Memory Cache 支持持久化业务/Auth 数据的单进程体验；Cache 中的一次性事务与撤销状态不跨进程共享。
 - 生产：MySQL migration + 共享原子 Cache（通常 Redis）+ 独立 AUTH_SECRET_ENCRYPTION_KEY
   与 32-byte base64 AUTH_IDENTIFIER_LOOKUP_KEY。
 - 每个 Auth migration 必须对临时空 MySQL 执行完整 `migration:run`；历史 migration 不得依赖当前 Entity 元数据。
 - Provider 真实验收使用 `scripts/auth-provider-real-e2e.mjs`；E2E 凭据只在忽略的本地环境文件或 CI Secrets 中存在。
+- 内置密码 Console + API 验收使用 `scripts/auth-local-password-e2e.mjs`；CI 矩阵覆盖 SQLite/Memory 和 MySQL/Redis。
 
 ## 扩展
 

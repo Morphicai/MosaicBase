@@ -1,59 +1,64 @@
-# 认证使用说明（optimus-next C 端）
+# C 端 Auth 使用说明（当前边界）
 
-## 一句话模型
+## 已交付的 Auth API
 
-**token 全程住在 httpOnly cookie 里，前端任何代码都不碰 token。**
-登录、续期、登出时由后台（client-user 模块）签发和清除 cookie，
-Next.js 的 `/api` 代理负责把 Set-Cookie 转发到浏览器。前端只关心"用户是谁"，
-不关心"凭证是什么"。
+平台的唯一认证链路是 Realm → Connection → Provider Runtime → External Identity → ClientUser →
+Platform Session。浏览器只接收 `HttpOnly` 的 `clientAccessToken` / `clientRefreshToken` Cookie，
+前端不得读写平台 token、Provider token、Secret 或密码。
 
+已交付入口：
+
+- `POST /api/auth/realms/:realmKey/begin`
+- `POST /api/auth/transactions/:transactionId/complete`
+- `POST /api/auth/realms/:realmKey/connections/:connectionKey/register`
+- `POST /api/auth/session/refresh`
+- `GET /api/client-user/me`、`GET /api/client-user/profile`、`POST /api/client-user/logout`
+
+旧的 `/api/client-user/login`、`register`、`refresh` 已删除，不应在新代码中调用。Portal、
+`auth-ui` 和动态登录 SDK 的完整迁移由后续 `portal-auth-consumption` change 负责。
+
+## 已交付的 Provider
+
+| Provider | 浏览器动作 | 平台动作 |
+|---|---|---|
+| Auth0 / OIDC | 跳转托管登录页 | 固定 callback 消费一次性 state/code，验证 ID Token |
+| Supabase | 宿主 Supabase SDK 登录后提交短期 JWT | 使用管理员配置的 issuer/JWKS 验签并兑换平台 Cookie |
+| username-password | 提交公开 Policy 允许的 identifier/password | `local-password` Driver 查询 Auth-owned identifier/credential |
+
+## SDK core 当前能力
+
+`@optimus/client-sdk` 是无框架的协议客户端：
+
+```ts
+const client = createOptimusClient({ realmKey: 'default-client' });
+const transaction = await client.auth.begin('username-password');
+const user = await client.auth.complete(transaction.transactionId, {
+  identifier: 'alice',
+  identifierKind: 'username',
+  password: 'password-from-form',
+});
+const current = await client.auth.me();
+await client.auth.logout();
 ```
-浏览器 ──同源 /api/* ──> Next 代理(route.ts) ──> optimus-api /client-user/*
-        cookie 自动带       透传 cookie             login/refresh/logout
-                            转发 Set-Cookie          写/清 httpOnly cookie
-```
 
-## 组件里怎么用
+SDK 不保存 token；`BaseHttpService` 在收到 401 时使用 Cookie 调用
+`/auth/session/refresh` 并重放一次原请求。页面、表单、路由跳转和 Supabase bridge 由宿主应用
+负责。动态 discovery、原生注册 helper 和 Portal UI 迁移属于后续 change，当前不要把旧
+`useAuth().login/register` facade 当作新 API 示例。
 
-唯一入口是 `components/auth/AuthProvider` 的 `useAuth()`（已挂在根 layout 上）：
+## 资料与账号规则
 
-```tsx
-import { useAuth } from '@/components/auth/AuthProvider';
+- `ClientUser` 是业务用户主键；Auth-owned 表保存本地 identifier 和 credential。
+- Auth0/Supabase 的 name、avatar、preferred username 等只作为展示资料快照。
+- 首次外部登录只补空的 nickname/avatar，之后不覆盖用户手工修改。
+- 相同 email、手机号、昵称或头像不会自动合并账号；合并必须是未来显式绑定流程。
+- `document.cookie` 不应包含平台 token；密码和外部 access token 只存在于一次认证请求。
 
-function MyComponent() {
-  const { user, isAuthenticated, login, register, logout, openLogin } = useAuth();
+## 本地与生产
 
-  if (!isAuthenticated) {
-    return <button onClick={openLogin}>登录</button>; // 弹出登录 Modal
-  }
-  return <span>你好，{user?.nickname || user?.username}</span>;
-}
-```
-
-- `login(username, password)`：密码经 `encryptPasswordFields`（@optimus/common，
-  与后台共享的 AES 实现）加密后提交；成功后响应体里的用户信息直接进状态
-- `register(...)`：注册接口不发 token（后台如此设计），Provider 内部注册成功后
-  自动串一次 login，用户无需二次输入
-- `logout()`：调后台 `/client-user/logout` 清 cookie，再清本地缓存，跳 `/auth`
-- `user` 的来源：登录响应 + `/client-user/me` 校验；localStorage 里的
-  `clientUserInfo` 只是首屏乐观缓存，**不含 token，也不是登录态依据**
-
-## 发认证请求
-
-什么都不用做。所有经 `optimusSDK.http`（或 `lib/api.ts`）发出的请求都走同源
-`/api` 代理，cookie 自动携带，后台守卫自己从 cookie 读 token。
-
-401 时 SDK 会凭 refresh cookie 自动调一次 `/auth/session/refresh` 并重放原请求；
-refresh 也失败说明真没登录，请求按失败返回，页面自行决定跳 `/auth`。
-
-## 登录页路径
-
-只有一个：`/auth`。历史上代码里出现过 `/login`、`/auth/login`，都不存在，
-已全部清理——新代码跳登录一律 `/auth`。
-
-## 后台侧约定（client-user 模块）
-
-- 双 JWT 与管理员体系完全隔离：`CLIENT_USER_JWT_SECRET`（access 2h）+
-  refresh 7d，cookie 名 `clientAccessToken` / `clientRefreshToken`
-- `/auth/session/refresh` 从 cookie 读 refreshToken，POST 空 body 即可
-- 密码字段服务端自动尝试解密，解密失败按明文处理（兼容 curl 手工调试）
+- 本地 SQLite + Memory Cache：支持单进程持久化业务/Auth 数据和完整逻辑验收；Cache 状态不跨进程共享。
+- 生产 MySQL + Redis（或其它共享原子 Cache）：必须配置 `AUTH_SECRET_ENCRYPTION_KEY` 和
+  32-byte base64 `AUTH_IDENTIFIER_LOOKUP_KEY`。
+- 管理员在 Auth Console 配置 Connection、Realm binding 和 write-only Credential；浏览器只拿
+  公开 Provider 参数，不能拿管理 PAT、Auth0 M2M Secret 或 Supabase Secret Key。
+<!-- End of current Auth boundary documentation -->

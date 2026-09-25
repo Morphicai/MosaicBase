@@ -18,6 +18,8 @@ const deferredConsumers = new Set([
 ]);
 const boundaryDocumentation = [
   "docs/AUTH_ARCHITECTURE.html",
+  "docs/AUTH_ARCHITECTURE.md",
+  "packages/optimus-next/docs/AUTH_USAGE.md",
   "openspec/specs/native-password-provider/spec.md",
   "openspec/changes/unify-local-password-provider/",
   "openspec/changes/portal-auth-consumption/",

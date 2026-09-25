@@ -97,6 +97,8 @@
     .path.local h3 { color: var(--danger); }
     .warning { margin-top: 14px; border-left: 3px solid var(--danger); padding: 9px 12px; color: var(--ink); background: var(--danger-soft); border-radius: 0 8px 8px 0; font-size: 13px; }
     .warning strong { color: var(--danger); }
+    .status { margin-top: 16px; border: 1px solid color-mix(in oklch, var(--violet) 38%, var(--line)); border-radius: 11px; padding: 12px 14px; color: var(--ink); background: var(--violet-soft); font-size: 13px; }
+    .status strong { color: var(--violet); }
     .identity-grid { display: grid; grid-template-columns: 1.2fr 24px 1fr 24px 1.05fr 24px 1.2fr; gap: 9px; align-items: stretch; }
     .key { margin-top: 9px; padding: 8px; border-radius: 7px; color: var(--code); background: color-mix(in oklch, var(--violet-soft) 72%, var(--surface)); font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
     .standard { border-color: color-mix(in oklch, var(--violet) 48%, var(--line)); }
@@ -138,9 +140,9 @@
       <div>
         <p class="eyebrow">Optimus · Current state, not a target sketch</p>
         <h1>一套内部身份与会话，接住多种外部登录</h1>
-        <p class="lede">Provider 只负责证明“用户是谁”；平台统一完成身份映射、会话签发与业务授权。用户名密码已是内置 Provider，与 Auth0、Supabase 共用同一 Runtime 主链路。</p>
+        <p class="lede">Provider 只负责证明“用户是谁”；平台统一完成身份映射、会话签发与业务授权。用户名密码已是内置 Provider，与 Auth0、Supabase 共用同一 Runtime 主链路。本页是已完成的 Auth API + Console 事实基线，Portal/SDK 消费端另由后续 change 收口。</p>
       </div>
-      <div class="stamp">事实基线 · 2026-09-25<br>范围：C 端认证，不含管理员 Auth</div>
+      <div class="stamp">事实基线 · 2026-09-25<br>范围：C 端 Auth API + Console，不含管理员 Auth</div>
     </header>
 
     <div class="topology" aria-label="架构阅读提示">
@@ -231,7 +233,7 @@
         <div class="warning"><strong>当前边界：</strong>Auth0、Supabase 与用户名密码均通过唯一 Provider Runtime 建立平台 session。旧 <code>/client-user/login</code>、<code>register</code>、<code>refresh</code> 已移除；session 刷新属于 <code>/auth/session/refresh</code>。</div>
         <div class="down" aria-hidden="true"></div>
         <div class="flow-grid">
-          <div class="node"><span class="tag">C 端 SDK</span><h3>begin / complete</h3><p>只提交 <code>realmKey</code> 和绑定的 <code>connectionKey</code>；不持有 Provider Secret。</p></div>
+          <div class="node"><span class="tag">消费协议边界</span><h3>begin / complete</h3><p>Auth API 已稳定；现有 SDK core 支持事务、<code>me()</code>、logout 和 Cookie refresh。Portal 的动态 discovery、原生注册表单迁移属于后续 <code>portal-auth-consumption</code>。</p></div>
           <div class="arrow" aria-hidden="true"></div>
           <div class="node"><span class="tag">短期一次性状态</span><h3>Auth Transaction</h3><p>持久化审计锚点 + Cache 中一次性 state / PKCE / nonce；重放、过期和重复消费均失败。</p></div>
           <div class="arrow" aria-hidden="true"></div>
@@ -263,7 +265,7 @@
         <div class="business-grid">
           <div class="node"><span class="tag">浏览器</span><h3>HttpOnly Cookie</h3><p><code>clientAccessToken</code> / refresh token 不可被页面 JavaScript 读取；SDK 通过 <code>me()</code> 获取用户视图。</p></div>
           <div class="arrow" aria-hidden="true"></div>
-          <div class="node"><span class="tag">平台入口</span><h3>ClientUserAuth Guard</h3><p>校验 issuer、audience、sid、session、Realm、Connection 与用户状态；Cache 不可用时 fail closed。</p></div>
+          <div class="node"><span class="tag">平台入口</span><h3>UnifiedAuthGuard + <code>@ClientUserAuth()</code></h3><p>校验 issuer、audience、sid、session、Realm、Connection 与用户状态；Cache 不可用时 fail closed。旧 HMAC <code>ClientUserAuthGuard</code> 已删除。</p></div>
           <div class="arrow" aria-hidden="true"></div>
           <div class="node"><span class="tag">L2 业务服务</span><h3>业务接口与授权</h3><p>只收到可信的 <code>ClientUser</code> 上下文，不解析 Auth0/Supabase token，不直读 Auth DB，也不接触 Provider Secret。</p></div>
         </div>
@@ -273,7 +275,18 @@
           <div class="boundary"><strong>业务边界</strong><span>Provider 的选择、协议、token 与账号合并规则不会泄漏到领域业务代码。</span></div>
         </div>
       </article>
+
+      <article class="band identity">
+        <div class="band-head"><h2>06 · 内置密码的 Auth-owned 数据：凭据不再属于业务用户表</h2><p>ClientUser 保留业务资料，Auth 负责认证事实</p></div>
+        <div class="boundary-grid">
+          <div class="boundary"><strong>AuthLocalIdentifier</strong><span>保存 username/email/phone 的类型、规范化查找 HMAC、启用与验证状态；新认证不读取 ClientUser 的同名字段。</span></div>
+          <div class="boundary"><strong>AuthLocalCredential</strong><span>保存 bcrypt 等自适应单向哈希、hash version、变更时间和 must-change；密码明文不落库、不进日志、不回响应。</span></div>
+          <div class="boundary"><strong>迁移与旧字段</strong><span>历史 password_hash/username/email/phone 只作为可审计迁移输入；业务表物理字段删除另建 schema cleanup change。</span></div>
+        </div>
+      </article>
     </section>
+
+    <div class="status"><strong>交付状态：</strong>Auth API、Auth Console、Auth0/Supabase 真实 Provider E2E、内置用户名密码的 SQLite + Memory / MySQL + Redis 闭环均已完成。Portal/auth-ui 仍有 7 个文件、18 处旧消费引用，已登记到后续 <code>portal-auth-consumption</code>，不能把旧 <code>/client-user/login|register|refresh</code> 描述为当前可用接口。</div>
 
     <section class="dictionary" aria-labelledby="term-heading">
       <h2 id="term-heading">读图词典：哪些是标准术语，哪些是平台模型</h2>
@@ -290,7 +303,7 @@
     </section>
 
     <footer>
-      <span>当前事实：Auth0 / Supabase 已验证；微信 Driver 为 mock 覆盖；手机号 OTP 尚未实现真实 Provider。</span>
+      <span>当前事实：Auth0 / Supabase / username-password 均已完成闭环；微信 Driver 仅有 mock 覆盖，手机号 OTP 尚未实现真实 Provider；Portal/SDK 动态消费待后续 change。</span>
       <span><a href="AUTH_ARCHITECTURE.md">文字架构说明</a> · <a href="ARCHITECTURE.html">平台总架构</a> · <a href="../ARCHITECTURE.md">根目录总览</a></span>
     </footer>
   </main>
