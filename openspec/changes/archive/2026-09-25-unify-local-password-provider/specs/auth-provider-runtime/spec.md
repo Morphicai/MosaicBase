@@ -1,0 +1,39 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: 统一 Provider 事务
+
+系统 SHALL 通过 `begin` 和 `complete` 两阶段处理 Provider 认证。`begin` SHALL 为 redirect、
+challenge 或 credential-request 返回短期一次性 transaction；`complete` 成功时 SHALL 只返回
+已验证的 connectionId、issuer、subject、认证时间、证据和白名单资料。内置凭据 Provider 的
+credential-request SHALL 只返回 Connection Policy 允许公开的字段描述与限制，且不得返回凭据、
+账号存在性、内部用户 ID、速率限制状态或平台 token。
+
+#### Scenario: Provider 完成认证
+- **WHEN** 已启用 Connection 的 Driver 完成验证
+- **THEN** 身份目录收到统一 VerifiedExternalIdentity，而 Driver 不创建 ClientUser 或签发平台 token
+
+#### Scenario: 内置凭据请求
+- **WHEN** C 端对启用的 `username-password` Connection 调用 begin
+- **THEN** 系统创建一次性 transaction 并返回 credential-request 描述，浏览器可据此渲染允许的登录字段但看不到任何敏感或账号存在性信息
+
+#### Scenario: 凭据 transaction 重放
+- **WHEN** 已完成、过期或已消费的内置凭据 transaction 被再次用于 complete
+- **THEN** 系统拒绝请求且不执行第二次密码校验或 session 签发
+
+## ADDED Requirements
+
+### Requirement: Realm 登录方式公开描述
+
+系统 SHALL 为 C 端公开一个 Realm-scoped、无 Secret 的已启用登录方式描述，只包含允许展示的
+standard Connection、显示名称、排序、交互种类和 Provider Policy 的公开字段。测试、停用、归档、
+未绑定的 Connection 以及管理/运行时凭据 SHALL NOT 出现在该描述中。
+
+#### Scenario: 消费端发现可用登录方式
+- **WHEN** 任一 C 端消费端为已启用 Realm 请求登录方式描述
+- **THEN** 响应包含 Auth0、Supabase 或内置凭据等已绑定标准入口的安全描述，后续 Portal/SDK 可据此实现而无需修改 Auth API
+
+#### Scenario: Connection 被归档
+- **WHEN** 管理员归档一个已展示的 Connection 后请求 Realm 登录方式描述
+- **THEN** 该 Connection 不再出现，且浏览器无法借旧 key 开始认证

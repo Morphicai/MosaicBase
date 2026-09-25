@@ -9,6 +9,8 @@ import { AuthCredentialEntity } from "./entities/auth-credential.entity";
 import { AuthConnectionEntity } from "./entities/auth-connection.entity";
 import { AuthExternalIdentityEntity } from "./entities/auth-external-identity.entity";
 import { AuthIdentityDomainEntity } from "./entities/auth-identity-domain.entity";
+import { AuthLocalCredentialEntity } from "./entities/auth-local-credential.entity";
+import { AuthLocalIdentifierEntity } from "./entities/auth-local-identifier.entity";
 import { AuthRealmEntity } from "./entities/auth-realm.entity";
 import { AuthRealmConnectionEntity } from "./entities/auth-realm-connection.entity";
 import { AuthSessionEntity } from "./entities/auth-session.entity";
@@ -21,6 +23,9 @@ import { AuthControlPlaneService } from "./auth-control-plane.service";
 import { AuthProviderRegistry } from "./providers/auth-provider-registry.service";
 import { AuthProviderRuntimeService } from "./providers/auth-provider-runtime.service";
 import { GenericOidcProvider } from "./providers/generic-oidc.provider";
+import { LocalPasswordIdentityStore } from "./providers/local-password-identity.store";
+import { LocalPasswordEnrollmentService } from "./providers/local-password-enrollment.service";
+import { LocalPasswordDriver } from "./providers/local-password.provider";
 import { JwksResolver } from "./providers/jwt-verifier";
 import { SupabaseJwksProvider } from "./providers/supabase.provider";
 import { WeChatMiniProvider, WeChatWebProvider } from "./providers/wechat.provider";
@@ -29,6 +34,14 @@ import { RemoteProviderDriver } from "./providers/remote-provider";
 import { FakeSmsSender, SMS_SENDER } from "./providers/sms-sender";
 import { AuthModule } from "../auth/auth.module";
 import { ServiceRegistryEntity } from "../service-ops/service-registry.entity";
+import { ProviderOnboardingRegistry } from "./onboarding/provider-onboarding.registry";
+import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
+import { AuthOnboardingRunEntity } from "./onboarding/auth-onboarding-run.entity";
+import { AuthOnboardingPlanEntity } from "./onboarding/auth-onboarding-plan.entity";
+import { AuthOnboardingController } from "./onboarding/auth-onboarding.controller";
+import { AuthOnboardingService } from "./onboarding/auth-onboarding.service";
+import { AuthManagedDiscoveryService } from "./onboarding/auth-managed-discovery.service";
+import { DefaultClientKeyCompatibilityService } from "./default-client-key-compatibility.service";
 
 @Module({
     imports: [ConfigModule, forwardRef(() => AuthModule), JwtModule.registerAsync({
@@ -42,14 +55,19 @@ import { ServiceRegistryEntity } from "../service-ops/service-registry.entity";
         AuthConnectionEntity,
         AuthExternalIdentityEntity,
         AuthIdentityDomainEntity,
+        AuthLocalCredentialEntity,
+        AuthLocalIdentifierEntity,
         AuthRealmEntity,
         AuthRealmConnectionEntity,
         AuthSessionEntity,
         AuthTransactionEntity,
         ClientUserEntity,
         ServiceRegistryEntity,
+        AuthProviderIntegrationEntity,
+        AuthOnboardingRunEntity,
+        AuthOnboardingPlanEntity,
     ])],
-    controllers: [AuthCredentialController, AuthControlPlaneController, AuthProviderController],
+    controllers: [AuthCredentialController, AuthControlPlaneController, AuthProviderController, AuthOnboardingController],
     providers: [
         AuthCredentialService,
         AuthStateStoreService,
@@ -58,6 +76,9 @@ import { ServiceRegistryEntity } from "../service-ops/service-registry.entity";
         AuthControlPlaneService,
         JwksResolver,
         GenericOidcProvider,
+        LocalPasswordIdentityStore,
+        LocalPasswordEnrollmentService,
+        LocalPasswordDriver,
         SupabaseJwksProvider,
         WeChatWebProvider,
         WeChatMiniProvider,
@@ -65,15 +86,19 @@ import { ServiceRegistryEntity } from "../service-ops/service-registry.entity";
         { provide: SMS_SENDER, useClass: FakeSmsSender },
         {
             provide: AuthProviderRegistry,
-            inject: [GenericOidcProvider, SupabaseJwksProvider, WeChatWebProvider, WeChatMiniProvider, RemoteProviderDriver],
-            useFactory: (oidc: GenericOidcProvider, supabase: SupabaseJwksProvider, wechatWeb: WeChatWebProvider, wechatMini: WeChatMiniProvider, remote: RemoteProviderDriver) => {
+            inject: [GenericOidcProvider, LocalPasswordDriver, SupabaseJwksProvider, WeChatWebProvider, WeChatMiniProvider, RemoteProviderDriver],
+            useFactory: (oidc: GenericOidcProvider, localPassword: LocalPasswordDriver, supabase: SupabaseJwksProvider, wechatWeb: WeChatWebProvider, wechatMini: WeChatMiniProvider, remote: RemoteProviderDriver) => {
                 const registry = new AuthProviderRegistry();
-                registry.initialize([oidc, supabase, wechatWeb, wechatMini, remote]);
+                registry.initialize([oidc, localPassword, supabase, wechatWeb, wechatMini, remote]);
                 return registry;
             },
         },
         AuthProviderRuntimeService,
+        ProviderOnboardingRegistry,
+        AuthOnboardingService,
+        AuthManagedDiscoveryService,
+        DefaultClientKeyCompatibilityService,
     ],
-    exports: [AuthCredentialService, AuthStateStoreService, ClientIdentityDirectoryService, ClientSessionService, AuthProviderRegistry, AuthProviderRuntimeService, SMS_SENDER, JwtModule],
+    exports: [AuthCredentialService, AuthStateStoreService, ClientIdentityDirectoryService, ClientSessionService, LocalPasswordEnrollmentService, AuthProviderRegistry, AuthProviderRuntimeService, ProviderOnboardingRegistry, AuthOnboardingService, AuthManagedDiscoveryService, SMS_SENDER, JwtModule],
 })
 export class ClientAuthModule {}

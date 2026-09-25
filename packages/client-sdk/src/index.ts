@@ -48,7 +48,7 @@ export class OptimusClient {
   private readonly listeners = new Set<AuthListener>();
 
   constructor(options: OptimusClientOptions = {}) {
-    this.realmKey = options.realmKey || options.appId || "legacy-client";
+    this.realmKey = options.realmKey || options.appId || "default-client";
     this.http = options.http || new BaseHttpService({ baseURL: options.apiBaseUrl || "/api", timeout: options.timeout, withCredentials: true } as HttpConfig);
     const prefix = `optimus:${options.appId || this.realmKey}:`;
     this.localStorage = new StorageService({ prefix: `${prefix}local:` });

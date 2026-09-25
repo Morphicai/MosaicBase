@@ -17,10 +17,9 @@
 `clientAccessToken` cookie，交给 `ClientUserService.verifyToken()` 验，
 全程没有签名逻辑。
 
-> 早期文档写过一套 HMAC 签名鉴权（`client-uid` / `client-sign` /
-> `client-timestamp` 三个头 + `CLIENT_USER_SIGN_KEY`），那是另一个类
-> `ClientUserAuthGuard` 的行为，**它在 optimus-api 里已无任何调用点**
-> （只剩自己的 docstring）。`@ClientUserAuth()` 走的不是那条路。
+> 早期曾有一套 HMAC Header 鉴权（client-uid / client-sign /
+> client-timestamp 三个头 + CLIENT_USER_SIGN_KEY）；该实现已删除。
+> @ClientUserAuth() 始终只走平台 session，不走 HMAC Header。
 
 ## 二、权限码：ADMIN 模式默认拒绝（fail-closed）
 

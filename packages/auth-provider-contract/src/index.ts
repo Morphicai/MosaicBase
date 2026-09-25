@@ -23,7 +23,7 @@ export interface AuthProviderTransaction {
 export interface AuthProviderBeginResult {
     kind: "redirect" | "challenge" | "credential-request";
     authorizationUrl?: string;
-    challenge?: Record<string, unknown>;
+    challenge?: Record<string, unknown> | NativeCredentialRequestDescriptor;
     transactionContext?: Record<string, unknown>;
 }
 
@@ -87,10 +87,7 @@ export async function runProviderConformanceSuite(
     if (!result.connectionId || !result.issuer || !result.subject || !result.authenticatedAt) {
         throw new Error("Provider result is not a complete VerifiedExternalIdentity");
     }
-    const serialized = JSON.stringify(result);
-    if (/accessToken|refreshToken|platformToken|password|secret/i.test(serialized)) {
-        throw new Error("Provider result contains a platform token or secret");
-    }
+    assertNoSensitiveIdentityOutput(result);
     if (fixture.expiredInput) {
         const expiredInput = fixture.expiredInput;
         await expectRejected(() => driver.complete(fixture.connection, { ...fixture.transaction, expiresAt: new Date(0) }, expiredInput));
@@ -101,6 +98,9 @@ export async function runProviderConformanceSuite(
     }
 }
 
+export * from "./onboarding";
+export * from "./native-password";
+
 async function expectRejected(fn: () => Promise<unknown>): Promise<void> {
     try {
         await fn();
@@ -109,3 +109,20 @@ async function expectRejected(fn: () => Promise<unknown>): Promise<void> {
     }
     throw new Error("Provider conformance fixture was accepted but should have been rejected");
 }
+
+/**
+ * `local-password` is a valid protocol name, so checking a JSON string for the
+ * word “password” falsely rejects a safe identity result. Check data-bearing
+ * keys instead; Providers may never return credential/token material by key.
+ */
+function assertNoSensitiveIdentityOutput(value: unknown, path = ""): void {
+    if (!value || typeof value !== "object") return;
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+        const childPath = path ? `${path}.${key}` : key;
+        if (/(^|[_-])(access[_-]?token|refresh[_-]?token|platform[_-]?token|password|secret)([_-]|$)/i.test(key)) {
+            throw new Error(`Provider result contains sensitive material at ${childPath}`);
+        }
+        assertNoSensitiveIdentityOutput(child, childPath);
+    }
+}
+import type { NativeCredentialRequestDescriptor } from "./native-password";

@@ -85,7 +85,7 @@ export class BaseHttpService {
       // refreshToken 在 httpOnly cookie 里，后台自己读，body 为空即可。
       // 注意用裸 axios 而不是 this.client，避免 401 拦截器递归触发刷新
       const response = await axios.post(
-        `${this.client.defaults.baseURL}/client-user/refresh`,
+        `${this.client.defaults.baseURL}/auth/session/refresh`,
         {},
         { withCredentials: true }
       );

@@ -168,7 +168,17 @@ function assertNotExpired(transaction: AuthProviderTransaction): void {
 }
 
 function pickProfile(claims: Record<string, unknown>): Record<string, unknown> {
-    return Object.fromEntries(["email", "nickname", "name", "picture", "preferred_username"].filter((key) => typeof claims[key] === "string").map((key) => [key, claims[key]]));
+    return compactProfile({
+        email: stringValue(claims.email),
+        emailVerified: claims.email_verified === true,
+        displayName: stringValue(claims.name) || stringValue(claims.nickname),
+        avatar: stringValue(claims.picture),
+        username: stringValue(claims.preferred_username),
+    });
+}
+
+function compactProfile(values: Record<string, unknown>): Record<string, unknown> {
+    return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined && value !== null && value !== ""));
 }
 
 function stringValue(value: unknown): string | undefined {

@@ -142,7 +142,7 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
         expect(response.body.data.isInitialized).toBe(true);
     });
 
-    it("初始化事务同时写入安全的 Auth baseline，不预置第三方 Provider", async () => {
+    it("初始化事务写入默认 Auth 边界，但不强制预置任何 C 端登录方式", async () => {
         const connection = app.get(Connection);
         const domains = await connection.getRepository(AuthIdentityDomainEntity).find();
         const connections = await connection.getRepository(AuthConnectionEntity).find();
@@ -150,16 +150,9 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
         const bindings = await connection.getRepository(AuthRealmConnectionEntity).find();
 
         expect(domains).toHaveLength(1);
-        expect(connections).toHaveLength(1);
+        expect(connections).toHaveLength(0);
         expect(realms).toHaveLength(1);
-        expect(bindings).toHaveLength(1);
-        expect(connections[0]).toMatchObject({
-            connectionKey: "legacy-local-password",
-            driverKey: "local-password",
-            credentialRef: null,
-            publicConfig: null,
-        });
-        expect(connections.some((row) => row.driverKey !== "local-password")).toBe(false);
+        expect(bindings).toHaveLength(0);
     });
 
     it("POST /api/login 用刚创建的账号密码应登录成功并返回 token", async () => {

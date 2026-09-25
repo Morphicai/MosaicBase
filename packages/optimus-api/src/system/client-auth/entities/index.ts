@@ -1,8 +1,14 @@
-export { AuthConnectionEntity } from "./auth-connection.entity";
+export { AuthConnectionEntity, AuthConnectionResourceKind } from "./auth-connection.entity";
 export { AuthCredentialEntity } from "./auth-credential.entity";
 export { AuthExternalIdentityEntity } from "./auth-external-identity.entity";
 export { AuthIdentityDomainEntity } from "./auth-identity-domain.entity";
+export { AuthLocalCredentialEntity } from "./auth-local-credential.entity";
+export { AuthLocalIdentifierEntity } from "./auth-local-identifier.entity";
+export { AuthLocalIdentifierKind } from "./auth-local-identifier.types";
 export { AuthRealmConnectionEntity } from "./auth-realm-connection.entity";
 export { AuthRealmEntity } from "./auth-realm.entity";
 export { AuthSessionEntity, AuthSessionStatus } from "./auth-session.entity";
 export { AuthTransactionEntity, AuthTransactionStatus } from "./auth-transaction.entity";
+export { AuthProviderIntegrationEntity } from "../onboarding/auth-provider-integration.entity";
+export { AuthOnboardingRunEntity, AuthOnboardingRunStatus } from "../onboarding/auth-onboarding-run.entity";
+export { AuthOnboardingPlanEntity } from "../onboarding/auth-onboarding-plan.entity";

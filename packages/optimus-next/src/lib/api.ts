@@ -42,7 +42,7 @@ async function refreshToken(): Promise<boolean> {
 
 async function performTokenRefresh(): Promise<boolean> {
   try {
-    const response = await axios.post('/api/client-user/refresh', {}, { 
+    const response = await axios.post('/api/auth/session/refresh', {}, {
       withCredentials: true 
     });
 
@@ -205,4 +205,3 @@ export async function patch<T = any>(url: string, data?: any, config?: AxiosRequ
 }
 
 export default apiClient
-

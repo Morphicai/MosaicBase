@@ -1,5 +1,4 @@
 import { MigrationInterface, QueryRunner } from "typeorm";
-import { seedAuthBootstrapTopology } from "../shared/database/auth-bootstrap-seed";
 
 /**
  * 把既有本地 C 端账号链路显式放进新的 Auth 模型。
@@ -12,10 +11,28 @@ export class SeedLegacyClientAuthRealm1733320000000 implements MigrationInterfac
     name = "SeedLegacyClientAuthRealm1733320000000";
 
     public async up(queryRunner: QueryRunner): Promise<void> {
-        // The static local-password topology is the same TypeORM-managed seed
-        // used by a clean installation. Only the legacy-account compatibility
-        // connection and data mapping below are migration-specific.
-        await seedAuthBootstrapTopology(queryRunner);
+        // This migration must never use current Entity metadata: later
+        // migrations add columns to op_auth_connection, which do not exist at
+        // this point in a fresh migration sequence. Pin the v173332 schema
+        // explicitly, then let later migrations rename/extend it.
+        await queryRunner.query(`INSERT INTO \`op_auth_identity_domain\` (\`domain_key\`, \`name\`, \`owner_scope\`, \`enabled\`)
+SELECT 'legacy-client-users', 'Legacy C端用户目录', 'system', 1
+WHERE NOT EXISTS (SELECT 1 FROM \`op_auth_identity_domain\` WHERE \`domain_key\` = 'legacy-client-users')`);
+
+        await queryRunner.query(`INSERT INTO \`op_auth_connection\` (\`connection_key\`, \`driver_key\`, \`owner_scope\`, \`credential_ref\`, \`credential_version\`, \`public_config\`, \`enabled\`)
+SELECT 'legacy-local-password', 'local-password', 'system', NULL, 1, NULL, 1
+WHERE NOT EXISTS (SELECT 1 FROM \`op_auth_connection\` WHERE \`connection_key\` = 'legacy-local-password')`);
+
+        await queryRunner.query(`INSERT INTO \`op_auth_realm\` (\`identity_domain_id\`, \`realm_key\`, \`name\`, \`public_config\`, \`session_policy\`, \`enabled\`)
+SELECT d.\`identity_domain_id\`, 'legacy-client', 'Legacy C端认证入口', NULL, NULL, 1
+FROM \`op_auth_identity_domain\` d
+WHERE d.\`domain_key\` = 'legacy-client-users'
+  AND NOT EXISTS (SELECT 1 FROM \`op_auth_realm\` WHERE \`realm_key\` = 'legacy-client')`);
+
+        await queryRunner.query(`INSERT IGNORE INTO \`op_auth_realm_connection\` (\`realm_id\`, \`connection_id\`, \`enabled\`, \`is_default\`, \`display_order\`, \`binding_config\`)
+SELECT r.\`realm_id\`, c.\`connection_id\`, 1, 1, 0, NULL
+FROM \`op_auth_realm\` r CROSS JOIN \`op_auth_connection\` c
+WHERE r.\`realm_key\` = 'legacy-client' AND c.\`connection_key\` = 'legacy-local-password'`);
 
         await queryRunner.query(`INSERT INTO \`op_auth_connection\` (\`connection_key\`, \`driver_key\`, \`owner_scope\`, \`credential_version\`, \`enabled\`)
 SELECT 'legacy-external-accounts', 'legacy-external', 'system', 1, 0

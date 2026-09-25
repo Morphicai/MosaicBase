@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Badge, Button, Card, Col, Descriptions, Empty, Form, Input, Modal,
-  Row, Select, Space, Statistic, Switch, Table, Tabs, Tag, Tooltip, Typography, message,
+  Alert, Badge, Button, Card, Col, Collapse, Descriptions, Drawer, Empty, Form, Input, Modal,
+  Row, Select, Space, Statistic, Switch, Table, Tabs, Tag, Tooltip, Typography, InputNumber, message,
 } from 'antd';
-import { KeyOutlined, LinkOutlined, LockOutlined, PlusOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import { ExperimentOutlined, InboxOutlined, KeyOutlined, LinkOutlined, LockOutlined, PlusOutlined, RocketOutlined, RollbackOutlined, SafetyCertificateOutlined, ToolOutlined } from '@ant-design/icons';
 import { authConsoleApi } from '../../apis/auth';
 
 const { Text, Title, Paragraph } = Typography;
@@ -23,6 +23,8 @@ const showResult = (result, fallback) => {
 };
 
 const configText = (config) => config && Object.keys(config).length ? JSON.stringify(config) : '—';
+const driverLabel = (driverKey) => driverKey === 'local-password' ? '用户名密码（内置）' : driverKey;
+const driverColor = (driverKey) => driverKey === 'supabase-jwks' ? 'cyan' : driverKey === 'local-password' ? 'blue' : 'purple';
 
 function CredentialWriter({ credentials, onSaved }) {
   const [form] = Form.useForm();
@@ -47,13 +49,13 @@ function CredentialWriter({ credentials, onSaved }) {
     }
   };
   return (
-    <Card bordered={false} title={<Space><LockOutlined />Write-only Credential</Space>}>
+    <div>
       <Alert
         type="warning"
         showIcon
         style={{ marginBottom: 16 }}
-        message="保存后不可再次查看 Secret"
-        description="界面只保留 credentialRef 与版本。不要把 Secret 填到 Connection 的公开配置中。"
+        message="仅高级运维使用：保存后不可再次查看 Secret"
+        description="日常接入请使用“接入供应商”向导。此入口仅用于迁移、排障或尚无专属表单的 Provider；界面只保留 credentialRef 与版本。"
       />
       <Form form={form} layout="vertical" onFinish={submit}>
         <Form.Item name="rotateRef" label="轮换已有 Credential（可选）">
@@ -63,12 +65,12 @@ function CredentialWriter({ credentials, onSaved }) {
             options={credentials.map((item) => ({ value: item.credentialRef, label: item.credentialRef + ' · v' + item.version }))}
           />
         </Form.Item>
-        <Form.Item name="payload" label="Secret payload" rules={[{ required: true, message: '请输入 Secret JSON' }]}>
+        <Form.Item name="payload" label="原始 Secret JSON" extra="例如 {&quot;clientSecret&quot;:&quot;...&quot;}；不要填写浏览器 Publishable Key 或用户密码。" rules={[{ required: true, message: '请输入 Secret JSON' }]}>
           <Input.TextArea autoComplete="off" rows={5} spellCheck={false} placeholder={'{"clientSecret":"仅本次提交"}'} />
         </Form.Item>
-        <Button type="primary" icon={<KeyOutlined />} htmlType="submit" loading={saving}>写入 Credential</Button>
+        <Button type="primary" icon={<KeyOutlined />} htmlType="submit" loading={saving}>写入原始 Credential</Button>
       </Form>
-    </Card>
+    </div>
   );
 }
 
@@ -103,8 +105,8 @@ function ConnectionWriter({ credentials, onSaved }) {
     }
   };
   return (
-    <Card bordered={false} title={<Space><SafetyCertificateOutlined />Provider Connection</Space>}>
-      <Paragraph type="secondary">Connection 对应真实的 Auth0 Tenant 或 Supabase Project。公开配置与 Secret 引用分开保存。</Paragraph>
+    <div>
+      <Paragraph type="secondary">仅高级运维使用。Connection 对应真实的 Auth0 Tenant 或 Supabase Project；正常接入请由“接入供应商”向导生成。</Paragraph>
       <Form form={form} layout="vertical" onFinish={submit} initialValues={{ audience: 'authenticated' }}>
         <Row gutter={16}>
           <Col xs={24} md={12}>
@@ -145,7 +147,105 @@ function ConnectionWriter({ credentials, onSaved }) {
         )}
         <Button type="primary" icon={<PlusOutlined />} htmlType="submit" loading={saving}>创建 Connection</Button>
       </Form>
-    </Card>
+    </div>
+  );
+}
+
+/** Provider-aware editor: public config is replace-only; a supplied Secret rotates its existing write-only reference. */
+function ConnectionEditor({ connection, onClose, onSaved }) {
+  const [form] = Form.useForm();
+  const [saving, setSaving] = useState(false);
+  const isAuth0 = connection?.driverKey === 'generic-oidc';
+  const isSupabase = connection?.driverKey === 'supabase-jwks';
+  const isLocalPassword = connection?.driverKey === 'local-password';
+  useEffect(() => {
+    if (!connection) return;
+    form.resetFields();
+    const config = connection.publicConfig || {};
+    form.setFieldsValue(isLocalPassword ? { allowUsername: (config.loginIdentifiers || []).includes('username'), allowEmail: (config.loginIdentifiers || []).includes('email'), allowPhone: (config.loginIdentifiers || []).includes('phone'), registrationEnabled: config.registrationEnabled !== false, minimumPasswordLength: config.password?.minimumLength || 8, maximumPasswordLength: config.password?.maximumLength || 128 } : { ...config });
+  }, [connection, form, isLocalPassword]);
+  const submit = async () => {
+    if (!connection) return;
+    const values = await form.validateFields();
+    const publicConfig = isLocalPassword
+      ? { version: 1, loginIdentifiers: [values.allowUsername ? 'username' : null, values.allowEmail ? 'email' : null, values.allowPhone ? 'phone' : null].filter(Boolean), registrationEnabled: values.registrationEnabled === true, password: { minimumLength: values.minimumPasswordLength, maximumLength: values.maximumPasswordLength }, recoveryEnabled: false, requireVerifiedIdentifier: false }
+      : isAuth0
+      ? {
+          issuer: values.issuer,
+          clientId: values.clientId,
+          redirectUri: values.redirectUri,
+          ...(values.connection ? { connection: values.connection } : {}),
+          ...(values.accessTokenAudience ? { accessTokenAudience: values.accessTokenAudience } : {}),
+        }
+      : {
+          issuer: values.issuer,
+          jwksUrl: values.jwksUrl,
+          audience: values.audience,
+        };
+    setSaving(true);
+    const result = await authConsoleApi.updateConnectionConfiguration(connection.connectionKey, {
+      publicConfig,
+      ...(isAuth0 && values.clientSecret ? { runtimeSecret: { clientSecret: values.clientSecret } } : {}),
+    });
+    setSaving(false);
+    if (showResult(result, values.clientSecret ? '配置已保存，Client Secret 已轮换' : '公开配置已保存')) {
+      onSaved();
+      onClose();
+    }
+  };
+  return (
+    <Drawer
+      title={connection ? '编辑 Connection：' + connection.connectionKey : '编辑 Connection'}
+      width={560}
+      open={!!connection}
+      onClose={onClose}
+      destroyOnClose
+    >
+      {connection && <>
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 20 }}
+          message="Connection key、Driver 与 Realm 绑定保持不变"
+          description="保存会替换完整公开运行配置。Secret 留空表示保持当前版本；填写新 Client Secret 会轮换 write-only Credential，之后不能查看。"
+        />
+        {isAuth0 && <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 20 }}
+          message="仅使用 Regular Web Application 凭据"
+          description="不要填 Auth0 Management API / Machine-to-Machine Application 的 Client ID 或 Secret。"
+        />}
+        {isLocalPassword && <Alert type="info" showIcon style={{ marginBottom: 20 }} message="仅修改公开用户名密码 Policy" description="保存后会影响此 Connection 的登录表单与注册规则。平台仍强制 bcrypt 哈希、最短 8 位、最多 128 位、限流与反枚举；忘记密码在未配置验证投递通道前保持关闭。" />}
+        <Form form={form} layout="vertical" onFinish={submit}>
+          {isAuth0 && <>
+            <Form.Item name="issuer" label="Auth0 Issuer" extra="完整 Tenant URL，必须含 https://。" rules={[{ required: true, message: '请输入 Auth0 Issuer' }, { type: 'url', message: '请输入完整 URL，例如 https://tenant.us.auth0.com/' }]}>
+              <Input placeholder="https://tenant.us.auth0.com/" />
+            </Form.Item>
+            <Form.Item name="clientId" label="登录 Application Client ID" extra="Auth0 Dashboard → Applications → Regular Web Application。" rules={[{ required: true, message: '请输入登录 Application Client ID' }]}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="redirectUri" label="Callback URL" extra="必须与 Auth0 Allowed Callback URLs 完全一致。" rules={[{ required: true, message: '请输入 Callback URL' }, { type: 'url', message: '请输入完整 Callback URL' }]}>
+              <Input placeholder="http://localhost:8084/api/auth/callback" />
+            </Form.Item>
+            <Form.Item name="connection" label="Auth0 数据库连接名（可选）" extra="留空由 Auth0 Application 的登录策略决定。"><Input placeholder="morphix-e2e-db" /></Form.Item>
+            <Form.Item name="accessTokenAudience" label="Access Token Audience（可选）" rules={[{ type: 'url', message: '请输入完整 Audience URL' }]}><Input placeholder="https://api.example.com" /></Form.Item>
+            <Form.Item name="clientSecret" label="新的 Application Client Secret（可选）" extra="留空保持当前 Credential。填写后会创建新版本，不可回看。"><Input.Password autoComplete="new-password" placeholder="仅在需要轮换时填写" /></Form.Item>
+          </>}
+          {isSupabase && <>
+            <Form.Item name="issuer" label="Supabase Issuer" rules={[{ required: true }, { type: 'url', message: '请输入完整 Issuer URL' }]}><Input placeholder="https://project.supabase.co/auth/v1" /></Form.Item>
+            <Form.Item name="jwksUrl" label="JWKS URL" rules={[{ required: true }, { type: 'url', message: '请输入完整 JWKS URL' }]}><Input placeholder="https://project.supabase.co/auth/v1/.well-known/jwks.json" /></Form.Item>
+            <Form.Item name="audience" label="Audience" rules={[{ required: true }]}><Input placeholder="authenticated" /></Form.Item>
+          </>}
+          {isLocalPassword && <>
+            <Row gutter={16}><Col xs={24} md={8}><Form.Item name="allowUsername" label="允许用户名登录" valuePropName="checked"><Switch checkedChildren="允许" unCheckedChildren="关闭" /></Form.Item></Col><Col xs={24} md={8}><Form.Item name="allowEmail" label="允许邮箱登录" valuePropName="checked"><Switch checkedChildren="允许" unCheckedChildren="关闭" /></Form.Item></Col><Col xs={24} md={8}><Form.Item name="allowPhone" label="允许手机号登录" valuePropName="checked"><Switch checkedChildren="允许" unCheckedChildren="关闭" /></Form.Item></Col></Row>
+            <Row gutter={16}><Col xs={24} md={12}><Form.Item name="minimumPasswordLength" label="最小密码长度" rules={[{ required: true, message: '请输入最小长度' }]}><InputNumber style={{ width: '100%' }} min={8} max={128} /></Form.Item></Col><Col xs={24} md={12}><Form.Item name="maximumPasswordLength" label="最大密码长度" rules={[{ required: true, message: '请输入最大长度' }]}><InputNumber style={{ width: '100%' }} min={8} max={128} /></Form.Item></Col></Row>
+            <Form.Item name="registrationEnabled" label="开放新用户注册" valuePropName="checked"><Switch checkedChildren="开放" unCheckedChildren="关闭" /></Form.Item>
+          </>}
+          <Button type="primary" htmlType="submit" loading={saving}>保存 Connection 配置</Button>
+        </Form>
+      </>}
+    </Drawer>
   );
 }
 
@@ -185,6 +285,9 @@ function RealmWriter({ domains, realms, connections, onSaved }) {
   return (
     <Row gutter={[16, 16]}>
       <Col xs={24}>
+        <Alert type="info" showIcon message="默认 C端认证入口会自动承接日常 Provider 接入" description="只有为独立 App、独立用户目录或特殊会话策略建边界时，才在这里新增 Realm。" />
+      </Col>
+      <Col xs={24}>
         <Card bordered={false} title="登录完成后跳转" size="small">
           <Paragraph type="secondary">OIDC callback 固定回到平台 API；认证完成后再跳转这里。生产环境请使用 HTTPS，浏览器请求不能覆盖此地址。</Paragraph>
           <Form form={redirectForm} layout="inline" onFinish={updateCompletionRedirect}>
@@ -199,7 +302,7 @@ function RealmWriter({ domains, realms, connections, onSaved }) {
         </Card>
       </Col>
       <Col xs={24} lg={12}>
-        <Card bordered={false} title="Auth Realm" style={{ height: '100%' }}>
+        <Card bordered={false} title="新增 App 认证入口（高级）" style={{ height: '100%' }}>
           <Form form={realmForm} layout="vertical" onFinish={createRealm}>
             <Form.Item name="realmKey" label="Realm key" rules={[{ required: true, pattern: /^[a-z][a-z0-9-]{0,63}$/ }]}><Input placeholder="shop-web" /></Form.Item>
             <Form.Item name="name" label="显示名称" rules={[{ required: true }]}><Input placeholder="Shop Web" /></Form.Item>
@@ -209,7 +312,7 @@ function RealmWriter({ domains, realms, connections, onSaved }) {
             <Form.Item name="completionRedirectUri" label="登录完成后跳转（可选）" rules={[{ type: 'url', message: '请输入有效 URL' }]}>
               <Input placeholder="https://portal.example/" />
             </Form.Item>
-            <Button type="primary" htmlType="submit" loading={saving}>创建 Realm</Button>
+            <Button type="primary" htmlType="submit" loading={saving}>创建 App Realm</Button>
           </Form>
         </Card>
       </Col>
@@ -231,18 +334,127 @@ function RealmWriter({ domains, realms, connections, onSaved }) {
   );
 }
 
+function ProviderOnboarding({ realms, connections, archivedConnections, onSaved }) {
+  const [catalog, setCatalog] = useState([]);
+  const [providerKind, setProviderKind] = useState('supabase');
+  const [mode, setMode] = useState('manual');
+  const [run, setRun] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [form] = Form.useForm();
+  useEffect(() => { authConsoleApi.onboardingCatalog().then((result) => { if (result.success) setCatalog(result.data || []); }); }, []);
+  const manifest = catalog.find((item) => item.providerKind === providerKind);
+  const isBuiltInUsernamePassword = providerKind === 'username-password';
+  const existingUsernamePassword = [...(connections || []), ...(archivedConnections || [])].find((item) => item.connectionKey === 'username-password');
+  const supportsManaged = manifest?.capabilities?.includes('managed');
+  useEffect(() => {
+    if (isBuiltInUsernamePassword) {
+      setMode('manual');
+      form.setFieldsValue({ connectionKey: 'username-password', allowUsername: true, allowEmail: true, allowPhone: true, registrationEnabled: true, minimumPasswordLength: 8, maximumPasswordLength: 128 });
+    }
+  }, [form, isBuiltInUsernamePassword]);
+  const submit = async () => {
+    if (isBuiltInUsernamePassword && existingUsernamePassword) {
+      message.info('用户名密码方式已存在；请在正式 Connections 列表中启用、停用、归档或恢复。');
+      return;
+    }
+    const values = await form.validateFields();
+    setBusy(true);
+    const activeFields = mode === 'manual'
+      ? (manifest?.manualPublicFields || []).concat(manifest?.runtimeSecretFields || [])
+      : (manifest?.provisioningCredentialFields || []);
+    const input = Object.fromEntries(activeFields.map((field) => [field.key, values[field.key]]));
+    const result = mode === 'manual'
+      ? await authConsoleApi.onboardingManualPlan({ providerKind, connectionKey: values.connectionKey, input, realmKey: values.realmKey, isDefault: values.isDefault })
+      : await authConsoleApi.onboardingManagedDiscover({ providerKind, integrationKey: values.integrationKey, provisioningPayload: input, realmKey: values.realmKey, isDefault: values.isDefault });
+    setBusy(false);
+    if (showResult(result, '已生成配置计划')) {
+      setRun({ ...(result.data || {}), _input: input, _connectionKey: values.connectionKey, _realmKey: values.realmKey, _isDefault: values.isDefault, _integrationKey: values.integrationKey });
+      form.resetFields();
+      if (isBuiltInUsernamePassword) form.setFieldsValue({ connectionKey: 'username-password' });
+    }
+  };
+  const apply = async () => {
+    if (!run?.plan) return;
+    const values = run._input || {};
+    setBusy(true);
+    const result = mode === 'manual'
+      ? await authConsoleApi.onboardingManualApply({ runId: run.runId, planVersion: String(run.plan.version), providerKind, connectionKey: run._connectionKey, input: values, realmKey: run._realmKey, isDefault: run._isDefault })
+      : await authConsoleApi.onboardingManagedApply({ runId: run.runId, planVersion: String(run.plan.version), providerKind, connectionKey: run.plan.publicPreview?.resources?.[0]?.connectionKey || run._integrationKey, realmKey: run._realmKey, isDefault: run._isDefault });
+    setBusy(false);
+    if (showResult(result, 'Provider 已接入')) { setRun(null); onSaved(); }
+  };
+  const renderFields = mode === 'manual'
+    ? (manifest?.manualPublicFields || []).concat(manifest?.runtimeSecretFields || [])
+    : (manifest?.provisioningCredentialFields || []);
+  const fieldRules = (field) => [
+    ...(field.required ? [{ required: true, message: '请填写' + field.label }] : []),
+    ...(field.type === 'url' ? [{ type: 'url', message: '请输入完整 URL，必须包含 http:// 或 https://' }] : []),
+    ...(field.pattern ? [{ pattern: new RegExp(field.pattern), message: field.label + '格式不正确' }] : []),
+  ];
+  return (
+    <Card bordered={false} title={<Space><RocketOutlined />Provider Onboarding（推荐）</Space>} style={{ marginBottom: 20 }}>
+      <Alert showIcon type="info" style={{ marginBottom: 16 }} message="先生成计划，再确认写入" description="手动和托管模式最终都会生成同一类 Connection。用户名密码是可选内置方式，不需要 Secret；未启用时 C 端密码登录不会开放。" />
+      {providerKind === 'auth0' && mode === 'manual' && <Alert showIcon type="warning" style={{ marginBottom: 16 }} message="请使用 Auth0 的登录 Application，不要使用 Management API / M2M 凭据" description="在 Auth0 Dashboard → Applications 中选择或创建 Regular Web Application；Callback URL 必须同时填在本页和 Auth0 的 Allowed Callback URLs 中。" />}
+      {providerKind === 'auth0' && mode === 'managed' && <Alert showIcon type="info" style={{ marginBottom: 16 }} message="管理凭据只用于自动发现" description="此模式使用 Management API / M2M 凭据读取 Tenant 配置；它不会成为用户登录时使用的 Client ID 或 Client Secret。" />}
+      {isBuiltInUsernamePassword && <Alert showIcon type="info" style={{ marginBottom: 16 }} message="密码安全底线由平台固定" description="可配置登录标识、开放注册和密码长度。哈希算法、最短 8 位、最多 128 位、限流、反枚举与认证事务有效期不能在控制台关闭或降低；忘记密码需先接入已验证的投递通道。" />}
+      {isBuiltInUsernamePassword && existingUsernamePassword && <Alert showIcon type="warning" style={{ marginBottom: 16 }} message="用户名密码方式已配置" description={existingUsernamePassword.archivedAt ? '当前已归档；请在“已归档 Connection”中恢复后再启用。' : '当前状态：' + (existingUsernamePassword.enabled ? '已启用。' : '已停用。') + ' 请在上方正式 Connections 列表管理它，避免重复创建。'} />}
+      <Form form={form} layout="vertical" onFinish={submit}>
+        <Row gutter={16}>
+          <Col xs={24} md={8}><Form.Item label="Provider"><Select data-testid="auth-onboarding-provider" value={providerKind} onChange={(value) => { setProviderKind(value); form.resetFields(); setRun(null); }} options={catalog.map((item) => ({ value: item.providerKind, label: item.providerKind === 'supabase' ? 'Supabase' : item.providerKind === 'username-password' ? '用户名密码（内置）' : 'Auth0 / OIDC' }))} /></Form.Item></Col>
+          <Col xs={24} md={8}><Form.Item label="接入方式"><Select data-testid="auth-onboarding-mode" value={mode} disabled={isBuiltInUsernamePassword} onChange={(value) => { setMode(value); form.resetFields(); setRun(null); }} options={[{ value: 'manual', label: isBuiltInUsernamePassword ? '平台内置' : '手动配置' }, ...(supportsManaged ? [{ value: 'managed', label: '管理凭据自动发现' }] : [])]} /></Form.Item></Col>
+          <Col xs={24} md={8}><Form.Item name={mode === 'manual' ? 'connectionKey' : 'integrationKey'} label={mode === 'manual' ? 'Connection key' : 'Integration key'} rules={[{ required: true }]}><Input data-testid="auth-onboarding-connection-key" disabled={isBuiltInUsernamePassword} placeholder={isBuiltInUsernamePassword ? 'username-password' : mode === 'manual' ? 'supabase-web' : 'supabase-project'} /></Form.Item></Col>
+        </Row>
+        <Row gutter={16}>{renderFields.map((field) => <Col xs={24} md={12} key={field.key}>{field.type === 'boolean' ? <Form.Item name={field.key} label={field.label} extra={field.help} valuePropName="checked"><Switch data-testid={'auth-onboarding-field-' + field.key} checkedChildren="允许" unCheckedChildren="关闭" /></Form.Item> : <Form.Item name={field.key} label={field.label} extra={field.help} rules={fieldRules(field)}>{field.type === 'number' ? <InputNumber data-testid={'auth-onboarding-field-' + field.key} style={{ width: '100%' }} min={field.key === 'minimumPasswordLength' ? 8 : 1} max={field.key === 'maximumPasswordLength' ? 128 : undefined} /> : <Input data-testid={'auth-onboarding-field-' + field.key} type={field.type === 'secret' ? 'password' : 'text'} autoComplete={field.type === 'secret' ? 'new-password' : 'off'} placeholder={field.type === 'secret' ? '仅本次提交，保存后不可查看' : field.placeholder || field.key} />}</Form.Item>}</Col>)}</Row>
+        <Row gutter={16}><Col xs={24} md={12}><Form.Item name="realmKey" label="认证入口" extra="留空时自动接入默认 C端认证入口；只有多 App 时才选择其他 Realm。"><Select data-testid="auth-onboarding-realm" allowClear placeholder="默认：默认 C端认证入口" options={realms.map((item) => ({ value: item.realmKey, label: item.name + ' (' + item.realmKey + ')' }))} /></Form.Item></Col><Col xs={24} md={6}><Form.Item name="isDefault" label="设为该入口的默认登录方式" valuePropName="checked"><Switch data-testid="auth-onboarding-default" /></Form.Item></Col></Row>
+        <Button data-testid="auth-onboarding-plan" type="primary" htmlType="submit" loading={busy} disabled={isBuiltInUsernamePassword && !!existingUsernamePassword}>{isBuiltInUsernamePassword ? '生成启用计划' : mode === 'manual' ? '生成手动配置计划' : '开始自动发现'}</Button>
+      </Form>
+      {run?.plan && <Card data-testid="auth-onboarding-preview" size="small" style={{ marginTop: 16 }} title={'计划 v' + run.plan.version}><Descriptions column={1} size="small"><Descriptions.Item label="状态">{run.status}</Descriptions.Item><Descriptions.Item label="公开配置预览"><Text code>{JSON.stringify(run.plan.publicPreview)}</Text></Descriptions.Item><Descriptions.Item label="动作">{run.plan.actions.map((action) => <Tag color={action.highImpact ? 'red' : 'blue'} key={action.key}>{action.summary}</Tag>)}</Descriptions.Item><Descriptions.Item label="权限摘要">{(run.plan.permissionSummary || []).length ? run.plan.permissionSummary.join(', ') : '不需要外部管理权限'}</Descriptions.Item></Descriptions><Space style={{ marginTop: 12 }}><Button data-testid="auth-onboarding-apply" type="primary" onClick={apply} loading={busy}>确认并应用</Button><Button onClick={() => { setRun(null); }}>取消计划</Button></Space></Card>}
+    </Card>
+  );
+}
+
+function AdvancedOperations({ credentials, domains, realms, connections, onSaved }) {
+  return (
+    <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      <Alert
+        type="warning"
+        showIcon
+        message="高级运维：直接修改底层认证资源"
+        description="正常接入请使用“接入供应商”。此处用于历史迁移、故障修复或尚无专属向导的 Provider；修改前请确认不会影响已有用户身份映射。"
+      />
+      <Collapse
+        items={[
+          { key: 'credential', label: <Space><LockOutlined />原始 Credential 保险箱</Space>, children: <CredentialWriter credentials={credentials} onSaved={onSaved} /> },
+          { key: 'connection', label: <Space><SafetyCertificateOutlined />原始 Connection 配置</Space>, children: <ConnectionWriter credentials={credentials} onSaved={onSaved} /> },
+          { key: 'realm', label: <Space><LinkOutlined />Realm 与入口绑定维护</Space>, children: <RealmWriter domains={domains} realms={realms} connections={connections} onSaved={onSaved} /> },
+        ]}
+      />
+    </Space>
+  );
+}
+
 export default function AuthConsole() {
   const [summary, setSummary] = useState({ identityDomains: [], realms: [], connections: [], bindings: [] });
   const [credentials, setCredentials] = useState([]);
   const [readiness, setReadiness] = useState(null);
+  const [integrations, setIntegrations] = useState([]);
+  const [archivedConnections, setArchivedConnections] = useState([]);
+  const [testConnections, setTestConnections] = useState([]);
+  const [editingConnection, setEditingConnection] = useState(null);
   const [loading, setLoading] = useState(true);
   const [changing, setChanging] = useState('');
   const load = useCallback(async () => {
     setLoading(true);
-    const result = await Promise.all([authConsoleApi.summary(), authConsoleApi.credentials(), authConsoleApi.readiness()]);
+    const result = await Promise.all([
+      authConsoleApi.summary(), authConsoleApi.credentials(), authConsoleApi.readiness(), authConsoleApi.onboardingIntegrations(),
+      authConsoleApi.archivedConnections(), authConsoleApi.testConnections(),
+    ]);
     if (result[0].success) setSummary(result[0].data || {});
     if (result[1].success) setCredentials(result[1].data || []);
     if (result[2].success) setReadiness(result[2].data);
+    if (result[3].success) setIntegrations(result[3].data || []);
+    if (result[4].success) setArchivedConnections(result[4].data || []);
+    if (result[5].success) setTestConnections(result[5].data || []);
     setLoading(false);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -266,13 +478,54 @@ export default function AuthConsole() {
       },
     });
   };
+  const archive = (connection) => {
+    Modal.confirm({
+      title: '归档 Connection',
+      content: '归档会先停用该登录入口、撤销其活跃会话，并从正式列表与 Realm 选择器隐藏。身份映射和审计历史会保留，之后可恢复为“停用”。',
+      okText: '停用并归档',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        const key = 'archive:' + connection.connectionKey;
+        setChanging(key);
+        const result = await authConsoleApi.archiveConnection(connection.connectionKey);
+        setChanging('');
+        if (showResult(result, 'Connection 已归档')) load();
+      },
+    });
+  };
+  const restore = (connection) => {
+    Modal.confirm({
+      title: '恢复 Connection',
+      content: '恢复后仍保持停用；请确认配置无误后，再单独启用登录入口。',
+      okText: '恢复为停用',
+      onOk: async () => {
+        const key = 'restore:' + connection.connectionKey;
+        setChanging(key);
+        const result = await authConsoleApi.restoreConnection(connection.connectionKey);
+        setChanging('');
+        if (showResult(result, 'Connection 已恢复，当前保持停用')) load();
+      },
+    });
+  };
   const columns = [
     { title: 'Connection', dataIndex: 'connectionKey', render: (value) => <Text code>{value}</Text> },
-    { title: 'Provider', dataIndex: 'driverKey', render: (value) => <Tag color={value === 'supabase-jwks' ? 'cyan' : 'purple'}>{value}</Tag> },
+    { title: 'Provider', dataIndex: 'driverKey', render: (value) => <Tag color={driverColor(value)}>{driverLabel(value)}</Tag> },
     { title: 'Credential', render: (_, item) => item.credentialRef ? <Tag color="gold" icon={<LockOutlined />}>{item.credentialRef + ' · v' + item.credentialVersion}</Tag> : <Text type="secondary">未绑定</Text> },
     { title: '公开配置', dataIndex: 'publicConfig', render: (value) => <Tooltip title={configText(value)}><Text ellipsis style={{ maxWidth: 220, display: 'inline-block' }}>{configText(value)}</Text></Tooltip> },
     { title: '状态', dataIndex: 'enabled', render: (value) => <Badge status={value ? 'success' : 'default'} text={value ? '已启用' : '已停用'} /> },
-    { title: '操作', render: (_, item) => <Button size="small" danger={item.enabled} loading={changing === item.connectionKey} onClick={() => toggle(item)}>{item.enabled ? '停用' : '启用'}</Button> },
+    { title: '操作', render: (_, item) => <Space size={6}>{['generic-oidc', 'supabase-jwks', 'local-password'].includes(item.driverKey) && <Button size="small" onClick={() => setEditingConnection(item)}>编辑</Button>}<Button size="small" danger={item.enabled} loading={changing === item.connectionKey} onClick={() => toggle(item)}>{item.enabled ? '停用' : '启用'}</Button><Button size="small" danger loading={changing === 'archive:' + item.connectionKey} onClick={() => archive(item)}>归档</Button></Space> },
+  ];
+  const archivedColumns = [
+    { title: 'Connection', dataIndex: 'connectionKey', render: (value) => <Text code>{value}</Text> },
+    { title: 'Provider', dataIndex: 'driverKey' },
+    { title: '归档时间', dataIndex: 'archivedAt', render: (value) => value ? new Date(value).toLocaleString() : '—' },
+    { title: '操作', render: (_, item) => <Button size="small" icon={<RollbackOutlined />} loading={changing === 'restore:' + item.connectionKey} onClick={() => restore(item)}>恢复</Button> },
+  ];
+  const testColumns = [
+    { title: '测试 Connection', dataIndex: 'connectionKey', render: (value) => <Text code>{value}</Text> },
+    { title: 'Provider', dataIndex: 'driverKey' },
+    { title: '状态', dataIndex: 'enabled', render: (value) => <Badge status={value ? 'processing' : 'default'} text={value ? '已启用（测试）' : '已停用'} /> },
+    { title: '操作', render: (_, item) => <Button size="small" danger icon={<InboxOutlined />} loading={changing === 'archive:' + item.connectionKey} onClick={() => archive(item)}>归档测试资源</Button> },
   ];
   return (
     <div style={{ maxWidth: 1440, margin: '0 auto', padding: 'clamp(16px, 3vw, 32px)' }}>
@@ -291,19 +544,24 @@ export default function AuthConsole() {
           <Col xs={24} lg={12} key={realm.realmId}><Card size="small" title={<Space><Text strong>{realm.name}</Text><Text code>{realm.realmKey}</Text></Space>}>
             {(bindings[realm.realmId] || []).length ? <Space direction="vertical" size={6} style={{ width: '100%' }}>{(bindings[realm.realmId] || []).map((binding) => (
               <div key={binding.realmConnectionId} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                <Space><LinkOutlined /><Text code>{binding.connection?.connectionKey || binding.connectionId}</Text><Tag color={binding.connection?.driverKey === 'supabase-jwks' ? 'cyan' : 'purple'}>{binding.connection?.driverKey || 'unknown'}</Tag>{binding.isDefault && <Tag color="blue">默认</Tag>}</Space>
+                <Space><LinkOutlined /><Text code>{binding.connection?.connectionKey || binding.connectionId}</Text><Tag color={driverColor(binding.connection?.driverKey)}>{driverLabel(binding.connection?.driverKey || 'unknown')}</Tag>{binding.isDefault && <Tag color="blue">默认</Tag>}</Space>
                 <Badge status={binding.enabled && binding.connection?.enabled ? 'success' : 'default'} text={binding.enabled && binding.connection?.enabled ? '可用' : '不可用'} />
               </div>
             ))}</Space> : <Text type="secondary">尚未绑定 Provider Connection</Text>}
           </Card></Col>
-        ))}</Row> : <Empty description="先创建 Realm，再绑定 Auth0 或 Supabase Connection" />}
+        ))}</Row> : <Empty description="先创建或选择认证入口，再接入一个登录方式" />}
       </Card>
-      <Card bordered={false} title="Connections" style={{ marginBottom: 20 }}><Table rowKey="connectionId" columns={columns} dataSource={summary.connections || []} loading={loading} pagination={false} /></Card>
-      <Tabs items={[
-        { key: 'credential', label: '1. Credential', children: <CredentialWriter credentials={credentials} onSaved={load} /> },
-        { key: 'connection', label: '2. Connection', children: <ConnectionWriter credentials={credentials} onSaved={load} /> },
-        { key: 'realm', label: '3. Realm 与绑定', children: <RealmWriter domains={summary.identityDomains || []} realms={summary.realms || []} connections={summary.connections || []} onSaved={load} /> },
+      {integrations.length > 0 && <Card bordered={false} title="Provider Integrations 状态" style={{ marginBottom: 20 }}><Table rowKey="integrationId" pagination={false} dataSource={integrations} columns={[{ title: 'Integration', dataIndex: 'integrationKey', render: (value) => <Text code>{value}</Text> }, { title: 'Provider', dataIndex: 'providerKind' }, { title: '模式', dataIndex: 'mode' }, { title: '状态', dataIndex: 'status', render: (value) => <Badge status={value === 'active' ? 'success' : 'warning'} text={value} /> }, { title: '最近发现', dataIndex: 'lastDiscoveredAt', render: (value) => value ? new Date(value).toLocaleString() : '—' }, { title: '同步', dataIndex: 'syncStatus', render: (value) => value || '—' }]} /></Card>}
+      <Card bordered={false} title="正式 Connections" style={{ marginBottom: 20 }}><Table rowKey="connectionId" columns={columns} dataSource={summary.connections || []} loading={loading} pagination={false} /></Card>
+      <Collapse style={{ marginBottom: 20 }} items={[
+        { key: 'archived', label: <Space><InboxOutlined />已归档 Connection（{archivedConnections.length}）</Space>, children: <><Alert type="info" showIcon style={{ marginBottom: 12 }} message="归档会保留身份映射和审计历史；恢复后保持停用。" /><Table rowKey="connectionId" columns={archivedColumns} dataSource={archivedConnections} pagination={false} /></> },
+        { key: 'test', label: <Space><ExperimentOutlined />测试资源（{testConnections.length}）</Space>, children: <><Alert type="warning" showIcon style={{ marginBottom: 12 }} message="这些 Connection 由真实 Provider/E2E 验收创建，不会作为正式登录入口显示。" /><Table rowKey="connectionId" columns={testColumns} dataSource={testConnections} pagination={false} /></> },
       ]} />
+      <Tabs defaultActiveKey="onboarding" items={[
+        { key: 'onboarding', label: <Space><RocketOutlined />接入供应商（推荐）</Space>, children: <ProviderOnboarding realms={summary.realms || []} connections={summary.connections || []} archivedConnections={archivedConnections} onSaved={load} /> },
+        { key: 'advanced', label: <Space><ToolOutlined />维护与迁移</Space>, children: <AdvancedOperations credentials={credentials} domains={summary.identityDomains || []} realms={summary.realms || []} connections={summary.connections || []} onSaved={load} /> },
+      ]} />
+      <ConnectionEditor connection={editingConnection} onClose={() => setEditingConnection(null)} onSaved={load} />
     </div>
   );
 }

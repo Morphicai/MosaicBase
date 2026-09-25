@@ -324,9 +324,12 @@ describe("Feature: onboarding-seed-abstraction, Property 3: 初始化流程在�
                         expect((afterSuccessSnapshot["op_sys_database_info"] as unknown[]).length).toBe(1);
                         expect((afterSuccessSnapshot["op_sys_user"] as unknown[]).length).toBe(1);
                         expect((afterSuccessSnapshot["op_auth_identity_domain"] as unknown[]).length).toBe(1);
-                        expect((afterSuccessSnapshot["op_auth_connection"] as unknown[]).length).toBe(1);
+                        // Fresh installations define the default identity boundary
+                        // but no mandatory local-password Provider. Operators add
+                        // and bind username-password explicitly through Auth Console.
+                        expect((afterSuccessSnapshot["op_auth_connection"] as unknown[]).length).toBe(0);
                         expect((afterSuccessSnapshot["op_auth_realm"] as unknown[]).length).toBe(1);
-                        expect((afterSuccessSnapshot["op_auth_realm_connection"] as unknown[]).length).toBe(1);
+                        expect((afterSuccessSnapshot["op_auth_realm_connection"] as unknown[]).length).toBe(0);
                     } finally {
                         await connection.close();
                     }

@@ -52,6 +52,7 @@ import { SetupModule } from "./system/setup/setup.module";
 import { GatewayModule } from "./system/gateway/gateway.module";
 import { ClientAuthModule } from "./system/client-auth/client-auth.module";
 import { join } from "path";
+import { existsSync } from "fs";
 
 @Module({
     controllers: [HealthController],
@@ -65,7 +66,15 @@ import { join } from "path";
             load: [configuration],
             isGlobal: true,
             envFilePath: (() => {
-                const projectDir = join(__dirname, "..");
+                // In source builds `__dirname` is `<package>/src`; in a Nest
+                // production build it is `<package>/dist/src`. Resolve the
+                // package root in both layouts so the documented local
+                // `.env.local` persists across ordinary restarts instead of
+                // accidentally looking for `dist/.env.local`.
+                const compiledPackageRoot = join(__dirname, "..", "..");
+                const projectDir = existsSync(join(compiledPackageRoot, "package.json"))
+                    ? compiledPackageRoot
+                    : join(__dirname, "..");
                 const nodeEnv = process.env.NODE_ENV || "development";
 
                 // 根据 NODE_ENV 动态加载对应的环境变量文件

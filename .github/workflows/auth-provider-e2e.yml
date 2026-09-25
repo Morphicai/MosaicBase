@@ -51,7 +51,7 @@ jobs:
       - name: Start C-end Portal with public provider identifiers
         run: |
           OPTIMUS_API_URL=http://127.0.0.1:8084/api NEXT_PUBLIC_SITE_URL=http://127.0.0.1:8086 \
-          NEXT_PUBLIC_OPTIMUS_AUTH_REALM_KEY=legacy-client \
+          NEXT_PUBLIC_OPTIMUS_AUTH_REALM_KEY=default-client \
           NEXT_PUBLIC_OPTIMUS_AUTH0_CONNECTION_KEY=auth0-e2e-database \
           NEXT_PUBLIC_SUPABASE_URL="$AUTH_E2E_SUPABASE_URL" \
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$AUTH_E2E_SUPABASE_PUBLISHABLE_KEY" \

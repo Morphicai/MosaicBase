@@ -152,8 +152,8 @@ Supabase、Keycloak、ZITADEL、Auth0 和企业 IdP 优先通过 Generic OIDC �
 
 不能以 email 作为唯一身份依据。外部账号绑定必须经过已登录用户确认或重新认证。
 
-当前 findOrCreateByExternalAccount() 只能在 Provider 验证完成后调用，不能直接暴露为
-“传入 platform 和 externalUserId 就创建用户”的接口。
+当前外部身份只可由 Auth Provider Runtime 验证后写入 AuthExternalIdentity；系统不再提供
+“传入 platform 和 externalUserId 就创建用户”的旧映射接口。
 
 ### AUTH-005：管理员与 C 端身份隔离
 

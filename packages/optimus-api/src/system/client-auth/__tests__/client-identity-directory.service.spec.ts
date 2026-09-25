@@ -67,6 +67,21 @@ describe("ClientIdentityDirectoryService", () => {
         expect(identities.every((row) => row.profileSnapshot.email === "same@example.com")).toBe(true);
     });
 
+    it("initializes only display fields for a first external identity", async () => {
+        const { service } = setup();
+        const user = await service.resolveOrCreate({
+            ...identity("subject-profile"),
+            profile: { email: "profile@example.com", emailVerified: true, displayName: "Provider Name", avatar: "https://avatar.example/u.png", username: "provider-handle" },
+        });
+        expect(user).toMatchObject({
+            nickname: "Provider Name",
+            avatar: "https://avatar.example/u.png",
+            username: null,
+            email: null,
+            phone: null,
+        });
+    });
+
     it("does not allow a verified identity bound to one user to be linked to another", async () => {
         const { service } = setup();
         const first = await service.resolveOrCreate(identity("subject-a"));

@@ -1,0 +1,129 @@
+import {
+    OnboardingAdapter,
+    OnboardingNormalizedConfig,
+    OnboardingValidationResult,
+    DEFAULT_LOCAL_PASSWORD_POLICY,
+    parseLocalPasswordPolicy,
+    validateFields,
+} from "@optimus/auth-provider-contract";
+
+const auth0PublicFields = [
+    { key: "issuer", label: "Auth0 Issuer", type: "url" as const, required: true, public: true, placeholder: "https://tenant.us.auth0.com/", help: "填写完整 Tenant URL，必须包含 https://；不要只填域名。" },
+    { key: "clientId", label: "登录 Application Client ID", type: "string" as const, required: true, public: true, placeholder: "来自 Regular Web Application", help: "Auth0 Dashboard → Applications → Regular Web Application。不要使用 Management API / Machine-to-Machine Application 的 Client ID。" },
+    { key: "redirectUri", label: "Callback URL", type: "url" as const, required: true, public: true, placeholder: "http://localhost:8084/api/auth/callback", help: "本地固定填写此地址，并在 Auth0 的 Allowed Callback URLs 中添加完全相同的值。" },
+    { key: "connection", label: "Auth0 数据库连接名（可选）", type: "string" as const, public: true, placeholder: "morphix-e2e-db", help: "仅在需要限定某个 Auth0 Database Connection 时填写；留空则由 Auth0 Application 的登录策略决定。" },
+    { key: "accessTokenAudience", label: "Access Token Audience（可选）", type: "url" as const, public: true, placeholder: "https://api.example.com", help: "只有浏览器需要向受保护 API 获取严格 audience 的 access token 时才填写。" },
+];
+
+const supabasePublicFields = [
+    { key: "issuer", label: "Issuer", type: "url" as const, required: true, public: true },
+    { key: "jwksUrl", label: "JWKS URL", type: "url" as const, required: true, public: true },
+    { key: "audience", label: "Audience", type: "string" as const, required: true, public: true },
+];
+
+const localPasswordPublicFields = [
+    { key: "allowUsername", label: "允许用户名登录", type: "boolean" as const, public: true, help: "用户名为平台登录标识，不会由第三方资料自动创建。" },
+    { key: "allowEmail", label: "允许邮箱登录", type: "boolean" as const, public: true, help: "外部 Provider email 不会自动占用本地邮箱标识。" },
+    { key: "allowPhone", label: "允许手机号登录", type: "boolean" as const, public: true, help: "手机号需经后续的显式验证能力绑定后才能启用。" },
+    { key: "registrationEnabled", label: "开放注册", type: "boolean" as const, public: true },
+    { key: "minimumPasswordLength", label: "最小密码长度", type: "number" as const, public: true, help: "平台安全下限为 8；只能提高，不能降低。" },
+    { key: "maximumPasswordLength", label: "最大密码长度", type: "number" as const, public: true, help: "平台上限为 128。" },
+];
+
+export const auth0OnboardingAdapter: OnboardingAdapter = {
+    manifest: {
+        providerKind: "auth0",
+        driverKey: "generic-oidc",
+        contractVersion: "1.0.0",
+        capabilities: ["manual", "managed", "discover", "verify"],
+        minimumProvisioningScopes: ["read:clients", "read:connections"],
+        manualPublicFields: auth0PublicFields,
+        runtimeSecretFields: [{ key: "clientSecret", label: "登录 Application Client Secret", type: "secret", required: true, help: "与上方 Regular Web Application 的 Client ID 配对。不要填写 Management API / M2M Secret。" }],
+        provisioningCredentialFields: [
+            { key: "domain", label: "Auth0 Tenant Domain", type: "string", required: true, placeholder: "tenant.us.auth0.com", help: "只在“管理凭据自动发现”中使用；填写域名本身，不含 https://。" },
+            { key: "clientId", label: "Management API / M2M Client ID", type: "string", required: true, help: "仅用于读取 Tenant 配置；不能用于浏览器用户登录。" },
+            { key: "clientSecret", label: "Management API / M2M Client Secret", type: "secret", required: true, help: "仅用于自动发现，保存后不可查看；不会作为运行时登录 Secret 使用。" },
+        ],
+    },
+    validateManual(input): OnboardingValidationResult {
+        const publicResult = validateFields(auth0PublicFields, input);
+        const secretResult = validateFields([{ key: "clientSecret", label: "Application Client Secret", type: "secret", required: true }], input);
+        const errors = [...publicResult.errors, ...secretResult.errors].map((error) => error.field === "issuer"
+            ? { ...error, message: "Auth0 Issuer 必须是完整 HTTPS URL，例如 https://tenant.us.auth0.com/" }
+            : error);
+        return { valid: errors.length === 0, errors };
+    },
+    normalizeManual(input): OnboardingNormalizedConfig {
+        const { clientSecret, ...publicConfig } = input as Record<string, unknown>;
+        return { publicConfig, runtimeSecret: { clientSecret: String(clientSecret) } };
+    },
+};
+
+export const supabaseOnboardingAdapter: OnboardingAdapter = {
+    manifest: {
+        providerKind: "supabase",
+        driverKey: "supabase-jwks",
+        contractVersion: "1.0.0",
+        capabilities: ["manual", "managed", "discover", "verify"],
+        minimumProvisioningScopes: ["projects:read", "secrets:read"],
+        manualPublicFields: supabasePublicFields,
+        runtimeSecretFields: [],
+        provisioningCredentialFields: [
+            { key: "projectRef", label: "Supabase Project Ref", type: "string", required: true, help: "Dashboard URL 中的 20 位 Project Ref" },
+            { key: "accessToken", label: "Supabase Scoped PAT / OAuth Token", type: "secret", required: true, help: "需要目标项目的 Project Settings Read；读取 API Keys 时另需 API Keys Read" },
+        ],
+    },
+    validateManual(input): OnboardingValidationResult {
+        return validateFields(supabasePublicFields, input);
+    },
+    normalizeManual(input): OnboardingNormalizedConfig {
+        return { publicConfig: { ...input } };
+    },
+};
+
+/** Platform-owned login method: no provider secret or public protocol config. */
+export const usernamePasswordOnboardingAdapter: OnboardingAdapter = {
+    manifest: {
+        providerKind: "username-password",
+        driverKey: "local-password",
+        contractVersion: "1.0.0",
+        capabilities: ["manual"],
+        manualPublicFields: localPasswordPublicFields,
+        runtimeSecretFields: [],
+        provisioningCredentialFields: [],
+    },
+    validateManual(input): OnboardingValidationResult {
+        try {
+            parseLocalPasswordPolicy(localPasswordPolicyFromInput(input));
+            return validateFields(localPasswordPublicFields, input);
+        } catch (error) {
+            return { valid: false, errors: [{ field: "policy", message: error instanceof Error ? error.message : "用户名密码 Policy 无效" }] };
+        }
+    },
+    normalizeManual(input): OnboardingNormalizedConfig {
+        return { publicConfig: { ...parseLocalPasswordPolicy(localPasswordPolicyFromInput(input)) } };
+    },
+};
+
+function localPasswordPolicyFromInput(input: Record<string, unknown>) {
+    if (input.policy && typeof input.policy === "object") return input.policy;
+    const hasPolicyFields = ["allowUsername", "allowEmail", "allowPhone", "registrationEnabled", "minimumPasswordLength", "maximumPasswordLength"]
+        .some((key) => input[key] !== undefined);
+    if (!hasPolicyFields) return DEFAULT_LOCAL_PASSWORD_POLICY;
+    const fallback = DEFAULT_LOCAL_PASSWORD_POLICY;
+    return {
+        version: 1,
+        loginIdentifiers: [
+            input.allowUsername === true ? "username" : null,
+            input.allowEmail === true ? "email" : null,
+            input.allowPhone === true ? "phone" : null,
+        ].filter((value): value is "username" | "email" | "phone" => !!value),
+        registrationEnabled: input.registrationEnabled === undefined ? fallback.registrationEnabled : input.registrationEnabled,
+        password: {
+            minimumLength: input.minimumPasswordLength === undefined ? fallback.password.minimumLength : input.minimumPasswordLength,
+            maximumLength: input.maximumPasswordLength === undefined ? fallback.password.maximumLength : input.maximumPasswordLength,
+        },
+        recoveryEnabled: false,
+        requireVerifiedIdentifier: false,
+    };
+}

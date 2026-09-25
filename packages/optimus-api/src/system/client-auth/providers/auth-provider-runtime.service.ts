@@ -1,30 +1,39 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { randomUUID } from "crypto";
-import { AuthProviderConnection, AuthProviderInput, AuthProviderTransaction } from "@optimus/auth-provider-contract";
+import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, parseLocalPasswordPolicy, toNativeCredentialRequestDescriptor } from "@optimus/auth-provider-contract";
 import { Repository } from "typeorm";
 import { AuthCredentialService } from "../auth-credential.service";
 import { AuthStateStoreService } from "../auth-state-store.service";
 import { ClientIdentityDirectoryService } from "../client-identity-directory.service";
 import { ClientSessionService, ClientSessionTokens } from "../client-session.service";
-import { AuthConnectionEntity } from "../entities/auth-connection.entity";
+import { AuthConnectionEntity, AuthConnectionResourceKind } from "../entities/auth-connection.entity";
 import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.entity";
 import { AuthRealmEntity } from "../entities/auth-realm.entity";
 import { AuthTransactionEntity, AuthTransactionStatus } from "../entities/auth-transaction.entity";
 import { AuthProviderRegistry } from "./auth-provider-registry.service";
+import { canonicalClientConnectionKey, canonicalClientRealmKey } from "../../../shared/database/auth-bootstrap-definition";
 
 export interface ProviderBeginResponse {
     transactionId: string;
     expiresAt: Date;
     kind: "redirect" | "challenge" | "credential-request";
     authorizationUrl?: string;
-    challenge?: Record<string, unknown>;
+    challenge?: AuthProviderBeginResult["challenge"];
 }
 
 export interface ProviderCompleteResponse {
     user: unknown;
     tokens: ClientSessionTokens;
     completionRedirectUri: string;
+}
+
+export interface PublicAuthMethodDescriptor {
+    connectionKey: string;
+    provider: "auth0-oidc" | "supabase" | "username-password" | "other";
+    interaction: "redirect" | "credential-request" | "challenge";
+    displayName: string;
+    credentialRequest?: ReturnType<typeof toNativeCredentialRequestDescriptor>;
 }
 
 @Injectable()
@@ -44,11 +53,12 @@ export class AuthProviderRuntimeService {
     ) {}
 
     async begin(realmKey: string, connectionKey?: string): Promise<ProviderBeginResponse> {
-        const realm = await this.realms.findOne({ where: { realmKey, enabled: true } });
+        const canonicalRealmKey = canonicalClientRealmKey(realmKey);
+        const realm = await this.realms.findOne({ where: { realmKey: canonicalRealmKey, enabled: true } });
         if (!realm) throw new NotFoundException("Auth realm not found or disabled");
         const binding = await this.selectBinding(realm.realmId, connectionKey);
         const connection = await this.connections.findOne({ where: { connectionId: binding.connectionId, enabled: true } });
-        if (!connection) throw new NotFoundException("Auth connection not found or disabled");
+        if (!isRuntimeAvailable(connection)) throw new NotFoundException("Auth connection not found or disabled");
         // TypeORM's SQLite driver returns generated IDs as numbers while the
         // MySQL bigint path and the Provider contract use strings. Normalize at
         // the runtime boundary before serializing a transaction into Cache.
@@ -59,15 +69,18 @@ export class AuthProviderRuntimeService {
         const transactionId = randomUUID();
         const transaction: AuthProviderTransaction = {
             transactionId,
-            realmKey,
+            realmKey: canonicalRealmKey,
             connectionId,
             driverKey: connection.driverKey,
             createdAt: now,
             expiresAt,
-            context: {},
+            // Drivers must receive the user-directory scope without looking up a
+            // Realm by untrusted browser input. OIDC may add state/nonce/PKCE;
+            // merge rather than overwrite this invariant below.
+            context: { identityDomainId: String(realm.identityDomainId) },
         };
         const result = await driver.begin(await this.toProviderConnection(connection), transaction);
-        transaction.context = result.transactionContext || {};
+        transaction.context = { ...transaction.context, ...(result.transactionContext || {}) };
         const stored = await this.state.putTransaction(transactionId, serializeTransaction(transaction), this.transactionTtlSeconds);
         if (!stored) throw new BadRequestException("Auth transaction already exists");
         const providerState = stringValue(transaction.context.state);
@@ -94,25 +107,44 @@ export class AuthProviderRuntimeService {
         return { transactionId, expiresAt, kind: result.kind, authorizationUrl: result.authorizationUrl, challenge: result.challenge };
     }
 
+    /** Safe Realm discovery for C-end hosts. It never emits config, secrets or test resources. */
+    async methods(realmKey: string): Promise<PublicAuthMethodDescriptor[]> {
+        const canonicalRealmKey = canonicalClientRealmKey(realmKey);
+        const realm = await this.realms.findOne({ where: { realmKey: canonicalRealmKey, enabled: true } });
+        if (!realm) throw new NotFoundException("Auth realm not found or disabled");
+        const bindings = await this.bindings.find({ where: { realmId: realm.realmId, enabled: true }, order: { displayOrder: "ASC" } as any });
+        const methods: PublicAuthMethodDescriptor[] = [];
+        for (const binding of bindings) {
+            const connection = await this.connections.findOne({ where: { connectionId: binding.connectionId, enabled: true } });
+            if (!isRuntimeAvailable(connection) || connection.resourceKind === AuthConnectionResourceKind.TEST || !this.registry.has(connection.driverKey)) continue;
+            const descriptor = publicMethod(connection);
+            if (descriptor) methods.push(descriptor);
+        }
+        return methods;
+    }
+
     async completeByProviderState(state: string, input: AuthProviderInput): Promise<ProviderCompleteResponse> {
         const transactionId = await this.state.consumeProviderState(state);
         if (!transactionId) throw new BadRequestException("Auth callback state is missing, expired or already consumed");
         return this.complete(transactionId, { ...input, state });
     }
 
-    async complete(transactionId: string, input: AuthProviderInput): Promise<ProviderCompleteResponse> {
+    async complete(transactionId: string, input: AuthProviderInput, sourceIp?: string): Promise<ProviderCompleteResponse> {
         const raw = await this.state.consumeTransaction<Record<string, unknown>>(transactionId);
         if (!raw) throw new BadRequestException("Auth transaction is missing, expired or already consumed");
         const transaction = deserializeTransaction(raw);
+        // Request metadata is server-owned. It is never accepted from the body
+        // and expires with the consumed transaction instead of becoming audit data.
+        if (sourceIp) transaction.context.clientIp = sourceIp;
         const providerState = stringValue(transaction.context.state);
         if (providerState) await this.state.discardProviderState(providerState);
         if (transaction.expiresAt.getTime() <= Date.now()) {
             await this.markTransaction(transactionId, AuthTransactionStatus.EXPIRED);
             throw new BadRequestException("Auth transaction is expired");
         }
-        const realm = await this.realms.findOne({ where: { realmKey: transaction.realmKey, enabled: true } });
+        const realm = await this.realms.findOne({ where: { realmKey: canonicalClientRealmKey(transaction.realmKey), enabled: true } });
         const connection = await this.connections.findOne({ where: { connectionId: transaction.connectionId, enabled: true } });
-        if (!realm || !connection || connection.driverKey !== transaction.driverKey) throw new BadRequestException("Auth transaction source is unavailable");
+        if (!realm || !isRuntimeAvailable(connection) || connection.driverKey !== transaction.driverKey) throw new BadRequestException("Auth transaction source is unavailable");
         const driver = this.registry.get(connection.driverKey);
         try {
             const providerConnection = await this.toProviderConnection(connection);
@@ -142,15 +174,23 @@ export class AuthProviderRuntimeService {
 
     private async selectBinding(realmId: string, connectionKey?: string): Promise<AuthRealmConnectionEntity> {
         if (connectionKey) {
-            const connection = await this.connections.findOne({ where: { connectionKey, enabled: true } });
-            if (!connection) throw new NotFoundException("Auth connection not found or disabled");
+            const connection = await this.connections.findOne({ where: { connectionKey: canonicalClientConnectionKey(connectionKey), enabled: true } });
+            if (!isRuntimeAvailable(connection)) throw new NotFoundException("Auth connection not found or disabled");
             const binding = await this.bindings.findOne({ where: { realmId, connectionId: connection.connectionId, enabled: true } });
             if (!binding) throw new BadRequestException("Auth connection is not enabled for this realm");
             return binding;
         }
         const bindings = await this.bindings.find({ where: { realmId, enabled: true }, order: { displayOrder: "ASC" } as any });
-        if (bindings.length !== 1 && !bindings.some((binding) => binding.isDefault)) throw new BadRequestException("Auth realm requires an explicit connection");
-        return bindings.find((binding) => binding.isDefault) || bindings[0];
+        // A host that asks for the default login entry must never be routed to
+        // test-only resources. Those are reachable only through an explicit
+        // Connection key supplied by the isolated test host.
+        const selectable = (await Promise.all(bindings.map(async (binding) => {
+            const connection = await this.connections.findOne({ where: { connectionId: binding.connectionId, enabled: true } });
+            return isRuntimeAvailable(connection) && connection.resourceKind !== AuthConnectionResourceKind.TEST ? binding : null;
+        }))).filter((binding): binding is AuthRealmConnectionEntity => !!binding);
+        if (selectable.length === 0) throw new NotFoundException("Auth realm has no enabled standard connection");
+        if (selectable.length !== 1 && !selectable.some((binding) => binding.isDefault)) throw new BadRequestException("Auth realm requires an explicit connection");
+        return selectable.find((binding) => binding.isDefault) || selectable[0];
     }
 
     private async toProviderConnection(row: AuthConnectionEntity): Promise<AuthProviderConnection> {
@@ -170,6 +210,31 @@ export class AuthProviderRuntimeService {
         row.consumedAt = status === AuthTransactionStatus.CONSUMED ? new Date() : row.consumedAt;
         await this.transactions.save(row);
     }
+}
+
+function publicMethod(connection: AuthConnectionEntity): PublicAuthMethodDescriptor | null {
+    if (connection.driverKey === "local-password") {
+        try {
+            return {
+                connectionKey: connection.connectionKey,
+                provider: "username-password",
+                interaction: "credential-request",
+                displayName: "用户名密码",
+                credentialRequest: toNativeCredentialRequestDescriptor(connection.connectionKey, parseLocalPasswordPolicy(connection.publicConfig || {})),
+            };
+        } catch {
+            // A malformed administrator Policy must fail closed rather than be
+            // surfaced as an apparently usable public login method.
+            return null;
+        }
+    }
+    if (connection.driverKey === "generic-oidc") {
+        return { connectionKey: connection.connectionKey, provider: "auth0-oidc", interaction: "redirect", displayName: "OIDC 登录" };
+    }
+    if (connection.driverKey === "supabase-jwks") {
+        return { connectionKey: connection.connectionKey, provider: "supabase", interaction: "credential-request", displayName: "Supabase" };
+    }
+    return { connectionKey: connection.connectionKey, provider: "other", interaction: "challenge", displayName: connection.connectionKey };
 }
 
 function serializeTransaction(transaction: AuthProviderTransaction): Record<string, unknown> {
@@ -200,4 +265,9 @@ function resolveCompletionRedirect(realm: AuthRealmEntity): string {
 
 function stringValue(value: unknown): string | undefined {
     return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+/** Archived records may remain referentially intact but can never authenticate. */
+function isRuntimeAvailable(connection: AuthConnectionEntity | null): connection is AuthConnectionEntity {
+    return !!connection && !connection.archivedAt;
 }

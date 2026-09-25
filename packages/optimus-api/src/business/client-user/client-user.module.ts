@@ -5,12 +5,12 @@ import { ConfigModule, ConfigService } from "@nestjs/config";
 import { ClientUserController } from "./client-user.controller";
 import { ClientUserService } from "./client-user.service";
 import { ClientUserEntity } from "./entities/client-user.entity";
-import { ClientUserExternalAccountEntity } from "./entities/client-user-external-account.entity";
+import { AuthExternalIdentityEntity } from "../../system/client-auth/entities/auth-external-identity.entity";
 import { ClientAuthModule } from "../../system/client-auth/client-auth.module";
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([ClientUserEntity, ClientUserExternalAccountEntity]),
+        TypeOrmModule.forFeature([ClientUserEntity, AuthExternalIdentityEntity]),
         ClientAuthModule,
         JwtModule.registerAsync({
             imports: [ConfigModule],

@@ -37,7 +37,7 @@ declare global {
     // eslint-disable-next-line @typescript-eslint/no-namespace
     namespace Express {
         interface Request {
-            /** 客户端用户（来自 ClientUserAuthGuard） */
+            /** 客户端用户（来自 UnifiedAuthGuard 的平台 session 校验） */
             clientUser?: UserIdentity;
         }
     }

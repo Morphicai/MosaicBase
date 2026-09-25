@@ -1,10 +1,10 @@
-# Optimus CMS 最终架构
+# Optimus CMS 架构
 
-> 最后更新：2026-09-13。本文是平台 Gateway scope routing 实施后的权威架构说明；
-> 具体变更进度以 `openspec status --change platform-gateway-scope-routing` 为准。
+> 最后更新：2026-09-25。本文是当前已实现架构的文字权威入口；可视化拓扑见
+> [`docs/ARCHITECTURE.html`](docs/ARCHITECTURE.html)。具体实施进度以 `openspec list` 为准。
 
 竞品与外部架构参考记录见 `docs/COMPETITOR_REFERENCE_RESEARCH.md`。外部产品只作为分层
-参考或 Provider 候选，不改变本文定义的 Optimus Gateway、Manifest、Permission 和数据边界。
+参考或 Provider 候选，不改变本文定义的 Gateway、Manifest、Permission 和数据边界。
 
 ## 1. 总体拓扑
 
@@ -23,8 +23,8 @@
                                          ▼
                          ┌──────────────────────────────────┐
                          │ optimus-api L1                    │
-                         │ GatewayModule + 平台 Controller   │
-                         │ scope/target、认证、自省、权限、日志 │
+                         │ Gateway + 平台能力模块             │
+                         │ scope/target、C端 Auth、权限、日志 │
                          └───────┬───────────────┬────────────┘
                                  │               │
                    Public/Admin/Internal       │ 平台能力
@@ -108,6 +108,20 @@ L1 可以知道“哪个 scope 指向哪个服务”，但不知道 `/list` 是�
 旧 `api_path_prefixes` 仅保留为历史迁移列，运行时不再读取；业务路由的事实来源是代码 Controller。
 
 ## 4. 认证与权限边界
+
+### C 端认证（当前实现）
+
+`optimus-api` 内的 C 端 Auth 控制面维护 `default-client` Realm、Connection、外部身份
+目录和可撤销平台 session。浏览器与 L2 服务只消费平台 Cookie/session，绝不消费或存储
+Auth0/Supabase token。Auth0 走平台发起的 Authorization Code + PKCE 重定向；Supabase
+可由宿主 SDK 先登录后将短期 JWT 交换为平台 session；`username-password` 是可选内置
+Connection。完整数据流、信任边界和当前收敛对象见
+[`docs/AUTH_ARCHITECTURE.html`](docs/AUTH_ARCHITECTURE.html)；详细配置、生命周期和扩展边界见
+[`docs/AUTH_ARCHITECTURE.md`](docs/AUTH_ARCHITECTURE.md)。
+
+外部身份以 `identityDomainId + connectionId + issuer + subject` 唯一映射内部 `ClientUser`；
+不按 email 自动合并。外部 email/nickname 只保存在身份 profile snapshot，当前不自动回填
+全局唯一的 `ClientUser.email/username`。
 
 | 入口声明 | 身份 | Gateway 可做什么 | 目标服务还必须做什么 |
 |---|---|---|---|

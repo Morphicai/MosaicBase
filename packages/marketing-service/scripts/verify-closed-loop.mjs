@@ -98,19 +98,9 @@ async function main() {
         }
 
         console.log("== B. C 端闭环 ==");
-        {
-            const response = await fetch(`${API}/client-user/register`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ username: clientUsername, password: clientPassword }),
-            });
-            const body = await json(response);
-            assert(isOkStatus(response.status) && body.code === 200, "C 端注册", body);
-        }
-
         let clientCookie = "";
         {
-            const response = await fetch(`${API}/client-user/login`, {
+            const response = await fetch(`${API}/auth/realms/default-client/connections/username-password/register`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ username: clientUsername, password: clientPassword }),
@@ -121,12 +111,9 @@ async function main() {
                 .map((value) => value.split(";")[0])
                 .filter(Boolean)
                 .join("; ");
-            if (!clientCookie && body?.data?.tokens?.accessToken) {
-                clientCookie = `clientAccessToken=${body.data.tokens.accessToken}`;
-            }
             assert(
                 isOkStatus(response.status) && body.code === 200 && clientCookie.includes("clientAccessToken="),
-                "C 端登录",
+                "C 端 native registration",
             );
         }
 

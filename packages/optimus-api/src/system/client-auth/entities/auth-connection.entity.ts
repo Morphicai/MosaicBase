@@ -4,6 +4,11 @@ import { AuthRealmConnectionEntity } from "./auth-realm-connection.entity";
 
 const AUTH_PRIMARY_TYPE = process.env.DATABASE_PROVIDER === "sqlite" || (!process.env.DATABASE_PROVIDER && !process.env.DATABASE_HOST) ? "integer" : "bigint";
 
+export enum AuthConnectionResourceKind {
+    STANDARD = "standard",
+    TEST = "test",
+}
+
 /** 一个开发者实际拥有的身份源账号配置，例如某个 Supabase Project 或 Auth0 Tenant。 */
 @Entity("op_auth_connection")
 export class AuthConnectionEntity {
@@ -20,6 +25,26 @@ export class AuthConnectionEntity {
 
     @Column({ type: "varchar", length: 100, default: "system", name: "owner_scope" })
     ownerScope: string;
+
+    /** Test resources stay out of the default operator list and Realm picker. */
+    @Column({ type: "simple-enum", enum: AuthConnectionResourceKind, default: AuthConnectionResourceKind.STANDARD, name: "resource_kind" })
+    @Index()
+    resourceKind: AuthConnectionResourceKind;
+
+    /** Archive is reversible and preserves referenced identity/session/audit history. */
+    @Column({ type: "datetime", nullable: true, name: "archived_at" })
+    @Index()
+    archivedAt: Date | null;
+
+    @Column({ type: "varchar", length: 64, nullable: true, name: "archived_by" })
+    archivedBy: string | null;
+
+    @Column({ type: "bigint", nullable: true, name: "integration_id" })
+    @Index()
+    integrationId: string | null;
+
+    @Column({ type: "varchar", length: 128, nullable: true, name: "config_fingerprint" })
+    configFingerprint: string | null;
 
     /** Secret Store 的不透明引用；永不存放或返回 Provider 密钥本身。 */
     @Column({ type: "varchar", length: 191, nullable: true, name: "credential_ref" })

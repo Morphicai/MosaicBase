@@ -43,7 +43,7 @@ function MyComponent() {
 什么都不用做。所有经 `optimusSDK.http`（或 `lib/api.ts`）发出的请求都走同源
 `/api` 代理，cookie 自动携带，后台守卫自己从 cookie 读 token。
 
-401 时 SDK 会凭 refresh cookie 自动调一次 `/client-user/refresh` 并重放原请求；
+401 时 SDK 会凭 refresh cookie 自动调一次 `/auth/session/refresh` 并重放原请求；
 refresh 也失败说明真没登录，请求按失败返回，页面自行决定跳 `/auth`。
 
 ## 登录页路径
@@ -55,5 +55,5 @@ refresh 也失败说明真没登录，请求按失败返回，页面自行决定
 
 - 双 JWT 与管理员体系完全隔离：`CLIENT_USER_JWT_SECRET`（access 2h）+
   refresh 7d，cookie 名 `clientAccessToken` / `clientRefreshToken`
-- `/client-user/refresh` 从 cookie 读 refreshToken，POST 空 body 即可
+- `/auth/session/refresh` 从 cookie 读 refreshToken，POST 空 body 即可
 - 密码字段服务端自动尝试解密，解密失败按明文处理（兼容 curl 手工调试）

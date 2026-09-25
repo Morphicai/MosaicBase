@@ -225,8 +225,11 @@ async function platformAdminToken() {
 
 async function ensurePlatformConnection(adminToken, { connectionKey, driverKey, credentialPayload, publicConfig, isDefault }) {
   const headers = authorization(adminToken);
-  const summary = await json(`${apiOrigin}/api/auth/control/summary`, { headers });
-  let connection = summary.connections.find((row) => row.connectionKey === connectionKey);
+  const [summary, testConnections] = await Promise.all([
+    json(`${apiOrigin}/api/auth/control/summary`, { headers }),
+    json(`${apiOrigin}/api/auth/control/connections/test`, { headers }),
+  ]);
+  let connection = [...summary.connections, ...testConnections].find((row) => row.connectionKey === connectionKey);
   let credentialRef = connection?.credentialRef;
   if (credentialPayload) {
     if (credentialRef) {
@@ -240,14 +243,20 @@ async function ensurePlatformConnection(adminToken, { connectionKey, driverKey, 
     connection = await json(`${apiOrigin}/api/auth/control/connections`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ connectionKey, driverKey, ...(credentialRef ? { credentialRef } : {}), publicConfig }),
+      body: JSON.stringify({ connectionKey, driverKey, resourceKind: "test", ...(credentialRef ? { credentialRef } : {}), publicConfig }),
     });
   }
-  const realm = summary.realms.find((row) => row.realmKey === (process.env.NEXT_PUBLIC_OPTIMUS_AUTH_REALM_KEY || "legacy-client"));
+  const realm = summary.realms.find((row) => row.realmKey === (process.env.NEXT_PUBLIC_OPTIMUS_AUTH_REALM_KEY || "default-client"));
   assert.ok(realm, "The configured Auth Realm does not exist");
   const existingBinding = summary.bindings.find((row) => String(row.realmId) === String(realm.realmId) && String(row.connectionId) === String(connection.connectionId));
   if (!existingBinding) {
-    await json(`${apiOrigin}/api/auth/control/realms/${encodeURIComponent(realm.realmKey)}/connections`, { method: "POST", headers, body: JSON.stringify({ connectionId: String(connection.connectionId), isDefault }) });
+    try {
+      await json(`${apiOrigin}/api/auth/control/realms/${encodeURIComponent(realm.realmKey)}/connections`, { method: "POST", headers, body: JSON.stringify({ connectionId: String(connection.connectionId), isDefault }) });
+    } catch (error) {
+      // Test bindings stay out of the normal topology summary. Re-running an
+      // isolated E2E should reuse an existing binding rather than fail here.
+      if (!(error instanceof Error) || !error.message.includes("already bound")) throw error;
+    }
   }
   await json(`${apiOrigin}/api/auth/control/connections/${encodeURIComponent(connection.connectionKey)}/status`, { method: "POST", headers, body: JSON.stringify({ enabled: true }) });
   await json(`${apiOrigin}/api/auth/control/realms/${encodeURIComponent(realm.realmKey)}`, { method: "POST", headers, body: JSON.stringify({ publicConfig: { completionRedirectUri: `${portalOrigin}/auth/callback` } }) });
@@ -317,7 +326,7 @@ async function assertAuth0PortalLogin({ connectionKey, email, password, adminTok
       const cookie = cookies.find((item) => item.name === name);
       assert.ok(cookie?.httpOnly, `${name} must be HttpOnly`);
     }
-    const refreshed = await page.evaluate(async () => (await fetch("/api/client-user/refresh", { method: "POST" })).json());
+    const refreshed = await page.evaluate(async () => (await fetch("/api/auth/session/refresh", { method: "POST" })).json());
     assert.equal(refreshed.code, 200, "Platform refresh must succeed");
     const logout = await page.evaluate(async () => (await fetch("/api/client-user/logout", { method: "POST" })).json());
     assert.equal(logout.code, 200, "Platform logout must succeed");
@@ -371,7 +380,7 @@ async function runAuth0() {
       redirectUri: `${apiOrigin}/api/auth/callback`,
       connection: app.connectionName,
     },
-    isDefault: true,
+    isDefault: false,
   });
   console.log("Auth0 E2E: verifying Portal login, session, logout and revocation");
   await assertAuth0PortalLogin({ connectionKey: connection.connectionKey, email: app.email, password: app.password, adminToken: admin });
@@ -404,6 +413,12 @@ async function runSupabase() {
       await button.waitFor({ timeout: 15000 });
       await button.click();
       await waitForPortalSession(page);
+      // Supabase success performs a hard navigation from /auth to /. Let the
+      // destination AuthProvider finish its own initial /me reconciliation
+      // before deliberately rotating the session below; otherwise that stale
+      // in-flight /me can race the rotation and trigger a second refresh.
+      await page.waitForURL(`${portalOrigin}/`, { timeout: 15000 });
+      await waitForPortalSession(page);
       const me = await page.evaluate(async () => {
         const response = await fetch("/api/client-user/me");
         return { status: response.status, body: await response.json() };
@@ -412,8 +427,9 @@ async function runSupabase() {
       assert.ok(me.body.data?.userId, "Supabase exchange must create or resolve an internal user");
       const cookies = await context.cookies();
       assert.ok(cookies.find((item) => item.name === "clientAccessToken")?.httpOnly, "Supabase platform access Cookie must be HttpOnly");
-      const refreshed = await page.evaluate(async () => (await fetch("/api/client-user/refresh", { method: "POST" })).json());
+      const refreshed = await page.evaluate(async () => (await fetch("/api/auth/session/refresh", { method: "POST" })).json());
       assert.equal(refreshed.code, 200, "Supabase platform refresh must succeed");
+      await waitForPortalSession(page);
       const logout = await page.evaluate(async () => (await fetch("/api/client-user/logout", { method: "POST" })).json());
       assert.equal(logout.code, 200, "Supabase platform logout must succeed");
       const afterLogout = await page.evaluate(async () => (await fetch("/api/client-user/me")).status);

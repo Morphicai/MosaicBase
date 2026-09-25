@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Optimus 当前架构</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #f8f8fc;
+      --surface: #ffffff;
+      --ink: #202331;
+      --muted: #657087;
+      --line: #dfe2eb;
+      --platform: #5b48d9;
+      --platform-soft: #f0eeff;
+      --edge: #087f6f;
+      --edge-soft: #e8f8f5;
+      --domain: #a05114;
+      --domain-soft: #fff3e8;
+      --infra: #46536d;
+      --infra-soft: #eff2f7;
+      --warn: #9d3a4b;
+      --warn-soft: #fff0f3;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #12131a; --surface: #1b1d28; --ink: #edf0fa; --muted: #a8b0c4; --line: #343849;
+        --platform: #aa9bff; --platform-soft: #27233e; --edge: #59cdbc; --edge-soft: #183530;
+        --domain: #ffbd83; --domain-soft: #38281d; --infra: #b8c2d7; --infra-soft: #242a36;
+        --warn: #ff9eaf; --warn-soft: #39242d;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    main { max-width: 1240px; margin: 0 auto; padding: clamp(28px, 5vw, 72px) clamp(18px, 4vw, 48px) 80px; }
+    header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; border-bottom: 1px solid var(--line); padding-bottom: 30px; }
+    h1 { font-size: clamp(30px, 5vw, 50px); line-height: 1.1; letter-spacing: -.045em; margin: 0 0 12px; }
+    h2 { font-size: 20px; margin: 0 0 12px; letter-spacing: -.015em; }
+    p { margin: 0; }
+    .lede { max-width: 740px; color: var(--muted); font-size: 18px; }
+    .stamp { color: var(--muted); font-size: 13px; white-space: nowrap; }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 30px; }
+    .pill { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; color: var(--muted); font-size: 13px; background: var(--surface); }
+    .diagram { display: grid; gap: 12px; }
+    .row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .node, .band { border: 1px solid var(--line); background: var(--surface); border-radius: 14px; padding: 18px; }
+    .node h3, .band h3 { margin: 0 0 6px; font-size: 16px; }
+    .node p, .band p { color: var(--muted); font-size: 14px; }
+    .platform { border-color: color-mix(in srgb, var(--platform) 45%, var(--line)); background: var(--platform-soft); }
+    .edge { border-color: color-mix(in srgb, var(--edge) 45%, var(--line)); background: var(--edge-soft); }
+    .domain { border-color: color-mix(in srgb, var(--domain) 45%, var(--line)); background: var(--domain-soft); }
+    .infra { border-color: color-mix(in srgb, var(--infra) 45%, var(--line)); background: var(--infra-soft); }
+    .arrow { text-align: center; color: var(--muted); font-size: 25px; line-height: 1; padding: 2px; }
+    .api-grid { display: grid; grid-template-columns: 1.2fr .8fr; gap: 12px; }
+    .services { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+    .service { padding: 12px; border: 1px solid color-mix(in srgb, var(--domain) 35%, var(--line)); border-radius: 10px; background: var(--surface); font-size: 13px; }
+    .service b { display: block; margin-bottom: 3px; }
+    section { margin-top: 48px; }
+    .auth-flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+    .step { border-left: 3px solid var(--platform); background: var(--surface); border-radius: 8px; padding: 12px; font-size: 13px; }
+    .step b { display: block; font-size: 14px; margin-bottom: 4px; }
+    .boundaries { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .boundary { border-top: 2px solid var(--line); padding: 14px 0; }
+    .boundary strong { display: block; margin-bottom: 5px; }
+    .boundary span { color: var(--muted); font-size: 14px; }
+    .note { border-left: 3px solid var(--warn); background: var(--warn-soft); padding: 14px 16px; border-radius: 0 10px 10px 0; color: var(--ink); }
+    nav { margin-top: 36px; display: flex; flex-wrap: wrap; gap: 8px; }
+    nav a { color: var(--platform); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--platform) 45%, transparent); }
+    @media (max-width: 760px) { header, .row, .api-grid, .auth-flow, .boundaries { grid-template-columns: 1fr; } .services { grid-template-columns: 1fr; } .stamp { white-space: normal; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>当前架构</h1>
+        <p class="lede">一个入口清晰、边界可验证的平台：浏览器只进入外壳，业务流量统一经过 Gateway，外部身份统一兑换为平台 session。</p>
+      </div>
+      <div class="stamp">事实范围 · 2026-09-25</div>
+    </header>
+
+    <div class="legend">
+      <span class="pill">紫色：平台控制面</span><span class="pill">绿色：浏览器入口</span><span class="pill">橙色：业务服务</span><span class="pill">灰色：基础设施</span>
+    </div>
+
+    <section class="diagram" aria-label="平台流量架构图">
+      <div class="row">
+        <article class="node edge"><h3>管理端浏览器</h3><p>管理员访问 Caddy :8080；静态后台由 optimus-ui 提供。</p></article>
+        <article class="node edge"><h3>C 端浏览器</h3><p>终端用户访问 optimus-next :8086；页面、Cookie 与 SDK 在此消费。</p></article>
+      </div>
+      <div class="arrow">↓</div>
+      <div class="row">
+        <article class="node edge"><h3>Caddy + optimus-ui</h3><p><code>/api/*</code> 与 <code>/admin/*</code> 进入 Gateway；管理壳不持有业务规则。</p></article>
+        <article class="node edge"><h3>optimus-next</h3><p>转发同源 API、渲染 C 端页面与 Zone；不暴露 L2 服务地址。</p></article>
+      </div>
+      <div class="arrow">↓</div>
+      <article class="band platform">
+        <h3>optimus-api · Gateway 与平台控制面 :8084</h3>
+        <p>Scope/Plane 路由、服务目录、权限、审计、C 端 Auth、内部自省与平台 Controller 都在当前进程内。它只判定入口和信任边界，不复制业务规则。</p>
+        <div class="api-grid">
+          <div class="node platform"><h3>Auth 控制面</h3><p><code>default-client</code> Realm → Connection → Driver → External Identity → ClientUser → 可撤销 Platform Session。Secret 只经 credentialRef 临时解析。</p></div>
+          <div class="node infra"><h3>共享基础设施</h3><p>MySQL 持久化事实；Cache contract 承载事务、JWKS 与撤销状态；MinIO 负责对象存储。</p></div>
+        </div>
+      </article>
+      <div class="arrow">↓</div>
+      <article class="band domain">
+        <h3>L2 业务服务 · 只走 Internal Plane</h3>
+        <p>各服务拥有自己的领域模型、数据范围与业务规则；浏览器不能直连，服务之间不直连数据库。</p>
+        <div class="services">
+          <div class="service"><b>order-service</b>订单与购买闭环</div>
+          <div class="service"><b>partner-service</b>合伙人与业务运营</div>
+          <div class="service"><b>marketing-service</b>营销域能力</div>
+        </div>
+      </article>
+    </section>
+
+    <section>
+      <h2>C 端身份流</h2>
+      <div class="auth-flow">
+        <div class="step"><b>1. C 端选择 Connection</b><span>SDK 只提交固定 key，例如 <code>auth0</code>。</span></div>
+        <div class="step"><b>2. 平台创建事务</b><span>固定 Realm、state、nonce、PKCE 与允许的 Driver。</span></div>
+        <div class="step"><b>3. Provider 验证</b><span>Auth0 托管登录页；或 Supabase SDK 的短期 JWT 交换。</span></div>
+        <div class="step"><b>4. 身份目录映射</b><span>以 domain + connection + issuer + subject 唯一映射内部用户，不按 email 自动合并。</span></div>
+        <div class="step"><b>5. 平台 session</b><span>只向浏览器签发 HttpOnly 平台 Cookie；L2 不接触 Provider token。</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>不可跨越的边界</h2>
+      <div class="boundaries">
+        <div class="boundary"><strong>浏览器</strong><span>不读取 Auth0 Client Secret、Supabase Secret Key、管理 PAT 或内部服务地址。</span></div>
+        <div class="boundary"><strong>Gateway</strong><span>不读取第三方 token、不判定 L2 领域权限；只做入口身份与 scope 路由。</span></div>
+        <div class="boundary"><strong>业务服务</strong><span>不直读 Auth DB、不直连其它业务数据库；通过内部服务身份和明确 grant 调用。</span></div>
+      </div>
+    </section>
+
+    <section class="note">
+      <strong>当前已知限制：</strong>外部 Provider 的 email/nickname 已作为身份 profile snapshot 保存，但个人资料页尚未把它投影为展示字段；因此外部登录用户的全局 username/email 可能为空。这不影响身份验证或平台 session。
+    </section>
+
+    <nav aria-label="相关文档">
+      <a href="../ARCHITECTURE.md">文字架构</a>
+      <a href="AUTH_ARCHITECTURE.html">C 端 Auth 架构图</a>
+      <a href="AUTH_ARCHITECTURE.md">C 端 Auth 说明</a>
+      <a href="GATEWAY_SCOPE_ROUTING.md">Gateway 接入</a>
+      <a href="PORT_ALLOCATION.md">端口规范</a>
+      <a href="ENVIRONMENT.md">环境变量</a>
+      <a href="SECURITY_MODEL.md">安全模型</a>
+      <a href="THIRD_PARTY_ONBOARDING.md">三方服务接入</a>
+    </nav>
+  </main>
+</body>
+</html>

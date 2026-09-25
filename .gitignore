@@ -47,7 +47,7 @@ coverage/
 .nyc_output
 
 # Environment variables
-# 根目录的本地环境变量文件（不提交）
+# 本地环境变量文件（根目录与所有子包均不提交）
 .env
 .env.local
 .env.development.local
@@ -56,6 +56,8 @@ coverage/
 .env.production
 PRODUCTION.env
 *.env
+**/.env.local
+**/.env.*.local
 .env.auth-provisioning.local
 .env.auth-e2e.local
 !*.env.example
@@ -68,11 +70,8 @@ PRODUCTION.env
 !.env.e2e.example
 !.env.deploy.example
 
-# 子项目中的旧 env 文件（已迁移到根目录，不再使用）
-# packages/*/.env.local
-# packages/*/.env.development.local
-# packages/*/.env.test.local
-# packages/*/.env.production.local
+# 子项目运行时配置使用各自的 `.env.local`；上面的通配规则确保新包也不会
+# 因遗漏自己的 `.gitignore` 而提交本地密钥或开发地址。
 
 # Infisical
 # .infisical.json.backup
@@ -128,5 +127,11 @@ temp/
 # Local Codex MCP connections are specific to this checkout and may target
 # private test tenants. Keep them out of the shared repository.
 .codex/config.toml
+
+# Local agent integrations and installed skill copies. They are per-machine
+# tooling, not product source or deployable runtime configuration.
+.agents/
+.impeccable.md
+skills-lock.json
 
 ormlogs.log

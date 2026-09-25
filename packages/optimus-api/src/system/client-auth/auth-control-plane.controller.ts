@@ -5,7 +5,7 @@ import { OperationLogInterceptor } from "../../shared/interceptors/operation-log
 import { RequireSuperAdmin } from "../../shared/decorators/super-admin.decorator";
 import { ResultData } from "../../shared/utils/result";
 import { AuthControlPlaneService } from "./auth-control-plane.service";
-import { BindAuthConnectionDto, CreateAuthConnectionDto, CreateAuthRealmDto, SetAuthConnectionStatusDto, UpdateAuthRealmDto } from "./dto/auth-control.dto";
+import { BindAuthConnectionDto, CreateAuthConnectionDto, CreateAuthRealmDto, SetAuthConnectionStatusDto, UpdateAuthConnectionConfigurationDto, UpdateAuthRealmDto } from "./dto/auth-control.dto";
 
 @ApiTags("Auth 控制面")
 @ApiBearerAuth()
@@ -48,6 +48,41 @@ export class AuthControlPlaneController {
     @ApiOperation({ summary: "启停 Auth Connection；停用会撤销其 session（仅超管）" })
     async setConnectionStatus(@Param("connectionKey") connectionKey: string, @Body() dto: SetAuthConnectionStatusDto, @Req() req: any): Promise<ResultData> {
         return ResultData.ok(await this.control.setConnectionStatus(connectionKey, dto.enabled, String(req.user?.id ?? "")));
+    }
+
+    @Post("connections/:connectionKey/configuration")
+    // The service emits an explicit redacted audit event. Never let the
+    // generic interceptor copy runtimeSecret from this request body.
+    @OperationLog({ module: "auth-control", action: "update_connection_configuration_request", description: "更新 Auth Connection 配置请求", recordParams: false, recordResponse: false })
+    @ApiOperation({ summary: "更新公开配置并可选轮换运行时 Secret（仅超管）" })
+    async updateConnectionConfiguration(@Param("connectionKey") connectionKey: string, @Body() dto: UpdateAuthConnectionConfigurationDto, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.control.updateConnectionConfiguration(connectionKey, dto, String(req.user?.id ?? "")));
+    }
+
+    @Post("connections/:connectionKey/archive")
+    @OperationLog({ module: "auth-control", action: "archive_connection", description: "归档 Auth Connection" })
+    @ApiOperation({ summary: "归档 Auth Connection；会先停用并撤销会话（仅超管）" })
+    async archiveConnection(@Param("connectionKey") connectionKey: string, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.control.archiveConnection(connectionKey, String(req.user?.id ?? "")));
+    }
+
+    @Post("connections/:connectionKey/restore")
+    @OperationLog({ module: "auth-control", action: "restore_connection", description: "恢复已归档 Auth Connection" })
+    @ApiOperation({ summary: "恢复已归档 Connection；保持停用，需另行启用（仅超管）" })
+    async restoreConnection(@Param("connectionKey") connectionKey: string, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.control.restoreConnection(connectionKey, String(req.user?.id ?? "")));
+    }
+
+    @Get("connections/archived")
+    @ApiOperation({ summary: "列出已归档 Auth Connection（仅超管）" })
+    async archivedConnections(): Promise<ResultData> {
+        return ResultData.ok(await this.control.archivedConnections());
+    }
+
+    @Get("connections/test")
+    @ApiOperation({ summary: "列出测试 Auth Connection（仅超管）" })
+    async testConnections(): Promise<ResultData> {
+        return ResultData.ok(await this.control.testConnections());
     }
 
     @Get("summary")

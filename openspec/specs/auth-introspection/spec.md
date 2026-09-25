@@ -2,12 +2,12 @@
 
 ## Purpose
 TBD - created by archiving change platform-base-sdk. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Token 自省接口
 
-系统 SHALL 提供 `POST /api/auth/introspect`，接受 `{ token, type: "admin"|"client" }`，
-对有效 token 返回 `{ active: true, user, perms? }`，对无效/过期/伪造 token 一律返回
-`{ active: false }` 且 HTTP 200。
+系统 SHALL 提供受调用方服务身份与必要 grant 保护的内部 token introspection，接受 `{ token, type: "admin"|"client" }`，对有效 token 返回 `{ active: true, user, perms? }`，对无效/过期/伪造 token 一律返回 `{ active: false }` 且 HTTP 200。对 `type=client`，系统还 SHALL 验证 realm、audience、`sid` 与内部 ClientUser 状态；外部 Provider token SHALL NOT 被当作平台 client token 接受。
 
 #### Scenario: 有效管理端 token
 - **WHEN** 以有效管理员 accessToken 调用 introspect（type=admin）
@@ -25,6 +25,10 @@ TBD - created by archiving change platform-base-sdk. Update Purpose after archiv
 - **WHEN** 单 IP 短时间内高频调用
 - **THEN** 超限请求被 429 拒绝
 
+#### Scenario: 未授权调用方
+- **WHEN** 未携带受信服务身份的调用方请求内部自省
+- **THEN** 系统拒绝调用而不返回 token 对应用户资料
+
 ### Requirement: server-sdk 封装
 
 `@optimus/server-sdk` SHALL 提供 `introspect(token, type)`，内置按 token 的短 TTL
@@ -33,4 +37,3 @@ TBD - created by archiving change platform-base-sdk. Update Purpose after archiv
 #### Scenario: 缓存
 - **WHEN** 60s 内以同一 token 调用两次
 - **THEN** 第二次不发起 HTTP 请求
-

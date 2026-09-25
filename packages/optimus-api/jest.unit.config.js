@@ -61,6 +61,7 @@ module.exports = {
         "**/environment/**/*.spec.ts",
         "**/cache/**/*.spec.ts",
         "**/client-auth/**/*.spec.ts",
+        "**/business/client-user/**/*.spec.ts",
         "**/user-profile-query/**/*.spec.ts",
         "**/deploy-webhook/**/*.spec.ts",
         "**/database-backup/**/*.spec.ts",

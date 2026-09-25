@@ -1,5 +1,6 @@
 import { AuthProviderRuntimeService } from "../auth-provider-runtime.service";
 import { AuthProviderRegistry } from "../auth-provider-registry.service";
+import { LocalPasswordDriver } from "../local-password.provider";
 
 describe("AuthProviderRuntimeService", () => {
     function setup() {
@@ -61,6 +62,86 @@ describe("AuthProviderRuntimeService", () => {
         );
         await service.complete(started.transactionId, {});
         expect(sessions.issueFor).toHaveBeenCalledWith(expect.anything(), expect.anything(), "7", "generic-oidc", undefined);
+    });
+
+    it("publishes only enabled standard Realm methods and exposes a safe local credential descriptor", async () => {
+        const registry = new AuthProviderRegistry();
+        registry.initialize([{ driverKey: "local-password", begin: async () => ({ kind: "credential-request" }), complete: async () => ({ connectionId: "local-1", issuer: "optimus://local/default-client-users", subject: "client-user:1", authenticatedAt: new Date(), evidence: { protocol: "local-password" } }) }]);
+        const local = {
+            connectionId: "local-1",
+            connectionKey: "username-password",
+            driverKey: "local-password",
+            enabled: true,
+            resourceKind: "standard",
+            publicConfig: {
+                version: 1,
+                loginIdentifiers: ["email"],
+                registrationEnabled: true,
+                password: { minimumLength: 8, maximumLength: 128 },
+                recoveryEnabled: false,
+                requireVerifiedIdentifier: false,
+            },
+        };
+        const hidden = { connectionId: "test-1", connectionKey: "test-only", driverKey: "local-password", enabled: true, resourceKind: "test", publicConfig: local.publicConfig };
+        const service = new AuthProviderRuntimeService(
+            { findOne: jest.fn(async ({ where }: any) => where.connectionId === "test-1" ? hidden : local) } as any,
+            { findOne: jest.fn(async () => ({ realmId: "r1", realmKey: "shop", identityDomainId: "d1", enabled: true })) } as any,
+            { find: jest.fn(async () => [{ realmId: "r1", connectionId: "local-1", enabled: true, displayOrder: 0 }, { realmId: "r1", connectionId: "test-1", enabled: true, displayOrder: 1 }]) } as any,
+            {} as any,
+            registry,
+            {} as any,
+            {} as any,
+            {} as any,
+            {} as any,
+        );
+        await expect(service.methods("shop")).resolves.toEqual([expect.objectContaining({
+            connectionKey: "username-password",
+            provider: "username-password",
+            credentialRequest: expect.objectContaining({ identifierKinds: ["email"], password: { minimumLength: 8, maximumLength: 128 } }),
+        })]);
+    });
+
+    it("runs local-password through the same Runtime, identity directory and platform session chain", async () => {
+        const state = new Map<string, any>();
+        const verify = jest.fn(async () => ({ connectionId: "local-1", issuer: "optimus://local/default-client-users", subject: "client-user:9", userId: "9" }));
+        const registry = new AuthProviderRegistry();
+        registry.initialize([new LocalPasswordDriver({ verify } as any)]);
+        const connection = {
+            connectionId: "local-1", connectionKey: "username-password", driverKey: "local-password", enabled: true,
+            publicConfig: { version: 1, loginIdentifiers: ["username"], registrationEnabled: true, password: { minimumLength: 8, maximumLength: 128 }, recoveryEnabled: false, requireVerifiedIdentifier: false },
+        };
+        const directory: any = { resolveOrCreate: jest.fn(async () => ({ userId: "9", status: "active" })) };
+        const sessions: any = { issueFor: jest.fn(async () => ({ accessToken: "platform", refreshToken: "refresh", expiresIn: 60, sessionId: "sid" })) };
+        const runtime = new AuthProviderRuntimeService(
+            { findOne: jest.fn(async () => connection) } as any,
+            { findOne: jest.fn(async () => ({ realmId: "r1", realmKey: "shop", identityDomainId: "domain-1", enabled: true })) } as any,
+            { find: jest.fn(async () => [{ realmId: "r1", connectionId: "local-1", enabled: true, isDefault: true }]), findOne: jest.fn(async () => ({ realmId: "r1", connectionId: "local-1", enabled: true, isDefault: true })) } as any,
+            { create: jest.fn((row: any) => row), save: jest.fn(async (row: any) => row), findOne: jest.fn(async () => ({ status: "pending" })) } as any,
+            registry,
+            { putTransaction: jest.fn(async (id: string, value: any) => { state.set(id, value); return true; }), consumeTransaction: jest.fn(async (id: string) => { const value = state.get(id); state.delete(id); return value || null; }), discardProviderState: jest.fn(async () => undefined) } as any,
+            { resolve: jest.fn(async () => ({})) } as any,
+            directory,
+            sessions,
+        );
+        const started = await runtime.begin("shop", "username-password");
+        expect(started).toMatchObject({ kind: "credential-request", challenge: expect.objectContaining({ providerKind: "username-password" }) });
+        await runtime.complete(started.transactionId, { identifier: "native-user", password: "secure-password" }, "127.0.0.1");
+        expect(verify).toHaveBeenCalledWith(expect.objectContaining({ connectionId: "local-1" }), "domain-1", "shop", "127.0.0.1", expect.anything(), { identifier: "native-user", password: "secure-password" });
+        expect(directory.resolveOrCreate).toHaveBeenCalledWith(expect.objectContaining({ issuer: "optimus://local/default-client-users", subject: "client-user:9" }));
+        expect(sessions.issueFor).toHaveBeenCalledWith(expect.objectContaining({ userId: "9" }), expect.anything(), "local-1", "local-password", undefined);
+    });
+
+    it("rejects an archived Connection even if an old binding still exists", async () => {
+        const { service, connection } = setup();
+        connection.archivedAt = new Date();
+        await expect(service.begin("shop", "mock")).rejects.toThrow("not found or disabled");
+    });
+
+    it("requires an explicit key before a test-only Connection can begin authentication", async () => {
+        const { service, connection } = setup();
+        connection.resourceKind = "test";
+        await expect(service.begin("shop")).rejects.toThrow("no enabled standard connection");
+        await expect(service.begin("shop", "mock")).resolves.toMatchObject({ kind: "challenge" });
     });
 
     it("consumes a WeChat mini-program code transaction before a replay can reach the Driver", async () => {

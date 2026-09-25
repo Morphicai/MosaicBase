@@ -21,7 +21,7 @@ export interface VerifiedClientIdentity {
     profile?: Record<string, unknown>;
 }
 
-const PROFILE_FIELDS = ["email", "nickname", "avatar", "username", "displayName"] as const;
+const PROFILE_FIELDS = ["email", "emailVerified", "nickname", "avatar", "username", "displayName"] as const;
 
 @Injectable()
 export class ClientIdentityDirectoryService {
@@ -49,6 +49,9 @@ export class ClientIdentityDirectoryService {
                 found.lastAuthenticatedAt = identity.authenticatedAt;
                 found.profileSnapshot = profileSnapshot(identity.profile);
                 await identityRepo.save(found);
+                if (hydrateDisplayProfile(found.user, identity.profile)) {
+                    await manager.getRepository(ClientUserEntity).save(found.user);
+                }
                 return found.user;
             }
 
@@ -144,13 +147,26 @@ function identityKey(identity: VerifiedClientIdentity): Pick<AuthExternalIdentit
 function profileSnapshot(profile: Record<string, unknown> | undefined): Record<string, unknown> | null {
     if (!profile) return null;
     const safe = Object.fromEntries(PROFILE_FIELDS
-        .filter((field) => typeof profile[field] === "string")
+        .filter((field) => typeof profile[field] === "string" || (field === "emailVerified" && typeof profile[field] === "boolean"))
         .map((field) => [field, profile[field]]));
     return Object.keys(safe).length ? safe : null;
 }
 
 function displayName(profile: Record<string, unknown> | undefined): string | null {
-    return stringValue(profile?.nickname) || stringValue(profile?.displayName) || stringValue(profile?.username);
+    return stringValue(profile?.displayName) || stringValue(profile?.nickname) || stringValue(profile?.username);
+}
+
+function hydrateDisplayProfile(user: ClientUserEntity, profile: Record<string, unknown> | undefined): boolean {
+    let changed = false;
+    if (!user.nickname) {
+        const value = displayName(profile);
+        if (value) { user.nickname = value; changed = true; }
+    }
+    if (!user.avatar) {
+        const value = stringValue(profile?.avatar);
+        if (value) { user.avatar = value; changed = true; }
+    }
+    return changed;
 }
 
 function stringValue(value: unknown): string | null {

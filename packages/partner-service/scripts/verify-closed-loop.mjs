@@ -97,26 +97,15 @@ async function main() {
 
     console.log("== A. C 端闭环(全程走 optimus-next:8086 真实代理) ==");
 
-    // 注册
+    // 通过内置用户名密码 Provider 注册并拿到平台 Cookie
     {
-        const res = await fetch(`${OPTIMUS_NEXT}/client-user/register`, {
+        const res = await fetch(`${OPTIMUS_NEXT}/api/auth/realms/default-client/connections/username-password/register`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ username, password }),
         });
         const body = await json(res);
         assert(body.code === 200, "注册成功", body);
-    }
-
-    // 登录,拿 cookie
-    {
-        const res = await fetch(`${OPTIMUS_NEXT}/client-user/login`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ username, password }),
-        });
-        const body = await json(res);
-        assert(body.code === 200, "登录成功", body);
         const setCookie = res.headers.get("set-cookie") || "";
         clientCookie = setCookie
             .split(/,(?=[^;]+?=)/)
