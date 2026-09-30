@@ -33,3 +33,5 @@
 ## 2026-10-01 后台配置收敛
 
 新的认证来源向导、方式与验证、独立项目发布和高级设置已实施。最终 API 29 suites / 160 tests、后台交互 3 tests、浏览器 HTTP fixture 与相关构建通过；名称迁移 SQLite/MySQL 和重复运行通过。方法管理任务 3.1 已勾，3.2 的真实 dev CLI 链仍需 /setup 新管理员。详细记录见 AUTH_ADMIN_CONFIGURATION_VERIFICATION_2026-10-01.md。
+
+实现提交：本地 main / f139c02。新的后台配置实现与此前 Auth Broker 基础、Better Auth 试点一并保存。

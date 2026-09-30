@@ -6,7 +6,7 @@
   "project": {
     "id": "morphixai-cms",
     "name": "Optimus Auth · 当前实现（来源配置已收敛）",
-    "revision": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    "revision": "f139c027c02c7c4ecc1fbc39fd56396b38119f26"
   },
   "constraintDiscovery": {
     "checkedAt": "2026-09-30T17:17:00.177249+00:00",
