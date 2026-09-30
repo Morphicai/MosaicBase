@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "language": "zh",
   "mapId": "optimus-auth-multi-provider-target",
-  "revision": 21,
+  "revision": 22,
   "project": {
     "id": "morphixai-cms",
-    "name": "Optimus Auth · 目标修订（OIDC 优先，自有模型，待实施）",
-    "revision": "f139c027c02c7c4ecc1fbc39fd56396b38119f26"
+    "name": "Optimus Auth · 目标职责（本地试点已闭环）",
+    "revision": "d373adc62249e0e0ce6693018c152dcd01efbebf"
   },
   "constraintDiscovery": {
     "checkedAt": "2026-09-30T06:31:18.923532Z",
@@ -95,11 +95,15 @@
         {
           "path": "docs/AUTH_ADMIN_CONFIGURATION_DESIGN.md",
           "note": "用户确认的配置流程。"
+        },
+        {
+          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
         }
       ],
       "status": "supported",
       "openQuestions": [
-        "真实 dev 管理员配置与外部授权验收仍待独立完成。"
+        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
       ],
       "layout": {
         "row": 0,
@@ -134,11 +138,15 @@
         {
           "path": "docs/AUTH_ADMIN_CONFIGURATION_DESIGN.md",
           "note": "用户确认的配置流程。"
+        },
+        {
+          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
         }
       ],
       "status": "supported",
       "openQuestions": [
-        "真实 dev 管理员配置与外部授权验收仍待独立完成。"
+        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
       ],
       "layout": {
         "row": 1,
@@ -371,11 +379,15 @@
         {
           "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
           "note": "固定上下文、试登录不建用户/会话，按证明归属平台身份。"
+        },
+        {
+          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
         }
       ],
-      "status": "uncertain",
+      "status": "supported",
       "openQuestions": [
-        "真实外部 Google/Auth0/Supabase OAuth 未在本轮授权验收。"
+        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
       ],
       "layout": {
         "row": 2,
@@ -406,11 +418,15 @@
         {
           "path": "packages/optimus-api/src/system/client-auth/client-session.service.ts",
           "note": "来源版本、暂停/撤销和 refresh 租约；相应测试通过。"
+        },
+        {
+          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
         }
       ],
-      "status": "uncertain",
+      "status": "supported",
       "openQuestions": [
-        "外部授权与真实 dev 配置操作链仍待验收。"
+        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
       ],
       "layout": {
         "row": 4,
@@ -533,11 +549,15 @@
         {
           "path": "docs/AUTH_ADMIN_CONFIGURATION_DESIGN.md",
           "note": "用户确认的配置流程。"
+        },
+        {
+          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
         }
       ],
       "status": "supported",
       "openQuestions": [
-        "真实 dev 管理员配置与外部授权验收仍待独立完成。"
+        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
       ],
       "layout": {
         "row": 2,
@@ -568,11 +588,15 @@
         {
           "path": "docs/AUTH_ADMIN_CONFIGURATION_DESIGN.md",
           "note": "用户确认的配置流程。"
+        },
+        {
+          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
         }
       ],
       "status": "supported",
       "openQuestions": [
-        "真实 dev 管理员配置与外部授权验收仍待独立完成。"
+        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
       ],
       "layout": {
         "row": 1,
@@ -798,11 +822,15 @@
         {
           "path": "packages/auth-provider-better-auth-service/src/service.mjs",
           "note": "官方运行 SQL Adapter 与已注册 RP 校验。"
+        },
+        {
+          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
         }
       ],
-      "status": "uncertain",
+      "status": "supported",
       "openQuestions": [
-        "长期 dev 服务配置、Linux frozen 安装/构建和真实 Google 另待验收。"
+        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
       ],
       "layout": {
         "row": 3,
@@ -825,11 +853,15 @@
         {
           "path": "packages/auth-provider-better-auth-service/src/migrations/1733440000000-BetterAuthSchema.mjs",
           "note": "固定 Better Auth 1.7.6 完整插件 schema。"
+        },
+        {
+          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
         }
       ],
-      "status": "uncertain",
+      "status": "supported",
       "openQuestions": [
-        "长期服务存储的部署配置尚未完成。"
+        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
       ],
       "layout": {
         "row": 4,

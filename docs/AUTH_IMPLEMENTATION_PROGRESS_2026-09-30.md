@@ -35,3 +35,7 @@
 新的认证来源向导、方式与验证、独立项目发布和高级设置已实施。最终 API 29 suites / 160 tests、后台交互 3 tests、浏览器 HTTP fixture 与相关构建通过；名称迁移 SQLite/MySQL 和重复运行通过。方法管理任务 3.1 已勾，3.2 的真实 dev CLI 链仍需 /setup 新管理员。详细记录见 AUTH_ADMIN_CONFIGURATION_VERIFICATION_2026-10-01.md。
 
 实现提交：本地 main / f139c02。新的后台配置实现与此前 Auth Broker 基础、Better Auth 试点一并保存。
+
+## 2026-10-01 真实 dev 闭环完成
+
+正常初始化、管理员实际 CLI/浏览器登录、原生 19 项和 Better Auth 35 项验证、C端两条路径和 Linux frozen/运行均完成。三变更的规范已同步并归档，先前记录中的 dev 管理员/CLI 阻塞已解除。当前服务保持运行供体验；外部社交 OAuth 保留独立清单。详见 AUTH_DEV_ACCEPTANCE_2026-10-01.md。

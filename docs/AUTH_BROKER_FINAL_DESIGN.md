@@ -1,6 +1,6 @@
 # Optimus Auth：平台 Broker 与可插拔认证供应商
 
-> 2026-09-30 评审修订；联邦基础、方法管理与 Better Auth 本地试点已实施；真实 dev 配置和外部授权仍按独立记录验收。
+> 2026-09-30 评审修订；联邦基础、方法管理与 Better Auth 本地试点已实施；真实 dev 配置已闭环，外部授权仍按独立清单验收。
 > 当前事实：[AUTH_ARCHITECTURE.md](AUTH_ARCHITECTURE.md)。评审依据：[逐项核对](AUTH_BROKER_REVIEW_RESPONSE_2026-09-30.md)、[Better Auth 调研](AUTH_BETTER_AUTH_RESEARCH.md)。
 > [当前图](../.birdview/auth-current-20260928.html) / [目标图](../.birdview/auth-multi-provider-target.html)。本修订替代早先的“所有供应商统一使用私有 begin/ticket/complete + HS256”方案。
 
@@ -194,12 +194,12 @@ CLI 保持单包、通用 API 调用和具名会话。Agent 在当前 dev 环境
 
 ## 11. 当前实施与测试数据基线（2026-09-30）
 
-实例共享配置、方法目录、Management Adapter、管理员试登录、按 Runtime 指纹发布、实例/路径/Binding 的暂停与撤销已接通。导入只建立未发布的 Binding；后台发布接口也要求当前指纹的成功试登录，不能仅靠 UI 按钮限制。Supabase Google 使用服务端 PKCE 和当前 Google UserInfo 证明，真实外部授权仍待验收。
+实例共享配置、方法目录、Management Adapter、管理员试登录、按 Runtime 指纹发布、实例/路径/Binding 的暂停与撤销已接通。导入不自动发布；用于试登录的 Binding 保持未发布；后台发布接口也要求当前指纹的成功试登录，不能仅靠 UI 按钮限制。Supabase Google 使用服务端 PKCE 和当前 Google UserInfo 证明，真实外部授权仍待验收。
 
 Better Auth 试点为独立 Node ESM 服务，固定 1.7.6，官方 SQL 运行 Adapter 配合 12 张 op_ba_* 表的统一 TypeORM 迁移。SQLite/MySQL 的真实 OIDC/PKCE/JWKS/UserInfo 已验证；平台 RCAM/Session 的实际服务测试覆盖 Domain 隔离、身份冲突不发会话与暂停/撤销。已注册 RP 的 secret/callback/PKCE 配置不一致时拒绝启动。
 
 项目未上线，旧测试数据不承担兼容要求。按用户授权，当前 dev SQLite 数据库已完全重建，使用项目现有 TypeORM migration 和正常 /setup 初始化流程。临时的 Auth 专用清理脚本已撤掉。本次新增的旧 Session 元数据回填和 bootstrap 旧标签转换已删除。结构仍由统一 TypeORM 迁移维护；管理员及认证配置通过当前控制面重新创建。
 
-当前剩余验收：dev 控制面 CLI 的配置→导入→试登录→发布闭环需要有效管理员登录；真实 Google/Auth0/Supabase OAuth 授权单独记录。已有本地服务测试不能替代这些证据。
+真实 dev 控制面 CLI 的配置→导入→试登录→发布→登录/刷新/退出→暂停/撤销已完成，Better Auth 独立服务和 Linux frozen 安装/运行也已验收。详见 [真实 dev 记录](AUTH_DEV_ACCEPTANCE_2026-10-01.md)。真实 Google/Auth0/Supabase OAuth 与跨供应商外部联系证明继续单独记录。
 
 后台配置收敛已实施，具体页面和接口见 [后台配置设计](AUTH_ADMIN_CONFIGURATION_DESIGN.md)，实际检查与未完成门槛见 [验收记录](AUTH_ADMIN_CONFIGURATION_VERIFICATION_2026-10-01.md)。

@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "language": "zh",
   "mapId": "optimus-auth-pilot",
-  "revision": 14,
+  "revision": 15,
   "project": {
     "id": "morphixai-cms",
-    "name": "Optimus Auth · 当前实现（来源配置已收敛）",
-    "revision": "f139c027c02c7c4ecc1fbc39fd56396b38119f26"
+    "name": "Optimus Auth · 当前实现（真实 dev 已闭环）",
+    "revision": "d373adc62249e0e0ce6693018c152dcd01efbebf"
   },
   "constraintDiscovery": {
     "checkedAt": "2026-09-30T17:17:00.177249+00:00",
@@ -93,11 +93,15 @@
         {
           "path": "packages/optimus-ui/src/pages/auth-console/SourceManager.jsx",
           "note": "本轮工作树的实际实现，已完成本地行为检查。"
+        },
+        {
+          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
         }
       ],
       "status": "supported",
       "openQuestions": [
-        "真实 dev 管理员初始化与外部 OAuth 验收未完成。"
+        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
       ],
       "layout": {
         "row": 0,
@@ -226,11 +230,15 @@
         {
           "path": "packages/optimus-api/src/system/client-auth/auth-control-plane.service.ts",
           "note": "本轮工作树的实际实现，已完成本地行为检查。"
+        },
+        {
+          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
         }
       ],
       "status": "supported",
       "openQuestions": [
-        "真实 dev 管理员初始化与外部 OAuth 验收未完成。"
+        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
       ],
       "layout": {
         "row": 1,
@@ -257,10 +265,16 @@
         {
           "path": "packages/optimus-api/src/system/client-auth/providers/supabase-google.provider.ts",
           "note": "服务端 PKCE 和当前 Google UserInfo；真实授权待验收。"
+        },
+        {
+          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
         }
       ],
       "status": "supported",
-      "openQuestions": [],
+      "openQuestions": [
+        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
+      ],
       "layout": {
         "row": 2,
         "column": 1
@@ -305,10 +319,16 @@
           "path": "docs/AUTH_ARCHITECTURE.md",
           "line": 9,
           "note": "Provider 身份到 External Identity、ClientUser、Platform Session 的主链路。"
+        },
+        {
+          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
         }
       ],
       "status": "supported",
-      "openQuestions": [],
+      "openQuestions": [
+        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
+      ],
       "layout": {
         "row": 3,
         "column": 1
@@ -606,11 +626,15 @@
         {
           "path": "packages/optimus-api/src/system/client-auth/onboarding/auth-managed-discovery.service.ts",
           "note": "本轮工作树的实际实现，已完成本地行为检查。"
+        },
+        {
+          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
         }
       ],
       "status": "supported",
       "openQuestions": [
-        "真实 dev 管理员初始化与外部 OAuth 验收未完成。"
+        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
       ],
       "layout": {
         "row": 2,
@@ -664,11 +688,15 @@
         {
           "path": "packages/auth-provider-better-auth-service/src/service.mjs",
           "note": "官方运行 SQL Adapter 与已注册 RP 校验。"
+        },
+        {
+          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
         }
       ],
-      "status": "uncertain",
+      "status": "supported",
       "openQuestions": [
-        "长期 dev 服务配置、Linux frozen 安装/构建和真实 Google 另待验收。"
+        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
       ],
       "layout": {
         "row": 3,
@@ -691,11 +719,15 @@
         {
           "path": "packages/auth-provider-better-auth-service/src/migrations/1733440000000-BetterAuthSchema.mjs",
           "note": "固定 Better Auth 1.7.6 完整插件 schema。"
+        },
+        {
+          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
         }
       ],
-      "status": "uncertain",
+      "status": "supported",
       "openQuestions": [
-        "长期服务存储的部署配置尚未完成。"
+        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
       ],
       "layout": {
         "row": 4,

@@ -168,3 +168,7 @@ Provider Catalog 与 Contract 先在 monorepo 内维护。第一方/审核通过
 ## 后台配置入口
 
 后台已统一为认证来源、项目登录和高级设置。四步向导完成来源选择、连接配置、方式验证和项目发布；显示名称单独存储，技术 key 自动生成并在高级信息复制。供应商表单、标准端点推导和执行方式由部署期 Adapter 描述。凭据原子保存、只写入；导入方式不自动绑定/发布项目，同一路径可以复用到多个 Realm。详情与实际界限见 [配置方案](AUTH_ADMIN_CONFIGURATION_DESIGN.md) 和 [本轮验收](AUTH_ADMIN_CONFIGURATION_VERIFICATION_2026-10-01.md)。
+
+## 本地交付闭环
+
+联邦基础、方法管理与 Better Auth 独立试点均已同步主规范并归档。真实 dev 的后台配置、供应商托管 OIDC、原生登录、C端展示/回跳、会话刷新/退出和暂停/撤销已通过；Linux frozen 安装和实际供应商服务启动通过。运行来源、账号与数据影响见 [真实 dev 验收](AUTH_DEV_ACCEPTANCE_2026-10-01.md)。真实外部 Google/Auth0/Supabase OAuth 单独保留。

@@ -25,6 +25,8 @@ export default function useAuth() {
       return await loginApi({
         captchaId: captchaImaBase64?.id || "",
         ...data,
+        // The development/test form permits an empty code; the API still expects a four-character field.
+        verifyCode: process.env.NODE_ENV === 'production' ? data.verifyCode : data.verifyCode || '0000',
       });
     },
     [captchaImaBase64],

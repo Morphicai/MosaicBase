@@ -6,11 +6,14 @@ Independent Node 22 ESM supplier. Platform `ClientUser`, RCAM, Domain and busine
 
 Port slot: **8106/8107**. This is a provider origin, including its browser authorization/login endpoints. Deploy it behind HTTPS on an explicit provider origin; business clients continue using the platform Auth SDK.
 
-Configure local values through `mx-env edit` and run via `mx-env run`. Required keys: `BETTER_AUTH_SECRET`, `BETTER_AUTH_BROKER_CLIENT_SECRET`; both must be dedicated values of at least 32 characters. Do not reuse a platform Session key.
+Use the ignored `.env.local` file (see `.env.example`) and run via `mx-env run`. Local test keys may be generated automatically when the operator authorizes it; write them with permission 0600 and never print or commit them. Production keys continue to use the approved secret source. Required keys: `BETTER_AUTH_SECRET`, `BETTER_AUTH_BROKER_CLIENT_SECRET`; both must be dedicated values of at least 32 characters. Do not reuse a platform Session key.
 
 ```sh
-mx-env run --profile auth-provider -- pnpm --filter @optimus/auth-provider-better-auth-service migration:run
-mx-env run --profile auth-provider -- pnpm --filter @optimus/auth-provider-better-auth-service dev
+# First build the shared database config from the workspace root.
+pnpm --filter @optimus/database-config build
+cd packages/auth-provider-better-auth-service
+mx-env run --no-global -f .env.local -- node src/migrate.mjs
+mx-env run --no-global -f .env.local -- node src/server.mjs
 ```
 
 `BETTER_AUTH_BASE_URL` fixes the public origin. OIDC issuer is `<origin>/api/auth`, discovery is `<issuer>/.well-known/openid-configuration`, standard callback is the configured platform `/api/auth/callback`. Runtime database selection uses SQLite or MySQL; `DATABASE_*`/`SQLITE_DATABASE_PATH` are shared environment names.
@@ -28,3 +31,9 @@ The public key endpoint never returns private key material. A successful supplie
 ## Checks
 
 `pnpm test` starts a real service with SQLite, performs signup and standard PKCE/OIDC with non-repudiation checks, fetches UserInfo, rejects code replay and checks private table ownership. Live Google credentials and cross-provider email verification are recorded separately.
+
+## Completed dev acceptance (2026-10-01)
+
+The actual dev Gateway and this separately running service completed CLI configuration/import/admin trial/publication/login/refresh/logout and pause/revoke. Chrome used the real supplier page and Portal callbacks; supplier cookies stayed on the supplier origin, platform Cookies remained HttpOnly. The default Portal now exposes a hosted Better Auth entry alongside native username/password. The local Auth0 management discovery was also exercised separately; it is not an Auth0 Google login proof.
+
+A clean Linux Node 22.22.1 / pnpm 9.15.4 build from selected source/manifest files passed frozen installation, ESM build, native SQLite, repeated TypeORM migration and actual service discovery. No environment value file or host node_modules entered its build context. Full evidence: [dev acceptance](../../docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md).
