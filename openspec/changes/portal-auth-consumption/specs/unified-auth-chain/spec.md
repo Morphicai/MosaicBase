@@ -6,9 +6,10 @@
 
 C 端全部 HTTP 请求 SHALL 走所属 Auth Realm 配置的 API 入口，认证态 SHALL 仅由 httpOnly platform
 session Cookie 承载，前端代码 SHALL NOT 读写平台 token。会话只能由已绑定 Connection 的 Auth API
-建立或刷新；本地用户名密码、Auth0 与 Supabase SHALL 最终使用同一平台 session。Gateway 与 L2
-SHALL 仅消费平台 session。外部 Provider token 仅用于认证事务或会话兑换，并不得越过外部凭据
-有效期由平台独立无限续期。
+建立或刷新；直接 Google 与内置用户名密码 SHALL 最终使用同一平台 session。Gateway 与 L2
+SHALL 仅消费平台 session。Google token 仅在服务端认证事务中使用，并不得越过外部凭据
+有效期由平台独立无限续期。Auth0/Supabase 不参与本次新增登录链路；历史 Connection 和
+身份数据的迁移另行规划。
 
 #### Scenario: 登录设置 httpOnly cookie
 - **WHEN** 用户通过 Realm 的已启用登录方式完成认证
@@ -18,9 +19,15 @@ SHALL 仅消费平台 session。外部 Provider token 仅用于认证事务或�
 - **WHEN** 已登录用户访问 /profile
 - **THEN** /client-user/profile 等接口经代理携带 cookie 返回 200，页面展示用户数据
 
+#### Scenario: 服务端查询会话
+- **WHEN** Portal 服务端以当前请求 Cookie 查询 `GET /auth/session`
+- **THEN** 平台返回经过撤销、Realm、Connection 和用户状态校验的安全摘要，未登录返回明确状态，
+  网络故障不伪装为未登录
+
 #### Scenario: access token 过期自动续期
 - **WHEN** access token 失效而 refresh token 仍有效
-- **THEN** 宿主调用 Auth session refresh endpoint 并重放原请求；外部身份会话不得超过 Provider 允许的有效期
+- **THEN** 宿主在可写响应头的入口调用 Auth session refresh endpoint，透传新 Cookie 并重放
+  原请求；外部身份会话不得超过 Provider 允许的有效期
 
 #### Scenario: 未登录访问受保护页
 - **WHEN** 未登录用户访问 /profile

@@ -1,7 +1,7 @@
 {
   "name": "@optimus/auth-ui",
   "version": "1.0.0",
-  "description": "Optimus 登录弹窗 SDK:同栈(React)子应用页内共享主站登录能力,只分发编译产物",
+  "description": "React 登录 UI：根据平台 Realm 公开配置展示 Google 与密码方式",
   "license": "ISC",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -16,6 +16,9 @@
   },
   "peerDependencies": {
     "react": ">=18"
+  },
+  "dependencies": {
+    "@optimus/auth-sdk": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^19",

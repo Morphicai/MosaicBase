@@ -1,0 +1,56 @@
+import { Inject, Injectable, ServiceUnavailableException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import nodemailer from "nodemailer";
+import { ContactIdentifierKind, ContactVerificationSender } from "./contact-verification.sender";
+import { SMS_SENDER, SmsSender } from "./providers/sms-sender";
+
+/** SMTP and SMS are delivery adapters; account ownership stays in Auth. */
+@Injectable()
+export class SmtpContactVerificationSender implements ContactVerificationSender {
+    constructor(private readonly config: ConfigService, @Inject(SMS_SENDER) private readonly sms: SmsSender) {}
+
+    isReady(kind: ContactIdentifierKind): boolean {
+        if (kind === "phone") return this.sms.isReady();
+        return !!(this.value("AUTH_EMAIL_SMTP_HOST") && this.value("AUTH_EMAIL_SMTP_PORT") &&
+            this.value("AUTH_EMAIL_SMTP_USER") && this.value("AUTH_EMAIL_SMTP_PASSWORD") && this.value("AUTH_EMAIL_FROM"));
+    }
+
+    async send(input: { kind: ContactIdentifierKind; to: string; code: string; expiresInSeconds: number }): Promise<void> {
+        if (!this.isReady(input.kind)) throw new ServiceUnavailableException("Contact verification is unavailable");
+        if (input.kind === "phone") {
+            await this.sms.send({ to: input.to, template: "link-phone", code: input.code, expiresInSeconds: input.expiresInSeconds });
+            return;
+        }
+        await this.sendEmail(input.to, "Confirm your account email", `Your verification code is ${input.code}. It expires in ${Math.ceil(input.expiresInSeconds / 60)} minutes.`);
+    }
+
+    async notify(input: { kind: ContactIdentifierKind; to: string; action: "unbind" | "replace" }): Promise<void> {
+        if (!this.isReady(input.kind)) throw new ServiceUnavailableException("Account change notification is unavailable");
+        if (input.kind === "phone") {
+            await this.sms.send({ to: input.to, template: "account-change-notice" });
+            return;
+        }
+        await this.sendEmail(input.to, "Account contact change requested", `A request to ${input.action} this email address was made from your signed-in account. If this was not you, contact support.`);
+    }
+
+    private async sendEmail(to: string, subject: string, text: string): Promise<void> {
+        const port = Number(this.value("AUTH_EMAIL_SMTP_PORT"));
+        if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ServiceUnavailableException("SMTP configuration is invalid");
+        const secure = this.value("AUTH_EMAIL_SMTP_SECURE") === "true" || port === 465;
+        const transporter = nodemailer.createTransport({
+            host: this.value("AUTH_EMAIL_SMTP_HOST"), port, secure,
+            requireTLS: !secure,
+            auth: { user: this.value("AUTH_EMAIL_SMTP_USER"), pass: this.value("AUTH_EMAIL_SMTP_PASSWORD") },
+        });
+        try {
+            await transporter.sendMail({ from: this.value("AUTH_EMAIL_FROM"), to, subject, text });
+        } finally {
+            transporter.close();
+        }
+    }
+
+    private value(name: string): string | undefined {
+        const value = this.config.get<string>(name) || process.env[name];
+        return typeof value === "string" && value.trim() ? value.trim() : undefined;
+    }
+}

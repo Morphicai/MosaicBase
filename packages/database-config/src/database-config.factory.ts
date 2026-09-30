@@ -22,9 +22,8 @@ export interface DatabaseConfigOptions {
      * order-service/partner-service/marketing-service）各自维护独立的
      * migrations 目录，互不干扰，不做集中管理。
      *
-     * sqlite 分支即使 `synchronize` 固定为 `true`（见下），仍然接受并
-     * 传递这个字段以保持接口一致，即使当前不会被 TypeORM 用到（sqlite
-     * 场景本身是一次性文件库/内存库，不需要迁移）。
+     * SQLite 也使用同一组 TypeORM migration。配置 migrations 时默认关闭
+     * 实体同步；不配置 migrations 的内存测试夹具可继续使用同步建表。
      */
     migrations?: TypeOrmModuleOptions["migrations"];
     /** 可选：optimus-api 传 SentryTypeOrmLogger，其余两个服务省略 */
@@ -39,9 +38,8 @@ export interface DatabaseConfigOptions {
      * mysql/postgresql 分支下未传时默认 false（Requirement 1.8），这是
      * 最安全的默认值。
      *
-     * 例外：当 provider 解析为 "sqlite" 时，Database_Config_Factory
-     * 忽略这个传入值，强制使用 true（见 Requirement 1.5，这是 SQLite
-     * 场景本身的特性决定的，不受调用方影响）。
+     * SQLite 同样尊重显式设置；有 migrations 时默认 false，没有迁移路径的
+     * 内存测试夹具默认 true。
      */
     synchronize?: boolean;
     /**
@@ -83,7 +81,7 @@ export function createDatabaseConfig(options: DatabaseConfigOptions): TypeOrmMod
                 return buildPostgresConfig(options.synchronize, options.migrations); // Requirement 1.7/1.8
             case "sqlite":
                 fixupSqliteAutoIncrementPrimaryKeyTypes(); // 见 database-config.sqlite-primary-key-fixup.ts 头注释
-                return buildSqliteConfig(options.fallbackSqlitePath, options.migrations); // synchronize 固定 true，见 Requirement 1.5
+                return buildSqliteConfig(options.fallbackSqlitePath, options.migrations, options.synchronize);
             case "mysql":
             default:
                 return buildMysqlConfig(options.synchronize, options.migrations); // 含 keepalive 调优，三服务共用；Requirement 1.7/1.8

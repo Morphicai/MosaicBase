@@ -3,8 +3,6 @@
  */
 
 export { BaseHttpService } from './BaseHttpService';
-export { UserSessionService } from './UserSessionService';
 export { RequestDeduplication } from './RequestDeduplication';
 
 export type { HttpConfig, RequestOptions } from './BaseHttpService';
-export type { ClientUserInfo } from './UserSessionService';

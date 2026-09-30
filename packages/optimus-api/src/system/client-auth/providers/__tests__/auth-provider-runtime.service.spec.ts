@@ -1,16 +1,19 @@
 import { AuthProviderRuntimeService } from "../auth-provider-runtime.service";
 import { AuthProviderRegistry } from "../auth-provider-registry.service";
 import { LocalPasswordDriver } from "../local-password.provider";
+import { googlePublicConfig } from "../google-preset";
+import { linkRequired } from "../../auth-link-error";
 
 describe("AuthProviderRuntimeService", () => {
-    function setup() {
+    function setup(untrustedCanonical = false, untrustedEmail = false, untrustedPhone = false) {
         const state = new Map<string, any>();
+        const pending = new Map<string, any>();
         const realm = { realmId: "r1", realmKey: "shop", identityDomainId: "d1", enabled: true } as any;
         const connection = { connectionId: "c1", connectionKey: "mock", driverKey: "generic-oidc", enabled: true, publicConfig: {} } as any;
         const binding = { realmId: "r1", connectionId: "c1", enabled: true, isDefault: true, displayOrder: 0 } as any;
         const realms: any = { findOne: jest.fn(async () => realm) };
         const connections: any = { findOne: jest.fn(async ({ where }: any) => where.connectionKey ? connection : connection) };
-        const bindings: any = { find: jest.fn(async () => [binding]), findOne: jest.fn(async () => binding) };
+        const bindings: any = { find: jest.fn(async () => [binding]), findOne: jest.fn(async () => binding.enabled ? binding : null) };
         const transactions: any = {
             create: jest.fn((input: any) => input),
             save: jest.fn(async (input: any) => input),
@@ -22,20 +25,23 @@ describe("AuthProviderRuntimeService", () => {
             begin: async () => ({ kind: "challenge", transactionContext: { fixture: true } }),
             complete: async (_connection, transaction, input) => {
                 if (input.replay) throw new Error("replay");
-                return { connectionId: transaction.connectionId, issuer: "https://issuer.test", subject: "subject-1", authenticatedAt: new Date(), evidence: { protocol: "fixture" }, profile: { email: "external@example.com" } };
+                return { connectionId: transaction.connectionId, issuer: "https://issuer.test", subject: "subject-1", authenticatedAt: new Date(), evidence: { protocol: "fixture" }, profile: { email: "external@example.com" }, ...(untrustedCanonical ? { canonicalIdentity: { issuer: "https://accounts.google.com", subject: "spoofed-sub", proof: "google-id-token" as const } } : {}), ...(untrustedEmail ? { verifiedEmail: { value: "external@example.com", source: "google-id-token", upstreamIssuer: "https://accounts.google.com", upstreamSubject: "subject-1", observedAt: new Date(), method: "oidc-email-verified", evidenceRef: "verified-google-id-token" } } : {}), ...(untrustedPhone ? { verifiedPhone: { value: "+14155550100", source: "fake-phone", upstreamIssuer: "https://issuer.test", upstreamSubject: "subject-1", observedAt: new Date(), method: "sms", evidenceRef: "untrusted" } } : {}) };
             },
         }]);
         const stateStore: any = {
             putTransaction: jest.fn(async (id: string, payload: any) => { state.set(id, payload); return true; }),
             consumeTransaction: jest.fn(async (id: string) => state.has(id) ? state.delete(id) || null : null),
+            putPendingLink: jest.fn(async (id: string, payload: any) => { pending.set(id, payload); return true; }),
+            getPendingLink: jest.fn(async (id: string) => pending.get(id) || null),
+            consumePendingLink: jest.fn(async (id: string) => { const value = pending.get(id); pending.delete(id); return value || null; }),
         };
         // Map.delete returns a boolean, so return the saved payload explicitly in the test double.
         stateStore.consumeTransaction = jest.fn(async (id: string) => { const value = state.get(id); state.delete(id); return value || null; });
         const credentials: any = { resolve: jest.fn(async () => ({})) };
-        const directory: any = { resolveOrCreate: jest.fn(async () => ({ userId: "u1", status: "active" })) };
+        const directory: any = { resolveOrCreate: jest.fn(async () => ({ userId: "u1", status: "active" })), linkVerifiedIdentity: jest.fn(async () => ({ userId: "u1" })) };
         const sessions: any = { issueFor: jest.fn(async () => ({ accessToken: "platform", refreshToken: "refresh", expiresIn: 60, sessionId: "sid" })) };
         const service = new AuthProviderRuntimeService(connections, realms, bindings, transactions, registry, stateStore, credentials, directory, sessions);
-        return { service, stateStore, directory, sessions, connection, binding };
+        return { service, stateStore, directory, sessions, connection, binding, credentials };
     }
 
     it("keeps Provider output behind directory and platform session issuance", async () => {
@@ -48,6 +54,126 @@ describe("AuthProviderRuntimeService", () => {
         expect(sessions.issueFor).toHaveBeenCalled();
         expect(stateStore.consumeTransaction).toHaveBeenCalledWith(started.transactionId);
         await expect(service.complete(started.transactionId, {})).rejects.toThrow("missing");
+    });
+
+    it("rejects an unclassified OIDC driver's attempted Google canonical identity", async () => {
+        const { service, directory, sessions } = setup(true);
+        const started = await service.begin("shop");
+        await expect(service.complete(started.transactionId, {})).rejects.toThrow("untrusted canonical identity");
+        expect(directory.resolveOrCreate).not.toHaveBeenCalled();
+        expect(sessions.issueFor).not.toHaveBeenCalled();
+    });
+
+    it("rejects an unclassified OIDC driver's attempted verified email proof", async () => {
+        const { service, directory, sessions } = setup(false, true);
+        const started = await service.begin("shop");
+        await expect(service.complete(started.transactionId, {})).rejects.toThrow("untrusted email proof");
+        expect(directory.resolveOrCreate).not.toHaveBeenCalled();
+        expect(sessions.issueFor).not.toHaveBeenCalled();
+    });
+
+    it("rejects a Provider's unreviewed phone-control assertion", async () => {
+        const { service, directory, sessions } = setup(false, false, true);
+        const started = await service.begin("shop");
+        await expect(service.complete(started.transactionId, {})).rejects.toThrow("untrusted phone proof");
+        expect(directory.resolveOrCreate).not.toHaveBeenCalled();
+        expect(sessions.issueFor).not.toHaveBeenCalled();
+    });
+
+    it("keeps link_required pending without a session until a fresh independent account login", async () => {
+        const { service, connection, directory, sessions } = setup();
+        directory.resolveOrCreate.mockRejectedValueOnce(linkRequired());
+        const started = await service.begin("shop");
+        let linkId = "";
+        try { await service.complete(started.transactionId, {}); }
+        catch (error: any) { expect(error.getResponse()).toMatchObject({ code: "link_required", linkId: expect.any(String) }); linkId = error.getResponse().linkId; }
+        expect(linkId).toBeTruthy();
+        connection.methodKind = "google";
+        expect(await service.hasPendingLink(linkId)).toBe(true);
+        expect(sessions.issueFor).not.toHaveBeenCalled();
+        await expect(service.completePendingLink(linkId, {
+            userId: "u1", identityDomainId: "d1", connectionId: "c1", authenticatedAt: new Date(0),
+        })).rejects.toThrow("Fresh independent");
+        expect(await service.hasPendingLink(linkId)).toBe(true);
+        await expect(service.completePendingLink(linkId, {
+            userId: "u1", identityDomainId: "d1", connectionId: "c1", authenticatedAt: new Date(Date.now() + 1000),
+        })).resolves.toEqual({ linked: true, userId: "u1" });
+        expect(directory.linkVerifiedIdentity).toHaveBeenCalledWith("u1", expect.objectContaining({ subject: "subject-1", identityDomainId: "d1" }));
+        expect(await service.hasPendingLink(linkId)).toBe(false);
+        await expect(service.completePendingLink(linkId, {
+            userId: "u1", identityDomainId: "d1", connectionId: "c1", authenticatedAt: new Date(Date.now() + 1000),
+        })).rejects.toThrow("Fresh independent");
+    });
+
+    it("rejects an in-flight callback when its Realm binding was disabled", async () => {
+        const { service, binding, sessions } = setup();
+        const started = await service.begin("shop");
+        binding.enabled = false;
+        await expect(service.complete(started.transactionId, {})).rejects.toThrow("no longer bound");
+        expect(sessions.issueFor).not.toHaveBeenCalled();
+    });
+
+    it("exposes Google only when bound, enabled and configured with a live Secret", async () => {
+        const { service, connection, binding, credentials } = setup();
+        connection.connectionKey = "google-main";
+        connection.methodKind = "google";
+        connection.credentialRef = "authcred_google";
+        connection.publicConfig = googlePublicConfig({ clientId: "web.apps.googleusercontent.com", redirectUri: "https://api.example.com/api/auth/callback" });
+        credentials.resolve.mockResolvedValue({ clientSecret: "server-only" });
+        const config = await service.publicConfig("shop");
+        expect(config.methods).toEqual([expect.objectContaining({ connectionKey: "google-main", kind: "google", displayOrder: 0 })]);
+        expect(JSON.stringify(config)).not.toContain("server-only");
+        expect(JSON.stringify(config)).not.toContain("accounts.google.com");
+        credentials.resolve.mockResolvedValueOnce({});
+        expect((await service.publicConfig("shop")).methods).toEqual([]);
+        expect((await service.publicConfig("shop")).version).toBe(config.version);
+        binding.enabled = false;
+        expect((await service.publicConfig("shop")).methods).toEqual([]);
+        expect((await service.publicConfig("shop")).version).not.toBe(config.version);
+        binding.enabled = true;
+        connection.enabled = false;
+        expect((await service.publicConfig("shop")).methods).toEqual([]);
+        connection.enabled = true;
+        connection.resourceKind = "test";
+        expect((await service.publicConfig("shop")).methods).toEqual([]);
+        connection.resourceKind = "standard";
+        connection.archivedAt = new Date();
+        expect((await service.publicConfig("shop")).methods).toEqual([]);
+    });
+
+    it("keeps an unclassified OIDC method outside public config", async () => {
+        const { service } = setup();
+        expect((await service.publicConfig("shop")).methods).toEqual([]);
+    });
+
+    it("publishes each explicitly configured Realm's own methods across shared and separate Domains", async () => {
+        const realms = [
+            { realmId: "a", realmKey: "shared-a", identityDomainId: "shared", name: "A", enabled: true },
+            { realmId: "b", realmKey: "shared-b", identityDomainId: "shared", name: "B", enabled: true },
+            { realmId: "c", realmKey: "isolated", identityDomainId: "separate", name: "C", enabled: true },
+        ];
+        const config = { version: 1, loginIdentifiers: ["username"], registrationEnabled: true, password: { minimumLength: 8, maximumLength: 128 }, recoveryEnabled: false, requireVerifiedIdentifier: false };
+        const connections = [
+            { connectionId: "p1", connectionKey: "password-a", driverKey: "local-password", methodKind: "password", enabled: true, resourceKind: "standard", publicConfig: config },
+            { connectionId: "p2", connectionKey: "password-b", driverKey: "local-password", methodKind: "password", enabled: true, resourceKind: "standard", publicConfig: config },
+        ];
+        const bindings = [
+            { realmId: "a", connectionId: "p1", enabled: true, displayOrder: 0 },
+            { realmId: "b", connectionId: "p2", enabled: true, displayOrder: 0 },
+            { realmId: "c", connectionId: "p2", enabled: true, displayOrder: 0 },
+        ];
+        const runtime = new AuthProviderRuntimeService(
+            { findOne: jest.fn(async ({ where }: any) => connections.find((row) => row.connectionId === where.connectionId && row.enabled) || null) } as any,
+            { findOne: jest.fn(async ({ where }: any) => realms.find((row) => row.realmKey === where.realmKey && row.enabled) || null) } as any,
+            { find: jest.fn(async ({ where }: any) => bindings.filter((row) => row.realmId === where.realmId && row.enabled)) } as any,
+            {} as any,
+            { has: jest.fn(() => true) } as any,
+            {} as any, {} as any, {} as any, {} as any,
+        );
+        expect((await runtime.publicConfig("shared-a")).methods.map((method) => method.connectionKey)).toEqual(["password-a"]);
+        expect((await runtime.publicConfig("shared-b")).methods.map((method) => method.connectionKey)).toEqual(["password-b"]);
+        expect((await runtime.publicConfig("isolated")).methods.map((method) => method.connectionKey)).toEqual(["password-b"]);
+        await expect(runtime.publicConfig("not-configured")).rejects.toThrow("not found or disabled");
     });
 
     it("normalizes SQLite numeric connection IDs before caching and completing a transaction", async () => {
@@ -71,11 +197,12 @@ describe("AuthProviderRuntimeService", () => {
             connectionId: "local-1",
             connectionKey: "username-password",
             driverKey: "local-password",
+            methodKind: "password",
             enabled: true,
             resourceKind: "standard",
             publicConfig: {
                 version: 1,
-                loginIdentifiers: ["email"],
+                loginIdentifiers: ["username", "email"],
                 registrationEnabled: true,
                 password: { minimumLength: 8, maximumLength: 128 },
                 recoveryEnabled: false,
@@ -94,11 +221,13 @@ describe("AuthProviderRuntimeService", () => {
             {} as any,
             {} as any,
         );
-        await expect(service.methods("shop")).resolves.toEqual([expect.objectContaining({
+        await expect(service.publicConfig("shop")).resolves.toMatchObject({ methods: [expect.objectContaining({
             connectionKey: "username-password",
-            provider: "username-password",
-            credentialRequest: expect.objectContaining({ identifierKinds: ["email"], password: { minimumLength: 8, maximumLength: 128 } }),
-        })]);
+            kind: "password",
+            credentialRequest: expect.objectContaining({ identifierKinds: ["username"], password: { minimumLength: 8, maximumLength: 128 } }),
+        })] });
+        local.publicConfig.loginIdentifiers = ["email"];
+        await expect(service.publicConfig("shop")).resolves.toMatchObject({ methods: [] });
     });
 
     it("runs local-password through the same Runtime, identity directory and platform session chain", async () => {
@@ -153,7 +282,7 @@ describe("AuthProviderRuntimeService", () => {
         const service = new AuthProviderRuntimeService(
             { findOne: jest.fn(async () => connection) } as any,
             { findOne: jest.fn(async () => ({ realmId: "realm-1", realmKey: "shop", identityDomainId: "domain-1", enabled: true })) } as any,
-            { find: jest.fn(async () => [{ realmId: "realm-1", connectionId: "wechat-1", enabled: true, isDefault: true }]) } as any,
+            { find: jest.fn(async () => [{ realmId: "realm-1", connectionId: "wechat-1", enabled: true, isDefault: true }]), findOne: jest.fn(async () => ({ realmId: "realm-1", connectionId: "wechat-1", enabled: true })) } as any,
             { create: jest.fn((row: any) => row), save: jest.fn(async (row: any) => row), findOne: jest.fn(async () => ({ status: "pending" })) } as any,
             registry,
             {

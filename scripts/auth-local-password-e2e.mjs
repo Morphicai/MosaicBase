@@ -25,7 +25,6 @@ const artifactDir = process.env.AUTH_LOCAL_E2E_ARTIFACT_DIR || join(tmpdir(), "m
 const suffix = randomBytes(8).toString("hex");
 const user = {
   username: `local_e2e_${suffix}`,
-  email: `local-e2e-${suffix}@testing.invalid`,
   password: process.env.AUTH_LOCAL_E2E_USER_PASSWORD || `Local-E2e-${suffix}-A9!`,
   nickname: `Local E2E ${suffix}`,
 };
@@ -69,7 +68,7 @@ async function configureThroughApi(adminToken) {
   let connection = summary.connections.find((item) => item.connectionKey === connectionKey);
   const publicConfig = {
     version: 1,
-    loginIdentifiers: ["username", "email"],
+    loginIdentifiers: ["username"],
     registrationEnabled: true,
     password: { minimumLength: 10, maximumLength: 128 },
     recoveryEnabled: false,
@@ -91,7 +90,7 @@ async function configureThroughApi(adminToken) {
         realmKey,
         input: {
           allowUsername: true,
-          allowEmail: true,
+          allowEmail: false,
           allowPhone: false,
           registrationEnabled: true,
           minimumPasswordLength: 10,
@@ -110,7 +109,7 @@ async function configureThroughApi(adminToken) {
         realmKey,
         input: {
           allowUsername: true,
-          allowEmail: true,
+          allowEmail: false,
           allowPhone: false,
           registrationEnabled: true,
           minimumPasswordLength: 10,
@@ -164,6 +163,8 @@ async function configureThroughConsole(browser, adminToken, capturedBodies) {
   await minimum.fill("10");
   const allowPhone = page.getByTestId("auth-onboarding-field-allowPhone");
   if (await allowPhone.getAttribute("aria-checked") === "true") await allowPhone.click();
+  const allowEmail = page.getByTestId("auth-onboarding-field-allowEmail");
+  if (await allowEmail.getAttribute("aria-checked") === "true") await allowEmail.click();
 
   const planResponse = page.waitForResponse((response) => response.url().includes("/api/auth/onboarding/manual/plan") && response.request().method() === "POST");
   await page.getByTestId("auth-onboarding-plan").click();
@@ -225,10 +226,10 @@ async function runClientClosedLoop(browser, adminToken) {
   const authHeaders = headers(adminToken);
   const context = await browser.newContext();
   try {
-    const methods = await clientJson(context, "GET", `/api/auth/realms/${realmKey}/methods`);
-    const local = methods.data.find((item) => item.connectionKey === connectionKey);
+    const methods = await clientJson(context, "GET", `/api/auth/realms/${realmKey}/public-config`);
+    const local = methods.data.methods.find((item) => item.connectionKey === connectionKey);
     assert.ok(local, "Discovery must expose the enabled username-password method");
-    assert.deepEqual(local.credentialRequest.identifierKinds, ["username", "email"]);
+    assert.deepEqual(local.credentialRequest.identifierKinds, ["username"]);
     assert.equal(local.credentialRequest.password.minimumLength, 10);
     assertSafeClientResponse(methods.body, user.password);
 
@@ -253,7 +254,7 @@ async function runClientClosedLoop(browser, adminToken) {
     assertSafeClientResponse(refresh.body, user.password);
     await assertSessionCookies(context);
 
-    const logout = await clientJson(context, "POST", "/api/client-user/logout");
+    const logout = await clientJson(context, "POST", "/api/auth/session/logout");
     assert.equal(logout.response.ok(), true, "Logout must succeed");
     const afterLogout = await clientJson(context, "GET", "/api/client-user/me");
     assert.equal(afterLogout.response.status(), 401, "Logged-out Cookie must be rejected");
@@ -267,27 +268,27 @@ async function runClientClosedLoop(browser, adminToken) {
     });
     const afterDisable = await clientJson(context, "GET", "/api/client-user/me");
     assert.equal(afterDisable.response.status(), 401, "Disabling a Connection must revoke its active session");
-    const hidden = await clientJson(context, "GET", `/api/auth/realms/${realmKey}/methods`);
-    assert.equal(hidden.data.some((item) => item.connectionKey === connectionKey), false);
+    const hidden = await clientJson(context, "GET", `/api/auth/realms/${realmKey}/public-config`);
+    assert.equal(hidden.data.methods.some((item) => item.connectionKey === connectionKey), false);
 
     await requestJson(`${apiOrigin}/api/auth/control/connections/${connectionKey}/status`, {
       method: "POST", headers: authHeaders, body: JSON.stringify({ enabled: true }),
     });
-    await beginAndComplete(context, user.email, user.password, "email");
+    await beginAndComplete(context, user.username, user.password, "username");
 
     await requestJson(`${apiOrigin}/api/auth/control/connections/${connectionKey}/archive`, { method: "POST", headers: authHeaders });
     const afterArchive = await clientJson(context, "GET", "/api/client-user/me");
     assert.equal(afterArchive.response.status(), 401, "Archiving a Connection must revoke its active session");
-    const archivedMethods = await clientJson(context, "GET", `/api/auth/realms/${realmKey}/methods`);
-    assert.equal(archivedMethods.data.some((item) => item.connectionKey === connectionKey), false);
+    const archivedMethods = await clientJson(context, "GET", `/api/auth/realms/${realmKey}/public-config`);
+    assert.equal(archivedMethods.data.methods.some((item) => item.connectionKey === connectionKey), false);
 
     const restored = (await requestJson(`${apiOrigin}/api/auth/control/connections/${connectionKey}/restore`, { method: "POST", headers: authHeaders })).data;
     assert.equal(restored.enabled, false, "Restored Connection must remain disabled");
     await requestJson(`${apiOrigin}/api/auth/control/connections/${connectionKey}/status`, {
       method: "POST", headers: authHeaders, body: JSON.stringify({ enabled: true }),
     });
-    const restoredMethods = await clientJson(context, "GET", `/api/auth/realms/${realmKey}/methods`);
-    assert.equal(restoredMethods.data.some((item) => item.connectionKey === connectionKey), true,
+    const restoredMethods = await clientJson(context, "GET", `/api/auth/realms/${realmKey}/public-config`);
+    assert.equal(restoredMethods.data.methods.some((item) => item.connectionKey === connectionKey), true,
       "Explicit re-enable after restore must reactivate the bound login method");
 
     for (const endpoint of ["login", "register", "refresh"]) {

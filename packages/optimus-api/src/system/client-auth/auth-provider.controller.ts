@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ConfigService } from "@nestjs/config";
 import { Request, Response } from "express";
@@ -8,6 +8,9 @@ import { AuthProviderRuntimeService } from "./providers/auth-provider-runtime.se
 import { BeginProviderAuthDto, CompleteProviderAuthDto, NativePasswordEnrollmentDto } from "./dto/auth-provider.dto";
 import { LocalPasswordEnrollmentService } from "./providers/local-password-enrollment.service";
 import { ClientSessionService, ClientSessionTokens } from "./client-session.service";
+import { pendingLinkId, pendingLinkRedirect } from "./auth-link-error";
+import { ClientUserAuth } from "../../shared/decorators/auth-mode.decorator";
+import { RequireClientResource } from "../../shared/decorators/client-resource-policy.decorator";
 
 /**
  * The only public Provider surface. No request field can supply an issuer, JWKS endpoint,
@@ -32,11 +35,49 @@ export class AuthProviderController {
         return ResultData.ok(result);
     }
 
-    @Get("realms/:realmKey/methods")
+    @Get("realms/:realmKey/public-config")
     @AnonymousAuth("external")
-    @ApiOperation({ summary: "读取 Realm 可公开使用的登录方式" })
-    async methods(@Param("realmKey") realmKey: string): Promise<ResultData> {
-        return ResultData.ok(await this.runtime.methods(realmKey));
+    @ApiOperation({ summary: "读取 Realm 安全公开配置与可用登录方式" })
+    async publicConfig(@Param("realmKey") realmKey: string): Promise<ResultData> {
+        return ResultData.ok(await this.runtime.publicConfig(realmKey));
+    }
+
+    @Get("session")
+    @AnonymousAuth("external")
+    @ApiOperation({ summary: "通过当前平台 Cookie 查询可信用户" })
+    async session(@Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<ResultData> {
+        noStore(response);
+        const accessToken = request.cookies?.clientAccessToken;
+        if (!accessToken) return ResultData.ok({ authenticated: false, user: null, realmKey: null });
+        try {
+            const session = await this.sessions.verifyAccessToken(accessToken);
+            return ResultData.ok(session
+                ? { authenticated: true, user: safeUser(session.user), realmKey: session.realm }
+                : { authenticated: false, user: null, realmKey: null });
+        } catch {
+            throw new ServiceUnavailableException("Auth session temporarily unavailable");
+        }
+    }
+
+    @Post("session/logout")
+    @AnonymousAuth("external")
+    @HttpCode(200)
+    @ApiOperation({ summary: "撤销当前平台 Session 并清除 Cookie" })
+    async logout(@Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<ResultData> {
+        noStore(response);
+        try {
+            const accessToken = request.cookies?.clientAccessToken;
+            const session = accessToken ? await this.sessions.verifyAccessToken(accessToken) : null;
+            if (session) await this.sessions.revoke(session.sid);
+            if (request.cookies?.clientRefreshToken) await this.sessions.revokeRefreshToken(request.cookies.clientRefreshToken);
+        } catch {
+            throw new ServiceUnavailableException("Auth logout temporarily unavailable");
+        } finally {
+            const options = this.cookieOptions();
+            response.clearCookie("clientAccessToken", options);
+            response.clearCookie("clientRefreshToken", options);
+        }
+        return ResultData.ok(null, "退出成功");
     }
 
     @Post("transactions/:transactionId/complete")
@@ -49,10 +90,16 @@ export class AuthProviderController {
         @Req() request: Request,
         @Res({ passthrough: true }) response: Response,
     ): Promise<ResultData> {
-        const result = await this.runtime.complete(transactionId, { ...dto }, request.ip || (request as any).connection?.remoteAddress);
-        this.writeSessionCookies(response, result.tokens);
-        // Platform and external tokens stay in httpOnly cookies / server memory, not JSON.
-        return ResultData.ok({ user: safeUser(result.user) }, "登录成功");
+        try {
+            const result = await this.runtime.complete(transactionId, { ...dto }, request.ip || (request as any).connection?.remoteAddress);
+            this.writeSessionCookies(response, result.tokens);
+            // Platform and external tokens stay in httpOnly cookies / server memory, not JSON.
+            return ResultData.ok({ user: safeUser(result.user) }, "登录成功");
+        } catch (error) {
+            const linkId = pendingLinkId(error);
+            if (linkId) this.writePendingLinkCookie(response, linkId);
+            throw error;
+        }
     }
 
     @Get("callback")
@@ -64,9 +111,43 @@ export class AuthProviderController {
         @Req() _request: Request,
         @Res() response: Response,
     ): Promise<void> {
-        const result = await this.runtime.completeByProviderState(state, { state, code });
-        this.writeSessionCookies(response, result.tokens);
-        response.redirect(result.completionRedirectUri);
+        try {
+            const result = await this.runtime.completeByProviderState(state, { state, code });
+            this.writeSessionCookies(response, result.tokens);
+            response.redirect(result.completionRedirectUri);
+        } catch (error) {
+            const linkId = pendingLinkId(error);
+            if (!linkId) throw error;
+            this.writePendingLinkCookie(response, linkId);
+            response.redirect(appendQuery(pendingLinkRedirect(error) || "/auth", "auth_link", "required"));
+        }
+    }
+
+    @Get("links/pending")
+    @AnonymousAuth("external")
+    @ApiOperation({ summary: "检查当前浏览器是否有待完成的账号关联" })
+    async pendingLink(@Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<ResultData> {
+        noStore(response);
+        const linkId = request.cookies?.authPendingLink;
+        return ResultData.ok({ required: typeof linkId === "string" && await this.runtime.hasPendingLink(linkId) });
+    }
+
+    @Post("links/pending/complete")
+    @ClientUserAuth()
+    @RequireClientResource({ realmKeys: ["*"], identityDomainKeys: ["*"], minimumStrength: 1 })
+    @HttpCode(200)
+    @ApiOperation({ summary: "用新近重新认证的旧账号完成一次性身份关联" })
+    async completePendingLink(@Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<ResultData> {
+        noStore(response);
+        const linkId = request.cookies?.authPendingLink;
+        if (typeof linkId !== "string") return ResultData.fail(400, "Account link is missing or expired");
+        const session = (request as any).clientUser;
+        const result = await this.runtime.completePendingLink(linkId, {
+            userId: String(session.userId), identityDomainId: String(session.identityDomainId),
+            connectionId: String(session.connectionId), authenticatedAt: session.authenticatedAt,
+        });
+        response.clearCookie("authPendingLink", this.cookieOptions());
+        return ResultData.ok(result);
     }
 
     @Post("realms/:realmKey/connections/:connectionKey/register")
@@ -89,6 +170,7 @@ export class AuthProviderController {
     @HttpCode(200)
     @ApiOperation({ summary: "轮换平台 C端 session Cookie" })
     async refresh(@Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<ResultData> {
+        noStore(response);
         const refreshToken = request.cookies?.clientRefreshToken;
         if (!refreshToken) return ResultData.fail(401, "Refresh token not found");
         const tokens = await this.sessions.rotateRefreshToken(refreshToken);
@@ -98,15 +180,37 @@ export class AuthProviderController {
     }
 
     private writeSessionCookies(response: Response, tokens: ClientSessionTokens): void {
-        const base = {
+        noStore(response);
+        const base = this.cookieOptions();
+        response.cookie("clientAccessToken", tokens.accessToken, { ...base, maxAge: tokens.expiresIn * 1000 });
+        response.cookie("clientRefreshToken", tokens.refreshToken, { ...base, maxAge: 7 * 24 * 60 * 60 * 1000 });
+    }
+
+    private writePendingLinkCookie(response: Response, linkId: string): void {
+        noStore(response);
+        response.cookie("authPendingLink", linkId, { ...this.cookieOptions(), maxAge: 5 * 60 * 1000 });
+    }
+
+    private cookieOptions() {
+        return {
             httpOnly: true,
             secure: this.config.get("NODE_ENV") === "production",
             sameSite: "lax" as const,
             domain: this.config.get("COOKIE_DOMAIN"),
         };
-        response.cookie("clientAccessToken", tokens.accessToken, { ...base, maxAge: tokens.expiresIn * 1000 });
-        response.cookie("clientRefreshToken", tokens.refreshToken, { ...base, maxAge: 7 * 24 * 60 * 60 * 1000 });
     }
+}
+
+function appendQuery(uri: string, key: string, value: string): string {
+    const relative = uri.startsWith("/") && !uri.startsWith("//");
+    const url = new URL(uri, "http://local.invalid");
+    url.searchParams.set(key, value);
+    return relative ? `${url.pathname}${url.search}${url.hash}` : url.toString();
+}
+
+function noStore(response: Response): void {
+    response.setHeader("Cache-Control", "private, no-store, max-age=0");
+    response.setHeader("Pragma", "no-cache");
 }
 
 function safeUser(value: unknown): Record<string, unknown> {

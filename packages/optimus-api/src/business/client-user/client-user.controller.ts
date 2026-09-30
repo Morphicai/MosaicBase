@@ -1,46 +1,21 @@
-import { Controller, Post, Get, Req, Res, HttpCode } from "@nestjs/common";
+import { Controller, Get, Req } from "@nestjs/common";
 import { ApiTags, ApiOperation } from "@nestjs/swagger";
-import { Request, Response } from "express";
-import { ConfigService } from "@nestjs/config";
+import { Request } from "express";
 import { ClientUserService } from "./client-user.service";
 import { ClientUserAuth } from "../../shared/decorators/auth-mode.decorator";
+import { RequireClientResource } from "../../shared/decorators/client-resource-policy.decorator";
+import { DEFAULT_CLIENT_AUTH_REALM_KEY, DEFAULT_CLIENT_IDENTITY_DOMAIN_KEY } from "../../shared/database/auth-bootstrap-definition";
 import { ResultData } from "../../shared/utils/result";
 import { ApiResult } from "../../shared/decorators/api-result.decorator";
 
 @ApiTags("客户端用户")
 @Controller("client-user")
 export class ClientUserController {
-    constructor(
-        private readonly clientUserService: ClientUserService,
-        private readonly configService: ConfigService,
-    ) {}
-
-    @Post("logout")
-    @ClientUserAuth()
-    @HttpCode(200)
-    @ApiOperation({ summary: "用户退出登录" })
-    @ApiResult()
-    async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<ResultData> {
-        const sessionId = (req as any).clientUser?.sessionId;
-        if (sessionId) {
-            await this.clientUserService.revokeSession(sessionId);
-        }
-        // 清除 Cookie
-        const cookieOptions = {
-            httpOnly: true,
-            secure: this.configService.get('NODE_ENV') === 'production',
-            sameSite: 'lax' as const,
-            domain: this.configService.get('COOKIE_DOMAIN'),
-        };
-
-        res.clearCookie('clientAccessToken', cookieOptions);
-        res.clearCookie('clientRefreshToken', cookieOptions);
-
-        return ResultData.ok(null, "退出成功");
-    }
+    constructor(private readonly clientUserService: ClientUserService) {}
 
     @Get("profile")
     @ClientUserAuth()
+    @RequireClientResource({ realmKeys: [DEFAULT_CLIENT_AUTH_REALM_KEY], identityDomainKeys: [DEFAULT_CLIENT_IDENTITY_DOMAIN_KEY], minimumStrength: 1 })
     @ApiOperation({ summary: "获取当前用户信息" })
     @ApiResult()
     async getProfile(@Req() req: Request): Promise<ResultData> {
@@ -56,6 +31,7 @@ export class ClientUserController {
 
     @Get("me")
     @ClientUserAuth()
+    @RequireClientResource({ realmKeys: [DEFAULT_CLIENT_AUTH_REALM_KEY], identityDomainKeys: [DEFAULT_CLIENT_IDENTITY_DOMAIN_KEY], minimumStrength: 1 })
     @ApiOperation({ summary: "获取当前登录用户基本信息（从JWT解析）" })
     @ApiResult()
     async getCurrentUser(@Req() req: Request): Promise<ResultData> {

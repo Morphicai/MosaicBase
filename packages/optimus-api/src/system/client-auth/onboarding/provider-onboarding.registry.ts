@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { OnboardingAdapterManifest, OnboardingAdapterRegistry } from "@optimus/auth-provider-contract";
-import { auth0OnboardingAdapter, supabaseOnboardingAdapter, usernamePasswordOnboardingAdapter } from "./provider-onboarding.adapters";
+import { auth0OnboardingAdapter, googleOnboardingAdapter, supabaseOnboardingAdapter, usernamePasswordOnboardingAdapter } from "./provider-onboarding.adapters";
 
 @Injectable()
 export class ProviderOnboardingRegistry {
@@ -13,6 +13,7 @@ export class ProviderOnboardingRegistry {
             .filter(Boolean);
         this.registry = new OnboardingAdapterRegistry(configured);
         this.registry.register(auth0OnboardingAdapter);
+        this.registry.register(googleOnboardingAdapter);
         this.registry.register(supabaseOnboardingAdapter);
         this.registry.register(usernamePasswordOnboardingAdapter);
     }

@@ -120,43 +120,6 @@ export async function serverAuthRequest<T = any>(
 }
 
 /**
- * 服务端客户端用户服务
- */
-export class ServerClientUserService {
-  /**
-   * 验证客户端用户 token
-   */
-  static async verifyToken(token: string) {
-    try {
-      return await serverAuthRequest('/client-user/profile', token);
-    } catch (error) {
-      return null;
-    }
-  }
-  
-  /**
-   * 获取用户信息
-   */
-  static async getProfile(token: string) {
-    return serverAuthRequest('/client-user/profile', token);
-  }
-
-  /**
-   * 获取当前登录用户基本信息（从JWT解析）
-   */
-  static async getCurrentUser(token: string) {
-    return serverAuthRequest('/client-user/me', token);
-  }
-  
-  /**
-   * 获取用户外部账号
-   */
-  static async getExternalAccounts(token: string) {
-    return serverAuthRequest('/client-user/external-accounts', token);
-  }
-}
-
-/**
  * 服务端文章服务
  */
 export class ServerArticleService {

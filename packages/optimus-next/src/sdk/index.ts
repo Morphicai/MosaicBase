@@ -5,4 +5,3 @@
  */
 export * from '@optimus/client-sdk';
 export * from './client';
-export * from './supabase';

@@ -70,6 +70,47 @@ function matchZone(pathname: string, routes: ZoneRoute[]): ZoneRoute | undefined
   });
 }
 
+/** Refresh in this writable response boundary so the same SSR request sees the new Cookie. */
+async function refreshExpiredPlatformCookie(request: NextRequest): Promise<NextResponse | null> {
+  if (!request.cookies.has('clientRefreshToken')) return null;
+  try {
+    if (request.cookies.has('clientAccessToken')) {
+      const current = await fetch(`${GATEWAY_URL}/api/auth/session`, {
+        headers: { Cookie: request.headers.get('cookie') || '' }, cache: 'no-store',
+        signal: AbortSignal.timeout(5000),
+      });
+      const verified = await current.json().catch(() => null);
+      if (!current.ok || verified?.code !== 200) return null;
+      if (verified.data?.authenticated === true) return null;
+    }
+    const response = await fetch(`${GATEWAY_URL}/api/auth/session/refresh`, {
+      method: 'POST',
+      headers: { Cookie: request.headers.get('cookie') || '' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5000),
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok || body?.code !== 200) return null;
+    const setCookies = response.headers.getSetCookie();
+    if (!setCookies.length) return null;
+    const current = new Map(request.cookies.getAll().map((cookie) => [cookie.name, cookie.value]));
+    for (const header of setCookies) {
+      const pair = header.split(';', 1)[0];
+      const separator = pair.indexOf('=');
+      if (separator > 0) current.set(pair.slice(0, separator), pair.slice(separator + 1));
+    }
+    const headers = new Headers(request.headers);
+    headers.set('cookie', [...current].map(([name, value]) => `${name}=${value}`).join('; '));
+    headers.set('x-optimus-page-path', request.nextUrl.pathname);
+    const next = NextResponse.next({ request: { headers } });
+    for (const header of setCookies) next.headers.append('set-cookie', header);
+    next.headers.set('Cache-Control', 'private, no-store');
+    return next;
+  } catch {
+    return null;
+  }
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
@@ -88,7 +129,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL(`${GATEWAY_URL}${pathname}${search}`));
   }
 
-  return NextResponse.next();
+  const refreshed = await refreshExpiredPlatformCookie(request);
+  if (refreshed) return refreshed;
+
+  const headers = new Headers(request.headers);
+  headers.set('x-optimus-page-path', pathname);
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {

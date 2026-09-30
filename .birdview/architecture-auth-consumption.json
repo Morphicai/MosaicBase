@@ -1,0 +1,1052 @@
+{
+  "schemaVersion": 1,
+  "language": "zh",
+  "mapId": "optimus-auth-pilot",
+  "revision": 6,
+  "project": {
+    "id": "morphixai-cms",
+    "name": "Optimus CMS · C 端 Auth 试点"
+  },
+  "constraintDiscovery": {
+    "checkedAt": "2026-09-27T11:47:39.521Z",
+    "checkedPaths": [
+      "CLAUDE.md",
+      "ARCHITECTURE.md",
+      "docs/AUTH_ARCHITECTURE.md",
+      "docs/AUTH_ARCHITECTURE.html",
+      "openspec/changes/portal-auth-consumption/proposal.md",
+      "openspec/changes/portal-auth-consumption/design.md",
+      "openspec/changes/portal-auth-consumption/tasks.md",
+      "openspec/changes/auth-service-extraction/proposal.md",
+      "openspec/changes/auth-service-extraction/design.md",
+      "openspec/changes/auth-service-extraction/tasks.md",
+      "packages/optimus-api/src/system/client-auth",
+      "packages/client-sdk/src",
+      "packages/optimus-next/src/components/auth",
+      "packages/optimus-ui/src/pages/auth-console",
+      "AGENTS.md",
+      "packages/optimus-api/src/main.ts",
+      "packages/optimus-api/src/business/client-user/client-user.controller.ts",
+      "packages/optimus-api/src/shared/guards/unified-auth.guard.ts",
+      "openspec/changes/portal-auth-consumption/specs/auth-sdk/spec.md",
+      "openspec/changes/portal-auth-consumption/specs/auth-ui/spec.md",
+      "openspec/changes/portal-auth-consumption/specs/direct-google-login/spec.md",
+      "openspec/changes/portal-auth-consumption/specs/client-sdk/spec.md",
+      "openspec/changes/portal-auth-consumption/specs/portal-auth-consumption/spec.md",
+      "openspec/changes/portal-auth-consumption/specs/unified-auth-chain/spec.md",
+      "packages/optimus-api/src/system/client-auth/onboarding/provider-onboarding.registry.ts",
+      "packages/optimus-api/src/system/client-auth/onboarding/provider-onboarding.adapters.ts",
+      "packages/optimus-api/src/system/client-auth/auth-control-plane.service.ts",
+      "packages/optimus-api/src/system/client-auth/entities/auth-connection.entity.ts",
+      "packages/optimus-api/src/system/client-auth/providers/generic-oidc.provider.ts",
+      "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
+      "packages/optimus-api/src/system/client-auth/auth-provider.controller.ts",
+      "packages/auth-ui/src/LoginModal.tsx",
+      "packages/auth-ui/package.json",
+      "packages/client-sdk/src/index.ts",
+      "packages/client-sdk/src/http/UserSessionService.ts",
+      "packages/optimus-next/src/components/auth/AuthProvider.tsx",
+      "packages/optimus-next/src/components/auth/LoginForm.tsx",
+      "packages/optimus-next/src/components/auth/RegisterForm.tsx",
+      "packages/optimus-next/src/app/auth/callback/page.tsx",
+      "packages/optimus-next/src/app/api/[...path]/route.ts",
+      "packages/optimus-next/src/proxy.ts",
+      "packages/optimus-next/src/app/layout.tsx"
+    ],
+    "uninspectedPaths": [
+      "packages/optimus-api/src/system/auth",
+      "packages/optimus-api/src/shared/guards",
+      "packages/optimus-api/src/migrations",
+      "packages/optimus-api/test",
+      "packages/optimus-ui/src/shared",
+      "packages/optimus-next/src/app/api",
+      "packages/zone-activity",
+      "packages/order-service",
+      "packages/partner-service",
+      "packages/marketing-service",
+      "docker-compose.prod.yml",
+      "Caddyfile"
+    ]
+  },
+  "modules": [
+    {
+      "id": "auth-console",
+      "role": "frontend",
+      "name": "Auth Console",
+      "kind": "local",
+      "responsibility": "管理员配置 Realm、Connection、Provider onboarding、凭据引用和生命周期；展示脱敏状态，不把运行时 Secret 返回给浏览器。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/optimus-ui/src/pages/auth-console"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-ui/src/pages/auth-console/index.jsx",
+          "symbol": "AuthConsole",
+          "note": "控制台加载 summary/readiness/onboarding，并提供 Provider 接入、归档和恢复操作。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 0,
+        "column": 0
+      }
+    },
+    {
+      "id": "portal-auth",
+      "role": "frontend",
+      "name": "Portal Auth 消费端",
+      "kind": "local",
+      "responsibility": "Portal 当前以环境变量显示 Auth0/Supabase，并调用已删除的本地登录/注册端点；需要迁至 Auth SDK/UI 与服务端可信初始状态。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/optimus-next/src/components/auth"
+        },
+        {
+          "kind": "directory",
+          "path": "packages/optimus-next/src/app/auth"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-next/src/components/auth/AuthProvider.tsx",
+          "symbol": "AuthProvider",
+          "note": "Portal 侧认证上下文。"
+        },
+        {
+          "path": "docs/AUTH_ARCHITECTURE.md",
+          "line": 34,
+          "note": "文档记录 portal-auth-consumption 尚有旧消费引用。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 0,
+        "column": 1
+      }
+    },
+    {
+      "id": "client-sdk",
+      "role": "frontend",
+      "name": "Client SDK Auth 面",
+      "kind": "local",
+      "responsibility": "当前 Client SDK 同包承载 Auth begin/complete、/client-user/me/logout、localStorage 用户缓存和业务能力；认证面待从此包移除。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/client-sdk/src"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/client-sdk/src/http/UserSessionService.ts",
+          "symbol": "UserSessionService",
+          "note": "SDK 会话 HTTP 消费面。"
+        },
+        {
+          "path": "packages/client-sdk/src/bridges",
+          "note": "Provider bridge 实现位置。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 0,
+        "column": 3
+      }
+    },
+    {
+      "id": "auth-public-api",
+      "role": "backend",
+      "name": "C 端 Auth Public API",
+      "kind": "local",
+      "responsibility": "提供唯一 Realm public-config、Google/password begin/complete、固定 callback、密码注册和平台 session 查询/刷新/退出。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/client-auth/auth-provider.controller.ts"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/auth-provider.controller.ts",
+          "symbol": "AuthProviderController",
+          "line": 12,
+          "note": "唯一公开 Provider surface 与平台 Cookie session 写入。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 1,
+        "column": 1
+      }
+    },
+    {
+      "id": "auth-control-plane",
+      "role": "backend",
+      "name": "Auth Control Plane",
+      "kind": "local",
+      "responsibility": "维护 Realm、Connection、绑定、状态、归档恢复、凭据引用和 onboarding plan；写操作受管理权限和确认流程约束。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/client-auth/auth-control-plane.controller.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/client-auth/auth-control-plane.service.ts"
+        },
+        {
+          "kind": "directory",
+          "path": "packages/optimus-api/src/system/client-auth/onboarding"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/auth-control-plane.controller.ts",
+          "symbol": "AuthControlPlaneController",
+          "line": 10,
+          "note": "控制面接口要求超管并记录操作。"
+        },
+        {
+          "path": "openspec/changes/guided-auth-provider-onboarding/tasks.md",
+          "line": 3,
+          "note": "Provider Catalog 与 onboarding 任务记录。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 1,
+        "column": 0
+      }
+    },
+    {
+      "id": "provider-runtime",
+      "role": "security",
+      "name": "Provider Runtime",
+      "kind": "local",
+      "responsibility": "选择已部署 Provider Driver，完成 Auth0/OIDC、Supabase JWKS、用户名密码等身份验证，然后调用身份目录和平台 session 服务。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/optimus-api/src/system/client-auth/providers"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
+          "symbol": "AuthProviderRuntimeService",
+          "note": "Provider registry/runtime 入口。"
+        },
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/generic-oidc.provider.ts",
+          "note": "OIDC Driver。"
+        },
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/supabase.provider.ts",
+          "note": "Supabase JWKS Driver。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 2,
+        "column": 1
+      }
+    },
+    {
+      "id": "identity-session",
+      "role": "security",
+      "name": "Identity & Platform Session",
+      "kind": "local",
+      "responsibility": "把已验证外部身份映射为 ClientUser，创建/轮换/撤销平台 session，并以 HttpOnly Cookie 作为进入 C 端业务的唯一凭证。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/client-auth/client-session.service.ts"
+        },
+        {
+          "kind": "directory",
+          "path": "packages/optimus-api/src/system/client-auth/entities"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts",
+          "symbol": "ClientIdentityDirectoryService",
+          "note": "外部身份目录映射。"
+        },
+        {
+          "path": "packages/optimus-api/src/system/client-auth/client-session.service.ts",
+          "symbol": "ClientSessionService",
+          "note": "平台 session 生命周期。"
+        },
+        {
+          "path": "docs/AUTH_ARCHITECTURE.md",
+          "line": 9,
+          "note": "Provider 身份到 External Identity、ClientUser、Platform Session 的主链路。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 3,
+        "column": 1
+      }
+    },
+    {
+      "id": "auth-state-store",
+      "role": "cache",
+      "name": "Auth Transaction & Revocation State",
+      "kind": "local",
+      "responsibility": "通过原子 Cache contract 保存一次性 state、PKCE/nonce 事务和 session 撤销状态；本地 Memory 与生产共享 Redis 的可用性语义不同。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/client-auth/auth-state-store.service.ts"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/auth-state-store.service.ts",
+          "symbol": "AuthStateStoreService",
+          "note": "Auth 短期状态存储抽象。"
+        },
+        {
+          "path": "docs/AUTH_ARCHITECTURE.md",
+          "line": 104,
+          "note": "本地 Memory 与生产共享 Cache 的边界。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 3,
+        "column": 2
+      }
+    },
+    {
+      "id": "client-user-domain",
+      "role": "backend",
+      "name": "ClientUser 业务身份",
+      "kind": "local",
+      "responsibility": "保存稳定 ClientUser 主键及业务资料；认证凭据由 Auth-owned 实体持有，业务用户不直接解析外部 Provider token。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/optimus-api/src/business/client-user"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/business/client-user/entities/client-user.entity.ts",
+          "symbol": "ClientUserEntity",
+          "note": "业务用户实体。"
+        },
+        {
+          "path": "docs/AUTH_ARCHITECTURE.md",
+          "line": 25,
+          "note": "ClientUser 是稳定业务主键，外部身份单独映射。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 4,
+        "column": 1
+      }
+    },
+    {
+      "id": "gateway-boundary",
+      "role": "security",
+      "name": "入口与会话校验边界",
+      "kind": "local",
+      "responsibility": "平台 Auth 路由从 Gateway 代理旁路交给 Nest；UnifiedAuthGuard 与内部自省只接受受控的平台身份，L2 不直接消费上游 Provider token。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/optimus-api/src/system/gateway"
+        },
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/auth/auth-introspect.controller.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/shared/guards/unified-auth.guard.ts"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/gateway/gateway.service.ts",
+          "line": 190,
+          "note": "auth 被列入平台保留路径，不按业务 scope 转发。"
+        },
+        {
+          "path": "packages/optimus-api/src/main.ts",
+          "line": 199,
+          "note": "Gateway resolve 返回 null 时进入后续 Nest 路由。"
+        },
+        {
+          "path": "packages/optimus-api/src/shared/guards/unified-auth.guard.ts",
+          "note": "平台 session 守卫。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 1,
+        "column": 3
+      }
+    },
+    {
+      "id": "provider-external",
+      "role": "security",
+      "name": "External Identity Providers",
+      "kind": "external",
+      "responsibility": "Auth0、Supabase 等外部身份提供方，负责上游身份验证；不属于本仓库文件所有权。",
+      "ownership": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_ARCHITECTURE.md",
+          "line": 36,
+          "note": "Auth0、Supabase 与用户名密码入口说明。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 2,
+        "column": 3
+      }
+    },
+    {
+      "id": "auth-persistence",
+      "role": "database",
+      "name": "Auth Database",
+      "kind": "external",
+      "responsibility": "MySQL 或 SQLite 持久化 Realm、Connection、External Identity、Credential、Session 和事务审计实体。",
+      "ownership": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_ARCHITECTURE.md",
+          "line": 102,
+          "note": "生产 MySQL、共享 Cache 与密钥要求。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 4,
+        "column": 3
+      }
+    },
+    {
+      "id": "auth-ui",
+      "role": "frontend",
+      "name": "共享 Auth UI",
+      "kind": "local",
+      "responsibility": "当前只有直连已删除 /client-user/login 的 LoginModal；拟重建为依赖独立 Auth SDK 的 React Provider、Panel 与 Hook。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/auth-ui/src"
+        },
+        {
+          "kind": "file",
+          "path": "packages/auth-ui/package.json"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/auth-ui/src/LoginModal.tsx",
+          "symbol": "LoginModal",
+          "note": "现有共享登录弹窗仍直接调用旧 URL。"
+        },
+        {
+          "path": "packages/auth-ui/package.json",
+          "note": "现有 React 共享包，不依赖独立 Auth SDK。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 0,
+        "column": 2
+      }
+    },
+    {
+      "id": "auth-sdk",
+      "role": "generic",
+      "roleAssessment": {
+        "basis": "out-of-taxonomy",
+        "note": "拟议包同时在浏览器和请求级服务端运行，单一前端或后端角色均不准确。"
+      },
+      "name": "独立 Auth SDK（拟议）",
+      "kind": "local",
+      "responsibility": "计划新增无 React/Next/Provider 依赖的认证客户端；注入传输、请求级状态隔离、动态配置、会话与状态订阅。当前尚无实现。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/auth-sdk"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "openspec/changes/portal-auth-consumption/design.md",
+          "note": "已批准的独立 Auth SDK 设计；源码目录尚未建立。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "packages/auth-sdk 尚不存在；实现与行为必须在下一阶段验证。"
+      ],
+      "layout": {
+        "row": 1,
+        "column": 2
+      }
+    },
+    {
+      "id": "portal-ssr",
+      "role": "backend",
+      "name": "Portal SSR 与代理",
+      "kind": "local",
+      "responsibility": "现有 Next 根布局仍不读取服务端 Auth 状态；/api 代理透传 Cookie 与 Set-Cookie，proxy.ts 当前只处理 zone 路由和 demo 隔离。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "packages/optimus-next/src/app/layout.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "packages/optimus-next/src/proxy.ts"
+        },
+        {
+          "kind": "directory",
+          "path": "packages/optimus-next/src/app/api"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-next/src/app/layout.tsx",
+          "symbol": "RootLayout",
+          "note": "根布局直接渲染客户端 AuthProvider，尚无 request-scoped initialState。"
+        },
+        {
+          "path": "packages/optimus-next/src/app/api/[...path]/route.ts",
+          "symbol": "handleRequest",
+          "note": "代理透传请求 Cookie 与后端 Set-Cookie。"
+        },
+        {
+          "path": "packages/optimus-next/src/proxy.ts",
+          "symbol": "proxy",
+          "note": "当前只处理 zone 路由和 debug 页面。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 2,
+        "column": 2
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "id": "portal-sdk",
+      "from": "portal-auth",
+      "to": "client-sdk",
+      "label": "当前消费 begin / me / logout；旧密码入口仍待迁移",
+      "evidence": [
+        {
+          "path": "packages/optimus-next/src/components/auth/AuthProvider.tsx",
+          "line": 46,
+          "note": "Portal 调 SDK，同时保留旧 client-user 登录/注册调用。"
+        }
+      ],
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "sdk-public-api",
+      "from": "client-sdk",
+      "to": "auth-public-api",
+      "label": "调用当前 Auth begin / complete；通用 HTTP 层处理 refresh",
+      "evidence": [
+        {
+          "path": "packages/client-sdk/src/index.ts",
+          "line": 72,
+          "note": "SDK 已实现 begin/complete。"
+        },
+        {
+          "path": "packages/client-sdk/src/http/BaseHttpService.ts",
+          "line": 88,
+          "note": "HTTP 层请求 /auth/session/refresh。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "console-control",
+      "from": "auth-console",
+      "to": "auth-control-plane",
+      "label": "管理 Realm / Connection / onboarding",
+      "evidence": [
+        {
+          "path": "packages/optimus-ui/src/pages/auth-console/index.jsx",
+          "symbol": "AuthConsole",
+          "note": "控制台 API 调用。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "public-runtime",
+      "from": "auth-public-api",
+      "to": "provider-runtime",
+      "label": "执行已绑定 Provider 事务",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/auth-provider.controller.ts",
+          "line": 30,
+          "note": "Controller 委托 runtime begin/complete。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "control-runtime",
+      "from": "auth-control-plane",
+      "to": "provider-runtime",
+      "label": "写入 Realm / Connection 配置供 Runtime 读取",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/auth-control-plane.service.ts",
+          "note": "控制面维护 Realm/Connection。"
+        },
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
+          "line": 59,
+          "note": "Runtime 从仓储读取已启用 Realm/Connection。"
+        }
+      ],
+      "kind": "dependency",
+      "visibility": "detail",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "runtime-provider",
+      "from": "provider-runtime",
+      "to": "provider-external",
+      "label": "验证上游身份声明",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/generic-oidc.provider.ts",
+          "note": "OIDC Provider 连接外部身份源。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "runtime-identity",
+      "from": "provider-runtime",
+      "to": "identity-session",
+      "label": "解析/创建 ClientUser 并签发平台 Session",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
+          "note": "complete 中调用 directory.resolveOrCreate 与 sessions.issueFor。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "public-identity",
+      "from": "auth-public-api",
+      "to": "identity-session",
+      "label": "刷新 Session，并把令牌写入 HttpOnly Cookie",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/auth-provider.controller.ts",
+          "line": 87,
+          "note": "refresh 调用 session service；complete 后写 Cookie。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "identity-user",
+      "from": "identity-session",
+      "to": "client-user-domain",
+      "label": "映射稳定 ClientUser 业务主键",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts",
+          "note": "身份目录服务依赖 ClientUser。"
+        }
+      ],
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "runtime-state",
+      "from": "provider-runtime",
+      "to": "auth-state-store",
+      "label": "保存一次性认证事务状态",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/auth-state-store.service.ts",
+          "note": "state/PKCE/nonce 短期状态存储。"
+        }
+      ],
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "identity-state",
+      "from": "identity-session",
+      "to": "auth-state-store",
+      "label": "检查撤销与轮换状态",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/client-session.service.ts",
+          "note": "Session 生命周期需要状态存储。"
+        }
+      ],
+      "kind": "dependency",
+      "visibility": "detail",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "identity-persistence",
+      "from": "identity-session",
+      "to": "auth-persistence",
+      "label": "持久化 Auth identity / session 事实",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/entities",
+          "note": "Auth 实体集合。"
+        }
+      ],
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "gateway-public",
+      "from": "gateway-boundary",
+      "to": "auth-public-api",
+      "label": "保留 /api/auth 平台路由，旁路业务代理交给 Nest",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/gateway/gateway.service.ts",
+          "line": 190,
+          "note": "auth 为平台保留 scope。"
+        },
+        {
+          "path": "packages/optimus-api/src/main.ts",
+          "line": 212,
+          "note": "无 Gateway 目标时继续 Nest 路由。"
+        }
+      ],
+      "kind": "control",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "gateway-identity",
+      "from": "gateway-boundary",
+      "to": "identity-session",
+      "label": "Guard / introspection 校验平台会话",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/shared/guards/unified-auth.guard.ts",
+          "note": "C 端 Guard 校验身份。"
+        },
+        {
+          "path": "packages/optimus-api/src/system/auth/auth-introspect.controller.ts",
+          "note": "内部身份自省入口。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "portal-ssr-api",
+      "from": "portal-ssr",
+      "to": "auth-public-api",
+      "label": "当前 /api 代理透传 Auth Cookie",
+      "evidence": [
+        {
+          "path": "packages/optimus-next/src/app/api/[...path]/route.ts",
+          "symbol": "handleRequest",
+          "note": "请求 Cookie 与响应 Set-Cookie 透传。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "auth-ui-sdk-planned",
+      "from": "auth-ui",
+      "to": "auth-sdk",
+      "label": "拟议：UI 依赖 Auth SDK 的配置与状态",
+      "evidence": [
+        {
+          "path": "openspec/changes/portal-auth-consumption/design.md",
+          "note": "包依赖方向。"
+        }
+      ],
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "uncertain",
+      "openQuestions": [
+        "依赖尚未落地。"
+      ]
+    },
+    {
+      "id": "auth-sdk-api-planned",
+      "from": "auth-sdk",
+      "to": "auth-public-api",
+      "label": "拟议：动态配置与平台会话请求",
+      "evidence": [
+        {
+          "path": "openspec/changes/portal-auth-consumption/design.md",
+          "note": "SDK 公共接口与 Cookie Session 设计。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
+      "status": "uncertain",
+      "openQuestions": [
+        "SDK 尚未实现。"
+      ]
+    },
+    {
+      "id": "portal-auth-ui-planned",
+      "from": "portal-auth",
+      "to": "auth-ui",
+      "label": "拟议：Portal 消费共享登录面板",
+      "evidence": [
+        {
+          "path": "openspec/changes/portal-auth-consumption/tasks.md",
+          "note": "Auth UI 与 Portal 改造任务。"
+        }
+      ],
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "uncertain",
+      "openQuestions": [
+        "Portal 尚未迁移。"
+      ]
+    },
+    {
+      "id": "portal-ssr-sdk-planned",
+      "from": "portal-ssr",
+      "to": "auth-sdk",
+      "label": "拟议：每请求读取可信用户快照",
+      "evidence": [
+        {
+          "path": "openspec/changes/portal-auth-consumption/design.md",
+          "note": "SSR 请求级客户端与 hydration 初始状态设计。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "detail",
+      "status": "uncertain",
+      "openQuestions": [
+        "SSR 适配尚未实现。"
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "id": "google-method-config",
+      "name": "Google 方式必须对应真实 Connection",
+      "note": "首批 Google 按钮只来自当前 Realm 的公开配置，methodKind 与内部 driverKey 分离。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-console",
+        "auth-control-plane",
+        "provider-runtime",
+        "auth-public-api"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/portal-auth-consumption/specs/direct-google-login/spec.md",
+          "note": "已审查的工作树规格；当前尚未实现。"
+        }
+      ],
+      "verification": "检查 Connection 迁移、Realm Binding、public-config 与 begin 二次校验，并运行相应单测和真实 Google E2E。"
+    },
+    {
+      "id": "google-secret-boundary",
+      "name": "Google 密钥只能由平台持有",
+      "note": "Client Secret 通过 Credential Store 引用；浏览器公开配置与登录响应均不返回密钥或 Google token。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-console",
+        "auth-control-plane",
+        "provider-runtime",
+        "auth-public-api"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/portal-auth-consumption/specs/direct-google-login/spec.md",
+          "note": "直接 Google 配置与平台 Session 规格。"
+        }
+      ],
+      "verification": "检查 onboarding/控制面脱敏、公开 API 白名单、Cookie 响应和相关负向测试。"
+    },
+    {
+      "id": "google-identity-no-email-merge",
+      "name": "直接 Google 身份不得按邮箱自动合并",
+      "note": "新的 Google issuer/subject 必须按身份域和 Connection 映射；历史账号迁移另行设计。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "provider-runtime",
+        "identity-session"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/portal-auth-consumption/design.md",
+          "note": "Google 身份映射和存量账号迁移边界。"
+        }
+      ],
+      "verification": "检查 ClientIdentityDirectoryService 关联键和重复邮箱场景测试。"
+    },
+    {
+      "id": "public-session-no-cache",
+      "name": "公开会话查询不进入共享缓存",
+      "note": "GET /auth/session 使用当前平台 Cookie 验证，区分未登录与服务故障，禁止共享缓存。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-public-api",
+        "identity-session"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/portal-auth-consumption/design.md",
+          "note": "Public API contract 与 SSR 会话要求。"
+        }
+      ],
+      "verification": "检查响应头、失效会话与不同请求用户隔离测试。"
+    },
+    {
+      "id": "sdk-platform-neutral",
+      "name": "Auth SDK 核心不能假设浏览器环境",
+      "note": "未来可能用于 React Native 与 SSR；本次只实现浏览器/请求级服务端，不创建 auth-next/auth-native。",
+      "origin": "user",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-sdk",
+        "auth-ui",
+        "portal-ssr"
+      ],
+      "relationships": [],
+      "evidence": [],
+      "verification": "Node 环境直接导入 SDK；验证不访问浏览器全局、请求实例隔离与无 React/Next/Provider SDK 依赖。"
+    },
+    {
+      "id": "sdk-session-state",
+      "name": "状态故障不可冒充退出",
+      "note": "初始状态、订阅和跨标签核实必须区分未登录与 API/网络故障，不能让 localStorage 快照覆盖 SSR。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-sdk",
+        "auth-ui",
+        "portal-ssr"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/portal-auth-consumption/design.md",
+          "note": "SSR 与订阅状态决策。"
+        }
+      ],
+      "verification": "测试匿名/登录/过期/撤销/网络故障、hydration、事件顺序和跨标签失效。"
+    },
+    {
+      "id": "no-auth-compat-layer",
+      "name": "迭代期不保留旧 Auth 接口兼容层",
+      "note": "用户明确项目未上线；调用方直接迁移，删除旧 client-sdk Auth 面与旧端点调用。",
+      "origin": "user",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "client-sdk",
+        "auth-sdk",
+        "auth-ui",
+        "portal-auth"
+      ],
+      "relationships": [],
+      "evidence": [],
+      "verification": "全仓扫描旧 Auth 端点和兼容委托层；验证业务 SDK 非认证能力正常。"
+    }
+  ]
+}

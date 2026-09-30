@@ -1,0 +1,15 @@
+<!-- birdview:mode:start -->
+Birdview mode: on-demand
+Birdview foundation: on
+For every authorized coding task, even when the Birdview skill is not activated: read related implementations, callers and applicable design decisions before editing. Resolve questions from source; ask only about material unresolved choices. Keep changes focused and avoid abstractions without concrete benefit. For bug fixes, establish reproduction or concrete failure evidence; favor tests of observable behavior. Verify the original request and report actual checks and limitations honestly. When coordinating with other agents, inspect existing shared task records, record time, base commit and scope there, and clear only your own temporary claims on completion.
+These foundation rules do not require reading the skill, creating a map or activity records, starting an architecture review, or requesting approval for routine authorized work. Follow the host's instruction precedence and explicit user directions. The mode below controls the architecture-map workflow only.
+Use the Birdview skill only when the user explicitly invokes it through the host skill selector, names Birdview, or asks to see an architecture/change map before editing (for example: 改前先看图). Ordinary coding or feature-planning requests do not activate Birdview.
+When active, first inspect existing project maps and report the reusable path or checked locations and why a new map is needed. Follow the skill to validate/reuse the map, preview it, and declare affected modules before editing.
+After displaying the map and concrete change plan, wait for user confirmation before implementation. Preparing map and plan artifacts is allowed beforehand. Reuse confirmation of the same displayed plan; confirm material scope changes. Auto mode is not approval. Honor an explicit task-specific waiver.
+Planning alone does not authorize code edits or fabricated activity. A one-task request overrides this mode for that task without changing this block. If the skill is unavailable, report it rather than claim its workflow ran.
+This is agent guidance, not a filesystem write interceptor. Preserve all instructions outside this managed block.
+<!-- birdview:mode:end -->
+
+## 迭代期接口规则
+
+项目尚未上线。开发中的 API、SDK 与组件接口不承担向后兼容承诺；改动接口时同步修改仓库内调用方、文档与测试，并删除仅为旧调用形式存在的端点、别名和委托层。不要为假设中的外部消费者增加兼容代码。数据迁移、密钥和身份安全仍按各自约束处理；上线前再明确稳定接口与兼容策略。

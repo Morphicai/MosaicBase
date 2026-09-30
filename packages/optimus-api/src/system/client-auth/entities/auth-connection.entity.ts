@@ -9,6 +9,9 @@ export enum AuthConnectionResourceKind {
     TEST = "test",
 }
 
+export type AuthMethodKind = "google" | "password";
+export const AuthMethodKind = { GOOGLE: "google", PASSWORD: "password" } as const;
+
 /** 一个开发者实际拥有的身份源账号配置，例如某个 Supabase Project 或 Auth0 Tenant。 */
 @Entity("op_auth_connection")
 export class AuthConnectionEntity {
@@ -22,6 +25,11 @@ export class AuthConnectionEntity {
     @Column({ type: "varchar", length: 64, name: "driver_key" })
     @Index()
     driverKey: string;
+
+    /** User-facing method identity; legacy OIDC rows intentionally stay null. */
+    @Column({ type: "varchar", length: 32, nullable: true, name: "method_kind" })
+    @Index()
+    methodKind: AuthMethodKind | null;
 
     @Column({ type: "varchar", length: 100, default: "system", name: "owner_scope" })
     ownerScope: string;

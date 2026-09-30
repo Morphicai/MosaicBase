@@ -12,15 +12,18 @@ describe("ClientSessionService", () => {
             find: jest.fn(async ({ where }: any) => rows.filter((row) => Object.entries(where).every(([key, value]) => row[key] === value))),
             manager: { getRepository: () => ({ findOne: async () => user }) },
         };
-        const realms: any = { findOne: jest.fn(async () => ({ realmId: "1", realmKey: "default-client", identityDomainId: "2", enabled: true })) };
-        const bindings: any = { findOne: jest.fn(async () => ({ realmId: "1", connectionId: "3", enabled: true, isDefault: true })) };
-        const domains: any = { findOne: jest.fn(async () => ({ identityDomainId: "2", enabled: true })) };
+        const realm = { realmId: "1", realmKey: "default-client", identityDomainId: "2", enabled: true };
+        const domain = { identityDomainId: "2", domainKey: "default-client-users", enabled: true };
+        const binding = { realmId: "1", connectionId: "3", enabled: true, isDefault: true };
+        const realms: any = { findOne: jest.fn(async ({ where }: any) => where.realmKey === "default-client" && realm.enabled ? realm : null) };
+        const bindings: any = { findOne: jest.fn(async () => binding.enabled ? binding : null) };
+        const domains: any = { findOne: jest.fn(async ({ where }: any) => where.enabled && !domain.enabled ? null : domain) };
         const connection = { connectionId: "3", enabled: true };
         const connections: any = { findOne: jest.fn(async ({ where }: any) => where.enabled === true && !connection.enabled ? null : connection) };
         const state: any = { isSessionRevoked: jest.fn(async () => false), revokeSession: jest.fn(async () => undefined) };
         const config: any = { get: (key: string, fallback: unknown) => ({ CLIENT_USER_JWT_EXPIRES_IN: "2h", CLIENT_USER_REFRESH_EXPIRES_IN: "7d", CLIENT_SESSION_ISSUER: "test-auth" }[key] ?? fallback) };
         const service = new ClientSessionService(sessions, realms, bindings, domains, connections, new JwtService({ secret: "test-secret" }), config, state);
-        return { service, rows, state, user, connection, bindings };
+        return { service, rows, state, user, connection, bindings, binding, domain, realm };
     }
 
     it("issues a realm/audience/sid session and rejects it after revocation", async () => {
@@ -31,12 +34,27 @@ describe("ClientSessionService", () => {
         expect(payload.sid).toBe(tokens.sessionId);
         expect(payload.realm).toBe("default-client");
         expect(rows[0].status).toBe("active");
-        expect((await service.verify(tokens.sessionId, "7", "default-client", "client"))?.user.userId).toBe("7");
+        expect(await service.verify(tokens.sessionId, "7", "default-client", "client")).toMatchObject({
+            user: { userId: "7" }, realm: "default-client", identityDomainKey: "default-client-users",
+            authMethod: "local-password", authStrength: 1,
+        });
 
         await service.revoke(tokens.sessionId);
         expect(rows[0].status).toBe("revoked");
         expect(state.revokeSession).toHaveBeenCalled();
         expect(await service.verify(tokens.sessionId, "7", "default-client", "client")).toBeNull();
+    });
+
+    it("separates invalid or revoked Cookies from a session store outage", async () => {
+        const { service, user, state } = setup();
+        const tokens = await service.issue(user, "local-password", "default-client");
+        expect((await service.verifyAccessToken(tokens.accessToken))?.user.userId).toBe("7");
+        expect(await service.verifyAccessToken("invalid")).toBeNull();
+        await service.revokeRefreshToken(tokens.refreshToken);
+        expect(await service.verifyAccessToken(tokens.accessToken)).toBeNull();
+        const next = await service.issue(user, "local-password", "default-client");
+        state.isSessionRevoked.mockRejectedValueOnce(new Error("cache unavailable"));
+        await expect(service.verifyAccessToken(next.accessToken)).rejects.toThrow("cache unavailable");
     });
 
     it("rejects a valid signature as soon as its Connection is disabled", async () => {
@@ -47,6 +65,27 @@ describe("ClientSessionService", () => {
         expect(await service.verify(tokens.sessionId, "7", "default-client", "client")).toBeNull();
     });
 
+    it("rejects a session when its Domain, Realm assignment or binding is no longer valid", async () => {
+        const { service, user, domain, realm, binding } = setup();
+        const tokens = await service.issue(user, "local-password", "default-client");
+        domain.enabled = false;
+        expect(await service.verifyAccessToken(tokens.accessToken)).toBeNull();
+        domain.enabled = true;
+        realm.identityDomainId = "99";
+        expect(await service.verifyAccessToken(tokens.accessToken)).toBeNull();
+        realm.identityDomainId = "2";
+        binding.enabled = false;
+        expect(await service.verifyAccessToken(tokens.accessToken)).toBeNull();
+    });
+
+    it("revokes only sessions of the disabled Realm-Connection binding", async () => {
+        const { service, user, rows } = setup();
+        await service.issueFor(user, { realmId: "1", realmKey: "default-client", identityDomainId: "2" } as any, "3", "generic-oidc");
+        await service.issueFor(user, { realmId: "other", realmKey: "another", identityDomainId: "2" } as any, "3", "generic-oidc");
+        await service.revokeByRealmConnection("1", "3");
+        expect(rows.slice(0, 2).map((row) => row.status)).toEqual(["revoked", "active"]);
+    });
+
     it("caps external-provider sessions by the provider expiry", async () => {
         const { service, user } = setup();
         const tokens = await service.issueFor(user, { realmId: "1", realmKey: "default-client", identityDomainId: "2", enabled: true } as any, "3", "supabase-jwks", new Date(Date.now() + 20_000));
@@ -55,19 +94,22 @@ describe("ClientSessionService", () => {
     });
 
     it("rejects refresh-token rotation after the original session was revoked", async () => {
-        const { service, user } = setup();
+        const { service, user, rows } = setup();
         const tokens = await service.issue(user, "local-password", "default-client");
-        expect(await service.rotateRefreshToken(tokens.refreshToken)).not.toBeNull();
+        const oldAuthentication = new Date(Date.now() - 60 * 60 * 1000);
+        rows[0].authenticatedAt = oldAuthentication;
+        const rotated = await service.rotateRefreshToken(tokens.refreshToken);
+        expect(rotated).not.toBeNull();
+        expect((await service.verifyAccessToken(rotated!.accessToken))?.authenticatedAt).toEqual(oldAuthentication);
         // The first rotation revokes the old sid; replaying the stolen refresh token must fail.
         expect(await service.rotateRefreshToken(tokens.refreshToken)).toBeNull();
     });
 
-    it("accepts an old Realm key but emits the canonical Realm claim", async () => {
+    it("rejects an obsolete Realm key rather than issuing an aliased session", async () => {
         const { service, user } = setup();
-        const tokens = await service.issue(user, "local-password", "legacy-client");
-        const payload = new JwtService({ secret: "test-secret" }).verify(tokens.accessToken, { issuer: "test-auth", audience: "client" });
-        expect(payload.realm).toBe("default-client");
-        expect(await service.verify(tokens.sessionId, "7", "legacy-client", "client")).not.toBeNull();
+        await expect(service.issue(user, "local-password", "legacy-client")).rejects.toThrow("Auth realm unavailable");
+        const tokens = await service.issue(user, "local-password", "default-client");
+        expect(await service.verify(tokens.sessionId, "7", "legacy-client", "client")).toBeNull();
     });
 
     it("issues local-password sessions only through the explicitly bound username-password Connection", async () => {

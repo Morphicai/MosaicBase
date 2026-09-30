@@ -1,10 +1,12 @@
 import { createPublicKey, createSign, generateKeyPairSync, KeyObject } from "crypto";
 import { createServer, Server } from "http";
+import axios from "axios";
 import { AuthProviderConnection, AuthProviderTransaction } from "@optimus/auth-provider-contract";
 import { createAuth0ConnectionPreset } from "../auth0-preset";
 import { GenericOidcProvider } from "../generic-oidc.provider";
 import { SupabaseJwksProvider } from "../supabase.provider";
-import { JwksResolver } from "../jwt-verifier";
+import { JwksResolver, verifyJwtWithJwks } from "../jwt-verifier";
+import { googlePublicConfig } from "../google-preset";
 
 function jwt(privateKey: KeyObject, claims: Record<string, unknown>, kid = "test-key", algorithm: "RS256" | "ES256" = "RS256"): string {
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -62,14 +64,91 @@ describe("Auth provider drivers", () => {
     it("verifies Supabase RS256 and ES256 asymmetric JWTs and rejects bad audience/shared secret", async () => {
         const provider = new SupabaseJwksProvider(new JwksResolver());
         const connection: AuthProviderConnection = { connectionId: "42", connectionKey: "supabase", driverKey: "supabase-jwks", publicConfig: { issuer: "https://project.supabase.co/auth/v1", jwksUrl, audience: "authenticated" } };
-        const token = jwt(keys, { iss: "https://project.supabase.co/auth/v1", aud: "authenticated", sub: "user-1", exp: Math.floor(Date.now() / 1000) + 300 });
+        const token = jwt(keys, { iss: "https://project.supabase.co/auth/v1", aud: "authenticated", sub: "user-1", exp: Math.floor(Date.now() / 1000) + 300, email: "same@example.com", email_verified: true, user_metadata: { provider: "azure", email_verified: true } });
         const identity = await provider.complete(connection, tx(), { accessToken: token });
         expect(identity.subject).toBe("user-1");
+        expect(identity).not.toHaveProperty("verifiedEmail");
+        expect(identity).not.toHaveProperty("canonicalIdentity");
         const es256Token = jwt(es256Keys, { iss: "https://project.supabase.co/auth/v1", aud: "authenticated", sub: "es256-user", exp: Math.floor(Date.now() / 1000) + 300 }, "es256-key", "ES256");
         await expect(provider.complete(connection, tx(), { accessToken: es256Token })).resolves.toMatchObject({ subject: "es256-user" });
         await expect(provider.complete({ ...connection, publicConfig: { ...connection.publicConfig, algorithms: ["RS256"] } }, tx(), { accessToken: es256Token })).rejects.toThrow("algorithm");
         await expect(provider.complete(connection, tx(), { accessToken: jwt(keys, { iss: "https://project.supabase.co/auth/v1", aud: "wrong", sub: "user-1", exp: Math.floor(Date.now() / 1000) + 300 }) })).rejects.toThrow("audience");
         await expect(provider.complete({ ...connection, secrets: { signingSecret: "must-not-be-used" } }, tx(), { accessToken: token })).rejects.toThrow("shared signing");
+    });
+
+    it("accepts only Google's documented issuer aliases with valid signature, audience, expiry and nonce", async () => {
+        const options = { issuer: "https://accounts.google.com", alternateIssuers: ["accounts.google.com"], audience: "web.apps.googleusercontent.com", jwksUrl, algorithms: ["RS256"], nonce: "nonce-1" };
+        const claims = { iss: "accounts.google.com", aud: options.audience, sub: "stable-google-sub", exp: Math.floor(Date.now() / 1000) + 300, nonce: "nonce-1" };
+        await expect(verifyJwtWithJwks(jwt(keys, claims), options, new JwksResolver())).resolves.toMatchObject({ claims: { sub: "stable-google-sub" } });
+        await expect(verifyJwtWithJwks(jwt(keys, { ...claims, iss: "https://evil.example" }), options, new JwksResolver())).rejects.toThrow("issuer");
+        await expect(verifyJwtWithJwks(jwt(keys, { ...claims, aud: "other" }), options, new JwksResolver())).rejects.toThrow("audience");
+        await expect(verifyJwtWithJwks(jwt(keys, { ...claims, nonce: "wrong" }), options, new JwksResolver())).rejects.toThrow("nonce");
+        await expect(verifyJwtWithJwks(jwt(keys, { ...claims, exp: 1 }), options, new JwksResolver())).rejects.toThrow("expired");
+        const unknownKey = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
+        await expect(verifyJwtWithJwks(jwt(unknownKey, claims), options, new JwksResolver())).rejects.toThrow("signature");
+    });
+
+    it("maps a verified Google issuer alias to the canonical issuer and stable subject", async () => {
+        const claim = { iss: "accounts.google.com", aud: "web.apps.googleusercontent.com", sub: "google-sub-1", exp: Math.floor(Date.now() / 1000) + 300, nonce: "nonce-1", email: "stable@gmail.com", email_verified: true };
+        const post = jest.spyOn(axios, "post").mockResolvedValue({ data: { id_token: jwt(keys, claim) } } as any);
+        try {
+            const provider = new GenericOidcProvider(new JwksResolver());
+            const connection: AuthProviderConnection = { connectionId: "google-1", connectionKey: "google", driverKey: "generic-oidc", publicConfig: {} };
+            const transaction: AuthProviderTransaction = { ...tx(), connectionId: "google-1", context: {
+                state: "state-1", nonce: "nonce-1", codeVerifier: "verifier", redirectUri: "https://api.example.com/api/auth/callback", clientId: "web.apps.googleusercontent.com", issuer: "https://accounts.google.com", authorizationEndpoint: "https://accounts.google.com/o/oauth2/v2/auth", tokenEndpoint: "https://oauth2.googleapis.com/token", jwksUrl, googleIssuerAliasAllowed: true,
+            } };
+            const result = await provider.complete(connection, transaction, { state: "state-1", code: "code-1" });
+            expect(result).toMatchObject({
+                issuer: "https://accounts.google.com",
+                subject: "google-sub-1",
+                canonicalIdentity: { issuer: "https://accounts.google.com", subject: "google-sub-1", proof: "google-id-token" },
+                verifiedEmail: { value: "stable@gmail.com", source: "google-id-token", upstreamSubject: "google-sub-1", method: "oidc-email-verified" },
+                profile: { email: "stable@gmail.com" },
+            });
+            post.mockResolvedValueOnce({ data: { id_token: jwt(keys, { ...claim, email: "mutable@example.com" }) } } as any);
+            const nonHosted = await provider.complete(connection, transaction, { state: "state-1", code: "code-2" });
+            expect(nonHosted).not.toHaveProperty("verifiedEmail");
+            expect(post).toHaveBeenCalledWith("https://oauth2.googleapis.com/token", expect.stringContaining("code_verifier=verifier"), expect.anything());
+        } finally { post.mockRestore(); }
+    });
+
+    it("extracts the original Google subject only from a configured Auth0 Google Social Connection", async () => {
+        const claim = { iss: issuer, aud: "auth0-client", sub: "google-oauth2|123456789012345678901", exp: Math.floor(Date.now() / 1000) + 300, nonce: "nonce-auth0", email: "social@gmail.com", email_verified: true };
+        const post = jest.spyOn(axios, "post").mockResolvedValue({ data: { id_token: jwt(keys, claim) } } as any);
+        try {
+            const provider = new GenericOidcProvider(new JwksResolver());
+            const connection: AuthProviderConnection = { connectionId: "auth0-google", connectionKey: "auth0-google", driverKey: "generic-oidc", publicConfig: { connection: "google-oauth2" } };
+            const transaction: AuthProviderTransaction = { ...tx(), connectionId: "auth0-google", context: {
+                state: "state-auth0", nonce: "nonce-auth0", codeVerifier: "verifier", redirectUri: "https://api.example.com/api/auth/callback", clientId: "auth0-client", issuer, authorizationEndpoint: `${issuer}/authorize`, tokenEndpoint: `${issuer}/token`, jwksUrl,
+            } };
+            const result = await provider.complete(connection, transaction, { state: "state-auth0", code: "code" });
+            expect(result).toMatchObject({
+                issuer, subject: claim.sub,
+                canonicalIdentity: { issuer: "https://accounts.google.com", subject: "123456789012345678901", proof: "trusted-upstream-google" },
+                verifiedEmail: { value: "social@gmail.com", source: "auth0-google-social", upstreamSubject: claim.sub },
+            });
+            const unclassified = await provider.complete({ ...connection, publicConfig: {} }, transaction, { state: "state-auth0", code: "code" });
+            expect(unclassified).not.toHaveProperty("canonicalIdentity");
+            expect(unclassified).not.toHaveProperty("verifiedEmail");
+        } finally { post.mockRestore(); }
+    });
+
+    it("starts direct Google code flow with fixed callback, state, nonce and PKCE", async () => {
+        const get = jest.spyOn(axios, "get").mockResolvedValue({ data: { issuer: "https://accounts.google.com", authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth", token_endpoint: "https://oauth2.googleapis.com/token", jwks_uri: "https://www.googleapis.com/oauth2/v3/certs" } } as any);
+        try {
+            const provider = new GenericOidcProvider();
+            const started = await provider.begin({ connectionId: "g1", connectionKey: "google", driverKey: "generic-oidc", publicConfig: googlePublicConfig({ clientId: "web.apps.googleusercontent.com", redirectUri: "https://api.example.com/api/auth/callback" }), secrets: { clientSecret: "private" } }, tx());
+            const url = new URL(started.authorizationUrl!);
+            expect(url.origin).toBe("https://accounts.google.com");
+            expect(url.searchParams.get("redirect_uri")).toBe("https://api.example.com/api/auth/callback");
+            expect(url.searchParams.get("response_type")).toBe("code");
+            expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+            expect(url.searchParams.get("state")).toBeTruthy();
+            expect(url.searchParams.get("nonce")).toBeTruthy();
+            expect(started.transactionContext).toMatchObject({ googleIssuerAliasAllowed: true });
+            expect(get).toHaveBeenCalledWith("https://accounts.google.com/.well-known/openid-configuration", expect.anything());
+            expect(started.authorizationUrl).not.toContain("private");
+        } finally { get.mockRestore(); }
     });
 
     it("creates Auth0 config as a generic OIDC connection", () => {

@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const removedEndpoint = /\/client-user\/(?:login|register|refresh)\b/g;
+const removedEndpoint = /\/client-user\/(?:login|register|refresh|logout)\b/g;
 const deferredConsumers = new Set([
   "packages/auth-ui/src/LoginModal.tsx",
   "packages/optimus-next/src/components/auth/AuthProvider.tsx",
@@ -24,7 +24,7 @@ const boundaryDocumentation = [
   "openspec/changes/unify-local-password-provider/",
   "openspec/changes/portal-auth-consumption/",
 ];
-const ignoredPrefixes = ["docs/history/", "openspec/changes/archive/", "packages/optimus-api/logs/"];
+const ignoredPrefixes = ["docs/history/", "openspec/changes/archive/", "packages/optimus-api/logs/", ".birdview/"];
 
 const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { encoding: "utf8" })
   .split("\0")

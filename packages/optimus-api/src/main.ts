@@ -266,8 +266,10 @@ async function bootstrap() {
     app.useGlobalFilters(new HttpExceptionsFilter());
     // 获取配置端口
     const port = (config.get("app.port") as number) || 8084;
+    const listenHost = process.env.APP_LISTEN_HOST;
 
-    await app.listen(port);
+    if (listenHost) await app.listen(port, listenHost);
+    else await app.listen(port);
 
     const appLocalPath = await app.getUrl();
 

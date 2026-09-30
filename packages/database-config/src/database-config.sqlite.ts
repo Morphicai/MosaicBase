@@ -14,9 +14,8 @@ import { TypeOrmModuleOptions } from "@nestjs/typeorm";
  * 写 `type: "sqlite"`，装了 `better-sqlite3` 也不会被用到，运行时反而会因为
  * 缺少 `sqlite3` 包而报 `DriverPackageNotInstalledError`。
  *
- * 不接受 synchronize 参数——SQLite 场景本身就是一次性文件库/内存库，不存在
- * "是否要自动同步" 的选择余地，固定为 true（Requirement 1.5）。接受一个永远
- * 会被忽略的参数是误导性 API，所以这里干脆不声明该参数。
+ * 服务连接传入 migrations 时默认关闭实体同步，显式执行 TypeORM migration。
+ * 不带 migrations 的内存测试夹具仍可默认同步；调用方可显式指定 synchronize。
  *
  * 不包含任何连接池/keepalive 配置——SQLite 是单文件本地数据库，没有连接池
  * 概念，这些字段对 SQLite provider 没有意义。
@@ -34,14 +33,12 @@ import { TypeOrmModuleOptions } from "@nestjs/typeorm";
 export function buildSqliteConfig(
     defaultDatabasePath?: string,
     migrations?: TypeOrmModuleOptions["migrations"],
+    synchronize?: boolean,
 ): TypeOrmModuleOptions {
     return {
         type: "better-sqlite3",
         database: process.env.SQLITE_DATABASE_PATH || defaultDatabasePath || "./data/database.sqlite",
-        synchronize: true,
-        // 接受并传递 migrations 字段以保持三分支接口一致（database-migration-mechanism
-        // Decision 5）——sqlite 分支 synchronize 固定为 true，TypeORM 不会真的执行
-        // 这里的迁移文件，但工厂层不应该因为某一分支不用就悄悄丢弃调用方传入的字段。
+        synchronize: synchronize ?? !migrations,
         ...(migrations ? { migrations } : {}),
     };
 }

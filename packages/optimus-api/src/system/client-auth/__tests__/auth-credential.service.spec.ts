@@ -20,9 +20,14 @@ describe("AuthCredentialService", () => {
                 Object.entries(where || {}).every(([keyName, value]) => row[keyName] === value),
             )),
         };
+        repo.manager = { transaction: jest.fn(async (callback: any) => {
+            const before = rows.map((row) => ({ ...row }));
+            try { return await callback({ getRepository: () => repo }); }
+            catch (error) { rows.splice(0, rows.length, ...before); throw error; }
+        }) };
         const operationLogs = { createLog: jest.fn(async () => null) } as any;
         const config = { get: jest.fn(() => key) } as any;
-        return { service: new AuthCredentialService(repo, config, operationLogs), rows, operationLogs };
+        return { service: new AuthCredentialService(repo, config, operationLogs), rows, operationLogs, repo };
     }
 
     it("stores encrypted payload and returns metadata without secret values", async () => {
@@ -49,6 +54,18 @@ describe("AuthCredentialService", () => {
         expect(await service.resolve(first.credentialRef)).toEqual({ clientSecret: "new" });
         expect(JSON.stringify(rows)).not.toContain('"old"');
         expect(JSON.stringify(rows)).not.toContain('"new"');
+    });
+
+    it("keeps the previous Credential active when writing the replacement fails", async () => {
+        const { service, rows, repo } = setup();
+        const first = await service.create({ clientSecret: "previous" });
+        const save = repo.save.getMockImplementation();
+        repo.save.mockImplementation((row: any) => row.version === 2
+            ? Promise.reject(new Error("database write failed")) : save(row));
+        await expect(service.rotate(first.credentialRef, { clientSecret: "replacement" })).rejects.toThrow("database write failed");
+        expect(await service.resolve(first.credentialRef)).toEqual({ clientSecret: "previous" });
+        expect(rows.filter((row) => row.credentialRef === first.credentialRef && row.isActive)).toHaveLength(1);
+        expect(rows.find((row) => row.credentialRef === first.credentialRef).version).toBe(1);
     });
 
     it("does not fail app construction without a key but fails closed on secret access", async () => {

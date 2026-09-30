@@ -41,6 +41,20 @@ describe("AuthOnboardingService", () => {
         expect(control.createConnection).not.toHaveBeenCalled();
     });
 
+    it("plans Google with a redacted preview and applies it using only a Credential Store reference", async () => {
+        const input = { clientId: "web.apps.googleusercontent.com", redirectUri: "https://api.example.com/api/auth/callback", clientSecret: "private-google-secret" };
+        const planned = await service.createManualPlan({ providerKind: "google", connectionKey: "google-main", values: input });
+        expect(JSON.stringify(planned)).not.toContain(input.clientSecret);
+        const originalFetch = global.fetch;
+        global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ issuer: "https://accounts.google.com" }) })) as any;
+        try {
+            await service.applyManual({ runId: planned.runId, planVersion: planned.plan.version, providerKind: "google", connectionKey: "google-main", values: input });
+            expect(credentials.create).toHaveBeenCalledWith({ clientSecret: input.clientSecret }, undefined);
+            expect(control.createConnection).toHaveBeenCalledWith(expect.objectContaining({ methodKind: "google", driverKey: "generic-oidc", credentialRef: "authcred_runtime" }), undefined);
+            expect(JSON.stringify(control.createConnection.mock.calls[0][0])).not.toContain(input.clientSecret);
+        } finally { global.fetch = originalFetch; }
+    });
+
     it("binds an unscoped Supabase onboarding plan to the default C-end Realm without creating a runtime Secret", async () => {
         const originalFetch = global.fetch;
         global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ keys: [{ kid: "test", alg: "ES256" }] }) })) as any;
@@ -87,7 +101,7 @@ describe("AuthOnboardingService", () => {
     it("creates the optional built-in username-password Connection without a Secret or remote verification", async () => {
         const planned = await service.createManualPlan({
             providerKind: "username-password",
-            connectionKey: "legacy-local-password",
+            connectionKey: "username-password",
             values: {},
             actorId: "admin",
         });

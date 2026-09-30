@@ -3,6 +3,15 @@
 > 保持精简，定期清理，只留进行中的事。
 > **全局路线图与阶段完成判据见根目录 `ROADMAP.md`**，本文件只记迭代流水。
 
+## 待处理（2026-09-27）：PostgreSQL 服务运行时类型兼容
+
+四服务的 TypeORM migration 类已在临时 PostgreSQL 空库执行通过；但主服务常规
+`migration:run` 在加载当前 Entity 元数据时，首先遇到
+`OperationLogEntity.createDate` 的 `datetime` 类型不受 PostgreSQL 驱动支持。
+因此迁移类可移植不等于主服务可在 PostgreSQL 启动。后续需逐项审计 Entity
+列类型并在真实 PostgreSQL 上验证 CLI、应用启动与业务路径；当前 MySQL、SQLite
+迁移和本地 SQLite 数据库备份副本升级已验证，不应把 PostgreSQL 标成完成。
+
 ## 已完成（2026-09-23）：端口双槽位规范与全新库端到端验收
 
 - 端口规范已从“按进程随手递增”收敛为“每应用连续双端口槽位”，机器可读权威为

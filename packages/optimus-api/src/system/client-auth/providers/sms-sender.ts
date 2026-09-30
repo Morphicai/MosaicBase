@@ -4,9 +4,9 @@
  */
 export interface SmsSendRequest {
     to: string;
-    template: "login-otp" | "link-phone" | "change-phone";
-    code: string;
-    expiresInSeconds: number;
+    template: "login-otp" | "link-phone" | "change-phone" | "account-change-notice";
+    code?: string;
+    expiresInSeconds?: number;
 }
 
 export interface SmsSendReceipt {
@@ -15,12 +15,21 @@ export interface SmsSendReceipt {
 }
 
 export interface SmsSender {
+    isReady(): boolean;
     send(request: SmsSendRequest): Promise<SmsSendReceipt>;
+}
+
+/** No vendor is selected by the platform; a deployment must install one explicitly. */
+export class UnconfiguredSmsSender implements SmsSender {
+    isReady(): boolean { return false; }
+    async send(): Promise<SmsSendReceipt> { throw new Error("SMS delivery is unavailable"); }
 }
 
 /** Test/dev-only sender. It stores nothing globally and never emits a real network request. */
 export class FakeSmsSender implements SmsSender {
-    readonly sent: Array<Omit<SmsSendRequest, "code"> & { code: string; messageId: string }> = [];
+    readonly sent: Array<SmsSendRequest & { messageId: string }> = [];
+
+    isReady(): boolean { return true; }
 
     async send(request: SmsSendRequest): Promise<SmsSendReceipt> {
         const messageId = `fake-sms-${this.sent.length + 1}`;

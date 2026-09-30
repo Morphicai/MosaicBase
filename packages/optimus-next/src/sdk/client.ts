@@ -1,8 +1,8 @@
 import { createOptimusClient } from "@optimus/client-sdk";
 
-/** Next is the first consumer-owned compatibility facade; the workspace SDK itself has no singleton. */
+/** Portal-owned business client; authentication uses the independent Auth SDK. */
 export const optimusNextClient = createOptimusClient({
-  realmKey: process.env.NEXT_PUBLIC_OPTIMUS_AUTH_REALM_KEY || "default-client",
+  appId: "portal",
 });
 export const articleSDK = optimusNextClient.article;
 export const dynamicContentSDK = optimusNextClient.dynamicContent;

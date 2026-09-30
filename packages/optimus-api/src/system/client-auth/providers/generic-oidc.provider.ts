@@ -9,6 +9,7 @@ import {
     VerifiedExternalIdentity,
 } from "@optimus/auth-provider-contract";
 import { JwksResolver, normalizeIssuer, verifyJwtWithJwks } from "./jwt-verifier";
+import { auth0GoogleSubject, GOOGLE_DISCOVERY_URL, GOOGLE_ISSUER } from "./google-preset";
 
 interface OidcContext {
     state: string;
@@ -20,6 +21,7 @@ interface OidcContext {
     authorizationEndpoint: string;
     tokenEndpoint: string;
     jwksUrl: string;
+    googleIssuerAliasAllowed?: boolean;
 }
 
 /** Generic Authorization Code + PKCE Driver used by Auth0 and compatible OIDC providers. */
@@ -45,6 +47,7 @@ export class GenericOidcProvider implements AuthProviderDriver {
             authorizationEndpoint: discovery.authorization_endpoint,
             tokenEndpoint: discovery.token_endpoint,
             jwksUrl: discovery.jwks_uri || config.jwksUrl,
+            googleIssuerAliasAllowed: config.issuer === GOOGLE_ISSUER && config.discoveryUrl === GOOGLE_DISCOVERY_URL,
         };
         const url = new URL(context.authorizationEndpoint);
         const authorizationParams: Record<string, string> = {
@@ -84,18 +87,45 @@ export class GenericOidcProvider implements AuthProviderDriver {
         if (!idToken) throw new Error("OIDC token response has no id_token");
         const verified = await verifyJwtWithJwks(idToken, {
             issuer: context.issuer,
+            alternateIssuers: context.googleIssuerAliasAllowed && context.issuer === GOOGLE_ISSUER ? ["accounts.google.com"] : undefined,
             audience: context.clientId,
             jwksUrl: context.jwksUrl,
             algorithms: ["RS256", "ES256"],
             nonce: context.nonce,
         }, this.jwks);
+        const authenticatedAt = new Date();
+        const googleEmail = stringValue(verified.claims.email);
+        const googleHosted = googleEmail && (/@(?:gmail|googlemail)\.com$/i.test(googleEmail) ||
+            (typeof verified.claims.hd === "string" && googleEmail.toLowerCase().endsWith(`@${verified.claims.hd.toLowerCase()}`)));
+        const auth0Subject = connection.publicConfig.connection === "google-oauth2" && context.issuer !== GOOGLE_ISSUER
+            ? auth0GoogleSubject(String(verified.claims.sub)) : null;
         return {
             connectionId: connection.connectionId,
             issuer: context.issuer,
             subject: String(verified.claims.sub),
-            authenticatedAt: new Date(),
+            authenticatedAt,
             expiresAt: new Date(Number(verified.claims.exp) * 1000),
             evidence: { protocol: "oidc-authorization-code", algorithm: String(verified.header.alg) },
+            ...(context.googleIssuerAliasAllowed && context.issuer === GOOGLE_ISSUER ? {
+                canonicalIdentity: { issuer: GOOGLE_ISSUER, subject: String(verified.claims.sub), proof: "google-id-token" as const },
+            } : {}),
+            ...(auth0Subject ? {
+                canonicalIdentity: { issuer: GOOGLE_ISSUER, subject: auth0Subject, proof: "trusted-upstream-google" as const },
+            } : {}),
+            ...(context.googleIssuerAliasAllowed && context.issuer === GOOGLE_ISSUER && googleHosted && verified.claims.email_verified === true ? {
+                verifiedEmail: {
+                    value: googleEmail, source: "google-id-token", upstreamIssuer: GOOGLE_ISSUER,
+                    upstreamSubject: String(verified.claims.sub), observedAt: authenticatedAt,
+                    method: "oidc-email-verified", evidenceRef: "verified-google-id-token",
+                },
+            } : {}),
+            ...(auth0Subject && googleHosted && verified.claims.email_verified === true ? {
+                verifiedEmail: {
+                    value: googleEmail, source: "auth0-google-social", upstreamIssuer: context.issuer,
+                    upstreamSubject: String(verified.claims.sub), observedAt: authenticatedAt,
+                    method: "auth0-social-email-verified", evidenceRef: "verified-auth0-id-token",
+                },
+            } : {}),
             profile: pickProfile(verified.claims),
         };
     }

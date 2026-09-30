@@ -1,7 +1,7 @@
 {
   "name": "@optimus/client-sdk",
   "version": "1.0.0",
-  "description": "Optimus C 端 SDK：登录态/HTTP/存储/动态内容/数据集合，任意 web 子应用可用",
+  "description": "Optimus C 端业务 SDK：HTTP、存储、动态内容与数据集合；认证由 @optimus/auth-sdk 提供",
   "author": "Optimus Team <team@example.com>",
   "license": "ISC",
   "main": "dist/index.js",

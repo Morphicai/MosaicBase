@@ -5,7 +5,8 @@ import { OperationLogInterceptor } from "../../shared/interceptors/operation-log
 import { RequireSuperAdmin } from "../../shared/decorators/super-admin.decorator";
 import { ResultData } from "../../shared/utils/result";
 import { AuthControlPlaneService } from "./auth-control-plane.service";
-import { BindAuthConnectionDto, CreateAuthConnectionDto, CreateAuthRealmDto, SetAuthConnectionStatusDto, UpdateAuthConnectionConfigurationDto, UpdateAuthRealmDto } from "./dto/auth-control.dto";
+import { AccountIdentifierClaimService } from "./account-identifier-claim.service";
+import { BindAuthConnectionDto, CreateAuthConnectionDto, CreateAuthIdentityDomainDto, CreateAuthRealmDto, ReviewAuthIdentifierDisputeDto, SetAuthConnectionStatusDto, UpdateAuthConnectionConfigurationDto, UpdateAuthIdentityDomainLinkPolicyDto, UpdateAuthRealmBindingDto, UpdateAuthRealmDto } from "./dto/auth-control.dto";
 
 @ApiTags("Auth 控制面")
 @ApiBearerAuth()
@@ -13,7 +14,34 @@ import { BindAuthConnectionDto, CreateAuthConnectionDto, CreateAuthRealmDto, Set
 @UseInterceptors(OperationLogInterceptor)
 @Controller("auth/control")
 export class AuthControlPlaneController {
-    constructor(private readonly control: AuthControlPlaneService) {}
+    constructor(private readonly control: AuthControlPlaneService, private readonly identifierClaims: AccountIdentifierClaimService) {}
+
+    @Get("identifier-disputes")
+    @ApiOperation({ summary: "列出账号标识归属争议审计（仅超管）" })
+    async identifierDisputes(): Promise<ResultData> {
+        return ResultData.ok(await this.identifierClaims.listDisputes());
+    }
+
+    @Post("identifier-disputes/:disputeId/review")
+    @OperationLog({ module: "auth-control", action: "review_identifier_dispute", description: "审查账号标识归属争议" })
+    @ApiOperation({ summary: "记录争议审查结果，不自动转移标识（仅超管）" })
+    async reviewIdentifierDispute(@Param("disputeId") disputeId: string, @Body() dto: ReviewAuthIdentifierDisputeDto, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.identifierClaims.reviewDispute(disputeId, String(req.user?.id ?? ""), dto.decision));
+    }
+
+    @Post("identity-domains")
+    @OperationLog({ module: "auth-control", action: "create_identity_domain", description: "创建 Identity Domain" })
+    @ApiOperation({ summary: "创建可供 Realm 共享或独立使用的 Identity Domain（仅超管）" })
+    async createIdentityDomain(@Body() dto: CreateAuthIdentityDomainDto, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.control.createIdentityDomain(dto, String(req.user?.id ?? "")));
+    }
+
+    @Post("identity-domains/:domainKey/link-policy")
+    @OperationLog({ module: "auth-control", action: "update_identity_domain_link_policy", description: "更新 Identity Domain 账号关联策略" })
+    @ApiOperation({ summary: "配置 Domain 可信邮箱证明和自动关联来源（仅超管）" })
+    async updateIdentityDomainLinkPolicy(@Param("domainKey") domainKey: string, @Body() dto: UpdateAuthIdentityDomainLinkPolicyDto, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.control.updateIdentityDomainLinkPolicy(domainKey, dto, String(req.user?.id ?? "")));
+    }
 
     @Post("connections")
     @OperationLog({ module: "auth-control", action: "create_connection", description: "创建 Auth Connection" })
@@ -41,6 +69,13 @@ export class AuthControlPlaneController {
     @ApiOperation({ summary: "绑定 Auth Connection 到 Realm（仅超管）" })
     async bindConnection(@Param("realmKey") realmKey: string, @Body() dto: BindAuthConnectionDto, @Req() req: any): Promise<ResultData> {
         return ResultData.ok(await this.control.bindConnection(realmKey, dto, String(req.user?.id ?? "")));
+    }
+
+    @Post("realms/:realmKey/connections/:connectionKey")
+    @OperationLog({ module: "auth-control", action: "update_realm_binding", description: "更新 Realm Connection 绑定" })
+    @ApiOperation({ summary: "调整 Realm 登录方式排序、启停和默认项（仅超管）" })
+    async updateBinding(@Param("realmKey") realmKey: string, @Param("connectionKey") connectionKey: string, @Body() dto: UpdateAuthRealmBindingDto, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.control.updateBinding(realmKey, connectionKey, dto, String(req.user?.id ?? "")));
     }
 
     @Post("connections/:connectionKey/status")

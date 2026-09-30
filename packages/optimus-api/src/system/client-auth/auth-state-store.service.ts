@@ -20,6 +20,39 @@ export class AuthStateStoreService {
         await this.cache.delete("auth:transaction", transactionId);
     }
 
+    async putIdentifierClaim(claimId: string, payload: Record<string, unknown>, ttlSeconds: number): Promise<boolean> {
+        return this.cache.setIfAbsent("auth:identifier-claim", claimId, payload, { ttlSeconds });
+    }
+
+    async consumeIdentifierClaim<T extends Record<string, unknown>>(claimId: string): Promise<T | null> {
+        const result = await this.cache.consume<T>("auth:identifier-claim", claimId);
+        return result.hit ? result.value : null;
+    }
+
+    async discardIdentifierClaim(claimId: string): Promise<void> {
+        await this.cache.delete("auth:identifier-claim", claimId);
+    }
+
+    async putPendingLink(linkId: string, payload: Record<string, unknown>, ttlSeconds: number): Promise<boolean> {
+        return this.cache.setIfAbsent("auth:pending-link", linkId, payload, { ttlSeconds });
+    }
+
+    async consumePendingLink<T extends Record<string, unknown>>(linkId: string): Promise<T | null> {
+        const result = await this.cache.consume<T>("auth:pending-link", linkId);
+        return result.hit ? result.value : null;
+    }
+
+    async getPendingLink<T extends Record<string, unknown>>(linkId: string): Promise<T | null> {
+        await this.cache.requireHealthy();
+        const result = await this.cache.get<T>("auth:pending-link", linkId);
+        return result.hit ? result.value : null;
+    }
+
+    async hasPendingLink(linkId: string): Promise<boolean> {
+        await this.cache.requireHealthy();
+        return this.cache.has("auth:pending-link", linkId);
+    }
+
     /** OIDC callback only contains state, so keep a separate one-time state → transaction mapping. */
     async putProviderState(state: string, transactionId: string, ttlSeconds: number): Promise<boolean> {
         return this.cache.setIfAbsent("auth:provider-state", state, transactionId, { ttlSeconds });

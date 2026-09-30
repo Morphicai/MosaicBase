@@ -97,11 +97,23 @@ importers:
         specifier: ^5.0.0
         version: 5.8.3
 
+  packages/auth-sdk:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.1
+      typescript:
+        specifier: ^5.0.0
+        version: 5.8.3
+
   packages/auth-ui:
     dependencies:
+      '@optimus/auth-sdk':
+        specifier: workspace:*
+        version: link:../auth-sdk
       react:
         specifier: '>=18'
-        version: 18.3.1
+        version: 19.2.3
     devDependencies:
       '@types/react':
         specifier: ^19
@@ -660,17 +672,32 @@ importers:
         specifier: ^4.5.4
         version: 4.9.5
 
+  packages/optimus-cli:
+    dependencies:
+      '@optimus/auth-sdk':
+        specifier: workspace:*
+        version: link:../auth-sdk
+      playwright:
+        specifier: 1.56.1
+        version: 1.56.1
+      tough-cookie:
+        specifier: 4.1.4
+        version: 4.1.4
+
   packages/optimus-next:
     dependencies:
+      '@optimus/auth-sdk':
+        specifier: workspace:*
+        version: link:../auth-sdk
+      '@optimus/auth-ui':
+        specifier: workspace:*
+        version: link:../auth-ui
       '@optimus/client-sdk':
         specifier: workspace:*
         version: link:../client-sdk
       '@optimus/common':
         specifier: workspace:*
         version: link:../common
-      '@supabase/supabase-js':
-        specifier: ^2.49.1
-        version: 2.117.1(@opentelemetry/api@1.9.0)
       axios:
         specifier: ^1.6.0
         version: 1.13.2

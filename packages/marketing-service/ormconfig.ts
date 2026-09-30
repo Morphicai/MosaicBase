@@ -16,12 +16,4 @@ const config = createDatabaseConfig({
     fallbackSqlitePath: "./data/marketing-service.sqlite",
 });
 
-if (config.type === "better-sqlite3") {
-    throw new Error(
-        "TypeORM CLI 不支持对着 SQLite 零配置回退生成/执行迁移——" +
-            "请设置 DATABASE_HOST（mysql）或 DATABASE_PROVIDER=postgresql 后重试。" +
-            "SQLite 场景本身是一次性文件库，synchronize 固定为 true，不需要迁移。",
-    );
-}
-
 module.exports = config;

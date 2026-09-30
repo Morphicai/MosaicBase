@@ -1,2 +1,4 @@
-export { LoginModal } from "./LoginModal";
-export type { LoginModalProps } from "./LoginModal";
+export { AuthProvider, useAuth } from "./AuthProvider";
+export { AuthPanel } from "./AuthPanel";
+export type { AuthProviderProps, AuthContextValue } from "./AuthProvider";
+export type { AuthPanelProps } from "./AuthPanel";

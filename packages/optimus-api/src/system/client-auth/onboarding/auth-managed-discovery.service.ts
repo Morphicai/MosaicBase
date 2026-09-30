@@ -9,7 +9,7 @@ import { AuthProviderIntegrationEntity, AuthIntegrationMode, AuthIntegrationStat
 import { ProviderOnboardingRegistry } from "./provider-onboarding.registry";
 import { AuthControlPlaneService } from "../auth-control-plane.service";
 import { OperationLogService } from "../../../shared/services/operation-log.service";
-import { canonicalClientRealmKey, DEFAULT_CLIENT_AUTH_REALM_KEY } from "../../../shared/database/auth-bootstrap-definition";
+import { DEFAULT_CLIENT_AUTH_REALM_KEY } from "../../../shared/database/auth-bootstrap-definition";
 
 @Injectable()
 export class AuthManagedDiscoveryService {
@@ -45,7 +45,7 @@ export class AuthManagedDiscoveryService {
         const snapshot = input.providerKind === "auth0"
             ? await discoverAuth0(provisioning)
             : await discoverSupabase(provisioning);
-        const realmKey = canonicalClientRealmKey(input.realmKey || DEFAULT_CLIENT_AUTH_REALM_KEY);
+        const realmKey = input.realmKey || DEFAULT_CLIENT_AUTH_REALM_KEY;
         const isDefault = input.isDefault === true;
         const configFingerprint = hash(snapshot);
         const planFingerprint = hash({ snapshot, realmKey, isDefault });
@@ -94,7 +94,7 @@ export class AuthManagedDiscoveryService {
         const resources = (plan.publicPreview.resources || []) as Array<Record<string, unknown>>;
         const resource = resources[0];
         if (!resource) throw new BadRequestException("Managed discovery returned no usable resource");
-        const realmKey = canonicalClientRealmKey(input.realmKey || DEFAULT_CLIENT_AUTH_REALM_KEY);
+        const realmKey = input.realmKey || DEFAULT_CLIENT_AUTH_REALM_KEY;
         const isDefault = input.isDefault === true;
         const binding = (plan.actions || []).find((action: any) => action?.action === "bind" && action?.resource === "auth-realm");
         if (!binding || binding.key !== realmKey || Boolean(binding.isDefault) !== isDefault) throw new BadRequestException("Submitted Realm target does not match the preview plan");

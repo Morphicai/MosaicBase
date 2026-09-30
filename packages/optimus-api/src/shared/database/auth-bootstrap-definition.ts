@@ -12,19 +12,6 @@ export const DEFAULT_CLIENT_AUTH_REALM_KEY = "default-client";
 export const DEFAULT_CLIENT_IDENTITY_DOMAIN_KEY = "default-client-users";
 export const USERNAME_PASSWORD_CONNECTION_KEY = "username-password";
 
-/** Bounded compatibility aliases for inputs and sessions issued before migration. */
-export const LEGACY_CLIENT_AUTH_REALM_KEY = "legacy-client";
-export const LEGACY_CLIENT_IDENTITY_DOMAIN_KEY = "legacy-client-users";
-export const LEGACY_USERNAME_PASSWORD_CONNECTION_KEY = "legacy-local-password";
-
-export function canonicalClientRealmKey(realmKey: string): string {
-    return realmKey === LEGACY_CLIENT_AUTH_REALM_KEY ? DEFAULT_CLIENT_AUTH_REALM_KEY : realmKey;
-}
-
-export function canonicalClientConnectionKey(connectionKey: string): string {
-    return connectionKey === LEGACY_USERNAME_PASSWORD_CONNECTION_KEY ? USERNAME_PASSWORD_CONNECTION_KEY : connectionKey;
-}
-
 export interface AuthBootstrapDefinition {
     identityDomain: { domainKey: string; name: string; ownerScope: string; enabled: boolean };
     realm: { realmKey: string; name: string; publicConfig: null; sessionPolicy: null; enabled: boolean };
@@ -46,41 +33,5 @@ export const AUTH_BOOTSTRAP_DEFINITION: AuthBootstrapDefinition = {
         publicConfig: null,
         sessionPolicy: null,
         enabled: true,
-    },
-};
-
-/**
- * Frozen input for the already-released historical migration. It preserves the
- * migration's old behavior on a brand-new MySQL database; a later migration
- * renames these keys without changing relational IDs.
- */
-export const LEGACY_AUTH_BOOTSTRAP_DEFINITION: AuthBootstrapDefinition = {
-    identityDomain: {
-        domainKey: LEGACY_CLIENT_IDENTITY_DOMAIN_KEY,
-        name: "Legacy C端用户目录",
-        ownerScope: "system",
-        enabled: true,
-    },
-    localPasswordConnection: {
-        connectionKey: LEGACY_USERNAME_PASSWORD_CONNECTION_KEY,
-        driverKey: "local-password",
-        ownerScope: "system",
-        credentialRef: null,
-        credentialVersion: 1,
-        publicConfig: null,
-        enabled: true,
-    },
-    realm: {
-        realmKey: LEGACY_CLIENT_AUTH_REALM_KEY,
-        name: "Legacy C端认证入口",
-        publicConfig: null,
-        sessionPolicy: null,
-        enabled: true,
-    },
-    defaultBinding: {
-        enabled: true,
-        isDefault: true,
-        displayOrder: 0,
-        bindingConfig: null,
     },
 };

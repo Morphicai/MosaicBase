@@ -11,11 +11,13 @@ import { AuthConnectionEntity, AuthConnectionResourceKind } from "../entities/au
 import { AuthExternalIdentityEntity } from "../entities/auth-external-identity.entity";
 import { AuthIdentityDomainEntity } from "../entities/auth-identity-domain.entity";
 import { AuthLocalCredentialEntity } from "../entities/auth-local-credential.entity";
-import { AuthLocalIdentifierEntity } from "../entities/auth-local-identifier.entity";
-import { AuthLocalIdentifierKind } from "../entities/auth-local-identifier.types";
+import { AuthAccountIdentifierEntity } from "../entities/auth-account-identifier.entity";
+import { AuthAccountIdentifierKind } from "../entities/auth-account-identifier.types";
+import { AuthIdentifierAuditEntity } from "../entities/auth-identifier-audit.entity";
 import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.entity";
 import { AuthRealmEntity } from "../entities/auth-realm.entity";
-import { localIssuer, localSubject, lookupDigestV0, lookupDigestV1, normalizeIdentifier, readLocalIdentifierLookupKey } from "./local-password-identity.store";
+import { localIssuer, localSubject } from "./local-password-identity.store";
+import { lookupDigestV1, normalizeIdentifier, readAccountIdentifierLookupKey } from "../account-identifier-value";
 
 export interface NativePasswordEnrollmentInput {
     username?: string;
@@ -41,7 +43,7 @@ export class LocalPasswordEnrollmentService {
         @InjectRepository(AuthRealmConnectionEntity) private readonly bindings: Repository<AuthRealmConnectionEntity>,
         @InjectRepository(AuthIdentityDomainEntity) private readonly domains: Repository<AuthIdentityDomainEntity>,
         @InjectRepository(AuthExternalIdentityEntity) private readonly identities: Repository<AuthExternalIdentityEntity>,
-        @InjectRepository(AuthLocalIdentifierEntity) private readonly identifiers: Repository<AuthLocalIdentifierEntity>,
+        @InjectRepository(AuthAccountIdentifierEntity) private readonly identifiers: Repository<AuthAccountIdentifierEntity>,
         @InjectRepository(AuthLocalCredentialEntity) private readonly credentials: Repository<AuthLocalCredentialEntity>,
         @InjectRepository(ClientUserEntity) private readonly users: Repository<ClientUserEntity>,
         private readonly sessions: ClientSessionService,
@@ -63,10 +65,13 @@ export class LocalPasswordEnrollmentService {
         assertPassword(input.password, policy.password.minimumLength, policy.password.maximumLength);
         const identifiers = requestedIdentifiers(input, policy.loginIdentifiers);
         if (!identifiers.length) throw new BadRequestException("请提供允许的登录标识");
-        const lookupKey = readLocalIdentifierLookupKey(this.config);
+        if (identifiers.some((identifier) => identifier.kind !== "username")) {
+            throw new BadRequestException("邮箱和手机号注册需先完成验证；当前登录入口尚无可用验证通道");
+        }
+        const lookupKey = readAccountIdentifierLookupKey(this.config);
 
         const user = await this.users.manager.transaction(async (manager) => {
-            await assertIdentifiersAvailable(manager, realm.identityDomainId, connection.connectionId, identifiers, lookupKey);
+            await assertIdentifiersAvailable(manager, realm.identityDomainId, identifiers, lookupKey);
             const userRepo = manager.getRepository(ClientUserEntity);
             const created = await userRepo.save(userRepo.create({
                 // Login identifiers and passwords are Auth-owned records. This
@@ -95,19 +100,26 @@ export class LocalPasswordEnrollmentService {
                 lastAuthenticatedAt: new Date(),
                 profileSnapshot: null,
             }));
-            const identifierRepo = manager.getRepository(AuthLocalIdentifierEntity);
+            const identifierRepo = manager.getRepository(AuthAccountIdentifierEntity);
+            const auditRepo = manager.getRepository(AuthIdentifierAuditEntity);
             for (const identifier of identifiers) {
                 const normalized = normalizeIdentifier(identifier.kind, identifier.value);
+                const lookupDigest = lookupDigestV1(lookupKey, identifier.kind, normalized);
                 await identifierRepo.save(identifierRepo.create({
                     identityDomainId: realm.identityDomainId,
-                    connectionId: connection.connectionId,
                     userId: created.userId,
-                    identifierKind: identifier.kind as AuthLocalIdentifierKind,
-                    lookupDigest: lookupDigestV1(lookupKey, identifier.kind, normalized),
+                    identifierKind: identifier.kind as AuthAccountIdentifierKind,
+                    lookupDigest,
                     encryptedValue: null,
                     lookupKeyVersion: 1,
-                    verifiedAt: null,
-                    enabled: true,
+                    proofSource: connection.connectionKey,
+                    proofMethod: "local-username-enrollment",
+                    verifiedAt: new Date(),
+                }));
+                await auditRepo.save(auditRepo.create({
+                    identityDomainId: realm.identityDomainId, identifierKind: identifier.kind as AuthAccountIdentifierKind,
+                    lookupDigest, actorUserId: created.userId, ownerUserId: created.userId,
+                    action: "bound", reason: "username-enrollment",
                 }));
             }
             const credentialRepo = manager.getRepository(AuthLocalCredentialEntity);
@@ -119,6 +131,9 @@ export class LocalPasswordEnrollmentService {
                 mustChange: false,
             }));
             return created;
+        }).catch((error) => {
+            if (isUniqueConstraintError(error)) throw new ConflictException("注册信息不可用");
+            throw error;
         });
         const tokens = await this.sessions.issueFor(user, realm, String(connection.connectionId), "local-password");
         return { user, tokens };
@@ -148,17 +163,21 @@ function assertPassword(value: string, min: number, max: number): void {
 async function assertIdentifiersAvailable(
     manager: EntityManager,
     identityDomainId: string,
-    connectionId: string,
     candidates: Array<{ kind: LocalPasswordIdentifierKind; value: string }>,
     key: Buffer,
 ): Promise<void> {
-    const repository = manager.getRepository(AuthLocalIdentifierEntity);
+    const repository = manager.getRepository(AuthAccountIdentifierEntity);
     for (const candidate of candidates) {
         const normalized = normalizeIdentifier(candidate.kind, candidate.value);
-        const v1 = await repository.findOne({ where: { identityDomainId, connectionId, identifierKind: candidate.kind as AuthLocalIdentifierKind, lookupDigest: lookupDigestV1(key, candidate.kind, normalized) } });
-        const v0 = v1 ? null : await repository.findOne({ where: { identityDomainId, connectionId, identifierKind: candidate.kind as AuthLocalIdentifierKind, lookupDigest: lookupDigestV0(candidate.kind, normalized), lookupKeyVersion: 0 } });
-        if (v1 || v0) throw new ConflictException("注册信息不可用");
+        const existing = await repository.findOne({ where: { identityDomainId, identifierKind: candidate.kind as AuthAccountIdentifierKind, lookupDigest: lookupDigestV1(key, candidate.kind, normalized) } });
+        if (existing) throw new ConflictException("注册信息不可用");
     }
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+    const driverCode = (error as { driverError?: { code?: string } })?.driverError?.code;
+    const code = driverCode || (error as { code?: string })?.code;
+    return code === "ER_DUP_ENTRY" || code === "SQLITE_CONSTRAINT_UNIQUE" || code === "SQLITE_CONSTRAINT_PRIMARYKEY" || code === "23505";
 }
 
 function displayName(input: NativePasswordEnrollmentInput, identifiers: Array<{ kind: LocalPasswordIdentifierKind; value: string }>): string | null {

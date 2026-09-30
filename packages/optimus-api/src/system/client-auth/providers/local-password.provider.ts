@@ -5,6 +5,7 @@ import {
     AuthProviderDriver,
     AuthProviderInput,
     AuthProviderTransaction,
+    LocalPasswordPolicy,
     parseLocalPasswordPolicy,
     toNativeCredentialRequestDescriptor,
     VerifiedExternalIdentity,
@@ -19,7 +20,8 @@ export class LocalPasswordDriver implements AuthProviderDriver {
     constructor(private readonly identities: LocalPasswordIdentityStore) {}
 
     async begin(connection: AuthProviderConnection, _transaction: AuthProviderTransaction): Promise<AuthProviderBeginResult> {
-        const policy = readLocalPasswordPolicy(connection);
+        const policy = availableLocalPasswordPolicy(readLocalPasswordPolicy(connection));
+        if (!policy) throw new BadRequestException("当前登录入口没有已就绪的登录标识类型");
         return { kind: "credential-request", challenge: toNativeCredentialRequestDescriptor(connection.connectionKey, policy) };
     }
 
@@ -45,4 +47,10 @@ export function readLocalPasswordPolicy(connection: AuthProviderConnection) {
     } catch {
         throw new BadRequestException("用户名密码 Connection Policy 无效");
     }
+}
+
+/** Contact identifiers become public only after an actual verification channel is ready. */
+export function availableLocalPasswordPolicy(policy: LocalPasswordPolicy): LocalPasswordPolicy | null {
+    const loginIdentifiers = policy.loginIdentifiers.filter((kind) => kind === "username");
+    return loginIdentifiers.length ? { ...policy, loginIdentifiers } : null;
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useMount } from '../../hooks/useMount';
+import { useAuth } from '@optimus/auth-ui';
 import { 
   clientUserService, 
   partnerService, 
@@ -14,15 +14,10 @@ import {
 } from '../../services/ApiService';
 
 export default function ApiExamplesPage() {
+  const { client: authClient, state: authState } = useAuth();
   const [results, setResults] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState<Record<string, boolean>>({});
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-
-  useMount(() => {
-    // 检查是否已登录
-    const token = localStorage.getItem('clientUserToken');
-    setIsLoggedIn(!!token);
-  });
+  const isLoggedIn = authState.status === 'authenticated';
 
   const executeApi = async (key: string, apiCall: () => Promise<ApiResponse>) => {
     setLoading(prev => ({ ...prev, [key]: true }));
@@ -42,35 +37,16 @@ export default function ApiExamplesPage() {
   };
 
   const handleLogin = async () => {
-    const username = prompt('请输入用户名:');
-    const password = prompt('请输入密码:');
-    
-    if (username && password) {
-      await executeApi('login', () => 
-        clientUserService.login({ username, password })
-      );
-      
-      // 检查登录是否成功
-      const token = localStorage.getItem('clientUserToken');
-      setIsLoggedIn(!!token);
-    }
+    window.location.assign('/auth?redirect=/api-examples');
   };
 
   const handleRegister = async () => {
-    const username = prompt('请输入用户名:');
-    const email = prompt('请输入邮箱:');
-    const password = prompt('请输入密码:');
-    
-    if (username && email && password) {
-      await executeApi('register', () => 
-        clientUserService.register({ username, email, password })
-      );
-    }
+    window.location.assign('/auth?mode=register&redirect=/api-examples');
   };
 
-  const handleLogout = () => {
-    clientUserService.logout();
-    setIsLoggedIn(false);
+  const handleLogout = async () => {
+    const result = await authClient?.signOut();
+    if (result?.error) { setResults(prev => ({ ...prev, logout: { error: result.error.message } })); return; }
     setResults({});
   };
 

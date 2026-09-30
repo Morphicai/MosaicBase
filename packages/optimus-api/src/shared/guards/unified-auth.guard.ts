@@ -28,6 +28,7 @@ import { ClientUserService } from '../../business/client-user/client-user.servic
 import { ServiceTokenService } from '../../system/auth/service-token.service';
 import { REQUIRED_GRANT_KEY } from '../decorators/require-grant.decorator';
 import { ANONYMOUS_MODE_KEY, AnonymousMode } from '../decorators/route-classification.decorator';
+import { allowsClientResource, CLIENT_RESOURCE_POLICY_KEY, ClientResourcePolicy } from '../decorators/client-resource-policy.decorator';
 
 /**
  * 统一认证守卫
@@ -156,6 +157,12 @@ export class UnifiedAuthGuard implements CanActivate {
       throw new UnauthorizedException('Invalid client user token');
     }
 
+    const resourcePolicy = this.reflector.getAllAndOverride<ClientResourcePolicy>(CLIENT_RESOURCE_POLICY_KEY, [
+      context.getHandler(), context.getClass(),
+    ]);
+    if (!resourcePolicy) throw new ForbiddenException('Client resource policy is missing');
+    if (!allowsClientResource(userDetails, resourcePolicy)) throw new ForbiddenException('Client session does not satisfy resource policy');
+
     // 将用户信息附加到请求
     (request as any).clientUser = {
       userId: user.userId,
@@ -164,6 +171,12 @@ export class UnifiedAuthGuard implements CanActivate {
       user: user, // 完整用户信息
       sessionId: userDetails?.sid,
       realm: userDetails?.realm,
+      identityDomainId: userDetails?.identityDomainId,
+      identityDomainKey: userDetails?.identityDomainKey,
+      connectionId: userDetails?.connectionId,
+      authMethod: userDetails?.authMethod,
+      authStrength: userDetails?.authStrength,
+      authenticatedAt: userDetails?.authenticatedAt,
       audience: userDetails?.audience,
     };
     

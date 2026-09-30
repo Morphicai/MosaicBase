@@ -11,11 +11,7 @@ import { AuthRealmConnectionEntity } from "./entities/auth-realm-connection.enti
 import { AuthRealmEntity } from "./entities/auth-realm.entity";
 import { AuthSessionEntity, AuthSessionStatus } from "./entities/auth-session.entity";
 import { AuthStateStoreService } from "./auth-state-store.service";
-import {
-    canonicalClientConnectionKey,
-    canonicalClientRealmKey,
-    DEFAULT_CLIENT_AUTH_REALM_KEY,
-} from "../../shared/database/auth-bootstrap-definition";
+import { DEFAULT_CLIENT_AUTH_REALM_KEY } from "../../shared/database/auth-bootstrap-definition";
 
 export interface ClientSessionTokens {
     accessToken: string;
@@ -28,6 +24,12 @@ export interface VerifiedClientSession {
     user: ClientUserEntity;
     sid: string;
     realm: string;
+    identityDomainId: string;
+    identityDomainKey: string;
+    connectionId: string;
+    authMethod: string;
+    authStrength: 1;
+    authenticatedAt: Date;
     audience: string;
 }
 
@@ -58,7 +60,7 @@ export class ClientSessionService {
 
     async issue(user: ClientUserEntity, authMethod = "local-password", realmKey = DEFAULT_CLIENT_AUTH_REALM_KEY): Promise<ClientSessionTokens> {
         const realm = await this.findEnabledRealm(realmKey);
-        if (!realm) throw new NotFoundException(`Auth realm unavailable: ${canonicalClientRealmKey(realmKey)}`);
+        if (!realm) throw new NotFoundException(`Auth realm unavailable: ${realmKey}`);
         const binding = await this.bindings.findOne({
             where: { realmId: realm.realmId, enabled: true, isDefault: true },
         });
@@ -77,10 +79,8 @@ export class ClientSessionService {
     }
 
     async requireEnabledConnection(realmKey: string, connectionKey: string): Promise<{ realm: AuthRealmEntity; connection: AuthConnectionEntity }> {
-        const canonicalRealmKey = canonicalClientRealmKey(realmKey);
-        const canonicalConnectionKey = canonicalClientConnectionKey(connectionKey);
-        const realm = await this.findEnabledRealm(canonicalRealmKey);
-        const connection = await this.connections.findOne({ where: { connectionKey: canonicalConnectionKey, enabled: true } });
+        const realm = await this.findEnabledRealm(realmKey);
+        const connection = await this.connections.findOne({ where: { connectionKey, enabled: true } });
         if (!realm || !connection || connection.archivedAt) {
             throw new ForbiddenException("用户名密码登录未启用");
         }
@@ -89,7 +89,7 @@ export class ClientSessionService {
         return { realm, connection };
     }
 
-    async issueFor(user: ClientUserEntity, realm: AuthRealmEntity, connectionId: string, authMethod: string, providerExpiresAt?: Date): Promise<ClientSessionTokens> {
+    async issueFor(user: ClientUserEntity, realm: AuthRealmEntity, connectionId: string, authMethod: string, providerExpiresAt?: Date, authenticatedAt?: Date): Promise<ClientSessionTokens> {
         const domain = await this.domains.findOne({ where: { identityDomainId: realm.identityDomainId, enabled: true } });
         const connection = await this.connections.findOne({ where: { connectionId, enabled: true } });
         if (!domain || !connection || connection.archivedAt) throw new NotFoundException("Auth session source unavailable");
@@ -115,7 +115,7 @@ export class ClientSessionService {
             connectionId,
             userId: user.userId,
             authMethod,
-            authenticatedAt: now,
+            authenticatedAt: authenticatedAt || now,
             expiresAt,
             revokedAt: null,
             status: AuthSessionStatus.ACTIVE,
@@ -140,11 +140,11 @@ export class ClientSessionService {
             if (!active) return null;
             const session = await this.sessions.findOne({ where: { sid: payload.sid, userId: payload.sub, status: AuthSessionStatus.ACTIVE } });
             if (!session) return null;
-            const realm = await this.realms.findOne({ where: { realmId: session.realmId, realmKey: canonicalClientRealmKey(payload.realm), enabled: true } });
+            const realm = await this.realms.findOne({ where: { realmId: session.realmId, realmKey: payload.realm, enabled: true } });
             const binding = await this.bindings.findOne({ where: { realmId: session.realmId, connectionId: session.connectionId, enabled: true } });
             if (!realm || !binding) return null;
             await this.revoke(payload.sid);
-            return this.issueFor(active.user, realm, session.connectionId, session.authMethod);
+            return this.issueFor(active.user, realm, session.connectionId, session.authMethod, undefined, session.authenticatedAt);
         } catch {
             return null;
         }
@@ -152,21 +152,51 @@ export class ClientSessionService {
 
     async verify(sid: string, userId: string, realmKey: string, audience: string): Promise<VerifiedClientSession | null> {
         try {
-            if (await this.state.isSessionRevoked(sid)) return null;
-            const session = await this.sessions.findOne({ where: { sid, userId, status: AuthSessionStatus.ACTIVE } });
-            if (!session || session.expiresAt.getTime() <= Date.now()) return null;
-            const realm = await this.realms.findOne({ where: { realmId: session.realmId, realmKey: canonicalClientRealmKey(realmKey), enabled: true } });
-            if (!realm || audience !== "client") return null;
-            // 即使异步批量撤销尚未完成，Connection 已停用也必须马上阻断旧 session。
-            const connection = await this.connections.findOne({ where: { connectionId: session.connectionId, enabled: true } });
-            if (!connection || connection.archivedAt) return null;
-            const user = await this.sessions.manager.getRepository(ClientUserEntity).findOne({ where: { userId } });
-            if (!user || user.status !== "active") return null;
-            return { user, sid, realm: realm.realmKey, audience };
+            return await this.verifyStrict(sid, userId, realmKey, audience);
         } catch {
             // 状态存储不可用时认证必须 fail-closed。
             return null;
         }
+    }
+
+    /** Public session reads preserve infrastructure errors so callers never confuse outage with sign-out. */
+    async verifyAccessToken(token: string): Promise<VerifiedClientSession | null> {
+        let payload: { type?: string; sub?: string; sid?: string; realm?: string };
+        try { payload = this.jwt.verify(token, { issuer: this.issuer, audience: "client" }); }
+        catch { return null; }
+        if (payload.type !== "client_user" || !payload.sub || !payload.sid || !payload.realm) return null;
+        return this.verifyStrict(payload.sid, payload.sub, payload.realm, "client");
+    }
+
+    async revokeRefreshToken(refreshToken: string): Promise<void> {
+        let payload: { type?: string; sid?: string; token_use?: string };
+        try { payload = this.jwt.verify(refreshToken, { issuer: this.issuer, audience: "refresh" }); }
+        catch { return; }
+        if (payload.type === "client_user" && payload.token_use === "refresh" && payload.sid) await this.revoke(payload.sid);
+    }
+
+    private async verifyStrict(sid: string, userId: string, realmKey: string, audience: string): Promise<VerifiedClientSession | null> {
+        if (await this.state.isSessionRevoked(sid)) return null;
+        const session = await this.sessions.findOne({ where: { sid, userId, status: AuthSessionStatus.ACTIVE } });
+        if (!session || session.expiresAt.getTime() <= Date.now()) return null;
+        const realm = await this.realms.findOne({ where: { realmId: session.realmId, realmKey, enabled: true } });
+        if (!realm || audience !== "client" || String(realm.identityDomainId) !== String(session.identityDomainId)) return null;
+        const domain = await this.domains.findOne({ where: { identityDomainId: session.identityDomainId, enabled: true } });
+        if (!domain) return null;
+        const binding = await this.bindings.findOne({ where: { realmId: session.realmId, connectionId: session.connectionId, enabled: true } });
+        if (!binding) return null;
+        const connection = await this.connections.findOne({ where: { connectionId: session.connectionId, enabled: true } });
+        if (!connection || connection.archivedAt) return null;
+        const user = await this.sessions.manager.getRepository(ClientUserEntity).findOne({ where: { userId } });
+        if (!user || user.status !== "active") return null;
+        // Current login methods are single-factor. A future step-up flow must
+        // persist verified additional evidence before returning strength 2.
+        return {
+            user, sid, realm: realm.realmKey,
+            identityDomainId: String(domain.identityDomainId), identityDomainKey: domain.domainKey,
+            connectionId: String(connection.connectionId),
+            authMethod: session.authMethod, authStrength: 1, authenticatedAt: session.authenticatedAt, audience,
+        };
     }
 
     async revoke(sid: string): Promise<void> {
@@ -184,8 +214,13 @@ export class ClientSessionService {
         for (const session of sessions) await this.revoke(session.sid);
     }
 
+    async revokeByRealmConnection(realmId: string, connectionId: string): Promise<void> {
+        const sessions = await this.sessions.find({ where: { realmId, connectionId, status: AuthSessionStatus.ACTIVE } });
+        for (const session of sessions) await this.revoke(session.sid);
+    }
+
     private async findEnabledRealm(realmKey: string): Promise<AuthRealmEntity | null> {
-        return this.realms.findOne({ where: { realmKey: canonicalClientRealmKey(realmKey), enabled: true } });
+        return this.realms.findOne({ where: { realmKey, enabled: true } });
     }
 
     private signOptions(expiresIn: number, audience: string): JwtSignOptions {

@@ -30,6 +30,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
             method: request.method,
             message: status >= 500 ? "服务内部错误" : errorInfo.message,
             error: errorInfo.error,
+            ...(errorInfo.code ? { code: errorInfo.code } : {}),
             requestId: String(request.headers["x-optimus-request-id"] || request.headers["x-request-id"] || this.generateRequestId()),
         };
 
@@ -83,12 +84,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
      * @param exception 异常对象
      * @returns 错误信息
      */
-    private extractErrorInfo(exception: unknown): { message: string; error: string } {
+    private extractErrorInfo(exception: unknown): { message: string; error: string; code?: string } {
         if (exception instanceof HttpException) {
             const response = exception.getResponse();
+            const code = typeof response === "object" && response !== null && typeof (response as any).code === "string"
+                ? (response as any).code : undefined;
             return {
                 message: typeof response === "string" ? response : (response as any).message || exception.message,
                 error: exception.name,
+                code,
             };
         }
 

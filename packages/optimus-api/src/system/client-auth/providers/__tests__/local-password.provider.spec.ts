@@ -1,12 +1,13 @@
 import * as bcrypt from "bcrypt";
 import { LOCAL_PASSWORD_SECURITY_BASELINE } from "@optimus/auth-provider-contract";
-import { AuthLocalIdentifierKind } from "../../entities/auth-local-identifier.types";
-import { LocalPasswordIdentityStore, localIssuer, localSubject, lookupDigestV0, lookupDigestV1, normalizeIdentifier } from "../local-password-identity.store";
+import { AuthAccountIdentifierKind } from "../../entities/auth-account-identifier.types";
+import { LocalPasswordIdentityStore, localIssuer, localSubject } from "../local-password-identity.store";
+import { lookupDigestV1, normalizeIdentifier } from "../../account-identifier-value";
 import { LocalPasswordDriver } from "../local-password.provider";
 
 const policy = {
     version: 1 as const,
-    loginIdentifiers: ["email"] as const,
+    loginIdentifiers: ["username", "email"] as const,
     registrationEnabled: true,
     password: { minimumLength: LOCAL_PASSWORD_SECURITY_BASELINE.minimumPasswordLength, maximumLength: LOCAL_PASSWORD_SECURITY_BASELINE.maximumPasswordLength },
     recoveryEnabled: false,
@@ -22,7 +23,7 @@ describe("LocalPasswordDriver", () => {
         const verify = jest.fn();
         const driver = new LocalPasswordDriver({ verify } as unknown as LocalPasswordIdentityStore);
         const result = await driver.begin({ connectionId: "connection-1", connectionKey: "username-password", driverKey: "local-password", publicConfig: policy }, transaction());
-        expect(result).toMatchObject({ kind: "credential-request", challenge: { providerKind: "username-password", identifierKinds: ["email"] } });
+        expect(result).toMatchObject({ kind: "credential-request", challenge: { providerKind: "username-password", identifierKinds: ["username"] } });
         expect(JSON.stringify(result)).not.toMatch(/secret|hash|rateLimit|passwordValue/i);
         expect(verify).not.toHaveBeenCalled();
     });
@@ -52,17 +53,16 @@ describe("LocalPasswordDriver", () => {
 });
 
 describe("LocalPasswordIdentityStore", () => {
-    it("upgrades a migrated v0 identifier and bcrypt hash only after successful verification", async () => {
+    it("uses a verified domain alias and upgrades bcrypt only after the selected Connection succeeds", async () => {
         const lookupKey = Buffer.alloc(32, 7);
         const normalized = normalizeIdentifier("email", "User@example.com");
         const identifier: any = {
             identityDomainId: "domain-1",
-            connectionId: "connection-1",
             userId: "42",
-            identifierKind: AuthLocalIdentifierKind.EMAIL,
-            lookupDigest: lookupDigestV0("email", normalized),
-            lookupKeyVersion: 0,
-            enabled: true,
+            identifierKind: AuthAccountIdentifierKind.EMAIL,
+            lookupDigest: lookupDigestV1(lookupKey, "email", normalized),
+            lookupKeyVersion: 1,
+            verifiedAt: new Date("2026-09-29T00:00:00.000Z"),
         };
         const credential: any = {
             externalIdentityId: "identity-1",
@@ -70,9 +70,9 @@ describe("LocalPasswordIdentityStore", () => {
             hashVersion: 0,
             passwordChangedAt: new Date(0),
         };
-        const identifiers: any = { findOne: jest.fn(async ({ where }: any) => where.lookupKeyVersion === 0 ? identifier : null), save: jest.fn(async (row: any) => row) };
+        const identifiers: any = { findOne: jest.fn(async ({ where }: any) => where.lookupDigest === identifier.lookupDigest ? identifier : null) };
         const credentials: any = { findOne: jest.fn(async () => credential), save: jest.fn(async (row: any) => row) };
-        const identities: any = { findOne: jest.fn(async () => ({ externalIdentityId: "identity-1" })) };
+        const identities: any = { findOne: jest.fn(async ({ where }: any) => where.connectionId === "connection-1" ? { externalIdentityId: "identity-1" } : null) };
         const domains: any = { findOne: jest.fn(async () => ({ identityDomainId: "domain-1", domainKey: "default-client-users", enabled: true })) };
         const state: any = { incrementRateLimit: jest.fn(async () => 1) };
         const config: any = { get: jest.fn((key: string, fallback?: string) => key === "AUTH_IDENTIFIER_LOOKUP_KEY" ? lookupKey.toString("base64") : fallback) };
@@ -84,9 +84,8 @@ describe("LocalPasswordIdentityStore", () => {
             subject: localSubject("42"),
             userId: "42",
         });
-        expect(identifier.lookupDigest).toBe(lookupDigestV1(lookupKey, "email", normalized));
-        expect(identifier.lookupKeyVersion).toBe(1);
-        expect(identifiers.save).toHaveBeenCalledWith(identifier);
+        expect(identifiers.findOne).toHaveBeenCalledWith({ where: expect.not.objectContaining({ connectionId: expect.anything() }) });
+        await expect(store.verify({ connectionId: "connection-2" }, "domain-1", "default-client", "127.0.0.1", policy as any, { identifier: "User@example.com", password: "correct-password" })).rejects.toThrow("用户名或密码错误");
         expect(credential.hashVersion).toBe(1);
         expect(credentials.save).toHaveBeenCalledWith(credential);
     });

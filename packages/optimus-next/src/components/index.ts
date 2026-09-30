@@ -2,8 +2,7 @@
  * Optimus Components - 统一导出所有组件
  */
 
-// 认证组件
-export * from './auth';
+// 认证组件来自独立 @optimus/auth-ui。
 
 // 动态内容组件
 export * from './dynamic-content';
@@ -23,4 +22,3 @@ export * from './oss';
 // 基础组件
 export { Button } from './Button';
 export { Card } from './Card';
-

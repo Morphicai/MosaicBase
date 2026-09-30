@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { createServerAuthClient } from "@optimus/auth-sdk";
+import type { AuthState } from "@optimus/auth-sdk";
 import "./globals.css";
 import { HarnessScript } from '@harness-fe/next';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
-import { AuthProvider } from '../components/auth/AuthProvider';
+import { AuthProvider } from '@optimus/auth-ui';
 import { ThemeProvider } from '../design-system';
 import LayoutClient from './LayoutClient';
 
@@ -96,11 +99,29 @@ export const metadata: Metadata = {
   category: 'technology',
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const requestHeaders = await headers();
+  const pagePath = requestHeaders.get('x-optimus-page-path') || '';
+  const requiresConfig = pagePath === '/auth' || pagePath.startsWith('/auth/');
+  const requiresSession = Boolean(requestHeaders.get('cookie')?.includes('clientAccessToken=')) || pagePath === '/profile';
+  const realmKey = process.env.NEXT_PUBLIC_OPTIMUS_AUTH_REALM_KEY || 'default-client';
+  const gateway = (process.env.OPTIMUS_GATEWAY_URL || process.env.OPTIMUS_API_URL || 'http://localhost:8084')
+    .replace(/\/api\/?$/, '').replace(/\/$/, '');
+  const auth = createServerAuthClient({ apiBaseUrl: gateway + '/api', realmKey, requestHeaders });
+  const [session, publicConfig] = await Promise.all([
+    requiresSession ? auth.getUser() : Promise.resolve(null),
+    requiresConfig ? auth.getConfig() : Promise.resolve(null),
+  ]);
+  const initialState: AuthState = !session
+    ? { status: 'anonymous', user: null, realmKey }
+    : session.error
+      ? { status: 'unavailable', user: null, realmKey }
+      : { status: session.data.user ? 'authenticated' : 'anonymous', user: session.data.user, realmKey };
+
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground">
@@ -115,7 +136,7 @@ export default function RootLayout({
           mcpUrl="ws://127.0.0.1:47729/ws"
         />
         <ThemeProvider defaultTheme="auto" storageKey="optimus-theme">
-          <AuthProvider>
+          <AuthProvider realmKey={realmKey} apiBaseUrl="/api" initialState={initialState} initialConfig={publicConfig?.data || undefined}>
             <LayoutClient>
               {children}
             </LayoutClient>

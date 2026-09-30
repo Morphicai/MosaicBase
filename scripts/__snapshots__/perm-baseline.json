@@ -1,6 +1,6 @@
 {
   "counts": {
-    "total": 318,
+    "total": 319,
     "admin": 165,
     "codes": 41
   },
@@ -985,7 +985,8 @@
       "optimus-api GET /",
       "optimus-api GET /api/debug-sentry",
       "optimus-api GET /auth/callback",
-      "optimus-api GET /auth/realms/:realmKey/methods",
+      "optimus-api GET /auth/realms/:realmKey/public-config",
+      "optimus-api GET /auth/session",
       "optimus-api GET /captcha/img",
       "optimus-api GET /dictionary/:collection",
       "optimus-api GET /dictionary/:collection/:key",
@@ -1015,6 +1016,7 @@
       "optimus-api POST /auth/introspect",
       "optimus-api POST /auth/realms/:realmKey/begin",
       "optimus-api POST /auth/realms/:realmKey/connections/:connectionKey/register",
+      "optimus-api POST /auth/session/logout",
       "optimus-api POST /auth/session/refresh",
       "optimus-api POST /auth/transactions/:transactionId/complete",
       "optimus-api POST /changePassword",
@@ -1051,7 +1053,6 @@
       "marketing-service PUT /reward-claim-record/status",
       "optimus-api GET /client-user/me",
       "optimus-api GET /client-user/profile",
-      "optimus-api POST /client-user/logout",
       "optimus-api POST /files/client-upload",
       "optimus-api POST /system/short-link/client-shorten",
       "order-service GET /:orderNo/payment-detail",

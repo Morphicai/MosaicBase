@@ -1,0 +1,11 @@
+export { AuthClient, createAuthClient, createFetchTransport } from "./client";
+export { createBrowserAuthClient } from "./browser";
+export { createServerAuthClient } from "./server";
+export type { BrowserAuthClientOptions } from "./browser";
+export type { ServerAuthClient, ServerAuthClientOptions } from "./server";
+export type {
+  AuthClientOptions, AuthError, AuthEvent, AuthHttpRequest, AuthHttpTransport,
+  AuthInvalidationChannel, AuthMethod, AuthPublicConfig, AuthResult, AuthState,
+  AuthStateListener, AuthStatus, AuthUser, AccountIdentifierSummary, ContactIdentifierKind, IdentifierKind, PasswordPolicy,
+  PasswordSignInInput, RegistrationInput,
+} from "./types";

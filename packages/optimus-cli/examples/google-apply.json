@@ -1,0 +1,13 @@
+{
+  "runId": { "$env": "OPTIMUS_AUTH_ONBOARDING_RUN_ID" },
+  "planVersion": { "$env": "OPTIMUS_AUTH_ONBOARDING_PLAN_VERSION" },
+  "providerKind": "google",
+  "connectionKey": "google-main",
+  "realmKey": "default-client",
+  "isDefault": false,
+  "input": {
+    "clientId": { "$env": "OPTIMUS_GOOGLE_CLIENT_ID" },
+    "clientSecret": { "$env": "OPTIMUS_GOOGLE_CLIENT_SECRET" },
+    "redirectUri": "http://localhost:8084/api/auth/callback"
+  }
+}

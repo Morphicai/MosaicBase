@@ -19,7 +19,7 @@ export const sampleSearchIndex: SearchIndex[] = [
   {
     id: 'api-auth',
     title: '用户认证 API',
-    content: 'Optimus 平台提供完整的用户认证 API，支持用户注册、登录、密码重置等功能。所有 API 都遵循 RESTful 设计规范，使用 JWT 令牌进行身份验证。登录接口 POST /client-user/login 需要提供用户名和密码，成功后返回访问令牌。',
+    content: 'Auth SDK 读取 Realm 公开配置，仅展示可用的 Google 与密码方式。平台会话保存在 HttpOnly Cookie；GET /auth/session 返回经验证的用户摘要。',
     path: '/docs/api/auth',
     type: 'api',
     section: 'API 参考',
@@ -30,8 +30,8 @@ export const sampleSearchIndex: SearchIndex[] = [
   {
     id: 'user-login-api',
     title: '用户登录接口',
-    content: 'POST /client-user/login 用户登录接口，使用用户名和密码进行登录认证。请求参数包括 username（用户名或邮箱）和 password（密码）。成功响应返回 JWT 访问令牌和用户信息。失败时返回相应的错误码和错误信息。',
-    path: '/docs/api/auth/login',
+    content: '密码登录使用 POST /auth/realms/:realmKey/begin 和 POST /auth/transactions/:transactionId/complete；Auth SDK 封装两步请求，不返回平台 token。',
+    path: '/docs/api/auth',
     type: 'api',
     section: 'API 参考',
     tags: ['API', '登录', 'POST', 'JWT'],
@@ -41,8 +41,8 @@ export const sampleSearchIndex: SearchIndex[] = [
   {
     id: 'user-register-api',
     title: '用户注册接口',
-    content: 'POST /client-user/register 用户注册接口，创建新的用户账号。需要提供用户名、邮箱地址和密码。用户名长度为 3-20 个字符，密码至少 6 个字符。注册成功后返回用户基本信息，包括用户 ID、用户名、邮箱等。',
-    path: '/docs/api/auth/register',
+    content: '密码注册使用 POST /auth/realms/:realmKey/connections/:connectionKey/register，是否开放注册和密码长度由公开 Policy 决定。',
+    path: '/docs/api/auth',
     type: 'api',
     section: 'API 参考',
     tags: ['API', '注册', 'POST', '用户'],

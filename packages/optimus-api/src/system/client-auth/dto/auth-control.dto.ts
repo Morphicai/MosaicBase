@@ -1,4 +1,25 @@
-import { IsBoolean, IsIn, IsObject, IsOptional, IsString, Matches, MaxLength } from "class-validator";
+import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from "class-validator";
+
+export class CreateAuthIdentityDomainDto {
+    @IsString()
+    @Matches(/^[a-z][a-z0-9-]{0,63}$/)
+    domainKey: string;
+
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(100)
+    name: string;
+}
+
+export class UpdateAuthIdentityDomainLinkPolicyDto {
+    @IsObject()
+    policy: Record<string, unknown>;
+}
+
+export class ReviewAuthIdentifierDisputeDto {
+    @IsIn(["no-transfer", "manual-recovery-required"])
+    decision: "no-transfer" | "manual-recovery-required";
+}
 
 export class CreateAuthRealmDto {
     @IsString()
@@ -34,6 +55,10 @@ export class CreateAuthConnectionDto {
     driverKey: string;
 
     @IsOptional()
+    @IsIn(["google", "password"])
+    methodKind?: "google" | "password";
+
+    @IsOptional()
     @IsString()
     @Matches(/^authcred_[A-Za-z0-9-]+$/)
     credentialRef?: string;
@@ -56,8 +81,30 @@ export class BindAuthConnectionDto {
     isDefault?: boolean;
 
     @IsOptional()
+    @IsInt()
+    @Min(0)
+    @Max(1000)
+    displayOrder?: number;
+
+    @IsOptional()
     @IsObject()
     bindingConfig?: Record<string, unknown>;
+}
+
+export class UpdateAuthRealmBindingDto {
+    @IsOptional()
+    @IsBoolean()
+    enabled?: boolean;
+
+    @IsOptional()
+    @IsBoolean()
+    isDefault?: boolean;
+
+    @IsOptional()
+    @IsInt()
+    @Min(0)
+    @Max(1000)
+    displayOrder?: number;
 }
 
 export class SetAuthConnectionStatusDto {

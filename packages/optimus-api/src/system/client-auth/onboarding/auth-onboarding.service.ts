@@ -9,8 +9,6 @@ import { AuthCredentialService } from "../auth-credential.service";
 import { AuthControlPlaneService } from "../auth-control-plane.service";
 import { OperationLogService } from "../../../shared/services/operation-log.service";
 import {
-    canonicalClientConnectionKey,
-    canonicalClientRealmKey,
     DEFAULT_CLIENT_AUTH_REALM_KEY,
     USERNAME_PASSWORD_CONNECTION_KEY,
 } from "../../../shared/database/auth-bootstrap-definition";
@@ -40,11 +38,11 @@ export class AuthOnboardingService {
     }) {
         const adapter = this.catalog.get(input.providerKind);
         if (!adapter.manifest.capabilities.includes("manual")) throw new BadRequestException("Provider does not support manual onboarding");
-        const connectionKey = canonicalConnectionKey(input.providerKind, input.connectionKey);
+        const connectionKey = validateConnectionKey(input.providerKind, input.connectionKey);
         const validation = adapter.validateManual(input.values);
         if (!validation.valid) throw new BadRequestException({ message: "Invalid provider configuration", errors: validation.errors });
         const normalized = adapter.normalizeManual(input.values);
-        const realmKey = canonicalClientRealmKey(input.realmKey || DEFAULT_CLIENT_AUTH_REALM_KEY);
+        const realmKey = input.realmKey || DEFAULT_CLIENT_AUTH_REALM_KEY;
         const isDefault = input.isDefault === true;
         const configFingerprint = makeFingerprint({ providerKind: input.providerKind, connectionKey, publicConfig: normalized.publicConfig, realmKey, isDefault });
         const existing = await this.runs.findOne({ where: { idempotencyKey: configFingerprint, status: AuthOnboardingRunStatus.AWAITING_CONFIRMATION } });
@@ -121,11 +119,11 @@ export class AuthOnboardingService {
         const plan = await this.plans.findOne({ where: { runId: input.runId, version: input.planVersion } });
         if (!plan) throw new NotFoundException("Onboarding plan not found");
         const adapter = this.catalog.get(input.providerKind);
-        const connectionKey = canonicalConnectionKey(input.providerKind, input.connectionKey);
+        const connectionKey = validateConnectionKey(input.providerKind, input.connectionKey);
         const validation = adapter.validateManual(input.values);
         if (!validation.valid) throw new BadRequestException({ message: "Invalid provider configuration", errors: validation.errors });
         const normalized = adapter.normalizeManual(input.values);
-        const realmKey = canonicalClientRealmKey(input.realmKey || DEFAULT_CLIENT_AUTH_REALM_KEY);
+        const realmKey = input.realmKey || DEFAULT_CLIENT_AUTH_REALM_KEY;
         const isDefault = input.isDefault === true;
         const actualFingerprint = makeFingerprint({ providerKind: input.providerKind, connectionKey, publicConfig: normalized.publicConfig, realmKey, isDefault });
         if (actualFingerprint !== plan.configFingerprint) throw new ConflictException("Submitted configuration does not match the preview plan");
@@ -137,7 +135,7 @@ export class AuthOnboardingService {
         let credentialRef: string | undefined;
         if (normalized.runtimeSecret) credentialRef = (await this.credentials.create(normalized.runtimeSecret, input.actorId)).credentialRef;
         try {
-            const connection = await this.control.createConnection({ connectionKey, driverKey: adapter.manifest.driverKey, credentialRef, publicConfig: normalized.publicConfig } as any, input.actorId);
+            const connection = await this.control.createConnection({ connectionKey, driverKey: adapter.manifest.driverKey, methodKind: input.providerKind === "google" ? "google" : undefined, credentialRef, publicConfig: normalized.publicConfig } as any, input.actorId);
             await this.control.bindConnection(realmKey, { connectionId: String(connection.connectionId), isDefault } as any, input.actorId);
             run.status = AuthOnboardingRunStatus.COMPLETED;
             await this.runs.save(run);
@@ -164,6 +162,7 @@ export class AuthOnboardingService {
         if (!response.ok) throw new BadRequestException(`Provider verification failed with HTTP ${response.status}`);
         const body = await response.json().catch(() => null);
         if (!body || (providerKind === "supabase" ? !Array.isArray(body.keys) : !body.issuer)) throw new BadRequestException("Provider verification response is invalid");
+        if (providerKind === "google" && body.issuer !== "https://accounts.google.com") throw new BadRequestException("Google discovery issuer is invalid");
     }
 }
 
@@ -185,12 +184,11 @@ function realmBindingSummary(realmKey: string): string {
     return realmKey === DEFAULT_CLIENT_AUTH_REALM_KEY ? "绑定默认 C端认证入口" : `绑定 Realm ${realmKey}`;
 }
 
-function canonicalConnectionKey(providerKind: string, connectionKey: string): string {
-    const canonical = canonicalClientConnectionKey(connectionKey);
-    if (providerKind === "username-password" && canonical !== USERNAME_PASSWORD_CONNECTION_KEY) {
+function validateConnectionKey(providerKind: string, connectionKey: string): string {
+    if (providerKind === "username-password" && connectionKey !== USERNAME_PASSWORD_CONNECTION_KEY) {
         throw new BadRequestException(`内置用户名密码方式必须使用 Connection key: ${USERNAME_PASSWORD_CONNECTION_KEY}`);
     }
-    return canonical;
+    return connectionKey;
 }
 
 function providerConnectionSummary(providerKind: string, connectionKey: string): string {

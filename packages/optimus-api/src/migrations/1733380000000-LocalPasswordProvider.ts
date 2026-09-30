@@ -1,197 +1,140 @@
-import { MigrationInterface, QueryRunner } from "typeorm";
+import { createHash } from "crypto";
+import { MigrationInterface, QueryRunner, Table, TableIndex, TableForeignKey } from "typeorm";
+import { createPortableTables } from "@optimus/database-config";
+import { TABLES } from "./schema/1733380000000-LocalPasswordProvider.schema";
+import { findBy, findByFields, insertIgnore, selectAll, updateBy } from "./schema/portable-data";
+
+type IdentifierKind = "username" | "email" | "phone";
+const POLICY = JSON.stringify({
+    version: 1,
+    loginIdentifiers: ["username", "email", "phone"],
+    registrationEnabled: true,
+    password: { minimumLength: 8, maximumLength: 128 },
+    recoveryEnabled: false,
+    requireVerifiedIdentifier: false,
+});
+const LOCAL_ISSUER = "optimus://local/default-client-users";
 
 /**
- * Moves the *authentication facts* of historical local accounts into Auth.
- *
- * This migration intentionally uses static SQL only. A migration cannot safely
- * consume a deployment secret, so imported identifiers use key version 0: a
- * non-reversible compatibility digest. Runtime upgrades it to the current
- * keyed HMAC version after the first successful local authentication. New
- * identifiers are never created with v0.
- *
- * The down direction is intentionally blocked: newly registered users after
- * this migration need not have a representable legacy password/identifier row.
- * Application rollback keeps these tables intact and switches reads back only
- * during the declared compatibility window.
+ * Moves only authentication facts of historical password users into Auth.
+ * Version-0 identifier digests require no deployment secret and are upgraded
+ * to keyed digests by the Runtime after a successful login.
  */
 export class LocalPasswordProvider1733380000000 implements MigrationInterface {
     name = "LocalPasswordProvider1733380000000";
 
     public async up(queryRunner: QueryRunner): Promise<void> {
-        await assertNoLegacyIdentifierCollisions(queryRunner);
-        await queryRunner.query(`CREATE TABLE IF NOT EXISTS \`op_auth_local_identifier\` (
-  \`local_identifier_id\` bigint NOT NULL AUTO_INCREMENT,
-  \`identity_domain_id\` bigint NOT NULL,
-  \`connection_id\` bigint NOT NULL,
-  \`user_id\` bigint NOT NULL,
-  \`identifier_kind\` enum('username','email','phone') NOT NULL,
-  \`lookup_digest\` varchar(64) NOT NULL,
-  \`encrypted_value\` text COLLATE utf8mb4_unicode_ci,
-  \`lookup_key_version\` int NOT NULL DEFAULT 1,
-  \`verified_at\` datetime DEFAULT NULL,
-  \`enabled\` tinyint NOT NULL DEFAULT 1,
-  \`created_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  \`updated_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
-  PRIMARY KEY (\`local_identifier_id\`),
-  UNIQUE KEY \`IDX_auth_local_identifier_lookup\` (\`identity_domain_id\`, \`connection_id\`, \`identifier_kind\`, \`lookup_digest\`),
-  KEY \`IDX_auth_local_identifier_domain\` (\`identity_domain_id\`),
-  KEY \`IDX_auth_local_identifier_connection\` (\`connection_id\`),
-  KEY \`IDX_auth_local_identifier_user_enabled\` (\`user_id\`, \`enabled\`),
-  CONSTRAINT \`FK_auth_local_identifier_domain\` FOREIGN KEY (\`identity_domain_id\`) REFERENCES \`op_auth_identity_domain\` (\`identity_domain_id\`) ON DELETE RESTRICT,
-  CONSTRAINT \`FK_auth_local_identifier_connection\` FOREIGN KEY (\`connection_id\`) REFERENCES \`op_auth_connection\` (\`connection_id\`) ON DELETE RESTRICT,
-  CONSTRAINT \`FK_auth_local_identifier_user\` FOREIGN KEY (\`user_id\`) REFERENCES \`op_biz_client_user\` (\`user_id\`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Auth归属的本地登录标识'`);
+        const users = (await selectAll(queryRunner, "op_biz_client_user"))
+            .filter((user) => typeof user.password_hash === "string" && user.password_hash.length > 0);
+        assertNoLegacyIdentifierCollisions(users);
+        await createPortableTables(queryRunner, TABLES, { Table, TableIndex, TableForeignKey });
 
-        await queryRunner.query(`CREATE TABLE IF NOT EXISTS \`op_auth_local_credential\` (
-  \`local_credential_id\` bigint NOT NULL AUTO_INCREMENT,
-  \`external_identity_id\` bigint NOT NULL,
-  \`password_hash\` varchar(255) NOT NULL,
-  \`hash_version\` int NOT NULL DEFAULT 1,
-  \`password_changed_at\` datetime NOT NULL,
-  \`must_change\` tinyint NOT NULL DEFAULT 0,
-  \`created_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  \`updated_at\` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
-  PRIMARY KEY (\`local_credential_id\`),
-  UNIQUE KEY \`IDX_auth_local_credential_identity\` (\`external_identity_id\`),
-  CONSTRAINT \`FK_auth_local_credential_identity\` FOREIGN KEY (\`external_identity_id\`) REFERENCES \`op_auth_external_identity\` (\`external_identity_id\`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Auth归属的本地密码哈希'`);
+        let connection = await findBy(queryRunner, "op_auth_connection", "connection_key", "username-password");
+        if (!connection) {
+            await insertIgnore(queryRunner, "op_auth_connection", {
+                connection_key: "username-password", driver_key: "local-password",
+                owner_scope: "system", credential_ref: null, credential_version: 1,
+                public_config: POLICY, enabled: false,
+            });
+            connection = await findBy(queryRunner, "op_auth_connection", "connection_key", "username-password");
+        }
+        if (!connection || connection.driver_key !== "local-password") throw new Error("Local password Connection is unavailable");
+        if (connection.public_config === null || connection.public_config === "" || connection.public_config === "{}") {
+            await updateBy(queryRunner, "op_auth_connection", "connection_key", "username-password", { public_config: POLICY });
+        }
 
-        // Historical topology normally created this row in 173332 and renamed it
-        // in 173337. Keep this defensive insert for partially provisioned older
-        // environments; it remains disabled until an operator explicitly enables it.
-        await queryRunner.query(`INSERT INTO \`op_auth_connection\` (
-  \`connection_key\`, \`driver_key\`, \`owner_scope\`, \`credential_ref\`, \`credential_version\`, \`public_config\`, \`enabled\`
-)
-SELECT 'username-password', 'local-password', 'system', NULL, 1,
-  '{"version":1,"loginIdentifiers":["username","email","phone"],"registrationEnabled":true,"password":{"minimumLength":8,"maximumLength":128},"recoveryEnabled":false,"requireVerifiedIdentifier":false}',
-  0
-WHERE NOT EXISTS (SELECT 1 FROM \`op_auth_connection\` WHERE \`connection_key\` = 'username-password')`);
+        const realm = await findBy(queryRunner, "op_auth_realm", "realm_key", "default-client");
+        const domain = await findBy(queryRunner, "op_auth_identity_domain", "domain_key", "default-client-users");
+        if (!realm || !domain) throw new Error("Default Auth Realm or identity domain is missing");
+        await insertIgnore(queryRunner, "op_auth_realm_connection", {
+            realm_id: realm.realm_id, connection_id: connection.connection_id,
+            enabled: false, is_default: false, display_order: 0, binding_config: null,
+        });
 
-        // Only fill exact platform-owned empty configuration. Never overwrite an
-        // administrator-maintained local-password policy.
-        await queryRunner.query(`UPDATE \`op_auth_connection\`
-SET \`public_config\` = '{"version":1,"loginIdentifiers":["username","email","phone"],"registrationEnabled":true,"password":{"minimumLength":8,"maximumLength":128},"recoveryEnabled":false,"requireVerifiedIdentifier":false}'
-WHERE \`connection_key\` = 'username-password'
-  AND \`driver_key\` = 'local-password'
-  AND (\`public_config\` IS NULL OR \`public_config\` = '' OR \`public_config\` = '{}')`);
-
-        await queryRunner.query(`INSERT INTO \`op_auth_realm_connection\` (
-  \`realm_id\`, \`connection_id\`, \`enabled\`, \`is_default\`, \`display_order\`, \`binding_config\`
-)
-SELECT r.\`realm_id\`, c.\`connection_id\`, 0, 0, 0, NULL
-FROM \`op_auth_realm\` r
-JOIN \`op_auth_connection\` c ON c.\`connection_key\` = 'username-password' AND c.\`driver_key\` = 'local-password'
-WHERE r.\`realm_key\` = 'default-client'
-  AND NOT EXISTS (
-    SELECT 1 FROM \`op_auth_realm_connection\` existing
-    WHERE existing.\`realm_id\` = r.\`realm_id\` AND existing.\`connection_id\` = c.\`connection_id\`
-  )`);
-
-        // A local password is a platform-issued identity, not an inferred email
-        // identity. Import only rows that actually have a legacy password hash.
-        await queryRunner.query(`INSERT INTO \`op_auth_external_identity\` (
-  \`identity_domain_id\`, \`connection_id\`, \`user_id\`, \`issuer\`, \`subject\`,
-  \`verified_at\`, \`last_authenticated_at\`, \`profile_snapshot\`
-)
-SELECT d.\`identity_domain_id\`, c.\`connection_id\`, u.\`user_id\`,
-  'optimus://local/default-client-users', CONCAT('client-user:', u.\`user_id\`),
-  COALESCE(u.\`created_at\`, CURRENT_TIMESTAMP()), u.\`last_login_at\`, NULL
-FROM \`op_biz_client_user\` u
-JOIN \`op_auth_identity_domain\` d ON d.\`domain_key\` = 'default-client-users'
-JOIN \`op_auth_connection\` c ON c.\`connection_key\` = 'username-password' AND c.\`driver_key\` = 'local-password'
-WHERE u.\`password_hash\` IS NOT NULL AND u.\`password_hash\` <> ''
-  AND NOT EXISTS (
-    SELECT 1 FROM \`op_auth_external_identity\` existing
-    WHERE existing.\`identity_domain_id\` = d.\`identity_domain_id\`
-      AND existing.\`connection_id\` = c.\`connection_id\`
-      AND existing.\`issuer\` = 'optimus://local/default-client-users'
-      AND existing.\`subject\` = CONCAT('client-user:', u.\`user_id\`)
-  )`);
-
-        await queryRunner.query(`INSERT INTO \`op_auth_local_credential\` (
-  \`external_identity_id\`, \`password_hash\`, \`hash_version\`, \`password_changed_at\`, \`must_change\`
-)
-SELECT e.\`external_identity_id\`, u.\`password_hash\`, 0,
-  COALESCE(u.\`updated_at\`, u.\`created_at\`, CURRENT_TIMESTAMP()), 0
-FROM \`op_biz_client_user\` u
-JOIN \`op_auth_identity_domain\` d ON d.\`domain_key\` = 'default-client-users'
-JOIN \`op_auth_connection\` c ON c.\`connection_key\` = 'username-password' AND c.\`driver_key\` = 'local-password'
-JOIN \`op_auth_external_identity\` e ON e.\`identity_domain_id\` = d.\`identity_domain_id\`
-  AND e.\`connection_id\` = c.\`connection_id\`
-  AND e.\`issuer\` = 'optimus://local/default-client-users'
-  AND e.\`subject\` = CONCAT('client-user:', u.\`user_id\`)
-WHERE u.\`password_hash\` IS NOT NULL AND u.\`password_hash\` <> ''
-  AND NOT EXISTS (
-    SELECT 1 FROM \`op_auth_local_credential\` existing
-    WHERE existing.\`external_identity_id\` = e.\`external_identity_id\`
-  )`);
-
-        await insertLegacyIdentifiers(queryRunner, "username", "u.`username`");
-        await insertLegacyIdentifiers(queryRunner, "email", "u.`email`");
-        await insertLegacyIdentifiers(queryRunner, "phone", "u.`phone`");
+        for (const user of users) {
+            const subject = "client-user:" + String(user.user_id);
+            await insertIgnore(queryRunner, "op_auth_external_identity", {
+                identity_domain_id: domain.identity_domain_id, connection_id: connection.connection_id,
+                user_id: user.user_id, issuer: LOCAL_ISSUER, subject,
+                verified_at: dateValue(user.created_at), last_authenticated_at: user.last_login_at ? dateValue(user.last_login_at) : null,
+                profile_snapshot: null,
+            });
+            const identity = await findByFields(queryRunner, "op_auth_external_identity", {
+                identity_domain_id: domain.identity_domain_id,
+                connection_id: connection.connection_id,
+                issuer: LOCAL_ISSUER,
+                subject,
+            });
+            if (!identity) {
+                throw new Error("Local password identity import is inconsistent");
+            }
+            await insertIgnore(queryRunner, "op_auth_local_credential", {
+                external_identity_id: identity.external_identity_id,
+                password_hash: user.password_hash, hash_version: 0,
+                password_changed_at: dateValue(user.updated_at || user.created_at), must_change: false,
+            });
+            for (const kind of ["username", "email", "phone"] as IdentifierKind[]) {
+                const normalized = normalize(kind, user[kind]);
+                if (!normalized) continue;
+                const digest = createHash("sha256")
+                    .update("optimus-local-identifier-v0:" + kind + ":" + normalized)
+                    .digest("hex");
+                await insertIgnore(queryRunner, "op_auth_local_identifier", {
+                    identity_domain_id: domain.identity_domain_id,
+                    connection_id: connection.connection_id,
+                    user_id: user.user_id,
+                    identifier_kind: kind,
+                    lookup_digest: digest,
+                    encrypted_value: null,
+                    lookup_key_version: 0,
+                    verified_at: null,
+                    enabled: true,
+                });
+            }
+        }
     }
 
     public async down(): Promise<void> {
-        throw new Error("LocalPasswordProvider1733380000000 is intentionally irreversible: preserve Auth-owned credentials and use the application compatibility rollback window instead.");
+        throw new Error("LocalPasswordProvider1733380000000 is intentionally irreversible: preserve Auth-owned credentials");
     }
 }
 
-async function insertLegacyIdentifiers(queryRunner: QueryRunner, kind: "username" | "email" | "phone", sourceColumn: string): Promise<void> {
-    // v0 is deliberately marked as compatibility-only. Runtime upgrades it to a
-    // keyed lookup digest after a successful authentication once a deployment
-    // supplies AUTH_IDENTIFIER_LOOKUP_KEY.
-    const normalized = normalizedSql(kind, sourceColumn);
-    await queryRunner.query(`INSERT INTO \`op_auth_local_identifier\` (
-  \`identity_domain_id\`, \`connection_id\`, \`user_id\`, \`identifier_kind\`, \`lookup_digest\`,
-  \`encrypted_value\`, \`lookup_key_version\`, \`verified_at\`, \`enabled\`
-)
-SELECT d.\`identity_domain_id\`, c.\`connection_id\`, u.\`user_id\`, '${kind}',
-  SHA2(CONCAT('optimus-local-identifier-v0:${kind}:', ${normalized}), 256),
-  NULL, 0, NULL, 1
-FROM \`op_biz_client_user\` u
-JOIN \`op_auth_identity_domain\` d ON d.\`domain_key\` = 'default-client-users'
-JOIN \`op_auth_connection\` c ON c.\`connection_key\` = 'username-password' AND c.\`driver_key\` = 'local-password'
-WHERE u.\`password_hash\` IS NOT NULL AND u.\`password_hash\` <> ''
-  AND ${sourceColumn} IS NOT NULL AND TRIM(${sourceColumn}) <> ''
-  AND NOT EXISTS (
-    SELECT 1 FROM \`op_auth_local_identifier\` existing
-    WHERE existing.\`identity_domain_id\` = d.\`identity_domain_id\`
-      AND existing.\`connection_id\` = c.\`connection_id\`
-      AND existing.\`identifier_kind\` = '${kind}'
-      AND existing.\`lookup_digest\` = SHA2(CONCAT('optimus-local-identifier-v0:${kind}:', ${normalized}), 256)
-  )`);
-}
-
-/**
- * The check intentionally returns only kind/count, never values. It is safe to
- * run as an operator dry-run and prevents a MySQL DDL/data partial-write retry
- * from discovering an identifier collision halfway through import.
- */
-async function assertNoLegacyIdentifierCollisions(queryRunner: QueryRunner): Promise<void> {
-    const rows = await queryRunner.query(`SELECT \`identifier_kind\`, COUNT(DISTINCT \`user_id\`) AS \`conflict_count\`
-FROM (
-  SELECT 'username' AS \`identifier_kind\`, u.\`user_id\`, ${normalizedSql("username", "u.\`username\`")} AS \`normalized_value\`
-  FROM \`op_biz_client_user\` u
-  WHERE u.\`password_hash\` IS NOT NULL AND u.\`password_hash\` <> '' AND u.\`username\` IS NOT NULL AND TRIM(u.\`username\`) <> ''
-  UNION ALL
-  SELECT 'email' AS \`identifier_kind\`, u.\`user_id\`, ${normalizedSql("email", "u.\`email\`")} AS \`normalized_value\`
-  FROM \`op_biz_client_user\` u
-  WHERE u.\`password_hash\` IS NOT NULL AND u.\`password_hash\` <> '' AND u.\`email\` IS NOT NULL AND TRIM(u.\`email\`) <> ''
-  UNION ALL
-  SELECT 'phone' AS \`identifier_kind\`, u.\`user_id\`, ${normalizedSql("phone", "u.\`phone\`")} AS \`normalized_value\`
-  FROM \`op_biz_client_user\` u
-  WHERE u.\`password_hash\` IS NOT NULL AND u.\`password_hash\` <> '' AND u.\`phone\` IS NOT NULL AND TRIM(u.\`phone\`) <> ''
-) \`legacy_identifiers\`
-GROUP BY \`identifier_kind\`, \`normalized_value\`
-HAVING COUNT(DISTINCT \`user_id\`) > 1
-LIMIT 11`) as Array<{ identifier_kind: string; conflict_count: number | string }>;
-    if (rows.length) {
-        const summary = rows.map((row) => `${row.identifier_kind}:${Number(row.conflict_count)}`).join(", ");
-        throw new Error(`Local password migration found normalized identifier conflicts (${summary}); run the read-only audit and resolve them before retrying`);
+function assertNoLegacyIdentifierCollisions(users: Array<Record<string, any>>): void {
+    const seen = new Map<string, string>();
+    const conflicts = new Map<IdentifierKind, number>();
+    for (const user of users) {
+        for (const kind of ["username", "email", "phone"] as IdentifierKind[]) {
+            const normalized = normalize(kind, user[kind]);
+            if (!normalized) continue;
+            const key = kind + ":" + normalized;
+            const owner = seen.get(key);
+            if (owner && owner !== String(user.user_id)) conflicts.set(kind, (conflicts.get(kind) || 0) + 1);
+            else seen.set(key, String(user.user_id));
+        }
+    }
+    if (conflicts.size) {
+        const summary = [...conflicts].map(([kind, count]) => kind + ":" + count).join(", ");
+        throw new Error("Local password migration found normalized identifier conflicts (" + summary + ")");
     }
 }
 
-function normalizedSql(kind: "username" | "email" | "phone", sourceColumn: string): string {
-    if (kind === "phone") return `REPLACE(REPLACE(REPLACE(REPLACE(TRIM(${sourceColumn}), ' ', ''), '-', ''), '(', ''), ')', '')`;
-    return `LOWER(TRIM(${sourceColumn}))`;
+function normalize(kind: IdentifierKind, value: unknown): string | null {
+    if (typeof value !== "string" || !value.trim()) return null;
+    const trimmed = value.trim();
+    return kind === "phone" ? trimmed.replace(/[\s()\-]/g, "") : trimmed.toLowerCase();
+}
+
+function dateValue(value: unknown): string {
+    if (!value) return localDate(new Date());
+    if (value instanceof Date) return localDate(value);
+    if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/.test(value)) return value.slice(0, 19).replace("T", " ");
+    const parsed = new Date(String(value));
+    if (Number.isNaN(parsed.getTime())) throw new Error("Legacy local password timestamp is invalid");
+    return localDate(parsed);
+}
+
+function localDate(date: Date): string {
+    const pad = (value: number) => String(value).padStart(2, "0");
+    return [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join("-") +
+        " " + [pad(date.getHours()), pad(date.getMinutes()), pad(date.getSeconds())].join(":");
 }

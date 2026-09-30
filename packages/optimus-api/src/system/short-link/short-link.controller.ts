@@ -1,6 +1,8 @@
 import { Controller, Get, Post, Put, Delete, Body, Query, Param, HttpCode, Req, UseInterceptors } from "@nestjs/common";
 import { Perm, PermResource } from "../../shared/decorators/perm.decorator";
 import { ClientUserAuth } from "../../shared/decorators/auth-mode.decorator";
+import { RequireClientResource } from "../../shared/decorators/client-resource-policy.decorator";
+import { DEFAULT_CLIENT_AUTH_REALM_KEY, DEFAULT_CLIENT_IDENTITY_DOMAIN_KEY } from "../../shared/database/auth-bootstrap-definition";
 import { ApiTags, ApiOperation, ApiBody, ApiQuery, ApiParam } from "@nestjs/swagger";
 import { ShortLinkService } from "./short-link.service";
 import {
@@ -47,6 +49,7 @@ export class ShortLinkController {
     @Post("client-shorten")
     @HttpCode(200)
     @ClientUserAuth()
+    @RequireClientResource({ realmKeys: [DEFAULT_CLIENT_AUTH_REALM_KEY], identityDomainKeys: [DEFAULT_CLIENT_IDENTITY_DOMAIN_KEY], minimumStrength: 1 })
     @ApiOperation({ summary: "C 端/业务子服务生成短链" })
     @ApiBody({ type: ClientShortenDto })
     async clientShorten(@Body() dto: ClientShortenDto): Promise<ResultData> {

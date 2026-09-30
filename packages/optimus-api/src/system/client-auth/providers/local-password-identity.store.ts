@@ -1,7 +1,6 @@
-import { BadRequestException, Injectable, InternalServerErrorException, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
-import { createHash, createHmac } from "crypto";
 import * as bcrypt from "bcrypt";
 import { LocalPasswordIdentifierKind, LocalPasswordPolicy } from "@optimus/auth-provider-contract";
 import { Repository } from "typeorm";
@@ -10,8 +9,9 @@ import { AuthConnectionEntity } from "../entities/auth-connection.entity";
 import { AuthExternalIdentityEntity } from "../entities/auth-external-identity.entity";
 import { AuthIdentityDomainEntity } from "../entities/auth-identity-domain.entity";
 import { AuthLocalCredentialEntity } from "../entities/auth-local-credential.entity";
-import { AuthLocalIdentifierEntity } from "../entities/auth-local-identifier.entity";
-import { AuthLocalIdentifierKind } from "../entities/auth-local-identifier.types";
+import { AuthAccountIdentifierEntity } from "../entities/auth-account-identifier.entity";
+import { AuthAccountIdentifierKind } from "../entities/auth-account-identifier.types";
+import { lookupDigestV1, normalizeIdentifier, readAccountIdentifierLookupKey } from "../account-identifier-value";
 
 export interface VerifiedLocalPasswordIdentity {
     connectionId: string;
@@ -31,7 +31,7 @@ const RATE_LIMIT_ATTEMPTS = 10;
 @Injectable()
 export class LocalPasswordIdentityStore {
     constructor(
-        @InjectRepository(AuthLocalIdentifierEntity) private readonly identifiers: Repository<AuthLocalIdentifierEntity>,
+        @InjectRepository(AuthAccountIdentifierEntity) private readonly identifiers: Repository<AuthAccountIdentifierEntity>,
         @InjectRepository(AuthLocalCredentialEntity) private readonly credentials: Repository<AuthLocalCredentialEntity>,
         @InjectRepository(AuthExternalIdentityEntity) private readonly identities: Repository<AuthExternalIdentityEntity>,
         @InjectRepository(AuthIdentityDomainEntity) private readonly domains: Repository<AuthIdentityDomainEntity>,
@@ -50,7 +50,7 @@ export class LocalPasswordIdentityStore {
         const candidate = parseIdentifier(input, policy);
         const password = requiredPassword(input.password);
         const normalized = normalizeIdentifier(candidate.kind, candidate.value);
-        const key = readLocalIdentifierLookupKey(this.config);
+        const key = readAccountIdentifierLookupKey(this.config);
         const digest = lookupDigestV1(key, candidate.kind, normalized);
         const rateBuckets = [
             `local-password:identifier:${connection.connectionId}:${identityDomainId}:${digest}`,
@@ -60,30 +60,14 @@ export class LocalPasswordIdentityStore {
         const rates = await Promise.all(rateBuckets.map((bucket) => this.state.incrementRateLimit(bucket, RATE_LIMIT_WINDOW_SECONDS)));
         if (rates.some((rate) => rate > RATE_LIMIT_ATTEMPTS)) throw invalidCredentials();
 
-        let identifier = await this.identifiers.findOne({
+        const identifier = await this.identifiers.findOne({
             where: {
                 identityDomainId,
-                connectionId: connection.connectionId,
-                identifierKind: candidate.kind as AuthLocalIdentifierKind,
+                identifierKind: candidate.kind as AuthAccountIdentifierKind,
                 lookupDigest: digest,
                 lookupKeyVersion: 1,
-                enabled: true,
             },
         });
-        if (!identifier) {
-            // A static migration cannot obtain the runtime key; imported records
-            // are v0 only until the first successful local authentication upgrades them.
-            identifier = await this.identifiers.findOne({
-                where: {
-                    identityDomainId,
-                    connectionId: connection.connectionId,
-                    identifierKind: candidate.kind as AuthLocalIdentifierKind,
-                    lookupDigest: lookupDigestV0(candidate.kind, normalized),
-                    lookupKeyVersion: 0,
-                    enabled: true,
-                },
-            });
-        }
         if (!identifier) throw invalidCredentials();
 
         const domain = await this.domains.findOne({ where: { identityDomainId, enabled: true } });
@@ -97,25 +81,15 @@ export class LocalPasswordIdentityStore {
         const credential = await this.credentials.findOne({ where: { externalIdentityId: identity.externalIdentityId } });
         if (!credential || !await bcrypt.compare(password, credential.passwordHash)) throw invalidCredentials();
 
-        await this.upgradeAfterSuccessfulVerification(identifier, credential, candidate.kind, normalized, password, key);
+        await this.upgradeAfterSuccessfulVerification(credential, password);
         return { connectionId: String(connection.connectionId), issuer, subject, userId: String(identifier.userId) };
     }
 
     private async upgradeAfterSuccessfulVerification(
-        identifier: AuthLocalIdentifierEntity,
         credential: AuthLocalCredentialEntity,
-        kind: LocalPasswordIdentifierKind,
-        normalized: string,
         password: string,
-        key: Buffer,
     ): Promise<void> {
-        if (identifier.lookupKeyVersion === 0) {
-            identifier.lookupDigest = lookupDigestV1(key, kind, normalized);
-            identifier.lookupKeyVersion = 1;
-            await this.identifiers.save(identifier);
-        }
-        // Imported bcrypt hashes remain valid, but a successful login is the
-        // safe point to move them to the platform-selected work factor.
+        // Work-factor changes happen only after the correct Connection's password succeeds.
         const rounds = safeBcryptRounds(credential.passwordHash);
         if (credential.hashVersion < 1 || rounds < BCRYPT_ROUNDS) {
             credential.passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
@@ -127,21 +101,6 @@ export class LocalPasswordIdentityStore {
 
 }
 
-export function readLocalIdentifierLookupKey(config: ConfigService): Buffer {
-    const supplied = config.get<string>("AUTH_IDENTIFIER_LOOKUP_KEY") || process.env.AUTH_IDENTIFIER_LOOKUP_KEY;
-    if (supplied) {
-        const value = Buffer.from(supplied, "base64");
-        if (value.length === 32) return value;
-        throw new InternalServerErrorException("AUTH_IDENTIFIER_LOOKUP_KEY must be a base64-encoded 32-byte key");
-    }
-    if (config.get<string>("NODE_ENV") === "production" || process.env.NODE_ENV === "production") {
-        throw new InternalServerErrorException("AUTH_IDENTIFIER_LOOKUP_KEY is required for local-password authentication in production");
-    }
-    // Stable local-only fallback keeps SQLite developer sessions usable across
-    // restarts. Production never reaches it.
-    return createHash("sha256").update(`optimus-dev-local-identifier:${config.get<string>("CLIENT_USER_JWT_SECRET", "default-client-jwt-secret")}`).digest();
-}
-
 export function localIssuer(domainKey: string): string {
     if (!/^[a-z][a-z0-9-]{0,63}$/.test(domainKey)) throw new BadRequestException("Local identity domain is invalid");
     return `optimus://local/${domainKey}`;
@@ -150,32 +109,6 @@ export function localIssuer(domainKey: string): string {
 export function localSubject(userId: string): string {
     if (!/^[0-9]+$/.test(String(userId))) throw new BadRequestException("Local identity user is invalid");
     return `client-user:${userId}`;
-}
-
-export function normalizeIdentifier(kind: LocalPasswordIdentifierKind, input: string): string {
-    const value = input.trim();
-    if (!value) throw invalidCredentials();
-    if (kind === "email") {
-        const email = value.toLowerCase();
-        if (email.length > 191 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw invalidCredentials();
-        return email;
-    }
-    if (kind === "phone") {
-        const phone = value.replace(/[\s()\-]/g, "");
-        if (phone.length < 7 || phone.length > 32 || !/^\+?[0-9]+$/.test(phone)) throw invalidCredentials();
-        return phone;
-    }
-    const username = value.toLowerCase();
-    if (username.length < 3 || username.length > 50 || !/^[a-z0-9_]+$/.test(username)) throw invalidCredentials();
-    return username;
-}
-
-export function lookupDigestV1(key: Buffer, kind: LocalPasswordIdentifierKind, normalized: string): string {
-    return createHmac("sha256", key).update(`optimus-local-identifier-v1:${kind}:${normalized}`).digest("hex");
-}
-
-export function lookupDigestV0(kind: LocalPasswordIdentifierKind, normalized: string): string {
-    return createHash("sha256").update(`optimus-local-identifier-v0:${kind}:${normalized}`).digest("hex");
 }
 
 function parseIdentifier(input: Record<string, unknown>, policy: LocalPasswordPolicy): { kind: LocalPasswordIdentifierKind; value: string } {

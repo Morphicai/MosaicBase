@@ -3,12 +3,12 @@
 import { useState } from 'react';
 import { useMount } from '../../hooks/useMount';
 import { 
-  UniversalClientUserService,
+  universalGet,
   UniversalPartnerService,
   UniversalPointsService,
   UniversalArticleService,
 } from '../../lib/universal-api';
-import { TokenService } from '../../services/TokenService';
+import { useAuth } from '@optimus/auth-ui';
 
 interface User {
   id: number;
@@ -34,6 +34,7 @@ interface Article {
 }
 
 export default function BusinessDemoPage() {
+  const { client: authClient, state: authState } = useAuth();
   const [user, setUser] = useState<User | null>(null);
   const [partner, setPartner] = useState<Partner | null>(null);
   const [articles, setArticles] = useState<Article[]>([]);
@@ -65,11 +66,11 @@ export default function BusinessDemoPage() {
   };
 
   const checkUserStatus = async () => {
-    if (!TokenService.isLoggedIn()) return;
+    if (authState.status !== 'authenticated') return;
 
     try {
       // 获取用户信息
-      const userResponse = await UniversalClientUserService.getProfile();
+      const userResponse = await universalGet<any>('/client-user/profile');
       if (userResponse.code === 200) {
         setUser(userResponse.data);
         
@@ -96,61 +97,11 @@ export default function BusinessDemoPage() {
   };
 
   const handleLogin = async () => {
-    setLoading(true);
-    setError(null);
-    
-    try {
-      const username = prompt('请输入用户名:');
-      const password = prompt('请输入密码:');
-      
-      if (!username || !password) {
-        setLoading(false);
-        return;
-      }
-
-      console.log('🔐 开始登录请求...');
-      const response = await UniversalClientUserService.login({ username, password });
-      
-      if (response.code === 200) {
-        console.log('✅ 登录成功');
-        await checkUserStatus();
-      } else {
-        setError(response.message || '登录失败');
-      }
-    } catch (err) {
-      console.error('❌ 登录失败:', err);
-      setError(err instanceof Error ? err.message : '登录失败');
-    } finally {
-      setLoading(false);
-    }
+    window.location.assign('/auth?redirect=/business-demo');
   };
 
   const handleRegister = async () => {
-    setLoading(true);
-    setError(null);
-    
-    try {
-      const username = prompt('请输入用户名:');
-      const email = prompt('请输入邮箱:');
-      const password = prompt('请输入密码:');
-      
-      if (!username || !email || !password) {
-        setLoading(false);
-        return;
-      }
-
-      const response = await UniversalClientUserService.register({ username, email, password });
-      
-      if (response.code === 200) {
-        alert('注册成功！请登录');
-      } else {
-        setError(response.message || '注册失败');
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '注册失败');
-    } finally {
-      setLoading(false);
-    }
+    window.location.assign('/auth?mode=register&redirect=/business-demo');
   };
 
   const handleJoinPartner = async () => {
@@ -190,20 +141,11 @@ export default function BusinessDemoPage() {
   };
 
   const handleLogout = async () => {
-    try {
-      await UniversalClientUserService.logout();
-      TokenService.clearTokens();
-      setUser(null);
-      setPartner(null);
-      setPoints(null);
-    } catch (err) {
-      console.error('退出登录失败:', err);
-      // 即使服务器端退出失败，也清除本地状态
-      TokenService.clearTokens();
-      setUser(null);
-      setPartner(null);
-      setPoints(null);
-    }
+    const result = await authClient?.signOut();
+    if (result?.error) { setError(result.error.message); return; }
+    setUser(null);
+    setPartner(null);
+    setPoints(null);
   };
 
   const formatDate = (dateString: string) => {

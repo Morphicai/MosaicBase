@@ -1,5 +1,4 @@
 import { get, post, put, del } from '@/lib/api';
-import { TokenService } from './TokenService';
 
 // 统一的 API 响应格式
 export interface ApiResponse<T = any> {
@@ -17,17 +16,6 @@ export interface PaginatedResponse<T> {
   pageSize: number;
 }
 
-// 认证相关 DTO
-export interface RegisterDto {
-  username: string;
-  email: string;
-  password: string;
-}
-
-export interface LoginDto {
-  username: string;
-  password: string;
-}
 
 // 合伙人相关 DTO
 export interface JoinPartnerDto {
@@ -95,31 +83,6 @@ function clientAuthHeaders(authToken: string) {
  * 客户端用户服务
  */
 export class ClientUserService {
-  async register(data: RegisterDto): Promise<ApiResponse> {
-    return post('/client-user/register', data);
-  }
-
-  async login(data: LoginDto): Promise<ApiResponse> {
-    const response = await post('/client-user/login', data);
-    
-    if (response.code === 200 && response.data?.tokens) {
-      // Token 已通过 Cookie 设置，这里可以做额外处理
-      console.log('Login successful, tokens set via cookie');
-    }
-    
-    return response;
-  }
-
-  async logout(): Promise<ApiResponse> {
-    const response = await post('/client-user/logout');
-    
-    if (response.code === 200) {
-      TokenService.clearTokens();
-    }
-    
-    return response;
-  }
-
   async getProfile(): Promise<ApiResponse> {
     return get('/client-user/profile');
   }
@@ -128,19 +91,6 @@ export class ClientUserService {
     return get('/client-user/external-accounts');
   }
 
-  /**
-   * 检查登录状态
-   */
-  isLoggedIn(): boolean {
-    return TokenService.isLoggedIn();
-  }
-
-  /**
-   * 获取当前用户信息（从 Token 解析）
-   */
-  getCurrentUser() {
-    return TokenService.getCurrentUser();
-  }
 }
 
 /**

@@ -40,6 +40,8 @@ import { StoragePathUtils } from "./utils/storage-path.utils";
 import { OssProxyUrlUtils } from "./utils/oss-proxy-url.utils";
 import { Perm, PermResource } from "../../shared/decorators/perm.decorator";
 import { ClientUserAuth } from "../../shared/decorators/auth-mode.decorator";
+import { RequireClientResource } from "../../shared/decorators/client-resource-policy.decorator";
+import { DEFAULT_CLIENT_AUTH_REALM_KEY, DEFAULT_CLIENT_IDENTITY_DOMAIN_KEY } from "../../shared/database/auth-bootstrap-definition";
 
 @ApiTags("文件存储相关")
 @ApiBearerAuth()
@@ -174,6 +176,7 @@ export class OssController {
     // 上传逻辑本身复用同一份 performUpload,只是署名从 req.user 换成 req.clientUser
     @Post("client-upload")
     @ClientUserAuth()
+    @RequireClientResource({ realmKeys: [DEFAULT_CLIENT_AUTH_REALM_KEY], identityDomainKeys: [DEFAULT_CLIENT_IDENTITY_DOMAIN_KEY], minimumStrength: 1 })
     @ApiOperation({ summary: "C 端文件上传(合伙人/外部任务凭证等场景),返回 url 地址" })
     @ApiConsumes("multipart/form-data")
     @HttpCode(200)

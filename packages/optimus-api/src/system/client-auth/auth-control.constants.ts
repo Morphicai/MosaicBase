@@ -1,4 +1,4 @@
-/** 当前部署允许的官方/迁移期 Driver；第三方扩展由后续 Registry 变更接入。 */
+/** Runtime Driver allowlist. Historical migration-only keys do not belong here. */
 export const AUTH_DRIVER_KEYS = [
     "local-password",
     "generic-oidc",
@@ -6,7 +6,6 @@ export const AUTH_DRIVER_KEYS = [
     "wechat-web",
     "wechat-mini",
     "remote-provider",
-    "legacy-external",
 ] as const;
 
 export type AuthDriverKey = (typeof AUTH_DRIVER_KEYS)[number];

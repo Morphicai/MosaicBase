@@ -2,19 +2,29 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { useAuth } from '../auth/AuthProvider';
-import { Button } from '../Button';
+import { useAuth } from '@optimus/auth-ui';
 import { Logo } from '../Logo';
+import AuthDialog from './AuthDialog';
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const { user, isAuthenticated, isLoading, logout, openLogin, openRegister } = useAuth();
+  const [authDialogMode, setAuthDialogMode] = useState<'login' | 'register' | null>(null);
+  const { client, state, config } = useAuth();
+  const user = state.user;
+  const isAuthenticated = state.status === 'authenticated';
+  const isLoading = state.status === 'initializing';
+  const canRegister = config?.methods.some(method => method.kind === 'password' && method.credentialRequest?.registrationEnabled) === true;
+
+  const openAuthDialog = (mode: 'login' | 'register') => {
+    setIsMenuOpen(false);
+    setAuthDialogMode(mode);
+  };
 
   const handleLogout = async () => {
     try {
-      logout();
-      console.log('Logout successful');
+      const result = await client?.signOut();
+      if (result?.error) throw new Error(result.error.message);
     } catch (error) {
       console.error('Logout failed:', error);
     }
@@ -169,19 +179,12 @@ export default function Header() {
               </div>
             ) : (
               <div className="flex items-center space-x-3">
-                <Button 
-                  variant="ghost" 
-                  onClick={openLogin}
-                  className="text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white"
-                >
+                <button type="button" onClick={() => openAuthDialog('login')} className="text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white">
                   Sign In
-                </Button>
-                <Button 
-                  onClick={openRegister}
-                  className="bg-black dark:bg-white text-white dark:text-black hover:bg-gray-900 dark:hover:bg-gray-100 px-6 py-2 rounded-full font-semibold shadow-md hover:shadow-lg transition-all"
-                >
+                </button>
+                {canRegister && <button type="button" onClick={() => openAuthDialog('register')} className="bg-black dark:bg-white text-white dark:text-black hover:bg-gray-900 dark:hover:bg-gray-100 px-6 py-2 rounded-full font-semibold shadow-md hover:shadow-lg transition-all">
                   Sign Up
-                </Button>
+                </button>}
               </div>
             )}
           </div>
@@ -189,6 +192,9 @@ export default function Header() {
           {/* Mobile menu button */}
           <div className="lg:hidden flex items-center space-x-2">
             <button
+              type="button"
+              aria-label={isMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={isMenuOpen}
               onClick={() => setIsMenuOpen(!isMenuOpen)}
               className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
             >
@@ -284,31 +290,19 @@ export default function Header() {
                 </div>
               ) : (
                 <div className="pt-4 border-t border-gray-200 dark:border-slate-700 space-y-3">
-                  <Button
-                    variant="ghost"
-                    className="w-full justify-center"
-                    onClick={() => {
-                      openLogin();
-                      setIsMenuOpen(false);
-                    }}
-                  >
+                  <button type="button" className="block w-full text-center py-2" onClick={() => openAuthDialog('login')}>
                     Sign In
-                  </Button>
-                  <Button
-                    className="w-full justify-center bg-black dark:bg-white text-white dark:text-black hover:bg-gray-900 dark:hover:bg-gray-100 rounded-full font-semibold"
-                    onClick={() => {
-                      openRegister();
-                      setIsMenuOpen(false);
-                    }}
-                  >
+                  </button>
+                  {canRegister && <button type="button" className="block w-full text-center py-2 bg-black dark:bg-white text-white dark:text-black rounded-full font-semibold" onClick={() => openAuthDialog('register')}>
                     Sign Up
-                  </Button>
+                  </button>}
                 </div>
               )}
             </nav>
           </div>
         )}
       </div>
+      {authDialogMode && <AuthDialog key={authDialogMode} mode={authDialogMode} onClose={() => setAuthDialogMode(null)} />}
     </header>
   );
 }

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { randomUUID } from "crypto";
-import { Repository } from "typeorm";
+import { EntityManager, Repository } from "typeorm";
 import { OperationLogService } from "../../shared/services/operation-log.service";
 import { AuthCredentialEntity } from "./entities/auth-credential.entity";
 import { AuthSecretCipher, isSecretPayload, readAuthSecretEncryptionKey } from "./auth-secret-cipher";
@@ -13,6 +13,11 @@ export interface AuthCredentialMetadata {
     keyVersion: number;
     createdAt: Date;
     rotatedAt: Date | null;
+}
+
+export interface AuthCredentialMutation {
+    action: "create" | "rotate";
+    metadata: AuthCredentialMetadata;
 }
 
 /**
@@ -33,43 +38,44 @@ export class AuthCredentialService {
     ) {}
 
     async create(payload: unknown, actorId?: string): Promise<AuthCredentialMetadata> {
-        const normalized = this.assertPayload(payload);
-        const encrypted = this.getCipher().encrypt(normalized);
-        const row = await this.credentials.save(this.credentials.create({
-            credentialRef: `authcred_${randomUUID()}`,
-            version: 1,
-            keyVersion: 1,
-            isActive: true,
-            rotatedBy: actorId ?? null,
-            rotatedAt: null,
-            ...encrypted,
-        }));
-        await this.audit("create", row, actorId);
-        return toMetadata(row);
+        const mutation = await this.credentials.manager.transaction((manager) => this.storeForConnection(manager, null, payload, actorId));
+        await this.recordMutation(mutation, actorId);
+        return mutation.metadata;
     }
 
     async rotate(credentialRef: string, payload: unknown, actorId?: string): Promise<AuthCredentialMetadata> {
+        const mutation = await this.credentials.manager.transaction((manager) => this.storeForConnection(manager, credentialRef, payload, actorId));
+        await this.recordMutation(mutation, actorId);
+        return mutation.metadata;
+    }
+
+    /** The caller may include its Connection row in this same TypeORM transaction. */
+    async storeForConnection(manager: EntityManager, credentialRef: string | null, payload: unknown, actorId?: string): Promise<AuthCredentialMutation> {
         const normalized = this.assertPayload(payload);
-        const active = await this.credentials.findOne({ where: { credentialRef, isActive: true } });
-        if (!active) throw new NotFoundException("Auth credential not found");
-
         const encrypted = this.getCipher().encrypt(normalized);
-        active.isActive = false;
-        active.rotatedAt = new Date();
-        active.rotatedBy = actorId ?? null;
-        await this.credentials.save(active);
-
-        const next = await this.credentials.save(this.credentials.create({
-            credentialRef,
-            version: active.version + 1,
-            keyVersion: active.keyVersion,
+        const repository = manager.getRepository(AuthCredentialEntity);
+        const active = credentialRef ? await repository.findOne({ where: { credentialRef, isActive: true } }) : null;
+        if (credentialRef && !active) throw new NotFoundException("Auth credential not found");
+        if (active) {
+            active.isActive = false;
+            active.rotatedAt = new Date();
+            active.rotatedBy = actorId ?? null;
+            await repository.save(active);
+        }
+        const next = await repository.save(repository.create({
+            credentialRef: credentialRef || `authcred_${randomUUID()}`,
+            version: active ? active.version + 1 : 1,
+            keyVersion: active?.keyVersion ?? 1,
             isActive: true,
             rotatedBy: actorId ?? null,
             rotatedAt: null,
             ...encrypted,
         }));
-        await this.audit("rotate", next, actorId);
-        return toMetadata(next);
+        return { action: active ? "rotate" : "create", metadata: toMetadata(next) };
+    }
+
+    async recordMutation(mutation: AuthCredentialMutation, actorId?: string): Promise<void> {
+        await this.audit(mutation.action, mutation.metadata, actorId);
     }
 
     async getMetadata(credentialRef: string): Promise<AuthCredentialMetadata> {
@@ -96,7 +102,7 @@ export class AuthCredentialService {
         return payload;
     }
 
-    private async audit(action: "create" | "rotate", row: AuthCredentialEntity, actorId?: string): Promise<void> {
+    private async audit(action: "create" | "rotate", row: Pick<AuthCredentialEntity, "credentialRef" | "version" | "keyVersion">, actorId?: string): Promise<void> {
         await this.operationLogs.createLog({
             module: "auth-credential",
             action,

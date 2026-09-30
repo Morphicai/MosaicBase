@@ -39,6 +39,32 @@ export interface VerifiedExternalIdentity {
         algorithm?: string;
         accessTokenType?: string;
     };
+    /** Only a reviewed adapter may report the original, cryptographically verified upstream subject. */
+    canonicalIdentity?: {
+        issuer: string;
+        subject: string;
+        proof: "google-id-token" | "trusted-upstream-google";
+    };
+    /** A reviewed Adapter's evidence from this authentication, separate from display profile. */
+    verifiedEmail?: {
+        value: string;
+        source: string;
+        upstreamIssuer: string;
+        upstreamSubject: string;
+        observedAt: Date;
+        method: string;
+        evidenceRef: string;
+    };
+    /** Only an independently reviewed current phone-control proof may populate this. */
+    verifiedPhone?: {
+        value: string;
+        source: string;
+        upstreamIssuer: string;
+        upstreamSubject: string;
+        observedAt: Date;
+        method: string;
+        evidenceRef: string;
+    };
     profile?: Record<string, unknown>;
 }
 

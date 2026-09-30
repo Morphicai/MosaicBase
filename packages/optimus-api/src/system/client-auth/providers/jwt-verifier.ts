@@ -13,6 +13,7 @@ export interface VerifiedJwt {
 
 export interface JwtValidationOptions {
     issuer: string;
+    alternateIssuers?: string[];
     audience: string;
     jwksUrl: string;
     algorithms?: string[];
@@ -71,7 +72,7 @@ export async function verifyJwtWithJwks(token: string, options: JwtValidationOpt
     const signature = Buffer.from(parts[2], "base64url");
     const normalizedSignature = algorithm === "ES256" ? joseEcdsaSignatureToDer(signature) : signature;
     if (!verifier.verify(publicKey, normalizedSignature)) throw new Error("JWT signature is invalid");
-    if (!stringValue(claims.iss) || normalizeIssuer(String(claims.iss)) !== normalizeIssuer(options.issuer)) throw new Error("JWT issuer is invalid");
+    if (!stringValue(claims.iss) || ![options.issuer, ...(options.alternateIssuers || [])].some((issuer) => normalizeIssuer(String(claims.iss)) === normalizeIssuer(issuer))) throw new Error("JWT issuer is invalid");
     if (!audienceMatches(claims.aud, options.audience)) throw new Error("JWT audience is invalid");
     const now = Math.floor(Date.now() / 1000);
     if (typeof claims.exp !== "number" || claims.exp <= now) throw new Error("JWT is expired");

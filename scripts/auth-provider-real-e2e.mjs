@@ -7,7 +7,7 @@
  * - The returned Auth0 application secret is immediately written through the
  *   platform Credential API, never read by Auth Runtime from this environment.
  *
- * Start an isolated optimus-api + optimus-next first, then run:
+ * Start an isolated optimus-api first, then run:
  *   dotenv -e .env.auth-e2e.local -- node scripts/auth-provider-real-e2e.mjs
  *
  * Set AUTH_E2E_PROVIDERS=auth0,supabase once the Supabase values are present.
@@ -23,7 +23,6 @@ loadEnv({ path: process.env.AUTH_E2E_ENV_FILE || ".env.auth-e2e.local" });
 if (!process.env.CI) loadEnv({ path: ".env.auth-provisioning.local" });
 
 const apiOrigin = required("AUTH_E2E_API_ORIGIN").replace(/\/$/, "");
-const portalOrigin = required("AUTH_E2E_PORTAL_ORIGIN").replace(/\/$/, "");
 const providers = new Set((process.env.AUTH_E2E_PROVIDERS || "auth0").split(",").map((value) => value.trim()).filter(Boolean));
 
 function required(name) {
@@ -141,8 +140,8 @@ async function provisionAuth0() {
         name: appName,
         app_type: "regular_web",
         callbacks: [callback],
-        allowed_logout_urls: [portalOrigin],
-        web_origins: [portalOrigin],
+        allowed_logout_urls: [apiOrigin],
+        web_origins: [apiOrigin],
         client_metadata: { managed_by: "morphix-e2e", purpose: "real-provider-e2e" },
         jwt_configuration: { alg: "RS256", lifetime_in_seconds: 36000 },
       }),
@@ -152,8 +151,8 @@ async function provisionAuth0() {
       method: "PATCH",
       body: JSON.stringify({
         callbacks: [callback],
-        allowed_logout_urls: [portalOrigin],
-        web_origins: [portalOrigin],
+        allowed_logout_urls: [apiOrigin],
+        web_origins: [apiOrigin],
         jwt_configuration: { alg: "RS256", lifetime_in_seconds: 36000 },
       }),
     });
@@ -223,8 +222,31 @@ async function platformAdminToken() {
   return body.data.accessToken;
 }
 
+async function ensureE2ERealm(adminToken) {
+  const headers = authorization(adminToken);
+  const summary = await json(`${apiOrigin}/api/auth/control/summary`, { headers });
+  let domain = summary.identityDomains.find((row) => row.domainKey === "auth-e2e-users");
+  if (!domain) domain = await json(`${apiOrigin}/api/auth/control/identity-domains`, {
+    method: "POST", headers, body: JSON.stringify({ domainKey: "auth-e2e-users", name: "Auth real-provider E2E users" }),
+  });
+  let realm = summary.realms.find((row) => row.realmKey === "auth-e2e");
+  if (!realm) realm = await json(`${apiOrigin}/api/auth/control/realms`, {
+    method: "POST", headers, body: JSON.stringify({ realmKey: "auth-e2e", name: "Auth real-provider E2E", identityDomainId: String(domain.identityDomainId) }),
+  });
+  await json(`${apiOrigin}/api/auth/control/identity-domains/${encodeURIComponent(domain.domainKey)}/link-policy`, {
+    method: "POST", headers, body: JSON.stringify({ policy: {
+      version: 1, trustedEmailSources: ["google-id-token"], autoLinkEmailSources: [], unverifiedEmailAction: "independent",
+    } }),
+  });
+  await json(`${apiOrigin}/api/auth/control/realms/${encodeURIComponent(realm.realmKey)}`, {
+    method: "POST", headers, body: JSON.stringify({ publicConfig: { completionRedirectUri: `${apiOrigin}/api/auth/session` } }),
+  });
+  return realm;
+}
+
 async function ensurePlatformConnection(adminToken, { connectionKey, driverKey, credentialPayload, publicConfig, isDefault }) {
   const headers = authorization(adminToken);
+  const realm = await ensureE2ERealm(adminToken);
   const [summary, testConnections] = await Promise.all([
     json(`${apiOrigin}/api/auth/control/summary`, { headers }),
     json(`${apiOrigin}/api/auth/control/connections/test`, { headers }),
@@ -246,8 +268,9 @@ async function ensurePlatformConnection(adminToken, { connectionKey, driverKey, 
       body: JSON.stringify({ connectionKey, driverKey, resourceKind: "test", ...(credentialRef ? { credentialRef } : {}), publicConfig }),
     });
   }
-  const realm = summary.realms.find((row) => row.realmKey === (process.env.NEXT_PUBLIC_OPTIMUS_AUTH_REALM_KEY || "default-client"));
-  assert.ok(realm, "The configured Auth Realm does not exist");
+  else await json(`${apiOrigin}/api/auth/control/connections/${encodeURIComponent(connection.connectionKey)}/configuration`, {
+    method: "POST", headers, body: JSON.stringify({ publicConfig }),
+  });
   const existingBinding = summary.bindings.find((row) => String(row.realmId) === String(realm.realmId) && String(row.connectionId) === String(connection.connectionId));
   if (!existingBinding) {
     try {
@@ -259,90 +282,56 @@ async function ensurePlatformConnection(adminToken, { connectionKey, driverKey, 
     }
   }
   await json(`${apiOrigin}/api/auth/control/connections/${encodeURIComponent(connection.connectionKey)}/status`, { method: "POST", headers, body: JSON.stringify({ enabled: true }) });
-  await json(`${apiOrigin}/api/auth/control/realms/${encodeURIComponent(realm.realmKey)}`, { method: "POST", headers, body: JSON.stringify({ publicConfig: { completionRedirectUri: `${portalOrigin}/auth/callback` } }) });
   return connection;
 }
 
-async function portalAuth0Login(context, { email, password }) {
+async function apiAuth0Login(context, { connectionKey, email, password }) {
+  const started = await json(`${apiOrigin}/api/auth/realms/auth-e2e/begin`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ connectionKey }),
+  });
+  assert.equal(started.kind, "redirect");
+  assert.ok(started.authorizationUrl, "Auth0 begin must return a reviewed redirect");
   const page = await context.newPage();
-  await page.goto(`${portalOrigin}/auth?redirect=%2Fprofile`, { waitUntil: "networkidle" });
-  const button = page.getByRole("button", { name: "Continue with Auth0", exact: true });
-  await button.waitFor({ timeout: 15000 });
-  await Promise.all([page.waitForURL(/auth0\.com/, { timeout: 15000 }), button.click()]);
+  await page.goto(started.authorizationUrl, { waitUntil: "domcontentloaded" });
   if (await page.locator("#username").isVisible()) {
     await page.locator("#username").fill(email);
     await page.locator("#password").fill(password);
     await Promise.all([
-      page.waitForURL(new RegExp(`${portalOrigin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/auth/callback`), { timeout: 30000 }),
+      page.waitForURL(`${apiOrigin}/api/auth/session`, { timeout: 30000 }),
       page.getByRole("button", { name: "Continue", exact: true }).click(),
     ]);
   }
-  await page.waitForURL(`${portalOrigin}/profile`, { timeout: 15000 });
+  await page.waitForURL(`${apiOrigin}/api/auth/session`, { timeout: 30000 });
   return page;
 }
 
-/**
- * `page.waitForFunction(async () => fetch(...))` can observe the Promise
- * before the fetch result settles. Poll an awaited page evaluation instead so
- * the real-provider test only proceeds after the Platform Cookie has taken
- * effect at the Portal origin.
- */
-async function waitForPortalSession(page, timeoutMs = 20000) {
-  const deadline = Date.now() + timeoutMs;
-  let lastStatus = 0;
-  while (Date.now() < deadline) {
-    try {
-      lastStatus = await page.evaluate(async () => (await fetch("/api/client-user/me")).status);
-    } catch (error) {
-      // Successful hosts may navigate after AuthProvider receives the user.
-      // The old document is gone, but the new same-origin document can still
-      // prove the platform Cookie session. Do not mistake that navigation for
-      // a failed exchange.
-      if (error instanceof Error && /Execution context was destroyed/.test(error.message)) {
-        await page.waitForLoadState("domcontentloaded").catch(() => undefined);
-        continue;
-      }
-      throw error;
-    }
-    if (lastStatus === 200) return;
-    await page.waitForTimeout(200);
-  }
-  throw new Error(`Platform Cookie session was not established (last /me status: ${lastStatus || "no response"})`);
-}
-
-async function assertAuth0PortalLogin({ connectionKey, email, password, adminToken }) {
-  const browser = await chromium.launch({ headless: true });
+async function assertAuth0ApiLogin({ connectionKey, email, password, adminToken }) {
+  const browser = await chromium.launch({ headless: true, ...(process.env.AUTH_E2E_CHROMIUM_EXECUTABLE ? { executablePath: process.env.AUTH_E2E_CHROMIUM_EXECUTABLE } : {}) });
   try {
     const context = await browser.newContext();
-    const page = await portalAuth0Login(context, { email, password });
-    const me = await page.evaluate(async () => {
-      const response = await fetch("/api/client-user/me");
-      return { status: response.status, body: await response.json() };
-    });
-    assert.equal(me.status, 200, "Portal session /me must succeed");
-    assert.ok(me.body.data?.userId, "Portal /me response must contain a user id");
+    const page = await apiAuth0Login(context, { connectionKey, email, password });
+    const firstSession = await (await context.request.get(`${apiOrigin}/api/auth/session`)).json();
+    assert.equal(firstSession.data?.authenticated, true, "Auth0 callback must establish a platform session");
+    assert.ok(firstSession.data?.user?.userId, "Auth0 session must contain an internal user id");
     const cookies = await context.cookies();
     for (const name of ["clientAccessToken", "clientRefreshToken"]) {
       const cookie = cookies.find((item) => item.name === name);
       assert.ok(cookie?.httpOnly, `${name} must be HttpOnly`);
     }
-    const refreshed = await page.evaluate(async () => (await fetch("/api/auth/session/refresh", { method: "POST" })).json());
+    const refreshed = await (await context.request.post(`${apiOrigin}/api/auth/session/refresh`)).json();
     assert.equal(refreshed.code, 200, "Platform refresh must succeed");
-    const logout = await page.evaluate(async () => (await fetch("/api/client-user/logout", { method: "POST" })).json());
+    const logout = await (await context.request.post(`${apiOrigin}/api/auth/session/logout`)).json();
     assert.equal(logout.code, 200, "Platform logout must succeed");
-    const afterLogout = await page.evaluate(async () => (await fetch("/api/client-user/me")).status);
-    assert.equal(afterLogout, 401, "Old platform Cookie must be rejected after logout");
+    const afterLogout = await (await context.request.get(`${apiOrigin}/api/auth/session`)).json();
+    assert.equal(afterLogout.data?.authenticated, false, "Old platform Cookie must be rejected after logout");
 
     // A fresh session must be rejected immediately when an administrator uses
     // the Connection kill switch. Re-enable it after assertion so a failed
     // test never leaves the e2e tenant unusable for the next run.
     const revokedContext = await browser.newContext();
-    const revokedPage = await portalAuth0Login(revokedContext, { email, password });
-    const cookieHeader = (await revokedContext.cookies(apiOrigin))
-      .filter((cookie) => ["clientAccessToken", "clientRefreshToken"].includes(cookie.name))
-      .map((cookie) => `${cookie.name}=${cookie.value}`)
-      .join("; ");
-    assert.ok(cookieHeader, "Fresh Portal login must create a platform Cookie before revocation");
+    const revokedPage = await apiAuth0Login(revokedContext, { connectionKey, email, password });
+    const secondSession = await (await revokedContext.request.get(`${apiOrigin}/api/auth/session`)).json();
+    assert.equal(secondSession.data?.user?.userId, firstSession.data.user.userId, "Returning Auth0 subject must retain the same platform user");
     await json(`${apiOrigin}/api/auth/control/connections/${encodeURIComponent(connectionKey)}/status`, {
       method: "POST",
       headers: authorization(adminToken),
@@ -351,13 +340,14 @@ async function assertAuth0PortalLogin({ connectionKey, email, password, adminTok
     // The Portal's own 401 cleanup can navigate its page while this assertion
     // runs. Use the same browser context's Cookie directly against the API so
     // the assertion observes the session state rather than that UI redirect.
-    const afterDisable = await fetch(`${apiOrigin}/api/client-user/me`, { headers: { Cookie: cookieHeader } }).then((response) => response.status);
-    assert.equal(afterDisable, 401, "Connection disable must revoke active platform sessions");
-    await json(`${apiOrigin}/api/auth/control/connections/${encodeURIComponent(connectionKey)}/status`, {
-      method: "POST",
-      headers: authorization(adminToken),
-      body: JSON.stringify({ enabled: true }),
-    });
+    try {
+      const afterDisable = await (await revokedContext.request.get(`${apiOrigin}/api/auth/session`)).json();
+      assert.equal(afterDisable.data?.authenticated, false, "Connection disable must revoke active platform sessions");
+    } finally {
+      await json(`${apiOrigin}/api/auth/control/connections/${encodeURIComponent(connectionKey)}/status`, {
+        method: "POST", headers: authorization(adminToken), body: JSON.stringify({ enabled: true }),
+      });
+    }
     await revokedPage.close();
     await revokedContext.close();
   } finally {
@@ -366,10 +356,10 @@ async function assertAuth0PortalLogin({ connectionKey, email, password, adminTok
 }
 
 async function runAuth0() {
+  const admin = await platformAdminToken();
   console.log("Auth0 E2E: provisioning test resources");
   const app = await provisionAuth0();
   console.log("Auth0 E2E: configuring platform Connection");
-  const admin = await platformAdminToken();
   const connection = await ensurePlatformConnection(admin, {
     connectionKey: process.env.AUTH_E2E_AUTH0_CONNECTION_KEY || "auth0-e2e-database",
     driverKey: "generic-oidc",
@@ -382,80 +372,66 @@ async function runAuth0() {
     },
     isDefault: false,
   });
-  console.log("Auth0 E2E: verifying Portal login, session, logout and revocation");
-  await assertAuth0PortalLogin({ connectionKey: connection.connectionKey, email: app.email, password: app.password, adminToken: admin });
+  console.log("Auth0 E2E: verifying API callback, session, logout and revocation");
+  await assertAuth0ApiLogin({ connectionKey: connection.connectionKey, email: app.email, password: app.password, adminToken: admin });
   console.log("✓ Auth0 real-provider browser E2E passed");
 }
 
 async function runSupabase() {
   const url = required("AUTH_E2E_SUPABASE_URL").replace(/\/$/, "");
-  // The Portal is started separately, so this check makes a missing public
-  // browser configuration fail immediately instead of presenting a UI without
-  // the Supabase action.
-  required("AUTH_E2E_SUPABASE_PUBLISHABLE_KEY");
+  const publishableKey = required("AUTH_E2E_SUPABASE_PUBLISHABLE_KEY");
+  const admin = await platformAdminToken();
   const testUser = await provisionSupabaseTestUser(url);
   try {
-    const admin = await platformAdminToken();
     const connection = await ensurePlatformConnection(admin, {
       connectionKey: process.env.AUTH_E2E_SUPABASE_CONNECTION_KEY || "supabase-e2e",
       driverKey: "supabase-jwks",
       publicConfig: { issuer: `${url}/auth/v1`, jwksUrl: `${url}/auth/v1/.well-known/jwks.json`, audience: process.env.AUTH_E2E_SUPABASE_AUDIENCE || "authenticated" },
       isDefault: false,
     });
-    const browser = await chromium.launch({ headless: true });
+    const browser = await chromium.launch({ headless: true, ...(process.env.AUTH_E2E_CHROMIUM_EXECUTABLE ? { executablePath: process.env.AUTH_E2E_CHROMIUM_EXECUTABLE } : {}) });
     try {
       const context = await browser.newContext();
-      const page = await context.newPage();
-      await page.goto(`${portalOrigin}/auth`, { waitUntil: "networkidle" });
-      await page.locator("#username").fill(testUser.email);
-      await page.locator("#password").fill(testUser.password);
-      const button = page.getByRole("button", { name: "Continue with Supabase", exact: true });
-      await button.waitFor({ timeout: 15000 });
-      await button.click();
-      await waitForPortalSession(page);
-      // Supabase success performs a hard navigation from /auth to /. Let the
-      // destination AuthProvider finish its own initial /me reconciliation
-      // before deliberately rotating the session below; otherwise that stale
-      // in-flight /me can race the rotation and trigger a second refresh.
-      await page.waitForURL(`${portalOrigin}/`, { timeout: 15000 });
-      await waitForPortalSession(page);
-      const me = await page.evaluate(async () => {
-        const response = await fetch("/api/client-user/me");
-        return { status: response.status, body: await response.json() };
+      const signIn = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+        method: "POST", headers: { apikey: publishableKey, "content-type": "application/json" },
+        body: JSON.stringify({ email: testUser.email, password: testUser.password }),
       });
-      assert.equal(me.status, 200, "Supabase exchange must establish a platform Cookie session");
-      assert.ok(me.body.data?.userId, "Supabase exchange must create or resolve an internal user");
-      const cookies = await context.cookies();
+      const upstream = await signIn.json().catch(() => ({}));
+      if (!signIn.ok || !upstream.access_token) throw new Error(`Supabase test sign-in failed: ${upstream.message || signIn.status}`);
+      const signInThroughPlatform = async () => {
+        const begun = await context.request.post(`${apiOrigin}/api/auth/realms/auth-e2e/begin`, { data: { connectionKey: connection.connectionKey } });
+        const started = await begun.json();
+        assert.equal(started.code, 200, "Supabase platform begin must succeed");
+        const completed = await context.request.post(`${apiOrigin}/api/auth/transactions/${encodeURIComponent(started.data.transactionId)}/complete`, { data: { accessToken: upstream.access_token } });
+        const result = await completed.json();
+        assert.equal(result.code, 200, "Supabase platform exchange must succeed");
+        return (await context.request.get(`${apiOrigin}/api/auth/session`)).json();
+      };
+      const firstSession = await signInThroughPlatform();
+      assert.equal(firstSession.data?.authenticated, true, "Supabase exchange must establish a platform Cookie session");
+      assert.ok(firstSession.data?.user?.userId, "Supabase exchange must resolve an internal user");
+      const cookies = await context.cookies(apiOrigin);
       assert.ok(cookies.find((item) => item.name === "clientAccessToken")?.httpOnly, "Supabase platform access Cookie must be HttpOnly");
-      const refreshed = await page.evaluate(async () => (await fetch("/api/auth/session/refresh", { method: "POST" })).json());
+      const refreshed = await (await context.request.post(`${apiOrigin}/api/auth/session/refresh`)).json();
       assert.equal(refreshed.code, 200, "Supabase platform refresh must succeed");
-      await waitForPortalSession(page);
-      const logout = await page.evaluate(async () => (await fetch("/api/client-user/logout", { method: "POST" })).json());
+      const logout = await (await context.request.post(`${apiOrigin}/api/auth/session/logout`)).json();
       assert.equal(logout.code, 200, "Supabase platform logout must succeed");
-      const afterLogout = await page.evaluate(async () => (await fetch("/api/client-user/me")).status);
-      assert.equal(afterLogout, 401, "Old Supabase platform Cookie must be rejected after logout");
+      const afterLogout = await (await context.request.get(`${apiOrigin}/api/auth/session`)).json();
+      assert.equal(afterLogout.data?.authenticated, false, "Old Supabase platform Cookie must be rejected after logout");
 
       // A second external login proves that disabling this Connection revokes
       // its freshly issued Platform session immediately, just as it does for
       // OIDC connections. Re-enable in finally to preserve the E2E tenant.
-      await page.goto(`${portalOrigin}/auth`, { waitUntil: "networkidle" });
-      await page.locator("#username").fill(testUser.email);
-      await page.locator("#password").fill(testUser.password);
-      await page.getByRole("button", { name: "Continue with Supabase", exact: true }).click();
-      await waitForPortalSession(page);
-      const cookieHeader = (await context.cookies(apiOrigin))
-        .filter((cookie) => ["clientAccessToken", "clientRefreshToken"].includes(cookie.name))
-        .map((cookie) => `${cookie.name}=${cookie.value}`)
-        .join("; ");
-      assert.ok(cookieHeader, "Fresh Supabase login must create platform Cookies before revocation");
+      const secondSession = await signInThroughPlatform();
+      assert.equal(secondSession.data?.user?.userId, firstSession.data.user.userId, "Returning Supabase subject must retain the same platform user");
       await json(`${apiOrigin}/api/auth/control/connections/${encodeURIComponent(connection.connectionKey)}/status`, {
         method: "POST",
         headers: authorization(admin),
         body: JSON.stringify({ enabled: false }),
       });
       try {
-        const afterDisable = await fetch(`${apiOrigin}/api/client-user/me`, { headers: { Cookie: cookieHeader } }).then((response) => response.status);
-        assert.equal(afterDisable, 401, "Connection disable must revoke active Supabase sessions");
+        const afterDisable = await (await context.request.get(`${apiOrigin}/api/auth/session`)).json();
+        assert.equal(afterDisable.data?.authenticated, false, "Connection disable must revoke active Supabase sessions");
       } finally {
         await json(`${apiOrigin}/api/auth/control/connections/${encodeURIComponent(connection.connectionKey)}/status`, {
           method: "POST",

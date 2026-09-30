@@ -134,10 +134,10 @@ test("Feature: database-resilience-abstraction: postgresql 分支下未传 synch
     assert.equal(result.synchronize, false);
 });
 
-test("Feature: database-resilience-abstraction: sqlite 分支即使显式传入 synchronize:false 结果仍强制为 true", () => {
+test("Feature: unified-typeorm-migrations: sqlite 尊重显式 synchronize:false", () => {
     process.env.DATABASE_PROVIDER = "sqlite";
     const result = createDatabaseConfig({ entities: [], synchronize: false });
-    assert.equal(result.synchronize, true);
+    assert.equal(result.synchronize, false);
 });
 
 // ── 零配置回退（新增行为） ──────────────────────────────────────
@@ -196,12 +196,12 @@ test("Feature: database-migration-mechanism: postgresql 分支下 migrations 字
     assert.deepEqual(result.migrations, migrations);
 });
 
-test("Feature: database-migration-mechanism: sqlite 分支下 migrations 字段同样原样透传（即使 synchronize 固定为 true，接口仍保持一致）", () => {
+test("Feature: unified-typeorm-migrations: sqlite 配置 migrations 时默认关闭实体同步", () => {
     process.env.DATABASE_PROVIDER = "sqlite";
     const migrations = ["/fake/path/migrations/*.js"];
     const result = createDatabaseConfig({ entities: [], migrations }) as Record<string, unknown>;
     assert.deepEqual(result.migrations, migrations);
-    assert.equal(result.synchronize, true); // Decision 5：sqlite 分支不受本次变更影响
+    assert.equal(result.synchronize, false);
 });
 
 test("Feature: database-migration-mechanism: 不传 migrations 时返回值上不出现 migrations 这个 key（三个分支都不应该）", () => {

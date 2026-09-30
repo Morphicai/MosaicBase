@@ -11,8 +11,7 @@
  * 到的库与应用运行时连接到的库是同一套解析逻辑（同样的环境变量、同样的三引擎
  * 分支判断），不需要在这里重复维护一份连接参数拼装代码。
  *
- * 只支持 mysql/postgresql 分支——SQLite 分支 `synchronize` 固定为 `true`
- * （Decision 5），本身不需要跑迁移，CLI 也没有意义对着它生成/执行迁移文件。
+ * 三种 SQL provider 均通过相同的 TypeORM migration 命令升级。
  */
 import "reflect-metadata";
 import { createDatabaseConfig } from "@optimus/database-config";
@@ -23,13 +22,5 @@ const config = createDatabaseConfig({
     synchronize: false,
     fallbackSqlitePath: "./data/optimus-api.sqlite",
 });
-
-if (config.type === "better-sqlite3") {
-    throw new Error(
-        "TypeORM CLI 不支持对着 SQLite 零配置回退生成/执行迁移——" +
-            "请设置 DATABASE_HOST（mysql）或 DATABASE_PROVIDER=postgresql 后重试。" +
-            "SQLite 场景本身是一次性文件库，synchronize 固定为 true，不需要迁移。",
-    );
-}
 
 module.exports = config;

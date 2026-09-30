@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { OperationLogService } from "../../shared/services/operation-log.service";
-import { AuthConnectionEntity, AuthConnectionResourceKind } from "./entities/auth-connection.entity";
+import { AuthConnectionEntity, AuthConnectionResourceKind, AuthMethodKind } from "./entities/auth-connection.entity";
 import { AuthIdentityDomainEntity } from "./entities/auth-identity-domain.entity";
 import { AuthRealmConnectionEntity } from "./entities/auth-realm-connection.entity";
 import { AuthRealmEntity } from "./entities/auth-realm.entity";
@@ -10,10 +10,12 @@ import { ClientSessionService } from "./client-session.service";
 import { ServiceRegistryEntity } from "../service-ops/service-registry.entity";
 import { readRemoteConfig } from "./providers/remote-provider";
 import { allowedAuthDriverKeys, isAuthDriverKey } from "./auth-control.constants";
-import { BindAuthConnectionDto, CreateAuthConnectionDto, CreateAuthRealmDto, UpdateAuthConnectionConfigurationDto, UpdateAuthRealmDto } from "./dto/auth-control.dto";
-import { canonicalClientConnectionKey, canonicalClientRealmKey } from "../../shared/database/auth-bootstrap-definition";
+import { BindAuthConnectionDto, CreateAuthConnectionDto, CreateAuthIdentityDomainDto, CreateAuthRealmDto, UpdateAuthConnectionConfigurationDto, UpdateAuthIdentityDomainLinkPolicyDto, UpdateAuthRealmBindingDto, UpdateAuthRealmDto } from "./dto/auth-control.dto";
+import { DEFAULT_AUTH_DOMAIN_LINK_POLICY, parseAuthDomainLinkPolicy } from "./auth-domain-link-policy";
 import { AuthCredentialService } from "./auth-credential.service";
 import { DEFAULT_LOCAL_PASSWORD_POLICY, parseLocalPasswordPolicy } from "@optimus/auth-provider-contract";
+import { assertGoogleMethodConfig } from "./providers/google-preset";
+import { AuthProviderRegistry } from "./providers/auth-provider-registry.service";
 
 // Public OIDC fields such as `accessTokenAudience` and `jwksUrl` contain “token/key”
 // in their names but are not credentials. Reject explicit secret-bearing names instead.
@@ -30,12 +32,54 @@ export class AuthControlPlaneService {
         private readonly operationLogs: OperationLogService,
         private readonly sessions: ClientSessionService,
         private readonly credentials: AuthCredentialService,
+        private readonly providerRegistry: AuthProviderRegistry,
     ) {}
 
+    async createIdentityDomain(dto: CreateAuthIdentityDomainDto, actorId?: string): Promise<Record<string, unknown>> {
+        if (await this.domains.findOne({ where: { domainKey: dto.domainKey } })) {
+            throw new ConflictException("Identity domain key already exists");
+        }
+        const row = await this.domains.save(this.domains.create({
+            domainKey: dto.domainKey,
+            name: dto.name,
+            ownerScope: "system",
+            enabled: true,
+            linkPolicy: DEFAULT_AUTH_DOMAIN_LINK_POLICY,
+        })).catch((error) => {
+            const code = error?.driverError?.code || error?.code;
+            if (["ER_DUP_ENTRY", "SQLITE_CONSTRAINT_UNIQUE", "SQLITE_CONSTRAINT_PRIMARYKEY", "23505"].includes(code)) {
+                throw new ConflictException("Identity domain key already exists");
+            }
+            throw error;
+        });
+        await this.operationLogs.createLog({ module: "auth-control", action: "create_identity_domain", description: `创建 Identity Domain ${row.domainKey}`, userId: actorId, afterData: { identityDomainId: row.identityDomainId, domainKey: row.domainKey } });
+        return { identityDomainId: row.identityDomainId, domainKey: row.domainKey, name: row.name, enabled: row.enabled, linkPolicy: row.linkPolicy };
+    }
+
+    async updateIdentityDomainLinkPolicy(domainKey: string, dto: UpdateAuthIdentityDomainLinkPolicyDto, actorId?: string): Promise<Record<string, unknown>> {
+        const domain = await this.domains.findOne({ where: { domainKey, enabled: true } });
+        if (!domain) throw new NotFoundException("Identity domain not found or disabled");
+        const policy = parseAuthDomainLinkPolicy(dto.policy);
+        domain.linkPolicy = policy;
+        await this.domains.save(domain);
+        await this.operationLogs.createLog({ module: "auth-control", action: "update_identity_domain_link_policy", description: `更新 Identity Domain ${domain.domainKey} 账号关联策略`, userId: actorId, afterData: { identityDomainId: domain.identityDomainId, policy } });
+        return { identityDomainId: domain.identityDomainId, domainKey: domain.domainKey, linkPolicy: policy };
+    }
+
     async createConnection(dto: CreateAuthConnectionDto, actorId?: string): Promise<Record<string, unknown>> {
-        const connectionKey = canonicalClientConnectionKey(dto.connectionKey);
+        const connectionKey = dto.connectionKey;
         if (!isAuthDriverKey(dto.driverKey)) {
             throw new BadRequestException(`未允许的 Auth Driver: ${dto.driverKey}; 当前允许值: ${allowedAuthDriverKeys().join(", ")}`);
+        }
+        if (!this.providerRegistry.has(dto.driverKey)) {
+            throw new BadRequestException(`Auth Driver 未在当前部署注册: ${dto.driverKey}`);
+        }
+        const methodKind = dto.driverKey === "local-password" ? AuthMethodKind.PASSWORD : dto.methodKind ?? null;
+        if (dto.methodKind && dto.methodKind !== methodKind) throw new BadRequestException("Auth methodKind 与 Driver 不匹配");
+        if (methodKind === AuthMethodKind.GOOGLE) {
+            if (dto.driverKey !== "generic-oidc" || !dto.credentialRef) throw new BadRequestException("Google 登录需要 OIDC Driver 和 Credential Store 引用");
+            assertGoogleMethodConfig(dto.publicConfig);
+            await this.credentials.getMetadata(dto.credentialRef);
         }
         if (dto.driverKey === "remote-provider") {
             const remote = readRemoteConfig(dto.publicConfig || {});
@@ -49,6 +93,7 @@ export class AuthControlPlaneService {
         const row = await this.connections.save(this.connections.create({
             connectionKey,
             driverKey: dto.driverKey,
+            methodKind,
             ownerScope: "system",
             resourceKind: dto.resourceKind === AuthConnectionResourceKind.TEST
                 ? AuthConnectionResourceKind.TEST
@@ -65,7 +110,7 @@ export class AuthControlPlaneService {
     }
 
     async createRealm(dto: CreateAuthRealmDto, actorId?: string): Promise<Record<string, unknown>> {
-        const realmKey = canonicalClientRealmKey(dto.realmKey);
+        const realmKey = dto.realmKey;
         const domain = await this.domains.findOne({ where: { identityDomainId: dto.identityDomainId, enabled: true } });
         if (!domain) throw new NotFoundException("Identity domain not found or disabled");
         const existing = await this.realms.findOne({ where: { realmKey } });
@@ -74,7 +119,7 @@ export class AuthControlPlaneService {
             realmKey,
             name: dto.name,
             identityDomainId: dto.identityDomainId,
-            publicConfig: sanitizePublicConfig(dto.publicConfig),
+            publicConfig: sanitizeRealmPublicConfig(dto.publicConfig),
             sessionPolicy: null,
             enabled: true,
         }));
@@ -87,11 +132,10 @@ export class AuthControlPlaneService {
      * completion redirect cannot erase another administrator-owned policy.
      */
     async updateRealm(realmKey: string, dto: UpdateAuthRealmDto, actorId?: string): Promise<Record<string, unknown>> {
-        const canonicalRealmKey = canonicalClientRealmKey(realmKey);
-        const realm = await this.realms.findOne({ where: { realmKey: canonicalRealmKey } });
+        const realm = await this.realms.findOne({ where: { realmKey } });
         if (!realm) throw new NotFoundException("Auth realm not found");
         const publicConfig = sanitizePublicConfig(dto.publicConfig);
-        if (publicConfig) realm.publicConfig = { ...(realm.publicConfig || {}), ...publicConfig };
+        if (publicConfig) realm.publicConfig = sanitizeRealmPublicConfig({ ...(realm.publicConfig || {}), ...publicConfig });
         const saved = await this.realms.save(realm);
         await this.operationLogs.createLog({
             module: "auth-control",
@@ -110,8 +154,7 @@ export class AuthControlPlaneService {
     }
 
     async bindConnection(realmKey: string, dto: BindAuthConnectionDto, actorId?: string): Promise<Record<string, unknown>> {
-        const canonicalRealmKey = canonicalClientRealmKey(realmKey);
-        const realm = await this.realms.findOne({ where: { realmKey: canonicalRealmKey, enabled: true } });
+        const realm = await this.realms.findOne({ where: { realmKey, enabled: true } });
         const connection = await this.connections.findOne({ where: { connectionId: dto.connectionId, enabled: true } });
         if (!realm || !connection || connection.archivedAt) throw new NotFoundException("Auth realm or connection not found");
         // Test Connections are deliberately absent from the normal console
@@ -129,39 +172,50 @@ export class AuthControlPlaneService {
             connectionId: connection.connectionId,
             enabled: true,
             isDefault: dto.isDefault === true,
-            displayOrder: 0,
+            displayOrder: dto.displayOrder ?? 0,
             bindingConfig: sanitizePublicConfig(dto.bindingConfig),
         }));
         await this.operationLogs.createLog({ module: "auth-control", action: "bind_connection", description: `绑定 Auth Connection ${connection.connectionKey} 到 ${realm.realmKey}`, userId: actorId, afterData: { realmKey, connectionId: connection.connectionId, isDefault: row.isDefault } });
-        return { realmConnectionId: row.realmConnectionId, realmKey: canonicalRealmKey, connectionId: connection.connectionId, isDefault: row.isDefault };
+        return { realmConnectionId: row.realmConnectionId, realmKey, connectionId: connection.connectionId, isDefault: row.isDefault };
+    }
+
+    async updateBinding(realmKey: string, connectionKey: string, dto: UpdateAuthRealmBindingDto, actorId?: string): Promise<Record<string, unknown>> {
+        const realm = await this.realms.findOne({ where: { realmKey, enabled: true } });
+        const connection = await this.connections.findOne({ where: { connectionKey } });
+        if (!realm || !connection) throw new NotFoundException("Auth realm or connection not found");
+        const binding = await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId: connection.connectionId } });
+        if (!binding) throw new NotFoundException("Auth realm binding not found");
+        if (dto.enabled === true && (!connection.enabled || connection.archivedAt)) {
+            throw new BadRequestException("Unavailable Connection cannot be enabled for this Realm");
+        }
+        if (dto.enabled === false && dto.isDefault === true) throw new BadRequestException("Disabled binding cannot be default");
+        if (dto.isDefault === true && (dto.enabled === false || (dto.enabled === undefined && !binding.enabled) || !connection.enabled || connection.archivedAt)) {
+            throw new BadRequestException("Unavailable Connection cannot be the default");
+        }
+        if (dto.isDefault === true) await this.bindings.update({ realmId: realm.realmId, isDefault: true }, { isDefault: false });
+        if (dto.enabled !== undefined) binding.enabled = dto.enabled;
+        if (dto.displayOrder !== undefined) binding.displayOrder = dto.displayOrder;
+        if (dto.isDefault !== undefined) binding.isDefault = dto.isDefault;
+        if (!binding.enabled) binding.isDefault = false;
+        await this.bindings.save(binding);
+        if (!binding.enabled) await this.sessions.revokeByRealmConnection(String(realm.realmId), String(connection.connectionId));
+        const result = { realmKey, connectionKey, enabled: binding.enabled, isDefault: binding.isDefault, displayOrder: binding.displayOrder };
+        await this.operationLogs.createLog({ module: "auth-control", action: "update_realm_binding", description: `更新 ${realmKey} 的 ${connectionKey} 绑定`, userId: actorId, afterData: result });
+        return result;
     }
 
     async setConnectionStatus(connectionKey: string, enabled: boolean, actorId?: string): Promise<Record<string, unknown>> {
-        const canonicalConnectionKey = canonicalClientConnectionKey(connectionKey);
-        const connection = await this.connections.findOne({ where: { connectionKey: canonicalConnectionKey } });
+        const connection = await this.connections.findOne({ where: { connectionKey } });
         if (!connection) throw new NotFoundException("Auth connection not found");
         if (connection.archivedAt && enabled) throw new BadRequestException("Archived Connection must be restored before it can be enabled");
-        if (connection.enabled === enabled) {
-            // Upgrade recovery: older versions could leave a Connection enabled
-            // while all of its bindings stayed disabled. Repeating "enable" is
-            // intentionally idempotent and heals that unreachable state.
-            if (enabled) await this.bindings.update({ connectionId: connection.connectionId }, { enabled: true });
-            return safeConnection(connection);
-        }
+        if (connection.enabled === enabled) return safeConnection(connection);
 
         connection.enabled = enabled;
         await this.connections.save(connection);
         if (!enabled) {
-            // 从入口清单移除后再批量撤销；validate path 也会直接检查 Connection 状态，
-            // 因此即使状态存储暂时不可用，旧 token 仍 fail-closed。
-            await this.bindings.update({ connectionId: connection.connectionId }, { enabled: false });
+            // The coarse kill switch revokes sessions, while each Realm binding
+            // retains its administrator-selected state for a later re-enable.
             await this.sessions.revokeByConnection(connection.connectionId);
-        } else {
-            // Connection status is the administrator's coarse kill switch. Its
-            // companion enable action must restore the same bound login paths;
-            // otherwise an apparently enabled Connection remains permanently
-            // unreachable until an unsupported manual database repair.
-            await this.bindings.update({ connectionId: connection.connectionId }, { enabled: true });
         }
         await this.operationLogs.createLog({
             module: "auth-control",
@@ -181,26 +235,36 @@ export class AuthControlPlaneService {
         if (dto.publicConfig === undefined && dto.runtimeSecret === undefined) {
             throw new BadRequestException("至少需要提交公开配置或新的运行时 Secret");
         }
-        const canonicalConnectionKey = canonicalClientConnectionKey(connectionKey);
-        const connection = await this.connections.findOne({ where: { connectionKey: canonicalConnectionKey } });
+        const connection = await this.connections.findOne({ where: { connectionKey } });
         if (!connection) throw new NotFoundException("Auth connection not found");
         const before = safeConnection(connection);
+        const updated = { ...connection };
 
         if (dto.publicConfig !== undefined) {
-            const publicConfig = normalizeConnectionPublicConfig(connection.driverKey, dto.publicConfig);
+            const publicConfig = normalizeConnectionPublicConfig(updated.driverKey, dto.publicConfig);
             if (!publicConfig) throw new BadRequestException("公开配置必须是对象");
-            if (connection.driverKey !== "local-password") assertKnownDriverPublicConfig(connection.driverKey, publicConfig);
-            connection.publicConfig = publicConfig;
+            if (updated.driverKey !== "local-password") assertKnownDriverPublicConfig(updated.driverKey, publicConfig);
+            if (updated.methodKind === AuthMethodKind.GOOGLE) {
+                assertGoogleMethodConfig(publicConfig);
+                if ((updated.publicConfig?.connection === "google-oauth2") !== (publicConfig.connection === "google-oauth2")) {
+                    throw new BadRequestException("Google Connection 的身份来源不能通过编辑配置切换；请创建新的 Connection");
+                }
+            }
+            updated.publicConfig = publicConfig;
         }
+        let mutation: Awaited<ReturnType<AuthCredentialService["storeForConnection"]>> | undefined;
+        let saved: AuthConnectionEntity;
         if (dto.runtimeSecret !== undefined) {
-            const credential = connection.credentialRef
-                ? await this.credentials.rotate(connection.credentialRef, dto.runtimeSecret, actorId)
-                : await this.credentials.create(dto.runtimeSecret, actorId);
-            connection.credentialRef = credential.credentialRef;
-            connection.credentialVersion = credential.version;
+            saved = await this.connections.manager.transaction(async (manager) => {
+                mutation = await this.credentials.storeForConnection(manager, updated.credentialRef, dto.runtimeSecret, actorId);
+                updated.credentialRef = mutation.metadata.credentialRef;
+                updated.credentialVersion = mutation.metadata.version;
+                return manager.getRepository(AuthConnectionEntity).save(updated);
+            });
+            await this.credentials.recordMutation(mutation!, actorId);
+        } else {
+            saved = await this.connections.save(updated);
         }
-
-        const saved = await this.connections.save(connection);
         await this.operationLogs.createLog({
             module: "auth-control",
             action: "update_connection_configuration",
@@ -214,11 +278,11 @@ export class AuthControlPlaneService {
 
     /** Reversible removal: preserve referenced identities/sessions/audit, never hard-delete by default. */
     async archiveConnection(connectionKey: string, actorId?: string): Promise<Record<string, unknown>> {
-        const canonicalConnectionKey = canonicalClientConnectionKey(connectionKey);
-        const connection = await this.connections.findOne({ where: { connectionKey: canonicalConnectionKey } });
+        const connection = await this.connections.findOne({ where: { connectionKey } });
         if (!connection) throw new NotFoundException("Auth connection not found");
         if (connection.archivedAt) return safeConnection(connection);
-        await this.setConnectionStatus(canonicalConnectionKey, false, actorId);
+        await this.setConnectionStatus(connectionKey, false, actorId);
+        await this.bindings.update({ connectionId: connection.connectionId }, { enabled: false, isDefault: false });
         connection.enabled = false;
         connection.archivedAt = new Date();
         connection.archivedBy = actorId ?? null;
@@ -235,15 +299,14 @@ export class AuthControlPlaneService {
 
     /** Restoring makes the record visible again, but never silently reopens its login path. */
     async restoreConnection(connectionKey: string, actorId?: string): Promise<Record<string, unknown>> {
-        const canonicalConnectionKey = canonicalClientConnectionKey(connectionKey);
-        const connection = await this.connections.findOne({ where: { connectionKey: canonicalConnectionKey } });
+        const connection = await this.connections.findOne({ where: { connectionKey } });
         if (!connection) throw new NotFoundException("Auth connection not found");
         if (!connection.archivedAt) return safeConnection(connection);
         connection.archivedAt = null;
         connection.archivedBy = null;
         connection.enabled = false;
         const saved = await this.connections.save(connection);
-        await this.bindings.update({ connectionId: saved.connectionId }, { enabled: false });
+        await this.bindings.update({ connectionId: saved.connectionId }, { enabled: false, isDefault: false });
         await this.operationLogs.createLog({
             module: "auth-control",
             action: "restore_connection",
@@ -271,13 +334,37 @@ export class AuthControlPlaneService {
         ]);
         const visibleConnections = connections.filter((connection) => !connection.archivedAt && connection.resourceKind !== AuthConnectionResourceKind.TEST);
         const visibleConnectionIds = new Set(visibleConnections.map((connection) => connection.connectionId));
-        const connectionById = new Map(visibleConnections.map((connection) => [connection.connectionId, safeConnection(connection)]));
+        const connectionSummaries = await Promise.all(visibleConnections.map(async (connection) => ({
+            ...safeConnection(connection),
+            ...(connection.methodKind === AuthMethodKind.GOOGLE ? { readiness: await this.googleReadiness(connection, realms, bindings) } : {}),
+        })));
+        const connectionById = new Map(visibleConnections.map((connection, index) => [connection.connectionId, connectionSummaries[index]]));
         return {
-            identityDomains: domains.map((domain) => ({ identityDomainId: domain.identityDomainId, domainKey: domain.domainKey, name: domain.name, ownerScope: domain.ownerScope, enabled: domain.enabled })),
-            realms: realms.map((realm) => ({ realmId: realm.realmId, realmKey: realm.realmKey, name: realm.name, identityDomainId: realm.identityDomainId, publicConfig: realm.publicConfig, sessionPolicy: realm.sessionPolicy, enabled: realm.enabled })),
-            connections: visibleConnections.map(safeConnection),
+            identityDomains: domains.map((domain) => ({ identityDomainId: domain.identityDomainId, domainKey: domain.domainKey, name: domain.name, ownerScope: domain.ownerScope, enabled: domain.enabled, linkPolicy: parseAuthDomainLinkPolicy(domain.linkPolicy) })),
+            realms: realms.map((realm) => ({ realmId: realm.realmId, realmKey: realm.realmKey, name: realm.name, identityDomainId: realm.identityDomainId, publicConfig: realm.publicConfig, sessionPolicy: realm.sessionPolicy, enabled: realm.enabled,
+                phoneLogin: {
+                    mode: readRealmPhoneMode(realm.publicConfig),
+                    ready: false,
+                    reason: "短信投递与 phone-otp Driver 尚未验收，手机登录不会出现在公开方式中",
+                },
+            })),
+            connections: connectionSummaries,
             bindings: bindings.filter((binding) => visibleConnectionIds.has(binding.connectionId)).map((binding) => ({ realmConnectionId: binding.realmConnectionId, realmId: binding.realmId, connectionId: binding.connectionId, enabled: binding.enabled, isDefault: binding.isDefault, displayOrder: binding.displayOrder, bindingConfig: binding.bindingConfig, connection: connectionById.get(binding.connectionId) })),
         };
+    }
+
+    private async googleReadiness(connection: AuthConnectionEntity, realms: AuthRealmEntity[], bindings: AuthRealmConnectionEntity[]): Promise<{ ready: boolean; reason?: string }> {
+        if (!connection.enabled || connection.archivedAt) return { ready: false, reason: "Connection 已停用" };
+        if (!this.providerRegistry.has("generic-oidc")) return { ready: false, reason: "OIDC Driver 未部署" };
+        try { assertGoogleMethodConfig(connection.publicConfig); }
+        catch { return { ready: false, reason: "Google 公开配置无效" }; }
+        if (!connection.credentialRef) return { ready: false, reason: "缺少 Client Secret 引用" };
+        try {
+            const secret = await this.credentials.resolve(connection.credentialRef);
+            if (typeof secret.clientSecret !== "string" || !secret.clientSecret) return { ready: false, reason: "Client Secret 不可用" };
+        } catch { return { ready: false, reason: "Client Secret 不可用" }; }
+        const bound = bindings.some((binding) => binding.enabled && String(binding.connectionId) === String(connection.connectionId) && realms.some((realm) => realm.enabled && String(realm.realmId) === String(binding.realmId)));
+        return bound ? { ready: true } : { ready: false, reason: "尚未绑定启用的 Realm" };
     }
 
     readiness(): Record<string, unknown> {
@@ -301,6 +388,24 @@ function sanitizePublicConfig(input: Record<string, unknown> | undefined): Recor
     if (!input) return null;
     assertNoSecretPublicConfig(input);
     return input;
+}
+
+function sanitizeRealmPublicConfig(input: Record<string, unknown> | undefined): Record<string, unknown> | null {
+    const config = sanitizePublicConfig(input);
+    if (!config) return null;
+    const mode = config.phoneLoginMode;
+    if (mode !== undefined && !["disabled", "optional", "preferred"].includes(String(mode))) {
+        throw new BadRequestException("Realm 手机登录模式无效");
+    }
+    if (mode === "preferred" && (typeof config.phoneRecoveryConnectionKey !== "string" ||
+        !/^[a-z][a-z0-9-]{0,63}$/.test(config.phoneRecoveryConnectionKey))) {
+        throw new BadRequestException("手机优先模式需要声明独立恢复 Connection");
+    }
+    return config;
+}
+
+function readRealmPhoneMode(config: Record<string, unknown> | null): "disabled" | "optional" | "preferred" {
+    return config?.phoneLoginMode === "optional" || config?.phoneLoginMode === "preferred" ? config.phoneLoginMode : "disabled";
 }
 
 function assertNoSecretPublicConfig(input: Record<string, unknown>, path = ""): void {
@@ -365,6 +470,7 @@ function safeConnection(row: AuthConnectionEntity): Record<string, unknown> {
         connectionId: row.connectionId,
         connectionKey: row.connectionKey,
         driverKey: row.driverKey,
+        methodKind: row.methodKind ?? null,
         ownerScope: row.ownerScope,
         resourceKind: row.resourceKind ?? AuthConnectionResourceKind.STANDARD,
         archivedAt: row.archivedAt ?? null,

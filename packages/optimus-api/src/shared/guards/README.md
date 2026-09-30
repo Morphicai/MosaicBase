@@ -21,6 +21,10 @@
 > client-timestamp 三个头 + CLIENT_USER_SIGN_KEY）；该实现已删除。
 > @ClientUserAuth() 始终只走平台 session，不走 HMAC Header。
 
+每个 `@ClientUserAuth()` 资源还必须标注 `@RequireClientResource({ realmKeys, identityDomainKeys, minimumStrength })`。
+统一守卫从服务端会话记录核实 Realm、Domain 和认证强度；缺少资源声明、Realm/Domain 不符或强度不足均拒绝。当前实际签发的会话强度均为 1，强度 2 须在未来的追加凭据验证完成后才可签发。
+通用“当前账号”操作可以明确使用 `realmKeys: ["*"]`、`identityDomainKeys: ["*"]`，仍须由服务按当前会话的 Realm/Domain 核对归属；具体业务资源应列出实际允许的范围。
+
 ## 二、权限码：ADMIN 模式默认拒绝（fail-closed）
 
 **这是最容易踩的一条。** 2026-08-24 起，ADMIN 模式接口如果三个装饰器一个都没挂，

@@ -3,9 +3,6 @@
  * 自动识别服务端/客户端环境，选择合适的调用方式
  */
 
-import { TokenService } from '../services/TokenService';
-
-import { CryptoUtil, encryptPasswordFields } from '@optimus/common';
 
 // 环境检测
 const isServer = typeof window === 'undefined';
@@ -107,16 +104,7 @@ async function universalRequest(
     url = `/api${endpoint}`;
     console.log(`🌐 [${requestId}] 客户端代理: ${method} ${url}`);
     
-    // 客户端认证：自动从 TokenService 获取
-    if (useAuth) {
-      const clientToken = TokenService.getAccessToken();
-      if (clientToken) {
-        headers.Authorization = `Bearer ${clientToken}`;
-        console.log(`🔑 [${requestId}] 客户端认证: 从 Cookie 获取 token`);
-      } else {
-        console.warn(`⚠️ [${requestId}] 客户端需要认证但未找到 token`);
-      }
-    }
+    // 浏览器只带 HttpOnly Cookie；认证由平台验证，JS 不读取 token。
   }
 
   const controller = new AbortController();
@@ -256,84 +244,6 @@ export async function universalDelete<T = any>(
     method: 'DELETE',
     ...options,
   });
-}
-
-/**
- * 通用客户端用户服务
- * 可在服务端和客户端使用
- */
-export class UniversalClientUserService {
-  /**
-   * 用户注册
-   */
-  static async register(data: {
-    username: string;
-    email: string;
-    password: string;
-    nickname?: string;
-  }) {
-    // 加密密码字段
-    const encryptedData = encryptPasswordFields(data);
-    return universalPost('/client-user/register', encryptedData);
-  }
-
-  /**
-   * 用户登录
-   */
-  static async login(data: {
-    username: string;
-    password: string;
-  }) {
-    // 加密密码字段
-    const encryptedData = encryptPasswordFields(data);
-    return universalPost('/client-user/login', encryptedData);
-  }
-
-  /**
-   * 获取用户信息
-   */
-  static async getProfile(token?: string) {
-    return universalGet('/client-user/profile', {
-      useAuth: true,
-      token,
-    });
-  }
-
-  /**
-   * 获取当前登录用户基本信息（从JWT解析）
-   */
-  static async getCurrentUser(token?: string) {
-    return universalGet('/client-user/me', {
-      useAuth: true,
-      token,
-    });
-  }
-
-  /**
-   * 获取外部账号
-   */
-  static async getExternalAccounts(token?: string) {
-    return universalGet('/client-user/external-accounts', {
-      useAuth: true,
-      token,
-    });
-  }
-
-  /**
-   * 刷新 Token
-   */
-  static async refreshToken() {
-    return universalPost('/client-user/refresh');
-  }
-
-  /**
-   * 退出登录
-   */
-  static async logout() {
-    return universalPost('/client-user/logout', undefined, {
-      useAuth: true,
-    });
-  }
 }
 
 /**

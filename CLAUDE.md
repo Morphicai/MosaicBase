@@ -2,7 +2,12 @@
 
 ## Project Overview
 
-Optimus CMS (morphixai-cms) — MorphixAI 的全栈内容管理系统。pnpm monorepo，11 个包。
+Optimus CMS (morphixai-cms) — MorphixAI 的全栈内容管理系统，使用 pnpm monorepo。
+
+**迭代期接口规则：**项目尚未上线。开发中的 API、SDK 与组件接口不承担向后兼容承诺；
+改动接口时同步修改仓库内调用方、文档与测试，删除仅为旧调用形式存在的端点、别名和委托层。
+不要为假设中的外部消费者增加兼容代码。数据迁移、密钥和身份安全仍按各自约束处理；
+上线前再明确稳定接口与兼容策略。
 
 架构上已从单体演进为**单机规模的微服务模式**：optimus-api 是主服务（承载平台基础
 能力），业务域按团队归属逐步拆为独立服务（partner-service 是第一个），通过服务目录
@@ -30,10 +35,12 @@ Optimus CMS (morphixai-cms) — MorphixAI 的全栈内容管理系统。pnpm mon
 | Package | 用途 |
 |---------|------|
 | `packages/common` | TypeScript 工具库, crypto-js |
-| `packages/client-sdk` | C 端 SDK，封装面向浏览器的平台能力调用 |
+| `packages/client-sdk` | C 端业务 SDK，文章、集合、动态内容与 i18n；不含认证客户端 |
+| `packages/auth-sdk` | 独立、无框架的 C 端认证 SDK；浏览器 Cookie 客户端和请求级服务端客户端 |
 | `packages/server-sdk` | 服务端 SDK，introspect 身份自省封装 |
 | `packages/admin-embed` | embed iframe 嵌入协议（宿主 ↔ 子应用握手） |
-| `packages/auth-ui` | 共享登录 UI 组件（同栈构建时复用） |
+| `packages/auth-ui` | 依赖 Auth SDK 的 React 登录 UI、Provider 和 Hook |
+| `packages/optimus-cli` | Agent/开发者的单包 API CLI：通用请求、Auth 命令、具名 Cookie/Bearer 会话；默认当前 dev，不接 CI |
 
 Infrastructure: MySQL 8（所有服务共用同一实例，dev 阶段不拆库）, MinIO (dev storage),
 Caddy (reverse proxy in Docker)
@@ -44,7 +51,7 @@ Caddy (reverse proxy in Docker)
 ## Quick Start
 
 ```bash
-# 1. 启动基础服务 (需要 Docker/OrbStack)
+# 1. 使用 MySQL/Redis 时启动基础服务；SQLite 单进程开发可跳过
 pnpm docker:dev
 
 # 2. 安装依赖
@@ -54,10 +61,10 @@ pnpm install
 cp packages/optimus-api/.env.example packages/optimus-api/.env
 # optimus-ui: cp packages/optimus-ui/.env.example packages/optimus-ui/.env.local
 
-# 4. 初始化数据库 (MySQL ready 后)
-# 四服务各自跑一次 migration:run 建表（database-migration-mechanism 变更起，
-# 不再手动导入 optimus-minimal.sql——那份文件已归档为人工参考文档）
-pnpm --filter @optimus/optimus-api migration:run
+# 4. 初始化/升级数据库（MySQL、SQLite 均运行同一 TypeORM migration:run）
+# SQLite 零配置回退无需启动 MySQL；不要用 synchronize 代替迁移。
+# 四服务各自维护 migration，旧 optimus-minimal.sql 仅供历史参考。
+pnpm --filter nest-service migration:run
 pnpm --filter @optimus/order-service migration:run
 pnpm --filter @optimus/partner-service migration:run
 pnpm --filter @optimus/marketing-service migration:run
@@ -103,6 +110,7 @@ pnpm build         # 构建所有包
 pnpm test          # 运行所有测试
 pnpm lint          # lint 所有包
 pnpm clean         # 清理 node_modules/dist/build/.next
+pnpm --silent optimus --help  # 调用当前 dev API；命令和凭据流程见 packages/optimus-cli/README.md
 
 # API
 cd packages/optimus-api
@@ -135,7 +143,10 @@ pnpm dev           # Next.js dev on :8086
   > 但不构成判据
 - **存储**: Provider 抽象 — Aliyun OSS / MinIO / Memory
 - **响应格式**: `{ code: number, data: any, msg?: string }`
-- **数据库**: TypeORM entities, `DB_SYNCHRONIZE=false`，用 migration
+- **数据库**: TypeORM entities, `DB_SYNCHRONIZE=false`，四服务均显式运行 `migration:run`。
+  新结构变更写一份可移植的 `MigrationInterface` / `QueryRunner`，在 SQLite 与 MySQL
+  验证，不能依赖 SQLite `synchronize` 或再维护一份 MySQL 专用 SQL。历史迁移的
+  `migration:generate` 对空库曾产生无效 diff，生成结果须人工审查。
 - **日志**: log4js + Sentry
 - **拦截器**: OperationLogInterceptor, TransformInterceptor
 - **异常过滤**: HttpExceptionsFilter, ExceptionsFilter, GlobalExceptionFilter

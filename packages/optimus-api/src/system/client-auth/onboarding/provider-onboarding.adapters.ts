@@ -6,6 +6,33 @@ import {
     parseLocalPasswordPolicy,
     validateFields,
 } from "@optimus/auth-provider-contract";
+import { googlePublicConfig } from "../providers/google-preset";
+
+const googlePublicFields = [
+    { key: "clientId", label: "Google OAuth Client ID", type: "string" as const, required: true, public: true },
+    { key: "redirectUri", label: "平台固定 Callback URL", type: "url" as const, required: true, public: true, placeholder: "https://your-api.example/api/auth/callback" },
+];
+
+export const googleOnboardingAdapter: OnboardingAdapter = {
+    manifest: {
+        providerKind: "google",
+        driverKey: "generic-oidc",
+        contractVersion: "1.0.0",
+        capabilities: ["manual"],
+        manualPublicFields: googlePublicFields,
+        runtimeSecretFields: [{ key: "clientSecret", label: "Google OAuth Client Secret", type: "secret", required: true }],
+        provisioningCredentialFields: [],
+    },
+    validateManual(input): OnboardingValidationResult {
+        const result = validateFields([...googlePublicFields, { key: "clientSecret", label: "Google OAuth Client Secret", type: "secret" as const, required: true }], input);
+        if (!result.valid) return result;
+        try { googlePublicConfig(input); return result; }
+        catch (error) { return { valid: false, errors: [{ field: "redirectUri", message: error instanceof Error ? error.message : "Google callback 无效" }] }; }
+    },
+    normalizeManual(input): OnboardingNormalizedConfig {
+        return { publicConfig: googlePublicConfig(input), runtimeSecret: { clientSecret: String(input.clientSecret) } };
+    },
+};
 
 const auth0PublicFields = [
     { key: "issuer", label: "Auth0 Issuer", type: "url" as const, required: true, public: true, placeholder: "https://tenant.us.auth0.com/", help: "填写完整 Tenant URL，必须包含 https://；不要只填域名。" },

@@ -2,7 +2,8 @@ import { LocalPasswordEnrollmentService } from "../local-password-enrollment.ser
 import { AuthConnectionEntity } from "../../entities/auth-connection.entity";
 import { AuthExternalIdentityEntity } from "../../entities/auth-external-identity.entity";
 import { AuthLocalCredentialEntity } from "../../entities/auth-local-credential.entity";
-import { AuthLocalIdentifierEntity } from "../../entities/auth-local-identifier.entity";
+import { AuthAccountIdentifierEntity } from "../../entities/auth-account-identifier.entity";
+import { AuthIdentifierAuditEntity } from "../../entities/auth-identifier-audit.entity";
 import { ClientUserEntity } from "../../../../business/client-user/entities/client-user.entity";
 
 const policy = {
@@ -15,7 +16,7 @@ const policy = {
 };
 
 function setup(existingIdentifier = false) {
-    const writes: Record<string, any[]> = { users: [], identities: [], identifiers: [], credentials: [] };
+    const writes: Record<string, any[]> = { users: [], identities: [], identifiers: [], credentials: [], audits: [] };
     const repo = (target: keyof typeof writes, id?: string) => ({
         create: (input: any) => input,
         save: async (input: any) => {
@@ -25,13 +26,14 @@ function setup(existingIdentifier = false) {
         },
     });
     const identifierRepo: any = {
-        ...repo("identifiers", "localIdentifierId"),
-        findOne: jest.fn(async () => existingIdentifier ? { localIdentifierId: "existing" } : null),
+        ...repo("identifiers", "accountIdentifierId"),
+        findOne: jest.fn(async () => existingIdentifier ? { accountIdentifierId: "existing" } : null),
     };
     const repositories = new Map<any, any>([
         [ClientUserEntity, repo("users", "userId")],
         [AuthExternalIdentityEntity, repo("identities", "externalIdentityId")],
-        [AuthLocalIdentifierEntity, identifierRepo],
+        [AuthAccountIdentifierEntity, identifierRepo],
+        [AuthIdentifierAuditEntity, repo("audits", "identifierAuditId")],
         [AuthLocalCredentialEntity, repo("credentials", "localCredentialId")],
     ]);
     const manager: any = { getRepository: (entity: any) => repositories.get(entity) };
@@ -47,17 +49,17 @@ function setup(existingIdentifier = false) {
 }
 
 describe("LocalPasswordEnrollmentService", () => {
-    it("atomically creates ClientUser, local ExternalIdentity, identifiers and Auth-owned password credential", async () => {
+    it("atomically creates a username alias and local password credential", async () => {
         const { service, writes, sessions } = setup();
         const result = await service.enroll("default-client", "username-password", {
             username: "New_User",
-            email: "new@example.com",
             password: "secure-password",
         });
         expect(result.user).toMatchObject({ userId: "1", username: null, email: null, phone: null, passwordHash: null, nickname: "New_User", registerSource: "local-password" });
         expect(writes.identities).toHaveLength(1);
         expect(writes.identities[0]).toMatchObject({ issuer: "optimus://local/default-client-users", subject: "client-user:1", userId: "1" });
-        expect(writes.identifiers).toHaveLength(2);
+        expect(writes.identifiers).toHaveLength(1);
+        expect(writes.identifiers[0]).toMatchObject({ identifierKind: "username", proofMethod: "local-username-enrollment", userId: "1" });
         expect(writes.credentials).toHaveLength(1);
         expect(writes.credentials[0].passwordHash).not.toBe("secure-password");
         expect(sessions.issueFor).toHaveBeenCalledWith(expect.objectContaining({ userId: "1" }), expect.anything(), "connection-1", "local-password");
@@ -69,5 +71,13 @@ describe("LocalPasswordEnrollmentService", () => {
         expect(writes.users).toHaveLength(0);
         expect(writes.identities).toHaveLength(0);
         expect(writes.credentials).toHaveLength(0);
+    });
+
+    it("does not enable email or phone login before a verification channel exists", async () => {
+        const { service, writes, sessions } = setup();
+        await expect(service.enroll("default-client", "username-password", { email: "new@example.com", password: "secure-password" })).rejects.toThrow("需先完成验证");
+        expect(writes.users).toHaveLength(0);
+        expect(writes.identifiers).toHaveLength(0);
+        expect(sessions.issueFor).not.toHaveBeenCalled();
     });
 });

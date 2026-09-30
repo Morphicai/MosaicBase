@@ -89,9 +89,6 @@ export class ClientUserService {
         }
     }
 
-    async revokeSession(sessionId: string): Promise<void> {
-        await this.sessionService.revoke(sessionId);
-    }
 }
 
 function stringValue(value: unknown): string | null {

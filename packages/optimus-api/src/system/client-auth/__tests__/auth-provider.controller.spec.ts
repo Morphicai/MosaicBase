@@ -1,10 +1,11 @@
 import { AuthProviderController } from "../auth-provider.controller";
+import { linkRequired } from "../auth-link-error";
 
 describe("AuthProviderController", () => {
     function setup() {
         const runtime: any = {
             begin: jest.fn(async () => ({ transactionId: "tx-1", expiresAt: new Date("2030-01-01"), kind: "credential-request" })),
-            methods: jest.fn(async () => [{ connectionKey: "username-password", provider: "username-password", interaction: "credential-request" }]),
+            publicConfig: jest.fn(async () => ({ realmKey: "default-client", name: "Default", version: "v1", methods: [{ connectionKey: "username-password", kind: "password", interaction: "credential-request" }] })),
             complete: jest.fn(async () => ({
                 user: { userId: "u1", username: "external-user", passwordHash: "must-not-leak" },
                 tokens: { accessToken: "platform-access", refreshToken: "platform-refresh", expiresIn: 60, sessionId: "sid" },
@@ -15,11 +16,18 @@ describe("AuthProviderController", () => {
                 tokens: { accessToken: "platform-access", refreshToken: "platform-refresh", expiresIn: 60, sessionId: "sid" },
                 completionRedirectUri: "/after-login",
             })),
+            hasPendingLink: jest.fn(async () => true),
+            completePendingLink: jest.fn(async () => ({ linked: true, userId: "u1" })),
         };
         const enrollment: any = { enroll: jest.fn(async () => ({ user: { userId: "u2", nickname: "Native User" }, tokens: { accessToken: "platform-access", refreshToken: "platform-refresh", expiresIn: 60, sessionId: "sid-2" } })) };
-        const sessions: any = { rotateRefreshToken: jest.fn(async () => ({ accessToken: "platform-access", refreshToken: "platform-refresh", expiresIn: 60, sessionId: "sid-3" })) };
+        const sessions: any = {
+            rotateRefreshToken: jest.fn(async () => ({ accessToken: "platform-access", refreshToken: "platform-refresh", expiresIn: 60, sessionId: "sid-3" })),
+            verifyAccessToken: jest.fn(async () => ({ user: { userId: "u1", username: "safe", passwordHash: "hidden" }, realm: "default-client", sid: "sid-1" })),
+            revoke: jest.fn(async () => undefined),
+            revokeRefreshToken: jest.fn(async () => undefined),
+        };
         const controller = new AuthProviderController(runtime, enrollment, sessions, { get: jest.fn(() => undefined) } as any);
-        const response: any = { cookie: jest.fn(), redirect: jest.fn() };
+        const response: any = { cookie: jest.fn(), clearCookie: jest.fn(), setHeader: jest.fn(), redirect: jest.fn() };
         return { controller, runtime, enrollment, sessions, response };
     }
 
@@ -45,11 +53,39 @@ describe("AuthProviderController", () => {
         expect(response.cookie).toHaveBeenCalledTimes(2);
     });
 
+    it("keeps a pending link in a short httpOnly Cookie without issuing a platform session", async () => {
+        const { controller, runtime, response } = setup();
+        const id = "123e4567-e89b-42d3-a456-426614174000";
+        runtime.complete.mockRejectedValueOnce(linkRequired(id));
+        await expect(controller.complete(id, {}, { ip: "127.0.0.1" } as any, response)).rejects.toMatchObject({
+            response: { code: "link_required", linkId: id },
+        });
+        expect(response.cookie).toHaveBeenCalledWith("authPendingLink", id, expect.objectContaining({ httpOnly: true, maxAge: 300000 }));
+        expect(response.cookie).not.toHaveBeenCalledWith("clientAccessToken", expect.anything(), expect.anything());
+        const pending = await controller.pendingLink({ cookies: { authPendingLink: id } } as any, response);
+        expect(pending.data).toEqual({ required: true });
+        const completed = await controller.completePendingLink({ cookies: { authPendingLink: id }, clientUser: {
+            userId: "u1", identityDomainId: "d1", connectionId: "old", authenticatedAt: new Date(),
+        } } as any, response);
+        expect(completed.data).toEqual({ linked: true, userId: "u1" });
+        expect(response.clearCookie).toHaveBeenCalledWith("authPendingLink", expect.anything());
+    });
+
+    it("redirects a pending OIDC callback without placing its link token in the URL", async () => {
+        const { controller, runtime, response } = setup();
+        const id = "123e4567-e89b-42d3-a456-426614174000";
+        runtime.completeByProviderState.mockRejectedValueOnce(linkRequired(id, "https://portal.example/auth/callback"));
+        await controller.callback("state", "code", {} as any, response);
+        expect(response.cookie).toHaveBeenCalledWith("authPendingLink", id, expect.objectContaining({ httpOnly: true }));
+        expect(response.redirect).toHaveBeenCalledWith("https://portal.example/auth/callback?auth_link=required");
+        expect(response.redirect.mock.calls[0][0]).not.toContain(id);
+    });
+
     it("publishes only safe Realm methods and enrolls native users through the platform session writer", async () => {
         const { controller, runtime, enrollment, response } = setup();
-        const methods = await controller.methods("default-client");
-        expect(methods.data).toEqual([expect.objectContaining({ connectionKey: "username-password" })]);
-        expect(runtime.methods).toHaveBeenCalledWith("default-client");
+        const config = await controller.publicConfig("default-client");
+        expect(config.data).toMatchObject({ methods: [expect.objectContaining({ connectionKey: "username-password" })] });
+        expect(runtime.publicConfig).toHaveBeenCalledWith("default-client");
         const result = await controller.registerNativePassword("default-client", "username-password", { username: "native-user", password: "secure-password" }, response);
         expect(enrollment.enroll).toHaveBeenCalledWith("default-client", "username-password", { username: "native-user", password: "secure-password" });
         expect(result.data).toEqual({ user: { userId: "u2", nickname: "Native User" } });
@@ -64,5 +100,29 @@ describe("AuthProviderController", () => {
         expect(result.data).toBeNull();
         expect(JSON.stringify(result)).not.toContain("platform-access");
         expect(response.cookie).toHaveBeenCalledTimes(2);
+    });
+
+    it("returns verified user, explicit anonymous state and a distinct outage error without sharing cache", async () => {
+        const { controller, sessions, response } = setup();
+        const anonymous = await controller.session({ cookies: {} } as any, response);
+        expect(anonymous.data).toEqual({ authenticated: false, user: null, realmKey: null });
+        const signedIn = await controller.session({ cookies: { clientAccessToken: "signed" } } as any, response);
+        expect(signedIn.data).toEqual({ authenticated: true, user: { userId: "u1", username: "safe" }, realmKey: "default-client" });
+        expect(JSON.stringify(signedIn)).not.toContain("hidden");
+        sessions.verifyAccessToken.mockResolvedValueOnce(null);
+        expect((await controller.session({ cookies: { clientAccessToken: "revoked" } } as any, response)).data).toMatchObject({ authenticated: false });
+        sessions.verifyAccessToken.mockRejectedValueOnce(new Error("state store unavailable"));
+        await expect(controller.session({ cookies: { clientAccessToken: "signed" } } as any, response)).rejects.toThrow("temporarily unavailable");
+        expect(response.setHeader).toHaveBeenCalledWith("Cache-Control", "private, no-store, max-age=0");
+    });
+
+    it("revokes a platform session and clears both cookies even if revocation fails", async () => {
+        const { controller, sessions, response } = setup();
+        await controller.logout({ cookies: { clientAccessToken: "signed", clientRefreshToken: "refresh" } } as any, response);
+        expect(sessions.revoke).toHaveBeenCalledWith("sid-1");
+        expect(response.clearCookie).toHaveBeenCalledTimes(2);
+        sessions.revoke.mockRejectedValueOnce(new Error("store unavailable"));
+        await expect(controller.logout({ cookies: { clientAccessToken: "signed" } } as any, response)).rejects.toThrow("temporarily unavailable");
+        expect(response.clearCookie).toHaveBeenCalledTimes(4);
     });
 });

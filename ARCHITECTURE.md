@@ -1,6 +1,6 @@
 # Optimus CMS 架构
 
-> 最后更新：2026-09-25。本文是当前已实现架构的文字权威入口；可视化拓扑见
+> 最后更新：2026-09-28。本文是当前已实现架构的文字权威入口；可视化拓扑见
 > [`docs/ARCHITECTURE.html`](docs/ARCHITECTURE.html)。具体实施进度以 `openspec list` 为准。
 
 竞品与外部架构参考记录见 `docs/COMPETITOR_REFERENCE_RESEARCH.md`。外部产品只作为分层
@@ -44,6 +44,21 @@
 ```
 
 ## 2. 每一层做什么、依赖什么
+
+开发调用入口 [`@optimus/cli`](packages/optimus-cli/README.md) 位于 `packages/optimus-cli`，以
+一个 Node ESM 包提供通用 Gateway API 命令和 Auth 便捷模块。开发 Agent → CLI → 当前 dev
+Gateway → 平台／业务服务；CLI 不导入业务 Entity，不绕过 Guard，也不直接访问业务端口。
+同一 target/origin 下各 actor 的短期 Cookie／Bearer 会话独立保存在本机私有文件，报告输出
+实际 HTTP、业务 code、requestId 和脱敏 data。调用的选择与业务结果判定由 Agent 完成，
+CLI 不创建环境、不编排固定验收场景、不接入 CI。设计边界见
+[`docs/OPTIMUS_CLI_DESIGN.md`](docs/OPTIMUS_CLI_DESIGN.md)。
+
+CLI 的 JSON 请求模板在进程内解析环境变量引用，凭据不写进模板；Google 的 Plan/Apply
+通过现有控制面 API 完成。真实 OAuth 授权在浏览器完成后，`session import-browser`
+从本机普通 Chrome 的当前 Gateway 读取平台 Cookie，再请求平台 session 核实后保存到 actor。
+浏览器 Cookie 不是 CLI 的身份裁决依据；失败的导入不覆盖既有 actor，CLI 不接收 Google
+站点的 Cookie。配置到可用的操作链见
+[`packages/optimus-cli/GOOGLE_SETUP.md`](packages/optimus-cli/GOOGLE_SETUP.md)。
 
 ### L0：接入与渲染层
 
@@ -113,11 +128,23 @@ L1 可以知道“哪个 scope 指向哪个服务”，但不知道 `/list` 是�
 
 `optimus-api` 内的 C 端 Auth 控制面维护 `default-client` Realm、Connection、外部身份
 目录和可撤销平台 session。浏览器与 L2 服务只消费平台 Cookie/session，绝不消费或存储
-Auth0/Supabase token。Auth0 走平台发起的 Authorization Code + PKCE 重定向；Supabase
-可由宿主 SDK 先登录后将短期 JWT 交换为平台 session；`username-password` 是可选内置
-Connection。完整数据流、信任边界和当前收敛对象见
+上游 Provider token。首批直接第三方为 Google，走平台发起的 Authorization Code + PKCE
+和固定回调；`username-password` 是可选内置 Connection。Realm `public-config` 是唯一公开
+登录方式来源。浏览器通过独立 `@optimus/auth-sdk` 和 React `@optimus/auth-ui` 消费，
+Portal 的请求级 SSR 以当前 Cookie 核实用户，在 Proxy 可写响应边界刷新 Cookie；
+`@optimus/client-sdk` 只保留业务能力。历史 Auth0/Supabase 数据未按 email 自动合并，
+也不驱动新的 Google UI。真实 Google 凭据端到端验收仍待执行。完整数据流、信任边界见
 [`docs/AUTH_ARCHITECTURE.html`](docs/AUTH_ARCHITECTURE.html)；详细配置、生命周期和扩展边界见
-[`docs/AUTH_ARCHITECTURE.md`](docs/AUTH_ARCHITECTURE.md)。
+[`docs/AUTH_ARCHITECTURE.md`](docs/AUTH_ARCHITECTURE.md)。下一阶段多供应商与多登录方式目标见
+[`docs/AUTH_MULTI_PROVIDER_DESIGN.md`](docs/AUTH_MULTI_PROVIDER_DESIGN.md)及
+[目标架构图](.birdview/auth-multi-provider-target.html)；邮箱／手机号在身份域内的唯一归属
+关系见[账号标识技术设计](docs/AUTH_ACCOUNT_IDENTIFIER_MODEL.md)。目标账号归属判定统一称为
+[RCAM（Realm–Connection–Account 模型）](docs/AUTH_RCAM_MODEL.md)。
+
+目标模型只约束登录标识的当前归属：同一 Identity Domain 内，一个已验证邮箱至多属于
+一个 `ClientUser.userId`；一个用户可以绑定多个不同的已验证邮箱。平台不以自然人为
+唯一键，也不根据“可能是同一个人”合并不同邮箱的账号。未验证邮箱只是资料或待验证
+声明，不占用正式登录标识；跨 Provider 归属仍须经过身份目录的证明和策略判断。
 
 外部身份以 `identityDomainId + connectionId + issuer + subject` 唯一映射内部 `ClientUser`；
 不按 email 自动合并。外部 email/nickname 只保存在身份 profile snapshot，当前不自动回填

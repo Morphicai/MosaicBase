@@ -5,12 +5,18 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 import { AuthCredentialController } from "./auth-credential.controller";
 import { AuthCredentialService } from "./auth-credential.service";
 import { AuthStateStoreService } from "./auth-state-store.service";
+import { AccountIdentifierClaimController } from "./account-identifier-claim.controller";
+import { AccountIdentifierClaimService } from "./account-identifier-claim.service";
+import { CONTACT_VERIFICATION_SENDER } from "./contact-verification.sender";
+import { SmtpContactVerificationSender } from "./smtp-contact-verification.sender";
 import { AuthCredentialEntity } from "./entities/auth-credential.entity";
+import { AuthAccountIdentifierEntity } from "./entities/auth-account-identifier.entity";
+import { AuthCanonicalIdentityEntity } from "./entities/auth-canonical-identity.entity";
+import { AuthIdentifierAuditEntity } from "./entities/auth-identifier-audit.entity";
 import { AuthConnectionEntity } from "./entities/auth-connection.entity";
 import { AuthExternalIdentityEntity } from "./entities/auth-external-identity.entity";
 import { AuthIdentityDomainEntity } from "./entities/auth-identity-domain.entity";
 import { AuthLocalCredentialEntity } from "./entities/auth-local-credential.entity";
-import { AuthLocalIdentifierEntity } from "./entities/auth-local-identifier.entity";
 import { AuthRealmEntity } from "./entities/auth-realm.entity";
 import { AuthRealmConnectionEntity } from "./entities/auth-realm-connection.entity";
 import { AuthSessionEntity } from "./entities/auth-session.entity";
@@ -31,7 +37,7 @@ import { SupabaseJwksProvider } from "./providers/supabase.provider";
 import { WeChatMiniProvider, WeChatWebProvider } from "./providers/wechat.provider";
 import { AuthProviderController } from "./auth-provider.controller";
 import { RemoteProviderDriver } from "./providers/remote-provider";
-import { FakeSmsSender, SMS_SENDER } from "./providers/sms-sender";
+import { SMS_SENDER, UnconfiguredSmsSender } from "./providers/sms-sender";
 import { AuthModule } from "../auth/auth.module";
 import { ServiceRegistryEntity } from "../service-ops/service-registry.entity";
 import { ProviderOnboardingRegistry } from "./onboarding/provider-onboarding.registry";
@@ -41,7 +47,6 @@ import { AuthOnboardingPlanEntity } from "./onboarding/auth-onboarding-plan.enti
 import { AuthOnboardingController } from "./onboarding/auth-onboarding.controller";
 import { AuthOnboardingService } from "./onboarding/auth-onboarding.service";
 import { AuthManagedDiscoveryService } from "./onboarding/auth-managed-discovery.service";
-import { DefaultClientKeyCompatibilityService } from "./default-client-key-compatibility.service";
 
 @Module({
     imports: [ConfigModule, forwardRef(() => AuthModule), JwtModule.registerAsync({
@@ -51,12 +56,14 @@ import { DefaultClientKeyCompatibilityService } from "./default-client-key-compa
             secret: config.get("CLIENT_USER_JWT_SECRET", "default-client-jwt-secret"),
         }),
     }), TypeOrmModule.forFeature([
+        AuthAccountIdentifierEntity,
+        AuthCanonicalIdentityEntity,
+        AuthIdentifierAuditEntity,
         AuthCredentialEntity,
         AuthConnectionEntity,
         AuthExternalIdentityEntity,
         AuthIdentityDomainEntity,
         AuthLocalCredentialEntity,
-        AuthLocalIdentifierEntity,
         AuthRealmEntity,
         AuthRealmConnectionEntity,
         AuthSessionEntity,
@@ -67,10 +74,12 @@ import { DefaultClientKeyCompatibilityService } from "./default-client-key-compa
         AuthOnboardingRunEntity,
         AuthOnboardingPlanEntity,
     ])],
-    controllers: [AuthCredentialController, AuthControlPlaneController, AuthProviderController, AuthOnboardingController],
+    controllers: [AuthCredentialController, AuthControlPlaneController, AuthProviderController, AuthOnboardingController, AccountIdentifierClaimController],
     providers: [
         AuthCredentialService,
         AuthStateStoreService,
+        AccountIdentifierClaimService,
+        { provide: CONTACT_VERIFICATION_SENDER, useClass: SmtpContactVerificationSender },
         ClientIdentityDirectoryService,
         ClientSessionService,
         AuthControlPlaneService,
@@ -83,7 +92,7 @@ import { DefaultClientKeyCompatibilityService } from "./default-client-key-compa
         WeChatWebProvider,
         WeChatMiniProvider,
         RemoteProviderDriver,
-        { provide: SMS_SENDER, useClass: FakeSmsSender },
+        { provide: SMS_SENDER, useClass: UnconfiguredSmsSender },
         {
             provide: AuthProviderRegistry,
             inject: [GenericOidcProvider, LocalPasswordDriver, SupabaseJwksProvider, WeChatWebProvider, WeChatMiniProvider, RemoteProviderDriver],
@@ -97,8 +106,7 @@ import { DefaultClientKeyCompatibilityService } from "./default-client-key-compa
         ProviderOnboardingRegistry,
         AuthOnboardingService,
         AuthManagedDiscoveryService,
-        DefaultClientKeyCompatibilityService,
     ],
-    exports: [AuthCredentialService, AuthStateStoreService, ClientIdentityDirectoryService, ClientSessionService, LocalPasswordEnrollmentService, AuthProviderRegistry, AuthProviderRuntimeService, ProviderOnboardingRegistry, AuthOnboardingService, AuthManagedDiscoveryService, SMS_SENDER, JwtModule],
+    exports: [AuthCredentialService, AuthStateStoreService, AccountIdentifierClaimService, ClientIdentityDirectoryService, ClientSessionService, LocalPasswordEnrollmentService, AuthProviderRegistry, AuthProviderRuntimeService, ProviderOnboardingRegistry, AuthOnboardingService, AuthManagedDiscoveryService, SMS_SENDER, JwtModule],
 })
 export class ClientAuthModule {}

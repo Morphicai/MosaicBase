@@ -80,6 +80,7 @@ describe("Provider Runtime fixture E2E", () => {
         const oidcState = String((stateRows.get(oidcBegin.transactionId).context as any).state);
         const oidcResult = await service.completeByProviderState(oidcState, { code: "fixture-code" });
         expect(oidcResult.tokens.accessToken).toBe("platform-oidc-1");
+        await expect(service.completeByProviderState(oidcState, { code: "fixture-code" })).rejects.toThrow("already consumed");
 
         const supabaseBegin = await service.begin("fixture", "supabase");
         const token = signJwt(privateKey, { iss: `http://127.0.0.1:${port}/supabase`, aud: "authenticated", sub: "supabase-user", exp: Math.floor(Date.now() / 1000) + 300 });

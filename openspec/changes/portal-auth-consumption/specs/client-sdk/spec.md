@@ -4,18 +4,14 @@
 
 ### Requirement: SDK 抽包
 
-C 端 SDK（http/session/storage/business/auth）SHALL 以 @optimus/client-sdk workspace 包形式存在，
-optimus-next 通过 re-export 薄壳消费。SDK SHALL 通过显式 createOptimusClient(options) 构造实例，
-接收 API 入口和 app/Realm 标识，且 SHALL NOT 在 import 时读取 window、创建全局单例或强制跳转路由。
-
-核心 SDK SHALL 不依赖 React、Next 或任一 Provider SDK。可选 bridge SHALL 接收调用方已经创建的
-Provider client；SDK 不得持久化平台 token、外部 token、AppSecret、微信 session_key 或密码。
-SDK SHALL 提供 Realm method discovery、credential transaction、native registration 和 Auth session
-refresh 的显式 API；宿主应用决定页面、交互和跳转。
+C 端业务 SDK SHALL 继续以 `@optimus/client-sdk` workspace 包提供 http、storage 与业务能力。
+认证能力 SHALL 归属独立的 `@optimus/auth-sdk`。仓库内调用方 SHALL 直接迁入新包，
+`@optimus/client-sdk` SHALL 删除旧 Auth 调用面；`@optimus/auth-sdk` SHALL NOT 依赖
+`@optimus/client-sdk`、React、Next、React Native 或任何 Provider SDK。
 
 #### Scenario: 抽包无损回归
-- **WHEN** optimus-next 切换为消费 @optimus/client-sdk 后执行构建与登录、刷新、首页流程
-- **THEN** 全部行为与切换前一致，构建通过
+- **WHEN** optimus-next 的业务 SDK 调用保持原样，Auth 调用方直接迁至新包
+- **THEN** 非认证业务能力正常，Auth 调用按平台现行 API 工作，构建和相关回归通过
 
 #### Scenario: 无框架耦合
 - **WHEN** 检查 client-sdk 包的依赖与 import
@@ -26,9 +22,9 @@ refresh 的显式 API；宿主应用决定页面、交互和跳转。
 - **THEN** 请求配置、认证状态和路由副作用互不共享
 
 #### Scenario: 未认证状态
-- **WHEN** SDK 发现平台 session 无效
-- **THEN** SDK 返回状态或事件，由调用应用决定登录页面与跳转方式
+- **WHEN** Auth SDK 发现平台 session 无效
+- **THEN** Auth SDK 返回状态或事件，由调用应用决定登录页面与跳转方式
 
-#### Scenario: 公开认证方式发现
-- **WHEN** 宿主调用 SDK 的 Realm method discovery
-- **THEN** SDK 返回 Auth API 提供的安全 descriptor，不返回 Provider secret 或 token
+#### Scenario: 依赖方向
+- **WHEN** 检查两个 SDK 包的 workspace 依赖与源码 import
+- **THEN** 两包之间没有兼容委托依赖，auth-sdk 不依赖 client-sdk 的业务模块

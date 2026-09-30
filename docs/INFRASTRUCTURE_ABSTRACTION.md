@@ -274,6 +274,14 @@ WebSocket：
    `PRAGMA table_info` 确认全部主键列都是 `INTEGER PRIMARY KEY
    AUTOINCREMENT`。
 
+   **2026-09-27 迁移机制更新：**上述 `synchronize` 记述是历史实现。四服务现在为
+   SQLite、MySQL 使用相同的显式 TypeORM `migration:run`；SQLite 在服务配置含
+   migrations 时默认关闭同步，历史 baseline 与 Auth 增量迁移已冻结为
+   `QueryRunner` 表定义。无迁移配置的独立内存测试夹具仍可显式同步建表。
+   四服务空库在 SQLite/MySQL 已验证；PostgreSQL 的迁移类可在不加载 Entity
+   的空库执行，但主服务 CLI 仍受既有 `OperationLogEntity.createDate` 的
+   `datetime` 类型阻断，不能把它描述成已可启动的 PostgreSQL 服务。
+
 3. **Provider 的"开发者自定义实现"要开到哪一层？**
    - 仅平台内部可切换（配置选内置实现）
    - 还是要让外部/三方开发者也能注册自己的实现——这会牵涉信任模型

@@ -1,5 +1,6 @@
 import { Column, CreateDateColumn, Entity, Index, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 import { AuthRealmEntity } from "./auth-realm.entity";
+import { AuthDomainLinkPolicy } from "../auth-domain-link-policy";
 
 const AUTH_PRIMARY_TYPE = process.env.DATABASE_PROVIDER === "sqlite" || (!process.env.DATABASE_PROVIDER && !process.env.DATABASE_HOST) ? "integer" : "bigint";
 
@@ -23,6 +24,9 @@ export class AuthIdentityDomainEntity {
     // 只是为未来开发者组织控制面保留的、不含业务语义的归属键；当前固定为 system。
     @Column({ type: "varchar", length: 100, default: "system", name: "owner_scope" })
     ownerScope: string;
+
+    @Column({ type: "simple-json", nullable: true, name: "link_policy" })
+    linkPolicy: AuthDomainLinkPolicy | null;
 
     @Column({ type: "boolean", default: true })
     @Index()

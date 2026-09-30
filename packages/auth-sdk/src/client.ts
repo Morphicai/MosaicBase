@@ -1,0 +1,326 @@
+import {
+  AuthClientOptions, AuthError, AuthEvent, AuthHttpRequest, AuthHttpTransport, AuthMethod, AuthPublicConfig,
+  AuthResult, AuthState, AuthStateListener, AuthUser, PasswordSignInInput, RegistrationInput,
+  AccountIdentifierSummary, ContactIdentifierKind,
+} from "./types";
+
+interface SessionResponse { authenticated: boolean; user: AuthUser | null; realmKey: string | null }
+interface BeginResponse { transactionId: string; kind: "redirect" | "credential-request" | "challenge"; authorizationUrl?: string }
+interface UserResponse { user: AuthUser }
+interface ApiEnvelope<T> { code: number; msg?: string; data: T }
+interface ApiErrorBody { code?: string | number; msg?: string; message?: string }
+
+const success = <T>(data: T): AuthResult<T> => ({ data, error: null });
+const failure = <T>(error: AuthError): AuthResult<T> => ({ data: null, error });
+const invalidResponse = (message: string): AuthError => ({ code: "invalid_response", message, status: null, retryable: false });
+
+/** Framework-neutral state machine. Each instance owns its own user and listeners. */
+export class AuthClient {
+  private state: Readonly<AuthState>;
+  private config: AuthPublicConfig | null;
+  private readonly listeners = new Set<AuthStateListener>();
+  private readonly unsubscribeInvalidation?: () => void;
+  private verification: { revision: number; promise: Promise<AuthResult<{ user: AuthUser | null }>> } | null = null;
+  private refreshFlight: Promise<AuthResult<{ user: AuthUser | null }>> | null = null;
+  private revision = 0;
+
+  constructor(private readonly options: AuthClientOptions) {
+    if (!options.realmKey || !options.transport) throw new Error("realmKey and transport are required");
+    this.state = freezeState(options.initialState?.realmKey === options.realmKey
+      ? options.initialState
+      : { status: "initializing", user: null, realmKey: options.realmKey });
+    this.config = options.initialConfig?.realmKey === options.realmKey ? options.initialConfig : null;
+    this.unsubscribeInvalidation = options.invalidation?.subscribe(() => { void this.getUser(); });
+  }
+
+  getState(): Readonly<AuthState> { return this.state; }
+  getInitialConfig(): AuthPublicConfig | null { return this.config; }
+
+  onAuthStateChange(listener: AuthStateListener): () => void {
+    this.listeners.add(listener);
+    this.callListener(listener, "INITIALIZED");
+    return () => { this.listeners.delete(listener); };
+  }
+
+  dispose(): void {
+    this.unsubscribeInvalidation?.();
+    this.options.invalidation?.close?.();
+    this.listeners.clear();
+  }
+
+  async getConfig(): Promise<AuthResult<AuthPublicConfig>> {
+    const result = await this.options.transport.request<AuthPublicConfig>({
+      method: "GET", path: `/auth/realms/${encodeURIComponent(this.options.realmKey)}/public-config`, noStore: true,
+    });
+    if (result.error) return result;
+    const config = result.data;
+    if (!config || config.realmKey !== this.options.realmKey || !Array.isArray(config.methods)) {
+      return failure(invalidResponse("Auth configuration is invalid"));
+    }
+    this.config = config;
+    return success(config);
+  }
+
+  async beginRedirect(input: { kind: "google"; connectionKey?: string }): Promise<AuthResult<{ authorizationUrl: string; transactionId: string }>> {
+    const method = await this.selectMethod(input.kind, "redirect", input.connectionKey);
+    if (method.error) return failure(method.error);
+    const result = await this.begin(method.data.connectionKey);
+    if (result.error) return result;
+    if (result.data.kind !== "redirect" || !result.data.authorizationUrl) return failure(invalidResponse("Connection did not return a redirect"));
+    return success({ authorizationUrl: result.data.authorizationUrl, transactionId: result.data.transactionId });
+  }
+
+  async signInWithPassword(input: PasswordSignInInput): Promise<AuthResult<{ user: AuthUser }>> {
+    if (!["username", "email", "phone"].includes(input.identifier?.kind) || !input.identifier?.value || !input.password) {
+      return failure(invalidResponse("An identifier and password are required"));
+    }
+    const method = await this.selectMethod("password", "credential-request", input.connectionKey);
+    if (method.error) return failure(method.error);
+    const started = await this.begin(method.data.connectionKey);
+    if (started.error) return started;
+    if (started.data.kind !== "credential-request") return failure(invalidResponse("Connection does not accept a password"));
+    const completed = await this.options.transport.request<UserResponse>({
+      method: "POST", path: `/auth/transactions/${encodeURIComponent(started.data.transactionId)}/complete`,
+      body: { identifierKind: input.identifier.kind, identifier: input.identifier.value, password: input.password },
+      noStore: true,
+    });
+    if (completed.error) return completed;
+    return this.verifyAfterSignIn();
+  }
+
+  async register(input: RegistrationInput): Promise<AuthResult<{ user: AuthUser }>> {
+    if (!input.password || !(input.username || input.email || input.phone)) {
+      return failure(invalidResponse("An identifier and password are required"));
+    }
+    const method = await this.selectMethod("password", "credential-request", input.connectionKey);
+    if (method.error) return failure(method.error);
+    const result = await this.options.transport.request<UserResponse>({
+      method: "POST",
+      path: `/auth/realms/${encodeURIComponent(this.options.realmKey)}/connections/${encodeURIComponent(method.data.connectionKey)}/register`,
+      body: { username: input.username, email: input.email, phone: input.phone, password: input.password, nickname: input.nickname },
+      noStore: true,
+    });
+    if (result.error) return result;
+    return this.verifyAfterSignIn();
+  }
+
+  async getPendingLink(): Promise<AuthResult<{ required: boolean }>> {
+    return this.options.transport.request<{ required: boolean }>({ method: "GET", path: "/auth/links/pending", noStore: true });
+  }
+
+  async completePendingLink(): Promise<AuthResult<{ user: AuthUser }>> {
+    const completed = await this.options.transport.request<{ linked: true; userId: string }>({
+      method: "POST", path: "/auth/links/pending/complete", noStore: true,
+    });
+    if (completed.error) return failure(completed.error);
+    const verified = await this.getUser();
+    if (verified.error) return failure(verified.error);
+    if (!verified.data.user) return failure(invalidResponse("Platform session was not established"));
+    this.options.invalidation?.publish();
+    return success({ user: verified.data.user });
+  }
+
+  async listIdentifiers(): Promise<AuthResult<AccountIdentifierSummary[]>> {
+    return this.options.transport.request<AccountIdentifierSummary[]>({ method: "GET", path: "/auth/identifiers", noStore: true });
+  }
+
+  async beginIdentifierClaim(input: { kind: ContactIdentifierKind; value: string }): Promise<AuthResult<{ claimId: string; expiresInSeconds: number }>> {
+    return this.options.transport.request({ method: "POST", path: "/auth/identifiers/claims", body: input, noStore: true });
+  }
+
+  async confirmIdentifierClaim(input: { claimId: string; code: string; replaceIdentifierId?: string }): Promise<AuthResult<{ kind: ContactIdentifierKind }>> {
+    return this.options.transport.request({ method: "POST", path: `/auth/identifiers/claims/${encodeURIComponent(input.claimId)}/confirm`,
+      body: { code: input.code, ...(input.replaceIdentifierId ? { replaceIdentifierId: input.replaceIdentifierId } : {}) }, noStore: true });
+  }
+
+  async unbindIdentifier(identifierId: string): Promise<AuthResult<{ unbound: true }>> {
+    return this.options.transport.request({ method: "POST", path: `/auth/identifiers/${encodeURIComponent(identifierId)}/unbind`, noStore: true });
+  }
+
+  async openIdentifierDispute(input: { kind: ContactIdentifierKind; value: string }): Promise<AuthResult<{ submitted: true }>> {
+    return this.options.transport.request({ method: "POST", path: "/auth/identifiers/disputes", body: input, noStore: true });
+  }
+
+  async getUser(): Promise<AuthResult<{ user: AuthUser | null }>> {
+    if (this.verification?.revision === this.revision) return this.verification.promise;
+    const running = this.verifySession();
+    const flight = { revision: this.revision, promise: running };
+    this.verification = flight;
+    try { return await running; }
+    finally { if (this.verification === flight) this.verification = null; }
+  }
+
+  async refreshSession(): Promise<AuthResult<{ user: AuthUser | null }>> {
+    if (this.refreshFlight) return this.refreshFlight;
+    const running = this.refreshAndVerify();
+    this.refreshFlight = running;
+    try { return await running; }
+    finally { if (this.refreshFlight === running) this.refreshFlight = null; }
+  }
+
+  async signOut(): Promise<AuthResult<{ success: true }>> {
+    this.revision += 1; // An older verification must not restore this session.
+    const result = await this.options.transport.request<null>({ method: "POST", path: "/auth/session/logout", noStore: true });
+    if (result.error) {
+      this.setUnavailable();
+      return failure(result.error);
+    }
+    this.commit({ status: "anonymous", user: null, realmKey: this.options.realmKey }, "SIGNED_OUT");
+    this.options.invalidation?.publish();
+    return success({ success: true });
+  }
+
+  private async begin(connectionKey: string): Promise<AuthResult<BeginResponse>> {
+    return this.options.transport.request<BeginResponse>({
+      method: "POST", path: `/auth/realms/${encodeURIComponent(this.options.realmKey)}/begin`, body: { connectionKey }, noStore: true,
+    });
+  }
+
+  private async selectMethod(kind: AuthMethod["kind"], interaction: AuthMethod["interaction"], connectionKey?: string): Promise<AuthResult<AuthMethod>> {
+    const config = this.config ? success(this.config) : await this.getConfig();
+    if (config.error) return failure(config.error);
+    const methods = config.data.methods.filter((method) => method.kind === kind && method.interaction === interaction)
+      .sort((a, b) => a.displayOrder - b.displayOrder || a.connectionKey.localeCompare(b.connectionKey));
+    const selected = connectionKey ? methods.find((method) => method.connectionKey === connectionKey) : methods[0];
+    return selected ? success(selected) : failure({
+      code: "method_unavailable", message: connectionKey ? "Requested sign-in method is unavailable" : `No ${kind} sign-in method is available`,
+      status: null, retryable: false,
+    });
+  }
+
+  private async verifyAfterSignIn(): Promise<AuthResult<{ user: AuthUser }>> {
+    this.revision += 1;
+    const prior = this.state.status;
+    const verified = await this.getUser();
+    if (verified.error) return verified;
+    if (!verified.data.user) return failure(invalidResponse("Platform session was not established"));
+    if (prior === "initializing") this.emit("SIGNED_IN");
+    this.options.invalidation?.publish();
+    return success({ user: verified.data.user });
+  }
+
+  private async verifySession(): Promise<AuthResult<{ user: AuthUser | null }>> {
+    const expectedRevision = this.revision;
+    const result = await this.options.transport.request<SessionResponse>({ method: "GET", path: "/auth/session", noStore: true });
+    if (result.error) {
+      if (this.revision === expectedRevision) this.setUnavailable();
+      return failure(result.error);
+    }
+    const session = result.data;
+    if (!session || typeof session.authenticated !== "boolean") {
+      const error = invalidResponse("Auth session response is invalid");
+      if (this.revision === expectedRevision) this.setUnavailable();
+      return failure(error);
+    }
+    const user = session.authenticated && session.realmKey === this.options.realmKey ? session.user : null;
+    if (session.authenticated && session.realmKey === this.options.realmKey && !user) {
+      const error = invalidResponse("Authenticated session has no user");
+      if (this.revision === expectedRevision) this.setUnavailable();
+      return failure(error);
+    }
+    if (this.revision !== expectedRevision) return success({ user: null });
+    if (this.revision === expectedRevision) {
+      const next: AuthState = { status: user ? "authenticated" : "anonymous", user, realmKey: user ? session.realmKey : this.options.realmKey };
+      const event = stateEvent(this.state, next);
+      this.commit(next, event);
+    }
+    return success({ user });
+  }
+
+  private async refreshAndVerify(): Promise<AuthResult<{ user: AuthUser | null }>> {
+    const rotated = await this.options.transport.request<null>({ method: "POST", path: "/auth/session/refresh", noStore: true });
+    if (rotated.error) {
+      if (rotated.error.status === 401) return this.getUser();
+      this.setUnavailable();
+      return failure(rotated.error);
+    }
+    this.revision += 1;
+    const verified = await this.getUser();
+    if (!verified.error && verified.data.user) {
+      this.emit("SESSION_REFRESHED");
+      this.options.invalidation?.publish();
+    }
+    return verified;
+  }
+
+  private setUnavailable(): void {
+    const previous = this.state;
+    this.commit({ status: "unavailable", user: previous.user, realmKey: previous.realmKey }, previous.status === "initializing" ? "INITIALIZED" : "USER_UPDATED");
+  }
+
+  private commit(next: AuthState, event: AuthEvent | null): void {
+    const frozen = freezeState(next);
+    const changed = frozen.status !== this.state.status || JSON.stringify(frozen.user) !== JSON.stringify(this.state.user) || frozen.realmKey !== this.state.realmKey;
+    this.state = frozen;
+    if (event && (changed || event === "SIGNED_OUT")) this.emit(event);
+  }
+
+  private emit(event: AuthEvent): void {
+    for (const listener of [...this.listeners]) this.callListener(listener, event);
+  }
+
+  private callListener(listener: AuthStateListener, event: AuthEvent): void {
+    try { listener(event, this.state); } catch { /* A consumer callback cannot break session verification. */ }
+  }
+}
+
+export function createAuthClient(options: AuthClientOptions): AuthClient { return new AuthClient(options); }
+
+function freezeState(state: AuthState): Readonly<AuthState> {
+  return Object.freeze({ ...state, user: state.user ? Object.freeze({ ...state.user }) : null });
+}
+
+function stateEvent(previous: Readonly<AuthState>, next: AuthState): AuthEvent | null {
+  if (previous.status === "initializing") return "INITIALIZED";
+  if (previous.status !== "authenticated" && next.status === "authenticated") return "SIGNED_IN";
+  if (previous.status === "authenticated" && next.status === "anonymous") return "SIGNED_OUT";
+  if (previous.status !== next.status || JSON.stringify(previous.user) !== JSON.stringify(next.user)) return "USER_UPDATED";
+  return null;
+}
+
+export interface FetchTransportOptions {
+  apiBaseUrl: string;
+  fetch?: typeof fetch;
+  headers?: Record<string, string>;
+  credentials?: RequestCredentials;
+  timeoutMs?: number;
+}
+
+export function createFetchTransport(options: FetchTransportOptions): AuthHttpTransport {
+  const baseUrl = options.apiBaseUrl.replace(/\/$/, "");
+  const headers = { ...(options.headers || {}) };
+  return {
+    async request<T>(request: AuthHttpRequest): Promise<AuthResult<T>> {
+      let response: Response;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 5000);
+      try {
+        const fetcher = options.fetch ?? globalThis.fetch;
+        response = await fetcher(`${baseUrl}${request.path}`, {
+          method: request.method,
+          headers: { ...headers, ...(request.body ? { "Content-Type": "application/json" } : {}) },
+          body: request.body ? JSON.stringify(request.body) : undefined,
+          credentials: options.credentials,
+          cache: request.noStore ? "no-store" : undefined,
+          signal: controller.signal,
+        });
+      } catch {
+        return failure({ code: "network_error", message: "Auth service is unavailable", status: null, retryable: true });
+      } finally {
+        clearTimeout(timer);
+      }
+      const envelope = await response.json().catch(() => null) as ApiEnvelope<T> & ApiErrorBody | null;
+      if (!response.ok || !envelope || envelope.code !== 200) {
+        const status = !response.ok ? response.status : typeof envelope?.code === "number" ? envelope.code : response.status;
+        const providerCode = typeof envelope?.code === "string" ? envelope.code : null;
+        return failure({
+          code: providerCode || (status >= 500 ? "service_error" : status === 401 ? "unauthorized" : "request_failed"),
+          message: typeof envelope?.message === "string" ? envelope.message : typeof envelope?.msg === "string" ? envelope.msg : "Auth request failed",
+          status,
+          retryable: status >= 500 || status === 429,
+        });
+      }
+      return success(envelope.data);
+    },
+  };
+}

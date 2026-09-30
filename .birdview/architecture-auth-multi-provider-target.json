@@ -1,0 +1,1253 @@
+{
+  "schemaVersion": 1,
+  "language": "zh",
+  "mapId": "optimus-auth-multi-provider-target",
+  "revision": 13,
+  "project": {
+    "id": "morphixai-cms",
+    "name": "Optimus CMS · 多供应商 Auth 目标设计（部分实施，社交回调待验收）"
+  },
+  "constraintDiscovery": {
+    "checkedAt": "2026-09-28T04:08:02Z",
+    "checkedPaths": [
+      "AGENTS.md",
+      "CLAUDE.md",
+      "ARCHITECTURE.md",
+      "docs/AUTH_ARCHITECTURE.md",
+      "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+      "packages/optimus-api/src/system/client-auth/auth-control-plane.service.ts",
+      "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
+      "packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts",
+      "packages/optimus-api/src/system/client-auth/client-session.service.ts",
+      "packages/optimus-api/src/system/client-auth/entities/auth-connection.entity.ts",
+      "packages/optimus-api/src/system/client-auth/entities/auth-realm-connection.entity.ts",
+      "packages/auth-sdk/src/client.ts",
+      "packages/auth-ui/src/AuthPanel.tsx",
+      "packages/optimus-ui/src/pages/auth-console/index.jsx",
+      "packages/optimus-next/src/app/layout.tsx",
+      "packages/auth-provider-contract/src/index.ts",
+      "packages/auth-provider-contract/src/onboarding.ts",
+      "packages/optimus-api/src/system/client-auth/providers/auth-provider-registry.service.ts",
+      "docs/AUTH_ACCOUNT_IDENTIFIER_MODEL.md",
+      "openspec/changes/auth-account-identifier-ownership/specs/account-identifier-ownership/spec.md",
+      "openspec/changes/auth-account-identifier-ownership/specs/client-session-management/spec.md"
+    ],
+    "uninspectedPaths": [
+      "packages/optimus-api/src/migrations",
+      "packages/optimus-api/test",
+      "packages/order-service",
+      "packages/partner-service",
+      "packages/marketing-service",
+      "packages/zone-activity"
+    ]
+  },
+  "modules": [
+    {
+      "id": "auth-console",
+      "role": "frontend",
+      "name": "Auth Console",
+      "kind": "local",
+      "responsibility": "管理员配置 Realm、Connection、Provider onboarding、凭据引用和生命周期；展示脱敏状态，不把运行时 Secret 返回给浏览器。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/optimus-ui/src/pages/auth-console"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-ui/src/pages/auth-console/index.jsx",
+          "symbol": "AuthConsole",
+          "note": "控制台加载 summary/readiness/onboarding，并提供 Provider 接入、归档和恢复操作。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 0,
+        "column": 0
+      }
+    },
+    {
+      "id": "auth-control-plane",
+      "role": "backend",
+      "name": "Auth Control Plane",
+      "kind": "local",
+      "responsibility": "维护 Realm、Connection、绑定、状态、归档恢复、凭据引用和 onboarding plan；写操作受管理权限和确认流程约束。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/client-auth/auth-control-plane.controller.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/client-auth/auth-control-plane.service.ts"
+        },
+        {
+          "kind": "directory",
+          "path": "packages/optimus-api/src/system/client-auth/onboarding"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/auth-control-plane.controller.ts",
+          "symbol": "AuthControlPlaneController",
+          "line": 12,
+          "note": "控制面接口要求超管并记录操作。"
+        },
+        {
+          "path": "openspec/changes/guided-auth-provider-onboarding/tasks.md",
+          "line": 3,
+          "note": "Provider Catalog 与 onboarding 任务记录。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 1,
+        "column": 0
+      }
+    },
+    {
+      "id": "auth-public-api",
+      "role": "backend",
+      "name": "C 端 Auth Public API",
+      "kind": "local",
+      "responsibility": "Realm public-config、Google/密码 begin/complete、固定 callback、密码注册、session 查询/刷新/退出的唯一公开 Auth API。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/client-auth/auth-provider.controller.ts"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/auth-provider.controller.ts",
+          "symbol": "AuthProviderController",
+          "note": "公开 Auth API 与平台 Cookie 读写。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 1,
+        "column": 2
+      }
+    },
+    {
+      "id": "auth-sdk",
+      "role": "generic",
+      "roleAssessment": {
+        "basis": "out-of-taxonomy",
+        "note": "同一包的核心协议可运行于浏览器和服务端请求，单一前端/后端角色均不能完整表示。"
+      },
+      "name": "独立 Auth SDK",
+      "kind": "local",
+      "responsibility": "独立无框架认证包；提供注入传输的核心客户端、Cookie 浏览器入口、请求级只读服务端入口与跨标签失效订阅。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/auth-sdk"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/auth-sdk/src/client.ts",
+          "symbol": "AuthClient",
+          "note": "核心 API、状态机与 {data,error} 结果。"
+        },
+        {
+          "path": "packages/auth-sdk/src/browser.ts",
+          "symbol": "createBrowserAuthClient",
+          "note": "浏览器 Cookie 与失效信号。"
+        },
+        {
+          "path": "packages/auth-sdk/src/server.ts",
+          "symbol": "createServerAuthClient",
+          "note": "每请求 Cookie 与 no-store 查询。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 1,
+        "column": 3
+      }
+    },
+    {
+      "id": "auth-ui",
+      "role": "frontend",
+      "name": "共享 Auth UI",
+      "kind": "local",
+      "responsibility": "共享 React AuthProvider、AuthPanel 与 useAuth；按公开 Realm 配置和密码 Policy 展示 Google/密码，接受 SSR 初始快照。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/auth-ui/src"
+        },
+        {
+          "kind": "file",
+          "path": "packages/auth-ui/package.json"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/auth-ui/src/AuthProvider.tsx",
+          "symbol": "AuthProvider",
+          "note": "接收初始状态与配置、订阅 SDK 变化。"
+        },
+        {
+          "path": "packages/auth-ui/src/AuthPanel.tsx",
+          "symbol": "AuthPanel",
+          "note": "Google/密码 UI、错误与空方式状态。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 0,
+        "column": 3
+      }
+    },
+    {
+      "id": "portal-auth",
+      "role": "frontend",
+      "name": "Portal Auth 消费端",
+      "kind": "local",
+      "responsibility": "Portal 以独立 Auth UI/SDK 和 Realm 公开配置展示 Google/密码；登录、回调、Header、Profile 均消费平台 Cookie 会话，不使用 Auth0/Supabase 环境开关。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/optimus-next/src/app/auth"
+        },
+        {
+          "kind": "file",
+          "path": "packages/optimus-next/src/components/layout/AuthDialog.tsx"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-next/src/app/auth/page.tsx",
+          "note": "Portal 登录页使用 AuthPanel。"
+        },
+        {
+          "path": "packages/optimus-next/src/app/auth/callback/page.tsx",
+          "note": "Google 回跳后用 Auth SDK 核实平台 session。"
+        },
+        {
+          "path": "packages/optimus-next/src/components/layout/Header.tsx",
+          "note": "Header 读取共享 Auth UI Context。"
+        },
+        {
+          "path": "packages/optimus-next/src/components/layout/AuthDialog.tsx",
+          "symbol": "AuthDialog",
+          "note": "Header 弹窗复用共享 AuthPanel，负责站内回跳与关闭。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 0,
+        "column": 4
+      }
+    },
+    {
+      "id": "portal-ssr",
+      "role": "backend",
+      "name": "Portal SSR 与代理",
+      "kind": "local",
+      "responsibility": "Next 根布局按需查询请求级用户和公开配置；Profile Server Component 独立核实 session；Proxy 在可写响应边界刷新过期 Cookie，API 代理透传 Set-Cookie。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "packages/optimus-next/src/app/layout.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "packages/optimus-next/src/proxy.ts"
+        },
+        {
+          "kind": "directory",
+          "path": "packages/optimus-next/src/app/api"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-next/src/app/layout.tsx",
+          "symbol": "RootLayout",
+          "note": "SSR 初始状态与 Auth UI hydration 共享。"
+        },
+        {
+          "path": "packages/optimus-next/src/app/profile/page.tsx",
+          "symbol": "ProfilePage",
+          "note": "受保护页面按请求核实用户。"
+        },
+        {
+          "path": "packages/optimus-next/src/proxy.ts",
+          "symbol": "refreshExpiredPlatformCookie",
+          "note": "可写响应边界刷新过期 Cookie。"
+        },
+        {
+          "path": "packages/optimus-next/src/app/api/[...path]/route.ts",
+          "symbol": "handleRequest",
+          "note": "转发平台 Set-Cookie。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 1,
+        "column": 4
+      }
+    },
+    {
+      "id": "provider-runtime",
+      "role": "security",
+      "name": "Provider Runtime",
+      "kind": "local",
+      "responsibility": "选择已部署 Provider Driver，完成 Auth0/OIDC、Supabase JWKS、用户名密码等身份验证，然后调用身份目录和平台 session 服务。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/optimus-api/src/system/client-auth/providers"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
+          "symbol": "AuthProviderRuntimeService",
+          "note": "Provider registry/runtime 入口。"
+        },
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/generic-oidc.provider.ts",
+          "note": "OIDC Driver。"
+        },
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/supabase.provider.ts",
+          "note": "Supabase JWKS Driver。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 2,
+        "column": 2
+      }
+    },
+    {
+      "id": "identity-session",
+      "role": "security",
+      "name": "Identity & Platform Session",
+      "kind": "local",
+      "responsibility": "把已验证外部身份映射为 ClientUser，创建/轮换/撤销平台 session，并以 HttpOnly Cookie 作为进入 C 端业务的唯一凭证。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/client-auth/client-session.service.ts"
+        },
+        {
+          "kind": "directory",
+          "path": "packages/optimus-api/src/system/client-auth/entities"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts",
+          "symbol": "ClientIdentityDirectoryService",
+          "note": "外部身份目录映射。"
+        },
+        {
+          "path": "packages/optimus-api/src/system/client-auth/client-session.service.ts",
+          "symbol": "ClientSessionService",
+          "note": "平台 session 生命周期。"
+        },
+        {
+          "path": "docs/AUTH_ARCHITECTURE.md",
+          "line": 14,
+          "note": "Provider 身份到 External Identity、ClientUser、Platform Session 的主链路。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 4,
+        "column": 3
+      }
+    },
+    {
+      "id": "auth-state-store",
+      "role": "cache",
+      "name": "Auth Transaction & Revocation State",
+      "kind": "local",
+      "responsibility": "通过原子 Cache contract 保存一次性 state、PKCE/nonce 事务和 session 撤销状态；本地 Memory 与生产共享 Redis 的可用性语义不同。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/client-auth/auth-state-store.service.ts"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/auth-state-store.service.ts",
+          "symbol": "AuthStateStoreService",
+          "note": "Auth 短期状态存储抽象。"
+        },
+        {
+          "path": "docs/AUTH_ARCHITECTURE.md",
+          "line": 120,
+          "note": "本地 Memory 与生产共享 Cache 的边界。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 2,
+        "column": 3
+      }
+    },
+    {
+      "id": "client-user-domain",
+      "role": "backend",
+      "name": "ClientUser 业务身份",
+      "kind": "local",
+      "responsibility": "保存稳定 ClientUser 主键及业务资料；认证凭据由 Auth-owned 实体持有，业务用户不直接解析外部 Provider token。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/optimus-api/src/business/client-user"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/business/client-user/entities/client-user.entity.ts",
+          "symbol": "ClientUserEntity",
+          "note": "业务用户实体。"
+        },
+        {
+          "path": "docs/AUTH_ARCHITECTURE.md",
+          "line": 27,
+          "note": "ClientUser 是稳定业务主键，外部身份单独映射。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 4,
+        "column": 4
+      }
+    },
+    {
+      "id": "auth-persistence",
+      "role": "database",
+      "name": "Auth Database",
+      "kind": "external",
+      "responsibility": "MySQL 或 SQLite 持久化 Realm、Connection、External Identity、Credential、Session 和事务审计实体。",
+      "ownership": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_ARCHITECTURE.md",
+          "line": 121,
+          "note": "生产 MySQL、共享 Cache 与密钥要求。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 4,
+        "column": 1
+      }
+    },
+    {
+      "id": "provider-integration",
+      "name": "规划 · 多供应商方法目录",
+      "role": "backend",
+      "kind": "local",
+      "responsibility": "规划：一个 Integration 管理供应商实例；多个 Connection 分别代表 Google、邮箱密码、验证码等独立登录路径；受审核的 Adapter 声明能力。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 55,
+          "note": "目标设计证据；代码模块尚未落地，所有权仅指当前设计或预期扩展位置。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "Integration 到多 Connection 的运行时配置和扩展契约尚未实施。"
+      ],
+      "layout": {
+        "row": 2,
+        "column": 0
+      }
+    },
+    {
+      "id": "readiness-publisher",
+      "name": "规划 · 就绪与 Realm 发布",
+      "role": "security",
+      "kind": "local",
+      "responsibility": "规划：核验配置、上游状态、真实试登录和逐项能力；管理员为自建 Realm 分别发布路径并选择共享或独立 Domain，暂停登录与撤销会话分开处理。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 84,
+          "note": "目标设计证据；代码模块尚未落地，所有权仅指当前设计或预期扩展位置。"
+        },
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 9,
+          "note": "管理员按需求创建 Realm、选择身份域，并分别发布登录方式。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "逐能力就绪、按 Realm 发布编辑和会话处理尚未实施。"
+      ],
+      "layout": {
+        "row": 1,
+        "column": 1
+      }
+    },
+    {
+      "id": "identity-resolution-policy",
+      "name": "规划 · 账号归属与冲突处理",
+      "role": "security",
+      "kind": "local",
+      "responsibility": "规划：共享 Domain 内依次匹配准确外部身份、可信 Google sub、已验证邮箱／手机别名。同邮箱可按可信策略关联；未验证预占不归属，旧账号需独立证明时暂停绑定，冲突不静默合并。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 216,
+          "note": "目标设计证据；代码模块尚未落地，所有权仅指当前设计或预期扩展位置。"
+        },
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 220,
+          "note": "目标 Domain 级邮箱／手机号归属 Policy 和账号别名。"
+        },
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 241,
+          "note": "目标准确外部身份、规范 Google sub 与账号别名的归属顺序。"
+        },
+        {
+          "path": "docs/AUTH_ACCOUNT_IDENTIFIER_MODEL.md",
+          "line": 59,
+          "note": "Domain 级账号标识唯一键不包含 Connection；一个当前别名只归属一个用户。"
+        },
+        {
+          "path": "docs/AUTH_ACCOUNT_IDENTIFIER_MODEL.md",
+          "line": 13,
+          "note": "手机 OTP 单因素无法判断号码换主，唯一索引不能消除接管风险。"
+        },
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 11,
+          "note": "不同 Provider 的同邮箱身份在可信证明和 Domain Policy 满足时归属同一 ClientUser。"
+        },
+        {
+          "path": "docs/AUTH_ACCOUNT_IDENTIFIER_MODEL.md",
+          "line": 117,
+          "note": "同邮箱归属的预占、换主、旧账号独立证明与已绑定身份冲突门禁。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "规范 Google 身份、Domain 级别名索引和可信证明策略尚未实施，真实跨供应商 sub 对照待验收。"
+      ],
+      "layout": {
+        "row": 3,
+        "column": 3
+      }
+    },
+    {
+      "id": "auth0-upstream",
+      "name": "Auth0 Tenant",
+      "role": "security",
+      "kind": "external",
+      "responsibility": "目标上游 Auth0 Tenant：通过受审核的登录路径接入平台，返回经验证的身份；平台自行签发 session。",
+      "ownership": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 200,
+          "note": "目标接入说明；当前项目内尚无该供应商的真实端到端验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "Auth0 Google／邮箱路线的当前 Tenant 配置和真实回调尚未验收。"
+      ],
+      "layout": {
+        "row": 3,
+        "column": 0
+      }
+    },
+    {
+      "id": "supabase-upstream",
+      "name": "Supabase Project",
+      "role": "security",
+      "kind": "external",
+      "responsibility": "目标上游 Supabase Project：通过受审核的登录路径接入平台，返回经验证的身份；平台自行签发 session。",
+      "ownership": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 202,
+          "note": "目标接入说明；当前项目内尚无该供应商的真实端到端验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "Supabase Google／邮箱路线的 PKCE、密码或邮件流程尚未在平台实现。"
+      ],
+      "layout": {
+        "row": 3,
+        "column": 1
+      }
+    },
+    {
+      "id": "google-upstream",
+      "name": "Google OIDC",
+      "role": "security",
+      "kind": "external",
+      "responsibility": "目标上游 Google OIDC：通过受审核的登录路径接入平台，返回经验证的身份；平台自行签发 session。",
+      "ownership": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 196,
+          "note": "目标接入说明；当前项目内尚无该供应商的真实端到端验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "直连 Google 的真实凭据回调，以及三条路线的原始 Google sub 一致性尚未验收。"
+      ],
+      "layout": {
+        "row": 3,
+        "column": 2
+      }
+    },
+    {
+      "id": "provider-contract",
+      "role": "backend",
+      "name": "Provider Adapter Contract",
+      "kind": "local",
+      "responsibility": "现有框架中立 Driver begin/complete 与 Onboarding Adapter 合约；目标扩充方法描述、逐能力就绪及经审核的第三方适配器注册。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/auth-provider-contract"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/auth-provider-contract/src/index.ts",
+          "symbol": "AuthProviderDriver",
+          "note": "现有 Provider Driver 与 VerifiedExternalIdentity 接口。"
+        },
+        {
+          "path": "packages/auth-provider-contract/src/onboarding.ts",
+          "symbol": "OnboardingAdapter",
+          "note": "现有 Provider 配置字段与接入合约。"
+        },
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 210,
+          "note": "目标扩展契约；尚未全部实现。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 2,
+        "column": 1
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "id": "console-control",
+      "from": "auth-console",
+      "to": "auth-control-plane",
+      "label": "管理 Realm / Connection / onboarding",
+      "evidence": [
+        {
+          "path": "packages/optimus-ui/src/pages/auth-console/index.jsx",
+          "symbol": "AuthConsole",
+          "note": "控制台 API 调用。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "public-runtime",
+      "from": "auth-public-api",
+      "to": "provider-runtime",
+      "label": "执行已绑定 Provider 事务",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/auth-provider.controller.ts",
+          "line": 30,
+          "note": "Controller 委托 runtime begin/complete。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "runtime-identity",
+      "from": "provider-runtime",
+      "to": "identity-session",
+      "label": "解析/创建 ClientUser 并签发平台 Session",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
+          "note": "complete 中调用 directory.resolveOrCreate 与 sessions.issueFor。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "runtime-state",
+      "from": "provider-runtime",
+      "to": "auth-state-store",
+      "label": "保存一次性认证事务状态",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/auth-state-store.service.ts",
+          "note": "state/PKCE/nonce 短期状态存储。"
+        }
+      ],
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "public-identity",
+      "from": "auth-public-api",
+      "to": "identity-session",
+      "label": "刷新 Session，并把令牌写入 HttpOnly Cookie",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/auth-provider.controller.ts",
+          "line": 90,
+          "note": "refresh 调用 session service；complete 后写 Cookie。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "identity-user",
+      "from": "identity-session",
+      "to": "client-user-domain",
+      "label": "映射稳定 ClientUser 业务主键",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts",
+          "note": "身份目录服务依赖 ClientUser。"
+        }
+      ],
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "identity-persistence",
+      "from": "identity-session",
+      "to": "auth-persistence",
+      "label": "持久化 Auth identity / session 事实",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/entities",
+          "note": "Auth 实体集合。"
+        }
+      ],
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "auth-ui-sdk-planned",
+      "from": "auth-ui",
+      "to": "auth-sdk",
+      "label": "UI 依赖 Auth SDK 的配置与状态",
+      "evidence": [
+        {
+          "path": "packages/auth-ui/src/AuthProvider.tsx",
+          "note": "共享 Auth UI 直接创建或接收 Auth SDK 实例。"
+        }
+      ],
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "auth-sdk-api-planned",
+      "from": "auth-sdk",
+      "to": "auth-public-api",
+      "label": "动态配置与平台会话请求",
+      "evidence": [
+        {
+          "path": "packages/auth-sdk/src/client.ts",
+          "note": "调用平台 public-config、begin、session 接口。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "portal-auth-ui-planned",
+      "from": "portal-auth",
+      "to": "auth-ui",
+      "label": "Portal 消费共享登录面板",
+      "evidence": [
+        {
+          "path": "packages/optimus-next/src/app/auth/page.tsx",
+          "note": "Portal 渲染共享 AuthPanel。"
+        }
+      ],
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "portal-ssr-sdk-planned",
+      "from": "portal-ssr",
+      "to": "auth-sdk",
+      "label": "每请求读取可信用户快照",
+      "evidence": [
+        {
+          "path": "packages/optimus-next/src/app/profile/page.tsx",
+          "note": "请求级服务端 Auth 客户端。"
+        }
+      ],
+      "kind": "request",
+      "visibility": "detail",
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "control-integration",
+      "from": "auth-control-plane",
+      "to": "provider-integration",
+      "label": "目标：配置供应商实例与独立方法路径",
+      "kind": "control",
+      "visibility": "overview",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 55,
+          "note": "目标设计关系，尚需实现和验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "control-readiness",
+      "from": "auth-control-plane",
+      "to": "readiness-publisher",
+      "label": "目标：核验、发布、暂停与撤销",
+      "kind": "control",
+      "visibility": "overview",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 84,
+          "note": "目标设计关系，尚需实现和验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "readiness-public",
+      "from": "readiness-publisher",
+      "to": "auth-public-api",
+      "label": "目标：只公开发布且就绪的全部方法",
+      "kind": "control",
+      "visibility": "overview",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 126,
+          "note": "目标设计关系，尚需实现和验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "public-readiness",
+      "from": "auth-public-api",
+      "to": "readiness-publisher",
+      "label": "目标：按 Realm 查询有效方法清单",
+      "kind": "request",
+      "visibility": "detail",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 126,
+          "note": "目标设计关系，尚需实现和验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "readiness-auth0",
+      "from": "readiness-publisher",
+      "to": "auth0-upstream",
+      "label": "目标：核实 Auth0 方法与 Application 授权",
+      "kind": "request",
+      "visibility": "detail",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 206,
+          "note": "目标设计关系，尚需实现和验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "readiness-supabase",
+      "from": "readiness-publisher",
+      "to": "supabase-upstream",
+      "label": "目标：核实 Supabase Google／邮箱配置",
+      "kind": "request",
+      "visibility": "detail",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 206,
+          "note": "目标设计关系，尚需实现和验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "runtime-auth0",
+      "from": "provider-runtime",
+      "to": "auth0-upstream",
+      "label": "目标：Auth0 Google／托管邮箱事务",
+      "kind": "request",
+      "visibility": "overview",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 200,
+          "note": "目标设计关系，尚需实现和验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "runtime-supabase",
+      "from": "provider-runtime",
+      "to": "supabase-upstream",
+      "label": "目标：Supabase Google／邮箱事务",
+      "kind": "request",
+      "visibility": "overview",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 202,
+          "note": "目标设计关系，尚需实现和验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "runtime-google",
+      "from": "provider-runtime",
+      "to": "google-upstream",
+      "label": "直连 Google OIDC 授权",
+      "kind": "request",
+      "visibility": "overview",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 196,
+          "note": "目标设计关系，尚需实现和验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "auth0-google",
+      "from": "auth0-upstream",
+      "to": "google-upstream",
+      "label": "目标：Auth0 Social Google 授权",
+      "kind": "request",
+      "visibility": "detail",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 200,
+          "note": "目标设计关系，尚需实现和验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "supabase-google",
+      "from": "supabase-upstream",
+      "to": "google-upstream",
+      "label": "目标：Supabase Social Google 授权",
+      "kind": "request",
+      "visibility": "detail",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 202,
+          "note": "目标设计关系，尚需实现和验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "runtime-resolution",
+      "from": "provider-runtime",
+      "to": "identity-resolution-policy",
+      "label": "目标：交付经验证的上游身份与证明",
+      "kind": "result",
+      "visibility": "overview",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 210,
+          "note": "目标设计关系，尚需实现和验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "resolution-persistence",
+      "from": "identity-resolution-policy",
+      "to": "auth-persistence",
+      "label": "目标：规范 Google 身份和账号别名唯一索引",
+      "kind": "dependency",
+      "visibility": "overview",
+      "evidence": [
+        {
+          "path": "docs/AUTH_ACCOUNT_IDENTIFIER_MODEL.md",
+          "line": 59,
+          "note": "目标 Domain 级账号别名唯一约束；尚未实施。"
+        },
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 114,
+          "note": "目标规范 Google 身份映射；尚未实施。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "resolution-session",
+      "from": "identity-resolution-policy",
+      "to": "identity-session",
+      "label": "目标：归属同一 ClientUser 并签发平台会话",
+      "kind": "request",
+      "visibility": "overview",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 241,
+          "note": "目标设计关系，尚需实现和验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "control-persistence",
+      "from": "auth-control-plane",
+      "to": "auth-persistence",
+      "label": "目标：保存 Integration、Connection、Realm 发布配置",
+      "kind": "dependency",
+      "visibility": "detail",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 110,
+          "note": "目标设计关系，尚需实现和验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "readiness-ui",
+      "from": "readiness-publisher",
+      "to": "auth-ui",
+      "label": "目标：逐条展示所有已发布方法",
+      "kind": "result",
+      "visibility": "detail",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 190,
+          "note": "目标设计关系，尚需实现和验收。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+      ]
+    },
+    {
+      "id": "integration-contract",
+      "from": "provider-integration",
+      "to": "provider-contract",
+      "label": "目标：按 Catalog 构造受审核方法适配器",
+      "kind": "dependency",
+      "visibility": "overview",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 210,
+          "note": "多供应商扩展目标设计。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "目标 Catalog 到 Adapter 契约的自动注册尚未实施。"
+      ]
+    },
+    {
+      "id": "contract-runtime",
+      "from": "provider-contract",
+      "to": "provider-runtime",
+      "label": "现有 Driver 合约；目标支持所有交互路径",
+      "kind": "dependency",
+      "visibility": "overview",
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-registry.service.ts",
+          "symbol": "AuthProviderRegistry",
+          "note": "运行时注册并校验受允许的 Driver。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "contract-readiness",
+      "from": "provider-contract",
+      "to": "readiness-publisher",
+      "label": "目标：适配器声明逐能力就绪检查",
+      "kind": "dependency",
+      "visibility": "detail",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 210,
+          "note": "目标 Adapter manifest 扩展。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "ReadinessChecker 接口尚未实施。"
+      ]
+    },
+    {
+      "id": "control-identity-policy",
+      "from": "auth-control-plane",
+      "to": "identity-resolution-policy",
+      "label": "目标：配置 Domain 归属与证明 Policy",
+      "kind": "control",
+      "visibility": "detail",
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 226,
+          "note": "Domain 策略由管理端配置；多个 Realm 共享 Domain 时保持统一证明底线。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "目标策略配置、版本与审计尚未实施。"
+      ]
+    }
+  ]
+}

@@ -6,143 +6,15 @@ import { ApiEndpoint } from './types';
  */
 export const sampleApiEndpoints: ApiEndpoint[] = [
   {
-    id: 'user-login',
-    method: 'POST',
-    path: '/client-user/login',
-    summary: '用户登录',
-    description: '使用用户名和密码进行登录认证，成功后返回访问令牌。',
-    tags: ['认证', '用户'],
+    id: 'auth-public-config',
+    method: 'GET',
+    path: '/auth/realms/default-client/public-config',
+    summary: '读取当前登录方式',
+    description: '只返回此 Realm 中已启用且就绪的 Google 与密码方式；不包含密钥或上游协议地址。',
+    tags: ['认证'],
     authentication: false,
-    parameters: [
-      {
-        name: 'username',
-        in: 'query',
-        description: '用户名或邮箱地址',
-        required: true,
-        type: 'string',
-        example: 'demo@example.com',
-      },
-      {
-        name: 'password',
-        in: 'query',
-        description: '用户密码',
-        required: true,
-        type: 'string',
-        example: 'password123',
-      },
-    ],
-    requestBody: {
-      description: '登录请求数据',
-      required: true,
-      contentType: 'application/json',
-      schema: {
-        type: 'object',
-        properties: {
-          username: {
-            type: 'string',
-            description: '用户名或邮箱',
-            example: 'demo@example.com',
-          },
-          password: {
-            type: 'string',
-            description: '密码',
-            example: 'password123',
-          },
-        },
-        required: ['username', 'password'],
-        example: {
-          username: 'demo@example.com',
-          password: 'password123',
-        },
-      },
-    },
-    responses: [
-      {
-        statusCode: 200,
-        description: '登录成功',
-        contentType: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            code: {
-              type: 'number',
-              description: '响应状态码',
-              example: 200,
-            },
-            message: {
-              type: 'string',
-              description: '响应消息',
-              example: '登录成功',
-            },
-            data: {
-              type: 'object',
-              properties: {
-                token: {
-                  type: 'string',
-                  description: 'JWT 访问令牌',
-                  example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
-                },
-                user: {
-                  type: 'object',
-                  properties: {
-                    id: {
-                      type: 'number',
-                      description: '用户ID',
-                      example: 1,
-                    },
-                    username: {
-                      type: 'string',
-                      description: '用户名',
-                      example: 'demo',
-                    },
-                    email: {
-                      type: 'string',
-                      description: '邮箱地址',
-                      example: 'demo@example.com',
-                    },
-                  },
-                },
-              },
-            },
-          },
-          example: {
-            code: 200,
-            message: '登录成功',
-            data: {
-              token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
-              user: {
-                id: 1,
-                username: 'demo',
-                email: 'demo@example.com',
-              },
-            },
-          },
-        },
-      },
-      {
-        statusCode: 401,
-        description: '认证失败',
-        contentType: 'application/json',
-        schema: {
-          type: 'object',
-          example: {
-            code: 401,
-            message: '用户名或密码错误',
-            data: null,
-          },
-        },
-      },
-    ],
-    examples: [
-      {
-        name: '成功登录',
-        summary: '使用正确的用户名和密码登录',
-        value: {
-          username: 'demo@example.com',
-          password: 'password123',
-        },
-      },
-    ],
+    responses: [{ statusCode: 200, description: '返回 Realm 名称、配置版本和 methods' }],
+    examples: [{ name: '公开方式', value: { realmKey: 'default-client', methods: [{ connectionKey: 'google-main', kind: 'google', interaction: 'redirect' }] } }],
   },
   {
     id: 'user-profile',
@@ -207,96 +79,21 @@ export const sampleApiEndpoints: ApiEndpoint[] = [
     ],
   },
   {
-    id: 'user-register',
+    id: 'auth-register',
     method: 'POST',
-    path: '/client-user/register',
-    summary: '用户注册',
-    description: '创建新的用户账号。需要提供用户名、邮箱和密码。',
-    tags: ['认证', '用户'],
+    path: '/auth/realms/default-client/connections/username-password/register',
+    summary: '内置密码注册',
+    description: '仅当公开 Policy 允许注册时创建账号，并以 HttpOnly 平台 Cookie 建立会话。',
+    tags: ['认证'],
     authentication: false,
     requestBody: {
-      description: '注册请求数据',
+      description: '用户名或邮箱等允许的标识与密码',
       required: true,
       contentType: 'application/json',
-      schema: {
-        type: 'object',
-        properties: {
-          username: {
-            type: 'string',
-            description: '用户名（3-20个字符）',
-            example: 'newuser',
-          },
-          email: {
-            type: 'string',
-            description: '邮箱地址',
-            example: 'newuser@example.com',
-          },
-          password: {
-            type: 'string',
-            description: '密码（至少6个字符）',
-            example: 'password123',
-          },
-          nickname: {
-            type: 'string',
-            description: '昵称（可选）',
-            example: '新用户',
-          },
-        },
-        required: ['username', 'email', 'password'],
-        example: {
-          username: 'newuser',
-          email: 'newuser@example.com',
-          password: 'password123',
-          nickname: '新用户',
-        },
-      },
+      schema: { type: 'object', properties: { username: { type: 'string' }, email: { type: 'string' }, password: { type: 'string' } }, required: ['password'] },
     },
-    responses: [
-      {
-        statusCode: 201,
-        description: '注册成功',
-        contentType: 'application/json',
-        schema: {
-          type: 'object',
-          example: {
-            code: 201,
-            message: '注册成功',
-            data: {
-              id: 2,
-              username: 'newuser',
-              email: 'newuser@example.com',
-              nickname: '新用户',
-              createdAt: '2024-01-15T12:00:00Z',
-            },
-          },
-        },
-      },
-      {
-        statusCode: 400,
-        description: '请求参数错误',
-        contentType: 'application/json',
-        schema: {
-          type: 'object',
-          example: {
-            code: 400,
-            message: '用户名已存在',
-            data: null,
-          },
-        },
-      },
-    ],
-    examples: [
-      {
-        name: '用户注册',
-        summary: '创建新用户账号',
-        value: {
-          username: 'newuser',
-          email: 'newuser@example.com',
-          password: 'password123',
-          nickname: '新用户',
-        },
-      },
-    ],
+    responses: [{ statusCode: 200, description: '返回安全用户资料，Cookie 保存平台会话' }],
+    examples: [{ name: '邮箱注册', value: { email: 'new@example.com', password: 'a-long-password' } }],
   },
   {
     id: 'partner-list',

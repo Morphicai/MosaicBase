@@ -6,7 +6,7 @@ import { cookies } from 'next/headers';
  * 把 /api/* 原样转发到业务后台，并把后台的 Set-Cookie 转发回浏览器。
  *
  * 认证策略：token 的签发、续期、清除全部由后台的 httpOnly cookie 完成
- * （client-user 的 login/refresh/logout 自己写 cookie，守卫自己从 cookie 读），
+ * （Auth Realm 的登录/刷新/退出接口自己写 Cookie，守卫自己从 Cookie 读），
  * 代理只做两件事——透传请求 cookie、转发响应 Set-Cookie。
  * 早前版本在这里自己解析响应体再造 cookie，结果解析的字段层级和登录接口的
  * 实际返回对不上，cookie 从来没设上过；教训是代理别替后台实现认证语义。
@@ -22,7 +22,6 @@ const GATEWAY_URL = (process.env.OPTIMUS_GATEWAY_URL || process.env.OPTIMUS_API_
 async function handleRequest(request: NextRequest, method: string) {
   try {
     const { pathname, search } = new URL(request.url);
-    const apiPath = pathname.replace('/api', '');
     const cookieStore = await cookies();
 
     // Next 只作为页面服务器，不再根据 target 自己分流；所有 API 交给 optimus-api Gateway。

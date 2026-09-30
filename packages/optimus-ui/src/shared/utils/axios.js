@@ -14,7 +14,6 @@ const axiosInstance = axios.create({
   transformResponse: [
     function (dataStr) {
       try {
-        console.log('🔄 [Axios Transform] 原始响应字符串:', dataStr?.substring(0, 200));
         
         const parsed = JSON.parse(dataStr);
         
@@ -47,7 +46,6 @@ const axiosInstance = axios.create({
           hasData: !!data,
           dataType: typeof data,
           dataKeys: data && typeof data === 'object' ? Object.keys(data) : [],
-          msg,
           hasError: !!error,
         });
         
@@ -71,7 +69,7 @@ const axiosInstance = axios.create({
         // "解析失败"——那会把"后端不通"伪装成前端 bug,排障方向直接带偏。
         // 原文放进 msg,一眼看到真实原因。
         const raw = typeof dataStr === 'string' ? dataStr.trim() : '';
-        console.error('❌ [Axios Transform] 上游返回非 JSON:', raw.substring(0, 200) || error);
+        console.error('❌ [Axios Transform] 上游返回非 JSON:', { responseLength: raw.length });
         return {
           success: false,
           code: -100,
@@ -88,9 +86,9 @@ export async function request(
 ) {
   console.log('🌐 [Axios] HTTP请求:', {
     method: type.toUpperCase(),
-    url,
-    params: type.toLowerCase() === "get" ? data : {},
-    body: type.toLowerCase() !== "get" ? data : {},
+    path: typeof url === 'string' ? url.split('?')[0] : '',
+    paramKeys: type.toLowerCase() === "get" && data && typeof data === 'object' ? Object.keys(data) : [],
+    bodyKeys: type.toLowerCase() !== "get" && data && typeof data === 'object' ? Object.keys(data) : [],
     isRetry,
   });
 
@@ -108,12 +106,11 @@ export async function request(
       },
     });
 
-    console.log('🌐 [Axios] 原始响应:', {
+    console.log('🌐 [Axios] 响应摘要:', {
       status,
-      responseData,
       hasData: !!responseData,
       dataType: typeof responseData,
-      dataKeys: responseData ? Object.keys(responseData) : [],
+      dataKeys: responseData && typeof responseData === 'object' ? Object.keys(responseData) : [],
     });
 
     if (responseData && status) {
@@ -128,7 +125,6 @@ export async function request(
       code: result.code,
       hasData: !!result.data,
       dataType: typeof result.data,
-      msg: result.msg,
     });
 
     if (showTip && result.msg && result.code !== 200) {
@@ -240,7 +236,7 @@ export async function request(
             return failedResponse;
           }
         } catch (err) {
-          console.error('🔒 [Auth] 等待token刷新失败:', err);
+          console.error('🔒 [Auth] 等待token刷新失败');
           return failedResponse;
         }
       }
@@ -258,7 +254,7 @@ export async function request(
             hasShownAuthError = false; // 重置错误提示标志
             return refreshResult;
           } else {
-            console.log('❌ [Auth] Token刷新失败:', refreshResult?.msg);
+            console.log('❌ [Auth] Token刷新失败');
             // 刷新失败，清除所有认证信息
             storage("access-token", "");
             storage("refresh-token", "");
@@ -277,7 +273,7 @@ export async function request(
             return null;
           }
         } catch (refreshError) {
-          console.error('❌ [Auth] Token刷新异常:', refreshError);
+          console.error('❌ [Auth] Token刷新异常');
           storage("access-token", "");
           storage("refresh-token", "");
           storage("user", "");

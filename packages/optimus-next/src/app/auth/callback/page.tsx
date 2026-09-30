@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { optimusNextClient } from '../../../sdk';
+import { useAuth } from '@optimus/auth-ui';
 
 function safeReturnPath(value: string | null): string {
   return value && value.startsWith('/') && !value.startsWith('//') ? value : '/';
@@ -14,13 +14,23 @@ function safeReturnPath(value: string | null): string {
  */
 export default function AuthCallbackPage() {
   const [message, setMessage] = useState('Completing your secure sign-in…');
+  const { client } = useAuth();
 
   useEffect(() => {
+    if (!client) return;
+    if (new URLSearchParams(window.location.search).get('auth_link') === 'required') {
+      window.location.replace('/auth?auth_link=required');
+      return;
+    }
     let active = true;
     const complete = async () => {
-      const user = await optimusNextClient.auth.me();
+      const result = await client.getUser();
       if (!active) return;
-      if (!user) {
+      if (result.error) {
+        setMessage('The authentication service is temporarily unavailable. Refresh this page to try again.');
+        return;
+      }
+      if (!result.data.user) {
         setMessage('Your sign-in session could not be verified. Please try again.');
         return;
       }
@@ -30,7 +40,7 @@ export default function AuthCallbackPage() {
     };
     void complete();
     return () => { active = false; };
-  }, []);
+  }, [client]);
 
   return (
     <main className="min-h-screen bg-[radial-gradient(circle_at_top,rgba(99,102,241,0.12),transparent_42%),#fafafa] px-6 py-24 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
