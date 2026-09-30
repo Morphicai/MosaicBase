@@ -305,6 +305,7 @@ export const SYSTEM_ROUTES = [
   {
     id: 'auth_console',
     name: '身份认证',
+    requires: ['platform:auth:read'],
     superAdmin: true,
     type: MENU_TYPES.MENU,
     path: '/auth-console',

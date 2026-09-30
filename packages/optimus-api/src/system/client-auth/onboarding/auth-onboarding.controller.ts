@@ -1,15 +1,17 @@
+import { PermResource } from "../../../shared/decorators/perm.decorator";
 import { Body, Controller, Get, Param, Post, Req } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { RequireSuperAdmin } from "../../../shared/decorators/super-admin.decorator";
 import { ResultData } from "../../../shared/utils/result";
 import { ApplyManagedOnboardingDto, ApplyOnboardingDto, CreateManualOnboardingDto } from "./dto/auth-onboarding.dto";
-import { ManagedDiscoveryDto } from "./auth-managed-discovery.dto";
+import { ManagedDiscoveryDto, CreateAuthIntegrationDto, ConfigureAuthIntegrationDto, SetAuthIntegrationStatusDto, ImportAuthMethodDto, CreateAuthSourceDto, ConfigureAuthSourceDto } from "./auth-managed-discovery.dto";
 import { AuthOnboardingService } from "./auth-onboarding.service";
 import { AuthManagedDiscoveryService } from "./auth-managed-discovery.service";
 
 @ApiTags("Auth Provider Onboarding")
 @ApiBearerAuth()
 @RequireSuperAdmin()
+@PermResource("platform:auth")
 @Controller("auth/onboarding")
 export class AuthOnboardingController {
     constructor(private readonly onboarding: AuthOnboardingService, private readonly managed: AuthManagedDiscoveryService) {}
@@ -20,10 +22,45 @@ export class AuthOnboardingController {
         return ResultData.ok(this.onboarding.listCatalog());
     }
 
+    @Post("sources")
+    async createSource(@Body() dto: CreateAuthSourceDto,@Req() req:any):Promise<ResultData> {
+        return ResultData.ok(await this.managed.createSource(dto,String(req.user?.id??"")));
+    }
+    @Post("sources/:sourceType/:sourceKey/configuration")
+    async configureSource(@Param("sourceType") type:string,@Param("sourceKey") key:string,@Body() dto:ConfigureAuthSourceDto,@Req() req:any):Promise<ResultData> {
+        return ResultData.ok(await this.managed.configureSource(type,key,dto,String(req.user?.id??"")));
+    }
+    @Get("sources/:sourceType/:sourceKey/checks")
+    async sourceChecks(@Param("sourceType") type:string,@Param("sourceKey") key:string):Promise<ResultData> {
+        return ResultData.ok(await this.managed.checkRecords(type,key));
+    }
+
     @Get("integrations")
     @ApiOperation({ summary: "读取 Provider Integration 健康状态" })
     async integrations(): Promise<ResultData> {
         return ResultData.ok(await this.managed.listIntegrations());
+    }
+
+    @Post("connections/:connectionKey/check")
+    async checkConnection(@Param("connectionKey") key: string): Promise<ResultData> { return ResultData.ok(await this.managed.checkConnection(key)); }
+
+    @Post("integrations")
+    async createIntegration(@Body() dto: CreateAuthIntegrationDto, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.managed.createIntegration(dto, String(req.user?.id ?? "")));
+    }
+    @Post("integrations/:integrationKey/configuration")
+    async configureIntegration(@Param("integrationKey") key: string, @Body() dto: ConfigureAuthIntegrationDto, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.managed.configureIntegration(key, dto, String(req.user?.id ?? "")));
+    }
+    @Post("integrations/:integrationKey/status")
+    async integrationStatus(@Param("integrationKey") key: string, @Body() dto: SetAuthIntegrationStatusDto, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.managed.setIntegrationStatus(key, dto.enabled, dto.sessionAction, String(req.user?.id ?? "")));
+    }
+    @Get("integrations/:integrationKey/methods")
+    async methods(@Param("integrationKey") key: string): Promise<ResultData> { return ResultData.ok(await this.managed.methodDirectory(key)); }
+    @Post("integrations/:integrationKey/methods/:methodKey/import")
+    async importMethod(@Param("integrationKey") key: string, @Param("methodKey") method: string, @Body() dto: ImportAuthMethodDto, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.managed.importMethod(key, method, dto, String(req.user?.id ?? "")));
     }
 
     @Post("manual/plan")

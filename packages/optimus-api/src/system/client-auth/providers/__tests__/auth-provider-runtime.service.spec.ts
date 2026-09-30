@@ -1,3 +1,4 @@
+import { fixtureSources } from "./runtime-source.fixture";
 import { AuthProviderRuntimeService } from "../auth-provider-runtime.service";
 import { AuthProviderRegistry } from "../auth-provider-registry.service";
 import { LocalPasswordDriver } from "../local-password.provider";
@@ -40,7 +41,7 @@ describe("AuthProviderRuntimeService", () => {
         const credentials: any = { resolve: jest.fn(async () => ({})) };
         const directory: any = { resolveOrCreate: jest.fn(async () => ({ userId: "u1", status: "active" })), linkVerifiedIdentity: jest.fn(async () => ({ userId: "u1" })) };
         const sessions: any = { issueFor: jest.fn(async () => ({ accessToken: "platform", refreshToken: "refresh", expiresIn: 60, sessionId: "sid" })) };
-        const service = new AuthProviderRuntimeService(connections, realms, bindings, transactions, registry, stateStore, credentials, directory, sessions);
+        const service = new AuthProviderRuntimeService(connections, realms, bindings, transactions, registry, stateStore, credentials, directory, sessions, fixtureSources(credentials));
         return { service, stateStore, directory, sessions, connection, binding, credentials };
     }
 
@@ -54,6 +55,13 @@ describe("AuthProviderRuntimeService", () => {
         expect(sessions.issueFor).toHaveBeenCalled();
         expect(stateStore.consumeTransaction).toHaveBeenCalledWith(started.transactionId);
         await expect(service.complete(started.transactionId, {})).rejects.toThrow("missing");
+    });
+
+    it("rejects configuration or Domain changes during an in-flight transaction", async () => {
+        const { service, connection, sessions } = setup(); const started = await service.begin("shop");
+        connection.publicConfig = { issuer: "https://changed.example" };
+        await expect(service.complete(started.transactionId, {})).rejects.toThrow("configuration changed");
+        expect(sessions.issueFor).not.toHaveBeenCalled();
     });
 
     it("rejects an unclassified OIDC driver's attempted Google canonical identity", async () => {
@@ -168,7 +176,7 @@ describe("AuthProviderRuntimeService", () => {
             { find: jest.fn(async ({ where }: any) => bindings.filter((row) => row.realmId === where.realmId && row.enabled)) } as any,
             {} as any,
             { has: jest.fn(() => true) } as any,
-            {} as any, {} as any, {} as any, {} as any,
+            {} as any, {} as any, {} as any, {} as any, fixtureSources({} as any),
         );
         expect((await runtime.publicConfig("shared-a")).methods.map((method) => method.connectionKey)).toEqual(["password-a"]);
         expect((await runtime.publicConfig("shared-b")).methods.map((method) => method.connectionKey)).toEqual(["password-b"]);
@@ -187,7 +195,7 @@ describe("AuthProviderRuntimeService", () => {
             expect.any(Number),
         );
         await service.complete(started.transactionId, {});
-        expect(sessions.issueFor).toHaveBeenCalledWith(expect.anything(), expect.anything(), "7", "generic-oidc", undefined);
+        expect(sessions.issueFor).toHaveBeenCalledWith(expect.anything(), expect.anything(), "7", "generic-oidc", undefined, expect.any(Date));
     });
 
     it("publishes only enabled standard Realm methods and exposes a safe local credential descriptor", async () => {
@@ -219,7 +227,7 @@ describe("AuthProviderRuntimeService", () => {
             {} as any,
             {} as any,
             {} as any,
-            {} as any,
+            {} as any, fixtureSources({} as any),
         );
         await expect(service.publicConfig("shop")).resolves.toMatchObject({ methods: [expect.objectContaining({
             connectionKey: "username-password",
@@ -250,14 +258,14 @@ describe("AuthProviderRuntimeService", () => {
             { putTransaction: jest.fn(async (id: string, value: any) => { state.set(id, value); return true; }), consumeTransaction: jest.fn(async (id: string) => { const value = state.get(id); state.delete(id); return value || null; }), discardProviderState: jest.fn(async () => undefined) } as any,
             { resolve: jest.fn(async () => ({})) } as any,
             directory,
-            sessions,
+            sessions, fixtureSources({ resolve: jest.fn(async () => ({})) } as any),
         );
         const started = await runtime.begin("shop", "username-password");
         expect(started).toMatchObject({ kind: "credential-request", challenge: expect.objectContaining({ providerKind: "username-password" }) });
         await runtime.complete(started.transactionId, { identifier: "native-user", password: "secure-password" }, "127.0.0.1");
         expect(verify).toHaveBeenCalledWith(expect.objectContaining({ connectionId: "local-1" }), "domain-1", "shop", "127.0.0.1", expect.anything(), { identifier: "native-user", password: "secure-password" });
         expect(directory.resolveOrCreate).toHaveBeenCalledWith(expect.objectContaining({ issuer: "optimus://local/default-client-users", subject: "client-user:9" }));
-        expect(sessions.issueFor).toHaveBeenCalledWith(expect.objectContaining({ userId: "9" }), expect.anything(), "local-1", "local-password", undefined);
+        expect(sessions.issueFor).toHaveBeenCalledWith(expect.objectContaining({ userId: "9" }), expect.anything(), "local-1", "local-password", undefined, expect.any(Date));
     });
 
     it("rejects an archived Connection even if an old binding still exists", async () => {
@@ -295,7 +303,7 @@ describe("AuthProviderRuntimeService", () => {
             } as any,
             { resolve: jest.fn(async () => ({})) } as any,
             { resolveOrCreate: jest.fn(async () => ({ userId: "u1", status: "active" })) } as any,
-            { issueFor: jest.fn(async () => ({ accessToken: "platform", refreshToken: "refresh", expiresIn: 60, sessionId: "sid" })) } as any,
+            { issueFor: jest.fn(async () => ({ accessToken: "platform", refreshToken: "refresh", expiresIn: 60, sessionId: "sid" })) } as any, fixtureSources({ resolve: jest.fn(async () => ({})) } as any),
         );
         const started = await service.begin("shop");
         await service.complete(started.transactionId, { code: "wx-login-code" });
@@ -317,7 +325,7 @@ describe("AuthProviderRuntimeService", () => {
             { putTransaction: jest.fn(async (id: string, value: any) => { state.set(id, value); return true; }), consumeTransaction: jest.fn(async (id: string) => { const value = state.get(id); state.delete(id); return value || null; }), discardProviderState: jest.fn(async () => undefined) } as any,
             { resolve: jest.fn(async () => ({})) } as any,
             { resolveOrCreate: jest.fn(async () => ({ userId: "u1", status: "active" })) } as any,
-            { issueFor: jest.fn(async () => ({ accessToken: "platform", refreshToken: "refresh", expiresIn: 60, sessionId: "sid" })) } as any,
+            { issueFor: jest.fn(async () => ({ accessToken: "platform", refreshToken: "refresh", expiresIn: 60, sessionId: "sid" })) } as any, fixtureSources({ resolve: jest.fn(async () => ({})) } as any),
         );
         const started = await runtime.begin("shop");
         await runtime.complete(started.transactionId, { accessToken: "auth0-api-token" });

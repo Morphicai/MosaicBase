@@ -1,7 +1,9 @@
+import { supabaseGoogleConfig } from "./supabase-google.provider";
+import { AuthProviderSourceService } from "../auth-provider-source.service";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash, randomUUID } from "crypto";
-import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, parseLocalPasswordPolicy, toNativeCredentialRequestDescriptor } from "@optimus/auth-provider-contract";
+import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, parseLocalPasswordPolicy, toNativeCredentialRequestDescriptor, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@optimus/auth-provider-contract";
 import { Repository } from "typeorm";
 import { AuthCredentialService } from "../auth-credential.service";
 import { AuthStateStoreService } from "../auth-state-store.service";
@@ -29,6 +31,7 @@ export interface ProviderCompleteResponse {
     user: unknown;
     tokens: ClientSessionTokens;
     completionRedirectUri: string;
+    trialOnly?: boolean;
 }
 
 export interface PublicAuthMethodDescriptor {
@@ -61,14 +64,26 @@ export class AuthProviderRuntimeService {
         private readonly credentials: AuthCredentialService,
         private readonly directory: ClientIdentityDirectoryService,
         private readonly sessions: ClientSessionService,
+        private readonly sources: AuthProviderSourceService,
     ) {}
 
     async begin(realmKey: string, connectionKey?: string): Promise<ProviderBeginResponse> {
+        return this.start(realmKey, connectionKey, false);
+    }
+    async beginTrial(realmKey: string, connectionKey: string): Promise<ProviderBeginResponse> {
+        if (!connectionKey) throw new BadRequestException("Trial requires an explicit connection");
+        return this.start(realmKey, connectionKey, true);
+    }
+    private async start(realmKey: string, connectionKey: string | undefined, trialOnly: boolean): Promise<ProviderBeginResponse> {
         const realm = await this.realms.findOne({ where: { realmKey, enabled: true } });
         if (!realm) throw new NotFoundException("Auth realm not found or disabled");
-        const binding = await this.selectBinding(realm.realmId, connectionKey);
+        const selected = trialOnly ? await this.connections.findOne({ where: { connectionKey } }) : null;
+        const binding = trialOnly && selected ? await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId: selected.connectionId } })
+            : await this.selectBinding(realm.realmId, connectionKey);
+        if (!binding) throw new NotFoundException("Trial connection must belong to the selected Realm");
         const connection = await this.connections.findOne({ where: { connectionId: binding.connectionId, enabled: true } });
         if (!isRuntimeAvailable(connection)) throw new NotFoundException("Auth connection not found or disabled");
+        const providerConnection = await this.sources.resolve(connection, { trialOnly, binding });
         if (connection.methodKind === AuthMethodKind.GOOGLE) await this.requireGoogleReady(connection);
         // TypeORM's SQLite driver returns generated IDs as numbers while the
         // MySQL bigint path and the Provider contract use strings. Normalize at
@@ -88,10 +103,10 @@ export class AuthProviderRuntimeService {
             // Drivers must receive the user-directory scope without looking up a
             // Realm by untrusted browser input. OIDC may add state/nonce/PKCE;
             // merge rather than overwrite this invariant below.
-            context: { identityDomainId: String(realm.identityDomainId) },
+            context: { identityDomainId: String(realm.identityDomainId), configFingerprint: providerConnection.configFingerprint, bindingSessionVersion: binding.sessionVersion || 1, trialOnly },
         };
-        const result = await driver.begin(await this.toProviderConnection(connection), transaction);
-        transaction.context = { ...transaction.context, ...(result.transactionContext || {}) };
+        const result = await driver.begin(providerConnection, transaction);
+        transaction.context = { ...(result.transactionContext || {}), ...transaction.context };
         const stored = await this.state.putTransaction(transactionId, serializeTransaction(transaction), this.transactionTtlSeconds);
         if (!stored) throw new BadRequestException("Auth transaction already exists");
         const providerState = stringValue(transaction.context.state);
@@ -138,9 +153,16 @@ export class AuthProviderRuntimeService {
             if (!binding.enabled) continue;
             const connection = await this.connections.findOne({ where: { connectionId: binding.connectionId, enabled: true } });
             if (!isRuntimeAvailable(connection) || connection.resourceKind === AuthConnectionResourceKind.TEST || !this.registry.has(connection.driverKey)) continue;
-            if (connection.methodKind === AuthMethodKind.GOOGLE && !await this.googleReady(connection)) continue;
+            let source: import("@optimus/auth-provider-contract").AuthProviderConnection;
+            try { source = await this.sources.resolve(connection, { binding }); }
+            catch (error) { if (error instanceof BadRequestException || error instanceof NotFoundException) continue; throw error; }
+            if (connection.methodKind === AuthMethodKind.GOOGLE && !await this.googleReady(connection, source)) continue;
             const descriptor = publicMethod(connection, binding.displayOrder);
-            if (descriptor) methods.push(descriptor);
+            if (descriptor) {
+                const displayName = binding.bindingConfig?.displayName;
+                if (typeof displayName === "string" && displayName.trim() && displayName.length <= 100) descriptor.displayName = displayName;
+                methods.push(descriptor);
+            }
         }
         return { realm, methods };
     }
@@ -167,29 +189,49 @@ export class AuthProviderRuntimeService {
         const realm = await this.realms.findOne({ where: { realmKey: transaction.realmKey, enabled: true } });
         const connection = await this.connections.findOne({ where: { connectionId: transaction.connectionId, enabled: true } });
         if (!realm || !isRuntimeAvailable(connection) || connection.driverKey !== transaction.driverKey) throw new BadRequestException("Auth transaction source is unavailable");
-        const binding = await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId: connection.connectionId, enabled: true } });
+        if (transaction.context.identityDomainId !== String(realm.identityDomainId)) {
+            throw new BadRequestException("Auth transaction configuration changed");
+        }
+        const binding = await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId: connection.connectionId, ...(transaction.context.trialOnly === true ? {} : { enabled: true }) } });
         if (!binding) throw new BadRequestException("Auth transaction Connection is no longer bound");
+        if (transaction.context.bindingSessionVersion !== (binding.sessionVersion || 1) ||
+            transaction.context.configFingerprint !== (await this.sources.resolve(connection, { trialOnly: transaction.context.trialOnly === true, binding })).configFingerprint) {
+            throw new BadRequestException("Auth transaction configuration changed");
+        }
         if (connection.methodKind === AuthMethodKind.GOOGLE) await this.requireGoogleReady(connection);
         const driver = this.registry.get(connection.driverKey);
         try {
-            const providerConnection = await this.toProviderConnection(connection);
+            const providerConnection = await this.sources.resolve(connection, { trialOnly: transaction.context.trialOnly === true, binding });
             const accessTokenCompleter = driver.completeAccessToken;
             const identity = input.accessToken && typeof accessTokenCompleter === "function"
                 ? await accessTokenCompleter.call(driver, providerConnection, transaction, input)
                 : await driver.complete(providerConnection, transaction, input);
+            const [currentSource, currentRealm, currentBinding] = await Promise.all([
+                this.connections.findOne({ where: { connectionId: transaction.connectionId, enabled: true } }),
+                this.realms.findOne({ where: { realmKey: transaction.realmKey, enabled: true } }),
+                this.bindings.findOne({ where: { realmId: realm.realmId, connectionId: connection.connectionId, ...(transaction.context.trialOnly === true ? {} : { enabled: true }) } }),
+            ]);
+            if (!isRuntimeAvailable(currentSource) || !currentRealm || !currentBinding ||
+                (await this.sources.resolve(currentSource, { trialOnly: transaction.context.trialOnly === true, binding: currentBinding })).configFingerprint !== transaction.context.configFingerprint ||
+                String(currentRealm.identityDomainId) !== transaction.context.identityDomainId ||
+                (currentBinding.sessionVersion || 1) !== transaction.context.bindingSessionVersion) {
+                throw new BadRequestException("Auth transaction configuration changed during authentication");
+            }
+            assertNoSensitiveIdentityOutput(identity);
             const connectionId = String(connection.connectionId);
             if (identity.connectionId !== connectionId) throw new BadRequestException("Provider returned an unexpected connection");
-            const auth0Subject = connection.publicConfig?.connection === "google-oauth2" && typeof connection.publicConfig?.issuer === "string" &&
-                identity.issuer === normalizeIssuer(connection.publicConfig.issuer) ? auth0GoogleSubject(identity.subject) : null;
+            const auth0Subject = providerConnection.publicConfig?.connection === "google-oauth2" && typeof providerConnection.publicConfig?.issuer === "string" &&
+                identity.issuer === normalizeIssuer(providerConnection.publicConfig.issuer) ? auth0GoogleSubject(identity.subject) : null;
             if (identity.canonicalIdentity && !(
-                connection.driverKey === "generic-oidc" && connection.methodKind === AuthMethodKind.GOOGLE &&
+                ["generic-oidc", "supabase-google"].includes(connection.driverKey) && connection.methodKind === AuthMethodKind.GOOGLE &&
                 identity.canonicalIdentity.issuer === GOOGLE_ISSUER && (
                     identity.issuer === GOOGLE_ISSUER && identity.canonicalIdentity.subject === identity.subject && identity.canonicalIdentity.proof === "google-id-token" ||
-                    auth0Subject && identity.canonicalIdentity.subject === auth0Subject && identity.canonicalIdentity.proof === "trusted-upstream-google"
+                    auth0Subject && identity.canonicalIdentity.subject === auth0Subject && identity.canonicalIdentity.proof === "trusted-upstream-google" ||
+                    connection.driverKey === "supabase-google" && identity.evidence.protocol === "supabase-google-pkce" && identity.canonicalIdentity.proof === "supabase-google-userinfo"
                 )
             )) throw new BadRequestException("Provider returned an untrusted canonical identity");
             if (identity.verifiedEmail && !(
-                connection.driverKey === "generic-oidc" && connection.methodKind === AuthMethodKind.GOOGLE &&
+                (connection.driverKey === "generic-oidc" || connection.driverKey === "supabase-google") && connection.methodKind === AuthMethodKind.GOOGLE &&
                 identity.verifiedEmail.value === identity.profile?.email && identity.profile?.emailVerified === true &&
                 identity.verifiedEmail.upstreamIssuer === identity.issuer && identity.verifiedEmail.upstreamSubject === identity.subject && (
                     identity.issuer === GOOGLE_ISSUER && identity.verifiedEmail.source === "google-id-token" &&
@@ -197,10 +239,19 @@ export class AuthProviderRuntimeService {
                     identity.canonicalIdentity?.subject === identity.subject ||
                     auth0Subject && identity.verifiedEmail.source === "auth0-google-social" &&
                     identity.verifiedEmail.method === "auth0-social-email-verified" && identity.verifiedEmail.evidenceRef === "verified-auth0-id-token" &&
-                    identity.canonicalIdentity?.subject === auth0Subject
+                    identity.canonicalIdentity?.subject === auth0Subject ||
+                    connection.driverKey === "supabase-google" && identity.evidence.protocol === "supabase-google-pkce" && identity.verifiedEmail.source === "supabase-google-social" &&
+                    identity.verifiedEmail.method === "supabase-google-userinfo" && identity.verifiedEmail.evidenceRef === "verified-supabase-google-pkce" &&
+                    identity.canonicalIdentity?.proof === "supabase-google-userinfo"
                 )
             )) throw new BadRequestException("Provider returned an untrusted email proof");
             if (identity.verifiedPhone) throw new BadRequestException("Provider returned an untrusted phone proof");
+            await this.sources.recordSuccessfulAuth(connection, providerConnection.configFingerprint);
+            if (transaction.context.trialOnly === true) {
+                await this.markTransaction(transactionId, AuthTransactionStatus.CONSUMED);
+                return { trialOnly: true, user: null, tokens: null, completionRedirectUri: "/" };
+            }
+            if (connection.sessionPolicy?.requireProviderLease && !identity.expiresAt) throw new BadRequestException("Provider lease is required by this path");
             const verifiedIdentity: VerifiedClientIdentity = {
                 identityDomainId: realm.identityDomainId,
                 connectionId,
@@ -209,6 +260,7 @@ export class AuthProviderRuntimeService {
                 authenticatedAt: identity.authenticatedAt,
                 registerSource: connection.driverKey,
                 canonicalIdentity: identity.canonicalIdentity,
+                providerAccountIdentity: admittedProviderAccount(providerConnection, String(realm.identityDomainId), identity),
                 verifiedEmail: identity.verifiedEmail,
                 verifiedPhone: identity.verifiedPhone,
                 profile: identity.profile,
@@ -225,7 +277,7 @@ export class AuthProviderRuntimeService {
                 if (!stored) throw new ServiceUnavailableException("Account linking could not be started");
                 throw linkRequired(linkId, resolveCompletionRedirect(realm));
             }
-            const tokens = await this.sessions.issueFor(user, realm, connectionId, connection.driverKey, identity.expiresAt);
+            const tokens = await this.sessions.issueFor(user, realm, connectionId, connection.driverKey, connection.sessionPolicy?.requireProviderLease ? identity.expiresAt : undefined, identity.authenticatedAt);
             await this.markTransaction(transactionId, AuthTransactionStatus.CONSUMED);
             return { user, tokens, completionRedirectUri: resolveCompletionRedirect(realm) };
         } catch (error) {
@@ -248,7 +300,7 @@ export class AuthProviderRuntimeService {
             throw new ForbiddenException("Fresh independent account authentication is required");
         }
         const oldConnection = await this.connections.findOne({ where: { connectionId: session.connectionId, enabled: true } });
-        if (!isRuntimeAvailable(oldConnection) || ![AuthMethodKind.GOOGLE, AuthMethodKind.PASSWORD].includes(oldConnection.methodKind as AuthMethodKind)) {
+        if (!isRuntimeAvailable(oldConnection) || ![AuthMethodKind.GOOGLE, AuthMethodKind.PASSWORD, AuthMethodKind.FEDERATED].includes(oldConnection.methodKind as AuthMethodKind)) {
             throw new ForbiddenException("Independent account authentication is required");
         }
         const consumed = await this.state.consumePendingLink<Record<string, unknown>>(linkId);
@@ -278,28 +330,28 @@ export class AuthProviderRuntimeService {
         return selectable.find((binding) => binding.isDefault) || selectable[0];
     }
 
-    private async toProviderConnection(row: AuthConnectionEntity): Promise<AuthProviderConnection> {
-        return {
-            connectionId: String(row.connectionId),
-            connectionKey: row.connectionKey,
-            driverKey: row.driverKey,
-            publicConfig: row.publicConfig || {},
-            secrets: row.credentialRef ? await this.credentials.resolve(row.credentialRef) : undefined,
-        };
+    private async toProviderConnection(row: AuthConnectionEntity) {
+        return this.sources.resolve(row, { trialOnly: true });
     }
 
-    private async googleReady(row: AuthConnectionEntity): Promise<boolean> {
-        try { await this.requireGoogleReady(row); return true; }
+    private async googleReady(row: AuthConnectionEntity, source?: import("@optimus/auth-provider-contract").AuthProviderConnection): Promise<boolean> {
+        try { await this.requireGoogleReady(row, source); return true; }
         catch (error) {
             if (error instanceof BadRequestException || error instanceof NotFoundException) return false;
             throw error;
         }
     }
 
-    private async requireGoogleReady(row: AuthConnectionEntity): Promise<void> {
-        if (row.driverKey !== "generic-oidc" || !this.registry.has(row.driverKey) || !row.credentialRef) throw new BadRequestException("Google Connection is not ready");
-        assertGoogleMethodConfig(row.publicConfig);
-        const secret = await this.credentials.resolve(row.credentialRef);
+    private async requireGoogleReady(row: AuthConnectionEntity, resolved?: import("@optimus/auth-provider-contract").AuthProviderConnection): Promise<void> {
+        if (row.driverKey === "supabase-google") {
+            const source = resolved || await this.toProviderConnection(row); supabaseGoogleConfig(source.publicConfig);
+            if (!source.secrets?.publishableKey) throw new BadRequestException("Supabase publishable key unavailable");
+            return;
+        }
+        if (row.driverKey !== "generic-oidc" || !this.registry.has(row.driverKey)) throw new BadRequestException("Google Connection is not ready");
+        const source = resolved || await this.toProviderConnection(row);
+        assertGoogleMethodConfig(source.publicConfig);
+        const secret = source.secrets || {};
         if (typeof secret.clientSecret !== "string" || !secret.clientSecret) throw new BadRequestException("Google Client Secret is unavailable");
     }
 
@@ -313,6 +365,9 @@ export class AuthProviderRuntimeService {
 }
 
 function publicMethod(connection: AuthConnectionEntity, displayOrder: number): PublicAuthMethodDescriptor | null {
+    if (connection.driverKey === "generic-oidc" && connection.methodKind === AuthMethodKind.FEDERATED) {
+        return { connectionKey: connection.connectionKey, kind: AuthMethodKind.FEDERATED, interaction: "redirect", displayOrder, displayName: "供应商登录" };
+    }
     if (connection.driverKey === "local-password" && connection.methodKind === AuthMethodKind.PASSWORD) {
         try {
             const policy = availableLocalPasswordPolicy(parseLocalPasswordPolicy(connection.publicConfig || {}));
@@ -331,7 +386,7 @@ function publicMethod(connection: AuthConnectionEntity, displayOrder: number): P
             return null;
         }
     }
-    if (connection.driverKey === "generic-oidc" && connection.methodKind === AuthMethodKind.GOOGLE) {
+    if (["generic-oidc", "supabase-google"].includes(connection.driverKey) && connection.methodKind === AuthMethodKind.GOOGLE) {
         return { connectionKey: connection.connectionKey, kind: AuthMethodKind.GOOGLE, displayOrder, interaction: "redirect", displayName: "Google" };
     }
     return null;
@@ -345,6 +400,7 @@ function serializePendingLink(identity: VerifiedClientIdentity): Record<string, 
             issuer: identity.issuer, subject: identity.subject,
             authenticatedAt: identity.authenticatedAt.toISOString(), registerSource: identity.registerSource,
             canonicalIdentity: identity.canonicalIdentity,
+            providerAccountIdentity: identity.providerAccountIdentity,
             verifiedEmail: identity.verifiedEmail ? {
                 ...identity.verifiedEmail, observedAt: identity.verifiedEmail.observedAt.toISOString(),
             } : undefined,
@@ -372,6 +428,7 @@ function parsePendingLink(raw: Record<string, unknown> | null): { createdAt: Dat
             authenticatedAt,
             registerSource: value.registerSource as string,
             canonicalIdentity: value.canonicalIdentity as VerifiedClientIdentity["canonicalIdentity"],
+            providerAccountIdentity: value.providerAccountIdentity as VerifiedClientIdentity["providerAccountIdentity"],
             verifiedEmail: email ? { ...email, observedAt } as NonNullable<VerifiedClientIdentity["verifiedEmail"]> : undefined,
         },
     };
@@ -410,4 +467,13 @@ function stringValue(value: unknown): string | undefined {
 /** Archived records may remain referentially intact but can never authenticate. */
 function isRuntimeAvailable(connection: AuthConnectionEntity | null): connection is AuthConnectionEntity {
     return !!connection && connection.enabled === true && !connection.archivedAt;
+}
+
+function admittedProviderAccount(connection: import("@optimus/auth-provider-contract").AuthProviderConnection, domainId: string,
+    identity: import("@optimus/auth-provider-contract").VerifiedExternalIdentity): VerifiedClientIdentity["providerAccountIdentity"] {
+    const protocols = { "generic-oidc": "oidc-authorization-code", "supabase-jwks": "supabase-jwks", "supabase-google": "supabase-google-pkce", "remote-provider": "remote-credential-jws" };
+    const issuer = connection.publicConfig?.issuer;
+    if (!connection.integrationId || protocols[connection.driverKey] !== identity.evidence.protocol ||
+        typeof issuer !== "string" || normalizeIssuer(issuer) !== normalizeIssuer(identity.issuer)) return undefined;
+    return { issuer: providerAccountIssuer(String(connection.integrationId), domainId), subject: identity.subject, proof: "provider-account" };
 }

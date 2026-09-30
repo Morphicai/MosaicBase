@@ -67,6 +67,10 @@ export class AuthStateStoreService {
         await this.cache.delete("auth:provider-state", state);
     }
 
+    async reserveProviderProof(serviceKey: string, jti: string, ttlSeconds: number): Promise<boolean> {
+        return this.cache.setIfAbsent("auth:provider-proof", serviceKey + ":" + jti, true, { ttlSeconds: Math.max(1, ttlSeconds) });
+    }
+
     async revokeSession(sid: string, ttlSeconds: number): Promise<void> {
         await this.cache.set("auth:revoked", sid, 1, { ttlSeconds: Math.max(1, ttlSeconds) });
     }

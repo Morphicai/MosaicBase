@@ -1,7 +1,7 @@
 # ================================
 # 构建阶段 - 编译代码
 # ================================
-FROM node:20.19.5-alpine AS builder
+FROM node:22.22.1-alpine AS builder
 
 # 增加内存限制和安装必要的构建工具
 ENV NODE_OPTIONS="--max-old-space-size=4096"
@@ -37,7 +37,7 @@ RUN pnpm prune --prod
 # ================================
 # 生产阶段 - 运行应用
 # ================================
-FROM node:20.19.5-alpine
+FROM node:22.22.1-alpine
 
 RUN npm install -g pnpm@9.15.4 cross-env
 

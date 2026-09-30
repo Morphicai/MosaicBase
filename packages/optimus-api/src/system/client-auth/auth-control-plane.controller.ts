@@ -82,7 +82,7 @@ export class AuthControlPlaneController {
     @OperationLog({ module: "auth-control", action: "set_connection_status", description: "变更 Auth Connection 状态" })
     @ApiOperation({ summary: "启停 Auth Connection；停用会撤销其 session（仅超管）" })
     async setConnectionStatus(@Param("connectionKey") connectionKey: string, @Body() dto: SetAuthConnectionStatusDto, @Req() req: any): Promise<ResultData> {
-        return ResultData.ok(await this.control.setConnectionStatus(connectionKey, dto.enabled, String(req.user?.id ?? "")));
+        return ResultData.ok(await this.control.setConnectionStatus(connectionKey, dto.enabled, String(req.user?.id ?? ""), dto.sessionAction || "revoke"));
     }
 
     @Post("connections/:connectionKey/configuration")

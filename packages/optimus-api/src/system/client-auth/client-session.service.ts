@@ -1,3 +1,4 @@
+import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
 import { ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService, JwtSignOptions } from "@nestjs/jwt";
@@ -89,15 +90,20 @@ export class ClientSessionService {
         return { realm, connection };
     }
 
-    async issueFor(user: ClientUserEntity, realm: AuthRealmEntity, connectionId: string, authMethod: string, providerExpiresAt?: Date, authenticatedAt?: Date): Promise<ClientSessionTokens> {
+    async issueFor(user: ClientUserEntity, realm: AuthRealmEntity, connectionId: string, authMethod: string, providerLeaseExpiresAt?: Date, authenticatedAt?: Date, refreshVersions?: { connection: number; binding: number; integration: number }): Promise<ClientSessionTokens> {
         const domain = await this.domains.findOne({ where: { identityDomainId: realm.identityDomainId, enabled: true } });
-        const connection = await this.connections.findOne({ where: { connectionId, enabled: true } });
-        if (!domain || !connection || connection.archivedAt) throw new NotFoundException("Auth session source unavailable");
+        const connection = await this.connections.findOne({ where: { connectionId } });
+        const binding = await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId } });
+        const integration = connection?.integrationId ? await this.connections.manager.getRepository(AuthProviderIntegrationEntity).findOne({ where: { integrationId: connection.integrationId } }) : null;
+        const versions = { connection: connection?.sessionVersion || 1, binding: binding?.sessionVersion || 1, integration: integration?.sessionVersion || 1 };
+        if (!domain || !connection || !binding || connection.archivedAt ||
+            !refreshVersions && (!connection.enabled || !binding.enabled || connection.integrationId && !integration?.enabled) ||
+            refreshVersions && Object.keys(versions).some(key => refreshVersions[key] !== versions[key])) throw new NotFoundException("Auth session source unavailable");
 
         const configuredAccessSeconds = readDuration(this.config.get("CLIENT_USER_JWT_EXPIRES_IN"), DEFAULT_ACCESS_SECONDS);
         const configuredRefreshSeconds = readDuration(this.config.get("CLIENT_USER_REFRESH_EXPIRES_IN"), DEFAULT_REFRESH_SECONDS);
-        const providerRemainingSeconds = providerExpiresAt
-            ? Math.max(1, Math.floor((providerExpiresAt.getTime() - Date.now()) / 1000))
+        const providerRemainingSeconds = providerLeaseExpiresAt
+            ? Math.floor((providerLeaseExpiresAt.getTime() - Date.now()) / 1000)
             : undefined;
         if (providerRemainingSeconds !== undefined && providerRemainingSeconds <= 0) {
             throw new UnauthorizedException("External provider session has expired");
@@ -119,7 +125,7 @@ export class ClientSessionService {
             expiresAt,
             revokedAt: null,
             status: AuthSessionStatus.ACTIVE,
-            metadata: null,
+            metadata: { sourceVersions: refreshVersions || versions, providerLeaseExpiresAt: providerLeaseExpiresAt?.toISOString() || null },
         }));
 
         const claims = { sub: user.userId, username: user.username, type: "client_user", realm: realm.realmKey, sid };
@@ -141,10 +147,11 @@ export class ClientSessionService {
             const session = await this.sessions.findOne({ where: { sid: payload.sid, userId: payload.sub, status: AuthSessionStatus.ACTIVE } });
             if (!session) return null;
             const realm = await this.realms.findOne({ where: { realmId: session.realmId, realmKey: payload.realm, enabled: true } });
-            const binding = await this.bindings.findOne({ where: { realmId: session.realmId, connectionId: session.connectionId, enabled: true } });
+            const binding = await this.bindings.findOne({ where: { realmId: session.realmId, connectionId: session.connectionId } });
             if (!realm || !binding) return null;
             await this.revoke(payload.sid);
-            return this.issueFor(active.user, realm, session.connectionId, session.authMethod, undefined, session.authenticatedAt);
+            const lease = typeof session.metadata?.providerLeaseExpiresAt === "string" ? new Date(session.metadata.providerLeaseExpiresAt) : undefined;
+            return this.issueFor(active.user, realm, session.connectionId, session.authMethod, lease, session.authenticatedAt, session.metadata.sourceVersions as any);
         } catch {
             return null;
         }
@@ -183,10 +190,17 @@ export class ClientSessionService {
         if (!realm || audience !== "client" || String(realm.identityDomainId) !== String(session.identityDomainId)) return null;
         const domain = await this.domains.findOne({ where: { identityDomainId: session.identityDomainId, enabled: true } });
         if (!domain) return null;
-        const binding = await this.bindings.findOne({ where: { realmId: session.realmId, connectionId: session.connectionId, enabled: true } });
+        const binding = await this.bindings.findOne({ where: { realmId: session.realmId, connectionId: session.connectionId } });
         if (!binding) return null;
-        const connection = await this.connections.findOne({ where: { connectionId: session.connectionId, enabled: true } });
+        const connection = await this.connections.findOne({ where: { connectionId: session.connectionId } });
         if (!connection || connection.archivedAt) return null;
+        const integration = connection.integrationId ? await this.connections.manager.getRepository(AuthProviderIntegrationEntity).findOne({ where: { integrationId: connection.integrationId } }) : null;
+        if (connection.integrationId && !integration) return null;
+        const expected = session.metadata?.sourceVersions as { connection?: number; binding?: number; integration?: number };
+        if (!expected || expected.connection !== (connection.sessionVersion || 1) || expected.binding !== (binding.sessionVersion || 1) ||
+            expected.integration !== (integration?.sessionVersion || 1)) return null;
+        const lease = session.metadata?.providerLeaseExpiresAt;
+        if (typeof lease === "string" && (!Number.isFinite(Date.parse(lease)) || Date.parse(lease) <= Date.now())) return null;
         const user = await this.sessions.manager.getRepository(ClientUserEntity).findOne({ where: { userId } });
         if (!user || user.status !== "active") return null;
         // Current login methods are single-factor. A future step-up flow must

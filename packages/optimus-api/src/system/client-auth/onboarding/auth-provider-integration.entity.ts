@@ -22,6 +22,9 @@ export class AuthProviderIntegrationEntity {
     @Column({ type: "varchar", length: 64, unique: true, name: "integration_key" })
     integrationKey: string;
 
+    @Column({ type: "varchar", length: 100, name: "display_name", default: "" })
+    displayName: string;
+
     @Column({ type: "varchar", length: 64, name: "provider_kind" })
     @Index()
     providerKind: string;
@@ -38,6 +41,21 @@ export class AuthProviderIntegrationEntity {
     @Column({ type: "simple-enum", enum: AuthIntegrationStatus, default: AuthIntegrationStatus.ACTIVE })
     @Index()
     status: AuthIntegrationStatus;
+
+    @Column({ type: "boolean", default: true })
+    enabled: boolean;
+
+    @Column({ type: "int", default: 1, name: "session_version" })
+    sessionVersion: number;
+
+    @Column({ type: "simple-json", nullable: true, name: "public_config" })
+    publicConfig: Record<string, unknown> | null;
+
+    @Column({ type: "varchar", length: 191, nullable: true, name: "credential_ref" })
+    credentialRef: string | null;
+
+    @Column({ type: "int", default: 1, name: "credential_version" })
+    credentialVersion: number;
 
     @Column({ type: "datetime", nullable: true, name: "last_discovered_at" })
     lastDiscoveredAt: Date | null;

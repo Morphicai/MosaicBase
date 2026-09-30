@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "crypto";
+import { oidcLibrary, oauthLibrary } from "./federation-libraries";
 import axios from "axios";
 import {
     AuthProviderBeginResult,
@@ -21,6 +21,7 @@ interface OidcContext {
     authorizationEndpoint: string;
     tokenEndpoint: string;
     jwksUrl: string;
+    userinfoEndpoint?: string;
     googleIssuerAliasAllowed?: boolean;
 }
 
@@ -31,25 +32,26 @@ export class GenericOidcProvider implements AuthProviderDriver {
     constructor(private readonly jwks = new JwksResolver()) {}
 
     async begin(connection: AuthProviderConnection, _transaction: AuthProviderTransaction): Promise<AuthProviderBeginResult> {
-        const config = readConfig(connection);
+        const config = oidcPublicConfig(connection);
         const discovery = await discover(config.issuer, config.discoveryUrl);
-        const state = randomBytes(32).toString("base64url");
-        const nonce = randomBytes(32).toString("base64url");
-        const codeVerifier = randomBytes(48).toString("base64url");
-        const challenge = createHash("sha256").update(codeVerifier).digest("base64url");
+        const client = oidcLibrary();
+        const state = client.randomState();
+        const nonce = client.randomNonce();
+        const codeVerifier = client.randomPKCECodeVerifier();
+        const challenge = await client.calculatePKCECodeChallenge(codeVerifier);
         const context: OidcContext = {
             state,
             nonce,
             codeVerifier,
             redirectUri: config.redirectUri,
             clientId: config.clientId,
-            issuer: normalizeIssuer(discovery.issuer || config.issuer),
+            issuer: discovery.issuer || config.issuer,
             authorizationEndpoint: discovery.authorization_endpoint,
             tokenEndpoint: discovery.token_endpoint,
             jwksUrl: discovery.jwks_uri || config.jwksUrl,
+            ...(typeof discovery.userinfo_endpoint === "string" ? { userinfoEndpoint: discovery.userinfo_endpoint } : {}),
             googleIssuerAliasAllowed: config.issuer === GOOGLE_ISSUER && config.discoveryUrl === GOOGLE_DISCOVERY_URL,
         };
-        const url = new URL(context.authorizationEndpoint);
         const authorizationParams: Record<string, string> = {
             response_type: "code",
             client_id: context.clientId,
@@ -64,7 +66,13 @@ export class GenericOidcProvider implements AuthProviderDriver {
         // Connection configuration, never browser input. Generic OIDC providers
         // that do not understand this optional parameter can simply omit it.
         if (config.connection) authorizationParams.connection = config.connection;
-        url.search = new URLSearchParams(authorizationParams).toString();
+        if (config.maxAge !== undefined) {
+            if (!Number.isInteger(config.maxAge) || config.maxAge < 0 || config.maxAge > 86400) throw new Error("OIDC maxAge is invalid");
+            authorizationParams.max_age = String(config.maxAge);
+        }
+        const oidcConfig = new client.Configuration({ issuer: context.issuer, authorization_endpoint: context.authorizationEndpoint }, context.clientId);
+        if (allowDevelopmentHttp(context.authorizationEndpoint)) client.allowInsecureRequests(oidcConfig);
+        const url = client.buildAuthorizationUrl(oidcConfig, authorizationParams);
         return { kind: "redirect", authorizationUrl: url.toString(), transactionContext: context as unknown as Record<string, unknown> };
     }
 
@@ -75,15 +83,29 @@ export class GenericOidcProvider implements AuthProviderDriver {
         if (input.redirectUri !== undefined && input.redirectUri !== context.redirectUri) throw new Error("OIDC redirect URI is invalid");
         const code = stringValue(input.code);
         if (!code) throw new Error("OIDC authorization code is required");
-        const response = await axios.post(context.tokenEndpoint, new URLSearchParams({
-            grant_type: "authorization_code",
-            code,
-            client_id: context.clientId,
-            redirect_uri: context.redirectUri,
-            code_verifier: context.codeVerifier,
-            ...(connection.secrets?.clientSecret ? { client_secret: connection.secrets.clientSecret } : {}),
-        }).toString(), { timeout: 5000, headers: { "content-type": "application/x-www-form-urlencoded" } });
-        const idToken = stringValue(response.data?.id_token);
+        const oauth = oauthLibrary();
+        const server = {
+            issuer: context.issuer, authorization_endpoint: context.authorizationEndpoint,
+            token_endpoint: context.tokenEndpoint, jwks_uri: context.jwksUrl,
+            id_token_signing_alg_values_supported: ["RS256", "ES256"],
+        };
+        const client = { client_id: context.clientId, [oauth.clockTolerance]: 0 };
+        const params = new URLSearchParams({ code, state: String(input.state) });
+        const authorization = oauth.validateAuthResponse(server, client, params, context.state);
+        const response = await oauth.authorizationCodeGrantRequest(server, client,
+            connection.secrets?.clientSecret ? oauth.ClientSecretPost(connection.secrets.clientSecret) : oauth.None(),
+            authorization, context.redirectUri, context.codeVerifier, {
+                [oauth.allowInsecureRequests]: allowDevelopmentHttp(context.tokenEndpoint),
+                [oauth.customFetch]: async (url: string, request: RequestInit) => {
+                    // Keep the project's bounded HTTP transport, but delegate protocol/claims to the library.
+                    const result = await axios.post(url, String(request.body), { timeout: 5000,
+                        headers: Object.fromEntries(new Headers(request.headers).entries()) });
+                    return new Response(JSON.stringify(result.data), { status: result.status || 200,
+                        headers: { "content-type": "application/json" } });
+                },
+            });
+        const tokenResponse = await response.clone().json();
+        const idToken = stringValue(tokenResponse.id_token);
         if (!idToken) throw new Error("OIDC token response has no id_token");
         const verified = await verifyJwtWithJwks(idToken, {
             issuer: context.issuer,
@@ -93,7 +115,25 @@ export class GenericOidcProvider implements AuthProviderDriver {
             algorithms: ["RS256", "ES256"],
             nonce: context.nonce,
         }, this.jwks);
-        const authenticatedAt = new Date();
+        // Google documents two issuer identifiers. Verify against that fixed allowlist before
+        // passing the actual verified identifier into the standard claims processor.
+        const actualIssuer = String(verified.claims.iss);
+        await oauth.processAuthorizationCodeResponse({ ...server, issuer: actualIssuer },
+            { ...client, id_token_signed_response_alg: verified.header.alg }, response, {
+                expectedNonce: context.nonce, requireIdToken: true,
+                ...(typeof connection.publicConfig.maxAge === "number" ? { maxAge: connection.publicConfig.maxAge } : {}),
+            });
+        if (verified.claims.azp !== undefined && verified.claims.azp !== context.clientId) throw new Error("OIDC authorized party is invalid");
+        let profileClaims = verified.claims;
+        if (context.userinfoEndpoint && typeof tokenResponse.access_token === "string") {
+            const profile = await axios.get(context.userinfoEndpoint, { timeout: 5000, maxRedirects: 0,
+                headers: { Authorization: `Bearer ${tokenResponse.access_token}` } });
+            if (profile.data?.sub !== verified.claims.sub) throw new Error("OIDC UserInfo subject does not match");
+            profileClaims = { ...profile.data, ...verified.claims };
+        }
+        const authenticatedAt = typeof verified.claims.auth_time === "number"
+            ? new Date(verified.claims.auth_time * 1000) : transaction.createdAt;
+        if (authenticatedAt.getTime() > Date.now() + 60_000) throw new Error("OIDC authentication time is invalid");
         const googleEmail = stringValue(verified.claims.email);
         const googleHosted = googleEmail && (/@(?:gmail|googlemail)\.com$/i.test(googleEmail) ||
             (typeof verified.claims.hd === "string" && googleEmail.toLowerCase().endsWith(`@${verified.claims.hd.toLowerCase()}`)));
@@ -101,7 +141,7 @@ export class GenericOidcProvider implements AuthProviderDriver {
             ? auth0GoogleSubject(String(verified.claims.sub)) : null;
         return {
             connectionId: connection.connectionId,
-            issuer: context.issuer,
+            issuer: normalizeIssuer(context.issuer),
             subject: String(verified.claims.sub),
             authenticatedAt,
             expiresAt: new Date(Number(verified.claims.exp) * 1000),
@@ -126,14 +166,14 @@ export class GenericOidcProvider implements AuthProviderDriver {
                     method: "auth0-social-email-verified", evidenceRef: "verified-auth0-id-token",
                 },
             } : {}),
-            profile: pickProfile(verified.claims),
+            profile: pickProfile(profileClaims),
         };
     }
 
     /** Optional Auth0 SPA exchange: access tokens must target the configured API audience. */
     async completeAccessToken(connection: AuthProviderConnection, transaction: AuthProviderTransaction, input: AuthProviderInput): Promise<VerifiedExternalIdentity> {
         assertNotExpired(transaction);
-        const config = readConfig(connection);
+        const config = oidcPublicConfig(connection);
         const token = stringValue(input.accessToken);
         if (!token || !config.accessTokenAudience) throw new Error("OIDC access-token exchange is not configured");
         const verified = await verifyJwtWithJwks(token, {
@@ -164,9 +204,11 @@ export interface OidcPublicConfig {
     accessTokenAudience?: string;
     /** Optional provider-side connection name, e.g. an Auth0 database connection. */
     connection?: string;
+    /** Force a current IdP authentication for paths requiring reauthentication. */
+    maxAge?: number;
 }
 
-function readConfig(connection: AuthProviderConnection): Required<Pick<OidcPublicConfig, "issuer" | "clientId" | "redirectUri">> & OidcPublicConfig {
+export function oidcPublicConfig(connection: AuthProviderConnection): Required<Pick<OidcPublicConfig, "issuer" | "clientId" | "redirectUri">> & OidcPublicConfig {
     const config = connection.publicConfig as Partial<OidcPublicConfig>;
     if (!stringValue(config.issuer) || !stringValue(config.clientId) || !stringValue(config.redirectUri)) throw new Error("OIDC Connection config is incomplete");
     if (Object.keys(config).some((key) => /(^|_)(client[_-]?secret|app[_-]?secret|signing[_-]?secret|jwt[_-]?secret|api[_-]?key|private[_-]?key|password|credential[_-]?ref|access[_-]?token|refresh[_-]?token)($|_)/i.test(key))) {
@@ -213,4 +255,9 @@ function compactProfile(values: Record<string, unknown>): Record<string, unknown
 
 function stringValue(value: unknown): string | undefined {
     return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function allowDevelopmentHttp(value: string): boolean {
+    const url = new URL(value);
+    return process.env.NODE_ENV !== "production" && url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
 }

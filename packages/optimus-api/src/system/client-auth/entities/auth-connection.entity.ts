@@ -9,8 +9,8 @@ export enum AuthConnectionResourceKind {
     TEST = "test",
 }
 
-export type AuthMethodKind = "google" | "password";
-export const AuthMethodKind = { GOOGLE: "google", PASSWORD: "password" } as const;
+export type AuthMethodKind = "google" | "password" | "federated";
+export const AuthMethodKind = { GOOGLE: "google", PASSWORD: "password", FEDERATED: "federated" } as const;
 
 /** 一个开发者实际拥有的身份源账号配置，例如某个 Supabase Project 或 Auth0 Tenant。 */
 @Entity("op_auth_connection")
@@ -22,11 +22,14 @@ export class AuthConnectionEntity {
     connectionKey: string;
 
     /** 已 allowlist 的 Driver 标识；Driver 是代码，Connection 是配置。 */
+    @Column({ type: "varchar", length: 100, name: "display_name", default: "" })
+    displayName: string;
+
     @Column({ type: "varchar", length: 64, name: "driver_key" })
     @Index()
     driverKey: string;
 
-    /** User-facing method identity; legacy OIDC rows intentionally stay null. */
+    /** User-facing method identity; token-exchange-only Drivers may have no public method. */
     @Column({ type: "varchar", length: 32, nullable: true, name: "method_kind" })
     @Index()
     methodKind: AuthMethodKind | null;
@@ -50,6 +53,18 @@ export class AuthConnectionEntity {
     @Column({ type: "bigint", nullable: true, name: "integration_id" })
     @Index()
     integrationId: string | null;
+
+    @Column({ type: "varchar", length: 191, nullable: true, name: "upstream_method_key" })
+    upstreamMethodKey: string | null;
+
+    @Column({ type: "int", default: 1, name: "session_version" })
+    sessionVersion: number;
+
+    @Column({ type: "simple-json", nullable: true, name: "session_policy" })
+    sessionPolicy: { requireProviderLease?: boolean } | null;
+
+    @Column({ type: "simple-json", nullable: true, name: "readiness_snapshot" })
+    readinessSnapshot: { configFingerprint?: string; lastSuccessfulAuthAt?: string; lastCheckAt?: string; status?: string; reasonCode?: string } | null;
 
     @Column({ type: "varchar", length: 128, nullable: true, name: "config_fingerprint" })
     configFingerprint: string | null;

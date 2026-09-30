@@ -1,0 +1,28 @@
+{
+  "name": "@optimus/auth-provider-better-auth-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Independent Better Auth OIDC provider pilot; platform owns business users and Sessions",
+  "exports": {
+    ".": "./src/service.mjs"
+  },
+  "scripts": {
+    "build": "node --check src/service.mjs && node --check src/server.mjs",
+    "dev": "node src/server.mjs",
+    "migration:run": "node src/migrate.mjs",
+    "test": "node --test src/__tests__/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "better-auth": "1.7.6",
+    "@better-auth/oauth-provider": "1.7.6",
+    "@optimus/database-config": "workspace:*",
+    "better-sqlite3": "12.11.1",
+    "mysql2": "3.23.4",
+    "typeorm": "0.2.45",
+    "reflect-metadata": "0.1.14"
+  }
+}

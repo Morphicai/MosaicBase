@@ -1,3 +1,6 @@
+import { assertNoSensitiveIdentityOutput } from "./identity-output";
+export { assertNoSensitiveIdentityOutput } from "./identity-output";
+
 export type AuthProviderInput = Record<string, unknown>;
 
 export interface AuthProviderConnection {
@@ -5,6 +8,8 @@ export interface AuthProviderConnection {
     connectionKey: string;
     driverKey: string;
     publicConfig: Record<string, unknown>;
+    integrationId?: string;
+    configFingerprint?: string;
     /** Resolved only inside auth-service; never returned to callers. */
     secrets?: Record<string, string>;
 }
@@ -32,7 +37,7 @@ export interface VerifiedExternalIdentity {
     issuer: string;
     subject: string;
     authenticatedAt: Date;
-    /** Provider credential/session expiry; platform session must not outlive it. */
+    /** Acceptance expiry; caps a durable Session only when the path explicitly requires a provider lease. */
     expiresAt?: Date;
     evidence: {
         protocol: string;
@@ -43,7 +48,7 @@ export interface VerifiedExternalIdentity {
     canonicalIdentity?: {
         issuer: string;
         subject: string;
-        proof: "google-id-token" | "trusted-upstream-google";
+        proof: "google-id-token" | "trusted-upstream-google" | "supabase-google-userinfo";
     };
     /** A reviewed Adapter's evidence from this authentication, separate from display profile. */
     verifiedEmail?: {
@@ -126,6 +131,7 @@ export async function runProviderConformanceSuite(
 
 export * from "./onboarding";
 export * from "./native-password";
+export * from "./service-protocol";
 
 async function expectRejected(fn: () => Promise<unknown>): Promise<void> {
     try {
@@ -136,19 +142,4 @@ async function expectRejected(fn: () => Promise<unknown>): Promise<void> {
     throw new Error("Provider conformance fixture was accepted but should have been rejected");
 }
 
-/**
- * `local-password` is a valid protocol name, so checking a JSON string for the
- * word “password” falsely rejects a safe identity result. Check data-bearing
- * keys instead; Providers may never return credential/token material by key.
- */
-function assertNoSensitiveIdentityOutput(value: unknown, path = ""): void {
-    if (!value || typeof value !== "object") return;
-    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-        const childPath = path ? `${path}.${key}` : key;
-        if (/(^|[_-])(access[_-]?token|refresh[_-]?token|platform[_-]?token|password|secret)([_-]|$)/i.test(key)) {
-            throw new Error(`Provider result contains sensitive material at ${childPath}`);
-        }
-        assertNoSensitiveIdentityOutput(child, childPath);
-    }
-}
 import type { NativeCredentialRequestDescriptor } from "./native-password";

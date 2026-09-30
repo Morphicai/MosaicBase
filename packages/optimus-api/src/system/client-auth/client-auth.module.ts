@@ -1,3 +1,5 @@
+import { SupabaseGoogleProvider } from "./providers/supabase-google.provider";
+import { AuthProviderSourceService } from "./auth-provider-source.service";
 import { forwardRef, Module } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { JwtModule } from "@nestjs/jwt";
@@ -89,20 +91,22 @@ import { AuthManagedDiscoveryService } from "./onboarding/auth-managed-discovery
         LocalPasswordEnrollmentService,
         LocalPasswordDriver,
         SupabaseJwksProvider,
+        SupabaseGoogleProvider,
         WeChatWebProvider,
         WeChatMiniProvider,
         RemoteProviderDriver,
         { provide: SMS_SENDER, useClass: UnconfiguredSmsSender },
         {
             provide: AuthProviderRegistry,
-            inject: [GenericOidcProvider, LocalPasswordDriver, SupabaseJwksProvider, WeChatWebProvider, WeChatMiniProvider, RemoteProviderDriver],
-            useFactory: (oidc: GenericOidcProvider, localPassword: LocalPasswordDriver, supabase: SupabaseJwksProvider, wechatWeb: WeChatWebProvider, wechatMini: WeChatMiniProvider, remote: RemoteProviderDriver) => {
+            inject: [GenericOidcProvider, LocalPasswordDriver, SupabaseJwksProvider, WeChatWebProvider, WeChatMiniProvider, RemoteProviderDriver, SupabaseGoogleProvider],
+            useFactory: (oidc: GenericOidcProvider, localPassword: LocalPasswordDriver, supabase: SupabaseJwksProvider, wechatWeb: WeChatWebProvider, wechatMini: WeChatMiniProvider, remote: RemoteProviderDriver, supabaseGoogle: SupabaseGoogleProvider) => {
                 const registry = new AuthProviderRegistry();
-                registry.initialize([oidc, localPassword, supabase, wechatWeb, wechatMini, remote]);
+                registry.initialize([oidc, localPassword, supabase, wechatWeb, wechatMini, remote, supabaseGoogle]);
                 return registry;
             },
         },
         AuthProviderRuntimeService,
+        AuthProviderSourceService,
         ProviderOnboardingRegistry,
         AuthOnboardingService,
         AuthManagedDiscoveryService,

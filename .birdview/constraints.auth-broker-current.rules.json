@@ -1,0 +1,268 @@
+{
+  "revision": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95",
+  "scope": "本次 Auth Broker 架构范围的部分语义审查：根指令、身份边界、多方式发布与 RCAM；不代表全库规则或实现合规。",
+  "architectureBinding": {
+    "mapId": "optimus-auth-pilot",
+    "mapRevision": 12,
+    "sourceRevision": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+  },
+  "groups": [
+    {
+      "sourcePath": "AGENTS.md",
+      "category": "delivery",
+      "topic": {
+        "id": "change-scope",
+        "name": "范围与迭代"
+      },
+      "rules": [
+        {
+          "id": "source-before-edit",
+          "name": "修改前核对实现与调用方",
+          "anchor": "read related implementations, callers and applicable design decisions before editing.",
+          "explanation": "以实际源码确定影响范围；图中目标不能宣称已实现。",
+          "condition": "分析本次 Auth 改造时",
+          "verification": "核对节点证据、调用方与已实现/拟改状态。",
+          "applicability": "applicable",
+          "modules": [
+            "auth-console",
+            "provider-integration",
+            "provider-contract",
+            "provider-runtime"
+          ]
+        },
+        {
+          "id": "iteration-no-compat",
+          "name": "迭代接口同步更新并删除旧委托层",
+          "anchor": "开发中的 API、SDK 与组件接口不承担向后兼容承诺",
+          "explanation": "同步修改仓库内调用方、文档与测试；保留数据和身份安全。",
+          "condition": "未来实施契约调整时",
+          "verification": "检查 SDK/UI/Portal 同步修改且没有新增旧别名。",
+          "applicability": "applicable",
+          "modules": [
+            "auth-sdk",
+            "auth-ui",
+            "auth-public-api"
+          ]
+        },
+        {
+          "id": "map-confirm-before-code",
+          "name": "先展示图和计划，再确认实施",
+          "anchor": "After displaying the map and concrete change plan, wait for user confirmation before implementation.",
+          "explanation": "本次为图与方案交付；未来产品修改须针对展示的范围确认。",
+          "condition": "Birdview 启用并要修改产品代码时",
+          "verification": "查看会话中对同一图及范围的明确确认。",
+          "applicability": "applicable",
+          "modules": [
+            "auth-control-plane",
+            "provider-runtime",
+            "auth-persistence"
+          ]
+        }
+      ]
+    },
+    {
+      "sourcePath": "docs/AUTH_ARCHITECTURE.md",
+      "category": "security",
+      "topic": {
+        "id": "broker-boundaries",
+        "name": "身份与密钥边界"
+      },
+      "rules": [
+        {
+          "id": "provider-does-not-authorize-business",
+          "name": "上游证明身份，平台签发会话",
+          "anchor": "第三方身份 Provider 只证明用户是谁",
+          "explanation": "业务只接受平台 Session，不直接消费供应商 token。",
+          "condition": "所有 Provider 执行与身份归属路径",
+          "verification": "检查 Driver 输出、身份目录与平台会话调用。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-runtime",
+            "identity-session",
+            "auth-public-api"
+          ]
+        },
+        {
+          "id": "no-runtime-secret-in-client",
+          "name": "Secret 不进入公开配置或客户端",
+          "anchor": "Secret 只写入 Credential Store",
+          "explanation": "管理凭据与运行凭据只在服务端解析；安全快照不复制原响应。",
+          "condition": "发现、编辑和公开方式返回时",
+          "verification": "检查安全字段白名单及 Secret 输出测试。",
+          "applicability": "applicable",
+          "modules": [
+            "auth-console",
+            "provider-integration",
+            "auth-public-api"
+          ]
+        },
+        {
+          "id": "sdk-platform-neutral",
+          "name": "SDK 核心支持注入传输与多平台",
+          "anchor": "不读取浏览器全局变量",
+          "explanation": "SSR 每请求隔离 Cookie；未来多平台适配不强迫核心运行于浏览器。",
+          "condition": "SDK 合约变化时",
+          "verification": "运行 Node 无浏览器导入与 SSR 会话隔离验证。",
+          "applicability": "applicable",
+          "modules": [
+            "auth-sdk",
+            "portal-ssr"
+          ]
+        },
+        {
+          "id": "reviewed-driver-registration",
+          "name": "扩展 Driver 在部署期注册",
+          "anchor": "不允许控制台动态下载 npm 包",
+          "explanation": "适配器必须经审核部署，不能通过配置把任意代码或未知方法变成可用认证。",
+          "condition": "引入新供应商或方式时",
+          "verification": "核对 registry、allowlist 与未注册 Driver 拒绝行为。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-contract",
+            "provider-integration",
+            "provider-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "sourcePath": "docs/AUTH_ARCHITECTURE.md",
+      "category": "configuration",
+      "topic": {
+        "id": "auth-schema",
+        "name": "迁移与当前事实"
+      },
+      "rules": [
+        {
+          "id": "portable-auth-migrations",
+          "name": "Schema 变更通过统一 TypeORM 迁移",
+          "anchor": "存量库升级使用显式 TypeORM migration",
+          "explanation": "SQLite/MySQL 复用同一迁移定义，现有数据先在备份副本验证。",
+          "condition": "未来补实例关联和检查数据时",
+          "verification": "验收空库与备份副本迁移及数据归属。",
+          "applicability": "applicable",
+          "modules": [
+            "auth-persistence",
+            "auth-control-plane"
+          ]
+        }
+      ]
+    },
+    {
+      "sourcePath": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+      "category": "interfaces",
+      "topic": {
+        "id": "method-selection",
+        "name": "多方式与发布"
+      },
+      "rules": [
+        {
+          "id": "multiple-methods-published",
+          "name": "公开全部已发布路径",
+          "anchor": "默认 UI 展示全部已发布路径",
+          "explanation": "同类型可有多供应商入口；SDK/UI 不只保留第一条 Google。",
+          "condition": "发现、Realm 发布和前端渲染时",
+          "verification": "验证同 Realm 多 Google 与多个密码入口。",
+          "applicability": "applicable",
+          "modules": [
+            "auth-ui",
+            "auth-sdk",
+            "auth-public-api"
+          ]
+        },
+        {
+          "id": "no-credential-fallback",
+          "name": "认证失败不自动换供应商",
+          "anchor": "选中路径后，认证失败不自动把密码、验证码或 OAuth 回调送往另一供应商。",
+          "explanation": "事务绑定准确 Connection；配置改变后由用户重新选择。",
+          "condition": "执行 begin/complete 或重试时",
+          "verification": "断言错误路径没有向另一供应商提交凭据。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-runtime",
+            "auth-sdk",
+            "auth-ui"
+          ]
+        },
+        {
+          "id": "discovery-is-optional",
+          "name": "管理发现可选，未知状态需如实呈现",
+          "anchor": "没有它时可用人工配置加真实试登录",
+          "explanation": "缺管理权限不能等同上游关闭；可用手动与试登录补足证据。",
+          "condition": "新供应商无管理 API 或权限不足时",
+          "verification": "验证 unknown/unsupported/forbidden 与关闭状态区分。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-integration",
+            "provider-contract",
+            "auth-console"
+          ]
+        },
+        {
+          "id": "readiness-versioned",
+          "name": "配置变更后重新验证就绪",
+          "anchor": "首次发布或变更影响登录的配置／密钥后",
+          "explanation": "检查与配置指纹关联，旧成功不能证明新 Secret/上游配置可用。",
+          "condition": "首次发布与配置轮换时",
+          "verification": "验证指纹失效、检查有效期和实际试登录记录。",
+          "applicability": "applicable",
+          "modules": [
+            "auth-control-plane",
+            "provider-runtime",
+            "auth-public-api"
+          ]
+        }
+      ]
+    },
+    {
+      "sourcePath": "docs/AUTH_RCAM_MODEL.md",
+      "category": "security",
+      "topic": {
+        "id": "account-ownership",
+        "name": "稳定账号与关联证明"
+      },
+      "rules": [
+        {
+          "id": "domain-alias-owner",
+          "name": "已验证别名按 Domain 唯一归属",
+          "anchor": "**域内唯一**",
+          "explanation": "一个别名只有一个归属；一个用户可以有多个邮箱，不以邮箱当主键。",
+          "condition": "新方法返回联系证明时",
+          "verification": "检查唯一索引与并发冲突处理。",
+          "applicability": "applicable",
+          "modules": [
+            "identity-session",
+            "auth-persistence"
+          ]
+        },
+        {
+          "id": "stable-identity-before-email",
+          "name": "稳定外部身份先于可变邮箱",
+          "anchor": "**稳定身份先于可变资料**",
+          "explanation": "相同上游稳定 ID 换邮箱仍属于原 userId；邮箱生命周期独立处理。",
+          "condition": "外部用户再次登录与邮箱变化时",
+          "verification": "验证相同 subject 改邮箱不会新建用户。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-runtime",
+            "identity-session"
+          ]
+        },
+        {
+          "id": "no-unverified-account-takeover",
+          "name": "未验证资料不能接管账号",
+          "anchor": "**不凭未验证资料接管账号**",
+          "explanation": "资料只产生展示或候选；必须核验当前证明和 Domain Policy。",
+          "condition": "多 Provider 邮箱或手机号候选归属时",
+          "verification": "验证未验证、旧账号重认证和冲突流程。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-runtime",
+            "identity-session",
+            "auth-public-api"
+          ]
+        }
+      ]
+    }
+  ]
+}

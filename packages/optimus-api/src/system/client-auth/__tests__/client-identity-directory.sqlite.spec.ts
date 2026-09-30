@@ -1,3 +1,4 @@
+import { providerAccountIssuer } from "@optimus/auth-provider-contract";
 import "reflect-metadata";
 import { Connection, createConnection } from "typeorm";
 import { createDatabaseConfig } from "@optimus/database-config";
@@ -98,6 +99,38 @@ describe("ClientIdentityDirectoryService SQLite ownership", () => {
             },
         });
     }
+
+    async function supplierIdentity(connectionId: string, subject = "supplier-user"): Promise<VerifiedClientIdentity> {
+        await database.getRepository(AuthConnectionEntity).update({ connectionId }, { integrationId: "9", publicConfig: { issuer: "https://supplier.example" } });
+        return { identityDomainId: domainId, connectionId, issuer: "https://supplier.example", subject,
+            authenticatedAt: new Date(), registerSource: "generic-oidc", profile: { email: "old@example.com" },
+            providerAccountIdentity: { issuer: providerAccountIssuer("9", domainId), subject, proof: "provider-account" } };
+    }
+    it("reuses a supplier account across two paths and an email change", async () => {
+        const first = await directory.resolveOrCreate(await supplierIdentity(connectionIds[0]));
+        const secondIdentity = await supplierIdentity(connectionIds[1]); secondIdentity.profile = { email: "new@example.com" };
+        const second = await directory.resolveOrCreate(secondIdentity);
+        expect(String(first.userId)).toBe(String(second.userId));
+        expect(await database.getRepository(ClientUserEntity).count()).toBe(1);
+        expect(await database.getRepository(AuthExternalIdentityEntity).count()).toBe(2);
+        expect(await database.getRepository(AuthCanonicalIdentityEntity).count()).toBe(1);
+    });
+    it("rejects a supplier account anchor for a different instance or subject", async () => {
+        const input = await supplierIdentity(connectionIds[0]);
+        await expect(directory.resolveOrCreate({ ...input, providerAccountIdentity: { ...input.providerAccountIdentity!, issuer: providerAccountIssuer("other", domainId) } })).rejects.toThrow("namespace");
+        await expect(directory.resolveOrCreate({ ...input, providerAccountIdentity: { ...input.providerAccountIdentity!, subject: "other" } })).rejects.toThrow("namespace");
+        expect(await database.getRepository(ClientUserEntity).count()).toBe(0);
+    });
+    it("persists original and supplier anchors together and refuses conflicting owners", async () => {
+        const input = await supplierIdentity(connectionIds[0]);
+        input.canonicalIdentity = { issuer: "https://accounts.google.com", subject: "original-google", proof: "trusted-upstream-google" };
+        const first = await directory.resolveOrCreate(input);
+        expect(await database.getRepository(AuthCanonicalIdentityEntity).count()).toBe(2);
+        const secondInput = await supplierIdentity(connectionIds[1], "another-supplier-user");
+        const second = await directory.resolveOrCreate(secondInput); expect(String(second.userId)).not.toBe(String(first.userId));
+        await expect(directory.resolveOrCreate({ ...secondInput, canonicalIdentity: input.canonicalIdentity })).rejects.toThrow("Canonical identity is bound");
+        expect(await database.getRepository(ClientUserEntity).count()).toBe(2);
+    });
 
     it("keeps one user across two Google Connections and an email change", async () => {
         const first = await directory.resolveOrCreate(identity(domainId, connectionIds[0], "stable-sub", "old@example.com"));

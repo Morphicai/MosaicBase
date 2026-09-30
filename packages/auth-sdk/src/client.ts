@@ -61,7 +61,7 @@ export class AuthClient {
     return success(config);
   }
 
-  async beginRedirect(input: { kind: "google"; connectionKey?: string }): Promise<AuthResult<{ authorizationUrl: string; transactionId: string }>> {
+  async beginRedirect(input: { kind: AuthMethod["kind"]; connectionKey?: string }): Promise<AuthResult<{ authorizationUrl: string; transactionId: string }>> {
     const method = await this.selectMethod(input.kind, "redirect", input.connectionKey);
     if (method.error) return failure(method.error);
     const result = await this.begin(method.data.connectionKey);

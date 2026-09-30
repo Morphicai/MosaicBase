@@ -47,6 +47,8 @@ export class UpdateAuthRealmDto {
 }
 
 export class CreateAuthConnectionDto {
+    @IsOptional() @IsString() @MaxLength(100) displayName?: string;
+    @IsOptional() @IsObject() runtimeSecret?: Record<string, string>;
     @IsString()
     @Matches(/^[a-z][a-z0-9-]{0,63}$/)
     connectionKey: string;
@@ -55,8 +57,17 @@ export class CreateAuthConnectionDto {
     driverKey: string;
 
     @IsOptional()
-    @IsIn(["google", "password"])
-    methodKind?: "google" | "password";
+    @IsIn(["google", "password", "federated"])
+    methodKind?: "google" | "password" | "federated";
+
+    @IsOptional()
+    @IsString()
+    integrationId?: string;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(191)
+    upstreamMethodKey?: string;
 
     @IsOptional()
     @IsString()
@@ -73,6 +84,10 @@ export class CreateAuthConnectionDto {
 }
 
 export class BindAuthConnectionDto {
+    @IsOptional()
+    @IsBoolean()
+    enabled?: boolean;
+
     @IsString()
     connectionId: string;
 
@@ -93,6 +108,12 @@ export class BindAuthConnectionDto {
 
 export class UpdateAuthRealmBindingDto {
     @IsOptional()
+    @IsIn(["pause", "revoke"])
+    sessionAction?: "pause" | "revoke";
+    @IsOptional()
+    @IsObject()
+    bindingConfig?: Record<string, unknown>;
+    @IsOptional()
     @IsBoolean()
     enabled?: boolean;
 
@@ -110,10 +131,17 @@ export class UpdateAuthRealmBindingDto {
 export class SetAuthConnectionStatusDto {
     @IsBoolean()
     enabled: boolean;
+    @IsOptional()
+    @IsIn(["pause", "revoke"])
+    sessionAction?: "pause" | "revoke";
 }
 
 /** Runtime Secret is write-only; omitting it preserves the current credential version. */
 export class UpdateAuthConnectionConfigurationDto {
+    @IsOptional() @IsString() @MaxLength(100) displayName?: string;
+    @IsOptional()
+    @IsObject()
+    sessionPolicy?: { requireProviderLease: boolean };
     @IsOptional()
     @IsObject()
     publicConfig?: Record<string, unknown>;

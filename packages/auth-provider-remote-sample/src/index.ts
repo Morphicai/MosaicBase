@@ -1,85 +1,78 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
-import { AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, VerifiedExternalIdentity } from "@optimus/auth-provider-contract";
-import { IntrospectResult, OptimusServerSdk } from "@optimus/server-sdk";
+import { createRequire } from "node:module";
+import { KeyObject, randomUUID } from "node:crypto";
+import {
+    AUTH_PROVIDER_PROTOCOL, ProviderCredentialRequest, ProviderFlowContext, VerifiedExternalIdentity,
+    parseProviderContext, serializeProviderIdentity,
+} from "@optimus/auth-provider-contract";
+import { IntrospectResult } from "@optimus/server-sdk";
 
-export interface RemoteAssertionRequest {
-    transactionId: string;
-    connection: Pick<AuthProviderConnection, "connectionId" | "connectionKey" | "publicConfig">;
-    input: AuthProviderInput;
-}
+const nativeRequire = createRequire(__filename);
+export const CREDENTIAL_PROOF_TYPE = "optimus-credential+jwt";
 
 export interface RemotePlatformClient {
     verifyServiceToken(token: string, audience?: string): Promise<IntrospectResult>;
-    getServiceToken(audience?: string): string;
 }
 
 export interface RemoteProviderOptions {
-    /** This Remote Provider's registered service key. */
     serviceKey: string;
-    /** The platform Auth service expected to call this endpoint. */
     authServiceKey?: string;
-    assertIdentity(request: RemoteAssertionRequest): Promise<VerifiedExternalIdentity>;
+    /** Independently owned supplier signing key, never derived from a platform key. */
+    signingKey: KeyObject;
+    issuer: string;
+    keyId: string;
+    assertIdentity(request: ProviderCredentialRequest): Promise<VerifiedExternalIdentity>;
+    /** Mandatory atomic one-time reservation; use shared storage in multi-process deployments. */
+    consumeTransaction(context: ProviderFlowContext): Promise<boolean>;
 }
 
-/**
- * Framework-neutral protocol handler. A real remote service plugs in only `assertIdentity`;
- * it never sees platform credentialRef secrets and cannot create platform sessions.
- */
-export function createRemoteAssertionHandler(options: RemoteProviderOptions, client: RemotePlatformClient) {
+export function createRemoteCredentialHandler(options: RemoteProviderOptions, client: RemotePlatformClient) {
     const authServiceKey = options.authServiceKey || "optimus-api";
-    return async (authorization: string | undefined, body: RemoteAssertionRequest): Promise<{ assertion: string; identity: VerifiedExternalIdentity }> => {
+    if (options.signingKey.type !== "private" || options.signingKey.asymmetricKeyType !== "rsa" || !options.keyId) {
+        throw new Error("supplier requires its own RSA signing key and kid");
+    }
+    return async (authorization: string | undefined, body: ProviderCredentialRequest): Promise<{ proof: string }> => {
         if (!authorization?.startsWith("Bearer ")) throw new Error("missing platform service identity");
         const caller = await client.verifyServiceToken(authorization.slice(7), options.serviceKey);
-        if (!caller.active || caller.type !== "service" || caller.service?.key !== authServiceKey) {
-            throw new Error("untrusted platform caller");
-        }
-        if (!isRequest(body)) throw new Error("invalid Remote Provider request");
-        const identity = await options.assertIdentity(body);
-        if (!isIdentityForConnection(identity, body.connection.connectionId)) throw new Error("invalid verified identity assertion");
-        return { assertion: client.getServiceToken(authServiceKey), identity };
+        if (!caller.active || caller.type !== "service" || caller.service?.key !== authServiceKey) throw new Error("untrusted platform caller");
+        const context = parseProviderContext(body?.context);
+        if (!body.input || typeof body.input !== "object" || Array.isArray(body.input)) throw new Error("invalid credential input");
+        if (!await options.consumeTransaction(context)) throw new Error("credential transaction already consumed");
+        const identity = await options.assertIdentity({ context, input: body.input });
+        if (identity.connectionId !== context.connectionId || identity.issuer !== options.issuer) throw new Error("invalid identity source");
+        const safe = serializeProviderIdentity(identity);
+        const jose = nativeRequire("jose");
+        const now = Math.floor(Date.now() / 1000);
+        const proof = await new jose.SignJWT({ protocol: AUTH_PROVIDER_PROTOCOL, context, identity: safe })
+            .setProtectedHeader({ alg: "RS256", typ: CREDENTIAL_PROOF_TYPE, kid: options.keyId })
+            .setIssuer(options.issuer).setSubject(options.serviceKey).setAudience(authServiceKey)
+            .setIssuedAt(now).setExpirationTime(Math.min(now + 60, Math.floor(Date.parse(context.expiresAt) / 1000)))
+            .setJti(randomUUID()).sign(options.signingKey);
+        return { proof };
     };
 }
 
-/** Minimal Node HTTP adapter. In production put it behind TLS and your normal health/metrics setup. */
-export function createRemoteProviderHttpServer(options: RemoteProviderOptions, sdk: OptimusServerSdk) {
-    const handle = createRemoteAssertionHandler(options, sdk);
+/** Credential-only example; interactive federation should expose standard OIDC instead. */
+export function createRemoteProviderHttpServer(options: RemoteProviderOptions, sdk: RemotePlatformClient) {
+    const handle = createRemoteCredentialHandler(options, sdk);
     return createServer(async (request: IncomingMessage, response: ServerResponse) => {
-        if (request.method !== "POST" || request.url !== "/assert") {
-            response.writeHead(404).end();
-            return;
-        }
+        if (request.method !== "POST" || request.url !== "/credentials/complete") { response.writeHead(404).end(); return; }
         try {
-            const body = await readJson(request);
-            const result = await handle(request.headers.authorization, body as RemoteAssertionRequest);
-            response.writeHead(200, { "content-type": "application/json", "x-optimus-service-assertion": `Bearer ${result.assertion}` });
-            response.end(JSON.stringify({ identity: result.identity }));
+            const result = await handle(request.headers.authorization, await readJson(request) as ProviderCredentialRequest);
+            response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+            response.end(JSON.stringify(result));
         } catch {
-            // Do not echo private protocol errors, upstream credentials, or input back to callers.
-            response.writeHead(401, { "content-type": "application/json" });
+            response.writeHead(401, { "content-type": "application/json", "cache-control": "no-store" });
             response.end(JSON.stringify({ error: "remote_identity_rejected" }));
         }
     });
-}
-
-function isRequest(value: unknown): value is RemoteAssertionRequest {
-    const request = value as Partial<RemoteAssertionRequest>;
-    return !!request && typeof request.transactionId === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(request.transactionId)
-        && !!request.connection && typeof request.connection.connectionId === "string" && typeof request.connection.connectionKey === "string"
-        && !!request.input && typeof request.input === "object";
-}
-
-function isIdentityForConnection(value: VerifiedExternalIdentity, connectionId: string): boolean {
-    return value.connectionId === connectionId && typeof value.issuer === "string" && value.issuer.length > 0
-        && typeof value.subject === "string" && value.subject.length > 0 && value.authenticatedAt instanceof Date
-        && !Number.isNaN(value.authenticatedAt.getTime());
 }
 
 async function readJson(request: IncomingMessage): Promise<unknown> {
     const chunks: Buffer[] = [];
     let bytes = 0;
     for await (const chunk of request) {
-        const value = Buffer.from(chunk);
-        bytes += value.length;
+        const value = Buffer.from(chunk); bytes += value.length;
         if (bytes > 64 * 1024) throw new Error("request too large");
         chunks.push(value);
     }

@@ -1,4 +1,5 @@
-import { createHash, createPublicKey, createVerify } from "crypto";
+import { createHash } from "crypto";
+import { joseLibrary } from "./federation-libraries";
 import axios from "axios";
 import { ICacheService } from "@optimus/cache-contract";
 
@@ -56,30 +57,30 @@ export class JwksResolver {
 }
 
 export async function verifyJwtWithJwks(token: string, options: JwtValidationOptions, resolver: JwksResolver): Promise<VerifiedJwt> {
-    const parts = token.split(".");
-    if (parts.length !== 3) throw new Error("JWT format is invalid");
-    const header = decodeJson(parts[0]);
-    const claims = decodeJson(parts[1]);
+    const jose = joseLibrary();
+    const header = jose.decodeProtectedHeader(token);
     const algorithm = stringValue(header.alg);
     const kid = stringValue(header.kid);
     const allowed = options.algorithms?.length ? options.algorithms : ["RS256"];
-    if (!algorithm || !allowed.includes(algorithm) || !kid) throw new Error("JWT algorithm or key id is not allowed");
+    if (!algorithm || !["RS256", "ES256", "PS256", "EdDSA"].includes(algorithm) || !allowed.includes(algorithm) || !kid) {
+        throw new Error("JWT algorithm or key id is not allowed");
+    }
+    if (header.jku || header.x5u || header.jwk) throw new Error("JWT key location is not allowed");
     const jwk = await resolver.getKey(options.jwksUrl, kid);
-    const publicKey = createPublicKey({ key: jwk as any, format: "jwk" });
-    const verifier = createVerify(algorithm === "RS256" ? "RSA-SHA256" : algorithm === "ES256" ? "SHA256" : algorithm);
-    verifier.update(`${parts[0]}.${parts[1]}`);
-    verifier.end();
-    const signature = Buffer.from(parts[2], "base64url");
-    const normalizedSignature = algorithm === "ES256" ? joseEcdsaSignatureToDer(signature) : signature;
-    if (!verifier.verify(publicKey, normalizedSignature)) throw new Error("JWT signature is invalid");
-    if (!stringValue(claims.iss) || ![options.issuer, ...(options.alternateIssuers || [])].some((issuer) => normalizeIssuer(String(claims.iss)) === normalizeIssuer(issuer))) throw new Error("JWT issuer is invalid");
-    if (!audienceMatches(claims.aud, options.audience)) throw new Error("JWT audience is invalid");
-    const now = Math.floor(Date.now() / 1000);
-    if (typeof claims.exp !== "number" || claims.exp <= now) throw new Error("JWT is expired");
-    if (typeof claims.nbf === "number" && claims.nbf > now) throw new Error("JWT is not active");
+    if (jwk.kty === "oct" || jwk.d || jwk.k || (jwk.alg && jwk.alg !== algorithm) || (jwk.use && jwk.use !== "sig")) {
+        throw new Error("JWT signing key is not trusted");
+    }
+    const key = await jose.importJWK(jwk, algorithm);
+    const result = await jose.jwtVerify(token, key, {
+        issuer: [options.issuer, ...(options.alternateIssuers || [])],
+        audience: options.audience,
+        algorithms: allowed,
+        requiredClaims: ["iss", "aud", "sub", "exp"],
+    });
+    const claims = result.payload as Record<string, unknown>;
     if (!stringValue(claims.sub)) throw new Error("JWT subject is missing");
-    if (options.nonce !== undefined && stringValue(claims.nonce) !== options.nonce) throw new Error("OIDC nonce is invalid");
-    return { header, claims };
+    if (options.nonce !== undefined && claims.nonce !== options.nonce) throw new Error("OIDC nonce is invalid");
+    return { header: result.protectedHeader, claims };
 }
 
 export function decodeJson(value: string): Record<string, any> {
@@ -96,10 +97,6 @@ export function normalizeIssuer(value: string): string {
     return value.replace(/\/+$/, "");
 }
 
-function audienceMatches(value: unknown, expected: string): boolean {
-    return typeof value === "string" ? value === expected : Array.isArray(value) && value.includes(expected);
-}
-
 function cacheKey(value: string): string {
     return createHash("sha256").update(value).digest("hex");
 }
@@ -110,19 +107,4 @@ function isJwks(value: unknown): value is JsonWebKeySet {
 
 function stringValue(value: unknown): string | undefined {
     return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-/** JWS ECDSA signatures are raw r||s; Node's crypto verifier expects DER. */
-function joseEcdsaSignatureToDer(signature: Buffer): Buffer {
-    if (signature.length !== 64) throw new Error("ES256 signature is invalid");
-    const integer = (value: Buffer): Buffer => {
-        let start = 0;
-        while (start < value.length - 1 && value[start] === 0) start += 1;
-        const body = value.subarray(start);
-        return body[0] & 0x80 ? Buffer.concat([Buffer.from([0]), body]) : body;
-    };
-    const r = integer(signature.subarray(0, 32));
-    const s = integer(signature.subarray(32));
-    const content = Buffer.concat([Buffer.from([0x02, r.length]), r, Buffer.from([0x02, s.length]), s]);
-    return Buffer.concat([Buffer.from([0x30, content.length]), content]);
 }

@@ -1,3 +1,4 @@
+import type { ProviderMethod } from "./service-protocol";
 /**
  * Framework-neutral onboarding contract. Provider adapters implement this
  * contract in the monorepo first; a stable adapter can later be extracted
@@ -17,6 +18,10 @@ export interface OnboardingFieldDefinition {
   placeholder?: string;
   pattern?: string;
   options?: Array<{ value: string; label: string }>;
+  defaultValue?: string | number | boolean;
+  advanced?: boolean;
+  readOnly?: boolean;
+  disabled?: boolean;
 }
 
 export interface OnboardingValidationError {
@@ -35,11 +40,16 @@ export interface OnboardingNormalizedConfig {
 }
 
 export interface OnboardingDiscoverySnapshot {
+  scope?: Record<string, string | null>;
   providerKind: OnboardingProviderKind;
   discoveredAt: string;
   expiresAt: string;
   resources: Array<Record<string, unknown>>;
   redacted: boolean;
+  complete?: boolean;
+  methods?: ProviderMethod[];
+  warnings?: string[];
+  applications?: Array<{ clientId: string; name: string; appType?: string }>;
 }
 
 export interface OnboardingPlanAction {
@@ -71,11 +81,17 @@ export interface OnboardingVerifyResult {
 }
 
 export interface OnboardingAdapterManifest {
+  displayName?: string;
+  sourceKind?: "integration" | "direct" | "local";
+  sourcePublicFields?: OnboardingFieldDefinition[];
   providerKind: OnboardingProviderKind;
   driverKey: string;
   contractVersion: string;
   capabilities: Array<"manual" | "managed" | "discover" | "verify" | "external-write">;
   minimumProvisioningScopes?: string[];
+  /** Credential fields identifying the immutable upstream management scope (not secret values). */
+  managementIdentityFields?: string[];
+  runtimeMethods?: Record<string, { driverKey: string; methodKind: "google" | "password" | "federated"; interaction: "redirect" | "credential-request" | "challenge" }>;
   manualPublicFields: OnboardingFieldDefinition[];
   runtimeSecretFields: OnboardingFieldDefinition[];
   provisioningCredentialFields: OnboardingFieldDefinition[];
@@ -85,6 +101,9 @@ export interface OnboardingAdapter {
   readonly manifest: OnboardingAdapterManifest;
   validateManual(input: Record<string, unknown>): OnboardingValidationResult;
   normalizeManual(input: Record<string, unknown>): OnboardingNormalizedConfig;
+  normalizeSource?(input: Record<string, unknown>): OnboardingNormalizedConfig;
+  /** Optional management execution; discovery permission does not grant identity proof trust. */
+  discover?(credentials: Record<string, string>, context: { publicConfig: Record<string, unknown> }): Promise<OnboardingDiscoverySnapshot>;
 }
 
 export function validateFields(

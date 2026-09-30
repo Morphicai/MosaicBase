@@ -8,7 +8,7 @@ import { AuthRealmEntity } from "../../system/client-auth/entities/auth-realm.en
 /**
  * Write the minimum platform-owned Auth topology through the caller's existing
  * transaction. Stable keys make this safe for a clean installation, retry and
- * the compatibility migration; existing administrator-edited rows are never
+ * schema installation; existing administrator-edited rows are never
  * overwritten.
  */
 export async function seedAuthBootstrapTopology(queryRunner: QueryRunner, definition: AuthBootstrapDefinition = AUTH_BOOTSTRAP_DEFINITION): Promise<void> {
@@ -20,11 +20,6 @@ export async function seedAuthBootstrapTopology(queryRunner: QueryRunner, defini
     let domain = await domains.findOne({ where: { domainKey: definition.identityDomain.domainKey } });
     if (!domain) {
         domain = await domains.save(domains.create({ ...definition.identityDomain }));
-    } else if (domain.name === "Legacy C端用户目录") {
-        // Upgrade only the exact prior platform-owned display value. A
-        // tenant-edited display name remains administrator-owned.
-        domain.name = definition.identityDomain.name;
-        domain = await domains.save(domain);
     }
 
     let realm = await realms.findOne({ where: { realmKey: definition.realm.realmKey } });
@@ -33,10 +28,6 @@ export async function seedAuthBootstrapTopology(queryRunner: QueryRunner, defini
             ...definition.realm,
             identityDomainId: domain.identityDomainId,
         }));
-    } else if (realm.name === "Legacy C端认证入口") {
-        // Rename only our prior platform-owned label without overwriting custom names.
-        realm.name = definition.realm.name;
-        realm = await realms.save(realm);
     }
 
     if (definition.localPasswordConnection && definition.defaultBinding) {

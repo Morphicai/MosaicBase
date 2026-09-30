@@ -1,3 +1,5 @@
+import { AuthProviderSourceService } from "../auth-provider-source.service";
+import "../providers/__tests__/federation-test-runtime";
 import "reflect-metadata";
 import axios from "axios";
 import cookieParser from "cookie-parser";
@@ -36,6 +38,7 @@ import { JwksResolver } from "../providers/jwt-verifier";
 
 function signedIdToken(key: KeyObject, claims: Record<string, unknown>): string {
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    claims = { iat: Math.floor(Date.now()/1000), ...claims };
     const payload = `${encode({ alg: "RS256", typ: "JWT", kid: "fixture" })}.${encode(claims)}`;
     const signer = createSign("RSA-SHA256");
     signer.update(payload);
@@ -67,7 +70,7 @@ describe("Google Provider HTTP → SQLite acceptance fixture", () => {
                 incoming.on("data", (chunk) => chunks.push(chunk));
                 incoming.on("end", () => {
                     const code = new URLSearchParams(Buffer.concat(chunks).toString()).get("code") || "";
-                    outgoing.end(JSON.stringify({ id_token: tokens.get(code) || "invalid" }));
+                    outgoing.end(JSON.stringify({ access_token: "fixture-access", token_type: "Bearer", id_token: tokens.get(code) || "invalid" }));
                 });
                 return;
             }
@@ -123,7 +126,7 @@ describe("Google Provider HTTP → SQLite acceptance fixture", () => {
         const registry = new AuthProviderRegistry();
         registry.initialize([new GenericOidcProvider(new JwksResolver())]);
         const runtime = new AuthProviderRuntimeService(connections, realms, bindings, database.getRepository(AuthTransactionEntity),
-            registry, state, { resolve: async () => ({ clientSecret: "fixture-secret" }) } as any, directory, sessions);
+            registry, state, { resolve: async () => ({ clientSecret: "fixture-secret" }) } as any, directory, sessions, new AuthProviderSourceService(connections, { findOne: async () => null } as any, { resolve: async () => ({ clientSecret: "fixture-secret" }) } as any));
         const module = await Test.createTestingModule({
             controllers: [AuthProviderController],
             providers: [
@@ -137,6 +140,15 @@ describe("Google Provider HTTP → SQLite acceptance fixture", () => {
         app.setGlobalPrefix("api");
         app.use(cookieParser());
         await app.init();
+        for (const [index, key] of ["google-one", "google-two"].entries()) {
+            const start = await request(app.getHttpServer()).post("/api/auth/trials/realms/fixture/begin").send({ connectionKey: key }).expect(200);
+            const url = new URL(start.body.data.authorizationUrl), code = "trial-" + index;
+            tokens.set(code, signedIdToken(privateKey, { iss: GOOGLE_ISSUER, aud: "fixture-client", sub: "trial-sub", nonce: url.searchParams.get("nonce"), exp: Math.floor(Date.now()/1000)+300 }));
+            const complete = await request(app.getHttpServer()).get("/api/auth/callback").query({ state: url.searchParams.get("state"), code }).expect(200);
+            expect(complete.headers["set-cookie"]).toBeUndefined();
+        }
+        expect(await database.getRepository(ClientUserEntity).count()).toBe(0);
+
     });
 
     afterAll(async () => {

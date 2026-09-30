@@ -14,11 +14,11 @@ describe("ClientSessionService", () => {
         };
         const realm = { realmId: "1", realmKey: "default-client", identityDomainId: "2", enabled: true };
         const domain = { identityDomainId: "2", domainKey: "default-client-users", enabled: true };
-        const binding = { realmId: "1", connectionId: "3", enabled: true, isDefault: true };
+        const binding = { sessionVersion: 1, realmId: "1", connectionId: "3", enabled: true, isDefault: true };
         const realms: any = { findOne: jest.fn(async ({ where }: any) => where.realmKey === "default-client" && realm.enabled ? realm : null) };
-        const bindings: any = { findOne: jest.fn(async () => binding.enabled ? binding : null) };
+        const bindings: any = { findOne: jest.fn(async ({ where }: any) => where.enabled === true && !binding.enabled ? null : binding) };
         const domains: any = { findOne: jest.fn(async ({ where }: any) => where.enabled && !domain.enabled ? null : domain) };
-        const connection = { connectionId: "3", enabled: true };
+        const connection = { sessionVersion: 1, connectionId: "3", enabled: true };
         const connections: any = { findOne: jest.fn(async ({ where }: any) => where.enabled === true && !connection.enabled ? null : connection) };
         const state: any = { isSessionRevoked: jest.fn(async () => false), revokeSession: jest.fn(async () => undefined) };
         const config: any = { get: (key: string, fallback: unknown) => ({ CLIENT_USER_JWT_EXPIRES_IN: "2h", CLIENT_USER_REFRESH_EXPIRES_IN: "7d", CLIENT_SESSION_ISSUER: "test-auth" }[key] ?? fallback) };
@@ -62,6 +62,7 @@ describe("ClientSessionService", () => {
         const tokens = await service.issue(user, "local-password", "default-client");
         expect(await service.verify(tokens.sessionId, "7", "default-client", "client")).not.toBeNull();
         connection.enabled = false;
+        connection.sessionVersion++;
         expect(await service.verify(tokens.sessionId, "7", "default-client", "client")).toBeNull();
     });
 
@@ -75,6 +76,7 @@ describe("ClientSessionService", () => {
         expect(await service.verifyAccessToken(tokens.accessToken)).toBeNull();
         realm.identityDomainId = "2";
         binding.enabled = false;
+        binding.sessionVersion++;
         expect(await service.verifyAccessToken(tokens.accessToken)).toBeNull();
     });
 
@@ -120,4 +122,23 @@ describe("ClientSessionService", () => {
         await expect(service.issueForConnectionKey(user, "local-password", "default-client", "username-password")).rejects.toThrow("用户名密码登录未启用");
         expect(bindings.findOne).toHaveBeenCalled();
     });
+    it("keeps an existing session and refresh usable while new login is paused", async () => {
+        const { service, user, connection, binding } = setup();
+        const tokens = await service.issue(user, "local-password", "default-client");
+        connection.enabled = false; binding.enabled = false;
+        expect(await service.verifyAccessToken(tokens.accessToken)).not.toBeNull();
+        expect(await service.rotateRefreshToken(tokens.refreshToken)).not.toBeNull();
+        await expect(service.issue(user, "local-password", "default-client")).rejects.toThrow();
+    });
+    it("carries a declared provider lease through refresh and refuses its expired boundary", async () => {
+        const { service, user, rows } = setup();
+        const lease = new Date(Date.now()+30_000);
+        const tokens = await service.issueFor(user, { realmId:"1",realmKey:"default-client",identityDomainId:"2",enabled:true } as any,"3","generic-oidc",lease);
+        const rotated = await service.rotateRefreshToken(tokens.refreshToken);expect(rotated).not.toBeNull();
+        const latest=rows.find(row=>row.sid===rotated.sessionId);
+        expect(latest.metadata.providerLeaseExpiresAt).toBe(lease.toISOString());
+        latest.metadata.providerLeaseExpiresAt=new Date(0).toISOString();
+        expect(await service.rotateRefreshToken(rotated.refreshToken)).toBeNull();
+    });
+
 });

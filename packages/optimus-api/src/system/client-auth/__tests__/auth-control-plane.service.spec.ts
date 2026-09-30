@@ -32,6 +32,7 @@ describe("AuthControlPlaneService", () => {
             resolve: jest.fn(async () => ({ clientSecret: "server-only" })),
         } as any;
         const providerRegistry = { has: jest.fn(() => true) } as any;
+        const sources = { check: jest.fn(async () => ({ configuration: "passed", signIn: "passed" })), resolve: jest.fn(async () => ({})) } as any;
         const service = new AuthControlPlaneService(
             repo(connections, "connectionId"), repo(realms, "realmId"), repo(bindings, "realmConnectionId"),
             {
@@ -44,10 +45,29 @@ describe("AuthControlPlaneService", () => {
             { createLog: jest.fn(async () => null) } as any,
             { revokeByConnection: jest.fn(async () => undefined), revokeByRealmConnection: jest.fn(async () => undefined) } as any,
             credentials,
-            providerRegistry,
+            providerRegistry, sources,
         );
-        return { service, connections, realms, bindings, domains, sessions: (service as any).sessions, serviceRegistry, credentials, providerRegistry };
+        return { service, connections, realms, bindings, domains, sessions: (service as any).sessions, serviceRegistry, credentials, providerRegistry, sources };
     }
+
+    it("imports without publishing, rejects unverified publication and distinguishes binding pause/revoke", async () => {
+        const { service, connections, realms, bindings, sessions, sources } = setup();
+        connections.push({ connectionId: "1", connectionKey: "hosted", driverKey: "generic-oidc", enabled: true });
+        realms.push({ realmId: "1", realmKey: "app", enabled: true });
+        await service.bindConnection("app", { connectionId: "1", enabled: false });
+        expect(bindings[0].enabled).toBe(false);
+        expect(sources.resolve).not.toHaveBeenCalled();
+        sources.resolve.mockRejectedValueOnce(new Error("method_trial_required"));
+        await expect(service.updateBinding("app", "hosted", { enabled: true })).rejects.toThrow("method_trial_required");
+        expect(bindings[0].enabled).toBe(false);
+        await service.updateBinding("app", "hosted", { enabled: true });
+        await service.updateBinding("app", "hosted", { enabled: false, sessionAction: "pause" });
+        expect(bindings[0].sessionVersion || 1).toBe(1);
+        expect(sessions.revokeByRealmConnection).not.toHaveBeenCalled();
+        await service.updateBinding("app", "hosted", { enabled: false, sessionAction: "revoke" });
+        expect(bindings[0].sessionVersion).toBe(2);
+        expect(sessions.revokeByRealmConnection).toHaveBeenCalledWith("1", "1");
+    });
 
     it("rejects unallowlisted driver and secret-looking public config", async () => {
         const { service, providerRegistry, connections } = setup();
@@ -62,11 +82,11 @@ describe("AuthControlPlaneService", () => {
         await expect(service.createConnection({ connectionKey: "x", driverKey: "generic-oidc", publicConfig: { clientSecret: "leak" } } as any)).rejects.toThrow("credentialRef");
     });
 
-    it("keeps legacy OIDC unclassified and accepts Google only with a trusted credential reference", async () => {
+    it("defaults OIDC to hosted login and accepts Google only with a trusted credential reference", async () => {
         const { service, credentials } = setup();
         credentials.getMetadata = jest.fn(async () => ({ credentialRef: "authcred_google", version: 1 }));
         const legacy = await service.createConnection({ connectionKey: "old-oidc", driverKey: "generic-oidc", publicConfig: { issuer: "https://issuer.example" } } as any);
-        expect(legacy.methodKind).toBeNull();
+        expect(legacy.methodKind).toBe("federated");
         const googleConfig = { issuer: "https://accounts.google.com", discoveryUrl: "https://accounts.google.com/.well-known/openid-configuration", scope: "openid profile email", clientId: "web.apps.googleusercontent.com", redirectUri: "https://api.example.com/api/auth/callback" };
         await expect(service.createConnection({ connectionKey: "bad-google", driverKey: "generic-oidc", methodKind: "google", publicConfig: googleConfig } as any)).rejects.toThrow("Credential Store");
         const google = await service.createConnection({ connectionKey: "google-main", driverKey: "generic-oidc", methodKind: "google", credentialRef: "authcred_google", publicConfig: googleConfig } as any);
@@ -83,7 +103,7 @@ describe("AuthControlPlaneService", () => {
     });
 
     it("shows a redacted Google readiness reason in the administrator summary", async () => {
-        const { service, connections, realms, bindings, credentials } = setup();
+        const { service, connections, realms, bindings, sources } = setup();
         const config = { issuer: "https://accounts.google.com", discoveryUrl: "https://accounts.google.com/.well-known/openid-configuration", scope: "openid profile email", clientId: "web.apps.googleusercontent.com", redirectUri: "https://api.example.com/api/auth/callback" };
         connections.push({ connectionId: "1", connectionKey: "google", driverKey: "generic-oidc", methodKind: "google", enabled: true, publicConfig: config, credentialRef: "authcred_google" });
         realms.push({ realmId: "2", realmKey: "shop", enabled: true });
@@ -91,10 +111,10 @@ describe("AuthControlPlaneService", () => {
         const readySummary = await service.summary();
         expect(readySummary.connections).toEqual([expect.objectContaining({ readiness: { ready: true } })]);
         expect(readySummary.bindings[0].connection.readiness).toEqual({ ready: true });
-        credentials.resolve.mockResolvedValueOnce({});
+        sources.check.mockResolvedValueOnce({ configuration: "passed", signIn: "pending", reasonCode: "method_trial_required" });
         const summary = await service.summary();
-        expect(summary.connections).toEqual([expect.objectContaining({ readiness: { ready: false, reason: "Client Secret 不可用" } })]);
-        expect(summary.bindings[0].connection.readiness).toEqual({ ready: false, reason: "Client Secret 不可用" });
+        expect(summary.connections).toEqual([expect.objectContaining({ readiness: { ready: false, reason: "method_trial_required" } })]);
+        expect(summary.bindings[0].connection.readiness).toEqual({ ready: false, reason: "method_trial_required" });
         expect(JSON.stringify(summary)).not.toContain("server-only");
     });
 
@@ -222,13 +242,13 @@ describe("AuthControlPlaneService", () => {
         await expect(service.createConnection({
             connectionKey: "private-sso",
             driverKey: "remote-provider",
-            publicConfig: { remoteService: "private-sso-service", endpoint: "http://127.0.0.1:39090/assert" },
+            publicConfig: { remoteService: "private-sso-service", endpoint: "http://127.0.0.1:39090/credentials/complete", issuer: "https://private-sso.example/", jwksUrl: "http://127.0.0.1:39090/jwks" },
         } as any)).rejects.toThrow("identity:assert");
         serviceRegistry.findOne.mockResolvedValue({ key: "private-sso-service", enabled: true, grants: ["identity:assert"] });
         await expect(service.createConnection({
             connectionKey: "private-sso",
             driverKey: "remote-provider",
-            publicConfig: { remoteService: "private-sso-service", endpoint: "http://127.0.0.1:39090/assert" },
+            publicConfig: { remoteService: "private-sso-service", endpoint: "http://127.0.0.1:39090/credentials/complete", issuer: "https://private-sso.example/", jwksUrl: "http://127.0.0.1:39090/jwks" },
         } as any)).resolves.toMatchObject({ driverKey: "remote-provider" });
     });
 

@@ -5,18 +5,24 @@
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "scripts": {
     "build": "tsc",
     "test": "tsc && node --test \"dist/__tests__/*.test.js\""
   },
   "dependencies": {
     "@optimus/auth-provider-contract": "workspace:*",
-    "@optimus/server-sdk": "workspace:*"
+    "@optimus/server-sdk": "workspace:*",
+    "jose": "6.2.12"
   },
   "devDependencies": {
     "@types/node": "^18.0.0",
     "typescript": "^5.0.0"
   },
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=22.12"
+  }
 }

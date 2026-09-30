@@ -1,0 +1,928 @@
+{
+  "betterAuthVersion": "1.7.6",
+  "models": {
+    "user": {
+      "modelName": "op_ba_user",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "email": {
+          "type": "string",
+          "required": true,
+          "unique": true,
+          "index": false
+        },
+        "emailVerified": {
+          "type": "boolean",
+          "required": true,
+          "unique": false,
+          "index": false,
+          "defaultValue": false
+        },
+        "image": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "createdAt": {
+          "type": "date",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "updatedAt": {
+          "type": "date",
+          "required": true,
+          "unique": false,
+          "index": false
+        }
+      },
+      "indexes": []
+    },
+    "session": {
+      "modelName": "op_ba_session",
+      "fields": {
+        "expiresAt": {
+          "type": "date",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "token": {
+          "type": "string",
+          "required": true,
+          "unique": true,
+          "index": false
+        },
+        "createdAt": {
+          "type": "date",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "updatedAt": {
+          "type": "date",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "ipAddress": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "userAgent": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "userId": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": true,
+          "references": {
+            "model": "user",
+            "field": "id",
+            "onDelete": "cascade"
+          }
+        }
+      },
+      "indexes": []
+    },
+    "account": {
+      "modelName": "op_ba_account",
+      "fields": {
+        "accountId": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "providerId": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "userId": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": true,
+          "references": {
+            "model": "user",
+            "field": "id",
+            "onDelete": "cascade"
+          }
+        },
+        "accessToken": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "refreshToken": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "idToken": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "accessTokenExpiresAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "refreshTokenExpiresAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "scope": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "password": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "createdAt": {
+          "type": "date",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "updatedAt": {
+          "type": "date",
+          "required": true,
+          "unique": false,
+          "index": false
+        }
+      },
+      "indexes": []
+    },
+    "verification": {
+      "modelName": "op_ba_verification",
+      "fields": {
+        "identifier": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": true
+        },
+        "value": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "expiresAt": {
+          "type": "date",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "createdAt": {
+          "type": "date",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "updatedAt": {
+          "type": "date",
+          "required": true,
+          "unique": false,
+          "index": false
+        }
+      },
+      "indexes": []
+    },
+    "jwks": {
+      "modelName": "op_ba_jwks",
+      "fields": {
+        "publicKey": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "privateKey": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "createdAt": {
+          "type": "date",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "expiresAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "alg": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "crv": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        }
+      },
+      "indexes": []
+    },
+    "oauthClient": {
+      "modelName": "op_ba_oauth_client",
+      "fields": {
+        "clientId": {
+          "type": "string",
+          "required": true,
+          "unique": true,
+          "index": false
+        },
+        "clientSecret": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "clientDiscoveryId": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "disabled": {
+          "type": "boolean",
+          "required": false,
+          "unique": false,
+          "index": false,
+          "defaultValue": false
+        },
+        "skipConsent": {
+          "type": "boolean",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "enableEndSession": {
+          "type": "boolean",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "subjectType": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "scopes": {
+          "type": "string[]",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "clientCredentialsScopes": {
+          "type": "string[]",
+          "required": false,
+          "unique": false,
+          "index": false,
+          "defaultValue": []
+        },
+        "userId": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": true,
+          "references": {
+            "model": "user",
+            "field": "id"
+          }
+        },
+        "createdAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "updatedAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "name": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "uri": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "icon": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "contacts": {
+          "type": "string[]",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "tos": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "policy": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "softwareId": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "softwareVersion": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "softwareStatement": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "redirectUris": {
+          "type": "string[]",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "postLogoutRedirectUris": {
+          "type": "string[]",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "backchannelLogoutUri": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "backchannelLogoutSessionRequired": {
+          "type": "boolean",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "tokenEndpointAuthMethod": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "applicationType": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "jwks": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "jwksUri": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "grantTypes": {
+          "type": "string[]",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "responseTypes": {
+          "type": "string[]",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "requirePKCE": {
+          "type": "boolean",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "dpopBoundAccessTokens": {
+          "type": "boolean",
+          "required": false,
+          "unique": false,
+          "index": false,
+          "defaultValue": false
+        },
+        "referenceId": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "metadata": {
+          "type": "json",
+          "required": false,
+          "unique": false,
+          "index": false
+        }
+      },
+      "indexes": []
+    },
+    "oauthResource": {
+      "modelName": "op_ba_oauth_resource",
+      "fields": {
+        "identifier": {
+          "type": "string",
+          "required": true,
+          "unique": true,
+          "index": false
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "accessTokenTtl": {
+          "type": "number",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "refreshTokenTtl": {
+          "type": "number",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "signingAlgorithm": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "signingKeyId": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "allowedScopes": {
+          "type": "string[]",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "customClaims": {
+          "type": "json",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "dpopBoundAccessTokensRequired": {
+          "type": "boolean",
+          "required": false,
+          "unique": false,
+          "index": false,
+          "defaultValue": false
+        },
+        "disabled": {
+          "type": "boolean",
+          "required": false,
+          "unique": false,
+          "index": false,
+          "defaultValue": false
+        },
+        "createdAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "updatedAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "policyVersion": {
+          "type": "number",
+          "required": false,
+          "unique": false,
+          "index": false,
+          "defaultValue": 1
+        },
+        "metadata": {
+          "type": "json",
+          "required": false,
+          "unique": false,
+          "index": false
+        }
+      },
+      "indexes": []
+    },
+    "oauthClientResource": {
+      "modelName": "op_ba_oauth_client_resource",
+      "fields": {
+        "clientId": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": true,
+          "references": {
+            "model": "oauthClient",
+            "field": "clientId",
+            "onDelete": "cascade"
+          }
+        },
+        "resourceId": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": true,
+          "references": {
+            "model": "oauthResource",
+            "field": "identifier",
+            "onDelete": "cascade"
+          }
+        },
+        "metadata": {
+          "type": "json",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "createdAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        }
+      },
+      "indexes": [
+        {
+          "fields": [
+            "clientId",
+            "resourceId"
+          ],
+          "unique": true
+        }
+      ]
+    },
+    "oauthRefreshToken": {
+      "modelName": "op_ba_oauth_refresh_token",
+      "fields": {
+        "token": {
+          "type": "string",
+          "required": true,
+          "unique": true,
+          "index": false
+        },
+        "clientId": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": true,
+          "references": {
+            "model": "oauthClient",
+            "field": "clientId"
+          }
+        },
+        "sessionId": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": true,
+          "references": {
+            "model": "session",
+            "field": "id",
+            "onDelete": "set null"
+          }
+        },
+        "userId": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": true,
+          "references": {
+            "model": "user",
+            "field": "id"
+          }
+        },
+        "referenceId": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "authorizationCodeId": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": true
+        },
+        "resources": {
+          "type": "string[]",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "requestedUserInfoClaims": {
+          "type": "string[]",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "expiresAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "createdAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "revoked": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "rotatedAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "rotationReplayResponse": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "rotationReplayExpiresAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "authTime": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "confirmation": {
+          "type": "json",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "scopes": {
+          "type": "string[]",
+          "required": true,
+          "unique": false,
+          "index": false
+        }
+      },
+      "indexes": []
+    },
+    "oauthAccessToken": {
+      "modelName": "op_ba_oauth_access_token",
+      "fields": {
+        "token": {
+          "type": "string",
+          "required": false,
+          "unique": true,
+          "index": false
+        },
+        "clientId": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": true,
+          "references": {
+            "model": "oauthClient",
+            "field": "clientId"
+          }
+        },
+        "sessionId": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": true,
+          "references": {
+            "model": "session",
+            "field": "id",
+            "onDelete": "set null"
+          }
+        },
+        "userId": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": true,
+          "references": {
+            "model": "user",
+            "field": "id"
+          }
+        },
+        "referenceId": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "authorizationCodeId": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": true
+        },
+        "resources": {
+          "type": "string[]",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "requestedUserInfoClaims": {
+          "type": "string[]",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "refreshId": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": true,
+          "references": {
+            "model": "oauthRefreshToken",
+            "field": "id"
+          }
+        },
+        "expiresAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "createdAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "revoked": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "confirmation": {
+          "type": "json",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "scopes": {
+          "type": "string[]",
+          "required": true,
+          "unique": false,
+          "index": false
+        }
+      },
+      "indexes": []
+    },
+    "oauthConsent": {
+      "modelName": "op_ba_oauth_consent",
+      "fields": {
+        "clientId": {
+          "type": "string",
+          "required": true,
+          "unique": false,
+          "index": true,
+          "references": {
+            "model": "oauthClient",
+            "field": "clientId"
+          }
+        },
+        "userId": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": true,
+          "references": {
+            "model": "user",
+            "field": "id"
+          }
+        },
+        "referenceId": {
+          "type": "string",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "resources": {
+          "type": "string[]",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "requestedUserInfoClaims": {
+          "type": "string[]",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "scopes": {
+          "type": "string[]",
+          "required": true,
+          "unique": false,
+          "index": false
+        },
+        "createdAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        },
+        "updatedAt": {
+          "type": "date",
+          "required": false,
+          "unique": false,
+          "index": false
+        }
+      },
+      "indexes": []
+    },
+    "oauthClientAssertion": {
+      "modelName": "op_ba_oauth_client_assertion",
+      "fields": {
+        "expiresAt": {
+          "type": "date",
+          "required": true,
+          "unique": false,
+          "index": false
+        }
+      },
+      "indexes": []
+    }
+  }
+}

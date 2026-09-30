@@ -59,20 +59,20 @@ describe("Auth bootstrap seed", () => {
         expect(realms[0]).toMatchObject(AUTH_BOOTSTRAP_DEFINITION.realm);
     });
 
-    it("renames only the prior platform-owned display labels to the default C-end labels", async () => {
+    it("preserves administrator-owned display labels during idempotent seeding", async () => {
         const runner = connection.createQueryRunner();
         await seedAuthBootstrapTopology(runner);
         const domains = runner.manager.getRepository(AuthIdentityDomainEntity);
         const realms = runner.manager.getRepository(AuthRealmEntity);
         const domain = (await domains.findOneOrFail({ where: { domainKey: AUTH_BOOTSTRAP_DEFINITION.identityDomain.domainKey } }));
         const realm = (await realms.findOneOrFail({ where: { realmKey: AUTH_BOOTSTRAP_DEFINITION.realm.realmKey } }));
-        domain.name = "Legacy C端用户目录";
-        realm.name = "Legacy C端认证入口";
+        domain.name = "Members";
+        realm.name = "Store";
         await domains.save(domain);
         await realms.save(realm);
         await seedAuthBootstrapTopology(runner);
-        expect((await domains.findOneOrFail({ where: { domainKey: domain.domainKey } })).name).toBe("默认 C端用户目录");
-        expect((await realms.findOneOrFail({ where: { realmKey: realm.realmKey } })).name).toBe("默认 C端认证入口");
+        expect((await domains.findOneOrFail({ where: { domainKey: domain.domainKey } })).name).toBe("Members");
+        expect((await realms.findOneOrFail({ where: { realmKey: realm.realmKey } })).name).toBe("Store");
         await runner.release();
     });
 });

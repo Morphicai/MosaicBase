@@ -1,3 +1,4 @@
+import { RequireSuperAdmin } from "../../shared/decorators/super-admin.decorator";
 import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res, ServiceUnavailableException } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ConfigService } from "@nestjs/config";
@@ -33,6 +34,14 @@ export class AuthProviderController {
     async begin(@Param("realmKey") realmKey: string, @Body() dto: BeginProviderAuthDto): Promise<ResultData> {
         const result = await this.runtime.begin(realmKey, dto.connectionKey);
         return ResultData.ok(result);
+    }
+
+    @Post("trials/realms/:realmKey/begin")
+    @RequireSuperAdmin()
+    @HttpCode(200)
+    @ApiOperation({ summary: "管理员试登录：只检查来源，不创建业务用户或会话" })
+    async beginTrial(@Param("realmKey") realmKey: string, @Body() dto: BeginProviderAuthDto): Promise<ResultData> {
+        return ResultData.ok(await this.runtime.beginTrial(realmKey, dto.connectionKey));
     }
 
     @Get("realms/:realmKey/public-config")
@@ -92,6 +101,7 @@ export class AuthProviderController {
     ): Promise<ResultData> {
         try {
             const result = await this.runtime.complete(transactionId, { ...dto }, request.ip || (request as any).connection?.remoteAddress);
+            if (result.trialOnly) return ResultData.ok({ verified: true }, "登录方式验证成功");
             this.writeSessionCookies(response, result.tokens);
             // Platform and external tokens stay in httpOnly cookies / server memory, not JSON.
             return ResultData.ok({ user: safeUser(result.user) }, "登录成功");
@@ -113,6 +123,10 @@ export class AuthProviderController {
     ): Promise<void> {
         try {
             const result = await this.runtime.completeByProviderState(state, { state, code });
+            if (result.trialOnly) {
+                response.type("html").send("<!doctype html><meta charset=utf-8><title>登录方式已验证</title><p>登录方式已验证，可返回管理后台发布。</p>");
+                return;
+            }
             this.writeSessionCookies(response, result.tokens);
             response.redirect(result.completionRedirectUri);
         } catch (error) {

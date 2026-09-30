@@ -1,7 +1,14 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import { Interval } from "@nestjs/schedule";
+import { AuthConnectionEntity } from "../entities/auth-connection.entity";
+import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.entity";
+import { validateFields } from "@optimus/auth-provider-contract";
+import { AuthProviderSourceService } from "../auth-provider-source.service";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash, randomUUID } from "crypto";
-import { Repository } from "typeorm";
+import { Repository, In } from "typeorm";
+import { AuthTransactionEntity } from "../entities/auth-transaction.entity";
+import { AuthCredentialMutation } from "../auth-credential.service";
 import { AuthCredentialService } from "../auth-credential.service";
 import { AuthOnboardingPlanEntity } from "./auth-onboarding-plan.entity";
 import { AuthOnboardingRunEntity, AuthOnboardingRunStatus } from "./auth-onboarding-run.entity";
@@ -21,18 +28,204 @@ export class AuthManagedDiscoveryService {
         private readonly catalog: ProviderOnboardingRegistry,
         private readonly control: AuthControlPlaneService,
         private readonly operationLogs: OperationLogService,
+        private readonly sources: AuthProviderSourceService,
     ) {}
+
+    async createSource(input: { providerKind: string; displayName: string; values: Record<string,unknown>; managementCredential?: Record<string,string> }, actorId?:string) {
+        if(!input.displayName.trim())throw new BadRequestException("显示名称不能为空");
+        const adapter = this.catalog.get(input.providerKind), kind=adapter.manifest.sourceKind;
+        if (!kind) throw new BadRequestException("该适配器未提供来源配置能力");
+        const normalized=this.normalizeSource(adapter,input.values,false);
+        const key=sourceKey(input.providerKind);
+        if (kind === "integration") {
+            const row=await this.createIntegration({integrationKey:key,displayName:input.displayName,providerKind:input.providerKind,...normalized,managementCredential:input.managementCredential},actorId);
+            return { sourceType:"integration", sourceKey:key, source:row };
+        }
+        if (input.managementCredential) throw new BadRequestException("该来源无需管理凭据");
+        const method=Object.values(adapter.manifest.runtimeMethods || {}).find(item=>item.driverKey===adapter.manifest.driverKey);
+        if(!method)throw new BadRequestException("适配器未声明可执行登录方式");
+        const row=await this.control.createConnection({connectionKey:key,displayName:input.displayName,driverKey:adapter.manifest.driverKey,
+            methodKind:method.methodKind,...normalized} as any,actorId);
+        return { sourceType:"connection", sourceKey:key, source:row };
+    }
+
+    async configureSource(type:string,key:string,input:{displayName:string;values:Record<string,unknown>;managementCredential?:Record<string,string>},actorId?:string) {
+        if(!input.displayName.trim())throw new BadRequestException("显示名称不能为空");
+        if(type==="integration") {
+            const row=await this.requireIntegration(key),adapter=this.catalog.get(row.providerKind);
+            const normalized=this.normalizeSource(adapter,input.values,!!row.credentialRef);
+            return this.configureIntegration(key,{displayName:input.displayName,...normalized,managementCredential:input.managementCredential},actorId);
+        }
+        if(type!=="connection")throw new BadRequestException("来源类型无效");
+        const row=await this.connectionRepository().findOne({where:{connectionKey:key}});
+        if(!row||row.integrationId||row.archivedAt)throw new NotFoundException("独立认证来源不存在");
+        const candidates=this.catalog.list().filter(manifest=>manifest.sourceKind!=="integration" && manifest.driverKey===row.driverKey &&
+            Object.values(manifest.runtimeMethods || {}).some(method=>method.methodKind===row.methodKind));
+        if(candidates.length!==1)throw new BadRequestException("此独立来源尚无唯一的已部署配置适配器");
+        const normalized=this.normalizeSource(this.catalog.get(candidates[0].providerKind),input.values,!!row.credentialRef);
+        if(input.managementCredential)throw new BadRequestException("该来源无需管理凭据");
+        return this.control.updateConnectionConfiguration(key,{displayName:input.displayName,...normalized} as any,actorId);
+    }
+
+    private normalizeSource(adapter:ReturnType<ProviderOnboardingRegistry["get"]>, values:Record<string,unknown>, hasSecret:boolean) {
+        const fields=adapter.manifest.sourcePublicFields || adapter.manifest.manualPublicFields;
+        const secrets=adapter.manifest.runtimeSecretFields.map(field=>({...field,required:field.required&&!hasSecret}));
+        if(Object.keys(values).some(key=>![...fields,...secrets].some(field=>field.key===key)))throw new BadRequestException("来源配置包含未知字段");
+        if(fields.some(field=>field.disabled&&values[field.key]===true))throw new BadRequestException("当前尚未支持该登录能力");
+        const validation=validateFields([...fields,...secrets],values);
+        if(!validation.valid)throw new BadRequestException({message:"请补齐来源配置",errors:validation.errors});
+        try {
+            const result=adapter.normalizeSource?adapter.normalizeSource(values):adapter.normalizeManual(values);
+            if(adapter.manifest.sourceKind==="local" && !(result.publicConfig.loginIdentifiers as string[])?.includes("username"))throw new Error("请开放当前已支持的用户名登录");
+            return result;
+        } catch(error) {throw new BadRequestException(error instanceof Error ? error.message : "来源配置无效");}
+    }
+
+    async checkRecords(type:string,key:string) {
+        if(!["integration","connection"].includes(type))throw new BadRequestException("来源类型无效");
+        const integration=type==="integration"?await this.requireIntegration(key):null;
+        const paths=await this.connectionRepository().find({where:integration?{integrationId:integration.integrationId}:{connectionKey:key}});
+        if(!paths.length && !integration)throw new NotFoundException("来源不存在");
+        const transactions=paths.length?await this.integrations.manager.getRepository(AuthTransactionEntity).find({where:{connectionId:In(paths.map(row=>row.connectionId))},order:{createdAt:"DESC"},take:20}):[];
+        return { observedAt:integration?.lastDiscoveredAt||null,syncStatus:integration?.syncStatus||null,
+            checks:paths.map(row=>({connectionKey:row.connectionKey,displayName:row.displayName,readiness:row.readinessSnapshot||null})),
+            authentications:transactions.map(row=>({transactionId:row.transactionId,connectionKey:paths.find(path=>String(path.connectionId)===String(row.connectionId))?.connectionKey,
+                status:row.status,createdAt:row.createdAt,consumedAt:row.consumedAt})) };
+    }
 
     async listIntegrations() {
         const rows = await this.integrations.find({ order: { updatedAt: "DESC" } as any });
         return rows.map(safeIntegration);
     }
 
+    async checkConnection(key: string) {
+        const row=await this.connectionRepository().findOne({where:{connectionKey:key}});
+        if(!row)throw new NotFoundException("Auth connection not found");return this.sources.check(row);
+    }
+    async createIntegration(input: { integrationKey: string; providerKind: string; displayName?: string; publicConfig?: Record<string, unknown>; runtimeSecret?: Record<string, string>; managementCredential?: Record<string,string> }, actorId?: string) {
+        this.catalog.get(input.providerKind);
+        if (await this.integrations.findOne({ where: { integrationKey: input.integrationKey } })) throw new ConflictException("Integration key already exists");
+        const config = safeRuntimeConfig(input.publicConfig || {});
+        const draft = this.integrations.create({ integrationKey: input.integrationKey, displayName: input.displayName?.trim() || input.integrationKey, providerKind: input.providerKind,
+            mode: input.managementCredential ? AuthIntegrationMode.MANAGED : AuthIntegrationMode.MANUAL, ownerScope: "system", status: AuthIntegrationStatus.ACTIVE, enabled: true, sessionVersion: 1,
+            publicConfig: config, credentialRef: null, credentialVersion: 1, syncStatus: "manual", discoverySnapshot: null });
+        if (input.managementCredential) await this.assertManagementScope(draft, input.managementCredential);
+        const mutations: AuthCredentialMutation[] = [];
+        const row = await this.integrations.manager.transaction(async manager => {
+            if (input.runtimeSecret) {
+                const mutation = await this.credentials.storeForConnection(manager, null, assertStringMap(input.runtimeSecret), actorId);
+                mutations.push(mutation); draft.credentialRef=mutation.metadata.credentialRef; draft.credentialVersion=mutation.metadata.version;
+            }
+            if (input.managementCredential) {
+                const mutation = await this.credentials.storeForConnection(manager, null, assertStringMap(input.managementCredential), actorId);
+                mutations.push(mutation); draft.provisioningCredentialRef=mutation.metadata.credentialRef;
+            }
+            return manager.getRepository(AuthProviderIntegrationEntity).save(draft);
+        });
+        for (const mutation of mutations) await this.credentials.recordMutation(mutation, actorId);
+        await this.audit("create_integration", row, actorId);
+        if (input.managementCredential) await this.rediscover(row.integrationKey, actorId);
+        return safeIntegration(row);
+    }
+    async configureIntegration(key: string, input: { displayName?: string; publicConfig?: Record<string, unknown>; runtimeSecret?: Record<string,string>; managementCredential?: Record<string,string> }, actorId?: string) {
+        const row = { ...await this.requireIntegration(key) };
+        if (input.displayName !== undefined) {
+            if (!input.displayName.trim()) throw new BadRequestException("显示名称不能为空");
+            row.displayName=input.displayName.trim();
+        }
+        if (input.publicConfig) {
+            const config = safeRuntimeConfig(input.publicConfig);
+            const connected = await this.connectionRepository().count({ where: { integrationId: row.integrationId } });
+            if (connected && ["issuer","clientId","projectRef","projectUrl","jwksUrl","discoveryUrl"].some(field => row.publicConfig?.[field] !== config[field])) {
+                throw new ConflictException("身份来源和登录应用已固定，更换时请新建认证来源");
+            }
+            row.publicConfig = config;
+        }
+        if (input.managementCredential) await this.assertManagementScope(row,input.managementCredential);
+        const mutations:AuthCredentialMutation[]=[];
+        await this.integrations.manager.transaction(async manager=>{
+            if(input.runtimeSecret){
+                const mutation=await this.credentials.storeForConnection(manager,row.credentialRef,assertStringMap(input.runtimeSecret),actorId);
+                mutations.push(mutation);row.credentialRef=mutation.metadata.credentialRef;row.credentialVersion=mutation.metadata.version;
+            }
+            if(input.managementCredential){
+                const mutation=await this.credentials.storeForConnection(manager,row.provisioningCredentialRef,assertStringMap(input.managementCredential),actorId);
+                mutations.push(mutation);row.provisioningCredentialRef=mutation.metadata.credentialRef;row.mode=AuthIntegrationMode.MANAGED;
+            }
+            await manager.getRepository(AuthProviderIntegrationEntity).save(row);
+        });
+        for(const mutation of mutations)await this.credentials.recordMutation(mutation,actorId);
+        await this.audit("configure_integration", row, actorId);
+        if (input.managementCredential) await this.rediscover(key, actorId);
+        return safeIntegration(row);
+    }
+    async setIntegrationStatus(key: string, enabled: boolean, sessionAction: "pause" | "revoke", actorId?: string) {
+        const row=await this.requireIntegration(key);row.enabled=enabled;
+        if(!enabled && sessionAction==="revoke")row.sessionVersion=(row.sessionVersion||1)+1;
+        row.status=enabled ? row.syncStatus==="failed" ? AuthIntegrationStatus.DEGRADED : AuthIntegrationStatus.ACTIVE : AuthIntegrationStatus.DISABLED;
+        await this.integrations.save(row);await this.audit("integration_"+sessionAction,row,actorId);return safeIntegration(row);
+    }
+    async methodDirectory(key: string) {
+        const integration=await this.requireIntegration(key);
+        const paths=await this.connectionRepository().find({where:{integrationId:integration.integrationId}});
+        const discovered=Array.isArray(integration.discoverySnapshot?.methods) ? integration.discoverySnapshot.methods as any[] : [];
+        const manifest = this.catalog.get(integration.providerKind).manifest;
+        const methods=discovered.length ? discovered : manifest.runtimeMethods?.federated ? [{methodKey:"hosted-login",kind:"federated",interaction:"redirect",displayName:integration.providerKind,upstreamState:"unknown",capabilities:{signIn:true,signUp:false,recovery:false}}] : [];
+        return {integration:safeIntegration(integration),complete:integration.discoverySnapshot?.complete===true,observedAt:integration.lastDiscoveredAt,
+            methods:await Promise.all(methods.map(async method=>{
+                const connection=paths.find(path=>path.upstreamMethodKey===method.methodKey);
+                const runtime=manifest.runtimeMethods?.[method.kind];
+                const supported=!!runtime && this.control.canExecuteDriver(runtime.driverKey);
+                return {...method,supported,unsupportedReason:supported?null:runtime?"runtime_driver_unavailable":"method_driver_not_implemented",connectionKey:connection?.connectionKey||null,connectionId:connection?.connectionId||null,
+                    localEnabled:connection?.enabled||false,check:connection?await this.sources.check(connection):{signIn:"not_imported"},
+                    realms:connection?await this.integrations.manager.getRepository(AuthRealmConnectionEntity).find({where:{connectionId:connection.connectionId}}):[]};
+            }))};
+    }
+    async importMethod(key:string,methodKey:string,input:{connectionKey?:string;realmKey?:string;isDefault?:boolean},actorId?:string){
+        const row=await this.requireIntegration(key),directory=await this.methodDirectory(key);
+        const method=directory.methods.find(item=>item.methodKey===methodKey);
+        if(!method || !method.supported)throw new BadRequestException("Method is not implemented by a deployed adapter");
+        const existing=await this.connectionRepository().findOne({where:{integrationId:row.integrationId,upstreamMethodKey:methodKey}});
+        if(existing)return{connectionKey:existing.connectionKey,reused:true};
+        const config=(method as any).upstreamConfig||{};
+        const runtime=this.catalog.get(row.providerKind).manifest.runtimeMethods[method.kind];
+        const connection=await this.control.createConnection({connectionKey:input.connectionKey || sourceKey(`${key}-${method.kind}`),displayName:method.displayName,driverKey:runtime.driverKey,integrationId:String(row.integrationId),upstreamMethodKey:methodKey,
+            methodKind:runtime.methodKind,publicConfig:config} as any,actorId);
+        if(input.realmKey)await this.control.bindConnection(input.realmKey,{connectionId:String(connection.connectionId),enabled:false,isDefault:false} as any,actorId);
+        return{connectionKey:connection.connectionKey,reused:false,next:"trial_then_publish"};
+    }
     async rediscover(integrationKey: string, actorId?: string) {
-        const integration = await this.integrations.findOne({ where: { integrationKey } });
-        if (!integration?.provisioningCredentialRef) throw new BadRequestException("Integration has no provisioning credential");
-        const provisioningPayload = await this.credentials.resolve(integration.provisioningCredentialRef);
-        return this.discover({ providerKind: integration.providerKind, integrationKey, provisioningPayload, actorId });
+        const row=await this.requireIntegration(integrationKey);
+        if(!row.provisioningCredentialRef)throw new BadRequestException("Integration has no management credential");
+        const adapter=this.catalog.get(row.providerKind);
+        if(!adapter.discover)throw new BadRequestException("Management discovery is not supported");
+        try {
+            const snapshot=await adapter.discover(await this.credentials.resolve(row.provisioningCredentialRef),{publicConfig:row.publicConfig||{}});
+            row.discoverySnapshot=mergeSnapshot(row.discoverySnapshot, snapshot);row.lastDiscoveredAt=new Date();row.syncStatus=snapshot.complete ? "discovered" : "partial";row.failureSummary=null;
+            row.status=row.enabled ? snapshot.complete ? AuthIntegrationStatus.ACTIVE : AuthIntegrationStatus.DEGRADED : AuthIntegrationStatus.DISABLED;
+            await this.integrations.save(row);await this.audit("rediscover",row,actorId);return this.methodDirectory(integrationKey);
+        } catch {row.syncStatus="failed";row.failureSummary="provider_management_unavailable";if(row.enabled)row.status=AuthIntegrationStatus.DEGRADED;await this.integrations.save(row);await this.audit("rediscover_failed",row,actorId);return this.methodDirectory(integrationKey);}
+    }
+    @Interval(5*60_000)
+    async reconcile():Promise<void>{
+        const rows=await this.integrations.find({where:{enabled:true,mode:AuthIntegrationMode.MANAGED}});
+        for(const row of rows)if(row.provisioningCredentialRef)await this.rediscover(row.integrationKey).catch(()=>undefined);
+    }
+    private async requireIntegration(key:string){const row=await this.integrations.findOne({where:{integrationKey:key}});if(!row)throw new NotFoundException("Auth integration not found");return row;}
+    private connectionRepository(){return this.integrations.manager.getRepository(AuthConnectionEntity);}
+    private async audit(action:string,row:AuthProviderIntegrationEntity,actorId?:string){await this.operationLogs.createLog({module:"auth-onboarding",action,userId:actorId,description:`Auth integration ${action}`,afterData:{integrationKey:row.integrationKey,providerKind:row.providerKind,enabled:row.enabled,syncStatus:row.syncStatus,observedAt:row.lastDiscoveredAt,failureSummary:row.failureSummary}});}
+
+    private async assertManagementScope(row: AuthProviderIntegrationEntity, payload: Record<string,string>): Promise<void> {
+        const adapter = this.catalog.get(row.providerKind);
+        if (!adapter.discover) throw new BadRequestException("Management discovery is not supported");
+        if (!validateFields(adapter.manifest.provisioningCredentialFields, payload).valid) throw new BadRequestException("Management credential is incomplete");
+        if (row.publicConfig?.projectRef && payload.projectRef !== row.publicConfig.projectRef) throw new ConflictException("管理凭据必须属于当前 Supabase 项目");
+        if (row.provisioningCredentialRef) {
+            const prior = await this.credentials.resolve(row.provisioningCredentialRef);
+            if ((adapter.manifest.managementIdentityFields || []).some(field => prior[field] !== payload[field])) {
+                throw new ConflictException("Management scope is fixed; create a new integration");
+            }
+        }
     }
 
     async discover(input: { providerKind: string; integrationKey: string; provisioningPayload: Record<string, unknown>; realmKey?: string; isDefault?: boolean; actorId?: string }) {
@@ -41,15 +234,16 @@ export class AuthManagedDiscoveryService {
             throw new BadRequestException("Provider does not support managed discovery");
         }
         const provisioning = assertStringMap(input.provisioningPayload);
+        if (!adapter.discover) throw new BadRequestException("Provider has no management discovery implementation");
+        const existing = await this.integrations.findOne({ where: { integrationKey: input.integrationKey } });
+        if (existing && existing.providerKind !== input.providerKind) throw new ConflictException("Integration provider kind is fixed");
+        if (existing) await this.assertManagementScope(existing, provisioning);
+        const snapshot = await adapter.discover(provisioning, { publicConfig: existing?.publicConfig || {} });
         const provisioningRef = (await this.credentials.create(provisioning, input.actorId)).credentialRef;
-        const snapshot = input.providerKind === "auth0"
-            ? await discoverAuth0(provisioning)
-            : await discoverSupabase(provisioning);
         const realmKey = input.realmKey || DEFAULT_CLIENT_AUTH_REALM_KEY;
         const isDefault = input.isDefault === true;
         const configFingerprint = hash(snapshot);
         const planFingerprint = hash({ snapshot, realmKey, isDefault });
-        const existing = await this.integrations.findOne({ where: { integrationKey: input.integrationKey } });
         const integration = await this.integrations.save(this.integrations.create({
             integrationId: existing?.integrationId,
             integrationKey: input.integrationKey,
@@ -57,12 +251,15 @@ export class AuthManagedDiscoveryService {
             mode: AuthIntegrationMode.MANAGED,
             ownerScope: existing?.ownerScope || "system",
             provisioningCredentialRef: provisioningRef,
-            status: AuthIntegrationStatus.ACTIVE,
+            enabled: existing ? existing.enabled : true,
+            sessionVersion: existing?.sessionVersion || 1,
+            publicConfig: existing?.publicConfig || {}, credentialRef: existing?.credentialRef || null, credentialVersion: existing?.credentialVersion || 1,
+            status: existing?.status || AuthIntegrationStatus.ACTIVE,
             lastDiscoveredAt: new Date(),
             lastVerifiedAt: existing?.lastVerifiedAt || null,
-            syncStatus: "discovered",
+            syncStatus: snapshot.complete ? "discovered" : "partial",
             configFingerprint,
-            discoverySnapshot: snapshot,
+            discoverySnapshot: mergeSnapshot(existing?.discoverySnapshot, snapshot),
             failureSummary: null,
         }));
         await this.operationLogs.createLog({ module: "auth-onboarding", action: "discover", description: `Provider discovery ${input.integrationKey}`, userId: input.actorId, afterData: { integrationKey: input.integrationKey, providerKind: input.providerKind, configFingerprint } });
@@ -92,60 +289,22 @@ export class AuthManagedDiscoveryService {
         if (!plan) throw new BadRequestException("Onboarding plan not found");
         if (input.providerKind !== "supabase") throw new BadRequestException("Managed apply currently requires a manual runtime credential for this Provider");
         const resources = (plan.publicPreview.resources || []) as Array<Record<string, unknown>>;
-        const resource = resources[0];
+        if (resources.length !== 1) throw new BadRequestException("Select a specific discovered method using integration import");
+        const resource = resources.find(item => item.issuer && item.jwksUrl);
         if (!resource) throw new BadRequestException("Managed discovery returned no usable resource");
         const realmKey = input.realmKey || DEFAULT_CLIENT_AUTH_REALM_KEY;
         const isDefault = input.isDefault === true;
         const binding = (plan.actions || []).find((action: any) => action?.action === "bind" && action?.resource === "auth-realm");
         if (!binding || binding.key !== realmKey || Boolean(binding.isDefault) !== isDefault) throw new BadRequestException("Submitted Realm target does not match the preview plan");
-        const connection = await this.control.createConnection({ connectionKey: input.connectionKey, driverKey: "supabase-jwks", publicConfig: { issuer: resource.issuer, jwksUrl: resource.jwksUrl, audience: resource.audience } } as any, input.actorId);
-        await this.control.bindConnection(realmKey, { connectionId: String(connection.connectionId), isDefault } as any, input.actorId);
+        const integration = await this.requireIntegration(run.integrationKey);
+        const connection = await this.control.createConnection({ connectionKey: input.connectionKey, integrationId: String(integration.integrationId), driverKey: "supabase-jwks", publicConfig: { issuer: resource.issuer, jwksUrl: resource.jwksUrl, audience: resource.audience } } as any, input.actorId);
+        await this.control.bindConnection(realmKey, { connectionId: String(connection.connectionId), enabled: false, isDefault: false } as any, input.actorId);
         run.status = AuthOnboardingRunStatus.COMPLETED;
         await this.runs.save(run);
         await this.operationLogs.createLog({ module: "auth-onboarding", action: "apply_managed", description: `应用托管 Provider onboarding plan ${run.runId}`, userId: input.actorId, afterData: { runId: run.runId, providerKind: input.providerKind, connectionKey: input.connectionKey } });
         plan.confirmedAt = new Date(); plan.confirmedBy = input.actorId || null; plan.appliedAt = new Date(); await this.plans.save(plan);
         return { runId: run.runId, status: run.status, connection };
     }
-}
-
-async function discoverAuth0(payload: Record<string, string>) {
-    const domain = payload.domain;
-    const clientId = payload.clientId;
-    const clientSecret = payload.clientSecret;
-    if (!domain || !clientId || !clientSecret) throw new BadRequestException("Auth0 managed discovery requires domain, clientId and clientSecret");
-    const tokenResponse = await fetch(`https://${domain}/oauth/token`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, audience: `https://${domain}/api/v2/`, grant_type: "client_credentials" }) });
-    const tokenBody = await tokenResponse.json().catch(() => ({}));
-    if (!tokenResponse.ok || !tokenBody.access_token) throw new BadRequestException("Auth0 management credential was rejected");
-    const headers = { Authorization: `Bearer ${tokenBody.access_token}` };
-    const [clients, connections] = await Promise.all([
-        fetch(`https://${domain}/api/v2/clients?per_page=100`, { headers }).then(readJson),
-        fetch(`https://${domain}/api/v2/connections?per_page=100`, { headers }).then(readJson),
-    ]);
-    return {
-        providerKind: "auth0", redacted: true, discoveredAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-        resources: (connections as any[]).filter((row) => row.strategy).map((row) => ({ connectionKey: `auth0-${row.name}`, upstreamConnection: row.name, strategy: row.strategy, enabledClients: Array.isArray(row.enabled_clients) ? row.enabled_clients.length : 0 })),
-        applications: (clients as any[]).map((row) => ({ clientId: row.client_id, name: row.name, appType: row.app_type })),
-    };
-}
-
-async function discoverSupabase(payload: Record<string, string>) {
-    const projectRef = payload.projectRef;
-    const accessToken = payload.accessToken || payload.managementToken;
-    if (!projectRef || !accessToken) throw new BadRequestException("Supabase managed discovery requires projectRef and accessToken");
-    const response = await fetch(`https://api.supabase.com/v1/projects/${encodeURIComponent(projectRef)}`, { headers: { Authorization: `Bearer ${accessToken}` } });
-    const project = await response.json().catch(() => ({}));
-    if (!response.ok || !project.ref) throw new BadRequestException("Supabase management credential was rejected");
-    const url = `https://${project.ref}.supabase.co`;
-    return {
-        providerKind: "supabase", redacted: true, discoveredAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-        resources: [{ connectionKey: `supabase-${project.ref}`, projectRef: project.ref, projectUrl: url, issuer: `${url}/auth/v1`, jwksUrl: `${url}/auth/v1/.well-known/jwks.json`, audience: "authenticated" }],
-    };
-}
-
-async function readJson(response: Response): Promise<any> {
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new BadRequestException("Provider discovery request failed");
-    return body;
 }
 
 function assertStringMap(value: Record<string, unknown>): Record<string, string> {
@@ -162,9 +321,36 @@ function hash(value: unknown): string {
 }
 
 function safeIntegration(row: AuthProviderIntegrationEntity) {
-    return { integrationId: row.integrationId, integrationKey: row.integrationKey, providerKind: row.providerKind, mode: row.mode, status: row.status, provisioningCredentialRef: row.provisioningCredentialRef, lastDiscoveredAt: row.lastDiscoveredAt, syncStatus: row.syncStatus, configFingerprint: row.configFingerprint };
+    return { displayName: row.displayName, integrationId: row.integrationId, integrationKey: row.integrationKey, providerKind: row.providerKind, mode: row.mode, status: row.status, enabled: row.enabled, sessionVersion: row.sessionVersion, publicConfig: row.publicConfig, credentialRef: row.credentialRef, credentialVersion: row.credentialVersion, failureSummary: row.failureSummary, provisioningCredentialRef: row.provisioningCredentialRef, lastDiscoveredAt: row.lastDiscoveredAt, syncStatus: row.syncStatus, configFingerprint: row.configFingerprint };
 }
 
 function realmBindingSummary(realmKey: string): string {
     return realmKey === DEFAULT_CLIENT_AUTH_REALM_KEY ? "绑定默认 C端认证入口" : `绑定 Realm ${realmKey}`;
 }
+
+function safeRuntimeConfig(value:Record<string,unknown>):Record<string,unknown>{
+    const allowed=["issuer","clientId","redirectUri","scope","discoveryUrl","jwksUrl","audience","projectUrl","projectRef","algorithms","accessTokenAudience","maxAge"];
+    if(Object.keys(value).some(key=>!allowed.includes(key)))throw new BadRequestException("Unknown or sensitive runtime field");
+    for(const field of ["issuer","redirectUri","discoveryUrl","jwksUrl","projectUrl"]){
+        if(value[field]===undefined)continue;let url:URL;try{url=new URL(String(value[field]));}catch{throw new BadRequestException("Invalid runtime URL");}
+        const local=process.env.NODE_ENV!=="production" && url.protocol==="http:" && ["localhost","127.0.0.1"].includes(url.hostname);
+        if(url.protocol!=="https:"&&!local||url.username||url.password||url.hash)throw new BadRequestException("Runtime URL must be fixed HTTPS");
+    }
+    return { ...value, ...(value.clientId ? { scope: value.scope || "openid profile email" } : {}) };
+}
+
+/** Missing rows are closure evidence only for a complete directory; partial observations retain prior facts. */
+function mergeSnapshot(previous: Record<string,unknown> | null | undefined, snapshot: any): Record<string,unknown> {
+    const old = new Map<string,any>((Array.isArray(previous?.methods) ? previous.methods : []).map((method:any) => [method.methodKey, method]));
+    const methods = (snapshot.methods || []).map((method:any) => {
+        const prior = old.get(method.methodKey); old.delete(method.methodKey);
+        if (!snapshot.complete || method.upstreamState === "unknown") return { ...prior, ...method,
+            upstreamState: "unknown", lastKnownUpstreamState: prior?.lastKnownUpstreamState || prior?.upstreamState || "unknown" };
+        return { ...method, lastKnownUpstreamState: null };
+    });
+    for (const method of old.values()) methods.push({ ...method, upstreamState: snapshot.complete ? "disabled" : "unknown",
+        lastKnownUpstreamState: snapshot.complete ? null : method.lastKnownUpstreamState || method.upstreamState });
+    return { ...snapshot, methods };
+}
+
+function sourceKey(prefix:string):string { return prefix.toLowerCase().replace(/[^a-z0-9-]/g,"-").slice(0,45)+"-"+randomUUID().slice(0,8); }

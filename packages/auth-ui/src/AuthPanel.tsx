@@ -40,7 +40,7 @@ export function AuthPanel({ className, title = "Sign in", initialMode = "login",
   }, [client]);
 
   const methods = [...(config?.methods || [])].sort((a, b) => a.displayOrder - b.displayOrder || a.connectionKey.localeCompare(b.connectionKey));
-  const googleMethods = methods.filter((method) => method.kind === "google" && method.interaction === "redirect");
+  const redirectMethods = methods.filter((method) => method.interaction === "redirect");
   const passwordMethods = methods.filter((method) => method.kind === "password" && method.interaction === "credential-request");
   const passwordMethod = passwordConnectionKey === null
     ? passwordMethods[0]
@@ -55,10 +55,10 @@ export function AuthPanel({ className, title = "Sign in", initialMode = "login",
     if (authError.code === "method_unavailable" || authError.status === 404) await reloadConfig();
   };
 
-  const startGoogle = async (connectionKey: string) => {
+  const startRedirect = async (kind: "google" | "password" | "federated", connectionKey: string) => {
     if (!client) return;
     setBusy(true); setError(null);
-    const result = await client.beginRedirect({ kind: "google", connectionKey });
+    const result = await client.beginRedirect({ kind, connectionKey });
     if (result.error) {
       setError(result.error.message);
       await refreshIfUnavailable(result.error);
@@ -124,12 +124,12 @@ export function AuthPanel({ className, title = "Sign in", initialMode = "login",
         <p>No sign-in methods are enabled for this project.</p>
         <button type="button" onClick={() => { void reloadConfig(); }}>Check again</button>
       </div>}
-      {!configError && googleMethods.map((method, index) => <button key={method.connectionKey} type="button" data-testid={index === 0 ? "auth-google" : `auth-google-${method.connectionKey}`} style={{ ...secondary, marginBottom: 14 }} disabled={busy || !client} onClick={() => { void startGoogle(method.connectionKey); }}>
-        <img src={googleLogoDataUrl} alt="" width={20} height={20} style={{ objectFit: "contain" }} />
-        {googleMethods.length === 1 ? "Continue with Google" : `Continue with ${method.displayName || "Google"} · ${method.connectionKey}`}
+      {!configError && redirectMethods.map((method, index) => <button key={method.connectionKey} type="button" data-testid={method.kind === "google" ? index === 0 ? "auth-google" : `auth-google-${method.connectionKey}` : `auth-provider-${method.connectionKey}`} style={{ ...secondary, marginBottom: 14 }} disabled={busy || !client} onClick={() => { void startRedirect(method.kind, method.connectionKey); }}>
+        {method.kind === "google" && <img src={googleLogoDataUrl} alt="" width={20} height={20} style={{ objectFit: "contain" }} />}
+        {method.kind === "google" && redirectMethods.length === 1 ? "Continue with Google" : `Continue with ${method.displayName || "your account"}`}
       </button>)}
       {!configError && passwordMethods.length > 0 && <>
-        {googleMethods.length > 0 && <p style={{ textAlign: "center", color: "#64748b", fontSize: 13, margin: "14px 0" }}>or use a password</p>}
+        {redirectMethods.length > 0 && <p style={{ textAlign: "center", color: "#64748b", fontSize: 13, margin: "14px 0" }}>or use a password</p>}
         {(passwordMethods.length > 1 || passwordSelectionMissing) && <div style={{ marginBottom: 12 }}><label htmlFor={`${formId}-connection`} style={label}>Password provider</label><select id={`${formId}-connection`} value={passwordMethod?.connectionKey || ""} onChange={(event) => { setPasswordConnectionKey(event.target.value); setKind(null); setIdentifier(""); setPassword(""); setError(null); }} style={field}>{passwordSelectionMissing && <option value="" disabled>Choose a password method</option>}{passwordMethods.map((method) => <option key={method.connectionKey} value={method.connectionKey}>{method.displayName || method.connectionKey} · {method.connectionKey}</option>)}</select></div>}
         {passwordSelectionMissing && <p role="status">The selected password method is no longer available. Choose another method to continue.</p>}
         {passwordMethod && policy && selectedKind && <>

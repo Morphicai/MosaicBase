@@ -1,3 +1,5 @@
+import { fixtureSources } from "./runtime-source.fixture";
+import "./federation-test-runtime";
 import { createPublicKey, createSign, generateKeyPairSync, KeyObject } from "crypto";
 import { createServer, Server } from "http";
 import { AuthProviderConnection, AuthProviderTransaction } from "@optimus/auth-provider-contract";
@@ -9,6 +11,7 @@ import { SupabaseJwksProvider } from "../supabase.provider";
 
 function signJwt(privateKey: KeyObject, claims: Record<string, unknown>): string {
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    claims = { iat: Math.floor(Date.now() / 1000), ...claims };
     const header = encode({ alg: "RS256", typ: "JWT", kid: "fixture" });
     const body = encode(claims);
     const signer = createSign("RSA-SHA256");
@@ -37,7 +40,7 @@ describe("Provider Runtime fixture E2E", () => {
             }
             if (request.url === "/token") {
                 await new Promise<void>((resolve) => request.resume().on("end", resolve));
-                response.end(JSON.stringify({ id_token: signJwt(privateKey, { iss: `http://127.0.0.1:${port}/oidc`, aud: "oidc-client", sub: "oidc-user", nonce: oidcNonce, exp: Math.floor(Date.now() / 1000) + 300, email: "oidc@example.com" }) }));
+                response.end(JSON.stringify({ access_token: "fixture-access", token_type: "Bearer", id_token: signJwt(privateKey, { iss: `http://127.0.0.1:${port}/oidc`, aud: "oidc-client", sub: "oidc-user", nonce: oidcNonce, exp: Math.floor(Date.now() / 1000) + 300, email: "oidc@example.com" }) }));
                 return;
             }
             response.statusCode = 404;
@@ -73,7 +76,7 @@ describe("Provider Runtime fixture E2E", () => {
         registry.initialize([new GenericOidcProvider(new JwksResolver()), new SupabaseJwksProvider(new JwksResolver())]);
         const directory: any = { resolveOrCreate: jest.fn(async (identity: any) => ({ userId: identity.subject, username: null, status: "active" })) };
         const sessions: any = { issueFor: jest.fn(async (_user: any, _realm: any, connectionId: string) => ({ accessToken: `platform-${connectionId}`, refreshToken: "refresh", expiresIn: 60, sessionId: `sid-${connectionId}` })) };
-        const service = new AuthProviderRuntimeService(connections, realms, bindings, transactions, registry, state, { resolve: jest.fn(async () => ({})) } as any, directory, sessions);
+        const service = new AuthProviderRuntimeService(connections, realms, bindings, transactions, registry, state, { resolve: jest.fn(async () => ({})) } as any, directory, sessions, fixtureSources({ resolve: jest.fn(async () => ({})) } as any));
 
         const oidcBegin = await service.begin("fixture", "oidc");
         oidcNonce = String((stateRows.get(oidcBegin.transactionId).context as any).nonce);

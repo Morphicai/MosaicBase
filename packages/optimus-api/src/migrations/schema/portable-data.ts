@@ -41,7 +41,7 @@ export async function addPortableColumn(queryRunner: QueryRunner, table: string,
     if (await queryRunner.hasColumn(table, column.name)) return;
     if (isSqlite(queryRunner)) {
         const type = String(column.type).toLowerCase();
-        if (!/^(bigint|datetime|varchar|text)$/.test(type) || (column.length && !/^\d+$/.test(column.length))) throw new Error("Unsupported portable SQLite column type");
+        if (!/^(bigint|int|integer|boolean|datetime|varchar|text)$/.test(type) || (column.length && !/^\d+$/.test(column.length))) throw new Error("Unsupported portable SQLite column type");
         const dataType = type + (column.length ? `(${column.length})` : "");
         const defaultSql = column.default === undefined || column.default === null ? "" : ` DEFAULT ${column.default}`;
         await queryRunner.query(`ALTER TABLE ${escape(queryRunner, table)} ADD COLUMN ${escape(queryRunner, column.name)} ${dataType}${column.isNullable ? "" : " NOT NULL"}${defaultSql}`);

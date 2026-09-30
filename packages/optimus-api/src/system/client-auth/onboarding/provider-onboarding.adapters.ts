@@ -1,3 +1,4 @@
+import { discoverAuth0, discoverSupabase } from "./provider-management.adapters";
 import {
     OnboardingAdapter,
     OnboardingNormalizedConfig,
@@ -14,8 +15,11 @@ const googlePublicFields = [
 ];
 
 export const googleOnboardingAdapter: OnboardingAdapter = {
+    normalizeSource: input => ({ publicConfig: googlePublicConfig(input), ...(input.clientSecret ? { runtimeSecret: { clientSecret: String(input.clientSecret) } } : {}) }),
     manifest: {
         providerKind: "google",
+        displayName: "Google 直连", sourceKind: "direct", sourcePublicFields: googlePublicFields,
+        runtimeMethods: { google: { driverKey: "generic-oidc", methodKind: "google", interaction: "redirect" } },
         driverKey: "generic-oidc",
         contractVersion: "1.0.0",
         capabilities: ["manual"],
@@ -58,8 +62,14 @@ const localPasswordPublicFields = [
 ];
 
 export const auth0OnboardingAdapter: OnboardingAdapter = {
+    discover: discoverAuth0,
     manifest: {
         providerKind: "auth0",
+        displayName: "Auth0", sourceKind: "integration", sourcePublicFields: auth0PublicFields.filter(field => !["connection", "accessTokenAudience"].includes(field.key)),
+        managementIdentityFields: ["domain"],
+        runtimeMethods: { google: { driverKey: "generic-oidc", methodKind: "google", interaction: "redirect" },
+            password: { driverKey: "generic-oidc", methodKind: "federated", interaction: "redirect" },
+            federated: { driverKey: "generic-oidc", methodKind: "federated", interaction: "redirect" } },
         driverKey: "generic-oidc",
         contractVersion: "1.0.0",
         capabilities: ["manual", "managed", "discover", "verify"],
@@ -82,19 +92,34 @@ export const auth0OnboardingAdapter: OnboardingAdapter = {
     },
     normalizeManual(input): OnboardingNormalizedConfig {
         const { clientSecret, ...publicConfig } = input as Record<string, unknown>;
-        return { publicConfig, runtimeSecret: { clientSecret: String(clientSecret) } };
+        return { publicConfig, ...(clientSecret ? { runtimeSecret: { clientSecret: String(clientSecret) } } : {}) };
     },
 };
 
 export const supabaseOnboardingAdapter: OnboardingAdapter = {
+    normalizeSource(input) {
+        const project = new URL(String(input.projectUrl));
+        if (project.pathname !== "/" || project.search || project.hash || project.username || project.password) throw new Error("项目地址只填写 origin，例如 https://project.supabase.co");
+        const projectUrl = project.origin;
+        return { publicConfig: { projectUrl, issuer: projectUrl + "/auth/v1", jwksUrl: projectUrl + "/auth/v1/.well-known/jwks.json", audience: "authenticated", redirectUri: input.redirectUri,
+            ...(project.hostname.endsWith(".supabase.co") ? { projectRef: project.hostname.split(".")[0] } : {}) },
+            ...(input.publishableKey ? { runtimeSecret: { publishableKey: String(input.publishableKey) } } : {}) };
+    },
+    discover: discoverSupabase,
     manifest: {
         providerKind: "supabase",
+        displayName: "Supabase", sourceKind: "integration", sourcePublicFields: [
+            { key: "projectUrl", label: "项目地址", type: "url", required: true, placeholder: "https://project.supabase.co" },
+            { key: "redirectUri", label: "平台回调地址", type: "url", required: true, help: "复制到 Supabase 的允许重定向地址。" },
+        ],
+        managementIdentityFields: ["projectRef"],
+        runtimeMethods: { google: { driverKey: "supabase-google", methodKind: "google", interaction: "redirect" } },
         driverKey: "supabase-jwks",
         contractVersion: "1.0.0",
         capabilities: ["manual", "managed", "discover", "verify"],
         minimumProvisioningScopes: ["projects:read", "secrets:read"],
         manualPublicFields: supabasePublicFields,
-        runtimeSecretFields: [],
+        runtimeSecretFields: [{ key: "publishableKey", label: "Supabase Publishable Key", type: "secret", required: true, help: "Google PKCE 运行凭据；不是管理 PAT 或 service_role。" }],
         provisioningCredentialFields: [
             { key: "projectRef", label: "Supabase Project Ref", type: "string", required: true, help: "Dashboard URL 中的 20 位 Project Ref" },
             { key: "accessToken", label: "Supabase Scoped PAT / OAuth Token", type: "secret", required: true, help: "需要目标项目的 Project Settings Read；读取 API Keys 时另需 API Keys Read" },
@@ -112,6 +137,12 @@ export const supabaseOnboardingAdapter: OnboardingAdapter = {
 export const usernamePasswordOnboardingAdapter: OnboardingAdapter = {
     manifest: {
         providerKind: "username-password",
+        displayName: "平台内置认证", sourceKind: "local", runtimeMethods: { password: { driverKey: "local-password", methodKind: "password", interaction: "credential-request" } }, sourcePublicFields: localPasswordPublicFields.map(field => ({ ...field,
+            ...(["allowEmail", "allowPhone"].includes(field.key) ? { disabled: true, defaultValue: false, help: "验证投递尚未接入，当前不能发布该标识的登录。" } : {}),
+            ...(field.key === "allowUsername" ? { defaultValue: true } : {}),
+            ...(field.key === "minimumPasswordLength" ? { defaultValue: 8 } : {}),
+            ...(field.key === "maximumPasswordLength" ? { defaultValue: 128 } : {}),
+        })),
         driverKey: "local-password",
         contractVersion: "1.0.0",
         capabilities: ["manual"],

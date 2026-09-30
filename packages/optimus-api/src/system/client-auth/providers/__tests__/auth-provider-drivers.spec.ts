@@ -1,3 +1,4 @@
+import "./federation-test-runtime";
 import { createPublicKey, createSign, generateKeyPairSync, KeyObject } from "crypto";
 import { createServer, Server } from "http";
 import axios from "axios";
@@ -10,6 +11,7 @@ import { googlePublicConfig } from "../google-preset";
 
 function jwt(privateKey: KeyObject, claims: Record<string, unknown>, kid = "test-key", algorithm: "RS256" | "ES256" = "RS256"): string {
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    claims = { iat: Math.floor(Date.now() / 1000), ...claims };
     const header = encode({ alg: algorithm, typ: "JWT", kid });
     const body = encode(claims);
     const signer = createSign(algorithm === "RS256" ? "RSA-SHA256" : "SHA256");
@@ -72,7 +74,7 @@ describe("Auth provider drivers", () => {
         const es256Token = jwt(es256Keys, { iss: "https://project.supabase.co/auth/v1", aud: "authenticated", sub: "es256-user", exp: Math.floor(Date.now() / 1000) + 300 }, "es256-key", "ES256");
         await expect(provider.complete(connection, tx(), { accessToken: es256Token })).resolves.toMatchObject({ subject: "es256-user" });
         await expect(provider.complete({ ...connection, publicConfig: { ...connection.publicConfig, algorithms: ["RS256"] } }, tx(), { accessToken: es256Token })).rejects.toThrow("algorithm");
-        await expect(provider.complete(connection, tx(), { accessToken: jwt(keys, { iss: "https://project.supabase.co/auth/v1", aud: "wrong", sub: "user-1", exp: Math.floor(Date.now() / 1000) + 300 }) })).rejects.toThrow("audience");
+        await expect(provider.complete(connection, tx(), { accessToken: jwt(keys, { iss: "https://project.supabase.co/auth/v1", aud: "wrong", sub: "user-1", exp: Math.floor(Date.now() / 1000) + 300 }) })).rejects.toThrow(/aud/);
         await expect(provider.complete({ ...connection, secrets: { signingSecret: "must-not-be-used" } }, tx(), { accessToken: token })).rejects.toThrow("shared signing");
     });
 
@@ -80,17 +82,17 @@ describe("Auth provider drivers", () => {
         const options = { issuer: "https://accounts.google.com", alternateIssuers: ["accounts.google.com"], audience: "web.apps.googleusercontent.com", jwksUrl, algorithms: ["RS256"], nonce: "nonce-1" };
         const claims = { iss: "accounts.google.com", aud: options.audience, sub: "stable-google-sub", exp: Math.floor(Date.now() / 1000) + 300, nonce: "nonce-1" };
         await expect(verifyJwtWithJwks(jwt(keys, claims), options, new JwksResolver())).resolves.toMatchObject({ claims: { sub: "stable-google-sub" } });
-        await expect(verifyJwtWithJwks(jwt(keys, { ...claims, iss: "https://evil.example" }), options, new JwksResolver())).rejects.toThrow("issuer");
-        await expect(verifyJwtWithJwks(jwt(keys, { ...claims, aud: "other" }), options, new JwksResolver())).rejects.toThrow("audience");
+        await expect(verifyJwtWithJwks(jwt(keys, { ...claims, iss: "https://evil.example" }), options, new JwksResolver())).rejects.toThrow(/iss|issuer/);
+        await expect(verifyJwtWithJwks(jwt(keys, { ...claims, aud: "other" }), options, new JwksResolver())).rejects.toThrow(/aud/);
         await expect(verifyJwtWithJwks(jwt(keys, { ...claims, nonce: "wrong" }), options, new JwksResolver())).rejects.toThrow("nonce");
-        await expect(verifyJwtWithJwks(jwt(keys, { ...claims, exp: 1 }), options, new JwksResolver())).rejects.toThrow("expired");
+        await expect(verifyJwtWithJwks(jwt(keys, { ...claims, exp: 1 }), options, new JwksResolver())).rejects.toThrow(/exp|expired/);
         const unknownKey = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
         await expect(verifyJwtWithJwks(jwt(unknownKey, claims), options, new JwksResolver())).rejects.toThrow("signature");
     });
 
     it("maps a verified Google issuer alias to the canonical issuer and stable subject", async () => {
         const claim = { iss: "accounts.google.com", aud: "web.apps.googleusercontent.com", sub: "google-sub-1", exp: Math.floor(Date.now() / 1000) + 300, nonce: "nonce-1", email: "stable@gmail.com", email_verified: true };
-        const post = jest.spyOn(axios, "post").mockResolvedValue({ data: { id_token: jwt(keys, claim) } } as any);
+        const post = jest.spyOn(axios, "post").mockResolvedValue({ data: { access_token: "fixture-access", token_type: "Bearer", id_token: jwt(keys, claim) } } as any);
         try {
             const provider = new GenericOidcProvider(new JwksResolver());
             const connection: AuthProviderConnection = { connectionId: "google-1", connectionKey: "google", driverKey: "generic-oidc", publicConfig: {} };
@@ -105,7 +107,7 @@ describe("Auth provider drivers", () => {
                 verifiedEmail: { value: "stable@gmail.com", source: "google-id-token", upstreamSubject: "google-sub-1", method: "oidc-email-verified" },
                 profile: { email: "stable@gmail.com" },
             });
-            post.mockResolvedValueOnce({ data: { id_token: jwt(keys, { ...claim, email: "mutable@example.com" }) } } as any);
+            post.mockResolvedValueOnce({ data: { access_token: "fixture-access", token_type: "Bearer", id_token: jwt(keys, { ...claim, email: "mutable@example.com" }) } } as any);
             const nonHosted = await provider.complete(connection, transaction, { state: "state-1", code: "code-2" });
             expect(nonHosted).not.toHaveProperty("verifiedEmail");
             expect(post).toHaveBeenCalledWith("https://oauth2.googleapis.com/token", expect.stringContaining("code_verifier=verifier"), expect.anything());
@@ -114,7 +116,7 @@ describe("Auth provider drivers", () => {
 
     it("extracts the original Google subject only from a configured Auth0 Google Social Connection", async () => {
         const claim = { iss: issuer, aud: "auth0-client", sub: "google-oauth2|123456789012345678901", exp: Math.floor(Date.now() / 1000) + 300, nonce: "nonce-auth0", email: "social@gmail.com", email_verified: true };
-        const post = jest.spyOn(axios, "post").mockResolvedValue({ data: { id_token: jwt(keys, claim) } } as any);
+        const post = jest.spyOn(axios, "post").mockResolvedValue({ data: { access_token: "fixture-access", token_type: "Bearer", id_token: jwt(keys, claim) } } as any);
         try {
             const provider = new GenericOidcProvider(new JwksResolver());
             const connection: AuthProviderConnection = { connectionId: "auth0-google", connectionKey: "auth0-google", driverKey: "generic-oidc", publicConfig: { connection: "google-oauth2" } };
@@ -130,6 +132,24 @@ describe("Auth provider drivers", () => {
             const unclassified = await provider.complete({ ...connection, publicConfig: {} }, transaction, { state: "state-auth0", code: "code" });
             expect(unclassified).not.toHaveProperty("canonicalIdentity");
             expect(unclassified).not.toHaveProperty("verifiedEmail");
+        } finally { post.mockRestore(); }
+    });
+
+    it("rejects substituted authorized party, missing issue time and stale reauthentication", async () => {
+        const now = Math.floor(Date.now()/1000);
+        const claims = { iss: issuer, aud: ["auth0-client", "another"], azp: "attacker", sub: "user", exp: now+300, nonce: "nonce" };
+        const post = jest.spyOn(axios, "post");
+        const provider = new GenericOidcProvider(new JwksResolver());
+        const connection: AuthProviderConnection = { connectionId:"oidc",connectionKey:"oidc",driverKey:"generic-oidc",publicConfig:{} };
+        const transaction: AuthProviderTransaction = { ...tx(),connectionId:"oidc",context:{state:"state",nonce:"nonce",codeVerifier:"verifier",redirectUri:"https://app.test/callback",clientId:"auth0-client",issuer,authorizationEndpoint:issuer+"/authorize",tokenEndpoint:issuer+"/token",jwksUrl} };
+        const response = (value: any) => ({data:{access_token:"fixture",token_type:"Bearer",id_token:jwt(keys,value)}} as any);
+        try {
+            post.mockResolvedValueOnce(response(claims));
+            await expect(provider.complete(connection,transaction,{state:"state",code:"code"})).rejects.toThrow(/azp/);
+            post.mockResolvedValueOnce(response({...claims,aud:"auth0-client",azp:"auth0-client",iat:undefined}));
+            await expect(provider.complete(connection,transaction,{state:"state",code:"code"})).rejects.toThrow(/iat/);
+            post.mockResolvedValueOnce(response({...claims,aud:"auth0-client",azp:"auth0-client",auth_time:now-120}));
+            await expect(provider.complete({...connection,publicConfig:{maxAge:30}},transaction,{state:"state",code:"code"})).rejects.toThrow(/time|auth/);
         } finally { post.mockRestore(); }
     });
 
@@ -182,7 +202,7 @@ describe("Auth provider drivers", () => {
         const validTx: AuthProviderTransaction = { transactionId: "tx", realmKey: "realm", connectionId: "oidc-1", driverKey: "generic-oidc", createdAt: new Date(), expiresAt: new Date(Date.now() + 60_000), context };
         await expect(provider.complete(connection, validTx, { state: "wrong", code: "code" })).rejects.toThrow("state");
         await expect(provider.complete(connection, validTx, { state: "expected", redirectUri: "https://evil.test/callback", code: "code" })).rejects.toThrow("redirect");
-        await expect(provider.complete(connection, { ...validTx, expiresAt: new Date(0) }, { state: "expected", code: "code" })).rejects.toThrow("expired");
+        await expect(provider.complete(connection, { ...validTx, expiresAt: new Date(0) }, { state: "expected", code: "code" })).rejects.toThrow(/exp|expired/);
     });
 
     it("performs strict-audience Auth0 SPA access-token exchange", async () => {
@@ -196,6 +216,6 @@ describe("Auth provider drivers", () => {
         const accessToken = jwt(keys, { iss: "https://tenant.us.auth0.com/", aud: "https://api.example", sub: "auth0-user", exp: Math.floor(Date.now() / 1000) + 300 });
         const identity = await provider.completeAccessToken(connection, tx() as any, { accessToken });
         expect(identity.subject).toBe("auth0-user");
-        await expect(provider.completeAccessToken(connection, tx() as any, { accessToken: jwt(keys, { iss: "https://tenant.us.auth0.com/", aud: "wrong", sub: "auth0-user", exp: Math.floor(Date.now() / 1000) + 300 }) })).rejects.toThrow("audience");
+        await expect(provider.completeAccessToken(connection, tx() as any, { accessToken: jwt(keys, { iss: "https://tenant.us.auth0.com/", aud: "wrong", sub: "auth0-user", exp: Math.floor(Date.now() / 1000) + 300 }) })).rejects.toThrow(/aud/);
     });
 });

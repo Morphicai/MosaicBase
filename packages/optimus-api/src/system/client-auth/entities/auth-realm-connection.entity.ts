@@ -22,6 +22,9 @@ export class AuthRealmConnectionEntity {
     @Column({ type: "boolean", default: true })
     enabled: boolean;
 
+    @Column({ type: "int", default: 1, name: "session_version" })
+    sessionVersion: number;
+
     @Column({ type: "boolean", default: false, name: "is_default" })
     isDefault: boolean;
 

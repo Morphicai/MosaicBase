@@ -1,8 +1,9 @@
+import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { EntityManager, Repository } from "typeorm";
-import { VerifiedExternalIdentity } from "@optimus/auth-provider-contract";
+import { VerifiedExternalIdentity, providerAccountIssuer } from "@optimus/auth-provider-contract";
 import { ClientUserEntity } from "../../business/client-user/entities/client-user.entity";
 import { UserStatus } from "../../business/client-user/enums/user-status.enum";
 import { AuthConnectionEntity } from "./entities/auth-connection.entity";
@@ -28,7 +29,9 @@ export interface VerifiedClientIdentity {
     subject: string;
     authenticatedAt: Date;
     registerSource: string;
-    canonicalIdentity?: { issuer: string; subject: string; proof: "google-id-token" | "trusted-upstream-google" };
+    canonicalIdentity?: { issuer: string; subject: string; proof: "google-id-token" | "trusted-upstream-google" | "supabase-google-userinfo" };
+    /** Platform-admitted account anchor, never copied from an arbitrary supplier payload. */
+    providerAccountIdentity?: { issuer: string; subject: string; proof: "provider-account" };
     verifiedEmail?: VerifiedExternalIdentity["verifiedEmail"];
     verifiedPhone?: VerifiedExternalIdentity["verifiedPhone"];
     profile?: Record<string, unknown>;
@@ -86,11 +89,11 @@ export class ClientIdentityDirectoryService {
                 return found.user;
             }
 
-            const canonical = identity.canonicalIdentity
-                ? await manager.getRepository(AuthCanonicalIdentityEntity).findOne({
-                    where: canonicalKey(identity), relations: ["user"],
-                })
-                : null;
+            const matches = await Promise.all(identityAnchors(identity).map(anchor =>
+                manager.getRepository(AuthCanonicalIdentityEntity).findOne({ where: canonicalKey(identity, anchor), relations: ["user"] })));
+            const existing = matches.filter((value): value is AuthCanonicalIdentityEntity => !!value);
+            if (new Set(existing.map(value => String(value.userId))).size > 1) throw new ConflictException("Identity anchors conflict");
+            const canonical = existing[0] || null;
             if (canonical && (!canonical.user || canonical.user.status !== UserStatus.ACTIVE)) {
                 throw new ConflictException("Canonical identity owner is unavailable");
             }
@@ -121,7 +124,7 @@ export class ClientIdentityDirectoryService {
                 }
                 candidateUser = candidate.user;
             }
-            if (!canonical && !identity.canonicalIdentity && !candidate && !email && !phone && typeof identity.profile?.email === "string" &&
+            if (!canonical && !identityAnchors(identity).length && !candidate && !email && !phone && typeof identity.profile?.email === "string" &&
                 policy.unverifiedEmailAction === "pending") throw linkRequired();
             const user = canonical?.user || candidateUser || await manager.getRepository(ClientUserEntity).save(
                 manager.getRepository(ClientUserEntity).create({
@@ -209,6 +212,14 @@ export class ClientIdentityDirectoryService {
         ]);
         if (!domain) throw new NotFoundException("Identity domain is unavailable");
         if (!connection || connection.archivedAt) throw new NotFoundException("Auth connection is unavailable");
+        const configuredIssuer = connection.publicConfig?.issuer || (connection.integrationId && identity.providerAccountIdentity
+            ? (await manager.getRepository(AuthProviderIntegrationEntity).findOne({ where: { integrationId: connection.integrationId } }))?.publicConfig?.issuer : undefined);
+        if (identity.providerAccountIdentity && (
+            !connection.integrationId || identity.providerAccountIdentity.issuer !== providerAccountIssuer(String(connection.integrationId), identity.identityDomainId) ||
+            identity.providerAccountIdentity.subject !== identity.subject || identity.registerSource !== connection.driverKey ||
+            typeof configuredIssuer !== "string" ||
+            configuredIssuer.replace(/\/+$/, "") !== identity.issuer.replace(/\/+$/, "")
+        )) throw new ConflictException("Provider account namespace is invalid");
         return domain;
     }
 
@@ -222,8 +233,13 @@ export class ClientIdentityDirectoryService {
         if (identity.canonicalIdentity && (
             identity.canonicalIdentity.issuer !== "https://accounts.google.com" ||
             !identity.canonicalIdentity.subject || identity.canonicalIdentity.subject.length > 191 ||
-            !["google-id-token", "trusted-upstream-google"].includes(identity.canonicalIdentity.proof)
+            !["google-id-token", "trusted-upstream-google", "supabase-google-userinfo"].includes(identity.canonicalIdentity.proof)
         )) throw new ConflictException("Canonical identity proof is invalid");
+        if (identity.providerAccountIdentity && (
+            identity.providerAccountIdentity.proof !== "provider-account" ||
+            !identity.providerAccountIdentity.subject || identity.providerAccountIdentity.subject.length > 191 ||
+            !identity.providerAccountIdentity.issuer || identity.providerAccountIdentity.issuer.length > 191
+        )) throw new ConflictException("Provider account proof is invalid");
         if (identity.verifiedEmail && (
             typeof identity.verifiedEmail.value !== "string" || !identity.verifiedEmail.value ||
             typeof identity.verifiedEmail.source !== "string" || !identity.verifiedEmail.source ||
@@ -300,28 +316,24 @@ async function canAutoLinkTo(manager: EntityManager, user: ClientUserEntity, ide
     return true;
 }
 
-function canonicalKey(identity: VerifiedClientIdentity): Pick<AuthCanonicalIdentityEntity, "identityDomainId" | "canonicalIssuer" | "canonicalSubject"> {
-    if (!identity.canonicalIdentity) throw new ConflictException("Canonical identity proof is missing");
-    return {
-        identityDomainId: identity.identityDomainId,
-        canonicalIssuer: identity.canonicalIdentity.issuer,
-        canonicalSubject: identity.canonicalIdentity.subject,
-    };
+type IdentityAnchor = NonNullable<VerifiedClientIdentity["canonicalIdentity"]> | NonNullable<VerifiedClientIdentity["providerAccountIdentity"]>;
+function identityAnchors(identity: VerifiedClientIdentity): IdentityAnchor[] {
+    return [identity.canonicalIdentity, identity.providerAccountIdentity].filter((item): item is IdentityAnchor => !!item);
 }
-
+function canonicalKey(identity: VerifiedClientIdentity, anchor: IdentityAnchor): Pick<AuthCanonicalIdentityEntity, "identityDomainId" | "canonicalIssuer" | "canonicalSubject"> {
+    return { identityDomainId: identity.identityDomainId, canonicalIssuer: anchor.issuer, canonicalSubject: anchor.subject };
+}
 async function ensureCanonicalIdentity(manager: EntityManager, identity: VerifiedClientIdentity, user: ClientUserEntity): Promise<void> {
-    if (!identity.canonicalIdentity) return;
     const repository = manager.getRepository(AuthCanonicalIdentityEntity);
-    const key = canonicalKey(identity);
-    const existing = await repository.findOne({ where: key });
-    if (existing) {
-        if (String(existing.userId) !== String(user.userId)) throw new ConflictException("Canonical identity is bound to another client user");
-        return;
+    for (const anchor of identityAnchors(identity)) {
+        const key = canonicalKey(identity, anchor);
+        const existing = await repository.findOne({ where: key });
+        if (existing) {
+            if (String(existing.userId) !== String(user.userId)) throw new ConflictException("Canonical identity is bound to another client user");
+            continue;
+        }
+        await repository.save(repository.create({ ...key, userId: user.userId, proofSource: anchor.proof, verifiedAt: identity.authenticatedAt }));
     }
-    await repository.save(repository.create({
-        ...key, userId: user.userId, proofSource: identity.canonicalIdentity.proof,
-        verifiedAt: identity.authenticatedAt,
-    }));
 }
 
 function isUniqueConstraintError(error: unknown): boolean {

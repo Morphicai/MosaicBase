@@ -1,6 +1,6 @@
 # C 端身份架构
 
-> 当前实现说明，最后更新：2026-09-29。先阅读一页式的
+> 当前实现说明，最后更新：2026-10-01。先阅读一页式的
 > [C 端认证架构图](AUTH_ARCHITECTURE.html)，再按需查阅本文；平台总体拓扑见
 > [`ARCHITECTURE.md`](../ARCHITECTURE.md) 与 [平台总架构图](ARCHITECTURE.html)。
 > 下一阶段的多供应商与多登录方式目标见[设计文档](AUTH_MULTI_PROVIDER_DESIGN.md)；
@@ -154,3 +154,17 @@ Provider 展示资料会标准化并写入外部身份快照。首次外部登�
 Provider Catalog 与 Contract 先在 monorepo 内维护。第一方/审核通过的 Driver 在部署期注册；
 不允许控制台动态下载 npm 包。开发者私有协议可通过受服务身份保护的 `remote-provider` 返回
 `VerifiedExternalIdentity`，但不能直接访问 Auth DB 或平台 session。
+
+
+## 2026-09-30：Broker 联邦基础修订
+
+- 运行最低 Node 22.12，镜像 Node 22.22.1；openid-client 6.8.8、oauth4webapi 3.8.8、jose 6.2.12 固定版本，锁文件在 Linux 生成新增条目，保留其它既有解析。
+- OIDC 的随机数/PKCE/授权 URL、标准响应/声明处理和 JWT/JWKS 签名分别委托成熟库。Google 两个已记录 issuer 标识仅在固定 Google 路径下允许，非 Google 不开放这条例外。
+- 一次性事务固定 Domain 和 Runtime 配置指纹，认证前后检查；来源变化/重放/错误证明不签平台 Cookie。
+- Remote 仅处理必要凭据：/credentials/complete、供应商独立 RSA/JWKS、固定上下文/身份的 JWS、当前 service grant 与原子 jti 消费。/assert 与以 service token 充当用户证明的形状已移除。
+- Runtime 在核验来源后构造内部 providerAccountIdentity；目录同时支持它与原始 Google canonicalIdentity，使用现有 CanonicalIdentity 表。固定实例/Domain namespace、subject 和冲突检查；没有按任意 issuer 放宽 Google 准入。
+- [最终目标](AUTH_BROKER_FINAL_DESIGN.md) 和 [外部验收清单](AUTH_PROVIDER_ACCEPTANCE_PLAN.md) 区分方法管理、Better Auth 试点及真实 OAuth。基础 fixture 不代表真实供应商已验收。
+
+## 后台配置入口
+
+后台已统一为认证来源、项目登录和高级设置。四步向导完成来源选择、连接配置、方式验证和项目发布；显示名称单独存储，技术 key 自动生成并在高级信息复制。供应商表单、标准端点推导和执行方式由部署期 Adapter 描述。凭据原子保存、只写入；导入方式不自动绑定/发布项目，同一路径可以复用到多个 Realm。详情与实际界限见 [配置方案](AUTH_ADMIN_CONFIGURATION_DESIGN.md) 和 [本轮验收](AUTH_ADMIN_CONFIGURATION_VERIFICATION_2026-10-01.md)。

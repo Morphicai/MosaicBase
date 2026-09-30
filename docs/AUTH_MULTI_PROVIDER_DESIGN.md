@@ -5,6 +5,8 @@
 > 先实施 Auth0、Supabase 路径，但核心契约应允许经审核的第三方供应商接入。
 > 认证与账号归属结构命名为 [RCAM（Realm–Connection–Account 模型）](AUTH_RCAM_MODEL.md)：这是本项目提出的目标模型，不是已交付的行业标准。
 
+> **2026-09-30 收敛入口：**后续实施以 [Auth Broker 最终架构](AUTH_BROKER_FINAL_DESIGN.md) 为准：平台底层模型仍由我们维护；Better Auth 作为独立供应商微服务和自定义 Auth 试点。本文保留多方法、别名与安全关联的细节；与最终设计冲突的集成／部署安排按新方案处理。[整体需求与架构 review](AUTH_ARCHITECTURE_REVIEW_2026-09-30.md)区分设计覆盖与实际交付。
+
 ## 方案定稿摘要（待实施）
 
 1. **Realm 由管理员创建**：管理员按项目需要创建、命名和配置 Realm，决定各 Realm 发布手机、邮箱或 Google 等方式及其顺序；创建时显式选择共享现有 Identity Domain 或使用独立 Domain。系统只使用实际配置的 Realm，不内置固定的项目分类。用户的稳定内部身份是 `ClientUser.userId`。

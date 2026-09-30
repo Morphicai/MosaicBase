@@ -77,7 +77,7 @@ describe("AuthOnboardingService", () => {
             expect(result.status).toBe("completed");
             expect(credentials.create).not.toHaveBeenCalled();
             expect(control.createConnection).toHaveBeenCalledWith(expect.objectContaining({ driverKey: "supabase-jwks", credentialRef: undefined }), "admin");
-            expect(control.bindConnection).toHaveBeenCalledWith("default-client", { connectionId: "11", isDefault: false }, "admin");
+            expect(control.bindConnection).toHaveBeenCalledWith("default-client", { connectionId: "11", enabled: false, isDefault: false }, "admin");
         } finally {
             global.fetch = originalFetch;
         }
@@ -121,7 +121,7 @@ describe("AuthOnboardingService", () => {
             driverKey: "local-password",
             publicConfig: expect.objectContaining({ version: 1, loginIdentifiers: ["username", "email", "phone"] }),
         }), "admin");
-        expect(control.bindConnection).toHaveBeenCalledWith("default-client", { connectionId: "11", isDefault: false }, "admin");
+        expect(control.bindConnection).toHaveBeenCalledWith("default-client", { connectionId: "11", enabled: true, isDefault: false }, "admin");
     });
 
     it("reuses an active identical plan and supports explicit cancellation", async () => {

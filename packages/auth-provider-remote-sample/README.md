@@ -1,21 +1,14 @@
-# Remote Provider sample
+# Remote credential provider example
 
-This package is a minimal, framework-neutral microservice adapter for a developer's private
-identity system. It receives `POST /assert` from Auth, verifies that the caller is the configured
-Auth service via internal service-token introspection, calls only the developer-supplied
-`assertIdentity` function, then returns a `VerifiedExternalIdentity` and a service-token assertion.
+Use standard OIDC for interactive federation. This example is only for credential validation that requires an independent service.
 
-Required production properties:
+- Endpoint: `POST /credentials/complete`; no old `/assert` alias.
+- Request: fixed platform `context` and selected credential `input`. It carries no Connection secrets or platform business Session.
+- Caller authorization: existing service-token introspection, expected Auth service and audience. The provider must be registered with `identity:assert`.
+- Result: `{ proof }`, an RS256 JWS containing the exact context and allowlisted identity; typ is `optimus-credential+jwt`, bound to issuer/service/audience/iat/exp/jti.
+- Supplier holds its own private RSA key, publishes only its public JWKS. Platform config stores `remoteService`, `endpoint`, `issuer`, `jwksUrl`, optional `timeoutMs`; endpoint/JWKS origin must match the registered service.
+- `consumeTransaction` is mandatory and atomic. Supply shared storage in multi-process deployments. Only after it succeeds does `assertIdentity` validate credentials and return the identity.
+- Never log passwords/proofs/tokens, grant the supplier platform user write access or give it the platform Session signing key. Metadata `evidence.accessTokenType` describes a format and cannot carry an actual token.
+- Node >=22.12; existing service identity keys are separate from this user-proof key. Key provisioning remains external/write-only.
 
-- Register this service in the platform service directory and explicitly grant `identity:assert`.
-- Configure an HTTPS endpoint in the `remote-provider` Connection. Never put connection secrets in
-  the remote service request; Auth sends only public configuration, transaction ID and user proof.
-- Set `OPTIMUS_SERVICE_KEY`, `SERVICE_IDENTITY_SECRET`, and the platform internal API base URL in the
-  remote deployment. Do not give it the platform client-JWT signing secret.
-- Ensure `assertIdentity` validates its private proof, enforces its own replay protection, and returns
-  only `connectionId`, issuer, subject, authentication time, evidence and allowlisted profile fields.
-- Do not log raw proofs, upstream tokens, callback codes, AppSecrets, `session_key`, or platform
-  cookies. Return generic failures.
-
-The package deliberately cannot create a platform session: only Auth receives the returned identity
-and decides whether to map it to a `ClientUser` and issue a platform Cookie session.
+Only the platform consumes the proof, resolves RCAM ownership and creates its own Session. OIDC services, including the Better Auth pilot, do not need these private endpoints.

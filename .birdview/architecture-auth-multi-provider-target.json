@@ -2,52 +2,85 @@
   "schemaVersion": 1,
   "language": "zh",
   "mapId": "optimus-auth-multi-provider-target",
-  "revision": 13,
+  "revision": 21,
   "project": {
     "id": "morphixai-cms",
-    "name": "Optimus CMS · 多供应商 Auth 目标设计（部分实施，社交回调待验收）"
+    "name": "Optimus Auth · 目标修订（OIDC 优先，自有模型，待实施）",
+    "revision": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
   },
   "constraintDiscovery": {
-    "checkedAt": "2026-09-28T04:08:02Z",
+    "checkedAt": "2026-09-30T06:31:18.923532Z",
     "checkedPaths": [
       "AGENTS.md",
       "CLAUDE.md",
       "ARCHITECTURE.md",
+      "package.json",
       "docs/AUTH_ARCHITECTURE.md",
       "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-      "packages/optimus-api/src/system/client-auth/auth-control-plane.service.ts",
-      "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
-      "packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts",
-      "packages/optimus-api/src/system/client-auth/client-session.service.ts",
-      "packages/optimus-api/src/system/client-auth/entities/auth-connection.entity.ts",
-      "packages/optimus-api/src/system/client-auth/entities/auth-realm-connection.entity.ts",
-      "packages/auth-sdk/src/client.ts",
-      "packages/auth-ui/src/AuthPanel.tsx",
-      "packages/optimus-ui/src/pages/auth-console/index.jsx",
-      "packages/optimus-next/src/app/layout.tsx",
+      "docs/AUTH_RCAM_MODEL.md",
       "packages/auth-provider-contract/src/index.ts",
       "packages/auth-provider-contract/src/onboarding.ts",
+      "packages/optimus-api/src/system/client-auth/onboarding/auth-provider-integration.entity.ts",
+      "packages/optimus-api/src/system/client-auth/onboarding/auth-managed-discovery.service.ts",
+      "packages/optimus-api/src/system/client-auth/onboarding/auth-onboarding.service.ts",
+      "packages/optimus-api/src/system/client-auth/onboarding/auth-onboarding.controller.ts",
+      "packages/optimus-api/src/system/client-auth/onboarding/provider-onboarding.registry.ts",
+      "packages/optimus-api/src/system/client-auth/onboarding/provider-onboarding.adapters.ts",
+      "packages/optimus-api/src/system/client-auth/auth-control-plane.service.ts",
+      "packages/optimus-api/src/system/client-auth/auth-control-plane.controller.ts",
+      "packages/optimus-api/src/system/client-auth/dto/auth-control.dto.ts",
+      "packages/optimus-api/src/system/client-auth/entities/auth-connection.entity.ts",
+      "packages/optimus-api/src/system/client-auth/entities/auth-realm-connection.entity.ts",
+      "packages/optimus-api/src/system/client-auth/entities/auth-external-identity.entity.ts",
+      "packages/optimus-api/src/system/client-auth/client-auth.module.ts",
+      "packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts",
+      "packages/optimus-api/src/system/client-auth/auth-provider.controller.ts",
+      "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
+      "packages/optimus-api/src/system/client-auth/providers/generic-oidc.provider.ts",
+      "packages/optimus-api/src/system/client-auth/providers/supabase.provider.ts",
+      "packages/optimus-api/src/system/client-auth/providers/google-preset.ts",
       "packages/optimus-api/src/system/client-auth/providers/auth-provider-registry.service.ts",
-      "docs/AUTH_ACCOUNT_IDENTIFIER_MODEL.md",
-      "openspec/changes/auth-account-identifier-ownership/specs/account-identifier-ownership/spec.md",
-      "openspec/changes/auth-account-identifier-ownership/specs/client-session-management/spec.md"
+      "packages/optimus-api/src/migrations/1733340000000-AuthProviderOnboarding.ts",
+      "packages/auth-sdk/src/client.ts",
+      "packages/auth-sdk/src/types.ts",
+      "packages/auth-sdk/src/server.ts",
+      "packages/auth-ui/src/AuthPanel.tsx",
+      "packages/auth-ui/src/AuthProvider.tsx",
+      "packages/optimus-next/src/app/auth/page.tsx",
+      "packages/optimus-next/src/app/layout.tsx",
+      "packages/optimus-ui/src/pages/auth-console/index.jsx",
+      "packages/optimus-ui/src/pages/auth-console/connection-editor-config.js",
+      "packages/optimus-ui/src/apis/auth.js",
+      "docs/AUTH_BROKER_FINAL_DESIGN.md",
+      "docs/AUTH_BETTER_AUTH_RESEARCH.md",
+      "docs/AUTH_ARCHITECTURE_REVIEW_2026-09-30.md",
+      "packages/optimus-api/tsconfig.json",
+      "packages/optimus-api/src/main.ts",
+      "packages/optimus-api/src/system/client-auth/providers/remote-provider.ts",
+      "packages/optimus-api/src/system/auth/service-token.service.ts",
+      "packages/optimus-api/src/system/client-auth/entities/auth-canonical-identity.entity.ts",
+      "packages/optimus-api/src/system/client-auth/entities/auth-session.entity.ts",
+      "packages/optimus-api/src/system/client-auth/client-session.service.ts",
+      "packages/auth-provider-remote-sample/README.md",
+      "config/port-allocation.json"
     ],
     "uninspectedPaths": [
-      "packages/optimus-api/src/migrations",
+      "packages/optimus-api/src/system/auth",
       "packages/optimus-api/test",
       "packages/order-service",
       "packages/partner-service",
       "packages/marketing-service",
-      "packages/zone-activity"
+      "packages/zone-activity",
+      "docker-compose.prod.yml"
     ]
   },
   "modules": [
     {
       "id": "auth-console",
       "role": "frontend",
-      "name": "Auth Console",
+      "name": "已实现 · 来源与项目配置",
       "kind": "local",
-      "responsibility": "管理员配置 Realm、Connection、Provider onboarding、凭据引用和生命周期；展示脱敏状态，不把运行时 Secret 返回给浏览器。",
+      "responsibility": "统一认证来源、方式验证和项目发布。来源共用凭据，显示五个独立维度和中文下一步；高级设置维护目录与争议。",
       "ownership": [
         {
           "kind": "directory",
@@ -56,13 +89,18 @@
       ],
       "evidence": [
         {
-          "path": "packages/optimus-ui/src/pages/auth-console/index.jsx",
-          "symbol": "AuthConsole",
-          "note": "控制台加载 summary/readiness/onboarding，并提供 Provider 接入、归档和恢复操作。"
+          "path": "packages/optimus-ui/src/pages/auth-console/SourceManager.jsx",
+          "note": "本轮已实现并完成本地行为检查；完整验收范围见记录。"
+        },
+        {
+          "path": "docs/AUTH_ADMIN_CONFIGURATION_DESIGN.md",
+          "note": "用户确认的配置流程。"
         }
       ],
       "status": "supported",
-      "openQuestions": [],
+      "openQuestions": [
+        "真实 dev 管理员配置与外部授权验收仍待独立完成。"
+      ],
       "layout": {
         "row": 0,
         "column": 0
@@ -71,9 +109,9 @@
     {
       "id": "auth-control-plane",
       "role": "backend",
-      "name": "Auth Control Plane",
+      "name": "已实现 · 配置与发布控制",
       "kind": "local",
-      "responsibility": "维护 Realm、Connection、绑定、状态、归档恢复、凭据引用和 onboarding plan；写操作受管理权限和确认流程约束。",
+      "responsibility": "来源、方式与项目 Binding 独立，发布强制当前指纹验证；暂停保会话、安全撤销独立。",
       "ownership": [
         {
           "kind": "file",
@@ -90,19 +128,18 @@
       ],
       "evidence": [
         {
-          "path": "packages/optimus-api/src/system/client-auth/auth-control-plane.controller.ts",
-          "symbol": "AuthControlPlaneController",
-          "line": 12,
-          "note": "控制面接口要求超管并记录操作。"
+          "path": "packages/optimus-api/src/system/client-auth/auth-control-plane.service.ts",
+          "note": "本轮已实现并完成本地行为检查；完整验收范围见记录。"
         },
         {
-          "path": "openspec/changes/guided-auth-provider-onboarding/tasks.md",
-          "line": 3,
-          "note": "Provider Catalog 与 onboarding 任务记录。"
+          "path": "docs/AUTH_ADMIN_CONFIGURATION_DESIGN.md",
+          "note": "用户确认的配置流程。"
         }
       ],
       "status": "supported",
-      "openQuestions": [],
+      "openQuestions": [
+        "真实 dev 管理员配置与外部授权验收仍待独立完成。"
+      ],
       "layout": {
         "row": 1,
         "column": 0
@@ -111,9 +148,9 @@
     {
       "id": "auth-public-api",
       "role": "backend",
-      "name": "C 端 Auth Public API",
+      "name": "拟改 · 平台 Auth Public API",
       "kind": "local",
-      "responsibility": "Realm public-config、Google/密码 begin/complete、固定 callback、密码注册、session 查询/刷新/退出的唯一公开 Auth API。",
+      "responsibility": "以统一判定返回 Realm 方法描述符，begin/complete 重核同一路径；管理发现不可达不冒充空清单，平台会话与账号入口延续。",
       "ownership": [
         {
           "kind": "file",
@@ -123,12 +160,18 @@
       "evidence": [
         {
           "path": "packages/optimus-api/src/system/client-auth/auth-provider.controller.ts",
-          "symbol": "AuthProviderController",
-          "note": "公开 Auth API 与平台 Cookie 读写。"
+          "note": "现有公共 Controller。",
+          "symbol": "AuthProviderController"
+        },
+        {
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "统一方法发布的目标契约。"
         }
       ],
-      "status": "supported",
-      "openQuestions": [],
+      "status": "uncertain",
+      "openQuestions": [
+        "目标职责尚未实施，须通过实现及对应验收确认。"
+      ],
       "layout": {
         "row": 1,
         "column": 2
@@ -141,9 +184,9 @@
         "basis": "out-of-taxonomy",
         "note": "同一包的核心协议可运行于浏览器和服务端请求，单一前端/后端角色均不能完整表示。"
       },
-      "name": "独立 Auth SDK",
+      "name": "已实现 · 平台 Auth SDK",
       "kind": "local",
-      "responsibility": "独立无框架认证包；提供注入传输的核心客户端、Cookie 浏览器入口、请求级只读服务端入口与跨标签失效订阅。",
+      "responsibility": "消费平台方法描述符和准确 Connection；保留状态订阅与注入传输，不引入供应商 SDK 或浏览器全局假设。",
       "ownership": [
         {
           "kind": "directory",
@@ -165,10 +208,16 @@
           "path": "packages/auth-sdk/src/server.ts",
           "symbol": "createServerAuthClient",
           "note": "每请求 Cookie 与 no-store 查询。"
+        },
+        {
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "本次仅设计；未来同步修改消费契约。"
         }
       ],
-      "status": "supported",
-      "openQuestions": [],
+      "status": "uncertain",
+      "openQuestions": [
+        "消费端行为已有本地检查；真实供应商授权另行验收。"
+      ],
       "layout": {
         "row": 1,
         "column": 3
@@ -177,9 +226,9 @@
     {
       "id": "auth-ui",
       "role": "frontend",
-      "name": "共享 Auth UI",
+      "name": "已实现 · 共享登录 UI",
       "kind": "local",
-      "responsibility": "共享 React AuthProvider、AuthPanel 与 useAuth；按公开 Realm 配置和密码 Policy 展示 Google/密码，接受 SSR 初始快照。",
+      "responsibility": "展示已发布的全部可区分路径，按交互选控件；不限制只有一个 Google，不把未知方式当密码；保留 SSR 初始状态。",
       "ownership": [
         {
           "kind": "directory",
@@ -200,10 +249,16 @@
           "path": "packages/auth-ui/src/AuthPanel.tsx",
           "symbol": "AuthPanel",
           "note": "Google/密码 UI、错误与空方式状态。"
+        },
+        {
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "本次仅设计；未来同步修改消费契约。"
         }
       ],
-      "status": "supported",
-      "openQuestions": [],
+      "status": "uncertain",
+      "openQuestions": [
+        "消费端行为已有本地检查；真实供应商授权另行验收。"
+      ],
       "layout": {
         "row": 0,
         "column": 3
@@ -212,7 +267,7 @@
     {
       "id": "portal-auth",
       "role": "frontend",
-      "name": "Portal Auth 消费端",
+      "name": "已有 · C 端页面与弹窗",
       "kind": "local",
       "responsibility": "Portal 以独立 Auth UI/SDK 和 Realm 公开配置展示 Google/密码；登录、回调、Header、Profile 均消费平台 Cookie 会话，不使用 Auth0/Supabase 环境开关。",
       "ownership": [
@@ -254,7 +309,7 @@
     {
       "id": "portal-ssr",
       "role": "backend",
-      "name": "Portal SSR 与代理",
+      "name": "已有 · 请求级 SSR",
       "kind": "local",
       "responsibility": "Next 根布局按需查询请求级用户和公开配置；Profile Server Component 独立核实 session；Proxy 在可写响应边界刷新过期 Cookie，API 代理透传 Set-Cookie。",
       "ownership": [
@@ -303,9 +358,9 @@
     {
       "id": "provider-runtime",
       "role": "security",
-      "name": "Provider Runtime",
+      "name": "已实现 · 标准协议与固定路径",
       "kind": "local",
-      "responsibility": "选择已部署 Provider Driver，完成 Auth0/OIDC、Supabase JWKS、用户名密码等身份验证，然后调用身份目录和平台 session 服务。",
+      "responsibility": "平台固定 Connection/Domain/Runtime 指纹和一次性事务；交互认证优先标准 OIDC Code/PKCE/nonce/JWKS，供应商专用协议与原生凭据独立适配；只将已准入结果交给 RCAM。",
       "ownership": [
         {
           "kind": "directory",
@@ -315,20 +370,13 @@
       "evidence": [
         {
           "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
-          "symbol": "AuthProviderRuntimeService",
-          "note": "Provider registry/runtime 入口。"
-        },
-        {
-          "path": "packages/optimus-api/src/system/client-auth/providers/generic-oidc.provider.ts",
-          "note": "OIDC Driver。"
-        },
-        {
-          "path": "packages/optimus-api/src/system/client-auth/providers/supabase.provider.ts",
-          "note": "Supabase JWKS Driver。"
+          "note": "固定上下文、试登录不建用户/会话，按证明归属平台身份。"
         }
       ],
-      "status": "supported",
-      "openQuestions": [],
+      "status": "uncertain",
+      "openQuestions": [
+        "真实外部 Google/Auth0/Supabase OAuth 未在本轮授权验收。"
+      ],
       "layout": {
         "row": 2,
         "column": 2
@@ -337,9 +385,9 @@
     {
       "id": "identity-session",
       "role": "security",
-      "name": "Identity & Platform Session",
+      "name": "已实现 · 平台会话与租约",
       "kind": "local",
-      "responsibility": "把已验证外部身份映射为 ClientUser，创建/轮换/撤销平台 session，并以 HttpOnly Cookie 作为进入 C 端业务的唯一凭证。",
+      "responsibility": "平台业务 Session 权威；暂停新登录与安全撤销分开，认证证明期限不冒充持久租约，仅实际依赖租约的路径保留并刷新核验其上限。",
       "ownership": [
         {
           "kind": "file",
@@ -356,23 +404,14 @@
       ],
       "evidence": [
         {
-          "path": "packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts",
-          "symbol": "ClientIdentityDirectoryService",
-          "note": "外部身份目录映射。"
-        },
-        {
           "path": "packages/optimus-api/src/system/client-auth/client-session.service.ts",
-          "symbol": "ClientSessionService",
-          "note": "平台 session 生命周期。"
-        },
-        {
-          "path": "docs/AUTH_ARCHITECTURE.md",
-          "line": 14,
-          "note": "Provider 身份到 External Identity、ClientUser、Platform Session 的主链路。"
+          "note": "来源版本、暂停/撤销和 refresh 租约；相应测试通过。"
         }
       ],
-      "status": "supported",
-      "openQuestions": [],
+      "status": "uncertain",
+      "openQuestions": [
+        "外部授权与真实 dev 配置操作链仍待验收。"
+      ],
       "layout": {
         "row": 4,
         "column": 3
@@ -381,7 +420,7 @@
     {
       "id": "auth-state-store",
       "role": "cache",
-      "name": "Auth Transaction & Revocation State",
+      "name": "已有 · 一次性状态",
       "kind": "local",
       "responsibility": "通过原子 Cache contract 保存一次性 state、PKCE/nonce 事务和 session 撤销状态；本地 Memory 与生产共享 Redis 的可用性语义不同。",
       "ownership": [
@@ -412,9 +451,9 @@
     {
       "id": "client-user-domain",
       "role": "backend",
-      "name": "ClientUser 业务身份",
+      "name": "已有 · 自有稳定 ClientUser",
       "kind": "local",
-      "responsibility": "保存稳定 ClientUser 主键及业务资料；认证凭据由 Auth-owned 实体持有，业务用户不直接解析外部 Provider token。",
+      "responsibility": "平台业务主键保持不变；一个用户可关联多个 Provider 账号与已验证别名。供应商内部 User 不进入业务表外键。",
       "ownership": [
         {
           "kind": "directory",
@@ -423,14 +462,13 @@
       ],
       "evidence": [
         {
-          "path": "packages/optimus-api/src/business/client-user/entities/client-user.entity.ts",
-          "symbol": "ClientUserEntity",
-          "note": "业务用户实体。"
+          "path": "packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts",
+          "note": "现有 resolveOrCreate 指向 ClientUser。",
+          "symbol": "resolveOrCreate"
         },
         {
-          "path": "docs/AUTH_ARCHITECTURE.md",
-          "line": 27,
-          "note": "ClientUser 是稳定业务主键，外部身份单独映射。"
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "评审后的现行方案；基础实现与后续目标分别按验收记录判断。"
         }
       ],
       "status": "supported",
@@ -443,19 +481,33 @@
     {
       "id": "auth-persistence",
       "role": "database",
-      "name": "Auth Database",
-      "kind": "external",
-      "responsibility": "MySQL 或 SQLite 持久化 Realm、Connection、External Identity、Credential、Session 和事务审计实体。",
-      "ownership": [],
+      "name": "已实现 · 自有模型与名称元数据",
+      "kind": "local",
+      "responsibility": "平台拥有 Domain/Realm/User/身份/Session；显示名称独立于稳定 key 和 Runtime 配置；SQLite/MySQL 统一 TypeORM 迁移。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/optimus-api/src/migrations"
+        },
+        {
+          "kind": "directory",
+          "path": "packages/optimus-api/src/system/client-auth/entities"
+        }
+      ],
       "evidence": [
         {
-          "path": "docs/AUTH_ARCHITECTURE.md",
-          "line": 121,
-          "note": "生产 MySQL、共享 Cache 与密钥要求。"
+          "path": "packages/optimus-api/src/migrations/1733450000000-AuthSourceDisplayNames.ts",
+          "note": "本轮已实现并完成本地行为检查；完整验收范围见记录。"
+        },
+        {
+          "path": "docs/AUTH_ADMIN_CONFIGURATION_DESIGN.md",
+          "note": "用户确认的配置流程。"
         }
       ],
       "status": "supported",
-      "openQuestions": [],
+      "openQuestions": [
+        "真实 dev 管理员配置与外部授权验收仍待独立完成。"
+      ],
       "layout": {
         "row": 4,
         "column": 1
@@ -463,26 +515,29 @@
     },
     {
       "id": "provider-integration",
-      "name": "规划 · 多供应商方法目录",
+      "name": "已实现 · 来源实例与方法目录",
       "role": "backend",
       "kind": "local",
-      "responsibility": "规划：一个 Integration 管理供应商实例；多个 Connection 分别代表 Google、邮箱密码、验证码等独立登录路径；受审核的 Adapter 声明能力。",
+      "responsibility": "统一来源创建/编辑；Adapter 驱动表单/端点归一化和方法发现；运行/管理凭据原子保存，名称不进入 Runtime 指纹。",
       "ownership": [
         {
-          "kind": "file",
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md"
+          "kind": "directory",
+          "path": "packages/optimus-api/src/system/client-auth/onboarding"
         }
       ],
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 55,
-          "note": "目标设计证据；代码模块尚未落地，所有权仅指当前设计或预期扩展位置。"
+          "path": "packages/optimus-api/src/system/client-auth/onboarding/auth-managed-discovery.service.ts",
+          "note": "本轮已实现并完成本地行为检查；完整验收范围见记录。"
+        },
+        {
+          "path": "docs/AUTH_ADMIN_CONFIGURATION_DESIGN.md",
+          "note": "用户确认的配置流程。"
         }
       ],
-      "status": "uncertain",
+      "status": "supported",
       "openQuestions": [
-        "Integration 到多 Connection 的运行时配置和扩展契约尚未实施。"
+        "真实 dev 管理员配置与外部授权验收仍待独立完成。"
       ],
       "layout": {
         "row": 2,
@@ -491,31 +546,33 @@
     },
     {
       "id": "readiness-publisher",
-      "name": "规划 · 就绪与 Realm 发布",
+      "name": "已实现 · 检查与发布准入",
       "role": "security",
       "kind": "local",
-      "responsibility": "规划：核验配置、上游状态、真实试登录和逐项能力；管理员为自建 Realm 分别发布路径并选择共享或独立 Domain，暂停登录与撤销会话分开处理。",
+      "responsibility": "共用来源准入，管理 stale 默认不停止已验证运行。配置检查、试登录和项目发布分别显示。",
       "ownership": [
         {
           "kind": "file",
           "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md"
+        },
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/client-auth/auth-provider-source.service.ts"
         }
       ],
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 84,
-          "note": "目标设计证据；代码模块尚未落地，所有权仅指当前设计或预期扩展位置。"
+          "path": "packages/optimus-api/src/system/client-auth/auth-provider-source.service.ts",
+          "note": "本轮已实现并完成本地行为检查；完整验收范围见记录。"
         },
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 9,
-          "note": "管理员按需求创建 Realm、选择身份域，并分别发布登录方式。"
+          "path": "docs/AUTH_ADMIN_CONFIGURATION_DESIGN.md",
+          "note": "用户确认的配置流程。"
         }
       ],
-      "status": "uncertain",
+      "status": "supported",
       "openQuestions": [
-        "逐能力就绪、按 Realm 发布编辑和会话处理尚未实施。"
+        "真实 dev 管理员配置与外部授权验收仍待独立完成。"
       ],
       "layout": {
         "row": 1,
@@ -524,57 +581,40 @@
     },
     {
       "id": "identity-resolution-policy",
-      "name": "规划 · 账号归属与冲突处理",
+      "name": "已改 · RCAM 账号锚点",
       "role": "security",
       "kind": "local",
-      "responsibility": "规划：共享 Domain 内依次匹配准确外部身份、可信 Google sub、已验证邮箱／手机别名。同邮箱可按可信策略关联；未验证预占不归属，旧账号需独立证明时暂停绑定，冲突不静默合并。",
+      "responsibility": "按来源审核准确身份、供应商账号/原始锚点和可信别名，Domain 内归属稳定 ClientUser；邮箱变化不换主键，证据不足补证、冲突拒绝，不保证自然人唯一。",
       "ownership": [
         {
           "kind": "file",
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md"
+          "path": "packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/client-auth/auth-domain-link-policy.ts"
         }
       ],
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 216,
-          "note": "目标设计证据；代码模块尚未落地，所有权仅指当前设计或预期扩展位置。"
+          "path": "docs/AUTH_RCAM_MODEL.md",
+          "note": "继续采用平台自有 RCAM 和别名唯一性。"
         },
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 220,
-          "note": "目标 Domain 级邮箱／手机号归属 Policy 和账号别名。"
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "评审后的现行方案；基础实现与后续目标分别按验收记录判断。"
         },
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 241,
-          "note": "目标准确外部身份、规范 Google sub 与账号别名的归属顺序。"
+          "path": "docs/AUTH_ARCHITECTURE_REVIEW_2026-09-30.md",
+          "note": "具体证明扩展和冲突验收。"
         },
         {
-          "path": "docs/AUTH_ACCOUNT_IDENTIFIER_MODEL.md",
-          "line": 59,
-          "note": "Domain 级账号标识唯一键不包含 Connection；一个当前别名只归属一个用户。"
-        },
-        {
-          "path": "docs/AUTH_ACCOUNT_IDENTIFIER_MODEL.md",
-          "line": 13,
-          "note": "手机 OTP 单因素无法判断号码换主，唯一索引不能消除接管风险。"
-        },
-        {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 11,
-          "note": "不同 Provider 的同邮箱身份在可信证明和 Domain Policy 满足时归属同一 ClientUser。"
-        },
-        {
-          "path": "docs/AUTH_ACCOUNT_IDENTIFIER_MODEL.md",
-          "line": 117,
-          "note": "同邮箱归属的预占、换主、旧账号独立证明与已绑定身份冲突门禁。"
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "评审后的现行方案；基础实现与后续目标分别按验收记录判断。"
         }
       ],
-      "status": "uncertain",
-      "openQuestions": [
-        "规范 Google 身份、Domain 级别名索引和可信证明策略尚未实施，真实跨供应商 sub 对照待验收。"
-      ],
+      "status": "supported",
+      "openQuestions": [],
       "layout": {
         "row": 3,
         "column": 3
@@ -582,21 +622,25 @@
     },
     {
       "id": "auth0-upstream",
-      "name": "Auth0 Tenant",
+      "name": "Auth0 · Tenant / Application",
       "role": "security",
       "kind": "external",
-      "responsibility": "目标上游 Auth0 Tenant：通过受审核的登录路径接入平台，返回经验证的身份；平台自行签发 session。",
+      "responsibility": "上游共用登录应用配置，承载多个第三方方式；平台发现配置及 Application 授权，Google OAuth Secret 留在 Auth0。",
       "ownership": [],
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 200,
-          "note": "目标接入说明；当前项目内尚无该供应商的真实端到端验收。"
+          "path": "packages/optimus-api/src/system/client-auth/onboarding/auth-managed-discovery.service.ts",
+          "note": "现有 Auth0 管理查询；正确 Application 检查待更新。",
+          "symbol": "discoverAuth0"
+        },
+        {
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "Auth0 登录配置和子路径分层目标。"
         }
       ],
       "status": "uncertain",
       "openQuestions": [
-        "Auth0 Google／邮箱路线的当前 Tenant 配置和真实回调尚未验收。"
+        "Auth0 Google 的真实授权、准确方式和原始证明须验收。"
       ],
       "layout": {
         "row": 3,
@@ -605,21 +649,25 @@
     },
     {
       "id": "supabase-upstream",
-      "name": "Supabase Project",
+      "name": "Supabase · Project",
       "role": "security",
       "kind": "external",
-      "responsibility": "目标上游 Supabase Project：通过受审核的登录路径接入平台，返回经验证的身份；平台自行签发 session。",
+      "responsibility": "上游管理多种方式；平台计划读取 Auth config，并补可发起的 Google 流程；当前 JWKS 仅验 token，不能宣称已支持社交登录。",
       "ownership": [],
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 202,
-          "note": "目标接入说明；当前项目内尚无该供应商的真实端到端验收。"
+          "path": "packages/optimus-api/src/system/client-auth/providers/supabase.provider.ts",
+          "note": "现有 JWT 验证及展示资料边界。",
+          "symbol": "SupabaseJwksProvider"
+        },
+        {
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "Auth config 发现与社交流程尚未实施。"
         }
       ],
       "status": "uncertain",
       "openQuestions": [
-        "Supabase Google／邮箱路线的 PKCE、密码或邮件流程尚未在平台实现。"
+        "需实现并验收 Google 发起／回调及本次可信原始身份提取。"
       ],
       "layout": {
         "row": 3,
@@ -628,21 +676,25 @@
     },
     {
       "id": "google-upstream",
-      "name": "Google OIDC",
+      "name": "Google · 直连或上游托管",
       "role": "security",
       "kind": "external",
-      "responsibility": "目标上游 Google OIDC：通过受审核的登录路径接入平台，返回经验证的身份；平台自行签发 session。",
+      "responsibility": "可由平台直连，或由 Auth0/Supabase 托管。只有直连才在平台配置 Google Client Secret；规范身份可信性仍需验证。",
       "ownership": [],
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 196,
-          "note": "目标接入说明；当前项目内尚无该供应商的真实端到端验收。"
+          "path": "packages/optimus-api/src/system/client-auth/providers/google-preset.ts",
+          "note": "直连 Google 配置与受约束的 Auth0 证明。",
+          "symbol": "GOOGLE_ISSUER"
+        },
+        {
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "两种接入方式不重复配置 Secret。"
         }
       ],
       "status": "uncertain",
       "openQuestions": [
-        "直连 Google 的真实凭据回调，以及三条路线的原始 Google sub 一致性尚未验收。"
+        "真实 Google OAuth 回调仍待供应商凭据和用户试登录。"
       ],
       "layout": {
         "row": 3,
@@ -652,9 +704,9 @@
     {
       "id": "provider-contract",
       "role": "backend",
-      "name": "Provider Adapter Contract",
+      "name": "已实现 · Adapter 配置与证明契约",
       "kind": "local",
-      "responsibility": "现有框架中立 Driver begin/complete 与 Onboarding Adapter 合约；目标扩充方法描述、逐能力就绪及经审核的第三方适配器注册。",
+      "responsibility": "来源字段/类型、方式映射和归一化由部署期 Adapter 声明；凭据与公共配置分离，manifest 不自动授予身份信任。",
       "ownership": [
         {
           "kind": "directory",
@@ -663,25 +715,146 @@
       ],
       "evidence": [
         {
-          "path": "packages/auth-provider-contract/src/index.ts",
-          "symbol": "AuthProviderDriver",
-          "note": "现有 Provider Driver 与 VerifiedExternalIdentity 接口。"
-        },
-        {
           "path": "packages/auth-provider-contract/src/onboarding.ts",
-          "symbol": "OnboardingAdapter",
-          "note": "现有 Provider 配置字段与接入合约。"
+          "note": "本轮已实现并完成本地行为检查；完整验收范围见记录。"
         },
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 210,
-          "note": "目标扩展契约；尚未全部实现。"
+          "path": "docs/AUTH_ADMIN_CONFIGURATION_DESIGN.md",
+          "note": "用户确认的配置流程。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [
+        "真实 dev 管理员配置与外部授权验收仍待独立完成。"
+      ],
+      "layout": {
+        "row": 2,
+        "column": 1
+      }
+    },
+    {
+      "id": "remote-provider-bridge",
+      "name": "已改 · Remote 凭据证明",
+      "role": "security",
+      "kind": "local",
+      "responsibility": "必要 Remote 凭据使用供应商独立 RS256/JWKS、固定事务与身份、现有 grant 和原子 jti 消费；/assert 已移除。实际签名/HTTP/轮换通过本地验收。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/client-auth/providers/remote-provider.ts"
+        },
+        {
+          "kind": "directory",
+          "path": "packages/auth-provider-remote-sample"
+        },
+        {
+          "kind": "file",
+          "path": "packages/server-sdk/src/index.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/optimus-api/src/system/auth/service-token.service.ts"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/remote-provider.ts",
+          "note": "已有私有认证 /assert 与双向服务身份；多阶段协议待扩展。",
+          "symbol": "RemoteProviderDriver"
+        },
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "评审后的现行方案；基础实现与后续目标分别按验收记录判断。"
+        },
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "评审后的现行方案；基础实现与后续目标分别按验收记录判断。"
         }
       ],
       "status": "supported",
       "openQuestions": [],
       "layout": {
         "row": 2,
+        "column": 4
+      }
+    },
+    {
+      "id": "better-auth-service",
+      "name": "已实现 · Better Auth OIDC 试点",
+      "role": "security",
+      "kind": "local",
+      "responsibility": "独立 ESM 服务，标准 OIDC/PKCE/JWKS，托管本地认证；平台拥有业务模型。SQLite/MySQL 真实服务测试通过。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/auth-provider-better-auth-service"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/auth-provider-better-auth-service/src/server.mjs",
+          "note": "独立 HTTP 进程与固定 OIDC 路由。"
+        },
+        {
+          "path": "packages/auth-provider-better-auth-service/src/service.mjs",
+          "note": "官方运行 SQL Adapter 与已注册 RP 校验。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "长期 dev 服务配置、Linux frozen 安装/构建和真实 Google 另待验收。"
+      ],
+      "layout": {
+        "row": 3,
+        "column": 4
+      }
+    },
+    {
+      "id": "provider-persistence",
+      "name": "已实现 · Provider 私有存储",
+      "role": "database",
+      "kind": "local",
+      "responsibility": "12 张 op_ba_* 私表，统一 TypeORM 迁移；官方 SQLite/MySQL SQL Adapter 执行查询，不替换平台用户表。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/auth-provider-better-auth-service/src/db"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/auth-provider-better-auth-service/src/migrations/1733440000000-BetterAuthSchema.mjs",
+          "note": "固定 Better Auth 1.7.6 完整插件 schema。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "长期服务存储的部署配置尚未完成。"
+      ],
+      "layout": {
+        "row": 4,
+        "column": 2
+      }
+    },
+    {
+      "id": "keycloak-upstream",
+      "name": "Keycloak · 可选外部 IdP",
+      "role": "security",
+      "kind": "external",
+      "responsibility": "未来可通过 OIDC/SAML 与受授权管理 Adapter 接入；平台保留自有账号、Realm/Domain 和业务 Session。本期不安装或部署。",
+      "ownership": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "评审后的现行方案；基础实现与后续目标分别按验收记录判断。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "真实接入和本次方法证明未验证，不能仅凭 kc_idp_hint 发布 Google。"
+      ],
+      "layout": {
+        "row": 0,
         "column": 1
       }
     }
@@ -725,15 +898,16 @@
       "id": "runtime-identity",
       "from": "provider-runtime",
       "to": "identity-session",
-      "label": "解析/创建 ClientUser 并签发平台 Session",
+      "label": "已有：归属成功后签发平台 Session",
       "evidence": [
         {
           "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
-          "note": "complete 中调用 directory.resolveOrCreate 与 sessions.issueFor。"
+          "note": "现有 directory.resolveOrCreate 与 sessions.issueFor。",
+          "symbol": "sessions.issueFor"
         }
       ],
       "kind": "request",
-      "visibility": "overview",
+      "visibility": "detail",
       "status": "supported",
       "openQuestions": []
     },
@@ -870,57 +1044,57 @@
       "id": "control-integration",
       "from": "auth-control-plane",
       "to": "provider-integration",
-      "label": "目标：配置供应商实例与独立方法路径",
+      "label": "拟改：实例配置／选择导入方法",
       "kind": "control",
       "visibility": "overview",
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 55,
-          "note": "目标设计关系，尚需实现和验收。"
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "本次目标架构；尚未实施。",
+          "symbol": "修改后是什么"
         }
       ],
       "status": "uncertain",
       "openQuestions": [
-        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+        "目标关系尚未实现；真实上游流程须单独验收。"
       ]
     },
     {
       "id": "control-readiness",
       "from": "auth-control-plane",
       "to": "readiness-publisher",
-      "label": "目标：核验、发布、暂停与撤销",
+      "label": "拟改：检查、发布与本地开关",
       "kind": "control",
       "visibility": "overview",
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 84,
-          "note": "目标设计关系，尚需实现和验收。"
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "本次目标架构；尚未实施。",
+          "symbol": "修改后是什么"
         }
       ],
       "status": "uncertain",
       "openQuestions": [
-        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+        "目标关系尚未实现；真实上游流程须单独验收。"
       ]
     },
     {
       "id": "readiness-public",
       "from": "readiness-publisher",
       "to": "auth-public-api",
-      "label": "目标：只公开发布且就绪的全部方法",
-      "kind": "control",
+      "label": "拟改：统一有效方法清单",
+      "kind": "result",
       "visibility": "overview",
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 126,
-          "note": "目标设计关系，尚需实现和验收。"
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "本次目标架构；尚未实施。",
+          "symbol": "修改后是什么"
         }
       ],
       "status": "uncertain",
       "openQuestions": [
-        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+        "目标关系尚未实现；真实上游流程须单独验收。"
       ]
     },
     {
@@ -946,38 +1120,38 @@
       "id": "readiness-auth0",
       "from": "readiness-publisher",
       "to": "auth0-upstream",
-      "label": "目标：核实 Auth0 方法与 Application 授权",
+      "label": "拟改：Adapter 核实目标 Application",
       "kind": "request",
       "visibility": "detail",
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 206,
-          "note": "目标设计关系，尚需实现和验收。"
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "本次目标架构；尚未实施。",
+          "symbol": "修改后是什么"
         }
       ],
       "status": "uncertain",
       "openQuestions": [
-        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+        "目标关系尚未实现；真实上游流程须单独验收。"
       ]
     },
     {
       "id": "readiness-supabase",
       "from": "readiness-publisher",
       "to": "supabase-upstream",
-      "label": "目标：核实 Supabase Google／邮箱配置",
+      "label": "拟改：Adapter 读取 Auth config",
       "kind": "request",
       "visibility": "detail",
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 206,
-          "note": "目标设计关系，尚需实现和验收。"
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "本次目标架构；尚未实施。",
+          "symbol": "修改后是什么"
         }
       ],
       "status": "uncertain",
       "openQuestions": [
-        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+        "目标关系尚未实现；真实上游流程须单独验收。"
       ]
     },
     {
@@ -1079,137 +1253,128 @@
       "id": "runtime-resolution",
       "from": "provider-runtime",
       "to": "identity-resolution-policy",
-      "label": "目标：交付经验证的上游身份与证明",
-      "kind": "result",
+      "label": "已有：认证后提交可信身份与证明",
+      "kind": "request",
       "visibility": "overview",
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 210,
-          "note": "目标设计关系，尚需实现和验收。"
+          "path": "packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts",
+          "note": "现有 resolveOrCreate 归属函数。",
+          "symbol": "resolveOrCreate"
         }
       ],
-      "status": "uncertain",
-      "openQuestions": [
-        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
-      ]
+      "status": "supported",
+      "openQuestions": []
     },
     {
       "id": "resolution-persistence",
       "from": "identity-resolution-policy",
       "to": "auth-persistence",
-      "label": "目标：规范 Google 身份和账号别名唯一索引",
+      "label": "已有：事务与唯一索引约束归属",
       "kind": "dependency",
       "visibility": "overview",
       "evidence": [
         {
-          "path": "docs/AUTH_ACCOUNT_IDENTIFIER_MODEL.md",
-          "line": 59,
-          "note": "目标 Domain 级账号别名唯一约束；尚未实施。"
-        },
-        {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 114,
-          "note": "目标规范 Google 身份映射；尚未实施。"
+          "path": "packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts",
+          "note": "已有数据库事务与身份键。",
+          "symbol": "resolveOrCreate"
         }
       ],
-      "status": "uncertain",
-      "openQuestions": [
-        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
-      ]
+      "status": "supported",
+      "openQuestions": []
     },
     {
       "id": "resolution-session",
       "from": "identity-resolution-policy",
       "to": "identity-session",
-      "label": "目标：归属同一 ClientUser 并签发平台会话",
+      "label": "已有：归属成功才能签发会话",
       "kind": "request",
       "visibility": "overview",
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 241,
-          "note": "目标设计关系，尚需实现和验收。"
+          "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
+          "note": "directory 返回后调用 sessions.issueFor。",
+          "symbol": "sessions.issueFor"
         }
       ],
-      "status": "uncertain",
-      "openQuestions": [
-        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
-      ]
+      "status": "supported",
+      "openQuestions": []
     },
     {
       "id": "control-persistence",
       "from": "auth-control-plane",
       "to": "auth-persistence",
-      "label": "目标：保存 Integration、Connection、Realm 发布配置",
+      "label": "拟改：实例关系／共享配置／发布数据",
       "kind": "dependency",
       "visibility": "detail",
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 110,
-          "note": "目标设计关系，尚需实现和验收。"
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "本次目标架构；尚未实施。",
+          "symbol": "修改后是什么"
         }
       ],
       "status": "uncertain",
       "openQuestions": [
-        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+        "目标关系尚未实现；真实上游流程须单独验收。"
       ]
     },
     {
       "id": "readiness-ui",
       "from": "readiness-publisher",
       "to": "auth-ui",
-      "label": "目标：逐条展示所有已发布方法",
-      "kind": "result",
+      "label": "经 Public API / SDK 提供安全方式清单",
+      "kind": "dependency",
       "visibility": "detail",
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 190,
-          "note": "目标设计关系，尚需实现和验收。"
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "本次目标架构；尚未实施。",
+          "symbol": "修改后是什么"
         }
       ],
       "status": "uncertain",
       "openQuestions": [
-        "该目标连接尚未落地；真实数据流与安全门禁需在实施阶段验证。"
+        "目标关系尚未实现；真实上游流程须单独验收。"
       ]
     },
     {
       "id": "integration-contract",
       "from": "provider-integration",
       "to": "provider-contract",
-      "label": "目标：按 Catalog 构造受审核方法适配器",
+      "label": "拟改：Management Adapter 调度",
       "kind": "dependency",
       "visibility": "overview",
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 210,
-          "note": "多供应商扩展目标设计。"
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "本次目标架构；尚未实施。",
+          "symbol": "修改后是什么"
         }
       ],
       "status": "uncertain",
       "openQuestions": [
-        "目标 Catalog 到 Adapter 契约的自动注册尚未实施。"
+        "目标关系尚未实现；真实上游流程须单独验收。"
       ]
     },
     {
       "id": "contract-runtime",
-      "from": "provider-contract",
-      "to": "provider-runtime",
-      "label": "现有 Driver 合约；目标支持所有交互路径",
+      "from": "provider-runtime",
+      "to": "provider-contract",
+      "label": "拟改：Runtime 依赖方法与证明合约",
       "kind": "dependency",
-      "visibility": "overview",
+      "visibility": "detail",
       "evidence": [
         {
-          "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-registry.service.ts",
-          "symbol": "AuthProviderRegistry",
-          "note": "运行时注册并校验受允许的 Driver。"
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "本次目标架构；尚未实施。",
+          "symbol": "修改后是什么"
         }
       ],
-      "status": "supported",
-      "openQuestions": []
+      "status": "uncertain",
+      "openQuestions": [
+        "目标关系尚未实现；真实上游流程须单独验收。"
+      ]
     },
     {
       "id": "contract-readiness",
@@ -1234,20 +1399,774 @@
       "id": "control-identity-policy",
       "from": "auth-control-plane",
       "to": "identity-resolution-policy",
-      "label": "目标：配置 Domain 归属与证明 Policy",
+      "label": "已有：管理员设置 Domain Policy",
       "kind": "control",
       "visibility": "detail",
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "line": 226,
-          "note": "Domain 策略由管理端配置；多个 Realm 共享 Domain 时保持统一证明底线。"
+          "path": "packages/optimus-api/src/system/client-auth/auth-control-plane.service.ts",
+          "note": "已有 Domain 关联策略编辑。",
+          "symbol": "updateIdentityDomainLinkPolicy"
         }
       ],
+      "status": "supported",
+      "openQuestions": []
+    },
+    {
+      "id": "integration-auth0",
+      "from": "provider-integration",
+      "to": "auth0-upstream",
+      "label": "拟改：只读发现上游方式",
+      "evidence": [
+        {
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "本次目标架构；尚未实施。",
+          "symbol": "修改后是什么"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
       "status": "uncertain",
       "openQuestions": [
-        "目标策略配置、版本与审计尚未实施。"
+        "目标关系尚未实现；真实上游流程须单独验收。"
       ]
+    },
+    {
+      "id": "integration-supabase",
+      "from": "provider-integration",
+      "to": "supabase-upstream",
+      "label": "拟改：只读发现已配置方式",
+      "evidence": [
+        {
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "本次目标架构；尚未实施。",
+          "symbol": "修改后是什么"
+        }
+      ],
+      "kind": "request",
+      "visibility": "overview",
+      "status": "uncertain",
+      "openQuestions": [
+        "目标关系尚未实现；真实上游流程须单独验收。"
+      ]
+    },
+    {
+      "id": "integration-persistence",
+      "from": "provider-integration",
+      "to": "auth-persistence",
+      "label": "拟改：白名单快照与方法关联",
+      "evidence": [
+        {
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "本次目标架构；尚未实施。",
+          "symbol": "修改后是什么"
+        }
+      ],
+      "kind": "dependency",
+      "visibility": "detail",
+      "status": "uncertain",
+      "openQuestions": [
+        "目标关系尚未实现；真实上游流程须单独验收。"
+      ]
+    },
+    {
+      "id": "runtime-integration",
+      "from": "provider-runtime",
+      "to": "provider-integration",
+      "label": "拟改：读取实例共享运行配置",
+      "evidence": [
+        {
+          "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
+          "note": "本次目标架构；尚未实施。",
+          "symbol": "修改后是什么"
+        }
+      ],
+      "kind": "dependency",
+      "visibility": "detail",
+      "status": "uncertain",
+      "openQuestions": [
+        "目标关系尚未实现；真实上游流程须单独验收。"
+      ]
+    },
+    {
+      "id": "runtime-remote-provider",
+      "from": "provider-runtime",
+      "to": "remote-provider-bridge",
+      "label": "拟改：调用选定远程认证路径",
+      "kind": "request",
+      "visibility": "overview",
+      "status": "uncertain",
+      "openQuestions": [
+        "目标协议／证明尚未实施，真实行为需验收。"
+      ],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "最终目标设计，尚未实施。"
+        }
+      ]
+    },
+    {
+      "id": "remote-better-auth",
+      "from": "remote-provider-bridge",
+      "to": "better-auth-service",
+      "label": "拟改：服务身份＋事务绑定的认证 RPC",
+      "kind": "request",
+      "visibility": "overview",
+      "status": "uncertain",
+      "openQuestions": [
+        "目标协议／证明尚未实施，真实行为需验收。"
+      ],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "最终目标设计，尚未实施。"
+        }
+      ]
+    },
+    {
+      "id": "better-auth-proof",
+      "from": "better-auth-service",
+      "to": "remote-provider-bridge",
+      "label": "拟改：一次性完成结果与来源证明",
+      "kind": "result",
+      "visibility": "overview",
+      "status": "uncertain",
+      "openQuestions": [
+        "目标协议／证明尚未实施，真实行为需验收。"
+      ],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "最终目标设计，尚未实施。"
+        }
+      ]
+    },
+    {
+      "id": "remote-identity-resolution",
+      "from": "remote-provider-bridge",
+      "to": "identity-resolution-policy",
+      "label": "拟改：核验后提交平台 RCAM",
+      "kind": "request",
+      "visibility": "overview",
+      "status": "uncertain",
+      "openQuestions": [
+        "目标协议／证明尚未实施，真实行为需验收。"
+      ],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "最终目标设计，尚未实施。"
+        }
+      ]
+    },
+    {
+      "id": "integration-better-auth",
+      "from": "provider-integration",
+      "to": "better-auth-service",
+      "label": "拟改：读取受授权方法目录／配置版本",
+      "kind": "request",
+      "visibility": "detail",
+      "status": "uncertain",
+      "openQuestions": [
+        "目标协议／证明尚未实施，真实行为需验收。"
+      ],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "最终目标设计，尚未实施。"
+        }
+      ]
+    },
+    {
+      "id": "readiness-better-auth",
+      "from": "readiness-publisher",
+      "to": "better-auth-service",
+      "label": "拟改：逐能力检查／试登录证据",
+      "kind": "request",
+      "visibility": "detail",
+      "status": "uncertain",
+      "openQuestions": [
+        "目标协议／证明尚未实施，真实行为需验收。"
+      ],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "最终目标设计，尚未实施。"
+        }
+      ]
+    },
+    {
+      "id": "better-auth-storage",
+      "from": "better-auth-service",
+      "to": "provider-persistence",
+      "label": "拟改：只访问供应商所有的认证数据",
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "uncertain",
+      "openQuestions": [
+        "目标协议／证明尚未实施，真实行为需验收。"
+      ],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "最终目标设计，尚未实施。"
+        }
+      ]
+    },
+    {
+      "id": "runtime-keycloak",
+      "from": "provider-runtime",
+      "to": "keycloak-upstream",
+      "label": "未来：OIDC 协议认证",
+      "kind": "request",
+      "visibility": "detail",
+      "status": "uncertain",
+      "openQuestions": [
+        "目标协议／证明尚未实施，真实行为需验收。"
+      ],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "最终目标设计，尚未实施。"
+        }
+      ]
+    },
+    {
+      "id": "integration-keycloak",
+      "from": "provider-integration",
+      "to": "keycloak-upstream",
+      "label": "未来：受授权管理发现",
+      "kind": "request",
+      "visibility": "detail",
+      "status": "uncertain",
+      "openQuestions": [
+        "目标协议／证明尚未实施，真实行为需验收。"
+      ],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "最终目标设计，尚未实施。"
+        }
+      ]
+    },
+    {
+      "id": "remote-contract",
+      "from": "remote-provider-bridge",
+      "to": "provider-contract",
+      "label": "拟改：复用统一服务与证明契约",
+      "kind": "dependency",
+      "visibility": "detail",
+      "status": "uncertain",
+      "openQuestions": [
+        "目标协议／证明尚未实施，真实行为需验收。"
+      ],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "最终目标设计，尚未实施。"
+        }
+      ]
+    },
+    {
+      "id": "remote-state",
+      "from": "remote-provider-bridge",
+      "to": "auth-state-store",
+      "label": "拟改：平台事务与远程 flow 关联",
+      "kind": "dependency",
+      "visibility": "detail",
+      "status": "uncertain",
+      "openQuestions": [
+        "目标协议／证明尚未实施，真实行为需验收。"
+      ],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "最终目标设计，尚未实施。"
+        }
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "id": "source-before-edit",
+      "name": "修改前核对实现与调用方",
+      "note": "分析本次 Auth 改造时",
+      "explanation": "以实际源码确定影响范围；图中目标不能宣称已实现。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-console",
+        "provider-integration",
+        "provider-contract",
+        "provider-runtime"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "AGENTS.md",
+          "line": 4,
+          "quote": "For every authorized coding task, even when the Birdview skill is not activated: read related implementations, callers and applicable design decisions before editing. Resolve questions from source; ask only about material unresolved choices. Keep changes focused and avoid abstractions without concrete benefit. For bug fixes, establish reproduction or concrete failure evidence; favor tests of observable behavior. Verify the original request and report actual checks and limitations honestly. When coordinating with other agents, inspect existing shared task records, record time, base commit and scope there, and clear only your own temporary claims on completion.",
+          "note": "已读取的当前基准提交文档；适用性不等于实施已验证。"
+        }
+      ],
+      "verification": "核对节点证据、调用方与已实现/拟改状态。",
+      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    },
+    {
+      "id": "iteration-no-compat",
+      "name": "迭代接口同步更新并删除旧委托层",
+      "note": "未来实施契约调整时",
+      "explanation": "同步修改仓库内调用方、文档与测试；保留数据和身份安全。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-sdk",
+        "auth-ui",
+        "auth-public-api"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "AGENTS.md",
+          "line": 15,
+          "quote": "项目尚未上线。开发中的 API、SDK 与组件接口不承担向后兼容承诺；改动接口时同步修改仓库内调用方、文档与测试，并删除仅为旧调用形式存在的端点、别名和委托层。不要为假设中的外部消费者增加兼容代码。数据迁移、密钥和身份安全仍按各自约束处理；上线前再明确稳定接口与兼容策略。",
+          "note": "已读取的当前基准提交文档；适用性不等于实施已验证。"
+        }
+      ],
+      "verification": "检查 SDK/UI/Portal 同步修改且没有新增旧别名。",
+      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    },
+    {
+      "id": "map-confirm-before-code",
+      "name": "先展示图和计划，再确认实施",
+      "note": "Birdview 启用并要修改产品代码时",
+      "explanation": "本次为图与方案交付；未来产品修改须针对展示的范围确认。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-control-plane",
+        "provider-runtime",
+        "auth-persistence"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "AGENTS.md",
+          "line": 8,
+          "quote": "After displaying the map and concrete change plan, wait for user confirmation before implementation. Preparing map and plan artifacts is allowed beforehand. Reuse confirmation of the same displayed plan; confirm material scope changes. Auto mode is not approval. Honor an explicit task-specific waiver.",
+          "note": "已读取的当前基准提交文档；适用性不等于实施已验证。"
+        }
+      ],
+      "verification": "查看会话中对同一图及范围的明确确认。",
+      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    },
+    {
+      "id": "provider-does-not-authorize-business",
+      "name": "上游证明身份，平台签发会话",
+      "note": "所有 Provider 执行与身份归属路径",
+      "explanation": "业务只接受平台 Session，不直接消费供应商 token。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "provider-runtime",
+        "identity-session",
+        "auth-public-api"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_ARCHITECTURE.md",
+          "line": 11,
+          "quote": "第三方身份 Provider 只证明用户是谁；平台把它映射为内部 `ClientUser`，再签发唯一可进入",
+          "note": "已读取的当前基准提交文档；适用性不等于实施已验证。"
+        }
+      ],
+      "verification": "检查 Driver 输出、身份目录与平台会话调用。",
+      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    },
+    {
+      "id": "no-runtime-secret-in-client",
+      "name": "Secret 不进入公开配置或客户端",
+      "note": "发现、编辑和公开方式返回时",
+      "explanation": "管理凭据与运行凭据只在服务端解析；安全快照不复制原响应。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-console",
+        "provider-integration",
+        "auth-public-api"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_ARCHITECTURE.md",
+          "line": 54,
+          "quote": "管理员在 Auth Console 选择 Google，填写 OAuth Client ID、Client Secret 和平台固定 `/api/auth/callback` URL。Secret 只写入 Credential Store；C 端从 `GET /auth/realms/:realmKey/public-config` 读取可用 `google` 方式，再传 `connectionKey` 开始授权码 + PKCE。回调验证 state、nonce、签名、issuer、audience 与过期时间后按 `issuer + sub` 映射内部用户。当前仅通过本地模拟与单元测试；真实 Google 授权码和平台 Cookie 验收仍待执行。",
+          "note": "已读取的当前基准提交文档；适用性不等于实施已验证。"
+        }
+      ],
+      "verification": "检查安全字段白名单及 Secret 输出测试。",
+      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    },
+    {
+      "id": "sdk-platform-neutral",
+      "name": "SDK 核心支持注入传输与多平台",
+      "note": "SDK 合约变化时",
+      "explanation": "SSR 每请求隔离 Cookie；未来多平台适配不强迫核心运行于浏览器。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-sdk",
+        "portal-ssr"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_ARCHITECTURE.md",
+          "line": 77,
+          "quote": "不读取浏览器全局变量；未来 React Native 可接另一种传输和安全存储，但原生登录仍需单独设计。",
+          "note": "已读取的当前基准提交文档；适用性不等于实施已验证。"
+        }
+      ],
+      "verification": "运行 Node 无浏览器导入与 SSR 会话隔离验证。",
+      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    },
+    {
+      "id": "reviewed-driver-registration",
+      "name": "扩展 Driver 在部署期注册",
+      "note": "引入新供应商或方式时",
+      "explanation": "适配器必须经审核部署，不能通过配置把任意代码或未知方法变成可用认证。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "provider-contract",
+        "provider-integration",
+        "provider-runtime"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_ARCHITECTURE.md",
+          "line": 155,
+          "quote": "不允许控制台动态下载 npm 包。开发者私有协议可通过受服务身份保护的 `remote-provider` 返回",
+          "note": "已读取的当前基准提交文档；适用性不等于实施已验证。"
+        }
+      ],
+      "verification": "核对 registry、allowlist 与未注册 Driver 拒绝行为。",
+      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    },
+    {
+      "id": "portable-auth-migrations",
+      "name": "Schema 变更通过统一 TypeORM 迁移",
+      "note": "未来补实例关联和检查数据时",
+      "explanation": "SQLite/MySQL 复用同一迁移定义，现有数据先在备份副本验证。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-persistence",
+        "auth-control-plane"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_ARCHITECTURE.md",
+          "line": 147,
+          "quote": "- 存量库升级使用显式 TypeORM migration；历史 migration 使用冻结的表定义，不读取当前 Entity 元数据。上线前仍需在目标数据库的备份副本验收迁移。",
+          "note": "已读取的当前基准提交文档；适用性不等于实施已验证。"
+        }
+      ],
+      "verification": "验收空库与备份副本迁移及数据归属。",
+      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    },
+    {
+      "id": "multiple-methods-published",
+      "name": "公开全部已发布路径",
+      "note": "发现、Realm 发布和前端渲染时",
+      "explanation": "同类型可有多供应商入口；SDK/UI 不只保留第一条 Google。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-ui",
+        "auth-sdk",
+        "auth-public-api"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 62,
+          "quote": "默认 UI 展示全部已发布路径，并使用管理员设置的、相互可区分的名称。两条 Google 路径显示两个入口；两条邮箱密码路径应在用户输入密码前明确选择。项目可以自定义分组、突出首选项或折叠展示，但公开配置和 SDK 不隐藏其它路径。",
+          "note": "已读取的当前基准提交文档；适用性不等于实施已验证。"
+        }
+      ],
+      "verification": "验证同 Realm 多 Google 与多个密码入口。",
+      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    },
+    {
+      "id": "no-credential-fallback",
+      "name": "认证失败不自动换供应商",
+      "note": "执行 begin/complete 或重试时",
+      "explanation": "事务绑定准确 Connection；配置改变后由用户重新选择。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "provider-runtime",
+        "auth-sdk",
+        "auth-ui"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 64,
+          "quote": "SDK 的无 `connectionKey` 便捷调用只能在调用方已明确指定**同一种方式与交互**时，按 `displayOrder`、再按 `connectionKey` 选择第一条。笼统的“邮箱登录”横跨密码、验证码和邮件链接时返回 `selection_required`。选中路径后，认证失败不自动把密码、验证码或 OAuth 回调送往另一供应商。管理员关闭首选路径后，新配置可让下一条成为首选；已开始的事务仍绑定原 Connection，暂停后完成回调应被拒绝并提示重新选择。",
+          "note": "已读取的当前基准提交文档；适用性不等于实施已验证。"
+        }
+      ],
+      "verification": "断言错误路径没有向另一供应商提交凭据。",
+      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    },
+    {
+      "id": "discovery-is-optional",
+      "name": "管理发现可选，未知状态需如实呈现",
+      "note": "新供应商无管理 API 或权限不足时",
+      "explanation": "缺管理权限不能等同上游关闭；可用手动与试登录补足证据。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "provider-integration",
+        "provider-contract",
+        "auth-console"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 88,
+          "quote": "首次发布或变更影响登录的配置／密钥后，要求针对新配置指纹重新完成真实试登录。供应商管理 API 凭据是可选的发现手段；没有它时可用人工配置加真实试登录，不虚构“上游已核实”。定时检查发现外部设置变化后更新就绪快照；短暂网络故障显示“待确认”，超过明确有效期后从新 `public-config` 移除。管理员本地开关立即生效；供应商控制台的外部修改只能在检查周期内被发现，后台应显示此延迟。",
+          "note": "已读取的当前基准提交文档；适用性不等于实施已验证。"
+        }
+      ],
+      "verification": "验证 unknown/unsupported/forbidden 与关闭状态区分。",
+      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    },
+    {
+      "id": "readiness-versioned",
+      "name": "配置变更后重新验证就绪",
+      "note": "首次发布与配置轮换时",
+      "explanation": "检查与配置指纹关联，旧成功不能证明新 Secret/上游配置可用。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-control-plane",
+        "provider-runtime",
+        "auth-public-api"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+          "line": 88,
+          "quote": "首次发布或变更影响登录的配置／密钥后，要求针对新配置指纹重新完成真实试登录。供应商管理 API 凭据是可选的发现手段；没有它时可用人工配置加真实试登录，不虚构“上游已核实”。定时检查发现外部设置变化后更新就绪快照；短暂网络故障显示“待确认”，超过明确有效期后从新 `public-config` 移除。管理员本地开关立即生效；供应商控制台的外部修改只能在检查周期内被发现，后台应显示此延迟。",
+          "note": "已读取的当前基准提交文档；适用性不等于实施已验证。"
+        }
+      ],
+      "verification": "验证指纹失效、检查有效期和实际试登录记录。",
+      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    },
+    {
+      "id": "domain-alias-owner",
+      "name": "已验证别名按 Domain 唯一归属",
+      "note": "新方法返回联系证明时",
+      "explanation": "一个别名只有一个归属；一个用户可以有多个邮箱，不以邮箱当主键。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "identity-session",
+        "auth-persistence"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_RCAM_MODEL.md",
+          "line": 62,
+          "quote": "1. **域内唯一**：`(domain, kind, normalized-value)` 的当前已验证登录别名只归属一个 `userId`；该唯一性不包含 Connection。一个 `userId` 可以有多个不同邮箱；模型不判断自然人是否相同。",
+          "note": "已读取的当前基准提交文档；适用性不等于实施已验证。"
+        }
+      ],
+      "verification": "检查唯一索引与并发冲突处理。",
+      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    },
+    {
+      "id": "stable-identity-before-email",
+      "name": "稳定外部身份先于可变邮箱",
+      "note": "外部用户再次登录与邮箱变化时",
+      "explanation": "相同上游稳定 ID 换邮箱仍属于原 userId；邮箱生命周期独立处理。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "provider-runtime",
+        "identity-session"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_RCAM_MODEL.md",
+          "line": 63,
+          "quote": "2. **稳定身份先于可变资料**：同一 Google `sub` 或 GitHub 用户 ID 再次登录仍命中已绑定的 `userId`，即使主邮箱变化；新旧邮箱的绑定状态单独处理，不通过邮箱变化改写外部身份归属。",
+          "note": "已读取的当前基准提交文档；适用性不等于实施已验证。"
+        }
+      ],
+      "verification": "验证相同 subject 改邮箱不会新建用户。",
+      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    },
+    {
+      "id": "no-unverified-account-takeover",
+      "name": "未验证资料不能接管账号",
+      "note": "多 Provider 邮箱或手机号候选归属时",
+      "explanation": "资料只产生展示或候选；必须核验当前证明和 Domain Policy。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "provider-runtime",
+        "identity-session",
+        "auth-public-api"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_RCAM_MODEL.md",
+          "line": 65,
+          "quote": "4. **不凭未验证资料接管账号**：未验证邮箱和手机号不占正式别名，也不能使后来验证该值的人获得预填者留下的密码或旧账号权限。",
+          "note": "已读取的当前基准提交文档；适用性不等于实施已验证。"
+        }
+      ],
+      "verification": "验证未验证、旧账号重认证和冲突流程。",
+      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
+    },
+    {
+      "id": "platform-model-ownership",
+      "name": "平台底层模型继续自有",
+      "note": "平台业务模型、唯一性和会话由平台持有，Better Auth 仅是独立供应商。",
+      "explanation": "平台业务模型、唯一性和会话由平台持有，Better Auth 仅是独立供应商。",
+      "origin": "user",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "client-user-domain",
+        "auth-persistence",
+        "identity-resolution-policy",
+        "identity-session"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "本次用户需求的设计整理，工作树文档，尚未实施。"
+        }
+      ],
+      "verification": "核对 SDK/API 不导出供应商模型，业务外键仍指向 ClientUser，替换 Provider 不改变 userId。"
+    },
+    {
+      "id": "better-auth-microservice-boundary",
+      "name": "Better Auth 作为独立供应商微服务",
+      "note": "Better Auth 是自定义 Auth 服务扩展试点；主服务通过受授权服务协议调用，不嵌入库或其守卫。",
+      "explanation": "Better Auth 是自定义 Auth 服务扩展试点；主服务通过受授权服务协议调用，不嵌入库或其守卫。",
+      "origin": "user",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "better-auth-service",
+        "remote-provider-bridge",
+        "provider-contract"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "本次用户需求的设计整理，工作树文档，尚未实施。"
+        }
+      ],
+      "verification": "验证必要 Remote 无服务身份、错受众／事务／Domain 与供应商不可达时的公开行为。"
+    },
+    {
+      "id": "provider-proof-current-flow",
+      "name": "供应商结果绑定本次认证事务",
+      "note": "服务身份、原始身份和具体方法须经过平台准入；历史已链接列表或 metadata 不构成本次证明。",
+      "explanation": "服务身份、原始身份和具体方法须经过平台准入；历史已链接列表或 metadata 不构成本次证明。",
+      "origin": "user",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "remote-provider-bridge",
+        "provider-runtime",
+        "identity-resolution-policy"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "本次用户需求的设计整理，工作树文档，尚未实施。"
+        }
+      ],
+      "verification": "验证错误证明、重放、伪造 issuer 和已停用方法均不产生平台 Session。"
+    },
+    {
+      "id": "provider-data-is-private",
+      "name": "供应商私有认证数据不替代平台目录",
+      "note": "Better Auth 的私有 User/Account/Session 表由其服务维护，平台不读密码表，数据作用域不能成为全局邮箱唯一。",
+      "explanation": "Better Auth 的私有 User/Account/Session 表由其服务维护，平台不读密码表，数据作用域不能成为全局邮箱唯一。",
+      "origin": "user",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "better-auth-service",
+        "provider-persistence",
+        "auth-persistence"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_BROKER_FINAL_DESIGN.md",
+          "note": "本次用户需求的设计整理，工作树文档，尚未实施。"
+        }
+      ],
+      "verification": "分别验证不同平台 Domain 映射与独立供应商实例的凭据隔离；平台归属拒绝不产生业务 Session。"
     }
   ]
 }

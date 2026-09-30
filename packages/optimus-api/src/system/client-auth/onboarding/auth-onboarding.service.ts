@@ -136,7 +136,7 @@ export class AuthOnboardingService {
         if (normalized.runtimeSecret) credentialRef = (await this.credentials.create(normalized.runtimeSecret, input.actorId)).credentialRef;
         try {
             const connection = await this.control.createConnection({ connectionKey, driverKey: adapter.manifest.driverKey, methodKind: input.providerKind === "google" ? "google" : undefined, credentialRef, publicConfig: normalized.publicConfig } as any, input.actorId);
-            await this.control.bindConnection(realmKey, { connectionId: String(connection.connectionId), isDefault } as any, input.actorId);
+            await this.control.bindConnection(realmKey, { connectionId: String(connection.connectionId), enabled: normalized.publicConfig && adapter.manifest.driverKey === "local-password", isDefault: adapter.manifest.driverKey === "local-password" && isDefault } as any, input.actorId);
             run.status = AuthOnboardingRunStatus.COMPLETED;
             await this.runs.save(run);
             await this.operationLogs.createLog({ module: "auth-onboarding", action: "apply_manual", description: `应用手动 Provider onboarding plan ${run.runId}`, userId: input.actorId, afterData: { runId: run.runId, providerKind: input.providerKind, connectionKey } });
