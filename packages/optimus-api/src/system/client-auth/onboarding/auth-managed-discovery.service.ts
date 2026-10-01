@@ -227,7 +227,7 @@ export class AuthManagedDiscoveryService {
         if(!method || !method.supported)throw new BadRequestException("Method is not implemented by a deployed adapter");
         const existing=await this.connectionRepository().findOne({where:{integrationId:row.integrationId,upstreamMethodKey:methodKey}});
         if(existing)return{connectionKey:existing.connectionKey,reused:true};
-        const config=(method as any).upstreamConfig||{};
+        const config = isRecord((method as any).upstreamConfig) ? pickRuntimeResource((method as any).upstreamConfig) : {};
         const runtime=this.catalog.get(row.providerKind).manifest.runtimeMethods[method.kind];
         const connection=await this.control.createConnection({connectionKey:input.connectionKey || sourceKey(`${key}-${method.kind}`),displayName:method.displayName,driverKey:runtime.driverKey,integrationId:String(row.integrationId),upstreamMethodKey:methodKey,
             methodKind:runtime.methodKind,publicConfig:config} as any,actorId);
@@ -307,7 +307,7 @@ export class AuthManagedDiscoveryService {
             provisioningCredentialRef: provisioningRef,
             enabled: existing ? existing.enabled : true,
             sessionVersion: existing?.sessionVersion || 1,
-            publicConfig: { ...existing?.publicConfig, ...publicConfigFromSnapshot(snapshot) }, credentialRef: existing?.credentialRef || null, credentialVersion: existing?.credentialVersion || 1,
+            publicConfig: existing?.publicConfig || {}, credentialRef: existing?.credentialRef || null, credentialVersion: existing?.credentialVersion || 1,
             status: existing?.status || AuthIntegrationStatus.ACTIVE,
             lastDiscoveredAt: new Date(),
             lastVerifiedAt: existing?.lastVerifiedAt || null,
@@ -354,7 +354,7 @@ export class AuthManagedDiscoveryService {
         const runtime = manifest.runtimeMethods?.[methodKind] || manifest.runtimeMethods?.federated;
         const runtimeAvailable = runtime && (typeof (this.control as any).canExecuteDriver !== "function" || this.control.canExecuteDriver(runtime.driverKey));
         if (!runtimeAvailable) throw new BadRequestException("Discovered method has no deployed runtime adapter");
-        const publicConfig = { ...integration.publicConfig, ...(isRecord(resource.upstreamConfig) ? resource.upstreamConfig : {}), ...pickRuntimeResource(resource) };
+        const publicConfig = { ...integration.publicConfig, ...pickRuntimeResource(resource) };
         const connection = await this.control.createConnection({ connectionKey: input.connectionKey || String(resource.connectionKey), integrationId: String(integration.integrationId), driverKey: runtime.driverKey, methodKind: runtime.methodKind, upstreamMethodKey: typeof resource.methodKey === "string" ? resource.methodKey : null, publicConfig } as any, input.actorId);
         await this.control.bindConnection(realmKey, { connectionId: String(connection.connectionId), enabled: false, isDefault: false } as any, input.actorId);
         run.status = AuthOnboardingRunStatus.COMPLETED;
@@ -424,13 +424,8 @@ function mergeSnapshot(previous: Record<string,unknown> | null | undefined, snap
     return { ...snapshot, methods };
 }
 
-function publicConfigFromSnapshot(snapshot: OnboardingDiscoverySnapshot): Record<string, unknown> {
-    const resource = Array.isArray(snapshot.resources) ? snapshot.resources[0] : null;
-    return isRecord(resource) ? pickRuntimeResource(resource) : {};
-}
-
 function pickRuntimeResource(resource: Record<string, unknown>): Record<string, unknown> {
-    const allowed = ["issuer", "clientId", "redirectUri", "scope", "discoveryUrl", "jwksUrl", "audience", "projectUrl", "projectRef", "algorithms", "accessTokenAudience", "maxAge"];
+    const allowed = ["connection"];
     return Object.fromEntries(Object.entries(resource).filter(([key]) => allowed.includes(key)));
 }
 
