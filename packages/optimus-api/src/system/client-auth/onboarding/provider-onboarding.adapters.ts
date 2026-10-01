@@ -113,7 +113,7 @@ export const supabaseOnboardingAdapter: OnboardingAdapter = {
             { key: "redirectUri", label: "平台回调地址", type: "url", required: true, help: "复制到 Supabase 的允许重定向地址。" },
         ],
         managementIdentityFields: ["projectRef"],
-        runtimeMethods: { google: { driverKey: "supabase-google", methodKind: "google", interaction: "redirect" } },
+        runtimeMethods: { google: { driverKey: "supabase-google", methodKind: "google", interaction: "redirect" }, federated: { driverKey: "supabase-jwks", methodKind: "federated", interaction: "credential-request" } },
         driverKey: "supabase-jwks",
         contractVersion: "1.0.0",
         capabilities: ["manual", "managed", "discover", "verify"],

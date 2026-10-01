@@ -307,7 +307,7 @@ export class AuthManagedDiscoveryService {
             provisioningCredentialRef: provisioningRef,
             enabled: existing ? existing.enabled : true,
             sessionVersion: existing?.sessionVersion || 1,
-            publicConfig: existing?.publicConfig || {}, credentialRef: existing?.credentialRef || null, credentialVersion: existing?.credentialVersion || 1,
+            publicConfig: { ...existing?.publicConfig, ...publicConfigFromSnapshot(snapshot) }, credentialRef: existing?.credentialRef || null, credentialVersion: existing?.credentialVersion || 1,
             status: existing?.status || AuthIntegrationStatus.ACTIVE,
             lastDiscoveredAt: new Date(),
             lastVerifiedAt: existing?.lastVerifiedAt || null,
@@ -341,17 +341,21 @@ export class AuthManagedDiscoveryService {
         if (run.providerKind !== input.providerKind) throw new BadRequestException("Provider kind does not match onboarding run");
         const plan = await this.plans.findOne({ where: { runId: input.runId, version: input.planVersion } });
         if (!plan) throw new BadRequestException("Onboarding plan not found");
-        if (input.providerKind !== "supabase") throw new BadRequestException("Managed apply currently requires a manual runtime credential for this Provider");
         const resources = (plan.publicPreview.resources || []) as Array<Record<string, unknown>>;
-        if (resources.length !== 1) throw new BadRequestException("Select a specific discovered method using integration import");
-        const resource = resources.find(item => item.issuer && item.jwksUrl);
-        if (!resource) throw new BadRequestException("Managed discovery returned no usable resource");
+        const resource = resources.length === 1 ? resources[0] : resources.find(item => item.connectionKey === input.connectionKey);
+        if (!resource) throw new BadRequestException("Select a specific discovered method using integration import");
         const realmKey = input.realmKey || DEFAULT_CLIENT_AUTH_REALM_KEY;
         const isDefault = input.isDefault === true;
         const binding = (plan.actions || []).find((action: any) => action?.action === "bind" && action?.resource === "auth-realm");
         if (!binding || binding.key !== realmKey || Boolean(binding.isDefault) !== isDefault) throw new BadRequestException("Submitted Realm target does not match the preview plan");
         const integration = await this.requireIntegration(run.integrationKey);
-        const connection = await this.control.createConnection({ connectionKey: input.connectionKey, integrationId: String(integration.integrationId), driverKey: "supabase-jwks", publicConfig: { issuer: resource.issuer, jwksUrl: resource.jwksUrl, audience: resource.audience } } as any, input.actorId);
+        const manifest = this.catalog.get(input.providerKind).manifest;
+        const methodKind = typeof resource.kind === "string" ? resource.kind : "federated";
+        const runtime = manifest.runtimeMethods?.[methodKind] || manifest.runtimeMethods?.federated;
+        const runtimeAvailable = runtime && (typeof (this.control as any).canExecuteDriver !== "function" || this.control.canExecuteDriver(runtime.driverKey));
+        if (!runtimeAvailable) throw new BadRequestException("Discovered method has no deployed runtime adapter");
+        const publicConfig = { ...integration.publicConfig, ...(isRecord(resource.upstreamConfig) ? resource.upstreamConfig : {}), ...pickRuntimeResource(resource) };
+        const connection = await this.control.createConnection({ connectionKey: input.connectionKey || String(resource.connectionKey), integrationId: String(integration.integrationId), driverKey: runtime.driverKey, methodKind: runtime.methodKind, upstreamMethodKey: typeof resource.methodKey === "string" ? resource.methodKey : null, publicConfig } as any, input.actorId);
         await this.control.bindConnection(realmKey, { connectionId: String(connection.connectionId), enabled: false, isDefault: false } as any, input.actorId);
         run.status = AuthOnboardingRunStatus.COMPLETED;
         await this.runs.save(run);
@@ -418,6 +422,20 @@ function mergeSnapshot(previous: Record<string,unknown> | null | undefined, snap
     for (const method of old.values()) methods.push({ ...method, upstreamState: snapshot.complete ? "disabled" : "unknown",
         lastKnownUpstreamState: snapshot.complete ? null : method.lastKnownUpstreamState || method.upstreamState });
     return { ...snapshot, methods };
+}
+
+function publicConfigFromSnapshot(snapshot: OnboardingDiscoverySnapshot): Record<string, unknown> {
+    const resource = Array.isArray(snapshot.resources) ? snapshot.resources[0] : null;
+    return isRecord(resource) ? pickRuntimeResource(resource) : {};
+}
+
+function pickRuntimeResource(resource: Record<string, unknown>): Record<string, unknown> {
+    const allowed = ["issuer", "clientId", "redirectUri", "scope", "discoveryUrl", "jwksUrl", "audience", "projectUrl", "projectRef", "algorithms", "accessTokenAudience", "maxAge"];
+    return Object.fromEntries(Object.entries(resource).filter(([key]) => allowed.includes(key)));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
 function sourceKey(prefix:string):string { return prefix.toLowerCase().replace(/[^a-z0-9-]/g,"-").slice(0,45)+"-"+randomUUID().slice(0,8); }

@@ -24,10 +24,10 @@ export async function discoverAuth0(credentials: Record<string,string>, context:
             catch { complete=false;warnings.push("auth0_application_assignment_unknown"); }
         }
         methods.push({methodKey:row.id,kind,interaction:"redirect",displayName:label(row.name,kind),upstreamState:state,
-            capabilities:{signIn:true,signUp:false,recovery:false}, upstreamConfig:{connection:label(row.name,"")} } as ProviderMethod);
+            capabilities:{signIn:true,signUp:false,recovery:false}, upstreamConfig:{connection:label(row.name,""), issuer: base, clientId: context.publicConfig.clientId, redirectUri: context.publicConfig.redirectUri } } as ProviderMethod);
     }
     return {providerKind:"auth0",...observed(),complete,methods,warnings,scope:{tenantDomain:domain,applicationClientId:selected},
-        resources:methods.map(method=>({connectionKey:"auth0-"+String((method as any).upstreamConfig.connection),upstreamConnection:(method as any).upstreamConfig.connection,methodKey:method.methodKey,kind:method.kind,upstreamState:method.upstreamState})),
+        resources:methods.map(method=>({connectionKey:"auth0-"+String(method.methodKey),upstreamConnection:(method as any).upstreamConfig.connection,methodKey:method.methodKey,kind:method.kind,upstreamState:method.upstreamState,upstreamConfig:(method as any).upstreamConfig})),
         applications:apps.rows.filter(row=>typeof row.client_id==="string").map(row=>({clientId:row.client_id,name:label(row.name,row.client_id),appType:label(row.app_type,"")}))};
 }
 
