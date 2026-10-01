@@ -78,7 +78,7 @@ export class SupabaseManagementOAuthService {
         if (!project) throw new NotFoundException("Supabase project is not included in the authorized project list");
         if (!input.displayName?.trim()) throw new BadRequestException("Supabase integration display name is required");
         const integrationKey = `supabase-${project.ref}-${randomUUID().slice(0, 8)}`;
-        return this.managed.discover({
+        const result = await this.managed.discover({
             providerKind: "supabase",
             integrationKey,
             provisioningPayload: {
@@ -92,6 +92,22 @@ export class SupabaseManagementOAuthService {
             isDefault: input.isDefault,
             actorId: input.actorId,
         });
+        if (typeof (this.adapter as any).getPublishableKey === "function") {
+            let publishableKey: string | null = null;
+            try {
+                publishableKey = await (this.adapter as any).getPublishableKey(
+                    { accessToken: flow.credential.accessToken, refreshToken: flow.credential.refreshToken, expiresAt: flow.credential.expiresAt, scopes: flow.credential.scopes },
+                    project.ref,
+                );
+            } catch { /* Auth Config/Discovery remains valid; runtime key can be supplied later. */ }
+            if (publishableKey && result.integration?.integrationKey) {
+                await this.managed.configureIntegration(result.integration.integrationKey, { runtimeSecret: { publishableKey } }, input.actorId);
+                return { ...result, runtimeCredential: "publishable-key-imported" };
+            } else {
+                return { ...result, runtimeCredential: "publishable-key-required" };
+            }
+        }
+        return result;
     }
 
     async listProjects(actorId: string, flowId: string): Promise<{ flowId: string; projects: SupabaseProjectSummary[]; expiresAt: string }> {

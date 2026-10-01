@@ -25,4 +25,13 @@ describe("SupabaseManagementAdapter", () => {
         expect(resources).toEqual([{ key: "project-ref", displayName: "Demo", scope: { projectRef: "project-ref", organizationId: "org" }, metadata: {} }]);
         expect(JSON.stringify(resources)).not.toContain("secret");
     });
+
+    it("imports only a publishable key and ignores secret keys", async () => {
+        const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
+        global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => [
+            { name: "service_role", api_key: "sb_secret_do_not_store" },
+            { type: "publishable", api_key: "sb_publishable_runtime" },
+        ] })) as any;
+        await expect(adapter.getPublishableKey({ accessToken: "access" }, "project-ref")).resolves.toBe("sb_publishable_runtime");
+    });
 });

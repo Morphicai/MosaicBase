@@ -96,6 +96,18 @@ export class SupabaseManagementAdapter implements ProviderManagementAdapter {
         }));
     }
 
+    async getPublishableKey(token: ManagementTokenSet, projectRef: string): Promise<string | null> {
+        const response = await fetch(`${MANAGEMENT_ORIGIN}/v1/projects/${encodeURIComponent(projectRef)}/api-keys?reveal=true`, {
+            headers: { authorization: `Bearer ${token.accessToken}` }, signal: AbortSignal.timeout(10_000), redirect: "error",
+        });
+        if (response.status === 401 || response.status === 403) return null;
+        const body = await response.json().catch(() => null);
+        if (!response.ok || !Array.isArray(body)) return null;
+        const row = body.find((item: any) => item?.type === "publishable" || item?.name === "publishable" || item?.name === "anon");
+        const key = row?.api_key || row?.key || row?.value;
+        return typeof key === "string" && key.startsWith("sb_publishable_") ? key : null;
+    }
+
     async discover(token: ManagementTokenSet, context: ManagementContext): Promise<OnboardingDiscoverySnapshot> {
         const projectRef = context.providerScope?.projectRef || context.publicConfig.projectRef;
         if (typeof projectRef !== "string" || !projectRef) throw new BadRequestException("Supabase projectRef is required for discovery");
