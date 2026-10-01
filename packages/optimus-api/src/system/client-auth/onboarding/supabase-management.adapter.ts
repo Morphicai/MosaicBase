@@ -1,0 +1,105 @@
+import { BadRequestException, Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { ProviderManagementAdapter, ManagementAuthorizeInput, ManagementAuthorizeResult, ManagementCallbackInput, ManagementContext, ManagementResource, ManagementTokenSet, OnboardingDiscoverySnapshot } from "@optimus/auth-provider-contract";
+import { discoverSupabase } from "./provider-management.adapters";
+
+const MANAGEMENT_ORIGIN = "https://api.supabase.com";
+
+@Injectable()
+export class SupabaseManagementAdapter implements ProviderManagementAdapter {
+    readonly providerKind = "supabase";
+    readonly capabilities = ["oauth2", "managed-discovery", "token-refresh"] as const;
+
+    constructor(private readonly config: ConfigService) {}
+
+    authorize(input: ManagementAuthorizeInput): ManagementAuthorizeResult {
+        const url = new URL(`${MANAGEMENT_ORIGIN}/v1/oauth/authorize`);
+        url.searchParams.set("response_type", "code");
+        url.searchParams.set("client_id", this.required("SUPABASE_OAUTH_CLIENT_ID"));
+        url.searchParams.set("redirect_uri", input.redirectUri);
+        url.searchParams.set("state", input.state);
+        if (input.codeChallenge) {
+            url.searchParams.set("code_challenge", input.codeChallenge);
+            url.searchParams.set("code_challenge_method", input.codeChallengeMethod || "S256");
+        }
+        const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString();
+        return { authorizationUrl: url.toString(), providerKind: this.providerKind, expiresAt };
+    }
+
+    async exchangeCallback(input: ManagementCallbackInput): Promise<ManagementTokenSet> {
+        const clientId = this.required("SUPABASE_OAUTH_CLIENT_ID");
+        const clientSecret = this.required("SUPABASE_OAUTH_CLIENT_SECRET");
+        const response = await fetch(`${MANAGEMENT_ORIGIN}/v1/oauth/token`, {
+            method: "POST",
+            headers: {
+                "content-type": "application/x-www-form-urlencoded",
+                accept: "application/json",
+                authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`,
+            },
+            body: new URLSearchParams({
+                grant_type: "authorization_code", code: input.code, redirect_uri: input.redirectUri,
+                ...(input.codeVerifier ? { code_verifier: input.codeVerifier } : {}),
+            }),
+            signal: AbortSignal.timeout(10_000), redirect: "error",
+        });
+        const body = await response.json().catch(() => null) as Record<string, unknown> | null;
+        if (!response.ok || typeof body?.access_token !== "string") throw new BadRequestException("Supabase OAuth token exchange failed");
+        return tokenSet(body);
+    }
+
+    async refresh(token: ManagementTokenSet): Promise<ManagementTokenSet> {
+        if (!token.refreshToken) throw new BadRequestException("Supabase OAuth refresh token is unavailable");
+        const clientId = this.required("SUPABASE_OAUTH_CLIENT_ID");
+        const clientSecret = this.required("SUPABASE_OAUTH_CLIENT_SECRET");
+        const response = await fetch(`${MANAGEMENT_ORIGIN}/v1/oauth/token`, {
+            method: "POST",
+            headers: {
+                "content-type": "application/x-www-form-urlencoded",
+                accept: "application/json",
+                authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`,
+            },
+            body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: token.refreshToken }),
+            signal: AbortSignal.timeout(10_000), redirect: "error",
+        });
+        const body = await response.json().catch(() => null) as Record<string, unknown> | null;
+        if (!response.ok || typeof body?.access_token !== "string") throw new BadRequestException("Supabase OAuth refresh failed");
+        return tokenSet(body);
+    }
+
+    async listResources(token: ManagementTokenSet): Promise<ManagementResource[]> {
+        const response = await fetch(`${MANAGEMENT_ORIGIN}/v1/projects`, {
+            headers: { authorization: `Bearer ${token.accessToken}` }, signal: AbortSignal.timeout(10_000), redirect: "error",
+        });
+        const body = await response.json().catch(() => null);
+        if (!response.ok || !Array.isArray(body)) throw new BadRequestException("Supabase project list request failed");
+        return body.filter((item: any) => typeof item?.ref === "string").map((item: any) => ({
+            key: item.ref,
+            displayName: typeof item.name === "string" ? item.name : item.ref,
+            scope: { projectRef: item.ref, organizationId: typeof item.organization_id === "string" ? item.organization_id : null },
+            metadata: Object.fromEntries(Object.entries({ organizationSlug: item.organization_slug, region: item.region, status: item.status }).filter(([, value]) => typeof value === "string")) as Record<string, string>,
+        }));
+    }
+
+    async discover(token: ManagementTokenSet, context: ManagementContext): Promise<OnboardingDiscoverySnapshot> {
+        const projectRef = context.providerScope?.projectRef || context.publicConfig.projectRef;
+        if (typeof projectRef !== "string" || !projectRef) throw new BadRequestException("Supabase projectRef is required for discovery");
+        return discoverSupabase({ projectRef, accessToken: token.accessToken });
+    }
+
+    private required(key: string): string {
+        const value = this.config.get<string>(key);
+        if (!value) throw new BadRequestException(`${key} is not configured`);
+        return value;
+    }
+}
+
+function tokenSet(body: Record<string, unknown>): ManagementTokenSet {
+    const expiresIn = typeof body.expires_in === "number" ? body.expires_in : 3600;
+    return {
+        accessToken: String(body.access_token),
+        ...(typeof body.refresh_token === "string" ? { refreshToken: body.refresh_token } : {}),
+        ...(typeof body.token_type === "string" ? { tokenType: body.token_type } : {}),
+        expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString(),
+        ...(typeof body.scope === "string" ? { scopes: body.scope.split(/\s+/).filter(Boolean) } : {}),
+    };
+}

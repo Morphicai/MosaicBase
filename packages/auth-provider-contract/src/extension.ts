@@ -87,13 +87,21 @@ export interface ManagementContext {
   signal?: AbortSignal;
 }
 
+export interface ManagementResource {
+  key: string;
+  displayName: string;
+  scope: Record<string, string | null>;
+  metadata?: Record<string, string>;
+}
+
 export interface ProviderManagementAdapter {
   readonly providerKind: string;
   readonly capabilities: readonly ManagementCapability[];
-  authorize?(input: ManagementAuthorizeInput): Promise<ManagementAuthorizeResult>;
+  authorize?(input: ManagementAuthorizeInput): ManagementAuthorizeResult | Promise<ManagementAuthorizeResult>;
   exchangeCallback?(input: ManagementCallbackInput): Promise<ManagementTokenSet>;
   refresh?(token: ManagementTokenSet): Promise<ManagementTokenSet>;
   revoke?(token: ManagementTokenSet): Promise<void>;
+  listResources?(token: ManagementTokenSet, context?: ManagementContext): Promise<ManagementResource[]>;
   discover?(
     token: ManagementTokenSet,
     context: ManagementContext,

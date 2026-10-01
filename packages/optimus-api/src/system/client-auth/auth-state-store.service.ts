@@ -67,6 +67,26 @@ export class AuthStateStoreService {
         await this.cache.delete("auth:provider-state", state);
     }
 
+    /** Short-lived server-side handoff for Provider Management OAuth grants. */
+    async putManagementFlow(flowId: string, payload: Record<string, unknown>, ttlSeconds: number): Promise<boolean> {
+        return this.cache.setIfAbsent("auth:management-flow", flowId, payload, { ttlSeconds });
+    }
+
+    async consumeManagementFlow<T extends Record<string, unknown>>(flowId: string): Promise<T | null> {
+        const result = await this.cache.consume<T>("auth:management-flow", flowId);
+        return result.hit ? result.value : null;
+    }
+
+    async getManagementFlow<T extends Record<string, unknown>>(flowId: string): Promise<T | null> {
+        await this.cache.requireHealthy();
+        const result = await this.cache.get<T>("auth:management-flow", flowId);
+        return result.hit ? result.value : null;
+    }
+
+    async discardManagementFlow(flowId: string): Promise<void> {
+        await this.cache.delete("auth:management-flow", flowId);
+    }
+
     async reserveProviderProof(serviceKey: string, jti: string, ttlSeconds: number): Promise<boolean> {
         return this.cache.setIfAbsent("auth:provider-proof", serviceKey + ":" + jti, true, { ttlSeconds: Math.max(1, ttlSeconds) });
     }

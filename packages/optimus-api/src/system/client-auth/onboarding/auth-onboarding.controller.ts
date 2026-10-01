@@ -1,5 +1,5 @@
 import { PermResource } from "../../../shared/decorators/perm.decorator";
-import { Body, Controller, Get, Param, Post, Req } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, Query, Req } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { RequireSuperAdmin } from "../../../shared/decorators/super-admin.decorator";
 import { ResultData } from "../../../shared/utils/result";
@@ -7,6 +7,7 @@ import { ApplyManagedOnboardingDto, ApplyOnboardingDto, CreateManualOnboardingDt
 import { ManagedDiscoveryDto, CreateAuthIntegrationDto, ConfigureAuthIntegrationDto, SetAuthIntegrationStatusDto, ImportAuthMethodDto, CreateAuthSourceDto, ConfigureAuthSourceDto } from "./auth-managed-discovery.dto";
 import { AuthOnboardingService } from "./auth-onboarding.service";
 import { AuthManagedDiscoveryService } from "./auth-managed-discovery.service";
+import { SupabaseManagementOAuthService } from "./supabase-management-oauth.service";
 
 @ApiTags("Auth Provider Onboarding")
 @ApiBearerAuth()
@@ -14,7 +15,25 @@ import { AuthManagedDiscoveryService } from "./auth-managed-discovery.service";
 @PermResource("platform:auth")
 @Controller("auth/onboarding")
 export class AuthOnboardingController {
-    constructor(private readonly onboarding: AuthOnboardingService, private readonly managed: AuthManagedDiscoveryService) {}
+    constructor(private readonly onboarding: AuthOnboardingService, private readonly managed: AuthManagedDiscoveryService, private readonly supabaseOAuth: SupabaseManagementOAuthService) {}
+
+    @Get("oauth/supabase/start")
+    @ApiOperation({ summary: "开始 Supabase Management OAuth 授权" })
+    async startSupabaseOAuth(@Req() req: any): Promise<ResultData> {
+        return ResultData.ok(this.supabaseOAuth.begin(String(req.user?.id ?? "")));
+    }
+
+    @Get("oauth/supabase/callback")
+    @ApiOperation({ summary: "完成 Supabase Management OAuth 回调" })
+    async completeSupabaseOAuth(@Query("state") state: string, @Query("code") code: string, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.supabaseOAuth.complete(String(req.user?.id ?? ""), state, code));
+    }
+
+    @Post("oauth/supabase/select-project")
+    @ApiOperation({ summary: "选择 OAuth 授权后的 Supabase Project 并生成发现计划" })
+    async selectSupabaseProject(@Body() body: { flowId: string; projectRef: string; displayName: string; realmKey?: string; isDefault?: boolean }, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.supabaseOAuth.selectProject({ ...body, actorId: String(req.user?.id ?? "") }));
+    }
 
     @Get("catalog")
     @ApiOperation({ summary: "列出可用 Provider onboarding catalog" })

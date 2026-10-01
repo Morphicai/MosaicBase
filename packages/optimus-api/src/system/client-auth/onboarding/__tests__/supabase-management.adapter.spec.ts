@@ -1,0 +1,28 @@
+import { SupabaseManagementAdapter } from "../supabase-management.adapter";
+
+describe("SupabaseManagementAdapter", () => {
+    const originalFetch = global.fetch;
+    afterEach(() => { global.fetch = originalFetch; jest.restoreAllMocks(); });
+
+    it("exchanges and refreshes OAuth grants without exposing management credentials", async () => {
+        const config = { get: jest.fn((key: string) => ({ SUPABASE_OAUTH_CLIENT_ID: "client", SUPABASE_OAUTH_CLIENT_SECRET: "secret" } as any)[key]) } as any;
+        const adapter = new SupabaseManagementAdapter(config);
+        global.fetch = jest.fn()
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: "access", refresh_token: "refresh", expires_in: 3600, scope: "projects:read" }) })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: "access-2", refresh_token: "refresh-2", expires_in: 3600, scope: "projects:read" }) }) as any;
+        const exchanged = await adapter.exchangeCallback({ code: "code", state: "state", redirectUri: "https://platform.example/callback", codeVerifier: "verifier" });
+        expect(exchanged).toMatchObject({ accessToken: "access", refreshToken: "refresh" });
+        const refreshed = await adapter.refresh!(exchanged);
+        expect(refreshed).toMatchObject({ accessToken: "access-2", refreshToken: "refresh-2" });
+        expect(JSON.stringify(exchanged)).not.toContain("secret");
+        expect((global.fetch as jest.Mock).mock.calls[1][1].body.toString()).toContain("grant_type=refresh_token");
+    });
+
+    it("lists only safe project summaries", async () => {
+        const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
+        global.fetch = jest.fn(async () => ({ ok: true, json: async () => [{ ref: "project-ref", name: "Demo", organization_id: "org", database: { password: "secret" } }] })) as any;
+        const resources = await adapter.listResources!({ accessToken: "access" });
+        expect(resources).toEqual([{ key: "project-ref", displayName: "Demo", scope: { projectRef: "project-ref", organizationId: "org" }, metadata: {} }]);
+        expect(JSON.stringify(resources)).not.toContain("secret");
+    });
+});
