@@ -5,10 +5,10 @@ const observed = () => ({ discoveredAt: new Date().toISOString(), expiresAt: new
 const label = (value: unknown, fallback: string) => typeof value === "string" ? value.replace(/[\u0000-\u001f]/g, "").slice(0,100) : fallback;
 
 export async function discoverAuth0(credentials: Record<string,string>, context: { publicConfig: Record<string,unknown> }): Promise<OnboardingDiscoverySnapshot> {
-    const { domain, clientId, clientSecret } = credentials;
-    if (!domain || !clientId || !clientSecret || !/^[a-z0-9.-]+$/i.test(domain)) throw new BadRequestException("Auth0 management credential is incomplete");
+    const { domain, clientId, clientSecret, accessToken } = credentials;
+    if (!domain || !/^[a-z0-9.-]+$/i.test(domain) || !accessToken && (!clientId || !clientSecret)) throw new BadRequestException("Auth0 management credential is incomplete");
     const base = "https://"+domain;
-    const token = await json(base+"/oauth/token", { method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({client_id:clientId,client_secret:clientSecret,audience:base+"/api/v2/",grant_type:"client_credentials"}) });
+    const token = accessToken ? { access_token: accessToken } : await json(base+"/oauth/token", { method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({client_id:clientId,client_secret:clientSecret,audience:base+"/api/v2/",grant_type:"client_credentials"}) });
     if (typeof token.access_token !== "string") throw new BadRequestException("Auth0 management credential was rejected");
     const headers={Authorization:`Bearer ${token.access_token}`};
     const [connections, apps] = await Promise.all([pages(base+"/api/v2/connections","connections",headers),pages(base+"/api/v2/clients","clients",headers)]);

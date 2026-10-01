@@ -12,6 +12,11 @@ export class SupabaseManagementAdapter implements ProviderManagementAdapter {
 
     constructor(private readonly config: ConfigService) {}
 
+    async authenticate(credentials: Record<string, string>): Promise<ManagementTokenSet> {
+        if (!credentials.accessToken) throw new BadRequestException("Supabase management access token is incomplete");
+        return { accessToken: credentials.accessToken, providerScope: { projectRef: credentials.projectRef || null } };
+    }
+
     authorize(input: ManagementAuthorizeInput): ManagementAuthorizeResult {
         const url = new URL(`${MANAGEMENT_ORIGIN}/v1/oauth/authorize`);
         url.searchParams.set("response_type", "code");

@@ -18,6 +18,7 @@ import { AuthControlPlaneService } from "../auth-control-plane.service";
 import { OperationLogService } from "../../../shared/services/operation-log.service";
 import { DEFAULT_CLIENT_AUTH_REALM_KEY } from "../../../shared/database/auth-bootstrap-definition";
 import { ProviderProbeRegistry } from "./provider-probe.registry";
+import { ProviderManagementRegistry } from "./provider-management.registry";
 
 @Injectable()
 export class AuthManagedDiscoveryService {
@@ -31,6 +32,7 @@ export class AuthManagedDiscoveryService {
         private readonly operationLogs: OperationLogService,
         private readonly sources: AuthProviderSourceService,
         @Optional() private readonly probes?: ProviderProbeRegistry,
+        @Optional() private readonly management?: ProviderManagementRegistry,
     ) {}
 
     async createSource(input: { providerKind: string; displayName: string; values: Record<string,unknown>; managementCredential?: Record<string,string> }, actorId?:string) {
@@ -238,7 +240,12 @@ export class AuthManagedDiscoveryService {
         const adapter=this.catalog.get(row.providerKind);
         if(!adapter.discover)throw new BadRequestException("Management discovery is not supported");
         try {
-            const snapshot=await adapter.discover(await this.credentials.resolve(row.provisioningCredentialRef),{publicConfig:row.publicConfig||{}});
+            const provisioning = await this.credentials.resolve(row.provisioningCredentialRef);
+            const management = this.management?.get(row.providerKind);
+            const snapshot = management?.authenticate && management.discover
+                ? await management.discover(await management.authenticate(provisioning), { providerKind: row.providerKind, integrationKey, publicConfig: row.publicConfig || {}, providerScope: row.publicConfig?.projectRef ? { projectRef: String(row.publicConfig.projectRef) } : undefined })
+                : adapter.discover ? await adapter.discover(provisioning, { publicConfig: row.publicConfig || {} })
+                : (() => { throw new BadRequestException("Management discovery is not supported"); })();
             row.discoverySnapshot=mergeSnapshot(row.discoverySnapshot, snapshot);row.lastDiscoveredAt=new Date();row.syncStatus=snapshot.complete ? "discovered" : "partial";row.failureSummary=null;
             row.status=row.enabled ? snapshot.complete ? AuthIntegrationStatus.ACTIVE : AuthIntegrationStatus.DEGRADED : AuthIntegrationStatus.DISABLED;
             await this.integrations.save(row);await this.audit("rediscover",row,actorId);return this.methodDirectory(integrationKey);
@@ -276,7 +283,11 @@ export class AuthManagedDiscoveryService {
         const existing = await this.integrations.findOne({ where: { integrationKey: input.integrationKey } });
         if (existing && existing.providerKind !== input.providerKind) throw new ConflictException("Integration provider kind is fixed");
         if (existing) await this.assertManagementScope(existing, provisioning);
-        const snapshot = await adapter.discover(provisioning, { publicConfig: existing?.publicConfig || {} });
+        const management = this.management?.get(input.providerKind);
+        const snapshot = management?.authenticate && management.discover
+            ? await management.discover(await management.authenticate(provisioning), { providerKind: input.providerKind, integrationKey: input.integrationKey, publicConfig: existing?.publicConfig || {}, providerScope: existing?.publicConfig?.projectRef ? { projectRef: String(existing.publicConfig.projectRef) } : undefined })
+            : adapter.discover ? await adapter.discover(provisioning, { publicConfig: existing?.publicConfig || {} })
+            : (() => { throw new BadRequestException("Provider has no management discovery implementation"); })();
         const provisioningRef = (await this.credentials.create(provisioning, input.actorId)).credentialRef;
         const realmKey = input.realmKey || DEFAULT_CLIENT_AUTH_REALM_KEY;
         const isDefault = input.isDefault === true;

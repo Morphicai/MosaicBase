@@ -53,6 +53,8 @@ import { ProviderProbeRegistry } from "./onboarding/provider-probe.registry";
 import { SupabaseRuntimeSettingsProbe } from "./onboarding/supabase-runtime-settings.probe";
 import { SupabaseManagementOAuthService } from "./onboarding/supabase-management-oauth.service";
 import { SupabaseManagementAdapter } from "./onboarding/supabase-management.adapter";
+import { Auth0ManagementAdapter } from "./onboarding/auth0-management.adapter";
+import { ProviderManagementRegistry } from "./onboarding/provider-management.registry";
 
 @Module({
     imports: [ConfigModule, forwardRef(() => AuthModule), JwtModule.registerAsync({
@@ -125,6 +127,8 @@ import { SupabaseManagementAdapter } from "./onboarding/supabase-management.adap
         SupabaseRuntimeSettingsProbe,
         SupabaseManagementOAuthService,
         SupabaseManagementAdapter,
+        Auth0ManagementAdapter,
+        ProviderManagementRegistry,
         AuthOnboardingService,
         AuthManagedDiscoveryService,
     ],

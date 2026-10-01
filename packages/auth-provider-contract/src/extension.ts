@@ -97,6 +97,7 @@ export interface ManagementResource {
 export interface ProviderManagementAdapter {
   readonly providerKind: string;
   readonly capabilities: readonly ManagementCapability[];
+  authenticate?(credentials: Record<string, string>): Promise<ManagementTokenSet>;
   authorize?(input: ManagementAuthorizeInput): ManagementAuthorizeResult | Promise<ManagementAuthorizeResult>;
   exchangeCallback?(input: ManagementCallbackInput): Promise<ManagementTokenSet>;
   refresh?(token: ManagementTokenSet): Promise<ManagementTokenSet>;
