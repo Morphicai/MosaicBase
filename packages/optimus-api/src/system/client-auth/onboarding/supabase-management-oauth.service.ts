@@ -88,6 +88,13 @@ export class SupabaseManagementOAuthService {
         });
     }
 
+    async listProjects(actorId: string, flowId: string): Promise<{ flowId: string; projects: SupabaseProjectSummary[]; expiresAt: string }> {
+        const flow = await this.state.getManagementFlow<SupabaseProjectSelectionFlow>(flowId);
+        if (!flow || flow.providerKind !== "supabase") throw new BadRequestException("Supabase project selection is missing or expired");
+        if (flow.actorId !== actorId) throw new ConflictException("Supabase OAuth actor does not match");
+        return { flowId, projects: flow.projects, expiresAt: new Date(Date.now() + FLOW_TTL_SECONDS * 1000).toISOString() };
+    }
+
     private redirectUri(): string {
         const configured = this.config.get<string>("SUPABASE_OAUTH_REDIRECT_URI");
         if (configured) return configured;

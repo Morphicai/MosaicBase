@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Collapse, Descriptions, Empty, Form, Input, List, Select, Space, Steps, Table, Tabs, Tag, Typography, message } from 'antd';
+import { Alert, Button, Collapse, Descriptions, Empty, Form, Input, List, Modal, Select, Space, Steps, Table, Tabs, Tag, Typography, message } from 'antd';
 import { ArrowLeftOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import PermButton from '../../shared/components/PermButton';
 import { authConsoleApi } from '../../apis/auth';
@@ -186,9 +186,44 @@ function SourceWizard({ initialSource, catalog, summary, onSaved, onClose }) {
 export default function SourceManager({ integrations, summary, catalog, onSaved }) {
   const [selected, setSelected] = useState(null);
   const [wizard, setWizard] = useState(null);
+  const [supabaseFlow, setSupabaseFlow] = useState(null);
+  const [supabaseProjects, setSupabaseProjects] = useState([]);
+  const [supabaseProject, setSupabaseProject] = useState(null);
+  const [supabaseDisplayName, setSupabaseDisplayName] = useState('Supabase');
+  const [supabaseBusy, setSupabaseBusy] = useState(false);
   const sources = sourceList(integrations, summary.connections, catalog);
   const source = sources.find(item => item.sourceType + ':' + item.sourceKey === selected) || sources[0];
   const directoryState = useDirectory(source, summary);
+  useEffect(() => {
+    const query = window.location.hash.split('?')[1] || '';
+    const params = new URLSearchParams(query);
+    const flowId = params.get('supabase_oauth_flow');
+    const error = params.get('supabase_oauth_error');
+    if (error) message.error(error);
+    if (!flowId) return;
+    void authConsoleApi.supabaseOAuthProjects(flowId).then(result => {
+      if (!result.success) { message.error(result.msg || 'Supabase 授权已失效'); return; }
+      setSupabaseFlow(flowId); setSupabaseProjects(result.data?.projects || []);
+      if (result.data?.projects?.length === 1) setSupabaseProject(result.data.projects[0].ref);
+    });
+  }, []);
+  const connectSupabase = async () => {
+    try {
+      const result = requireSuccess(await authConsoleApi.startSupabaseOAuth());
+      window.location.href = result.authorizationUrl;
+    } catch (error) { message.error(error.message); }
+  };
+  const selectSupabase = async () => {
+    if (!supabaseFlow || !supabaseProject || !supabaseDisplayName.trim()) return;
+    setSupabaseBusy(true);
+    try {
+      requireSuccess(await authConsoleApi.selectSupabaseProject({ flowId: supabaseFlow, projectRef: supabaseProject, displayName: supabaseDisplayName }));
+      message.success('Supabase 已连接，发现计划已生成');
+      setSupabaseFlow(null); setSupabaseProjects([]); setSupabaseProject(null); await onSaved();
+      window.location.hash = '#/auth-console';
+    } catch (error) { message.error(error.message); }
+    finally { setSupabaseBusy(false); }
+  };
   const manageStatus = async action => {
     try {
       const enabled = action === 'enable';
@@ -202,7 +237,10 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
     onClose={saved => { if (saved) setSelected(saved.sourceType + ':' + saved.sourceKey); setWizard(null); }} />;
   return <>
     <div className="auth-section-toolbar"><div><Title level={4} style={{ margin: 0 }}>认证来源</Title><Text type="secondary">接入一次，登录方式共用连接配置。</Text></div>
-      <PermButton code="platform:auth:write" what="新建认证来源" type="primary" icon={<PlusOutlined />} onClick={() => setWizard({ source: null })}>接入认证来源</PermButton></div>
+      <Space>
+        <PermButton code="platform:auth:write" what="连接 Supabase" onClick={connectSupabase}>连接 Supabase</PermButton>
+        <PermButton code="platform:auth:write" what="新建认证来源" type="primary" icon={<PlusOutlined />} onClick={() => setWizard({ source: null })}>手动接入来源</PermButton>
+      </Space></div>
     {!sources.length ? <Empty description="接入一个供应商、Google 直连或平台内置认证，随后选择登录方式发布到项目。" /> :
       <div className="auth-console-layout">
         <nav aria-label="认证来源列表"><List dataSource={sources} renderItem={item => <List.Item className="auth-source-list-item">
@@ -229,5 +267,11 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
           ]} />
         </section>
       </div>}
+    <Modal open={!!supabaseFlow} title="选择 Supabase 项目" okText="生成发现计划" cancelText="取消" confirmLoading={supabaseBusy} onOk={selectSupabase} onCancel={() => setSupabaseFlow(null)}>
+      <Form layout="vertical">
+        <Form.Item label="Project"><Select value={supabaseProject} onChange={setSupabaseProject} options={supabaseProjects.map(project => ({ value: project.ref, label: `${project.name} (${project.ref})` }))} /></Form.Item>
+        <Form.Item label="后台显示名称"><Input value={supabaseDisplayName} onChange={event => setSupabaseDisplayName(event.target.value)} /></Form.Item>
+      </Form>
+    </Modal>
   </>;
 }

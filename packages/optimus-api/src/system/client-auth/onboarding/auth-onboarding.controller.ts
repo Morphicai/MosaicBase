@@ -1,5 +1,6 @@
 import { PermResource } from "../../../shared/decorators/perm.decorator";
-import { Body, Controller, Get, Param, Post, Query, Req } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, Query, Req, Res } from "@nestjs/common";
+import { Response } from "express";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { RequireSuperAdmin } from "../../../shared/decorators/super-admin.decorator";
 import { ResultData } from "../../../shared/utils/result";
@@ -25,8 +26,21 @@ export class AuthOnboardingController {
 
     @Get("oauth/supabase/callback")
     @ApiOperation({ summary: "完成 Supabase Management OAuth 回调" })
-    async completeSupabaseOAuth(@Query("state") state: string, @Query("code") code: string, @Req() req: any): Promise<ResultData> {
-        return ResultData.ok(await this.supabaseOAuth.complete(String(req.user?.id ?? ""), state, code));
+    async completeSupabaseOAuth(@Query("state") state: string, @Query("code") code: string, @Req() req: any, @Res() response: Response): Promise<void> {
+        const adminOrigin = process.env.AUTH_ADMIN_ORIGIN || process.env.OPTIMUS_UI_BASE_URL || "http://localhost:8082";
+        try {
+            const result = await this.supabaseOAuth.complete(String(req.user?.id ?? ""), state, code);
+            response.redirect(`${adminOrigin}/#/auth-console?supabase_oauth_flow=${encodeURIComponent(result.flowId)}`);
+        } catch (error) {
+            const reason = error instanceof Error ? error.message.slice(0, 120) : "oauth_failed";
+            response.redirect(`${adminOrigin}/#/auth-console?supabase_oauth_error=${encodeURIComponent(reason)}`);
+        }
+    }
+
+    @Get("oauth/supabase/projects")
+    @ApiOperation({ summary: "读取 Supabase OAuth 授权后的 Project 列表" })
+    async supabaseOAuthProjects(@Query("flowId") flowId: string, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.supabaseOAuth.listProjects(String(req.user?.id ?? ""), flowId));
     }
 
     @Post("oauth/supabase/select-project")

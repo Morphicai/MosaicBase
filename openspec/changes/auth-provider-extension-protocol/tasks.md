@@ -14,7 +14,7 @@
 ## 3. Provider Integrations
 
 - [ ] 3.1 Implement Supabase OAuth Connect, Project selection, Auth Config discovery and optional Publishable Key retrieval; verify OAuth callback, refresh, revoked grant and minimum scopes.
-- [ ] 3.2 Implement Supabase runtime settings Probe using Project URL + Publishable Key; verify provider flags, redaction and fallback when the endpoint is unavailable.
+- [x] 3.2 Implement Supabase runtime settings Probe using Project URL + Publishable Key; verify provider flags, redaction and fallback when the endpoint is unavailable.
 - [ ] 3.3 Refactor Auth0 discovery behind the Management Adapter with M2M Client Credentials and dedicated Connection-Client assignment reads; verify pagination, scope failure and tenant scope immutability.
 
 ## 4. Admin and Acceptance
