@@ -138,6 +138,8 @@ Provider 展示资料会标准化并写入外部身份快照。首次外部登�
 回退外部快照。外部 email 在接口中携带来源与验证状态，不会成为平台 username、email、phone，
 也不会触发自动账号合并。
 
+资料页展示 `nickname` 并标为“昵称”；Google 等来源的显示名称不会自动成为平台 `username`。
+
 `email` 返回纯邮箱值，`emailSource` 独立返回 `platform` / `provider` / `null`。资料页只展示
 邮箱，不显示来源后缀；原有 `(Provider)` 仅为前端追加文字，已移除，数据层没有存储它。
 

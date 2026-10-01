@@ -175,10 +175,10 @@ export default function ProfileClient({ initialUser }: { initialUser: ProfileUse
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      用户名
+                      昵称
                     </label>
                     <div className="px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md text-gray-900 dark:text-white">
-                      {user.username || '—'}
+                      {user.nickname || '—'}
                     </div>
                   </div>
 
