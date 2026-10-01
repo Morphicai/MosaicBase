@@ -30,7 +30,11 @@ export class AuthClient {
       ? options.initialState
       : { status: "initializing", user: null, realmKey: options.realmKey });
     this.config = options.initialConfig?.realmKey === options.realmKey ? options.initialConfig : null;
-    this.unsubscribeInvalidation = options.invalidation?.subscribe(() => { void this.getUser(); });
+    this.unsubscribeInvalidation = options.invalidation?.subscribe(() => {
+      // Responses from before the signal cannot describe the current session.
+      this.revision += 1;
+      void this.getUser();
+    });
   }
 
   getState(): Readonly<AuthState> { return this.state; }

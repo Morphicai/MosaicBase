@@ -7,6 +7,99 @@ const ok = <T>(data: T): AuthResult<T> => ({ data, error: null });
 const user: AuthUser = { userId: "user-1", username: "sample" };
 const realmKey = "shop";
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+type SessionResponse = { authenticated: boolean; user: AuthUser | null; realmKey: string | null };
+
+for (const outcome of ["anonymous", "unavailable"] as const) {
+  test(`cross-tab invalidation starts a fresh read and ignores an old signed-in response after ${outcome}`, async () => {
+    const oldResponse = deferred<AuthResult<SessionResponse>>();
+    const freshResponse = deferred<AuthResult<SessionResponse>>();
+    let reads = 0;
+    let invalidate = () => {};
+    const client = createAuthClient({
+      realmKey,
+      initialState: { status: "authenticated", user, realmKey },
+      transport: {
+        request: <T>(request: AuthHttpRequest) => {
+          assert.equal(request.path, "/auth/session");
+          reads += 1;
+          return (reads === 1 ? oldResponse.promise : freshResponse.promise) as Promise<AuthResult<T>>;
+        },
+      },
+      invalidation: {
+        publish: () => {},
+        subscribe: (listener) => { invalidate = listener; return () => {}; },
+      },
+    });
+    const events: string[] = [];
+    const unsubscribe = client.onAuthStateChange((event) => { events.push(event); });
+    try {
+      const oldRead = client.getUser();
+      invalidate();
+      assert.equal(reads, 2, "The invalidation must not reuse the pending old request");
+      const freshRead = client.getUser();
+      assert.equal(reads, 2, "Reads after invalidation must share the fresh request");
+      freshResponse.resolve(outcome === "anonymous"
+        ? ok({ authenticated: false, user: null, realmKey: null })
+        : { data: null, error: { code: "network_error", message: "offline", status: null, retryable: true } });
+      const result = await freshRead;
+      assert.equal(client.getState().status, outcome);
+      assert.equal(events.includes("SIGNED_OUT"), outcome === "anonymous");
+      assert.equal(result.error?.code, outcome === "unavailable" ? "network_error" : undefined);
+
+      oldResponse.resolve(ok({ authenticated: true, user, realmKey }));
+      await oldRead;
+      assert.equal(client.getState().status, outcome, "An old success cannot restore a stale session");
+      if (outcome === "anonymous") assert.equal(client.getState().user, null);
+      assert.equal(events.includes("SIGNED_IN"), false);
+    } finally {
+      unsubscribe();
+      client.dispose();
+    }
+  });
+}
+
+test("an old failed read cannot overwrite the signed-in result of cross-tab invalidation", async () => {
+  const oldResponse = deferred<AuthResult<SessionResponse>>();
+  const freshResponse = deferred<AuthResult<SessionResponse>>();
+  let reads = 0;
+  let invalidate = () => {};
+  const client = createAuthClient({
+    realmKey,
+    initialState: { status: "anonymous", user: null, realmKey },
+    transport: {
+      request: <T>() => {
+        reads += 1;
+        return (reads === 1 ? oldResponse.promise : freshResponse.promise) as Promise<AuthResult<T>>;
+      },
+    },
+    invalidation: {
+      publish: () => {},
+      subscribe: (listener) => { invalidate = listener; return () => {}; },
+    },
+  });
+  try {
+    const oldRead = client.getUser();
+    invalidate();
+    assert.equal(reads, 2);
+    const freshRead = client.getUser();
+    freshResponse.resolve(ok({ authenticated: true, user, realmKey }));
+    await freshRead;
+    assert.equal(client.getState().status, "authenticated");
+    oldResponse.resolve({ data: null, error: { code: "network_error", message: "offline", status: null, retryable: true } });
+    await oldRead;
+    assert.equal(client.getState().status, "authenticated");
+    assert.deepEqual(client.getState().user, user);
+  } finally {
+    client.dispose();
+  }
+});
+
 test("Node import and construction require no browser globals or requests", () => {
   let requests = 0;
   const transport: AuthHttpTransport = { request: async <T>() => { requests++; return ok(null as T); } };
