@@ -132,6 +132,7 @@ export async function runProviderConformanceSuite(
 export * from "./onboarding";
 export * from "./native-password";
 export * from "./service-protocol";
+export * from "./extension";
 
 async function expectRejected(fn: () => Promise<unknown>): Promise<void> {
     try {

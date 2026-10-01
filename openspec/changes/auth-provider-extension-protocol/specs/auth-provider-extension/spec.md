@@ -1,0 +1,60 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Provider Extension Contract
+
+系统 SHALL 将 Provider 扩展的配置、运行时认证、管理发现和低权限探测表示为可独立注册的能力。扩展 SHALL 通过版本化 Manifest 声明能力、配置字段、管理权限和运行 Driver；部署期 Registry SHALL 校验 allowlist 与契约版本。
+
+#### Scenario: 注册一个新的 Provider
+- **WHEN** 部署注册一个包含 Manifest、Config Adapter 和 Runtime Driver 的 Provider Extension
+- **THEN** 平台校验 providerKind、driverKey、contractVersion 和 allowlist，并在后台公开该扩展声明的配置能力
+
+#### Scenario: Provider 未声明管理能力
+- **WHEN** Provider 只实现手动配置和 Runtime Driver
+- **THEN** 平台不展示管理同步或 OAuth 授权按钮，仍允许按手动配置进行检查和试登录
+
+### Requirement: Provider Management Authorization
+
+系统 SHALL 通过 Management Adapter 统一处理 OAuth2、PAT、M2M Client Credentials 和 Token refresh/revoke。管理授权状态 SHALL 与 Runtime 登录凭据分离，Token SHALL 只通过服务端 Credential Store 保存和解析。
+
+#### Scenario: Supabase OAuth 连接
+- **WHEN** 管理员通过一次性 state 和 PKCE 完成 Supabase Management OAuth 授权
+- **THEN** 平台交换并加密保存管理授权引用，读取授权 Scope 和 Project 范围，并生成可确认的发现计划
+
+#### Scenario: Auth0 M2M 发现
+- **WHEN** 管理员提供固定 Tenant 范围的 Auth0 M2M 凭据
+- **THEN** 平台使用短期 Management API Token 读取 Connections、Applications 和 Connection-Client 关系，且不把 M2M Secret 返回给浏览器
+
+#### Scenario: 管理授权失效
+- **WHEN** refresh token、PAT 或 M2M 管理凭据失效
+- **THEN** Integration 标记为需要重新授权或管理检查未知，保留安全快照和已发布运行路径，不删除身份记录
+
+### Requirement: Provider Runtime Probe
+
+系统 SHALL 允许 Provider 通过低权限 Runtime Probe 检查公开运行能力。Probe SHALL 返回 ready、disabled 或 unknown、能力明细、检查时间、有效期、配置指纹和安全原因码。Probe 结果 SHALL NOT 等同于真实用户认证成功。
+
+#### Scenario: Supabase Publishable Key 探测
+- **WHEN** 平台使用固定 Project URL 和 Publishable Key 请求 Supabase Auth Runtime Settings
+- **THEN** 平台可以记录 Google、邮箱、手机号等公开能力状态，但不读取终端用户列表或管理 Secret
+
+#### Scenario: Probe 请求失败
+- **WHEN** Probe 超时、权限不足、响应格式未知或 Provider 不支持该探测
+- **THEN** 返回 unknown 或 scope_insufficient，不推断为 disabled，不清空此前的完整目录
+
+#### Scenario: Probe 成功但试登录失败
+- **WHEN** Probe 显示某 Provider 开启而真实 begin/complete 试登录失败
+- **THEN** 该 Connection 不能获得发布准入，后台显示 Runtime 检查失败原因
+
+### Requirement: Provider Method Directory
+
+系统 SHALL 将 Management Adapter 和 Probe Adapter 的结果转换为统一 ProviderMethod，至少包含 methodKey、kind、interaction、upstreamState、signIn/signUp/recovery capabilities、观察时间和完整性范围。发现结果 SHALL NOT 自动发布 Realm Binding。
+
+#### Scenario: 多供应商提供同一种方式
+- **WHEN** Auth0、Supabase 和直连 Google 都返回 Google 方法
+- **THEN** 平台返回多条可区分的 ProviderMethod，管理员逐条导入、检查、试登录和发布
+
+#### Scenario: 部分目录
+- **WHEN** Management API 返回部分结果或 Probe 只能确认部分能力
+- **THEN** 平台保留历史安全快照并标记 unknown/stale/partial，不把缺项当作关闭或删除
+
