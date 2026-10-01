@@ -20,5 +20,5 @@
 ## 4. Admin and Acceptance
 
 - [x] 4.1 Update the admin source wizard to prefer OAuth Connect, show Probe/Management/Runtime/Published states separately, and keep PAT/manual configuration as an advanced fallback.
-- [ ] 4.2 Add Provider Extension conformance fixtures for Supabase, Auth0, Better Auth and a mock third-party extension; verify SQLite/MySQL tests and runtime builds.
+- [x] 4.2 Add Provider Extension conformance fixtures for Supabase, Auth0, Better Auth and a mock third-party extension; verify SQLite/MySQL tests and runtime builds.
 - [ ] 4.3 Run real Supabase OAuth/Probe and Auth0 M2M acceptance with injected credentials, update architecture/spec records, and archive this change after all tasks pass.
