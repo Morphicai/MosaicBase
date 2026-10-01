@@ -199,7 +199,7 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
     const params = new URLSearchParams(query);
     const flowId = params.get('supabase_oauth_flow');
     const error = params.get('supabase_oauth_error');
-    if (error) message.error(error);
+    if (error) message.error(error === 'authorization_cancelled' ? '已取消 Supabase 授权。' : 'Supabase 授权失败，请重新连接。');
     if (!flowId) return;
     void authConsoleApi.supabaseOAuthProjects(flowId).then(result => {
       if (!result.success) { message.error(result.msg || 'Supabase 授权已失效'); return; }
@@ -217,8 +217,10 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
     if (!supabaseFlow || !supabaseProject || !supabaseDisplayName.trim()) return;
     setSupabaseBusy(true);
     try {
-      requireSuccess(await authConsoleApi.selectSupabaseProject({ flowId: supabaseFlow, projectRef: supabaseProject, displayName: supabaseDisplayName }));
-      message.success('Supabase 已连接，发现计划已生成');
+      const result = requireSuccess(await authConsoleApi.selectSupabaseProject({ flowId: supabaseFlow, projectRef: supabaseProject, displayName: supabaseDisplayName }));
+      if (result.runtimeCredential === 'publishable-key-required') {
+        message.warning('Supabase 已连接并发现登录方式。请在连接配置中补充 Publishable Key；如需自动获取，请为 OAuth App 开启 Secrets Read 后重新授权。', 10);
+      } else message.success('Supabase 已连接，发现计划已生成');
       setSupabaseFlow(null); setSupabaseProjects([]); setSupabaseProject(null); await onSaved();
       window.location.hash = '#/auth-console';
     } catch (error) { message.error(error.message); }

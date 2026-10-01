@@ -46,7 +46,8 @@ import { ProviderOnboardingRegistry } from "./onboarding/provider-onboarding.reg
 import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
 import { AuthOnboardingRunEntity } from "./onboarding/auth-onboarding-run.entity";
 import { AuthOnboardingPlanEntity } from "./onboarding/auth-onboarding-plan.entity";
-import { AuthOnboardingController } from "./onboarding/auth-onboarding.controller";
+import { AuthOnboardingController, SupabaseManagementOAuthCallbackController } from "./onboarding/auth-onboarding.controller";
+import { UserEntity } from "../user/user.entity";
 import { AuthOnboardingService } from "./onboarding/auth-onboarding.service";
 import { AuthManagedDiscoveryService } from "./onboarding/auth-managed-discovery.service";
 import { ProviderProbeRegistry } from "./onboarding/provider-probe.registry";
@@ -77,12 +78,13 @@ import { ProviderManagementRegistry } from "./onboarding/provider-management.reg
         AuthSessionEntity,
         AuthTransactionEntity,
         ClientUserEntity,
+        UserEntity,
         ServiceRegistryEntity,
         AuthProviderIntegrationEntity,
         AuthOnboardingRunEntity,
         AuthOnboardingPlanEntity,
     ])],
-    controllers: [AuthCredentialController, AuthControlPlaneController, AuthProviderController, AuthOnboardingController, AccountIdentifierClaimController],
+    controllers: [AuthCredentialController, AuthControlPlaneController, AuthProviderController, AuthOnboardingController, SupabaseManagementOAuthCallbackController, AccountIdentifierClaimController],
     providers: [
         AuthCredentialService,
         AuthStateStoreService,

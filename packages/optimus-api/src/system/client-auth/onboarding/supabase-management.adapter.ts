@@ -29,6 +29,7 @@ export class SupabaseManagementAdapter implements ProviderManagementAdapter {
     }
 
     authorize(input: ManagementAuthorizeInput): ManagementAuthorizeResult {
+        this.required("SUPABASE_OAUTH_CLIENT_SECRET");
         const url = new URL(`${MANAGEMENT_ORIGIN}/v1/oauth/authorize`);
         url.searchParams.set("response_type", "code");
         url.searchParams.set("client_id", this.required("SUPABASE_OAUTH_CLIENT_ID"));
@@ -103,9 +104,8 @@ export class SupabaseManagementAdapter implements ProviderManagementAdapter {
         if (response.status === 401 || response.status === 403) return null;
         const body = await response.json().catch(() => null);
         if (!response.ok || !Array.isArray(body)) return null;
-        const row = body.find((item: any) => item?.type === "publishable" || item?.name === "publishable" || item?.name === "anon");
-        const key = row?.api_key || row?.key || row?.value;
-        return typeof key === "string" && key.startsWith("sb_publishable_") ? key : null;
+        const row = body.find((item: any) => item?.type === "publishable" && typeof item.api_key === "string" && item.api_key.startsWith("sb_publishable_"));
+        return row?.api_key || null;
     }
 
     async discover(token: ManagementTokenSet, context: ManagementContext): Promise<OnboardingDiscoverySnapshot> {

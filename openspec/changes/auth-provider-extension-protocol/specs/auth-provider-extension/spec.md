@@ -22,6 +22,14 @@
 - **WHEN** 管理员通过一次性 state 和 PKCE 完成 Supabase Management OAuth 授权
 - **THEN** 平台交换并加密保存管理授权引用，读取授权 Scope 和 Project 范围，并生成可确认的发现计划
 
+#### Scenario: 浏览器回调不携带管理员 Bearer
+- **WHEN** 外部 Provider 重定向回固定管理 OAuth callback
+- **THEN** 平台通过短期 HttpOnly Cookie 绑定浏览器，校验一次性 state、PKCE 和发起管理员当前有效性；回后台只携带项目选择句柄，后续项目列表与选择接口仍要求原管理员 Bearer
+
+#### Scenario: Publishable Key 权限不足
+- **WHEN** 项目和 Auth 配置读取成功，但 API Keys 读取返回权限不足
+- **THEN** 保留配置发现结果并提示补充 Publishable Key，不使用 legacy anon 或 Secret Key 替代，也不自动发布登录方式
+
 #### Scenario: Auth0 M2M 发现
 - **WHEN** 管理员提供固定 Tenant 范围的 Auth0 M2M 凭据
 - **THEN** 平台使用短期 Management API Token 读取 Connections、Applications 和 Connection-Client 关系，且不把 M2M Secret 返回给浏览器
@@ -57,4 +65,3 @@
 #### Scenario: 部分目录
 - **WHEN** Management API 返回部分结果或 Probe 只能确认部分能力
 - **THEN** 平台保留历史安全快照并标记 unknown/stale/partial，不把缺项当作关闭或删除
-

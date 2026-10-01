@@ -10,6 +10,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
+import { sanitizeLogUrl } from '../libs/log4js/log-sanitize';
 import * as crypto from 'crypto';
 import { pathToRegexp } from 'path-to-regexp';
 
@@ -210,7 +211,7 @@ export class UnifiedAuthGuard implements CanActivate {
     );
     if (!requiredGrant) {
       this.logger.error(
-        `服务接口缺 @RequireGrant 声明，已拒绝: ${request.method} ${request.originalUrl}`,
+        `服务接口缺 @RequireGrant 声明，已拒绝: ${request.method} ${sanitizeLogUrl(request.originalUrl)}`,
       );
       throw new ForbiddenException('此接口未声明所需的服务能力，拒绝访问');
     }

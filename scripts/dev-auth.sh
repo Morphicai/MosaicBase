@@ -2,8 +2,7 @@
 set -u
 
 # Start only the four services required for the Auth setup/configuration flow.
-# The Better Auth process receives its private .env.local through mx-env;
-# frontend and API processes load their package-local development config.
+# API and Better Auth receive private development config through mx-env.
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo_root"
 
@@ -16,7 +15,7 @@ if ! command -v "$mx_env_bin" >/dev/null 2>&1 && [ "$mx_env_bin" = "mx-env" ]; t
   done
 fi
 if [ ! -x "$mx_env_bin" ] && ! command -v "$mx_env_bin" >/dev/null 2>&1; then
-  echo "mx-env is required for the Better Auth dev service; set MX_ENV_BIN to its path." >&2
+  echo "mx-env is required for the Auth dev services; set MX_ENV_BIN to its path." >&2
   exit 1
 fi
 pids=()
@@ -30,7 +29,18 @@ cleanup() {
 }
 trap cleanup INT TERM EXIT
 
-pnpm --filter nest-service dev & pids+=("$!")
+api_env_files=()
+if [ -f packages/optimus-api/.env.local ]; then
+  api_env_files+=(-f packages/optimus-api/.env.local)
+fi
+# The optional acceptance file also holds the local Supabase OAuth App config.
+# Supply a different file with AUTH_DEV_ENV_FILE; no private values are copied.
+auth_dev_env_file="${AUTH_DEV_ENV_FILE:-.env.auth-e2e.local}"
+if [ -f "$auth_dev_env_file" ]; then
+  api_env_files+=(-f "$auth_dev_env_file")
+fi
+"$mx_env_bin" run --no-global "${api_env_files[@]}" -- \
+  pnpm --filter nest-service dev & pids+=("$!")
 pnpm --filter optimus-ui dev & pids+=("$!")
 pnpm --filter optimus-next dev & pids+=("$!")
 "$mx_env_bin" run --no-global -f packages/auth-provider-better-auth-service/.env.local -- \

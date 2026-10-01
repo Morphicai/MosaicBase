@@ -1,11 +1,11 @@
 import { NextFunction, Request, Response } from "express";
 import { Logger } from "./log4j.util";
-import { sanitizeLogValue } from "./log-sanitize";
+import { sanitizeLogUrl, sanitizeLogValue } from "./log-sanitize";
 
 export function logger(req: Request, res: Response, next: NextFunction) {
     const statusCode = res.statusCode;
     const logFormat = `-----------------------------------------------------------------------
-    RequestOriginal: ${req.originalUrl}
+    RequestOriginal: ${sanitizeLogUrl(req.originalUrl)}
     Method: ${req.method}
     IP: ${req.ip}
     StatusCode: ${statusCode}

@@ -4,6 +4,11 @@ describe("SupabaseManagementAdapter", () => {
     const originalFetch = global.fetch;
     afterEach(() => { global.fetch = originalFetch; jest.restoreAllMocks(); });
 
+    it("fails before redirecting when the OAuth App secret is missing", () => {
+        const adapter = new SupabaseManagementAdapter({ get: (key: string) => key === "SUPABASE_OAUTH_CLIENT_ID" ? "client" : undefined } as any);
+        expect(() => adapter.authorize({ state: "state", redirectUri: "https://platform.example/callback" })).toThrow("SUPABASE_OAUTH_CLIENT_SECRET is not configured");
+    });
+
     it("exchanges and refreshes OAuth grants without exposing management credentials", async () => {
         const config = { get: jest.fn((key: string) => ({ SUPABASE_OAUTH_CLIENT_ID: "client", SUPABASE_OAUTH_CLIENT_SECRET: "secret" } as any)[key]) } as any;
         const adapter = new SupabaseManagementAdapter(config);
@@ -33,5 +38,21 @@ describe("SupabaseManagementAdapter", () => {
             { type: "publishable", api_key: "sb_publishable_runtime" },
         ] })) as any;
         await expect(adapter.getPublishableKey({ accessToken: "access" }, "project-ref")).resolves.toBe("sb_publishable_runtime");
+    });
+
+    it("does not let a legacy anon key hide a later publishable key", async () => {
+        const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
+        global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => [
+            { name: "anon", type: "legacy", api_key: "legacy-jwt" },
+            { name: "server", type: "secret", api_key: "sb_secret_do_not_store" },
+            { name: "browser", type: "publishable", api_key: "sb_publishable_runtime" },
+        ] })) as any;
+        await expect(adapter.getPublishableKey({ accessToken: "access" }, "project-ref")).resolves.toBe("sb_publishable_runtime");
+    });
+
+    it("allows discovery to continue without importing a key when Secrets Read is denied", async () => {
+        const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
+        global.fetch = jest.fn(async () => ({ ok: false, status: 403 })) as any;
+        await expect(adapter.getPublishableKey({ accessToken: "access" }, "project-ref")).resolves.toBeNull();
     });
 });

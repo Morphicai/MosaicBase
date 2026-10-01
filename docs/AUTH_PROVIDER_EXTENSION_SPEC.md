@@ -168,6 +168,21 @@ managed-discovery | token-refresh | token-revoke
 - **WHEN** 管理员拒绝授权或回调包含 OAuth error
 - **THEN** Integration 保持未连接状态，不创建可用方法，不写入半成品 Token
 
+#### Scenario：外部浏览器回调
+
+- **WHEN** Provider 浏览器跳转回固定管理回调，且请求不带管理员 Authorization 头
+- **THEN** 平台通过短期 HttpOnly Cookie 绑定浏览器，校验一次性 state 和发起管理员当前权限；校验失败不交换 Token，也不消耗另一浏览器的有效 state
+
+#### Scenario：授权后的项目选择
+
+- **WHEN** 管理员选择授权结果中的项目
+- **THEN** 平台只接受发起管理员和列表内项目，固定项目身份范围和显示名称，加密保存管理凭据；错误操作人和错误项目不消耗原选择流程，轮询不延长有效期
+
+#### Scenario：自动获取运行凭据权限不足
+
+- **WHEN** 配置发现成功，但读取 Publishable Key 的 Secrets Read 权限不足
+- **THEN** 保留 Integration 和发现结果，明确提示补充运行凭据；不使用 anon/service_role/Secret Key 替代，不自动发布 Realm Binding
+
 ### Requirement EXT-MGMT-3：Token 生命周期
 
 Management Adapter SHALL 区分短期 access token 和可刷新授权。Token 过期、Scope 不足、用户撤销授权、刷新失败 SHALL 转换为明确管理状态，并保留最近安全发现快照。
@@ -358,7 +373,7 @@ Provider Extension SHALL 在部署期通过 Registry 注册；平台 SHALL NOT �
 - C 端只看到已发布的统一 Connection。
 - 扩展不能访问 Auth DB、平台 Session 或其它 Provider Secret。
 
-## 11. 当前实现差距
+## 11. 当前实现与差距
 
 当前已实现：
 
@@ -370,14 +385,15 @@ Provider Extension SHALL 在部署期通过 Registry 注册；平台 SHALL NOT �
 - 部署期 Provider Registry
 - Management Discovery 的 Supabase/Auth0 初步实现
 - Provider Method Directory 和发布准入
+- 独立 `ProviderManagementAdapter`/`ProviderProbeAdapter` 契约与 Supabase/Auth0 管理实现
+- Supabase OAuth 浏览器绑定、项目选择、加密保存与真实 Token Refresh
+- Supabase Runtime Settings Probe
+- Contract 层的 Extension Registry 与 Conformance fixtures
 
 仍需实施：
 
-- 独立 `ProviderManagementAdapter` Interface。
-- 独立 `ProviderProbeAdapter` Interface。
-- Supabase OAuth Connect、Token Refresh 和 Reauthorization。
-- Management Token 生命周期状态。
-- 通用 Plan Executor，移除 `providerKind === "supabase"` 特殊分支。
-- 通用 Extension Registry，减少 Provider 硬编码注册。
+- Management Token 的标准化权限不足、撤销、Reauthorization 状态和原 Integration 重连入口。
+- 把 Extension Registry/Manifest 的通用管理能力完整接入 Nest 和后台操作；当前 OAuth Connect 入口仍有供应商专用接线。
 - 扩展 `methodKind` 和 Proof Type 的可注册范围。
 
+真实验收与未覆盖场景见 [AUTH_PROVIDER_EXTENSION_ACCEPTANCE_2026-10-01.md](AUTH_PROVIDER_EXTENSION_ACCEPTANCE_2026-10-01.md)。完整生命周期未完成前不归档变更。

@@ -3,7 +3,7 @@ import { Observable } from "rxjs";
 import { map } from "rxjs/operators";
 import { Logger } from "./log4j.util";
 import { shouldLogResponseData } from "../../utils/env.util";
-import { sanitizeLogValue } from "./log-sanitize";
+import { sanitizeLogUrl, sanitizeLogValue } from "./log-sanitize";
 
 @Injectable()
 export class TransformInterceptor implements NestInterceptor {
@@ -15,7 +15,7 @@ export class TransformInterceptor implements NestInterceptor {
                 if (shouldLogResponseData()) {
                     // 开发环境：记录完整信息（包括响应数据）
                     const logFormat = `-----------------------------------------------------------------------
-                  Request original url: ${req.originalUrl}
+                  Request original url: ${sanitizeLogUrl(req.originalUrl)}
                   Method: ${req.method}
                   IP: ${req.ip}
                   User: ${JSON.stringify(sanitizeLogValue(req.user))}
@@ -26,7 +26,7 @@ export class TransformInterceptor implements NestInterceptor {
                 } else {
                     // 生产环境：只记录请求信息，不记录响应数据（减少日志量）
                     const logFormat = `-----------------------------------------------------------------------
-                  Request original url: ${req.originalUrl}
+                  Request original url: ${sanitizeLogUrl(req.originalUrl)}
                   Method: ${req.method}
                   IP: ${req.ip}
                   User: ${JSON.stringify(sanitizeLogValue(req.user))}

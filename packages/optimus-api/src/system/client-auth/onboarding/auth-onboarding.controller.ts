@@ -1,6 +1,8 @@
 import { PermResource } from "../../../shared/decorators/perm.decorator";
-import { Body, Controller, Get, Param, Post, Query, Req, Res } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res } from "@nestjs/common";
 import { Response } from "express";
+import { ConfigService } from "@nestjs/config";
+import { randomBytes } from "crypto";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { RequireSuperAdmin } from "../../../shared/decorators/super-admin.decorator";
 import { ResultData } from "../../../shared/utils/result";
@@ -9,6 +11,10 @@ import { ManagedDiscoveryDto, CreateAuthIntegrationDto, ConfigureAuthIntegration
 import { AuthOnboardingService } from "./auth-onboarding.service";
 import { AuthManagedDiscoveryService } from "./auth-managed-discovery.service";
 import { SupabaseManagementOAuthService } from "./supabase-management-oauth.service";
+import { AllowAnonymous } from "../../../shared/decorators/allow-anonymous.decorator";
+
+const MANAGEMENT_COOKIE = "optimusManagementOAuth";
+const MANAGEMENT_COOKIE_PATH = "/api/auth/onboarding/oauth/supabase";
 
 @ApiTags("Auth Provider Onboarding")
 @ApiBearerAuth()
@@ -16,25 +22,19 @@ import { SupabaseManagementOAuthService } from "./supabase-management-oauth.serv
 @PermResource("platform:auth")
 @Controller("auth/onboarding")
 export class AuthOnboardingController {
-    constructor(private readonly onboarding: AuthOnboardingService, private readonly managed: AuthManagedDiscoveryService, private readonly supabaseOAuth: SupabaseManagementOAuthService) {}
+    constructor(private readonly onboarding: AuthOnboardingService, private readonly managed: AuthManagedDiscoveryService,
+        private readonly supabaseOAuth: SupabaseManagementOAuthService, private readonly config: ConfigService) {}
 
-    @Get("oauth/supabase/start")
+    @Post("oauth/supabase/start")
+    @HttpCode(200)
     @ApiOperation({ summary: "开始 Supabase Management OAuth 授权" })
-    async startSupabaseOAuth(@Req() req: any): Promise<ResultData> {
-        return ResultData.ok(this.supabaseOAuth.begin(String(req.user?.id ?? "")));
-    }
-
-    @Get("oauth/supabase/callback")
-    @ApiOperation({ summary: "完成 Supabase Management OAuth 回调" })
-    async completeSupabaseOAuth(@Query("state") state: string, @Query("code") code: string, @Req() req: any, @Res() response: Response): Promise<void> {
-        const adminOrigin = process.env.AUTH_ADMIN_ORIGIN || process.env.OPTIMUS_UI_BASE_URL || "http://localhost:8082";
-        try {
-            const result = await this.supabaseOAuth.complete(String(req.user?.id ?? ""), state, code);
-            response.redirect(`${adminOrigin}/#/auth-console?supabase_oauth_flow=${encodeURIComponent(result.flowId)}`);
-        } catch (error) {
-            const reason = error instanceof Error ? error.message.slice(0, 120) : "oauth_failed";
-            response.redirect(`${adminOrigin}/#/auth-console?supabase_oauth_error=${encodeURIComponent(reason)}`);
-        }
+    async startSupabaseOAuth(@Req() req: any, @Res({ passthrough: true }) response: Response): Promise<ResultData> {
+        const nonce = randomBytes(32).toString("base64url");
+        const result = await this.supabaseOAuth.begin(String(req.user?.id ?? ""), nonce);
+        response.setHeader("Cache-Control", "no-store");
+        response.cookie(MANAGEMENT_COOKIE, nonce, { httpOnly: true, sameSite: "lax", secure: this.config.get("NODE_ENV") === "production",
+            path: MANAGEMENT_COOKIE_PATH, maxAge: 10 * 60_000 });
+        return ResultData.ok(result);
     }
 
     @Get("oauth/supabase/projects")
@@ -136,5 +136,33 @@ export class AuthOnboardingController {
     @ApiOperation({ summary: "取消 onboarding run" })
     async cancel(@Param("runId") runId: string, @Req() req: any): Promise<ResultData> {
         return ResultData.ok(await this.onboarding.cancel(runId, String(req.user?.id ?? "")));
+    }
+}
+
+/** Browser redirects have no administrator Bearer header. State + HttpOnly
+ * browser binding identify the initiating administrator; service rechecks role. */
+@ApiTags("Auth Provider Onboarding")
+@Controller("auth/onboarding/oauth/supabase")
+export class SupabaseManagementOAuthCallbackController {
+    constructor(private readonly oauth: SupabaseManagementOAuthService, private readonly config: ConfigService) {}
+
+    @Get("callback")
+    @AllowAnonymous("external")
+    async callback(@Req() req: any, @Res() response: Response): Promise<void> {
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Referrer-Policy", "no-referrer");
+        const origin = this.config.get<string>("AUTH_ADMIN_ORIGIN") || this.config.get<string>("OPTIMUS_UI_BASE_URL") ||
+            (this.config.get("NODE_ENV") !== "production" ? "http://localhost:8082" : null);
+        if (!origin) throw new Error("Auth administrator origin is not configured");
+        const target = new URL(origin);
+        try {
+            if (typeof req.query.error === "string") throw new Error("authorization_cancelled");
+            const result = await this.oauth.complete(req.cookies?.[MANAGEMENT_COOKIE], req.query.state, req.query.code);
+            target.hash = "/auth-console?supabase_oauth_flow=" + encodeURIComponent(result.flowId);
+        } catch {
+            target.hash = "/auth-console?supabase_oauth_error=" + (req.query.error ? "authorization_cancelled" : "oauth_failed");
+        }
+        response.clearCookie(MANAGEMENT_COOKIE, { httpOnly: true, sameSite: "lax", secure: this.config.get("NODE_ENV") === "production", path: MANAGEMENT_COOKIE_PATH });
+        response.redirect(target.toString());
     }
 }

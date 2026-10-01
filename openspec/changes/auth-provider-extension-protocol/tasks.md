@@ -7,13 +7,15 @@
 
 ## 2. Management and Probe Runtime
 
-- [x] 2.1 Implement generic management authorization state handling with one-time state/PKCE, encrypted Credential Store references, refresh/revoke status and audit; verify replay, expiry and scope failure scenarios.
+- [ ] 2.1 Implement generic management authorization state handling with one-time state/PKCE, encrypted Credential Store references, refresh/revoke status and audit; verify replay, expiry and scope failure scenarios.
+  - State/PKCE、浏览器绑定、加密保存、真实 Supabase refresh 和 replay/expiry 测试已通过；重新打开任务以补齐标准化 revoke/scope/reauthorization 状态和原 Integration 重连入口，当前失败仍主要为 generic sync failure。
 - [x] 2.2 Implement the generic Probe Adapter execution path and readiness result merge; verify ready/disabled/unknown/stale states and that Probe never creates sessions or user accounts.
 - [x] 2.3 Refactor Management Discovery to consume the generic adapter and plan executor; remove Provider-specific apply branching and verify partial discovery never deletes prior facts.
 
 ## 3. Provider Integrations
 
-- [x] 3.1 Implement Supabase OAuth Connect, Project selection, Auth Config discovery and optional Publishable Key retrieval; verify OAuth callback, refresh, revoked grant and minimum scopes.
+- [ ] 3.1 Implement Supabase OAuth Connect, Project selection, Auth Config discovery and optional Publishable Key retrieval; verify OAuth callback, refresh, revoked grant and minimum scopes.
+  - 真实浏览器 callback、Project 选择、Auth Config discovery、加密 Token refresh 已通过；真实 Secrets Read 不足返回 403，发现不受影响并提示补充运行 Key。撤销/重新授权仍需上述生命周期接线与验收。
 - [x] 3.2 Implement Supabase runtime settings Probe using Project URL + Publishable Key; verify provider flags, redaction and fallback when the endpoint is unavailable.
 - [x] 3.3 Refactor Auth0 discovery behind the Management Adapter with M2M Client Credentials and dedicated Connection-Client assignment reads; verify pagination, scope failure and tenant scope immutability.
 
@@ -22,3 +24,4 @@
 - [x] 4.1 Update the admin source wizard to prefer OAuth Connect, show Probe/Management/Runtime/Published states separately, and keep PAT/manual configuration as an advanced fallback.
 - [x] 4.2 Add Provider Extension conformance fixtures for Supabase, Auth0, Better Auth and a mock third-party extension; verify SQLite/MySQL tests and runtime builds.
 - [ ] 4.3 Run real Supabase OAuth/Probe and Auth0 M2M acceptance with injected credentials, update architecture/spec records, and archive this change after all tasks pass.
+  - 2026-10-01：本次真实 OAuth/refresh/Probe/Auth0 M2M 已通过，6 suite / 28 tests，API/Admin 构建通过。Auth0 统计更正为 3 Connections / 5 Applications。验收记录已更新；尚有 2.1/3.1 的通用管理生命周期收尾，暂不归档。

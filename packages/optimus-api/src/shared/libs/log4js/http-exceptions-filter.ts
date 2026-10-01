@@ -1,5 +1,6 @@
 import { Catch, HttpException, ExceptionFilter, ArgumentsHost } from "@nestjs/common";
 import { Logger } from "./log4j.util";
+import { sanitizeLogUrl } from "./log-sanitize";
 
 @Catch(HttpException)
 export class HttpExceptionsFilter implements ExceptionFilter {
@@ -11,7 +12,7 @@ export class HttpExceptionsFilter implements ExceptionFilter {
         const requestId = String(request.headers?.["x-optimus-request-id"] || request.headers?.["x-request-id"] || "");
         const exceptionResponse = exception.getResponse();
         const logFormat = `-----------------------------------------------------------------------
-        Request original url: ${request.originalUrl}
+        Request original url: ${sanitizeLogUrl(request.originalUrl)}
         Method: ${request.method}
         IP: ${request.ip}
         Status code: ${status}

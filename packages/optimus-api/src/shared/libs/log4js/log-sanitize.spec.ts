@@ -1,4 +1,4 @@
-import { sanitizeLogValue } from "./log-sanitize";
+import { sanitizeLogUrl, sanitizeLogValue } from "./log-sanitize";
 
 describe("sanitizeLogValue", () => {
     it("默认脱敏 token、密码和用户敏感字段", () => {
@@ -8,5 +8,28 @@ describe("sanitizeLogValue", () => {
             email: "[redacted]",
             ok: "yes",
         });
+    });
+
+    it("redacts callback and PKCE values in nested query objects", () => {
+        expect(sanitizeLogValue({ query: { code: "oauth-code", state: "oauth-state", code_verifier: "verifier", flowId: "flow", project: "sample" } })).toEqual({
+            query: { code: "[redacted]", state: "[redacted]", code_verifier: "[redacted]", flowId: "[redacted]", project: "sample" },
+        });
+    });
+});
+
+describe("sanitizeLogUrl", () => {
+    it("redacts encoded and repeated OAuth credentials while preserving the request path", () => {
+        const url = sanitizeLogUrl("/api/auth/onboarding/oauth/supabase/callback?%63ode=oauth-code&code=second-code&state=oauth-state&code_challenge=challenge&project=sample");
+        expect(url.startsWith("/api/auth/onboarding/oauth/supabase/callback?")).toBe(true);
+        expect(url).not.toMatch(/oauth-code|second-code|oauth-state|challenge&/);
+        const params = new URLSearchParams(url.split("?")[1]);
+        expect(params.getAll("code")).toEqual(["[redacted]"]);
+        expect(params.get("state")).toBe("[redacted]");
+        expect(params.get("code_challenge")).toBe("[redacted]");
+        expect(params.get("project")).toBe("sample");
+    });
+
+    it("preserves URLs without query parameters", () => {
+        expect(sanitizeLogUrl("/api/auth/config")).toBe("/api/auth/config");
     });
 });

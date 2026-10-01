@@ -482,6 +482,24 @@ AuthProviderIntegration
 
 OAuth state、PKCE verifier 和一次性 callback 使用现有 `AuthStateStoreService`；持久审计使用 `AuthTransactionEntity`，不保存原始授权码或 Token。
 
+### 8.1 管理 OAuth 的浏览器衔接
+
+- 管理员通过 `POST /api/auth/onboarding/oauth/supabase/start` 发起授权。服务端等待 state 保存成功后返回授权地址，并设置短期 HttpOnly、SameSite=Lax 浏览器绑定 Cookie。
+- Supabase 回调是浏览器跳转，不携带管理员 Bearer。固定回调只接受匹配的 state 和浏览器绑定，重新检查发起管理员仍为有效超级管理员，再原子消费 state、交换 code 和读取项目。
+- 回后台的地址只携带一次性项目选择句柄；项目列表和选择接口仍要求管理员 Bearer，并检查操作人、流程阶段和已授权项目范围。轮询不延长有效期。
+- 选择项目后固定 Project Ref、项目 origin、issuer/JWKS、业务回调与显示名称；管理 Token 在短期服务端缓存中交接，持久保存到加密 Credential Store。管理回调与终端用户登录回调是不同接口。
+- start 与 callback 必须共享浏览器 Cookie 主机；当前本地后台代理和 API 均使用 localhost。生产部署需通过同域代理或明确配置跨域 Cookie/CORS。
+- 请求日志同时对 URL query 与结构化字段脱敏，禁止记录 code、state、PKCE、Token 和 Cookie 原文。
+- 自动获取 Publishable Key 需要额外的 `secrets:read`。不足时保留配置发现结果，提示补充 Publishable Key；不会自动发布登录方式。仅接受 API 返回的 `type=publishable` 与 `sb_publishable_` 值，不使用 legacy anon 或服务端 Secret。
+
+### 8.2 OAuth App 的使用范围
+
+OAuth App 属于提供连接入口的平台部署。发布后，其他开发者可授权其自己的 Supabase 组织和项目，无需提供该 App 的 Client Secret。独立部署通常注册自己的 App、固定回调和服务端凭据。部署期 Provider Extension 注册与用户对 Supabase 管理权限的授权是两个独立步骤。
+
+本地 `pnpm dev:auth` 通过 mx-env 注入 API 包的 `.env.local`，并在存在时加载根目录 `.env.auth-e2e.local`。可用 `AUTH_DEV_ENV_FILE` 指定其它本地配置文件；只配置 key 来源，不复制或记录值。
+
+参考：[Supabase OAuth Integration](https://supabase.com/docs/guides/integrations/build-a-supabase-oauth-integration)、[API Keys 与 secrets:read](https://supabase.com/docs/reference/api/v1-get-project-api-keys)。
+
 ## 9. 注册与扩展流程
 
 第三方开发者实现一个独立扩展包：

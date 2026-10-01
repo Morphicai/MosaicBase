@@ -277,7 +277,7 @@ export class AuthManagedDiscoveryService {
         }
     }
 
-    async discover(input: { providerKind: string; integrationKey: string; provisioningPayload: Record<string, unknown>; realmKey?: string; isDefault?: boolean; actorId?: string }) {
+    async discover(input: { providerKind: string; integrationKey: string; provisioningPayload: Record<string, unknown>; displayName?: string; publicConfig?: Record<string, unknown>; realmKey?: string; isDefault?: boolean; actorId?: string }) {
         const adapter = this.catalog.get(input.providerKind);
         if (!adapter.manifest.capabilities.includes("managed") || !adapter.manifest.capabilities.includes("discover")) {
             throw new BadRequestException("Provider does not support managed discovery");
@@ -287,11 +287,15 @@ export class AuthManagedDiscoveryService {
         const existing = await this.integrations.findOne({ where: { integrationKey: input.integrationKey } });
         if (existing && existing.providerKind !== input.providerKind) throw new ConflictException("Integration provider kind is fixed");
         if (existing) await this.assertManagementScope(existing, provisioning);
+        const publicConfig = safeRuntimeConfig(input.publicConfig || existing?.publicConfig || {});
+        if (existing && input.publicConfig && ["issuer", "clientId", "projectRef", "projectUrl"].some(key => existing.publicConfig?.[key] !== publicConfig[key])) {
+            throw new ConflictException("Management source is fixed; create a new integration");
+        }
         const management = this.management?.get(input.providerKind);
         const managementToken = management?.authenticate ? await management.authenticate(provisioning) : null;
         const snapshot = managementToken && management?.discover
-            ? await management.discover(managementToken, { providerKind: input.providerKind, integrationKey: input.integrationKey, publicConfig: existing?.publicConfig || {}, providerScope: managementToken.providerScope })
-            : adapter.discover ? await adapter.discover(provisioning, { publicConfig: existing?.publicConfig || {} })
+            ? await management.discover(managementToken, { providerKind: input.providerKind, integrationKey: input.integrationKey, publicConfig, providerScope: managementToken.providerScope })
+            : adapter.discover ? await adapter.discover(provisioning, { publicConfig })
             : (() => { throw new BadRequestException("Provider has no management discovery implementation"); })();
         const provisioningRef = (await this.credentials.create(managementToken ? managementCredentialPayload(provisioning, managementToken) : provisioning, input.actorId)).credentialRef;
         const realmKey = input.realmKey || DEFAULT_CLIENT_AUTH_REALM_KEY;
@@ -301,13 +305,14 @@ export class AuthManagedDiscoveryService {
         const integration = await this.integrations.save(this.integrations.create({
             integrationId: existing?.integrationId,
             integrationKey: input.integrationKey,
+            displayName: input.displayName?.trim() || existing?.displayName || input.integrationKey,
             providerKind: input.providerKind,
             mode: AuthIntegrationMode.MANAGED,
             ownerScope: existing?.ownerScope || "system",
             provisioningCredentialRef: provisioningRef,
             enabled: existing ? existing.enabled : true,
             sessionVersion: existing?.sessionVersion || 1,
-            publicConfig: existing?.publicConfig || {}, credentialRef: existing?.credentialRef || null, credentialVersion: existing?.credentialVersion || 1,
+            publicConfig, credentialRef: existing?.credentialRef || null, credentialVersion: existing?.credentialVersion || 1,
             status: existing?.status || AuthIntegrationStatus.ACTIVE,
             lastDiscoveredAt: new Date(),
             lastVerifiedAt: existing?.lastVerifiedAt || null,
