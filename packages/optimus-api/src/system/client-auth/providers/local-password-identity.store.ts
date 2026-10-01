@@ -107,7 +107,9 @@ export function localIssuer(domainKey: string): string {
 }
 
 export function localSubject(userId: string): string {
-    if (!/^[0-9]+$/.test(String(userId))) throw new BadRequestException("Local identity user is invalid");
+    if (typeof userId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(userId)) {
+        throw new BadRequestException("Local identity user is invalid");
+    }
     return `client-user:${userId}`;
 }
 

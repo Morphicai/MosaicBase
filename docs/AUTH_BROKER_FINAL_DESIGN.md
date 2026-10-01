@@ -8,7 +8,7 @@
 
 **平台拥有业务账号、账号归属和业务会话；供应商提供可核验的认证结果。交互式联邦认证优先采用标准 OIDC，管理发现和原生凭据验证由对应 Adapter 承担。**
 
-- 业务表只引用稳定的 `ClientUser.userId`。Auth0、Supabase、Better Auth、直连 Google 和原生密码都不接管它。
+- 业务表只引用稳定的 `ClientUser.userId`（随机 UUID v4 字符串）。Auth0、Supabase、Better Auth、直连 Google 和原生密码都不接管它。
 - Realm 决定项目展示哪些登录路径；Identity Domain 决定账号与正式别名的归属范围。管理员自行创建、配置，没有地域预设。
 - 同一种 Google 或密码允许多条 Connection 并存，各自启停、排序、发布；SDK 不限制只有一个。
 - 平台继续使用自己的 Integration、Connection、ExternalIdentity、CanonicalIdentity、AccountIdentifier、Session。供应商内部 User/Account/Session 不进入公共类型或业务外键。
@@ -36,7 +36,7 @@ flowchart TB
   Vendor --> Admission
   Credential --> Admission
   Admission --> RCAM[平台 RCAM：Domain 内归属 / 补证 / 冲突]
-  RCAM --> User[稳定 ClientUser]
+  RCAM --> User[稳定 ClientUser UUID]
   User --> Session[平台业务 Session]
 ```
 
@@ -98,7 +98,7 @@ HS256 可用于既有内部服务身份；不作为新增第三方用户断言�
 
 | 数据 | 唯一性与关联 |
 |---|---|
-| ClientUser | 稳定 userId，业务唯一主键 |
+| ClientUser | 随机 UUID v4 字符串 userId，稳定业务唯一主键 |
 | Realm | 指向 Domain，绑定多条 Connection |
 | Integration / Connection | 实例共用配置；每条 Connection 代表具体路径 |
 | ExternalIdentity | `(Domain, Connection, issuer, subject) → userId`，保留精确路径；OIDC pairwise subject 的应用范围由不可重定义的运行应用关系固定 |

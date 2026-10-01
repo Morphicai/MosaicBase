@@ -30,6 +30,7 @@
     "migration:generate": "node --require ts-node/register ./node_modules/typeorm/cli.js migration:generate -f ormconfig -d src/migrations -n",
     "migration:run": "node --require ts-node/register ./node_modules/typeorm/cli.js migration:run -f ormconfig",
     "migration:revert": "node --require ts-node/register ./node_modules/typeorm/cli.js migration:revert -f ormconfig",
+    "auth:reset-client-test-data": "node --require ts-node/register scripts/reset-client-auth-test-data.ts --confirm-client-test-data",
     "auth:local-password:audit": "node scripts/audit-local-password-migration.mjs",
     "auth:local-password:seed-legacy-e2e": "node --require ts-node/register scripts/seed-local-password-legacy-e2e.ts"
   },

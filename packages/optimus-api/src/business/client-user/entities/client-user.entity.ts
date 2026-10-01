@@ -7,7 +7,7 @@ import { UserStatus } from "../enums/user-status.enum";
  */
 @Entity("op_biz_client_user")
 export class ClientUserEntity {
-    @PrimaryGeneratedColumn({ type: "bigint", name: "user_id" })
+    @PrimaryGeneratedColumn("uuid", { name: "user_id" })
     userId: string;
 
     // 注意：unique: true 会自动创建唯一索引，无需额外的 @Index()

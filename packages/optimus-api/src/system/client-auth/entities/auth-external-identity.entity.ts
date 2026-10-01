@@ -20,7 +20,7 @@ export class AuthExternalIdentityEntity {
     @Index()
     connectionId: string;
 
-    @Column({ type: "bigint", name: "user_id" })
+    @Column({ type: "varchar", length: 36, name: "user_id" })
     @Index()
     userId: string;
 

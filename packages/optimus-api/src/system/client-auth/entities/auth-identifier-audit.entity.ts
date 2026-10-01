@@ -21,11 +21,11 @@ export class AuthIdentifierAuditEntity {
     @Column({ type: "varchar", length: 64, name: "lookup_digest" })
     lookupDigest: string;
 
-    @Column({ type: "bigint", name: "actor_user_id" })
+    @Column({ type: "varchar", length: 36, name: "actor_user_id" })
     @Index()
     actorUserId: string;
 
-    @Column({ type: "bigint", nullable: true, name: "owner_user_id" })
+    @Column({ type: "varchar", length: 36, nullable: true, name: "owner_user_id" })
     ownerUserId: string | null;
 
     @Column({ type: "varchar", length: 32 })

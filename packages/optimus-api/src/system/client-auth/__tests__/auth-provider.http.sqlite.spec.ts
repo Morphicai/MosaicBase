@@ -131,7 +131,10 @@ describe("Google Provider HTTP → SQLite acceptance fixture", () => {
             controllers: [AuthProviderController],
             providers: [
                 { provide: AuthProviderRuntimeService, useValue: runtime },
-                { provide: LocalPasswordEnrollmentService, useValue: {} },
+                { provide: LocalPasswordEnrollmentService, useValue: new LocalPasswordEnrollmentService(
+                    connections, realms, bindings, domains, database.getRepository(AuthExternalIdentityEntity),
+                    database.getRepository(AuthAccountIdentifierEntity), database.getRepository(AuthLocalCredentialEntity),
+                    database.getRepository(ClientUserEntity), sessions, config) },
                 { provide: ClientSessionService, useValue: sessions },
                 { provide: ConfigService, useValue: config },
             ],
@@ -188,7 +191,8 @@ describe("Google Provider HTTP → SQLite acceptance fixture", () => {
         expect((first.headers["set-cookie"] as unknown as string[]).every((cookie) => cookie.includes("HttpOnly"))).toBe(true);
         const firstSession = await browser.get("/api/auth/session").expect(200);
         expect(firstSession.body.data.authenticated).toBe(true);
-        const userId = String(firstSession.body.data.user.userId);
+        const userId = firstSession.body.data.user.userId;
+        expect(userId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 
         const secondState = await beginAndSign("google-two", "second", { email: "changed@gmail.com" });
         await browser.get("/api/auth/callback").query({ state: secondState, code: "second" }).expect(302);
@@ -244,4 +248,39 @@ describe("Google Provider HTTP → SQLite acceptance fixture", () => {
         expect(await database.getRepository(AuthSessionEntity).count()).toBe(beforeSessions);
         await request(app.getHttpServer()).get("/api/auth/callback").query({ state, code: `bad-${reason}` }).expect(400);
     });
+    it("registers a native UUID user and carries that ID through local identity, audit, JWT and session refresh", async () => {
+        const beforeUsers = await database.getRepository(ClientUserEntity).count();
+        const connections = database.getRepository(AuthConnectionEntity);
+        const local = await connections.save(connections.create({
+            connectionKey: "username-password", driverKey: "local-password", methodKind: "password" as any, enabled: true,
+            publicConfig: { version: 1, loginIdentifiers: ["username"], registrationEnabled: true,
+                password: { minimumLength: 8, maximumLength: 128 }, recoveryEnabled: false, requireVerifiedIdentifier: false },
+        }));
+        const realm = await database.getRepository(AuthRealmEntity).findOne({ realmKey: "fixture" });
+        const bindings = database.getRepository(AuthRealmConnectionEntity);
+        await bindings.save(bindings.create({ realmId: realm.realmId, connectionId: local.connectionId, enabled: true }));
+        const browser = request.agent(app.getHttpServer());
+        const registered = await browser.post("/api/auth/realms/fixture/connections/username-password/register")
+            .send({ username: "uuid_user", password: "test-password-123" });
+        expect({ status: registered.status, body: registered.body }).toMatchObject({ status: 200, body: { code: 200 } });
+        const session = await browser.get("/api/auth/session").expect(200);
+        const userId = session.body.data.user.userId;
+        expect(userId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+        const identity = await database.getRepository(AuthExternalIdentityEntity).findOne({ userId });
+        expect(identity.subject).toBe(`client-user:${userId}`);
+        expect((await database.getRepository(AuthAccountIdentifierEntity).findOne({ userId })).userId).toBe(userId);
+        expect(await database.getRepository(AuthIdentifierAuditEntity).findOne({ actorUserId: userId })).toMatchObject({ actorUserId: userId, ownerUserId: userId });
+        expect(await database.getRepository(AuthSessionEntity).findOne({ userId })).toMatchObject({ userId });
+        expect(await database.getRepository(AuthLocalCredentialEntity).count()).toBe(1);
+        const cookie = (registered.headers["set-cookie"] as unknown as string[]).find(item => item.startsWith("clientAccessToken="));
+        const token = cookie.split(";")[0].slice("clientAccessToken=".length);
+        expect(new JwtService({ secret: "fixture-platform-session-secret" }).verify(token).sub).toBe(userId);
+        const refreshed = await browser.post("/api/auth/session/refresh");
+        expect({ status: refreshed.status, body: refreshed.body }).toMatchObject({ status: 200, body: { code: 200 } });
+        expect((await browser.get("/api/auth/session").expect(200)).body.data.user.userId).toBe(userId);
+        await browser.post("/api/auth/realms/fixture/connections/username-password/register")
+            .send({ username: "uuid_user", password: "test-password-123" }).expect(409);
+        expect(await database.getRepository(ClientUserEntity).count()).toBe(beforeUsers + 1);
+    });
+
 });

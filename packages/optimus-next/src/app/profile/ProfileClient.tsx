@@ -205,7 +205,7 @@ export default function ProfileClient({ initialUser }: { initialUser: ProfileUse
                       用户ID
                     </label>
                     <div className="px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md text-gray-900 dark:text-white">
-                      #{user.userId}
+                      <span className="break-all font-mono text-sm">{user.userId}</span>
                     </div>
                   </div>
                 </div>

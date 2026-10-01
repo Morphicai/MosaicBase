@@ -5,6 +5,8 @@ import { LocalPasswordIdentityStore, localIssuer, localSubject } from "../local-
 import { lookupDigestV1, normalizeIdentifier } from "../../account-identifier-value";
 import { LocalPasswordDriver } from "../local-password.provider";
 
+const userId = "cf8f288a-a2be-42a9-b722-dbd4e05b5888";
+
 const policy = {
     version: 1 as const,
     loginIdentifiers: ["username", "email"] as const,
@@ -29,7 +31,7 @@ describe("LocalPasswordDriver", () => {
     });
 
     it("completes through the Auth-owned identity store and never emits a platform token", async () => {
-        const verify = jest.fn(async () => ({ connectionId: "connection-1", issuer: "optimus://local/default-client-users", subject: "client-user:42", userId: "42" }));
+        const verify = jest.fn(async () => ({ connectionId: "connection-1", issuer: "optimus://local/default-client-users", subject: `client-user:${userId}`, userId }));
         const driver = new LocalPasswordDriver({ verify } as unknown as LocalPasswordIdentityStore);
         const result = await driver.complete(
             { connectionId: "connection-1", connectionKey: "username-password", driverKey: "local-password", publicConfig: policy },
@@ -37,7 +39,7 @@ describe("LocalPasswordDriver", () => {
             { identifier: "user@example.com", password: "not-recorded" },
         );
         expect(verify).toHaveBeenCalledWith(expect.objectContaining({ connectionId: "connection-1" }), "domain-1", "default-client", undefined, expect.anything(), expect.anything());
-        expect(result).toMatchObject({ connectionId: "connection-1", issuer: "optimus://local/default-client-users", subject: "client-user:42", evidence: { protocol: "local-password" } });
+        expect(result).toMatchObject({ connectionId: "connection-1", issuer: "optimus://local/default-client-users", subject: `client-user:${userId}`, evidence: { protocol: "local-password" } });
         expect(JSON.stringify(result)).not.toContain("not-recorded");
         expect(result).not.toHaveProperty("password");
     });
@@ -58,7 +60,7 @@ describe("LocalPasswordIdentityStore", () => {
         const normalized = normalizeIdentifier("email", "User@example.com");
         const identifier: any = {
             identityDomainId: "domain-1",
-            userId: "42",
+            userId,
             identifierKind: AuthAccountIdentifierKind.EMAIL,
             lookupDigest: lookupDigestV1(lookupKey, "email", normalized),
             lookupKeyVersion: 1,
@@ -81,8 +83,8 @@ describe("LocalPasswordIdentityStore", () => {
         await expect(store.verify({ connectionId: "connection-1" }, "domain-1", "default-client", "127.0.0.1", policy as any, { identifier: "User@example.com", password: "correct-password" })).resolves.toEqual({
             connectionId: "connection-1",
             issuer: localIssuer("default-client-users"),
-            subject: localSubject("42"),
-            userId: "42",
+            subject: localSubject(userId),
+            userId,
         });
         expect(identifiers.findOne).toHaveBeenCalledWith({ where: expect.not.objectContaining({ connectionId: expect.anything() }) });
         await expect(store.verify({ connectionId: "connection-2" }, "domain-1", "default-client", "127.0.0.1", policy as any, { identifier: "User@example.com", password: "correct-password" })).rejects.toThrow("用户名或密码错误");

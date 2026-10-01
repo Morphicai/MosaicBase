@@ -17,7 +17,7 @@ export class AuthAccountIdentifierEntity {
     @Index()
     identityDomainId: string;
 
-    @Column({ type: "bigint", name: "user_id" })
+    @Column({ type: "varchar", length: 36, name: "user_id" })
     userId: string;
 
     @Column({ type: "simple-enum", enum: AuthAccountIdentifierKind, name: "identifier_kind" })

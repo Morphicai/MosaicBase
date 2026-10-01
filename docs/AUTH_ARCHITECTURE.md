@@ -25,7 +25,7 @@ Provider 身份 → External Identity → ClientUser → Platform Session → Co
 | Method Kind | 面向用户的 `google` / `password`，与 Driver 分离；历史通用 OIDC 保持未分类，合法内置密码 Policy 经迁移标为 `password` |
 | 内置密码 | `username-password` 是可选 Connection，不是强制默认能力 |
 | Secret | `credentialRef` 指向 write-only Credential Store；浏览器、列表、审计都不回显明文 |
-| 内部用户 | `ClientUser` 是稳定业务主键；外部身份以 `domain + connection + issuer + subject` 唯一映射 |
+| 内部用户 | `ClientUser.userId` 是随机 UUID v4 字符串；外部身份以 `domain + connection + issuer + subject` 唯一映射 |
 | 当前联系标识 | 已证明的邮箱／手机号和用户名由 `AuthAccountIdentifier` 按 Domain 唯一归属；待验证 claim 不参与登录查找 |
 | 受保护资源 | C端路由显式声明可接受的 Realm、Domain 与最低认证强度；未声明时拒绝访问 |
 
@@ -33,15 +33,15 @@ Provider 身份 → External Identity → ClientUser → Platform Session → Co
 
 ## 交付状态
 
-- **已完成**：Auth API、Auth Console、每个 Realm 的 `public-config`、直接 Google 后台流程、可选内置密码、独立 `@optimus/auth-sdk` 与 `@optimus/auth-ui`、Portal 登录和 Profile SSR。历史 Auth0/Supabase 的既有数据保留，不作为新 UI 的 Google 方式。
-- **已完成**：历史本地用户迁移到 Auth-owned identifier/credential，保留原 `ClientUser.userId`；停用、归档、恢复和 session 撤销均已验证。当前账号标识已改为 Domain 级唯一归属。
+- **已完成**：Auth API、Auth Console、每个 Realm 的 `public-config`、Google 后台流程、可选内置密码、独立 `@optimus/auth-sdk` 与 `@optimus/auth-ui`、Portal 登录和 Profile SSR；实例共享配置与项目发布已接通，实际来源验收见本文后续记录。
+- **已完成**：客户端用户主键及 Auth 引用统一为 UUID v4，历史客户端测试账号已显式清理重建；不提供旧数字 ID 映射。停用、归档、恢复和 session 撤销均已验证。账号标识由 Auth 按 Domain 唯一归属。
 - **已完成的归属链路**：Domain 级当前别名唯一约束、经审核来源的邮箱／手机号候选判定、五分钟 `link_required` 旧账号重认证事务、绑定／解绑／换绑／争议审计及 Realm/Domain 资源策略。默认 Domain 仅信任直连 Google 的合格邮箱证明，不默认开放跨 Provider 同邮箱自动关联；未验证邮箱的新身份默认待补验证。
 - **投递就绪**：邮件可通过显式 SMTP 配置发送验证码与变更通知；未配置时 fail-closed。短信 Sender 尚未安装，手机登录和手机联系方式变更保持未就绪。当前所有实际登录会话均为单因素；敏感资源可要求强度 2 并拒绝访问。
 - **登录方式范围**：当前内置密码的公开 Policy 只发布用户名，邮箱与手机号会被运行时就绪检查过滤；已实现的邮箱／手机号标识绑定不等于邮箱／手机号登录已开放。微信 Web／小程序和 Remote Provider 已注册服务端 Driver，当前验证为本地 HTTP fixture，尚无真实外部服务联调结论。
 - **自建拓扑**：管理员可通过控制面创建 Identity Domain 和任意命名的 Realm，选择共享或独立账号目录；配置示例见[自建 Realm 与 Domain](AUTH_REALM_DOMAIN_EXAMPLES.md)。
 - **已移除**：旧 client-user 登录、注册、刷新、退出端点及 Portal 旧消费；平台刷新和退出统一使用 `/auth/session/refresh|logout`。
-- **浏览器验收**：本地 fixture 覆盖 Google 按钮显隐/跳转、密码登录与注册、跨标签退出、Profile 首份 HTML、过期与撤销 Cookie、空配置和服务故障。真实 Google 凭据回调尚未执行；fixture 不代表外部 Provider 验收。
-- **数据库迁移**：`method_kind` 已通过统一的 TypeORM 增量迁移管理，旧 OIDC 不会自动改标 Google。四服务 SQLite/MySQL 空库迁移、主服务现有 SQLite 数据库备份副本升级均已验证；未对原库写入。PostgreSQL 迁移类通过空库验证，但主服务 CLI 仍被既有 Entity 的 `datetime` 类型阻断。
+- **浏览器验收**：本地 fixture 覆盖 Google 按钮显隐/跳转、密码登录与注册、跨标签退出、Profile 首份 HTML、过期与撤销 Cookie、空配置和服务故障。真实 Auth0 Google 回调及 UUID 重复登录已通过，资料页已显示 UUID；其它来源的 Google 不据此视为通过。
+- **数据库迁移**：SQLite/MySQL 通过同一套 TypeORM 增量迁移维护。客户端 UUID 变更已在完整 19 个迁移、MySQL 临时库与当前 dev SQLite 验证；dev 数据清理和配置保留范围见 UUID 验收记录。PostgreSQL 主服务 CLI 仍被既有 Entity 的 `datetime` 类型阻断，本次没有其 UUID 迁移验收结论。
 - **旧名称清理**：统一 TypeORM 迁移会移除 `legacy-client`、`legacy-client-users`、`legacy-local-password` 的空重复拓扑；若带有身份、会话、事务或自定义配置，迁移会停止并要求单独核对，不会自动合并用户或丢弃数据。运行时不再把这些旧 key 当作 `default-client`／`username-password` 的别名。
 - **历史外部账号**：`legacy-external-accounts` 仅由历史迁移在旧外部账号表有记录时创建，为禁用的身份关系锚点；没有对应的登录 Driver，也不在运行时允许列表。后续清理迁移遇到旧身份引用会停止，须按备份副本逐条处理，不能删除迁移或直接清除身份记录。管理员新建 Connection 时必须选择当前部署已注册的 Driver。
 - **真实供应商验收**：Auth0 Database OIDC 与 Supabase 邮箱密码 token exchange 已在独立测试 Realm 完成真实 Cookie、再次登录、刷新、退出和停用验收。Auth0/Supabase Google Social 与 Supabase Microsoft 原始证明仍未通过真实回调；环境现状与条件见[验收记录](../openspec/changes/auth-account-identifier-ownership/provider-acceptance-2026-09-29.md)。`pnpm check:legacy-client-auth` 目前为 0 个旧消费文件。
@@ -137,6 +137,23 @@ Provider 展示资料会标准化并写入外部身份快照。首次外部登�
 后续登录刷新快照但不会覆盖用户手工资料。统一 Profile View 优先使用 ClientUser 展示资料，必要时
 回退外部快照。外部 email 带 provider 来源与验证状态展示，不会成为平台 username、email、phone，
 也不会触发自动账号合并。
+
+`email` 返回纯邮箱值，`emailSource` 独立返回 `platform` / `provider` / `null`。资料页的
+`(Provider)` 由前端在 `emailSource === 'provider'` 时追加，不存进邮箱字段。
+
+## 用户标识
+
+平台客户端用户使用 UUID v4，原生注册与第三方首次登录都通过 TypeORM 生成；业务资料、SDK、
+JWT `sub`、ExternalIdentity、CanonicalIdentity、AccountIdentifier、审计和平台 Session 引用同一个
+字符串。重复登录、刷新及经 RCAM 判定的跨来源关联保持该 UUID，不由邮箱、手机号或供应商 ID
+生成。原生密码身份的 subject 为 `client-user:{UUID}`。UUID 防止顺序枚举，资源权限检查仍必须执行。
+
+结构由 `ClientUserUuid1733460000000` 统一 TypeORM 迁移维护，SQLite/MySQL 共用同一个迁移类。
+旧测试账号清理使用 `auth:reset-client-test-data`；它删除客户端账号、身份、凭据、别名、审计、会话
+与认证事务，保留管理员、Realm/Domain、供应商实例、登录方式和平台供应商凭据。现有上游账号
+重新登录会建立新的平台 UUID。已上线场景不适用此开发清理命令。
+
+本次实际影响与 CLI、MySQL 和真实供应商验收见[UUID 验收记录](AUTH_USER_UUID_ACCEPTANCE_2026-10-01.md)。
 
 ## 部署与验证
 

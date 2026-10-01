@@ -6,6 +6,8 @@ import { AuthAccountIdentifierEntity } from "../../entities/auth-account-identif
 import { AuthIdentifierAuditEntity } from "../../entities/auth-identifier-audit.entity";
 import { ClientUserEntity } from "../../../../business/client-user/entities/client-user.entity";
 
+const userId = "2ba871a8-adc2-4f03-9648-81148dd984cb";
+
 const policy = {
     version: 1,
     loginIdentifiers: ["username", "email"],
@@ -20,7 +22,7 @@ function setup(existingIdentifier = false) {
     const repo = (target: keyof typeof writes, id?: string) => ({
         create: (input: any) => input,
         save: async (input: any) => {
-            const value = { ...input, ...(id ? { [id]: String(writes[target].length + 1) } : {}) };
+            const value = { ...input, ...(id ? { [id]: id === "userId" ? userId : String(writes[target].length + 1) } : {}) };
             writes[target].push(value);
             return value;
         },
@@ -55,14 +57,14 @@ describe("LocalPasswordEnrollmentService", () => {
             username: "New_User",
             password: "secure-password",
         });
-        expect(result.user).toMatchObject({ userId: "1", username: null, email: null, phone: null, passwordHash: null, nickname: "New_User", registerSource: "local-password" });
+        expect(result.user).toMatchObject({ userId, username: null, email: null, phone: null, passwordHash: null, nickname: "New_User", registerSource: "local-password" });
         expect(writes.identities).toHaveLength(1);
-        expect(writes.identities[0]).toMatchObject({ issuer: "optimus://local/default-client-users", subject: "client-user:1", userId: "1" });
+        expect(writes.identities[0]).toMatchObject({ issuer: "optimus://local/default-client-users", subject: `client-user:${userId}`, userId });
         expect(writes.identifiers).toHaveLength(1);
-        expect(writes.identifiers[0]).toMatchObject({ identifierKind: "username", proofMethod: "local-username-enrollment", userId: "1" });
+        expect(writes.identifiers[0]).toMatchObject({ identifierKind: "username", proofMethod: "local-username-enrollment", userId });
         expect(writes.credentials).toHaveLength(1);
         expect(writes.credentials[0].passwordHash).not.toBe("secure-password");
-        expect(sessions.issueFor).toHaveBeenCalledWith(expect.objectContaining({ userId: "1" }), expect.anything(), "connection-1", "local-password");
+        expect(sessions.issueFor).toHaveBeenCalledWith(expect.objectContaining({ userId }), expect.anything(), "connection-1", "local-password");
     });
 
     it("rejects a duplicate identifier before creating any Auth or business-user record", async () => {

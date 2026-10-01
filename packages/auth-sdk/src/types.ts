@@ -10,7 +10,8 @@ export interface AccountIdentifierSummary {
 }
 
 export interface AuthUser {
-  userId: string | number;
+  /** Stable platform UUID; independent of provider account IDs. */
+  userId: string;
   username?: string | null;
   nickname?: string | null;
   avatar?: string | null;
