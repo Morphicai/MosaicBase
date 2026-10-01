@@ -175,7 +175,8 @@ Provider Catalog 与 Contract 先在 monorepo 内维护。第一方/审核通过
 `VerifiedExternalIdentity`，但不能直接访问 Auth DB 或平台 session。
 
 Provider 扩展协议、Runtime Driver、Management Adapter、Probe Adapter、Manifest 与第三方扩展流程见
-[`AUTH_PROVIDER_EXTENSION_PROTOCOL.md`](AUTH_PROVIDER_EXTENSION_PROTOCOL.md)。
+[`AUTH_PROVIDER_EXTENSION_PROTOCOL.md`](AUTH_PROVIDER_EXTENSION_PROTOCOL.md)；可验收行为见
+[`AUTH_PROVIDER_EXTENSION_SPEC.md`](AUTH_PROVIDER_EXTENSION_SPEC.md)。
 
 
 ## 2026-09-30：Broker 联邦基础修订

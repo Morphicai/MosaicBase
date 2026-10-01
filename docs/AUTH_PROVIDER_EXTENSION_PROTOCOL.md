@@ -3,6 +3,8 @@
 > 状态：技术方案，当前未全部实施。本文把现有 Provider Contract、Onboarding Adapter 和 Runtime Driver 收敛为可扩展的协议边界。
 >
 > 目标：平台可以接入 Supabase、Auth0、Better Auth、Keycloak 和其它经审核的 Provider，而不修改 ClientUser、RCAM、平台 Session、SDK 或默认 UI。
+>
+> 行为规范：[AUTH_PROVIDER_EXTENSION_SPEC.md](AUTH_PROVIDER_EXTENSION_SPEC.md)。
 
 ## 1. 背景与目标
 
@@ -584,4 +586,3 @@ Provider Extension Protocol
 ```
 
 第三方开发者只需要实现 Provider Extension，不需要修改平台用户模型、SDK、默认 UI 或业务模块。平台保留身份归属和业务 Session 的最终控制权。
-

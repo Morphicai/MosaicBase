@@ -1,0 +1,383 @@
+# Optimus Auth Provider Extension Specification
+
+> 状态：设计阶段规范。本文定义 Provider Extension Protocol 的可验收行为；当前 Runtime Driver、方法目录和部署期 Provider Registry 已有部分实现，Management OAuth、Probe Adapter 和通用扩展注册仍需按实施计划落地。
+>
+> 相关设计：[Provider Extension Protocol](AUTH_PROVIDER_EXTENSION_PROTOCOL.md)；现有 OpenSpec：[auth-provider-extension](../openspec/specs/auth-provider-extension/spec.md)、[provider-method-reconciliation](../openspec/specs/provider-method-reconciliation/spec.md)。
+
+## 1. 规范范围
+
+本规范定义以下能力：
+
+- Provider 扩展的部署期注册和 allowlist。
+- Runtime Driver 的认证事务和身份证明输出。
+- Config Adapter 的字段描述、校验和标准化。
+- Management Adapter 的 OAuth、PAT、M2M、发现和 Token 生命周期。
+- Probe Adapter 的低权限运行时探测。
+- Provider Method Directory 的统一输出和状态合并。
+- 凭据、权限、审计和扩展 Conformance 约束。
+
+本规范不定义：
+
+- ClientUser、RCAM 和平台 Session 的供应商实现。
+- 供应商内部数据库或用户模型。
+- 允许 Provider 自己签发平台 Session 的能力。
+- 控制台动态下载和执行任意扩展代码。
+
+规范中的 `MUST`、`SHALL` 表示强制要求，`SHOULD` 表示默认要求，`MAY` 表示可选能力。
+
+## 2. Extension 注册
+
+### Requirement EXT-REG-1：部署期注册
+
+系统 SHALL 只加载构建或部署期明确注册的 Provider Extension。Provider `providerKind` 和 Runtime `driverKey` SHALL 通过 allowlist 校验。
+
+#### Scenario：未注册 Driver
+
+- **WHEN** Connection 引用当前部署未注册或未允许的 Driver
+- **THEN** 系统拒绝启动该 Connection 的认证事务，并且不执行该扩展代码
+
+#### Scenario：重复注册
+
+- **WHEN** 两个扩展注册相同的 `providerKind` 或 `driverKey`
+- **THEN** 注册失败，应用不得以注册顺序覆盖已有扩展
+
+### Requirement EXT-REG-2：版本化契约
+
+Extension Manifest SHALL 声明 `contractVersion`。平台 SHALL 在注册时校验版本格式和平台支持范围；不兼容版本 SHALL 被拒绝。
+
+#### Scenario：契约版本不支持
+
+- **WHEN** 扩展声明的平台不支持的契约主版本
+- **THEN** 平台拒绝注册并给出版本原因，不创建可执行 Connection
+
+### Requirement EXT-REG-3：扩展边界
+
+Provider Extension SHALL 只能通过公开 Provider Contract 与平台交互，不能直接访问 Auth 数据库、Credential Store 原文、ClientUser 或平台 Session 签发接口。
+
+#### Scenario：扩展尝试直接创建用户
+
+- **WHEN** Provider Runtime 或 Management Adapter 尝试绕过平台目录创建 ClientUser 或 Session
+- **THEN** 平台扩展接口不提供该能力，业务流程不得因此成功
+
+## 3. Runtime Driver
+
+### Requirement EXT-RUNTIME-1：统一认证事务
+
+Runtime Driver SHALL 实现 `begin` 和 `complete`。`begin` SHALL 只返回 `redirect`、`challenge` 或 `credential-request` 之一，并绑定平台创建的事务上下文。
+
+#### Scenario：跳转登录
+
+- **WHEN** Connection 被发布且 Runtime 配置有效
+- **THEN** Driver 返回供应商授权地址，地址使用平台固定事务、回调、state、nonce 和 PKCE 上下文
+
+#### Scenario：内置凭据登录
+
+- **WHEN** Provider 是平台内置密码方式
+- **THEN** Driver 只返回允许的标识类型和密码限制，不返回账号存在性、密码哈希、速率限制状态或平台 Token
+
+### Requirement EXT-RUNTIME-2：证明输出
+
+认证成功时 Runtime Driver SHALL 只返回 `VerifiedExternalIdentity`。结果至少包含 `connectionId`、`issuer`、`subject`、可信认证时间和 `evidence.protocol`。
+
+#### Scenario：认证成功
+
+- **WHEN** Provider 返回有效且与事务匹配的认证证明
+- **THEN** 平台收到统一身份结果，随后由 RCAM 决定 ClientUser 归属；Driver 不创建业务账号和平台 Session
+
+### Requirement EXT-RUNTIME-3：安全验证
+
+OIDC/JWT/Remote Driver SHALL 验证签名、允许算法、issuer、audience/azp、时间、state、nonce、PKCE 和一次性消费状态。浏览器输入不得覆盖 issuer、JWKS、Driver、Connection 或配置指纹。
+
+#### Scenario：证明被替换
+
+- **WHEN** code、state、nonce、issuer、audience、签名、Connection 或配置指纹与事务不匹配
+- **THEN** 认证失败且不签发平台 Session
+
+#### Scenario：事务重放
+
+- **WHEN** 已消费、过期或失败的事务再次完成
+- **THEN** 平台拒绝请求且不重复执行凭据验证或身份归属
+
+### Requirement EXT-RUNTIME-4：敏感输出禁止
+
+Provider 身份结果、公开目录、SDK 响应和审计 SHALL NOT 包含密码、OAuth access token、refresh token、Client Secret、管理 Token、JWT 原文或供应商 Cookie。
+
+#### Scenario：Provider 返回 Token 字段
+
+- **WHEN** Driver 输出包含不在白名单中的 token-bearing 字段
+- **THEN** 平台在接受身份或签名之前拒绝该结果
+
+## 4. Config Adapter 与 Manifest
+
+### Requirement EXT-CONFIG-1：字段声明
+
+Config Adapter SHALL 通过 Manifest 声明公开字段、运行 Secret、管理凭据字段、默认值、帮助文案和字段类型。后台 SHALL 根据 Manifest 生成配置表单，不能通过供应商名称硬编码字段含义。
+
+#### Scenario：新 Provider 配置
+
+- **WHEN** 已注册扩展声明新的 `OnboardingFieldDefinition`
+- **THEN** 后台能够展示、校验和保存该字段，而无需新增 Provider 专用页面
+
+### Requirement EXT-CONFIG-2：配置标准化
+
+Config Adapter SHALL 将输入拆分为 `publicConfig` 和 `runtimeSecret`。公开配置 SHALL 经过 URL、issuer、Project/Tenant 标识和字段 allowlist 校验；Secret SHALL 只能进入 Credential Store。
+
+#### Scenario：未知配置字段
+
+- **WHEN** 管理请求包含 Manifest 未声明的字段
+- **THEN** 请求被拒绝，不写入 Integration、Connection 或 Credential
+
+### Requirement EXT-CONFIG-3：不可变身份范围
+
+Integration 一旦创建并产生 Connection，Provider 身份范围（例如 Supabase Project Ref、Auth0 Tenant Domain）和运行应用标识 SHALL 不能被编辑为另一个来源。需要切换来源时创建新 Integration。
+
+#### Scenario：尝试更换 Project/Tenant
+
+- **WHEN** 已有关联 Connection 的 Integration 被修改为另一个 Project Ref 或 Tenant Domain
+- **THEN** 平台拒绝修改并要求创建新的 Integration
+
+## 5. Management Adapter
+
+### Requirement EXT-MGMT-1：能力声明
+
+Management Adapter SHALL 声明自己支持的管理能力：
+
+```text
+oauth2 | pat | m2m-client-credentials | runtime-probe |
+managed-discovery | token-refresh | token-revoke
+```
+
+平台 SHALL 只调用 Adapter 声明的能力，不能根据 Provider 名称猜测授权流程。
+
+#### Scenario：Provider 只支持手动配置
+
+- **WHEN** Adapter 未声明 `managed-discovery`
+- **THEN** 后台显示手动配置路径，不显示自动同步按钮
+
+### Requirement EXT-MGMT-2：OAuth 授权
+
+支持 OAuth 的 Management Adapter SHALL 使用 Authorization Code + PKCE、一次性 state、固定 redirect URI 和服务端 Token Exchange。access token、refresh token 和授权 Scope SHALL 通过 Credential Store 受保护保存。
+
+#### Scenario：管理员点击连接
+
+- **WHEN** 管理员点击 Provider 的连接授权按钮
+- **THEN** 平台创建短期授权事务并跳转供应商授权页；供应商回调后平台校验 state 和 PKCE，再保存管理授权引用
+
+#### Scenario：授权被拒绝
+
+- **WHEN** 管理员拒绝授权或回调包含 OAuth error
+- **THEN** Integration 保持未连接状态，不创建可用方法，不写入半成品 Token
+
+### Requirement EXT-MGMT-3：Token 生命周期
+
+Management Adapter SHALL 区分短期 access token 和可刷新授权。Token 过期、Scope 不足、用户撤销授权、刷新失败 SHALL 转换为明确管理状态，并保留最近安全发现快照。
+
+#### Scenario：刷新授权失败
+
+- **WHEN** refresh token 失效或授权被撤销
+- **THEN** Integration 标记为 `reauthorization_required`，后台显示重新授权入口；不删除已存在的身份和 Connection
+
+### Requirement EXT-MGMT-4：发现结果脱敏
+
+Management Adapter SHALL 将 Provider 管理 API 结果转换成 `OnboardingDiscoverySnapshot`。快照只能包含范围、方法、能力、资源摘要、完整性、时间和安全原因码，不得保存上游 Secret 或原始管理响应。
+
+#### Scenario：发现登录方式
+
+- **WHEN** 管理授权可以读取 Provider 的 Auth 配置
+- **THEN** 平台得到统一 `ProviderMethod` 列表，后台显示上游状态但不显示 Provider Token 或 Secret
+
+### Requirement EXT-MGMT-5：只读发现与外部写入隔离
+
+`discover` 默认 SHALL 是只读操作。修改供应商配置必须声明 `external-write`、声明所需 Scope、生成高影响 Plan，并要求管理员确认；发现成功不能自动发布或修改供应商配置。
+
+#### Scenario：发现新增 Google
+
+- **WHEN** Provider 目录发现一个新的 Google 方法
+- **THEN** 平台只创建待选择的目录资源，不自动创建 Realm Binding 或公开给 C 端
+
+## 6. Probe Adapter
+
+### Requirement EXT-PROBE-1：低权限探测
+
+Probe Adapter SHALL 使用运行时公开配置或低权限运行凭据检查 Provider 的可达性和公开能力。Probe 不得要求高权限 Management Token 才能完成基础运行探测。
+
+#### Scenario：Supabase Auth Settings 探测
+
+- **WHEN** 平台持有 Supabase Project URL 和 Publishable Key
+- **THEN** Probe 可以读取 Auth Runtime Settings，返回 Google、邮箱、手机号等能力的安全布尔状态
+
+### Requirement EXT-PROBE-2：探测结果状态
+
+Probe SHALL 只输出 `ready`、`disabled`、`unknown` 及能力细节、检查时间、有效期和原因码。
+
+#### Scenario：网络故障
+
+- **WHEN** Probe 请求超时、返回 401/403 或响应格式不受信任
+- **THEN** 返回 `unknown` 或 `scope_insufficient`，不得推断为 `disabled`
+
+#### Scenario：明确关闭
+
+- **WHEN** Provider 返回完整且可信的关闭状态
+- **THEN** 返回 `disabled`，并绑定实例、方法和配置指纹
+
+### Requirement EXT-PROBE-3：探测不是认证证明
+
+Probe 结果 SHALL NOT 被当作用户已登录、Provider Secret 正确、Connection 已分配给应用或跨 Provider 身份证明。
+
+#### Scenario：Probe 成功但 OAuth 失败
+
+- **WHEN** Provider Settings 显示 Google 开启，但真实试登录失败
+- **THEN** 登录路径保持未发布或标记为试登录失败；Probe 不能替代 Runtime 验证
+
+### Requirement EXT-PROBE-4：Probe 不读取终端用户账号
+
+Probe SHALL NOT 为了判断登录方式读取终端用户列表、密码、邮箱明文或身份关联记录。用户管理属于独立的 Provider Admin 能力，不属于方法发现。
+
+## 7. Method Directory 与发布
+
+### Requirement EXT-DIRECTORY-1：统一方法目录
+
+Provider 方法 SHALL 转换为统一 `ProviderMethod`，至少包含：
+
+- `methodKey`
+- `kind`
+- `interaction`
+- `displayName`
+- `upstreamState`
+- `capabilities.signIn/signUp/recovery`
+
+#### Scenario：多条同类路径
+
+- **WHEN** Supabase、Auth0 和直连 Google 同时存在
+- **THEN** 平台返回多条可区分的 ProviderMethod，SDK/UI 不强制合并为一个 Google
+
+### Requirement EXT-DIRECTORY-2：发现不等于发布
+
+新方法、Probe 成功或 Management Discovery 成功 SHALL NOT 自动发布到 Realm。发布必须经过本地 Connection、Realm Binding、配置指纹和真实试登录准入。
+
+#### Scenario：方法发现成功
+
+- **WHEN** Provider 返回 Google enabled
+- **THEN** 后台允许管理员导入、检查、试登录并发布；C 端在发布前看不到该方法
+
+### Requirement EXT-DIRECTORY-3：部分目录保持未知
+
+部分目录、权限不足、超时或空响应 SHALL NOT 被当成完整空目录。平台保留上次安全快照，标记 `unknown/stale/partial`，并禁止自动删除已有身份或方法选择。
+
+## 8. 凭据与安全边界
+
+### Requirement EXT-SEC-1：凭据分层
+
+平台 SHALL 区分：
+
+- Management OAuth/PAT/M2M 凭据
+- Runtime Publishable Key 或 Client Secret
+- Provider 用户 Token
+- 平台 Session Token
+
+这些凭据不得共享 Credential Ref 或混入同一个公开配置对象。
+
+### Requirement EXT-SEC-2：服务端秘密
+
+Management Adapter 和 Runtime Adapter 的 Secret 只能在服务端解析。浏览器、SDK `public-config`、ProviderMethod、日志和审计 SHALL NOT 返回 Secret 原文。
+
+### Requirement EXT-SEC-3：来源和证明隔离
+
+Management Discovery 的权限 SHALL NOT 自动授予 `canonicalIdentity`、`verifiedEmail` 或 `verifiedPhone` 的证明资格。身份锚点和联系方式证明必须由 Runtime Adapter 的本次认证证据产生，并通过核心 allowlist。
+
+### Requirement EXT-SEC-4：部署期扩展
+
+Provider Extension SHALL 在部署期通过 Registry 注册；平台 SHALL NOT 根据数据库字段下载或热加载任意 npm 包。
+
+## 9. Conformance 验收
+
+### Runtime Conformance
+
+每个 Runtime Driver SHALL 验证：
+
+1. 成功认证返回完整 `VerifiedExternalIdentity`。
+2. 过期事务、错误 state、错误 nonce、错误 audience、错误 issuer 和错误签名被拒绝。
+3. 事务重放被拒绝。
+4. 输出不包含密码、Token、Secret 或平台 Session。
+5. Driver 不能自行创建 ClientUser 或平台 Session。
+
+### Management Conformance
+
+每个 Management Adapter SHALL 验证：
+
+1. 缺少 Scope 时返回 `scope_insufficient`。
+2. OAuth callback 只接受匹配 state 和 PKCE 的一次性 code。
+3. refresh 失败能转换为 `reauthorization_required`。
+4. 发现结果经过脱敏和完整性标记。
+5. 发现不会自动发布 Realm。
+6. Provider 范围发生变化时拒绝复用旧 Integration。
+
+### Probe Conformance
+
+每个 Probe Adapter SHALL 验证：
+
+1. 能返回 `ready`、`disabled`、`unknown`。
+2. 网络故障、权限不足和格式错误不会误报 `disabled`。
+3. 探测不需要读取用户列表。
+4. 探测结果不能替代真实登录试验。
+5. 结果包含检查时间、有效期、原因码和配置指纹。
+
+## 10. 验收场景
+
+### Supabase OAuth
+
+- 管理员点击“连接 Supabase”。
+- 完成 Supabase OAuth 授权。
+- 平台列出管理员可访问的 Project。
+- 管理员选择 Project。
+- 平台读取 Auth 配置并生成方法目录。
+- 管理员导入 Google，完成试登录，再发布到 Realm。
+- OAuth refresh 失效时后台显示重新授权，不删除已有 Connection。
+
+### Supabase Probe
+
+- 只有 Project URL 和 Publishable Key。
+- Probe 读取 Runtime Settings。
+- 能显示 Google、邮箱、手机号的启用状态。
+- 不读取终端用户列表。
+- Probe 成功但真实登录失败时，路径仍不能发布。
+
+### Auth0 M2M
+
+- 管理员提供 Tenant Domain、M2M Client ID 和 Secret。
+- 平台使用 Client Credentials 获取 Management API Token。
+- 读取 Connections 和 Applications。
+- 使用专用 Connection-Client 关系接口判断方法是否分配给指定 Login Application。
+- 管理 API 失败显示 unknown，不清理旧快照。
+
+### 第三方扩展
+
+- 第三方实现 Manifest、Config、Runtime 或 Management Adapter。
+- 扩展通过 allowlist 和 Conformance Suite。
+- 后台自动显示配置字段和方法目录。
+- C 端只看到已发布的统一 Connection。
+- 扩展不能访问 Auth DB、平台 Session 或其它 Provider Secret。
+
+## 11. 当前实现差距
+
+当前已实现：
+
+- `AuthProviderDriver`
+- `VerifiedExternalIdentity`
+- `OnboardingFieldDefinition`
+- `OnboardingAdapterManifest`
+- `OnboardingAdapter`
+- 部署期 Provider Registry
+- Management Discovery 的 Supabase/Auth0 初步实现
+- Provider Method Directory 和发布准入
+
+仍需实施：
+
+- 独立 `ProviderManagementAdapter` Interface。
+- 独立 `ProviderProbeAdapter` Interface。
+- Supabase OAuth Connect、Token Refresh 和 Reauthorization。
+- Management Token 生命周期状态。
+- 通用 Plan Executor，移除 `providerKind === "supabase"` 特殊分支。
+- 通用 Extension Registry，减少 Provider 硬编码注册。
+- 扩展 `methodKind` 和 Proof Type 的可注册范围。
+
