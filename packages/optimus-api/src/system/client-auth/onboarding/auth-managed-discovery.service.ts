@@ -242,8 +242,12 @@ export class AuthManagedDiscoveryService {
         try {
             const provisioning = await this.credentials.resolve(row.provisioningCredentialRef);
             const management = this.management?.get(row.providerKind);
-            const snapshot = management?.authenticate && management.discover
-                ? await management.discover(await management.authenticate(provisioning), { providerKind: row.providerKind, integrationKey, publicConfig: row.publicConfig || {}, providerScope: row.publicConfig?.projectRef ? { projectRef: String(row.publicConfig.projectRef) } : undefined })
+            const managementToken = management?.authenticate ? await management.authenticate(provisioning) : null;
+            if (managementToken && managementToken.accessToken !== provisioning.accessToken && row.provisioningCredentialRef) {
+                await this.credentials.rotate(row.provisioningCredentialRef, managementCredentialPayload(provisioning, managementToken), actorId);
+            }
+            const snapshot = managementToken && management?.discover
+                ? await management.discover(managementToken, { providerKind: row.providerKind, integrationKey, publicConfig: row.publicConfig || {}, providerScope: managementToken.providerScope })
                 : adapter.discover ? await adapter.discover(provisioning, { publicConfig: row.publicConfig || {} })
                 : (() => { throw new BadRequestException("Management discovery is not supported"); })();
             row.discoverySnapshot=mergeSnapshot(row.discoverySnapshot, snapshot);row.lastDiscoveredAt=new Date();row.syncStatus=snapshot.complete ? "discovered" : "partial";row.failureSummary=null;
@@ -284,11 +288,12 @@ export class AuthManagedDiscoveryService {
         if (existing && existing.providerKind !== input.providerKind) throw new ConflictException("Integration provider kind is fixed");
         if (existing) await this.assertManagementScope(existing, provisioning);
         const management = this.management?.get(input.providerKind);
-        const snapshot = management?.authenticate && management.discover
-            ? await management.discover(await management.authenticate(provisioning), { providerKind: input.providerKind, integrationKey: input.integrationKey, publicConfig: existing?.publicConfig || {}, providerScope: existing?.publicConfig?.projectRef ? { projectRef: String(existing.publicConfig.projectRef) } : undefined })
+        const managementToken = management?.authenticate ? await management.authenticate(provisioning) : null;
+        const snapshot = managementToken && management?.discover
+            ? await management.discover(managementToken, { providerKind: input.providerKind, integrationKey: input.integrationKey, publicConfig: existing?.publicConfig || {}, providerScope: managementToken.providerScope })
             : adapter.discover ? await adapter.discover(provisioning, { publicConfig: existing?.publicConfig || {} })
             : (() => { throw new BadRequestException("Provider has no management discovery implementation"); })();
-        const provisioningRef = (await this.credentials.create(provisioning, input.actorId)).credentialRef;
+        const provisioningRef = (await this.credentials.create(managementToken ? managementCredentialPayload(provisioning, managementToken) : provisioning, input.actorId)).credentialRef;
         const realmKey = input.realmKey || DEFAULT_CLIENT_AUTH_REALM_KEY;
         const isDefault = input.isDefault === true;
         const configFingerprint = hash(snapshot);
@@ -363,6 +368,19 @@ function assertStringMap(value: Record<string, unknown>): Record<string, string>
         output[key] = item;
     }
     return output;
+}
+
+function managementCredentialPayload(previous: Record<string, string>, token: { accessToken: string; refreshToken?: string; expiresAt?: string; scopes?: string[]; providerScope?: Record<string, string | null> }): Record<string, string> {
+    const scope = token.providerScope || {};
+    return {
+        ...previous,
+        accessToken: token.accessToken,
+        ...(token.refreshToken ? { refreshToken: token.refreshToken } : {}),
+        ...(token.expiresAt ? { expiresAt: token.expiresAt } : {}),
+        ...(token.scopes?.length ? { scopes: token.scopes.join(" ") } : {}),
+        ...(typeof scope.projectRef === "string" ? { projectRef: scope.projectRef } : {}),
+        ...(typeof scope.tenantDomain === "string" ? { domain: scope.tenantDomain } : {}),
+    };
 }
 
 function hash(value: unknown): string {

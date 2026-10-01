@@ -81,7 +81,13 @@ export class SupabaseManagementOAuthService {
         return this.managed.discover({
             providerKind: "supabase",
             integrationKey,
-            provisioningPayload: { projectRef: project.ref, accessToken: flow.credential.accessToken },
+            provisioningPayload: {
+                projectRef: project.ref,
+                accessToken: flow.credential.accessToken,
+                ...(flow.credential.refreshToken ? { refreshToken: flow.credential.refreshToken } : {}),
+                ...(flow.credential.expiresAt ? { expiresAt: flow.credential.expiresAt } : {}),
+                ...(flow.credential.scopes?.length ? { scopes: flow.credential.scopes.join(" ") } : {}),
+            },
             realmKey: input.realmKey,
             isDefault: input.isDefault,
             actorId: input.actorId,

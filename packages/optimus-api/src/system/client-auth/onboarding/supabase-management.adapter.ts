@@ -14,7 +14,18 @@ export class SupabaseManagementAdapter implements ProviderManagementAdapter {
 
     async authenticate(credentials: Record<string, string>): Promise<ManagementTokenSet> {
         if (!credentials.accessToken) throw new BadRequestException("Supabase management access token is incomplete");
-        return { accessToken: credentials.accessToken, providerScope: { projectRef: credentials.projectRef || null } };
+        const token: ManagementTokenSet = {
+            accessToken: credentials.accessToken,
+            ...(credentials.refreshToken ? { refreshToken: credentials.refreshToken } : {}),
+            ...(credentials.expiresAt ? { expiresAt: credentials.expiresAt } : {}),
+            ...(credentials.scopes ? { scopes: credentials.scopes.split(/\s+/).filter(Boolean) } : {}),
+            providerScope: { projectRef: credentials.projectRef || null },
+        };
+        if (token.refreshToken && token.expiresAt && Date.parse(token.expiresAt) <= Date.now() + 30_000) {
+            const refreshed = await this.refresh(token);
+            return { ...refreshed, providerScope: token.providerScope };
+        }
+        return token;
     }
 
     authorize(input: ManagementAuthorizeInput): ManagementAuthorizeResult {
