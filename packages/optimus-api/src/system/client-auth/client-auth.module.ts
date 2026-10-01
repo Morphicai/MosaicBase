@@ -49,6 +49,8 @@ import { AuthOnboardingPlanEntity } from "./onboarding/auth-onboarding-plan.enti
 import { AuthOnboardingController } from "./onboarding/auth-onboarding.controller";
 import { AuthOnboardingService } from "./onboarding/auth-onboarding.service";
 import { AuthManagedDiscoveryService } from "./onboarding/auth-managed-discovery.service";
+import { ProviderProbeRegistry } from "./onboarding/provider-probe.registry";
+import { SupabaseRuntimeSettingsProbe } from "./onboarding/supabase-runtime-settings.probe";
 
 @Module({
     imports: [ConfigModule, forwardRef(() => AuthModule), JwtModule.registerAsync({
@@ -108,6 +110,17 @@ import { AuthManagedDiscoveryService } from "./onboarding/auth-managed-discovery
         AuthProviderRuntimeService,
         AuthProviderSourceService,
         ProviderOnboardingRegistry,
+        {
+            provide: ProviderProbeRegistry,
+            inject: [SupabaseRuntimeSettingsProbe],
+            useFactory: (supabase: SupabaseRuntimeSettingsProbe) => {
+                const registry = new ProviderProbeRegistry();
+                registry.register("supabase-google", supabase);
+                registry.register("supabase-jwks", supabase);
+                return registry;
+            },
+        },
+        SupabaseRuntimeSettingsProbe,
         AuthOnboardingService,
         AuthManagedDiscoveryService,
     ],

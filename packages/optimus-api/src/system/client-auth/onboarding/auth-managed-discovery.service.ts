@@ -1,9 +1,9 @@
 import { Interval } from "@nestjs/schedule";
 import { AuthConnectionEntity } from "../entities/auth-connection.entity";
 import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.entity";
-import { validateFields } from "@optimus/auth-provider-contract";
+import { OnboardingDiscoverySnapshot, ProviderMethod, validateFields } from "@optimus/auth-provider-contract";
 import { AuthProviderSourceService } from "../auth-provider-source.service";
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash, randomUUID } from "crypto";
 import { Repository, In } from "typeorm";
@@ -17,6 +17,7 @@ import { ProviderOnboardingRegistry } from "./provider-onboarding.registry";
 import { AuthControlPlaneService } from "../auth-control-plane.service";
 import { OperationLogService } from "../../../shared/services/operation-log.service";
 import { DEFAULT_CLIENT_AUTH_REALM_KEY } from "../../../shared/database/auth-bootstrap-definition";
+import { ProviderProbeRegistry } from "./provider-probe.registry";
 
 @Injectable()
 export class AuthManagedDiscoveryService {
@@ -29,6 +30,7 @@ export class AuthManagedDiscoveryService {
         private readonly control: AuthControlPlaneService,
         private readonly operationLogs: OperationLogService,
         private readonly sources: AuthProviderSourceService,
+        @Optional() private readonly probes?: ProviderProbeRegistry,
     ) {}
 
     async createSource(input: { providerKind: string; displayName: string; values: Record<string,unknown>; managementCredential?: Record<string,string> }, actorId?:string) {
@@ -168,8 +170,11 @@ export class AuthManagedDiscoveryService {
     async methodDirectory(key: string) {
         const integration=await this.requireIntegration(key);
         const paths=await this.connectionRepository().find({where:{integrationId:integration.integrationId}});
-        const discovered=Array.isArray(integration.discoverySnapshot?.methods) ? integration.discoverySnapshot.methods as any[] : [];
         const manifest = this.catalog.get(integration.providerKind).manifest;
+        let discovered=Array.isArray(integration.discoverySnapshot?.methods) ? integration.discoverySnapshot.methods as any[] : [];
+        if (!discovered.length && integration.providerKind === "supabase" && this.probes?.has("supabase-google") && integration.credentialRef) {
+            discovered = await this.probeIntegration(integration, manifest);
+        }
         const methods=discovered.length ? discovered : manifest.runtimeMethods?.federated ? [{methodKey:"hosted-login",kind:"federated",interaction:"redirect",displayName:integration.providerKind,upstreamState:"unknown",capabilities:{signIn:true,signUp:false,recovery:false}}] : [];
         return {integration:safeIntegration(integration),complete:integration.discoverySnapshot?.complete===true,observedAt:integration.lastDiscoveredAt,
             methods:await Promise.all(methods.map(async method=>{
@@ -180,6 +185,39 @@ export class AuthManagedDiscoveryService {
                     localEnabled:connection?.enabled||false,check:connection?await this.sources.check(connection):{signIn:"not_imported"},
                     realms:connection?await this.integrations.manager.getRepository(AuthRealmConnectionEntity).find({where:{connectionId:connection.connectionId}}):[]};
             }))};
+    }
+
+    private async probeIntegration(integration: AuthProviderIntegrationEntity, manifest: ReturnType<ProviderOnboardingRegistry["get"]>["manifest"]): Promise<any[]> {
+        const secrets = await this.credentials.resolve(integration.credentialRef!);
+        const result = await this.probes.probe("supabase-google", {
+            connectionId: `integration:${integration.integrationId}`,
+            connectionKey: integration.integrationKey,
+            driverKey: "supabase-google",
+            integrationId: String(integration.integrationId),
+            publicConfig: integration.publicConfig || {},
+            secrets,
+        }, { integrationKey: integration.integrationKey });
+        const methods = result.methods?.length ? result.methods : Object.entries(manifest.runtimeMethods || {}).map(([methodKey, method]) => ({
+            methodKey, kind: method.methodKind, interaction: method.interaction, displayName: methodKey,
+            upstreamState: "unknown" as const, capabilities: { signIn: true, signUp: false, recovery: false },
+        } as ProviderMethod));
+        const snapshot: OnboardingDiscoverySnapshot = {
+            providerKind: integration.providerKind,
+            discoveredAt: result.checkedAt,
+            expiresAt: result.validUntil,
+            resources: [{ connectionKey: integration.integrationKey, projectRef: integration.publicConfig?.projectRef || null }],
+            redacted: true,
+            complete: result.status === "ready",
+            methods,
+            warnings: result.reasonCode ? [result.reasonCode] : [],
+            scope: { projectRef: typeof integration.publicConfig?.projectRef === "string" ? integration.publicConfig.projectRef : null },
+        };
+        integration.discoverySnapshot = snapshot as any;
+        integration.lastDiscoveredAt = new Date(result.checkedAt);
+        integration.syncStatus = result.status === "ready" ? "runtime-probed" : "partial";
+        integration.failureSummary = result.reasonCode || null;
+        await this.integrations.save(integration);
+        return methods;
     }
     async importMethod(key:string,methodKey:string,input:{connectionKey?:string;realmKey?:string;isDefault?:boolean},actorId?:string){
         const row=await this.requireIntegration(key),directory=await this.methodDirectory(key);

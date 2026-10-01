@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash } from "crypto";
 import { AuthProviderConnection } from "@optimus/auth-provider-contract";
@@ -11,6 +11,7 @@ import { oidcPublicConfig } from "./providers/generic-oidc.provider";
 import { supabaseGoogleConfig } from "./providers/supabase-google.provider";
 import { availableLocalPasswordPolicy, readLocalPasswordPolicy } from "./providers/local-password.provider";
 import { assertGoogleMethodConfig } from "./providers/google-preset";
+import { ProviderProbeRegistry } from "./onboarding/provider-probe.registry";
 
 /** Shared effective configuration and login admission. Management health is observation only. */
 @Injectable()
@@ -19,6 +20,7 @@ export class AuthProviderSourceService {
         @InjectRepository(AuthConnectionEntity) private readonly connections: Repository<AuthConnectionEntity>,
         @InjectRepository(AuthProviderIntegrationEntity) private readonly integrations: Repository<AuthProviderIntegrationEntity>,
         private readonly credentials: AuthCredentialService,
+        @Optional() private readonly probes?: ProviderProbeRegistry,
     ) {}
 
     async resolve(row: AuthConnectionEntity, options: { trialOnly?: boolean; binding?: AuthRealmConnectionEntity } = {}): Promise<AuthProviderConnection> {
@@ -72,9 +74,10 @@ export class AuthProviderSourceService {
                 supabaseGoogleConfig(source.publicConfig);
                 if (!source.secrets?.publishableKey) throw new BadRequestException("runtime_publishable_key_missing");
             }
+            const probe = this.probes?.has(row.driverKey) ? await this.probes.probe(row.driverKey, source, { integrationKey: row.integrationId ? String(row.integrationId) : undefined }) : null;
             const ready = row.driverKey === "local-password" || row.readinessSnapshot?.configFingerprint === source.configFingerprint && !!row.readinessSnapshot?.lastSuccessfulAuthAt;
             return { configuration: "passed", signIn: ready ? "passed" : "pending", reasonCode: ready ? null : "method_trial_required",
-                configFingerprint: source.configFingerprint, lastSuccessfulAuthAt: row.readinessSnapshot?.lastSuccessfulAuthAt || null };
+                configFingerprint: source.configFingerprint, lastSuccessfulAuthAt: row.readinessSnapshot?.lastSuccessfulAuthAt || null, probe };
         } catch (error) { return { configuration: "failed", signIn: "unavailable", reasonCode: error instanceof Error ? error.message : "source_unavailable" }; }
     }
 }

@@ -8,7 +8,7 @@
 ## 2. Management and Probe Runtime
 
 - [ ] 2.1 Implement generic management authorization state handling with one-time state/PKCE, encrypted Credential Store references, refresh/revoke status and audit; verify replay, expiry and scope failure scenarios.
-- [ ] 2.2 Implement the generic Probe Adapter execution path and readiness result merge; verify ready/disabled/unknown/stale states and that Probe never creates sessions or user accounts.
+- [x] 2.2 Implement the generic Probe Adapter execution path and readiness result merge; verify ready/disabled/unknown/stale states and that Probe never creates sessions or user accounts.
 - [ ] 2.3 Refactor Management Discovery to consume the generic adapter and plan executor; remove Provider-specific apply branching and verify partial discovery never deletes prior facts.
 
 ## 3. Provider Integrations
