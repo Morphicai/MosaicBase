@@ -3,6 +3,8 @@
 > 2026-09-30 评审修订；联邦基础、方法管理与 Better Auth 本地试点已实施；真实 dev 配置已闭环，外部授权仍按独立清单验收。
 > 当前事实：[AUTH_ARCHITECTURE.md](AUTH_ARCHITECTURE.md)。评审依据：[逐项核对](AUTH_BROKER_REVIEW_RESPONSE_2026-09-30.md)、[Better Auth 调研](AUTH_BETTER_AUTH_RESEARCH.md)。
 > [当前图](../.birdview/auth-current-20260928.html) / [目标图](../.birdview/auth-multi-provider-target.html)。本修订替代早先的“所有供应商统一使用私有 begin/ticket/complete + HS256”方案。
+>
+> Provider 可插拔协议：[AUTH_PROVIDER_EXTENSION_PROTOCOL.md](AUTH_PROVIDER_EXTENSION_PROTOCOL.md)。
 
 ## 1. 目标与所有权
 

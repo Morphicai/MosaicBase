@@ -174,6 +174,9 @@ Provider Catalog 与 Contract 先在 monorepo 内维护。第一方/审核通过
 不允许控制台动态下载 npm 包。开发者私有协议可通过受服务身份保护的 `remote-provider` 返回
 `VerifiedExternalIdentity`，但不能直接访问 Auth DB 或平台 session。
 
+Provider 扩展协议、Runtime Driver、Management Adapter、Probe Adapter、Manifest 与第三方扩展流程见
+[`AUTH_PROVIDER_EXTENSION_PROTOCOL.md`](AUTH_PROVIDER_EXTENSION_PROTOCOL.md)。
+
 
 ## 2026-09-30：Broker 联邦基础修订
 
