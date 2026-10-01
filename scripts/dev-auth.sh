@@ -8,6 +8,17 @@ repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo_root"
 
 mx_env_bin="${MX_ENV_BIN:-mx-env}"
+if ! command -v "$mx_env_bin" >/dev/null 2>&1 && [ "$mx_env_bin" = "mx-env" ]; then
+  # macOS Terminal launched by Finder may not load Volta's PATH. Pick the
+  # newest installed Volta mx-env binary when the shell command is absent.
+  for candidate in "$HOME"/.volta/tools/image/node/*/bin/mx-env; do
+    if [ -x "$candidate" ]; then mx_env_bin="$candidate"; fi
+  done
+fi
+if [ ! -x "$mx_env_bin" ] && ! command -v "$mx_env_bin" >/dev/null 2>&1; then
+  echo "mx-env is required for the Better Auth dev service; set MX_ENV_BIN to its path." >&2
+  exit 1
+fi
 pids=()
 
 cleanup() {
