@@ -16,6 +16,7 @@
     "build": "pnpm -r run build",
     "dev": "pnpm -r run dev",
     "dev:all": "pnpm -r --parallel run dev",
+    "dev:auth": "bash scripts/dev-auth.sh",
     "dev:next": "pnpm --filter optimus-next dev",
     "dev:api": "pnpm --filter nest-service start:local",
     "dev:api:mysql": "pnpm --filter nest-service start:mysql",
