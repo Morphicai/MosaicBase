@@ -167,7 +167,7 @@ export default function ProfileClient({ initialUser }: { initialUser: ProfileUse
                       {user.nickname || user.username || user.email?.split('@')[0] || 'User'}
                     </h2>
                     <p className="text-gray-600 dark:text-gray-400">
-                      {user.email || '—'}{user.emailSource === 'provider' ? ' (Provider)' : ''}
+                      {user.email || '—'}
                     </p>
                   </div>
                 </div>
@@ -187,7 +187,7 @@ export default function ProfileClient({ initialUser }: { initialUser: ProfileUse
                       邮箱地址
                     </label>
                     <div className="px-3 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md text-gray-900 dark:text-white">
-                      {user.email || '—'}{user.emailSource === 'provider' ? ' (Provider)' : ''}
+                      {user.email || '—'}
                     </div>
                   </div>
 

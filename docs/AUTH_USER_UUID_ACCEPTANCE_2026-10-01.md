@@ -66,7 +66,8 @@ Auth0/Supabase 或 Better Auth 私有数据库。后续真实供应商验收正�
 ## 邮箱后缀
 
 资料接口的 `email` 是纯邮箱；`emailSource` 独立表示 `platform` / `provider` / `null`。
-`ProfileClient` 仅在来源为 provider 时追加 `(Provider)`。它不存进邮箱字段，也不作为标识摘要输入。
+原有 `(Provider)` 仅由 `ProfileClient` 追加，不存进邮箱字段，也不作为标识摘要输入。
+按用户后续要求，资料页已移除两处后缀，仅展示纯邮箱；接口保留独立的来源和验证状态字段。
 实际 Google 用户核对：平台 email 为空，外部 profileSnapshot 有纯邮箱、没有这个后缀，
 snapshot.emailVerified 为 true。展示来源不等于账号别名归属，后者仍由 Domain 的可信证明策略决定。
 

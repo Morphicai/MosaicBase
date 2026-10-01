@@ -135,11 +135,11 @@ Auth Console 的 Google 状态标为“本地配置就绪，待真实试登录�
 
 Provider 展示资料会标准化并写入外部身份快照。首次外部登录只会补空 ClientUser.nickname 和 avatar；
 后续登录刷新快照但不会覆盖用户手工资料。统一 Profile View 优先使用 ClientUser 展示资料，必要时
-回退外部快照。外部 email 带 provider 来源与验证状态展示，不会成为平台 username、email、phone，
+回退外部快照。外部 email 在接口中携带来源与验证状态，不会成为平台 username、email、phone，
 也不会触发自动账号合并。
 
-`email` 返回纯邮箱值，`emailSource` 独立返回 `platform` / `provider` / `null`。资料页的
-`(Provider)` 由前端在 `emailSource === 'provider'` 时追加，不存进邮箱字段。
+`email` 返回纯邮箱值，`emailSource` 独立返回 `platform` / `provider` / `null`。资料页只展示
+邮箱，不显示来源后缀；原有 `(Provider)` 仅为前端追加文字，已移除，数据层没有存储它。
 
 ## 用户标识
 
