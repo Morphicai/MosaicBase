@@ -325,10 +325,12 @@ export class AuthControlPlaneService {
         if (connection.archivedAt) return safeConnection(connection);
         await this.setConnectionStatus(connectionKey, false, actorId);
         await this.bindings.update({ connectionId: connection.connectionId }, { enabled: false, isDefault: false });
-        connection.enabled = false;
-        connection.archivedAt = new Date();
-        connection.archivedBy = actorId ?? null;
-        const saved = await this.connections.save(connection);
+        // setConnectionStatus persisted a newer revocation epoch. Update only archival
+        // fields so the pre-revocation entity cannot overwrite that epoch or Runtime config.
+        await this.connections.update({ connectionId: connection.connectionId }, {
+            enabled: false, archivedAt: new Date(), archivedBy: actorId ?? null,
+        });
+        const saved = await this.connections.findOneOrFail({ where: { connectionId: connection.connectionId } });
         await this.operationLogs.createLog({
             module: "auth-control",
             action: "archive_connection",

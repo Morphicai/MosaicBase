@@ -9,6 +9,11 @@ describe("AuthControlPlaneService", () => {
         const repo = (rows: any[], primaryField: "connectionId" | "realmId" | "realmConnectionId") => {
             const repository: any = {
                 findOne: jest.fn(async ({ where }: any) => rows.find((row) => Object.entries(where).every(([key, value]) => row[key] === value)) || null),
+                findOneOrFail: jest.fn(async ({ where }: any) => {
+                    const row = rows.find(item => Object.entries(where).every(([key, value]) => item[key] === value));
+                    if (!row) throw new Error("Entity not found");
+                    return row;
+                }),
                 create: jest.fn((input: any) => ({ ...input, connectionId: input.connectionId || String(rows.length + 1), realmId: input.realmId || String(rows.length + 1), realmConnectionId: String(rows.length + 1) })),
                 save: jest.fn(async (row: any) => {
                     const existing = rows.find((item) => item[primaryField] === row[primaryField]);

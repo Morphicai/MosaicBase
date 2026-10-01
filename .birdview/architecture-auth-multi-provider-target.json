@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "language": "zh",
   "mapId": "optimus-auth-multi-provider-target",
-  "revision": 22,
+  "revision": 23,
   "project": {
     "id": "morphixai-cms",
     "name": "Optimus Auth · 目标职责（本地试点已闭环）",
-    "revision": "d373adc62249e0e0ce6693018c152dcd01efbebf"
+    "revision": "bea1fd30baa65b70ab48f8ea04998c4e54767059"
   },
   "constraintDiscovery": {
     "checkedAt": "2026-09-30T06:31:18.923532Z",
@@ -142,6 +142,10 @@
         {
           "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
           "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
+        },
+        {
+          "path": "docs/AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md",
+          "note": "真实 Auth0 数据库/Supabase 身份交换/Google 授权，及 issuer 与 epoch 两项缺陷复现/修复。"
         }
       ],
       "status": "supported",
@@ -383,6 +387,10 @@
         {
           "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
           "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
+        },
+        {
+          "path": "docs/AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md",
+          "note": "真实 Auth0 数据库/Supabase 身份交换/Google 授权，及 issuer 与 epoch 两项缺陷复现/修复。"
         }
       ],
       "status": "supported",
@@ -646,7 +654,7 @@
     },
     {
       "id": "auth0-upstream",
-      "name": "Auth0 · Tenant / Application",
+      "name": "Auth0 · 数据库/Google 已验收",
       "role": "security",
       "kind": "external",
       "responsibility": "上游共用登录应用配置，承载多个第三方方式；平台发现配置及 Application 授权，Google OAuth Secret 留在 Auth0。",
@@ -660,11 +668,15 @@
         {
           "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
           "note": "Auth0 登录配置和子路径分层目标。"
+        },
+        {
+          "path": "docs/AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md",
+          "note": "真实 Auth0 数据库/Supabase 身份交换/Google 授权，及 issuer 与 epoch 两项缺陷复现/修复。"
         }
       ],
-      "status": "uncertain",
+      "status": "supported",
       "openQuestions": [
-        "Auth0 Google 的真实授权、准确方式和原始证明须验收。"
+        "Google 为开发密钥链路，自有生产 OAuth 项目另验。"
       ],
       "layout": {
         "row": 3,
@@ -687,11 +699,15 @@
         {
           "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
           "note": "Auth config 发现与社交流程尚未实施。"
+        },
+        {
+          "path": "docs/AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md",
+          "note": "真实 Auth0 数据库/Supabase 身份交换/Google 授权，及 issuer 与 epoch 两项缺陷复现/修复。"
         }
       ],
       "status": "uncertain",
       "openQuestions": [
-        "需实现并验收 Google 发起／回调及本次可信原始身份提取。"
+        "JWT 身份交换已实际验证；Google/Azure 当前关闭，社交证明尚未验收。"
       ],
       "layout": {
         "row": 3,
@@ -700,7 +716,7 @@
     },
     {
       "id": "google-upstream",
-      "name": "Google · 直连或上游托管",
+      "name": "Google · Auth0 真实授权",
       "role": "security",
       "kind": "external",
       "responsibility": "可由平台直连，或由 Auth0/Supabase 托管。只有直连才在平台配置 Google Client Secret；规范身份可信性仍需验证。",
@@ -714,11 +730,15 @@
         {
           "path": ".birdview/AUTH_BROKER_PLAN_2026-09-30.md",
           "note": "两种接入方式不重复配置 Secret。"
+        },
+        {
+          "path": "docs/AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md",
+          "note": "真实 Auth0 数据库/Supabase 身份交换/Google 授权，及 issuer 与 epoch 两项缺陷复现/修复。"
         }
       ],
-      "status": "uncertain",
+      "status": "supported",
       "openQuestions": [
-        "真实 Google OAuth 回调仍待供应商凭据和用户试登录。"
+        "直连/Supabase/Better Auth Google、同 Google 多路径仍待真实授权。"
       ],
       "layout": {
         "row": 3,

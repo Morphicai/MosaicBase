@@ -161,7 +161,7 @@ export class GenericOidcProvider implements AuthProviderDriver {
             } : {}),
             ...(auth0Subject && googleHosted && verified.claims.email_verified === true ? {
                 verifiedEmail: {
-                    value: googleEmail, source: "auth0-google-social", upstreamIssuer: context.issuer,
+                    value: googleEmail, source: "auth0-google-social", upstreamIssuer: normalizeIssuer(context.issuer),
                     upstreamSubject: String(verified.claims.sub), observedAt: authenticatedAt,
                     method: "auth0-social-email-verified", evidenceRef: "verified-auth0-id-token",
                 },

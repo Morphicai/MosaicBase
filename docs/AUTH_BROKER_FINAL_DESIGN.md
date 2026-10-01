@@ -203,3 +203,5 @@ Better Auth 试点为独立 Node ESM 服务，固定 1.7.6，官方 SQL 运行 A
 真实 dev 控制面 CLI 的配置→导入→试登录→发布→登录/刷新/退出→暂停/撤销已完成，Better Auth 独立服务和 Linux frozen 安装/运行也已验收。详见 [真实 dev 记录](AUTH_DEV_ACCEPTANCE_2026-10-01.md)。真实 Google/Auth0/Supabase OAuth 与跨供应商外部联系证明继续单独记录。
 
 后台配置收敛已实施，具体页面和接口见 [后台配置设计](AUTH_ADMIN_CONFIGURATION_DESIGN.md)，实际检查与未完成门槛见 [验收记录](AUTH_ADMIN_CONFIGURATION_VERIFICATION_2026-10-01.md)。
+
+2026-10-01 后续：Auth0 数据库、Supabase 身份交换及 Auth0 Google 实际授权已通过。内部身份和邮箱证明使用相同 issuer 归一化；归档仅更新归档字段，保留撤销版本，新版本必须重新取得试登录证据。[实际记录](AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md) 保留其开发密钥和未验收多来源边界。

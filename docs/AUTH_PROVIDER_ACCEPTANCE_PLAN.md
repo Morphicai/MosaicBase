@@ -1,6 +1,6 @@
 # Auth 真实供应商验收清单
 
-> 2026-10-01；真实 dev 原生与 Better Auth 托管 OIDC 已闭环，Auth0 管理发现已实际执行；本清单继续跟踪未完成的外部社交 OAuth 授权。
+> 2026-10-01；真实 dev 原生、Better Auth、Auth0 数据库、Supabase 身份交换与 Auth0 Google 已验证；本清单继续跟踪其余外部社交 OAuth 授权。
 > 基础变更、本地 fixture、Better Auth 本地登录分别交付，不以缺真实 Google 凭据阻塞其归档。不得用它们替代下列验收。
 
 ## 方法
@@ -14,7 +14,7 @@ Agent 使用单包 Optimus CLI 的通用 API/具名会话，在当前 dev 环境
 | 场景 | 待提供/核验 | 当前状态 |
 |---|---|---|
 | 直连 Google | 真实 OAuth Client、固定 callback、允许的测试用户与授权 | 待验收 |
-| Auth0 Google | Tenant/Application、真实已分配 Connection、运行凭据；管理读取权限独立核验 | 待验收 |
+| Auth0 Google | Tenant/Application、已分配 Connection、运行凭据与用户实际授权 | 开发密钥真实回调/平台会话已通过；自有 Google OAuth 生产配置另验 |
 | Supabase Google | Project 的 Google 配置和 callback、支持的发起/回调协议、本次身份来源证据 | Driver/本地 HTTP-JWT fixture 已实现，真实授权待验收；不能用 JWKS token exchange 代替 |
 | Better Auth Google | 独立试点服务运行、Google 配置、本次方法/原始身份的安全证明 | OIDC 本地闭环独立交付，此项待验收 |
 | 同 Google 多路径 | 同一原始 sub 的本次可信证明；多次登录稳定 userId | 待验收 |
@@ -33,3 +33,5 @@ Microsoft/SMS 不属于首批；没有驱动和具体证明验收时不发布。
 真实凭据不足时列明缺少的字段/权限/用户授权，保持待验收状态。任何已执行证据写独立带日期的记录，并链接回此清单，不能只勾任务而没有实际观察。
 
 已执行的真实 dev 范围、数据影响和限制见 [实际记录](AUTH_DEV_ACCEPTANCE_2026-10-01.md)。管理发现与本地 OIDC 的成功不替代本清单的社交授权证明。
+
+Auth0 数据库、Supabase 身份交换及 Auth0 Google 的最新实际证据与缺陷修复见 [外部供应商验收](AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md)。

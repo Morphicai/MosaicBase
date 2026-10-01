@@ -114,16 +114,18 @@ describe("Auth provider drivers", () => {
         } finally { post.mockRestore(); }
     });
 
-    it("extracts the original Google subject only from a configured Auth0 Google Social Connection", async () => {
-        const claim = { iss: issuer, aud: "auth0-client", sub: "google-oauth2|123456789012345678901", exp: Math.floor(Date.now() / 1000) + 300, nonce: "nonce-auth0", email: "social@gmail.com", email_verified: true };
+    it.each([false,true])("keeps Auth0 Google identity and email proof issuer consistent (trailing slash: %s)", async (trailingSlash) => {
+        const auth0Issuer = trailingSlash ? issuer + "/" : issuer;
+        const claim = { iss: auth0Issuer, aud: "auth0-client", sub: "google-oauth2|123456789012345678901", exp: Math.floor(Date.now() / 1000) + 300, nonce: "nonce-auth0", email: "social@gmail.com", email_verified: true };
         const post = jest.spyOn(axios, "post").mockResolvedValue({ data: { access_token: "fixture-access", token_type: "Bearer", id_token: jwt(keys, claim) } } as any);
         try {
             const provider = new GenericOidcProvider(new JwksResolver());
             const connection: AuthProviderConnection = { connectionId: "auth0-google", connectionKey: "auth0-google", driverKey: "generic-oidc", publicConfig: { connection: "google-oauth2" } };
             const transaction: AuthProviderTransaction = { ...tx(), connectionId: "auth0-google", context: {
-                state: "state-auth0", nonce: "nonce-auth0", codeVerifier: "verifier", redirectUri: "https://api.example.com/api/auth/callback", clientId: "auth0-client", issuer, authorizationEndpoint: `${issuer}/authorize`, tokenEndpoint: `${issuer}/token`, jwksUrl,
+                state: "state-auth0", nonce: "nonce-auth0", codeVerifier: "verifier", redirectUri: "https://api.example.com/api/auth/callback", clientId: "auth0-client", issuer: auth0Issuer, authorizationEndpoint: `${issuer}/authorize`, tokenEndpoint: `${issuer}/token`, jwksUrl,
             } };
             const result = await provider.complete(connection, transaction, { state: "state-auth0", code: "code" });
+            expect(result.verifiedEmail?.upstreamIssuer).toBe(result.issuer);
             expect(result).toMatchObject({
                 issuer, subject: claim.sub,
                 canonicalIdentity: { issuer: "https://accounts.google.com", subject: "123456789012345678901", proof: "trusted-upstream-google" },

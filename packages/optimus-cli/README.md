@@ -95,3 +95,13 @@ Google 配置、Plan/Apply、真实授权、接回 CLI 与启停验证的完整�
 ## 本地验证
 
 `pnpm --filter @optimus/cli test` 启动受控 HTTP fixture，以多个真实 CLI 子进程验证 Cookie 持久化、actor/target 隔离、管理员 Bearer、HTTP 错误、超时、请求体、重定向、脱敏与本地状态恢复。它验证 CLI 本身，不代表外部 Google 或所有业务 API 已验收。
+
+## 真实供应商的 Agent 组合验收
+
+现有 scripts/auth-provider-real-e2e.mjs 已改用 CLI 的具名 actor 调平台配置、检查、试登录、发布和会话接口。供应商认证由实际 HTTP/浏览器完成；脚本不自行加载值文件，运行时经 mx-env 注入：
+
+```sh
+mx-env run --no-global -f .env.auth-e2e.local -f .env.auth-provisioning.local -- node scripts/auth-provider-real-e2e.mjs
+```
+
+AUTH_E2E_PROVIDERS 可选择 auth0,supabase；测试 RP 默认复用 Secret，显式 AUTH_E2E_ROTATE_AUTH0_SECRET=true 才主动轮换。当前 dev 已通过两者的实际配置→认证→会话→暂停/撤销；Supabase 使用临时用户且清理，token exchange 不作为前台社交按钮。真实 Google 回调另据用户授权，详见 [实际记录](../../docs/AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md)。

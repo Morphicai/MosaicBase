@@ -668,7 +668,7 @@
   ],
   "architectureBinding": {
     "mapId": "optimus-auth-multi-provider-target",
-    "mapRevision": 22,
+    "mapRevision": 23,
     "sourceRevision": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95"
   },
   "rules": [

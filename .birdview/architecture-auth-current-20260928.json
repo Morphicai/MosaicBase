@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "language": "zh",
   "mapId": "optimus-auth-pilot",
-  "revision": 15,
+  "revision": 16,
   "project": {
     "id": "morphixai-cms",
     "name": "Optimus Auth · 当前实现（真实 dev 已闭环）",
-    "revision": "d373adc62249e0e0ce6693018c152dcd01efbebf"
+    "revision": "bea1fd30baa65b70ab48f8ea04998c4e54767059"
   },
   "constraintDiscovery": {
     "checkedAt": "2026-09-30T17:17:00.177249+00:00",
@@ -234,6 +234,10 @@
         {
           "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
           "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
+        },
+        {
+          "path": "docs/AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md",
+          "note": "真实 Auth0 数据库/Supabase 身份交换/Google 授权，及 issuer 与 epoch 两项缺陷复现/修复。"
         }
       ],
       "status": "supported",
@@ -269,6 +273,10 @@
         {
           "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
           "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。"
+        },
+        {
+          "path": "docs/AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md",
+          "note": "真实 Auth0 数据库/Supabase 身份交换/Google 授权，及 issuer 与 epoch 两项缺陷复现/修复。"
         }
       ],
       "status": "supported",
@@ -455,6 +463,10 @@
           "path": "docs/AUTH_ARCHITECTURE.md",
           "line": 36,
           "note": "Auth0、Supabase 与用户名密码入口说明。"
+        },
+        {
+          "path": "docs/AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md",
+          "note": "真实 Auth0 数据库/Supabase 身份交换/Google 授权，及 issuer 与 epoch 两项缺陷复现/修复。"
         }
       ],
       "status": "supported",

@@ -172,3 +172,7 @@ Provider Catalog 与 Contract 先在 monorepo 内维护。第一方/审核通过
 ## 本地交付闭环
 
 联邦基础、方法管理与 Better Auth 独立试点均已同步主规范并归档。真实 dev 的后台配置、供应商托管 OIDC、原生登录、C端展示/回跳、会话刷新/退出和暂停/撤销已通过；Linux frozen 安装和实际供应商服务启动通过。运行来源、账号与数据影响见 [真实 dev 验收](AUTH_DEV_ACCEPTANCE_2026-10-01.md)。真实外部 Google/Auth0/Supabase OAuth 单独保留。
+
+## 外部供应商后续验收
+
+Auth0 托管数据库、Supabase JWT 身份交换与 Auth0 Google 实际授权均已通过当前 dev 的配置/验证/会话闭环。真实回调发现并修复了 Auth0 邮箱证明 issuer 尾斜杠不一致；重复归档验收发现并修复了旧 entity 覆盖撤销 epoch。证据、范围和其余社交授权条件见 [外部供应商记录](AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md)。Google 的当前记录为 Auth0 开发密钥链路。

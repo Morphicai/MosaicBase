@@ -33,7 +33,7 @@ describe("source configuration with actual encrypted SQLite persistence", () => 
         credentials=new AuthCredentialService(repository(AuthCredentialEntity),{get:()=>encryptionKey} as any,logs);
         sources=new AuthProviderSourceService(repository(AuthConnectionEntity),repository(AuthProviderIntegrationEntity),credentials);
         control=new AuthControlPlaneService(repository(AuthConnectionEntity),repository(AuthRealmEntity),repository(AuthRealmConnectionEntity),repository(AuthIdentityDomainEntity),
-            repository(ServiceRegistryEntity),logs,{revokeByRealmConnection:async()=>undefined} as any,credentials,{has:()=>true} as any,sources);
+            repository(ServiceRegistryEntity),logs,{revokeByRealmConnection:async()=>undefined,revokeByConnection:async()=>undefined} as any,credentials,{has:()=>true} as any,sources);
         managed=new AuthManagedDiscoveryService(repository(AuthProviderIntegrationEntity),repository(AuthOnboardingRunEntity),repository(AuthOnboardingPlanEntity),credentials,
             new ProviderOnboardingRegistry(),control,logs,sources);
         const domain=await control.createIdentityDomain({domainKey:"members",name:"Members"});
@@ -99,6 +99,24 @@ describe("source configuration with actual encrypted SQLite persistence", () => 
         const directory=await managed.methodDirectory(created.sourceKey);
         expect(directory.methods[0]).toMatchObject({supported:false,unsupportedReason:"runtime_driver_unavailable"});
         await expect(managed.importMethod(created.sourceKey,"hosted-login",{})).rejects.toThrow("deployed adapter");
+    });
+
+    it("preserves the revocation epoch through archive/restore and rejects old Runtime trial evidence",async()=>{
+        const created=await managed.createSource({providerKind:"oidc",displayName:"归档验收",values:{issuer:"https://idp.example",clientId:"app",redirectUri:"http://localhost:8084/api/auth/callback"}});
+        const imported=await managed.importMethod(created.sourceKey,"hosted-login",{});
+        const repository=database.getRepository(AuthConnectionEntity);
+        const path=await repository.findOneOrFail({where:{connectionKey:imported.connectionKey}});
+        const source=await sources.resolve(path,{trialOnly:true});await sources.recordSuccessfulAuth(path,source.configFingerprint);
+        expect(await sources.check(path)).toMatchObject({signIn:"passed"});
+        await control.archiveConnection(path.connectionKey);
+        const archived=await repository.findOneOrFail({where:{connectionKey:path.connectionKey}});
+        expect(archived.sessionVersion).toBe(path.sessionVersion+1);
+        expect(archived.archivedAt).not.toBeNull();
+        await control.restoreConnection(path.connectionKey);await control.setConnectionStatus(path.connectionKey,true,undefined,"pause");
+        const restored=await repository.findOneOrFail({where:{connectionKey:path.connectionKey}});
+        expect(restored.sessionVersion).toBe(archived.sessionVersion);
+        await expect(sources.resolve(restored)).rejects.toThrow("method_trial_required");
+        expect(await sources.check(restored)).toMatchObject({signIn:"pending"});
     });
 
     it("creates native and direct Google sources without external Integration rows, supports metadata edits and omits sensitive transaction metadata",async()=>{
