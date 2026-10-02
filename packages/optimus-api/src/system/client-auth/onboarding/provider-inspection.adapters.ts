@@ -110,10 +110,10 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
             result.connectionStatus = 'ready'; result.coverage.complete = true;
             result.methods = Object.entries(body.external).filter(([key]) => /^[a-z][a-z0-9_-]{0,63}$/.test(key)).map(([key, value]) => ({
                 ...method(key, key === 'azure' ? 'microsoft' : key === 'email' ? 'password' : key === 'anonymous_users' ? 'anonymous' : key, labels[key] || key, key === 'google' ? 'passed' : 'unknown', typeof value === 'boolean' ? value ? 'enabled' : 'disabled' : 'unknown'),
-                // `listed` is the adapter's executable default list. An upstream
-                // flag alone never makes an unsupported method appear as a
-                // platform login option.
-                listed: value === true && !!describeMethod(context, key),
+                // The inspection table is the provider capability catalog. It
+                // includes every enabled upstream method; executable support is
+                // reported separately by describeMethod()/methodDirectory().
+                listed: value === true,
                 interaction: key === 'anonymous_users' ? 'challenge' : ['email', 'phone'].includes(key) ? 'credential-request' : 'redirect',
                 capabilities: { signIn: true, signUp: key === 'google' && body.disable_signup === false, recovery: false },
             }));

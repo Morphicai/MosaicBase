@@ -160,7 +160,7 @@ test('configured methods show adapter support and exact IDs, while unconfigured 
   const saved = { integrationId: 'i1', integrationKey: 'supplier', providerKind: 'supabase', displayName: 'Product Auth', enabled: true };
   const connection = { connectionId: 'c1', connectionKey: 'google-path-id', integrationId: 'i1', enabled: true, methodKind: 'google' };
   const methods = [
-    { methodKey: 'apple', kind: 'apple', displayName: 'Apple', listed: false, supported: false, upstreamState: 'enabled', check: { signIn: 'not_imported' } },
+    { methodKey: 'apple', kind: 'apple', displayName: 'Apple', listed: true, supported: false, upstreamState: 'enabled', check: { signIn: 'not_imported' } },
     { methodKey: 'google', kind: 'google', displayName: 'Google', listed: true, supported: true, interaction: 'redirect', connectionKey: connection.connectionKey, upstreamState: 'enabled', localEnabled: true, check: { configuration: 'passed', signIn: 'passed' } },
     { methodKey: 'discord', kind: 'discord', displayName: 'Discord', listed: false, supported: false, upstreamState: 'disabled' },
     { methodKey: 'hidden', kind: 'custom', displayName: 'Plugin hidden', listed: false, supported: true, upstreamState: 'enabled' },
@@ -169,7 +169,8 @@ test('configured methods show adapter support and exact IDs, while unconfigured 
   authConsoleApi.integrationMethods.mockResolvedValue(ok({ integration: saved, methods, inspection: { actions: [{ key: 'console', kind: 'open_dashboard', label: 'Configure provider', url: 'https://supabase.com/dashboard/project/fixture/auth/providers' }] } }));
   render(<SourceManager integrations={[saved]} summary={{ ...empty, connections: [connection] }} catalog={catalog} onSaved={jest.fn()} />);
   await screen.findByText('Google');
-  expect(screen.queryByText('Apple')).not.toBeInTheDocument();
+  const apple = await screen.findByText('Apple');
+  expect(apple.closest('tr')).toHaveTextContent('适配器暂不支持');
   expect(screen.queryByText('Discord')).not.toBeInTheDocument();
   expect(screen.queryByText('Plugin hidden')).not.toBeInTheDocument();
   expect(screen.queryByText('Previous path')).not.toBeInTheDocument();
