@@ -54,3 +54,5 @@
 ## 2026-10-02 自动准备运行凭据
 
 后续用户明确要求自动化获取 Key，不把手动创建/复制作为默认路径。OAuth 项目选择和 `runtime.prepare` 已共用可选 Management Adapter 准备能力；后台缺 Key 时引导到上游设置，保存后父应用重读。代码、规范与 fixture 已完成；当前原来源真实 GET /api-keys 为 200 且只有 legacy Keys，POST 创建为 403 / secrets:write，原 Integration/草稿保留，没有保存运行凭据或发布。真实成功验收 4.4 保持未完成。
+
+后续暂停：用户确认仅完成当前代码/错误路径闭环后暂停，重新讨论认证供应商的控制边界。上次 OAuth callback 失败、旧 grant 保留，4.4 仍未完成；已新增安全的 callback 阶段提示与相关测试，不继续重复请求授权或创建上游 Key。

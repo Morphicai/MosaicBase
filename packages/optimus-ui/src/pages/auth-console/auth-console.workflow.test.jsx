@@ -167,3 +167,11 @@ test('an OAuth-managed draft guides to automatic preparation without opening the
   expect(screen.getByRole('button', { name: '试登录' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '发布到项目' })).toBeDisabled();
 });
+
+test('a rejected OAuth callback explains the project grant failure without implying it was saved', async () => {
+  window.location.hash = '#/auth-console?supabase_oauth_error=oauth_project_not_authorized';
+  render(<SourceManager integrations={[]} summary={empty} catalog={catalog} onSaved={jest.fn()} />);
+  await screen.findByText('本次授权未包含原来源的 Supabase 项目，请授权该项目后重试。');
+  expect(authConsoleApi.configureSource).not.toHaveBeenCalled();
+  window.location.hash = '';
+});

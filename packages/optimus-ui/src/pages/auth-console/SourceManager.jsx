@@ -13,6 +13,13 @@ import { methodLabel, providerLabel, reasonText, sourceList, sourceMethods, sour
 const { Title, Text, Paragraph } = Typography;
 const stateLabel = { enabled: '已开启', disabled: '已关闭', unknown: '未知', not_applicable: '直接配置' };
 const checkLabel = { passed: '已通过', pending: '待试登录', unavailable: '不可用', not_imported: '尚未接入' };
+const oauthErrorMessages = {
+  authorization_cancelled: '已取消 Supabase 授权。',
+  oauth_token_exchange_failed: 'Supabase 授权凭据交换失败，请检查 OAuth App 配置后重新授权。',
+  oauth_project_list_failed: 'Supabase 授权后无法读取项目，请确认 Projects Read 权限后重新授权。',
+  oauth_project_not_authorized: '本次授权未包含原来源的 Supabase 项目，请授权该项目后重试。',
+  oauth_state_invalid: 'Supabase 授权流程已失效，请从原来源重新发起授权。',
+};
 function useDirectory(source, summary) {
   const [directory, setDirectory] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -215,7 +222,7 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
     const params = new URLSearchParams(query);
     const flowId = params.get('supabase_oauth_flow');
     const error = params.get('supabase_oauth_error');
-    if (error) message.error(error === 'authorization_cancelled' ? '已取消 Supabase 授权。' : 'Supabase 授权失败，请重新连接。');
+    if (error) message.error(Object.prototype.hasOwnProperty.call(oauthErrorMessages, error) ? oauthErrorMessages[error] : 'Supabase 授权失败，请重新连接。');
     if (!flowId) return;
     void authConsoleApi.supabaseOAuthProjects(flowId).then(result => {
       if (!result.success) { message.error(result.msg || 'Supabase 授权已失效'); return; }

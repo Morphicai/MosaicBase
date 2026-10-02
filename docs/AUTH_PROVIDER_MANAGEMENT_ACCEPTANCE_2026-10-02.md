@@ -107,8 +107,8 @@ API 4 suite / 45 项测试、后台 7 项 workflow 测试通过，覆盖导入/�
 
 ### 可观察行为验证
 
-- API 6 suite / 54 tests 通过：已有 publishable 复用（无需 Write）、legacy-only 自动创建 publishable、条件权限和实际 403、同授权并发合并且不借用其他授权权限、成功未回显后再读取、丢失响应不盲目再创建、HTTP 固定项目/空输入/预览无写入、加密存储及响应/审计无 Key、原 Google 草稿复用且仍需试登录。
-- 后台 3 suite 共 16 tests 通过（面板 6、提示 2、workflow 8）：预览不执行保存、确认后提交空对象、不提供浏览器 Key、保存后刷新父应用、403 明确显示 Secrets Write 和重新授权。
+- API 6 suite / 55 tests 通过：已有 publishable 复用（无需 Write）、legacy-only 自动创建 publishable、条件权限和实际 403、同授权并发合并且不借用其他授权权限、成功未回显后再读取、丢失响应不盲目再创建、HTTP 固定项目/空输入/预览无写入、加密存储及响应/审计无 Key、原 Google 草稿复用且仍需试登录。
+- 后台 3 suite 共 17 tests 通过（面板 6、提示 2、workflow 9）：预览不执行保存、确认后提交空对象、不提供浏览器 Key、保存后刷新父应用、403 明确显示 Secrets Write 和重新授权。
 - Contract 构建、API build 配置 TypeScript 检查、后台 production build、两个相关 OpenSpec strict 校验通过。
 - 本轮浏览器 Harness 读取两次超时，随后确认 dev 服务已退出；已通过 `pnpm dev:auth` 在 Terminal 恢复服务。服务恢复后已通过当前后台页检查自动准备入口，登录方式中的缺 Key 动作已指向自动准备；已为原来源发起重新授权。真实创建成功仍待新的上游授权。
 
@@ -117,3 +117,9 @@ API 4 suite / 45 项测试、后台 7 项 workflow 测试通过，覆盖导入/�
 参考：[Supabase 创建 API Key 与 secrets:write](https://supabase.com/docs/reference/api/v1-create-project-api-key)、[Supabase OAuth Scopes 与重新授权](https://supabase.com/docs/guides/integrations/build-a-supabase-oauth-integration/oauth-scopes)。
 
 用户更新 OAuth App 权限后，使用原已存 grant 复测仍被创建 API 拒绝（`secrets:write`，operationId `03029107-b138-4a9a-b5ec-8a8d9831f0f4`），因此通过原来源“重新授权 Supabase”发起新的浏览器授权；仅更改 App Scope 不能代表原 grant 已获得该 Scope。
+
+## 2026-10-02：本轮停止点
+
+用户反馈已更新权限并完成授权后，实际复测仍返回 `secrets:write`；核对发现上次 callback 返回 `supabase_oauth_error=oauth_failed`，新管理 grant 未保存，当前仍为此前版本 2。因此没有把“浏览器已操作”当作授权写入成功。已补充回调失败阶段的白名单原因：凭据交换、项目列表、原项目未授权、流程失效；页面和日志不携带原始错误或授权材料。新增 callback HTTP 与后台错误提示测试通过，API 共 55、后台共 17 项相关测试通过；API 类型检查、后台构建通过。
+
+用户要求完成当前小闭环后暂停实施，并重新讨论既有 Supabase/Auth0 接入、Better Auth 承担自建社交认证和后续云供应商。代码与失败路径验证闭环完成；真实 Publishable Key 创建/加密保存、Google 登录仍未通过，后续授权请求已由用户跳过，不再继续请求授权或尝试上游写入。当前原来源、Google 草稿和用户数据保留，未创建上游 Key；自动准备实现检查点为 main `18f0154`。不归档整个变更，不推进其它管理功能。

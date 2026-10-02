@@ -1,5 +1,5 @@
 import { ConfigService } from "@nestjs/config";
-import { INestApplication, UnauthorizedException } from "@nestjs/common";
+import { BadRequestException, INestApplication, UnauthorizedException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import cookieParser from "cookie-parser";
@@ -59,7 +59,19 @@ describe("Management OAuth browser callback", () => {
         const list = await browser.get("/api/auth/onboarding/oauth/supabase/projects").query({ flowId }).set("Authorization", "Bearer fixture-admin").expect(200);
         expect(list.body.data.projects).toHaveLength(1);
         const replay = await browser.get("/api/auth/onboarding/oauth/supabase/callback").query({ state: start.body.data.flowId, code: "provider-code" }).expect(302);
-        expect(replay.headers.location).toContain("supabase_oauth_error=oauth_failed");
+        expect(replay.headers.location).toContain("supabase_oauth_error=oauth_state_invalid");
         expect(exchange).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns safe callback failure stages while excluding arbitrary upstream messages", async () => {
+        for (const [message, reason] of [["Supabase OAuth token exchange failed", "oauth_token_exchange_failed"],
+            ["Supabase project list request failed", "oauth_project_list_failed"], ["raw-provider-secret", "oauth_failed"]]) {
+            const browser = request.agent(app.getHttpServer());
+            const start = await browser.post("/api/auth/onboarding/oauth/supabase/start").set("Authorization", "Bearer fixture-admin").expect(200);
+            exchange.mockRejectedValueOnce(new BadRequestException(message));
+            const callback = await browser.get("/api/auth/onboarding/oauth/supabase/callback").query({ state: start.body.data.flowId, code: "provider-code" }).expect(302);
+            expect(callback.headers.location).toContain("supabase_oauth_error=" + reason);
+            expect(callback.headers.location).not.toMatch(/provider-code|raw-provider-secret|upstream-access/);
+        }
     });
 });

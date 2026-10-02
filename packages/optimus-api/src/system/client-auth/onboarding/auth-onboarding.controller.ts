@@ -1,5 +1,5 @@
 import { PermResource } from "../../../shared/decorators/perm.decorator";
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Logger, Param, Post, Query, Req, Res } from "@nestjs/common";
 import { Response } from "express";
 import { ConfigService } from "@nestjs/config";
 import { randomBytes } from "crypto";
@@ -162,6 +162,7 @@ export class AuthOnboardingController {
 @ApiTags("Auth Provider Onboarding")
 @Controller("auth/onboarding/oauth/supabase")
 export class SupabaseManagementOAuthCallbackController {
+    private readonly logger = new Logger(SupabaseManagementOAuthCallbackController.name);
     constructor(private readonly oauth: SupabaseManagementOAuthService, private readonly config: ConfigService) {}
 
     @Get("callback")
@@ -177,10 +178,24 @@ export class SupabaseManagementOAuthCallbackController {
             if (typeof req.query.error === "string") throw new Error("authorization_cancelled");
             const result = await this.oauth.complete(req.cookies?.[MANAGEMENT_COOKIE], req.query.state, req.query.code);
             target.hash = "/auth-console?supabase_oauth_flow=" + encodeURIComponent(result.flowId);
-        } catch {
-            target.hash = "/auth-console?supabase_oauth_error=" + (req.query.error ? "authorization_cancelled" : "oauth_failed");
+        } catch (error) {
+            const reason = req.query.error ? "authorization_cancelled" : oauthCallbackReason(error);
+            this.logger.warn("Supabase management callback: " + reason);
+            target.hash = "/auth-console?supabase_oauth_error=" + reason;
         }
         response.clearCookie(MANAGEMENT_COOKIE, { httpOnly: true, sameSite: "lax", secure: this.config.get("NODE_ENV") === "production", path: MANAGEMENT_COOKIE_PATH });
         response.redirect(target.toString());
     }
+}
+
+function oauthCallbackReason(error: unknown): string {
+    const reasons = {
+        "Supabase OAuth token exchange failed": "oauth_token_exchange_failed",
+        "Supabase project list request failed": "oauth_project_list_failed",
+        "Supabase source project is not authorized by the new grant": "oauth_project_not_authorized",
+        "Supabase OAuth browser binding is missing": "oauth_state_invalid",
+        "Supabase OAuth browser state is missing or expired": "oauth_state_invalid",
+        "Supabase OAuth state is missing or expired": "oauth_state_invalid",
+    };
+    return error instanceof Error && Object.prototype.hasOwnProperty.call(reasons, error.message) ? reasons[error.message] : "oauth_failed";
 }
