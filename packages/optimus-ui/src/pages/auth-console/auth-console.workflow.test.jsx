@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import SourceManager from './SourceManager';
+import SourceManager, { MethodPanel } from './SourceManager';
 import ProjectLogin from './ProjectLogin';
 import { authConsoleApi } from '../../apis/auth';
 
@@ -138,4 +138,18 @@ test('a source with associated users is retained and its deletion reason is disp
   expect(onSaved).not.toHaveBeenCalled();
   expect(screen.getAllByText('使用中的来源').length).toBeGreaterThan(0);
   confirm.mockRestore();
+});
+
+test('an imported draft missing its runtime key offers configuration and cannot be tried or published', async () => {
+  const configure = jest.fn();
+  const source = { sourceType: 'integration', sourceKey: 'supabase-missing-key', providerKind: 'supabase', name: 'Supabase', enabled: true };
+  const method = { methodKey: 'google', kind: 'google', displayName: 'Google', supported: true, upstreamState: 'enabled', connectionKey: 'google-draft', localEnabled: true,
+    check: { configuration: 'failed', signIn: 'unavailable', reasonCode: 'runtime_publishable_key_missing' }, realms: [] };
+  render(<MethodPanel source={source} summary={{ ...empty, connections: [{ connectionKey: 'google-draft' }] }} directoryState={{ directory: { integration: { syncStatus: 'discovered' }, methods: [method] }, methods: [method], reload: jest.fn(), loading: false }} onSaved={jest.fn()} onConfigure={configure} />);
+  expect(screen.getByText('配置未完成')).toBeInTheDocument();
+  expect(screen.getByText('请补充 Supabase Publishable Key。')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '试登录' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '发布到项目' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: '补充连接配置' }));
+  expect(configure).toHaveBeenCalledTimes(1);
 });

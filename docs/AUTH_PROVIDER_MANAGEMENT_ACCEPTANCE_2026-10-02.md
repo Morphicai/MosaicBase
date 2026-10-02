@@ -74,3 +74,15 @@ pnpm --silent optimus api call POST /api/auth/onboarding/integrations/<key>/mana
 ```
 
 调用者应检查 HTTP、businessCode 和 `data.status`。写操作不自动重试；包含 Secret 的输入使用环境模板或受保护界面，不写入公开样例。
+
+## 2026-10-02：Google 接入路径与运行就绪分离
+
+用户在当前来源 `supabase-qdvtbohwmenyevootyhc-6cf22925` 点击 Google「接入此方式」返回 400。实际 Driver 已部署，但来源尚无 Publishable Key，旧创建逻辑把已有 Integration 下的路径导入也要求为完整运行凭据，返回了不准确的“需要 OIDC Driver 和 Credential Store 引用”。
+
+现允许已有固定 Integration 的 Google 路径先作为待配置记录接入。独立 Google 路径仍要求其凭据；Driver/固定 issuer/callback 校验与 Runtime/发布门槛保留。缺共享运行凭据时返回 `next=configure_runtime_then_trial`，同一来源同一方法重复导入复用原路径，不建立用户、会话或 Realm 发布。
+
+当前 dev 实际接入返回 HTTP 201 / businessCode 200，生成路径 `supabase-qdvtbohwmenyevootyhc-6cf22925-google-903f66c9`。方法目录重新读取 HTTP 200，configuration=failed、signIn=unavailable、reasonCode=runtime_publishable_key_missing，published=false。
+
+实际后台重读后 Google 行显示「配置未完成」「请补充 Supabase Publishable Key。」与「补充连接配置」入口，试登录与发布按钮禁用。补齐共享凭据后沿用同一路径，仍需真实试登录才可发布；本次未创建上游 Key 或执行真实 Google 登录。
+
+API 4 suite / 45 项测试、后台 7 项 workflow 测试通过，覆盖导入/重复复用、共享凭据补齐、缺凭据不能发布、配置完整但未试登录仍不能发布，以及界面缺项引导。API build 配置类型检查与后台构建通过。

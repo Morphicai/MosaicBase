@@ -33,7 +33,7 @@ import { AuthOnboardingService } from "../auth-onboarding.service";
 import { SupabaseManagementOAuthService } from "../supabase-management-oauth.service";
 
 describe("Provider settings HTTP with encrypted SQLite", () => {
-    let db: Connection, app: INestApplication, body: any, writes: any[], key: string, sources: AuthProviderSourceService, managed: AuthManagedDiscoveryService, logs: any;
+    let db: Connection, app: INestApplication, body: any, writes: any[], key: string, sources: AuthProviderSourceService, control: AuthControlPlaneService, managed: AuthManagedDiscoveryService, logs: any;
     const originalFetch = global.fetch;
     const projectRef = "abcdefghijklmnopqrst";
     const path = () => `/api/auth/onboarding/integrations/${key}/management`;
@@ -48,7 +48,7 @@ describe("Provider settings HTTP with encrypted SQLite", () => {
         const encryptionKey = randomBytes(32).toString("base64");
         const credentials = new AuthCredentialService(db.getRepository(AuthCredentialEntity), config, logs);
         sources = new AuthProviderSourceService(db.getRepository(AuthConnectionEntity), db.getRepository(AuthProviderIntegrationEntity), credentials);
-        const control = new AuthControlPlaneService(db.getRepository(AuthConnectionEntity), db.getRepository(AuthRealmEntity), db.getRepository(AuthRealmConnectionEntity), db.getRepository(AuthIdentityDomainEntity),
+        control = new AuthControlPlaneService(db.getRepository(AuthConnectionEntity), db.getRepository(AuthRealmEntity), db.getRepository(AuthRealmConnectionEntity), db.getRepository(AuthIdentityDomainEntity),
             db.getRepository(ServiceRegistryEntity), logs, { revokeByRealmConnection: async () => undefined, revokeByConnection: async () => undefined } as any, credentials, { has: () => true } as any, sources);
         const catalog = new ProviderOnboardingRegistry();
         const adapter = new SupabaseManagementAdapter(config);
@@ -92,6 +92,31 @@ describe("Provider settings HTTP with encrypted SQLite", () => {
         expect(writes).toEqual([{ external_google_enabled: false }]);
         expect(body.smtp_pass).toBe("do-not-expose");
         expect(JSON.stringify(logs.createLog.mock.calls)).not.toMatch(/upstream-secret|management-secret|do-not-expose/);
+    });
+
+    it("imports an integrated Google draft without shared credentials and blocks publication until configured and tested", async () => {
+        await db.getRepository(AuthProviderIntegrationEntity).update({ integrationKey: key }, { credentialRef: null });
+        const imported = await admin(request(app.getHttpServer()).post(`/api/auth/onboarding/integrations/${key}/methods/google/import`)).send({}).expect(201);
+        expect(imported.body.data.next).toBe("configure_runtime_then_trial");
+        const connectionKey = imported.body.data.connectionKey;
+        const repo = db.getRepository(AuthConnectionEntity);
+        const connection = await repo.findOneOrFail({ where: { connectionKey } });
+        expect(connection.driverKey).toBe("supabase-google");
+        expect(connection.credentialRef).toBeNull();
+        expect(await sources.check(connection)).toMatchObject({ configuration: "failed", signIn: "unavailable", reasonCode: "runtime_publishable_key_missing" });
+        const domain = await control.createIdentityDomain({ domainKey: "draft-domain", name: "Draft" });
+        await control.createRealm({ realmKey: "draft-realm", name: "Draft", identityDomainId: String(domain.identityDomainId) });
+        await expect(control.bindConnection("draft-realm", { connectionId: String(connection.connectionId), enabled: true })).rejects.toThrow();
+        expect(await db.getRepository(AuthRealmConnectionEntity).count()).toBe(0);
+        const repeated = await admin(request(app.getHttpServer()).post(`/api/auth/onboarding/integrations/${key}/methods/google/import`)).send({}).expect(201);
+        expect(repeated.body.data).toMatchObject({ connectionKey, reused: true });
+        expect(await repo.count()).toBe(1);
+        // Configuring the shared source reuses the same draft; it is still not login proof.
+        await managed.configureIntegration(key, { runtimeSecret: { publishableKey: "sb_publishable_new" } });
+        expect(await sources.check(await repo.findOneOrFail(connection.connectionId))).toMatchObject({ configuration: "passed", signIn: "pending" });
+        await expect(control.bindConnection("draft-realm", { connectionId: String(connection.connectionId), enabled: true })).rejects.toThrow("method_trial_required");
+        expect(await db.getRepository(AuthRealmConnectionEntity).count()).toBe(0);
+        expect(await db.getRepository(ClientUserEntity).count()).toBe(0);
     });
     it("refuses stale revision, unknown operation and cross-project input without writes", async () => {
         const expectedRevision = await revision();

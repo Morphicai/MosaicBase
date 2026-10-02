@@ -89,7 +89,10 @@ export class AuthControlPlaneService {
         const effectivePublicConfig = { ...(integration?.publicConfig || {}), ...(dto.publicConfig || {}) };
         const effectiveCredentialRef = dto.credentialRef || integration?.credentialRef;
         if (methodKind === AuthMethodKind.GOOGLE) {
-            if (!["generic-oidc", "supabase-google"].includes(dto.driverKey) || !effectiveCredentialRef && !dto.runtimeSecret) throw new BadRequestException("Google 登录需要 OIDC Driver 和 Credential Store 引用");
+            if (!["generic-oidc", "supabase-google"].includes(dto.driverKey)) throw new BadRequestException("Google 登录需要受支持的 Driver");
+            // An integrated path may be imported before the shared runtime secret
+            // is configured. Runtime checks and publication still require it.
+            if (!integration && !effectiveCredentialRef && !dto.runtimeSecret) throw new BadRequestException("Google 登录需要 Credential Store 引用");
             if (dto.driverKey === "supabase-google") supabaseGoogleConfig(effectivePublicConfig);
             else assertGoogleMethodConfig(effectivePublicConfig);
             if (effectiveCredentialRef) await this.credentials.getMetadata(effectiveCredentialRef);

@@ -180,6 +180,8 @@ Provider 扩展协议、Runtime Driver、Management Adapter、Probe Adapter、Ma
 
 当前实施与真实供应商检查记录见 [`AUTH_PROVIDER_EXTENSION_ACCEPTANCE_2026-10-01.md`](AUTH_PROVIDER_EXTENSION_ACCEPTANCE_2026-10-01.md)。
 
+已有固定 Integration 的 Google 登录路径可先导入为待配置记录，复用来源的配置与运行凭据。缺共享运行凭据时后台显示准确缺项，不能试登录或发布；补齐凭据不重建路径，仍需真实试登录证据。独立 Google 路径的凭据要求保持原有约束。
+
 ### 供应商设置管理与 React 组件扩展
 
 已授权供应商的上游配置读写通过现有 Management Adapter 扩展；后台在所选认证来源内加载部署期登记的 Provider 自定义 React 管理组件。平台提供统一容器、授权与权限、安全上下文、保存确认和操作记录；组件负责供应商表单，普通 props/回调通知父应用重新读取服务端状态。上游开关、平台执行能力/本地开关、真实试登录与 Realm 发布保持独立。

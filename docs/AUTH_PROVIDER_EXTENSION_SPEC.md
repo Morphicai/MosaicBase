@@ -189,6 +189,11 @@ managed-discovery | token-refresh | token-revoke
 - **WHEN** API Keys 读取成功，但项目只提供 legacy anon/service_role 或没有 Publishable Key
 - **THEN** 返回 `publishable_key_missing` 并提示在项目中创建所需 Key；不得把成功读取误报为 Secrets Read 权限不足，已有运行凭据也不得因自动导入失败被移除或误报缺失
 
+#### Scenario：已接入来源缺少运行凭据时导入 Google
+
+- **WHEN** 已有固定 Integration 的 Google 方法已被部署支持，但该来源尚无共享运行凭据
+- **THEN** 允许先导入待配置路径，并返回准确缺项与下一步；不能试登录或发布，重复导入复用原路径，补齐来源凭据后仍需真实试登录
+
 #### Scenario：API Keys 读取失败
 
 - **WHEN** API Keys 返回 401、403、网络异常或未知格式

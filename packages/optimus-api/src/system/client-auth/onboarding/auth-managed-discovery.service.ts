@@ -268,7 +268,7 @@ export class AuthManagedDiscoveryService {
         const connection=await this.control.createConnection({connectionKey:input.connectionKey || sourceKey(`${key}-${method.kind}`),displayName:method.displayName,driverKey:runtime.driverKey,integrationId:String(row.integrationId),upstreamMethodKey:methodKey,
             methodKind:runtime.methodKind,publicConfig:config} as any,actorId);
         if(input.realmKey)await this.control.bindConnection(input.realmKey,{connectionId:String(connection.connectionId),enabled:false,isDefault:false} as any,actorId);
-        return{connectionKey:connection.connectionKey,reused:false,next:"trial_then_publish"};
+        return{connectionKey:connection.connectionKey,reused:false,next:method.kind==="google"&&!row.credentialRef?"configure_runtime_then_trial":"trial_then_publish"};
     }
     async rediscover(integrationKey: string, actorId?: string) {
         const row=await this.requireIntegration(integrationKey);

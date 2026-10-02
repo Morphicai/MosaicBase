@@ -27,7 +27,7 @@ function useDirectory(source, summary) {
   return { directory, methods: sourceMethods(source, summary, directory), reload, loading };
 }
 
-export function MethodPanel({ source, summary, directoryState, onSaved }) {
+export function MethodPanel({ source, summary, directoryState, onSaved, onConfigure }) {
   const { directory, methods, reload, loading } = directoryState;
   const [realm, setRealm] = useState(summary.realms[0]?.realmKey);
   const [working, setWorking] = useState(null);
@@ -47,7 +47,7 @@ export function MethodPanel({ source, summary, directoryState, onSaved }) {
     { title: '上游配置', width: 105, dataIndex: 'upstreamState', render: value => <Tag color={value === 'enabled' ? 'green' : value === 'unknown' ? 'orange' : undefined}>{stateLabel[value] || '未知'}</Tag> },
     { title: '平台支持', width: 100, dataIndex: 'supported', render: value => value ? '支持' : <Text type="secondary">尚未接入</Text> },
     { title: '平台开关', width: 100, key: 'local', render: (_, method) => method.connectionKey ? <Tag>{method.localEnabled ? '允许' : '暂停'}</Tag> : '未配置' },
-    { title: '登录验证', width: 110, key: 'check', render: (_, method) => <Tag color={method.check?.signIn === 'passed' ? 'green' : undefined}>{checkLabel[method.check?.signIn] || '待验证'}</Tag> },
+    { title: '登录验证', width: 110, key: 'check', render: (_, method) => <Tag color={method.check?.signIn === 'passed' ? 'green' : undefined}>{method.check?.configuration === 'failed' ? '配置未完成' : checkLabel[method.check?.signIn] || '待验证'}</Tag> },
     { title: '已发布项目', width: 160, key: 'projects', render: (_, method) => {
       const published = (method.realms || []).filter(binding => binding.enabled);
       return published.length ? <Space wrap>{published.map(binding => <Tag key={binding.realmConnectionId}>{summary.realms.find(item => String(item.realmId) === String(binding.realmId))?.name || '项目'}</Tag>)}</Space> : <Text type="secondary">尚未发布</Text>;
@@ -55,11 +55,12 @@ export function MethodPanel({ source, summary, directoryState, onSaved }) {
     { title: '操作', key: 'actions', width: 320, render: (_, method) => <Space wrap>
       {!method.connectionKey ? <PermButton code="platform:auth:write" what="接入登录方式" size="small" disabled={!method.supported || !source.enabled || method.upstreamState === 'disabled'}
         loading={working === method.methodKey} onClick={() => perform(method.methodKey, () => authConsoleApi.importIntegrationMethod(source.sourceKey, method.methodKey, {}))}>接入此方式</PermButton> : <>
+        {method.check?.configuration === 'failed' && onConfigure && <PermButton code="platform:auth:write" what="补充来源运行配置" size="small" onClick={onConfigure}>补充连接配置</PermButton>}
         <PermButton code="platform:auth:write" what="检查登录配置" size="small" loading={working === method.methodKey}
           onClick={() => perform(method.methodKey, () => authConsoleApi.checkConnection(method.connectionKey))}>检查</PermButton>
-        {method.kind !== 'password' && <PermButton code="platform:auth:write" what="验证登录方式" size="small" disabled={!source.enabled || !method.localEnabled || method.upstreamState === 'disabled'}
+        {method.kind !== 'password' && <PermButton code="platform:auth:write" what="验证登录方式" size="small" disabled={!source.enabled || !method.localEnabled || method.upstreamState === 'disabled' || method.check?.configuration !== 'passed'}
           loading={trial.pending === method.connectionKey} onClick={() => trial.begin(connectionFor(method), realm)}>试登录</PermButton>}
-        <PermButton code="platform:auth:write" what="发布登录方式" size="small" disabled={!source.enabled || !method.localEnabled}
+        <PermButton code="platform:auth:write" what="发布登录方式" size="small" disabled={!source.enabled || !method.localEnabled || method.check?.signIn !== 'passed'}
           onClick={() => setPublishing(connectionFor(method))}>发布到项目</PermButton>
         <PermButton code="platform:auth:write" what="暂停或启用登录方式" size="small" loading={working === method.methodKey}
           onClick={() => perform(method.methodKey, () => authConsoleApi.setConnectionStatus(method.connectionKey, !method.localEnabled, 'pause'))}>{method.localEnabled ? '暂停' : '启用'}</PermButton>
@@ -168,10 +169,10 @@ function SourceWizard({ initialSource, catalog, summary, onSaved, onClose }) {
         <SourceFields manifest={manifest} editing={!!source} hasCredential={!!source?.credentialRef} />
       </>}
     </Form>
-    {step === 2 && currentSource && <MethodPanel source={currentSource} summary={summary} directoryState={directoryState} onSaved={onSaved} />}
+    {step === 2 && currentSource && <MethodPanel source={currentSource} summary={summary} directoryState={directoryState} onSaved={onSaved} onConfigure={() => setStep(1)} />}
     {step === 3 && currentSource && <>
       <Alert showIcon type="info" message="选择已验证方式并发布到项目" description="每个项目独立设置按钮名称与顺序。多条同类登录方式可以同时发布。" style={{ margin: '24px 0' }} />
-      <MethodPanel source={currentSource} summary={summary} directoryState={directoryState} onSaved={onSaved} />
+      <MethodPanel source={currentSource} summary={summary} directoryState={directoryState} onSaved={onSaved} onConfigure={() => setStep(1)} />
     </>}
     <div className="auth-wizard-footer">
       <Space>
@@ -280,7 +281,7 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
                 confirm={{ title: `删除认证来源「${source.name}」？`, description: '没有关联用户时，将清理本地登录方式、项目绑定及独占凭据。上游项目保持原样。', okText: '删除', cancelText: '取消', onConfirm: deleteSource }}>删除来源</PermButton>}
             </Space></div>
           <Tabs key={source.sourceType + ':' + source.sourceKey} items={[
-            { key: 'methods', label: '登录方式', children: <MethodPanel source={source} summary={summary} directoryState={directoryState} onSaved={onSaved} /> },
+            { key: 'methods', label: '登录方式', children: <MethodPanel source={source} summary={summary} directoryState={directoryState} onSaved={onSaved} onConfigure={() => setWizard({ source })} /> },
             ...(source.sourceType === 'integration' ? [{ key: 'upstream', label: '上游设置', children: <ProviderSettingsPanel key={source.sourceKey} source={source} descriptor={catalog.find(item => item.providerKind === source.providerKind)?.settings}
               onSaved={async () => { await onSaved(); await directoryState.reload(); }} onDirtyChange={setSettingsDirty} requestReauthorization={source.providerKind === 'supabase' ? () => connectSupabase(source.sourceKey) : null} /> }] : []),
             { key: 'config', label: '连接配置', children: <>
