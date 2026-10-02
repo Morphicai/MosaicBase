@@ -8,8 +8,16 @@ import { UserStatus, UserType } from "../../../shared/enums/user.enum";
 import { AuthStateStoreService } from "../auth-state-store.service";
 import { AuthManagedDiscoveryService } from "./auth-managed-discovery.service";
 import { SupabaseManagementAdapter } from "./supabase-management.adapter";
+import { AuthProviderIntegrationEntity } from "./auth-provider-integration.entity";
 
 const FLOW_TTL_SECONDS = 10 * 60;
+
+interface SupabaseReconnectTarget {
+    integrationId: string;
+    integrationKey: string;
+    projectRef: string;
+    displayName: string;
+}
 
 interface SupabaseManagementFlow {
     [key: string]: unknown;
@@ -21,6 +29,7 @@ interface SupabaseManagementFlow {
     stage: "authorize";
     browserBinding: string;
     expiresAt: string;
+    reconnectTarget?: SupabaseReconnectTarget;
 }
 
 interface SupabaseProjectSelectionFlow {
@@ -32,6 +41,7 @@ interface SupabaseProjectSelectionFlow {
     createdAt: string;
     stage: "select-project";
     expiresAt: string;
+    reconnectTarget?: SupabaseReconnectTarget;
 }
 
 export interface SupabaseProjectSummary {
@@ -51,17 +61,19 @@ export class SupabaseManagementOAuthService {
         private readonly managed: AuthManagedDiscoveryService,
         private readonly adapter: SupabaseManagementAdapter,
         @InjectRepository(UserEntity) private readonly admins: Repository<UserEntity>,
+        @InjectRepository(AuthProviderIntegrationEntity) private readonly integrations: Repository<AuthProviderIntegrationEntity>,
     ) {}
 
-    async begin(actorId: string, browserNonce: string): Promise<{ flowId: string; authorizationUrl: string; expiresAt: string }> {
+    async begin(actorId: string, browserNonce: string, integrationKey?: string): Promise<{ flowId: string; authorizationUrl: string; expiresAt: string }> {
         await this.requireActor(actorId);
+        const reconnectTarget = integrationKey === undefined ? undefined : await this.reconnectTarget(integrationKey);
         const redirectUri = this.redirectUri();
         const flowId = randomUUID();
         const codeVerifier = randomBytes(32).toString("base64url");
         const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url");
         const expiresAt = new Date(Date.now() + FLOW_TTL_SECONDS * 1000).toISOString();
         const payload: SupabaseManagementFlow = { actorId, providerKind: "supabase", redirectUri, codeVerifier,
-            createdAt: new Date().toISOString(), stage: "authorize", browserBinding: browserBinding(browserNonce), expiresAt };
+            createdAt: new Date().toISOString(), stage: "authorize", browserBinding: browserBinding(browserNonce), expiresAt, reconnectTarget };
         const authorized = this.adapter.authorize({ redirectUri, state: flowId, codeChallenge, codeChallengeMethod: "S256" });
         if (!await this.state.putManagementFlow(flowId, payload, FLOW_TTL_SECONDS)) throw new BadRequestException("Unable to store Supabase OAuth state");
         return { flowId, authorizationUrl: authorized.authorizationUrl, expiresAt };
@@ -74,16 +86,19 @@ export class SupabaseManagementOAuthService {
             throw new BadRequestException("Supabase OAuth browser state is missing or expired");
         }
         await this.requireActor(pending.actorId);
+        if (pending.reconnectTarget) await this.assertReconnectTarget(pending.reconnectTarget);
         const flow = await this.state.consumeManagementFlow<SupabaseManagementFlow>(stateId);
         if (!flow || flow.stage !== "authorize" || flow.browserBinding !== pending.browserBinding) throw new BadRequestException("Supabase OAuth state is missing or expired");
         const token = await this.adapter.exchangeCallback({ code, state: stateId, redirectUri: flow.redirectUri, codeVerifier: flow.codeVerifier });
         const resources = await this.adapter.listResources!(token);
-        const projects = resources.map(resource => ({ ref: resource.key, name: resource.displayName,
+        const available = flow.reconnectTarget ? resources.filter(resource => resource.key === flow.reconnectTarget.projectRef) : resources;
+        if (flow.reconnectTarget && !available.length) throw new ConflictException("Supabase source project is not authorized by the new grant");
+        const projects = available.map(resource => ({ ref: resource.key, name: resource.displayName,
             ...(resource.scope.organizationId ? { organizationId: resource.scope.organizationId } : {}), ...resource.metadata }));
         const flowId = randomUUID();
         const expiresAt = new Date(Date.now() + FLOW_TTL_SECONDS * 1000).toISOString();
         const selection: SupabaseProjectSelectionFlow = { actorId: flow.actorId, providerKind: "supabase", credential: token, projects,
-            createdAt: new Date().toISOString(), stage: "select-project", expiresAt };
+            createdAt: new Date().toISOString(), stage: "select-project", expiresAt, reconnectTarget: flow.reconnectTarget };
         if (!await this.state.putManagementFlow(flowId, selection, FLOW_TTL_SECONDS)) throw new BadRequestException("Unable to store Supabase OAuth result");
         return { flowId, projects, expiresAt };
     }
@@ -95,17 +110,18 @@ export class SupabaseManagementOAuthService {
         if (pending.actorId !== input.actorId) throw new ConflictException("Supabase OAuth actor does not match");
         if (!pending.projects.some(item => item.ref === input.projectRef)) throw new NotFoundException("Supabase project is not included in the authorized project list");
         if (!input.displayName?.trim()) throw new BadRequestException("Supabase integration display name is required");
+        if (pending.reconnectTarget) await this.assertReconnectTarget(pending.reconnectTarget);
         const flow = await this.state.consumeManagementFlow<SupabaseProjectSelectionFlow>(input.flowId);
         if (!flow || flow.stage !== "select-project" || flow.providerKind !== "supabase") throw new BadRequestException("Supabase project selection is missing or expired");
         if (flow.actorId !== input.actorId) throw new ConflictException("Supabase OAuth actor does not match");
         const project = flow.projects.find(item => item.ref === input.projectRef);
         if (!project) throw new NotFoundException("Supabase project is not included in the authorized project list");
-        const integrationKey = `supabase-${project.ref}-${randomUUID().slice(0, 8)}`;
+        const integrationKey = flow.reconnectTarget?.integrationKey || `supabase-${project.ref}-${randomUUID().slice(0, 8)}`;
         const result = await this.managed.discover({
             providerKind: "supabase",
             integrationKey,
             displayName: input.displayName.trim(),
-            publicConfig: this.projectConfig(project.ref),
+            ...(flow.reconnectTarget ? { requireExistingIntegrationId: flow.reconnectTarget.integrationId } : { publicConfig: this.projectConfig(project.ref) }),
             provisioningPayload: {
                 projectRef: project.ref,
                 accessToken: flow.credential.accessToken,
@@ -128,12 +144,30 @@ export class SupabaseManagementOAuthService {
         return { ...result, runtimeCredential: "publishable-key-required" };
     }
 
-    async listProjects(actorId: string, flowId: string): Promise<{ flowId: string; projects: SupabaseProjectSummary[]; expiresAt: string }> {
+    async listProjects(actorId: string, flowId: string): Promise<{ flowId: string; projects: SupabaseProjectSummary[]; expiresAt: string; reconnectTarget?: SupabaseReconnectTarget }> {
         await this.requireActor(actorId);
         const flow = await this.state.getManagementFlow<SupabaseProjectSelectionFlow>(flowId);
         if (!flow || flow.stage !== "select-project" || flow.providerKind !== "supabase") throw new BadRequestException("Supabase project selection is missing or expired");
         if (flow.actorId !== actorId) throw new ConflictException("Supabase OAuth actor does not match");
-        return { flowId, projects: flow.projects, expiresAt: flow.expiresAt };
+        if (flow.reconnectTarget) await this.assertReconnectTarget(flow.reconnectTarget);
+        return { flowId, projects: flow.projects, expiresAt: flow.expiresAt, reconnectTarget: flow.reconnectTarget };
+    }
+
+    private async reconnectTarget(integrationKey: string): Promise<SupabaseReconnectTarget> {
+        if (typeof integrationKey !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(integrationKey)) throw new BadRequestException("Supabase source key is invalid");
+        const row = await this.integrations.findOne({ where: { integrationKey } });
+        if (!row) throw new NotFoundException("Supabase source no longer exists");
+        if (row.providerKind !== "supabase") throw new ConflictException("OAuth reconnect requires a Supabase source");
+        const projectRef = row.publicConfig?.projectRef;
+        if (typeof projectRef !== "string" || !/^[a-z0-9]{20}$/.test(projectRef)) throw new ConflictException("Supabase source has no fixed project identity");
+        return { integrationId: String(row.integrationId), integrationKey, projectRef, displayName: row.displayName };
+    }
+
+    private async assertReconnectTarget(target: SupabaseReconnectTarget): Promise<void> {
+        const current = await this.reconnectTarget(target.integrationKey);
+        if (current.integrationId !== target.integrationId || current.projectRef !== target.projectRef) {
+            throw new ConflictException("Supabase source changed during authorization");
+        }
     }
 
     private redirectUri(): string {

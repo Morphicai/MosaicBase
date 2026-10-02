@@ -8,6 +8,7 @@ import { authConsoleApi } from '../../apis/auth';
 jest.mock('../../apis/auth', () => ({ authConsoleApi: {
   createSource: jest.fn(), configureSource: jest.fn(), integrationMethods: jest.fn(), summary: jest.fn(), checkConnection: jest.fn(),
   importIntegrationMethod: jest.fn(), bindConnection: jest.fn(), updateBinding: jest.fn(), beginTrial: jest.fn(),
+  startSupabaseOAuth: jest.fn(), sourceChecks: jest.fn(),
 } }));
 jest.mock('../../shared/components/PermButton', () => ({ __esModule: true, default: ({ children, code, what, confirm, loading, ...props }) => <button {...props}>{children}</button> }));
 
@@ -36,7 +37,7 @@ test('source wizard derives the form from the adapter, saves once, clears secret
   authConsoleApi.configureSource.mockResolvedValue(ok({ ...saved, displayName: '更新名称' }));
   authConsoleApi.integrationMethods.mockResolvedValue(ok({ integration: saved, methods: [] }));
   render(<SourceManager integrations={[]} summary={empty} catalog={catalog} onSaved={jest.fn(async () => {})} />);
-  fireEvent.click(screen.getByRole('button', { name: '接入认证来源' }));
+  fireEvent.click(screen.getByRole('button', { name: '手动接入来源' }));
   await select('认证来源类型', 'Supabase');
   fireEvent.change(screen.getByLabelText('来源名称'), { target: { value: '产品账号' } });
   fireEvent.click(screen.getByRole('button', { name: '填写连接配置' }));
@@ -91,4 +92,20 @@ test('an unverified path displays the next action and cannot be published', asyn
   expect(within(drawer).getByRole('button', { name: '发布', exact: true })).toBeDisabled();
   expect(within(drawer).getByText('还需要完成试登录')).toBeInTheDocument();
   expect(within(drawer).queryByText('method_trial_required')).not.toBeInTheDocument();
+});
+
+test('reconnects the selected Supabase source while the new-connection action has no target', async () => {
+  const saved = { integrationId: 'i1', integrationKey: 'supabase-existing', providerKind: 'supabase', displayName: '原来源', enabled: true,
+    publicConfig: { projectRef: 'abcdefghijklmnopqrst', projectUrl: 'https://abcdefghijklmnopqrst.supabase.co' } };
+  authConsoleApi.integrationMethods.mockResolvedValue(ok({ integration: saved, methods: [] }));
+  authConsoleApi.sourceChecks.mockResolvedValue(ok({ authentications: [] }));
+  // A start failure stops navigation so this test can inspect the outgoing target.
+  authConsoleApi.startSupabaseOAuth.mockResolvedValue({ success: false, msg: 'fixture unavailable' });
+  render(<SourceManager integrations={[saved]} summary={empty} catalog={catalog} onSaved={jest.fn()} />);
+  fireEvent.click(screen.getByRole('tab', { name: '连接配置' }));
+  fireEvent.click(await screen.findByRole('button', { name: '重新授权 Supabase' }));
+  await waitFor(() => expect(authConsoleApi.startSupabaseOAuth).toHaveBeenCalledWith('supabase-existing'));
+  fireEvent.click(screen.getByRole('button', { name: '连接 Supabase' }));
+  await waitFor(() => expect(authConsoleApi.startSupabaseOAuth).toHaveBeenLastCalledWith(undefined));
+  expect(authConsoleApi.createSource).not.toHaveBeenCalled();
 });

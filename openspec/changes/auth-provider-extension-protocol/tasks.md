@@ -9,6 +9,7 @@
 
 - [ ] 2.1 Implement generic management authorization state handling with one-time state/PKCE, encrypted Credential Store references, refresh/revoke status and audit; verify replay, expiry and scope failure scenarios.
   - State/PKCE、浏览器绑定、加密保存、真实 Supabase refresh 和 replay/expiry 测试已通过；重新打开任务以补齐标准化 revoke/scope/reauthorization 状态和原 Integration 重连入口，当前失败仍主要为 generic sync failure。
+  - 2026-10-02：原 Supabase Integration 重连入口已实现，固定 Integration ID/Key 与 Project Ref，管理凭据在原引用轮换版本；当前剩余标准化授权失效/权限不足状态，任务继续保持未完成。
 - [x] 2.2 Implement the generic Probe Adapter execution path and readiness result merge; verify ready/disabled/unknown/stale states and that Probe never creates sessions or user accounts.
 - [x] 2.3 Refactor Management Discovery to consume the generic adapter and plan executor; remove Provider-specific apply branching and verify partial discovery never deletes prior facts.
 
@@ -16,6 +17,7 @@
 
 - [ ] 3.1 Implement Supabase OAuth Connect, Project selection, Auth Config discovery and optional Publishable Key retrieval; verify OAuth callback, refresh, revoked grant and minimum scopes.
   - 真实浏览器 callback、Project 选择、Auth Config discovery、加密 Token refresh 已通过；真实 Secrets Read 不足返回 403，发现不受影响并提示补充运行 Key。撤销/重新授权仍需上述生命周期接线与验收。
+  - 2026-10-02：原 OAuth App 的真实重新授权已完成，管理凭据在原引用更新至版本 3、来源数保持 3；API Keys 读取 HTTP 200 并取得 Publishable Key，原来源已存运行凭据。5 个 API suite / 29 tests、后台 workflow / 4 tests 通过，后台构建与 API watch 编译通过；标准化失效/撤销状态仍未完成。
 - [x] 3.2 Implement Supabase runtime settings Probe using Project URL + Publishable Key; verify provider flags, redaction and fallback when the endpoint is unavailable.
 - [x] 3.3 Refactor Auth0 discovery behind the Management Adapter with M2M Client Credentials and dedicated Connection-Client assignment reads; verify pagination, scope failure and tenant scope immutability.
 

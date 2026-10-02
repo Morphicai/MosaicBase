@@ -21,7 +21,7 @@ describe("Management OAuth browser callback", () => {
         exchange = jest.fn(async () => ({ accessToken: "upstream-access", refreshToken: "upstream-refresh" }));
         const adapter: any = { authorize: ({ state }: any) => ({ authorizationUrl: "https://api.supabase.com/v1/oauth/authorize?state=" + state }),
             exchangeCallback: exchange, listResources: async () => [{ key: "abcdefghijklmnopqrst", displayName: "Fixture", scope: {}, metadata: {} }] };
-        const service = new SupabaseManagementOAuthService(config, new AuthStateStoreService(new MemoryCacheService()), {} as any, adapter, { findOne: async () => ({ id: "admin-1" }) } as any);
+        const service = new SupabaseManagementOAuthService(config, new AuthStateStoreService(new MemoryCacheService()), {} as any, adapter, { findOne: async () => ({ id: "admin-1" }) } as any, { findOne: async () => null } as any);
         const module = await Test.createTestingModule({
             controllers: [AuthOnboardingController, SupabaseManagementOAuthCallbackController],
             providers: [{ provide: ConfigService, useValue: config }, { provide: SupabaseManagementOAuthService, useValue: service },

@@ -27,7 +27,9 @@ describe("Supabase Management OAuth browser binding", () => {
             getPublishableKey: jest.fn(async () => "sb_publishable_runtime"),
         } as any;
         const admins = { findOne: jest.fn(async ({ where }: any) => ["admin-1", "admin-2"].includes(where.id) ? { id: where.id } : null) } as any;
-        return { service: new SupabaseManagementOAuthService(config, state, managed, adapter, admins), state, managed, adapter, admins, config };
+        const source = { integrationId: "integration-1", integrationKey: "existing", providerKind: "supabase", displayName: "Existing source", publicConfig: { projectRef } };
+        const integrations = { findOne: jest.fn(async ({ where }: any) => where.integrationKey === "existing" ? source : null) } as any;
+        return { service: new SupabaseManagementOAuthService(config, state, managed, adapter, admins, integrations), state, managed, adapter, admins, config, integrations, source };
     }
 
     it("stores state before returning the PKCE URL and rejects cache failure", async () => {
@@ -108,5 +110,45 @@ describe("Supabase Management OAuth browser binding", () => {
         expect(result).toMatchObject({ runId: "run-1", runtimeCredential: "publishable-key-required" });
         expect(managed.discover).toHaveBeenCalledTimes(1);
         expect(managed.configureIntegration).not.toHaveBeenCalled();
+    });
+
+    it("reauthorizes the original source and only offers its fixed project", async () => {
+        const { service, managed, adapter } = setup();
+        adapter.listResources.mockResolvedValueOnce([
+            { key: "anotherprojectabcdefg", displayName: "Other", scope: {}, metadata: {} },
+            { key: projectRef, displayName: "Demo", scope: {}, metadata: {} },
+        ]);
+        const begun = await service.begin("admin-1", browserNonce, "existing");
+        const selection = await service.complete(browserNonce, begun.flowId, "new-app-code");
+        expect(selection.projects.map(project => project.ref)).toEqual([projectRef]);
+        const listing = await service.listProjects("admin-1", selection.flowId);
+        expect(listing.reconnectTarget).toMatchObject({ integrationKey: "existing", displayName: "Existing source", projectRef });
+        await expect(service.selectProject({ actorId: "admin-1", flowId: selection.flowId, projectRef: "anotherprojectabcdefg", displayName: "Existing source" })).rejects.toThrow();
+        await service.selectProject({ actorId: "admin-1", flowId: selection.flowId, projectRef, displayName: "Existing source" });
+        expect(managed.discover).toHaveBeenCalledWith(expect.objectContaining({ integrationKey: "existing", requireExistingIntegrationId: "integration-1" }));
+        expect(managed.discover.mock.calls[0][0]).not.toHaveProperty("publicConfig");
+    });
+
+    it("does not exchange or save a grant for a missing, changed or unauthorized reconnect target", async () => {
+        const { service, source, adapter, managed } = setup();
+        await expect(service.begin("admin-1", browserNonce, "missing")).rejects.toThrow();
+        const changed = await service.begin("admin-1", browserNonce, "existing");
+        source.integrationId = "replacement";
+        await expect(service.complete(browserNonce, changed.flowId, "code")).rejects.toThrow();
+        expect(adapter.exchangeCallback).not.toHaveBeenCalled();
+        source.integrationId = "integration-1";
+        const begun = await service.begin("admin-1", browserNonce, "existing");
+        adapter.listResources.mockResolvedValueOnce([{ key: "anotherprojectabcdefg", displayName: "Other", scope: {}, metadata: {} }]);
+        await expect(service.complete(browserNonce, begun.flowId, "code")).rejects.toThrow("not authorized");
+        expect(managed.discover).not.toHaveBeenCalled();
+    });
+
+    it("does not recreate a source deleted during project selection", async () => {
+        const { service, integrations, managed } = setup();
+        const begun = await service.begin("admin-1", browserNonce, "existing");
+        const selection = await service.complete(browserNonce, begun.flowId, "code");
+        integrations.findOne.mockResolvedValueOnce(null);
+        await expect(service.selectProject({ actorId: "admin-1", flowId: selection.flowId, projectRef, displayName: "Existing source" })).rejects.toThrow();
+        expect(managed.discover).not.toHaveBeenCalled();
     });
 });

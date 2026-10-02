@@ -19,7 +19,7 @@ describe("AuthManagedDiscoveryService", () => {
         const pathRepo={find:async()=>paths,count:async()=>paths.length,findOne:async()=>null};
         integrations.manager={getRepository:(type:any)=>type.name==="AuthConnectionEntity"?pathRepo:type.name==="AuthProviderIntegrationEntity"?integrations:{find:async()=>[]},transaction:async(callback:any)=>callback(integrations.manager)};
         const stored:any={old:{projectRef:"abcdefghijklmnopqrst",accessToken:"old-secret"}};
-        const credentials={recordMutation:jest.fn(async()=>undefined),storeForConnection:jest.fn(async(_manager:any,ref:string,value:any)=>{stored[ref || "new"]=value;return{action:"rotate",metadata:{credentialRef:ref || "new",version:2}};}),resolve:jest.fn(async(ref:string)=>stored[ref]),create:jest.fn(async(value:any)=>{stored.new=value;return{credentialRef:"new",version:1};})};
+        const credentials={recordMutation:jest.fn(async()=>undefined),storeForConnection:jest.fn(async(_manager:any,ref:string,value:any)=>{stored[ref || "new"]=value;return{action:"rotate",metadata:{credentialRef:ref || "new",version:2}};}),resolve:jest.fn(async(ref:string)=>stored[ref]),create:jest.fn(async(value:any)=>{stored.new=value;return{credentialRef:"new",version:1};}),rotate:jest.fn(async(ref:string,value:any)=>{stored[ref]=value;return{credentialRef:ref,version:2};})};
         const catalog=new ProviderOnboardingRegistry();
         const adapter:any={ ...catalog.get("supabase") };
         adapter.discover=jest.fn(async()=>({providerKind:"supabase",complete:true,methods:[{methodKey:"google",kind:"google",upstreamState:"enabled"}]})) as any;
@@ -59,6 +59,17 @@ describe("AuthManagedDiscoveryService", () => {
         expect(f.adapter.discover).toHaveBeenCalledWith({projectRef:"abcdefghijklmnopqrst",accessToken:"rotated"},expect.any(Object));
         await f.service.setIntegrationStatus("supplier",false,"pause");await f.service.setIntegrationStatus("supplier",true,"pause");
         expect(f.paths[0].enabled).toBe(false);
+    });
+
+    it("refuses to recreate a reconnect target deleted or replaced after OAuth began", async () => {
+        const f = managedFixture();
+        const input = { providerKind: "supabase", integrationKey: "supplier", requireExistingIntegrationId: "i1", provisioningPayload: { projectRef: "abcdefghijklmnopqrst", accessToken: "new-token" } };
+        await expect(f.service.discover(input)).rejects.toThrow("source changed");
+        await f.integrations.save({ ...f.initial, integrationId: "replacement" });
+        await expect(f.service.discover(input)).rejects.toThrow("source changed");
+        expect(f.adapter.discover).not.toHaveBeenCalled();
+        expect(f.credentials.rotate).not.toHaveBeenCalled();
+        expect(f.credentials.create).not.toHaveBeenCalled();
     });
 
     it("discovers a redacted Supabase project and persists only a credential reference", async () => {

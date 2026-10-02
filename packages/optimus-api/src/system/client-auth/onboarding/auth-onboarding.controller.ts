@@ -28,9 +28,9 @@ export class AuthOnboardingController {
     @Post("oauth/supabase/start")
     @HttpCode(200)
     @ApiOperation({ summary: "开始 Supabase Management OAuth 授权" })
-    async startSupabaseOAuth(@Req() req: any, @Res({ passthrough: true }) response: Response): Promise<ResultData> {
+    async startSupabaseOAuth(@Body() body: { integrationKey?: string }, @Req() req: any, @Res({ passthrough: true }) response: Response): Promise<ResultData> {
         const nonce = randomBytes(32).toString("base64url");
-        const result = await this.supabaseOAuth.begin(String(req.user?.id ?? ""), nonce);
+        const result = await this.supabaseOAuth.begin(String(req.user?.id ?? ""), nonce, body?.integrationKey);
         response.setHeader("Cache-Control", "no-store");
         response.cookie(MANAGEMENT_COOKIE, nonce, { httpOnly: true, sameSite: "lax", secure: this.config.get("NODE_ENV") === "production",
             path: MANAGEMENT_COOKIE_PATH, maxAge: 10 * 60_000 });

@@ -19,6 +19,9 @@ import { AuthProviderSourceService } from "../auth-provider-source.service";
 import { AuthControlPlaneService } from "../auth-control-plane.service";
 import { AuthManagedDiscoveryService } from "../onboarding/auth-managed-discovery.service";
 import { ProviderOnboardingRegistry } from "../onboarding/provider-onboarding.registry";
+import { SupabaseManagementOAuthService } from "../onboarding/supabase-management-oauth.service";
+import { AuthStateStoreService } from "../auth-state-store.service";
+import { MemoryCacheService } from "@optimus/cache-contract";
 
 describe("source configuration with actual encrypted SQLite persistence", () => {
     let database:Connection, managed:AuthManagedDiscoveryService, control:AuthControlPlaneService, sources:AuthProviderSourceService, credentials:AuthCredentialService;
@@ -84,6 +87,44 @@ describe("source configuration with actual encrypted SQLite persistence", () => 
         expect(directory.integration.syncStatus).toBe("failed");
         expect(directory.integration.publicConfig).toMatchObject({issuer:values.projectUrl+"/auth/v1",jwksUrl:values.projectUrl+"/auth/v1/.well-known/jwks.json"});
         expect(await database.getRepository(AuthRealmConnectionEntity).count()).toBe(0);
+    });
+
+    it("replaces a deleted OAuth App's management grant on the same source without changing runtime credentials, paths or bindings", async () => {
+        const projectRef = "abcdefghijklmnopqrst";
+        global.fetch = jest.fn(async (url: any) => ({ ok: true, json: async () => String(url).endsWith("/config/auth")
+            ? { external_google_enabled: true, external_email_enabled: true } : { ref: projectRef, name: "Fixture" } })) as any;
+        const created = await managed.createSource({ providerKind: "supabase", displayName: "Original",
+            values: { projectUrl: `https://${projectRef}.supabase.co`, publishableKey: "sb_publishable_original", redirectUri: "http://localhost:8084/api/auth/callback" },
+            managementCredential: { projectRef, accessToken: "deleted-app-access", refreshToken: "deleted-app-refresh" } });
+        const original = await database.getRepository(AuthProviderIntegrationEntity).findOneOrFail({ where: { integrationKey: created.sourceKey } });
+        const imported = await managed.importMethod(created.sourceKey, "google", {});
+        const path = await database.getRepository(AuthConnectionEntity).findOneOrFail({ where: { connectionKey: imported.connectionKey } });
+        await control.bindConnection("shop", { connectionId: String(path.connectionId), enabled: false });
+        await managed.setIntegrationStatus(created.sourceKey, false, "pause");
+        const bindings = await database.getRepository(AuthRealmConnectionEntity).find();
+        const originalRuntimeSecret = await credentials.resolve(original.credentialRef);
+        const oauth = new SupabaseManagementOAuthService({ get: (key: string) => key === "NODE_ENV" ? "development" : undefined } as any,
+            new AuthStateStoreService(new MemoryCacheService()), managed, {
+                authorize: () => ({ authorizationUrl: "https://api.supabase.com/v1/oauth/authorize" }),
+                exchangeCallback: async () => ({ accessToken: "new-app-access", refreshToken: "new-app-refresh" }),
+                listResources: async () => [{ key: projectRef, displayName: "Fixture", scope: {}, metadata: {} }], getPublishableKey: async () => null,
+            } as any, { findOne: async () => ({ id: "admin" }) } as any, database.getRepository(AuthProviderIntegrationEntity));
+        const nonce = randomBytes(32).toString("base64url");
+        const begun = await oauth.begin("admin", nonce, created.sourceKey);
+        const selection = await oauth.complete(nonce, begun.flowId, "new-code");
+        await oauth.selectProject({ actorId: "admin", flowId: selection.flowId, projectRef, displayName: "Original" });
+        const after = await database.getRepository(AuthProviderIntegrationEntity).findOneOrFail({ where: { integrationKey: created.sourceKey } });
+        expect(await database.getRepository(AuthProviderIntegrationEntity).count()).toBe(1);
+        expect(after).toMatchObject({ integrationId: original.integrationId, provisioningCredentialRef: original.provisioningCredentialRef,
+            credentialRef: original.credentialRef, credentialVersion: original.credentialVersion, publicConfig: original.publicConfig, enabled: false, sessionVersion: original.sessionVersion, status: "disabled" });
+        expect(await credentials.resolve(after.provisioningCredentialRef)).toMatchObject({ accessToken: "new-app-access", refreshToken: "new-app-refresh" });
+        const versions = await database.getRepository(AuthCredentialEntity).find({ where: { credentialRef: after.provisioningCredentialRef }, order: { version: "ASC" } });
+        expect(versions.map(row => ({ version: row.version, active: row.isActive }))).toEqual([{ version: 1, active: false }, { version: 2, active: true }]);
+        expect(JSON.stringify(versions)).not.toMatch(/new-app-access|deleted-app-access/);
+        expect(await database.getRepository(AuthConnectionEntity).count()).toBe(1);
+        expect(await database.getRepository(AuthRealmConnectionEntity).find()).toEqual(bindings);
+        expect(await credentials.resolve(after.credentialRef)).toEqual(originalRuntimeSecret);
+        await expect(sources.resolve(path, { trialOnly: true })).rejects.toThrow("disabled or unavailable");
     });
 
     it("derives the Better Auth issuer from its service origin and keeps confidential RP credentials write-only",async()=>{

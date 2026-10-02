@@ -183,6 +183,16 @@ managed-discovery | token-refresh | token-revoke
 - **WHEN** 配置发现成功，但读取 Publishable Key 的 Secrets Read 权限不足
 - **THEN** 保留 Integration 和发现结果，明确提示补充运行凭据；不使用 anon/service_role/Secret Key 替代，不自动发布 Realm Binding
 
+#### Scenario：原来源重新授权
+
+- **WHEN** 管理员对现有 Supabase 来源重新授权，包括更新 OAuth App 凭据后重连
+- **THEN** 平台固定原 Integration ID/Key 和 Project Ref，仅允许授权原项目；管理凭据在原引用追加加密版本，不新建 Integration，保留暂停状态、会话版本、运行配置、登录路径与项目发布设置
+
+#### Scenario：重新授权目标被删除或替换
+
+- **WHEN** 授权流程中的原来源不存在、Integration ID 被替换或项目不在新授权范围
+- **THEN** 平台拒绝保存新授权，不以相同 Key 重建来源，也不写入新凭据
+
 ### Requirement EXT-MGMT-3：Token 生命周期
 
 Management Adapter SHALL 区分短期 access token 和可刷新授权。Token 过期、Scope 不足、用户撤销授权、刷新失败 SHALL 转换为明确管理状态，并保留最近安全发现快照。
@@ -392,7 +402,7 @@ Provider Extension SHALL 在部署期通过 Registry 注册；平台 SHALL NOT �
 
 仍需实施：
 
-- Management Token 的标准化权限不足、撤销、Reauthorization 状态和原 Integration 重连入口。
+- Management Token 的标准化权限不足、撤销和 Reauthorization 状态；Supabase 原 Integration 的重连入口已实现并通过真实浏览器授权、加密凭据版本轮换与 API Keys 读取验收。
 - 把 Extension Registry/Manifest 的通用管理能力完整接入 Nest 和后台操作；当前 OAuth Connect 入口仍有供应商专用接线。
 - 扩展 `methodKind` 和 Proof Type 的可注册范围。
 

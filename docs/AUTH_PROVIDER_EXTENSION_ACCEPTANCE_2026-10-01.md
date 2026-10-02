@@ -36,12 +36,23 @@
 
 - 本次真实 OAuth 授权、项目发现和 Token 刷新已通过；没有执行真实供应商撤销授权。本次新增来源尚缺运行 Publishable Key，Google 在上游也未开启，因此不构成 Supabase Google 登录验收。
 - ProviderManagementAdapter / ProviderProbeAdapter / ProviderExtensionRegistry 契约和测试已存在；Nest 的管理注册与后台 OAuth 入口目前仍主要针对内置 Supabase/Auth0，不能据此声称任意第三方 OAuth 扩展已完成端到端验收。
-- ManagementStatus / ManagementGrant 已有契约类型；服务失败目前主要落为 syncStatus=failed 和 provider_management_unavailable。标准化的权限不足、撤销、重新授权状态与对原 Integration 的重连入口仍需落实，不能把契约类型存在等同于生命周期实现完成。
+- ManagementStatus / ManagementGrant 已有契约类型；服务失败目前主要落为 syncStatus=failed 和 provider_management_unavailable。标准化的权限不足、撤销、重新授权状态仍需落实；原 Integration 重连入口已于 2026-10-02 实现并真实验证，详见补充记录。
 - 本次没有真实 MySQL 数据库验收。没有新增数据库结构，沿用现有统一 TypeORM 结构管理。
 
 OpenSpec 的真实验收结果已记录；由于以上通用管理生命周期与扩展接线仍需收尾，本变更暂不归档。
 
 ## 复测与使用
+
+### 2026-10-02：原来源重新授权补充
+
+- 管理后台的 Supabase 来源「连接配置」新增「重新授权 Supabase」入口，向 start 传入原 Integration Key，后续项目选择被固定为原项目。
+- 服务端保存并复核原 Integration ID/Key 与 Project Ref；原来源删除、替换、供应商不匹配或原项目未授权时拒绝，不新建来源作为替代。
+- 管理凭据沿用原 credentialRef，追加加密版本并停用旧版本；重新授权不自动启用来源或改变 Realm 发布设置。
+- 5 个 API suite、29 项测试通过，覆盖真实 SQLite 的 Integration/路径/Binding 不变、运行凭据保留、原管理凭据版本轮换与密文检查；包含目标缺失、被替换和越权项目拒绝。
+- API dev watch 编译和后台 production build 通过；后台 workflow suite 的 4 项测试通过，包括新建与原来源重新授权请求目标的区分。
+- 用户确认继续使用原 OAuth App，本地凭据未更换。本轮真实浏览器重新授权与后台更新已完成：原 managed 来源保持相同 Integration Key，管理凭据沿用原引用并追加至版本 3，当前总来源数量保持 3。
+- 使用本轮已保存的管理 Token 只读复测 API Keys，HTTP 200，可取得 `type=publishable` / `sb_publishable_` Key，运行凭据已保存；此前 403 的读取缺口已解除。未打印任何 Token、Secret 或 Key 原文。
+- 方法目录复测 HTTP 200、complete=true，共 6 项；邮箱密码开启，Google/Microsoft/Apple/GitHub/Phone 关闭。本次没有修改上游认证开关、导入 Connection 或自动发布。Auth Write 的上游写入功能与真实写入验收仍未实现，不能由 Secrets Read 的成功推断写入验收完成。
 
 ```sh
 pnpm dev:auth

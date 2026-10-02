@@ -187,6 +187,7 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
   const [selected, setSelected] = useState(null);
   const [wizard, setWizard] = useState(null);
   const [supabaseFlow, setSupabaseFlow] = useState(null);
+  const [supabaseReconnectTarget, setSupabaseReconnectTarget] = useState(null);
   const [supabaseProjects, setSupabaseProjects] = useState([]);
   const [supabaseProject, setSupabaseProject] = useState(null);
   const [supabaseDisplayName, setSupabaseDisplayName] = useState('Supabase');
@@ -204,12 +205,14 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
     void authConsoleApi.supabaseOAuthProjects(flowId).then(result => {
       if (!result.success) { message.error(result.msg || 'Supabase 授权已失效'); return; }
       setSupabaseFlow(flowId); setSupabaseProjects(result.data?.projects || []);
+      setSupabaseReconnectTarget(result.data?.reconnectTarget || null);
+      if (result.data?.reconnectTarget?.displayName) setSupabaseDisplayName(result.data.reconnectTarget.displayName);
       if (result.data?.projects?.length === 1) setSupabaseProject(result.data.projects[0].ref);
     });
   }, []);
-  const connectSupabase = async () => {
+  const connectSupabase = async (integrationKey) => {
     try {
-      const result = requireSuccess(await authConsoleApi.startSupabaseOAuth());
+      const result = requireSuccess(await authConsoleApi.startSupabaseOAuth(integrationKey));
       window.location.href = result.authorizationUrl;
     } catch (error) { message.error(error.message); }
   };
@@ -240,7 +243,7 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
   return <>
     <div className="auth-section-toolbar"><div><Title level={4} style={{ margin: 0 }}>认证来源</Title><Text type="secondary">接入一次，登录方式共用连接配置。</Text></div>
       <Space>
-        <PermButton code="platform:auth:write" what="连接 Supabase" onClick={connectSupabase}>连接 Supabase</PermButton>
+        <PermButton code="platform:auth:write" what="连接 Supabase" onClick={() => connectSupabase()}>连接 Supabase</PermButton>
         <PermButton code="platform:auth:write" what="新建认证来源" type="primary" icon={<PlusOutlined />} onClick={() => setWizard({ source: null })}>手动接入来源</PermButton>
       </Space></div>
     {!sources.length ? <Empty description="接入一个供应商、Google 直连或平台内置认证，随后选择登录方式发布到项目。" /> :
@@ -261,6 +264,7 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
                 <Descriptions.Item label="登录凭据">{source.credentialRef ? '已保存，只能轮换' : source.providerKind === 'username-password' ? '无需外部凭据' : '尚未保存'}</Descriptions.Item>
                 <Descriptions.Item label="自动发现">{source.provisioningCredentialRef ? '已配置管理凭据' : '未配置或不支持'}</Descriptions.Item></Descriptions>
               <PermButton code="platform:auth:write" what="编辑来源配置" disabled={!source.providerKind} onClick={() => setWizard({ source })}>编辑连接配置</PermButton>
+              {source.sourceType === 'integration' && source.providerKind === 'supabase' && <PermButton code="platform:auth:write" what="重新授权 Supabase" onClick={() => connectSupabase(source.sourceKey)} style={{ marginLeft: 8 }}>重新授权 Supabase</PermButton>}
               <Collapse ghost style={{ marginTop: 24 }} items={[{ key: 'technical', label: '高级信息与 SDK 标识', children: <Space direction="vertical"><Text>来源标识：<Text copyable>{source.sourceKey}</Text></Text>
                 {directoryState.methods.filter(item => item.connectionKey).map(item => <Text key={item.connectionKey}>{item.displayName}：<Text copyable>{item.connectionKey}</Text></Text>)}
                 <Text type="secondary">SDK 指定登录方式标识时精确执行该路径。显示名称可以修改，标识保持稳定。</Text></Space> }]} />
@@ -269,9 +273,10 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
           ]} />
         </section>
       </div>}
-    <Modal open={!!supabaseFlow} title="选择 Supabase 项目" okText="生成发现计划" cancelText="取消" confirmLoading={supabaseBusy} onOk={selectSupabase} onCancel={() => setSupabaseFlow(null)}>
+    <Modal open={!!supabaseFlow} title={supabaseReconnectTarget ? '重新授权 Supabase 来源' : '选择 Supabase 项目'} okText={supabaseReconnectTarget ? '更新授权并检查' : '生成发现计划'} cancelText="取消" confirmLoading={supabaseBusy} onOk={selectSupabase} onCancel={() => setSupabaseFlow(null)}>
+      {supabaseReconnectTarget && <Paragraph type="secondary">更新当前来源的管理授权。项目保持固定，已有登录方式与项目发布设置保留。</Paragraph>}
       <Form layout="vertical">
-        <Form.Item label="Project"><Select value={supabaseProject} onChange={setSupabaseProject} options={supabaseProjects.map(project => ({ value: project.ref, label: `${project.name} (${project.ref})` }))} /></Form.Item>
+        <Form.Item label="Project"><Select disabled={!!supabaseReconnectTarget} value={supabaseProject} onChange={setSupabaseProject} options={supabaseProjects.map(project => ({ value: project.ref, label: `${project.name} (${project.ref})` }))} /></Form.Item>
         <Form.Item label="后台显示名称"><Input value={supabaseDisplayName} onChange={event => setSupabaseDisplayName(event.target.value)} /></Form.Item>
       </Form>
     </Modal>

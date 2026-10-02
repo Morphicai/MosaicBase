@@ -30,6 +30,14 @@
 - **WHEN** 项目和 Auth 配置读取成功，但 API Keys 读取返回权限不足
 - **THEN** 保留配置发现结果并提示补充 Publishable Key，不使用 legacy anon 或 Secret Key 替代，也不自动发布登录方式
 
+#### Scenario: 现有来源重新授权
+- **WHEN** 管理员对已有 Supabase Integration 重新发起管理授权
+- **THEN** 授权流程固定原 Integration ID/Key 和 Project Ref，仅接受该项目；管理凭据在原引用追加加密版本，不新建来源，保留本地暂停、会话撤销版本、运行配置、登录路径和 Realm 发布设置
+
+#### Scenario: 重新授权目标失效
+- **WHEN** 原 Integration 被删除或替换，或其项目不在新授权范围
+- **THEN** 拒绝写入新授权，不通过新建相同 Key 的来源继续处理
+
 #### Scenario: Auth0 M2M 发现
 - **WHEN** 管理员提供固定 Tenant 范围的 Auth0 M2M 凭据
 - **THEN** 平台使用短期 Management API Token 读取 Connections、Applications 和 Connection-Client 关系，且不把 M2M Secret 返回给浏览器

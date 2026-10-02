@@ -488,6 +488,8 @@ OAuth state、PKCE verifier 和一次性 callback 使用现有 `AuthStateStoreSe
 - Supabase 回调是浏览器跳转，不携带管理员 Bearer。固定回调只接受匹配的 state 和浏览器绑定，重新检查发起管理员仍为有效超级管理员，再原子消费 state、交换 code 和读取项目。
 - 回后台的地址只携带一次性项目选择句柄；项目列表和选择接口仍要求管理员 Bearer，并检查操作人、流程阶段和已授权项目范围。轮询不延长有效期。
 - 选择项目后固定 Project Ref、项目 origin、issuer/JWKS、业务回调与显示名称；管理 Token 在短期服务端缓存中交接，持久保存到加密 Credential Store。管理回调与终端用户登录回调是不同接口。
+- 原来源重新授权使用同一 start 接口的 `integrationKey` 参数。服务端把原 Integration ID/Key 与 Project Ref 固定在授权流程中；授权结果仅允许该项目，回调、项目列表和保存时重新检查目标存在且未被替换。发现更新必须命中原 Integration，不得因原来源被删除而新建替代来源。
+- 重新授权沿用原管理凭据引用并追加加密版本，保留原运行配置、暂停状态、会话撤销版本、登录路径和 Realm 发布设置。自动获取运行 Key 后通过独立运行凭据配置步骤保存；管理授权变更本身不发布登录方式。
 - start 与 callback 必须共享浏览器 Cookie 主机；当前本地后台代理和 API 均使用 localhost。生产部署需通过同域代理或明确配置跨域 Cookie/CORS。
 - 请求日志同时对 URL query 与结构化字段脱敏，禁止记录 code、state、PKCE、Token 和 Cookie 原文。
 - 自动获取 Publishable Key 需要额外的 `secrets:read`。不足时保留配置发现结果，提示补充 Publishable Key；不会自动发布登录方式。仅接受 API 返回的 `type=publishable` 与 `sb_publishable_` 值，不使用 legacy anon 或服务端 Secret。
