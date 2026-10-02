@@ -6,7 +6,10 @@ import { AuthProviderSourceService } from "../auth-provider-source.service";
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash, randomUUID } from "crypto";
-import { Repository, In } from "typeorm";
+import { Repository, In, Like } from "typeorm";
+import { AuthExternalIdentityEntity } from "../entities/auth-external-identity.entity";
+import { AuthSessionEntity } from "../entities/auth-session.entity";
+import { AuthCanonicalIdentityEntity } from "../entities/auth-canonical-identity.entity";
 import { AuthTransactionEntity } from "../entities/auth-transaction.entity";
 import { AuthCredentialMutation } from "../auth-credential.service";
 import { AuthCredentialService } from "../auth-credential.service";
@@ -169,6 +172,37 @@ export class AuthManagedDiscoveryService {
         row.status=enabled ? row.syncStatus==="failed" ? AuthIntegrationStatus.DEGRADED : AuthIntegrationStatus.ACTIVE : AuthIntegrationStatus.DISABLED;
         await this.integrations.save(row);await this.audit("integration_"+sessionAction,row,actorId);return safeIntegration(row);
     }
+
+    async deleteIntegration(key: string, actorId?: string) {
+        const result = await this.integrations.manager.transaction(async manager => {
+            const repo = manager.getRepository(AuthProviderIntegrationEntity);
+            const row = await repo.findOne({ where: { integrationKey: key }, ...(manager.connection.options.type === "mysql" ? { lock: { mode: "pessimistic_write" as const } } : {}) });
+            if (!row) throw new NotFoundException("认证来源不存在");
+            const connectionRepo = manager.getRepository(AuthConnectionEntity);
+            const connections = manager.connection.options.type === "mysql"
+                ? await connectionRepo.createQueryBuilder("connection").where("connection.integrationId = :integrationId", { integrationId: row.integrationId }).setLock("pessimistic_write").getMany()
+                : await connectionRepo.find({ where: { integrationId: row.integrationId } });
+            const connectionIds = connections.map(connection => connection.connectionId);
+            const externalIdentities = connectionIds.length ? await manager.getRepository(AuthExternalIdentityEntity).count({ where: { connectionId: In(connectionIds) } }) : 0;
+            const sessions = connectionIds.length ? await manager.getRepository(AuthSessionEntity).count({ where: { connectionId: In(connectionIds) } }) : 0;
+            const canonicalIdentities = await manager.getRepository(AuthCanonicalIdentityEntity).count({ where: { canonicalIssuer: Like(`optimus://provider/${encodeURIComponent(String(row.integrationId))}/%`) } });
+            if (externalIdentities || sessions || canonicalIdentities) throw new ConflictException("此来源已关联用户身份或用户会话，不能删除。请暂停来源以保留账号关系。");
+            const runRepo = manager.getRepository(AuthOnboardingRunEntity);
+            const runs = await runRepo.find({ where: { integrationKey: key }, select: ["runId"] });
+            if (runs.length) await manager.getRepository(AuthOnboardingPlanEntity).delete({ runId: In(runs.map(run => run.runId)) });
+            await runRepo.delete({ integrationKey: key });
+            if (connectionIds.length) {
+                await manager.getRepository(AuthTransactionEntity).delete({ connectionId: In(connectionIds) });
+                await manager.getRepository(AuthRealmConnectionEntity).delete({ connectionId: In(connectionIds) });
+                await connectionRepo.delete({ connectionId: In(connectionIds) });
+            }
+            await repo.delete({ integrationId: row.integrationId });
+            const deletedCredentialRefs = await this.credentials.removeUnreferenced(manager, [row.credentialRef, row.provisioningCredentialRef, ...connections.map(connection => connection.credentialRef)]);
+            return { row, deletedCredentialRefs, deletedConnections: connectionIds.length };
+        });
+        await this.audit("delete_integration", result.row, actorId);
+        return { deleted: true, integrationKey: key, deletedCredentialRefs: result.deletedCredentialRefs, deletedConnections: result.deletedConnections };
+    }
     async methodDirectory(key: string) {
         const integration=await this.requireIntegration(key);
         const paths=await this.connectionRepository().find({where:{integrationId:integration.integrationId}});
@@ -218,7 +252,9 @@ export class AuthManagedDiscoveryService {
         integration.lastDiscoveredAt = new Date(result.checkedAt);
         integration.syncStatus = result.status === "ready" ? "runtime-probed" : "partial";
         integration.failureSummary = result.reasonCode || null;
-        await this.integrations.save(integration);
+        const updated = await this.integrations.update({ integrationId: integration.integrationId }, {
+            discoverySnapshot: integration.discoverySnapshot, lastDiscoveredAt: integration.lastDiscoveredAt, syncStatus: integration.syncStatus, failureSummary: integration.failureSummary });
+        if (!updated.affected) throw new NotFoundException("认证来源已删除");
         return methods;
     }
     async importMethod(key:string,methodKey:string,input:{connectionKey?:string;realmKey?:string;isDefault?:boolean},actorId?:string){
@@ -257,8 +293,14 @@ export class AuthManagedDiscoveryService {
             }
             row.discoverySnapshot={...mergeSnapshot(row.discoverySnapshot, snapshot), ...(settingsRevisions ? { settingsMethodRevisions: settingsRevisions } : {})};row.lastDiscoveredAt=new Date();row.syncStatus=snapshot.complete ? "discovered" : "partial";row.failureSummary=null;
             row.status=row.enabled ? snapshot.complete ? AuthIntegrationStatus.ACTIVE : AuthIntegrationStatus.DEGRADED : AuthIntegrationStatus.DISABLED;
-            await this.integrations.save(row);await this.audit("rediscover",row,actorId);return this.methodDirectory(integrationKey);
-        } catch(error) {row.syncStatus="failed";row.failureSummary=error instanceof ProviderManagementError ? error.reasonCode : "provider_management_unavailable";if(row.enabled)row.status=AuthIntegrationStatus.DEGRADED;await this.integrations.save(row);await this.audit("rediscover_failed",row,actorId);return this.methodDirectory(integrationKey);}
+            const updated = await this.integrations.update({ integrationId: row.integrationId }, { discoverySnapshot: row.discoverySnapshot,
+                lastDiscoveredAt: row.lastDiscoveredAt, syncStatus: row.syncStatus, failureSummary: row.failureSummary, status: row.status });
+            if (!updated.affected) throw new NotFoundException("认证来源已删除");
+            await this.audit("rediscover",row,actorId);return this.methodDirectory(integrationKey);
+        } catch(error) {row.syncStatus="failed";row.failureSummary=error instanceof ProviderManagementError ? error.reasonCode : "provider_management_unavailable";if(row.enabled)row.status=AuthIntegrationStatus.DEGRADED;
+            const updated = await this.integrations.update({ integrationId: row.integrationId }, { syncStatus: row.syncStatus, failureSummary: row.failureSummary, status: row.status });
+            if (!updated.affected) throw new NotFoundException("认证来源已删除");
+            await this.audit("rediscover_failed",row,actorId);return this.methodDirectory(integrationKey);}
     }
     @Interval(5*60_000)
     async reconcile():Promise<void>{

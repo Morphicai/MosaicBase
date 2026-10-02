@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { ForbiddenException, INestApplication, UnauthorizedException } from "@nestjs/common";
+import { ForbiddenException, INestApplication, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
@@ -10,6 +10,8 @@ import { ClientUserEntity } from "../../../../business/client-user/entities/clie
 import { ServiceRegistryEntity } from "../../../service-ops/service-registry.entity";
 import { AuthConnectionEntity } from "../../entities/auth-connection.entity";
 import { AuthExternalIdentityEntity } from "../../entities/auth-external-identity.entity";
+import { AuthSessionEntity, AuthSessionStatus } from "../../entities/auth-session.entity";
+import { AuthCanonicalIdentityEntity } from "../../entities/auth-canonical-identity.entity";
 import { AuthRealmEntity } from "../../entities/auth-realm.entity";
 import { AuthRealmConnectionEntity } from "../../entities/auth-realm-connection.entity";
 import { AuthIdentityDomainEntity } from "../../entities/auth-identity-domain.entity";
@@ -40,7 +42,7 @@ describe("Provider settings HTTP with encrypted SQLite", () => {
     beforeEach(async () => {
         process.env.DATABASE_PROVIDER = "sqlite"; process.env.SQLITE_DATABASE_PATH = ":memory:";
         db = await createConnection({ ...createDatabaseConfig({ entities: [ClientUserEntity, AuthConnectionEntity, AuthExternalIdentityEntity, AuthRealmEntity, AuthRealmConnectionEntity,
-            AuthIdentityDomainEntity, AuthCredentialEntity, AuthProviderIntegrationEntity, AuthOnboardingRunEntity, AuthOnboardingPlanEntity, AuthTransactionEntity, ServiceRegistryEntity], synchronize: true }), name: "settings-" + Math.random() } as any);
+            AuthIdentityDomainEntity, AuthCredentialEntity, AuthProviderIntegrationEntity, AuthOnboardingRunEntity, AuthOnboardingPlanEntity, AuthTransactionEntity, AuthSessionEntity, AuthCanonicalIdentityEntity, ServiceRegistryEntity], synchronize: true }), name: "settings-" + Math.random() } as any);
         logs = { createLog: jest.fn(async () => undefined) };
         const config: any = { get: (field: string) => field === "AUTH_SECRET_ENCRYPTION_KEY" ? encryptionKey : undefined };
         const encryptionKey = randomBytes(32).toString("base64");
@@ -136,5 +138,107 @@ describe("Provider settings HTTP with encrypted SQLite", () => {
         const next = await admin(request(app.getHttpServer()).get(path() + "/settings")).expect(200);
         expect(next.body.data.values.googleEnabled).toBe(false);
         expect(writes).toHaveLength(1);
+    });
+
+    it("deletes exactly one unused source with its plans and all exclusive credential versions", async () => {
+        const deletedPath = `/api/auth/onboarding/integrations/${key}`;
+        await request(app.getHttpServer()).delete(deletedPath).expect(401);
+        await request(app.getHttpServer()).delete(deletedPath).set("Authorization", "Bearer viewer").expect(403);
+        await managed.discover({ providerKind: "supabase", integrationKey: key, provisioningPayload: { projectRef, accessToken: "rotated-management" } });
+        const before = await db.getRepository(AuthProviderIntegrationEntity).findOneOrFail({ where: { integrationKey: key } });
+        expect(await db.getRepository(AuthOnboardingRunEntity).count()).toBe(1);
+        expect(await db.getRepository(AuthCredentialEntity).count()).toBe(3);
+        const response = await admin(request(app.getHttpServer()).delete(deletedPath)).expect(200);
+        expect(response.body.data).toMatchObject({ deleted: true, integrationKey: key, deletedCredentialRefs: 2 });
+        expect(JSON.stringify(response.body)).not.toMatch(/management-secret|rotated-management|sb_publishable_fixture/);
+        expect(await db.getRepository(AuthProviderIntegrationEntity).count()).toBe(0);
+        expect(await db.getRepository(AuthOnboardingRunEntity).count()).toBe(0);
+        expect(await db.getRepository(AuthOnboardingPlanEntity).count()).toBe(0);
+        expect(await db.getRepository(AuthCredentialEntity).count()).toBe(0);
+        expect(await db.getRepository(ClientUserEntity).count()).toBe(0);
+        await admin(request(app.getHttpServer()).get(path() + "/settings")).expect(404);
+        await admin(request(app.getHttpServer()).delete(deletedPath)).expect(404);
+        expect(logs.createLog).toHaveBeenCalledWith(expect.objectContaining({ action: "delete_integration" }));
+    });
+
+    it("keeps credential versions referenced by another source", async () => {
+        const repo = db.getRepository(AuthProviderIntegrationEntity);
+        const original = await repo.findOneOrFail({ where: { integrationKey: key } });
+        const sibling = await repo.save(repo.create({ ...original, integrationId: undefined, integrationKey: "keep-shared", displayName: "Keep" }));
+        const count = await db.getRepository(AuthCredentialEntity).count();
+        const response = await admin(request(app.getHttpServer()).delete(`/api/auth/onboarding/integrations/${key}`)).expect(200);
+        expect(response.body.data.deletedCredentialRefs).toBe(0);
+        expect(await db.getRepository(AuthCredentialEntity).count()).toBe(count);
+        expect(await repo.findOne({ where: { integrationId: sibling.integrationId } })).not.toBeUndefined();
+    });
+
+    it("cleans configured and published paths, archived paths and trial records when no users consumed them", async () => {
+        const imported = await managed.importMethod(key, "google", {});
+        const connection = await db.getRepository(AuthConnectionEntity).findOneOrFail({ where: { connectionKey: String(imported.connectionKey) } });
+        const domain = await db.getRepository(AuthIdentityDomainEntity).save({ domainKey: "cleanup", name: "Cleanup" });
+        const realm = await db.getRepository(AuthRealmEntity).save({ realmKey: "cleanup", name: "Cleanup", identityDomainId: domain.identityDomainId });
+        await db.getRepository(AuthRealmConnectionEntity).save({ realmId: realm.realmId, connectionId: connection.connectionId, enabled: true });
+        await db.getRepository(AuthTransactionEntity).save({ transactionId: "trial-only", connectionId: connection.connectionId, realmId: realm.realmId, flowType: "oidc", expiresAt: new Date(Date.now() + 60_000) });
+        await db.getRepository(AuthConnectionEntity).update({ connectionId: connection.connectionId }, { archivedAt: new Date() });
+        const response = await admin(request(app.getHttpServer()).delete(`/api/auth/onboarding/integrations/${key}`)).expect(200);
+        expect(response.body.data.deletedConnections).toBe(1);
+        expect(await db.getRepository(AuthConnectionEntity).count()).toBe(0);
+        expect(await db.getRepository(AuthRealmConnectionEntity).count()).toBe(0);
+        expect(await db.getRepository(AuthTransactionEntity).count()).toBe(0);
+        expect(await db.getRepository(AuthCredentialEntity).count()).toBe(0);
+        expect(await db.getRepository(AuthRealmEntity).count()).toBe(1);
+    });
+
+    it("refuses deletion if even an archived path has an associated user identity", async () => {
+        const imported = await managed.importMethod(key, "google", {});
+        const connection = await db.getRepository(AuthConnectionEntity).findOneOrFail({ where: { connectionKey: String(imported.connectionKey) } });
+        const domain = await db.getRepository(AuthIdentityDomainEntity).save({ domainKey: "used", name: "Used" });
+        const user = await db.getRepository(ClientUserEntity).save({ username: "used-user" });
+        await db.getRepository(AuthExternalIdentityEntity).save({ identityDomainId: domain.identityDomainId, connectionId: connection.connectionId, userId: user.userId, issuer: "https://fixture.example", subject: "used", verifiedAt: new Date() });
+        await db.getRepository(AuthConnectionEntity).update({ connectionId: connection.connectionId }, { archivedAt: new Date() });
+        const response = await admin(request(app.getHttpServer()).delete(`/api/auth/onboarding/integrations/${key}`)).expect(409);
+        expect(response.body.message).toContain("用户");
+        expect(await db.getRepository(AuthProviderIntegrationEntity).count()).toBe(1);
+        expect(await db.getRepository(AuthExternalIdentityEntity).count()).toBe(1);
+        expect(await db.getRepository(ClientUserEntity).count()).toBe(1);
+    });
+
+    it("refuses deletion when a historical user session references the source", async () => {
+        const imported = await managed.importMethod(key, "google", {});
+        const connection = await db.getRepository(AuthConnectionEntity).findOneOrFail({ where: { connectionKey: String(imported.connectionKey) } });
+        const domain = await db.getRepository(AuthIdentityDomainEntity).save({ domainKey: "sessions", name: "Sessions" });
+        const realm = await db.getRepository(AuthRealmEntity).save({ realmKey: "sessions", name: "Sessions", identityDomainId: domain.identityDomainId });
+        const user = await db.getRepository(ClientUserEntity).save({ username: "session-user" });
+        await db.getRepository(AuthSessionEntity).save({ sid: "used-session", identityDomainId: domain.identityDomainId, realmId: realm.realmId, connectionId: connection.connectionId, userId: user.userId, authMethod: "google", authenticatedAt: new Date(), expiresAt: new Date(), status: AuthSessionStatus.EXPIRED });
+        await admin(request(app.getHttpServer()).delete(`/api/auth/onboarding/integrations/${key}`)).expect(409);
+        expect(await db.getRepository(AuthSessionEntity).count()).toBe(1);
+    });
+
+    it("keeps a source referenced by a provider-account user anchor even without a current path", async () => {
+        const integration = await db.getRepository(AuthProviderIntegrationEntity).findOneOrFail({ where: { integrationKey: key } });
+        const domain = await db.getRepository(AuthIdentityDomainEntity).save({ domainKey: "anchored", name: "Anchored" });
+        const user = await db.getRepository(ClientUserEntity).save({ username: "anchored-user" });
+        await db.getRepository(AuthCanonicalIdentityEntity).save({ identityDomainId: domain.identityDomainId, userId: user.userId,
+            canonicalIssuer: `optimus://provider/${integration.integrationId}/${domain.identityDomainId}`, canonicalSubject: "fixture-account", proofSource: "provider-account", verifiedAt: new Date() });
+        await admin(request(app.getHttpServer()).delete(`/api/auth/onboarding/integrations/${key}`)).expect(409);
+        expect(await db.getRepository(AuthCanonicalIdentityEntity).count()).toBe(1);
+        expect(await db.getRepository(ClientUserEntity).count()).toBe(1);
+    });
+
+    it("does not recreate a deleted source when an in-flight discovery returns", async () => {
+        const fetchBefore = global.fetch;
+        let release: () => void, began: () => void;
+        const started = new Promise<void>(done => began = done);
+        const continueRead = new Promise<void>(done => release = done);
+        global.fetch = jest.fn(async (url: any, init: any) => {
+            if (String(url).endsWith("/config/auth")) { began(); await continueRead; }
+            return fetchBefore(url, init);
+        });
+        const pending = managed.rediscover(key).catch(error => error);
+        await started;
+        await admin(request(app.getHttpServer()).delete(`/api/auth/onboarding/integrations/${key}`)).expect(200);
+        release();
+        expect(await pending).toBeInstanceOf(NotFoundException);
+        expect(await db.getRepository(AuthProviderIntegrationEntity).count()).toBe(0);
     });
 });

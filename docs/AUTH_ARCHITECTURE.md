@@ -188,6 +188,12 @@ Provider 扩展协议、Runtime Driver、Management Adapter、Probe Adapter、Ma
 
 直接管理范围按实际需求逐项接入，第一批第三方为 Google；其余认证方式提供所选来源的供应商后台入口，配置后由管理员同步目录。本地管理能力、上游开启与平台 Runtime 支持独立，不要求复制 Supabase 等供应商的完整管理后台。
 
+### 删除没有被用户消费的供应商来源
+
+管理员可在来源详情点击「删除来源」。删除判断依据是当前来源是否关联用户身份、provider-account canonical 锚点或用户会话（含历史会话），不是是否已有登录配置。没有用户关系时，已有登录方式、项目绑定、归档路径及试登录/认证事务可随来源一并清理；Realm/Domain、用户和操作日志保留。
+
+`DELETE /api/auth/onboarding/integrations/:key` 由现有超级管理员控制面保护，在同一 TypeORM 事务删除上述配置、接入 run/plan 和独占凭据所有版本；其他来源/路径共用的凭据保留。有用户关系则返回 409，使用暂停或撤销会话处理。删除只清理本地配置，不删除上游项目或 OAuth App；迟到同步/设置结果使用已有记录 UPDATE，不能重新插入已删除来源。实际验收见 [删除记录](AUTH_SOURCE_DELETION_ACCEPTANCE_2026-10-02.md)。
+
 
 ## 2026-09-30：Broker 联邦基础修订
 

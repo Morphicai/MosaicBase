@@ -8,6 +8,7 @@ function repository() {
         save: jest.fn(async (value) => { const saved = { ...value, createdAt: value.createdAt || new Date() }; const prior=records.find(row => row.integrationKey && row.integrationKey===saved.integrationKey || row.runId && row.runId===saved.runId); if(prior)Object.assign(prior,saved);else records.push(saved); return prior || saved; }),
         find: jest.fn(async ({where}:any = {}) => records.filter(record => !where || Object.entries(where).every(([key,value])=>record[key]===value))),
         count: jest.fn(async () => 0),
+        update: jest.fn(async (where, value) => { const found = records.find(record => Object.entries(where).every(([key, item]) => record[key] === item)); if (found) Object.assign(found, value); return { affected: found ? 1 : 0 }; }),
         findOne: jest.fn(async ({ where }: any) => records.find((record) => Object.entries(where).every(([key, value]) => record[key] === value)) || null),
     } as any;
 }

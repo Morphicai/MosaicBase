@@ -5,6 +5,8 @@ import { randomUUID } from "crypto";
 import { EntityManager, Repository } from "typeorm";
 import { OperationLogService } from "../../shared/services/operation-log.service";
 import { AuthCredentialEntity } from "./entities/auth-credential.entity";
+import { AuthConnectionEntity } from "./entities/auth-connection.entity";
+import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
 import { AuthSecretCipher, isSecretPayload, readAuthSecretEncryptionKey } from "./auth-secret-cipher";
 
 export interface AuthCredentialMetadata {
@@ -93,6 +95,19 @@ export class AuthCredentialService {
         const active = await this.credentials.findOne({ where: { credentialRef, isActive: true } });
         if (!active) throw new NotFoundException("Auth credential not found");
         return this.getCipher().decrypt(active);
+    }
+
+    /** Called inside source deletion's transaction, after removing its refs. */
+    async removeUnreferenced(manager: EntityManager, refs: Array<string | null>): Promise<number> {
+        let removed = 0;
+        for (const credentialRef of new Set(refs.filter((ref): ref is string => !!ref))) {
+            const integrations = await manager.getRepository(AuthProviderIntegrationEntity).count({ where: [{ credentialRef }, { provisioningCredentialRef: credentialRef }] });
+            const connections = await manager.getRepository(AuthConnectionEntity).count({ where: { credentialRef } });
+            if (integrations || connections) continue;
+            const result = await manager.getRepository(AuthCredentialEntity).delete({ credentialRef });
+            if (result.affected) removed++;
+        }
+        return removed;
     }
 
     private assertPayload(payload: unknown): Record<string, string> {

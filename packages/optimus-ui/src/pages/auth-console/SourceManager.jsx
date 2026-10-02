@@ -194,6 +194,7 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
   const [supabaseDisplayName, setSupabaseDisplayName] = useState('Supabase');
   const [supabaseBusy, setSupabaseBusy] = useState(false);
   const [settingsDirty, setSettingsDirty] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const sources = sourceList(integrations, summary.connections, catalog);
   const source = sources.find(item => item.sourceType + ':' + item.sourceKey === selected) || sources[0];
   const directoryState = useDirectory(source, summary);
@@ -246,6 +247,15 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
       await onSaved(); await directoryState.reload();
     } catch (error) { message.error(error.message); }
   };
+  const deleteSource = async () => {
+    setDeleting(true);
+    try {
+      requireSuccess(await authConsoleApi.deleteIntegration(source.sourceKey));
+      setSettingsDirty(false); setSelected(null); await onSaved();
+      message.success('认证来源已删除，上游项目保持原样。');
+    } catch (error) { message.error(error.message); }
+    finally { setDeleting(false); }
+  };
   if (wizard) return <SourceWizard initialSource={wizard.source} catalog={catalog} summary={summary} onSaved={onSaved}
     onClose={saved => { if (saved) setSelected(saved.sourceType + ':' + saved.sourceKey); setWizard(null); }} />;
   return <>
@@ -264,7 +274,10 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
         <section className="auth-source-detail">
           <div className="auth-section-toolbar"><div><Title level={4} style={{ margin: 0 }}>{source.name}</Title><Space><Text type="secondary">{source.providerName}</Text><Tag>{source.enabled ? '允许新登录' : '已暂停'}</Tag></Space></div>
             <Space wrap><PermButton code="platform:auth:write" what="暂停或启用认证来源" onClick={() => manageStatus(source.enabled ? 'pause' : 'enable')}>{source.enabled ? '暂停来源' : '启用来源'}</PermButton>
-              <PermButton code="platform:auth:write" what="撤销来源的已有会话" danger confirm={{ title: '暂停整个来源并撤销所有相关会话？', onConfirm: () => manageStatus('revoke') }}>撤销会话</PermButton></Space></div>
+              <PermButton code="platform:auth:write" what="撤销来源的已有会话" danger confirm={{ title: '暂停整个来源并撤销所有相关会话？', onConfirm: () => manageStatus('revoke') }}>撤销会话</PermButton>
+              {source.sourceType === 'integration' && <PermButton code="platform:auth:write" what="删除没有关联用户的认证来源" danger loading={deleting}
+                confirm={{ title: `删除认证来源「${source.name}」？`, description: '没有关联用户时，将清理本地登录方式、项目绑定及独占凭据。上游项目保持原样。', okText: '删除', cancelText: '取消', onConfirm: deleteSource }}>删除来源</PermButton>}
+            </Space></div>
           <Tabs key={source.sourceType + ':' + source.sourceKey} items={[
             { key: 'methods', label: '登录方式', children: <MethodPanel source={source} summary={summary} directoryState={directoryState} onSaved={onSaved} /> },
             ...(source.sourceType === 'integration' ? [{ key: 'upstream', label: '上游设置', children: <ProviderSettingsPanel key={source.sourceKey} source={source} descriptor={catalog.find(item => item.providerKind === source.providerKind)?.settings}

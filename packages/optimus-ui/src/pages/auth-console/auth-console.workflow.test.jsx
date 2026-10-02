@@ -9,9 +9,10 @@ jest.mock('../../apis/auth', () => ({ authConsoleApi: {
   createSource: jest.fn(), configureSource: jest.fn(), integrationMethods: jest.fn(), summary: jest.fn(), checkConnection: jest.fn(),
   importIntegrationMethod: jest.fn(), bindConnection: jest.fn(), updateBinding: jest.fn(), beginTrial: jest.fn(),
   startSupabaseOAuth: jest.fn(), sourceChecks: jest.fn(),
+  deleteIntegration: jest.fn(),
 } }));
 jest.mock('../../theme/useTheme', () => ({ useTheme: () => ({ theme: 'light' }) }));
-jest.mock('../../shared/components/PermButton', () => ({ __esModule: true, default: ({ children, code, what, confirm, loading, ...props }) => <button {...props}>{children}</button> }));
+jest.mock('../../shared/components/PermButton', () => ({ __esModule: true, default: ({ children, code, what, confirm, loading, danger, ...props }) => <button {...props} onClick={confirm ? () => { if (globalThis.confirm(confirm.title)) return confirm.onConfirm(); } : props.onClick}>{children}</button> }));
 
 beforeAll(() => {
   window.matchMedia = () => ({ matches: false, addListener: jest.fn(), removeListener: jest.fn(), addEventListener: jest.fn(), removeEventListener: jest.fn() });
@@ -109,4 +110,32 @@ test('reconnects the selected Supabase source while the new-connection action ha
   fireEvent.click(screen.getByRole('button', { name: '连接 Supabase' }));
   await waitFor(() => expect(authConsoleApi.startSupabaseOAuth).toHaveBeenLastCalledWith(undefined));
   expect(authConsoleApi.createSource).not.toHaveBeenCalled();
+});
+
+test('deletion requires confirmation, targets the selected provider and refreshes only after success', async () => {
+  const saved = { integrationId: 'i1', integrationKey: 'supabase-delete', providerKind: 'supabase', displayName: '测试来源', enabled: true };
+  authConsoleApi.integrationMethods.mockResolvedValue(ok({ integration: saved, methods: [] }));
+  authConsoleApi.deleteIntegration.mockResolvedValue(ok({ deleted: true }));
+  const onSaved = jest.fn();
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  render(<SourceManager integrations={[saved]} summary={empty} catalog={catalog} onSaved={onSaved} />);
+  fireEvent.click(screen.getByRole('button', { name: '删除来源' }));
+  expect(authConsoleApi.deleteIntegration).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '删除来源' }));
+  await waitFor(() => expect(authConsoleApi.deleteIntegration).toHaveBeenCalledWith('supabase-delete'));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+  confirm.mockRestore();
+});
+
+test('a source with associated users is retained and its deletion reason is displayed', async () => {
+  const saved = { integrationId: 'i1', integrationKey: 'supabase-used', providerKind: 'supabase', displayName: '使用中的来源', enabled: true };
+  authConsoleApi.integrationMethods.mockResolvedValue(ok({ integration: saved, methods: [] }));
+  authConsoleApi.deleteIntegration.mockResolvedValue({ success: false, msg: '此来源已关联用户身份或用户会话，不能删除。' });
+  const onSaved = jest.fn(); const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+  render(<SourceManager integrations={[saved]} summary={empty} catalog={catalog} onSaved={onSaved} />);
+  fireEvent.click(screen.getByRole('button', { name: '删除来源' }));
+  await screen.findByText('此来源已关联用户身份或用户会话，不能删除。');
+  expect(onSaved).not.toHaveBeenCalled();
+  expect(screen.getAllByText('使用中的来源').length).toBeGreaterThan(0);
+  confirm.mockRestore();
 });

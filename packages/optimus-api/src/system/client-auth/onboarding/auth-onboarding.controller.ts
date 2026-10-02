@@ -1,5 +1,5 @@
 import { PermResource } from "../../../shared/decorators/perm.decorator";
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Req, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req, Res } from "@nestjs/common";
 import { Response } from "express";
 import { ConfigService } from "@nestjs/config";
 import { randomBytes } from "crypto";
@@ -101,6 +101,11 @@ export class AuthOnboardingController {
     @Post("integrations/:integrationKey/status")
     async integrationStatus(@Param("integrationKey") key: string, @Body() dto: SetAuthIntegrationStatusDto, @Req() req: any): Promise<ResultData> {
         return ResultData.ok(await this.managed.setIntegrationStatus(key, dto.enabled, dto.sessionAction, String(req.user?.id ?? "")));
+    }
+    @Delete("integrations/:integrationKey")
+    @ApiOperation({ summary: "删除没有关联用户的本地供应商来源与登录配置" })
+    async deleteIntegration(@Param("integrationKey") key: string, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.managed.deleteIntegration(key, String(req.user?.id ?? "")));
     }
     @Get("integrations/:integrationKey/methods")
     async methods(@Param("integrationKey") key: string): Promise<ResultData> { return ResultData.ok(await this.managed.methodDirectory(key)); }

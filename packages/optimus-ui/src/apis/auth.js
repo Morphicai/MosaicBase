@@ -23,6 +23,7 @@ export const authConsoleApi = {
   configureSource: (type, key, data) => request({ type: 'post', url: '/auth/onboarding/sources/' + encodeURIComponent(type) + '/' + encodeURIComponent(key) + '/configuration', data, showTip: false }),
   sourceChecks: (type, key) => request({ type: 'get', url: '/auth/onboarding/sources/' + encodeURIComponent(type) + '/' + encodeURIComponent(key) + '/checks', showTip: false }),
   setIntegrationStatus: (key, data) => request({ type: 'post', url: '/auth/onboarding/integrations/' + encodeURIComponent(key) + '/status', data, showTip: false }),
+  deleteIntegration: (key) => request({ type: 'delete', url: '/auth/onboarding/integrations/' + encodeURIComponent(key), showTip: false }),
   integrationMethods: (key) => request({ type: 'get', url: '/auth/onboarding/integrations/' + encodeURIComponent(key) + '/methods', showTip: false }),
   refreshIntegration: (key) => request({ type: 'post', url: '/auth/onboarding/integrations/' + encodeURIComponent(key) + '/rediscover', showTip: false }),
   importIntegrationMethod: (key, method, data) => request({ type: 'post', url: '/auth/onboarding/integrations/' + encodeURIComponent(key) + '/methods/' + encodeURIComponent(method) + '/import', data, showTip: false }),

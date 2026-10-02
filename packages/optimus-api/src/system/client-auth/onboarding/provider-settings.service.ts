@@ -112,12 +112,14 @@ export class ProviderSettingsService {
         if (!latest) throw new NotFoundException("认证来源不存在");
         latest.discoverySnapshot = { ...latest.discoverySnapshot, settingsMethodRevisions: snapshot.methodRevisions };
         latest.failureSummary = null;
-        await this.integrations.save(latest);
+        const updated = await this.integrations.update({ integrationId: latest.integrationId }, { discoverySnapshot: latest.discoverySnapshot, failureSummary: null });
+        if (!updated.affected) throw new NotFoundException("认证来源已删除");
     }
     private async invalidate(row: AuthProviderIntegrationEntity, methods: string[], operationId: string) {
         row.discoverySnapshot = { ...row.discoverySnapshot, settingsMethodRevisions: { ...(row.discoverySnapshot?.settingsMethodRevisions as Record<string, string> || {}),
             ...Object.fromEntries(methods.map(method => [method, "pending:" + operationId])) } };
-        await this.integrations.save(row);
+        const updated = await this.integrations.update({ integrationId: row.integrationId }, { discoverySnapshot: row.discoverySnapshot });
+        if (!updated.affected) throw new NotFoundException("认证来源已删除");
         const repo = this.integrations.manager.getRepository(AuthConnectionEntity);
         for (const connection of await repo.find({ where: { integrationId: row.integrationId } })) {
             if (methods.includes(connection.upstreamMethodKey)) {

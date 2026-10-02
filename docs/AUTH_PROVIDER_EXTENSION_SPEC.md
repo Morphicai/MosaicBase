@@ -194,6 +194,20 @@ managed-discovery | token-refresh | token-revoke
 - **WHEN** 授权流程中的原来源不存在、Integration ID 被替换或项目不在新授权范围
 - **THEN** 平台拒绝保存新授权，不以相同 Key 重建来源，也不写入新凭据
 
+### Requirement EXT-MGMT-2A：未消费来源清理
+
+平台 SHALL 允许管理员删除没有用户身份、provider-account canonical 锚点或用户会话的供应商来源。仅配置登录方式、项目发布、归档或试登录记录 SHALL NOT 阻止此类来源清理；相关本地路径、绑定、认证事务、接入计划及不再被引用的凭据版本一并事务删除。上游项目/OAuth App、Realm/Domain、用户和操作审计 SHALL 保留。有用户关系的来源 SHALL 拒绝删除，且迟到同步不得重新创建已删除来源。
+
+#### Scenario：无用户的已配置来源
+
+- **WHEN** 来源已配置或发布登录方式，但没有对应用户关系
+- **THEN** 可以删除来源及本地配置，保留上游项目、用户目录和项目
+
+#### Scenario：来源已有用户
+
+- **WHEN** 来源的当前/归档路径或 provider-account 锚点关联用户身份或用户会话
+- **THEN** 返回明确原因并保留所有记录，不执行删除
+
 ### Requirement EXT-MGMT-3：Token 生命周期
 
 Management Adapter SHALL 区分短期 access token 和可刷新授权。Token 过期、Scope 不足、用户撤销授权、刷新失败 SHALL 转换为明确管理状态，并保留最近安全发现快照。
