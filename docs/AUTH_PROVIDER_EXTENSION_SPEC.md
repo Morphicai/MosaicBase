@@ -1,5 +1,7 @@
 # Optimus Auth Provider Extension Specification
 
+> 当前默认插件/公开探测行为已按 [auth-provider-probe-consumption](../openspec/changes/auth-provider-probe-consumption/specs) 实施，实际结果见 [验收记录](AUTH_PROVIDER_CONSUMPTION_ACCEPTANCE_2026-10-02.md)。本文件下方管理 OAuth/上游写入章节属于此前规范及后续增强，不是首期运行前提；通用身份、Session 和秘密边界仍有效。整个变更待外部真实认证验收后归档。
+
 > 状态：目标规范，当前已实现范围见文末与实际验收记录。Provider 自定义 React 管理面板和设置 API 已实现，已验收真实回调写入；整个变更仍有未验收任务，见 [auth-provider-management-panels](../openspec/changes/auth-provider-management-panels/proposal.md) 与 [实际验收](AUTH_PROVIDER_MANAGEMENT_ACCEPTANCE_2026-10-02.md)。
 >
 > 相关设计：[Provider Extension Protocol](AUTH_PROVIDER_EXTENSION_PROTOCOL.md)；现有 OpenSpec：[auth-provider-extension](../openspec/specs/auth-provider-extension/spec.md)、[provider-method-reconciliation](../openspec/specs/provider-method-reconciliation/spec.md)。

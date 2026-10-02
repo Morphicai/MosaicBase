@@ -9,7 +9,7 @@ jest.mock('../../apis/auth', () => ({ authConsoleApi: {
   createSource: jest.fn(), configureSource: jest.fn(), integrationMethods: jest.fn(), summary: jest.fn(), checkConnection: jest.fn(),
   importIntegrationMethod: jest.fn(), bindConnection: jest.fn(), updateBinding: jest.fn(), beginTrial: jest.fn(),
   startSupabaseOAuth: jest.fn(), sourceChecks: jest.fn(),
-  deleteIntegration: jest.fn(),
+  deleteIntegration: jest.fn(), inspection: jest.fn(), inspect: jest.fn(),
 } }));
 jest.mock('../../theme/useTheme', () => ({ useTheme: () => ({ theme: 'light' }) }));
 jest.mock('../../shared/components/PermButton', () => ({ __esModule: true, default: ({ children, code, what, confirm, loading, danger, ...props }) => <button {...props} onClick={confirm ? () => { if (globalThis.confirm(confirm.title)) return confirm.onConfirm(); } : props.onClick}>{children}</button> }));
@@ -24,7 +24,7 @@ const empty = { realms, connections: [], bindings: [], identityDomains: [] };
 const catalog = [{ providerKind: 'supabase', displayName: 'Supabase', sourceKind: 'integration',
   sourcePublicFields: [{ key: 'projectUrl', label: '项目地址', type: 'url', required: true },
     { key: 'redirectUri', label: '平台回调地址', type: 'url', required: true, readOnly: true, defaultValue: 'http://localhost:8084/api/auth/callback' }],
-  runtimeSecretFields: [{ key: 'publishableKey', label: 'Supabase Publishable Key', type: 'secret', required: true }],
+  runtimeSecretFields: [{ key: 'clientKey', label: 'Supabase 公共客户端 Key', type: 'secret', required: true }],
   provisioningCredentialFields: [],
 }];
 
@@ -39,7 +39,7 @@ test('source wizard derives the form from the adapter, saves once, clears secret
   authConsoleApi.configureSource.mockResolvedValue(ok({ ...saved, displayName: '更新名称' }));
   authConsoleApi.integrationMethods.mockResolvedValue(ok({ integration: saved, methods: [] }));
   render(<SourceManager integrations={[]} summary={empty} catalog={catalog} onSaved={jest.fn(async () => {})} />);
-  fireEvent.click(screen.getByRole('button', { name: '手动接入来源' }));
+  fireEvent.click(screen.getByRole('button', { name: '接入认证来源' }));
   await select('认证来源类型', 'Supabase');
   fireEvent.change(screen.getByLabelText('来源名称'), { target: { value: '产品账号' } });
   fireEvent.click(screen.getByRole('button', { name: '填写连接配置' }));
@@ -48,22 +48,22 @@ test('source wizard derives the form from the adapter, saves once, clears secret
   expect(screen.queryByLabelText('JWKS URL')).not.toBeInTheDocument();
   expect(screen.getByLabelText('平台回调地址')).toHaveValue('http://localhost:8084/api/auth/callback');
   fireEvent.change(screen.getByLabelText('项目地址'), { target: { value: 'https://project.supabase.co' } });
-  fireEvent.change(screen.getByLabelText('Supabase Publishable Key'), { target: { value: 'fixture-key' } });
+  fireEvent.change(screen.getByLabelText('Supabase 公共客户端 Key'), { target: { value: 'fixture-key' } });
   fireEvent.click(screen.getByRole('button', { name: '保存并选择登录方式' }));
   await screen.findByRole('button', { name: '保存，稍后发布' });
   expect(authConsoleApi.createSource).toHaveBeenCalledWith(expect.objectContaining({ displayName: '产品账号', providerKind: 'supabase', values: {
-    projectUrl: 'https://project.supabase.co', redirectUri: 'http://localhost:8084/api/auth/callback', publishableKey: 'fixture-key',
+    projectUrl: 'https://project.supabase.co', redirectUri: 'http://localhost:8084/api/auth/callback', clientKey: 'fixture-key',
   } }));
   expect(authConsoleApi.bindConnection).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '编辑连接配置' }));
-  await screen.findByLabelText('Supabase Publishable Key');
-  expect(screen.getByLabelText('Supabase Publishable Key')).toHaveValue('');
+  await screen.findByLabelText('Supabase 公共客户端 Key');
+  expect(screen.getByLabelText('Supabase 公共客户端 Key')).toHaveValue('');
   fireEvent.change(screen.getByLabelText('来源名称'), { target: { value: '更新名称' } });
   fireEvent.click(screen.getByRole('button', { name: '保存并选择登录方式' }));
   await waitFor(() => expect(authConsoleApi.configureSource).toHaveBeenCalled());
   expect(authConsoleApi.createSource).toHaveBeenCalledTimes(1);
   expect(authConsoleApi.configureSource.mock.calls[0].slice(0, 2)).toEqual(['integration', 'supabase-generated']);
-  expect(authConsoleApi.configureSource.mock.calls[0][2].values.publishableKey).toBeUndefined();
+  expect(authConsoleApi.configureSource.mock.calls[0][2].values.clientKey).toBeUndefined();
 });
 
 test('project publishing retains both Google paths, reuses the exact selected connection and supports another project without importing credentials again', async () => {
@@ -94,22 +94,6 @@ test('an unverified path displays the next action and cannot be published', asyn
   expect(within(drawer).getByRole('button', { name: '发布', exact: true })).toBeDisabled();
   expect(within(drawer).getByText('还需要完成试登录')).toBeInTheDocument();
   expect(within(drawer).queryByText('method_trial_required')).not.toBeInTheDocument();
-});
-
-test('reconnects the selected Supabase source while the new-connection action has no target', async () => {
-  const saved = { integrationId: 'i1', integrationKey: 'supabase-existing', providerKind: 'supabase', displayName: '原来源', enabled: true,
-    publicConfig: { projectRef: 'abcdefghijklmnopqrst', projectUrl: 'https://abcdefghijklmnopqrst.supabase.co' } };
-  authConsoleApi.integrationMethods.mockResolvedValue(ok({ integration: saved, methods: [] }));
-  authConsoleApi.sourceChecks.mockResolvedValue(ok({ authentications: [] }));
-  // A start failure stops navigation so this test can inspect the outgoing target.
-  authConsoleApi.startSupabaseOAuth.mockResolvedValue({ success: false, msg: 'fixture unavailable' });
-  render(<SourceManager integrations={[saved]} summary={empty} catalog={catalog} onSaved={jest.fn()} />);
-  fireEvent.click(screen.getByRole('tab', { name: '连接配置' }));
-  fireEvent.click(await screen.findByRole('button', { name: '重新授权 Supabase' }));
-  await waitFor(() => expect(authConsoleApi.startSupabaseOAuth).toHaveBeenCalledWith('supabase-existing'));
-  fireEvent.click(screen.getByRole('button', { name: '连接 Supabase' }));
-  await waitFor(() => expect(authConsoleApi.startSupabaseOAuth).toHaveBeenLastCalledWith(undefined));
-  expect(authConsoleApi.createSource).not.toHaveBeenCalled();
 });
 
 test('deletion requires confirmation, targets the selected provider and refreshes only after success', async () => {
@@ -144,34 +128,30 @@ test('an imported draft missing its runtime key offers configuration and cannot 
   const configure = jest.fn();
   const source = { sourceType: 'integration', sourceKey: 'supabase-missing-key', providerKind: 'supabase', name: 'Supabase', enabled: true };
   const method = { methodKey: 'google', kind: 'google', displayName: 'Google', supported: true, upstreamState: 'enabled', connectionKey: 'google-draft', localEnabled: true,
-    check: { configuration: 'failed', signIn: 'unavailable', reasonCode: 'runtime_publishable_key_missing' }, realms: [] };
+    check: { configuration: 'failed', signIn: 'unavailable', reasonCode: 'runtime_client_key_missing', message: '请在接入与检查中完成连接配置。' }, realms: [] };
   render(<MethodPanel source={source} summary={{ ...empty, connections: [{ connectionKey: 'google-draft' }] }} directoryState={{ directory: { integration: { syncStatus: 'discovered' }, methods: [method] }, methods: [method], reload: jest.fn(), loading: false }} onSaved={jest.fn()} onConfigure={configure} />);
   expect(screen.getByText('配置未完成')).toBeInTheDocument();
-  expect(screen.getByText('请补充 Supabase Publishable Key。')).toBeInTheDocument();
+  expect(screen.getByText('请在接入与检查中完成连接配置。')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '试登录' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '发布到项目' })).toBeDisabled();
-  fireEvent.click(screen.getByRole('button', { name: '补充连接配置' }));
+  fireEvent.click(screen.getByRole('button', { name: '完成接入' }));
   expect(configure).toHaveBeenCalledTimes(1);
 });
 
-test('an OAuth-managed draft guides to automatic preparation without opening the manual key form', () => {
-  const configure = jest.fn(), prepare = jest.fn();
-  const source = { sourceType: 'integration', sourceKey: 'supabase-oauth', providerKind: 'supabase', name: 'Supabase', enabled: true, provisioningCredentialRef: 'grant-ref' };
-  const method = { methodKey: 'google', kind: 'google', displayName: 'Google', supported: true, upstreamState: 'enabled', connectionKey: 'google-draft', localEnabled: true,
-    check: { configuration: 'failed', signIn: 'unavailable', reasonCode: 'runtime_publishable_key_missing' }, realms: [] };
-  render(<MethodPanel source={source} summary={empty} directoryState={{ directory: { integration: { syncStatus: 'discovered' } }, methods: [method], reload: jest.fn() }} onSaved={jest.fn()} onConfigure={configure} onPrepareRuntime={prepare} />);
-  fireEvent.click(screen.getByRole('button', { name: '自动准备运行凭据' }));
-  expect(prepare).toHaveBeenCalledTimes(1);
-  expect(configure).not.toHaveBeenCalled();
-  expect(screen.queryByRole('button', { name: '补充连接配置' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '试登录' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: '发布到项目' })).toBeDisabled();
+test('provider configuration uses the connection tab without management OAuth or upstream editing', async () => {
+  const saved = { integrationId: 'i1', integrationKey: 'supabase-existing', providerKind: 'supabase', displayName: 'Existing', enabled: true, publicConfig: {} };
+  authConsoleApi.integrationMethods.mockResolvedValue(ok({ integration: saved, methods: [] }));
+  authConsoleApi.inspection.mockResolvedValue(ok({ connectionStatus: 'needs_setup', observedAt: '2026-10-02T00:00:00Z', coverage: { description: 'public settings' }, issues: [], actions: [] }));
+  render(<SourceManager integrations={[saved]} summary={empty} catalog={catalog} onSaved={jest.fn()} />);
+  expect(screen.queryByRole('button', { name: '连接 Supabase' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: '上游设置' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '接入与检查' }));
+  await screen.findByText('public settings');
+  expect(screen.queryByLabelText('Google Client ID')).not.toBeInTheDocument();
 });
 
-test('a rejected OAuth callback explains the project grant failure without implying it was saved', async () => {
-  window.location.hash = '#/auth-console?supabase_oauth_error=oauth_project_not_authorized';
-  render(<SourceManager integrations={[]} summary={empty} catalog={catalog} onSaved={jest.fn()} />);
-  await screen.findByText('本次授权未包含原来源的 Supabase 项目，请授权该项目后重试。');
-  expect(authConsoleApi.configureSource).not.toHaveBeenCalled();
-  window.location.hash = '';
+test('a separately deployed project exposes its missing business return address', () => {
+  render(<ProjectLogin summary={empty} integrations={[]} onSaved={jest.fn()} />);
+  expect(screen.getByText('项目尚未设置登录返回地址')).toBeInTheDocument();
+  expect(screen.getByText(/供应商允许回调仍使用平台/)).toBeInTheDocument();
 });

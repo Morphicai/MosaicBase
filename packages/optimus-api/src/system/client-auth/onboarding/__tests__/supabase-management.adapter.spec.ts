@@ -81,7 +81,7 @@ describe("SupabaseManagementAdapter", () => {
     it("reuses an existing publishable key with read-only permission, without creating a key", async () => {
         const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
         global.fetch = jest.fn(async () => response([{ type: "publishable", api_key: "sb_publishable_existing" }])) as any;
-        await expect(adapter.prepareRuntimeCredential({ accessToken: "access", scopes: ["secrets:read"] }, context)).resolves.toEqual({ publishableKey: "sb_publishable_existing" });
+        await expect(adapter.prepareRuntimeCredential({ accessToken: "access", scopes: ["secrets:read"] }, context)).resolves.toEqual({ clientKey: "sb_publishable_existing" });
         expect(global.fetch).toHaveBeenCalledTimes(1);
         expect((global.fetch as jest.Mock).mock.calls[0][1].method || "GET").toBe("GET");
     });
@@ -97,8 +97,8 @@ describe("SupabaseManagementAdapter", () => {
             return response(keys);
         }) as any;
         const token = { accessToken: "access" };
-        await expect(adapter.prepareRuntimeCredential(token, context)).resolves.toEqual({ publishableKey: "sb_publishable_created" });
-        await expect(adapter.prepareRuntimeCredential(token, context)).resolves.toEqual({ publishableKey: "sb_publishable_created" });
+        await expect(adapter.prepareRuntimeCredential(token, context)).resolves.toEqual({ clientKey: "sb_publishable_created" });
+        await expect(adapter.prepareRuntimeCredential(token, context)).resolves.toEqual({ clientKey: "sb_publishable_created" });
         const posts = (global.fetch as jest.Mock).mock.calls.filter(([, init]) => init.method === "POST");
         expect(posts).toHaveLength(1);
         expect(posts[0][0]).toBe("https://api.supabase.com/v1/projects/abcdefghijklmnopqrst/api-keys?reveal=true");
@@ -121,7 +121,7 @@ describe("SupabaseManagementAdapter", () => {
         const token = { accessToken: "access" };
         const results = await Promise.all([adapter.prepareRuntimeCredential(token, context), adapter.prepareRuntimeCredential(token, context),
             adapter.prepareRuntimeCredential({ accessToken: "read-only", scopes: ["secrets:read"] }, context).catch(error => error)]);
-        expect(results.slice(0, 2)).toEqual([{ publishableKey: "sb_publishable_created" }, { publishableKey: "sb_publishable_created" }]);
+        expect(results.slice(0, 2)).toEqual([{ clientKey: "sb_publishable_created" }, { clientKey: "sb_publishable_created" }]);
         expect(results[2]).toMatchObject({ reasonCode: "scope_insufficient", requiredScope: "secrets:write" });
         expect((global.fetch as jest.Mock).mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(1);
     });
@@ -130,7 +130,7 @@ describe("SupabaseManagementAdapter", () => {
         const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
         global.fetch = jest.fn().mockResolvedValueOnce(response([])).mockResolvedValueOnce(response({ type: "publishable", id: "new-id" }, 201))
             .mockResolvedValueOnce(response([{ type: "publishable", api_key: "sb_publishable_created" }])) as any;
-        await expect(adapter.prepareRuntimeCredential({ accessToken: "access" }, context)).resolves.toEqual({ publishableKey: "sb_publishable_created" });
+        await expect(adapter.prepareRuntimeCredential({ accessToken: "access" }, context)).resolves.toEqual({ clientKey: "sb_publishable_created" });
         expect((global.fetch as jest.Mock).mock.calls.map(([, init]) => init.method || "GET")).toEqual(["GET", "POST", "GET"]);
     });
 
@@ -139,7 +139,7 @@ describe("SupabaseManagementAdapter", () => {
         global.fetch = jest.fn().mockResolvedValueOnce(response([])).mockRejectedValueOnce(new Error("raw-provider-secret"))
             .mockResolvedValueOnce(response([{ type: "publishable", api_key: "sb_publishable_created" }])) as any;
         await expect(adapter.prepareRuntimeCredential({ accessToken: "access" }, context)).rejects.toMatchObject({ reasonCode: "provider_management_unavailable", message: "provider_management_unavailable" });
-        await expect(adapter.prepareRuntimeCredential({ accessToken: "access" }, context)).resolves.toEqual({ publishableKey: "sb_publishable_created" });
+        await expect(adapter.prepareRuntimeCredential({ accessToken: "access" }, context)).resolves.toEqual({ clientKey: "sb_publishable_created" });
         expect((global.fetch as jest.Mock).mock.calls.map(([, init]) => init.method || "GET")).toEqual(["GET", "POST", "GET"]);
     });
 

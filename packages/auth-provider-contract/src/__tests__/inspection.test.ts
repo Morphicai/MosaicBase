@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { assertProviderInspection, ProviderInspection } from '../inspection';
+import { ProviderExtensionRegistry } from '../extension';
+
+const inspection = (): ProviderInspection => ({ providerKind: 'fixture', scope: { key: 'fixture-main' }, connectionStatus: 'ready',
+  observedAt: '2026-10-02T00:00:00Z', validUntil: '2026-10-02T00:05:00Z', configRevision: 'revision', coverage: { complete: false, description: 'protocol only' },
+  methods: [{ methodKey: 'hosted-login', kind: 'federated', displayName: 'Fixture', configuration: 'passed', upstreamState: 'unknown', interaction: 'redirect', capabilities: { signIn: true, signUp: false, recovery: false } }], issues: [], actions: [] });
+
+test('inspection permits partial observations but rejects credential material and platform authority', () => {
+  assert.doesNotThrow(() => assertProviderInspection(inspection()));
+  for (const extra of [{ accessToken: 'private' }, { published: true }, { userId: 'someone' }]) assert.throws(() => assertProviderInspection({ ...inspection(), ...extra } as any));
+  const invalid = inspection(); invalid.methods.push({ ...invalid.methods[0] });
+  assert.throws(() => assertProviderInspection(invalid));
+});
+test('dashboard actions reject embedded credentials and authorization query strings', () => {
+  for (const url of ['http://console.example', 'https://user:pass@console.example', 'https://console.example?token=private']) {
+    assert.throws(() => assertProviderInspection({ ...inspection(), actions: [{ key: 'console', kind: 'open_dashboard', label: 'Configure', url }] }));
+  }
+});
+test('an inspection-only plugin registers without management and can reuse multiple internal runtime protocols', () => {
+  const manifest = { providerKind: 'fixture', driverKey: 'oidc', contractVersion: '1.0.0', capabilities: ['manual' as const],
+    manualPublicFields: [], runtimeSecretFields: [], provisioningCredentialFields: [], runtimeMethods: { federated: { driverKey: 'oidc', methodKind: 'federated' as const, interaction: 'redirect' as const }, google: { driverKey: 'google', methodKind: 'google' as const, interaction: 'redirect' as const } } };
+  const config = { manifest, validateManual: () => ({ valid: true, errors: [] }), normalizeManual: () => ({ publicConfig: {} }), inspect: async () => inspection() };
+  const conformance = { runtime: { success: true as const, expired: true as const, replay: true as const, sensitiveOutputRejected: true as const } };
+  const registry = new ProviderExtensionRegistry(['fixture']);
+  registry.register({ manifest, config, conformance: {} });
+  assert.equal(registry.get('fixture').config, config);
+  assert.throws(() => registry.register({ manifest, config, conformance }), /twice/);
+  const runtime = { driverKey: 'undeclared', begin: async () => ({ kind: 'redirect' as const }), complete: async () => { throw new Error('unused'); } };
+  assert.throws(() => new ProviderExtensionRegistry().register({ manifest, config, conformance, runtimes: [runtime] }), /does not match/);
+  const complete = async () => ({ connectionId: 'fixture', issuer: 'https://fixture.example', subject: 'fixture', authenticatedAt: new Date(), evidence: { protocol: 'fixture' } });
+  assert.doesNotThrow(() => new ProviderExtensionRegistry().register({ manifest, config, conformance, runtimes: ['oidc', 'google'].map(driverKey => ({ driverKey, begin: async () => ({ kind: 'redirect' as const }), complete })) }));
+});

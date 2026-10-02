@@ -4,6 +4,7 @@ import type {
   OnboardingDiscoverySnapshot,
   OnboardingNormalizedConfig,
   OnboardingValidationResult,
+  OnboardingAdapter,
 } from "./onboarding";
 import type { ProviderMethod } from "./service-protocol";
 import { assertSettingsDescriptor, type ProviderSettingsSnapshot, type ProviderSettingsChange, type ProviderSettingsPreview } from "./settings";
@@ -31,11 +32,7 @@ export interface ProviderExtensionManifest extends OnboardingAdapterManifest {
   managementCapabilities?: ManagementCapability[];
 }
 
-export interface ProviderConfigAdapter {
-  readonly manifest: ProviderExtensionManifest;
-  validate(input: Record<string, unknown>): OnboardingValidationResult;
-  normalize(input: Record<string, unknown>): OnboardingNormalizedConfig;
-}
+export interface ProviderConfigAdapter extends OnboardingAdapter {}
 
 export interface ManagementAuthorizeInput {
   redirectUri: string;
@@ -149,7 +146,8 @@ export interface ProviderProbeAdapter {
 }
 
 export interface ProviderConformanceClaims {
-  runtime: {
+  /** Config/inspection-only registrations do not claim to test an absent Runtime. */
+  runtime?: {
     success: true;
     expired: true;
     replay: true;
@@ -172,6 +170,7 @@ export interface ProviderExtension {
   readonly manifest: ProviderExtensionManifest;
   readonly config?: ProviderConfigAdapter;
   readonly runtime?: AuthProviderDriver;
+  readonly runtimes?: readonly AuthProviderDriver[];
   readonly management?: ProviderManagementAdapter;
   readonly probe?: ProviderProbeAdapter;
   readonly conformance: ProviderConformanceClaims;
@@ -218,12 +217,15 @@ export function assertProviderExtension(extension: ProviderExtension): void {
   if (!/^\d+\.\d+\.\d+$/.test(manifest.contractVersion)) {
     throw new Error(`Provider Extension ${manifest.providerKind} has an invalid contractVersion`);
   }
-  if (!extension.runtime && !extension.management && !extension.probe) {
+  if (!extension.runtime && !extension.runtimes?.length && !extension.management && !extension.probe && !extension.config?.inspect) {
     throw new Error(`Provider Extension ${manifest.providerKind} has no executable capability`);
   }
   if (extension.runtime && extension.runtime.driverKey !== manifest.driverKey) {
     throw new Error(`Provider Extension ${manifest.providerKind} runtime driver does not match its manifest`);
   }
+  const declared = new Set([manifest.driverKey, ...Object.values(manifest.runtimeMethods || {}).map(method => method.driverKey)]);
+  for (const runtime of extension.runtimes || []) if (!declared.has(runtime.driverKey)) throw new Error('Provider runtime driver does not match its manifest');
+  if (extension.config && extension.config.manifest.providerKind !== manifest.providerKind) throw new Error('Provider config adapter does not match its manifest');
   if (extension.management && extension.management.providerKind !== manifest.providerKind) {
     throw new Error(`Provider Extension ${manifest.providerKind} management adapter does not match its manifest`);
   }

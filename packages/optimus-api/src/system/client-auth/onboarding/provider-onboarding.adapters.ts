@@ -1,5 +1,4 @@
-import { discoverAuth0, discoverSupabase } from "./provider-management.adapters";
-import { SUPABASE_SETTINGS } from "./supabase-settings";
+import { assertSupabasePublicKey } from '../providers/supabase-public-key';
 import {
     OnboardingAdapter,
     OnboardingNormalizedConfig,
@@ -43,7 +42,7 @@ const auth0PublicFields = [
     { key: "issuer", label: "Auth0 Issuer", type: "url" as const, required: true, public: true, placeholder: "https://tenant.us.auth0.com/", help: "填写完整 Tenant URL，必须包含 https://；不要只填域名。" },
     { key: "clientId", label: "登录 Application Client ID", type: "string" as const, required: true, public: true, placeholder: "来自 Regular Web Application", help: "Auth0 Dashboard → Applications → Regular Web Application。不要使用 Management API / Machine-to-Machine Application 的 Client ID。" },
     { key: "redirectUri", label: "Callback URL", type: "url" as const, required: true, public: true, placeholder: "http://localhost:8084/api/auth/callback", help: "本地固定填写此地址，并在 Auth0 的 Allowed Callback URLs 中添加完全相同的值。" },
-    { key: "connection", label: "Auth0 数据库连接名（可选）", type: "string" as const, public: true, placeholder: "morphix-e2e-db", help: "仅在需要限定某个 Auth0 Database Connection 时填写；留空则由 Auth0 Application 的登录策略决定。" },
+    { key: "connection", label: "指定 Connection（可选）", type: "string" as const, public: true, placeholder: "morphix-e2e-db", help: "留空使用托管登录；填写 google-oauth2 可验证已配置的 Google 路径。其它名称仅作为托管入口限定。" },
     { key: "accessTokenAudience", label: "Access Token Audience（可选）", type: "url" as const, public: true, placeholder: "https://api.example.com", help: "只有浏览器需要向受保护 API 获取严格 audience 的 access token 时才填写。" },
 ];
 
@@ -63,25 +62,23 @@ const localPasswordPublicFields = [
 ];
 
 export const auth0OnboardingAdapter: OnboardingAdapter = {
-    discover: discoverAuth0,
     manifest: {
+        admin: { panelKey: "auth0-connect" },
+        runtimePublicFields: ["issuer", "clientId", "redirectUri", "scope", "connection", "discoveryUrl", "jwksUrl", "accessTokenAudience", "maxAge"],
+        identityFields: ["issuer", "clientId"],
         providerKind: "auth0",
-        displayName: "Auth0", sourceKind: "integration", sourcePublicFields: auth0PublicFields.filter(field => !["connection", "accessTokenAudience"].includes(field.key)),
+        displayName: "Auth0", sourceKind: "integration", sourcePublicFields: auth0PublicFields.filter(field => field.key !== "accessTokenAudience"),
         managementIdentityFields: ["domain"],
         runtimeMethods: { google: { driverKey: "generic-oidc", methodKind: "google", interaction: "redirect" },
             password: { driverKey: "generic-oidc", methodKind: "federated", interaction: "redirect" },
             federated: { driverKey: "generic-oidc", methodKind: "federated", interaction: "redirect" } },
         driverKey: "generic-oidc",
         contractVersion: "1.0.0",
-        capabilities: ["manual", "managed", "discover", "verify"],
+        capabilities: ["manual", "verify"],
         minimumProvisioningScopes: ["read:clients", "read:connections"],
         manualPublicFields: auth0PublicFields,
         runtimeSecretFields: [{ key: "clientSecret", label: "登录 Application Client Secret", type: "secret", required: true, help: "与上方 Regular Web Application 的 Client ID 配对。不要填写 Management API / M2M Secret。" }],
-        provisioningCredentialFields: [
-            { key: "domain", label: "Auth0 Tenant Domain", type: "string", required: true, placeholder: "tenant.us.auth0.com", help: "只在“管理凭据自动发现”中使用；填写域名本身，不含 https://。" },
-            { key: "clientId", label: "Management API / M2M Client ID", type: "string", required: true, help: "仅用于读取 Tenant 配置；不能用于浏览器用户登录。" },
-            { key: "clientSecret", label: "Management API / M2M Client Secret", type: "secret", required: true, help: "仅用于自动发现，保存后不可查看；不会作为运行时登录 Secret 使用。" },
-        ],
+        provisioningCredentialFields: [],
     },
     validateManual(input): OnboardingValidationResult {
         const publicResult = validateFields(auth0PublicFields, input);
@@ -99,33 +96,32 @@ export const auth0OnboardingAdapter: OnboardingAdapter = {
 
 export const supabaseOnboardingAdapter: OnboardingAdapter = {
     normalizeSource(input) {
+        if (input.clientKey) assertSupabasePublicKey(input.clientKey);
         const project = new URL(String(input.projectUrl));
         if (project.pathname !== "/" || project.search || project.hash || project.username || project.password) throw new Error("项目地址只填写 origin，例如 https://project.supabase.co");
         const projectUrl = project.origin;
         return { publicConfig: { projectUrl, issuer: projectUrl + "/auth/v1", jwksUrl: projectUrl + "/auth/v1/.well-known/jwks.json", audience: "authenticated", redirectUri: input.redirectUri,
             ...(project.hostname.endsWith(".supabase.co") ? { projectRef: project.hostname.split(".")[0] } : {}) },
-            ...(input.publishableKey ? { runtimeSecret: { publishableKey: String(input.publishableKey) } } : {}) };
+            ...(input.clientKey ? { runtimeSecret: { clientKey: String(input.clientKey) } } : {}) };
     },
-    discover: discoverSupabase,
     manifest: {
-        settings: SUPABASE_SETTINGS,
+        admin: { panelKey: "supabase-connect" },
+        runtimePublicFields: ["projectUrl", "projectRef", "issuer", "jwksUrl", "audience", "redirectUri", "algorithms"],
+        identityFields: ["issuer", "projectUrl", "projectRef"],
         providerKind: "supabase",
         displayName: "Supabase", sourceKind: "integration", sourcePublicFields: [
             { key: "projectUrl", label: "项目地址", type: "url", required: true, placeholder: "https://project.supabase.co" },
-            { key: "redirectUri", label: "平台回调地址", type: "url", required: true, help: "复制到 Supabase 的允许重定向地址。" },
+            { key: "redirectUri", label: "平台回调地址", type: "url", required: true, help: "固定平台回调；Supabase 重定向白名单需允许本次登录的 state 参数，规则见下方。" },
         ],
         managementIdentityFields: ["projectRef"],
         runtimeMethods: { google: { driverKey: "supabase-google", methodKind: "google", interaction: "redirect" }, federated: { driverKey: "supabase-jwks", methodKind: "federated", interaction: "credential-request" } },
         driverKey: "supabase-jwks",
         contractVersion: "1.0.0",
-        capabilities: ["manual", "managed", "discover", "verify"],
+        capabilities: ["manual", "verify"],
         minimumProvisioningScopes: ["projects:read", "secrets:read"],
         manualPublicFields: supabasePublicFields,
-        runtimeSecretFields: [{ key: "publishableKey", label: "Supabase Publishable Key", type: "secret", required: true, help: "Google PKCE 运行凭据；不是管理 PAT 或 service_role。" }],
-        provisioningCredentialFields: [
-            { key: "projectRef", label: "Supabase Project Ref", type: "string", required: true, help: "Dashboard URL 中的 20 位 Project Ref" },
-            { key: "accessToken", label: "Supabase Scoped PAT / OAuth Token", type: "secret", required: true, help: "需要目标项目的 Project Settings Read；读取 API Keys 时另需 API Keys Read" },
-        ],
+        runtimeSecretFields: [{ key: "clientKey", label: "Supabase 公共客户端 Key", type: "secret", required: true, help: "原项目已有的应用访问标识，用于公开设置读取和登录 Code 交换。使用 Publishable 或有效 anon Key，无需管理授权。" }],
+        provisioningCredentialFields: [],
     },
     validateManual(input): OnboardingValidationResult {
         return validateFields(supabasePublicFields, input);
@@ -139,6 +135,7 @@ export const supabaseOnboardingAdapter: OnboardingAdapter = {
 export const usernamePasswordOnboardingAdapter: OnboardingAdapter = {
     manifest: {
         providerKind: "username-password",
+        admin: { panelKey: 'native-connect' },
         displayName: "平台内置认证", sourceKind: "local", runtimeMethods: { password: { driverKey: "local-password", methodKind: "password", interaction: "credential-request" } }, sourcePublicFields: localPasswordPublicFields.map(field => ({ ...field,
             ...(["allowEmail", "allowPhone"].includes(field.key) ? { disabled: true, defaultValue: false, help: "验证投递尚未接入，当前不能发布该标识的登录。" } : {}),
             ...(field.key === "allowUsername" ? { defaultValue: true } : {}),

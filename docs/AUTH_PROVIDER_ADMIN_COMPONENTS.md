@@ -1,67 +1,45 @@
-# Provider React 管理组件接入
+# Provider React 接入组件
 
-> 2026-10-02 后续设计见 [认证供应商消费开发方案](AUTH_PROVIDER_CONSUMPTION_PLAN.md)：组件将承载接入/探测/外部引导，管理读写能力不再是前提。本文保留当前已实现设置组件的接口事实；目标 props 与实际代码在实施阶段统一更新。
+当前默认能力为接入已有供应商、公开探测和外部配置引导。组件在部署期登记并随后台构建，运行在可信父应用上下文中；没有远程微前端加载或安全沙箱。真实状态见 [验收记录](AUTH_PROVIDER_CONSUMPTION_ACCEPTANCE_2026-10-02.md)。
 
-当前实现是部署期可信组件注册，与父后台一起构建，不是独立部署或隔离的远程微应用。面板负责授权后的上游认证配置；平台用户、身份归属、Session 与 Realm 发布由原核心维护。
+## 服务端插件
 
-## 服务端
+现有 Provider Extension 的 `config` 使用 Onboarding/Config 入口，提供字段校验/规范化和以下能力：
 
-在已有 Provider Onboarding Manifest 中声明 `settings`：
-
-```ts
-settings: {
-  panelKey: "example-auth",
-  operations: [
-    { key: "example.configure", label: "配置认证", requiredScopes: ["settings:write"] },
-  ],
-}
-```
-
-部署登记的 `ProviderManagementAdapter` 提供：
-
-| 方法 | 返回/行为 |
+| 方法 | 行为 |
 | --- | --- |
-| readSettings | revision、观察时间、安全 values 和方法版本；不得返回秘密 |
-| validateSettingsChange | 白名单输入校验与安全差异，不能执行写入 |
-| updateSettings | 仅更新已声明字段，管理 Token 在服务端使用 |
-| prepareRuntimeCredential（可选） | 读取或按需创建固定项目的运行凭据，仅返回给服务端 Credential Store；不能返回到组件 |
-| dashboardUrl | 当前固定项目的受控控制台链接，不携带授权材料 |
+| inspect(context) | 返回当前来源的安全范围、连接/方法状态、coverage、时间/版本、issues/actions |
+| describeMethod(context, methodKey) | 服务端生成已登记方法的 Runtime 描述；不能由浏览器指定 Driver/issuer |
+| checkRuntime(connection) | 检查供应商执行配置，返回安全缺项；不改变用户、Session 或发布 |
+| validateRuntimeSecret(input)（可选） | 校验运行凭据类型，如拒绝特权 Key |
 
-通过现有 Management Registry 的部署注册接入，复用 Credential Store。没有 read/validate/update 全套能力的 Provider 不能声明设置可编辑。当前 API 要求有效超级管理员；普通 API caller 不能通过组件声明提升权限。
+Manifest 中可声明 `admin: { panelKey }`、必要输入字段、运行公开字段/身份字段白名单。Management Adapter 可以作为未来扩展保留，不是显示接入组件的前提。
 
-## 前端
+平台提供实例权限、Credential Store、固定身份范围、事务和安全输出校验。插件获得的凭据仅限当前实例，原值不进入 inspection/SDK/组件 props。配置改动须经过服务端重新验证。
 
-在 `pages/auth-console/providers/panel-registry.js` 进行部署期登记：
-
-```jsx
-providerPanels.register('example', 'example-auth', ExampleSettings);
-```
-
-可信组件接受：
-
-- `integration`：固定来源标识、providerKind 与 publicConfig。
-- `view`：服务端返回的脱敏设置、操作可用性、revision、观察时间。
-- `onSubmit(operationKey, input)`：容器调用固定来源的预览，展示差异后保存并重新读取。
-- `onDirtyChange(boolean)`：通知父应用未保存输入。
-- `requestReauthorization()`：请求父应用启动已接入的管理授权。
-- `busy`、`resetVersion`：提交状态及清理输入的信号。
-- `locale`、`theme`：父应用展示上下文。
+## 前端部署登记
 
 ```jsx
-function ExampleSettings({ view, onSubmit, onDirtyChange, busy }) {
-  return <button disabled={busy} onClick={() => {
-    onDirtyChange(true);
-    void onSubmit('example.configure', { enabled: true });
-  }}>预览修改</button>;
-}
+providerPanels.register('example', 'example-connect', ExampleConnect);
 ```
 
-实际组件应提供表单校验、写入失败提示和 Secret 提交后清理。父应用调用 `onSaved` 重读来源与方法目录，不接受组件直接声明“已通过登录/已发布”。旧来源卸载后迟到读取不更新新来源。
+已有 Supabase、Auth0、Better Auth、标准 OIDC 和平台内置认证组件。可选第四个参数负责把公开 Runtime 配置转换为表单值；转换规则属于插件登记，不放在平台主页面。
 
-第一批 Supabase 组件提供运行凭据自动准备、Google 和固定业务回调；其他方式使用供应商后台入口，返回后同步。组件不直接访问 Supabase Management API，也不获得其 OAuth Token。
+自定义组件得到当前来源的安全摘要、Manifest、Ant Design form、inspection、busy，以及固定来源 API 与 `onChanged`/`onDirtyChange` 等普通回调。调用 API 完成连接保存/重新检查，父应用再次读取服务端结果。组件不能直接声明已验证/已发布。
 
-## 当前限制
+来源切换时卸载旧组件，迟到结果不污染新来源；错误边界限制在当前插件。新输入凭据提交后清理，存量凭据不回显；官方外链由插件按当前项目生成，平台检查 URL，不携带 Token/Secret。
 
-组件运行在父应用的 JS 环境中，仅登记可信代码。第一版保持少量具体组件，不提供通用表单生成引擎、独立前端包部署或任意远程代码加载。当前实现与真实验收边界见 [验收记录](AUTH_PROVIDER_MANAGEMENT_ACCEPTANCE_2026-10-02.md)。
+## 当前接口
 
-`runtime.prepare` 通过同一 preview/update 接口提交空对象，不由浏览器提供 Key 或项目。创建所需 Secrets Write 不足时返回具体 Scope，容器提供原来源重新授权。父应用收到结果后重读共享凭据与原 Google 草稿；配置通过仍不等于登录验证或发布。
+| API | 用途 |
+| --- | --- |
+| GET `/api/auth/onboarding/catalog` | 已部署插件的安全描述 |
+| POST `/api/auth/onboarding/sources` | 插件规范化来源与运行配置 |
+| POST `.../sources/:type/:key/configuration` | 编辑原来源、保存/轮换运行凭据 |
+| GET `.../integrations/:key/inspection` | 当前有效安全快照，首次/过期进行有界检查 |
+| POST `.../integrations/:key/inspect` | 主动重新检查，无上游写入 |
+| GET `.../integrations/:key/methods` | 同一检查结果附加平台支持/试登录/本地开关/发布状态 |
+
+首次发布仍需真实试登录。Probe 本身不发起登录，不创建用户/Session；打开供应商后台和组件通知不等于配置/登录通过。当前默认不装配旧 management/settings、管理 OAuth、rediscover 或 manual plan 路由，调用方已同步，不提供兼容别名。
+
+Supabase 接入组件显示固定平台 callback 与单独的 `callback?state=*` 白名单规则；规则只用于上游 Redirect URLs，不能填入平台 callback 字段。检查结果提供当前项目 URL Configuration 入口，避免重复尝试登录或更改原 Site URL。

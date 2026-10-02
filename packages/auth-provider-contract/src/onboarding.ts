@@ -1,4 +1,5 @@
 import type { ProviderMethod } from "./service-protocol";
+import type { ProviderInspectionAdapter } from './inspection';
 import { assertSettingsDescriptor, type ProviderSettingsDescriptor } from "./settings";
 /**
  * Framework-neutral onboarding contract. Provider adapters implement this
@@ -82,6 +83,9 @@ export interface OnboardingVerifyResult {
 }
 
 export interface OnboardingAdapterManifest {
+  admin?: { panelKey: string };
+  runtimePublicFields?: string[];
+  identityFields?: string[];
   settings?: ProviderSettingsDescriptor;
   displayName?: string;
   sourceKind?: "integration" | "direct" | "local";
@@ -99,11 +103,12 @@ export interface OnboardingAdapterManifest {
   provisioningCredentialFields: OnboardingFieldDefinition[];
 }
 
-export interface OnboardingAdapter {
+export interface OnboardingAdapter extends Partial<ProviderInspectionAdapter> {
   readonly manifest: OnboardingAdapterManifest;
   validateManual(input: Record<string, unknown>): OnboardingValidationResult;
   normalizeManual(input: Record<string, unknown>): OnboardingNormalizedConfig;
   normalizeSource?(input: Record<string, unknown>): OnboardingNormalizedConfig;
+  validateRuntimeSecret?(input: Record<string, string>): void;
   /** Optional management execution; discovery permission does not grant identity proof trust. */
   discover?(credentials: Record<string, string>, context: { publicConfig: Record<string, unknown> }): Promise<OnboardingDiscoverySnapshot>;
 }

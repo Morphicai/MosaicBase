@@ -46,17 +46,9 @@ import { ProviderOnboardingRegistry } from "./onboarding/provider-onboarding.reg
 import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
 import { AuthOnboardingRunEntity } from "./onboarding/auth-onboarding-run.entity";
 import { AuthOnboardingPlanEntity } from "./onboarding/auth-onboarding-plan.entity";
-import { AuthOnboardingController, SupabaseManagementOAuthCallbackController } from "./onboarding/auth-onboarding.controller";
+import { AuthOnboardingController } from "./onboarding/auth-onboarding.controller";
 import { UserEntity } from "../user/user.entity";
-import { AuthOnboardingService } from "./onboarding/auth-onboarding.service";
-import { AuthManagedDiscoveryService } from "./onboarding/auth-managed-discovery.service";
-import { ProviderProbeRegistry } from "./onboarding/provider-probe.registry";
-import { SupabaseRuntimeSettingsProbe } from "./onboarding/supabase-runtime-settings.probe";
-import { SupabaseManagementOAuthService } from "./onboarding/supabase-management-oauth.service";
-import { SupabaseManagementAdapter } from "./onboarding/supabase-management.adapter";
-import { Auth0ManagementAdapter } from "./onboarding/auth0-management.adapter";
-import { ProviderManagementRegistry } from "./onboarding/provider-management.registry";
-import { ProviderSettingsService } from "./onboarding/provider-settings.service";
+import { AuthProviderIntegrationService } from "./onboarding/auth-provider-integration.service";
 
 @Module({
     imports: [ConfigModule, forwardRef(() => AuthModule), JwtModule.registerAsync({
@@ -85,7 +77,7 @@ import { ProviderSettingsService } from "./onboarding/provider-settings.service"
         AuthOnboardingRunEntity,
         AuthOnboardingPlanEntity,
     ])],
-    controllers: [AuthCredentialController, AuthControlPlaneController, AuthProviderController, AuthOnboardingController, SupabaseManagementOAuthCallbackController, AccountIdentifierClaimController],
+    controllers: [AuthCredentialController, AuthControlPlaneController, AuthProviderController, AuthOnboardingController, AccountIdentifierClaimController],
     providers: [
         AuthCredentialService,
         AuthStateStoreService,
@@ -117,25 +109,8 @@ import { ProviderSettingsService } from "./onboarding/provider-settings.service"
         AuthProviderRuntimeService,
         AuthProviderSourceService,
         ProviderOnboardingRegistry,
-        {
-            provide: ProviderProbeRegistry,
-            inject: [SupabaseRuntimeSettingsProbe],
-            useFactory: (supabase: SupabaseRuntimeSettingsProbe) => {
-                const registry = new ProviderProbeRegistry();
-                registry.register("supabase-google", supabase);
-                registry.register("supabase-jwks", supabase);
-                return registry;
-            },
-        },
-        SupabaseRuntimeSettingsProbe,
-        SupabaseManagementOAuthService,
-        SupabaseManagementAdapter,
-        Auth0ManagementAdapter,
-        ProviderManagementRegistry,
-        ProviderSettingsService,
-        AuthOnboardingService,
-        AuthManagedDiscoveryService,
+        AuthProviderIntegrationService,
     ],
-    exports: [AuthCredentialService, AuthStateStoreService, AccountIdentifierClaimService, ClientIdentityDirectoryService, ClientSessionService, LocalPasswordEnrollmentService, AuthProviderRegistry, AuthProviderRuntimeService, ProviderOnboardingRegistry, AuthOnboardingService, AuthManagedDiscoveryService, SMS_SENDER, JwtModule],
+    exports: [AuthCredentialService, AuthStateStoreService, AccountIdentifierClaimService, ClientIdentityDirectoryService, ClientSessionService, LocalPasswordEnrollmentService, AuthProviderRegistry, AuthProviderRuntimeService, ProviderOnboardingRegistry, AuthProviderIntegrationService, SMS_SENDER, JwtModule],
 })
 export class ClientAuthModule {}

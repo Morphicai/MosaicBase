@@ -130,7 +130,7 @@ export class SupabaseManagementAdapter implements ProviderManagementAdapter {
 
     private async preparePublishableKey(token: ManagementTokenSet, projectRef: string): Promise<Record<string, string>> {
         const existing = await this.getPublishableKey(token, projectRef);
-        if (existing) return { publishableKey: existing };
+        if (existing) return { clientKey: existing };
         if (token.scopes?.length && !token.scopes.includes("secrets:write")) throw new ProviderManagementError("scope_insufficient", "secrets:write");
         let response: Response;
         try {
@@ -144,12 +144,12 @@ export class SupabaseManagementAdapter implements ProviderManagementAdapter {
         if (response.status === 403) throw new ProviderManagementError("scope_insufficient", "secrets:write");
         const body = await response.json().catch(() => null);
         if (!response.ok) throw new ProviderManagementError("provider_management_unavailable");
-        if (body?.type === "publishable" && typeof body.api_key === "string" && body.api_key.startsWith("sb_publishable_")) return { publishableKey: body.api_key };
+        if (body?.type === "publishable" && typeof body.api_key === "string" && body.api_key.startsWith("sb_publishable_")) return { clientKey: body.api_key };
         // A creation response may omit the revealed value. Read the existing
         // list again; never issue another create on an uncertain outcome.
         const created = await this.getPublishableKey(token, projectRef);
         if (!created) throw new ProviderManagementError("provider_management_unavailable");
-        return { publishableKey: created };
+        return { clientKey: created };
     }
 
     async discover(token: ManagementTokenSet, context: ManagementContext): Promise<OnboardingDiscoverySnapshot> {

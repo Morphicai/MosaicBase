@@ -20,7 +20,7 @@
 
 ### Requirement: 公开设置探测与 Google 本次证明分离
 
-Supabase 插件 SHALL 如实返回公开设置能确认的认证开关及注册能力，不能将邮箱开关解释为所有邮箱登录流程均就绪；未部署方法 SHALL 仅展示。Google 认证 SHALL 复用平台拥有的 PKCE 事务，核验固定 Supabase issuer/audience/JWKS 签名与过期时间、Token subject 和用户结果一致，并核验本次 Google 证明与当前 Supabase 身份相关性。探测开关或历史 identities SHALL NOT 替代本次证明、身份准入或真实试登录。
+Supabase 插件 SHALL 如实返回公开设置能确认的认证开关及注册能力，不能将邮箱开关解释为所有邮箱登录流程均就绪；未部署方法 SHALL 仅展示。Google 认证 SHALL 复用平台拥有的 PKCE 事务，核验固定 Supabase issuer/audience/过期时间及 Token subject 和用户结果一致；RS256/ES256 SHALL 使用固定项目 JWKS 验签，HS256 SHALL 调固定项目 `/auth/v1/user` 由 Auth 服务验证服务端 PKCE 交换取得的 Token，SHALL NOT 索取 signing secret 或把未验证解码当作证明。非对称验签失败 SHALL NOT 回退到 Auth 服务验证，并核验本次 Google 证明与当前 Supabase 身份相关性。探测开关或历史 identities SHALL NOT 替代本次证明、身份准入或真实试登录。
 
 #### Scenario: Google 已配置但未试登录
 - **WHEN** 公开设置 Google=true 且公共 Key 可用
@@ -37,3 +37,15 @@ Supabase 插件 SHALL 如实返回公开设置能确认的认证开关及注册�
 #### Scenario: 供应商配置缺项
 - **WHEN** Google 或平台回调在上游未正确配置
 - **THEN** 插件提供当前项目配置入口与固定回调说明，由用户在 Supabase 完成配置后重新检查及验证，平台不重复保存 Google 应用 Secret
+
+#### Scenario: 项目使用对称 JWT 且 JWKS 为空
+- **WHEN** 服务端 PKCE Code 交换返回 HS256 access token
+- **THEN** 通过同项目公共客户端 Key 和该 Token 调固定 `/auth/v1/user`，只在服务器验证成功且用户 ID 与 Code 交换用户及 Token subject 一致时继续核验本次 Google 证明
+
+#### Scenario: Auth 服务拒绝或身份不一致
+- **WHEN** Auth 服务返回错误/重定向、用户不匹配，或返回的 Google 身份与本次 Google UserInfo 不一致
+- **THEN** 认证失败；不跟随重定向，不建立平台会话，不使用浏览器传入 Token 或展示资料替代证明
+
+#### Scenario: 非对称验签失败
+- **WHEN** RS256/ES256 Token 的签名、算法或 key 不被固定 JWKS 接受
+- **THEN** 立即拒绝，不尝试对称验证分支或 Auth 服务回退

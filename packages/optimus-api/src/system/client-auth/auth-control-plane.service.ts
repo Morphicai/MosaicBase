@@ -223,7 +223,7 @@ export class AuthControlPlaneService {
             throw new BadRequestException("Unavailable Connection cannot be the default");
         }
         if (dto.bindingConfig) {
-            if (Object.keys(dto.bindingConfig).some(key => !["displayName", "requireFreshManagementCheck"].includes(key))) throw new BadRequestException("Unknown publication field");
+            if (Object.keys(dto.bindingConfig).some(key => !["displayName", "requireFreshInspection"].includes(key))) throw new BadRequestException("Unknown publication field");
             binding.bindingConfig = { ...binding.bindingConfig, ...dto.bindingConfig };
         }
         if (dto.enabled === true || dto.isDefault === true) await this.assertPublishable(connection, binding);

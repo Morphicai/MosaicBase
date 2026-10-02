@@ -298,12 +298,11 @@ async function runAuth0(realm) {
   let source = passed(await api("GET", "/api/auth/onboarding/integrations"), "read supplier instances")
     .find(row => row.providerKind === "auth0" && row.publicConfig?.clientId === app.clientId);
   const values = { issuer: `https://${required("AUTH0_DOMAIN")}/`, clientId: app.clientId, clientSecret: app.clientSecret, redirectUri: `${apiOrigin}/api/auth/callback` };
-  const managementCredential = { domain: required("AUTH0_DOMAIN"), clientId: required("AUTH0_PROVISIONER_CLIENT_ID"), clientSecret: required("AUTH0_PROVISIONER_CLIENT_SECRET") };
   if (source) {
     const { clientSecret, ...publicValues } = values;
-    passed(await api("POST", `/api/auth/onboarding/sources/integration/${source.integrationKey}/configuration`, { displayName: "Auth0 · 数据库验收", values: app.secretRotated || !source.credentialRef ? values : publicValues, managementCredential }), "reuse dedicated test RP runtime config");
+    passed(await api("POST", `/api/auth/onboarding/sources/integration/${source.integrationKey}/configuration`, { displayName: "Auth0 · 数据库验收", values: app.secretRotated || !source.credentialRef ? values : publicValues }), "reuse dedicated test RP runtime config");
     passed(await api("POST", `/api/auth/onboarding/integrations/${source.integrationKey}/status`, { enabled: true, sessionAction: "pause" }), "enable test instance");
-  } else source = passed(await api("POST", "/api/auth/onboarding/sources", { providerKind: "auth0", displayName: "Auth0 · 数据库验收", values, managementCredential }), "configure actual Auth0 source").source;
+  } else source = passed(await api("POST", "/api/auth/onboarding/sources", { providerKind: "auth0", displayName: "Auth0 · 数据库验收", values }), "configure actual Auth0 source").source;
   const directory = passed(await api("GET", `/api/auth/onboarding/integrations/${source.integrationKey}/methods`), "discover methods for the selected Auth0 Application");
   const method = directory.methods.find(row => row.kind === "password" && row.upstreamConfig?.connection === app.connectionName);
   assert.ok(method?.supported && method.upstreamState === "enabled", "Database method must be enabled for the selected application");

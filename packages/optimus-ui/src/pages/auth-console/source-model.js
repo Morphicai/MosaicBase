@@ -1,11 +1,10 @@
+import { providerPanels } from './providers/panel-registry';
+
 export const reasonText = (code) => {
   const messages = {
     method_trial_required: '配置已保存，完成一次试登录后即可发布。',
     upstream_method_disabled: '供应商已关闭此方式。请在供应商侧开启，再同步状态。',
     management_check_stale: '此项目要求最新管理检查，请先同步上游状态。',
-    runtime_client_secret_missing: '请补充登录应用的 Client Secret。',
-    runtime_publishable_key_missing: '请补充 Supabase Publishable Key。',
-    'OIDC Connection config is incomplete': '请补齐服务地址、Client ID 和回调地址。',
     'Auth connection is disabled or archived': '登录方式已暂停。启用后可检查或发布。',
     'Auth integration is disabled or unavailable': '认证来源已暂停。请先启用来源。',
   };
@@ -29,13 +28,7 @@ export function sourceList(integrations, connections, catalog) {
 
 export function sourceValues(source) {
   const config = source?.publicConfig || {};
-  if (source?.providerKind === 'username-password') return {
-    allowUsername: (config.loginIdentifiers || ['username']).includes('username'), allowEmail: false, allowPhone: false,
-    registrationEnabled: config.registrationEnabled === true,
-    minimumPasswordLength: config.password?.minimumLength || 8, maximumPasswordLength: config.password?.maximumLength || 128,
-  };
-  if (source?.providerKind === 'better-auth') return { ...config, serviceUrl: String(config.issuer || '').replace(/\/api\/auth\/?$/, '') };
-  return { ...config, ...(source?.providerKind === 'supabase' ? { projectUrl: config.projectUrl || String(config.issuer || '').replace(/\/auth\/v1\/?$/, '') } : {}) };
+  return providerPanels.connectionValues(source?.providerKind, config);
 }
 
 export function sourceMethods(source, summary, directory) {

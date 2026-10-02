@@ -8,7 +8,7 @@ describe("SupabaseRuntimeSettingsProbe", () => {
         global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ external: { google: true, github: false, email: true, phone: false } }) })) as any;
         const result = await new SupabaseRuntimeSettingsProbe().probe({
             providerKind: "supabase",
-            connection: { connectionId: "c1", connectionKey: "supabase-google", driverKey: "supabase-google", publicConfig: { projectUrl: "https://project.supabase.co" }, configFingerprint: "fp", secrets: { publishableKey: "sb_publishable_test" } },
+            connection: { connectionId: "c1", connectionKey: "supabase-google", driverKey: "supabase-google", publicConfig: { projectUrl: "https://project.supabase.co" }, configFingerprint: "fp", secrets: { clientKey: "sb_publishable_test" } },
             context: {},
         });
         expect(result.status).toBe("ready");
@@ -22,8 +22,8 @@ describe("SupabaseRuntimeSettingsProbe", () => {
 
     it("fails closed as unknown when the runtime key is missing or settings are unavailable", async () => {
         const probe = new SupabaseRuntimeSettingsProbe();
-        await expect(probe.probe({ providerKind: "supabase", connection: { connectionId: "c1", connectionKey: "supabase", driverKey: "supabase-google", publicConfig: { projectUrl: "https://project.supabase.co" } }, context: {} })).resolves.toMatchObject({ status: "unknown", reasonCode: "runtime_publishable_key_missing" });
+        await expect(probe.probe({ providerKind: "supabase", connection: { connectionId: "c1", connectionKey: "supabase", driverKey: "supabase-google", publicConfig: { projectUrl: "https://project.supabase.co" } }, context: {} })).resolves.toMatchObject({ status: "unknown", reasonCode: "runtime_client_key_missing" });
         global.fetch = jest.fn(async () => ({ ok: false, status: 503, json: async () => ({}) })) as any;
-        await expect(probe.probe({ providerKind: "supabase", connection: { connectionId: "c1", connectionKey: "supabase", driverKey: "supabase-google", publicConfig: { projectUrl: "https://project.supabase.co" }, secrets: { publishableKey: "key" } }, context: {} })).resolves.toMatchObject({ status: "unknown", reasonCode: "runtime_settings_unavailable" });
+        await expect(probe.probe({ providerKind: "supabase", connection: { connectionId: "c1", connectionKey: "supabase", driverKey: "supabase-google", publicConfig: { projectUrl: "https://project.supabase.co" }, secrets: { clientKey: "sb_publishable_fixture" } }, context: {} })).resolves.toMatchObject({ status: "unknown", reasonCode: "runtime_settings_unavailable" });
     });
 });

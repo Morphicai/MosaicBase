@@ -88,11 +88,11 @@ interface ProviderInspection {
 
 同步修改 UI/CLI/测试；旧 `rediscover` 不留别名委托。检查不依赖旧 `provisioningCredentialRef`，原管理快照不自动变成当前 Probe 证据。首期使用显式调用与短期缓存，不新增周期任务；目录读取与发布避免重复网络调用。同一实例并发请求可共享进行中的检查，来源已删除时拒绝迟到结果重新建记录。
 
-C 端 `getConfig()` 只读取平台已发布且满足准入的方式，不调用供应商管理 API，也不每次要求 Probe 成功。读回失败保留旧事实并显示 unknown/stale；明确、匹配范围的禁用证据阻止对应新登录，不自动修改本地选择。现有管理员显式的严格新鲜检查策略继续由通用观察时间处理，不要求管理凭据存在。
+C 端 `getConfig()` 只读取平台已发布且满足准入的方式，不调用供应商管理 API，也不每次要求 Probe 成功。读回失败保留旧事实并显示 unknown/stale；明确、匹配范围的禁用证据阻止对应新登录，不自动修改本地选择。管理员显式的严格新鲜检查策略使用 `requireFreshInspection`，要求当前配置的成功检查并由通用观察时间处理，移除旧管理命名字段与旧上游设置指纹分支，不要求管理凭据存在。
 
 ### 4. Supabase 复用公开运行能力
 
-插件表单只填写项目地址和公共客户端 Key，固定平台回调由服务端上下文提供；由插件推导 issuer/JWKS/项目范围。Key 字段收敛为 `clientKey`，明确支持现代 Publishable Key 和供应商当前仍有效的 anon 公共 Key；拒绝 `sb_secret_`、service_role 和 signing secret，不把 Key 的未验签 JWT 解码作为用户身份证明。上游对公共 Key 的接受通过固定 `/auth/v1/settings` 检查；认证结果仍经过现有严格 JWT/Google 验证。
+插件表单只填写项目地址和公共客户端 Key，固定平台回调由服务端上下文提供；由插件推导 issuer/JWKS/项目范围。Key 字段收敛为 `clientKey`，明确支持现代 Publishable Key 和供应商当前仍有效的 anon 公共 Key；拒绝 `sb_secret_`、service_role 和 signing secret，不把 Key 的未验签 JWT 解码作为用户身份证明。上游对公共 Key 的接受通过固定 `/auth/v1/settings` 检查；认证结果仍经过严格 JWT/Google 验证。RS256/ES256 以固定项目 JWKS 验签；当前真实项目的 JWKS 为空，HS256 没有公开签名公钥，因此按 Supabase `getClaims`/`getUser` 的官方安全边界，使用服务端 PKCE 交换取得的 Token 和同项目公共 Key 调 `/auth/v1/user`，由 Auth 服务验签。适配器继续检查 issuer/audience/exp/nbf、三方用户 ID 一致及本次 Google UserInfo 关联；不请求签名 Secret，不接受浏览器 Token。非对称验签失败不进入该分支。原 `supabase-jwks` JWT 交换 Driver 的非对称限制保持原有契约。
 
 当前 `publishableKey` 字段、Driver、Probe、测试和文档同步调整，不保留旧字段 alias。运行 Key 继续由 Credential Store 保存，管理响应只显示是否已配置；不读取上游 Secret、用户列表或自动创建 Key。支持外部产品有效的公共 Key 类型不属于保留本地历史测试数据的兼容逻辑。
 
@@ -122,7 +122,7 @@ Better Auth/标准 OIDC 复用同一协议检查；Better Auth 地址规范化�
 
 复用 Integration.publicConfig/credentialRef/discoverySnapshot、Connection.upstreamMethodKey/readinessSnapshot 与 Realm Binding。预计没有新表。统一检查快照可存现有 JSON 字段；schema 校验要求版本和安全输出，不把旧管理目录做运行时回填。
 
-旧管理 OAuth 回调/设置 routes、周期 rediscover 和默认 Provider 装配退出本次运行路径；明确列出保留为后续扩展的模块，使其不再被主容器、CLI 默认流程或状态判断调用。仅服务旧页面的委托与别名删除。将这些实现保留为单一未默认装配的管理扩展，不能只隐藏按钮而继续隐式管理请求。已实施的代码及真实失败验收仍是历史事实，剩余管理任务在原变更注明暂缓，不勾选/归档为完成。
+旧管理 OAuth 回调/设置 routes、周期 rediscover 和默认 Provider 装配退出本次运行路径；明确列出保留为后续扩展的模块，使其不再被主容器、CLI 默认流程或状态判断调用。仅服务旧页面的委托与别名删除。可独立复用的管理 Adapter 和纯设置校验保留；旧 OAuth/设置协调器、无调用路由及专用委托删除，历史代码可从版本记录追溯，不能只隐藏按钮而继续隐式管理请求。已实施的代码及真实失败验收仍是历史事实，剩余管理任务在原变更注明暂缓，不勾选/归档为完成。
 
 项目未上线，不为旧 `publishableKey`、管理目录形状或来源名称增加兼容分支。实施时若当前 dev 需要重建认证测试基线，先盘点明确来源、路径、凭据引用及用户关系，按既有删除规则/统一数据库机制执行；优先给现有来源保存当前公共 Key，不删除 Setup、业务数据或已使用的身份。任何实际清理记录范围与数量。
 
@@ -150,3 +150,11 @@ Better Auth/标准 OIDC 复用同一协议检查；Better Auth 地址规范化�
 - [Auth0 OIDC Discovery](https://auth0.com/docs/get-started/applications/configure-applications-with-oidc-discovery)：协议元数据，不是内部 Connection 目录。
 - [Auth0 Universal Login](https://auth0.com/docs/authenticate/login/auth0-universal-login)：托管入口及选定 Connection。
 - 已读取 `https://supabase.com/changelog.md`；自托管 `/auth/v1` 外部路径变化由插件端点规范化处理，本轮不引入 SAML。
+
+## 实施调整记录
+
+实际默认来源编排已重命名为 `AuthProviderIntegrationService`。保留管理 Adapter/纯设置校验与独立测试，删除无调用的管理 OAuth/Settings 协调器、旧默认路由与旧页面；仍有效的来源配置/删除/身份安全断言迁到新 Probe 流程。这避免保留第二套不可运行的管理编排，不引入兼容委托。实际进度见 tasks 与当前验收记录。
+
+真实项目 HS256 验证依据：[Supabase getClaims](https://supabase.com/docs/reference/javascript/auth-getclaims)、[getUser](https://supabase.com/docs/reference/javascript/auth-getuser)。该分支是供应商仍支持的认证配置，不是旧测试数据回填或兼容层。
+
+真实回调观察：Chrome 的 Supabase Google 认证返回原 Site URL。接入组件新增精确平台路径的 `?state=*` 重定向白名单说明和 URL Configuration 引导；平台 redirectUri 保持固定无参数。用户修正上游规则后，真实试登录和业务会话均通过。发布仍以真实回调为门槛，不能以公开开关或手工搬移其它站点 Code 替代。

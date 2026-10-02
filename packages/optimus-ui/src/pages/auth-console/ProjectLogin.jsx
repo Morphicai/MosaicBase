@@ -46,6 +46,8 @@ export default function ProjectLogin({ summary, integrations, onSaved }) {
       options={summary.realms.map(item => ({ value: item.realmKey, label: item.name }))} />
       <Text type="secondary">用户目录：{summary.identityDomains.find(item => String(item.identityDomainId) === String(realm.identityDomainId))?.name}</Text>
       <Text type="secondary">SDK 项目标识：<Text copyable>{realm.realmKey}</Text></Text></div>}
+    {realm && !realm.publicConfig?.completionRedirectUri && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="项目尚未设置登录返回地址"
+      description="第三方登录成功后将返回认证服务根路径。C 端独立部署时，请点击“设置登录回跳”填写项目的业务返回地址；供应商允许回调仍使用平台 /api/auth/callback。" />}
     <Alert type="info" showIcon message="先接入来源并验证，再发布给项目"
       description="项目发布不重复保存供应商凭据。多条 Google 或密码路径可同时使用；排序只决定展示顺序。" style={{ marginBottom: 24 }} />
     <Table rowKey="connectionKey" pagination={false} dataSource={supported} scroll={{ x: 760 }} columns={[

@@ -144,7 +144,8 @@ describe("Google Provider HTTP → SQLite acceptance fixture", () => {
         app.use(cookieParser());
         await app.init();
         for (const [index, key] of ["google-one", "google-two"].entries()) {
-            const start = await request(app.getHttpServer()).post("/api/auth/trials/realms/fixture/begin").send({ connectionKey: key }).expect(200);
+            const start = await request(app.getHttpServer()).post("/api/auth/trials/realms/fixture/begin").send({ connectionKey: key });
+            if (start.status !== 200) throw new Error("Trial fixture rejected: " + String(start.body?.message || start.body?.msg || start.status));
             const url = new URL(start.body.data.authorizationUrl), code = "trial-" + index;
             tokens.set(code, signedIdToken(privateKey, { iss: GOOGLE_ISSUER, aud: "fixture-client", sub: "trial-sub", nonce: url.searchParams.get("nonce"), exp: Math.floor(Date.now()/1000)+300 }));
             const complete = await request(app.getHttpServer()).get("/api/auth/callback").query({ state: url.searchParams.get("state"), code }).expect(200);

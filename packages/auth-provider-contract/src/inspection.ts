@@ -1,0 +1,88 @@
+import type { AuthProviderConnection } from './index';
+import type { ProviderMethod } from './service-protocol';
+import { assertSafeSettingsOutput } from './settings';
+
+export interface ProviderInspectionContext {
+  providerKind: string;
+  integrationKey: string;
+  publicConfig: Record<string, unknown>;
+  secrets?: Record<string, string>;
+  configRevision: string;
+  signal?: AbortSignal;
+}
+
+export interface ProviderInspectedMethod extends ProviderMethod {
+  configuration: 'passed' | 'needs_setup' | 'unknown';
+}
+
+export interface ProviderInspection {
+  providerKind: string;
+  scope: { key: string; displayName?: string };
+  connectionStatus: 'ready' | 'needs_setup' | 'unknown';
+  observedAt: string;
+  validUntil: string;
+  configRevision: string;
+  coverage: { complete: boolean; description: string };
+  methods: ProviderInspectedMethod[];
+  issues: Array<{ code: string; message: string; methodKey?: string }>;
+  actions: Array<{ key: string; kind: 'edit_connection' | 'open_dashboard' | 'retry_check'; label: string; url?: string }>;
+}
+
+/** Server-only method description. Never accept driver/config selection from a browser. */
+export interface ProviderMethodDescriptor {
+  driverKey: string;
+  methodKind: 'google' | 'password' | 'federated';
+  interaction: 'redirect' | 'credential-request' | 'challenge';
+  publicConfig: Record<string, unknown>;
+}
+
+export interface ProviderRuntimeCheck {
+  configuration: 'passed' | 'needs_setup' | 'unknown';
+  reasonCode?: string;
+  message?: string;
+}
+
+export interface ProviderInspectionAdapter {
+  inspect(context: ProviderInspectionContext): Promise<ProviderInspection>;
+  describeMethod(context: ProviderInspectionContext, methodKey: string): ProviderMethodDescriptor | null;
+  checkRuntime(connection: AuthProviderConnection): ProviderRuntimeCheck;
+}
+
+const methodKeys = ['methodKey', 'kind', 'interaction', 'displayName', 'upstreamState', 'configuration', 'capabilities', 'identifierKinds'];
+const identifier = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9._:-]{1,128}$/.test(value);
+function shape(value: any, allowed: string[]) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !allowed.includes(key))) throw new Error('Invalid provider inspection shape');
+}
+
+export function assertProviderInspection(value: ProviderInspection): void {
+  shape(value, ['providerKind', 'scope', 'connectionStatus', 'observedAt', 'validUntil', 'configRevision', 'coverage', 'methods', 'issues', 'actions']);
+  assertSafeSettingsOutput(value);
+  shape(value.scope, ['key', 'displayName']);
+  shape(value.coverage, ['complete', 'description']);
+  if (!identifier(value.providerKind) || typeof value.scope.key !== 'string' || !value.scope.key || value.scope.key.length > 512 ||
+      !['ready', 'needs_setup', 'unknown'].includes(value.connectionStatus) || !value.configRevision ||
+      !Number.isFinite(Date.parse(value.observedAt)) || !Number.isFinite(Date.parse(value.validUntil)) || Date.parse(value.validUntil) <= Date.parse(value.observedAt) ||
+      typeof value.coverage.complete !== 'boolean' || typeof value.coverage.description !== 'string' ||
+      !Array.isArray(value.methods) || value.methods.length > 128 || !Array.isArray(value.issues) || !Array.isArray(value.actions)) throw new Error('Invalid provider inspection');
+  const seen = new Set<string>();
+  for (const method of value.methods) {
+    shape(method, methodKeys);
+    shape(method.capabilities, ['signIn', 'signUp', 'recovery']);
+    if (!identifier(method.methodKey) || !identifier(method.kind) || seen.has(method.methodKey) || typeof method.displayName !== 'string' ||
+        !['redirect', 'credential-request', 'challenge'].includes(method.interaction) || !['enabled', 'disabled', 'unknown'].includes(method.upstreamState) ||
+        !['passed', 'needs_setup', 'unknown'].includes(method.configuration) || (['signIn', 'signUp', 'recovery'] as const).some(key => typeof method.capabilities[key] !== 'boolean')) throw new Error('Invalid provider method');
+    seen.add(method.methodKey);
+  }
+  for (const issue of value.issues) {
+    shape(issue, ['code', 'message', 'methodKey']);
+    if (!identifier(issue.code) || typeof issue.message !== 'string' || issue.message.length > 1000 || issue.methodKey !== undefined && !identifier(issue.methodKey)) throw new Error('Invalid provider issue');
+  }
+  for (const action of value.actions) {
+    shape(action, ['key', 'kind', 'label', 'url']);
+    if (!identifier(action.key) || typeof action.label !== 'string' || !['edit_connection', 'open_dashboard', 'retry_check'].includes(action.kind)) throw new Error('Invalid provider action');
+    if (action.url) {
+      const url = new URL(action.url);
+      if (action.kind !== 'open_dashboard' || url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error('Unsafe provider dashboard URL');
+    }
+  }
+}

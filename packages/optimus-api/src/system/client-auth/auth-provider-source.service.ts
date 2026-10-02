@@ -7,20 +7,16 @@ import { AuthCredentialService } from "./auth-credential.service";
 import { AuthConnectionEntity } from "./entities/auth-connection.entity";
 import { AuthRealmConnectionEntity } from "./entities/auth-realm-connection.entity";
 import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
-import { oidcPublicConfig } from "./providers/generic-oidc.provider";
-import { supabaseGoogleConfig } from "./providers/supabase-google.provider";
-import { availableLocalPasswordPolicy, readLocalPasswordPolicy } from "./providers/local-password.provider";
-import { assertGoogleMethodConfig } from "./providers/google-preset";
-import { ProviderProbeRegistry } from "./onboarding/provider-probe.registry";
+import { ProviderOnboardingRegistry } from "./onboarding/provider-onboarding.registry";
 
-/** Shared effective configuration and login admission. Management health is observation only. */
+/** Shared effective configuration and login admission. Inspection health is observation only. */
 @Injectable()
 export class AuthProviderSourceService {
     constructor(
         @InjectRepository(AuthConnectionEntity) private readonly connections: Repository<AuthConnectionEntity>,
         @InjectRepository(AuthProviderIntegrationEntity) private readonly integrations: Repository<AuthProviderIntegrationEntity>,
         private readonly credentials: AuthCredentialService,
-        @Optional() private readonly probes?: ProviderProbeRegistry,
+        @Optional() private readonly catalog: ProviderOnboardingRegistry = new ProviderOnboardingRegistry(),
     ) {}
 
     async resolve(row: AuthConnectionEntity, options: { trialOnly?: boolean; binding?: AuthRealmConnectionEntity } = {}): Promise<AuthProviderConnection> {
@@ -37,14 +33,14 @@ export class AuthProviderSourceService {
         const publicConfig = { ...common, ...local };
         const credentialRef = row.credentialRef || integration?.credentialRef;
         const version = row.credentialRef ? row.credentialVersion : integration?.credentialVersion;
-        const upstreamRevision = integration?.discoverySnapshot?.settingsMethodRevisions?.[row.upstreamMethodKey];
-        const fingerprint = sourceFingerprint(row, publicConfig, credentialRef, version, integration?.sessionVersion, upstreamRevision);
+        const fingerprint = sourceFingerprint(row, publicConfig, credentialRef, version, integration?.sessionVersion);
         const snapshot = integration?.discoverySnapshot;
         const method = Array.isArray(snapshot?.methods) ? (snapshot.methods as any[]).find(item => item.methodKey === row.upstreamMethodKey) : null;
         if (method?.upstreamState === "disabled" || method?.upstreamState === "unknown" && method?.lastKnownUpstreamState === "disabled") throw new BadRequestException("upstream_method_disabled");
-        if (options.binding?.bindingConfig?.requireFreshManagementCheck === true) {
+        if (options.binding?.bindingConfig?.requireFreshInspection === true) {
             const observed = integration?.lastDiscoveredAt?.getTime();
-            if (!observed || observed < Date.now() - 10*60_000 || integration?.syncStatus === "failed") throw new BadRequestException("management_check_stale");
+            if (!observed || observed < Date.now() - 10*60_000 || snapshot?.connectionStatus !== 'ready' ||
+                snapshot.configRevision !== integrationConfigRevision(integration)) throw new BadRequestException("provider_inspection_stale");
         }
         if (!options.trialOnly && row.driverKey !== "local-password" &&
             (!row.readinessSnapshot?.lastSuccessfulAuthAt || row.readinessSnapshot.configFingerprint !== fingerprint)) {
@@ -65,28 +61,31 @@ export class AuthProviderSourceService {
     async check(row: AuthConnectionEntity): Promise<Record<string, unknown>> {
         try {
             const source = await this.resolve(row, { trialOnly: true });
-            if (row.driverKey === "generic-oidc") oidcPublicConfig(source);
-            if (row.driverKey === "local-password" && !availableLocalPasswordPolicy(readLocalPasswordPolicy(source))) throw new BadRequestException("当前登录入口没有已就绪的登录标识类型");
-            if (row.methodKind === "google" && row.driverKey === "generic-oidc") {
-                assertGoogleMethodConfig(source.publicConfig);
-                if (!source.secrets?.clientSecret) throw new BadRequestException("runtime_client_secret_missing");
+            const integration = row.integrationId ? await this.integrations.findOne({ where: { integrationId: row.integrationId } }) : null;
+            const plugin = integration ? this.catalog.get(integration.providerKind) :
+                this.catalog.list().filter(item => item.driverKey === row.driverKey && item.sourceKind !== 'integration')
+                    .map(item => this.catalog.get(item.providerKind))[0] || this.catalog.get('oidc');
+            const check = plugin.checkRuntime(source);
+            if (check.configuration !== 'passed') return { configuration: 'failed', signIn: 'unavailable', reasonCode: check.reasonCode, message: check.message };
+            const snapshot = integration?.discoverySnapshot;
+            if (snapshot?.version === 1 && snapshot.connectionStatus === 'needs_setup') {
+                const revision = integrationConfigRevision(integration);
+                if (snapshot.configRevision === revision) return { configuration: 'failed', signIn: 'unavailable', reasonCode: (snapshot.issues as any[])?.[0]?.code || 'provider_needs_setup' };
             }
-            if (row.driverKey === "supabase-google") {
-                supabaseGoogleConfig(source.publicConfig);
-                if (!source.secrets?.publishableKey) throw new BadRequestException("runtime_publishable_key_missing");
-            }
-            const probe = this.probes?.has(row.driverKey) ? await this.probes.probe(row.driverKey, source, { integrationKey: row.integrationId ? String(row.integrationId) : undefined }) : null;
             const ready = row.driverKey === "local-password" || row.readinessSnapshot?.configFingerprint === source.configFingerprint && !!row.readinessSnapshot?.lastSuccessfulAuthAt;
             return { configuration: "passed", signIn: ready ? "passed" : "pending", reasonCode: ready ? null : "method_trial_required",
-                configFingerprint: source.configFingerprint, lastSuccessfulAuthAt: row.readinessSnapshot?.lastSuccessfulAuthAt || null, probe };
+                configFingerprint: source.configFingerprint, lastSuccessfulAuthAt: row.readinessSnapshot?.lastSuccessfulAuthAt || null };
         } catch (error) { return { configuration: "failed", signIn: "unavailable", reasonCode: error instanceof Error ? error.message : "source_unavailable" }; }
     }
 }
 
 export function sourceFingerprint(row: AuthConnectionEntity, publicConfig = row.publicConfig || {}, credentialRef = row.credentialRef,
-    credentialVersion = row.credentialVersion, integrationSessionVersion = 1, upstreamRevision?: string): string {
+    credentialVersion = row.credentialVersion, integrationSessionVersion = 1): string {
     return createHash("sha256").update(stableJson({ driverKey: row.driverKey, publicConfig, credentialRef: credentialRef || null,
-        credentialVersion: credentialVersion || 1, sessionVersion: row.sessionVersion || 1, integrationSessionVersion, ...(upstreamRevision ? { upstreamRevision } : {}), sessionPolicy: row.sessionPolicy || null, integrationId: row.integrationId ? String(row.integrationId) : null })).digest("hex");
+        credentialVersion: credentialVersion || 1, sessionVersion: row.sessionVersion || 1, integrationSessionVersion, sessionPolicy: row.sessionPolicy || null, integrationId: row.integrationId ? String(row.integrationId) : null })).digest("hex");
+}
+export function integrationConfigRevision(row: Pick<AuthProviderIntegrationEntity, 'publicConfig' | 'credentialRef' | 'credentialVersion'>): string {
+    return createHash('sha256').update(stableJson({ publicConfig: row.publicConfig, credentialRef: row.credentialRef, credentialVersion: row.credentialVersion })).digest('hex');
 }
 function stableJson(value: unknown): string {
     if (!value || typeof value !== "object") return JSON.stringify(value);

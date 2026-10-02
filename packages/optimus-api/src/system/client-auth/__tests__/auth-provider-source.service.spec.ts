@@ -1,15 +1,15 @@
-import { AuthProviderSourceService, sourceFingerprint } from "../auth-provider-source.service";
+import { AuthProviderSourceService, integrationConfigRevision, sourceFingerprint } from "../auth-provider-source.service";
 
 describe("Auth effective source and publication admission",()=>{
     function setup(){
-        const integration:any={integrationId:"i1",enabled:true,status:"degraded",sessionVersion:1,credentialRef:"authcred_instance",credentialVersion:2,publicConfig:{issuer:"https://issuer.example",clientId:"app",redirectUri:"https://platform.example/api/auth/callback"},syncStatus:"failed",lastDiscoveredAt:new Date(0),discoverySnapshot:{methods:[{methodKey:"google",upstreamState:"enabled"}]}};
-        const row:any={connectionId:"c1",connectionKey:"google",driverKey:"generic-oidc",integrationId:"i1",enabled:true,sessionVersion:1,publicConfig:{connection:"google-oauth2"},upstreamMethodKey:"google"};
+        const integration:any={integrationId:"i1",providerKind:"auth0",enabled:true,status:"degraded",sessionVersion:1,credentialRef:"authcred_instance",credentialVersion:2,publicConfig:{issuer:"https://issuer.example",clientId:"app",redirectUri:"https://platform.example/api/auth/callback"},syncStatus:"failed",lastDiscoveredAt:new Date(0),discoverySnapshot:{methods:[{methodKey:"google",upstreamState:"enabled"}]}};
+        const row:any={connectionId:"c1",connectionKey:"google",driverKey:"generic-oidc",integrationId:"i1",providerKind:"auth0",enabled:true,sessionVersion:1,publicConfig:{connection:"google-oauth2"},upstreamMethodKey:"google"};
         const credentials:any={resolve:jest.fn(async()=>({clientSecret:"server-only"}))};
         const connections:any={update:jest.fn(async(_q:any,change:any)=>Object.assign(row,change))};
         const service=new AuthProviderSourceService(connections,{findOne:async()=>integration}as any,credentials);
         return{service,row,integration,credentials};
     }
-    it("shares instance config and secret references while stale management remains observation only",async()=>{
+    it("shares instance config and secret references while stale inspection remains observation only",async()=>{
         const{service,row,credentials}=setup();
         const trial=await service.resolve(row,{trialOnly:true});
         expect(trial.publicConfig).toMatchObject({clientId:"app",connection:"google-oauth2"});
@@ -21,9 +21,20 @@ describe("Auth effective source and publication admission",()=>{
     });
     it("rejects explicit disabled evidence and strict freshness but keeps local choices",async()=>{
         const{service,row,integration}=setup();const trial=await service.resolve(row,{trialOnly:true});await service.recordSuccessfulAuth(row,trial.configFingerprint);
-        await expect(service.resolve(row,{binding:{bindingConfig:{requireFreshManagementCheck:true}}as any})).rejects.toThrow("management_check_stale");
+        await expect(service.resolve(row,{binding:{bindingConfig:{requireFreshInspection:true}}as any})).rejects.toThrow("provider_inspection_stale");
         integration.discoverySnapshot.methods[0].upstreamState="disabled";
         await expect(service.resolve(row)).rejects.toThrow("upstream_method_disabled");expect(row.enabled).toBe(true);
+    });
+    it("requires a current successful inspection only when strict freshness is explicitly selected", async () => {
+        const { service, row, integration } = setup();
+        const binding = { bindingConfig: { requireFreshInspection: true } } as any;
+        integration.lastDiscoveredAt = new Date();
+        integration.discoverySnapshot.connectionStatus = 'ready';
+        integration.discoverySnapshot.configRevision = integrationConfigRevision(integration);
+        await expect(service.resolve(row, { trialOnly: true, binding })).resolves.toBeDefined();
+        integration.discoverySnapshot.connectionStatus = 'unknown';
+        await expect(service.resolve(row, { trialOnly: true, binding })).rejects.toThrow('provider_inspection_stale');
+        await expect(service.resolve(row, { trialOnly: true })).resolves.toBeDefined();
     });
     it("invalidates evidence for runtime config or source epochs, without redefining a path",async()=>{
         const{service,row,integration}=setup();const trial=await service.resolve(row,{trialOnly:true});await service.recordSuccessfulAuth(row,trial.configFingerprint);
@@ -35,7 +46,7 @@ describe("Auth effective source and publication admission",()=>{
     it("reports incomplete configuration and preserves last known disabled evidence",async()=>{
         const {service,row,integration}=setup();
         delete integration.publicConfig.clientId;
-        expect(await service.check(row)).toMatchObject({configuration:"failed",reasonCode:"OIDC Connection config is incomplete"});
+        expect(await service.check(row)).toMatchObject({configuration:"failed",reasonCode:"oidc_configuration_invalid"});
         integration.discoverySnapshot.methods[0]={methodKey:"google",upstreamState:"unknown",lastKnownUpstreamState:"disabled"};
         await expect(service.resolve(row,{trialOnly:true})).rejects.toThrow("upstream_method_disabled");
     });

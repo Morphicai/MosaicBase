@@ -1,6 +1,6 @@
 # C 端身份架构
 
-> 当前实现说明，最后更新：2026-10-01。先阅读一页式的
+> 当前实现说明，最后更新：2026-10-02。先阅读一页式的
 > [C 端认证架构图](AUTH_ARCHITECTURE.html)，再按需查阅本文；平台总体拓扑见
 > [`ARCHITECTURE.md`](../ARCHITECTURE.md) 与 [平台总架构图](ARCHITECTURE.html)。
 > 下一阶段的多供应商与多登录方式目标见[设计文档](AUTH_MULTI_PROVIDER_DESIGN.md)；
@@ -20,9 +20,9 @@ Provider 身份 → External Identity → ClientUser → Platform Session → Co
 | 概念 | 当前事实 |
 |---|---|
 | 默认认证入口 | Realm `default-client`，用户目录 `default-client-users` |
-| Connection | 一个可启停、绑定、归档的真实登录方式配置；首批直接第三方是 Google |
-| Driver | 已部署协议实现，例如 `generic-oidc`、`supabase-jwks`、`local-password` |
-| Method Kind | 面向用户的 `google` / `password`，与 Driver 分离；历史通用 OIDC 保持未分类，合法内置密码 Policy 经迁移标为 `password` |
+| Connection | 一个可启停、绑定、归档的可执行登录路径；同类可多供应商并存 |
+| Driver | 已部署协议实现，例如 `generic-oidc`、`supabase-google`、`supabase-jwks`、`local-password` |
+| Method Kind | 面向用户的 `google` / `password` / `federated`，与 Driver 分离；托管路径不冒充具体社交方式 |
 | 内置密码 | `username-password` 是可选 Connection，不是强制默认能力 |
 | Secret | `credentialRef` 指向 write-only Credential Store；浏览器、列表、审计都不回显明文 |
 | 内部用户 | `ClientUser.userId` 是随机 UUID v4 字符串；外部身份以 `domain + connection + issuer + subject` 唯一映射 |
@@ -44,16 +44,16 @@ Provider 身份 → External Identity → ClientUser → Platform Session → Co
 - **数据库迁移**：SQLite/MySQL 通过同一套 TypeORM 增量迁移维护。客户端 UUID 变更已在完整 19 个迁移、MySQL 临时库与当前 dev SQLite 验证；dev 数据清理和配置保留范围见 UUID 验收记录。PostgreSQL 主服务 CLI 仍被既有 Entity 的 `datetime` 类型阻断，本次没有其 UUID 迁移验收结论。
 - **旧名称清理**：统一 TypeORM 迁移会移除 `legacy-client`、`legacy-client-users`、`legacy-local-password` 的空重复拓扑；若带有身份、会话、事务或自定义配置，迁移会停止并要求单独核对，不会自动合并用户或丢弃数据。运行时不再把这些旧 key 当作 `default-client`／`username-password` 的别名。
 - **历史外部账号**：`legacy-external-accounts` 仅由历史迁移在旧外部账号表有记录时创建，为禁用的身份关系锚点；没有对应的登录 Driver，也不在运行时允许列表。后续清理迁移遇到旧身份引用会停止，须按备份副本逐条处理，不能删除迁移或直接清除身份记录。管理员新建 Connection 时必须选择当前部署已注册的 Driver。
-- **真实供应商验收**：Auth0 Database OIDC 与 Supabase 邮箱密码 token exchange 已在独立测试 Realm 完成真实 Cookie、再次登录、刷新、退出和停用验收。Auth0/Supabase Google Social 与 Supabase Microsoft 原始证明仍未通过真实回调；环境现状与条件见[验收记录](../openspec/changes/auth-account-identifier-ownership/provider-acceptance-2026-09-29.md)。`pnpm check:legacy-client-auth` 目前为 0 个旧消费文件。
-- **跨供应商证明范围**：直连 Google 与受约束的 Auth0 Google Social 已实现规范身份／可信邮箱输出，但真实 Google 回调未通过；Supabase JWKS Driver 当前只把邮箱放入展示资料，尚不能输出跨供应商合并所需的可信 `canonicalIdentity`／`verifiedEmail`，因此这一路径不只是缺少真实验收。
+- **真实供应商验收**：Auth0 Database OIDC 与 Supabase 邮箱密码 token exchange 已在独立测试 Realm 完成真实 Cookie、再次登录、刷新、退出和停用验收。Auth0 Google Social 已有 2026-10-01 的真实证据；本轮 Supabase Google 与 Auth0 托管通过 Probe、真实回调、发布及 Portal 会话，见[当前验收记录](AUTH_PROVIDER_CONSUMPTION_ACCEPTANCE_2026-10-02.md)。Microsoft 仍未覆盖。早期条件见[历史验收记录](../openspec/changes/auth-account-identifier-ownership/provider-acceptance-2026-09-29.md)。`pnpm check:legacy-client-auth` 目前为 0 个旧消费文件。
+- **跨供应商证明范围**：直连 Google、受约束的 Auth0 Google Social 与 Supabase Google PKCE 已实现规范身份／可信邮箱输出。Auth0 Google 有历史真实证据，Supabase Google 在本轮完成真实回调；直连 Google 没有本轮外部验收结论。原 Supabase JWT 交换 Driver 仍只把邮箱放入展示资料，不能据此构造可信 `canonicalIdentity`／`verifiedEmail`。
 
 ## C 端入口
 
-### Google：后台逻辑试点（尚未做真实凭据验收）
+### Google：供应商路径与本次证明
 
-管理员在 Auth Console 选择 Google，填写 OAuth Client ID、Client Secret 和平台固定 `/api/auth/callback` URL。Secret 只写入 Credential Store；C 端从 `GET /auth/realms/:realmKey/public-config` 读取可用 `google` 方式，再传 `connectionKey` 开始授权码 + PKCE。回调验证 state、nonce、签名、issuer、audience 与过期时间后按 `issuer + sub` 映射内部用户。当前仅通过本地模拟与单元测试；真实 Google 授权码和平台 Cookie 验收仍待执行。
+管理员在 Auth Console 选择 Google，填写 OAuth Client ID、Client Secret 和平台固定 `/api/auth/callback` URL。Secret 只写入 Credential Store；C 端从 `GET /auth/realms/:realmKey/public-config` 读取可用 `google` 方式，再传 `connectionKey` 开始授权码 + PKCE。回调验证 state、nonce、签名、issuer、audience 与过期时间后按 `issuer + sub` 映射内部用户。直连路径保留但不是本轮新增方向；已配置的 Supabase Google 可直接由插件消费，并已通过真实授权回调和平台 Cookie 会话。
 
-历史 Auth0/Supabase Connection 保留其数据与身份映射；Portal 不依赖它们的 SDK 或登录环境变量。管理员现在可把固定 `google-oauth2` 的 Auth0 Social Connection 显式配置成 Google 方式，但真实 Google 回调仍待验收；普通 OIDC 或 Supabase JWT 不会自动被标成 Google。
+历史 Auth0/Supabase Connection 保留其数据与身份映射；Portal 不依赖它们的 SDK 或登录环境变量。管理员现在可把固定 `google-oauth2` 的 Auth0 Social Connection 显式配置成 Google 方式，该路径已有单独真实证据；普通 OIDC 或 Supabase JWT 不会自动被标成 Google。Supabase Google 使用独立 PKCE/本次 Google UserInfo 验证。
 
 ### 用户名密码：内置 Provider
 
@@ -77,7 +77,7 @@ Provider 身份 → External Identity → ClientUser → Platform Session → Co
 不读取浏览器全局变量；未来 React Native 可接另一种传输和安全存储，但原生登录仍需单独设计。
 
 `GET /auth/realms/:realmKey/public-config` 是登录方式唯一公开事实源，只返回已绑定、启用、
-非测试/非归档、Driver 和配置就绪的 `google`/`password`。客户端传其中的 `connectionKey`；
+非测试/非归档、Driver 和配置/试登录就绪的 `google`/`password`/`federated`。客户端传其中的 `connectionKey`；
 后台 begin 再校验绑定与配置。`GET /auth/session` 以当前 Cookie 核实用户，匿名返回明确状态，
 存储或网络故障返回错误，响应禁止共享缓存。SDK 方法使用 `{data,error}`，状态订阅发送
 `INITIALIZED`、`SIGNED_IN`、`SIGNED_OUT`、`USER_UPDATED` 和 `SESSION_REFRESHED`；
@@ -97,7 +97,7 @@ C 端 Header 的登录／注册弹窗与 `/auth` 页面渲染同一个 `AuthPane
 
 ## 多供应商组合边界
 
-Runtime 可同时发布多条已就绪的 Google 或密码 Connection。直连 Google 使用受验证的原始 `iss + sub`；固定 Auth0 Google Social 路径可从经签名的 Auth0 `google-oauth2|...` subject 提取 Google 规范键，只有被 Domain Policy 接受的独立邮箱证明才参与候选归属。Supabase Google/Microsoft 的原始证明尚未验收，不进入自动关联可信清单。完整目标与剩余能力见[多供应商设计](AUTH_MULTI_PROVIDER_DESIGN.md)。
+Runtime 可同时发布多条已就绪的 Google 或密码 Connection。直连 Google 使用受验证的原始 `iss + sub`；固定 Auth0 Google Social 路径可从经签名的 Auth0 `google-oauth2|...` subject 提取 Google 规范键，只有被 Domain Policy 接受的独立邮箱证明才参与候选归属。Supabase Google PKCE 独立核验本次 Google UserInfo、供应商用户及 Google subject 相关性，按 Domain 策略参与归属；本轮真实回调与会话通过，不据此宣称所有跨供应商关联组合已验收。Microsoft 未实现对应证明。完整目标与剩余能力见[多供应商设计](AUTH_MULTI_PROVIDER_DESIGN.md)。
 
 ## Connection 生命周期
 
@@ -178,21 +178,36 @@ Provider 扩展协议、Runtime Driver、Management Adapter、Probe Adapter、Ma
 [`AUTH_PROVIDER_EXTENSION_PROTOCOL.md`](AUTH_PROVIDER_EXTENSION_PROTOCOL.md)；可验收行为见
 [`AUTH_PROVIDER_EXTENSION_SPEC.md`](AUTH_PROVIDER_EXTENSION_SPEC.md)。
 
-当前实施与真实供应商检查记录见 [`AUTH_PROVIDER_EXTENSION_ACCEPTANCE_2026-10-01.md`](AUTH_PROVIDER_EXTENSION_ACCEPTANCE_2026-10-01.md)。
+当前实施与真实供应商检查记录见 [供应商消费验收](AUTH_PROVIDER_CONSUMPTION_ACCEPTANCE_2026-10-02.md)；此前管理授权证据保留在 [历史验收](AUTH_PROVIDER_EXTENSION_ACCEPTANCE_2026-10-01.md)。
 
 已有固定 Integration 的 Google 登录路径可先导入为待配置记录，复用来源的配置与运行凭据。缺共享运行凭据时后台显示准确缺项，不能试登录或发布；补齐凭据不重建路径，仍需真实试登录证据。独立 Google 路径的凭据要求保持原有约束。
 
-### 供应商设置管理与 React 组件扩展
+### 供应商插件接入、探测与消费
 
-后续规划（尚未实施）：[供应商消费开发方案](AUTH_PROVIDER_CONSUMPTION_PLAN.md) 已明确首期插件接入/探测/认证执行与平台管控边界，管理 API 与上游写入暂缓。以下段落描述当前实现，不表示新流程已经完成；实施后同步更新。
+当前默认流程已实现：平台按部署插件获取连接检查、逐方法状态、缺项/官方后台动作、检查时间/覆盖范围；插件负责供应商字段、配置规范化、公开端点检查和认证方法构造。原 OIDC/Supabase Google Runtime 作为插件内部执行能力复用，RCAM、业务 Session、本地开关和 Realm 发布仍由平台维护。
 
-已授权供应商的上游配置读写通过现有 Management Adapter 扩展；后台在所选认证来源内加载部署期登记的 Provider 自定义 React 管理组件。平台提供统一容器、授权与权限、安全上下文、保存确认和操作记录；组件负责供应商表单，普通 props/回调通知父应用重新读取服务端状态。上游开关、平台执行能力/本地开关、真实试登录与 Realm 发布保持独立。
+```mermaid
+flowchart LR
+    Admin[认证后台容器] --> Plugin[插件接入组件]
+    Plugin --> Inspect[当前来源 inspection / inspect]
+    Inspect --> Adapter[部署期供应商插件]
+    Adapter --> Public[供应商公开设置 / OIDC / JWKS]
+    Inspect --> Directory[统一方法目录]
+    Directory --> Control[验证 / 本地启停 / 项目发布]
+    SDK[平台 SDK 与 Auth UI] --> Runtime[固定路径与认证事务]
+    Runtime --> Provider[插件内部认证实现]
+    Provider --> RCAM[平台身份目录与 Session]
+```
 
-第一批 Supabase 运行凭据自动准备、Google 与固定业务回调组件及设置 API 已实现。当前已通过“读取→预览→真实补齐回调→读回→后台同步”验收；真实 Google 配置写入与登录尚未验收。当前不引入远程微应用加载、通用表单引擎或持久化审批 Plan。详细范围见 [设计](../openspec/changes/auth-provider-management-panels/design.md) 和 [任务](../openspec/changes/auth-provider-management-panels/tasks.md)，实际结果见 [验收记录](AUTH_PROVIDER_MANAGEMENT_ACCEPTANCE_2026-10-02.md)。
+Supabase 使用项目地址及现有公共客户端 Key，支持现代 Publishable 与上游当前有效的 anon；拒绝 service_role/Secret/signing secret。公开 Probe 读取上游开关，不能证明 Google Secret、允许回调或全部邮箱流程。Auth0/Better Auth/OIDC 通过受控 Discovery/JWKS 检查协议能力，内部方法目录为部分/未知；具体 Google 仅在准确配置及原证明约束下验证。
 
-OAuth 选择项目及 `runtime.prepare` 共用服务端准备能力：Secrets Read 读取已有 Publishable Key，无 Key 时用 Secrets Write 仅创建 publishable 类型并加密保存。权限不足提供具体 Scope 与原来源重新授权，保留发现与 Google 草稿；准备不创建业务用户或自动发布，仍需真实试登录。
+来源详情为「登录方式 / 接入与检查 / 检查记录」。插件通过部署期 React 注册加载，与后台同一构建；连接字段和引导归插件，组件通知只触发服务端重读。当前不加载任意远程 JS，也不复制供应商管理后台。
 
-直接管理范围按实际需求逐项接入，第一批第三方为 Google；其余认证方式提供所选来源的供应商后台入口，配置后由管理员同步目录。本地管理能力、上游开启与平台 Runtime 支持独立，不要求复制 Supabase 等供应商的完整管理后台。
+默认模块和路由已移除管理 OAuth、上游设置编辑、自动 Key 创建、周期管理发现和旧 rediscover/manual plan 入口；可独立复用的 Management Adapter/设置校验代码仍保留为后续能力，历史验收记录保留。后续管理增强不会成为当前运行前提。
+
+Probe 不发起用户登录、不创建业务账号/Session。首次发布仍要求对应执行指纹的真实试登录；试登录不发业务 Cookie，已发布后的 C 端认证才建立业务 Session。探测失败保留历史事实，明确关闭证据阻止对应新登录，刷新时间或显示名称不改变 Runtime 指纹。
+
+当前 Supabase 已通过真实 CLI 保存 Key、公开 Probe、原 Google 路径复用和试登录准备；首次真实浏览器返回原 Site URL；用户添加带 state 的回调白名单后，真实试登录、发布及共享 Auth UI/Portal 的 Session/刷新/退出/暂停已通过。Supabase Google 适配器支持固定 JWKS 的 RS256/ES256 与固定 Auth 服务验证的 HS256，保持独立本次 Google 证明检查。真实后台插件页、Native SDK/CLI、Better Auth 与 Auth0 托管路径的 Portal Session/刷新/退出已闭环。方案见 [开发方案](AUTH_PROVIDER_CONSUMPTION_PLAN.md)，证据及具体限制见 [验收记录](AUTH_PROVIDER_CONSUMPTION_ACCEPTANCE_2026-10-02.md)。
 
 ### 删除没有被用户消费的供应商来源
 

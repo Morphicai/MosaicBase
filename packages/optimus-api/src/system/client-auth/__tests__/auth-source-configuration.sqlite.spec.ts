@@ -17,14 +17,13 @@ import { ServiceRegistryEntity } from "../../service-ops/service-registry.entity
 import { AuthCredentialService } from "../auth-credential.service";
 import { AuthProviderSourceService } from "../auth-provider-source.service";
 import { AuthControlPlaneService } from "../auth-control-plane.service";
-import { AuthManagedDiscoveryService } from "../onboarding/auth-managed-discovery.service";
+import { AuthProviderIntegrationService } from "../onboarding/auth-provider-integration.service";
 import { ProviderOnboardingRegistry } from "../onboarding/provider-onboarding.registry";
-import { SupabaseManagementOAuthService } from "../onboarding/supabase-management-oauth.service";
 import { AuthStateStoreService } from "../auth-state-store.service";
 import { MemoryCacheService } from "@optimus/cache-contract";
 
 describe("source configuration with actual encrypted SQLite persistence", () => {
-    let database:Connection, managed:AuthManagedDiscoveryService, control:AuthControlPlaneService, sources:AuthProviderSourceService, credentials:AuthCredentialService;
+    let database:Connection, managed:AuthProviderIntegrationService, control:AuthControlPlaneService, sources:AuthProviderSourceService, credentials:AuthCredentialService;
     const fetchBefore=global.fetch;
     beforeEach(async()=>{
         process.env.DATABASE_PROVIDER="sqlite"; process.env.SQLITE_DATABASE_PATH=":memory:";
@@ -37,27 +36,25 @@ describe("source configuration with actual encrypted SQLite persistence", () => 
         sources=new AuthProviderSourceService(repository(AuthConnectionEntity),repository(AuthProviderIntegrationEntity),credentials);
         control=new AuthControlPlaneService(repository(AuthConnectionEntity),repository(AuthRealmEntity),repository(AuthRealmConnectionEntity),repository(AuthIdentityDomainEntity),
             repository(ServiceRegistryEntity),logs,{revokeByRealmConnection:async()=>undefined,revokeByConnection:async()=>undefined} as any,credentials,{has:()=>true} as any,sources);
-        managed=new AuthManagedDiscoveryService(repository(AuthProviderIntegrationEntity),repository(AuthOnboardingRunEntity),repository(AuthOnboardingPlanEntity),credentials,
+        managed=new AuthProviderIntegrationService(repository(AuthProviderIntegrationEntity),repository(AuthOnboardingRunEntity),repository(AuthOnboardingPlanEntity),credentials,
             new ProviderOnboardingRegistry(),control,logs,sources);
         const domain=await control.createIdentityDomain({domainKey:"members",name:"Members"});
         for(const realmKey of ["shop","content"])await control.createRealm({realmKey,name:realmKey,identityDomainId:String(domain.identityDomainId)});
     });
     afterEach(async()=>{global.fetch=fetchBefore;await database.close();delete process.env.DATABASE_PROVIDER;delete process.env.SQLITE_DATABASE_PATH;});
 
-    it("creates one Auth0 source with separate encrypted runtime/management credentials and reuses a verified path across projects",async()=>{
-        global.fetch=jest.fn(async(url:any)=>({ok:true,json:async()=>String(url).endsWith("/oauth/token")?{access_token:"fixture-mgmt"}:
-            String(url).includes("/connections?")?{connections:[{id:"con-google",name:"google-oauth2",strategy:"google-oauth2"}],total:1}:
-            String(url).includes("/clients?")?{clients:[{client_id:"login-app",app_type:"regular_web"}],total:1}:{clients:[{client_id:"login-app"}]}})) as any;
-        const values={issuer:"https://tenant.auth0.com/",clientId:"login-app",clientSecret:"runtime-value",redirectUri:"http://localhost:8084/api/auth/callback"};
-        const created=await managed.createSource({providerKind:"auth0",displayName:"主认证",values,managementCredential:{domain:"tenant.auth0.com",clientId:"management-app",clientSecret:"management-value"}});
+    it("creates one Auth0 source without management credentials and reuses a verified path across projects",async()=>{
+        global.fetch=jest.fn(async(url:any)=>({ok:true,json:async()=>String(url).endsWith('/jwks') ? {keys:[{kty:'RSA',use:'sig',kid:'fixture'}]} :
+            {issuer:'https://tenant.auth0.com/',authorization_endpoint:'https://tenant.auth0.com/authorize',token_endpoint:'https://tenant.auth0.com/token',jwks_uri:'https://tenant.auth0.com/jwks',id_token_signing_alg_values_supported:['RS256']}})) as any;
+        const values={issuer:"https://tenant.auth0.com/",clientId:"login-app",clientSecret:"runtime-value",redirectUri:"http://localhost:8084/api/auth/callback",connection:"google-oauth2"};
+        const created=await managed.createSource({providerKind:"auth0",displayName:"主认证",values});
         expect(created.sourceKey).toMatch(/^auth0-/);
         expect(JSON.stringify(created)).not.toContain("runtime-value");expect(JSON.stringify(created)).not.toContain("management-value");
         const row=await database.getRepository(AuthProviderIntegrationEntity).findOneOrFail({where:{integrationKey:created.sourceKey}});
-        expect(row.credentialRef).not.toBe(row.provisioningCredentialRef);
+        expect(row.provisioningCredentialRef).toBeNull();
         expect(await credentials.resolve(row.credentialRef)).toEqual({clientSecret:"runtime-value"});
-        expect(await credentials.resolve(row.provisioningCredentialRef)).toMatchObject({clientId:"management-app"});
         expect(JSON.stringify(await database.getRepository(AuthCredentialEntity).find())).not.toContain("runtime-value");
-        const imported=await managed.importMethod(created.sourceKey,"con-google",{});
+        const imported=await managed.importMethod(created.sourceKey,"google-oauth2",{});
         const path=await database.getRepository(AuthConnectionEntity).findOneOrFail({where:{connectionKey:imported.connectionKey}});
         expect(await database.getRepository(AuthRealmConnectionEntity).count()).toBe(0);
         await control.bindConnection("shop",{connectionId:String(path.connectionId),enabled:false});
@@ -68,7 +65,7 @@ describe("source configuration with actual encrypted SQLite persistence", () => 
         await control.updateBinding("shop",path.connectionKey,{enabled:true,bindingConfig:{displayName:"Google · 主认证"}});
         await control.bindConnection("content",{connectionId:String(path.connectionId),enabled:true});
         expect(await database.getRepository(AuthConnectionEntity).count()).toBe(1);
-        expect(await database.getRepository(AuthCredentialEntity).count()).toBe(2);
+        expect(await database.getRepository(AuthCredentialEntity).count()).toBe(1);
         const {clientSecret,...publicValues}=values;
         await managed.configureSource("integration",created.sourceKey,{displayName:"更新显示名称",values:publicValues});
         const after=await database.getRepository(AuthConnectionEntity).findOneOrFail({where:{connectionId:path.connectionId}});
@@ -77,54 +74,15 @@ describe("source configuration with actual encrypted SQLite persistence", () => 
         await expect(managed.configureSource("integration",created.sourceKey,{displayName:"changed",values:{...publicValues,clientId:"another-app"}})).rejects.toThrow("身份来源和登录应用已固定");
     });
 
-    it("derives Supabase endpoints, rejects a mismatched management scope before writing and represents discovery failure explicitly",async()=>{
-        const values={projectUrl:"https://abcdefghijklmnopqrst.supabase.co",publishableKey:"publishable-fixture",redirectUri:"http://localhost:8084/api/auth/callback"};
-        await expect(managed.createSource({providerKind:"supabase",displayName:"产品账号",values,managementCredential:{projectRef:"different",accessToken:"fixture"}})).rejects.toThrow("当前 Supabase 项目");
-        expect(await database.getRepository(AuthCredentialEntity).count()).toBe(0);
-        global.fetch=jest.fn(async()=>{throw new Error("offline");});
-        const created=await managed.createSource({providerKind:"supabase",displayName:"产品账号",values,managementCredential:{projectRef:"abcdefghijklmnopqrst",accessToken:"fixture"}});
-        const directory=await managed.methodDirectory(created.sourceKey);
-        expect(directory.integration.syncStatus).toBe("failed");
-        expect(directory.integration.publicConfig).toMatchObject({issuer:values.projectUrl+"/auth/v1",jwksUrl:values.projectUrl+"/auth/v1/.well-known/jwks.json"});
+    it("derives Supabase endpoints and reports missing public settings without a management request", async () => {
+        const values = { projectUrl:'https://abcdefghijklmnopqrst.supabase.co', clientKey:'sb_publishable_fixture', redirectUri:'http://localhost:8084/api/auth/callback' };
+        global.fetch = jest.fn(async () => { throw new Error('offline'); });
+        const created = await managed.createSource({ providerKind:'supabase', displayName:'产品账号', values });
+        const directory = await managed.methodDirectory(created.sourceKey);
+        expect(directory.integration.syncStatus).toBe('unknown');
+        expect(directory.integration.provisioningCredentialRef).toBeNull();
+        expect(directory.integration.publicConfig).toMatchObject({ issuer:values.projectUrl+'/auth/v1', jwksUrl:values.projectUrl+'/auth/v1/.well-known/jwks.json' });
         expect(await database.getRepository(AuthRealmConnectionEntity).count()).toBe(0);
-    });
-
-    it("replaces a deleted OAuth App's management grant on the same source without changing runtime credentials, paths or bindings", async () => {
-        const projectRef = "abcdefghijklmnopqrst";
-        global.fetch = jest.fn(async (url: any) => ({ ok: true, json: async () => String(url).endsWith("/config/auth")
-            ? { external_google_enabled: true, external_email_enabled: true } : { ref: projectRef, name: "Fixture" } })) as any;
-        const created = await managed.createSource({ providerKind: "supabase", displayName: "Original",
-            values: { projectUrl: `https://${projectRef}.supabase.co`, publishableKey: "sb_publishable_original", redirectUri: "http://localhost:8084/api/auth/callback" },
-            managementCredential: { projectRef, accessToken: "deleted-app-access", refreshToken: "deleted-app-refresh" } });
-        const original = await database.getRepository(AuthProviderIntegrationEntity).findOneOrFail({ where: { integrationKey: created.sourceKey } });
-        const imported = await managed.importMethod(created.sourceKey, "google", {});
-        const path = await database.getRepository(AuthConnectionEntity).findOneOrFail({ where: { connectionKey: imported.connectionKey } });
-        await control.bindConnection("shop", { connectionId: String(path.connectionId), enabled: false });
-        await managed.setIntegrationStatus(created.sourceKey, false, "pause");
-        const bindings = await database.getRepository(AuthRealmConnectionEntity).find();
-        const originalRuntimeSecret = await credentials.resolve(original.credentialRef);
-        const oauth = new SupabaseManagementOAuthService({ get: (key: string) => key === "NODE_ENV" ? "development" : undefined } as any,
-            new AuthStateStoreService(new MemoryCacheService()), managed, {
-                authorize: () => ({ authorizationUrl: "https://api.supabase.com/v1/oauth/authorize" }),
-                exchangeCallback: async () => ({ accessToken: "new-app-access", refreshToken: "new-app-refresh" }),
-                listResources: async () => [{ key: projectRef, displayName: "Fixture", scope: {}, metadata: {} }], prepareRuntimeCredential: async () => ({ publishableKey: "sb_publishable_fixture" }),
-            } as any, { findOne: async () => ({ id: "admin" }) } as any, database.getRepository(AuthProviderIntegrationEntity));
-        const nonce = randomBytes(32).toString("base64url");
-        const begun = await oauth.begin("admin", nonce, created.sourceKey);
-        const selection = await oauth.complete(nonce, begun.flowId, "new-code");
-        await oauth.selectProject({ actorId: "admin", flowId: selection.flowId, projectRef, displayName: "Original" });
-        const after = await database.getRepository(AuthProviderIntegrationEntity).findOneOrFail({ where: { integrationKey: created.sourceKey } });
-        expect(await database.getRepository(AuthProviderIntegrationEntity).count()).toBe(1);
-        expect(after).toMatchObject({ integrationId: original.integrationId, provisioningCredentialRef: original.provisioningCredentialRef,
-            credentialRef: original.credentialRef, credentialVersion: original.credentialVersion, publicConfig: original.publicConfig, enabled: false, sessionVersion: original.sessionVersion, status: "disabled" });
-        expect(await credentials.resolve(after.provisioningCredentialRef)).toMatchObject({ accessToken: "new-app-access", refreshToken: "new-app-refresh" });
-        const versions = await database.getRepository(AuthCredentialEntity).find({ where: { credentialRef: after.provisioningCredentialRef }, order: { version: "ASC" } });
-        expect(versions.map(row => ({ version: row.version, active: row.isActive }))).toEqual([{ version: 1, active: false }, { version: 2, active: true }]);
-        expect(JSON.stringify(versions)).not.toMatch(/new-app-access|deleted-app-access/);
-        expect(await database.getRepository(AuthConnectionEntity).count()).toBe(1);
-        expect(await database.getRepository(AuthRealmConnectionEntity).find()).toEqual(bindings);
-        expect(await credentials.resolve(after.credentialRef)).toEqual(originalRuntimeSecret);
-        await expect(sources.resolve(path, { trialOnly: true })).rejects.toThrow("disabled or unavailable");
     });
 
     it("derives the Better Auth issuer from its service origin and keeps confidential RP credentials write-only",async()=>{

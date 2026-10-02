@@ -1,28 +1,29 @@
+import { withOidcInspection, withSupabaseInspection, withLocalInspection } from "./provider-inspection.adapters";
 import { Injectable } from "@nestjs/common";
-import { OnboardingAdapterManifest, OnboardingAdapterRegistry, validateFields } from "@optimus/auth-provider-contract";
+import { OnboardingAdapter, OnboardingAdapterManifest, ProviderExtensionRegistry, validateFields } from "@optimus/auth-provider-contract";
 import { auth0OnboardingAdapter, googleOnboardingAdapter, supabaseOnboardingAdapter, usernamePasswordOnboardingAdapter } from "./provider-onboarding.adapters";
 
 @Injectable()
 export class ProviderOnboardingRegistry {
-    private readonly registry: OnboardingAdapterRegistry;
+    private readonly registry: ProviderExtensionRegistry;
 
     constructor() {
         const configured = (process.env.AUTH_ONBOARDING_PROVIDER_ALLOWLIST || "")
             .split(",")
             .map((value) => value.trim())
             .filter(Boolean);
-        this.registry = new OnboardingAdapterRegistry(configured);
-        this.registry.register(auth0OnboardingAdapter);
-        this.registry.register(googleOnboardingAdapter);
-        this.registry.register(supabaseOnboardingAdapter);
-        this.registry.register(usernamePasswordOnboardingAdapter);
+        this.registry = new ProviderExtensionRegistry(configured);
+        this.register(withOidcInspection(auth0OnboardingAdapter, () => "https://manage.auth0.com/dashboard"));
+        this.register(withOidcInspection(googleOnboardingAdapter));
+        this.register(withSupabaseInspection(supabaseOnboardingAdapter));
+        this.register(withLocalInspection(usernamePasswordOnboardingAdapter));
         const fields = [
             { key: "issuer", label: "Issuer", type: "url" as const, required: true },
             { key: "clientId", label: "Client ID", type: "string" as const, required: true },
             { key: "redirectUri", label: "平台 Callback", type: "url" as const, required: true },
         ];
-        for (const providerKind of ["better-auth", "oidc"]) this.registry.register({
-            manifest: { providerKind, displayName: providerKind === "better-auth" ? "Better Auth" : "标准 OIDC", sourceKind: "integration", sourcePublicFields: providerKind === "better-auth" ? [
+        for (const providerKind of ["better-auth", "oidc"]) this.register(withOidcInspection({
+            manifest: { admin: { panelKey: "oidc-connect" }, runtimePublicFields: ["issuer", "clientId", "redirectUri", "scope", "jwksUrl", "discoveryUrl", "audience", "maxAge"], identityFields: ["issuer", "clientId"], providerKind, displayName: providerKind === "better-auth" ? "Better Auth" : "标准 OIDC", sourceKind: "integration", sourcePublicFields: providerKind === "better-auth" ? [
                 { key: "serviceUrl", label: "Better Auth 服务地址", type: "url", required: true, placeholder: "http://127.0.0.1:8106", help: "填写已部署服务的 origin。平台会推导该服务的 OIDC 地址。" }, ...fields.filter(field => field.key !== "issuer")] : fields, runtimeMethods: { federated: { driverKey: "generic-oidc", methodKind: "federated", interaction: "redirect" } }, driverKey: "generic-oidc", contractVersion: "1.0.0", capabilities: ["manual"],
                 manualPublicFields: fields, runtimeSecretFields: [{ key: "clientSecret", label: "Client Secret", type: "secret", required: providerKind === "better-auth" }], provisioningCredentialFields: [] },
             normalizeSource: input => {
@@ -35,7 +36,12 @@ export class ProviderOnboardingRegistry {
                 return { publicConfig:{...publicConfig,scope:"openid profile email"},...(clientSecret?{runtimeSecret:{clientSecret:String(clientSecret)}}:{}) };
             },
             validateManual: input => validateFields(fields, input), normalizeManual: input => { const { clientSecret, ...publicConfig } = input; return { publicConfig: { ...publicConfig, scope: "openid profile email" }, ...(clientSecret ? { runtimeSecret: { clientSecret: String(clientSecret) } } : {}) }; },
-        });
+        }));
+    }
+
+    register(adapter: OnboardingAdapter): void {
+        if (!adapter.inspect || !adapter.describeMethod || !adapter.checkRuntime) throw new Error("Provider plugin must implement inspection and runtime checks");
+        this.registry.register({ manifest: adapter.manifest, config: adapter, conformance: {} });
     }
 
     list(): OnboardingAdapterManifest[] {
@@ -45,6 +51,6 @@ export class ProviderOnboardingRegistry {
     }
 
     get(providerKind: string) {
-        return this.registry.get(providerKind);
+        return this.registry.get(providerKind).config!;
     }
 }

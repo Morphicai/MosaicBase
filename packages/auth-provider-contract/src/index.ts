@@ -134,6 +134,7 @@ export * from "./onboarding";
 export * from "./native-password";
 export * from "./service-protocol";
 export * from "./extension";
+export * from "./inspection";
 
 async function expectRejected(fn: () => Promise<unknown>): Promise<void> {
     try {

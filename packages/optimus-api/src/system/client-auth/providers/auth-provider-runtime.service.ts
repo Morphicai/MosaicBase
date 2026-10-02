@@ -345,7 +345,7 @@ export class AuthProviderRuntimeService {
     private async requireGoogleReady(row: AuthConnectionEntity, resolved?: import("@optimus/auth-provider-contract").AuthProviderConnection): Promise<void> {
         if (row.driverKey === "supabase-google") {
             const source = resolved || await this.toProviderConnection(row); supabaseGoogleConfig(source.publicConfig);
-            if (!source.secrets?.publishableKey) throw new BadRequestException("Supabase publishable key unavailable");
+            if (!source.secrets?.clientKey) throw new BadRequestException("Supabase public client key unavailable");
             return;
         }
         if (row.driverKey !== "generic-oidc" || !this.registry.has(row.driverKey)) throw new BadRequestException("Google Connection is not ready");
