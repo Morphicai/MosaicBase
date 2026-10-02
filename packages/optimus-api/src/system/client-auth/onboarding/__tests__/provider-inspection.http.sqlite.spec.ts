@@ -110,6 +110,14 @@ describe("Provider inspection HTTP with encrypted SQLite", () => {
         expect((await sources.check(await repo.findOneOrFail(connection.connectionId))).signIn).toBe('pending');
         expect(await repo.count()).toBe(1);
     });
+    it('imports an enabled non-Google redirect through the generic Supabase Runtime', async () => {
+        const imported = await managed.importMethod(key, 'azure', {});
+        const connection = await db.getRepository(AuthConnectionEntity).findOneOrFail({ where: { connectionKey: imported.connectionKey } });
+        expect(connection.driverKey).toBe('supabase-social');
+        expect(connection.methodKind).toBe('microsoft');
+        expect(connection.publicConfig).toMatchObject({ provider: 'azure' });
+        expect((await managed.methodDirectory(key)).methods).toEqual(expect.arrayContaining([expect.objectContaining({ methodKey: 'azure', supported: true, connectionKey: imported.connectionKey })]));
+    });
     it('retains prior facts on unknown and stops new login on confirmed disabled evidence', async () => {
         const imported = await managed.importMethod(key, 'google', {});
         const repo = db.getRepository(AuthConnectionEntity);

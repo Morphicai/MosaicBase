@@ -42,7 +42,7 @@ SDK 调平台 Realm-scoped begin；平台固定 Connection、Domain、nonce/stat
 
 现有 Integration、Connection、Credential Store、Realm Binding、身份目录和 Session 复用；本轮无新结构迁移，无历史配置回填或旧字段转换，当前调用方统一使用 `clientKey`。
 
-`methodKey` 只在同一供应商实例内唯一；导入后的 `connectionKey` 是平台稳定唯一方法 ID。后台复制该 ID 后，目标 SDK 可以调用 `begin({ connectionKey })`。发布设置 Realm Binding 的暴露/准入；未发布不会进入该项目公开 API/SDK 清单。管理后台能力目录消费适配器的 `listed`，Supabase 列出其已配置开启的方式；适配器执行支持、平台路径、试登录和 Realm 发布分别显示。已开启但未实现的方式仍显示在能力目录中。平台不按名称/开关猜测显示，其它配置通过插件官方链接引导。上游开启但无执行实现保留在能力目录中，但不能接入、验证或发布；当前代码中 Supabase 只有 Google 有执行描述；后续通用 redirect Runtime 完成后，其它已开启跳转方式也可获得执行描述。
+`methodKey` 只在同一供应商实例内唯一；导入后的 `connectionKey` 是平台稳定唯一方法 ID。后台复制该 ID 后，目标 SDK 可以调用 `begin({ connectionKey })`。发布设置 Realm Binding 的暴露/准入；未发布不会进入该项目公开 API/SDK 清单。管理后台能力目录消费适配器的 `listed`，Supabase 列出其已配置开启的方式；适配器执行支持、平台路径、试登录和 Realm 发布分别显示。已开启但未实现的方式仍显示在能力目录中。平台不按名称/开关猜测显示，其它配置通过插件官方链接引导。上游开启但无执行实现保留在能力目录中，但不能接入、验证或发布；当前代码中 Supabase Google 使用专用证明，其它已开启跳转方式使用通用 Supabase OAuth/PKCE Runtime；邮箱、手机号/OTP 和匿名方式仍等待各自 Runtime。
 
 ## 通用认证交互协议
 

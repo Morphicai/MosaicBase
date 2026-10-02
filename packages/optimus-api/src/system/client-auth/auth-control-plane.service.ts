@@ -476,6 +476,9 @@ function assertKnownDriverPublicConfig(driverKey: string, config: Record<string,
         assertUrlField(config, "issuer");
         assertUrlField(config, "jwksUrl");
         assertStringField(config, "audience");
+    } else if (driverKey === "supabase-social") {
+        assertStringField(config, "provider");
+        if (!/^[a-z][a-z0-9_]{0,63}$/.test(String(config.provider)) || ["email", "phone", "anonymous_users"].includes(String(config.provider))) throw new BadRequestException("Supabase social provider is invalid");
     } else if (driverKey === "local-password") {
         try {
             parseLocalPasswordPolicy(config);

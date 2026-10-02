@@ -20,7 +20,7 @@
 
 ## 4. 后续 Runtime 实施（设计 review 后新增，尚未开始）
 
-- [ ] 4.1 将平台公开认证入口收敛为通用 `begin({ connectionKey })` 与 `interaction` 结果，移除公开协议对供应商 Driver/Google/password/federated 名称的依赖；验证 redirect、credential-request、challenge 三类交互的 SDK/SSR/订阅行为。
-- [ ] 4.2 为 Supabase 适配器实现通用第三方 redirect Runtime；已开启的 Apple、Microsoft、GitHub、Kakao 等方式通过统一 PKCE 消费，Google 保留额外 UserInfo/canonical proof；验证 issuer、audience、用户 subject、身份 provider、重放和错误回调。
+- [x] 4.1 将平台公开认证入口收敛为通用 `begin({ connectionKey })` 与 `interaction` 结果，移除公开协议对供应商 Driver/Google/password/federated 名称的依赖；验证 redirect、credential-request、challenge 三类交互的 SDK/SSR/订阅行为。
+- [x] 4.2 为 Supabase 适配器实现通用第三方 redirect Runtime；已开启的 Apple、Microsoft、GitHub、Kakao 等方式通过统一 PKCE 消费，Google 保留额外 UserInfo/canonical proof；验证 issuer、audience、用户 subject、身份 provider、重放和错误回调。
 - [ ] 4.3 为邮箱、手机号/OTP、匿名等非 redirect 方式分别设计 credential/challenge Runtime；未完成前保留能力目录但禁止导入、试登录和发布。
-- [ ] 4.4 用当前 dev 完成至少一条新增 Supabase redirect 方式的真实试登录、发布、SDK/Auth UI/Portal 会话验收，并更新架构与验收记录。
+- [ ] 4.4 用当前 dev 完成至少一条新增 Supabase redirect 方式的真实试登录、发布、SDK/Auth UI/Portal 会话验收，并更新架构与验收记录。代码 Runtime 已接入，仍缺供应商账号实际授权证据。

@@ -248,6 +248,6 @@ Auth0 托管数据库、Supabase JWT 身份交换与 Auth0 Google 实际授权�
 
 供应商适配器返回的是供应商能力目录，平台不把供应商 Driver 名称暴露给 SDK/UI。每个方式声明一个通用交互：`redirect`（跳转）、`credential-request`（输入）或 `challenge`（OTP/验证码/设备挑战）。平台依据 `connectionKey` 选择方式，依据 `interaction` 驱动界面。
 
-管理后台可以展示 Supabase 已开启的 Google、Apple、Microsoft、GitHub、邮箱、手机号等方式，同时显示适配器是否已具备执行 Runtime。只有执行描述、配置检查、试登录和 Realm 发布都通过的方式才进入 C 端 API/SDK。当前 Google 已完成真实闭环；其他跳转型第三方应接入通用 OAuth Runtime，输入型方式另行实现。
+管理后台可以展示 Supabase 已开启的 Google、Apple、Microsoft、GitHub、邮箱、手机号等方式，同时显示适配器是否已具备执行 Runtime。只有执行描述、配置检查、试登录和 Realm 发布都通过的方式才进入 C 端 API/SDK。当前 Google 已完成真实闭环；其他跳转型第三方已接入通用 OAuth Runtime，但仍需各自真实试登录后发布；输入型方式另行实现。
 
 平台不应维护“Google 逻辑”“Supabase 逻辑”这类公开分支。供应商差异封装在适配器内部，平台只负责交互调度、事务安全、身份目录和业务会话。

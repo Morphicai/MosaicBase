@@ -2,7 +2,7 @@
 
 ## Why
 
-后台能力目录、适配器执行支持和项目公开清单需要彻底分开。当前 Supabase 只实现 Google Runtime，导致已由供应商配置好的其它跳转方式无法进入统一发布流程；同时平台公开模型不应暴露供应商 Driver 名称。
+后台能力目录、适配器执行支持和项目公开清单需要彻底分开。此前 Supabase 只实现 Google Runtime，导致已由供应商配置好的其它跳转方式无法进入统一发布流程；本轮将补齐通用 redirect Runtime，同时平台公开模型不暴露供应商 Driver 名称。
 
 ## What Changes
 

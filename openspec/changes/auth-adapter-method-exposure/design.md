@@ -2,13 +2,13 @@
 
 ## Context
 
-基点 main `1901d3b`，工作区业务代码干净。截图与 MethodPanel 代码证明“尚未接入”同时表示 adapter 未实现和 Connection 未创建。SDK 已有 connectionKey，却还强制 kind 三选一。Runtime 的 publicMethod 函数也在核心按名称构造描述。现有 Credential Store、RCAM、严格身份声明准入及会话继续有效。
+基点 main `1901d3b`，本轮已完成通用 SDK begin 和 Supabase redirect Runtime。截图与 MethodPanel 代码证明“尚未接入”同时表示 adapter 未实现和 Connection 未创建。SDK 已有 connectionKey，却还强制 kind 三选一。Runtime 的 publicMethod 函数也在核心按名称构造描述。现有 Credential Store、RCAM、严格身份声明准入及会话继续有效。
 
 ## Goals / Non-Goals
 
 Goals：供应商适配器拥有公开方法知识；平台只消费安全描述和发布关系；唯一 ID 直接驱动 SDK/UI；列表只呈现有效配置与已有路径。
 
-Non-Goals：本轮只更新目标设计，不实现新的 Supabase Runtime；不修改可信邮箱/规范身份准入，不做管理 API 或上游写入，不增加数据迁移。方法的展示类型可扩展不意味着新身份声明已受信。
+Non-Goals：本轮不实现邮箱/手机号/匿名等非 redirect Runtime；不修改可信邮箱/规范身份准入，不做管理 API 或上游写入，不增加数据迁移。方法的展示类型可扩展不意味着新身份声明已受信。
 
 ## Decisions
 

@@ -6,7 +6,7 @@
 
 - 平台按部署插件获取配置规范化、检查结果与方法描述；插件负责供应商字段、公开接口、Key 类型、端点检查、缺项说明及官方后台链接。
 - 来源编排为 `AuthProviderIntegrationService`，通过 inspection/inspect 获取统一结果，不包含管理 OAuth/Key 创建/上游写入协调器或周期管理任务。
-- OIDC 与 Supabase Google 的原认证验证继续使用现有 Driver；身份归属、平台 Session、项目发布仍归平台。
+- OIDC 与 Supabase Google 的原认证验证继续使用现有 Driver；Supabase 其它跳转型第三方使用新增通用 PKCE Runtime；身份归属、平台 Session、项目发布仍归平台。
 - 后台为「登录方式 / 接入与检查 / 检查记录」。自定义 React 插件可仅提供连接和检查能力；组件通知仅触发服务端重读。
 - 当前 Supabase 的完整公开 `external` flags 可被展示，未部署 Runtime 的方法不可发布。Auth0 OIDC 探测仅确认协议能力，托管方法目录为部分/未知；指定 `google-oauth2` 才按原已审核证明规则标为 Google。
 
@@ -53,10 +53,10 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| Provider Contract | 18 tests 通过，含检查结果安全性、部分目录、外链、重复登记与多 Runtime 描述 |
+| Provider Contract | 20 tests 通过，含检查结果安全性、部分目录、外链、重复登记与多 Runtime 描述 |
 | API 认证模块 | 31 suite / 213 tests 全模块通过；最终准入/检查清理后 3 suite / 24 tests 定向通过，含新增严格检查行为和新 Probe HTTP/SQLite、凭据加密、同类路径、删除保护、身份冲突、签名/audience/nonce/重放及 Session 回归 |
 | 后台 | 3 suite / 16 tests 通过，含插件固定实例调用、迟到结果隔离、缺组件、安全外链、Secret 清理及无管理入口 |
-| SDK | 13 tests 通过，含请求级服务端隔离、精确方法选择及订阅回归 |
+| SDK | 15 tests 通过，含通用 begin/interaction、请求级服务端隔离、精确方法选择及订阅回归 |
 | CLI | 16 tests 通过 |
 | 构建 | Contract、API build 配置 TypeScript 与后台 production build 通过 |
 
@@ -65,7 +65,7 @@
 ## 完成范围与限制
 
 1. Supabase 现有 Google、Auth0 托管、Better Auth 本地 OIDC 和 Native 已完成各自的真实接入/试登录/平台会话消费。
-2. Auth0 托管路径不代表所有社交方式均已枚举或验收；Microsoft/Apple/短信/其它未部署方式仍不可发布。本轮没有扩大跨供应商关联策略。
+2. Auth0 托管路径不代表所有社交方式均已枚举或验收。Supabase Apple/Microsoft/GitHub 等跳转方式已有通用 Runtime，可以接入并等待各自真实试登录；邮箱、手机号/OTP、匿名方式仍未实现。本轮没有扩大跨供应商关联策略。
 3. 本轮没有管理 OAuth/Management API 或上游写入。Supabase Redirect URLs 由用户在供应商后台配置；首次真实回调未匹配的失败证据保留。
 4. 独立旧管理变更的未完成任务继续暂缓；不将其标为完成。当前变更任务 5.2/5.3 的真实门槛均已通过。
 
@@ -118,3 +118,9 @@
 自动化调用路径：现有 CLI 通用 API用于配置、探测、发布和暂停；共享 SDK/Auth UI 用于真实方法选择和发起认证；已登录的普通 Chrome 完成供应商跳转；同源请求验证真实浏览器 Session。没有接入 CI 或新增场景引擎。
 
 最终检查：本轮新增/修改文档的本地链接全部可解析，`git diff --check` 与 OpenSpec strict 校验通过；DTO 重命名及移除默认 Probe Registry 后的 API TypeScript 与 12 项 HTTP/SQLite 检查通过。四个 dev 服务保持运行，当前 Supabase 来源已恢复启用且 Google 路径保持发布，方便后续体验。
+
+## 通用 Supabase redirect Runtime（实现进度）
+
+本轮新增 `supabase-social` 作为适配器内部 Runtime，不进入平台公开 API/SDK。Supabase 已开启的 Apple、Microsoft、GitHub、Kakao 等跳转方式由适配器目录列出，并可导入为 redirect Connection；统一通过服务器 PKCE Code 交换、固定 issuer/audience、JWT/JWKS 或 Auth `/user` 验证、Supabase 用户 subject 和 provider identity 关联后返回平台身份。Google 仍使用专用 `supabase-google` Driver，以保留 Google UserInfo、规范 subject 和可信邮箱证明。
+
+HTTP/SQLite 导入验收已经通过：Azure/Microsoft 方式生成 `supabase-social` Connection，methodKind 为 `microsoft`，provider 配置固定为 `azure`，能力目录标记 supported=true。当前尚未使用真实 Microsoft/Apple 账号完成试登录、发布和 Portal Session，因此任务 4.4 保持未完成。邮箱、手机号/OTP、匿名方式只展示能力目录，不允许接入或发布。

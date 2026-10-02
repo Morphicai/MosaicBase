@@ -15,7 +15,9 @@ describe('Provider plugin inspection without management authorization', () => {
         const result = await plugin.inspect(context); assertProviderInspection(result);
         expect(result).toMatchObject({ connectionStatus: 'ready', coverage: { complete: true } });
         expect(result.methods).toEqual(expect.arrayContaining([expect.objectContaining({ methodKey: 'azure', kind: 'microsoft' }), expect.objectContaining({ methodKey: 'future_provider', upstreamState: 'enabled' })]));
-        expect(plugin.describeMethod(context, 'azure')).toBeNull();
+        expect(plugin.describeMethod(context, 'azure')).toMatchObject({ driverKey: 'supabase-social', methodKind: 'microsoft', interaction: 'redirect' });
+        expect(plugin.describeMethod(context, 'email')).toBeNull();
+        expect((plugin.describePublicMethod as any)({ ...context, driverKey: 'supabase-social' }, { methodKey: 'azure', kind: 'microsoft', displayName: 'Microsoft' })).toMatchObject({ kind: 'microsoft', interaction: 'redirect' });
         expect(result.methods.find(method => method.methodKey === 'google').listed).toBe(true);
         expect(result.methods.find(method => method.methodKey === 'github').listed).toBe(false);
         expect(plugin.describeMethod(context, 'google').driverKey).toBe('supabase-google');

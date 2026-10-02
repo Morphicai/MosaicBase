@@ -1,4 +1,5 @@
 import { SupabaseGoogleProvider } from "./providers/supabase-google.provider";
+import { SupabaseSocialProvider } from "./providers/supabase-social.provider";
 import { AuthProviderSourceService } from "./auth-provider-source.service";
 import { forwardRef, Module } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
@@ -93,16 +94,17 @@ import { AuthProviderIntegrationService } from "./onboarding/auth-provider-integ
         LocalPasswordDriver,
         SupabaseJwksProvider,
         SupabaseGoogleProvider,
+        SupabaseSocialProvider,
         WeChatWebProvider,
         WeChatMiniProvider,
         RemoteProviderDriver,
         { provide: SMS_SENDER, useClass: UnconfiguredSmsSender },
         {
             provide: AuthProviderRegistry,
-            inject: [GenericOidcProvider, LocalPasswordDriver, SupabaseJwksProvider, WeChatWebProvider, WeChatMiniProvider, RemoteProviderDriver, SupabaseGoogleProvider],
-            useFactory: (oidc: GenericOidcProvider, localPassword: LocalPasswordDriver, supabase: SupabaseJwksProvider, wechatWeb: WeChatWebProvider, wechatMini: WeChatMiniProvider, remote: RemoteProviderDriver, supabaseGoogle: SupabaseGoogleProvider) => {
+            inject: [GenericOidcProvider, LocalPasswordDriver, SupabaseJwksProvider, WeChatWebProvider, WeChatMiniProvider, RemoteProviderDriver, SupabaseGoogleProvider, SupabaseSocialProvider],
+            useFactory: (oidc: GenericOidcProvider, localPassword: LocalPasswordDriver, supabase: SupabaseJwksProvider, wechatWeb: WeChatWebProvider, wechatMini: WeChatMiniProvider, remote: RemoteProviderDriver, supabaseGoogle: SupabaseGoogleProvider, supabaseSocial: SupabaseSocialProvider) => {
                 const registry = new AuthProviderRegistry();
-                registry.initialize([oidc, localPassword, supabase, wechatWeb, wechatMini, remote, supabaseGoogle]);
+                registry.initialize([oidc, localPassword, supabase, wechatWeb, wechatMini, remote, supabaseGoogle, supabaseSocial]);
                 return registry;
             },
         },

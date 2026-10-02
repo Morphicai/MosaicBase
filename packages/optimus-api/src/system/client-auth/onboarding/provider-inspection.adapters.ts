@@ -2,6 +2,7 @@ import { OnboardingAdapter, ProviderInspection, ProviderInspectionContext, Provi
 import { oidcPublicConfig } from '../providers/generic-oidc.provider';
 import { assertGoogleMethodConfig } from '../providers/google-preset';
 import { supabaseGoogleConfig } from '../providers/supabase-google.provider';
+import { providerValue } from '../providers/supabase-social.provider';
 import { assertSupabasePublicKey } from '../providers/supabase-public-key';
 import { availableLocalPasswordPolicy, readLocalPasswordPolicy } from '../providers/local-password.provider';
 import { normalizeIssuer } from '../providers/jwt-verifier';
@@ -90,11 +91,15 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
         return { configuration: 'passed' };
     };
     const describeMethod = (_context: ProviderInspectionContext, key: string): ProviderMethodDescriptor | null => {
-        return key === 'google' ? { driverKey: 'supabase-google', methodKind: 'google', interaction: 'redirect', publicConfig: {} } : null;
+        if (key === 'google') return { driverKey: 'supabase-google', methodKind: 'google', interaction: 'redirect', publicConfig: {} };
+        if (['email', 'phone', 'anonymous_users'].includes(key)) return null;
+        try { providerValue(key); } catch { return null; }
+        return { driverKey: 'supabase-social', methodKind: key === 'azure' ? 'microsoft' : key, interaction: 'redirect', publicConfig: { provider: key } };
     };
     return { ...adapter, checkRuntime, describePublicMethod(connection, info) {
-        if (info.kind !== 'google' || connection.driverKey !== 'supabase-google' || checkRuntime(connection).configuration !== 'passed') return null;
-        return { kind: 'google', interaction: 'redirect', displayName: info.displayName || 'Google' };
+        const runtime = info.methodKey ? describeMethod(connection.publicConfig as any, info.methodKey) : null;
+        if (!runtime || runtime.driverKey !== connection.driverKey || checkRuntime(connection).configuration !== 'passed') return null;
+        return { kind: info.kind || runtime.methodKind, interaction: 'redirect', displayName: info.displayName || '供应商登录' };
     }, validateRuntimeSecret(input) { assertSupabasePublicKey(input.clientKey); }, describeMethod, async inspect(context) {
         const projectRef = context.publicConfig.projectRef;
         const dashboard = typeof projectRef === 'string' && /^[a-z0-9]{20}$/.test(projectRef) ? `https://supabase.com/dashboard/project/${projectRef}/auth/providers` : undefined;

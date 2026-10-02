@@ -5,7 +5,7 @@ import {
 } from "./types";
 
 interface SessionResponse { authenticated: boolean; user: AuthUser | null; realmKey: string | null }
-interface BeginResponse { transactionId: string; kind: "redirect" | "credential-request" | "challenge"; authorizationUrl?: string }
+interface BeginResponse { transactionId: string; kind: "redirect" | "credential-request" | "challenge"; authorizationUrl?: string; challenge?: Record<string, unknown> }
 interface UserResponse { user: AuthUser }
 interface ApiEnvelope<T> { code: number; msg?: string; data: T }
 interface ApiErrorBody { code?: string | number; msg?: string; message?: string }
@@ -65,12 +65,19 @@ export class AuthClient {
     return success(config);
   }
 
-  async beginRedirect(input: { kind?: AuthMethod["kind"]; connectionKey?: string } = {}): Promise<AuthResult<{ authorizationUrl: string; transactionId: string }>> {
-    const method = await this.selectMethod(input.kind, "redirect", input.connectionKey);
+  async begin(input: { kind?: AuthMethod["kind"]; connectionKey?: string } = {}): Promise<AuthResult<{ interaction: AuthMethod["interaction"]; transactionId: string; authorizationUrl?: string; challenge?: Record<string, unknown> }>> {
+    const method = await this.selectMethod(input.kind, undefined, input.connectionKey);
     if (method.error) return failure(method.error);
-    const result = await this.begin(method.data.connectionKey);
+    const result = await this.beginConnection(method.data.connectionKey);
     if (result.error) return result;
-    if (result.data.kind !== "redirect" || !result.data.authorizationUrl) return failure(invalidResponse("Connection did not return a redirect"));
+    if (result.data.kind !== method.data.interaction) return failure(invalidResponse("Connection interaction does not match its public method"));
+    return success({ interaction: result.data.kind, transactionId: result.data.transactionId, authorizationUrl: result.data.authorizationUrl, challenge: result.data.challenge });
+  }
+
+  async beginRedirect(input: { kind?: AuthMethod["kind"]; connectionKey?: string } = {}): Promise<AuthResult<{ authorizationUrl: string; transactionId: string }>> {
+    const result = await this.begin(input);
+    if (result.error) return result;
+    if (result.data.interaction !== "redirect" || !result.data.authorizationUrl) return failure(invalidResponse("Connection did not return a redirect"));
     return success({ authorizationUrl: result.data.authorizationUrl, transactionId: result.data.transactionId });
   }
 
@@ -80,7 +87,7 @@ export class AuthClient {
     }
     const method = await this.selectMethod("password", "credential-request", input.connectionKey);
     if (method.error) return failure(method.error);
-    const started = await this.begin(method.data.connectionKey);
+    const started = await this.beginConnection(method.data.connectionKey);
     if (started.error) return started;
     if (started.data.kind !== "credential-request") return failure(invalidResponse("Connection does not accept a password"));
     const completed = await this.options.transport.request<UserResponse>({
@@ -174,16 +181,16 @@ export class AuthClient {
     return success({ success: true });
   }
 
-  private async begin(connectionKey: string): Promise<AuthResult<BeginResponse>> {
+  private async beginConnection(connectionKey: string): Promise<AuthResult<BeginResponse>> {
     return this.options.transport.request<BeginResponse>({
       method: "POST", path: `/auth/realms/${encodeURIComponent(this.options.realmKey)}/begin`, body: { connectionKey }, noStore: true,
     });
   }
 
-  private async selectMethod(kind: AuthMethod["kind"] | undefined, interaction: AuthMethod["interaction"], connectionKey?: string): Promise<AuthResult<AuthMethod>> {
+  private async selectMethod(kind: AuthMethod["kind"] | undefined, interaction: AuthMethod["interaction"] | undefined, connectionKey?: string): Promise<AuthResult<AuthMethod>> {
     const config = this.config ? success(this.config) : await this.getConfig();
     if (config.error) return failure(config.error);
-    const methods = config.data.methods.filter((method) => (kind === undefined || method.kind === kind) && method.interaction === interaction)
+    const methods = config.data.methods.filter((method) => (kind === undefined || method.kind === kind) && (interaction === undefined || method.interaction === interaction))
       .sort((a, b) => a.displayOrder - b.displayOrder || a.connectionKey.localeCompare(b.connectionKey));
     const selected = connectionKey ? methods.find((method) => method.connectionKey === connectionKey) : methods[0];
     return selected ? success(selected) : failure({

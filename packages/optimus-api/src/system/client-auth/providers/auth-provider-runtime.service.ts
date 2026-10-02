@@ -444,7 +444,7 @@ function isRuntimeAvailable(connection: AuthConnectionEntity | null): connection
 
 function admittedProviderAccount(connection: import("@optimus/auth-provider-contract").AuthProviderConnection, domainId: string,
     identity: import("@optimus/auth-provider-contract").VerifiedExternalIdentity): VerifiedClientIdentity["providerAccountIdentity"] {
-    const protocols = { "generic-oidc": "oidc-authorization-code", "supabase-jwks": "supabase-jwks", "supabase-google": "supabase-google-pkce", "remote-provider": "remote-credential-jws" };
+    const protocols = { "generic-oidc": "oidc-authorization-code", "supabase-jwks": "supabase-jwks", "supabase-google": "supabase-google-pkce", "supabase-social": "supabase-social-pkce", "remote-provider": "remote-credential-jws" };
     const issuer = connection.publicConfig?.issuer;
     if (!connection.integrationId || protocols[connection.driverKey] !== identity.evidence.protocol ||
         typeof issuer !== "string" || normalizeIssuer(issuer) !== normalizeIssuer(identity.issuer)) return undefined;

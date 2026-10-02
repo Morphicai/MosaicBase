@@ -191,8 +191,26 @@ test("an exact redirect ID works for an adapter-defined kind without sending its
   assert.deepEqual(calls[0].body, { connectionKey: 'company-b' });
   assert.equal((await client.beginRedirect({ kind: 'corporate-sso' })).error, null);
   assert.deepEqual(calls[1].body, { connectionKey: 'company-a' });
-  for (const connectionKey of ['missing', 'password']) assert.equal((await client.beginRedirect({ connectionKey })).error?.code, 'method_unavailable');
-  assert.equal(calls.length, 2, 'No failure may send credentials or redirect to another path');
+  assert.equal((await client.beginRedirect({ connectionKey: 'missing' })).error?.code, 'method_unavailable');
+  assert.equal((await client.beginRedirect({ connectionKey: 'password' })).error?.code, 'invalid_response');
+  assert.equal(calls.length, 3, 'The exact password path may be begun, but a redirect helper must reject its interaction');
+});
+
+test("generic begin returns the adapter interaction without exposing a provider Driver", async () => {
+  const requests: AuthHttpRequest[] = [];
+  const client = createAuthClient({ realmKey, initialConfig: { realmKey, name: "Shop", version: "3", methods: [
+    { connectionKey: "apple-path", kind: "apple", interaction: "redirect", displayName: "Apple", displayOrder: 0 },
+    { connectionKey: "email-path", kind: "email", interaction: "credential-request", displayName: "Email", displayOrder: 1 },
+    { connectionKey: "phone-path", kind: "phone", interaction: "challenge", displayName: "Phone", displayOrder: 2 },
+  ] }, transport: { request: async <T>(request: AuthHttpRequest) => {
+    requests.push(request);
+    const key = request.body?.connectionKey;
+    return ok({ transactionId: String(key), kind: key === "apple-path" ? "redirect" : key === "email-path" ? "credential-request" : "challenge", authorizationUrl: key === "apple-path" ? "https://provider.example/authorize" : undefined, challenge: key === "phone-path" ? { type: "otp" } : undefined } as T);
+  } } });
+  assert.equal((await client.begin({ connectionKey: "apple-path" })).data?.interaction, "redirect");
+  assert.equal((await client.begin({ connectionKey: "email-path" })).data?.interaction, "credential-request");
+  assert.deepEqual((await client.begin({ connectionKey: "phone-path" })).data?.challenge, { type: "otp" });
+  assert.deepEqual(requests.map(request => request.body), [{ connectionKey: "apple-path" }, { connectionKey: "email-path" }, { connectionKey: "phone-path" }]);
 });
 
 test("network failure never reports sign-out or trusts an old user for authorization", async () => {
