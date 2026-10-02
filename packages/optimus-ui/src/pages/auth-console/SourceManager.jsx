@@ -27,7 +27,7 @@ function useDirectory(source, summary) {
   return { directory, methods: sourceMethods(source, summary, directory), reload, loading };
 }
 
-export function MethodPanel({ source, summary, directoryState, onSaved, onConfigure }) {
+export function MethodPanel({ source, summary, directoryState, onSaved, onConfigure, onPrepareRuntime }) {
   const { directory, methods, reload, loading } = directoryState;
   const [realm, setRealm] = useState(summary.realms[0]?.realmKey);
   const [working, setWorking] = useState(null);
@@ -55,7 +55,9 @@ export function MethodPanel({ source, summary, directoryState, onSaved, onConfig
     { title: '操作', key: 'actions', width: 320, render: (_, method) => <Space wrap>
       {!method.connectionKey ? <PermButton code="platform:auth:write" what="接入登录方式" size="small" disabled={!method.supported || !source.enabled || method.upstreamState === 'disabled'}
         loading={working === method.methodKey} onClick={() => perform(method.methodKey, () => authConsoleApi.importIntegrationMethod(source.sourceKey, method.methodKey, {}))}>接入此方式</PermButton> : <>
-        {method.check?.configuration === 'failed' && onConfigure && <PermButton code="platform:auth:write" what="补充来源运行配置" size="small" onClick={onConfigure}>补充连接配置</PermButton>}
+        {method.check?.configuration === 'failed' && (method.check.reasonCode === 'runtime_publishable_key_missing' && onPrepareRuntime
+          ? <PermButton code="platform:auth:write" what="自动准备来源运行凭据" size="small" onClick={onPrepareRuntime}>自动准备运行凭据</PermButton>
+          : onConfigure && <PermButton code="platform:auth:write" what="补充来源运行配置" size="small" onClick={onConfigure}>补充连接配置</PermButton>)}
         <PermButton code="platform:auth:write" what="检查登录配置" size="small" loading={working === method.methodKey}
           onClick={() => perform(method.methodKey, () => authConsoleApi.checkConnection(method.connectionKey))}>检查</PermButton>
         {method.kind !== 'password' && <PermButton code="platform:auth:write" what="验证登录方式" size="small" disabled={!source.enabled || !method.localEnabled || method.upstreamState === 'disabled' || method.check?.configuration !== 'passed'}
@@ -196,10 +198,12 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
   const [supabaseDisplayName, setSupabaseDisplayName] = useState('Supabase');
   const [supabaseBusy, setSupabaseBusy] = useState(false);
   const [settingsDirty, setSettingsDirty] = useState(false);
+  const [detailTab, setDetailTab] = useState('methods');
   const [deleting, setDeleting] = useState(false);
   const sources = sourceList(integrations, summary.connections, catalog);
   const source = sources.find(item => item.sourceType + ':' + item.sourceKey === selected) || sources[0];
   const directoryState = useDirectory(source, summary);
+  useEffect(() => { setDetailTab('methods'); }, [source?.sourceType, source?.sourceKey]);
   useEffect(() => {
     if (!settingsDirty) return;
     const warn = event => { event.preventDefault(); event.returnValue = ''; };
@@ -233,7 +237,7 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
     try {
       const result = requireSuccess(await authConsoleApi.selectSupabaseProject({ flowId: supabaseFlow, projectRef: supabaseProject, displayName: supabaseDisplayName }));
       if (result.runtimeCredential === 'publishable-key-required') {
-        message.warning(runtimeCredentialMessage(result.runtimeCredentialReason), 10);
+        message.warning(runtimeCredentialMessage(result.runtimeCredentialReason, result.runtimeCredentialRequiredScope), 10);
       } else message.success('Supabase 已连接，发现计划已生成');
       setSupabaseFlow(null); setSupabaseProjects([]); setSupabaseProject(null); await onSaved();
       window.location.hash = '#/auth-console';
@@ -280,8 +284,9 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
               {source.sourceType === 'integration' && <PermButton code="platform:auth:write" what="删除没有关联用户的认证来源" danger loading={deleting}
                 confirm={{ title: `删除认证来源「${source.name}」？`, description: '没有关联用户时，将清理本地登录方式、项目绑定及独占凭据。上游项目保持原样。', okText: '删除', cancelText: '取消', onConfirm: deleteSource }}>删除来源</PermButton>}
             </Space></div>
-          <Tabs key={source.sourceType + ':' + source.sourceKey} items={[
-            { key: 'methods', label: '登录方式', children: <MethodPanel source={source} summary={summary} directoryState={directoryState} onSaved={onSaved} onConfigure={() => setWizard({ source })} /> },
+          <Tabs key={source.sourceType + ':' + source.sourceKey} activeKey={detailTab} onChange={setDetailTab} items={[
+            { key: 'methods', label: '登录方式', children: <MethodPanel source={source} summary={summary} directoryState={directoryState} onSaved={onSaved} onConfigure={() => setWizard({ source })}
+              onPrepareRuntime={source.providerKind === 'supabase' && source.provisioningCredentialRef ? () => setDetailTab('upstream') : null} /> },
             ...(source.sourceType === 'integration' ? [{ key: 'upstream', label: '上游设置', children: <ProviderSettingsPanel key={source.sourceKey} source={source} descriptor={catalog.find(item => item.providerKind === source.providerKind)?.settings}
               onSaved={async () => { await onSaved(); await directoryState.reload(); }} onDirtyChange={setSettingsDirty} requestReauthorization={source.providerKind === 'supabase' ? () => connectSupabase(source.sourceKey) : null} /> }] : []),
             { key: 'config', label: '连接配置', children: <>

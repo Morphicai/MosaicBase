@@ -22,7 +22,7 @@ export class ProviderSettingsService {
         const target = await this.target(key);
         try {
             const auth = await this.authorize(target, actorId);
-            const snapshot = await auth.adapter.readSettings(auth.token, auth.context);
+            const snapshot = await this.snapshot(auth);
             assertSafeSettingsOutput(snapshot);
             await this.observe(target.row, snapshot);
             return { status: "ready", ...snapshot, dashboardUrl: target.dashboardUrl, panelKey: target.descriptor.panelKey,
@@ -40,7 +40,7 @@ export class ProviderSettingsService {
         this.assertChange(target.descriptor, change);
         const auth = await this.preflight(() => this.authorize(target, actorId));
         this.assertScopes(auth.token.scopes, target.descriptor, change);
-        const current = await this.preflight(() => auth.adapter.readSettings(auth.token, auth.context));
+        const current = await this.preflight(() => this.snapshot(auth));
         if (current.revision !== change.expectedRevision) throw new ConflictException("设置已变化，请刷新后重新确认");
         const preview = auth.adapter.validateSettingsChange(auth.context, current, change);
         assertSafeSettingsOutput(preview);
@@ -53,7 +53,7 @@ export class ProviderSettingsService {
         this.assertChange(target.descriptor, change);
         const auth = await this.preflight(() => this.authorize(target, actorId));
         this.assertScopes(auth.token.scopes, target.descriptor, change);
-        const current = await this.preflight(() => auth.adapter.readSettings(auth.token, auth.context));
+        const current = await this.preflight(() => this.snapshot(auth));
         if (current.revision !== change.expectedRevision) throw new ConflictException("设置已变化，请刷新后重新确认");
         const preview = auth.adapter.validateSettingsChange(auth.context, current, change);
         assertSafeSettingsOutput(preview);
@@ -62,8 +62,14 @@ export class ProviderSettingsService {
         if (preview.affectedMethods.length) await this.invalidate(target.row, preview.affectedMethods, operationId);
         let result: Record<string, any>;
         try {
-            await auth.adapter.updateSettings(auth.token, auth.context, current, change);
-            const after = await auth.adapter.readSettings(auth.token, auth.context);
+            if (change.operationKey === "runtime.prepare") {
+                if (!auth.adapter.prepareRuntimeCredential) throw new BadRequestException("此供应商未提供自动准备运行凭据");
+                if (preview.changes.length) {
+                    const runtimeSecret = await auth.adapter.prepareRuntimeCredential(auth.token, auth.context);
+                    await this.managed.configureIntegration(key, { runtimeSecret }, actorId);
+                }
+            } else await auth.adapter.updateSettings(auth.token, auth.context, current, change);
+            const after = await this.snapshot(auth);
             assertSafeSettingsOutput(after);
             const verified = preview.changes.every(item => typeof item.after === "string" && item.field.endsWith("Configured")
                 ? after.values[item.field] === true : JSON.stringify(after.values[item.field]) === JSON.stringify(item.after));
@@ -74,7 +80,8 @@ export class ProviderSettingsService {
         } catch (error) {
             const reasonCode = this.reason(error);
             await this.failure(target.row, reasonCode);
-            result = { operationId, status: reasonCode === "provider_management_unavailable" ? "pending" : "rejected", reasonCode };
+            result = { operationId, status: reasonCode === "provider_management_unavailable" ? "pending" : "rejected", reasonCode,
+                ...(error instanceof ProviderManagementError && error.requiredScope ? { requiredScope: error.requiredScope } : {}) };
         }
         await this.logs.createLog({ module: "auth-settings", action: change.operationKey, userId: actorId, description: "供应商设置更新",
             afterData: { integrationKey: key, operationId, changes: preview.changes, result: result.status, reasonCode: result.reasonCode || null } });
@@ -98,6 +105,12 @@ export class ProviderSettingsService {
         const token = await target.adapter.authenticate(prior);
         if (token.accessToken !== prior.accessToken) await this.credentials.rotate(target.row.provisioningCredentialRef, managementCredentialPayload(prior, token), actorId);
         return { ...target, token, context: { ...target.context, providerScope: token.providerScope } };
+    }
+    private async snapshot(auth: Awaited<ReturnType<ProviderSettingsService["authorize"]>>): Promise<ProviderSettingsSnapshot> {
+        const snapshot = await auth.adapter.readSettings(auth.token, auth.context);
+        const current = await this.integrations.findOne({ where: { integrationId: auth.row.integrationId } });
+        if (!current) throw new NotFoundException("认证来源已删除");
+        return { ...snapshot, values: { ...snapshot.values, runtimeCredentialConfigured: !!current.credentialRef } };
     }
     private assertChange(descriptor: any, change: ProviderSettingsChange) {
         if (!change || typeof change !== "object" || Object.keys(change).some(key => !["operationKey", "input", "expectedRevision"].includes(key)) ||

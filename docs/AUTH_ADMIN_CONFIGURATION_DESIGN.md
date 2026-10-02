@@ -8,7 +8,7 @@
 
 ## 接入
 
-四步：选择来源与名称；按来源填写连接配置（可选管理凭据）；选择方式、配置检查和试登录；预览并发布到项目，也可保存稍后发布。技术 key 自动生成并可在高级信息复制。Auth0 选择登录 Application；Supabase 填项目地址与 Publishable Key；Better Auth 填已部署服务的 issuer/Client；Google 使用固定协议；原生使用当前已支持的用户名策略。回调由平台可信公开 origin 生成并提供复制。
+四步：选择来源与名称；按来源填写连接配置（可选管理凭据）；选择方式、配置检查和试登录；预览并发布到项目，也可保存稍后发布。技术 key 自动生成并可在高级信息复制。Auth0 选择登录 Application；Supabase 优先 OAuth 授权选择项目并自动读取或按需创建 Publishable Key，手动接入可填项目地址与 Key；Better Auth 填已部署服务的 issuer/Client；Google 使用固定协议；原生使用当前已支持的用户名策略。回调由平台可信公开 origin 生成并提供复制。
 
 ## 状态与安全
 

@@ -73,3 +73,15 @@
 #### Scenario: 写入响应超时
 - **WHEN** 写入可能已发生但无法得到确定响应
 - **THEN** 显示结果待确认，重新读取实际状态，不声称具备恰好一次或强原子写入保证
+
+### Requirement: 可自动准备的 Supabase 运行凭据
+
+系统 SHALL 提供固定 Integration 的 `runtime.prepare` 设置操作，输入仅允许空对象。预览 SHALL NOT 写入上游；执行 SHALL 调用 Management Adapter 自动准备运行凭据，并通过平台 Credential Store 加密保存。设置响应 SHALL 仅包含 `runtimeCredentialConfigured` 布尔状态，不返回 Key。准备完成 SHALL 触发父应用重读来源与目录，并保留原草稿、项目绑定与真实试登录门槛。
+
+#### Scenario: 缺运行 Key 的 Google 草稿
+- **WHEN** 已授权 Supabase 来源的 Google 已接入但缺共享运行凭据
+- **THEN** 后台引导到自动准备入口，保存后沿用原草稿，配置通过但登录仍待验证，不能自动发布
+
+#### Scenario: Secrets Write 不足
+- **WHEN** 已有 Key 读取成功但创建权限不足
+- **THEN** 显示自动创建所需 Secrets Write 并提供原来源重新授权，不误报缺 Secrets Read，也不要求默认手动创建或复制 Key

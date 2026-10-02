@@ -9,6 +9,7 @@ const MANAGEMENT_ORIGIN = "https://api.supabase.com";
 
 @Injectable()
 export class SupabaseManagementAdapter implements ProviderManagementAdapter {
+    private readonly preparations = new Map<string, Promise<Record<string, string>>>();
     readonly providerKind = "supabase";
     readonly capabilities = ["oauth2", "managed-discovery", "token-refresh"] as const;
 
@@ -107,12 +108,48 @@ export class SupabaseManagementAdapter implements ProviderManagementAdapter {
             });
         } catch { throw new ProviderManagementError("provider_management_unavailable"); }
         if (response.status === 401) throw new ProviderManagementError("reauthorization_required");
-        if (response.status === 403) throw new ProviderManagementError("scope_insufficient");
+        if (response.status === 403) throw new ProviderManagementError("scope_insufficient", "secrets:read");
         const body = await response.json().catch(() => null);
         if (!response.ok || !Array.isArray(body)) throw new ProviderManagementError("provider_management_unavailable");
         const row = body.find((item: any) => item?.type === "publishable" && typeof item.api_key === "string" && item.api_key.startsWith("sb_publishable_"));
         if (!row && body.some((item: any) => item?.type === "publishable")) throw new ProviderManagementError("provider_management_unavailable");
         return row?.api_key || null;
+    }
+
+    prepareRuntimeCredential(token: ManagementTokenSet, context: ManagementContext): Promise<Record<string, string>> {
+        const projectRef = settingsProject(context);
+        // Deduplicate only the same project AND authorization. Never borrow
+        // another grant's permission through an in-flight preparation.
+        const pendingKey = projectRef + ":" + token.accessToken;
+        const pending = this.preparations.get(pendingKey);
+        if (pending) return pending;
+        const preparation = this.preparePublishableKey(token, projectRef).finally(() => this.preparations.delete(pendingKey));
+        this.preparations.set(pendingKey, preparation);
+        return preparation;
+    }
+
+    private async preparePublishableKey(token: ManagementTokenSet, projectRef: string): Promise<Record<string, string>> {
+        const existing = await this.getPublishableKey(token, projectRef);
+        if (existing) return { publishableKey: existing };
+        if (token.scopes?.length && !token.scopes.includes("secrets:write")) throw new ProviderManagementError("scope_insufficient", "secrets:write");
+        let response: Response;
+        try {
+            response = await fetch(`${MANAGEMENT_ORIGIN}/v1/projects/${encodeURIComponent(projectRef)}/api-keys?reveal=true`, {
+                method: "POST", headers: { authorization: `Bearer ${token.accessToken}`, "content-type": "application/json" },
+                body: JSON.stringify({ type: "publishable", name: "Optimus Auth", description: "Public authentication client for Optimus" }),
+                signal: AbortSignal.timeout(10_000), redirect: "error",
+            });
+        } catch { throw new ProviderManagementError("provider_management_unavailable"); }
+        if (response.status === 401) throw new ProviderManagementError("reauthorization_required");
+        if (response.status === 403) throw new ProviderManagementError("scope_insufficient", "secrets:write");
+        const body = await response.json().catch(() => null);
+        if (!response.ok) throw new ProviderManagementError("provider_management_unavailable");
+        if (body?.type === "publishable" && typeof body.api_key === "string" && body.api_key.startsWith("sb_publishable_")) return { publishableKey: body.api_key };
+        // A creation response may omit the revealed value. Read the existing
+        // list again; never issue another create on an uncertain outcome.
+        const created = await this.getPublishableKey(token, projectRef);
+        if (!created) throw new ProviderManagementError("provider_management_unavailable");
+        return { publishableKey: created };
     }
 
     async discover(token: ManagementTokenSet, context: ManagementContext): Promise<OnboardingDiscoverySnapshot> {

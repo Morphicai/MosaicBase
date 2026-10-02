@@ -16,7 +16,7 @@
 
 ## 3. Provider Integrations
 
-- [ ] 3.1 Implement Supabase OAuth Connect, Project selection, Auth Config discovery and optional Publishable Key retrieval; verify OAuth callback, refresh, revoked grant and minimum scopes.
+- [ ] 3.1 Implement Supabase OAuth Connect, Project selection, Auth Config discovery and automatic Publishable Key reuse/creation; verify OAuth callback, refresh, revoked grant and minimum scopes.
   - 真实浏览器 callback、Project 选择、Auth Config discovery、加密 Token refresh 已通过；真实 Secrets Read 不足返回 403，发现不受影响并提示补充运行 Key。撤销/重新授权仍需上述生命周期接线与验收。
   - 2026-10-02：原 OAuth App 的真实重新授权已完成，管理凭据在原引用更新至版本 3、来源数保持 3；API Keys 读取 HTTP 200 并取得 Publishable Key，原来源已存运行凭据。5 个 API suite / 29 tests、后台 workflow / 4 tests 通过，后台构建与 API watch 编译通过；标准化失效/撤销状态仍未完成。
   - 2026-10-02 后续项目诊断：当前新项目 API Keys HTTP 200，只返回 legacy anon/service_role，未创建 Publishable Key；读取权限已验证。已修复缺 Key/权限失败/授权失效/异常的原因分类与提示，API 33 项、提示 2 项测试通过，未引入 legacy Key 回退或自动创建上游 Key。
@@ -31,3 +31,7 @@
 - [x] 4.2 Add Provider Extension conformance fixtures for Supabase, Auth0, Better Auth and a mock third-party extension; verify SQLite/MySQL tests and runtime builds.
 - [ ] 4.3 Run real Supabase OAuth/Probe and Auth0 M2M acceptance with injected credentials, update architecture/spec records, and archive this change after all tasks pass.
   - 2026-10-01：本次真实 OAuth/refresh/Probe/Auth0 M2M 已通过，6 suite / 28 tests，API/Admin 构建通过。Auth0 统计更正为 3 Connections / 5 Applications。验收记录已更新；尚有 2.1/3.1 的通用管理生命周期收尾，暂不归档。
+
+## 2026-10-02 自动化 Key 准备补充
+
+按后续用户要求，缺 Publishable Key 时不再停留在手动创建指导。已补齐 `prepareRuntimeCredential`：读取现有 Key → 不存在时 Secrets Write 创建 publishable 类型 → Credential Store 加密保存；复用原 Integration，保留发现、草稿与发布门槛。当前实际新项目 GET 200、POST 创建 403，返回 `requiredScope=secrets:write`；待原来源重新授权后进行真实成功验收。此记录替代上方较早交付时的默认手动引导，不改写历史验收事实。

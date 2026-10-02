@@ -28,11 +28,11 @@
 
 #### Scenario: Publishable Key 权限不足
 - **WHEN** 项目和 Auth 配置读取成功，但 API Keys 读取返回权限不足
-- **THEN** 保留配置发现结果并提示补充 Publishable Key，不使用 legacy anon 或 Secret Key 替代，也不自动发布登录方式
+- **THEN** 保留配置发现结果并引导为原来源补齐 Secrets Read 后重新授权，不使用 legacy anon 或 Secret Key 替代，也不自动发布登录方式
 
 #### Scenario: 已获读取权限但项目没有 Publishable Key
 - **WHEN** API Keys 读取 HTTP 200，但没有可用的 publishable 类型 Key
-- **THEN** 返回缺 Key 的明确原因并引导创建，不误报缺少 Secrets Read；已有运行凭据保持有效配置状态
+- **THEN** 在固定项目范围内用 Secrets Write 自动创建 publishable 类型并加密保存；创建被拒绝时返回 `scope_insufficient` 和 `requiredScope=secrets:write`，引导原来源重新授权，不误报缺少 Secrets Read；已有运行凭据保持有效配置状态
 
 #### Scenario: 现有来源重新授权
 - **WHEN** 管理员对已有 Supabase Integration 重新发起管理授权
@@ -77,3 +77,19 @@
 #### Scenario: 部分目录
 - **WHEN** Management API 返回部分结果或 Probe 只能确认部分能力
 - **THEN** 平台保留历史安全快照并标记 unknown/stale/partial，不把缺项当作关闭或删除
+
+### Requirement: 自动准备供应商运行凭据
+
+系统 SHALL 在 Supabase OAuth 项目选择及已授权来源的 `runtime.prepare` 操作中复用已有 Publishable Key；不存在时仅创建 publishable 类型并加密保存到原 Integration。适配器返回的运行凭据 SHALL 仅供服务端 Credential Store 使用，不进入浏览器响应或审计。SHALL NOT 创建 secret 类型、使用 legacy anon/service_role 或自动发布登录方式。
+
+#### Scenario: 已存在 Publishable Key
+- **WHEN** 项目读取返回有效的 publishable 类型 Key
+- **THEN** 复用并保存，不请求创建，也不要求额外的 Secrets Write
+
+#### Scenario: 创建权限不足
+- **WHEN** 项目无 Publishable Key 且授权缺 Secrets Write，或实际创建返回 403
+- **THEN** 返回具体所缺 Scope、保留目录和原来源，提供重新授权动作，不要求默认手动复制 Key
+
+#### Scenario: 创建响应丢失
+- **WHEN** 创建超时或无法确认返回值
+- **THEN** 返回上游不可用或待确认，不在同次操作盲目重放创建；后续请求先读取已有 Key，同一项目与授权的并发准备共享一次创建过程，不共享其他授权的权限

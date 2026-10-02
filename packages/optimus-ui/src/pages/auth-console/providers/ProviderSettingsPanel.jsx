@@ -7,7 +7,7 @@ import { providerPanels, safeDashboardUrl } from './panel-registry';
 
 const { Text } = Typography;
 const reasons = { reauthorization_required: '授权已失效，请重新授权。', scope_insufficient: '当前授权权限不足，请调整管理权限后重新授权。', provider_management_unavailable: '暂时无法读取供应商配置，请稍后重试。' };
-const labels = { googleEnabled: 'Google 开关', googleClientId: 'Google Client ID', googleSecretConfigured: 'Google Secret', redirects: '允许回调' };
+const labels = { googleEnabled: 'Google 开关', googleClientId: 'Google Client ID', googleSecretConfigured: 'Google Secret', redirects: '允许回调', runtimeCredentialConfigured: '运行凭据（自动读取或创建）' };
 const showValue = value => Array.isArray(value) ? value.join('\n') : typeof value === 'boolean' ? value ? '开启 / 已配置' : '关闭 / 未配置' : String(value ?? '—');
 
 class PanelBoundary extends React.Component {
@@ -56,7 +56,7 @@ export default function ProviderSettingsPanel({ source, descriptor, onSaved, onD
     try {
       const data = requireSuccess(await api.update(draft));
       if (!alive.current) return;
-      setResult(data); setPreview(null); onDirtyChange(false);
+      setResult({ ...data, operationKey: draft.operationKey }); setPreview(null); onDirtyChange(false);
       await load(); await onSaved();
     } catch (error) { if (alive.current) setFailure(error.message); }
     finally {
@@ -76,7 +76,8 @@ export default function ProviderSettingsPanel({ source, descriptor, onSaved, onD
       <Button onClick={refresh} disabled={busy}>同步状态</Button>
     </Space></div>
     {failure && <Alert type="error" showIcon message="配置操作未完成" description={failure} style={{ marginBottom: 16 }} />}
-    {result && <Alert type={result.status === 'verified' ? 'success' : 'warning'} showIcon message={result.status === 'verified' ? '上游设置已保存并读回验证' : result.status === 'pending' ? '结果待确认，请同步实际状态' : '供应商拒绝更新'} description="配置匹配不等于真实登录成功，也不会自动发布到项目。" style={{ marginBottom: 16 }} />}
+    {result && <Alert type={result.status === 'verified' ? 'success' : 'warning'} showIcon message={result.status === 'verified' ? result.operationKey === 'runtime.prepare' ? '运行凭据已准备并加密保存' : '上游设置已保存并读回验证' : result.status === 'pending' ? '结果待确认，请同步实际状态' : '供应商拒绝更新'} description="配置匹配不等于真实登录成功，也不会自动发布到项目。" style={{ marginBottom: 16 }} />}
+    {result?.requiredScope === 'secrets:write' && <Alert type="warning" message="自动创建 Publishable Key 需要 Secrets Write" description="请为 OAuth App 开启该权限后重新授权，平台会自动创建并保存，无需手动复制 Key。" action={requestReauthorization && <Button onClick={requestReauthorization}>重新授权</Button>} style={{ marginBottom: 16 }} />}
     {!descriptor || !Component ? <Alert type="info" message="此来源暂未提供本地管理面板" description="可使用已有方式目录，或在供应商后台配置后同步。" /> : !view ? <Spin /> : view.status !== 'ready' ?
       <Alert type="warning" showIcon message="上游设置暂不可用" description={reasons[view.reasonCode] || '请检查管理授权。'} action={requestReauthorization && <Button onClick={requestReauthorization}>重新授权</Button>} /> : <>
         {view.operations.some(op => op.availability === 'unknown') && <Text type="secondary">授权未返回完整权限清单，保存时由供应商校验写权限。</Text>}

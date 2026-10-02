@@ -10,6 +10,7 @@
 - [x] 2.1 实现 Supabase 安全设置读取与 `google.configure`、`redirects.ensure-platform-callback` 的操作校验；验证 Auth Config 含其他 Secret 时只返回白名单字段、已有 Secret 只返回存在性、空 Secret 保留、固定回调只追加且不覆盖原列表。
 - [x] 2.2 实现 Integration 范围内的 settings/preview/update API，使用现有管理授权注入和审计，保存前校验 revision，保存后读回；通过 HTTP+实际 SQLite fixture 验证匿名/无权/跨项目/未知字段拒绝、预览无写入、并发冲突、部分字段更新、超时待确认以及响应/日志/审计无密钥。
 - [ ] 2.3 将已验证设置更新接入现有目录与 readiness：保留本地开关/Realm 发布，Google 凭据或执行配置变化使旧试登录失效；验证未发布方式不自动发布、不创建业务用户/Session、上游关闭证据阻止新登录、未知结果不推断关闭或认证成功。
+- [x] 2.4 实现 `runtime.prepare`：读取现有 Publishable Key，缺失时仅创建 publishable 并加密保存到原 Integration；验证读取复用、Secrets Write 403、空输入/固定项目、同授权并发合并、响应丢失不盲目创建、原 Google 草稿和试登录门槛保留；后台提供自动准备与精确权限/重新授权引导。
 
 ## 3. React 组件接入与后台
 
@@ -21,6 +22,7 @@
 
 - [x] 4.1 使用现有 Optimus CLI 通用 API 调用验收读取、预览、保存、结果重读和错误路径；记录 HTTP/业务结果、固定来源、差异及脱敏证据，验证预览不写入、revision 过期拒绝、父/子界面与 CLI 使用同一后端，不引入 CI 或重置当前 dev 数据。
 - [ ] 4.2 使用已授权 Supabase 测试项目完成真实上游写入与读回验收（Google 配置及平台回调），并从管理后台验证面板交互与父应用刷新；记录授权读取与实际写权限结果、操作前后安全摘要和配置影响，不以预览、幂等无变化或 fixture 代替真实写入证据。
+- [ ] 4.4 当前 Supabase 项目自动创建运行凭据的真实验收：读取现有 Key → 缺失时 POST 创建 → 加密保存 → 目录/后台刷新。当前实际 POST 返回 Secrets Write 403，待用户为原来源补齐权限并重新授权，不能以 fixture 代替真实创建成功。
 - [ ] 4.3 使用实际 Google 应用凭据完成对应 Connection 的真实试登录和指定项目的 SDK/UI 验收；检查成功前不能发布，Google 控制台回调指向 Supabase、Supabase 允许平台业务回调。缺凭据时明确记录未验收并保持此项未完成，后续验收清理只处理本轮明确创建的测试资源。
 
 ## 5. 文档与交付
@@ -31,7 +33,7 @@
 
 执行顺序：1 → 2 → 3 → 4 → 5。每个编号任务均有验证要求，跨层验收集中在第 4 组。已有实现读取后可复用，不重做授权服务或创建重复来源。
 
-- Supabase：沿用当前已接入项目与 OAuth App，检查 Auth Read/Write；Publishable Key 接入已由原链路提供。
+- Supabase：沿用当前已接入项目与 OAuth App，检查 Auth Read/Write；Publishable Key 自动读取使用 Secrets Read，缺失时自动创建另需 Secrets Write；扩大 App Scope 后原来源必须重新授权。
 - 真实 Google：所选 Google OAuth 应用 Client ID、配对 Secret、Google 允许的 Supabase callback，以及一次可完成浏览器授权的测试账号。值通过本地受保护配置/界面提供，禁止进入文档和日志。
 - 第三方扩展：使用一个测试 Provider 面板和操作 fixture 验证注册与父应用边界，本轮不新增生产供应商。
 - 第一批第三方设置管理与真实登录只验收 Google；其他方式通过供应商后台配置与目录同步处理，未部署 Runtime 的方式保持不可发布。
@@ -48,3 +50,7 @@
 - 5.1：本轮 Contract 15、API 44、UI 10、CLI 16 项测试通过；API build 配置类型检查、后台构建通过。小闭环验收与组件接入文档已更新，提交形成检查点；剩余验收完成前不归档。
 
 证据：[当前闭环验收](../../../docs/AUTH_PROVIDER_MANAGEMENT_ACCEPTANCE_2026-10-02.md)，[组件接入](../../../docs/AUTH_PROVIDER_ADMIN_COMPONENTS.md)。
+
+## 2026-10-02 自动准备运行凭据
+
+后续用户明确要求自动化获取 Key，不把手动创建/复制作为默认路径。OAuth 项目选择和 `runtime.prepare` 已共用可选 Management Adapter 准备能力；后台缺 Key 时引导到上游设置，保存后父应用重读。代码、规范与 fixture 已完成；当前原来源真实 GET /api-keys 为 200 且只有 legacy Keys，POST 创建为 403 / secrets:write，原 Integration/草稿保留，没有保存运行凭据或发布。真实成功验收 4.4 保持未完成。

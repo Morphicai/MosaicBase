@@ -2,6 +2,7 @@ import { BadRequestException } from "@nestjs/common";
 import { ManagementContext, ProviderSettingsChange, ProviderSettingsPreview, ProviderSettingsSnapshot } from "@optimus/auth-provider-contract";
 
 export const SUPABASE_SETTINGS = { panelKey: "supabase-auth", operations: [
+    { key: "runtime.prepare", label: "自动准备运行凭据", requiredScopes: ["secrets:read"] },
     { key: "google.configure", label: "配置 Google", requiredScopes: ["auth:write"] },
     { key: "redirects.ensure-platform-callback", label: "补齐平台回调", requiredScopes: ["auth:write"] },
 ] };
@@ -18,7 +19,10 @@ export function supabaseSettingsPatch(context: ManagementContext, current: Provi
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new BadRequestException("设置输入必须为对象");
     const patch: Record<string, unknown> = {};
     const changes: ProviderSettingsPreview["changes"] = [];
-    if (change.operationKey === "google.configure") {
+    if (change.operationKey === "runtime.prepare") {
+        if (Object.keys(input).length) throw new BadRequestException("运行凭据由供应商自动准备，不能传入自定义 Key 或项目");
+        if (!current.values.runtimeCredentialConfigured) changes.push({ field: "runtimeCredentialConfigured", before: false, after: true });
+    } else if (change.operationKey === "google.configure") {
         if (Object.keys(input).some(key => !["enabled", "clientId", "secret"].includes(key))) throw new BadRequestException("未知的 Google 配置字段");
         if (input.enabled !== undefined) {
             if (typeof input.enabled !== "boolean") throw new BadRequestException("Google 开关必须为布尔值");

@@ -74,4 +74,81 @@ describe("SupabaseManagementAdapter", () => {
             await expect(adapter.getPublishableKey({ accessToken: "access" }, "project-ref")).rejects.toMatchObject({ reasonCode: "provider_management_unavailable" });
         }
     });
+
+    const context = { providerKind: "supabase", integrationKey: "fixture", publicConfig: { projectRef: "abcdefghijklmnopqrst" }, providerScope: { projectRef: "abcdefghijklmnopqrst" } };
+    const response = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+
+    it("reuses an existing publishable key with read-only permission, without creating a key", async () => {
+        const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
+        global.fetch = jest.fn(async () => response([{ type: "publishable", api_key: "sb_publishable_existing" }])) as any;
+        await expect(adapter.prepareRuntimeCredential({ accessToken: "access", scopes: ["secrets:read"] }, context)).resolves.toEqual({ publishableKey: "sb_publishable_existing" });
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect((global.fetch as jest.Mock).mock.calls[0][1].method || "GET").toBe("GET");
+    });
+
+    it("creates only a publishable key when legacy keys are all that exist, and reuses it next time", async () => {
+        const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
+        const keys = [{ type: "legacy", name: "anon", api_key: "legacy-anon" }, { type: "legacy", name: "service_role", api_key: "legacy-service" }];
+        global.fetch = jest.fn(async (_url, init: any) => {
+            if (init.method === "POST") {
+                const created = { type: "publishable", name: "Optimus Auth", api_key: "sb_publishable_created" };
+                keys.push(created); return response(created, 201);
+            }
+            return response(keys);
+        }) as any;
+        const token = { accessToken: "access" };
+        await expect(adapter.prepareRuntimeCredential(token, context)).resolves.toEqual({ publishableKey: "sb_publishable_created" });
+        await expect(adapter.prepareRuntimeCredential(token, context)).resolves.toEqual({ publishableKey: "sb_publishable_created" });
+        const posts = (global.fetch as jest.Mock).mock.calls.filter(([, init]) => init.method === "POST");
+        expect(posts).toHaveLength(1);
+        expect(posts[0][0]).toBe("https://api.supabase.com/v1/projects/abcdefghijklmnopqrst/api-keys?reveal=true");
+        expect(JSON.parse(posts[0][1].body)).toEqual({ type: "publishable", name: "Optimus Auth", description: "Public authentication client for Optimus" });
+    });
+
+    it("reports conditional Secrets Write permission without creating or misreporting Secrets Read", async () => {
+        const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
+        global.fetch = jest.fn(async () => response([])) as any;
+        await expect(adapter.prepareRuntimeCredential({ accessToken: "access", scopes: ["secrets:read"] }, context)).rejects.toMatchObject({ reasonCode: "scope_insufficient", requiredScope: "secrets:write" });
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        global.fetch = jest.fn().mockResolvedValueOnce(response([])).mockResolvedValueOnce(response(null, 403)) as any;
+        await expect(adapter.prepareRuntimeCredential({ accessToken: "access" }, context)).rejects.toMatchObject({ reasonCode: "scope_insufficient", requiredScope: "secrets:write" });
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("deduplicates concurrent preparation for the same grant but never shares another grant's permissions", async () => {
+        const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
+        global.fetch = jest.fn(async (_url, init: any) => init.method === "POST" ? response({ type: "publishable", api_key: "sb_publishable_created" }, 201) : response([])) as any;
+        const token = { accessToken: "access" };
+        const results = await Promise.all([adapter.prepareRuntimeCredential(token, context), adapter.prepareRuntimeCredential(token, context),
+            adapter.prepareRuntimeCredential({ accessToken: "read-only", scopes: ["secrets:read"] }, context).catch(error => error)]);
+        expect(results.slice(0, 2)).toEqual([{ publishableKey: "sb_publishable_created" }, { publishableKey: "sb_publishable_created" }]);
+        expect(results[2]).toMatchObject({ reasonCode: "scope_insufficient", requiredScope: "secrets:write" });
+        expect((global.fetch as jest.Mock).mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(1);
+    });
+
+    it("recovers an unrevealed successful creation by reading keys, without another create", async () => {
+        const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
+        global.fetch = jest.fn().mockResolvedValueOnce(response([])).mockResolvedValueOnce(response({ type: "publishable", id: "new-id" }, 201))
+            .mockResolvedValueOnce(response([{ type: "publishable", api_key: "sb_publishable_created" }])) as any;
+        await expect(adapter.prepareRuntimeCredential({ accessToken: "access" }, context)).resolves.toEqual({ publishableKey: "sb_publishable_created" });
+        expect((global.fetch as jest.Mock).mock.calls.map(([, init]) => init.method || "GET")).toEqual(["GET", "POST", "GET"]);
+    });
+
+    it("does not blindly retry a lost creation response; the next request reads and reuses the created key", async () => {
+        const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
+        global.fetch = jest.fn().mockResolvedValueOnce(response([])).mockRejectedValueOnce(new Error("raw-provider-secret"))
+            .mockResolvedValueOnce(response([{ type: "publishable", api_key: "sb_publishable_created" }])) as any;
+        await expect(adapter.prepareRuntimeCredential({ accessToken: "access" }, context)).rejects.toMatchObject({ reasonCode: "provider_management_unavailable", message: "provider_management_unavailable" });
+        await expect(adapter.prepareRuntimeCredential({ accessToken: "access" }, context)).resolves.toEqual({ publishableKey: "sb_publishable_created" });
+        expect((global.fetch as jest.Mock).mock.calls.map(([, init]) => init.method || "GET")).toEqual(["GET", "POST", "GET"]);
+    });
+
+    it("refuses cross-project preparation and never stores a secret key from a malformed creation response", async () => {
+        const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
+        global.fetch = jest.fn().mockResolvedValueOnce(response([])).mockResolvedValueOnce(response({ type: "secret", api_key: "sb_secret_do_not_store" }, 201))
+            .mockResolvedValueOnce(response([{ type: "secret", api_key: "sb_secret_do_not_store" }])) as any;
+        expect(() => adapter.prepareRuntimeCredential({ accessToken: "access" }, { ...context, providerScope: { projectRef: "other" } })).toThrow("范围不匹配");
+        expect(global.fetch).not.toHaveBeenCalled();
+        await expect(adapter.prepareRuntimeCredential({ accessToken: "access" }, context)).rejects.toMatchObject({ reasonCode: "provider_management_unavailable" });
+    });
 });

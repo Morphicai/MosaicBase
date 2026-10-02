@@ -14,7 +14,7 @@ export interface ProviderSettingsPreview {
 }
 export type ProviderManagementReason = "reauthorization_required" | "scope_insufficient" | "provider_management_unavailable";
 export class ProviderManagementError extends Error {
-    constructor(public readonly reasonCode: ProviderManagementReason) { super(reasonCode); this.name = "ProviderManagementError"; }
+    constructor(public readonly reasonCode: ProviderManagementReason, public readonly requiredScope?: string) { super(reasonCode); this.name = "ProviderManagementError"; }
 }
 export function assertSettingsDescriptor(value: ProviderSettingsDescriptor): void {
     if (!/^[a-z][a-z0-9-]{0,63}$/.test(value.panelKey) || !Array.isArray(value.operations)) throw new Error("Invalid Provider settings panel");

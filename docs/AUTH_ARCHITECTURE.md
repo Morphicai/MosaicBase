@@ -186,7 +186,9 @@ Provider 扩展协议、Runtime Driver、Management Adapter、Probe Adapter、Ma
 
 已授权供应商的上游配置读写通过现有 Management Adapter 扩展；后台在所选认证来源内加载部署期登记的 Provider 自定义 React 管理组件。平台提供统一容器、授权与权限、安全上下文、保存确认和操作记录；组件负责供应商表单，普通 props/回调通知父应用重新读取服务端状态。上游开关、平台执行能力/本地开关、真实试登录与 Realm 发布保持独立。
 
-第一批 Supabase Google 与固定业务回调组件及设置 API 已实现。当前已通过“读取→预览→真实补齐回调→读回→后台同步”验收；真实 Google 配置写入与登录尚未验收。当前不引入远程微应用加载、通用表单引擎或持久化审批 Plan。详细范围见 [设计](../openspec/changes/auth-provider-management-panels/design.md) 和 [任务](../openspec/changes/auth-provider-management-panels/tasks.md)，实际结果见 [验收记录](AUTH_PROVIDER_MANAGEMENT_ACCEPTANCE_2026-10-02.md)。
+第一批 Supabase 运行凭据自动准备、Google 与固定业务回调组件及设置 API 已实现。当前已通过“读取→预览→真实补齐回调→读回→后台同步”验收；真实 Google 配置写入与登录尚未验收。当前不引入远程微应用加载、通用表单引擎或持久化审批 Plan。详细范围见 [设计](../openspec/changes/auth-provider-management-panels/design.md) 和 [任务](../openspec/changes/auth-provider-management-panels/tasks.md)，实际结果见 [验收记录](AUTH_PROVIDER_MANAGEMENT_ACCEPTANCE_2026-10-02.md)。
+
+OAuth 选择项目及 `runtime.prepare` 共用服务端准备能力：Secrets Read 读取已有 Publishable Key，无 Key 时用 Secrets Write 仅创建 publishable 类型并加密保存。权限不足提供具体 Scope 与原来源重新授权，保留发现与 Google 草稿；准备不创建业务用户或自动发布，仍需真实试登录。
 
 直接管理范围按实际需求逐项接入，第一批第三方为 Google；其余认证方式提供所选来源的供应商后台入口，配置后由管理员同步目录。本地管理能力、上游开启与平台 Runtime 支持独立，不要求复制 Supabase 等供应商的完整管理后台。
 

@@ -61,3 +61,34 @@ test('switching source discards late results from an unmounted component', async
   resolve(ok({ ...view, values: { original: true } }));
   await waitFor(() => expect(screen.queryByText('Fixture source-a')).not.toBeInTheDocument());
 });
+
+const supabaseSource = { ...source, providerKind: 'supabase', publicConfig: { ...source.publicConfig, projectUrl: 'https://abcdefghijklmnopqrst.supabase.co', redirectUri: 'http://localhost:8084/api/auth/callback' } };
+const runtimeView = { ...view, values: { runtimeCredentialConfigured: false, googleEnabled: true, googleClientId: 'fixture.apps.googleusercontent.com', googleSecretConfigured: true, redirects: [] },
+  operations: [{ key: 'runtime.prepare', availability: 'unknown' }] };
+test('Supabase runtime preparation previews without a browser key, saves only after confirmation and refreshes the parent', async () => {
+  authConsoleApi.managementSettings.mockResolvedValueOnce(ok(runtimeView)).mockResolvedValue(ok({ ...runtimeView, values: { ...runtimeView.values, runtimeCredentialConfigured: true } }));
+  authConsoleApi.previewSettings.mockResolvedValue(ok({ changes: [{ field: 'runtimeCredentialConfigured', before: false, after: true }] }));
+  const onSaved = jest.fn();
+  render(<ProviderSettingsPanel source={supabaseSource} descriptor={{ panelKey: 'supabase-auth' }} onSaved={onSaved} onDirtyChange={jest.fn()} />);
+  fireEvent.click(await screen.findByTestId('runtime-prepare'));
+  await screen.findByText('确认上游配置修改');
+  expect(authConsoleApi.previewSettings).toHaveBeenCalledWith('source-a', { operationKey: 'runtime.prepare', input: {}, expectedRevision: view.revision });
+  expect(authConsoleApi.updateSettings).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '保存并验证' }));
+  await screen.findByText('运行凭据已准备并加密保存');
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+  expect(screen.queryByTestId('runtime-prepare')).not.toBeInTheDocument();
+});
+test('Supabase creation denial exposes the exact write scope and a reauthorization action', async () => {
+  authConsoleApi.managementSettings.mockResolvedValue(ok(runtimeView));
+  authConsoleApi.updateSettings.mockResolvedValue(ok({ status: 'rejected', reasonCode: 'scope_insufficient', requiredScope: 'secrets:write' }));
+  const reconnect = jest.fn();
+  render(<ProviderSettingsPanel source={supabaseSource} descriptor={{ panelKey: 'supabase-auth' }} onSaved={jest.fn()} onDirtyChange={jest.fn()} requestReauthorization={reconnect} />);
+  fireEvent.click(await screen.findByTestId('runtime-prepare'));
+  await screen.findByText('确认上游配置修改');
+  fireEvent.click(screen.getByRole('button', { name: '保存并验证' }));
+  await screen.findByText('自动创建 Publishable Key 需要 Secrets Write');
+  fireEvent.click(screen.getByRole('button', { name: '重新授权' }));
+  expect(reconnect).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId('runtime-prepare')).toBeInTheDocument();
+});

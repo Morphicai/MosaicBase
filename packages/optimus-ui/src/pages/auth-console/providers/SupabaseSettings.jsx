@@ -19,6 +19,11 @@ export default function SupabaseSettings({ integration, view, onSubmit, busy, re
   const callbackPresent = view.values.redirects.includes(callback);
   return <div className="auth-provider-settings">
     <section>
+      <Title level={4}>运行凭据</Title>
+      <Paragraph>{view.values.runtimeCredentialConfigured ? 'Publishable Key 已保存，登录方式共用此凭据。' : '平台会读取现有 Publishable Key；项目没有时，使用 Secrets Write 自动创建并保存。'}</Paragraph>
+      {!view.values.runtimeCredentialConfigured && <Button type="primary" disabled={busy || unavailable('runtime.prepare')} onClick={() => onSubmit('runtime.prepare', {})} data-testid="runtime-prepare">自动准备运行凭据</Button>}
+    </section>
+    <section>
       <Title level={4}>Google</Title>
       <Paragraph type="secondary">在当前 Supabase 项目配置 Google 登录。保存后仍需试登录，才能发布到项目。</Paragraph>
       <Form form={form} layout="vertical" onValuesChange={() => onDirtyChange(true)} style={{ maxWidth: 640 }} disabled={busy || unavailable('google.configure')}>

@@ -38,7 +38,7 @@ describe("Provider settings HTTP with encrypted SQLite", () => {
     const projectRef = "abcdefghijklmnopqrst";
     const path = () => `/api/auth/onboarding/integrations/${key}/management`;
     const admin = (call: any) => call.set("Authorization", "Bearer admin");
-    let mode: string;
+    let mode: string, apiKeys: any[], keyCreates: any[];
     beforeEach(async () => {
         process.env.DATABASE_PROVIDER = "sqlite"; process.env.SQLITE_DATABASE_PATH = ":memory:";
         db = await createConnection({ ...createDatabaseConfig({ entities: [ClientUserEntity, AuthConnectionEntity, AuthExternalIdentityEntity, AuthRealmEntity, AuthRealmConnectionEntity,
@@ -55,10 +55,20 @@ describe("Provider settings HTTP with encrypted SQLite", () => {
         const registry = { get: (kind: string) => kind === "supabase" ? adapter : null } as unknown as ProviderManagementRegistry;
         managed = new AuthManagedDiscoveryService(db.getRepository(AuthProviderIntegrationEntity), db.getRepository(AuthOnboardingRunEntity), db.getRepository(AuthOnboardingPlanEntity), credentials, catalog, control, logs, sources, undefined, registry);
         body = { ref: projectRef, external_google_enabled: true, external_google_client_id: "fixture.apps.googleusercontent.com", external_google_secret: "upstream-secret", uri_allow_list: "https://existing.example/callback", smtp_pass: "do-not-expose" };
-        writes = []; mode = "ok";
-        global.fetch = jest.fn(async (_url: any, init: any = {}) => {
+        writes = []; apiKeys = [{ type: "legacy", name: "anon", api_key: "legacy-anon" }]; keyCreates = []; mode = "ok";
+        global.fetch = jest.fn(async (url: any, init: any = {}) => {
             if (mode === "denied") return { ok: false, status: 403 } as any;
             if (mode === "expired") return { ok: false, status: 401 } as any;
+            if (String(url).includes("/api-keys")) {
+                if (init.method === "POST") {
+                    if (mode === "key-write-denied") return { ok: false, status: 403 } as any;
+                    keyCreates.push(JSON.parse(init.body));
+                    const created = { type: "publishable", api_key: "sb_publishable_automated" };
+                    apiKeys.push(created);
+                    return { ok: true, status: 201, json: async () => created } as any;
+                }
+                return { ok: true, status: 200, json: async () => apiKeys } as any;
+            }
             if (init.method === "PATCH") { const patch = JSON.parse(init.body); writes.push(patch); Object.assign(body, patch); if (mode === "lost-write") throw new Error("raw-provider-secret"); }
             return { ok: true, json: async () => ({ ...body }) } as any;
         });
@@ -111,22 +121,57 @@ describe("Provider settings HTTP with encrypted SQLite", () => {
         const repeated = await admin(request(app.getHttpServer()).post(`/api/auth/onboarding/integrations/${key}/methods/google/import`)).send({}).expect(201);
         expect(repeated.body.data).toMatchObject({ connectionKey, reused: true });
         expect(await repo.count()).toBe(1);
-        // Configuring the shared source reuses the same draft; it is still not login proof.
-        await managed.configureIntegration(key, { runtimeSecret: { publishableKey: "sb_publishable_new" } });
+        // Automatic preparation reuses the same draft; it is still not login proof.
+        const change = { operationKey: "runtime.prepare", input: {}, expectedRevision: await revision() };
+        const preview = await admin(request(app.getHttpServer()).post(path() + "/preview")).send(change).expect(200);
+        expect(preview.body.data.changes).toEqual([{ field: "runtimeCredentialConfigured", before: false, after: true }]);
+        expect(keyCreates).toHaveLength(0);
+        const prepared = await admin(request(app.getHttpServer()).post(path() + "/update")).send(change).expect(200);
+        expect(prepared.body.data).toMatchObject({ status: "verified", settings: { values: { runtimeCredentialConfigured: true } } });
+        expect(keyCreates).toEqual([{ type: "publishable", name: "Optimus Auth", description: "Public authentication client for Optimus" }]);
+        expect(writes).toHaveLength(0);
+        const credentialRows = await db.getRepository(AuthCredentialEntity).find();
+        expect(JSON.stringify([prepared.body, credentialRows, logs.createLog.mock.calls])).not.toContain("sb_publishable_automated");
         expect(await sources.check(await repo.findOneOrFail(connection.connectionId))).toMatchObject({ configuration: "passed", signIn: "pending" });
         await expect(control.bindConnection("draft-realm", { connectionId: String(connection.connectionId), enabled: true })).rejects.toThrow("method_trial_required");
         expect(await db.getRepository(AuthRealmConnectionEntity).count()).toBe(0);
         expect(await db.getRepository(ClientUserEntity).count()).toBe(0);
+        expect(await db.getRepository(AuthSessionEntity).count()).toBe(0);
+        expect(await repo.count()).toBe(1);
+        await admin(request(app.getHttpServer()).post(path() + "/update")).send({ ...change, expectedRevision: await revision() }).expect(200);
+        expect(keyCreates).toHaveLength(1);
+    });
+
+    it("prepares runtime credentials by reading an existing publishable key without creating another", async () => {
+        await db.getRepository(AuthProviderIntegrationEntity).update({ integrationKey: key }, { credentialRef: null });
+        apiKeys.push({ type: "publishable", api_key: "sb_publishable_reused" });
+        const result = await admin(request(app.getHttpServer()).post(path() + "/update")).send({ operationKey: "runtime.prepare", input: {}, expectedRevision: await revision() }).expect(200);
+        expect(result.body.data.status).toBe("verified");
+        expect(keyCreates).toHaveLength(0);
+        expect(JSON.stringify([result.body, logs.createLog.mock.calls])).not.toContain("sb_publishable_reused");
+    });
+
+    it("returns Secrets Write denial without dropping discovery or creating a local credential", async () => {
+        const integrations = db.getRepository(AuthProviderIntegrationEntity);
+        await integrations.update({ integrationKey: key }, { credentialRef: null });
+        const expectedRevision = await revision(); mode = "key-write-denied";
+        const result = await admin(request(app.getHttpServer()).post(path() + "/update")).send({ operationKey: "runtime.prepare", input: {}, expectedRevision }).expect(200);
+        expect(result.body.data).toMatchObject({ status: "rejected", reasonCode: "scope_insufficient", requiredScope: "secrets:write" });
+        const current = await integrations.findOneOrFail({ where: { integrationKey: key } });
+        expect(current.credentialRef).toBeNull();
+        expect(current.discoverySnapshot.methods).toHaveLength(6);
+        expect(keyCreates).toHaveLength(0);
     });
     it("refuses stale revision, unknown operation and cross-project input without writes", async () => {
         const expectedRevision = await revision();
         body.external_google_secret = "changed-outside";
         await admin(request(app.getHttpServer()).post(path() + "/update")).send({ operationKey: "google.configure", input: { enabled: false }, expectedRevision }).expect(409);
         const next = await revision();
-        for (const change of [{ operationKey: "github.configure", input: {} }, { operationKey: "google.configure", input: { projectRef: "other" } }, { operationKey: "redirects.ensure-platform-callback", input: { redirectUri: "https://evil.example" } }]) {
+        for (const change of [{ operationKey: "github.configure", input: {} }, { operationKey: "google.configure", input: { projectRef: "other" } }, { operationKey: "redirects.ensure-platform-callback", input: { redirectUri: "https://evil.example" } }, { operationKey: "runtime.prepare", input: { projectRef: "other" } }, { operationKey: "runtime.prepare", input: { publishableKey: "browser-key" } }]) {
             await admin(request(app.getHttpServer()).post(path() + "/update")).send({ ...change, expectedRevision: next }).expect(400);
         }
         expect(writes).toEqual([]);
+        expect(keyCreates).toEqual([]);
     });
     it("preserves bindings, invalidates previous successful Google trial and never creates users or sessions", async () => {
         const expectedRevision = await revision();

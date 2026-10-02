@@ -445,7 +445,7 @@ Management Adapter:
 5. 读取项目列表和 Auth 配置。
 6. 生成 `ProviderMethod` 和 `Connection` Plan。
 
-Supabase OAuth 的 Scope 至少需要 Projects Read 和 Auth Read；如果需要自动获取 Publishable Key，再申请 Secrets Read。管理 OAuth 和终端用户的 Google OAuth 是两条不同链路。
+Supabase OAuth 的 Scope 至少需要 Projects Read 和 Auth Read；自动读取 Publishable Key 需要 Secrets Read；项目没有时自动创建还需要 Secrets Write。管理 OAuth 和终端用户的 Google OAuth 是两条不同链路。
 
 ### 7.2 Auth0
 
@@ -502,7 +502,10 @@ OAuth state、PKCE verifier 和一次性 callback 使用现有 `AuthStateStoreSe
 - 重新授权沿用原管理凭据引用并追加加密版本，保留原运行配置、暂停状态、会话撤销版本、登录路径和 Realm 发布设置。自动获取运行 Key 后通过独立运行凭据配置步骤保存；管理授权变更本身不发布登录方式。
 - start 与 callback 必须共享浏览器 Cookie 主机；当前本地后台代理和 API 均使用 localhost。生产部署需通过同域代理或明确配置跨域 Cookie/CORS。
 - 请求日志同时对 URL query 与结构化字段脱敏，禁止记录 code、state、PKCE、Token 和 Cookie 原文。
-- 自动获取 Publishable Key 需要额外的 `secrets:read`。不足时保留配置发现结果，提示补充 Publishable Key；不会自动发布登录方式。仅接受 API 返回的 `type=publishable` 与 `sb_publishable_` 值，不使用 legacy anon 或服务端 Secret。
+- 自动准备运行凭据先通过 `GET /v1/projects/{ref}/api-keys?reveal=true` 读取；存在有效 Publishable Key 时直接复用（`secrets:read`）。不存在时 `POST` 同一接口，仅创建 `type=publishable`（额外需要 `secrets:write`），加密保存到原 Integration。
+- `ProviderManagementAdapter.prepareRuntimeCredential(token, context)` 为可选服务端能力：返回仅供 Credential Store 使用的字符串映射；Controller、组件和审计只获取布尔状态。OAuth 项目选择和已有来源的 `runtime.prepare` 共用此实现，已有运行凭据不自动轮换。
+- 实际读取 403 提示 Secrets Read，创建 403 返回 `scope_insufficient` / `requiredScope=secrets:write` 并引导为原来源重新授权。保留发现结果，不把未知错误当作缺权限。只接受 `type=publishable` 与 `sb_publishable_`，不使用 legacy anon/service_role，也不创建 secret。
+- 同项目与同管理授权的进行中准备共享一次过程，不共享其他授权权限。创建响应丢失返回待确认；后续先读已有 Key，不盲目重复创建。供应商缺少幂等保证时，不宣称跨实例恰好一次。准备成功仍需真实试登录才能发布。
 
 ### 8.2 OAuth App 的使用范围
 
@@ -510,7 +513,7 @@ OAuth App 属于提供连接入口的平台部署。发布后，其他开发者�
 
 本地 `pnpm dev:auth` 通过 mx-env 注入 API 包的 `.env.local`，并在存在时加载根目录 `.env.auth-e2e.local`。可用 `AUTH_DEV_ENV_FILE` 指定其它本地配置文件；只配置 key 来源，不复制或记录值。
 
-参考：[Supabase OAuth Integration](https://supabase.com/docs/guides/integrations/build-a-supabase-oauth-integration)、[API Keys 与 secrets:read](https://supabase.com/docs/reference/api/v1-get-project-api-keys)。
+参考：[Supabase OAuth Integration](https://supabase.com/docs/guides/integrations/build-a-supabase-oauth-integration)、[API Keys 读取](https://supabase.com/docs/reference/api/v1-get-project-api-keys)、[API Key 创建与 secrets:write](https://supabase.com/docs/reference/api/v1-create-project-api-key)。
 
 ## 9. 注册与扩展流程
 

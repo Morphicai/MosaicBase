@@ -26,7 +26,7 @@
 1. **拆分四个接口边界**：`ProviderConfigAdapter` 负责字段与标准化；现有 `AuthProviderDriver` 负责运行时身份；`ProviderManagementAdapter` 负责 OAuth/PAT/M2M/发现；`ProviderProbeAdapter` 负责低权限探测。
 2. **统一输出而非统一供应商协议**：Management Adapter 输出 `OnboardingDiscoverySnapshot`，Probe 输出 `ProviderProbeResult`，Runtime Driver 输出 `VerifiedExternalIdentity`。核心只处理这些平台对象。
 3. **复用现有安全设施**：OAuth state/PKCE 使用 `AuthStateStoreService`；持久凭据使用 `AuthCredentialService`；发现快照只存脱敏摘要、方法、Scope、时间和配置指纹。
-4. **Supabase 双通道**：Project URL + Publishable Key 可通过 `/auth/v1/settings` 做低权限能力探测；需要完整项目目录时使用 Supabase OAuth Management API。若自动获取 Publishable Key，则额外申请 Secrets Read，并只保存 publishable 值。
+4. **Supabase 双通道**：Project URL + Publishable Key 可通过 `/auth/v1/settings` 做低权限能力探测；需要完整项目目录时使用 Supabase OAuth Management API。自动准备运行凭据先用 Secrets Read 读取已有 Publishable Key；不存在时通过 Secrets Write 创建 publishable 类型并加密保存。权限不足返回实际所缺 Scope、保留发现结果并引导原来源重新授权；只保存 publishable 值，不使用 legacy anon/service_role。
 5. **Auth0 M2M**：使用 Tenant Domain、M2M Client ID/Secret 通过 Client Credentials 获取短期 Management API Token，读取 Connections、Applications 和专用 Connection-Client 关系接口；不实现通用用户委托 Tenant 管理 OAuth。
 6. **部署期 Registry**：扩展包通过 allowlist 注册，Manifest 的 `contractVersion` 和能力列表在启动时校验。后台通过 Manifest 和部署期组件注册承载管理能力，父应用不增加供应商专用页面分支。后续 React 自定义面板与设置写入按 `auth-provider-management-panels` 实施，不建设通用表单生成引擎。
 7. **复用当前存储结构**：使用 Integration 的 `credentialRef`/`provisioningCredentialRef` 与 discovery snapshot；不为历史测试数据增加兼容逻辑。必要字段通过统一 TypeORM migration 增加，不新增第二套凭据表。

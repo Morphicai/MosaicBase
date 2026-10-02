@@ -134,17 +134,20 @@ export class SupabaseManagementOAuthService {
             isDefault: input.isDefault,
             actorId: input.actorId,
         });
-        let publishableKey: string | null = null;
-        let runtimeCredentialReason = "publishable_key_missing";
+        if (result.integration?.credentialRef) return { ...result, runtimeCredential: "configured" };
+        let runtimeSecret: Record<string, string> | null = null;
+        let runtimeCredentialReason = "provider_management_unavailable";
+        let runtimeCredentialRequiredScope: string | undefined;
         try {
-            publishableKey = await this.adapter.getPublishableKey(flow.credential, project.ref);
-        } catch (error) { runtimeCredentialReason = error instanceof ProviderManagementError ? error.reasonCode : "provider_management_unavailable"; }
-        if (publishableKey && result.integration?.integrationKey) {
-            await this.managed.configureIntegration(result.integration.integrationKey, { runtimeSecret: { publishableKey } }, input.actorId);
+            runtimeSecret = await this.adapter.prepareRuntimeCredential(flow.credential, { providerKind: "supabase", integrationKey,
+                publicConfig: { projectRef: project.ref }, providerScope: { projectRef: project.ref } });
+        } catch (error) { runtimeCredentialReason = error instanceof ProviderManagementError ? error.reasonCode : "provider_management_unavailable";
+            runtimeCredentialRequiredScope = error instanceof ProviderManagementError ? error.requiredScope : undefined; }
+        if (runtimeSecret && result.integration?.integrationKey) {
+            await this.managed.configureIntegration(result.integration.integrationKey, { runtimeSecret }, input.actorId);
             return { ...result, runtimeCredential: "publishable-key-imported" };
         }
-        if (result.integration?.credentialRef) return { ...result, runtimeCredential: "configured" };
-        return { ...result, runtimeCredential: "publishable-key-required", runtimeCredentialReason };
+        return { ...result, runtimeCredential: "publishable-key-required", runtimeCredentialReason, runtimeCredentialRequiredScope };
     }
 
     async listProjects(actorId: string, flowId: string): Promise<{ flowId: string; projects: SupabaseProjectSummary[]; expiresAt: string; reconnectTarget?: SupabaseReconnectTarget }> {

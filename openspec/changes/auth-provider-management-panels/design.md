@@ -56,7 +56,7 @@ React 类型与组件仅存在于 admin 入口；平台 SDK 和环境无关的 P
 
 ### 2.1 常用方式直接管理，其余引导到供应商后台
 
-第一批保留 `google.configure` 与公共回调补齐。其他方式展示可识别的目录状态和“前往供应商后台配置”，不因上游提供更多方式就增加本地管理表单。后续按实际需求追加单个 operation 与组件，不将 GitHub/Microsoft/Apple 等纳入本轮写入和真实登录验收。
+第一批提供 `runtime.prepare` 自动准备共享运行凭据、`google.configure` 与公共回调补齐。其他方式展示可识别的目录状态和“前往供应商后台配置”，不因上游提供更多方式就增加本地管理表单。后续按实际需求追加单个 operation 与组件，不将 GitHub/Microsoft/Apple 等纳入本轮写入和真实登录验收。
 
 Supabase 项目入口由已登记的官方控制台地址模板和 Integration 的固定 Project Ref 构造，目标是所选项目的认证 Providers 页面；不接受任意浏览器传入 URL，不携带管理 Token、Secret 或其它自动登录材料。新窗口使用安全 opener/referrer 策略。该入口属于外部导航，不是远程 JS/iframe 微应用加载。
 
@@ -81,7 +81,7 @@ UI 按状态提供准确动作：已实现且有权限的方式提供本地配�
 
 扩展现有 `ProviderManagementAdapter` 的可选设置能力，复用同一 Registry、Credential Service 和管理 Token 刷新路径；不另建一套授权服务。
 
-能力对应：`readSettings`、`validateSettingsChange`、`updateSettings`。校验输出安全差异；更新后再读取设置，验证可观测字段。具体输入由已登记 operation 校验，拒绝未知字段、跨项目标识、任意 URL 和客户端提供的 Token/credentialRef。
+能力对应：`readSettings`、`validateSettingsChange`、`updateSettings`；可选 `prepareRuntimeCredential` 返回仅在服务端传给 Credential Store 的运行凭据。校验输出安全差异；更新后再读取设置，验证可观测字段。具体输入由已登记 operation 校验，拒绝未知字段、跨项目标识、任意 URL 和客户端提供的 Token/credentialRef。
 
 目标 API：
 
@@ -99,7 +99,8 @@ read/preview/update 必须明确目标 Integration/项目范围。平台权限�
 
 - `google.configure`：开启/关闭 Google、修改 Client ID、明确替换 Secret。空 Secret 表示保留，第一批不提供删除 Secret 操作。
 - `redirects.ensure-platform-callback`：将当前 Integration 已固定的业务回调加入允许列表，保留已有条目；不接受浏览器指定任意回调或自由修改 Site URL。
-- 读取使用 Auth Read，写入使用 Auth Write。已获取的 Publishable Key 与 Secrets Read 接入沿用原能力。
+- `runtime.prepare`：服务端先读取已有 Publishable Key，不存在时创建 publishable 类型并加密保存到原来源。输入必须为空对象，不能传项目或 Key；preview 不读写 API Keys，只预览本地凭据是否将配置。已有 Key 使用 Secrets Read，按需创建额外需要 Secrets Write；实际 403 返回所缺 Scope 并引导原来源重新授权。重复请求复用已有 Key，原运行凭据已配置时不创建或轮换。
+- Auth Config 读取使用 Auth Read，写入使用 Auth Write。运行 Key 读取/创建与 Auth Write 是不同权限。Token 未提供权限清单时标为 unknown，由实际 API 判定。
 
 Supabase API 只 PATCH 本次允许字段。Google Client ID/Secret 仍属于 Google OAuth 应用；Google 那边必须允许 Supabase 的 `/auth/v1/callback`，Supabase 则允许平台的 `/api/auth/callback`。不把管理 OAuth callback 当作用户登录 callback。
 
@@ -113,7 +114,7 @@ Supabase API 只 PATCH 本次允许字段。Google Client ID/Secret 仍属于 Go
 
 验证成功后刷新方法目录，保留 Connection 本地开关和 Realm 发布选择。影响登录执行/信任的设置变化要使旧试登录证据失效；上游 Google Secret 不在本地运行凭据中，必须把相应上游方法配置 revision 纳入既有 readiness 判断，不能只按平台 Publishable Key 版本判定。回调列表追加不影响其它 Google 字段时，仅验证回调及重新发现，不虚构整条登录成功。
 
-只记录白名单差异、目标、actor、operationId、时间和结果。读取/预览不建立业务用户和 Session，不自动导入或发布 Connection。
+运行凭据准备通过既有 Credential Store 加密并纳入来源凭据版本，原 Google 草稿复用，检查变为配置通过／待试登录。只记录白名单差异、目标、actor、operationId、时间和结果。读取/预览不建立业务用户和 Session，不自动导入或发布 Connection。
 
 ## Risks / Trade-offs
 

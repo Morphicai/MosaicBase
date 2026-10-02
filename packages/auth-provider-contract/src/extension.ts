@@ -111,6 +111,8 @@ export interface ProviderManagementAdapter {
   readSettings?(token: ManagementTokenSet, context: ManagementContext): Promise<ProviderSettingsSnapshot>;
   validateSettingsChange?(context: ManagementContext, current: ProviderSettingsSnapshot, change: ProviderSettingsChange): ProviderSettingsPreview;
   updateSettings?(token: ManagementTokenSet, context: ManagementContext, current: ProviderSettingsSnapshot, change: ProviderSettingsChange): Promise<void>;
+  /** Server-only credential preparation; Core stores the result, never the UI. */
+  prepareRuntimeCredential?(token: ManagementTokenSet, context: ManagementContext): Promise<Record<string, string>>;
   dashboardUrl?(context: ManagementContext): string | null;
 }
 

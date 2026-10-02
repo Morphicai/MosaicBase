@@ -153,3 +153,17 @@ test('an imported draft missing its runtime key offers configuration and cannot 
   fireEvent.click(screen.getByRole('button', { name: '补充连接配置' }));
   expect(configure).toHaveBeenCalledTimes(1);
 });
+
+test('an OAuth-managed draft guides to automatic preparation without opening the manual key form', () => {
+  const configure = jest.fn(), prepare = jest.fn();
+  const source = { sourceType: 'integration', sourceKey: 'supabase-oauth', providerKind: 'supabase', name: 'Supabase', enabled: true, provisioningCredentialRef: 'grant-ref' };
+  const method = { methodKey: 'google', kind: 'google', displayName: 'Google', supported: true, upstreamState: 'enabled', connectionKey: 'google-draft', localEnabled: true,
+    check: { configuration: 'failed', signIn: 'unavailable', reasonCode: 'runtime_publishable_key_missing' }, realms: [] };
+  render(<MethodPanel source={source} summary={empty} directoryState={{ directory: { integration: { syncStatus: 'discovered' } }, methods: [method], reload: jest.fn() }} onSaved={jest.fn()} onConfigure={configure} onPrepareRuntime={prepare} />);
+  fireEvent.click(screen.getByRole('button', { name: '自动准备运行凭据' }));
+  expect(prepare).toHaveBeenCalledTimes(1);
+  expect(configure).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: '补充连接配置' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '试登录' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '发布到项目' })).toBeDisabled();
+});

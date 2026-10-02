@@ -25,7 +25,7 @@ describe("Supabase Management OAuth browser binding", () => {
             exchangeCallback: jest.fn(async () => ({ accessToken: "access-secret", refreshToken: "refresh-secret",
                 expiresAt: new Date(Date.now() + 3600_000).toISOString(), scopes: ["projects:read", "auth:read"] })),
             listResources: jest.fn(async () => [{ key: projectRef, displayName: "Demo", scope: { projectRef, organizationId: "org-1" }, metadata: {} }]),
-            getPublishableKey: jest.fn(async () => "sb_publishable_runtime"),
+            prepareRuntimeCredential: jest.fn(async () => ({ publishableKey: "sb_publishable_runtime" })),
         } as any;
         const admins = { findOne: jest.fn(async ({ where }: any) => ["admin-1", "admin-2"].includes(where.id) ? { id: where.id } : null) } as any;
         const source = { integrationId: "integration-1", integrationKey: "existing", providerKind: "supabase", displayName: "Existing source", publicConfig: { projectRef } };
@@ -87,6 +87,7 @@ describe("Supabase Management OAuth browser binding", () => {
                 jwksUrl: `https://${projectRef}.supabase.co/auth/v1/.well-known/jwks.json`, audience: "authenticated", redirectUri: "http://localhost:8084/api/auth/callback" },
             provisioningPayload: expect.objectContaining({ accessToken: "access-secret", refreshToken: "refresh-secret" }), actorId: "admin-1" }));
         expect(result.runtimeCredential).toBe("publishable-key-imported");
+        expect(managed.configureIntegration).toHaveBeenCalledWith(expect.any(String), { runtimeSecret: { publishableKey: "sb_publishable_runtime" } }, "admin-1");
         expect(JSON.stringify(result)).not.toMatch(/access-secret|refresh-secret|sb_publishable_runtime/);
         await expect(service.selectProject({ actorId: "admin-1", flowId: selected.flowId, projectRef, displayName: "Main" })).rejects.toThrow("missing or expired");
         expect(managed.discover).toHaveBeenCalledTimes(1);
@@ -102,21 +103,22 @@ describe("Supabase Management OAuth browser binding", () => {
         expect((await service.listProjects("admin-1", selection.flowId)).expiresAt).toBe(selection.expiresAt);
     });
 
-    it("retains successful discovery when the project has no Publishable Key", async () => {
+    it("retains successful discovery when creating a missing Publishable Key needs Secrets Write", async () => {
         const { service, managed, adapter } = setup();
-        adapter.getPublishableKey.mockResolvedValueOnce(null);
+        adapter.prepareRuntimeCredential.mockRejectedValueOnce(new ProviderManagementError("scope_insufficient", "secrets:write"));
         const begun = await service.begin("admin-1", browserNonce);
         const selection = await service.complete(browserNonce, begun.flowId, "code");
         const result = await service.selectProject({ actorId: "admin-1", flowId: selection.flowId, projectRef, displayName: "Main" });
         expect(result).toMatchObject({ runId: "run-1", runtimeCredential: "publishable-key-required" });
-        expect(result.runtimeCredentialReason).toBe("publishable_key_missing");
+        expect(result.runtimeCredentialReason).toBe("scope_insufficient");
+        expect(result.runtimeCredentialRequiredScope).toBe("secrets:write");
         expect(managed.discover).toHaveBeenCalledTimes(1);
         expect(managed.configureIntegration).not.toHaveBeenCalled();
     });
 
     it("returns the actual key-import failure without losing a successful discovery", async () => {
         const { service, managed, adapter } = setup();
-        adapter.getPublishableKey.mockRejectedValueOnce(new ProviderManagementError("scope_insufficient"));
+        adapter.prepareRuntimeCredential.mockRejectedValueOnce(new ProviderManagementError("scope_insufficient", "secrets:read"));
         const begun = await service.begin("admin-1", browserNonce);
         const selection = await service.complete(browserNonce, begun.flowId, "code");
         const result = await service.selectProject({ actorId: "admin-1", flowId: selection.flowId, projectRef, displayName: "Main" });
@@ -127,13 +129,15 @@ describe("Supabase Management OAuth browser binding", () => {
 
     it("keeps an existing runtime credential when automatic import is unavailable", async () => {
         const { service, managed, adapter } = setup();
-        adapter.getPublishableKey.mockResolvedValueOnce(null);
+        adapter.prepareRuntimeCredential.mockRejectedValueOnce(new ProviderManagementError("scope_insufficient", "secrets:write"));
         managed.discover.mockResolvedValueOnce({ integration: { integrationKey: "existing", credentialRef: "runtime-ref" } });
         const begun = await service.begin("admin-1", browserNonce, "existing");
         const selection = await service.complete(browserNonce, begun.flowId, "code");
         const result = await service.selectProject({ actorId: "admin-1", flowId: selection.flowId, projectRef, displayName: "Main" });
         expect(result.runtimeCredential).toBe("configured");
         expect(result).not.toHaveProperty("runtimeCredentialReason");
+        expect(adapter.prepareRuntimeCredential).not.toHaveBeenCalled();
+        expect(managed.configureIntegration).not.toHaveBeenCalled();
     });
 
     it("reauthorizes the original source and only offers its fixed project", async () => {

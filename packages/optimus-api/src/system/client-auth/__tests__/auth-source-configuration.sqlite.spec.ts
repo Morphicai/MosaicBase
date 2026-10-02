@@ -107,7 +107,7 @@ describe("source configuration with actual encrypted SQLite persistence", () => 
             new AuthStateStoreService(new MemoryCacheService()), managed, {
                 authorize: () => ({ authorizationUrl: "https://api.supabase.com/v1/oauth/authorize" }),
                 exchangeCallback: async () => ({ accessToken: "new-app-access", refreshToken: "new-app-refresh" }),
-                listResources: async () => [{ key: projectRef, displayName: "Fixture", scope: {}, metadata: {} }], getPublishableKey: async () => null,
+                listResources: async () => [{ key: projectRef, displayName: "Fixture", scope: {}, metadata: {} }], prepareRuntimeCredential: async () => ({ publishableKey: "sb_publishable_fixture" }),
             } as any, { findOne: async () => ({ id: "admin" }) } as any, database.getRepository(AuthProviderIntegrationEntity));
         const nonce = randomBytes(32).toString("base64url");
         const begun = await oauth.begin("admin", nonce, created.sourceKey);

@@ -182,12 +182,12 @@ managed-discovery | token-refresh | token-revoke
 #### Scenario：自动获取运行凭据权限不足
 
 - **WHEN** 配置发现成功，但读取 Publishable Key 的 Secrets Read 权限不足
-- **THEN** 保留 Integration 和发现结果，明确提示补充运行凭据；不使用 anon/service_role/Secret Key 替代，不自动发布 Realm Binding
+- **THEN** 保留 Integration 和发现结果，提示补齐 Secrets Read 后重新授权原来源；不使用 anon/service_role/Secret Key 替代，不自动发布 Realm Binding
 
 #### Scenario：项目没有 Publishable Key
 
 - **WHEN** API Keys 读取成功，但项目只提供 legacy anon/service_role 或没有 Publishable Key
-- **THEN** 返回 `publishable_key_missing` 并提示在项目中创建所需 Key；不得把成功读取误报为 Secrets Read 权限不足，已有运行凭据也不得因自动导入失败被移除或误报缺失
+- **THEN** 通过 Secrets Write 自动创建 publishable 类型并加密保存；实际创建 403 返回 `scope_insufficient` 与 `requiredScope=secrets:write` 并引导重新授权；不得把成功读取误报为 Secrets Read 权限不足，已有运行凭据不得因准备失败被移除或误报缺失
 
 #### Scenario：已接入来源缺少运行凭据时导入 Google
 

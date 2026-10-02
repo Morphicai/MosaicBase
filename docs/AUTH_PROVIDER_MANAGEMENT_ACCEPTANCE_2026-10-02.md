@@ -86,3 +86,34 @@ pnpm --silent optimus api call POST /api/auth/onboarding/integrations/<key>/mana
 实际后台重读后 Google 行显示「配置未完成」「请补充 Supabase Publishable Key。」与「补充连接配置」入口，试登录与发布按钮禁用。补齐共享凭据后沿用同一路径，仍需真实试登录才可发布；本次未创建上游 Key 或执行真实 Google 登录。
 
 API 4 suite / 45 项测试、后台 7 项 workflow 测试通过，覆盖导入/重复复用、共享凭据补齐、缺凭据不能发布、配置完整但未试登录仍不能发布，以及界面缺项引导。API build 配置类型检查与后台构建通过。
+
+## 2026-10-02：Publishable Key 自动准备
+
+按后续要求，新增可选 Management Adapter 的 `prepareRuntimeCredential`，OAuth 项目选择与现有来源的 `runtime.prepare` 共用：先读取 Publishable Key，缺失时仅创建 publishable 类型，返回值直接送入加密 Credential Store。后台提供自动准备入口、空输入预览/确认、精确 Scope 拒绝和原来源重新授权；不要求默认手动复制 Key。
+
+### 当前项目真实结果
+
+目标：`supabase-qdvtbohwmenyevootyhc-6cf22925` / Project Ref `qdvtbohwmenyevootyhc`。使用当前 `management-admin`、原来源与原 Google 草稿，没有重置数据库。
+
+| 检查 | 实际结果 |
+| --- | --- |
+| settings 读取 | HTTP 200 / businessCode 200，`runtimeCredentialConfigured=false`，操作 `runtime.prepare` 已登记 |
+| 自动准备预览 | HTTP 200，差异为凭据未配置 → 配置，不写 API Keys |
+| Key 读取 | `reveal=false/true` 均 HTTP 200，仅 legacy anon/service_role 两条；没有 Publishable Key |
+| 创建执行 | 平台 update HTTP 200 / businessCode 200，但 `data.status=rejected`，实际创建被上游 HTTP 403 拒绝；`reasonCode=scope_insufficient`，`requiredScope=secrets:write` |
+| 再读诊断 | Token 未过期，原来源保留，仍没有 Publishable Key，未保存运行凭据 |
+
+操作标识：`7f341d00-49f3-4c01-992b-fcc0cc792bcf`；requestId：`8a498281-009d-44d2-b291-4102daf17fec`。没有创建、轮换或删除上游 Key；没有业务用户、会话或自动发布。真实创建成功仍待为原 OAuth App 增加 Secrets Write，并对原来源重新授权。
+
+### 可观察行为验证
+
+- API 6 suite / 54 tests 通过：已有 publishable 复用（无需 Write）、legacy-only 自动创建 publishable、条件权限和实际 403、同授权并发合并且不借用其他授权权限、成功未回显后再读取、丢失响应不盲目再创建、HTTP 固定项目/空输入/预览无写入、加密存储及响应/审计无 Key、原 Google 草稿复用且仍需试登录。
+- 后台 3 suite 共 16 tests 通过（面板 6、提示 2、workflow 8）：预览不执行保存、确认后提交空对象、不提供浏览器 Key、保存后刷新父应用、403 明确显示 Secrets Write 和重新授权。
+- Contract 构建、API build 配置 TypeScript 检查、后台 production build、两个相关 OpenSpec strict 校验通过。
+- 本轮浏览器 Harness 读取两次超时，随后确认 dev 服务已退出；已通过 `pnpm dev:auth` 在 Terminal 恢复服务。服务恢复后已通过当前后台页检查自动准备入口，登录方式中的缺 Key 动作已指向自动准备；已为原来源发起重新授权。真实创建成功仍待新的上游授权。
+
+实现不承诺跨实例的恰好一次创建；同授权进行中的重复点击合并，后续重试先读取 Key。创建 API 没有公开的强幂等约束时保留此限制。
+
+参考：[Supabase 创建 API Key 与 secrets:write](https://supabase.com/docs/reference/api/v1-create-project-api-key)、[Supabase OAuth Scopes 与重新授权](https://supabase.com/docs/guides/integrations/build-a-supabase-oauth-integration/oauth-scopes)。
+
+用户更新 OAuth App 权限后，使用原已存 grant 复测仍被创建 API 拒绝（`secrets:write`，operationId `03029107-b138-4a9a-b5ec-8a8d9831f0f4`），因此通过原来源“重新授权 Supabase”发起新的浏览器授权；仅更改 App Scope 不能代表原 grant 已获得该 Scope。
