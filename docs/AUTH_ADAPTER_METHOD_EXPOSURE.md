@@ -10,7 +10,7 @@
 | 方法名称、可扩展 kind、交互、公开 Policy | 稳定唯一 Connection key、启停、排序 |
 | 配置入口、供应商协议执行和本次身份核验 | 真实验证准入、Realm 发布、RCAM 与业务 Session |
 
-Supabase 适配器只将公开开关确认开启的方式设为 `listed=true`。未配置/关闭项保持后台观测事实并从默认表格隐藏；供应商配置链接和重新检查由插件提供。平台不按供应商名称、开关或是否保存路径决定列表。上游公开开关不能证明 Secret/回调全部有效，因此表格仍标“已开启”，不是“已完整验证”。当前 Supabase 实际执行仍只有 Google，Microsoft/Apple 等未实现项标为“适配器暂不支持”；匿名登录使用正确中文名称且不冒充第三方跳转。
+Supabase 适配器只将“上游开关已开启且当前适配器有执行描述”的方式设为 `listed=true`。未配置、关闭或未实现项保持后台观测事实，但从默认方式表格隐藏；供应商配置链接和重新检查由插件提供。平台不按供应商名称、开关或是否保存路径决定列表。上游公开开关不能证明 Secret/回调全部有效，因此表格仍标“已开启”，不是“已完整验证”。当前 Supabase 默认方式表只有 Google；Microsoft、Apple、匿名、邮箱、手机号等由适配器知道上游状态，但没有对应执行描述时不展示。
 
 ## 唯一标识与调用
 
@@ -37,8 +37,8 @@ SDK 精确 ID 选择只匹配此 Realm 的公开方法及交互；失败不选�
 - Provider Contract 20 tests、SDK 14 tests 通过。未知 `corporate-sso` 类型可按精确 ID 调用；错误 ID/交互不会调用替代路径。
 - API 全认证 31 suites / 217 tests 通过，额外控制面 21 tests 通过；覆盖未知类型公开、缺描述拒绝发布及原密码/Google/OIDC/身份/会话行为。API TypeScript、Auth UI 和后台 production 构建通过。
 - 后台 workflow 10 tests、原组件/登记 8 tests 通过。平台按插件 `listed` 渲染，即使 enabled=true 而 listed=false 也隐藏；已保存但插件隐藏的关闭路径不在默认列表。ID 可复制，官方外链安全，未实现项没有“接入此方式”按钮。
-- 当前 dev Supabase 显式检查通过：适配器列出 7 个开启项，隐藏 19 个关闭项；目录仍保留隐藏事实。已部署且真实验证的 Google 在公共项目清单中保持同一 ID。
-- 真实后台浏览器看到新列名、ID 和配置链接；不再出现原始 anonymous_users 或关闭的 bitbucket/discord/facebook/snapchat 行。截图与布尔结果在忽略的 `.dev/auth-acceptance/method-exposure-admin*`。
+- 当前 dev Supabase 显式检查通过：适配器的默认列表只包含已实现的 Google；其余上游开关和关闭项保留在检查事实中，但不进入默认方式表。已部署且真实验证的 Google 在公共项目清单中保持同一 ID。
+- 真实后台浏览器看到新列名、ID 和配置链接；默认方式表只显示适配器已实现的 Google，不再出现 anonymous_users、Apple、Microsoft 或关闭的 bitbucket/discord/facebook/snapchat 行。截图与布尔结果在忽略的 `.dev/auth-acceptance/method-exposure-admin*`。
 - 共享 Auth UI 通过 SDK 精确选择原 Supabase Google ID；普通 Chrome 完成真实 Google 回调，返回 Portal。Session/刷新同用户/暂停隐藏及阻断新登录/暂停保留旧 Session/恢复/退出均通过；用户 UUID 与上轮相同。结果在忽略的 `probe-supabase-session-actions-result.json`。
 - 本轮无管理 API、上游写入、数据结构迁移或历史配置回填。唯一一次首次 CLI 检查遇到开发 watch 重启，重读通过；没有用它判定供应商故障。真实后台验证首次选择器命中 Ant Design 的测量层，改用 columnheader 角色后通过，属于验收脚本问题。
 

@@ -68,7 +68,7 @@ export class AuthProviderSourceService {
             const check = plugin.checkRuntime(source);
             if (check.configuration !== 'passed') return { configuration: 'failed', signIn: 'unavailable', reasonCode: check.reasonCode, message: check.message };
             const snapshot = integration?.discoverySnapshot;
-            if (snapshot?.version === 2 && snapshot.connectionStatus === 'needs_setup') {
+            if (snapshot?.version === 3 && snapshot.connectionStatus === 'needs_setup') {
                 const revision = integrationConfigRevision(integration);
                 if (snapshot.configRevision === revision) return { configuration: 'failed', signIn: 'unavailable', reasonCode: (snapshot.issues as any[])?.[0]?.code || 'provider_needs_setup' };
             }

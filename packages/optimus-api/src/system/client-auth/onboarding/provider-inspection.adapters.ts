@@ -89,12 +89,13 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
         catch { return { configuration: 'needs_setup', reasonCode: 'runtime_client_key_invalid', message: '请使用 Publishable 或 anon 公共 Key。' }; }
         return { configuration: 'passed' };
     };
+    const describeMethod = (_context: ProviderInspectionContext, key: string): ProviderMethodDescriptor | null => {
+        return key === 'google' ? { driverKey: 'supabase-google', methodKind: 'google', interaction: 'redirect', publicConfig: {} } : null;
+    };
     return { ...adapter, checkRuntime, describePublicMethod(connection, info) {
         if (info.kind !== 'google' || connection.driverKey !== 'supabase-google' || checkRuntime(connection).configuration !== 'passed') return null;
         return { kind: 'google', interaction: 'redirect', displayName: info.displayName || 'Google' };
-    }, validateRuntimeSecret(input) { assertSupabasePublicKey(input.clientKey); }, describeMethod(_context, key) {
-        return key === 'google' ? { driverKey: 'supabase-google', methodKind: 'google', interaction: 'redirect', publicConfig: {} } : null;
-    }, async inspect(context) {
+    }, validateRuntimeSecret(input) { assertSupabasePublicKey(input.clientKey); }, describeMethod, async inspect(context) {
         const projectRef = context.publicConfig.projectRef;
         const dashboard = typeof projectRef === 'string' && /^[a-z0-9]{20}$/.test(projectRef) ? `https://supabase.com/dashboard/project/${projectRef}/auth/providers` : undefined;
         const result = base(context, false, '公开认证开关；回调、上游应用凭据和具体邮箱流程需要另外验证。', dashboard);
@@ -109,7 +110,10 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
             result.connectionStatus = 'ready'; result.coverage.complete = true;
             result.methods = Object.entries(body.external).filter(([key]) => /^[a-z][a-z0-9_-]{0,63}$/.test(key)).map(([key, value]) => ({
                 ...method(key, key === 'azure' ? 'microsoft' : key === 'email' ? 'password' : key === 'anonymous_users' ? 'anonymous' : key, labels[key] || key, key === 'google' ? 'passed' : 'unknown', typeof value === 'boolean' ? value ? 'enabled' : 'disabled' : 'unknown'),
-                listed: value === true,
+                // `listed` is the adapter's executable default list. An upstream
+                // flag alone never makes an unsupported method appear as a
+                // platform login option.
+                listed: value === true && !!describeMethod(context, key),
                 interaction: key === 'anonymous_users' ? 'challenge' : ['email', 'phone'].includes(key) ? 'credential-request' : 'redirect',
                 capabilities: { signIn: true, signUp: key === 'google' && body.disable_signup === false, recovery: false },
             }));

@@ -160,7 +160,7 @@ test('configured methods show adapter support and exact IDs, while unconfigured 
   const saved = { integrationId: 'i1', integrationKey: 'supplier', providerKind: 'supabase', displayName: 'Product Auth', enabled: true };
   const connection = { connectionId: 'c1', connectionKey: 'google-path-id', integrationId: 'i1', enabled: true, methodKind: 'google' };
   const methods = [
-    { methodKey: 'apple', kind: 'apple', displayName: 'Apple', listed: true, supported: false, upstreamState: 'enabled', check: { signIn: 'not_imported' } },
+    { methodKey: 'apple', kind: 'apple', displayName: 'Apple', listed: false, supported: false, upstreamState: 'enabled', check: { signIn: 'not_imported' } },
     { methodKey: 'google', kind: 'google', displayName: 'Google', listed: true, supported: true, interaction: 'redirect', connectionKey: connection.connectionKey, upstreamState: 'enabled', localEnabled: true, check: { configuration: 'passed', signIn: 'passed' } },
     { methodKey: 'discord', kind: 'discord', displayName: 'Discord', listed: false, supported: false, upstreamState: 'disabled' },
     { methodKey: 'hidden', kind: 'custom', displayName: 'Plugin hidden', listed: false, supported: true, upstreamState: 'enabled' },
@@ -168,13 +168,12 @@ test('configured methods show adapter support and exact IDs, while unconfigured 
   ];
   authConsoleApi.integrationMethods.mockResolvedValue(ok({ integration: saved, methods, inspection: { actions: [{ key: 'console', kind: 'open_dashboard', label: 'Configure provider', url: 'https://supabase.com/dashboard/project/fixture/auth/providers' }] } }));
   render(<SourceManager integrations={[saved]} summary={{ ...empty, connections: [connection] }} catalog={catalog} onSaved={jest.fn()} />);
-  const apple = await screen.findByText('Apple'); const row = apple.closest('tr');
-  expect(within(row).getByText('适配器暂不支持')).toBeInTheDocument();
-  expect(within(row).queryByRole('button', { name: '接入此方式' })).not.toBeInTheDocument();
+  await screen.findByText('Google');
+  expect(screen.queryByText('Apple')).not.toBeInTheDocument();
   expect(screen.queryByText('Discord')).not.toBeInTheDocument();
   expect(screen.queryByText('Plugin hidden')).not.toBeInTheDocument();
   expect(screen.queryByText('Previous path')).not.toBeInTheDocument();
-  expect(screen.getByText('方式 ID：google-path-id')).toBeInTheDocument();
+  expect(screen.getByText(/方式 ID：/)).toHaveTextContent('google-path-id');
   expect(screen.getByRole('link', { name: 'Configure provider' })).toHaveAttribute('rel', 'noopener noreferrer');
   expect(screen.queryByText(/填写管理凭据/)).not.toBeInTheDocument();
 });

@@ -42,4 +42,4 @@ SDK 调平台 Realm-scoped begin；平台固定 Connection、Domain、nonce/stat
 
 现有 Integration、Connection、Credential Store、Realm Binding、身份目录和 Session 复用；本轮无新结构迁移，无历史配置回填或旧字段转换，当前调用方统一使用 `clientKey`。
 
-`methodKey` 只在同一供应商实例内唯一；导入后的 `connectionKey` 是平台稳定唯一方法 ID。后台复制该 ID 后，项目可以调用 `beginRedirect({connectionKey})`。发布设置 Realm Binding 的暴露/准入；未发布不会进入该项目公开 API/SDK 清单。默认方式列表消费适配器的 `listed`，Supabase 只列出其已配置开启方式；平台不按名称/开关猜测显示，其它配置通过插件官方链接引导。上游开启但无执行实现必须显示“适配器暂不支持”；本轮 Supabase 仍只有 Google 执行实现。
+`methodKey` 只在同一供应商实例内唯一；导入后的 `connectionKey` 是平台稳定唯一方法 ID。后台复制该 ID 后，项目可以调用 `beginRedirect({connectionKey})`。发布设置 Realm Binding 的暴露/准入；未发布不会进入该项目公开 API/SDK 清单。默认方式列表消费适配器的 `listed`，Supabase 只列出其已配置开启且有执行描述的方式；平台不按名称/开关猜测显示，其它配置通过插件官方链接引导。上游开启但无执行实现不进入默认方式列表；本轮 Supabase 默认列表只有 Google。
