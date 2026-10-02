@@ -2,7 +2,7 @@ import { providerPanels } from './providers/panel-registry';
 
 export const reasonText = (code) => {
   const messages = {
-    method_trial_required: '配置已保存，完成一次试登录后即可发布。',
+    trial_optional: '配置已保存，尚未完成试登录；可以直接发布，建议开发者自行验证供应商回调。',
     upstream_method_disabled: '供应商已关闭此方式。请在供应商侧开启，再同步状态。',
     provider_inspection_stale: '此项目要求最新检查，请先重新检查供应商状态。',
     'Auth connection is disabled or archived': '登录方式已暂停。启用后可检查或发布。',

@@ -42,10 +42,6 @@ export class AuthProviderSourceService {
             if (!observed || observed < Date.now() - 10*60_000 || snapshot?.connectionStatus !== 'ready' ||
                 snapshot.configRevision !== integrationConfigRevision(integration)) throw new BadRequestException("provider_inspection_stale");
         }
-        if (!options.trialOnly && row.driverKey !== "local-password" &&
-            (!row.readinessSnapshot?.lastSuccessfulAuthAt || row.readinessSnapshot.configFingerprint !== fingerprint)) {
-            throw new BadRequestException("method_trial_required");
-        }
         return { connectionId: String(row.connectionId), connectionKey: row.connectionKey, driverKey: row.driverKey,
             integrationId: row.integrationId ? String(row.integrationId) : undefined, configFingerprint: fingerprint,
             publicConfig, secrets: credentialRef ? await this.credentials.resolve(credentialRef) : undefined };
@@ -73,7 +69,7 @@ export class AuthProviderSourceService {
                 if (snapshot.configRevision === revision) return { configuration: 'failed', signIn: 'unavailable', reasonCode: (snapshot.issues as any[])?.[0]?.code || 'provider_needs_setup' };
             }
             const ready = row.driverKey === "local-password" || row.readinessSnapshot?.configFingerprint === source.configFingerprint && !!row.readinessSnapshot?.lastSuccessfulAuthAt;
-            return { configuration: "passed", signIn: ready ? "passed" : "pending", reasonCode: ready ? null : "method_trial_required",
+            return { configuration: "passed", signIn: ready ? "passed" : "pending", reasonCode: ready ? null : "trial_optional",
                 configFingerprint: source.configFingerprint, lastSuccessfulAuthAt: row.readinessSnapshot?.lastSuccessfulAuthAt || null };
         } catch (error) { return { configuration: "failed", signIn: "unavailable", reasonCode: error instanceof Error ? error.message : "source_unavailable" }; }
     }

@@ -9,7 +9,7 @@
 - 供应商已开启方式全部进入能力目录；执行支持、平台路径、验证和发布分别表达。
 - 适配器提供安全公开方法描述；平台统一消费描述与发布关系，不按 Google 等名称构造公开清单。
 - 适配器返回通用 `redirect`、`credential-request`、`challenge` 交互；`connectionKey` 作为稳定唯一公开 ID，SDK 按 ID 调度交互。
-- 保留当前严格认证和身份声明准入；已开启方式只有在对应 Runtime 和试登录通过后才能发布。Supabase 跳转型第三方复用通用 OAuth Runtime，Google 额外保留专用证明。
+- 保留当前严格认证和身份声明准入；已开启方式只有在对应 Runtime 和配置检查通过后才能发布；试登录可选。Supabase 跳转型第三方复用通用 OAuth Runtime，Google 额外保留专用证明。
 - 发布是 Realm 的 API/SDK 暴露与登录准入配置，不复制上游凭据或建立另一套方法。
 
 ## Capabilities

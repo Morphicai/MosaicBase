@@ -28,7 +28,7 @@
 
 ### Requirement: 管理健康与登录可用性分离
 
-public-config 和 begin/complete SHALL 共用本地开关、插件 Runtime 能力/配置/信任及明确禁用证据的准入。首次发布及执行/信任指纹改变 SHALL 要求对应成功试登录证据。探测结果、检查时间和展示名称 SHALL NOT 单独等同或无故失效真实登录证据。低权限检查超时/超期 SHALL 默认显示 unknown/stale，不单独阻断已发布、运行配置有效的认证；严格新鲜检查只能管理员显式选择，并通过 `bindingConfig.requireFreshInspection` 以当前配置的成功检查及通用观察时间判断，不要求管理凭据，不保留旧管理检查字段 alias。
+public-config 和 begin/complete SHALL 共用本地开关、插件 Runtime 能力/配置/信任及明确禁用证据的准入。首次发布 SHALL 只要求执行/配置准入通过；执行/信任指纹改变 SHALL 使旧试登录记录失效并显示为可选待验收状态。探测结果、检查时间和展示名称 SHALL NOT 单独等同或无故失效真实登录证据。低权限检查超时/超期 SHALL 默认显示 unknown/stale，不单独阻断已发布、运行配置有效的认证；严格新鲜检查只能管理员显式选择，并通过 `bindingConfig.requireFreshInspection` 以当前配置的成功检查及通用观察时间判断，不要求管理凭据，不保留旧管理检查字段 alias。
 
 #### Scenario: 管理 API 不可达
 - **WHEN** 已发布路径运行配置有效而管理 API 不可达

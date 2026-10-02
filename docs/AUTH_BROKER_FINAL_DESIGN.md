@@ -63,7 +63,7 @@ Realm → Identity Domain
 - 明确、完整、匹配实例/应用/方法的禁用证据阻止对应新登录；部分目录未返回某项不等于删除。
 - 无管理 API、缺权限或请求失败显示 unknown/stale，保留最近已知事实，不清身份和账号。
 - 默认只读发现；在平台关闭方法不隐式改写供应商控制台。远端写配置是另外授权的能力。
-- 首次发布须有相同 Runtime 指纹的成功试登录；影响执行/信任的配置变化使该证据失效，显示待验证。仅管理凭据轮换不使独立运行配置失效。
+- 首次发布不要求试登录；影响执行/信任的配置变化仍会使旧运行配置失效并要求重新检查。试登录结果仅作为可选验收记录。仅管理凭据轮换不使独立运行配置失效。
 - 供应商只有不透明托管登录页时，发布“供应商登录”入口。不能把一个 hint 或历史 linked identities 列表当作“本次就是 Google”的证明。
 
 ## 4. Runtime、证明与信任
@@ -196,7 +196,7 @@ CLI 保持单包、通用 API 调用和具名会话。Agent 在当前 dev 环境
 
 ## 11. 当前实施与测试数据基线（2026-09-30）
 
-实例共享配置、方法目录、Management Adapter、管理员试登录、按 Runtime 指纹发布、实例/路径/Binding 的暂停与撤销已接通。导入不自动发布；用于试登录的 Binding 保持未发布；后台发布接口也要求当前指纹的成功试登录，不能仅靠 UI 按钮限制。Supabase Google 使用服务端 PKCE 和当前 Google UserInfo 证明，真实外部授权仍待验收。
+实例共享配置、方法目录、Management Adapter、管理员试登录、按 Runtime 指纹发布、实例/路径/Binding 的暂停与撤销已接通。导入不自动发布；用于试登录的 Binding 保持未发布；后台发布接口要求当前指纹的配置/Runtime 准入，试登录记录作为可选验收，不依赖 UI 按钮限制。Supabase Google 使用服务端 PKCE 和当前 Google UserInfo 证明，真实外部授权仍待验收。
 
 Better Auth 试点为独立 Node ESM 服务，固定 1.7.6，官方 SQL 运行 Adapter 配合 12 张 op_ba_* 表的统一 TypeORM 迁移。SQLite/MySQL 的真实 OIDC/PKCE/JWKS/UserInfo 已验证；平台 RCAM/Session 的实际服务测试覆盖 Domain 隔离、身份冲突不发会话与暂停/撤销。已注册 RP 的 secret/callback/PKCE 配置不一致时拒绝启动。
 

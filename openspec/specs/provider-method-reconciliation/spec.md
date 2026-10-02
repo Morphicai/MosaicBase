@@ -23,7 +23,7 @@
 
 ### Requirement: 管理健康与登录可用性分离
 
-public-config 和 begin/complete SHALL 共用本地开关、Runtime 能力/配置/信任及明确禁用证据的准入。首次发布及 Runtime 指纹改变 SHALL 要求对应成功试登录证据。管理超时/检查超期 SHALL 默认只显示 unknown/stale，不单独阻断已发布、运行配置有效的认证；严格新鲜检查只能管理员显式选择。
+public-config 和 begin/complete SHALL 共用本地开关、Runtime 能力/配置/信任及明确禁用证据的准入。首次发布 SHALL 只要求 Runtime/配置准入通过；Runtime 指纹改变 SHALL 使旧试登录记录失效并显示为可选待验收状态。管理超时/检查超期 SHALL 默认只显示 unknown/stale，不单独阻断已发布、运行配置有效的认证；严格新鲜检查只能管理员显式选择。
 
 #### Scenario: 管理 API 不可达
 - **WHEN** 已发布路径运行配置有效而管理 API 连续超时

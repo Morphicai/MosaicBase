@@ -68,8 +68,8 @@ test('source wizard derives the form from the adapter, saves once, clears secret
 
 test('project publishing retains both Google paths, reuses the exact selected connection and supports another project without importing credentials again', async () => {
   const connections = [
-    { connectionId: 'c1', connectionKey: 'auth0-google', integrationId: 'i1', displayName: 'Google', methodKind: 'google', enabled: true, check: { signIn: 'passed' } },
-    { connectionId: 'c2', connectionKey: 'supabase-google', integrationId: 'i2', displayName: 'Google', methodKind: 'google', enabled: true, check: { signIn: 'passed' } },
+    { connectionId: 'c1', connectionKey: 'auth0-google', integrationId: 'i1', displayName: 'Google', methodKind: 'google', enabled: true, check: { configuration: 'passed', signIn: 'passed' } },
+    { connectionId: 'c2', connectionKey: 'supabase-google', integrationId: 'i2', displayName: 'Google', methodKind: 'google', enabled: true, check: { configuration: 'passed', signIn: 'passed' } },
   ];
   authConsoleApi.bindConnection.mockResolvedValue(ok({}));
   render(<ProjectLogin summary={{ ...empty, connections }} integrations={[{ integrationId: 'i1', displayName: 'Auth0 主认证' }, { integrationId: 'i2', displayName: 'Supabase 产品账号' }]} onSaved={jest.fn(async () => {})} />);
@@ -86,13 +86,13 @@ test('project publishing retains both Google paths, reuses the exact selected co
   expect(authConsoleApi.importIntegrationMethod).not.toHaveBeenCalled();
 });
 
-test('an unverified path displays the next action and cannot be published', async () => {
-  const connection = { connectionId: 'c1', connectionKey: 'pending-google', displayName: 'Google', methodKind: 'google', enabled: true, check: { signIn: 'pending', reasonCode: 'method_trial_required' } };
+test('an unverified path can be published while showing optional trial guidance', async () => {
+  const connection = { connectionId: 'c1', connectionKey: 'pending-google', displayName: 'Google', methodKind: 'google', enabled: true, check: { configuration: 'passed', signIn: 'pending', reasonCode: 'trial_optional' } };
   render(<ProjectLogin summary={{ ...empty, connections: [connection] }} integrations={[]} onSaved={jest.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: '发布到项目' }));
   const drawer = await screen.findByRole('dialog');
-  expect(within(drawer).getByRole('button', { name: '发布', exact: true })).toBeDisabled();
-  expect(within(drawer).getByText('还需要完成试登录')).toBeInTheDocument();
+  expect(within(drawer).getByRole('button', { name: '发布', exact: true })).not.toBeDisabled();
+  expect(within(drawer).getByText('尚未完成试登录')).toBeInTheDocument();
   expect(within(drawer).queryByText('method_trial_required')).not.toBeInTheDocument();
 });
 

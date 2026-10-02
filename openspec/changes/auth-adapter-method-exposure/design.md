@@ -21,7 +21,7 @@ Non-Goals：本轮不实现邮箱/手机号/匿名等非 redirect Runtime；不�
 
 ### 通用交互与执行边界
 
-能力目录和公开登录清单分开。适配器的 `inspect` 返回供应商已开启方式；`describeMethod` 返回内部执行描述；`describePublicMethod` 返回平台安全公开描述。平台不读取或分支判断 Driver 名称，只验证描述是否存在、交互是否合法、Connection 是否启用、试登录是否通过。
+能力目录和公开登录清单分开。适配器的 `inspect` 返回供应商已开启方式；`describeMethod` 返回内部执行描述；`describePublicMethod` 返回平台安全公开描述。平台不读取或分支判断 Driver 名称，只验证描述是否存在、交互是否合法、Connection 是否启用和配置是否通过；试登录结果只作为可选验收状态。
 
 公开交互只有三类：
 

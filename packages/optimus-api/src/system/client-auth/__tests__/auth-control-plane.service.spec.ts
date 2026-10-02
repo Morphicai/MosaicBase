@@ -56,16 +56,13 @@ describe("AuthControlPlaneService", () => {
         return { service, connections, realms, bindings, domains, sessions: (service as any).sessions, serviceRegistry, credentials, providerRegistry, sources };
     }
 
-    it("imports without publishing, rejects unverified publication and distinguishes binding pause/revoke", async () => {
+    it("imports without publishing, allows publication before optional trial and distinguishes binding pause/revoke", async () => {
         const { service, connections, realms, bindings, sessions, sources } = setup();
         connections.push({ connectionId: "1", connectionKey: "hosted", driverKey: "generic-oidc", enabled: true });
         realms.push({ realmId: "1", realmKey: "app", enabled: true });
         await service.bindConnection("app", { connectionId: "1", enabled: false });
         expect(bindings[0].enabled).toBe(false);
         expect(sources.resolve).not.toHaveBeenCalled();
-        sources.resolve.mockRejectedValueOnce(new Error("method_trial_required"));
-        await expect(service.updateBinding("app", "hosted", { enabled: true })).rejects.toThrow("method_trial_required");
-        expect(bindings[0].enabled).toBe(false);
         await service.updateBinding("app", "hosted", { enabled: true });
         await service.updateBinding("app", "hosted", { enabled: false, sessionAction: "pause" });
         expect(bindings[0].sessionVersion || 1).toBe(1);
@@ -127,10 +124,10 @@ describe("AuthControlPlaneService", () => {
         const readySummary = await service.summary();
         expect(readySummary.connections).toEqual([expect.objectContaining({ readiness: { ready: true } })]);
         expect(readySummary.bindings[0].connection.readiness).toEqual({ ready: true });
-        sources.check.mockResolvedValueOnce({ configuration: "passed", signIn: "pending", reasonCode: "method_trial_required" });
+        sources.check.mockResolvedValueOnce({ configuration: "passed", signIn: "pending", reasonCode: "trial_optional" });
         const summary = await service.summary();
-        expect(summary.connections).toEqual([expect.objectContaining({ readiness: { ready: false, reason: "method_trial_required" } })]);
-        expect(summary.bindings[0].connection.readiness).toEqual({ ready: false, reason: "method_trial_required" });
+        expect(summary.connections).toEqual([expect.objectContaining({ readiness: { ready: false, reason: "trial_optional" } })]);
+        expect(summary.bindings[0].connection.readiness).toEqual({ ready: false, reason: "trial_optional" });
         expect(JSON.stringify(summary)).not.toContain("server-only");
     });
 

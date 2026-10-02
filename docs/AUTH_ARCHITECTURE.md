@@ -180,7 +180,7 @@ Provider 扩展协议、Runtime Driver、Management Adapter、Probe Adapter、Ma
 
 当前实施与真实供应商检查记录见 [供应商消费验收](AUTH_PROVIDER_CONSUMPTION_ACCEPTANCE_2026-10-02.md)；此前管理授权证据保留在 [历史验收](AUTH_PROVIDER_EXTENSION_ACCEPTANCE_2026-10-01.md)。
 
-已有固定 Integration 的 Google 登录路径可先导入为待配置记录，复用来源的配置与运行凭据。缺共享运行凭据时后台显示准确缺项，不能试登录或发布；补齐凭据不重建路径，仍需真实试登录证据。独立 Google 路径的凭据要求保持原有约束。
+已有固定 Integration 的 Google 登录路径可先导入为待配置记录，复用来源的配置与运行凭据。缺共享运行凭据时后台显示准确缺项，不能试登录或发布；补齐凭据不重建路径，配置检查通过后即可发布；真实试登录作为可选开发验收。独立 Google 路径的凭据要求保持原有约束。
 
 ### 供应商插件接入、探测与消费
 
@@ -205,7 +205,7 @@ Supabase 使用项目地址及现有公共客户端 Key，支持现代 Publishab
 
 默认模块和路由已移除管理 OAuth、上游设置编辑、自动 Key 创建、周期管理发现和旧 rediscover/manual plan 入口；可独立复用的 Management Adapter/设置校验代码仍保留为后续能力，历史验收记录保留。后续管理增强不会成为当前运行前提。
 
-Probe 不发起用户登录、不创建业务账号/Session。首次发布仍要求对应执行指纹的真实试登录；试登录不发业务 Cookie，已发布后的 C 端认证才建立业务 Session。探测失败保留历史事实，明确关闭证据阻止对应新登录，刷新时间或显示名称不改变 Runtime 指纹。
+Probe 不发起用户登录、不创建业务账号/Session。发布只要求配置和 Runtime 准入；试登录不发业务 Cookie，是可选开发验收。已发布后的 C 端认证才建立业务 Session。探测失败保留历史事实，明确关闭证据阻止对应新登录，刷新时间或显示名称不改变 Runtime 指纹。
 
 当前 Supabase 已通过真实 CLI 保存 Key、公开 Probe、原 Google 路径复用和试登录准备；首次真实浏览器返回原 Site URL；用户添加带 state 的回调白名单后，真实试登录、发布及共享 Auth UI/Portal 的 Session/刷新/退出/暂停已通过。Supabase Google 适配器支持固定 JWKS 的 RS256/ES256 与固定 Auth 服务验证的 HS256，保持独立本次 Google 证明检查。真实后台插件页、Native SDK/CLI、Better Auth 与 Auth0 托管路径的 Portal Session/刷新/退出已闭环。方案见 [开发方案](AUTH_PROVIDER_CONSUMPTION_PLAN.md)，证据及具体限制见 [验收记录](AUTH_PROVIDER_CONSUMPTION_ACCEPTANCE_2026-10-02.md)。
 
@@ -248,6 +248,6 @@ Auth0 托管数据库、Supabase JWT 身份交换与 Auth0 Google 实际授权�
 
 供应商适配器返回的是供应商能力目录，平台不把供应商 Driver 名称暴露给 SDK/UI。每个方式声明一个通用交互：`redirect`（跳转）、`credential-request`（输入）或 `challenge`（OTP/验证码/设备挑战）。平台依据 `connectionKey` 选择方式，依据 `interaction` 驱动界面。
 
-管理后台可以展示 Supabase 已开启的 Google、Apple、Microsoft、GitHub、邮箱、手机号等方式，同时显示适配器是否已具备执行 Runtime。只有执行描述、配置检查、试登录和 Realm 发布都通过的方式才进入 C 端 API/SDK。当前 Google 已完成真实闭环；其他跳转型第三方已接入通用 OAuth Runtime，但仍需各自真实试登录后发布；输入型方式另行实现。
+管理后台可以展示 Supabase 已开启的 Google、Apple、Microsoft、GitHub、邮箱、手机号等方式，同时显示适配器是否已具备执行 Runtime。只有执行描述、配置检查和 Realm 发布通过的方式进入 C 端 API/SDK；试登录结果作为可选状态展示，不是发布门槛。当前 Google 已完成真实闭环；其他跳转型第三方已接入通用 OAuth Runtime，配置检查通过即可发布；真实试登录作为可选验收，输入型方式另行实现。
 
 平台不应维护“Google 逻辑”“Supabase 逻辑”这类公开分支。供应商差异封装在适配器内部，平台只负责交互调度、事务安全、身份目录和业务会话。

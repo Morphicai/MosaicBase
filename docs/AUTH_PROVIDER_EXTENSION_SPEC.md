@@ -194,7 +194,7 @@ managed-discovery | token-refresh | token-revoke
 #### Scenario：已接入来源缺少运行凭据时导入 Google
 
 - **WHEN** 已有固定 Integration 的 Google 方法已被部署支持，但该来源尚无共享运行凭据
-- **THEN** 允许先导入待配置路径，并返回准确缺项与下一步；不能试登录或发布，重复导入复用原路径，补齐来源凭据后仍需真实试登录
+- **THEN** 允许先导入待配置路径，并返回准确缺项与下一步；不能试登录或发布，重复导入复用原路径，补齐来源凭据并通过配置检查后即可发布，真实试登录为可选验收
 
 #### Scenario：API Keys 读取失败
 
@@ -284,7 +284,7 @@ Probe 结果 SHALL NOT 被当作用户已登录、Provider Secret 正确、Conne
 #### Scenario：Probe 成功但 OAuth 失败
 
 - **WHEN** Provider Settings 显示 Google 开启，但真实试登录失败
-- **THEN** 登录路径保持未发布或标记为试登录失败；Probe 不能替代 Runtime 验证
+- **THEN** 登录路径保持未发布或标记为配置失败；Probe 不能替代 Runtime 验证，试登录失败只作为可选验收结果
 
 ### Requirement EXT-PROBE-4：Probe 不读取终端用户账号
 
@@ -310,7 +310,7 @@ Provider 方法 SHALL 转换为统一 `ProviderMethod`，至少包含：
 
 ### Requirement EXT-DIRECTORY-2：发现不等于发布
 
-新方法、Probe 成功或 Management Discovery 成功 SHALL NOT 自动发布到 Realm。发布必须经过本地 Connection、Realm Binding、配置指纹和真实试登录准入。
+新方法、Probe 成功或 Management Discovery 成功 SHALL NOT 自动发布到 Realm。发布必须经过本地 Connection、Realm Binding、配置指纹和 Runtime/配置准入；真实试登录不再是强制条件。
 
 #### Scenario：方法发现成功
 

@@ -61,7 +61,7 @@ export function MethodPanel({ source, summary, directoryState, onSaved, onConfig
           onClick={() => perform(method.methodKey, () => authConsoleApi.checkConnection(method.connectionKey))}>检查</PermButton>
         {method.interaction === 'redirect' && <PermButton code="platform:auth:write" what="验证登录方式" size="small" disabled={!method.supported || !source.enabled || !method.localEnabled || method.upstreamState === 'disabled' || method.check?.configuration !== 'passed'}
           loading={trial.pending === method.connectionKey} onClick={() => trial.begin(connectionFor(method), realm)}>试登录</PermButton>}
-        <PermButton code="platform:auth:write" what="发布登录方式" size="small" disabled={!method.supported || !source.enabled || !method.localEnabled || method.check?.signIn !== 'passed'}
+        <PermButton code="platform:auth:write" what="发布登录方式" size="small" disabled={!method.supported || !source.enabled || !method.localEnabled || method.check?.configuration !== 'passed'}
           onClick={() => setPublishing(connectionFor(method))}>发布到项目</PermButton>
         <PermButton code="platform:auth:write" what="暂停或启用登录方式" size="small" loading={working === method.methodKey}
           onClick={() => perform(method.methodKey, () => authConsoleApi.setConnectionStatus(method.connectionKey, !method.localEnabled, 'pause'))}>{method.localEnabled ? '暂停' : '启用'}</PermButton>

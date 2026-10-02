@@ -258,7 +258,7 @@ export class AuthProviderIntegrationService {
         const connection = await this.control.createConnection({ connectionKey: input.connectionKey || sourceKey(`${key}-${method.kind}`), displayName: method.displayName,
             driverKey: runtime.driverKey, integrationId: String(row.integrationId), upstreamMethodKey: methodKey, methodKind: runtime.methodKind, publicConfig: runtime.publicConfig } as any, actorId);
         if (input.realmKey) await this.control.bindConnection(input.realmKey, { connectionId: String(connection.connectionId), enabled: false, isDefault: false } as any, actorId);
-        return { connectionKey: connection.connectionKey, reused: false, next: method.configuration === 'needs_setup' ? 'configure_runtime_then_trial' : 'trial_then_publish' };
+        return { connectionKey: connection.connectionKey, reused: false, next: method.configuration === 'needs_setup' ? 'configure_then_publish' : 'publish_when_ready' };
     }
     private async requireIntegration(key: string) {
         const row = await this.integrations.findOne({ where: { integrationKey: key } });

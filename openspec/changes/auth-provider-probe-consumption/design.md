@@ -128,7 +128,7 @@ Better Auth/标准 OIDC 复用同一协议检查；Better Auth 地址规范化�
 
 ## Risks / Trade-offs
 
-- [公开探测只能确认开关/协议] → 方法覆盖明确、无法确认返回 unknown；真实试登录仍是首次发布门槛，不承诺无管理权限获得所有配置变化。
+- [公开探测只能确认开关/协议] → 方法覆盖明确、无法确认返回 unknown；真实试登录是可选验收，不再是首次发布门槛，不承诺无管理权限获得所有配置变化。
 - [公开元数据看不到上游 Secret 轮换] → 不伪造可检测性；实际认证验证继续有效，运行配置本地变化使旧证据失效，供应商内部隐蔽变化由试登录/运行错误发现。
 - [稳定配置每次 Probe 被时间戳改变] → 指纹仅包含规范化执行/信任配置及必要版本，排除 observedAt、名称和目录刷新时间。
 - [开源插件绕过平台安全] → 只装配可信 allowlist 代码，身份输出保持来源准入，公共响应/日志拦截秘密，UI 不拥有平台发布权。
@@ -157,7 +157,7 @@ Better Auth/标准 OIDC 复用同一协议检查；Better Auth 地址规范化�
 
 真实项目 HS256 验证依据：[Supabase getClaims](https://supabase.com/docs/reference/javascript/auth-getclaims)、[getUser](https://supabase.com/docs/reference/javascript/auth-getuser)。该分支是供应商仍支持的认证配置，不是旧测试数据回填或兼容层。
 
-真实回调观察：Chrome 的 Supabase Google 认证返回原 Site URL。接入组件新增精确平台路径的 `?state=*` 重定向白名单说明和 URL Configuration 引导；平台 redirectUri 保持固定无参数。用户修正上游规则后，真实试登录和业务会话均通过。发布仍以真实回调为门槛，不能以公开开关或手工搬移其它站点 Code 替代。
+真实回调观察：Chrome 的 Supabase Google 认证返回原 Site URL。接入组件新增精确平台路径的 `?state=*` 重定向白名单说明和 URL Configuration 引导；平台 redirectUri 保持固定无参数。用户修正上游规则后，真实试登录和业务会话均通过。真实回调是运行时的实际验证，不作为管理员发布前的强制步骤；不能以公开开关或手工搬移其它站点 Code 替代。
 
 
 ## 2026-10-02 目标方案 review

@@ -90,7 +90,7 @@ describe("Provider inspection HTTP with encrypted SQLite", () => {
         expect(await db.getRepository(AuthSessionEntity).count()).toBe(0);
         for (const suffix of ['/management/settings', '/rediscover']) await admin(request(app.getHttpServer())[suffix.endsWith('settings') ? 'get' : 'post'](path() + suffix)).expect(404);
     });
-    it('imports and reuses the original path, requires an actual trial and invalidates only execution changes', async () => {
+    it('imports and reuses the original path, allows publication before optional trial and invalidates only execution changes', async () => {
         const imported = await managed.importMethod(key, 'google', {});
         expect(await managed.importMethod(key, 'google', {})).toMatchObject({ connectionKey: imported.connectionKey, reused: true });
         const repo = db.getRepository(AuthConnectionEntity);
@@ -98,14 +98,13 @@ describe("Provider inspection HTTP with encrypted SQLite", () => {
         expect(await sources.check(connection)).toMatchObject({ configuration: 'passed', signIn: 'pending' });
         const domain = await control.createIdentityDomain({ domainKey: 'fixture', name: 'Fixture' });
         await control.createRealm({ realmKey: 'fixture', name: 'Fixture', identityDomainId: String(domain.identityDomainId) });
-        await expect(control.bindConnection('fixture', { connectionId: String(connection.connectionId), enabled: true })).rejects.toThrow('method_trial_required');
+        await expect(control.bindConnection('fixture', { connectionId: String(connection.connectionId), enabled: true })).resolves.toBeDefined();
         const source = await sources.resolve(connection, { trialOnly: true });
         await sources.recordSuccessfulAuth(connection, source.configFingerprint);
         await managed.inspection(key, true);
         expect((await sources.check(await repo.findOneOrFail(connection.connectionId))).signIn).toBe('passed');
         await managed.configureIntegration(key, { displayName: 'Renamed' });
         expect((await sources.check(await repo.findOneOrFail(connection.connectionId))).signIn).toBe('passed');
-        await control.bindConnection('fixture', { connectionId: String(connection.connectionId), enabled: true });
         await managed.configureIntegration(key, { runtimeSecret: { clientKey: 'sb_publishable_rotated' } });
         expect((await sources.check(await repo.findOneOrFail(connection.connectionId))).signIn).toBe('pending');
         expect(await repo.count()).toBe(1);

@@ -14,7 +14,7 @@ describe("Auth effective source and publication admission",()=>{
         const trial=await service.resolve(row,{trialOnly:true});
         expect(trial.publicConfig).toMatchObject({clientId:"app",connection:"google-oauth2"});
         expect(credentials.resolve).toHaveBeenCalledWith("authcred_instance");
-        await expect(service.resolve(row)).rejects.toThrow("method_trial_required");
+        await expect(service.resolve(row)).resolves.toMatchObject({ configFingerprint: expect.any(String) });
         await service.recordSuccessfulAuth(row,trial.configFingerprint);
         await expect(service.resolve(row)).resolves.toMatchObject({configFingerprint:trial.configFingerprint});
         expect(JSON.stringify(await service.check(row))).not.toContain("server-only");
@@ -39,7 +39,7 @@ describe("Auth effective source and publication admission",()=>{
     it("invalidates evidence for runtime config or source epochs, without redefining a path",async()=>{
         const{service,row,integration}=setup();const trial=await service.resolve(row,{trialOnly:true});await service.recordSuccessfulAuth(row,trial.configFingerprint);
         integration.credentialVersion++;
-        await expect(service.resolve(row)).rejects.toThrow("method_trial_required");
+        await expect(service.resolve(row)).resolves.toMatchObject({ configFingerprint: expect.any(String) });
         row.publicConfig.issuer="https://other.example";
         await expect(service.resolve(row,{trialOnly:true})).rejects.toThrow("cannot override");
     });

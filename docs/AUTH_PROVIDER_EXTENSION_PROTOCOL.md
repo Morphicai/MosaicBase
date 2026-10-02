@@ -34,7 +34,7 @@ Supabase 接入组件给出固定回调及带 `?state=*` 的 Redirect URLs 规�
 
 SDK 调平台 Realm-scoped begin；平台固定 Connection、Domain、nonce/state、PKCE、指纹和一次性事务。插件内部 Runtime 验证供应商协议、签名、issuer/audience、时间与当前方法证据。结果仅包含白名单身份与证据，不含 Token/密码；平台 RCAM 决定账号归属并签业务 Session。
 
-试登录只记录当前指纹证据，不创建业务账号/Session。首次发布需对应成功试登录；正式业务登录使用已发布且通过统一准入的路径。精确 Connection 不可用则失败，不把用户凭据转给另一个供应商。
+试登录只记录当前指纹证据，不创建业务账号/Session。正式业务登录使用已发布且通过配置/Runtime 准入的路径；试登录是可选的开发验收，平台不再强制要求先完成试登录。精确 Connection 不可用则失败，不把用户凭据转给另一个供应商。
 
 ## 默认运行范围
 
