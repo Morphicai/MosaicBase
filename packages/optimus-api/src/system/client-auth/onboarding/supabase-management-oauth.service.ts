@@ -8,6 +8,7 @@ import { UserStatus, UserType } from "../../../shared/enums/user.enum";
 import { AuthStateStoreService } from "../auth-state-store.service";
 import { AuthManagedDiscoveryService } from "./auth-managed-discovery.service";
 import { SupabaseManagementAdapter } from "./supabase-management.adapter";
+import { ProviderManagementError } from "@optimus/auth-provider-contract";
 import { AuthProviderIntegrationEntity } from "./auth-provider-integration.entity";
 
 const FLOW_TTL_SECONDS = 10 * 60;
@@ -134,14 +135,16 @@ export class SupabaseManagementOAuthService {
             actorId: input.actorId,
         });
         let publishableKey: string | null = null;
+        let runtimeCredentialReason = "publishable_key_missing";
         try {
             publishableKey = await this.adapter.getPublishableKey(flow.credential, project.ref);
-        } catch { /* Auth Config/Discovery remains valid; runtime key can be supplied later. */ }
+        } catch (error) { runtimeCredentialReason = error instanceof ProviderManagementError ? error.reasonCode : "provider_management_unavailable"; }
         if (publishableKey && result.integration?.integrationKey) {
             await this.managed.configureIntegration(result.integration.integrationKey, { runtimeSecret: { publishableKey } }, input.actorId);
             return { ...result, runtimeCredential: "publishable-key-imported" };
         }
-        return { ...result, runtimeCredential: "publishable-key-required" };
+        if (result.integration?.credentialRef) return { ...result, runtimeCredential: "configured" };
+        return { ...result, runtimeCredential: "publishable-key-required", runtimeCredentialReason };
     }
 
     async listProjects(actorId: string, flowId: string): Promise<{ flowId: string; projects: SupabaseProjectSummary[]; expiresAt: string; reconnectTarget?: SupabaseReconnectTarget }> {

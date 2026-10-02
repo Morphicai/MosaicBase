@@ -184,6 +184,16 @@ managed-discovery | token-refresh | token-revoke
 - **WHEN** 配置发现成功，但读取 Publishable Key 的 Secrets Read 权限不足
 - **THEN** 保留 Integration 和发现结果，明确提示补充运行凭据；不使用 anon/service_role/Secret Key 替代，不自动发布 Realm Binding
 
+#### Scenario：项目没有 Publishable Key
+
+- **WHEN** API Keys 读取成功，但项目只提供 legacy anon/service_role 或没有 Publishable Key
+- **THEN** 返回 `publishable_key_missing` 并提示在项目中创建所需 Key；不得把成功读取误报为 Secrets Read 权限不足，已有运行凭据也不得因自动导入失败被移除或误报缺失
+
+#### Scenario：API Keys 读取失败
+
+- **WHEN** API Keys 返回 401、403、网络异常或未知格式
+- **THEN** 分别返回重新授权、权限不足或上游不可用的原因；保留配置发现结果和已有运行凭据，不以缺 Key 代替所有错误
+
 #### Scenario：原来源重新授权
 
 - **WHEN** 管理员对现有 Supabase 来源重新授权，包括更新 OAuth App 凭据后重连

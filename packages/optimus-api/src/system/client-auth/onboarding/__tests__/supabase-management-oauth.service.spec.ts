@@ -1,6 +1,7 @@
 import { MemoryCacheService } from "@optimus/cache-contract";
 import { AuthStateStoreService } from "../../auth-state-store.service";
 import { SupabaseManagementOAuthService } from "../supabase-management-oauth.service";
+import { ProviderManagementError } from "@optimus/auth-provider-contract";
 
 const browserNonce = Buffer.alloc(32, 1).toString("base64url");
 const projectRef = "abcdefghijklmnopqrst";
@@ -101,15 +102,38 @@ describe("Supabase Management OAuth browser binding", () => {
         expect((await service.listProjects("admin-1", selection.flowId)).expiresAt).toBe(selection.expiresAt);
     });
 
-    it("retains successful discovery when automatic Publishable Key retrieval is denied", async () => {
+    it("retains successful discovery when the project has no Publishable Key", async () => {
         const { service, managed, adapter } = setup();
         adapter.getPublishableKey.mockResolvedValueOnce(null);
         const begun = await service.begin("admin-1", browserNonce);
         const selection = await service.complete(browserNonce, begun.flowId, "code");
         const result = await service.selectProject({ actorId: "admin-1", flowId: selection.flowId, projectRef, displayName: "Main" });
         expect(result).toMatchObject({ runId: "run-1", runtimeCredential: "publishable-key-required" });
+        expect(result.runtimeCredentialReason).toBe("publishable_key_missing");
         expect(managed.discover).toHaveBeenCalledTimes(1);
         expect(managed.configureIntegration).not.toHaveBeenCalled();
+    });
+
+    it("returns the actual key-import failure without losing a successful discovery", async () => {
+        const { service, managed, adapter } = setup();
+        adapter.getPublishableKey.mockRejectedValueOnce(new ProviderManagementError("scope_insufficient"));
+        const begun = await service.begin("admin-1", browserNonce);
+        const selection = await service.complete(browserNonce, begun.flowId, "code");
+        const result = await service.selectProject({ actorId: "admin-1", flowId: selection.flowId, projectRef, displayName: "Main" });
+        expect(result).toMatchObject({ runtimeCredential: "publishable-key-required", runtimeCredentialReason: "scope_insufficient" });
+        expect(managed.discover).toHaveBeenCalledTimes(1);
+        expect(managed.configureIntegration).not.toHaveBeenCalled();
+    });
+
+    it("keeps an existing runtime credential when automatic import is unavailable", async () => {
+        const { service, managed, adapter } = setup();
+        adapter.getPublishableKey.mockResolvedValueOnce(null);
+        managed.discover.mockResolvedValueOnce({ integration: { integrationKey: "existing", credentialRef: "runtime-ref" } });
+        const begun = await service.begin("admin-1", browserNonce, "existing");
+        const selection = await service.complete(browserNonce, begun.flowId, "code");
+        const result = await service.selectProject({ actorId: "admin-1", flowId: selection.flowId, projectRef, displayName: "Main" });
+        expect(result.runtimeCredential).toBe("configured");
+        expect(result).not.toHaveProperty("runtimeCredentialReason");
     });
 
     it("reauthorizes the original source and only offers its fixed project", async () => {

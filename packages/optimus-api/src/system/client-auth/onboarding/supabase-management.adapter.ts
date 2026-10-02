@@ -100,13 +100,18 @@ export class SupabaseManagementAdapter implements ProviderManagementAdapter {
     }
 
     async getPublishableKey(token: ManagementTokenSet, projectRef: string): Promise<string | null> {
-        const response = await fetch(`${MANAGEMENT_ORIGIN}/v1/projects/${encodeURIComponent(projectRef)}/api-keys?reveal=true`, {
-            headers: { authorization: `Bearer ${token.accessToken}` }, signal: AbortSignal.timeout(10_000), redirect: "error",
-        });
-        if (response.status === 401 || response.status === 403) return null;
+        let response: Response;
+        try {
+            response = await fetch(`${MANAGEMENT_ORIGIN}/v1/projects/${encodeURIComponent(projectRef)}/api-keys?reveal=true`, {
+                headers: { authorization: `Bearer ${token.accessToken}` }, signal: AbortSignal.timeout(10_000), redirect: "error",
+            });
+        } catch { throw new ProviderManagementError("provider_management_unavailable"); }
+        if (response.status === 401) throw new ProviderManagementError("reauthorization_required");
+        if (response.status === 403) throw new ProviderManagementError("scope_insufficient");
         const body = await response.json().catch(() => null);
-        if (!response.ok || !Array.isArray(body)) return null;
+        if (!response.ok || !Array.isArray(body)) throw new ProviderManagementError("provider_management_unavailable");
         const row = body.find((item: any) => item?.type === "publishable" && typeof item.api_key === "string" && item.api_key.startsWith("sb_publishable_"));
+        if (!row && body.some((item: any) => item?.type === "publishable")) throw new ProviderManagementError("provider_management_unavailable");
         return row?.api_key || null;
     }
 

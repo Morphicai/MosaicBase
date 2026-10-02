@@ -6,6 +6,7 @@ import { authConsoleApi } from '../../apis/auth';
 import SourceFields from './SourceFields';
 import PublishDrawer from './PublishDrawer';
 import ProviderSettingsPanel from './providers/ProviderSettingsPanel';
+import { runtimeCredentialMessage } from './providers/runtime-credential-message';
 import useAuthTrial, { requireSuccess } from './useAuthTrial';
 import { methodLabel, providerLabel, reasonText, sourceList, sourceMethods, sourceValues } from './source-model';
 
@@ -231,7 +232,7 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
     try {
       const result = requireSuccess(await authConsoleApi.selectSupabaseProject({ flowId: supabaseFlow, projectRef: supabaseProject, displayName: supabaseDisplayName }));
       if (result.runtimeCredential === 'publishable-key-required') {
-        message.warning('Supabase 已连接并发现登录方式。请在连接配置中补充 Publishable Key；如需自动获取，请为 OAuth App 开启 Secrets Read 后重新授权。', 10);
+        message.warning(runtimeCredentialMessage(result.runtimeCredentialReason), 10);
       } else message.success('Supabase 已连接，发现计划已生成');
       setSupabaseFlow(null); setSupabaseProjects([]); setSupabaseProject(null); await onSaved();
       window.location.hash = '#/auth-console';

@@ -50,9 +50,28 @@ describe("SupabaseManagementAdapter", () => {
         await expect(adapter.getPublishableKey({ accessToken: "access" }, "project-ref")).resolves.toBe("sb_publishable_runtime");
     });
 
-    it("allows discovery to continue without importing a key when Secrets Read is denied", async () => {
+    it("reports scope denial separately from an absent Publishable Key", async () => {
         const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
         global.fetch = jest.fn(async () => ({ ok: false, status: 403 })) as any;
+        await expect(adapter.getPublishableKey({ accessToken: "access" }, "project-ref")).rejects.toMatchObject({ reasonCode: "scope_insufficient" });
+    });
+
+    it("returns missing when an authorized project only has legacy keys", async () => {
+        const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
+        global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => [
+            { type: "legacy", name: "anon", api_key: "legacy-anon-jwt" },
+            { type: "legacy", name: "service_role", api_key: "legacy-service-jwt" },
+        ] })) as any;
         await expect(adapter.getPublishableKey({ accessToken: "access" }, "project-ref")).resolves.toBeNull();
+    });
+
+    it("does not label invalid responses or expired grants as missing permissions", async () => {
+        const adapter = new SupabaseManagementAdapter({ get: () => undefined } as any);
+        global.fetch = jest.fn(async () => ({ ok: false, status: 401 })) as any;
+        await expect(adapter.getPublishableKey({ accessToken: "access" }, "project-ref")).rejects.toMatchObject({ reasonCode: "reauthorization_required" });
+        for (const body of [{ message: "wrong shape" }, [{ type: "publishable", prefix: "sb_publishable_" }]]) {
+            global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => body })) as any;
+            await expect(adapter.getPublishableKey({ accessToken: "access" }, "project-ref")).rejects.toMatchObject({ reasonCode: "provider_management_unavailable" });
+        }
     });
 });

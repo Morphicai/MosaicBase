@@ -19,6 +19,7 @@
 - [ ] 3.1 Implement Supabase OAuth Connect, Project selection, Auth Config discovery and optional Publishable Key retrieval; verify OAuth callback, refresh, revoked grant and minimum scopes.
   - 真实浏览器 callback、Project 选择、Auth Config discovery、加密 Token refresh 已通过；真实 Secrets Read 不足返回 403，发现不受影响并提示补充运行 Key。撤销/重新授权仍需上述生命周期接线与验收。
   - 2026-10-02：原 OAuth App 的真实重新授权已完成，管理凭据在原引用更新至版本 3、来源数保持 3；API Keys 读取 HTTP 200 并取得 Publishable Key，原来源已存运行凭据。5 个 API suite / 29 tests、后台 workflow / 4 tests 通过，后台构建与 API watch 编译通过；标准化失效/撤销状态仍未完成。
+  - 2026-10-02 后续项目诊断：当前新项目 API Keys HTTP 200，只返回 legacy anon/service_role，未创建 Publishable Key；读取权限已验证。已修复缺 Key/权限失败/授权失效/异常的原因分类与提示，API 33 项、提示 2 项测试通过，未引入 legacy Key 回退或自动创建上游 Key。
 - [x] 3.2 Implement Supabase runtime settings Probe using Project URL + Publishable Key; verify provider flags, redaction and fallback when the endpoint is unavailable.
 - [x] 3.3 Refactor Auth0 discovery behind the Management Adapter with M2M Client Credentials and dedicated Connection-Client assignment reads; verify pagination, scope failure and tenant scope immutability.
 

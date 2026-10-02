@@ -64,3 +64,13 @@ API 会读取包内 .env.local，并在存在时经 mx-env 加载根目录 .env.
 Supabase OAuth App 固定管理回调：http://localhost:8084/api/auth/onboarding/oauth/supabase/callback。
 
 OAuth App 使用 Projects Read、Auth Read 做发现；自动获取 Publishable Key 另需 Secrets Read。管理授权不等于终端用户登录授权，发现不等于项目发布。
+
+## 2026-10-02：当前项目缺少 Publishable Key 的提示修正
+
+用户重新接入来源 `supabase-qdvtbohwmenyevootyhc-6cf22925`，发现成功但提示要求 Secrets Read。实际复测 API Keys 的 `reveal=false` 和 `reveal=true` 都是 HTTP 200：权限有效，Token 未过期，返回只有 `type=legacy` 的 anon/service_role 两条记录，没有 Publishable Key；本地运行凭据尚未保存。
+
+根因是适配器将权限失败、缺 Key 和请求异常均折叠为 null，后台统一建议重新授权。现已区分缺 Key、权限不足、授权失效与上游异常：成功读取但没有 Publishable Key 返回 `publishable_key_missing`，提示先在当前项目 API Keys 页面创建；既有运行凭据在重新授权时保留，避免错误显示为缺失。仍只导入 `type=publishable` / `sb_publishable_`，不使用 legacy anon 或 service_role 替代。
+
+本次 API 4 suite / 33 tests、后台提示 2 tests 通过，包含当前真实项目返回格式、403/401/未知响应分类、配置发现保留与现有运行凭据保留。未创建、轮换或删除上游项目 API Key，也未输出任何 Key/Token 原文。当前修复完成的是诊断与提示；真实运行凭据导入需要项目先存在 Publishable Key。
+
+参考：[Supabase Key 类型与创建](https://supabase.com/docs/guides/getting-started/api-keys)、[创建 Key 的写权限](https://supabase.com/docs/reference/api/v1-create-project-api-key)。

@@ -30,6 +30,10 @@
 - **WHEN** 项目和 Auth 配置读取成功，但 API Keys 读取返回权限不足
 - **THEN** 保留配置发现结果并提示补充 Publishable Key，不使用 legacy anon 或 Secret Key 替代，也不自动发布登录方式
 
+#### Scenario: 已获读取权限但项目没有 Publishable Key
+- **WHEN** API Keys 读取 HTTP 200，但没有可用的 publishable 类型 Key
+- **THEN** 返回缺 Key 的明确原因并引导创建，不误报缺少 Secrets Read；已有运行凭据保持有效配置状态
+
 #### Scenario: 现有来源重新授权
 - **WHEN** 管理员对已有 Supabase Integration 重新发起管理授权
 - **THEN** 授权流程固定原 Integration ID/Key 和 Project Ref，仅接受该项目；管理凭据在原引用追加加密版本，不新建来源，保留本地暂停、会话撤销版本、运行配置、登录路径和 Realm 发布设置
