@@ -4,7 +4,6 @@ import { useEffect, useId, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
 import type { AuthError, AuthUser, IdentifierKind } from "@optimus/auth-sdk";
 import { useAuth } from "./AuthProvider";
-import { googleLogoDataUrl } from "./google-logo";
 
 export interface AuthPanelProps {
   className?: string;
@@ -58,10 +57,15 @@ export function AuthPanel({ className, title = "Sign in", initialMode = "login",
   const startRedirect = async (connectionKey: string) => {
     if (!client) return;
     setBusy(true); setError(null);
-    const result = await client.beginRedirect({ connectionKey });
+    const result = await client.begin({ connectionKey });
     if (result.error) {
       setError(result.error.message);
       await refreshIfUnavailable(result.error);
+      setBusy(false);
+      return;
+    }
+    if (result.data.interaction !== "redirect" || !result.data.authorizationUrl) {
+      setError("This authentication method requires a different interaction.");
       setBusy(false);
       return;
     }
@@ -124,9 +128,8 @@ export function AuthPanel({ className, title = "Sign in", initialMode = "login",
         <p>No sign-in methods are enabled for this project.</p>
         <button type="button" onClick={() => { void reloadConfig(); }}>Check again</button>
       </div>}
-      {!configError && redirectMethods.map((method, index) => <button key={method.connectionKey} type="button" data-testid={method.kind === "google" ? index === 0 ? "auth-google" : `auth-google-${method.connectionKey}` : `auth-provider-${method.connectionKey}`} style={{ ...secondary, marginBottom: 14 }} disabled={busy || !client} onClick={() => { void startRedirect(method.connectionKey); }}>
-        {method.kind === "google" && <img src={googleLogoDataUrl} alt="" width={20} height={20} style={{ objectFit: "contain" }} />}
-        {method.kind === "google" && redirectMethods.length === 1 ? "Continue with Google" : `Continue with ${method.displayName || "your account"}`}
+      {!configError && redirectMethods.map((method) => <button key={method.connectionKey} type="button" data-testid={`auth-redirect-${method.connectionKey}`} style={{ ...secondary, marginBottom: 14 }} disabled={busy || !client} onClick={() => { void startRedirect(method.connectionKey); }}>
+        {method.displayName || "Continue"}
       </button>)}
       {!configError && passwordMethods.length > 0 && <>
         {redirectMethods.length > 0 && <p style={{ textAlign: "center", color: "#64748b", fontSize: 13, margin: "14px 0" }}>or use a password</p>}
