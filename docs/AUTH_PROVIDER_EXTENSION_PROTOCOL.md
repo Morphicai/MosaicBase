@@ -330,6 +330,8 @@ Adapter 的管理能力不应直接返回 Token 给 Controller。授权结果应
 
 第一批由我们编写 Supabase Google 与固定业务回调的管理组件。Management Adapter 增加可选读取、修改校验和更新能力；设置 API 提供读取、无写入预览、保存及读回验证。普通设置不新增持久化审批 Plan。已有 Secret 只返回存在性，新 Secret 仅作为受保护写入输入；所有界面与 CLI 使用相同的服务端校验。
 
+本地管理只覆盖选定的常用方式，第一批为 Google；其余方式保留可识别的状态并提供当前项目的供应商后台入口。链接由部署登记的控制台地址与固定来源范围生成，不携带 Token/Secret。外部配置后通过“同步状态”重新读取；本地管理支持、上游开启、Runtime 支持和项目发布分别显示，不承诺覆盖供应商全部管理功能。
+
 本轮不建设通用表单生成引擎、远程界面加载或事件总线。React 组件是可信的同上下文扩展，独立部署和安全隔离需要后续单独设计。详细设计和执行顺序见 [管理面板实施设计](../openspec/changes/auth-provider-management-panels/design.md) 与 [任务清单](../openspec/changes/auth-provider-management-panels/tasks.md)。本节为待实施目标，不表示当前已经具备上游写入能力。
 
 ### 5.4 `OnboardingDiscoverySnapshot`

@@ -406,6 +406,7 @@ Provider Extension SHALL 在部署期通过 Registry 注册；平台 SHALL NOT �
 - Management Token 的标准化权限不足、撤销和 Reauthorization 状态；Supabase 原 Integration 的重连入口已实现并通过真实浏览器授权、加密凭据版本轮换与 API Keys 读取验收。
 - 把 Extension Registry/Manifest 的通用管理能力完整接入 Nest 和后台操作；当前 OAuth Connect 入口仍有供应商专用接线。
 - 上游设置读取/预览/更新与 Provider 自定义 React 管理组件的统一容器；先实现 Supabase Google 与回调管理，详见 [实施任务](../openspec/changes/auth-provider-management-panels/tasks.md)。
+- 未实现本地管理的认证方式提供固定来源范围的供应商后台入口与同步动作，不要求覆盖全部第三方表单；外部导航不构成登录或发布验收证据。
 - 扩展 `methodKind` 和 Proof Type 的可注册范围。
 
 真实验收与未覆盖场景见 [AUTH_PROVIDER_EXTENSION_ACCEPTANCE_2026-10-01.md](AUTH_PROVIDER_EXTENSION_ACCEPTANCE_2026-10-01.md)。完整生命周期未完成前不归档变更。

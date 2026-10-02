@@ -24,6 +24,7 @@
 - 不新增 Microsoft/Apple/手机号的 Runtime Driver；目录能展示不代表能执行。
 - 不自动创建 Google Cloud OAuth 应用，不修改 SMTP、账号关联、邮箱自动确认或供应商用户数据。
 - 不在本次实现 Auth0/Better Auth 的上游写入；它们继续保留现有授权与认证能力。
+- 第一批第三方管理只实现 Google；其他方式通过供应商后台入口处理，不承诺覆盖 Supabase 全部认证方式。
 
 ## Decisions
 
@@ -45,13 +46,23 @@ flowchart LR
 
 ### 2. 扩展描述与部署期加载
 
-Provider Manifest 增加可选 `adminPanelKey` 和设置操作描述（operationKey、标题、所需管理 Scope）。代码声明只描述部署能力，当前可操作性由服务端根据授权与实际 API 结果返回。
+Provider Manifest 增加可选 `adminPanelKey`、设置操作描述（operationKey、标题、所需管理 Scope）和供应商后台入口描述。代码声明只描述部署能力，当前可操作性由服务端根据授权与实际 API 结果返回。是否支持本地管理某种方式，与是否部署其登录 Runtime 是不同状态。
 
-前端以 `providerKind + adminPanelKey` 注册组件或静态 lazy loader，与后台一起构建部署；后端描述不提供任意 script URL。注册重复键、供应商不匹配应失败。面板未注册时容器显示已有只读目录与不支持原因，不能声称设置已可编辑。
+前端以 `providerKind + adminPanelKey` 注册组件或静态 lazy loader，与后台一起构建部署；后端描述不提供任意 script URL。注册重复键、供应商不匹配应失败。面板未注册或某种方式未实现管理操作时，容器保留只读目录、明确原因和供应商后台入口，不显示可保存的完整编辑表单。
 
 React 类型与组件仅存在于 admin 入口；平台 SDK 和环境无关的 Provider Contract 不引入 React/DOM。第一批文件保持在现有 API onboarding 与 UI auth-console 的 Provider 子目录，不做大规模包迁移；第三方包可以分别暴露 server/admin 入口并经部署登记。
 
 直接加载的 React 组件属于可信扩展，同一个 JS 上下文不具备安全沙箱。独立服务、独立页面的授权与隔离加载协议留待有具体使用需求时设计。
+
+### 2.1 常用方式直接管理，其余引导到供应商后台
+
+第一批保留 `google.configure` 与公共回调补齐。其他方式展示可识别的目录状态和“前往供应商后台配置”，不因上游提供更多方式就增加本地管理表单。后续按实际需求追加单个 operation 与组件，不将 GitHub/Microsoft/Apple 等纳入本轮写入和真实登录验收。
+
+Supabase 项目入口由已登记的官方控制台地址模板和 Integration 的固定 Project Ref 构造，目标是所选项目的认证 Providers 页面；不接受任意浏览器传入 URL，不携带管理 Token、Secret 或其它自动登录材料。新窗口使用安全 opener/referrer 策略。该入口属于外部导航，不是远程 JS/iframe 微应用加载。
+
+供应商后台使用其自身账号登录；平台管理 OAuth 不等于供应商控制台登录。管理员配置后返回点击现有“同步状态”，由服务端重新读取目录和观测时间。打开外部页面或点击“已配置”不能当作上游开启证据，更不能当作试登录成功。
+
+UI 按状态提供准确动作：已实现且有权限的方式提供本地配置；缺权限提供重新授权；未实现管理的方式提供外部入口；未部署 Runtime 的方式仍标明平台暂不能登录/发布。未知目录项不推断为关闭，也不把“未实现管理”显示成“供应商不支持”。
 
 ### 3. 父应用上下文与通知
 

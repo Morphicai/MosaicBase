@@ -186,6 +186,8 @@ Provider 扩展协议、Runtime Driver、Management Adapter、Probe Adapter、Ma
 
 第一批 Supabase Google 与固定业务回调管理由我们编写组件。当前不引入远程微应用加载、通用表单引擎或持久化审批 Plan；这是实施目标，不是当前完成状态。详细范围、接口与验收见 [设计](../openspec/changes/auth-provider-management-panels/design.md) 和 [任务](../openspec/changes/auth-provider-management-panels/tasks.md)。
 
+直接管理范围按实际需求逐项接入，第一批第三方为 Google；其余认证方式提供所选来源的供应商后台入口，配置后由管理员同步目录。本地管理能力、上游开启与平台 Runtime 支持独立，不要求复制 Supabase 等供应商的完整管理后台。
+
 
 ## 2026-09-30：Broker 联邦基础修订
 
