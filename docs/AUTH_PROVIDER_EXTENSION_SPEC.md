@@ -441,3 +441,7 @@ Provider Extension SHALL 在部署期通过 Registry 注册；平台 SHALL NOT �
 - 扩展 `methodKind` 和 Proof Type 的可注册范围。
 
 真实验收与未覆盖场景见 [AUTH_PROVIDER_EXTENSION_ACCEPTANCE_2026-10-01.md](AUTH_PROVIDER_EXTENSION_ACCEPTANCE_2026-10-01.md)。完整生命周期未完成前不归档变更。
+
+## 2026-10-02 目标交互协议 review
+
+Runtime 的公开协议使用三类 interaction：`redirect`、`credential-request`、`challenge`。Provider Adapter 返回供应商能力目录和安全方法描述；平台公开 `connectionKey`、交互和必要 Policy，不公开内部 Driver 名称。供应商已经开启但当前没有 Runtime 的方式仍显示在管理能力目录中，不能发布；多个供应商的同类跳转方式可以共享平台的 redirect/PKCE 调度逻辑。

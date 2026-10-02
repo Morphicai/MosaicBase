@@ -97,7 +97,7 @@ C 端 Header 的登录／注册弹窗与 `/auth` 页面渲染同一个 `AuthPane
 
 ## 多供应商组合边界
 
-Runtime 可同时发布多条已就绪的 Google 或密码 Connection。直连 Google 使用受验证的原始 `iss + sub`；固定 Auth0 Google Social 路径可从经签名的 Auth0 `google-oauth2|...` subject 提取 Google 规范键，只有被 Domain Policy 接受的独立邮箱证明才参与候选归属。Supabase Google PKCE 独立核验本次 Google UserInfo、供应商用户及 Google subject 相关性，按 Domain 策略参与归属；本轮真实回调与会话通过，不据此宣称所有跨供应商关联组合已验收。Microsoft 未实现对应证明。完整目标与剩余能力见[多供应商设计](AUTH_MULTI_PROVIDER_DESIGN.md)。
+Runtime 可同时发布多条已就绪的同类或不同交互 Connection。直连 Google 使用受验证的原始 `iss + sub`；固定 Auth0 Google Social 路径可从经签名的 Auth0 `google-oauth2|...` subject 提取 Google 规范键，只有被 Domain Policy 接受的独立邮箱证明才参与候选归属。Supabase Google PKCE 独立核验本次 Google UserInfo、供应商用户及 Google subject 相关性，按 Domain 策略参与归属；本轮真实回调与会话通过，不据此宣称所有跨供应商关联组合已验收。Microsoft 未实现对应证明。完整目标与剩余能力见[多供应商设计](AUTH_MULTI_PROVIDER_DESIGN.md)。
 
 ## Connection 生命周期
 
@@ -239,6 +239,15 @@ Auth0 托管数据库、Supabase JWT 身份交换与 Auth0 Google 实际授权�
 
 ### 适配器描述与方法 ID（2026-10-02）
 
-供应商适配器负责返回方法目录、公开描述和认证执行；公开 `kind` 为可扩展标签，平台不按 Google 等名称构造 C 端清单。平台生成稳定唯一 `connectionKey`，维护配置/凭据范围、启停、真实验证和 Realm Binding。公开 API 与 SDK 只消费对应 Realm 已暴露且通过准入的描述；`beginRedirect({connectionKey})` 精确选择，不转移到其它同名供应商。身份声明准入仍执行原安全规则，新的展示标签不授予额外邮箱或规范身份信任。
+供应商适配器负责返回方法目录、公开描述和认证执行；公开 `kind` 为可扩展标签，平台不按 Google 等名称构造 C 端清单。平台生成稳定唯一 `connectionKey`，维护配置/凭据范围、启停、真实验证和 Realm Binding。公开 API 与 SDK 只消费对应 Realm 已暴露且通过准入的描述；目标 SDK 通过 `begin({ connectionKey })` 精确选择，不转移到其它同名供应商。身份声明准入仍执行原安全规则，新的展示标签不授予额外邮箱或规范身份信任。
 
-后台仅消费适配器的 `listed`：Supabase 默认显示上游已配置开启方式，托管 OIDC 由对应适配器声明入口；未配置项通过适配器官方链接引导。上游开启与适配器执行支持不同：当前 Supabase 的 Apple/Microsoft/匿名方式可以被准确观测，但没有执行实现，不能显示为仅等待导入或向前台发布。
+后台仅消费适配器的 `listed`：Supabase 默认显示上游已配置开启方式，托管 OIDC 由对应适配器声明入口；未配置项通过适配器官方链接引导。上游开启与适配器执行支持不同：当前 Supabase 的 Apple/Microsoft/匿名方式可以被准确观测并显示在能力目录中；没有执行 Runtime 时不能接入、验证或发布。通用 redirect Runtime 完成后，已开启的第三方跳转方式可复用该 Runtime。
+
+
+## 认证方式的最终抽象（2026-10-02 review）
+
+供应商适配器返回的是供应商能力目录，平台不把供应商 Driver 名称暴露给 SDK/UI。每个方式声明一个通用交互：`redirect`（跳转）、`credential-request`（输入）或 `challenge`（OTP/验证码/设备挑战）。平台依据 `connectionKey` 选择方式，依据 `interaction` 驱动界面。
+
+管理后台可以展示 Supabase 已开启的 Google、Apple、Microsoft、GitHub、邮箱、手机号等方式，同时显示适配器是否已具备执行 Runtime。只有执行描述、配置检查、试登录和 Realm 发布都通过的方式才进入 C 端 API/SDK。当前 Google 已完成真实闭环；其他跳转型第三方应接入通用 OAuth Runtime，输入型方式另行实现。
+
+平台不应维护“Google 逻辑”“Supabase 逻辑”这类公开分支。供应商差异封装在适配器内部，平台只负责交互调度、事务安全、身份目录和业务会话。

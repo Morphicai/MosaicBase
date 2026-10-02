@@ -17,3 +17,22 @@
 #### Scenario: 新的类型
 - **WHEN** 已发布方式的类型是适配器声明的新字符串
 - **THEN** SDK 按 ID 发起交互，不要求 SDK 增加该字符串枚举
+
+
+## ADDED Requirements
+
+### Requirement: 平台使用通用交互调度认证
+
+平台和 SDK SHALL 通过稳定 `connectionKey` 选择登录路径，并依据公开 `interaction` 调度流程。核心协议 SHALL 支持 `redirect`、`credential-request`、`challenge` 三类交互，不得根据供应商或 Driver 名称分支。公开响应 SHALL 不包含内部 Driver 标识、供应商 token 或密码。
+
+#### Scenario: 精确选择跳转方式
+- **WHEN** SDK 以已发布 Connection ID 调用 begin
+- **THEN** 返回 redirect 授权地址，平台使用该 Connection 的内部适配器执行，不切换到其它路径
+
+#### Scenario: 未实现的供应商方式
+- **WHEN** 供应商能力目录存在方式但适配器没有执行描述
+- **THEN** 管理台可以展示不可执行状态，但发布和公开 API/SDK 均拒绝该方式
+
+#### Scenario: 交互类型保持通用
+- **WHEN** 适配器返回 credential-request 或 challenge
+- **THEN** SDK/UI 根据交互描述渲染输入/挑战流程，不要求增加供应商专用类型分支

@@ -2,18 +2,37 @@
 
 ## ADDED Requirements
 
-### Requirement: 已配置方式与准确接入状态
+### Requirement: 唯一方法 ID 与项目暴露
 
-后台 SHALL 只消费适配器给出的供应商能力目录，不按供应商名称/开关或是否保存平台路径猜测展示。适配器 SHALL 将上游已配置开启的方式标为目录项；适配器执行支持、平台路径、登录验证与项目暴露 SHALL 分开表达。Supabase 未配置/关闭方式不展示；上游已开启但适配器未实现的方式 SHALL 展示为不可执行状态，不能接入、验证或发布。其余未配置方式 SHALL 通过适配器安全后台链接引导并在配置后重新检查。适配器 SHALL 提供正确方法标签和交互，不将匿名登录标为第三方跳转。
+平台 SHALL 使用稳定唯一 `connectionKey` 表示可执行登录路径；上游 methodKey SHALL 只在供应商实例范围内唯一。SDK SHALL 可仅传 connectionKey 发起已发布的 redirect，不强制 Google 等名称枚举。按类型或排序选择 SHALL 保留为可选能力，明确 ID 不可用 SHALL NOT 转移到另一供应商。Realm 发布 SHALL 同时控制公开配置/API/SDK 暴露与服务端登录准入，不是凭据复制或账号创建。
 
-#### Scenario: 上游开启但无适配器实现
-- **WHEN** Apple 或 Microsoft 的公开开关已开启但当前适配器没有执行能力
-- **THEN** 能力目录展示该项并显示“适配器暂不支持”，不可接入、验证或发布
+#### Scenario: 同名多供应商
+- **WHEN** 一个 Realm 发布两条同名方式
+- **THEN** 两条 Connection 的 ID 不同且调用方可以准确选择，类型只是描述
 
-#### Scenario: 未配置方式
-- **WHEN** 上游方式已关闭且平台没有对应路径
-- **THEN** 默认表格不展示该行，管理员可从供应商入口配置后重新检查
+#### Scenario: 未发布或暂停
+- **WHEN** 调用方知道一条未发布或暂停路径的 ID
+- **THEN** SDK 清单不暴露该路径，直接 API begin 也拒绝它，不转移凭据
 
-#### Scenario: 已保存路径后来关闭
-- **WHEN** 上游关闭已经保存的方式
-- **THEN** 后端保留该路径及唯一 ID 和关闭事实，适配器可将其移出默认列表；前台不再暴露，项目管理仍可管控已有路径
+#### Scenario: 新的类型
+- **WHEN** 已发布方式的类型是适配器声明的新字符串
+- **THEN** SDK 按 ID 发起交互，不要求 SDK 增加该字符串枚举
+
+
+## ADDED Requirements
+
+### Requirement: 平台使用通用交互调度认证
+
+平台和 SDK SHALL 通过稳定 `connectionKey` 选择登录路径，并依据公开 `interaction` 调度流程。核心协议 SHALL 支持 `redirect`、`credential-request`、`challenge` 三类交互，不得根据供应商或 Driver 名称分支。公开响应 SHALL 不包含内部 Driver 标识、供应商 token 或密码。
+
+#### Scenario: 精确选择跳转方式
+- **WHEN** SDK 以已发布 Connection ID 调用 begin
+- **THEN** 返回 redirect 授权地址，平台使用该 Connection 的内部适配器执行，不切换到其它路径
+
+#### Scenario: 未实现的供应商方式
+- **WHEN** 供应商能力目录存在方式但适配器没有执行描述
+- **THEN** 管理台可以展示不可执行状态，但发布和公开 API/SDK 均拒绝该方式
+
+#### Scenario: 交互类型保持通用
+- **WHEN** 适配器返回 credential-request 或 challenge
+- **THEN** SDK/UI 根据交互描述渲染输入/挑战流程，不要求增加供应商专用类型分支

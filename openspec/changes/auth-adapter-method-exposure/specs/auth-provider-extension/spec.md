@@ -13,3 +13,18 @@
 #### Scenario: 不安全或未实现方法
 - **WHEN** 描述包含凭据、任意平台字段，或适配器没有对应执行能力
 - **THEN** 拒绝发布和公开，不建立认证事务
+
+
+## ADDED Requirements
+
+### Requirement: 适配器返回供应商能力目录和通用交互
+
+适配器 SHALL 返回供应商已开启方式的能力目录，并为每个方式声明 `redirect`、`credential-request` 或 `challenge` 交互。适配器 SHALL 另外返回内部执行描述；内部 Driver 名称不得成为平台公开字段。供应商已开启但尚无执行描述的方式可以出现在能力目录中，但 SHALL NOT 被导入、验证或发布。
+
+#### Scenario: 供应商开启多个跳转方式
+- **WHEN** Supabase 开启 Google、Apple、Microsoft
+- **THEN** 适配器目录返回三条 redirect 方式，平台分别显示执行支持；已有 Runtime 的方式可以继续完成导入和发布
+
+#### Scenario: 输入和挑战方式
+- **WHEN** 供应商开启邮箱或手机号方式
+- **THEN** 适配器返回 credential-request 或 challenge 描述及安全 Policy；平台不把它们当作 redirect，也不要求 SDK 认识供应商名称

@@ -2,15 +2,31 @@
 
 日期：2026-10-02。实现基点：main `1901d3b`。变更 `auth-adapter-method-exposure`。
 
-## 职责
+## 目标职责模型（2026-10-02 review）
+
+后台的“登录方式”表是**供应商能力目录**，不是前台可登录清单。适配器负责告诉平台当前供应商已经配置/开启哪些方式，以及每种方式采用哪种通用交互；平台再叠加适配器是否有执行 Runtime、是否创建了本地 Connection、是否试登录通过和是否发布到项目。
 
 | 适配器负责 | 平台负责 |
 | --- | --- |
-| 供应商已配置/开启哪些方式、可确认范围、默认列表 `listed` | 固定实例、凭据隔离、部署支持和安全输出 |
-| 方法名称、可扩展 kind、交互、公开 Policy | 稳定唯一 Connection key、启停、排序 |
-| 配置入口、供应商协议执行和本次身份核验 | 真实验证准入、Realm 发布、RCAM 与业务 Session |
+| 供应商已配置/开启的方式与检查范围 | Connection、Realm、Domain、凭据隔离 |
+| `methodKey`、显示名称、通用交互类型 | 唯一 `connectionKey`、排序、启停 |
+| 供应商控制台入口与配置引导 | 试登录、发布、会话、RCAM、业务 Session |
+| 内部 Runtime 构造、供应商身份核验 | 通用事务、重放防护、公开 API/SDK 准入 |
 
-Supabase 适配器将上游开关确认开启的方式设为 `listed=true`，形成供应商能力目录。未配置/关闭项仍保持检查事实；供应商配置链接和重新检查由插件提供。平台不按供应商名称、开关或是否保存路径猜测目录。每行再分别显示适配器是否有执行描述、是否导入平台路径、登录验证和项目发布。上游公开开关不能证明 Secret/回调全部有效，因此“已开启”不是“已完整验证”。当前 Supabase 目录包含多个已开启方式；只有 Google 有当前执行描述和真实验证，其他方式不会被接入或发布。
+适配器返回的交互类型只有三类：
+
+- `redirect`：跳转供应商，完成 OAuth/OIDC/PKCE 回调。
+- `credential-request`：根据适配器提供的安全字段描述收集输入，例如邮箱/密码。
+- `challenge`：验证码、OTP、设备确认等挑战流程。
+
+`supabase-google`、`supabase-social`、`auth0-driver` 等是适配器内部实现名称，不能进入平台公开 API、SDK 或 UI 协议。平台核心只按交互类型调度，不能根据供应商名称写分支。
+
+## 两个目录必须分开
+
+1. **供应商能力目录**：展示适配器探测到的已开启方式。Apple、Microsoft、GitHub、邮箱、手机号等可以出现在这里，即使当前还没有平台 Runtime。
+2. **项目公开登录清单**：只包含已经创建 Connection、适配器有执行描述、配置检查通过、试登录通过并发布到 Realm 的方式。只有这部分返回给 C 端 API 和 SDK。
+
+因此“适配器暂不支持”表示供应商已经开启，但当前部署缺少可执行 Runtime。它不能发布，但应该留在后台能力目录中，让管理员知道供应商已经具备该能力。
 
 ## 唯一标识与调用
 
@@ -21,10 +37,10 @@ Supabase 适配器将上游开关确认开启的方式设为 `listed=true`，形
 ```ts
 const { data: config } = await auth.getConfig();
 const selected = config.methods[0]; // UI 可以按名称/类型展示，再让用户选择
-const result = await auth.beginRedirect({ connectionKey: selected.connectionKey });
+const result = await auth.begin({ connectionKey: selected.connectionKey });
 ```
 
-SDK 精确 ID 选择只匹配此 Realm 的公开方法及交互；失败不选其它供应商，也不把凭据发到另一条路径。可选 kind 筛选仍可选择同类第一个已暴露方式。SDK 无 React、DOM 或供应商 SDK 依赖。
+SDK 精确 ID 选择只匹配此 Realm 的公开方法及交互；失败不选其它供应商，也不把凭据发到另一条路径。SDK 的核心调用是 `begin({ connectionKey })`，根据返回的 `interaction` 选择跳转、输入或挑战界面。`kind` 只作为适配器提供的展示标签，核心不得依赖它。SDK 无 React、DOM 或供应商 SDK 依赖。
 
 ## 发布含义
 

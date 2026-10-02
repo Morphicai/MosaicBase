@@ -8,7 +8,7 @@
 
 Goals：供应商适配器拥有公开方法知识；平台只消费安全描述和发布关系；唯一 ID 直接驱动 SDK/UI；列表只呈现有效配置与已有路径。
 
-Non-Goals：本轮不新增 Apple/Microsoft 执行，不修改可信邮箱/规范身份准入，不做管理 API 或上游写入，不增加数据迁移。方法的展示类型可扩展不意味着新身份声明已受信。
+Non-Goals：本轮只更新目标设计，不实现新的 Supabase Runtime；不修改可信邮箱/规范身份准入，不做管理 API 或上游写入，不增加数据迁移。方法的展示类型可扩展不意味着新身份声明已受信。
 
 ## Decisions
 
@@ -17,6 +17,19 @@ Non-Goals：本轮不新增 Apple/Microsoft 执行，不修改可信邮箱/规�
 - connectionKey 不变，不另造 methodId。供应商 methodKey + Integration 区分上游路径，导入后平台稳定 Key 区分同名多个供应商。后台提供复制 ID，前台调用 `beginRedirect({connectionKey})`；可选 kind 筛选仍可选择同类首个方式。
 - 供应商能力目录由适配器的 `listed` 提供。Supabase 将上游开启的方式设为 listed=true，适配器执行描述通过 `describeMethod` 单独决定 `supported`。未配置/关闭项不进入目录；上游开启但未实现项保留并显示不可执行。OIDC 插件可以声明托管入口。平台 UI 只消费目录，不按名称、开关或是否保存路径决定展示。快照版本升为 4，旧缓存自然重新探测，不做数据回填。前台公开 API/SDK 仍只返回通过执行准入、验证并发布的方式。
 - 发布是 Realm Binding 启用。公开配置和 begin 共用准入，按服务器固定 ID/配置执行；UI 仅识别交互。Supabase 当前只具备 Google 执行，其它开启项明确适配器未实现，并由插件生成标签/引导。
+
+
+### 通用交互与执行边界
+
+能力目录和公开登录清单分开。适配器的 `inspect` 返回供应商已开启方式；`describeMethod` 返回内部执行描述；`describePublicMethod` 返回平台安全公开描述。平台不读取或分支判断 Driver 名称，只验证描述是否存在、交互是否合法、Connection 是否启用、试登录是否通过。
+
+公开交互只有三类：
+
+- `redirect`：统一授权地址/Code/PKCE 事务。Supabase 的 Google、Apple、Microsoft、GitHub 等跳转方式可以复用一个通用 OAuth Runtime。
+- `credential-request`：适配器返回安全输入字段和 Policy，平台完成事务与 Session。
+- `challenge`：适配器返回 OTP/验证码/设备挑战描述，平台负责一次性事务和重放防护。
+
+Google 的规范 subject、UserInfo 和可信邮箱属于适配器内部增强，不改变公开交互仍为 `redirect`。Supabase 其它第三方只在有通用 Runtime 和供应商用户证明时发布；邮箱/手机号等输入方式等待后续 Runtime。
 
 ## Risks / Trade-offs
 

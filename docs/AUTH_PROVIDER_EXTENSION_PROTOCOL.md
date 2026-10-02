@@ -4,7 +4,7 @@
 
 ## 职责
 
-插件负责供应商项目/应用范围、连接字段与规范化、公开检查、诊断/官方后台动作、Runtime 方法生成与供应商身份核验。平台负责通用权限、凭据隔离、安全输出、身份源不可替换、认证事务、真实试登录记录、本地启停/排序、Realm 发布、RCAM 与业务 Session。
+插件负责供应商项目/应用范围、连接字段与规范化、公开检查、诊断/官方后台动作、交互类型和内部 Runtime 方法生成、供应商身份核验。平台负责通用权限、凭据隔离、安全输出、身份源不可替换、认证事务、真实试登录记录、本地启停/排序、Realm 发布、RCAM 与业务 Session。
 
 核心通过现有 Provider Extension Registry 的部署登记取得插件配置与检查能力；现有 Runtime Registry 验证实际部署/allowlist，插件自声明不能提升 Runtime 支持或身份信任。共享 OIDC 可供多个供应商使用，一个插件也可以登记多种内部 Runtime。
 
@@ -12,9 +12,9 @@
 
 `ProviderInspection` 至少包含 providerKind、scope、connectionStatus、observedAt/validUntil、configRevision、coverage、methods、issues/actions。每条方法有独立 methodKey、kind、交互、开关与配置状态；供应商整体 ready 不证明所有方法可用。
 
-插件通过 `describePublicMethod(connection, context)` 提供安全的 kind、displayName、interaction 及必要凭据 Policy；平台只填唯一 `connectionKey` 和项目顺序/名称，校验形状与发布准入，不按 Google 等名称生成公开清单。kind 是可扩展字符串，不是平台供应商枚举。
+插件通过 `describePublicMethod(connection, context)` 提供安全的 displayName、interaction、可选的 opaque kind 和必要输入 Policy；平台只填唯一 `connectionKey` 和项目顺序/名称，校验形状与发布准入，不按 Google 等名称生成公开清单。kind 是展示标签，不是平台供应商枚举。
 
-平台叠加 supported、真实试登录、本地开关及项目发布。配置/探测结果只能表达证据范围；无法确认时返回 unknown，不猜测第三方目录，不凭历史 linked identities 构造本次 Google 证明。
+平台叠加 adapterRuntimeSupported、真实试登录、本地开关及项目发布。能力目录和项目公开清单不能合并。配置/探测结果只能表达证据范围；无法确认时返回 unknown，不猜测第三方目录，不凭历史 linked identities 构造本次 Google 证明。
 
 React 组件通过 `admin.panelKey` 登记，负责接入和外部配置引导，普通回调触发服务端重读。服务端类型和 SDK 无 React/DOM 依赖。具体接入见 [组件说明](AUTH_PROVIDER_ADMIN_COMPONENTS.md)。
 
@@ -42,4 +42,26 @@ SDK 调平台 Realm-scoped begin；平台固定 Connection、Domain、nonce/stat
 
 现有 Integration、Connection、Credential Store、Realm Binding、身份目录和 Session 复用；本轮无新结构迁移，无历史配置回填或旧字段转换，当前调用方统一使用 `clientKey`。
 
-`methodKey` 只在同一供应商实例内唯一；导入后的 `connectionKey` 是平台稳定唯一方法 ID。后台复制该 ID 后，项目可以调用 `beginRedirect({connectionKey})`。发布设置 Realm Binding 的暴露/准入；未发布不会进入该项目公开 API/SDK 清单。管理后台能力目录消费适配器的 `listed`，Supabase 列出其已配置开启的方式；适配器执行支持、平台路径、试登录和 Realm 发布分别显示。平台不按名称/开关猜测显示，其它配置通过插件官方链接引导。上游开启但无执行实现保留在能力目录中，但不能接入、验证或发布；本轮 Supabase 只有 Google 有执行描述。
+`methodKey` 只在同一供应商实例内唯一；导入后的 `connectionKey` 是平台稳定唯一方法 ID。后台复制该 ID 后，目标 SDK 可以调用 `begin({ connectionKey })`。发布设置 Realm Binding 的暴露/准入；未发布不会进入该项目公开 API/SDK 清单。管理后台能力目录消费适配器的 `listed`，Supabase 列出其已配置开启的方式；适配器执行支持、平台路径、试登录和 Realm 发布分别显示。已开启但未实现的方式仍显示在能力目录中。平台不按名称/开关猜测显示，其它配置通过插件官方链接引导。上游开启但无执行实现保留在能力目录中，但不能接入、验证或发布；当前代码中 Supabase 只有 Google 有执行描述；后续通用 redirect Runtime 完成后，其它已开启跳转方式也可获得执行描述。
+
+## 通用认证交互协议
+
+适配器向平台提供的方式描述至少包含：`methodKey`、`displayName`、`interaction`、上游状态、配置状态和能力摘要。`interaction` 是平台唯一需要理解的认证流程分类：
+
+```ts
+type AuthInteraction = 'redirect' | 'credential-request' | 'challenge';
+
+interface ProviderPublicMethod {
+  connectionKey: string;
+  displayName: string;
+  interaction: AuthInteraction;
+  kind?: string; // 仅展示标签，不参与平台分支
+  credentialRequest?: SafeCredentialPolicy;
+}
+```
+
+平台内部可以通过部署期 Registry 调用供应商 Runtime，但 Driver 名称只存在于适配器装配和服务端事务中。SDK 的通用入口是 `begin({ connectionKey })`；返回的交互类型决定 Auth UI 如何渲染。跳转方式返回授权地址，输入方式返回字段/Policy，挑战方式返回 challenge 描述。
+
+## Supabase 目标接入
+
+Supabase 适配器应把已开启的第三方跳转方式映射到通用 `redirect` 交互，并复用一套供应商 OAuth/PKCE 消费 Runtime。Google 可以在该 Runtime 之上增加 Google UserInfo、规范 subject 和可信邮箱证明；Apple、Microsoft、GitHub 等先消费 Supabase 已验证的用户身份，不自动生成 Google canonicalIdentity。邮箱、手机号和匿名登录分别属于 `credential-request`、`challenge` 或专用交互，等对应 Runtime 完成后再发布。

@@ -16,3 +16,11 @@
 - [x] 3.2 当前 dev 刷新目录，CLI 检查唯一 ID/公开配置和共享 Auth UI 真正准确选择，验证会话；运行必要构建/strict 校验，更新文档并提交。
 
 实施与真实结果见 [方法暴露验收](../../../docs/AUTH_ADAPTER_METHOD_EXPOSURE.md)。Supabase 列表选择已按用户补充明确置于适配器；无数据库结构变更。
+
+
+## 4. 后续 Runtime 实施（设计 review 后新增，尚未开始）
+
+- [ ] 4.1 将平台公开认证入口收敛为通用 `begin({ connectionKey })` 与 `interaction` 结果，移除公开协议对供应商 Driver/Google/password/federated 名称的依赖；验证 redirect、credential-request、challenge 三类交互的 SDK/SSR/订阅行为。
+- [ ] 4.2 为 Supabase 适配器实现通用第三方 redirect Runtime；已开启的 Apple、Microsoft、GitHub、Kakao 等方式通过统一 PKCE 消费，Google 保留额外 UserInfo/canonical proof；验证 issuer、audience、用户 subject、身份 provider、重放和错误回调。
+- [ ] 4.3 为邮箱、手机号/OTP、匿名等非 redirect 方式分别设计 credential/challenge Runtime；未完成前保留能力目录但禁止导入、试登录和发布。
+- [ ] 4.4 用当前 dev 完成至少一条新增 Supabase redirect 方式的真实试登录、发布、SDK/Auth UI/Portal 会话验收，并更新架构与验收记录。

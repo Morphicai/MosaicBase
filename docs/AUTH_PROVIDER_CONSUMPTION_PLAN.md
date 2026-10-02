@@ -37,7 +37,7 @@
 
 填写项目地址和有效公共客户端 Key。插件读取 `/auth/v1/settings`，返回已有认证开关和已知范围。现代 Publishable Key 优先；当前供应商仍有效的 anon 公共 Key 可以使用，拒绝 service_role/secret/signing secret。新字段和全部仓库调用方同步调整，不增加旧字段别名。
 
-上游 Google 应用配置仍在 Supabase；插件提供当前项目后台入口和平台固定 callback。Google 路径可接入和验证；其它方式可以展示开关，但没有已部署 Runtime 时不可发布。公开开关不能证明 Google Secret、邮件所有流程或回调有效，需真实试登录。
+上游第三方配置仍在 Supabase；插件提供当前项目后台入口和平台固定 callback。能力目录展示已开启方式；跳转型第三方统一采用 `redirect` 交互，只有对应 Runtime、配置和试登录通过后才能发布。邮箱/手机号等输入或 challenge 方式按各自 Runtime 接入。公开开关不能证明 Secret、邮件流程或回调有效，需真实试登录。
 
 ### Auth0
 

@@ -158,3 +158,8 @@ Better Auth/标准 OIDC 复用同一协议检查；Better Auth 地址规范化�
 真实项目 HS256 验证依据：[Supabase getClaims](https://supabase.com/docs/reference/javascript/auth-getclaims)、[getUser](https://supabase.com/docs/reference/javascript/auth-getuser)。该分支是供应商仍支持的认证配置，不是旧测试数据回填或兼容层。
 
 真实回调观察：Chrome 的 Supabase Google 认证返回原 Site URL。接入组件新增精确平台路径的 `?state=*` 重定向白名单说明和 URL Configuration 引导；平台 redirectUri 保持固定无参数。用户修正上游规则后，真实试登录和业务会话均通过。发布仍以真实回调为门槛，不能以公开开关或手工搬移其它站点 Code 替代。
+
+
+## 2026-10-02 目标方案 review
+
+供应商能力目录不能直接等同平台执行清单。适配器返回所有已配置方式和统一交互类型；平台只把拥有执行描述、配置通过、真实试登录通过并发布的 Connection 暴露给 API/SDK。公开协议使用 `redirect`、`credential-request`、`challenge`，内部 Driver 名称不出现在平台公开模型。Supabase 跳转型第三方应复用通用 OAuth/PKCE Runtime，Google 的额外证明保留在适配器内部。
