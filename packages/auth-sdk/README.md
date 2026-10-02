@@ -19,7 +19,7 @@ if (password) {
 }
 ```
 
-For Google, call `beginRedirect({ kind: 'google' })` to select the first available Google Connection from `getConfig()`, or pass its explicit `connectionKey`. The host navigates to `authorizationUrl`. After the fixed backend callback, call `getUser()` to verify the platform session. Password sign-in and registration likewise accept an optional `connectionKey`; omitting it selects the first available password method.
+Read `getConfig().data.methods` and call `beginRedirect({ connectionKey: selected.connectionKey })` to choose an exact published path. Method kinds are adapter-defined strings. An optional `kind` filter, such as `beginRedirect({ kind: 'google' })`, selects the first available matching redirect; it is not required when selecting by ID. The host navigates to `authorizationUrl`. After the fixed backend callback, call `getUser()` to verify the platform session. Password sign-in and registration likewise accept an optional `connectionKey`; omitting it selects the first available password method.
 
 If a new Provider path requires the existing account's independent proof, the API returns `error.code === 'link_required'` and sets a short-lived HttpOnly pending-link Cookie. Call `getPendingLink()`, sign in to the existing account again, then call `completePendingLink()`. A refresh token does not count as new authentication. No upstream token or candidate account details enter the SDK state.
 

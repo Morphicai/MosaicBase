@@ -6,5 +6,6 @@ export function fixtureSources(credentials: any): AuthProviderSourceService {
     return {
         resolve: (row: any, options: any = {}) => actual.resolve(row, { ...options, trialOnly: true }),
         recordSuccessfulAuth: async () => undefined,
+        describePublicMethod: (row: any, source: any) => actual.describePublicMethod(row, source),
     } as unknown as AuthProviderSourceService;
 }

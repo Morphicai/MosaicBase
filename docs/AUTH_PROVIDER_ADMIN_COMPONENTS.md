@@ -10,6 +10,7 @@
 | --- | --- |
 | inspect(context) | 返回当前来源的安全范围、连接/方法状态、coverage、时间/版本、issues/actions |
 | describeMethod(context, methodKey) | 服务端生成已登记方法的 Runtime 描述；不能由浏览器指定 Driver/issuer |
+| describePublicMethod(connection, method) | 返回安全公开名称、可扩展 kind、交互和 Policy；平台填入唯一 ID 和项目发布关系 |
 | checkRuntime(connection) | 检查供应商执行配置，返回安全缺项；不改变用户、Session 或发布 |
 | validateRuntimeSecret(input)（可选） | 校验运行凭据类型，如拒绝特权 Key |
 
@@ -43,3 +44,5 @@ providerPanels.register('example', 'example-connect', ExampleConnect);
 首次发布仍需真实试登录。Probe 本身不发起登录，不创建用户/Session；打开供应商后台和组件通知不等于配置/登录通过。当前默认不装配旧 management/settings、管理 OAuth、rediscover 或 manual plan 路由，调用方已同步，不提供兼容别名。
 
 Supabase 接入组件显示固定平台 callback 与单独的 `callback?state=*` 白名单规则；规则只用于上游 Redirect URLs，不能填入平台 callback 字段。检查结果提供当前项目 URL Configuration 入口，避免重复尝试登录或更改原 Site URL。
+
+供应商默认方法展示由 `ProviderInspectedMethod.listed` 决定；平台组件不按 Google 等名称/上游开关/保存路径猜测。Supabase 隐藏未配置/关闭项，并在方法区提供供应商配置链接。详情见[方法与暴露说明](AUTH_ADAPTER_METHOD_EXPOSURE.md)。

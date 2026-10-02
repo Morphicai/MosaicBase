@@ -65,7 +65,7 @@ export class AuthClient {
     return success(config);
   }
 
-  async beginRedirect(input: { kind: AuthMethod["kind"]; connectionKey?: string }): Promise<AuthResult<{ authorizationUrl: string; transactionId: string }>> {
+  async beginRedirect(input: { kind?: AuthMethod["kind"]; connectionKey?: string } = {}): Promise<AuthResult<{ authorizationUrl: string; transactionId: string }>> {
     const method = await this.selectMethod(input.kind, "redirect", input.connectionKey);
     if (method.error) return failure(method.error);
     const result = await this.begin(method.data.connectionKey);
@@ -180,14 +180,14 @@ export class AuthClient {
     });
   }
 
-  private async selectMethod(kind: AuthMethod["kind"], interaction: AuthMethod["interaction"], connectionKey?: string): Promise<AuthResult<AuthMethod>> {
+  private async selectMethod(kind: AuthMethod["kind"] | undefined, interaction: AuthMethod["interaction"], connectionKey?: string): Promise<AuthResult<AuthMethod>> {
     const config = this.config ? success(this.config) : await this.getConfig();
     if (config.error) return failure(config.error);
-    const methods = config.data.methods.filter((method) => method.kind === kind && method.interaction === interaction)
+    const methods = config.data.methods.filter((method) => (kind === undefined || method.kind === kind) && method.interaction === interaction)
       .sort((a, b) => a.displayOrder - b.displayOrder || a.connectionKey.localeCompare(b.connectionKey));
     const selected = connectionKey ? methods.find((method) => method.connectionKey === connectionKey) : methods[0];
     return selected ? success(selected) : failure({
-      code: "method_unavailable", message: connectionKey ? "Requested sign-in method is unavailable" : `No ${kind} sign-in method is available`,
+      code: "method_unavailable", message: connectionKey ? "Requested sign-in method is unavailable" : `No ${kind || interaction} sign-in method is available`,
       status: null, retryable: false,
     });
   }

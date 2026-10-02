@@ -25,7 +25,7 @@ const auth = createBrowserAuthClient({ apiBaseUrl: '/api', realmKey: 'default-cl
 const { data: config } = await auth.getConfig();
 const google = config?.methods.find(method => method.kind === 'google');
 if (google) {
-  const { data } = await auth.beginRedirect({ kind: 'google', connectionKey: google.connectionKey });
+  const { data } = await auth.beginRedirect({ connectionKey: google.connectionKey });
   if (data) window.location.assign(data.authorizationUrl);
 }`}</pre>
       <h2 className="mt-10 text-xl font-semibold">Platform endpoints</h2>

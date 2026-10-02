@@ -57,8 +57,8 @@ export class CreateAuthConnectionDto {
     driverKey: string;
 
     @IsOptional()
-    @IsIn(["google", "password", "federated"])
-    methodKind?: "google" | "password" | "federated";
+    @Matches(/^[a-zA-Z0-9._:-]{1,32}$/)
+    methodKind?: string;
 
     @IsOptional()
     @IsString()

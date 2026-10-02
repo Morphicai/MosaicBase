@@ -8,6 +8,7 @@ import ProviderConnectionPanel from './providers/ProviderConnectionPanel';
 import ProviderConnectionFields from './providers/ProviderConnectionFields';
 import useAuthTrial, { requireSuccess } from './useAuthTrial';
 import { methodLabel, providerLabel, reasonText, sourceList, sourceMethods, sourceValues } from './source-model';
+import { safeDashboardUrl } from './providers/panel-registry';
 
 const { Title, Text, Paragraph } = Typography;
 const stateLabel = { enabled: '已开启', disabled: '已关闭', unknown: '未知', not_applicable: '直接配置' };
@@ -42,24 +43,25 @@ export function MethodPanel({ source, summary, directoryState, onSaved, onConfig
   const connectionFor = method => summary.connections.find(item => item.connectionKey === method.connectionKey);
   const columns = [
     { title: '登录方式', key: 'method', width: 200, render: (_, method) => <Space direction="vertical" size={2}><Text strong>{method.displayName}</Text>
+      {method.connectionKey && <Text type="secondary" ellipsis={{ tooltip: method.connectionKey }} style={{ maxWidth: 180, display: 'block' }} copyable={{ text: method.connectionKey }}>方式 ID：{method.connectionKey}</Text>}
       {method.check?.signIn !== 'passed' && method.connectionKey && <Text type="secondary">{method.check?.message || reasonText(method.check?.reasonCode)}</Text>}</Space> },
     { title: '上游配置', width: 105, dataIndex: 'upstreamState', render: value => <Tag color={value === 'enabled' ? 'green' : value === 'unknown' ? 'orange' : undefined}>{stateLabel[value] || '未知'}</Tag> },
-    { title: '平台支持', width: 100, dataIndex: 'supported', render: value => value ? '支持' : <Text type="secondary">尚未接入</Text> },
-    { title: '平台开关', width: 100, key: 'local', render: (_, method) => method.connectionKey ? <Tag>{method.localEnabled ? '允许' : '暂停'}</Tag> : '未配置' },
-    { title: '登录验证', width: 110, key: 'check', render: (_, method) => <Tag color={method.check?.signIn === 'passed' ? 'green' : undefined}>{method.check?.configuration === 'failed' ? '配置未完成' : checkLabel[method.check?.signIn] || '待验证'}</Tag> },
-    { title: '已发布项目', width: 160, key: 'projects', render: (_, method) => {
+    { title: '适配器支持', width: 140, dataIndex: 'supported', render: value => value ? '已支持' : <Text type="secondary">适配器暂不支持</Text> },
+    { title: '平台路径', width: 100, key: 'local', render: (_, method) => method.connectionKey ? <Tag>{method.localEnabled ? '允许登录' : '已暂停'}</Tag> : method.supported ? '待接入' : '—' },
+    { title: '登录验证', width: 110, key: 'check', render: (_, method) => !method.supported ? <Text type="secondary">不适用</Text> : <Tag color={method.check?.signIn === 'passed' ? 'green' : undefined}>{method.check?.configuration === 'failed' ? '配置未完成' : method.check?.signIn === 'not_imported' ? '接入后验证' : checkLabel[method.check?.signIn] || '待验证'}</Tag> },
+    { title: '已暴露项目', width: 160, key: 'projects', render: (_, method) => {
       const published = (method.realms || []).filter(binding => binding.enabled);
       return published.length ? <Space wrap>{published.map(binding => <Tag key={binding.realmConnectionId}>{summary.realms.find(item => String(item.realmId) === String(binding.realmId))?.name || '项目'}</Tag>)}</Space> : <Text type="secondary">尚未发布</Text>;
     } },
     { title: '操作', key: 'actions', width: 320, render: (_, method) => <Space wrap>
-      {!method.connectionKey ? <PermButton code="platform:auth:write" what="接入登录方式" size="small" disabled={!method.supported || !source.enabled || method.upstreamState === 'disabled'}
-        loading={working === method.methodKey} onClick={() => perform(method.methodKey, () => authConsoleApi.importIntegrationMethod(source.sourceKey, method.methodKey, {}))}>接入此方式</PermButton> : <>
+      {!method.connectionKey ? method.supported ? <PermButton code="platform:auth:write" what="接入登录方式" size="small" disabled={!source.enabled || method.upstreamState === 'disabled'}
+        loading={working === method.methodKey} onClick={() => perform(method.methodKey, () => authConsoleApi.importIntegrationMethod(source.sourceKey, method.methodKey, {}))}>接入此方式</PermButton> : <Text type="secondary">等待适配器支持</Text> : <>
         {method.check?.configuration === 'failed' && onConfigure && <PermButton code="platform:auth:write" what="完成来源接入" size="small" onClick={onConfigure}>完成接入</PermButton>}
         <PermButton code="platform:auth:write" what="检查登录配置" size="small" loading={working === method.methodKey}
           onClick={() => perform(method.methodKey, () => authConsoleApi.checkConnection(method.connectionKey))}>检查</PermButton>
-        {method.kind !== 'password' && <PermButton code="platform:auth:write" what="验证登录方式" size="small" disabled={!source.enabled || !method.localEnabled || method.upstreamState === 'disabled' || method.check?.configuration !== 'passed'}
+        {method.interaction === 'redirect' && <PermButton code="platform:auth:write" what="验证登录方式" size="small" disabled={!method.supported || !source.enabled || !method.localEnabled || method.upstreamState === 'disabled' || method.check?.configuration !== 'passed'}
           loading={trial.pending === method.connectionKey} onClick={() => trial.begin(connectionFor(method), realm)}>试登录</PermButton>}
-        <PermButton code="platform:auth:write" what="发布登录方式" size="small" disabled={!source.enabled || !method.localEnabled || method.check?.signIn !== 'passed'}
+        <PermButton code="platform:auth:write" what="发布登录方式" size="small" disabled={!method.supported || !source.enabled || !method.localEnabled || method.check?.signIn !== 'passed'}
           onClick={() => setPublishing(connectionFor(method))}>发布到项目</PermButton>
         <PermButton code="platform:auth:write" what="暂停或启用登录方式" size="small" loading={working === method.methodKey}
           onClick={() => perform(method.methodKey, () => authConsoleApi.setConnectionStatus(method.connectionKey, !method.localEnabled, 'pause'))}>{method.localEnabled ? '暂停' : '启用'}</PermButton>
@@ -79,9 +81,11 @@ export function MethodPanel({ source, summary, directoryState, onSaved, onConfig
       <Button icon={<ReloadOutlined />} onClick={refresh} loading={loading}>刷新结果</Button>
     </Space></div>
     {directory?.integration.syncStatus === 'failed' && <Alert type="warning" showIcon message="探测状态暂时未知" description="保留此前的观测。探测失败不会单独停止已验证的登录；已有明确关闭证据仍有效。" style={{ marginBottom: 16 }} />}
-    {directory?.observedAt && <Paragraph type="secondary">最近同步：{new Date(directory.observedAt).toLocaleString()} · {directory.complete ? '完整目录' : '部分目录或未知'}</Paragraph>}
+    {directory?.observedAt && <Paragraph type="secondary">最近检查：{new Date(directory.observedAt).toLocaleString()} · {directory.inspection?.coverage?.description || (directory.complete ? '已读取上游开关' : '部分目录或未知')}</Paragraph>}
+    <Paragraph type="secondary">发布到项目后，该方式才会出现在此项目的 API / SDK 登录清单中。未开启的方式请到供应商后台配置后重新检查。</Paragraph>
+    <Space wrap style={{ marginBottom: 16 }}>{(directory?.inspection?.actions || []).filter(action => action.kind === 'open_dashboard' && safeDashboardUrl(action.url)).map(action => <Button key={action.key} href={action.url} target="_blank" rel="noopener noreferrer">{action.label}</Button>)}</Space>
     <Table rowKey="methodKey" columns={columns} dataSource={methods} pagination={false} scroll={{ x: 1095 }} loading={loading}
-      locale={{ emptyText: <Empty description="连接配置已保存，填写管理凭据并同步后可选择登录方式。" /> }} />
+      locale={{ emptyText: <Empty description="尚无已开启的登录方式。请完成供应商连接，在供应商后台配置后重新检查。" /> }} />
     <PublishDrawer connection={publishing ? summary.connections.find(item => item.connectionKey === publishing.connectionKey) || publishing : null}
       summary={summary} sourceName={source.name} onSaved={refresh} onClose={() => setPublishing(null)} />
   </>;

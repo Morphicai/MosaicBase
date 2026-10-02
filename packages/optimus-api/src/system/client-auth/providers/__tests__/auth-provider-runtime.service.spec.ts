@@ -154,6 +154,13 @@ describe("AuthProviderRuntimeService", () => {
         expect((await service.publicConfig("shop")).methods).toEqual([]);
     });
 
+    it('exposes an adapter-described custom kind through the same published Realm path', async () => {
+        const { service, connection } = setup();
+        connection.connectionKey = 'company-sso'; connection.methodKind = 'corporate-sso'; connection.displayName = 'Company SSO';
+        connection.publicConfig = { issuer: 'https://sso.example', clientId: 'company', redirectUri: 'https://api.example/api/auth/callback' };
+        expect((await service.publicConfig('shop')).methods).toEqual([{ connectionKey: 'company-sso', kind: 'corporate-sso', displayName: 'Company SSO', interaction: 'redirect', displayOrder: 0 }]);
+    });
+
     it("publishes each explicitly configured Realm's own methods across shared and separate Domains", async () => {
         const realms = [
             { realmId: "a", realmKey: "shared-a", identityDomainId: "shared", name: "A", enabled: true },

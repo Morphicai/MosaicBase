@@ -40,7 +40,7 @@ export class ProviderOnboardingRegistry {
     }
 
     register(adapter: OnboardingAdapter): void {
-        if (!adapter.inspect || !adapter.describeMethod || !adapter.checkRuntime) throw new Error("Provider plugin must implement inspection and runtime checks");
+        if (!adapter.inspect || !adapter.describeMethod || !adapter.checkRuntime || !adapter.describePublicMethod) throw new Error("Provider plugin must implement inspection, public description and runtime checks");
         this.registry.register({ manifest: adapter.manifest, config: adapter, conformance: {} });
     }
 

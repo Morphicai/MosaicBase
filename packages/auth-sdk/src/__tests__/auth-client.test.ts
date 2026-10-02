@@ -180,6 +180,21 @@ test("method discovery selects the first available Google Connection or an expli
   assert.deepEqual(requests, ["google-first", "google-second"]);
 });
 
+test("an exact redirect ID works for an adapter-defined kind without sending its name", async () => {
+  const calls: AuthHttpRequest[] = [];
+  const client = createAuthClient({ realmKey, initialConfig: { realmKey, name: 'Shop', version: '2', methods: [
+    { connectionKey: 'company-b', kind: 'corporate-sso', interaction: 'redirect', displayName: 'Company B', displayOrder: 20 },
+    { connectionKey: 'company-a', kind: 'corporate-sso', interaction: 'redirect', displayName: 'Company A', displayOrder: 10 },
+    { connectionKey: 'password', kind: 'password', interaction: 'credential-request', displayName: 'Password', displayOrder: 0 },
+  ] }, transport: { request: async <T>(request: AuthHttpRequest) => { calls.push(request); return ok({ kind: 'redirect', transactionId: 'tx', authorizationUrl: 'https://supplier.example/authorize' } as T); } } });
+  assert.equal((await client.beginRedirect({ connectionKey: 'company-b' })).error, null);
+  assert.deepEqual(calls[0].body, { connectionKey: 'company-b' });
+  assert.equal((await client.beginRedirect({ kind: 'corporate-sso' })).error, null);
+  assert.deepEqual(calls[1].body, { connectionKey: 'company-a' });
+  for (const connectionKey of ['missing', 'password']) assert.equal((await client.beginRedirect({ connectionKey })).error?.code, 'method_unavailable');
+  assert.equal(calls.length, 2, 'No failure may send credentials or redirect to another path');
+});
+
 test("network failure never reports sign-out or trusts an old user for authorization", async () => {
   const initialState: AuthState = { status: "authenticated", user, realmKey };
   const transport = createFetchTransport({

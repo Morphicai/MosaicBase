@@ -54,4 +54,13 @@ describe("Auth effective source and publication admission",()=>{
         const row:any={driverKey:"generic-oidc",enabled:true,sessionVersion:1};
         expect(sourceFingerprint(row,{issuer:"x",clientId:"y"})).toBe(sourceFingerprint(row,{clientId:"y",issuer:"x"}));
     });
+
+    it('consumes an adapter-defined public method kind and does not expose an unclassified path', async () => {
+        const { service, row } = setup();
+        row.methodKind = 'corporate-sso'; row.displayName = 'Company login';
+        const source = await service.resolve(row, { trialOnly: true });
+        expect(await service.describePublicMethod(row, source)).toEqual({ kind: 'corporate-sso', displayName: 'Company login', interaction: 'redirect' });
+        row.methodKind = null;
+        expect(await service.describePublicMethod(row, source)).toBeNull();
+    });
 });

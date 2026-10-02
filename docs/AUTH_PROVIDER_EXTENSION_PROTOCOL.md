@@ -12,6 +12,8 @@
 
 `ProviderInspection` 至少包含 providerKind、scope、connectionStatus、observedAt/validUntil、configRevision、coverage、methods、issues/actions。每条方法有独立 methodKey、kind、交互、开关与配置状态；供应商整体 ready 不证明所有方法可用。
 
+插件通过 `describePublicMethod(connection, context)` 提供安全的 kind、displayName、interaction 及必要凭据 Policy；平台只填唯一 `connectionKey` 和项目顺序/名称，校验形状与发布准入，不按 Google 等名称生成公开清单。kind 是可扩展字符串，不是平台供应商枚举。
+
 平台叠加 supported、真实试登录、本地开关及项目发布。配置/探测结果只能表达证据范围；无法确认时返回 unknown，不猜测第三方目录，不凭历史 linked identities 构造本次 Google 证明。
 
 React 组件通过 `admin.panelKey` 登记，负责接入和外部配置引导，普通回调触发服务端重读。服务端类型和 SDK 无 React/DOM 依赖。具体接入见 [组件说明](AUTH_PROVIDER_ADMIN_COMPONENTS.md)。
@@ -39,3 +41,5 @@ SDK 调平台 Realm-scoped begin；平台固定 Connection、Domain、nonce/stat
 当前默认没有管理 OAuth、上游配置编辑、Key 创建、周期管理发现及旧兼容路由。独立 Management Adapter/纯设置校验保留为后续可选能力；未调用的默认 Probe Registry 已退出装配，独立 Probe 仍供插件/未来扩展复用；旧编排和页面已删除，历史证据不改写。未来增强按独立 spec 开展，不改变平台账号/Session 所有权。
 
 现有 Integration、Connection、Credential Store、Realm Binding、身份目录和 Session 复用；本轮无新结构迁移，无历史配置回填或旧字段转换，当前调用方统一使用 `clientKey`。
+
+`methodKey` 只在同一供应商实例内唯一；导入后的 `connectionKey` 是平台稳定唯一方法 ID。后台复制该 ID 后，项目可以调用 `beginRedirect({connectionKey})`。发布设置 Realm Binding 的暴露/准入；未发布不会进入该项目公开 API/SDK 清单。默认方式列表消费适配器的 `listed`，Supabase 只列出其已配置开启方式；平台不按名称/开关猜测显示，其它配置通过插件官方链接引导。上游开启但无执行实现必须显示“适配器暂不支持”；本轮 Supabase 仍只有 Google 执行实现。

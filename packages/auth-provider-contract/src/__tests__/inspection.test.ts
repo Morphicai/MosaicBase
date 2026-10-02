@@ -1,11 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assertProviderInspection, ProviderInspection } from '../inspection';
+import { assertProviderInspection, ProviderInspection, assertProviderPublicMethod } from '../inspection';
+import { toNativeCredentialRequestDescriptor, DEFAULT_LOCAL_PASSWORD_POLICY } from '../native-password';
 import { ProviderExtensionRegistry } from '../extension';
 
 const inspection = (): ProviderInspection => ({ providerKind: 'fixture', scope: { key: 'fixture-main' }, connectionStatus: 'ready',
   observedAt: '2026-10-02T00:00:00Z', validUntil: '2026-10-02T00:05:00Z', configRevision: 'revision', coverage: { complete: false, description: 'protocol only' },
-  methods: [{ methodKey: 'hosted-login', kind: 'federated', displayName: 'Fixture', configuration: 'passed', upstreamState: 'unknown', interaction: 'redirect', capabilities: { signIn: true, signUp: false, recovery: false } }], issues: [], actions: [] });
+  methods: [{ methodKey: 'hosted-login', kind: 'federated', displayName: 'Fixture', listed: true, configuration: 'passed', upstreamState: 'unknown', interaction: 'redirect', capabilities: { signIn: true, signUp: false, recovery: false } }], issues: [], actions: [] });
+
+test('public methods accept extensible kinds and reject credentials and publication authority', () => {
+  const descriptor = { kind: 'corporate-sso', displayName: 'Company login', interaction: 'redirect' as const };
+  assert.doesNotThrow(() => assertProviderPublicMethod(descriptor));
+  for (const extra of [{ accessToken: 'private' }, { connectionKey: 'another' }, { published: true }]) assert.throws(() => assertProviderPublicMethod({ ...descriptor, ...extra } as any));
+  assert.throws(() => assertProviderPublicMethod({ ...descriptor, kind: 'x'.repeat(33) }));
+});
+
+test('public credential policy allows safe limits without accepting credential values', () => {
+  const credentialRequest = toNativeCredentialRequestDescriptor('password-main', DEFAULT_LOCAL_PASSWORD_POLICY);
+  assert.doesNotThrow(() => assertProviderPublicMethod({ kind: 'password', displayName: 'Password', interaction: 'credential-request', credentialRequest }));
+  assert.throws(() => assertProviderPublicMethod({ kind: 'password', displayName: 'Password', interaction: 'credential-request', credentialRequest: { ...credentialRequest, password: { minimumLength: 1, maximumLength: 128 } } }));
+  assert.throws(() => assertProviderPublicMethod({ kind: 'password', displayName: 'Password', interaction: 'credential-request', credentialRequest: { ...credentialRequest, password: { ...credentialRequest.password, value: 'private' } } as any }));
+});
 
 test('inspection permits partial observations but rejects credential material and platform authority', () => {
   assert.doesNotThrow(() => assertProviderInspection(inspection()));

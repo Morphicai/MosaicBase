@@ -1,4 +1,4 @@
-import { OnboardingAdapter, ProviderInspection, ProviderInspectionContext, ProviderInspectedMethod, ProviderMethodDescriptor, ProviderRuntimeCheck } from '@optimus/auth-provider-contract';
+import { OnboardingAdapter, ProviderInspection, ProviderInspectionContext, ProviderInspectedMethod, ProviderMethodDescriptor, ProviderRuntimeCheck, toNativeCredentialRequestDescriptor } from '@optimus/auth-provider-contract';
 import { oidcPublicConfig } from '../providers/generic-oidc.provider';
 import { assertGoogleMethodConfig } from '../providers/google-preset';
 import { supabaseGoogleConfig } from '../providers/supabase-google.provider';
@@ -7,7 +7,7 @@ import { availableLocalPasswordPolicy, readLocalPasswordPolicy } from '../provid
 import { normalizeIssuer } from '../providers/jwt-verifier';
 import { readSupabaseRuntimeSettings } from './supabase-runtime-settings.probe';
 
-const labels = { google: 'Google', azure: 'Microsoft', apple: 'Apple', github: 'GitHub', email: '邮箱', phone: '手机号' };
+const labels = { google: 'Google', azure: 'Microsoft', apple: 'Apple', github: 'GitHub', email: '邮箱', phone: '手机号', anonymous_users: '匿名登录' };
 const safeEndpoint = (value: unknown) => {
     if (typeof value !== 'string') throw new Error('endpoint_invalid');
     const url = new URL(value);
@@ -30,7 +30,7 @@ function base(context: ProviderInspectionContext, complete: boolean, description
 }
 const source = (context: ProviderInspectionContext) => ({ connectionId: context.integrationKey, connectionKey: context.integrationKey, driverKey: '', publicConfig: context.publicConfig, secrets: context.secrets });
 const method = (methodKey: string, kind: string, displayName: string, configuration: ProviderInspectedMethod['configuration'], upstreamState: ProviderInspectedMethod['upstreamState'] = 'unknown'): ProviderInspectedMethod =>
-    ({ methodKey, kind, displayName, configuration, upstreamState, interaction: 'redirect', capabilities: { signIn: true, signUp: false, recovery: false } });
+    ({ methodKey, kind, displayName, configuration, upstreamState, listed: true, interaction: 'redirect', capabilities: { signIn: true, signUp: false, recovery: false } });
 
 export function withOidcInspection(adapter: OnboardingAdapter, dashboardUrl?: (context: ProviderInspectionContext) => string): OnboardingAdapter {
     const checkRuntime = (connection): ProviderRuntimeCheck => {
@@ -48,7 +48,13 @@ export function withOidcInspection(adapter: OnboardingAdapter, dashboardUrl?: (c
         if (key === 'google-oauth2' && context.publicConfig.connection === 'google-oauth2') return { driverKey: 'generic-oidc', methodKind: 'google', interaction: 'redirect', publicConfig: { connection: 'google-oauth2' } };
         return null;
     };
-    return { ...adapter, checkRuntime, describeMethod, async inspect(context) {
+    return { ...adapter, checkRuntime, describeMethod, describePublicMethod(connection, info) {
+        if (!info.kind || checkRuntime(connection).configuration !== 'passed') return null;
+        if (info.kind === 'google') {
+            try { assertGoogleMethodConfig(oidcPublicConfig(connection)); } catch { return null; }
+        }
+        return { kind: info.kind, interaction: 'redirect', displayName: info.displayName || adapter.manifest.displayName || '供应商登录' };
+    }, async inspect(context) {
         const result = base(context, false, '协议检查不包含供应商内部登录方式目录；具体方法仍需试登录。', dashboardUrl?.(context));
         const checked = checkRuntime({ ...source(context), driverKey: 'generic-oidc' });
         result.methods = [method('hosted-login', 'federated', adapter.manifest.displayName + ' 登录', checked.configuration)];
@@ -83,7 +89,10 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
         catch { return { configuration: 'needs_setup', reasonCode: 'runtime_client_key_invalid', message: '请使用 Publishable 或 anon 公共 Key。' }; }
         return { configuration: 'passed' };
     };
-    return { ...adapter, checkRuntime, validateRuntimeSecret(input) { assertSupabasePublicKey(input.clientKey); }, describeMethod(_context, key) {
+    return { ...adapter, checkRuntime, describePublicMethod(connection, info) {
+        if (info.kind !== 'google' || connection.driverKey !== 'supabase-google' || checkRuntime(connection).configuration !== 'passed') return null;
+        return { kind: 'google', interaction: 'redirect', displayName: info.displayName || 'Google' };
+    }, validateRuntimeSecret(input) { assertSupabasePublicKey(input.clientKey); }, describeMethod(_context, key) {
         return key === 'google' ? { driverKey: 'supabase-google', methodKind: 'google', interaction: 'redirect', publicConfig: {} } : null;
     }, async inspect(context) {
         const projectRef = context.publicConfig.projectRef;
@@ -93,14 +102,15 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
         const checked = checkRuntime(source(context));
         if (checked.configuration !== 'passed') {
             result.connectionStatus = 'needs_setup'; result.issues.push({ code: checked.reasonCode, message: checked.message });
-            result.methods = [method('google', 'google', 'Google', 'needs_setup')]; return result;
+            return result;
         }
         try {
             const body = await readSupabaseRuntimeSettings(String(context.publicConfig.issuer), context.secrets.clientKey, context.signal);
             result.connectionStatus = 'ready'; result.coverage.complete = true;
             result.methods = Object.entries(body.external).filter(([key]) => /^[a-z][a-z0-9_-]{0,63}$/.test(key)).map(([key, value]) => ({
-                ...method(key, key === 'azure' ? 'microsoft' : key === 'email' ? 'password' : key, labels[key] || key, key === 'google' ? 'passed' : 'unknown', typeof value === 'boolean' ? value ? 'enabled' : 'disabled' : 'unknown'),
-                interaction: ['email', 'phone'].includes(key) ? 'credential-request' : 'redirect',
+                ...method(key, key === 'azure' ? 'microsoft' : key === 'email' ? 'password' : key === 'anonymous_users' ? 'anonymous' : key, labels[key] || key, key === 'google' ? 'passed' : 'unknown', typeof value === 'boolean' ? value ? 'enabled' : 'disabled' : 'unknown'),
+                listed: value === true,
+                interaction: key === 'anonymous_users' ? 'challenge' : ['email', 'phone'].includes(key) ? 'credential-request' : 'redirect',
                 capabilities: { signIn: true, signUp: key === 'google' && body.disable_signup === false, recovery: false },
             }));
             result.issues.push({ code: 'supabase_trial_required', message: '已读取公开开关。Google 应用和平台回调在 Supabase 后台维护，试登录后才能发布。' });
@@ -114,7 +124,12 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
 }
 
 export function withLocalInspection(adapter: OnboardingAdapter): OnboardingAdapter {
-    return { ...adapter, normalizeSource(input) {
+    return { ...adapter, describePublicMethod(connection, info) {
+        const policy = availableLocalPasswordPolicy(readLocalPasswordPolicy(connection));
+        if (!policy || connection.driverKey !== 'local-password') return null;
+        return { kind: info.kind || 'password', interaction: 'credential-request', displayName: info.displayName || '用户名密码',
+            credentialRequest: toNativeCredentialRequestDescriptor(connection.connectionKey, policy) };
+    }, normalizeSource(input) {
         const result = adapter.normalizeManual(input);
         if (!(result.publicConfig.loginIdentifiers as string[])?.includes('username')) throw new Error('请开放当前已支持的用户名登录');
         return result;

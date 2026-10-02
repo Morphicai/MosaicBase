@@ -47,8 +47,8 @@ export interface PasswordPolicy {
 
 export interface AuthMethod {
   connectionKey: string;
-  kind: "google" | "password" | "federated";
-  interaction: "redirect" | "credential-request";
+  kind: string;
+  interaction: "redirect" | "credential-request" | "challenge";
   displayName: string;
   displayOrder: number;
   credentialRequest?: PasswordPolicy;

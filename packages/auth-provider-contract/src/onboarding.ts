@@ -97,7 +97,7 @@ export interface OnboardingAdapterManifest {
   minimumProvisioningScopes?: string[];
   /** Credential fields identifying the immutable upstream management scope (not secret values). */
   managementIdentityFields?: string[];
-  runtimeMethods?: Record<string, { driverKey: string; methodKind: "google" | "password" | "federated"; interaction: "redirect" | "credential-request" | "challenge" }>;
+  runtimeMethods?: Record<string, { driverKey: string; methodKind: string; interaction: "redirect" | "credential-request" | "challenge" }>;
   manualPublicFields: OnboardingFieldDefinition[];
   runtimeSecretFields: OnboardingFieldDefinition[];
   provisioningCredentialFields: OnboardingFieldDefinition[];

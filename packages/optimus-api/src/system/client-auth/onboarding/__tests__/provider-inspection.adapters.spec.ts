@@ -10,13 +10,16 @@ describe('Provider plugin inspection without management authorization', () => {
     const response = (body: any) => ({ ok: true, status: 200, json: async () => body });
     afterEach(() => { global.fetch = original; });
     it('reads all public flags, retains unknown provider kinds and never presents them as executable', async () => {
-        global.fetch = jest.fn(async () => response({ external: { google: true, azure: true, email: true, github: false, future_provider: true }, disable_signup: false, smtp_pass: 'private' })) as any;
+        global.fetch = jest.fn(async () => response({ external: { google: true, azure: true, email: true, github: false, future_provider: true, anonymous_users: true }, disable_signup: false, smtp_pass: 'private' })) as any;
         const plugin = registry.get('supabase');
         const result = await plugin.inspect(context); assertProviderInspection(result);
         expect(result).toMatchObject({ connectionStatus: 'ready', coverage: { complete: true } });
         expect(result.methods).toEqual(expect.arrayContaining([expect.objectContaining({ methodKey: 'azure', kind: 'microsoft' }), expect.objectContaining({ methodKey: 'future_provider', upstreamState: 'enabled' })]));
         expect(plugin.describeMethod(context, 'azure')).toBeNull();
+        expect(result.methods.find(method => method.methodKey === 'google').listed).toBe(true);
+        expect(result.methods.find(method => method.methodKey === 'github').listed).toBe(false);
         expect(plugin.describeMethod(context, 'google').driverKey).toBe('supabase-google');
+        expect(result.methods).toContainEqual(expect.objectContaining({ methodKey: 'anonymous_users', kind: 'anonymous', displayName: '匿名登录', interaction: 'challenge' }));
         expect(JSON.stringify(result)).not.toMatch(/sb_publishable_fixture|private/);
         expect(result.actions).toContainEqual(expect.objectContaining({ key: 'redirect-console', url: 'https://supabase.com/dashboard/project/abcdefghijklmnopqrst/auth/url-configuration' }));
         expect((global.fetch as jest.Mock).mock.calls.map(([url]) => url)).toEqual(['https://abcdefghijklmnopqrst.supabase.co/auth/v1/settings']);

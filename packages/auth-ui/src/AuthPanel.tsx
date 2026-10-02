@@ -55,10 +55,10 @@ export function AuthPanel({ className, title = "Sign in", initialMode = "login",
     if (authError.code === "method_unavailable" || authError.status === 404) await reloadConfig();
   };
 
-  const startRedirect = async (kind: "google" | "password" | "federated", connectionKey: string) => {
+  const startRedirect = async (connectionKey: string) => {
     if (!client) return;
     setBusy(true); setError(null);
-    const result = await client.beginRedirect({ kind, connectionKey });
+    const result = await client.beginRedirect({ connectionKey });
     if (result.error) {
       setError(result.error.message);
       await refreshIfUnavailable(result.error);
@@ -124,7 +124,7 @@ export function AuthPanel({ className, title = "Sign in", initialMode = "login",
         <p>No sign-in methods are enabled for this project.</p>
         <button type="button" onClick={() => { void reloadConfig(); }}>Check again</button>
       </div>}
-      {!configError && redirectMethods.map((method, index) => <button key={method.connectionKey} type="button" data-testid={method.kind === "google" ? index === 0 ? "auth-google" : `auth-google-${method.connectionKey}` : `auth-provider-${method.connectionKey}`} style={{ ...secondary, marginBottom: 14 }} disabled={busy || !client} onClick={() => { void startRedirect(method.kind, method.connectionKey); }}>
+      {!configError && redirectMethods.map((method, index) => <button key={method.connectionKey} type="button" data-testid={method.kind === "google" ? index === 0 ? "auth-google" : `auth-google-${method.connectionKey}` : `auth-provider-${method.connectionKey}`} style={{ ...secondary, marginBottom: 14 }} disabled={busy || !client} onClick={() => { void startRedirect(method.connectionKey); }}>
         {method.kind === "google" && <img src={googleLogoDataUrl} alt="" width={20} height={20} style={{ objectFit: "contain" }} />}
         {method.kind === "google" && redirectMethods.length === 1 ? "Continue with Google" : `Continue with ${method.displayName || "your account"}`}
       </button>)}

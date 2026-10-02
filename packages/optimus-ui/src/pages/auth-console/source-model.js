@@ -4,7 +4,7 @@ export const reasonText = (code) => {
   const messages = {
     method_trial_required: '配置已保存，完成一次试登录后即可发布。',
     upstream_method_disabled: '供应商已关闭此方式。请在供应商侧开启，再同步状态。',
-    management_check_stale: '此项目要求最新管理检查，请先同步上游状态。',
+    provider_inspection_stale: '此项目要求最新检查，请先重新检查供应商状态。',
     'Auth connection is disabled or archived': '登录方式已暂停。启用后可检查或发布。',
     'Auth integration is disabled or unavailable': '认证来源已暂停。请先启用来源。',
   };
@@ -21,7 +21,8 @@ export function sourceList(integrations, connections, catalog) {
     ...connections.filter(row => !row.integrationId && !row.archivedAt && row.resourceKind !== 'test').map(row => {
       const candidates = catalog.filter(manifest => manifest.sourceKind !== 'integration' && manifest.driverKey === row.driverKey && Object.values(manifest.runtimeMethods || {}).some(method => method.methodKind === row.methodKind));
       const providerKind = candidates.length === 1 ? candidates[0].providerKind : null;
-      return { ...row, sourceType: 'connection', sourceKey: row.connectionKey, providerKind, name: methodLabel(row), providerName: providerKind ? providerLabel(providerKind, catalog) : "自定义认证" };
+      const method = candidates.length === 1 ? Object.values(candidates[0].runtimeMethods || {}).find(item => item.methodKind === row.methodKind) : null;
+      return { ...row, sourceType: 'connection', sourceKey: row.connectionKey, providerKind, methodSupported: !!method, methodInteraction: method?.interaction, name: methodLabel(row), providerName: providerKind ? providerLabel(providerKind, catalog) : "自定义认证" };
     }),
   ];
 }
@@ -32,12 +33,12 @@ export function sourceValues(source) {
 }
 
 export function sourceMethods(source, summary, directory) {
-  if (source?.sourceType === 'integration') return directory?.methods || [];
+  if (source?.sourceType === 'integration') return (directory?.methods || []).filter(method => method.listed === true);
   if (!source) return [];
   const connection = summary.connections.find(row => row.connectionKey === source.sourceKey);
   if (!connection) return [];
   return [{ methodKey: connection.connectionKey, connectionKey: connection.connectionKey, connectionId: connection.connectionId,
-    displayName: methodLabel(connection), kind: connection.methodKind, supported: ['google', 'password', 'federated'].includes(connection.methodKind),
+    displayName: methodLabel(connection), kind: connection.methodKind, interaction: source.methodInteraction, supported: source.methodSupported === true && connection.driverDeployed === true,
     upstreamState: 'not_applicable', localEnabled: connection.enabled, check: connection.check || { signIn: 'pending' },
     realms: summary.bindings.filter(binding => String(binding.connectionId) === String(connection.connectionId)) }];
 }

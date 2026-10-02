@@ -236,3 +236,9 @@ Probe 不发起用户登录、不创建业务账号/Session。首次发布仍要
 ## 外部供应商后续验收
 
 Auth0 托管数据库、Supabase JWT 身份交换与 Auth0 Google 实际授权均已通过当前 dev 的配置/验证/会话闭环。真实回调发现并修复了 Auth0 邮箱证明 issuer 尾斜杠不一致；重复归档验收发现并修复了旧 entity 覆盖撤销 epoch。证据、范围和其余社交授权条件见 [外部供应商记录](AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md)。Google 的当前记录为 Auth0 开发密钥链路。
+
+### 适配器描述与方法 ID（2026-10-02）
+
+供应商适配器负责返回方法目录、公开描述和认证执行；公开 `kind` 为可扩展标签，平台不按 Google 等名称构造 C 端清单。平台生成稳定唯一 `connectionKey`，维护配置/凭据范围、启停、真实验证和 Realm Binding。公开 API 与 SDK 只消费对应 Realm 已暴露且通过准入的描述；`beginRedirect({connectionKey})` 精确选择，不转移到其它同名供应商。身份声明准入仍执行原安全规则，新的展示标签不授予额外邮箱或规范身份信任。
+
+后台仅消费适配器的 `listed`：Supabase 默认显示上游已配置开启方式，托管 OIDC 由对应适配器声明入口；未配置项通过适配器官方链接引导。上游开启与适配器执行支持不同：当前 Supabase 的 Apple/Microsoft/匿名方式可以被准确观测，但没有执行实现，不能显示为仅等待导入或向前台发布。

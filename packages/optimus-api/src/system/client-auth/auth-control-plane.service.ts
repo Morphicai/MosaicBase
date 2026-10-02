@@ -83,6 +83,7 @@ export class AuthControlPlaneService {
             throw new BadRequestException(`Auth Driver 未在当前部署注册: ${dto.driverKey}`);
         }
         const methodKind = dto.driverKey === "local-password" ? AuthMethodKind.PASSWORD : dto.methodKind ?? (dto.driverKey === "generic-oidc" ? AuthMethodKind.FEDERATED : null);
+        if (methodKind !== null && (typeof methodKind !== 'string' || !/^[a-zA-Z0-9._:-]{1,32}$/.test(methodKind))) throw new BadRequestException('Invalid adapter method kind');
         if (dto.methodKind && dto.methodKind !== methodKind) throw new BadRequestException("Auth methodKind 与 Driver 不匹配");
         const integration = dto.integrationId ? await this.connections.manager.getRepository(AuthProviderIntegrationEntity).findOne({ where: { integrationId: dto.integrationId } }) : null;
         if (dto.integrationId && (!integration || !integration.enabled)) throw new BadRequestException("Auth integration is unavailable");
@@ -383,7 +384,7 @@ export class AuthControlPlaneService {
         const visibleConnectionIds = new Set(visibleConnections.map((connection) => connection.connectionId));
         const connectionSummaries = await Promise.all(visibleConnections.map(async (connection) => {
             const check = await this.sources.check(connection);
-            return { ...safeConnection(connection), check,
+            return { ...safeConnection(connection), driverDeployed: this.providerRegistry.has(connection.driverKey), check,
                 ...(connection.methodKind === AuthMethodKind.GOOGLE ? { readiness: await this.googleReadiness(connection, realms, bindings, check) } : {}) };
         }));
         const connectionById = new Map(visibleConnections.map((connection, index) => [connection.connectionId, connectionSummaries[index]]));
@@ -413,7 +414,8 @@ export class AuthControlPlaneService {
         if (!this.providerRegistry.has(connection.driverKey)) throw new BadRequestException("Auth Driver is not deployed");
         const check = await this.sources.check(connection);
         if (check.configuration !== "passed") throw new BadRequestException(String(check.reasonCode));
-        await this.sources.resolve(connection, { binding });
+        const source = await this.sources.resolve(connection, { binding });
+        if (!await this.sources.describePublicMethod(connection, source)) throw new BadRequestException("Provider has no executable public method descriptor");
     }
 
     readiness(): Record<string, unknown> {

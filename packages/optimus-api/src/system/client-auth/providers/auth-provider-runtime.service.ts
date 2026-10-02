@@ -3,7 +3,7 @@ import { AuthProviderSourceService } from "../auth-provider-source.service";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash, randomUUID } from "crypto";
-import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, parseLocalPasswordPolicy, toNativeCredentialRequestDescriptor, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@optimus/auth-provider-contract";
+import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, NativeCredentialRequestDescriptor, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@optimus/auth-provider-contract";
 import { Repository } from "typeorm";
 import { AuthCredentialService } from "../auth-credential.service";
 import { AuthStateStoreService } from "../auth-state-store.service";
@@ -16,7 +16,6 @@ import { AuthRealmEntity } from "../entities/auth-realm.entity";
 import { AuthTransactionEntity, AuthTransactionStatus } from "../entities/auth-transaction.entity";
 import { AuthProviderRegistry } from "./auth-provider-registry.service";
 import { assertGoogleMethodConfig, auth0GoogleSubject, GOOGLE_ISSUER } from "./google-preset";
-import { availableLocalPasswordPolicy } from "./local-password.provider";
 import { normalizeIssuer } from "./jwt-verifier";
 
 export interface ProviderBeginResponse {
@@ -38,9 +37,9 @@ export interface PublicAuthMethodDescriptor {
     connectionKey: string;
     kind: AuthMethodKind;
     displayOrder: number;
-    interaction: "redirect" | "credential-request";
+    interaction: "redirect" | "credential-request" | "challenge";
     displayName: string;
-    credentialRequest?: ReturnType<typeof toNativeCredentialRequestDescriptor>;
+    credentialRequest?: NativeCredentialRequestDescriptor;
 }
 
 export interface PendingLinkSession {
@@ -84,6 +83,7 @@ export class AuthProviderRuntimeService {
         const connection = await this.connections.findOne({ where: { connectionId: binding.connectionId, enabled: true } });
         if (!isRuntimeAvailable(connection)) throw new NotFoundException("Auth connection not found or disabled");
         const providerConnection = await this.sources.resolve(connection, { trialOnly, binding });
+        if (!trialOnly && connection.methodKind && !await this.sources.describePublicMethod(connection, providerConnection)) throw new BadRequestException('Method has no executable public descriptor');
         if (connection.methodKind === AuthMethodKind.GOOGLE) await this.requireGoogleReady(connection);
         // TypeORM's SQLite driver returns generated IDs as numbers while the
         // MySQL bigint path and the Provider contract use strings. Normalize at
@@ -157,7 +157,8 @@ export class AuthProviderRuntimeService {
             try { source = await this.sources.resolve(connection, { binding }); }
             catch (error) { if (error instanceof BadRequestException || error instanceof NotFoundException) continue; throw error; }
             if (connection.methodKind === AuthMethodKind.GOOGLE && !await this.googleReady(connection, source)) continue;
-            const descriptor = publicMethod(connection, binding.displayOrder);
+            const provided = await this.sources.describePublicMethod(connection, source);
+            const descriptor = provided ? { ...provided, connectionKey: connection.connectionKey, displayOrder: binding.displayOrder } : null;
             if (descriptor) {
                 const displayName = binding.bindingConfig?.displayName;
                 if (typeof displayName === "string" && displayName.trim() && displayName.length <= 100) descriptor.displayName = displayName;
@@ -300,7 +301,7 @@ export class AuthProviderRuntimeService {
             throw new ForbiddenException("Fresh independent account authentication is required");
         }
         const oldConnection = await this.connections.findOne({ where: { connectionId: session.connectionId, enabled: true } });
-        if (!isRuntimeAvailable(oldConnection) || ![AuthMethodKind.GOOGLE, AuthMethodKind.PASSWORD, AuthMethodKind.FEDERATED].includes(oldConnection.methodKind as AuthMethodKind)) {
+        if (!isRuntimeAvailable(oldConnection) || !oldConnection.methodKind || !this.registry.has(oldConnection.driverKey)) {
             throw new ForbiddenException("Independent account authentication is required");
         }
         const consumed = await this.state.consumePendingLink<Record<string, unknown>>(linkId);
@@ -362,34 +363,6 @@ export class AuthProviderRuntimeService {
         row.consumedAt = status === AuthTransactionStatus.CONSUMED ? new Date() : row.consumedAt;
         await this.transactions.save(row);
     }
-}
-
-function publicMethod(connection: AuthConnectionEntity, displayOrder: number): PublicAuthMethodDescriptor | null {
-    if (connection.driverKey === "generic-oidc" && connection.methodKind === AuthMethodKind.FEDERATED) {
-        return { connectionKey: connection.connectionKey, kind: AuthMethodKind.FEDERATED, interaction: "redirect", displayOrder, displayName: "供应商登录" };
-    }
-    if (connection.driverKey === "local-password" && connection.methodKind === AuthMethodKind.PASSWORD) {
-        try {
-            const policy = availableLocalPasswordPolicy(parseLocalPasswordPolicy(connection.publicConfig || {}));
-            if (!policy) return null;
-            return {
-                connectionKey: connection.connectionKey,
-                kind: AuthMethodKind.PASSWORD,
-                displayOrder,
-                interaction: "credential-request",
-                displayName: "用户名密码",
-                credentialRequest: toNativeCredentialRequestDescriptor(connection.connectionKey, policy),
-            };
-        } catch {
-            // A malformed administrator Policy must fail closed rather than be
-            // surfaced as an apparently usable public login method.
-            return null;
-        }
-    }
-    if (["generic-oidc", "supabase-google"].includes(connection.driverKey) && connection.methodKind === AuthMethodKind.GOOGLE) {
-        return { connectionKey: connection.connectionKey, kind: AuthMethodKind.GOOGLE, displayOrder, interaction: "redirect", displayName: "Google" };
-    }
-    return null;
 }
 
 function serializePendingLink(identity: VerifiedClientIdentity): Record<string, unknown> {

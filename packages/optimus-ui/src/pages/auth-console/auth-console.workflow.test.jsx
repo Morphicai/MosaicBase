@@ -127,7 +127,7 @@ test('a source with associated users is retained and its deletion reason is disp
 test('an imported draft missing its runtime key offers configuration and cannot be tried or published', async () => {
   const configure = jest.fn();
   const source = { sourceType: 'integration', sourceKey: 'supabase-missing-key', providerKind: 'supabase', name: 'Supabase', enabled: true };
-  const method = { methodKey: 'google', kind: 'google', displayName: 'Google', supported: true, upstreamState: 'enabled', connectionKey: 'google-draft', localEnabled: true,
+  const method = { methodKey: 'google', kind: 'google', interaction: 'redirect', displayName: 'Google', supported: true, upstreamState: 'enabled', connectionKey: 'google-draft', localEnabled: true,
     check: { configuration: 'failed', signIn: 'unavailable', reasonCode: 'runtime_client_key_missing', message: '请在接入与检查中完成连接配置。' }, realms: [] };
   render(<MethodPanel source={source} summary={{ ...empty, connections: [{ connectionKey: 'google-draft' }] }} directoryState={{ directory: { integration: { syncStatus: 'discovered' }, methods: [method] }, methods: [method], reload: jest.fn(), loading: false }} onSaved={jest.fn()} onConfigure={configure} />);
   expect(screen.getByText('配置未完成')).toBeInTheDocument();
@@ -154,4 +154,38 @@ test('a separately deployed project exposes its missing business return address'
   render(<ProjectLogin summary={empty} integrations={[]} onSaved={jest.fn()} />);
   expect(screen.getByText('项目尚未设置登录返回地址')).toBeInTheDocument();
   expect(screen.getByText(/供应商允许回调仍使用平台/)).toBeInTheDocument();
+});
+
+test('configured methods show adapter support and exact IDs, while unconfigured methods use provider guidance', async () => {
+  const saved = { integrationId: 'i1', integrationKey: 'supplier', providerKind: 'supabase', displayName: 'Product Auth', enabled: true };
+  const connection = { connectionId: 'c1', connectionKey: 'google-path-id', integrationId: 'i1', enabled: true, methodKind: 'google' };
+  const methods = [
+    { methodKey: 'apple', kind: 'apple', displayName: 'Apple', listed: true, supported: false, upstreamState: 'enabled', check: { signIn: 'not_imported' } },
+    { methodKey: 'google', kind: 'google', displayName: 'Google', listed: true, supported: true, interaction: 'redirect', connectionKey: connection.connectionKey, upstreamState: 'enabled', localEnabled: true, check: { configuration: 'passed', signIn: 'passed' } },
+    { methodKey: 'discord', kind: 'discord', displayName: 'Discord', listed: false, supported: false, upstreamState: 'disabled' },
+    { methodKey: 'hidden', kind: 'custom', displayName: 'Plugin hidden', listed: false, supported: true, upstreamState: 'enabled' },
+    { methodKey: 'previous', kind: 'google', displayName: 'Previous path', listed: false, supported: true, connectionKey: 'previous-path', upstreamState: 'disabled', check: { signIn: 'unavailable' } },
+  ];
+  authConsoleApi.integrationMethods.mockResolvedValue(ok({ integration: saved, methods, inspection: { actions: [{ key: 'console', kind: 'open_dashboard', label: 'Configure provider', url: 'https://supabase.com/dashboard/project/fixture/auth/providers' }] } }));
+  render(<SourceManager integrations={[saved]} summary={{ ...empty, connections: [connection] }} catalog={catalog} onSaved={jest.fn()} />);
+  const apple = await screen.findByText('Apple'); const row = apple.closest('tr');
+  expect(within(row).getByText('适配器暂不支持')).toBeInTheDocument();
+  expect(within(row).queryByRole('button', { name: '接入此方式' })).not.toBeInTheDocument();
+  expect(screen.queryByText('Discord')).not.toBeInTheDocument();
+  expect(screen.queryByText('Plugin hidden')).not.toBeInTheDocument();
+  expect(screen.queryByText('Previous path')).not.toBeInTheDocument();
+  expect(screen.getByText('方式 ID：google-path-id')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Configure provider' })).toHaveAttribute('rel', 'noopener noreferrer');
+  expect(screen.queryByText(/填写管理凭据/)).not.toBeInTheDocument();
+});
+
+test('a standalone adapter-defined kind is supported and uses its declared redirect interaction', () => {
+  const connection = { connectionId: 'custom', connectionKey: 'company-login', driverKey: 'custom-oidc', methodKind: 'corporate-sso', driverDeployed: true,
+    displayName: 'Company login', enabled: true, resourceKind: 'standard', check: { configuration: 'passed', signIn: 'passed' } };
+  const plugin = { providerKind: 'company', displayName: 'Company', sourceKind: 'direct', driverKey: 'custom-oidc',
+    runtimeMethods: { main: { driverKey: 'custom-oidc', methodKind: 'corporate-sso', interaction: 'redirect' } } };
+  render(<SourceManager integrations={[]} summary={{ ...empty, connections: [connection] }} catalog={[plugin]} onSaved={jest.fn()} />);
+  expect(screen.getByText('已支持')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '试登录' })).toBeEnabled();
+  expect(screen.getByText('方式 ID：company-login')).toBeInTheDocument();
 });

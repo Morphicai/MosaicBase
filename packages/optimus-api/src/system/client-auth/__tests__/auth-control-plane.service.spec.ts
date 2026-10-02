@@ -37,7 +37,8 @@ describe("AuthControlPlaneService", () => {
             resolve: jest.fn(async () => ({ clientSecret: "server-only" })),
         } as any;
         const providerRegistry = { has: jest.fn(() => true) } as any;
-        const sources = { check: jest.fn(async () => ({ configuration: "passed", signIn: "passed" })), resolve: jest.fn(async () => ({})) } as any;
+        const sources = { check: jest.fn(async () => ({ configuration: "passed", signIn: "passed" })), resolve: jest.fn(async () => ({})),
+            describePublicMethod: jest.fn(async () => ({ kind: 'federated', displayName: 'Fixture login', interaction: 'redirect' })) } as any;
         const service = new AuthControlPlaneService(
             repo(connections, "connectionId"), repo(realms, "realmId"), repo(bindings, "realmConnectionId"),
             {
@@ -85,6 +86,16 @@ describe("AuthControlPlaneService", () => {
         expect(connections).toHaveLength(0);
         providerRegistry.has.mockReturnValue(true);
         await expect(service.createConnection({ connectionKey: "x", driverKey: "generic-oidc", publicConfig: { clientSecret: "leak" } } as any)).rejects.toThrow("credentialRef");
+    });
+
+    it('does not expose a verified path when its adapter cannot describe an executable public method', async () => {
+        const { service, connections, realms, bindings, sources } = setup();
+        connections.push({ connectionId: '1', connectionKey: 'company', driverKey: 'generic-oidc', methodKind: 'corporate-sso', enabled: true });
+        realms.push({ realmId: '1', realmKey: 'app', enabled: true });
+        await service.bindConnection('app', { connectionId: '1', enabled: false });
+        sources.describePublicMethod.mockResolvedValueOnce(null);
+        await expect(service.updateBinding('app', 'company', { enabled: true })).rejects.toThrow('no executable public method');
+        expect(bindings[0].enabled).toBe(false);
     });
 
     it("defaults OIDC to hosted login and accepts Google only with a trusted credential reference", async () => {

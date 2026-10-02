@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash } from "crypto";
-import { AuthProviderConnection } from "@optimus/auth-provider-contract";
+import { AuthProviderConnection, assertProviderPublicMethod, ProviderPublicMethod } from "@optimus/auth-provider-contract";
 import { Repository } from "typeorm";
 import { AuthCredentialService } from "./auth-credential.service";
 import { AuthConnectionEntity } from "./entities/auth-connection.entity";
@@ -68,7 +68,7 @@ export class AuthProviderSourceService {
             const check = plugin.checkRuntime(source);
             if (check.configuration !== 'passed') return { configuration: 'failed', signIn: 'unavailable', reasonCode: check.reasonCode, message: check.message };
             const snapshot = integration?.discoverySnapshot;
-            if (snapshot?.version === 1 && snapshot.connectionStatus === 'needs_setup') {
+            if (snapshot?.version === 2 && snapshot.connectionStatus === 'needs_setup') {
                 const revision = integrationConfigRevision(integration);
                 if (snapshot.configRevision === revision) return { configuration: 'failed', signIn: 'unavailable', reasonCode: (snapshot.issues as any[])?.[0]?.code || 'provider_needs_setup' };
             }
@@ -76,6 +76,20 @@ export class AuthProviderSourceService {
             return { configuration: "passed", signIn: ready ? "passed" : "pending", reasonCode: ready ? null : "method_trial_required",
                 configFingerprint: source.configFingerprint, lastSuccessfulAuthAt: row.readinessSnapshot?.lastSuccessfulAuthAt || null };
         } catch (error) { return { configuration: "failed", signIn: "unavailable", reasonCode: error instanceof Error ? error.message : "source_unavailable" }; }
+    }
+
+    async describePublicMethod(row: AuthConnectionEntity, source: AuthProviderConnection): Promise<ProviderPublicMethod | null> {
+        const integration = row.integrationId ? await this.integrations.findOne({ where: { integrationId: row.integrationId } }) : null;
+        const candidates = this.catalog.list().filter(item => item.driverKey === row.driverKey && item.sourceKind !== 'integration' &&
+            Object.values(item.runtimeMethods || {}).some(method => method.methodKind === row.methodKind));
+        if (!integration && candidates.length !== 1 && row.driverKey !== 'generic-oidc') return null;
+        const plugin = integration ? this.catalog.get(integration.providerKind) : candidates.length === 1 ? this.catalog.get(candidates[0].providerKind) : this.catalog.get('oidc');
+        if (plugin.checkRuntime(source).configuration !== 'passed') return null;
+        const descriptor = plugin.describePublicMethod(source, { kind: row.methodKind, methodKey: row.upstreamMethodKey, displayName: row.displayName });
+        if (!descriptor) return null;
+        assertProviderPublicMethod(descriptor);
+        if (descriptor.credentialRequest && descriptor.credentialRequest.connectionKey !== row.connectionKey) throw new BadRequestException('Public method scope mismatch');
+        return descriptor;
     }
 }
 

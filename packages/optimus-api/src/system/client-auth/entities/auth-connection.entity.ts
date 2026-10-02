@@ -9,7 +9,7 @@ export enum AuthConnectionResourceKind {
     TEST = "test",
 }
 
-export type AuthMethodKind = "google" | "password" | "federated";
+export type AuthMethodKind = string;
 export const AuthMethodKind = { GOOGLE: "google", PASSWORD: "password", FEDERATED: "federated" } as const;
 
 /** 一个开发者实际拥有的身份源账号配置，例如某个 Supabase Project 或 Auth0 Tenant。 */
