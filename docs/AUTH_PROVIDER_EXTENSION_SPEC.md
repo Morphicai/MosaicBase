@@ -1,6 +1,6 @@
 # Optimus Auth Provider Extension Specification
 
-> 状态：设计阶段规范。本文定义 Provider Extension Protocol 的可验收行为；当前 Runtime Driver、方法目录和部署期 Provider Registry 已有部分实现，Management OAuth、Probe Adapter 和通用扩展注册仍需按实施计划落地。
+> 状态：目标规范，当前已实现范围见文末与实际验收记录。Provider 自定义 React 管理面板及上游配置写入的待实施行为，见 [auth-provider-management-panels](../openspec/changes/auth-provider-management-panels/proposal.md) 和对应 delta specs。
 >
 > 相关设计：[Provider Extension Protocol](AUTH_PROVIDER_EXTENSION_PROTOCOL.md)；现有 OpenSpec：[auth-provider-extension](../openspec/specs/auth-provider-extension/spec.md)、[provider-method-reconciliation](../openspec/specs/provider-method-reconciliation/spec.md)。
 
@@ -11,7 +11,8 @@
 - Provider 扩展的部署期注册和 allowlist。
 - Runtime Driver 的认证事务和身份证明输出。
 - Config Adapter 的字段描述、校验和标准化。
-- Management Adapter 的 OAuth、PAT、M2M、发现和 Token 生命周期。
+- Management Adapter 的 OAuth、PAT、M2M、发现、Token 生命周期与已授权上游设置读写。
+- 部署期 Provider React 管理组件接入与父应用上下文/刷新边界。
 - Probe Adapter 的低权限运行时探测。
 - Provider Method Directory 的统一输出和状态合并。
 - 凭据、权限、审计和扩展 Conformance 约束。
@@ -213,7 +214,7 @@ Management Adapter SHALL 将 Provider 管理 API 结果转换成 `OnboardingDisc
 
 ### Requirement EXT-MGMT-5：只读发现与外部写入隔离
 
-`discover` 默认 SHALL 是只读操作。修改供应商配置必须声明 `external-write`、声明所需 Scope、生成高影响 Plan，并要求管理员确认；发现成功不能自动发布或修改供应商配置。
+`discover` 默认 SHALL 是只读操作。供应商设置写入 SHALL 声明受支持操作与所需 Scope，显示安全差异并由管理员保存；服务端 SHALL 独立校验权限、固定范围、输入与当前配置版本，执行后读回验证。普通设置不要求新增持久化审批 Plan；发现成功不得自动发布或写入上游设置。复杂资源操作的高影响 Plan 不在本轮 Google/回调管理范围内。
 
 #### Scenario：发现新增 Google
 
@@ -404,6 +405,7 @@ Provider Extension SHALL 在部署期通过 Registry 注册；平台 SHALL NOT �
 
 - Management Token 的标准化权限不足、撤销和 Reauthorization 状态；Supabase 原 Integration 的重连入口已实现并通过真实浏览器授权、加密凭据版本轮换与 API Keys 读取验收。
 - 把 Extension Registry/Manifest 的通用管理能力完整接入 Nest 和后台操作；当前 OAuth Connect 入口仍有供应商专用接线。
+- 上游设置读取/预览/更新与 Provider 自定义 React 管理组件的统一容器；先实现 Supabase Google 与回调管理，详见 [实施任务](../openspec/changes/auth-provider-management-panels/tasks.md)。
 - 扩展 `methodKind` 和 Proof Type 的可注册范围。
 
 真实验收与未覆盖场景见 [AUTH_PROVIDER_EXTENSION_ACCEPTANCE_2026-10-01.md](AUTH_PROVIDER_EXTENSION_ACCEPTANCE_2026-10-01.md)。完整生命周期未完成前不归档变更。

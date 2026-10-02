@@ -23,6 +23,8 @@
 
 ## 4. Admin and Acceptance
 
+后续上游配置写入和 Provider 自定义 React 管理组件由 `auth-provider-management-panels` 承担；共享授权失效/权限不足的收尾复用本变更任务 2.1，不另起授权服务，完成记录按实际验收回写。
+
 - [x] 4.1 Update the admin source wizard to prefer OAuth Connect, show Probe/Management/Runtime/Published states separately, and keep PAT/manual configuration as an advanced fallback.
 - [x] 4.2 Add Provider Extension conformance fixtures for Supabase, Auth0, Better Auth and a mock third-party extension; verify SQLite/MySQL tests and runtime builds.
 - [ ] 4.3 Run real Supabase OAuth/Probe and Auth0 M2M acceptance with injected credentials, update architecture/spec records, and archive this change after all tasks pass.

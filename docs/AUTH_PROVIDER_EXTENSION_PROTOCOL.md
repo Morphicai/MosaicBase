@@ -2,7 +2,7 @@
 
 > 状态：技术方案，当前未全部实施。本文把现有 Provider Contract、Onboarding Adapter 和 Runtime Driver 收敛为可扩展的协议边界。
 >
-> 目标：平台可以接入 Supabase、Auth0、Better Auth、Keycloak 和其它经审核的 Provider，而不修改 ClientUser、RCAM、平台 Session、SDK 或默认 UI。
+> 目标：平台可以接入 Supabase、Auth0、Better Auth、Keycloak 和其它经审核的 Provider；供应商管理界面通过部署期 React 组件登记扩展，平台保持账号归属与业务 Session 的控制权。
 >
 > 行为规范：[AUTH_PROVIDER_EXTENSION_SPEC.md](AUTH_PROVIDER_EXTENSION_SPEC.md)。
 
@@ -11,7 +11,7 @@
 平台的核心职责是保存业务用户、决定身份归属并签发平台 Session。供应商只提供两类能力：
 
 1. **运行时认证能力**：证明本次登录对应的外部身份。
-2. **管理面能力**：读取供应商实例配置、发现可用登录方式、检查运行配置是否就绪。
+2. **管理面能力**：读取供应商实例配置、发现可用登录方式、检查运行配置，并在已授权范围内校验和更新上游认证设置。
 
 这两类能力不能合并成一个接口。Supabase 可以通过 Management OAuth 授权，Auth0 Tenant 配置通常通过 M2M Client Credentials 读取；二者的授权方式不同，但都应输出平台统一的发现结果和认证结果。
 
@@ -28,7 +28,7 @@ Provider Adapter 不能创建或修改以下平台对象：
 - 业务权限
 - 业务表
 
-Adapter 只返回经过验证的身份结果。RCAM、用户创建、跨 Provider 关联、Session 签发和权限检查由平台完成。
+Runtime Adapter 返回经过验证的身份结果；Management Adapter 返回安全配置与操作结果。RCAM、用户创建、跨 Provider 关联、Session 签发和权限检查由平台完成。
 
 ### 2.2 Interface 描述协议，Adapter 实现协议
 
@@ -43,7 +43,7 @@ Core       = 调用 Interface，不感知 Provider 内部 API
 
 Supabase OAuth 管理授权、Auth0 M2M 管理凭据、Supabase Publishable Key、Auth0 Login Application Secret 都属于不同凭据。
 
-- 管理凭据只用于发现和检查。
+- 管理凭据用于已声明且已授权的发现、检查与上游设置读写。
 - 运行凭据只用于实际认证。
 - 每类凭据使用独立 Credential Store 引用。
 - 凭据原文不进入前端、公开配置、日志和统一身份结果。
@@ -324,6 +324,14 @@ type ManagementCapability =
 
 Adapter 的管理能力不应直接返回 Token 给 Controller。授权结果应交给核心 Credential Store 保存，Adapter 只使用受控的 `ManagementGrant`。
 
+### 5.3.1 上游设置与可选 React 管理面板
+
+目标方案采用统一容器、Provider 自定义组件和现有 Management Adapter 的设置能力。组件在部署期按 `providerKind + adminPanelKey` 登记，随后台构建发布；平台提供安全 Integration 上下文、授权状态、固定范围的 API client 和普通 props/回调。父应用收到变化通知后重新读取服务端，不接受组件直接赋予已验证或已发布状态。
+
+第一批由我们编写 Supabase Google 与固定业务回调的管理组件。Management Adapter 增加可选读取、修改校验和更新能力；设置 API 提供读取、无写入预览、保存及读回验证。普通设置不新增持久化审批 Plan。已有 Secret 只返回存在性，新 Secret 仅作为受保护写入输入；所有界面与 CLI 使用相同的服务端校验。
+
+本轮不建设通用表单生成引擎、远程界面加载或事件总线。React 组件是可信的同上下文扩展，独立部署和安全隔离需要后续单独设计。详细设计和执行顺序见 [管理面板实施设计](../openspec/changes/auth-provider-management-panels/design.md) 与 [任务清单](../openspec/changes/auth-provider-management-panels/tasks.md)。本节为待实施目标，不表示当前已经具备上游写入能力。
+
 ### 5.4 `OnboardingDiscoverySnapshot`
 
 所有 Provider 的管理发现都转换为统一目录：
@@ -397,7 +405,7 @@ interface ProviderMethod {
 
 - 直接创建 `Connection`。
 - 自动发布到 Realm。
-- 自动修改供应商配置，除非明确声明 `external-write` 并生成高影响 Plan。
+- 未声明管理写入操作或未获得相应权限时修改供应商配置。已声明的普通设置更新需展示安全差异，保存时重新校验范围、输入与配置版本，执行后读回；复杂资源操作的高影响 Plan 不在当前 Google/回调设置实现范围内。
 
 ### 6.3 Probe Adapter
 
@@ -573,7 +581,7 @@ ProviderProbeAdapter
 
 - 移除 `AuthManagedDiscoveryService` 中的 `providerKind === "supabase"` 特殊执行分支。
 - 用通用 `OnboardingPlanExecutor` 执行 Provider 返回的 Plan。
-- UI 只读取 Manifest 和 ProviderMethod，不添加 Supabase/Auth0 专用表单分支。
+- 父应用读取 Manifest 和 ProviderMethod，通过部署期注册表加载 Provider 自定义管理组件；供应商表单位于对应组件内，父应用不堆叠 Provider 判断分支。
 
 ### 第四阶段：实现管理 OAuth
 
@@ -605,4 +613,4 @@ Provider Extension Protocol
 └── Conformance Suite：验证安全与行为契约
 ```
 
-第三方开发者只需要实现 Provider Extension，不需要修改平台用户模型、SDK、默认 UI 或业务模块。平台保留身份归属和业务 Session 的最终控制权。
+第三方开发者实现 Provider Extension，并可登记独立的 React 管理组件。父应用通过统一容器和管理接口承载组件；平台保留身份归属和业务 Session 的最终控制权。

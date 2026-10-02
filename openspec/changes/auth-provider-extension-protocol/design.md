@@ -28,7 +28,7 @@
 3. **复用现有安全设施**：OAuth state/PKCE 使用 `AuthStateStoreService`；持久凭据使用 `AuthCredentialService`；发现快照只存脱敏摘要、方法、Scope、时间和配置指纹。
 4. **Supabase 双通道**：Project URL + Publishable Key 可通过 `/auth/v1/settings` 做低权限能力探测；需要完整项目目录时使用 Supabase OAuth Management API。若自动获取 Publishable Key，则额外申请 Secrets Read，并只保存 publishable 值。
 5. **Auth0 M2M**：使用 Tenant Domain、M2M Client ID/Secret 通过 Client Credentials 获取短期 Management API Token，读取 Connections、Applications 和专用 Connection-Client 关系接口；不实现通用用户委托 Tenant 管理 OAuth。
-6. **部署期 Registry**：扩展包通过 allowlist 注册，Manifest 的 `contractVersion` 和能力列表在启动时校验。后台通过 Manifest 生成字段和操作，不增加供应商专用页面分支。
+6. **部署期 Registry**：扩展包通过 allowlist 注册，Manifest 的 `contractVersion` 和能力列表在启动时校验。后台通过 Manifest 和部署期组件注册承载管理能力，父应用不增加供应商专用页面分支。后续 React 自定义面板与设置写入按 `auth-provider-management-panels` 实施，不建设通用表单生成引擎。
 7. **复用当前存储结构**：使用 Integration 的 `credentialRef`/`provisioningCredentialRef` 与 discovery snapshot；不为历史测试数据增加兼容逻辑。必要字段通过统一 TypeORM migration 增加，不新增第二套凭据表。
 8. **管理 OAuth 浏览器绑定**：start 为管理员 POST；外部 GET callback 不要求 Bearer，改为 HttpOnly Cookie + 一次性 state + 当前管理员有效性校验。授权与项目选择是两个阶段，项目选择仍要求原管理员 Bearer，Project 范围固定，轮询不延长 TTL。
 9. **原来源重连**：start 可指定现有 Integration Key；授权上下文同时固定 Integration ID 和 Project Ref，后续仅接受该项目。更新管理凭据在原引用追加版本，保留原运行身份范围、本地开关和发布设置；目标删除或被替换时拒绝，不转为新建来源。
@@ -44,7 +44,7 @@
 ## Migration Plan
 
 1. 新增 Contract 类型和 Conformance fixtures，保持现有 Runtime Driver 编译与测试通过。
-2. 将现有 Manifest/字段校验迁移到 Config Adapter 兼容层。
+2. 将现有 Manifest/字段校验迁移到 Config Adapter，同步仓库调用方并移除旧内部接口。
 3. 实现通用 Management Adapter 生命周期和 Supabase OAuth Connect。
 4. 实现 Supabase Runtime Probe，并将快照合并到现有 Method Directory。
 5. 将 Auth0 发现迁移到 Management Adapter，移除 `providerKind` 特殊 apply 分支。
