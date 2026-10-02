@@ -13,6 +13,7 @@
 | [多路径 UI 试点](auth-ui-multi-method-plan.html) | 展示方案、用户确认后实施、多路径浏览器验证与结果 |
 | [跨标签竞态修复](auth-session-race-plan.html) | SDK 请求竞态的确认范围、修复前失败、修复后结果 |
 | [2026-09-28 文件对账](RECONCILIATION_2026-09-28.md) | 当时工作树与声明文件清单的对照；不代表今天的状态 |
+| [2026-10-02 Provider Settings 对账](RECONCILIATION_2026-10-02.md) | 当前未提交 Provider Settings 改动、活动归属与定向回归结果 |
 
 用浏览器打开 HTML 可交互查看；编辑器打开会显示源码。当前图的数据是
 [architecture-auth-current-20260928.json](architecture-auth-current-20260928.json)，
