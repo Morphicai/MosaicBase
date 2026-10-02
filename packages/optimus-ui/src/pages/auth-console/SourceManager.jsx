@@ -5,6 +5,7 @@ import PermButton from '../../shared/components/PermButton';
 import { authConsoleApi } from '../../apis/auth';
 import SourceFields from './SourceFields';
 import PublishDrawer from './PublishDrawer';
+import ProviderSettingsPanel from './providers/ProviderSettingsPanel';
 import useAuthTrial, { requireSuccess } from './useAuthTrial';
 import { methodLabel, providerLabel, reasonText, sourceList, sourceMethods, sourceValues } from './source-model';
 
@@ -192,9 +193,16 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
   const [supabaseProject, setSupabaseProject] = useState(null);
   const [supabaseDisplayName, setSupabaseDisplayName] = useState('Supabase');
   const [supabaseBusy, setSupabaseBusy] = useState(false);
+  const [settingsDirty, setSettingsDirty] = useState(false);
   const sources = sourceList(integrations, summary.connections, catalog);
   const source = sources.find(item => item.sourceType + ':' + item.sourceKey === selected) || sources[0];
   const directoryState = useDirectory(source, summary);
+  useEffect(() => {
+    if (!settingsDirty) return;
+    const warn = event => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [settingsDirty]);
   useEffect(() => {
     const query = window.location.hash.split('?')[1] || '';
     const params = new URLSearchParams(query);
@@ -251,7 +259,7 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
         <nav aria-label="认证来源列表"><List dataSource={sources} renderItem={item => <List.Item className="auth-source-list-item">
           <button className={'auth-source-select' + (source.sourceType === item.sourceType && source.sourceKey === item.sourceKey ? ' is-selected' : '')}
             aria-pressed={source.sourceType === item.sourceType && source.sourceKey === item.sourceKey}
-            onClick={() => setSelected(item.sourceType + ':' + item.sourceKey)}><strong>{item.name}</strong><span>{item.providerName} · {item.enabled ? '允许新登录' : '已暂停'}</span></button>
+            onClick={() => { if (settingsDirty && !window.confirm('上游设置尚未保存，确认切换来源？')) return; setSettingsDirty(false); setSelected(item.sourceType + ':' + item.sourceKey); }}><strong>{item.name}</strong><span>{item.providerName} · {item.enabled ? '允许新登录' : '已暂停'}</span></button>
         </List.Item>} /></nav>
         <section className="auth-source-detail">
           <div className="auth-section-toolbar"><div><Title level={4} style={{ margin: 0 }}>{source.name}</Title><Space><Text type="secondary">{source.providerName}</Text><Tag>{source.enabled ? '允许新登录' : '已暂停'}</Tag></Space></div>
@@ -259,6 +267,8 @@ export default function SourceManager({ integrations, summary, catalog, onSaved 
               <PermButton code="platform:auth:write" what="撤销来源的已有会话" danger confirm={{ title: '暂停整个来源并撤销所有相关会话？', onConfirm: () => manageStatus('revoke') }}>撤销会话</PermButton></Space></div>
           <Tabs key={source.sourceType + ':' + source.sourceKey} items={[
             { key: 'methods', label: '登录方式', children: <MethodPanel source={source} summary={summary} directoryState={directoryState} onSaved={onSaved} /> },
+            ...(source.sourceType === 'integration' ? [{ key: 'upstream', label: '上游设置', children: <ProviderSettingsPanel key={source.sourceKey} source={source} descriptor={catalog.find(item => item.providerKind === source.providerKind)?.settings}
+              onSaved={async () => { await onSaved(); await directoryState.reload(); }} onDirtyChange={setSettingsDirty} requestReauthorization={source.providerKind === 'supabase' ? () => connectSupabase(source.sourceKey) : null} /> }] : []),
             { key: 'config', label: '连接配置', children: <>
               <Descriptions column={1} size="small"><Descriptions.Item label="来源类型">{source.providerName}</Descriptions.Item><Descriptions.Item label="服务地址">{source.publicConfig?.projectUrl || source.publicConfig?.issuer || '平台内置，无需外部地址'}</Descriptions.Item>
                 <Descriptions.Item label="登录凭据">{source.credentialRef ? '已保存，只能轮换' : source.providerKind === 'username-password' ? '无需外部凭据' : '尚未保存'}</Descriptions.Item>

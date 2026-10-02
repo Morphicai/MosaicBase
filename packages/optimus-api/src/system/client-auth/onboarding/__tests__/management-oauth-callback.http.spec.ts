@@ -12,6 +12,7 @@ import { AuthOnboardingController, SupabaseManagementOAuthCallbackController } f
 import { SupabaseManagementOAuthService } from "../supabase-management-oauth.service";
 import { AuthOnboardingService } from "../auth-onboarding.service";
 import { AuthManagedDiscoveryService } from "../auth-managed-discovery.service";
+import { ProviderSettingsService } from "../provider-settings.service";
 
 describe("Management OAuth browser callback", () => {
     let app: INestApplication;
@@ -25,7 +26,7 @@ describe("Management OAuth browser callback", () => {
         const module = await Test.createTestingModule({
             controllers: [AuthOnboardingController, SupabaseManagementOAuthCallbackController],
             providers: [{ provide: ConfigService, useValue: config }, { provide: SupabaseManagementOAuthService, useValue: service },
-                { provide: AuthOnboardingService, useValue: {} }, { provide: AuthManagedDiscoveryService, useValue: {} }],
+                { provide: AuthOnboardingService, useValue: {} }, { provide: AuthManagedDiscoveryService, useValue: {} }, { provide: ProviderSettingsService, useValue: {} }],
         }).compile();
         app = module.createNestApplication();
         app.setGlobalPrefix("api");

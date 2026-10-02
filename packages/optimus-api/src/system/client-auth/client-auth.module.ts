@@ -56,6 +56,7 @@ import { SupabaseManagementOAuthService } from "./onboarding/supabase-management
 import { SupabaseManagementAdapter } from "./onboarding/supabase-management.adapter";
 import { Auth0ManagementAdapter } from "./onboarding/auth0-management.adapter";
 import { ProviderManagementRegistry } from "./onboarding/provider-management.registry";
+import { ProviderSettingsService } from "./onboarding/provider-settings.service";
 
 @Module({
     imports: [ConfigModule, forwardRef(() => AuthModule), JwtModule.registerAsync({
@@ -131,6 +132,7 @@ import { ProviderManagementRegistry } from "./onboarding/provider-management.reg
         SupabaseManagementAdapter,
         Auth0ManagementAdapter,
         ProviderManagementRegistry,
+        ProviderSettingsService,
         AuthOnboardingService,
         AuthManagedDiscoveryService,
     ],

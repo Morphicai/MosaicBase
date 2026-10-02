@@ -1,0 +1,76 @@
+# 供应商管理设置：当前闭环验收
+
+日期：2026-10-02。用户要求先完成当前小闭环，然后停止并重新讨论方案。本文只记录本次已验证结果，不代表整个 `auth-provider-management-panels` 变更完成。
+
+## 已完成的真实闭环
+
+```text
+已有 Supabase OAuth 授权
+→ Optimus CLI 读取配置
+→ 预览固定业务回调差异
+→ 保存上游配置
+→ API 再读验证
+→ 后台同步并显示实际状态
+```
+
+本次目标为已有来源 `supabase-iqptcfjbxcbtitnocubq-236bcf65`，使用当前授权、当前 dev 数据和实际 Supabase Management API，没有新建重复来源或重置 Setup。
+
+| 检查 | 实际结果 |
+| --- | --- |
+| CLI 读取 settings | HTTP 200 / businessCode 200，status=ready |
+| 匿名读取 | HTTP 401 |
+| 跨项目输入预览 | HTTP 400，无上游写入 |
+| 使用过期 revision 保存 | HTTP 409，无上游写入 |
+| 正常预览 | HTTP 200，预览前后配置 revision 相同，证明预览不写入 |
+| 实际保存 | HTTP 200，status=verified，写入后读回匹配 |
+| 写入差异 | `redirects: [] → ["http://localhost:8084/api/auth/callback"]` |
+| 方法目录 | HTTP 200，Google 保持 disabled，未自动导入或发布 |
+| 后台同步 | 「上游设置」中的回调状态显示「已在 Supabase 允许列表中」，补齐按钮已禁用 |
+| 外部配置入口 | 指向当前项目的 Supabase Providers 页面，使用新窗口与 `noopener noreferrer`，没有 Token/Secret |
+
+操作标识：`0d85f54c-0f9b-4462-9a56-a605a25ad927`。操作模块为 `auth-settings`，仅保存固定来源、白名单差异、actor、结果和时间。
+
+## 实现范围
+
+- 环境无关的 Provider Contract 增加可选设置操作/面板描述与安全状态，不引入 React。
+- Management Adapter 实现设置读取、修改校验、仅 PATCH 允许字段和读回验证。管理 Token 复用现有加密 Store/刷新路径。
+- 认证来源详情增加「上游设置」，通过部署期注册表加载可信 React 组件，与后台一起构建；尚无远程加载机制。
+- Supabase 面板已提供 Google 开关、Client ID、Secret 替换及固定回调补齐。Google 配置读写目前有 fixture 验证，未进行真实凭据写入或真实 Google 登录。
+- 已有 Secret 只返回配置存在性；新的 Secret 不回显到预览、结果或审计。CLI 允许保留 `googleSecretConfigured` 等布尔元数据，字符串仍脱敏。
+- 上游 Google 配置的 HMAC revision 纳入对应路径的 readiness；直接管理写入前使受影响路径旧试登录证据失效，读取失败不抹除既有 revision。
+- 父应用通过调用结果重新读取来源和目录，使用普通回调和 props；单独的 Provider fixture 组件已经通过同一容器测试。
+
+## 自动检查
+
+- Contract：15 项测试通过。
+- API：8 suite / 44 项测试通过，含实际 SQLite 加密存储、HTTP 权限、跨项目/未知输入拒绝、预览无写入、配置冲突、Google Secret 变更后的试登录失效、写入响应丢失后结果待确认，以及既有认证 HTTP 回归。
+- 后台：3 suite / 10 项测试通过，含自定义组件登记、固定来源请求、预览确认、父应用刷新、外部安全导航、权限不足/重授权与来源切换后的迟到响应隔离。
+- Optimus CLI：16 项测试通过。
+- API 使用 build 配置的 TypeScript 检查和 dev watch 编译通过。直接运行包括全部测试源码的 `tsc --noEmit` 会遇到既有 TS4/fast-check 类型语法不匹配；本次使用 `tsconfig.build.json` 验证实现，测试源码由上述 Jest 验证。
+- 后台 production build 与两个相关 OpenSpec 变更的 strict 校验通过；真实供应商写入结果单独记录，不由单元测试推断。
+
+## 尚未验收与停止范围
+
+- 当前上游 Google 未开启，Client ID/Secret 均未配置；真实 Google 配置写入、试登录和项目 SDK/UI 使用尚未验收。
+- 未验证真实供应商主动撤销；原 `auth-provider-extension-protocol` 生命周期剩余任务保持未完成。
+- React 面板完整的故障、未保存输入和缺组件场景仍应在继续实施时按任务清单补充验收，不能由当前自定义组件测试推定全部通过。
+- 本次没有 MySQL 实际数据库验收；没有新增结构/迁移或旧数据兼容分支。
+- 供应商不提供条件更新时，保存前 revision 检查和写后读回不构成跨系统强原子更新保证。
+
+当前闭环完成后提交并停止；不归档整个 OpenSpec 变更，也不继续扩大供应商或认证方式范围。
+
+## 后续入口
+
+后台：`http://localhost:8082/#/auth-console` → 当前 Supabase 来源 →「上游设置」。
+
+管理接口均在 `/api/auth/onboarding/integrations/:key/management` 下：GET `settings`、POST `preview`、POST `update`。
+
+CLI 使用已有通用调用：
+
+```sh
+pnpm --silent optimus api call GET /api/auth/onboarding/integrations/<key>/management/settings --as <admin-actor> --json
+pnpm --silent optimus api call POST /api/auth/onboarding/integrations/<key>/management/preview --as <admin-actor> --body-file preview.json --json
+pnpm --silent optimus api call POST /api/auth/onboarding/integrations/<key>/management/update --as <admin-actor> --body-file update.json --json
+```
+
+调用者应检查 HTTP、businessCode 和 `data.status`。写操作不自动重试；包含 Secret 的输入使用环境模板或受保护界面，不写入公开样例。

@@ -10,6 +10,7 @@
 - [ ] 2.1 Implement generic management authorization state handling with one-time state/PKCE, encrypted Credential Store references, refresh/revoke status and audit; verify replay, expiry and scope failure scenarios.
   - State/PKCE、浏览器绑定、加密保存、真实 Supabase refresh 和 replay/expiry 测试已通过；重新打开任务以补齐标准化 revoke/scope/reauthorization 状态和原 Integration 重连入口，当前失败仍主要为 generic sync failure。
   - 2026-10-02：原 Supabase Integration 重连入口已实现，固定 Integration ID/Key 与 Project Ref，管理凭据在原引用轮换版本；当前剩余标准化授权失效/权限不足状态，任务继续保持未完成。
+  - 2026-10-02 管理设置闭环：设置读取/预览/保存可区分 401、403 与未知失败，管理刷新继续复用原凭据服务，真实回调写权限验证通过；不代表原生命周期的主动 revoke 与全局管理状态均完成，此任务仍未勾选。
 - [x] 2.2 Implement the generic Probe Adapter execution path and readiness result merge; verify ready/disabled/unknown/stale states and that Probe never creates sessions or user accounts.
 - [x] 2.3 Refactor Management Discovery to consume the generic adapter and plan executor; remove Provider-specific apply branching and verify partial discovery never deletes prior facts.
 

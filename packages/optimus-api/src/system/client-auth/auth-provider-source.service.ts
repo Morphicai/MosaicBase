@@ -37,7 +37,8 @@ export class AuthProviderSourceService {
         const publicConfig = { ...common, ...local };
         const credentialRef = row.credentialRef || integration?.credentialRef;
         const version = row.credentialRef ? row.credentialVersion : integration?.credentialVersion;
-        const fingerprint = sourceFingerprint(row, publicConfig, credentialRef, version, integration?.sessionVersion);
+        const upstreamRevision = integration?.discoverySnapshot?.settingsMethodRevisions?.[row.upstreamMethodKey];
+        const fingerprint = sourceFingerprint(row, publicConfig, credentialRef, version, integration?.sessionVersion, upstreamRevision);
         const snapshot = integration?.discoverySnapshot;
         const method = Array.isArray(snapshot?.methods) ? (snapshot.methods as any[]).find(item => item.methodKey === row.upstreamMethodKey) : null;
         if (method?.upstreamState === "disabled" || method?.upstreamState === "unknown" && method?.lastKnownUpstreamState === "disabled") throw new BadRequestException("upstream_method_disabled");
@@ -83,9 +84,9 @@ export class AuthProviderSourceService {
 }
 
 export function sourceFingerprint(row: AuthConnectionEntity, publicConfig = row.publicConfig || {}, credentialRef = row.credentialRef,
-    credentialVersion = row.credentialVersion, integrationSessionVersion = 1): string {
+    credentialVersion = row.credentialVersion, integrationSessionVersion = 1, upstreamRevision?: string): string {
     return createHash("sha256").update(stableJson({ driverKey: row.driverKey, publicConfig, credentialRef: credentialRef || null,
-        credentialVersion: credentialVersion || 1, sessionVersion: row.sessionVersion || 1, integrationSessionVersion, sessionPolicy: row.sessionPolicy || null, integrationId: row.integrationId ? String(row.integrationId) : null })).digest("hex");
+        credentialVersion: credentialVersion || 1, sessionVersion: row.sessionVersion || 1, integrationSessionVersion, ...(upstreamRevision ? { upstreamRevision } : {}), sessionPolicy: row.sessionPolicy || null, integrationId: row.integrationId ? String(row.integrationId) : null })).digest("hex");
 }
 function stableJson(value: unknown): string {
     if (!value || typeof value !== "object") return JSON.stringify(value);

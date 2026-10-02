@@ -22,3 +22,5 @@
 @media (max-width: 960px) { .auth-console-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; } .auth-source-detail { border-left: 0; padding-left: 0; } }
 
 .auth-console .ant-table-thead > tr > th { white-space: nowrap; }
+.auth-provider-settings section { padding: 24px 0; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.auth-provider-settings .ant-list { overflow-wrap: anywhere; }

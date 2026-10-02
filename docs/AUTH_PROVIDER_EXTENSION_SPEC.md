@@ -1,6 +1,6 @@
 # Optimus Auth Provider Extension Specification
 
-> 状态：目标规范，当前已实现范围见文末与实际验收记录。Provider 自定义 React 管理面板及上游配置写入的待实施行为，见 [auth-provider-management-panels](../openspec/changes/auth-provider-management-panels/proposal.md) 和对应 delta specs。
+> 状态：目标规范，当前已实现范围见文末与实际验收记录。Provider 自定义 React 管理面板和设置 API 已实现，已验收真实回调写入；整个变更仍有未验收任务，见 [auth-provider-management-panels](../openspec/changes/auth-provider-management-panels/proposal.md) 与 [实际验收](AUTH_PROVIDER_MANAGEMENT_ACCEPTANCE_2026-10-02.md)。
 >
 > 相关设计：[Provider Extension Protocol](AUTH_PROVIDER_EXTENSION_PROTOCOL.md)；现有 OpenSpec：[auth-provider-extension](../openspec/specs/auth-provider-extension/spec.md)、[provider-method-reconciliation](../openspec/specs/provider-method-reconciliation/spec.md)。
 
@@ -405,7 +405,7 @@ Provider Extension SHALL 在部署期通过 Registry 注册；平台 SHALL NOT �
 
 - Management Token 的标准化权限不足、撤销和 Reauthorization 状态；Supabase 原 Integration 的重连入口已实现并通过真实浏览器授权、加密凭据版本轮换与 API Keys 读取验收。
 - 把 Extension Registry/Manifest 的通用管理能力完整接入 Nest 和后台操作；当前 OAuth Connect 入口仍有供应商专用接线。
-- 上游设置读取/预览/更新与 Provider 自定义 React 管理组件的统一容器；先实现 Supabase Google 与回调管理，详见 [实施任务](../openspec/changes/auth-provider-management-panels/tasks.md)。
+- Supabase 真实 Google 写入/登录、管理面板其余边界场景仍需验收；上游设置读取/预览/更新与 React 容器已经实现，回调实际写入通过，详见 [实施任务](../openspec/changes/auth-provider-management-panels/tasks.md)。
 - 未实现本地管理的认证方式提供固定来源范围的供应商后台入口与同步动作，不要求覆盖全部第三方表单；外部导航不构成登录或发布验收证据。
 - 扩展 `methodKind` 和 Proof Type 的可注册范围。
 

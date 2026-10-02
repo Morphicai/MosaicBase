@@ -10,6 +10,7 @@ jest.mock('../../apis/auth', () => ({ authConsoleApi: {
   importIntegrationMethod: jest.fn(), bindConnection: jest.fn(), updateBinding: jest.fn(), beginTrial: jest.fn(),
   startSupabaseOAuth: jest.fn(), sourceChecks: jest.fn(),
 } }));
+jest.mock('../../theme/useTheme', () => ({ useTheme: () => ({ theme: 'light' }) }));
 jest.mock('../../shared/components/PermButton', () => ({ __esModule: true, default: ({ children, code, what, confirm, loading, ...props }) => <button {...props}>{children}</button> }));
 
 beforeAll(() => {

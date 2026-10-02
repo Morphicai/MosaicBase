@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { ProviderManagementAdapter, ManagementAuthorizeInput, ManagementAuthorizeResult, ManagementCallbackInput, ManagementContext, ManagementResource, ManagementTokenSet, OnboardingDiscoverySnapshot } from "@optimus/auth-provider-contract";
+import { ProviderManagementAdapter, ManagementAuthorizeInput, ManagementAuthorizeResult, ManagementCallbackInput, ManagementContext, ManagementResource, ManagementTokenSet, OnboardingDiscoverySnapshot, ProviderManagementError, ProviderSettingsChange, ProviderSettingsSnapshot } from "@optimus/auth-provider-contract";
+import { createHmac } from "crypto";
+import { settingsProject, supabaseSettingsPatch } from "./supabase-settings";
 import { discoverSupabase } from "./provider-management.adapters";
 
 const MANAGEMENT_ORIGIN = "https://api.supabase.com";
@@ -79,7 +81,7 @@ export class SupabaseManagementAdapter implements ProviderManagementAdapter {
             signal: AbortSignal.timeout(10_000), redirect: "error",
         });
         const body = await response.json().catch(() => null) as Record<string, unknown> | null;
-        if (!response.ok || typeof body?.access_token !== "string") throw new BadRequestException("Supabase OAuth refresh failed");
+        if (!response.ok || typeof body?.access_token !== "string") throw new ProviderManagementError(response.status === 400 || response.status === 401 ? "reauthorization_required" : "provider_management_unavailable");
         return tokenSet(body);
     }
 
@@ -112,6 +114,45 @@ export class SupabaseManagementAdapter implements ProviderManagementAdapter {
         const projectRef = context.providerScope?.projectRef || context.publicConfig.projectRef;
         if (typeof projectRef !== "string" || !projectRef) throw new BadRequestException("Supabase projectRef is required for discovery");
         return discoverSupabase({ projectRef, accessToken: token.accessToken });
+    }
+
+    dashboardUrl(context: ManagementContext): string {
+        return `https://supabase.com/dashboard/project/${settingsProject(context)}/auth/providers`;
+    }
+
+    async readSettings(token: ManagementTokenSet, context: ManagementContext): Promise<ProviderSettingsSnapshot> {
+        const body = await this.settingsRequest(token, context);
+        if (typeof body.external_google_enabled !== "boolean" || typeof body.uri_allow_list !== "string" ||
+            [body.external_google_client_id, body.external_google_secret].some(value => value != null && typeof value !== "string")) throw new ProviderManagementError("provider_management_unavailable");
+        const google = { enabled: body.external_google_enabled, clientId: body.external_google_client_id || "", secret: body.external_google_secret || "" };
+        const revision = (value: unknown) => createHmac("sha256", this.required("AUTH_SECRET_ENCRYPTION_KEY")).update(JSON.stringify(value)).digest("hex");
+        return { revision: revision({ google, redirects: body.uri_allow_list }), observedAt: new Date().toISOString(),
+            methodRevisions: { google: revision(google) }, values: { googleEnabled: google.enabled, googleClientId: google.clientId,
+                googleSecretConfigured: !!google.secret, redirects: body.uri_allow_list.split(",").map((value: string) => value.trim()).filter(Boolean) } };
+    }
+
+    validateSettingsChange(context: ManagementContext, current: ProviderSettingsSnapshot, change: ProviderSettingsChange) {
+        return supabaseSettingsPatch(context, current, change).preview;
+    }
+
+    async updateSettings(token: ManagementTokenSet, context: ManagementContext, current: ProviderSettingsSnapshot, change: ProviderSettingsChange): Promise<void> {
+        const { patch } = supabaseSettingsPatch(context, current, change);
+        if (Object.keys(patch).length) await this.settingsRequest(token, context, patch);
+    }
+
+    private async settingsRequest(token: ManagementTokenSet, context: ManagementContext, patch?: Record<string, unknown>): Promise<Record<string, any>> {
+        const project = settingsProject(context);
+        let response: Response;
+        try {
+            response = await fetch(`${MANAGEMENT_ORIGIN}/v1/projects/${project}/config/auth`, {
+                method: patch ? "PATCH" : "GET", headers: { authorization: `Bearer ${token.accessToken}`, ...(patch ? { "content-type": "application/json" } : {}) },
+                ...(patch ? { body: JSON.stringify(patch) } : {}), signal: context.signal || AbortSignal.timeout(10_000), redirect: "error",
+            });
+        } catch { throw new ProviderManagementError("provider_management_unavailable"); }
+        if (!response.ok) throw new ProviderManagementError(response.status === 401 ? "reauthorization_required" : response.status === 403 ? "scope_insufficient" : "provider_management_unavailable");
+        const body = await response.json().catch(() => null);
+        if (!body || typeof body !== "object" || Array.isArray(body)) throw new ProviderManagementError("provider_management_unavailable");
+        return body;
     }
 
     private required(key: string): string {

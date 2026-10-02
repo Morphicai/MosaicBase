@@ -12,6 +12,8 @@ import { AuthOnboardingService } from "./auth-onboarding.service";
 import { AuthManagedDiscoveryService } from "./auth-managed-discovery.service";
 import { SupabaseManagementOAuthService } from "./supabase-management-oauth.service";
 import { AllowAnonymous } from "../../../shared/decorators/allow-anonymous.decorator";
+import { ProviderSettingsService } from "./provider-settings.service";
+import { ProviderSettingsChange } from "@optimus/auth-provider-contract";
 
 const MANAGEMENT_COOKIE = "optimusManagementOAuth";
 const MANAGEMENT_COOKIE_PATH = "/api/auth/onboarding/oauth/supabase";
@@ -23,7 +25,18 @@ const MANAGEMENT_COOKIE_PATH = "/api/auth/onboarding/oauth/supabase";
 @Controller("auth/onboarding")
 export class AuthOnboardingController {
     constructor(private readonly onboarding: AuthOnboardingService, private readonly managed: AuthManagedDiscoveryService,
-        private readonly supabaseOAuth: SupabaseManagementOAuthService, private readonly config: ConfigService) {}
+        private readonly supabaseOAuth: SupabaseManagementOAuthService, private readonly config: ConfigService, private readonly settings: ProviderSettingsService) {}
+
+    @Get("integrations/:key/management/settings")
+    async readSettings(@Param("key") key: string, @Req() req: any): Promise<ResultData> { return ResultData.ok(await this.settings.read(key, String(req.user?.id || ""))); }
+
+    @Post("integrations/:key/management/preview")
+    @HttpCode(200)
+    async previewSettings(@Param("key") key: string, @Body() body: ProviderSettingsChange, @Req() req: any): Promise<ResultData> { return ResultData.ok(await this.settings.preview(key, body, String(req.user?.id || ""))); }
+
+    @Post("integrations/:key/management/update")
+    @HttpCode(200)
+    async updateSettings(@Param("key") key: string, @Body() body: ProviderSettingsChange, @Req() req: any): Promise<ResultData> { return ResultData.ok(await this.settings.update(key, body, String(req.user?.id || ""))); }
 
     @Post("oauth/supabase/start")
     @HttpCode(200)

@@ -189,6 +189,8 @@ test('redaction preserves password policy and public OAuth authorize URLs while 
     access_token: 'secret-access', nested: { tokens: { private: 'secret-nested' } },
     echo: 'secret-access secret-nested' };
   const safe = redactor.sanitize(input);
+  assert.deepEqual(redactor.sanitize({ googleSecretConfigured: false }), { googleSecretConfigured: false });
+  assert.equal(redactor.sanitize({ googleSecretConfigured: 'raw-private-secret' }).googleSecretConfigured, '[REDACTED]');
   assert.deepEqual(safe.password, { minimumLength: 8, maximumLength: 128 });
   assert.deepEqual(safe.runtimeSecretFields, input.runtimeSecretFields);
   assert.equal(safe.authorizationUrl, input.authorizationUrl);

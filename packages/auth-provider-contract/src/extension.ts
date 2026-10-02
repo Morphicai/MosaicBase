@@ -6,6 +6,7 @@ import type {
   OnboardingValidationResult,
 } from "./onboarding";
 import type { ProviderMethod } from "./service-protocol";
+import { assertSettingsDescriptor, type ProviderSettingsSnapshot, type ProviderSettingsChange, type ProviderSettingsPreview } from "./settings";
 
 /** Management capabilities are declared by a Provider Extension manifest. */
 export type ManagementCapability =
@@ -107,6 +108,10 @@ export interface ProviderManagementAdapter {
     token: ManagementTokenSet,
     context: ManagementContext,
   ): Promise<OnboardingDiscoverySnapshot>;
+  readSettings?(token: ManagementTokenSet, context: ManagementContext): Promise<ProviderSettingsSnapshot>;
+  validateSettingsChange?(context: ManagementContext, current: ProviderSettingsSnapshot, change: ProviderSettingsChange): ProviderSettingsPreview;
+  updateSettings?(token: ManagementTokenSet, context: ManagementContext, current: ProviderSettingsSnapshot, change: ProviderSettingsChange): Promise<void>;
+  dashboardUrl?(context: ManagementContext): string | null;
 }
 
 export interface ProviderProbeInput {
@@ -225,6 +230,10 @@ export function assertProviderExtension(extension: ProviderExtension): void {
   }
   if (extension.management && !manifest.managementCapabilities?.length) {
     throw new Error(`Provider Extension ${manifest.providerKind} must declare managementCapabilities`);
+  }
+  if (manifest.settings) {
+    assertSettingsDescriptor(manifest.settings);
+    if (!extension.management?.readSettings || !extension.management.validateSettingsChange || !extension.management.updateSettings) throw new Error("Provider settings require a complete management adapter");
   }
 }
 

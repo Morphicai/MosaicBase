@@ -8,7 +8,7 @@ const isSecretFieldMetadata = (key, value) => key === 'runtimeSecretFields' && A
     typeof field.key === 'string' && Object.entries(field).every(([name, item]) =>
       ['key', 'label', 'type', 'required', 'public', 'help', 'placeholder'].includes(name) &&
       ['string', 'boolean'].includes(typeof item)));
-const isSafeMetadata = (key, value) => isPasswordPolicy(key, value) || isSecretFieldMetadata(key, value);
+const isSafeMetadata = (key, value) => isPasswordPolicy(key, value) || isSecretFieldMetadata(key, value) || /(?:Secret|Credential)Configured$/.test(key) && typeof value === 'boolean';
 
 /** Request values and credentials are also removed when a server echoes them in arbitrary text. */
 export class Redactor {

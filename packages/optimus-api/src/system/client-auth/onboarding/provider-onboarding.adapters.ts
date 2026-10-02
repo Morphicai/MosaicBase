@@ -1,4 +1,5 @@
 import { discoverAuth0, discoverSupabase } from "./provider-management.adapters";
+import { SUPABASE_SETTINGS } from "./supabase-settings";
 import {
     OnboardingAdapter,
     OnboardingNormalizedConfig,
@@ -107,6 +108,7 @@ export const supabaseOnboardingAdapter: OnboardingAdapter = {
     },
     discover: discoverSupabase,
     manifest: {
+        settings: SUPABASE_SETTINGS,
         providerKind: "supabase",
         displayName: "Supabase", sourceKind: "integration", sourcePublicFields: [
             { key: "projectUrl", label: "项目地址", type: "url", required: true, placeholder: "https://project.supabase.co" },

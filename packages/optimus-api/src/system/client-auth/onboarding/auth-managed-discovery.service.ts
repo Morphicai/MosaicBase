@@ -1,7 +1,7 @@
 import { Interval } from "@nestjs/schedule";
 import { AuthConnectionEntity } from "../entities/auth-connection.entity";
 import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.entity";
-import { OnboardingDiscoverySnapshot, ProviderMethod, validateFields } from "@optimus/auth-provider-contract";
+import { OnboardingDiscoverySnapshot, ProviderMethod, ProviderManagementError, validateFields } from "@optimus/auth-provider-contract";
 import { AuthProviderSourceService } from "../auth-provider-source.service";
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
@@ -250,10 +250,15 @@ export class AuthManagedDiscoveryService {
                 ? await management.discover(managementToken, { providerKind: row.providerKind, integrationKey, publicConfig: row.publicConfig || {}, providerScope: managementToken.providerScope })
                 : adapter.discover ? await adapter.discover(provisioning, { publicConfig: row.publicConfig || {} })
                 : (() => { throw new BadRequestException("Management discovery is not supported"); })();
-            row.discoverySnapshot=mergeSnapshot(row.discoverySnapshot, snapshot);row.lastDiscoveredAt=new Date();row.syncStatus=snapshot.complete ? "discovered" : "partial";row.failureSummary=null;
+            let settingsRevisions: Record<string, string> | undefined;
+            if (managementToken && management?.readSettings) {
+                try { settingsRevisions = (await management.readSettings(managementToken, { providerKind: row.providerKind, integrationKey, publicConfig: row.publicConfig || {}, providerScope: managementToken.providerScope })).methodRevisions; }
+                catch { /* Settings observation failure never erases an existing revision. */ }
+            }
+            row.discoverySnapshot={...mergeSnapshot(row.discoverySnapshot, snapshot), ...(settingsRevisions ? { settingsMethodRevisions: settingsRevisions } : {})};row.lastDiscoveredAt=new Date();row.syncStatus=snapshot.complete ? "discovered" : "partial";row.failureSummary=null;
             row.status=row.enabled ? snapshot.complete ? AuthIntegrationStatus.ACTIVE : AuthIntegrationStatus.DEGRADED : AuthIntegrationStatus.DISABLED;
             await this.integrations.save(row);await this.audit("rediscover",row,actorId);return this.methodDirectory(integrationKey);
-        } catch {row.syncStatus="failed";row.failureSummary="provider_management_unavailable";if(row.enabled)row.status=AuthIntegrationStatus.DEGRADED;await this.integrations.save(row);await this.audit("rediscover_failed",row,actorId);return this.methodDirectory(integrationKey);}
+        } catch(error) {row.syncStatus="failed";row.failureSummary=error instanceof ProviderManagementError ? error.reasonCode : "provider_management_unavailable";if(row.enabled)row.status=AuthIntegrationStatus.DEGRADED;await this.integrations.save(row);await this.audit("rediscover_failed",row,actorId);return this.methodDirectory(integrationKey);}
     }
     @Interval(5*60_000)
     async reconcile():Promise<void>{
@@ -385,7 +390,7 @@ function assertStringMap(value: Record<string, unknown>): Record<string, string>
     return output;
 }
 
-function managementCredentialPayload(previous: Record<string, string>, token: { accessToken: string; refreshToken?: string; expiresAt?: string; scopes?: string[]; providerScope?: Record<string, string | null> }): Record<string, string> {
+export function managementCredentialPayload(previous: Record<string, string>, token: { accessToken: string; refreshToken?: string; expiresAt?: string; scopes?: string[]; providerScope?: Record<string, string | null> }): Record<string, string> {
     const scope = token.providerScope || {};
     return {
         ...previous,
@@ -432,7 +437,7 @@ function mergeSnapshot(previous: Record<string,unknown> | null | undefined, snap
     });
     for (const method of old.values()) methods.push({ ...method, upstreamState: snapshot.complete ? "disabled" : "unknown",
         lastKnownUpstreamState: snapshot.complete ? null : method.lastKnownUpstreamState || method.upstreamState });
-    return { ...snapshot, methods };
+    return { ...(previous?.settingsMethodRevisions ? { settingsMethodRevisions: previous.settingsMethodRevisions } : {}), ...snapshot, methods };
 }
 
 function pickRuntimeResource(resource: Record<string, unknown>): Record<string, unknown> {

@@ -1,4 +1,5 @@
 import { assertNoSensitiveIdentityOutput } from "./identity-output";
+export * from "./settings";
 export { assertNoSensitiveIdentityOutput } from "./identity-output";
 
 export type AuthProviderInput = Record<string, unknown>;

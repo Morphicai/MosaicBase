@@ -1,4 +1,5 @@
 import type { ProviderMethod } from "./service-protocol";
+import { assertSettingsDescriptor, type ProviderSettingsDescriptor } from "./settings";
 /**
  * Framework-neutral onboarding contract. Provider adapters implement this
  * contract in the monorepo first; a stable adapter can later be extracted
@@ -81,6 +82,7 @@ export interface OnboardingVerifyResult {
 }
 
 export interface OnboardingAdapterManifest {
+  settings?: ProviderSettingsDescriptor;
   displayName?: string;
   sourceKind?: "integration" | "direct" | "local";
   sourcePublicFields?: OnboardingFieldDefinition[];
@@ -168,6 +170,7 @@ export class OnboardingAdapterRegistry {
     if (this.adapters.has(manifest.providerKind)) {
       throw new Error(`Duplicate onboarding provider kind: ${manifest.providerKind}`);
     }
+    if (manifest.settings) assertSettingsDescriptor(manifest.settings);
     this.adapters.set(manifest.providerKind, adapter);
   }
 
