@@ -1,5 +1,7 @@
 # Tasks
 
+> 2026-10-02 当前实施方向见 [auth-provider-probe-consumption](../auth-provider-probe-consumption/tasks.md)。未完成管理 OAuth/生命周期任务暂缓；既有 Config/Probe/Runtime 契约和测试供新变更复用。保留历史完成与失败记录，不能将暂缓项勾选为完成或作为首期阻塞条件。
+
 ## 1. Contract and Registry
 
 - [x] 1.1 Add versioned Provider Extension types for Config, Management, Probe, Method Directory and Management Grant; verify TypeScript build and sensitive-field guards.

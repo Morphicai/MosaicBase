@@ -1,5 +1,7 @@
 # Proposal
 
+> 2026-10-02 后续范围：统一插件边界、低权限探测与已有认证消费由 [auth-provider-probe-consumption](../auth-provider-probe-consumption/proposal.md) 承接。本文管理生命周期/OAuth 增强的未完成项暂缓；已实施部分与历史证据保留，原提案不代表当前首期接入必须走管理授权。
+
 ## Why
 
 Provider 运行时 Driver、后台配置和管理发现目前已有多个局部契约，但管理授权、低权限探测和第三方扩展注册仍混在 Onboarding Adapter 与供应商分支中。继续增加 Supabase OAuth、Auth0 M2M 或其它 Provider 会复制安全逻辑并扩大供应商耦合。

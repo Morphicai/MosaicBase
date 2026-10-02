@@ -1,5 +1,7 @@
 # Proposal
 
+> 2026-10-02 后续范围：用户已确认首期以插件探测与消费已有供应商配置为目标，[auth-provider-probe-consumption](../auth-provider-probe-consumption/proposal.md) 承接接入界面和平台编排。本文管理 OAuth/上游写入相关剩余任务暂缓；已实施代码和历史验收不改写、不标为全部完成。以下保留原提案内容供追溯。
+
 ## Why
 
 现有 Supabase 管理授权已能发现项目、读取认证方式和获取 Publishable Key，但管理员还需要去供应商控制台配置 Google 与回调。需要在认证来源详情中完成受控的上游配置管理，并允许 Provider 提供自己的 React 管理组件，以便后续接入更多供应商。

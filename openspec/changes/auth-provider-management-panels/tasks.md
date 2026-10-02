@@ -1,5 +1,7 @@
 # Tasks
 
+> 2026-10-02 当前执行方向已收敛到 [auth-provider-probe-consumption](../auth-provider-probe-consumption/tasks.md)。本清单剩余管理/上游写入任务暂缓，插件容器与探测基础由新任务复用；下方勾选项表示历史完成事实，不表示新流程已经完成。不要继续以 Secrets Write 或真实上游写入作为首期消费接入前提。
+
 ## 1. 契约与授权前置
 
 - [x] 1.1 在现有 Provider Contract 中增加可选管理面板标识、设置操作描述、受控供应商后台入口与读取/校验/更新结果类型；同步当前注册与调用方，验证 Contract 构建、重复/不匹配注册拒绝及无设置能力 Provider 的原行为，区分管理支持与 Runtime 支持，确保认证 SDK 不引入 React/DOM。

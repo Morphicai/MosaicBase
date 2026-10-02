@@ -184,6 +184,8 @@ Provider 扩展协议、Runtime Driver、Management Adapter、Probe Adapter、Ma
 
 ### 供应商设置管理与 React 组件扩展
 
+后续规划（尚未实施）：[供应商消费开发方案](AUTH_PROVIDER_CONSUMPTION_PLAN.md) 已明确首期插件接入/探测/认证执行与平台管控边界，管理 API 与上游写入暂缓。以下段落描述当前实现，不表示新流程已经完成；实施后同步更新。
+
 已授权供应商的上游配置读写通过现有 Management Adapter 扩展；后台在所选认证来源内加载部署期登记的 Provider 自定义 React 管理组件。平台提供统一容器、授权与权限、安全上下文、保存确认和操作记录；组件负责供应商表单，普通 props/回调通知父应用重新读取服务端状态。上游开关、平台执行能力/本地开关、真实试登录与 Realm 发布保持独立。
 
 第一批 Supabase 运行凭据自动准备、Google 与固定业务回调组件及设置 API 已实现。当前已通过“读取→预览→真实补齐回调→读回→后台同步”验收；真实 Google 配置写入与登录尚未验收。当前不引入远程微应用加载、通用表单引擎或持久化审批 Plan。详细范围见 [设计](../openspec/changes/auth-provider-management-panels/design.md) 和 [任务](../openspec/changes/auth-provider-management-panels/tasks.md)，实际结果见 [验收记录](AUTH_PROVIDER_MANAGEMENT_ACCEPTANCE_2026-10-02.md)。

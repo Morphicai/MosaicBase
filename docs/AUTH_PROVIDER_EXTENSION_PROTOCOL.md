@@ -1,5 +1,7 @@
 # Optimus Auth Provider Extension Protocol
 
+> 2026-10-02 后续目标已收敛为插件接入、公开探测和已有认证消费，见 [开发方案](AUTH_PROVIDER_CONSUMPTION_PLAN.md)。本文的管理 OAuth/上游设置读写是此前设计及后续可选增强；目前实现尚未按新方案调整，不应继续据此要求首期管理授权。
+
 > 状态：技术方案，当前未全部实施。本文把现有 Provider Contract、Onboarding Adapter 和 Runtime Driver 收敛为可扩展的协议边界。
 >
 > 目标：平台可以接入 Supabase、Auth0、Better Auth、Keycloak 和其它经审核的 Provider；供应商管理界面通过部署期 React 组件登记扩展，平台保持账号归属与业务 Session 的控制权。

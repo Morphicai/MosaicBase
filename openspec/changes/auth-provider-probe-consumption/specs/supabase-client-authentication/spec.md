@@ -1,0 +1,39 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: 公共客户端 Key 消费现有 Supabase 认证
+
+系统 SHALL 允许通过固定项目的有效公共客户端 Key 探测认证设置并完成已部署的 Google PKCE 认证。适配器 SHALL 优先引导 Publishable Key，并明确支持供应商当前仍有效的 anon 公共 Key；SHALL 拒绝 service_role、secret Key 或 signing secret 作为运行公共 Key。字段及调用方 SHALL 使用当前统一名称，不增加旧字段兼容层。Key 值 SHALL 受安全存储保护，不进入公开状态、SDK 配置、日志或审计。
+
+#### Scenario: 已有项目只有 anon 公共 Key
+- **WHEN** 用户提供该项目仍有效的 anon 公共 Key
+- **THEN** 插件可以执行固定项目探测，不要求管理 OAuth 或创建新的上游 Key
+
+#### Scenario: 特权 Key 被误填
+- **WHEN** 用户填写 service_role 或 secret Key
+- **THEN** 拒绝保存为公共运行凭据，不对上游进行管理或特权数据调用
+
+#### Scenario: Key 被上游拒绝
+- **WHEN** 固定项目公开设置接口返回 401/403
+- **THEN** 返回需要处理运行连接的安全原因，不能误报管理 Scope 不足或自动尝试创建 Key
+
+### Requirement: 公开设置探测与 Google 本次证明分离
+
+Supabase 插件 SHALL 如实返回公开设置能确认的认证开关及注册能力，不能将邮箱开关解释为所有邮箱登录流程均就绪；未部署方法 SHALL 仅展示。Google 认证 SHALL 复用平台拥有的 PKCE 事务，核验固定 Supabase issuer/audience/JWKS 签名与过期时间、Token subject 和用户结果一致，并核验本次 Google 证明与当前 Supabase 身份相关性。探测开关或历史 identities SHALL NOT 替代本次证明、身份准入或真实试登录。
+
+#### Scenario: Google 已配置但未试登录
+- **WHEN** 公开设置 Google=true 且公共 Key 可用
+- **THEN** 显示上游已开启和待验证，不自动创建用户、Session 或发布
+
+#### Scenario: Microsoft 已开启但 Runtime 未部署
+- **WHEN** 公开设置 azure=true
+- **THEN** 展示 Microsoft 上游状态及未支持原因，不能试登录或向 C 端发布未实现路径
+
+#### Scenario: Google 身份不匹配
+- **WHEN** Supabase Token 用户与本次 Google 证明不一致或事务已消费
+- **THEN** 认证失败，不建立平台会话，不凭历史身份列表执行关联
+
+#### Scenario: 供应商配置缺项
+- **WHEN** Google 或平台回调在上游未正确配置
+- **THEN** 插件提供当前项目配置入口与固定回调说明，由用户在 Supabase 完成配置后重新检查及验证，平台不重复保存 Google 应用 Secret
