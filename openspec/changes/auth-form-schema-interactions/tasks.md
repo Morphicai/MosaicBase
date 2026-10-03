@@ -23,7 +23,7 @@
 
 ## 5. Supabase Password Pilot
 
-- [ ] 5.1 让 Supabase 适配器返回 email/password FormSchema，读取能力和已知规则，未知道规则时不伪造完整约束。
+- [x] 5.1 让 Supabase 适配器返回 email/password FormSchema，读取能力和已知规则，未知道规则时不伪造完整约束；已用能力和 Provider fixture 验证。
 - [ ] 5.2 实现 Supabase email/password server-side Runtime，验证 signIn、注册/邮箱确认状态、身份 subject、错误脱敏、平台 Session 和不返回 Supabase token。
 
 ## 6. Verification and Documentation

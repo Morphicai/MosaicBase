@@ -126,6 +126,7 @@ export const supabaseOnboardingAdapter: OnboardingAdapter = {
             slack: { driverKey: "supabase-social", methodKind: "slack", interaction: "redirect" }, slack_oidc: { driverKey: "supabase-social", methodKind: "slack_oidc", interaction: "redirect" }, twitch: { driverKey: "supabase-social", methodKind: "twitch", interaction: "redirect" },
             twitter: { driverKey: "supabase-social", methodKind: "twitter", interaction: "redirect" }, workos: { driverKey: "supabase-social", methodKind: "workos", interaction: "redirect" }, zoom: { driverKey: "supabase-social", methodKind: "zoom", interaction: "redirect" },
             federated: { driverKey: "supabase-jwks", methodKind: "federated", interaction: "credential-request" },
+            email: { driverKey: "supabase-password", methodKind: "password", interaction: "credential-request" },
         },
         driverKey: "supabase-jwks",
         contractVersion: "1.0.0",

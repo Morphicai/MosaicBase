@@ -16,7 +16,8 @@ describe('Provider plugin inspection without management authorization', () => {
         expect(result).toMatchObject({ connectionStatus: 'ready', coverage: { complete: true } });
         expect(result.methods).toEqual(expect.arrayContaining([expect.objectContaining({ methodKey: 'azure', kind: 'microsoft' }), expect.objectContaining({ methodKey: 'future_provider', upstreamState: 'enabled' })]));
         expect(plugin.describeMethod(context, 'azure')).toMatchObject({ driverKey: 'supabase-social', methodKind: 'microsoft', interaction: 'redirect' });
-        expect(plugin.describeMethod(context, 'email')).toBeNull();
+        expect(plugin.describeMethod(context, 'email')).toMatchObject({ driverKey: 'supabase-password', methodKind: 'password', interaction: 'credential-request' });
+        expect((plugin.describePublicMethod as any)({ ...context, driverKey: 'supabase-password' }, { methodKey: 'email', kind: 'password', displayName: '邮箱密码' })).toMatchObject({ slug: 'email', name: '邮箱和密码', icon: 'email', interaction: 'credential-request', form: expect.objectContaining({ fields: expect.any(Array) }) });
         expect((plugin.describePublicMethod as any)({ ...context, driverKey: 'supabase-social' }, { methodKey: 'azure', kind: 'microsoft', displayName: 'Microsoft' })).toMatchObject({ kind: 'microsoft', slug: 'microsoft', name: 'Microsoft', icon: 'microsoft', interaction: 'redirect' });
         expect(result.methods.find(method => method.methodKey === 'google').listed).toBe(true);
         expect(result.methods.find(method => method.methodKey === 'github').listed).toBe(false);

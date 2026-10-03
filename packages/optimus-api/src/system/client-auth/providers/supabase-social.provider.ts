@@ -54,7 +54,7 @@ export function providerValue(value: unknown): string {
     return value;
 }
 
-async function verifySupabaseAccessToken(config: { issuer: string; jwksUrl: string }, clientKey: string, token: string, exchangedUser: any, jwks: JwksResolver): Promise<{ jwt: VerifiedJwt; user: any }> {
+export async function verifySupabaseAccessToken(config: { issuer: string; jwksUrl: string }, clientKey: string, token: string, exchangedUser: any, jwks: JwksResolver): Promise<{ jwt: VerifiedJwt; user: any }> {
     const jose = joseLibrary(), header = jose.decodeProtectedHeader(token);
     if (header.alg === "HS256") {
         if (header.jku || header.x5u || header.jwk || header.crit) throw new Error("Supabase JWT header is not allowed");

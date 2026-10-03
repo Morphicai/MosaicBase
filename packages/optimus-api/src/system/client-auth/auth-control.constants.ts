@@ -5,6 +5,7 @@ export const AUTH_DRIVER_KEYS = [
     "supabase-jwks",
     "supabase-google",
     "supabase-social",
+    "supabase-password",
     "wechat-web",
     "wechat-mini",
     "remote-provider",

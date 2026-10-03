@@ -8,6 +8,7 @@ import { availableLocalPasswordPolicy, readLocalPasswordPolicy } from '../provid
 import { normalizeIssuer } from '../providers/jwt-verifier';
 import { STANDARD_AUTH_METHOD_ICONS } from '@optimus/auth-provider-contract';
 import { readSupabaseRuntimeSettings } from './supabase-runtime-settings.probe';
+import { assertAuthFormSchema } from '@optimus/auth-provider-contract';
 
 const labels = { google: 'Google', azure: 'Microsoft', apple: 'Apple', github: 'GitHub', email: '邮箱', phone: '手机号', anonymous_users: '匿名登录' };
 const safeEndpoint = (value: unknown) => {
@@ -99,7 +100,8 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
     };
     const describeMethod = (_context: ProviderInspectionContext, key: string): ProviderMethodDescriptor | null => {
         if (key === 'google') return { driverKey: 'supabase-google', methodKind: 'google', interaction: 'redirect', publicConfig: {} };
-        if (['email', 'phone', 'anonymous_users'].includes(key)) return null;
+        if (key === 'email') return { driverKey: 'supabase-password', methodKind: 'password', interaction: 'credential-request', publicConfig: { credentialKind: 'email' } };
+        if (['phone', 'anonymous_users'].includes(key)) return null;
         try { providerValue(key); } catch { return null; }
         return { driverKey: 'supabase-social', methodKind: key === 'azure' ? 'microsoft' : key, interaction: 'redirect', publicConfig: { provider: key } };
     };
@@ -107,6 +109,14 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
         const runtime = info.methodKey ? describeMethod(connection.publicConfig as any, info.methodKey) : null;
         if (!runtime || runtime.driverKey !== connection.driverKey || checkRuntime(connection).configuration !== 'passed') return null;
         const kind = info.kind || runtime.methodKind; const name = info.displayName || '供应商登录';
+        if (runtime.driverKey === 'supabase-password') {
+            const form = { version: 1 as const, fields: [
+                { id: 'identifier', type: 'text' as const, label: '邮箱', semantic: 'identifier' as const, inputMode: 'email' as const, required: true, validation: { format: 'email' as const, maxLength: 320 } },
+                { id: 'password', type: 'password' as const, label: '密码', semantic: 'password' as const, secret: true, required: true },
+            ], submitLabel: '登录' };
+            assertAuthFormSchema(form);
+            return { kind, ...identity('email', '邮箱和密码'), interaction: 'credential-request', form };
+        }
         return { kind, ...identity(kind, name), interaction: 'redirect' };
     }, validateRuntimeSecret(input) { assertSupabasePublicKey(input.clientKey); }, describeMethod, async inspect(context) {
         const projectRef = context.publicConfig.projectRef;
@@ -122,7 +132,7 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
             const body = await readSupabaseRuntimeSettings(String(context.publicConfig.issuer), context.secrets.clientKey, context.signal);
             result.connectionStatus = 'ready'; result.coverage.complete = true;
             result.methods = Object.entries(body.external).filter(([key]) => /^[a-z][a-z0-9_-]{0,63}$/.test(key)).map(([key, value]) => ({
-                ...method(key, key === 'azure' ? 'microsoft' : key === 'email' ? 'password' : key === 'anonymous_users' ? 'anonymous' : key, labels[key] || key, key === 'google' ? 'passed' : 'unknown', typeof value === 'boolean' ? value ? 'enabled' : 'disabled' : 'unknown'),
+                ...method(key, key === 'azure' ? 'microsoft' : key === 'email' ? 'email' : key === 'anonymous_users' ? 'anonymous' : key, labels[key] || key, key === 'google' ? 'passed' : 'unknown', typeof value === 'boolean' ? value ? 'enabled' : 'disabled' : 'unknown'),
                 // The inspection table is the provider capability catalog. It
                 // includes every enabled upstream method; executable support is
                 // reported separately by describeMethod()/methodDirectory().
