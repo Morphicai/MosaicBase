@@ -31,7 +31,7 @@ export interface ProviderBeginResponse {
 }
 
 export interface ProviderCompleteResponse {
-    user: unknown;
+    user: Awaited<ReturnType<ClientIdentityDirectoryService["resolveOrCreate"]>> | null;
     tokens: ClientSessionTokens | null;
     completionRedirectUri: string;
     verificationRequired?: boolean;
@@ -102,7 +102,7 @@ export class AuthProviderRuntimeService {
         // the runtime boundary before serializing a transaction into Cache.
         const connectionId = String(connection.connectionId);
         const driver = this.registry.get(connection.driverKey);
-        if (operation !== 'signIn' && (!publicMethod?.form?.operations?.includes(operation as 'signUp' | 'resetPassword') || operation !== 'signUp' || !driver.register)) {
+        if (operation !== 'signIn' && (!publicMethod?.form?.operations?.includes(operation as 'signUp' | 'resetPassword') || operation !== 'signUp' || !(driver.register || driver.invoke && publicMethod.form?.actions))) {
             throw new BadRequestException("Auth operation is not supported by this method");
         }
         const now = new Date();
@@ -267,6 +267,7 @@ export class AuthProviderRuntimeService {
             if (current.context.mode === "form" && actionForm?.actions) {
                 const declared = actionForm.actions.find(item => item.key === action);
                 if (!declared) throw new BadRequestException("Action is not declared by the current form");
+                if (declared.availableAt && Date.parse(declared.availableAt) > Date.now()) throw new HttpException("Please wait before sending another request", 429);
                 const fields = declared.fieldIds ? actionForm.fields.filter(field => declared.fieldIds!.includes(field.id)) : actionForm.fields;
                 try { assertAuthFormValues(values, { version: 1, fields }); } catch { throw new BadRequestException("Auth form values are invalid"); }
             }
@@ -452,7 +453,10 @@ export class AuthProviderRuntimeService {
                     identity.canonicalIdentity?.proof === "supabase-google-userinfo"
                 )
             )) throw new BadRequestException("Provider returned an untrusted email proof");
-            if (identity.verifiedPhone) throw new BadRequestException("Provider returned an untrusted phone proof");
+            if (identity.verifiedPhone && !(connection.driverKey === "supabase-phone-otp" && connection.methodKind === "phone" &&
+                identity.evidence.protocol === "supabase-phone-otp" && identity.profile?.phoneVerified === true && identity.verifiedPhone.value === identity.profile?.phone &&
+                identity.verifiedPhone.source === "supabase-phone-otp" && identity.verifiedPhone.method === "sms-otp" && identity.verifiedPhone.evidenceRef === "verified-supabase-sms-otp" &&
+                identity.verifiedPhone.upstreamIssuer === identity.issuer && identity.verifiedPhone.upstreamSubject === identity.subject)) throw new BadRequestException("Provider returned an untrusted phone proof");
             await this.sources.recordSuccessfulAuth(connection, providerConnection.configFingerprint);
             if (transaction.context.trialOnly === true) {
                 await this.markTransaction(transactionId, AuthTransactionStatus.CONSUMED);
@@ -582,6 +586,7 @@ function serializePendingLink(identity: VerifiedClientIdentity): Record<string, 
             authenticatedAt: identity.authenticatedAt.toISOString(), registerSource: identity.registerSource,
             canonicalIdentity: identity.canonicalIdentity,
             providerAccountIdentity: identity.providerAccountIdentity,
+            verifiedPhone: identity.verifiedPhone ? { ...identity.verifiedPhone, observedAt: identity.verifiedPhone.observedAt.toISOString() } : undefined,
             verifiedEmail: identity.verifiedEmail ? {
                 ...identity.verifiedEmail, observedAt: identity.verifiedEmail.observedAt.toISOString(),
             } : undefined,
@@ -596,6 +601,9 @@ function parsePendingLink(raw: Record<string, unknown> | null): { createdAt: Dat
     const createdAt = new Date(raw.createdAt);
     const authenticatedAt = new Date(value.authenticatedAt as string);
     if (!Number.isFinite(createdAt.getTime()) || !Number.isFinite(authenticatedAt.getTime())) return null;
+    const phone = value.verifiedPhone && typeof value.verifiedPhone === "object" ? value.verifiedPhone as Record<string, unknown> : null;
+    const phoneObservedAt = phone && typeof phone.observedAt === "string" ? new Date(phone.observedAt) : null;
+    if (phone && (!phoneObservedAt || !Number.isFinite(phoneObservedAt.getTime()))) return null;
     const email = value.verifiedEmail && typeof value.verifiedEmail === "object" ? value.verifiedEmail as Record<string, unknown> : null;
     const observedAt = email && typeof email.observedAt === "string" ? new Date(email.observedAt) : null;
     if (email && (!observedAt || !Number.isFinite(observedAt.getTime()))) return null;
@@ -610,6 +618,7 @@ function parsePendingLink(raw: Record<string, unknown> | null): { createdAt: Dat
             registerSource: value.registerSource as string,
             canonicalIdentity: value.canonicalIdentity as VerifiedClientIdentity["canonicalIdentity"],
             providerAccountIdentity: value.providerAccountIdentity as VerifiedClientIdentity["providerAccountIdentity"],
+            verifiedPhone: phone ? { ...phone, observedAt: phoneObservedAt } as NonNullable<VerifiedClientIdentity["verifiedPhone"]> : undefined,
             verifiedEmail: email ? { ...email, observedAt } as NonNullable<VerifiedClientIdentity["verifiedEmail"]> : undefined,
         },
     };
@@ -656,7 +665,7 @@ function isRuntimeAvailable(connection: AuthConnectionEntity | null): connection
 
 function admittedProviderAccount(connection: import("@optimus/auth-provider-contract").AuthProviderConnection, domainId: string,
     identity: import("@optimus/auth-provider-contract").VerifiedExternalIdentity): VerifiedClientIdentity["providerAccountIdentity"] {
-    const protocols = { "generic-oidc": "oidc-authorization-code", "supabase-jwks": "supabase-jwks", "supabase-google": "supabase-google-pkce", "supabase-social": "supabase-social-pkce", "supabase-password": "supabase-password", "remote-provider": "remote-credential-jws" };
+    const protocols = { "generic-oidc": "oidc-authorization-code", "supabase-jwks": "supabase-jwks", "supabase-google": "supabase-google-pkce", "supabase-social": "supabase-social-pkce", "supabase-password": "supabase-password", "supabase-phone-otp": "supabase-phone-otp", "remote-provider": "remote-credential-jws" };
     const issuer = connection.publicConfig?.issuer;
     if (!connection.integrationId || protocols[connection.driverKey] !== identity.evidence.protocol ||
         typeof issuer !== "string" || normalizeIssuer(issuer) !== normalizeIssuer(identity.issuer)) return undefined;

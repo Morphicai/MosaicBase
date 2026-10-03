@@ -1,3 +1,4 @@
+import { projectClientProfile, ClientProfileView } from "./client-user-profile";
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { JwtService } from "@nestjs/jwt";
@@ -16,17 +17,7 @@ export const PUBLIC_PROFILE_FIELDS: Record<PublicProfileLevel, readonly (keyof C
 };
 
 export type PublicProfile = Partial<Pick<ClientUserEntity, (typeof PUBLIC_PROFILE_FIELDS)["full"][number]>>;
-export interface ClientProfileView {
-    userId: string;
-    username: string | null;
-    nickname: string | null;
-    avatar: string | null;
-    email: string | null;
-    emailSource: "platform" | "provider" | null;
-    emailVerified: boolean | null;
-    status: UserStatus;
-    createdAt: Date;
-}
+
 
 @Injectable()
 export class ClientUserService {
@@ -57,19 +48,7 @@ export class ClientUserService {
             order: { lastAuthenticatedAt: "DESC" } as any,
             take: 1,
         }))[0];
-        const snapshot = identity?.profileSnapshot || {};
-        const providerEmail = stringValue(snapshot.email);
-        return {
-            userId: user.userId,
-            username: user.username,
-            nickname: user.nickname || stringValue(snapshot.displayName) || stringValue(snapshot.username),
-            avatar: user.avatar || stringValue(snapshot.avatar),
-            email: user.email || providerEmail,
-            emailSource: user.email ? "platform" : providerEmail ? "provider" : null,
-            emailVerified: user.email ? null : snapshot.emailVerified === true,
-            status: user.status,
-            createdAt: user.createdAt,
-        };
+        return projectClientProfile(user, identity?.profileSnapshot || {});
     }
 
     async verifyToken(token: string): Promise<ClientUserEntity | null> {

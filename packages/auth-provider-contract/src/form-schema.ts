@@ -37,13 +37,14 @@ export interface AuthFormField {
   readOnly?: boolean;
 }
 
-export interface AuthFormAction { key: string; label: string; fieldIds?: string[]; }
+export interface AuthFormAction { key: string; label: string; fieldIds?: string[]; availableAt?: string; }
 export interface AuthFormSchema {
   version: 1;
   fields: AuthFormField[];
   operations?: Array<'signIn' | 'signUp' | 'resetPassword'>;
   submitLabel?: string;
   actions?: AuthFormAction[];
+  notice?: { kind: "info" | "error"; message: string };
 }
 
 export type AuthChallengeKind = 'otp' | 'qrcode' | 'device-approval' | string;
@@ -69,7 +70,7 @@ const SAFE_KEY = /^[a-z][a-z0-9._:-]{0,63}$/;
 
 export function assertAuthFormSchema(value: unknown, options: { maxFields?: number } = {}): asserts value is AuthFormSchema {
   const maxFields = options.maxFields || 64;
-  if (!isRecord(value) || hasUnknownKeys(value, ['version', 'fields', 'operations', 'submitLabel', 'actions']) || value.version !== 1 || !Array.isArray(value.fields) || value.fields.length > maxFields ||
+  if (!isRecord(value) || hasUnknownKeys(value, ['version', 'fields', 'operations', 'submitLabel', 'actions', 'notice']) || value.version !== 1 || !Array.isArray(value.fields) || value.fields.length > maxFields ||
       value.fields.length === 0 && value.submitLabel !== undefined) throw new Error('Invalid auth FormSchema');
   if (value.submitLabel !== undefined && (!isText(value.submitLabel, 100))) throw new Error('Invalid auth FormSchema submitLabel');
   if (value.operations !== undefined && (!Array.isArray(value.operations) || value.operations.length === 0 || value.operations.some(operation => !['signIn', 'signUp', 'resetPassword'].includes(operation as string)))) throw new Error('Invalid auth FormSchema operations');
@@ -83,11 +84,14 @@ export function assertAuthFormSchema(value: unknown, options: { maxFields?: numb
     const actionKeys = new Set<string>();
     if (!Array.isArray(value.actions) || value.actions.length === 0 || value.actions.length > 16) throw new Error('Invalid auth form actions');
     for (const action of value.actions) {
-      if (!isRecord(action) || hasUnknownKeys(action, ['key', 'label', 'fieldIds']) || typeof action.key !== 'string' || !SAFE_KEY.test(action.key) || !isText(action.label, 100) || actionKeys.has(action.key) ||
+      if (!isRecord(action) || hasUnknownKeys(action, ['key', 'label', 'fieldIds', 'availableAt']) || typeof action.key !== 'string' || !SAFE_KEY.test(action.key) || !isText(action.label, 100) || actionKeys.has(action.key) ||
           action.fieldIds !== undefined && (!Array.isArray(action.fieldIds) || new Set(action.fieldIds).size !== action.fieldIds.length || action.fieldIds.some(id => !seen.has(id)))) throw new Error('Invalid auth form action');
+      if (action.availableAt !== undefined && (!isText(action.availableAt, 100) || !Number.isFinite(Date.parse(action.availableAt)))) throw new Error("Invalid form action availability");
       actionKeys.add(action.key);
     }
   }
+
+  if (value.notice !== undefined && (!isRecord(value.notice) || hasUnknownKeys(value.notice, ["kind", "message"]) || !["info", "error"].includes(value.notice.kind) || !isText(value.notice.message, 1000))) throw new Error("Invalid auth form notice");
 
 }
 

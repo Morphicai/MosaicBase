@@ -65,7 +65,7 @@ export interface ProviderCompleteResponse {
 
 const CONTEXT_KEYS = ['protocol', 'transactionId', 'realmKey', 'identityDomainId', 'integrationId',
   'connectionId', 'methodKey', 'configFingerprint', 'nonce', 'expiresAt'];
-const PROFILE_KEYS = ['email', 'emailVerified', 'displayName', 'nickname', 'name', 'avatar', 'username', 'phone'];
+const PROFILE_KEYS = ['email', 'emailVerified', 'displayName', 'nickname', 'name', 'avatar', 'username', 'phone', 'phoneVerified'];
 
 export function parseProviderContext(value: unknown, now = Date.now()): ProviderFlowContext {
   if (!record(value) || value.protocol !== AUTH_PROVIDER_PROTOCOL ||

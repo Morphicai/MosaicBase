@@ -22,7 +22,7 @@ FormSchema 是默认渲染器的工具，不要求 custom-ui 提供它。供应�
 type AuthLoginMode = 'form' | 'redirect' | 'custom-ui';
 ```
 
-- form：静态 form 用于 SSR；begin 的动态 form 优先。普通凭据可直接 complete(values)。需要多步时 form.actions 声明 key/label/fieldIds，UI 调 invoke 并显示适配器返回的下一份 form／challenge。动作列表由适配器控制，SDK 不识别动作名称。
+- form：静态 form 用于 SSR；begin 的动态 form 优先。普通凭据可直接 complete(values)。需要多步时 form.actions 声明 key/label/fieldIds/availableAt，UI 调 invoke 并显示适配器返回的下一份 form／challenge 和安全 notice。动作列表、冷却与供应商步骤由适配器控制，SDK 不识别动作名称；服务器执行 availableAt 限制。
 - redirect：使用实际供应商 authorization URL 和 OIDC code/state + PKCE；平台回调验证后设置 Cookie。标准 IdP 不实现私有证明协议。
 - custom-ui：使用 ui.componentKey 加载部署代码中注册的组件。组件调用限定事务的 bridge，返回完成票据给 onReady；不依赖统一字段或步骤。
 
@@ -102,6 +102,8 @@ Driver 可提供 `invoke(connection, transaction, action, values)`，返回安�
 用户已使用已有 Supabase 账号手工完成真实邮箱密码登录，并访问受保护个人资料；数据库确认 register_source=supabase-password、对应 ExternalIdentity/provider-account 和 active 平台 Session。真实刷新／退出尚未单独手工验收，已由 HTTP fixture 覆盖。Admin Secret Key 不构成普通登录或手工验收条件。
 
 本轮没有实现真实扫码、邮箱 OTP 或 Magic Link；后续供应商可使用 form 或 custom-ui 完成这些能力。
+
+Supabase 手机号短信 OTP 已作为 action form 实现：发送后返回验证码表单、错误后有限重试、重发冷却、验证后完成票据。手机号证明不依赖前端成功通知；同 Integration/Domain/subject 复用既有平台账号，别名冲突要求独立旧账号补证。实现与真实短信验收边界见 [手机号 OTP](AUTH_SUPABASE_PHONE_OTP.md)。
 
 ## 7. 示例与验收
 

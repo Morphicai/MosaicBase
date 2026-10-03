@@ -37,7 +37,7 @@ export interface VerifiedClientIdentity {
     profile?: Record<string, unknown>;
 }
 
-const PROFILE_FIELDS = ["email", "emailVerified", "nickname", "avatar", "username", "displayName"] as const;
+const PROFILE_FIELDS = ["email", "emailVerified", "phone", "phoneVerified", "nickname", "avatar", "username", "displayName"] as const;
 
 @Injectable()
 export class ClientIdentityDirectoryService {
@@ -353,7 +353,7 @@ function identityKey(identity: VerifiedClientIdentity): Pick<AuthExternalIdentit
 function profileSnapshot(profile: Record<string, unknown> | undefined): Record<string, unknown> | null {
     if (!profile) return null;
     const safe = Object.fromEntries(PROFILE_FIELDS
-        .filter((field) => typeof profile[field] === "string" || (field === "emailVerified" && typeof profile[field] === "boolean"))
+        .filter((field) => typeof profile[field] === "string" || (["emailVerified", "phoneVerified"].includes(field) && typeof profile[field] === "boolean"))
         .map((field) => [field, profile[field]]));
     return Object.keys(safe).length ? safe : null;
 }

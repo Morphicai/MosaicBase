@@ -52,7 +52,7 @@ export default function Header() {
 
     // 纯邮箱注册的用户 nickname/username 都是 null，兜底到邮箱前缀，
     // 否则这里 charAt 崩掉的是挂在根布局上的 Header——整站白屏
-    const displayName = user.nickname || user.username || user.email?.split('@')[0] || 'U';
+    const displayName = user.nickname || user.username || user.email?.split('@')[0] || user.phone || 'U';
     const initial = displayName.charAt(0).toUpperCase();
     return (
       <div className={`${sizeClasses[size]} bg-primary-100 dark:bg-primary-900 rounded-full flex items-center justify-center`}>
@@ -119,7 +119,7 @@ export default function Header() {
                 >
                   <UserAvatar />
                   <span className="font-medium text-black dark:text-white text-sm">
-                    {user.nickname || user.username || user.email?.split('@')[0]}
+                    {user.nickname || user.username || user.email?.split('@')[0] || user.phone}
                   </span>
                 </button>
 
@@ -137,7 +137,7 @@ export default function Header() {
                             <UserAvatar size="sm" />
                             <div className="flex-1 min-w-0">
                               <p className="text-sm font-semibold text-black dark:text-white truncate">
-                                {user.nickname || user.username || user.email?.split('@')[0]}
+                                {user.nickname || user.username || user.email?.split('@')[0] || user.phone}
                               </p>
                               {user.email && (
                                 <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
@@ -255,7 +255,7 @@ export default function Header() {
                     <UserAvatar size="sm" />
                     <div>
                       <div className="text-sm font-semibold text-black dark:text-white">
-                        {user.nickname || user.username || user.email?.split('@')[0]}
+                        {user.nickname || user.username || user.email?.split('@')[0] || user.phone}
                       </div>
                       {user.email && (
                         <div className="text-xs text-slate-500 dark:text-slate-400">

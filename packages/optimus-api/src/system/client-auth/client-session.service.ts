@@ -1,3 +1,5 @@
+import { projectClientProfile } from "../../business/client-user/client-user-profile";
+import { AuthExternalIdentityEntity } from "./entities/auth-external-identity.entity";
 import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
 import { ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -69,11 +71,13 @@ export class ClientSessionService {
         return this.issueFor(user, realm, binding.connectionId, authMethod);
     }
 
-    /**
-     * Native username/password is a provider choice, not the Realm's implicit
-     * default. This guarantees it can be disabled without routing password
-     * sessions through an unrelated external Connection.
-     */
+    /** Same safe display projection as /client-user/me; snapshots are not identity proofs. */
+    async publicProfile(user: ClientUserEntity) {
+        const identity = await this.sessions.manager.getRepository(AuthExternalIdentityEntity).findOne({ where: { userId: user.userId }, order: { lastAuthenticatedAt: "DESC" } });
+        return projectClientProfile(user, identity?.profileSnapshot || {});
+    }
+
+    /** Native password sessions use their explicitly selected Connection. */
     async issueForConnectionKey(user: ClientUserEntity, authMethod: string, realmKey: string, connectionKey: string): Promise<ClientSessionTokens> {
         const { realm, connection } = await this.requireEnabledConnection(realmKey, connectionKey);
         return this.issueFor(user, realm, connection.connectionId, authMethod);

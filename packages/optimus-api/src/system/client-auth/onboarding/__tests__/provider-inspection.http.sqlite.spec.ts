@@ -117,6 +117,22 @@ describe("Provider inspection HTTP with encrypted SQLite", () => {
         expect(connection.publicConfig).toMatchObject({ provider: 'azure' });
         expect((await managed.methodDirectory(key)).methods).toEqual(expect.arrayContaining([expect.objectContaining({ methodKey: 'azure', supported: true, connectionKey: imported.connectionKey })]));
     });
+    it('imports and publishes phone as an action form using only the existing public key', async () => {
+        global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ external: { phone: true }, disable_signup: false }) } as any));
+        await managed.inspection(key, true);
+        const imported = await managed.importMethod(key, 'phone', {});
+        const connection = await db.getRepository(AuthConnectionEntity).findOneOrFail({ where: { connectionKey: imported.connectionKey } });
+        expect(connection).toMatchObject({ driverKey: 'supabase-phone-otp', methodKind: 'phone' });
+        expect(await sources.describePublicMethod(connection, await sources.resolve(connection))).toMatchObject({ slug: 'phone', mode: 'form', form: { operations: ['signIn', 'signUp'], actions: [{ key: 'send' }] } });
+        const domain = await control.createIdentityDomain({ domainKey: 'phone', name: 'Phone' });
+        await control.createRealm({ realmKey: 'phone', name: 'Phone', identityDomainId: String(domain.identityDomainId) });
+        await control.bindConnection('phone', { connectionId: String(connection.connectionId), enabled: true });
+        const directory = await managed.methodDirectory(key);
+        expect(directory.methods).toEqual(expect.arrayContaining([expect.objectContaining({ methodKey: 'phone', supported: true, connectionKey: imported.connectionKey })]));
+        expect(await db.getRepository(AuthRealmConnectionEntity).count({ where: { connectionId: connection.connectionId, enabled: true } })).toBe(1);
+        expect(await db.getRepository(AuthExternalIdentityEntity).count()).toBe(0);
+        expect(JSON.stringify([directory, logs.createLog.mock.calls])).not.toContain('sb_publishable_fixture');
+    });
     it('retains prior facts on unknown and stops new login on confirmed disabled evidence', async () => {
         const imported = await managed.importMethod(key, 'google', {});
         const repo = db.getRepository(AuthConnectionEntity);

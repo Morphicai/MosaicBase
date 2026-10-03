@@ -1,3 +1,4 @@
+import { supabasePhoneForm } from "../providers/supabase-phone-otp.provider";
 import { OnboardingAdapter, ProviderInspection, ProviderInspectionContext, ProviderInspectedMethod, ProviderMethodDescriptor, ProviderRuntimeCheck, toNativeCredentialRequestDescriptor } from '@optimus/auth-provider-contract';
 import { oidcPublicConfig } from '../providers/generic-oidc.provider';
 import { assertGoogleMethodConfig } from '../providers/google-preset';
@@ -102,7 +103,8 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
     const describeMethod = (_context: ProviderInspectionContext, key: string): ProviderMethodDescriptor | null => {
         if (key === 'google') return { driverKey: 'supabase-google', methodKind: 'google', mode: 'redirect', publicConfig: {} };
         if (key === 'email') return { driverKey: 'supabase-password', methodKind: 'password', mode: 'form', publicConfig: { credentialKind: 'email' } };
-        if (['phone', 'anonymous_users'].includes(key)) return null;
+        if (key === 'phone') return { driverKey: 'supabase-phone-otp', methodKind: 'phone', mode: 'form', publicConfig: {} };
+        if (key === 'anonymous_users') return null;
         try { providerValue(key); } catch { return null; }
         return { driverKey: 'supabase-social', methodKind: key === 'azure' ? 'microsoft' : key, mode: 'redirect', publicConfig: { provider: key } };
     };
@@ -110,6 +112,7 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
         const runtime = info.methodKey ? describeMethod(connection.publicConfig as any, info.methodKey) : null;
         if (!runtime || runtime.driverKey !== connection.driverKey || checkRuntime(connection).configuration !== 'passed') return null;
         const kind = info.kind || runtime.methodKind; const name = info.displayName || '供应商登录';
+        if (runtime.driverKey === 'supabase-phone-otp') return { kind, ...identity('phone', '手机号验证码'), mode: 'form', form: supabasePhoneForm(info.capabilities?.signUp === true) };
         if (runtime.driverKey === 'supabase-password') {
             const form = supabasePasswordForm(info.capabilities?.signUp === true ? ['signIn', 'signUp'] : ['signIn']);
             assertAuthFormSchema(form);
@@ -136,7 +139,7 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
                 // reported separately by describeMethod()/methodDirectory().
                 listed: value === true,
                 mode: ['anonymous_users', 'email', 'phone'].includes(key) ? 'form' : 'redirect',
-                capabilities: { signIn: true, signUp: ['google', 'email'].includes(key) && body.disable_signup === false, recovery: false },
+                capabilities: { signIn: true, signUp: ['google', 'email', 'phone'].includes(key) && body.disable_signup === false, recovery: false },
             }));
             result.issues.push({ code: 'supabase_capabilities_observed', message: '已读取 Supabase 公开能力开关；第三方应用配置继续由 Supabase 后台维护。' });
         } catch (error) {

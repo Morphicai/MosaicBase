@@ -37,7 +37,7 @@ export default function AdvancedSettings({ summary, archived, tests, readiness, 
   };
   const savePolicy = async () => {
     const values = await policyForm.validateFields();
-    await perform(() => authConsoleApi.updateIdentityDomainLinkPolicy(domain.domainKey, { version: 1, ...values, trustedPhoneSources: domain.linkPolicy?.trustedPhoneSources || [] }));
+    await perform(() => authConsoleApi.updateIdentityDomainLinkPolicy(domain.domainKey, { version: 1, ...values, trustedPhoneSources: values.trustedPhoneSources || [] }));
   };
   return <Space direction="vertical" size={24} style={{ width: '100%' }}>
     <Alert type="info" showIcon message="账号归属与来源配置独立" description="用户目录决定账号和已验证标识的唯一范围。来源和登录方式决定如何认证；项目决定展示哪些入口。" />
@@ -49,6 +49,8 @@ export default function AdvancedSettings({ summary, archived, tests, readiness, 
           <Select mode="tags" options={['google-id-token', 'auth0-google-social', 'supabase-google-social'].map(value => ({ value, label: value }))} /></Form.Item>
         <Form.Item name="autoLinkEmailSources" label="允许自动关联的邮箱来源" extra="只可选择可信来源；留空时要求旧账号补证或主动绑定。">
           <Select mode="multiple" options={trusted.map(value => ({ value, label: value }))} /></Form.Item>
+        <Form.Item name="trustedPhoneSources" label="可信手机号证明来源" extra="仅当前短信验证证明可以占用手机号标识；冲突仍要求旧账号补证，不静默合并。">
+          <Select mode="tags" options={['supabase-phone-otp'].map(value => ({ value, label: value }))} /></Form.Item>
         <Form.Item name="unverifiedEmailAction" label="缺少邮箱验证证明时" rules={[{ required: true }]}><Select options={[
           { value: 'pending', label: '要求补充验证' }, { value: 'independent', label: '允许独立账号，不占用邮箱标识' },
         ]} /></Form.Item>

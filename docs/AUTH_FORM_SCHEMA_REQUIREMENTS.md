@@ -173,7 +173,7 @@ const unsubscribe = await auth.subscribeChallenge(transactionId, listener, {
 | --- | --- |
 | Supabase 邮箱表单 | 真实 dev Portal 切换、首屏字段、清空输入、无重复按钮已通过浏览器验收 |
 | Supabase 密码 Runtime | HTTP supplier fixture → 真实 Nest API／SQLite 目录／平台 Cookie Session，覆盖登录、注册待确认／立即登录、刷新、退出、重放与错误脱敏 |
-| 通用 OTP | Contract、SDK、HTTP API 和默认 UI 已用测试适配器完成字段输入／消费／Session；未接真实短信供应商 |
+| 通用 OTP | Contract、SDK、HTTP API 和默认 UI 支持字段输入／动作／票据／Session；Supabase SMS OTP Driver 已实现 `/otp` 和 `/verify`，短信厂商由供应商配置，真实投递待手工验收 |
 | 通用二维码／设备确认 | Driver 可报告进度；默认 UI 本地生成 QR 并订阅；confirmed 后 complete 独立核验。二维码 fixture 已完成浏览器和 HTTP Session 验收 |
 | Captcha／自定义字段 | 默认无 renderer 时明确不可用并禁止提交；本地注册 renderer 已通过 SSR 验证。没有内置验证码服务 |
 | UI 定制／多平台 | fieldRenderers、renderField、slots、style、SSR schema 渲染已实现；SDK 不依赖 React/DOM。React Native 尚无平台封装 |
@@ -201,4 +201,6 @@ mx-env run --no-global -f .env.auth-e2e.local -- node scripts/auth-form-schema-e
 
 ## 11. 默认表单动作
 
-FormSchema.actions 可声明 `{ key, label, fieldIds? }`。默认 UI 根据动作提交相应 values，通过 SDK.invoke 得到下一份表单／挑战或完成票据。服务端验证当前动作与字段，不把发送动作当作认证完成。SDK 不识别供应商步骤，custom-ui 可以完全自行管理步骤。
+FormSchema.actions 可声明 `{ key, label, fieldIds?, availableAt? }`，schema 可声明 `notice: { kind: 'info' | 'error', message }`。默认 UI 根据动作提交相应 values，显示安全提示和冷却倒计时，通过 SDK.invoke 得到下一份表单／挑战或完成票据。服务端验证当前动作、字段与冷却，不把发送动作当作认证完成。SDK 不识别供应商步骤，custom-ui 可以完全自行管理步骤。
+
+Supabase SMS OTP 的发送／重发／错误重试、真实平台 Cookie 会话、CLI 持久化与手机号归属冲突验收见 [手机号技术文档](AUTH_SUPABASE_PHONE_OTP.md)。检查来源只读取公开 settings，不发送短信；真实短信接收无需 Admin Secret Key。

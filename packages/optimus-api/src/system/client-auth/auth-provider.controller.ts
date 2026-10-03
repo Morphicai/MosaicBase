@@ -61,7 +61,7 @@ export class AuthProviderController {
         try {
             const session = await this.sessions.verifyAccessToken(accessToken);
             return ResultData.ok(session
-                ? { authenticated: true, user: safeUser(session.user), realmKey: session.realm }
+                ? { authenticated: true, user: await this.sessions.publicProfile(session.user), realmKey: session.realm }
                 : { authenticated: false, user: null, realmKey: null });
         } catch {
             throw new ServiceUnavailableException("Auth session temporarily unavailable");
@@ -105,7 +105,7 @@ export class AuthProviderController {
             if (result.verificationRequired) return ResultData.ok({ verificationRequired: true, message: "请完成供应商要求的邮箱或手机号验证" }, "需要完成验证");
             this.writeSessionCookies(response, result.tokens);
             // Platform and external tokens stay in httpOnly cookies / server memory, not JSON.
-            return ResultData.ok({ user: safeUser(result.user) }, "登录成功");
+            return ResultData.ok({ user: await this.sessions.publicProfile(result.user) }, "登录成功");
         } catch (error) {
             const linkId = pendingLinkId(error);
             if (linkId) this.writePendingLinkCookie(response, linkId);
@@ -203,7 +203,7 @@ export class AuthProviderController {
     ): Promise<ResultData> {
         const result = await this.enrollment.enroll(realmKey, connectionKey, dto);
         this.writeSessionCookies(response, result.tokens);
-        return ResultData.ok({ user: safeUser(result.user) }, "注册成功");
+        return ResultData.ok({ user: await this.sessions.publicProfile(result.user) }, "注册成功");
     }
 
     @Post("session/refresh")
@@ -252,12 +252,4 @@ function appendQuery(uri: string, key: string, value: string): string {
 function noStore(response: Response): void {
     response.setHeader("Cache-Control", "private, no-store, max-age=0");
     response.setHeader("Pragma", "no-cache");
-}
-
-function safeUser(value: unknown): Record<string, unknown> {
-    if (!value || typeof value !== "object") return {};
-    const user = value as Record<string, unknown>;
-    return Object.fromEntries(["userId", "username", "nickname", "avatar", "email", "status", "createdAt"]
-        .filter((key) => user[key] !== undefined)
-        .map((key) => [key, user[key]]));
 }

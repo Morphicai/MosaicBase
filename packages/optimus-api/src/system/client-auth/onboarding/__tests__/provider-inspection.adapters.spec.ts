@@ -10,12 +10,13 @@ describe('Provider plugin inspection without management authorization', () => {
     const response = (body: any) => ({ ok: true, status: 200, json: async () => body });
     afterEach(() => { global.fetch = original; });
     it('reads all public flags, retains unknown provider kinds and never presents them as executable', async () => {
-        global.fetch = jest.fn(async () => response({ external: { google: true, azure: true, email: true, github: false, future_provider: true, anonymous_users: true }, disable_signup: false, smtp_pass: 'private' })) as any;
+        global.fetch = jest.fn(async () => response({ external: { google: true, azure: true, email: true, phone: true, github: false, future_provider: true, anonymous_users: true }, disable_signup: false, smtp_pass: 'private' })) as any;
         const plugin = registry.get('supabase');
         const result = await plugin.inspect(context); assertProviderInspection(result);
         expect(result).toMatchObject({ connectionStatus: 'ready', coverage: { complete: true } });
         expect(result.methods).toEqual(expect.arrayContaining([expect.objectContaining({ methodKey: 'azure', kind: 'microsoft' }), expect.objectContaining({ methodKey: 'future_provider', upstreamState: 'enabled' })]));
         expect(plugin.describeMethod(context, 'azure')).toMatchObject({ driverKey: 'supabase-social', methodKind: 'microsoft', mode: 'redirect' });
+        expect(plugin.describeMethod(context, 'phone')).toMatchObject({ driverKey: 'supabase-phone-otp', methodKind: 'phone', mode: 'form' });
         expect(plugin.describeMethod(context, 'email')).toMatchObject({ driverKey: 'supabase-password', methodKind: 'password', mode: 'form' });
         expect((plugin.describePublicMethod as any)({ ...context, driverKey: 'supabase-password' }, { methodKey: 'email', kind: 'password', displayName: '邮箱密码' })).toMatchObject({ slug: 'email', name: '邮箱和密码', icon: 'email', mode: 'form', form: expect.objectContaining({ fields: expect.any(Array) }) });
         expect((plugin.describePublicMethod as any)({ ...context, driverKey: 'supabase-social' }, { methodKey: 'azure', kind: 'microsoft', displayName: 'Microsoft' })).toMatchObject({ kind: 'microsoft', slug: 'microsoft', name: 'Microsoft', icon: 'microsoft', mode: 'redirect' });

@@ -127,6 +127,7 @@ export const supabaseOnboardingAdapter: OnboardingAdapter = {
             twitter: { driverKey: "supabase-social", methodKind: "twitter", mode: "redirect" }, workos: { driverKey: "supabase-social", methodKind: "workos", mode: "redirect" }, zoom: { driverKey: "supabase-social", methodKind: "zoom", mode: "redirect" },
             federated: { driverKey: "supabase-jwks", methodKind: "federated", mode: "form" },
             email: { driverKey: "supabase-password", methodKind: "password", mode: "form" },
+            phone: { driverKey: "supabase-phone-otp", methodKind: "phone", mode: "form" },
         },
         driverKey: "supabase-jwks",
         contractVersion: "1.0.0",

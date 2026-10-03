@@ -38,7 +38,7 @@ Provider 身份 → External Identity → ClientUser → Platform Session → Co
 - **已完成**：Auth API、Auth Console、每个 Realm 的 `public-config`、Google 后台流程、可选内置密码、独立 `@optimus/auth-sdk` 与 `@optimus/auth-ui`、Portal 登录和 Profile SSR；实例共享配置与项目发布已接通，实际来源验收见本文后续记录。
 - **已完成**：客户端用户主键及 Auth 引用统一为 UUID v4，历史客户端测试账号已显式清理重建；不提供旧数字 ID 映射。停用、归档、恢复和 session 撤销均已验证。账号标识由 Auth 按 Domain 唯一归属。
 - **已完成的归属链路**：Domain 级当前别名唯一约束、经审核来源的邮箱／手机号候选判定、五分钟 `link_required` 旧账号重认证事务、绑定／解绑／换绑／争议审计及 Realm/Domain 资源策略。默认 Domain 仅信任直连 Google 的合格邮箱证明，不默认开放跨 Provider 同邮箱自动关联；未验证邮箱的新身份默认待补验证。
-- **投递就绪**：邮件可通过显式 SMTP 配置发送验证码与变更通知；未配置时 fail-closed。短信 Sender 尚未安装，手机登录和手机联系方式变更保持未就绪。当前所有实际登录会话均为单因素；敏感资源可要求强度 2 并拒绝访问。
+- **投递就绪**：邮件可通过显式 SMTP 配置发送验证码与变更通知；未配置时 fail-closed。原生短信 Sender 尚未安装，原生手机联系方式变更保持未就绪；Supabase 手机号登录已通过供应商 `/otp`、`/verify` 接通，由供应商配置短信投递。当前登录会话仍按单因素处理；敏感资源可要求强度 2 并拒绝访问。
 - **登录方式范围**：当前内置密码的公开 Policy 只发布用户名，邮箱与手机号会被运行时就绪检查过滤；已实现的邮箱／手机号标识绑定不等于邮箱／手机号登录已开放。微信 Web／小程序和 Remote Provider 已注册服务端 Driver，当前验证为本地 HTTP fixture，尚无真实外部服务联调结论。
 - **自建拓扑**：管理员可通过控制面创建 Identity Domain 和任意命名的 Realm，选择共享或独立账号目录；配置示例见[自建 Realm 与 Domain](AUTH_REALM_DOMAIN_EXAMPLES.md)。
 - **已移除**：旧 client-user 登录、注册、刷新、退出端点及 Portal 旧消费；平台刷新和退出统一使用 `/auth/session/refresh|logout`。
@@ -69,7 +69,7 @@ Provider 身份 → External Identity → ClientUser → Platform Session → Co
 平台 Cookie；登录通过 begin → credential transaction → complete；响应不含密码、哈希或平台 token。
 
 已登录用户可用 `POST /auth/identifiers/claims` 与 `POST /auth/identifiers/claims/:claimId/confirm`
-申请并确认邮箱／手机号绑定。验证码和待验证摘要保留五分钟且只能消费一次；正式唯一键仅在证明成功后写入，展示值使用 AES-GCM 加密。`GET /auth/identifiers` 返回当前用户的脱敏别名；解绑／换绑要求新近账号认证与旧联系方式通知，归属争议由超管审查但不会自动转移。SMTP 未配置或 SMS Sender 未安装时对应入口拒绝执行；`public-config` 不发布未就绪的邮箱／手机登录。
+申请并确认邮箱／手机号绑定。验证码和待验证摘要保留五分钟且只能消费一次；正式唯一键仅在证明成功后写入，展示值使用 AES-GCM 加密。`GET /auth/identifiers` 返回当前用户的脱敏别名；解绑／换绑要求新近账号认证与旧联系方式通知，归属争议由超管审查但不会自动转移。SMTP 未配置或原生 SMS Sender 未安装时对应平台联系方式操作拒绝执行。Supabase 手机号登录由供应商发送短信，通过配置检查和项目发布后可独立开放。
 
 ## 独立 SDK、UI 与 SSR
 
@@ -137,7 +137,7 @@ Auth Console 的 Google 状态标为“本地配置就绪，待真实试登录�
 
 Provider 展示资料会标准化并写入外部身份快照。首次外部登录只会补空 ClientUser.nickname 和 avatar；
 后续登录刷新快照但不会覆盖用户手工资料。统一 Profile View 优先使用 ClientUser 展示资料，必要时
-回退外部快照。外部 email 在接口中携带来源与验证状态，不会成为平台 username、email、phone，
+回退外部快照。外部 email/phone 在 Session 与 Profile 接口中携带来源与验证状态，不会写入 ClientUser 的 username、email、phone 列，
 也不会触发自动账号合并。
 
 资料页展示 `nickname` 并标为“昵称”；Google 等来源的显示名称不会自动成为平台 `username`。
@@ -247,14 +247,14 @@ Auth0 托管数据库、Supabase JWT 身份交换与 Auth0 Google 实际授权�
 
 供应商适配器负责返回方法目录、`name/icon/slug`、公开描述和认证执行；`slug` 是跨供应商统一身份，`connectionKey` 是某个供应商实例路径的唯一 ID。平台不按 Google 等名称构造 C 端清单。平台生成稳定唯一 `connectionKey`，维护配置/凭据范围、启停和 Realm Binding。公开 API 与 SDK 只消费对应 Realm 已暴露且通过配置准入的描述；目标 SDK 通过 `begin({ connectionKey })` 精确选择，不转移到其它同名供应商。身份声明准入仍执行原安全规则，slug 和图标不授予额外邮箱或规范身份信任。
 
-来源目录仅消费适配器的 `listed`：Supabase 默认显示上游已配置开启方式，托管 OIDC 由对应适配器声明入口；未配置项通过适配器官方链接引导。上游开启与适配器执行支持不同：Apple/Microsoft 等跳转方式已接入通用 redirect Runtime，可以检查后发布；邮箱/手机号/匿名尚无对应 Runtime，不能接入、验证或发布。
+来源目录仅消费适配器的 `listed`：Supabase 默认显示上游已配置开启方式，托管 OIDC 由对应适配器声明入口；未配置项通过适配器官方链接引导。Apple/Microsoft 等跳转方式、邮箱密码和手机号短信 OTP 均有执行 Driver，可以检查后导入、发布；匿名用户方式尚无对应 Runtime。
 
 
 ## 认证方式的最终抽象（2026-10-02 review）
 
-供应商适配器返回的是供应商能力目录，平台不把供应商 Driver 名称暴露给 SDK/UI。每个方式声明一个通用交互：`redirect`（跳转）、`credential-request`（输入）或 `challenge`（OTP/验证码/设备挑战）。平台依据 `connectionKey` 选择方式，依据 `interaction` 驱动界面。
+供应商适配器返回的是供应商能力目录，平台不把供应商 Driver 名称暴露给 SDK/UI。每个方式声明 `mode: form | redirect | custom-ui`；`form`/`challenge` 是可选描述工具，原生密码保留自己的 `credentialRequest` 策略。平台依据 `connectionKey` 选择方式，依据 `mode` 驱动界面。
 
-管理后台展示适配器返回的 Google、Apple、Microsoft、GitHub、邮箱、手机号等方式，并直接消费适配器提供的 name/icon/slug。只有执行描述、配置检查和 Realm 发布通过的方式进入 C 端 API/SDK；管理员不需要试登录。当前 Google 已完成真实闭环；其他跳转型第三方已接入通用 OAuth Runtime，配置检查通过即可发布；输入型方式另行实现。
+管理后台展示适配器返回的 Google、Apple、Microsoft、GitHub、邮箱、手机号等方式，并直接消费适配器提供的 name/icon/slug。只有执行描述、配置检查和 Realm 发布通过的方式进入 C 端 API/SDK；管理员不需要试登录。当前 Google 和 Supabase 邮箱密码有真实登录证据；其他跳转型方式和 Supabase 手机号 OTP 已接通 Runtime，真实短信投递仍由开发者手工确认。
 
 平台不应维护“Google 逻辑”“Supabase 逻辑”这类公开分支。供应商差异封装在适配器内部，平台只负责交互调度、事务安全、身份目录和业务会话。
 
@@ -295,7 +295,7 @@ sequenceDiagram
 
 公开方法包含适配器声明的 form、name/icon/slug 和精确 connectionKey。静态 form 用于首屏／SSR；事务 form 是本次提交的依据。平台校验安全结构、固定事务与重放，Driver 判断供应商规则，RCAM 决定平台账号；邮箱显示属性仍不能代替经过审查的 verifiedEmail 归属证明。
 
-已实现 Supabase 密码 Driver，并用 HTTP fixture 验证平台完整会话；真实密码验收仍受当前外部测试凭据阻塞。OTP、QR、设备确认已提供通用协议和 UI 扩展点，OTP/QR 测试适配器已验收，但当前没有真实 phone/SMS/扫码 Driver。证据与命令见 [FormSchema 需求及验收](AUTH_FORM_SCHEMA_REQUIREMENTS.md)。
+Supabase 密码 Driver 已完成 HTTP fixture 与用户已有账号手工登录。Supabase 手机号 OTP 使用 action form 实现发送／重发／验证，供应商 token 与手机号证明保留在服务端，统一经完成票据进入 RCAM 与平台 Session；同一供应商 subject 跨方式复用 userId。二维码与设备确认保留扩展点，未实现真实扫码供应商。证据与命令见 [FormSchema 需求及验收](AUTH_FORM_SCHEMA_REQUIREMENTS.md) 和 [手机号 OTP 设计与验收](AUTH_SUPABASE_PHONE_OTP.md)。
 
 
 ## 三种登录方式与可信交接（2026-10-03）

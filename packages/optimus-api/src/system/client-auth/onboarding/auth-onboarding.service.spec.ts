@@ -41,16 +41,16 @@ describe("AuthOnboardingService", () => {
         expect(control.createConnection).not.toHaveBeenCalled();
     });
 
-    it("plans Google with a redacted preview and applies it using only a Credential Store reference", async () => {
-        const input = { clientId: "web.apps.googleusercontent.com", redirectUri: "https://api.example.com/api/auth/callback", clientSecret: "private-google-secret" };
-        const planned = await service.createManualPlan({ providerKind: "google", connectionKey: "google-main", values: input });
+    it("plans Auth0 with a redacted preview and applies it using only a Credential Store reference", async () => {
+        const input = { issuer: "https://tenant.auth0.com/", clientId: "fixture-application", redirectUri: "https://api.example.com/api/auth/callback", clientSecret: "private-auth0-secret" };
+        const planned = await service.createManualPlan({ providerKind: "auth0", connectionKey: "auth0-main", values: input });
         expect(JSON.stringify(planned)).not.toContain(input.clientSecret);
         const originalFetch = global.fetch;
-        global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ issuer: "https://accounts.google.com" }) })) as any;
+        global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ issuer: input.issuer }) })) as any;
         try {
-            await service.applyManual({ runId: planned.runId, planVersion: planned.plan.version, providerKind: "google", connectionKey: "google-main", values: input });
+            await service.applyManual({ runId: planned.runId, planVersion: planned.plan.version, providerKind: "auth0", connectionKey: "auth0-main", values: input });
             expect(credentials.create).toHaveBeenCalledWith({ clientSecret: input.clientSecret }, undefined);
-            expect(control.createConnection).toHaveBeenCalledWith(expect.objectContaining({ methodKind: "google", driverKey: "generic-oidc", credentialRef: "authcred_runtime" }), undefined);
+            expect(control.createConnection).toHaveBeenCalledWith(expect.objectContaining({ driverKey: "generic-oidc", credentialRef: "authcred_runtime" }), undefined);
             expect(JSON.stringify(control.createConnection.mock.calls[0][0])).not.toContain(input.clientSecret);
         } finally { global.fetch = originalFetch; }
     });

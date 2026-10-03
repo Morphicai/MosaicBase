@@ -21,6 +21,9 @@ export interface AuthUser {
   email?: string | null;
   emailSource?: "platform" | "provider" | null;
   emailVerified?: boolean | null;
+  phone?: string | null;
+  phoneSource?: "platform" | "provider" | null;
+  phoneVerified?: boolean | null;
   status?: string;
   createdAt?: string;
 }
@@ -50,7 +53,7 @@ export interface PasswordPolicy {
 
 export type AuthFormFieldType = "text" | "password" | "number" | "select" | "checkbox" | "otp" | "captcha" | "qrcode" | "device-approval" | "custom";
 export interface AuthFormField { id: string; type: AuthFormFieldType; label: string; required?: boolean; secret?: boolean; inputMode?: string; semantic?: string; placeholder?: string; help?: string; options?: Array<{ value: string; label: string }>; validation?: Record<string, unknown>; renderer?: string; readOnly?: boolean }
-export interface AuthFormSchema { version: 1; fields: AuthFormField[]; operations?: Array<"signIn" | "signUp" | "resetPassword">; submitLabel?: string; actions?: Array<{ key: string; label: string; fieldIds?: string[] }> }
+export interface AuthFormSchema { version: 1; fields: AuthFormField[]; operations?: Array<"signIn" | "signUp" | "resetPassword">; submitLabel?: string; actions?: Array<{ key: string; label: string; fieldIds?: string[]; availableAt?: string }>; notice?: { kind: "info" | "error"; message: string } }
 export interface AuthChallengeSchema { kind: string; challengeId: string; status: "pending" | "scanned" | "confirming" | "confirmed" | "expired" | "rejected"; expiresAt: string; form?: AuthFormSchema; payload?: string; polling?: { intervalMs: number; timeoutMs: number } }
 
 export interface AuthMethod {

@@ -1,3 +1,4 @@
+import { SupabasePhoneOtpProvider } from "./providers/supabase-phone-otp.provider";
 import { SupabaseGoogleProvider } from "./providers/supabase-google.provider";
 import { SupabaseSocialProvider } from "./providers/supabase-social.provider";
 import { SupabasePasswordProvider } from "./providers/supabase-password.provider";
@@ -97,16 +98,17 @@ import { AuthProviderIntegrationService } from "./onboarding/auth-provider-integ
         SupabaseGoogleProvider,
         SupabaseSocialProvider,
         SupabasePasswordProvider,
+        SupabasePhoneOtpProvider,
         WeChatWebProvider,
         WeChatMiniProvider,
         RemoteProviderDriver,
         { provide: SMS_SENDER, useClass: UnconfiguredSmsSender },
         {
             provide: AuthProviderRegistry,
-            inject: [GenericOidcProvider, LocalPasswordDriver, SupabaseJwksProvider, WeChatWebProvider, WeChatMiniProvider, RemoteProviderDriver, SupabaseGoogleProvider, SupabaseSocialProvider, SupabasePasswordProvider],
-            useFactory: (oidc: GenericOidcProvider, localPassword: LocalPasswordDriver, supabase: SupabaseJwksProvider, wechatWeb: WeChatWebProvider, wechatMini: WeChatMiniProvider, remote: RemoteProviderDriver, supabaseGoogle: SupabaseGoogleProvider, supabaseSocial: SupabaseSocialProvider, supabasePassword: SupabasePasswordProvider) => {
+            inject: [GenericOidcProvider, LocalPasswordDriver, SupabaseJwksProvider, WeChatWebProvider, WeChatMiniProvider, RemoteProviderDriver, SupabaseGoogleProvider, SupabaseSocialProvider, SupabasePasswordProvider, SupabasePhoneOtpProvider],
+            useFactory: (oidc: GenericOidcProvider, localPassword: LocalPasswordDriver, supabase: SupabaseJwksProvider, wechatWeb: WeChatWebProvider, wechatMini: WeChatMiniProvider, remote: RemoteProviderDriver, supabaseGoogle: SupabaseGoogleProvider, supabaseSocial: SupabaseSocialProvider, supabasePassword: SupabasePasswordProvider, supabasePhone: SupabasePhoneOtpProvider) => {
                 const registry = new AuthProviderRegistry();
-                registry.initialize([oidc, localPassword, supabase, wechatWeb, wechatMini, remote, supabaseGoogle, supabaseSocial, supabasePassword]);
+                registry.initialize([oidc, localPassword, supabase, wechatWeb, wechatMini, remote, supabaseGoogle, supabaseSocial, supabasePassword, supabasePhone]);
                 return registry;
             },
         },

@@ -51,6 +51,7 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
   const [formChallenge, setFormChallenge] = useState<AuthChallengeSchema | null>(null);
   const [formTransactionId, setFormTransactionId] = useState<string | null>(null);
   const [formValues, setFormValues] = useState<Record<string, unknown>>({});
+  const [clock, setClock] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const selectionRevision = useRef(0);
 
@@ -74,6 +75,13 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
   const activeSchema = formSchema || formChallenge?.form || passwordMethod?.form || null;
   const registrationEnabled = activeSchema ? activeSchema.operations?.includes("signUp") === true : policy?.registrationEnabled === true;
   const effectiveMode = mode === "register" && registrationEnabled ? "register" : "login";
+  useEffect(() => {
+    const next = activeSchema?.actions?.map(action => Date.parse(action.availableAt || "")).filter(Number.isFinite) || [];
+    if (!next.some(value => value > Date.now())) return;
+    setClock(Date.now());
+    const timer = setInterval(() => { const now = Date.now(); setClock(now); if (!next.some(value => value > now)) clearInterval(timer); }, 500);
+    return () => clearInterval(timer);
+  }, [activeSchema]);
   const resetSelection = (connectionKey: string) => {
     selectionRevision.current += 1;
     if (client && formTransactionId) void client.cancel(formTransactionId);
@@ -139,7 +147,12 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
         if (result.data.completionTicket) {
           const finished = await client.finish({ transactionId, completionTicket: result.data.completionTicket });
           setFormTransactionId(null);
-          if (finished.error) { setError(finished.error.message); return; }
+          setFormSchema(null); setFormChallenge(null);
+          if (finished.error) {
+            if (finished.error.code === "link_required") setPendingLink(true);
+            setError(finished.error.code === "link_required" ? "Sign in to your existing account again to link this method." : finished.error.message);
+            return;
+          }
           setFormValues({}); onSuccess?.(finished.data.user); return;
         }
         if (result.data.form) { setFormSchema(result.data.form); setFormValues({}); }
@@ -220,7 +233,7 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
     if (field.renderer || ["custom", "captcha"].includes(field.type)) return <p role="alert">No local renderer is registered for {field.label}.</p>;
     if (field.type === "select") return <select {...common as any} style={fieldStyle}><option value="">Choose an option</option>{(field.options || []).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>;
     if (field.type === "checkbox") return <input type="checkbox" checked={Boolean(value)} onChange={event => onChange(event.target.checked)} />;
-    return <input {...common as any} style={fieldStyle} readOnly={field.readOnly} type={field.type === "password" ? "password" : field.type === "number" ? "number" : field.validation?.format === "email" ? "email" : "text"} inputMode={field.inputMode as any}
+    return <input {...common as any} style={fieldStyle} readOnly={field.readOnly} type={field.type === "password" ? "password" : field.type === "number" ? "number" : field.validation?.format === "email" ? "email" : field.validation?.format === "phone" ? "tel" : "text"} inputMode={field.inputMode as any}
       autoComplete={field.type === "password" ? effectiveMode === "register" ? "new-password" : "current-password" : field.type === "otp" ? "one-time-code" : undefined}
       minLength={field.validation?.length ?? field.validation?.minLength}
       min={field.validation?.min} max={field.validation?.max}
@@ -247,6 +260,11 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
     else if (result.data.user) onSuccess?.(result.data.user);
   };
 
+  const restartForm = async () => {
+    if (client && formTransactionId) await client.cancel(formTransactionId);
+    setFormTransactionId(null); setFormSchema(null); setFormChallenge(null); setFormValues({}); setError(null); setNotice(null);
+  };
+
   const completeLink = async () => {
     if (!client) return;
     setBusy(true); setError(null);
@@ -269,7 +287,7 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
     {notice && <p role="status" style={{ color: "#2155a5", fontSize: 14 }}>{notice}</p>}
 
     {state.status === "authenticated" && <div aria-live="polite">
-      <p>Signed in as {state.user?.nickname || state.user?.username || state.user?.email || "your account"}.</p>
+      <p>Signed in as {state.user?.nickname || state.user?.username || state.user?.email || state.user?.phone || "your account"}.</p>
       {pendingLink && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void completeLink(); }}>{busy ? "Please wait…" : "Complete account linking"}</button>}
       <button type="button" style={secondary} onClick={() => { void client?.signOut(); }}>Sign out</button>
     </div>}
@@ -300,9 +318,10 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
         </div>}
         {passwordMethod?.mode === "custom-ui" && <CustomLogin key={passwordMethod.connectionKey + ":" + passwordMethod.ui?.componentKey} client={client} method={passwordMethod} registry={loginUi} onSuccess={onSuccess} onBusy={setBusy} />}
         {passwordMethod?.mode === "form" && activeSchema && <form onSubmit={event => { void submitForm(event); }} aria-label={passwordMethod.name}>
+          {activeSchema.notice && <p role={activeSchema.notice.kind === "error" ? "alert" : "status"}>{activeSchema.notice.message}</p>}
           <fieldset disabled={busy || !client} style={{ border: 0, margin: 0, padding: 0 }}>
           {activeSchema.fields.map(field => <label key={field.id} style={{ ...label, marginTop: 12 }}>{field.label}{renderSchemaField(field)}</label>)}
-          {!formChallenge || activeSchema.fields.some(field => !field.readOnly && !["qrcode", "device-approval"].includes(field.type)) ? activeSchema.actions ? activeSchema.actions.map(action => <button key={action.key} type="submit" formNoValidate data-auth-action={action.key} style={primary} disabled={busy || activeSchema.fields.some(unsupportedField)}>{busy ? "Please wait…" : action.label}</button>) : <button type="submit" style={primary} disabled={busy || activeSchema.fields.some(unsupportedField)}>{busy ? "Please wait…" : effectiveMode === "register" ? "Create account" : activeSchema.submitLabel || "Continue"}</button> : null}
+          {activeSchema.fields.length === 0 && !activeSchema.actions ? <button type="button" style={primary} onClick={() => { void restartForm(); }}>重新开始</button> : !formChallenge || activeSchema.fields.some(field => !field.readOnly && !["qrcode", "device-approval"].includes(field.type)) ? activeSchema.actions ? activeSchema.actions.map(action => <button key={action.key} type="submit" formNoValidate data-auth-action={action.key} style={primary} disabled={busy || activeSchema.fields.some(unsupportedField) || !!action.availableAt && Date.parse(action.availableAt) > (clock || Date.now())}>{busy ? "Please wait…" : action.availableAt && Date.parse(action.availableAt) > (clock || Date.now()) ? action.label + " (" + Math.ceil((Date.parse(action.availableAt) - (clock || Date.now())) / 1000) + "s)" : action.label}</button>) : <button type="submit" style={primary} disabled={busy || activeSchema.fields.some(unsupportedField)}>{busy ? "Please wait…" : effectiveMode === "register" ? "Create account" : activeSchema.submitLabel || "Continue"}</button> : null}
           </fieldset>
 
         </form>}
@@ -319,7 +338,7 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
           <button type="submit" style={primary} disabled={busy || !client}>{busy ? "Please wait…" : effectiveMode === "register" ? "Create account" : "Sign in with password"}</button>
         </form>
         </>}
-        {registrationEnabled && <button type="button" disabled={busy} onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(null); setNotice(null); setFormTransactionId(null); setFormSchema(null); setFormValues({}); setPassword(""); }} style={{ border: 0, background: "transparent", color: "#2155a5", cursor: "pointer", marginTop: 16, padding: 0 }}>
+        {registrationEnabled && <button type="button" disabled={busy} onClick={() => { if (client && formTransactionId) void client.cancel(formTransactionId); setMode(mode === "login" ? "register" : "login"); setError(null); setNotice(null); setFormTransactionId(null); setFormSchema(null); setFormValues({}); setPassword(""); }} style={{ border: 0, background: "transparent", color: "#2155a5", cursor: "pointer", marginTop: 16, padding: 0 }}>
           {effectiveMode === "login" ? "Create an account" : "Already have an account? Sign in"}
         </button>}
       </>}

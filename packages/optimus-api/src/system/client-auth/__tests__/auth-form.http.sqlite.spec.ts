@@ -10,6 +10,9 @@ import { Test } from "@nestjs/testing";
 import { MemoryCacheService } from "@optimus/cache-contract";
 import { createDatabaseConfig } from "@optimus/database-config";
 import { createHmac } from "crypto";
+import { execFile } from "child_process";
+import { resolve } from "path";
+import { promisify } from "util";
 import { createServer, Server } from "http";
 import request from "supertest";
 import { Connection, createConnection } from "typeorm";
@@ -34,6 +37,7 @@ import { LocalPasswordEnrollmentService } from "../providers/local-password-enro
 import { AuthProviderRegistry } from "../providers/auth-provider-registry.service";
 import { AuthProviderRuntimeService } from "../providers/auth-provider-runtime.service";
 import { createExampleLoginDriver } from "../../../../../../examples/auth-provider-custom-ui/server";
+import { SupabasePhoneOtpProvider, supabasePhoneForm } from "../providers/supabase-phone-otp.provider";
 import { SupabasePasswordProvider, supabasePasswordForm } from "../providers/supabase-password.provider";
 
 
@@ -44,10 +48,11 @@ import { SupabasePasswordProvider, supabasePasswordForm } from "../providers/sup
 describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
     let database: Connection, app: INestApplication, upstream: Server, issuer: string;
     let signupConfirmed = false, providerCalls = 0, token: string;
+    let smsRequests = 0;
     const progress = new Map<string, string>();
-    let state: AuthStateStoreService;
+    let state: AuthStateStoreService, runtime: AuthProviderRuntimeService;
     let invocationStarted: (() => void) | undefined, releaseInvocation: (() => void) | undefined;
-    const user = { id: "fixture-supabase-user", email: "owner@example.com", email_confirmed_at: "2026-10-03T00:00:00Z" };
+    const user = { id: "fixture-supabase-user", email: "owner@example.com", email_confirmed_at: "2026-10-03T00:00:00Z", phone: "15555550100", phone_confirmed_at: "2026-10-03T00:00:00Z" };
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
     const originalAllowlist = process.env.AUTH_NPM_PROVIDER_ALLOWLIST;
     beforeAll(async () => {
@@ -56,10 +61,12 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
         upstream = createServer(async (req, res) => {
             res.setHeader("content-type", "application/json");
             if (req.url === "/auth/v1/user") { res.end(JSON.stringify(user)); return; }
-            if (["/auth/v1/signup", "/auth/v1/token?grant_type=password"].includes(req.url!)) {
+            if (["/auth/v1/signup", "/auth/v1/token?grant_type=password", "/auth/v1/otp", "/auth/v1/verify"].includes(req.url!)) {
                 providerCalls++;
                 const chunks: Buffer[] = []; for await (const chunk of req) chunks.push(Buffer.from(chunk));
                 const body = JSON.parse(Buffer.concat(chunks).toString());
+                if (req.url === "/auth/v1/otp") { smsRequests++; res.end("{}"); return; }
+                if (req.url === "/auth/v1/verify" && body.token !== "123456") { res.statusCode = 400; res.end(JSON.stringify({ error: "invalid_otp" })); return; }
                 if (body.password === "incorrect") { res.statusCode = 400; res.end(JSON.stringify({ error: "invalid_credentials" })); return; }
                 if (req.url === "/auth/v1/signup" && !signupConfirmed) { res.end(JSON.stringify(user)); return; }
                 const now = Math.floor(Date.now()/1000);
@@ -78,8 +85,8 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
         const integration = await database.getRepository(AuthProviderIntegrationEntity).save({ integrationKey: "fixture", providerKind: "supabase", displayName: "Fixture", enabled: true, configRevision: 1, sessionVersion: 1 });
         const domain = await domains.save(domains.create({ domainKey: "fixture-domain", name: "Fixture", enabled: true }));
         const realm = await realms.save(realms.create({ realmKey: "fixture", name: "Fixture", identityDomainId: String(domain.identityDomainId), enabled: true }));
-        for (const [index, key] of ["email", "email-no-signup", "fixture-otp", "fixture-qr", "fixture-custom", "fixture-actions"].entries()) {
-            const connection = await connections.save(connections.create({ connectionKey: key, integrationId: String(integration.integrationId), upstreamMethodKey: "email", driverKey: ["fixture-custom", "fixture-actions"].includes(key) ? "custom-login-example" : key.startsWith("fixture-") ? "fixture-challenge" : "supabase-password", methodKind: key.startsWith("fixture-") ? "custom" : "password", enabled: true,
+        for (const [index, key] of ["email", "email-no-signup", "fixture-otp", "fixture-qr", "fixture-custom", "fixture-actions", "phone"].entries()) {
+            const connection = await connections.save(connections.create({ connectionKey: key, integrationId: String(integration.integrationId), upstreamMethodKey: "email", driverKey: key === "phone" ? "supabase-phone-otp" : ["fixture-custom", "fixture-actions"].includes(key) ? "custom-login-example" : key.startsWith("fixture-") ? "fixture-challenge" : "supabase-password", methodKind: key === "phone" ? "phone" : key.startsWith("fixture-") ? "custom" : "password", enabled: true,
                 publicConfig: { issuer, redirectUri: "http://127.0.0.1:8084/api/auth/callback" } }));
             await bindings.save(bindings.create({ realmId: String(realm.realmId), connectionId: String(connection.connectionId), enabled: true, isDefault: index === 0, displayOrder: index }));
         }
@@ -94,7 +101,7 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
                 evidence: { protocol: "fixture-custom" }, profile: { displayName: "Component User" } };
         });
         const initialForm = { version: 1 as const, fields: [{ id: "account", type: "text" as const, label: "Account", required: true }], actions: [{ key: "collect", label: "Continue", fieldIds: ["account"] }] };
-        registry.initialize([provider, { ...example,
+        registry.initialize([provider, new SupabasePhoneOtpProvider(), { ...example,
             begin: async (connection, transaction) => connection.connectionKey === "fixture-actions" ? { mode: "form", form: initialForm } : example.begin(connection, transaction),
             invoke: async (connection, transaction, action, values) => {
                 if (connection.connectionKey !== "fixture-actions") return example.invoke!(connection, transaction, action, values);
@@ -116,9 +123,9 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
             },
         }]);
         const source = { resolve: async (row: any) => ({ ...row, connectionId: String(row.connectionId), configFingerprint: "fixture-fixed", secrets: { clientKey: "sb_publishable_fixture" } }),
-            describePublicMethod: async (row: any) => row.connectionKey === "fixture-actions" ? { kind: "custom-form", slug: "custom", name: "Action form", icon: "custom", mode: "form", form: initialForm } : row.driverKey === "custom-login-example" ? { kind: "custom-login", slug: "custom", name: "Custom component", icon: "custom", mode: "custom-ui", ui: { componentKey: "example-login" } } : row.driverKey === "fixture-challenge" ? { kind: "custom", slug: "custom", name: "Challenge", icon: "custom", mode: "form" } : ({ kind: "password", slug: "email", icon: "email", name: "邮箱和密码", mode: "form", form: supabasePasswordForm(row.connectionKey === "email" ? ["signIn", "signUp"] : ["signIn"]) }),
+            describePublicMethod: async (row: any) => row.connectionKey === "phone" ? { kind: "phone", slug: "phone", name: "手机号验证码", icon: "phone", mode: "form", form: supabasePhoneForm(true) } : row.connectionKey === "fixture-actions" ? { kind: "custom-form", slug: "custom", name: "Action form", icon: "custom", mode: "form", form: initialForm } : row.driverKey === "custom-login-example" ? { kind: "custom-login", slug: "custom", name: "Custom component", icon: "custom", mode: "custom-ui", ui: { componentKey: "example-login" } } : row.driverKey === "fixture-challenge" ? { kind: "custom", slug: "custom", name: "Challenge", icon: "custom", mode: "form" } : ({ kind: "password", slug: "email", icon: "email", name: "邮箱和密码", mode: "form", form: supabasePasswordForm(row.connectionKey === "email" ? ["signIn", "signUp"] : ["signIn"]) }),
             recordSuccessfulAuth: async () => undefined } as unknown as AuthProviderSourceService;
-        const runtime = new AuthProviderRuntimeService(connections, realms, bindings, database.getRepository(AuthTransactionEntity), registry, state, {} as any, directory, sessions, source);
+        runtime = new AuthProviderRuntimeService(connections, realms, bindings, database.getRepository(AuthTransactionEntity), registry, state, {} as any, directory, sessions, source);
         const module = await Test.createTestingModule({ controllers: [AuthProviderController], providers: [
             { provide: AuthProviderRuntimeService, useValue: runtime }, { provide: LocalPasswordEnrollmentService, useValue: {} },
             { provide: ClientSessionService, useValue: sessions }, { provide: ConfigService, useValue: config },
@@ -318,6 +325,81 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
         await browser.post(`/api/auth/transactions/${started.transactionId}/complete`).send({ transactionToken: started.transactionToken, completionTicket: authenticated.body.data.completionTicket }).expect(200);
         expect((await browser.get("/api/auth/session").expect(200)).body.data.authenticated).toBe(true);
         await browser.post("/api/auth/session/logout").expect(200);
+    });
+
+    const startPhone = async (operation = "signIn") => {
+        const response = await request(app.getHttpServer()).post("/api/auth/realms/fixture/begin").send({ connectionKey: "phone", operation });
+        if (response.status !== 200) throw new Error("Phone begin failed: " + String(response.body.message || response.body.msg));
+        return response.body.data;
+    };
+    it("phone form sends without a session, retries invalid code, and reuses the password account", async () => {
+        const browser = request.agent(app.getHttpServer()), passwordId = await begin();
+        await browser.post(`/api/auth/transactions/${passwordId}/complete`).send({ values }).expect(200);
+        const owner = (await browser.get("/api/auth/session").expect(200)).body.data.user.userId;
+        await browser.post("/api/auth/session/logout").expect(200);
+        const beforeUsers = await database.getRepository(ClientUserEntity).count(), started = await startPhone();
+        const sent = await action(started, "send", { phone: "+15555550100" });
+        expect(sent.status).toBe(200); expect(sent.headers["set-cookie"]).toBeUndefined(); expect(sent.body.data.form.fields[0].type).toBe("otp");
+        const beforeSms = smsRequests;
+        expect((await action(started, "resend", {})).status).toBe(429); expect(smsRequests).toBe(beforeSms);
+        const failed = await action(started, "verify", { code: "000000" });
+        expect(failed.status).toBe(200); expect(failed.body.data.form.notice.kind).toBe("error"); expect(failed.body.data.completionTicket).toBeUndefined();
+        const verified = await action(started, "verify", { code: "123456" });
+        expect(verified.status).toBe(200); expect(verified.body.data.completionTicket).toBeTruthy();
+        const complete = await browser.post(`/api/auth/transactions/${started.transactionId}/complete`).send({ transactionToken: started.transactionToken, completionTicket: verified.body.data.completionTicket }).expect(200);
+        expect(complete.body.data.user).toMatchObject({ userId: owner, phone: "+15555550100", phoneVerified: true, phoneSource: "provider" });
+        expect(await database.getRepository(ClientUserEntity).count()).toBe(beforeUsers);
+        expect((await browser.get("/api/auth/session").expect(200)).body.data.user.phone).toBe("+15555550100");
+        await browser.post("/api/auth/session/refresh").expect(200);
+        await browser.post(`/api/auth/transactions/${started.transactionId}/complete`).send({ transactionToken: started.transactionToken, completionTicket: verified.body.data.completionTicket }).expect(400);
+        await browser.post("/api/auth/session/logout").expect(200);
+        expect((await browser.get("/api/auth/session").expect(200)).body.data.authenticated).toBe(false);
+    });
+
+    it("Domain trust records a unique verified phone alias without a local password", async () => {
+        const domains = database.getRepository(AuthIdentityDomainEntity);
+        const domain = await domains.findOne({ where: { domainKey: "fixture-domain" } });
+        await domains.update({ identityDomainId: domain!.identityDomainId }, { linkPolicy: { version: 1, trustedEmailSources: [], autoLinkEmailSources: [], trustedPhoneSources: ["supabase-phone-otp"], unverifiedEmailAction: "independent" } });
+        const started = await startPhone("signUp"); await action(started, "send", { phone: "+15555550100" });
+        const verified = await action(started, "verify", { code: "123456" });
+        const complete = await request(app.getHttpServer()).post(`/api/auth/transactions/${started.transactionId}/complete`).send({ transactionToken: started.transactionToken, completionTicket: verified.body.data.completionTicket }).expect(200);
+        const aliases = await database.getRepository(AuthAccountIdentifierEntity).find({ where: { userId: complete.body.data.user.userId } });
+        expect(aliases.filter(item => item.identifierKind === "phone")).toHaveLength(1); expect(aliases.find(item => item.identifierKind === "phone")?.proofSource).toBe("supabase-phone-otp");
+        expect(await database.getRepository(AuthLocalCredentialEntity).count()).toBe(0);
+    });
+
+    it("composes the CLI transport and SDK through the real HTTP session boundary", async () => {
+        await app.listen(0, '127.0.0.1');
+        const origin = `http://127.0.0.1:${app.getHttpServer().address().port}`;
+        const result = await promisify(execFile)(process.execPath, [resolve(__dirname, '../../../../../../scripts/auth-phone-otp-cli-e2e.mjs'), '--fixture-origin', origin]);
+        expect(JSON.parse(result.stdout)).toMatchObject({ status: 'passed', supplierFixture: true, realSmsSent: false });
+    });
+
+    it("a new supplier subject cannot seize an existing phone and its pending proof survives independent linking", async () => {
+        const originalId = user.id, usersBefore = await database.getRepository(ClientUserEntity).count();
+        const alias = await database.getRepository(AuthAccountIdentifierEntity).findOneOrFail({ where: { identifierKind: 'phone' } });
+        let linkId: string;
+        try {
+            user.id = 'new-supplier-phone-subject';
+            const started = await startPhone(); await action(started, 'send', { phone: '+15555550100' });
+            const verified = await action(started, 'verify', { code: '123456' });
+            const rejected = await request(app.getHttpServer()).post(`/api/auth/transactions/${started.transactionId}/complete`).send({ transactionToken: started.transactionToken, completionTicket: verified.body.data.completionTicket }).expect(409);
+            expect(rejected.body.code).toBe('link_required'); linkId = rejected.body.linkId;
+            expect((rejected.headers['set-cookie'] as unknown as string[]).some(cookie => cookie.startsWith('authPendingLink='))).toBe(true);
+            expect((rejected.headers['set-cookie'] as unknown as string[]).some(cookie => cookie.startsWith('clientAccessToken='))).toBe(false);
+            expect(await database.getRepository(ClientUserEntity).count()).toBe(usersBefore);
+            expect(await database.getRepository(AuthAccountIdentifierEntity).count({ where: { identifierKind: 'phone' } })).toBe(1);
+            const pending: any = await state.getPendingLink(linkId);
+            expect(pending.identity.verifiedPhone).toMatchObject({ value: '+15555550100', source: 'supabase-phone-otp' });
+            await expect(runtime.completePendingLink(linkId, { userId: alias.userId, identityDomainId: String(alias.identityDomainId), connectionId: '0', authenticatedAt: new Date(0) })).rejects.toThrow('Fresh independent');
+        } finally { user.id = originalId; }
+        const passwordId = await begin();
+        await request(app.getHttpServer()).post(`/api/auth/transactions/${passwordId}/complete`).send({ values }).expect(200);
+        const passwordSession = await database.getRepository(AuthSessionEntity).findOneOrFail({ where: { userId: alias.userId, authMethod: 'supabase-password', status: 'active' }, order: { sessionId: 'DESC' } });
+        expect(await runtime.completePendingLink(linkId!, { userId: alias.userId, identityDomainId: String(passwordSession.identityDomainId), connectionId: String(passwordSession.connectionId), authenticatedAt: passwordSession.authenticatedAt })).toMatchObject({ linked: true, userId: alias.userId });
+        expect((await database.getRepository(AuthExternalIdentityEntity).findOneOrFail({ where: { subject: 'new-supplier-phone-subject' } })).userId).toBe(alias.userId);
+        expect(await state.getPendingLink(linkId!)).toBeNull();
+        expect(await database.getRepository(AuthAccountIdentifierEntity).count({ where: { identifierKind: 'phone' } })).toBe(1);
     });
 
 });

@@ -38,3 +38,10 @@ test('forms declare safe actions against known field IDs', () => {
   for (const action of [{ label: 'Missing key' }, { key: 'send', label: 'Continue', fieldIds: ['unknown'] }, { key: 'https://unsafe.example', label: 'Unsafe' }]) assert.throws(() => assertAuthFormSchema({ ...schema, actions: [action] }));
   assert.throws(() => assertAuthFormSchema({ version: 1, fields: [{ type: 'text', label: 'Missing id' }] }));
 });
+
+
+test('form notices and action cooldown remain safe JSON metadata', () => {
+  assert.doesNotThrow(() => assertAuthFormSchema({ ...schema, notice: { kind: 'info', message: 'Check your messages' }, actions: [{ key: 'resend', label: 'Send again', fieldIds: [], availableAt: new Date().toISOString() }] }));
+  assert.throws(() => assertAuthFormSchema({ ...schema, notice: { kind: 'script', message: 'invalid' } }));
+  assert.throws(() => assertAuthFormSchema({ ...schema, actions: [{ key: 'resend', label: 'Send again', availableAt: 'invalid' }] }));
+});

@@ -21,6 +21,7 @@ describe("AuthProviderController", () => {
         };
         const enrollment: any = { enroll: jest.fn(async () => ({ user: { userId: "u2", nickname: "Native User" }, tokens: { accessToken: "platform-access", refreshToken: "platform-refresh", expiresIn: 60, sessionId: "sid-2" } })) };
         const sessions: any = {
+            publicProfile: jest.fn(async (user: any) => Object.fromEntries(Object.entries(user).filter(([key]) => key !== "passwordHash"))),
             rotateRefreshToken: jest.fn(async () => ({ accessToken: "platform-access", refreshToken: "platform-refresh", expiresIn: 60, sessionId: "sid-3" })),
             verifyAccessToken: jest.fn(async () => ({ user: { userId: "u1", username: "safe", passwordHash: "hidden" }, realm: "default-client", sid: "sid-1" })),
             revoke: jest.fn(async () => undefined),
