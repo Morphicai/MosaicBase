@@ -1,0 +1,333 @@
+{
+  "revision": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48",
+  "scope": "2026-10-03 当前 C 端 Auth 接入、发布和 FormSchema/challenge 的定向规则审查：仅 4 份来源中 18 条选定规则。不是全项目/全 Auth 的完整规则清单；本轮不重新验收真实供应商。",
+  "architectureBinding": {
+    "mapId": "optimus-auth-pilot",
+    "mapRevision": 17,
+    "sourceRevision": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48"
+  },
+  "groups": [
+    {
+      "sourcePath": "AGENTS.md",
+      "category": "delivery",
+      "topic": {
+        "id": "workflow",
+        "name": "项目工作流"
+      },
+      "rules": [
+        {
+          "id": "source-before-edit",
+          "name": "修改前核对实现和调用方",
+          "anchor": "read related implementations, callers and applicable design decisions before editing.",
+          "condition": "实施获授权的代码任务前",
+          "explanation": "图是分析快照；调用范围以当前源码和生效设计为依据。",
+          "verification": "核对实际读取路径和影响范围，注明未检查区域。",
+          "applicability": "applicable",
+          "modules": []
+        },
+        {
+          "id": "iteration-no-compat",
+          "name": "同步修改接口消费者，不加旧委托层",
+          "anchor": "开发中的 API、SDK 与组件接口不承担向后兼容承诺",
+          "condition": "调整迭代期 API/SDK/组件契约时",
+          "explanation": "同步更新内部调用、文档和测试；数据、密钥及身份安全仍受各自约束。",
+          "verification": "搜索旧调用与兼容别名，检查当前调用方、文档和回归。",
+          "applicability": "applicable",
+          "modules": [
+            "auth-sdk",
+            "auth-ui",
+            "auth-public-api"
+          ]
+        },
+        {
+          "id": "map-confirm-before-code",
+          "name": "展示地图与具体计划后再确认实施",
+          "anchor": "After displaying the map and concrete change plan, wait for user confirmation before implementation.",
+          "condition": "Birdview 介入编码任务时",
+          "explanation": "同一已确认范围内复用确认；图页本身不锁文件。",
+          "verification": "核对会话中的明确范围确认与活动所绑定修订。",
+          "applicability": "applicable",
+          "modules": []
+        }
+      ]
+    },
+    {
+      "sourcePath": "docs/AUTH_ARCHITECTURE.md",
+      "category": "security",
+      "topic": {
+        "id": "platform",
+        "name": "平台身份与发布"
+      },
+      "rules": [
+        {
+          "id": "provider-does-not-authorize-business",
+          "name": "供应商证明身份，平台确定账号并签会话",
+          "anchor": "第三方身份 Provider 只证明用户是谁",
+          "condition": "处理 Provider 输出和业务消费时",
+          "explanation": "上游证明交给平台身份目录，业务消费平台会话。",
+          "verification": "核对 Runtime → RCAM → Session 调用及公开输出。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-runtime",
+            "identity-session",
+            "auth-public-api"
+          ]
+        },
+        {
+          "id": "no-runtime-secret-in-client",
+          "name": "运行凭据只写入 Credential Store",
+          "anchor": "Secret 只写入 Credential Store",
+          "condition": "保存来源和输出公开方式时",
+          "explanation": "公开配置不携带供应商密钥或上游 token。",
+          "verification": "核对来源输出白名单、Cookie 写入与敏感值测试。",
+          "applicability": "applicable",
+          "modules": [
+            "auth-console",
+            "provider-integration",
+            "auth-public-api"
+          ]
+        }
+      ]
+    },
+    {
+      "sourcePath": "docs/AUTH_ARCHITECTURE.md",
+      "category": "configuration",
+      "topic": {
+        "id": "platform",
+        "name": "平台身份与发布"
+      },
+      "rules": [
+        {
+          "id": "reviewed-driver-registration",
+          "name": "新 Driver 必须部署期注册",
+          "anchor": "不允许控制台动态下载 npm 包",
+          "condition": "增加供应商认证实现时",
+          "explanation": "管理员只能选择已部署实现；方法目录不授权动态代码。",
+          "verification": "核对 ClientAuthModule/Registry 与拒绝未知 Driver 场景。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-contract",
+            "provider-integration",
+            "provider-runtime"
+          ]
+        },
+        {
+          "id": "portable-auth-migrations",
+          "name": "Schema 变更走显式 TypeORM 迁移",
+          "anchor": "存量库升级使用显式 TypeORM migration",
+          "condition": "改变持久化结构时",
+          "explanation": "使用冻结表定义和备份环境验收，不按当前 Entity 临时改历史迁移。",
+          "verification": "检查迁移、空库与备份副本结果，区分 PostgreSQL 应用兼容。",
+          "applicability": "applicable",
+          "modules": [
+            "auth-persistence",
+            "auth-control-plane"
+          ]
+        },
+        {
+          "id": "inspection-default-entry",
+          "name": "默认接入以插件 inspection 为准",
+          "anchor": "默认模块和路由已移除管理 OAuth",
+          "condition": "使用当前来源接入和检查流程时",
+          "explanation": "默认不挂管理 OAuth/设置写入；保留的可复用管理库不应被图误画为默认路径。",
+          "verification": "核对默认 module、controller 和 Auth Console 入口。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-integration",
+            "auth-control-plane",
+            "auth-console"
+          ]
+        }
+      ]
+    },
+    {
+      "sourcePath": "docs/AUTH_ARCHITECTURE.md",
+      "category": "interfaces",
+      "topic": {
+        "id": "platform",
+        "name": "平台身份与发布"
+      },
+      "rules": [
+        {
+          "id": "publication-config-runtime",
+          "name": "发布校验配置和 Runtime，试登录为可选验收",
+          "anchor": "发布只要求配置和 Runtime 准入",
+          "condition": "发布 Connection 到 Realm 时",
+          "explanation": "检查可执行公开描述与配置；不把管理员真实试登录设置为硬性发布前置。",
+          "verification": "检查 assertPublishable 与 Realm public-config；发布可用不等于外部流程已验收。",
+          "applicability": "applicable",
+          "modules": [
+            "auth-control-plane",
+            "auth-public-api",
+            "auth-console"
+          ]
+        }
+      ]
+    },
+    {
+      "sourcePath": "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
+      "category": "interfaces",
+      "topic": {
+        "id": "schema",
+        "name": "通用交互"
+      },
+      "rules": [
+        {
+          "id": "adapter-form-values",
+          "name": "字段和 values 属于适配器契约",
+          "anchor": "平台核心不解析字段名",
+          "condition": "新增输入字段或完成表单事务时",
+          "explanation": "平台做安全结构/事务检查，Driver 决定字段映射和最终供应商规则。",
+          "verification": "检查 SDK complete(values)、Runtime 安全校验与 Driver 最终处理。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-contract",
+            "provider-runtime",
+            "auth-sdk",
+            "auth-ui"
+          ]
+        },
+        {
+          "id": "sdk-platform-neutral",
+          "name": "Schema 与 SDK 核心不依赖前端框架",
+          "anchor": "FormSchema 不得依赖 DOM",
+          "condition": "设计 SSR/浏览器/未来多平台适配时",
+          "explanation": "协议独立于 React/Next/供应商 SDK；SSR 按请求只读隔离。",
+          "verification": "检查 contract/schema 类型与 SDK Node 导入和请求级状态。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-contract",
+            "auth-sdk",
+            "portal-ssr"
+          ]
+        }
+      ]
+    },
+    {
+      "sourcePath": "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
+      "category": "security",
+      "topic": {
+        "id": "schema",
+        "name": "通用交互"
+      },
+      "rules": [
+        {
+          "id": "local-form-renderer",
+          "name": "renderer 只能指向本地注册实现",
+          "anchor": "`renderer` 只是本地注册表 key",
+          "condition": "扩展 Captcha/自定义字段时",
+          "explanation": "不允许 schema 携带远程组件、脚本或函数；缺 renderer 时明确不可用。",
+          "verification": "核对 SAFE_KEY、AuthPanel 本地 renderer 和无 renderer 提交拒绝场景。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-contract",
+            "auth-ui"
+          ]
+        },
+        {
+          "id": "challenge-not-session",
+          "name": "挑战 confirmed 不等于登录会话",
+          "anchor": "`confirmed` 本身不创建 Session",
+          "condition": "读取 OTP/二维码/设备确认进度时",
+          "explanation": "status 只返回进度，最终 complete 仍核验身份证明并在发起端响应写 Cookie。",
+          "verification": "检查 status 与 complete 分离、私有 transactionId 和 QR/OTP fixture。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-runtime",
+            "auth-public-api",
+            "auth-state-store",
+            "auth-sdk",
+            "auth-ui"
+          ]
+        },
+        {
+          "id": "registration-confirmation-not-login",
+          "name": "注册待确认不得通知已登录",
+          "anchor": "注册可能返回 `{ user: null, verificationRequired: true }`",
+          "condition": "供应商要求注册确认时",
+          "explanation": "返回待确认状态，不读取 session 或触发 SIGNED_IN。",
+          "verification": "检查 SDK complete 分支、Controller Cookie 写入和注册待确认回归。",
+          "applicability": "applicable",
+          "modules": [
+            "auth-sdk",
+            "auth-public-api",
+            "provider-runtime"
+          ]
+        }
+      ]
+    },
+    {
+      "sourcePath": "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
+      "category": "testing",
+      "topic": {
+        "id": "evidence",
+        "name": "验收边界"
+      },
+      "rules": [
+        {
+          "id": "real-password-acceptance-gap",
+          "name": "区分密码 fixture 与真实供应商验收",
+          "anchor": "| 真实 Supabase 密码闭环 |",
+          "condition": "报告供应商密码登录交付时",
+          "explanation": "当前外部测试凭据阻塞是明确限制；HTTP/SQLite fixture 不替代真实密码与 Cookie 验收。",
+          "verification": "核对真实配置/回调证据和测试来源，保持未验收状态。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-runtime",
+            "provider-external"
+          ]
+        }
+      ]
+    },
+    {
+      "sourcePath": "docs/AUTH_RCAM_MODEL.md",
+      "category": "security",
+      "topic": {
+        "id": "rcam",
+        "name": "账号归属"
+      },
+      "rules": [
+        {
+          "id": "domain-alias-owner",
+          "name": "账号别名按 Domain 唯一归属",
+          "anchor": "**域内唯一**",
+          "condition": "绑定已验证邮箱/手机号/用户名时",
+          "explanation": "唯一性不含 Connection，一个 userId 可以有多个邮箱，不能用别名当永久主键。",
+          "verification": "核对唯一键、事务和跨 Domain/Connection 冲突处理。",
+          "applicability": "applicable",
+          "modules": [
+            "identity-session",
+            "auth-persistence"
+          ]
+        },
+        {
+          "id": "stable-identity-before-email",
+          "name": "稳定身份先于可变展示资料",
+          "anchor": "**稳定身份先于可变资料**",
+          "condition": "上游身份再次登录且邮箱变化时",
+          "explanation": "准确外部身份优先映射原 userId，邮箱生命周期独立。",
+          "verification": "核对准确身份查找与相同 subject 改邮箱的回归。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-runtime",
+            "identity-session"
+          ]
+        },
+        {
+          "id": "no-unverified-account-takeover",
+          "name": "未验证资料不得接管现有账号",
+          "anchor": "**不凭未验证资料接管账号**",
+          "condition": "处理身份关联与标识候选时",
+          "explanation": "资料快照不能占正式别名或授予旧账号权限。",
+          "verification": "核对证明、Domain Policy 与 link_required/冲突场景。",
+          "applicability": "applicable",
+          "modules": [
+            "provider-runtime",
+            "identity-session",
+            "auth-public-api"
+          ]
+        }
+      ]
+    }
+  ]
+}
