@@ -1,0 +1,32 @@
+# Tasks
+
+## 1. Contract and Schema
+
+- [ ] 1.1 定义 FormSchema、FieldSchema、ChallengeSchema 和安全 renderer key，并验证未知字段、远程 URL、过大 payload、secret 元数据和非法 schema 会被拒绝。
+- [ ] 1.2 将 ProviderPublicMethod 的 credential 描述从本地密码专用 Policy 扩展为通用 FormSchema，同时保留 password policy 的安全边界。
+
+## 2. Runtime API
+
+- [ ] 2.1 让 begin 返回静态/动态 FormSchema 和 Challenge 描述，验证 credential-request、OTP、QR 的事务过期、一次性消费和错误状态。
+- [ ] 2.2 让 complete 接收不透明 values，适配器负责最终校验；验证 values 不进入日志、公开响应或平台 Session。
+- [ ] 2.3 增加 transaction-scoped Challenge 状态读取/订阅，验证 pending、scanned、confirmed、expired、rejected 及确认后立即失效。
+
+## 3. SDK and SSR
+
+- [ ] 3.1 增加通用 begin/complete(values) API 和 challenge subscription，验证不依赖 React、DOM、Next 或供应商 SDK。
+- [ ] 3.2 将 signInWithPassword/register 改为通用 values 的薄封装，验证多 Connection、SSR Cookie 和 onAuthStateChange 行为。
+
+## 4. Auth UI
+
+- [ ] 4.1 实现默认 FormSchema renderer，覆盖 text、password、select、otp、qrcode、captcha 和 device-approval 的安全 fallback。
+- [ ] 4.2 增加字段 renderer、renderField、slots 和主题覆盖，验证未知 renderer 不执行远程代码，完整自定义 UI 可以绕过默认面板直接使用 SDK。
+
+## 5. Supabase Password Pilot
+
+- [ ] 5.1 让 Supabase 适配器返回 email/password FormSchema，读取能力和已知规则，未知道规则时不伪造完整约束。
+- [ ] 5.2 实现 Supabase email/password server-side Runtime，验证 signIn、注册/邮箱确认状态、身份 subject、错误脱敏、平台 Session 和不返回 Supabase token。
+
+## 6. Verification and Documentation
+
+- [ ] 6.1 增加 Contract、API、SDK、SSR、Auth UI 和 Supabase fixture 测试，覆盖密码、OTP、二维码和自定义字段。
+- [ ] 6.2 运行当前 dev 的 CLI/浏览器闭环，更新 FormSchema 需求、架构和示例文档；确认无数据库迁移和无供应商专用 UI 分支。
