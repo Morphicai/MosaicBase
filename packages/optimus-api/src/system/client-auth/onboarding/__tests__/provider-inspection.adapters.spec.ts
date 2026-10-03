@@ -17,11 +17,11 @@ describe('Provider plugin inspection without management authorization', () => {
         expect(result.methods).toEqual(expect.arrayContaining([expect.objectContaining({ methodKey: 'azure', kind: 'microsoft' }), expect.objectContaining({ methodKey: 'future_provider', upstreamState: 'enabled' })]));
         expect(plugin.describeMethod(context, 'azure')).toMatchObject({ driverKey: 'supabase-social', methodKind: 'microsoft', interaction: 'redirect' });
         expect(plugin.describeMethod(context, 'email')).toBeNull();
-        expect((plugin.describePublicMethod as any)({ ...context, driverKey: 'supabase-social' }, { methodKey: 'azure', kind: 'microsoft', displayName: 'Microsoft' })).toMatchObject({ kind: 'microsoft', interaction: 'redirect' });
+        expect((plugin.describePublicMethod as any)({ ...context, driverKey: 'supabase-social' }, { methodKey: 'azure', kind: 'microsoft', displayName: 'Microsoft' })).toMatchObject({ kind: 'microsoft', slug: 'microsoft', name: 'Microsoft', icon: 'microsoft', interaction: 'redirect' });
         expect(result.methods.find(method => method.methodKey === 'google').listed).toBe(true);
         expect(result.methods.find(method => method.methodKey === 'github').listed).toBe(false);
         expect(plugin.describeMethod(context, 'google').driverKey).toBe('supabase-google');
-        expect(result.methods).toContainEqual(expect.objectContaining({ methodKey: 'anonymous_users', kind: 'anonymous', displayName: '匿名登录', interaction: 'challenge' }));
+        expect(result.methods).toContainEqual(expect.objectContaining({ methodKey: 'anonymous_users', kind: 'anonymous', slug: 'anonymous', name: '匿名登录', icon: 'anonymous', interaction: 'challenge' }));
         expect(JSON.stringify(result)).not.toMatch(/sb_publishable_fixture|private/);
         expect(result.actions).toContainEqual(expect.objectContaining({ key: 'redirect-console', url: 'https://supabase.com/dashboard/project/abcdefghijklmnopqrst/auth/url-configuration' }));
         expect((global.fetch as jest.Mock).mock.calls.map(([url]) => url)).toEqual(['https://abcdefghijklmnopqrst.supabase.co/auth/v1/settings']);

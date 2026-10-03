@@ -3,15 +3,18 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import '@testing-library/jest-dom';
 import SourceManager, { MethodPanel } from './SourceManager';
 import ProjectLogin from './ProjectLogin';
+import PublishDrawer from './PublishDrawer';
 import { authConsoleApi } from '../../apis/auth';
+import { hasPerm } from '../../utils/PermissionManager';
 
 jest.mock('../../apis/auth', () => ({ authConsoleApi: {
   createSource: jest.fn(), configureSource: jest.fn(), integrationMethods: jest.fn(), summary: jest.fn(), checkConnection: jest.fn(),
-  importIntegrationMethod: jest.fn(), bindConnection: jest.fn(), updateBinding: jest.fn(), beginTrial: jest.fn(),
+  importIntegrationMethod: jest.fn(), bindConnection: jest.fn(), updateBinding: jest.fn(),
   startSupabaseOAuth: jest.fn(), sourceChecks: jest.fn(),
   deleteIntegration: jest.fn(), inspection: jest.fn(), inspect: jest.fn(),
-  publicConfig: jest.fn(),
+  publicConfig: jest.fn(), setConnectionStatus: jest.fn(), setIntegrationStatus: jest.fn(),
 } }));
+jest.mock('../../utils/PermissionManager', () => ({ hasPerm: jest.fn() }));
 jest.mock('../../theme/useTheme', () => ({ useTheme: () => ({ theme: 'light' }) }));
 jest.mock('../../shared/components/PermButton', () => ({ __esModule: true, default: ({ children, code, what, confirm, loading, danger, ...props }) => <button {...props} onClick={confirm ? () => { if (globalThis.confirm(confirm.title)) return confirm.onConfirm(); } : props.onClick}>{children}</button> }));
 
@@ -20,6 +23,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   jest.clearAllMocks();
+  hasPerm.mockReturnValue(true);
   authConsoleApi.publicConfig.mockResolvedValue(ok({ methods: [] }));
 });
 const ok = data => ({ success: true, data });
@@ -54,7 +58,8 @@ test('source wizard derives the form from the adapter, saves once, clears secret
   fireEvent.change(screen.getByLabelText('项目地址'), { target: { value: 'https://project.supabase.co' } });
   fireEvent.change(screen.getByLabelText('Supabase 公共客户端 Key'), { target: { value: 'fixture-key' } });
   fireEvent.click(screen.getByRole('button', { name: '保存并选择登录方式' }));
-  await screen.findByRole('button', { name: '保存，稍后发布' });
+  await screen.findByRole('button', { name: '完成接入' });
+  expect(screen.queryByRole('button', { name: '选择项目发布' })).not.toBeInTheDocument();
   expect(authConsoleApi.createSource).toHaveBeenCalledWith(expect.objectContaining({ displayName: '产品账号', providerKind: 'supabase', values: {
     projectUrl: 'https://project.supabase.co', redirectUri: 'http://localhost:8084/api/auth/callback', clientKey: 'fixture-key',
   } }));
@@ -92,15 +97,14 @@ test('project publishing retains both Google paths, reuses the exact selected co
   await waitFor(() => expect(screen.queryByText('正在读取项目公开登录配置…')).not.toBeInTheDocument());
 });
 
-test('an unverified path can be published while showing optional trial guidance', async () => {
-  const connection = { connectionId: 'c1', connectionKey: 'pending-google', displayName: 'Google', methodKind: 'google', enabled: true, check: { configuration: 'passed', signIn: 'pending', reasonCode: 'trial_optional' } };
+test('a configured path can be published without a login trial step', async () => {
+  const connection = { connectionId: 'c1', connectionKey: 'pending-google', displayName: 'Google', methodKind: 'google', enabled: true, check: { configuration: 'passed' } };
   render(<ProjectLogin summary={{ ...empty, connections: [connection] }} integrations={[]} onSaved={jest.fn()} />);
   await waitFor(() => expect(screen.queryByText('正在读取项目公开登录配置…')).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole('button', { name: '发布到项目' }));
   const drawer = await screen.findByRole('dialog');
   expect(within(drawer).getByRole('button', { name: '发布', exact: true })).not.toBeDisabled();
-  expect(within(drawer).getByText('尚未完成试登录')).toBeInTheDocument();
-  expect(within(drawer).queryByText('method_trial_required')).not.toBeInTheDocument();
+  expect(within(drawer).queryByText(/试登录/)).not.toBeInTheDocument();
 });
 
 test('project list retains all adapter kinds and previews the effective public methods without requiring a trial', async () => {
@@ -122,8 +126,8 @@ test('project list retains all adapter kinds and previews the effective public m
   const rows = screen.getAllByRole('row').slice(1);
   expect(rows).toHaveLength(4);
   for (const connection of connections) expect(screen.getByText(connection.connectionKey)).toBeInTheDocument();
-  expect(within(rows[0]).getByText('配置已通过')).toBeInTheDocument();
-  expect(within(rows[0]).getByText('尚未试登录')).toBeInTheDocument();
+  expect(within(rows[0]).getByText('配置已就绪')).toBeInTheDocument();
+  expect(within(rows[0]).getByText('配置已就绪')).toBeInTheDocument();
   const preview = screen.getByRole('region', { name: '项目登录按钮预览' });
   await within(preview).findByText('apple · 商城');
   expect(Array.from(preview.querySelectorAll('.auth-preview-button')).map(button => button.textContent))
@@ -176,27 +180,28 @@ test('deletion requires confirmation, targets the selected provider and refreshe
   authConsoleApi.integrationMethods.mockResolvedValue(ok({ integration: saved, methods: [] }));
   authConsoleApi.deleteIntegration.mockResolvedValue(ok({ deleted: true }));
   const onSaved = jest.fn();
-  const confirm = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
   render(<SourceManager integrations={[saved]} summary={empty} catalog={catalog} onSaved={onSaved} />);
-  fireEvent.click(screen.getByRole('button', { name: '删除来源' }));
-  expect(authConsoleApi.deleteIntegration).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '删除来源' }));
+  fireEvent.click(screen.getByRole('button', { name: '来源操作' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '删除来源' }));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: /删除来源/ }));
   await waitFor(() => expect(authConsoleApi.deleteIntegration).toHaveBeenCalledWith('supabase-delete'));
   await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-  confirm.mockRestore();
 });
 
 test('a source with associated users is retained and its deletion reason is displayed', async () => {
   const saved = { integrationId: 'i1', integrationKey: 'supabase-used', providerKind: 'supabase', displayName: '使用中的来源', enabled: true };
   authConsoleApi.integrationMethods.mockResolvedValue(ok({ integration: saved, methods: [] }));
   authConsoleApi.deleteIntegration.mockResolvedValue({ success: false, msg: '此来源已关联用户身份或用户会话，不能删除。' });
-  const onSaved = jest.fn(); const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+  const onSaved = jest.fn();
   render(<SourceManager integrations={[saved]} summary={empty} catalog={catalog} onSaved={onSaved} />);
-  fireEvent.click(screen.getByRole('button', { name: '删除来源' }));
+  fireEvent.click(screen.getByRole('button', { name: '来源操作' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: '删除来源' }));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: /删除来源/ }));
   await screen.findByText('此来源已关联用户身份或用户会话，不能删除。');
   expect(onSaved).not.toHaveBeenCalled();
   expect(screen.getAllByText('使用中的来源').length).toBeGreaterThan(0);
-  confirm.mockRestore();
 });
 
 test('an imported draft missing its runtime key offers configuration and cannot be tried or published', async () => {
@@ -205,10 +210,12 @@ test('an imported draft missing its runtime key offers configuration and cannot 
   const method = { methodKey: 'google', kind: 'google', interaction: 'redirect', displayName: 'Google', supported: true, upstreamState: 'enabled', connectionKey: 'google-draft', localEnabled: true,
     check: { configuration: 'failed', signIn: 'unavailable', reasonCode: 'runtime_client_key_missing', message: '请在接入与检查中完成连接配置。' }, realms: [] };
   render(<MethodPanel source={source} summary={{ ...empty, connections: [{ connectionKey: 'google-draft' }] }} directoryState={{ directory: { integration: { syncStatus: 'discovered' }, methods: [method] }, methods: [method], reload: jest.fn(), loading: false }} onSaved={jest.fn()} onConfigure={configure} />);
-  expect(screen.getByText('配置未完成')).toBeInTheDocument();
+  expect(screen.getByText('需要配置')).toBeInTheDocument();
   expect(screen.getByText('请在接入与检查中完成连接配置。')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '试登录' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: '发布到项目' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: '试登录' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '发布到项目' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Google的更多操作' }));
+  expect(screen.queryByRole('menuitem', { name: '试登录（可选）' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '完成接入' }));
   expect(configure).toHaveBeenCalledTimes(1);
 });
@@ -255,13 +262,82 @@ test('configured methods show adapter support and exact IDs, while unconfigured 
   expect(screen.queryByText(/填写管理凭据/)).not.toBeInTheDocument();
 });
 
-test('a standalone adapter-defined kind is supported and uses its declared redirect interaction', () => {
+test('a standalone adapter-defined kind is supported and uses its declared redirect interaction', async () => {
   const connection = { connectionId: 'custom', connectionKey: 'company-login', driverKey: 'custom-oidc', methodKind: 'corporate-sso', driverDeployed: true,
     displayName: 'Company login', enabled: true, resourceKind: 'standard', check: { configuration: 'passed', signIn: 'passed' } };
   const plugin = { providerKind: 'company', displayName: 'Company', sourceKind: 'direct', driverKey: 'custom-oidc',
     runtimeMethods: { main: { driverKey: 'custom-oidc', methodKind: 'corporate-sso', interaction: 'redirect' } } };
   render(<SourceManager integrations={[]} summary={{ ...empty, connections: [connection] }} catalog={[plugin]} onSaved={jest.fn()} />);
   expect(screen.getByText('已支持')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: '试登录' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Company login的更多操作' }));
+  expect(await screen.findByRole('menuitem', { name: '暂停新登录' })).toBeInTheDocument();
   expect(screen.getByText('方式 ID：company-login')).toBeInTheDocument();
+});
+
+test('source rows use platform binding facts for publication and change the action after unpublishing', () => {
+  const connection = { connectionId: 'c1', connectionKey: 'apple-id' };
+  const method = { methodKey: 'apple', displayName: 'Apple', connectionId: 'c1', connectionKey: 'apple-id',
+    supported: true, localEnabled: true, interaction: 'redirect', check: { configuration: 'passed', signIn: 'pending' }, realms: [] };
+  const source = { sourceType: 'integration', sourceKey: 'supplier', name: 'Supplier', enabled: true };
+  const props = { source, directoryState: { methods: [method], reload: jest.fn(), loading: false }, onSaved: jest.fn() };
+  const summary = { ...empty, connections: [connection], bindings: [
+    { realmConnectionId: 'b1', realmId: 'r1', connectionId: 'c1', enabled: true },
+    { realmConnectionId: 'b2', realmId: 'r2', connectionId: 'c1', enabled: true },
+  ] };
+  const { rerender } = render(<MethodPanel {...props} summary={summary} />);
+  expect(screen.getByText('已发布 · 2 个项目')).toBeInTheDocument();
+  expect(screen.getByText('商城、内容站')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '管理发布' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: '发布到项目' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '撤销会话' })).not.toBeInTheDocument();
+  rerender(<MethodPanel {...props} summary={{ ...summary, bindings: summary.bindings.map(binding => ({ ...binding, enabled: false })) }} />);
+  expect(screen.getByText('未发布')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '发布到项目' })).toBeEnabled();
+});
+
+test('published projects open on their existing binding and only save changed display fields', async () => {
+  const connection = { connectionId: 'c1', connectionKey: 'apple-id', displayName: 'Apple', enabled: true, check: { configuration: 'passed' } };
+  const summary = { ...empty, connections: [connection], bindings: [{ realmConnectionId: 'b1', realmId: 'r2', connectionId: 'c1', enabled: true,
+    displayOrder: 7, bindingConfig: { displayName: 'Apple · 内容站' } }] };
+  authConsoleApi.updateBinding.mockResolvedValue(ok({}));
+  render(<PublishDrawer connection={connection} summary={summary} onSaved={jest.fn()} onClose={jest.fn()} />);
+  await screen.findByText('此项目已发布');
+  expect(screen.getByRole('button', { name: '保存展示' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: '发布', exact: true })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('前台按钮名称'), { target: { value: 'Apple · 内容账户' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存展示' }));
+  await waitFor(() => expect(authConsoleApi.updateBinding).toHaveBeenCalledWith('content', 'apple-id', {
+    displayOrder: 7, bindingConfig: { displayName: 'Apple · 内容账户' },
+  }));
+  expect(authConsoleApi.bindConnection).not.toHaveBeenCalled();
+});
+
+test('a paused published method can still be managed and unpublished without revoking sessions', async () => {
+  const connection = { connectionId: 'c1', connectionKey: 'apple-id', displayName: 'Apple', methodKind: 'apple', enabled: false,
+    check: { configuration: 'failed', reasonCode: 'Auth connection is disabled or archived' } };
+  const summary = { ...empty, connections: [connection], bindings: [{ realmConnectionId: 'b1', realmId: 'r1', connectionId: 'c1', enabled: true,
+    displayOrder: 0, bindingConfig: { displayName: 'Apple' } }] };
+  authConsoleApi.updateBinding.mockResolvedValue(ok({}));
+  render(<ProjectLogin summary={summary} integrations={[]} onSaved={jest.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: '管理发布' }));
+  await screen.findByText('此项目已发布');
+  fireEvent.click(screen.getByRole('button', { name: '取消此项目发布' }));
+  await waitFor(() => expect(authConsoleApi.updateBinding).toHaveBeenCalledWith('shop', 'apple-id', { enabled: false, sessionAction: 'pause' }));
+});
+
+test('method secondary actions distinguish pause from explicit session termination and remain permission gated', async () => {
+  const connection = { connectionId: 'c1', connectionKey: 'apple-id' };
+  const method = { methodKey: 'apple', displayName: 'Apple', connectionId: 'c1', connectionKey: 'apple-id', supported: true,
+    localEnabled: true, check: { configuration: 'passed' }, interaction: 'redirect' };
+  const props = { source: { sourceType: 'integration', sourceKey: 'supplier', name: 'Supplier', enabled: true },
+    summary: { ...empty, connections: [connection] }, directoryState: { methods: [method], reload: jest.fn(), loading: false }, onSaved: jest.fn() };
+  authConsoleApi.setConnectionStatus.mockResolvedValue(ok({}));
+  const { rerender } = render(<MethodPanel {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Apple的更多操作' }));
+  expect(await screen.findByText('停用并结束已有会话')).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('menuitem', { name: '暂停新登录' }));
+  expect(authConsoleApi.setConnectionStatus).toHaveBeenCalledWith('apple-id', false, 'pause');
+  hasPerm.mockReturnValue(false);
+  rerender(<MethodPanel {...props} />);
+  expect(screen.getByRole('button', { name: 'Apple的更多操作' })).toBeDisabled();
 });

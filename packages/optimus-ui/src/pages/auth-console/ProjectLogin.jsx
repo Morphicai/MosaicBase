@@ -3,8 +3,8 @@ import { Alert, Drawer, Form, Input, Select, Space, Table, Tag, Typography, mess
 import PermButton from '../../shared/components/PermButton';
 import { authConsoleApi } from '../../apis/auth';
 import PublishDrawer from './PublishDrawer';
-import { methodLabel, reasonText } from './source-model';
-import { requireSuccess } from './useAuthTrial';
+import { methodIcon, methodLabel, methodName, reasonText } from './source-model';
+import { requireSuccess } from './auth-result';
 
 const { Title, Text } = Typography;
 export default function ProjectLogin({ summary, integrations, onSaved }) {
@@ -31,10 +31,6 @@ export default function ProjectLogin({ summary, integrations, onSaved }) {
     });
     return () => { active = false; };
   }, [selectedRealmKey, summary]); // publication writes refresh summary and public methods together
-  const perform = async operation => {
-    try { requireSuccess(await operation()); await onSaved(); }
-    catch (error) { message.error(error.message); }
-  };
   const saveProject = async () => {
     try {
       const values = await form.validateFields();
@@ -62,21 +58,19 @@ export default function ProjectLogin({ summary, integrations, onSaved }) {
     {realm && !realm.publicConfig?.completionRedirectUri && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="项目尚未设置登录返回地址"
       description="第三方登录成功后将返回认证服务根路径。C 端独立部署时，请点击“设置登录回跳”填写项目的业务返回地址；供应商允许回调仍使用平台 /api/auth/callback。" />}
     <Alert type="info" showIcon message="接入来源并检查配置后，发布给项目"
-      description="项目发布不重复保存供应商凭据。多条同类登录路径可同时使用；排序只决定展示顺序，试登录由开发者按需执行。" style={{ marginBottom: 24 }} />
+      description="项目发布不重复保存供应商凭据。多条同类登录路径可同时使用；排序只决定展示顺序。" style={{ marginBottom: 24 }} />
     <Table rowKey="connectionKey" pagination={false} dataSource={connections} scroll={{ x: 1040 }} columns={[
-      { title: '登录方式', render: (_, connection) => <Space direction="vertical" size={2}><Text strong>{methodLabel(connection)}</Text>
+      { title: '登录方式', render: (_, connection) => <Space direction="vertical" size={2}><Text strong>{methodName(connection)}</Text>
+        <Text type="secondary">{connection.slug || connection.methodKind || 'custom'} · {methodIcon(connection)}</Text>
         <Text type="secondary" copyable>{connection.connectionKey}</Text></Space> },
       { title: '认证来源', render: (_, connection) => sourceName(connection) },
       { title: '项目发布', render: (_, connection) => <Tag color={currentBinding(connection)?.enabled ? 'green' : undefined}>{currentBinding(connection)?.enabled ? '已发布' : '未发布'}</Tag> },
-      { title: '连接配置', render: (_, connection) => connection.check?.configuration === 'passed' ? '配置已通过' : <Text type="secondary">{reasonText(connection.check?.reasonCode)}</Text> },
-      { title: '试登录（可选）', render: (_, connection) => connection.check?.signIn === 'passed' ? '已验证' : connection.check?.signIn === 'pending' ? '尚未试登录' : '未通过' },
+      { title: '连接配置', render: (_, connection) => connection.check?.configuration === 'passed' ? '配置已就绪' : <Text type="secondary">{reasonText(connection.check?.reasonCode)}</Text> },
       { title: '前台名称', render: (_, connection) => currentBinding(connection)?.bindingConfig?.displayName || '发布时设置' },
       { title: '顺序', render: (_, connection) => currentBinding(connection)?.displayOrder ?? '—' },
       { title: '操作', render: (_, connection) => <Space>
-        <PermButton code="platform:auth:write" what="发布或调整登录展示" size="small" disabled={!realm || !connection.enabled}
-          onClick={() => setPublishing(connection)}>{currentBinding(connection)?.enabled ? '调整展示' : '发布到项目'}</PermButton>
-        {currentBinding(connection)?.enabled && <PermButton code="platform:auth:write" what="取消项目发布" size="small"
-          onClick={() => perform(() => authConsoleApi.updateBinding(realm.realmKey, connection.connectionKey, { enabled: false, sessionAction: 'pause' }))}>取消发布</PermButton>}
+        <PermButton code="platform:auth:write" what="管理项目发布" size="small" disabled={!realm || (!currentBinding(connection)?.enabled && !connection.enabled)}
+          onClick={() => setPublishing(connection)}>{currentBinding(connection)?.enabled ? '管理发布' : '发布到项目'}</PermButton>
       </Space> },
     ]} locale={{ emptyText: '尚无可配置的登录路径，请先在“认证来源”接入一种方式。' }} />
     <section className="auth-login-preview" style={{ marginTop: 24 }} aria-label="项目登录按钮预览">
@@ -84,7 +78,7 @@ export default function ProjectLogin({ summary, integrations, onSaved }) {
       {preview.loading && <div><Text type="secondary">正在读取项目公开登录配置…</Text></div>}
       {preview.error && <Alert type="error" showIcon message="读取登录预览失败" description={preview.error} />}
       <div className="auth-preview-buttons">{preview.methods.map(method =>
-        <span key={method.connectionKey} className="auth-preview-button">{method.displayName}</span>
+        <span key={method.connectionKey} className="auth-preview-button"><span className={`auth-method-icon auth-method-icon-${method.icon || method.slug || 'custom'}`} data-icon={method.icon || method.slug || 'custom'} aria-hidden="true" />{method.name || method.displayName}</span>
       )}</div>
     </section>
     <PublishDrawer connection={publishing ? summary.connections.find(item => item.connectionKey === publishing.connectionKey) || publishing : null}

@@ -29,7 +29,7 @@ export default function AuthConsole() {
   useEffect(() => { void load(); }, [load]);
   return <div className="auth-console">
     <header className="auth-console-header"><Title level={2} style={{ marginBottom: 8 }}>身份认证</Title>
-      <Paragraph type="secondary">接入认证来源，检查配置，再发布到项目；试登录可按需执行。每个来源的连接配置只需维护一次。</Paragraph>
+      <Paragraph type="secondary">接入认证来源，检查配置，再发布到项目。每个来源的连接配置只需维护一次。</Paragraph>
       <div className="auth-console-process"><span>01 接入来源</span><span aria-hidden="true">→</span><span>02 检查配置</span><span aria-hidden="true">→</span><span>03 项目发布</span></div>
     </header>
     {failure && <Alert type="error" showIcon message="读取配置失败" description={failure} action={<Button onClick={load}>重试</Button>} style={{ marginBottom: 24 }} />}

@@ -3,7 +3,7 @@ import { Alert, Collapse, Descriptions, Form, Input, Select, Space, Table, Typog
 import PermButton from '../../shared/components/PermButton';
 import { authConsoleApi } from '../../apis/auth';
 import { methodLabel } from './source-model';
-import { requireSuccess } from './useAuthTrial';
+import { requireSuccess } from './auth-result';
 
 const { Text, Title } = Typography;
 function IdentifierDisputes() {

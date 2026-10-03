@@ -1,6 +1,7 @@
 import { supabaseGoogleConfig } from "./providers/supabase-google.provider";
 import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { STANDARD_AUTH_METHOD_ICONS } from "@optimus/auth-provider-contract";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { OperationLogService } from "../../shared/services/operation-log.service";
@@ -520,12 +521,17 @@ function assertUrlField(config: Record<string, unknown>, field: string): void {
 }
 
 function safeConnection(row: AuthConnectionEntity): Record<string, unknown> {
+    const rawSlug = row.methodKind === 'microsoft' ? 'microsoft' : row.methodKind === 'password' ? 'username-password' : row.methodKind === 'federated' ? 'oidc' : row.methodKind || 'custom';
+    const slug = rawSlug.replace(/_/g, '-');
     return {
         connectionId: row.connectionId,
         connectionKey: row.connectionKey,
         displayName: row.displayName,
         driverKey: row.driverKey,
         methodKind: row.methodKind ?? null,
+        slug,
+        name: row.displayName,
+        icon: (STANDARD_AUTH_METHOD_ICONS as Record<string, string>)[slug] || 'custom',
         ownerScope: row.ownerScope,
         resourceKind: row.resourceKind ?? AuthConnectionResourceKind.STANDARD,
         archivedAt: row.archivedAt ?? null,

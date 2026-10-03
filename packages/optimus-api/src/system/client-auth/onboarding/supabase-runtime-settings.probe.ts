@@ -1,4 +1,4 @@
-import { ProviderMethod, ProviderProbeAdapter, ProviderProbeInput, ProviderProbeResult } from "@optimus/auth-provider-contract";
+import { ProviderMethod, ProviderProbeAdapter, ProviderProbeInput, ProviderProbeResult, STANDARD_AUTH_METHOD_ICONS } from "@optimus/auth-provider-contract";
 import { assertSupabasePublicKey } from '../providers/supabase-public-key';
 
 /** Shared bounded public settings request; never calls the Management API. */
@@ -63,7 +63,7 @@ function methodDirectory(external: Record<string, unknown>): ProviderMethod[] {
     return methods.map(([methodKey, kind, interaction]) => {
         const enabled = external[methodKey];
         return {
-            methodKey, kind, interaction, displayName: kind,
+            methodKey, kind, slug: kind, name: kind, icon: STANDARD_AUTH_METHOD_ICONS[kind as keyof typeof STANDARD_AUTH_METHOD_ICONS] || 'custom', interaction,
             upstreamState: typeof enabled === "boolean" ? enabled ? "enabled" : "disabled" : "unknown",
             capabilities: { signIn: true, signUp: false, recovery: false },
         } as ProviderMethod;

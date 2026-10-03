@@ -2,7 +2,6 @@ import { providerPanels } from './providers/panel-registry';
 
 export const reasonText = (code) => {
   const messages = {
-    trial_optional: '配置已保存，尚未完成试登录；可以直接发布，建议开发者自行验证供应商回调。',
     upstream_method_disabled: '供应商已关闭此方式。请在供应商侧开启，再同步状态。',
     provider_inspection_stale: '此项目要求最新检查，请先重新检查供应商状态。',
     'Auth connection is disabled or archived': '登录方式已暂停。启用后可检查或发布。',
@@ -12,6 +11,8 @@ export const reasonText = (code) => {
 };
 
 export const methodLabel = (connection) => connection.displayName || ({ google: 'Google', password: '用户名密码', federated: '供应商登录' }[connection.methodKind]) || '自定义登录';
+export const methodName = (method) => method?.name || method?.displayName || methodLabel(method) || '登录方式';
+export const methodIcon = (method) => method?.icon || method?.slug || method?.kind || method?.methodKind || 'custom';
 export const providerLabel = (kind, catalog) => catalog.find(item => item.providerKind === kind)?.displayName || kind;
 
 export function sourceList(integrations, connections, catalog) {
@@ -38,7 +39,7 @@ export function sourceMethods(source, summary, directory) {
   const connection = summary.connections.find(row => row.connectionKey === source.sourceKey);
   if (!connection) return [];
   return [{ methodKey: connection.connectionKey, connectionKey: connection.connectionKey, connectionId: connection.connectionId,
-    displayName: methodLabel(connection), kind: connection.methodKind, interaction: source.methodInteraction, supported: source.methodSupported === true && connection.driverDeployed === true,
-    upstreamState: 'not_applicable', localEnabled: connection.enabled, check: connection.check || { signIn: 'pending' },
+    name: methodName(connection), icon: methodIcon(connection), slug: connection.slug || connection.methodKind || 'custom', displayName: methodName(connection), kind: connection.methodKind, interaction: source.methodInteraction, supported: source.methodSupported === true && connection.driverDeployed === true,
+    upstreamState: 'not_applicable', localEnabled: connection.enabled, check: connection.check || { configuration: 'passed' },
     realms: summary.bindings.filter(binding => String(binding.connectionId) === String(connection.connectionId)) }];
 }

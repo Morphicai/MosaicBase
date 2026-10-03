@@ -30,5 +30,4 @@ export const authConsoleApi = {
   inspect: (key) => request({ type: 'post', url: '/auth/onboarding/integrations/' + encodeURIComponent(key) + '/inspect', showTip: false }),
   importIntegrationMethod: (key, method, data) => request({ type: 'post', url: '/auth/onboarding/integrations/' + encodeURIComponent(key) + '/methods/' + encodeURIComponent(method) + '/import', data, showTip: false }),
   checkConnection: (key) => request({ type: 'post', url: '/auth/onboarding/connections/' + encodeURIComponent(key) + '/check', showTip: false }),
-  beginTrial: (realm, connectionKey) => request({ type: 'post', url: '/auth/trials/realms/' + encodeURIComponent(realm) + '/begin', data: { connectionKey }, showTip: false }),
 };

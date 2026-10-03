@@ -1,5 +1,6 @@
 import type { VerifiedExternalIdentity } from './index';
 import { assertNoSensitiveIdentityOutput } from './identity-output';
+import { assertAuthMethodIdentity } from './method-identity';
 
 export const AUTH_PROVIDER_PROTOCOL = 'optimus.auth-credential/v1' as const;
 
@@ -20,8 +21,10 @@ export interface ProviderFlowContext {
 export interface ProviderMethod {
   methodKey: string;
   kind: string;
+  slug: string;
+  name: string;
+  icon: string;
   interaction: 'redirect' | 'credential-request' | 'challenge';
-  displayName: string;
   upstreamState: 'enabled' | 'disabled' | 'unknown';
   capabilities: { signIn: boolean; signUp: boolean; recovery: boolean };
   identifierKinds?: Array<'username' | 'email' | 'phone'>;

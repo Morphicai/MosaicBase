@@ -2,6 +2,7 @@ import type { AuthProviderConnection } from './index';
 import type { ProviderMethod } from './service-protocol';
 import { assertSafeSettingsOutput } from './settings';
 import { NativeCredentialRequestDescriptor, parseLocalPasswordPolicy } from './native-password';
+import { assertAuthMethodIdentity } from './method-identity';
 
 export interface ProviderInspectionContext {
   providerKind: string;
@@ -41,7 +42,9 @@ export interface ProviderMethodDescriptor {
 
 export interface ProviderPublicMethod {
   kind: string;
-  displayName: string;
+  slug: string;
+  name: string;
+  icon: string;
   interaction: 'redirect' | 'credential-request' | 'challenge';
   credentialRequest?: NativeCredentialRequestDescriptor;
 }
@@ -53,9 +56,10 @@ export interface ProviderPublicationContext {
 }
 
 export function assertProviderPublicMethod(value: ProviderPublicMethod): void {
-  shape(value, ['kind', 'displayName', 'interaction', 'credentialRequest']);
-  if (!identifier(value.kind) || value.kind.length > 32 || typeof value.displayName !== 'string' || !value.displayName.trim() || value.displayName.length > 100 ||
+  shape(value, ['kind', 'slug', 'name', 'icon', 'interaction', 'credentialRequest']);
+  if (!identifier(value.kind) || value.kind.length > 32 ||
       !['redirect', 'credential-request', 'challenge'].includes(value.interaction)) throw new Error('Invalid public provider method');
+  assertAuthMethodIdentity(value);
   if (value.credentialRequest) {
     const request = value.credentialRequest;
     shape(request, ['kind', 'providerKind', 'connectionKey', 'identifierKinds', 'password', 'registrationEnabled', 'recoveryEnabled', 'requireVerifiedIdentifier']);
@@ -80,7 +84,7 @@ export interface ProviderInspectionAdapter {
   describePublicMethod(connection: AuthProviderConnection, method: ProviderPublicationContext): ProviderPublicMethod | null;
 }
 
-const methodKeys = ['methodKey', 'kind', 'interaction', 'displayName', 'upstreamState', 'configuration', 'capabilities', 'identifierKinds', 'listed'];
+const methodKeys = ['methodKey', 'kind', 'slug', 'name', 'icon', 'interaction', 'upstreamState', 'configuration', 'capabilities', 'identifierKinds', 'listed'];
 const identifier = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9._:-]{1,128}$/.test(value);
 function shape(value: any, allowed: string[]) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !allowed.includes(key))) throw new Error('Invalid provider inspection shape');
@@ -100,9 +104,10 @@ export function assertProviderInspection(value: ProviderInspection): void {
   for (const method of value.methods) {
     shape(method, methodKeys);
     shape(method.capabilities, ['signIn', 'signUp', 'recovery']);
-    if (!identifier(method.methodKey) || !identifier(method.kind) || seen.has(method.methodKey) || typeof method.displayName !== 'string' || typeof method.listed !== 'boolean' ||
+    if (!identifier(method.methodKey) || !identifier(method.kind) || seen.has(method.methodKey) || typeof method.listed !== 'boolean' ||
         !['redirect', 'credential-request', 'challenge'].includes(method.interaction) || !['enabled', 'disabled', 'unknown'].includes(method.upstreamState) ||
         !['passed', 'needs_setup', 'unknown'].includes(method.configuration) || (['signIn', 'signUp', 'recovery'] as const).some(key => typeof method.capabilities[key] !== 'boolean')) throw new Error('Invalid provider method');
+    assertAuthMethodIdentity(method);
     seen.add(method.methodKey);
   }
   for (const issue of value.issues) {

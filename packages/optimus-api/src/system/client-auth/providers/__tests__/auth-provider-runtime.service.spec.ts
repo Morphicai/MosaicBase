@@ -158,7 +158,7 @@ describe("AuthProviderRuntimeService", () => {
         const { service, connection } = setup();
         connection.connectionKey = 'company-sso'; connection.methodKind = 'corporate-sso'; connection.displayName = 'Company SSO';
         connection.publicConfig = { issuer: 'https://sso.example', clientId: 'company', redirectUri: 'https://api.example/api/auth/callback' };
-        expect((await service.publicConfig('shop')).methods).toEqual([{ connectionKey: 'company-sso', kind: 'corporate-sso', displayName: 'Company SSO', interaction: 'redirect', displayOrder: 0 }]);
+        expect((await service.publicConfig('shop')).methods).toEqual([{ connectionKey: 'company-sso', kind: 'corporate-sso', slug: 'corporate-sso', name: 'Company SSO', icon: 'custom', interaction: 'redirect', displayOrder: 0 }]);
     });
 
     it('returns a stable public order and version when bindings have equal display orders', async () => {

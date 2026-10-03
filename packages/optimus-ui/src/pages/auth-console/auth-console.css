@@ -17,6 +17,8 @@
 .auth-login-preview { padding: 20px; background: color-mix(in srgb, currentColor 4%, transparent); border-radius: 8px; }
 .auth-preview-buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
 .auth-preview-button { display: inline-block; margin-top: 12px; padding: 10px 20px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 6px; }
+.auth-method-icon { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-right: 8px; border-radius: 5px; background: color-mix(in srgb, currentColor 10%, transparent); font-size: 10px; font-weight: 700; vertical-align: middle; }
+.auth-method-icon::before { content: attr(data-icon); }
 .auth-project-selector { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 24px; }
 .auth-check-row { display: flex; flex-direction: column; gap: 8px; padding: 16px 0; border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent); }
 @media (max-width: 960px) { .auth-console-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; } .auth-source-detail { border-left: 0; padding-left: 0; } }

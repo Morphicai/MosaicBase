@@ -20,11 +20,11 @@
 
 ### Requirement: 项目管理列表与公开配置保持一致
 
-项目登录管理表 SHALL 展示 summary 返回的全部标准可见 Connection，保留已发布、未发布和暂停的路径，不按登录方式名称枚举过滤。每条路径 SHALL 显示唯一 connectionKey、当前项目发布状态、配置检查及可选试登录结果。有效按钮预览 SHALL 读取所选 Realm 的 public-config，不复制认证准入规则；失败 SHALL 显示错误。公开方法 SHALL 按 displayOrder、connectionKey 稳定排序。
+项目登录管理表 SHALL 展示 summary 返回的全部标准可见 Connection，保留已发布、未发布和暂停的路径，不按登录方式名称枚举过滤。每条路径 SHALL 显示唯一 connectionKey、当前项目发布状态和配置检查。适配器能力目录已经表达供应商方式事实，后台不要求管理员试登录。有效按钮预览 SHALL 读取所选 Realm 的 public-config，不复制认证准入规则；失败 SHALL 显示错误。公开方法 SHALL 按 displayOrder、connectionKey 稳定排序。
 
-#### Scenario: 新方式发布且尚未试登录
-- **WHEN** Apple、Microsoft 或任意适配器类型的路径通过配置检查并发布，但试登录为 pending
-- **THEN** 项目表显示对应 ID 和已发布状态，公开配置允许的按钮出现在后台预览及 C 端，试登录不成为门槛
+#### Scenario: 适配器能力目录返回新方式
+- **WHEN** Apple、Microsoft 或任意适配器类型由能力目录返回，且路径配置检查通过
+- **THEN** 项目表显示对应 ID、适配器名称和图标 key，方式可以发布，不需要管理员试登录
 
 #### Scenario: 刷新与取消发布
 - **WHEN** 从来源发布后切换到项目表、刷新页面，或从项目表取消发布
@@ -33,6 +33,30 @@
 #### Scenario: 项目范围与同序号
 - **WHEN** 管理员切换项目或多条方式使用相同展示序号
 - **THEN** 预览只呈现所选 Realm 的公开方法，忽略旧项目未完成响应；同序号按 connectionKey 排列，与默认 UI 一致
+
+### Requirement: 操作按频率收拢并避免重复发布
+
+认证来源方式表 SHALL 使用平台 summary Binding 显示已发布项目数量和名称；已发布方式主操作 SHALL 为“管理发布”。检查及启停/结束会话 SHALL 收拢在权限受控的次级菜单，危险操作 SHALL 明确影响范围并要求确认。接入向导 SHALL 不重复呈现方式表或要求试登录才能进入发布；上游状态不再单独重复展示。
+
+#### Scenario: 已发布方式管理
+- **WHEN** 方式已发布到一个或多个项目
+- **THEN** 来源表显示已发布数量及名称，优先打开已发布项目；该项目显示已发布状态，名称及顺序未变时不允许重复提交，修改展示不重新创建/启用 Binding
+
+#### Scenario: 暂停且已发布
+- **WHEN** 来源或路径已暂停但其 Binding 仍启用
+- **THEN** 发布关系继续可见，管理及取消发布仍可操作；取消只暂停对应项目的新登录并保留已有会话
+
+#### Scenario: 次级操作与权限
+- **WHEN** 管理员打开更多操作或只读用户尝试操作
+- **THEN** 暂停与停用并结束会话使用不同策略，结束会话先确认范围；缺少写权限时菜单不允许执行
+
+### Requirement: 适配器返回标准展示身份
+
+适配器公开方法 SHALL 返回 `slug`、`name`、`icon`。slug SHALL 使用跨供应商标准值表达登录身份，允许扩展值但不得包含供应商实例名；icon SHALL 是本地注册表 key，不得是远程 URL。平台 SHALL 原样安全公开这些字段，项目 Binding 的展示名称可以覆盖 name，但不得修改 slug 的身份含义。
+
+#### Scenario: 同一第三方跨供应商
+- **WHEN** Auth0 Google 和 Supabase Google 都返回 Google 能力
+- **THEN** 两条路径的 slug 都是 `google`，icon 都可解析为 Google 图标，connectionKey 仍保持不同
 
 
 ## ADDED Requirements

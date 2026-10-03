@@ -85,7 +85,7 @@ export class AuthProviderSourceService {
         if (!descriptor) return null;
         assertProviderPublicMethod(descriptor);
         if (descriptor.credentialRequest && descriptor.credentialRequest.connectionKey !== row.connectionKey) throw new BadRequestException('Public method scope mismatch');
-        return descriptor;
+        return { ...descriptor, name: descriptor.name, icon: descriptor.icon || descriptor.slug };
     }
 }
 

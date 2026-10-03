@@ -35,10 +35,12 @@ export interface ProviderCompleteResponse {
 
 export interface PublicAuthMethodDescriptor {
     connectionKey: string;
-    kind: AuthMethodKind;
+    kind: string;
+    slug: string;
+    name: string;
+    icon: string;
     displayOrder: number;
     interaction: "redirect" | "credential-request" | "challenge";
-    displayName: string;
     credentialRequest?: NativeCredentialRequestDescriptor;
 }
 
@@ -161,7 +163,7 @@ export class AuthProviderRuntimeService {
             const descriptor = provided ? { ...provided, connectionKey: connection.connectionKey, displayOrder: binding.displayOrder } : null;
             if (descriptor) {
                 const displayName = binding.bindingConfig?.displayName;
-                if (typeof displayName === "string" && displayName.trim() && displayName.length <= 100) descriptor.displayName = displayName;
+                if (typeof displayName === "string" && displayName.trim() && displayName.length <= 100) descriptor.name = displayName;
                 methods.push(descriptor);
             }
         }

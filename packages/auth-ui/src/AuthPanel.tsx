@@ -18,6 +18,8 @@ const field: CSSProperties = { boxSizing: "border-box", width: "100%", minHeight
 const primary: CSSProperties = { ...field, border: "none", background: "#2155a5", color: "#fff", fontWeight: 650, cursor: "pointer", marginTop: 8 };
 const secondary: CSSProperties = { ...field, border: "1px solid #747775", color: "#1f1f1f", background: "#fff", fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10, fontFamily: "Google Sans, Arial, sans-serif" };
 const label: CSSProperties = { display: "block", marginBottom: 6, fontSize: 13, fontWeight: 600 };
+const iconStyle: CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 22, height: 22, borderRadius: 6, background: "#eef2f7", color: "#24324a", fontSize: 12, fontWeight: 700 };
+const iconGlyph = (icon?: string): string => ({ google: "G", microsoft: "⊞", apple: "", github: "◖", facebook: "f", discord: "◌", kakao: "K", linkedin: "in", twitter: "𝕏", wechat: "微", "username-password": "••" }[icon || ""] || "•");
 
 export function AuthPanel({ className, title = "Sign in", initialMode = "login", onSuccess, onRedirect }: AuthPanelProps) {
   const { client, state, config, configError, loadingConfig, reloadConfig } = useAuth();
@@ -129,11 +131,11 @@ export function AuthPanel({ className, title = "Sign in", initialMode = "login",
         <button type="button" onClick={() => { void reloadConfig(); }}>Check again</button>
       </div>}
       {!configError && redirectMethods.map((method) => <button key={method.connectionKey} type="button" data-testid={`auth-redirect-${method.connectionKey}`} style={{ ...secondary, marginBottom: 14 }} disabled={busy || !client} onClick={() => { void startRedirect(method.connectionKey); }}>
-        {method.displayName || "Continue"}
+        <span className={`auth-method-icon auth-method-icon-${method.icon || method.slug || "custom"}`} aria-label={method.icon || method.slug || "custom"} style={iconStyle}>{iconGlyph(method.icon || method.slug)}</span>{method.name || "Continue"}
       </button>)}
       {!configError && passwordMethods.length > 0 && <>
         {redirectMethods.length > 0 && <p style={{ textAlign: "center", color: "#64748b", fontSize: 13, margin: "14px 0" }}>or use a password</p>}
-        {(passwordMethods.length > 1 || passwordSelectionMissing) && <div style={{ marginBottom: 12 }}><label htmlFor={`${formId}-connection`} style={label}>Password provider</label><select id={`${formId}-connection`} value={passwordMethod?.connectionKey || ""} onChange={(event) => { setPasswordConnectionKey(event.target.value); setKind(null); setIdentifier(""); setPassword(""); setError(null); }} style={field}>{passwordSelectionMissing && <option value="" disabled>Choose a password method</option>}{passwordMethods.map((method) => <option key={method.connectionKey} value={method.connectionKey}>{method.displayName || method.connectionKey} · {method.connectionKey}</option>)}</select></div>}
+        {(passwordMethods.length > 1 || passwordSelectionMissing) && <div style={{ marginBottom: 12 }}><label htmlFor={`${formId}-connection`} style={label}>Password provider</label><select id={`${formId}-connection`} value={passwordMethod?.connectionKey || ""} onChange={(event) => { setPasswordConnectionKey(event.target.value); setKind(null); setIdentifier(""); setPassword(""); setError(null); }} style={field}>{passwordSelectionMissing && <option value="" disabled>Choose a password method</option>}{passwordMethods.map((method) => <option key={method.connectionKey} value={method.connectionKey}>{method.name || method.connectionKey} · {method.connectionKey}</option>)}</select></div>}
         {passwordSelectionMissing && <p role="status">The selected password method is no longer available. Choose another method to continue.</p>}
         {passwordMethod && policy && selectedKind && <>
         <form onSubmit={(event) => { void submitPassword(event); }}>

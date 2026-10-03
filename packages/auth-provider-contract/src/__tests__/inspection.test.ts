@@ -3,23 +3,31 @@ import test from 'node:test';
 import { assertProviderInspection, ProviderInspection, assertProviderPublicMethod } from '../inspection';
 import { toNativeCredentialRequestDescriptor, DEFAULT_LOCAL_PASSWORD_POLICY } from '../native-password';
 import { ProviderExtensionRegistry } from '../extension';
+import { STANDARD_AUTH_METHOD_SLUGS } from '../method-identity';
 
 const inspection = (): ProviderInspection => ({ providerKind: 'fixture', scope: { key: 'fixture-main' }, connectionStatus: 'ready',
   observedAt: '2026-10-02T00:00:00Z', validUntil: '2026-10-02T00:05:00Z', configRevision: 'revision', coverage: { complete: false, description: 'protocol only' },
-  methods: [{ methodKey: 'hosted-login', kind: 'federated', displayName: 'Fixture', listed: true, configuration: 'passed', upstreamState: 'unknown', interaction: 'redirect', capabilities: { signIn: true, signUp: false, recovery: false } }], issues: [], actions: [] });
+  methods: [{ methodKey: 'hosted-login', kind: 'federated', slug: 'oidc', name: 'Fixture', icon: 'oidc', listed: true, configuration: 'passed', upstreamState: 'unknown', interaction: 'redirect', capabilities: { signIn: true, signUp: false, recovery: false } }], issues: [], actions: [] });
 
 test('public methods accept extensible kinds and reject credentials and publication authority', () => {
-  const descriptor = { kind: 'corporate-sso', displayName: 'Company login', interaction: 'redirect' as const };
+  const descriptor = { kind: 'corporate-sso', slug: 'corporate-sso', name: 'Company login', icon: 'custom', interaction: 'redirect' as const };
   assert.doesNotThrow(() => assertProviderPublicMethod(descriptor));
   for (const extra of [{ accessToken: 'private' }, { connectionKey: 'another' }, { published: true }]) assert.throws(() => assertProviderPublicMethod({ ...descriptor, ...extra } as any));
   assert.throws(() => assertProviderPublicMethod({ ...descriptor, kind: 'x'.repeat(33) }));
 });
 
+test('standard method slugs are provider-neutral and icon keys stay local', () => {
+  assert.ok(STANDARD_AUTH_METHOD_SLUGS.includes('google'));
+  assert.ok(STANDARD_AUTH_METHOD_SLUGS.includes('microsoft'));
+  assert.doesNotThrow(() => assertProviderPublicMethod({ kind: 'google', slug: 'google', name: 'Google', icon: 'google', interaction: 'redirect' }));
+  assert.throws(() => assertProviderPublicMethod({ kind: 'google', slug: 'google', name: 'Google', icon: 'https://icons.example/google.svg', interaction: 'redirect' }));
+});
+
 test('public credential policy allows safe limits without accepting credential values', () => {
   const credentialRequest = toNativeCredentialRequestDescriptor('password-main', DEFAULT_LOCAL_PASSWORD_POLICY);
-  assert.doesNotThrow(() => assertProviderPublicMethod({ kind: 'password', displayName: 'Password', interaction: 'credential-request', credentialRequest }));
-  assert.throws(() => assertProviderPublicMethod({ kind: 'password', displayName: 'Password', interaction: 'credential-request', credentialRequest: { ...credentialRequest, password: { minimumLength: 1, maximumLength: 128 } } }));
-  assert.throws(() => assertProviderPublicMethod({ kind: 'password', displayName: 'Password', interaction: 'credential-request', credentialRequest: { ...credentialRequest, password: { ...credentialRequest.password, value: 'private' } } as any }));
+  assert.doesNotThrow(() => assertProviderPublicMethod({ kind: 'password', slug: 'username-password', name: 'Password', icon: 'username-password', interaction: 'credential-request', credentialRequest }));
+  assert.throws(() => assertProviderPublicMethod({ kind: 'password', slug: 'username-password', name: 'Password', icon: 'username-password', interaction: 'credential-request', credentialRequest: { ...credentialRequest, password: { minimumLength: 1, maximumLength: 128 } } }));
+  assert.throws(() => assertProviderPublicMethod({ kind: 'password', slug: 'username-password', name: 'Password', icon: 'username-password', interaction: 'credential-request', credentialRequest: { ...credentialRequest, password: { ...credentialRequest.password, value: 'private' } } as any }));
 });
 
 test('inspection permits partial observations but rejects credential material and platform authority', () => {

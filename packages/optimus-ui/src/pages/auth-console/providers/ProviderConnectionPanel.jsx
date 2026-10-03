@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Collapse, Descriptions, Form, Space, Spin, Typography } from 'antd';
 import PermButton from '../../../shared/components/PermButton';
 import { authConsoleApi } from '../../../apis/auth';
-import { requireSuccess } from '../useAuthTrial';
+import { requireSuccess } from '../auth-result';
 import { sourceValues } from '../source-model';
 import ProviderConnectionFields from './ProviderConnectionFields';
 import { safeDashboardUrl } from './panel-registry';
@@ -54,19 +54,19 @@ export default function ProviderConnectionPanel({ source, manifest, onSaved, onD
     finally { if (isCurrent()) setBusy(false); }
   };
   return <>
-    <Typography.Paragraph type="secondary">检查只读取供应商能力，不发起用户登录。需要验证时，在“登录方式”中主动选择试登录。</Typography.Paragraph>
+    <Typography.Paragraph type="secondary">检查只读取供应商能力和连接配置，不发起用户登录。适配器返回的能力目录作为可用登录方式事实来源。</Typography.Paragraph>
     {failure && <Alert type="error" showIcon message="接入检查未完成" description={failure} style={{ marginBottom: 16 }} />}
     {source.sourceType === 'integration' && !inspection && !failure && <Spin />}
     {inspection && <>
       <Descriptions column={1} size="small" style={{ marginBottom: 16 }}>
-        <Descriptions.Item label="连接检查">{({ ready: '检查通过，仍需验证登录', needs_setup: '需要完成接入', unknown: '当前无法确认' })[inspection.connectionStatus]}</Descriptions.Item>
+        <Descriptions.Item label="连接检查">{({ ready: '检查通过', needs_setup: '需要完成接入', unknown: '当前无法确认' })[inspection.connectionStatus]}</Descriptions.Item>
         <Descriptions.Item label="最近检查">{new Date(inspection.observedAt).toLocaleString()}</Descriptions.Item>
         <Descriptions.Item label="探测范围">{inspection.coverage.description}</Descriptions.Item>
       </Descriptions>
       {(inspection.issues || []).map(issue => <Alert key={issue.code} type={inspection.connectionStatus === 'ready' ? 'info' : 'warning'} showIcon message={issue.message} style={{ marginBottom: 12 }} />)}
       <Space wrap style={{ marginBottom: 20 }}>
         {(inspection.actions || []).filter(action => action.kind === 'open_dashboard' && safeDashboardUrl(action.url)).map(action => <Button key={action.key} href={action.url} target="_blank" rel="noopener noreferrer">{action.label}</Button>)}
-        <PermButton code="platform:auth:write" what="检查供应商连接" onClick={refresh} loading={busy}>重新检查</PermButton>
+        <PermButton code="platform:auth:write" what="检查供应商连接" onClick={refresh} loading={busy}>检查供应商</PermButton>
       </Space>
     </>}
     {!manifest ? <Alert type="warning" message="当前部署缺少此来源的配置插件" /> : <Form form={form} layout="vertical" disabled={busy} onValuesChange={() => onDirtyChange(true)} style={{ maxWidth: 700 }}>

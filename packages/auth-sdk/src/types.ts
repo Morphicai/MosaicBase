@@ -48,8 +48,10 @@ export interface PasswordPolicy {
 export interface AuthMethod {
   connectionKey: string;
   kind: string;
+  slug: string;
+  name: string;
+  icon: string;
   interaction: "redirect" | "credential-request" | "challenge";
-  displayName: string;
   displayOrder: number;
   credentialRequest?: PasswordPolicy;
 }

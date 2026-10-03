@@ -238,7 +238,7 @@ export class AuthProviderIntegrationService {
         const methods = (integration.discoverySnapshot.methods as any[] || inspection.methods);
         return { integration: safeIntegration(integration), inspection, complete: inspection.coverage.complete, observedAt: inspection.observedAt,
             methods: await Promise.all(methods.map(async method => {
-                const connection = paths.find(path => path.upstreamMethodKey === method.methodKey);
+            const connection = paths.find(path => path.upstreamMethodKey === method.methodKey);
                 const runtime = adapter.describeMethod(context, method.methodKey);
                 const declared = runtime && Object.values(adapter.manifest.runtimeMethods || {}).some(item => item.driverKey === runtime.driverKey && item.methodKind === runtime.methodKind);
                 const supported = !!declared && this.control.canExecuteDriver(runtime.driverKey);
@@ -255,7 +255,7 @@ export class AuthProviderIntegrationService {
         const existing = await this.connectionRepository().findOne({ where: { integrationId: row.integrationId, upstreamMethodKey: methodKey } });
         if (existing) return { connectionKey: existing.connectionKey, reused: true };
         const runtime = this.catalog.get(row.providerKind).describeMethod(await this.inspectionContext(row), methodKey);
-        const connection = await this.control.createConnection({ connectionKey: input.connectionKey || sourceKey(`${key}-${method.kind}`), displayName: method.displayName,
+            const connection = await this.control.createConnection({ connectionKey: input.connectionKey || sourceKey(`${key}-${method.slug}`), displayName: method.name,
             driverKey: runtime.driverKey, integrationId: String(row.integrationId), upstreamMethodKey: methodKey, methodKind: runtime.methodKind, publicConfig: runtime.publicConfig } as any, actorId);
         if (input.realmKey) await this.control.bindConnection(input.realmKey, { connectionId: String(connection.connectionId), enabled: false, isDefault: false } as any, actorId);
         return { connectionKey: connection.connectionKey, reused: false, next: method.configuration === 'needs_setup' ? 'configure_then_publish' : 'publish_when_ready' };

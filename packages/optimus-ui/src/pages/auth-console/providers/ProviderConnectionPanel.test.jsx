@@ -23,7 +23,7 @@ test('custom plugin APIs are bound to one source and parent refresh reads actual
   await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
   expect(authConsoleApi.configureSource).toHaveBeenCalledWith('integration', 'source-a', { displayName: 'Fixture', values: { clientId: 'app' } });
   expect(authConsoleApi.inspect).toHaveBeenCalledWith('source-a');
-  expect(screen.getByText('检查通过，仍需验证登录')).toBeInTheDocument();
+  expect(screen.getByText('检查通过')).toBeInTheDocument();
 });
 test('external navigation is safe and cannot mark the method verified or published', async () => {
   const onSaved = jest.fn();

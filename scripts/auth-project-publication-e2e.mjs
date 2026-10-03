@@ -75,7 +75,7 @@ const connection = before.connections.find(row => {
   const binding = before.bindings.find(item => String(item.realmId) === String(realm.realmId) && String(item.connectionId) === String(row.connectionId));
   if (process.env.AUTH_E2E_CONNECTION_KEY) return row.connectionKey === process.env.AUTH_E2E_CONNECTION_KEY;
   return binding?.bindingConfig?.displayName && !binding.isDefault && row.enabled && row.check?.configuration === 'passed' &&
-    row.check?.signIn === 'pending' && integrations.some(item => String(item.integrationId) === String(row.integrationId) && item.providerKind === 'supabase');
+    integrations.some(item => String(item.integrationId) === String(row.integrationId) && item.providerKind === 'supabase');
 });
 assert.ok(connection, 'Choose an imported redirect method with an existing binding (AUTH_E2E_CONNECTION_KEY)');
 const integration = integrations.find(row => String(row.integrationId) === String(connection.integrationId));
@@ -83,7 +83,6 @@ assert.ok(integration, 'This flow publishes from an existing provider source');
 const original = before.bindings.find(row => String(row.realmId) === String(realm.realmId) && String(row.connectionId) === String(connection.connectionId));
 assert.ok(original?.bindingConfig?.displayName, 'An existing named binding is required for exact restoration');
 report.connectionKey = connection.connectionKey;
-report.optionalTrialPending = connection.check?.signIn === 'pending';
 const displayName = original.bindingConfig.displayName.slice(0, 80) + ' · 自动验收';
 const displayOrder = original.displayOrder === 1000 ? 999 : original.displayOrder + 1;
 let mutated = false;
@@ -95,6 +94,12 @@ async function projectPanel(page) {
   await page.getByRole('tab', { name: '项目登录', exact: true }).click();
   const panel = page.getByRole('tabpanel', { name: '项目登录', exact: true });
   await expect(panel.getByRole('columnheader', { name: '项目发布', exact: true })).toBeVisible();
+  const selector = panel.locator('.auth-project-selector .ant-select');
+  await expect(selector).toBeVisible();
+  if (await selector.locator('.ant-select-selection-item').getAttribute('title') !== realm.name) {
+    await selector.locator('.ant-select-selector').click();
+    await page.locator('.ant-select-item-option-content').getByText(realm.name, { exact: true }).click();
+  }
   return panel;
 }
 async function verifyProject(page, config, published) {
@@ -107,18 +112,19 @@ async function verifyProject(page, config, published) {
   const preview = panel.getByRole('region', { name: '项目登录按钮预览' });
   await expect(preview.getByText('正在读取项目公开登录配置…')).toHaveCount(0);
   await expect(preview.getByText('读取登录预览失败')).toHaveCount(0);
-  await expect(preview.locator('.auth-preview-button')).toHaveText(config.methods.map(method => method.displayName));
+  await expect(preview.locator('.auth-preview-button')).toHaveText(config.methods.map(method => method.name));
   if (published) {
     await expect(row.getByText(displayName, { exact: true })).toBeVisible();
     await expect(row.getByRole('cell', { name: String(displayOrder), exact: true })).toBeVisible();
-    if (report.optionalTrialPending) await expect(row.getByText('尚未试登录', { exact: true })).toBeVisible();
   }
   return row;
 }
 async function verifyPortal(page, config) {
   await page.goto(portalOrigin + '/auth', { waitUntil: 'domcontentloaded' });
   const methods = config.methods.filter(method => method.interaction === 'redirect');
-  await expect(page.locator('[data-testid^="auth-redirect-"]')).toHaveText(methods.map(method => method.displayName));
+  const buttons = page.locator('[data-testid^="auth-redirect-"]');
+  await expect(buttons).toHaveCount(methods.length);
+  for (let index = 0; index < methods.length; index += 1) await expect(buttons.nth(index)).toContainText(methods[index].name);
   const ids = await page.locator('[data-testid^="auth-redirect-"]').evaluateAll(buttons => buttons.map(button => button.dataset.testid));
   assert.deepEqual(ids, methods.map(method => 'auth-redirect-' + method.connectionKey));
 }
@@ -152,10 +158,13 @@ try {
   await sourcePanel.locator('.auth-source-list-item').filter({ hasText: integration.displayName }).click();
   // The source ID is visually truncated by AntD; use its stable upstream method row key.
   const methodRow = sourcePanel.locator('tr[data-row-key=' + JSON.stringify(connection.upstreamMethodKey) + ']');
-  await expect(methodRow.getByRole('button', { name: '发布到项目', exact: true })).toBeEnabled();
-  await methodRow.getByRole('button', { name: '发布到项目', exact: true }).click();
+  const otherPublications = before.bindings.filter(binding => binding.enabled && String(binding.connectionId) === String(connection.connectionId) && String(binding.realmId) !== String(realm.realmId)).length;
+  await expect(methodRow.getByText(otherPublications ? `已发布 · ${otherPublications} 个项目` : '未发布', { exact: true })).toBeVisible();
+  const publicationAction = otherPublications ? '管理发布' : '发布到项目';
+  await expect(methodRow.getByRole('button', { name: publicationAction, exact: true })).toBeEnabled();
+  await methodRow.getByRole('button', { name: publicationAction, exact: true }).click();
   const drawer = admin.getByRole('dialog');
-  await expect(drawer.getByText('发布到项目', { exact: true })).toBeVisible();
+  await expect(drawer.getByText(otherPublications ? '管理项目发布' : '发布到项目', { exact: true })).toBeVisible();
   await drawer.locator('.ant-select-selector').click();
   await admin.locator('.ant-select-item-option-content').getByText(realm.name, { exact: true }).click();
   await drawer.getByLabel('前台按钮名称').fill(displayName);
@@ -163,12 +172,17 @@ try {
   await expect(drawer.getByRole('button', { name: /^发\s*布$/ })).toBeEnabled();
   await drawer.getByRole('button', { name: /^发\s*布$/ }).click();
   await expect(drawer).toBeHidden();
+  await expect(methodRow.getByText(`已发布 · ${otherPublications + 1} 个项目`, { exact: true })).toBeVisible();
+  await expect(methodRow.getByRole('button', { name: '管理发布', exact: true })).toBeEnabled();
+  await expect(methodRow.getByRole('button', { name: '发布到项目', exact: true })).toHaveCount(0);
+  await admin.screenshot({ path: resolve(artifacts, 'published-source.png'), fullPage: true });
+  checks.push('source publication count and manage action update after publishing');
   const saved = (await summary()).bindings.find(row => String(row.realmId) === String(realm.realmId) && String(row.connectionId) === String(connection.connectionId));
   assert.equal(saved.enabled, true);
   assert.equal(saved.bindingConfig.displayName, displayName);
   assert.equal(saved.displayOrder, displayOrder);
   const published = await publicConfig(true, connection);
-  assert.equal(published.methods.find(method => method.connectionKey === connection.connectionKey).displayName, displayName);
+  assert.equal(published.methods.find(method => method.connectionKey === connection.connectionKey).name, displayName);
   await verifyProject(admin, published, true);
   await admin.screenshot({ path: resolve(artifacts, 'published-project.png'), fullPage: true });
   await admin.reload();
@@ -179,7 +193,13 @@ try {
   stage('unpublish from project UI');
 
   const row = await verifyProject(admin, published, true);
-  await row.getByRole('button', { name: '取消发布', exact: true }).click();
+  await row.getByRole('button', { name: '管理发布', exact: true }).click();
+  const manager = admin.getByRole('dialog');
+  await expect(manager.getByText('此项目已发布', { exact: true })).toBeVisible();
+  await expect(manager.getByRole('button', { name: '保存展示', exact: true })).toBeDisabled();
+  await expect(manager.getByRole('button', { name: /^发\s*布$/ })).toHaveCount(0);
+  await manager.getByRole('button', { name: '取消此项目发布', exact: true }).click();
+  await expect(manager).toBeHidden();
   await expect(row.getByText('未发布', { exact: true })).toBeVisible();
   const removed = await publicConfig(false, connection);
   await verifyProject(admin, removed, false);

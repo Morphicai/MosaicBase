@@ -1,7 +1,7 @@
 import { withOidcInspection, withSupabaseInspection, withLocalInspection } from "./provider-inspection.adapters";
 import { Injectable } from "@nestjs/common";
 import { OnboardingAdapter, OnboardingAdapterManifest, ProviderExtensionRegistry, validateFields } from "@optimus/auth-provider-contract";
-import { auth0OnboardingAdapter, googleOnboardingAdapter, supabaseOnboardingAdapter, usernamePasswordOnboardingAdapter } from "./provider-onboarding.adapters";
+import { auth0OnboardingAdapter, supabaseOnboardingAdapter, usernamePasswordOnboardingAdapter } from "./provider-onboarding.adapters";
 
 @Injectable()
 export class ProviderOnboardingRegistry {
@@ -14,7 +14,6 @@ export class ProviderOnboardingRegistry {
             .filter(Boolean);
         this.registry = new ProviderExtensionRegistry(configured);
         this.register(withOidcInspection(auth0OnboardingAdapter, () => "https://manage.auth0.com/dashboard"));
-        this.register(withOidcInspection(googleOnboardingAdapter));
         this.register(withSupabaseInspection(supabaseOnboardingAdapter));
         this.register(withLocalInspection(usernamePasswordOnboardingAdapter));
         const fields = [

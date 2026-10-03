@@ -134,7 +134,7 @@ test("password login, refresh and logout verify the platform session and emit sa
   const listeners = new Set<() => void>();
   const client = createAuthClient({
     realmKey, transport,
-    initialConfig: { realmKey, name: "Shop", version: "1", methods: [{ connectionKey: "password", kind: "password", interaction: "credential-request", displayName: "Password", displayOrder: 0 }] },
+    initialConfig: { realmKey, name: "Shop", version: "1", methods: [{ connectionKey: "password", kind: "password", slug: "username-password", icon: "username-password", interaction: "credential-request", name: "Password", displayOrder: 0 }] },
     invalidation: {
       publish: () => { broadcasts++; },
       subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
@@ -163,8 +163,8 @@ test("password login, refresh and logout verify the platform session and emit sa
 test("method discovery selects the first available Google Connection or an explicit Connection", async () => {
   const requests: string[] = [];
   const config = { realmKey, name: "Shop", version: "1", methods: [
-    { connectionKey: "google-second", kind: "google" as const, interaction: "redirect" as const, displayName: "Google B", displayOrder: 20 },
-    { connectionKey: "google-first", kind: "google" as const, interaction: "redirect" as const, displayName: "Google A", displayOrder: 10 },
+    { connectionKey: "google-second", kind: "google" as const, slug: "google", icon: "google", interaction: "redirect" as const, name: "Google B", displayOrder: 20 },
+    { connectionKey: "google-first", kind: "google" as const, slug: "google", icon: "google", interaction: "redirect" as const, name: "Google A", displayOrder: 10 },
   ] };
   const client = createAuthClient({ realmKey, transport: {
     request: async <T>(request: { path: string; body?: Record<string, unknown> }) => {
@@ -183,9 +183,9 @@ test("method discovery selects the first available Google Connection or an expli
 test("an exact redirect ID works for an adapter-defined kind without sending its name", async () => {
   const calls: AuthHttpRequest[] = [];
   const client = createAuthClient({ realmKey, initialConfig: { realmKey, name: 'Shop', version: '2', methods: [
-    { connectionKey: 'company-b', kind: 'corporate-sso', interaction: 'redirect', displayName: 'Company B', displayOrder: 20 },
-    { connectionKey: 'company-a', kind: 'corporate-sso', interaction: 'redirect', displayName: 'Company A', displayOrder: 10 },
-    { connectionKey: 'password', kind: 'password', interaction: 'credential-request', displayName: 'Password', displayOrder: 0 },
+    { connectionKey: 'company-b', kind: 'corporate-sso', slug: 'corporate-sso', icon: 'custom', interaction: 'redirect', name: 'Company B', displayOrder: 20 },
+    { connectionKey: 'company-a', kind: 'corporate-sso', slug: 'corporate-sso', icon: 'custom', interaction: 'redirect', name: 'Company A', displayOrder: 10 },
+    { connectionKey: 'password', kind: 'password', slug: 'username-password', icon: 'username-password', interaction: 'credential-request', name: 'Password', displayOrder: 0 },
   ] }, transport: { request: async <T>(request: AuthHttpRequest) => { calls.push(request); return ok({ kind: 'redirect', transactionId: 'tx', authorizationUrl: 'https://supplier.example/authorize' } as T); } } });
   assert.equal((await client.beginRedirect({ connectionKey: 'company-b' })).error, null);
   assert.deepEqual(calls[0].body, { connectionKey: 'company-b' });
@@ -199,9 +199,9 @@ test("an exact redirect ID works for an adapter-defined kind without sending its
 test("generic begin returns the adapter interaction without exposing a provider Driver", async () => {
   const requests: AuthHttpRequest[] = [];
   const client = createAuthClient({ realmKey, initialConfig: { realmKey, name: "Shop", version: "3", methods: [
-    { connectionKey: "apple-path", kind: "apple", interaction: "redirect", displayName: "Apple", displayOrder: 0 },
-    { connectionKey: "email-path", kind: "email", interaction: "credential-request", displayName: "Email", displayOrder: 1 },
-    { connectionKey: "phone-path", kind: "phone", interaction: "challenge", displayName: "Phone", displayOrder: 2 },
+    { connectionKey: "apple-path", kind: "apple", slug: "apple", icon: "apple", interaction: "redirect", name: "Apple", displayOrder: 0 },
+    { connectionKey: "email-path", kind: "email", slug: "email", icon: "email", interaction: "credential-request", name: "Email", displayOrder: 1 },
+    { connectionKey: "phone-path", kind: "phone", slug: "phone", icon: "phone", interaction: "challenge", name: "Phone", displayOrder: 2 },
   ] }, transport: { request: async <T>(request: AuthHttpRequest) => {
     requests.push(request);
     const key = request.body?.connectionKey;
