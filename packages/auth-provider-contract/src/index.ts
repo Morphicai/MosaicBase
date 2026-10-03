@@ -29,6 +29,8 @@ export interface AuthProviderTransaction {
 export interface AuthProviderBeginResult {
     kind: "redirect" | "challenge" | "credential-request";
     authorizationUrl?: string;
+    form?: import('./form-schema').AuthFormSchema;
+    challengeSchema?: import('./form-schema').AuthChallengeSchema;
     challenge?: Record<string, unknown> | NativeCredentialRequestDescriptor;
     transactionContext?: Record<string, unknown>;
 }
@@ -136,6 +138,7 @@ export * from "./service-protocol";
 export * from "./extension";
 export * from "./inspection";
 export * from "./method-identity";
+export * from "./form-schema";
 
 async function expectRejected(fn: () => Promise<unknown>): Promise<void> {
     try {

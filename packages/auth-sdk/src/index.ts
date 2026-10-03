@@ -7,5 +7,5 @@ export type {
   AuthClientOptions, AuthError, AuthEvent, AuthHttpRequest, AuthHttpTransport,
   AuthInvalidationChannel, AuthMethod, AuthPublicConfig, AuthResult, AuthState,
   AuthStateListener, AuthStatus, AuthUser, AccountIdentifierSummary, ContactIdentifierKind, IdentifierKind, PasswordPolicy,
-  PasswordSignInInput, RegistrationInput,
+  PasswordSignInInput, RegistrationInput, AuthFormSchema, AuthFormField, AuthChallengeSchema, AuthChallengeListener,
 } from "./types";

@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { assertAuthChallengeSchema, assertAuthFormSchema, assertAuthFormValues } from '../form-schema';
+
+const schema = { version: 1 as const, fields: [
+  { id: 'identifier', type: 'text' as const, label: 'Account', required: true, semantic: 'identifier' as const },
+  { id: 'password', type: 'password' as const, label: 'Password', required: true, secret: true },
+] };
+
+test('FormSchema accepts generic provider fields and values', () => {
+  assert.doesNotThrow(() => assertAuthFormSchema(schema));
+  assert.doesNotThrow(() => assertAuthFormValues({ identifier: 'demo', password: 'private' }, schema));
+});
+
+test('FormSchema rejects remote renderers, duplicate fields and undeclared values', () => {
+  assert.throws(() => assertAuthFormSchema({ ...schema, fields: [{ ...schema.fields[0], renderer: 'https://attacker.example/widget' }] }));
+  assert.throws(() => assertAuthFormSchema({ ...schema, fields: [schema.fields[0], schema.fields[0]] }));
+  assert.throws(() => assertAuthFormValues({ identifier: 'demo', password: 'private', extra: 'value' }, schema));
+});
+
+test('ChallengeSchema validates QR and OTP lifecycle metadata', () => {
+  assert.doesNotThrow(() => assertAuthChallengeSchema({ kind: 'qrcode', challengeId: 'challenge-1', status: 'pending', expiresAt: new Date(Date.now() + 60_000).toISOString(), payload: 'opaque-payload', polling: { intervalMs: 1000, timeoutMs: 60_000 }, form: { version: 1, fields: [{ id: 'code', type: 'otp', label: 'Code', validation: { length: 6 } }] } }));
+  assert.throws(() => assertAuthChallengeSchema({ kind: 'qrcode', challengeId: 'challenge-1', status: 'pending', expiresAt: new Date(Date.now() + 60_000).toISOString(), payload: 'https://attacker.example/login' }));
+});

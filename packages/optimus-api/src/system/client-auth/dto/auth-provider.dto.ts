@@ -1,4 +1,4 @@
-import { IsOptional, IsString, Matches, MaxLength } from "class-validator";
+import { IsObject, IsOptional, IsString, Matches, MaxLength } from "class-validator";
 
 /** Clients may choose only a named Connection already bound to the Realm. */
 export class BeginProviderAuthDto {
@@ -6,10 +6,18 @@ export class BeginProviderAuthDto {
     @IsString()
     @Matches(/^[a-z][a-z0-9-]{0,63}$/)
     connectionKey?: string;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(32)
+    operation?: string;
 }
 
 /** OIDC uses code/state; token-exchange Drivers (such as Supabase) use accessToken. */
 export class CompleteProviderAuthDto {
+    @IsOptional()
+    @IsObject()
+    values?: Record<string, unknown>;
     @IsOptional()
     @IsString()
     @MaxLength(4096)

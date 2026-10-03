@@ -3,7 +3,7 @@ import { AuthProviderSourceService } from "../auth-provider-source.service";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash, randomUUID } from "crypto";
-import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, NativeCredentialRequestDescriptor, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@optimus/auth-provider-contract";
+import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, NativeCredentialRequestDescriptor, AuthFormSchema, AuthChallengeSchema, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@optimus/auth-provider-contract";
 import { Repository } from "typeorm";
 import { AuthCredentialService } from "../auth-credential.service";
 import { AuthStateStoreService } from "../auth-state-store.service";
@@ -23,6 +23,8 @@ export interface ProviderBeginResponse {
     expiresAt: Date;
     kind: "redirect" | "challenge" | "credential-request";
     authorizationUrl?: string;
+    form?: AuthFormSchema;
+    challengeSchema?: AuthChallengeSchema;
     challenge?: AuthProviderBeginResult["challenge"];
 }
 
@@ -41,6 +43,8 @@ export interface PublicAuthMethodDescriptor {
     icon: string;
     displayOrder: number;
     interaction: "redirect" | "credential-request" | "challenge";
+    form?: AuthFormSchema;
+    challenge?: AuthChallengeSchema;
     credentialRequest?: NativeCredentialRequestDescriptor;
 }
 
@@ -132,7 +136,7 @@ export class AuthProviderRuntimeService {
             if (providerState) await this.state.discardProviderState(providerState);
             throw error;
         }
-        return { transactionId, expiresAt, kind: result.kind, authorizationUrl: result.authorizationUrl, challenge: result.challenge };
+        return { transactionId, expiresAt, kind: result.kind, authorizationUrl: result.authorizationUrl, form: result.form, challengeSchema: result.challengeSchema, challenge: result.challenge };
     }
 
     async publicConfig(realmKey: string): Promise<{ realmKey: string; name: string; version: string; methods: PublicAuthMethodDescriptor[] }> {
@@ -206,10 +210,12 @@ export class AuthProviderRuntimeService {
         const driver = this.registry.get(connection.driverKey);
         try {
             const providerConnection = await this.sources.resolve(connection, { trialOnly: transaction.context.trialOnly === true, binding });
+            const values = input.values && typeof input.values === 'object' ? input.values : {};
+            const providerInput = { ...values, ...input };
             const accessTokenCompleter = driver.completeAccessToken;
-            const identity = input.accessToken && typeof accessTokenCompleter === "function"
-                ? await accessTokenCompleter.call(driver, providerConnection, transaction, input)
-                : await driver.complete(providerConnection, transaction, input);
+            const identity = providerInput.accessToken && typeof accessTokenCompleter === "function"
+                ? await accessTokenCompleter.call(driver, providerConnection, transaction, providerInput)
+                : await driver.complete(providerConnection, transaction, providerInput);
             const [currentSource, currentRealm, currentBinding] = await Promise.all([
                 this.connections.findOne({ where: { connectionId: transaction.connectionId, enabled: true } }),
                 this.realms.findOne({ where: { realmKey: transaction.realmKey, enabled: true } }),

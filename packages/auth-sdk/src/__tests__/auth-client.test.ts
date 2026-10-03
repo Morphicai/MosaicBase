@@ -121,7 +121,7 @@ test("password login, refresh and logout verify the platform session and emit sa
         return ok({ transactionId: "tx-1", kind: "credential-request" } as T);
       }
       if (request.path.includes("/complete")) {
-        assert.deepEqual(request.body, { identifierKind: "email", identifier: "sample@example.com", password: "private-password" });
+        assert.deepEqual(request.body, { values: { identifierKind: "email", identifier: "sample@example.com", password: "private-password" } });
         session = { status: "authenticated", user, realmKey };
         return ok({ user } as T);
       }

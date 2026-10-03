@@ -1,6 +1,7 @@
 import type { VerifiedExternalIdentity } from './index';
 import { assertNoSensitiveIdentityOutput } from './identity-output';
 import { assertAuthMethodIdentity } from './method-identity';
+import type { AuthFormSchema, AuthChallengeSchema } from './form-schema';
 
 export const AUTH_PROVIDER_PROTOCOL = 'optimus.auth-credential/v1' as const;
 
@@ -25,6 +26,8 @@ export interface ProviderMethod {
   name: string;
   icon: string;
   interaction: 'redirect' | 'credential-request' | 'challenge';
+  form?: AuthFormSchema;
+  challenge?: AuthChallengeSchema;
   upstreamState: 'enabled' | 'disabled' | 'unknown';
   capabilities: { signIn: boolean; signUp: boolean; recovery: boolean };
   identifierKinds?: Array<'username' | 'email' | 'phone'>;

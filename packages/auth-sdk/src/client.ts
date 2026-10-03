@@ -1,11 +1,11 @@
 import {
   AuthClientOptions, AuthError, AuthEvent, AuthHttpRequest, AuthHttpTransport, AuthMethod, AuthPublicConfig,
-  AuthResult, AuthState, AuthStateListener, AuthUser, PasswordSignInInput, RegistrationInput,
+  AuthResult, AuthState, AuthStateListener, AuthUser, PasswordSignInInput, RegistrationInput, AuthChallengeSchema, AuthChallengeListener,
   AccountIdentifierSummary, ContactIdentifierKind,
 } from "./types";
 
 interface SessionResponse { authenticated: boolean; user: AuthUser | null; realmKey: string | null }
-interface BeginResponse { transactionId: string; kind: "redirect" | "credential-request" | "challenge"; authorizationUrl?: string; challenge?: Record<string, unknown> }
+interface BeginResponse { transactionId: string; kind: "redirect" | "credential-request" | "challenge"; authorizationUrl?: string; form?: import("./types").AuthFormSchema; challenge?: AuthChallengeSchema }
 interface UserResponse { user: AuthUser }
 interface ApiEnvelope<T> { code: number; msg?: string; data: T }
 interface ApiErrorBody { code?: string | number; msg?: string; message?: string }
@@ -65,13 +65,37 @@ export class AuthClient {
     return success(config);
   }
 
-  async begin(input: { kind?: AuthMethod["kind"]; connectionKey?: string } = {}): Promise<AuthResult<{ interaction: AuthMethod["interaction"]; transactionId: string; authorizationUrl?: string; challenge?: Record<string, unknown> }>> {
+  async begin(input: { kind?: AuthMethod["kind"]; connectionKey?: string; operation?: "signIn" | "signUp" | "resetPassword" } = {}): Promise<AuthResult<{ interaction: AuthMethod["interaction"]; transactionId: string; authorizationUrl?: string; form?: import("./types").AuthFormSchema; challenge?: AuthChallengeSchema }>> {
     const method = await this.selectMethod(input.kind, undefined, input.connectionKey);
     if (method.error) return failure(method.error);
     const result = await this.beginConnection(method.data.connectionKey);
     if (result.error) return result;
     if (result.data.kind !== method.data.interaction) return failure(invalidResponse("Connection interaction does not match its public method"));
-    return success({ interaction: result.data.kind, transactionId: result.data.transactionId, authorizationUrl: result.data.authorizationUrl, challenge: result.data.challenge });
+    return success({ interaction: result.data.kind, transactionId: result.data.transactionId, authorizationUrl: result.data.authorizationUrl, form: result.data.form || method.data.form, challenge: result.data.challenge || method.data.challenge });
+  }
+
+  async complete(input: { transactionId: string; values: Record<string, unknown> }): Promise<AuthResult<{ user: AuthUser }>> {
+    const result = await this.options.transport.request<UserResponse>({ method: "POST", path: `/auth/transactions/${encodeURIComponent(input.transactionId)}/complete`, body: { values: input.values }, noStore: true });
+    if (result.error) return result;
+    return this.verifyAfterSignIn();
+  }
+
+  async subscribeChallenge(transactionId: string, listener: AuthChallengeListener, options: { intervalMs?: number; timeoutMs?: number } = {}): Promise<() => void> {
+    let active = true;
+    const intervalMs = options.intervalMs || 1000;
+    const timeoutMs = options.timeoutMs || 120000;
+    const started = Date.now();
+    const poll = async () => {
+      while (active && Date.now() - started < timeoutMs) {
+        const result = await this.options.transport.request<AuthChallengeSchema>({ method: "GET", path: `/auth/transactions/${encodeURIComponent(transactionId)}/status`, noStore: true });
+        if (result.error) break;
+        listener(result.data);
+        if (["confirmed", "expired", "rejected"].includes(result.data.status)) break;
+        await new Promise(resolve => setTimeout(resolve, intervalMs));
+      }
+    };
+    void poll();
+    return () => { active = false; };
   }
 
   async beginRedirect(input: { kind?: AuthMethod["kind"]; connectionKey?: string } = {}): Promise<AuthResult<{ authorizationUrl: string; transactionId: string }>> {
@@ -90,13 +114,9 @@ export class AuthClient {
     const started = await this.beginConnection(method.data.connectionKey);
     if (started.error) return started;
     if (started.data.kind !== "credential-request") return failure(invalidResponse("Connection does not accept a password"));
-    const completed = await this.options.transport.request<UserResponse>({
-      method: "POST", path: `/auth/transactions/${encodeURIComponent(started.data.transactionId)}/complete`,
-      body: { identifierKind: input.identifier.kind, identifier: input.identifier.value, password: input.password },
-      noStore: true,
-    });
-    if (completed.error) return completed;
-    return this.verifyAfterSignIn();
+    return this.complete({ transactionId: started.data.transactionId, values: {
+      identifierKind: input.identifier.kind, identifier: input.identifier.value, password: input.password,
+    } });
   }
 
   async register(input: RegistrationInput): Promise<AuthResult<{ user: AuthUser }>> {
