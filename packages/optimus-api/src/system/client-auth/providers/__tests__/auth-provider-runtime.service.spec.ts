@@ -161,6 +161,27 @@ describe("AuthProviderRuntimeService", () => {
         expect((await service.publicConfig('shop')).methods).toEqual([{ connectionKey: 'company-sso', kind: 'corporate-sso', displayName: 'Company SSO', interaction: 'redirect', displayOrder: 0 }]);
     });
 
+    it('returns a stable public order and version when bindings have equal display orders', async () => {
+        const connections = ['microsoft', 'apple', 'company-sso'].map(connectionKey => ({
+            connectionId: connectionKey, connectionKey, driverKey: 'generic-oidc', methodKind: 'corporate-sso',
+            displayName: connectionKey, enabled: true,
+            publicConfig: { issuer: 'https://sso.example', clientId: 'company', redirectUri: 'https://api.example/api/auth/callback' },
+        }));
+        const bindings = connections.map(connection => ({ connectionId: connection.connectionId, enabled: true,
+            displayOrder: connection.connectionKey === 'company-sso' ? 1 : 0 }));
+        const runtime = new AuthProviderRuntimeService(
+            { findOne: jest.fn(async ({ where }: any) => connections.find(row => row.connectionId === where.connectionId)) } as any,
+            { findOne: jest.fn(async () => ({ realmId: 'r1', realmKey: 'shop', enabled: true })) } as any,
+            { find: jest.fn(async () => bindings) } as any,
+            {} as any, { has: jest.fn(() => true) } as any,
+            {} as any, {} as any, {} as any, {} as any, fixtureSources({} as any),
+        );
+        const first = await runtime.publicConfig('shop');
+        expect(first.methods.map(method => method.connectionKey)).toEqual(['apple', 'microsoft', 'company-sso']);
+        bindings.reverse();
+        expect(await runtime.publicConfig('shop')).toEqual(first);
+    });
+
     it("publishes each explicitly configured Realm's own methods across shared and separate Domains", async () => {
         const realms = [
             { realmId: "a", realmKey: "shared-a", identityDomainId: "shared", name: "A", enabled: true },

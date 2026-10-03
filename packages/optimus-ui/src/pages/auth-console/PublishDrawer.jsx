@@ -40,7 +40,7 @@ export default function PublishDrawer({ connection, summary, sourceName, realmKe
       <Text type="secondary">复用 {sourceName || '已配置来源'} 的 {connection ? methodLabel(connection) : ''}，无需再次填写凭据。</Text>
       <Form.Item name="realmKey" label="目标项目" rules={[{ required: true }]} style={{ marginTop: 24 }}><Select options={summary.realms.map(item => ({ value: item.realmKey, label: item.name }))} /></Form.Item>
       <Form.Item name="displayName" label="前台按钮名称" rules={[{ required: true, max: 100 }]}><Input /></Form.Item>
-      <Form.Item name="displayOrder" label="展示顺序" extra="数字越小越靠前。多条 Google 可同时发布，不会合并为一个按钮。" rules={[{ required: true }]}><InputNumber min={0} max={1000} /></Form.Item>
+      <Form.Item name="displayOrder" label="展示顺序" extra="数字越小越靠前。多条同类登录方式可同时发布，不会合并为一个按钮。" rules={[{ required: true }]}><InputNumber min={0} max={1000} /></Form.Item>
       <div className="auth-login-preview"><Text type="secondary">按钮预览</Text><div><span className="auth-preview-button">{displayName || '登录方式'}</span></div></div>
       {ready && connection?.check?.signIn === 'pending' && <Alert style={{ marginTop: 24 }} type="info" showIcon message="尚未完成试登录"
         description="发布不会强制执行试登录；正式用户登录时仍会执行完整的供应商验证。建议开发者在发布前自行验证回调和供应商配置。" />}

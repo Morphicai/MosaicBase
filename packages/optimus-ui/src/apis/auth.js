@@ -3,6 +3,7 @@ import { request } from '../shared/utils/axios';
 /** Auth Console only consumes write-only credential metadata, never secret payloads. */
 export const authConsoleApi = {
   summary: () => request({ type: 'get', url: '/auth/control/summary' }),
+  publicConfig: (realmKey) => request({ type: 'get', url: '/auth/realms/' + encodeURIComponent(realmKey) + '/public-config', showTip: false }),
   readiness: () => request({ type: 'get', url: '/auth/control/readiness' }),
   createIdentityDomain: (data) => request({ type: 'post', url: '/auth/control/identity-domains', data, showTip: false }),
   updateIdentityDomainLinkPolicy: (domainKey, policy) => request({ type: 'post', url: '/auth/control/identity-domains/' + encodeURIComponent(domainKey) + '/link-policy', data: { policy }, showTip: false }),

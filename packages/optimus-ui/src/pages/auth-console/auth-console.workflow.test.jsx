@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import SourceManager, { MethodPanel } from './SourceManager';
 import ProjectLogin from './ProjectLogin';
@@ -10,6 +10,7 @@ jest.mock('../../apis/auth', () => ({ authConsoleApi: {
   importIntegrationMethod: jest.fn(), bindConnection: jest.fn(), updateBinding: jest.fn(), beginTrial: jest.fn(),
   startSupabaseOAuth: jest.fn(), sourceChecks: jest.fn(),
   deleteIntegration: jest.fn(), inspection: jest.fn(), inspect: jest.fn(),
+  publicConfig: jest.fn(),
 } }));
 jest.mock('../../theme/useTheme', () => ({ useTheme: () => ({ theme: 'light' }) }));
 jest.mock('../../shared/components/PermButton', () => ({ __esModule: true, default: ({ children, code, what, confirm, loading, danger, ...props }) => <button {...props} onClick={confirm ? () => { if (globalThis.confirm(confirm.title)) return confirm.onConfirm(); } : props.onClick}>{children}</button> }));
@@ -17,7 +18,10 @@ jest.mock('../../shared/components/PermButton', () => ({ __esModule: true, defau
 beforeAll(() => {
   window.matchMedia = () => ({ matches: false, addListener: jest.fn(), removeListener: jest.fn(), addEventListener: jest.fn(), removeEventListener: jest.fn() });
 });
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  authConsoleApi.publicConfig.mockResolvedValue(ok({ methods: [] }));
+});
 const ok = data => ({ success: true, data });
 const realms = [{ realmId: 'r1', realmKey: 'shop', name: '商城' }, { realmId: 'r2', realmKey: 'content', name: '内容站' }];
 const empty = { realms, connections: [], bindings: [], identityDomains: [] };
@@ -29,7 +33,7 @@ const catalog = [{ providerKind: 'supabase', displayName: 'Supabase', sourceKind
 }];
 
 async function select(label, option) {
-  fireEvent.mouseDown(screen.getByLabelText(label));
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: label }));
   fireEvent.click(await screen.findByText(option, { selector: '.ant-select-item-option-content' }));
 }
 
@@ -84,16 +88,87 @@ test('project publishing retains both Google paths, reuses the exact selected co
   })));
   expect(authConsoleApi.createSource).not.toHaveBeenCalled();
   expect(authConsoleApi.importIntegrationMethod).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByText('正在读取项目公开登录配置…')).not.toBeInTheDocument());
 });
 
 test('an unverified path can be published while showing optional trial guidance', async () => {
   const connection = { connectionId: 'c1', connectionKey: 'pending-google', displayName: 'Google', methodKind: 'google', enabled: true, check: { configuration: 'passed', signIn: 'pending', reasonCode: 'trial_optional' } };
   render(<ProjectLogin summary={{ ...empty, connections: [connection] }} integrations={[]} onSaved={jest.fn()} />);
+  await waitFor(() => expect(screen.queryByText('正在读取项目公开登录配置…')).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole('button', { name: '发布到项目' }));
   const drawer = await screen.findByRole('dialog');
   expect(within(drawer).getByRole('button', { name: '发布', exact: true })).not.toBeDisabled();
   expect(within(drawer).getByText('尚未完成试登录')).toBeInTheDocument();
   expect(within(drawer).queryByText('method_trial_required')).not.toBeInTheDocument();
+});
+
+test('project list retains all adapter kinds and previews the effective public methods without requiring a trial', async () => {
+  const connections = ['apple', 'microsoft', 'corporate-sso', 'paused'].map((kind, index) => ({
+    connectionId: 'c' + index, connectionKey: 'path-' + kind, methodKind: kind, displayName: kind,
+    enabled: kind !== 'paused', driverDeployed: true, check: { configuration: 'passed', signIn: 'pending', reasonCode: 'trial_optional' },
+  }));
+  const bindings = connections.map((connection, index) => ({
+    realmConnectionId: 'b' + index, realmId: 'r1', connectionId: connection.connectionId, enabled: true,
+    displayOrder: index, bindingConfig: { displayName: connection.displayName + ' · 商城' },
+  }));
+  const methods = [connections[2], connections[0]].map((connection, displayOrder) => ({
+    connectionKey: connection.connectionKey, kind: connection.methodKind, interaction: 'redirect',
+    displayName: connection.displayName + ' · 商城', displayOrder,
+  }));
+  // The server can exclude a published path (e.g. a stale project inspection).
+  authConsoleApi.publicConfig.mockResolvedValue(ok({ methods }));
+  render(<ProjectLogin summary={{ ...empty, connections, bindings }} integrations={[]} onSaved={jest.fn()} />);
+  const rows = screen.getAllByRole('row').slice(1);
+  expect(rows).toHaveLength(4);
+  for (const connection of connections) expect(screen.getByText(connection.connectionKey)).toBeInTheDocument();
+  expect(within(rows[0]).getByText('配置已通过')).toBeInTheDocument();
+  expect(within(rows[0]).getByText('尚未试登录')).toBeInTheDocument();
+  const preview = screen.getByRole('region', { name: '项目登录按钮预览' });
+  await within(preview).findByText('apple · 商城');
+  expect(Array.from(preview.querySelectorAll('.auth-preview-button')).map(button => button.textContent))
+    .toEqual(['corporate-sso · 商城', 'apple · 商城']);
+  expect(within(preview).queryByText('microsoft · 商城')).not.toBeInTheDocument();
+  expect(within(preview).queryByText('paused · 商城')).not.toBeInTheDocument();
+});
+
+test('project preview refreshes after publication and isolates the selected realm', async () => {
+  const connection = { connectionId: 'c1', connectionKey: 'apple-id', methodKind: 'apple', displayName: 'Apple', enabled: true, check: { configuration: 'passed', signIn: 'pending' } };
+  const summary = { ...empty, connections: [connection] };
+  const { rerender } = render(<ProjectLogin summary={summary} integrations={[]} onSaved={jest.fn()} />);
+  await waitFor(() => expect(authConsoleApi.publicConfig).toHaveBeenCalledWith('shop'));
+  await waitFor(() => expect(screen.queryByText('正在读取项目公开登录配置…')).not.toBeInTheDocument());
+  authConsoleApi.publicConfig.mockImplementation(realmKey => Promise.resolve(ok({ methods: realmKey === 'shop' ? [
+    { connectionKey: 'apple-id', kind: 'apple', interaction: 'redirect', displayName: 'Apple · 商城', displayOrder: 0 },
+  ] : [] })));
+  rerender(<ProjectLogin summary={{ ...summary, bindings: [{ realmConnectionId: 'b1', realmId: 'r1', connectionId: 'c1', enabled: true }] }} integrations={[]} onSaved={jest.fn()} />);
+  const preview = screen.getByRole('region', { name: '项目登录按钮预览' });
+  await within(preview).findByText('Apple · 商城');
+  await select('当前项目', '内容站');
+  await waitFor(() => expect(authConsoleApi.publicConfig).toHaveBeenLastCalledWith('content'));
+  await waitFor(() => expect(within(preview).queryByText('Apple · 商城')).not.toBeInTheDocument());
+  expect(screen.getByRole('button', { name: '发布到项目' })).toBeInTheDocument();
+});
+
+test('project preview reports a read failure instead of suggesting nothing is published', async () => {
+  authConsoleApi.publicConfig.mockResolvedValue({ success: false, msg: '项目已停用' });
+  render(<ProjectLogin summary={empty} integrations={[]} onSaved={jest.fn()} />);
+  const preview = screen.getByRole('region', { name: '项目登录按钮预览' });
+  expect(await within(preview).findByText('项目已停用')).toBeInTheDocument();
+});
+
+test('a late preview response from the previous realm cannot replace the selected project', async () => {
+  let resolvePrevious;
+  authConsoleApi.publicConfig.mockImplementation(realmKey => realmKey === 'shop' ? new Promise(resolve => { resolvePrevious = resolve; }) : Promise.resolve(ok({
+    methods: [{ connectionKey: 'content-login', displayName: '内容站登录', displayOrder: 0 }],
+  })));
+  render(<ProjectLogin summary={empty} integrations={[]} onSaved={jest.fn()} />);
+  await select('当前项目', '内容站');
+  const preview = screen.getByRole('region', { name: '项目登录按钮预览' });
+  await within(preview).findByText('内容站登录');
+  await act(async () => { resolvePrevious(ok({ methods: [{ connectionKey: 'shop-login', displayName: '商城登录', displayOrder: 0 }] })); });
+  expect(within(preview).getByText('内容站登录')).toBeInTheDocument();
+  expect(within(preview).queryByText('商城登录')).not.toBeInTheDocument();
 });
 
 test('deletion requires confirmation, targets the selected provider and refreshes only after success', async () => {
@@ -150,10 +225,11 @@ test('provider configuration uses the connection tab without management OAuth or
   expect(screen.queryByLabelText('Google Client ID')).not.toBeInTheDocument();
 });
 
-test('a separately deployed project exposes its missing business return address', () => {
+test('a separately deployed project exposes its missing business return address', async () => {
   render(<ProjectLogin summary={empty} integrations={[]} onSaved={jest.fn()} />);
   expect(screen.getByText('项目尚未设置登录返回地址')).toBeInTheDocument();
   expect(screen.getByText(/供应商允许回调仍使用平台/)).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText('正在读取项目公开登录配置…')).not.toBeInTheDocument());
 });
 
 test('configured methods show adapter support and exact IDs, while unconfigured methods use provider guidance', async () => {

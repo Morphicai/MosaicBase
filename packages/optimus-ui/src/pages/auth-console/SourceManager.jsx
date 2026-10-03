@@ -144,7 +144,7 @@ function SourceWizard({ initialSource, catalog, summary, onSaved, onClose }) {
         { ...data.source, sourceType: data.sourceType, sourceKey: data.sourceKey, providerKind: values.providerKind, name: data.source.displayName || values.displayName };
       setSource(saved);
       for (const field of manifest.runtimeSecretFields || []) form.setFieldValue(['values', field.key], undefined);
-      await onSaved(); setStep(2); message.success('连接配置已保存，接下来选择并验证登录方式');
+      await onSaved(); setStep(2); message.success('连接配置已保存，接下来选择登录方式');
     } catch (error) { if (!error.errorFields) setFailure(error.message); }
     finally { setBusy(false); }
   };
@@ -153,7 +153,7 @@ function SourceWizard({ initialSource, catalog, summary, onSaved, onClose }) {
     <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => onClose(source)}>返回认证来源</Button>
     <Title level={3}>{initialSource ? '编辑认证来源' : '接入认证来源'}</Title>
     <Paragraph type="secondary">连接配置由此来源的登录方式共用。项目发布时无需再次填写凭据。</Paragraph>
-    <Steps current={step} size="small" items={['选择来源', '连接配置', '方式与验证', '发布到项目'].map(title => ({ title }))} />
+    <Steps current={step} size="small" items={['选择来源', '连接配置', '选择方式', '发布到项目'].map(title => ({ title }))} />
     {failure && <Alert type="error" showIcon message="配置未保存" description={failure} style={{ marginTop: 24 }} />}
     <Form form={form} layout="vertical" className="auth-source-form" preserve>
       {step === 0 && <>
@@ -169,7 +169,7 @@ function SourceWizard({ initialSource, catalog, summary, onSaved, onClose }) {
     </Form>
     {step === 2 && currentSource && <MethodPanel source={currentSource} summary={summary} directoryState={directoryState} onSaved={onSaved} onConfigure={() => setStep(1)} />}
     {step === 3 && currentSource && <>
-      <Alert showIcon type="info" message="选择已验证方式并发布到项目" description="每个项目独立设置按钮名称与顺序。多条同类登录方式可以同时发布。" style={{ margin: '24px 0' }} />
+      <Alert showIcon type="info" message="选择配置已就绪的方式并发布到项目" description="每个项目独立设置按钮名称与顺序。多条同类登录方式可以同时发布，试登录可按需执行。" style={{ margin: '24px 0' }} />
       <MethodPanel source={currentSource} summary={summary} directoryState={directoryState} onSaved={onSaved} onConfigure={() => setStep(1)} />
     </>}
     <div className="auth-wizard-footer">

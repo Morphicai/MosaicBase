@@ -44,7 +44,9 @@ SDK 精确 ID 选择只匹配此 Realm 的公开方法及交互；失败不选�
 
 ## 发布含义
 
-发布是启用 Realm Binding，控制该项目公开 `GET /auth/realms/:realmKey/public-config`、SDK `getConfig()` 和登录准入。它不会复制供应商配置、密钥或创建用户。路径还必须满足已部署执行能力、有效配置、验证、来源/路径开关和准确的上游关闭证据。知道未发布路径的 ID 不能绕过服务端绑定校验。
+发布是启用 Realm Binding，控制该项目公开 `GET /auth/realms/:realmKey/public-config`、SDK `getConfig()` 和登录准入。它不会复制供应商配置、密钥或创建用户。路径还必须满足已部署执行能力、有效配置、来源/路径开关和准确的上游关闭证据，试登录可选。知道未发布路径的 ID 不能绕过服务端绑定校验。
+
+项目管理表展示 summary 的全部可见标准路径，不维护 Google/password/federated 白名单。按钮预览直接读取当前 Realm 的公开配置，配置检查和可选试登录分别展示；API/SDK/预览/默认 Auth UI 使用 displayOrder、connectionKey 的稳定顺序。发布与取消发布的自动闭环见 [2026-10-03 验收](AUTH_PROJECT_PUBLICATION_ACCEPTANCE_2026-10-03.md)。
 
 安全公开方法由 `describePublicMethod` 返回；平台校验类型/形状和 Policy，自己添加唯一 ID、项目顺序及展示名称。公开 Runtime 清单已移除按 Google/password/federated 构造的分支。已有身份证明准入继续有效；新标签不授予任意 canonicalIdentity/verifiedEmail 信任。
 

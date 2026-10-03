@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Drawer, Form, Input, Select, Space, Table, Tag, Typography, message } from 'antd';
+import { Alert, Drawer, Form, Input, Select, Space, Table, Tag, Typography, message } from 'antd';
 import PermButton from '../../shared/components/PermButton';
 import { authConsoleApi } from '../../apis/auth';
 import PublishDrawer from './PublishDrawer';
@@ -12,12 +12,25 @@ export default function ProjectLogin({ summary, integrations, onSaved }) {
   const [publishing, setPublishing] = useState(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [preview, setPreview] = useState({ methods: [], loading: false, error: null });
   const [form] = Form.useForm();
   const realm = summary.realms.find(item => item.realmKey === realmKey) || summary.realms[0];
-  const supported = summary.connections.filter(item => ['google', 'password', 'federated'].includes(item.methodKind));
+  const selectedRealmKey = realm?.realmKey;
+  const connections = summary.connections;
   const bindings = summary.bindings.filter(item => String(item.realmId) === String(realm?.realmId));
   const sourceName = connection => integrations.find(item => String(item.integrationId) === String(connection.integrationId))?.displayName || methodLabel(connection);
   const currentBinding = connection => bindings.find(item => String(item.connectionId) === String(connection.connectionId));
+  useEffect(() => {
+    let active = true;
+    setPreview({ methods: [], loading: !!selectedRealmKey, error: null });
+    if (selectedRealmKey) void authConsoleApi.publicConfig(selectedRealmKey).then(result => {
+      const config = requireSuccess(result);
+      if (active) setPreview({ methods: config.methods, loading: false, error: null });
+    }).catch(error => {
+      if (active) setPreview({ methods: [], loading: false, error: error.message });
+    });
+    return () => { active = false; };
+  }, [selectedRealmKey, summary]); // publication writes refresh summary and public methods together
   const perform = async operation => {
     try { requireSuccess(await operation()); await onSaved(); }
     catch (error) { message.error(error.message); }
@@ -48,13 +61,15 @@ export default function ProjectLogin({ summary, integrations, onSaved }) {
       <Text type="secondary">SDK 项目标识：<Text copyable>{realm.realmKey}</Text></Text></div>}
     {realm && !realm.publicConfig?.completionRedirectUri && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="项目尚未设置登录返回地址"
       description="第三方登录成功后将返回认证服务根路径。C 端独立部署时，请点击“设置登录回跳”填写项目的业务返回地址；供应商允许回调仍使用平台 /api/auth/callback。" />}
-    <Alert type="info" showIcon message="先接入来源并验证，再发布给项目"
-      description="项目发布不重复保存供应商凭据。多条 Google 或密码路径可同时使用；排序只决定展示顺序。" style={{ marginBottom: 24 }} />
-    <Table rowKey="connectionKey" pagination={false} dataSource={supported} scroll={{ x: 760 }} columns={[
-      { title: '登录方式', render: (_, connection) => <Text strong>{methodLabel(connection)}</Text> },
+    <Alert type="info" showIcon message="接入来源并检查配置后，发布给项目"
+      description="项目发布不重复保存供应商凭据。多条同类登录路径可同时使用；排序只决定展示顺序，试登录由开发者按需执行。" style={{ marginBottom: 24 }} />
+    <Table rowKey="connectionKey" pagination={false} dataSource={connections} scroll={{ x: 1040 }} columns={[
+      { title: '登录方式', render: (_, connection) => <Space direction="vertical" size={2}><Text strong>{methodLabel(connection)}</Text>
+        <Text type="secondary" copyable>{connection.connectionKey}</Text></Space> },
       { title: '认证来源', render: (_, connection) => sourceName(connection) },
       { title: '项目发布', render: (_, connection) => <Tag color={currentBinding(connection)?.enabled ? 'green' : undefined}>{currentBinding(connection)?.enabled ? '已发布' : '未发布'}</Tag> },
-      { title: '当前可用性', render: (_, connection) => connection.check?.signIn === 'passed' ? '已验证' : <Text type="secondary">{reasonText(connection.check?.reasonCode)}</Text> },
+      { title: '连接配置', render: (_, connection) => connection.check?.configuration === 'passed' ? '配置已通过' : <Text type="secondary">{reasonText(connection.check?.reasonCode)}</Text> },
+      { title: '试登录（可选）', render: (_, connection) => connection.check?.signIn === 'passed' ? '已验证' : connection.check?.signIn === 'pending' ? '尚未试登录' : '未通过' },
       { title: '前台名称', render: (_, connection) => currentBinding(connection)?.bindingConfig?.displayName || '发布时设置' },
       { title: '顺序', render: (_, connection) => currentBinding(connection)?.displayOrder ?? '—' },
       { title: '操作', render: (_, connection) => <Space>
@@ -66,11 +81,11 @@ export default function ProjectLogin({ summary, integrations, onSaved }) {
     ]} locale={{ emptyText: '尚无可配置的登录路径，请先在“认证来源”接入一种方式。' }} />
     <section className="auth-login-preview" style={{ marginTop: 24 }} aria-label="项目登录按钮预览">
       <Text type="secondary">此项目的有效登录按钮</Text>
-      <div className="auth-preview-buttons">{bindings.filter(binding => binding.enabled && supported.some(connection => String(connection.connectionId) === String(binding.connectionId) && connection.check?.signIn === 'passed'))
-        .sort((a, b) => a.displayOrder - b.displayOrder).map(binding => {
-          const connection = supported.find(item => String(item.connectionId) === String(binding.connectionId));
-          return <span key={binding.realmConnectionId} className="auth-preview-button">{binding.bindingConfig?.displayName || methodLabel(connection)}</span>;
-        })}</div>
+      {preview.loading && <div><Text type="secondary">正在读取项目公开登录配置…</Text></div>}
+      {preview.error && <Alert type="error" showIcon message="读取登录预览失败" description={preview.error} />}
+      <div className="auth-preview-buttons">{preview.methods.map(method =>
+        <span key={method.connectionKey} className="auth-preview-button">{method.displayName}</span>
+      )}</div>
     </section>
     <PublishDrawer connection={publishing ? summary.connections.find(item => item.connectionKey === publishing.connectionKey) || publishing : null}
       summary={summary} sourceName={publishing ? sourceName(publishing) : ''} realmKey={realm?.realmKey} onPublished={setRealmKey} onClose={() => setPublishing(null)} onSaved={onSaved} />

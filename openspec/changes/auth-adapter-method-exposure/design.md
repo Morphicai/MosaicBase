@@ -15,8 +15,9 @@ Non-Goals：本轮不实现邮箱/手机号/匿名等非 redirect Runtime；不�
 - 在现有 inspection 契约增加 `describePublicMethod(connection, method)`，返回安全 kind/displayName/interaction/credentialRequest；连接 Key、排序与 Realm 发布仍由平台填入。注册插件负责描述与 checkRuntime，平台安全校验后调用，不保留核心 publicMethod 名称分支。
 - kind 为受长度/格式限制的字符串。现有 varchar(32) 可存储，DTO/Contract/SDK 同步调整；已有内置命名常量只用于其协议/证明实现，不限制公开名称。
 - connectionKey 不变，不另造 methodId。供应商 methodKey + Integration 区分上游路径，导入后平台稳定 Key 区分同名多个供应商。后台提供复制 ID，前台调用 `beginRedirect({connectionKey})`；可选 kind 筛选仍可选择同类首个方式。
-- 供应商能力目录由适配器的 `listed` 提供。Supabase 将上游开启的方式设为 listed=true，适配器执行描述通过 `describeMethod` 单独决定 `supported`。未配置/关闭项不进入目录；上游开启但未实现项保留并显示不可执行。OIDC 插件可以声明托管入口。平台 UI 只消费目录，不按名称、开关或是否保存路径决定展示。快照版本升为 4，旧缓存自然重新探测，不做数据回填。前台公开 API/SDK 仍只返回通过执行准入、验证并发布的方式。
-- 发布是 Realm Binding 启用。公开配置和 begin 共用准入，按服务器固定 ID/配置执行；UI 仅识别交互。Supabase 当前只具备 Google 执行，其它开启项明确适配器未实现，并由插件生成标签/引导。
+- 供应商能力目录由适配器的 `listed` 提供。Supabase 将上游开启的方式设为 listed=true，适配器执行描述通过 `describeMethod` 单独决定 `supported`。未配置/关闭项不进入目录；上游开启但未实现项保留并显示不可执行。OIDC 插件可以声明托管入口。平台 UI 只消费目录，不按名称、开关或是否保存路径决定展示。快照版本升为 4，旧缓存自然重新探测，不做数据回填。前台公开 API/SDK 仍只返回通过执行准入、配置检查并发布的方式，试登录可选。
+- 发布是 Realm Binding 启用。公开配置和 begin 共用准入，按服务器固定 ID/配置执行；UI 仅识别交互。Supabase 跳转方式已具备通用 Runtime，输入/挑战方式另行实现；标签与配置引导由插件提供。
+- 项目登录管理表直接消费服务端 summary 中的标准可见 Connection，不按 kind 枚举过滤；试登录与配置检查分列。有效按钮预览直接读取所选 Realm 的 public-config，与 SDK/C 端共用准入。发布、取消发布后重读，项目切换或卸载时忽略旧请求；读取失败显示错误。服务端按 displayOrder、connectionKey 排序，保证相同序号时 API/SDK/后台预览/默认 UI 一致，也避免数据库顺序变化导致配置版本波动。
 
 
 ### 通用交互与执行边界

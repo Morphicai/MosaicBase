@@ -227,7 +227,9 @@ Probe 不发起用户登录、不创建业务账号/Session。发布只要求配
 
 ## 后台配置入口
 
-后台已统一为认证来源、项目登录和高级设置。四步向导完成来源选择、连接配置、方式验证和项目发布；显示名称单独存储，技术 key 自动生成并在高级信息复制。供应商表单、标准端点推导和执行方式由部署期 Adapter 描述。凭据原子保存、只写入；导入方式不自动绑定/发布项目，同一路径可以复用到多个 Realm。详情与实际界限见 [配置方案](AUTH_ADMIN_CONFIGURATION_DESIGN.md) 和 [本轮验收](AUTH_ADMIN_CONFIGURATION_VERIFICATION_2026-10-01.md)。
+后台已统一为认证来源、项目登录和高级设置。四步向导完成来源选择、连接配置、方式选择和项目发布；试登录可按需执行。显示名称单独存储，技术 key 自动生成并可复制。供应商表单、标准端点推导和执行方式由部署期 Adapter 描述。凭据原子保存、只写入；导入方式不自动绑定/发布项目，同一路径可以复用到多个 Realm。详情与实际界限见 [配置方案](AUTH_ADMIN_CONFIGURATION_DESIGN.md) 和 [本轮验收](AUTH_ADMIN_CONFIGURATION_VERIFICATION_2026-10-01.md)。
+
+项目登录表保留 summary 中全部可见标准路径，不按 `kind` 白名单隐藏；配置检查与可选试登录分列。有效按钮预览直接消费所选 Realm 的 `public-config`，与 SDK/C 端共用准入、名称和顺序；公开方法按 `displayOrder`、`connectionKey` 排序，发布及取消发布后重新读取。当前 dev 的 CLI + 浏览器闭环见 [项目发布验收](AUTH_PROJECT_PUBLICATION_ACCEPTANCE_2026-10-03.md)。
 
 ## 本地交付闭环
 
@@ -241,7 +243,7 @@ Auth0 托管数据库、Supabase JWT 身份交换与 Auth0 Google 实际授权�
 
 供应商适配器负责返回方法目录、公开描述和认证执行；公开 `kind` 为可扩展标签，平台不按 Google 等名称构造 C 端清单。平台生成稳定唯一 `connectionKey`，维护配置/凭据范围、启停、真实验证和 Realm Binding。公开 API 与 SDK 只消费对应 Realm 已暴露且通过准入的描述；目标 SDK 通过 `begin({ connectionKey })` 精确选择，不转移到其它同名供应商。身份声明准入仍执行原安全规则，新的展示标签不授予额外邮箱或规范身份信任。
 
-后台仅消费适配器的 `listed`：Supabase 默认显示上游已配置开启方式，托管 OIDC 由对应适配器声明入口；未配置项通过适配器官方链接引导。上游开启与适配器执行支持不同：当前 Supabase 的 Apple/Microsoft/匿名方式可以被准确观测并显示在能力目录中；没有执行 Runtime 时不能接入、验证或发布。通用 redirect Runtime 完成后，已开启的第三方跳转方式可复用该 Runtime。
+来源目录仅消费适配器的 `listed`：Supabase 默认显示上游已配置开启方式，托管 OIDC 由对应适配器声明入口；未配置项通过适配器官方链接引导。上游开启与适配器执行支持不同：Apple/Microsoft 等跳转方式已接入通用 redirect Runtime，可以检查后发布；邮箱/手机号/匿名尚无对应 Runtime，不能接入、验证或发布。
 
 
 ## 认证方式的最终抽象（2026-10-02 review）

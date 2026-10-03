@@ -18,6 +18,22 @@
 - **WHEN** 已发布方式的类型是适配器声明的新字符串
 - **THEN** SDK 按 ID 发起交互，不要求 SDK 增加该字符串枚举
 
+### Requirement: 项目管理列表与公开配置保持一致
+
+项目登录管理表 SHALL 展示 summary 返回的全部标准可见 Connection，保留已发布、未发布和暂停的路径，不按登录方式名称枚举过滤。每条路径 SHALL 显示唯一 connectionKey、当前项目发布状态、配置检查及可选试登录结果。有效按钮预览 SHALL 读取所选 Realm 的 public-config，不复制认证准入规则；失败 SHALL 显示错误。公开方法 SHALL 按 displayOrder、connectionKey 稳定排序。
+
+#### Scenario: 新方式发布且尚未试登录
+- **WHEN** Apple、Microsoft 或任意适配器类型的路径通过配置检查并发布，但试登录为 pending
+- **THEN** 项目表显示对应 ID 和已发布状态，公开配置允许的按钮出现在后台预览及 C 端，试登录不成为门槛
+
+#### Scenario: 刷新与取消发布
+- **WHEN** 从来源发布后切换到项目表、刷新页面，或从项目表取消发布
+- **THEN** 项目状态按服务端重读，API/SDK/后台预览/C 端同步暴露或移除，未发布路径仍保留在管理表中
+
+#### Scenario: 项目范围与同序号
+- **WHEN** 管理员切换项目或多条方式使用相同展示序号
+- **THEN** 预览只呈现所选 Realm 的公开方法，忽略旧项目未完成响应；同序号按 connectionKey 排列，与默认 UI 一致
+
 
 ## ADDED Requirements
 

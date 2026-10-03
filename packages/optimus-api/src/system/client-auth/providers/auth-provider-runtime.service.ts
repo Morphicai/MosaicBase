@@ -165,6 +165,7 @@ export class AuthProviderRuntimeService {
                 methods.push(descriptor);
             }
         }
+        methods.sort((a, b) => a.displayOrder - b.displayOrder || a.connectionKey.localeCompare(b.connectionKey));
         return { realm, methods };
     }
 
