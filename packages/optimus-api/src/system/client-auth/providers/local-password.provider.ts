@@ -22,7 +22,7 @@ export class LocalPasswordDriver implements AuthProviderDriver {
     async begin(connection: AuthProviderConnection, _transaction: AuthProviderTransaction): Promise<AuthProviderBeginResult> {
         const policy = availableLocalPasswordPolicy(readLocalPasswordPolicy(connection));
         if (!policy) throw new BadRequestException("当前登录入口没有已就绪的登录标识类型");
-        return { kind: "credential-request", challenge: toNativeCredentialRequestDescriptor(connection.connectionKey, policy) };
+        return { kind: "credential-request", credentialRequest: toNativeCredentialRequestDescriptor(connection.connectionKey, policy) };
     }
 
     async complete(connection: AuthProviderConnection, transaction: AuthProviderTransaction, input: AuthProviderInput): Promise<VerifiedExternalIdentity> {

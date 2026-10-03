@@ -36,7 +36,7 @@ before(async () => {
       return json({ code: 200, data: { transactionId: 'fixture-transaction', kind: 'credential-request' } });
     }
     if (request.url === '/api/auth/transactions/fixture-transaction/complete') {
-      if (body.password !== 'fixture-password') return json({ code: 'invalid_password', message: `rejected ${body.password}` }, 401);
+      if (body.values?.password !== 'fixture-password') return json({ code: 'invalid_password', message: `rejected ${body.values?.password}` }, 401);
       sessionIds.add(sensitive);
       response.setHeader('set-cookie', [`clientAccessToken=${sensitive}; Path=/; HttpOnly; SameSite=Lax; Max-Age=300`,
         'clientRefreshToken=fixture-private-refresh; Path=/; HttpOnly; Max-Age=300']);
@@ -304,7 +304,7 @@ test('browser handoff imports only Gateway auth Cookies, verifies them and keeps
   const browser = context.browser();
   try {
     const registered = await context.request.post(`${origin}/api/auth/transactions/fixture-transaction/complete`,
-      { data: { password: 'fixture-password' } });
+      { data: { values: { password: 'fixture-password' } } });
     assert.equal(registered.status(), 200);
     await context.addCookies([{ name: 'unrelated-browser-cookie', value: 'unrelated-private-cookie', url: origin }]);
     assert.equal((await context.cookies(origin)).some((cookie) => cookie.name === 'clientAccessToken'), true);
@@ -341,4 +341,12 @@ test('browser handoff imports only Gateway auth Cookies, verifies them and keeps
     assert.equal(await readFile(file, 'utf8'), previous);
     assert.equal(browser.isConnected(), true);
   } finally { await context.close(); }
+});
+
+
+test('redaction preserves boolean FormSchema secret metadata while hiding password values', () => {
+  const redactor = new Redactor();
+  const result = redactor.sanitize({ form: { fields: [{ id: 'password', secret: true }] }, password: 'private-value' });
+  assert.equal(result.form.fields[0].secret, true);
+  assert.equal(result.password, '[REDACTED]');
 });

@@ -56,6 +56,7 @@ export interface ProviderPublicationContext {
   kind: string | null;
   methodKey: string | null;
   displayName: string;
+  capabilities?: { signIn: boolean; signUp: boolean; recovery: boolean };
 }
 
 export function assertProviderPublicMethod(value: ProviderPublicMethod): void {

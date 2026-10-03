@@ -116,7 +116,8 @@ export class AuthProviderController {
     @Get("transactions/:transactionId/status")
     @AnonymousAuth("external")
     @ApiOperation({ summary: "读取一次性认证 Challenge 状态" })
-    async challengeStatus(@Param("transactionId") transactionId: string): Promise<ResultData> {
+    async challengeStatus(@Param("transactionId") transactionId: string, @Res({ passthrough: true }) response: Response): Promise<ResultData> {
+        noStore(response);
         return ResultData.ok(await this.runtime.challengeStatus(transactionId));
     }
 

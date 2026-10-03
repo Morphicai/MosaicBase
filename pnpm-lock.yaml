@@ -114,6 +114,9 @@ importers:
       '@optimus/auth-sdk':
         specifier: workspace:*
         version: link:../auth-sdk
+      qrcode.react:
+        specifier: 4.2.0
+        version: 4.2.0(react@19.2.3)
       react:
         specifier: '>=18'
         version: 19.2.3
@@ -24687,6 +24690,10 @@ snapshots:
   qrcode.react@4.2.0(react@18.3.1):
     dependencies:
       react: 18.3.1
+
+  qrcode.react@4.2.0(react@19.2.3):
+    dependencies:
+      react: 19.2.3
 
   qs@6.10.3:
     dependencies:

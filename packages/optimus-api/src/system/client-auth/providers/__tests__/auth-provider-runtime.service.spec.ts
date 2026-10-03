@@ -23,7 +23,7 @@ describe("AuthProviderRuntimeService", () => {
         const registry = new AuthProviderRegistry();
         registry.initialize([{
             driverKey: "generic-oidc",
-            begin: async () => ({ kind: "challenge", transactionContext: { fixture: true } }),
+            begin: async () => ({ kind: "credential-request", transactionContext: { fixture: true } }),
             complete: async (_connection, transaction, input) => {
                 if (input.replay) throw new Error("replay");
                 return { connectionId: transaction.connectionId, issuer: "https://issuer.test", subject: "subject-1", authenticatedAt: new Date(), evidence: { protocol: "fixture" }, profile: { email: "external@example.com" }, ...(untrustedCanonical ? { canonicalIdentity: { issuer: "https://accounts.google.com", subject: "spoofed-sub", proof: "google-id-token" as const } } : {}), ...(untrustedEmail ? { verifiedEmail: { value: "external@example.com", source: "google-id-token", upstreamIssuer: "https://accounts.google.com", upstreamSubject: "subject-1", observedAt: new Date(), method: "oidc-email-verified", evidenceRef: "verified-google-id-token" } } : {}), ...(untrustedPhone ? { verifiedPhone: { value: "+14155550100", source: "fake-phone", upstreamIssuer: "https://issuer.test", upstreamSubject: "subject-1", observedAt: new Date(), method: "sms", evidenceRef: "untrusted" } } : {}) };
@@ -48,7 +48,7 @@ describe("AuthProviderRuntimeService", () => {
     it("keeps Provider output behind directory and platform session issuance", async () => {
         const { service, stateStore, directory, sessions } = setup();
         const started = await service.begin("shop");
-        expect(started.kind).toBe("challenge");
+        expect(started.kind).toBe("credential-request");
         const completed = await service.complete(started.transactionId, {});
         expect(completed.tokens.accessToken).toBe("platform");
         expect(directory.resolveOrCreate).toHaveBeenCalledWith(expect.objectContaining({ issuer: "https://issuer.test", subject: "subject-1" }));
@@ -289,8 +289,8 @@ describe("AuthProviderRuntimeService", () => {
             sessions, fixtureSources({ resolve: jest.fn(async () => ({})) } as any),
         );
         const started = await runtime.begin("shop", "username-password");
-        expect(started).toMatchObject({ kind: "credential-request", challenge: expect.objectContaining({ providerKind: "username-password" }) });
-        await runtime.complete(started.transactionId, { identifier: "native-user", password: "secure-password" }, "127.0.0.1");
+        expect(started).toMatchObject({ kind: "credential-request", credentialRequest: expect.objectContaining({ providerKind: "username-password" }) });
+        await runtime.complete(started.transactionId, { values: { identifier: "native-user", password: "secure-password" } }, "127.0.0.1");
         expect(verify).toHaveBeenCalledWith(expect.objectContaining({ connectionId: "local-1" }), "domain-1", "shop", "127.0.0.1", expect.anything(), { identifier: "native-user", password: "secure-password" });
         expect(directory.resolveOrCreate).toHaveBeenCalledWith(expect.objectContaining({ issuer: "optimus://local/default-client-users", subject: "client-user:9" }));
         expect(sessions.issueFor).toHaveBeenCalledWith(expect.objectContaining({ userId: "9" }), expect.anything(), "local-1", "local-password", undefined, expect.any(Date));
@@ -306,7 +306,7 @@ describe("AuthProviderRuntimeService", () => {
         const { service, connection } = setup();
         connection.resourceKind = "test";
         await expect(service.begin("shop")).rejects.toThrow("no enabled standard connection");
-        await expect(service.begin("shop", "mock")).resolves.toMatchObject({ kind: "challenge" });
+        await expect(service.begin("shop", "mock")).resolves.toMatchObject({ kind: "credential-request" });
     });
 
     it("consumes a WeChat mini-program code transaction before a replay can reach the Driver", async () => {

@@ -67,7 +67,7 @@ const SAFE_KEY = /^[a-z][a-z0-9._:-]{0,63}$/;
 
 export function assertAuthFormSchema(value: unknown, options: { maxFields?: number } = {}): asserts value is AuthFormSchema {
   const maxFields = options.maxFields || 64;
-  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.fields) || value.fields.length > maxFields ||
+  if (!isRecord(value) || hasUnknownKeys(value, ['version', 'fields', 'operations', 'submitLabel']) || value.version !== 1 || !Array.isArray(value.fields) || value.fields.length > maxFields ||
       value.fields.length === 0 && value.submitLabel !== undefined) throw new Error('Invalid auth FormSchema');
   if (value.submitLabel !== undefined && (!isText(value.submitLabel, 100))) throw new Error('Invalid auth FormSchema submitLabel');
   if (value.operations !== undefined && (!Array.isArray(value.operations) || value.operations.length === 0 || value.operations.some(operation => !['signIn', 'signUp', 'resetPassword'].includes(operation as string)))) throw new Error('Invalid auth FormSchema operations');
@@ -80,15 +80,17 @@ export function assertAuthFormSchema(value: unknown, options: { maxFields?: numb
 }
 
 export function assertAuthFormField(value: unknown): asserts value is AuthFormField {
-  if (!isRecord(value) || !SAFE_KEY.test(String(value.id)) || !FIELD_TYPES.has(value.type as AuthFormFieldType) ||
+  if (!isRecord(value) || hasUnknownKeys(value, ['id', 'type', 'label', 'required', 'secret', 'inputMode', 'semantic', 'placeholder', 'help', 'options', 'validation', 'renderer', 'readOnly']) || !SAFE_KEY.test(String(value.id)) || !FIELD_TYPES.has(value.type as AuthFormFieldType) ||
       !isText(value.label, 100) || value.required !== undefined && typeof value.required !== 'boolean' ||
       value.secret !== undefined && typeof value.secret !== 'boolean' ||
+      value.readOnly !== undefined && typeof value.readOnly !== 'boolean' ||
+      value.inputMode !== undefined && !['text', 'email', 'tel', 'numeric', 'url'].includes(value.inputMode) ||
       value.semantic !== undefined && !SEMANTICS.has(value.semantic as AuthFormSemantic) ||
       value.renderer !== undefined && !SAFE_KEY.test(String(value.renderer)) ||
       value.placeholder !== undefined && !isText(value.placeholder, 500) ||
       value.help !== undefined && !isText(value.help, 1000)) throw new Error('Invalid auth FormSchema field');
   if (value.options !== undefined) {
-    if (!Array.isArray(value.options) || value.options.length > 100 || value.options.some(option => !isRecord(option) || !isText(option.value, 191) || !isText(option.label, 100))) {
+    if (!Array.isArray(value.options) || value.options.length > 100 || value.options.some(option => !isRecord(option) || hasUnknownKeys(option, ['value', 'label']) || !isText(option.value, 191) || !isText(option.label, 100))) {
       throw new Error('Invalid auth FormSchema options');
     }
   }
@@ -96,10 +98,10 @@ export function assertAuthFormField(value: unknown): asserts value is AuthFormFi
 }
 
 export function assertAuthChallengeSchema(value: unknown): asserts value is AuthChallengeSchema {
-  if (!isRecord(value) || !isText(value.kind, 64) || !SAFE_KEY.test(String(value.challengeId)) ||
+  if (!isRecord(value) || hasUnknownKeys(value, ['kind', 'challengeId', 'status', 'expiresAt', 'form', 'payload', 'polling']) || !isText(value.kind, 64) || !SAFE_KEY.test(String(value.challengeId)) ||
       !CHALLENGE_STATUS.has(value.status as AuthChallengeStatus) || !Number.isFinite(Date.parse(String(value.expiresAt))) ||
       value.payload !== undefined && (!isText(value.payload, 4096) || /^(?:https?:|javascript:)/i.test(value.payload)) ||
-      value.polling !== undefined && (!isRecord(value.polling) || !Number.isInteger(value.polling.intervalMs) || value.polling.intervalMs < 250 || value.polling.intervalMs > 60000 ||
+      value.polling !== undefined && (!isRecord(value.polling) || hasUnknownKeys(value.polling, ['intervalMs', 'timeoutMs']) || !Number.isInteger(value.polling.intervalMs) || value.polling.intervalMs < 250 || value.polling.intervalMs > 60000 ||
         !Number.isInteger(value.polling.timeoutMs) || value.polling.timeoutMs < value.polling.intervalMs || value.polling.timeoutMs > 30 * 60 * 1000)) {
     throw new Error('Invalid auth ChallengeSchema');
   }
@@ -112,7 +114,7 @@ export function assertAuthFormValues(values: unknown, schema: AuthFormSchema, ma
   if (Object.keys(values).some(key => !allowed.has(key)) || JSON.stringify(values).length > maxBytes) throw new Error('Auth form values are invalid');
   for (const field of schema.fields) {
     const value = values[field.id];
-    if (field.required && (value === undefined || value === null || value === '')) throw new Error(`Missing auth field: ${field.id}`);
+    if (field.required && !field.readOnly && !['qrcode', 'device-approval'].includes(field.type) && (value === undefined || value === null || value === '')) throw new Error(`Missing auth field: ${field.id}`);
     if (value !== undefined && value !== null && ['object', 'function'].includes(typeof value)) throw new Error(`Auth field value is invalid: ${field.id}`);
     if (field.secret && typeof value === 'string' && value.length > 8192) throw new Error(`Auth secret field is too long: ${field.id}`);
   }
@@ -120,8 +122,10 @@ export function assertAuthFormValues(values: unknown, schema: AuthFormSchema, ma
 
 function assertValidation(value: unknown): void {
   if (!isRecord(value) || Object.keys(value).some(key => !['format', 'pattern', 'minLength', 'maxLength', 'min', 'max', 'length'].includes(key))) throw new Error('Invalid auth field validation');
+  if (value.format !== undefined && !['email', 'phone', 'url', 'pattern'].includes(value.format)) throw new Error('Invalid auth field validation format');
   for (const key of ['minLength', 'maxLength', 'min', 'max', 'length']) if (value[key] !== undefined && (!Number.isInteger(value[key]) || value[key] < 0 || value[key] > 10000)) throw new Error('Invalid auth field validation range');
   if (value.pattern !== undefined && (!isText(value.pattern, 500) || value.pattern.includes('(?<'))) throw new Error('Invalid auth field validation pattern');
 }
 function isText(value: unknown, max: number): value is string { return typeof value === 'string' && value.length > 0 && value.length <= max; }
+function hasUnknownKeys(value: Record<string, unknown>, allowed: string[]): boolean { return Object.keys(value).some(key => !allowed.includes(key)); }
 function isRecord(value: unknown): value is Record<string, any> { return !!value && typeof value === 'object' && !Array.isArray(value); }

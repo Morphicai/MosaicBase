@@ -1,4 +1,4 @@
-import { IsObject, IsOptional, IsString, Matches, MaxLength } from "class-validator";
+import { IsIn, IsObject, IsOptional, IsString, Matches, MaxLength } from "class-validator";
 
 /** Clients may choose only a named Connection already bound to the Realm. */
 export class BeginProviderAuthDto {
@@ -10,6 +10,7 @@ export class BeginProviderAuthDto {
     @IsOptional()
     @IsString()
     @MaxLength(32)
+    @IsIn(['signIn', 'signUp', 'resetPassword'])
     operation?: string;
 }
 
@@ -32,21 +33,6 @@ export class CompleteProviderAuthDto {
     @IsString()
     @MaxLength(16_384)
     accessToken?: string;
-
-    @IsOptional()
-    @IsString()
-    @MaxLength(191)
-    identifier?: string;
-
-    @IsOptional()
-    @IsString()
-    @MaxLength(32)
-    identifierKind?: string;
-
-    @IsOptional()
-    @IsString()
-    @MaxLength(1024)
-    password?: string;
 }
 
 export class NativePasswordEnrollmentDto {

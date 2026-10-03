@@ -22,3 +22,12 @@ test('ChallengeSchema validates QR and OTP lifecycle metadata', () => {
   assert.doesNotThrow(() => assertAuthChallengeSchema({ kind: 'qrcode', challengeId: 'challenge-1', status: 'pending', expiresAt: new Date(Date.now() + 60_000).toISOString(), payload: 'opaque-payload', polling: { intervalMs: 1000, timeoutMs: 60_000 }, form: { version: 1, fields: [{ id: 'code', type: 'otp', label: 'Code', validation: { length: 6 } }] } }));
   assert.throws(() => assertAuthChallengeSchema({ kind: 'qrcode', challengeId: 'challenge-1', status: 'pending', expiresAt: new Date(Date.now() + 60_000).toISOString(), payload: 'https://attacker.example/login' }));
 });
+
+
+test('FormSchema rejects undeclared executable data and invalid hints', () => {
+  assert.throws(() => assertAuthFormSchema({ ...schema, script: 'alert(1)' }));
+  assert.throws(() => assertAuthFormSchema({ ...schema, fields: [{ ...schema.fields[0], value: 'private' }] }));
+  assert.throws(() => assertAuthFormSchema({ ...schema, fields: [{ ...schema.fields[0], inputMode: 'execute' }] }));
+  assert.throws(() => assertAuthFormSchema({ ...schema, fields: [{ ...schema.fields[0], validation: { format: 'execute' } }] }));
+  assert.throws(() => assertAuthChallengeSchema({ kind: 'otp', challengeId: 'otp', status: 'pending', expiresAt: new Date().toISOString(), secret: 'private' }));
+});

@@ -30,8 +30,8 @@ export interface AuthProviderBeginResult {
     kind: "redirect" | "challenge" | "credential-request";
     authorizationUrl?: string;
     form?: import('./form-schema').AuthFormSchema;
-    challengeSchema?: import('./form-schema').AuthChallengeSchema;
-    challenge?: Record<string, unknown> | NativeCredentialRequestDescriptor;
+    challenge?: import('./form-schema').AuthChallengeSchema;
+    credentialRequest?: NativeCredentialRequestDescriptor;
     transactionContext?: Record<string, unknown>;
 }
 
@@ -85,6 +85,8 @@ export interface AuthProviderDriver {
         input: AuthProviderInput,
     ): Promise<VerifiedExternalIdentity>;
     register?(connection: AuthProviderConnection, transaction: AuthProviderTransaction, input: AuthProviderInput): Promise<VerifiedExternalIdentity | ProviderVerificationRequired>;
+    /** Read upstream progress only. complete must independently verify the final identity. */
+    getChallengeStatus?(connection: AuthProviderConnection, transaction: AuthProviderTransaction): Promise<import('./form-schema').AuthChallengeSchema>;
     /** Optional strict-audience SPA access-token exchange (Auth0 and compatible OIDC). */
     completeAccessToken?(
         connection: AuthProviderConnection,

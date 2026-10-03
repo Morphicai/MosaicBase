@@ -81,7 +81,9 @@ export class AuthProviderSourceService {
         if (!integration && candidates.length !== 1 && row.driverKey !== 'generic-oidc') return null;
         const plugin = integration ? this.catalog.get(integration.providerKind) : candidates.length === 1 ? this.catalog.get(candidates[0].providerKind) : this.catalog.get('oidc');
         if (plugin.checkRuntime(source).configuration !== 'passed') return null;
-        const descriptor = plugin.describePublicMethod(source, { kind: row.methodKind, methodKey: row.upstreamMethodKey, displayName: row.displayName });
+        const observed = Array.isArray(integration?.discoverySnapshot?.methods) ? (integration.discoverySnapshot.methods as any[]).find(method => method.methodKey === row.upstreamMethodKey) : null;
+        const descriptor = plugin.describePublicMethod(source, { kind: row.methodKind, methodKey: row.upstreamMethodKey, displayName: row.displayName,
+            capabilities: observed?.capabilities });
         if (!descriptor) return null;
         assertProviderPublicMethod(descriptor);
         if (descriptor.credentialRequest && descriptor.credentialRequest.connectionKey !== row.connectionKey) throw new BadRequestException('Public method scope mismatch');

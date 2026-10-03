@@ -259,3 +259,38 @@ Auth0 托管数据库、Supabase JWT 身份交换与 Auth0 Google 实际授权�
 ### 最新后台边界（2026-10-03）
 
 适配器返回 `slug/name/icon`：slug 表达跨供应商统一身份，name 用于展示，icon 使用本地图标 key。Google 直连不再出现在认证来源选择器，Google 通过 Auth0、Supabase、Better Auth 等适配器能力目录返回。后台不发起试登录，目录和配置检查作为发布依据；已有后台试登录接口仅保留给历史自动化验收代码，不属于管理流程。
+
+
+## FormSchema 与输入型认证（2026-10-03）
+
+```mermaid
+sequenceDiagram
+    participant UI as 默认或自定义 UI
+    participant SDK as Auth SDK
+    participant API as 平台 Auth API
+    participant Adapter as 供应商适配器/Driver
+    participant RCAM as 目录与平台 Session
+    UI->>SDK: 选择 connectionKey，收集 schema 字段
+    SDK->>API: begin(connectionKey, operation)
+    API->>Adapter: 固定 Realm/Domain/配置，开始事务
+    Adapter-->>API: form / challenge / redirect
+    API-->>SDK: transactionId + 通用交互
+    opt 二维码或设备确认
+        SDK->>API: status(transactionId)
+        API->>Adapter: getChallengeStatus(固定上下文)
+        Adapter-->>SDK: 进度，无身份／Cookie
+    end
+    SDK->>API: complete(transactionId, values)
+    API->>Adapter: 最终字段与身份证明校验
+    alt 注册需要供应商确认
+        Adapter-->>UI: verificationRequired，不建立 Session
+    else 证明通过
+        Adapter->>RCAM: VerifiedExternalIdentity
+        RCAM-->>SDK: 平台 Cookie Session
+        SDK-->>UI: 读取可信用户并通知状态变化
+    end
+```
+
+公开方法包含适配器声明的 form、name/icon/slug 和精确 connectionKey。静态 form 用于首屏／SSR；事务 form 是本次提交的依据。平台校验安全结构、固定事务与重放，Driver 判断供应商规则，RCAM 决定平台账号；邮箱显示属性仍不能代替经过审查的 verifiedEmail 归属证明。
+
+已实现 Supabase 密码 Driver，并用 HTTP fixture 验证平台完整会话；真实密码验收仍受当前外部测试凭据阻塞。OTP、QR、设备确认已提供通用协议和 UI 扩展点，OTP/QR 测试适配器已验收，但当前没有真实 phone/SMS/扫码 Driver。证据与命令见 [FormSchema 需求及验收](AUTH_FORM_SCHEMA_REQUIREMENTS.md)。

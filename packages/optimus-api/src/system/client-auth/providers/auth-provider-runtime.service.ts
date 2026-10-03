@@ -3,7 +3,7 @@ import { AuthProviderSourceService } from "../auth-provider-source.service";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash, randomUUID } from "crypto";
-import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, NativeCredentialRequestDescriptor, AuthFormSchema, AuthChallengeSchema, ProviderVerificationRequired, assertAuthChallengeSchema, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@optimus/auth-provider-contract";
+import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, NativeCredentialRequestDescriptor, AuthFormSchema, AuthChallengeSchema, ProviderVerificationRequired, assertAuthChallengeSchema, assertAuthFormSchema, assertAuthFormValues, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@optimus/auth-provider-contract";
 import { Repository } from "typeorm";
 import { AuthCredentialService } from "../auth-credential.service";
 import { AuthStateStoreService } from "../auth-state-store.service";
@@ -24,8 +24,8 @@ export interface ProviderBeginResponse {
     kind: "redirect" | "challenge" | "credential-request";
     authorizationUrl?: string;
     form?: AuthFormSchema;
-    challengeSchema?: AuthChallengeSchema;
-    challenge?: AuthProviderBeginResult["challenge"];
+    challenge?: AuthChallengeSchema;
+    credentialRequest?: NativeCredentialRequestDescriptor;
 }
 
 export interface ProviderCompleteResponse {
@@ -81,6 +81,7 @@ export class AuthProviderRuntimeService {
         return this.start(realmKey, connectionKey, true);
     }
     private async start(realmKey: string, connectionKey: string | undefined, trialOnly: boolean, operation = "signIn"): Promise<ProviderBeginResponse> {
+        if (!["signIn", "signUp", "resetPassword"].includes(operation)) throw new BadRequestException("Unsupported auth operation");
         const realm = await this.realms.findOne({ where: { realmKey, enabled: true } });
         if (!realm) throw new NotFoundException("Auth realm not found or disabled");
         const selected = trialOnly ? await this.connections.findOne({ where: { connectionKey } }) : null;
@@ -90,13 +91,17 @@ export class AuthProviderRuntimeService {
         const connection = await this.connections.findOne({ where: { connectionId: binding.connectionId, enabled: true } });
         if (!isRuntimeAvailable(connection)) throw new NotFoundException("Auth connection not found or disabled");
         const providerConnection = await this.sources.resolve(connection, { trialOnly, binding });
-        if (!trialOnly && connection.methodKind && !await this.sources.describePublicMethod(connection, providerConnection)) throw new BadRequestException('Method has no executable public descriptor');
+        const publicMethod = connection.methodKind ? await this.sources.describePublicMethod(connection, providerConnection) : null;
+        if (!trialOnly && connection.methodKind && !publicMethod) throw new BadRequestException('Method has no executable public descriptor');
         if (connection.methodKind === AuthMethodKind.GOOGLE) await this.requireGoogleReady(connection);
         // TypeORM's SQLite driver returns generated IDs as numbers while the
         // MySQL bigint path and the Provider contract use strings. Normalize at
         // the runtime boundary before serializing a transaction into Cache.
         const connectionId = String(connection.connectionId);
         const driver = this.registry.get(connection.driverKey);
+        if (operation !== 'signIn' && (!publicMethod?.form?.operations?.includes(operation as 'signUp' | 'resetPassword') || operation !== 'signUp' || !driver.register)) {
+            throw new BadRequestException("Auth operation is not supported by this method");
+        }
         const now = new Date();
         const expiresAt = new Date(now.getTime() + this.transactionTtlSeconds * 1000);
         const transactionId = randomUUID();
@@ -110,10 +115,24 @@ export class AuthProviderRuntimeService {
             // Drivers must receive the user-directory scope without looking up a
             // Realm by untrusted browser input. OIDC may add state/nonce/PKCE;
             // merge rather than overwrite this invariant below.
-            context: { identityDomainId: String(realm.identityDomainId), configFingerprint: providerConnection.configFingerprint, bindingSessionVersion: binding.sessionVersion || 1, trialOnly, operation },
+            context: { identityDomainId: String(realm.identityDomainId), configFingerprint: providerConnection.configFingerprint, bindingSessionVersion: binding.sessionVersion || 1, trialOnly, operation,
+                allowedOperations: publicMethod?.form?.operations || ['signIn'] },
         };
         const result = await driver.begin(providerConnection, transaction);
         transaction.context = { ...(result.transactionContext || {}), ...transaction.context };
+        const form = result.form || result.challenge?.form || publicMethod?.form;
+        if (form) {
+            assertAuthFormSchema(form);
+            transaction.context.form = form;
+        }
+        const challengeSchema = result.challenge;
+        if (result.kind === "challenge" && !challengeSchema) throw new BadRequestException("Challenge methods must return a challenge descriptor");
+        if (challengeSchema) {
+            assertAuthChallengeSchema(challengeSchema);
+            if (Date.parse(challengeSchema.expiresAt) <= Date.now() || Date.parse(challengeSchema.expiresAt) > expiresAt.getTime()) throw new BadRequestException("Auth challenge expiry must be within its transaction");
+            if (challengeSchema.payload?.includes(transactionId)) throw new BadRequestException("Auth challenge payload must not expose the private transaction ID");
+            transaction.context.challengeSchema = challengeSchema;
+        }
         const stored = await this.state.putTransaction(transactionId, serializeTransaction(transaction), this.transactionTtlSeconds);
         if (!stored) throw new BadRequestException("Auth transaction already exists");
         const providerState = stringValue(transaction.context.state);
@@ -137,13 +156,10 @@ export class AuthProviderRuntimeService {
             if (providerState) await this.state.discardProviderState(providerState);
             throw error;
         }
-        let challengeSchema = result.challengeSchema;
         if (challengeSchema) {
-            challengeSchema = { ...challengeSchema, challengeId: challengeSchema.challengeId || transactionId };
-            assertAuthChallengeSchema(challengeSchema);
             await this.state.putChallenge(transactionId, challengeSchema as any, this.transactionTtlSeconds);
         }
-        return { transactionId, expiresAt, kind: result.kind, authorizationUrl: result.authorizationUrl, form: result.form, challengeSchema, challenge: result.challenge };
+        return { transactionId, expiresAt, kind: result.kind, authorizationUrl: result.authorizationUrl, form, challenge: challengeSchema, credentialRequest: result.credentialRequest };
     }
 
     async challengeStatus(transactionId: string): Promise<AuthChallengeSchema> {
@@ -153,6 +169,28 @@ export class AuthProviderRuntimeService {
             const expired = { ...challenge, status: "expired" as const };
             await this.state.setChallenge(transactionId, expired as any, 60);
             return expired;
+        }
+        if (!["confirmed", "expired", "rejected"].includes(challenge.status)) {
+            const raw = await this.state.getTransaction<Record<string, unknown>>(transactionId);
+            if (!raw) throw new BadRequestException("Auth transaction is missing, expired or already consumed");
+            const transaction = deserializeTransaction(raw);
+            const connection = await this.connections.findOne({ where: { connectionId: transaction.connectionId, enabled: true } });
+            const realm = await this.realms.findOne({ where: { realmKey: transaction.realmKey, enabled: true } });
+            if (!isRuntimeAvailable(connection) || !realm || transaction.expiresAt.getTime() <= Date.now()) throw new BadRequestException("Auth challenge source is unavailable");
+            const binding = await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId: connection.connectionId, enabled: true } });
+            if (!binding || String(realm.identityDomainId) !== transaction.context.identityDomainId || (binding.sessionVersion || 1) !== transaction.context.bindingSessionVersion) throw new BadRequestException("Auth challenge configuration changed");
+            const source = await this.sources.resolve(connection, { binding });
+            if (source.configFingerprint !== transaction.context.configFingerprint) throw new BadRequestException("Auth challenge configuration changed");
+            const driver = this.registry.get(connection.driverKey);
+            if (driver.getChallengeStatus) {
+                const progress = await driver.getChallengeStatus(source, transaction);
+                assertAuthChallengeSchema(progress);
+                if (progress.challengeId !== challenge.challengeId || progress.kind !== challenge.kind || progress.expiresAt !== challenge.expiresAt) throw new BadRequestException("Provider returned a different challenge");
+                // Only expose progress. A confirmed status is not authentication; complete still verifies proof and issues cookies.
+                const next = { ...challenge, status: progress.status };
+                await this.state.setChallenge(transactionId, next as any, Math.max(1, Math.ceil((transaction.expiresAt.getTime() - Date.now()) / 1000)));
+                return next;
+            }
         }
         return challenge;
     }
@@ -228,8 +266,17 @@ export class AuthProviderRuntimeService {
         const driver = this.registry.get(connection.driverKey);
         try {
             const providerConnection = await this.sources.resolve(connection, { trialOnly: transaction.context.trialOnly === true, binding });
-            const values = input.values && typeof input.values === 'object' ? input.values : {};
-            const providerInput = { ...values, ...input };
+            if (transaction.context.challengeSchema) {
+                const challenge = await this.state.getChallenge<Record<string, unknown>>(transactionId) as unknown as AuthChallengeSchema | null;
+                if (!challenge || Date.parse(challenge.expiresAt) <= Date.now() || ["expired", "rejected"].includes(challenge.status)) throw new BadRequestException("Auth challenge is expired or rejected");
+            }
+            const form = transaction.context.form;
+            if (form) {
+                assertAuthFormSchema(form);
+                try { assertAuthFormValues(input.values, form); }
+                catch { throw new BadRequestException('Auth form values are invalid'); }
+            }
+            const providerInput = input.values !== undefined ? input.values as Record<string, unknown> : { ...input };
             const accessTokenCompleter = driver.completeAccessToken;
             const completed = transaction.context.operation === "signUp" && typeof driver.register === "function"
                 ? await driver.register(providerConnection, transaction, providerInput)
@@ -253,8 +300,6 @@ export class AuthProviderRuntimeService {
                 throw new BadRequestException("Auth transaction configuration changed during authentication");
             }
             assertNoSensitiveIdentityOutput(identity);
-            const activeChallenge = await this.state.getChallenge<Record<string, unknown>>(transactionId) as unknown as AuthChallengeSchema | null;
-            if (activeChallenge) await this.state.setChallenge(transactionId, { ...activeChallenge, status: "confirmed" }, 60);
             const connectionId = String(connection.connectionId);
             if (identity.connectionId !== connectionId) throw new BadRequestException("Provider returned an unexpected connection");
             const auth0Subject = providerConnection.publicConfig?.connection === "google-oauth2" && typeof providerConnection.publicConfig?.issuer === "string" &&
@@ -316,9 +361,11 @@ export class AuthProviderRuntimeService {
             }
             const tokens = await this.sessions.issueFor(user, realm, connectionId, connection.driverKey, connection.sessionPolicy?.requireProviderLease ? identity.expiresAt : undefined, identity.authenticatedAt);
             await this.markTransaction(transactionId, AuthTransactionStatus.CONSUMED);
+            if (transaction.context.challengeSchema) await this.state.setChallenge(transactionId, { ...(transaction.context.challengeSchema as AuthChallengeSchema), status: "confirmed" }, 60);
             return { user, tokens, completionRedirectUri: resolveCompletionRedirect(realm) };
         } catch (error) {
             await this.markTransaction(transactionId, pendingLinkId(error) ? AuthTransactionStatus.CONSUMED : AuthTransactionStatus.FAILED);
+            if (transaction.context.challengeSchema) await this.state.setChallenge(transactionId, { ...(transaction.context.challengeSchema as AuthChallengeSchema), status: "rejected" }, 60);
             throw error;
         }
     }

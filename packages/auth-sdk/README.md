@@ -28,3 +28,12 @@ Account settings can call `listIdentifiers()`, `beginIdentifierClaim({ kind, val
 `onAuthStateChange(listener)` immediately sends an `INITIALIZED` snapshot and returns an unsubscribe function. Browser instances broadcast only invalidation signals across tabs; each signal starts a fresh platform session read. Responses from reads started before that signal cannot update the client state. Concurrent reads after the signal share the fresh request. Network failures set `unavailable` without falsely reporting sign-out; a signal alone does not determine whether the user is signed in.
 
 Server rendering uses `createServerAuthClient({ apiBaseUrl, realmKey, requestHeaders, fetch })` once per incoming request. This read-only client forwards only that request's Cookie and uses `no-store`; the host handles Cookie refresh in a writable response boundary.
+
+
+## Adapter forms and challenge progress
+
+`begin({ connectionKey, operation: 'signUp' })` forwards the operation into the API transaction. Use it only when the published form declares that operation. Complete input through `complete({ transactionId, values })`; field IDs belong to the adapter. `signInWithPassword` and `register` map schema identifier/password semantics; custom fields use the generic methods. Schema registration may return `user: null, verificationRequired: true`, which does not authenticate or emit SIGNED_IN.
+
+`await subscribeChallenge(transactionId, listener, { onError })` returns a cancellation function. Cancel when switching methods or unmounting; `dispose()` cancels all subscriptions. Status only describes progress. For display-only QR/device approval, complete with empty values after confirmed; the server independently verifies proof and sets this client's platform cookies. OTP completes with its adapter-owned input fields. Keep the private transaction ID separate from any public QR payload.
+
+The real supplier password flow and the generic OTP/QR test-adapter flows have separate evidence. See [requirements and acceptance](../../docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md).

@@ -20,7 +20,7 @@ Credential 和 Challenge transaction SHALL 通过 connectionKey 固定适配器�
 
 #### Scenario: 二维码确认
 - **WHEN** 手机端完成二维码确认
-- **THEN** 桌面端 SDK 收到 confirmed，随后读取平台 Session；二维码 transaction 立即失效
+- **THEN** 桌面端 SDK 收到 confirmed，但状态查询不建立 Session；发起端调用 complete，Driver 独立核验最终证明并一次性消费事务，当前响应写平台 Cookie，随后 SDK 读取平台 Session
 
 ### Requirement: 认证结果统一为平台 Session
 

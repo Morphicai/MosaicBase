@@ -31,14 +31,14 @@ export class RemoteProviderDriver implements AuthProviderDriver {
     ) {}
 
     async begin(connection: AuthProviderConnection, transaction: AuthProviderTransaction): Promise<AuthProviderBeginResult> {
-        const remote = await this.assertTrustedRemote(connection);
+        await this.assertTrustedRemote(connection);
         const context: ProviderFlowContext = parseProviderContext({
             protocol: AUTH_PROVIDER_PROTOCOL, transactionId: transaction.transactionId, realmKey: transaction.realmKey,
             identityDomainId: transaction.context.identityDomainId, integrationId: connection.integrationId || null,
             connectionId: connection.connectionId, methodKey: connection.connectionKey,
             configFingerprint: fingerprint(connection), nonce: randomUUID(), expiresAt: transaction.expiresAt.toISOString(),
         });
-        return { kind: "credential-request", challenge: { provider: "remote", service: remote.remoteService },
+        return { kind: "credential-request",
             transactionContext: { providerCredentialContext: context } };
     }
 

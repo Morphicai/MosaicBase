@@ -16,6 +16,12 @@ export class AuthStateStoreService {
         return result.hit ? result.value : null;
     }
 
+    async getTransaction<T extends Record<string, unknown>>(transactionId: string): Promise<T | null> {
+        await this.cache.requireHealthy();
+        const result = await this.cache.get<T>("auth:transaction", transactionId);
+        return result.hit ? result.value : null;
+    }
+
     async discardTransaction(transactionId: string): Promise<void> {
         await this.cache.delete("auth:transaction", transactionId);
     }

@@ -108,7 +108,6 @@ export interface RegistrationInput {
   phone?: string;
   password: string;
   nickname?: string;
-  values?: Record<string, unknown>;
 }
 
 export type AuthStateListener = (event: AuthEvent, state: Readonly<AuthState>) => void;

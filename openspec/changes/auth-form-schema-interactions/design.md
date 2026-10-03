@@ -64,3 +64,13 @@ Supabase 适配器读取安全的公开能力和策略提示；运行时将 valu
 
 先扩展 Contract、SDK 类型和 Auth UI renderer，不改变现有 redirect 行为；再增加 credential transaction 的通用 values；然后接入 Supabase email/password fixture；最后接入 OTP、二维码和设备确认。没有数据库迁移。每阶段保留 API/SDK/SSR/默认 UI 的定向测试和当前 dev 验收。
 
+
+
+## 实施细化（2026-10-03）
+
+- `operation` 进入 begin 的服务端事务。非 signIn 必须同时满足适配器 form.operations 和部署 Driver 的 register 能力；本轮尚未实现 resetPassword。动态 FormSchema 固定于事务，complete 验证字段映射、大小、必填和未知字段，再交给 Driver 最终判断供应商规则。
+- Supabase 密码 form 由适配器与 Driver 共用 schema 工厂。只有已观测 `disable_signup=false` 才声明 signUp；未知能力保持关闭。注册无 access_token 且返回有效 User 时只返回待验证，不创建平台用户或 Cookie；带 token 时验证本次注册结果，不重复密码登录。
+- Driver `getChallengeStatus(connection, transaction)` 是可选进度读取能力。状态 API 不接受新的 provider/issuer，检查原 Connection、Realm/Domain、配置指纹和绑定版本；供应商只能返回同一个 challengeId/kind/expiresAt。transactionId 是发起端私有随机能力标识，不能放进公开二维码 payload；扫码端只持有独立的短期 payload。
+- QR/设备 `confirmed` 表示可以提交完成；状态 GET 不设置 Cookie、不返回身份，发起端随后 complete 获取自己的平台 Session。Driver.complete 必须再次核验供应商最终证明；仅凭状态不能建立身份。OTP 则提交其 form 字段。事务只消费一次，拒绝过期／rejected、重放；SDK 订阅可取消，dispose 会清理轮询。
+- Auth UI 输入选择器包含 credential-request 和 challenge。静态 form 可以 SSR；begin 的动态 form 优先；切换方式清理值和事务。二维码本地生成 SVG，device approval 显示等待状态；captcha/custom 需要部署时提供 renderer，缺失时阻止提交。slots/style 提供本地布局和主题定制。
+- 测试适配器已经验证 OTP/QR 的通用闭环；真实 Supabase phone、短信供应商、扫码／设备审批 Driver 不属于已接通能力。真实 Supabase 邮箱密码的外部凭据验收单独记录在任务 6.3，当前尚未通过。

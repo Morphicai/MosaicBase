@@ -9,6 +9,7 @@ import { normalizeIssuer } from '../providers/jwt-verifier';
 import { STANDARD_AUTH_METHOD_ICONS } from '@optimus/auth-provider-contract';
 import { readSupabaseRuntimeSettings } from './supabase-runtime-settings.probe';
 import { assertAuthFormSchema } from '@optimus/auth-provider-contract';
+import { supabasePasswordForm } from '../providers/supabase-password.provider';
 
 const labels = { google: 'Google', azure: 'Microsoft', apple: 'Apple', github: 'GitHub', email: '邮箱', phone: '手机号', anonymous_users: '匿名登录' };
 const safeEndpoint = (value: unknown) => {
@@ -110,10 +111,7 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
         if (!runtime || runtime.driverKey !== connection.driverKey || checkRuntime(connection).configuration !== 'passed') return null;
         const kind = info.kind || runtime.methodKind; const name = info.displayName || '供应商登录';
         if (runtime.driverKey === 'supabase-password') {
-            const form = { version: 1 as const, operations: ['signIn', 'signUp'] as Array<'signIn' | 'signUp'>, fields: [
-                { id: 'identifier', type: 'text' as const, label: '邮箱', semantic: 'identifier' as const, inputMode: 'email' as const, required: true, validation: { format: 'email' as const, maxLength: 320 } },
-                { id: 'password', type: 'password' as const, label: '密码', semantic: 'password' as const, secret: true, required: true },
-            ], submitLabel: '登录' };
+            const form = supabasePasswordForm(info.capabilities?.signUp === true ? ['signIn', 'signUp'] : ['signIn']);
             assertAuthFormSchema(form);
             return { kind, ...identity('email', '邮箱和密码'), interaction: 'credential-request', form };
         }
@@ -138,7 +136,7 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
                 // reported separately by describeMethod()/methodDirectory().
                 listed: value === true,
                 interaction: key === 'anonymous_users' ? 'challenge' : ['email', 'phone'].includes(key) ? 'credential-request' : 'redirect',
-                capabilities: { signIn: true, signUp: key === 'google' && body.disable_signup === false, recovery: false },
+                capabilities: { signIn: true, signUp: ['google', 'email'].includes(key) && body.disable_signup === false, recovery: false },
             }));
             result.issues.push({ code: 'supabase_capabilities_observed', message: '已读取 Supabase 公开能力开关；第三方应用配置继续由 Supabase 后台维护。' });
         } catch (error) {

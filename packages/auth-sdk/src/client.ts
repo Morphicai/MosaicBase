@@ -23,6 +23,7 @@ export class AuthClient {
   private verification: { revision: number; promise: Promise<AuthResult<{ user: AuthUser | null }>> } | null = null;
   private refreshFlight: Promise<AuthResult<{ user: AuthUser | null }>> | null = null;
   private revision = 0;
+  private readonly challengeSubscriptions = new Set<() => void>();
 
   constructor(private readonly options: AuthClientOptions) {
     if (!options.realmKey || !options.transport) throw new Error("realmKey and transport are required");
@@ -47,6 +48,7 @@ export class AuthClient {
   }
 
   dispose(): void {
+    for (const stop of this.challengeSubscriptions) stop();
     this.unsubscribeInvalidation?.();
     this.options.invalidation?.close?.();
     this.listeners.clear();
@@ -68,7 +70,9 @@ export class AuthClient {
   async begin(input: { kind?: AuthMethod["kind"]; connectionKey?: string; operation?: "signIn" | "signUp" | "resetPassword" } = {}): Promise<AuthResult<{ interaction: AuthMethod["interaction"]; transactionId: string; authorizationUrl?: string; form?: import("./types").AuthFormSchema; challenge?: AuthChallengeSchema }>> {
     const method = await this.selectMethod(input.kind, undefined, input.connectionKey);
     if (method.error) return failure(method.error);
-    const result = await this.beginConnection(method.data.connectionKey);
+    const operation = input.operation || 'signIn';
+    if (operation !== 'signIn' && !method.data.form?.operations?.includes(operation)) return failure({ code: 'operation_unavailable', message: 'This sign-in method does not support the requested operation', status: null, retryable: false });
+    const result = await this.beginConnection(method.data.connectionKey, input.operation);
     if (result.error) return result;
     if (result.data.kind !== method.data.interaction) return failure(invalidResponse("Connection interaction does not match its public method"));
     return success({ interaction: result.data.kind, transactionId: result.data.transactionId, authorizationUrl: result.data.authorizationUrl, form: result.data.form || method.data.form, challenge: result.data.challenge || method.data.challenge });
@@ -81,22 +85,35 @@ export class AuthClient {
     return this.verifyAfterSignIn();
   }
 
-  async subscribeChallenge(transactionId: string, listener: AuthChallengeListener, options: { intervalMs?: number; timeoutMs?: number } = {}): Promise<() => void> {
+  async getChallengeStatus(transactionId: string): Promise<AuthResult<AuthChallengeSchema>> {
+    return this.options.transport.request<AuthChallengeSchema>({ method: "GET", path: `/auth/transactions/${encodeURIComponent(transactionId)}/status`, noStore: true });
+  }
+
+  async subscribeChallenge(transactionId: string, listener: AuthChallengeListener, options: { intervalMs?: number; timeoutMs?: number; onError?: (error: AuthError) => void } = {}): Promise<() => void> {
     let active = true;
-    const intervalMs = options.intervalMs || 1000;
-    const timeoutMs = options.timeoutMs || 120000;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let wake: (() => void) | undefined;
+    const intervalMs = Math.max(250, options.intervalMs || 1000);
+    const timeoutMs = Math.max(intervalMs, options.timeoutMs || 120000);
     const started = Date.now();
+    const stop = () => { active = false; if (timer) clearTimeout(timer); wake?.(); this.challengeSubscriptions.delete(stop); };
+    this.challengeSubscriptions.add(stop);
     const poll = async () => {
-      while (active && Date.now() - started < timeoutMs) {
-        const result = await this.options.transport.request<AuthChallengeSchema>({ method: "GET", path: `/auth/transactions/${encodeURIComponent(transactionId)}/status`, noStore: true });
-        if (result.error) break;
-        listener(result.data);
-        if (["confirmed", "expired", "rejected"].includes(result.data.status)) break;
-        await new Promise(resolve => setTimeout(resolve, intervalMs));
-      }
+      try {
+        while (active && Date.now() - started < timeoutMs) {
+          const result = await this.getChallengeStatus(transactionId);
+          if (!active) return;
+          if (result.error) { options.onError?.(result.error); return; }
+          listener(result.data);
+          if (["confirmed", "expired", "rejected"].includes(result.data.status)) return;
+          await new Promise<void>(resolve => { wake = resolve; timer = setTimeout(resolve, intervalMs); });
+        }
+        if (active) options.onError?.({ code: "challenge_timeout", message: "Authentication challenge timed out", status: null, retryable: true });
+      } catch { if (active) options.onError?.(invalidResponse("Challenge status could not be read")); }
+      finally { stop(); }
     };
     void poll();
-    return () => { active = false; };
+    return stop;
   }
 
   async beginRedirect(input: { kind?: AuthMethod["kind"]; connectionKey?: string } = {}): Promise<AuthResult<{ authorizationUrl: string; transactionId: string }>> {
@@ -110,25 +127,38 @@ export class AuthClient {
     if (!["username", "email", "phone"].includes(input.identifier?.kind) || !input.identifier?.value || !input.password) {
       return failure(invalidResponse("An identifier and password are required"));
     }
-    const method = await this.selectMethod("password", "credential-request", input.connectionKey);
+    const method = await this.selectMethod(input.connectionKey ? undefined : "password", "credential-request", input.connectionKey);
     if (method.error) return failure(method.error);
     const started = await this.beginConnection(method.data.connectionKey);
     if (started.error) return started;
     if (started.data.kind !== "credential-request") return failure(invalidResponse("Connection does not accept a password"));
-    const completed = await this.complete({ transactionId: started.data.transactionId, values: {
+    const form = started.data.form || method.data.form;
+    const identifierField = form?.fields.find(field => field.semantic === 'identifier');
+    const passwordField = form?.fields.find(field => field.semantic === 'password');
+    if (form && (!identifierField || !passwordField)) return failure(invalidResponse('Use generic form completion for this method'));
+    const values = form ? { [identifierField!.id]: input.identifier.value, [passwordField!.id]: input.password } : {
       identifierKind: input.identifier.kind, identifier: input.identifier.value, password: input.password,
-    } });
+    };
+    const completed = await this.complete({ transactionId: started.data.transactionId, values });
     if (completed.error) return completed as AuthResult<{ user: AuthUser }>;
     if (!completed.data.user) return failure(invalidResponse(completed.data.message || "Platform session was not established"));
     return success({ user: completed.data.user });
   }
 
-  async register(input: RegistrationInput): Promise<AuthResult<{ user: AuthUser }>> {
+  async register(input: RegistrationInput): Promise<AuthResult<{ user: AuthUser | null; verificationRequired?: boolean; message?: string }>> {
     if (!input.password || !(input.username || input.email || input.phone)) {
       return failure(invalidResponse("An identifier and password are required"));
     }
-    const method = await this.selectMethod("password", "credential-request", input.connectionKey);
+    const method = await this.selectMethod(input.connectionKey ? undefined : "password", "credential-request", input.connectionKey);
     if (method.error) return failure(method.error);
+    if (method.data.form) {
+      const identifier = method.data.form.fields.find(field => field.semantic === "identifier");
+      const password = method.data.form.fields.find(field => field.semantic === "password");
+      if (!identifier || !password) return failure(invalidResponse("Use registerWithValues for this method"));
+      return this.registerWithValues({ connectionKey: method.data.connectionKey, values: { [identifier.id]: input.email || input.username || input.phone, [password.id]: input.password } });
+    }
+    if (!method.data.credentialRequest) return failure(invalidResponse("Use registerWithValues for this method"));
+    if (!method.data.credentialRequest.registrationEnabled) return failure({ code: "operation_unavailable", message: "Registration is disabled", status: null, retryable: false });
     const result = await this.options.transport.request<UserResponse>({
       method: "POST",
       path: `/auth/realms/${encodeURIComponent(this.options.realmKey)}/connections/${encodeURIComponent(method.data.connectionKey)}/register`,
@@ -211,9 +241,9 @@ export class AuthClient {
     return success({ success: true });
   }
 
-  private async beginConnection(connectionKey: string): Promise<AuthResult<BeginResponse>> {
+  private async beginConnection(connectionKey: string, operation?: "signIn" | "signUp" | "resetPassword"): Promise<AuthResult<BeginResponse>> {
     return this.options.transport.request<BeginResponse>({
-      method: "POST", path: `/auth/realms/${encodeURIComponent(this.options.realmKey)}/begin`, body: { connectionKey }, noStore: true,
+      method: "POST", path: `/auth/realms/${encodeURIComponent(this.options.realmKey)}/begin`, body: { connectionKey, ...(operation ? { operation } : {}) }, noStore: true,
     });
   }
 

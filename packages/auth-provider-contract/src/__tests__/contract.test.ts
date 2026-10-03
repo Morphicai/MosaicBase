@@ -20,7 +20,7 @@ function transaction(expiresAt = new Date(Date.now() + 60_000)): AuthProviderTra
 
 const driver: AuthProviderDriver = {
     driverKey: "mock",
-    async begin() { return { kind: "challenge", challenge: { provider: "mock" } }; },
+    async begin() { return { kind: "credential-request" }; },
     async complete(_connection, tx, input) {
         if (tx.expiresAt.getTime() <= Date.now() || input.replay === true) throw new Error("transaction rejected");
         return { connectionId: "c1", issuer: "mock://issuer", subject: "subject-1", authenticatedAt: new Date(), evidence: { protocol: "mock" }, profile: { nickname: "Mock" } };
