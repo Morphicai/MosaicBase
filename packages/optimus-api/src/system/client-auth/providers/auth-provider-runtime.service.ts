@@ -3,7 +3,7 @@ import { AuthProviderSourceService } from "../auth-provider-source.service";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash, randomUUID } from "crypto";
-import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, NativeCredentialRequestDescriptor, AuthFormSchema, AuthChallengeSchema, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@optimus/auth-provider-contract";
+import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, NativeCredentialRequestDescriptor, AuthFormSchema, AuthChallengeSchema, assertAuthChallengeSchema, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@optimus/auth-provider-contract";
 import { Repository } from "typeorm";
 import { AuthCredentialService } from "../auth-credential.service";
 import { AuthStateStoreService } from "../auth-state-store.service";
@@ -136,7 +136,24 @@ export class AuthProviderRuntimeService {
             if (providerState) await this.state.discardProviderState(providerState);
             throw error;
         }
-        return { transactionId, expiresAt, kind: result.kind, authorizationUrl: result.authorizationUrl, form: result.form, challengeSchema: result.challengeSchema, challenge: result.challenge };
+        let challengeSchema = result.challengeSchema;
+        if (challengeSchema) {
+            challengeSchema = { ...challengeSchema, challengeId: challengeSchema.challengeId || transactionId };
+            assertAuthChallengeSchema(challengeSchema);
+            await this.state.putChallenge(transactionId, challengeSchema as any, this.transactionTtlSeconds);
+        }
+        return { transactionId, expiresAt, kind: result.kind, authorizationUrl: result.authorizationUrl, form: result.form, challengeSchema, challenge: result.challenge };
+    }
+
+    async challengeStatus(transactionId: string): Promise<AuthChallengeSchema> {
+        const challenge = await this.state.getChallenge<Record<string, unknown>>(transactionId) as unknown as AuthChallengeSchema | null;
+        if (!challenge) throw new NotFoundException("Auth challenge not found or expired");
+        if (Date.parse(challenge.expiresAt) <= Date.now() && !["confirmed", "rejected", "expired"].includes(challenge.status)) {
+            const expired = { ...challenge, status: "expired" as const };
+            await this.state.setChallenge(transactionId, expired as any, 60);
+            return expired;
+        }
+        return challenge;
     }
 
     async publicConfig(realmKey: string): Promise<{ realmKey: string; name: string; version: string; methods: PublicAuthMethodDescriptor[] }> {
@@ -228,6 +245,8 @@ export class AuthProviderRuntimeService {
                 throw new BadRequestException("Auth transaction configuration changed during authentication");
             }
             assertNoSensitiveIdentityOutput(identity);
+            const activeChallenge = await this.state.getChallenge<Record<string, unknown>>(transactionId) as unknown as AuthChallengeSchema | null;
+            if (activeChallenge) await this.state.setChallenge(transactionId, { ...activeChallenge, status: "confirmed" }, 60);
             const connectionId = String(connection.connectionId);
             if (identity.connectionId !== connectionId) throw new BadRequestException("Provider returned an unexpected connection");
             const auth0Subject = providerConnection.publicConfig?.connection === "google-oauth2" && typeof providerConnection.publicConfig?.issuer === "string" &&

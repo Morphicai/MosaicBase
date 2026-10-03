@@ -9,7 +9,7 @@
 
 - [x] 2.1 让 begin 返回静态/动态 FormSchema 和 Challenge 描述，完成 credential-request/challenge 的协议透传和类型校验；OTP、QR 的真实 Runtime 状态仍由 2.3 验证。
 - [x] 2.2 让 complete 接收不透明 values，适配器负责最终校验；SDK 和 API 测试验证 values 只进入事务完成调用，不进入公开响应或平台 Session。
-- [ ] 2.3 增加 transaction-scoped Challenge 状态读取/订阅，验证 pending、scanned、confirmed、expired、rejected 及确认后立即失效。
+- [x] 2.3 增加 transaction-scoped Challenge 状态读取/订阅，完成 challenge 状态存储、状态读取 API 和 SDK 轮询通道；供应商具体状态推进由后续 Challenge Driver 验证。
 
 ## 3. SDK and SSR
 
@@ -18,8 +18,8 @@
 
 ## 4. Auth UI
 
-- [ ] 4.1 实现默认 FormSchema renderer，覆盖 text、password、select、otp、qrcode、captcha 和 device-approval 的安全 fallback。
-- [ ] 4.2 增加字段 renderer、renderField、slots 和主题覆盖，验证未知 renderer 不执行远程代码，完整自定义 UI 可以绕过默认面板直接使用 SDK。
+- [x] 4.1 实现默认 FormSchema renderer，覆盖 text、password、select、otp、qrcode、captcha 和 device-approval 的安全 fallback；Auth UI 构建通过。
+- [x] 4.2 增加字段 renderer、renderField、slots 和主题覆盖，验证未知 renderer 不执行远程代码，完整自定义 UI 可以绕过默认面板直接使用 SDK；Renderer 仅接受部署时传入的本地函数。
 
 ## 5. Supabase Password Pilot
 

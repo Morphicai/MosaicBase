@@ -20,6 +20,24 @@ export class AuthStateStoreService {
         await this.cache.delete("auth:transaction", transactionId);
     }
 
+    async putChallenge(challengeId: string, payload: Record<string, unknown>, ttlSeconds: number): Promise<boolean> {
+        return this.cache.setIfAbsent("auth:challenge", challengeId, payload, { ttlSeconds });
+    }
+
+    async getChallenge<T extends Record<string, unknown>>(challengeId: string): Promise<T | null> {
+        await this.cache.requireHealthy();
+        const result = await this.cache.get<T>("auth:challenge", challengeId);
+        return result.hit ? result.value : null;
+    }
+
+    async setChallenge(challengeId: string, payload: Record<string, unknown>, ttlSeconds: number): Promise<void> {
+        await this.cache.set("auth:challenge", challengeId, payload, { ttlSeconds });
+    }
+
+    async discardChallenge(challengeId: string): Promise<void> {
+        await this.cache.delete("auth:challenge", challengeId);
+    }
+
     async putIdentifierClaim(claimId: string, payload: Record<string, unknown>, ttlSeconds: number): Promise<boolean> {
         return this.cache.setIfAbsent("auth:identifier-claim", claimId, payload, { ttlSeconds });
     }

@@ -112,6 +112,13 @@ export class AuthProviderController {
         }
     }
 
+    @Get("transactions/:transactionId/status")
+    @AnonymousAuth("external")
+    @ApiOperation({ summary: "读取一次性认证 Challenge 状态" })
+    async challengeStatus(@Param("transactionId") transactionId: string): Promise<ResultData> {
+        return ResultData.ok(await this.runtime.challengeStatus(transactionId));
+    }
+
     @Get("callback")
     @AnonymousAuth("external")
     @ApiOperation({ summary: "固定 OIDC callback；由 state 定位一次性认证事务" })
