@@ -9,7 +9,7 @@ function http(user: string) {
     async get(url: string) { requests.push({ method: "get", url }); return { code: 200, data: { username: user, userId: user } }; },
     async post(url: string, body?: unknown) {
       requests.push({ method: "post", url, body });
-      if (url.includes("/begin")) return { code: 200, data: { transactionId: `${user}-tx`, expiresAt: "2030-01-01", kind: "credential-request" } };
+      if (url.includes("/begin")) return { code: 200, data: { transactionId: `${user}-tx`, expiresAt: "2030-01-01", mode: "form" } };
       if (url.includes("/complete")) return { code: 200, data: { user: { username: user, userId: user } } };
       return { code: 200, data: null };
     },

@@ -14,7 +14,7 @@ const code = await runCli(['auth', 'methods', '--realm', realm, '--as', 'anonymo
 });
 const methods = JSON.parse(output);
 assert.equal(code, 0); assert.equal(methods.transportOk, true); assert.equal(methods.businessCode, 200);
-const email = methods.data.methods.find(method => method.slug === 'email' && method.interaction === 'credential-request');
+const email = methods.data.methods.find(method => method.slug === 'email' && method.mode === 'form');
 assert.ok(email, 'A published email credential method is required');
 assert.deepEqual(email.form.fields.map(field => field.id), ['identifier', 'password']);
 assert.equal(email.form.fields.find(field => field.id === 'password').secret, true);
@@ -27,10 +27,10 @@ const beginCode = await runCli(['api', 'call', 'POST', `/api/auth/realms/${realm
 });
 const begun = JSON.parse(output);
 assert.equal(beginCode, 0); assert.equal(begun.transportOk, true); assert.equal(begun.businessCode, 200);
-assert.equal(begun.data.kind, 'credential-request');
+assert.equal(begun.data.mode, 'form');
 assert.deepEqual(begun.data.form.fields.map(field => field.id), ['identifier', 'password']);
 assert.equal(JSON.stringify(begun).includes('access_token'), false);
-console.log(JSON.stringify({ status: 'schema-passed', realmKey: realm, connectionKey: email.connectionKey, interaction: begun.data.kind, fieldIds: begun.data.form.fields.map(field => field.id) }));
+console.log(JSON.stringify({ status: 'schema-passed', realmKey: realm, connectionKey: email.connectionKey, mode: begun.data.mode, fieldIds: begun.data.form.fields.map(field => field.id) }));
 
 // Existing account or a disposable admin-created fixture; no verification email is sent.
 let cleanupUpstream = async () => {};

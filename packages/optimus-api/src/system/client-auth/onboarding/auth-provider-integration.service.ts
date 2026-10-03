@@ -198,7 +198,7 @@ export class AuthProviderIntegrationService {
     async inspection(key: string, force = false, actorId?: string): Promise<ProviderInspection> {
         const row = await this.requireIntegration(key);
         const cached = row.discoverySnapshot;
-        if (!force && cached?.version === 4 && cached.configRevision === this.revision(row) && Date.parse(String(cached.validUntil)) > Date.now()) { const { version, methods, ...view } = cached; return { ...view, methods: (methods as any[]).map(({ lastKnownUpstreamState, ...method }) => method) } as ProviderInspection; }
+        if (!force && cached?.version === 5 && cached.configRevision === this.revision(row) && Date.parse(String(cached.validUntil)) > Date.now()) { const { version, methods, ...view } = cached; return { ...view, methods: (methods as any[]).map(({ lastKnownUpstreamState, ...method }) => method) } as ProviderInspection; }
         const pendingKey = String(row.integrationId) + ':' + this.revision(row);
         const pending = this.inspections.get(pendingKey);
         if (pending) return pending;
@@ -214,14 +214,14 @@ export class AuthProviderIntegrationService {
         if (result.providerKind !== row.providerKind || result.scope.key !== row.integrationKey || result.configRevision !== context.configRevision) throw new BadRequestException('Plugin inspection scope mismatch');
         const latest = await this.requireIntegration(row.integrationKey);
         if (String(latest.integrationId) !== String(row.integrationId) || this.revision(latest) !== context.configRevision) throw new ConflictException('Source changed during inspection; please retry');
-        const previous = latest.discoverySnapshot?.version === 4 ? latest.discoverySnapshot : null;
+        const previous = latest.discoverySnapshot?.version === 5 ? latest.discoverySnapshot : null;
         const methods = result.methods.map(method => {
             const prior = (previous?.methods as any[] || []).find(item => item.methodKey === method.methodKey);
             return { ...method, lastKnownUpstreamState: method.upstreamState === 'unknown' ? prior?.lastKnownUpstreamState || prior?.upstreamState || 'unknown' : null };
         });
         for (const prior of (previous?.methods as any[] || [])) if (!methods.some(method => method.methodKey === prior.methodKey)) methods.push({ ...prior,
             listed: result.coverage.complete ? false : prior.listed, upstreamState: result.coverage.complete ? 'disabled' : 'unknown', lastKnownUpstreamState: result.coverage.complete ? null : prior.lastKnownUpstreamState || prior.upstreamState });
-        const snapshot = { ...result, version: 4, methods };
+        const snapshot = { ...result, version: 5, methods };
         const updated = await this.integrations.update({ integrationId: row.integrationId }, { discoverySnapshot: snapshot,
             lastDiscoveredAt: new Date(result.observedAt), syncStatus: result.connectionStatus === 'ready' ? 'runtime-probed' : result.connectionStatus,
             failureSummary: result.connectionStatus === 'ready' ? null : result.issues[0]?.code || null });

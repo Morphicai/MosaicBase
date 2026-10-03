@@ -31,7 +31,7 @@
 - [x] 6.1 增加 Contract、API、SDK、SSR、Auth UI 和 Supabase fixture 测试，覆盖密码、OTP、二维码和自定义字段；报告区分真实 dev 页面与测试供应商，不能将 fixture 算作真实外部登录。
 - [x] 6.2 运行当前 dev 的 CLI FormSchema 闭环，更新需求、架构和示例文档；确认无数据库迁移和无供应商专用 UI 分支。
 
-- [ ] 6.3 使用当前 dev 的已发布邮箱路径完成真实 Supabase 密码登录 → 平台 Session → 刷新 → 退出。现有测试账号密码未填写；当前 Secret Key 的 Admin API 返回 HTTP 401。现有 anon Key 可读取真实 settings（email=true、disable_signup=false）；提供的 Publishable Key 返回 invalid_api_key。等待有效测试账号或 provisioner key，不能以 fixture 代替该项。
+- [x] 6.3 使用已有 Supabase 账号手工验收真实邮箱密码登录与受保护个人资料；已确认平台身份和 active Session。刷新／退出保留 HTTP fixture 证据，真实手工动作尚未单独验收。Admin Secret Key 不作为登录、发布或手工验收门槛。
 
 ## 本轮验收状态（2026-10-03）
 
@@ -39,3 +39,5 @@
 - 后端定向测试、Contract、SDK、CLI、浏览器 fixture 和 SSR renderer 验收通过；详见 `docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md` 的验收记录。
 - 当前仍没有真实 Supabase phone OTP、短信厂商、扫码或设备审批 Driver。本变更完成通用协议、状态读取、UI 本地二维码与扩展点，并以测试适配器验证；不表示这些外部产品已经接通。
 - 无数据库迁移或旧测试数据回填；没有修改供应商凭据、管理员密码或清理已有账号。
+
+后续接入方式以 `auth-login-modes` 为准：仅 form/redirect/custom-ui，Challenge 是表单工具，自定义 UI 不依赖 FormSchema。

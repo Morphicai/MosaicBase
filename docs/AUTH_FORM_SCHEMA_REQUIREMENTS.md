@@ -2,6 +2,8 @@
 
 日期：2026-10-03
 
+> 当前接入方式统一为 form、redirect、custom-ui，见 [三种方式技术方案](AUTH_LOGIN_MODES_DESIGN.md)。本文描述其中默认表单工具，FormSchema 不要求用于自定义 UI。
+
 ## 1. 目标
 
 认证平台不能假设每个供应商都使用 email/password。供应商可能需要用户名、租户、验证码、OTP、二维码、设备确认或多步输入。平台需要把“认证需要哪些交互”交给适配器描述，让 SDK 保持无界面，让默认 Auth UI 和自定义 UI 都能复用同一协议。
@@ -26,13 +28,13 @@ Adapter → InteractionSchema/FormSchema → Auth SDK → Auth UI 或自定义 U
 
 ## 3. 交互类型
 
-### 3.1 credential-request
+### 3.1 form
 
 用于用户名密码、邮箱密码、租户账号等输入型认证。
 
 ```json
 {
-  "interaction": "credential-request",
+  "mode": "form",
   "form": {
     "version": 1,
     "fields": [
@@ -43,9 +45,9 @@ Adapter → InteractionSchema/FormSchema → Auth SDK → Auth UI 或自定义 U
 }
 ```
 
-### 3.2 challenge
+### 3.2 表单中的 Challenge 描述
 
-用于验证码、OTP、二维码、设备确认。
+这是 form 的可选展示／状态描述，可用于验证码、OTP、二维码和设备确认；不是额外的顶层接入方式。
 
 ```text
 begin → challenge pending → 输入/扫码/确认 → status 进度 → complete(values) 核验身份 → 平台 Session
@@ -53,7 +55,7 @@ begin → challenge pending → 输入/扫码/确认 → status 进度 → compl
 
 Challenge 必须有短期 ID、过期时间、状态和一次性消费规则。状态查询只报告供应商进度，`confirmed` 本身不创建 Session。二维码／设备确认的发起端仍需 `complete({ values: {} })`，由 Driver 独立验证最终证明，再在当前响应写入平台 Cookie。输入型挑战则提交适配器声明的字段。
 
-### 3.3 redirect
+### 3.3 redirect 与 custom-ui
 
 用于 OAuth/OIDC/PKCE 跳转。若跳转前需要租户或账号选择，可以先返回 FormSchema，再生成授权地址。
 
@@ -145,7 +147,7 @@ const unsubscribe = await auth.subscribeChallenge(transactionId, listener, {
 
 ### 完全自定义
 
-不使用 Auth UI，直接使用 SDK 的 schema、事务和 Challenge 状态。
+可以注册完整的供应商登录组件，组件自行管理任意交互；也可以不使用 Auth UI，直接使用 SDK 通用接口。custom-ui 不要求 FormSchema。
 
 ## 8. SSR 和 React Native
 
@@ -175,7 +177,7 @@ const unsubscribe = await auth.subscribeChallenge(transactionId, listener, {
 | 通用二维码／设备确认 | Driver 可报告进度；默认 UI 本地生成 QR 并订阅；confirmed 后 complete 独立核验。二维码 fixture 已完成浏览器和 HTTP Session 验收 |
 | Captcha／自定义字段 | 默认无 renderer 时明确不可用并禁止提交；本地注册 renderer 已通过 SSR 验证。没有内置验证码服务 |
 | UI 定制／多平台 | fieldRenderers、renderField、slots、style、SSR schema 渲染已实现；SDK 不依赖 React/DOM。React Native 尚无平台封装 |
-| 真实 Supabase 密码闭环 | **未完成**。当前 Secret Key 的 Admin API 返回 401，测试 email/password 未配置；anon Key 的真实 settings 请求可用。没有把 fixture 标成真实凭据验收 |
+| 真实 Supabase 密码登录 | **已有手工证据**：用户使用已有 test1 账号登录并访问个人资料，数据库确认 active 平台 Session。Secret Key 不构成登录或手工验收条件；真实刷新／退出未单独手工验收 |
 
 本轮结果：后端 68 项（含 9 项 Form HTTP/SQLite）、Contract 25 项、SDK 20 项、CLI 17 项通过；浏览器 5 组检查、SSR renderer/slots/theme 检查通过，Auth UI 构建和 API 的 tsconfig.build 编译检查通过。记录在忽略目录 `.dev/auth-acceptance/form-*.log` 与 `form-ui/report.json`。
 
@@ -194,4 +196,9 @@ mx-env run --no-global -f .env.auth-e2e.local -- node scripts/auth-form-schema-e
 
 浏览器脚本的 `actual-dev-email-selection` 直接调用当前 dev；其注册、OTP、QR 分支明确使用网络 fixture，不会增加真实上游账号或发送验证码。CLI 脚本先检查真实配置和 begin；若已配置专用测试账号，则验证真实密码／Session；否则可用有效 Secret Key 创建临时确认账号并在 finally 删除，仅操作自己创建的上游用户。平台可能保留该测试身份记录，脚本会明确报告。Admin API 凭据失败会使命令失败，不会冒称密码验收成功。无需管理 OAuth 或管理员试登录。
 
-公共响应统一使用 `form` 与 `challenge`；原生凭据策略使用 `credentialRequest`。不再用任意 `challenge` 对象描述密码、远程服务名或 token 类型。平台 `complete` 凭据统一放在 `values`，OIDC 回调及受约束的 token 交换保留各自真实协议字段。
+公共方法与 begin 使用 `mode: form | redirect | custom-ui`，`form`／`challenge` 是可选描述工具；原生凭据策略使用 `credentialRequest`。不再用任意 `challenge` 对象描述密码、远程服务名或 token 类型。平台 `complete` 凭据统一放在 `values`，OIDC 回调及受约束的 token 交换保留各自真实协议字段。
+
+
+## 11. 默认表单动作
+
+FormSchema.actions 可声明 `{ key, label, fieldIds? }`。默认 UI 根据动作提交相应 values，通过 SDK.invoke 得到下一份表单／挑战或完成票据。服务端验证当前动作与字段，不把发送动作当作认证完成。SDK 不识别供应商步骤，custom-ui 可以完全自行管理步骤。

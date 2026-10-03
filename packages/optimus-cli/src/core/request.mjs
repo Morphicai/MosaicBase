@@ -20,6 +20,8 @@ export class ApiClient {
       requestId, durationMs: 0, data: null, message: null, cookieChanges: [] };
     this.calls.push(report);
     this.redactor.collect(body);
+    // Adapter actions carry supplier-defined fields; their names cannot identify secrets.
+    if (/^\/api\/auth\/transactions\/[^/]+\/actions\//.test(url.pathname)) this.redactor.rememberOpaque(body?.values);
     const headers = new Headers(this.headers);
     headers.set('Accept', 'application/json');
     headers.set('X-Optimus-Request-Id', requestId);

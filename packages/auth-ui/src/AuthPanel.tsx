@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, FormEvent, ChangeEvent, ReactNode } from "react";
 import type { AuthChallengeSchema, AuthError, AuthFormField, AuthFormSchema, AuthMethod, AuthUser, IdentifierKind } from "@optimus/auth-sdk";
 import { QRCodeSVG } from "qrcode.react";
+import { CustomLogin } from "./CustomLogin";
 import { useAuth } from "./AuthProvider";
 
 export interface AuthFieldRenderContext {
@@ -36,7 +37,7 @@ const iconStyle: CSSProperties = { display: "inline-flex", alignItems: "center",
 const iconGlyph = (icon?: string): string => ({ google: "G", microsoft: "⊞", apple: "", github: "◖", facebook: "f", discord: "◌", kakao: "K", linkedin: "in", twitter: "𝕏", wechat: "微", "username-password": "••" }[icon || ""] || "•");
 
 export function AuthPanel({ className, style, connectionKey, slots = {}, title = "Sign in", initialMode = "login", onSuccess, onRedirect, fieldRenderers = {}, renderField }: AuthPanelProps) {
-  const { client, state, config, configError, loadingConfig, reloadConfig } = useAuth();
+  const { client, loginUi, state, config, configError, loadingConfig, reloadConfig } = useAuth();
   const formId = useId();
   const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [kind, setKind] = useState<IdentifierKind | null>(null);
@@ -61,8 +62,8 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
   }, [client]);
 
   const methods = [...(config?.methods || [])].sort((a, b) => a.displayOrder - b.displayOrder || a.connectionKey.localeCompare(b.connectionKey));
-  const redirectMethods = methods.filter((method) => method.interaction === "redirect");
-  const passwordMethods = methods.filter((method) => method.interaction === "credential-request" || method.interaction === "challenge");
+  const redirectMethods = methods.filter((method) => method.mode === "redirect");
+  const passwordMethods = methods.filter((method) => method.mode === "form" || method.mode === "custom-ui");
   const passwordMethod = passwordConnectionKey === null
     ? passwordMethods[0]
     : passwordMethods.find((method) => method.connectionKey === passwordConnectionKey);
@@ -75,6 +76,7 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
   const effectiveMode = mode === "register" && registrationEnabled ? "register" : "login";
   const resetSelection = (connectionKey: string) => {
     selectionRevision.current += 1;
+    if (client && formTransactionId) void client.cancel(formTransactionId);
     setPasswordConnectionKey(connectionKey); setKind(null); setIdentifier(""); setPassword("");
     setFormSchema(null); setFormChallenge(null); setFormTransactionId(null); setFormValues({});
     setMode("login"); setError(null); setNotice(null);
@@ -94,8 +96,8 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
       setBusy(false);
       return;
     }
-    if (result.data.interaction !== "redirect" || !result.data.authorizationUrl) {
-      setError("This authentication method requires a different interaction.");
+    if (result.data.mode !== "redirect" || !result.data.authorizationUrl) {
+      setError("This authentication method requires a different mode.");
       setBusy(false);
       return;
     }
@@ -106,7 +108,8 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
   const submitForm = async (event: FormEvent) => {
     event.preventDefault();
     if (!client || !passwordMethod || !activeSchema) return;
-    if (passwordMethod.interaction === "challenge" && !formTransactionId) { await startChallenge(); return; }
+    if (passwordMethod.challenge !== undefined && !formTransactionId) { await startChallenge(); return; }
+    const requestedAction = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("data-auth-action") || activeSchema.actions?.[0]?.key;
     const revision = selectionRevision.current;
     const submittedValues = { ...formValues };
     let attemptSchema = activeSchema;
@@ -121,8 +124,27 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
       const transactionId = formTransactionId || started?.data?.transactionId;
       if (!transactionId) { setError("This authentication method did not return a transaction."); return; }
       // The transaction schema is authoritative; show newly requested fields before sending credentials.
-      if (schema.fields.some(field => field.required && !field.readOnly && (submittedValues[field.id] === undefined || submittedValues[field.id] === ""))) {
+      const action = requestedAction ? schema.actions?.find(item => item.key === requestedAction) : undefined;
+      const actionFields = action?.fieldIds ? schema.fields.filter(field => action.fieldIds!.includes(field.id)) : schema.fields;
+      if (actionFields.some(field => field.required && !field.readOnly && (submittedValues[field.id] === undefined || submittedValues[field.id] === ""))) {
         setFormTransactionId(transactionId); return;
+      }
+      if (requestedAction) {
+        if (!action) { setError("This form action is no longer available."); return; }
+        setFormTransactionId(transactionId);
+        const values = Object.fromEntries(Object.entries(submittedValues).filter(([key]) => actionFields.some(field => field.id === key)));
+        const result = await client.invoke({ transactionId, action: requestedAction, values });
+        if (revision !== selectionRevision.current) return;
+        if (result.error) { setError(result.error.message); return; }
+        if (result.data.completionTicket) {
+          const finished = await client.finish({ transactionId, completionTicket: result.data.completionTicket });
+          setFormTransactionId(null);
+          if (finished.error) { setError(finished.error.message); return; }
+          setFormValues({}); onSuccess?.(finished.data.user); return;
+        }
+        if (result.data.form) { setFormSchema(result.data.form); setFormValues({}); }
+        if (result.data.challenge) setFormChallenge(result.data.challenge);
+        return;
       }
       setFormTransactionId(null); // complete consumes once; retry always begins a new transaction.
       const result = await client.complete({ transactionId, values: submittedValues });
@@ -271,19 +293,20 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
         {redirectMethods.length > 0 && <p style={{ textAlign: "center", color: "#64748b", fontSize: 13, margin: "14px 0" }}>or use another method</p>}
         {(passwordMethods.length > 1 || passwordSelectionMissing) && <div style={{ marginBottom: 12 }}><label htmlFor={`${formId}-connection`} style={label}>Sign-in method</label><select id={`${formId}-connection`} value={passwordMethod?.connectionKey || ""} disabled={busy} onChange={event => resetSelection(event.target.value)} style={field}>{passwordSelectionMissing && <option value="" disabled>Choose a sign-in method</option>}{passwordMethods.map(method => <option key={method.connectionKey} value={method.connectionKey}>{method.name}</option>)}</select></div>}
         {passwordSelectionMissing && <p role="status">The selected sign-in method is no longer available. Choose another method to continue.</p>}
-        {passwordMethod?.interaction === "challenge" && !formTransactionId && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void startChallenge(); }}>Start {passwordMethod.name}</button>}
+        {passwordMethod?.mode === "form" && passwordMethod.challenge !== undefined && !formTransactionId && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void startChallenge(); }}>Start {passwordMethod.name}</button>}
         {formChallenge && <div aria-live="polite">
           {formChallenge.kind === "qrcode" && formChallenge.payload && !activeSchema?.fields.some(field => field.type === "qrcode") && <QRCodeSVG value={formChallenge.payload} title="Scan to sign in" size={192} marginSize={4} />}
           <p role="status">{({ pending: "Waiting for confirmation", scanned: "Code scanned", confirming: "Confirm on your device", confirmed: "Confirmation received", expired: "Request expired. Start again.", rejected: "Request rejected. Start again." })[formChallenge.status]}</p>
         </div>}
-        {passwordMethod && activeSchema && <form onSubmit={event => { void submitForm(event); }} aria-label={passwordMethod.name}>
+        {passwordMethod?.mode === "custom-ui" && <CustomLogin key={passwordMethod.connectionKey + ":" + passwordMethod.ui?.componentKey} client={client} method={passwordMethod} registry={loginUi} onSuccess={onSuccess} onBusy={setBusy} />}
+        {passwordMethod?.mode === "form" && activeSchema && <form onSubmit={event => { void submitForm(event); }} aria-label={passwordMethod.name}>
           <fieldset disabled={busy || !client} style={{ border: 0, margin: 0, padding: 0 }}>
           {activeSchema.fields.map(field => <label key={field.id} style={{ ...label, marginTop: 12 }}>{field.label}{renderSchemaField(field)}</label>)}
-          {passwordMethod.interaction !== "challenge" || activeSchema.fields.some(field => !field.readOnly && !["qrcode", "device-approval"].includes(field.type)) ? <button type="submit" style={primary} disabled={busy || activeSchema.fields.some(unsupportedField)}>{busy ? "Please wait…" : effectiveMode === "register" ? "Create account" : activeSchema.submitLabel || "Continue"}</button> : null}
+          {!formChallenge || activeSchema.fields.some(field => !field.readOnly && !["qrcode", "device-approval"].includes(field.type)) ? activeSchema.actions ? activeSchema.actions.map(action => <button key={action.key} type="submit" formNoValidate data-auth-action={action.key} style={primary} disabled={busy || activeSchema.fields.some(unsupportedField)}>{busy ? "Please wait…" : action.label}</button>) : <button type="submit" style={primary} disabled={busy || activeSchema.fields.some(unsupportedField)}>{busy ? "Please wait…" : effectiveMode === "register" ? "Create account" : activeSchema.submitLabel || "Continue"}</button> : null}
           </fieldset>
 
         </form>}
-        {passwordMethod && !activeSchema && policy && selectedKind && <>
+        {passwordMethod?.mode === "form" && !activeSchema && policy && selectedKind && <>
         <form onSubmit={(event) => { void submitPassword(event); }}>
           <label htmlFor={`${formId}-identifier`} style={label}>{selectedKind === "email" ? "Email" : selectedKind === "phone" ? "Phone" : "Username"}</label>
           {identifierKinds.length > 1 && <select aria-label="Identifier type" value={selectedKind} onChange={(event) => { setKind(event.target.value as IdentifierKind); setIdentifier(""); }} style={{ ...field, marginBottom: 8 }}>

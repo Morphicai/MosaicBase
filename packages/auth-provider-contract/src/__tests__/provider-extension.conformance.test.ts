@@ -10,7 +10,7 @@ function fixture(providerKind: string, driverKey: string, managementCapabilities
   };
   return {
     manifest,
-    runtime: { driverKey, begin: async () => ({ kind: "redirect" as const }), complete: async () => ({ connectionId: "fixture", issuer: `https://${providerKind}.example`, subject: "fixture", authenticatedAt: new Date(), evidence: { protocol: "fixture" } }) },
+    runtime: { driverKey, begin: async () => ({ mode: "redirect" as const }), complete: async () => ({ connectionId: "fixture", issuer: `https://${providerKind}.example`, subject: "fixture", authenticatedAt: new Date(), evidence: { protocol: "fixture" } }) },
     ...(managementCapabilities.length ? { management: { providerKind, capabilities: managementCapabilities, discover: async () => ({ providerKind, discoveredAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60_000).toISOString(), resources: [], methods: [], redacted: true }) } } : {}),
     conformance: { runtime: { success: true, expired: true, replay: true, sensitiveOutputRejected: true }, ...(managementCapabilities.length ? { management: { scopeFailure: true, callbackReplay: true, redactedDiscovery: true } } : {}) },
   } as ProviderExtension;

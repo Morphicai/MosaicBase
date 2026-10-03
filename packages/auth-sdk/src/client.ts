@@ -1,11 +1,11 @@
 import {
   AuthClientOptions, AuthError, AuthEvent, AuthHttpRequest, AuthHttpTransport, AuthMethod, AuthPublicConfig,
-  AuthResult, AuthState, AuthStateListener, AuthUser, PasswordSignInInput, RegistrationInput, AuthChallengeSchema, AuthChallengeListener,
+  AuthResult, AuthState, AuthStateListener, AuthUser, PasswordSignInInput, RegistrationInput, AuthChallengeSchema, AuthChallengeListener, AuthAdapterResponse, AuthCustomUiDescriptor,
   AccountIdentifierSummary, ContactIdentifierKind,
 } from "./types";
 
 interface SessionResponse { authenticated: boolean; user: AuthUser | null; realmKey: string | null }
-interface BeginResponse { transactionId: string; kind: "redirect" | "credential-request" | "challenge"; authorizationUrl?: string; form?: import("./types").AuthFormSchema; challenge?: AuthChallengeSchema }
+interface BeginResponse { transactionId: string; mode: "redirect" | "form" | "custom-ui"; authorizationUrl?: string; transactionToken?: string; ui?: AuthCustomUiDescriptor; form?: import("./types").AuthFormSchema; challenge?: AuthChallengeSchema }
 interface UserResponse { user?: AuthUser; verificationRequired?: boolean; message?: string }
 interface ApiEnvelope<T> { code: number; msg?: string; data: T }
 interface ApiErrorBody { code?: string | number; msg?: string; message?: string }
@@ -23,6 +23,8 @@ export class AuthClient {
   private verification: { revision: number; promise: Promise<AuthResult<{ user: AuthUser | null }>> } | null = null;
   private refreshFlight: Promise<AuthResult<{ user: AuthUser | null }>> | null = null;
   private revision = 0;
+  private disposed = false;
+  private readonly transactionOwners = new Map<string, string>();
   private readonly challengeSubscriptions = new Set<() => void>();
 
   constructor(private readonly options: AuthClientOptions) {
@@ -48,6 +50,8 @@ export class AuthClient {
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.transactionOwners.clear();
     for (const stop of this.challengeSubscriptions) stop();
     this.unsubscribeInvalidation?.();
     this.options.invalidation?.close?.();
@@ -60,29 +64,59 @@ export class AuthClient {
     });
     if (result.error) return result;
     const config = result.data;
-    if (!config || config.realmKey !== this.options.realmKey || !Array.isArray(config.methods)) {
+    if (!config || config.realmKey !== this.options.realmKey || !Array.isArray(config.methods) || config.methods.some(method => !["form", "redirect", "custom-ui"].includes(method.mode) || method.mode === "custom-ui" && (!method.ui || !/^[a-z][a-z0-9._:-]{0,63}$/.test(method.ui.componentKey)))) {
       return failure(invalidResponse("Auth configuration is invalid"));
     }
     this.config = config;
     return success(config);
   }
 
-  async begin(input: { kind?: AuthMethod["kind"]; connectionKey?: string; operation?: "signIn" | "signUp" | "resetPassword" } = {}): Promise<AuthResult<{ interaction: AuthMethod["interaction"]; transactionId: string; authorizationUrl?: string; form?: import("./types").AuthFormSchema; challenge?: AuthChallengeSchema }>> {
+  async begin(input: { kind?: AuthMethod["kind"]; connectionKey?: string; operation?: "signIn" | "signUp" | "resetPassword" } = {}): Promise<AuthResult<{ mode: AuthMethod["mode"]; transactionId: string; authorizationUrl?: string; ui?: AuthCustomUiDescriptor; form?: import("./types").AuthFormSchema; challenge?: AuthChallengeSchema }>> {
     const method = await this.selectMethod(input.kind, undefined, input.connectionKey);
     if (method.error) return failure(method.error);
     const operation = input.operation || 'signIn';
     if (operation !== 'signIn' && !method.data.form?.operations?.includes(operation)) return failure({ code: 'operation_unavailable', message: 'This sign-in method does not support the requested operation', status: null, retryable: false });
     const result = await this.beginConnection(method.data.connectionKey, input.operation);
     if (result.error) return result;
-    if (result.data.kind !== method.data.interaction) return failure(invalidResponse("Connection interaction does not match its public method"));
-    return success({ interaction: result.data.kind, transactionId: result.data.transactionId, authorizationUrl: result.data.authorizationUrl, form: result.data.form || method.data.form, challenge: result.data.challenge || method.data.challenge });
+    if (result.data.mode !== method.data.mode) return failure(invalidResponse("Connection mode does not match its public method"));
+    return success({ mode: result.data.mode, transactionId: result.data.transactionId, authorizationUrl: result.data.authorizationUrl, ui: result.data.ui || method.data.ui, form: result.data.form || method.data.form, challenge: result.data.challenge || method.data.challenge });
   }
 
   async complete(input: { transactionId: string; values: Record<string, unknown> }): Promise<AuthResult<{ user: AuthUser | null; verificationRequired?: boolean; message?: string }>> {
     const result = await this.options.transport.request<UserResponse>({ method: "POST", path: `/auth/transactions/${encodeURIComponent(input.transactionId)}/complete`, body: { values: input.values }, noStore: true });
     if (result.error) return result;
+    this.transactionOwners.delete(input.transactionId);
     if (result.data.verificationRequired) return success({ user: null, verificationRequired: true, message: result.data.message });
     return this.verifyAfterSignIn();
+  }
+
+  /** Values and supplier steps belong to the adapter. No UI state is retained here. */
+  async invoke(input: { transactionId: string; action: string; values?: Record<string, unknown> }): Promise<AuthResult<AuthAdapterResponse>> {
+    const token = this.transactionOwners.get(input.transactionId);
+    if (!token) return failure(invalidResponse("Authentication transaction is not owned by this client"));
+    const result = await this.options.transport.request<AuthAdapterResponse>({ method: "POST", path: `/auth/transactions/${encodeURIComponent(input.transactionId)}/actions/${encodeURIComponent(input.action)}`,
+      body: { transactionToken: token, values: input.values || {} }, noStore: true });
+    if (this.transactionOwners.get(input.transactionId) !== token) return failure(invalidResponse("Authentication transaction was cancelled"));
+    return result;
+  }
+
+  async finish(input: { transactionId: string; completionTicket: string }): Promise<AuthResult<{ user: AuthUser }>> {
+    const token = this.transactionOwners.get(input.transactionId);
+    if (!token || typeof input.completionTicket !== "string" || !input.completionTicket) return failure(invalidResponse("An owned transaction and completion ticket are required"));
+    const result = await this.options.transport.request<UserResponse>({ method: "POST", path: `/auth/transactions/${encodeURIComponent(input.transactionId)}/complete`,
+      body: { transactionToken: token, completionTicket: input.completionTicket }, noStore: true });
+    if (result.error) return result as AuthResult<{ user: AuthUser }>;
+    if (this.transactionOwners.get(input.transactionId) !== token) return failure(invalidResponse("Authentication transaction was cancelled"));
+    this.transactionOwners.delete(input.transactionId);
+    return this.verifyAfterSignIn();
+  }
+
+  async cancel(transactionId: string): Promise<AuthResult<{ cancelled: true }>> {
+    const token = this.transactionOwners.get(transactionId);
+    if (!token) return failure(invalidResponse("Authentication transaction is not owned by this client"));
+    const result = await this.options.transport.request<{ cancelled: true }>({ method: "POST", path: `/auth/transactions/${encodeURIComponent(transactionId)}/cancel`, body: { transactionToken: token }, noStore: true });
+    if (!result.error) this.transactionOwners.delete(transactionId);
+    return result;
   }
 
   async getChallengeStatus(transactionId: string): Promise<AuthResult<AuthChallengeSchema>> {
@@ -119,7 +153,7 @@ export class AuthClient {
   async beginRedirect(input: { kind?: AuthMethod["kind"]; connectionKey?: string } = {}): Promise<AuthResult<{ authorizationUrl: string; transactionId: string }>> {
     const result = await this.begin(input);
     if (result.error) return result;
-    if (result.data.interaction !== "redirect" || !result.data.authorizationUrl) return failure(invalidResponse("Connection did not return a redirect"));
+    if (result.data.mode !== "redirect" || !result.data.authorizationUrl) return failure(invalidResponse("Connection did not return a redirect"));
     return success({ authorizationUrl: result.data.authorizationUrl, transactionId: result.data.transactionId });
   }
 
@@ -127,11 +161,11 @@ export class AuthClient {
     if (!["username", "email", "phone"].includes(input.identifier?.kind) || !input.identifier?.value || !input.password) {
       return failure(invalidResponse("An identifier and password are required"));
     }
-    const method = await this.selectMethod(input.connectionKey ? undefined : "password", "credential-request", input.connectionKey);
+    const method = await this.selectMethod(input.connectionKey ? undefined : "password", "form", input.connectionKey);
     if (method.error) return failure(method.error);
     const started = await this.beginConnection(method.data.connectionKey);
     if (started.error) return started;
-    if (started.data.kind !== "credential-request") return failure(invalidResponse("Connection does not accept a password"));
+    if (started.data.mode !== "form") return failure(invalidResponse("Connection does not accept a password"));
     const form = started.data.form || method.data.form;
     const identifierField = form?.fields.find(field => field.semantic === 'identifier');
     const passwordField = form?.fields.find(field => field.semantic === 'password');
@@ -149,7 +183,7 @@ export class AuthClient {
     if (!input.password || !(input.username || input.email || input.phone)) {
       return failure(invalidResponse("An identifier and password are required"));
     }
-    const method = await this.selectMethod(input.connectionKey ? undefined : "password", "credential-request", input.connectionKey);
+    const method = await this.selectMethod(input.connectionKey ? undefined : "password", "form", input.connectionKey);
     if (method.error) return failure(method.error);
     if (method.data.form) {
       const identifier = method.data.form.fields.find(field => field.semantic === "identifier");
@@ -242,19 +276,25 @@ export class AuthClient {
   }
 
   private async beginConnection(connectionKey: string, operation?: "signIn" | "signUp" | "resetPassword"): Promise<AuthResult<BeginResponse>> {
-    return this.options.transport.request<BeginResponse>({
-      method: "POST", path: `/auth/realms/${encodeURIComponent(this.options.realmKey)}/begin`, body: { connectionKey, ...(operation ? { operation } : {}) }, noStore: true,
-    });
+    if (this.disposed) return failure(invalidResponse("Auth client has been disposed"));
+    const result = await this.options.transport.request<BeginResponse>({ method: "POST", path: `/auth/realms/${encodeURIComponent(this.options.realmKey)}/begin`,
+      body: { connectionKey, ...(operation ? { operation } : {}) }, noStore: true });
+    if (this.disposed) {
+      if (!result.error && result.data?.transactionToken) await this.options.transport.request({ method: "POST", path: `/auth/transactions/${encodeURIComponent(result.data.transactionId)}/cancel`, body: { transactionToken: result.data.transactionToken }, noStore: true });
+      return failure(invalidResponse("Auth client has been disposed"));
+    }
+    if (!result.error && typeof result.data?.transactionToken === "string") this.transactionOwners.set(result.data.transactionId, result.data.transactionToken);
+    return result;
   }
 
-  private async selectMethod(kind: AuthMethod["kind"] | undefined, interaction: AuthMethod["interaction"] | undefined, connectionKey?: string): Promise<AuthResult<AuthMethod>> {
+  private async selectMethod(kind: AuthMethod["kind"] | undefined, mode: AuthMethod["mode"] | undefined, connectionKey?: string): Promise<AuthResult<AuthMethod>> {
     const config = this.config ? success(this.config) : await this.getConfig();
     if (config.error) return failure(config.error);
-    const methods = config.data.methods.filter((method) => (kind === undefined || method.kind === kind) && (interaction === undefined || method.interaction === interaction))
+    const methods = config.data.methods.filter((method) => (kind === undefined || method.kind === kind) && (mode === undefined || method.mode === mode))
       .sort((a, b) => a.displayOrder - b.displayOrder || a.connectionKey.localeCompare(b.connectionKey));
     const selected = connectionKey ? methods.find((method) => method.connectionKey === connectionKey) : methods[0];
     return selected ? success(selected) : failure({
-      code: "method_unavailable", message: connectionKey ? "Requested sign-in method is unavailable" : `No ${kind || interaction} sign-in method is available`,
+      code: "method_unavailable", message: connectionKey ? "Requested sign-in method is unavailable" : `No ${kind || mode} sign-in method is available`,
       status: null, retryable: false,
     });
   }

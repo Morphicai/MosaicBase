@@ -51,7 +51,7 @@ export interface LocalPasswordPolicyValidationResult {
 }
 
 export interface NativeCredentialRequestDescriptor {
-  kind: "credential-request";
+  mode: "form";
   providerKind: "username-password";
   connectionKey: string;
   identifierKinds: LocalPasswordIdentifierKind[];
@@ -156,7 +156,7 @@ export function toNativeCredentialRequestDescriptor(connectionKey: string, polic
   // Parse again to prevent a hand-constructed object from bypassing the baseline.
   const safe = parseLocalPasswordPolicy(policy);
   return {
-    kind: "credential-request",
+    mode: "form",
     providerKind: "username-password",
     connectionKey,
     identifierKinds: [...safe.loginIdentifiers],

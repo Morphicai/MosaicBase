@@ -14,7 +14,7 @@ export class SupabaseJwksProvider implements AuthProviderDriver {
     constructor(private readonly jwks = new JwksResolver()) {}
 
     async begin(): Promise<AuthProviderBeginResult> {
-        return { kind: "credential-request" };
+        return { mode: "form" };
     }
 
     async complete(connection: AuthProviderConnection, transaction: AuthProviderTransaction, input: AuthProviderInput): Promise<VerifiedExternalIdentity> {

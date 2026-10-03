@@ -38,7 +38,7 @@ export class RemoteProviderDriver implements AuthProviderDriver {
             connectionId: connection.connectionId, methodKey: connection.connectionKey,
             configFingerprint: fingerprint(connection), nonce: randomUUID(), expiresAt: transaction.expiresAt.toISOString(),
         });
-        return { kind: "credential-request",
+        return { mode: "form",
             transactionContext: { providerCredentialContext: context } };
     }
 

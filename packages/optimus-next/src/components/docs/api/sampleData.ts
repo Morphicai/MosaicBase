@@ -14,7 +14,7 @@ export const sampleApiEndpoints: ApiEndpoint[] = [
     tags: ['认证'],
     authentication: false,
     responses: [{ statusCode: 200, description: '返回 Realm 名称、配置版本和 methods' }],
-    examples: [{ name: '公开方式', value: { realmKey: 'default-client', methods: [{ connectionKey: 'google-main', kind: 'google', interaction: 'redirect' }] } }],
+    examples: [{ name: '公开方式', value: { realmKey: 'default-client', methods: [{ connectionKey: 'google-main', kind: 'google', mode: 'redirect' }] } }],
   },
   {
     id: 'user-profile',

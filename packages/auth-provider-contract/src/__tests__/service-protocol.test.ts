@@ -36,7 +36,7 @@ test('conformance and wire serialization both accept accessTokenType metadata', 
   const serialized = serializeProviderIdentity(identity);
   assert.equal(parseProviderIdentity(serialized, 'c1').evidence.accessTokenType, 'supabase-access-token');
   await runProviderConformanceSuite({
-    driverKey: 'fixture', begin: async () => ({ kind: 'credential-request' }), complete: async () => identity,
+    driverKey: 'fixture', begin: async () => ({ mode: 'form' }), complete: async () => identity,
   }, {
     connection: { connectionId: 'c1', connectionKey: 'fixture', driverKey: 'fixture', publicConfig: {} },
     transaction: { transactionId: 'tx1', realmKey: 'shop', connectionId: 'c1', driverKey: 'fixture',

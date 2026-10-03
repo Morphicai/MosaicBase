@@ -22,6 +22,31 @@ export class AuthStateStoreService {
         return result.hit ? result.value : null;
     }
 
+    async updateTransaction(transactionId: string, payload: Record<string, unknown>, ttlSeconds: number): Promise<void> {
+        await this.cache.set("auth:transaction", transactionId, payload, { ttlSeconds });
+    }
+
+    async claimTransaction(transactionId: string, ttlSeconds: number): Promise<boolean> {
+        return this.cache.setIfAbsent("auth:transaction-operation", transactionId, true, { ttlSeconds });
+    }
+
+    async releaseTransaction(transactionId: string): Promise<void> {
+        await this.cache.delete("auth:transaction-operation", transactionId);
+    }
+
+    async putCompletion(digest: string, payload: Record<string, unknown>, ttlSeconds: number): Promise<boolean> {
+        return this.cache.setIfAbsent("auth:completion", digest, payload, { ttlSeconds });
+    }
+
+    async consumeCompletion<T extends Record<string, unknown>>(digest: string): Promise<T | null> {
+        const result = await this.cache.consume<T>("auth:completion", digest);
+        return result.hit ? result.value : null;
+    }
+
+    async discardCompletion(digest: string): Promise<void> {
+        await this.cache.delete("auth:completion", digest);
+    }
+
     async discardTransaction(transactionId: string): Promise<void> {
         await this.cache.delete("auth:transaction", transactionId);
     }

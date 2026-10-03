@@ -24,7 +24,7 @@ export async function discoverAuth0(credentials: Record<string,string>, context:
             try { state=await assigned(base,row.id,selected,headers) ? "enabled" : "disabled"; }
             catch { complete=false;warnings.push("auth0_application_assignment_unknown"); }
         }
-        methods.push({methodKey:row.id,kind,slug:slug(kind),name:label(row.name,kind),icon:STANDARD_AUTH_METHOD_ICONS[slug(kind) as keyof typeof STANDARD_AUTH_METHOD_ICONS] || 'custom',interaction:"redirect",upstreamState:state,
+        methods.push({methodKey:row.id,kind,slug:slug(kind),name:label(row.name,kind),icon:STANDARD_AUTH_METHOD_ICONS[slug(kind) as keyof typeof STANDARD_AUTH_METHOD_ICONS] || 'custom',mode: "redirect",upstreamState:state,
             capabilities:{signIn:true,signUp:false,recovery:false}, upstreamConfig:{connection:label(row.name,""), issuer: base, clientId: context.publicConfig.clientId, redirectUri: context.publicConfig.redirectUri } } as ProviderMethod);
     }
     return {providerKind:"auth0",...observed(),complete,methods,warnings,scope:{tenantDomain:domain,applicationClientId:selected},
@@ -44,8 +44,8 @@ export async function discoverSupabase(credentials: Record<string,string>): Prom
     catch {complete=false;warnings.push("supabase_auth_config_unknown");}
     const methods:ProviderMethod[]=[];
     // Auth config can contain secrets. Only booleans and known safe method names leave the adapter.
-    for(const[kind,flag,interaction]of[["google","external_google_enabled","redirect"],["microsoft","external_azure_enabled","redirect"],["apple","external_apple_enabled","redirect"],["github","external_github_enabled","redirect"],["password","external_email_enabled","credential-request"],["phone","external_phone_enabled","challenge"]] as const){
-        methods.push({methodKey:kind,kind,slug:kind,name:kind,icon:STANDARD_AUTH_METHOD_ICONS[kind as keyof typeof STANDARD_AUTH_METHOD_ICONS] || 'custom',interaction,upstreamState:typeof config[flag]==="boolean" ? config[flag] ? "enabled" : "disabled" : "unknown",capabilities:{signIn:true,signUp:false,recovery:false}});
+    for(const[kind,flag,mode]of[["google","external_google_enabled","redirect"],["microsoft","external_azure_enabled","redirect"],["apple","external_apple_enabled","redirect"],["github","external_github_enabled","redirect"],["password","external_email_enabled","form"],["phone","external_phone_enabled","form"]] as const){
+        methods.push({methodKey:kind,kind,slug:kind,name:kind,icon:STANDARD_AUTH_METHOD_ICONS[kind as keyof typeof STANDARD_AUTH_METHOD_ICONS] || 'custom',mode,upstreamState:typeof config[flag]==="boolean" ? config[flag] ? "enabled" : "disabled" : "unknown",capabilities:{signIn:true,signUp:false,recovery:false}});
     }
     return {providerKind:"supabase",...observed(),complete,methods,warnings,scope:{projectRef},
         resources:[{connectionKey:`supabase-${projectRef}`,projectRef,projectUrl:url,issuer:url+"/auth/v1",jwksUrl:url+"/auth/v1/.well-known/jwks.json",audience:"authenticated"}]};

@@ -33,3 +33,10 @@ describe("sanitizeLogUrl", () => {
         expect(sanitizeLogUrl("/api/auth/config")).toBe("/api/auth/config");
     });
 });
+
+
+describe("custom login credentials", () => {
+    it("redacts opaque adapter values and completion receipts", () => {
+        expect(sanitizeLogValue({ completionTicket: "private-receipt", transactionToken: "private-owner", values: { passphrase: "private" }, action: "authenticate" })).toEqual({ completionTicket: "[redacted]", transactionToken: "[redacted]", values: "[redacted]", action: "authenticate" });
+    });
+});

@@ -42,7 +42,7 @@ export class WeChatWebProvider implements AuthProviderDriver {
             state,
         }).toString();
         return {
-            kind: "redirect",
+            mode: "redirect",
             authorizationUrl: `${url.toString()}#wechat_redirect`,
             transactionContext: { state },
         };
@@ -62,7 +62,7 @@ export class WeChatMiniProvider implements AuthProviderDriver {
     readonly driverKey = "wechat-mini";
 
     async begin(_connection: AuthProviderConnection, _transaction: AuthProviderTransaction): Promise<AuthProviderBeginResult> {
-        return { kind: "credential-request", form: { version: 1, fields: [{ id: "code", type: "text", label: "微信登录凭证", required: true, secret: true }] } };
+        return { mode: "form", form: { version: 1, fields: [{ id: "code", type: "text", label: "微信登录凭证", required: true, secret: true }] } };
     }
 
     async complete(connection: AuthProviderConnection, transaction: AuthProviderTransaction, input: AuthProviderInput): Promise<VerifiedExternalIdentity> {

@@ -73,7 +73,7 @@ export class GenericOidcProvider implements AuthProviderDriver {
         const oidcConfig = new client.Configuration({ issuer: context.issuer, authorization_endpoint: context.authorizationEndpoint }, context.clientId);
         if (allowDevelopmentHttp(context.authorizationEndpoint)) client.allowInsecureRequests(oidcConfig);
         const url = client.buildAuthorizationUrl(oidcConfig, authorizationParams);
-        return { kind: "redirect", authorizationUrl: url.toString(), transactionContext: context as unknown as Record<string, unknown> };
+        return { mode: "redirect", authorizationUrl: url.toString(), transactionContext: context as unknown as Record<string, unknown> };
     }
 
     async complete(connection: AuthProviderConnection, transaction: AuthProviderTransaction, input: AuthProviderInput): Promise<VerifiedExternalIdentity> {

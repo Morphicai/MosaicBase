@@ -19,7 +19,7 @@ if (password) {
 }
 ```
 
-Read `getConfig().data.methods` and call `begin({ connectionKey: selected.connectionKey })` to choose an exact published path. The returned `interaction` tells the host whether to render a redirect, credential request, or challenge flow. Method kinds are adapter-defined display labels. The core flow uses `interaction` (`redirect`, `credential-request`, or `challenge`) and does not branch on provider names. An optional kind filter may select the first matching method, but it is not required when selecting by ID. The host navigates to `authorizationUrl`. After the fixed backend callback, call `getUser()` to verify the platform session. Password sign-in and registration likewise accept an optional `connectionKey`; omitting it selects the first available password method.
+Read `getConfig().data.methods` and call `begin({ connectionKey: selected.connectionKey })` to choose an exact published path. The returned `mode` tells the host whether to render a default form, redirect, or locally installed custom UI. Method kinds are adapter-defined display labels. The core flow uses `mode` (`form`, `redirect`, or `custom-ui`) and does not branch on provider names. An optional kind filter may select the first matching method, but it is not required when selecting by ID. The host navigates to `authorizationUrl`. After the fixed backend callback, call `getUser()` to verify the platform session. Password sign-in and registration likewise accept an optional `connectionKey`; omitting it selects the first available password method.
 
 If a new Provider path requires the existing account's independent proof, the API returns `error.code === 'link_required'` and sets a short-lived HttpOnly pending-link Cookie. Call `getPendingLink()`, sign in to the existing account again, then call `completePendingLink()`. A refresh token does not count as new authentication. No upstream token or candidate account details enter the SDK state.
 
@@ -37,3 +37,10 @@ Server rendering uses `createServerAuthClient({ apiBaseUrl, realmKey, requestHea
 `await subscribeChallenge(transactionId, listener, { onError })` returns a cancellation function. Cancel when switching methods or unmounting; `dispose()` cancels all subscriptions. Status only describes progress. For display-only QR/device approval, complete with empty values after confirmed; the server independently verifies proof and sets this client's platform cookies. OTP completes with its adapter-owned input fields. Keep the private transaction ID separate from any public QR payload.
 
 The real supplier password flow and the generic OTP/QR test-adapter flows have separate evidence. See [requirements and acceptance](../../docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md).
+
+
+## Supplier-owned UI handoff
+
+A custom-ui method declares `ui.componentKey`; `begin` returns its safe descriptor and keeps the initiator token private to this client instance. Components use a scoped bridge to call `invoke({transactionId, action, values})`, then pass `completionTicket` to `finish`. The backend rechecks source/context, consumes the ticket, admits the identity and issues platform cookies. `finish` reads the verified platform Session before emitting SIGNED_IN; supplier JSON users and success flags are not authoritative. `cancel(transactionId)` invalidates the transaction. `dispose` clears private ownership state.
+
+Form actions use the same invoke/finish handoff and can return another form. The SDK does not manage forms or supplier step order. Full integration: [technical design](../../docs/AUTH_LOGIN_MODES_DESIGN.md).

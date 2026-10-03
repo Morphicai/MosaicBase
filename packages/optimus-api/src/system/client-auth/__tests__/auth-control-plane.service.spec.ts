@@ -38,7 +38,7 @@ describe("AuthControlPlaneService", () => {
         } as any;
         const providerRegistry = { has: jest.fn(() => true) } as any;
         const sources = { check: jest.fn(async () => ({ configuration: "passed", signIn: "passed" })), resolve: jest.fn(async () => ({})),
-            describePublicMethod: jest.fn(async () => ({ kind: 'federated', displayName: 'Fixture login', interaction: 'redirect' })) } as any;
+            describePublicMethod: jest.fn(async () => ({ kind: 'federated', displayName: 'Fixture login', mode: 'redirect' })) } as any;
         const service = new AuthControlPlaneService(
             repo(connections, "connectionId"), repo(realms, "realmId"), repo(bindings, "realmConnectionId"),
             {

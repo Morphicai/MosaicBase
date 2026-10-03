@@ -40,10 +40,10 @@ const gateway = createServer(async (request, response) => {
   if (path === '/api/auth/realms/default-client/public-config') {
     if (configUnavailable) return json(response, null, 503);
     const methods = [
-      ...(googleEnabled ? [{ connectionKey: 'google-main', kind: 'google', interaction: 'redirect', displayName: 'Google', displayOrder: 0 }] : []),
-      ...(passwordEnabled ? [{ connectionKey: 'username-password', kind: 'password', interaction: 'credential-request', displayName: 'Password', displayOrder: 1, credentialRequest: policy() }] : []),
-      ...(secondGoogleEnabled ? [{ connectionKey: 'google-second', kind: 'google', interaction: 'redirect', displayName: 'Google B', displayOrder: 0 }] : []),
-      ...(secondPasswordEnabled ? [{ connectionKey: 'password-second', kind: 'password', interaction: 'credential-request', displayName: 'Password B', displayOrder: 1, credentialRequest: { ...policy(), identifierKinds: ['username'] } }] : []),
+      ...(googleEnabled ? [{ connectionKey: 'google-main', kind: 'google', mode: 'redirect', displayName: 'Google', displayOrder: 0 }] : []),
+      ...(passwordEnabled ? [{ connectionKey: 'username-password', kind: 'password', mode: 'form', displayName: 'Password', displayOrder: 1, credentialRequest: policy() }] : []),
+      ...(secondGoogleEnabled ? [{ connectionKey: 'google-second', kind: 'google', mode: 'redirect', displayName: 'Google B', displayOrder: 0 }] : []),
+      ...(secondPasswordEnabled ? [{ connectionKey: 'password-second', kind: 'password', mode: 'form', displayName: 'Password B', displayOrder: 1, credentialRequest: { ...policy(), identifierKinds: ['username'] } }] : []),
     ];
     return json(response, { realmKey: 'default-client', name: 'Fixture Realm', version: '1', methods });
   }
@@ -75,10 +75,10 @@ const gateway = createServer(async (request, response) => {
     for await (const chunk of request) body += chunk;
     const input = JSON.parse(body || '{}');
     beginAttempts.push(input.connectionKey);
-    if (input.connectionKey === 'google-main' && googleEnabled) return json(response, { transactionId: 'google-tx', kind: 'redirect', authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?fixture=1' });
-    if (input.connectionKey === 'google-second' && secondGoogleEnabled) return json(response, { transactionId: 'google-tx-2', kind: 'redirect', authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?fixture=2' });
-    if (input.connectionKey === 'username-password' && passwordEnabled) return json(response, { transactionId: 'password-tx', kind: 'credential-request' });
-    if (input.connectionKey === 'password-second' && secondPasswordEnabled) return json(response, { transactionId: 'password-tx-2', kind: 'credential-request' });
+    if (input.connectionKey === 'google-main' && googleEnabled) return json(response, { transactionId: 'google-tx', mode: 'redirect', authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?fixture=1' });
+    if (input.connectionKey === 'google-second' && secondGoogleEnabled) return json(response, { transactionId: 'google-tx-2', mode: 'redirect', authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?fixture=2' });
+    if (input.connectionKey === 'username-password' && passwordEnabled) return json(response, { transactionId: 'password-tx', mode: 'form' });
+    if (input.connectionKey === 'password-second' && secondPasswordEnabled) return json(response, { transactionId: 'password-tx-2', mode: 'form' });
     return json(response, null, 404);
   }
   if ((path === '/api/auth/transactions/password-tx/complete' || path === '/api/auth/transactions/password-tx-2/complete') && request.method === 'POST') {

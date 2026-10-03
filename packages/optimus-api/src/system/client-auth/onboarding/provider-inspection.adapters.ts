@@ -39,7 +39,7 @@ const slugFor = (kind: string) => {
 };
 const identity = (kind: string, name: string) => ({ slug: slugFor(kind), name, icon: STANDARD_AUTH_METHOD_ICONS[slugFor(kind) as keyof typeof STANDARD_AUTH_METHOD_ICONS] || 'custom' });
 const method = (methodKey: string, kind: string, name: string, configuration: ProviderInspectedMethod['configuration'], upstreamState: ProviderInspectedMethod['upstreamState'] = 'unknown'): ProviderInspectedMethod =>
-    ({ methodKey, kind, ...identity(kind, name), configuration, upstreamState, listed: true, interaction: 'redirect', capabilities: { signIn: true, signUp: false, recovery: false } });
+    ({ methodKey, kind, ...identity(kind, name), configuration, upstreamState, listed: true, mode: 'redirect', capabilities: { signIn: true, signUp: false, recovery: false } });
 
 export function withOidcInspection(adapter: OnboardingAdapter, dashboardUrl?: (context: ProviderInspectionContext) => string): OnboardingAdapter {
     const checkRuntime = (connection): ProviderRuntimeCheck => {
@@ -53,8 +53,8 @@ export function withOidcInspection(adapter: OnboardingAdapter, dashboardUrl?: (c
         } catch { return { configuration: 'needs_setup', reasonCode: 'oidc_configuration_invalid', message: '请检查服务地址、运行应用与固定平台回调。' }; }
     };
     const describeMethod = (context: ProviderInspectionContext, key: string): ProviderMethodDescriptor | null => {
-        if (key === 'hosted-login') return { driverKey: 'generic-oidc', methodKind: 'federated', interaction: 'redirect', publicConfig: {} };
-        if (key === 'google-oauth2' && context.publicConfig.connection === 'google-oauth2') return { driverKey: 'generic-oidc', methodKind: 'google', interaction: 'redirect', publicConfig: { connection: 'google-oauth2' } };
+        if (key === 'hosted-login') return { driverKey: 'generic-oidc', methodKind: 'federated', mode: 'redirect', publicConfig: {} };
+        if (key === 'google-oauth2' && context.publicConfig.connection === 'google-oauth2') return { driverKey: 'generic-oidc', methodKind: 'google', mode: 'redirect', publicConfig: { connection: 'google-oauth2' } };
         return null;
     };
     return { ...adapter, checkRuntime, describeMethod, describePublicMethod(connection, info) {
@@ -63,7 +63,7 @@ export function withOidcInspection(adapter: OnboardingAdapter, dashboardUrl?: (c
             try { assertGoogleMethodConfig(oidcPublicConfig(connection)); } catch { return null; }
         }
         const name = info.displayName || adapter.manifest.displayName || '供应商登录';
-        return { kind: info.kind, ...identity(info.kind, name), interaction: 'redirect' };
+        return { kind: info.kind, ...identity(info.kind, name), mode: 'redirect' };
     }, async inspect(context) {
         const result = base(context, false, '协议检查不包含供应商内部登录方式目录；请以适配器返回的能力描述为准。', dashboardUrl?.(context));
         const checked = checkRuntime({ ...source(context), driverKey: 'generic-oidc' });
@@ -100,11 +100,11 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
         return { configuration: 'passed' };
     };
     const describeMethod = (_context: ProviderInspectionContext, key: string): ProviderMethodDescriptor | null => {
-        if (key === 'google') return { driverKey: 'supabase-google', methodKind: 'google', interaction: 'redirect', publicConfig: {} };
-        if (key === 'email') return { driverKey: 'supabase-password', methodKind: 'password', interaction: 'credential-request', publicConfig: { credentialKind: 'email' } };
+        if (key === 'google') return { driverKey: 'supabase-google', methodKind: 'google', mode: 'redirect', publicConfig: {} };
+        if (key === 'email') return { driverKey: 'supabase-password', methodKind: 'password', mode: 'form', publicConfig: { credentialKind: 'email' } };
         if (['phone', 'anonymous_users'].includes(key)) return null;
         try { providerValue(key); } catch { return null; }
-        return { driverKey: 'supabase-social', methodKind: key === 'azure' ? 'microsoft' : key, interaction: 'redirect', publicConfig: { provider: key } };
+        return { driverKey: 'supabase-social', methodKind: key === 'azure' ? 'microsoft' : key, mode: 'redirect', publicConfig: { provider: key } };
     };
     return { ...adapter, checkRuntime, describePublicMethod(connection, info) {
         const runtime = info.methodKey ? describeMethod(connection.publicConfig as any, info.methodKey) : null;
@@ -113,9 +113,9 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
         if (runtime.driverKey === 'supabase-password') {
             const form = supabasePasswordForm(info.capabilities?.signUp === true ? ['signIn', 'signUp'] : ['signIn']);
             assertAuthFormSchema(form);
-            return { kind, ...identity('email', '邮箱和密码'), interaction: 'credential-request', form };
+            return { kind, ...identity('email', '邮箱和密码'), mode: 'form', form };
         }
-        return { kind, ...identity(kind, name), interaction: 'redirect' };
+        return { kind, ...identity(kind, name), mode: 'redirect' };
     }, validateRuntimeSecret(input) { assertSupabasePublicKey(input.clientKey); }, describeMethod, async inspect(context) {
         const projectRef = context.publicConfig.projectRef;
         const dashboard = typeof projectRef === 'string' && /^[a-z0-9]{20}$/.test(projectRef) ? `https://supabase.com/dashboard/project/${projectRef}/auth/providers` : undefined;
@@ -135,7 +135,7 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
                 // includes every enabled upstream method; executable support is
                 // reported separately by describeMethod()/methodDirectory().
                 listed: value === true,
-                interaction: key === 'anonymous_users' ? 'challenge' : ['email', 'phone'].includes(key) ? 'credential-request' : 'redirect',
+                mode: ['anonymous_users', 'email', 'phone'].includes(key) ? 'form' : 'redirect',
                 capabilities: { signIn: true, signUp: ['google', 'email'].includes(key) && body.disable_signup === false, recovery: false },
             }));
             result.issues.push({ code: 'supabase_capabilities_observed', message: '已读取 Supabase 公开能力开关；第三方应用配置继续由 Supabase 后台维护。' });
@@ -154,7 +154,7 @@ export function withLocalInspection(adapter: OnboardingAdapter): OnboardingAdapt
         if (!policy || connection.driverKey !== 'local-password') return null;
         const kind = info.kind || 'password';
         const name = info.displayName || '用户名密码';
-        return { kind, ...identity(kind, name), interaction: 'credential-request',
+        return { kind, ...identity(kind, name), mode: 'form',
             credentialRequest: toNativeCredentialRequestDescriptor(connection.connectionKey, policy) };
     }, normalizeSource(input) {
         const result = adapter.normalizeManual(input);
@@ -163,13 +163,13 @@ export function withLocalInspection(adapter: OnboardingAdapter): OnboardingAdapt
     }, checkRuntime(connection) {
         return availableLocalPasswordPolicy(readLocalPasswordPolicy(connection)) ? { configuration: 'passed' } : { configuration: 'needs_setup', reasonCode: 'local_policy_unavailable', message: '请开放已支持的登录标识。' };
     }, describeMethod(_context, key) {
-        return key === 'password' ? { driverKey: 'local-password', methodKind: 'password', interaction: 'credential-request', publicConfig: {} } : null;
+        return key === 'password' ? { driverKey: 'local-password', methodKind: 'password', mode: 'form', publicConfig: {} } : null;
     }, async inspect(context) {
         const result = base(context, true, '平台本地凭据策略');
         const policy = readLocalPasswordPolicy(source(context));
         const available = availableLocalPasswordPolicy(policy);
         result.connectionStatus = available ? 'ready' : 'needs_setup';
         result.methods = [{ ...method('password', 'password', '用户名密码', available ? 'passed' : 'needs_setup', available ? 'enabled' : 'disabled'),
-            interaction: 'credential-request', capabilities: { signIn: !!available, signUp: !!available && policy.registrationEnabled, recovery: !!available && policy.recoveryEnabled } }]; return result;
+            mode: 'form', capabilities: { signIn: !!available, signUp: !!available && policy.registrationEnabled, recovery: !!available && policy.recoveryEnabled } }]; return result;
     } };
 }

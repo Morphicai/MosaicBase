@@ -1,3 +1,4 @@
+import { assertAuthLoginMode, assertCustomUiDescriptor, type AuthCustomUiDescriptor } from './login-modes';
 import type { AuthProviderConnection } from './index';
 import type { ProviderMethod } from './service-protocol';
 import { assertSafeSettingsOutput } from './settings';
@@ -37,7 +38,7 @@ export interface ProviderInspection {
 export interface ProviderMethodDescriptor {
   driverKey: string;
   methodKind: string;
-  interaction: 'redirect' | 'credential-request' | 'challenge';
+  mode: 'redirect' | 'form' | 'custom-ui';
   publicConfig: Record<string, unknown>;
 }
 
@@ -46,7 +47,8 @@ export interface ProviderPublicMethod {
   slug: string;
   name: string;
   icon: string;
-  interaction: 'redirect' | 'credential-request' | 'challenge';
+  mode: 'redirect' | 'form' | 'custom-ui';
+  ui?: AuthCustomUiDescriptor;
   form?: AuthFormSchema;
   challenge?: AuthChallengeSchema;
   credentialRequest?: NativeCredentialRequestDescriptor;
@@ -60,17 +62,19 @@ export interface ProviderPublicationContext {
 }
 
 export function assertProviderPublicMethod(value: ProviderPublicMethod): void {
-  shape(value, ['kind', 'slug', 'name', 'icon', 'interaction', 'form', 'challenge', 'credentialRequest']);
+  shape(value, ['kind', 'slug', 'name', 'icon', 'mode', 'ui', 'form', 'challenge', 'credentialRequest']);
   if (!identifier(value.kind) || value.kind.length > 32 ||
-      !['redirect', 'credential-request', 'challenge'].includes(value.interaction)) throw new Error('Invalid public provider method');
+      !['redirect', 'form', 'custom-ui'].includes(value.mode)) throw new Error('Invalid public provider method');
   assertAuthMethodIdentity(value);
+  if (value.mode === "custom-ui") assertCustomUiDescriptor(value.ui);
+  else if (value.ui !== undefined) throw new Error("UI descriptor requires custom-ui mode");
   if (value.form !== undefined) assertAuthFormSchema(value.form);
   if (value.challenge !== undefined) assertAuthChallengeSchema(value.challenge);
   if (value.credentialRequest) {
     const request = value.credentialRequest;
-    shape(request, ['kind', 'providerKind', 'connectionKey', 'identifierKinds', 'password', 'registrationEnabled', 'recoveryEnabled', 'requireVerifiedIdentifier']);
+    shape(request, ['mode', 'providerKind', 'connectionKey', 'identifierKinds', 'password', 'registrationEnabled', 'recoveryEnabled', 'requireVerifiedIdentifier']);
     shape(request.password, ['minimumLength', 'maximumLength']);
-    if (value.interaction !== 'credential-request' || request.kind !== 'credential-request' || request.providerKind !== 'username-password' ||
+    if (value.mode !== 'form' || request.mode !== 'form' || request.providerKind !== 'username-password' ||
         typeof request.connectionKey !== 'string' || !request.connectionKey) throw new Error('Invalid public credential policy');
     parseLocalPasswordPolicy({ version: 1, loginIdentifiers: request.identifierKinds, password: request.password,
       registrationEnabled: request.registrationEnabled, recoveryEnabled: request.recoveryEnabled, requireVerifiedIdentifier: request.requireVerifiedIdentifier });
@@ -90,7 +94,7 @@ export interface ProviderInspectionAdapter {
   describePublicMethod(connection: AuthProviderConnection, method: ProviderPublicationContext): ProviderPublicMethod | null;
 }
 
-const methodKeys = ['methodKey', 'kind', 'slug', 'name', 'icon', 'interaction', 'form', 'challenge', 'upstreamState', 'configuration', 'capabilities', 'identifierKinds', 'listed'];
+const methodKeys = ['methodKey', 'kind', 'slug', 'name', 'icon', 'mode', 'ui', 'form', 'challenge', 'upstreamState', 'configuration', 'capabilities', 'identifierKinds', 'listed'];
 const identifier = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9._:-]{1,128}$/.test(value);
 function shape(value: any, allowed: string[]) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !allowed.includes(key))) throw new Error('Invalid provider inspection shape');
@@ -111,9 +115,11 @@ export function assertProviderInspection(value: ProviderInspection): void {
     shape(method, methodKeys);
     shape(method.capabilities, ['signIn', 'signUp', 'recovery']);
     if (!identifier(method.methodKey) || !identifier(method.kind) || seen.has(method.methodKey) || typeof method.listed !== 'boolean' ||
-        !['redirect', 'credential-request', 'challenge'].includes(method.interaction) || !['enabled', 'disabled', 'unknown'].includes(method.upstreamState) ||
+        !['redirect', 'form', 'custom-ui'].includes(method.mode) || !['enabled', 'disabled', 'unknown'].includes(method.upstreamState) ||
         !['passed', 'needs_setup', 'unknown'].includes(method.configuration) || (['signIn', 'signUp', 'recovery'] as const).some(key => typeof method.capabilities[key] !== 'boolean')) throw new Error('Invalid provider method');
     assertAuthMethodIdentity(method);
+    if (method.mode === "custom-ui") assertCustomUiDescriptor(method.ui);
+    else if (method.ui !== undefined) throw new Error("UI descriptor requires custom-ui mode");
     if (method.form !== undefined) assertAuthFormSchema(method.form);
     if (method.challenge !== undefined) assertAuthChallengeSchema(method.challenge);
     seen.add(method.methodKey);

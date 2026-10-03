@@ -25,7 +25,7 @@ describe("LocalPasswordDriver", () => {
         const verify = jest.fn();
         const driver = new LocalPasswordDriver({ verify } as unknown as LocalPasswordIdentityStore);
         const result = await driver.begin({ connectionId: "connection-1", connectionKey: "username-password", driverKey: "local-password", publicConfig: policy }, transaction());
-        expect(result).toMatchObject({ kind: "credential-request", credentialRequest: { providerKind: "username-password", identifierKinds: ["username"] } });
+        expect(result).toMatchObject({ mode: "form", credentialRequest: { providerKind: "username-password", identifierKinds: ["username"] } });
         expect(JSON.stringify(result)).not.toMatch(/secret|hash|rateLimit|passwordValue/i);
         expect(verify).not.toHaveBeenCalled();
     });

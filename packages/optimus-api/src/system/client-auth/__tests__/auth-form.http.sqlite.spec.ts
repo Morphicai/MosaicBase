@@ -33,6 +33,7 @@ import { AuthTransactionEntity } from "../entities/auth-transaction.entity";
 import { LocalPasswordEnrollmentService } from "../providers/local-password-enrollment.service";
 import { AuthProviderRegistry } from "../providers/auth-provider-registry.service";
 import { AuthProviderRuntimeService } from "../providers/auth-provider-runtime.service";
+import { createExampleLoginDriver } from "../../../../../../examples/auth-provider-custom-ui/server";
 import { SupabasePasswordProvider, supabasePasswordForm } from "../providers/supabase-password.provider";
 
 
@@ -45,11 +46,12 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
     let signupConfirmed = false, providerCalls = 0, token: string;
     const progress = new Map<string, string>();
     let state: AuthStateStoreService;
+    let invocationStarted: (() => void) | undefined, releaseInvocation: (() => void) | undefined;
     const user = { id: "fixture-supabase-user", email: "owner@example.com", email_confirmed_at: "2026-10-03T00:00:00Z" };
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
     const originalAllowlist = process.env.AUTH_NPM_PROVIDER_ALLOWLIST;
     beforeAll(async () => {
-        process.env.AUTH_NPM_PROVIDER_ALLOWLIST = "fixture-challenge";
+        process.env.AUTH_NPM_PROVIDER_ALLOWLIST = "fixture-challenge,custom-login-example";
         process.env.DATABASE_PROVIDER = "sqlite"; process.env.SQLITE_DATABASE_PATH = ":memory:";
         upstream = createServer(async (req, res) => {
             res.setHeader("content-type", "application/json");
@@ -76,8 +78,8 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
         const integration = await database.getRepository(AuthProviderIntegrationEntity).save({ integrationKey: "fixture", providerKind: "supabase", displayName: "Fixture", enabled: true, configRevision: 1, sessionVersion: 1 });
         const domain = await domains.save(domains.create({ domainKey: "fixture-domain", name: "Fixture", enabled: true }));
         const realm = await realms.save(realms.create({ realmKey: "fixture", name: "Fixture", identityDomainId: String(domain.identityDomainId), enabled: true }));
-        for (const [index, key] of ["email", "email-no-signup", "fixture-otp", "fixture-qr"].entries()) {
-            const connection = await connections.save(connections.create({ connectionKey: key, integrationId: String(integration.integrationId), upstreamMethodKey: "email", driverKey: key.startsWith("fixture-") ? "fixture-challenge" : "supabase-password", methodKind: key.startsWith("fixture-") ? "custom" : "password", enabled: true,
+        for (const [index, key] of ["email", "email-no-signup", "fixture-otp", "fixture-qr", "fixture-custom", "fixture-actions"].entries()) {
+            const connection = await connections.save(connections.create({ connectionKey: key, integrationId: String(integration.integrationId), upstreamMethodKey: "email", driverKey: ["fixture-custom", "fixture-actions"].includes(key) ? "custom-login-example" : key.startsWith("fixture-") ? "fixture-challenge" : "supabase-password", methodKind: key.startsWith("fixture-") ? "custom" : "password", enabled: true,
                 publicConfig: { issuer, redirectUri: "http://127.0.0.1:8084/api/auth/callback" } }));
             await bindings.save(bindings.create({ realmId: String(realm.realmId), connectionId: String(connection.connectionId), enabled: true, isDefault: index === 0, displayOrder: index }));
         }
@@ -85,11 +87,26 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
         state = new AuthStateStoreService(new MemoryCacheService());
         const sessions = new ClientSessionService(database.getRepository(AuthSessionEntity), realms, bindings, domains, connections, new JwtService({ secret: "fixture-platform-secret" }), config, state);
         const directory = new ClientIdentityDirectoryService(database.getRepository(AuthExternalIdentityEntity), domains, connections, database.getRepository(ClientUserEntity), config);
-        const provider = new SupabasePasswordProvider(), registry = new AuthProviderRegistry(); registry.initialize([provider, {
+        const provider = new SupabasePasswordProvider(), registry = new AuthProviderRegistry(); const example = createExampleLoginDriver(async (connection, transaction, values) => {
+            if (values.passphrase !== "fixture-private") throw new Error("Supplier credential check failed");
+            if (values.account === "delayed") { invocationStarted?.(); await new Promise<void>(resolve => { releaseInvocation = resolve; }); }
+            return { connectionId: connection.connectionId, issuer: "https://custom.fixture", subject: "custom-subject", authenticatedAt: new Date(),
+                evidence: { protocol: "fixture-custom" }, profile: { displayName: "Component User" } };
+        });
+        const initialForm = { version: 1 as const, fields: [{ id: "account", type: "text" as const, label: "Account", required: true }], actions: [{ key: "collect", label: "Continue", fieldIds: ["account"] }] };
+        registry.initialize([provider, { ...example,
+            begin: async (connection, transaction) => connection.connectionKey === "fixture-actions" ? { mode: "form", form: initialForm } : example.begin(connection, transaction),
+            invoke: async (connection, transaction, action, values) => {
+                if (connection.connectionKey !== "fixture-actions") return example.invoke!(connection, transaction, action, values);
+                if (action === "collect") return { state: { account: values.account }, form: { version: 1, fields: [{ id: "passphrase", type: "password", label: "Passphrase", required: true, secret: true }], actions: [{ key: "authenticate", label: "Authorize form" }] } };
+                if (action === "authenticate" && values.passphrase === "fixture-private") return { identity: { connectionId: connection.connectionId, issuer: "https://custom.fixture", subject: "form-subject", authenticatedAt: new Date(), evidence: { protocol: "fixture-form" } } };
+                throw new Error("Supplier rejected form action");
+            },
+        }, {
             driverKey: "fixture-challenge",
             begin: async (connection, transaction) => {
                 const kind = connection.connectionKey === "fixture-qr" ? "qrcode" : "otp";
-                return { kind: "challenge", challenge: { kind, challengeId: "challenge-" + transaction.transactionId,
+                return { mode: "form", challenge: { kind, challengeId: "challenge-" + transaction.transactionId,
                     status: "pending", expiresAt: transaction.expiresAt.toISOString(), ...(kind === "qrcode" ? { payload: "fixture:opaque-one-time-code" } : { form: { version: 1, fields: [{ id: "verification", type: "otp", label: "Verification code", required: true, secret: true }] } }) } };
             },
             getChallengeStatus: async (_connection, transaction) => ({ ...(transaction.context.challengeSchema as any), status: progress.get(transaction.transactionId) || "pending" }),
@@ -99,7 +116,7 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
             },
         }]);
         const source = { resolve: async (row: any) => ({ ...row, connectionId: String(row.connectionId), configFingerprint: "fixture-fixed", secrets: { clientKey: "sb_publishable_fixture" } }),
-            describePublicMethod: async (row: any) => row.driverKey === "fixture-challenge" ? { kind: "custom", slug: "custom", name: "Challenge", icon: "custom", interaction: "challenge" } : ({ kind: "password", slug: "email", icon: "email", name: "邮箱和密码", interaction: "credential-request", form: supabasePasswordForm(row.connectionKey === "email" ? ["signIn", "signUp"] : ["signIn"]) }),
+            describePublicMethod: async (row: any) => row.connectionKey === "fixture-actions" ? { kind: "custom-form", slug: "custom", name: "Action form", icon: "custom", mode: "form", form: initialForm } : row.driverKey === "custom-login-example" ? { kind: "custom-login", slug: "custom", name: "Custom component", icon: "custom", mode: "custom-ui", ui: { componentKey: "example-login" } } : row.driverKey === "fixture-challenge" ? { kind: "custom", slug: "custom", name: "Challenge", icon: "custom", mode: "form" } : ({ kind: "password", slug: "email", icon: "email", name: "邮箱和密码", mode: "form", form: supabasePasswordForm(row.connectionKey === "email" ? ["signIn", "signUp"] : ["signIn"]) }),
             recordSuccessfulAuth: async () => undefined } as unknown as AuthProviderSourceService;
         const runtime = new AuthProviderRuntimeService(connections, realms, bindings, database.getRepository(AuthTransactionEntity), registry, state, {} as any, directory, sessions, source);
         const module = await Test.createTestingModule({ controllers: [AuthProviderController], providers: [
@@ -205,4 +222,102 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
             expect(response.headers["set-cookie"]).toBeUndefined();
         }
     });
+    const startCustom = async () => (await request(app.getHttpServer()).post("/api/auth/realms/fixture/begin").send({ connectionKey: "fixture-custom" }).expect(200)).body.data;
+    const action = async (started: any, key: string, values = {}) => request(app.getHttpServer()).post(`/api/auth/transactions/${started.transactionId}/actions/${key}`).send({ transactionToken: started.transactionToken, values });
+    const ready = async (started: any) => {
+        await action(started, "prepare", { selection: { groups: ["account"] } });
+        return (await action(started, "authenticate", { account: "fixture", passphrase: "fixture-private" }).then(response => { expect(response.status).toBe(200); return response; })).body.data.completionTicket;
+    };
+
+    it("publishes only three modes and custom-ui does not require FormSchema", async () => {
+        const config = (await request(app.getHttpServer()).get("/api/auth/realms/fixture/public-config").expect(200)).body.data;
+        expect(config.methods.every((method: any) => ["form", "redirect", "custom-ui"].includes(method.mode))).toBe(true);
+        const method = config.methods.find((row: any) => row.connectionKey === "fixture-custom");
+        expect(method.ui.componentKey).toBe("example-login"); expect(method).not.toHaveProperty("form"); expect(method).not.toHaveProperty("interaction");
+    });
+
+    it("custom supplier steps create a private receipt and only finish issues platform Session", async () => {
+        const browser = request.agent(app.getHttpServer()), started = await startCustom();
+        expect(started.mode).toBe("custom-ui"); expect(started).not.toHaveProperty("form");
+        const before = await database.getRepository(AuthSessionEntity).count();
+        const ticket = await ready(started);
+        expect(await database.getRepository(AuthSessionEntity).count()).toBe(before);
+        const result = await browser.post(`/api/auth/transactions/${started.transactionId}/complete`).send({ transactionToken: started.transactionToken, completionTicket: ticket }).expect(200);
+        expect(result.headers["set-cookie"]).toBeDefined(); expect(result.body.data.user.nickname).toBe("Component User");
+        expect(JSON.stringify(result.body)).not.toContain(ticket); expect(JSON.stringify(result.body)).not.toContain(started.transactionToken);
+        expect((await browser.get("/api/auth/session").expect(200)).body.data.authenticated).toBe(true);
+        await browser.post(`/api/auth/transactions/${started.transactionId}/complete`).send({ transactionToken: started.transactionToken, completionTicket: ticket }).expect(400);
+        await browser.post("/api/auth/session/logout").expect(200);
+    });
+
+    it("wrong owner, frontend success/user claims and cross-transaction tickets are rejected", async () => {
+        const first = await startCustom(), second = await startCustom(), before = await database.getRepository(AuthSessionEntity).count();
+        await request(app.getHttpServer()).post(`/api/auth/transactions/${first.transactionId}/actions/prepare`).send({ transactionToken: second.transactionToken, values: {} }).expect(403);
+        await request(app.getHttpServer()).post(`/api/auth/transactions/${first.transactionId}/complete`).send({ values: { success: true, userId: "spoofed" } }).expect(400);
+        const ticket = await ready(first);
+        await request(app.getHttpServer()).post(`/api/auth/transactions/${second.transactionId}/complete`).send({ transactionToken: second.transactionToken, completionTicket: ticket }).expect(400);
+        await request(app.getHttpServer()).post(`/api/auth/transactions/${first.transactionId}/complete`).send({ transactionToken: second.transactionToken, completionTicket: ticket }).expect(403);
+        expect(await database.getRepository(AuthSessionEntity).count()).toBe(before);
+    });
+
+    it("cancelled custom login cannot execute actions or redeem its pending proof", async () => {
+        const started = await startCustom(), ticket = await ready(started);
+        await request(app.getHttpServer()).post(`/api/auth/transactions/${started.transactionId}/cancel`).send({ transactionToken: started.transactionToken }).expect(200);
+        expect((await action(started, "prepare")).status).toBe(400);
+        await request(app.getHttpServer()).post(`/api/auth/transactions/${started.transactionId}/complete`).send({ transactionToken: started.transactionToken, completionTicket: ticket }).expect(400);
+    });
+
+    it("a paused source cannot finish a prepared custom login", async () => {
+        const started = await startCustom(), ticket = await ready(started), connections = database.getRepository(AuthConnectionEntity);
+        await connections.update({ connectionKey: "fixture-custom" }, { enabled: false });
+        try {
+            const response = await request(app.getHttpServer()).post(`/api/auth/transactions/${started.transactionId}/complete`).send({ transactionToken: started.transactionToken, completionTicket: ticket }).expect(400);
+            expect(response.headers["set-cookie"]).toBeUndefined();
+        } finally { await connections.update({ connectionKey: "fixture-custom" }, { enabled: true }); }
+    });
+
+    it("an expired receipt cannot be redeemed and supplier errors do not leak credentials", async () => {
+        const started = await startCustom(); await action(started, "prepare");
+        const rejected = await action(started, "authenticate", { passphrase: "private-wrong" });
+        expect(rejected.status).toBe(400); expect(JSON.stringify(rejected.body)).not.toContain("private-wrong");
+        const ticket = await ready(started);
+        const hash = (await import("crypto")).createHash("sha256").update(ticket).digest("hex");
+        await state.discardCompletion(hash);
+        await request(app.getHttpServer()).post(`/api/auth/transactions/${started.transactionId}/complete`).send({ transactionToken: started.transactionToken, completionTicket: ticket }).expect(400);
+    });
+
+    it("concurrent actions and cancellation cannot interrupt an in-flight supplier proof", async () => {
+        const started = await startCustom(); await action(started, "prepare");
+        const waiting = new Promise<void>(resolve => { invocationStarted = resolve; });
+        const flight = action(started, "authenticate", { account: "delayed", passphrase: "fixture-private" });
+        await waiting;
+        try {
+            expect((await action(started, "prepare")).status).toBe(409);
+            await request(app.getHttpServer()).post(`/api/auth/transactions/${started.transactionId}/cancel`).send({ transactionToken: started.transactionToken }).expect(409);
+        } finally { releaseInvocation?.(); invocationStarted = undefined; }
+        expect((await flight).status).toBe(200);
+        await request(app.getHttpServer()).post(`/api/auth/transactions/${started.transactionId}/cancel`).send({ transactionToken: started.transactionToken }).expect(200);
+    });
+
+    it("actions enforce input size and a per-transaction request budget", async () => {
+        const started = await startCustom();
+        expect((await action(started, "prepare", { large: "x".repeat(70000) })).status).toBe(400);
+        for (let count = 0; count < 60; count++) expect((await action(started, "prepare")).status).toBe(200);
+        expect((await action(started, "prepare")).status).toBe(400);
+        await request(app.getHttpServer()).post(`/api/auth/transactions/${started.transactionId}/cancel`).send({ transactionToken: started.transactionToken }).expect(200);
+    });
+
+    it("form actions return the next schema without SDK-defined steps and finish through the same receipt", async () => {
+        const started = (await request(app.getHttpServer()).post("/api/auth/realms/fixture/begin").send({ connectionKey: "fixture-actions" }).expect(200)).body.data;
+        const first = await action(started, "collect", { account: "fixture-account" });
+        expect(first.status).toBe(200); expect(first.body.data.form.fields[0].id).toBe("passphrase");
+        expect((await action(started, "collect", { account: "replacement" })).status).toBe(400);
+        const authenticated = await action(started, "authenticate", { passphrase: "fixture-private" });
+        expect(authenticated.status).toBe(200);
+        const browser = request.agent(app.getHttpServer());
+        await browser.post(`/api/auth/transactions/${started.transactionId}/complete`).send({ transactionToken: started.transactionToken, completionTicket: authenticated.body.data.completionTicket }).expect(200);
+        expect((await browser.get("/api/auth/session").expect(200)).body.data.authenticated).toBe(true);
+        await browser.post("/api/auth/session/logout").expect(200);
+    });
+
 });

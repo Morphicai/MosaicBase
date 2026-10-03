@@ -56,14 +56,14 @@ function projectOrigin(config: Record<string, unknown>): string | null {
 }
 
 function methodDirectory(external: Record<string, unknown>): ProviderMethod[] {
-    const methods: Array<[string, string, "redirect" | "credential-request" | "challenge"]> = [
+    const methods: Array<[string, string, "redirect" | "form" | "custom-ui"]> = [
         ["google", "google", "redirect"], ["azure", "microsoft", "redirect"], ["apple", "apple", "redirect"],
-        ["github", "github", "redirect"], ["email", "password", "credential-request"], ["phone", "phone", "challenge"],
+        ["github", "github", "redirect"], ["email", "password", "form"], ["phone", "phone", "form"],
     ];
-    return methods.map(([methodKey, kind, interaction]) => {
+    return methods.map(([methodKey, kind, mode]) => {
         const enabled = external[methodKey];
         return {
-            methodKey, kind, slug: kind, name: kind, icon: STANDARD_AUTH_METHOD_ICONS[kind as keyof typeof STANDARD_AUTH_METHOD_ICONS] || 'custom', interaction,
+            methodKey, kind, slug: kind, name: kind, icon: STANDARD_AUTH_METHOD_ICONS[kind as keyof typeof STANDARD_AUTH_METHOD_ICONS] || 'custom', mode,
             upstreamState: typeof enabled === "boolean" ? enabled ? "enabled" : "disabled" : "unknown",
             capabilities: { signIn: true, signUp: false, recovery: false },
         } as ProviderMethod;

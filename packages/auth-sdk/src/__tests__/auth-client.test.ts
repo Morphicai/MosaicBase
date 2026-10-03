@@ -118,7 +118,7 @@ test("password login, refresh and logout verify the platform session and emit sa
       paths.push(request.path);
       if (request.path.endsWith("/begin")) {
         assert.equal(request.body?.connectionKey, "password");
-        return ok({ transactionId: "tx-1", kind: "credential-request" } as T);
+        return ok({ transactionId: "tx-1", mode: "form" } as T);
       }
       if (request.path.includes("/complete")) {
         assert.deepEqual(request.body, { values: { identifierKind: "email", identifier: "sample@example.com", password: "private-password" } });
@@ -134,7 +134,7 @@ test("password login, refresh and logout verify the platform session and emit sa
   const listeners = new Set<() => void>();
   const client = createAuthClient({
     realmKey, transport,
-    initialConfig: { realmKey, name: "Shop", version: "1", methods: [{ connectionKey: "password", kind: "password", slug: "username-password", icon: "username-password", interaction: "credential-request", name: "Password", displayOrder: 0 }] },
+    initialConfig: { realmKey, name: "Shop", version: "1", methods: [{ connectionKey: "password", kind: "password", slug: "username-password", icon: "username-password", mode: "form", name: "Password", displayOrder: 0 }] },
     invalidation: {
       publish: () => { broadcasts++; },
       subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
@@ -163,14 +163,14 @@ test("password login, refresh and logout verify the platform session and emit sa
 test("method discovery selects the first available Google Connection or an explicit Connection", async () => {
   const requests: string[] = [];
   const config = { realmKey, name: "Shop", version: "1", methods: [
-    { connectionKey: "google-second", kind: "google" as const, slug: "google", icon: "google", interaction: "redirect" as const, name: "Google B", displayOrder: 20 },
-    { connectionKey: "google-first", kind: "google" as const, slug: "google", icon: "google", interaction: "redirect" as const, name: "Google A", displayOrder: 10 },
+    { connectionKey: "google-second", kind: "google" as const, slug: "google", icon: "google", mode: "redirect" as const, name: "Google B", displayOrder: 20 },
+    { connectionKey: "google-first", kind: "google" as const, slug: "google", icon: "google", mode: "redirect" as const, name: "Google A", displayOrder: 10 },
   ] };
   const client = createAuthClient({ realmKey, transport: {
     request: async <T>(request: { path: string; body?: Record<string, unknown> }) => {
       if (request.path.endsWith("/public-config")) return ok(config as T);
       requests.push(String(request.body?.connectionKey));
-      return ok({ transactionId: "tx", kind: "redirect", authorizationUrl: "https://provider.example/authorize" } as T);
+      return ok({ transactionId: "tx", mode: "redirect", authorizationUrl: "https://provider.example/authorize" } as T);
     },
   } });
   assert.deepEqual((await client.getConfig()).data?.methods.map((method) => method.connectionKey), ["google-second", "google-first"]);
@@ -183,33 +183,33 @@ test("method discovery selects the first available Google Connection or an expli
 test("an exact redirect ID works for an adapter-defined kind without sending its name", async () => {
   const calls: AuthHttpRequest[] = [];
   const client = createAuthClient({ realmKey, initialConfig: { realmKey, name: 'Shop', version: '2', methods: [
-    { connectionKey: 'company-b', kind: 'corporate-sso', slug: 'corporate-sso', icon: 'custom', interaction: 'redirect', name: 'Company B', displayOrder: 20 },
-    { connectionKey: 'company-a', kind: 'corporate-sso', slug: 'corporate-sso', icon: 'custom', interaction: 'redirect', name: 'Company A', displayOrder: 10 },
-    { connectionKey: 'password', kind: 'password', slug: 'username-password', icon: 'username-password', interaction: 'credential-request', name: 'Password', displayOrder: 0 },
-  ] }, transport: { request: async <T>(request: AuthHttpRequest) => { calls.push(request); return ok({ kind: 'redirect', transactionId: 'tx', authorizationUrl: 'https://supplier.example/authorize' } as T); } } });
+    { connectionKey: 'company-b', kind: 'corporate-sso', slug: 'corporate-sso', icon: 'custom', mode: 'redirect', name: 'Company B', displayOrder: 20 },
+    { connectionKey: 'company-a', kind: 'corporate-sso', slug: 'corporate-sso', icon: 'custom', mode: 'redirect', name: 'Company A', displayOrder: 10 },
+    { connectionKey: 'password', kind: 'password', slug: 'username-password', icon: 'username-password', mode: 'form', name: 'Password', displayOrder: 0 },
+  ] }, transport: { request: async <T>(request: AuthHttpRequest) => { calls.push(request); return ok({ mode: 'redirect', transactionId: 'tx', authorizationUrl: 'https://supplier.example/authorize' } as T); } } });
   assert.equal((await client.beginRedirect({ connectionKey: 'company-b' })).error, null);
   assert.deepEqual(calls[0].body, { connectionKey: 'company-b' });
   assert.equal((await client.beginRedirect({ kind: 'corporate-sso' })).error, null);
   assert.deepEqual(calls[1].body, { connectionKey: 'company-a' });
   assert.equal((await client.beginRedirect({ connectionKey: 'missing' })).error?.code, 'method_unavailable');
   assert.equal((await client.beginRedirect({ connectionKey: 'password' })).error?.code, 'invalid_response');
-  assert.equal(calls.length, 3, 'The exact password path may be begun, but a redirect helper must reject its interaction');
+  assert.equal(calls.length, 3, 'The exact password path may be begun, but a redirect helper must reject its mode');
 });
 
-test("generic begin returns the adapter interaction without exposing a provider Driver", async () => {
+test("generic begin returns the adapter mode without exposing a provider Driver", async () => {
   const requests: AuthHttpRequest[] = [];
   const challenge = { kind: "otp", challengeId: "otp-challenge", status: "pending", expiresAt: new Date(Date.now()+60000).toISOString() };
   const client = createAuthClient({ realmKey, initialConfig: { realmKey, name: "Shop", version: "3", methods: [
-    { connectionKey: "apple-path", kind: "apple", slug: "apple", icon: "apple", interaction: "redirect", name: "Apple", displayOrder: 0 },
-    { connectionKey: "email-path", kind: "email", slug: "email", icon: "email", interaction: "credential-request", name: "Email", displayOrder: 1 },
-    { connectionKey: "phone-path", kind: "phone", slug: "phone", icon: "phone", interaction: "challenge", name: "Phone", displayOrder: 2 },
+    { connectionKey: "apple-path", kind: "apple", slug: "apple", icon: "apple", mode: "redirect", name: "Apple", displayOrder: 0 },
+    { connectionKey: "email-path", kind: "email", slug: "email", icon: "email", mode: "form", name: "Email", displayOrder: 1 },
+    { connectionKey: "phone-path", kind: "phone", slug: "phone", icon: "phone", mode: "form", name: "Phone", displayOrder: 2 },
   ] }, transport: { request: async <T>(request: AuthHttpRequest) => {
     requests.push(request);
     const key = request.body?.connectionKey;
-    return ok({ transactionId: String(key), kind: key === "apple-path" ? "redirect" : key === "email-path" ? "credential-request" : "challenge", authorizationUrl: key === "apple-path" ? "https://provider.example/authorize" : undefined, challenge: key === "phone-path" ? challenge : undefined } as T);
+    return ok({ transactionId: String(key), mode: key === "apple-path" ? "redirect" : "form", authorizationUrl: key === "apple-path" ? "https://provider.example/authorize" : undefined, challenge: key === "phone-path" ? challenge : undefined } as T);
   } } });
-  assert.equal((await client.begin({ connectionKey: "apple-path" })).data?.interaction, "redirect");
-  assert.equal((await client.begin({ connectionKey: "email-path" })).data?.interaction, "credential-request");
+  assert.equal((await client.begin({ connectionKey: "apple-path" })).data?.mode, "redirect");
+  assert.equal((await client.begin({ connectionKey: "email-path" })).data?.mode, "form");
   assert.deepEqual((await client.begin({ connectionKey: "phone-path" })).data?.challenge, challenge);
   assert.deepEqual(requests.map(request => request.body), [{ connectionKey: "apple-path" }, { connectionKey: "email-path" }, { connectionKey: "phone-path" }]);
 });
@@ -222,10 +222,10 @@ test("schema registration forwards signUp and confirmation never emits a signed-
     { id: 'password', type: 'password' as const, label: 'Password', secret: true, required: true },
   ] };
   const client = createAuthClient({ realmKey, initialConfig: { realmKey, name: 'Shop', version: 'form', methods: [
-    { connectionKey: 'email', kind: 'password', slug: 'email', name: 'Email', icon: 'email', interaction: 'credential-request', displayOrder: 0, form: schema },
+    { connectionKey: 'email', kind: 'password', slug: 'email', name: 'Email', icon: 'email', mode: 'form', displayOrder: 0, form: schema },
   ] }, transport: { request: async <T>(request: AuthHttpRequest) => {
     calls.push(request);
-    if (request.path.endsWith('/begin')) return ok({ kind: 'credential-request', transactionId: 'tx-signup', form: schema } as T);
+    if (request.path.endsWith('/begin')) return ok({ mode: 'form', transactionId: 'tx-signup', form: schema } as T);
     if (request.path.endsWith('/complete')) return ok({ verificationRequired: true, message: 'Check your email' } as T);
     throw new Error('Confirmation must not read or establish a session');
   } } });
@@ -322,8 +322,8 @@ test("password convenience maps schema semantics without imposing field names", 
   const form = { version: 1, fields: [{ id: "account", type: "text", label: "Account", semantic: "identifier" }, { id: "passphrase", type: "password", label: "Passphrase", semantic: "password", secret: true }] };
   const client = createAuthClient({ realmKey, transport: { request: async <T>(request: AuthHttpRequest) => {
     requests.push(request);
-    if (request.path.endsWith("public-config")) return ok({ realmKey, methods: [{ connectionKey: "email", kind: "custom-email", interaction: "credential-request", form }] } as T);
-    if (request.path.endsWith("begin")) return ok({ transactionId: "tx", kind: "credential-request", form } as T);
+    if (request.path.endsWith("public-config")) return ok({ realmKey, methods: [{ connectionKey: "email", kind: "custom-email", mode: "form", form }] } as T);
+    if (request.path.endsWith("begin")) return ok({ transactionId: "tx", mode: "form", form } as T);
     if (request.path.endsWith("complete")) return ok({ user } as T);
     return ok({ authenticated: true, user, realmKey } as T);
   } } });
@@ -362,8 +362,8 @@ test("registration convenience follows schema semantics and preserves pending ve
   const form = { version: 1, operations: ["signIn", "signUp"], fields: [{ id: "account", type: "text", label: "Account", semantic: "identifier" }, { id: "passphrase", type: "password", label: "Passphrase", semantic: "password" }] };
   const client = createAuthClient({ realmKey, transport: { request: async <T>(request: AuthHttpRequest) => {
     calls.push(request);
-    if (request.path.endsWith("public-config")) return ok({ realmKey, methods: [{ connectionKey: "email", kind: "custom-email", interaction: "credential-request", form }] } as T);
-    if (request.path.endsWith("begin")) return ok({ transactionId: "tx", kind: "credential-request", form } as T);
+    if (request.path.endsWith("public-config")) return ok({ realmKey, methods: [{ connectionKey: "email", kind: "custom-email", mode: "form", form }] } as T);
+    if (request.path.endsWith("begin")) return ok({ transactionId: "tx", mode: "form", form } as T);
     if (request.path.endsWith("complete")) return ok({ verificationRequired: true } as T);
     throw new Error("No native registration endpoint or session read is allowed");
   } } });
@@ -371,4 +371,56 @@ test("registration convenience follows schema semantics and preserves pending ve
   assert.equal(result.data?.user, null); assert.equal(result.data?.verificationRequired, true);
   assert.deepEqual(calls.find(request => request.path.endsWith("begin"))?.body, { connectionKey: "email", operation: "signUp" });
   assert.deepEqual(calls.find(request => request.path.endsWith("complete"))?.body, { values: { account: "fixture@example.com", passphrase: "private-password" } });
+});
+
+test('custom login keeps supplier steps opaque and emits sign-in only after platform verification', async () => {
+  const requests: AuthHttpRequest[] = [], events: string[] = [];
+  const method = { connectionKey: 'custom', kind: 'custom-login', slug: 'custom', name: 'Custom', icon: 'custom', displayOrder: 0, mode: 'custom-ui' as const, ui: { componentKey: 'example-login' } };
+  const client = createAuthClient({ realmKey, initialConfig: { realmKey, name: 'Shop', version: 'custom', methods: [method] }, transport: { request: async <T>(request: AuthHttpRequest) => {
+    requests.push(request);
+    if (request.path.endsWith('/begin')) return ok({ transactionId: 'custom-tx', mode: 'custom-ui', ui: method.ui, transactionToken: 'private-owner' } as T);
+    if (request.path.includes('/actions/')) return ok({ data: { supplierDefined: ['review', 'confirm'] }, completionTicket: 'private-ticket' } as T);
+    if (request.path.endsWith('/complete')) return ok({ user: { userId: 'untrusted-response-user' } } as T);
+    return ok({ authenticated: true, user, realmKey } as T);
+  } } });
+  client.onAuthStateChange(event => events.push(event));
+  const started = await client.begin({ connectionKey: 'custom' });
+  assert.equal(started.error, null); assert.equal('transactionToken' in started.data!, false);
+  const action = await client.invoke({ transactionId: started.data!.transactionId, action: 'vendor.confirm', values: { vendorSpecific: { choices: [1, 2] } } });
+  assert.equal(client.getState().user, null); assert.deepEqual(events, ['INITIALIZED']);
+  assert.deepEqual(requests[1].body, { transactionToken: 'private-owner', values: { vendorSpecific: { choices: [1, 2] } } });
+  const result = await client.finish({ transactionId: started.data!.transactionId, completionTicket: action.data!.completionTicket! });
+  assert.equal(result.data?.user.userId, user.userId); assert.ok(events.includes('SIGNED_IN'));
+  assert.equal(JSON.stringify(client.getState()).includes('private-'), false);
+  assert.equal((await client.finish({ transactionId: 'custom-tx', completionTicket: 'private-ticket' })).error?.code, 'invalid_response');
+});
+
+test('another SDK instance cannot use the first client transaction, and cancellation ignores late actions', async () => {
+  const pending = deferred<AuthResult<any>>(); let calls = 0;
+  const transport: AuthHttpTransport = { request: async <T>(request: AuthHttpRequest) => {
+    calls++;
+    if (request.path.endsWith('/public-config')) return ok({ realmKey, methods: [{ connectionKey: 'custom', mode: 'custom-ui', ui: { componentKey: 'example-login' } }] } as T);
+    if (request.path.endsWith('/begin')) return ok({ transactionId: 'tx', mode: 'custom-ui', transactionToken: 'owner', ui: { componentKey: 'example-login' } } as T);
+    if (request.path.endsWith('/cancel')) return ok({ cancelled: true } as T);
+    return pending.promise as Promise<AuthResult<T>>;
+  } };
+  const first = createAuthClient({ realmKey, transport }), other = createAuthClient({ realmKey, transport });
+  await first.begin({ connectionKey: 'custom' }); const before = calls;
+  assert.equal((await other.invoke({ transactionId: 'tx', action: 'confirm' })).error?.code, 'invalid_response'); assert.equal(calls, before);
+  const flight = first.invoke({ transactionId: 'tx', action: 'confirm' });
+  await first.cancel('tx'); pending.resolve(ok({ data: {}, completionTicket: 'late-ticket' }));
+  assert.equal((await flight).error?.code, 'invalid_response'); assert.equal(first.getState().user, null);
+});
+
+
+test("a component-ready notification cannot authenticate without a verified platform Session", async () => {
+  const events: string[] = [];
+  const client = createAuthClient({ realmKey, initialConfig: { realmKey, name: "Shop", version: "custom", methods: [{ connectionKey: "custom", kind: "custom", name: "Custom", slug: "custom", icon: "custom", mode: "custom-ui", ui: { componentKey: "example-login" }, displayOrder: 0 }] }, transport: { request: async <T>(request: AuthHttpRequest) => {
+    if (request.path.endsWith("/begin")) return ok({ transactionId: "tx", mode: "custom-ui", transactionToken: "owner", ui: { componentKey: "example-login" } } as T);
+    if (request.path.endsWith("/complete")) return ok({ user: { userId: "forged" } } as T);
+    return ok({ authenticated: false, user: null, realmKey: null } as T);
+  } } });
+  client.onAuthStateChange(event => events.push(event)); await client.begin({ connectionKey: "custom" });
+  assert.equal((await client.finish({ transactionId: "tx", completionTicket: "ticket" })).error?.code, "invalid_response");
+  assert.equal(client.getState().user, null); assert.equal(events.includes("SIGNED_IN"), false);
 });

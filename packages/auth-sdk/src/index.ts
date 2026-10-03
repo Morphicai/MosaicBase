@@ -4,6 +4,7 @@ export { createServerAuthClient } from "./server";
 export type { BrowserAuthClientOptions } from "./browser";
 export type { ServerAuthClient, ServerAuthClientOptions } from "./server";
 export type {
+  AuthLoginMode, AuthCustomUiDescriptor, AuthAdapterResponse,
   AuthClientOptions, AuthError, AuthEvent, AuthHttpRequest, AuthHttpTransport,
   AuthInvalidationChannel, AuthMethod, AuthPublicConfig, AuthResult, AuthState,
   AuthStateListener, AuthStatus, AuthUser, AccountIdentifierSummary, ContactIdentifierKind, IdentifierKind, PasswordPolicy,

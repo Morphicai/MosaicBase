@@ -200,7 +200,7 @@ async function clientJson(context, method, path, data) {
 async function beginAndComplete(context, identifier, password, identifierKind = "username") {
   const begin = await clientJson(context, "POST", `/api/auth/realms/${realmKey}/begin`, { connectionKey });
   assert.equal(begin.response.ok(), true, "Local-password begin must succeed");
-  assert.equal(begin.data.kind, "credential-request");
+  assert.equal(begin.data.mode, "form");
   assert.equal(begin.data.challenge?.providerKind, "username-password");
   assertSafeClientResponse(begin.body, password);
   const complete = await clientJson(context, "POST", `/api/auth/transactions/${encodeURIComponent(begin.data.transactionId)}/complete`, {

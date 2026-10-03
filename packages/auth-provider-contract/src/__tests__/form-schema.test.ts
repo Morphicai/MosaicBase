@@ -31,3 +31,10 @@ test('FormSchema rejects undeclared executable data and invalid hints', () => {
   assert.throws(() => assertAuthFormSchema({ ...schema, fields: [{ ...schema.fields[0], validation: { format: 'execute' } }] }));
   assert.throws(() => assertAuthChallengeSchema({ kind: 'otp', challengeId: 'otp', status: 'pending', expiresAt: new Date().toISOString(), secret: 'private' }));
 });
+
+
+test('forms declare safe actions against known field IDs', () => {
+  assert.doesNotThrow(() => assertAuthFormSchema({ ...schema, actions: [{ key: 'send', label: 'Continue', fieldIds: ['identifier'] }] }));
+  for (const action of [{ label: 'Missing key' }, { key: 'send', label: 'Continue', fieldIds: ['unknown'] }, { key: 'https://unsafe.example', label: 'Unsafe' }]) assert.throws(() => assertAuthFormSchema({ ...schema, actions: [action] }));
+  assert.throws(() => assertAuthFormSchema({ version: 1, fields: [{ type: 'text', label: 'Missing id' }] }));
+});

@@ -5,7 +5,10 @@ import type { ReactNode } from "react";
 import { createBrowserAuthClient } from "@optimus/auth-sdk";
 import type { AuthClient, AuthError, AuthPublicConfig, AuthState } from "@optimus/auth-sdk";
 
+import type { LoginUiRegistry } from "./login-ui-registry";
+
 export interface AuthProviderProps {
+  loginUi?: LoginUiRegistry;
   children: ReactNode;
   client?: AuthClient;
   apiBaseUrl?: string;
@@ -15,6 +18,7 @@ export interface AuthProviderProps {
 }
 
 export interface AuthContextValue {
+  loginUi?: LoginUiRegistry;
   client: AuthClient | null;
   state: Readonly<AuthState>;
   config: AuthPublicConfig | null;
@@ -25,7 +29,7 @@ export interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function AuthProvider({ children, client, apiBaseUrl = "/api", realmKey, initialState, initialConfig }: AuthProviderProps) {
+export function AuthProvider({ children, client, loginUi, apiBaseUrl = "/api", realmKey, initialState, initialConfig }: AuthProviderProps) {
   const [activeClient, setActiveClient] = useState<AuthClient | null>(client ?? null);
   const [state, setState] = useState<Readonly<AuthState>>(initialState ?? { status: "initializing", user: null, realmKey });
   const [config, setConfig] = useState<AuthPublicConfig | null>(initialConfig ?? null);
@@ -56,7 +60,7 @@ export function AuthProvider({ children, client, apiBaseUrl = "/api", realmKey, 
     else { setConfig(result.data); setConfigError(null); }
   };
 
-  const value: AuthContextValue = { client: activeClient, state, config, configError, loadingConfig, reloadConfig };
+  const value: AuthContextValue = { client: activeClient, loginUi, state, config, configError, loadingConfig, reloadConfig };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

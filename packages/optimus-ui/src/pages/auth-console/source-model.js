@@ -23,7 +23,7 @@ export function sourceList(integrations, connections, catalog) {
       const candidates = catalog.filter(manifest => manifest.sourceKind !== 'integration' && manifest.driverKey === row.driverKey && Object.values(manifest.runtimeMethods || {}).some(method => method.methodKind === row.methodKind));
       const providerKind = candidates.length === 1 ? candidates[0].providerKind : null;
       const method = candidates.length === 1 ? Object.values(candidates[0].runtimeMethods || {}).find(item => item.methodKind === row.methodKind) : null;
-      return { ...row, sourceType: 'connection', sourceKey: row.connectionKey, providerKind, methodSupported: !!method, methodInteraction: method?.interaction, name: methodLabel(row), providerName: providerKind ? providerLabel(providerKind, catalog) : "自定义认证" };
+      return { ...row, sourceType: 'connection', sourceKey: row.connectionKey, providerKind, methodSupported: !!method, methodMode: method?.mode, name: methodLabel(row), providerName: providerKind ? providerLabel(providerKind, catalog) : "自定义认证" };
     }),
   ];
 }
@@ -39,7 +39,7 @@ export function sourceMethods(source, summary, directory) {
   const connection = summary.connections.find(row => row.connectionKey === source.sourceKey);
   if (!connection) return [];
   return [{ methodKey: connection.connectionKey, connectionKey: connection.connectionKey, connectionId: connection.connectionId,
-    name: methodName(connection), icon: methodIcon(connection), slug: connection.slug || connection.methodKind || 'custom', displayName: methodName(connection), kind: connection.methodKind, interaction: source.methodInteraction, supported: source.methodSupported === true && connection.driverDeployed === true,
+    name: methodName(connection), icon: methodIcon(connection), slug: connection.slug || connection.methodKind || 'custom', displayName: methodName(connection), kind: connection.methodKind, mode: source.methodMode, supported: source.methodSupported === true && connection.driverDeployed === true,
     upstreamState: 'not_applicable', localEnabled: connection.enabled, check: connection.check || { configuration: 'passed' },
     realms: summary.bindings.filter(binding => String(binding.connectionId) === String(connection.connectionId)) }];
 }

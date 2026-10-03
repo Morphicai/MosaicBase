@@ -1,9 +1,9 @@
 import { supabaseGoogleConfig } from "./supabase-google.provider";
 import { AuthProviderSourceService } from "../auth-provider-source.service";
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { createHash, randomUUID } from "crypto";
-import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, NativeCredentialRequestDescriptor, AuthFormSchema, AuthChallengeSchema, ProviderVerificationRequired, assertAuthChallengeSchema, assertAuthFormSchema, assertAuthFormValues, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@optimus/auth-provider-contract";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "crypto";
+import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, NativeCredentialRequestDescriptor, AuthFormSchema, AuthChallengeSchema, ProviderVerificationRequired, assertAuthLoginMode, assertCustomUiDescriptor, assertAdapterInput, assertAdapterPublicData, serializeProviderIdentity, parseProviderIdentity, assertAuthChallengeSchema, assertAuthFormSchema, assertAuthFormValues, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@optimus/auth-provider-contract";
 import { Repository } from "typeorm";
 import { AuthCredentialService } from "../auth-credential.service";
 import { AuthStateStoreService } from "../auth-state-store.service";
@@ -21,8 +21,10 @@ import { normalizeIssuer } from "./jwt-verifier";
 export interface ProviderBeginResponse {
     transactionId: string;
     expiresAt: Date;
-    kind: "redirect" | "challenge" | "credential-request";
+    mode: "redirect" | "custom-ui" | "form";
     authorizationUrl?: string;
+    ui?: import("@optimus/auth-provider-contract").AuthCustomUiDescriptor;
+    transactionToken?: string;
     form?: AuthFormSchema;
     challenge?: AuthChallengeSchema;
     credentialRequest?: NativeCredentialRequestDescriptor;
@@ -43,7 +45,8 @@ export interface PublicAuthMethodDescriptor {
     name: string;
     icon: string;
     displayOrder: number;
-    interaction: "redirect" | "credential-request" | "challenge";
+    ui?: import("@optimus/auth-provider-contract").AuthCustomUiDescriptor;
+    mode: "redirect" | "form" | "custom-ui";
     form?: AuthFormSchema;
     challenge?: AuthChallengeSchema;
     credentialRequest?: NativeCredentialRequestDescriptor;
@@ -119,6 +122,20 @@ export class AuthProviderRuntimeService {
                 allowedOperations: publicMethod?.form?.operations || ['signIn'] },
         };
         const result = await driver.begin(providerConnection, transaction);
+        assertAuthLoginMode(result.mode);
+        if (publicMethod && result.mode !== publicMethod.mode) throw new BadRequestException("Driver login mode differs from the published method");
+        const ui = result.ui || publicMethod?.ui;
+        if (result.mode === "custom-ui") {
+            assertCustomUiDescriptor(ui);
+            if (!driver.invoke) throw new BadRequestException("Custom UI requires a deployed adapter action handler");
+            if (publicMethod?.ui && ui.componentKey !== publicMethod.ui.componentKey) throw new BadRequestException("Driver login component differs from the published method");
+        } else {
+            if (result.ui) throw new BadRequestException("Login component is only allowed for custom-ui mode");
+            if (!driver.complete && !(result.mode === "form" && driver.invoke && (result.form || publicMethod?.form)?.actions)) throw new BadRequestException("Login method requires a completion handler");
+        }
+        const transactionToken = randomBytes(32).toString("base64url");
+        transaction.context.mode = result.mode;
+        transaction.context.ownerDigest = secretDigest(transactionToken);
         transaction.context = { ...(result.transactionContext || {}), ...transaction.context };
         const form = result.form || result.challenge?.form || publicMethod?.form;
         if (form) {
@@ -126,7 +143,6 @@ export class AuthProviderRuntimeService {
             transaction.context.form = form;
         }
         const challengeSchema = result.challenge;
-        if (result.kind === "challenge" && !challengeSchema) throw new BadRequestException("Challenge methods must return a challenge descriptor");
         if (challengeSchema) {
             assertAuthChallengeSchema(challengeSchema);
             if (Date.parse(challengeSchema.expiresAt) <= Date.now() || Date.parse(challengeSchema.expiresAt) > expiresAt.getTime()) throw new BadRequestException("Auth challenge expiry must be within its transaction");
@@ -145,7 +161,7 @@ export class AuthProviderRuntimeService {
                 transactionId,
                 realmId: realm.realmId,
                 connectionId,
-                flowType: result.kind,
+                flowType: result.mode,
                 expiresAt,
                 consumedAt: null,
                 status: AuthTransactionStatus.PENDING,
@@ -159,7 +175,7 @@ export class AuthProviderRuntimeService {
         if (challengeSchema) {
             await this.state.putChallenge(transactionId, challengeSchema as any, this.transactionTtlSeconds);
         }
-        return { transactionId, expiresAt, kind: result.kind, authorizationUrl: result.authorizationUrl, form, challenge: challengeSchema, credentialRequest: result.credentialRequest };
+        return { transactionId, expiresAt, mode: result.mode, authorizationUrl: result.authorizationUrl, ui, transactionToken, form, challenge: challengeSchema, credentialRequest: result.credentialRequest };
     }
 
     async challengeStatus(transactionId: string): Promise<AuthChallengeSchema> {
@@ -237,7 +253,114 @@ export class AuthProviderRuntimeService {
         return this.complete(transactionId, { ...input, state });
     }
 
+    async invoke(transactionId: string, action: string, values: unknown, transactionToken: string): Promise<{ data: Record<string, unknown>; form?: AuthFormSchema; challenge?: AuthChallengeSchema; completionTicket?: string }> {
+        if (!/^[a-z][a-z0-9._:-]{0,63}$/.test(action)) throw new BadRequestException("Invalid adapter action");
+        try { assertAdapterInput(values); } catch { throw new BadRequestException("Invalid adapter input"); }
+        const transaction = await this.readOwnedTransaction(transactionId, transactionToken);
+        const ttl = remainingTtl(transaction);
+        if (!await this.state.claimTransaction(transactionId, ttl)) throw new ConflictException("Auth transaction is busy");
+        try {
+            const current = await this.readOwnedTransaction(transactionId, transactionToken);
+            if (current.context.readyTicketDigest) throw new BadRequestException("Authentication is ready for completion");
+            if (await this.state.incrementRateLimit("adapter:" + transactionId, this.transactionTtlSeconds) > 60) throw new BadRequestException("Adapter action limit reached");
+            const actionForm = current.context.form as AuthFormSchema | undefined;
+            if (current.context.mode === "form" && actionForm?.actions) {
+                const declared = actionForm.actions.find(item => item.key === action);
+                if (!declared) throw new BadRequestException("Action is not declared by the current form");
+                const fields = declared.fieldIds ? actionForm.fields.filter(field => declared.fieldIds!.includes(field.id)) : actionForm.fields;
+                try { assertAuthFormValues(values, { version: 1, fields }); } catch { throw new BadRequestException("Auth form values are invalid"); }
+            }
+            const source = await this.actionSource(current);
+            const driver = this.registry.get(current.driverKey);
+            if (!driver.invoke) throw new BadRequestException("Adapter actions are unavailable");
+            let result: import("@optimus/auth-provider-contract").AuthAdapterActionResult;
+            try { result = await driver.invoke(source, current, action, values); }
+            catch (error) {
+                if (error instanceof HttpException && error.getStatus() === 429) throw new HttpException("Authentication adapter request limit reached", 429);
+                throw new BadRequestException("Authentication adapter rejected the action");
+            }
+            const data = result.data || {};
+            try { assertAdapterPublicData(data); if (result.state) assertAdapterInput(result.state); }
+            catch { throw new BadRequestException("Adapter returned unsafe UI data"); }
+            // Recheck before storing a proof or publishing data from an asynchronous supplier call.
+            await this.actionSource(current);
+            if (result.form) { assertAuthFormSchema(result.form); current.context.form = result.form; }
+            if (result.challenge) {
+                assertAuthChallengeSchema(result.challenge);
+                if (Date.parse(result.challenge.expiresAt) <= Date.now() || Date.parse(result.challenge.expiresAt) > current.expiresAt.getTime() || result.challenge.payload?.includes(transactionId)) throw new BadRequestException("Adapter returned an invalid challenge");
+                current.context.challengeSchema = result.challenge;
+                await this.state.setChallenge(transactionId, result.challenge as any, remainingTtl(current));
+            }
+            if (result.state) current.context.adapterState = result.state;
+            let completionTicket: string | undefined;
+            if (result.identity) {
+                assertNoSensitiveIdentityOutput(result.identity);
+                if (result.identity.connectionId !== current.connectionId) throw new BadRequestException("Provider returned an unexpected connection");
+                const identity = serializeProviderIdentity(result.identity);
+                completionTicket = randomBytes(32).toString("base64url");
+                const digest = secretDigest(completionTicket);
+                if (!await this.state.putCompletion(digest, { transactionId, identity }, Math.min(60, remainingTtl(current)))) throw new ServiceUnavailableException("Authentication completion could not be prepared");
+                current.context.readyTicketDigest = digest;
+            }
+            await this.state.updateTransaction(transactionId, serializeTransaction(current), remainingTtl(current));
+            return { data, ...(result.form ? { form: result.form } : {}), ...(result.challenge ? { challenge: result.challenge } : {}), ...(completionTicket ? { completionTicket } : {}) };
+        } finally { await this.state.releaseTransaction(transactionId); }
+    }
+
+    async cancel(transactionId: string, transactionToken: string): Promise<{ cancelled: true }> {
+        const transaction = await this.readOwnedTransaction(transactionId, transactionToken);
+        if (!await this.state.claimTransaction(transactionId, remainingTtl(transaction))) throw new ConflictException("Auth transaction is busy");
+        try {
+            const current = await this.readOwnedTransaction(transactionId, transactionToken);
+            await this.state.consumeTransaction(transactionId);
+            const providerState = stringValue(current.context.state);
+            if (providerState) await this.state.discardProviderState(providerState);
+            if (current.context.readyTicketDigest) await this.state.discardCompletion(String(current.context.readyTicketDigest));
+            await this.state.discardChallenge(transactionId);
+            await this.markTransaction(transactionId, AuthTransactionStatus.FAILED);
+            return { cancelled: true };
+        } finally { await this.state.releaseTransaction(transactionId); }
+    }
+
+    private async readOwnedTransaction(transactionId: string, transactionToken: unknown): Promise<AuthProviderTransaction> {
+        const raw = await this.state.getTransaction<Record<string, unknown>>(transactionId);
+        if (!raw) throw new BadRequestException("Auth transaction is missing, expired or already consumed");
+        const transaction = deserializeTransaction(raw);
+        if (transaction.expiresAt.getTime() <= Date.now()) throw new BadRequestException("Auth transaction is expired");
+        if (typeof transactionToken !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(transactionToken) ||
+            typeof transaction.context.ownerDigest !== "string" || !/^[a-f0-9]{64}$/.test(transaction.context.ownerDigest) || !timingSafeEqual(Buffer.from(secretDigest(transactionToken)), Buffer.from(transaction.context.ownerDigest))) {
+            throw new ForbiddenException("Auth transaction belongs to another initiator");
+        }
+        return transaction;
+    }
+
+    private async actionSource(transaction: AuthProviderTransaction): Promise<AuthProviderConnection> {
+        if (transaction.expiresAt.getTime() <= Date.now()) throw new BadRequestException("Auth transaction is expired");
+        const realm = await this.realms.findOne({ where: { realmKey: transaction.realmKey, enabled: true } });
+        const connection = await this.connections.findOne({ where: { connectionId: transaction.connectionId, enabled: true } });
+        if (!realm || !isRuntimeAvailable(connection) || connection.driverKey !== transaction.driverKey) throw new BadRequestException("Auth transaction source is unavailable");
+        const binding = await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId: connection.connectionId, ...(transaction.context.trialOnly === true ? {} : { enabled: true }) } });
+        if (!binding) throw new BadRequestException("Auth transaction Connection is no longer bound");
+        const source = await this.sources.resolve(connection, { trialOnly: transaction.context.trialOnly === true, binding });
+        if (transaction.context.identityDomainId !== String(realm.identityDomainId) || transaction.context.bindingSessionVersion !== (binding.sessionVersion || 1) || transaction.context.configFingerprint !== source.configFingerprint) throw new BadRequestException("Auth transaction configuration changed");
+        return source;
+    }
+
     async complete(transactionId: string, input: AuthProviderInput, sourceIp?: string): Promise<ProviderCompleteResponse> {
+        const raw = await this.state.getTransaction<Record<string, unknown>>(transactionId);
+        if (!raw) throw new BadRequestException("Auth transaction is missing, expired or already consumed");
+        const transaction = deserializeTransaction(raw);
+        if (input.completionTicket !== undefined) {
+            await this.readOwnedTransaction(transactionId, input.transactionToken);
+            if (typeof input.completionTicket !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(input.completionTicket) || secretDigest(input.completionTicket) !== transaction.context.readyTicketDigest) throw new BadRequestException("Invalid authentication completion ticket");
+        } else if (transaction.context.mode === "custom-ui" || transaction.context.readyTicketDigest || !this.registry.get(transaction.driverKey).complete) throw new BadRequestException("Authentication requires a verified completion ticket");
+        if (!await this.state.claimTransaction(transactionId, remainingTtl(transaction))) throw new ConflictException("Auth transaction is busy");
+        try { await this.actionSource(transaction); return await this.completeTransaction(transactionId, input, sourceIp); }
+        finally { await this.state.releaseTransaction(transactionId); }
+    }
+
+    private async completeTransaction(transactionId: string, input: AuthProviderInput, sourceIp?: string): Promise<ProviderCompleteResponse> {
+
         const raw = await this.state.consumeTransaction<Record<string, unknown>>(transactionId);
         if (!raw) throw new BadRequestException("Auth transaction is missing, expired or already consumed");
         const transaction = deserializeTransaction(raw);
@@ -271,18 +394,20 @@ export class AuthProviderRuntimeService {
                 if (!challenge || Date.parse(challenge.expiresAt) <= Date.now() || ["expired", "rejected"].includes(challenge.status)) throw new BadRequestException("Auth challenge is expired or rejected");
             }
             const form = transaction.context.form;
-            if (form) {
+            if (form && !input.completionTicket) {
                 assertAuthFormSchema(form);
                 try { assertAuthFormValues(input.values, form); }
                 catch { throw new BadRequestException('Auth form values are invalid'); }
             }
             const providerInput = input.values !== undefined ? input.values as Record<string, unknown> : { ...input };
             const accessTokenCompleter = driver.completeAccessToken;
-            const completed = transaction.context.operation === "signUp" && typeof driver.register === "function"
+            const receipt = input.completionTicket ? await this.state.consumeCompletion<Record<string, unknown>>(String(transaction.context.readyTicketDigest)) : null;
+            if (input.completionTicket && (!receipt || receipt.transactionId !== transactionId)) throw new BadRequestException("Authentication completion ticket is expired or consumed");
+            const completed = receipt ? parseProviderIdentity(receipt.identity, transaction.connectionId) : transaction.context.operation === "signUp" && typeof driver.register === "function"
                 ? await driver.register(providerConnection, transaction, providerInput)
                 : providerInput.accessToken && typeof accessTokenCompleter === "function"
                     ? await accessTokenCompleter.call(driver, providerConnection, transaction, providerInput)
-                    : await driver.complete(providerConnection, transaction, providerInput);
+                    : await driver.complete!(providerConnection, transaction, providerInput);
             if (isProviderVerificationRequired(completed)) {
                 await this.markTransaction(transactionId, AuthTransactionStatus.CONSUMED);
                 return { verificationRequired: true, user: null, tokens: null, completionRedirectUri: resolveCompletionRedirect(realm) };
@@ -537,3 +662,6 @@ function admittedProviderAccount(connection: import("@optimus/auth-provider-cont
         typeof issuer !== "string" || normalizeIssuer(issuer) !== normalizeIssuer(identity.issuer)) return undefined;
     return { issuer: providerAccountIssuer(String(connection.integrationId), domainId), subject: identity.subject, proof: "provider-account" };
 }
+
+function secretDigest(value: string): string { return createHash("sha256").update(value).digest("hex"); }
+function remainingTtl(transaction: AuthProviderTransaction): number { return Math.max(1, Math.ceil((transaction.expiresAt.getTime() - Date.now()) / 1000)); }

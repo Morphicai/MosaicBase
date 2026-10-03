@@ -1,3 +1,5 @@
+> 当前登录接入方式仅为 **form / redirect / custom-ui**；适配器拥有交互，平台拥有账号与会话。详见 [最新技术方案](AUTH_LOGIN_MODES_DESIGN.md)。下方历史演进记录中的旧交互名不再是当前接口。
+
 # C 端身份架构
 
 > 当前实现说明，最后更新：2026-10-02。先阅读一页式的
@@ -294,3 +296,23 @@ sequenceDiagram
 公开方法包含适配器声明的 form、name/icon/slug 和精确 connectionKey。静态 form 用于首屏／SSR；事务 form 是本次提交的依据。平台校验安全结构、固定事务与重放，Driver 判断供应商规则，RCAM 决定平台账号；邮箱显示属性仍不能代替经过审查的 verifiedEmail 归属证明。
 
 已实现 Supabase 密码 Driver，并用 HTTP fixture 验证平台完整会话；真实密码验收仍受当前外部测试凭据阻塞。OTP、QR、设备确认已提供通用协议和 UI 扩展点，OTP/QR 测试适配器已验收，但当前没有真实 phone/SMS/扫码 Driver。证据与命令见 [FormSchema 需求及验收](AUTH_FORM_SCHEMA_REQUIREMENTS.md)。
+
+
+## 三种登录方式与可信交接（2026-10-03）
+
+```mermaid
+flowchart TD
+    A[Realm 已发布方法 / 精确 Connection] --> B{mode}
+    B -->|form| C[默认 Schema 与动作渲染]
+    B -->|redirect| D[供应商托管页 / OIDC PKCE]
+    B -->|custom-ui| E[本地注册的供应商组件]
+    C --> F[服务端适配器验证]
+    E --> F
+    F --> G[绑定事务的短期完成票据]
+    G --> H[来源重验与身份准入]
+    D --> H
+    H --> I[RCAM 平台账号]
+    I --> J[平台 Session / SDK 状态通知]
+```
+
+组件内部步骤由供应商拥有；不存在统一 useAuthFlow。SDK 只负责 begin/invoke/finish/cancel 与可信 Session。正常密码 form 可直接 complete(values)，多步 form/custom-ui 通过完成票据交接；二维码保留为可选展示工具与后续供应商扩展，本轮未接入真实扫码登录。现有 Supabase 账号的真实手工登录证据已确认，不依赖 Admin Secret Key。无账号或来源数据清理。

@@ -6,7 +6,7 @@ import { Request, Response } from "express";
 import { AnonymousAuth } from "../../shared/decorators/auth-mode.decorator";
 import { ResultData } from "../../shared/utils/result";
 import { AuthProviderRuntimeService } from "./providers/auth-provider-runtime.service";
-import { BeginProviderAuthDto, CompleteProviderAuthDto, NativePasswordEnrollmentDto } from "./dto/auth-provider.dto";
+import { BeginProviderAuthDto, CompleteProviderAuthDto, NativePasswordEnrollmentDto, AuthAdapterActionDto, CancelAuthTransactionDto } from "./dto/auth-provider.dto";
 import { LocalPasswordEnrollmentService } from "./providers/local-password-enrollment.service";
 import { ClientSessionService, ClientSessionTokens } from "./client-session.service";
 import { pendingLinkId, pendingLinkRedirect } from "./auth-link-error";
@@ -111,6 +111,24 @@ export class AuthProviderController {
             if (linkId) this.writePendingLinkCookie(response, linkId);
             throw error;
         }
+    }
+
+    @Post("transactions/:transactionId/actions/:action")
+    @AnonymousAuth("external")
+    @HttpCode(200)
+    async invoke(@Param("transactionId") transactionId: string, @Param("action") action: string,
+        @Body() dto: AuthAdapterActionDto, @Res({ passthrough: true }) response: Response): Promise<ResultData> {
+        noStore(response);
+        return ResultData.ok(await this.runtime.invoke(transactionId, action, dto.values, dto.transactionToken));
+    }
+
+    @Post("transactions/:transactionId/cancel")
+    @AnonymousAuth("external")
+    @HttpCode(200)
+    async cancel(@Param("transactionId") transactionId: string, @Body() dto: CancelAuthTransactionDto,
+        @Res({ passthrough: true }) response: Response): Promise<ResultData> {
+        noStore(response);
+        return ResultData.ok(await this.runtime.cancel(transactionId, dto.transactionToken));
     }
 
     @Get("transactions/:transactionId/status")

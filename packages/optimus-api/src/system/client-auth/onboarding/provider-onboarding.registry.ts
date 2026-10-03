@@ -23,7 +23,7 @@ export class ProviderOnboardingRegistry {
         ];
         for (const providerKind of ["better-auth", "oidc"]) this.register(withOidcInspection({
             manifest: { admin: { panelKey: "oidc-connect" }, runtimePublicFields: ["issuer", "clientId", "redirectUri", "scope", "jwksUrl", "discoveryUrl", "audience", "maxAge"], identityFields: ["issuer", "clientId"], providerKind, displayName: providerKind === "better-auth" ? "Better Auth" : "标准 OIDC", sourceKind: "integration", sourcePublicFields: providerKind === "better-auth" ? [
-                { key: "serviceUrl", label: "Better Auth 服务地址", type: "url", required: true, placeholder: "http://127.0.0.1:8106", help: "填写已部署服务的 origin。平台会推导该服务的 OIDC 地址。" }, ...fields.filter(field => field.key !== "issuer")] : fields, runtimeMethods: { federated: { driverKey: "generic-oidc", methodKind: "federated", interaction: "redirect" } }, driverKey: "generic-oidc", contractVersion: "1.0.0", capabilities: ["manual"],
+                { key: "serviceUrl", label: "Better Auth 服务地址", type: "url", required: true, placeholder: "http://127.0.0.1:8106", help: "填写已部署服务的 origin。平台会推导该服务的 OIDC 地址。" }, ...fields.filter(field => field.key !== "issuer")] : fields, runtimeMethods: { federated: { driverKey: "generic-oidc", methodKind: "federated", mode: "redirect" } }, driverKey: "generic-oidc", contractVersion: "1.0.0", capabilities: ["manual"],
                 manualPublicFields: fields, runtimeSecretFields: [{ key: "clientSecret", label: "Client Secret", type: "secret", required: providerKind === "better-auth" }], provisioningCredentialFields: [] },
             normalizeSource: input => {
                 const { clientSecret, serviceUrl, ...publicConfig } = input;

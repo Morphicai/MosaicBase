@@ -3,7 +3,7 @@ import { AuthProviderRegistry } from "../auth-provider-registry.service";
 
 const driver = (driverKey: string): any => ({
     driverKey,
-    begin: async () => ({ kind: "challenge" }),
+    begin: async () => ({ mode: "form" }),
     complete: async () => ({ connectionId: "c", issuer: "issuer", subject: "sub", authenticatedAt: new Date(), evidence: { protocol: "test" } }),
 });
 

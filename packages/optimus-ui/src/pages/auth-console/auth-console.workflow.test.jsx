@@ -117,7 +117,7 @@ test('project list retains all adapter kinds and previews the effective public m
     displayOrder: index, bindingConfig: { displayName: connection.displayName + ' · 商城' },
   }));
   const methods = [connections[2], connections[0]].map((connection, displayOrder) => ({
-    connectionKey: connection.connectionKey, kind: connection.methodKind, interaction: 'redirect',
+    connectionKey: connection.connectionKey, kind: connection.methodKind, mode: 'redirect',
     displayName: connection.displayName + ' · 商城', displayOrder,
   }));
   // The server can exclude a published path (e.g. a stale project inspection).
@@ -143,7 +143,7 @@ test('project preview refreshes after publication and isolates the selected real
   await waitFor(() => expect(authConsoleApi.publicConfig).toHaveBeenCalledWith('shop'));
   await waitFor(() => expect(screen.queryByText('正在读取项目公开登录配置…')).not.toBeInTheDocument());
   authConsoleApi.publicConfig.mockImplementation(realmKey => Promise.resolve(ok({ methods: realmKey === 'shop' ? [
-    { connectionKey: 'apple-id', kind: 'apple', interaction: 'redirect', displayName: 'Apple · 商城', displayOrder: 0 },
+    { connectionKey: 'apple-id', kind: 'apple', mode: 'redirect', displayName: 'Apple · 商城', displayOrder: 0 },
   ] : [] })));
   rerender(<ProjectLogin summary={{ ...summary, bindings: [{ realmConnectionId: 'b1', realmId: 'r1', connectionId: 'c1', enabled: true }] }} integrations={[]} onSaved={jest.fn()} />);
   const preview = screen.getByRole('region', { name: '项目登录按钮预览' });
@@ -207,7 +207,7 @@ test('a source with associated users is retained and its deletion reason is disp
 test('an imported draft missing its runtime key offers configuration and cannot be tried or published', async () => {
   const configure = jest.fn();
   const source = { sourceType: 'integration', sourceKey: 'supabase-missing-key', providerKind: 'supabase', name: 'Supabase', enabled: true };
-  const method = { methodKey: 'google', kind: 'google', interaction: 'redirect', displayName: 'Google', supported: true, upstreamState: 'enabled', connectionKey: 'google-draft', localEnabled: true,
+  const method = { methodKey: 'google', kind: 'google', mode: 'redirect', displayName: 'Google', supported: true, upstreamState: 'enabled', connectionKey: 'google-draft', localEnabled: true,
     check: { configuration: 'failed', signIn: 'unavailable', reasonCode: 'runtime_client_key_missing', message: '请在接入与检查中完成连接配置。' }, realms: [] };
   render(<MethodPanel source={source} summary={{ ...empty, connections: [{ connectionKey: 'google-draft' }] }} directoryState={{ directory: { integration: { syncStatus: 'discovered' }, methods: [method] }, methods: [method], reload: jest.fn(), loading: false }} onSaved={jest.fn()} onConfigure={configure} />);
   expect(screen.getByText('需要配置')).toBeInTheDocument();
@@ -244,7 +244,7 @@ test('configured methods show adapter support and exact IDs, while unconfigured 
   const connection = { connectionId: 'c1', connectionKey: 'google-path-id', integrationId: 'i1', enabled: true, methodKind: 'google' };
   const methods = [
     { methodKey: 'apple', kind: 'apple', displayName: 'Apple', listed: true, supported: false, upstreamState: 'enabled', check: { signIn: 'not_imported' } },
-    { methodKey: 'google', kind: 'google', displayName: 'Google', listed: true, supported: true, interaction: 'redirect', connectionKey: connection.connectionKey, upstreamState: 'enabled', localEnabled: true, check: { configuration: 'passed', signIn: 'passed' } },
+    { methodKey: 'google', kind: 'google', displayName: 'Google', listed: true, supported: true, mode: 'redirect', connectionKey: connection.connectionKey, upstreamState: 'enabled', localEnabled: true, check: { configuration: 'passed', signIn: 'passed' } },
     { methodKey: 'discord', kind: 'discord', displayName: 'Discord', listed: false, supported: false, upstreamState: 'disabled' },
     { methodKey: 'hidden', kind: 'custom', displayName: 'Plugin hidden', listed: false, supported: true, upstreamState: 'enabled' },
     { methodKey: 'previous', kind: 'google', displayName: 'Previous path', listed: false, supported: true, connectionKey: 'previous-path', upstreamState: 'disabled', check: { signIn: 'unavailable' } },
@@ -262,11 +262,11 @@ test('configured methods show adapter support and exact IDs, while unconfigured 
   expect(screen.queryByText(/填写管理凭据/)).not.toBeInTheDocument();
 });
 
-test('a standalone adapter-defined kind is supported and uses its declared redirect interaction', async () => {
+test('a standalone adapter-defined kind is supported and uses its declared redirect mode', async () => {
   const connection = { connectionId: 'custom', connectionKey: 'company-login', driverKey: 'custom-oidc', methodKind: 'corporate-sso', driverDeployed: true,
     displayName: 'Company login', enabled: true, resourceKind: 'standard', check: { configuration: 'passed', signIn: 'passed' } };
   const plugin = { providerKind: 'company', displayName: 'Company', sourceKind: 'direct', driverKey: 'custom-oidc',
-    runtimeMethods: { main: { driverKey: 'custom-oidc', methodKind: 'corporate-sso', interaction: 'redirect' } } };
+    runtimeMethods: { main: { driverKey: 'custom-oidc', methodKind: 'corporate-sso', mode: 'redirect' } } };
   render(<SourceManager integrations={[]} summary={{ ...empty, connections: [connection] }} catalog={[plugin]} onSaved={jest.fn()} />);
   expect(screen.getByText('已支持')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Company login的更多操作' }));
@@ -277,7 +277,7 @@ test('a standalone adapter-defined kind is supported and uses its declared redir
 test('source rows use platform binding facts for publication and change the action after unpublishing', () => {
   const connection = { connectionId: 'c1', connectionKey: 'apple-id' };
   const method = { methodKey: 'apple', displayName: 'Apple', connectionId: 'c1', connectionKey: 'apple-id',
-    supported: true, localEnabled: true, interaction: 'redirect', check: { configuration: 'passed', signIn: 'pending' }, realms: [] };
+    supported: true, localEnabled: true, mode: 'redirect', check: { configuration: 'passed', signIn: 'pending' }, realms: [] };
   const source = { sourceType: 'integration', sourceKey: 'supplier', name: 'Supplier', enabled: true };
   const props = { source, directoryState: { methods: [method], reload: jest.fn(), loading: false }, onSaved: jest.fn() };
   const summary = { ...empty, connections: [connection], bindings: [
@@ -328,7 +328,7 @@ test('a paused published method can still be managed and unpublished without rev
 test('method secondary actions distinguish pause from explicit session termination and remain permission gated', async () => {
   const connection = { connectionId: 'c1', connectionKey: 'apple-id' };
   const method = { methodKey: 'apple', displayName: 'Apple', connectionId: 'c1', connectionKey: 'apple-id', supported: true,
-    localEnabled: true, check: { configuration: 'passed' }, interaction: 'redirect' };
+    localEnabled: true, check: { configuration: 'passed' }, mode: 'redirect' };
   const props = { source: { sourceType: 'integration', sourceKey: 'supplier', name: 'Supplier', enabled: true },
     summary: { ...empty, connections: [connection] }, directoryState: { methods: [method], reload: jest.fn(), loading: false }, onSaved: jest.fn() };
   authConsoleApi.setConnectionStatus.mockResolvedValue(ok({}));

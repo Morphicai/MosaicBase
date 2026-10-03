@@ -1,3 +1,4 @@
+import { assertAuthLoginMode, assertCustomUiDescriptor, type AuthCustomUiDescriptor } from './login-modes';
 import type { VerifiedExternalIdentity } from './index';
 import { assertNoSensitiveIdentityOutput } from './identity-output';
 import { assertAuthMethodIdentity } from './method-identity';
@@ -25,7 +26,8 @@ export interface ProviderMethod {
   slug: string;
   name: string;
   icon: string;
-  interaction: 'redirect' | 'credential-request' | 'challenge';
+  mode: 'redirect' | 'form' | 'custom-ui';
+  ui?: AuthCustomUiDescriptor;
   form?: AuthFormSchema;
   challenge?: AuthChallengeSchema;
   upstreamState: 'enabled' | 'disabled' | 'unknown';

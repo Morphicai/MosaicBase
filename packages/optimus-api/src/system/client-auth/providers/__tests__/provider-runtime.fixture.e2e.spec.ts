@@ -65,7 +65,7 @@ describe("Provider Runtime fixture E2E", () => {
         const stateRows = new Map<string, any>();
         const providerStates = new Map<string, string>();
         const state: any = {
-            putTransaction: jest.fn(async (id: string, value: any) => { stateRows.set(id, value); return true; }),
+            getTransaction: jest.fn(async (id: string) => stateRows.get(id) || null), claimTransaction: jest.fn(async () => true), releaseTransaction: jest.fn(async () => undefined), putTransaction: jest.fn(async (id: string, value: any) => { stateRows.set(id, value); return true; }),
             consumeTransaction: jest.fn(async (id: string) => { const value = stateRows.get(id); stateRows.delete(id); return value || null; }),
             discardTransaction: jest.fn(async (id: string) => { stateRows.delete(id); }),
             putProviderState: jest.fn(async (state: string, id: string) => { if (providerStates.has(state)) return false; providerStates.set(state, id); return true; }),

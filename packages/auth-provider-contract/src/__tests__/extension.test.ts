@@ -17,7 +17,7 @@ const baseManifest = {
 test("Provider Extension validates matching Runtime/Management/Probe capabilities", () => {
   const extension: ProviderExtension = {
     manifest: baseManifest,
-    runtime: { driverKey: "example-driver", begin: async () => ({ kind: "redirect" }), complete: async () => ({
+    runtime: { driverKey: "example-driver", begin: async () => ({ mode: "redirect" }), complete: async () => ({
       connectionId: "c1", issuer: "https://issuer.example", subject: "sub", authenticatedAt: new Date(), evidence: { protocol: "fixture" },
     }) },
     management: { providerKind: "example", capabilities: ["oauth2", "managed-discovery"], discover: async () => ({
@@ -34,7 +34,7 @@ test("Provider Extension validates matching Runtime/Management/Probe capabilitie
 test("Provider Extension rejects a mismatched Driver or adapter scope", () => {
   assert.throws(() => assertProviderExtension({
     manifest: baseManifest,
-    runtime: { driverKey: "wrong-driver", begin: async () => ({ kind: "redirect" }), complete: async () => { throw new Error("unused"); } },
+    runtime: { driverKey: "wrong-driver", begin: async () => ({ mode: "redirect" }), complete: async () => { throw new Error("unused"); } },
     conformance: { runtime: { success: true, expired: true, replay: true, sensitiveOutputRejected: true } },
   } as ProviderExtension), /runtime driver does not match/);
 });
@@ -49,7 +49,7 @@ test("Provider Probe requires a reason for unknown state", () => {
 test("Provider Extension Registry enforces deployment allowlist and duplicate protection", () => {
   const extension = {
     manifest: baseManifest,
-    runtime: { driverKey: "example-driver", begin: async () => ({ kind: "redirect" }), complete: async () => ({
+    runtime: { driverKey: "example-driver", begin: async () => ({ mode: "redirect" }), complete: async () => ({
       connectionId: "c1", issuer: "https://issuer.example", subject: "sub", authenticatedAt: new Date(), evidence: { protocol: "fixture" },
     }) },
     conformance: { runtime: { success: true, expired: true, replay: true, sensitiveOutputRejected: true } },

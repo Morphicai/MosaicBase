@@ -37,11 +37,13 @@ export interface AuthFormField {
   readOnly?: boolean;
 }
 
+export interface AuthFormAction { key: string; label: string; fieldIds?: string[]; }
 export interface AuthFormSchema {
   version: 1;
   fields: AuthFormField[];
   operations?: Array<'signIn' | 'signUp' | 'resetPassword'>;
   submitLabel?: string;
+  actions?: AuthFormAction[];
 }
 
 export type AuthChallengeKind = 'otp' | 'qrcode' | 'device-approval' | string;
@@ -67,7 +69,7 @@ const SAFE_KEY = /^[a-z][a-z0-9._:-]{0,63}$/;
 
 export function assertAuthFormSchema(value: unknown, options: { maxFields?: number } = {}): asserts value is AuthFormSchema {
   const maxFields = options.maxFields || 64;
-  if (!isRecord(value) || hasUnknownKeys(value, ['version', 'fields', 'operations', 'submitLabel']) || value.version !== 1 || !Array.isArray(value.fields) || value.fields.length > maxFields ||
+  if (!isRecord(value) || hasUnknownKeys(value, ['version', 'fields', 'operations', 'submitLabel', 'actions']) || value.version !== 1 || !Array.isArray(value.fields) || value.fields.length > maxFields ||
       value.fields.length === 0 && value.submitLabel !== undefined) throw new Error('Invalid auth FormSchema');
   if (value.submitLabel !== undefined && (!isText(value.submitLabel, 100))) throw new Error('Invalid auth FormSchema submitLabel');
   if (value.operations !== undefined && (!Array.isArray(value.operations) || value.operations.length === 0 || value.operations.some(operation => !['signIn', 'signUp', 'resetPassword'].includes(operation as string)))) throw new Error('Invalid auth FormSchema operations');
@@ -77,10 +79,20 @@ export function assertAuthFormSchema(value: unknown, options: { maxFields?: numb
     if (seen.has(field.id)) throw new Error('Duplicate auth FormSchema field id');
     seen.add(field.id);
   }
+  if (value.actions !== undefined) {
+    const actionKeys = new Set<string>();
+    if (!Array.isArray(value.actions) || value.actions.length === 0 || value.actions.length > 16) throw new Error('Invalid auth form actions');
+    for (const action of value.actions) {
+      if (!isRecord(action) || hasUnknownKeys(action, ['key', 'label', 'fieldIds']) || typeof action.key !== 'string' || !SAFE_KEY.test(action.key) || !isText(action.label, 100) || actionKeys.has(action.key) ||
+          action.fieldIds !== undefined && (!Array.isArray(action.fieldIds) || new Set(action.fieldIds).size !== action.fieldIds.length || action.fieldIds.some(id => !seen.has(id)))) throw new Error('Invalid auth form action');
+      actionKeys.add(action.key);
+    }
+  }
+
 }
 
 export function assertAuthFormField(value: unknown): asserts value is AuthFormField {
-  if (!isRecord(value) || hasUnknownKeys(value, ['id', 'type', 'label', 'required', 'secret', 'inputMode', 'semantic', 'placeholder', 'help', 'options', 'validation', 'renderer', 'readOnly']) || !SAFE_KEY.test(String(value.id)) || !FIELD_TYPES.has(value.type as AuthFormFieldType) ||
+  if (!isRecord(value) || hasUnknownKeys(value, ['id', 'type', 'label', 'required', 'secret', 'inputMode', 'semantic', 'placeholder', 'help', 'options', 'validation', 'renderer', 'readOnly']) || typeof value.id !== 'string' || !SAFE_KEY.test(value.id) || !FIELD_TYPES.has(value.type as AuthFormFieldType) ||
       !isText(value.label, 100) || value.required !== undefined && typeof value.required !== 'boolean' ||
       value.secret !== undefined && typeof value.secret !== 'boolean' ||
       value.readOnly !== undefined && typeof value.readOnly !== 'boolean' ||
@@ -98,7 +110,7 @@ export function assertAuthFormField(value: unknown): asserts value is AuthFormFi
 }
 
 export function assertAuthChallengeSchema(value: unknown): asserts value is AuthChallengeSchema {
-  if (!isRecord(value) || hasUnknownKeys(value, ['kind', 'challengeId', 'status', 'expiresAt', 'form', 'payload', 'polling']) || !isText(value.kind, 64) || !SAFE_KEY.test(String(value.challengeId)) ||
+  if (!isRecord(value) || hasUnknownKeys(value, ['kind', 'challengeId', 'status', 'expiresAt', 'form', 'payload', 'polling']) || !isText(value.kind, 64) || typeof value.challengeId !== 'string' || !SAFE_KEY.test(value.challengeId) ||
       !CHALLENGE_STATUS.has(value.status as AuthChallengeStatus) || !Number.isFinite(Date.parse(String(value.expiresAt))) ||
       value.payload !== undefined && (!isText(value.payload, 4096) || /^(?:https?:|javascript:)/i.test(value.payload)) ||
       value.polling !== undefined && (!isRecord(value.polling) || hasUnknownKeys(value.polling, ['intervalMs', 'timeoutMs']) || !Number.isInteger(value.polling.intervalMs) || value.polling.intervalMs < 250 || value.polling.intervalMs > 60000 ||

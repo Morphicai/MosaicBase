@@ -40,7 +40,7 @@ describe("Supabase email/password Runtime", () => {
 
     it("returns a generic credential form and verifies the Supabase user without exposing a token", async () => {
         const provider = new SupabasePasswordProvider(), c = connection(), started = await provider.begin(c, {} as any);
-        expect(started.kind).toBe("credential-request"); expect(started.form?.fields.map(field => field.id)).toEqual(["identifier", "password"]);
+        expect(started.mode).toBe("form"); expect(started.form?.fields.map(field => field.id)).toEqual(["identifier", "password"]);
         const tx: AuthProviderTransaction = { transactionId: "tx", realmKey: "shop", connectionId: "c1", driverKey: "supabase-password", createdAt: new Date(), expiresAt: new Date(Date.now() + 60000), context: {} };
         const result = await provider.complete(c, tx, { identifier: "user@example.com", password: "private-password" });
         expect(requestBody).toEqual({ email: "user@example.com", password: "private-password" });

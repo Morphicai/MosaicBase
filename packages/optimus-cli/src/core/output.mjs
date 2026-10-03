@@ -1,4 +1,4 @@
-const sensitiveKey = /^(?:password(?:hash)?|newpassword|oldpassword|.*secret.*|.*tokens?|authorization|cookie|setcookie|apikey|privatekey|credentialpayload|runtimesecret|codeverifier|linkid|verifycode)$/i;
+const sensitiveKey = /^(?:password(?:hash)?|passphrase|newpassword|oldpassword|.*secret.*|.*tokens?|.*ticket.*|authorization|cookie|setcookie|apikey|privatekey|credentialpayload|runtimesecret|codeverifier|linkid|verifycode)$/i;
 const isSensitive = (key) => sensitiveKey.test(key.replace(/[-_]/g, ''));
 const isPasswordPolicy = (key, value) => key === 'password' && value && typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).length > 0 && Object.entries(value).every(([name, limit]) =>
@@ -16,6 +16,11 @@ export class Redactor {
 
   remember(value) {
     if (typeof value === 'string' && value) this.values.add(value);
+  }
+
+  rememberOpaque(value) {
+    if (typeof value === 'string') this.remember(value);
+    else if (value && typeof value === 'object') Object.values(value).forEach(item => this.rememberOpaque(item));
   }
 
   collect(value) {

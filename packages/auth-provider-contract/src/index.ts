@@ -1,5 +1,6 @@
 import { assertNoSensitiveIdentityOutput } from "./identity-output";
 export * from "./settings";
+export * from "./login-modes";
 export { assertNoSensitiveIdentityOutput } from "./identity-output";
 
 export type AuthProviderInput = Record<string, unknown>;
@@ -27,8 +28,9 @@ export interface AuthProviderTransaction {
 }
 
 export interface AuthProviderBeginResult {
-    kind: "redirect" | "challenge" | "credential-request";
+    mode: "redirect" | "custom-ui" | "form";
     authorizationUrl?: string;
+    ui?: import("./login-modes").AuthCustomUiDescriptor;
     form?: import('./form-schema').AuthFormSchema;
     challenge?: import('./form-schema').AuthChallengeSchema;
     credentialRequest?: NativeCredentialRequestDescriptor;
@@ -79,11 +81,12 @@ export interface VerifiedExternalIdentity {
 export interface AuthProviderDriver {
     readonly driverKey: string;
     begin(connection: AuthProviderConnection, transaction: AuthProviderTransaction): Promise<AuthProviderBeginResult>;
-    complete(
+    complete?(
         connection: AuthProviderConnection,
         transaction: AuthProviderTransaction,
         input: AuthProviderInput,
     ): Promise<VerifiedExternalIdentity>;
+    invoke?(connection: AuthProviderConnection, transaction: AuthProviderTransaction, action: string, values: AuthProviderInput): Promise<import("./login-modes").AuthAdapterActionResult>;
     register?(connection: AuthProviderConnection, transaction: AuthProviderTransaction, input: AuthProviderInput): Promise<VerifiedExternalIdentity | ProviderVerificationRequired>;
     /** Read upstream progress only. complete must independently verify the final identity. */
     getChallengeStatus?(connection: AuthProviderConnection, transaction: AuthProviderTransaction): Promise<import('./form-schema').AuthChallengeSchema>;
@@ -105,8 +108,8 @@ export function assertProviderDriver(driver: AuthProviderDriver): void {
     if (!driver || typeof driver.driverKey !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(driver.driverKey)) {
         throw new Error(`Invalid Auth Provider driver key: ${String(driver?.driverKey)}`);
     }
-    if (typeof driver.begin !== "function" || typeof driver.complete !== "function") {
-        throw new Error(`Auth Provider driver ${driver.driverKey} must implement begin and complete`);
+    if (typeof driver.begin !== "function" || typeof driver.complete !== "function" && typeof driver.invoke !== "function") {
+        throw new Error(`Auth Provider driver ${driver.driverKey} must implement begin and complete or invoke`);
     }
 }
 
@@ -126,6 +129,7 @@ export async function runProviderConformanceSuite(
     },
 ): Promise<void> {
     assertProviderDriver(driver);
+    if (!driver.complete) throw new Error("Credential conformance requires complete");
     const result = await driver.complete(fixture.connection, fixture.transaction, fixture.successInput);
     if (!result.connectionId || !result.issuer || !result.subject || !result.authenticatedAt) {
         throw new Error("Provider result is not a complete VerifiedExternalIdentity");
@@ -133,11 +137,11 @@ export async function runProviderConformanceSuite(
     assertNoSensitiveIdentityOutput(result);
     if (fixture.expiredInput) {
         const expiredInput = fixture.expiredInput;
-        await expectRejected(() => driver.complete(fixture.connection, { ...fixture.transaction, expiresAt: new Date(0) }, expiredInput));
+        await expectRejected(() => driver.complete!(fixture.connection, { ...fixture.transaction, expiresAt: new Date(0) }, expiredInput));
     }
     if (fixture.replayInput) {
         const replayInput = fixture.replayInput;
-        await expectRejected(() => driver.complete(fixture.connection, fixture.transaction, replayInput));
+        await expectRejected(() => driver.complete!(fixture.connection, fixture.transaction, replayInput));
     }
 }
 

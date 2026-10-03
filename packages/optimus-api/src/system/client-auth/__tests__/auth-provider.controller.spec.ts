@@ -4,8 +4,8 @@ import { linkRequired } from "../auth-link-error";
 describe("AuthProviderController", () => {
     function setup() {
         const runtime: any = {
-            begin: jest.fn(async () => ({ transactionId: "tx-1", expiresAt: new Date("2030-01-01"), kind: "credential-request" })),
-            publicConfig: jest.fn(async () => ({ realmKey: "default-client", name: "Default", version: "v1", methods: [{ connectionKey: "username-password", kind: "password", interaction: "credential-request" }] })),
+            begin: jest.fn(async () => ({ transactionId: "tx-1", expiresAt: new Date("2030-01-01"), mode: "form" })),
+            publicConfig: jest.fn(async () => ({ realmKey: "default-client", name: "Default", version: "v1", methods: [{ connectionKey: "username-password", kind: "password", mode: "form" }] })),
             complete: jest.fn(async () => ({
                 user: { userId: "u1", username: "external-user", passwordHash: "must-not-leak" },
                 tokens: { accessToken: "platform-access", refreshToken: "platform-refresh", expiresIn: 60, sessionId: "sid" },
@@ -35,7 +35,7 @@ describe("AuthProviderController", () => {
         const { controller, runtime, response } = setup();
         const started = await controller.begin("shop", { connectionKey: "supabase-main" });
         expect(started.data).toEqual(expect.objectContaining({ transactionId: "tx-1" }));
-        expect(runtime.begin).toHaveBeenCalledWith("shop", "supabase-main");
+        expect(runtime.begin).toHaveBeenCalledWith("shop", "supabase-main", "signIn");
 
         const completed = await controller.complete("tx-1", { accessToken: "external-token" }, { ip: "127.0.0.1" } as any, response);
         expect(completed.data).toEqual({ user: { userId: "u1", username: "external-user" } });

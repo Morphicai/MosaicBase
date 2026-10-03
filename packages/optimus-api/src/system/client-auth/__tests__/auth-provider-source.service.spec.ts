@@ -59,7 +59,7 @@ describe("Auth effective source and publication admission",()=>{
         const { service, row } = setup();
         row.methodKind = 'corporate-sso'; row.displayName = 'Company login';
         const source = await service.resolve(row, { trialOnly: true });
-        expect(await service.describePublicMethod(row, source)).toEqual({ kind: 'corporate-sso', displayName: 'Company login', interaction: 'redirect' });
+        expect(await service.describePublicMethod(row, source)).toEqual({ kind: 'corporate-sso', slug: 'corporate-sso', name: 'Company login', icon: 'custom', mode: 'redirect' });
         row.methodKind = null;
         expect(await service.describePublicMethod(row, source)).toBeNull();
     });

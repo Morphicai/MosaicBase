@@ -33,6 +33,16 @@ export class CompleteProviderAuthDto {
     @IsString()
     @MaxLength(16_384)
     accessToken?: string;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(128)
+    transactionToken?: string;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(128)
+    completionTicket?: string;
 }
 
 export class NativePasswordEnrollmentDto {
@@ -59,4 +69,19 @@ export class NativePasswordEnrollmentDto {
     @IsString()
     @MaxLength(50)
     nickname?: string;
+}
+
+
+export class AuthAdapterActionDto {
+    @IsString()
+    @MaxLength(128)
+    transactionToken: string;
+
+    @IsObject()
+    values: Record<string, unknown>;
+}
+export class CancelAuthTransactionDto {
+    @IsString()
+    @MaxLength(128)
+    transactionToken: string;
 }

@@ -121,7 +121,7 @@ async function verifyProject(page, config, published) {
 }
 async function verifyPortal(page, config) {
   await page.goto(portalOrigin + '/auth', { waitUntil: 'domcontentloaded' });
-  const methods = config.methods.filter(method => method.interaction === 'redirect');
+  const methods = config.methods.filter(method => method.mode === 'redirect');
   const buttons = page.locator('[data-testid^="auth-redirect-"]');
   await expect(buttons).toHaveCount(methods.length);
   for (let index = 0; index < methods.length; index += 1) await expect(buttons.nth(index)).toContainText(methods[index].name);

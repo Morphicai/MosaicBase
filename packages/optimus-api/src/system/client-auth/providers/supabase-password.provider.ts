@@ -27,7 +27,7 @@ export class SupabasePasswordProvider implements AuthProviderDriver {
     async begin(_connection: AuthProviderConnection, transaction: AuthProviderTransaction): Promise<AuthProviderBeginResult> {
         const operations = Array.isArray(transaction.context?.allowedOperations) && transaction.context.allowedOperations.includes("signUp")
             ? ["signIn", "signUp"] as const : ["signIn"] as const;
-        return { kind: "credential-request", form: supabasePasswordForm([...operations]) };
+        return { mode: "form", form: supabasePasswordForm([...operations]) };
     }
 
     async complete(connection: AuthProviderConnection, transaction: AuthProviderTransaction, input: AuthProviderInput): Promise<VerifiedExternalIdentity> {

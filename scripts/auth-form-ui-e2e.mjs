@@ -41,10 +41,10 @@ try {
     { id: 'passphrase', type: 'password', label: 'Passphrase', semantic: 'password', required: true, secret: true },
   ] };
   const methods = [
-    { connectionKey: 'fixture-form', kind: 'custom-email', slug: 'email', name: 'Fixture email', icon: 'email', displayOrder: 0, interaction: 'credential-request', form },
-    { connectionKey: 'fixture-qr', kind: 'custom-qr', slug: 'custom-qr', name: 'Fixture QR', icon: 'custom', displayOrder: 1, interaction: 'challenge' },
-    { connectionKey: 'fixture-otp', kind: 'custom-otp', slug: 'custom-otp', name: 'Fixture OTP', icon: 'custom', displayOrder: 2, interaction: 'challenge' },
-    { connectionKey: 'fixture-custom', kind: 'custom', slug: 'custom', name: 'Fixture custom', icon: 'custom', displayOrder: 3, interaction: 'credential-request', form: { version: 1, fields: [{ id: 'captcha', type: 'custom', renderer: 'custom.captcha', label: 'Custom captcha', required: true }] } },
+    { connectionKey: 'fixture-form', kind: 'custom-email', slug: 'email', name: 'Fixture email', icon: 'email', displayOrder: 0, mode: 'form', form },
+    { connectionKey: 'fixture-qr', kind: 'custom-qr', slug: 'custom-qr', name: 'Fixture QR', icon: 'custom', displayOrder: 1, mode: 'form', challenge: { kind: 'otp', challengeId: 'initial', status: 'pending', expiresAt: new Date(Date.now()+120000).toISOString() } },
+    { connectionKey: 'fixture-otp', kind: 'custom-otp', slug: 'custom-otp', name: 'Fixture OTP', icon: 'custom', displayOrder: 2, mode: 'form', challenge: { kind: 'otp', challengeId: 'initial', status: 'pending', expiresAt: new Date(Date.now()+120000).toISOString() } },
+    { connectionKey: 'fixture-custom', kind: 'custom', slug: 'custom', name: 'Fixture custom', icon: 'custom', displayOrder: 3, mode: 'form', form: { version: 1, fields: [{ id: 'captcha', type: 'custom', renderer: 'custom.captcha', label: 'Custom captcha', required: true }] } },
   ];
   let signedIn = false, attempt = 0, operation, selected, polls = 0;
   const expiresAt = new Date(Date.now() + 120000).toISOString();
@@ -56,7 +56,7 @@ try {
     if (path === '/api/auth/session') return reply({ authenticated: signedIn, realmKey: signedIn ? config.realmKey : null, user: signedIn ? { userId: 'fixture-user', username: 'Fixture' } : null });
     if (path.endsWith('/begin')) {
       const body = request.postDataJSON(); operation = body.operation || 'signIn'; selected = body.connectionKey; polls = 0;
-      return reply({ transactionId: 'fixture-transaction', kind: selected === 'fixture-form' ? 'credential-request' : 'challenge', ...(selected === 'fixture-form' ? { form } : { challenge: challenge(selected === 'fixture-qr' ? 'qrcode' : 'otp') }) });
+      return reply({ transactionId: 'fixture-transaction', mode: 'form', ...(selected === 'fixture-form' ? { form } : { challenge: challenge(selected === 'fixture-qr' ? 'qrcode' : 'otp') }) });
     }
     if (path.endsWith('/status')) { polls++; return reply({ ...challenge(selected === 'fixture-qr' ? 'qrcode' : 'otp'), status: selected === 'fixture-qr' ? polls === 1 ? 'scanned' : 'confirmed' : 'pending' }); }
     if (path.endsWith('/complete')) {

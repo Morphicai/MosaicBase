@@ -29,11 +29,11 @@ before(async () => {
     const json = (value, status = 200) => { response.statusCode = status; response.end(JSON.stringify(value)); };
     if (request.url === '/api/auth/realms/default-client/public-config') {
       return json({ code: 200, data: { realmKey: 'default-client', name: 'Fixture', version: 'v1', methods: [
-        { connectionKey: 'password-main', kind: 'password', interaction: 'credential-request', displayOrder: 0 },
+        { connectionKey: 'password-main', kind: 'password', mode: 'form', displayOrder: 0 },
       ] } });
     }
     if (request.url === '/api/auth/realms/default-client/begin') {
-      return json({ code: 200, data: { transactionId: 'fixture-transaction', kind: 'credential-request' } });
+      return json({ code: 200, data: { transactionId: 'fixture-transaction', mode: 'form' } });
     }
     if (request.url === '/api/auth/transactions/fixture-transaction/complete') {
       if (body.values?.password !== 'fixture-password') return json({ code: 'invalid_password', message: `rejected ${body.values?.password}` }, 401);
@@ -349,4 +349,12 @@ test('redaction preserves boolean FormSchema secret metadata while hiding passwo
   const result = redactor.sanitize({ form: { fields: [{ id: 'password', secret: true }] }, password: 'private-value' });
   assert.equal(result.form.fields[0].secret, true);
   assert.equal(result.password, '[REDACTED]');
+});
+
+
+test('custom login completion receipts and opaque adapter values are redacted', () => {
+  const redactor = new Redactor(); redactor.rememberOpaque({ supplierSpecific: 'private-value' });
+  const result = redactor.sanitize({ completionTicket: 'private-receipt', transactionToken: 'private-owner', values: { supplierSpecific: 'private-value' }, data: { message: 'Continue' } });
+  assert.equal(result.completionTicket, '[REDACTED]'); assert.equal(result.transactionToken, '[REDACTED]'); assert.equal(result.values.supplierSpecific, '[REDACTED]');
+  assert.equal(JSON.stringify(result).includes('private-'), false); assert.equal(result.data.message, 'Continue');
 });

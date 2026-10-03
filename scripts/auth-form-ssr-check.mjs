@@ -12,14 +12,16 @@ const { renderToStaticMarkup } = nextRequire('react-dom/server');
 const directory = await mkdtemp(join(tmpdir(), 'optimus-auth-ssr-'));
 try {
   await symlink(new URL('../packages/auth-ui/node_modules', import.meta.url).pathname, join(directory, 'node_modules'));
-  for (const name of ['AuthProvider', 'AuthPanel']) {
+  for (const name of ['AuthProvider', 'AuthPanel', 'CustomLogin']) {
     const source = await readFile(new URL(`../packages/auth-ui/src/${name}.tsx`, import.meta.url), 'utf8');
     await writeFile(join(directory, name + '.js'), ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText);
   }
+  const registrySource = await readFile(new URL('../packages/auth-ui/src/login-ui-registry.ts', import.meta.url), 'utf8');
+  await writeFile(join(directory, 'login-ui-registry.js'), ts.transpileModule(registrySource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText);
   const require = createRequire(join(directory, 'entry.js'));
   const { AuthProvider } = require('./AuthProvider.js'), { AuthPanel } = require('./AuthPanel.js');
   const realmKey = 'fixture';
-  const config = { realmKey, name: 'Fixture', version: 'v1', methods: [{ connectionKey: 'fixture', kind: 'custom', slug: 'custom', name: 'Custom', icon: 'custom', displayOrder: 0, interaction: 'credential-request', form: { version: 1, fields: [
+  const config = { realmKey, name: 'Fixture', version: 'v1', methods: [{ connectionKey: 'fixture', kind: 'custom', slug: 'custom', name: 'Custom', icon: 'custom', displayOrder: 0, mode: 'form', form: { version: 1, fields: [
     { id: 'tenant', type: 'text', label: 'Tenant', required: true },
     { id: 'captcha', type: 'custom', label: 'Local captcha', renderer: 'custom.captcha', secret: true, required: true },
   ] } }] };
@@ -30,5 +32,15 @@ try {
     fieldRenderers: { 'custom.captcha': (field, value, onChange, context) => { assert.equal(context.form.version, 1); assert.equal(context.operation, 'signIn'); return React.createElement('input', { name: field.id, 'data-local-renderer': 'captcha' }); } } });
   assert.match(custom, /data-local-renderer="captcha"/); assert.match(custom, /Custom heading/); assert.match(custom, /Custom footer/);
   assert.match(custom, /padding:12px/); assert.doesNotMatch(custom, /No local renderer/);
+  const { createLoginUiRegistry } = require('./login-ui-registry.js');
+  const registry = createLoginUiRegistry();
+  registry.register('supplier.example', () => React.createElement('p', null, 'Should mount only after begin'));
+  assert.throws(() => registry.register('supplier.example', () => null));
+  assert.throws(() => registry.register('https://supplier.example/login.js', () => null));
+  const customConfig = { ...config, methods: [{ ...config.methods[0], mode: 'custom-ui', form: undefined, ui: { componentKey: 'supplier.example' } }] };
+  const placeholder = renderToStaticMarkup(React.createElement(AuthProvider, { realmKey, loginUi: registry, initialConfig: customConfig }, React.createElement(AuthPanel)));
+  assert.match(placeholder, /Loading sign-in component/); assert.doesNotMatch(placeholder, /Should mount only after begin/);
+  const missing = renderToStaticMarkup(React.createElement(AuthProvider, { realmKey, initialConfig: customConfig }, React.createElement(AuthPanel)));
+  assert.match(missing, /This login component is not installed/);
   console.log(JSON.stringify({ status: 'passed', checks: ['SSR-without-window', 'local-renderer', 'slots', 'theme', 'unknown-renderer-fallback'] }));
 } finally { await rm(directory, { recursive: true, force: true }); }
