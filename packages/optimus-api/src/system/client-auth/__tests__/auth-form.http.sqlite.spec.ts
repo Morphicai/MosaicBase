@@ -332,6 +332,16 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
         if (response.status !== 200) throw new Error("Phone begin failed: " + String(response.body.message || response.body.msg));
         return response.body.data;
     };
+    it("phone input without a country calling code stays in the same transaction without sending SMS", async () => {
+        const beforeSms = smsRequests, beforeUsers = await database.getRepository(ClientUserEntity).count(), started = await startPhone();
+        const invalid = await action(started, "send", { phone: "55555550100" });
+        expect(invalid.status).toBe(200); expect(invalid.body.data.form.notice).toMatchObject({ kind: "error", message: expect.stringContaining("国际区号") });
+        expect(invalid.body.data.completionTicket).toBeUndefined(); expect(invalid.headers["set-cookie"]).toBeUndefined();
+        expect(smsRequests).toBe(beforeSms); expect(await database.getRepository(ClientUserEntity).count()).toBe(beforeUsers);
+        const corrected = await action(started, "send", { phone: "+15555550100" });
+        expect(corrected.status).toBe(200); expect(corrected.body.data.form.fields[0].type).toBe("otp"); expect(smsRequests).toBe(beforeSms + 1);
+        await request(app.getHttpServer()).post(`/api/auth/transactions/${started.transactionId}/cancel`).send({ transactionToken: started.transactionToken }).expect(200);
+    });
     it("phone form sends without a session, retries invalid code, and reuses the password account", async () => {
         const browser = request.agent(app.getHttpServer()), passwordId = await begin();
         await browser.post(`/api/auth/transactions/${passwordId}/complete`).send({ values }).expect(200);

@@ -203,4 +203,6 @@ mx-env run --no-global -f .env.auth-e2e.local -- node scripts/auth-form-schema-e
 
 FormSchema.actions 可声明 `{ key, label, fieldIds?, availableAt? }`，schema 可声明 `notice: { kind: 'info' | 'error', message }`。默认 UI 根据动作提交相应 values，显示安全提示和冷却倒计时，通过 SDK.invoke 得到下一份表单／挑战或完成票据。服务端验证当前动作、字段与冷却，不把发送动作当作认证完成。SDK 不识别供应商步骤，custom-ui 可以完全自行管理步骤。
 
+默认 UI 显示适配器字段 `help` 并关联输入框的可访问描述；适配器的可纠正校验错误用安全 form.notice 返回。错误表单只保留仍存在的非敏感输入，密码和 OTP 清除。字段格式和国家区号要求由适配器决定，平台不自动推断。
+
 Supabase SMS OTP 的发送／重发／错误重试、真实平台 Cookie 会话、CLI 持久化与手机号归属冲突验收见 [手机号技术文档](AUTH_SUPABASE_PHONE_OTP.md)。检查来源只读取公开 settings，不发送短信；真实短信接收无需 Admin Secret Key。

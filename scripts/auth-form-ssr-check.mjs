@@ -22,12 +22,13 @@ try {
   const { AuthProvider } = require('./AuthProvider.js'), { AuthPanel } = require('./AuthPanel.js');
   const realmKey = 'fixture';
   const config = { realmKey, name: 'Fixture', version: 'v1', methods: [{ connectionKey: 'fixture', kind: 'custom', slug: 'custom', name: 'Custom', icon: 'custom', displayOrder: 0, mode: 'form', form: { version: 1, fields: [
-    { id: 'tenant', type: 'text', label: 'Tenant', required: true },
+    { id: 'tenant', type: 'text', label: 'Tenant', help: 'Use the tenant configured for your account', required: true },
     { id: 'captcha', type: 'custom', label: 'Local captcha', renderer: 'custom.captcha', secret: true, required: true },
   ] } }] };
   const render = props => renderToStaticMarkup(React.createElement(AuthProvider, { realmKey, initialConfig: config, initialState: { status: 'anonymous', user: null, realmKey } }, React.createElement(AuthPanel, props)));
   const unsupported = render({});
   assert.match(unsupported, /No local renderer is registered/); assert.doesNotMatch(unsupported, /<script|<iframe/);
+  assert.match(unsupported, /Use the tenant configured for your account/); assert.match(unsupported, /aria-describedby="[^"]+-field-tenant-help"/);
   const custom = render({ style: { padding: 12 }, slots: { header: React.createElement('h1', null, 'Custom heading'), footer: React.createElement('p', null, 'Custom footer') },
     fieldRenderers: { 'custom.captcha': (field, value, onChange, context) => { assert.equal(context.form.version, 1); assert.equal(context.operation, 'signIn'); return React.createElement('input', { name: field.id, 'data-local-renderer': 'captcha' }); } } });
   assert.match(custom, /data-local-renderer="captcha"/); assert.match(custom, /Custom heading/); assert.match(custom, /Custom footer/);

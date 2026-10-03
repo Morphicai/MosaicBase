@@ -39,6 +39,14 @@ describe('Supabase phone OTP adapter', () => {
     await expect(provider.begin(connection(), tx)).rejects.toThrow('未开放注册');
     tx.context.allowedOperations = ['signIn', 'signUp']; await send(provider, tx); expect(request.create_user).toBe(true);
   });
+  it.each(['55555550100', '+05555550100', 'not-a-phone', '5'.repeat(41)])('returns actionable phone validation without calling SMS: %s', async phone => {
+    const provider = new SupabasePhoneOtpProvider(undefined, () => now), tx = transaction();
+    const invalid = await provider.invoke(connection(), tx, 'send', { phone });
+    expect(invalid.form?.notice).toMatchObject({ kind: 'error', message: expect.stringContaining('国际区号') });
+    expect(invalid.form?.fields[0].help).toContain('国际区号');
+    expect(invalid.state).toBeUndefined(); expect(invalid.identity).toBeUndefined(); expect(sent).toBe(0);
+    await send(provider, tx); expect(sent).toBe(1);
+  });
   it('enforces resend cooldown and reuses the bound number', async () => {
     const provider = new SupabasePhoneOtpProvider(undefined, () => now), tx = transaction(); await send(provider, tx);
     expect((await provider.invoke(connection(), tx, 'resend', { phone: '+19999999999' })).form?.notice?.kind).toBe('error'); expect(sent).toBe(1);

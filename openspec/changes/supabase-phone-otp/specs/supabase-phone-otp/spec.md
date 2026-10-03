@@ -28,6 +28,10 @@ Supabase phone SHALL 声明部署支持的 form 路径，返回由适配器拥�
 - **WHEN** 上游允许注册且用户显式选择 signup
 - **THEN** 发送允许供应商创建账号；普通 signin 不悄悄创建上游新账号
 
+#### Scenario: 手机号缺少国际区号
+- **WHEN** 用户提交没有国际区号或其他不符合适配器号码规则的值
+- **THEN** 适配器返回说明国际区号要求的表单 notice，不调用短信 API、不创建会话，并允许同事务修正重试；默认 UI 显示适配器字段 help，不自动推断国家区号
+
 ### Requirement: 跨方式身份稳定与手机号展示
 同一 Integration/Domain 的 Supabase subject SHALL 归属同一平台 userId。手机资料 SHALL 使用安全供应商快照展示；可信手机号别名 SHALL 依据 Domain 配置建立，SHALL NOT 用未验证资料或静默碰撞合并账号。
 

@@ -13,7 +13,7 @@ type PhoneState = { phone: string; sentAt: number; attempts: number };
 export function supabasePhoneForm(allowSignUp = false): AuthFormSchema {
   return { version: 1, operations: allowSignUp ? ['signIn', 'signUp'] : ['signIn'], fields: [
     { id: 'phone', type: 'text', label: '手机号', semantic: 'identifier', inputMode: 'tel', required: true,
-      placeholder: '+15555550100', help: '请包含国际区号；无需密码', validation: { format: 'phone', maxLength: 40 } },
+      placeholder: '+15555550100', help: '请填写 +国际区号和手机号，例如 +15555550100；无需密码', validation: { format: 'phone', maxLength: 40 } },
   ], actions: [{ key: 'send', label: '发送验证码', fieldIds: ['phone'] }] };
 }
 function verificationForm(state: PhoneState, notice?: AuthFormSchema['notice']): AuthFormSchema {
@@ -39,7 +39,15 @@ export class SupabasePhoneOtpProvider implements AuthProviderDriver {
     const saved = transaction.context.adapterState as PhoneState | undefined;
     if (action === 'send' || action === 'resend') {
       if (action === 'send' && saved || action === 'resend' && !saved) throw new BadRequestException('短信登录步骤不匹配');
-      const phone = action === 'resend' ? saved!.phone : normalizeIdentifier('phone', typeof values.phone === 'string' && values.phone.length <= 40 ? values.phone : '');
+      let phone: string;
+      if (action === 'resend') phone = saved!.phone;
+      else {
+        try { phone = normalizeIdentifier('phone', typeof values.phone === 'string' && values.phone.length <= 40 ? values.phone : ''); }
+        catch {
+          return { form: { ...supabasePhoneForm((transaction.context.allowedOperations as string[] || []).includes('signUp')),
+            notice: { kind: 'error', message: '手机号需包含国际区号，以 + 开头，例如 +15555550100' } } };
+        }
+      }
       if (saved && this.clock() < saved.sentAt + COOLDOWN_MS) return { form: verificationForm(saved, { kind: 'error', message: '请等待冷却结束后重新发送' }) };
       const createUser = transaction.context.operation === 'signUp';
       if (createUser && !(transaction.context.allowedOperations as string[] || []).includes('signUp')) throw new BadRequestException('当前来源未开放注册');

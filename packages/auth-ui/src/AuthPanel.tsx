@@ -155,7 +155,13 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
           }
           setFormValues({}); onSuccess?.(finished.data.user); return;
         }
-        if (result.data.form) { setFormSchema(result.data.form); setFormValues({}); }
+        if (result.data.form) {
+          const next = result.data.form;
+          setFormSchema(next);
+          setFormValues(previous => next.notice?.kind === 'error'
+            ? Object.fromEntries(Object.entries(previous).filter(([id]) => next.fields.some(field => field.id === id && !field.secret && !['password', 'otp'].includes(field.type))))
+            : {});
+        }
         if (result.data.challenge) setFormChallenge(result.data.challenge);
         return;
       }
@@ -227,12 +233,13 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
     const onChange = (next: unknown) => setFormValues(previous => ({ ...previous, [field.id]: next }));
     const custom = customFields.get(field.id);
     if (custom !== undefined && custom !== null) return custom;
-    const common = { value: value === undefined ? '' : value as any, required: field.required, placeholder: field.placeholder, onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => onChange(event.target.value) };
+    const common = { id: `${formId}-field-${field.id}`, 'aria-describedby': field.help ? `${formId}-field-${field.id}-help` : undefined,
+      value: value === undefined ? '' : value as any, required: field.required, placeholder: field.placeholder, onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => onChange(event.target.value) };
     if (!field.renderer && field.type === "qrcode") return formChallenge?.payload ? <QRCodeSVG value={formChallenge.payload} title={field.label} size={192} marginSize={4} /> : <p role="status">Start this method to display a code.</p>;
     if (!field.renderer && field.type === "device-approval") return <p role="status">Confirm this request on your device.</p>;
     if (field.renderer || ["custom", "captcha"].includes(field.type)) return <p role="alert">No local renderer is registered for {field.label}.</p>;
     if (field.type === "select") return <select {...common as any} style={fieldStyle}><option value="">Choose an option</option>{(field.options || []).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>;
-    if (field.type === "checkbox") return <input type="checkbox" checked={Boolean(value)} onChange={event => onChange(event.target.checked)} />;
+    if (field.type === "checkbox") return <input id={common.id} aria-describedby={common['aria-describedby']} type="checkbox" checked={Boolean(value)} onChange={event => onChange(event.target.checked)} />;
     return <input {...common as any} style={fieldStyle} readOnly={field.readOnly} type={field.type === "password" ? "password" : field.type === "number" ? "number" : field.validation?.format === "email" ? "email" : field.validation?.format === "phone" ? "tel" : "text"} inputMode={field.inputMode as any}
       autoComplete={field.type === "password" ? effectiveMode === "register" ? "new-password" : "current-password" : field.type === "otp" ? "one-time-code" : undefined}
       minLength={field.validation?.length ?? field.validation?.minLength}
@@ -318,9 +325,12 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
         </div>}
         {passwordMethod?.mode === "custom-ui" && <CustomLogin key={passwordMethod.connectionKey + ":" + passwordMethod.ui?.componentKey} client={client} method={passwordMethod} registry={loginUi} onSuccess={onSuccess} onBusy={setBusy} />}
         {passwordMethod?.mode === "form" && activeSchema && <form onSubmit={event => { void submitForm(event); }} aria-label={passwordMethod.name}>
-          {activeSchema.notice && <p role={activeSchema.notice.kind === "error" ? "alert" : "status"}>{activeSchema.notice.message}</p>}
+          {activeSchema.notice && <p role={activeSchema.notice.kind === "error" ? "alert" : "status"} style={{ color: activeSchema.notice.kind === 'error' ? '#a73434' : '#2155a5', fontSize: 13 }}>{activeSchema.notice.message}</p>}
           <fieldset disabled={busy || !client} style={{ border: 0, margin: 0, padding: 0 }}>
-          {activeSchema.fields.map(field => <label key={field.id} style={{ ...label, marginTop: 12 }}>{field.label}{renderSchemaField(field)}</label>)}
+          {activeSchema.fields.map(field => <div key={field.id}>
+            <label style={{ ...label, marginTop: 12 }}>{field.label}{renderSchemaField(field)}</label>
+            {field.help && <p id={`${formId}-field-${field.id}-help`} style={{ margin: '4px 0 12px', color: '#516074', fontSize: 12, lineHeight: 1.5 }}>{field.help}</p>}
+          </div>)}
           {activeSchema.fields.length === 0 && !activeSchema.actions ? <button type="button" style={primary} onClick={() => { void restartForm(); }}>重新开始</button> : !formChallenge || activeSchema.fields.some(field => !field.readOnly && !["qrcode", "device-approval"].includes(field.type)) ? activeSchema.actions ? activeSchema.actions.map(action => <button key={action.key} type="submit" formNoValidate data-auth-action={action.key} style={primary} disabled={busy || activeSchema.fields.some(unsupportedField) || !!action.availableAt && Date.parse(action.availableAt) > (clock || Date.now())}>{busy ? "Please wait…" : action.availableAt && Date.parse(action.availableAt) > (clock || Date.now()) ? action.label + " (" + Math.ceil((Date.parse(action.availableAt) - (clock || Date.now())) / 1000) + "s)" : action.label}</button>) : <button type="submit" style={primary} disabled={busy || activeSchema.fields.some(unsupportedField)}>{busy ? "Please wait…" : effectiveMode === "register" ? "Create account" : activeSchema.submitLabel || "Continue"}</button> : null}
           </fieldset>
 
