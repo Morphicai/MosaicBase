@@ -3,7 +3,7 @@ import { AuthProviderSourceService } from "../auth-provider-source.service";
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash, randomUUID } from "crypto";
-import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, NativeCredentialRequestDescriptor, AuthFormSchema, AuthChallengeSchema, assertAuthChallengeSchema, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@optimus/auth-provider-contract";
+import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, NativeCredentialRequestDescriptor, AuthFormSchema, AuthChallengeSchema, ProviderVerificationRequired, assertAuthChallengeSchema, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@optimus/auth-provider-contract";
 import { Repository } from "typeorm";
 import { AuthCredentialService } from "../auth-credential.service";
 import { AuthStateStoreService } from "../auth-state-store.service";
@@ -30,8 +30,9 @@ export interface ProviderBeginResponse {
 
 export interface ProviderCompleteResponse {
     user: unknown;
-    tokens: ClientSessionTokens;
+    tokens: ClientSessionTokens | null;
     completionRedirectUri: string;
+    verificationRequired?: boolean;
     trialOnly?: boolean;
 }
 
@@ -72,14 +73,14 @@ export class AuthProviderRuntimeService {
         private readonly sources: AuthProviderSourceService,
     ) {}
 
-    async begin(realmKey: string, connectionKey?: string): Promise<ProviderBeginResponse> {
-        return this.start(realmKey, connectionKey, false);
+    async begin(realmKey: string, connectionKey?: string, operation = "signIn"): Promise<ProviderBeginResponse> {
+        return this.start(realmKey, connectionKey, false, operation);
     }
     async beginTrial(realmKey: string, connectionKey: string): Promise<ProviderBeginResponse> {
         if (!connectionKey) throw new BadRequestException("Trial requires an explicit connection");
         return this.start(realmKey, connectionKey, true);
     }
-    private async start(realmKey: string, connectionKey: string | undefined, trialOnly: boolean): Promise<ProviderBeginResponse> {
+    private async start(realmKey: string, connectionKey: string | undefined, trialOnly: boolean, operation = "signIn"): Promise<ProviderBeginResponse> {
         const realm = await this.realms.findOne({ where: { realmKey, enabled: true } });
         if (!realm) throw new NotFoundException("Auth realm not found or disabled");
         const selected = trialOnly ? await this.connections.findOne({ where: { connectionKey } }) : null;
@@ -109,7 +110,7 @@ export class AuthProviderRuntimeService {
             // Drivers must receive the user-directory scope without looking up a
             // Realm by untrusted browser input. OIDC may add state/nonce/PKCE;
             // merge rather than overwrite this invariant below.
-            context: { identityDomainId: String(realm.identityDomainId), configFingerprint: providerConnection.configFingerprint, bindingSessionVersion: binding.sessionVersion || 1, trialOnly },
+            context: { identityDomainId: String(realm.identityDomainId), configFingerprint: providerConnection.configFingerprint, bindingSessionVersion: binding.sessionVersion || 1, trialOnly, operation },
         };
         const result = await driver.begin(providerConnection, transaction);
         transaction.context = { ...(result.transactionContext || {}), ...transaction.context };
@@ -230,9 +231,16 @@ export class AuthProviderRuntimeService {
             const values = input.values && typeof input.values === 'object' ? input.values : {};
             const providerInput = { ...values, ...input };
             const accessTokenCompleter = driver.completeAccessToken;
-            const identity = providerInput.accessToken && typeof accessTokenCompleter === "function"
-                ? await accessTokenCompleter.call(driver, providerConnection, transaction, providerInput)
-                : await driver.complete(providerConnection, transaction, providerInput);
+            const completed = transaction.context.operation === "signUp" && typeof driver.register === "function"
+                ? await driver.register(providerConnection, transaction, providerInput)
+                : providerInput.accessToken && typeof accessTokenCompleter === "function"
+                    ? await accessTokenCompleter.call(driver, providerConnection, transaction, providerInput)
+                    : await driver.complete(providerConnection, transaction, providerInput);
+            if (isProviderVerificationRequired(completed)) {
+                await this.markTransaction(transactionId, AuthTransactionStatus.CONSUMED);
+                return { verificationRequired: true, user: null, tokens: null, completionRedirectUri: resolveCompletionRedirect(realm) };
+            }
+            const identity = completed;
             const [currentSource, currentRealm, currentBinding] = await Promise.all([
                 this.connections.findOne({ where: { connectionId: transaction.connectionId, enabled: true } }),
                 this.realms.findOne({ where: { realmKey: transaction.realmKey, enabled: true } }),
@@ -463,6 +471,10 @@ function resolveCompletionRedirect(realm: AuthRealmEntity): string {
 
 function stringValue(value: unknown): string | undefined {
     return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function isProviderVerificationRequired(value: unknown): value is ProviderVerificationRequired {
+    return !!value && typeof value === "object" && (value as any).verificationRequired === true && typeof (value as any).provider === "string";
 }
 
 /** Archived records may remain referentially intact but can never authenticate. */

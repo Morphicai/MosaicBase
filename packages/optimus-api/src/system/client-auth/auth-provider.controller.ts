@@ -32,7 +32,7 @@ export class AuthProviderController {
     @HttpCode(200)
     @ApiOperation({ summary: "开始已绑定 Provider 的认证事务" })
     async begin(@Param("realmKey") realmKey: string, @Body() dto: BeginProviderAuthDto): Promise<ResultData> {
-        const result = await this.runtime.begin(realmKey, dto.connectionKey);
+        const result = await this.runtime.begin(realmKey, dto.connectionKey, dto.operation || "signIn");
         return ResultData.ok(result);
     }
 
@@ -102,6 +102,7 @@ export class AuthProviderController {
         try {
             const result = await this.runtime.complete(transactionId, { ...dto }, request.ip || (request as any).connection?.remoteAddress);
             if (result.trialOnly) return ResultData.ok({ verified: true }, "登录方式验证成功");
+            if (result.verificationRequired) return ResultData.ok({ verificationRequired: true, message: "请完成供应商要求的邮箱或手机号验证" }, "需要完成验证");
             this.writeSessionCookies(response, result.tokens);
             // Platform and external tokens stay in httpOnly cookies / server memory, not JSON.
             return ResultData.ok({ user: safeUser(result.user) }, "登录成功");

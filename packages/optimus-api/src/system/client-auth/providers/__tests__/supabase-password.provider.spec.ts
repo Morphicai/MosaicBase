@@ -21,6 +21,10 @@ describe("Supabase email/password Runtime", () => {
                 const chunks: Buffer[] = []; for await (const chunk of req) chunks.push(Buffer.from(chunk)); requestBody = JSON.parse(Buffer.concat(chunks).toString()); token = makeToken();
                 res.end(JSON.stringify({ access_token: token, user })); return;
             }
+            if (req.url === "/auth/v1/signup") {
+                const chunks: Buffer[] = []; for await (const chunk of req) chunks.push(Buffer.from(chunk)); requestBody = JSON.parse(Buffer.concat(chunks).toString());
+                res.end(JSON.stringify({ user, session: null })); return;
+            }
             if (req.url === "/auth/v1/user") {
                 const valid = req.headers.authorization === `Bearer ${token}` && req.headers.apikey === "sb_publishable_fixture";
                 res.statusCode = valid ? 200 : 401; res.end(JSON.stringify(valid ? user : { error: "invalid" })); return;
@@ -40,5 +44,11 @@ describe("Supabase email/password Runtime", () => {
         expect(requestBody).toEqual({ email: "user@example.com", password: "private-password" });
         expect(result).toMatchObject({ connectionId: "c1", issuer, subject: "sup-user", evidence: { protocol: "supabase-password", algorithm: "HS256" }, profile: { email: "user@example.com", emailVerified: true } });
         expect(JSON.stringify(result)).not.toContain("private-password"); expect(JSON.stringify(result)).not.toContain(token);
+    });
+
+    it("returns verificationRequired when Supabase signup requires email confirmation", async () => {
+        const provider = new SupabasePasswordProvider(), c = connection(), tx: AuthProviderTransaction = { transactionId: "tx", realmKey: "shop", connectionId: "c1", driverKey: "supabase-password", createdAt: new Date(), expiresAt: new Date(Date.now() + 60000), context: { operation: "signUp" } };
+        await expect(provider.register?.(c, tx, { identifier: "new@example.com", password: "private-password" })).resolves.toMatchObject({ verificationRequired: true, provider: "supabase" });
+        expect(requestBody).toEqual({ email: "new@example.com", password: "private-password" });
     });
 });

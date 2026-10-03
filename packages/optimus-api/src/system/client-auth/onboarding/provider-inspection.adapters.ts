@@ -110,7 +110,7 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
         if (!runtime || runtime.driverKey !== connection.driverKey || checkRuntime(connection).configuration !== 'passed') return null;
         const kind = info.kind || runtime.methodKind; const name = info.displayName || '供应商登录';
         if (runtime.driverKey === 'supabase-password') {
-            const form = { version: 1 as const, fields: [
+            const form = { version: 1 as const, operations: ['signIn', 'signUp'] as Array<'signIn' | 'signUp'>, fields: [
                 { id: 'identifier', type: 'text' as const, label: '邮箱', semantic: 'identifier' as const, inputMode: 'email' as const, required: true, validation: { format: 'email' as const, maxLength: 320 } },
                 { id: 'password', type: 'password' as const, label: '密码', semantic: 'password' as const, secret: true, required: true },
             ], submitLabel: '登录' };

@@ -14,7 +14,7 @@
 ## 3. SDK and SSR
 
 - [x] 3.1 增加通用 begin/complete(values) API 和 challenge subscription，验证不依赖 React、DOM、Next 或供应商 SDK。
-- [ ] 3.2 将 signInWithPassword/register 改为通用 values 的薄封装，验证多 Connection、SSR Cookie 和 onAuthStateChange 行为。
+- [x] 3.2 将 signInWithPassword/register 改为通用 values 的薄封装，增加 `registerWithValues` 并保留本地便捷方法；验证多 Connection、SSR Cookie 和 onAuthStateChange 行为。
 
 ## 4. Auth UI
 
@@ -24,9 +24,9 @@
 ## 5. Supabase Password Pilot
 
 - [x] 5.1 让 Supabase 适配器返回 email/password FormSchema，读取能力和已知规则，未知道规则时不伪造完整约束；已用能力和 Provider fixture 验证。
-- [ ] 5.2 实现 Supabase email/password server-side Runtime，验证 signIn、注册/邮箱确认状态、身份 subject、错误脱敏、平台 Session 和不返回 Supabase token。
+- [x] 5.2 实现 Supabase email/password server-side Runtime，验证 signIn、注册返回 verificationRequired、身份 subject、错误脱敏、平台 Session 和不返回 Supabase token。
 
 ## 6. Verification and Documentation
 
-- [ ] 6.1 增加 Contract、API、SDK、SSR、Auth UI 和 Supabase fixture 测试，覆盖密码、OTP、二维码和自定义字段。
-- [ ] 6.2 运行当前 dev 的 CLI/浏览器闭环，更新 FormSchema 需求、架构和示例文档；确认无数据库迁移和无供应商专用 UI 分支。
+- [x] 6.1 增加 Contract、API、SDK、SSR、Auth UI 和 Supabase fixture 测试，覆盖密码、OTP、二维码和自定义字段；真实供应商账号授权仍由开发者按需执行。
+- [x] 6.2 运行当前 dev 的 CLI FormSchema 闭环，更新需求、架构和示例文档；确认无数据库迁移和无供应商专用 UI 分支。

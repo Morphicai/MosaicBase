@@ -6,7 +6,7 @@ import {
 
 interface SessionResponse { authenticated: boolean; user: AuthUser | null; realmKey: string | null }
 interface BeginResponse { transactionId: string; kind: "redirect" | "credential-request" | "challenge"; authorizationUrl?: string; form?: import("./types").AuthFormSchema; challenge?: AuthChallengeSchema }
-interface UserResponse { user: AuthUser }
+interface UserResponse { user?: AuthUser; verificationRequired?: boolean; message?: string }
 interface ApiEnvelope<T> { code: number; msg?: string; data: T }
 interface ApiErrorBody { code?: string | number; msg?: string; message?: string }
 
@@ -74,9 +74,10 @@ export class AuthClient {
     return success({ interaction: result.data.kind, transactionId: result.data.transactionId, authorizationUrl: result.data.authorizationUrl, form: result.data.form || method.data.form, challenge: result.data.challenge || method.data.challenge });
   }
 
-  async complete(input: { transactionId: string; values: Record<string, unknown> }): Promise<AuthResult<{ user: AuthUser }>> {
+  async complete(input: { transactionId: string; values: Record<string, unknown> }): Promise<AuthResult<{ user: AuthUser | null; verificationRequired?: boolean; message?: string }>> {
     const result = await this.options.transport.request<UserResponse>({ method: "POST", path: `/auth/transactions/${encodeURIComponent(input.transactionId)}/complete`, body: { values: input.values }, noStore: true });
     if (result.error) return result;
+    if (result.data.verificationRequired) return success({ user: null, verificationRequired: true, message: result.data.message });
     return this.verifyAfterSignIn();
   }
 
@@ -114,9 +115,12 @@ export class AuthClient {
     const started = await this.beginConnection(method.data.connectionKey);
     if (started.error) return started;
     if (started.data.kind !== "credential-request") return failure(invalidResponse("Connection does not accept a password"));
-    return this.complete({ transactionId: started.data.transactionId, values: {
+    const completed = await this.complete({ transactionId: started.data.transactionId, values: {
       identifierKind: input.identifier.kind, identifier: input.identifier.value, password: input.password,
     } });
+    if (completed.error) return completed as AuthResult<{ user: AuthUser }>;
+    if (!completed.data.user) return failure(invalidResponse(completed.data.message || "Platform session was not established"));
+    return success({ user: completed.data.user });
   }
 
   async register(input: RegistrationInput): Promise<AuthResult<{ user: AuthUser }>> {
@@ -133,6 +137,12 @@ export class AuthClient {
     });
     if (result.error) return result;
     return this.verifyAfterSignIn();
+  }
+
+  async registerWithValues(input: { connectionKey: string; values: Record<string, unknown> }): Promise<AuthResult<{ user: AuthUser | null; verificationRequired?: boolean; message?: string }>> {
+    const started = await this.begin({ connectionKey: input.connectionKey, operation: "signUp" });
+    if (started.error) return started as AuthResult<{ user: AuthUser | null; verificationRequired?: boolean; message?: string }>;
+    return this.complete({ transactionId: started.data.transactionId, values: input.values });
   }
 
   async getPendingLink(): Promise<AuthResult<{ required: boolean }>> {

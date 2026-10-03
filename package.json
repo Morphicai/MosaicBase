@@ -26,6 +26,7 @@
     "test:auth-provider-e2e": "node scripts/auth-provider-real-e2e.mjs",
     "test:auth-local-password-e2e": "node scripts/auth-local-password-e2e.mjs",
     "test:auth-project-publication-e2e": "node scripts/auth-project-publication-e2e.mjs",
+    "test:auth-form-schema-e2e": "node scripts/auth-form-schema-e2e.mjs",
     "lint": "pnpm -r run lint",
     "check:sdk-usage": "node scripts/check-sdk-usage.mjs",
     "check:legacy-client-auth": "node scripts/check-legacy-client-auth-references.mjs",

@@ -40,6 +40,7 @@ export interface AuthFormField {
 export interface AuthFormSchema {
   version: 1;
   fields: AuthFormField[];
+  operations?: Array<'signIn' | 'signUp' | 'resetPassword'>;
   submitLabel?: string;
 }
 
@@ -69,6 +70,7 @@ export function assertAuthFormSchema(value: unknown, options: { maxFields?: numb
   if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.fields) || value.fields.length > maxFields ||
       value.fields.length === 0 && value.submitLabel !== undefined) throw new Error('Invalid auth FormSchema');
   if (value.submitLabel !== undefined && (!isText(value.submitLabel, 100))) throw new Error('Invalid auth FormSchema submitLabel');
+  if (value.operations !== undefined && (!Array.isArray(value.operations) || value.operations.length === 0 || value.operations.some(operation => !['signIn', 'signUp', 'resetPassword'].includes(operation as string)))) throw new Error('Invalid auth FormSchema operations');
   const seen = new Set<string>();
   for (const field of value.fields) {
     assertAuthFormField(field);

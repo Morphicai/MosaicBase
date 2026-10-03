@@ -84,12 +84,19 @@ export interface AuthProviderDriver {
         transaction: AuthProviderTransaction,
         input: AuthProviderInput,
     ): Promise<VerifiedExternalIdentity>;
+    register?(connection: AuthProviderConnection, transaction: AuthProviderTransaction, input: AuthProviderInput): Promise<VerifiedExternalIdentity | ProviderVerificationRequired>;
     /** Optional strict-audience SPA access-token exchange (Auth0 and compatible OIDC). */
     completeAccessToken?(
         connection: AuthProviderConnection,
         transaction: AuthProviderTransaction,
         input: AuthProviderInput,
     ): Promise<VerifiedExternalIdentity>;
+}
+
+export interface ProviderVerificationRequired {
+    verificationRequired: true;
+    provider: string;
+    message?: string;
 }
 
 export function assertProviderDriver(driver: AuthProviderDriver): void {

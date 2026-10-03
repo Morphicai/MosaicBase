@@ -85,7 +85,7 @@ export function AuthPanel({ className, title = "Sign in", initialMode = "login",
   const startForm = async (method: AuthMethod) => {
     if (!client) return;
     setBusy(true); setError(null);
-    const result = await client.begin({ connectionKey: method.connectionKey, operation: effectiveMode === "register" ? "signUp" : "signIn" });
+    const result = await client.begin({ connectionKey: method.connectionKey, operation: mode === "register" ? "signUp" : "signIn" });
     if (result.error) { setError(result.error.message); setBusy(false); return; }
     setFormMethod(method); setFormSchema(result.data.form || method.form || null); setFormChallenge(result.data.challenge || method.challenge || null);
     setFormTransactionId(result.data.transactionId); setFormValues({}); setBusy(false);
@@ -99,6 +99,8 @@ export function AuthPanel({ className, title = "Sign in", initialMode = "login",
     const result = await client.complete({ transactionId: formTransactionId, values: formValues });
     setBusy(false);
     if (result.error) { setError(result.error.message); return; }
+    if (result.data.verificationRequired) { setFormMethod(null); setFormSchema(null); setFormTransactionId(null); setError(result.data.message || "Please complete the verification step sent by the provider."); return; }
+    if (!result.data.user) { setError("Platform session was not established"); return; }
     setFormMethod(null); setFormSchema(null); setFormChallenge(null); setFormTransactionId(null); setFormValues({});
     onSuccess?.(result.data.user);
   };
@@ -180,6 +182,7 @@ export function AuthPanel({ className, title = "Sign in", initialMode = "login",
         {formSchema.fields.map(field => <label key={field.id} style={label}>{field.label}{renderSchemaField(field)}</label>)}
         <button type="submit" style={primary} disabled={busy}>{formSchema.submitLabel || "Continue"}</button>
         {formChallenge?.status && <p role="status">{formChallenge.status}</p>}
+        {formSchema.operations?.includes("signUp") && <button type="button" onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(null); }} style={{ border: 0, background: "transparent", color: "#2155a5", cursor: "pointer", marginTop: 16, padding: 0 }}>{mode === "login" ? "Create an account" : "Already have an account? Sign in"}</button>}
       </form>}
       {!configError && !formMethod && passwordMethods.length > 0 && <>
         {redirectMethods.length > 0 && <p style={{ textAlign: "center", color: "#64748b", fontSize: 13, margin: "14px 0" }}>or use a password</p>}
