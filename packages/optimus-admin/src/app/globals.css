@@ -40,7 +40,7 @@ button:not(:disabled) {
 .rich-editor .ql-snow .ql-picker-options, .rich-editor .ql-snow .ql-tooltip { background: var(--card); color: var(--foreground); border-color: var(--border); }
 .article-prose { font-size: 18px; line-height: 1.9; overflow-wrap: anywhere; }
 .article-prose p { margin: 1em 0; }
-.article-prose h1, .article-prose h2, .article-prose h3 { font-family: var(--morphix-font-editorial); line-height: 1.3; margin: 1.5em 0 .5em; }
+.article-prose h1, .article-prose h2, .article-prose h3 { font-family: var(--morphix-font-display); line-height: 1.3; margin: 1.5em 0 .5em; }
 .article-prose h1 { font-size: 2em; } .article-prose h2 { font-size: 1.6em; } .article-prose h3 { font-size: 1.3em; }
 .article-prose a { color: var(--primary); text-decoration: underline; }
 .article-prose img { max-width: 100%; height: auto; border-radius: var(--radius); }

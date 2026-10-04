@@ -146,13 +146,13 @@ export class StoragePathUtils {
         }
 
         const fileName = segments[segments.length - 1];
-        const isThumbnail = fileName.startsWith("thumb_") || segments.includes("thumbnails");
+        const isThumbnail = /\/thumbnails\/thumb_[^/]+$/.test(fullPath);
 
         // 根据路径段数量解析
         if (segments.length >= 4) {
             // 完整路径: environment/accessType/business/fileName
             // 或: environment/accessType/business/thumbnails/fileName
-            const hasThumbnailDir = segments.includes("thumbnails");
+            const hasThumbnailDir = isThumbnail;
             const baseIndex = hasThumbnailDir ? segments.length - 5 : segments.length - 4;
 
             return {
@@ -182,9 +182,9 @@ export class StoragePathUtils {
      * // 返回: "dev/private/user/thumbnails/thumb_abc123.jpg"
      */
     static generateThumbnailPath(originalPath: string): string {
+        if (/\/thumbnails\/thumb_[^/]+$/.test(originalPath)) return originalPath;
         const segments = originalPath.split("/");
         const name = segments.pop().replace(/^thumb_/, "");
-        if (segments[segments.length - 1] === "thumbnails") segments.pop();
         return [...segments, "thumbnails", `thumb_${name}`].join("/");
     }
 
@@ -204,7 +204,7 @@ export class StoragePathUtils {
 
         // 验证权限类型
         const accessTypeIndex =
-            segments.length >= 5 && segments.includes("thumbnails") ? segments.length - 4 : segments.length - 3;
+            /\/thumbnails\/thumb_[^/]+$/.test(path) ? segments.length - 4 : segments.length - 3;
 
         const accessType = segments[accessTypeIndex];
         return accessType === AccessType.PRIVATE || accessType === AccessType.PUBLIC;

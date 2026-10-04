@@ -32,6 +32,7 @@ async function proxy(
         );
     if (
         ![
+            "site",
             "article",
             "category",
             "files",

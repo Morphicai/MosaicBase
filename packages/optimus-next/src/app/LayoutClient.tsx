@@ -6,8 +6,10 @@ import Footer from '../components/layout/Footer';
 
 export default function LayoutClient({
   children,
+  site,
 }: {
   children: React.ReactNode;
+  site: import("@optimus/site-contract").SiteConfig;
 }) {
   const pathname = usePathname();
   const isDocsPage = pathname?.startsWith('/docs');
@@ -20,11 +22,11 @@ export default function LayoutClient({
 
   return (
     <>
-      <Header />
+      <Header site={site} />
       <main className="flex-1">
         {children}
       </main>
-      {!isDocsPage && <Footer />}
+      {!isDocsPage && <Footer site={site} />}
     </>
   );
 }

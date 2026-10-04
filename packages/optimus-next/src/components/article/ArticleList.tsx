@@ -5,7 +5,7 @@
 
 'use client';
 
-import { Article } from '../../sdk/business/ArticleSDK';
+import type { Article } from '@optimus/client-sdk';
 import { ArticleCard } from './ArticleCard';
 
 export interface ArticleListProps {

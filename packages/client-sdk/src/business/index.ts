@@ -21,3 +21,5 @@ export { CollectionSDK } from './CollectionSDK';
 export type { CollectionItem, CollectionData } from './CollectionSDK';
 
 export { I18nSDK } from './I18nSDK';
+
+export * from "./SiteSDK";

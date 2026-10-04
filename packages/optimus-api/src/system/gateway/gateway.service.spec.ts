@@ -88,6 +88,8 @@ describe("GatewayService", () => {
 
     it("平台自身的登录与验证码接口不进入子应用 Gateway", () => {
         for (const path of [
+            "/api/site",
+            "/api/site?mode=read",
             "/api/login",
             "/api/register",
             "/api/captcha/img",

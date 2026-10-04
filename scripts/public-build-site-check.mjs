@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {chromium} from 'playwright';
+import {ActorSession} from '../packages/optimus-cli/src/core/actor-session.mjs';
+import {Redactor} from '../packages/optimus-cli/src/core/output.mjs';
+
+const admin=process.env.ADMIN_PUBLIC_URL, site=process.env.SITE_PUBLIC_URL, state=process.env.CMS_ADMIN_BROWSER_STATE;
+if(!admin||!site||!state||[admin,site].some(url=>!['localhost','127.0.0.1'].includes(new URL(url).hostname)))throw Error('Owned localhost ADMIN_PUBLIC_URL / SITE_PUBLIC_URL and a private browser state are required');
+const cookie=JSON.parse(readFileSync(state,'utf8')).cookies.find(item=>item.name==='morphix-admin');assert.ok(cookie?.value);
+const target={name:'public-build-t06',origin:admin,stateDirectory:'.dev/public-build/t06-cli'};
+await new ActorSession(target,'site-admin',new Redactor()).run(async session=>session.setBearer(cookie.value),{load:false});
+function call(method,path,body,actor='site-admin') {
+ const r=spawnSync(process.execPath,['packages/optimus-cli/bin/optimus.mjs','api','call',method,path,'--as',actor,'--json',...(body?['--body-env','CMS_ACCEPTANCE_BODY']:[])],{encoding:'utf8',timeout:30000,env:{...process.env,OPTIMUS_CLI_ORIGIN:admin,OPTIMUS_CLI_TARGET:target.name,OPTIMUS_CLI_STATE_DIR:target.stateDirectory,...(body?{CMS_ACCEPTANCE_BODY:JSON.stringify(body)}:{})}});assert.equal(r.status,0);const result=JSON.parse(r.stdout);assert.equal(result.transportOk,true);return result;
+}
+async function raw(path){const response=await fetch(site+path,{headers:{'User-Agent':'Mozilla/5.0 MorphixAcceptance'}});return {status:response.status,html:await response.text()};}
+const browser=await chromium.launch({channel:'chrome',headless:true}), checks=[];
+try{
+ const context=await browser.newContext({storageState:state,viewport:{width:1440,height:1100}}),page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(admin+'/site');await page.getByRole('heading',{name:'站点设置',exact:true}).waitFor();
+ const marker='site-'+Date.now();
+ await page.getByLabel('站点名称',{exact:true}).fill('Morphix Journal');await page.getByLabel('公开站点 URL',{exact:true}).fill(site);await page.getByLabel('站点描述',{exact:true}).fill('A public build powered by real CMS content.');await page.getByLabel('首页标题',{exact:true}).fill('Stories from a working CMS.');await page.getByLabel('首页说明',{exact:true}).fill(marker+' — configuration to published content.');await page.getByLabel('页脚文字',{exact:true}).fill('Owned content. Clear identities.');await page.getByLabel('首页 SEO 标题',{exact:true}).fill('Morphix Journal — Public Build');
+ await page.getByRole('button',{name:'选择Logo',exact:true}).click();const picker=page.getByRole('dialog');await picker.getByRole('button',{name:'使用图片',exact:true}).first().click();
+ let pending=page.waitForResponse(r=>r.url().endsWith('/console-api/core/site')&&r.request().method()==='PUT');await page.getByRole('button',{name:'保存站点设置',exact:true}).click();const saved=await pending;assert.equal(saved.status(),200);await page.getByRole('status').filter({hasText:'站点设置已保存'}).waitFor();
+ const config=call('GET','/api/public/site',undefined,'anonymous').data;assert.equal(config.name,'Morphix Journal');assert.equal(config.publicUrl,site);assert.equal(config.updatedBy,undefined);assert.equal(config.updatedAt,undefined);checks.push('browser-config-save-public-projection');
+ const home=await raw('/');assert.equal(home.status,200);assert.match(home.html,/Stories from a working CMS/);assert.ok(home.html.includes(marker));assert.ok(home.html.includes('Owned content. Clear identities.'));assert.ok(home.html.includes(config.logoUrl.replace(/&/g,'&amp;')));assert.doesNotMatch(home.html,/10K\+|100\+|Enterprise Clients/);checks.push('initial-html-config-immediate');
+ const article=call('POST','/api/article',{title:'SSR publishing evidence',slug:marker,categoryId:1,summary:'A story available in the initial HTML',content:'<p>SSR_PUBLIC_BODY_'+marker+'</p>',coverImages:[config.logoUrl],seoTitle:'SSR metadata evidence',seoDescription:'Real content metadata.'}).data;
+ assert.equal((await raw('/blog/'+marker)).status,404);call('POST',`/api/article/${article.id}/publish`);
+ const published=await raw('/blog/'+marker);assert.equal(published.status,200);assert.ok(published.html.includes('SSR_PUBLIC_BODY_'+marker));assert.match(published.html,/<meta name="description" content="Real content metadata\."/);assert.ok(published.html.includes(site+'/blog/'+marker));assert.match(published.html,/application\/ld\+json/);
+ const noJs=await browser.newContext({javaScriptEnabled:false,viewport:{width:1440,height:1000}}),visitor=await noJs.newPage();await visitor.goto(site+'/blog/'+marker);assert.match(await visitor.locator('article').innerText(),new RegExp('SSR_PUBLIC_BODY_'+marker));await visitor.screenshot({path:'.dev/public-build/t06-article-no-js.png',fullPage:true});await noJs.close();checks.push('article-body-metadata-without-javascript');
+ let index=await raw('/sitemap.xml');assert.equal(index.status,200);assert.ok(index.html.includes(site+'/blog/'+marker));assert.doesNotMatch(index.html,/\/auth|\/profile|\/design-system-demo|\/pricing|\/content\/.*preview/);
+ call('PUT',`/api/article/${article.id}`,{content:'<p>PRIVATE_DRAFT_'+marker+'</p>'});const draft=await raw('/blog/'+marker);assert.ok(draft.html.includes('SSR_PUBLIC_BODY_'+marker));assert.ok(!draft.html.includes('PRIVATE_DRAFT_'+marker));call('POST',`/api/article/${article.id}/publish`);assert.ok((await raw('/blog/'+marker)).html.includes('PRIVATE_DRAFT_'+marker));checks.push('published-version-html-isolation');
+ const sitemapAfterPublish=await raw('/sitemap.xml');assert.ok(sitemapAfterPublish.html.includes(site+'/blog/'+marker));call('POST',`/api/article/${article.id}/archive`);assert.equal((await raw('/blog/'+marker)).status,404);assert.ok(!(await raw('/sitemap.xml')).html.includes(site+'/blog/'+marker));assert.equal((await raw('/blog/no-such-'+marker)).status,404);assert.equal((await raw('/blog/'+article.id)).status,404);checks.push('withdrawal-real-404-index-update-no-id-fallback');
+ assert.equal(call('PUT','/api/site',config,'anonymous').httpStatus,401);assert.equal(call('PUT','/api/site',{...config,secretKey:'must-not-persist'}).httpStatus,400);assert.equal(call('PUT','/api/site',{...config,navigation:[{label:'Unsafe',href:'javascript:alert(1)'}]}).httpStatus,400);checks.push('config-write-permissions-unsafe-fields');
+ for(const width of [360,768,1440]){await page.setViewportSize({width,height:1100});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:`.dev/public-build/t06-settings-${width}.png`,fullPage:true});}
+ const frontend=await context.newPage();for(const path of ['/','/blog']){await frontend.goto(site+path);for(const width of [360,768,1440]){await frontend.setViewportSize({width,height:1100});assert.equal(await frontend.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await frontend.screenshot({path:`.dev/public-build/t06-${path==='/'?'home':'blog'}-${width}.png`,fullPage:true});}}
+ const robots=await raw('/robots.txt');assert.match(robots.html,/Disallow: \/auth\//);assert.ok(robots.html.includes(site+'/sitemap.xml'));
+ for(const path of ['/pricing','/products','/use-cases','/news','/design-system-demo'])assert.equal((await raw(path)).status,404);checks.push('public-routes-and-robots');
+ await page.route('**/console-api/core/site',route=>route.request().method()==='PUT'?route.fulfill({status:503,json:{code:503,msg:'验收模拟不可用'}}):route.continue());await page.getByLabel('首页说明',{exact:true}).fill('Unsaved configuration remains visible.');await page.getByRole('button',{name:'保存站点设置',exact:true}).click();await page.getByRole('alert').filter({hasText:'验收模拟不可用'}).waitFor();assert.equal(await page.getByLabel('首页说明',{exact:true}).inputValue(),'Unsaved configuration remains visible.');await page.unroute('**/console-api/core/site');checks.push('config-save-failure-preserves-input');
+ assert.deepEqual(errors,[]);const report={date:new Date().toISOString(),articleId:article.id,checks,widths:[360,768,1440],pageErrors:errors};writeFileSync('.dev/public-build/t06-acceptance.json',JSON.stringify(report,null,2),{mode:0o600});console.log(JSON.stringify(report));
+}finally{await browser.close();}

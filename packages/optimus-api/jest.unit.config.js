@@ -47,6 +47,7 @@ module.exports = {
         "**/utils/storage-path.utils.spec.ts",
         "**/utils/url-signing.utils.spec.ts",
         "**/article/**/*.spec.ts",
+        "**/site/**/*.spec.ts",
         "**/category/**/*.spec.ts",
         "**/article-version/**/*.spec.ts",
         "**/game-management/**/*.spec.ts",

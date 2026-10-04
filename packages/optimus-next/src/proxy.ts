@@ -18,6 +18,11 @@ const DEBUG_PREFIXES = [
   '/design-system-demo',
   '/components',
   '/examples',
+  // Old commercial placeholders are not part of the CMS public release.
+  '/products',
+  '/pricing',
+  '/use-cases',
+  '/news',
 ];
 
 const GATEWAY_URL = (process.env.OPTIMUS_GATEWAY_URL || process.env.OPTIMUS_API_URL || 'http://localhost:8084')

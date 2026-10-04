@@ -7,6 +7,7 @@ import { OssEntity, StorageProvider } from "./oss.entity";
 import { FileResultDto, UserInfoDto } from "./dto/storage.dto";
 import { ResultData } from "../../shared/utils/result";
 import { AppHttpCode } from "../../shared/enums/code.enum";
+import { SiteEntity } from "../site/site.entity";
 import { ArticleVersionEntity } from "../article-version/entities/article-version.entity";
 
 /**
@@ -20,6 +21,8 @@ export class FileMetadataService {
         private readonly ossRepo: Repository<OssEntity>,
         @InjectRepository(ArticleVersionEntity)
         private readonly versionRepo: Repository<ArticleVersionEntity>,
+        @InjectRepository(SiteEntity)
+        private readonly siteRepo: Repository<SiteEntity>,
     ) {}
 
     /**
@@ -129,6 +132,8 @@ export class FileMetadataService {
         const needles = [record.url, record.fileKey, encodeURIComponent(record.fileKey)].filter(Boolean);
         const referenced = versions.find(version => needles.some(needle => version.content.includes(needle) || version.coverImages?.some(url => url.includes(needle))));
         if (referenced) throw new ConflictException(`图片仍被文章 #${referenced.articleId} 的内容版本引用，请先移除引用`);
+        const site = await this.siteRepo.findOne({ where: { key: "main" } });
+        if (site && needles.some(needle => JSON.stringify(site.config).includes(needle))) throw new ConflictException("图片仍被站点配置引用，请先移除引用");
     }
 
     async getPublicReadRecord(fileKey: string, provider?: StorageProvider): Promise<OssEntity | null> {

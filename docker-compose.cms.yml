@@ -54,6 +54,7 @@ services:
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
       SITE_DOMAIN: ${ADMIN_PUBLIC_URL:-http://localhost:8080}
+      SITE_PUBLIC_URL: ${SITE_PUBLIC_URL:-http://localhost:8086}
       JWT_SECRET: ${JWT_SECRET:?Run pnpm setup:docker first}
       CLIENT_USER_JWT_SECRET: ${CLIENT_USER_JWT_SECRET:?Run pnpm setup:docker first}
       CRYPTO_SECRET: ${CRYPTO_SECRET:?Run pnpm setup:docker first}
@@ -78,7 +79,7 @@ services:
     environment:
       OPTIMUS_GATEWAY_URL: http://api:8084
       OPTIMUS_INTERNAL_CALL_SECRET: ${OPTIMUS_INTERNAL_CALL_SECRET}
-      NEXT_PUBLIC_SITE_URL: ${SITE_PUBLIC_URL:-http://localhost:8086}
+      SITE_PUBLIC_URL: ${SITE_PUBLIC_URL:-http://localhost:8086}
     depends_on:
       api: {condition: service_healthy}
     healthcheck:

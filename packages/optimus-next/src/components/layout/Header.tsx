@@ -7,12 +7,8 @@ import { BrandMark, Button } from "@optimus/design-system";
 import { useAuth } from "@optimus/auth-ui";
 import AuthDialog from "./AuthDialog";
 
-const navigation = [
-    { href: "/blog", label: "Blog" },
-    { href: "/docs", label: "Documentation" },
-];
-
-export default function Header() {
+export default function Header({ site }: { site: import("@optimus/site-contract").SiteConfig }) {
+    const navigation = site.navigation;
     const [menuOpen, setMenuOpen] = useState(false);
     const [authMode, setAuthMode] = useState<"login" | "register" | null>(null);
     const [error, setError] = useState("");
@@ -80,11 +76,11 @@ export default function Header() {
             <div className="mx-auto flex h-18 max-w-7xl items-center justify-between gap-6 px-5 sm:px-8">
                 <Link
                     href="/"
-                    aria-label="Morphix home"
+                    aria-label={`${site.name} home`}
                     className="flex shrink-0 items-center gap-2.5 text-xl font-bold tracking-tight"
                 >
-                    <BrandMark className="size-9 text-primary" aria-hidden />
-                    <span>Morphix</span>
+                    {site.logoUrl ? <img src={site.logoUrl} alt="" className="size-9 object-contain" /> : <BrandMark className="size-9 text-primary" aria-hidden />}
+                    <span className="max-w-40 truncate sm:max-w-52">{site.name}</span>
                 </Link>
                 <nav
                     aria-label="Main navigation"
@@ -92,7 +88,7 @@ export default function Header() {
                 >
                     {navigation.map((item) => (
                         <Link
-                            key={item.href}
+                            key={navigation.indexOf(item)}
                             href={item.href}
                             className="text-muted-foreground hover:text-foreground"
                         >
@@ -126,7 +122,7 @@ export default function Header() {
                     <div className="flex flex-col gap-1">
                         {navigation.map((item) => (
                             <Link
-                                key={item.href}
+                                key={navigation.indexOf(item)}
                                 href={item.href}
                                 onClick={() => setMenuOpen(false)}
                                 className="rounded-md px-3 py-3 text-sm hover:bg-accent"

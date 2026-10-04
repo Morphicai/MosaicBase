@@ -1,3 +1,4 @@
+import { SiteSDK } from "./business/SiteSDK";
 import { ArticleSDK } from "./business/ArticleSDK";
 import { CollectionSDK } from "./business/CollectionSDK";
 import { DynamicContentSDK } from "./business/DynamicContentSDK";
@@ -18,6 +19,7 @@ export class OptimusClient {
   readonly localStorage: StorageService;
   readonly sessionStorage: StorageService;
   readonly article: ArticleSDK;
+  readonly site: SiteSDK;
   readonly dynamicContent: DynamicContentSDK;
   readonly collection: CollectionSDK;
   readonly i18n: I18nSDK;
@@ -28,6 +30,7 @@ export class OptimusClient {
     this.localStorage = new StorageService({ prefix: `${prefix}local:` });
     this.sessionStorage = new StorageService({ prefix: `${prefix}session:` });
     this.article = new ArticleSDK(this.http);
+    this.site = new SiteSDK(this.http);
     this.dynamicContent = new DynamicContentSDK(this.http);
     this.collection = new CollectionSDK(this.http);
     this.i18n = new I18nSDK(this.http);

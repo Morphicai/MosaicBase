@@ -6,7 +6,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Article } from '../../sdk/business/ArticleSDK';
+import type { Article } from '@optimus/client-sdk';
 import { OssImage } from '../oss';
 
 export interface ArticleCardProps {
@@ -52,11 +52,11 @@ export function ArticleCard({
     });
   };
 
-  // 获取封面图片（优先使用 coverImages 数组的第一张，兼容 coverImage 单个字段）
-  const coverImageUrl = article.coverImages?.[0] || article.coverImage;
+  // 使用公开版本的首张封面图片。
+  const coverImageUrl = article.coverImages?.[0];
 
   // 优先使用 slug，如果不存在则使用 id
-  const articleUrl = `/blog/${article.slug || article.id}`;
+  const articleUrl = `/blog/${article.slug}`;
 
   return (
     <article className={`group ${variantClasses[variant]} ${className}`}>

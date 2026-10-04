@@ -13,6 +13,7 @@ import {
     Menu,
     Moon,
     Sun,
+    Settings,
     UserRound,
     X,
 } from "lucide-react";
@@ -38,6 +39,7 @@ const entries = [
         icon: Images,
         requires: ["platform:file:read"],
     },
+    { href: "/site", name: "站点设置", icon: Settings, requires: ["platform:document:read"] },
     { href: "/account", name: "我的账号", icon: UserRound, public: true },
 ];
 export default function WorkspaceShell({

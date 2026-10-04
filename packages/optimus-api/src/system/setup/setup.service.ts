@@ -1,3 +1,5 @@
+import { defaultSiteConfig } from "@optimus/site-contract";
+import { SiteEntity } from "../site/site.entity";
 import { Injectable, Logger, BadRequestException, ConflictException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectConnection } from "@nestjs/typeorm";
@@ -352,7 +354,7 @@ export class SetupService {
 
         const mergedMetadata = {
             ...existingMetadata,
-            siteName: dto.siteName || "Optimus CMS",
+            siteName: dto.siteName || "Morphix",
             siteDescription: dto.siteDescription || "",
             initializedBy: dto.account,
             initializedAt: new Date().toISOString(),
@@ -364,26 +366,10 @@ export class SetupService {
             { metadata: JSON.stringify(mergedMetadata) },
         );
 
-        // 更新 document 表中的站点名称和站点描述
-        // 如果提供了站点名称，则更新对应的 document
-        if (dto.siteName) {
-            await queryRunner.manager.update(
-                "op_sys_document",
-                { docKey: "site_name", source: "config" },
-                { content: dto.siteName, userId: String(userId) },
-            );
-            this.logger.log(`✅ Site name updated in document: ${dto.siteName}`);
-        }
-
-        // 如果提供了站点描述，则更新对应的 document
-        if (dto.siteDescription) {
-            await queryRunner.manager.update(
-                "op_sys_document",
-                { docKey: "site_description", source: "seo" },
-                { content: dto.siteDescription, userId: String(userId) },
-            );
-            this.logger.log(`✅ Site description updated in document: ${dto.siteDescription}`);
-        }
+        const site = defaultSiteConfig(process.env.SITE_PUBLIC_URL || "http://localhost:8086");
+        site.name = dto.siteName || site.name;
+        site.description = dto.siteDescription || site.description;
+        await queryRunner.manager.save(SiteEntity, { key: "main", config: site, updatedBy: String(userId) });
 
         this.logger.log("✅ System information updated");
     }

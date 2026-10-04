@@ -4,104 +4,32 @@ import { createServerAuthClient } from "@optimus/auth-sdk";
 import type { AuthState } from "@optimus/auth-sdk";
 import "./globals.css";
 import { HarnessScript } from '@harness-fe/next';
-import Header from '../components/layout/Header';
-import Footer from '../components/layout/Footer';
 import { AuthProvider } from '@optimus/auth-ui';
 import { ThemeProvider } from '@optimus/design-system';
 import LayoutClient from './LayoutClient';
 
-// 获取网站 URL，优先使用环境变量，否则使用默认值
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://example.com';
-const siteName = 'Morphix';
-const siteDescription = 'A self-hosted content and identity platform for your website, publishing, configuration and users.';
+import { getSite, siteUrl } from "../lib/public-content";
 
-export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
-  title: {
-    default: `${siteName} — Content and identity, in your hands`,
-    template: `%s | ${siteName}`,
-  },
-  description: siteDescription,
-  keywords: [
-    'Morphix',
-    'API',
-    'Enterprise Solutions',
-    'Developer Platform',
-    'Business Demo',
-    'CMS',
-    'Content Management System',
-    'Enterprise Software',
-    'Developer Tools',
-  ],
-  authors: [{ name: 'Morphicai' }],
-  creator: 'Morphix',
-  publisher: 'Morphix',
-  formatDetection: {
-    email: false,
-    address: false,
-    telephone: false,
-  },
-  icons: {
-    icon: [
-      { url: '/icon.svg', type: 'image/svg+xml' },
-    ],
-    apple: [
-      { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
-    ],
-    shortcut: '/icon.svg',
-  },
-  manifest: '/manifest.json',
-  openGraph: {
-    type: 'website',
-    locale: 'en_US',
-    url: siteUrl,
-    siteName: siteName,
-    title: `${siteName} — Content and identity, in your hands`,
-    description: siteDescription,
-    images: [
-      {
-        url: '/social-preview.png',
-        width: 1200,
-        height: 630,
-        alt: `${siteName} Logo`,
-        type: 'image/png',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: `${siteName} — Content and identity, in your hands`,
-    description: siteDescription,
-    images: ['/social-preview.png'],
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      'max-video-preview': -1,
-      'max-image-preview': 'large',
-      'max-snippet': -1,
-    },
-  },
-  verification: {
-    // 可以在这里添加 Google Search Console 和 Bing 验证码
-    // google: 'your-google-verification-code',
-    // yandex: 'your-yandex-verification-code',
-    // bing: 'your-bing-verification-code',
-  },
-  alternates: {
-    canonical: siteUrl,
-  },
-  category: 'technology',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const site = await getSite();
+  const pathname = (await headers()).get("x-optimus-page-path") || "/";
+  const privatePage = pathname.startsWith("/auth") || pathname.startsWith("/profile");
+  return {
+    metadataBase: new URL(site.publicUrl),
+    title: { default: site.seo.title || site.name, template: `%s | ${site.name}` },
+    description: site.seo.description || site.description,
+    icons: { icon: site.logoUrl || "/icon.svg", apple: "/apple-touch-icon.png" },
+    openGraph: { siteName: site.name, type: "website", images: [siteUrl(site, site.seo.imageUrl || "/social-preview.png")] },
+    robots: { index: !privatePage, follow: !privatePage },
+  };
+}
 
 export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const site = await getSite();
   const requestHeaders = await headers();
   const pagePath = requestHeaders.get('x-optimus-page-path') || '';
   const requiresConfig = pagePath === '/auth' || pagePath.startsWith('/auth/');
@@ -135,7 +63,7 @@ export default async function RootLayout({
         />
         <ThemeProvider>
           <AuthProvider realmKey={realmKey} apiBaseUrl="/api" initialState={initialState} initialConfig={publicConfig?.data || undefined}>
-            <LayoutClient>
+            <LayoutClient site={site}>
               {children}
             </LayoutClient>
           </AuthProvider>

@@ -72,7 +72,7 @@ const RESERVED_PREFIXES = ["/api", "/auth", "/embed"];
 const SCOPE_RE = /^[a-z][a-z0-9-]{0,49}$/;
 const RESERVED_SCOPES = new Set([
     "api", "admin", "internal", "auth", "system", "health", "docs", "public",
-    "dictionary", "i18n", "user-data", "client-user", "category", "form", "document",
+    "dictionary", "i18n", "user-data", "client-user", "category", "form", "document", "site",
     "article", "article-version", "environment", "perm", "role", "user", "service",
     "backups", "hooks", "proxy", "files", "ai", "operation-log", "setup",
 ]);

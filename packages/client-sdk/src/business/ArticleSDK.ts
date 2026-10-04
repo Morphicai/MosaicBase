@@ -13,7 +13,6 @@ export interface Article {
   summary?: string;
   content?: string; // 列表接口中可能没有 content
   coverImages?: string[]; // 注意：后端返回的是数组
-  coverImage?: string; // 兼容性字段（通常取 coverImages[0]）
   author?: {
     id: string;
     name: string;

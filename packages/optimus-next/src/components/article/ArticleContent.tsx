@@ -6,7 +6,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Article } from '../../sdk/business/ArticleSDK';
+import type { Article } from '@optimus/client-sdk';
 import { OssImage, RichTextContent } from '../oss';
 
 export interface ArticleContentProps {
@@ -34,8 +34,8 @@ export function ArticleContent({
     });
   };
 
-  // 获取封面图片（优先使用 coverImages 数组的第一张，兼容 coverImage 单个字段）
-  const coverImageUrl = article.coverImages?.[0] || article.coverImage;
+  // 使用公开版本的首张封面图片。
+  const coverImageUrl = article.coverImages?.[0];
 
   return (
     <article className={`max-w-4xl mx-auto ${className}`}>

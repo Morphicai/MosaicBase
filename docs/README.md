@@ -5,7 +5,7 @@
 ## 发布需求
 
 - [首个 Public Build 需求与整体任务进度](PUBLIC_BUILD_REQUIREMENTS.md)：用户八项要求、必要补充、验收主场景，以及 12 个首版任务和 1 个发布后商业计划/产品演示任务的状态、依赖和说明入口。当前是规划，不代表已经交付。
-- [实施技术基线](public-build/TECHNICAL_BASELINE.md)、[Docker 自部署](public-build/SELF_HOSTING.md)、[品牌与界面规范](public-build/DESIGN_SYSTEM.md)、[Next 后台](public-build/ADMIN_WORKSPACE.md)、[内容与媒体](public-build/CONTENT_AND_MEDIA.md)：按任务进度核对实际交付。
+- [实施技术基线](public-build/TECHNICAL_BASELINE.md)、[Docker 自部署](public-build/SELF_HOSTING.md)、[品牌与界面规范](public-build/DESIGN_SYSTEM.md)、[Next 后台](public-build/ADMIN_WORKSPACE.md)、[内容与媒体](public-build/CONTENT_AND_MEDIA.md)、[站点与 Portal](public-build/SITE_AND_PORTAL.md)：按任务进度核对实际交付。
 - [平台能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md)：长期平台目标，与首版发布范围分开维护。
 
 ## 认证

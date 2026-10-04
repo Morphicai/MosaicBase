@@ -20,7 +20,8 @@
     "examples:check": "tsc --noEmit -p tsconfig.examples.json"
   },
   "dependencies": {
-    "axios": "^1.6.0"
+    "axios": "^1.6.0",
+    "@optimus/site-contract": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^18.0.0",

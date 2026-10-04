@@ -1,6 +1,6 @@
 # T06：站点配置与官网博客
 
-> 这是交付任务说明，尚未开始功能实施。实际状态与验收/收尾链接统一维护在 [总需求与整体进度](../../PUBLIC_BUILD_REQUIREMENTS.md)。
+> 这是交付任务说明。实际状态与验收/收尾链接统一维护在 [总需求与整体进度](../../PUBLIC_BUILD_REQUIREMENTS.md)。
 
 ## 1. 闭环目标
 
@@ -8,7 +8,7 @@
 
 - 覆盖需求：PB-01 的展示、PB-05、PB-06、PB-11 的公开字段、PB-15。
 - 验收场景：A-02 的 SSR 部分、A-03 的刷新部分、A-04、A-10 的网站部分。
-- 实施前建议建立独立 OpenSpec：`public-build-site-config-portal`；当前尚未创建，不表示 apply-ready。
+- OpenSpec：`public-build-site-config-portal`，执行与归档入口见总进度表。
 
 ## 2. 依赖与启动条件
 

@@ -1,41 +1,28 @@
-import { MetadataRoute } from 'next';
-
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://example.com';
-
-export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = siteUrl;
-
-  // 静态页面
-  const staticPages = [
-    '',
-    '/products',
-    '/docs',
-    '/docs/getting-started',
-    '/docs/installation',
-    '/docs/concepts',
-    '/docs/api/auth',
-    '/docs/api/users',
-    '/docs/api/data',
-    '/docs/api/errors',
-    '/docs/guides/security',
-    '/docs/guides/performance',
-    '/docs/guides/deployment',
-    '/docs/guides/best-practices',
-    '/docs/examples/basic',
-    '/docs/examples/advanced',
-    '/docs/examples/integrations',
-    '/blog',
-    '/news',
-    '/pricing',
-    '/use-cases',
-    '/components',
-  ];
-
-  return staticPages.map((path) => ({
-    url: `${baseUrl}${path}`,
-    lastModified: new Date(),
-    changeFrequency: path === '' ? 'daily' : 'weekly',
-    priority: path === '' ? 1.0 : path.startsWith('/docs') ? 0.8 : 0.7,
-  }));
+import type { MetadataRoute } from "next";
+import { getArticles, getSite, siteUrl } from "../lib/public-content";
+export const dynamic = "force-dynamic";
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+    const site = await getSite(),
+        result: MetadataRoute.Sitemap = [
+            { url: site.publicUrl, changeFrequency: "daily", priority: 1 },
+            {
+                url: siteUrl(site, "/blog"),
+                changeFrequency: "daily",
+                priority: 0.8,
+            },
+        ];
+    for (let page = 1; ; page++) {
+        const articles = await getArticles(page, "", "", 100);
+        for (const article of articles.items)
+            result.push({
+                url: siteUrl(site, "/blog/" + article.slug),
+                lastModified: article.publishedAt
+                    ? new Date(article.publishedAt)
+                    : undefined,
+                changeFrequency: "weekly",
+                priority: 0.7,
+            });
+        if (page >= articles.totalPages) break;
+    }
+    return result;
 }
-
