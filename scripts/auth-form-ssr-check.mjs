@@ -60,5 +60,11 @@ try {
   const embedded = render({ appearance: { theme: 'dark', variant: 'embedded', variables: { accentColor: '#7c3aed', borderRadius: '4px' } } });
   assert.match(embedded, /data-theme="dark"/); assert.match(embedded, /data-variant="embedded"/);
   assert.match(embedded, /--auth-accent-color:#7c3aed/); assert.match(embedded, /box-shadow:none/);
-  console.log(JSON.stringify({ status: 'passed', checks: ['SSR-without-window', 'local-renderer', 'slots', 'theme', 'unknown-renderer-fallback', 'custom-ui-explicit-selection', 'method-logo', 'icon-override', 'embedded-appearance'] }));
+  const formFirst = renderToStaticMarkup(React.createElement(AuthProvider, { realmKey, initialConfig: { ...config, defaultConnectionKey: 'social', methods: [config.methods[0], { ...brand, connectionKey: 'social', mode: 'redirect', name: 'Google', form: undefined }] } }, React.createElement(AuthPanel)));
+  assert.ok(formFirst.indexOf('role="tablist"') < formFirst.indexOf('role="tabpanel"'));
+  assert.ok(formFirst.indexOf('role="tabpanel"') < formFirst.indexOf('aria-label="Other sign-in methods"'));
+  assert.match(formFirst, /aria-selected="true"/); assert.match(formFirst, /aria-label="Continue with Google"/);
+  const socialButton = formFirst.match(/<button[^>]+class="auth-social-button"[^>]*>([\s\S]*?)<\/button>/);
+  assert.ok(socialButton); assert.doesNotMatch(socialButton[1], />Google</);
+  console.log(JSON.stringify({ status: 'passed', checks: ['SSR-without-window', 'local-renderer', 'slots', 'theme', 'unknown-renderer-fallback', 'custom-ui-explicit-selection', 'method-logo', 'icon-override', 'embedded-appearance', 'form-first-tabs', 'social-icon-only-footer'] }));
 } finally { await rm(directory, { recursive: true, force: true }); }

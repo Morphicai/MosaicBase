@@ -55,9 +55,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
   const [clock, setClock] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const selectionRevision = useRef(0);
-  const methodHeading = useRef<HTMLHeadingElement>(null);
   const methodChoices = useRef<HTMLDivElement>(null);
-  const lastChoice = useRef<string | null>(null);
 
   useEffect(() => {
     if (!client || typeof window === "undefined" || new URLSearchParams(window.location.search).get("auth_link") !== "required") return;
@@ -67,21 +65,25 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
   }, [client]);
 
   const methods = [...(config?.methods || [])].sort((a, b) => a.displayOrder - b.displayOrder || a.connectionKey.localeCompare(b.connectionKey));
+  const contentMethods = methods.filter(method => method.mode !== "redirect");
+  const redirectMethods = methods.filter(method => method.mode === "redirect");
   const preferredKey = connectionKey || config?.defaultConnectionKey;
-  const defaultMethod = preferredKey ? methods.find(method => method.connectionKey === preferredKey) : methods.find(method => method.mode === "form");
+  const defaultMethod = connectionKey && !methods.some(method => method.connectionKey === connectionKey) ? undefined
+    : contentMethods.find(method => method.connectionKey === preferredKey) || contentMethods.find(method => method.mode === "form") || contentMethods[0];
   // Showing a form is safe during SSR; custom components begin only after explicit selection.
-  const selectedMethod = selectedConnectionKey === undefined
-    ? defaultMethod?.mode === "form" ? defaultMethod : undefined
-    : methods.find(method => method.connectionKey === selectedConnectionKey);
+  const selectedMethod = selectedConnectionKey == null ? defaultMethod : contentMethods.find(method => method.connectionKey === selectedConnectionKey);
+  const customActive = selectedMethod?.mode === "custom-ui" && selectedConnectionKey === selectedMethod.connectionKey;
+  const selectedTabId = selectedMethod ? `${formId}-tab-${contentMethods.indexOf(selectedMethod)}` : undefined;
   const selectionMissing = !!config && (typeof selectedConnectionKey === "string" && !selectedMethod || selectedConnectionKey === undefined && !!connectionKey && !defaultMethod);
   useEffect(() => {
-    if (selectedConnectionKey === undefined) return;
-    if (selectedConnectionKey !== null) methodHeading.current?.focus({ preventScroll: true });
-    else {
-      const buttons = Array.from(methodChoices.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || []);
-      (buttons.find(button => button.getAttribute('data-auth-connection') === lastChoice.current) || buttons[0])?.focus({ preventScroll: true });
-    }
-  }, [selectedConnectionKey]);
+    const tabs = methodChoices.current;
+    const active = tabs?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]');
+    if (!tabs || !active) return;
+    if (selectedConnectionKey !== undefined) active.focus({ preventScroll: true });
+    const container = tabs.getBoundingClientRect(), tab = active.getBoundingClientRect();
+    if (tab.left < container.left) tabs.scrollLeft -= container.left - tab.left;
+    else if (tab.right > container.right) tabs.scrollLeft += tab.right - container.right;
+  }, [selectedConnectionKey, selectedMethod?.connectionKey]);
   const policy = selectedMethod?.credentialRequest;
   const identifierKinds = policy?.identifierKinds || [];
   const selectedKind = kind && identifierKinds.includes(kind) ? kind : identifierKinds[0];
@@ -96,7 +98,6 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
     return () => clearInterval(timer);
   }, [activeSchema]);
   const resetSelection = (connectionKey: string | null) => {
-    if (connectionKey) lastChoice.current = connectionKey;
     selectionRevision.current += 1;
     if (client && formTransactionId) void client.cancel(formTransactionId);
     setSelectedConnectionKey(connectionKey); setKind(null); setIdentifier(""); setPassword("");
@@ -326,22 +327,26 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
         <p>No sign-in methods are enabled for this project.</p>
         <button type="button" onClick={() => { void reloadConfig(); }}>Check again</button>
       </div>}
-      {!configError && selectedMethod?.mode !== "custom-ui" && methods.length > 0 && <div ref={methodChoices} role="group" aria-label="Sign-in methods" style={{ display: "grid", gap: 10 }}>
-        {methods.map(method => <button key={method.connectionKey} type="button" className="auth-method-button" data-auth-connection={method.connectionKey} data-testid={`auth-${method.mode}-${method.connectionKey}`} aria-pressed={method.mode === "redirect" ? undefined : selectedMethod?.connectionKey === method.connectionKey} style={secondary} disabled={busy || !client} onClick={() => { if (method.mode === "redirect") void startRedirect(method.connectionKey); else if (selectedMethod?.connectionKey !== method.connectionKey) resetSelection(method.connectionKey); }}>
-          <AuthMethodIcon method={method} render={renderMethodIcon} theme={appearance?.theme} />
-          <span>{method.mode === "redirect" ? `Continue with ${method.name}` : method.name}</span>
+      {!configError && contentMethods.length > 0 && <div ref={methodChoices} role="tablist" aria-label="Sign-in methods" className="auth-method-tabs" onKeyDown={event => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)'));
+        if (!tabs.length) return;
+        const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (current + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        event.preventDefault(); tabs[next]?.focus();
+      }}>
+        {contentMethods.map((method, index) => <button key={method.connectionKey} id={`${formId}-tab-${index}`} type="button" role="tab" className="auth-method-tab" data-auth-connection={method.connectionKey} data-testid={`auth-${method.mode}-${method.connectionKey}`} aria-selected={selectedMethod?.connectionKey === method.connectionKey} aria-controls={`${formId}-panel`} tabIndex={selectedMethod?.connectionKey === method.connectionKey || !selectedMethod && index === 0 ? 0 : -1} title={method.name} disabled={busy || !client} onClick={() => { if (selectedMethod?.connectionKey !== method.connectionKey || method.mode === "custom-ui" && !customActive) resetSelection(method.connectionKey); }}>
+          {method.name}
         </button>)}
       </div>}
       {!configError && selectionMissing && <p role="status">The selected sign-in method is no longer available. Choose another method to continue.</p>}
-      {!configError && selectedMethod && <div style={{ marginTop: 24, paddingTop: selectedMethod.mode === "custom-ui" ? 0 : 20, borderTop: selectedMethod.mode === "custom-ui" ? undefined : "1px solid var(--auth-border-color)" }}>
-        <button type="button" disabled={busy} onClick={() => resetSelection(null)} style={{ border: 0, background: "transparent", color: "var(--auth-muted-color)", cursor: "pointer", minHeight: 44, padding: 0, marginBottom: 8 }}>← Other sign-in methods</button>
-        <h3 ref={methodHeading} tabIndex={-1} style={{ margin: "0 0 16px", fontSize: 16, fontWeight: 600, display: "flex", alignItems: "center", gap: 10 }}><AuthMethodIcon method={selectedMethod} render={renderMethodIcon} theme={appearance?.theme} />{selectedMethod.name}</h3>
+      {!configError && selectedMethod && <div role="tabpanel" id={`${formId}-panel`} aria-labelledby={selectedTabId} className="auth-method-content">
         {selectedMethod?.mode === "form" && selectedMethod.challenge !== undefined && !formTransactionId && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void startChallenge(); }}>Start {selectedMethod.name}</button>}
         {formChallenge && <div aria-live="polite">
           {formChallenge.kind === "qrcode" && formChallenge.payload && !activeSchema?.fields.some(field => field.type === "qrcode") && <QRCodeSVG value={formChallenge.payload} title="Scan to sign in" size={192} marginSize={4} />}
           <p role="status">{({ pending: "Waiting for confirmation", scanned: "Code scanned", confirming: "Confirm on your device", confirmed: "Confirmation received", expired: "Request expired. Start again.", rejected: "Request rejected. Start again." })[formChallenge.status]}</p>
         </div>}
-        {selectedMethod.mode === "custom-ui" && <div className="auth-custom-content"><CustomLogin key={selectedMethod.connectionKey + ":" + selectedMethod.ui?.componentKey} client={client} method={selectedMethod} registry={loginUi} onSuccess={onSuccess} onBusy={setBusy} onCancelled={() => resetSelection(null)} /></div>}
+        {selectedMethod.mode === "custom-ui" && (customActive ? <div className="auth-custom-content"><CustomLogin key={selectedMethod.connectionKey + ":" + selectedMethod.ui?.componentKey} client={client} method={selectedMethod} registry={loginUi} onSuccess={onSuccess} onBusy={setBusy} onCancelled={() => resetSelection(null)} /></div> : <button type="button" style={primary} disabled={busy || !client} onClick={() => resetSelection(selectedMethod.connectionKey)}>Start {selectedMethod.name}</button>)}
         {selectedMethod?.mode === "form" && activeSchema && <form onSubmit={event => { void submitForm(event); }} aria-label={selectedMethod.name}>
           {activeSchema.notice && <p role={activeSchema.notice.kind === "error" ? "alert" : "status"} style={{ color: activeSchema.notice.kind === 'error' ? 'var(--auth-error-color)' : 'var(--auth-accent-color)', fontSize: 13 }}>{activeSchema.notice.message}</p>}
           <fieldset disabled={busy || !client} style={{ border: 0, margin: 0, padding: 0 }}>
@@ -371,6 +376,14 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
         </button>}
       </div>}
       {slots.afterForm}
+      {!configError && redirectMethods.length > 0 && <>
+        {contentMethods.length > 0 && <div className="auth-method-divider"><span>or continue with</span></div>}
+        <div role="group" aria-label="Other sign-in methods" className="auth-social-methods">
+          {redirectMethods.map(method => <button key={method.connectionKey} type="button" className="auth-social-button" data-auth-connection={method.connectionKey} data-testid={`auth-redirect-${method.connectionKey}`} aria-label={`Continue with ${method.name}`} title={method.name} disabled={busy || !client} onClick={() => { void startRedirect(method.connectionKey); }}>
+            <AuthMethodIcon method={method} render={renderMethodIcon} theme={appearance?.theme} />
+          </button>)}
+        </div>
+      </>}
     </>}
     {slots.footer}
   </section>;

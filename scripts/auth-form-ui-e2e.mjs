@@ -30,11 +30,11 @@ try {
   await select(email.connectionKey);
   await expect(page.getByRole('textbox', { name: '邮箱', exact: true })).toBeVisible(); await expect(page.getByLabel('密码', { exact: true })).toBeVisible();
   await expect(page.getByRole('form', { name: email.name })).toHaveCount(1);
-  await expect(page.getByRole('button', { name: email.name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('tab', { name: email.name, exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('textbox', { name: '邮箱', exact: true }).fill('fixture@example.com'); await page.getByLabel('密码', { exact: true }).fill('fixture-private');
   await select(native.connectionKey); await expect(page.getByLabel('Username', { exact: true })).toBeVisible();
   await select(email.connectionKey); await expect(page.getByRole('textbox', { name: '邮箱', exact: true })).toHaveValue(''); await expect(page.getByLabel('密码', { exact: true })).toHaveValue('');
-  assert.ok(!(await page.getByRole('group', { name: 'Sign-in methods' }).innerText()).includes(email.connectionKey));
+  assert.ok(!(await page.getByRole('tablist', { name: 'Sign-in methods' }).innerText()).includes(email.connectionKey));
   await page.screenshot({ path: artifacts + '/email-switch-fixed.png', fullPage: true });
   checks.push({ name: 'actual-dev-email-selection', passed: true, supplierMocked: false }); await context.close();
 

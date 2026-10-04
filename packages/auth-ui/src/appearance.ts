@@ -41,8 +41,29 @@ export const authStyles = `
 .optimus-auth button:focus-visible, .optimus-auth input:focus-visible, .optimus-auth select:focus-visible {
   outline: 2px solid var(--auth-accent-color); outline-offset: 3px;
 }
-.optimus-auth .auth-method-button:hover:not(:disabled) { border-color: var(--auth-accent-color) !important; }
-.optimus-auth .auth-method-button[aria-pressed="true"] { border-color: var(--auth-accent-color) !important; }
+.optimus-auth .auth-method-tabs {
+  display: flex; width: 100%; min-width: 0; overflow-x: auto;
+  border-bottom: 1px solid var(--auth-border-color); scrollbar-width: thin;
+}
+.optimus-auth .auth-method-tab {
+  flex: 1 0 auto; position: relative; min-height: 44px; padding: 10px 14px;
+  border: 0; border-bottom: 2px solid transparent; background: transparent;
+  color: var(--auth-muted-color); cursor: pointer; font-size: 14px; font-weight: 500; white-space: nowrap;
+}
+.optimus-auth .auth-method-tab[aria-selected="true"] {
+  border-bottom-color: var(--auth-accent-color); color: var(--auth-accent-color); font-weight: 650;
+}
+.optimus-auth .auth-method-tab:focus-visible { outline-offset: -4px; }
+.optimus-auth .auth-method-content { min-width: 0; padding-top: 16px; }
+.optimus-auth .auth-method-divider { display: flex; align-items: center; gap: 14px; margin: 28px 0 18px; color: var(--auth-muted-color); font-size: 12px; }
+.optimus-auth .auth-method-divider::before, .optimus-auth .auth-method-divider::after { content: ''; flex: 1; border-top: 1px solid var(--auth-border-color); }
+.optimus-auth .auth-social-methods { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; max-width: 252px; margin-inline: auto; }
+.optimus-auth .auth-social-button {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 48px; width: 48px; height: 48px;
+  padding: 0; border: 1px solid var(--auth-border-color); border-radius: var(--auth-border-radius);
+  background: var(--auth-input-background-color); color: var(--auth-text-color); cursor: pointer;
+}
+.optimus-auth .auth-social-button:hover:not(:disabled) { border-color: var(--auth-accent-color); }
 .optimus-auth .auth-custom-content { min-width: 0; overflow-wrap: anywhere; }
 .optimus-auth .auth-custom-content input, .optimus-auth .auth-custom-content select { max-width: 100%; box-sizing: border-box; }
 `;

@@ -66,9 +66,11 @@ import { AuthPanel } from '@optimus/auth-ui';
 
 ## 4. 自定义组件展示
 
-入口使用可见的方法按钮。显式指定或 Realm 默认的 form 可以直接展示；不存在默认路径时选择首个 form。custom-ui 始终需要用户选择，不因目录存在而自动 begin。公开目录里的 redirect 默认路径也不会自动跳转。
+输入方式使用顶部 Tab，输入内容在上方，跳转方式以纯图标按钮放在下方。显式指定或 Realm 默认的输入路径优先，否则选择首个 form；Realm 默认路径为 redirect 时仍优先展示输入表单，不自动跳转。custom-ui 需要点击 Tab 或开始按钮，不因目录存在而自动 begin；只有自定义方式时，初始 Tab 先显示开始按钮。
 
-选择 custom-ui 后，同一面板显示方式标题、返回按钮和组件内容。组件不被默认 form 包裹，不新增弹窗，不要求统一步骤 Hook。取消成功正常回到列表。其它方式可重新开始，不保留之前的敏感输入。
+选择 custom-ui 后，在 Tab 下方的同一内容区域显示组件。组件不被默认 form 包裹，不新增弹窗，不要求统一步骤 Hook。取消成功正常回到默认输入 Tab；切换方式不保留之前的敏感输入。
+
+Tab 支持方向键、Home/End 聚焦，Enter/Space 激活；聚焦不发起认证。窄屏 Tab 可以横向滚动，图标自动换行。底部图标保留完整的 aria-label/title，同一个品牌的多条 connectionKey 不合并。按 mode 区分内容和跳转，不在平台中增加供应商品牌判断。
 
 本地注册继续使用：
 
@@ -95,6 +97,8 @@ loginUi.register('supplier.login', lazy(() => import('./SupplierLogin')));
 本轮不修改用户、供应商凭据或数据库；截图与报告保存在 `.dev/auth-acceptance/login-modes-ui`。
 
 2026-10-04 验收：Provider Contract 33、SDK 24、相关 API 41 项通过；SSR 9 项检查、自定义展示浏览器 10 项和表单浏览器 5 项通过；Auth UI 构建、Next 类型检查与 OpenSpec 校验通过。浏览器图片与自定义组件分支使用明确的 fixture，真实 dev 部分验证目录和邮箱/用户名切换，不代表重新完成所有真实第三方授权。
+
+同日按反馈调整为顶部输入 Tab、下方图标区后：SSR 11 项、自定义展示浏览器 11 项和表单浏览器 5 项通过；Auth UI build、Next tsc 与 OpenSpec strict 通过。真实 dev 桌面与 320px 手机号 Tab 截图已核对，无水平溢出；截图存于 `.dev/auth-acceptance/tab-layout`。
 
 全库 API 类型检查仍有现存 Sentry/TypeORM 类型冲突、过期 OSS 测试引用等错误，未作为本轮通过的检查。`auth-portal-fixture-e2e.mjs` 已同步当前字段与按钮选择器并通过语法检查；它要求最新 Next 生产构建，本轮使用 dev 验收脚本完成相同展示范围的验证，没有运行这份生产 fixture。
 

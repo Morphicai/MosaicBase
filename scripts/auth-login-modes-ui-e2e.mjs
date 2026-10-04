@@ -33,7 +33,6 @@ try {
   // Exact method-path selectors inspected on the dev page, 2026-10-04; names need not be unique.
   const select = async key => {
     const button = page.locator(`button[data-auth-connection="${key}"]`);
-    if (!(await button.isVisible())) await page.getByRole('button', { name: 'Other sign-in methods' }).click();
     await button.click();
   };
   await page.route('**/api/auth/**', async route => {
@@ -66,8 +65,20 @@ try {
     throw new Error('Unexpected fixture request path');
   });
   await page.goto(origin + '/examples/auth-custom-ui');
-  await expect(page.getByRole('group', { name: 'Sign-in methods' })).toBeVisible();
+  await expect(page.getByRole('tablist', { name: 'Sign-in methods' })).toBeVisible();
   assert.equal(beginCalls, 0, 'Custom suppliers must not start merely because they are listed');
+  await expect(page.getByRole('tab', { name: 'Standard form', exact: true })).toHaveAttribute('aria-selected', 'true');
+  const formBox = await page.getByRole('tabpanel').boundingBox();
+  const socialBox = await page.getByRole('group', { name: 'Other sign-in methods' }).boundingBox();
+  assert.ok(formBox.y + formBox.height <= socialBox.y, 'Input content must precede the social icons');
+  assert.deepEqual(await page.getByRole('group', { name: 'Other sign-in methods' }).getByRole('button').allTextContents(), ['', '', '']);
+  await page.getByRole('tab', { name: 'Standard form', exact: true }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('tab', { name: 'Missing component', exact: true })).toBeFocused();
+  assert.equal(beginCalls, 0, 'Keyboard focus does not begin a supplier transaction');
+  await page.keyboard.press('End');
+  await expect(page.getByRole('tab', { name: 'Lazy supplier', exact: true })).toBeFocused();
+  checks.push('form-first-tabs-social-icon-footer-and-keyboard-navigation');
   const googleA = page.locator('button[data-auth-connection="google-a"]');
   const googleB = page.locator('button[data-auth-connection="google-b"]');
   await expect(googleA).toBeVisible(); await expect(googleB).toBeVisible();
@@ -102,7 +113,7 @@ try {
 
   signedIn = false; await page.goto(origin + '/examples/auth-custom-ui');
   await select('custom'); await page.getByRole('button', { name: 'Cancel supplier login' }).click();
-  await expect(page.getByRole('group', { name: 'Sign-in methods' })).toBeVisible();
+  await expect(page.getByRole('tablist', { name: 'Sign-in methods' })).toBeVisible();
   await expect(page.locator('.optimus-auth').getByRole('alert')).toHaveCount(0); assert.equal(signedIn, false);
   checks.push('explicit-cancellation');
 
@@ -133,10 +144,10 @@ try {
   assert.ok(beginCalls > retries);
   await select('lazy');
   await expect(page.getByRole('button', { name: 'Continue with supplier' })).toBeVisible();
-  await page.getByRole('button', { name: 'Other sign-in methods' }).click();
-  await expect(page.getByRole('group', { name: 'Sign-in methods' })).toBeVisible();
+  await select('form');
+  await expect(page.getByRole('tablist', { name: 'Sign-in methods' })).toBeVisible();
   assert.equal(signedIn, false);
-  checks.push('rendering-error-cancels-transaction-and-retry-remounts', 'local-lazy-component-and-back-navigation');
+  checks.push('rendering-error-cancels-transaction-and-retry-remounts', 'local-lazy-component-and-tab-switching');
   await page.screenshot({ path: artifacts + '/method-selection.png', fullPage: true });
   await writeFile(artifacts + '/report.json', JSON.stringify({ status: 'passed', apiFixture: true, checks }, null, 2));
   console.log(JSON.stringify({ status: 'passed', apiFixture: true, checks }));

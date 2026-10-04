@@ -253,7 +253,7 @@ try {
   assert.deepEqual(multiConfig, ['google-main', 'username-password', 'google-second', 'password-second']);
   await multiPage.getByTestId('auth-redirect-google-main').waitFor();
   await multiPage.getByTestId('auth-redirect-google-second').waitFor();
-  assert.deepEqual(await multiPage.getByRole('group', { name: 'Sign-in methods' }).getByRole('button', { name: /^Password/ }).allTextContents(), ['Password B', 'Password']);
+  assert.deepEqual(await multiPage.getByRole('tablist', { name: 'Sign-in methods' }).getByRole('tab', { name: /^Password/ }).allTextContents(), ['Password B', 'Password']);
   await multiPage.locator('button[data-auth-connection="password-second"]').click();
   await multiPage.getByLabel('Username').waitFor();
   const beforeSecondGoogle = beginAttempts.length;

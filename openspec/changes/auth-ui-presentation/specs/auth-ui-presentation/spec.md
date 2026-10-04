@@ -18,11 +18,19 @@ Methods SHALL support an optional public logo URL and dark-theme variant. UI SHA
 - **THEN** each remains selectable by its connectionKey and uses the Google brand icon by default
 
 ### Requirement: Method selection and custom content
-UI SHALL offer visible method buttons and a same-panel content region for form/custom-ui. Custom components SHALL start only after selection. Returning or successful cancellation SHALL cancel the current interaction and show method selection without a cancellation error.
+UI SHALL display form/custom-ui tabs above their content and redirect methods as icon-only buttons below. Available form input SHALL be shown initially even when the Realm default is a redirect. Custom components SHALL start only after explicit activation. Successful cancellation SHALL return to the default input tab without a cancellation error. Icon-only buttons SHALL retain accessible names and tooltips; paths SHALL remain independent. Tab focus SHALL support arrow/Home/End navigation without starting authentication.
+
+#### Scenario: Form and social login are available
+- **WHEN** a Realm publishes form methods and redirect methods
+- **THEN** inputs appear beneath top tabs and redirect icons appear below the inputs, including when the default path is a redirect
+
+#### Scenario: Keyboard method selection
+- **WHEN** a user moves tab focus with arrow keys
+- **THEN** no custom authentication begins until the tab is activated with Enter, Space or a click
 
 #### Scenario: Supplier cancels
 - **WHEN** a custom component successfully cancels its transaction
-- **THEN** method selection is shown and no platform session is created
+- **THEN** the default input tab is shown and no platform session is created
 
 #### Scenario: Late supplier completion
 - **WHEN** a user leaves a component before an in-flight supplier action completes
