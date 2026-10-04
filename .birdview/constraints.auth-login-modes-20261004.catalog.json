@@ -1,0 +1,818 @@
+{
+  "schema": "birdview.constraint-catalog/v1",
+  "project": {
+    "name": "Optimus Auth · 已审查源码（2026-10-04 · 4d04653）",
+    "revision": "4d04653705a7b280bc599f4854864ff8484e98f4"
+  },
+  "coverage": {
+    "checkedAt": "2026-10-04T07:30:08.075Z",
+    "snapshot": "committed-HEAD",
+    "shallow": false,
+    "entries": [
+      "AGENTS.md",
+      "CLAUDE.md"
+    ],
+    "checkedPaths": [
+      "AGENTS.md",
+      "docs/AUTH_LOGIN_MODES_DESIGN.md",
+      "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
+      "docs/AUTH_UI_PRESENTATION.md",
+      "docs/AUTH_RCAM_MODEL.md"
+    ],
+    "excluded": [
+      {
+        "path": "openspec/changes/archive/2026-09-12-platform-gateway-topology/design.md",
+        "reason": "historical"
+      },
+      {
+        "path": "openspec/changes/archive/2026-09-05-extract-partner-service/tasks.md",
+        "reason": "historical"
+      },
+      {
+        "path": "CLAUDE.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/README.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/DOCUMENTATION.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "ROADMAP.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/HANDOFF_2026-08-31.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/PORT_ALLOCATION.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/THIRD_PARTY_ONBOARDING.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "TASKS.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "ARCHITECTURE.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/AUTH_ARCHITECTURE.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/AUTH_ACCOUNT_IDENTIFIER_MODEL.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/AUTH_TWO_PROVIDER_LOGIN_FLOWS.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/AUTH_REALM_DOMAIN_EXAMPLES.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/AUTH_ADMIN_CONFIGURATION_DESIGN.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/AUTH_ADAPTER_METHOD_EXPOSURE.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/AUTH_PROVIDER_EXTENSION_PROTOCOL.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/AUTH_PROVIDER_ADMIN_COMPONENTS.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/AUTH_BETTER_AUTH_MANAGEMENT.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/AUTH_SUPABASE_PHONE_OTP.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/AUTH_PHONE_OTP_RISK.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/AUTH_ACCEPTANCE.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "packages/auth-sdk/README.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "packages/auth-ui/README.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "packages/auth-provider-better-auth-service/README.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "packages/optimus-next/docs/AUTH_USAGE.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/PLATFORM_CAPABILITY_REQUIREMENTS.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/INFRASTRUCTURE_ABSTRACTION.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/ENVIRONMENT.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/GATEWAY_SCOPE_ROUTING.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/SECURITY_MODEL.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/SECURITY_FOR_CUSTOMERS.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/ORDER_PURCHASE_LOOP.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/OPTIMUS_CLI_DESIGN.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": ".birdview/README.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/README.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "openspec/changes/auth-account-identifier-ownership/tasks.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "openspec/changes/auth-local-identity-providers/tasks.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "openspec/changes/auth-service-extraction/tasks.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "openspec/changes/gateway-runtime-hardening/tasks.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "openspec/changes/extract-order-service/tasks.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "openspec/changes/platform-closed-loop/tasks.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "openspec/changes/micro-frontend/tasks.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "packages/optimus-cli/README.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "packages/optimus-cli/GOOGLE_SETUP.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/research/COMPETITOR_REFERENCE_RESEARCH.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/auth/designs/AUTH_MULTI_PROVIDER_DESIGN.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/auth/records/AUTH_PROVIDER_CONSUMPTION_ACCEPTANCE_2026-10-02.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/auth/records/AUTH_LOGIN_MODES_delivery-record_2026-10-03.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/auth/records/AUTH_UI_ACCEPTANCE_2026-10-04.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "openspec/specs/auth-ui-presentation/spec.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/auth/records/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "examples/infra-demo/README.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": ".kiro/specs/subapp-lifecycle-protocol/requirements.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": ".birdview/RECONCILIATION_2026-09-28.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": ".birdview/RECONCILIATION_2026-10-02.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": ".birdview/REFRESH_2026-10-03.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/db-migrations-legacy/README.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/auth-provider-broker-services-v1/README.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "openspec/changes/auth-account-identifier-ownership/inventory-2026-09-29.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "openspec/changes/auth-account-identifier-ownership/provider-acceptance-2026-09-29.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/auth/records/AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/TASKS_ARCHIVE_2026-08-to-09.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/auth/designs/AUTH_BROKER_FINAL_DESIGN.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/auth/records/AUTH_ARCHITECTURE_REVIEW_2026-09-30.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/auth/records/AUTH_BROKER_REVIEW_RESPONSE_2026-09-30.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/auth/designs/AUTH_BETTER_AUTH_RESEARCH.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/auth/designs/AUTH_PROVIDER_ACCEPTANCE_PLAN.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      },
+      {
+        "path": "docs/history/auth/records/AUTH_ADMIN_CONFIGURATION_VERIFICATION_2026-10-01.md",
+        "reason": "outside-scoped-login-mode-rule-review"
+      }
+    ],
+    "unresolved": [
+      {
+        "from": "CLAUDE.md",
+        "target": "design.md",
+        "reason": "outside-or-missing"
+      },
+      {
+        "from": "docs/history/HANDOFF_2026-08-31.md",
+        "target": "design.md",
+        "reason": "outside-or-missing"
+      },
+      {
+        "from": "docs/PLATFORM_CAPABILITY_REQUIREMENTS.md",
+        "target": "COMPETITOR_REFERENCE_RESEARCH.md",
+        "reason": "outside-or-missing"
+      },
+      {
+        "from": "docs/INFRASTRUCTURE_ABSTRACTION.md",
+        "target": "column-audit.md",
+        "reason": "outside-or-missing"
+      },
+      {
+        "from": "docs/INFRASTRUCTURE_ABSTRACTION.md",
+        "target": "proposal.md",
+        "reason": "outside-or-missing"
+      },
+      {
+        "from": "docs/INFRASTRUCTURE_ABSTRACTION.md",
+        "target": "requirements.md",
+        "reason": "outside-or-missing"
+      },
+      {
+        "from": "docs/SECURITY_MODEL.md",
+        "target": "platform-trust-model/design.md",
+        "reason": "outside-or-missing"
+      },
+      {
+        "from": "docs/SECURITY_MODEL.md",
+        "target": "design.md",
+        "reason": "outside-or-missing"
+      },
+      {
+        "from": "openspec/changes/extract-order-service/tasks.md",
+        "target": "v0-closed-loop-milestone/tasks.md",
+        "reason": "outside-or-missing"
+      },
+      {
+        "from": "docs/history/auth/records/AUTH_LOGIN_MODES_delivery-record_2026-10-03.md",
+        "target": "AUTH_SUPABASE_PHONE_OTP.md",
+        "reason": "outside-or-missing"
+      },
+      {
+        "from": ".birdview/RECONCILIATION_2026-09-28.md",
+        "target": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
+        "reason": "outside-or-missing"
+      },
+      {
+        "from": ".birdview/RECONCILIATION_2026-09-28.md",
+        "target": "openspec/changes/portal-auth-consumption/specs/auth-sdk/spec.md",
+        "reason": "outside-or-missing"
+      },
+      {
+        "from": ".birdview/RECONCILIATION_2026-09-28.md",
+        "target": "openspec/changes/portal-auth-consumption/specs/auth-ui/spec.md",
+        "reason": "outside-or-missing"
+      }
+    ],
+    "uninspectedPaths": [],
+    "semanticReview": "partial: login modes and UI handoff rules only",
+    "limitations": [
+      "Only tracked entry files and their local Markdown references are collected.",
+      "Uncommitted files, external references, implicit contracts and host/user instructions need separate inspection.",
+      "Sections are source material, not automatically effective or verified rules.",
+      "History counts use current file paths; rename ancestry is not followed.",
+      "Committed discovery: 73 files / 648 sections. Only five Auth instruction/design sources are included in this review; 68 other source files are excluded from semantic rule review.",
+      "Governance commit 4d04653 was reviewed against b1952a5: no changes in inspected Auth product source paths; normative login-mode rules preserved while delivery logs/links moved to history. This catalog reflects committed governed documents.",
+      "This review does not re-run supplier authentication, SMS/email delivery, database or full Auth behavioral acceptance."
+    ]
+  },
+  "references": [
+    {
+      "from": "docs/AUTH_LOGIN_MODES_DESIGN.md",
+      "to": "docs/AUTH_UI_PRESENTATION.md",
+      "target": "AUTH_UI_PRESENTATION.md"
+    },
+    {
+      "from": "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
+      "to": "docs/AUTH_LOGIN_MODES_DESIGN.md",
+      "target": "AUTH_LOGIN_MODES_DESIGN.md"
+    }
+  ],
+  "sources": [
+    {
+      "id": "source-a54ff182c7e8acf5",
+      "path": "AGENTS.md",
+      "kind": "instruction",
+      "scope": ".",
+      "discoveredFrom": null,
+      "applicability": "unreviewed",
+      "text": "<!-- birdview:mode:start -->\nBirdview mode: on-demand\nBirdview foundation: on\nFor every authorized coding task, even when the Birdview skill is not activated: read related implementations, callers and applicable design decisions before editing. Resolve questions from source; ask only about material unresolved choices. Keep changes focused and avoid abstractions without concrete benefit. For bug fixes, establish reproduction or concrete failure evidence; favor tests of observable behavior. Verify the original request and report actual checks and limitations honestly. When coordinating with other agents, inspect existing shared task records, record time, base commit and scope there, and clear only your own temporary claims on completion.\nThese foundation rules do not require reading the skill, creating a map or activity records, starting an architecture review, or requesting approval for routine authorized work. Follow the host's instruction precedence and explicit user directions. The mode below controls the architecture-map workflow only.\nUse the Birdview skill only when the user explicitly invokes it through the host skill selector, names Birdview, or asks to see an architecture/change map before editing (for example: 改前先看图). Ordinary coding or feature-planning requests do not activate Birdview.\nWhen active, first inspect existing project maps and report the reusable path or checked locations and why a new map is needed. Follow the skill to validate/reuse the map, preview it, and declare affected modules before editing.\nAfter displaying the map and concrete change plan, wait for user confirmation before implementation. Preparing map and plan artifacts is allowed beforehand. Reuse confirmation of the same displayed plan; confirm material scope changes. Auto mode is not approval. Honor an explicit task-specific waiver.\nPlanning alone does not authorize code edits or fabricated activity. A one-task request overrides this mode for that task without changing this block. If the skill is unavailable, report it rather than claim its workflow ran.\nThis is agent guidance, not a filesystem write interceptor. Preserve all instructions outside this managed block.\n<!-- birdview:mode:end -->\n\n## 迭代期接口规则\n\n项目尚未上线。开发中的 API、SDK 与组件接口不承担向后兼容承诺；改动接口时同步修改仓库内调用方、文档与测试，并删除仅为旧调用形式存在的端点、别名和委托层。不要为假设中的外部消费者增加兼容代码。数据迁移、密钥和身份安全仍按各自约束处理；上线前再明确稳定接口与兼容策略。\n\n## 开发测试数据规则\n\n项目尚未上线，历史测试数据不构成兼容要求。模型调整可以清理对应模块的旧测试数据并重建当前模型的测试基线；不要为保留旧测试配置、账号或会话增加回填、旧名称转换和运行时兼容分支。清理要明确模块范围，使用现有数据库结构管理机制，并记录实际影响。\n\n## 文档治理\n\n当前入口为 `docs/README.md`，维护规则见 `docs/DOCUMENTATION.md`。当前指南不追加迭代流水；TASKS 只索引未完成和延期工作。已完成变更同步主规范后归档，已替代/停止的计划保留原未完成事实。历史验收和 Birdview 版本记录不作为当前能力证明；移动文档要修正当前引用，不创建旧路径占位。接口及文档变动完成后运行 `pnpm check:docs`。",
+      "sections": [
+        {
+          "id": "source-a54ff182c7e8acf5-s1",
+          "title": "迭代期接口规则",
+          "level": 2,
+          "line": 13,
+          "endLine": 16,
+          "text": "## 迭代期接口规则\n\n项目尚未上线。开发中的 API、SDK 与组件接口不承担向后兼容承诺；改动接口时同步修改仓库内调用方、文档与测试，并删除仅为旧调用形式存在的端点、别名和委托层。不要为假设中的外部消费者增加兼容代码。数据迁移、密钥和身份安全仍按各自约束处理；上线前再明确稳定接口与兼容策略。\n"
+        },
+        {
+          "id": "source-a54ff182c7e8acf5-s2",
+          "title": "开发测试数据规则",
+          "level": 2,
+          "line": 17,
+          "endLine": 20,
+          "text": "## 开发测试数据规则\n\n项目尚未上线，历史测试数据不构成兼容要求。模型调整可以清理对应模块的旧测试数据并重建当前模型的测试基线；不要为保留旧测试配置、账号或会话增加回填、旧名称转换和运行时兼容分支。清理要明确模块范围，使用现有数据库结构管理机制，并记录实际影响。\n"
+        },
+        {
+          "id": "source-a54ff182c7e8acf5-s3",
+          "title": "文档治理",
+          "level": 2,
+          "line": 21,
+          "endLine": 23,
+          "text": "## 文档治理\n\n当前入口为 `docs/README.md`，维护规则见 `docs/DOCUMENTATION.md`。当前指南不追加迭代流水；TASKS 只索引未完成和延期工作。已完成变更同步主规范后归档，已替代/停止的计划保留原未完成事实。历史验收和 Birdview 版本记录不作为当前能力证明；移动文档要修正当前引用，不创建旧路径占位。接口及文档变动完成后运行 `pnpm check:docs`。"
+        }
+      ],
+      "history": {
+        "complete": true,
+        "version": 3,
+        "lastEdited": "2026-10-04T15:26:28+08:00",
+        "commit": "4d04653705a7b280bc599f4854864ff8484e98f4"
+      }
+    },
+    {
+      "id": "source-27d6c33f56b31a9d",
+      "path": "docs/AUTH_RCAM_MODEL.md",
+      "kind": "reference",
+      "scope": null,
+      "discoveredFrom": "docs/README.md",
+      "applicability": "unreviewed",
+      "text": "# RCAM：Realm–Connection–Account 模型\n\n> RCAM = **Realm–Connection–Account Model**。这是 Optimus Auth 提出的认证与账号归属模型名称，不是已有行业标准，也不是权限控制模型。Domain 级归属、可信 Google 规范身份、按策略的跨 Provider 邮箱候选、一次性旧账号补证、标识生命周期审计、自建 Realm/Domain 与资源会话范围已实施；真实 Google Social/Microsoft 证明及短信 OTP 仍待外部验收。[当前 Auth 事实](AUTH_ARCHITECTURE.md)与[目标架构](history/auth/designs/AUTH_MULTI_PROVIDER_DESIGN.md)应分别阅读。\n\n## 一句话定义\n\nRCAM 用三个核心抽象描述一次登录：**Realm** 决定入口及其 Identity Domain，**Connection** 指定实际执行的供应商与登录方式，**Account** 是最终稳定的 `ClientUser.userId`。外部身份、已验证标识及证明材料连接 Connection 与 Account；平台完成归属后才签发会话。\n\n```mermaid\nflowchart LR\n  R[Realm 发布的登录路径] --> T[认证事务]\n  P[Provider 身份证明] --> T\n  T --> M[RCAM 账号归属判定]\n  D[Identity Domain 策略] --> M\n  X[已绑定外部身份] --> M\n  A[当前已验证的邮箱／手机等别名] --> M\n  M -->|LINK / CREATE| U[ClientUser.userId]\n  M -->|PENDING / CONFLICT / REJECT| H[待补证或冲突处理]\n  U --> S[平台会话]\n```\n\n## 三个核心抽象及绑定依据\n\n| 核心抽象 | 回答的问题 | 关键关系 |\n|---|---|---|\n| Realm | 从哪个入口登录？ | 指向 Identity Domain，发布一个或多个 Connection |\n| Connection | 用哪条供应商登录路径？ | 对应一次固定的认证事务，验证出上游身份 |\n| Account | 这次登录归属哪个平台账号？ | 稳定 `ClientUser.userId`，可绑定多个外部身份及已验证标识 |\n\n模型的主链路是 `Realm → Connection → 已验证身份与证据 → Account → 平台会话`。其中 Identity Domain 是账号归属的**范围**，ExternalIdentity、CanonicalIdentity 与 AccountIdentifier 是**绑定依据**；它们不被省略，只是不作为模型名中的主层级。\n\n## 关联数据\n\n| 对象 | 在模型中的作用 |\n|---|---|\n| `IdentityDomain` | 归属和唯一约束的作用域；多个 Realm 可按管理员配置共享或分离 |\n| `Realm` | 发布登录路径、交互和会话要求；不直接决定跨供应商账号归属 |\n| `Connection` | 明确一条 Provider 与认证方式的路径；认证事务固定在该路径 |\n| `ClientUser.userId` | 稳定的平台账号 ID，业务数据引用它；不使用邮箱或手机号作为主键 |\n| `ExternalIdentity` | `(domain, connection, issuer, subject) → userId`；同一 Provider 身份的再次登录优先命中它 |\n| `CanonicalIdentity` | 经适配器证明为同一上游原始身份时，跨路径复用规范键，例如 Google `iss + sub` |\n| `AccountIdentifier` | 当前已验证的邮箱／手机号／用户名别名；同一 Domain 的同一个值至多正式归属一个账号，一个账号可有多个不同邮箱 |\n| `Evidence` | 本次认证与标识验证的来源、subject、时间和验证方式；资料快照或前端传入的布尔值不构成证据 |\n| `DomainPolicy` | 指定哪些证据可用于自动关联、何时需要旧账号再认证、如何处理无法归属的新身份 |\n\n## 判定函数\n\n对一次经过认证的事务，记 `resolve(domain, connection, externalIdentity, evidence, policy)` 的结果为：\n\n| 结果 | 含义 |\n|---|---|\n| `LINK(userId)` | 证据允许把新路径绑定到已有账号，或准确外部身份本来就属于该账号 |\n| `CREATE` | 没有已归属目标且满足注册策略；原子创建 `ClientUser` 和已验证的绑定 |\n| `PENDING` | Provider 已认证，但账号归属或标识控制权证明不足；保留有期限的关联／验证事务，不授予候选旧账号权限 |\n| `CONFLICT` | 不同已绑定身份或不同标识指向不同用户；保留原归属，进入审计和显式处理 |\n| `REJECT` | 认证失败、路径已停用、事务重放或违反不可降低的安全规则 |\n\n判定顺序：**准确外部身份 → 可信规范身份 → 已验证标识候选及 Domain Policy → 创建／待补证／冲突**。`LINK` 和 `CREATE` 才能在归属完成后签发平台会话；`PENDING` 不等于已经登录候选账号。未验证邮箱的新身份是否允许先建立一个独立账号，是注册 Policy 的明确选择；若选择 `CREATE`，不得把未验证邮箱写入正式别名，也不得以后仅凭同值静默合并两份业务数据。\n\n## 必须保持的约束\n\n1. **域内唯一**：`(domain, kind, normalized-value)` 的当前已验证登录别名只归属一个 `userId`；该唯一性不包含 Connection。一个 `userId` 可以有多个不同邮箱；模型不判断自然人是否相同。\n2. **稳定身份先于可变资料**：同一 Google `sub` 或 GitHub 用户 ID 再次登录仍命中已绑定的 `userId`，即使主邮箱变化；新旧邮箱的绑定状态单独处理，不通过邮箱变化改写外部身份归属。\n3. **证据与权限分开**：两个 Provider 返回相同邮箱只产生候选；邮箱验证来源可信且 Domain Policy 允许时可自动绑定，否则补证。邮箱可能换主，敏感目标账号可要求独立于该邮箱的旧凭据。\n4. **不凭未验证资料接管账号**：未验证邮箱和手机号不占正式别名，也不能使后来验证该值的人获得预填者留下的密码或旧账号权限。\n5. **冲突不静默合并**：已属于不同 `userId` 的身份不会因邮箱后来相同而改绑；账号与业务数据合并是独立的受审计操作。\n6. **原子落库**：账号、身份和正式标识的归属使用数据库唯一约束与事务处理并发；先判定成功再签发平台会话。\n\n## 两次登录示例\n\n| 第一次 | 第二次 | RCAM 裁决 |\n|---|---|---|\n| Auth0 Google 已验证邮箱 E，建立 U1 | Supabase Microsoft 可信验证 E | 先查准确身份；未命中则查 E → U1。若 Domain 允许可信自动关联，`LINK(U1)`；否则 `PENDING`，证明旧账号后再 `LINK(U1)` |\n| Google 已验证 E，建立 U1 | Microsoft 仅声称 E，邮箱未验证 | E 不能单独授权；可通过旧 Google 账号再认证后绑定 Microsoft 身份，否则 `PENDING` 或按明确注册 Policy 建独立账号且不绑定 E |\n| Microsoft 仅声称 E，没有正式归属 | Google 可信验证 E | 未验证声明不占 E；Google 可按注册 Policy `CREATE` 用户并绑定 E。之后 Microsoft 要重新认证并按策略绑定 |\n| GitHub 用户 ID 已绑定 U1，邮箱从 E1 换到 E2 | 同一 GitHub 用户 ID 再次登录 | 准确外部身份直接 `LINK(U1)`；E2 的验证与占用另行处理，E1 是否保留也另行处理 |\n\n更完整的时序与“后来才验证邮箱”的分支见[两次登录流程讨论稿](AUTH_TWO_PROVIDER_LOGIN_FLOWS.md)；表结构和唯一键见[账号标识技术设计](AUTH_ACCOUNT_IDENTIFIER_MODEL.md)。\n\n## 与 RBAC 的关系\n\nRBAC 判断**已有主体能做什么**；RCAM 判断**这次从某个 Realm、通过某条 Connection 认证的身份，应归属哪个平台 Account**。两者处于不同阶段：RCAM 先确定 `userId` 和会话，随后业务授权再评估该会话可访问哪些资源。",
+      "sections": [
+        {
+          "id": "source-27d6c33f56b31a9d-s1",
+          "title": "RCAM：Realm–Connection–Account 模型",
+          "level": 1,
+          "line": 1,
+          "endLine": 4,
+          "text": "# RCAM：Realm–Connection–Account 模型\n\n> RCAM = **Realm–Connection–Account Model**。这是 Optimus Auth 提出的认证与账号归属模型名称，不是已有行业标准，也不是权限控制模型。Domain 级归属、可信 Google 规范身份、按策略的跨 Provider 邮箱候选、一次性旧账号补证、标识生命周期审计、自建 Realm/Domain 与资源会话范围已实施；真实 Google Social/Microsoft 证明及短信 OTP 仍待外部验收。[当前 Auth 事实](AUTH_ARCHITECTURE.md)与[目标架构](history/auth/designs/AUTH_MULTI_PROVIDER_DESIGN.md)应分别阅读。\n"
+        },
+        {
+          "id": "source-27d6c33f56b31a9d-s2",
+          "title": "一句话定义",
+          "level": 2,
+          "line": 5,
+          "endLine": 21,
+          "text": "## 一句话定义\n\nRCAM 用三个核心抽象描述一次登录：**Realm** 决定入口及其 Identity Domain，**Connection** 指定实际执行的供应商与登录方式，**Account** 是最终稳定的 `ClientUser.userId`。外部身份、已验证标识及证明材料连接 Connection 与 Account；平台完成归属后才签发会话。\n\n```mermaid\nflowchart LR\n  R[Realm 发布的登录路径] --> T[认证事务]\n  P[Provider 身份证明] --> T\n  T --> M[RCAM 账号归属判定]\n  D[Identity Domain 策略] --> M\n  X[已绑定外部身份] --> M\n  A[当前已验证的邮箱／手机等别名] --> M\n  M -->|LINK / CREATE| U[ClientUser.userId]\n  M -->|PENDING / CONFLICT / REJECT| H[待补证或冲突处理]\n  U --> S[平台会话]\n```\n"
+        },
+        {
+          "id": "source-27d6c33f56b31a9d-s3",
+          "title": "三个核心抽象及绑定依据",
+          "level": 2,
+          "line": 22,
+          "endLine": 31,
+          "text": "## 三个核心抽象及绑定依据\n\n| 核心抽象 | 回答的问题 | 关键关系 |\n|---|---|---|\n| Realm | 从哪个入口登录？ | 指向 Identity Domain，发布一个或多个 Connection |\n| Connection | 用哪条供应商登录路径？ | 对应一次固定的认证事务，验证出上游身份 |\n| Account | 这次登录归属哪个平台账号？ | 稳定 `ClientUser.userId`，可绑定多个外部身份及已验证标识 |\n\n模型的主链路是 `Realm → Connection → 已验证身份与证据 → Account → 平台会话`。其中 Identity Domain 是账号归属的**范围**，ExternalIdentity、CanonicalIdentity 与 AccountIdentifier 是**绑定依据**；它们不被省略，只是不作为模型名中的主层级。\n"
+        },
+        {
+          "id": "source-27d6c33f56b31a9d-s4",
+          "title": "关联数据",
+          "level": 2,
+          "line": 32,
+          "endLine": 45,
+          "text": "## 关联数据\n\n| 对象 | 在模型中的作用 |\n|---|---|\n| `IdentityDomain` | 归属和唯一约束的作用域；多个 Realm 可按管理员配置共享或分离 |\n| `Realm` | 发布登录路径、交互和会话要求；不直接决定跨供应商账号归属 |\n| `Connection` | 明确一条 Provider 与认证方式的路径；认证事务固定在该路径 |\n| `ClientUser.userId` | 稳定的平台账号 ID，业务数据引用它；不使用邮箱或手机号作为主键 |\n| `ExternalIdentity` | `(domain, connection, issuer, subject) → userId`；同一 Provider 身份的再次登录优先命中它 |\n| `CanonicalIdentity` | 经适配器证明为同一上游原始身份时，跨路径复用规范键，例如 Google `iss + sub` |\n| `AccountIdentifier` | 当前已验证的邮箱／手机号／用户名别名；同一 Domain 的同一个值至多正式归属一个账号，一个账号可有多个不同邮箱 |\n| `Evidence` | 本次认证与标识验证的来源、subject、时间和验证方式；资料快照或前端传入的布尔值不构成证据 |\n| `DomainPolicy` | 指定哪些证据可用于自动关联、何时需要旧账号再认证、如何处理无法归属的新身份 |\n"
+        },
+        {
+          "id": "source-27d6c33f56b31a9d-s5",
+          "title": "判定函数",
+          "level": 2,
+          "line": 46,
+          "endLine": 59,
+          "text": "## 判定函数\n\n对一次经过认证的事务，记 `resolve(domain, connection, externalIdentity, evidence, policy)` 的结果为：\n\n| 结果 | 含义 |\n|---|---|\n| `LINK(userId)` | 证据允许把新路径绑定到已有账号，或准确外部身份本来就属于该账号 |\n| `CREATE` | 没有已归属目标且满足注册策略；原子创建 `ClientUser` 和已验证的绑定 |\n| `PENDING` | Provider 已认证，但账号归属或标识控制权证明不足；保留有期限的关联／验证事务，不授予候选旧账号权限 |\n| `CONFLICT` | 不同已绑定身份或不同标识指向不同用户；保留原归属，进入审计和显式处理 |\n| `REJECT` | 认证失败、路径已停用、事务重放或违反不可降低的安全规则 |\n\n判定顺序：**准确外部身份 → 可信规范身份 → 已验证标识候选及 Domain Policy → 创建／待补证／冲突**。`LINK` 和 `CREATE` 才能在归属完成后签发平台会话；`PENDING` 不等于已经登录候选账号。未验证邮箱的新身份是否允许先建立一个独立账号，是注册 Policy 的明确选择；若选择 `CREATE`，不得把未验证邮箱写入正式别名，也不得以后仅凭同值静默合并两份业务数据。\n"
+        },
+        {
+          "id": "source-27d6c33f56b31a9d-s6",
+          "title": "必须保持的约束",
+          "level": 2,
+          "line": 60,
+          "endLine": 68,
+          "text": "## 必须保持的约束\n\n1. **域内唯一**：`(domain, kind, normalized-value)` 的当前已验证登录别名只归属一个 `userId`；该唯一性不包含 Connection。一个 `userId` 可以有多个不同邮箱；模型不判断自然人是否相同。\n2. **稳定身份先于可变资料**：同一 Google `sub` 或 GitHub 用户 ID 再次登录仍命中已绑定的 `userId`，即使主邮箱变化；新旧邮箱的绑定状态单独处理，不通过邮箱变化改写外部身份归属。\n3. **证据与权限分开**：两个 Provider 返回相同邮箱只产生候选；邮箱验证来源可信且 Domain Policy 允许时可自动绑定，否则补证。邮箱可能换主，敏感目标账号可要求独立于该邮箱的旧凭据。\n4. **不凭未验证资料接管账号**：未验证邮箱和手机号不占正式别名，也不能使后来验证该值的人获得预填者留下的密码或旧账号权限。\n5. **冲突不静默合并**：已属于不同 `userId` 的身份不会因邮箱后来相同而改绑；账号与业务数据合并是独立的受审计操作。\n6. **原子落库**：账号、身份和正式标识的归属使用数据库唯一约束与事务处理并发；先判定成功再签发平台会话。\n"
+        },
+        {
+          "id": "source-27d6c33f56b31a9d-s7",
+          "title": "两次登录示例",
+          "level": 2,
+          "line": 69,
+          "endLine": 79,
+          "text": "## 两次登录示例\n\n| 第一次 | 第二次 | RCAM 裁决 |\n|---|---|---|\n| Auth0 Google 已验证邮箱 E，建立 U1 | Supabase Microsoft 可信验证 E | 先查准确身份；未命中则查 E → U1。若 Domain 允许可信自动关联，`LINK(U1)`；否则 `PENDING`，证明旧账号后再 `LINK(U1)` |\n| Google 已验证 E，建立 U1 | Microsoft 仅声称 E，邮箱未验证 | E 不能单独授权；可通过旧 Google 账号再认证后绑定 Microsoft 身份，否则 `PENDING` 或按明确注册 Policy 建独立账号且不绑定 E |\n| Microsoft 仅声称 E，没有正式归属 | Google 可信验证 E | 未验证声明不占 E；Google 可按注册 Policy `CREATE` 用户并绑定 E。之后 Microsoft 要重新认证并按策略绑定 |\n| GitHub 用户 ID 已绑定 U1，邮箱从 E1 换到 E2 | 同一 GitHub 用户 ID 再次登录 | 准确外部身份直接 `LINK(U1)`；E2 的验证与占用另行处理，E1 是否保留也另行处理 |\n\n更完整的时序与“后来才验证邮箱”的分支见[两次登录流程讨论稿](AUTH_TWO_PROVIDER_LOGIN_FLOWS.md)；表结构和唯一键见[账号标识技术设计](AUTH_ACCOUNT_IDENTIFIER_MODEL.md)。\n"
+        },
+        {
+          "id": "source-27d6c33f56b31a9d-s8",
+          "title": "与 RBAC 的关系",
+          "level": 2,
+          "line": 80,
+          "endLine": 82,
+          "text": "## 与 RBAC 的关系\n\nRBAC 判断**已有主体能做什么**；RCAM 判断**这次从某个 Realm、通过某条 Connection 认证的身份，应归属哪个平台 Account**。两者处于不同阶段：RCAM 先确定 `userId` 和会话，随后业务授权再评估该会话可访问哪些资源。"
+        }
+      ],
+      "history": {
+        "complete": true,
+        "version": 2,
+        "lastEdited": "2026-10-04T15:26:28+08:00",
+        "commit": "4d04653705a7b280bc599f4854864ff8484e98f4"
+      }
+    },
+    {
+      "id": "source-ef0bb56b2eb0e3f2",
+      "path": "docs/AUTH_LOGIN_MODES_DESIGN.md",
+      "kind": "reference",
+      "scope": null,
+      "discoveredFrom": "docs/README.md",
+      "applicability": "unreviewed",
+      "text": "# Auth 三种接入方式与适配器登录组件\n\n当前接口见本文、`openspec/specs/auth-login-modes` 与导出类型；历史实施变更已归档。\n\n## 1. 目标与职责\n\n只支持 `mode: form | redirect | custom-ui`。验证码、Magic Link、二维码是供应商认证能力，不是新增顶层模式。没有统一 useAuthFlow；各适配器拥有登录步骤和字段语义。\n\n| 层 | 负责 |\n| --- | --- |\n| 服务端适配器 | 返回模式／表单／本地组件 key；执行供应商动作；验证身份证明 |\n| 登录组件 | 自主管理输入、步骤、重试、等待、取消及自身布局 |\n| Auth UI | 方法选择、默认表单、加载已注册组件、当前事务生命周期与可信完成通知 |\n| SDK | 配置、开始、invoke、finish、cancel、可信用户查询及状态订阅；无 React/DOM/供应商 SDK |\n| 平台 Runtime | 固定 Realm/Domain/Connection、准入和并发保护、验证完成凭据、RCAM 与平台 Session |\n\nFormSchema 是默认渲染器的工具，不要求 custom-ui 提供它。供应商可使用自己的组件、Hook 或内部状态机；原生密码的 CredentialRequest Policy 继续负责其真实策略，不作为其他供应商的表单模型。\n\n## 2. 三种方式\n\n```ts\ntype AuthLoginMode = 'form' | 'redirect' | 'custom-ui';\n```\n\n- form：静态 form 用于 SSR；begin 的动态 form 优先。普通凭据可直接 complete(values)。需要多步时 form.actions 声明 key/label/fieldIds/availableAt，UI 调 invoke 并显示适配器返回的下一份 form／challenge 和安全 notice。动作列表、冷却与供应商步骤由适配器控制，SDK 不识别动作名称；服务器执行 availableAt 限制。\n- redirect：使用实际供应商 authorization URL 和 OIDC code/state + PKCE；平台回调验证后设置 Cookie。标准 IdP 不实现私有证明协议。\n- custom-ui：使用 ui.componentKey 加载部署代码中注册的组件。组件调用限定事务的 bridge，返回完成票据给 onReady；不依赖统一字段或步骤。\n\nFormSchema 中的 OTP、二维码展示、Challenge 和 polling 仍是可选描述工具，不表示已有真实供应商的扫码认证。\n\n## 3. 自定义 UI 注册与接口\n\n```tsx\nimport { AuthProvider, AuthPanel, createLoginUiRegistry } from '@optimus/auth-ui';\nimport { SupplierLogin } from './supplier/react';\n\nconst loginUi = createLoginUiRegistry();\nloginUi.register('supplier.login', SupplierLogin);\n\n<AuthProvider realmKey=\"default-client\" loginUi={loginUi}>\n  <AuthPanel />\n</AuthProvider>\n```\n\n组件 props：\n\n```ts\ninterface ProviderLoginProps {\n  method: AuthMethod;\n  context: { transactionId: string; mode: 'custom-ui' };\n  bridge: {\n    invoke(action: string, values?: Record<string, unknown>): Promise<AuthResult<AuthAdapterResponse>>;\n  };\n  onReady(completionTicket: string): Promise<AuthResult<{ user: AuthUser }>>;\n  onCancel(): Promise<AuthResult<{ cancelled: true }>>;\n}\n```\n\n注册表支持本地组件与 React.lazy；同 key 重复注册、URL key 被拒绝。SSR 显示可见入口；用户选择 custom-ui 后，客户端取得事务再加载组件。组件未安装会明确不可用，不静默换 Connection。Web 与未来 Native 分别注册组件；本轮不增加 auth-next/auth-native。Logo、外观、自定义内容区域与正常取消体验见 [Auth UI 展示与定制](AUTH_UI_PRESENTATION.md)。\n\n`CustomLogin` 只管理事务生命期，不编排供应商步骤。切换方式或卸载后失效的回调被忽略；等待中的动作返回后会再次取消旧事务。进入最终完成时选择器禁用。取消被并发锁拒绝时，不会宣称服务器已取消。\n\n## 4. 服务端动作与完成交接\n\n```text\nbegin → 适配器组件／默认表单\n  → invoke(action, values) → 适配器自己的任意步骤\n  → Driver 返回已验证 identity\n  → Core 返回短期 completionTicket\n  → finish → 来源重验与身份准入 → RCAM → 平台 Cookie Session\n  → SDK 查询可信 Session → SIGNED_IN\n```\n\n运行接口：\n\n| 接口 | 输入／结果 |\n| --- | --- |\n| POST /api/auth/realms/:realm/begin | 固定 connectionKey；返回三种 mode、公开描述和发起端 transactionToken |\n| POST /api/auth/transactions/:id/actions/:action | transactionToken + opaque values；返回安全 data、可选 form/challenge 或完成票据 |\n| POST /api/auth/transactions/:id/complete | form 的 values，或 transactionToken + completionTicket；只返回平台用户／待验证，不返回 token |\n| POST /api/auth/transactions/:id/cancel | transactionToken；原子失效事务与待完成票据 |\n| GET /api/auth/transactions/:id/status | 原有可选 Challenge 进度，不能凭 confirmed 创建 Session |\n\nSDK.begin 不把 transactionToken 传给组件；它仅保存在实例私有 Map。invoke/finish/cancel 自动携带 owner token；另一个 SDK 实例不能兑换。SDK 的用户状态、SSR 初始数据和订阅事件不包含 owner、票据或输入值。\n\nDriver 可提供 `invoke(connection, transaction, action, values)`，返回安全 data、可选 form/challenge、私有 state 或已验证 identity。Core 将私有 state 存为 adapterState，把 identity 存在私有 Cache；只有完成票据返回客户端。纯 custom-ui/action-form Driver 不必提供一个虚假的 complete；传统 form/redirect 的 complete 继续完成实际证明验证。\n\n## 5. 安全与生命周期\n\n- 固定 来源／Realm／Domain／绑定版本／配置指纹；输入不能指定 Driver、issuer、JWKS 或替换登录路径。\n- 动作只允许部署 Driver 的用户认证能力。form 模式的当前 actions 和 fieldIds 有服务器校验；custom-ui 的动作语义由适配器决定。\n- begin owner 使用随机 32 字节；完成票据绑定原事务，仅保存摘要，最长 60 秒且不超过事务有效期。\n- 动作、完成、取消共用原子锁；每事务至多 60 次动作；JSON 有大小、深度和结构限制。过期、错误 owner、跨事务、重放、停用或配置变化均不签 Session。\n- data 不允许密码、供应商 token、Cookie、用户证明等材料；日志与 CLI 将不透明 values/input、owner、票据脱敏。凭据保留在组件局部输入与服务端验证调用中。\n- 前端通知／用户 ID／success 标志不能建立平台会话；SDK 成功事件以 Session 查询为准。\n- 原始规范身份、可信邮箱和手机号的准入规则仍由平台控制。自定义 UI 不获得扩大信任来源的权限。\n\n## 6. 示例与验证\n\n示例：`examples/auth-provider-custom-ui`，分别提供 server verifier 工厂和 React UI。示例验证器必须由部署代码注入，不能把前端用户声明当作验证结果。Portal `/examples/auth-custom-ui` 本地注册这个 UI，仍读取真实 Realm 方法目录；测试中才注入 custom-ui fixture 方法，不创建生产登录路径。\n\n验收脚本：\n\n```sh\npnpm --filter @optimus/auth-provider-contract test\npnpm --filter @optimus/auth-sdk test\npnpm --filter @optimus/auth-ui build\npnpm --filter nest-service run test --testPathPattern='auth-provider|auth-form.http|provider-runtime.fixture|provider-inspection|provider-onboarding|provider-management|supabase-password|local-password.provider|log-sanitize'\nnode --test packages/optimus-cli/test/cli.test.mjs\nnode scripts/auth-form-ui-e2e.mjs\nnode scripts/auth-login-modes-ui-e2e.mjs\nnode scripts/auth-form-ssr-check.mjs\n```\n\n浏览器自定义 UI 验收使用明确标记的 API fixture；HTTP/SQLite 验收使用真实 Controller、原子 Cache、RCAM、Cookie Session 和测试供应商；实际 dev 邮箱表单检查直接读取真实公开 API。各类证据不能互相冒充真实外部供应商联调。\n\n历史交付结果见 [记录](history/auth/records/AUTH_LOGIN_MODES_delivery-record_2026-10-03.md) 及对应归档 tasks；真实短信与云授权按供应商分别验收。",
+      "sections": [
+        {
+          "id": "source-ef0bb56b2eb0e3f2-s1",
+          "title": "Auth 三种接入方式与适配器登录组件",
+          "level": 1,
+          "line": 1,
+          "endLine": 4,
+          "text": "# Auth 三种接入方式与适配器登录组件\n\n当前接口见本文、`openspec/specs/auth-login-modes` 与导出类型；历史实施变更已归档。\n"
+        },
+        {
+          "id": "source-ef0bb56b2eb0e3f2-s2",
+          "title": "1. 目标与职责",
+          "level": 2,
+          "line": 5,
+          "endLine": 18,
+          "text": "## 1. 目标与职责\n\n只支持 `mode: form | redirect | custom-ui`。验证码、Magic Link、二维码是供应商认证能力，不是新增顶层模式。没有统一 useAuthFlow；各适配器拥有登录步骤和字段语义。\n\n| 层 | 负责 |\n| --- | --- |\n| 服务端适配器 | 返回模式／表单／本地组件 key；执行供应商动作；验证身份证明 |\n| 登录组件 | 自主管理输入、步骤、重试、等待、取消及自身布局 |\n| Auth UI | 方法选择、默认表单、加载已注册组件、当前事务生命周期与可信完成通知 |\n| SDK | 配置、开始、invoke、finish、cancel、可信用户查询及状态订阅；无 React/DOM/供应商 SDK |\n| 平台 Runtime | 固定 Realm/Domain/Connection、准入和并发保护、验证完成凭据、RCAM 与平台 Session |\n\nFormSchema 是默认渲染器的工具，不要求 custom-ui 提供它。供应商可使用自己的组件、Hook 或内部状态机；原生密码的 CredentialRequest Policy 继续负责其真实策略，不作为其他供应商的表单模型。\n"
+        },
+        {
+          "id": "source-ef0bb56b2eb0e3f2-s3",
+          "title": "2. 三种方式",
+          "level": 2,
+          "line": 19,
+          "endLine": 30,
+          "text": "## 2. 三种方式\n\n```ts\ntype AuthLoginMode = 'form' | 'redirect' | 'custom-ui';\n```\n\n- form：静态 form 用于 SSR；begin 的动态 form 优先。普通凭据可直接 complete(values)。需要多步时 form.actions 声明 key/label/fieldIds/availableAt，UI 调 invoke 并显示适配器返回的下一份 form／challenge 和安全 notice。动作列表、冷却与供应商步骤由适配器控制，SDK 不识别动作名称；服务器执行 availableAt 限制。\n- redirect：使用实际供应商 authorization URL 和 OIDC code/state + PKCE；平台回调验证后设置 Cookie。标准 IdP 不实现私有证明协议。\n- custom-ui：使用 ui.componentKey 加载部署代码中注册的组件。组件调用限定事务的 bridge，返回完成票据给 onReady；不依赖统一字段或步骤。\n\nFormSchema 中的 OTP、二维码展示、Challenge 和 polling 仍是可选描述工具，不表示已有真实供应商的扫码认证。\n"
+        },
+        {
+          "id": "source-ef0bb56b2eb0e3f2-s4",
+          "title": "3. 自定义 UI 注册与接口",
+          "level": 2,
+          "line": 31,
+          "endLine": 62,
+          "text": "## 3. 自定义 UI 注册与接口\n\n```tsx\nimport { AuthProvider, AuthPanel, createLoginUiRegistry } from '@optimus/auth-ui';\nimport { SupplierLogin } from './supplier/react';\n\nconst loginUi = createLoginUiRegistry();\nloginUi.register('supplier.login', SupplierLogin);\n\n<AuthProvider realmKey=\"default-client\" loginUi={loginUi}>\n  <AuthPanel />\n</AuthProvider>\n```\n\n组件 props：\n\n```ts\ninterface ProviderLoginProps {\n  method: AuthMethod;\n  context: { transactionId: string; mode: 'custom-ui' };\n  bridge: {\n    invoke(action: string, values?: Record<string, unknown>): Promise<AuthResult<AuthAdapterResponse>>;\n  };\n  onReady(completionTicket: string): Promise<AuthResult<{ user: AuthUser }>>;\n  onCancel(): Promise<AuthResult<{ cancelled: true }>>;\n}\n```\n\n注册表支持本地组件与 React.lazy；同 key 重复注册、URL key 被拒绝。SSR 显示可见入口；用户选择 custom-ui 后，客户端取得事务再加载组件。组件未安装会明确不可用，不静默换 Connection。Web 与未来 Native 分别注册组件；本轮不增加 auth-next/auth-native。Logo、外观、自定义内容区域与正常取消体验见 [Auth UI 展示与定制](AUTH_UI_PRESENTATION.md)。\n\n`CustomLogin` 只管理事务生命期，不编排供应商步骤。切换方式或卸载后失效的回调被忽略；等待中的动作返回后会再次取消旧事务。进入最终完成时选择器禁用。取消被并发锁拒绝时，不会宣称服务器已取消。\n"
+        },
+        {
+          "id": "source-ef0bb56b2eb0e3f2-s5",
+          "title": "4. 服务端动作与完成交接",
+          "level": 2,
+          "line": 63,
+          "endLine": 87,
+          "text": "## 4. 服务端动作与完成交接\n\n```text\nbegin → 适配器组件／默认表单\n  → invoke(action, values) → 适配器自己的任意步骤\n  → Driver 返回已验证 identity\n  → Core 返回短期 completionTicket\n  → finish → 来源重验与身份准入 → RCAM → 平台 Cookie Session\n  → SDK 查询可信 Session → SIGNED_IN\n```\n\n运行接口：\n\n| 接口 | 输入／结果 |\n| --- | --- |\n| POST /api/auth/realms/:realm/begin | 固定 connectionKey；返回三种 mode、公开描述和发起端 transactionToken |\n| POST /api/auth/transactions/:id/actions/:action | transactionToken + opaque values；返回安全 data、可选 form/challenge 或完成票据 |\n| POST /api/auth/transactions/:id/complete | form 的 values，或 transactionToken + completionTicket；只返回平台用户／待验证，不返回 token |\n| POST /api/auth/transactions/:id/cancel | transactionToken；原子失效事务与待完成票据 |\n| GET /api/auth/transactions/:id/status | 原有可选 Challenge 进度，不能凭 confirmed 创建 Session |\n\nSDK.begin 不把 transactionToken 传给组件；它仅保存在实例私有 Map。invoke/finish/cancel 自动携带 owner token；另一个 SDK 实例不能兑换。SDK 的用户状态、SSR 初始数据和订阅事件不包含 owner、票据或输入值。\n\nDriver 可提供 `invoke(connection, transaction, action, values)`，返回安全 data、可选 form/challenge、私有 state 或已验证 identity。Core 将私有 state 存为 adapterState，把 identity 存在私有 Cache；只有完成票据返回客户端。纯 custom-ui/action-form Driver 不必提供一个虚假的 complete；传统 form/redirect 的 complete 继续完成实际证明验证。\n"
+        },
+        {
+          "id": "source-ef0bb56b2eb0e3f2-s6",
+          "title": "5. 安全与生命周期",
+          "level": 2,
+          "line": 88,
+          "endLine": 97,
+          "text": "## 5. 安全与生命周期\n\n- 固定 来源／Realm／Domain／绑定版本／配置指纹；输入不能指定 Driver、issuer、JWKS 或替换登录路径。\n- 动作只允许部署 Driver 的用户认证能力。form 模式的当前 actions 和 fieldIds 有服务器校验；custom-ui 的动作语义由适配器决定。\n- begin owner 使用随机 32 字节；完成票据绑定原事务，仅保存摘要，最长 60 秒且不超过事务有效期。\n- 动作、完成、取消共用原子锁；每事务至多 60 次动作；JSON 有大小、深度和结构限制。过期、错误 owner、跨事务、重放、停用或配置变化均不签 Session。\n- data 不允许密码、供应商 token、Cookie、用户证明等材料；日志与 CLI 将不透明 values/input、owner、票据脱敏。凭据保留在组件局部输入与服务端验证调用中。\n- 前端通知／用户 ID／success 标志不能建立平台会话；SDK 成功事件以 Session 查询为准。\n- 原始规范身份、可信邮箱和手机号的准入规则仍由平台控制。自定义 UI 不获得扩大信任来源的权限。\n"
+        },
+        {
+          "id": "source-ef0bb56b2eb0e3f2-s7",
+          "title": "6. 示例与验证",
+          "level": 2,
+          "line": 98,
+          "endLine": 117,
+          "text": "## 6. 示例与验证\n\n示例：`examples/auth-provider-custom-ui`，分别提供 server verifier 工厂和 React UI。示例验证器必须由部署代码注入，不能把前端用户声明当作验证结果。Portal `/examples/auth-custom-ui` 本地注册这个 UI，仍读取真实 Realm 方法目录；测试中才注入 custom-ui fixture 方法，不创建生产登录路径。\n\n验收脚本：\n\n```sh\npnpm --filter @optimus/auth-provider-contract test\npnpm --filter @optimus/auth-sdk test\npnpm --filter @optimus/auth-ui build\npnpm --filter nest-service run test --testPathPattern='auth-provider|auth-form.http|provider-runtime.fixture|provider-inspection|provider-onboarding|provider-management|supabase-password|local-password.provider|log-sanitize'\nnode --test packages/optimus-cli/test/cli.test.mjs\nnode scripts/auth-form-ui-e2e.mjs\nnode scripts/auth-login-modes-ui-e2e.mjs\nnode scripts/auth-form-ssr-check.mjs\n```\n\n浏览器自定义 UI 验收使用明确标记的 API fixture；HTTP/SQLite 验收使用真实 Controller、原子 Cache、RCAM、Cookie Session 和测试供应商；实际 dev 邮箱表单检查直接读取真实公开 API。各类证据不能互相冒充真实外部供应商联调。\n\n历史交付结果见 [记录](history/auth/records/AUTH_LOGIN_MODES_delivery-record_2026-10-03.md) 及对应归档 tasks；真实短信与云授权按供应商分别验收。"
+        }
+      ],
+      "history": {
+        "complete": true,
+        "version": 4,
+        "lastEdited": "2026-10-04T15:26:28+08:00",
+        "commit": "4d04653705a7b280bc599f4854864ff8484e98f4"
+      }
+    },
+    {
+      "id": "source-a61fe142040ebba9",
+      "path": "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
+      "kind": "reference",
+      "scope": null,
+      "discoveredFrom": "docs/README.md",
+      "applicability": "unreviewed",
+      "text": "# Auth FormSchema 需求文档\n\n日期：2026-10-03\n\n> 当前接入方式统一为 form、redirect、custom-ui，见 [三种方式技术方案](AUTH_LOGIN_MODES_DESIGN.md)。本文描述其中默认表单工具，FormSchema 不要求用于自定义 UI。\n\n## 1. 目标\n\n认证平台不能假设每个供应商都使用 email/password。供应商可能需要用户名、租户、验证码、OTP、二维码、设备确认或多步输入。平台需要把“认证需要哪些交互”交给适配器描述，让 SDK 保持无界面，让默认 Auth UI 和自定义 UI 都能复用同一协议。\n\n目标模型：\n\n```text\nAdapter → InteractionSchema/FormSchema → Auth SDK → Auth UI 或自定义 UI\n```\n\n## 2. 职责边界\n\n| 模块 | 负责内容 |\n| --- | --- |\n| 适配器 | 返回 FormSchema、ChallengeSchema；映射字段；调用供应商；最终校验身份 |\n| API | 固定 Realm/Connection/Domain；管理事务、过期、重放、脱敏、身份归属和平台 Session |\n| SDK | 获取 schema、提交 values、管理认证状态、刷新、退出、Challenge 订阅 |\n| Auth UI | 按 schema 渲染默认字段、错误、加载和挑战状态；提供 renderer/slot 定制 |\n| 自定义 UI | 直接使用 SDK 完成完全自定义交互 |\n\n平台核心不解析字段名，不假设字段叫 email、password 或 phone，也不根据供应商名称分支。\n\n## 3. 交互类型\n\n### 3.1 form\n\n用于用户名密码、邮箱密码、租户账号等输入型认证。\n\n```json\n{\n  \"mode\": \"form\",\n  \"form\": {\n    \"version\": 1,\n    \"fields\": [\n      { \"id\": \"email\", \"type\": \"text\", \"semantic\": \"identifier\", \"required\": true },\n      { \"id\": \"password\", \"type\": \"password\", \"secret\": true, \"required\": true }\n    ]\n  }\n}\n```\n\n### 3.2 表单中的 Challenge 描述\n\n这是 form 的可选展示／状态描述，可用于验证码、OTP、二维码和设备确认；不是额外的顶层接入方式。\n\n```text\nbegin → challenge pending → 输入/扫码/确认 → status 进度 → complete(values) 核验身份 → 平台 Session\n```\n\nChallenge 必须有短期 ID、过期时间、状态和一次性消费规则。状态查询只报告供应商进度，`confirmed` 本身不创建 Session。二维码／设备确认的发起端仍需 `complete({ values: {} })`，由 Driver 独立验证最终证明，再在当前响应写入平台 Cookie。输入型挑战则提交适配器声明的字段。\n\n### 3.3 redirect 与 custom-ui\n\n用于 OAuth/OIDC/PKCE 跳转。若跳转前需要租户或账号选择，可以先返回 FormSchema，再生成授权地址。\n\n## 4. FormSchema 要求\n\n字段可以包含：\n\n- `id`\n- `type`\n- `label`\n- `required`\n- `secret`\n- `placeholder`\n- `inputMode`\n- `options`\n- `validation`\n- `semantic`\n- `renderer`\n\n`renderer` 只是本地注册表 key，不允许远程组件、脚本或函数。\n\n客户端校验用于提示；供应商规则和身份验证由适配器/供应商最终决定。密码、验证码、二维码 payload 等敏感值不能进入日志、公开配置或 SDK 状态。\n\n## 5. SDK API\n\n通用主路径：\n\n```ts\nconst started = await auth.begin({\n  connectionKey,\n  operation: \"signIn\"\n});\n\nconst result = await auth.complete({\n  transactionId: started.data.transactionId,\n  values\n});\n```\n\n二维码和设备确认还需要：\n\n```ts\nconst unsubscribe = await auth.subscribeChallenge(transactionId, listener, {\n  onError: error => showError(error.message)\n});\n// 切换方式／卸载时 unsubscribe()；服务端 getChallengeStatus 只读取状态。\n```\n\n`signInWithPassword()` 和 `register()` 按 schema 的 `semantic: identifier/password` 映射字段，而不是固定字段名；字段不足时使用 `complete(values)` 或 `registerWithValues()`。原生密码注册由本地 enrollment 服务维护密码策略。注册可能返回 `{ user: null, verificationRequired: true }`，此时不读取 Session，也不触发 SIGNED_IN。非 signIn 操作必须先由适配器声明并由服务端确认支持，不能悄悄降级为登录。\n\n## 6. Supabase email/password 示例\n\n1. Supabase 适配器读取项目公开能力配置。\n2. 适配器返回 email/password FormSchema。\n3. Auth UI 渲染邮箱和密码字段。\n4. SDK 调用 `begin(connectionKey)`。\n5. SDK 提交不透明 `values`。\n6. Supabase 适配器调用 Supabase Auth 密码接口。\n7. 适配器验证 Supabase 返回的 issuer、subject、audience、过期时间和用户一致性。\n8. 平台通过 RCAM 归属 `ClientUser`。\n9. 平台签发自己的 Session。\n10. SDK 读取平台 Session 并触发认证状态事件。\n\n平台不保存 Supabase 密码，不把 Supabase access token 或 refresh token 返回给浏览器。Supabase 的邮箱确认、SMTP、手机号验证等保持供应商配置边界。[Supabase Password-based Auth](https://supabase.com/docs/guides/auth/passwords)\n\n## 7. Auth UI 定制层级\n\n### 默认接入\n\n```tsx\n<AuthPanel connectionKey=\"supabase-email\" />\n```\n\n### 字段级定制\n\n```tsx\n<AuthPanel\n  fieldRenderers={{\n    otp: OtpField,\n    qrcode: QrCodeField,\n    captcha: CaptchaField\n  }}\n  renderField={renderField}\n  slots={slots}\n/>\n```\n\n字段 renderer 接收 `(field, value, onChange, context)`；context 包含本次 form、challenge、operation 和 busy，二维码组件可以读取短期 `context.challenge.payload`。\n\n### 完全自定义\n\n可以注册完整的供应商登录组件，组件自行管理任意交互；也可以不使用 Auth UI，直接使用 SDK 通用接口。custom-ui 不要求 FormSchema。\n\n## 8. SSR 和 React Native\n\n- SSR 读取公开 schema 和初始 Session，不接触密码和供应商 token。\n- 浏览器负责交互提交和 Challenge 状态订阅。\n- React Native 使用同一 SDK 和 schema，替换字段 renderer、二维码 renderer 和存储/网络 transport。\n- FormSchema 不得依赖 DOM、React、Next 或供应商 SDK。\n\n## 9. 验收标准\n\n- 同一套 SDK/UI 可以渲染 Supabase email/password、租户密码、OTP 和二维码挑战。\n- 新增供应商字段不需要修改平台核心。\n- 自定义 UI 可以完全绕过默认 Auth UI。\n- 服务端始终验证 values，客户端绕过校验不能建立 Session。\n- 供应商 token、密码和 Challenge secret 不出现在公开响应、日志和 SDK 状态。\n- SSR、浏览器和未来 React Native 使用同一 FormSchema。\n\n\n\n## 10. 默认表单动作\n\nFormSchema.actions 可声明 `{ key, label, fieldIds?, availableAt? }`，schema 可声明 `notice: { kind: 'info' | 'error', message }`。默认 UI 根据动作提交相应 values，显示安全提示和冷却倒计时，通过 SDK.invoke 得到下一份表单／挑战或完成票据。服务端验证当前动作、字段与冷却，不把发送动作当作认证完成。SDK 不识别供应商步骤，custom-ui 可以完全自行管理步骤。\n\n默认 UI 显示适配器字段 `help` 并关联输入框的可访问描述；适配器的可纠正校验错误用安全 form.notice 返回。错误表单只保留仍存在的非敏感输入，密码和 OTP 清除。字段格式和国家区号要求由适配器决定，平台不自动推断。\n\nSupabase SMS OTP 的发送／重发／错误重试、真实平台 Cookie 会话、CLI 持久化与手机号归属冲突验收见 [手机号技术文档](AUTH_SUPABASE_PHONE_OTP.md)。检查来源只读取公开 settings，不发送短信；真实短信接收无需 Admin Secret Key。",
+      "sections": [
+        {
+          "id": "source-a61fe142040ebba9-s1",
+          "title": "Auth FormSchema 需求文档",
+          "level": 1,
+          "line": 1,
+          "endLine": 6,
+          "text": "# Auth FormSchema 需求文档\n\n日期：2026-10-03\n\n> 当前接入方式统一为 form、redirect、custom-ui，见 [三种方式技术方案](AUTH_LOGIN_MODES_DESIGN.md)。本文描述其中默认表单工具，FormSchema 不要求用于自定义 UI。\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s2",
+          "title": "1. 目标",
+          "level": 2,
+          "line": 7,
+          "endLine": 16,
+          "text": "## 1. 目标\n\n认证平台不能假设每个供应商都使用 email/password。供应商可能需要用户名、租户、验证码、OTP、二维码、设备确认或多步输入。平台需要把“认证需要哪些交互”交给适配器描述，让 SDK 保持无界面，让默认 Auth UI 和自定义 UI 都能复用同一协议。\n\n目标模型：\n\n```text\nAdapter → InteractionSchema/FormSchema → Auth SDK → Auth UI 或自定义 UI\n```\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s3",
+          "title": "2. 职责边界",
+          "level": 2,
+          "line": 17,
+          "endLine": 28,
+          "text": "## 2. 职责边界\n\n| 模块 | 负责内容 |\n| --- | --- |\n| 适配器 | 返回 FormSchema、ChallengeSchema；映射字段；调用供应商；最终校验身份 |\n| API | 固定 Realm/Connection/Domain；管理事务、过期、重放、脱敏、身份归属和平台 Session |\n| SDK | 获取 schema、提交 values、管理认证状态、刷新、退出、Challenge 订阅 |\n| Auth UI | 按 schema 渲染默认字段、错误、加载和挑战状态；提供 renderer/slot 定制 |\n| 自定义 UI | 直接使用 SDK 完成完全自定义交互 |\n\n平台核心不解析字段名，不假设字段叫 email、password 或 phone，也不根据供应商名称分支。\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s4",
+          "title": "3. 交互类型",
+          "level": 2,
+          "line": 29,
+          "endLine": 30,
+          "text": "## 3. 交互类型\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s5",
+          "title": "3.1 form",
+          "level": 3,
+          "line": 31,
+          "endLine": 47,
+          "text": "### 3.1 form\n\n用于用户名密码、邮箱密码、租户账号等输入型认证。\n\n```json\n{\n  \"mode\": \"form\",\n  \"form\": {\n    \"version\": 1,\n    \"fields\": [\n      { \"id\": \"email\", \"type\": \"text\", \"semantic\": \"identifier\", \"required\": true },\n      { \"id\": \"password\", \"type\": \"password\", \"secret\": true, \"required\": true }\n    ]\n  }\n}\n```\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s6",
+          "title": "3.2 表单中的 Challenge 描述",
+          "level": 3,
+          "line": 48,
+          "endLine": 57,
+          "text": "### 3.2 表单中的 Challenge 描述\n\n这是 form 的可选展示／状态描述，可用于验证码、OTP、二维码和设备确认；不是额外的顶层接入方式。\n\n```text\nbegin → challenge pending → 输入/扫码/确认 → status 进度 → complete(values) 核验身份 → 平台 Session\n```\n\nChallenge 必须有短期 ID、过期时间、状态和一次性消费规则。状态查询只报告供应商进度，`confirmed` 本身不创建 Session。二维码／设备确认的发起端仍需 `complete({ values: {} })`，由 Driver 独立验证最终证明，再在当前响应写入平台 Cookie。输入型挑战则提交适配器声明的字段。\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s7",
+          "title": "3.3 redirect 与 custom-ui",
+          "level": 3,
+          "line": 58,
+          "endLine": 61,
+          "text": "### 3.3 redirect 与 custom-ui\n\n用于 OAuth/OIDC/PKCE 跳转。若跳转前需要租户或账号选择，可以先返回 FormSchema，再生成授权地址。\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s8",
+          "title": "4. FormSchema 要求",
+          "level": 2,
+          "line": 62,
+          "endLine": 81,
+          "text": "## 4. FormSchema 要求\n\n字段可以包含：\n\n- `id`\n- `type`\n- `label`\n- `required`\n- `secret`\n- `placeholder`\n- `inputMode`\n- `options`\n- `validation`\n- `semantic`\n- `renderer`\n\n`renderer` 只是本地注册表 key，不允许远程组件、脚本或函数。\n\n客户端校验用于提示；供应商规则和身份验证由适配器/供应商最终决定。密码、验证码、二维码 payload 等敏感值不能进入日志、公开配置或 SDK 状态。\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s9",
+          "title": "5. SDK API",
+          "level": 2,
+          "line": 82,
+          "endLine": 108,
+          "text": "## 5. SDK API\n\n通用主路径：\n\n```ts\nconst started = await auth.begin({\n  connectionKey,\n  operation: \"signIn\"\n});\n\nconst result = await auth.complete({\n  transactionId: started.data.transactionId,\n  values\n});\n```\n\n二维码和设备确认还需要：\n\n```ts\nconst unsubscribe = await auth.subscribeChallenge(transactionId, listener, {\n  onError: error => showError(error.message)\n});\n// 切换方式／卸载时 unsubscribe()；服务端 getChallengeStatus 只读取状态。\n```\n\n`signInWithPassword()` 和 `register()` 按 schema 的 `semantic: identifier/password` 映射字段，而不是固定字段名；字段不足时使用 `complete(values)` 或 `registerWithValues()`。原生密码注册由本地 enrollment 服务维护密码策略。注册可能返回 `{ user: null, verificationRequired: true }`，此时不读取 Session，也不触发 SIGNED_IN。非 signIn 操作必须先由适配器声明并由服务端确认支持，不能悄悄降级为登录。\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s10",
+          "title": "6. Supabase email/password 示例",
+          "level": 2,
+          "line": 109,
+          "endLine": 123,
+          "text": "## 6. Supabase email/password 示例\n\n1. Supabase 适配器读取项目公开能力配置。\n2. 适配器返回 email/password FormSchema。\n3. Auth UI 渲染邮箱和密码字段。\n4. SDK 调用 `begin(connectionKey)`。\n5. SDK 提交不透明 `values`。\n6. Supabase 适配器调用 Supabase Auth 密码接口。\n7. 适配器验证 Supabase 返回的 issuer、subject、audience、过期时间和用户一致性。\n8. 平台通过 RCAM 归属 `ClientUser`。\n9. 平台签发自己的 Session。\n10. SDK 读取平台 Session 并触发认证状态事件。\n\n平台不保存 Supabase 密码，不把 Supabase access token 或 refresh token 返回给浏览器。Supabase 的邮箱确认、SMTP、手机号验证等保持供应商配置边界。[Supabase Password-based Auth](https://supabase.com/docs/guides/auth/passwords)\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s11",
+          "title": "7. Auth UI 定制层级",
+          "level": 2,
+          "line": 124,
+          "endLine": 125,
+          "text": "## 7. Auth UI 定制层级\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s12",
+          "title": "默认接入",
+          "level": 3,
+          "line": 126,
+          "endLine": 131,
+          "text": "### 默认接入\n\n```tsx\n<AuthPanel connectionKey=\"supabase-email\" />\n```\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s13",
+          "title": "字段级定制",
+          "level": 3,
+          "line": 132,
+          "endLine": 147,
+          "text": "### 字段级定制\n\n```tsx\n<AuthPanel\n  fieldRenderers={{\n    otp: OtpField,\n    qrcode: QrCodeField,\n    captcha: CaptchaField\n  }}\n  renderField={renderField}\n  slots={slots}\n/>\n```\n\n字段 renderer 接收 `(field, value, onChange, context)`；context 包含本次 form、challenge、operation 和 busy，二维码组件可以读取短期 `context.challenge.payload`。\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s14",
+          "title": "完全自定义",
+          "level": 3,
+          "line": 148,
+          "endLine": 151,
+          "text": "### 完全自定义\n\n可以注册完整的供应商登录组件，组件自行管理任意交互；也可以不使用 Auth UI，直接使用 SDK 通用接口。custom-ui 不要求 FormSchema。\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s15",
+          "title": "8. SSR 和 React Native",
+          "level": 2,
+          "line": 152,
+          "endLine": 158,
+          "text": "## 8. SSR 和 React Native\n\n- SSR 读取公开 schema 和初始 Session，不接触密码和供应商 token。\n- 浏览器负责交互提交和 Challenge 状态订阅。\n- React Native 使用同一 SDK 和 schema，替换字段 renderer、二维码 renderer 和存储/网络 transport。\n- FormSchema 不得依赖 DOM、React、Next 或供应商 SDK。\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s16",
+          "title": "9. 验收标准",
+          "level": 2,
+          "line": 159,
+          "endLine": 169,
+          "text": "## 9. 验收标准\n\n- 同一套 SDK/UI 可以渲染 Supabase email/password、租户密码、OTP 和二维码挑战。\n- 新增供应商字段不需要修改平台核心。\n- 自定义 UI 可以完全绕过默认 Auth UI。\n- 服务端始终验证 values，客户端绕过校验不能建立 Session。\n- 供应商 token、密码和 Challenge secret 不出现在公开响应、日志和 SDK 状态。\n- SSR、浏览器和未来 React Native 使用同一 FormSchema。\n\n\n"
+        },
+        {
+          "id": "source-a61fe142040ebba9-s17",
+          "title": "10. 默认表单动作",
+          "level": 2,
+          "line": 170,
+          "endLine": 176,
+          "text": "## 10. 默认表单动作\n\nFormSchema.actions 可声明 `{ key, label, fieldIds?, availableAt? }`，schema 可声明 `notice: { kind: 'info' | 'error', message }`。默认 UI 根据动作提交相应 values，显示安全提示和冷却倒计时，通过 SDK.invoke 得到下一份表单／挑战或完成票据。服务端验证当前动作、字段与冷却，不把发送动作当作认证完成。SDK 不识别供应商步骤，custom-ui 可以完全自行管理步骤。\n\n默认 UI 显示适配器字段 `help` 并关联输入框的可访问描述；适配器的可纠正校验错误用安全 form.notice 返回。错误表单只保留仍存在的非敏感输入，密码和 OTP 清除。字段格式和国家区号要求由适配器决定，平台不自动推断。\n\nSupabase SMS OTP 的发送／重发／错误重试、真实平台 Cookie 会话、CLI 持久化与手机号归属冲突验收见 [手机号技术文档](AUTH_SUPABASE_PHONE_OTP.md)。检查来源只读取公开 settings，不发送短信；真实短信接收无需 Admin Secret Key。"
+        }
+      ],
+      "history": {
+        "complete": true,
+        "version": 6,
+        "lastEdited": "2026-10-04T15:26:28+08:00",
+        "commit": "4d04653705a7b280bc599f4854864ff8484e98f4"
+      }
+    },
+    {
+      "id": "source-9e73657c4a59b97d",
+      "path": "docs/AUTH_UI_PRESENTATION.md",
+      "kind": "reference",
+      "scope": null,
+      "discoveredFrom": "docs/README.md",
+      "applicability": "unreviewed",
+      "text": "# Auth UI 展示与定制\n\n日期：2026-10-04。实现：`packages/auth-ui`；正式规范：`openspec/specs/auth-ui-presentation/spec.md`；已完成变更归档：`openspec/changes/archive/2026-10-04-auth-ui-presentation`。\n\n## 1. 职责\n\n| 模块 | 职责 |\n| --- | --- |\n| 适配器 | 返回 name、slug、本地图标 key、可选 logo、mode 和 form/ui 描述；控制认证步骤 |\n| API | 验证公开元数据、发布独立 connectionKey；公开目录不携带凭据 |\n| SDK | 原样传递公开描述和认证调用；不选择图片或执行 React/DOM |\n| Auth UI | 方式选择、Logo 解析、主题、同一面板内容区域及事务交接 |\n| 自定义组件 | 自身布局、输入、等待、重试和供应商步骤；完成票据交给平台验证 |\n\nLogo、slug 和名称只用于展示，不是身份信任证明。项目 Logo 用 `slots.header` 提供，与登录方式 Logo 分开。\n\n## 2. 登录方式 Logo\n\n```ts\n{\n  connectionKey: 'company-google', // 实际发布路径，发起认证使用它\n  slug: 'google',                  // 跨供应商的登录方式标识\n  name: 'Google · Company',\n  icon: 'google',                  // 本地图标 key，不是 URL\n  logo: {                         // 可选，适配器拥有这份元数据\n    url: 'https://assets.example/google.svg',\n    darkUrl: 'https://assets.example/google-dark.svg',\n  },\n  mode: 'redirect',\n}\n```\n\n解析顺序：应用 `renderMethodIcon` → 适配器 logo → 标准 slug 图标 → 本地 icon key → 通用图标。\n\n常用社交品牌、邮箱、手机号、用户名密码及 Passkey 有静态 SVG。Google/Microsoft 使用彩色图形；其它单色品牌跟随文本颜色。相同 slug 的多条路径分别显示，不合并 connectionKey。未知 slug 仍可使用供应商图片或应用覆盖。\n\n公开 Logo 允许 HTTPS 和根相对图片路径；不接收用户信息、query/hash、协议相对地址、脚本或内联 SVG。图片仅通过 img/picture 加载，不注入 HTML，不发送 referrer；失败回退本地图标。部署可用 CSP `img-src` 限制图片来源。根相对路径以使用组件的应用 origin 为准。\n\n## 3. 应用外观\n\n```tsx\nimport { AuthPanel } from '@optimus/auth-ui';\n\n<AuthPanel\n  appearance={{\n    theme: 'system',        // light | dark | system；SSR 用 CSS 媒体查询\n    variant: 'embedded',   // card | embedded\n    variables: {\n      accentColor: '#2155a5',\n      borderRadius: '8px',\n      fontFamily: 'inherit',\n      spacing: '24px',\n    },\n  }}\n  renderMethodIcon={method => {\n    if (method.connectionKey === 'company-sso') return <CompanyIcon />;\n    return undefined;      // 使用默认解析；null 明确隐藏图标\n  }}\n  slots={{ header: <ProjectLogo />, footer: <PrivacyLinks /> }}\n/>\n```\n\n额外变量：textColor、mutedColor、backgroundColor、inputBackgroundColor、borderColor。外层 `style` 仍可直接覆盖布局，fieldRenderers/renderField 继续定制字段。embedded 移除卡片背景、边框、阴影和外层 padding，由宿主提供表面。\n\n`AuthMethodIcon` 可单独导入，供应用自定义按钮使用。覆盖图标是装饰内容，不放入额外的可交互按钮；方式按钮的文字负责无障碍名称。\n\n## 4. 自定义组件展示\n\n输入方式使用顶部 Tab，输入内容在上方，跳转方式以纯图标按钮放在下方。显式指定或 Realm 默认的输入路径优先，否则选择首个 form；Realm 默认路径为 redirect 时仍优先展示输入表单，不自动跳转。custom-ui 需要点击 Tab 或开始按钮，不因目录存在而自动 begin；只有自定义方式时，初始 Tab 先显示开始按钮。\n\n选择 custom-ui 后，在 Tab 下方的同一内容区域显示组件。组件不被默认 form 包裹，不新增弹窗，不要求统一步骤 Hook。取消成功正常回到默认输入 Tab；切换方式不保留之前的敏感输入。\n\nTab 支持方向键、Home/End 聚焦，Enter/Space 激活；聚焦不发起认证。窄屏 Tab 可以横向滚动，图标自动换行。底部图标保留完整的 aria-label/title，同一个品牌的多条 connectionKey 不合并。按 mode 区分内容和跳转，不在平台中增加供应商品牌判断。\n\n本地注册继续使用：\n\n```tsx\nconst loginUi = createLoginUiRegistry();\nloginUi.register('supplier.login', lazy(() => import('./SupplierLogin')));\n<AuthProvider realmKey=\"default-client\" loginUi={loginUi}>\n  <AuthPanel />\n</AuthProvider>\n```\n\n加载/启动显示安全占位；未安装显示用户可读说明；组件渲染失败被错误边界捕获，并取消旧事务。重试重新挂载并创建新事务。React.lazy 自身缓存的导入失败可能需要刷新页面才能重新下载组件。\n\n组件自主使用 bridge.invoke/onReady/onCancel。在最终平台交接期间禁用返回；其它阶段可以离开，失效回调不能完成登录，晚返回的动作会再次清理旧事务。成功仍以平台 Session 查询为准。\n\n## 5. 验收与体验\n\n- 正常项目登录页：`http://localhost:8086/auth`，使用真实 Realm 公开配置。\n- 开发者展示页：`http://localhost:8086/examples/auth-custom-ui`，可切换主题和 card/embedded。它同样读取真实目录；没有注册到目录的示例不会凭空成为生产登录方式。\n- `pnpm --filter @optimus/auth-ui test`：SSR、字段渲染、Logo、应用覆盖和主题检查。\n- `node scripts/auth-login-modes-ui-e2e.mjs`：真实页面 + 明确的 API fixture，验证 Logo、同 slug 路径、自定义组件、取消、迟到响应、异常与重试。\n- `node scripts/auth-form-ui-e2e.mjs`：真实 dev 的邮箱/用户名切换和 fixture 多步表单。\n\n正式规范见 `openspec/specs/auth-ui-presentation/spec.md`；历史测试数量、截图和数据影响见 [交付记录](history/auth/records/AUTH_UI_ACCEPTANCE_2026-10-04.md)。\n\n## 6. 参考\n\n- [Clerk 组件外观配置](https://clerk.com/docs/react/guides/customizing-clerk/appearance-prop/options)：主题、嵌入外观和按钮展示参数。\n- [Clerk 自定义 UI](https://clerk.com/docs/guides/development/custom-flows/overview)：预制 UI 与完整自定义并存。\n- [Auth0 自定义连接](https://auth0.com/docs/authenticate/identity-providers/social-identity-providers/oauth2)：连接名称和图标元数据。\n- [Google 品牌指南](https://developers.google.com/identity/branding-guidelines)：正式图标和按钮品牌展示。",
+      "sections": [
+        {
+          "id": "source-9e73657c4a59b97d-s1",
+          "title": "Auth UI 展示与定制",
+          "level": 1,
+          "line": 1,
+          "endLine": 4,
+          "text": "# Auth UI 展示与定制\n\n日期：2026-10-04。实现：`packages/auth-ui`；正式规范：`openspec/specs/auth-ui-presentation/spec.md`；已完成变更归档：`openspec/changes/archive/2026-10-04-auth-ui-presentation`。\n"
+        },
+        {
+          "id": "source-9e73657c4a59b97d-s2",
+          "title": "1. 职责",
+          "level": 2,
+          "line": 5,
+          "endLine": 16,
+          "text": "## 1. 职责\n\n| 模块 | 职责 |\n| --- | --- |\n| 适配器 | 返回 name、slug、本地图标 key、可选 logo、mode 和 form/ui 描述；控制认证步骤 |\n| API | 验证公开元数据、发布独立 connectionKey；公开目录不携带凭据 |\n| SDK | 原样传递公开描述和认证调用；不选择图片或执行 React/DOM |\n| Auth UI | 方式选择、Logo 解析、主题、同一面板内容区域及事务交接 |\n| 自定义组件 | 自身布局、输入、等待、重试和供应商步骤；完成票据交给平台验证 |\n\nLogo、slug 和名称只用于展示，不是身份信任证明。项目 Logo 用 `slots.header` 提供，与登录方式 Logo 分开。\n"
+        },
+        {
+          "id": "source-9e73657c4a59b97d-s3",
+          "title": "2. 登录方式 Logo",
+          "level": 2,
+          "line": 17,
+          "endLine": 38,
+          "text": "## 2. 登录方式 Logo\n\n```ts\n{\n  connectionKey: 'company-google', // 实际发布路径，发起认证使用它\n  slug: 'google',                  // 跨供应商的登录方式标识\n  name: 'Google · Company',\n  icon: 'google',                  // 本地图标 key，不是 URL\n  logo: {                         // 可选，适配器拥有这份元数据\n    url: 'https://assets.example/google.svg',\n    darkUrl: 'https://assets.example/google-dark.svg',\n  },\n  mode: 'redirect',\n}\n```\n\n解析顺序：应用 `renderMethodIcon` → 适配器 logo → 标准 slug 图标 → 本地 icon key → 通用图标。\n\n常用社交品牌、邮箱、手机号、用户名密码及 Passkey 有静态 SVG。Google/Microsoft 使用彩色图形；其它单色品牌跟随文本颜色。相同 slug 的多条路径分别显示，不合并 connectionKey。未知 slug 仍可使用供应商图片或应用覆盖。\n\n公开 Logo 允许 HTTPS 和根相对图片路径；不接收用户信息、query/hash、协议相对地址、脚本或内联 SVG。图片仅通过 img/picture 加载，不注入 HTML，不发送 referrer；失败回退本地图标。部署可用 CSP `img-src` 限制图片来源。根相对路径以使用组件的应用 origin 为准。\n"
+        },
+        {
+          "id": "source-9e73657c4a59b97d-s4",
+          "title": "3. 应用外观",
+          "level": 2,
+          "line": 39,
+          "endLine": 66,
+          "text": "## 3. 应用外观\n\n```tsx\nimport { AuthPanel } from '@optimus/auth-ui';\n\n<AuthPanel\n  appearance={{\n    theme: 'system',        // light | dark | system；SSR 用 CSS 媒体查询\n    variant: 'embedded',   // card | embedded\n    variables: {\n      accentColor: '#2155a5',\n      borderRadius: '8px',\n      fontFamily: 'inherit',\n      spacing: '24px',\n    },\n  }}\n  renderMethodIcon={method => {\n    if (method.connectionKey === 'company-sso') return <CompanyIcon />;\n    return undefined;      // 使用默认解析；null 明确隐藏图标\n  }}\n  slots={{ header: <ProjectLogo />, footer: <PrivacyLinks /> }}\n/>\n```\n\n额外变量：textColor、mutedColor、backgroundColor、inputBackgroundColor、borderColor。外层 `style` 仍可直接覆盖布局，fieldRenderers/renderField 继续定制字段。embedded 移除卡片背景、边框、阴影和外层 padding，由宿主提供表面。\n\n`AuthMethodIcon` 可单独导入，供应用自定义按钮使用。覆盖图标是装饰内容，不放入额外的可交互按钮；方式按钮的文字负责无障碍名称。\n"
+        },
+        {
+          "id": "source-9e73657c4a59b97d-s5",
+          "title": "4. 自定义组件展示",
+          "level": 2,
+          "line": 67,
+          "endLine": 88,
+          "text": "## 4. 自定义组件展示\n\n输入方式使用顶部 Tab，输入内容在上方，跳转方式以纯图标按钮放在下方。显式指定或 Realm 默认的输入路径优先，否则选择首个 form；Realm 默认路径为 redirect 时仍优先展示输入表单，不自动跳转。custom-ui 需要点击 Tab 或开始按钮，不因目录存在而自动 begin；只有自定义方式时，初始 Tab 先显示开始按钮。\n\n选择 custom-ui 后，在 Tab 下方的同一内容区域显示组件。组件不被默认 form 包裹，不新增弹窗，不要求统一步骤 Hook。取消成功正常回到默认输入 Tab；切换方式不保留之前的敏感输入。\n\nTab 支持方向键、Home/End 聚焦，Enter/Space 激活；聚焦不发起认证。窄屏 Tab 可以横向滚动，图标自动换行。底部图标保留完整的 aria-label/title，同一个品牌的多条 connectionKey 不合并。按 mode 区分内容和跳转，不在平台中增加供应商品牌判断。\n\n本地注册继续使用：\n\n```tsx\nconst loginUi = createLoginUiRegistry();\nloginUi.register('supplier.login', lazy(() => import('./SupplierLogin')));\n<AuthProvider realmKey=\"default-client\" loginUi={loginUi}>\n  <AuthPanel />\n</AuthProvider>\n```\n\n加载/启动显示安全占位；未安装显示用户可读说明；组件渲染失败被错误边界捕获，并取消旧事务。重试重新挂载并创建新事务。React.lazy 自身缓存的导入失败可能需要刷新页面才能重新下载组件。\n\n组件自主使用 bridge.invoke/onReady/onCancel。在最终平台交接期间禁用返回；其它阶段可以离开，失效回调不能完成登录，晚返回的动作会再次清理旧事务。成功仍以平台 Session 查询为准。\n"
+        },
+        {
+          "id": "source-9e73657c4a59b97d-s6",
+          "title": "5. 验收与体验",
+          "level": 2,
+          "line": 89,
+          "endLine": 98,
+          "text": "## 5. 验收与体验\n\n- 正常项目登录页：`http://localhost:8086/auth`，使用真实 Realm 公开配置。\n- 开发者展示页：`http://localhost:8086/examples/auth-custom-ui`，可切换主题和 card/embedded。它同样读取真实目录；没有注册到目录的示例不会凭空成为生产登录方式。\n- `pnpm --filter @optimus/auth-ui test`：SSR、字段渲染、Logo、应用覆盖和主题检查。\n- `node scripts/auth-login-modes-ui-e2e.mjs`：真实页面 + 明确的 API fixture，验证 Logo、同 slug 路径、自定义组件、取消、迟到响应、异常与重试。\n- `node scripts/auth-form-ui-e2e.mjs`：真实 dev 的邮箱/用户名切换和 fixture 多步表单。\n\n正式规范见 `openspec/specs/auth-ui-presentation/spec.md`；历史测试数量、截图和数据影响见 [交付记录](history/auth/records/AUTH_UI_ACCEPTANCE_2026-10-04.md)。\n"
+        },
+        {
+          "id": "source-9e73657c4a59b97d-s7",
+          "title": "6. 参考",
+          "level": 2,
+          "line": 99,
+          "endLine": 104,
+          "text": "## 6. 参考\n\n- [Clerk 组件外观配置](https://clerk.com/docs/react/guides/customizing-clerk/appearance-prop/options)：主题、嵌入外观和按钮展示参数。\n- [Clerk 自定义 UI](https://clerk.com/docs/guides/development/custom-flows/overview)：预制 UI 与完整自定义并存。\n- [Auth0 自定义连接](https://auth0.com/docs/authenticate/identity-providers/social-identity-providers/oauth2)：连接名称和图标元数据。\n- [Google 品牌指南](https://developers.google.com/identity/branding-guidelines)：正式图标和按钮品牌展示。"
+        }
+      ],
+      "history": {
+        "complete": true,
+        "version": 4,
+        "lastEdited": "2026-10-04T15:26:28+08:00",
+        "commit": "4d04653705a7b280bc599f4854864ff8484e98f4"
+      }
+    }
+  ]
+}

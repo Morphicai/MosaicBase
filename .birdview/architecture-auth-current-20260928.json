@@ -2,42 +2,36 @@
   "schemaVersion": 1,
   "language": "zh",
   "mapId": "optimus-auth-pilot",
-  "revision": 17,
+  "revision": 19,
   "project": {
     "id": "morphixai-cms",
-    "name": "Optimus Auth · 已审查基线（2026-10-03 · a3cd6b8）",
-    "revision": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48"
+    "name": "Optimus Auth · 已审查源码（2026-10-04 · 4d04653）",
+    "revision": "4d04653705a7b280bc599f4854864ff8484e98f4"
   },
   "constraintDiscovery": {
-    "checkedAt": "2026-10-03T12:07:06.394Z",
+    "checkedAt": "2026-10-04T07:30:08.148Z",
     "checkedPaths": [
       "AGENTS.md",
-      "docs/AUTH_ARCHITECTURE.md",
-      "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
-      "docs/AUTH_RCAM_MODEL.md",
-      "packages/optimus-api/src/system/client-auth/client-auth.module.ts",
-      "packages/optimus-api/src/system/client-auth/onboarding/auth-provider-integration.service.ts",
-      "packages/optimus-api/src/system/client-auth/onboarding/auth-onboarding.controller.ts",
-      "packages/optimus-api/src/system/client-auth/onboarding/provider-inspection.adapters.ts",
-      "packages/optimus-api/src/system/client-auth/auth-control-plane.service.ts",
-      "packages/optimus-api/src/system/client-auth/auth-provider.controller.ts",
-      "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
-      "packages/optimus-api/src/system/client-auth/providers/supabase-password.provider.ts",
-      "packages/optimus-api/src/system/client-auth/auth-state-store.service.ts",
-      "packages/auth-provider-contract/src/index.ts",
-      "packages/auth-provider-contract/src/form-schema.ts",
-      "packages/auth-provider-contract/src/inspection.ts",
+      "docs/DOCUMENTATION.md",
+      "docs/AUTH_LOGIN_MODES_DESIGN.md",
+      "docs/AUTH_UI_PRESENTATION.md",
+      "packages/auth-provider-contract/src/login-modes.ts",
       "packages/auth-sdk/src/client.ts",
       "packages/auth-sdk/src/types.ts",
-      "packages/auth-sdk/README.md",
+      "packages/auth-ui/src/AuthProvider.tsx",
       "packages/auth-ui/src/AuthPanel.tsx",
-      "packages/optimus-ui/src/pages/auth-console/SourceManager.jsx"
+      "packages/auth-ui/src/CustomLogin.tsx",
+      "packages/auth-ui/src/login-ui-registry.ts",
+      "packages/optimus-api/src/system/client-auth/auth-provider.controller.ts",
+      "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
+      "packages/optimus-api/src/system/client-auth/auth-state-store.service.ts",
+      "examples/auth-provider-custom-ui/ExampleLogin.tsx",
+      "packages/optimus-next/src/app/examples/auth-custom-ui/page.tsx"
     ],
     "uninspectedPaths": [
-      "packages/auth-provider-better-auth-service",
-      "packages/optimus-api/src/system/auth",
       "packages/optimus-api/src/migrations",
-      "packages/optimus-api/test",
+      "packages/optimus-api/src/system/auth",
+      "packages/auth-provider-better-auth-service",
       "packages/order-service",
       "packages/partner-service",
       "packages/marketing-service",
@@ -51,7 +45,7 @@
       "role": "frontend",
       "name": "来源配置与项目发布",
       "kind": "local",
-      "responsibility": "三步来源配置、插件接入检查与 Realm 发布；展示适配器的 slug/name/icon、公开方式预览和检查范围。管理员流程不再发起试登录或管理 OAuth。",
+      "responsibility": "部署期插件提供来源字段、标准方法身份和模式；认证后台维护来源检查、配置及 Realm 发布。管理员不执行试登录；项目预览消费同一 public-config。",
       "ownership": [
         {
           "kind": "directory",
@@ -62,12 +56,12 @@
         {
           "path": "packages/optimus-ui/src/pages/auth-console/SourceManager.jsx",
           "symbol": "SourceManager",
-          "note": "三步向导、登录方式/接入与检查/检查记录入口。"
+          "note": "当前来源/配置/发布界面。"
         },
         {
           "path": "packages/optimus-ui/src/pages/auth-console/ProjectLogin.jsx",
           "symbol": "ProjectLogin",
-          "note": "项目发布预览消费 Realm public-config。"
+          "note": "项目公开方法预览。"
         }
       ],
       "status": "supported",
@@ -82,7 +76,7 @@
       "role": "frontend",
       "name": "C 端页面与弹窗",
       "kind": "local",
-      "responsibility": "Portal 页面、Header 弹窗和回调复用共享 Auth UI/SDK，按公开 interaction 与 schema 展示方式并消费平台 Cookie；不按供应商名决定流程。",
+      "responsibility": "Portal 页面和 Header 复用共享面板，按公开 mode 消费准确 Connection；自定义 UI 示例通过本地注册接入，不凭示例创建生产登录方式。",
       "ownership": [
         {
           "kind": "directory",
@@ -96,12 +90,16 @@
       "evidence": [
         {
           "path": "packages/optimus-next/src/app/auth/page.tsx",
-          "note": "登录页使用共享 AuthPanel；宿主处理站内导航。"
+          "note": "默认面板与宿主导航。"
         },
         {
           "path": "packages/optimus-next/src/components/layout/AuthDialog.tsx",
           "symbol": "AuthDialog",
-          "note": "Header 弹窗复用面板与同源回跳。"
+          "note": "Header 弹窗与站内回跳。"
+        },
+        {
+          "path": "packages/optimus-next/src/app/examples/auth-custom-ui/page.tsx",
+          "note": "本地注册示例组件及 React.lazy；目录仍由平台提供。"
         }
       ],
       "status": "supported",
@@ -142,7 +140,7 @@
       "role": "backend",
       "name": "平台 Auth Public API",
       "kind": "local",
-      "responsibility": "公开 public-config、begin/complete、固定回调、session 与账号补证入口；新增事务 status 只返回 challenge 进度。verificationRequired 不创建会话，完成身份证明后才写 HttpOnly Cookie。",
+      "responsibility": "公开方法目录、begin、actions、complete、cancel 与可选 status；固定会话和账号补证入口。actions 返回安全描述或短期完成票据，最终 complete 校验身份后才写平台 Cookie。",
       "ownership": [
         {
           "kind": "file",
@@ -157,7 +155,7 @@
         {
           "path": "packages/optimus-api/src/system/client-auth/auth-provider.controller.ts",
           "symbol": "AuthProviderController",
-          "note": "begin 传 operation；status 与 complete 分离，注册待确认不写会话。"
+          "note": "actions/cancel 的 owner 校验输入、最终 complete 和状态查询。"
         }
       ],
       "status": "supported",
@@ -210,7 +208,7 @@
       "role": "security",
       "name": "当前认证事务与 Driver",
       "kind": "local",
-      "responsibility": "按固定 Realm/Domain/Connection 和配置指纹调度已注册 Driver；返回 redirect/form/challenge，complete 消费一次性事务并校验 values 和身份证明。challengeStatus 只报告进度，不签发 Session。",
+      "responsibility": "固定来源/Realm/Domain/Binding 和配置，按 form/redirect/custom-ui 调度已部署 Driver。invoke 只执行适配器动作并把已验证 identity 存到私有 Cache；完成票据绑定原事务，complete 在原子锁下重新核实身份并进入 RCAM。",
       "ownership": [
         {
           "kind": "directory",
@@ -220,22 +218,23 @@
       "evidence": [
         {
           "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
-          "symbol": "AuthProviderRuntimeService",
-          "note": "FormSchema values 校验、operation 准入、challengeStatus 与最终 complete。"
+          "symbol": "invoke",
+          "note": "受限 JSON、当前 form action/冷却检查和私有完成票据。"
         },
         {
-          "path": "packages/optimus-api/src/system/client-auth/providers/supabase-password.provider.ts",
-          "symbol": "SupabasePasswordProvider",
-          "note": "供应商密码与注册交互封装在 Driver，待确认注册返回 verificationRequired。"
+          "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
+          "symbol": "complete",
+          "note": "owner、票据及当前来源重验，完成后身份准入与会话。"
         },
         {
-          "path": "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
-          "note": "HTTP fixture 与真实供应商密码验收范围不同。"
+          "path": "packages/auth-provider-contract/src/login-modes.ts",
+          "symbol": "AuthAdapterActionResult",
+          "note": "data、私有 state 与服务端 identity 分离。"
         }
       ],
       "status": "supported",
       "openQuestions": [
-        "真实 Supabase 密码闭环尚缺有效测试凭据；OTP/QR/设备确认目前只有通用协议与测试适配器验收。"
+        "真实外部供应商授权、短信发送和跨来源身份证明按各路径分别验收；本图不从模式协议推定验收成功。"
       ],
       "layout": {
         "row": 2,
@@ -270,26 +269,17 @@
         {
           "path": "packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts",
           "symbol": "ClientIdentityDirectoryService",
-          "note": "外部身份目录映射。（沿用修订 16 的证据；本轮未重跑该模块验收。）"
+          "note": "RCAM 判定身份与别名，不接受组件成功标志作为证明。"
         },
         {
           "path": "packages/optimus-api/src/system/client-auth/client-session.service.ts",
           "symbol": "ClientSessionService",
-          "note": "平台 session 生命周期。（沿用修订 16 的证据；本轮未重跑该模块验收。）"
-        },
-        {
-          "path": "docs/AUTH_ARCHITECTURE.md",
-          "line": 9,
-          "note": "Provider 身份到 External Identity、ClientUser、Platform Session 的主链路。（沿用修订 16 的证据；本轮未重跑该模块验收。）"
-        },
-        {
-          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
-          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。（沿用修订 16 的证据；本轮未重跑该模块验收。）"
+          "note": "平台会话签发/验证与撤销；本轮未重跑此模块验收。"
         }
       ],
       "status": "supported",
       "openQuestions": [
-        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
+        "跨来源 canonical/email/phone 准入仍按 Domain Policy 与各 Driver 证明能力，不能仅凭相同展示标识。"
       ],
       "layout": {
         "row": 3,
@@ -301,7 +291,7 @@
       "role": "cache",
       "name": "一次性状态与撤销",
       "kind": "local",
-      "responsibility": "原子 Cache 保存一次性认证事务、challenge 进度、PKCE/nonce、账号 claim/待关联与撤销记录；挑战查询使用私有 transactionId，生产多实例要求共享原子缓存。",
+      "responsibility": "共享原子 Cache 保存认证事务、owner 摘要、adapterState、短期完成证明、challenge 和撤销/补证状态；invoke/complete/cancel 共用事务锁，票据一次性消费。",
       "ownership": [
         {
           "kind": "file",
@@ -311,8 +301,8 @@
       "evidence": [
         {
           "path": "packages/optimus-api/src/system/client-auth/auth-state-store.service.ts",
-          "symbol": "AuthStateStoreService",
-          "note": "getTransaction/getChallenge 与原子 consume 分离；状态过期与最终消费。"
+          "symbol": "claimTransaction",
+          "note": "原子锁、completion 读写消费与事务状态。"
         }
       ],
       "status": "supported",
@@ -409,17 +399,19 @@
       "ownership": [],
       "evidence": [
         {
-          "path": "docs/AUTH_PROVIDER_CONSUMPTION_ACCEPTANCE_2026-10-02.md",
-          "note": "文档记录 Supabase Google/Auth0/Better Auth 的具体消费范围；本轮未重跑外部验收。"
+          "path": "packages/optimus-api/src/system/client-auth/providers/generic-oidc.provider.ts",
+          "symbol": "GenericOidcProvider",
+          "note": "标准 IdP 授权码回调，无自定义票据协议要求。"
         },
         {
-          "path": "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
-          "note": "Supabase 密码真实凭据验收尚未完成。"
+          "path": "packages/optimus-api/src/system/client-auth/providers/supabase-password.provider.ts",
+          "symbol": "SupabasePasswordProvider",
+          "note": "密码供应商调用属于 Driver；本轮不重验真实凭据。"
         }
       ],
       "status": "supported",
       "openQuestions": [
-        "Microsoft、真实手机/扫码和 Supabase 密码的外部验收不由 Google 既有记录覆盖。"
+        "供应商真实授权与短信/扫码验收不由本次源码地图覆盖。"
       ],
       "layout": {
         "row": 2,
@@ -451,9 +443,9 @@
     {
       "id": "auth-ui",
       "role": "frontend",
-      "name": "共享登录 UI",
+      "name": "平台登录 UI 容器",
       "kind": "local",
-      "responsibility": "共享 AuthProvider/AuthPanel 按 interaction 渲染全部已发布跳转和输入路径；静态 schema 用于首屏，事务 schema 决定提交。提供本地 renderer/slots，订阅 challenge 后仍需 complete 验证。",
+      "responsibility": "AuthPanel 展示已发布输入 Tab、跳转 Logo 与本地 custom-ui；默认 form renderer 处理 schema，CustomLogin 只管理事务生命期和可信交接。切换/卸载取消旧事务，最终完成期间禁止换方式。",
       "ownership": [
         {
           "kind": "directory",
@@ -468,21 +460,22 @@
         {
           "path": "packages/auth-ui/src/AuthPanel.tsx",
           "symbol": "AuthPanel",
-          "note": "按 interaction 选择，schema 字段/OTP/二维码及本地 renderer，切换时清理凭据与订阅。"
+          "note": "按 mode 分区、默认/显式路径、schema 动作和自定义组件选择。"
         },
         {
-          "path": "packages/auth-ui/src/AuthProvider.tsx",
-          "symbol": "AuthProvider",
-          "note": "共享初始状态与 SDK 状态订阅。"
+          "path": "packages/auth-ui/src/CustomLogin.tsx",
+          "symbol": "CustomLogin",
+          "note": "Suspense/错误边界与 TransactionLogin 的取消/迟到结果保护。"
         },
         {
-          "path": "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
-          "note": "Captcha 默认无 renderer 时不可用；React Native 无平台封装。"
+          "path": "packages/auth-ui/src/login-ui-registry.ts",
+          "symbol": "createLoginUiRegistry",
+          "note": "部署代码注册 Component/React.lazy，重复或 URL key 拒绝。"
         }
       ],
       "status": "supported",
       "openQuestions": [
-        "真实短信/扫码 Driver、内置验证码服务和 React Native 封装尚未交付。"
+        "React.lazy 缓存的加载失败可能需要页面刷新；未来 Native 登录组件需另行注册封装。"
       ],
       "layout": {
         "row": 0,
@@ -498,7 +491,7 @@
       },
       "name": "平台 Auth SDK",
       "kind": "local",
-      "responsibility": "框架中立客户端，以精确 connectionKey 获取交互，用不透明 values 完成事务；challenge 查询/可取消轮询与会话事件分开。verificationRequired 不判登录，失效信号触发新会话核实；SSR 每请求只读。",
+      "responsibility": "框架中立客户端以 connectionKey 开始 form/redirect/custom-ui；invoke/finish/cancel 自动携带实例私有 owner，组件和用户事件不暴露该 owner。完成后查询可信 Session，Challenge 进度独立；SSR 按请求只读。",
       "ownership": [
         {
           "kind": "directory",
@@ -509,20 +502,17 @@
         {
           "path": "packages/auth-sdk/src/client.ts",
           "symbol": "AuthClient",
-          "note": "begin/complete、subscribeChallenge、状态版本和注册待确认处理。"
+          "note": "实例 transactionOwners、invoke/finish/cancel、dispose 和最终 Session 查询。"
         },
         {
           "path": "packages/auth-sdk/src/types.ts",
-          "note": "公开方法的 FormSchema/ChallengeSchema 与标准交互。"
+          "symbol": "AuthLoginMode",
+          "note": "公开 mode、ui componentKey、schema 与展示元数据。"
         },
         {
           "path": "packages/auth-sdk/src/server.ts",
           "symbol": "createServerAuthClient",
-          "note": "请求级 Cookie/no-store，只提供只读查询。"
-        },
-        {
-          "path": "packages/auth-sdk/README.md",
-          "note": "操作、challenge 和注册待确认的公开契约。"
+          "note": "按请求 Cookie/no-store 查询。"
         }
       ],
       "status": "supported",
@@ -622,9 +612,9 @@
     {
       "id": "provider-contract",
       "role": "backend",
-      "name": "适配器与交互契约",
+      "name": "模式、动作与证明契约",
       "kind": "local",
-      "responsibility": "部署期 Adapter/Driver/inspection、身份输出与 FormSchema/ChallengeSchema 的 JSON 契约；校验安全字段、操作和本地 renderer key，独立于 React/DOM/供应商 SDK，不赋予身份信任。",
+      "responsibility": "AuthLoginMode 仅 form/redirect/custom-ui；JSON schema 和本地 componentKey 描述展示，AdapterActionResult 区分安全 data、私有 state 和服务端 identity。名称/Logo/slug 不提升身份证明信任。",
       "ownership": [
         {
           "kind": "directory",
@@ -633,19 +623,19 @@
       ],
       "evidence": [
         {
+          "path": "packages/auth-provider-contract/src/login-modes.ts",
+          "symbol": "assertAdapterPublicData",
+          "note": "模式、组件 key、有限 JSON 与敏感动作输出拒绝。"
+        },
+        {
           "path": "packages/auth-provider-contract/src/form-schema.ts",
           "symbol": "assertAuthFormSchema",
-          "note": "安全 schema、values 与 challenge 校验，不加载远程 renderer。"
+          "note": "form actions、字段范围和 notice；custom-ui 不要求 FormSchema。"
         },
         {
           "path": "packages/auth-provider-contract/src/inspection.ts",
           "symbol": "ProviderPublicMethod",
-          "note": "公开方法包含 slug/name/icon/interaction/form/challenge。"
-        },
-        {
-          "path": "packages/auth-provider-contract/src/index.ts",
-          "symbol": "AuthProviderDriver",
-          "note": "可选 register/getChallengeStatus 和身份证明返回。"
+          "note": "公开模式和 ui/form/Logo 描述安全校验。"
         }
       ],
       "status": "supported",
@@ -670,20 +660,16 @@
       "evidence": [
         {
           "path": "packages/auth-provider-better-auth-service/src/server.mjs",
-          "note": "独立 HTTP 进程与固定 OIDC 路由。（沿用修订 16 的证据；本轮未重跑该模块验收。）"
+          "note": "独立 HTTP/OIDC 供应商服务；沿用已记录模块，未在本轮重验。"
         },
         {
           "path": "packages/auth-provider-better-auth-service/src/service.mjs",
-          "note": "官方运行 SQL Adapter 与已注册 RP 校验。（沿用修订 16 的证据；本轮未重跑该模块验收。）"
-        },
-        {
-          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
-          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。（沿用修订 16 的证据；本轮未重跑该模块验收。）"
+          "note": "供应商托管认证执行；不替代平台 RCAM。"
         }
       ],
       "status": "supported",
       "openQuestions": [
-        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
+        "本轮不重新执行供应商端真实方法或外部云授权验收。"
       ],
       "layout": {
         "row": 3,
@@ -705,20 +691,44 @@
       "evidence": [
         {
           "path": "packages/auth-provider-better-auth-service/src/migrations/1733440000000-BetterAuthSchema.mjs",
-          "note": "固定 Better Auth 1.7.6 完整插件 schema。（沿用修订 16 的证据；本轮未重跑该模块验收。）"
-        },
-        {
-          "path": "docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md",
-          "note": "实际 dev CLI/浏览器与 Linux 运行证据，数据影响及外部范围明确。（沿用修订 16 的证据；本轮未重跑该模块验收。）"
+          "note": "供应商私有模型迁移；沿用历史模块说明，本轮只核对引用有效。"
         }
       ],
       "status": "supported",
       "openQuestions": [
-        "真实 Google/Auth0/Supabase OAuth 和跨供应商外部联系证明继续单独验收。"
+        "本轮未重审供应商全部迁移或部署数据。"
       ],
       "layout": {
         "row": 4,
         "column": 5
+      }
+    },
+    {
+      "id": "supplier-login-ui",
+      "name": "供应商登录组件（示例）",
+      "role": "frontend",
+      "kind": "local",
+      "responsibility": "本地注册的 ExampleLogin 自主管理供应商输入、步骤、等待和重试；只通过容器提供的 bridge.invoke/onReady/onCancel 交接。示例不是生产供应商集成。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "examples/auth-provider-custom-ui/ExampleLogin.tsx"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "examples/auth-provider-custom-ui/ExampleLogin.tsx",
+          "symbol": "ExampleLogin",
+          "note": "供应商步骤与字段在组件内，通过受限 props 回调。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [
+        "真实第三方 UI/服务验证需要各自供应商接入与验收，示例页面不自动发布该方法。"
+      ],
+      "layout": {
+        "row": 0,
+        "column": 4
       }
     }
   ],
@@ -970,7 +980,7 @@
       "id": "auth-ui-sdk-planned",
       "from": "auth-ui",
       "to": "auth-sdk",
-      "label": "精确方式、schema values 与挑战订阅",
+      "label": "模式交互、invoke / finish / cancel 与可信状态",
       "evidence": [
         {
           "path": "packages/auth-ui/src/AuthProvider.tsx",
@@ -986,7 +996,7 @@
       "id": "auth-sdk-api-planned",
       "from": "auth-sdk",
       "to": "auth-public-api",
-      "label": "public-config / begin / complete / session",
+      "label": "目录、begin、动作、完成与平台 Session",
       "evidence": [
         {
           "path": "packages/auth-sdk/src/client.ts",
@@ -1193,7 +1203,7 @@
       "id": "public-interaction-response",
       "from": "auth-public-api",
       "to": "auth-sdk",
-      "label": "返回事务 form / challenge；证明完成后平台 Cookie",
+      "label": "返回 mode / schema / ui key / 票据；完成才签 Cookie",
       "kind": "result",
       "visibility": "detail",
       "status": "supported",
@@ -1205,14 +1215,53 @@
           "note": "交互描述、状态和最终 complete 分离。"
         }
       ]
+    },
+    {
+      "id": "auth-ui-supplier-component",
+      "from": "auth-ui",
+      "to": "supplier-login-ui",
+      "label": "本地 componentKey 选择；props/bridge 受限交接",
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "packages/auth-ui/src/CustomLogin.tsx",
+          "symbol": "TransactionLogin",
+          "note": "容器提供受限 Component props，处理取消和可信完成。"
+        },
+        {
+          "path": "packages/auth-ui/src/login-ui-registry.ts",
+          "symbol": "createLoginUiRegistry",
+          "note": "本地 Component 注册。"
+        }
+      ]
+    },
+    {
+      "id": "supplier-component-handoff",
+      "from": "supplier-login-ui",
+      "to": "auth-ui",
+      "label": "invoke 动作、onReady 完成票据、onCancel",
+      "kind": "control",
+      "visibility": "detail",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "examples/auth-provider-custom-ui/ExampleLogin.tsx",
+          "symbol": "ExampleLogin",
+          "note": "动作与票据经桥回交容器，不直接创建平台会话。"
+        }
+      ]
     }
   ],
   "constraints": [
     {
       "id": "source-before-edit",
-      "name": "修改前核对实现和调用方",
-      "note": "实施获授权的代码任务前",
-      "explanation": "图是分析快照；调用范围以当前源码和生效设计为依据。",
+      "name": "修改前核对源码与调用方",
+      "note": "执行授权代码任务前",
+      "explanation": "架构和影响范围以当前实现为依据，未核实区域明确披露。",
       "origin": "local",
       "strength": "required",
       "applicability": "applicable",
@@ -1224,17 +1273,17 @@
           "path": "AGENTS.md",
           "line": 4,
           "quote": "read related implementations, callers and applicable design decisions before editing.",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
         }
       ],
-      "verification": "核对实际读取路径和影响范围，注明未检查区域。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48"
+      "verification": "核对源码入口、消费者与图的 source revision。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4"
     },
     {
       "id": "iteration-no-compat",
-      "name": "同步修改接口消费者，不加旧委托层",
-      "note": "调整迭代期 API/SDK/组件契约时",
-      "explanation": "同步更新内部调用、文档和测试；数据、密钥及身份安全仍受各自约束。",
+      "name": "接口变更同步消费者并删除旧委托",
+      "note": "调整迭代期接口时",
+      "explanation": "不为假设外部消费者增加旧形状别名，数据/身份安全仍受各自规则约束。",
       "origin": "local",
       "strength": "required",
       "applicability": "applicable",
@@ -1250,17 +1299,17 @@
           "path": "AGENTS.md",
           "line": 15,
           "quote": "开发中的 API、SDK 与组件接口不承担向后兼容承诺",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
         }
       ],
-      "verification": "搜索旧调用与兼容别名，检查当前调用方、文档和回归。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48"
+      "verification": "核对调用方、文档和测试同步。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4"
     },
     {
       "id": "map-confirm-before-code",
-      "name": "展示地图与具体计划后再确认实施",
-      "note": "Birdview 介入编码任务时",
-      "explanation": "同一已确认范围内复用确认；图页本身不锁文件。",
+      "name": "展示具体图与计划后确认实施",
+      "note": "Birdview 介入产品修改时",
+      "explanation": "同一已确认范围复用确认，HTML 不执行写入锁。",
       "origin": "local",
       "strength": "required",
       "applicability": "applicable",
@@ -1272,194 +1321,17 @@
           "path": "AGENTS.md",
           "line": 8,
           "quote": "After displaying the map and concrete change plan, wait for user confirmation before implementation.",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
         }
       ],
-      "verification": "核对会话中的明确范围确认与活动所绑定修订。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48"
+      "verification": "核对同一方案和源码基准的会话确认。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4"
     },
     {
-      "id": "provider-does-not-authorize-business",
-      "name": "供应商证明身份，平台确定账号并签会话",
-      "note": "处理 Provider 输出和业务消费时",
-      "explanation": "上游证明交给平台身份目录，业务消费平台会话。",
-      "origin": "local",
-      "strength": "required",
-      "applicability": "applicable",
-      "scope": "modules",
-      "modules": [
-        "provider-runtime",
-        "identity-session",
-        "auth-public-api"
-      ],
-      "relationships": [],
-      "evidence": [
-        {
-          "path": "docs/AUTH_ARCHITECTURE.md",
-          "line": 11,
-          "quote": "第三方身份 Provider 只证明用户是谁",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
-        }
-      ],
-      "verification": "核对 Runtime → RCAM → Session 调用及公开输出。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48"
-    },
-    {
-      "id": "no-runtime-secret-in-client",
-      "name": "运行凭据只写入 Credential Store",
-      "note": "保存来源和输出公开方式时",
-      "explanation": "公开配置不携带供应商密钥或上游 token。",
-      "origin": "local",
-      "strength": "required",
-      "applicability": "applicable",
-      "scope": "modules",
-      "modules": [
-        "auth-console",
-        "provider-integration",
-        "auth-public-api"
-      ],
-      "relationships": [],
-      "evidence": [
-        {
-          "path": "docs/AUTH_ARCHITECTURE.md",
-          "line": 54,
-          "quote": "Secret 只写入 Credential Store",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
-        }
-      ],
-      "verification": "核对来源输出白名单、Cookie 写入与敏感值测试。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48"
-    },
-    {
-      "id": "reviewed-driver-registration",
-      "name": "新 Driver 必须部署期注册",
-      "note": "增加供应商认证实现时",
-      "explanation": "管理员只能选择已部署实现；方法目录不授权动态代码。",
-      "origin": "local",
-      "strength": "required",
-      "applicability": "applicable",
-      "scope": "modules",
-      "modules": [
-        "provider-contract",
-        "provider-integration",
-        "provider-runtime"
-      ],
-      "relationships": [],
-      "evidence": [
-        {
-          "path": "docs/AUTH_ARCHITECTURE.md",
-          "line": 174,
-          "quote": "不允许控制台动态下载 npm 包",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
-        }
-      ],
-      "verification": "核对 ClientAuthModule/Registry 与拒绝未知 Driver 场景。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48",
-      "code": [
-        {
-          "path": "packages/optimus-api/src/system/client-auth/client-auth.module.ts",
-          "note": "本轮检查的实现入口；baseline 仅用于文件变化比较，不证明合规。"
-        }
-      ]
-    },
-    {
-      "id": "portable-auth-migrations",
-      "name": "Schema 变更走显式 TypeORM 迁移",
-      "note": "改变持久化结构时",
-      "explanation": "使用冻结表定义和备份环境验收，不按当前 Entity 临时改历史迁移。",
-      "origin": "local",
-      "strength": "required",
-      "applicability": "applicable",
-      "scope": "modules",
-      "modules": [
-        "auth-persistence",
-        "auth-control-plane"
-      ],
-      "relationships": [],
-      "evidence": [
-        {
-          "path": "docs/AUTH_ARCHITECTURE.md",
-          "line": 166,
-          "quote": "存量库升级使用显式 TypeORM migration",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
-        }
-      ],
-      "verification": "检查迁移、空库与备份副本结果，区分 PostgreSQL 应用兼容。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48"
-    },
-    {
-      "id": "inspection-default-entry",
-      "name": "默认接入以插件 inspection 为准",
-      "note": "使用当前来源接入和检查流程时",
-      "explanation": "默认不挂管理 OAuth/设置写入；保留的可复用管理库不应被图误画为默认路径。",
-      "origin": "local",
-      "strength": "required",
-      "applicability": "applicable",
-      "scope": "modules",
-      "modules": [
-        "provider-integration",
-        "auth-control-plane",
-        "auth-console"
-      ],
-      "relationships": [],
-      "evidence": [
-        {
-          "path": "docs/AUTH_ARCHITECTURE.md",
-          "line": 206,
-          "quote": "默认模块和路由已移除管理 OAuth",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
-        }
-      ],
-      "verification": "核对默认 module、controller 和 Auth Console 入口。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48",
-      "code": [
-        {
-          "path": "packages/optimus-api/src/system/client-auth/client-auth.module.ts",
-          "note": "本轮检查的实现入口；baseline 仅用于文件变化比较，不证明合规。"
-        },
-        {
-          "path": "packages/optimus-api/src/system/client-auth/onboarding/auth-onboarding.controller.ts",
-          "note": "本轮检查的实现入口；baseline 仅用于文件变化比较，不证明合规。"
-        }
-      ]
-    },
-    {
-      "id": "publication-config-runtime",
-      "name": "发布校验配置和 Runtime，试登录为可选验收",
-      "note": "发布 Connection 到 Realm 时",
-      "explanation": "检查可执行公开描述与配置；不把管理员真实试登录设置为硬性发布前置。",
-      "origin": "local",
-      "strength": "required",
-      "applicability": "applicable",
-      "scope": "modules",
-      "modules": [
-        "auth-control-plane",
-        "auth-public-api",
-        "auth-console"
-      ],
-      "relationships": [],
-      "evidence": [
-        {
-          "path": "docs/AUTH_ARCHITECTURE.md",
-          "line": 208,
-          "quote": "发布只要求配置和 Runtime 准入",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
-        }
-      ],
-      "verification": "检查 assertPublishable 与 Realm public-config；发布可用不等于外部流程已验收。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48",
-      "code": [
-        {
-          "path": "packages/optimus-api/src/system/client-auth/auth-control-plane.service.ts",
-          "note": "本轮检查的实现入口；baseline 仅用于文件变化比较，不证明合规。"
-        }
-      ]
-    },
-    {
-      "id": "adapter-form-values",
-      "name": "字段和 values 属于适配器契约",
-      "note": "新增输入字段或完成表单事务时",
-      "explanation": "平台做安全结构/事务检查，Driver 决定字段映射和最终供应商规则。",
+      "id": "three-login-modes",
+      "name": "顶层登录模式仅为三种",
+      "note": "描述公开方法与默认 UI 时",
+      "explanation": "OTP/QR/Magic Link 是供应商能力或描述工具，不新增顶层模式。",
       "origin": "local",
       "strength": "required",
       "applicability": "applicable",
@@ -1473,70 +1345,427 @@
       "relationships": [],
       "evidence": [
         {
-          "path": "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
-          "line": 25,
-          "quote": "平台核心不解析字段名",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
+          "path": "docs/AUTH_LOGIN_MODES_DESIGN.md",
+          "line": 7,
+          "quote": "只支持 `mode: form | redirect | custom-ui`",
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
         }
       ],
-      "verification": "检查 SDK complete(values)、Runtime 安全校验与 Driver 最终处理。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48",
+      "verification": "核对 Contract AuthLoginMode、公开方法和 SDK/面板分支。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4",
       "code": [
         {
-          "path": "packages/auth-provider-contract/src/form-schema.ts",
-          "note": "本轮检查的实现入口；baseline 仅用于文件变化比较，不证明合规。"
+          "path": "packages/auth-provider-contract/src/login-modes.ts",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
         },
         {
-          "path": "packages/auth-sdk/src/client.ts",
-          "note": "本轮检查的实现入口；baseline 仅用于文件变化比较，不证明合规。"
-        },
-        {
-          "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
-          "note": "本轮检查的实现入口；baseline 仅用于文件变化比较，不证明合规。"
+          "path": "packages/auth-sdk/src/types.ts",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
         }
       ]
     },
     {
-      "id": "sdk-platform-neutral",
-      "name": "Schema 与 SDK 核心不依赖前端框架",
-      "note": "设计 SSR/浏览器/未来多平台适配时",
-      "explanation": "协议独立于 React/Next/供应商 SDK；SSR 按请求只读隔离。",
+      "id": "supplier-owns-steps",
+      "name": "供应商组件拥有步骤与字段语义",
+      "note": "扩展供应商 UI 或多步输入时",
+      "explanation": "平台管理事务安全；组件/适配器可以自行编排，不强制统一步骤 Hook。",
       "origin": "local",
       "strength": "required",
       "applicability": "applicable",
       "scope": "modules",
       "modules": [
+        "supplier-login-ui",
+        "auth-ui",
         "provider-contract",
+        "provider-runtime"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_LOGIN_MODES_DESIGN.md",
+          "line": 17,
+          "quote": "FormSchema 是默认渲染器的工具，不要求 custom-ui 提供它",
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
+        }
+      ],
+      "verification": "核对 ExampleLogin 和 CustomLogin 的职责，检查没有按供应商动作名的平台分支。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4",
+      "code": [
+        {
+          "path": "examples/auth-provider-custom-ui/ExampleLogin.tsx",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
+        },
+        {
+          "path": "packages/auth-ui/src/CustomLogin.tsx",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
+        }
+      ]
+    },
+    {
+      "id": "sdk-platform-neutral",
+      "name": "SDK 不依赖 React DOM 或供应商 SDK",
+      "note": "浏览器/SSR/未来 Native 适配时",
+      "explanation": "组件拥有界面，SDK 只管理协议与状态；SSR 客户端按请求构造。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
         "auth-sdk",
         "portal-ssr"
       ],
       "relationships": [],
       "evidence": [
         {
-          "path": "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
-          "line": 155,
-          "quote": "FormSchema 不得依赖 DOM",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
+          "path": "docs/AUTH_LOGIN_MODES_DESIGN.md",
+          "line": 14,
+          "quote": "配置、开始、invoke、finish、cancel、可信用户查询及状态订阅；无 React/DOM/供应商 SDK",
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
         }
       ],
-      "verification": "检查 contract/schema 类型与 SDK Node 导入和请求级状态。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48",
+      "verification": "核对 AuthClient import、注入 transport 和服务端构造。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4",
       "code": [
         {
-          "path": "packages/auth-provider-contract/src/form-schema.ts",
-          "note": "本轮检查的实现入口；baseline 仅用于文件变化比较，不证明合规。"
-        },
-        {
           "path": "packages/auth-sdk/src/client.ts",
-          "note": "本轮检查的实现入口；baseline 仅用于文件变化比较，不证明合规。"
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
         }
       ]
     },
     {
+      "id": "local-component-registration",
+      "name": "组件只能从部署期本地注册表加载",
+      "note": "解析 custom-ui componentKey 时",
+      "explanation": "URL key 与重复注册拒绝；未安装组件明确不可用，不换 Connection。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-ui",
+        "supplier-login-ui",
+        "provider-contract"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_LOGIN_MODES_DESIGN.md",
+          "line": 59,
+          "quote": "注册表支持本地组件与 React.lazy",
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
+        }
+      ],
+      "verification": "核对 createLoginUiRegistry 与 CustomLogin 缺组件行为。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4",
+      "code": [
+        {
+          "path": "packages/auth-ui/src/login-ui-registry.ts",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
+        },
+        {
+          "path": "packages/auth-ui/src/CustomLogin.tsx",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
+        }
+      ]
+    },
+    {
+      "id": "sdk-owner-private",
+      "name": "事务 owner 不进入组件或用户状态",
+      "note": "调用 invoke/finish/cancel 与发布状态事件时",
+      "explanation": "owner 只由 SDK 实例私有 Map 持有，跨实例不可兑换。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-sdk",
+        "auth-ui",
+        "auth-public-api"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_LOGIN_MODES_DESIGN.md",
+          "line": 84,
+          "quote": "SDK.begin 不把 transactionToken 传给组件",
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
+        }
+      ],
+      "verification": "核对 begin 输出与 transactionOwners、用户事件及私有状态。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4",
+      "code": [
+        {
+          "path": "packages/auth-sdk/src/client.ts",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
+        }
+      ]
+    },
+    {
+      "id": "completion-ticket-bound",
+      "name": "完成票据短期且绑定原事务",
+      "note": "兑换适配器验证结果时",
+      "explanation": "票据摘要与原事务绑定，寿命不超过 60 秒和事务有效期，最终来源再次核验。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "provider-runtime",
+        "auth-state-store",
+        "auth-public-api"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_LOGIN_MODES_DESIGN.md",
+          "line": 92,
+          "quote": "begin owner 使用随机 32 字节",
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
+        }
+      ],
+      "verification": "检查 putCompletion、readOwnedTransaction 和 complete 消费。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4",
+      "code": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
+        },
+        {
+          "path": "packages/optimus-api/src/system/client-auth/auth-state-store.service.ts",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
+        }
+      ]
+    },
+    {
+      "id": "action-complete-cancel-lock",
+      "name": "动作完成和取消共享原子锁",
+      "note": "并发 invoke/complete/cancel 时",
+      "explanation": "限制动作次数和输入结构，过期/错误 owner/重放/来源变化不签 Session。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "provider-runtime",
+        "auth-state-store"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_LOGIN_MODES_DESIGN.md",
+          "line": 93,
+          "quote": "动作、完成、取消共用原子锁",
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
+        }
+      ],
+      "verification": "检查 claimTransaction/release 与动作、完成、取消入口。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4",
+      "code": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
+        }
+      ]
+    },
+    {
+      "id": "adapter-public-output-safe",
+      "name": "动作 data 不携带凭据或身份证明",
+      "note": "适配器返回 UI 动作结果时",
+      "explanation": "安全 data、私有 state 与服务端 identity 分开，日志中的 opaque values/owner/票据脱敏。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "provider-contract",
+        "provider-runtime",
+        "auth-sdk"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_LOGIN_MODES_DESIGN.md",
+          "line": 94,
+          "quote": "data 不允许密码、供应商 token、Cookie",
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
+        }
+      ],
+      "verification": "核对 assertAdapterPublicData 和 Runtime 输出白名单。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4",
+      "code": [
+        {
+          "path": "packages/auth-provider-contract/src/login-modes.ts",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
+        },
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
+        }
+      ]
+    },
+    {
+      "id": "verified-session-only",
+      "name": "组件成功通知不能建立平台会话",
+      "note": "组件调用 onReady 或表单完成时",
+      "explanation": "finish 经 Runtime 身份准入和 RCAM 签会话，SDK 查询 Session 后再发成功状态。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "supplier-login-ui",
+        "auth-ui",
+        "auth-sdk",
+        "provider-runtime",
+        "identity-session"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_LOGIN_MODES_DESIGN.md",
+          "line": 95,
+          "quote": "前端通知／用户 ID／success 标志不能建立平台会话",
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
+        }
+      ],
+      "verification": "核对 CustomLogin onReady、SDK finish/verifyAfterSignIn 和 Runtime complete。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4",
+      "code": [
+        {
+          "path": "packages/auth-ui/src/CustomLogin.tsx",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
+        },
+        {
+          "path": "packages/auth-sdk/src/client.ts",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
+        }
+      ]
+    },
+    {
+      "id": "fixed-login-source",
+      "name": "事务固定来源和 Realm/Domain",
+      "note": "开始、执行动作或完成登录时",
+      "explanation": "输入不能替换 Driver/issuer/JWKS，异步返回后也必须复核来源。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "provider-runtime",
+        "auth-public-api"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_LOGIN_MODES_DESIGN.md",
+          "line": 90,
+          "quote": "固定 来源／Realm／Domain／绑定版本／配置指纹",
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
+        }
+      ],
+      "verification": "检查 actionSource 的版本/Domain/配置核验。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4",
+      "code": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
+        }
+      ]
+    },
+    {
+      "id": "cancel-invalid-late-results",
+      "name": "切换或卸载后忽略旧回调",
+      "note": "自定义组件取消、切换、异常或卸载时",
+      "explanation": "晚返回动作再次清理旧事务；完成交接期间禁用切换，被并发拒绝的取消不能冒称成功。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-ui",
+        "auth-sdk",
+        "supplier-login-ui"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_LOGIN_MODES_DESIGN.md",
+          "line": 61,
+          "quote": "`CustomLogin` 只管理事务生命期",
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
+        }
+      ],
+      "verification": "检查 TransactionLogin 生命周期、current.active/finishing 与 cancel 结果。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4",
+      "code": [
+        {
+          "path": "packages/auth-ui/src/CustomLogin.tsx",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
+        }
+      ]
+    },
+    {
+      "id": "mode-driven-view",
+      "name": "界面按 mode 区分，不按品牌分支",
+      "note": "组织登录 Tab、Logo 和默认选择时",
+      "explanation": "输入在顶部内容区，redirect 在底部图标区；默认 redirect 也不自动跳转。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "auth-ui",
+        "portal-auth"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_UI_PRESENTATION.md",
+          "line": 73,
+          "quote": "按 mode 区分内容和跳转",
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
+        }
+      ],
+      "verification": "检查 AuthPanel 内容方法/redirectMethods、Tab 与显式点击 begin。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4",
+      "code": [
+        {
+          "path": "packages/auth-ui/src/AuthPanel.tsx",
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
+        }
+      ]
+    },
+    {
+      "id": "logo-not-identity-trust",
+      "name": "Logo slug 和名称不授予身份信任",
+      "note": "消费适配器展示元数据时",
+      "explanation": "展示身份与真实 Connection 和证据能力独立，重复 slug 不合并路径。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "provider-contract",
+        "auth-ui",
+        "supplier-login-ui"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/AUTH_UI_PRESENTATION.md",
+          "line": 15,
+          "quote": "Logo、slug 和名称只用于展示",
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
+        }
+      ],
+      "verification": "核对公开描述安全校验、精确 Connection 点击及 Identity Evidence 准入。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4"
+    },
+    {
       "id": "local-form-renderer",
-      "name": "renderer 只能指向本地注册实现",
-      "note": "扩展 Captcha/自定义字段时",
-      "explanation": "不允许 schema 携带远程组件、脚本或函数；缺 renderer 时明确不可用。",
+      "name": "renderer 只能指向本地实现",
+      "note": "自定义字段渲染时",
+      "explanation": "禁止远程脚本/函数；缺 renderer 明确不可用。",
       "origin": "local",
       "strength": "required",
       "applicability": "applicable",
@@ -1549,29 +1778,29 @@
       "evidence": [
         {
           "path": "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
-          "line": 76,
+          "line": 78,
           "quote": "`renderer` 只是本地注册表 key",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
         }
       ],
-      "verification": "核对 SAFE_KEY、AuthPanel 本地 renderer 和无 renderer 提交拒绝场景。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48",
+      "verification": "核对 schema SAFE_KEY 和 AuthPanel 本地 renderer。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4",
       "code": [
         {
           "path": "packages/auth-provider-contract/src/form-schema.ts",
-          "note": "本轮检查的实现入口；baseline 仅用于文件变化比较，不证明合规。"
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
         },
         {
           "path": "packages/auth-ui/src/AuthPanel.tsx",
-          "note": "本轮检查的实现入口；baseline 仅用于文件变化比较，不证明合规。"
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
         }
       ]
     },
     {
       "id": "challenge-not-session",
-      "name": "挑战 confirmed 不等于登录会话",
-      "note": "读取 OTP/二维码/设备确认进度时",
-      "explanation": "status 只返回进度，最终 complete 仍核验身份证明并在发起端响应写 Cookie。",
+      "name": "challenge confirmed 只表示进度",
+      "note": "查询二维码/设备确认/OTP 状态时",
+      "explanation": "仍需最终完成请求验证证明；status 不签 Cookie。",
       "origin": "local",
       "strength": "required",
       "applicability": "applicable",
@@ -1579,98 +1808,31 @@
       "modules": [
         "provider-runtime",
         "auth-public-api",
-        "auth-state-store",
-        "auth-sdk",
-        "auth-ui"
+        "auth-sdk"
       ],
       "relationships": [],
       "evidence": [
         {
           "path": "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
-          "line": 54,
+          "line": 56,
           "quote": "`confirmed` 本身不创建 Session",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
         }
       ],
-      "verification": "检查 status 与 complete 分离、私有 transactionId 和 QR/OTP fixture。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48",
+      "verification": "核对 challengeStatus 与 complete 的分离。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4",
       "code": [
         {
           "path": "packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts",
-          "note": "本轮检查的实现入口；baseline 仅用于文件变化比较，不证明合规。"
-        },
-        {
-          "path": "packages/auth-ui/src/AuthPanel.tsx",
-          "note": "本轮检查的实现入口；baseline 仅用于文件变化比较，不证明合规。"
+          "note": "本轮已检查的源码入口；文件未变化不表示合规。"
         }
       ]
-    },
-    {
-      "id": "registration-confirmation-not-login",
-      "name": "注册待确认不得通知已登录",
-      "note": "供应商要求注册确认时",
-      "explanation": "返回待确认状态，不读取 session 或触发 SIGNED_IN。",
-      "origin": "local",
-      "strength": "required",
-      "applicability": "applicable",
-      "scope": "modules",
-      "modules": [
-        "auth-sdk",
-        "auth-public-api",
-        "provider-runtime"
-      ],
-      "relationships": [],
-      "evidence": [
-        {
-          "path": "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
-          "line": 105,
-          "quote": "注册可能返回 `{ user: null, verificationRequired: true }`",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
-        }
-      ],
-      "verification": "检查 SDK complete 分支、Controller Cookie 写入和注册待确认回归。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48",
-      "code": [
-        {
-          "path": "packages/auth-sdk/src/client.ts",
-          "note": "本轮检查的实现入口；baseline 仅用于文件变化比较，不证明合规。"
-        },
-        {
-          "path": "packages/optimus-api/src/system/client-auth/auth-provider.controller.ts",
-          "note": "本轮检查的实现入口；baseline 仅用于文件变化比较，不证明合规。"
-        }
-      ]
-    },
-    {
-      "id": "real-password-acceptance-gap",
-      "name": "区分密码 fixture 与真实供应商验收",
-      "note": "报告供应商密码登录交付时",
-      "explanation": "当前外部测试凭据阻塞是明确限制；HTTP/SQLite fixture 不替代真实密码与 Cookie 验收。",
-      "origin": "local",
-      "strength": "required",
-      "applicability": "applicable",
-      "scope": "modules",
-      "modules": [
-        "provider-runtime",
-        "provider-external"
-      ],
-      "relationships": [],
-      "evidence": [
-        {
-          "path": "docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md",
-          "line": 178,
-          "quote": "| 真实 Supabase 密码闭环 |",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
-        }
-      ],
-      "verification": "核对真实配置/回调证据和测试来源，保持未验收状态。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48"
     },
     {
       "id": "domain-alias-owner",
-      "name": "账号别名按 Domain 唯一归属",
-      "note": "绑定已验证邮箱/手机号/用户名时",
-      "explanation": "唯一性不含 Connection，一个 userId 可以有多个邮箱，不能用别名当永久主键。",
+      "name": "别名在 Domain 内唯一归属",
+      "note": "绑定当前已验证账号别名时",
+      "explanation": "唯一性不含 Connection，稳定 userId 可以拥有多个邮箱。",
       "origin": "local",
       "strength": "required",
       "applicability": "applicable",
@@ -1685,50 +1847,24 @@
           "path": "docs/AUTH_RCAM_MODEL.md",
           "line": 62,
           "quote": "**域内唯一**",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
         }
       ],
-      "verification": "核对唯一键、事务和跨 Domain/Connection 冲突处理。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48"
-    },
-    {
-      "id": "stable-identity-before-email",
-      "name": "稳定身份先于可变展示资料",
-      "note": "上游身份再次登录且邮箱变化时",
-      "explanation": "准确外部身份优先映射原 userId，邮箱生命周期独立。",
-      "origin": "local",
-      "strength": "required",
-      "applicability": "applicable",
-      "scope": "modules",
-      "modules": [
-        "provider-runtime",
-        "identity-session"
-      ],
-      "relationships": [],
-      "evidence": [
-        {
-          "path": "docs/AUTH_RCAM_MODEL.md",
-          "line": 63,
-          "quote": "**稳定身份先于可变资料**",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
-        }
-      ],
-      "verification": "核对准确身份查找与相同 subject 改邮箱的回归。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48"
+      "verification": "核对数据库唯一约束和并发绑定场景；本轮未重新运行数据库验收。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4"
     },
     {
       "id": "no-unverified-account-takeover",
-      "name": "未验证资料不得接管现有账号",
-      "note": "处理身份关联与标识候选时",
-      "explanation": "资料快照不能占正式别名或授予旧账号权限。",
+      "name": "未验证展示资料不能接管账号",
+      "note": "联结上游身份与旧账号时",
+      "explanation": "custom-ui 不扩大来源信任，前端 verified 标志或可编辑资料不是所有权证明。",
       "origin": "local",
       "strength": "required",
       "applicability": "applicable",
       "scope": "modules",
       "modules": [
-        "provider-runtime",
         "identity-session",
-        "auth-public-api"
+        "provider-runtime"
       ],
       "relationships": [],
       "evidence": [
@@ -1736,61 +1872,33 @@
           "path": "docs/AUTH_RCAM_MODEL.md",
           "line": 65,
           "quote": "**不凭未验证资料接管账号**",
-          "note": "已审查当前提交的明确来源；适用性与实现核验分开。"
+          "note": "提交 4d04653 的已审查来源；规则适用与实现验收分开。"
         }
       ],
-      "verification": "核对证明、Domain Policy 与 link_required/冲突场景。",
-      "baselineCommit": "a3cd6b8265535384801aaabe6dc1c60f9d9f6e48"
+      "verification": "核对身份目录证明策略及未验证值限制。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4"
     },
     {
-      "id": "discovery-is-optional",
-      "name": "管理发现可选，未知状态需如实呈现",
-      "note": "修订 16 的旧目标规则，当前默认流程按新架构说明执行；保留历史规则 ID，不作为现行发布前置。",
-      "explanation": "缺管理权限不能等同上游关闭；可用手动与试登录补足证据。",
+      "id": "history-not-current-proof",
+      "name": "历史记录不证明当前能力",
+      "note": "维护当前文档和图的来源时",
+      "explanation": "当前指南核对现行实现；历史地图/活动保留原绑定，搬移文档修正当前引用。",
       "origin": "local",
       "strength": "required",
-      "applicability": "superseded",
-      "scope": "modules",
-      "modules": [
-        "provider-integration",
-        "provider-contract",
-        "auth-console"
-      ],
+      "applicability": "applicable",
+      "scope": "project",
+      "modules": [],
       "relationships": [],
       "evidence": [
         {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "note": "旧目标来源；以 supersededBy 指向的当前规则为准。"
+          "path": "AGENTS.md",
+          "line": 23,
+          "quote": "历史验收和 Birdview 版本记录不作为当前能力证明",
+          "note": "当前项目文档治理指令；不修改历史地图/活动身份。"
         }
       ],
-      "verification": "验证 unknown/unsupported/forbidden 与关闭状态区分。",
-      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95",
-      "supersededBy": "inspection-default-entry"
-    },
-    {
-      "id": "readiness-versioned",
-      "name": "配置变更后重新验证就绪",
-      "note": "修订 16 的旧目标规则，当前默认流程按新架构说明执行；保留历史规则 ID，不作为现行发布前置。",
-      "explanation": "检查与配置指纹关联，旧成功不能证明新 Secret/上游配置可用。",
-      "origin": "local",
-      "strength": "required",
-      "applicability": "superseded",
-      "scope": "modules",
-      "modules": [
-        "auth-control-plane",
-        "provider-runtime",
-        "auth-public-api"
-      ],
-      "relationships": [],
-      "evidence": [
-        {
-          "path": "docs/AUTH_MULTI_PROVIDER_DESIGN.md",
-          "note": "旧目标来源；以 supersededBy 指向的当前规则为准。"
-        }
-      ],
-      "verification": "验证指纹失效、检查有效期和实际试登录记录。",
-      "baselineCommit": "e6e7991f40584d3f5fa22c9cee97ff4179d56c95",
-      "supersededBy": "publication-config-runtime"
+      "verification": "核对所有当前链接/证据及历史修订，运行 pnpm check:docs。",
+      "baselineCommit": "4d04653705a7b280bc599f4854864ff8484e98f4"
     }
   ]
 }
