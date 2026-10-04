@@ -3,21 +3,23 @@
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AuthPanel } from '@optimus/auth-ui';
+import { usePortalAuthAppearance } from '../../lib/auth-appearance';
 
 function safeReturnPath(value: string | null): string {
   return value && value.startsWith('/') && !value.startsWith('//') ? value : '/';
 }
 
 function AuthPageInner() {
+  const appearance = usePortalAuthAppearance();
   const searchParams = useSearchParams();
   const returnTo = safeReturnPath(searchParams.get('redirect'));
   const mode = searchParams.get('mode') === 'register' ? 'register' : 'login';
 
   return (
-    <main className="min-h-screen bg-[#f6f8fc] dark:bg-slate-950 px-4 py-14">
+    <section aria-label="Sign in" className="min-h-screen bg-background px-4 py-14">
       <AuthPanel
-        appearance={{ theme: 'system' }}
-        title="Welcome to Optimus"
+        appearance={appearance}
+        title="Welcome to Morphix"
         initialMode={mode}
         onSuccess={() => { window.location.assign(returnTo); }}
         onRedirect={(authorizationUrl) => {
@@ -25,10 +27,10 @@ function AuthPageInner() {
           window.location.assign(authorizationUrl);
         }}
       />
-    </main>
+    </section>
   );
 }
 
 export default function AuthPage() {
-  return <Suspense fallback={<main className="min-h-screen px-4 py-14">Loading sign-in methods…</main>}><AuthPageInner /></Suspense>;
+  return <Suspense fallback={<div className="min-h-screen px-4 py-14">Loading sign-in methods…</div>}><AuthPageInner /></Suspense>;
 }

@@ -7,23 +7,23 @@ import { HarnessScript } from '@harness-fe/next';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
 import { AuthProvider } from '@optimus/auth-ui';
-import { ThemeProvider } from '../design-system';
+import { ThemeProvider } from '@optimus/design-system';
 import LayoutClient from './LayoutClient';
 
 // 获取网站 URL，优先使用环境变量，否则使用默认值
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://example.com';
-const siteName = 'Optimus';
-const siteDescription = 'Providing efficient and reliable modern solutions for developers and enterprises, including API services, business demos, documentation center, and more.';
+const siteName = 'Morphix';
+const siteDescription = 'A self-hosted content and identity platform for your website, publishing, configuration and users.';
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: `${siteName} - Modern Enterprise Solutions Platform`,
+    default: `${siteName} — Content and identity, in your hands`,
     template: `%s | ${siteName}`,
   },
   description: siteDescription,
   keywords: [
-    'Optimus',
+    'Morphix',
     'API',
     'Enterprise Solutions',
     'Developer Platform',
@@ -33,9 +33,9 @@ export const metadata: Metadata = {
     'Enterprise Software',
     'Developer Tools',
   ],
-  authors: [{ name: 'Optimus Team' }],
-  creator: 'Optimus',
-  publisher: 'Optimus',
+  authors: [{ name: 'Morphicai' }],
+  creator: 'Morphix',
+  publisher: 'Morphix',
   formatDetection: {
     email: false,
     address: false,
@@ -43,13 +43,12 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: '/favicon.svg', type: 'image/svg+xml' },
-      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/icon.svg', type: 'image/svg+xml' },
     ],
     apple: [
-      { url: '/apple-touch-icon.svg', type: 'image/svg+xml' },
+      { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
     ],
-    shortcut: '/favicon.svg',
+    shortcut: '/icon.svg',
   },
   manifest: '/manifest.json',
   openGraph: {
@@ -57,24 +56,23 @@ export const metadata: Metadata = {
     locale: 'en_US',
     url: siteUrl,
     siteName: siteName,
-    title: `${siteName} - Modern Enterprise Solutions Platform`,
+    title: `${siteName} — Content and identity, in your hands`,
     description: siteDescription,
     images: [
       {
-        url: '/logo.svg',
+        url: '/social-preview.png',
         width: 1200,
         height: 630,
         alt: `${siteName} Logo`,
-        type: 'image/svg+xml',
+        type: 'image/png',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: `${siteName} - Modern Enterprise Solutions Platform`,
+    title: `${siteName} — Content and identity, in your hands`,
     description: siteDescription,
-    images: ['/logo.svg'],
-    creator: '@optimus',
+    images: ['/social-preview.png'],
   },
   robots: {
     index: true,
@@ -132,10 +130,10 @@ export default async function RootLayout({
             session 时间线。生产构建下自动 render null,零注入。 */}
         <HarnessScript
           projectId="optimus-portal"
-          displayName="Optimus C端门户"
+          displayName="Morphix Portal"
           mcpUrl="ws://127.0.0.1:47729/ws"
         />
-        <ThemeProvider defaultTheme="auto" storageKey="optimus-theme">
+        <ThemeProvider>
           <AuthProvider realmKey={realmKey} apiBaseUrl="/api" initialState={initialState} initialConfig={publicConfig?.data || undefined}>
             <LayoutClient>
               {children}

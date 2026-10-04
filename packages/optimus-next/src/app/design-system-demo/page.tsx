@@ -1,408 +1,415 @@
-'use client';
+"use client";
 
-import { Container, Grid, Flex, ThemeToggle, useTheme, useBreakpoint } from '../../design-system';
-import Button from '../../components/Button';
-import Card from '../../components/Card';
-import { Section, Stack, VStack, HStack, Spacer, Divider, AspectRatio } from '../../components/layout';
+import { useState } from "react";
+import {
+    FileText,
+    Plus,
+    Search,
+    Check,
+    Moon,
+    Sun,
+    ArrowUpRight,
+    Settings2,
+} from "lucide-react";
+import {
+    Badge,
+    BrandMark,
+    Button,
+    Card,
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogTitle,
+    DialogTrigger,
+    Input,
+    Label,
+    Notice,
+    Select,
+    Table,
+    Textarea,
+    useTheme,
+} from "@optimus/design-system";
+import { AuthMethodIcon } from "@optimus/auth-ui";
+import type { AuthMethod } from "@optimus/auth-sdk";
 
-export default function DesignSystemDemo() {
-  const { theme, resolvedTheme, tokens } = useTheme();
-  const breakpoint = useBreakpoint();
+const initial = [
+    {
+        id: 1,
+        title: "把内容与身份，留在自己的平台",
+        category: "产品更新",
+        status: "published",
+        date: "2026-10-04",
+    },
+    {
+        id: 2,
+        title: "从第一篇文章开始，建立自己的官网",
+        category: "指南",
+        status: "draft",
+        date: "2026-10-03",
+    },
+    {
+        id: 3,
+        title: "Working in the open: a practical publishing guide",
+        category: "指南",
+        status: "draft",
+        date: "2026-10-02",
+    },
+];
+const methods: AuthMethod[] = ["google", "github", "microsoft"].map(
+    (slug, index) => ({
+        connectionKey: "preview-" + slug,
+        kind: "oauth2",
+        slug,
+        name:
+            slug === "microsoft"
+                ? "Microsoft"
+                : slug === "github"
+                ? "GitHub"
+                : "Google",
+        icon: slug,
+        mode: "redirect",
+        displayOrder: index,
+    }),
+);
 
-  return (
-    <div className="min-h-screen py-8">
-      <Container>
-        <div className="space-y-12">
-          {/* Header */}
-          <div className="text-center">
-            <h1 className="text-4xl font-bold text-foreground mb-4">
-              Optimus 设计系统演示
-            </h1>
-            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              展示设计令牌、主题切换和响应式网格系统的完整功能
-            </p>
-            <div className="mt-6 flex justify-center items-center gap-4">
-              <span className="text-sm text-muted-foreground">
-                当前主题: {theme} ({resolvedTheme}) | 断点: {breakpoint}
-              </span>
-              <ThemeToggle />
-            </div>
-          </div>
-
-          {/* Color Palette */}
-          <Card title="颜色系统" variant="elevated">
-            <div className="space-y-6">
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-3">主要颜色</h4>
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                  {Object.entries(tokens.colors.primary).map(([shade, color]) => (
-                    <div key={shade} className="text-center">
-                      <div
-                        className="w-full h-12 rounded-md border border-border mb-2"
-                        style={{ backgroundColor: color }}
-                      />
-                      <div className="text-xs">
-                        <div className="font-medium">{shade}</div>
-                        <div className="text-muted-foreground">{color}</div>
-                      </div>
+export default function DesignPreview() {
+    const [articles, setArticles] = useState(initial);
+    const [query, setQuery] = useState("");
+    const [open, setOpen] = useState(false);
+    const [title, setTitle] = useState("");
+    const [notice, setNotice] = useState("");
+    const { resolvedTheme, setTheme } = useTheme();
+    const shown = articles.filter((article) =>
+        article.title.toLowerCase().includes(query.toLowerCase()),
+    );
+    const save = (event: React.FormEvent) => {
+        event.preventDefault();
+        setArticles([
+            {
+                id: Date.now(),
+                title: title.trim(),
+                category: "产品更新",
+                status: "draft",
+                date: "今天",
+            },
+            ...articles,
+        ]);
+        setTitle("");
+        setOpen(false);
+        setNotice("预览草稿已添加。");
+    };
+    return (
+        <div
+            lang="zh-CN"
+            className="mx-auto w-full max-w-7xl px-5 py-9 sm:px-8 lg:py-12"
+        >
+            <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
+                <div className="flex items-center gap-3">
+                    <BrandMark className="size-10 text-primary" />
+                    <div>
+                        <p className="text-base font-bold tracking-tight">
+                            Morphix Workspace
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                            品牌与组件预览 · 不操作业务数据
+                        </p>
                     </div>
-                  ))}
                 </div>
-              </div>
-
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-3">语义化颜色</h4>
-                <Grid cols={{ sm: 2, md: 4 }} gap="1rem">
-                  {Object.entries(tokens.colors.semantic).map(([name, colors]) => (
-                    <div key={name} className="text-center">
-                      <div
-                        className="w-full h-12 rounded-md border border-border mb-2"
-                        style={{ backgroundColor: colors[500] }}
-                      />
-                      <div className="text-xs">
-                        <div className="font-medium capitalize">{name}</div>
-                        <div className="text-muted-foreground">{colors[500]}</div>
-                      </div>
-                    </div>
-                  ))}
-                </Grid>
-              </div>
-            </div>
-          </Card>
-
-          {/* Typography */}
-          <Card title="字体系统" variant="elevated">
-            <div className="space-y-4">
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-3">字体大小</h4>
-                <div className="space-y-2">
-                  {Object.entries(tokens.typography.fontSize).map(([size, value]) => (
-                    <div key={size} className="flex items-center gap-4">
-                      <span className="text-xs text-muted-foreground w-12">{size}</span>
-                      <span className="text-xs text-muted-foreground w-16">{value}</span>
-                      <span style={{ fontSize: value }}>
-                        示例文本 Sample Text
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </Card>
-
-          {/* Buttons */}
-          <Card title="按钮组件" variant="elevated">
-            <div className="space-y-6">
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-3">按钮变体</h4>
-                <Flex gap="1rem" wrap="wrap">
-                  <Button variant="primary">Primary</Button>
-                  <Button variant="secondary">Secondary</Button>
-                  <Button variant="outline">Outline</Button>
-                  <Button variant="ghost">Ghost</Button>
-                  <Button variant="link">Link</Button>
-                  <Button variant="destructive">Destructive</Button>
-                </Flex>
-              </div>
-
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-3">按钮尺寸</h4>
-                <Flex gap="1rem" align="center" wrap="wrap">
-                  <Button size="sm">Small</Button>
-                  <Button size="default">Default</Button>
-                  <Button size="lg">Large</Button>
-                  <Button size="icon">
-                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                    </svg>
-                  </Button>
-                </Flex>
-              </div>
-
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-3">按钮状态</h4>
-                <Flex gap="1rem" wrap="wrap">
-                  <Button>Normal</Button>
-                  <Button loading>Loading</Button>
-                  <Button disabled>Disabled</Button>
-                </Flex>
-              </div>
-
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-3">带图标的按钮</h4>
-                <Flex gap="1rem" wrap="wrap">
-                  <Button 
-                    leftIcon={
-                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                      </svg>
-                    }
-                  >
-                    Left Icon
-                  </Button>
-                  <Button 
-                    rightIcon={
-                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                      </svg>
-                    }
-                  >
-                    Right Icon
-                  </Button>
-                  <Button 
+                <Button
                     variant="outline"
-                    leftIcon={
-                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                      </svg>
+                    onClick={() =>
+                        setTheme(resolvedTheme === "dark" ? "light" : "dark")
                     }
-                  >
-                    Download
-                  </Button>
-                </Flex>
-              </div>
-
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-3">全宽按钮</h4>
-                <Button fullWidth>Full Width Button</Button>
-              </div>
+                    aria-label="切换主题"
+                >
+                    {resolvedTheme === "dark" ? (
+                        <Sun aria-hidden />
+                    ) : (
+                        <Moon aria-hidden />
+                    )}
+                    切换主题
+                </Button>
             </div>
-          </Card>
-
-          {/* Cards */}
-          <Card title="卡片组件" variant="elevated">
-            <Grid cols={{ sm: 1, md: 3 }} gap="1.5rem">
-              <Card variant="default" title="Default Card" description="这是一个默认样式的卡片组件">
-                <p className="text-muted-foreground">
-                  使用边框样式，适合大多数场景。
-                </p>
-              </Card>
-              
-              <Card variant="elevated" title="Elevated Card" description="带阴影的立体卡片">
-                <p className="text-muted-foreground">
-                  提供立体感，突出重要内容。
-                </p>
-              </Card>
-              
-              <Card 
-                variant="outlined" 
-                title="Outlined Card"
-                description="粗边框样式"
-                footer={
-                  <Button size="sm" variant="outline">
-                    Action
-                  </Button>
-                }
-              >
-                <p className="text-muted-foreground">
-                  强调边界，包含页脚操作。
-                </p>
-              </Card>
-
-              <Card variant="ghost" title="Ghost Card" description="透明背景">
-                <p className="text-muted-foreground">
-                  最小化设计，融入背景。
-                </p>
-              </Card>
-
-              <Card variant="filled" title="Filled Card" description="填充背景">
-                <p className="text-muted-foreground">
-                  有背景色，区分内容区域。
-                </p>
-              </Card>
-
-              <Card hoverable clickable title="Interactive Card" description="可交互卡片">
-                <p className="text-muted-foreground">
-                  支持悬停和点击效果。
-                </p>
-              </Card>
-            </Grid>
-          </Card>
-
-          {/* Grid System */}
-          <Card title="网格系统" variant="elevated">
-            <div className="space-y-6">
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-3">响应式网格</h4>
-                <Grid cols={{ sm: 1, md: 2, lg: 4 }} gap="1rem">
-                  {Array.from({ length: 8 }, (_, i) => (
-                    <div
-                      key={i}
-                      className="bg-primary-100 dark:bg-primary-900 p-4 rounded-md text-center text-primary-600 dark:text-primary-400"
+            <div className="grid min-w-0 gap-8 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-10">
+                <aside
+                    aria-label="预览工作区"
+                    className="flex gap-2 overflow-x-auto lg:block lg:space-y-2"
+                >
+                    <a
+                        href="#content-preview"
+                        className="flex shrink-0 items-center gap-3 rounded-md bg-secondary px-4 py-3 text-sm font-semibold text-secondary-foreground"
                     >
-                      Grid Item {i + 1}
-                    </div>
-                  ))}
-                </Grid>
-              </div>
-
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-3">Flexbox 布局</h4>
-                <Flex direction="row" justify="between" align="center" gap="1rem" className="bg-muted p-4 rounded-md">
-                  <div className="bg-primary-500 text-white p-2 rounded">Start</div>
-                  <div className="bg-secondary-500 text-white p-2 rounded">Center</div>
-                  <div className="bg-accent-500 text-white p-2 rounded">End</div>
-                </Flex>
-              </div>
-            </div>
-          </Card>
-
-          {/* Spacing */}
-          <Card title="间距系统" variant="elevated">
-            <div className="space-y-4">
-              <h4 className="text-sm font-medium text-muted-foreground mb-3">间距示例</h4>
-              <div className="space-y-2">
-                {['1', '2', '4', '6', '8', '12', '16'].map((space) => (
-                  <div key={space} className="flex items-center gap-4">
-                    <span className="text-xs text-muted-foreground w-8">{space}</span>
-                    <span className="text-xs text-muted-foreground w-16">
-                      {tokens.spacing[space]}
-                    </span>
-                    <div
-                      className="bg-primary-500 h-4"
-                      style={{ width: tokens.spacing[space] }}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </Card>
-
-          {/* Layout Components */}
-          <Card title="布局组件" variant="elevated">
-            <div className="space-y-8">
-              {/* Stack 组件 */}
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-3">Stack 组件</h4>
-                <div className="space-y-4">
-                  <div>
-                    <p className="text-xs text-muted-foreground mb-2">垂直堆叠 (VStack)</p>
-                    <VStack spacing="md" className="bg-muted p-4 rounded-md">
-                      <div className="bg-primary-500 text-white p-2 rounded text-center">Item 1</div>
-                      <div className="bg-secondary-500 text-white p-2 rounded text-center">Item 2</div>
-                      <div className="bg-accent-500 text-white p-2 rounded text-center">Item 3</div>
-                    </VStack>
-                  </div>
-                  
-                  <div>
-                    <p className="text-xs text-muted-foreground mb-2">水平堆叠 (HStack)</p>
-                    <HStack spacing="md" className="bg-muted p-4 rounded-md">
-                      <div className="bg-primary-500 text-white p-2 rounded text-center">Item 1</div>
-                      <div className="bg-secondary-500 text-white p-2 rounded text-center">Item 2</div>
-                      <div className="bg-accent-500 text-white p-2 rounded text-center">Item 3</div>
-                    </HStack>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-muted-foreground mb-2">带分隔符的堆叠</p>
-                    <HStack 
-                      divider={<Divider orientation="vertical" spacing="none" className="h-6" />}
-                      className="bg-muted p-4 rounded-md"
+                        <FileText className="size-4" aria-hidden />
+                        内容
+                    </a>
+                    <a
+                        href="#login-preview"
+                        className="flex shrink-0 items-center gap-3 rounded-md px-4 py-3 text-sm text-muted-foreground hover:bg-accent"
                     >
-                      <div className="bg-primary-500 text-white p-2 rounded text-center">Item 1</div>
-                      <div className="bg-secondary-500 text-white p-2 rounded text-center">Item 2</div>
-                      <div className="bg-accent-500 text-white p-2 rounded text-center">Item 3</div>
-                    </HStack>
-                  </div>
+                        <Settings2 className="size-4" aria-hidden />
+                        登录展示
+                    </a>
+                    <p className="mt-12 hidden border-t border-border pt-5 text-xs leading-6 text-muted-foreground lg:block">
+                        编辑、发布与管理。
+                        <br />
+                        让每一步都清楚可见。
+                    </p>
+                </aside>
+                <div className="min-w-0 space-y-8">
+                    <section id="content-preview">
+                        <div className="mb-7 flex flex-wrap items-end justify-between gap-5">
+                            <div>
+                                <p className="mb-2 text-xs font-semibold tracking-widest text-primary">
+                                    CONTENT LIBRARY
+                                </p>
+                                <h1 className="font-display text-4xl tracking-tight sm:text-5xl">
+                                    让内容开始生长。
+                                </h1>
+                                <p className="mt-3 max-w-lg text-sm leading-7 text-muted-foreground">
+                                    一个安静、清晰的工作空间，管理值得被看见的内容。
+                                </p>
+                            </div>
+                            <Dialog open={open} onOpenChange={setOpen}>
+                                <DialogTrigger asChild>
+                                    <Button>
+                                        <Plus aria-hidden />
+                                        新建草稿
+                                    </Button>
+                                </DialogTrigger>
+                                <DialogContent>
+                                    <DialogTitle className="text-xl font-bold">
+                                        新建草稿
+                                    </DialogTitle>
+                                    <DialogDescription className="mt-2 text-sm text-muted-foreground">
+                                        为内容起一个清晰的标题，之后再完善正文。
+                                    </DialogDescription>
+                                    <form
+                                        onSubmit={save}
+                                        className="mt-6 space-y-5"
+                                    >
+                                        <div className="space-y-2">
+                                            <Label htmlFor="preview-title">
+                                                文章标题
+                                            </Label>
+                                            <Input
+                                                id="preview-title"
+                                                value={title}
+                                                onChange={(event) =>
+                                                    setTitle(event.target.value)
+                                                }
+                                                required
+                                                maxLength={200}
+                                                placeholder="例如：我们的第一篇产品更新"
+                                            />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label htmlFor="preview-summary">
+                                                摘要
+                                            </Label>
+                                            <Textarea
+                                                id="preview-summary"
+                                                placeholder="用几句话介绍这篇内容。"
+                                            />
+                                        </div>
+                                        <div className="flex justify-end gap-2 pt-2">
+                                            <DialogClose asChild>
+                                                <Button variant="ghost">
+                                                    取消
+                                                </Button>
+                                            </DialogClose>
+                                            <Button
+                                                type="submit"
+                                                disabled={!title.trim()}
+                                            >
+                                                保存草稿
+                                            </Button>
+                                        </div>
+                                    </form>
+                                </DialogContent>
+                            </Dialog>
+                        </div>
+                        {notice && (
+                            <Notice className="mb-5 flex items-center gap-2">
+                                <Check
+                                    className="size-4 text-success"
+                                    aria-hidden
+                                />
+                                {notice}
+                            </Notice>
+                        )}
+                        <Card className="overflow-hidden">
+                            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-5 py-5">
+                                <div>
+                                    <h2 className="text-base font-bold">
+                                        全部内容
+                                    </h2>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        {articles.length} 篇预览文章
+                                    </p>
+                                </div>
+                                <div className="relative w-full sm:w-64">
+                                    <Search
+                                        className="pointer-events-none absolute left-3 top-3.5 size-4 text-muted-foreground"
+                                        aria-hidden
+                                    />
+                                    <Input
+                                        className="pl-9"
+                                        aria-label="搜索内容"
+                                        placeholder="搜索标题…"
+                                        value={query}
+                                        onChange={(event) =>
+                                            setQuery(event.target.value)
+                                        }
+                                    />
+                                </div>
+                            </div>
+                            {shown.length ? (
+                                <Table>
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">标题</th>
+                                            <th scope="col">状态</th>
+                                            <th scope="col">更新</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {shown.map((article) => (
+                                            <tr key={article.id}>
+                                                <td>
+                      <p title={article.title} className="line-clamp-2 min-w-44 max-w-xl break-words font-semibold">
+                                                        {article.title}
+                                                    </p>
+                                                    <p className="mt-1 text-xs text-muted-foreground">
+                                                        {article.category}
+                                                    </p>
+                                                </td>
+                                                <td>
+                                                    <Badge
+                                                        tone={
+                                                            article.status ===
+                                                            "published"
+                                                                ? "positive"
+                                                                : "neutral"
+                                                        }
+                                                    >
+                                                        {article.status ===
+                                                        "published" ? (
+                                                            <>
+                                                                <Check
+                                                                    className="size-3"
+                                                                    aria-hidden
+                                                                />
+                                                                已发布
+                                                            </>
+                                                        ) : (
+                                                            "草稿"
+                                                        )}
+                                                    </Badge>
+                                                </td>
+                                                <td className="whitespace-nowrap text-muted-foreground">
+                                                    {article.date}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </Table>
+                            ) : (
+                                <div className="px-5 py-14 text-center">
+                                    <h3 className="font-semibold">
+                                        没有找到相关内容
+                                    </h3>
+                                    <p className="mt-2 text-sm text-muted-foreground">
+                                        换一个关键词，或清除搜索查看全部内容。
+                                    </p>
+                                    <Button
+                                        variant="ghost"
+                                        className="mt-4"
+                                        onClick={() => setQuery("")}
+                                    >
+                                        清除搜索
+                                    </Button>
+                                </div>
+                            )}
+                            <div className="flex items-center justify-between gap-4 px-5 py-4 text-xs text-muted-foreground">
+                                <span>草稿只在预览中保存</span>
+                                <span>共 {shown.length} 条结果</span>
+                            </div>
+                        </Card>
+                    </section>
+                    <section
+                        id="login-preview"
+                        className="grid gap-6 xl:grid-cols-[1fr_340px]"
+                    >
+                        <div className="py-4">
+                            <p className="text-xs font-semibold tracking-widest text-primary">
+                                CONSISTENT BY DESIGN
+                            </p>
+                            <h2 className="mt-3 font-display text-3xl">
+                                从内容，到每一次连接。
+                            </h2>
+                            <p className="mt-3 max-w-lg text-sm leading-7 text-muted-foreground">
+                                同一套字体、颜色与交互，让管理界面和登录入口保持一致。
+                            </p>
+                            <div className="mt-6 flex flex-wrap gap-2">
+                                <Badge tone="positive">可读状态</Badge>
+                                <Badge>键盘操作</Badge>
+                                <Badge>浅色 / 深色</Badge>
+                            </div>
+                        </div>
+                        <Card className="p-6">
+                            <h3 className="text-lg font-bold">登录展示</h3>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                组件排列预览，不发起认证
+                            </p>
+                            <div className="mt-5 flex border-b border-border">
+                                <span className="border-b-2 border-primary px-3 py-2 text-sm font-semibold text-primary">
+                                    邮箱
+                                </span>
+                            </div>
+                            <div className="mt-5 space-y-2">
+                                <Label htmlFor="preview-email">邮箱地址</Label>
+                                <Input
+                                    id="preview-email"
+                                    type="email"
+                                    placeholder="you@example.com"
+                                />
+                            </div>
+                            <Button
+                                className="mt-4 w-full"
+                                onClick={() =>
+                                    setNotice(
+                                        "此处为展示预览，实际登录使用已发布的认证方式。",
+                                    )
+                                }
+                            >
+                                继续
+                            </Button>
+                            <p className="my-5 text-center text-xs text-muted-foreground">
+                                或使用第三方账号
+                            </p>
+                            <div className="flex justify-center gap-3">
+                                {methods.map((method) => (
+                                    <Button
+                                        key={method.slug}
+                                        variant="outline"
+                                        size="icon"
+                                        aria-label={"预览 " + method.name}
+                                        onClick={() =>
+                                            setNotice(
+                                                method.name +
+                                                    " 图标预览；未发起认证。",
+                                            )
+                                        }
+                                    >
+                                        <AuthMethodIcon method={method} />
+                                    </Button>
+                                ))}
+                            </div>
+                        </Card>
+                    </section>
                 </div>
-              </div>
-
-              {/* Divider 组件 */}
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-3">分隔符组件</h4>
-                <div className="space-y-4">
-                  <div>
-                    <p className="text-xs text-muted-foreground mb-2">基础分隔符</p>
-                    <div>
-                      <p>上方内容</p>
-                      <Divider />
-                      <p>下方内容</p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-muted-foreground mb-2">带标签的分隔符</p>
-                    <div>
-                      <p>上方内容</p>
-                      <Divider label="或者" />
-                      <p>下方内容</p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-muted-foreground mb-2">不同样式</p>
-                    <div className="space-y-2">
-                      <Divider variant="solid" label="实线" />
-                      <Divider variant="dashed" label="虚线" />
-                      <Divider variant="dotted" label="点线" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* AspectRatio 组件 */}
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-3">宽高比组件</h4>
-                <Grid cols={{ sm: 1, md: 3 }} gap="1rem">
-                  <div>
-                    <p className="text-xs text-muted-foreground mb-2">1:1 正方形</p>
-                    <AspectRatio preset="1:1" className="bg-gradient-to-br from-primary-400 to-primary-600 rounded-md">
-                      <div className="flex items-center justify-center text-white font-medium">
-                        1:1
-                      </div>
-                    </AspectRatio>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-muted-foreground mb-2">16:9 视频</p>
-                    <AspectRatio preset="16:9" className="bg-gradient-to-br from-secondary-400 to-secondary-600 rounded-md">
-                      <div className="flex items-center justify-center text-white font-medium">
-                        16:9
-                      </div>
-                    </AspectRatio>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-muted-foreground mb-2">4:3 传统</p>
-                    <AspectRatio preset="4:3" className="bg-gradient-to-br from-accent-400 to-accent-600 rounded-md">
-                      <div className="flex items-center justify-center text-white font-medium">
-                        4:3
-                      </div>
-                    </AspectRatio>
-                  </div>
-                </Grid>
-              </div>
-
-              {/* Spacer 组件 */}
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-3">间距组件</h4>
-                <div className="bg-muted p-4 rounded-md">
-                  <div className="bg-primary-500 text-white p-2 rounded text-center">上方内容</div>
-                  <Spacer size="lg" />
-                  <div className="bg-secondary-500 text-white p-2 rounded text-center">下方内容</div>
-                </div>
-              </div>
             </div>
-          </Card>
-
-          {/* Shadows */}
-          <Card title="阴影系统" variant="elevated">
-            <Grid cols={{ sm: 2, md: 4 }} gap="2rem">
-              {Object.entries(tokens.shadows).slice(0, 6).map(([name, shadow]) => (
-                <div key={name} className="text-center">
-                  <div
-                    className="w-full h-16 bg-card rounded-md mb-2"
-                    style={{ boxShadow: shadow }}
-                  />
-                  <div className="text-xs">
-                    <div className="font-medium">{name}</div>
-                  </div>
-                </div>
-              ))}
-            </Grid>
-          </Card>
         </div>
-      </Container>
-    </div>
-  );
+    );
 }

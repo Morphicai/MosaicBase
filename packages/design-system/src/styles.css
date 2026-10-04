@@ -1,0 +1,87 @@
+@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/newsreader";
+
+:root,
+.morphix-theme {
+    color-scheme: light;
+    --background: #f7f9f4;
+    --foreground: #1d2a22;
+    --card: #fcfdf9;
+    --card-foreground: #1d2a22;
+    --popover: #fcfdf9;
+    --popover-foreground: #1d2a22;
+    --primary: #1c6148;
+    --primary-foreground: #f9fcfa;
+    --secondary: #e8eee5;
+    --secondary-foreground: #2d4938;
+    --muted: #edf1e9;
+    --muted-foreground: #536359;
+    --accent: #e2ebe0;
+    --accent-foreground: #1e4630;
+    --destructive: #a73732;
+    --destructive-foreground: #fff9f6;
+    --border: #d8e1d5;
+    --input: #778b7b;
+    --ring: #1c6148;
+    --success: #216044;
+    --success-surface: #e2eee2;
+    --radius: 0.625rem;
+    --morphix-font-sans: "Manrope Variable", "PingFang SC", "Microsoft YaHei",
+        sans-serif;
+    --morphix-font-display: "Newsreader Variable", "Songti SC", serif;
+}
+
+.dark,
+.morphix-theme[data-theme="dark"] {
+    color-scheme: dark;
+    --background: #14221a;
+    --foreground: #e8f0e7;
+    --card: #1b2c22;
+    --card-foreground: #e8f0e7;
+    --popover: #1b2c22;
+    --popover-foreground: #e8f0e7;
+    --primary: #b1d4b5;
+    --primary-foreground: #152a1e;
+    --secondary: #2c3e31;
+    --secondary-foreground: #e1eede;
+    --muted: #24372a;
+    --muted-foreground: #adbfad;
+    --accent: #314835;
+    --accent-foreground: #e6f0e1;
+    --destructive: #f0aaa0;
+    --destructive-foreground: #371c1a;
+    --border: #3b5141;
+    --input: #758e79;
+    --ring: #b1d4b5;
+    --success: #b3d7af;
+    --success-surface: #2c4532;
+}
+
+@theme inline {
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-success: var(--success);
+    --color-success-surface: var(--success-surface);
+    --radius-sm: calc(var(--radius) - 0.25rem);
+    --radius-md: calc(var(--radius) - 0.125rem);
+    --radius-lg: var(--radius);
+    --font-sans: var(--morphix-font-sans);
+    --font-display: var(--morphix-font-display);
+}

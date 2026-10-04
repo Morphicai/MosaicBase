@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { Container, Grid } from '../../design-system';
 
 export default function PricingPage() {
   const pricingPlans = [
@@ -107,7 +106,7 @@ export default function PricingPage() {
       <section className="relative overflow-hidden bg-gradient-to-br from-primary-50 via-white to-accent-50 dark:from-neutral-900 dark:via-neutral-800 dark:to-neutral-900 py-20 lg:py-28">
         <div className="absolute inset-0 bg-grid-neutral-100/50 dark:bg-grid-neutral-800/50 [mask-image:linear-gradient(0deg,white,rgba(255,255,255,0.6))] dark:[mask-image:linear-gradient(0deg,rgba(255,255,255,0.1),rgba(255,255,255,0.5))]" />
         
-        <Container className="relative">
+        <div className="relative mx-auto max-w-7xl px-5 sm:px-8">
           <div className="mx-auto max-w-4xl text-center">
             <h1 className="mb-6 text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:text-6xl">
               简单透明的
@@ -140,13 +139,13 @@ export default function PricingPage() {
               </div>
             </div>
           </div>
-        </Container>
+        </div>
       </section>
 
       {/* Pricing Plans */}
       <section className="py-20 lg:py-28">
-        <Container>
-          <Grid cols={{ sm: 1, lg: 3 }} gap="2rem">
+        <div className="mx-auto max-w-7xl px-5 sm:px-8">
+          <div className="grid gap-8 lg:grid-cols-3">
             {pricingPlans.map((plan) => (
               <Card 
                 key={plan.name} 
@@ -216,7 +215,7 @@ export default function PricingPage() {
                 </div>
               </Card>
             ))}
-          </Grid>
+          </div>
 
           {/* Enterprise Contact */}
           <div className="mt-16 text-center">
@@ -237,12 +236,12 @@ export default function PricingPage() {
               </div>
             </Card>
           </div>
-        </Container>
+        </div>
       </section>
 
       {/* FAQ Section */}
       <section className="py-20 lg:py-28 bg-muted/30">
-        <Container>
+        <div className="mx-auto max-w-7xl px-5 sm:px-8">
           <div className="mx-auto max-w-4xl">
             <div className="mb-16 text-center">
               <h2 className="mb-4 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
@@ -277,7 +276,7 @@ export default function PricingPage() {
               </Link>
             </div>
           </div>
-        </Container>
+        </div>
       </section>
     </div>
   );

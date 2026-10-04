@@ -3,12 +3,14 @@
 import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { AuthPanel } from '@optimus/auth-ui';
+import { usePortalAuthAppearance } from '../../lib/auth-appearance';
 
 type AuthMode = 'login' | 'register';
 
 export default function AuthDialog({ mode, onClose }: { mode: AuthMode; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const router = useRouter();
+  const appearance = usePortalAuthAppearance();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -40,7 +42,7 @@ export default function AuthDialog({ mode, onClose }: { mode: AuthMode; onClose:
           <span aria-hidden="true" className="text-2xl leading-none">×</span>
         </button>
         <AuthPanel
-          appearance={{ theme: 'system' }}
+          appearance={appearance}
           title={mode === 'register' ? 'Create account' : 'Sign in'}
           initialMode={mode}
           onSuccess={() => { onClose(); router.refresh(); }}

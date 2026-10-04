@@ -1,6 +1,6 @@
 # T03：品牌与设计组件
 
-> 这是交付任务说明，尚未开始功能实施。实际状态与验收/收尾链接统一维护在 [总需求与整体进度](../../PUBLIC_BUILD_REQUIREMENTS.md)。
+> 这是交付任务说明。实际状态与验收/收尾链接统一维护在 [总需求与整体进度](../../PUBLIC_BUILD_REQUIREMENTS.md)。
 
 ## 1. 闭环目标
 
@@ -8,7 +8,7 @@
 
 - 覆盖需求：PB-01、PB-02、PB-15。
 - 验收场景：A-04 的品牌部分、A-10 的组件部分。
-- 实施前建议建立独立 OpenSpec：`public-build-brand-design-system`；当前尚未创建，不表示 apply-ready。
+- 实施清单：[已归档 OpenSpec](../../../openspec/changes/archive/2026-10-04-public-build-brand-design-system/tasks.md)。
 
 ## 2. 依赖与启动条件
 
@@ -45,7 +45,6 @@
 
 ## 7. 现有实现与说明
 
-- [设计上下文](../../../.impeccable.md)。
+- [品牌与界面规范](../DESIGN_SYSTEM.md)；本机 `.impeccable.md` 只作为 Agent 持久上下文，不作为开源文档的必需文件。
 - [Auth UI 展示](../../AUTH_UI_PRESENTATION.md)。
 - [现有 Auth UI](../../../packages/auth-ui/README.md)。
-

@@ -1,34 +1,29 @@
 {
-  "name": "Optimus - Modern Enterprise Solutions Platform",
-  "short_name": "Optimus",
-  "description": "Providing efficient and reliable modern solutions for developers and enterprises",
+  "name": "Morphix — Content and identity",
+  "short_name": "Morphix",
+  "description": "A self-hosted content and identity platform",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#3576f6",
-  "orientation": "portrait-primary",
+  "background_color": "#f7f9f4",
+  "theme_color": "#1c6148",
   "icons": [
     {
-      "src": "/favicon.svg",
+      "src": "/icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/apple-touch-icon.svg",
-      "sizes": "180x180",
       "type": "image/svg+xml",
       "purpose": "any"
     },
     {
-      "src": "/logo.svg",
-      "sizes": "200x200",
-      "type": "image/svg+xml",
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
       "purpose": "any"
     }
   ],
-  "categories": ["business", "productivity", "developer"],
-  "lang": "en-US",
+  "categories": [
+    "productivity",
+    "developer"
+  ],
+  "lang": "en",
   "dir": "ltr"
 }
-
