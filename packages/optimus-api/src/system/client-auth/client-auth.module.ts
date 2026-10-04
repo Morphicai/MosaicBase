@@ -1,3 +1,4 @@
+import { AuthAccountSecurityService } from "./auth-account-security.service";
 import { SupabasePhoneOtpProvider } from "./providers/supabase-phone-otp.provider";
 import { BetterAuthOidcProvider } from './providers/better-auth-oidc.provider';
 import { DefaultBetterAuthService } from './onboarding/default-better-auth.service';
@@ -83,7 +84,7 @@ import { AuthProviderIntegrationService } from "./onboarding/auth-provider-integ
         AuthOnboardingPlanEntity,
     ])],
     controllers: [AuthCredentialController, AuthControlPlaneController, AuthProviderController, AuthOnboardingController, AccountIdentifierClaimController],
-    providers: [
+    providers: [AuthAccountSecurityService,
         AuthCredentialService,
         AuthStateStoreService,
         AccountIdentifierClaimService,

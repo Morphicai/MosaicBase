@@ -120,9 +120,9 @@ describe("Google Provider HTTP → SQLite acceptance fixture", () => {
                 ? "fixture-platform-session-secret" : fallback } as ConfigService;
         const state = new AuthStateStoreService(new MemoryCacheService());
         const sessions = new ClientSessionService(database.getRepository(AuthSessionEntity), realms, bindings, domains,
-            connections, new JwtService({ secret: "fixture-platform-session-secret" }), config, state);
+            connections, new JwtService({ secret: "fixture-platform-session-secret" }), config, state, { verify: async () => true } as any);
         const directory = new ClientIdentityDirectoryService(database.getRepository(AuthExternalIdentityEntity), domains,
-            connections, database.getRepository(ClientUserEntity), config);
+            connections, database.getRepository(ClientUserEntity), config, { verify: async () => true } as any);
         const registry = new AuthProviderRegistry();
         registry.initialize([new GenericOidcProvider(new JwksResolver())]);
         const runtime = new AuthProviderRuntimeService(connections, realms, bindings, database.getRepository(AuthTransactionEntity),

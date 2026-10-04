@@ -1,3 +1,4 @@
+import { validateReviewedIdentityEvidence } from "./reviewed-identity-evidence";
 import axios from 'axios';
 import { BadRequestException } from '@nestjs/common';
 import type { AuthAdapterActionResult, AuthFormSchema, AuthProviderConnection, AuthProviderDriver, AuthProviderInput, AuthProviderTransaction, VerifiedExternalIdentity } from '@optimus/auth-provider-contract';
@@ -25,6 +26,8 @@ function verificationForm(state: PhoneState, notice?: AuthFormSchema['notice']):
 /** Supplier SMS and verification remain server-only; steps are owned by this adapter. */
 export class SupabasePhoneOtpProvider implements AuthProviderDriver {
   readonly driverKey = 'supabase-phone-otp';
+  identityEvidenceSources() { return { phone: ['supabase-phone-otp'] }; }
+  validateIdentityEvidence(connection, _transaction, identity) { validateReviewedIdentityEvidence(connection, identity); }
   constructor(private readonly jwks: JwksResolver = new JwksResolver(), private readonly clock: () => number = Date.now) {}
   async begin(_connection: AuthProviderConnection, transaction: AuthProviderTransaction) {
     const signup = Array.isArray(transaction.context.allowedOperations) && transaction.context.allowedOperations.includes('signUp');

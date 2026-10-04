@@ -35,7 +35,7 @@ export function withBetterAuthManagement(base: OnboardingAdapter): OnboardingAda
       const normalized = base.normalizeSource ? base.normalizeSource(connectionValues) : base.normalizeManual(connectionValues);
       return { ...normalized, publicConfig: { ...normalized.publicConfig, prompt: 'login' }, ...((normalized.runtimeSecret || managementKey) ? { runtimeSecret: { ...normalized.runtimeSecret, ...(managementKey ? { managementKey: String(managementKey) } : {}) } } : {}) };
     },
-    manifest: { ...base.manifest, runtimePublicFields: [...(base.manifest.runtimePublicFields || []), 'prompt'], admin: { panelKey: 'better-auth-connect' }, settings: { panelKey: 'better-auth-settings', operations: [{ key: 'configure', label: '保存供应商配置', requiredScopes: [] }] },
+    manifest: { ...base.manifest, identityEvidenceCapability: { protocol: 'optimus-oidc-evidence/v1', sources: { email: 'better-auth-email', phone: 'better-auth-phone' } }, runtimePublicFields: [...(base.manifest.runtimePublicFields || []), 'prompt'], admin: { panelKey: 'better-auth-connect' }, settings: { panelKey: 'better-auth-settings', operations: [{ key: 'configure', label: '保存供应商配置', requiredScopes: [] }] },
       runtimeMethods: base.manifest.runtimeMethods, runtimeMethodFamilies: [{ driverKey: 'better-auth-oidc', mode: 'redirect' }],
       runtimeSecretFields: [...base.manifest.runtimeSecretFields, { key: 'managementKey', label: '专用管理 Key', type: 'secret', required: false, help: '与微服务的 BETTER_AUTH_MANAGEMENT_KEY 配对；用于管理其登录方式，不是 Google Secret' }] },
     readSettings: context => supplierRequest(context, true),

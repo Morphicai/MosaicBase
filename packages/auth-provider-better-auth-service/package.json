@@ -17,6 +17,7 @@
     "node": ">=22.12"
   },
   "dependencies": {
+    "@better-auth/core": "1.7.6",
     "@better-auth/oauth-provider": "1.7.6",
     "@better-auth/passkey": "1.7.6",
     "@optimus/database-config": "workspace:*",

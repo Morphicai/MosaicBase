@@ -1,7 +1,8 @@
+import { AuthAccountSecurityService, ProviderAccountSecurity } from "./auth-account-security.service";
 import { projectClientProfile } from "../../business/client-user/client-user-profile";
 import { AuthExternalIdentityEntity } from "./entities/auth-external-identity.entity";
 import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
-import { ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
+import { ForbiddenException, Inject, forwardRef, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService, JwtSignOptions } from "@nestjs/jwt";
 import { InjectRepository } from "@nestjs/typeorm";
@@ -57,6 +58,7 @@ export class ClientSessionService {
         private readonly jwt: JwtService,
         private readonly config: ConfigService,
         private readonly state: AuthStateStoreService,
+        @Inject(forwardRef(() => AuthAccountSecurityService)) private readonly accountSecurity: AuthAccountSecurityService,
     ) {
         this.issuer = config.get<string>("CLIENT_SESSION_ISSUER", "optimus-auth");
     }
@@ -94,7 +96,7 @@ export class ClientSessionService {
         return { realm, connection };
     }
 
-    async issueFor(user: ClientUserEntity, realm: AuthRealmEntity, connectionId: string, authMethod: string, providerLeaseExpiresAt?: Date, authenticatedAt?: Date, refreshVersions?: { connection: number; binding: number; integration: number }): Promise<ClientSessionTokens> {
+    async issueFor(user: ClientUserEntity, realm: AuthRealmEntity, connectionId: string, authMethod: string, providerLeaseExpiresAt?: Date, authenticatedAt?: Date, refreshVersions?: { connection: number; binding: number; integration: number }, providerSecurity?: ProviderAccountSecurity): Promise<ClientSessionTokens> {
         const domain = await this.domains.findOne({ where: { identityDomainId: realm.identityDomainId, enabled: true } });
         const connection = await this.connections.findOne({ where: { connectionId } });
         const binding = await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId } });
@@ -114,6 +116,7 @@ export class ClientSessionService {
         }
         const accessSeconds = Math.max(1, Math.min(configuredAccessSeconds, providerRemainingSeconds ?? configuredAccessSeconds));
         const refreshSeconds = Math.max(1, Math.min(configuredRefreshSeconds, providerRemainingSeconds ?? configuredRefreshSeconds));
+        if (!await this.accountSecurity.verify(connection, providerSecurity)) throw new UnauthorizedException("Provider account security changed");
         const sid = randomUUID();
         const now = new Date();
         const expiresAt = new Date(now.getTime() + refreshSeconds * 1000);
@@ -129,7 +132,7 @@ export class ClientSessionService {
             expiresAt,
             revokedAt: null,
             status: AuthSessionStatus.ACTIVE,
-            metadata: { sourceVersions: refreshVersions || versions, providerLeaseExpiresAt: providerLeaseExpiresAt?.toISOString() || null },
+            metadata: { sourceVersions: refreshVersions || versions, providerLeaseExpiresAt: providerLeaseExpiresAt?.toISOString() || null, ...(providerSecurity ? { accountSecurity: providerSecurity } : {}) },
         }));
 
         const claims = { sub: user.userId, username: user.username, type: "client_user", realm: realm.realmKey, sid };
@@ -155,7 +158,7 @@ export class ClientSessionService {
             if (!realm || !binding) return null;
             await this.revoke(payload.sid);
             const lease = typeof session.metadata?.providerLeaseExpiresAt === "string" ? new Date(session.metadata.providerLeaseExpiresAt) : undefined;
-            return this.issueFor(active.user, realm, session.connectionId, session.authMethod, lease, session.authenticatedAt, session.metadata.sourceVersions as any);
+            return this.issueFor(active.user, realm, session.connectionId, session.authMethod, lease, session.authenticatedAt, session.metadata.sourceVersions as any, session.metadata.accountSecurity as any);
         } catch {
             return null;
         }
@@ -205,6 +208,7 @@ export class ClientSessionService {
             expected.integration !== (integration?.sessionVersion || 1)) return null;
         const lease = session.metadata?.providerLeaseExpiresAt;
         if (typeof lease === "string" && (!Number.isFinite(Date.parse(lease)) || Date.parse(lease) <= Date.now())) return null;
+        if (!await this.accountSecurity.verify(connection, session.metadata?.accountSecurity as any)) { await this.revoke(sid); return null; }
         const user = await this.sessions.manager.getRepository(ClientUserEntity).findOne({ where: { userId } });
         if (!user || user.status !== "active") return null;
         // Current login methods are single-factor. A future step-up flow must

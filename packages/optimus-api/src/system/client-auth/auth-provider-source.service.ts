@@ -19,10 +19,10 @@ export class AuthProviderSourceService {
         @Optional() private readonly catalog: ProviderOnboardingRegistry = new ProviderOnboardingRegistry(),
     ) {}
 
-    async resolve(row: AuthConnectionEntity, options: { trialOnly?: boolean; binding?: AuthRealmConnectionEntity } = {}): Promise<AuthProviderConnection> {
-        if (!row.enabled || row.archivedAt) throw new NotFoundException("Auth connection is disabled or archived");
+    async resolve(row: AuthConnectionEntity, options: { trialOnly?: boolean; binding?: AuthRealmConnectionEntity; existingSession?: boolean } = {}): Promise<AuthProviderConnection> {
+        if ((!row.enabled && !options.existingSession) || row.archivedAt) throw new NotFoundException("Auth connection is disabled or archived");
         const integration = row.integrationId ? await this.integrations.findOne({ where: { integrationId: row.integrationId } }) : null;
-        if (row.integrationId && (!integration || !integration.enabled)) throw new NotFoundException("Auth integration is disabled or unavailable");
+        if (row.integrationId && (!integration || !integration.enabled && !options.existingSession)) throw new NotFoundException("Auth integration is disabled or unavailable");
         const common = integration?.publicConfig || {};
         const local = row.publicConfig || {};
         for (const field of ["issuer", "clientId", "redirectUri", "discoveryUrl", "jwksUrl", "projectUrl"]) {
@@ -31,12 +31,15 @@ export class AuthProviderSourceService {
             }
         }
         const publicConfig = { ...common, ...local };
+        delete publicConfig.identityEvidenceCapability;
+        const evidenceCapability = integration ? this.catalog.get(integration.providerKind).manifest.identityEvidenceCapability : null;
+        if (evidenceCapability) publicConfig.identityEvidenceCapability = evidenceCapability;
         const credentialRef = row.credentialRef || integration?.credentialRef;
         const version = row.credentialRef ? row.credentialVersion : integration?.credentialVersion;
         const fingerprint = sourceFingerprint(row, publicConfig, credentialRef, version, integration?.sessionVersion);
         const snapshot = integration?.discoverySnapshot;
         const method = Array.isArray(snapshot?.methods) ? (snapshot.methods as any[]).find(item => item.methodKey === row.upstreamMethodKey) : null;
-        if (method?.upstreamState === "disabled" || method?.upstreamState === "unknown" && method?.lastKnownUpstreamState === "disabled") throw new BadRequestException("upstream_method_disabled");
+        if (!options.existingSession && (method?.upstreamState === "disabled" || method?.upstreamState === "unknown" && method?.lastKnownUpstreamState === "disabled")) throw new BadRequestException("upstream_method_disabled");
         if (options.binding?.bindingConfig?.requireFreshInspection === true) {
             const observed = integration?.lastDiscoveredAt?.getTime();
             if (!observed || observed < Date.now() - 10*60_000 || snapshot?.connectionStatus !== 'ready' ||

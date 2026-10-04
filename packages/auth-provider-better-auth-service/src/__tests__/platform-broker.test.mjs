@@ -42,8 +42,8 @@ test('Better Auth proof passes the actual platform RCAM/Session services, with t
   const state=new (api('system/client-auth/auth-state-store.service.js').AuthStateStoreService)(new MemoryCacheService());
   const lookupKey=randomBytes(32).toString('base64');
   const config={get:(key,fallback)=>key==='AUTH_IDENTIFIER_LOOKUP_KEY'?lookupKey:fallback};
-  const directory=new (api('system/client-auth/client-identity-directory.service.js').ClientIdentityDirectoryService)(repo(External),repo(Domain),repo(Connection),repo(User),config);
-  const sessions=new (api('system/client-auth/client-session.service.js').ClientSessionService)(repo(Session),repo(Realm),repo(Binding),repo(Domain),repo(Connection),new JwtService({secret:'broker-test-secret'}),config,state);
+  const directory=new (api('system/client-auth/client-identity-directory.service.js').ClientIdentityDirectoryService)(repo(External),repo(Domain),repo(Connection),repo(User),config,{verify:async()=>true});
+  const sessions=new (api('system/client-auth/client-session.service.js').ClientSessionService)(repo(Session),repo(Realm),repo(Binding),repo(Domain),repo(Connection),new JwtService({secret:'broker-test-secret'}),config,state,{verify:async()=>true});
   const Registry=api('system/client-auth/providers/auth-provider-registry.service.js').AuthProviderRegistry,registry=new Registry();registry.initialize([new (api('system/client-auth/providers/generic-oidc.provider.js').GenericOidcProvider)()]);
   const credentials={resolve:async()=>({clientSecret})},Source=api('system/client-auth/auth-provider-source.service.js').AuthProviderSourceService,source=new Source(repo(Connection),repo(Integration),credentials);
   const runtime=new (api('system/client-auth/providers/auth-provider-runtime.service.js').AuthProviderRuntimeService)(repo(Connection),repo(Realm),repo(Binding),repo(Transaction),registry,state,credentials,directory,sessions,source);

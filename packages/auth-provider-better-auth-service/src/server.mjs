@@ -10,6 +10,25 @@ export function providerHttpServer(provider, options) {
     if (url.pathname === '/auth/methods' && incoming.method === 'GET') {
       outgoing.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(provider.publicMethods())); return;
     }
+    if (url.pathname === '/internal/auth/account-state' && incoming.method === 'GET') {
+      if (!provider.authorizeBroker(incoming.headers.authorization)) { outgoing.writeHead(401).end(); return; }
+      try { const state = await provider.accountState(url.searchParams.get('subject')); outgoing.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(state)); }
+      catch { outgoing.writeHead(404).end(); } return;
+    }
+    if (url.pathname === '/auth/account' || url.pathname === '/auth/account/password') {
+      try {
+        const headers = new Headers(); for (const [key, value] of Object.entries(incoming.headers)) if (typeof value === 'string') headers.set(key, value);
+        let result;
+        if (url.pathname === '/auth/account' && incoming.method === 'GET') result = await provider.accountCapabilities(headers);
+        else if (url.pathname === '/auth/account/password' && incoming.method === 'POST') {
+          if (incoming.headers.origin !== new URL(options.baseURL).origin) { outgoing.writeHead(403).end(); return; }
+          const chunks = []; let bytes = 0; for await (const chunk of incoming) { bytes += chunk.length; if (bytes > 8192) throw Error('Input too large'); chunks.push(chunk); }
+          const body = JSON.parse(Buffer.concat(chunks).toString()); if (!body || Object.keys(body).some(key => !['password','username'].includes(key))) throw Error('Invalid input');
+          result = await provider.establishPassword(headers, body.password, body.username);
+        } else { outgoing.writeHead(405).end(); return; }
+        outgoing.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(result));
+      } catch (error) { outgoing.writeHead([401, 403].includes(error.status) ? error.status : 400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'account_operation_rejected' })); } return;
+    }
     if (url.pathname === '/internal/auth/settings') {
       if (!provider.authorizeManagement(incoming.headers.authorization)) {
         outgoing.writeHead(401, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ error: 'management_authorization_required' })); return;
@@ -48,7 +67,7 @@ export function providerHttpServer(provider, options) {
       for await(const chunk of incoming){bytes+=chunk.length;if(bytes>65536)throw Error('request exceeds limit');chunks.push(chunk);}
       const headers = new Headers();for(const[key,value]of Object.entries(incoming.headers))if(value!==undefined)headers.set(key,Array.isArray(value)?value.join(','):value);
       headers.set('x-optimus-client-ip', incoming.socket.remoteAddress || 'unknown');
-      const response = await provider.auth.handler(new Request(url,{method:incoming.method,headers,
+      const response = await provider.handle(new Request(url,{method:incoming.method,headers,
         ...(!['GET','HEAD'].includes(incoming.method)?{body:Buffer.concat(chunks)}:{})}));
       if (incoming.method === 'GET' && url.pathname === '/api/auth/oauth2/authorize' && response.status === 200) {
         const body = await response.clone().json().catch(() => null);

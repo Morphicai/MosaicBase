@@ -58,7 +58,7 @@ export function withOidcInspection(adapter: OnboardingAdapter, dashboardUrl?: (c
         if (key === 'google-oauth2' && context.publicConfig.connection === 'google-oauth2') return { driverKey: 'generic-oidc', methodKind: 'google', mode: 'redirect', publicConfig: { connection: 'google-oauth2' } };
         return null;
     };
-    return { ...adapter, checkRuntime, describeMethod, describePublicMethod(connection, info) {
+    return { ...adapter, manifest: { ...adapter.manifest, contactProofSources: { email: ['google-id-token','auth0-google-social'] } }, checkRuntime, describeMethod, describePublicMethod(connection, info) {
         if (!info.kind || checkRuntime(connection).configuration !== 'passed') return null;
         if (info.kind === 'google') {
             try { assertGoogleMethodConfig(oidcPublicConfig(connection)); } catch { return null; }
@@ -108,7 +108,7 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
         try { providerValue(key); } catch { return null; }
         return { driverKey: 'supabase-social', methodKind: key === 'azure' ? 'microsoft' : key, mode: 'redirect', publicConfig: { provider: key } };
     };
-    return { ...adapter, checkRuntime, describePublicMethod(connection, info) {
+    return { ...adapter, manifest: { ...adapter.manifest, contactProofSources: { email: ['supabase-google-social'], phone: ['supabase-phone-otp'] } }, checkRuntime, describePublicMethod(connection, info) {
         const runtime = info.methodKey ? describeMethod(connection.publicConfig as any, info.methodKey) : null;
         if (!runtime || runtime.driverKey !== connection.driverKey || checkRuntime(connection).configuration !== 'passed') return null;
         const kind = info.kind || runtime.methodKind; const name = info.displayName || '供应商登录';

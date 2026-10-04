@@ -34,3 +34,21 @@ test('hosted UI switches methods, signs in with OTP and registers/authenticates/
     assert.equal(f.provider.database.prepare('SELECT COUNT(*) AS n FROM op_ba_passkey').get().n, 0);
   } finally { await browser?.close(); await f.close(); }
 });
+
+// Verified labels from the supplier account page on 2026-10-04.
+test('passwordless mailbox user establishes username/password through the hosted account UI', { timeout: 60000 }, async () => {
+ const f = await setup({ hostname: 'localhost' }); let browser;
+ try {
+  await f.change('delivery-mail', mailConfig); await f.change('email-otp', { enabled: true }); await f.change('username', { enabled: true });
+  browser = await chromium.launch({ channel: process.platform === 'darwin' ? 'chrome' : undefined, headless: true }); const page = await browser.newPage();
+  await page.goto(f.baseURL + '/login?optimus_method=email-otp');
+  await page.getByLabel('邮箱', { exact: true }).fill('passwordless@example.test'); await page.getByRole('button', { name: '发送验证码', exact: true }).click();
+  await page.getByLabel('验证码', { exact: true }).fill(f.messages.at(-1).text.match(/\b\d{6}\b/)[0]); await page.getByRole('button', { name: '验证并登录' }).click(); await page.waitForURL('**/account');
+  assert.equal(await page.getByRole('button', { name: '保存用户名', exact: true }).count(), 0);
+  await page.getByLabel('用户名', { exact: true }).fill('passwordless_user'); await page.getByLabel('设置密码', { exact: true }).fill('EstablishedPassword123!'); await page.getByLabel('确认密码', { exact: true }).fill('EstablishedPassword123!');
+  await page.getByRole('button', { name: '设置密码并重新登录' }).click(); await page.waitForURL('**/login?optimus_method=username');
+  await page.getByLabel('用户名', { exact: true }).fill('passwordless_user'); await page.getByLabel('密码', { exact: true }).fill('EstablishedPassword123!'); await page.getByRole('button', { name: '登录', exact: true }).click(); await page.waitForURL('**/account');
+  await page.getByRole('button', { name: '保存用户名', exact: true }).waitFor();
+  assert.equal(f.provider.database.prepare('SELECT COUNT(*) AS n FROM op_ba_user').get().n, 1);
+ } finally { await browser?.close(); await f.close(); }
+});

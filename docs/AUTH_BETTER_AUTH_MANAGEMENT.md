@@ -216,3 +216,52 @@ node scripts/better-auth-common-dev-e2e.mjs
 本次 Review 复跑供应商 11 项、SDK 24 项、Auth API 集成 20 项，共 55 项通过。另有上述用户名流程的行为复现。临时测试库已清理；未修改当前 dev 来源配置、用户或管理员密码。四个 dev 服务 HTTP 检查均为 200。
 
 真实云社交授权、真实邮件/SMS 投递及真实 MySQL 验收继续独立记录；本地 fixture 或授权地址生成成功不替代这些结果。上述三个后续事项未声明修复完成。
+
+
+## Review 缺口修复（2026-10-04）
+
+本节更新上一节待办的当前状态。通用联系方式准入、密码生命周期与业务会话联动、无密码账号密码建立三个代码闭环均已实现；真实云授权和投递范围继续按前文单独记录。
+
+### 通用证明边界
+
+Driver 提供 `identityEvidenceSources(connection)`、`validateIdentityEvidence(connection, transaction, identity)`；平台验证 Connection/issuer/subject、当前认证时间及已部署来源声明，然后调用适配器核验。运行时不再按 Google/Supabase 等品牌决定联系方式准入或登录方式的可执行性。原始身份锚点只做通用结构检查，具体 issuer/proof 的信任由受审核 Driver 负责；未提供核验能力的 Driver 无权追加证明。
+
+Better Auth 的部署期 Adapter 声明 `optimus-oidc-evidence/v1` 及 `better-auth-email`、`better-auth-phone`。该声明由服务端注入 Source，不接受浏览器或供应商目录自声明授权。OIDC 仍使用标准 Code/PKCE/nonce/JWKS；命名空间扩展声明包括本次联系证明、安全版本及安全自动关联资格。
+
+邮箱 OTP、Magic Link 和 SMS OTP 只从已完成的认证端点输出当前证明。社交方式从官方 `validateUserInfo` 收到的当前结果提取证明；Google 需要 Gmail/Workspace 域权威，GitHub/Apple/Discord/LinkedIn 复用已审核的当前验证信号。Microsoft/Facebook 等不足够可信的结果保持普通资料，不静默授予邮箱归属。历史 emailVerified 标记和请求参数均不能代替本次证明。供应商内部处理差异，平台不需要为 Google/GitHub 各新增接入流程。
+
+后台“高级设置”从已部署 Adapter catalog 展示证明来源。管理员在 Domain 的可信来源和自动关联来源中显式选择后才生效。默认不自动扩大信任；手机号冲突仍要求旧账号补证，避免号码换主后静默接管。
+
+自动关联资格保存在身份内部快照，普通显示字段不参与判断。有本地或供应商密码、未证明路径时要求主动绑定；使用账号安全状态的目标还必须在关联时版本相同且确认为可安全关联。两个独立 issuer/适配器的纯邮箱 OTP 已在真实平台 HTTP/SQLite 集成中复用同一 userId；密码账号的另一来源认证进入补证且不创建重复用户。
+
+### 账号安全版本与平台会话
+
+通用 Driver 可提供 `supportsAccountSecurity`、`readAccountSecurityState`。支持该能力的来源在认证完成及平台会话签发时核验状态，Session 保存 subject/version；访问、刷新及待关联确认均重新检查。版本失配拒绝访问与刷新，重新认证仍归属原 UUID。缺少必要安全状态的旧 Session 不兼容或回填。
+
+Better Auth 账号状态通过固定 `/internal/auth/account-state` 读取，以已有保密 Broker Client ID/Secret 认证，独立于管理授权。响应只含 subject、不透明版本和关联资格。版本是用途隔离 HMAC，绑定账号、安全 epoch 及当前密码凭据；密码建立、修改、重置立即产生不同版本，删除密码凭据前推进 epoch 防止恢复旧无密码版本。没有异步 webhook 漏送窗口。
+
+状态读取使用固定 origin、短超时、禁重定向与大小限制。上游不可用时拒绝认证检查，并保留基础设施错误语义；不把短暂不可用冒充注销或永久撤销。实时读取增加一次供应商依赖，这是当前即时安全保证的取舍。平台暂停策略继续保留旧会话，平台撤销仍优先检查本地版本与状态。
+
+### 无密码用户的闭环
+
+供应商 `/auth/account` 按真实账号能力返回是否有密码、是否具备近期证明；无密码账号不显示虚假的“保存用户名”入口。具有五分钟内当前邮箱/手机控制或受信社交证明的用户可以通过 `/auth/account/password` 建立密码及可选用户名。服务端验证 Cookie、Origin、时效、账号状态和供应商格式；用户随后退出并重新登录。普通资料、历史标记、过期会话或错误 Origin 无法执行该操作。
+
+浏览器已验证：邮箱 OTP → 账号页建立用户名/密码 → 重新登录 → 相同供应商用户。HTTP 测试另验证错误 Origin、过期认证和保密状态读取权限。
+
+### 数据与验收
+
+统一 TypeORM 增量迁移增加供应商用户安全 epoch 与服务端 Session 证明/版本字段。平台使用现有 Session metadata 和身份内部快照，不增加旧名称转换、旧端点别名或数据回填分支。
+
+- Contract：32 项通过。
+- Supplier：13 项通过，包含完整配置/发布/SDK/平台会话、两个独立 issuer 的邮箱归属、密码重置后访问/刷新拒绝，以及浏览器密码建立流程。
+- API：身份目录/会话/HTTP/目录 42 项，表单/来源/探测 36 项通过。
+- Admin：21 项通过；API 编译、供应商浏览器构建、frozen 安装与 OpenSpec strict 校验通过。
+
+所有供应商 HTTP fixture、SMTP/SMS 传输 fixture 及临时测试库均明确区别于真实云账号验收。当前 dev 的来源、用户和管理员密码保留；安全状态要求变化后旧登录可能需要重新认证。
+
+### 事务 Hook 边界
+
+首次平台集成复验暴露注册事务中的等待：Session Hook 用全局 adapter 读取账号，而创建会话仍持有事务。修复使用官方 `getCurrentAdapter` 取得事务上下文并完成一致读取；没有在 Hook 中打开第二套连接。注册、OTP、密码、社交与平台集成均已复验，避免仅 OTP 通过而注册挂起。
+
+
+本轮当前 dev 验收：统一迁移成功；新运行版本完成真实供应商注册/退出、Portal 精确邮箱登录、平台 UUID 会话、Profile 与退出。四个服务均 HTTP 200。此轮创建并保留一个 `common-…@testing.invalid` 本地验收账号，其他用户、管理员密码和来源配置保留。报告沿用 `.dev/auth-acceptance/better-common-dev-report.json`。真实跨 issuer 归属、重置撤销和密码建立的新增场景运行在可清理的临时 HTTP/SQLite fixture 中，没有修改真实供应商账号。

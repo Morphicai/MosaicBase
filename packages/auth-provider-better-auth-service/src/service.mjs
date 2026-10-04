@@ -1,3 +1,4 @@
+import { accountState, authRequest } from './identity-assurance.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { betterAuth } from 'better-auth';
 import Sqlite from 'better-sqlite3';
@@ -37,8 +38,41 @@ export async function createBetterAuthProvider(options) {
   const snapshot = () => ({ revision: String(current.revision), observedAt: new Date().toISOString(),
     values: { methods: METHOD_CATALOG.map(method => methodView(method, current.settings, options.baseURL)), delivery: DELIVERY_CATALOG.map(item => deliveryView(item, current.settings)) },
     methodRevisions: Object.fromEntries(METHOD_CATALOG.map(method => [method.key, String(methodConfig(current.settings, method.key).revision)])) });
+  const currentAccount = async headers => {
+    const session = await auth.api.getSession({ headers });
+    if (!session?.user || !session.session?.id) { const error = Error('Authentication required'); error.status = 401; throw error; }
+    const context = await auth.$context;
+    const stored = await context.adapter.findOne({ model: 'session', where: [{ field: 'id', value: session.session.id }] });
+    const security = await accountState(context.adapter, options.secret, session.user.id);
+    const proofs = JSON.parse(stored?.contactProofs || '[]');
+    const recent = stored && new Date(stored.createdAt).getTime() > Date.now() - 300000 && stored.accountSecurityVersion === security.version && proofs.length > 0;
+    return { session, security, recent };
+  };
   let changing = false;
   return { get auth() { return auth; }, database,
+    handle: request => authRequest.run({}, () => auth.handler(request)),
+    authorizeBroker: authorization => typeof authorization === 'string' && authorization.startsWith('Basic ') &&
+      timingSafeEqual(createHash('sha256').update(authorization).digest(), createHash('sha256').update('Basic ' + Buffer.from(options.clientId + ':' + options.clientSecret).toString('base64')).digest()),
+    accountState: async subject => {
+      const context = await auth.$context;
+      if (typeof subject !== 'string' || !subject || subject.length > 191 || !await context.adapter.findOne({ model: 'user', where: [{ field: 'id', value: subject }] })) throw Error('Account unavailable');
+      return accountState(context.adapter, options.secret, subject);
+    },
+    accountCapabilities: async headers => {
+      const { security, recent } = await currentAccount(headers);
+      return { hasPassword: !security.autoLinkEligible, canEstablishPassword: security.autoLinkEligible && recent, requiresReauthentication: security.autoLinkEligible && !recent };
+    },
+    establishPassword: async (headers, password, username) => {
+      const { security, recent } = await currentAccount(headers);
+      if (!security.autoLinkEligible || !recent || !methodConfig(current.settings, 'username').enabled && !methodConfig(current.settings, 'email').enabled) { const error = Error('Recent verified authentication is required'); error.status = 403; throw error; }
+      if (typeof password !== 'string' || password.length < 8 || password.length > 128) throw Error('Invalid password length');
+      if (username !== undefined) {
+        if (!methodConfig(current.settings, 'username').enabled) throw Error('Username login is unavailable');
+        await auth.api.updateUser({ headers, body: { username } });
+      } else if (!methodConfig(current.settings, 'email').enabled) throw Error('A username is required');
+      await auth.api.setPassword({ headers, body: { newPassword: password } });
+      return { established: true, reauthenticationRequired: true };
+    },
     // Apple secrets are generated with a 24-hour lifetime and refreshed on traffic well before expiry.
     prepareRuntime: async () => {
       if (Date.now() - loadedAt < 3600000 || changing) return;

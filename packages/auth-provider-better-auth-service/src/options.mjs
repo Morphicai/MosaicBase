@@ -1,3 +1,4 @@
+import { observeUpstream, sessionAssurance, beforeAccountDelete, CONTACT_CLAIM, SECURITY_CLAIM, LINK_CLAIM } from './identity-assurance.mjs';
 import { createHash } from 'node:crypto';
 import { jwt } from 'better-auth/plugins/jwt';
 import { emailOTP } from 'better-auth/plugins/email-otp';
@@ -40,9 +41,12 @@ export function authOptions(options = {}) {
   ];
   return {
     baseURL, secret: options.secret, database: options.database,
-    user: { modelName: modelName('user') }, session: { modelName: modelName('session'), additionalFields: {
+    user: { modelName: modelName('user'), validateUserInfo: observeUpstream, additionalFields: { authSecurityEpoch: { type: 'string', required: true, defaultValue: 'initial', input: false, returned: false } } }, session: { modelName: modelName('session'), additionalFields: {
       authMethod: { type: 'string', required: false, input: false, returned: false },
       authMethodRevision: { type: 'string', required: false, input: false, returned: false },
+      accountSecurityVersion: { type: 'string', required: false, input: false, returned: false },
+      contactProofs: { type: 'string', required: false, input: false, returned: false },
+      authLinkEligible: { type: 'boolean', required: false, input: false, returned: false },
     } }, verification: { modelName: modelName('verification') },
     account: { modelName: modelName('account'), accountLinking: { enabled: true, disableImplicitLinking: true } },
     emailAndPassword: { enabled: active('email') || active('username'), disableSignUp: !(active('email') && email.registrationEnabled || active('username') && user.registrationEnabled),
@@ -64,11 +68,11 @@ export function authOptions(options = {}) {
       }
       if (['/request-password-reset', '/reset-password'].includes(context.path) && (!mailReady || !email.recoveryEnabled)) throw new APIError('FORBIDDEN', { message: '密码找回尚未开启' });
     }) },
-    databaseHooks: { session: { create: { before: async (session, context) => {
+    databaseHooks: { account: { delete: { before: beforeAccountDelete } }, session: { create: { before: async (session, context) => {
       const method = actualMethod(context), definition = METHOD_CATALOG.find(item => item.key === method);
       if (method && (!definition || !active(method))) return false;
       const config = definition ? methodConfig(settings, method) : null;
-      return { data: { ...session, authMethod: method || null, authMethodRevision: config ? String(config.revision) : null } };
+      return { data: { ...session, authMethod: method || null, authMethodRevision: config ? String(config.revision) : null, ...await sessionAssurance(context.context.adapter, options.secret, session, context, method) } };
     } } } },
     trustedOrigins: [baseURL], advanced: { cookiePrefix: 'optimus-better-auth', ipAddress: { ipAddressHeaders: ['x-optimus-client-ip'] } },
     plugins: [...plugins,
@@ -78,7 +82,7 @@ export function authOptions(options = {}) {
           if (!input.sessionId || !input.user) return {};
           const session = await input.ctx.context.adapter.findOne({ model: 'session', where: [{ field: 'id', value: input.sessionId }] });
           return session?.userId === input.user.id && session.authMethod && session.authMethodRevision
-            ? { [METHOD_CLAIM]: session.authMethod, [REVISION_CLAIM]: session.authMethodRevision } : {};
+            ? { preferred_username: input.user.username || undefined, [METHOD_CLAIM]: session.authMethod, [REVISION_CLAIM]: session.authMethodRevision, [SECURITY_CLAIM]: session.accountSecurityVersion, [CONTACT_CLAIM]: JSON.parse(session.contactProofs || '[]'), [LINK_CLAIM]: session.authLinkEligible === true } : {};
         } } }],
         schema: oauthSchema, storeClientSecret: { hash: async value => createHash('sha256').update(value).digest('base64url') }, ...(options.clientId ? { generateClientId: () => options.clientId } : {}),
         ...(options.clientSecret ? { generateClientSecret: () => options.clientSecret } : {}) }),

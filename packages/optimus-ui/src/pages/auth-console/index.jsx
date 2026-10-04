@@ -37,7 +37,7 @@ export default function AuthConsole() {
       <Tabs items={[
         { key: 'sources', label: '认证来源', children: <SourceManager integrations={integrations} summary={summary} catalog={catalog} onSaved={load} /> },
         { key: 'projects', label: '项目登录', children: <ProjectLogin summary={summary} integrations={integrations} onSaved={load} /> },
-        { key: 'advanced', label: '高级设置', children: <AdvancedSettings summary={summary} archived={archived} tests={tests} readiness={readiness} onSaved={load} /> },
+        { key: 'advanced', label: '高级设置', children: <AdvancedSettings catalog={catalog} summary={summary} archived={archived} tests={tests} readiness={readiness} onSaved={load} /> },
       ]} />
     </Spin>
   </div>;

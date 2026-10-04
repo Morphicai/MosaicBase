@@ -1,3 +1,4 @@
+import { IdentityAssurance1733440000003 } from './migrations/1733440000003-IdentityAssurance.mjs';
 import 'reflect-metadata';
 import { createConnection } from 'typeorm';
 import { createDatabaseConfig } from '@optimus/database-config';
@@ -8,7 +9,7 @@ import { CommonMethods1733440000002 } from './migrations/1733440000002-CommonMet
 export async function migrateProvider(options = {}) {
   const config = options.databaseConfig || createDatabaseConfig({ entities: [], synchronize:false, fallbackSqlitePath:'./data/better-auth.sqlite' });
   const connection = await createConnection({ ...config, name:'better-auth-migration-'+Date.now(), entities:[], synchronize:false,
-    migrations:[BetterAuthSchema1733440000000, ManagedAuthentication1733440000001, CommonMethods1733440000002] });
+    migrations:[BetterAuthSchema1733440000000, ManagedAuthentication1733440000001, CommonMethods1733440000002, IdentityAssurance1733440000003] });
   try { await connection.runMigrations({transaction:'each'}); return { migrated:true, engine:config.type }; }
   finally { await connection.close(); }
 }

@@ -1,5 +1,6 @@
+import { AuthAccountSecurityService } from "./auth-account-security.service";
 import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
-import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Inject, forwardRef, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { EntityManager, Repository } from "typeorm";
@@ -29,9 +30,11 @@ export interface VerifiedClientIdentity {
     subject: string;
     authenticatedAt: Date;
     registerSource: string;
-    canonicalIdentity?: { issuer: string; subject: string; proof: "google-id-token" | "trusted-upstream-google" | "supabase-google-userinfo" };
+    canonicalIdentity?: VerifiedExternalIdentity["canonicalIdentity"];
     /** Platform-admitted account anchor, never copied from an arbitrary supplier payload. */
     providerAccountIdentity?: { issuer: string; subject: string; proof: "provider-account" };
+    autoLinkEligible?: boolean;
+    accountSecurity?: { version: string };
     verifiedEmail?: VerifiedExternalIdentity["verifiedEmail"];
     verifiedPhone?: VerifiedExternalIdentity["verifiedPhone"];
     profile?: Record<string, unknown>;
@@ -51,6 +54,7 @@ export class ClientIdentityDirectoryService {
         @InjectRepository(ClientUserEntity)
         private readonly users: Repository<ClientUserEntity>,
         private readonly config: ConfigService,
+        @Inject(forwardRef(() => AuthAccountSecurityService)) private readonly accountSecurity: AuthAccountSecurityService,
     ) {}
 
     /** 已存在身份返回其内部用户；首次身份创建一个不带 email/phone 登录主键的 ClientUser。 */
@@ -79,7 +83,7 @@ export class ClientIdentityDirectoryService {
             if (found) {
                 await ensureCanonicalIdentity(manager, identity, found.user);
                 found.lastAuthenticatedAt = identity.authenticatedAt;
-                found.profileSnapshot = profileSnapshot(identity.profile);
+                found.profileSnapshot = { ...profileSnapshot(identity.profile), authLinkingEligible: identity.autoLinkEligible === true, ...(identity.accountSecurity ? { authAccountSecurity: identity.accountSecurity } : {}) };
                 await identityRepo.save(found);
                 if (hydrateDisplayProfile(found.user, identity.profile)) {
                     await manager.getRepository(ClientUserEntity).save(found.user);
@@ -119,7 +123,7 @@ export class ClientIdentityDirectoryService {
             if (!canonical && candidate) {
                 if (!email || !policy.autoLinkEmailSources.includes(email.proof.source) ||
                     !policy.autoLinkEmailSources.includes(candidate.proofSource) ||
-                    !await canAutoLinkTo(manager, candidate.user, identity.identityDomainId)) {
+                    !await canAutoLinkTo(manager, candidate.user, identity.identityDomainId, this.accountSecurity)) {
                     throw linkRequired();
                 }
                 candidateUser = candidate.user;
@@ -149,7 +153,7 @@ export class ClientIdentityDirectoryService {
                 userId: user.userId,
                 verifiedAt: identity.authenticatedAt,
                 lastAuthenticatedAt: identity.authenticatedAt,
-                profileSnapshot: profileSnapshot(identity.profile),
+                profileSnapshot: { ...profileSnapshot(identity.profile), authLinkingEligible: identity.autoLinkEligible === true, ...(identity.accountSecurity ? { authAccountSecurity: identity.accountSecurity } : {}) },
             }));
             await ensureCanonicalIdentity(manager, identity, user);
             if (email) await bindContactIfUnclaimed(manager, identity, user, email);
@@ -186,7 +190,7 @@ export class ClientIdentityDirectoryService {
             if (found) {
                 await ensureCanonicalIdentity(manager, identity, user);
                 found.lastAuthenticatedAt = identity.authenticatedAt;
-                found.profileSnapshot = profileSnapshot(identity.profile);
+                found.profileSnapshot = { ...profileSnapshot(identity.profile), authLinkingEligible: identity.autoLinkEligible === true, ...(identity.accountSecurity ? { authAccountSecurity: identity.accountSecurity } : {}) };
                 if (email) await bindContactIfUnclaimed(manager, identity, user, email);
                 if (phone) await bindContactIfUnclaimed(manager, identity, user, phone);
                 return identityRepo.save(found);
@@ -197,7 +201,7 @@ export class ClientIdentityDirectoryService {
                 userId: currentUserId,
                 verifiedAt: identity.authenticatedAt,
                 lastAuthenticatedAt: identity.authenticatedAt,
-                profileSnapshot: profileSnapshot(identity.profile),
+                profileSnapshot: { ...profileSnapshot(identity.profile), authLinkingEligible: identity.autoLinkEligible === true, ...(identity.accountSecurity ? { authAccountSecurity: identity.accountSecurity } : {}) },
             }));
             if (email) await bindContactIfUnclaimed(manager, identity, user, email);
             if (phone) await bindContactIfUnclaimed(manager, identity, user, phone);
@@ -231,9 +235,9 @@ export class ClientIdentityDirectoryService {
             throw new ConflictException("Verified identity exceeds supported identifier length");
         }
         if (identity.canonicalIdentity && (
-            identity.canonicalIdentity.issuer !== "https://accounts.google.com" ||
+            typeof identity.canonicalIdentity.issuer !== "string" || !identity.canonicalIdentity.issuer.startsWith("https://") || identity.canonicalIdentity.issuer.length > 191 ||
             !identity.canonicalIdentity.subject || identity.canonicalIdentity.subject.length > 191 ||
-            !["google-id-token", "trusted-upstream-google", "supabase-google-userinfo"].includes(identity.canonicalIdentity.proof)
+            !/^[a-z][a-z0-9-]{0,99}$/.test(identity.canonicalIdentity.proof)
         )) throw new ConflictException("Canonical identity proof is invalid");
         if (identity.providerAccountIdentity && (
             identity.providerAccountIdentity.proof !== "provider-account" ||
@@ -304,14 +308,15 @@ async function bindContactIfUnclaimed(manager: EntityManager, identity: Verified
     }));
 }
 
-async function canAutoLinkTo(manager: EntityManager, user: ClientUserEntity, identityDomainId: string): Promise<boolean> {
+async function canAutoLinkTo(manager: EntityManager, user: ClientUserEntity, identityDomainId: string, security: AuthAccountSecurityService): Promise<boolean> {
     const identities = await manager.getRepository(AuthExternalIdentityEntity).find({ where: { identityDomainId, userId: user.userId } });
     if (!identities.length) return false;
     for (const existing of identities) {
         const credential = await manager.getRepository(AuthLocalCredentialEntity).findOne({ where: { externalIdentityId: existing.externalIdentityId } });
         if (credential) return false;
         const connection = await manager.getRepository(AuthConnectionEntity).findOne({ where: { connectionId: existing.connectionId } });
-        if (!connection || connection.driverKey === "local-password" || connection.methodKind !== "google") return false;
+        if (!connection || connection.driverKey === "local-password" || existing.profileSnapshot?.authLinkingEligible !== true) return false;
+        if (existing.profileSnapshot?.authAccountSecurity && !await security.verify(connection, { subject: existing.subject, version: String((existing.profileSnapshot.authAccountSecurity as any).version) }, true)) return false;
     }
     return true;
 }

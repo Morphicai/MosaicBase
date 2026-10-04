@@ -1,3 +1,4 @@
+import { setup as setupSupplier, mailConfig } from './common-support.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -49,9 +50,11 @@ test('management → runtime → directory → publication → exact method → 
     const Source = api('system/client-auth/auth-provider-source.service.js').AuthProviderSourceService, sources = new Source(repo(Connection), repo(Integration), credentials, catalog);
     const { MemoryCacheService } = load('@optimus/cache-contract');
     const State = api('system/client-auth/auth-state-store.service.js').AuthStateStoreService, state = new State(new MemoryCacheService());
-    const Directory = api('system/client-auth/client-identity-directory.service.js').ClientIdentityDirectoryService, identity = new Directory(repo(External), repo(Domain), repo(Connection), repo(User), config);
-    const Sessions = api('system/client-auth/client-session.service.js').ClientSessionService, sessions = new Sessions(repo(Session), repo(Realm), repo(Binding), repo(Domain), repo(Connection), new JwtService({ secret: deployment.CLIENT_USER_JWT_SECRET }), config, state);
     const Registry = api('system/client-auth/providers/auth-provider-registry.service.js').AuthProviderRegistry, registry = new Registry();
+    const AccountSecurity = api('system/client-auth/auth-account-security.service.js').AuthAccountSecurityService, accountSecurity = new AccountSecurity(registry, sources);
+    const Directory = api('system/client-auth/client-identity-directory.service.js').ClientIdentityDirectoryService, identity = new Directory(repo(External), repo(Domain), repo(Connection), repo(User), config, accountSecurity);
+    const Sessions = api('system/client-auth/client-session.service.js').ClientSessionService, sessions = new Sessions(repo(Session), repo(Realm), repo(Binding), repo(Domain), repo(Connection), new JwtService({ secret: deployment.CLIENT_USER_JWT_SECRET }), config, state, accountSecurity);
+
     registry.initialize([new (api('system/client-auth/providers/generic-oidc.provider.js').GenericOidcProvider)(), new (api('system/client-auth/providers/better-auth-oidc.provider.js').BetterAuthOidcProvider)()]);
     const Control = api('system/client-auth/auth-control-plane.service.js').AuthControlPlaneService, control = new Control(repo(Connection), repo(Realm), repo(Binding), repo(Domain), repo(Service), operationLogs, sessions, credentials, registry, sources);
     const Managed = api('system/client-auth/onboarding/auth-provider-integration.service.js').AuthProviderIntegrationService, managed = new Managed(repo(Integration), repo(Run), repo(Plan), credentials, catalog, control, operationLogs, sources);
@@ -91,7 +94,13 @@ test('management → runtime → directory → publication → exact method → 
       const signed = await fetch(baseURL + '/api/auth/sign-in/email', { method: 'POST', headers: { origin: baseURL, 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'ProbePassword123!', oauth_query: loginPage.search.slice(1) }) });
       assert.equal(signed.status, 200); return new URL((await signed.json()).url, baseURL);
     }
+    // Establish the password account with actual mailbox verification before later OTP login.
+    const initialConfigure = async (key, values) => adminCall('POST', root + '/settings', { operationKey: 'configure', expectedRevision: (await adminCall('GET', root + '/settings')).revision, input: { key, values } });
+    await initialConfigure('delivery-mail', { enabled: true, host: 'smtp.example.test', port: 587, user: 'fixture', smtpPass: 'private-fixture-smtp', from: 'auth@example.test' });
+    await initialConfigure('email', { enabled: true, requireVerification: true });
     const signedUp = await fetch(baseURL + '/api/auth/sign-up/email', { method: 'POST', headers: { origin: baseURL, 'content-type': 'application/json' }, body: JSON.stringify({ email: 'fixture-user@example.test', password: 'ProbePassword123!', name: 'Fixture User' }) }); assert.equal(signedUp.status, 200);
+    const initialVerification = new URL(messages.at(-1).text.match(/https?:\/\/[^\s]+/)[0]);
+    assert.equal((await fetch(initialVerification, { redirect: 'manual' })).status, 302);
     const begun = await auth.begin({ connectionKey: imported.connectionKey }); assert.equal(begun.error, null);
     const callback = await supplierLogin(begun.data.authorizationUrl, 'fixture-user@example.test');
     const completed = await client.request('GET', callback.pathname + callback.search); assert.equal(completed.httpStatus, 302);
@@ -148,7 +157,73 @@ test('management → runtime → directory → publication → exact method → 
     assert.equal((await client.request('GET', otpCallback.pathname + otpCallback.search)).httpStatus, 302);
     assert.equal((await client.request('GET', '/api/auth/session')).data.user.userId, userId);
     await client.request('POST', '/api/auth/session/logout');
-    assert.equal(await repo(User).count(), 1); assert.equal(await repo(Local).count(), 0);
+    // End-to-end security lifecycle: resetting the supplier password invalidates platform access and refresh.
+    await configure('email', { enabled: true, recoveryEnabled: true });
+    const beforeReset = await auth.begin({ connectionKey: imported.connectionKey });
+    const beforeResetCallback = await supplierLogin(beforeReset.data.authorizationUrl, 'fixture-user@example.test');
+    assert.equal((await client.request('GET', beforeResetCallback.pathname + beforeResetCallback.search)).httpStatus, 302);
+    assert.equal((await client.request('GET', '/api/auth/session')).data.user.userId, userId);
+    const guardedSession = (await repo(Session).find({ where: { userId, status: 'active' } })).at(-1);
+    assert.ok(guardedSession.metadata.accountSecurity, 'Managed sessions must contain the admitted account security state');
+    assert.equal((await fetch(baseURL + '/api/auth/request-password-reset', { method: 'POST', headers: otpHeaders, body: JSON.stringify({ email, redirectTo: baseURL + '/reset-password' }) })).status, 200);
+    const resetLink = new URL(messages.at(-1).text.match(/https?:\/\/[^\s]+/)[0]);
+    const resetRedirect = await fetch(resetLink, { redirect: 'manual' });
+    const resetCode = new URL(resetRedirect.headers.get('location')).searchParams.get('token');
+    const newPassword = 'ResetPassword456!';
+    assert.equal((await fetch(baseURL + '/api/auth/reset-password', { method: 'POST', headers: otpHeaders, body: JSON.stringify({ token: resetCode, newPassword }) })).status, 200);
+    assert.notEqual((await supplier.accountState(guardedSession.metadata.accountSecurity.subject)).version, guardedSession.metadata.accountSecurity.version);
+    assert.equal((await client.request('POST', '/api/auth/session/refresh')).businessCode, 401);
+    assert.equal((await client.request('GET', '/api/auth/session')).data.authenticated, false);
+    const afterReset = await auth.begin({ connectionKey: imported.connectionKey });
+    const afterResetRedirect = await fetch(afterReset.data.authorizationUrl, { redirect: 'manual' });
+    const afterResetLogin = new URL(afterResetRedirect.headers.get('location'), baseURL);
+    const newSigned = await fetch(baseURL + '/api/auth/sign-in/email', { method: 'POST', headers: otpHeaders, body: JSON.stringify({ email, password: newPassword, oauth_query: afterResetLogin.search.slice(1) }) });
+    assert.equal(newSigned.status, 200);
+    const afterResetCallback = new URL((await newSigned.json()).url, baseURL);
+    assert.equal((await client.request('GET', afterResetCallback.pathname + afterResetCallback.search)).httpStatus, 302);
+    assert.equal((await client.request('GET', '/api/auth/session')).data.user.userId, userId);
+    await client.request('POST', '/api/auth/session/logout');
+    assert.equal(await repo(User).count(), 1);
+    // A second deployed adapter and a separate issuer consume the same protocol without platform brand branches.
+    const second = await setupSupplier();
+    try {
+      await second.change('delivery-mail', mailConfig); await second.change('email-otp', { enabled: true });
+      const baseAdapter = catalog.get('better-auth');
+      catalog.register({ ...baseAdapter, manifest: { ...baseAdapter.manifest, providerKind: 'custom-auth', identityEvidenceCapability: { protocol: 'optimus-oidc-evidence/v1', sources: { email: 'custom-email', phone: 'custom-phone' } } } });
+      const secondSource = await adminCall('POST', '/api/auth/onboarding/sources', { providerKind: 'custom-auth', displayName: 'Second Supplier', values: { serviceUrl: second.baseURL, clientId: second.options.clientId, clientSecret: second.options.clientSecret, redirectUri: second.options.redirectUri } });
+      const secondRoot = '/api/auth/onboarding/integrations/' + secondSource.sourceKey;
+      const secondPath = await adminCall('POST', secondRoot + '/methods/email-otp/import', {});
+      const secondConnection = await repo(Connection).findOneOrFail({ where: { connectionKey: secondPath.connectionKey } });
+      await control.bindConnection('default-client', { connectionId: String(secondConnection.connectionId), enabled: true });
+      await control.updateIdentityDomainLinkPolicy('fixture', { policy: { version: 1, trustedEmailSources: ['google-id-token','better-auth-email','custom-email'], autoLinkEmailSources: ['better-auth-email','custom-email'], trustedPhoneSources: ['better-auth-phone','custom-phone'], unverifiedEmailAction: 'pending' } });
+      await auth.getConfig();
+      async function otpAcross(connectionKey, address, supplierURL, mailbox) {
+        const begin = await auth.begin({ connectionKey }); assert.equal(begin.error, null);
+        const start = await fetch(begin.data.authorizationUrl, { redirect: 'manual' }); const page = new URL(start.headers.get('location'), supplierURL);
+        const headers = { origin: supplierURL, 'content-type': 'application/json' };
+        assert.equal((await fetch(supplierURL + '/api/auth/email-otp/send-verification-otp', { method: 'POST', headers, body: JSON.stringify({ email: address, type: 'sign-in' }) })).status, 200);
+        const code = mailbox.at(-1).text.match(/\b\d{6}\b/)[0];
+        const signed = await fetch(supplierURL + '/api/auth/sign-in/email-otp', { method: 'POST', headers, body: JSON.stringify({ email: address, otp: code, oauth_query: page.search.slice(1) }) });
+        assert.equal(signed.status, 200); const result = await signed.json(); let url = result.url;
+        if (!url) { const consent = await fetch(supplierURL + '/api/auth/oauth2/consent', { method: 'POST', headers: { ...headers, cookie: signed.headers.getSetCookie().map(item => item.split(';')[0]).join('; ') }, body: JSON.stringify({ accept: true, oauth_query: page.search.slice(1) }) }); assert.equal(consent.status, 200); url = (await consent.json()).url; }
+        const callback = new URL(url, supplierURL); return client.request('GET', callback.pathname + callback.search);
+      }
+      const sharedEmail = 'shared-mailbox@example.test';
+      assert.equal((await otpAcross(otpPath.connectionKey, sharedEmail, baseURL, messages)).httpStatus, 302);
+      const sharedUser = (await client.request('GET', '/api/auth/session')).data.user.userId;
+      await client.request('POST', '/api/auth/session/logout');
+      assert.equal((await otpAcross(secondPath.connectionKey, sharedEmail, second.baseURL, second.messages)).httpStatus, 302);
+      assert.equal((await client.request('GET', '/api/auth/session')).data.user.userId, sharedUser);
+      assert.equal(await repo(User).count(), 2);
+      await client.request('POST', '/api/auth/session/logout');
+      // An existing password credential does not become auto-linkable by completing email OTP.
+      await otpAcross(otpPath.connectionKey, email, baseURL, messages);
+      await client.request('POST', '/api/auth/session/logout');
+      await otpAcross(secondPath.connectionKey, email, second.baseURL, second.messages);
+      assert.equal((await client.request('GET', '/api/auth/session')).data.authenticated, false);
+      assert.equal(await repo(User).count(), 2);
+    } finally { await second.close(); }
+ assert.equal(await repo(Local).count(), 0);
     assert.ok(!JSON.stringify(redactor.sanitize(admin.calls)).includes('fixture-google-secret')); assert.ok(!JSON.stringify(logs).includes('fixture-google-secret'));
     auth.dispose();
   } finally { await app?.close(); await database?.close(); await new Promise(resolve => server.close(resolve)); await supplier.close(); await rm(directory, { recursive: true, force: true }); delete process.env.DATABASE_PROVIDER; delete process.env.SQLITE_DATABASE_PATH; }

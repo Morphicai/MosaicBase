@@ -1,3 +1,5 @@
+import { managedIdentity, managedProofSources, readManagedAccount, validateManagedClaims, mapManagedIdentity, validateManagedEvidence } from "./managed-oidc-identity";
+import { validateReviewedIdentityEvidence } from "./reviewed-identity-evidence";
 import { oidcLibrary, oauthLibrary } from "./federation-libraries";
 import axios from "axios";
 import {
@@ -28,6 +30,10 @@ interface OidcContext {
 /** Generic Authorization Code + PKCE Driver used by Auth0 and compatible OIDC providers. */
 export class GenericOidcProvider implements AuthProviderDriver {
     readonly driverKey: string = "generic-oidc";
+    identityEvidenceSources(connection: AuthProviderConnection) { const sources = managedProofSources(connection); return { email: ['google-id-token','auth0-google-social','supabase-google-social', ...(sources.email ? [sources.email] : [])], phone: sources.phone ? [sources.phone] : [] }; }
+    supportsAccountSecurity(connection: AuthProviderConnection) { return managedIdentity(connection); }
+    readAccountSecurityState(connection: AuthProviderConnection, subject: string) { return readManagedAccount(connection, subject); }
+    validateIdentityEvidence(connection, _transaction, identity) { if (managedIdentity(connection)) validateManagedEvidence(connection, identity); else validateReviewedIdentityEvidence(connection, identity); }
 
     constructor(private readonly jwks = new JwksResolver()) {}
 
@@ -144,7 +150,7 @@ export class GenericOidcProvider implements AuthProviderDriver {
             (typeof verified.claims.hd === "string" && googleEmail.toLowerCase().endsWith(`@${verified.claims.hd.toLowerCase()}`)));
         const auth0Subject = connection.publicConfig.connection === "google-oauth2" && context.issuer !== GOOGLE_ISSUER
             ? auth0GoogleSubject(String(verified.claims.sub)) : null;
-        return {
+        const identity: VerifiedExternalIdentity = {
             connectionId: connection.connectionId,
             issuer: normalizeIssuer(context.issuer),
             subject: String(verified.claims.sub),
@@ -152,10 +158,10 @@ export class GenericOidcProvider implements AuthProviderDriver {
             expiresAt: new Date(Number(verified.claims.exp) * 1000),
             evidence: { protocol: "oidc-authorization-code", algorithm: String(verified.header.alg) },
             ...(context.googleIssuerAliasAllowed && context.issuer === GOOGLE_ISSUER ? {
-                canonicalIdentity: { issuer: GOOGLE_ISSUER, subject: String(verified.claims.sub), proof: "google-id-token" as const },
+                autoLinkEligible: true, canonicalIdentity: { issuer: GOOGLE_ISSUER, subject: String(verified.claims.sub), proof: "google-id-token" as const },
             } : {}),
             ...(auth0Subject ? {
-                canonicalIdentity: { issuer: GOOGLE_ISSUER, subject: auth0Subject, proof: "trusted-upstream-google" as const },
+                autoLinkEligible: true, canonicalIdentity: { issuer: GOOGLE_ISSUER, subject: auth0Subject, proof: "trusted-upstream-google" as const },
             } : {}),
             ...(context.googleIssuerAliasAllowed && context.issuer === GOOGLE_ISSUER && googleHosted && verified.claims.email_verified === true ? {
                 verifiedEmail: {
@@ -173,10 +179,11 @@ export class GenericOidcProvider implements AuthProviderDriver {
             } : {}),
             profile: pickProfile(profileClaims),
         };
+        return mapManagedIdentity(connection, transaction, identity, verified.claims);
     }
 
     /** Deployed OIDC adapters can enforce additional signed claims after standard verification. */
-    protected async validateVerifiedClaims(_connection: AuthProviderConnection, _transaction: AuthProviderTransaction, _claims: Record<string, unknown>): Promise<void> {}
+    protected async validateVerifiedClaims(connection: AuthProviderConnection, _transaction: AuthProviderTransaction, claims: Record<string, unknown>): Promise<void> { await validateManagedClaims(connection, claims); }
 
     /** Optional Auth0 SPA exchange: access tokens must target the configured API audience. */
     async completeAccessToken(connection: AuthProviderConnection, transaction: AuthProviderTransaction, input: AuthProviderInput): Promise<VerifiedExternalIdentity> {

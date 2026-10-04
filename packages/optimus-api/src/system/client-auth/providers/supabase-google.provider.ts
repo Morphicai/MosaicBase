@@ -1,3 +1,4 @@
+import { validateReviewedIdentityEvidence } from "./reviewed-identity-evidence";
 import axios from "axios";
 import { AuthProviderConnection, AuthProviderDriver, AuthProviderTransaction, AuthProviderInput, VerifiedExternalIdentity } from "@optimus/auth-provider-contract";
 import { joseLibrary, oidcLibrary } from "./federation-libraries";
@@ -8,6 +9,9 @@ import { assertSupabasePublicKey } from './supabase-public-key';
 /** Server-owned Supabase PKCE flow: browser never supplies a Supabase or Google token pair. */
 export class SupabaseGoogleProvider implements AuthProviderDriver {
     readonly driverKey = "supabase-google";
+    identityEvidenceSources() { return { email: ['supabase-google-social'] }; }
+    validateIdentityEvidence(connection, _transaction, identity) { validateReviewedIdentityEvidence(connection, identity); }
+
     constructor(private readonly jwks: JwksResolver = new JwksResolver()) {}
     async begin(connection: AuthProviderConnection) {
         const config = supabaseGoogleConfig(connection.publicConfig);
@@ -73,7 +77,7 @@ export class SupabaseGoogleProvider implements AuthProviderDriver {
         const hosted = email && (/@(?:gmail|googlemail)\.com$/i.test(email) || typeof google.hd === "string" && email.toLowerCase().endsWith("@"+google.hd.toLowerCase()));
         return { connectionId: connection.connectionId, issuer: config.issuer, subject: String(verified.claims.sub), authenticatedAt,
             expiresAt: new Date(Number(verified.claims.exp)*1000), evidence: { protocol: "supabase-google-pkce", algorithm: String(verified.header.alg) },
-            canonicalIdentity: { issuer: GOOGLE_ISSUER, subject: google.sub, proof: "supabase-google-userinfo" },
+            autoLinkEligible: true, canonicalIdentity: { issuer: GOOGLE_ISSUER, subject: google.sub, proof: "supabase-google-userinfo" },
             ...(hosted && google.email_verified === true ? { verifiedEmail: { value: email, source: "supabase-google-social", upstreamIssuer: config.issuer,
                 upstreamSubject: String(verified.claims.sub), observedAt: authenticatedAt, method: "supabase-google-userinfo", evidenceRef: "verified-supabase-google-pkce" } } : {}),
             profile: Object.fromEntries(Object.entries({ email, emailVerified: google.email_verified === true, displayName: typeof google.name === "string" ? google.name : undefined,

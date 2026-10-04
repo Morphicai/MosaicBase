@@ -55,7 +55,7 @@ function renderMethod(method, parent) {
     form.onsubmit = event => { event.preventDefault(); run(button, async () => {
       const data = Object.fromEntries(new FormData(form));
       if (signup) data.name = data.name || identifier.value;
-      const result = await api(signup ? 'sign-up/email' : 'sign-in/' + kind, { ...data, callbackURL: location.href, ...(signedQuery ? { oauth_query: signedQuery } : {}) });
+      const result = await api(signup ? 'sign-up/email' : 'sign-in/' + kind, { ...data, callbackURL: signup ? location.href : continuation(), ...(signedQuery ? { oauth_query: signedQuery } : {}) });
       if (result.token === null) { status.textContent = '注册请求已受理，请查看验证邮件；未收到可重新发送。验证后返回登录。'; return; }
       finish(result);
     }); };
@@ -128,7 +128,29 @@ async function renderAccount() {
   const session = await api('get-session');
   if (!session?.user) { location.replace('/login'); return; }
   content.append(node('p', session.user.name || '已登录'), node('p', session.user.email?.endsWith('.invalid') ? (session.user.phoneNumber || '') : session.user.email, { className: 'muted' }));
-  if (directory.methods.some(item => item.methodKey === 'username')) {
+  const capabilityResponse = await fetch('/auth/account', { credentials: 'include', cache: 'no-store' });
+  if (!capabilityResponse.ok) throw Error('无法读取账号安全能力，请重新登录');
+  const capabilities = await capabilityResponse.json();
+  const passwordAvailable = directory.methods.some(item => ['email','username'].includes(item.methodKey));
+  if (!capabilities.hasPassword && passwordAvailable) {
+    if (capabilities.canEstablishPassword) {
+      const form = node('form'), usernameEnabled = directory.methods.some(item => item.methodKey === 'username');
+      if (usernameEnabled) input(form, '用户名', 'username', 'text', { value: session.user.username || '', autocomplete: 'username', pattern: '[a-zA-Z0-9_.]{3,30}', title: '3–30 位字母、数字、下划线或点' });
+      const password = input(form, '设置密码', 'password', 'password', { autocomplete: 'new-password', minLength: 8, maxLength: 128 });
+      const confirmation = input(form, '确认密码', 'confirmation', 'password', { autocomplete: 'new-password', minLength: 8, maxLength: 128 });
+      const button = formButton(form, '设置密码并重新登录');
+      form.onsubmit = event => { event.preventDefault(); run(button, async () => {
+        if (password.value !== confirmation.value) throw Error('两次密码输入不一致');
+        const data = Object.fromEntries(new FormData(form)); delete data.confirmation;
+        const response = await fetch('/auth/account/password', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+        if (!response.ok) throw Error(response.status === 403 ? '需要近期身份验证，请重新登录后设置密码' : '密码未建立，请检查用户名和密码格式');
+        await api('sign-out', {}); location.assign('/login?optimus_method=' + (usernameEnabled ? 'username' : 'email'));
+      }); }; content.append(node('p', '当前账号尚未设置密码。完成设置后即可使用密码登录。', { className: 'muted' }), form);
+    } else {
+      content.append(node('p', '当前账号尚未设置密码，请先通过邮箱验证码、登录链接或其它可信方式重新验证。', { className: 'muted' }), node('a', '重新验证身份', { href: '/login' }));
+    }
+  }
+  if (capabilities.hasPassword && directory.methods.some(item => item.methodKey === 'username')) {
     const form = node('form'), username = input(form, '用户名', 'username', 'text', { value: session.user.username || '', autocomplete: 'username' }), button = formButton(form, '保存用户名');
     form.onsubmit = event => { event.preventDefault(); run(button, async () => { await api('update-user', { username: username.value }); status.textContent = '用户名已保存。'; }); }; content.append(form);
   }

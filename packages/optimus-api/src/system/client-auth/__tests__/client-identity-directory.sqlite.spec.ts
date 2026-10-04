@@ -50,8 +50,7 @@ describe("ClientIdentityDirectoryService SQLite ownership", () => {
             domainRepo,
             connectionRepo,
             database.getRepository(ClientUserEntity),
-            { get: (key: string) => key === "AUTH_IDENTIFIER_LOOKUP_KEY" ? Buffer.alloc(32, 7).toString("base64") : undefined } as any,
-        );
+            { get: (key: string) => key === "AUTH_IDENTIFIER_LOOKUP_KEY" ? Buffer.alloc(32, 7).toString("base64") : undefined } as any, { verify: async () => true } as any);
     });
 
     afterEach(async () => {
@@ -67,6 +66,7 @@ describe("ClientIdentityDirectoryService SQLite ownership", () => {
         subject,
         authenticatedAt: new Date(),
         registerSource: "generic-oidc",
+        autoLinkEligible: true,
         canonicalIdentity: { issuer: "https://accounts.google.com", subject, proof: "google-id-token" },
         profile: { email },
     });

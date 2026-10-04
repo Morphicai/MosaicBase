@@ -22,7 +22,7 @@ describe("ClientSessionService", () => {
         const connections: any = { findOne: jest.fn(async ({ where }: any) => where.enabled === true && !connection.enabled ? null : connection) };
         const state: any = { isSessionRevoked: jest.fn(async () => false), revokeSession: jest.fn(async () => undefined) };
         const config: any = { get: (key: string, fallback: unknown) => ({ CLIENT_USER_JWT_EXPIRES_IN: "2h", CLIENT_USER_REFRESH_EXPIRES_IN: "7d", CLIENT_SESSION_ISSUER: "test-auth" }[key] ?? fallback) };
-        const service = new ClientSessionService(sessions, realms, bindings, domains, connections, new JwtService({ secret: "test-secret" }), config, state);
+        const service = new ClientSessionService(sessions, realms, bindings, domains, connections, new JwtService({ secret: "test-secret" }), config, state, { verify: async () => true } as any);
         return { service, rows, state, user, connection, bindings, binding, domain, realm };
     }
 

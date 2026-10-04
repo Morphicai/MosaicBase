@@ -239,7 +239,7 @@ Probe 不发起用户登录、不创建业务账号/Session。发布只要求配
 
 Better Auth 已接入现有后台的供应商管理面板，支持 18 种第三方登录及邮箱密码、用户名密码、邮箱验证码、Magic Link、手机验证码、Passkey，共 24 种方式。供应商统一定义目录，适配器在固定 Driver/mode 范围消费动态方法；邮件/SMS 通道和特殊第三方参数在供应商面板配置。微服务加密保存并生效，Adapter 返回当前运行方式，平台独立导入/发布。当前 dev 复用原来源并设置默认托管入口，精确邮箱已完成 CLI 与真实 Portal 会话；SDK/API 默认选择已统一。真实 Google 为待配置/手工授权，受控 Google fixture 已验证真实库回调与签名。技术边界和证据见 [Better Auth 管理闭环](AUTH_BETTER_AUTH_MANAGEMENT.md)。
 
-2026-10-04 Review 确认登录主链路已闭环；供应商密码重置对平台 Session 的联动、Better Auth 等供应商的可信联系方式归属扩展，以及无密码用户设置用户名后的密码建立流程仍待完成。详细证据与完成条件见 [交付 Review](AUTH_BETTER_AUTH_MANAGEMENT.md#交付-review-与后续事项2026-10-04)。
+2026-10-04 Review 的三个代码缺口已修复：已部署 Driver 核验通用联系证明，平台按 Domain 策略归属；支持账号安全状态的来源以当前版本约束平台 Session；无密码账号通过近期证明建立密码并完成用户名登录。两个独立 issuer 的邮箱关联、密码重置后的会话/刷新失效与浏览器密码建立均已自动验证。真实云授权和邮件/SMS 投递继续单独验收。边界和证据见 [修复说明](AUTH_BETTER_AUTH_MANAGEMENT.md#review-缺口修复2026-10-04)。
 
 联邦基础、方法管理与 Better Auth 独立试点均已同步主规范并归档。真实 dev 的后台配置、供应商托管 OIDC、原生登录、C端展示/回跳、会话刷新/退出和暂停/撤销已通过；Linux frozen 安装和实际供应商服务启动通过。运行来源、账号与数据影响见 [真实 dev 验收](AUTH_DEV_ACCEPTANCE_2026-10-01.md)。真实外部 Google/Auth0/Supabase OAuth 单独保留。
 

@@ -20,6 +20,7 @@ export class BetterAuthOidcProvider extends GenericOidcProvider {
     return { ...begun, authorizationUrl: url.toString(), transactionContext: { ...begun.transactionContext, methodKey: config.authMethod, methodRevision: method.revision } };
   }
   protected async validateVerifiedClaims(connection: AuthProviderConnection, transaction: AuthProviderTransaction, claims: Record<string, unknown>) {
+    await super.validateVerifiedClaims(connection, transaction, claims);
     const config = betterAuthMethodConfig(connection), current = await this.currentMethod(connection);
     if (transaction.context.methodKey !== config.authMethod || claims[METHOD_CLAIM] !== config.authMethod ||
         claims[REVISION_CLAIM] !== transaction.context.methodRevision || current.revision !== transaction.context.methodRevision) throw new BadRequestException('登录方式或供应商配置已变化，请重新选择');

@@ -44,6 +44,9 @@ export interface VerifiedExternalIdentity {
     authenticatedAt: Date;
     /** Acceptance expiry; caps a durable Session only when the path explicitly requires a provider lease. */
     expiresAt?: Date;
+    accountSecurity?: { version: string };
+    /** Verified by the deployed adapter; password-bearing accounts must remain false. */
+    autoLinkEligible?: boolean;
     evidence: {
         protocol: string;
         algorithm?: string;
@@ -53,7 +56,7 @@ export interface VerifiedExternalIdentity {
     canonicalIdentity?: {
         issuer: string;
         subject: string;
-        proof: "google-id-token" | "trusted-upstream-google" | "supabase-google-userinfo";
+        proof: string;
     };
     /** A reviewed Adapter's evidence from this authentication, separate from display profile. */
     verifiedEmail?: {
@@ -80,6 +83,10 @@ export interface VerifiedExternalIdentity {
 
 export interface AuthProviderDriver {
     readonly driverKey: string;
+    identityEvidenceSources?(connection: AuthProviderConnection): { email?: readonly string[]; phone?: readonly string[] };
+    supportsAccountSecurity?(connection: AuthProviderConnection): boolean;
+    validateIdentityEvidence?(connection: AuthProviderConnection, transaction: AuthProviderTransaction, identity: VerifiedExternalIdentity): Promise<void> | void;
+    readAccountSecurityState?(connection: AuthProviderConnection, subject: string): Promise<{ version: string }>;
     begin(connection: AuthProviderConnection, transaction: AuthProviderTransaction): Promise<AuthProviderBeginResult>;
     complete?(
         connection: AuthProviderConnection,
@@ -105,6 +112,8 @@ export interface ProviderVerificationRequired {
 }
 
 export function assertProviderDriver(driver: AuthProviderDriver): void {
+    for (const name of ['identityEvidenceSources','validateIdentityEvidence','readAccountSecurityState','supportsAccountSecurity'] as const) if (driver[name] !== undefined && typeof driver[name] !== 'function') throw new Error('Invalid Provider capability: ' + name);
+
     if (!driver || typeof driver.driverKey !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(driver.driverKey)) {
         throw new Error(`Invalid Auth Provider driver key: ${String(driver?.driverKey)}`);
     }

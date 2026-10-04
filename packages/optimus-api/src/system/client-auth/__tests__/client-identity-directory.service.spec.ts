@@ -71,7 +71,7 @@ describe("ClientIdentityDirectoryService", () => {
         };
         const manager: any = { getRepository: repository, transaction: async (fn: any) => fn(manager) };
         const config: any = { get: (key: string) => key === "AUTH_IDENTIFIER_LOOKUP_KEY" ? Buffer.alloc(32, 7).toString("base64") : undefined };
-        const service = new ClientIdentityDirectoryService({ manager } as any, {} as any, {} as any, {} as any, config);
+        const service = new ClientIdentityDirectoryService({ manager } as any, {} as any, {} as any, {} as any, config, { verify: async () => true } as any);
         return { service, users, identities, canonicalIdentities, accountIdentifiers, domains, connections };
     }
 

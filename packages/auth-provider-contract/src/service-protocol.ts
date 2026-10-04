@@ -106,11 +106,13 @@ export function serializeProviderIdentity(value: VerifiedExternalIdentity): Seri
 export function parseProviderIdentity(value: unknown, connectionId: string, now = Date.now()): VerifiedExternalIdentity {
   if (!record(value)) throw new Error('Provider identity is invalid');
   const allowed = ['connectionId', 'issuer', 'subject', 'authenticatedAt', 'expiresAt', 'evidence',
-    'canonicalIdentity', 'verifiedEmail', 'verifiedPhone', 'profile'];
+    'canonicalIdentity', 'verifiedEmail', 'verifiedPhone', 'profile', 'accountSecurity', 'autoLinkEligible'];
   if (Object.keys(value).some(key => !allowed.includes(key)) || value.connectionId !== connectionId ||
       !boundedString(value.issuer, 191) || !boundedString(value.subject, 191) || !record(value.evidence) ||
       !boundedString(value.evidence.protocol, 100)) throw new Error('Provider identity source is invalid');
   assertNoSensitiveIdentityOutput(value);
+  if (value.accountSecurity !== undefined && (!record(value.accountSecurity) || Object.keys(value.accountSecurity).some(key => key !== 'version') || !boundedString(value.accountSecurity.version, 128))) throw new Error('Provider account security is invalid');
+  if (value.autoLinkEligible !== undefined && typeof value.autoLinkEligible !== 'boolean') throw new Error('Provider linking eligibility is invalid');
   if (Object.keys(value.evidence).some(key => !['protocol','algorithm','accessTokenType'].includes(key))) {
     throw new Error('Provider identity evidence is invalid');
   }
@@ -129,7 +131,7 @@ export function parseProviderIdentity(value: unknown, connectionId: string, now 
   if (value.canonicalIdentity !== undefined && (!record(value.canonicalIdentity) ||
       Object.keys(value.canonicalIdentity).some(key => !['issuer','subject','proof'].includes(key)) ||
       !boundedString(value.canonicalIdentity.issuer, 191) || !boundedString(value.canonicalIdentity.subject, 191) ||
-      !['google-id-token', 'trusted-upstream-google', 'supabase-google-userinfo'].includes(String(value.canonicalIdentity.proof)))) {
+      !boundedString(value.canonicalIdentity.proof, 100) || !/^[a-z][a-z0-9-]{0,99}$/.test(String(value.canonicalIdentity.proof)))) {
     throw new Error('Provider account anchor is invalid');
   }
   // The Runtime performs source-specific proof admission after the signed envelope is checked.

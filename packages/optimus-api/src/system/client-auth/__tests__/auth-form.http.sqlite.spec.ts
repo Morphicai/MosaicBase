@@ -92,8 +92,8 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
         }
         const config = { get: (key: string, fallback?: unknown) => key === "AUTH_IDENTIFIER_LOOKUP_KEY" ? Buffer.alloc(32, 7).toString("base64") : key === "CLIENT_USER_JWT_SECRET" ? "fixture-platform-secret" : fallback } as ConfigService;
         state = new AuthStateStoreService(new MemoryCacheService());
-        const sessions = new ClientSessionService(database.getRepository(AuthSessionEntity), realms, bindings, domains, connections, new JwtService({ secret: "fixture-platform-secret" }), config, state);
-        const directory = new ClientIdentityDirectoryService(database.getRepository(AuthExternalIdentityEntity), domains, connections, database.getRepository(ClientUserEntity), config);
+        const sessions = new ClientSessionService(database.getRepository(AuthSessionEntity), realms, bindings, domains, connections, new JwtService({ secret: "fixture-platform-secret" }), config, state, { verify: async () => true } as any);
+        const directory = new ClientIdentityDirectoryService(database.getRepository(AuthExternalIdentityEntity), domains, connections, database.getRepository(ClientUserEntity), config, { verify: async () => true } as any);
         const provider = new SupabasePasswordProvider(), registry = new AuthProviderRegistry(); const example = createExampleLoginDriver(async (connection, transaction, values) => {
             if (values.passphrase !== "fixture-private") throw new Error("Supplier credential check failed");
             if (values.account === "delayed") { invocationStarted?.(); await new Promise<void>(resolve => { releaseInvocation = resolve; }); }

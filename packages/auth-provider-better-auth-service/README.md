@@ -42,3 +42,10 @@ The public key endpoint never returns private key material. A successful supplie
 The actual dev Gateway and this separately running service completed CLI configuration/import/admin trial/publication/login/refresh/logout and pause/revoke. Chrome used the real supplier page and Portal callbacks; supplier cookies stayed on the supplier origin, platform Cookies remained HttpOnly. The default Portal now exposes a hosted Better Auth entry alongside native username/password. The local Auth0 management discovery was also exercised separately; it is not an Auth0 Google login proof.
 
 A clean Linux Node 22.22.1 / pnpm 9.15.4 build from selected source/manifest files passed frozen installation, ESM build, native SQLite, repeated TypeORM migration and actual service discovery. No environment value file or host node_modules entered its build context. Full evidence: [dev acceptance](../../docs/AUTH_DEV_ACCEPTANCE_2026-10-01.md).
+
+
+## Identity and account security
+
+The deployed platform adapter enables `optimus-oidc-evidence/v1`. Current contact proof, linking eligibility and account security are signed standard OIDC extension claims; display profile is never linking proof. `/internal/auth/account-state` uses the confidential Broker client, not the management grant. Platform Sessions compare its opaque version on access/refresh, so password changes invalidate old platform Sessions. Run the latest TypeORM migration before restarting.
+
+`/auth/account` reports user account capabilities; `/auth/account/password` requires a same-origin Cookie and recent verified authentication to establish a password and optional username. Passwordless users follow the hosted account UI and authenticate again after establishment. See the updated management document for trust policy and actual acceptance limits.
