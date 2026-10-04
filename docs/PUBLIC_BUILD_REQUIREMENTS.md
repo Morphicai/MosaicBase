@@ -311,7 +311,7 @@ P1 候选：版本记录查看与取回、多人并发编辑冲突保护、站�
 
 ## 10. 整体任务进度
 
-**首版已闭环：3 / 12；下一项为 T04 后台入口与权限工作台；发布后商业材料：0 / 1（本次不实施）。**
+**首版已闭环：4 / 12；下一项为 T05 内容与媒体发布；发布后商业材料：0 / 1（本次不实施）。**
 
 本表是整体状态的唯一入口。任务包数只表示闭环数量，不代表工时百分比；已有功能不因本次写了任务说明就自动获得首版验收状态。
 
@@ -319,8 +319,8 @@ P1 候选：版本记录查看与取回、多人并发编辑冲突保护、站�
 | --- | --- | --- | --- | --- | --- |
 | [T01 发布范围与技术决策](public-build/tasks/01-release-baseline.md) | 明确首版页面、后台方案、部署/语言基线与阶段安排 | 无 | 已闭环 | 顺序进入 T02 | [技术基线](public-build/TECHNICAL_BASELINE.md)、[核对记录](history/public-build/T01_BASELINE_REVIEW.md)、[归档](../openspec/changes/archive/2026-10-04-public-build-release-baseline/tasks.md)；提交 474159c |
 | [T02 Docker 与首次安装](public-build/tasks/02-runtime-install.md) | 干净部署 → Setup → 登录 → 重建保留数据 | T01 | 已闭环 | 进入 T03；私有匿名文件访问归 T05，尚不可公网发布 | [归档](../openspec/changes/archive/2026-10-04-public-build-runtime-install/tasks.md)、[验收](history/public-build/T02_RUNTIME_ACCEPTANCE.md)；提交 f3a1b10 |
-| [T03 品牌与设计组件](public-build/tasks/03-brand-design-system.md) | 定稿品牌、Logo、设计变量、shadcn 组件和可运行范例 | T01 | 已闭环 | 进入 T04 | [规范](public-build/DESIGN_SYSTEM.md)、[验收](history/public-build/T03_DESIGN_ACCEPTANCE.md)、[归档](../openspec/changes/archive/2026-10-04-public-build-brand-design-system/tasks.md)；提交见本次 Git |
-| [T04 后台入口与权限工作台](public-build/tasks/04-admin-workspace.md) | Setup/登录 → 角色导航 → 工作台 → 退出/异常处理 | T01、T03 | 未开始 | 已决定的后台方案与设计组件 | — |
+| [T03 品牌与设计组件](public-build/tasks/03-brand-design-system.md) | 定稿品牌、Logo、设计变量、shadcn 组件和可运行范例 | T01 | 已闭环 | 进入 T04 | [规范](public-build/DESIGN_SYSTEM.md)、[验收](history/public-build/T03_DESIGN_ACCEPTANCE.md)、[归档](../openspec/changes/archive/2026-10-04-public-build-brand-design-system/tasks.md)；提交 5d9d76a |
+| [T04 后台入口与权限工作台](public-build/tasks/04-admin-workspace.md) | Setup/登录 → 角色导航 → 工作台 → 退出/异常处理 | T01、T03 | 已闭环 | 进入 T05 | [指南](public-build/ADMIN_WORKSPACE.md)、[验收](history/public-build/T04_ADMIN_ACCEPTANCE.md)、[归档](../openspec/changes/archive/2026-10-05-public-build-admin-workspace/tasks.md)；提交见本次 Git |
 | [T05 内容与媒体发布](public-build/tasks/05-content-media-publishing.md) | 分类/文章 → 图片 → 草稿/预览 → 发布/撤下 → 公开读取 | T04 | 未开始 | 后台入口及现有内容/存储能力 | — |
 | [T06 站点配置与官网博客](public-build/tasks/06-site-config-portal.md) | 后台改内容/配置 → SSR 官网博客 → SEO/缓存正确 | T03、T05 | 未开始 | 已发布内容、媒体与设计组件 | — |
 | [T07 内容与界面多语言](public-build/tasks/07-localization.md) | 译文分别发布 → 语言切换 → 正确 URL/索引与本地后台字典 | T06 | 未开始 | 语言/回退规则、可运行的网站与后台 | — |

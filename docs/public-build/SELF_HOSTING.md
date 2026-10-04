@@ -1,6 +1,6 @@
 # Docker 自部署
 
-当前默认 CMS 组合为 SQLite、Redis、MinIO、API、Portal、Admin 和 Better Auth。结构更新由各服务 TypeORM 迁移维护，关闭自动 synchronize。此指南随实现更新，实际验收范围见总需求的 T02；Next 后台替换后会更新镜像，最终发布由 T12 复验。
+当前默认 CMS 组合为 SQLite、Redis、MinIO、API、Portal、Next Admin 和 Better Auth。结构更新由各服务 TypeORM 迁移维护，关闭自动 synchronize。此指南随实现更新，安装验收见 T02、新后台见 T04，最终发布由 T12 复验。
 
 MinIO 公共容器镜像拉取在本轮失败，默认按 [官方安全发布](https://github.com/minio/minio/releases/tag/RELEASE.2025-10-15T17-29-55Z) 的固定源码版本构建。首次构建需要下载 Go 工具链与模块；镜像保留该组件的许可。上游归档后的维护风险会在开源复核中继续评估。
 
@@ -54,4 +54,4 @@ Core SQLite、Better Auth SQLite、媒体和 Redis 使用各自的 Compose 卷�
 
 独立本地验收使用 `scripts/public-build-runtime-e2e.mjs`，经 mx-env 注入部署配置及 `CMS_TEST_ADMIN_ACCOUNT` / `CMS_TEST_ADMIN_PASSWORD`。它只对 loopback 测试实例执行，首次运行拒绝已安装实例；显式 `CMS_RESUME_ACCEPTANCE=true` 可继续自己的未完成验收，`CMS_VERIFY_RESTART=true` 验证保留卷重建后的状态。验证码必须使用真实挑战，没有生产绕过开关。
 
-当前镜像是发布过程中间结果：私有文件匿名代理的访问控制仍待 T05 修复，Next Admin 待 T04 交付，完整备份恢复待 T09。因此当前安装验证不能作为已可公网发布的声明。
+当前镜像是发布过程中间结果：私有文件匿名代理的访问控制仍待 T05 修复，完整备份恢复待 T09。因此当前安装验证不能作为已可公网发布的声明。

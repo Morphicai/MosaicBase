@@ -8,7 +8,7 @@ case "$role" in
     exec node dist/src/main.js
     ;;
   portal) exec node node_modules/next/dist/bin/next start -H 0.0.0.0 -p 8086 ;;
-  admin) exec node node_modules/serve/bin/serve.js -s build -l 8082 ;;
+  admin) exec node node_modules/next/dist/bin/next start -H 0.0.0.0 -p 8082 ;;
   better-auth)
     node src/migrate.mjs
     exec node src/server.mjs

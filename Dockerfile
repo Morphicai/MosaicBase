@@ -10,7 +10,7 @@ COPY packages ./packages
 COPY examples ./examples
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir=/pnpm/store \
-    --filter nest-service... --filter optimus-ui... --filter optimus-next... \
+    --filter nest-service... --filter optimus-ui... --filter optimus-next... --filter optimus-admin... \
     --filter @optimus/auth-provider-better-auth-service...
 
 FROM dependencies AS builder
@@ -18,6 +18,7 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 GENERATE_SOURCEMAP=false
 RUN pnpm --filter nest-service... run build \
     && pnpm --filter optimus-next... run build \
     && pnpm --filter optimus-ui... run build \
+    && pnpm --filter optimus-admin... run build \
     && pnpm --filter @optimus/auth-provider-better-auth-service... run build
 
 FROM node:22.22.1-bookworm-slim AS runtime
@@ -44,7 +45,7 @@ EXPOSE 8086
 CMD ["sh", "/app/docker/runtime-entrypoint.sh", "portal"]
 
 FROM runtime AS admin
-WORKDIR /app/packages/optimus-ui
+WORKDIR /app/packages/optimus-admin
 EXPOSE 8082
 CMD ["sh", "/app/docker/runtime-entrypoint.sh", "admin"]
 

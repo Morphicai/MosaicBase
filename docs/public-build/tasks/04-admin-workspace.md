@@ -1,6 +1,6 @@
 # T04：后台入口与权限工作台
 
-> 这是交付任务说明，尚未开始功能实施。实际状态与验收/收尾链接统一维护在 [总需求与整体进度](../../PUBLIC_BUILD_REQUIREMENTS.md)。
+> 这是交付任务说明。实际状态与验收/收尾链接统一维护在 [总需求与整体进度](../../PUBLIC_BUILD_REQUIREMENTS.md)。
 
 ## 1. 闭环目标
 
@@ -8,7 +8,7 @@
 
 - 覆盖需求：PB-02、PB-08、PB-15。
 - 验收场景：A-01 的后台部分、A-06 的入口部分、A-10。
-- 实施前建议建立独立 OpenSpec：`public-build-admin-workspace`；当前尚未创建，不表示 apply-ready。
+- 实施清单：[已归档 OpenSpec](../../../openspec/changes/archive/2026-10-05-public-build-admin-workspace/tasks.md)。
 
 ## 2. 依赖与启动条件
 
@@ -48,4 +48,3 @@
 - [后台路由](../../../packages/optimus-ui/src/constants/routes.js)。
 - [现有权限包](../../../packages/permission/README.md)。
 - [权限模型](../../PERMISSION_MODEL.html)。
-

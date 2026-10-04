@@ -1,0 +1,27 @@
+{
+    "name": "optimus-admin",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Morphix Next admin workspace",
+    "scripts": {
+        "dev": "next dev -p 8082",
+        "build": "next build",
+        "start": "next start -H 0.0.0.0 -p 8082"
+    },
+    "dependencies": {
+        "@optimus/design-system": "workspace:*",
+        "@optimus/permission": "workspace:*",
+        "next": "16.1.0",
+        "react": "19.2.3",
+        "react-dom": "19.2.3",
+        "lucide-react": "0.454.0"
+    },
+    "devDependencies": {
+        "@tailwindcss/postcss": "^4",
+        "tailwindcss": "^4",
+        "typescript": "^5",
+        "@types/node": "^20",
+        "@types/react": "^19",
+        "@types/react-dom": "^19"
+    }
+}

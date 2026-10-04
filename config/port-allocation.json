@@ -16,7 +16,8 @@
       "productionPublished": true
     },
     {
-      "key": "optimus-ui",
+      "key": "optimus-admin",
+      "alternativePackage": "optimus-ui",
       "class": "platform",
       "runtimePort": 8082,
       "reservedPort": 8083,

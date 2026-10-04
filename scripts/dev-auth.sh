@@ -49,7 +49,8 @@ if [ -z "$pnpm_bin" ]; then
 fi
 "$mx_env_bin" run --no-global "${api_env_files[@]}" -- \
   "$pnpm_bin" --filter nest-service dev & pids+=("$!")
-"$pnpm_bin" --filter optimus-ui dev & pids+=("$!")
+"$mx_env_bin" run --no-global "${api_env_files[@]}" -- \
+  node packages/optimus-admin/node_modules/next/dist/bin/next dev packages/optimus-admin -p 8082 & pids+=("$!")
 "$pnpm_bin" --filter optimus-next dev & pids+=("$!")
 "$mx_env_bin" run --no-global -f packages/auth-provider-better-auth-service/.env.local -- \
   "$pnpm_bin" --filter @optimus/auth-provider-better-auth-service dev & pids+=("$!")
