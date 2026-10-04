@@ -1,6 +1,6 @@
 # Auth UI 展示与定制
 
-日期：2026-10-04。实现：`packages/auth-ui`；变更：`openspec/changes/auth-ui-presentation`。
+日期：2026-10-04。实现：`packages/auth-ui`；正式规范：`openspec/specs/auth-ui-presentation/spec.md`；已完成变更归档：`openspec/changes/archive/2026-10-04-auth-ui-presentation`。
 
 ## 1. 职责
 

@@ -11,6 +11,7 @@ import { AuthProvider, AuthPanel } from '@optimus/auth-ui';
 ```
 
 - 品牌图标按 slug 解析，支持适配器 logo、加载失败回退和应用 renderMethodIcon 覆盖。
+- 输入方式使用顶部 Tab，表单在上方，跳转方式以纯图标按钮放在下方；支持键盘切换和窄屏展示。
 - appearance 提供 light/dark/system、card/embedded 及有限 CSS 主题变量。
 - 自定义 React 组件自主控制步骤；Auth UI 负责选择、加载、返回、错误兜底和可信会话交接。
 - SSR 不创建自定义认证事务；SDK 不依赖 React 或浏览器。
