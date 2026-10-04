@@ -37,4 +37,4 @@
 
 涉及 `auth-provider-contract`、`server-sdk`、`auth-provider-remote-sample`、`optimus-api/client-auth`、`auth-sdk`、`auth-ui`、`optimus-ui/auth-console`、`optimus-cli`、统一 TypeORM 迁移和端口目录。新增包为 `@optimus/auth-provider-better-auth-service`，不会进入主服务或浏览器的 Better Auth 运行时依赖。
 
-方案依据：`docs/AUTH_BROKER_FINAL_DESIGN.md`、`docs/AUTH_BETTER_AUTH_RESEARCH.md`、`docs/AUTH_ARCHITECTURE_REVIEW_2026-09-30.md`。已有账号归属与 Portal 改动作为基点，仍未完成的真实 Google 验收不会在本变更中伪造完成。
+方案依据：`docs/history/auth/designs/AUTH_BROKER_FINAL_DESIGN.md`、`docs/history/auth/designs/AUTH_BETTER_AUTH_RESEARCH.md`、`docs/history/auth/records/AUTH_ARCHITECTURE_REVIEW_2026-09-30.md`。已有账号归属与 Portal 改动作为基点，仍未完成的真实 Google 验收不会在本变更中伪造完成。

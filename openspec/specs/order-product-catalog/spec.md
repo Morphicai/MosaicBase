@@ -1,7 +1,9 @@
 # order-product-catalog Specification
 
 ## Purpose
-TBD - created by archiving change product-catalog-purchase-loop. Update Purpose after archive.
+
+以服务端商品目录作为可售状态、定价、版本及履约配置的事实来源，约束维护权限、上架条件和订单快照，避免客户端常量决定交易事实。
+
 ## Requirements
 ### Requirement: 商品目录是运行时事实来源
 order-service SHALL 使用 `op_biz_product` 作为商品代码、名称、价格、状态、版本和履约配置的运行时事实来源，不得使用前端或 TypeScript 常量决定可售商品和价格。

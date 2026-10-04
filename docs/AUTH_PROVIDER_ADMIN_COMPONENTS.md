@@ -1,6 +1,6 @@
 # Provider React 接入组件
 
-当前默认能力为接入已有供应商、公开探测和外部配置引导。组件在部署期登记并随后台构建，运行在可信父应用上下文中；没有远程微前端加载或安全沙箱。真实状态见 [验收记录](AUTH_PROVIDER_CONSUMPTION_ACCEPTANCE_2026-10-02.md)。
+当前默认能力为接入已有供应商、公开探测和外部配置引导。组件在部署期登记并随后台构建，运行在可信父应用上下文中；没有远程微前端加载或安全沙箱。真实状态见 [验收记录](history/auth/records/AUTH_PROVIDER_CONSUMPTION_ACCEPTANCE_2026-10-02.md)。
 
 ## 服务端插件
 
@@ -41,10 +41,10 @@ providerPanels.register('example', 'example-connect', ExampleConnect);
 | POST `.../integrations/:key/inspect` | 主动重新检查，无上游写入 |
 | GET `.../integrations/:key/methods` | 同一检查结果附加平台支持/试登录/本地开关/发布状态 |
 
-试登录是可选的开发验收，不是发布前置条件。Probe 本身不发起登录，不创建用户/Session；打开供应商后台和组件通知不等于配置/登录通过。当前默认不装配旧 management/settings、管理 OAuth、rediscover 或 manual plan 路由，调用方已同步，不提供兼容别名。
+试登录是可选开发验收，不是发布前置条件。Probe 不发起登录、不创建用户/Session，导航或组件通知不等于配置通过。普通接入不要求旧管理 OAuth/rediscover/manual plan；已有 settings 能力的插件可提供固定来源的管理请求，例如 Better Auth。调用方使用当前接口，不保留旧路由别名。
 
 Supabase 接入组件显示固定平台 callback 与单独的 `callback?state=*` 白名单规则；规则只用于上游 Redirect URLs，不能填入平台 callback 字段。检查结果提供当前项目 URL Configuration 入口，避免重复尝试登录或更改原 Site URL。
 
 供应商默认方法展示由 `ProviderInspectedMethod.listed` 决定；平台组件不按 Google 等名称/上游开关/保存路径猜测。Supabase 隐藏未配置/关闭项，并在方法区提供供应商配置链接。详情见[方法与暴露说明](AUTH_ADAPTER_METHOD_EXPOSURE.md)。
 
-适配器方法描述必须区分供应商能力目录和项目公开清单：目录可包含已开启但尚无 Runtime 的方式；公开 API/SDK 只返回具备执行描述、配置检查通过且已发布的 Connection；试登录结果作为可选状态。UI 只根据 `interaction` 渲染跳转、输入或挑战，不按供应商名调用专用组件。
+适配器方法描述必须区分能力目录和项目公开清单：目录可包含已开启但尚无 Runtime 的方式，公开 API/SDK 只返回可执行、通过配置准入且已发布的 Connection。UI 使用 `mode: form | redirect | custom-ui`；form/challenge 是可选描述工具，不按供应商名编排步骤。

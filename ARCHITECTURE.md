@@ -1,9 +1,9 @@
 # Optimus CMS 架构
 
-> 最后更新：2026-09-28。本文是当前已实现架构的文字权威入口；可视化拓扑见
+> 最后更新：2026-10-04。本文是当前已实现架构的文字权威入口；可视化拓扑见
 > [`docs/ARCHITECTURE.html`](docs/ARCHITECTURE.html)。具体实施进度以 `openspec list` 为准。
 
-竞品与外部架构参考记录见 `docs/COMPETITOR_REFERENCE_RESEARCH.md`。外部产品只作为分层
+竞品与外部架构参考记录见 `docs/history/research/COMPETITOR_REFERENCE_RESEARCH.md`。外部产品只作为分层
 参考或 Provider 候选，不改变本文定义的 Gateway、Manifest、Permission 和数据边界。
 
 ## 1. 总体拓扑
@@ -126,29 +126,13 @@ L1 可以知道“哪个 scope 指向哪个服务”，但不知道 `/list` 是�
 
 ### C 端认证（当前实现）
 
-`optimus-api` 内的 C 端 Auth 控制面维护 `default-client` Realm、Connection、外部身份
-目录和可撤销平台 session。浏览器与 L2 服务只消费平台 Cookie/session，绝不消费或存储
-上游 Provider token。首批直接第三方为 Google，走平台发起的 Authorization Code + PKCE
-和固定回调；`username-password` 是可选内置 Connection。Realm `public-config` 是唯一公开
-登录方式来源。浏览器通过独立 `@optimus/auth-sdk` 和 React `@optimus/auth-ui` 消费，
-Portal 的请求级 SSR 以当前 Cookie 核实用户，在 Proxy 可写响应边界刷新 Cookie；
-`@optimus/client-sdk` 只保留业务能力。历史 Auth0/Supabase 数据未按 email 自动合并，
-也不驱动新的 Google UI。真实 Google 凭据端到端验收仍待执行。完整数据流、信任边界见
-[`docs/AUTH_ARCHITECTURE.html`](docs/AUTH_ARCHITECTURE.html)；详细配置、生命周期和扩展边界见
-[`docs/AUTH_ARCHITECTURE.md`](docs/AUTH_ARCHITECTURE.md)。下一阶段多供应商与多登录方式目标见
-[`docs/AUTH_MULTI_PROVIDER_DESIGN.md`](docs/AUTH_MULTI_PROVIDER_DESIGN.md)及
-[目标架构图](.birdview/auth-multi-provider-target.html)；邮箱／手机号在身份域内的唯一归属
-关系见[账号标识技术设计](docs/AUTH_ACCOUNT_IDENTIFIER_MODEL.md)。目标账号归属判定统一称为
-[RCAM（Realm–Connection–Account 模型）](docs/AUTH_RCAM_MODEL.md)。
+平台 C 端 Auth Core 当前部署在 `optimus-api`，拥有 Realm/Domain、Integration、Connection、身份目录和可撤销 Session。供应商只提供本次认证证明，业务外键引用稳定用户 UUID。Better Auth 是独立供应商微服务，Auth0/Supabase 使用各自适配器；Google 等由供应商目录提供，不在后台提供直连来源。
 
-目标模型只约束登录标识的当前归属：同一 Identity Domain 内，一个已验证邮箱至多属于
-一个 `ClientUser.userId`；一个用户可以绑定多个不同的已验证邮箱。平台不以自然人为
-唯一键，也不根据“可能是同一个人”合并不同邮箱的账号。未验证邮箱只是资料或待验证
-声明，不占用正式登录标识；跨 Provider 归属仍须经过身份目录的证明和策略判断。
+`public-config` 返回项目已发布且可执行的路径，统一使用 form/redirect/custom-ui。适配器负责字段、步骤、目录与认证，平台负责安全准入、账号归属和发布。探测不执行登录，试登录不是发布前提。核心 Auth SDK 不依赖浏览器；React UI 顶部输入 Tab、下方跳转图标，SSR 使用每请求的 Cookie/no-store，业务 client-sdk 不承载认证。
 
-外部身份以 `identityDomainId + connectionId + issuer + subject` 唯一映射内部 `ClientUser`；
-不按 email 自动合并。外部 email/nickname 只保存在身份 profile snapshot，当前不自动回填
-全局唯一的 `ClientUser.email/username`。
+当前边界见 [认证架构](docs/AUTH_ARCHITECTURE.md)，唯一键与不同验证状态见 [账号模型](docs/AUTH_ACCOUNT_IDENTIFIER_MODEL.md)、[多次登录流程](docs/AUTH_TWO_PROVIDER_LOGIN_FLOWS.md)，归属抽象为 [RCAM](docs/AUTH_RCAM_MODEL.md)。未执行的云授权、投递和跨供应商证明对照按 [验收指南](docs/AUTH_ACCEPTANCE.md) 单独记录。
+
+### Gateway 与资源授权
 
 | 入口声明 | 身份 | Gateway 可做什么 | 目标服务还必须做什么 |
 |---|---|---|---|

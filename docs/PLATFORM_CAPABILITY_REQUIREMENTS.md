@@ -1,5 +1,7 @@
 # Optimus CMS 平台能力需求
 
+> 定位：现状与目标范围文档，不是所有能力已完成的声明。实际交付看正式规范与归档任务，当前未完成项看 [TASKS](../TASKS.md)。
+
 > 状态：需求基线草案
 >
 > 日期：2026-09-13
@@ -7,7 +9,7 @@
 > 本文定义 L1 基础能力的边界、目标行为、Provider 扩展方式和验收标准。
 > 本文描述“需要支持什么”，具体实现由对应 OpenSpec 决定。
 
-外部竞品和架构参考见 [`COMPETITOR_REFERENCE_RESEARCH.md`](./COMPETITOR_REFERENCE_RESEARCH.md)。
+外部竞品和架构参考见 [`COMPETITOR_REFERENCE_RESEARCH.md`](history/research/COMPETITOR_REFERENCE_RESEARCH.md)。
 本文只保留经过筛选后的平台需求，不把任何单一竞品当作实现事实源。
 
 与 [`INFRASTRUCTURE_ABSTRACTION.md`](./INFRASTRUCTURE_ABSTRACTION.md) 的分工：本文定义

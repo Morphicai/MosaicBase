@@ -1,0 +1,19 @@
+# 历史文档索引
+
+此处保存验收事实、研究/评审、旧进度和被替代计划。它们不能作为当前接口、配置步骤或完成状态的依据；当前入口见 [文档导航](../README.md)。
+
+| 分类 | 内容 |
+| --- | --- |
+| [认证验收与评审](auth/records) | 按文件日期保留真实/fixture 边界、失败原因和数据影响 |
+| [认证旧方案](auth/designs) | Broker 初期、旧管理/OAuth、交互协议和调研；当前以认证架构与三模式协议为准 |
+| [已停止/替代计划](retired-changes) | 原 OpenSpec 任务记录；未勾项保持未完成，增强需求移到当前待办索引 |
+| [项目进度快照](project) | 治理前 TASKS/ROADMAP 的完整原文，用于追溯，不用于今天排期 |
+| [外部参考调研](research) | 参考方案与当时判断，不表示项目已实现全部参考能力 |
+| [旧数据库脚本](db-migrations-legacy/README.md) | 仅历史阅读；结构管理使用各服务 TypeORM 迁移 |
+| [旧 Broker 原型](auth-provider-broker-services-v1/README.md) | 被评审替代的原型，不是完成归档 |
+
+完成变更的 proposal/design/specs/tasks 在 [OpenSpec 归档](../../openspec/changes/archive)。2026-10-04 本轮核对并归档了 UUID、未消费来源删除、供应商探测消费、FormSchema、三种登录模式、Supabase 手机 OTP、Better Auth 管理与常用方式八个变更；Auth UI 已在此前完成归档。它们的正式约定已同步到主规范。
+
+已替代的旧管理和 Portal/方法暴露计划保留原完成事实。Supabase OAuth 管理生命周期/上游写入、匿名 Runtime 等未完成内容没有被标成已完成；后续范围见 [TASKS](../../TASKS.md)。
+
+历史文档中的源码路径、环境状态和测试数量属于记录时点。若路径已变化，使用该文件的 Git 历史或归档替代索引追溯。历史资料中重复的现行说明可以清理，独有的失败、取舍和验收证据保留。

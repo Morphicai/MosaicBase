@@ -1,7 +1,9 @@
 # i18n-public-read Specification
 
 ## Purpose
-TBD - created by archiving change i18n-foundation. Update Purpose after archive.
+
+为客户端公开读取 namespace 的目标语言键值并实施限频和回退规则，使业务使用稳定的多语言接口而不直接访问管理端翻译数据。
+
 ## Requirements
 ### Requirement: 公开读接口
 

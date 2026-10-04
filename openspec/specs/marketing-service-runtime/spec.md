@@ -1,7 +1,9 @@
 # marketing-service-runtime Specification
 
 ## Purpose
-TBD - created by archiving change extract-marketing-service. Update Purpose after archive.
+
+规定独立营销服务承载活动、预约和领取记录的运行边界，通过自省鉴权、服务目录和平台接口接入，避免跨服务继续依赖单体内部联表。
+
 ## Requirements
 ### Requirement: 营销域独立服务承载三个业务模块
 系统 SHALL 提供一个独立的 `marketing-service` 进程，承载 activity、appointment、

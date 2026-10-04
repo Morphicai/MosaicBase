@@ -1,7 +1,9 @@
 # schema-driven-validation Specification
 
 ## Purpose
-TBD - created by archiving change entity-schema-crud. Update Purpose after archive.
+
+使数据集合定义和行写入遵循平台表单 schema 校验，明确允许的结构、扩展与拒绝条件，保持后端数据规则和可复用渲染协议一致。
+
 ## Requirements
 ### Requirement: 集合 schema 采用表单协议并在写入时校验
 数据集合的 schema SHALL 采用表单模块的 schema 协议（fields 数组、7 种字段类型），创建/更新集合时 SHALL 校验 schema 合法性并拒绝非法定义；旧的 properties 形状 SHALL 走既有兼容逻辑不受影响。

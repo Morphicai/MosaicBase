@@ -582,7 +582,7 @@ Open Question 已归入本变更统一处理，不再单独悬空。
 需要新增可达范围字段）；② **C 端确定不经过 Caddy**，`optimus-next`
 自托管为直接入口，管理后台这条线保留精简版 Caddy（optimus-ui 静态站 +
 固定转发 optimus-api），每个 embed 服务各自配一个公网子域名站点配置。
-`openspec/changes/platform-gateway-topology/design.md` 已按此重写。
+`openspec/changes/archive/2026-09-12-platform-gateway-topology/design.md` 已按此重写。
 
 **交接文档已归档见 `docs/history/HANDOFF_2026-08-31.md`**（背景、已拍板的架构决策、
 依赖顺序、接手前必读的坑——2026-09-21 治理时确认这 8 个变更已全部完成并归档，
@@ -600,7 +600,7 @@ introspect+API代理）接一个真实业务模块（不是 demo）顺畅，核�
 打通；embed 端 React 集成胶水代码值得抽进 `@optimus/admin-embed` 包，已作为
 `platform-client-sdk` 变更的一部分排期。api+partner-service 全量单测
 132+110 全绿，自动化闭环脚本 `verify-closed-loop.mjs` 33 项断言可长期复用。
-详见 `openspec/changes/extract-partner-service/tasks.md` 第 8 组。
+详见 `openspec/changes/archive/2026-09-05-extract-partner-service/tasks.md` 第 8 组。
 
 ## 上一迭代：权限模型收紧为 fail-closed（2026-08-24 完成，已合 main）
 

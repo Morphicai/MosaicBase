@@ -1,7 +1,9 @@
 # platform-client-sdk Specification
 
 ## Purpose
-TBD - created by archiving change platform-client-sdk. Update Purpose after archive.
+
+为客户端和服务端统一封装上传、短链、环境查询及服务身份调用，复用平台既有接口和鉴权契约，减少各业务重复拼接请求与处理身份。
+
 ## Requirements
 ### Requirement: 统一的 OSS 上传封装
 `@optimus/platform-client` SHALL 提供一个上传文件的方法，内部处理鉴权 token 的

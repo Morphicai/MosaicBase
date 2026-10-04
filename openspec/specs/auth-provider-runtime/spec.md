@@ -6,24 +6,19 @@
 ## Requirements
 
 ### Requirement: 统一 Provider 事务
-
-系统 SHALL 通过 `begin` 和 `complete` 两阶段处理 Provider 认证。`begin` SHALL 为 redirect、
-challenge 或 credential-request 返回短期一次性 transaction；`complete` 成功时 SHALL 只返回
-已验证的 connectionId、issuer、subject、认证时间、证据和白名单资料。内置凭据 Provider 的
-credential-request SHALL 只返回 Connection Policy 允许公开的字段描述与限制，且不得返回凭据、
-账号存在性、内部用户 ID、速率限制状态或平台 token。
+系统 SHALL 通过 begin 与 complete 处理 Provider 认证，公开方式仅为 form、redirect、custom-ui。供应商步骤 SHALL 由适配器拥有，平台 SHALL 固定来源、账号边界与事务。complete SHALL 只在可信身份证明通过后归属账号和建立平台 Session；供应商 token SHALL NOT 返回消费端。
 
 #### Scenario: Provider 完成认证
 - **WHEN** 已启用 Connection 的 Driver 完成验证
 - **THEN** 身份目录收到统一 VerifiedExternalIdentity，而 Driver 不创建 ClientUser 或签发平台 token
 
 #### Scenario: 内置凭据请求
-- **WHEN** C 端对启用的 `username-password` Connection 调用 begin
-- **THEN** 系统创建一次性 transaction 并返回 credential-request 描述，浏览器可据此渲染允许的登录字段但看不到任何敏感或账号存在性信息
+- **WHEN** 对启用的 username-password Connection 调用 begin
+- **THEN** 返回 form 方式与允许公开的描述，不暴露凭据或账号存在性
 
 #### Scenario: 凭据 transaction 重放
-- **WHEN** 已完成、过期或已消费的内置凭据 transaction 被再次用于 complete
-- **THEN** 系统拒绝请求且不执行第二次密码校验或 session 签发
+- **WHEN** 完成或已消费的事务被再次 complete
+- **THEN** 拒绝请求，不重复认证和 Session 签发
 
 ### Requirement: Driver allowlist 与契约测试
 
@@ -93,3 +88,64 @@ standard Connection、显示名称、排序、交互种类和 Provider Policy �
 #### Scenario: 开发数据重建
 - **WHEN** 迭代期将旧自增用户模型升级为 UUID 模型
 - **THEN** 明确清理客户端测试账号与会话后重建；管理员和认证来源配置保留，不提供旧数字 ID 映射或运行时兼容
+
+### Requirement: 认证事务接收不透明 values
+
+Credential 和 Challenge transaction SHALL 通过 connectionKey 固定适配器上下文，并允许 complete 提交不透明 `values`。平台 SHALL 做事务过期、一次性消费、结构大小、字段 secret 脱敏和重放保护；不得按 email/password 等字段名在核心中分支认证。
+
+#### Scenario: 密码 values
+- **WHEN** SDK 提交 `{ email, password }` 到 Supabase Connection
+- **THEN** 平台将 values 交给该 Connection 的适配器，验证成功后由 RCAM 归属平台用户并签发平台 Session
+
+#### Scenario: challenge 重放
+- **WHEN** OTP 或二维码 challenge 已确认、过期或已消费后再次 complete
+- **THEN** API 拒绝请求，不再次调用适配器，不签发新 Session
+
+### Requirement: Challenge 状态查询和订阅
+
+平台 SHALL 提供 transaction-scoped 的 Challenge 状态读取，并允许 SDK 通过轮询、SSE、WebSocket 或等价 transport 订阅状态。状态读取不得泄露用户密码、供应商 token 或未确认的用户身份。
+
+#### Scenario: 二维码确认
+- **WHEN** 手机端完成二维码确认
+- **THEN** 桌面端 SDK 收到 confirmed，但状态查询不建立 Session；发起端调用 complete，Driver 独立核验最终证明并一次性消费事务，当前响应写平台 Cookie，随后 SDK 读取平台 Session
+
+### Requirement: 认证结果统一为平台 Session
+
+无论输入字段来自密码、OTP、二维码或设备确认，Runtime SHALL 只通过平台身份目录归属用户并签发平台 Session。API SHALL NOT 把供应商 Session 透传给 SDK。
+
+#### Scenario: 多供应商相同 FormSchema
+- **WHEN** Auth0 和 Supabase 都返回邮箱密码 FormSchema
+- **THEN** SDK/UI 使用相同的通用流程，实际供应商调用和身份证明由各自适配器完成
+
+### Requirement: 事务动作与可信完成票据
+form/custom-ui 的动作 SHALL 绑定原事务和发起端；服务器 SHALL 依据部署适配器处理不透明输入，只公开安全 UI 数据。供应商身份验证完成后，平台 SHALL 返回绑定该事务的短期一次性完成票据；票据兑换 SHALL 经过来源重验和统一身份准入，且 SHALL NOT 依赖前端声明的用户身份。
+
+#### Scenario: 任意供应商步骤
+- **WHEN** 发起端提交适配器支持的动作
+- **THEN** 返回下一份安全 UI 数据或完成票据，SDK 不决定供应商步骤
+
+#### Scenario: 票据来自另一个事务或发起端
+- **WHEN** 使用错 owner token、跨事务票据或已消费票据
+- **THEN** 认证被拒绝，不创建 Session
+
+#### Scenario: 等待期间来源变化
+- **WHEN** 来源、Realm、绑定被停用或配置发生变化
+- **THEN** 后续动作或票据兑换失败，不签平台 Cookie
+
+### Requirement: 自定义事务取消与并发
+取消 SHALL 使事务不可完成，动作和完成 SHALL 有并发保护、过期检查及请求预算。迟到的组件通知 SHALL NOT 改变已取消或已切换的登录实例。
+
+#### Scenario: 用户取消后迟到完成
+- **WHEN** 取消后再次提交动作或完成票据
+- **THEN** 拒绝认证，用户状态不变
+
+### Requirement: 已审查的短信手机号证明准入
+Runtime SHALL 只接收来源、当前认证、主体与手机号相符的已审查短信验证证明，经过统一身份准入后交给目录；前端 phoneVerified 标记 SHALL NOT 作为账号归属证明。
+
+#### Scenario: 当前 Supabase SMS OTP 证明
+- **WHEN** 部署的手机号 Driver 完成 /verify 并核验返回身份和手机号
+- **THEN** Runtime 接受固定的供应商证明来源及证据组合，按 Domain 策略处理手机号别名
+
+#### Scenario: 伪造手机号验证字段
+- **WHEN** 未审查来源返回 verifiedPhone 或资料声称 phoneVerified
+- **THEN** 不授予可信手机号归属证明或签发不匹配身份的会话

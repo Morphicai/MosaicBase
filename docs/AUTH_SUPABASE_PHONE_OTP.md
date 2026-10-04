@@ -1,6 +1,6 @@
 # Supabase 手机号 OTP
 
-日期：2026-10-03。变更：`openspec/changes/supabase-phone-otp`。
+正式规范：`openspec/specs/supabase-phone-otp`。投递与身份验证条件见下文。
 
 ## 职责与运行条件
 
@@ -87,18 +87,4 @@ Driver 测试用受控 Supabase HTTP fixture 覆盖发送／重发／注册开�
 
 浏览器脚本运行真实 Portal 与 Auth UI，但 API/SMS 为明确标记的 fixture，覆盖输入、倒计时、重发、错误重试、显式注册、会话恢复、退出和归属冲突提示。报告保存在 `.dev/auth-acceptance/phone-ui/report.json`，日志在 `.dev/auth-acceptance/phone-*.log`。
 
-本轮结果：后端 106、Contract 31、SDK 23、后台 24、CLI 18 项通过；Auth UI 构建、API/Next TypeScript、SSR 和手机号浏览器 5 组检查通过，原邮箱表单与自定义 UI 浏览器回归也通过。后端结果已包含 CLI 子进程和后台导入／发布 fixture。修正了已删除 Google 直连目录对应的旧测试，用当前 Auth0 路径验证凭据脱敏，未恢复旧适配器入口。
-
-验收期间 Next dev 曾保持监听但 `/auth` 不响应，日志出现 `module factory is not available`。重启本地 Auth dev 服务后页面恢复；浏览器检查以实际表单和 Session 可见为准。开发者运行 `pnpm dev:auth` 可启动四个服务，已有进程应先停止后再启动，避免重复占用端口。
-
-真实 dev 已读取供应商公开 settings，确认 Phone 开启、注册允许。初次工程交付时手机号尚未发布；后续用户已发布到默认项目，格式修复验收时已确认公开清单返回手机号路径。未借助管理员会话改配置或直接改数据库，已有配置与用户保留。
-
-本轮未向真实号码发短信，自动测试不能证明供应商投递成功。手工体验：发布后在前台选择手机号 → 发送 → 输入收到的验证码 → 查看登录和个人资料 → 刷新、退出。无需额外 Secret Key，也不把试登录作为发布门槛。
-
-## 手工反馈修复：国际区号提示
-
-用户首次输入本地号码时，Driver 的 E.164 归一化校验抛出了旧标识工具的通用异常，被 Runtime 脱敏成 `Authentication adapter rejected the action`；供应商短信接口尚未被调用。适配器虽然提供字段 help，但默认 UI 未显示。
-
-现由 Driver 将无效号码转换为安全 form.notice，明确要求国际区号；默认 UI 展示所有适配器的字段 help，并通过 aria-describedby 关联输入框。输入校验错误保留当前表单的非敏感值，密码和 OTP 仍清除，用户可以在原事务修正。平台不猜测国家区号，也不透传供应商的原始异常。
-
-修复验收：35 项 Driver/HTTP 测试通过，包含缺少区号不发送短信、同事务修正及现有会话链路；浏览器验证说明、可访问描述、保留输入及修正，SSR 和 UI 构建通过。实际 dev 已使用无区号的 fixture 号码确认返回明确提示并取消验收事务，未创建会话或发真实短信。日志为 `.dev/auth-acceptance/phone-format-*.log`。
+号码格式和国际区号由适配器决定；校验错误返回可纠正的 form.notice，非敏感号码可保留，密码/OTP 清空。真实投递由已配置的上游短信通道决定，自动 fixture 不发送短信。

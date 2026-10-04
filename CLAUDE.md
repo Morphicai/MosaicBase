@@ -256,7 +256,8 @@ L2 端口（8100/8102/8104）只在 Compose 内网监听；浏览器不得直连
 
 ## Key Files
 
-- `TASKS.md` — 迭代级进展记录，比本文件更新更勤，优先看它
+- `docs/README.md` — 当前文档入口，维护规则见 `docs/DOCUMENTATION.md`
+- `TASKS.md` — 未完成与延期事项索引；详细执行清单在对应进行中变更，历史流水已归档
 - `ROADMAP.md` — 全局导航：阶段划分与依赖、每阶段完成判据、贯穿全程的不变量
 - `ARCHITECTURE.md` — 终局架构：三层职责、层间依赖的具体接口、信任模型、部署拓扑
 - `docs/PERMISSION_GUIDE.html` — 权限说明（面向运营/产品/客服，无需技术背景）；
@@ -270,7 +271,7 @@ L2 端口（8100/8102/8104）只在 Compose 内网监听；浏览器不得直连
 - `.cursorrules` — AI 辅助规则
 - `scripts/clean.sh` — 清理构建产物
 - 数据库初始化：`pnpm --filter <service> migration:run`（四服务各自的
-  `src/migrations/`，见 `openspec/changes/database-migration-mechanism/`）。
+  `src/migrations/`，见 `openspec/changes/archive/2026-09-25-database-migration-mechanism/`）。
   `packages/optimus-api/db/optimus-minimal.sql` 已降级为人工阅读用的表结构
   参考文档，不再被任何代码或命令读取
 

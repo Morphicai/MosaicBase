@@ -256,4 +256,4 @@ link.click();
 
 ## 相关文档
 
-- [开发规范](../../docs/DEVELOP_GUIDELINES.md) - 前端开发规范
+- [开发规范](../../../docs/DEVELOP_GUIDELINES.md) - 前端开发规范

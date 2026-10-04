@@ -1,7 +1,9 @@
 # form-schema-store Specification
 
 ## Purpose
-TBD - created by archiving change dynamic-form-foundation. Update Purpose after archive.
+
+维护受权限保护的版本化表单定义，并提供公开填报、提交防滥用和数据版本冻结规则，保持 schema 更新与历史填写数据可追溯。
+
 ## Requirements
 ### Requirement: 表单定义管理
 系统 SHALL 提供表单定义的增删改查接口，管理接口以类级 `@PermResource("platform:form")` 保护——读接口要 `platform:form:read`，写接口要 `platform:form:write`。每个定义包含：名称、唯一 slug、schema（JSON）、启用状态、schema 版本号；schema 每次修改版本号 SHALL 递增。

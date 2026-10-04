@@ -1,7 +1,8 @@
 # auth-introspection Specification
 
 ## Purpose
-TBD - created by archiving change platform-base-sdk. Update Purpose after archive.
+
+为受信服务提供受身份及授权约束的 token 自省契约，核实管理员或客户端会话有效性，并由 server-sdk 封装统一调用，避免业务服务自行解释平台令牌。
 
 ## Requirements
 

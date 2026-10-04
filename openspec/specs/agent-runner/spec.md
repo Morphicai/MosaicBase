@@ -1,7 +1,9 @@
 # agent-runner Specification
 
 ## Purpose
-TBD - created by archiving change agent-foundation. Update Purpose after archive.
+
+定义独立 Agent 服务的执行、发起人身份透传与轨迹记录边界，使任务通过已验证的管理员上下文调用平台工具，并保留可查询的运行状态。
+
 ## Requirements
 ### Requirement: 独立服务与鉴权
 

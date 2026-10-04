@@ -1,7 +1,9 @@
 # order-purchase-lifecycle Specification
 
 ## Purpose
-TBD - created by archiving change product-catalog-purchase-loop. Update Purpose after archive.
+
+规定服务端创建订单、统一支付、确认状态和生命周期事件留痕的购买流程，使金额、商品和履约参数以受控目录及不可变事实为依据。
+
 ## Requirements
 ### Requirement: 创建订单使用服务端商品和价格
 系统 SHALL 根据 active product code 读取商品并计算订单金额，不得信任客户端提交的金额、名称或履约配置。

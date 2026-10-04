@@ -1,0 +1,13 @@
+# Marketing Service
+
+独立营销业务域，包含活动、预约和相关业务接口。管理页面、权限与 API 通过服务目录和 Gateway 接入，业务能力以服务端 Controller 为准。
+
+```sh
+pnpm --filter @optimus/marketing-service migration:run
+pnpm --filter @optimus/marketing-service dev
+pnpm --filter @optimus/marketing-service test
+```
+
+开发端口 `8102`，管理前端槽位 `8103`。环境和结构管理见 [环境指南](../../docs/ENVIRONMENT.md)、[端口登记](../../docs/PORT_ALLOCATION.md)。
+
+[预约接口](src/business/appointment/API_DOCUMENTATION.md)、[平台架构](../../ARCHITECTURE.md)、[Gateway 契约](../../docs/GATEWAY_SCOPE_ROUTING.md)。

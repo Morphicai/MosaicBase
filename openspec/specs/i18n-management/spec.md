@@ -1,7 +1,9 @@
 # i18n-management Specification
 
 ## Purpose
-TBD - created by archiving change i18n-foundation. Update Purpose after archive.
+
+为平台管理多语言 namespace/key、翻译值与 AI 补全提供统一契约，保证键的唯一性、权限和批量处理边界，避免形成多个独立翻译维护入口。
+
 ## Requirements
 ### Requirement: 键值管理
 

@@ -35,3 +35,82 @@
 #### Scenario: 新增方式
 - **WHEN** 适配器返回合法本次联系方式证明
 - **THEN** 平台按同一准入规则接受，无供应商品牌分支
+
+### Requirement: 插件提供统一供应商检查结果
+
+系统 SHALL 通过当前实例的部署插件获取安全供应商范围、连接状态、逐方法状态/交互/能力、缺项和引导动作，并返回检查时间、配置版本和覆盖范围。插件 SHALL 表达其证据限制；平台 SHALL 依据实际部署能力、本地策略、试登录记录与发布关系形成最终可用性，不接受插件直接声明平台发布或身份归属。
+
+#### Scenario: 新供应商只提供公开探测
+- **WHEN** 已登记插件能通过公开接口检查一个已配置供应商
+- **THEN** 无管理授权也能返回检查结果，平台无需增加供应商专用判断或表单
+
+#### Scenario: 供应商部分方法可执行
+- **WHEN** 供应商 Google 已开启但 Microsoft 没有已部署执行能力
+- **THEN** 分别返回方法和检查结果，Google 与 Microsoft 不被统一标为已就绪，未部署方法不能发布
+
+#### Scenario: 插件返回不安全或越权结果
+- **WHEN** 检查结果包含凭据原文、任意平台发布状态或其它实例的范围
+- **THEN** 平台拒绝该结果，不修改其它来源、身份或业务会话
+
+### Requirement: 供应商知识由插件封装
+
+插件 SHALL 负责连接字段校验/规范化、项目或应用信息获取、供应商诊断、控制台地址和方法运行配置构造。平台 SHALL 只允许登记插件生成的固定范围方法，维护权限、凭据隔离、身份源不可替换、认证事务及结果安全；客户端 SHALL NOT 指定 Driver、issuer、任意探测 URL 或别的实例凭据来扩大权限。
+
+#### Scenario: 导入已发现方法
+- **WHEN** 管理员选择当前供应商的一个方法
+- **THEN** 服务端通过插件生成该方法的固定运行配置，同一实例同一方法重复操作复用原路径
+
+#### Scenario: 更换已使用身份来源
+- **WHEN** 配置修改将已有路径的身份命名空间解释为另一 issuer 或运行应用
+- **THEN** 平台拒绝静默替换，要求新来源及既定关联流程
+
+### Requirement: 插件接入界面独立于管理 API
+
+系统 SHALL 允许只提供连接、检查和外部配置引导的插件登记其接入界面。界面 SHALL 通过平台提供的当前实例接口保存本地连接信息和请求检查；管理授权与上游写入 SHALL NOT 成为本阶段接入前提。未支持管理 API 的插件 SHALL 仍可消费供应商已有认证能力。
+
+#### Scenario: 来源缺少回调配置
+- **WHEN** 插件无法确认平台回调已获供应商允许
+- **THEN** 显示固定回调与供应商后台入口，并通过真实登录检验；不自动修改上游或宣称回调已验证
+
+#### Scenario: 界面声明配置完成
+- **WHEN** 插件组件通知父应用配置可能已变化
+- **THEN** 父应用重新读取服务端检查结果，组件通知不能替代配置检查或登录证据
+
+### Requirement: 首期主动检查不执行管理操作
+
+首期连接保存、目录读取、检查和登录 SHALL 不依赖管理 OAuth、PAT/M2M 或管理 API。默认部署 SHALL 不注册旧管理入口及周期管理请求。后续管理增强 SHALL 单独声明能力；项目运行密钥、检查摘要与用户证明 SHALL 继续使用各自安全边界。
+
+#### Scenario: 没有管理凭据
+- **WHEN** 当前实例只有足够的运行连接配置
+- **THEN** 仍能检查、试登录和按平台规则发布，响应不要求补充管理授权
+
+#### Scenario: 主流程检查流量
+- **WHEN** 管理员保存来源、读取方法或重新检查
+- **THEN** 不发起供应商 Management API 读取、上游配置 PATCH 或 API Key 创建
+
+### Requirement: 适配器返回通用 FormSchema
+
+Provider Extension SHALL 为输入型认证提供安全 FormSchema，并为 Challenge 方式提供 Challenge Schema。适配器可以声明供应商专用字段，但 SHALL 使用不透明字段 ID、通用 JSON 类型和本地 renderer key；不得要求平台核心增加供应商名称分支。
+
+#### Scenario: 新供应商增加自定义字段
+- **WHEN** 新适配器返回 tenant、captcha 或 deviceApproval 字段
+- **THEN** 平台可以安全公开 schema，默认 UI 通过通用 renderer 或本地扩展渲染
+
+### Requirement: 适配器负责字段和身份证明
+
+适配器 SHALL 负责将 values 映射到供应商 API、执行最终字段校验、处理供应商错误并返回统一 VerifiedExternalIdentity。适配器 SHALL NOT 返回供应商 access token、refresh token、密码或平台 Session。
+
+#### Scenario: 供应商密码认证
+- **WHEN** Supabase 适配器收到 email/password values
+- **THEN** 适配器调用 Supabase Auth 并仅返回经过 issuer、subject、audience、过期时间验证的身份
+
+### Requirement: 动态供应商方式目录
+已部署适配器 SHALL 能在明确声明的 Driver 与交互模式范围内消费供应商动态方式目录，无需平台维护第三方品牌枚举。目录 SHALL 提供稳定唯一标识及显示元数据；动态声明 SHALL NOT 授权任意 Driver 或改变已配对的身份源。
+
+#### Scenario: 新增常用社交方式
+- **WHEN** 受信供应商开放符合声明协议的新方式
+- **THEN** 管理员可发现、导入、发布，SDK 可按 connectionKey 精确选择
+
+#### Scenario: 不在部署范围的协议
+- **WHEN** 目录包含未声明的模式或重复非法标识
+- **THEN** 拒绝该目录，不创建可执行路径

@@ -1,7 +1,9 @@
 # embed-menu-grouping Specification
 
 ## Purpose
-TBD - created by archiving change embed-submenu. Update Purpose after archive.
+
+定义服务目录条目的父子分组、动态菜单层级、循环约束与删除条件，使服务菜单关系保持明确并能由后台和渲染端一致解释。
+
 ## Requirements
 ### Requirement: 服务目录条目支持分组
 服务目录（`op_sys_service_registry`）SHALL 允许一条记录通过 `parentKey` 字段

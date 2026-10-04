@@ -1,67 +1,70 @@
-# Optimus Auth Provider Extension Protocol
+# Auth 供应商插件协议
 
-状态：插件接入、低权限探测和现有认证消费已经实现；真实外部授权验收按独立记录完成。管理 OAuth/上游读写暂缓。[旧管理方案](history/auth-provider-extension-management-v1.md) 供追溯，[开发方案](AUTH_PROVIDER_CONSUMPTION_PLAN.md) 说明范围，[验收记录](AUTH_PROVIDER_CONSUMPTION_ACCEPTANCE_2026-10-02.md) 说明实际结果。
+## 职责与当前入口
 
-## 职责
+插件负责供应商连接字段、范围、检查、方法描述与认证执行；平台负责权限、凭据隔离、准入、发布、账号归属和业务 Session。管理 OAuth 不是普通接入前提；有管理能力的供应商可通过安全 settings 接口增强，例如 Better Auth。
 
-插件负责供应商项目/应用范围、连接字段与规范化、公开检查、诊断/官方后台动作、交互类型和内部 Runtime 方法生成、供应商身份核验。平台负责通用权限、凭据隔离、安全输出、身份源不可替换、认证事务、真实试登录记录、本地启停/排序、Realm 发布、RCAM 与业务 Session。
+契约来源：[Inspection](../packages/auth-provider-contract/src/inspection.ts)、[Driver 与身份结果](../packages/auth-provider-contract/src/index.ts)、[部署登记](../packages/auth-provider-contract/src/extension.ts)、[后台组件](AUTH_PROVIDER_ADMIN_COMPONENTS.md)。这些是实际接口，不使用旧 interaction 协议。
 
-核心通过现有 Provider Extension Registry 的部署登记取得插件配置与检查能力；现有 Runtime Registry 验证实际部署/allowlist，插件自声明不能提升 Runtime 支持或身份信任。共享 OIDC 可供多个供应商使用，一个插件也可以登记多种内部 Runtime。
+## 服务端接口
 
-## 对外结果
+| 接口/Hook | 输入与输出 | 所有权 |
+| --- | --- | --- |
+| Config Adapter | manifest、字段验证、规范化的 publicConfig/secret 引用 | 供应商字段与连接范围 |
+| inspect(context) | ProviderInspection：scope、状态、观察时间/版本、覆盖范围、methods、issues/actions | 有限观察，不表示真实登录通过 |
+| describeMethod(context, methodKey) | 内部 driverKey/methodKind/mode/publicConfig，或 null | 执行支持，不由平台按供应商名称推导 |
+| checkRuntime(connection) | passed / needs_setup / unknown 与原因 | 当前执行配置检查 |
+| describePublicMethod(connection, context) | 安全的公开方法，或 null | 面向 API/SDK 的展示与交互描述 |
+| Driver.begin | redirect/form/custom-ui、事务状态与公开描述 | 供应商认证的开始 |
+| Driver.complete / invoke | 服务端核验身份或安全的下一步 form/data/challenge | 普通完成或供应商自主动作 |
+| 身份证明与账号安全 Hook | 已部署 Driver 核验额外证明、按需读取当前账号安全状态 | 不让目录自声明扩大信任 |
+| 可选 settings | 安全摘要、预期版本、固定来源的设置操作 | 不要求所有插件有管理 API |
 
-`ProviderInspection` 至少包含 providerKind、scope、connectionStatus、observedAt/validUntil、configRevision、coverage、methods、issues/actions。每条方法有独立 methodKey、kind、交互、开关与配置状态；供应商整体 ready 不证明所有方法可用。
+Driver 必须提供 begin，及 complete 或 invoke。action-form/custom-ui 可只提供 invoke；不能为满足旧文档增加假的 complete。具体签名以导出类型为准。
 
-插件通过 `describePublicMethod(connection, context)` 提供安全的 displayName、interaction、可选的 opaque kind 和必要输入 Policy；平台只填唯一 `connectionKey` 和项目顺序/名称，校验形状与发布准入，不按 Google 等名称生成公开清单。kind 是展示标签，不是平台供应商枚举。
+## 目录与公开描述
 
-平台叠加 adapterRuntimeSupported、真实试登录、本地开关及项目发布。能力目录和项目公开清单不能合并。配置/探测结果只能表达证据范围；无法确认时返回 unknown，不猜测第三方目录，不凭历史 linked identities 构造本次 Google 证明。
-
-React 组件通过 `admin.panelKey` 登记，负责接入和外部配置引导，普通回调触发服务端重读。服务端类型和 SDK 无 React/DOM 依赖。具体接入见 [组件说明](AUTH_PROVIDER_ADMIN_COMPONENTS.md)。
-
-## 按需探测
-
-GET `.../integrations/:key/inspection` 使用有效快照，首次/过期执行有界检查；POST `.../:key/inspect` 显式刷新。GET methods 使用同一快照，导入由插件生成固定 Runtime 配置，重复操作复用原路径。
-
-Supabase 使用 Project URL 与公共客户端 Key 调用 `/auth/v1/settings`；支持现代 Publishable 和上游当前有效的 anon，拒绝 service_role/secret/signing secret。公共 Key 标识访问应用，不是用户身份或管理授权。认证 Code 交换仍需要该运行 Key。Supabase Google 对 RS256/ES256 使用固定 JWKS 验签；HS256 由固定项目 Auth `/user` 验证服务端 PKCE 交换所得 Token，不能把解码或浏览器传入资料当作证明。独立 Google UserInfo 与当前 Supabase 身份必须相关，非对称验签失败不回退。
-
-Auth0/Better Auth/OIDC 使用固定 issuer 的 Discovery/JWKS 检查协议能力。Auth0 默认托管入口，内部目录 partial/unknown；已有准确 `google-oauth2` 配置按现有 Google 证明规则独立验证。Google 应用及上游开关在供应商后台维护。
-
-Supabase 接入组件给出固定回调及带 `?state=*` 的 Redirect URLs 规则，避免无参数白名单未匹配导致返回原 Site URL。此规则在上游配置，不保存到平台 redirectUri。
-
-普通探测失败保留上次安全事实，不单独阻断独立有效的 Runtime。准确范围的明确禁用证据阻止对应新登录。严格检查新鲜度使用显式 `bindingConfig.requireFreshInspection`，要求当前配置的成功检查；默认不启用。原管理命名字段/错误码及旧上游设置指纹分支已删除，没有兼容 alias。指纹排除展示名称/检查时间，影响执行或信任的变化需重新试登录；公开接口无法观察的上游 Secret 变化不宣称已被检测。
-
-## 认证与平台账号
-
-SDK 调平台 Realm-scoped begin；平台固定 Connection、Domain、nonce/state、PKCE、指纹和一次性事务。插件内部 Runtime 验证供应商协议、签名、issuer/audience、时间与当前方法证据。结果仅包含白名单身份与证据，不含 Token/密码；平台 RCAM 决定账号归属并签业务 Session。
-
-试登录只记录当前指纹证据，不创建业务账号/Session。正式业务登录使用已发布且通过配置/Runtime 准入的路径；试登录是可选的开发验收，平台不再强制要求先完成试登录。精确 Connection 不可用则失败，不把用户凭据转给另一个供应商。
-
-## 默认运行范围
-
-当前默认没有管理 OAuth、上游配置编辑、Key 创建、周期管理发现及旧兼容路由。独立 Management Adapter/纯设置校验保留为后续可选能力；未调用的默认 Probe Registry 已退出装配，独立 Probe 仍供插件/未来扩展复用；旧编排和页面已删除，历史证据不改写。未来增强按独立 spec 开展，不改变平台账号/Session 所有权。
-
-现有 Integration、Connection、Credential Store、Realm Binding、身份目录和 Session 复用；本轮无新结构迁移，无历史配置回填或旧字段转换，当前调用方统一使用 `clientKey`。
-
-`methodKey` 只在同一供应商实例内唯一；导入后的 `connectionKey` 是平台稳定唯一方法 ID。后台复制该 ID 后，目标 SDK 可以调用 `begin({ connectionKey })`。发布设置 Realm Binding 的暴露/准入；未发布不会进入该项目公开 API/SDK 清单。管理后台能力目录消费适配器的 `listed`，Supabase 列出其已配置开启的方式；适配器执行支持、平台路径、试登录和 Realm 发布分别显示。已开启但未实现的方式仍显示在能力目录中。平台不按名称/开关猜测显示，其它配置通过插件官方链接引导。上游开启但无执行实现保留在能力目录中，但不能接入、验证或发布；当前代码中 Supabase Google 使用专用证明，其它已开启跳转方式使用通用 Supabase OAuth/PKCE Runtime；邮箱、手机号/OTP 和匿名方式仍等待各自 Runtime。
-
-## 通用认证交互协议
-
-适配器向平台提供的方式描述至少包含：`methodKey`、`displayName`、`interaction`、上游状态、配置状态和能力摘要。`interaction` 是平台唯一需要理解的认证流程分类：
+`methodKey` 在一个供应商实例内唯一；平台导入后生成稳定 `connectionKey`。检查目录与项目公开目录分开：前者包含观察事实，后者只包含该 Realm 已发布且可执行的路径。
 
 ```ts
-type AuthInteraction = 'redirect' | 'credential-request' | 'challenge';
-
 interface ProviderPublicMethod {
-  connectionKey: string;
-  displayName: string;
-  interaction: AuthInteraction;
-  kind?: string; // 仅展示标签，不参与平台分支
-  credentialRequest?: SafeCredentialPolicy;
+  kind: string;
+  slug: string;
+  name: string;
+  icon: string;
+  logo?: { url: string; darkUrl?: string };
+  mode: 'form' | 'redirect' | 'custom-ui';
+  ui?: { componentKey: string };
+  form?: AuthFormSchema;
+  challenge?: AuthChallengeSchema;
+  credentialRequest?: NativeCredentialRequestDescriptor;
 }
 ```
 
-平台内部可以通过部署期 Registry 调用供应商 Runtime，但 Driver 名称只存在于适配器装配和服务端事务中。SDK 的通用入口是 `begin({ connectionKey })`；返回的交互类型决定 Auth UI 如何渲染。跳转方式返回授权地址，输入方式返回字段/Policy，挑战方式返回 challenge 描述。
+平台补 connectionKey、项目名称和排序。kind/slug/name/icon 用于选择与展示，不作为身份证明；内部 driverKey、供应商 token、密码和私有状态不进入公开目录。原生 credentialRequest 是自己的密码 Policy 描述，不是第四种 mode。
 
-## Supabase 目标接入
+Inspection 必须报告 scope、connectionStatus、observedAt/validUntil、configRevision、coverage、methods、issues/actions。listed 由插件决定；部分目录未列出某项不等于关闭。自称可执行仍需实际部署 Registry/allowlist 校验。
 
-Supabase 适配器应把已开启的第三方跳转方式映射到通用 `redirect` 交互，并复用一套供应商 OAuth/PKCE 消费 Runtime。Google 可以在该 Runtime 之上增加 Google UserInfo、规范 subject 和可信邮箱证明；Apple、Microsoft、GitHub 等先消费 Supabase 已验证的用户身份，不自动生成 Google canonicalIdentity。邮箱、手机号和匿名登录分别属于 `credential-request`、`challenge` 或专用交互，等对应 Runtime 完成后再发布。
+## 按需检查与发布
+
+- GET inspection 复用有效快照；首次/过期执行有界检查，POST inspect 显式重查。
+- 能力就绪、本地许可、执行配置与项目发布分别处理；真实试登录是可选开发验收。
+- 明确且匹配范围的禁用证据阻止新登录；网络/管理 API 失败不自动证明关闭，也不单独停止独立有效的 Runtime。
+- 名称/观察时间不改变执行指纹；来源范围不可在已有身份上重解释。执行/信任配置变化使旧事务失效。
+- Supabase 消费已有项目 URL 和公共 Key，公开 settings 只说明开关；Auth0/OIDC 的 Discovery/JWKS 只说明协议能力。供应商缺项通过插件官方入口配置。
+
+## 认证与安全交接
+
+平台固定 Realm、Domain、Connection、配置版本、state/nonce 等上下文。Driver 核验供应商协议与本次方法，额外联系证明需满足部署能力和 Domain 策略。RCAM 按稳定主体/锚点/正式别名归属；只有平台签业务会话。
+
+自定义组件和 form actions 使用 invoke/finish：组件只给完成票据，SDK 私有保存事务 owner，后台消费票据并重新核验来源。成功以平台 Session 查询为准。详见 [三种模式](AUTH_LOGIN_MODES_DESIGN.md)。
+
+有账号安全能力的来源在签发、验证和刷新时校验当前版本；不具备能力的来源不能冒充已观察到上游全部撤销状态。目录和前端组件不能直接改变用户或平台 Session。
+
+## 注册与组件扩展
+
+仅加载部署允许的代码、固定 Runtime 协议和通过相应 conformance 的能力；不从数据库下载执行包、远程 JS 或未受控地址。Config/Inspection、Runtime、可选管理能力可以组合，不强制实现用不到的管理 OAuth。
+
+后台组件由 `admin.panelKey` 等部署元数据与本地注册表加载；通知仅触发固定来源的服务端重读。登录 custom-ui 使用自己的 componentKey 注册表，不与后台组件或供应商管理授权混为一谈。接口与示例见 [管理组件](AUTH_PROVIDER_ADMIN_COMPONENTS.md)、[登录模式](AUTH_LOGIN_MODES_DESIGN.md)。
+
+旧 OAuth/上游写入及三交互草案在 [历史计划](history/retired-changes)，未完成增强见 [TASKS](../TASKS.md)。

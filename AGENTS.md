@@ -17,3 +17,7 @@ This is agent guidance, not a filesystem write interceptor. Preserve all instruc
 ## 开发测试数据规则
 
 项目尚未上线，历史测试数据不构成兼容要求。模型调整可以清理对应模块的旧测试数据并重建当前模型的测试基线；不要为保留旧测试配置、账号或会话增加回填、旧名称转换和运行时兼容分支。清理要明确模块范围，使用现有数据库结构管理机制，并记录实际影响。
+
+## 文档治理
+
+当前入口为 `docs/README.md`，维护规则见 `docs/DOCUMENTATION.md`。当前指南不追加迭代流水；TASKS 只索引未完成和延期工作。已完成变更同步主规范后归档，已替代/停止的计划保留原未完成事实。历史验收和 Birdview 版本记录不作为当前能力证明；移动文档要修正当前引用，不创建旧路径占位。接口及文档变动完成后运行 `pnpm check:docs`。

@@ -11,7 +11,7 @@
 - **THEN** 系统不据此把它们自动映射为同一 `ClientUser`
 
 #### Scenario: 可信 Google 规范身份
-- **WHEN** 直连 Google 与另一经审核的 Google 适配器均证明本次认证的原始 Google `iss + sub` 相同
+- **WHEN** 两条经审核的供应商 Google 路径均证明本次认证的原始 Google `iss + sub` 相同
 - **THEN** 两条外部身份在同一 Identity Domain 指向同一 `ClientUser.userId`
 
 #### Scenario: 不同 Provider 的同一可信邮箱
@@ -33,6 +33,22 @@
 #### Scenario: 同邮箱外部身份已归属不同用户
 - **WHEN** 相同邮箱 E 的两条外部身份已经分别绑定用户 A 和用户 B
 - **THEN** 系统标记冲突，不静默改写任一外部身份归属或合并 A、B 的业务数据
+
+#### Scenario: 同实例不同路径
+- **WHEN** 同 Domain/Integration/RP 的两条 Connection 提供同一已验证供应商账号锚点
+- **THEN** 返回同一个 userId，即使邮箱变化
+
+#### Scenario: 未经审核的额外锚点
+- **WHEN** 任意 Remote 声称 Google 原始 subject 或其它 Integration 的账号
+- **THEN** 拒绝额外证明，不按该锚点绑定账号
+
+#### Scenario: 账号锚点或别名冲突
+- **WHEN** 经核验锚点或 email/phone 候选分别指向不同 userId
+- **THEN** 不选择排序首项，不自动合并业务数据
+
+#### Scenario: 已映射身份邮箱变化
+- **WHEN** 供应商准确身份不变而主邮箱改动
+- **THEN** 仍返回原 userId，新别名独立验证且不抢占其它用户正式别名
 
 ### Requirement: 用户主动绑定身份
 

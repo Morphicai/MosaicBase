@@ -15,7 +15,7 @@ Runtime 建立；本地用户名密码 SHALL 作为内置 Provider 使用同一 
 并不得越过外部凭据有效期由平台独立无限续期。
 
 #### Scenario: 登录设置 httpOnly cookie
-- **WHEN** 用户通过 `username-password` Connection 的 credential-request 提交正确凭据
+- **WHEN** 用户通过 `username-password` Connection 的 form 模式与公开密码 Policy 提交正确凭据
 - **THEN** 浏览器收到 httpOnly 的 clientAccessToken/clientRefreshToken cookie，页面显示登录态，document.cookie 中读不到 token
 
 #### Scenario: 认证接口凭 cookie 放行

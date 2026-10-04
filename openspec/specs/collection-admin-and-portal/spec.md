@@ -1,7 +1,9 @@
 # collection-admin-and-portal Specification
 
 ## Purpose
-TBD - created by archiving change entity-schema-crud. Update Purpose after archive.
+
+为管理员维护数据集合、schema 与行数据提供一致界面，并让官网使用受控的公开数据和同源渲染器，在未配置或数据不可用时保持明确降级。
+
 ## Requirements
 ### Requirement: 管理端数据集合模块
 管理端 SHALL 提供「数据集合」页面（菜单要 `platform:dictionary:read`，增删改的接口要 `platform:dictionary:write`）：集合的列表/新建/编辑（含 schema 的 JSON 编辑、SchemaFormRenderer 实时预览、智能生成）；单个集合的行数据表格 SHALL 按 schema.fields 生成列，支持新增/编辑/删除行，行编辑 SHALL 使用与 C 端填报同一个渲染器。

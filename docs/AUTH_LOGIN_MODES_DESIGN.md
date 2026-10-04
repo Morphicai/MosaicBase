@@ -1,6 +1,6 @@
 # Auth 三种接入方式与适配器登录组件
 
-日期：2026-10-03。当前接口以本文及 `openspec/changes/auth-login-modes` 为准。
+当前接口见本文、`openspec/specs/auth-login-modes` 与导出类型；历史实施变更已归档。
 
 ## 1. 目标与职责
 
@@ -95,17 +95,7 @@ Driver 可提供 `invoke(connection, transaction, action, values)`，返回安�
 - 前端通知／用户 ID／success 标志不能建立平台会话；SDK 成功事件以 Session 查询为准。
 - 原始规范身份、可信邮箱和手机号的准入规则仍由平台控制。自定义 UI 不获得扩大信任来源的权限。
 
-## 6. 数据与现有项目影响
-
-无新增数据库表或身份数据迁移，无测试数据清理。原有来源、绑定、用户与 Session 保留。登录观察缓存升级至当前版本，旧结构通过正常重新检查替换，不提供旧 interaction 字段转换或并行接口。
-
-用户已使用已有 Supabase 账号手工完成真实邮箱密码登录，并访问受保护个人资料；数据库确认 register_source=supabase-password、对应 ExternalIdentity/provider-account 和 active 平台 Session。真实刷新／退出尚未单独手工验收，已由 HTTP fixture 覆盖。Admin Secret Key 不构成普通登录或手工验收条件。
-
-本轮没有实现真实扫码、邮箱 OTP 或 Magic Link；后续供应商可使用 form 或 custom-ui 完成这些能力。
-
-Supabase 手机号短信 OTP 已作为 action form 实现：发送后返回验证码表单、错误后有限重试、重发冷却、验证后完成票据。手机号证明不依赖前端成功通知；同 Integration/Domain/subject 复用既有平台账号，别名冲突要求独立旧账号补证。实现与真实短信验收边界见 [手机号 OTP](AUTH_SUPABASE_PHONE_OTP.md)。
-
-## 7. 示例与验收
+## 6. 示例与验证
 
 示例：`examples/auth-provider-custom-ui`，分别提供 server verifier 工厂和 React UI。示例验证器必须由部署代码注入，不能把前端用户声明当作验证结果。Portal `/examples/auth-custom-ui` 本地注册这个 UI，仍读取真实 Realm 方法目录；测试中才注入 custom-ui fixture 方法，不创建生产登录路径。
 
@@ -124,4 +114,4 @@ node scripts/auth-form-ssr-check.mjs
 
 浏览器自定义 UI 验收使用明确标记的 API fixture；HTTP/SQLite 验收使用真实 Controller、原子 Cache、RCAM、Cookie Session 和测试供应商；实际 dev 邮箱表单检查直接读取真实公开 API。各类证据不能互相冒充真实外部供应商联调。
 
-本轮结果：Contract 30、SDK 23、后端 117、管理台 26、CLI 18、业务 SDK 2 项通过；API/Next TypeScript 与 Auth UI 构建通过。浏览器分别验证真实 dev 邮箱表单以及明确标记的自定义 UI／动态 form fixture，SSR 通过安全占位及本地注册测试。日志位于 `.dev/auth-acceptance/login-modes-*`。
+历史交付结果见 [记录](history/auth/records/AUTH_LOGIN_MODES_delivery-record_2026-10-03.md) 及对应归档 tasks；真实短信与云授权按供应商分别验收。

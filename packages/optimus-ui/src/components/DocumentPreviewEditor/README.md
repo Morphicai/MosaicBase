@@ -169,6 +169,6 @@ iframe.contentWindow.postMessage({
 
 ## 相关文档
 
-- [DOC_EDIT_SECTON.md](../../../docs/DOC_EDIT_SECTON.md) - DocumentSection 编辑模式集成指南
+- [组件实现](index.jsx)与[使用示例](example.jsx) - 当前编辑组件的实际接口
 - [DocumentFormModal](../../pages/document/components/DocumentFormModal.jsx) - 文档编辑弹窗组件
 - [DocumentService](../../services/DocumentService.js) - 文档服务

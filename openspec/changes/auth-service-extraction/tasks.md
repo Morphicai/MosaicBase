@@ -8,9 +8,9 @@
 ## 2. Routing and consumers
 
 - [ ] 2.1 Add Gateway/Caddy public, admin and internal auth-service routes without exposing the service port; verify direct external port access is rejected.
-- [ ] 2.2 Add server-sdk endpoint migration flag and switch L2 services one by one; verify each service introspects against auth-service and fails closed during outage.
+- [ ] 2.2 Update server-sdk configuration and all in-repository L2 consumers to the single auth-service introspection endpoint; verify each service fails closed during outage without an old endpoint alias or migration flag.
 
 ## 3. Operations and rollout
 
 - [ ] 3.1 Add Docker/Compose production topology, Redis/DB/Secret dependencies, metrics, health checks and alertable failure signals; verify compose config and health E2E.
-- [ ] 3.2 Run shadow, canary, full switch and rollback rehearsal; verify session compatibility window, no duplicate user creation and complete browser/L2 E2E evidence.
+- [ ] 3.2 Validate the complete Gateway/browser/L2 switch and rollback of the unreleased development deployment; verify no duplicate user creation and isolation/security behavior, with no legacy-session compatibility window.

@@ -6,7 +6,7 @@ Realm 是登录入口和方式清单；Identity Domain 是账号标识的唯一�
 
 1. 管理员通过 `POST /auth/control/identity-domains` 创建 `{ "domainKey": "shared-users", "name": "共享用户目录" }`，记下返回的 `identityDomainId`。
 2. 用相同的 `identityDomainId` 分别调用 `POST /auth/control/realms`，创建 `storefront` 与 `members`。
-3. 分别调用 `POST /auth/control/realms/:realmKey/connections` 绑定所需且已就绪的 Connection，可设置 `displayOrder` 与默认项。管理员随后可用 `POST /auth/control/realms/:realmKey/connections/:connectionKey` 单独调整排序、启停或默认项；停用只撤销该 Realm 与 Connection 的会话。
+3. 分别调用 `POST /auth/control/realms/:realmKey/connections` 绑定所需且已就绪的 Connection，可设置 `displayOrder` 与默认项。管理员随后可用 `POST /auth/control/realms/:realmKey/connections/:connectionKey` 调整排序、许可或默认项；暂停新登录与结束已有会话使用明确的操作意图，不能把取消发布等同于撤销所有会话。
 
 两个 Realm 的 `public-config` 只返回各自绑定、启用且就绪的登录方式；同一邮箱／手机号／用户名在 `shared-users` 内仍只有一个正式归属。会话可访问哪些业务资源由资源自己的 Realm／Domain 策略决定。
 

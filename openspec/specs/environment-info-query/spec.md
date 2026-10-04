@@ -1,7 +1,9 @@
 # environment-info-query Specification
 
 ## Purpose
-TBD - created by archiving change platform-environment-info. Update Purpose after archive.
+
+提供匿名且受限频保护的部署基础信息查询，公开环境名称和域配置等必要字段，为客户端构造请求提供依据而不暴露环境秘密。
+
 ## Requirements
 ### Requirement: 环境基础信息查询
 系统 SHALL 提供一个匿名可访问的只读接口，返回当前部署环境的名称、根域名、

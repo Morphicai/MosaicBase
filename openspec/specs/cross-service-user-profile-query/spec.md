@@ -1,7 +1,9 @@
 # cross-service-user-profile-query Specification
 
 ## Purpose
-TBD - created by archiving change platform-user-profile-query. Update Purpose after archive.
+
+定义服务身份通过授权接口按 uid 查询公开用户资料的边界，限制返回字段和跨服务调用身份，防止敏感账号字段随资料查询暴露。
+
 ## Requirements
 ### Requirement: 按 uid 查询用户公开资料
 系统 SHALL 提供一个接口，允许持有有效 service token 的调用方按 uid 查询用户的

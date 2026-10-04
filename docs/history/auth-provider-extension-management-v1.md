@@ -2,13 +2,13 @@
 
 # Provider 管理扩展：历史方案
 
-> 2026-10-02 后续目标已收敛为插件接入、公开探测和已有认证消费，见 [开发方案](../AUTH_PROVIDER_CONSUMPTION_PLAN.md)。本文的管理 OAuth/上游设置读写是此前设计及后续可选增强；目前实现尚未按新方案调整，不应继续据此要求首期管理授权。
+> 2026-10-02 后续目标已收敛为插件接入、公开探测和已有认证消费，见 [开发方案](auth/designs/AUTH_PROVIDER_CONSUMPTION_PLAN.md)。本文的管理 OAuth/上游设置读写是此前设计及后续可选增强；目前实现尚未按新方案调整，不应继续据此要求首期管理授权。
 
 > 状态：技术方案，当前未全部实施。本文把现有 Provider Contract、Onboarding Adapter 和 Runtime Driver 收敛为可扩展的协议边界。
 >
 > 目标：平台可以接入 Supabase、Auth0、Better Auth、Keycloak 和其它经审核的 Provider；供应商管理界面通过部署期 React 组件登记扩展，平台保持账号归属与业务 Session 的控制权。
 >
-> 行为规范：[AUTH_PROVIDER_EXTENSION_SPEC.md](../AUTH_PROVIDER_EXTENSION_SPEC.md)。
+> 行为规范：[AUTH_PROVIDER_EXTENSION_SPEC.md](auth/designs/AUTH_PROVIDER_EXTENSION_SPEC.md)。
 
 ## 1. 背景与目标
 
@@ -336,7 +336,7 @@ Adapter 的管理能力不应直接返回 Token 给 Controller。授权结果应
 
 本地管理只覆盖选定的常用方式，第一批为 Google；其余方式保留可识别的状态并提供当前项目的供应商后台入口。链接由部署登记的控制台地址与固定来源范围生成，不携带 Token/Secret。外部配置后通过“同步状态”重新读取；本地管理支持、上游开启、Runtime 支持和项目发布分别显示，不承诺覆盖供应商全部管理功能。
 
-本轮不建设通用表单生成引擎、远程界面加载或事件总线。React 组件是可信的同上下文扩展，独立部署和安全隔离需要后续单独设计。详细设计和执行顺序见 [管理面板实施设计](../../openspec/changes/auth-provider-management-panels/design.md) 与 [任务清单](../../openspec/changes/auth-provider-management-panels/tasks.md)。设置接口与 Supabase 组件已实现，真实回调写入已通过；Google 写入/登录尚未验收。实际边界见 [验收](../AUTH_PROVIDER_MANAGEMENT_ACCEPTANCE_2026-10-02.md)，扩展接入见 [React 组件说明](../AUTH_PROVIDER_ADMIN_COMPONENTS.md)。
+本轮不建设通用表单生成引擎、远程界面加载或事件总线。React 组件是可信的同上下文扩展，独立部署和安全隔离需要后续单独设计。详细设计和执行顺序见 [管理面板实施设计](retired-changes/auth-provider-management-panels/design.md) 与 [任务清单](retired-changes/auth-provider-management-panels/tasks.md)。设置接口与 Supabase 组件已实现，真实回调写入已通过；Google 写入/登录尚未验收。实际边界见 [验收](auth/records/AUTH_PROVIDER_MANAGEMENT_ACCEPTANCE_2026-10-02.md)，扩展接入见 [React 组件说明](../AUTH_PROVIDER_ADMIN_COMPONENTS.md)。
 
 ### 5.4 `OnboardingDiscoverySnapshot`
 

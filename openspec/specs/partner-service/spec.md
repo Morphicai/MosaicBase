@@ -1,7 +1,8 @@
 # partner-service Specification
 
 ## Purpose
-TBD - created by archiving change extract-partner-service. Update Purpose after archive.
+
+界定独立合作方服务的档案、渠道、积分账本与外部任务职责，通过服务目录、自省和 SDK 接入平台，保持账本事件及任务写入的可追踪边界。
 
 ## Requirements
 

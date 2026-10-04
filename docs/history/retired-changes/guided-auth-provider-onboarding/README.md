@@ -1,0 +1,7 @@
+# 历史计划：guided-auth-provider-onboarding
+
+> 治理状态：已替代或暂缓，不是全部完成的实施归档。
+
+旧管理发现/预览/确认向导已被来源插件接入、探测、导入、项目发布流程替代；原 managed 浏览器验收未补做。
+
+原 tasks 勾选保持历史事实；未勾项不等于完成。当前设计以 [认证架构](../../../AUTH_ARCHITECTURE.md)、[适配器协议](../../../AUTH_PROVIDER_EXTENSION_PROTOCOL.md) 和 [待办索引](../../../../TASKS.md) 为准。后续增强必须按当前接口重新立项，不能照搬这里的旧 delta。

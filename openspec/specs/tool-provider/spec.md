@@ -1,7 +1,9 @@
 # tool-provider Specification
 
 ## Purpose
-TBD - created by archiving change agent-tool-protocol. Update Purpose after archive.
+
+由业务模块声明与实现同版本的 Agent 工具，经平台聚合及权限链暴露，保持翻译等能力的单一调用路径并让平台基座不承担具体业务语义。
+
 ## Requirements
 ### Requirement: 代码级工具注册
 

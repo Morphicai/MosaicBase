@@ -1,7 +1,9 @@
 # order-fulfillment Specification
 
 ## Purpose
-TBD - created by archiving change product-catalog-purchase-loop. Update Purpose after archive.
+
+定义按商品快照分发的可注册履约处理器、幂等记录与订单事实链，保持履约扩展和订单状态可追踪，不在订单核心按商品代码硬编码。
+
 ## Requirements
 ### Requirement: 履约 handler 可注册和分发
 系统 SHALL 提供 `IProductFulfillmentHandler` 与 `ProductFulfillmentRegistry`，按商品快照中的 `fulfillment_key` 分发履约，不得按 product code 在 OrderService 中写死分支。

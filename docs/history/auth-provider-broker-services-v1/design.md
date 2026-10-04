@@ -2,7 +2,7 @@
 
 ## Context
 
-基于 `e6e7991` 的 RCAM、平台 Cookie、Provider Registry、服务目录和按服务隔离密钥；需求和架构见 `docs/AUTH_BROKER_FINAL_DESIGN.md`。旧 Remote sample 只有 `/assert`，管理发现仍含供应商分支；Better Auth 1.7.6 已完成源码调研但未集成。
+基于 `e6e7991` 的 RCAM、平台 Cookie、Provider Registry、服务目录和按服务隔离密钥；需求和架构见 `docs/history/auth/designs/AUTH_BROKER_FINAL_DESIGN.md`。旧 Remote sample 只有 `/assert`，管理发现仍含供应商分支；Better Auth 1.7.6 已完成源码调研但未集成。
 
 ## Goals / Non-Goals
 

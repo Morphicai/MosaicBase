@@ -1,7 +1,9 @@
 # ai-form-generation Specification
 
 ## Purpose
-TBD - created by archiving change dynamic-form-foundation. Update Purpose after archive.
+
+将自然语言转换为符合平台表单协议的草稿，并对生成结果执行与人工编辑相同的权限、限频和结构校验，保持草稿生成与正式保存分离。
+
 ## Requirements
 ### Requirement: 自然语言生成 schema 草稿
 系统 SHALL 提供接口：输入一段自然语言描述，返回符合 schema 协议的表单草稿。接口挂类级 `@PermResource("platform:form")`，它是 POST，因此要 `platform:form:write`；复用平台既有的模型接入与按用户限频。

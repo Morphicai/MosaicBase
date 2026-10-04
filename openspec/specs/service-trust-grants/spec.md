@@ -1,7 +1,8 @@
 # service-trust-grants Specification
 
 ## Purpose
-TBD - created by archiving change platform-trust-model. Update Purpose after archive.
+
+区分服务代码的信任级别与运行时明确 grants，约束默认授权、受保护能力调用和第三方数据隔离，避免仅靠服务标签赋予访问权。
 
 ## Requirements
 

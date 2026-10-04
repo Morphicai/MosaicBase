@@ -1,7 +1,9 @@
 # form-renderer Specification
 
 ## Purpose
-TBD - created by archiving change dynamic-form-foundation. Update Purpose after archive.
+
+统一平台表单的字段描述、可复用渲染和同源校验规则，让表单定义、编辑和填报遵循同一协议，同时明确可扩展属性与未知字段的处理。
+
 ## Requirements
 ### Requirement: schema 协议
 系统 SHALL 定义精简表单 schema 协议，支持字段类型：text（单行）、textarea（多行）、number、radio（单选）、checkbox（多选）、date、switch。字段属性支持：key、label、required、placeholder、options（选择类）、min/max（数字）。协议 SHALL 允许 `x-` 前缀扩展属性且渲染与校验对未知扩展属性宽容忽略。

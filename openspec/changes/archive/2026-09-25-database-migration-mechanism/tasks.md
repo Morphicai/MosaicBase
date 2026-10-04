@@ -205,7 +205,7 @@ Django/`makemigrations --check`、Prisma shadow database 的实际做法都是
 - [x] 7.1 `CLAUDE.md` Quick Start 补充"全新拉库后需要先跑 migration"
       这一步骤（第4组任务 4.7 已顺带完成：Quick Start 第4步已是四条
       `migration:run` 命令；"Key Files" 一节也已指向
-      `openspec/changes/database-migration-mechanism/` 说明 migration
+      `openspec/changes/archive/2026-09-25-database-migration-mechanism/` 说明 migration
       目录位置）
 - [x] 7.2 `CLAUDE.md`/`docs/PORT_ALLOCATION.md` 等提到 `synchronize` 的
       地方同步更新（2026-09-22 核实）：`docs/PORT_ALLOCATION.md` 内容与

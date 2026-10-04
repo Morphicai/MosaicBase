@@ -1,7 +1,9 @@
 # debug-isolation-cleanup Specification
 
 ## Purpose
-TBD - created by archiving change optimus-next-closure. Update Purpose after archive.
+
+隔离开发调试和示例路由与生产访问范围，清理不可达代码和死链，使演示页面不成为正式业务入口或绕过部署限制的隐性依赖。
+
 ## Requirements
 ### Requirement: 调试页生产隔离
 demo/debug 类路由（/debug-login、/api-test、/api-examples、/business-demo、/auth-modal-demo、/design-system-demo、/components、/examples/*）SHALL 仅在开发环境可访问，生产构建下返回 404。

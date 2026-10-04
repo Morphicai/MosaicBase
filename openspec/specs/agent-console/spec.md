@@ -1,7 +1,9 @@
 # agent-console Specification
 
 ## Purpose
-TBD - created by archiving change agent-foundation. Update Purpose after archive.
+
+为管理员提供受权限保护的智能助理入口，组织任务发起、工具清单、逐步执行轨迹与历史查看，便于观察 Agent 操作而不以界面展示替代服务端鉴权。
+
 ## Requirements
 ### Requirement: 管理端控制台
 

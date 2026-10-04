@@ -1,31 +1,26 @@
 # client-sdk Specification
 
 ## Purpose
-TBD - created by archiving change platform-base-sdk. Update Purpose after archive.
+
+规定 C 端业务 SDK 的独立包、显式实例构造和数据集合访问契约，隔离页面框架与请求状态；认证由独立 Auth SDK 承担，业务接口仍服从平台授权。
 
 ## Requirements
 
 ### Requirement: SDK 抽包
 
-C 端 SDK（http/session/storage/business/auth）SHALL 以 `@optimus/client-sdk` workspace 包形式存在，optimus-next 通过 re-export 薄壳消费。SDK SHALL 通过显式 `createOptimusClient(options)` 构造实例，接收 API 入口和 app/Realm 标识，且 SHALL NOT 在 import 时读取 window、创建全局单例或强制跳转路由。
+C 端业务 SDK SHALL 以 `@optimus/client-sdk` 提供 http、storage 与业务能力，使用显式 `createOptimusClient(options)` 接收 API 入口、appId 和可选 HTTP 客户端。认证能力 SHALL 归属独立 `@optimus/auth-sdk`；业务包 SHALL 不保留旧 Auth 调用面或兼容委托，两包 SHALL 不依赖 React/Next/供应商 SDK。
 
-核心 SDK SHALL 不依赖 React、Next 或任一 Provider SDK。可选 bridge SHALL 接收调用方已经创建的 Provider client；SDK 不得持久化平台 token、外部 token、AppSecret 或微信 session_key。
-
-#### Scenario: 抽包无损回归
-- **WHEN** optimus-next 切换为消费 @optimus/client-sdk 后执行构建与登录/刷新/首页流程
-- **THEN** 全部行为与抽包前一致，构建通过
-
-#### Scenario: 无框架耦合
-- **WHEN** 检查 client-sdk 包的依赖与 import
-- **THEN** 不含 next/react 特定模块，可被任意 web 项目引用
+#### Scenario: 分离后的业务消费
+- **WHEN** optimus-next 的业务 SDK 调用和认证调用分别使用对应包
+- **THEN** 非认证业务能力通过业务 HTTP 客户端工作，认证按平台 Auth API 查询和交接
 
 #### Scenario: 多实例隔离
-- **WHEN** 同一页面创建两个不同 appId 或 API 入口的 client 实例
-- **THEN** 请求配置、认证状态和路由副作用互不共享
+- **WHEN** 同一页面创建不同 appId 或 API 入口的业务客户端
+- **THEN** 请求配置和存储前缀按实例隔离，不由业务包保存当前认证用户或决定登录跳转
 
-#### Scenario: 未认证状态
-- **WHEN** SDK 发现平台 session 无效
-- **THEN** SDK 返回状态或事件，由调用应用决定登录页面与跳转方式
+#### Scenario: 依赖方向
+- **WHEN** 检查两包的导出和依赖
+- **THEN** Auth API 与状态订阅属于 auth-sdk，业务包保持 http/storage/business 导出且无旧 Auth 委托
 
 ### Requirement: 数据集合客户端封装
 

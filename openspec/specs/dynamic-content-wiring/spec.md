@@ -1,7 +1,9 @@
 # dynamic-content-wiring Specification
 
 ## Purpose
-TBD - created by archiving change optimus-next-closure. Update Purpose after archive.
+
+将动态内容 SDK 接到平台公开字典集合，明确匿名读取、写入门禁与首页降级行为，使可配置文案有真实后端而不依赖页面占位数据。
+
 ## Requirements
 ### Requirement: 动态内容后端接通
 DynamicContentSDK SHALL 以公开字典模块为后端（集合 `dynamic-content`，accessType 为 public_read），公开字典读接口 SHALL 匿名可访问；写接口仍受集合 accessType 门禁约束。
