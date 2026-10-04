@@ -13,6 +13,7 @@ export default function UploadComponent({
     limit = 5,
     value = {},
     business = "common",
+    accessType = "private",
     thumbnail = { width: 1000, quality: 70 },
     beforeUpload: customBeforeUpload,
     disabled = false,
@@ -115,6 +116,7 @@ export default function UploadComponent({
                 onChange={handleChange}
                 disabled={disabled || loading}
                 data={{
+                    accessType,
                     needThumbnail: !!thumbnail,
                     ...thumbnail,
                     business: typeof business === 'string' ? business : JSON.stringify(business),

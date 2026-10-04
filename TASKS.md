@@ -33,6 +33,7 @@
 - 旧 RolesGuard 及两个调用点待清理，统一权限链已先执行；按源码实际调用核对。
 - Activity 管理的写按钮与只读 Controller 不一致，需要单独决定写能力或下线入口。
 - 前端死页/备份路由/menuMigration、业务 ArticleSDK 双实现、共享编辑器按钮权限按具体调用检查后处理。
+- 扩展业务的私有凭证图片授权预览：客户上传默认私有，旧匿名代理访问已拒绝；需结合业务资源策略接入授权读取，不能通过重新公开凭证图恢复旧行为。CMS 媒体边界见 [当前指南](docs/public-build/CONTENT_AND_MEDIA.md)。
 - dashboard 数据源、Ant Design 版本清理、C 端文档内容和搜索后端、i18n 内部模块化按后续产品范围推进。
 - harness-fe 类型导出/默认 WS 地址已有项目侧配置绕过，上游修复另行跟踪。
 

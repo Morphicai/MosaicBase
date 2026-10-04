@@ -158,6 +158,11 @@ describe("StoragePathUtils", () => {
         });
     });
 
+    it("preserves the configured prefix for thumbnail paths", () => {
+        expect(StoragePathUtils.generateThumbnailPath("tenant-assets/production/public/article-content/image.png"))
+            .toBe("tenant-assets/production/public/article-content/thumbnails/thumb_image.png");
+    });
+
     describe("normalizePath", () => {
         it("应该移除多余的斜杠", () => {
             const path = StoragePathUtils.normalizePath("dev//private///user/abc123.jpg");

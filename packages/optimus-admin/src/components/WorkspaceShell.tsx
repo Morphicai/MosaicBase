@@ -6,6 +6,8 @@ import { BrandMark, Button, useTheme } from "@optimus/design-system";
 import { canAny } from "@optimus/permission";
 import {
     FileText,
+    FolderOpen,
+    Images,
     Home,
     LogOut,
     Menu,
@@ -23,6 +25,18 @@ const entries = [
         name: "内容",
         icon: FileText,
         requires: ["platform:content:read"],
+    },
+    {
+        href: "/categories",
+        name: "分类",
+        icon: FolderOpen,
+        requires: ["platform:content:read"],
+    },
+    {
+        href: "/media",
+        name: "媒体",
+        icon: Images,
+        requires: ["platform:file:read"],
     },
     { href: "/account", name: "我的账号", icon: UserRound, public: true },
 ];
@@ -61,10 +75,18 @@ export default function WorkspaceShell({
                     key={entry.href}
                     href={entry.href}
                     onClick={() => setExpanded(false)}
-                    aria-current={path === entry.href ? "page" : undefined}
+                    aria-current={
+                        path === entry.href ||
+                        (entry.href !== "/" &&
+                            path.startsWith(entry.href + "/"))
+                            ? "page"
+                            : undefined
+                    }
                     className={
                         "flex items-center gap-3 rounded-md px-4 py-3 text-sm font-semibold " +
-                        (path === entry.href
+                        (path === entry.href ||
+                        (entry.href !== "/" &&
+                            path.startsWith(entry.href + "/"))
                             ? "bg-secondary text-secondary-foreground"
                             : "text-muted-foreground hover:bg-accent")
                     }

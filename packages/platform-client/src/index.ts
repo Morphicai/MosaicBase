@@ -199,10 +199,7 @@ export class PlatformClient {
         if (options.width !== undefined) form.append("width", String(options.width));
         if (options.height !== undefined) form.append("height", String(options.height));
         if (options.quality !== undefined) form.append("quality", String(options.quality));
-        // needThumbnail 只在 true 时附带。平台 DTO 上是 `@Type(() => Boolean)`，而
-        // multipart 的值一律是字符串——`Boolean("false") === true`，传 false 会被反向
-        // 解读成"要缩略图"。省略才是表达 false 的唯一安全方式
-        if (options.needThumbnail) form.append("needThumbnail", "true");
+        if (options.needThumbnail !== undefined) form.append("needThumbnail", String(options.needThumbnail));
 
         const record = await this.request<Record<string, unknown>[]>("/files/client-upload", {
             method: "POST",

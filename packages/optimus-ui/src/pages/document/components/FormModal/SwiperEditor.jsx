@@ -108,6 +108,7 @@ export default function SwiperEditor({ value, onChange, ...otherProps }) {
                 <div>
                   <div style={{ marginBottom: 8, fontWeight: 500 }}>图片</div>
                   <UploadComponent
+                    accessType="public"
                     value={slide.image ? { url: slide.image } : {}}
                     onChange={(imageData) => {
                       handleUpdateSlide(slide.id, 'image', imageData?.url || '');

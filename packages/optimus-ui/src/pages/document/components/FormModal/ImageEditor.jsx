@@ -62,6 +62,7 @@ export default function ImageEditor({
     return (
       <div>
         <UploadComponent
+          accessType="public"
           value={value ? { url: value } : {}}
           onChange={handleSingleImageChange}
           {...otherProps}

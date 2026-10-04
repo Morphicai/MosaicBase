@@ -24,6 +24,7 @@ class FileService extends BaseService {
    */
   async upload(formData, options = {}) {
     try {
+      if (options.accessType) formData.append('accessType', options.accessType);
       // 添加额外参数到 FormData
       if (options.needThumbnail !== undefined) {
         formData.append('needThumbnail', options.needThumbnail);

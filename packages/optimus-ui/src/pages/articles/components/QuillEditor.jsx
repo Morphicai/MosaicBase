@@ -65,6 +65,7 @@ const QuillEditor = ({
 
         const response = await fileService.upload(formData, {
           needThumbnail: false,
+          accessType: "public",
           business: 'article-content'  // 使用字符串而不是对象，避免JSON字符串被用作路径
         });
 

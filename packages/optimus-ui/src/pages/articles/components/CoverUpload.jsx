@@ -241,6 +241,7 @@ const CoverUpload = ({ value = [], onChange, maxCount = 3, coverConfig, category
               fileType={['image/jpeg', 'image/png', 'image/webp']}
               limit={5}
               business="article-cover"
+              accessType="public"
               thumbnail={{ width: 1200, quality: 80 }}
               beforeUpload={handleBeforeUpload}
               disabled={validating}

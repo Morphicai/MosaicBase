@@ -15,7 +15,7 @@ describe("clean-install seed inventory", () => {
     };
 
     it("documents the current 10-table, 128-row template", () => {
-        expect(BOOTSTRAP_DATA_REVISION).toBe("2026-09-24.1");
+        expect(BOOTSTRAP_DATA_REVISION).toBe("2026-10-05.1");
         expect(SEED_DEFINITIONS).toHaveLength(10);
         expect(Object.fromEntries(SEED_DEFINITIONS.map((definition) => [definition.table, definition.rows.length])))
             .toEqual(expectedRowsByTable);

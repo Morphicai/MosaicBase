@@ -18,10 +18,11 @@ import { FileProxyLoggerService } from "./services/file-proxy-logger.service";
 import { FileCacheService } from "./services/file-cache.service";
 import { ProxyUrlService } from "./utils/proxy-url.utils";
 import { OssProxyUrlUtils } from "./utils/oss-proxy-url.utils";
+import { ArticleVersionEntity } from "../article-version/entities/article-version.entity";
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([OssEntity]),
+        TypeOrmModule.forFeature([OssEntity, ArticleVersionEntity]),
         ScheduleModule.forRoot(), // 启用定时任务支持
     ],
     providers: [

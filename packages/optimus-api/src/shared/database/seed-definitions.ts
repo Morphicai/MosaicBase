@@ -15,7 +15,7 @@
  * 记录"这个环境最初使用了哪个模板"，不是已有环境的自动升级开关；已有数据的修复
  * 或迁移仍必须使用 TypeORM migration。
  */
-export const BOOTSTRAP_DATA_REVISION = "2026-09-24.1";
+export const BOOTSTRAP_DATA_REVISION = "2026-10-05.1";
 
 /**
  * 单张表的种子数据描述。
@@ -107,7 +107,7 @@ export const documentSeed: SeedTableDefinition<DocumentSeedRow> = {
             docKey: "copyright",
             source: "home",
             type: "html",
-            content: "<p>© 2024 Optimus CMS. Built with modern technologies for powerful content management.</p>",
+            content: "<p>© 2024 Morphix. Built with modern technologies for powerful content management.</p>",
             userId: "1",
             description: "Copyright",
             isPublic: true,
@@ -119,7 +119,7 @@ export const documentSeed: SeedTableDefinition<DocumentSeedRow> = {
             docKey: "site_title",
             source: "seo",
             type: "text",
-            content: "Optimus CMS - Modern Content Management System",
+            content: "Morphix - Modern Content Management System",
             userId: "1",
             description: "Site Title",
             isPublic: true,
@@ -132,7 +132,7 @@ export const documentSeed: SeedTableDefinition<DocumentSeedRow> = {
             source: "seo",
             type: "text",
             content:
-                "Optimus CMS is a powerful, full-stack content management system built with NestJS, React, and Next.js. Manage your content, users, and permissions with ease.",
+                "Morphix is a powerful, full-stack content management system built with NestJS, React, and Next.js. Manage your content, users, and permissions with ease.",
             userId: "1",
             description: "Site Description",
             isPublic: true,
@@ -145,7 +145,7 @@ export const documentSeed: SeedTableDefinition<DocumentSeedRow> = {
             source: "seo",
             type: "text",
             content:
-                "Optimus CMS, Content Management System, CMS, NestJS, React, Next.js, TypeScript, Web Development",
+                "Morphix, Content Management System, CMS, NestJS, React, Next.js, TypeScript, Web Development",
             userId: "1",
             description: "Site Keywords",
             isPublic: true,
@@ -181,7 +181,7 @@ export const documentSeed: SeedTableDefinition<DocumentSeedRow> = {
             docKey: "site_name",
             source: "config",
             type: "text",
-            content: "Optimus CMS",
+            content: "Morphix",
             userId: "1",
             description: "Site Name",
             isPublic: true,
@@ -230,7 +230,7 @@ export const documentSeed: SeedTableDefinition<DocumentSeedRow> = {
             source: "legal",
             type: "html",
             content:
-                "<h1>Terms of Service</h1><p>Welcome to Optimus CMS. By accessing and using this platform, you agree to comply with and be bound by the following terms and conditions.</p><h2>1. Acceptance of Terms</h2><p>By using Optimus CMS, you acknowledge that you have read, understood, and agree to be bound by these Terms of Service.</p><h2>2. Use License</h2><p>Permission is granted to temporarily use Optimus CMS for personal or commercial purposes. This is the grant of a license, not a transfer of title.</p><h2>3. User Responsibilities</h2><p>Users are responsible for maintaining the confidentiality of their account credentials and for all activities that occur under their account.</p><h2>4. Limitation of Liability</h2><p>Optimus CMS shall not be liable for any indirect, incidental, special, consequential, or punitive damages resulting from your use of the platform.</p><p>Last updated: January 2024</p>",
+                "<h1>Terms of Service</h1><p>Welcome to Morphix. By accessing and using this platform, you agree to comply with and be bound by the following terms and conditions.</p><h2>1. Acceptance of Terms</h2><p>By using Morphix, you acknowledge that you have read, understood, and agree to be bound by these Terms of Service.</p><h2>2. Use License</h2><p>Permission is granted to temporarily use Morphix for personal or commercial purposes. This is the grant of a license, not a transfer of title.</p><h2>3. User Responsibilities</h2><p>Users are responsible for maintaining the confidentiality of their account credentials and for all activities that occur under their account.</p><h2>4. Limitation of Liability</h2><p>Morphix shall not be liable for any indirect, incidental, special, consequential, or punitive damages resulting from your use of the platform.</p><p>Last updated: January 2024</p>",
             userId: "1",
             description: "Terms of Service",
             isPublic: true,
@@ -243,7 +243,7 @@ export const documentSeed: SeedTableDefinition<DocumentSeedRow> = {
             source: "legal",
             type: "html",
             content:
-                "<h1>Privacy Policy</h1><p>Optimus CMS is committed to protecting your privacy. This Privacy Policy explains how we collect, use, and safeguard your information when you use our platform.</p><h2>1. Information We Collect</h2><p>We collect information that you provide directly to us, including account information, content you create, and usage data.</p><h2>2. How We Use Your Information</h2><p>We use the information we collect to provide, maintain, and improve Optimus CMS services, process transactions, and communicate with you.</p><h2>3. Data Security</h2><p>We implement appropriate technical and organizational measures to protect your personal information against unauthorized access, alteration, disclosure, or destruction.</p><h2>4. Your Rights</h2><p>You have the right to access, update, or delete your personal information at any time through your account settings.</p><h2>5. Cookies and Tracking</h2><p>Optimus CMS uses cookies and similar tracking technologies to enhance your experience and analyze usage patterns.</p><p>Last updated: January 2024</p>",
+                "<h1>Privacy Policy</h1><p>Morphix is committed to protecting your privacy. This Privacy Policy explains how we collect, use, and safeguard your information when you use our platform.</p><h2>1. Information We Collect</h2><p>We collect information that you provide directly to us, including account information, content you create, and usage data.</p><h2>2. How We Use Your Information</h2><p>We use the information we collect to provide, maintain, and improve Morphix services, process transactions, and communicate with you.</p><h2>3. Data Security</h2><p>We implement appropriate technical and organizational measures to protect your personal information against unauthorized access, alteration, disclosure, or destruction.</p><h2>4. Your Rights</h2><p>You have the right to access, update, or delete your personal information at any time through your account settings.</p><h2>5. Cookies and Tracking</h2><p>Morphix uses cookies and similar tracking technologies to enhance your experience and analyze usage patterns.</p><p>Last updated: January 2024</p>",
             userId: "1",
             description: "Privacy Policy",
             isPublic: true,
@@ -551,7 +551,7 @@ export const articleSeed: SeedTableDefinition<ArticleSeedRow> = {
     rows: [
         {
             id: 1,
-            slug: "welcome-to-optimus-cms",
+            slug: "welcome-to-morphix",
             status: "published",
             publishedAt: "2024-01-01 10:00:00",
             currentVersionId: 1,
@@ -574,6 +574,7 @@ export interface ArticleVersionSeedRow {
     title: string;
     summary: string;
     content: string;
+    publicationMeta: { slug: string; categoryId: number };
     coverImages: string[] | null;
     sortWeight: number;
     seoTitle: string;
@@ -597,12 +598,12 @@ export const articleVersionSeed: SeedTableDefinition<ArticleVersionSeedRow> = {
             id: 1,
             articleId: 1,
             versionNumber: 1,
-            title: "Welcome to Optimus CMS",
+            title: "Welcome to Morphix",
             summary:
-                "Optimus CMS is a powerful, modern content management system built with NestJS, React, and Next.js",
-            content: `Welcome to Optimus CMS
+                "Morphix is a powerful, modern content management system built with NestJS, React, and Next.js",
+            content: `Welcome to Morphix
 
-Optimus CMS is a full-stack content management system designed for modern web applications. Built with cutting-edge technologies including NestJS for the backend, React for the admin interface, and Next.js for the client-facing frontend, Optimus CMS provides a robust foundation for managing content, users, permissions, and more.
+Morphix is a full-stack content management system designed for modern web applications. Built with cutting-edge technologies including NestJS for the backend, React for the admin interface, and Next.js for the client-facing frontend, Morphix provides a robust foundation for managing content, users, permissions, and more.
 
 Key Features:
 - Flexible content management with article versioning
@@ -612,12 +613,13 @@ Key Features:
 - RESTful API architecture
 - TypeScript throughout for type safety
 
-Optimus CMS empowers developers and content creators to build and manage sophisticated web applications with ease.`,
+Morphix empowers developers and content creators to build and manage sophisticated web applications with ease.`,
+            publicationMeta: { slug: "welcome-to-morphix", categoryId: 1 },
             coverImages: null,
             sortWeight: 100,
-            seoTitle: "Welcome to Optimus CMS",
-            seoDescription: "Optimus CMS - A modern content management system built with NestJS, React, and Next.js",
-            seoKeywords: "Optimus,CMS,Content Management System,NestJS,React,Next.js",
+            seoTitle: "Welcome to Morphix",
+            seoDescription: "Morphix - A modern content management system built with NestJS, React, and Next.js",
+            seoKeywords: "Morphix,CMS,Content Management System,NestJS,React,Next.js",
             status: "published",
             isCurrent: true,
             userId: "1",

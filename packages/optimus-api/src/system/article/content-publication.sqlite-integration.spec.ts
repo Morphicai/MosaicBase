@@ -1,0 +1,84 @@
+import "reflect-metadata";
+import { Test } from "@nestjs/testing";
+import { INestApplication, ValidationPipe } from "@nestjs/common";
+import { Connection } from "typeorm";
+import request from "supertest";
+import { randomUUID } from "crypto";
+import { join } from "path";
+import { tmpdir } from "os";
+import { rmSync } from "fs";
+
+describe("content publication and media HTTP boundary", () => {
+    let app: INestApplication, authorization: string;
+    const file = join(tmpdir(), `morphix-content-${randomUUID()}.sqlite`);
+    const keys = ["DATABASE_PROVIDER", "SQLITE_DATABASE_PATH", "NODE_ENV", "TEST_MODE", "BYPASS_CAPTCHA", "CACHE_PROVIDER", "STORAGE_PROVIDER"];
+    const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+    beforeAll(async () => {
+        Object.assign(process.env, { DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: file, NODE_ENV: "e2e", TEST_MODE: "true", BYPASS_CAPTCHA: "true", CACHE_PROVIDER: "memory", STORAGE_PROVIDER: "memory" });
+        const { AppModule } = require("../../app.module");
+        const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+        await module.get(Connection).runMigrations({ transaction: "each" });
+        app = module.createNestApplication(); app.setGlobalPrefix("api");
+        app.useGlobalPipes(new ValidationPipe({ transform: true })); await app.init();
+        await request(app.getHttpServer()).post("/api/setup/initialize").send({ account: "contentadmin", password: "integration-test-password" }).expect(201);
+        // Captcha bypass is confined to this disposable NODE_ENV=e2e app.
+        const login = await request(app.getHttpServer()).post("/api/login").send({ account: "contentadmin", password: "integration-test-password", captchaId: "test-captcha-id", verifyCode: "1234" }).expect(201);
+        authorization = login.body.data.accessToken;
+    }, 90000);
+    afterAll(async () => { await app?.close(); for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } for (const suffix of ["", "-wal", "-shm", "-journal"]) rmSync(file + suffix, { force: true }); }, 30000);
+    const http = () => request(app.getHttpServer());
+
+    it("keeps v1 body, slug and category public while v2 remains a draft; publish and withdrawal switch visibility", async () => {
+        const category = await http().post("/api/category").set("Authorization", authorization).send({ name: "Draft category", code: "draft-category" }).expect(201);
+        const created = await http().post("/api/article").set("Authorization", authorization).send({ title: "Published marker", slug: "published-marker", categoryId: 1, content: "<p>Published body</p>" }).expect(201);
+        const id = created.body.data.id;
+        await http().get(`/api/public/articles/${id}`).expect(404);
+        await http().post(`/api/article/${id}/publish`).set("Authorization", authorization).expect(201);
+        await http().put(`/api/article/${id}`).set("Authorization", authorization).send({ title: "Private draft marker", slug: "private-draft-marker", categoryId: category.body.data.id, content: '<p>Draft body</p><script>alert(1)</script><a href="javascript:alert(1)" onclick="alert(1)">safe text</a>' }).expect(200);
+        const published = (await http().get(`/api/public/articles/${id}`).expect(200)).body.data;
+        expect(published.title).toBe("Published marker"); expect(published.slug).toBe("published-marker"); expect(Number(published.category.id)).toBe(1);
+        await http().get("/api/public/articles/slug/private-draft-marker").expect(404);
+        const search = await http().get("/api/public/articles/search?keyword=Private%20draft%20marker").expect(200);
+        expect(search.body.data.total).toBe(0);
+        await http().get(`/api/article/${id}`).expect(401);
+        const preview = (await http().get(`/api/article/${id}`).set("Authorization", authorization).expect(200)).body.data;
+        expect(preview.currentVersion.title).toBe("Private draft marker"); expect(preview.currentVersion.content).not.toMatch(/script|onclick|javascript:/i); expect(preview.currentVersion.content).toContain("safe text");
+        await http().post(`/api/article/${id}/publish`).set("Authorization", authorization).expect(201);
+        await http().get("/api/public/articles/slug/published-marker").expect(404);
+        expect((await http().get("/api/public/articles/slug/private-draft-marker").expect(200)).body.data.title).toBe("Private draft marker");
+        await http().post(`/api/article/${id}/archive`).set("Authorization", authorization).expect(201);
+        await http().get(`/api/public/articles/${id}`).expect(404);
+        const archived = (await http().get(`/api/article/${id}`).set("Authorization", authorization)).body.data;
+        await http().patch(`/api/article/${id}/version/${archived.publishedVersionId}`).set("Authorization", authorization).send({ content: "<p>Attempt to mutate published history</p>" }).expect(400);
+    });
+
+    it("returns conflicts for occupied slugs without replacing an article", async () => {
+        const body = { title: "Slug owner", slug: "unique-owner", categoryId: 1, content: "<p>Owner</p>" };
+        await http().post("/api/article").set("Authorization", authorization).send(body).expect(201);
+        await http().post("/api/article").set("Authorization", authorization).send(body).expect(409);
+    });
+
+    it("denies anonymous private and unknown files; registered owner can read private uploads", async () => {
+        const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZFoAAAAASUVORK5CYII=", "base64");
+        const uploaded = await http().post("/api/files/upload").set("Authorization", authorization).field("business", "article-content").field("needThumbnail", "false").attach("file", png, { filename: "private.png", contentType: "image/png" }).expect(200);
+        const media = uploaded.body.data[0];
+        expect(media.accessType).toBe("private"); expect(media.thumbnail_url).toBe("");
+        await http().get(`/api/proxy/file/${encodeURIComponent(media.fileKey)}`).expect(403);
+        await http().get("/api/proxy/file/production%2Fpublic%2Fbackup%2Funknown.png").expect(403);
+        await http().get(`/api/files/${media.id}/content`).expect(401);
+        const read = await http().get(`/api/files/${media.id}/content`).set("Authorization", authorization).expect(200);
+        expect(read.headers["cache-control"]).toContain("no-store"); expect(read.body).toEqual(png);
+    });
+
+    it("rejects executable files and forged images, and refuses deletion of referenced public media", async () => {
+        await http().post("/api/files/upload").set("Authorization", authorization).field("business", "article-content").field("accessType", "public").attach("file", Buffer.from('<svg onload="alert(1)"></svg>'), { filename: "active.svg", contentType: "image/svg+xml" }).expect(400);
+        await http().post("/api/files/upload").set("Authorization", authorization).field("business", "article-content").attach("file", Buffer.from("not an image"), { filename: "fake.png", contentType: "image/png" }).expect(400);
+        await http().post("/api/files/upload").set("Authorization", authorization).field("business", "article-content").attach("file", Buffer.alloc(10 * 1024 * 1024 + 1), { filename: "oversize.png", contentType: "image/png" }).expect(413);
+        const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZFoAAAAASUVORK5CYII=", "base64");
+        const upload = await http().post("/api/files/upload").set("Authorization", authorization).field("business", "article-content").field("accessType", "public").attach("file", png, { filename: "public.png", contentType: "image/png" }).expect(200);
+        const media = upload.body.data[0];
+        expect(media.accessType).toBe("public");
+        await http().post("/api/article").set("Authorization", authorization).send({ title: "References", slug: "references", categoryId: 1, content: `<p><img src="/api/proxy/file/${encodeURIComponent(media.fileKey)}" /></p>` }).expect(201);
+        await http().delete(`/api/files/${media.id}`).set("Authorization", authorization).expect(409);
+    });
+});

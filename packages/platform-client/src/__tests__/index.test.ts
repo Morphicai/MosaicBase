@@ -64,10 +64,10 @@ test("上传带 Bearer 前缀的 Authorization，且只加一次", async () => {
     assert.equal(captures[0].headers?.Authorization, "Bearer ct");
 });
 
-test("needThumbnail=false 不出现在表单里（Boolean('false') 是 true，传了就反了）", async () => {
+test("needThumbnail=false 传字符串 'false'，平台按显式布尔值解析", async () => {
     const captures = mockFetch(async () => ok([{ url: "/u" }]));
     await client().uploadFile(file, { token: "ct", needThumbnail: false });
-    assert.equal((captures[0].body as FormData).has("needThumbnail"), false);
+    assert.equal((captures[0].body as FormData).get("needThumbnail"), "false");
 });
 
 test("needThumbnail=true 传字符串 'true'", async () => {

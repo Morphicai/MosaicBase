@@ -182,15 +182,10 @@ export class StoragePathUtils {
      * // 返回: "dev/private/user/thumbnails/thumb_abc123.jpg"
      */
     static generateThumbnailPath(originalPath: string): string {
-        const pathInfo = this.parsePathInfo(originalPath);
-
-        return this.generatePath({
-            environment: pathInfo.environment,
-            accessType: pathInfo.accessType as AccessType,
-            business: pathInfo.business,
-            fileName: pathInfo.fileName.replace(/^thumb_/, ""), // 移除可能存在的前缀
-            isThumbnail: true,
-        });
+        const segments = originalPath.split("/");
+        const name = segments.pop().replace(/^thumb_/, "");
+        if (segments[segments.length - 1] === "thumbnails") segments.pop();
+        return [...segments, "thumbnails", `thumb_${name}`].join("/");
     }
 
     /**

@@ -1,6 +1,6 @@
 # T05：内容与媒体发布
 
-> 这是交付任务说明，尚未开始功能实施。实际状态与验收/收尾链接统一维护在 [总需求与整体进度](../../PUBLIC_BUILD_REQUIREMENTS.md)。
+> 这是交付任务说明。实际状态与验收/收尾链接统一维护在 [总需求与整体进度](../../PUBLIC_BUILD_REQUIREMENTS.md)。
 
 ## 1. 闭环目标
 
@@ -8,7 +8,7 @@
 
 - 覆盖需求：PB-03、PB-04、PB-05 的公开读取、PB-11 的内容处理、PB-15。
 - 验收场景：A-02、A-03、A-06 的内容部分、A-09 的内容部分。
-- 实施前建议建立独立 OpenSpec：`public-build-content-media-publishing`；当前尚未创建，不表示 apply-ready。
+- OpenSpec：`public-build-content-media-publishing`，执行与归档入口见总进度表。
 
 ## 2. 依赖与启动条件
 
@@ -48,4 +48,4 @@
 - [文章模型](../../../packages/optimus-api/src/system/article/entities/article.entity.ts)。
 - [版本模型](../../../packages/optimus-api/src/system/article-version/entities/article-version.entity.ts)。
 - [公开文章接口](../../../packages/optimus-api/src/system/article/public-article.controller.ts)。
-- [现有文章编辑器](../../../packages/optimus-ui/src/pages/articles/views/ArticleEditor.jsx)。
+- [Next 文章编辑器](../../../packages/optimus-admin/src/components/ArticleEditor.tsx)、[当前操作指南](../CONTENT_AND_MEDIA.md)。

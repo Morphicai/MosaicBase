@@ -60,6 +60,8 @@ export class StorageConfigService implements OnModuleInit {
 
             this.logger.log(`Storage service initialized with provider: ${provider}`);
 
+            if (typeof (this.storageService as any).initialize === "function") await (this.storageService as any).initialize();
+
             // 执行初始健康检查
             await this.performHealthCheck();
 
