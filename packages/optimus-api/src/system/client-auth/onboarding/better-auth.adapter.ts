@@ -1,9 +1,8 @@
-import { OnboardingAdapter, ProviderInspectionContext, ProviderSettingsChange, assertSafeSettingsOutput } from '@optimus/auth-provider-contract';
+import { OnboardingAdapter, ProviderInspectionContext, ProviderSettingsChange, assertSafeSettingsOutput, assertProviderInspection } from '@optimus/auth-provider-contract';
 import { BadRequestException, ConflictException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import { withOidcInspection } from './provider-inspection.adapters';
 
-const methods = { email: { slug: 'email', name: '邮箱密码', icon: 'email' }, google: { slug: 'google', name: 'Google', icon: 'google' },
-  github: { slug: 'github', name: 'GitHub', icon: 'github' }, microsoft: { slug: 'microsoft', name: 'Microsoft', icon: 'microsoft' } };
+const methodKey = (value: unknown): value is string => typeof value === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(value);
 export function betterAuthOrigin(issuer: unknown): string {
   const url = new URL(String(issuer));
   const local = process.env.NODE_ENV !== 'production' && url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname);
@@ -36,25 +35,28 @@ export function withBetterAuthManagement(base: OnboardingAdapter): OnboardingAda
       const normalized = base.normalizeSource ? base.normalizeSource(connectionValues) : base.normalizeManual(connectionValues);
       return { ...normalized, publicConfig: { ...normalized.publicConfig, prompt: 'login' }, ...((normalized.runtimeSecret || managementKey) ? { runtimeSecret: { ...normalized.runtimeSecret, ...(managementKey ? { managementKey: String(managementKey) } : {}) } } : {}) };
     },
-    manifest: { ...base.manifest, runtimePublicFields: [...(base.manifest.runtimePublicFields || []), 'prompt'], admin: { panelKey: 'better-auth-connect' }, settings: { panelKey: 'better-auth-settings', operations: Object.keys(methods).map(key => ({ key, label: methods[key].name, requiredScopes: [] })) },
-      runtimeMethods: { ...base.manifest.runtimeMethods, ...Object.fromEntries(Object.keys(methods).map(key => [key, { driverKey: 'better-auth-oidc', methodKind: key, mode: 'redirect' as const }])) },
+    manifest: { ...base.manifest, runtimePublicFields: [...(base.manifest.runtimePublicFields || []), 'prompt'], admin: { panelKey: 'better-auth-connect' }, settings: { panelKey: 'better-auth-settings', operations: [{ key: 'configure', label: '保存供应商配置', requiredScopes: [] }] },
+      runtimeMethods: base.manifest.runtimeMethods, runtimeMethodFamilies: [{ driverKey: 'better-auth-oidc', mode: 'redirect' }],
       runtimeSecretFields: [...base.manifest.runtimeSecretFields, { key: 'managementKey', label: '专用管理 Key', type: 'secret', required: false, help: '与微服务的 BETTER_AUTH_MANAGEMENT_KEY 配对；用于管理其登录方式，不是 Google Secret' }] },
     readSettings: context => supplierRequest(context, true),
-    updateSettings: (context, change) => supplierRequest(context, true, change),
+    updateSettings: (context, change) => {
+      if (change.operationKey !== 'configure' || !methodKey(change.input?.key) || !change.input?.values || typeof change.input.values !== 'object') throw new BadRequestException('供应商配置输入无效');
+      return supplierRequest(context, true, { operationKey: change.input.key, expectedRevision: change.expectedRevision, input: change.input.values as Record<string, unknown> });
+    },
     describeMethod(context, key) {
       if (key === 'hosted-login') return oidc.describeMethod(context, key);
-      return methods[key] ? { driverKey: 'better-auth-oidc', methodKind: key, mode: 'redirect', publicConfig: { authMethod: key } } : null;
+      return methodKey(key) ? { driverKey: 'better-auth-oidc', methodKind: key, mode: 'redirect', publicConfig: { authMethod: key } } : null;
     },
     checkRuntime(connection) {
       const result = oidc.checkRuntime(connection);
-      if (connection.driverKey === 'better-auth-oidc' && !methods[String(connection.publicConfig.authMethod)]) return { configuration: 'needs_setup', reasonCode: 'invalid_better_auth_method' };
+      if (connection.driverKey === 'better-auth-oidc' && !methodKey(connection.publicConfig.authMethod)) return { configuration: 'needs_setup', reasonCode: 'invalid_better_auth_method' };
       return result;
     },
     describePublicMethod(connection, info) {
       if (connection.driverKey !== 'better-auth-oidc') return oidc.describePublicMethod(connection, info);
-      const identity = methods[String(connection.publicConfig.authMethod)];
-      if (!identity || this.checkRuntime(connection).configuration !== 'passed') return null;
-      return { kind: String(connection.publicConfig.authMethod), ...identity, name: info.displayName || identity.name, mode: 'redirect' };
+      const key = connection.publicConfig.authMethod;
+      if (!methodKey(key) || !info.slug || !info.icon || this.checkRuntime(connection).configuration !== 'passed') return null;
+      return { kind: key, slug: info.slug, icon: info.icon, name: info.displayName, mode: 'redirect' };
     },
     async inspect(context) {
       const result = await oidc.inspect(context);
@@ -64,12 +66,15 @@ export function withBetterAuthManagement(base: OnboardingAdapter): OnboardingAda
         if (directory.version !== 1 || directory.issuer !== context.publicConfig.issuer || !Array.isArray(directory.methods)) throw Error('Invalid method directory');
         result.coverage = { complete: true, description: 'Better Auth 当前运行实例的登录方式目录' };
         result.methods = [...result.methods, ...directory.methods.map(method => {
-          if (!methods[method.methodKey] || method.slug !== methods[method.methodKey].slug || method.mode !== 'redirect' || !method.revision) throw Error('Invalid method');
+          if (!methodKey(method.methodKey) || method.methodKey === 'hosted-login' || method.mode !== 'redirect' || typeof method.revision !== 'string' || !method.revision || !method.capabilities?.signIn) throw Error('Invalid method');
           return { methodKey: method.methodKey, kind: method.methodKey, slug: method.slug, name: method.name, icon: method.icon, mode: 'redirect' as const,
             configuration: 'passed' as const, upstreamState: 'enabled' as const, listed: true, capabilities: method.capabilities };
         })];
+        if (new Set(directory.methods.map(method => method.methodKey)).size !== directory.methods.length) throw Error('Duplicate method');
         if (!directory.methods.length) result.methods = [];
+        assertProviderInspection(result);
       } catch {
+        result.methods = [];
         result.connectionStatus = 'unknown'; result.coverage.complete = false;
         result.issues.push({ code: 'better_auth_methods_unavailable', message: '无法读取 Better Auth 当前登录方式，请检查微服务版本和配置' });
       }

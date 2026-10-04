@@ -83,7 +83,7 @@ export class AuthProviderSourceService {
         if (plugin.checkRuntime(source).configuration !== 'passed') return null;
         const observed = Array.isArray(integration?.discoverySnapshot?.methods) ? (integration.discoverySnapshot.methods as any[]).find(method => method.methodKey === row.upstreamMethodKey) : null;
         const descriptor = plugin.describePublicMethod(source, { kind: row.methodKind, methodKey: row.upstreamMethodKey, displayName: row.displayName,
-            capabilities: observed?.capabilities });
+            capabilities: observed?.capabilities, slug: observed?.slug, icon: observed?.icon });
         if (!descriptor) return null;
         assertProviderPublicMethod(descriptor);
         if (descriptor.credentialRequest && descriptor.credentialRequest.connectionKey !== row.connectionKey) throw new BadRequestException('Public method scope mismatch');

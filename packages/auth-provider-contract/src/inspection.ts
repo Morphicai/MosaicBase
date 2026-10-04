@@ -58,6 +58,8 @@ export interface ProviderPublicationContext {
   kind: string | null;
   methodKey: string | null;
   displayName: string;
+  slug?: string;
+  icon?: string;
   capabilities?: { signIn: boolean; signUp: boolean; recovery: boolean };
 }
 

@@ -26,7 +26,9 @@ test('management → runtime → directory → publication → exact method → 
   const net = await import('node:net'), holder = net.createServer(); await new Promise(resolve => holder.listen(0, '127.0.0.1', resolve)); const supplierPort = holder.address().port; await new Promise(resolve => holder.close(resolve));
   const baseURL = `http://127.0.0.1:${supplierPort}`, clientSecret = randomBytes(32).toString('hex'), managementKey = randomBytes(32).toString('hex');
   await migrateProvider({ databaseConfig: { type: 'better-sqlite3', database: sqlitePath } });
-  const supplier = await createBetterAuthProvider({ baseURL, secret: randomBytes(32).toString('hex'), clientId: 'optimus-broker', clientSecret, managementKey, redirectUri: 'http://localhost:8084/api/auth/callback', sqlitePath });
+  const messages = [];
+  const supplier = await createBetterAuthProvider({ baseURL, secret: randomBytes(32).toString('hex'), clientId: 'optimus-broker', clientSecret, managementKey, redirectUri: 'http://localhost:8084/api/auth/callback', sqlitePath,
+    rateLimit: { enabled: false }, mailTransport: { sendMail: async message => messages.push(message) } });
   const server = providerHttpServer(supplier, { baseURL }); await new Promise(resolve => server.listen(supplierPort, '127.0.0.1', resolve));
   let database, app;
   try {
@@ -75,7 +77,7 @@ test('management → runtime → directory → publication → exact method → 
     assert.equal((await adminCall('POST', '/api/auth/onboarding/default-better-auth', {})).connectionKey, pairing.connectionKey);
     assert.equal(await repo(Integration).count(), 1);
     const settings = await adminCall('GET', root + '/settings');
-    await adminCall('POST', root + '/settings', { operationKey: 'google', expectedRevision: settings.revision, input: { enabled: true, clientId: 'fixture-google-id', clientSecret: 'fixture-google-secret' } });
+    await adminCall('POST', root + '/settings', { operationKey: 'configure', expectedRevision: settings.revision, input: { key: 'google', values: { enabled: true, clientId: 'fixture-google-id', clientSecret: 'fixture-google-secret' } } });
     const directoryResult = await adminCall('GET', root + '/methods'); assert.ok(directoryResult.methods.find(method => method.methodKey === 'google' && method.supported));
     const imported = await adminCall('POST', root + '/methods/email/import', {}), google = await adminCall('POST', root + '/methods/google/import', {});
     const emailConnection = await repo(Connection).findOneOrFail({ where: { connectionKey: imported.connectionKey } });
@@ -111,15 +113,41 @@ test('management → runtime → directory → publication → exact method → 
     const beforeSessions = await repo(Session).count(), staleBegin = await auth.begin({ connectionKey: imported.connectionKey });
     assert.equal(staleBegin.error, null);
     const current = await adminCall('GET', root + '/settings');
-    const changed = await adminCall('POST', root + '/settings', { operationKey: 'email', expectedRevision: current.revision, input: { enabled: true, registrationEnabled: true } });
+    const changed = await adminCall('POST', root + '/settings', { operationKey: 'configure', expectedRevision: current.revision, input: { key: 'email', values: { enabled: true, registrationEnabled: true } } });
     const changedCallback = await supplierLogin(staleBegin.data.authorizationUrl, 'fixture-user@example.test');
     assert.equal((await fetch(origin + changedCallback.pathname + changedCallback.search, { redirect: 'manual' })).status, 400);
     assert.equal(await repo(Session).count(), beforeSessions);
-    const disabled = await adminCall('POST', root + '/settings', { operationKey: 'email', expectedRevision: changed.revision, input: { enabled: false } });
+    const disabled = await adminCall('POST', root + '/settings', { operationKey: 'configure', expectedRevision: changed.revision, input: { key: 'email', values: { enabled: false } } });
     await adminCall('GET', root + '/methods');
     assert.ok(!(await runtime.publicConfig('default-client')).methods.some(method => method.connectionKey === imported.connectionKey));
     assert.equal((await auth.begin({ connectionKey: imported.connectionKey })).error.status, 400); // Even a cached SDK config cannot bypass supplier shutdown.
-    await adminCall('POST', root + '/settings', { operationKey: 'email', expectedRevision: disabled.revision, input: { enabled: true } });
+    await adminCall('POST', root + '/settings', { operationKey: 'configure', expectedRevision: disabled.revision, input: { key: 'email', values: { enabled: true } } });
+    const configure = async (key, values) => adminCall('POST', root + '/settings', { operationKey: 'configure', expectedRevision: (await adminCall('GET', root + '/settings')).revision, input: { key, values } });
+    await configure('delivery-mail', { enabled: true, host: 'smtp.example.test', port: 587, user: 'fixture', smtpPass: 'private-fixture-smtp', from: 'auth@example.test' });
+    await configure('email-otp', { enabled: true });
+    const discovered = await adminCall('GET', root + '/methods');
+    assert.ok(discovered.methods.find(method => method.methodKey === 'email-otp' && method.supported));
+    const otpPath = await adminCall('POST', root + '/methods/email-otp/import', {});
+    const otpConnection = await repo(Connection).findOneOrFail({ where: { connectionKey: otpPath.connectionKey } });
+    await control.bindConnection('default-client', { connectionId: String(otpConnection.connectionId), enabled: true });
+    await auth.getConfig();
+    const otpBegin = await auth.begin({ connectionKey: otpPath.connectionKey }); assert.equal(otpBegin.error, null);
+    const otpRedirect = await fetch(otpBegin.data.authorizationUrl, { redirect: 'manual' });
+    const otpLoginPage = new URL(otpRedirect.headers.get('location'), baseURL);
+    const otpHeaders = { origin: baseURL, 'content-type': 'application/json' }, email = 'fixture-user@example.test';
+    assert.equal((await fetch(baseURL + '/api/auth/email-otp/send-verification-otp', { method: 'POST', headers: otpHeaders, body: JSON.stringify({ email, type: 'sign-in' }) })).status, 200);
+    const code = messages.at(-1).text.match(/\b\d{6}\b/)[0];
+    const otpSigned = await fetch(baseURL + '/api/auth/sign-in/email-otp', { method: 'POST', headers: otpHeaders, body: JSON.stringify({ email, otp: code, oauth_query: otpLoginPage.search.slice(1) }) });
+    assert.equal(otpSigned.status, 200); const otpResult = await otpSigned.json();
+    let otpUrl = otpResult.url;
+    if (!otpUrl) {
+      const consent = await fetch(baseURL + '/api/auth/oauth2/consent', { method: 'POST', headers: { ...otpHeaders, cookie: otpSigned.headers.getSetCookie().map(value => value.split(';')[0]).join('; ') }, body: JSON.stringify({ accept: true, oauth_query: otpLoginPage.search.slice(1) }) });
+      assert.equal(consent.status, 200); otpUrl = (await consent.json()).url;
+    }
+    const otpCallback = new URL(otpUrl, baseURL);
+    assert.equal((await client.request('GET', otpCallback.pathname + otpCallback.search)).httpStatus, 302);
+    assert.equal((await client.request('GET', '/api/auth/session')).data.user.userId, userId);
+    await client.request('POST', '/api/auth/session/logout');
     assert.equal(await repo(User).count(), 1); assert.equal(await repo(Local).count(), 0);
     assert.ok(!JSON.stringify(redactor.sanitize(admin.calls)).includes('fixture-google-secret')); assert.ok(!JSON.stringify(logs).includes('fixture-google-secret'));
     auth.dispose();

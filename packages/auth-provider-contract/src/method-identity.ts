@@ -2,6 +2,7 @@
 export const STANDARD_AUTH_METHOD_SLUGS = [
   'google', 'microsoft', 'apple', 'github', 'facebook', 'discord', 'kakao', 'linkedin', 'twitter',
   'wechat', 'slack', 'workos', 'keycloak', 'bitbucket', 'gitlab', 'notion', 'spotify', 'zoom',
+  'tiktok', 'line', 'twitch', 'reddit', 'passkey',
   'email', 'phone', 'username-password', 'anonymous', 'oidc', 'saml', 'custom',
 ] as const;
 

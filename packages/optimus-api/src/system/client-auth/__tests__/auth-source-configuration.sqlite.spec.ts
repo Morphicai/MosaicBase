@@ -118,16 +118,15 @@ describe("source configuration with actual encrypted SQLite persistence", () => 
         expect(await sources.check(restored)).toMatchObject({signIn:"pending"});
     });
 
-    it("creates native and direct Google sources without external Integration rows, supports metadata edits and omits sensitive transaction metadata",async()=>{
+    it("creates native sources, rejects removed direct Google setup, supports metadata edits and omits sensitive transaction metadata",async()=>{
         const native=await managed.createSource({providerKind:"username-password",displayName:"用户名密码",values:{allowUsername:true,registrationEnabled:true}});
         expect(native.sourceType).toBe("connection");
-        const google=await managed.createSource({providerKind:"google",displayName:"Google 直连",values:{clientId:"fixture.apps.googleusercontent.com",clientSecret:"direct-fixture",redirectUri:"http://localhost:8084/api/auth/callback"}});
-        const path=await database.getRepository(AuthConnectionEntity).findOneOrFail({where:{connectionKey:google.sourceKey}});
+        await expect(managed.createSource({providerKind:"google",displayName:"Google 直连",values:{}})).rejects.toThrow("Unknown Provider Extension");
+        const path=await database.getRepository(AuthConnectionEntity).findOneOrFail({where:{connectionKey:native.sourceKey}});
         expect(await database.getRepository(AuthProviderIntegrationEntity).count()).toBe(0);
-        expect(await sources.check(path)).toMatchObject({configuration:"passed",signIn:"pending"});
-        const config=path.publicConfig;
-        await managed.configureSource("connection",google.sourceKey,{displayName:"换个显示名称",values:{clientId:config.clientId,redirectUri:config.redirectUri}});
-        expect(await database.getRepository(AuthCredentialEntity).count()).toBe(1);
+        expect(await sources.check(path)).toMatchObject({configuration:"passed",signIn:"passed"});
+        await managed.configureSource("connection",native.sourceKey,{displayName:"换个显示名称",values:{allowUsername:true,registrationEnabled:true}});
+        expect(await database.getRepository(AuthCredentialEntity).count()).toBe(0);
         await expect(managed.createSource({providerKind:"username-password",displayName:"phone",values:{allowUsername:false,allowPhone:true}})).rejects.toThrow("尚未支持");
         const realm=await database.getRepository(AuthRealmEntity).findOneOrFail({where:{realmKey:"shop"}});
         const tx=database.getRepository(AuthTransactionEntity);

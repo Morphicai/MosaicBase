@@ -8,8 +8,8 @@
     ".": "./src/service.mjs"
   },
   "scripts": {
-    "build": "node --check src/service.mjs && node --check src/server.mjs",
-    "dev": "node src/server.mjs",
+    "build": "node scripts/build-client.mjs && node --check src/service.mjs && node --check src/server.mjs",
+    "dev": "node scripts/build-client.mjs && node src/server.mjs",
     "migration:run": "node src/migrate.mjs",
     "test": "node --test src/__tests__/*.test.mjs"
   },
@@ -17,12 +17,18 @@
     "node": ">=22.12"
   },
   "dependencies": {
-    "better-auth": "1.7.6",
     "@better-auth/oauth-provider": "1.7.6",
+    "@better-auth/passkey": "1.7.6",
     "@optimus/database-config": "workspace:*",
+    "better-auth": "1.7.6",
     "better-sqlite3": "12.11.1",
+    "jose": "6.2.2",
     "mysql2": "3.23.4",
-    "typeorm": "0.2.45",
-    "reflect-metadata": "0.1.14"
+    "nodemailer": "10.0.14",
+    "reflect-metadata": "0.1.14",
+    "typeorm": "0.2.45"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
   }
 }

@@ -99,6 +99,8 @@ export interface OnboardingAdapterManifest {
   /** Credential fields identifying the immutable upstream management scope (not secret values). */
   managementIdentityFields?: string[];
   runtimeMethods?: Record<string, { driverKey: string; methodKind: string; mode: "redirect" | "form" | "custom-ui" }>;
+  /** Deployed adapter may describe dynamic method names, only within these fixed execution protocols. */
+  runtimeMethodFamilies?: Array<{ driverKey: string; mode: "redirect" | "form" | "custom-ui" }>;
   manualPublicFields: OnboardingFieldDefinition[];
   runtimeSecretFields: OnboardingFieldDefinition[];
   provisioningCredentialFields: OnboardingFieldDefinition[];
@@ -179,6 +181,9 @@ export class OnboardingAdapterRegistry {
       throw new Error(`Duplicate onboarding provider kind: ${manifest.providerKind}`);
     }
     if (manifest.settings) assertSettingsDescriptor(manifest.settings);
+    for (const family of manifest.runtimeMethodFamilies || []) {
+      if (!/^[a-z][a-z0-9-]{0,63}$/.test(family.driverKey) || !['redirect', 'form', 'custom-ui'].includes(family.mode)) throw new Error('Invalid runtime method family');
+    }
     this.adapters.set(manifest.providerKind, adapter);
   }
 

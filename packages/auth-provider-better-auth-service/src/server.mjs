@@ -31,7 +31,11 @@ export function providerHttpServer(provider, options) {
       return;
     }
     if (incoming.method === 'GET' && url.pathname === '/health') { outgoing.writeHead(200, {'content-type':'application/json'}).end(JSON.stringify({ok:true,service:'auth-provider-better-auth',protocol:'oidc'}));return; }
-    if (incoming.method === 'GET' && url.pathname === '/login') { outgoing.writeHead(200, {'content-type':'text/html;charset=utf-8','cache-control':'no-store'}).end(login);return; }
+    if (incoming.method === 'GET' && ['/login', '/account', '/recover', '/reset-password', '/verify-email'].includes(url.pathname)) { outgoing.writeHead(200, {'content-type':'text/html;charset=utf-8','cache-control':'no-store','referrer-policy':'no-referrer'}).end(login);return; }
+    if (incoming.method === 'GET' && url.pathname === '/assets/auth-client.js') {
+      try { const script = readFileSync(new URL('../dist/auth-client.js', import.meta.url)); outgoing.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-cache' }).end(script); }
+      catch { outgoing.writeHead(503).end('Build the supplier client assets first'); } return;
+    }
     if (incoming.method === 'GET' && url.pathname === '/continue') { outgoing.writeHead(200, {'content-type':'text/html;charset=utf-8','cache-control':'no-store'}).end(continuation);return; }
     // Standard server metadata can be requested at the issuer's configured discovery path.
     if (incoming.method === 'GET' && url.pathname === '/api/auth/.well-known/openid-configuration') {
@@ -39,9 +43,11 @@ export function providerHttpServer(provider, options) {
     }
     if (!url.pathname.startsWith('/api/auth/')) {outgoing.writeHead(404).end();return;}
     try {
+      await provider.prepareRuntime();
       const chunks=[];let bytes=0;
       for await(const chunk of incoming){bytes+=chunk.length;if(bytes>65536)throw Error('request exceeds limit');chunks.push(chunk);}
       const headers = new Headers();for(const[key,value]of Object.entries(incoming.headers))if(value!==undefined)headers.set(key,Array.isArray(value)?value.join(','):value);
+      headers.set('x-optimus-client-ip', incoming.socket.remoteAddress || 'unknown');
       const response = await provider.auth.handler(new Request(url,{method:incoming.method,headers,
         ...(!['GET','HEAD'].includes(incoming.method)?{body:Buffer.concat(chunks)}:{})}));
       if (incoming.method === 'GET' && url.pathname === '/api/auth/oauth2/authorize' && response.status === 200) {

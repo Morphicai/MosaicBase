@@ -26,7 +26,7 @@ assert.equal(paired.ready, true); assert.equal(paired.isDefault, true);
 const root = '/api/auth/onboarding/integrations/' + encodeURIComponent(paired.sourceKey);
 const before = (await cli('admin', ['api', 'call', 'GET', root + '/settings'])).data;
 const email = before.values.methods.find(method => method.methodKey === 'email'); assert.ok(email?.enabled, 'Enable Better Auth email before running this acceptance');
-const saved = (await cli('admin', ['api', 'call', 'POST', root + '/settings'], { operationKey: 'email', expectedRevision: before.revision, input: { enabled: true, registrationEnabled: email.registrationEnabled } })).data;
+const saved = (await cli('admin', ['api', 'call', 'POST', root + '/settings'], { operationKey: 'configure', expectedRevision: before.revision, input: { key: 'email', values: { enabled: true, registrationEnabled: email.registrationEnabled } } })).data;
 assert.ok(Number(saved.revision) > Number(before.revision));
 const directory = (await cli('admin', ['api', 'call', 'GET', root + '/methods'])).data;
 assert.ok(directory.methods.some(method => method.methodKey === 'email' && method.supported));

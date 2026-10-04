@@ -1,0 +1,79 @@
+{
+  "user": {
+    "modelName": "op_ba_user",
+    "indexes": [],
+    "fields": {
+      "username": {
+        "type": "string",
+        "required": false,
+        "unique": true
+      },
+      "displayUsername": {
+        "type": "string",
+        "required": false
+      },
+      "phoneNumber": {
+        "type": "string",
+        "required": false,
+        "unique": true
+      },
+      "phoneNumberVerified": {
+        "type": "boolean",
+        "required": false
+      }
+    },
+    "order": 1
+  },
+  "passkey": {
+    "fields": {
+      "name": {
+        "type": "string",
+        "required": false
+      },
+      "publicKey": {
+        "type": "string",
+        "required": true
+      },
+      "userId": {
+        "type": "string",
+        "required": true,
+        "index": true,
+        "references": {
+          "model": "user",
+          "field": "id"
+        }
+      },
+      "credentialID": {
+        "type": "string",
+        "required": true,
+        "index": true
+      },
+      "counter": {
+        "type": "number",
+        "required": true
+      },
+      "deviceType": {
+        "type": "string",
+        "required": true
+      },
+      "backedUp": {
+        "type": "boolean",
+        "required": true
+      },
+      "transports": {
+        "type": "string",
+        "required": false
+      },
+      "createdAt": {
+        "type": "date",
+        "required": false
+      },
+      "aaguid": {
+        "type": "string",
+        "required": false
+      }
+    },
+    "indexes": [],
+    "modelName": "op_ba_passkey"
+  }
+}

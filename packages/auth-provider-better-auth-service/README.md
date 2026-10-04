@@ -13,20 +13,21 @@ Use the ignored `.env.local` file (see `.env.example`) and run via `mx-env run`.
 pnpm --filter @optimus/database-config build
 cd packages/auth-provider-better-auth-service
 mx-env run --no-global -f .env.local -- node src/migrate.mjs
+pnpm build
 mx-env run --no-global -f .env.local -- node src/server.mjs
 ```
 
 `BETTER_AUTH_BASE_URL` fixes the public origin. OIDC issuer is `<origin>/api/auth`, discovery is `<issuer>/.well-known/openid-configuration`, standard callback is the configured platform `/api/auth/callback`. Runtime database selection uses SQLite or MySQL; `DATABASE_*`/`SQLITE_DATABASE_PATH` are shared environment names.
 
-Create a platform Integration of kind `better-auth` with issuer, Client ID, fixed callback and write-only Client Secret, then import and publish its hosted path. Publication does not require an administrator trial. A dedicated `BETTER_AUTH_MANAGEMENT_KEY` pairs the platform's Better Auth management panel with this service. Email/password and configured Google/GitHub/Microsoft paths can be managed and published independently.
+Create a platform Integration of kind `better-auth` with issuer, Client ID, fixed callback and write-only Client Secret, then import and publish its hosted path. Publication does not require an administrator trial. A dedicated `BETTER_AUTH_MANAGEMENT_KEY` pairs the platform's Better Auth management panel with this service. The catalog supports 18 social methods plus email/password, username/password, email OTP, Magic Link, phone OTP and Passkey. Configure SMTP or Twilio before enabling methods that need delivery; new methods default to off. All use supplier-hosted pages and standard OIDC. Passkey requires a DNS hostname (HTTPS, or localhost in development); IP origins are rejected.
 
-Managed settings are encrypted in `op_ba_auth_settings` and loaded on restart. Saving initializes a candidate instance, commits an optimistic revision and switches the running instance. Google credentials belong to this service; API responses only expose `clientSecretConfigured`. Schema changes still run through the single TypeORM migration mechanism. The current hot switch assumes a single supplier process; distributed instance notifications are not implemented.
+Managed settings are encrypted in `op_ba_auth_settings` and loaded on restart. Saving initializes a candidate instance, commits an optimistic revision and switches the running instance. Supplier credentials belong to this service; API responses only expose presence flags. Apple private keys generate short-lived client secrets automatically. Schema changes still run through the single TypeORM migration mechanism. The current hot switch assumes a single supplier process; distributed instance notifications are not implemented.
 
 Exact OIDC paths prove the actual authentication method and revision from server-owned Session fields through the official claims extension. They do not grant raw Google canonical identity or cross-provider email trust. Google uses a controlled upstream fixture in automated tests; current dev email login completed real CLI/Portal/Profile/refresh/logout acceptance. Real cloud Google/GitHub/Microsoft authorization remains separate. Details: [management loop](../../docs/AUTH_BETTER_AUTH_MANAGEMENT.md).
 
 ## Model and migrations
 
-Better Auth / OAuth Provider / JWT are pinned to 1.7.6. `src/db/schema-1.7.6.json` freezes 12 core/plugin tables with `op_ba_*` names. The sole structure mechanism is a TypeORM migration; Better Auth's built-in SQL adapter handles queries. No library CLI migrate, synchronize or Domain-scoped custom CRUD adapter runs.
+Better Auth / OAuth Provider / JWT are pinned to 1.7.6. `src/db/schema-1.7.6.json` freezes 12 core/plugin tables with `op_ba_*` names. Username/phone fields and the Passkey table are frozen separately in `common-methods-1.7.6.json`. The sole structure mechanism is a TypeORM migration; Better Auth's built-in SQL adapter handles queries. No library CLI migrate, synchronize or Domain-scoped custom CRUD adapter runs.
 
 A configured first-party OIDC RP is seeded via the supported database adapter. Its secret is stored through an explicit SHA-256 hash strategy, not plaintext. Dynamic client registration is closed. The supplier keeps its own account-linking policy conservative (`disableImplicitLinking`). Multiple platform Domains map independently; use separate provider instances/storage when credential-store isolation is required.
 

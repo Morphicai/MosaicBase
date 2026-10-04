@@ -241,7 +241,8 @@ export class AuthProviderIntegrationService {
             methods: await Promise.all(methods.map(async method => {
             const connection = paths.find(path => path.upstreamMethodKey === method.methodKey);
                 const runtime = adapter.describeMethod(context, method.methodKey);
-                const declared = runtime && Object.values(adapter.manifest.runtimeMethods || {}).some(item => item.driverKey === runtime.driverKey && item.methodKind === runtime.methodKind);
+                const declared = runtime && (Object.values(adapter.manifest.runtimeMethods || {}).some(item => item.driverKey === runtime.driverKey && item.methodKind === runtime.methodKind && item.mode === runtime.mode) ||
+                    adapter.manifest.runtimeMethodFamilies?.some(item => item.driverKey === runtime.driverKey && item.mode === runtime.mode));
                 const supported = !!declared && this.control.canExecuteDriver(runtime.driverKey);
                 return { ...method, supported, unsupportedReason: supported ? null : declared ? 'runtime_driver_unavailable' : 'method_driver_not_implemented',
                     connectionKey: connection?.connectionKey || null, connectionId: connection?.connectionId || null,

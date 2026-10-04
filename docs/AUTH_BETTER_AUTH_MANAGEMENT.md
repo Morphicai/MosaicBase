@@ -1,12 +1,12 @@
 # Better Auth 配置与默认供应商闭环
 
-日期：2026-10-04。变更：`openspec/changes/better-auth-management-loop`。
+日期：2026-10-04。变更：`openspec/changes/better-auth-management-loop`、`openspec/changes/better-auth-common-methods`。
 
 ## 本次交付
 
 Better Auth 继续运行在独立的 8106 微服务中，平台保留业务用户、RCAM、Realm 和业务 Session。现有后台通过供应商 React 面板管理其登录设置，不需要官方云 Dashboard 或第三方 Studio。
 
-第一批提供邮箱密码、Google、GitHub、Microsoft 的配置。扩展时在供应商 `method-catalog.mjs` 声明方式，并同步 Adapter 的部署运行目录；管理表单消费供应商字段描述。现阶段均为 redirect：邮箱密码表单和第三方跳转由供应商托管页完成。现有 Supabase form 和原生用户名路径继续使用自身模式。
+当前目录提供 24 种方式：邮箱密码、用户名密码、邮箱验证码、Magic Link、手机验证码、Passkey，以及 18 种第三方登录。供应商 `method-catalog.mjs` 是元数据、字段及默认配置的统一来源；Adapter 声明固定 `better-auth-oidc / redirect` 执行范围，消费动态目录，无需同步品牌名单。管理表单消费供应商字段描述。新增方式均为 redirect，交互由供应商托管页完成。现有 Supabase form 和原生用户名路径继续使用自身模式。
 
 配置完成表示运行实例已加载相应设置，不表示第三方应用凭据和真实用户授权已经验收；后台发布无需试登录。当前 dev 邮箱已完成真实完整闭环；Google 用真实库及受控上游 HTTP fixture 验证；真实 Google/GitHub/Microsoft 云授权尚未执行。
 
@@ -20,7 +20,7 @@ Better Auth 继续运行在独立的 8106 微服务中，平台保留业务用�
 | OIDC Driver / RCAM | 标准 Code/PKCE/nonce/JWKS、本次方式/版本验证、平台 UUID 和业务 Cookie |
 | SDK / UI | 读取描述，按 connectionKey 精确选择；未指定时遵循 Realm 默认路径 |
 
-后台路径：认证来源 → Better Auth → 接入与检查。上半部分配置 Broker 连接，下半部分配置供应商登录方式。方式下拉选择后配置启停、应用 Client ID、只写 Client Secret；Microsoft 还可设置 Tenant ID。第三方回调由供应商 baseURL 推导并可复制。保存成功后回到登录方式列表导入、发布到项目。
+后台路径：认证来源 → Better Auth → 接入与检查。上半部分配置 Broker 连接，下半部分配置供应商登录方式。方式下拉可搜索；同一面板可选择登录方式及邮件/短信发送通道。Microsoft 可设置 Tenant ID，TikTok 使用 Client Key，Apple 使用 Services ID、Team ID、Key ID 和只写私钥；其余按官方字段配置。第三方回调由供应商 baseURL 推导并可复制。保存成功后回到登录方式列表导入、发布到项目。
 
 当前 dev 复用 `better-auth-653b0acc`，原显示名 `Better Auth · Probe` 保留；默认托管路径为 `better-auth-653b0acc-federated-a97afc96`，精确邮箱路径为 `better-auth-653b0acc-email-9d7ea94e`。其它供应商和现有用户没有重建。
 
@@ -31,7 +31,7 @@ Better Auth 继续运行在独立的 8106 微服务中，平台保留业务用�
 | 接口 | 作用 |
 | --- | --- |
 | GET /api/auth/onboarding/integrations/:key/settings | 调部署 Adapter 读取安全设置摘要 |
-| POST /api/auth/onboarding/integrations/:key/settings | operationKey/input/expectedRevision，按固定来源更新 |
+| POST /api/auth/onboarding/integrations/:key/settings | operationKey=configure、input={key,values}、expectedRevision，按固定来源更新 |
 | POST /api/auth/onboarding/default-better-auth | 用显式服务端部署值配对；makeDefault=true 才显式选择默认 |
 
 微服务接口：
@@ -48,7 +48,7 @@ Better Auth 继续运行在独立的 8106 微服务中，平台保留业务用�
 
 `op_ba_auth_settings` 存单例版本及 AES-GCM 密文，专用加密 key 从供应商 BETTER_AUTH_SECRET 按用途派生。方式有独立 revision，保存冲突返回 409。候选实例初始化和数据库版本提交成功后才切换当前实例，失败保留原实例。重启读取已保存设置。
 
-`op_ba_session` 增加服务端拥有的 authMethod/authMethodRevision；客户端不能写入，不在用户响应中返回。由同一 TypeORM migration 对 SQLite/MySQL 管理结构，本次实际执行并验证的是 SQLite；未宣称 MySQL 本轮真实运行验收。未更改平台身份表或回填旧数据。
+`op_ba_user` 增加用户名与已验证手机号字段，`op_ba_passkey` 保存通行密钥；`common-methods-1.7.6.json` 固定新增插件结构。`op_ba_session` 增加服务端拥有的 authMethod/authMethodRevision；客户端不能写入，不在用户响应中返回。由同一 TypeORM migration 对 SQLite/MySQL 管理结构，本次实际执行并验证的是 SQLite；未宣称 MySQL 本轮真实运行验收。未更改平台身份表或回填旧数据。
 
 首版运行时切换适用于单个供应商进程，多实例部署的同步通知还未实现。BETTER_AUTH_SECRET 也是设置加密根，轮换必须提供有计划的解密/重新加密过程，不能仅修改环境变量后重启。
 
@@ -135,3 +135,70 @@ node scripts/better-auth-management-e2e.mjs
 | Google 回调成功但没有返回 Broker | 邮箱 OIDC 已成功，预期同样的额外参数即可衔接社交回调 | 真实库 fixture 观察到回到供应商页面；采用受签名参数和新近 Session 约束的官方 consent 继续接口，未改写认证协议 | 真实 Google Driver/JWT/JWKS/PKCE fixture 的 OIDC 兑换成功 |
 
 没有向外部仓库提交 issue 或工具反馈。浏览器验收按 API 返回的唯一 Connection test ID 选择，避免按钮的图标可访问名称影响文本匹配。
+
+
+## 常用方式扩展（2026-10-04）
+
+### 当前目录与配置依赖
+
+| 类别 | 方式 | 接入条件 |
+| --- | --- | --- |
+| 密码 | 邮箱密码、用户名密码 | 分别启停与控制注册。用户名注册填写邮箱，用户名登录无须启用邮箱登录 |
+| 邮件 | 邮箱验证码、Magic Link | 先配置并开启 SMTP；邮箱验证及找回密码在邮箱密码设置中开启 |
+| 手机 | 手机验证码 | 配置 Twilio Account SID、Auth Token 和发送号码；输入 E.164 格式 |
+| 通行密钥 | Passkey | HTTPS 域名或本地 localhost；先用其它方式登录，在 `/account` 登记 |
+| 第三方 | Google、GitHub、Microsoft、Apple、Facebook、Discord、GitLab、LinkedIn、X、微信网站、Slack、TikTok、LINE、Twitch、Spotify、Reddit、Notion、Zoom | 各自 OAuth 应用与官方要求的回调配置 |
+
+新增方式默认关闭。配置目录用于管理员配置；公开 `/auth/methods` 只返回已开启且具备依赖的方式。相同 slug 可以有不同 methodKey，例如 email/email-otp/magic-link 共用 email 图标身份，但 Connection 与精确选择各自独立。
+
+SMTP 使用 TLS；Twilio 通过固定官方 HTTPS API 发送。通道设置和第三方秘密一起加密存储，回读只有 Configured 标记。关闭通道会使依赖方法从公开目录消失；改变通道会递增依赖方法版本，使未完成的旧事务重新开始。普通邮箱密码在仅关闭恢复邮件通道时仍可登录；要求验证邮箱的方式需要邮件通道。
+
+Apple Client Secret 由服务端私钥签署，期限 24 小时；运行请求每小时检查并更新实例，不需要管理员定期手填 JWT。TikTok 的 clientKey 在供应商适配成库的实际参数。微信只覆盖官方网站应用跳转，不包含小程序、原生 App 或平台自建二维码协议。
+
+### 托管交互
+
+`/login` 支持方式选择，切换时清理上一个表单；发送、校验、注册和错误提示由供应商页面负责。`/account` 允许当前供应商账号设置用户名、登记/删除 Passkey 和退出供应商会话。`/recover`、`/reset-password`、`/verify-email` 提供邮件生命周期入口。浏览器脚本使用官方 Passkey client 插件，在构建时打包为本地资源，不依赖 CDN。
+
+邮箱验证码发送接口遵循 Better Auth 的统一受理响应：即使账号不可用或邮件发送失败，HTTP 200 也只代表请求已受理，不代表已投递或已登录。投递失败写入脱敏的服务端错误；UI 显示“请求已提交”。只有正确且未过期的验证码或链接才能创建 Session。测试明确验证投递失败时没有用户会话。
+
+实际认证端点决定 Session 的方法：邮箱/用户名密码、邮箱 OTP、手机 OTP、Magic Link、Passkey 验证及社交回调各自对应独立 key。供应商页面提示和客户端字段不能决定该证明。标准回调和 RCAM 仍负责最终业务 Session。
+
+### 本次验收证据与限制
+
+- 18 种社交方式：真实 Better Auth 实现生成授权地址，校验各自回调、state 和特殊参数；Google 的完整回调继续由真实库 + 受控上游 fixture 验证。
+- 邮箱 OTP、Magic Link、手机 OTP、用户名注册、邮箱验证、密码重置：真实 HTTP/SQLite/Better Auth 执行，验证已签名方法、错误凭据及重放拒绝。邮件和短信使用受控投递 fixture，没有宣称真实收件或短信送达。
+- 管理 → 动态目录 → 导入/发布 → SDK 精确邮箱 OTP → 平台 Cookie：完整服务集成测试通过，与先前密码登录复用同一平台 userId。
+- Chrome + 虚拟 WebAuthn 认证器：方式切换、邮箱 OTP 登录、Passkey 登记/登录/删除及已签名 passkey 方法通过。截图：忽略目录 `.dev/auth-acceptance/better-common-passkey.png`。
+- 原后台配置改为通用 configure 操作；组件验证秘密不回填、Apple 多行私钥、SMTP 数字字段及切换时丢弃未保存私钥。
+- 当前 dev 保留已保存的来源、账号、密码与登录配置。新方式没有填入假凭据或自动发布。当前服务 origin 为 127.0.0.1，因此不能开启 Passkey；部署成 HTTPS 域名或重新配对 localhost 后才可使用。不能仅在浏览器地址栏改 hostname。
+- SQLite 已验证增量迁移重跑；MySQL 共用迁移但本轮未连接真实 MySQL 验收。官方云授权、真实邮件/SMS 投递仍需部署者配置后验收。
+
+### 已固化的边界
+
+| 观察 | 原因 | 落点 |
+| --- | --- | --- |
+| Passkey 生成登记参数成功，浏览器仍拒绝 | WebAuthn RP ID 不接受 IP 地址 | 统一 origin 检查、后台提示、localhost 浏览器测试 |
+| 短时间内批量社交测试返回 429 | 官方库对登录接口有更严格的内置限流 | 仅进程内测试关闭限流；真实服务保留限流，Node 用 socket 对端地址覆写专用 IP header |
+| 邮件 sender 抛错但 OTP 接口返回 200 | 官方 runInBackgroundOrAwait 记录发送错误，接口仍统一受理 | 区分受理、投递与认证，修正文案并验证无会话 |
+| 旧回归仍期待创建 Google 直连来源 | 测试落后于已确认的移除决策 | 更新测试验证原生来源与拒绝 Google 直连，未恢复兼容入口 |
+
+生产反向代理需规划可信客户端地址转发；当前内置 HTTP server 按 socket peer 限流，代理后的多个用户可能共用限流桶。单实例边界不变。
+
+### 本轮运行结果
+
+- 契约 32 项、供应商 11 项、API 相关 64 项、后台组件 3 项通过；API TypeScript 构建、供应商浏览器资源构建和 OpenSpec strict 校验通过。
+- 当前 dev 统一 TypeORM 迁移成功；管理接口确认 24 种方式、2 个发送通道。仅邮箱密码已开启；邮件和短信尚未配置，其它新方式未自动启用。
+- `node scripts/better-auth-common-dev-e2e.mjs` 两次完成真实供应商页面注册/退出、Portal 精确邮箱路径登录、平台 UUID 会话、Profile 与退出；第二次用于确认登录错误参数处理修改后的 OIDC 回跳。
+- 本轮在当前 dev 新增并保留两个 `common-…@testing.invalid` 本地验收账号；保留原账号、密码、来源配置及发布关系。测试没有修改供应商设置。
+- 报告和截图：`.dev/auth-acceptance/better-common-dev-report.json`、`better-common-dev-portal.png`。测试 fixture 数据库已清理；dev 验收账号按现有策略保留。
+
+可复用的新验收命令（从仓库根目录）：
+
+```sh
+pnpm --filter @optimus/auth-provider-better-auth-service build
+pnpm --filter nest-service exec tsc -p tsconfig.build.json
+pnpm --filter @optimus/auth-provider-better-auth-service test
+node scripts/better-auth-common-dev-e2e.mjs
+```
+
+最后一条命令使用已发布的 dev 邮箱路径，不要求管理员凭据；每次创建一个新的本地验收账号并保留记录。它不配置外部应用或验证云端社交授权。更完整的配置/发布/邮件 OTP 闭环位于供应商 `management-broker.test.mjs`。
