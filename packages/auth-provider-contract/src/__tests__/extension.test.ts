@@ -39,6 +39,16 @@ test("Provider Extension rejects a mismatched Driver or adapter scope", () => {
   } as ProviderExtension), /runtime driver does not match/);
 });
 
+test('service-owned settings require both read and update operations on the deployed config adapter', () => {
+  const manifest = { ...baseManifest, settings: { panelKey: 'example-settings', operations: [{ key: 'google', label: 'Google', requiredScopes: [] }] } };
+  const snapshot = { revision: '1', observedAt: new Date().toISOString(), values: {}, methodRevisions: {} };
+  const config = { manifest, validateManual: () => ({ valid: true, errors: [] }), normalizeManual: () => ({ publicConfig: {} }),
+    inspect: async () => { throw new Error('Not invoked during capability registration'); },
+    readSettings: async () => snapshot, updateSettings: async () => snapshot };
+  assert.doesNotThrow(() => assertProviderExtension({ manifest, config, conformance: {} }));
+  assert.throws(() => assertProviderExtension({ manifest, config: { ...config, updateSettings: undefined }, conformance: {} }), /complete management adapter/);
+});
+
 test("Provider Probe requires a reason for unknown state", () => {
   assert.throws(() => assertProviderProbeResult({
     status: "unknown", capabilities: { signIn: false, signUp: false, recovery: false },

@@ -50,7 +50,7 @@ test('Better Auth proof passes the actual platform RCAM/Session services, with t
   const signup=await fetch(baseURL+'/api/auth/sign-up/email',{method:'POST',headers:{origin:baseURL,'content-type':'application/json'},body:JSON.stringify({email:'owner@example.test',password:'ProbePassword123!',name:'Owner'})});assert.equal(signup.status,200);
   const cookie=signup.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
   async function finish(begin){const authorize=await fetch(begin.authorizationUrl,{headers:{cookie},redirect:'manual'});assert.equal(authorize.status,302);const url=new URL(authorize.headers.get('location'));return runtime.completeByProviderState(url.searchParams.get('state'),{code:url.searchParams.get('code')});}
-  assert.deepEqual((await runtime.publicConfig('pilot')).methods,[]);
+  assert.equal((await runtime.publicConfig('pilot')).methods[0].kind,'federated'); // Publication does not require an administrator trial.
   const trial=await finish(await runtime.beginTrial('pilot','better-hosted'));assert.equal(trial.trialOnly,true);assert.equal(await repo(User).count(),0);assert.equal(await repo(Session).count(),0);
   assert.equal((await runtime.publicConfig('pilot')).methods[0].kind,'federated');
   const first=await finish(await runtime.begin('pilot','better-hosted')),again=await finish(await runtime.begin('pilot','better-hosted'));

@@ -18,7 +18,7 @@ export function createPanelRegistry() {
 export const providerPanels = createPanelRegistry();
 providerPanels.register('supabase', 'supabase-connect', lazy(() => import('./SupabaseConnect')));
 providerPanels.register('auth0', 'auth0-connect', lazy(() => import('./OidcConnect')));
-providerPanels.register('better-auth', 'oidc-connect', lazy(() => import('./OidcConnect')), config => ({ ...config, serviceUrl: String(config.issuer || '').replace(/\/api\/auth\/?$/, '') }));
+providerPanels.register('better-auth', 'better-auth-connect', lazy(() => import('./BetterAuthConnect')), config => ({ ...config, serviceUrl: String(config.issuer || '').replace(/\/api\/auth\/?$/, '') }));
 providerPanels.register('oidc', 'oidc-connect', lazy(() => import('./OidcConnect')));
 providerPanels.register('username-password', 'native-connect', lazy(() => import('../SourceFields')), config => ({
   allowUsername: (config.loginIdentifiers || ['username']).includes('username'), allowEmail: false, allowPhone: false,

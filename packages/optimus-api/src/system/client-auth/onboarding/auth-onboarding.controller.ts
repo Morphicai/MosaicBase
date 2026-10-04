@@ -1,11 +1,12 @@
 import { PermResource } from "../../../shared/decorators/perm.decorator";
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Req } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Req, Optional, NotFoundException } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { RequireSuperAdmin } from "../../../shared/decorators/super-admin.decorator";
 import { ResultData } from "../../../shared/utils/result";
 import { CreateAuthIntegrationDto, ConfigureAuthIntegrationDto, SetAuthIntegrationStatusDto, ImportAuthMethodDto, CreateAuthSourceDto, ConfigureAuthSourceDto } from "./auth-provider-integration.dto";
 import { ProviderOnboardingRegistry } from "./provider-onboarding.registry";
 import { AuthProviderIntegrationService } from "./auth-provider-integration.service";
+import { DefaultBetterAuthService } from './default-better-auth.service';
 
 
 @ApiTags("Auth Provider Onboarding")
@@ -14,7 +15,15 @@ import { AuthProviderIntegrationService } from "./auth-provider-integration.serv
 @PermResource("platform:auth")
 @Controller("auth/onboarding")
 export class AuthOnboardingController {
-    constructor(private readonly catalogRegistry: ProviderOnboardingRegistry, private readonly managed: AuthProviderIntegrationService) {}
+    constructor(private readonly catalogRegistry: ProviderOnboardingRegistry, private readonly managed: AuthProviderIntegrationService,
+        @Optional() private readonly defaultBetterAuth?: DefaultBetterAuthService) {}
+
+    @Post('default-better-auth')
+    @HttpCode(200)
+    async connectDefault(@Body() input: { makeDefault?: boolean }, @Req() req: any): Promise<ResultData> {
+        if (!this.defaultBetterAuth) throw new NotFoundException('Default supplier initializer unavailable');
+        return ResultData.ok(await this.defaultBetterAuth.ensure(input.makeDefault === true, String(req.user?.id || '')));
+    }
 
     @Get("catalog")
     @ApiOperation({ summary: "列出可用 Provider onboarding catalog" })
@@ -70,6 +79,15 @@ export class AuthOnboardingController {
 
     @Get('integrations/:key/inspection')
     async inspection(@Param('key') key: string, @Req() req: any): Promise<ResultData> { return ResultData.ok(await this.managed.inspection(key, false, String(req.user?.id || ''))); }
+
+    @Get('integrations/:key/settings')
+    async settings(@Param('key') key: string): Promise<ResultData> { return ResultData.ok(await this.managed.readSettings(key)); }
+
+    @Post('integrations/:key/settings')
+    @HttpCode(200)
+    async saveSettings(@Param('key') key: string, @Body() change: import('@optimus/auth-provider-contract').ProviderSettingsChange, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.managed.updateSettings(key, change, String(req.user?.id || '')));
+    }
 
     @Post('integrations/:key/inspect')
     @HttpCode(200)

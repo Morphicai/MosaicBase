@@ -39,6 +39,9 @@ auth_dev_env_file="${AUTH_DEV_ENV_FILE:-.env.auth-e2e.local}"
 if [ -f "$auth_dev_env_file" ]; then
   api_env_files+=(-f "$auth_dev_env_file")
 fi
+if [ -f .env.better-auth-managed.local ]; then
+  api_env_files+=(-f .env.better-auth-managed.local)
+fi
 pnpm_bin="${PNPM_BIN:-$(command -v pnpm || true)}"
 if [ -z "$pnpm_bin" ]; then
   echo "pnpm is required for the Auth dev services; set PNPM_BIN to its path." >&2

@@ -28,6 +28,8 @@ export const authConsoleApi = {
   integrationMethods: (key) => request({ type: 'get', url: '/auth/onboarding/integrations/' + encodeURIComponent(key) + '/methods', showTip: false }),
   inspection: (key) => request({ type: 'get', url: '/auth/onboarding/integrations/' + encodeURIComponent(key) + '/inspection', showTip: false }),
   inspect: (key) => request({ type: 'post', url: '/auth/onboarding/integrations/' + encodeURIComponent(key) + '/inspect', showTip: false }),
+  providerSettings: (key) => request({ type: 'get', url: '/auth/onboarding/integrations/' + encodeURIComponent(key) + '/settings', showTip: false }),
+  saveProviderSettings: (key, data) => request({ type: 'post', url: '/auth/onboarding/integrations/' + encodeURIComponent(key) + '/settings', data, showTip: false }),
   importIntegrationMethod: (key, method, data) => request({ type: 'post', url: '/auth/onboarding/integrations/' + encodeURIComponent(key) + '/methods/' + encodeURIComponent(method) + '/import', data, showTip: false }),
   checkConnection: (key) => request({ type: 'post', url: '/auth/onboarding/connections/' + encodeURIComponent(key) + '/check', showTip: false }),
 };

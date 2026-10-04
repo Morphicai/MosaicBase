@@ -27,7 +27,7 @@ interface OidcContext {
 
 /** Generic Authorization Code + PKCE Driver used by Auth0 and compatible OIDC providers. */
 export class GenericOidcProvider implements AuthProviderDriver {
-    readonly driverKey = "generic-oidc";
+    readonly driverKey: string = "generic-oidc";
 
     constructor(private readonly jwks = new JwksResolver()) {}
 
@@ -66,6 +66,10 @@ export class GenericOidcProvider implements AuthProviderDriver {
         // Connection configuration, never browser input. Generic OIDC providers
         // that do not understand this optional parameter can simply omit it.
         if (config.connection) authorizationParams.connection = config.connection;
+        if (config.prompt !== undefined) {
+            if (config.prompt !== 'login') throw new Error('OIDC prompt is invalid');
+            authorizationParams.prompt = config.prompt;
+        }
         if (config.maxAge !== undefined) {
             if (!Number.isInteger(config.maxAge) || config.maxAge < 0 || config.maxAge > 86400) throw new Error("OIDC maxAge is invalid");
             authorizationParams.max_age = String(config.maxAge);
@@ -124,6 +128,7 @@ export class GenericOidcProvider implements AuthProviderDriver {
                 ...(typeof connection.publicConfig.maxAge === "number" ? { maxAge: connection.publicConfig.maxAge } : {}),
             });
         if (verified.claims.azp !== undefined && verified.claims.azp !== context.clientId) throw new Error("OIDC authorized party is invalid");
+        await this.validateVerifiedClaims(connection, transaction, verified.claims);
         let profileClaims = verified.claims;
         if (context.userinfoEndpoint && typeof tokenResponse.access_token === "string") {
             const profile = await axios.get(context.userinfoEndpoint, { timeout: 5000, maxRedirects: 0,
@@ -170,6 +175,9 @@ export class GenericOidcProvider implements AuthProviderDriver {
         };
     }
 
+    /** Deployed OIDC adapters can enforce additional signed claims after standard verification. */
+    protected async validateVerifiedClaims(_connection: AuthProviderConnection, _transaction: AuthProviderTransaction, _claims: Record<string, unknown>): Promise<void> {}
+
     /** Optional Auth0 SPA exchange: access tokens must target the configured API audience. */
     async completeAccessToken(connection: AuthProviderConnection, transaction: AuthProviderTransaction, input: AuthProviderInput): Promise<VerifiedExternalIdentity> {
         assertNotExpired(transaction);
@@ -206,6 +214,7 @@ export interface OidcPublicConfig {
     connection?: string;
     /** Force a current IdP authentication for paths requiring reauthentication. */
     maxAge?: number;
+    prompt?: 'login';
 }
 
 export function oidcPublicConfig(connection: AuthProviderConnection): Required<Pick<OidcPublicConfig, "issuer" | "clientId" | "redirectUri">> & OidcPublicConfig {

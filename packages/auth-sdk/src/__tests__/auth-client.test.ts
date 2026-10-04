@@ -7,6 +7,21 @@ const ok = <T>(data: T): AuthResult<T> => ({ data, error: null });
 const user: AuthUser = { userId: "user-1", username: "sample" };
 const realmKey = "shop";
 
+test('unspecified login honors the Realm default while explicit path and kind remain exact', async () => {
+  const selected: string[] = [];
+  const client = createAuthClient({ realmKey, initialConfig: { realmKey, name: 'Shop', version: 'default', defaultConnectionKey: 'preferred', methods: [
+    { connectionKey: 'first', kind: 'google', slug: 'google', name: 'Google', icon: 'google', displayOrder: 0, mode: 'redirect' },
+    { connectionKey: 'preferred', kind: 'federated', slug: 'oidc', name: 'Default supplier', icon: 'oidc', displayOrder: 10, mode: 'redirect' },
+  ] }, transport: { request: async <T>(request: AuthHttpRequest) => {
+    selected.push(String(request.body?.connectionKey));
+    return ok({ transactionId: 'fixture', mode: 'redirect', authorizationUrl: 'https://supplier.example/authorize' }) as AuthResult<T>;
+  } } });
+  assert.equal((await client.begin({})).error, null);
+  assert.equal((await client.begin({ connectionKey: 'first' })).error, null);
+  assert.equal((await client.begin({ kind: 'google' })).error, null);
+  assert.deepEqual(selected, ['preferred', 'first', 'first']); client.dispose();
+});
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });

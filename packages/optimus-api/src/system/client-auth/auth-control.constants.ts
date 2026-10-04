@@ -2,6 +2,7 @@
 export const AUTH_DRIVER_KEYS = [
     "local-password",
     "generic-oidc",
+    "better-auth-oidc",
     "supabase-jwks",
     "supabase-google",
     "supabase-social",

@@ -1,6 +1,7 @@
 import type { ProviderMethod } from "./service-protocol";
 import type { ProviderInspectionAdapter } from './inspection';
-import { assertSettingsDescriptor, type ProviderSettingsDescriptor } from "./settings";
+import { assertSettingsDescriptor, type ProviderSettingsDescriptor, type ProviderSettingsSnapshot, type ProviderSettingsChange } from "./settings";
+import type { ProviderInspectionContext } from './inspection';
 /**
  * Framework-neutral onboarding contract. Provider adapters implement this
  * contract in the monorepo first; a stable adapter can later be extracted
@@ -109,6 +110,8 @@ export interface OnboardingAdapter extends Partial<ProviderInspectionAdapter> {
   normalizeManual(input: Record<string, unknown>): OnboardingNormalizedConfig;
   normalizeSource?(input: Record<string, unknown>): OnboardingNormalizedConfig;
   validateRuntimeSecret?(input: Record<string, string>): void;
+  readSettings?(context: ProviderInspectionContext): Promise<ProviderSettingsSnapshot>;
+  updateSettings?(context: ProviderInspectionContext, change: ProviderSettingsChange): Promise<ProviderSettingsSnapshot>;
   /** Optional management execution; discovery permission does not grant identity proof trust. */
   discover?(credentials: Record<string, string>, context: { publicConfig: Record<string, unknown> }): Promise<OnboardingDiscoverySnapshot>;
 }

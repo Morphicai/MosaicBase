@@ -67,6 +67,9 @@ export class AuthClient {
     if (!config || config.realmKey !== this.options.realmKey || !Array.isArray(config.methods) || config.methods.some(method => !["form", "redirect", "custom-ui"].includes(method.mode) || method.mode === "custom-ui" && (!method.ui || !/^[a-z][a-z0-9._:-]{0,63}$/.test(method.ui.componentKey)))) {
       return failure(invalidResponse("Auth configuration is invalid"));
     }
+    if (config.defaultConnectionKey != null && (typeof config.defaultConnectionKey !== 'string' || !config.methods.some(method => method.connectionKey === config.defaultConnectionKey))) {
+      return failure(invalidResponse('Default sign-in method is not published'));
+    }
     this.config = config;
     return success(config);
   }
@@ -292,7 +295,8 @@ export class AuthClient {
     if (config.error) return failure(config.error);
     const methods = config.data.methods.filter((method) => (kind === undefined || method.kind === kind) && (mode === undefined || method.mode === mode))
       .sort((a, b) => a.displayOrder - b.displayOrder || a.connectionKey.localeCompare(b.connectionKey));
-    const selected = connectionKey ? methods.find((method) => method.connectionKey === connectionKey) : methods[0];
+    const selected = connectionKey ? methods.find((method) => method.connectionKey === connectionKey)
+      : methods.find(method => method.connectionKey === config.data.defaultConnectionKey) || methods[0];
     return selected ? success(selected) : failure({
       code: "method_unavailable", message: connectionKey ? "Requested sign-in method is unavailable" : `No ${kind || mode} sign-in method is available`,
       status: null, retryable: false,

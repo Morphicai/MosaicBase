@@ -139,7 +139,8 @@ export class AuthProviderIntegrationService {
         const mutations:AuthCredentialMutation[]=[];
         await this.integrations.manager.transaction(async manager=>{
             if(input.runtimeSecret){
-                const mutation=await this.credentials.storeForConnection(manager,row.credentialRef,assertStringMap(input.runtimeSecret),actorId);
+                const prior = row.credentialRef ? await this.credentials.resolve(row.credentialRef) : {};
+                const mutation=await this.credentials.storeForConnection(manager,row.credentialRef,{ ...prior, ...assertStringMap(input.runtimeSecret) },actorId);
                 mutations.push(mutation);row.credentialRef=mutation.metadata.credentialRef;row.credentialVersion=mutation.metadata.version;
             }
 
@@ -198,7 +199,7 @@ export class AuthProviderIntegrationService {
     async inspection(key: string, force = false, actorId?: string): Promise<ProviderInspection> {
         const row = await this.requireIntegration(key);
         const cached = row.discoverySnapshot;
-        if (!force && cached?.version === 5 && cached.configRevision === this.revision(row) && Date.parse(String(cached.validUntil)) > Date.now()) { const { version, methods, ...view } = cached; return { ...view, methods: (methods as any[]).map(({ lastKnownUpstreamState, ...method }) => method) } as ProviderInspection; }
+        if (!force && cached?.version === 5 && cached.configRevision === this.revision(row) && Date.parse(String(cached.validUntil)) > Date.now()) { const { version, methods, inspectionGeneration, ...view } = cached; return { ...view, methods: (methods as any[]).map(({ lastKnownUpstreamState, ...method }) => method) } as ProviderInspection; }
         const pendingKey = String(row.integrationId) + ':' + this.revision(row);
         const pending = this.inspections.get(pendingKey);
         if (pending) return pending;
@@ -221,7 +222,7 @@ export class AuthProviderIntegrationService {
         });
         for (const prior of (previous?.methods as any[] || [])) if (!methods.some(method => method.methodKey === prior.methodKey)) methods.push({ ...prior,
             listed: result.coverage.complete ? false : prior.listed, upstreamState: result.coverage.complete ? 'disabled' : 'unknown', lastKnownUpstreamState: result.coverage.complete ? null : prior.lastKnownUpstreamState || prior.upstreamState });
-        const snapshot = { ...result, version: 5, methods };
+        const snapshot = { ...result, version: 5, methods, inspectionGeneration: latest.discoverySnapshot?.inspectionGeneration || null };
         const updated = await this.integrations.update({ integrationId: row.integrationId }, { discoverySnapshot: snapshot,
             lastDiscoveredAt: new Date(result.observedAt), syncStatus: result.connectionStatus === 'ready' ? 'runtime-probed' : result.connectionStatus,
             failureSummary: result.connectionStatus === 'ready' ? null : result.issues[0]?.code || null });
@@ -247,6 +248,24 @@ export class AuthProviderIntegrationService {
                     localEnabled: connection?.enabled || false, check: connection ? await this.sources.check(connection) : { signIn: 'not_imported' },
                     realms: connection ? await this.integrations.manager.getRepository(AuthRealmConnectionEntity).find({ where: { connectionId: connection.connectionId } }) : [] };
             })) };
+    }
+    async readSettings(key: string) {
+        const row = await this.requireIntegration(key), adapter = this.catalog.get(row.providerKind);
+        if (!adapter.readSettings) throw new NotFoundException('此适配器未提供管理设置');
+        const result = await adapter.readSettings(await this.inspectionContext(row)); assertSafeSettingsOutput(result); return result;
+    }
+    async updateSettings(key: string, change: import('@optimus/auth-provider-contract').ProviderSettingsChange, actorId?: string) {
+        const row = await this.requireIntegration(key), adapter = this.catalog.get(row.providerKind);
+        if (!adapter.updateSettings || !adapter.manifest.settings?.operations.some(operation => operation.key === change?.operationKey)) throw new NotFoundException('此适配器未提供该管理操作');
+        if (typeof change.expectedRevision !== 'string' || change.expectedRevision.length > 100 || JSON.stringify(change).length > 65536) throw new BadRequestException('管理设置输入无效');
+        const result = await adapter.updateSettings(await this.inspectionContext(row), change); assertSafeSettingsOutput(result);
+        await this.audit('update_supplier_settings', row, actorId);
+        // A successful write is fact; a subsequent inspection failure must not imply it rolled back.
+        // Retain the previous directory so a complete refresh can mark omitted methods disabled.
+        const latest = await this.requireIntegration(key);
+        const snapshot = { ...latest.discoverySnapshot, validUntil: new Date(0).toISOString(), inspectionGeneration: randomUUID() };
+        await this.integrations.update({ integrationId: row.integrationId }, { discoverySnapshot: snapshot });
+        return result;
     }
     async importMethod(key: string, methodKey: string, input: { connectionKey?: string; realmKey?: string; isDefault?: boolean }, actorId?: string) {
         const row = await this.requireIntegration(key), directory = await this.methodDirectory(key);

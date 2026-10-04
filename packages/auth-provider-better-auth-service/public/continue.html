@@ -1,0 +1,13 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>返回项目</title>
+<body><p role="status">正在返回项目…</p><p id="error" role="alert"></p>
+<script>
+// Continue only the already approved first-party Broker request. The OAuth Provider verifies
+// its signed query and a fresh supplier session; client navigation itself is not identity proof.
+const callback = new URL(__BROKER_CALLBACK__);
+fetch('/api/auth/oauth2/consent', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ accept: true, oauth_query: location.search.slice(1) }) })
+  .then(async response => { const result = await response.json(); if (!response.ok || !result.url) throw Error('无法继续登录，请返回项目重新开始');
+    const url = new URL(result.url, location.origin);
+    if (url.origin !== location.origin && (url.origin !== callback.origin || url.pathname !== callback.pathname)) throw Error('登录回跳无效');
+    location.replace(url.href);
+  }).catch(error => { document.querySelector('#error').textContent = error.message; });
+</script></body></html>

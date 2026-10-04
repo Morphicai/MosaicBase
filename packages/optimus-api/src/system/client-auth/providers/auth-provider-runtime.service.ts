@@ -1,4 +1,5 @@
 import { supabaseGoogleConfig } from "./supabase-google.provider";
+import { betterAuthMethodConfig } from './better-auth-oidc.provider';
 import { AuthProviderSourceService } from "../auth-provider-source.service";
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
@@ -211,22 +212,24 @@ export class AuthProviderRuntimeService {
         return challenge;
     }
 
-    async publicConfig(realmKey: string): Promise<{ realmKey: string; name: string; version: string; methods: PublicAuthMethodDescriptor[] }> {
+    async publicConfig(realmKey: string): Promise<{ realmKey: string; name: string; version: string; defaultConnectionKey: string | null; methods: PublicAuthMethodDescriptor[] }> {
         const discovered = await this.discoverMethods(realmKey);
         const methods = discovered.methods;
         return {
             realmKey: discovered.realm.realmKey,
             name: discovered.realm.name,
-            version: createHash("sha256").update(JSON.stringify({ name: discovered.realm.name, methods })).digest("hex").slice(0, 16),
+            version: createHash("sha256").update(JSON.stringify({ name: discovered.realm.name, methods, defaultConnectionKey: discovered.defaultConnectionKey })).digest("hex").slice(0, 16),
+            defaultConnectionKey: discovered.defaultConnectionKey,
             methods,
         };
     }
 
-    private async discoverMethods(realmKey: string): Promise<{ realm: AuthRealmEntity; methods: PublicAuthMethodDescriptor[] }> {
+    private async discoverMethods(realmKey: string): Promise<{ realm: AuthRealmEntity; methods: PublicAuthMethodDescriptor[]; defaultConnectionKey: string | null }> {
         const realm = await this.realms.findOne({ where: { realmKey, enabled: true } });
         if (!realm) throw new NotFoundException("Auth realm not found or disabled");
         const bindings = await this.bindings.find({ where: { realmId: realm.realmId, enabled: true }, order: { displayOrder: "ASC" } as any });
         const methods: PublicAuthMethodDescriptor[] = [];
+        let defaultConnectionKey: string | null = null;
         for (const binding of bindings) {
             if (!binding.enabled) continue;
             const connection = await this.connections.findOne({ where: { connectionId: binding.connectionId, enabled: true } });
@@ -241,10 +244,11 @@ export class AuthProviderRuntimeService {
                 const displayName = binding.bindingConfig?.displayName;
                 if (typeof displayName === "string" && displayName.trim() && displayName.length <= 100) descriptor.name = displayName;
                 methods.push(descriptor);
+                if (binding.isDefault) defaultConnectionKey = descriptor.connectionKey;
             }
         }
         methods.sort((a, b) => a.displayOrder - b.displayOrder || a.connectionKey.localeCompare(b.connectionKey));
-        return { realm, methods };
+        return { realm, methods, defaultConnectionKey };
     }
 
     async completeByProviderState(state: string, input: AuthProviderInput): Promise<ProviderCompleteResponse> {
@@ -556,6 +560,11 @@ export class AuthProviderRuntimeService {
     }
 
     private async requireGoogleReady(row: AuthConnectionEntity, resolved?: import("@optimus/auth-provider-contract").AuthProviderConnection): Promise<void> {
+        if (row.driverKey === 'better-auth-oidc') {
+            const source = resolved || await this.toProviderConnection(row); betterAuthMethodConfig(source);
+            if (!source.secrets?.clientSecret) throw new BadRequestException('Better Auth Client Secret is unavailable');
+            return;
+        }
         if (row.driverKey === "supabase-google") {
             const source = resolved || await this.toProviderConnection(row); supabaseGoogleConfig(source.publicConfig);
             if (!source.secrets?.clientKey) throw new BadRequestException("Supabase public client key unavailable");
@@ -665,7 +674,7 @@ function isRuntimeAvailable(connection: AuthConnectionEntity | null): connection
 
 function admittedProviderAccount(connection: import("@optimus/auth-provider-contract").AuthProviderConnection, domainId: string,
     identity: import("@optimus/auth-provider-contract").VerifiedExternalIdentity): VerifiedClientIdentity["providerAccountIdentity"] {
-    const protocols = { "generic-oidc": "oidc-authorization-code", "supabase-jwks": "supabase-jwks", "supabase-google": "supabase-google-pkce", "supabase-social": "supabase-social-pkce", "supabase-password": "supabase-password", "supabase-phone-otp": "supabase-phone-otp", "remote-provider": "remote-credential-jws" };
+    const protocols = { "generic-oidc": "oidc-authorization-code", "better-auth-oidc": "oidc-authorization-code", "supabase-jwks": "supabase-jwks", "supabase-google": "supabase-google-pkce", "supabase-social": "supabase-social-pkce", "supabase-password": "supabase-password", "supabase-phone-otp": "supabase-phone-otp", "remote-provider": "remote-credential-jws" };
     const issuer = connection.publicConfig?.issuer;
     if (!connection.integrationId || protocols[connection.driverKey] !== identity.evidence.protocol ||
         typeof issuer !== "string" || normalizeIssuer(issuer) !== normalizeIssuer(identity.issuer)) return undefined;

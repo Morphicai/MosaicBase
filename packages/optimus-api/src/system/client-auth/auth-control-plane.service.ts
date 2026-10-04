@@ -1,4 +1,5 @@
 import { supabaseGoogleConfig } from "./providers/supabase-google.provider";
+import { betterAuthMethodConfig } from './providers/better-auth-oidc.provider';
 import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { STANDARD_AUTH_METHOD_ICONS } from "@optimus/auth-provider-contract";
@@ -91,11 +92,12 @@ export class AuthControlPlaneService {
         const effectivePublicConfig = { ...(integration?.publicConfig || {}), ...(dto.publicConfig || {}) };
         const effectiveCredentialRef = dto.credentialRef || integration?.credentialRef;
         if (methodKind === AuthMethodKind.GOOGLE) {
-            if (!["generic-oidc", "supabase-google"].includes(dto.driverKey)) throw new BadRequestException("Google 登录需要受支持的 Driver");
+            if (!["generic-oidc", "supabase-google", "better-auth-oidc"].includes(dto.driverKey)) throw new BadRequestException("Google 登录需要受支持的 Driver");
             // An integrated path may be imported before the shared runtime secret
             // is configured. Runtime checks and publication still require it.
             if (!integration && !effectiveCredentialRef && !dto.runtimeSecret) throw new BadRequestException("Google 登录需要 Credential Store 引用");
             if (dto.driverKey === "supabase-google") supabaseGoogleConfig(effectivePublicConfig);
+            else if (dto.driverKey === 'better-auth-oidc') betterAuthMethodConfig({ connectionId: '', connectionKey: '', driverKey: dto.driverKey, publicConfig: effectivePublicConfig });
             else assertGoogleMethodConfig(effectivePublicConfig);
             if (effectiveCredentialRef) await this.credentials.getMetadata(effectiveCredentialRef);
         }

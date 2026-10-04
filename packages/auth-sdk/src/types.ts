@@ -74,6 +74,8 @@ export interface AuthPublicConfig {
   realmKey: string;
   name: string;
   version: string;
+  /** Preferred published path; absent/null means no preference. */
+  defaultConnectionKey?: string | null;
   methods: AuthMethod[];
 }
 

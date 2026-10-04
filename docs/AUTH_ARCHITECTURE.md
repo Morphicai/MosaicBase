@@ -201,7 +201,7 @@ flowchart LR
     Provider --> RCAM[平台身份目录与 Session]
 ```
 
-Supabase 使用项目地址及现有公共客户端 Key，支持现代 Publishable 与上游当前有效的 anon；拒绝 service_role/Secret/signing secret。公开 Probe 读取上游开关，不能证明 Google Secret、允许回调或全部邮箱流程。Auth0/Better Auth/OIDC 通过受控 Discovery/JWKS 检查协议能力，内部方法目录为部分/未知；具体 Google 仅在准确配置及原证明约束下验证。
+Supabase 使用项目地址及现有公共客户端 Key，支持现代 Publishable 与上游当前有效的 anon；拒绝 service_role/Secret/signing secret。公开 Probe 读取上游开关，不能证明 Google Secret、允许回调或全部邮箱流程。Auth0/OIDC 通过受控 Discovery/JWKS 检查协议能力，内部方法目录为部分/未知。自部署 Better Auth 额外提供当前运行方式目录与专用管理接口，精确路径核验本次签名方法/版本，不提升原始规范身份或邮箱信任。
 
 来源详情为「登录方式 / 接入与检查 / 检查记录」。插件通过部署期 React 注册加载，与后台同一构建；连接字段和引导归插件，组件通知只触发服务端重读。当前不加载任意远程 JS，也不复制供应商管理后台。
 
@@ -236,6 +236,8 @@ Probe 不发起用户登录、不创建业务账号/Session。发布只要求配
 来源列表的发布状态使用平台 summary Binding，显示已发布项目数量和名称；已发布路径主操作改为“管理发布”。来源操作及方式检查/启停/结束会话收拢到权限受控菜单；接入向导合并重复的选择/发布步骤。发布弹窗逐项目显示状态，未修改不能重复保存，暂停路径仍可取消既有发布。管理员不再执行试登录验收，适配器能力目录和配置检查直接决定发布条件。界面边界见 [配置方案](AUTH_ADMIN_CONFIGURATION_DESIGN.md)。
 
 ## 本地交付闭环
+
+Better Auth 已接入现有后台的供应商管理面板，支持邮箱密码及首批 Google/GitHub/Microsoft 配置。微服务加密保存并生效，Adapter 返回当前运行方式，平台独立导入/发布。当前 dev 复用原来源并设置默认托管入口，精确邮箱已完成 CLI 与真实 Portal 会话；SDK/API 默认选择已统一。真实 Google 为待配置/手工授权，受控 Google fixture 已验证真实库回调与签名。技术边界和证据见 [Better Auth 管理闭环](AUTH_BETTER_AUTH_MANAGEMENT.md)。
 
 联邦基础、方法管理与 Better Auth 独立试点均已同步主规范并归档。真实 dev 的后台配置、供应商托管 OIDC、原生登录、C端展示/回跳、会话刷新/退出和暂停/撤销已通过；Linux frozen 安装和实际供应商服务启动通过。运行来源、账号与数据影响见 [真实 dev 验收](AUTH_DEV_ACCEPTANCE_2026-10-01.md)。真实外部 Google/Auth0/Supabase OAuth 单独保留。
 

@@ -1,0 +1,56 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { randomBytes } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { migrateProvider } from '../migrate.mjs';
+import { createBetterAuthProvider } from '../service.mjs';
+import { providerHttpServer } from '../server.mjs';
+import { METHOD_CLAIM, REVISION_CLAIM } from '../method-catalog.mjs';
+const require = createRequire(import.meta.url), oidc = require('../../../optimus-api/node_modules/openid-client');
+
+test('managed settings persist encrypted values, authorize writes and fail on revision/invalid changes', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'ba-management-')), sqlitePath = join(directory, 'auth.sqlite');
+  await migrateProvider({ databaseConfig: { type: 'better-sqlite3', database: sqlitePath } });
+  await migrateProvider({ databaseConfig: { type: 'better-sqlite3', database: sqlitePath } });
+  const net = await import('node:net'), holder = net.createServer();
+  await new Promise(resolve => holder.listen(0, '127.0.0.1', resolve)); const port = holder.address().port; await new Promise(resolve => holder.close(resolve));
+  const baseURL = `http://127.0.0.1:${port}`, options = { baseURL, sqlitePath, secret: randomBytes(32).toString('hex'), managementKey: randomBytes(32).toString('hex'), clientId: 'optimus-broker', clientSecret: randomBytes(32).toString('hex'), redirectUri: 'http://localhost:8084/api/auth/callback' };
+  let provider = await createBetterAuthProvider(options), server = providerHttpServer(provider, options);
+  await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
+  const headers = { authorization: 'Bearer ' + options.managementKey, 'content-type': 'application/json' };
+  const change = body => fetch(baseURL + '/internal/auth/settings', { method: 'POST', headers, body: JSON.stringify(body) });
+  try {
+    assert.equal((await fetch(baseURL + '/internal/auth/settings')).status, 401);
+    assert.equal((await fetch(baseURL + '/internal/auth/settings', { headers: { authorization: 'Bearer wrong' } })).status, 401);
+    const initial = await (await fetch(baseURL + '/internal/auth/settings', { headers })).json();
+    assert.equal(initial.revision, '1');
+    const invalid = await change({ operationKey: 'google', expectedRevision: '1', input: { enabled: true, clientId: 'fixture' } });
+    assert.equal(invalid.status, 400); assert.equal((await provider.readSettings()).revision, '1');
+    const secret = 'private-google-fixture-secret';
+    const saved = await change({ operationKey: 'google', expectedRevision: '1', input: { enabled: true, clientId: 'fixture', clientSecret: secret } });
+    assert.equal(saved.status, 200); const settings = await saved.json();
+    assert.equal(settings.revision, '2'); assert.ok(!JSON.stringify(settings).includes(secret));
+    assert.deepEqual(provider.publicMethods().methods.map(method => method.methodKey), ['email', 'google']);
+    assert.ok(!JSON.stringify(provider.database.prepare('SELECT * FROM op_ba_auth_settings').all()).includes(secret));
+    assert.equal((await change({ operationKey: 'google', expectedRevision: '1', input: { enabled: false } })).status, 409);
+    const disabled = await change({ operationKey: 'google', expectedRevision: '2', input: { enabled: false, clientSecret: '' } });
+    assert.equal(disabled.status, 200); assert.equal((await disabled.json()).values.methods.find(method => method.methodKey === 'google').clientSecretConfigured, true);
+    assert.deepEqual(provider.publicMethods().methods.map(method => method.methodKey), ['email']);
+    await new Promise(resolve => server.close(resolve)); await provider.close();
+    provider = await createBetterAuthProvider(options); server = providerHttpServer(provider, options); await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
+    assert.equal((await provider.readSettings()).revision, '3'); assert.equal((await provider.readSettings()).values.methods.find(method => method.methodKey === 'google').clientSecretConfigured, true);
+    const signup = await fetch(baseURL + '/api/auth/sign-up/email', { method: 'POST', headers: { origin: baseURL, 'content-type': 'application/json' }, body: JSON.stringify({ email: 'owner@example.test', password: 'ProbePassword123!', name: 'Owner', authMethod: 'google', authMethodRevision: '999' }) });
+    assert.equal(signup.status, 200);
+    const cookie = signup.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+    const config = await oidc.discovery(new URL(baseURL + '/api/auth'), options.clientId, options.clientSecret, undefined, { execute: [oidc.allowInsecureRequests, oidc.enableNonRepudiationChecks] });
+    const verifier = oidc.randomPKCECodeVerifier(), state = oidc.randomState(), nonce = oidc.randomNonce();
+    const authorization = oidc.buildAuthorizationUrl(config, { response_type: 'code', redirect_uri: options.redirectUri, scope: 'openid profile email', state, nonce, code_challenge: await oidc.calculatePKCECodeChallenge(verifier), code_challenge_method: 'S256', optimus_method: 'google' });
+    const response = await fetch(authorization, { headers: { cookie }, redirect: 'manual' });
+    assert.equal(response.status, 302);
+    const tokens = await oidc.authorizationCodeGrant(config, new URL(response.headers.get('location')), { expectedState: state, expectedNonce: nonce, pkceCodeVerifier: verifier, idTokenExpected: true });
+    assert.equal(tokens.claims()[METHOD_CLAIM], 'email'); assert.equal(tokens.claims()[REVISION_CLAIM], '1');
+  } finally { await new Promise(resolve => server.close(resolve)); await provider.close(); await rm(directory, { recursive: true, force: true }); }
+});

@@ -1,4 +1,6 @@
 import { SupabasePhoneOtpProvider } from "./providers/supabase-phone-otp.provider";
+import { BetterAuthOidcProvider } from './providers/better-auth-oidc.provider';
+import { DefaultBetterAuthService } from './onboarding/default-better-auth.service';
 import { SupabaseGoogleProvider } from "./providers/supabase-google.provider";
 import { SupabaseSocialProvider } from "./providers/supabase-social.provider";
 import { SupabasePasswordProvider } from "./providers/supabase-password.provider";
@@ -99,22 +101,24 @@ import { AuthProviderIntegrationService } from "./onboarding/auth-provider-integ
         SupabaseSocialProvider,
         SupabasePasswordProvider,
         SupabasePhoneOtpProvider,
+        BetterAuthOidcProvider,
         WeChatWebProvider,
         WeChatMiniProvider,
         RemoteProviderDriver,
         { provide: SMS_SENDER, useClass: UnconfiguredSmsSender },
         {
             provide: AuthProviderRegistry,
-            inject: [GenericOidcProvider, LocalPasswordDriver, SupabaseJwksProvider, WeChatWebProvider, WeChatMiniProvider, RemoteProviderDriver, SupabaseGoogleProvider, SupabaseSocialProvider, SupabasePasswordProvider, SupabasePhoneOtpProvider],
-            useFactory: (oidc: GenericOidcProvider, localPassword: LocalPasswordDriver, supabase: SupabaseJwksProvider, wechatWeb: WeChatWebProvider, wechatMini: WeChatMiniProvider, remote: RemoteProviderDriver, supabaseGoogle: SupabaseGoogleProvider, supabaseSocial: SupabaseSocialProvider, supabasePassword: SupabasePasswordProvider, supabasePhone: SupabasePhoneOtpProvider) => {
+            inject: [GenericOidcProvider, LocalPasswordDriver, SupabaseJwksProvider, WeChatWebProvider, WeChatMiniProvider, RemoteProviderDriver, SupabaseGoogleProvider, SupabaseSocialProvider, SupabasePasswordProvider, SupabasePhoneOtpProvider, BetterAuthOidcProvider],
+            useFactory: (oidc: GenericOidcProvider, localPassword: LocalPasswordDriver, supabase: SupabaseJwksProvider, wechatWeb: WeChatWebProvider, wechatMini: WeChatMiniProvider, remote: RemoteProviderDriver, supabaseGoogle: SupabaseGoogleProvider, supabaseSocial: SupabaseSocialProvider, supabasePassword: SupabasePasswordProvider, supabasePhone: SupabasePhoneOtpProvider, betterAuth: BetterAuthOidcProvider) => {
                 const registry = new AuthProviderRegistry();
-                registry.initialize([oidc, localPassword, supabase, wechatWeb, wechatMini, remote, supabaseGoogle, supabaseSocial, supabasePassword, supabasePhone]);
+                registry.initialize([oidc, localPassword, supabase, wechatWeb, wechatMini, remote, supabaseGoogle, supabaseSocial, supabasePassword, supabasePhone, betterAuth]);
                 return registry;
             },
         },
         AuthProviderRuntimeService,
         AuthProviderSourceService,
         ProviderOnboardingRegistry,
+        DefaultBetterAuthService,
         AuthProviderIntegrationService,
     ],
     exports: [AuthCredentialService, AuthStateStoreService, AccountIdentifierClaimService, ClientIdentityDirectoryService, ClientSessionService, LocalPasswordEnrollmentService, AuthProviderRegistry, AuthProviderRuntimeService, ProviderOnboardingRegistry, AuthProviderIntegrationService, SMS_SENDER, JwtModule],

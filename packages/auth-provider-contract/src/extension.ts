@@ -237,7 +237,9 @@ export function assertProviderExtension(extension: ProviderExtension): void {
   }
   if (manifest.settings) {
     assertSettingsDescriptor(manifest.settings);
-    if (!extension.management?.readSettings || !extension.management.validateSettingsChange || !extension.management.updateSettings) throw new Error("Provider settings require a complete management adapter");
+    const serviceSettings = extension.config?.readSettings && extension.config?.updateSettings;
+    const managementSettings = extension.management?.readSettings && extension.management.validateSettingsChange && extension.management.updateSettings;
+    if (!serviceSettings && !managementSettings) throw new Error("Provider settings require a complete management adapter");
   }
 }
 

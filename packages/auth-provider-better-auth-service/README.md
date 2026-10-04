@@ -18,7 +18,11 @@ mx-env run --no-global -f .env.local -- node src/server.mjs
 
 `BETTER_AUTH_BASE_URL` fixes the public origin. OIDC issuer is `<origin>/api/auth`, discovery is `<issuer>/.well-known/openid-configuration`, standard callback is the configured platform `/api/auth/callback`. Runtime database selection uses SQLite or MySQL; `DATABASE_*`/`SQLITE_DATABASE_PATH` are shared environment names.
 
-Create a platform Integration of kind `better-auth` with issuer, Client ID, fixed callback and write-only Client Secret, import its hosted path, then run an administrator trial and publish it to the selected Realm. This first route is **supplier hosted login**, not an asserted Google method. Google and exact upstream identity evidence require separate acceptance.
+Create a platform Integration of kind `better-auth` with issuer, Client ID, fixed callback and write-only Client Secret, then import and publish its hosted path. Publication does not require an administrator trial. A dedicated `BETTER_AUTH_MANAGEMENT_KEY` pairs the platform's Better Auth management panel with this service. Email/password and configured Google/GitHub/Microsoft paths can be managed and published independently.
+
+Managed settings are encrypted in `op_ba_auth_settings` and loaded on restart. Saving initializes a candidate instance, commits an optimistic revision and switches the running instance. Google credentials belong to this service; API responses only expose `clientSecretConfigured`. Schema changes still run through the single TypeORM migration mechanism. The current hot switch assumes a single supplier process; distributed instance notifications are not implemented.
+
+Exact OIDC paths prove the actual authentication method and revision from server-owned Session fields through the official claims extension. They do not grant raw Google canonical identity or cross-provider email trust. Google uses a controlled upstream fixture in automated tests; current dev email login completed real CLI/Portal/Profile/refresh/logout acceptance. Real cloud Google/GitHub/Microsoft authorization remains separate. Details: [management loop](../../docs/AUTH_BETTER_AUTH_MANAGEMENT.md).
 
 ## Model and migrations
 

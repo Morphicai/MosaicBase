@@ -96,8 +96,9 @@ export function sourceFingerprint(row: AuthConnectionEntity, publicConfig = row.
     return createHash("sha256").update(stableJson({ driverKey: row.driverKey, publicConfig, credentialRef: credentialRef || null,
         credentialVersion: credentialVersion || 1, sessionVersion: row.sessionVersion || 1, integrationSessionVersion, sessionPolicy: row.sessionPolicy || null, integrationId: row.integrationId ? String(row.integrationId) : null })).digest("hex");
 }
-export function integrationConfigRevision(row: Pick<AuthProviderIntegrationEntity, 'publicConfig' | 'credentialRef' | 'credentialVersion'>): string {
-    return createHash('sha256').update(stableJson({ publicConfig: row.publicConfig, credentialRef: row.credentialRef, credentialVersion: row.credentialVersion })).digest('hex');
+export function integrationConfigRevision(row: Pick<AuthProviderIntegrationEntity, 'publicConfig' | 'credentialRef' | 'credentialVersion'> & { discoverySnapshot?: Record<string, unknown> | null }): string {
+    return createHash('sha256').update(stableJson({ publicConfig: row.publicConfig, credentialRef: row.credentialRef, credentialVersion: row.credentialVersion,
+        inspectionGeneration: row.discoverySnapshot?.inspectionGeneration || null })).digest('hex');
 }
 function stableJson(value: unknown): string {
     if (!value || typeof value !== "object") return JSON.stringify(value);

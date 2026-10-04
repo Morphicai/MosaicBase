@@ -4,10 +4,35 @@ import { createBetterAuthProvider } from './service.mjs';
 
 export function providerHttpServer(provider, options) {
   const login = readFileSync(new URL('../public/login.html', import.meta.url), 'utf8').replace('__BROKER_CALLBACK__', JSON.stringify(options.redirectUri || 'http://localhost:8084/api/auth/callback'));
+  const continuation = readFileSync(new URL('../public/continue.html', import.meta.url), 'utf8').replace('__BROKER_CALLBACK__', JSON.stringify(options.redirectUri || 'http://localhost:8084/api/auth/callback'));
   return createServer(async (incoming, outgoing) => {
     const url = new URL(incoming.url, options.baseURL);
+    if (url.pathname === '/auth/methods' && incoming.method === 'GET') {
+      outgoing.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(provider.publicMethods())); return;
+    }
+    if (url.pathname === '/internal/auth/settings') {
+      if (!provider.authorizeManagement(incoming.headers.authorization)) {
+        outgoing.writeHead(401, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ error: 'management_authorization_required' })); return;
+      }
+      try {
+        let result;
+        if (incoming.method === 'GET') result = await provider.readSettings();
+        else if (incoming.method === 'POST') {
+          const chunks = []; let bytes = 0;
+          for await (const chunk of incoming) { bytes += chunk.length; if (bytes > 65536) throw Error('Input exceeds limit'); chunks.push(chunk); }
+          const change = JSON.parse(Buffer.concat(chunks).toString());
+          if (!change || Object.keys(change).some(key => !['operationKey', 'input', 'expectedRevision'].includes(key))) throw Error('Invalid change');
+          result = await provider.updateSettings(change);
+        } else { outgoing.writeHead(405).end(); return; }
+        outgoing.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(result));
+      } catch (error) {
+        outgoing.writeHead(error.status === 409 ? 409 : 400, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ error: error.status === 409 ? 'settings_revision_conflict' : 'invalid_auth_settings', message: error.status === 409 ? '设置已更新，请刷新后重试' : '配置未保存，请检查必填项与字段格式' }));
+      }
+      return;
+    }
     if (incoming.method === 'GET' && url.pathname === '/health') { outgoing.writeHead(200, {'content-type':'application/json'}).end(JSON.stringify({ok:true,service:'auth-provider-better-auth',protocol:'oidc'}));return; }
     if (incoming.method === 'GET' && url.pathname === '/login') { outgoing.writeHead(200, {'content-type':'text/html;charset=utf-8','cache-control':'no-store'}).end(login);return; }
+    if (incoming.method === 'GET' && url.pathname === '/continue') { outgoing.writeHead(200, {'content-type':'text/html;charset=utf-8','cache-control':'no-store'}).end(continuation);return; }
     // Standard server metadata can be requested at the issuer's configured discovery path.
     if (incoming.method === 'GET' && url.pathname === '/api/auth/.well-known/openid-configuration') {
       outgoing.writeHead(200, {'content-type':'application/json'}).end(JSON.stringify(await provider.auth.api.getOpenIdConfig()));return;
@@ -35,7 +60,7 @@ export function providerHttpServer(provider, options) {
 
 if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
   const baseURL=process.env.BETTER_AUTH_BASE_URL||'http://127.0.0.1:8106';
-  const options={baseURL,secret:process.env.BETTER_AUTH_SECRET,clientId:process.env.BETTER_AUTH_BROKER_CLIENT_ID||'optimus-broker',clientSecret:process.env.BETTER_AUTH_BROKER_CLIENT_SECRET,
+  const options={baseURL,secret:process.env.BETTER_AUTH_SECRET,managementKey:process.env.BETTER_AUTH_MANAGEMENT_KEY,clientId:process.env.BETTER_AUTH_BROKER_CLIENT_ID||'optimus-broker',clientSecret:process.env.BETTER_AUTH_BROKER_CLIENT_SECRET,
     redirectUri:process.env.BETTER_AUTH_BROKER_REDIRECT_URI||'http://localhost:8084/api/auth/callback',databaseProvider:process.env.DATABASE_PROVIDER||'sqlite',
     sqlitePath:process.env.SQLITE_DATABASE_PATH||'./data/better-auth.sqlite',mysql:{host:process.env.DATABASE_HOST,port:Number(process.env.DATABASE_PORT||3306),user:process.env.DATABASE_USERNAME,password:process.env.DATABASE_PASSWORD,database:process.env.DATABASE_NAME}};
   const provider=await createBetterAuthProvider(options);const server=providerHttpServer(provider,options);
