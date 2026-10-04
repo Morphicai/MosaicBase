@@ -40,6 +40,7 @@ export default function AuthDialog({ mode, onClose }: { mode: AuthMode; onClose:
           <span aria-hidden="true" className="text-2xl leading-none">×</span>
         </button>
         <AuthPanel
+          appearance={{ theme: 'system' }}
           title={mode === 'register' ? 'Create account' : 'Sign in'}
           initialMode={mode}
           onSuccess={() => { onClose(); router.refresh(); }}

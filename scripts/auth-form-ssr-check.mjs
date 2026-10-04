@@ -12,12 +12,14 @@ const { renderToStaticMarkup } = nextRequire('react-dom/server');
 const directory = await mkdtemp(join(tmpdir(), 'optimus-auth-ssr-'));
 try {
   await symlink(new URL('../packages/auth-ui/node_modules', import.meta.url).pathname, join(directory, 'node_modules'));
-  for (const name of ['AuthProvider', 'AuthPanel', 'CustomLogin']) {
+  for (const name of ['AuthProvider', 'AuthPanel', 'CustomLogin', 'AuthMethodIcon']) {
     const source = await readFile(new URL(`../packages/auth-ui/src/${name}.tsx`, import.meta.url), 'utf8');
     await writeFile(join(directory, name + '.js'), ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText);
   }
-  const registrySource = await readFile(new URL('../packages/auth-ui/src/login-ui-registry.ts', import.meta.url), 'utf8');
-  await writeFile(join(directory, 'login-ui-registry.js'), ts.transpileModule(registrySource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText);
+  for (const name of ['login-ui-registry', 'appearance']) {
+    const source = await readFile(new URL(`../packages/auth-ui/src/${name}.ts`, import.meta.url), 'utf8');
+    await writeFile(join(directory, name + '.js'), ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText);
+  }
   const require = createRequire(join(directory, 'entry.js'));
   const { AuthProvider } = require('./AuthProvider.js'), { AuthPanel } = require('./AuthPanel.js');
   const realmKey = 'fixture';
@@ -40,8 +42,23 @@ try {
   assert.throws(() => registry.register('https://supplier.example/login.js', () => null));
   const customConfig = { ...config, methods: [{ ...config.methods[0], mode: 'custom-ui', form: undefined, ui: { componentKey: 'supplier.example' } }] };
   const placeholder = renderToStaticMarkup(React.createElement(AuthProvider, { realmKey, loginUi: registry, initialConfig: customConfig }, React.createElement(AuthPanel)));
-  assert.match(placeholder, /Loading sign-in component/); assert.doesNotMatch(placeholder, /Should mount only after begin/);
+  assert.match(placeholder, /data-auth-connection/); assert.doesNotMatch(placeholder, /Should mount only after begin|Loading sign-in component/);
   const missing = renderToStaticMarkup(React.createElement(AuthProvider, { realmKey, initialConfig: customConfig }, React.createElement(AuthPanel)));
-  assert.match(missing, /This login component is not installed/);
-  console.log(JSON.stringify({ status: 'passed', checks: ['SSR-without-window', 'local-renderer', 'slots', 'theme', 'unknown-renderer-fallback'] }));
+  assert.match(missing, /data-auth-connection/); assert.doesNotMatch(missing, /not installed/);
+  const { CustomLogin } = require('./CustomLogin.js');
+  const loading = renderToStaticMarkup(React.createElement(CustomLogin, { client: null, method: customConfig.methods[0], registry }));
+  assert.match(loading, /Loading sign-in component/); assert.doesNotMatch(loading, /Should mount only after begin/);
+  const { AuthMethodIcon } = require('./AuthMethodIcon.js');
+  const brand = { ...config.methods[0], slug: 'google', icon: 'google', logo: { url: '/light.svg', darkUrl: '/dark.svg' } };
+  const logo = renderToStaticMarkup(React.createElement(AuthMethodIcon, { method: brand, theme: 'dark' }));
+  assert.match(logo, /src="\/dark.svg"/); assert.match(logo, /referrerPolicy="no-referrer"/i);
+  const standard = renderToStaticMarkup(React.createElement(AuthMethodIcon, { method: { ...brand, logo: undefined } }));
+  assert.match(standard, /#4285F4/); assert.doesNotMatch(standard, />G</);
+  const override = renderToStaticMarkup(React.createElement(AuthMethodIcon, { method: brand, render: () => React.createElement('svg', { 'data-app-icon': true }) }));
+  assert.match(override, /data-app-icon/); assert.doesNotMatch(override, /<img/);
+  assert.equal(renderToStaticMarkup(React.createElement(AuthMethodIcon, { method: brand, render: () => null })), '');
+  const embedded = render({ appearance: { theme: 'dark', variant: 'embedded', variables: { accentColor: '#7c3aed', borderRadius: '4px' } } });
+  assert.match(embedded, /data-theme="dark"/); assert.match(embedded, /data-variant="embedded"/);
+  assert.match(embedded, /--auth-accent-color:#7c3aed/); assert.match(embedded, /box-shadow:none/);
+  console.log(JSON.stringify({ status: 'passed', checks: ['SSR-without-window', 'local-renderer', 'slots', 'theme', 'unknown-renderer-fallback', 'custom-ui-explicit-selection', 'method-logo', 'icon-override', 'embedded-appearance'] }));
 } finally { await rm(directory, { recursive: true, force: true }); }

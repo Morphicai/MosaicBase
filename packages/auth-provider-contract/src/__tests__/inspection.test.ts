@@ -23,6 +23,20 @@ test('standard method slugs are provider-neutral and icon keys stay local', () =
   assert.throws(() => assertProviderPublicMethod({ kind: 'google', slug: 'google', name: 'Google', icon: 'https://icons.example/google.svg', mode: 'redirect' }));
 });
 
+test('public logos permit image metadata and reject executable or credential-bearing sources', () => {
+  const descriptor = { kind: 'google', slug: 'google', name: 'Google', icon: 'google', mode: 'redirect' as const };
+  const logo = { url: 'https://assets.example/google.svg', darkUrl: '/auth/google-dark.svg' };
+  assert.doesNotThrow(() => assertProviderPublicMethod({ ...descriptor, logo }));
+  const observed = inspection(); observed.methods[0].logo = logo;
+  assert.doesNotThrow(() => assertProviderInspection(observed));
+  for (const invalid of [null, {}, { url: '//evil.example/icon' }, { url: '/\\evil.example/icon' },
+    { url: 'javascript:alert(1)' }, { url: 'data:image/svg+xml,<svg/>' }, { url: 'http://assets.example/icon' },
+    { url: 'https://user:password@assets.example/icon' }, { url: 'https://assets.example/icon?token=private' },
+    { url: '/icon.svg#script' }, { url: '/icon.svg', html: '<svg/>' }, { url: '/icon.svg', darkUrl: 'javascript:alert(1)' }]) {
+    assert.throws(() => assertProviderPublicMethod({ ...descriptor, logo: invalid } as any));
+  }
+});
+
 test('public credential policy allows safe limits without accepting credential values', () => {
   const credentialRequest = toNativeCredentialRequestDescriptor('password-main', DEFAULT_LOCAL_PASSWORD_POLICY);
   assert.doesNotThrow(() => assertProviderPublicMethod({ kind: 'password', slug: 'username-password', name: 'Password', icon: 'username-password', mode: 'form', credentialRequest }));

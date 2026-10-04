@@ -38,7 +38,7 @@ const slugFor = (kind: string) => {
     const base = kind === 'azure' ? 'microsoft' : kind === 'anonymous' ? 'anonymous' : kind === 'password' ? 'username-password' : kind === 'federated' ? 'oidc' : kind.endsWith('_oidc') ? kind.slice(0, -5) : kind;
     return base.replace(/_/g, '-');
 };
-const identity = (kind: string, name: string) => ({ slug: slugFor(kind), name, icon: STANDARD_AUTH_METHOD_ICONS[slugFor(kind) as keyof typeof STANDARD_AUTH_METHOD_ICONS] || 'custom' });
+const identity = (kind: string, name: string, logo?: import('@optimus/auth-provider-contract').AuthMethodLogo) => ({ slug: slugFor(kind), name, icon: STANDARD_AUTH_METHOD_ICONS[slugFor(kind) as keyof typeof STANDARD_AUTH_METHOD_ICONS] || 'custom', ...(logo ? { logo } : {}) });
 const method = (methodKey: string, kind: string, name: string, configuration: ProviderInspectedMethod['configuration'], upstreamState: ProviderInspectedMethod['upstreamState'] = 'unknown'): ProviderInspectedMethod =>
     ({ methodKey, kind, ...identity(kind, name), configuration, upstreamState, listed: true, mode: 'redirect', capabilities: { signIn: true, signUp: false, recovery: false } });
 
@@ -64,7 +64,7 @@ export function withOidcInspection(adapter: OnboardingAdapter, dashboardUrl?: (c
             try { assertGoogleMethodConfig(oidcPublicConfig(connection)); } catch { return null; }
         }
         const name = info.displayName || adapter.manifest.displayName || '供应商登录';
-        return { kind: info.kind, ...identity(info.kind, name), mode: 'redirect' };
+        return { kind: info.kind, ...identity(info.kind, name, info.logo), mode: 'redirect' };
     }, async inspect(context) {
         const result = base(context, false, '协议检查不包含供应商内部登录方式目录；请以适配器返回的能力描述为准。', dashboardUrl?.(context));
         const checked = checkRuntime({ ...source(context), driverKey: 'generic-oidc' });
@@ -112,13 +112,13 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
         const runtime = info.methodKey ? describeMethod(connection.publicConfig as any, info.methodKey) : null;
         if (!runtime || runtime.driverKey !== connection.driverKey || checkRuntime(connection).configuration !== 'passed') return null;
         const kind = info.kind || runtime.methodKind; const name = info.displayName || '供应商登录';
-        if (runtime.driverKey === 'supabase-phone-otp') return { kind, ...identity('phone', '手机号验证码'), mode: 'form', form: supabasePhoneForm(info.capabilities?.signUp === true) };
+        if (runtime.driverKey === 'supabase-phone-otp') return { kind, ...identity('phone', '手机号验证码', info.logo), mode: 'form', form: supabasePhoneForm(info.capabilities?.signUp === true) };
         if (runtime.driverKey === 'supabase-password') {
             const form = supabasePasswordForm(info.capabilities?.signUp === true ? ['signIn', 'signUp'] : ['signIn']);
             assertAuthFormSchema(form);
-            return { kind, ...identity('email', '邮箱和密码'), mode: 'form', form };
+            return { kind, ...identity('email', '邮箱和密码', info.logo), mode: 'form', form };
         }
-        return { kind, ...identity(kind, name), mode: 'redirect' };
+        return { kind, ...identity(kind, name, info.logo), mode: 'redirect' };
     }, validateRuntimeSecret(input) { assertSupabasePublicKey(input.clientKey); }, describeMethod, async inspect(context) {
         const projectRef = context.publicConfig.projectRef;
         const dashboard = typeof projectRef === 'string' && /^[a-z0-9]{20}$/.test(projectRef) ? `https://supabase.com/dashboard/project/${projectRef}/auth/providers` : undefined;
@@ -157,7 +157,7 @@ export function withLocalInspection(adapter: OnboardingAdapter): OnboardingAdapt
         if (!policy || connection.driverKey !== 'local-password') return null;
         const kind = info.kind || 'password';
         const name = info.displayName || '用户名密码';
-        return { kind, ...identity(kind, name), mode: 'form',
+        return { kind, ...identity(kind, name, info.logo), mode: 'form',
             credentialRequest: toNativeCredentialRequestDescriptor(connection.connectionKey, policy) };
     }, normalizeSource(input) {
         const result = adapter.normalizeManual(input);

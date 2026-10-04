@@ -6,6 +6,8 @@ import type { AuthChallengeSchema, AuthError, AuthFormField, AuthFormSchema, Aut
 import { QRCodeSVG } from "qrcode.react";
 import { CustomLogin } from "./CustomLogin";
 import { useAuth } from "./AuthProvider";
+import { AuthMethodIcon, type AuthMethodIconRenderer } from "./AuthMethodIcon";
+import { appearanceStyle, authStyles, type AuthAppearance } from "./appearance";
 
 export interface AuthFieldRenderContext {
   form: AuthFormSchema;
@@ -17,6 +19,8 @@ export interface AuthFieldRenderContext {
 export interface AuthPanelProps {
   className?: string;
   style?: CSSProperties;
+  appearance?: AuthAppearance;
+  renderMethodIcon?: AuthMethodIconRenderer;
   connectionKey?: string;
   slots?: { header?: ReactNode; beforeForm?: ReactNode; afterForm?: ReactNode; footer?: ReactNode };
   title?: string;
@@ -27,16 +31,13 @@ export interface AuthPanelProps {
   renderField?: (field: AuthFormField, value: unknown, onChange: (value: unknown) => void, context: AuthFieldRenderContext) => ReactNode | null;
 }
 
-const shell: CSSProperties = { boxSizing: "border-box", width: "min(100%, 420px)", margin: "0 auto", padding: 32, border: "1px solid #e5e7eb", borderRadius: 16, background: "#fff", color: "#172033", boxShadow: "0 16px 45px rgba(22, 32, 54, .08)" };
-const field: CSSProperties = { boxSizing: "border-box", width: "100%", minHeight: 44, border: "1px solid #cbd5e1", borderRadius: 8, padding: "10px 12px", color: "#172033", background: "#fff", fontSize: 15 };
+const shell: CSSProperties = { boxSizing: "border-box", width: "min(100%, 420px)", margin: "0 auto", padding: "var(--auth-spacing)", border: "1px solid var(--auth-border-color)", borderRadius: "calc(var(--auth-border-radius) + 6px)", background: "var(--auth-background-color)", color: "var(--auth-text-color)", boxShadow: "0 16px 45px rgba(22, 32, 54, .08)", overflowWrap: "anywhere" };
+const field: CSSProperties = { boxSizing: "border-box", width: "100%", minHeight: 44, border: "1px solid var(--auth-border-color)", borderRadius: "var(--auth-border-radius)", padding: "10px 12px", color: "var(--auth-text-color)", background: "var(--auth-input-background-color)", fontSize: 15 };
 const fieldStyle = field;
-const primary: CSSProperties = { ...field, border: "none", background: "#2155a5", color: "#fff", fontWeight: 650, cursor: "pointer", marginTop: 8 };
-const secondary: CSSProperties = { ...field, border: "1px solid #747775", color: "#1f1f1f", background: "#fff", fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10, fontFamily: "Google Sans, Arial, sans-serif" };
+const primary: CSSProperties = { ...field, border: "none", background: "var(--auth-accent-color)", color: "var(--auth-background-color)", fontWeight: 650, cursor: "pointer", marginTop: 8 };
+const secondary: CSSProperties = { ...field, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 12, overflowWrap: "anywhere" };
 const label: CSSProperties = { display: "block", marginBottom: 6, fontSize: 13, fontWeight: 600 };
-const iconStyle: CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 22, height: 22, borderRadius: 6, background: "#eef2f7", color: "#24324a", fontSize: 12, fontWeight: 700 };
-const iconGlyph = (icon?: string): string => ({ google: "G", microsoft: "⊞", apple: "", github: "◖", facebook: "f", discord: "◌", kakao: "K", linkedin: "in", twitter: "𝕏", wechat: "微", "username-password": "••" }[icon || ""] || "•");
-
-export function AuthPanel({ className, style, connectionKey, slots = {}, title = "Sign in", initialMode = "login", onSuccess, onRedirect, fieldRenderers = {}, renderField }: AuthPanelProps) {
+export function AuthPanel({ className, style, appearance, renderMethodIcon, connectionKey, slots = {}, title = "Sign in", initialMode = "login", onSuccess, onRedirect, fieldRenderers = {}, renderField }: AuthPanelProps) {
   const { client, loginUi, state, config, configError, loadingConfig, reloadConfig } = useAuth();
   const formId = useId();
   const [mode, setMode] = useState<"login" | "register">(initialMode);
@@ -46,7 +47,7 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingLink, setPendingLink] = useState(false);
-  const [passwordConnectionKey, setPasswordConnectionKey] = useState<string | null>(connectionKey || null);
+  const [selectedConnectionKey, setSelectedConnectionKey] = useState<string | null | undefined>(undefined);
   const [formSchema, setFormSchema] = useState<AuthFormSchema | null>(null);
   const [formChallenge, setFormChallenge] = useState<AuthChallengeSchema | null>(null);
   const [formTransactionId, setFormTransactionId] = useState<string | null>(null);
@@ -54,6 +55,9 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
   const [clock, setClock] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const selectionRevision = useRef(0);
+  const methodHeading = useRef<HTMLHeadingElement>(null);
+  const methodChoices = useRef<HTMLDivElement>(null);
+  const lastChoice = useRef<string | null>(null);
 
   useEffect(() => {
     if (!client || typeof window === "undefined" || new URLSearchParams(window.location.search).get("auth_link") !== "required") return;
@@ -63,16 +67,25 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
   }, [client]);
 
   const methods = [...(config?.methods || [])].sort((a, b) => a.displayOrder - b.displayOrder || a.connectionKey.localeCompare(b.connectionKey));
-  const redirectMethods = methods.filter((method) => method.mode === "redirect");
-  const passwordMethods = methods.filter((method) => method.mode === "form" || method.mode === "custom-ui");
-  const passwordMethod = passwordConnectionKey === null
-    ? passwordMethods[0]
-    : passwordMethods.find((method) => method.connectionKey === passwordConnectionKey);
-  const passwordSelectionMissing = passwordConnectionKey !== null && !passwordMethod;
-  const policy = passwordMethod?.credentialRequest;
+  const preferredKey = connectionKey || config?.defaultConnectionKey;
+  const defaultMethod = preferredKey ? methods.find(method => method.connectionKey === preferredKey) : methods.find(method => method.mode === "form");
+  // Showing a form is safe during SSR; custom components begin only after explicit selection.
+  const selectedMethod = selectedConnectionKey === undefined
+    ? defaultMethod?.mode === "form" ? defaultMethod : undefined
+    : methods.find(method => method.connectionKey === selectedConnectionKey);
+  const selectionMissing = !!config && (typeof selectedConnectionKey === "string" && !selectedMethod || selectedConnectionKey === undefined && !!connectionKey && !defaultMethod);
+  useEffect(() => {
+    if (selectedConnectionKey === undefined) return;
+    if (selectedConnectionKey !== null) methodHeading.current?.focus({ preventScroll: true });
+    else {
+      const buttons = Array.from(methodChoices.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || []);
+      (buttons.find(button => button.getAttribute('data-auth-connection') === lastChoice.current) || buttons[0])?.focus({ preventScroll: true });
+    }
+  }, [selectedConnectionKey]);
+  const policy = selectedMethod?.credentialRequest;
   const identifierKinds = policy?.identifierKinds || [];
   const selectedKind = kind && identifierKinds.includes(kind) ? kind : identifierKinds[0];
-  const activeSchema = formSchema || formChallenge?.form || passwordMethod?.form || null;
+  const activeSchema = formSchema || formChallenge?.form || selectedMethod?.form || null;
   const registrationEnabled = activeSchema ? activeSchema.operations?.includes("signUp") === true : policy?.registrationEnabled === true;
   const effectiveMode = mode === "register" && registrationEnabled ? "register" : "login";
   useEffect(() => {
@@ -82,10 +95,11 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
     const timer = setInterval(() => { const now = Date.now(); setClock(now); if (!next.some(value => value > now)) clearInterval(timer); }, 500);
     return () => clearInterval(timer);
   }, [activeSchema]);
-  const resetSelection = (connectionKey: string) => {
+  const resetSelection = (connectionKey: string | null) => {
+    if (connectionKey) lastChoice.current = connectionKey;
     selectionRevision.current += 1;
     if (client && formTransactionId) void client.cancel(formTransactionId);
-    setPasswordConnectionKey(connectionKey); setKind(null); setIdentifier(""); setPassword("");
+    setSelectedConnectionKey(connectionKey); setKind(null); setIdentifier(""); setPassword("");
     setFormSchema(null); setFormChallenge(null); setFormTransactionId(null); setFormValues({});
     setMode("login"); setError(null); setNotice(null);
   };
@@ -115,15 +129,15 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
 
   const submitForm = async (event: FormEvent) => {
     event.preventDefault();
-    if (!client || !passwordMethod || !activeSchema) return;
-    if (passwordMethod.challenge !== undefined && !formTransactionId) { await startChallenge(); return; }
+    if (!client || !selectedMethod || !activeSchema) return;
+    if (selectedMethod.challenge !== undefined && !formTransactionId) { await startChallenge(); return; }
     const requestedAction = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("data-auth-action") || activeSchema.actions?.[0]?.key;
     const revision = selectionRevision.current;
     const submittedValues = { ...formValues };
     let attemptSchema = activeSchema;
     setBusy(true); setError(null); setNotice(null);
     try {
-      const started = formTransactionId ? null : await client.begin({ connectionKey: passwordMethod.connectionKey, operation: effectiveMode === "register" ? "signUp" : "signIn" });
+      const started = formTransactionId ? null : await client.begin({ connectionKey: selectedMethod.connectionKey, operation: effectiveMode === "register" ? "signUp" : "signIn" });
       if (started?.error) { setError(started.error.message); await refreshIfUnavailable(started.error); return; }
       if (revision !== selectionRevision.current) return;
       const schema = started?.data?.form || activeSchema;
@@ -187,10 +201,10 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
   };
 
   const startChallenge = async () => {
-    if (!client || !passwordMethod) return;
+    if (!client || !selectedMethod) return;
     const revision = selectionRevision.current;
     setBusy(true); setError(null); setFormValues({});
-    const result = await client.begin({ connectionKey: passwordMethod.connectionKey });
+    const result = await client.begin({ connectionKey: selectedMethod.connectionKey });
     if (revision !== selectionRevision.current) return;
     setBusy(false);
     if (result.error) { setError(result.error.message); return; }
@@ -249,11 +263,11 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
 
   const submitPassword = async (event: FormEvent) => {
     event.preventDefault();
-    if (!client || !passwordMethod || !policy || !selectedKind) return;
+    if (!client || !selectedMethod || !policy || !selectedKind) return;
     setBusy(true); setError(null);
     const result = effectiveMode === "login"
-      ? await client.signInWithPassword({ connectionKey: passwordMethod.connectionKey, identifier: { kind: selectedKind, value: identifier }, password })
-      : await client.register({ connectionKey: passwordMethod.connectionKey, [selectedKind]: identifier, password });
+      ? await client.signInWithPassword({ connectionKey: selectedMethod.connectionKey, identifier: { kind: selectedKind, value: identifier }, password })
+      : await client.register({ connectionKey: selectedMethod.connectionKey, [selectedKind]: identifier, password });
     if (result.error) {
       if (result.error.code === "link_required") setPendingLink(true);
       setError(result.error.code === "link_required" ? "Sign in to your existing account again to link this method." : result.error.message);
@@ -285,13 +299,14 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
     onSuccess?.(result.data.user);
   };
 
-  return <section className={className} style={{ ...shell, ...style }} aria-label="Authentication">
+  return <section className={["optimus-auth", className].filter(Boolean).join(" ")} data-theme={appearance?.theme || "system"} data-variant={appearance?.variant || "card"} style={{ ...shell, ...(appearance?.variant === "embedded" ? { border: 0, boxShadow: "none", padding: 0, borderRadius: 0, background: "transparent" } : {}), ...appearanceStyle(appearance), ...style }} aria-label="Authentication">
+    <style>{authStyles}</style>
     {slots.header}
     <h2 style={{ margin: "0 0 6px", fontSize: 26, lineHeight: 1.2 }}>{title}</h2>
-    <p style={{ margin: "0 0 24px", color: "#516074", fontSize: 14 }}>Use an available method for this project.</p>
-    {pendingLink && <p role="status" style={{ color: "#2155a5", fontSize: 14 }}>This sign-in method needs confirmation from your existing account. Sign in to that account again, then complete linking.</p>}
-    {error && <p role="alert" style={{ color: "#a73434", fontSize: 13 }}>{error}</p>}
-    {notice && <p role="status" style={{ color: "#2155a5", fontSize: 14 }}>{notice}</p>}
+    <p style={{ margin: "0 0 24px", color: "var(--auth-muted-color)", fontSize: 14 }}>Choose how you’d like to sign in.</p>
+    {pendingLink && <p role="status" style={{ color: "var(--auth-accent-color)", fontSize: 14 }}>This sign-in method needs confirmation from your existing account. Sign in to that account again, then complete linking.</p>}
+    {error && <p role="alert" style={{ color: "var(--auth-error-color)", fontSize: 13 }}>{error}</p>}
+    {notice && <p role="status" style={{ color: "var(--auth-accent-color)", fontSize: 14 }}>{notice}</p>}
 
     {state.status === "authenticated" && <div aria-live="polite">
       <p>Signed in as {state.user?.nickname || state.user?.username || state.user?.email || state.user?.phone || "your account"}.</p>
@@ -301,9 +316,9 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
 
     {state.status !== "authenticated" && <>
       {slots.beforeForm}
-      {state.status === "unavailable" && <p role="alert" style={{ color: "#a73434" }}>Session status is temporarily unavailable. Try again.</p>}
+      {state.status === "unavailable" && <p role="alert" style={{ color: "var(--auth-error-color)" }}>Session status is temporarily unavailable. Try again.</p>}
       {loadingConfig && !config && <p role="status">Loading sign-in methods…</p>}
-      {configError && <div role="alert" style={{ color: "#a73434" }}>
+      {configError && <div role="alert" style={{ color: "var(--auth-error-color)" }}>
         <p>Sign-in methods are temporarily unavailable.</p>
         <button type="button" onClick={() => { void reloadConfig(); }}>Retry</button>
       </div>}
@@ -311,31 +326,34 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
         <p>No sign-in methods are enabled for this project.</p>
         <button type="button" onClick={() => { void reloadConfig(); }}>Check again</button>
       </div>}
-      {!configError && redirectMethods.map((method) => <button key={method.connectionKey} type="button" data-testid={`auth-redirect-${method.connectionKey}`} style={{ ...secondary, marginBottom: 14 }} disabled={busy || !client} onClick={() => { void startRedirect(method.connectionKey); }}>
-        <span className={`auth-method-icon auth-method-icon-${method.icon || method.slug || "custom"}`} aria-label={method.icon || method.slug || "custom"} style={iconStyle}>{iconGlyph(method.icon || method.slug)}</span>{method.name || "Continue"}
-      </button>)}
-      {!configError && passwordMethods.length > 0 && <>
-        {redirectMethods.length > 0 && <p style={{ textAlign: "center", color: "#64748b", fontSize: 13, margin: "14px 0" }}>or use another method</p>}
-        {(passwordMethods.length > 1 || passwordSelectionMissing) && <div style={{ marginBottom: 12 }}><label htmlFor={`${formId}-connection`} style={label}>Sign-in method</label><select id={`${formId}-connection`} value={passwordMethod?.connectionKey || ""} disabled={busy} onChange={event => resetSelection(event.target.value)} style={field}>{passwordSelectionMissing && <option value="" disabled>Choose a sign-in method</option>}{passwordMethods.map(method => <option key={method.connectionKey} value={method.connectionKey}>{method.name}</option>)}</select></div>}
-        {passwordSelectionMissing && <p role="status">The selected sign-in method is no longer available. Choose another method to continue.</p>}
-        {passwordMethod?.mode === "form" && passwordMethod.challenge !== undefined && !formTransactionId && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void startChallenge(); }}>Start {passwordMethod.name}</button>}
+      {!configError && selectedMethod?.mode !== "custom-ui" && methods.length > 0 && <div ref={methodChoices} role="group" aria-label="Sign-in methods" style={{ display: "grid", gap: 10 }}>
+        {methods.map(method => <button key={method.connectionKey} type="button" className="auth-method-button" data-auth-connection={method.connectionKey} data-testid={`auth-${method.mode}-${method.connectionKey}`} aria-pressed={method.mode === "redirect" ? undefined : selectedMethod?.connectionKey === method.connectionKey} style={secondary} disabled={busy || !client} onClick={() => { if (method.mode === "redirect") void startRedirect(method.connectionKey); else if (selectedMethod?.connectionKey !== method.connectionKey) resetSelection(method.connectionKey); }}>
+          <AuthMethodIcon method={method} render={renderMethodIcon} theme={appearance?.theme} />
+          <span>{method.mode === "redirect" ? `Continue with ${method.name}` : method.name}</span>
+        </button>)}
+      </div>}
+      {!configError && selectionMissing && <p role="status">The selected sign-in method is no longer available. Choose another method to continue.</p>}
+      {!configError && selectedMethod && <div style={{ marginTop: 24, paddingTop: selectedMethod.mode === "custom-ui" ? 0 : 20, borderTop: selectedMethod.mode === "custom-ui" ? undefined : "1px solid var(--auth-border-color)" }}>
+        <button type="button" disabled={busy} onClick={() => resetSelection(null)} style={{ border: 0, background: "transparent", color: "var(--auth-muted-color)", cursor: "pointer", minHeight: 44, padding: 0, marginBottom: 8 }}>← Other sign-in methods</button>
+        <h3 ref={methodHeading} tabIndex={-1} style={{ margin: "0 0 16px", fontSize: 16, fontWeight: 600, display: "flex", alignItems: "center", gap: 10 }}><AuthMethodIcon method={selectedMethod} render={renderMethodIcon} theme={appearance?.theme} />{selectedMethod.name}</h3>
+        {selectedMethod?.mode === "form" && selectedMethod.challenge !== undefined && !formTransactionId && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void startChallenge(); }}>Start {selectedMethod.name}</button>}
         {formChallenge && <div aria-live="polite">
           {formChallenge.kind === "qrcode" && formChallenge.payload && !activeSchema?.fields.some(field => field.type === "qrcode") && <QRCodeSVG value={formChallenge.payload} title="Scan to sign in" size={192} marginSize={4} />}
           <p role="status">{({ pending: "Waiting for confirmation", scanned: "Code scanned", confirming: "Confirm on your device", confirmed: "Confirmation received", expired: "Request expired. Start again.", rejected: "Request rejected. Start again." })[formChallenge.status]}</p>
         </div>}
-        {passwordMethod?.mode === "custom-ui" && <CustomLogin key={passwordMethod.connectionKey + ":" + passwordMethod.ui?.componentKey} client={client} method={passwordMethod} registry={loginUi} onSuccess={onSuccess} onBusy={setBusy} />}
-        {passwordMethod?.mode === "form" && activeSchema && <form onSubmit={event => { void submitForm(event); }} aria-label={passwordMethod.name}>
-          {activeSchema.notice && <p role={activeSchema.notice.kind === "error" ? "alert" : "status"} style={{ color: activeSchema.notice.kind === 'error' ? '#a73434' : '#2155a5', fontSize: 13 }}>{activeSchema.notice.message}</p>}
+        {selectedMethod.mode === "custom-ui" && <div className="auth-custom-content"><CustomLogin key={selectedMethod.connectionKey + ":" + selectedMethod.ui?.componentKey} client={client} method={selectedMethod} registry={loginUi} onSuccess={onSuccess} onBusy={setBusy} onCancelled={() => resetSelection(null)} /></div>}
+        {selectedMethod?.mode === "form" && activeSchema && <form onSubmit={event => { void submitForm(event); }} aria-label={selectedMethod.name}>
+          {activeSchema.notice && <p role={activeSchema.notice.kind === "error" ? "alert" : "status"} style={{ color: activeSchema.notice.kind === 'error' ? 'var(--auth-error-color)' : 'var(--auth-accent-color)', fontSize: 13 }}>{activeSchema.notice.message}</p>}
           <fieldset disabled={busy || !client} style={{ border: 0, margin: 0, padding: 0 }}>
           {activeSchema.fields.map(field => <div key={field.id}>
             <label style={{ ...label, marginTop: 12 }}>{field.label}{renderSchemaField(field)}</label>
-            {field.help && <p id={`${formId}-field-${field.id}-help`} style={{ margin: '4px 0 12px', color: '#516074', fontSize: 12, lineHeight: 1.5 }}>{field.help}</p>}
+            {field.help && <p id={`${formId}-field-${field.id}-help`} style={{ margin: '4px 0 12px', color: 'var(--auth-muted-color)', fontSize: 12, lineHeight: 1.5 }}>{field.help}</p>}
           </div>)}
           {activeSchema.fields.length === 0 && !activeSchema.actions ? <button type="button" style={primary} onClick={() => { void restartForm(); }}>重新开始</button> : !formChallenge || activeSchema.fields.some(field => !field.readOnly && !["qrcode", "device-approval"].includes(field.type)) ? activeSchema.actions ? activeSchema.actions.map(action => <button key={action.key} type="submit" formNoValidate data-auth-action={action.key} style={primary} disabled={busy || activeSchema.fields.some(unsupportedField) || !!action.availableAt && Date.parse(action.availableAt) > (clock || Date.now())}>{busy ? "Please wait…" : action.availableAt && Date.parse(action.availableAt) > (clock || Date.now()) ? action.label + " (" + Math.ceil((Date.parse(action.availableAt) - (clock || Date.now())) / 1000) + "s)" : action.label}</button>) : <button type="submit" style={primary} disabled={busy || activeSchema.fields.some(unsupportedField)}>{busy ? "Please wait…" : effectiveMode === "register" ? "Create account" : activeSchema.submitLabel || "Continue"}</button> : null}
           </fieldset>
 
         </form>}
-        {passwordMethod?.mode === "form" && !activeSchema && policy && selectedKind && <>
+        {selectedMethod?.mode === "form" && !activeSchema && policy && selectedKind && <>
         <form onSubmit={(event) => { void submitPassword(event); }}>
           <label htmlFor={`${formId}-identifier`} style={label}>{selectedKind === "email" ? "Email" : selectedKind === "phone" ? "Phone" : "Username"}</label>
           {identifierKinds.length > 1 && <select aria-label="Identifier type" value={selectedKind} onChange={(event) => { setKind(event.target.value as IdentifierKind); setIdentifier(""); }} style={{ ...field, marginBottom: 8 }}>
@@ -344,14 +362,14 @@ export function AuthPanel({ className, style, connectionKey, slots = {}, title =
           <input id={`${formId}-identifier`} type={selectedKind === "email" ? "email" : selectedKind === "phone" ? "tel" : "text"} value={identifier} onChange={(event) => setIdentifier(event.target.value)} autoComplete={selectedKind === "email" ? "email" : "username"} style={field} required />
           <label htmlFor={`${formId}-password`} style={{ ...label, marginTop: 16 }}>Password</label>
           <input id={`${formId}-password`} type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={effectiveMode === "register" ? "new-password" : "current-password"} minLength={policy.password.minimumLength} maxLength={policy.password.maximumLength} style={field} required />
-          {effectiveMode === "register" && <p style={{ margin: "8px 0", color: "#516074", fontSize: 12 }}>Use {policy.password.minimumLength}–{policy.password.maximumLength} characters.</p>}
+          {effectiveMode === "register" && <p style={{ margin: "8px 0", color: "var(--auth-muted-color)", fontSize: 12 }}>Use {policy.password.minimumLength}–{policy.password.maximumLength} characters.</p>}
           <button type="submit" style={primary} disabled={busy || !client}>{busy ? "Please wait…" : effectiveMode === "register" ? "Create account" : "Sign in with password"}</button>
         </form>
         </>}
-        {registrationEnabled && <button type="button" disabled={busy} onClick={() => { if (client && formTransactionId) void client.cancel(formTransactionId); setMode(mode === "login" ? "register" : "login"); setError(null); setNotice(null); setFormTransactionId(null); setFormSchema(null); setFormValues({}); setPassword(""); }} style={{ border: 0, background: "transparent", color: "#2155a5", cursor: "pointer", marginTop: 16, padding: 0 }}>
+        {registrationEnabled && <button type="button" disabled={busy} onClick={() => { if (client && formTransactionId) void client.cancel(formTransactionId); setMode(mode === "login" ? "register" : "login"); setError(null); setNotice(null); setFormTransactionId(null); setFormSchema(null); setFormValues({}); setPassword(""); }} style={{ border: 0, background: "transparent", color: "var(--auth-accent-color)", cursor: "pointer", marginTop: 16, padding: 0 }}>
           {effectiveMode === "login" ? "Create an account" : "Already have an account? Sign in"}
         </button>}
-      </>}
+      </div>}
       {slots.afterForm}
     </>}
     {slots.footer}

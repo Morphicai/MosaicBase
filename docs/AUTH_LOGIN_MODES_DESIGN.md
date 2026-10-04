@@ -56,7 +56,7 @@ interface ProviderLoginProps {
 }
 ```
 
-注册表支持本地组件与 React.lazy；同 key 重复注册、URL key 被拒绝。SSR 只渲染安全占位，不执行组件认证；客户端取得事务后加载。组件未安装会明确不可用，不静默换 Connection。Web 与未来 Native 分别注册组件；本轮不增加 auth-next/auth-native。
+注册表支持本地组件与 React.lazy；同 key 重复注册、URL key 被拒绝。SSR 显示可见入口；用户选择 custom-ui 后，客户端取得事务再加载组件。组件未安装会明确不可用，不静默换 Connection。Web 与未来 Native 分别注册组件；本轮不增加 auth-next/auth-native。Logo、外观、自定义内容区域与正常取消体验见 [Auth UI 展示与定制](AUTH_UI_PRESENTATION.md)。
 
 `CustomLogin` 只管理事务生命期，不编排供应商步骤。切换方式或卸载后失效的回调被忽略；等待中的动作返回后会再次取消旧事务。进入最终完成时选择器禁用。取消被并发锁拒绝时，不会宣称服务器已取消。
 

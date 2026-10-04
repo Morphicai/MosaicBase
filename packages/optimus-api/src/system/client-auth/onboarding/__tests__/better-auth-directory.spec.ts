@@ -32,4 +32,12 @@ describe('Better Auth dynamic directory', () => {
     expect(url).toBe('https://auth.example.test/internal/auth/settings');
     expect(JSON.parse(request.body)).toEqual({ operationKey: 'delivery-mail', expectedRevision: '1', input: { enabled: true, host: 'smtp.example.test' } });
   });
+  it('preserves supplier logo metadata into the published method description', async () => {
+    const logo = { url: 'https://assets.example/email.svg', darkUrl: '/email-dark.svg' };
+    directory([{ ...item, logo }]);
+    const result = await plugin.inspect(context); assertProviderInspection(result);
+    expect(result.methods.find(method => method.methodKey === item.methodKey).logo).toEqual(logo);
+    expect(plugin.describePublicMethod({ connectionId: '1', connectionKey: 'test', driverKey: 'better-auth-oidc', publicConfig: { ...context.publicConfig, authMethod: 'email-otp' }, secrets: context.secrets },
+      { kind: item.methodKey, methodKey: item.methodKey, displayName: item.name, slug: item.slug, icon: item.icon, logo })).toMatchObject({ logo });
+  });
 });

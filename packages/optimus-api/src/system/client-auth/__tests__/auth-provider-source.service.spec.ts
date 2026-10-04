@@ -63,4 +63,15 @@ describe("Auth effective source and publication admission",()=>{
         row.methodKind = null;
         expect(await service.describePublicMethod(row, source)).toBeNull();
     });
+
+    it('passes supplier logo metadata through its adapter without platform brand selection', async () => {
+        const { service, row, integration } = setup();
+        row.methodKind = 'corporate-sso'; row.displayName = 'Company login';
+        const logo = { url: 'https://assets.example/company.svg', darkUrl: '/company-dark.svg' };
+        integration.discoverySnapshot.methods[0].logo = logo;
+        const source = await service.resolve(row, { trialOnly: true });
+        expect(await service.describePublicMethod(row, source)).toMatchObject({ slug: 'corporate-sso', logo });
+        integration.discoverySnapshot.methods[0].logo = { url: 'javascript:alert(1)' };
+        await expect(service.describePublicMethod(row, source)).rejects.toThrow('Invalid auth method logo URL');
+    });
 });

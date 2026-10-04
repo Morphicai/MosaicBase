@@ -56,7 +56,7 @@ export function withBetterAuthManagement(base: OnboardingAdapter): OnboardingAda
       if (connection.driverKey !== 'better-auth-oidc') return oidc.describePublicMethod(connection, info);
       const key = connection.publicConfig.authMethod;
       if (!methodKey(key) || !info.slug || !info.icon || this.checkRuntime(connection).configuration !== 'passed') return null;
-      return { kind: key, slug: info.slug, icon: info.icon, name: info.displayName, mode: 'redirect' };
+      return { kind: key, slug: info.slug, icon: info.icon, ...(info.logo ? { logo: info.logo } : {}), name: info.displayName, mode: 'redirect' };
     },
     async inspect(context) {
       const result = await oidc.inspect(context);
@@ -67,7 +67,7 @@ export function withBetterAuthManagement(base: OnboardingAdapter): OnboardingAda
         result.coverage = { complete: true, description: 'Better Auth 当前运行实例的登录方式目录' };
         result.methods = [...result.methods, ...directory.methods.map(method => {
           if (!methodKey(method.methodKey) || method.methodKey === 'hosted-login' || method.mode !== 'redirect' || typeof method.revision !== 'string' || !method.revision || !method.capabilities?.signIn) throw Error('Invalid method');
-          return { methodKey: method.methodKey, kind: method.methodKey, slug: method.slug, name: method.name, icon: method.icon, mode: 'redirect' as const,
+          return { methodKey: method.methodKey, kind: method.methodKey, slug: method.slug, name: method.name, icon: method.icon, ...(method.logo ? { logo: method.logo } : {}), mode: 'redirect' as const,
             configuration: 'passed' as const, upstreamState: 'enabled' as const, listed: true, capabilities: method.capabilities };
         })];
         if (new Set(directory.methods.map(method => method.methodKey)).size !== directory.methods.length) throw Error('Duplicate method');

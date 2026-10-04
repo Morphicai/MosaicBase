@@ -40,10 +40,10 @@ const gateway = createServer(async (request, response) => {
   if (path === '/api/auth/realms/default-client/public-config') {
     if (configUnavailable) return json(response, null, 503);
     const methods = [
-      ...(googleEnabled ? [{ connectionKey: 'google-main', kind: 'google', mode: 'redirect', displayName: 'Google', displayOrder: 0 }] : []),
-      ...(passwordEnabled ? [{ connectionKey: 'username-password', kind: 'password', mode: 'form', displayName: 'Password', displayOrder: 1, credentialRequest: policy() }] : []),
-      ...(secondGoogleEnabled ? [{ connectionKey: 'google-second', kind: 'google', mode: 'redirect', displayName: 'Google B', displayOrder: 0 }] : []),
-      ...(secondPasswordEnabled ? [{ connectionKey: 'password-second', kind: 'password', mode: 'form', displayName: 'Password B', displayOrder: 1, credentialRequest: { ...policy(), identifierKinds: ['username'] } }] : []),
+      ...(googleEnabled ? [{ connectionKey: 'google-main', kind: 'google', mode: 'redirect', name: 'Google', slug: 'google', icon: 'google', displayOrder: 0 }] : []),
+      ...(passwordEnabled ? [{ connectionKey: 'username-password', kind: 'password', mode: 'form', name: 'Password', slug: 'username-password', icon: 'username-password', displayOrder: 1, credentialRequest: policy() }] : []),
+      ...(secondGoogleEnabled ? [{ connectionKey: 'google-second', kind: 'google', mode: 'redirect', name: 'Google B', slug: 'google', icon: 'google', displayOrder: 0 }] : []),
+      ...(secondPasswordEnabled ? [{ connectionKey: 'password-second', kind: 'password', mode: 'form', name: 'Password B', slug: 'username-password', icon: 'username-password', displayOrder: 1, credentialRequest: { ...policy(), identifierKinds: ['username'] } }] : []),
     ];
     return json(response, { realmKey: 'default-client', name: 'Fixture Realm', version: '1', methods });
   }
@@ -133,7 +133,7 @@ try {
   await page.goto(base + '/');
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
   const loginDialog = page.getByRole('dialog', { name: 'Sign in' });
-  await loginDialog.getByTestId('auth-google').waitFor();
+  await loginDialog.getByTestId('auth-redirect-google-main').waitFor();
   await loginDialog.getByRole('button', { name: 'Sign in with password' }).waitFor();
   await page.keyboard.press('Escape');
   await loginDialog.waitFor({ state: 'hidden' });
@@ -153,7 +153,7 @@ try {
 
   const initialAuth = await page.goto(base + '/auth');
   assert((await initialAuth.text()).includes('Continue with Google'), 'Google method should be in the first SSR HTML');
-  await page.getByTestId('auth-google').waitFor();
+  await page.getByTestId('auth-redirect-google-main').waitFor();
   await page.getByRole('button', { name: 'Sign in with password' }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Create an account' }).count(), 0);
   assert.equal(await page.getByLabel('Identifier type').count(), 0);
@@ -190,7 +190,7 @@ try {
   registrationEnabled = true;
   await page.reload();
   await page.getByRole('button', { name: 'Create an account' }).waitFor();
-  assert.equal(await page.getByTestId('auth-google').count(), 0);
+  assert.equal(await page.getByTestId('auth-redirect-google-main').count(), 0);
 
   await page.goto(base + '/');
   await page.getByRole('button', { name: 'Sign Up', exact: true }).click();
@@ -240,7 +240,7 @@ try {
     await route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Google redirect fixture</h1>' });
   });
   await googlePage.goto(base + '/auth');
-  await googlePage.getByTestId('auth-google').click();
+  await googlePage.getByTestId('auth-redirect-google-main').click();
   await googlePage.getByRole('heading', { name: 'Google redirect fixture' }).waitFor();
   secondGoogleEnabled = true;
   secondPasswordEnabled = true;
@@ -251,19 +251,19 @@ try {
   await multiPage.goto(base + '/auth');
   const multiConfig = await multiPage.evaluate(async () => (await (await fetch('/api/auth/realms/default-client/public-config', { cache: 'no-store' })).json()).data.methods.map((method) => method.connectionKey));
   assert.deepEqual(multiConfig, ['google-main', 'username-password', 'google-second', 'password-second']);
-  await multiPage.getByTestId('auth-google').waitFor();
-  await multiPage.getByTestId('auth-google-google-second').waitFor();
-  assert.deepEqual(await multiPage.getByLabel('Password provider').locator('option').allTextContents(), ['Password B · password-second', 'Password · username-password']);
-  await multiPage.getByLabel('Password provider').selectOption('password-second');
+  await multiPage.getByTestId('auth-redirect-google-main').waitFor();
+  await multiPage.getByTestId('auth-redirect-google-second').waitFor();
+  assert.deepEqual(await multiPage.getByRole('group', { name: 'Sign-in methods' }).getByRole('button', { name: /^Password/ }).allTextContents(), ['Password B', 'Password']);
+  await multiPage.locator('button[data-auth-connection="password-second"]').click();
   await multiPage.getByLabel('Username').waitFor();
   const beforeSecondGoogle = beginAttempts.length;
-  await multiPage.getByTestId('auth-google-google-second').click();
+  await multiPage.getByTestId('auth-redirect-google-second').click();
   await multiPage.getByRole('heading', { name: 'Second Google redirect fixture' }).waitFor();
   assert.deepEqual(beginAttempts.slice(beforeSecondGoogle), ['google-second']);
 
   const passwordPage = await context.newPage();
   await passwordPage.goto(base + '/auth');
-  await passwordPage.getByLabel('Password provider').selectOption('password-second');
+  await passwordPage.locator('button[data-auth-connection="password-second"]').click();
   await passwordPage.getByLabel('Username').fill('fixture');
   await passwordPage.getByLabel('Password', { exact: true }).fill('long-password');
   const beforeSecondPassword = beginAttempts.length;
@@ -274,28 +274,28 @@ try {
   const disabledContext = await browser.newContext();
   const disabledPage = await disabledContext.newPage();
   await disabledPage.goto(base + '/auth');
-  await disabledPage.getByLabel('Password provider').selectOption('password-second');
+  await disabledPage.locator('button[data-auth-connection="password-second"]').click();
   await disabledPage.getByLabel('Username').fill('fixture');
   await disabledPage.getByLabel('Password', { exact: true }).fill('long-password');
   secondPasswordEnabled = false;
   const beforeDisabledPassword = beginAttempts.length;
   await disabledPage.getByRole('button', { name: 'Sign in with password' }).click();
-  await disabledPage.getByText('The selected password method is no longer available.').waitFor();
+  await disabledPage.getByText('The selected sign-in method is no longer available. Choose another method to continue.').waitFor();
   assert.deepEqual(beginAttempts.slice(beforeDisabledPassword), ['password-second']);
-  assert.equal(await disabledPage.getByLabel('Password provider').inputValue(), '');
+  assert.equal(await disabledPage.locator('button[data-auth-connection="password-second"]').count(), 0);
   assert.equal(await disabledPage.getByRole('button', { name: 'Sign in with password' }).count(), 0);
   await disabledContext.close();
 
   const disabledGoogleContext = await browser.newContext();
   const disabledGooglePage = await disabledGoogleContext.newPage();
   await disabledGooglePage.goto(base + '/auth');
-  await disabledGooglePage.getByTestId('auth-google-google-second').waitFor();
+  await disabledGooglePage.getByTestId('auth-redirect-google-second').waitFor();
   secondGoogleEnabled = false;
   const beforeDisabledGoogle = beginAttempts.length;
-  await disabledGooglePage.getByTestId('auth-google-google-second').click();
+  await disabledGooglePage.getByTestId('auth-redirect-google-second').click();
   await disabledGooglePage.getByText('Auth request failed').waitFor();
   assert.deepEqual(beginAttempts.slice(beforeDisabledGoogle), ['google-second']);
-  await disabledGooglePage.getByTestId('auth-google-google-second').waitFor({ state: 'hidden' });
+  await disabledGooglePage.getByTestId('auth-redirect-google-second').waitFor({ state: 'hidden' });
   await disabledGoogleContext.close();
   await context.addCookies([
     { name: 'clientAccessToken', value: 'valid', url: base, httpOnly: true },

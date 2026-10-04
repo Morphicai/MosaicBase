@@ -1,0 +1,20 @@
+# @optimus/auth-ui
+
+基于 Realm 公开配置的 React 登录 UI，支持 form、redirect 和部署代码注册的 custom-ui。
+
+```tsx
+import { AuthProvider, AuthPanel } from '@optimus/auth-ui';
+
+<AuthProvider realmKey="default-client" apiBaseUrl="/api">
+  <AuthPanel appearance={{ theme: 'system', variant: 'card' }} />
+</AuthProvider>
+```
+
+- 品牌图标按 slug 解析，支持适配器 logo、加载失败回退和应用 renderMethodIcon 覆盖。
+- appearance 提供 light/dark/system、card/embedded 及有限 CSS 主题变量。
+- 自定义 React 组件自主控制步骤；Auth UI 负责选择、加载、返回、错误兜底和可信会话交接。
+- SSR 不创建自定义认证事务；SDK 不依赖 React 或浏览器。
+
+完整契约、示例与验收见 [展示与定制](../../docs/AUTH_UI_PRESENTATION.md) 和 [三种登录方式](../../docs/AUTH_LOGIN_MODES_DESIGN.md)。
+
+验证：`pnpm --filter @optimus/auth-ui build`、`pnpm --filter @optimus/auth-ui test`。

@@ -10,16 +10,32 @@ const expect = require('@playwright/test').expect.configure({ timeout: 15000 });
 const origin = process.env.AUTH_E2E_PORTAL_ORIGIN || 'http://localhost:8086';
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname));
 const artifacts = '.dev/auth-acceptance/login-modes-ui'; await mkdir(artifacts, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+console.log('Launching browser acceptance');
+const browser = await chromium.launch({ channel: 'chrome', headless: true, timeout: 30000 });
+console.log('Browser ready');
 const checks = [], transactions = new Map();
 let signedIn = false, completeCalls = 0, beginCalls = 0, delayAuthentication = false, finishDelay;
 const config = { realmKey: 'default-client', name: 'Fixture', version: 'modes', methods: [
   { connectionKey: 'custom', kind: 'custom-login', mode: 'custom-ui', ui: { componentKey: 'example-login' }, slug: 'custom', icon: 'custom', name: 'Custom supplier', displayOrder: 0 },
   { connectionKey: 'missing', kind: 'custom-login', mode: 'custom-ui', ui: { componentKey: 'not-installed' }, slug: 'custom', icon: 'custom', name: 'Missing component', displayOrder: 1 },
+  { connectionKey: 'google-a', kind: 'google', mode: 'redirect', slug: 'google', icon: 'google', name: 'Google A', displayOrder: 3, logo: { url: '/auth-ui-fixture/light.svg', darkUrl: '/auth-ui-fixture/dark.svg' } },
+  { connectionKey: 'google-b', kind: 'google', mode: 'redirect', slug: 'google', icon: 'google', name: 'Google B', displayOrder: 4 },
+  { connectionKey: 'broken-logo', kind: 'microsoft', mode: 'redirect', slug: 'microsoft', icon: 'microsoft', name: 'Microsoft', displayOrder: 5, logo: { url: '/auth-ui-fixture/broken.svg' } },
+  { connectionKey: 'failure', kind: 'custom-login', mode: 'custom-ui', slug: 'custom', icon: 'custom', name: 'Failure example', displayOrder: 6, ui: { componentKey: 'example-rendering-failure' } },
+  { connectionKey: 'lazy', kind: 'custom-login', mode: 'custom-ui', slug: 'custom', icon: 'custom', name: 'Lazy supplier', displayOrder: 7, ui: { componentKey: 'example-lazy' } },
   { connectionKey: 'form', kind: 'custom-form', mode: 'form', slug: 'email', icon: 'email', name: 'Standard form', displayOrder: 2, form: { version: 1, fields: [{ id: 'account', type: 'text', label: 'Form account', required: true }], actions: [{ key: 'collect', label: 'Continue form' }] } },
 ] };
 try {
   const context = await browser.newContext(), page = await context.newPage();
+  await page.route('**/auth-ui-fixture/*.svg', route => route.request().url().endsWith('broken.svg')
+    ? route.fulfill({ status: 404, body: 'Missing image' })
+    : route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="8" fill="#2155a5"/></svg>' }));
+  // Exact method-path selectors inspected on the dev page, 2026-10-04; names need not be unique.
+  const select = async key => {
+    const button = page.locator(`button[data-auth-connection="${key}"]`);
+    if (!(await button.isVisible())) await page.getByRole('button', { name: 'Other sign-in methods' }).click();
+    await button.click();
+  };
   await page.route('**/api/auth/**', async route => {
     const req = route.request(), path = new URL(req.url()).pathname;
     const reply = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code: status, data }) });
@@ -50,13 +66,33 @@ try {
     throw new Error('Unexpected fixture request path');
   });
   await page.goto(origin + '/examples/auth-custom-ui');
-  await expect(page.getByRole('button', { name: 'Continue with supplier' })).toBeVisible();
-  const selection = page.getByLabel('Sign-in method');
-  const before = beginCalls; await selection.selectOption('missing');
+  await expect(page.getByRole('group', { name: 'Sign-in methods' })).toBeVisible();
+  assert.equal(beginCalls, 0, 'Custom suppliers must not start merely because they are listed');
+  const googleA = page.locator('button[data-auth-connection="google-a"]');
+  const googleB = page.locator('button[data-auth-connection="google-b"]');
+  await expect(googleA).toBeVisible(); await expect(googleB).toBeVisible();
+  await expect(googleA.locator('img')).toHaveAttribute('src', '/auth-ui-fixture/light.svg');
+  await expect.poll(() => googleA.locator('img').evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+  await expect(googleB.locator('svg path[fill="#4285F4"]')).toHaveCount(1);
+  await expect(page.locator('button[data-auth-connection="broken-logo"] svg path[fill="#F25022"]')).toHaveCount(1);
+  await page.getByLabel('Preview theme').selectOption('dark');
+  await expect(googleA.locator('img')).toHaveAttribute('src', '/auth-ui-fixture/dark.svg');
+  await expect(page.locator('.optimus-auth')).toHaveAttribute('data-theme', 'dark');
+  assert.equal(await page.locator('.optimus-auth').evaluate(panel => getComputedStyle(panel).backgroundColor), 'rgb(21, 28, 40)');
+  await page.getByLabel('Preview layout').selectOption('embedded');
+  assert.equal(await page.locator('.optimus-auth').evaluate(panel => getComputedStyle(panel).borderTopWidth), '0px');
+  await page.setViewportSize({ width: 320, height: 760 });
+  assert.equal(await page.locator('.optimus-auth').evaluate(panel => panel.scrollWidth <= panel.clientWidth), true);
+  await page.screenshot({ path: artifacts + '/mobile-dark-embedded.png', fullPage: true });
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.getByLabel('Preview theme').selectOption('light'); await page.getByLabel('Preview layout').selectOption('card');
+  checks.push('logo-image-theme-failure-fallback-and-independent-same-slug-paths', 'responsive-embedded-theme', 'custom-components-start-only-after-selection');
+  const before = beginCalls; await select('missing');
   await expect(page.getByRole('alert').filter({ hasText: 'not installed' })).toBeVisible(); assert.equal(beginCalls, before);
   checks.push('missing-component-does-not-begin');
 
-  await selection.selectOption('custom'); await page.getByRole('button', { name: 'Continue with supplier' }).click();
+  await select('custom'); await page.getByRole('button', { name: 'Continue with supplier' }).click();
+  await page.screenshot({ path: artifacts + '/custom-login-content.png', fullPage: true });
   await page.getByLabel('Supplier account').fill('fixture-account'); await page.getByLabel('Supplier passphrase').fill('fixture-private');
   for (const tx of transactions.values()) assert.equal((await page.content()).includes(tx.token), false);
   await page.getByRole('button', { name: 'Authorize account' }).click();
@@ -65,15 +101,16 @@ try {
   await page.screenshot({ path: artifacts + '/custom-ui-completed.png', fullPage: true });
 
   signedIn = false; await page.goto(origin + '/examples/auth-custom-ui');
-  await page.getByRole('button', { name: 'Cancel supplier login' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'Login cancelled' })).toBeVisible(); assert.equal(signedIn, false);
+  await select('custom'); await page.getByRole('button', { name: 'Cancel supplier login' }).click();
+  await expect(page.getByRole('group', { name: 'Sign-in methods' })).toBeVisible();
+  await expect(page.locator('.optimus-auth').getByRole('alert')).toHaveCount(0); assert.equal(signedIn, false);
   checks.push('explicit-cancellation');
 
-  await page.goto(origin + '/examples/auth-custom-ui'); await page.getByRole('button', { name: 'Continue with supplier' }).click();
+  await page.goto(origin + '/examples/auth-custom-ui'); await select('custom'); await page.getByRole('button', { name: 'Continue with supplier' }).click();
   await page.getByLabel('Supplier account').fill('fixture-account'); await page.getByLabel('Supplier passphrase').fill('fixture-private');
   delayAuthentication = true; await page.getByRole('button', { name: 'Authorize account' }).click();
   await expect.poll(() => Boolean(finishDelay)).toBe(true);
-  await selection.selectOption('form'); await expect(page.getByLabel('Form account')).toBeVisible();
+  await select('form'); await expect(page.getByLabel('Form account')).toBeVisible();
   finishDelay(); await expect.poll(() => [...transactions.values()].some(tx => tx.ticket && tx.cancelled)).toBe(true);
   assert.equal(completeCalls, 1); assert.equal(signedIn, false);
   checks.push('switch-ignores-late-supplier-completion');
@@ -84,6 +121,23 @@ try {
   await page.getByRole('button', { name: 'Authorize form' }).click();
   await expect(page.getByText('Signed in as Component User.', { exact: true })).toBeVisible();
   assert.equal(completeCalls, 2); checks.push('form-actions-next-schema-same-session-handoff');
+  signedIn = false; await page.goto(origin + '/examples/auth-custom-ui');
+  await select('failure');
+  await page.getByRole('button', { name: 'Simulate component failure' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'could not be loaded' })).toBeVisible();
+  await page.screenshot({ path: artifacts + '/component-error-recovery.png', fullPage: true });
+  await expect.poll(() => [...transactions.values()].filter(tx => tx.connectionKey === 'failure' && tx.cancelled).length).toBeGreaterThan(0);
+  const retries = beginCalls;
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Simulate component failure' })).toBeVisible();
+  assert.ok(beginCalls > retries);
+  await select('lazy');
+  await expect(page.getByRole('button', { name: 'Continue with supplier' })).toBeVisible();
+  await page.getByRole('button', { name: 'Other sign-in methods' }).click();
+  await expect(page.getByRole('group', { name: 'Sign-in methods' })).toBeVisible();
+  assert.equal(signedIn, false);
+  checks.push('rendering-error-cancels-transaction-and-retry-remounts', 'local-lazy-component-and-back-navigation');
+  await page.screenshot({ path: artifacts + '/method-selection.png', fullPage: true });
   await writeFile(artifacts + '/report.json', JSON.stringify({ status: 'passed', apiFixture: true, checks }, null, 2));
   console.log(JSON.stringify({ status: 'passed', apiFixture: true, checks }));
   await context.close();

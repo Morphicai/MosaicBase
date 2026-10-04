@@ -1,7 +1,7 @@
 import { assertAuthLoginMode, assertCustomUiDescriptor, type AuthCustomUiDescriptor } from './login-modes';
 import type { VerifiedExternalIdentity } from './index';
 import { assertNoSensitiveIdentityOutput } from './identity-output';
-import { assertAuthMethodIdentity } from './method-identity';
+import { assertAuthMethodIdentity, type AuthMethodLogo } from './method-identity';
 import type { AuthFormSchema, AuthChallengeSchema } from './form-schema';
 
 export const AUTH_PROVIDER_PROTOCOL = 'optimus.auth-credential/v1' as const;
@@ -26,6 +26,7 @@ export interface ProviderMethod {
   slug: string;
   name: string;
   icon: string;
+  logo?: AuthMethodLogo;
   mode: 'redirect' | 'form' | 'custom-ui';
   ui?: AuthCustomUiDescriptor;
   form?: AuthFormSchema;

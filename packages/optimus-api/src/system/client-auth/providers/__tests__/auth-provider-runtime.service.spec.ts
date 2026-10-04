@@ -67,7 +67,7 @@ describe("AuthProviderRuntimeService", () => {
     it("rejects an unclassified OIDC driver's attempted Google canonical identity", async () => {
         const { service, directory, sessions } = setup(true);
         const started = await service.begin("shop");
-        await expect(service.complete(started.transactionId, {})).rejects.toThrow("untrusted canonical identity");
+        await expect(service.complete(started.transactionId, {})).rejects.toThrow("Driver has no admitted identity evidence capability");
         expect(directory.resolveOrCreate).not.toHaveBeenCalled();
         expect(sessions.issueFor).not.toHaveBeenCalled();
     });
@@ -75,7 +75,7 @@ describe("AuthProviderRuntimeService", () => {
     it("rejects an unclassified OIDC driver's attempted verified email proof", async () => {
         const { service, directory, sessions } = setup(false, true);
         const started = await service.begin("shop");
-        await expect(service.complete(started.transactionId, {})).rejects.toThrow("untrusted email proof");
+        await expect(service.complete(started.transactionId, {})).rejects.toThrow("Driver has no admitted identity evidence capability");
         expect(directory.resolveOrCreate).not.toHaveBeenCalled();
         expect(sessions.issueFor).not.toHaveBeenCalled();
     });
@@ -83,7 +83,7 @@ describe("AuthProviderRuntimeService", () => {
     it("rejects a Provider's unreviewed phone-control assertion", async () => {
         const { service, directory, sessions } = setup(false, false, true);
         const started = await service.begin("shop");
-        await expect(service.complete(started.transactionId, {})).rejects.toThrow("untrusted phone proof");
+        await expect(service.complete(started.transactionId, {})).rejects.toThrow("Driver has no admitted identity evidence capability");
         expect(directory.resolveOrCreate).not.toHaveBeenCalled();
         expect(sessions.issueFor).not.toHaveBeenCalled();
     });
@@ -121,7 +121,7 @@ describe("AuthProviderRuntimeService", () => {
         expect(sessions.issueFor).not.toHaveBeenCalled();
     });
 
-    it("exposes Google only when bound, enabled and configured with a live Secret", async () => {
+    it("exposes configured and bound OIDC without requiring a confidential-client Secret", async () => {
         const { service, connection, binding, credentials } = setup();
         connection.connectionKey = "google-main";
         connection.methodKind = "google";
@@ -133,7 +133,7 @@ describe("AuthProviderRuntimeService", () => {
         expect(JSON.stringify(config)).not.toContain("server-only");
         expect(JSON.stringify(config)).not.toContain("accounts.google.com");
         credentials.resolve.mockResolvedValueOnce({});
-        expect((await service.publicConfig("shop")).methods).toEqual([]);
+        expect((await service.publicConfig("shop")).methods).toEqual(config.methods);
         expect((await service.publicConfig("shop")).version).toBe(config.version);
         binding.enabled = false;
         expect((await service.publicConfig("shop")).methods).toEqual([]);
@@ -159,6 +159,18 @@ describe("AuthProviderRuntimeService", () => {
         connection.connectionKey = 'company-sso'; connection.methodKind = 'corporate-sso'; connection.displayName = 'Company SSO';
         connection.publicConfig = { issuer: 'https://sso.example', clientId: 'company', redirectUri: 'https://api.example/api/auth/callback' };
         expect((await service.publicConfig('shop')).methods).toEqual([{ connectionKey: 'company-sso', kind: 'corporate-sso', slug: 'corporate-sso', name: 'Company SSO', icon: 'custom', mode: 'redirect', displayOrder: 0 }]);
+    });
+
+    it('preserves optional adapter logos in published config and its public version', async () => {
+        const { service, connection } = setup();
+        connection.methodKind = 'corporate-sso';
+        const logo = { url: 'https://assets.example/company.svg', darkUrl: '/company-dark.svg' };
+        const described = { kind: 'corporate-sso', slug: 'corporate-sso', name: 'Company SSO', icon: 'custom', logo, mode: 'redirect' as const };
+        jest.spyOn((service as any).sources, 'describePublicMethod').mockResolvedValue(described);
+        const config = await service.publicConfig('shop');
+        expect(config.methods).toEqual([expect.objectContaining({ connectionKey: 'mock', logo })]);
+        described.logo = { ...logo, url: 'https://assets.example/new-company.svg' };
+        expect((await service.publicConfig('shop')).version).not.toBe(config.version);
     });
 
     it('returns a stable public order and version when bindings have equal display orders', async () => {
@@ -223,7 +235,7 @@ describe("AuthProviderRuntimeService", () => {
             expect.any(Number),
         );
         await service.complete(started.transactionId, {});
-        expect(sessions.issueFor).toHaveBeenCalledWith(expect.anything(), expect.anything(), "7", "generic-oidc", undefined, expect.any(Date));
+        expect(sessions.issueFor).toHaveBeenCalledWith(expect.anything(), expect.anything(), "7", "generic-oidc", undefined, expect.any(Date), undefined, undefined);
     });
 
     it("publishes only enabled standard Realm methods and exposes a safe local credential descriptor", async () => {
@@ -293,7 +305,7 @@ describe("AuthProviderRuntimeService", () => {
         await runtime.complete(started.transactionId, { values: { identifier: "native-user", password: "secure-password" } }, "127.0.0.1");
         expect(verify).toHaveBeenCalledWith(expect.objectContaining({ connectionId: "local-1" }), "domain-1", "shop", "127.0.0.1", expect.anything(), { identifier: "native-user", password: "secure-password" });
         expect(directory.resolveOrCreate).toHaveBeenCalledWith(expect.objectContaining({ issuer: "optimus://local/default-client-users", subject: "client-user:9" }));
-        expect(sessions.issueFor).toHaveBeenCalledWith(expect.objectContaining({ userId: "9" }), expect.anything(), "local-1", "local-password", undefined, expect.any(Date));
+        expect(sessions.issueFor).toHaveBeenCalledWith(expect.objectContaining({ userId: "9" }), expect.anything(), "local-1", "local-password", undefined, expect.any(Date), undefined, undefined);
     });
 
     it("rejects an archived Connection even if an old binding still exists", async () => {

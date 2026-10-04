@@ -62,6 +62,8 @@ export interface AuthMethod {
   slug: string;
   name: string;
   icon: string;
+  /** Public login-method image; UI resolves themes and loading fallback. */
+  logo?: { url: string; darkUrl?: string };
   mode: AuthLoginMode;
   ui?: AuthCustomUiDescriptor;
   displayOrder: number;

@@ -42,6 +42,7 @@ export interface PublicAuthMethodDescriptor {
     slug: string;
     name: string;
     icon: string;
+    logo?: import("@optimus/auth-provider-contract").AuthMethodLogo;
     displayOrder: number;
     ui?: import("@optimus/auth-provider-contract").AuthCustomUiDescriptor;
     mode: "redirect" | "form" | "custom-ui";

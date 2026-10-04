@@ -3,7 +3,7 @@ import type { AuthProviderConnection } from './index';
 import type { ProviderMethod } from './service-protocol';
 import { assertSafeSettingsOutput } from './settings';
 import { NativeCredentialRequestDescriptor, parseLocalPasswordPolicy } from './native-password';
-import { assertAuthMethodIdentity } from './method-identity';
+import { assertAuthMethodIdentity, type AuthMethodLogo } from './method-identity';
 import { assertAuthFormSchema, assertAuthChallengeSchema, type AuthFormSchema, type AuthChallengeSchema } from './form-schema';
 
 export interface ProviderInspectionContext {
@@ -47,6 +47,7 @@ export interface ProviderPublicMethod {
   slug: string;
   name: string;
   icon: string;
+  logo?: AuthMethodLogo;
   mode: 'redirect' | 'form' | 'custom-ui';
   ui?: AuthCustomUiDescriptor;
   form?: AuthFormSchema;
@@ -60,11 +61,12 @@ export interface ProviderPublicationContext {
   displayName: string;
   slug?: string;
   icon?: string;
+  logo?: AuthMethodLogo;
   capabilities?: { signIn: boolean; signUp: boolean; recovery: boolean };
 }
 
 export function assertProviderPublicMethod(value: ProviderPublicMethod): void {
-  shape(value, ['kind', 'slug', 'name', 'icon', 'mode', 'ui', 'form', 'challenge', 'credentialRequest']);
+  shape(value, ['kind', 'slug', 'name', 'icon', 'logo', 'mode', 'ui', 'form', 'challenge', 'credentialRequest']);
   if (!identifier(value.kind) || value.kind.length > 32 ||
       !['redirect', 'form', 'custom-ui'].includes(value.mode)) throw new Error('Invalid public provider method');
   assertAuthMethodIdentity(value);
@@ -96,7 +98,7 @@ export interface ProviderInspectionAdapter {
   describePublicMethod(connection: AuthProviderConnection, method: ProviderPublicationContext): ProviderPublicMethod | null;
 }
 
-const methodKeys = ['methodKey', 'kind', 'slug', 'name', 'icon', 'mode', 'ui', 'form', 'challenge', 'upstreamState', 'configuration', 'capabilities', 'identifierKinds', 'listed'];
+const methodKeys = ['methodKey', 'kind', 'slug', 'name', 'icon', 'logo', 'mode', 'ui', 'form', 'challenge', 'upstreamState', 'configuration', 'capabilities', 'identifierKinds', 'listed'];
 const identifier = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9._:-]{1,128}$/.test(value);
 function shape(value: any, allowed: string[]) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !allowed.includes(key))) throw new Error('Invalid provider inspection shape');

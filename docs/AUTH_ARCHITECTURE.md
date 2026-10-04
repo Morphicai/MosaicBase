@@ -85,7 +85,7 @@ Provider 身份 → External Identity → ClientUser → Platform Session → Co
 `INITIALIZED`、`SIGNED_IN`、`SIGNED_OUT`、`USER_UPDATED` 和 `SESSION_REFRESHED`；
 跨标签仅广播“需要重新核实”，不广播 token 或用户资料。
 
-`getConfig()` 的 `methods` 是当前 Realm 可用方式的公开清单。SDK 发起 Google／密码登录或注册时可传明确的 `connectionKey`；省略时按 `displayOrder`，同序再按 `connectionKey`，选择同类中的第一个可用方式。明确指定的方式不在公开清单中则返回 `method_unavailable`，不静默切到另一供应商。共享 Auth UI 按相同顺序展示全部就绪的 Google 路径，并在输入密码前让用户选择密码 Connection；所选路径失效时刷新清单并要求重新选择，不把凭据发往另一条路径。Auth0 Google 需明确标类、固定 Social Connection 与真实就绪配置；Supabase JWT 不会仅凭 metadata 或 `email_verified` 被标为新的 Google 方式。
+`getConfig()` 的 `methods` 是当前 Realm 可用方式的公开清单，包含适配器提供的 name、slug、本地图标 key 和可选 logo。SDK 发起登录或注册时可传明确的 `connectionKey`；省略时优先选择符合请求的 Realm 默认路径，再按 `displayOrder` 与 `connectionKey` 选择可用方式。明确指定的方式不在公开清单中则返回 `method_unavailable`，不静默切到另一供应商。共享 Auth UI 用可见按钮展示独立路径，form/custom-ui 共用同一内容区域；custom-ui 需主动选择，适配器拥有内部步骤，平台负责事务取消和可信会话交接。所选路径失效时刷新清单并要求重新选择，不把凭据发往另一条路径。Auth0 Google 需明确标类、固定 Social Connection 与真实就绪配置；Supabase JWT 不会仅凭 metadata 或 `email_verified` 被标为新的 Google 方式。Logo、主题及组件展示约定见 [Auth UI 展示与定制](AUTH_UI_PRESENTATION.md)。
 
 Portal `/auth` 与 `/profile` 的服务端渲染为每个请求新建只读 Auth 客户端，转发该请求 Cookie，
 用 `no-store` 查询当前用户与登录方式，并将相同初始快照传入 React hydration。Next Proxy 在可写

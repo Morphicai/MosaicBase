@@ -9,7 +9,9 @@ const expect = require('@playwright/test').expect.configure({ timeout: 15000 });
 const origin = process.env.AUTH_E2E_PORTAL_ORIGIN || 'http://localhost:8086';
 assert.ok(['localhost', '127.0.0.1'].includes(new URL(origin).hostname));
 const artifacts = '.dev/auth-acceptance/form-ui'; await mkdir(artifacts, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+console.log('Launching browser acceptance');
+const browser = await chromium.launch({ channel: 'chrome', headless: true, timeout: 30000 });
+console.log('Browser ready');
 const checks = [];
 try {
   const context = await browser.newContext(); const page = await context.newPage();
@@ -23,15 +25,16 @@ try {
   const email = config.methods.find(method => method.slug === 'email' && method.form);
   const native = config.methods.find(method => method.slug === 'username-password'); assert.ok(email && native);
   await page.goto(origin + '/auth');
-  const selection = page.getByLabel('Sign-in method');
-  await selection.selectOption(email.connectionKey);
+  // Method buttons inspected on the dev /auth page, 2026-10-04.
+  const select = key => page.locator(`button[data-auth-connection="${key}"]`).click();
+  await select(email.connectionKey);
   await expect(page.getByRole('textbox', { name: '邮箱', exact: true })).toBeVisible(); await expect(page.getByLabel('密码', { exact: true })).toBeVisible();
   await expect(page.getByRole('form', { name: email.name })).toHaveCount(1);
-  await expect(page.getByRole('button', { name: email.name, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: email.name, exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('textbox', { name: '邮箱', exact: true }).fill('fixture@example.com'); await page.getByLabel('密码', { exact: true }).fill('fixture-private');
-  await selection.selectOption(native.connectionKey); await expect(page.getByLabel('Username', { exact: true })).toBeVisible();
-  await selection.selectOption(email.connectionKey); await expect(page.getByRole('textbox', { name: '邮箱', exact: true })).toHaveValue(''); await expect(page.getByLabel('密码', { exact: true })).toHaveValue('');
-  assert.ok(!(await selection.innerText()).includes(email.connectionKey));
+  await select(native.connectionKey); await expect(page.getByLabel('Username', { exact: true })).toBeVisible();
+  await select(email.connectionKey); await expect(page.getByRole('textbox', { name: '邮箱', exact: true })).toHaveValue(''); await expect(page.getByLabel('密码', { exact: true })).toHaveValue('');
+  assert.ok(!(await page.getByRole('group', { name: 'Sign-in methods' }).innerText()).includes(email.connectionKey));
   await page.screenshot({ path: artifacts + '/email-switch-fixed.png', fullPage: true });
   checks.push({ name: 'actual-dev-email-selection', passed: true, supplierMocked: false }); await context.close();
 
@@ -52,7 +55,7 @@ try {
   await view.route('**/api/auth/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
     const reply = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ code: status, data }) });
-    if (path.endsWith('/public-config')) return reply({ ...config, methods });
+    if (path.endsWith('/public-config')) return reply({ ...config, defaultConnectionKey: 'fixture-form', methods });
     if (path === '/api/auth/session') return reply({ authenticated: signedIn, realmKey: signedIn ? config.realmKey : null, user: signedIn ? { userId: 'fixture-user', username: 'Fixture' } : null });
     if (path.endsWith('/begin')) {
       const body = request.postDataJSON(); operation = body.operation || 'signIn'; selected = body.connectionKey; polls = 0;
@@ -72,7 +75,7 @@ try {
     }
     return route.continue();
   });
-  await view.goto(origin + '/auth'); await view.getByLabel('Sign-in method').selectOption('fixture-form');
+  await view.goto(origin + '/auth'); await view.locator('button[data-auth-connection=\"fixture-form\"]').click();
   await view.getByLabel('Account email').fill('fixture@example.com'); await view.getByLabel('Passphrase').fill('fixture-private');
   await view.getByRole('form').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(view.getByRole('alert').filter({ hasText: 'Fixture invalid credentials' })).toBeVisible();
@@ -84,19 +87,19 @@ try {
   await expect(view.getByLabel('Passphrase')).toHaveValue('');
   checks.push({ name: 'custom-field-ids-error-retry-signup-confirmation', passed: true, supplierMocked: true });
 
-  await view.getByLabel('Sign-in method').selectOption('fixture-custom');
+  await view.locator('button[data-auth-connection=\"fixture-custom\"]').click();
   await expect(view.getByRole('alert').filter({ hasText: 'No local renderer' })).toBeVisible();
   await expect(view.getByRole('form').getByRole('button')).toBeDisabled();
   checks.push({ name: 'unknown-renderer-blocks-submission', passed: true, supplierMocked: true });
 
-  await view.getByLabel('Sign-in method').selectOption('fixture-otp');
+  await view.locator('button[data-auth-connection=\"fixture-otp\"]').click();
   await view.getByRole('button', { name: 'Start Fixture OTP' }).click();
   await view.getByLabel('Verification code').fill('123456');
   await view.getByRole('form').getByRole('button', { name: 'Continue' }).click();
   await view.waitForURL(url => url.pathname === '/'); assert.equal(signedIn, true);
   checks.push({ name: 'otp-form-completes-session', passed: true, supplierMocked: true });
 
-  signedIn = false; await view.goto(origin + '/auth'); await view.getByLabel('Sign-in method').selectOption('fixture-qr');
+  signedIn = false; await view.goto(origin + '/auth'); await view.locator('button[data-auth-connection=\"fixture-qr\"]').click();
   await view.getByRole('button', { name: 'Start Fixture QR' }).click();
   await expect(view.locator('svg').filter({ has: view.locator('title', { hasText: 'Scan to sign in' }) })).toBeVisible();
   await view.waitForURL(url => url.pathname === '/'); assert.equal(signedIn, true); assert.ok(polls >= 2);

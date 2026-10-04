@@ -16,6 +16,7 @@ function AuthPageInner() {
   return (
     <main className="min-h-screen bg-[#f6f8fc] dark:bg-slate-950 px-4 py-14">
       <AuthPanel
+        appearance={{ theme: 'system' }}
         title="Welcome to Optimus"
         initialMode={mode}
         onSuccess={() => { window.location.assign(returnTo); }}
