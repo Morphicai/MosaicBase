@@ -1,0 +1,140 @@
+name: morphix-cms
+
+x-application: &application
+  restart: unless-stopped
+  init: true
+  networks: [cms]
+
+services:
+  redis:
+    image: redis:7.4.2-alpine
+    restart: unless-stopped
+    command: [sh, -c, 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Run pnpm setup:docker first}
+    volumes: [redis-data:/data]
+    networks: [cms]
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    build: {context: ., dockerfile: docker/minio.Dockerfile}
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Run pnpm setup:docker first}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Run pnpm setup:docker first}
+    volumes: [media-data:/data]
+    networks: [cms]
+    healthcheck:
+      test: [CMD, curl, -f, http://localhost:9000/minio/health/live]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    <<: *application
+    build: {context: ., target: api}
+    environment:
+      APP_PORT: 8084
+      DATABASE_PROVIDER: sqlite
+      SQLITE_DATABASE_PATH: /app/data/core.sqlite
+      DB_SYNCHRONIZE: "false"
+      CACHE_PROVIDER: redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_DB: 1
+      STORAGE_PROVIDER: minio
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: 9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      SITE_DOMAIN: ${ADMIN_PUBLIC_URL:-http://localhost:8080}
+      JWT_SECRET: ${JWT_SECRET:?Run pnpm setup:docker first}
+      CLIENT_USER_JWT_SECRET: ${CLIENT_USER_JWT_SECRET:?Run pnpm setup:docker first}
+      CRYPTO_SECRET: ${CRYPTO_SECRET:?Run pnpm setup:docker first}
+      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?Run pnpm setup:docker first}
+      OPTIMUS_INTERNAL_CALL_SECRET: ${OPTIMUS_INTERNAL_CALL_SECRET:?Run pnpm setup:docker first}
+      AUTH_SECRET_ENCRYPTION_KEY: ${AUTH_SECRET_ENCRYPTION_KEY:?Run pnpm setup:docker first}
+      BACKUP_ENABLED: "false"
+    volumes: [core-data:/app/data, upload-temp:/app/packages/optimus-api/netdisk]
+    depends_on:
+      redis: {condition: service_healthy}
+      minio: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://localhost:8084/api/health',{headers:{'X-Optimus-Internal-Secret':process.env.OPTIMUS_INTERNAL_CALL_SECRET}}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  portal:
+    <<: *application
+    build: {context: ., target: portal}
+    environment:
+      OPTIMUS_GATEWAY_URL: http://api:8084
+      OPTIMUS_INTERNAL_CALL_SECRET: ${OPTIMUS_INTERNAL_CALL_SECRET}
+      NEXT_PUBLIC_SITE_URL: ${SITE_PUBLIC_URL:-http://localhost:8086}
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://localhost:8086/api/setup/status').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  admin:
+    <<: *application
+    build: {context: ., target: admin}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://localhost:8082').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  better-auth:
+    <<: *application
+    build: {context: ., target: better-auth}
+    environment:
+      DATABASE_PROVIDER: sqlite
+      SQLITE_DATABASE_PATH: /app/data/better-auth.sqlite
+      APP_PORT: 8106
+      BETTER_AUTH_BASE_URL: ${BETTER_AUTH_PUBLIC_URL:-http://localhost:8106}
+      BETTER_AUTH_BROKER_REDIRECT_URI: ${ADMIN_PUBLIC_URL:-http://localhost:8080}/api/auth/callback
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Run pnpm setup:docker first}
+      BETTER_AUTH_MANAGEMENT_KEY: ${BETTER_AUTH_MANAGEMENT_KEY:?Run pnpm setup:docker first}
+      BETTER_AUTH_BROKER_CLIENT_SECRET: ${BETTER_AUTH_BROKER_CLIENT_SECRET:?Run pnpm setup:docker first}
+    volumes: [provider-data:/app/data]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://localhost:8106/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  gateway:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    ports:
+      - "${ADMIN_PORT:-8080}:8080"
+      - "${SITE_PORT:-8086}:8086"
+      - "${AUTH_PORT:-8106}:8106"
+    volumes: [./docker/Caddyfile.cms:/etc/caddy/Caddyfile:ro]
+    depends_on:
+      api: {condition: service_healthy}
+      portal: {condition: service_healthy}
+      admin: {condition: service_healthy}
+      better-auth: {condition: service_healthy}
+    networks: [cms]
+
+volumes:
+  core-data:
+  provider-data:
+  media-data:
+  redis-data:
+  upload-temp:
+networks:
+  cms:

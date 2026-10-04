@@ -77,6 +77,8 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
         process.env.NODE_ENV = "e2e";
         process.env.TEST_MODE = "true";
         process.env.BYPASS_CAPTCHA = "true";
+        process.env.CACHE_PROVIDER = "memory";
+        process.env.STORAGE_PROVIDER = "memory";
 
         // eslint-disable-next-line @typescript-eslint/no-var-requires
         const { AppModule } = require("../../app.module") as { AppModule: typeof AppModuleType };
@@ -84,6 +86,10 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
         module = await Test.createTestingModule({
             imports: [AppModule],
         }).compile();
+
+        // Match the production entrypoint: migrations run before application
+        // initialization. Automatic synchronize is not an installation path.
+        await module.get(Connection).runMigrations({ transaction: 'each' });
 
         app = module.createNestApplication();
         app.setGlobalPrefix("api");
@@ -108,6 +114,8 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
         delete process.env.NODE_ENV;
         delete process.env.TEST_MODE;
         delete process.env.BYPASS_CAPTCHA;
+        delete process.env.CACHE_PROVIDER;
+        delete process.env.STORAGE_PROVIDER;
 
         for (const suffix of ["", "-shm", "-wal", "-journal"]) {
             const filePath = `${sqliteDbPath}${suffix}`;
@@ -128,11 +136,10 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
         // NestJS 对 POST 请求的默认响应状态码是 201（业务层的 `ResultData.ok()`
         // 仍然把 `code` 字段设为 200，两者是独立的两层状态——HTTP 状态码由
         // NestJS 路由处理器决定，`code` 字段是 `ResultData` 自己的业务约定）。
-        const response = await request(app.getHttpServer())
-            .post("/api/setup/initialize")
-            .send({ account: adminAccount, password: adminPassword })
-            .expect(201);
-
+        const responses = await Promise.all([0, 1].map(() => request(app.getHttpServer())
+            .post("/api/setup/initialize").send({ account: adminAccount, password: adminPassword })));
+        expect(responses.map(response => response.status).sort()).toEqual([201,409]);
+        const response = responses.find(response => response.status === 201);
         expect(response.body.code).toBe(200);
     });
 
@@ -142,7 +149,15 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
         expect(response.body.data.isInitialized).toBe(true);
     });
 
-    it("初始化事务写入默认 Auth 边界，但不强制预置任何 C 端登录方式", async () => {
+    it("已安装后匿名初始化另一账号必须被拒绝，不能新增管理员", async () => {
+        const before = await app.get(Connection).getRepository('op_sys_user').count();
+        const response = await request(app.getHttpServer()).post('/api/setup/initialize')
+            .send({ account: 'secondadmin', password: 'test-only-password' });
+        expect(response.status).toBe(409);
+        expect(await app.get(Connection).getRepository('op_sys_user').count()).toBe(before);
+    });
+
+    it("初始化事务写入默认 Auth 边界，迁移预留的登录路径保持停用", async () => {
         const connection = app.get(Connection);
         const domains = await connection.getRepository(AuthIdentityDomainEntity).find();
         const connections = await connection.getRepository(AuthConnectionEntity).find();
@@ -150,9 +165,10 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
         const bindings = await connection.getRepository(AuthRealmConnectionEntity).find();
 
         expect(domains).toHaveLength(1);
-        expect(connections).toHaveLength(0);
+        expect(connections.every(connection => !connection.enabled)).toBe(true);
         expect(realms).toHaveLength(1);
-        expect(bindings).toHaveLength(0);
+        expect(bindings.every(binding => !binding.enabled || connections.some(connection =>
+            connection.connectionId === binding.connectionId && !connection.enabled))).toBe(true);
     });
 
     it("POST /api/login 用刚创建的账号密码应登录成功并返回 token", async () => {

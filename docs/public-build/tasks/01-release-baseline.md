@@ -1,6 +1,6 @@
 # T01：发布范围与技术决策
 
-> 这是交付任务说明，尚未开始功能实施。实际状态与验收/收尾链接统一维护在 [总需求与整体进度](../../PUBLIC_BUILD_REQUIREMENTS.md)。
+> 这是交付任务说明。实际状态与验收/收尾链接统一维护在 [总需求与整体进度](../../PUBLIC_BUILD_REQUIREMENTS.md)。
 
 ## 1. 闭环目标
 
@@ -8,7 +8,7 @@
 
 - 覆盖需求：PB-02、PB-07、PB-09、PB-13、PB-15。
 - 验收场景：提供各验收场景的统一输入，不单独声明 A-01 至 A-12 已通过。
-- 实施前建议建立独立 OpenSpec：`public-build-release-baseline`；当前尚未创建，不表示 apply-ready。
+- 实施清单：[已归档 OpenSpec](../../../openspec/changes/archive/2026-10-04-public-build-release-baseline/tasks.md)；当前选择见 [技术基线](../TECHNICAL_BASELINE.md)。
 
 ## 2. 依赖与启动条件
 
@@ -49,4 +49,3 @@
 - [现有后台路由](../../../packages/optimus-ui/src/constants/routes.js)。
 - [供应商面板注册](../../../packages/optimus-ui/src/pages/auth-console/providers/panel-registry.js)。
 - [当前路线图](../../../ROADMAP.md)。
-

@@ -3,12 +3,12 @@
   "version": "0.0.1",
   "private": true,
   "volta": {
-    "node": "22.21.1",
-    "pnpm": "8.15.1"
+    "node": "22.22.1",
+    "pnpm": "9.15.4"
   },
   "engines": {
-    "node": ">=20.0.0",
-    "pnpm": ">=8.0.0"
+    "node": ">=22.12.0",
+    "pnpm": ">=9.15.4 <10"
   },
   "packageManager": "pnpm@9.15.4",
   "scripts": {
@@ -40,6 +40,10 @@
     "clean": "./scripts/clean.sh",
     "docker:dev": "docker compose -f docker-compose.dev.yml up -d",
     "docker:build": "docker build -t optimus .",
+    "setup:docker": "node scripts/setup-docker.mjs",
+    "docker:cms": "mx-env run --no-global -f .env.docker.local -- docker compose -f docker-compose.cms.yml up -d --build",
+    "docker:cms:stop": "mx-env run --no-global -f .env.docker.local -- docker compose -f docker-compose.cms.yml down",
+    "docker:cms:status": "mx-env run --no-global -f .env.docker.local -- docker compose -f docker-compose.cms.yml ps",
     "verify:infra-demo": "node -r dotenv/config examples/infra-demo/run.mjs dotenv_config_path=packages/optimus-api/.env"
   },
   "devDependencies": {

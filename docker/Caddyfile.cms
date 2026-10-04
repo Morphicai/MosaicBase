@@ -1,0 +1,25 @@
+{
+	admin off
+}
+:8080 {
+	handle /api/* {
+		reverse_proxy api:8084
+	}
+	handle /admin/* {
+		reverse_proxy api:8084
+	}
+	handle {
+		reverse_proxy admin:8082
+	}
+}
+:8086 {
+	reverse_proxy portal:8086
+}
+:8106 {
+	handle /internal/* {
+		respond "Not found" 404
+	}
+	handle {
+		reverse_proxy better-auth:8106
+	}
+}

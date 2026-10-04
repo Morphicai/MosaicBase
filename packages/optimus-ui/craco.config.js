@@ -18,25 +18,6 @@ envFiles.forEach((envFile) => {
   dotenv.config({ path: envFile });
 });
 
-function addToBabel(moduleName, webpackConfig) {
-  const rules = webpackConfig.module.rules[1].oneOf;
-
-  rules.some((rule, index) => {
-    if (rule && rule.test && rule.test.toString().indexOf("jsx") > -1) {
-      rule.include = [
-        rule.include,
-        path.resolve(__dirname, "./node_modules/" + moduleName),
-        path.resolve(__dirname, "../node_modules/" + moduleName),
-        path.resolve(__dirname, "../" + moduleName),
-      ];
-      rules[index] = rule;
-      return true;
-    }
-    return false;
-  });
-  return webpackConfig;
-}
-
 module.exports = {
   style: {
     postcss: {
@@ -52,8 +33,6 @@ module.exports = {
     configure: (webpackConfig, { env, paths }) => {
       // 增加ts支持
       webpackConfig.resolve.extensions.push(".ts", ".tsx");
-      // table-engine babel processing removed
-      addToBabel("common", webpackConfig);
 
       // 在生产环境中移除 React Refresh 插件
       if (process.env.NODE_ENV === 'production') {

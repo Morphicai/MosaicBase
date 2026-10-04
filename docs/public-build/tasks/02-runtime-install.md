@@ -1,6 +1,6 @@
 # T02：Docker 与首次安装
 
-> 这是交付任务说明，尚未开始功能实施。实际状态与验收/收尾链接统一维护在 [总需求与整体进度](../../PUBLIC_BUILD_REQUIREMENTS.md)。
+> 这是交付任务说明。实际状态与验收/收尾链接统一维护在 [总需求与整体进度](../../PUBLIC_BUILD_REQUIREMENTS.md)。
 
 ## 1. 闭环目标
 
@@ -8,7 +8,7 @@
 
 - 覆盖需求：PB-08、PB-09、PB-15。
 - 验收场景：A-01；A-08 的容器持久化部分。
-- 实施前建议建立独立 OpenSpec：`public-build-runtime-install`；当前尚未创建，不表示 apply-ready。
+- 实施清单：[已归档 OpenSpec](../../../openspec/changes/archive/2026-10-04-public-build-runtime-install/tasks.md)。
 
 ## 2. 依赖与启动条件
 
@@ -47,6 +47,6 @@
 
 - [Dockerfile](../../../Dockerfile)。
 - [生产 Compose](../../../docker-compose.prod.yml)。
+- [默认 CMS Compose](../../../docker-compose.cms.yml)、[自部署指南](../SELF_HOSTING.md)。
 - [Setup 实现](../../../packages/optimus-api/src/system/setup/setup.service.ts)。
 - [基础设施现状](../../INFRASTRUCTURE_ABSTRACTION.md)。
-

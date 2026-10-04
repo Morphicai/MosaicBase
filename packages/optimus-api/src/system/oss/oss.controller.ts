@@ -721,7 +721,7 @@ export class OssController {
             }
 
             // 检查文件所有者
-            if (fileRecord.userId === user.id) {
+            if (String(fileRecord.userId) === String(user.id)) {
                 return true;
             }
 

@@ -30,7 +30,7 @@
 
 - Node 22、pnpm 9，版本由 packageManager、锁文件与 Docker 一致控制。
 - API、Portal、Admin 和 Better Auth 按运行角色独立进程/镜像目标；Compose 给出默认 CMS 组合。
-- 默认 SQLite：Core 与 Better Auth 的文件各自持久化，Schema 统一由 TypeORM 迁移维护，关闭生产 synchronize。
+- 默认 SQLite：Core 与 Better Auth 的文件各自持久化，运行入口先执行各自 TypeORM 迁移，关闭生产 synchronize。
 - Redis 为认证/缓存共享状态，MinIO 为媒体持久化存储。缺少云认证、短信、支付和 AI 密钥不会阻断基础 CMS。
 - MySQL 保留为同一迁移机制下的可选配置；PostgreSQL、额外 CPU 架构等仅按验证结果列为支持。
 - 正式镜像不包含 `.env`、本机数据、会话、开发构建缓存或 dev 身份直通；公网 URL 和服务间 URL 分开配置。

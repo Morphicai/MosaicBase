@@ -311,14 +311,14 @@ P1 候选：版本记录查看与取回、多人并发编辑冲突保护、站�
 
 ## 10. 整体任务进度
 
-**首版已闭环：1 / 12；发布后商业材料：0 / 1（本次不实施）。T01 已完成，下一项为 T02 Docker 与首次安装。**
+**首版已闭环：2 / 12；下一项为 T03 品牌与设计组件；发布后商业材料：0 / 1（本次不实施）。**
 
 本表是整体状态的唯一入口。任务包数只表示闭环数量，不代表工时百分比；已有功能不因本次写了任务说明就自动获得首版验收状态。
 
 | 任务 | 可交付结果 | 闭环依赖 | 状态 | 下一步/必要输入 | OpenSpec / 证据 / 提交归档 |
 | --- | --- | --- | --- | --- | --- |
-| [T01 发布范围与技术决策](public-build/tasks/01-release-baseline.md) | 明确首版页面、后台方案、部署/语言基线与阶段安排 | 无 | 已闭环 | 顺序进入 T02 | [技术基线](public-build/TECHNICAL_BASELINE.md)、[核对记录](history/public-build/T01_BASELINE_REVIEW.md)、[归档](../openspec/changes/archive/2026-10-04-public-build-release-baseline/tasks.md)；提交见本次 Git |
-| [T02 Docker 与首次安装](public-build/tasks/02-runtime-install.md) | 干净部署 → Setup → 登录 → 重建保留数据 | T01 | 未开始 | T01 的默认部署组合 | — |
+| [T01 发布范围与技术决策](public-build/tasks/01-release-baseline.md) | 明确首版页面、后台方案、部署/语言基线与阶段安排 | 无 | 已闭环 | 顺序进入 T02 | [技术基线](public-build/TECHNICAL_BASELINE.md)、[核对记录](history/public-build/T01_BASELINE_REVIEW.md)、[归档](../openspec/changes/archive/2026-10-04-public-build-release-baseline/tasks.md)；提交 474159c |
+| [T02 Docker 与首次安装](public-build/tasks/02-runtime-install.md) | 干净部署 → Setup → 登录 → 重建保留数据 | T01 | 已闭环 | 进入 T03；私有匿名文件访问归 T05，尚不可公网发布 | [归档](../openspec/changes/archive/2026-10-04-public-build-runtime-install/tasks.md)、[验收](history/public-build/T02_RUNTIME_ACCEPTANCE.md)；提交见本次 Git |
 | [T03 品牌与设计组件](public-build/tasks/03-brand-design-system.md) | 定稿品牌、Logo、设计变量、shadcn 组件和可运行范例 | T01 | 未开始 | D-01 的定位与名称 | — |
 | [T04 后台入口与权限工作台](public-build/tasks/04-admin-workspace.md) | Setup/登录 → 角色导航 → 工作台 → 退出/异常处理 | T01、T03 | 未开始 | 已决定的后台方案与设计组件 | — |
 | [T05 内容与媒体发布](public-build/tasks/05-content-media-publishing.md) | 分类/文章 → 图片 → 草稿/预览 → 发布/撤下 → 公开读取 | T04 | 未开始 | 后台入口及现有内容/存储能力 | — |
