@@ -38,8 +38,8 @@
 
 ## 6. 索引
 
-- [ ] 6.1 `sitemap.ts` 按启用语言生成：首页、博客列表、分页取全部已发布文章，条目带 `alternates.languages`，去掉 `/news`。验证：`curl /sitemap.xml` 含各语言地址与互指的 alternates；草稿与未发布译文不出现
-- [ ] 6.2 `robots.ts` 的 allow 列表按语言展开，排除 `/api/`、认证、个人中心、调试与预览路径。验证：`curl /robots.txt` 与规格一致
+- [x] 6.1 `sitemap.ts` 按启用语言生成：首页、博客列表、分页取全部已发布文章，条目带 `alternates.languages`，去掉 `/news`。验证：`curl /sitemap.xml` 含各语言地址与互指的 alternates；草稿与未发布译文不出现
+- [x] 6.2 `robots.ts` 的 allow 列表按语言展开，排除 `/api/`、认证、个人中心、调试与预览路径。验证：`curl /robots.txt` 与规格一致
 
 ## 7. 清理
 

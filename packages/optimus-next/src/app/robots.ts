@@ -1,0 +1,16 @@
+import type { MetadataRoute } from 'next';
+import { getLanguagesWithCopy, getSite } from '../lib/public-content';
+import { buildRobots } from '../lib/robots';
+
+// 站点配置每次都要现取：运营者改了公开地址或语言，robots 要跟着变。
+export const dynamic = 'force-dynamic';
+
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  try {
+    const site = await getSite();
+    return buildRobots({ publicUrl: site.publicUrl, languages: await getLanguagesWithCopy(site.enabledLanguages) });
+  } catch (error) {
+    console.error('[robots] 站点配置读取失败，使用保守规则：', (error as Error).message);
+    return buildRobots(null);
+  }
+}

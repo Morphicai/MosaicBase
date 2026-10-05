@@ -160,3 +160,27 @@ export async function getLanguagesWithCopy(enabledLanguages: string[]): Promise<
   const sites = await Promise.all(enabledLanguages.map((language) => getSite(language)));
   return enabledLanguages.filter((_, index) => !sites[index].copyMissing);
 }
+
+/** 翻页上限：防止后端行为异常（如 totalPages 恒大）时无限循环。 */
+const MAX_PAGES = 200;
+
+/**
+ * 某语言下**全部**已发布文章（列表项，不含译文列表）。
+ *
+ * 公开列表接口的 `pageSize` 没有上限，但这里用固定页大小一页页取，不依赖那个行为。
+ * 超过翻页上限就抛出，**不返回被截断的结果**：一份缺了一半文章的 sitemap 比没有更糟，
+ * 会让搜索引擎以为那些页面被撤下了。
+ */
+export async function getAllArticles(
+  language: string,
+  pageSize = 100,
+  maxPages = MAX_PAGES,
+): Promise<ArticleListResponse['items']> {
+  const items: ArticleListResponse['items'] = [];
+  for (let page = 1; ; page++) {
+    if (page > maxPages) throw new PublicContentError(`文章数量超过 sitemap 的翻页上限（page limit ${maxPages}）`);
+    const result = await getArticles({ page, pageSize, language });
+    items.push(...result.items);
+    if (page >= result.totalPages) return items;
+  }
+}

@@ -200,3 +200,54 @@ function parseSiteConfigWith(enabled: string[]) {
     const base = defaultSiteConfig("https://example.test");
     return { ...base, enabledLanguages: enabled };
 }
+
+describe("getAllArticles", () => {
+    const pageOf = (page: number, totalPages: number, count: number) =>
+        ok({
+            items: Array.from({ length: count }, (_, i) => ({ id: `${page}-${i}`, slug: `s-${page}-${i}`, language: "en-US" })),
+            total: 0,
+            page,
+            pageSize: 2,
+            totalPages,
+        });
+
+    it("walks every page of one language and stops at the last", async () => {
+        const calls: string[] = [];
+        global.fetch = jest.fn(async (input: unknown) => {
+            calls.push(String(input));
+            const page = Number(new URL(String(input)).searchParams.get("page"));
+            const reply = pageOf(page, 3, page === 3 ? 1 : 2);
+            return { ok: true, status: 200, json: async () => reply.body } as unknown as Response;
+        }) as unknown as typeof fetch;
+        const { getAllArticles } = await load();
+        const items = await getAllArticles("en-US", 2);
+        expect(items).toHaveLength(5);
+        expect(calls).toHaveLength(3);
+        for (const url of calls) expect(new URL(url).searchParams.get("language")).toBe("en-US");
+    });
+
+    it("returns nothing for a language without articles, after one request", async () => {
+        const calls = mockFetch(pageOf(1, 0, 0));
+        const { getAllArticles } = await load();
+        await expect(getAllArticles("ja-JP")).resolves.toEqual([]);
+        expect(calls).toHaveLength(1);
+    });
+
+    it("fails loudly instead of returning a silently truncated list when the page cap is hit", async () => {
+        mockFetch(pageOf(1, 100000, 2));
+        const { getAllArticles } = await load();
+        await expect(getAllArticles("en-US", 2, 3)).rejects.toThrow(/page limit/);
+    });
+
+    it("propagates a failure on any page", async () => {
+        let n = 0;
+        global.fetch = jest.fn(async () => {
+            n += 1;
+            if (n === 2) return { ok: false, status: 503, json: async () => null } as unknown as Response;
+            const reply = pageOf(n, 3, 2);
+            return { ok: true, status: 200, json: async () => reply.body } as unknown as Response;
+        }) as unknown as typeof fetch;
+        const { getAllArticles } = await load();
+        await expect(getAllArticles("en-US", 2)).rejects.toMatchObject({ status: 503 });
+    });
+});

@@ -1,5 +1,6 @@
 import { NextResponse, NextRequest } from 'next/server';
 import { FALLBACK_LANGUAGE, isContentPath, languageFromPathname, withLanguage } from './lib/locale';
+import { DEBUG_PREFIXES } from './lib/private-paths';
 
 /**
  * proxy 承担两件事:demo 页生产隔离 + Multi-Zones 动态路由。
@@ -9,17 +10,6 @@ import { FALLBACK_LANGUAGE, isContentPath, languageFromPathname, withLanguage } 
  * 变更约 1 分钟内生效,"管理后台管控"才算闭环。
  * matcher 因此从窄列表放宽为排除式——zone 前缀是运行时数据,没法写死。
  */
-
-const DEBUG_PREFIXES = [
-  '/debug-login',
-  '/api-test',
-  '/api-examples',
-  '/business-demo',
-  '/auth-modal-demo',
-  '/design-system-demo',
-  '/components',
-  '/examples',
-];
 
 const GATEWAY_URL = (process.env.OPTIMUS_GATEWAY_URL || process.env.OPTIMUS_API_URL || 'http://localhost:8084')
   .replace(/\/api\/?$/, '')
