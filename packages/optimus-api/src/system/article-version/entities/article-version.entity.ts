@@ -42,6 +42,10 @@ export class ArticleVersionEntity {
     @Column({ type: "text", comment: "文章内容(HTML格式)" })
     public content: string;
 
+    @ApiProperty({ description: "本版本发布位置" })
+    @Column({ type: "simple-json", name: "publication_meta" })
+    public publicationMeta: { slug: string | null; categoryId: number };
+
     @ApiProperty({ description: "封面图片数组" })
     @Column({ type: "simple-json", nullable: true, name: "cover_images", comment: "封面图片数组" })
     public coverImages: string[];

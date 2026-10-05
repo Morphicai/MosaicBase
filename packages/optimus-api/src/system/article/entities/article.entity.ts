@@ -7,20 +7,34 @@ import {
     ManyToOne,
     OneToMany,
     JoinColumn,
+    Unique,
+    Index,
 } from "typeorm";
 import { ApiProperty } from "@nestjs/swagger";
 import { CategoryEntity } from "../../category/entities/category.entity";
 import { ArticleVersionEntity } from "../../article-version/entities/article-version.entity";
 
 @Entity("op_sys_article")
+@Unique("uk_article_language_slug", ["language", "slug"])
+@Unique("uk_article_translation_language", ["translationGroup", "language"])
+@Index("idx_article_language", ["language"])
+@Index("idx_article_translation_group", ["translationGroup"])
 export class ArticleEntity {
     @ApiProperty({ description: "文章ID" })
     @PrimaryGeneratedColumn({ type: "bigint" })
     public id: number;
 
-    @ApiProperty({ description: "URL友好的标识符" })
-    @Column({ type: "varchar", length: 200, unique: true, nullable: true, comment: "URL友好的标识符" })
+    @ApiProperty({ description: "URL友好的标识符（同一语言内唯一）" })
+    @Column({ type: "varchar", length: 200, nullable: true, comment: "URL友好的标识符（同一语言内唯一）" })
     public slug: string | null;
+
+    @ApiProperty({ description: "语言代码" })
+    @Column({ type: "varchar", length: 16, name: "language", comment: "语言代码，如 zh-CN / en-US" })
+    public language: string;
+
+    @ApiProperty({ description: "译文组标识" })
+    @Column({ type: "varchar", length: 36, name: "translation_group", comment: "译文组标识（uuid），同组各语言译文共享" })
+    public translationGroup: string;
 
     @ApiProperty({ description: "当前发布状态" })
     @Column({ type: "simple-enum", enum: ["draft", "published", "archived"], default: "draft", comment: "当前发布状态" })

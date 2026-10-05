@@ -28,6 +28,7 @@ export class PublicArticleController {
     @ApiQuery({ name: "sortBy", required: false, description: "排序字段：publishedAt, updateDate, sortWeight" })
     @ApiQuery({ name: "sortOrder", required: false, description: "排序方向：ASC, DESC" })
     @ApiQuery({ name: "keyword", required: false, description: "搜索关键词" })
+    @ApiQuery({ name: "language", required: false, description: "内容语言；缺省时取站点默认语言" })
     async findPublished(@Query() query: FindAllArticleDto) {
         // 强制只查询已发布的文章
         const publishedQuery = {
@@ -67,10 +68,11 @@ export class PublicArticleController {
     @Get("slug/:slug")
     @ApiOperation({ summary: "根据slug获取已发布文章详情（公开接口）" })
     @ApiResponse({ status: 200, description: "获取文章详情成功", type: PublicArticleDetailDto })
-    @ApiResponse({ status: 404, description: "文章不存在或未发布" })
-    async findBySlug(@Param("slug") slug: string) {
+    @ApiResponse({ status: 404, description: "该语言下文章不存在或未发布" })
+    @ApiQuery({ name: "language", required: false, description: "内容语言；缺省时取站点默认语言" })
+    async findBySlug(@Param("slug") slug: string, @Query("language") language?: string) {
         try {
-            const article = await this.articleService.findBySlugForPublic(slug);
+            const article = await this.articleService.findBySlugForPublic(slug, language);
             return ResultData.ok(article, "获取文章详情成功");
         } catch (error) {
             if (error instanceof NotFoundException) {
@@ -83,10 +85,11 @@ export class PublicArticleController {
     @Get(":id")
     @ApiOperation({ summary: "根据ID获取已发布文章详情（公开接口）" })
     @ApiResponse({ status: 200, description: "获取文章详情成功", type: PublicArticleDetailDto })
-    @ApiResponse({ status: 404, description: "文章不存在或未发布" })
-    async findOne(@Param("id") id: string) {
+    @ApiResponse({ status: 404, description: "该语言下文章不存在或未发布" })
+    @ApiQuery({ name: "language", required: false, description: "内容语言；缺省时取站点默认语言" })
+    async findOne(@Param("id") id: string, @Query("language") language?: string) {
         try {
-            const article = await this.articleService.findOneForPublic(+id);
+            const article = await this.articleService.findOneForPublic(+id, language);
             return ResultData.ok(article, "获取文章详情成功");
         } catch (error) {
             if (error instanceof NotFoundException) {

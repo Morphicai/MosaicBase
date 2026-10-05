@@ -1,5 +1,6 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { Type } from "class-transformer";
+import { Type, Transform } from "class-transformer";
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, Min } from "class-validator";
 
 export class UploadUserInfoDto {
     id: string;
@@ -8,14 +9,29 @@ export class UploadUserInfoDto {
 
 export class UploadExtraParamsDto {
     @ApiProperty({ description: "来源", required: true })
+    @IsString()
+    @Matches(/^[a-zA-Z0-9_-]{1,80}$/, { message: "business 必须为简单业务标识" })
     business: string;
+
+    @ApiProperty({ enum: ["public", "private"], default: "private" })
+    @IsOptional()
+    @IsIn(["public", "private"])
+    accessType?: "public" | "private";
 
     @ApiProperty({ description: "调整图片宽", required: false, default: 0 })
     @Type(() => Number)
+    @IsOptional()
+    @IsInt()
+    @Min(0)
+    @Max(4096)
     width?: number;
 
     @ApiProperty({ description: "调整图片高", required: false, default: 0 })
     @Type(() => Number)
+    @IsOptional()
+    @IsInt()
+    @Min(0)
+    @Max(4096)
     height?: number;
 
     @ApiProperty({ description: "图片压缩模式", required: false })
@@ -23,10 +39,16 @@ export class UploadExtraParamsDto {
 
     @ApiProperty({ description: "图片质量百分比", required: false, default: 0 })
     @Type(() => Number)
+    @IsOptional()
+    @IsInt()
+    @Min(0)
+    @Max(100)
     quality?: number;
 
     @ApiProperty({ description: "是不需要缩略图", required: false, default: false })
-    @Type(() => Boolean)
+    @Transform(({ value }) => value === "true" ? true : value === "false" ? false : value)
+    @IsOptional()
+    @IsBoolean()
     needThumbnail?: boolean;
 }
 

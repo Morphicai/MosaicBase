@@ -65,7 +65,7 @@ export class ArticleController {
     @ApiResponse({ status: 200, description: "获取文章详情成功" })
     async findBySlug(@Param("slug") slug: string, @Req() req: any) {
         const userId = req.user?.id;
-        const article = await this.articleService.findBySlugPublic(slug, userId);
+        const article = await this.articleService.findBySlug(slug);
         return ResultData.ok(article, "获取文章详情成功");
     }
 
@@ -74,7 +74,7 @@ export class ArticleController {
     @ApiResponse({ status: 200, description: "获取文章详情成功" })
     async findOne(@Param("id") id: string, @Req() req: any) {
         const userId = req.user?.id;
-        const article = await this.articleService.findOnePublic(+id, userId);
+        const article = await this.articleService.findOne(+id);
         return ResultData.ok(article, "获取文章详情成功");
     }
 

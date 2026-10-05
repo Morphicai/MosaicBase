@@ -28,7 +28,7 @@ import { UpdateUserDto } from "./dto/update-user.dto";
 import { CreateOrUpdateRoleUsersDto } from "./dto/createupdate-role-users.dto";
 import { UpdateStatusDto } from "./dto/update-status.dto";
 import { UpdateSuperAdminDto } from "./dto/update-super-admin.dto";
-import { Perm, PermResource } from "../../shared/decorators/perm.decorator";
+import { Perm, PermResource, AllowNoPerm } from "../../shared/decorators/perm.decorator";
 import { RequireSuperAdmin } from "../../shared/decorators/super-admin.decorator";
 
 @ApiTags("用户账号相关")
@@ -39,6 +39,13 @@ import { RequireSuperAdmin } from "../../shared/decorators/super-admin.decorator
 @UseInterceptors(OperationLogInterceptor)
 export class UserController {
     constructor(private readonly userService: UserService) {}
+
+    @Get("me")
+    @AllowNoPerm()
+    @ApiOperation({ summary: "当前管理员自己的资料" })
+    async me(@Req() req): Promise<ResultData> {
+        return this.userService.findOne(req.user.id);
+    }
 
     @Get("list")
     @ApiOperation({ summary: "查询用户列表" })

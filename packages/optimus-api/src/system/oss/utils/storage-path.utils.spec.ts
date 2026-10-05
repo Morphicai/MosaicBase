@@ -116,10 +116,10 @@ describe("StoragePathUtils", () => {
             });
         });
 
-        it("应该识别thumb_前缀的缩略图", () => {
+        it("单独的文件名前缀不表示缩略图存储桶", () => {
             const info = StoragePathUtils.parsePathInfo("thumb_abc123.jpg");
 
-            expect(info.isThumbnail).toBe(true);
+            expect(info.isThumbnail).toBe(false);
         });
     });
 
@@ -156,6 +156,21 @@ describe("StoragePathUtils", () => {
         it("应该拒绝无效的权限类型", () => {
             expect(StoragePathUtils.isValidPath("dev/invalid/user/abc123.jpg")).toBe(false);
         });
+    });
+
+    it("preserves the configured prefix for thumbnail paths", () => {
+        expect(StoragePathUtils.generateThumbnailPath("tenant-assets/production/public/article-content/image.png"))
+            .toBe("tenant-assets/production/public/article-content/thumbnails/thumb_image.png");
+    });
+
+    it("treats thumbnails as an ordinary business name unless the generated suffix is present", () => {
+        const original = "production/public/thumbnails/image.png";
+        expect(StoragePathUtils.parsePathInfo(original)).toMatchObject({ accessType: "public", business: "thumbnails", isThumbnail: false });
+        expect(StoragePathUtils.isValidPath(original)).toBe(true);
+        const thumbnail = StoragePathUtils.generateThumbnailPath(original);
+        expect(thumbnail).toBe("production/public/thumbnails/thumbnails/thumb_image.png");
+        expect(StoragePathUtils.parsePathInfo(thumbnail).isThumbnail).toBe(true);
+        expect(StoragePathUtils.generateThumbnailPath(thumbnail)).toBe(thumbnail);
     });
 
     describe("normalizePath", () => {

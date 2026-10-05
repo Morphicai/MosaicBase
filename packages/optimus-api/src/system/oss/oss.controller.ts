@@ -1,5 +1,7 @@
 import {
     Controller,
+    BadRequestException,
+    ForbiddenException,
     Get,
     Post,
     UploadedFile,
@@ -14,6 +16,7 @@ import {
     Logger,
     UseFilters,
 } from "@nestjs/common";
+import { MAX_UPLOAD_SIZE, validateUpload } from "./utils/upload-validation";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiConsumes, ApiBody, ApiExtraModels } from "@nestjs/swagger";
 import { Response } from "express";
@@ -161,7 +164,7 @@ export class OssController {
         },
     })
     @HttpCode(200)
-    @UseInterceptors(FileInterceptor("file"))
+    @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_UPLOAD_SIZE } }))
     @ApiResult(OssEntity)
     async uploadFile(
         @UploadedFile() file: Express.Multer.File,
@@ -180,13 +183,14 @@ export class OssController {
     @ApiOperation({ summary: "C 端文件上传(合伙人/外部任务凭证等场景),返回 url 地址" })
     @ApiConsumes("multipart/form-data")
     @HttpCode(200)
-    @UseInterceptors(FileInterceptor("file"))
+    @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_UPLOAD_SIZE } }))
     @ApiResult(OssEntity)
     async clientUploadFile(
         @UploadedFile() file: Express.Multer.File,
         @Body() params: UploadExtraParamsDto,
         @Req() req,
     ): Promise<ResultData> {
+        if (params.accessType === "public") throw new ForbiddenException("公开媒体上传需要后台文件写权限");
         const clientUser = req.clientUser;
         return this.performUpload(file, params, {
             id: clientUser?.userId || "",
@@ -199,6 +203,8 @@ export class OssController {
         params: UploadExtraParamsDto,
         creator: { id: string; account: string },
     ): Promise<ResultData> {
+        const accessType = params.accessType || "private";
+        validateUpload(file, accessType);
         try {
             this.logger.log(`Uploading file: ${file.originalname}, size: ${file.size}`);
 
@@ -208,6 +214,7 @@ export class OssController {
             // 使用新的存储服务上传文件
             const uploadOptions = {
                 business: params.business,
+                accessType,
                 generateThumbnail: params.needThumbnail,
                 thumbnailOptions: {
                     width: params.width,
@@ -241,6 +248,7 @@ export class OssController {
                 creator,
                 this.storageFactory.getStorageProvider() as any,
                 params.business,
+                accessType,
             );
 
             this.logger.log(`File uploaded successfully: ${fileResult.fileName}`);
@@ -305,6 +313,17 @@ export class OssController {
         }
     }
 
+    @Get(":id/content")
+    @ApiOperation({ summary: "读取已登记媒体（公开媒体或本人私有文件）" })
+    async getFileContent(@Param("id") id: number, @Req() req, @Res() res: Response): Promise<void> {
+        const record = await this.fileMetadataService.getFileRecord(id);
+        if (!record) { res.status(404).json({ code: 404, msg: "文件不存在" }); return; }
+        if (record.accessType !== "public" && String(record.userId) !== String(req.user.id)) {
+            res.status(403).json({ code: 403, msg: "无权读取私有文件" }); return;
+        }
+        await this.serveFilePrivately(record.fileKey, "false", "true", res);
+    }
+
     /**
      * 私有方法：通过后端安全地提供文件访问
      * @param fileKey 文件键名
@@ -362,7 +381,7 @@ export class OssController {
 
             // 设置缓存头（根据文件类型）
             if (this.isCacheableFile(fileInfo.mimeType)) {
-                res.setHeader("Cache-Control", "public, max-age=31536000"); // 1年缓存
+                res.setHeader("Cache-Control", "private, no-store"); // 1年缓存
                 res.setHeader("ETag", `"${fileKey}-${fileInfo.size}"`);
             } else {
                 res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
@@ -552,6 +571,8 @@ export class OssController {
                 return ResultData.fail(404, "文件不存在");
             }
 
+            await this.fileMetadataService.assertUnreferenced(fileRecord);
+
             // 使用存储服务删除文件
             await storageService.deleteFile(fileRecord.fileKey);
 
@@ -714,26 +735,11 @@ export class OssController {
 
             // 查询文件记录
             const fileRecord = await this.fileMetadataService.getFileRecordByKey(fileKey);
-            if (!fileRecord) {
-                // 文件记录不存在，但文件可能存在，根据业务需求决定是否允许访问
-                this.logger.warn(`No file record found for key: ${fileKey}`);
-                return true; // 或者返回 false，根据安全策略决定
-            }
+            if (!fileRecord) return false;
 
             // 检查文件所有者
-            if (fileRecord.userId === user.id) {
+            if (String(fileRecord.userId) === String(user.id)) {
                 return true;
-            }
-
-            // 检查管理员权限
-            if (user.roles && user.roles.some((role: any) => role.name === "admin")) {
-                return true;
-            }
-
-            // 检查业务权限（根据文件的 business 字段）
-            if (fileRecord.business) {
-                // 这里可以根据业务逻辑添加更复杂的权限检查
-                // 例如：检查用户是否属于特定的项目或部门
             }
 
             // 默认拒绝访问

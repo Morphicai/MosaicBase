@@ -176,7 +176,8 @@ describe("PublicArticleController", () => {
 
             expect(result.code).toBe(200);
             expect(result.data).toEqual(mockPublicArticleDetail);
-            expect(mockArticleService.findOneForPublic).toHaveBeenCalledWith(1);
+            // 未传语言时控制器把 undefined 交给服务层，由服务层解析站点默认语言。
+            expect(mockArticleService.findOneForPublic).toHaveBeenCalledWith(1, undefined);
         });
 
         it("当文章是草稿状态时应该抛出 NotFoundException", async () => {
@@ -200,7 +201,7 @@ describe("PublicArticleController", () => {
 
             expect(result.code).toBe(200);
             expect(result.data).toEqual(mockPublicArticleDetail);
-            expect(mockArticleService.findBySlugForPublic).toHaveBeenCalledWith("test-article");
+            expect(mockArticleService.findBySlugForPublic).toHaveBeenCalledWith("test-article", undefined);
         });
 
         it("当文章是草稿状态时应该抛出 NotFoundException", async () => {

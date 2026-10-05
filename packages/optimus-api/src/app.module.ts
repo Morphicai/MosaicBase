@@ -48,6 +48,7 @@ import { DeployWebhookModule } from "./system/deploy-webhook/deploy-webhook.modu
 import { DictionaryModule } from "./system/dictionary/dictionary.module";
 import { ShortLinkModule } from "./system/short-link/short-link.module";
 import { ClientUserModule } from "./business/client-user/client-user.module";
+import { SiteModule } from "./system/site/site.module";
 import { SetupModule } from "./system/setup/setup.module";
 import { GatewayModule } from "./system/gateway/gateway.module";
 import { ClientAuthModule } from "./system/client-auth/client-auth.module";
@@ -224,6 +225,7 @@ import { existsSync } from "fs";
         ClientAuthModule,
         // 系统安装模块
         SetupModule,
+        SiteModule,
         GatewayModule,
     ],
     // app module 守卫，统一认证守卫依赖多个服务，而这些服务没有设置全局模块，

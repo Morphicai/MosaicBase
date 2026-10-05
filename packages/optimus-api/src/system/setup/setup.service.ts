@@ -1,4 +1,6 @@
-import { Injectable, Logger, BadRequestException } from "@nestjs/common";
+import { defaultSiteConfig } from "@optimus/site-contract";
+import { SiteEntity } from "../site/site.entity";
+import { Injectable, Logger, BadRequestException, ConflictException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectConnection } from "@nestjs/typeorm";
 import { Connection, QueryRunner } from "typeorm";
@@ -35,6 +37,7 @@ export interface BuiltinSubappOnboardResult {
 @Injectable()
 export class SetupService {
     private readonly logger = new Logger(SetupService.name);
+    private initializationInProgress = false;
 
     constructor(
         @InjectConnection() private readonly connection: Connection,
@@ -151,10 +154,17 @@ export class SetupService {
      * 这一步失败不代表安装向导失败（Requirement 8.2）。
      */
     async initializeSystem(dto: InitializeSystemDto): Promise<{ builtinSubapps: BuiltinSubappOnboardResult[] }> {
-        const queryRunner = this.connection.createQueryRunner();
+        if (this.initializationInProgress) throw new ConflictException('系统初始化正在进行，请稍后查看状态');
+        this.initializationInProgress = true;
+        let queryRunner: QueryRunner;
         let currentStep = "初始化数据库（建表+种子数据）";
 
         try {
+            // Read persistent state directly; the five-second access cache must
+            // not reopen an already completed anonymous installation endpoint.
+            const installed = await this.databaseInitializer.getInstallationState(this.connection, this.getCurrentEnvironment());
+            if (installed) throw new ConflictException('系统已初始化，不能再次执行安装');
+            queryRunner = this.connection.createQueryRunner();
             await queryRunner.startTransaction();
 
             this.logger.log("🚀 Starting system initialization...");
@@ -186,11 +196,13 @@ export class SetupService {
 
             this.logger.log("✅ System initialization completed successfully");
         } catch (error) {
-            await queryRunner.rollbackTransaction();
+            if (queryRunner?.isTransactionActive) await queryRunner.rollbackTransaction();
+            if (error instanceof ConflictException) throw error;
             this.logger.error(`❌ System initialization failed at step "${currentStep}":`, error);
             throw new BadRequestException(`${currentStep}失败：${error.message}`);
         } finally {
-            await queryRunner.release();
+            try { if (queryRunner) await queryRunner.release(); }
+            finally { this.initializationInProgress = false; }
         }
 
         // onboard 阶段 best-effort 触发：事务已提交、缓存已清除之后才执行，
@@ -342,7 +354,7 @@ export class SetupService {
 
         const mergedMetadata = {
             ...existingMetadata,
-            siteName: dto.siteName || "Optimus CMS",
+            siteName: dto.siteName || "Morphix",
             siteDescription: dto.siteDescription || "",
             initializedBy: dto.account,
             initializedAt: new Date().toISOString(),
@@ -354,26 +366,15 @@ export class SetupService {
             { metadata: JSON.stringify(mergedMetadata) },
         );
 
-        // 更新 document 表中的站点名称和站点描述
-        // 如果提供了站点名称，则更新对应的 document
-        if (dto.siteName) {
-            await queryRunner.manager.update(
-                "op_sys_document",
-                { docKey: "site_name", source: "config" },
-                { content: dto.siteName, userId: String(userId) },
-            );
-            this.logger.log(`✅ Site name updated in document: ${dto.siteName}`);
-        }
-
-        // 如果提供了站点描述，则更新对应的 document
-        if (dto.siteDescription) {
-            await queryRunner.manager.update(
-                "op_sys_document",
-                { docKey: "site_description", source: "seo" },
-                { content: dto.siteDescription, userId: String(userId) },
-            );
-            this.logger.log(`✅ Site description updated in document: ${dto.siteDescription}`);
-        }
+        // 站点名称与描述属于可运营文案，按语言存放；Setup 写入的是默认语言那一份。
+        // 未填写时沿用 `defaultSiteConfig()` 的默认值，保证「全新安装的语言基线」
+        // （site-configuration delta）：默认语言与启用语言都已就位，未被填写的
+        // 其他语言无需额外迁移即可回退展示。
+        const site = defaultSiteConfig(process.env.SITE_PUBLIC_URL || "http://localhost:8086");
+        const copy = site.copy[site.defaultLanguage];
+        copy.name = dto.siteName || copy.name;
+        copy.description = dto.siteDescription || copy.description;
+        await queryRunner.manager.save(SiteEntity, { key: "main", config: site, updatedBy: String(userId) });
 
         this.logger.log("✅ System information updated");
     }

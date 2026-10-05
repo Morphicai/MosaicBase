@@ -30,17 +30,14 @@ import { OssProxyUrlUtils } from "./utils/oss-proxy-url.utils";
 export class MinioService implements IStorageService {
     private minioClient: Minio.Client;
     private config: MinioConfig;
+    private readonly ready: Promise<void>;
 
     constructor(config: MinioConfig, skipInitialization = false) {
         this.config = config;
         this.initializeClient();
 
-        if (!skipInitialization) {
-            // Initialize buckets asynchronously to avoid blocking constructor
-            this.initializeBuckets().catch((error) => {
-                console.error("Failed to initialize MinIO buckets:", error.message);
-            });
-        }
+        this.ready = skipInitialization ? Promise.resolve() : this.initializeBuckets();
+        this.ready.catch(error => console.error("Failed to initialize private MinIO buckets:", error.message));
     }
 
     /**
@@ -64,7 +61,7 @@ export class MinioService implements IStorageService {
      * 手动初始化存储桶（用于生产环境）
      */
     async initialize(): Promise<void> {
-        return this.initializeBuckets();
+        return this.ready;
     }
 
     /**
@@ -78,9 +75,9 @@ export class MinioService implements IStorageService {
             // 检查并创建缩略图存储桶
             await this.ensureBucketExists(this.config.thumbnailBucket);
 
-            // 设置公共读取策略
-            await this.setBucketPublicReadPolicy(this.config.bucketName);
-            await this.setBucketPublicReadPolicy(this.config.thumbnailBucket);
+            // 平台代理负责公开读取，专用存储桶保持私有
+            await this.setBucketPrivatePolicy(this.config.bucketName);
+            await this.setBucketPrivatePolicy(this.config.thumbnailBucket);
 
             console.log("MinIO buckets initialized successfully");
         } catch (error) {
@@ -106,25 +103,13 @@ export class MinioService implements IStorageService {
     /**
      * 设置存储桶公共读取策略
      */
-    private async setBucketPublicReadPolicy(bucketName: string): Promise<void> {
-        try {
-            const policy = {
-                Version: "2012-10-17",
-                Statement: [
-                    {
-                        Effect: "Allow",
-                        Principal: { AWS: ["*"] },
-                        Action: ["s3:GetObject"],
-                        Resource: [`arn:aws:s3:::${bucketName}/*`],
-                    },
-                ],
-            };
+    private async setBucketPrivatePolicy(bucketName: string): Promise<void> {
+        // An empty policy removes anonymous access. Failure must not be ignored.
+        await this.minioClient.setBucketPolicy(bucketName, "");
+    }
 
-            await this.minioClient.setBucketPolicy(bucketName, JSON.stringify(policy));
-        } catch (error) {
-            // 策略设置失败不应该阻止服务启动，只记录警告
-            console.warn(`Failed to set public read policy for bucket ${bucketName}:`, error.message);
-        }
+    private bucketForKey(fileKey: string): string {
+        return StoragePathUtils.parsePathInfo(fileKey).isThumbnail ? this.config.thumbnailBucket : this.config.bucketName;
     }
 
     /**
@@ -134,6 +119,7 @@ export class MinioService implements IStorageService {
      * @returns 文件上传结果
      */
     async uploadFile(file: Express.Multer.File, options?: UploadOptions): Promise<FileResult> {
+        await this.ready;
         try {
             // 生成唯一文件名
             const fileExtension = mime.extension(file.mimetype) || "bin";
@@ -203,7 +189,7 @@ export class MinioService implements IStorageService {
      */
     async downloadFile(fileKey: string): Promise<Readable> {
         try {
-            const stream = await this.minioClient.getObject(this.config.bucketName, fileKey);
+            const stream = await this.minioClient.getObject(this.bucketForKey(fileKey), fileKey);
             return stream;
         } catch (error) {
             if (error.code === "NoSuchKey" || error.code === "NotFound") {
@@ -219,7 +205,7 @@ export class MinioService implements IStorageService {
      */
     async deleteFile(fileKey: string): Promise<void> {
         try {
-            await this.minioClient.removeObject(this.config.bucketName, fileKey);
+            await this.minioClient.removeObject(this.bucketForKey(fileKey), fileKey);
         } catch (error) {
             if (error.code === "NoSuchKey" || error.code === "NotFound") {
                 // 文件不存在，认为删除成功
@@ -249,11 +235,12 @@ export class MinioService implements IStorageService {
      * @returns 临时访问 URL
      */
     async generateTemporaryUrl(fileKey: string, options?: TemporaryUrlOptions): Promise<string> {
+        await this.ready;
         try {
             return await UrlSigningUtils.generateMinioSignedUrl(this.config, {
                 fileKey,
                 expiresIn: options?.expiresIn,
-                bucket: options?.bucket,
+                bucket: options?.bucket || this.bucketForKey(fileKey),
             });
         } catch (error) {
             throw new StorageException(
@@ -271,7 +258,7 @@ export class MinioService implements IStorageService {
      */
     async fileExists(fileKey: string): Promise<boolean> {
         try {
-            await this.minioClient.statObject(this.config.bucketName, fileKey);
+            await this.minioClient.statObject(this.bucketForKey(fileKey), fileKey);
             return true;
         } catch (error) {
             if (error.code === "NoSuchKey" || error.code === "NotFound") {
@@ -292,7 +279,7 @@ export class MinioService implements IStorageService {
      */
     async getFileInfo(fileKey: string): Promise<FileInfo> {
         try {
-            const stat = await this.minioClient.statObject(this.config.bucketName, fileKey);
+            const stat = await this.minioClient.statObject(this.bucketForKey(fileKey), fileKey);
 
             return {
                 fileName: fileKey,

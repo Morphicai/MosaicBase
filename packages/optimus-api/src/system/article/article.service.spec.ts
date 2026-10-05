@@ -6,6 +6,7 @@ import { ArticleEntity } from "./entities/article.entity";
 import { ArticleVersionEntity } from "../article-version/entities/article-version.entity";
 import { CategoryEntity } from "../category/entities/category.entity";
 import { ArticleOperationLogService } from "./services/article-operation-log.service";
+import { SiteService } from "../site/site.service";
 
 describe("ArticleService", () => {
     let service: ArticleService;
@@ -60,6 +61,14 @@ describe("ArticleService", () => {
         logOperation: jest.fn(),
     };
 
+    // 语言校验读站点配置；默认语言与启用语言是文章语言的合法取值来源。
+    const mockSiteService = {
+        get: jest.fn().mockResolvedValue({
+            defaultLanguage: "zh-CN",
+            enabledLanguages: ["zh-CN", "en-US"],
+        }),
+    };
+
     beforeEach(async () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
@@ -83,6 +92,10 @@ describe("ArticleService", () => {
                 {
                     provide: ArticleOperationLogService,
                     useValue: mockOperationLogService,
+                },
+                {
+                    provide: SiteService,
+                    useValue: mockSiteService,
                 },
             ],
         }).compile();

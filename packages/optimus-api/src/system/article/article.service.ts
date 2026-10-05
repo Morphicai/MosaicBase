@@ -1,6 +1,8 @@
+import { cleanArticleHtml, cleanCoverImages } from "./utils/content-safety";
 import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, Connection, Brackets } from "typeorm";
+import { randomUUID } from "crypto";
 import { ArticleEntity } from "./entities/article.entity";
 import { CreateArticleDto } from "./dto/create-article.dto";
 import { UpdateArticleDto } from "./dto/update-article.dto";
@@ -14,6 +16,7 @@ import { CategoryEntity } from "../category/entities/category.entity";
 import { ArticleHttpCode } from "./enums/article-http-code.enum";
 import { generateSlug, validateSlugFormat, generateUniqueSlug } from "./utils/slug-generator";
 import { ArticleOperationLogService } from "./services/article-operation-log.service";
+import { SiteService } from "../site/site.service";
 
 @Injectable()
 export class ArticleService {
@@ -28,12 +31,33 @@ export class ArticleService {
         private readonly categoryRepository: Repository<CategoryEntity>,
         private readonly connection: Connection,
         private readonly operationLogService: ArticleOperationLogService,
+        private readonly siteService: SiteService,
     ) {}
+
+    /**
+     * 解析并校验文章语言。
+     *
+     * 语言的合法取值来自站点配置声明的启用语言（`article-localization` spec：
+     * 「取值取自站点配置声明的启用语言」），因此这里读站点而不是维护一份本地
+     * 常量——那份常量会与站点配置漂移，且没有单一事实源。未传时取站点默认语言。
+     */
+    private async resolveLanguage(requested?: string): Promise<string> {
+        const site = await this.siteService.get();
+        const language = requested?.trim() || site.defaultLanguage;
+        if (!site.enabledLanguages.includes(language)) {
+            throw new BadRequestException({
+                code: ArticleHttpCode.ARTICLE_LANGUAGE_NOT_ENABLED,
+                message: `语言 ${language} 未在站点启用语言中声明`,
+            });
+        }
+        return language;
+    }
 
     /**
      * Create a new article with its first version
      */
     async create(createArticleDto: CreateArticleDto, userId: string): Promise<ArticleEntity> {
+        const language = await this.resolveLanguage(createArticleDto.language);
         const queryRunner = this.connection.createQueryRunner();
         await queryRunner.connect();
         await queryRunner.startTransaction();
@@ -57,6 +81,23 @@ export class ArticleService {
             // Validate scheduled time if provided
             this.validateScheduledTime(createArticleDto.scheduledAt);
 
+            // 译文组：显式传入即加入既有组（新增译文），未传则自成一组。
+            // 组内同一语言只允许一篇译文——这是「一篇文章的某种语言只有一份」
+            // 的落地点，也是 DB 上 `uk_article_translation_language` 的业务前置检查
+            // （先查再写，给出可读错误，而不是把约束冲突抛给调用方）。
+            const translationGroup = createArticleDto.translationGroup?.trim() || randomUUID();
+            if (createArticleDto.translationGroup?.trim()) {
+                const duplicate = await queryRunner.manager.findOne(ArticleEntity, {
+                    where: { translationGroup, language },
+                });
+                if (duplicate) {
+                    throw new BadRequestException({
+                        code: ArticleHttpCode.ARTICLE_TRANSLATION_LANGUAGE_EXISTS,
+                        message: `该译文组已存在 ${language} 译文，请改用编辑而非新增`,
+                    });
+                }
+            }
+
             // Validate slug format and uniqueness if provided
             const slug = createArticleDto.slug?.trim();
             if (slug && slug.length > 0) {
@@ -67,14 +108,15 @@ export class ArticleService {
                     });
                 }
 
-                // Check slug uniqueness
+                // slug 唯一性只在同一语言内成立：两种语言可以互为对应地使用同一个
+                // slug（design.md D2）。
                 const existingArticle = await queryRunner.manager.findOne(ArticleEntity, {
-                    where: { slug },
+                    where: { slug, language },
                 });
                 if (existingArticle) {
                     throw new ConflictException({
                         code: ArticleHttpCode.ARTICLE_SLUG_ALREADY_EXISTS,
-                        message: "该 slug 已被使用，请使用其他标识",
+                        message: "该 slug 在当前语言下已被使用，请使用其他标识",
                     });
                 }
             }
@@ -82,6 +124,8 @@ export class ArticleService {
             // Create article
             const article = queryRunner.manager.create(ArticleEntity, {
                 slug: slug && slug.length > 0 ? slug : null,
+                language,
+                translationGroup,
                 categoryId: createArticleDto.categoryId,
                 userId,
                 status: "draft",
@@ -96,8 +140,9 @@ export class ArticleService {
                 versionNumber: 1,
                 title: createArticleDto.title,
                 summary: createArticleDto.summary?.trim() || null,
-                content: createArticleDto.content,
-                coverImages: createArticleDto.coverImages || [],
+                content: cleanArticleHtml(createArticleDto.content),
+                publicationMeta: { slug: slug || null, categoryId: category.id },
+                coverImages: cleanCoverImages(createArticleDto.coverImages || []),
                 sortWeight: createArticleDto.sortWeight || 0,
                 seoTitle: createArticleDto.seoTitle?.trim() || null,
                 seoDescription: createArticleDto.seoDescription?.trim() || null,
@@ -267,29 +312,32 @@ export class ArticleService {
                 pageSize = 10,
                 categoryId,
                 categoryCode,
-                status,
                 sortBy = "publishedAt",
                 sortOrder = "DESC",
                 keyword,
             } = query;
 
+            // 列表只包含「所请求语言中已发布」的内容：语言是过滤条件，不是展示偏好。
+            const language = await this.resolveLanguage(query.language);
+
             const queryBuilder = this.articleRepository
                 .createQueryBuilder("article")
                 .leftJoinAndSelect("article.category", "category")
-                .leftJoin("article.currentVersion", "currentVersion")
+                .leftJoin("article.publishedVersion", "publishedVersion")
                 .addSelect([
-                    "currentVersion.id",
-                    "currentVersion.title",
-                    "currentVersion.summary",
-                    "currentVersion.coverImages",
-                    "currentVersion.sortWeight",
-                    "currentVersion.seoTitle",
-                    "currentVersion.seoDescription",
-                    "currentVersion.seoKeywords",
+                    "publishedVersion.id",
+                    "publishedVersion.title",
+                    "publishedVersion.summary",
+                    "publishedVersion.coverImages",
+                    "publishedVersion.sortWeight",
+                    "publishedVersion.seoTitle",
+                    "publishedVersion.seoDescription",
+                    "publishedVersion.seoKeywords",
                 ]);
 
             // 默认不显示已删除的文章
             queryBuilder.andWhere("article.isDeleted = :isDeleted", { isDeleted: false });
+            queryBuilder.andWhere("article.language = :language", { language });
 
             // Filter by category (including subcategories)
             if (categoryCode || categoryId) {
@@ -325,17 +373,15 @@ export class ArticleService {
                 queryBuilder.andWhere("article.categoryId IN (:...categoryIds)", { categoryIds });
             }
 
-            // Filter by status
-            if (status) {
-                queryBuilder.andWhere("article.status = :status", { status });
-            }
+            queryBuilder.andWhere("article.status = :status", { status: "published" });
+            queryBuilder.andWhere("article.publishedVersionId IS NOT NULL");
 
             // Search by keyword
             if (keyword) {
                 queryBuilder.andWhere(
                     new Brackets((qb) => {
-                        qb.where("currentVersion.title LIKE :keyword", { keyword: `%${keyword}%` }).orWhere(
-                            "currentVersion.summary LIKE :keyword",
+                        qb.where("publishedVersion.title LIKE :keyword", { keyword: `%${keyword}%` }).orWhere(
+                            "publishedVersion.summary LIKE :keyword",
                             { keyword: `%${keyword}%` },
                         );
                     }),
@@ -344,7 +390,7 @@ export class ArticleService {
 
             // Apply sorting
             if (sortBy === "sortWeight") {
-                queryBuilder.orderBy("currentVersion.sortWeight", sortOrder);
+                queryBuilder.orderBy("publishedVersion.sortWeight", sortOrder);
             } else if (sortBy === "publishedAt") {
                 queryBuilder.orderBy("article.publishedAt", sortOrder);
             } else if (sortBy === "updateDate") {
@@ -367,18 +413,18 @@ export class ArticleService {
             const items: ArticleListItemDto[] = articles.map((article) => ({
                 id: article.id,
                 slug: article.slug,
-                status: article.status,
+                status: "draft",
                 publishedAt: article.publishedAt,
                 createDate: article.createDate,
                 updateDate: article.updateDate,
                 category: article.category,
-                title: article.currentVersion?.title || "",
-                summary: article.currentVersion?.summary || "",
-                coverImages: article.currentVersion?.coverImages || [],
-                sortWeight: article.currentVersion?.sortWeight || 0,
-                seoTitle: article.currentVersion?.seoTitle || "",
-                seoDescription: article.currentVersion?.seoDescription || "",
-                seoKeywords: article.currentVersion?.seoKeywords || "",
+                title: article.publishedVersion?.title || "",
+                summary: article.publishedVersion?.summary || "",
+                coverImages: article.publishedVersion?.coverImages || [],
+                sortWeight: article.publishedVersion?.sortWeight || 0,
+                seoTitle: article.publishedVersion?.seoTitle || "",
+                seoDescription: article.publishedVersion?.seoDescription || "",
+                seoKeywords: article.publishedVersion?.seoKeywords || "",
             }));
 
             return {
@@ -389,7 +435,7 @@ export class ArticleService {
                 totalPages: Math.ceil(total / pageSize),
             };
         } catch (error) {
-            if (error instanceof NotFoundException) {
+            if (error instanceof NotFoundException || error instanceof BadRequestException) {
                 throw error;
             }
             this.logger.error(`Failed to find articles for public: ${error.message}`, error.stack);
@@ -425,42 +471,18 @@ export class ArticleService {
     }
 
     /**
-     * Find article by ID with access control (public API)
-     */
-    async findOnePublic(id: number, userId?: string): Promise<ArticleEntity> {
-        try {
-            const article = await this.findOne(id);
-
-            // Check access control for draft articles
-            if (article.status === "draft") {
-                if (!userId || article.userId !== userId) {
-                    throw new NotFoundException({
-                        code: ArticleHttpCode.ARTICLE_NOT_FOUND,
-                        message: `文章 ID ${id} 不存在或无权访问`,
-                    });
-                }
-            }
-
-            return article;
-        } catch (error) {
-            if (error instanceof NotFoundException) {
-                throw error;
-            }
-            this.logger.error(`Failed to find article ${id}: ${error.message}`, error.stack);
-            throw new BadRequestException("查询文章详情失败");
-        }
-    }
-
-    /**
      * Find article by ID for public API (flattened structure, no version concept)
      * 专门用于公开接口，返回扁平化的数据结构，隐藏版本概念
      */
-    async findOneForPublic(id: number): Promise<PublicArticleDetailDto> {
+    async findOneForPublic(id: number, requestedLanguage?: string): Promise<PublicArticleDetailDto> {
         try {
+            // 语言不是展示偏好而是过滤条件：该语言没有已发布译文就返回 404，
+            // 绝不用另一种语言填充（design.md D4）。
+            const language = await this.resolveLanguage(requestedLanguage);
             // 只加载当前版本，不加载所有版本
             const article = await this.articleRepository.findOne({
-                where: { id },
-                relations: ["category", "currentVersion"],
+                where: { id, language },
+                relations: ["category", "publishedVersion"],
             });
 
             if (!article) {
@@ -471,7 +493,7 @@ export class ArticleService {
             }
 
             // 只返回已发布的文章
-            if (article.status !== "published") {
+            if (article.status !== "published" || article.isDeleted) {
                 throw new NotFoundException({
                     code: ArticleHttpCode.ARTICLE_NOT_FOUND,
                     message: "文章不存在或未发布",
@@ -479,7 +501,7 @@ export class ArticleService {
             }
 
             // 确保有当前版本
-            if (!article.currentVersion) {
+            if (!article.publishedVersion) {
                 throw new NotFoundException({
                     code: ArticleHttpCode.ARTICLE_NOT_FOUND,
                     message: "文章版本不存在",
@@ -490,24 +512,24 @@ export class ArticleService {
             const dto: PublicArticleDetailDto = {
                 id: article.id,
                 slug: article.slug,
-                status: article.status,
+                status: "draft",
                 publishedAt: article.publishedAt,
                 category: article.category,
-                title: article.currentVersion.title,
-                summary: article.currentVersion.summary,
-                content: article.currentVersion.content,
-                coverImages: article.currentVersion.coverImages || [],
-                sortWeight: article.currentVersion.sortWeight,
-                seoTitle: article.currentVersion.seoTitle || "",
-                seoDescription: article.currentVersion.seoDescription || "",
-                seoKeywords: article.currentVersion.seoKeywords || "",
+                title: article.publishedVersion.title,
+                summary: article.publishedVersion.summary,
+                content: article.publishedVersion.content,
+                coverImages: article.publishedVersion.coverImages || [],
+                sortWeight: article.publishedVersion.sortWeight,
+                seoTitle: article.publishedVersion.seoTitle || "",
+                seoDescription: article.publishedVersion.seoDescription || "",
+                seoKeywords: article.publishedVersion.seoKeywords || "",
                 createDate: article.createDate,
                 updateDate: article.updateDate,
             };
 
             return dto;
         } catch (error) {
-            if (error instanceof NotFoundException) {
+            if (error instanceof NotFoundException || error instanceof BadRequestException) {
                 throw error;
             }
             this.logger.error(`Failed to find article for public ${id}: ${error.message}`, error.stack);
@@ -650,42 +672,18 @@ export class ArticleService {
     }
 
     /**
-     * Find article by slug with access control (public API)
-     */
-    async findBySlugPublic(slug: string, userId?: string): Promise<ArticleEntity> {
-        try {
-            const article = await this.findBySlug(slug);
-
-            // Check access control for draft articles
-            if (article.status === "draft") {
-                if (!userId || article.userId !== userId) {
-                    throw new NotFoundException({
-                        code: ArticleHttpCode.ARTICLE_NOT_FOUND,
-                        message: `文章 slug '${slug}' 不存在或无权访问`,
-                    });
-                }
-            }
-
-            return article;
-        } catch (error) {
-            if (error instanceof NotFoundException) {
-                throw error;
-            }
-            this.logger.error(`Failed to find article by slug ${slug}: ${error.message}`, error.stack);
-            throw new BadRequestException("查询文章详情失败");
-        }
-    }
-
-    /**
      * Find article by slug for public API (flattened structure, no version concept)
      * 专门用于公开接口，返回扁平化的数据结构，隐藏版本概念
      */
-    async findBySlugForPublic(slug: string): Promise<PublicArticleDetailDto> {
+    async findBySlugForPublic(slug: string, requestedLanguage?: string): Promise<PublicArticleDetailDto> {
         try {
+            // slug 的语言内唯一性意味着同一个 slug 在不同语言下是不同文章，
+            // 因此这里必须带上语言条件，否则会取到另一种语言的译文。
+            const language = await this.resolveLanguage(requestedLanguage);
             // 只加载当前版本，不加载所有版本
             const article = await this.articleRepository.findOne({
-                where: { slug },
-                relations: ["category", "currentVersion"],
+                where: { slug, language },
+                relations: ["category", "publishedVersion"],
             });
 
             if (!article) {
@@ -696,7 +694,7 @@ export class ArticleService {
             }
 
             // 只返回已发布的文章
-            if (article.status !== "published") {
+            if (article.status !== "published" || article.isDeleted) {
                 throw new NotFoundException({
                     code: ArticleHttpCode.ARTICLE_NOT_FOUND,
                     message: "文章不存在或未发布",
@@ -704,7 +702,7 @@ export class ArticleService {
             }
 
             // 确保有当前版本
-            if (!article.currentVersion) {
+            if (!article.publishedVersion) {
                 throw new NotFoundException({
                     code: ArticleHttpCode.ARTICLE_NOT_FOUND,
                     message: "文章版本不存在",
@@ -715,24 +713,24 @@ export class ArticleService {
             const dto: PublicArticleDetailDto = {
                 id: article.id,
                 slug: article.slug,
-                status: article.status,
+                status: "draft",
                 publishedAt: article.publishedAt,
                 category: article.category,
-                title: article.currentVersion.title,
-                summary: article.currentVersion.summary,
-                content: article.currentVersion.content,
-                coverImages: article.currentVersion.coverImages || [],
-                sortWeight: article.currentVersion.sortWeight,
-                seoTitle: article.currentVersion.seoTitle || "",
-                seoDescription: article.currentVersion.seoDescription || "",
-                seoKeywords: article.currentVersion.seoKeywords || "",
+                title: article.publishedVersion.title,
+                summary: article.publishedVersion.summary,
+                content: article.publishedVersion.content,
+                coverImages: article.publishedVersion.coverImages || [],
+                sortWeight: article.publishedVersion.sortWeight,
+                seoTitle: article.publishedVersion.seoTitle || "",
+                seoDescription: article.publishedVersion.seoDescription || "",
+                seoKeywords: article.publishedVersion.seoKeywords || "",
                 createDate: article.createDate,
                 updateDate: article.updateDate,
             };
 
             return dto;
         } catch (error) {
-            if (error instanceof NotFoundException) {
+            if (error instanceof NotFoundException || error instanceof BadRequestException) {
                 throw error;
             }
             this.logger.error(`Failed to find article by slug for public ${slug}: ${error.message}`, error.stack);
@@ -751,28 +749,21 @@ export class ArticleService {
         try {
             const article = await this.findOne(id);
 
-            // Validate category if being updated
-            if (updateArticleDto.categoryId && updateArticleDto.categoryId !== article.categoryId) {
-                const category = await queryRunner.manager.findOne(CategoryEntity, {
-                    where: { id: updateArticleDto.categoryId },
+            if (article.isDeleted) throw new NotFoundException("文章已删除");
+            const categoryId = updateArticleDto.categoryId ?? article.currentVersion.publicationMeta.categoryId;
+            const category = await queryRunner.manager.findOne(CategoryEntity, { where: { id: categoryId } });
+            if (!category) throw new NotFoundException("分类不存在");
+            await this.validateCoverImages(updateArticleDto.coverImages, category);
+            const nextSlug = updateArticleDto.slug !== undefined ? updateArticleDto.slug?.trim() || null : article.currentVersion.publicationMeta.slug;
+            if (nextSlug && !validateSlugFormat(nextSlug)) throw new BadRequestException("slug 格式无效，只能包含小写字母、数字和连字符");
+            if (nextSlug) {
+                // slug 唯一性只在语言内成立——两种语言互为对应地使用同一个 slug
+                // 是正常情形（design.md D2），全局比较会让「给英文译文也用中文
+                // 那个 slug」这种正当操作被误判成冲突。
+                const existing = await queryRunner.manager.findOne(ArticleEntity, {
+                    where: { slug: nextSlug, language: article.language },
                 });
-
-                if (!category) {
-                    throw new NotFoundException({
-                        code: ArticleHttpCode.CATEGORY_NOT_FOUND,
-                        message: `分类 ID ${updateArticleDto.categoryId} 不存在`,
-                    });
-                }
-
-                // Update article category
-                await queryRunner.manager.update(ArticleEntity, id, {
-                    categoryId: updateArticleDto.categoryId,
-                });
-            }
-
-            // Validate cover images if being updated
-            if (updateArticleDto.coverImages) {
-                await this.validateCoverImages(updateArticleDto.coverImages, article.category);
+                if (existing && Number(existing.id) !== Number(id)) throw new ConflictException("该 slug 在当前语言下已被使用");
             }
 
             // Update scheduled time if provided
@@ -787,49 +778,6 @@ export class ArticleService {
                 });
             }
 
-            // Update slug if provided
-            if (updateArticleDto.slug !== undefined) {
-                const newSlug = updateArticleDto.slug?.trim();
-
-                // Validate slug format and uniqueness if provided
-                if (newSlug && newSlug.length > 0) {
-                    if (!validateSlugFormat(newSlug)) {
-                        throw new BadRequestException({
-                            code: ArticleHttpCode.INVALID_SLUG_FORMAT,
-                            message: "slug 格式无效，只能包含小写字母、数字和连字符",
-                        });
-                    }
-
-                    // Check slug uniqueness (excluding current article)
-                    const existingArticle = await queryRunner.manager.findOne(ArticleEntity, {
-                        where: { slug: newSlug },
-                    });
-
-                    // Log for debugging
-                    if (existingArticle) {
-                        this.logger.debug(
-                            `Slug check: existing article id=${
-                                existingArticle.id
-                            } (type: ${typeof existingArticle.id}), current article id=${id} (type: ${typeof id}), same=${
-                                existingArticle.id === id
-                            }`,
-                        );
-                    }
-
-                    // Use loose equality to handle potential type differences, but ensure we're comparing numbers
-                    if (existingArticle && Number(existingArticle.id) !== Number(id)) {
-                        throw new ConflictException({
-                            code: ArticleHttpCode.ARTICLE_SLUG_ALREADY_EXISTS,
-                            message: "该 slug 已被使用，请使用其他标识",
-                        });
-                    }
-                }
-
-                await queryRunner.manager.update(ArticleEntity, id, {
-                    slug: newSlug && newSlug.length > 0 ? newSlug : null,
-                });
-            }
-
             // Create new version with updated content
             const latestVersion = await queryRunner.manager.findOne(ArticleVersionEntity, {
                 where: { articleId: id },
@@ -839,7 +787,7 @@ export class ArticleService {
             const nextVersionNumber = latestVersion ? latestVersion.versionNumber + 1 : 1;
 
             // Check version limit and cleanup if necessary
-            await this.enforceVersionLimit(id, article.category, queryRunner.manager);
+            await this.enforceVersionLimit(id, category, queryRunner.manager);
 
             const newVersion = queryRunner.manager.create(ArticleVersionEntity, {
                 articleId: id,
@@ -849,8 +797,9 @@ export class ArticleService {
                     updateArticleDto.summary !== undefined
                         ? updateArticleDto.summary?.trim() || null
                         : article.currentVersion.summary,
-                content: updateArticleDto.content || article.currentVersion.content,
-                coverImages: updateArticleDto.coverImages || article.currentVersion.coverImages,
+                content: cleanArticleHtml(updateArticleDto.content ?? article.currentVersion.content),
+                publicationMeta: { slug: nextSlug, categoryId },
+                coverImages: cleanCoverImages(updateArticleDto.coverImages ?? article.currentVersion.coverImages ?? []),
                 sortWeight: updateArticleDto.sortWeight ?? article.currentVersion.sortWeight,
                 seoTitle:
                     updateArticleDto.seoTitle !== undefined
@@ -864,7 +813,7 @@ export class ArticleService {
                     updateArticleDto.seoKeywords !== undefined
                         ? updateArticleDto.seoKeywords?.trim() || null
                         : article.currentVersion.seoKeywords,
-                status: article.status,
+                status: "draft",
                 isCurrent: true,
                 userId,
             });
@@ -920,6 +869,17 @@ export class ArticleService {
         try {
             const article = await this.findOne(id);
 
+            if (article.isDeleted || !article.currentVersion) throw new BadRequestException("没有可发布的版本");
+            const meta = article.currentVersion.publicationMeta;
+            if (!meta.slug) throw new BadRequestException("发布前请填写 URL 标识");
+            // slug 的唯一性作用域是语言，发布时也必须按语言比较：两种语言互为
+            // 对应地使用同一个 slug 是正常情形（design.md D2），全局比较会把
+            // 第二种语言的发布误判成冲突。
+            const existing = await queryRunner.manager.findOne(ArticleEntity, {
+                where: { slug: meta.slug, language: article.language },
+            });
+            if (existing && Number(existing.id) !== Number(id)) throw new ConflictException("该 slug 已被使用");
+            if (!await queryRunner.manager.findOne(CategoryEntity, { where: { id: meta.categoryId } })) throw new NotFoundException("分类不存在");
             // 如果文章已经是发布状态，更新 publishedVersionId 为当前版本
             const isAlreadyPublished = article.status === "published";
 
@@ -928,6 +888,8 @@ export class ArticleService {
                 status: "published",
                 publishedAt: isAlreadyPublished ? article.publishedAt : new Date(),
                 publishedVersionId: article.currentVersionId,
+                slug: meta.slug,
+                categoryId: meta.categoryId,
             });
 
             // Update current version status to published
@@ -944,7 +906,7 @@ export class ArticleService {
             return await this.findOne(id);
         } catch (error) {
             await queryRunner.rollbackTransaction();
-            if (error instanceof NotFoundException || error instanceof BadRequestException) {
+            if (error instanceof NotFoundException || error instanceof BadRequestException || error instanceof ConflictException) {
                 throw error;
             }
             this.logger.error(`Failed to publish article ${id}: ${error.message}`, error.stack);
@@ -979,13 +941,6 @@ export class ArticleService {
             await queryRunner.manager.update(ArticleEntity, id, {
                 status: "archived",
             });
-
-            // Update current version status to archived
-            await queryRunner.manager.update(
-                ArticleVersionEntity,
-                { id: article.currentVersionId },
-                { status: "archived" },
-            );
 
             await queryRunner.commitTransaction();
 
@@ -1441,7 +1396,7 @@ export class ArticleService {
 
             const beforeData = {
                 scheduledAt: article.scheduledAt,
-                status: article.status,
+                status: "draft",
             };
 
             // Validate scheduled time if it's being set (not cleared)
@@ -1458,7 +1413,7 @@ export class ArticleService {
 
             const afterData = {
                 scheduledAt: newScheduledAt,
-                status: article.status,
+                status: "draft",
             };
 
             // Log the operation

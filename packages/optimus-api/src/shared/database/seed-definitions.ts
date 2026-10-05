@@ -15,7 +15,7 @@
  * 记录"这个环境最初使用了哪个模板"，不是已有环境的自动升级开关；已有数据的修复
  * 或迁移仍必须使用 TypeORM migration。
  */
-export const BOOTSTRAP_DATA_REVISION = "2026-09-24.1";
+export const BOOTSTRAP_DATA_REVISION = "2026-10-05.3";
 
 /**
  * 单张表的种子数据描述。
@@ -101,195 +101,8 @@ export interface DocumentSeedRow {
 export const documentSeed: SeedTableDefinition<DocumentSeedRow> = {
     table: "op_sys_document",
     uniqueBy: ["docKey"],
-    rows: [
-        {
-            id: 1,
-            docKey: "copyright",
-            source: "home",
-            type: "html",
-            content: "<p>© 2024 Optimus CMS. Built with modern technologies for powerful content management.</p>",
-            userId: "1",
-            description: "Copyright",
-            isPublic: true,
-            showOnMenu: true,
-            isBuiltIn: true,
-        },
-        {
-            id: 2,
-            docKey: "site_title",
-            source: "seo",
-            type: "text",
-            content: "Optimus CMS - Modern Content Management System",
-            userId: "1",
-            description: "Site Title",
-            isPublic: true,
-            showOnMenu: false,
-            isBuiltIn: true,
-        },
-        {
-            id: 3,
-            docKey: "site_description",
-            source: "seo",
-            type: "text",
-            content:
-                "Optimus CMS is a powerful, full-stack content management system built with NestJS, React, and Next.js. Manage your content, users, and permissions with ease.",
-            userId: "1",
-            description: "Site Description",
-            isPublic: true,
-            showOnMenu: false,
-            isBuiltIn: true,
-        },
-        {
-            id: 4,
-            docKey: "site_keywords",
-            source: "seo",
-            type: "text",
-            content:
-                "Optimus CMS, Content Management System, CMS, NestJS, React, Next.js, TypeScript, Web Development",
-            userId: "1",
-            description: "Site Keywords",
-            isPublic: true,
-            showOnMenu: false,
-            isBuiltIn: true,
-        },
-        {
-            id: 5,
-            docKey: "og_image",
-            source: "seo",
-            type: "url",
-            content: "https://example.com/images/optimus-cms-og-image.jpg",
-            userId: "1",
-            description: "OG Image",
-            isPublic: true,
-            showOnMenu: false,
-            isBuiltIn: true,
-        },
-        {
-            id: 6,
-            docKey: "favicon_url",
-            source: "seo",
-            type: "url",
-            content: "https://example.com/favicon.ico",
-            userId: "1",
-            description: "Favicon",
-            isPublic: true,
-            showOnMenu: false,
-            isBuiltIn: true,
-        },
-        {
-            id: 7,
-            docKey: "site_name",
-            source: "config",
-            type: "text",
-            content: "Optimus CMS",
-            userId: "1",
-            description: "Site Name",
-            isPublic: true,
-            showOnMenu: false,
-            isBuiltIn: true,
-        },
-        {
-            id: 8,
-            docKey: "site_logo",
-            source: "config",
-            type: "url",
-            content: "https://example.com/images/optimus-cms-logo.png",
-            userId: "1",
-            description: "Site Logo",
-            isPublic: true,
-            showOnMenu: false,
-            isBuiltIn: true,
-        },
-        {
-            id: 9,
-            docKey: "contact_email",
-            source: "config",
-            type: "text",
-            content: "contact@optimus-cms.com",
-            userId: "1",
-            description: "Contact Email",
-            isPublic: true,
-            showOnMenu: false,
-            isBuiltIn: true,
-        },
-        {
-            id: 10,
-            docKey: "contact_phone",
-            source: "config",
-            type: "text",
-            content: "+1 (555) 123-4567",
-            userId: "1",
-            description: "Contact Phone",
-            isPublic: true,
-            showOnMenu: false,
-            isBuiltIn: true,
-        },
-        {
-            id: 11,
-            docKey: "terms_of_service",
-            source: "legal",
-            type: "html",
-            content:
-                "<h1>Terms of Service</h1><p>Welcome to Optimus CMS. By accessing and using this platform, you agree to comply with and be bound by the following terms and conditions.</p><h2>1. Acceptance of Terms</h2><p>By using Optimus CMS, you acknowledge that you have read, understood, and agree to be bound by these Terms of Service.</p><h2>2. Use License</h2><p>Permission is granted to temporarily use Optimus CMS for personal or commercial purposes. This is the grant of a license, not a transfer of title.</p><h2>3. User Responsibilities</h2><p>Users are responsible for maintaining the confidentiality of their account credentials and for all activities that occur under their account.</p><h2>4. Limitation of Liability</h2><p>Optimus CMS shall not be liable for any indirect, incidental, special, consequential, or punitive damages resulting from your use of the platform.</p><p>Last updated: January 2024</p>",
-            userId: "1",
-            description: "Terms of Service",
-            isPublic: true,
-            showOnMenu: true,
-            isBuiltIn: true,
-        },
-        {
-            id: 12,
-            docKey: "privacy_policy",
-            source: "legal",
-            type: "html",
-            content:
-                "<h1>Privacy Policy</h1><p>Optimus CMS is committed to protecting your privacy. This Privacy Policy explains how we collect, use, and safeguard your information when you use our platform.</p><h2>1. Information We Collect</h2><p>We collect information that you provide directly to us, including account information, content you create, and usage data.</p><h2>2. How We Use Your Information</h2><p>We use the information we collect to provide, maintain, and improve Optimus CMS services, process transactions, and communicate with you.</p><h2>3. Data Security</h2><p>We implement appropriate technical and organizational measures to protect your personal information against unauthorized access, alteration, disclosure, or destruction.</p><h2>4. Your Rights</h2><p>You have the right to access, update, or delete your personal information at any time through your account settings.</p><h2>5. Cookies and Tracking</h2><p>Optimus CMS uses cookies and similar tracking technologies to enhance your experience and analyze usage patterns.</p><p>Last updated: January 2024</p>",
-            userId: "1",
-            description: "Privacy Policy",
-            isPublic: true,
-            showOnMenu: true,
-            isBuiltIn: true,
-        },
-        {
-            id: 13,
-            docKey: "footer_links",
-            source: "config",
-            type: "json",
-            content:
-                '{"links": [{"title": "Home", "url": "/"}, {"title": "About", "url": "/about"}, {"title": "Terms of Service", "url": "/terms"}, {"title": "Privacy Policy", "url": "/privacy"}, {"title": "Contact", "url": "/contact"}]}',
-            userId: "1",
-            description: "Footer Links",
-            isPublic: true,
-            showOnMenu: false,
-            isBuiltIn: true,
-        },
-        {
-            id: 14,
-            docKey: "social_media",
-            source: "config",
-            type: "json",
-            content:
-                '{"platforms": [{"name": "Twitter", "url": "https://twitter.com/optimuscms", "icon": "twitter"}, {"name": "GitHub", "url": "https://github.com/optimus-cms", "icon": "github"}, {"name": "LinkedIn", "url": "https://linkedin.com/company/optimus-cms", "icon": "linkedin"}]}',
-            userId: "1",
-            description: "Social Media",
-            isPublic: true,
-            showOnMenu: false,
-            isBuiltIn: true,
-        },
-        {
-            id: 15,
-            docKey: "site_settings",
-            source: "config",
-            type: "json",
-            content:
-                '{"theme": {"primaryColor": "#1890ff", "secondaryColor": "#52c41a"}, "features": {"enableComments": true, "enableNotifications": true, "enableAnalytics": true}, "localization": {"defaultLanguage": "en", "supportedLanguages": ["en", "zh-CN"]}}',
-            userId: "1",
-            description: "Site Settings",
-            isPublic: false,
-            showOnMenu: false,
-            isBuiltIn: true,
-        },
-    ],
+    // Site configuration lives in op_sys_site; no installation-specific public templates.
+    rows: [],
 };
 
 // ============================================================================
@@ -310,37 +123,8 @@ export interface DocumentPermSeedRow {
 export const documentPermSeed: SeedTableDefinition<DocumentPermSeedRow> = {
     table: "op_sys_document_perm",
     uniqueBy: ["id"],
-    rows: [
-        // 管理员角色（role_id=1）拥有全部文档的访问权限
-        { id: 1, userId: 0, roleId: 1, documentId: 1 },
-        { id: 2, userId: 0, roleId: 1, documentId: 2 },
-        { id: 3, userId: 0, roleId: 1, documentId: 3 },
-        { id: 4, userId: 0, roleId: 1, documentId: 4 },
-        { id: 5, userId: 0, roleId: 1, documentId: 5 },
-        { id: 6, userId: 0, roleId: 1, documentId: 6 },
-        { id: 7, userId: 0, roleId: 1, documentId: 7 },
-        { id: 8, userId: 0, roleId: 1, documentId: 8 },
-        { id: 9, userId: 0, roleId: 1, documentId: 9 },
-        { id: 10, userId: 0, roleId: 1, documentId: 10 },
-        { id: 11, userId: 0, roleId: 1, documentId: 11 },
-        { id: 12, userId: 0, roleId: 1, documentId: 12 },
-        { id: 13, userId: 0, roleId: 1, documentId: 13 },
-        { id: 14, userId: 0, roleId: 1, documentId: 14 },
-        { id: 15, userId: 0, roleId: 1, documentId: 15 },
-        // 运营角色（role_id=2）拥有公开文档与配置文档的访问权限
-        { id: 16, userId: 0, roleId: 2, documentId: 1 },
-        { id: 17, userId: 0, roleId: 2, documentId: 2 },
-        { id: 18, userId: 0, roleId: 2, documentId: 3 },
-        { id: 19, userId: 0, roleId: 2, documentId: 4 },
-        { id: 20, userId: 0, roleId: 2, documentId: 7 },
-        { id: 21, userId: 0, roleId: 2, documentId: 8 },
-        { id: 22, userId: 0, roleId: 2, documentId: 9 },
-        { id: 23, userId: 0, roleId: 2, documentId: 10 },
-        { id: 24, userId: 0, roleId: 2, documentId: 11 },
-        { id: 25, userId: 0, roleId: 2, documentId: 12 },
-        { id: 26, userId: 0, roleId: 2, documentId: 13 },
-        { id: 27, userId: 0, roleId: 2, documentId: 14 },
-    ],
+    // Site configuration lives in op_sys_site; no installation-specific public templates.
+    rows: [],
 };
 
 // ============================================================================
@@ -529,6 +313,8 @@ export const categorySeed: SeedTableDefinition<CategorySeedRow> = {
 export interface ArticleSeedRow {
     id: number;
     slug: string;
+    language: string;
+    translationGroup: string;
     status: string;
     publishedAt: string;
     currentVersionId: number;
@@ -539,23 +325,45 @@ export interface ArticleSeedRow {
 }
 
 /**
- * uniqueBy 用 `slug`：op_sys_article 的 `idx_slug`（`UNIQUE`）
- * 是现状 INSERT IGNORE 真正依赖的唯一约束（不是主键 id）。
+ * uniqueBy 用 `language` + `slug`：`slug` 的唯一性自
+ * 1791170000000-ArticleLocalization 起是**语言内**的（`uk_article_language_slug`），
+ * 不再是全局唯一，单查 `slug` 会漏判其他语言的同名行。
  */
 export const articleSeed: SeedTableDefinition<ArticleSeedRow> = {
     table: "op_sys_article",
-    uniqueBy: ["slug"],
+    uniqueBy: ["language", "slug"],
     // 见 SeedTableDefinition.deferredFields 头注释：与 op_sys_article_version
     // 互相引用，先插入 null，article_version 写入后由 Seed_Runner 统一补写。
     deferredFields: ["currentVersionId", "publishedVersionId"],
     rows: [
         {
             id: 1,
-            slug: "welcome-to-optimus-cms",
+            slug: "welcome-to-morphix",
+            language: "zh-CN",
+            // 与迁移回填规则一致（`translation_group = id`）：种子行是全新安装
+            // 路径下的「第一行」，升级路径下 id=1 那一行也回填成同一个值，
+            // 两条路径得到同一个译文组标识，排查时不会出现同一篇文章两个组 id。
+            translationGroup: "1",
             status: "published",
             publishedAt: "2024-01-01 10:00:00",
             currentVersionId: 1,
             publishedVersionId: 1,
+            categoryId: 1,
+            userId: "1",
+            isDeleted: false,
+        },
+        {
+            // 同一篇文章的英文译文：共享译文组 "1"，可复用同一个 slug
+            // （slug 唯一性只在该语言内成立，见 design.md D2）。两行各自独立
+            // 持有发布状态——这是「分语言发布」在种子数据里的范例。
+            id: 2,
+            slug: "welcome-to-morphix",
+            language: "en-US",
+            translationGroup: "1",
+            status: "published",
+            publishedAt: "2024-01-01 10:00:00",
+            currentVersionId: 2,
+            publishedVersionId: 2,
             categoryId: 1,
             userId: "1",
             isDeleted: false,
@@ -574,6 +382,7 @@ export interface ArticleVersionSeedRow {
     title: string;
     summary: string;
     content: string;
+    publicationMeta: { slug: string; categoryId: number };
     coverImages: string[] | null;
     sortWeight: number;
     seoTitle: string;
@@ -597,12 +406,45 @@ export const articleVersionSeed: SeedTableDefinition<ArticleVersionSeedRow> = {
             id: 1,
             articleId: 1,
             versionNumber: 1,
-            title: "Welcome to Optimus CMS",
+            // 这是一篇中文文章的版本内容，标题与正文都用中文——文案语言必须与
+            // 文章行的 `language` 一致，否则访客按语言取到的是另一种语言的正文。
+            title: "欢迎使用 Morphix",
             summary:
-                "Optimus CMS is a powerful, modern content management system built with NestJS, React, and Next.js",
-            content: `Welcome to Optimus CMS
+                "Morphix 是一个基于 NestJS、React 与 Next.js 构建的现代内容管理系统",
+            content: `欢迎使用 Morphix
 
-Optimus CMS is a full-stack content management system designed for modern web applications. Built with cutting-edge technologies including NestJS for the backend, React for the admin interface, and Next.js for the client-facing frontend, Optimus CMS provides a robust foundation for managing content, users, permissions, and more.
+Morphix 是面向现代 Web 应用的全栈内容管理系统。后端使用 NestJS，管理后台使用 React，面向访客的前端使用 Next.js，为内容、用户、权限与文件的管理提供了坚实的基础。
+
+主要能力：
+- 带版本管理的内容编辑
+- 基于角色的访问控制与权限
+- 文件上传与存储管理
+- 现代管理后台
+- RESTful API 架构
+- 全程 TypeScript，类型安全
+
+Morphix 让开发者与内容创作者都能轻松构建和运营复杂的 Web 应用。`,
+            publicationMeta: { slug: "welcome-to-morphix", categoryId: 1 },
+            coverImages: null,
+            sortWeight: 100,
+            seoTitle: "欢迎使用 Morphix",
+            seoDescription: "Morphix —— 基于 NestJS、React 与 Next.js 构建的现代内容管理系统",
+            seoKeywords: "Morphix,内容管理系统,NestJS,React,Next.js",
+            status: "published",
+            isCurrent: true,
+            userId: "1",
+        },
+        {
+            // 英文译文的第一版：与中文版本各自独立，互不影响发布状态。
+            id: 2,
+            articleId: 2,
+            versionNumber: 1,
+            title: "Welcome to Morphix",
+            summary:
+                "Morphix is a powerful, modern content management system built with NestJS, React, and Next.js",
+            content: `Welcome to Morphix
+
+Morphix is a full-stack content management system designed for modern web applications. Built with cutting-edge technologies including NestJS for the backend, React for the admin interface, and Next.js for the client-facing frontend, Morphix provides a robust foundation for managing content, users, permissions, and more.
 
 Key Features:
 - Flexible content management with article versioning
@@ -612,12 +454,13 @@ Key Features:
 - RESTful API architecture
 - TypeScript throughout for type safety
 
-Optimus CMS empowers developers and content creators to build and manage sophisticated web applications with ease.`,
+Morphix empowers developers and content creators to build and manage sophisticated web applications with ease.`,
+            publicationMeta: { slug: "welcome-to-morphix", categoryId: 1 },
             coverImages: null,
             sortWeight: 100,
-            seoTitle: "Welcome to Optimus CMS",
-            seoDescription: "Optimus CMS - A modern content management system built with NestJS, React, and Next.js",
-            seoKeywords: "Optimus,CMS,Content Management System,NestJS,React,Next.js",
+            seoTitle: "Welcome to Morphix",
+            seoDescription: "Morphix - A modern content management system built with NestJS, React, and Next.js",
+            seoKeywords: "Morphix,CMS,Content Management System,NestJS,React,Next.js",
             status: "published",
             isCurrent: true,
             userId: "1",

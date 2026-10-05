@@ -49,4 +49,9 @@ export class FindAllArticleDto {
     @IsOptional()
     @IsString({ message: "keyword 必须为字符串类型" })
     readonly keyword?: string;
+
+    @ApiProperty({ description: "内容语言；缺省时取站点默认语言", required: false })
+    @IsOptional()
+    @IsString({ message: "language 必须为字符串类型" })
+    readonly language?: string;
 }

@@ -32,6 +32,7 @@ import {
 import { FileProxyExceptionFilter } from "./filters/file-proxy-exception.filter";
 import { FileProxyLoggingInterceptor, FileProxyStatsInterceptor } from "./interceptors/file-proxy-logging.interceptor";
 import { AllowAnonymous } from "../../shared/decorators/allow-anonymous.decorator";
+import { FileMetadataService } from "./file-metadata.service";
 
 /**
  * 文件代理控制器
@@ -47,6 +48,7 @@ export class FileProxyController {
         private readonly temporaryUrlService: TemporaryUrlService,
         private readonly fileProxyLogger: FileProxyLoggerService,
         private readonly fileCacheService: FileCacheService,
+        private readonly fileMetadataService: FileMetadataService,
     ) {}
 
     /**
@@ -79,9 +81,16 @@ export class FileProxyController {
             // 参数验证和安全检查
             this.validateParameters(fileKey, provider);
 
+            const record = await this.fileMetadataService.getPublicReadRecord(fileKey, provider as any);
+            if (!record || record.accessType !== "public") {
+                res.status(403).setHeader("Cache-Control", "no-store");
+                res.json({ code: 403, message: "文件未公开或未登记" });
+                return;
+            }
+
             // 生成临时 URL
             const temporaryUrlResponse = await this.temporaryUrlService.generateTemporaryUrl(fileKey, {
-                provider,
+                provider: record.storageProvider,
             });
 
             // 再次检查响应是否已经发送
@@ -198,6 +207,7 @@ export class FileProxyController {
                 "X-Proxy-Provider": provider,
                 "Cache-Control": "public, max-age=31536000, immutable", // 文件内容不变，可长期缓存
                 "Content-Type": cachedFile.contentType,
+                "X-Content-Type-Options": "nosniff",
                 "Content-Length": String(cachedFile.size),
             };
 

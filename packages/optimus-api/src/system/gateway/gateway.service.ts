@@ -191,7 +191,7 @@ function isScope(scope: string): boolean {
     return /^[a-z][a-z0-9-]{0,49}$/.test(scope) && !new Set([
         "api", "admin", "internal", "auth", "system", "health", "metrics-lite", "docs", "public",
         "login", "register", "captcha", "update", "m",
-        "dictionary", "i18n", "user-data", "client-user", "category", "form", "document",
+        "dictionary", "i18n", "user-data", "client-user", "category", "form", "document", "site",
         "article", "article-version", "environment", "perm", "role", "user", "service",
         "backups", "hooks", "proxy", "files", "ai", "operation-log", "setup",
     ]).has(scope);

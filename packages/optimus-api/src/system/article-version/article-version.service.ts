@@ -1,3 +1,4 @@
+import { cleanArticleHtml, cleanCoverImages } from "../article/utils/content-safety";
 import { Injectable, NotFoundException, BadRequestException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, Connection } from "typeorm";
@@ -21,7 +22,7 @@ export class ArticleVersionService {
         private readonly versionDiffService: VersionDiffService,
     ) {}
 
-    async create(articleId: number, createVersionDto: CreateVersionDto, userId: string): Promise<ArticleVersionEntity> {
+    async create(articleId: number, createVersionDto: CreateVersionDto, userId: string, publicationMeta?: ArticleVersionEntity["publicationMeta"]): Promise<ArticleVersionEntity> {
         const queryRunner = this.connection.createQueryRunner();
         await queryRunner.connect();
         await queryRunner.startTransaction();
@@ -30,7 +31,7 @@ export class ArticleVersionService {
             // Verify article exists
             const article = await queryRunner.manager.findOne(ArticleEntity, {
                 where: { id: articleId },
-                relations: ["category"],
+                relations: ["category", "currentVersion"],
             });
 
             if (!article) {
@@ -52,14 +53,17 @@ export class ArticleVersionService {
                 articleId,
                 userId,
                 versionNumber: nextVersionNumber,
-                status: createVersionDto.status || "draft",
+                status: "draft",
+                content: cleanArticleHtml(createVersionDto.content),
+                coverImages: cleanCoverImages(createVersionDto.coverImages || []),
+                publicationMeta: publicationMeta ?? article.currentVersion.publicationMeta,
                 isCurrent: false, // Will be set by updateCurrentVersion if needed
             });
 
             const savedVersion = await queryRunner.manager.save(version);
 
             // Update current version if this is a published version or if no current version exists
-            if (createVersionDto.status === "published" || !article.currentVersionId) {
+            if (!article.currentVersionId) {
                 await this.updateCurrentVersion(articleId, savedVersion.id, queryRunner.manager);
             }
 
@@ -110,7 +114,7 @@ export class ArticleVersionService {
         }
 
         // 限制：已发布的版本不能修改内容
-        if (version.status === "published") {
+        if (version.status === "published" || Number(version.article.publishedVersionId) === Number(version.id)) {
             throw new BadRequestException("已发布的版本不能修改内容，请创建新版本");
         }
 
@@ -124,7 +128,10 @@ export class ArticleVersionService {
             await this.validateCoverImages(updateVersionDto.coverImages, version.article.category);
         }
 
-        await this.versionRepository.update(versionId, updateVersionDto);
+        await this.versionRepository.update(versionId, { ...updateVersionDto,
+            ...(updateVersionDto.content !== undefined ? { content: cleanArticleHtml(updateVersionDto.content) } : {}),
+            ...(updateVersionDto.coverImages !== undefined ? { coverImages: cleanCoverImages(updateVersionDto.coverImages) } : {}),
+        });
         return await this.versionRepository.findOne({ where: { id: versionId } });
     }
 
@@ -163,10 +170,12 @@ export class ArticleVersionService {
             seoTitle: oldVersion.seoTitle,
             seoDescription: oldVersion.seoDescription,
             seoKeywords: oldVersion.seoKeywords,
-            status: "draft", // Always create as draft when reverting
+
         };
 
-        return await this.create(articleId, createVersionDto, userId);
+        const reverted = await this.create(articleId, createVersionDto, userId, oldVersion.publicationMeta);
+        await this.setCurrentVersion(articleId, reverted.id);
+        return await this.findOne(articleId, reverted.id);
     }
 
     // Helper methods for core business logic

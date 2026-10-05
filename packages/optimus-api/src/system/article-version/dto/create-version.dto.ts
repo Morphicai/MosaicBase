@@ -50,8 +50,4 @@ export class CreateVersionDto {
     @IsOptional()
     readonly seoKeywords?: string;
 
-    @ApiProperty({ description: "版本状态", required: false })
-    @IsEnum(["draft", "published", "archived"], { message: "status 必须为 draft, published 或 archived" })
-    @IsOptional()
-    readonly status?: string;
 }

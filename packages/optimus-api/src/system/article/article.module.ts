@@ -8,6 +8,7 @@ import { ArticleVersionEntity } from "../article-version/entities/article-versio
 import { CategoryEntity } from "../category/entities/category.entity";
 import { ArticleOperationLogEntity } from "./entities/article-operation-log.entity";
 import { UserModule } from "../user/user.module";
+import { SiteModule } from "../site/site.module";
 import { ArticleOperationLogService } from "./services/article-operation-log.service";
 import { ArticleValidationService } from "./services/article-validation.service";
 
@@ -15,6 +16,7 @@ import { ArticleValidationService } from "./services/article-validation.service"
     imports: [
         TypeOrmModule.forFeature([ArticleEntity, ArticleVersionEntity, CategoryEntity, ArticleOperationLogEntity]),
         UserModule, // Import UserModule to resolve JwtAuthGuard dependencies
+        SiteModule, // 语言白名单来自站点配置声明的启用语言
     ],
     controllers: [ArticleController, PublicArticleController],
     providers: [ArticleService, ArticleOperationLogService, ArticleValidationService],

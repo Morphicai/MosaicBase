@@ -12,8 +12,12 @@ export class OssEntity {
     public id: number;
 
     @ApiProperty({ description: "上传用户id" })
-    @Column({ type: "bigint", name: "user_id", comment: "上传用户id" })
+    @Column({ type: "varchar", length: 36, name: "user_id", comment: "上传用户id" })
     public userId: string;
+
+    @ApiProperty({ enum: ["public", "private"], description: "文件可见性" })
+    @Column({ type: "varchar", length: 10, name: "access_type", default: "private" })
+    public accessType: "public" | "private";
 
     @ApiProperty({ description: "上传用户帐号" })
     @Column({ type: "varchar", name: "user_account", length: 32, comment: "上传用户帐号" })

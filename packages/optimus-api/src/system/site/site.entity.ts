@@ -1,0 +1,9 @@
+import { Column, Entity, PrimaryColumn, UpdateDateColumn } from "typeorm";
+import type { SiteConfig } from "@optimus/site-contract";
+@Entity("op_sys_site")
+export class SiteEntity {
+    @PrimaryColumn({ type: "varchar", length: 20 }) key: string;
+    @Column({ type: "simple-json" }) config: SiteConfig;
+    @Column({ type: "varchar", length: 36, name: "updated_by" }) updatedBy: string;
+    @UpdateDateColumn({ type: "datetime", name: "updated_at" }) updatedAt: Date;
+}
