@@ -21,7 +21,7 @@
 
 ## 4. C 端：语言路由与取数基础
 
-- [ ] 4.1 新增 `src/lib/locale.ts`（语言前缀识别、豁免名单、站内链接加前缀）与对应单元测试，豁免名单只在此处定义。验证：测试覆盖前缀识别、非内容路径豁免、外部链接 / `mailto:` / 协议相对地址不被改写
+- [x] 4.1 新增 `src/lib/locale.ts`（语言前缀识别、内容路径白名单、站内链接加前缀）与对应单元测试，白名单只在此处定义。验证：测试覆盖前缀识别、非内容路径不被识别、外部链接 / `mailto:` / 协议相对地址不被改写
 - [ ] 4.2 `src/proxy.ts` 对无前缀的内容路径 301 到默认语言并保留查询串，同时写入 `x-optimus-locale`；不影响调试路径 404 与 zone 路由。验证：`curl -I` 对 `/`、`/blog`、`/blog/x?a=1` 得到 301 与正确 `Location`；`/products`、`/api/…`、`/sitemap.xml` 不被重定向
 - [ ] 4.3 新增 `src/lib/public-content.ts`：站点配置、文章列表、文章详情；404 返回 `null`，网络错误与 5xx 抛出；请求带 `language`。验证：单元测试断言 URL 含语言参数、404 与 5xx 的不同结果
 - [ ] 4.4 新增 `app/[locale]/layout.tsx`，校验语言在启用列表内否则 `notFound()`；根布局读取 `x-optimus-locale` 设置 `<html lang>`；放置同步 `lang` 的小客户端组件。验证：`curl` 取 `/zh-CN` 与 `/en-US` 的 `<html lang>`；组件测试断言路径变化后 `document.documentElement.lang` 更新

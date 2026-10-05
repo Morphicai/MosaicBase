@@ -1,0 +1,68 @@
+/**
+ * 内容驱动页面的语言前缀（`/{语言}/…`）。
+ *
+ * 哪些路径算"内容驱动"用**白名单**识别：首页与 `blog`。不是列举要豁免的路径——
+ * 新增任何静态路由（营销页、文档、认证回调、接口……）默认就不会被识别，也就不会被误加
+ * 前缀或误重定向；漏登记的代价是少一个重定向，而不是破坏一个页面。
+ *
+ * 这份判定同时被 `proxy.ts`（决定要不要 301）与页面里的站内链接（决定要不要加前缀）使用，
+ * 两处必须是同一份实现。
+ */
+
+/** 站点配置不可达且没有旧值可用时，proxy 回退到的默认语言。 */
+export const FALLBACK_LANGUAGE = "zh-CN";
+
+/**
+ * URL 里的语言段只支持带地区的写法（`zh-CN`），不支持单独的 `zh`：
+ * 两个字母的单段容易与普通路由冲突。
+ */
+const LANGUAGE_SEGMENT = /^[a-z]{2}-[A-Z]{2}$/;
+
+/** 内容驱动的路径根。首页（`/`）总是内容路径，不在此列。 */
+const CONTENT_ROOTS = ["blog"] as const;
+
+export function isLanguageSegment(value: string | undefined | null): value is string {
+    return typeof value === "string" && LANGUAGE_SEGMENT.test(value);
+}
+
+/** 路径第一段若是语言则返回它，否则 null。 */
+export function languageFromPathname(pathname: string): string | null {
+    const first = pathname.split("/")[1];
+    return isLanguageSegment(first) ? first : null;
+}
+
+/** 去掉语言前缀，返回其后的路径（至少是 `/`）。 */
+export function stripLanguage(pathname: string): string {
+    const language = languageFromPathname(pathname);
+    if (!language) return pathname || "/";
+    const rest = pathname.slice(language.length + 1);
+    return rest === "" ? "/" : rest;
+}
+
+/** 无语言前缀的内容驱动路径：首页，或 `blog` 及其子路径。 */
+export function isContentPath(pathname: string): boolean {
+    if (languageFromPathname(pathname)) return false;
+    if (pathname === "" || pathname === "/") return true;
+    return CONTENT_ROOTS.some((root) => pathname === `/${root}` || pathname.startsWith(`/${root}/`));
+}
+
+/** 给无前缀的内容路径加上语言；其他路径原样返回。 */
+export function withLanguage(pathname: string, language: string): string {
+    if (!isContentPath(pathname)) return pathname;
+    return pathname === "" || pathname === "/" ? `/${language}` : `/${language}${pathname}`;
+}
+
+/**
+ * 站内链接加当前语言前缀。
+ *
+ * 只改站内的内容路径；外部链接、`mailto:` / `tel:`、协议相对地址（`//cdn…`）、
+ * 锚点、已经带前缀的路径、以及不含译文的页面（`/products` 等）都原样返回。
+ * 查询串与锚点保留。
+ */
+export function localHref(href: string, language: string): string {
+    if (!href.startsWith("/") || href.startsWith("//")) return href;
+    const match = href.match(/^([^?#]*)([?#].*)?$/);
+    const path = match?.[1] ?? href;
+    const suffix = match?.[2] ?? "";
+    return isContentPath(path) ? `${withLanguage(path, language)}${suffix}` : href;
+}
