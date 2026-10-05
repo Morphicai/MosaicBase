@@ -231,4 +231,53 @@ describe("public site settings HTTP boundary", () => {
             .send({ ...changed, logoUrl: privateUrl })
             .expect(400);
     });
+    describe("home highlight icons", () => {
+        const read = async () =>
+            (await http().get("/api/site").set("Authorization", authorization).expect(200)).body.data;
+        const publicSite = async (language: string) =>
+            (await http().get("/api/public/site").query({ language }).expect(200)).body.data;
+        /** 把某个语言的 highlights 整体替换后保存。 */
+        const save = (config: any, code: string, highlights: unknown[]) =>
+            http()
+                .put("/api/site")
+                .set("Authorization", authorization)
+                .send({
+                    ...config,
+                    copy: { ...config.copy, [code]: { ...config.copy[code], home: { ...config.copy[code].home, highlights } } },
+                });
+
+        it("serves the default home highlights with icons on a fresh install", async () => {
+            for (const code of ["zh-CN", "en-US"]) {
+                const site = await publicSite(code);
+                expect(site.home.highlights).toHaveLength(6);
+                for (const h of site.home.highlights) expect(typeof h.icon).toBe("string");
+            }
+        });
+
+        it("rejects an unknown icon with 400, names the entry, and leaves the stored configuration unchanged", async () => {
+            const before = await read();
+            const publicBefore = await publicSite("en-US");
+            const highlights = [
+                ...before.copy["en-US"].home.highlights.slice(0, 1),
+                { ...before.copy["en-US"].home.highlights[1], icon: "Skull" },
+            ];
+            const response = await save(before, "en-US", highlights).expect(400);
+            expect(JSON.stringify(response.body)).toMatch(/en-US.*highlights\.1.*icon.*Skull/);
+            expect(await read()).toEqual(before);
+            expect(await publicSite("en-US")).toEqual(publicBefore);
+        });
+
+        it("saves an icon, serves it publicly, and serves an entry without an icon without the field", async () => {
+            const before = await read();
+            const [first, second] = before.copy["en-US"].home.highlights;
+            const { icon: _dropped, ...plain } = second;
+            await save(before, "en-US", [{ ...first, icon: "Shield" }, plain]).expect(200);
+
+            const site = await publicSite("en-US");
+            expect(site.home.highlights[0].icon).toBe("Shield");
+            expect(site.home.highlights[1]).not.toHaveProperty("icon");
+            // 另一个语言不受影响。
+            expect((await publicSite("zh-CN")).home.highlights).toEqual(before.copy["zh-CN"].home.highlights);
+        });
+    });
 });

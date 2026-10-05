@@ -17,7 +17,7 @@
 
 - [x] 3.1 `highlights` 项增加可选 `icon`，取值限于契约内的固定集合（18 个）；`parseSiteConfig` 拒绝未知值并指出条目；`resolveSiteConfig` 原样透出。验证：契约单元测试覆盖带图标 / 无图标 / 未知图标 / 旧形状配置四种输入
 - [x] 3.2 默认站点配置改为现有首页内容：英文取现有 Hero 与核心功能卡片文案及图标，中文另写；`highlights` 不含统计，不含"未来能力"类条目。验证：`site-contract` 默认配置测试、API 的 `seed-definitions` / `setup.sqlite-integration` 测试通过，并检查默认文案不含任何数字化的使用量声称
-- [ ] 3.3 API 保存站点配置时拒绝未知图标。验证：`site.sqlite-integration` 增加用例，保存未知图标返回 400 且已存配置不变
+- [x] 3.3 API 保存站点配置时拒绝未知图标。验证：`site.sqlite-integration` 增加用例，保存未知图标返回 400 且已存配置不变
 
 ## 4. C 端：语言路由与取数基础
 
