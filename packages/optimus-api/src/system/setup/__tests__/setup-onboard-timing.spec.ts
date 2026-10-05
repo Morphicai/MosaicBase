@@ -17,6 +17,7 @@ import { builtinSubapps } from "../../service-ops/builtin-subapps.config";
 describe("Feature: subapp-lifecycle-protocol, onboard 触发时机与响应体结构", () => {
     function mkQueryRunner() {
         return {
+            isTransactionActive: true,
             startTransaction: jest.fn().mockResolvedValue(undefined),
             commitTransaction: jest.fn().mockResolvedValue(undefined),
             rollbackTransaction: jest.fn().mockResolvedValue(undefined),
@@ -51,7 +52,8 @@ describe("Feature: subapp-lifecycle-protocol, onboard 触发时机与响应体�
         const databaseInitializerMock =
             overrides?.databaseInitializer ??
             ({
-                initializeDatabase: jest.fn().mockResolvedValue(undefined),
+            getInstallationState: jest.fn().mockResolvedValue(null),
+            initializeDatabase: jest.fn().mockResolvedValue(undefined),
                 currentSchemaVersion: "1.0.0",
                 currentSeedVersion: "1.0.0",
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -124,6 +126,7 @@ describe("Feature: subapp-lifecycle-protocol, onboard 触发时机与响应体�
 
     it("种子数据写入步骤失败时,best-effort 触发不会发生(Builtin_Subapp 相关方法调用次数为 0)", async () => {
         const databaseInitializerMock = {
+            getInstallationState: jest.fn().mockResolvedValue(null),
             initializeDatabase: jest.fn().mockRejectedValue(new Error("模拟种子数据写入失败")),
             currentSchemaVersion: "1.0.0",
             currentSeedVersion: "1.0.0",

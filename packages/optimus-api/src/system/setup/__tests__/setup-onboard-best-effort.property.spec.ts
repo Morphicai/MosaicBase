@@ -77,6 +77,7 @@ describe("Feature: subapp-lifecycle-protocol, Property 12: onboard 阶段 best-e
         const configServiceMock: any = { get: jest.fn().mockReturnValue("test-db") };
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const databaseInitializerMock: any = {
+            getInstallationState: jest.fn().mockResolvedValue(null),
             initializeDatabase: jest.fn().mockResolvedValue(undefined),
             currentSchemaVersion: "1.0.0",
             currentSeedVersion: "1.0.0",
