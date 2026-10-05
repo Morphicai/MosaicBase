@@ -279,7 +279,7 @@ Next 迁移是待确定技术方案；需要验证内容编辑器和供应商管
 
 | 编号 | 决策 | 当前建议/限制 |
 | --- | --- | --- |
-| D-01 | 对外名称、定位与品牌资产 | **品牌架构（用户已定，2026-10-05）：统一品牌 Morphix，不同产品使用不同的产品名**；AI 产品为 MorphixAI，本产品的产品名**待定**，须与 MorphixAI 一眼可分。当前拟用 `Morphix CMS`（见 [执行计划 §3.3](public-build/EXECUTION_PLAN.md)，含不采用 `CMP` 的理由）。定位“可自部署的内容与身份平台”；品牌资产与规范属于 PB-01 的要求范围，内部包 / 协议标识（`@optimus/*`）不批量更名 |
+| D-01 | 对外名称、定位与品牌资产 | **品牌架构（用户已定）：统一品牌 Morphix，不同产品用不同产品名**；AI 产品为 MorphixAI。**`Morphix CMS` 已被用户否决**（2026-10-05）：CMS 表达不了 Auth、微服务底座、微前端底座等扩展能力，而仓库自己的 `PLATFORM_CAPABILITY_REQUIREMENTS.md` 明确“核心产品不是业务模块，而是平台能力”，CMS 只是跑在平台上的第一个应用。**产品名待定**，候选与依据见 [执行计划 §3.3](public-build/EXECUTION_PLAN.md)；不采用 `CMP`（业界多指 Consent Management Platform）。命名冻结点：T10 开始之前。内部包 / 协议标识（`@optimus/*`）不批量更名 |
 | D-02 | 开源许可证、资产许可与贡献方式 | **已定：MIT**（2026-10-05；先前曾选 AGPL-3.0，调研同类产品后改为 MIT）。全仓统一，不再区分 SDK 与应用。待定子项：版权持有人（个人 / 公司主体）、Morphix 名称与 Logo 的商标声明、贡献方式（建议 DCO），见 [执行计划 §2.1](public-build/EXECUTION_PLAN.md)；`LICENSE` 与各包 `license` 字段在 T10 落地 |
 | D-03 | 后台技术方案及页面范围 | **2026-10-05 重新决定：实现新版本后台，后续在新版本上工作**，不再沿用 `optimus-ui` 演进（其在新后台覆盖相应功能前保持原样）。技术栈沿用 T01 评估结论（Next App Router），T04 方案阶段复核；界面按 PB-02 用 shadcn/ui 标准组件库方式。原「首版九类工作区」范围随 T04 重新确认 |
 | D-04 | Docker 支持组合与官方演示环境 | 已定默认 SQLite + Redis + 对象存储 + Core/Portal/Admin/Better Auth；**默认存储改为内置本地文件系统**（2026-10-05：MinIO 官方公开镜像已移除；首版面向单实例，不需要独立对象存储容器），S3 兼容后端作为可选，依据与约束见 [执行计划 §5.1](public-build/EXECUTION_PLAN.md)；CPU 仅声明实测组合，官方演示部署落实域名/服务器；MySQL 继续共用 TypeORM 迁移 |

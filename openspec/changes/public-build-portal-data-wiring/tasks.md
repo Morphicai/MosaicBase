@@ -29,7 +29,7 @@
 - [ ] 4.4 博客详情移入 `app/[locale]/blog/[slug]/page.tsx`，仅按 slug 读取，不再有数字 ID 兜底；不存在、撤下、缺译文返回真实 404，服务故障返回 5xx。验证：对已发布 / 撤下 / 缺译文 / 停掉 API 四种情形分别 `curl -I`，状态码依次为 200 / 404 / 404 / 5xx
 - [ ] 4.5 `layout.tsx` 与各页的 `generateMetadata` 取自站点配置：标题、描述、`metadataBase`、OG、canonical 指向本语言 URL、hreflang 只声明已发布译文。验证：对已发布双语文章与只发布中文的文章各取一次 HTML，核对 canonical 与 hreflang
 
-- [ ] 4.6 C 端用户可见的 "Optimus" 统一为显示名（拟定 `Morphix CMS`）：首页与布局已由站点配置驱动，剩余是营销静态页（`products`、`use-cases`、`docs/*`）与 `docs/search/sampleData.ts` 中约 25 行文案；内部标识不改。**产品显示名只定义在一处**（`src/lib/brand.ts` 的单一常量），静态页一律引用它，使日后改名只改一行。验证：`grep -rn "Optimus" packages/optimus-next/src` 的剩余命中全部是代码标识（`OptimusClientSDK`、`x-optimus-*`、`@optimus/*`、`OPTIMUS_*`），渲染出的 HTML 不含 `Optimus`
+- [ ] 4.6 C 端用户可见的 "Optimus" 统一为显示名（**〔名称待定，确定前不实施〕**，见 D-01）：首页与布局已由站点配置驱动，剩余是营销静态页（`products`、`use-cases`、`docs/*`）与 `docs/search/sampleData.ts` 中约 25 行文案；内部标识不改。**产品显示名只定义在一处**（`src/lib/brand.ts` 的单一常量），静态页一律引用它，使日后改名只改一行。验证：`grep -rn "Optimus" packages/optimus-next/src` 的剩余命中全部是代码标识（`OptimusClientSDK`、`x-optimus-*`、`@optimus/*`、`OPTIMUS_*`），渲染出的 HTML 不含 `Optimus`
 
 ## 5. 索引
 

@@ -17,7 +17,7 @@
 - 收敛 `/news` 与 `/blog` 两套取数：保留 `/blog`，移除 `/news` 路由与仅为它存在的取数层。
 - 站点配置的首页展示条目增加可选的图标字段，使原有功能卡片的图标能由配置表达（`site-contract` 契约变更）。
 
-- C 端用户可见的 "Optimus" 统一为产品显示名（拟定 `Morphix CMS`，与 AI 产品 `MorphixAI` 区分）；内部标识（`@optimus/*` 包名、`x-optimus-*` 头、`OPTIMUS_*` 变量）不改。
+- C 端用户可见的 "Optimus" 统一为产品显示名（**名称待定**，见 D-01；须与 AI 产品 `MorphixAI` 区分）；内部标识（`@optimus/*` 包名、`x-optimus-*` 头、`OPTIMUS_*` 变量）不改。
 
 不在范围内：营销静态页（`/products`、`/use-cases`、`/pricing`、`/docs/*`）不翻译、不加语言前缀，保持原样（但其中的品牌名随上一条更新）；后台界面；对象存储。
 
