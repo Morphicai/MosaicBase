@@ -34,7 +34,7 @@
 - [x] 5.4 博客详情移入 `app/[locale]/blog/[slug]/page.tsx`，仅按 slug 读取，不再有数字 ID 兜底；不存在、撤下、缺译文返回真实 404，服务故障返回 5xx。验证：对已发布 / 撤下 / 缺译文 / 停掉 API 四种情形分别 `curl -I`，状态码依次为 200 / 404 / 404 / 5xx
 - [x] 5.5 `layout.tsx` 与各页的 `generateMetadata` 取自站点配置：标题、描述、`metadataBase`、OG、canonical 指向本语言 URL、hreflang 只声明已发布译文。验证：对已发布双语文章与只发布中文的文章各取一次 HTML，核对 canonical 与 hreflang
 
-- [ ] 5.6 C 端用户可见的 "Optimus" 统一为显示名（**〔名称待定，确定前不实施〕**，见 D-01）：首页与布局已由站点配置驱动，剩余是营销静态页（`products`、`use-cases`、`docs/*`）与 `docs/search/sampleData.ts` 中约 25 行文案；内部标识不改。**产品显示名只定义在一处**（`src/lib/brand.ts` 的单一常量），静态页一律引用它，使日后改名只改一行。验证：`grep -rn "Optimus" packages/optimus-next/src` 的剩余命中全部是代码标识（`OptimusClientSDK`、`x-optimus-*`、`@optimus/*`、`OPTIMUS_*`），渲染出的 HTML 不含 `Optimus`
+- [ ] 5.6 C 端用户可见的 "Optimus" 统一为显示名（**〔名称待定，确定前不实施〕**，见 D-01）：首页与布局已由站点配置驱动，剩余是营销静态页（`products`、`use-cases`、`docs/*`）与 `packages/optimus-next/src/components/docs/search/sampleData.ts` 中约 25 行文案；内部标识不改。**产品显示名只定义在一处**（`src/lib/brand.ts` 的单一常量），静态页一律引用它，使日后改名只改一行。验证：`grep -rn "Optimus" packages/optimus-next/src` 的剩余命中全部是代码标识（`OptimusClientSDK`、`x-optimus-*`、`@optimus/*`、`OPTIMUS_*`），渲染出的 HTML 不含 `Optimus`
 
 ## 6. 索引
 
@@ -49,7 +49,7 @@
 
 ## 8. 验证与收尾
 
-- [ ] 8.1 视觉比对：本变更之前与之后，首页在 360 / 768 / 1440 三个宽度各截一次图，逐项确认差异只有"统计区移除"与"功能区块变化"。验证：截图留存，差异清单写入验收记录
-- [ ] 8.2 全新库端到端：起 API 与 C 端，经 CLI 修改站点配置与发布 / 撤下文章，在 zh-CN 与 en-US 下验证 A-02 / A-04 / A-05 的官网侧场景。验证：每个场景有命令与结果记录
-- [ ] 8.3 全量测试：`optimus-api` 全量 119 个 spec 不低于 917 通过 / 17 失败的基线（失败集合不变），`client-sdk`、`site-contract`、`optimus-next` 的测试全部通过。验证：命令输出
-- [ ] 8.4 同步文档：主需求进度表 T06 / T07 行、`CURRENT_STATE.md` 的界面层缺口、`EXECUTION_PLAN.md` 第 1 阶段状态。验证：链接检查无新增断链
+- [x] 8.1 视觉比对：本变更之前与之后，首页在 360 / 768 / 1440 三个宽度各截一次图，逐项确认差异只有"统计区移除"与"功能区块变化"。验证：截图留存，差异清单写入验收记录
+- [x] 8.2 全新库端到端：起 API 与 C 端，经 CLI 修改站点配置与发布 / 撤下文章，在 zh-CN 与 en-US 下验证 A-02 / A-04 / A-05 的官网侧场景。验证：每个场景有命令与结果记录
+- [x] 8.3 全量测试：`optimus-api` 全量 119 个 spec 不低于 917 通过 / 17 失败的基线（失败集合不变），`client-sdk`、`site-contract`、`optimus-next` 的测试全部通过。验证：命令输出
+- [x] 8.4 同步文档：主需求进度表 T06 / T07 行、`CURRENT_STATE.md` 的界面层缺口、`EXECUTION_PLAN.md` 第 1 阶段状态。验证：链接检查无新增断链
