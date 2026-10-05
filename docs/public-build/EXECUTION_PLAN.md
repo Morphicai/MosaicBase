@@ -148,9 +148,46 @@ C 端现在叫 **Optimus**（`<title>`、导航栏、统计文案），而 D-01 
 | --- | --- |
 | 为什么排这里 | 镜像集合要包含新后台，放在后台之后一次做对。API 与 Portal 的镜像部分可以提前验证 |
 | 缺口 | `docker-compose.cms.yml`（146 行、8 服务）、整个 `docker/` 目录、Dockerfile 的 7 个 target 全不在基线 |
-| 能否直接取回 | **不能原样取回**：v1 的 `admin` target 构建并运行的是旧 `optimus-admin`（`Dockerfile` 第 13、21、47–48 行），需按新后台改写。其余服务（api / portal / better-auth / redis / minio / gateway）可参考 |
+| 能否直接取回 | **不能原样取回**：v1 的 `admin` target 构建并运行的是旧 `optimus-admin`（`Dockerfile` 第 13、21、47–48 行），需按新后台改写。其余服务（api / portal / better-auth / redis / gateway）可参考；对象存储不再取回 `minio.Dockerfile`，改为 RustFS（见 §5.1） |
 | 基础镜像 | 基线 `node:22.22.1-alpine`，v1 `node:22.22.1-bookworm-slim`，两者都装了 `python3 make g++`；**v1 换镜像的原因没有记录**，取回前需先查明 |
 | 完成判据 | 干净环境按公开文档 → Compose 起 → Setup → 登录 → 重建后数据仍在；声明的 CPU / 存储组合有实测记录 |
+
+### 5.1 对象存储：MinIO 替换为 RustFS〔D-04 修订，2026-10-05〕
+
+**原因**：MinIO 官方公开镜像已被移除，v1 只能从上游源码自行构建。
+
+**已核实的事实**
+
+| 项 | 内容 | 来源 |
+| --- | --- | --- |
+| RustFS | Rust 实现的分布式对象存储，**Apache-2.0**，声明 S3 兼容；API 端口 9000、控制台 9001（与 MinIO 相同）；镜像 `rustfs/rustfs`，非 root 运行（UID 10001） | [仓库](https://github.com/rustfs/rustfs) |
+| 成熟度 | 官方页面没有给出稳定性标签；Docker 示例用 `1.0.1`，文中提到过 `1.0.0-beta.11`。第三方文章称 beta 期部分边缘场景可能不一致 | 同上；[Sealos 介绍](https://sealos.io/blog/what-is-rustfs/) |
+| 许可收益 | Apache-2.0 没有 AGPL 的分发义务，**§8 里"镜像含 MinIO 二进制即构成 AGPL 分发"的问题随之消失** | — |
+| 我们的用法 | 客户端是 `minio` npm 包 7.1.3，只调用 9 个标准 S3 操作：`putObject`、`getObject`、`statObject`、`removeObject`、`listObjectsV2`、`makeBucket`、`bucketExists`、`setBucketPolicy`、`presignedGetObject`。**只用预签名 GET，没有预签名 PUT** | `minio.service.ts`、`url-signing.utils.ts` |
+| 影响面 | 约 70 个文件含 minio 字样，核心在 `system/oss/`（`minio.service.ts` 等）、`config/minio.config.ts`、`url-signing.utils.ts`；另有 dev / prod compose、`scripts/minio-init.sh`、`config/port-allocation.json`、`.env.example` 与后台若干文件 | 本次 grep |
+
+**尚未验证的点（都是替换前必须实测的，不假设能直接换）**
+
+| # | 验证项 | 为什么重要 |
+| --- | --- | --- |
+| 1 | **清除桶策略**：代码用 `setBucketPolicy(bucket, "")` 清掉整桶匿名读（T05 修复"整桶匿名 GetObject"时加的）。RustFS 文档有 `DeleteBucketPolicy`，但没找到 minio-js 的空串调用在 RustFS 上的验证 | 这是 T05 公开/私有边界的核心。必须有测试：匿名读私有对象 403、公开图 200 |
+| 2 | **预签名 GET**（含 region 处理） | 私有媒体靠签名链接给拥有者读。第三方称支持 SigV4，我们没有实测 |
+| 3 | **CORS 默认值**：RustFS 的 `RUSTFS_CORS_ALLOWED_ORIGINS` 默认为空，MinIO 默认 `*`（第三方迁移记录） | 我们没有预签名 PUT，浏览器直传场景可能不存在，影响应有限，仍需实测图片在页面里加载 |
+| 4 | **默认凭据**：RustFS 默认 `rustfsadmin` / `rustfsadmin` | PB-11 不允许公开部署带默认弱口令，Compose 必须强制覆盖 |
+| 5 | **版本固定**：不用 `latest`，固定到实测通过的 tag | 成熟度未明示 |
+
+**不需要处理的**：现有 dev 库里的 MinIO 数据。项目未上线且数据可重来；RustFS 读取 MinIO 磁盘格式只是未纳入默认构建的预览特性，不依赖。
+
+**需要你决定的**
+
+| 事项 | 说明 | 我的建议 |
+| --- | --- | --- |
+| provider 命名 | 配置里的存储提供方标识叫 `minio`，RustFS 与它共用 S3 协议。继续叫 `minio` 会误导 | 改为中性名（如 `s3`）。项目规则允许直接改接口并同步调用方，不留别名 |
+| 客户端库 | 继续用 `minio` npm 包，或换通用的 `@aws-sdk/client-s3` | **我没核实 minio-js 在服务端归档后的维护状态**，先核实再定；换库会扩大改动面 |
+
+**与第 0.2 项的关系**：基线里 `system/oss/` 有 6 个失败 suite，都带 minio 字样。替换前必须先判定它们是"测试过时"还是"实现有问题"，否则是在红的测试上做替换，无法区分回归。
+
+**完成判据**：上表 1–5 逐项有实测记录；T05 的媒体边界场景（匿名读公开图 200 / 私有 403 / 拥有者签名读 200 / 引用中的图片删除 409）在 RustFS 上重跑通过；Compose 在干净环境起来后图片上传、读取、重建后仍在。
 
 ## 6. 第 4 阶段：T08 用户与认证管理
 
@@ -179,8 +216,8 @@ C 端现在叫 **Optimus**（`<title>`、导航栏、统计文案），而 D-01 
 | 现状 | `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md` 全缺；Dependabot 报 555 项依赖漏洞（28 critical）待按生产可达范围复核 |
 | 交付 | 许可 / 资产 / 依赖处置 → 公开指南 → 首次部署与 API 接入文档 |
 | 许可相关 | 添加 `LICENSE`（MIT）；统一 29 个包的 `license` 字段；核对 6 个未声明许可的依赖；`THIRD_PARTY_NOTICES`；品牌使用说明 |
-| 镜像里的 MinIO | MinIO 本身是 AGPL-3.0。v1 的 `docker/minio.Dockerfile` 从上游源码自行构建（官方公开镜像已被移除）。**若 T12 发布的镜像包含 MinIO 二进制，就是在分发 AGPL 软件**，需附其许可文本与源码获取方式；只提供 Dockerfile 让用户自行构建则不构成分发。T02 设计镜像集合时需决定：随镜像分发、让用户自建、或改用其他 S3 兼容存储 |
-| 已知待办 | Git 历史秘密清查（PB-11：源码 / Git 历史 / 分支标签 / 文档 / fixture / 截图 / 日志 / 镜像全查）；MinIO 上游已归档的许可与维护风险（T02 / T06 验收已转办到这里） |
+| 镜像里的对象存储 | 已改用 RustFS（Apache-2.0），不再有 AGPL 分发问题；仍需把 RustFS 的许可文本列入 `THIRD_PARTY_NOTICES` |
+| 已知待办 | Git 历史秘密清查（PB-11：源码 / Git 历史 / 分支标签 / 文档 / fixture / 截图 / 日志 / 镜像全查）；（原转办到这里的 MinIO 许可与维护风险，随改用 RustFS 转为 §5.1 的验证项） |
 | 完成判据 | A-09、A-12 的公开资料部分通过；**完成时须复核 T02–T09 的最终实现，只做前置盘点不算通过** |
 
 LICENSE 文件与 `license` 字段统一是小改动，可以在第 0 阶段先做；终验仍在本阶段。

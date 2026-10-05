@@ -221,7 +221,7 @@
 | --- | --- | --- | --- |
 | `docker-compose.cms.yml` | ❌ 缺失 | 存在（146 行，8 服务） | `SELF_HOSTING.md:33`（已移入历史区）、`02-runtime-install.md:33` |
 | `docker/Caddyfile.cms` | ❌ 缺失 | 存在 | — |
-| `docker/minio.Dockerfile` | ❌ 缺失 | 存在 | compose 引用 |
+| `docker/minio.Dockerfile` | ❌ 缺失 | 存在 | compose 引用；**不再取回**，对象存储改用 RustFS，见[执行计划 §5.1](EXECUTION_PLAN.md) |
 | `docker/runtime-entrypoint.sh` | ❌ 缺失 | 存在 | — |
 | `docker/validate-runtime.mjs` | ❌ 缺失 | 存在 | — |
 | `Dockerfile` | 66 行，**1 个 target** | 60 行，**7 个 target** | compose 按 target 构建 |
