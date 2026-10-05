@@ -22,8 +22,17 @@ export class BaseService {
     async createImageCaptcha(captcha: ImageCaptchaDto): Promise<ResultData> {
         // 测试模式下返回固定的验证码数据
         if (TestModeDetector.isTestMode()) {
+            // 这段 SVG 必须以 `data:` URI 提供，浏览器按 XML 解析它，所以
+            // `xmlns` 不是可选的装饰：缺了它 `<svg>` 落在无命名空间里，浏览器
+            // 不认这是 SVG，`<img>` 会渲染成空白。显式补上背景矩形与文字填充，
+            // 否则白底上的默认黑字在深色主题下也会看不见。
+            const testCaptchaSvg =
+                '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50">' +
+                '<rect width="100" height="50" fill="#f5f5f5"/>' +
+                '<text x="50" y="32" font-size="22" font-family="monospace" ' +
+                'text-anchor="middle" fill="#1f1f1f" letter-spacing="2">1111</text></svg>';
             const testResult = {
-                img: "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTAwIiBoZWlnaHQ9IjUwIj48dGV4dCB4PSI1MCIgeT0iMjUiPjExMTE8L3RleHQ+PC9zdmc+",
+                img: `data:image/svg+xml;base64,${Buffer.from(testCaptchaSvg).toString("base64")}`,
                 id: "test-captcha-id",
             };
 
