@@ -1,7 +1,18 @@
+import type { Metadata } from 'next';
 import { FeatureGrid, Hero } from '../../components/marketing';
 import { localHref } from '../../lib/locale';
-import { getSite } from '../../lib/public-content';
+import { getEnabledSite, getLanguagesWithCopy, getSite } from '../../lib/public-content';
+import { buildPageMetadata } from '../../lib/seo';
 import { siteIcon } from '../../lib/site-icons';
+
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const { locale } = await params;
+  // 语言没启用：布局会 notFound()，这里不要先抛出（见 getEnabledSite）。
+  const site = await getEnabledSite(locale);
+  if (!site) return {};
+  const languages = (await getLanguagesWithCopy(site.enabledLanguages)).map((language) => ({ language, path: '/' }));
+  return buildPageMetadata({ site, locale, path: '/', languages: site.copyMissing ? [] : languages });
+}
 
 /**
  * 首页：Hero 与功能卡片都取自当前语言的站点配置（`home`），页面里不再写死任何文案、

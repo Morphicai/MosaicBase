@@ -1,8 +1,40 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ArticleContent } from '../../../../components/article';
 import { localHref, nativeLanguageName } from '../../../../lib/locale';
-import { getArticle } from '../../../../lib/public-content';
+import { getArticle, getEnabledSite } from '../../../../lib/public-content';
+import { buildPageMetadata } from '../../../../lib/seo';
 import { uiText } from '../../../../lib/ui-text';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string; slug: string }>;
+}): Promise<Metadata> {
+  const { locale, slug } = await params;
+  // 语言没启用、文章不存在：页面自己会 notFound()，元信息不要先抛出。
+  const site = await getEnabledSite(locale);
+  if (!site) return {};
+  const article = await getArticle(slug, locale);
+  if (!article) return {};
+
+  // hreflang：自己加上后端给出的"已发布译文"，各用自己的 slug；未发布的不会在这里。
+  const own = `/blog/${encodeURIComponent(article.slug)}`;
+  const languages = [
+    { language: locale, path: own },
+    ...(article.translations ?? []).map((t) => ({ language: t.language, path: `/blog/${encodeURIComponent(t.slug)}` })),
+  ];
+  return buildPageMetadata({
+    site,
+    locale,
+    path: own,
+    languages: languages.length > 1 ? languages : [],
+    title: article.seoTitle || article.title,
+    description: article.seoDescription || article.summary || undefined,
+    image: article.coverImages?.[0] || article.coverImage || undefined,
+    type: 'article',
+  });
+}
 
 /**
  * 博客详情：只按 slug 读取，不再有"数字 ID 兜底"。

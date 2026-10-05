@@ -158,3 +158,45 @@ describe("a failure is never rendered as not-found", () => {
         await expect(getArticle("x")).rejects.toMatchObject({ status: 502 });
     });
 });
+
+describe("getEnabledSite", () => {
+    it("returns null for a language the site has not enabled, so metadata cannot turn a 404 into a 500", async () => {
+        mockFetch({ status: 400 });
+        const { getEnabledSite } = await load();
+        await expect(getEnabledSite("fr-FR")).resolves.toBeNull();
+    });
+
+    it("still throws for a real failure", async () => {
+        mockFetch({ status: 503 });
+        const { getEnabledSite, PublicContentError } = await load();
+        await expect(getEnabledSite("en-US")).rejects.toBeInstanceOf(PublicContentError);
+    });
+
+    it("returns the site when the language is enabled", async () => {
+        mockFetch(ok(resolveSiteConfig(defaultSiteConfig("https://example.test"), "en-US")));
+        const { getEnabledSite } = await load();
+        expect((await getEnabledSite("en-US"))?.language).toBe("en-US");
+    });
+});
+
+describe("getLanguagesWithCopy", () => {
+    it("lists only the languages that have their own copy", async () => {
+        const config = parseSiteConfigWith(["zh-CN", "en-US", "ja-JP"]);
+        global.fetch = jest.fn(async (input: unknown) => {
+            const language = new URL(String(input)).searchParams.get("language") as string;
+            return {
+                ok: true,
+                status: 200,
+                json: async () => ({ code: 200, data: resolveSiteConfig(config, language) }),
+            } as unknown as Response;
+        }) as unknown as typeof fetch;
+        const { getLanguagesWithCopy } = await load();
+        await expect(getLanguagesWithCopy(["zh-CN", "en-US", "ja-JP"])).resolves.toEqual(["zh-CN", "en-US"]);
+    });
+});
+
+/** 启用了某些语言、但只有 zh-CN 与 en-US 有文案的配置。 */
+function parseSiteConfigWith(enabled: string[]) {
+    const base = defaultSiteConfig("https://example.test");
+    return { ...base, enabledLanguages: enabled };
+}

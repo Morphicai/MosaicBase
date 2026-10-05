@@ -1,7 +1,9 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArticleList } from '../../../components/article';
 import { localHref } from '../../../lib/locale';
-import { getArticles, getSite } from '../../../lib/public-content';
+import { getArticles, getEnabledSite, getLanguagesWithCopy, getSite } from '../../../lib/public-content';
+import { buildPageMetadata } from '../../../lib/seo';
 import { uiText } from '../../../lib/ui-text';
 
 const PAGE_SIZE = 12;
@@ -14,6 +16,44 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
 function pageNumber(value: string | string[] | undefined): number {
   const parsed = Number.parseInt(first(value) ?? '', 10);
   return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+}
+
+/** 页面标题：优先用运营者在导航里给博客起的名字。 */
+const blogTitle = (navigation: { label: string; href: string }[], fallback: string) =>
+  navigation.find((link) => link.href === '/blog')?.label || fallback;
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<SearchParams>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const query = await searchParams;
+  const site = await getEnabledSite(locale);
+  if (!site) return {};
+  const page = pageNumber(query.page);
+  const category = first(query.category) || undefined;
+
+  // canonical 自引用并带上页码与分类；hreflang 只给第 1 页、不带筛选的列表——
+  // 另一种语言里没有"第 2 页""同一分类"的对应关系。
+  const search = new URLSearchParams();
+  if (page > 1) search.set('page', String(page));
+  if (category) search.set('category', category);
+  const suffix = search.toString();
+  const plain = !suffix;
+  const languages = plain && !site.copyMissing
+    ? (await getLanguagesWithCopy(site.enabledLanguages)).map((language) => ({ language, path: '/blog' }))
+    : [];
+
+  return buildPageMetadata({
+    site,
+    locale,
+    path: `/blog${suffix ? `?${suffix}` : ''}`,
+    languages,
+    title: blogTitle(site.navigation, uiText(locale).blog),
+  });
 }
 
 /**
@@ -38,8 +78,7 @@ export default async function BlogPage({
     getArticles({ page, pageSize: PAGE_SIZE, categoryCode: category, language: locale }),
   ]);
   const text = uiText(locale);
-  // 页面标题优先用运营者在导航里给博客起的名字。
-  const title = site.navigation.find((link) => link.href === '/blog')?.label || text.blog;
+  const title = blogTitle(site.navigation, text.blog);
 
   const pageHref = (target: number) => {
     const search = new URLSearchParams();

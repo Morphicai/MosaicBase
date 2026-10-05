@@ -247,7 +247,7 @@ export function defaultSiteConfig(
                 seo: { title: "", description: "" },
             },
         },
-        seo: { imageUrl: "/social-preview.png" },
+        seo: { imageUrl: "" },
     };
 }
 

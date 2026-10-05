@@ -135,3 +135,28 @@ export const getArticle = cache(async (slug: string, language?: string): Promise
     if (status !== 200) throw new PublicContentError(`文章读取失败（HTTP ${status}）`, status);
     return data as Article;
 });
+
+/**
+ * 站点配置，但语言没有启用时返回 `null` 而不是抛出。
+ *
+ * 给 `generateMetadata` 用：Next 会让页面的元信息与布局并行渲染，布局对未启用语言会
+ * `notFound()`，元信息这边若在后端的 400 上先抛出，404 就会变成 500。其余失败（连不上、5xx、
+ * 响应不合契约）照旧抛出——那是服务故障。
+ */
+export async function getEnabledSite(language: string): Promise<ResolvedSiteConfig | null> {
+  try {
+    return await getSite(language);
+  } catch (error) {
+    if (error instanceof PublicContentError && error.status === 400) return null;
+    throw error;
+  }
+}
+
+/**
+ * 站点启用的语言里，真正有文案的那些（`copyMissing` 为 false）。
+ * 首页与博客列表的 hreflang 只声明这些：没有文案的语言，页面内容是回退来的，不是该语言的页面。
+ */
+export async function getLanguagesWithCopy(enabledLanguages: string[]): Promise<string[]> {
+  const sites = await Promise.all(enabledLanguages.map((language) => getSite(language)));
+  return enabledLanguages.filter((_, index) => !sites[index].copyMissing);
+}

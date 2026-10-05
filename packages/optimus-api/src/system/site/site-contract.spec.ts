@@ -80,7 +80,9 @@ describe("site config language contract", () => {
     });
 
     it("keeps publicUrl, logoUrl and the SEO image independent of the language", () => {
-        const parsed = parseSiteConfig(config({ publicUrl: "https://fixed.test", logoUrl: "/logo.png" }));
+        const parsed = parseSiteConfig(
+            config({ publicUrl: "https://fixed.test", logoUrl: "/logo.png", seo: { imageUrl: "/share.png" } }),
+        );
         const zh = resolveSiteConfig(parsed, "zh-CN"),
             en = resolveSiteConfig(parsed, "en-US");
         for (const resolved of [zh, en]) {
@@ -88,7 +90,7 @@ describe("site config language contract", () => {
                 publicUrl: resolved.publicUrl,
                 logoUrl: resolved.logoUrl,
                 imageUrl: resolved.seo.imageUrl,
-            }).toEqual({ publicUrl: "https://fixed.test", logoUrl: "/logo.png", imageUrl: "/social-preview.png" });
+            }).toEqual({ publicUrl: "https://fixed.test", logoUrl: "/logo.png", imageUrl: "/share.png" });
         }
     });
 
@@ -199,6 +201,12 @@ describe("default site configuration content", () => {
         const icons = (code: string) => base.copy[code].home.highlights.map((h) => h.icon);
         expect(icons("zh-CN")).toEqual(icons("en-US"));
         expect(new Set(icons("en-US")).size).toBe(6);
+    });
+
+    it("does not point the social preview at a file nobody ships", () => {
+        // 默认值曾是 /social-preview.png，但仓库里没有这个文件：全新安装会对外声明一张 404 的预览图。
+        expect(base.seo.imageUrl).toBe("");
+        expect(base.logoUrl).toBe("");
     });
 
     it("makes no numeric claim about usage, availability or support hours", () => {
