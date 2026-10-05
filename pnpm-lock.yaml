@@ -241,6 +241,9 @@ importers:
 
   packages/client-sdk:
     dependencies:
+      '@optimus/site-contract':
+        specifier: workspace:*
+        version: link:../site-contract
       axios:
         specifier: ^1.6.0
         version: 1.13.2
@@ -461,6 +464,9 @@ importers:
       '@optimus/platform-permissions':
         specifier: workspace:*
         version: link:../platform-permissions
+      '@optimus/site-contract':
+        specifier: workspace:*
+        version: link:../site-contract
       '@sentry/nestjs':
         specifier: ^10.25.0
         version: 10.25.0(@nestjs/common@8.4.7(class-transformer@0.5.1)(class-validator@0.13.2)(reflect-metadata@0.1.14)(rxjs@7.8.2))(@nestjs/core@8.4.7)
@@ -1234,6 +1240,12 @@ importers:
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
+      typescript:
+        specifier: ^5.0.0
+        version: 5.8.3
+
+  packages/site-contract:
+    devDependencies:
       typescript:
         specifier: ^5.0.0
         version: 5.8.3
