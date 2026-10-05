@@ -1,6 +1,6 @@
 # T04 Next Admin 验收
 
-日期：2026-10-05。基准：`5d9d76a`，分支 `release/public-build-v0.1`。当前说明见 [后台指南](../../public-build/ADMIN_WORKSPACE.md)。
+日期：2026-10-05。基准：`5d9d76a`，分支 `release/public-build-v0.1`。当前说明见 [后台指南](../public-build-v1-deliverables/ADMIN_WORKSPACE.md)。
 
 ## 实际闭环
 

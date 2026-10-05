@@ -212,7 +212,7 @@
 
 | 文件 | 基线 | v1 分支 | 文档引用处 |
 | --- | --- | --- | --- |
-| `docker-compose.cms.yml` | ❌ 缺失 | 存在（146 行，8 服务） | `SELF_HOSTING.md:33`、`02-runtime-install.md:33` |
+| `docker-compose.cms.yml` | ❌ 缺失 | 存在（146 行，8 服务） | `SELF_HOSTING.md:33`（已移入历史区）、`02-runtime-install.md:33` |
 | `docker/Caddyfile.cms` | ❌ 缺失 | 存在 | — |
 | `docker/minio.Dockerfile` | ❌ 缺失 | 存在 | compose 引用 |
 | `docker/runtime-entrypoint.sh` | ❌ 缺失 | 存在 | — |

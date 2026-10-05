@@ -30,6 +30,7 @@
 
 - [Dockerfile](../../../Dockerfile)。
 - [生产 Compose](../../../docker-compose.prod.yml)。
-- [默认 CMS Compose](../../../docker-compose.cms.yml)、[自部署指南](../SELF_HOSTING.md)。
+- 默认 CMS Compose（`docker-compose.cms.yml`）**不在当前基线**，需重做或从早期分支取回；
+  [v1 自部署指南（已废弃）](../../history/public-build-v1-deliverables/SELF_HOSTING.md) 在。
 - [Setup 实现](../../../packages/optimus-api/src/system/setup/setup.service.ts)。
 - [基础设施现状](../../INFRASTRUCTURE_ABSTRACTION.md)。

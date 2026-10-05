@@ -1,4 +1,12 @@
-# Docker 自部署
+# Docker 自部署（v1 交付，已废弃）
+
+> **状态：已被替代，仅作历史记录。** 本文基于 `docker-compose.cms.yml`——
+> 该文件与整个 `docker/` 目录**不在当前基线**，Docker 部署方案需重做。
+>
+> 仍然有效的需求是 [PB-09、PB-10](../../PUBLIC_BUILD_REQUIREMENTS.md) 与
+> [T02 需求说明](../../public-build/tasks/02-runtime-install.md)；
+> 交付物缺失范围见 [现状总览](../../public-build/CURRENT_STATE.md) §4.2。
+> 自 `docs/public-build/` 移入；旧路径不再保留：SELF_HOSTING.md`。
 
 当前默认 CMS 组合为 SQLite、Redis、MinIO、API、Portal、Next Admin 和 Better Auth。结构更新由各服务 TypeORM 迁移维护，关闭自动 synchronize。此指南随实现更新，安装验收见 T02、新后台见 T04，最终发布由 T12 复验。
 
@@ -50,7 +58,7 @@ Core SQLite、Better Auth SQLite、媒体和 Redis 使用各自的 Compose 卷�
 
 ## 验收范围
 
-当前已验证 Linux ARM64/SQLite 的干净构建、Setup、真实验证码登录、记录/图片写入和保留卷重建；详见 [T02 记录](../history/public-build/T02_RUNTIME_ACCEPTANCE.md)。MySQL、AMD64 与公网 HTTPS 尚未在本轮验证。
+当前已验证 Linux ARM64/SQLite 的干净构建、Setup、真实验证码登录、记录/图片写入和保留卷重建；详见 [T02 记录](../public-build/T02_RUNTIME_ACCEPTANCE.md)。MySQL、AMD64 与公网 HTTPS 尚未在本轮验证。
 
 独立本地验收使用 `scripts/public-build-runtime-e2e.mjs`，经 mx-env 注入部署配置及 `CMS_TEST_ADMIN_ACCOUNT` / `CMS_TEST_ADMIN_PASSWORD`。它只对 loopback 测试实例执行，首次运行拒绝已安装实例；显式 `CMS_RESUME_ACCEPTANCE=true` 可继续自己的未完成验收，`CMS_VERIFY_RESTART=true` 验证保留卷重建后的状态。验证码必须使用真实挑战，没有生产绕过开关。
 

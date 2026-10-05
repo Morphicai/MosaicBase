@@ -33,7 +33,8 @@
 
 - `docs/PUBLIC_BUILD_REQUIREMENTS.md`：16 条 PB 需求、12 个验收主场景、8 项待决定事项。
 - `docs/public-build/tasks/`：13 份任务说明，只定义需求目标、依赖、验收标准与边界，**不含实施步骤**。
-- `docs/public-build/`：技术方案文档（自部署、设计系统、内容媒体、站点门户、后台入口）。
+- `docs/public-build/`：只放基线、现状与需求任务说明。上一版的技术方案文档（自部署、设计系统、
+  内容媒体、站点门户、后台入口）已移入 [`docs/history/public-build-v1-deliverables/`](../history/public-build-v1-deliverables/)，标注为已废弃——它们描述的产物不在基线里。
 - `openspec/changes/archive/`：T01–T07 的 7 个已归档变更。
 - `docs/history/public-build/`：T01–T07 的 7 份验收记录。
 
@@ -151,6 +152,6 @@ v1 的三重备份，均可完整还原：
 
 ## 8. 后续任务
 
-目标仍是 T08–T12，需求与验收标准见 [首个 Public Build 需求](../../PUBLIC_BUILD_REQUIREMENTS.md)。
+目标仍是 T08–T12，需求与验收标准见 [首个 Public Build 需求](../PUBLIC_BUILD_REQUIREMENTS.md)。
 另有一条不在这 12 项内、但为闭环所必需的工作：**把 C 端与后台接到本版数据层**，
 即 §5 表格后两行。

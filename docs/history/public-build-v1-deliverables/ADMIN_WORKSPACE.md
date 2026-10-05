@@ -1,4 +1,12 @@
-# Next 管理后台
+# Next 管理后台（v1 交付，已废弃）
+
+> **状态：已被替代，仅作历史记录。** 本文描述 `packages/optimus-admin`——该包
+> **不在当前基线**，其视觉与界面已被否决。后台方案需重新决定。
+>
+> 仍然有效的需求是 [PB-02、PB-08](../../PUBLIC_BUILD_REQUIREMENTS.md) 与
+> [T04 需求说明](../../public-build/tasks/04-admin-workspace.md)；
+> 当前状态见 [现状总览](../../public-build/CURRENT_STATE.md)（含旧后台 `optimus-ui` 的现状）。
+> 自 `docs/public-build/` 移入；旧路径不再保留：ADMIN_WORKSPACE.md`。
 
 默认 CMS 后台为 `packages/optimus-admin`，使用 Next App Router 和 [共享设计包](DESIGN_SYSTEM.md)。管理员认证、账号状态与权限来自 Core；C 端 Auth SDK/UI 的身份与会话仍独立。
 
@@ -18,7 +26,7 @@ pnpm dev:admin
 
 本地默认监听 8082，固定 Gateway 来源为 `OPTIMUS_GATEWAY_URL`，未配置本地回退到 8084。`ADMIN_PUBLIC_URL` 为浏览器访问的公开 origin，默认 CMS Compose 明确提供该值；HTTPS 部署的 Cookie 使用 Secure。
 
-`pnpm dev:auth` 现已启动 Next Admin、API、Portal 和 Better Auth；当前开发配置需按已有 mx-env 接线准备。默认 Docker 使用 [CMS Compose](../../docker-compose.cms.yml)，新后台监听与原 UI 复用同一个部署槽位。原 CRA UI 仍是扩展业务编排的真实消费者，后续迁移结束再清理；本次没有新建旧路由兼容入口。
+`pnpm dev:auth` 现已启动 Next Admin、API、Portal 和 Better Auth；当前开发配置需按已有 mx-env 接线准备。默认 Docker 使用 `docker-compose.cms.yml`（未纳入基线），新后台监听与原 UI 复用同一个部署槽位。原 CRA UI 仍是扩展业务编排的真实消费者，后续迁移结束再清理；本次没有新建旧路由兼容入口。
 
 ## 浏览器边界
 

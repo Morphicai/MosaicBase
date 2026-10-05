@@ -1,6 +1,6 @@
 # T01 技术基线核对
 
-日期：2026-10-04。基准：`d71c9a0`，分支 `release/public-build-v0.1`。当前实施决定见 [技术基线](../../public-build/TECHNICAL_BASELINE.md)；本记录只证明此次核对范围。
+日期：2026-10-04。基准：`d71c9a0`，分支 `release/public-build-v0.1`。当前实施决定见 [技术基线](../public-build-v1-deliverables/TECHNICAL_BASELINE.md)；本记录只证明此次核对范围。
 
 ## 代码证据
 

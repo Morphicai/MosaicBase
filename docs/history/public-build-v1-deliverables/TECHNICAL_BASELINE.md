@@ -1,6 +1,15 @@
-# Public Build 技术基线
+# Public Build 技术基线（v1 交付，部分失效）
 
-状态：已选定的技术基线；对应要求与验收标准见 [首个 Public Build 需求](../PUBLIC_BUILD_REQUIREMENTS.md)。
+> **状态：部分已被替代，仅作历史记录。** 本文记录的 D-03（`optimus-admin` 后台）
+> 与 D-04（`docker-compose.cms.yml` 部署组合）所依据的产物**不在当前基线**，
+> 这两项决策的前提需要重新确认。D-01、D-05、D-07 仍然有效。
+>
+> 当前有效基线见 [Public Build 基线](../../public-build/BASELINE.md)；
+> 决策现状与不一致点见 [整体任务进度 §9.3](../../PUBLIC_BUILD_REQUIREMENTS.md)
+> 与 [现状总览](../../public-build/CURRENT_STATE.md) §7。
+> 自 `docs/public-build/` 移入；旧路径不再保留：TECHNICAL_BASELINE.md`。
+
+状态：已选定的技术基线；对应要求与验收标准见 [首个 Public Build 需求](../../PUBLIC_BUILD_REQUIREMENTS.md)。
 
 ## 后台
 
@@ -24,7 +33,7 @@
 
 编辑器选择 Quill 2，客户端 DOM ref 初始化。现有 ReactQuill 调用 `ReactDOM.findDOMNode`，因此无法直接复制到 React 19。HTML 与图片处理复用当前语义，服务端安全验证由 T05/T10核实。
 
-选择依据见 [T01 核对记录](../history/public-build/T01_BASELINE_REVIEW.md)。React 19 的移除项见 [官方升级说明](https://react.dev/blog/2024/04/25/react-19-upgrade-guide)，Quill 直接初始化方式见 [官方快速开始](https://quilljs.com/docs/quickstart)。
+选择依据见 [T01 核对记录](../public-build/T01_BASELINE_REVIEW.md)。React 19 的移除项见 [官方升级说明](https://react.dev/blog/2024/04/25/react-19-upgrade-guide)，Quill 直接初始化方式见 [官方快速开始](https://quilljs.com/docs/quickstart)。
 
 ## 默认部署组合
 

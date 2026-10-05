@@ -1,4 +1,13 @@
-# 站点设置与官网博客
+# 站点设置与官网博客（v1 交付，已废弃）
+
+> **状态：已被替代，仅作历史记录。** 本文描述的站点设置页依赖 `optimus-admin`
+> （不在基线），博客取数依赖 `[locale]/` 语言路由（也不在基线）。
+> 数据层（`op_sys_site`、`system/site`、`@optimus/site-contract`）仍在。
+>
+> 仍然有效的需求是 [PB-05、PB-06](../../PUBLIC_BUILD_REQUIREMENTS.md) 与
+> [T06 需求说明](../../public-build/tasks/06-site-config-portal.md)；
+> 数据层现状与 C 端缺口见 [现状总览](../../public-build/CURRENT_STATE.md) §3。
+> 自 `docs/public-build/` 移入；旧路径不再保留：SITE_AND_PORTAL.md`。
 
 首版是单站点官网/博客模板，设置由 `op_sys_site` 的 `main` 记录维护，与身份域、Realm 和供应商凭据独立。公开字段定义与校验复用框架无关的 `@optimus/site-contract`。
 

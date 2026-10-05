@@ -32,4 +32,4 @@
 - [文章模型](../../../packages/optimus-api/src/system/article/entities/article.entity.ts)。
 - [版本模型](../../../packages/optimus-api/src/system/article-version/entities/article-version.entity.ts)。
 - [公开文章接口](../../../packages/optimus-api/src/system/article/public-article.controller.ts)。
-- [Next 文章编辑器](../../../packages/optimus-admin/src/components/ArticleEditor.tsx)、[当前操作指南](../CONTENT_AND_MEDIA.md)。
+- Next 文章编辑器（`optimus-admin`）**不在当前基线**；[v1 操作指南（已废弃）](../../history/public-build-v1-deliverables/CONTENT_AND_MEDIA.md) 在。

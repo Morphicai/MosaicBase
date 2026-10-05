@@ -1,6 +1,6 @@
 # T03 品牌与设计组件验收
 
-日期：2026-10-04。基准：`f3a1b10`，分支 `release/public-build-v0.1`。当前用法见 [设计指南](../../public-build/DESIGN_SYSTEM.md)。
+日期：2026-10-04。基准：`f3a1b10`，分支 `release/public-build-v0.1`。当前用法见 [设计指南](../public-build-v1-deliverables/DESIGN_SYSTEM.md)。
 
 ## 已交付
 

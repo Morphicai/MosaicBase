@@ -1,6 +1,6 @@
 # T05 内容与媒体验收
 
-日期：2026-10-05（Asia/Shanghai）。代码基准：`d9a0b9e` 后的 T05 变更。当前能力入口：[内容与媒体指南](../../public-build/CONTENT_AND_MEDIA.md)。本记录证明所列范围，不代替后续版本验收。
+日期：2026-10-05（Asia/Shanghai）。代码基准：`d9a0b9e` 后的 T05 变更。当前能力入口：[内容与媒体指南](../public-build-v1-deliverables/CONTENT_AND_MEDIA.md)。本记录证明所列范围，不代替后续版本验收。
 
 ## 原始失败与修复
 
@@ -43,7 +43,7 @@
 
 实际对象存储验收为默认 MinIO，未宣称 Aliyun 凭据已验证。上传验证大小与签名，不宣称恶意文件扫描。Portal SSR、SEO/真实 404、站点配置和更新缓存归 T06；当前旧 Portal 容器不是本任务的站点验收证据。扩展业务的客户凭证图必须经授权读取，匿名私有图旧路径已拒绝，不能以重新公开文件恢复旧访问方式。
 
-私有日志、截图、CLI actor 和 storageState 保留在忽略目录 `.dev/public-build`；不提交密码、令牌或 Cookie。可复验脚本：[内容流程](../../../scripts/public-build-content-check.mjs)、[缩略图读取与删除](../../../scripts/public-build-media-check.mjs)。
+私有日志、截图、CLI actor 和 storageState 保留在忽略目录 `.dev/public-build`；不提交密码、令牌或 Cookie。可复验脚本：`public-build-content-check.mjs`（v1 脚本，未纳入基线）、`public-build-media-check.mjs`（v1 脚本，未纳入基线）。
 
 ## 排障结论的维护位置
 

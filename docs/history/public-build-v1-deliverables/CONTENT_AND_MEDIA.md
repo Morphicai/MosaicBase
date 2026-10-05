@@ -1,4 +1,13 @@
-# 内容与媒体发布
+# 内容与媒体发布（v1 交付，已废弃）
+
+> **状态：已被替代，仅作历史记录。** 本文描述 `optimus-admin` 的编辑工作流与
+> 操作步骤，该界面**不在当前基线**。数据层（发布隔离、媒体边界）仍在，
+> 但本文的操作路径已不适用。
+>
+> 仍然有效的需求是 [PB-03、PB-04、PB-05](../../PUBLIC_BUILD_REQUIREMENTS.md) 与
+> [T05 需求说明](../../public-build/tasks/05-content-media-publishing.md)；
+> 数据层现状见 [现状总览](../../public-build/CURRENT_STATE.md) §2.7。
+> 自 `docs/public-build/` 移入；旧路径不再保留：CONTENT_AND_MEDIA.md`。
 
 Next 后台的内容、分类和媒体入口使用 Core 的 `platform:content:read/write` 与 `platform:file:read/write` 权限。只读用户可预览保存版本；写入、发布和撤下仍由服务端验证权限。
 

@@ -1,4 +1,13 @@
-# Morphix 品牌与界面规范
+# Morphix 品牌与界面规范（v1 交付，已废弃）
+
+> **状态：已被替代，仅作历史记录。** 这是 `release/public-build-v0.1` 上的视觉方向，
+> 配套的 `packages/design-system` 包**未纳入当前基线**——该视觉已被否决并重做。
+> 本文不代表当前设计方向，不要据此实现界面。
+>
+> 仍然有效的需求是 [PB-01、PB-02](../../PUBLIC_BUILD_REQUIREMENTS.md) 与
+> [T03 需求说明](../../public-build/tasks/03-brand-design-system.md)；
+> 当前状态见 [现状总览](../../public-build/CURRENT_STATE.md)。
+> 自 `docs/public-build/` 移入；旧路径不再保留：DESIGN_SYSTEM.md`。
 
 对外品牌为 **Morphix**，定位“可自部署的内容与身份平台”。首版围绕官网、博客、内容、配置和用户工作流。内部包名、命令和身份协议保留现有技术标识，不因视觉品牌更名而重写账号模型。
 
@@ -10,13 +19,13 @@
 
 ## 品牌资源
 
-- [M 标识](../../packages/design-system/assets/mark.svg)、[深色标识](../../packages/design-system/assets/mark-dark.svg)：三条连接汇入同一结构，使用单色轮廓，在小尺寸仍可识别。
-- [轮廓字标](../../packages/design-system/assets/wordmark.svg)、[深色字标](../../packages/design-system/assets/wordmark-dark.svg)：Manrope 650 字重导出的 SVG 路径，不依赖机器是否安装字体。
-- [网站图标](../../packages/optimus-next/src/app/icon.svg)、[Apple 图标](../../packages/optimus-next/public/apple-touch-icon.png)、[分享图](../../packages/optimus-next/public/social-preview.png)。
+- `packages/design-system/`packages/design-system/assets/mark.svg``、`packages/design-system/`packages/design-system/assets/mark-dark.svg``：三条连接汇入同一结构，使用单色轮廓，在小尺寸仍可识别。
+- `packages/design-system/`packages/design-system/assets/wordmark.svg``、`packages/design-system/`packages/design-system/assets/wordmark-dark.svg``：Manrope 650 字重导出的 SVG 路径，不依赖机器是否安装字体。
+- `packages/optimus-next/src/app/icon.svg`、`packages/optimus-next/public/apple-touch-icon.png`、`packages/optimus-next/public/social-preview.png`。
 
 标识周围保留至少半个标识笔画区域的空白，保持长宽比，不叠加渐变或改成第三方供应商标识。平台品牌与用户自己的网站 Logo 分开；站点替换入口由 T06 提供。
 
-图形在仓库中自行绘制，字标从本地 Manrope 字体描边导出。字体为 OFL-1.1，相关声明见 [资源说明](../../packages/design-system/THIRD_PARTY_NOTICES.md)。名称选择不构成商标独占性证明。
+图形在仓库中自行绘制，字标从本地 Manrope 字体描边导出。字体为 OFL-1.1，相关声明见 `packages/design-system/`packages/design-system/THIRD_PARTY_NOTICES.md``。名称选择不构成商标独占性证明。
 
 ## 排版与颜色
 
@@ -30,7 +39,7 @@
 | 表面/正文 | 浅色暖背景和深墨文字，深色墨绿灰背景和柔和浅文字 |
 | 边界 | 装饰边线与输入边线分开；输入、焦点和文字需能辨识 |
 
-颜色由 [共享 CSS](../../packages/design-system/src/styles.css) 维护，调用方使用 `background/foreground/card/primary/muted/border/input/ring` 等语义变量，不再维护另一份内联主题调色板。普通文本检查 4.5:1，大文本 3:1；状态必须同时有文字，不能只用颜色。
+颜色由 `packages/design-system/`packages/design-system/src/styles.css`` 维护，调用方使用 `background/foreground/card/primary/muted/border/input/ring` 等语义变量，不再维护另一份内联主题调色板。普通文本检查 4.5:1，大文本 3:1；状态必须同时有文字，不能只用颜色。
 
 字体随锁定的 npm 包提供；生产构建不从 Google Fonts 在线下载。浏览器仍需从自身部署获取静态字体文件。
 
@@ -60,7 +69,7 @@ import { ThemeProvider, Button, Input, Label } from '@optimus/design-system';
 
 对话框必须有标题、说明和取消入口；用 Trigger/Close 组合保留焦点返回与 Escape。宽表格在自身容器滚动，长标题截断或换行但状态标签不得竖排。
 
-Auth UI 使用宿主 [appearance 映射](../../packages/optimus-next/src/lib/auth-appearance.ts)，页面、弹窗与嵌入使用同一组变量。顶部输入 Tab、底部社交图标和供应商自定义 UI 协议继续遵守 [Auth UI 约定](../AUTH_UI_PRESENTATION.md)；图标与品牌不授予身份信任。
+Auth UI 使用宿主 `packages/optimus-next/src/lib/auth-appearance.ts`，页面、弹窗与嵌入使用同一组变量。顶部输入 Tab、底部社交图标和供应商自定义 UI 协议继续遵守 `AUTH_UI_PRESENTATION.md`；图标与品牌不授予身份信任。
 
 ## 预览与验证
 

@@ -1,6 +1,6 @@
 # T06 站点与 Portal 验收
 
-日期：2026-10-05（Asia/Shanghai）。代码基准：`fc8fdc7` 后的 T06 变更。当前入口：[站点与 Portal](../../public-build/SITE_AND_PORTAL.md)。
+日期：2026-10-05（Asia/Shanghai）。代码基准：`fc8fdc7` 后的 T06 变更。当前入口：[站点与 Portal](../public-build-v1-deliverables/SITE_AND_PORTAL.md)。
 
 ## 交付与检查
 
@@ -22,7 +22,7 @@
 6. 模拟配置保存 503 后输入保留；360/768/1440 宽度无横向溢出，已查看截图。修正字体变量后标题使用共享 Newsreader。
 7. 暂停自有 API 实例：首页 200 并明确内容不可用，文章与 sitemap 500，不把故障当 404；随后恢复 API，健康请求通过。
 
-最终重新构建镜像和容器后，[复验脚本](../../../scripts/public-build-site-check.mjs)完整再次通过，未捕获未处理浏览器异常。CLI/storageState、截图和日志留在忽略目录，不提交凭据。
+最终重新构建镜像和容器后，`public-build-site-check.mjs`（v1 脚本，未纳入基线）完整再次通过，未捕获未处理浏览器异常。CLI/storageState、截图和日志留在忽略目录，不提交凭据。
 
 ## 实际失败与修复
 

@@ -1,6 +1,6 @@
 # T02 Docker 与首次安装验收
 
-日期：2026-10-04。基准：`474159c`，分支 `release/public-build-v0.1`。本轮使用独立 Compose 项目 `morphix-t02` 和新建数据卷，未清理或修改当前 dev 数据。当前使用入口见 [自部署指南](../../public-build/SELF_HOSTING.md)。
+日期：2026-10-04。基准：`474159c`，分支 `release/public-build-v0.1`。本轮使用独立 Compose 项目 `morphix-t02` 和新建数据卷，未清理或修改当前 dev 数据。当前使用入口见 [自部署指南](../public-build-v1-deliverables/SELF_HOSTING.md)。
 
 ## 实际执行
 

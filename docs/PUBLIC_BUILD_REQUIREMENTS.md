@@ -10,7 +10,7 @@
 >
 > 用户已明确的要求与本轮补充建议分别标明。最终名称、许可证、后台框架和部分支持范围仍待决定。
 
-本文只定义首版要求与验收标准。已定技术选择见 [技术基线](public-build/TECHNICAL_BASELINE.md)。
+本文只定义首版要求与验收标准。当前基线与实现现状见 [Public Build 基线](public-build/BASELINE.md) 与 [现状总览](public-build/CURRENT_STATE.md)。
 
 ## 1. 产品目标与使用者
 
@@ -267,7 +267,7 @@ Next 迁移是待确定技术方案；需要验证内容编辑器和供应商管
 | --- | --- | --- |
 | 后台 | [现有路由](../packages/optimus-ui/src/constants/routes.js)、[供应商面板注册](../packages/optimus-ui/src/pages/auth-console/providers/panel-registry.js)；CRA/Ant Design | 首版入口与权限；Next 迁移成本；现有供应商面板依赖 Ant Design Form |
 | 内容 | [文章模型](../packages/optimus-api/src/system/article/entities/article.entity.ts)、[版本模型](../packages/optimus-api/src/system/article-version/entities/article-version.entity.ts)、[公开接口](../packages/optimus-api/src/system/article/public-article.controller.ts) | 已有草稿/发布和版本字段，但本文规定的公开隔离、预览、保存反馈与刷新需要逐项验证；文章/版本模型未见语言及译文关系 |
-| 官网/博客 | [博客页](../packages/optimus-next/src/app/[locale]/blog/page.tsx)、[sitemap](../packages/optimus-next/src/app/sitemap.ts) | 博客主要由客户端取数；sitemap 为静态路径，需要真实发布内容、语言与域名接入 |
+| 官网/博客 | [博客页](../packages/optimus-next/src/app/blog/page.tsx)、[sitemap](../packages/optimus-next/src/app/sitemap.ts) | 博客主要由客户端取数；sitemap 为静态路径，需要真实发布内容、语言与域名接入 |
 | 安装 | [Dockerfile](../Dockerfile)、[生产 Compose](../docker-compose.prod.yml) | Docker 安装层只复制部分 workspace 包清单；需验证完整依赖、默认 CMS 拓扑、媒体初始化与健康状态；尚未完成本版干净安装 |
 | 恢复 | [备份模块](../packages/optimus-api/src/system/database-backup/README.md) | 当前数据库导出基于 MySQL，不代表 SQLite 或包含媒体的完整恢复已具备；按声明支持的组合演练 |
 | 认证 | [认证架构](AUTH_ARCHITECTURE.md)、[当前验收边界](AUTH_ACCEPTANCE.md) | 复用已交付模型与适配器；真实云凭据、投递和跨供应商证明对照按已有待办，不一概宣称全部完成 |
@@ -298,7 +298,66 @@ P1 候选：版本记录查看与取回、多人并发编辑冲突保护、站�
 
 首版范围只包含与上述主场景直接有关的能力；跨模块旧待办见 [TASKS](../TASKS.md)。
 
-## 9. 文档与后续执行
+## 9. 整体任务进度
+
+**本表是整体状态的唯一入口。** 状态按**当前基线实况**填写，不沿用历史分支上的闭环声明。
+
+**基线：tag `public-build/v2-baseline`。** 该基线从原 `main` 分叉，保留了数据与业务层、
+需求文档与原界面，但**不包含**早期分支另建的视觉层（`design-system` 包、`optimus-admin`）
+与 C 端语言路由。详见 [Public Build 基线](public-build/BASELINE.md) 与
+[现状总览](public-build/CURRENT_STATE.md)。
+
+**汇总：已闭环 1 / 12；部分留存 5 / 12；需重做 1 / 12；未开始 5 / 12。**
+发布后任务单独统计：0 / 1。
+
+| 任务 | 可交付结果 | 依赖 | 状态 | 基线实况 / 缺口 | 证据 |
+| --- | --- | --- | --- | --- | --- |
+| [T01 发布范围与技术决策](public-build/tasks/01-release-baseline.md) | 首版页面、后台方案、部署/语言基线与阶段安排 | 无 | **已闭环** | 决策已落定。注意 D-03/D-04 的后台与 Docker 前提与当前基线不符，见下方说明 | [决策已部分失效](history/public-build-v1-deliverables/TECHNICAL_BASELINE.md)、[核对记录](history/public-build/T01_BASELINE_REVIEW.md) |
+| [T02 Docker 与首次安装](public-build/tasks/02-runtime-install.md) | 干净部署 → Setup → 登录 → 重建保留数据 | T01 | **需重做** | `docker-compose.cms.yml`（146 行、8 服务）与整个 `docker/` 目录不在基线；`Dockerfile` 仅 1 个 target（原 7 个）。根 `Dockerfile` 与 `docker-compose.prod.yml` 尚在 | [验收](history/public-build/T02_RUNTIME_ACCEPTANCE.md) |
+| [T03 品牌与设计组件](public-build/tasks/03-brand-design-system.md) | 品牌、Logo、设计变量、shadcn 组件与范例 | T01 | **部分留存** | 品牌规范文档在；`packages/design-system` 包不在基线。C 端自带 `src/design-system/`（841 行）为原有实现 | [v1 规范（已废弃）](history/public-build-v1-deliverables/DESIGN_SYSTEM.md)、[验收](history/public-build/T03_DESIGN_ACCEPTANCE.md) |
+| [T04 后台入口与权限工作台](public-build/tasks/04-admin-workspace.md) | Setup/登录 → 角色导航 → 工作台 → 退出/异常 | T01、T03 | **部分留存** | `packages/optimus-admin` 不在基线；`optimus-ui`（34 页面、`routes.js` 1185 行）为原有后台，其界面不认识本版新字段 | [v1 指南（已废弃）](history/public-build-v1-deliverables/ADMIN_WORKSPACE.md)、[验收](history/public-build/T04_ADMIN_ACCEPTANCE.md) |
+| [T05 内容与媒体发布](public-build/tasks/05-content-media-publishing.md) | 分类/文章 → 图片 → 草稿/预览 → 发布/撤下 → 公开读取 | T04 | **部分留存** | 数据层在（迁移、`system/article`、`system/oss` 边界），已实测发布隔离。界面层未接：内容编辑页面属 v1 的 `optimus-admin` | [v1 指南（已废弃）](history/public-build-v1-deliverables/CONTENT_AND_MEDIA.md)、[验收](history/public-build/T05_CONTENT_MEDIA_ACCEPTANCE.md) |
+| [T06 站点配置与官网博客](public-build/tasks/06-site-config-portal.md) | 后台改内容/配置 → SSR 官网博客 → SEO/缓存正确 | T03、T05 | **部分留存** | 数据层在（`op_sys_site`、`system/site`、`@optimus/site-contract`）。**遗留 4 个测试回归**：`setup.service.ts` 新增 `SiteEntity` 读写未同步三处 spec | [v1 指南（已废弃）](history/public-build-v1-deliverables/SITE_AND_PORTAL.md)、[验收](history/public-build/T06_SITE_PORTAL_ACCEPTANCE.md) |
+| [T07 内容与界面多语言](public-build/tasks/07-localization.md) | 译文分别发布 → 语言切换 → 正确 URL/索引与本地字典 | T06 | **部分留存** | 数据层在（两个迁移、分语言唯一性、发布隔离，已实测）。**C 端语言路由不在基线**（无 `[locale]`、无 `locale.ts`）；后台字典不在基线；10 个后台页面文案未迁移 | [验收](history/public-build/T07_LOCALIZATION_ACCEPTANCE.md) |
+| [T08 用户与认证管理](public-build/tasks/08-users-auth-management.md) | 管理账号/角色/来源 → 登录 → 停用/退出 → 受控恢复 | T04 | **未开始** | 后端平台用户与角色面完整（11 + 10 端点）；**C 端用户仅 2 个自我端点**，无列表/禁用/删除 | — |
+| [T09 完整数据备份与恢复](public-build/tasks/09-backup-recovery.md) | 备份 → 干净实例恢复 → 账号/配置/文章/图片可用 | T02、T05 | **未开始** | 后端备份模块在（`system/database-backup`）；跨实例恢复演练未做 | — |
+| [T10 开源安全与使用文档](public-build/tasks/10-open-source-readiness.md) | 许可/秘密/依赖处置 → 公开指南 → 首次部署/API 接入 | T01–T09 | **未开始** | `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md` 均缺失；D-02 未定；Dependabot 报 555 项依赖漏洞（28 critical），待按生产可达范围复核 | — |
+| [T11 官方演示部署](public-build/tasks/11-official-demo.md) | 同版公网演示 → 受限体验 → 数据边界/清理 → 文档入口 | T06–T10 | **未开始** | 无演示域名/服务器；D-06 未定 | — |
+| [T12 整版验收与公开发布](public-build/tasks/12-public-release.md) | A-01–A-12 复验 → 标签/镜像/演示一致 → 发布与反馈 | T01–T11 | **未开始** | 根 `version: 0.0.1`；无 `CHANGELOG`；目标 `v0.1.0-alpha` | — |
+| [T13 商业计划书与产品演示材料](public-build/tasks/13-business-plan-product-presentation.md) | 原稿更新 → 产品/商业叙事 → 实机演示 → 可分发材料 | T12 | **未开始（发布后）** | 原稿未在仓库定位；D-08 未定 | — |
+
+### 9.1 状态含义
+
+| 状态 | 含义 |
+| --- | --- |
+| **已闭环** | 验收、文档、证据齐备，且产物**在当前基线里实际可用** |
+| **部分留存** | 数据/业务层已在本版交付并验证；界面层或缺、或在早期分支、或未同步到基线 |
+| **需重做** | 声称交付的产物在当前基线里缺失或被替换为更早版本 |
+| **未开始** | 尚未启动技术细化或实现 |
+
+历史分支 `release/public-build-v0.1` 上，T01–T07 曾全部标为"已闭环"。**该结论对数据层成立、
+对界面层不成立**——界面层产物（`design-system`、`optimus-admin`）与 C 端语言路由未纳入当前基线。
+本表以基线实况为准，不继承该结论。旧分支与其三重备份完整保留，见
+[基线文档 §7](public-build/BASELINE.md)。
+
+### 9.2 与基线无关、但为闭环必需的未编号工作
+
+以下不在 T01–T12 里，但当前基线缺它则业务链路不完整：
+
+| 项 | 现状 |
+| --- | --- |
+| C 端与后台接上本版数据层 | C 端 `site-contract` 为空转依赖；`ArticleSDK` 类型无 `language` 字段；后台文章表无语言列、无站点配置页 |
+
+### 9.3 T01 决策与基线的不一致
+
+[T01](public-build/tasks/01-release-baseline.md) 已闭环，但它确定的两项前提在当前基线上不成立，
+实施对应任务前需要重新确认：
+
+- **D-03（后台技术方案）**：定为"独立 Next App Router 后台"，而该后台（`optimus-admin`）不在基线里。
+- **D-04（Docker 组合）**：定为默认 SQLite + Redis + MinIO + Core/Portal/Admin/Better Auth，
+  而承载它的 `docker-compose.cms.yml` 不在基线里。
+
+## 10. 文档与后续执行
 
 - 本文维护首版目标、范围、要求和验收主场景；[平台能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md) 描述更长期的平台方向。
 - 已按可交付能力拆分需求说明，见 [任务说明目录](public-build/tasks/)；每份说明只定义该项的需求目标、依赖、验收标准与边界，不包含实施步骤。
