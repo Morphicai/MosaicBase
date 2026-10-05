@@ -10,8 +10,8 @@
 
 ## 2. client-sdk
 
-- [ ] 2.1 `Article` 增加 `language` 与（详情的）`translations`，`ArticleListQuery` 与详情 / 搜索方法支持 `language`；指定时带参数、未指定时不带。验证：单元测试断言三个方法的请求 URL 在有 / 无语言时的差异，`pnpm --filter @optimus/client-sdk test` 通过
-- [ ] 2.2 新增 `SiteSDK.getConfig(language?)`，用 `site-contract` 的 `parseResolvedSiteConfig` 校验返回；未启用语言的错误原样抛出，不回退；挂入 `createOptimusClient` 的 `client.site` 并导出类型。验证：单元测试覆盖按语言读取、回退标记、未启用语言报错、响应缺字段报契约错误，`tsc` 构建通过
+- [x] 2.1 `Article` 增加 `language` 与（详情的）`translations`，`ArticleListQuery` 与详情 / 搜索方法支持 `language`；指定时带参数、未指定时不带。验证：单元测试断言三个方法的请求 URL 在有 / 无语言时的差异，`pnpm --filter @optimus/client-sdk test` 通过
+- [x] 2.2 新增 `SiteSDK.getConfig(language?)`，用 `site-contract` 的 `parseResolvedSiteConfig` 校验返回；未启用语言的错误原样抛出，不回退；挂入 `createOptimusClient` 的 `client.site` 并导出类型。验证：单元测试覆盖按语言读取、回退标记、未启用语言报错、响应缺字段报契约错误，`tsc` 构建通过
 
 ## 3. site-contract 与默认配置
 

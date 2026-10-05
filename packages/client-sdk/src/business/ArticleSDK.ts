@@ -6,10 +6,23 @@
 
 import { BaseHttpService } from '../http/BaseHttpService';
 
+/**
+ * 某篇文章在另一种语言下**已发布**的译文。
+ * 译文的 slug 不要求与当前文章相同，生成 hreflang 或语言切换链接时必须用这里的 slug。
+ */
+export interface ArticleTranslation {
+  language: string;
+  slug: string;
+}
+
 export interface Article {
   id: string;
   title: string;
   slug: string;
+  /** 文章语言，如 zh-CN / en-US。公开接口始终返回。 */
+  language?: string;
+  /** 其他语言下已发布的译文；只有详情接口返回，列表项没有。无则为空数组。 */
+  translations?: ArticleTranslation[];
   summary?: string;
   content?: string; // 列表接口中可能没有 content
   coverImages?: string[]; // 注意：后端返回的是数组
@@ -44,6 +57,11 @@ export interface Article {
 }
 
 export interface ArticleListQuery {
+  /**
+   * 内容语言。指定时作为请求参数发送；不指定则不发送，由服务端按站点默认语言处理。
+   * SDK 不在客户端做语言回退：某语言没有的内容就是没有。
+   */
+  language?: string;
   page?: number;
   pageSize?: number;
   categoryId?: number; // 已废弃，推荐使用 categoryCode
@@ -107,11 +125,13 @@ export class ArticleSDK {
   /**
    * 获取单篇文章（通过 ID）
    * @param id 文章 ID
+   * @param language 内容语言；不指定则不发送，由服务端按站点默认语言处理
    */
-  async getById(id: string): Promise<Article | null> {
+  async getById(id: string, language?: string): Promise<Article | null> {
     try {
       const response = await this.httpService.get<{ data: Article }>(
-        `/public/articles/${id}`
+        `/public/articles/${id}`,
+        language ? { params: { language } } : {}
       );
 
       return response.data || null;
@@ -124,11 +144,15 @@ export class ArticleSDK {
   /**
    * 获取单篇文章（通过 slug）
    * @param slug 文章 slug
+   * @param language 内容语言。slug 只在语言内唯一，同一个 slug 在不同语言下是不同文章，
+   *                 所以需要多语言的调用方必须传；不指定则由服务端按站点默认语言处理。
+   *                 某语言下没有该 slug 时返回 null，不会回退到另一种语言。
    */
-  async getBySlug(slug: string): Promise<Article | null> {
+  async getBySlug(slug: string, language?: string): Promise<Article | null> {
     try {
       const response = await this.httpService.get<{ data: Article }>(
-        `/public/articles/slug/${slug}`
+        `/public/articles/slug/${slug}`,
+        language ? { params: { language } } : {}
       );
 
       return response.data || null;

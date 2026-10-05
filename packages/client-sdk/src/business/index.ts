@@ -14,7 +14,11 @@ export type {
   Article,
   ArticleListQuery,
   ArticleListResponse,
+  ArticleTranslation,
 } from './ArticleSDK';
+
+export { SiteSDK } from './SiteSDK';
+export type { ResolvedSiteConfig } from './SiteSDK';
 
 
 export { CollectionSDK } from './CollectionSDK';

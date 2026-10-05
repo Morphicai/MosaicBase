@@ -1,6 +1,6 @@
 # @optimus/client-sdk
 
-Business SDK for articles, collections, dynamic content, i18n and HTTP requests. Authentication is provided by the independent `@optimus/auth-sdk`; this package does not expose an Auth client or Provider bridge.
+Business SDK for articles, site configuration, collections, dynamic content, i18n and HTTP requests. Authentication is provided by the independent `@optimus/auth-sdk`; this package does not expose an Auth client or Provider bridge.
 
 ```ts
 import { createOptimusClient } from '@optimus/client-sdk';
@@ -8,5 +8,26 @@ import { createOptimusClient } from '@optimus/client-sdk';
 const client = createOptimusClient({ apiBaseUrl: '/api', appId: 'portal' });
 const articles = await client.article.list({ page: 1, pageSize: 10 });
 ```
+
+## Languages
+
+Articles and the site configuration are per-language. Pass the language you want; the SDK never falls back to another one on its own.
+
+```ts
+// Articles. A slug is unique only within a language, so pass the language when reading by slug.
+const list = await client.article.list({ language: 'en-US', page: 1 });
+const post = await client.article.getBySlug('hello', 'en-US'); // null if there is no en-US article with that slug
+
+// Published translations of this article, with their own slugs (they need not match).
+post?.translations; // [{ language: 'zh-CN', slug: 'ni-hao' }]
+
+// Site configuration, resolved for one language.
+const site = await client.site.getConfig('en-US');
+site.language;        // the language actually used
+site.copyMissing;     // true if this language has no copy yet and the default language's copy was returned
+site.enabledLanguages;
+```
+
+Omitting the language sends no parameter, and the server uses the site's default language. Requesting a language the site has not enabled is an error for `site.getConfig`, and an empty result for the article methods.
 
 Browser requests use the platform's HttpOnly Cookie through the host's API proxy. For login, session reads and subscriptions, use `@optimus/auth-sdk` directly or mount `@optimus/auth-ui`.

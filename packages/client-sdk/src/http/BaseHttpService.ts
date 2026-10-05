@@ -22,6 +22,29 @@ export interface RequestOptions extends AxiosRequestConfig {
   skipDedup?: boolean;
 }
 
+/** 键顺序无关的稳定序列化，仅用于生成去重键。 */
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'undefined';
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
+  const record = value as Record<string, unknown>;
+  const entries = Object.keys(record)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`);
+  return `{${entries.join(',')}}`;
+}
+
+/**
+ * 去重键必须包含查询参数。
+ *
+ * 只用 URL 做键时，`/public/articles` 的 `language=zh-CN` 与 `language=en-US`、
+ * `page=1` 与 `page=2` 是同一个键：一秒内的并发请求会共用第一个的响应，调用方
+ * 拿到的是另一种语言、另一页的数据。语言以参数而不是路径传递，所以这对多语言站点是
+ * 正确性问题，不只是性能问题。
+ */
+function dedupeKey(url: string, params: unknown): string {
+  return params === undefined || params === null ? `GET:${url}` : `GET:${url}?${stableStringify(params)}`;
+}
+
 export class BaseHttpService {
   private client: AxiosInstance;
   private deduplication: RequestDeduplication;
@@ -119,7 +142,7 @@ export class BaseHttpService {
       return response.data;
     }
 
-    return this.deduplication.dedupe(`GET:${url}`, async () => {
+    return this.deduplication.dedupe(dedupeKey(url, axiosConfig.params), async () => {
       const response = await this.client.get<T>(url, axiosConfig);
       return response.data;
     });

@@ -2,6 +2,7 @@ import { ArticleSDK } from "./business/ArticleSDK";
 import { CollectionSDK } from "./business/CollectionSDK";
 import { DynamicContentSDK } from "./business/DynamicContentSDK";
 import { I18nSDK } from "./business/I18nSDK";
+import { SiteSDK } from "./business/SiteSDK";
 import { BaseHttpService, HttpConfig } from "./http/BaseHttpService";
 import { StorageService } from "./storage/StorageService";
 
@@ -21,6 +22,7 @@ export class OptimusClient {
   readonly dynamicContent: DynamicContentSDK;
   readonly collection: CollectionSDK;
   readonly i18n: I18nSDK;
+  readonly site: SiteSDK;
 
   constructor(options: OptimusClientOptions = {}) {
     this.http = options.http || new BaseHttpService({ baseURL: options.apiBaseUrl || "/api", timeout: options.timeout, withCredentials: true } as HttpConfig);
@@ -31,6 +33,7 @@ export class OptimusClient {
     this.dynamicContent = new DynamicContentSDK(this.http);
     this.collection = new CollectionSDK(this.http);
     this.i18n = new I18nSDK(this.http);
+    this.site = new SiteSDK(this.http);
   }
 }
 
