@@ -6,6 +6,7 @@
 
 - [首个 Public Build 需求与整体任务进度](PUBLIC_BUILD_REQUIREMENTS.md)：用户八项要求、必要补充、验收主场景，以及 12 个首版任务和 1 个发布后商业计划/产品演示任务的状态、依赖和说明入口。当前是规划，不代表已经交付。
 - [Public Build 基线](public-build/BASELINE.md)：当前有效基线的提交、内容边界、本机启动方式、测试现状与回退路径；后续闭环以此为准。
+- [执行计划](public-build/EXECUTION_PLAN.md)：从现在到公开发布要做什么、按什么顺序、哪些需要人决定。
 - [现状总览](public-build/CURRENT_STATE.md)：当前基线有什么、缺什么、哪些说法经不起核对；开始新任务前先读这份。
 - [v1 交付文档（已废弃）](history/public-build-v1-deliverables/)：上一版本的技术基线、Docker 自部署、品牌规范、后台、内容媒体、站点 Portal 六份说明。其视觉与界面已被否决，**不要据此实现**；仍有效的是需求与验收标准，见主需求文档。
 - [平台能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md)：长期平台目标，与首版发布范围分开维护。
