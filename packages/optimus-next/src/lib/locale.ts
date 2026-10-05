@@ -66,3 +66,28 @@ export function localHref(href: string, language: string): string {
     const suffix = match?.[2] ?? "";
     return isContentPath(path) ? `${withLanguage(path, language)}${suffix}` : href;
 }
+
+/**
+ * 当前页面切到另一种语言时该去哪里；页面本身没有语言前缀时返回 null（无处可切）。
+ *
+ * 首页与博客列表去另一种语言的同一页。**文章详情去另一种语言的博客列表**：
+ * 译文的 slug 不要求相同（design D11），把当前 slug 原样拼到另一种语言下，十有八九是 404。
+ * 精确的译文链接由文章页自己依据 `translations` 给出。查询串不带过去——页码和分类
+ * 在另一种语言里没有对应关系。
+ */
+export function switchLanguageHref(pathname: string, target: string): string | null {
+    if (!languageFromPathname(pathname)) return null;
+    const rest = stripLanguage(pathname.split(/[?#]/)[0]);
+    if (rest === "/") return `/${target}`;
+    const [root] = rest.slice(1).split("/");
+    return `/${target}/${root}`;
+}
+
+/** 语言用它自己的名字显示（"中文（中国）"、"English (United States)"），访客不必认识当前界面语言。 */
+export function nativeLanguageName(code: string): string {
+    try {
+        return new Intl.DisplayNames([code], { type: "language" }).of(code) ?? code;
+    } catch {
+        return code;
+    }
+}

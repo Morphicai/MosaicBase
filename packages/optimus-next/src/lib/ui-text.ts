@@ -12,6 +12,18 @@ export interface UiText {
   previous: string;
   next: string;
   backToBlog: string;
+  /** 页头：登录入口与用户菜单。 */
+  signIn: string;
+  signUp: string;
+  signOut: string;
+  profile: string;
+  settings: string;
+  loading: string;
+  openMenu: string;
+  closeMenu: string;
+  language: string;
+  /** 文章页：这篇文章还有哪些语言版本。 */
+  alsoAvailableIn: string;
   /** "第 2 / 5 页" */
   pageOf: (page: number, total: number) => string;
 }
@@ -22,6 +34,16 @@ const ZH: UiText = {
   previous: '上一页',
   next: '下一页',
   backToBlog: '返回博客',
+  signIn: '登录',
+  signUp: '注册',
+  signOut: '退出登录',
+  profile: '个人中心',
+  settings: '设置',
+  loading: '加载中…',
+  openMenu: '打开菜单',
+  closeMenu: '关闭菜单',
+  language: '语言',
+  alsoAvailableIn: '其他语言版本',
   pageOf: (page, total) => `第 ${page} / ${total} 页`,
 };
 
@@ -31,6 +53,16 @@ const EN: UiText = {
   previous: 'Previous',
   next: 'Next',
   backToBlog: 'Back to blog',
+  signIn: 'Sign In',
+  signUp: 'Sign Up',
+  signOut: 'Sign Out',
+  profile: 'Profile',
+  settings: 'Settings',
+  loading: 'Loading...',
+  openMenu: 'Open menu',
+  closeMenu: 'Close menu',
+  language: 'Language',
+  alsoAvailableIn: 'Also available in',
   pageOf: (page, total) => `Page ${page} of ${total}`,
 };
 

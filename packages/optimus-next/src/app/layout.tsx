@@ -9,6 +9,7 @@ import Footer from '../components/layout/Footer';
 import { AuthProvider } from '@optimus/auth-ui';
 import { ThemeProvider } from '../design-system';
 import LayoutClient from './LayoutClient';
+import { getChromeSite } from '../lib/site-chrome';
 
 // 获取网站 URL，优先使用环境变量，否则使用默认值
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://example.com';
@@ -123,7 +124,10 @@ export default async function RootLayout({
       : { status: session.data.user ? 'authenticated' : 'anonymous', user: session.data.user, realmKey };
 
   // 语言前缀页面的 lang 来自 proxy 写入的 x-optimus-locale；其余页面保持原来的 "en"。
-  const htmlLang = requestHeaders.get('x-optimus-locale') || 'en';
+  const locale = requestHeaders.get('x-optimus-locale') || undefined;
+  const htmlLang = locale || 'en';
+  // 页头页脚的站点配置：有语言前缀的页面用该语言，其余页面用默认语言。读不到时为 null，不抛错。
+  const site = await getChromeSite(locale);
 
   return (
     <html lang={htmlLang} suppressHydrationWarning>
@@ -140,7 +144,7 @@ export default async function RootLayout({
         />
         <ThemeProvider defaultTheme="auto" storageKey="optimus-theme">
           <AuthProvider realmKey={realmKey} apiBaseUrl="/api" initialState={initialState} initialConfig={publicConfig?.data || undefined}>
-            <LayoutClient>
+            <LayoutClient site={site}>
               {children}
             </LayoutClient>
           </AuthProvider>

@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { ArticleContent } from '../../../../components/article';
-import { localHref } from '../../../../lib/locale';
+import { localHref, nativeLanguageName } from '../../../../lib/locale';
 import { getArticle } from '../../../../lib/public-content';
 import { uiText } from '../../../../lib/ui-text';
 
@@ -29,7 +29,24 @@ export default async function BlogDetailPage({
       </article>
 
       <div className="py-8 border-t border-neutral-200">
-        <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
+        <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12 space-y-6">
+          {/* 译文的 slug 不要求相同，所以链接用后端给出的每个译文自己的 slug */}
+          {article.translations && article.translations.length > 0 && (
+            <nav aria-label={text.alsoAvailableIn} className="flex flex-wrap items-center gap-3 text-sm text-neutral-600">
+              <span>{text.alsoAvailableIn}:</span>
+              {article.translations.map((translation) => (
+                <a
+                  key={translation.language}
+                  href={localHref(`/blog/${encodeURIComponent(translation.slug)}`, translation.language)}
+                  hrefLang={translation.language}
+                  lang={translation.language}
+                  className="text-primary-600 hover:text-primary-700 font-medium"
+                >
+                  {nativeLanguageName(translation.language)}
+                </a>
+              ))}
+            </nav>
+          )}
           <a
             href={localHref('/blog', locale)}
             className="inline-flex items-center text-primary-600 hover:text-primary-700 font-medium transition-colors"

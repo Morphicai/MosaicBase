@@ -1,11 +1,9 @@
-import {
-    isContentPath,
+import { isContentPath,
     isLanguageSegment,
     languageFromPathname,
     localHref,
     stripLanguage,
-    withLanguage,
-} from "../locale";
+    withLanguage, switchLanguageHref, nativeLanguageName } from "../locale";
 
 /**
  * 语言前缀的判定（portal-content-rendering：内容驱动的公开页面使用语言前缀 URL）。
@@ -122,5 +120,38 @@ describe("localHref", () => {
         expect(localHref("#section", "en-US")).toBe("#section");
         // 双斜杠是协议相对地址，不是站内路径。
         expect(localHref("//cdn.example.com/x", "en-US")).toBe("//cdn.example.com/x");
+    });
+});
+
+describe("switchLanguageHref", () => {
+    it("keeps the same page when switching language on the home page and the blog list", () => {
+        expect(switchLanguageHref("/zh-CN", "en-US")).toBe("/en-US");
+        expect(switchLanguageHref("/zh-CN/blog", "en-US")).toBe("/en-US/blog");
+    });
+
+    it("goes to the blog list from an article, because a translation's slug may differ", () => {
+        expect(switchLanguageHref("/zh-CN/blog/hello-world", "en-US")).toBe("/en-US/blog");
+        expect(switchLanguageHref("/zh-CN/blog/中文标题", "en-US")).toBe("/en-US/blog");
+    });
+
+    it("does not carry the query string over", () => {
+        expect(switchLanguageHref("/zh-CN/blog?page=3&category=x", "en-US")).toBe("/en-US/blog");
+    });
+
+    it("returns null where there is nothing to switch: a page without a language", () => {
+        expect(switchLanguageHref("/products", "en-US")).toBeNull();
+        expect(switchLanguageHref("/docs/getting-started", "en-US")).toBeNull();
+        expect(switchLanguageHref("/", "en-US")).toBeNull();
+    });
+});
+
+describe("nativeLanguageName", () => {
+    it("names a language in that language", () => {
+        expect(nativeLanguageName("en-US")).toContain("English");
+        expect(nativeLanguageName("zh-CN")).toContain("中文");
+    });
+
+    it("falls back to the code when the runtime cannot name it", () => {
+        expect(nativeLanguageName("not a language")).toBe("not a language");
     });
 });

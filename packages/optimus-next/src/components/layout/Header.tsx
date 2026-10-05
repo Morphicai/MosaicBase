@@ -3,10 +3,22 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useAuth } from '@optimus/auth-ui';
+import type { ResolvedSiteConfig } from '@optimus/site-contract';
 import { Logo } from '../Logo';
+import { localHref } from '../../lib/locale';
+import { uiText } from '../../lib/ui-text';
 import AuthDialog from './AuthDialog';
+import LanguageSwitch from './LanguageSwitch';
 
-export default function Header() {
+/**
+ * 页头。站点名、Logo 与导航取自站点配置（由根布局取得并传入）；`site` 为 null 表示配置读不到，
+ * 此时只剩 Logo 与登录入口——不写死站点名或导航顶替。站内链接带页面语言前缀。
+ */
+export default function Header({ site }: { site: ResolvedSiteConfig | null }) {
+  const language = site?.language;
+  const text = uiText(language);
+  const to = (href: string) => (language ? localHref(href, language) : href);
+  const navigation = site?.navigation ?? [];
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [authDialogMode, setAuthDialogMode] = useState<'login' | 'register' | null>(null);
@@ -68,45 +80,38 @@ export default function Header() {
       <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
         <div className="flex justify-between items-center h-20">
           {/* Logo - SVG渐变色设计 */}
-          <Link href="/" className="flex items-center space-x-3 group">
+          <Link href={to('/')} className="flex items-center space-x-3 group">
             <div className="transition-transform group-hover:scale-105">
-              <Logo size={40} className="drop-shadow-md group-hover:drop-shadow-lg transition-all" />
+              {site?.logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element -- 站点配置给的是任意已登记媒体的地址
+                <img src={site.logoUrl} alt="" width={40} height={40} className="h-10 w-10 object-contain" />
+              ) : (
+                <Logo size={40} className="drop-shadow-md group-hover:drop-shadow-lg transition-all" />
+              )}
             </div>
-            <span className="text-2xl font-bold text-black dark:text-white tracking-tight">
-              Optimus
-            </span>
+            {site && (
+              <span className="text-2xl font-bold text-black dark:text-white tracking-tight">
+                {site.name}
+              </span>
+            )}
           </Link>
 
           {/* Desktop Navigation - 简洁导航栏 */}
           <nav className="hidden lg:flex items-center space-x-8">
-            <Link
-              href="/products"
-              className="text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
-            >
-              Products
-            </Link>
-            <Link
-              href="/use-cases"
-              className="text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
-            >
-              Use Cases
-            </Link>
-            <Link
-              href="/blog"
-              className="text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
-            >
-              Blog
-            </Link>
-            <Link
-              href="/docs"
-              className="text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
-            >
-              Docs
-            </Link>
+            {navigation.map((link) => (
+              <Link
+                key={`${link.href}|${link.label}`}
+                href={to(link.href)}
+                className="text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
+              >
+                {link.label}
+              </Link>
+            ))}
           </nav>
 
           {/* Right Side Actions - 用户操作区 */}
           <div className="hidden lg:flex items-center space-x-4">
+            <LanguageSwitch languages={site?.enabledLanguages ?? []} label={text.language} />
             {isLoading ? (
               <div className="flex items-center space-x-2">
                 <div className="animate-spin rounded-full h-5 w-5 border-2 border-gray-300 border-t-[#3576f6]"></div>
@@ -153,7 +158,7 @@ export default function Header() {
                           className="block px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700/50 font-medium transition-colors"
                           onClick={() => setShowUserMenu(false)}
                         >
-                          Profile
+                          {text.profile}
                         </Link>
                         
                         <Link
@@ -161,7 +166,7 @@ export default function Header() {
                           className="block px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700/50 font-medium transition-colors"
                           onClick={() => setShowUserMenu(false)}
                         >
-                          Settings
+                          {text.settings}
                         </Link>
                         
                         <div className="border-t border-gray-200 dark:border-slate-700 mt-2 pt-2">
@@ -169,7 +174,7 @@ export default function Header() {
                             onClick={handleLogout}
                             className="block w-full text-left px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 font-medium transition-colors"
                           >
-                            Sign Out
+                            {text.signOut}
                           </button>
                         </div>
                       </div>
@@ -180,10 +185,10 @@ export default function Header() {
             ) : (
               <div className="flex items-center space-x-3">
                 <button type="button" onClick={() => openAuthDialog('login')} className="text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white">
-                  Sign In
+                  {text.signIn}
                 </button>
                 {canRegister && <button type="button" onClick={() => openAuthDialog('register')} className="bg-black dark:bg-white text-white dark:text-black hover:bg-gray-900 dark:hover:bg-gray-100 px-6 py-2 rounded-full font-semibold shadow-md hover:shadow-lg transition-all">
-                  Sign Up
+                  {text.signUp}
                 </button>}
               </div>
             )}
@@ -193,7 +198,7 @@ export default function Header() {
           <div className="lg:hidden flex items-center space-x-2">
             <button
               type="button"
-              aria-label={isMenuOpen ? 'Close menu' : 'Open menu'}
+              aria-label={isMenuOpen ? text.closeMenu : text.openMenu}
               aria-expanded={isMenuOpen}
               onClick={() => setIsMenuOpen(!isMenuOpen)}
               className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors"
@@ -213,40 +218,27 @@ export default function Header() {
         {isMenuOpen && (
           <div className="lg:hidden py-6 border-t border-gray-200 dark:border-slate-700">
             <nav className="flex flex-col space-y-4">
-              <Link
-                href="/products"
-                className="text-base font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
-                onClick={() => setIsMenuOpen(false)}
-              >
-                Products
-              </Link>
-              <Link
-                href="/use-cases"
-                className="text-base font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
-                onClick={() => setIsMenuOpen(false)}
-              >
-                Use Cases
-              </Link>
-              <Link
-                href="/blog"
-                className="text-base font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
-                onClick={() => setIsMenuOpen(false)}
-              >
-                Blog
-              </Link>
-              <Link
-                href="/docs"
-                className="text-base font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
-                onClick={() => setIsMenuOpen(false)}
-              >
-                Docs
-              </Link>
-              
+              {navigation.map((link) => (
+                <Link
+                  key={`${link.href}|${link.label}`}
+                  href={to(link.href)}
+                  className="text-base font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
+                  onClick={() => setIsMenuOpen(false)}
+                >
+                  {link.label}
+                </Link>
+              ))}
+              <LanguageSwitch
+                languages={site?.enabledLanguages ?? []}
+                label={text.language}
+                onNavigate={() => setIsMenuOpen(false)}
+              />
+
               {isLoading ? (
                 <div className="pt-4 border-t border-gray-200 dark:border-slate-700">
                   <div className="flex items-center space-x-2">
                     <div className="animate-spin rounded-full h-5 w-5 border-2 border-gray-300 border-t-[#3576f6]"></div>
-                    <span className="text-sm text-slate-600 dark:text-slate-400">Loading...</span>
+                    <span className="text-sm text-slate-600 dark:text-slate-400">{text.loading}</span>
                   </div>
                 </div>
               ) : isAuthenticated && user ? (
@@ -269,14 +261,14 @@ export default function Header() {
                     className="block text-base font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
                     onClick={() => setIsMenuOpen(false)}
                   >
-                    Profile
+                    {text.profile}
                   </Link>
                   <Link
                     href="/profile"
                     className="block text-base font-medium text-slate-700 dark:text-slate-300 hover:text-black dark:hover:text-white transition-colors"
                     onClick={() => setIsMenuOpen(false)}
                   >
-                    Settings
+                    {text.settings}
                   </Link>
                   <button
                     onClick={() => {
@@ -285,16 +277,16 @@ export default function Header() {
                     }}
                     className="block w-full text-left text-base font-medium text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 transition-colors"
                   >
-                    Sign Out
+                    {text.signOut}
                   </button>
                 </div>
               ) : (
                 <div className="pt-4 border-t border-gray-200 dark:border-slate-700 space-y-3">
                   <button type="button" className="block w-full text-center py-2" onClick={() => openAuthDialog('login')}>
-                    Sign In
+                    {text.signIn}
                   </button>
                   {canRegister && <button type="button" className="block w-full text-center py-2 bg-black dark:bg-white text-white dark:text-black rounded-full font-semibold" onClick={() => openAuthDialog('register')}>
-                    Sign Up
+                    {text.signUp}
                   </button>}
                 </div>
               )}
