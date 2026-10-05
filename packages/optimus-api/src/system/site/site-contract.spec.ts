@@ -172,3 +172,68 @@ describe("home highlight icons", () => {
         );
     });
 });
+
+describe("default site configuration content", () => {
+    const base = defaultSiteConfig();
+    const languages = Object.keys(base.copy);
+
+    it("is valid and keeps the zh-CN / en-US baseline", () => {
+        expect(() => parseSiteConfig(base)).not.toThrow();
+        expect(languages.sort()).toEqual(["en-US", "zh-CN"]);
+    });
+
+    it("shows one group of exactly six highlights in each language, each with an icon", () => {
+        for (const code of languages) {
+            const highlights = base.copy[code].home.highlights;
+            expect(highlights).toHaveLength(6);
+            for (const h of highlights) {
+                expect(h.title.trim()).not.toBe("");
+                expect(h.description.trim()).not.toBe("");
+                expect(SITE_ICONS).toContain(h.icon);
+            }
+            expect(new Set(highlights.map((h) => h.title)).size).toBe(6);
+        }
+    });
+
+    it("uses the same icon for the same entry in both languages", () => {
+        const icons = (code: string) => base.copy[code].home.highlights.map((h) => h.icon);
+        expect(icons("zh-CN")).toEqual(icons("en-US"));
+        expect(new Set(icons("en-US")).size).toBe(6);
+    });
+
+    it("makes no numeric claim about usage, availability or support hours", () => {
+        // 默认文案里任何数字都视为无来源的声称：客户数、可用性百分比、7x24 之类。
+        for (const code of languages) {
+            const copy = base.copy[code];
+            const strings = [
+                copy.name,
+                copy.description,
+                copy.home.eyebrow,
+                copy.home.title,
+                copy.home.description,
+                copy.home.action.label,
+                ...copy.home.highlights.flatMap((h) => [h.title, h.description]),
+                ...copy.navigation.map((l) => l.label),
+                copy.footer.text,
+                ...copy.footer.links.map((l) => l.label),
+            ];
+            for (const s of strings) expect(s).not.toMatch(/[0-9０-９]|%|％/);
+        }
+    });
+
+    it("does not present planned work as a shipped feature", () => {
+        // 规划中的能力不进默认文案：Coming Soon / 即将推出 之类的措辞，以及已知尚不存在的能力。
+        const text = JSON.stringify(base.copy);
+        expect(text).not.toMatch(/coming soon|即将|敬请期待|roadmap|路线图|drag-and-drop|拖拽/i);
+    });
+
+    it("keeps every default link on a page the portal serves", () => {
+        const served = new Set(["/", "/blog", "/docs", "/docs/getting-started"]);
+        for (const code of languages) {
+            const copy = base.copy[code];
+            for (const l of [copy.home.action, ...copy.navigation, ...copy.footer.links]) {
+                expect(served.has(l.href)).toBe(true);
+            }
+        }
+    });
+});

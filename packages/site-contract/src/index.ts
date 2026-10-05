@@ -122,44 +122,127 @@ export function defaultSiteConfig(
         copy: {
             "zh-CN": {
                 name: "Morphix",
-                description: "安放你的故事。",
+                description: "可以自己部署的内容平台。",
                 home: {
-                    eyebrow: "新的一章",
-                    title: "想法值得一个归宿。",
-                    description: "故事、笔记与发现，发布在属于你的空间。",
+                    eyebrow: "Alpha 版本",
+                    title: "一个可以自己部署的内容平台。",
+                    description:
+                        "在同一个后台管理文章、站点文案与服务，再发布到支持多语言的门户。",
                     imageUrl: "",
-                    action: { label: "浏览刊物", href: "/blog" },
-                    highlights: [],
+                    action: { label: "快速开始", href: "/docs/getting-started" },
+                    highlights: [
+                        {
+                            icon: "FileText",
+                            title: "动态内容中心",
+                            description:
+                                "在后台维护文章、数据集合与站点文案，发布后由门户读取。内容与展示分离，改文案不用改代码。",
+                        },
+                        {
+                            icon: "Layout",
+                            title: "微前端嵌入",
+                            description:
+                                "业务服务自带管理页面，在服务目录登记后嵌入统一后台，各服务可以独立开发、发布与回滚。",
+                        },
+                        {
+                            icon: "Link2",
+                            title: "短链接",
+                            description:
+                                "内置短链接服务，可生成并访问短链，用于分享与临时入口。",
+                        },
+                        {
+                            icon: "Shield",
+                            title: "认证与权限",
+                            description:
+                                "统一的登录与权限模型，接口默认拒绝，没有声明权限的操作不会被放行。",
+                        },
+                        {
+                            icon: "Code2",
+                            title: "SDK 与命令行",
+                            description:
+                                "提供前台 SDK、认证 SDK、服务端 SDK 与命令行工具，用同一套接口对接你的应用。",
+                        },
+                        {
+                            icon: "Zap",
+                            title: "面向 Agent",
+                            description:
+                                "服务目录可供 Agent 发现工具，命令行让 Agent 与人使用同一套接口完成操作。",
+                        },
+                    ],
                 },
                 navigation: [
                     { label: "首页", href: "/" },
-                    { label: "刊物", href: "/blog" },
+                    { label: "博客", href: "/blog" },
+                    { label: "文档", href: "/docs" },
                 ],
                 footer: {
-                    text: "值得分享的故事。",
-                    links: [{ label: "刊物", href: "/blog" }],
+                    text: "Morphix，一个仍在迭代中的 Alpha 版本。",
+                    links: [
+                        { label: "博客", href: "/blog" },
+                        { label: "文档", href: "/docs" },
+                    ],
                 },
                 seo: { title: "", description: "" },
             },
             "en-US": {
                 name: "Morphix",
-                description: "A place for your stories.",
+                description: "A content platform you can run yourself.",
                 home: {
-                    eyebrow: "A NEW CHAPTER",
-                    title: "Ideas deserve a home.",
+                    eyebrow: "ALPHA",
+                    title: "A content platform you can run yourself.",
                     description:
-                        "Stories, notes and discoveries. Published in your own space.",
+                        "Manage articles, site copy and services from one admin, then publish them to a portal in every language you enable.",
                     imageUrl: "",
-                    action: { label: "Explore the journal", href: "/blog" },
-                    highlights: [],
+                    action: { label: "Get started", href: "/docs/getting-started" },
+                    highlights: [
+                        {
+                            icon: "FileText",
+                            title: "Dynamic content center",
+                            description:
+                                "Keep articles, data collections and site copy in the admin and let the portal read them once published. Content stays apart from presentation, so changing wording never needs a deploy.",
+                        },
+                        {
+                            icon: "Layout",
+                            title: "Micro-frontend embedding",
+                            description:
+                                "Business services bring their own admin pages and embed into the shared console once registered in the service directory. Each service ships and rolls back on its own.",
+                        },
+                        {
+                            icon: "Link2",
+                            title: "Short links",
+                            description:
+                                "A built-in short link service for generating and resolving short URLs, handy for sharing and temporary entry points.",
+                        },
+                        {
+                            icon: "Shield",
+                            title: "Authentication and permissions",
+                            description:
+                                "One sign-in and permission model, closed by default: an operation that declares no permission is not allowed through.",
+                        },
+                        {
+                            icon: "Code2",
+                            title: "SDKs and command line",
+                            description:
+                                "A client SDK, an auth SDK, a server SDK and a command-line tool, all talking to the same API your application uses.",
+                        },
+                        {
+                            icon: "Zap",
+                            title: "Built for agents",
+                            description:
+                                "Agents can discover tools through the service directory, and the command line lets them use the same API as people do.",
+                        },
+                    ],
                 },
                 navigation: [
                     { label: "Home", href: "/" },
-                    { label: "Journal", href: "/blog" },
+                    { label: "Blog", href: "/blog" },
+                    { label: "Docs", href: "/docs" },
                 ],
                 footer: {
-                    text: "Stories worth sharing.",
-                    links: [{ label: "Journal", href: "/blog" }],
+                    text: "Morphix is an alpha release, still changing.",
+                    links: [
+                        { label: "Blog", href: "/blog" },
+                        { label: "Docs", href: "/docs" },
+                    ],
                 },
                 seo: { title: "", description: "" },
             },
