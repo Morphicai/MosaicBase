@@ -120,6 +120,10 @@ MIT 在依赖兼容性上比 AGPL 宽松得多：不存在"某个依赖与项目
 
 ### 3.3 C 端品牌名一致性〔拟定 Morphix CMS，待确认〕
 
+**品牌架构（用户已定）**：统一品牌 **Morphix**，不同产品使用不同的产品名（MorphixAI 与本产品并列）。产品名的最终值待定；下文的 `Morphix CMS` 是拟定值。
+
+**不采用 `CMP`**：业界检索里 CMP 最常指 **Consent Management Platform**（Cookie 同意横幅，GDPR 相关），其次是 Content *Marketing* Platform、Cloud Management Platform。叫 `Morphix CMP` 会被误认为隐私合规工具，搜索也会落到那一类产品上。
+
 用户答复：品牌是 Morphix，但需要和 AI 产品区分开。核实到的事实：
 
 - AI 产品叫 **MorphixAI**（"AI 驱动的全平台工作台"）；GitHub 组织 `Morphicai` 的显示名也是 MorphixAI；本仓库 `CLAUDE.md` 称这个 CMS 为"MorphixAI 的全栈内容管理系统"。单说"Morphix"会混淆。
