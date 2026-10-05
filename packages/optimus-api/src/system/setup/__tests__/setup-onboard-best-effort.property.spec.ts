@@ -62,6 +62,7 @@ describe("Feature: subapp-lifecycle-protocol, Property 12: onboard 阶段 best-e
             manager: {
                 findOne: jest.fn().mockResolvedValue({ id: "1" }),
                 insert: jest.fn().mockResolvedValue({ identifiers: [{ id: 1 }] }),
+                save: jest.fn().mockResolvedValue(undefined),
                 update: jest.fn().mockResolvedValue(undefined),
                 createQueryBuilder: jest.fn().mockReturnValue({
                     select: jest.fn().mockReturnThis(),

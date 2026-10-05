@@ -17,6 +17,7 @@ import { DictionaryEntity } from "../../dictionary/entities/dictionary.entity";
 import { UserEntity } from "../../user/user.entity";
 import { UserRoleEntity } from "../../user/user-role.entity";
 import { ServiceRegistryEntity } from "../../service-ops/service-registry.entity";
+import { SiteEntity } from "../../site/site.entity";
 import { AuthConnectionEntity } from "../../client-auth/entities/auth-connection.entity";
 import { AuthExternalIdentityEntity } from "../../client-auth/entities/auth-external-identity.entity";
 import { AuthIdentityDomainEntity } from "../../client-auth/entities/auth-identity-domain.entity";
@@ -124,6 +125,7 @@ const ALL_ENTITIES = [
     UserEntity,
     UserRoleEntity,
     ServiceRegistryEntity,
+    SiteEntity,
     AuthIdentityDomainEntity,
     AuthConnectionEntity,
     AuthRealmEntity,
@@ -146,6 +148,7 @@ const ALL_TABLES = [
     "op_sys_user",
     "op_sys_user_role",
     "op_sys_database_info",
+    "op_sys_site",
     "op_auth_identity_domain",
     "op_auth_connection",
     "op_auth_realm",

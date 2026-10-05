@@ -25,6 +25,7 @@ describe("Feature: subapp-lifecycle-protocol, onboard 触发时机与响应体�
             manager: {
                 findOne: jest.fn().mockResolvedValue({ id: "1" }),
                 insert: jest.fn().mockResolvedValue({ identifiers: [{ id: 1 }] }),
+                save: jest.fn().mockResolvedValue(undefined),
                 update: jest.fn().mockResolvedValue(undefined),
                 createQueryBuilder: jest.fn().mockReturnValue({
                     select: jest.fn().mockReturnThis(),

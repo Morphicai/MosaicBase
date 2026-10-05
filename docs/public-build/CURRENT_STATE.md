@@ -191,7 +191,7 @@
 
 以下都是可核查的事实，不是判断。
 
-### 4.1 T06 引入了 4 个未同步的测试回归
+### 4.1 T06 引入了 4 个未同步的测试回归（**已修复**）
 
 `setup.service.ts:377` 新增 `queryRunner.manager.save(SiteEntity, ...)` 写站点配置，但三处测试没同步：
 
@@ -204,7 +204,14 @@
 
 **证据**：`manager.save` 调用数在 T06 之前为 **0**、之后为 **1**；四个 suite 在 T06 之前的分支上与之后同样失败；三个 mock 类 suite 从未 stub `save`。
 
-**修法已验证**（实验后已还原）：前三个补 `runMigrations`/环境变量/`save` stub 可转绿；第四个加 `SiteEntity` 到白名单，**修法未验证**。
+**修法已实施**：四处全部修复，`setup` + `site` + `article` 范围现为 10 suite / 36 测试全通过。
+全量 119 个 spec 下，通过测试从 911 升到 917，失败从 23 降到 17。
+
+**另发现 11 个从未被覆盖的失败 suite**：`jest.unit.config.js` 用白名单模式只跑 104 个 spec，
+`system/oss/`（6 个）、`system/document/`（2 个）、`business/contact/`（2 个）、
+`shared/decorators/`（1 个）共 11 个 suite / 17 个测试**在基线上同样失败且从未进入默认测试范围**。
+根因未查。推进 T02 与 T10 之前应先判定这些文件是「测试过时」还是「实现有问题」。
+详见 [基线文档 §6.2](BASELINE.md)。
 
 **影响**：T06 的验收记录未提及这 4 个失败。[BASELINE.md](BASELINE.md) §6 已如实记录，但当时归因「倾向与 onboard 阶段的 mock 服务未启动有关」——**该归因是错的**，真实根因如上。
 

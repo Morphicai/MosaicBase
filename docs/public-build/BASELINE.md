@@ -114,18 +114,46 @@ cd packages/optimus-ui && pnpm start                    # :8082
 
 ## 6. 测试现状
 
-`optimus-api` 在 `setup` + `site` + `article` 范围内的实况，**两个分支完全一致**：
+`optimus-api` 的测试实况。仓库共有 **119 个 spec**，但 `jest.unit.config.js` 用白名单模式，
+默认只跑其中 104 个；下表按「全量 119」统计。
 
-| | 基线（v2） | v1（`release/public-build-v0.1`） |
+| | 基线 `0f782f9` | 当前 |
 | --- | --- | --- |
-| 失败 suite | 4 | 4 |
-| 失败测试 | 6 | 6 |
-| 通过 | 30 | 45 |
+| 通过测试 | 911 | **917** |
+| 失败测试 | 23 | **17** |
+| 失败 suite | 15 | **11** |
 
-失败的 4 个 suite 全部位于 `system/setup/__tests__/`：`initialize-system-rollback.property.spec.ts`、
-`setup-onboard-best-effort.property.spec.ts`、`setup-onboard-timing.spec.ts`、
-`setup-onboard-integration.sqlite-integration.spec.ts`。它们在 v1 上同样失败，**自 T02 起未绿过**，
-不是本版的回归；根因未查，倾向与 onboard 阶段依赖的 mock 服务未启动有关。
+### 6.1 已修复：T06 引入的 4 个 setup suite
+
+`setup.service.ts:377` 新增 `queryRunner.manager.save(SiteEntity, ...)` 写站点配置，
+但四处测试未同步。**已修复**，`setup` + `site` + `article` 范围现为 10 suite / 36 测试全通过。
+
+| Suite | 缺什么 | 症状 |
+| --- | --- | --- |
+| `setup-onboard-integration.sqlite-integration.spec.ts` | `runMigrations` + `CACHE_PROVIDER`/`STORAGE_PROVIDER` | 库是空的，Setup 返回 400 |
+| `setup-onboard-timing.spec.ts` | mock 的 `manager.save` | `save is not a function` |
+| `setup-onboard-best-effort.property.spec.ts` | 同上 | 同上 |
+| `initialize-system-rollback.property.spec.ts` | entity 白名单缺 `SiteEntity` | `EntityMetadataNotFoundError` |
+
+证据：`manager.save` 调用数在 T06 之前为 0、之后为 1；四个 suite 在 T06 之前的分支上与之后同样失败。
+
+**本文早先版本把这 4 个失败归因为「倾向与 mock 服务未启动有关」，该归因是错的。**
+
+### 6.2 未修复：11 个 suite / 17 个测试，**均不在默认测试白名单内**
+
+这 11 个 suite 在基线上同样失败，与 T01–T07 无关；它们**从未被 `jest.unit.config.js` 覆盖**，
+所以历次"测试通过"的结论都不包含它们。根因未查。
+
+| 范围 | Suite |
+| --- | --- |
+| `system/oss/` | `oss.integration`、`oss.simple`、`aliyun-oss.service`、`minio.service`、`factory/storage.factory`、`utils/proxy-url.utils` |
+| `system/document/` | `document.controller`、`document.service` |
+| `business/contact/` | `contact.controller`、`contact.service` |
+| `shared/decorators/` | `sensitive-word-validation.decorator` |
+
+这些模块中，`system/oss` 是 T05 媒体边界的实现处，`system/document` 与 `business/contact` 属早期实现。
+**在 T02 的 Docker 交付物与 T10 的开源准备推进之前，应先判定这 11 个文件是「测试过时」还是「实现有问题」**——
+在未判定前，不宣称这些模块的测试状态为通过。
 
 基线本身已验证通过的场景（全新 SQLite 空库 + 独立端口实跑）：
 

@@ -3,6 +3,7 @@ import * as http from "http";
 import * as os from "os";
 import * as path from "path";
 import * as fs from "fs";
+import { Connection } from "typeorm";
 import { Test, TestingModule } from "@nestjs/testing";
 import { ValidationPipe, INestApplication } from "@nestjs/common";
 import request from "supertest";
@@ -111,6 +112,8 @@ describe("Setup 安装向导 onboard 阶段真实调用链集成测试(完整 Ap
         process.env.NODE_ENV = "e2e";
         process.env.TEST_MODE = "true";
         process.env.BYPASS_CAPTCHA = "true";
+        process.env.CACHE_PROVIDER = "memory";
+        process.env.STORAGE_PROVIDER = "memory";
         // partner-service 指向真实起的替身服务(验证"正常应答"分支);
         // marketing-service/order-service 刻意不设置,保持
         // builtin-subapps.config.ts 的默认值 http://localhost:8102 /
@@ -126,6 +129,10 @@ describe("Setup 安装向导 onboard 阶段真实调用链集成测试(完整 Ap
         module = await Test.createTestingModule({
             imports: [AppModule],
         }).compile();
+
+        // 与 setup.sqlite-integration.spec.ts 一致：迁移先于应用初始化，
+        // 且缓存/存储走内存实现，避免测试依赖外部服务。
+        await module.get(Connection).runMigrations({ transaction: "each" });
 
         app = module.createNestApplication();
         app.setGlobalPrefix("api");
@@ -151,6 +158,8 @@ describe("Setup 安装向导 onboard 阶段真实调用链集成测试(完整 Ap
         delete process.env.NODE_ENV;
         delete process.env.TEST_MODE;
         delete process.env.BYPASS_CAPTCHA;
+        delete process.env.CACHE_PROVIDER;
+        delete process.env.STORAGE_PROVIDER;
         delete process.env.PARTNER_SERVICE_BASE_URL;
         delete process.env.MARKETING_SERVICE_BASE_URL;
         delete process.env.ORDER_SERVICE_BASE_URL;
