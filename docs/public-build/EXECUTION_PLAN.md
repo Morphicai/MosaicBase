@@ -148,46 +148,69 @@ C 端现在叫 **Optimus**（`<title>`、导航栏、统计文案），而 D-01 
 | --- | --- |
 | 为什么排这里 | 镜像集合要包含新后台，放在后台之后一次做对。API 与 Portal 的镜像部分可以提前验证 |
 | 缺口 | `docker-compose.cms.yml`（146 行、8 服务）、整个 `docker/` 目录、Dockerfile 的 7 个 target 全不在基线 |
-| 能否直接取回 | **不能原样取回**：v1 的 `admin` target 构建并运行的是旧 `optimus-admin`（`Dockerfile` 第 13、21、47–48 行），需按新后台改写。其余服务（api / portal / better-auth / redis / gateway）可参考；对象存储不再取回 `minio.Dockerfile`，改为 RustFS（见 §5.1） |
+| 能否直接取回 | **不能原样取回**：v1 的 `admin` target 构建并运行的是旧 `optimus-admin`（`Dockerfile` 第 13、21、47–48 行），需按新后台改写。其余服务（api / portal / better-auth / redis / gateway）可参考；不再取回 `minio.Dockerfile` 与对象存储服务：默认存储改为内置本地文件系统（见 §5.1） |
 | 基础镜像 | 基线 `node:22.22.1-alpine`，v1 `node:22.22.1-bookworm-slim`，两者都装了 `python3 make g++`；**v1 换镜像的原因没有记录**，取回前需先查明 |
 | 完成判据 | 干净环境按公开文档 → Compose 起 → Setup → 登录 → 重建后数据仍在；声明的 CPU / 存储组合有实测记录 |
 
-### 5.1 对象存储：MinIO 替换为 RustFS〔D-04 修订，2026-10-05〕
+### 5.1 对象存储：默认改为内置本地文件系统〔D-04 修订，2026-10-05〕
 
-**原因**：MinIO 官方公开镜像已被移除，v1 只能从上游源码自行构建。
+**决定**：默认存储是内置的本地文件系统 provider，Compose 里不再有对象存储容器。S3 兼容后端（现有 `minio` 路径，可接 RustFS、AWS S3 等）作为可选。
 
-**已核实的事实**
+**为什么**：MinIO 官方公开镜像已移除；RustFS 是独立容器，成熟度说法不一（官方示例用 `1.0.x`，第三方图表仍标 alpha）；首版需求写明面向**单个自部署实例**，不需要独立对象存储。
 
-| 项 | 内容 | 来源 |
+**已核实的代码事实**
+
+| 事实 | 位置 |
+| --- | --- |
+| 现有 provider 只有 `minio`、`aliyun`、`memory`，没有本地文件系统 | `config.interface.ts:46` |
+| 公开 / 私有的访问控制在 API 层：按数据库里的 `accessType` 判定，非 public 返回 403。存储后端只是字节仓库，桶策略是第二道防线 | `file-proxy.controller.ts:85` |
+| 统一接口 9 个方法：上传、下载、删除、取 URL、临时 URL、上传缩略图、是否存在、文件信息、按 key 上传 buffer | `storage.interface.ts` |
+| 上传是 Multer 内存存储，provider 拿 `file.buffer`；单文件上限 10 MB | `oss.controller.ts:167`、`upload-validation.ts:3` |
+| 临时签名链接目前依赖各存储自带的签名（MinIO `presignedGetObject`、阿里云 `signatureUrl`），**本地文件系统需要自己实现** | `url-signing.utils.ts` |
+| `memory-storage.service.ts`（476 行）已完整实现该接口，可作结构参考 | — |
+
+**候选库调研**（目标：有没有可靠的现成项目可以承担这件事）
+
+| 候选 | 结论 | 依据 |
 | --- | --- | --- |
-| RustFS | Rust 实现的分布式对象存储，**Apache-2.0**，声明 S3 兼容；API 端口 9000、控制台 9001（与 MinIO 相同）；镜像 `rustfs/rustfs`，非 root 运行（UID 10001） | [仓库](https://github.com/rustfs/rustfs) |
-| 成熟度 | 官方页面没有给出稳定性标签；Docker 示例用 `1.0.1`，文中提到过 `1.0.0-beta.11`。第三方文章称 beta 期部分边缘场景可能不一致 | 同上；[Sealos 介绍](https://sealos.io/blog/what-is-rustfs/) |
-| 许可收益 | Apache-2.0 没有 AGPL 的分发义务，**§8 里"镜像含 MinIO 二进制即构成 AGPL 分发"的问题随之消失** | — |
-| 我们的用法 | 客户端是 `minio` npm 包 7.1.3，只调用 9 个标准 S3 操作：`putObject`、`getObject`、`statObject`、`removeObject`、`listObjectsV2`、`makeBucket`、`bucketExists`、`setBucketPolicy`、`presignedGetObject`。**只用预签名 GET，没有预签名 PUT** | `minio.service.ts`、`url-signing.utils.ts` |
-| 影响面 | 约 70 个文件含 minio 字样，核心在 `system/oss/`（`minio.service.ts` 等）、`config/minio.config.ts`、`url-signing.utils.ts`；另有 dev / prod compose、`scripts/minio-init.sh`、`config/port-allocation.json`、`.env.example` 与后台若干文件 | 本次 grep |
+| [FlyDrive](https://flydrive.dev/docs/services/fs) | **不采用** | MIT，作者 Harminder Virk（AdonisJS），GitHub 约 181 星、121 次提交。fs 驱动**没有内置签名 URL**（须自写 `generateSignedURL` 并自行校验），`visibility` 无效；官方页没有说明原子写入、路径穿越防护、流支持。我们已有 `IStorageService`，再套一层抽象是重复，且最难的签名部分它没解决 |
+| unstorage | 不采用 | 键值存储定位，页面没有大文件 / 流式说明 |
+| s3rver / BentoS3 / s3node | 不采用 | s3rver 是测试工具且疑似废弃；后两者偏开发测试、较新、无生产验证 |
+| [write-file-atomic](https://github.com/npm/write-file-atomic) | **采用** | npm 官方组织，ISC（与 MIT 兼容）。写临时文件再重命名，默认 fsync，同一文件的并发写入串行。只支持字符串和 Buffer，**对我们够用**（上传本来就是 Buffer，上限 10 MB）。需新增依赖 |
+| Node 内置 | **采用** | `fs/promises`、`createReadStream`（对应 `downloadFile` 返回的 `Readable`）、`path`、`crypto` |
 
-**尚未验证的点（都是替换前必须实测的，不假设能直接换）**
+**临时签名链接**：不引入库。`node:crypto` 的 HMAC 加过期时间，校验用常数时间比较即可，不增加依赖，链接也比 JWT 短。仓库已有 `@nestjs/jwt ^8`，也可用，但没有必要。这是我的倾向，OpenSpec 阶段可以复核。
 
-| # | 验证项 | 为什么重要 |
-| --- | --- | --- |
-| 1 | **清除桶策略**：代码用 `setBucketPolicy(bucket, "")` 清掉整桶匿名读（T05 修复"整桶匿名 GetObject"时加的）。RustFS 文档有 `DeleteBucketPolicy`，但没找到 minio-js 的空串调用在 RustFS 上的验证 | 这是 T05 公开/私有边界的核心。必须有测试：匿名读私有对象 403、公开图 200 |
-| 2 | **预签名 GET**（含 region 处理） | 私有媒体靠签名链接给拥有者读。第三方称支持 SigV4，我们没有实测 |
-| 3 | **CORS 默认值**：RustFS 的 `RUSTFS_CORS_ALLOWED_ORIGINS` 默认为空，MinIO 默认 `*`（第三方迁移记录） | 我们没有预签名 PUT，浏览器直传场景可能不存在，影响应有限，仍需实测图片在页面里加载 |
-| 4 | **默认凭据**：RustFS 默认 `rustfsadmin` / `rustfsadmin` | PB-11 不允许公开部署带默认弱口令，Compose 必须强制覆盖 |
-| 5 | **版本固定**：不用 `latest`，固定到实测通过的 tag | 成熟度未明示 |
+**约束与完成判据**（不是实施步骤）
 
-**不需要处理的**：现有 dev 库里的 MinIO 数据。项目未上线且数据可重来；RustFS 读取 MinIO 磁盘格式只是未纳入默认构建的预览特性，不依赖。
+| # | 约束 |
+| --- | --- |
+| 1 | 实现 `IStorageService` 全部 9 个方法；缩略图用独立子目录（对应现在的缩略图桶） |
+| 2 | 数据目录**不得被 Caddy 或任何静态服务直接暴露**，只经 API 代理读；`accessType` 判定不变 |
+| 3 | `fileKey` 解析后必须仍在数据根目录内。测试覆盖 `../`、绝对路径、URL 编码绕过、符号链接 |
+| 4 | 写入原子，失败不留半个文件；磁盘写满（`ENOSPC`）给出明确错误 |
+| 5 | 临时链接带过期时间并签名，篡改或过期返回 403；签名密钥来自环境变量，不进仓库、不进镜像 |
+| 6 | 数据目录是 Compose 命名卷；T09 备份必须包含该目录 |
+| 7 | T05 的媒体边界场景在本 provider 上同样通过：匿名读公开图 200、私有 403、拥有者签名读 200、被文章引用的图片删除 409 |
 
-**需要你决定的**
+**对其他任务的影响**
 
-| 事项 | 说明 | 我的建议 |
-| --- | --- | --- |
-| provider 命名 | 配置里的存储提供方标识叫 `minio`，RustFS 与它共用 S3 协议。继续叫 `minio` 会误导 | 改为中性名（如 `s3`）。项目规则允许直接改接口并同步调用方，不留别名 |
-| 客户端库 | 继续用 `minio` npm 包，或换通用的 `@aws-sdk/client-s3` | **我没核实 minio-js 在服务端归档后的维护状态**，先核实再定；换库会扩大改动面 |
+- **T02**：默认 Compose 少一个服务、一个镜像、一套凭据；v1 compose 里的 minio 与 minio-init 不再取回。
+- **T09**：媒体备份就是打包一个目录；"恢复到另一干净实例"更好验证。
+- **T10**：不再有 MinIO 的许可与维护风险。`THIRD_PARTY_NOTICES` 要加 `write-file-atomic`（ISC）。
 
-**与第 0.2 项的关系**：基线里 `system/oss/` 有 6 个失败 suite，都带 minio 字样。替换前必须先判定它们是"测试过时"还是"实现有问题"，否则是在红的测试上做替换，无法区分回归。
+**代价**：只能单机；磁盘满了没有告警；没有 S3 接口给外部用；将来换到对象存储需要另做迁移，不在首版范围。
 
-**完成判据**：上表 1–5 逐项有实测记录；T05 的媒体边界场景（匿名读公开图 200 / 私有 403 / 拥有者签名读 200 / 引用中的图片删除 409）在 RustFS 上重跑通过；Compose 在干净环境起来后图片上传、读取、重建后仍在。
+**S3 兼容路径**：保留现有 `minio` 客户端路径。按 PB-09 "只宣称实测过的组合"，文档里只写我们实测过的后端。原先为 RustFS 列的 5 项验证（桶策略清除、预签名 GET、CORS 默认值、默认凭据 `rustfsadmin`、固定版本）**降为可选**，只在决定官方支持某个 S3 后端时才做，不再阻塞 T02。仓库里 [平台能力需求](../PLATFORM_CAPABILITY_REQUIREMENTS.md) 已有一份记录：RustFS 官方文档列出了 ACL、POST Object、部分 Multipart 等兼容差异，需按能力矩阵接入。我们现有代码没有用到 ACL 与 POST Object，但没有核对过 `putObject` 是否触发 Multipart，这条未验证。
+
+**仍要你决定**
+
+| 事项 | 建议 |
+| --- | --- |
+| provider 标识命名：新增 `local`；现有 `minio` 是否改为中性的 `s3`。默认值设为 `local` | 改名，并把默认设为 `local`。项目规则允许直接改接口并同步调用方，不留别名 |
+| 客户端库：可选路径是否继续用 `minio` npm 包（我没核实它在服务端归档后的维护状态） | 可选路径用到时再核实，不阻塞本项 |
+
+**与第 0.2 项的关系**：基线里 `system/oss/` 有 6 个失败 suite（都带 minio 字样）。新增 provider 之前先判定它们是"测试过时"还是"实现有问题"，否则新 provider 的测试加进去分不清哪些红是原来就有的。
 
 ## 6. 第 4 阶段：T08 用户与认证管理
 
@@ -216,8 +239,8 @@ C 端现在叫 **Optimus**（`<title>`、导航栏、统计文案），而 D-01 
 | 现状 | `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md` 全缺；Dependabot 报 555 项依赖漏洞（28 critical）待按生产可达范围复核 |
 | 交付 | 许可 / 资产 / 依赖处置 → 公开指南 → 首次部署与 API 接入文档 |
 | 许可相关 | 添加 `LICENSE`（MIT）；统一 29 个包的 `license` 字段；核对 6 个未声明许可的依赖；`THIRD_PARTY_NOTICES`；品牌使用说明 |
-| 镜像里的对象存储 | 已改用 RustFS（Apache-2.0），不再有 AGPL 分发问题；仍需把 RustFS 的许可文本列入 `THIRD_PARTY_NOTICES` |
-| 已知待办 | Git 历史秘密清查（PB-11：源码 / Git 历史 / 分支标签 / 文档 / fixture / 截图 / 日志 / 镜像全查）；（原转办到这里的 MinIO 许可与维护风险，随改用 RustFS 转为 §5.1 的验证项） |
+| 镜像里的对象存储 | 默认不再含对象存储，也就不存在分发问题。若文档推荐用户另接 RustFS 或其他 S3 兼容存储，由用户自行部署，我们不分发其二进制 |
+| 已知待办 | Git 历史秘密清查（PB-11：源码 / Git 历史 / 分支标签 / 文档 / fixture / 截图 / 日志 / 镜像全查）；（原转办到这里的 MinIO 许可与维护风险，随默认存储改为内置本地文件系统而消除） |
 | 完成判据 | A-09、A-12 的公开资料部分通过；**完成时须复核 T02–T09 的最终实现，只做前置盘点不算通过** |
 
 LICENSE 文件与 `license` 字段统一是小改动，可以在第 0 阶段先做；终验仍在本阶段。
