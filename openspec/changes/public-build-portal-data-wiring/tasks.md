@@ -43,8 +43,9 @@
 
 ## 7. 清理
 
-- [ ] 7.1 确认 `articleService` 在 `news/*` 之外是否有调用方（`api-examples` 页），无则删除；删除 `app/news/*`，页脚 News 链接改指博客。验证：`grep` 无残留引用，`pnpm --filter optimus-next build` 通过
-- [ ] 7.2 删除 `app/page.tsx` 与 `app/blog/*` 的旧实现，确认没有页面仍引用 `site-features`。验证：`grep -rn "site-features" packages/optimus-next/src` 无结果
+- [x] 7.1 确认 `articleService` 在 `news/*` 之外是否有调用方（`api-examples` 页），无则删除；删除 `app/news/*`，页脚 News 链接改指博客。验证：`grep` 无残留引用，`pnpm --filter optimus-next build` 通过
+  - 实施结果：`articleService` 在 `news/*` 之外仍有调用方（`api-examples` 页，仅开发环境可用），按本任务的前提**予以保留**；只删除了 `app/news/*`。`pnpm build` 通过。
+- [x] 7.2 删除 `app/page.tsx` 与 `app/blog/*` 的旧实现，确认没有页面仍引用 `site-features`。验证：`grep -rn "site-features" packages/optimus-next/src` 无结果
 
 ## 8. 验证与收尾
 
