@@ -7,6 +7,7 @@ import { randomUUID } from "crypto";
 import { join } from "path";
 import { tmpdir } from "os";
 import { rmSync } from "fs";
+import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD, TEST_CAPTCHA_ID, TEST_CAPTCHA_CODE } from "../../shared/testing/credentials";
 
 /**
  * 分语言发布状态（任务 2.5，`article-localization` spec「分语言发布状态」与
@@ -47,15 +48,15 @@ describe("article localization publish boundary", () => {
         await app.init();
         await request(app.getHttpServer())
             .post("/api/setup/initialize")
-            .send({ account: "locadmin", password: "integration-test-password", siteName: "Localized site" })
+            .send({ account: TEST_ADMIN_ACCOUNT, password: TEST_ADMIN_PASSWORD, siteName: "Localized site" })
             .expect(201);
         const login = await request(app.getHttpServer())
             .post("/api/login")
             .send({
-                account: "locadmin",
-                password: "integration-test-password",
-                captchaId: "test-captcha-id",
-                verifyCode: "1234",
+                account: TEST_ADMIN_ACCOUNT,
+                password: TEST_ADMIN_PASSWORD,
+                captchaId: TEST_CAPTCHA_ID,
+                verifyCode: TEST_CAPTCHA_CODE,
             })
             .expect(201);
         authorization = login.body.data.accessToken;

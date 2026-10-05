@@ -7,6 +7,7 @@ import { randomUUID } from "crypto";
 import { join } from "path";
 import { tmpdir } from "os";
 import { rmSync } from "fs";
+import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD, TEST_CAPTCHA_ID, TEST_CAPTCHA_CODE } from "../../shared/testing/credentials";
 
 describe("public site settings HTTP boundary", () => {
     let app: INestApplication, authorization: string;
@@ -40,15 +41,15 @@ describe("public site settings HTTP boundary", () => {
         await app.init();
         await request(app.getHttpServer())
             .post("/api/setup/initialize")
-            .send({ account: "siteadmin", password: "integration-test-password", siteName: "First site" })
+            .send({ account: TEST_ADMIN_ACCOUNT, password: TEST_ADMIN_PASSWORD, siteName: "First site" })
             .expect(201);
         const login = await request(app.getHttpServer())
             .post("/api/login")
             .send({
-                account: "siteadmin",
-                password: "integration-test-password",
-                captchaId: "test",
-                verifyCode: "1234",
+                account: TEST_ADMIN_ACCOUNT,
+                password: TEST_ADMIN_PASSWORD,
+                captchaId: TEST_CAPTCHA_ID,
+                verifyCode: TEST_CAPTCHA_CODE,
             })
             .expect(201);
         authorization = login.body.data.accessToken;

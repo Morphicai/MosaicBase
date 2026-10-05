@@ -7,6 +7,7 @@ import { randomUUID } from "crypto";
 import { join } from "path";
 import { tmpdir } from "os";
 import { rmSync } from "fs";
+import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD, TEST_CAPTCHA_ID, TEST_CAPTCHA_CODE } from "../../shared/testing/credentials";
 
 describe("content publication and media HTTP boundary", () => {
     let app: INestApplication, authorization: string;
@@ -20,9 +21,9 @@ describe("content publication and media HTTP boundary", () => {
         await module.get(Connection).runMigrations({ transaction: "each" });
         app = module.createNestApplication(); app.setGlobalPrefix("api");
         app.useGlobalPipes(new ValidationPipe({ transform: true })); await app.init();
-        await request(app.getHttpServer()).post("/api/setup/initialize").send({ account: "contentadmin", password: "integration-test-password" }).expect(201);
+        await request(app.getHttpServer()).post("/api/setup/initialize").send({ account: TEST_ADMIN_ACCOUNT, password: TEST_ADMIN_PASSWORD }).expect(201);
         // Captcha bypass is confined to this disposable NODE_ENV=e2e app.
-        const login = await request(app.getHttpServer()).post("/api/login").send({ account: "contentadmin", password: "integration-test-password", captchaId: "test-captcha-id", verifyCode: "1234" }).expect(201);
+        const login = await request(app.getHttpServer()).post("/api/login").send({ account: TEST_ADMIN_ACCOUNT, password: TEST_ADMIN_PASSWORD, captchaId: TEST_CAPTCHA_ID, verifyCode: TEST_CAPTCHA_CODE }).expect(201);
         authorization = login.body.data.accessToken;
     }, 90000);
     afterAll(async () => { await app?.close(); for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } for (const suffix of ["", "-wal", "-shm", "-journal"]) rmSync(file + suffix, { force: true }); }, 30000);

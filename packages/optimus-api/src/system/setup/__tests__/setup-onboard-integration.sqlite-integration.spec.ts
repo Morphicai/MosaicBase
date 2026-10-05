@@ -12,6 +12,7 @@ import request from "supertest";
 // `beforeAll` 设置好环境变量之后再用 `require()` 动态加载，不能用文件
 // 顶层的 `import`。
 import type { AppModule as AppModuleType } from "../../../app.module";
+import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } from "../../../shared/testing/credentials";
 
 /**
  * Feature: subapp-lifecycle-protocol, 任务 19（design.md Testing Strategy
@@ -50,8 +51,8 @@ describe("Setup 安装向导 onboard 阶段真实调用链集成测试(完整 Ap
     let partnerServer: http.Server;
     let partnerServerBaseUrl: string;
 
-    const adminAccount = "onboardadmin";
-    const adminPassword = "test123456";
+    const adminAccount = TEST_ADMIN_ACCOUNT;
+    const adminPassword = TEST_ADMIN_PASSWORD;
 
     beforeAll(async () => {
         // 真实起一个 HTTP 服务模拟 partner-service:暴露合法 manifest(不声明
