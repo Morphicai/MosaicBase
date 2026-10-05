@@ -14,6 +14,43 @@ export type LanguageCode = string;
 /** 与 `op_sys_article.language` 同一套写法：`zh-CN` / `en-US`。 */
 const LANGUAGE_PATTERN = /^[a-z]{2}(-[A-Z]{2})?$/;
 
+/**
+ * 首页展示条目可选用的图标：现有首页用到的 18 个 lucide 图标名。
+ *
+ * 固定集合而非自由文本：前台要把名字映射成组件，放开了就会和映射表失配；
+ * 保存时校验，未知值拒绝。图标与语言无关，但跟着条目一起放在各语言的文案里，
+ * 因为条目本身是逐语言的。
+ */
+export const SITE_ICONS = [
+    "Zap",
+    "Layout",
+    "FileText",
+    "Link2",
+    "Edit3",
+    "Users",
+    "Code2",
+    "Shield",
+    "Gauge",
+    "Database",
+    "Building2",
+    "Briefcase",
+    "Sparkles",
+    "Key",
+    "Workflow",
+    "Puzzle",
+    "Boxes",
+    "CreditCard",
+] as const;
+
+export type SiteIcon = (typeof SITE_ICONS)[number];
+
+/** 首页展示条目。`icon` 可选：缺省时前台用默认图标，公开形状里也不出现该键。 */
+export interface SiteHighlight {
+    title: string;
+    description: string;
+    icon?: SiteIcon;
+}
+
 export interface SiteLink {
     label: string;
     href: string;
@@ -29,7 +66,7 @@ export interface LocalizedCopy {
         description: string;
         imageUrl: string;
         action: SiteLink;
-        highlights: { title: string; description: string }[];
+        highlights: SiteHighlight[];
     };
     navigation: SiteLink[];
     footer: { text: string; links: SiteLink[] };
@@ -211,19 +248,28 @@ function language(value: unknown, path: string): LanguageCode {
     return code;
 }
 
-function highlights(value: unknown): { title: string; description: string }[] {
+function highlights(value: unknown, path: string): SiteHighlight[] {
     if (!Array.isArray(value) || value.length > 6)
-        throw Error("site.home.highlights must contain up to 6 entries");
+        throw Error(`${path} must contain up to 6 entries`);
     return value.map((item, i) => {
-        const row = record(
-            item,
-            ["title", "description"],
-            `site.home.highlights.${i}`,
-        );
-        return {
-            title: text(row.title, "highlight.title", 120, true),
-            description: text(row.description, "highlight.description", 500),
+        const at = `${path}.${i}`;
+        const row = record(item, ["title", "description", "icon"], at);
+        const entry: SiteHighlight = {
+            title: text(row.title, `${at}.title`, 120, true),
+            description: text(row.description, `${at}.description`, 500),
         };
+        // 缺省的图标不写键：公开形状里"没有图标"就是没有这个字段。
+        if (row.icon !== undefined) {
+            if (
+                typeof row.icon !== "string" ||
+                !(SITE_ICONS as readonly string[]).includes(row.icon)
+            )
+                throw Error(
+                    `${at}.icon must be one of the supported icons (got ${JSON.stringify(row.icon)?.slice(0, 40)})`,
+                );
+            entry.icon = row.icon as SiteIcon;
+        }
+        return entry;
     });
 }
 
@@ -258,7 +304,7 @@ function localizedCopy(value: unknown, path: string): LocalizedCopy {
                 true,
             ),
             action: link(home.action, `${path}.home.action`),
-            highlights: highlights(home.highlights),
+            highlights: highlights(home.highlights, `${path}.home.highlights`),
         },
         navigation: links(data.navigation, `${path}.navigation`),
         footer: {
@@ -434,7 +480,7 @@ export function parseResolvedSiteConfig(value: unknown): ResolvedSiteConfig {
             description: text(home.description, "site.home.description", 1000),
             imageUrl: safeSiteUrl(home.imageUrl, "site.home.imageUrl", true),
             action: link(home.action, "site.home.action"),
-            highlights: highlights(home.highlights),
+            highlights: highlights(home.highlights, "site.home.highlights"),
         },
         navigation: links(data.navigation, "site.navigation"),
         footer: {

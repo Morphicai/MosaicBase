@@ -74,5 +74,6 @@ module.exports = {
         "**/shared/database/auth-bootstrap-seed.spec.ts",
         "**/setup/__tests__/*.spec.ts",
         "**/setup/setup.sqlite-integration.spec.ts",
+        "**/site/site-contract.spec.ts",
     ],
 };

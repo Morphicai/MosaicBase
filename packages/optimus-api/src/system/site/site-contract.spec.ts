@@ -1,4 +1,10 @@
-import { defaultSiteConfig, parseSiteConfig, resolveSiteConfig, parseResolvedSiteConfig } from "@optimus/site-contract";
+import {
+    defaultSiteConfig,
+    parseSiteConfig,
+    resolveSiteConfig,
+    parseResolvedSiteConfig,
+    SITE_ICONS,
+} from "@optimus/site-contract";
 
 /** 在默认配置上改一处，构造校验用例。 */
 const config = (patch: Record<string, unknown>) => ({ ...defaultSiteConfig("https://example.test"), ...patch });
@@ -91,5 +97,78 @@ describe("site config language contract", () => {
         const resolved = resolveSiteConfig(parsed, "en-US");
         expect(parseResolvedSiteConfig(resolved)).toEqual(resolved);
         expect(() => parseResolvedSiteConfig({ ...resolved, extra: 1 })).toThrow(/unknown fields: extra/);
+    });
+});
+
+describe("home highlight icons", () => {
+    /** 把 highlights 放进某个语言的文案里，构造校验用例。 */
+    const withHighlights = (highlights: unknown[], code = "zh-CN") => {
+        const base = defaultSiteConfig("https://example.test");
+        const copy = { ...base.copy, [code]: { ...base.copy[code], home: { ...base.copy[code].home, highlights } } };
+        return { ...base, copy };
+    };
+
+    it("exports a fixed set of 18 icons", () => {
+        expect(SITE_ICONS).toHaveLength(18);
+        expect(new Set(SITE_ICONS).size).toBe(18);
+    });
+
+    it("accepts every icon in the set", () => {
+        const highlights = SITE_ICONS.slice(0, 6).map((icon) => ({ title: icon, description: "", icon }));
+        const parsed = parseSiteConfig(withHighlights(highlights));
+        expect(parsed.copy["zh-CN"].home.highlights.map((h) => h.icon)).toEqual(SITE_ICONS.slice(0, 6));
+        for (const icon of SITE_ICONS) {
+            expect(() => parseSiteConfig(withHighlights([{ title: "t", description: "", icon }]))).not.toThrow();
+        }
+    });
+
+    it("passes the icon through to the public shape and keeps it through its own validator", () => {
+        const parsed = parseSiteConfig(withHighlights([{ title: "Fast", description: "d", icon: "Zap" }], "en-US"));
+        const resolved = resolveSiteConfig(parsed, "en-US");
+        expect(resolved.home.highlights[0].icon).toBe("Zap");
+        expect(parseResolvedSiteConfig(resolved)).toEqual(resolved);
+    });
+
+    it("rejects an unknown icon and says which entry it is", () => {
+        const bad = withHighlights([
+            { title: "ok", description: "", icon: "Zap" },
+            { title: "bad", description: "", icon: "Skull" },
+        ]);
+        expect(() => parseSiteConfig(bad)).toThrow(/zh-CN.*highlights\.1.*icon.*Skull/s);
+    });
+
+    it("rejects a non-string icon, including an empty one", () => {
+        for (const icon of [1, null, "", "zap", { name: "Zap" }]) {
+            expect(() => parseSiteConfig(withHighlights([{ title: "t", description: "", icon }]))).toThrow(/icon/);
+        }
+    });
+
+    it("rejects an unknown icon in the public shape too, so a stale server cannot leak one", () => {
+        const resolved = resolveSiteConfig(parseSiteConfig(defaultSiteConfig()), "zh-CN");
+        const broken = { ...resolved, home: { ...resolved.home, highlights: [{ title: "t", description: "", icon: "Skull" }] } };
+        expect(() => parseResolvedSiteConfig(broken)).toThrow(/icon/);
+    });
+
+    it("treats an entry without an icon as valid and leaves the field out of the public shape", () => {
+        const parsed = parseSiteConfig(withHighlights([{ title: "Plain", description: "d" }], "en-US"));
+        const resolved = resolveSiteConfig(parsed, "en-US");
+        expect(resolved.home.highlights[0]).toEqual({ title: "Plain", description: "d" });
+        expect("icon" in resolved.home.highlights[0]).toBe(false);
+        expect(JSON.stringify(resolved)).not.toContain('"icon"');
+    });
+
+    it("still accepts a configuration saved before icons existed", () => {
+        // 旧形状：highlights 项只有 title / description，且整份配置没有任何图标。
+        const legacy = withHighlights([
+            { title: "A", description: "a" },
+            { title: "B", description: "b" },
+        ]);
+        expect(() => parseSiteConfig(legacy)).not.toThrow();
+    });
+
+    it("still refuses other unknown fields on a highlight", () => {
+        expect(() => parseSiteConfig(withHighlights([{ title: "t", description: "", color: "red" }]))).toThrow(
+            /unknown fields: color/,
+        );
     });
 });
