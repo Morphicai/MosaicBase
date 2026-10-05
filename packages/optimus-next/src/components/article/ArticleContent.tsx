@@ -8,12 +8,15 @@
 import Link from 'next/link';
 import { Article } from '../../sdk/business/ArticleSDK';
 import { OssImage, RichTextContent } from '../oss';
+import { localHref } from '../../lib/locale';
 
 export interface ArticleContentProps {
   article: Article;
   showMeta?: boolean;
   showTags?: boolean;
   className?: string;
+  /** 当前页面语言：站内链接据此加前缀，日期按它格式化；不传则保持无前缀链接与中文日期。 */
+  language?: string;
 }
 
 export function ArticleContent({
@@ -21,11 +24,13 @@ export function ArticleContent({
   showMeta = true,
   showTags = true,
   className = '',
+  language,
 }: ArticleContentProps) {
+  const to = (path: string) => (language ? localHref(path, language) : path);
   const formatDate = (dateString?: string) => {
     if (!dateString) return '';
     const date = new Date(dateString);
-    return date.toLocaleDateString('zh-CN', {
+    return date.toLocaleDateString(language ?? 'zh-CN', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
@@ -44,7 +49,7 @@ export function ArticleContent({
         {/* 分类 */}
         {article.category && (
           <Link
-            href={`/blog?category=${article.category.code}`}
+            href={to(`/blog?category=${article.category.code}`)}
             className="inline-block text-sm font-medium text-primary-600 hover:text-primary-700 mb-4"
           >
             {article.category.name}
@@ -144,7 +149,7 @@ export function ArticleContent({
             {article.tags.map(tag => (
               <Link
                 key={tag}
-                href={`/blog?tag=${tag}`}
+                href={to(`/blog?tag=${tag}`)}
                 className="px-4 py-2 bg-neutral-100 hover:bg-neutral-200 rounded-full text-neutral-700 text-sm transition-colors"
               >
                 #{tag}

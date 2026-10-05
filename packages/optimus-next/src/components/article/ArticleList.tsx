@@ -18,6 +18,8 @@ export interface ArticleListProps {
   showDate?: boolean;
   emptyMessage?: string;
   className?: string;
+  /** 当前页面语言：站内链接据此加前缀，日期按它格式化；不传则保持无前缀链接与中文日期。 */
+  language?: string;
 }
 
 export function ArticleList({
@@ -30,6 +32,7 @@ export function ArticleList({
   showDate = true,
   emptyMessage = '暂无文章',
   className = '',
+  language,
 }: ArticleListProps) {
   if (articles.length === 0) {
     return (
@@ -58,6 +61,7 @@ export function ArticleList({
             showAuthor={showAuthor}
             showCategory={showCategory}
             showDate={showDate}
+            language={language}
             className="p-4 bg-white rounded-lg border border-neutral-200 hover:border-primary-300 hover:shadow-md transition-all"
           />
         ))}
@@ -75,6 +79,7 @@ export function ArticleList({
           showAuthor={showAuthor}
           showCategory={showCategory}
           showDate={showDate}
+          language={language}
           className="p-4 bg-white rounded-lg border border-neutral-200 hover:border-primary-300 hover:shadow-md transition-all"
         />
       ))}

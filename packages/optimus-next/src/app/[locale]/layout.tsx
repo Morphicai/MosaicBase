@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import HtmlLangSync from '../../components/layout/HtmlLangSync';
 import { isLanguageSegment } from '../../lib/locale';
-import { getSite } from '../../lib/public-content';
+import { getSite, PublicContentError } from '../../lib/public-content';
 
 /**
  * 语言前缀路由（`/{xx-XX}/…`）的入口：语言必须是站点启用的语言，否则 404。
@@ -10,8 +10,9 @@ import { getSite } from '../../lib/public-content';
  * 接到没有对应静态页面的一级路径。`/foo` 这样的无意义路径会走到这里，格式校验过不去，
  * 同样得到 404，而不是被当成语言。
  *
- * 启用语言取自站点配置（不带语言请求即默认语言，响应里带着完整的启用列表）。
- * 站点配置读取失败是服务故障，让它抛出而不是回答 404——见 `lib/public-content.ts`。
+ * 是否启用由后端裁决：请求某语言的站点配置，未启用的语言后端回 400。这里只把这一种
+ * 情形当作 404；其余失败（连不上、5xx、响应不合契约）是服务故障，原样抛出——
+ * 见 `lib/public-content.ts`。页面随后用同一个参数再取站点配置，同一次渲染内共享缓存。
  */
 export default async function LocaleLayout({
   children,
@@ -22,8 +23,12 @@ export default async function LocaleLayout({
 }) {
   const { locale } = await params;
   if (!isLanguageSegment(locale)) notFound();
-  const site = await getSite();
-  if (!site.enabledLanguages.includes(locale)) notFound();
+  try {
+    await getSite(locale);
+  } catch (error) {
+    if (error instanceof PublicContentError && error.status === 400) notFound();
+    throw error;
+  }
 
   return (
     <>

@@ -1,4 +1,5 @@
 import { NextResponse, NextRequest } from 'next/server';
+import { FALLBACK_LANGUAGE, isContentPath, languageFromPathname, withLanguage } from './lib/locale';
 
 /**
  * proxy 承担两件事:demo 页生产隔离 + Multi-Zones 动态路由。
@@ -59,6 +60,41 @@ async function getZoneRoutes(): Promise<ZoneRoute[]> {
   return inflight;
 }
 
+/**
+ * 站点默认语言：无语言前缀的内容路径要 301 到哪个语言，由站点配置说了算。
+ *
+ * 不带 `language` 参数请求公开站点配置，响应里的 `language` 就是站点的默认语言。
+ * 缓存与失败处理沿用 zone 路由的做法：有旧值就先用旧值（过期则后台刷新），
+ * 站点配置暂时不可达时不能让首页跳不出去；冷启动且取不到才回退到 FALLBACK_LANGUAGE。
+ */
+let languageCache: { value: string; fetchedAt: number } | null = null;
+let languageInflight: Promise<string | null> | null = null;
+
+async function fetchDefaultLanguage(): Promise<string | null> {
+  const res = await fetch(`${GATEWAY_URL}/api/public/site`, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(3000),
+  });
+  if (!res.ok) return null;
+  const json: any = await res.json();
+  const language = json?.code === 200 ? json?.data?.language : null;
+  if (typeof language !== 'string' || !language) return null;
+  languageCache = { value: language, fetchedAt: Date.now() };
+  return language;
+}
+
+async function getDefaultLanguage(): Promise<string> {
+  const fresh = languageCache && Date.now() - languageCache.fetchedAt < ZONE_TTL_MS;
+  if (languageCache && fresh) return languageCache.value;
+  if (!languageInflight) {
+    languageInflight = fetchDefaultLanguage()
+      .catch(() => null)
+      .finally(() => { languageInflight = null; });
+  }
+  if (languageCache) return languageCache.value; // 旧值先顶上，刷新在后台跑
+  return (await languageInflight) ?? FALLBACK_LANGUAGE;
+}
+
 function matchZone(pathname: string, routes: ZoneRoute[]): ZoneRoute | undefined {
   return routes.find((z) => {
     const p = z.pathPrefix;
@@ -102,6 +138,8 @@ async function refreshExpiredPlatformCookie(request: NextRequest): Promise<NextR
     const headers = new Headers(request.headers);
     headers.set('cookie', [...current].map(([name, value]) => `${name}=${value}`).join('; '));
     headers.set('x-optimus-page-path', request.nextUrl.pathname);
+    const language = languageFromPathname(request.nextUrl.pathname);
+    if (language) headers.set('x-optimus-locale', language);
     const next = NextResponse.next({ request: { headers } });
     for (const header of setCookies) next.headers.append('set-cookie', header);
     next.headers.set('Cache-Control', 'private, no-store');
@@ -124,6 +162,13 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  // 内容驱动的页面（首页、博客）必须带语言前缀：无前缀的读请求 301 到站点默认语言。
+  // 只处理 GET/HEAD；写请求不该被重定向。
+  if ((request.method === 'GET' || request.method === 'HEAD') && isContentPath(pathname)) {
+    const target = withLanguage(pathname, await getDefaultLanguage());
+    return NextResponse.redirect(new URL(`${target}${search}`, request.url), 301);
+  }
+
   const zone = matchZone(pathname, await getZoneRoutes());
   if (zone) {
     return NextResponse.rewrite(new URL(`${GATEWAY_URL}${pathname}${search}`));
@@ -134,6 +179,9 @@ export async function proxy(request: NextRequest) {
 
   const headers = new Headers(request.headers);
   headers.set('x-optimus-page-path', pathname);
+  // 页面的 <html lang> 与取数语言以 URL 为准；这里把它交给渲染阶段。
+  const language = languageFromPathname(pathname);
+  if (language) headers.set('x-optimus-locale', language);
   return NextResponse.next({ request: { headers } });
 }
 

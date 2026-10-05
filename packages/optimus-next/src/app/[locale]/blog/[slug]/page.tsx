@@ -1,0 +1,46 @@
+import { notFound } from 'next/navigation';
+import { ArticleContent } from '../../../../components/article';
+import { localHref } from '../../../../lib/locale';
+import { getArticle } from '../../../../lib/public-content';
+import { uiText } from '../../../../lib/ui-text';
+
+/**
+ * 博客详情：只按 slug 读取，不再有"数字 ID 兜底"。
+ *
+ * 文章不存在、已撤下、或该语言下没有这篇译文，都是真实的 404；只有内容服务故障才会让
+ * `getArticle` 抛出，落到 `app/error.tsx`——不会把一次故障渲染成"文章不存在"。
+ */
+export default async function BlogDetailPage({
+  params,
+}: {
+  params: Promise<{ locale: string; slug: string }>;
+}) {
+  const { locale, slug } = await params;
+  const article = await getArticle(slug, locale);
+  if (!article) notFound();
+  const text = uiText(locale);
+
+  return (
+    <div className="min-h-screen bg-white">
+      <article className="py-16 lg:py-24">
+        <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
+          <ArticleContent article={article} language={locale} showMeta showTags />
+        </div>
+      </article>
+
+      <div className="py-8 border-t border-neutral-200">
+        <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
+          <a
+            href={localHref('/blog', locale)}
+            className="inline-flex items-center text-primary-600 hover:text-primary-700 font-medium transition-colors"
+          >
+            <svg className="w-5 h-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            {text.backToBlog}
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}

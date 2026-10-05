@@ -8,6 +8,7 @@
 import Link from 'next/link';
 import { Article } from '../../sdk/business/ArticleSDK';
 import { OssImage } from '../oss';
+import { localHref } from '../../lib/locale';
 
 export interface ArticleCardProps {
   article: Article;
@@ -18,6 +19,8 @@ export interface ArticleCardProps {
   showDate?: boolean;
   className?: string;
   imageAspectRatio?: 'video' | 'square' | 'wide';
+  /** 当前页面语言：站内链接据此加前缀，日期按它格式化；不传则保持无前缀链接与中文日期。 */
+  language?: string;
 }
 
 export function ArticleCard({
@@ -29,7 +32,9 @@ export function ArticleCard({
   showDate = true,
   className = '',
   imageAspectRatio = 'video',
+  language,
 }: ArticleCardProps) {
+  const to = (path: string) => (language ? localHref(path, language) : path);
   const aspectRatioClasses = {
     video: 'aspect-video',
     square: 'aspect-square',
@@ -45,7 +50,7 @@ export function ArticleCard({
   const formatDate = (dateString?: string) => {
     if (!dateString) return '';
     const date = new Date(dateString);
-    return date.toLocaleDateString('zh-CN', {
+    return date.toLocaleDateString(language ?? 'zh-CN', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
@@ -56,7 +61,7 @@ export function ArticleCard({
   const coverImageUrl = article.coverImages?.[0] || article.coverImage;
 
   // 优先使用 slug，如果不存在则使用 id
-  const articleUrl = `/blog/${article.slug || article.id}`;
+  const articleUrl = to(`/blog/${article.slug || article.id}`);
 
   return (
     <article className={`group ${variantClasses[variant]} ${className}`}>
@@ -85,7 +90,7 @@ export function ArticleCard({
         {/* 分类标签 */}
         {showCategory && article.category && (
           <Link
-            href={`/blog?category=${article.category.code}`}
+            href={to(`/blog?category=${article.category.code}`)}
             className="text-sm font-medium text-primary-600 hover:text-primary-700 mb-2 inline-block w-fit"
           >
             {article.category.name}
@@ -153,7 +158,7 @@ export function ArticleCard({
             {article.tags.slice(0, 5).map(tag => (
               <Link
                 key={tag}
-                href={`/blog?tag=${tag}`}
+                href={to(`/blog?tag=${tag}`)}
                 className="text-xs px-3 py-1 bg-neutral-100 hover:bg-neutral-200 rounded-full text-neutral-700 transition-colors"
               >
                 {tag}

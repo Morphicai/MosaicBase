@@ -95,28 +95,35 @@ export const getSite = cache(async (language?: string): Promise<ResolvedSiteConf
     return parseResolvedSiteConfig(data);
 });
 
-/** 已发布文章列表。`language` 不指定则由后端按站点默认语言处理。 */
-export const getArticles = cache(
-    async (
-        page = 1,
-        categoryCode = "",
-        keyword = "",
-        pageSize = 12,
-        language?: string,
-    ): Promise<ArticleListResponse> => {
-        const { status, data } = await request("/public/articles", {
-            page,
-            pageSize,
-            categoryCode,
-            keyword,
-            language,
-            sortBy: "publishedAt",
-            sortOrder: "DESC",
-        });
-        if (status !== 200) throw new PublicContentError(`文章列表读取失败（HTTP ${status}）`, status);
-        return data as ArticleListResponse;
-    },
-);
+export interface ArticleListOptions {
+  page?: number;
+  pageSize?: number;
+  categoryCode?: string;
+  keyword?: string;
+  /** 不指定则由后端按站点默认语言处理。 */
+  language?: string;
+}
+
+/** 已发布文章列表，按发布时间倒序。 */
+export async function getArticles({
+  page = 1,
+  pageSize = 12,
+  categoryCode,
+  keyword,
+  language,
+}: ArticleListOptions = {}): Promise<ArticleListResponse> {
+  const { status, data } = await request("/public/articles", {
+    page,
+    pageSize,
+    categoryCode,
+    keyword,
+    language,
+    sortBy: "publishedAt",
+    sortOrder: "DESC",
+  });
+  if (status !== 200) throw new PublicContentError(`文章列表读取失败（HTTP ${status}）`, status);
+  return data as ArticleListResponse;
+}
 
 /**
  * 按 slug 读一篇已发布文章。不存在、已撤下、该语言下没有这篇译文，都是 `null`。

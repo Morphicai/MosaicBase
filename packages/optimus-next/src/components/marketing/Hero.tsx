@@ -9,6 +9,10 @@ import { Button } from '../Button';
 import { DynamicText, DynamicImage } from '../dynamic-content';
 
 export interface HeroProps {
+  /** 直接传入的文案，优先于 `titleKey` / `subtitleKey`（站点配置驱动的页面用这个）。 */
+  eyebrow?: string;
+  title?: string;
+  subtitle?: string;
   titleKey?: string;
   subtitleKey?: string;
   ctaPrimaryText?: string;
@@ -21,12 +25,15 @@ export interface HeroProps {
 }
 
 export function Hero({
+  eyebrow,
+  title,
+  subtitle,
   titleKey,
   subtitleKey,
   ctaPrimaryText = '立即开始',
   ctaPrimaryHref = '/docs/getting-started',
-  ctaSecondaryText = '了解更多',
-  ctaSecondaryHref = '/docs',
+  ctaSecondaryText,
+  ctaSecondaryHref,
   backgroundImageKey,
   variant = 'centered',
   className = '',
@@ -50,8 +57,19 @@ export function Hero({
         <div className={variantClasses[variant]}>
           {/* 内容区 */}
           <div className={variant === 'split' ? 'lg:pr-12' : ''}>
+            {/* 眉题 */}
+            {eyebrow && (
+              <p className="mb-4 text-sm font-semibold tracking-widest text-gray-500 uppercase">
+                {eyebrow}
+              </p>
+            )}
+
             {/* 标题 */}
-            {titleKey ? (
+            {title ? (
+              <h1 className="mb-6 text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight text-black leading-tight text-balance">
+                {title}
+              </h1>
+            ) : titleKey ? (
               <DynamicText
                 contentKey={titleKey}
                 as="h1"
@@ -65,7 +83,11 @@ export function Hero({
             )}
 
             {/* 副标题 */}
-            {subtitleKey ? (
+            {subtitle ? (
+              <p className="mb-8 text-xl sm:text-2xl text-gray-700 leading-relaxed font-light">
+                {subtitle}
+              </p>
+            ) : title ? null /* 直传文案模式：没有副标题就不渲染，不套通用英文兜底 */ : subtitleKey ? (
               <DynamicText
                 contentKey={subtitleKey}
                 as="p"
@@ -87,6 +109,7 @@ export function Hero({
               >
                 {ctaPrimaryText}
               </Button>
+              {ctaSecondaryText && ctaSecondaryHref && (
               <Button
                 variant="outline"
                 size="lg"
@@ -95,6 +118,7 @@ export function Hero({
               >
                 {ctaSecondaryText}
               </Button>
+              )}
             </div>
           </div>
 

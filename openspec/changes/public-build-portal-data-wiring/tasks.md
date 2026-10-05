@@ -22,16 +22,16 @@
 ## 4. C 端：语言路由与取数基础
 
 - [x] 4.1 新增 `src/lib/locale.ts`（语言前缀识别、内容路径白名单、站内链接加前缀）与对应单元测试，白名单只在此处定义。验证：测试覆盖前缀识别、非内容路径不被识别、外部链接 / `mailto:` / 协议相对地址不被改写
-- [ ] 4.2 `src/proxy.ts` 对无前缀的内容路径 301 到默认语言并保留查询串，同时写入 `x-optimus-locale`；不影响调试路径 404 与 zone 路由。验证：`curl -I` 对 `/`、`/blog`、`/blog/x?a=1` 得到 301 与正确 `Location`；`/products`、`/api/…`、`/sitemap.xml` 不被重定向
+- [x] 4.2 `src/proxy.ts` 对无前缀的内容路径 301 到默认语言并保留查询串，同时写入 `x-optimus-locale`；不影响调试路径 404 与 zone 路由。验证：`curl -I` 对 `/`、`/blog`、`/blog/x?a=1` 得到 301 与正确 `Location`；`/products`、`/api/…`、`/sitemap.xml` 不被重定向
 - [x] 4.3 新增 `src/lib/public-content.ts`：站点配置、文章列表、文章详情；404 返回 `null`，网络错误与 5xx 抛出；请求带 `language`。验证：单元测试断言 URL 含语言参数、404 与 5xx 的不同结果
-- [ ] 4.4 新增 `app/[locale]/layout.tsx`，校验语言在启用列表内否则 `notFound()`；根布局读取 `x-optimus-locale` 设置 `<html lang>`；放置同步 `lang` 的小客户端组件。验证：`curl` 取 `/zh-CN` 与 `/en-US` 的 `<html lang>`；组件测试断言路径变化后 `document.documentElement.lang` 更新
+- [x] 4.4 新增 `app/[locale]/layout.tsx`，校验语言在启用列表内否则 `notFound()`；根布局读取 `x-optimus-locale` 设置 `<html lang>`；放置同步 `lang` 的小客户端组件。验证：`curl` 取 `/zh-CN` 与 `/en-US` 的 `<html lang>`；组件测试断言路径变化后 `document.documentElement.lang` 更新
 
 ## 5. C 端：页面
 
-- [ ] 5.1 首页移入 `app/[locale]/page.tsx`，Hero、功能卡片与 CTA 取自站点配置；删除写死的统计与功能数组及 `site-features` 取数函数；图标由名称映射，未知用默认图标；服务不可用时显示故障反馈。验证：首页 HTML 含配置文案；不含 `10K+`、`99.9`、`24/7`；内容服务关闭时页面不空白
+- [x] 5.1 首页移入 `app/[locale]/page.tsx`，Hero、功能卡片与 CTA 取自站点配置；删除写死的统计与功能数组及 `site-features` 取数函数；图标由名称映射，未知用默认图标；服务不可用时显示故障反馈。验证：首页 HTML 含配置文案；不含 `10K+`、`99.9`、`24/7`；内容服务关闭时页面不空白
 - [ ] 5.2 `Header` 与 `Footer` 取站点名、Logo、导航与页脚自站点配置，站内链接带当前语言前缀；语言切换入口只列启用语言。验证：改 en-US 导航标签后刷新，en-US HTML 呈现新值、zh-CN 不变
-- [ ] 5.3 博客列表移入 `app/[locale]/blog/page.tsx` 并改服务端渲染，空结果显示该语言的空状态。验证：禁用 JS 取列表仍含文章标题；无文章的语言显示空状态
-- [ ] 5.4 博客详情移入 `app/[locale]/blog/[slug]/page.tsx`，仅按 slug 读取，不再有数字 ID 兜底；不存在、撤下、缺译文返回真实 404，服务故障返回 5xx。验证：对已发布 / 撤下 / 缺译文 / 停掉 API 四种情形分别 `curl -I`，状态码依次为 200 / 404 / 404 / 5xx
+- [x] 5.3 博客列表移入 `app/[locale]/blog/page.tsx` 并改服务端渲染，空结果显示该语言的空状态。验证：禁用 JS 取列表仍含文章标题；无文章的语言显示空状态
+- [x] 5.4 博客详情移入 `app/[locale]/blog/[slug]/page.tsx`，仅按 slug 读取，不再有数字 ID 兜底；不存在、撤下、缺译文返回真实 404，服务故障返回 5xx。验证：对已发布 / 撤下 / 缺译文 / 停掉 API 四种情形分别 `curl -I`，状态码依次为 200 / 404 / 404 / 5xx
 - [ ] 5.5 `layout.tsx` 与各页的 `generateMetadata` 取自站点配置：标题、描述、`metadataBase`、OG、canonical 指向本语言 URL、hreflang 只声明已发布译文。验证：对已发布双语文章与只发布中文的文章各取一次 HTML，核对 canonical 与 hreflang
 
 - [ ] 5.6 C 端用户可见的 "Optimus" 统一为显示名（**〔名称待定，确定前不实施〕**，见 D-01）：首页与布局已由站点配置驱动，剩余是营销静态页（`products`、`use-cases`、`docs/*`）与 `docs/search/sampleData.ts` 中约 25 行文案；内部标识不改。**产品显示名只定义在一处**（`src/lib/brand.ts` 的单一常量），静态页一律引用它，使日后改名只改一行。验证：`grep -rn "Optimus" packages/optimus-next/src` 的剩余命中全部是代码标识（`OptimusClientSDK`、`x-optimus-*`、`@optimus/*`、`OPTIMUS_*`），渲染出的 HTML 不含 `Optimus`

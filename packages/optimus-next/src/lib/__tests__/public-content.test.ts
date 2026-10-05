@@ -53,13 +53,21 @@ describe("the request carries the language", () => {
     it("asks for the article list in the requested language", async () => {
         const calls = mockFetch(list);
         const { getArticles } = await load();
-        await getArticles(2, "", "", 12, "en-US");
+        await getArticles({ page: 2, language: "en-US" });
         expect(calls[0]).toContain("/api/public/articles?");
         expect(calls[0]).toContain("language=en-US");
         expect(calls[0]).toContain("page=2");
-        // 空的分类与关键词不发送。
+        // 没给的分类与关键词不发送。
         expect(calls[0]).not.toContain("categoryCode=");
         expect(calls[0]).not.toContain("keyword=");
+    });
+
+    it("forwards the category filter", async () => {
+        const calls = mockFetch(list);
+        const { getArticles } = await load();
+        await getArticles({ categoryCode: "news", language: "zh-CN" });
+        expect(calls[0]).toContain("categoryCode=news");
+        expect(calls[0]).toContain("language=zh-CN");
     });
 
     it("asks for an article in the requested language", async () => {
