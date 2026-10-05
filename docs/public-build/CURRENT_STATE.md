@@ -167,7 +167,7 @@
 
 **C 端缺口的具体位置**：
 
-1. `site-contract` 空转依赖——`client-sdk` 侧 `SiteSDK.getConfig(language?)` **已写好可用**，C 端从没调过
+1. `site-contract` 空转依赖——C 端从没引用。**`client-sdk` 在基线里也没有 `SiteSDK`**（只有 Article / Collection / DynamicContent / I18n 四个子 SDK），需要新增；v1 分支上有一份可参考。（本文早先版本写成"已写好可用"，是错的：该结论来自前端勘察，而那次勘察会搜到 `/tmp/t07-base` 里 v1 的文件）
 2. **`ArticleSDK` 类型层没开语言口子**——`client-sdk/src/business/ArticleSDK.ts` 的 `Article` 与 `ArticleListQuery` 都无 `language`/`translationGroup`。后端收 `?language=` 但 SDK 类型不允许传。**这是三层缺口里最靠底层的一个，改页面前得先动它**
 3. 首页 stats 完全写死（见 3.1）
 4. 同页两套配置机制（见 3.1）

@@ -114,14 +114,30 @@ MIT 在依赖兼容性上比 AGPL 宽松得多：不存在"某个依赖与项目
 | | |
 | --- | --- |
 | 现状 | `site-contract` 是空转依赖（声明了，`src/` 零 import）；无语言路由；首页 stats 四项完全写死；`/blog` 与 `/news` 两套并行取数；首页 Hero/CTA 走 `DynamicText`、features 走 `site-features` 字典，两套互不相通的配置机制 |
-| 要做 | 用 `SiteSDK.getConfig(language?)` 取站点配置；补语言前缀路由与 `html lang`；sitemap / robots / hreflang 按语言展开；`/blog` 与 `/news` 取数收敛到一条 |
+| 要做 | 在 `client-sdk` 新增 `SiteSDK`（基线里没有），用它取站点配置；补语言前缀路由与 `html lang`；sitemap / robots / hreflang 按语言展开；`/blog` 与 `/news` 取数收敛到一条 |
 | 关于 v1 | v1 有一份语言路由实现（`/tmp/t07-base` 的 `lib/public-content.ts`、`[locale]/`），但它的页面是 v1 的视觉。**仅作参考，不整体取用**；可以借鉴路由与 sitemap 的做法 |
 | 完成判据 | 匿名首次请求的 HTML 即含站点配置与已发布正文；`<html lang>` 与 URL 语言一致；切换语言内容与索引正确；未启用语言 404 而非回退；**现有页面外观不变** |
 
-### 3.3 C 端品牌名一致性〔待确认，见 §10 第 1 项〕
+### 3.3 C 端品牌名一致性〔拟定 Morphix CMS，待确认〕
 
-C 端现在叫 **Optimus**（`<title>`、导航栏、统计文案），而 D-01 定的是 **Morphix**。PB-01 要求页面标题、社交分享、README 等统一品牌。
-在保持视觉不变的前提下是否统一改名，需要你确认。
+用户答复：品牌是 Morphix，但需要和 AI 产品区分开。核实到的事实：
+
+- AI 产品叫 **MorphixAI**（"AI 驱动的全平台工作台"）；GitHub 组织 `Morphicai` 的显示名也是 MorphixAI；本仓库 `CLAUDE.md` 称这个 CMS 为"MorphixAI 的全栈内容管理系统"。单说"Morphix"会混淆。
+- 公开搜索里叫 Morphix 的开源项目至少 9 个，其中有 AI 桌面应用、AI 代理平台、**一个"内容转换平台"**；没有搜到叫 "Morphix CMS" 的产品。没有做商标检索，MIT 也不授予商标权。
+- C 端现在叫 **Optimus**（首页文案已写作 "Optimus CMS"），约 40 行用户可见文案分布在 14 个文件。
+
+**拟定规则**：AI 产品恒写 `MorphixAI`，本产品恒写 `Morphix CMS`，不单独使用 `Morphix`。C 端用户可见的 "Optimus" 统一改为显示名；站点名本身取自站点配置（Setup 时填写），所以部署者可以替换成自己的名字，平台品牌与部署者品牌因此是分开的（PB-01）。
+
+**C 端范围**：已并入 `public-build-portal-data-wiring` 的任务 4.6。**内部标识不改**：`@optimus/*` 包名、`x-optimus-*` 请求头、`OPTIMUS_*` 环境变量（D-01 决定）。
+
+**公开发布前还要处理的命名**（不在本变更内，已记入待确认清单）：
+
+| 项 | 现状 | 问题 |
+| --- | --- | --- |
+| 仓库名 | `Morphicai/morphixai-cms` | `morphixai` 读起来像 AI 产品的一部分；公开发布前建议改为 `morphix-cms`（GitHub 会保留旧地址的跳转，本地 remote 需更新） |
+| 域名 | AI 产品站点为 `morphix.app`，邮箱域 `morphixai.com` | CMS 官网与演示用子域还是独立域名，要决定 |
+| 商标 | 未检索 | 公开发布前对 "Morphix CMS" 做一次商标检索，我无法替你做法律判断 |
+| Docker 镜像 / npm 作用域 | 未定 | 与仓库名、域名一并确定 |
 
 **阶段完成判据**：A-05（多语言）、A-02 / A-04 的**官网侧**可用 CLI 驱动后台改动后在 C 端验证（验收场景的证据允许 CLI）。后台界面侧在第 2 阶段验。
 
@@ -280,7 +296,9 @@ LICENSE 文件与 `license` 字段统一是小改动，可以在第 0 阶段先�
 
 | # | 事项 | 阻塞 | 建议 |
 | --- | --- | --- | --- |
-| 1 | **C 端品牌名**：现有 C 端叫 Optimus，D-01（我之前自主定的）是 Morphix。保持视觉不变的前提下，名称是否统一为 Morphix？ | 第 1 阶段 3.3；PB-01 | 统一为 Morphix。只改文案与元信息，不动视觉 |
+| 1 | **显示名是否定为 `Morphix CMS`**（规则：AI 产品恒写 `MorphixAI`，本产品恒写 `Morphix CMS`） | 品牌文案、PB-01 | 定为 Morphix CMS。是描述性后缀，与 MorphixAI 一眼可分，且没搜到同名产品 |
+| 1a | **仓库名**是否改为 `morphix-cms` | 公开发布 | 改。`morphixai-cms` 会让人以为是 AI 产品的子项目 |
+| 1b | **域名**：子域（如 `cms.` 挂在现有域名下）还是独立域名 | T11 | 取决于想让 CMS 与 AI 产品多靠近 |
 | 2 | **版权持有人**：LICENSE 里写个人还是公司主体 | T10 的 `LICENSE` | 以实际版权归属为准；若有公司主体需先确认 |
 | 3 | **贡献方式**：是否接受 DCO | T10 的 `CONTRIBUTING.md` | 采用 DCO；或暂不接受外部代码，只收 issue |
 | 4 | **D-06 的理解**是否正确（§1 末尾的说明） | T11 | — |
