@@ -122,8 +122,11 @@ export default async function RootLayout({
       ? { status: 'unavailable', user: null, realmKey }
       : { status: session.data.user ? 'authenticated' : 'anonymous', user: session.data.user, realmKey };
 
+  // 语言前缀页面的 lang 来自 proxy 写入的 x-optimus-locale；其余页面保持原来的 "en"。
+  const htmlLang = requestHeaders.get('x-optimus-locale') || 'en';
+
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={htmlLang} suppressHydrationWarning>
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground">
         {/* harness-fe 运行时观测：C 端门户接入本机 solo daemon(47729,与
             optimus-ui 同一个,agent 侧才能在一处看到两个前端)。mcpUrl 的 /ws
