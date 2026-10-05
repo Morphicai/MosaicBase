@@ -10,7 +10,7 @@ C 端是 `packages/optimus-next`（Next.js 16、App Router）。基线里它与�
 - `src/proxy.ts`（Next 16 的 middleware 约定名）已存在，做调试路径 404 与 zone 路由，matcher 为排除式。
 - `@optimus/site-contract` 已在 `package.json` 声明、`src/` 零引用。`client-sdk` 没有站点配置客户端，文章类型没有 `language`。
 
-后端已具备：`GET /api/public/site?language=`、`GET /api/public/articles?language=`、`…/slug/:slug?language=`。公开文章接口的 `pageSize` 没有上限（仅 `@Min(1)`）。站点配置存于 `op_sys_site.config`（JSON 单列），契约里 `home.highlights` 是**不带图标的扁平列表**，而现有首页的每张功能卡片都有图标。
+后端已具备：`GET /api/public/site?language=`、`GET /api/public/articles?language=`、`…/slug/:slug?language=`。公开文章接口的 `pageSize` 没有上限（仅 `@Min(1)`）。**公开文章的列表项与详情都不返回 `language`，也没有任何办法得知某篇文章在其他语言下对应哪篇**（实测，见 D11）。站点配置存于 `op_sys_site.config`（JSON 单列），契约里 `home.highlights` 是**不带图标的扁平列表**，而现有首页的每张功能卡片都有图标。
 
 规格见 `specs/`。本变更不新增能力，主要让现有 C 端满足 `portal-content-rendering`、`dynamic-content-wiring`、`collection-admin-and-portal` 的既有要求，并补三处规格。
 
@@ -84,6 +84,17 @@ C 端服务端组件通过 `src/lib/public-content.ts` 用 `fetch` 直连 Gatewa
 
 `layout.tsx` 的 `metadata` 改为按请求语言由站点配置生成（名称、描述、`metadataBase` 取公开 URL、OG 图取 `seo.imageUrl`）。`Header` 的站点名与 `Footer` 的页脚文案同样取自配置。
 
+### D11：详情内嵌"已发布译文"，而不是暴露译文组
+
+hreflang 与文章页的语言切换需要知道"这篇文章在别的语言下是哪篇、有没有发布"。译文的 slug **不要求相同**，所以不能靠"同 slug 探测各语言"。
+
+选择：公开详情返回 `translations: [{ language, slug }]`，只含其他语言下已发布的译文；列表项与详情都返回自身的 `language`。可见性判据复用公开详情的判据（已发布、未删除、有已发布版本）。
+
+- **备选 A**：暴露 `translationGroup`，另开一个"按组列译文"的端点——否决：多一个端点与一个内部标识外露，C 端只需要结果。
+- **备选 B**：C 端对每个启用语言按同 slug 各请求一次——否决：slug 可以不同；且是 N 次请求。
+- **代价**：详情多一次按译文组的查询（有 `idx_article_translation_group` 索引，译文数≤启用语言数）。
+- **安全**：只列已发布译文的语言与 slug，这些本来就能被公开访问；不泄露草稿存在性。
+
 ## Risks / Trade-offs
 
 - **营销静态页没有语言版本** → 在 `/en-US` 的导航里点到 `/products` 会进入无前缀、仅英文（部分中文）的页面。缓解：这是明确的非目标，写进 proposal；导航项指向这些页面时保持原样不加前缀。
@@ -101,5 +112,5 @@ C 端服务端组件通过 `src/lib/public-content.ts` 用 `fetch` 直连 Gatewa
 
 ## Open Questions
 
-1. **产品名待定**：`Morphix CMS` 已被用户否决（CMS 表达不了 Auth、微服务底座、微前端底座）。任务 4.6 在名字确定后再实施，**其余任务不依赖它**；显示名集中在单一常量，确定后改一处。站点名本身取自站点配置，不受影响。
-2. **默认首页保留几组**（D4）：只带入"核心功能"一组，还是三组都保留。若要三组都保留，需要给 `highlights` 增加分组字段，会再改一次契约与任务 2.1。**这个问题会改变契约，倾向在实施任务 2.1 之前确认。**
+1. **产品名待定**：`Morphix CMS` 已被用户否决（CMS 表达不了 Auth、微服务底座、微前端底座）。任务 5.6 在名字确定后再实施，**其余任务不依赖它**；显示名集中在单一常量，确定后改一处。站点名本身取自站点配置，不受影响。
+2. **默认首页保留几组**（D4）：只带入"核心功能"一组，还是三组都保留。若要三组都保留，需要给 `highlights` 增加分组字段，会再改一次契约与任务 3.1。**这个问题会改变契约，倾向在实施任务 3.1 之前确认。**

@@ -155,4 +155,58 @@ describe("article localization publish boundary", () => {
         await http().get("/api/public/articles?language=fr-FR").expect(400);
         await http().get("/api/public/articles/slug/shared-slug?language=fr-FR").expect(400);
     });
+
+    it("lists only published translations on public reads, and never leaks unpublished ones", async () => {
+        const category = await post("/api/category").send({ name: "Translations", code: "translations" }).expect(201);
+        const categoryId = category.body.data.id;
+
+        // 译文的 slug 故意不同：hreflang 不能靠"同 slug 探测"。
+        const zh = await post("/api/article")
+            .send({ title: "中文原文", slug: "zh-original", categoryId, content: "<p>中文</p>", language: "zh-CN" })
+            .expect(201);
+        const group = zh.body.data.translationGroup;
+        const en = await post("/api/article")
+            .send({
+                title: "English draft",
+                slug: "en-counterpart",
+                categoryId,
+                content: "<p>SECRET-DRAFT-BODY</p>",
+                language: "en-US",
+                translationGroup: group,
+            })
+            .expect(201);
+        const zhId = zh.body.data.id;
+        const enId = en.body.data.id;
+
+        const readZh = async () => (await http().get("/api/public/articles/slug/zh-original?language=zh-CN").expect(200)).body.data;
+
+        // 英文只是草稿：中文详情不得暗示它存在，也不得带出草稿内容。
+        await post(`/api/article/${zhId}/publish`).expect(201);
+        let detail = await readZh();
+        expect(detail.language).toBe("zh-CN");
+        expect(detail.translations).toEqual([]);
+        expect(JSON.stringify(detail)).not.toContain("SECRET-DRAFT-BODY");
+        expect(JSON.stringify(detail)).not.toContain(group);
+
+        // 英文发布后出现，且带的是英文自己的 slug。
+        await post(`/api/article/${enId}/publish`).expect(201);
+        detail = await readZh();
+        expect(detail.translations).toEqual([{ language: "en-US", slug: "en-counterpart" }]);
+        // 对称：英文详情指回中文；按 id 的读取路径同样带译文。
+        const enDetail = (await http().get("/api/public/articles/slug/en-counterpart?language=en-US").expect(200)).body.data;
+        expect(enDetail.translations).toEqual([{ language: "zh-CN", slug: "zh-original" }]);
+        const byId = (await http().get(`/api/public/articles/${zhId}?language=zh-CN`).expect(200)).body.data;
+        expect(byId.translations).toEqual([{ language: "en-US", slug: "en-counterpart" }]);
+        expect(JSON.stringify(byId)).not.toContain(group);
+
+        // 列表项自带语言。
+        const list = (await http().get("/api/public/articles?language=en-US").expect(200)).body.data.items;
+        expect(list.length).toBeGreaterThan(0);
+        expect(list.every((item: any) => item.language === "en-US")).toBe(true);
+
+        // 撤下英文后，中文详情不再列出它。
+        await post(`/api/article/${enId}/archive`).expect(201);
+        detail = await readZh();
+        expect(detail.translations).toEqual([]);
+    });
 });

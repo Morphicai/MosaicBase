@@ -8,7 +8,7 @@ import { CreateArticleDto } from "./dto/create-article.dto";
 import { UpdateArticleDto } from "./dto/update-article.dto";
 import { FindAllArticleDto } from "./dto/find-all-article.dto";
 import { PaginatedArticleDto } from "./dto/paginated-article.dto";
-import { PublicArticleDetailDto } from "./dto/public-article-detail.dto";
+import { PublicArticleDetailDto, PublicArticleTranslationDto } from "./dto/public-article-detail.dto";
 import { PaginatedArticleListDto } from "./dto/paginated-article-list.dto";
 import { ArticleListItemDto } from "./dto/article-list-item.dto";
 import { ArticleVersionEntity } from "../article-version/entities/article-version.entity";
@@ -413,6 +413,7 @@ export class ArticleService {
             const items: ArticleListItemDto[] = articles.map((article) => ({
                 id: article.id,
                 slug: article.slug,
+                language: article.language,
                 status: "draft",
                 publishedAt: article.publishedAt,
                 createDate: article.createDate,
@@ -512,6 +513,8 @@ export class ArticleService {
             const dto: PublicArticleDetailDto = {
                 id: article.id,
                 slug: article.slug,
+                language: article.language,
+                translations: await this.findPublishedTranslations(article),
                 status: "draft",
                 publishedAt: article.publishedAt,
                 category: article.category,
@@ -672,6 +675,29 @@ export class ArticleService {
     }
 
     /**
+     * 该文章在其他语言下**已发布**的译文（语言 + slug）。
+     *
+     * 可见性判据必须与公开详情完全一致：已发布、未删除、且有已发布版本。
+     * 这是个安全边界——任何一项放宽，都会让访客通过 hreflang 或语言切换链接
+     * 得知一篇尚未公开的译文存在。因此这里复用同样的三个条件，而不是自己另写一套。
+     * 不返回译文组标识：它是内部标识，C 端只需要结果。
+     */
+    private async findPublishedTranslations(article: ArticleEntity): Promise<PublicArticleTranslationDto[]> {
+        if (!article.translationGroup) return [];
+        const rows = await this.articleRepository
+            .createQueryBuilder("article")
+            .select(["article.id", "article.language", "article.slug"])
+            .where("article.translationGroup = :group", { group: article.translationGroup })
+            .andWhere("article.id != :id", { id: article.id })
+            .andWhere("article.status = :status", { status: "published" })
+            .andWhere("article.isDeleted = :isDeleted", { isDeleted: false })
+            .andWhere("article.publishedVersionId IS NOT NULL")
+            .orderBy("article.language", "ASC")
+            .getMany();
+        return rows.map((row) => ({ language: row.language, slug: row.slug }));
+    }
+
+    /**
      * Find article by slug for public API (flattened structure, no version concept)
      * 专门用于公开接口，返回扁平化的数据结构，隐藏版本概念
      */
@@ -713,6 +739,8 @@ export class ArticleService {
             const dto: PublicArticleDetailDto = {
                 id: article.id,
                 slug: article.slug,
+                language: article.language,
+                translations: await this.findPublishedTranslations(article),
                 status: "draft",
                 publishedAt: article.publishedAt,
                 category: article.category,

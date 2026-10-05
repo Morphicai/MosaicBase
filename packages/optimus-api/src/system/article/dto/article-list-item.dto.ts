@@ -11,6 +11,9 @@ export class ArticleListItemDto {
     @ApiProperty({ description: "文章标识符（slug）" })
     slug: string;
 
+    @ApiProperty({ description: "文章语言，如 zh-CN / en-US" })
+    language: string;
+
     @ApiProperty({ description: "文章状态" })
     status: string;
 

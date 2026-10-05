@@ -141,7 +141,7 @@ MIT 在依赖兼容性上比 AGPL 宽松得多：不存在"某个依赖与项目
 
 **拟定规则**：AI 产品恒写 `MorphixAI`，本产品恒写 `Morphix CMS`，不单独使用 `Morphix`。C 端用户可见的 "Optimus" 统一改为显示名；站点名本身取自站点配置（Setup 时填写），所以部署者可以替换成自己的名字，平台品牌与部署者品牌因此是分开的（PB-01）。
 
-**C 端范围**：已并入 `public-build-portal-data-wiring` 的任务 4.6。**内部标识不改**：`@optimus/*` 包名、`x-optimus-*` 请求头、`OPTIMUS_*` 环境变量（D-01 决定）。
+**C 端范围**：已并入 `public-build-portal-data-wiring` 的任务 5.6。**内部标识不改**：`@optimus/*` 包名、`x-optimus-*` 请求头、`OPTIMUS_*` 环境变量（D-01 决定）。
 
 **公开发布前还要处理的命名**（不在本变更内，已记入待确认清单）：
 
