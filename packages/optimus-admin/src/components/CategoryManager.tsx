@@ -10,6 +10,8 @@ import {
     Textarea,
 } from "@optimus/design-system";
 import { api } from "../lib/browser";
+import { useAdminLanguage } from "../lib/i18n/client";
+import { resolveMessage } from "../lib/i18n";
 import type { Category } from "../lib/content";
 
 export default function CategoryManager({
@@ -19,6 +21,7 @@ export default function CategoryManager({
     initial: Category[];
     canWrite: boolean;
 }) {
+    const { t } = useAdminLanguage();
     const [items, setItems] = useState(initial),
         [editing, setEditing] = useState<number | null>(null);
     const [form, setForm] = useState({ name: "", code: "", description: "" }),
@@ -57,7 +60,7 @@ export default function CategoryManager({
         }
     }
     async function remove(item: Category) {
-        if (!window.confirm(`删除分类“${item.name}”？`)) return;
+        if (!window.confirm(t("category.confirm.delete", { name: item.name }))) return;
         setBusy(true);
         setError("");
         try {
@@ -74,8 +77,8 @@ export default function CategoryManager({
     }
     return (
         <div className="max-w-5xl">
-            <h1 className="text-3xl font-bold">分类</h1>
-            <p className="mt-2 text-muted-foreground">用清晰的分类组织文章。</p>
+            <h1 className="text-3xl font-bold">{t("category.title.text")}</h1>
+            <p className="mt-2 text-muted-foreground">{t("category.subtitle.text")}</p>
             {error && (
                 <Notice role="alert" className="mt-5">
                     {error}
@@ -91,7 +94,7 @@ export default function CategoryManager({
                         className="grid min-w-0 gap-4 border-0 p-0 sm:grid-cols-2"
                     >
                         <div>
-                            <Label htmlFor="category-name">分类名称</Label>
+                            <Label htmlFor="category-name">{t("category.label.name")}</Label>
                             <Input
                                 id="category-name"
                                 required
@@ -103,7 +106,7 @@ export default function CategoryManager({
                             />
                         </div>
                         <div>
-                            <Label htmlFor="category-code">分类标识</Label>
+                            <Label htmlFor="category-code">{t("category.label.code")}</Label>
                             <Input
                                 id="category-code"
                                 required
@@ -116,7 +119,7 @@ export default function CategoryManager({
                             />
                         </div>
                         <div className="sm:col-span-2">
-                            <Label htmlFor="category-description">描述</Label>
+                            <Label htmlFor="category-description">{t("category.label.description")}</Label>
                             <Textarea
                                 id="category-description"
                                 value={form.description}
@@ -132,10 +135,10 @@ export default function CategoryManager({
                         <div className="flex gap-2">
                             <Button type="submit">
                                 {busy
-                                    ? "保存中…"
+                                    ? t("category.action.saving")
                                     : editing
-                                    ? "保存分类"
-                                    : "创建分类"}
+                                    ? t("category.action.update")
+                                    : t("category.action.create")}
                             </Button>
                             {editing && (
                                 <Button
@@ -149,7 +152,7 @@ export default function CategoryManager({
                                         });
                                     }}
                                 >
-                                    取消编辑
+                                    {t("category.action.canceledit")}
                                 </Button>
                             )}
                         </div>
@@ -160,11 +163,11 @@ export default function CategoryManager({
                 <Table>
                     <thead>
                         <tr>
-                            <th>名称</th>
-                            <th>标识</th>
-                            <th>类型</th>
+                            <th>{t("category.table.name")}</th>
+                            <th>{t("category.table.code")}</th>
+                            <th>{t("category.table.kind")}</th>
                             <th>
-                                <span className="sr-only">操作</span>
+                                <span className="sr-only">{t("category.table.actions")}</span>
                             </th>
                         </tr>
                     </thead>
@@ -175,7 +178,7 @@ export default function CategoryManager({
                                 <td>{item.code}</td>
                                 <td>
                                     <Badge>
-                                        {item.isBuiltIn ? "内置" : "自定义"}
+                                        {item.isBuiltIn ? t("category.kind.builtin") : t("category.kind.custom")}
                                     </Badge>
                                 </td>
                                 <td>
@@ -196,7 +199,7 @@ export default function CategoryManager({
                                                     });
                                                 }}
                                             >
-                                                编辑
+                                                {t("category.action.edit")}
                                             </Button>
                                             <Button
                                                 size="sm"
@@ -206,7 +209,7 @@ export default function CategoryManager({
                                                     void remove(item)
                                                 }
                                             >
-                                                删除
+                                                {t("category.action.delete")}
                                             </Button>
                                         </div>
                                     )}

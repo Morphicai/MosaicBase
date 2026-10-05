@@ -143,6 +143,14 @@ export const ArticleErrorMessages: Record<ArticleHttpCode, Record<I18nType, stri
         [I18nType.CHINESE]: "封面图片分辨率不符合要求",
         [I18nType.ENGLISH]: "Cover image resolution does not meet requirements",
     },
+    [ArticleHttpCode.ARTICLE_LANGUAGE_NOT_ENABLED]: {
+        [I18nType.CHINESE]: "该语言未在站点启用语言中声明",
+        [I18nType.ENGLISH]: "The language is not declared in the site's enabled languages",
+    },
+    [ArticleHttpCode.ARTICLE_TRANSLATION_LANGUAGE_EXISTS]: {
+        [I18nType.CHINESE]: "该译文组已存在这种语言的译文",
+        [I18nType.ENGLISH]: "This translation group already has a translation in that language",
+    },
 
     // Version related errors
     [ArticleHttpCode.VERSION_NOT_FOUND]: {

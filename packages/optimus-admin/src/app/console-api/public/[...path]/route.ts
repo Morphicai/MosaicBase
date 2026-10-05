@@ -13,12 +13,12 @@ async function proxy(
             : [];
     if (!allowed.includes(path))
         return NextResponse.json(
-            { code: 404, msg: "接口不存在" },
+            { code: 404, error: "NOT_FOUND", msg: "接口不存在" },
             { status: 404 },
         );
     if (request.method === "POST" && !originAllowed(request))
         return NextResponse.json(
-            { code: 403, msg: "请求来源不允许" },
+            { code: 403, error: "FORBIDDEN_ORIGIN", msg: "请求来源不允许" },
             { status: 403 },
         );
     try {
@@ -38,7 +38,7 @@ async function proxy(
         });
     } catch {
         return NextResponse.json(
-            { code: 503, msg: "平台服务暂时不可用，请稍后重试" },
+            { code: 503, error: "UNAVAILABLE", msg: "平台服务暂时不可用，请稍后重试" },
             { status: 503 },
         );
     }

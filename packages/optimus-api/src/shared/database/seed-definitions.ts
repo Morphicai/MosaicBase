@@ -15,7 +15,7 @@
  * 记录"这个环境最初使用了哪个模板"，不是已有环境的自动升级开关；已有数据的修复
  * 或迁移仍必须使用 TypeORM migration。
  */
-export const BOOTSTRAP_DATA_REVISION = "2026-10-05.2";
+export const BOOTSTRAP_DATA_REVISION = "2026-10-05.3";
 
 /**
  * 单张表的种子数据描述。
@@ -313,6 +313,8 @@ export const categorySeed: SeedTableDefinition<CategorySeedRow> = {
 export interface ArticleSeedRow {
     id: number;
     slug: string;
+    language: string;
+    translationGroup: string;
     status: string;
     publishedAt: string;
     currentVersionId: number;
@@ -323,12 +325,13 @@ export interface ArticleSeedRow {
 }
 
 /**
- * uniqueBy 用 `slug`：op_sys_article 的 `idx_slug`（`UNIQUE`）
- * 是现状 INSERT IGNORE 真正依赖的唯一约束（不是主键 id）。
+ * uniqueBy 用 `language` + `slug`：`slug` 的唯一性自
+ * 1791170000000-ArticleLocalization 起是**语言内**的（`uk_article_language_slug`），
+ * 不再是全局唯一，单查 `slug` 会漏判其他语言的同名行。
  */
 export const articleSeed: SeedTableDefinition<ArticleSeedRow> = {
     table: "op_sys_article",
-    uniqueBy: ["slug"],
+    uniqueBy: ["language", "slug"],
     // 见 SeedTableDefinition.deferredFields 头注释：与 op_sys_article_version
     // 互相引用，先插入 null，article_version 写入后由 Seed_Runner 统一补写。
     deferredFields: ["currentVersionId", "publishedVersionId"],
@@ -336,10 +339,31 @@ export const articleSeed: SeedTableDefinition<ArticleSeedRow> = {
         {
             id: 1,
             slug: "welcome-to-morphix",
+            language: "zh-CN",
+            // 与迁移回填规则一致（`translation_group = id`）：种子行是全新安装
+            // 路径下的「第一行」，升级路径下 id=1 那一行也回填成同一个值，
+            // 两条路径得到同一个译文组标识，排查时不会出现同一篇文章两个组 id。
+            translationGroup: "1",
             status: "published",
             publishedAt: "2024-01-01 10:00:00",
             currentVersionId: 1,
             publishedVersionId: 1,
+            categoryId: 1,
+            userId: "1",
+            isDeleted: false,
+        },
+        {
+            // 同一篇文章的英文译文：共享译文组 "1"，可复用同一个 slug
+            // （slug 唯一性只在该语言内成立，见 design.md D2）。两行各自独立
+            // 持有发布状态——这是「分语言发布」在种子数据里的范例。
+            id: 2,
+            slug: "welcome-to-morphix",
+            language: "en-US",
+            translationGroup: "1",
+            status: "published",
+            publishedAt: "2024-01-01 10:00:00",
+            currentVersionId: 2,
+            publishedVersionId: 2,
             categoryId: 1,
             userId: "1",
             isDeleted: false,
@@ -381,6 +405,39 @@ export const articleVersionSeed: SeedTableDefinition<ArticleVersionSeedRow> = {
         {
             id: 1,
             articleId: 1,
+            versionNumber: 1,
+            // 这是一篇中文文章的版本内容，标题与正文都用中文——文案语言必须与
+            // 文章行的 `language` 一致，否则访客按语言取到的是另一种语言的正文。
+            title: "欢迎使用 Morphix",
+            summary:
+                "Morphix 是一个基于 NestJS、React 与 Next.js 构建的现代内容管理系统",
+            content: `欢迎使用 Morphix
+
+Morphix 是面向现代 Web 应用的全栈内容管理系统。后端使用 NestJS，管理后台使用 React，面向访客的前端使用 Next.js，为内容、用户、权限与文件的管理提供了坚实的基础。
+
+主要能力：
+- 带版本管理的内容编辑
+- 基于角色的访问控制与权限
+- 文件上传与存储管理
+- 现代管理后台
+- RESTful API 架构
+- 全程 TypeScript，类型安全
+
+Morphix 让开发者与内容创作者都能轻松构建和运营复杂的 Web 应用。`,
+            publicationMeta: { slug: "welcome-to-morphix", categoryId: 1 },
+            coverImages: null,
+            sortWeight: 100,
+            seoTitle: "欢迎使用 Morphix",
+            seoDescription: "Morphix —— 基于 NestJS、React 与 Next.js 构建的现代内容管理系统",
+            seoKeywords: "Morphix,内容管理系统,NestJS,React,Next.js",
+            status: "published",
+            isCurrent: true,
+            userId: "1",
+        },
+        {
+            // 英文译文的第一版：与中文版本各自独立，互不影响发布状态。
+            id: 2,
+            articleId: 2,
             versionNumber: 1,
             title: "Welcome to Morphix",
             summary:

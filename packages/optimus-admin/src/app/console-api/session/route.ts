@@ -19,7 +19,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
     if (!originAllowed(request))
         return NextResponse.json(
-            { code: 403, msg: "请求来源不允许" },
+            { code: 403, error: "FORBIDDEN_ORIGIN", msg: "请求来源不允许" },
             { status: 403 },
         );
     try {
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
         return outgoing;
     } catch {
         return NextResponse.json(
-            { code: 503, msg: "登录服务暂时无法连接，请重试" },
+            { code: 503, error: "UNAVAILABLE", msg: "登录服务暂时无法连接，请重试" },
             { status: 503 },
         );
     }
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
     if (!originAllowed(request))
         return NextResponse.json(
-            { code: 403, msg: "请求来源不允许" },
+            { code: 403, error: "FORBIDDEN_ORIGIN", msg: "请求来源不允许" },
             { status: 403 },
         );
     const response = NextResponse.json(

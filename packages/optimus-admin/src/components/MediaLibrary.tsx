@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Badge, Button, Input, Label, Notice } from "@optimus/design-system";
 import { ImagePlus, LockKeyhole } from "lucide-react";
 import { api } from "../lib/browser";
+import { useAdminLanguage } from "../lib/i18n/client";
+import { resolveMessage } from "../lib/i18n";
 import { mediaPreviewUrl, type Media } from "../lib/content";
 
 export default function MediaLibrary({
@@ -12,6 +14,7 @@ export default function MediaLibrary({
     canWrite: boolean;
     onSelect?: (file: Media) => void;
 }) {
+    const { t } = useAdminLanguage();
     const [files, setFiles] = useState<Media[]>([]),
         [total, setTotal] = useState(0),
         [page, setPage] = useState(1);
@@ -64,7 +67,7 @@ export default function MediaLibrary({
         }
     }
     async function remove(file: Media) {
-        if (!window.confirm("删除这张图片？被文章版本引用的图片会保留。"))
+        if (!window.confirm(t("media.confirm.delete")))
             return;
         setBusy(true);
         try {
@@ -89,7 +92,7 @@ export default function MediaLibrary({
             {canWrite && (
                 <div className="mb-6 flex flex-wrap items-end gap-4 border-b border-border pb-6">
                     <div>
-                        <Label htmlFor="media-visibility">上传可见性</Label>
+                        <Label htmlFor="media-visibility">{t("media.upload.visibility")}</Label>
                         <select
                             id="media-visibility"
                             className="h-11 rounded-md border border-input bg-card px-3"
@@ -101,12 +104,12 @@ export default function MediaLibrary({
                                 )
                             }
                         >
-                            <option value="private">私有 · 仅拥有者</option>
-                            <option value="public">公开 · 可用于文章</option>
+                            <option value="private">{t("media.visibility.private")}</option>
+                            <option value="public">{t("media.visibility.public")}</option>
                         </select>
                     </div>
                     <div className="min-w-0 flex-1">
-                        <Label htmlFor="media-upload">上传图片</Label>
+                        <Label htmlFor="media-upload">{t("media.upload.label")}</Label>
                         <Input
                             id="media-upload"
                             type="file"
@@ -119,7 +122,7 @@ export default function MediaLibrary({
                         />
                     </div>
                     <p className="w-full text-xs text-muted-foreground">
-                        PNG、JPEG、GIF、WebP，最大 10 MB。公开图片可被访客访问。
+                        {t("media.upload.hint")}
                     </p>
                 </div>
             )}
@@ -131,7 +134,7 @@ export default function MediaLibrary({
                         size="sm"
                         onClick={() => void load(page)}
                     >
-                        重试列表
+                        {t("media.retry.list")}
                     </Button>
                 </Notice>
             )}
@@ -140,12 +143,12 @@ export default function MediaLibrary({
                 className="mb-4 text-sm text-muted-foreground"
             >
                 {busy
-                    ? "正在处理…"
+                    ? t("media.state.processing")
                     : loading
-                    ? "正在读取媒体…"
+                    ? t("media.state.loading")
                     : onSelect
-                    ? "选择公开图片用于正文或封面。"
-                    : `共 ${total} 个文件`}
+                    ? t("media.pick.hint")
+                    : t("media.summary.count", { total })}
             </p>
             {shown.length ? (
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
@@ -153,7 +156,7 @@ export default function MediaLibrary({
                         <div
                             key={file.id}
                             role="group"
-                            aria-label={`媒体 #${file.id}`}
+                            aria-label={t("media.file.aria", { id: file.id })}
                             className="min-w-0 overflow-hidden rounded-lg border border-border bg-card"
                         >
                             <div className="flex aspect-[4/3] items-center justify-center bg-muted">
@@ -161,13 +164,13 @@ export default function MediaLibrary({
                                 file.accessType === "public" ? (
                                     <img
                                         src={mediaPreviewUrl(file)}
-                                        alt={`媒体 #${file.id}`}
+                                        alt={t("media.file.aria", { id: file.id })}
                                         className="size-full object-contain"
                                     />
                                 ) : (
                                     <LockKeyhole
                                         className="size-6 text-muted-foreground"
-                                        aria-label="私有文件"
+                                        aria-label={t("media.private.aria")}
                                     />
                                 )}
                             </div>
@@ -178,8 +181,8 @@ export default function MediaLibrary({
                                     </span>
                                     <Badge>
                                         {file.accessType === "public"
-                                            ? "公开"
-                                            : "私有"}
+                                            ? t("media.access.public")
+                                            : t("media.access.private")}
                                     </Badge>
                                 </div>
                                 <p className="mt-2 truncate text-xs text-muted-foreground">
@@ -193,7 +196,7 @@ export default function MediaLibrary({
                                         size="sm"
                                         onClick={() => onSelect(file)}
                                     >
-                                        使用图片
+                                        {t("media.action.use")}
                                     </Button>
                                 ) : (
                                     canWrite && (
@@ -204,7 +207,7 @@ export default function MediaLibrary({
                                             disabled={busy}
                                             onClick={() => void remove(file)}
                                         >
-                                            删除
+                                            {t("media.action.delete")}
                                         </Button>
                                     )
                                 )}
@@ -221,11 +224,11 @@ export default function MediaLibrary({
                         />
                         <h2 className="font-semibold">
                             {onSelect
-                                ? "这一页没有公开图片"
-                                : "媒体库还没有文件"}
+                                ? t("media.empty.public")
+                                : t("media.empty.all")}
                         </h2>
                         <p className="mt-2 text-sm text-muted-foreground">
-                            上传一张图片，或翻页选择已有文件。
+                            {t("media.empty.hint")}
                         </p>
                     </div>
                 )
@@ -237,7 +240,7 @@ export default function MediaLibrary({
                     disabled={page <= 1 || loading}
                     onClick={() => setPage(page - 1)}
                 >
-                    上一页
+                    {t("media.pager.previous")}
                 </Button>
                 <span className="self-center text-sm">{page}</span>
                 <Button
@@ -246,7 +249,7 @@ export default function MediaLibrary({
                     disabled={page * 24 >= total || loading}
                     onClick={() => setPage(page + 1)}
                 >
-                    下一页
+                    {t("media.pager.next")}
                 </Button>
             </div>
         </div>

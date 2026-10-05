@@ -1,4 +1,5 @@
 import { NextResponse, NextRequest } from 'next/server';
+import { DEFAULT_LANGUAGE, isLocaleExempt, localeFromPathname } from './lib/locale';
 
 /**
  * proxy 承担两件事:demo 页生产隔离 + Multi-Zones 动态路由。
@@ -116,6 +117,26 @@ async function refreshExpiredPlatformCookie(request: NextRequest): Promise<NextR
   }
 }
 
+/**
+ * 把无语言前缀的公开路径 301 到默认语言。
+ *
+ * 只处理 GET/HEAD：301 会被浏览器与中间层长期缓存，把 POST 之类的写操作也
+ * 重定向过去会让请求体在重定向中丢失，且缓存下来后无法撤销。
+ *
+ * 排除项见 `isLocaleExempt`（API、账户/控制台入口、静态资源、sitemap/robots）：
+ * 那些地址需要跨语言稳定，不能带语言段。
+ */
+function localeRedirect(request: NextRequest): NextResponse | null {
+  const { pathname, search } = request.nextUrl;
+  if (request.method !== 'GET' && request.method !== 'HEAD') return null;
+  if (isLocaleExempt(pathname)) return null;
+  if (localeFromPathname(pathname)) return null;
+  return NextResponse.redirect(
+    new URL(`/${DEFAULT_LANGUAGE}${pathname === '/' ? '' : pathname}${search}`, request.url),
+    301,
+  );
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
@@ -134,11 +155,18 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL(`${GATEWAY_URL}${pathname}${search}`));
   }
 
+  const redirect = localeRedirect(request);
+  if (redirect) return redirect;
+
   const refreshed = await refreshExpiredPlatformCookie(request);
   if (refreshed) return refreshed;
 
   const headers = new Headers(request.headers);
   headers.set('x-optimus-page-path', pathname);
+  // 语言段传给服务端组件：根布局据此设 `<html lang>`，取数函数据此请求对应语言的
+  // 内容。带前缀的公开路径才有值。
+  const locale = localeFromPathname(pathname);
+  if (locale) headers.set('x-optimus-locale', locale);
   return NextResponse.next({ request: { headers } });
 }
 

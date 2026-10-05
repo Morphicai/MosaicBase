@@ -1,12 +1,28 @@
+/**
+ * 站点配置契约：存储形状（`SiteConfig`）与公开形状（`ResolvedSiteConfig`）。
+ *
+ * 存储在 `op_sys_site.config`（`simple-json` 单列）里的是 `SiteConfig`——
+ * 语言中立字段留在顶层，可运营文案按语言收进 `copy` 映射。对外发布时用
+ * `resolveSiteConfig(config, language)` 摊平成 `ResolvedSiteConfig`，形状与
+ * 本变更之前的扁平 `SiteConfig` 一致（外加 `language` / `copyMissing`），
+ * 因此门户组件读 `site.name` 的写法不用改。
+ *
+ * 存储决策见 `openspec/changes/public-build-localization/design.md` D3。
+ */
+export type LanguageCode = string;
+
+/** 与 `op_sys_article.language` 同一套写法：`zh-CN` / `en-US`。 */
+const LANGUAGE_PATTERN = /^[a-z]{2}(-[A-Z]{2})?$/;
+
 export interface SiteLink {
     label: string;
     href: string;
 }
-export interface SiteConfig {
+
+/** 与语言绑定的可运营文案。切换语言时整体替换，不做逐字段合并。 */
+export interface LocalizedCopy {
     name: string;
     description: string;
-    publicUrl: string;
-    logoUrl: string;
     home: {
         eyebrow: string;
         title: string;
@@ -17,36 +33,104 @@ export interface SiteConfig {
     };
     navigation: SiteLink[];
     footer: { text: string; links: SiteLink[] };
-    seo: { title: string; description: string; imageUrl: string };
+    seo: { title: string; description: string };
 }
+
+/**
+ * 存储形状。语言中立的是 `publicUrl` / `logoUrl` / `seo.imageUrl` /
+ * `defaultLanguage` / `enabledLanguages`——它们不随请求语言变化。
+ *
+ * `copy` 的键必须都在 `enabledLanguages` 内；某个已启用语言没有对应文案是
+ * 允许的（公开面回退到默认语言并标 `copyMissing`），但
+ * `copy[defaultLanguage]` 必须存在——它是所有回退的终点。
+ */
+export interface SiteConfig {
+    publicUrl: string;
+    logoUrl: string;
+    defaultLanguage: LanguageCode;
+    enabledLanguages: LanguageCode[];
+    copy: Record<LanguageCode, LocalizedCopy>;
+    seo: { imageUrl: string };
+}
+
+/** 公开形状：某一语言的扁平文案，附实际采用的语言与是否回退。 */
+export interface ResolvedSiteConfig {
+    name: string;
+    description: string;
+    publicUrl: string;
+    logoUrl: string;
+    home: LocalizedCopy["home"];
+    navigation: SiteLink[];
+    footer: LocalizedCopy["footer"];
+    seo: { title: string; description: string; imageUrl: string };
+    language: LanguageCode;
+    copyMissing: boolean;
+    /**
+     * 站点声明的启用语言（不含文案）。
+     *
+     * 公开面需要它来生成 hreflang 与 sitemap：两者都要知道「站点还有哪些语言」，
+     * 而逐语言取文案的代价过高。它不含任何文案内容，泄漏风险为零。
+     */
+    enabledLanguages: LanguageCode[];
+}
+
 export function defaultSiteConfig(
     publicUrl = "http://localhost:8086",
 ): SiteConfig {
     return {
-        name: "Morphix",
-        description: "A place for your stories.",
         publicUrl,
         logoUrl: "",
-        home: {
-            eyebrow: "A NEW CHAPTER",
-            title: "Ideas deserve a home.",
-            description:
-                "Stories, notes and discoveries. Published in your own space.",
-            imageUrl: "",
-            action: { label: "Explore the journal", href: "/blog" },
-            highlights: [],
+        defaultLanguage: "zh-CN",
+        enabledLanguages: ["zh-CN", "en-US"],
+        copy: {
+            "zh-CN": {
+                name: "Morphix",
+                description: "安放你的故事。",
+                home: {
+                    eyebrow: "新的一章",
+                    title: "想法值得一个归宿。",
+                    description: "故事、笔记与发现，发布在属于你的空间。",
+                    imageUrl: "",
+                    action: { label: "浏览刊物", href: "/blog" },
+                    highlights: [],
+                },
+                navigation: [
+                    { label: "首页", href: "/" },
+                    { label: "刊物", href: "/blog" },
+                ],
+                footer: {
+                    text: "值得分享的故事。",
+                    links: [{ label: "刊物", href: "/blog" }],
+                },
+                seo: { title: "", description: "" },
+            },
+            "en-US": {
+                name: "Morphix",
+                description: "A place for your stories.",
+                home: {
+                    eyebrow: "A NEW CHAPTER",
+                    title: "Ideas deserve a home.",
+                    description:
+                        "Stories, notes and discoveries. Published in your own space.",
+                    imageUrl: "",
+                    action: { label: "Explore the journal", href: "/blog" },
+                    highlights: [],
+                },
+                navigation: [
+                    { label: "Home", href: "/" },
+                    { label: "Journal", href: "/blog" },
+                ],
+                footer: {
+                    text: "Stories worth sharing.",
+                    links: [{ label: "Journal", href: "/blog" }],
+                },
+                seo: { title: "", description: "" },
+            },
         },
-        navigation: [
-            { label: "Home", href: "/" },
-            { label: "Journal", href: "/blog" },
-        ],
-        footer: {
-            text: "Stories worth sharing.",
-            links: [{ label: "Journal", href: "/blog" }],
-        },
-        seo: { title: "", description: "", imageUrl: "/social-preview.png" },
+        seo: { imageUrl: "/social-preview.png" },
     };
 }
+
 function record(
     value: unknown,
     fields: string[],
@@ -60,6 +144,7 @@ function record(
         throw Error(`${path} contains unknown fields: ${unknown.join(", ")}`);
     return data;
 }
+
 function text(
     value: unknown,
     path: string,
@@ -76,6 +161,7 @@ function text(
         );
     return value.trim();
 }
+
 export function safeSiteUrl(
     value: unknown,
     path: string,
@@ -103,6 +189,7 @@ export function safeSiteUrl(
         throw Error(`${path} uses an unsafe URL`);
     return url;
 }
+
 function link(value: unknown, path: string): SiteLink {
     const data = record(value, ["label", "href"], path);
     return {
@@ -110,13 +197,186 @@ function link(value: unknown, path: string): SiteLink {
         href: safeSiteUrl(data.href, path + ".href"),
     };
 }
+
 function links(value: unknown, path: string): SiteLink[] {
     if (!Array.isArray(value) || value.length > 10)
         throw Error(`${path} must contain up to 10 links`);
     return value.map((item, i) => link(item, `${path}.${i}`));
 }
+
+function language(value: unknown, path: string): LanguageCode {
+    const code = text(value, path, 16, true);
+    if (!LANGUAGE_PATTERN.test(code))
+        throw Error(`${path} must be a language code such as zh-CN`);
+    return code;
+}
+
+function highlights(value: unknown): { title: string; description: string }[] {
+    if (!Array.isArray(value) || value.length > 6)
+        throw Error("site.home.highlights must contain up to 6 entries");
+    return value.map((item, i) => {
+        const row = record(
+            item,
+            ["title", "description"],
+            `site.home.highlights.${i}`,
+        );
+        return {
+            title: text(row.title, "highlight.title", 120, true),
+            description: text(row.description, "highlight.description", 500),
+        };
+    });
+}
+
+/** 一段与语言绑定的文案；`path` 已含语言段，便于定位是哪种语言写错了。 */
+function localizedCopy(value: unknown, path: string): LocalizedCopy {
+    const data = record(
+        value,
+        ["name", "description", "home", "navigation", "footer", "seo"],
+        path,
+    );
+    const home = record(
+        data.home,
+        ["eyebrow", "title", "description", "imageUrl", "action", "highlights"],
+        `${path}.home`,
+    );
+    const footer = record(data.footer, ["text", "links"], `${path}.footer`),
+        seo = record(data.seo, ["title", "description"], `${path}.seo`);
+    return {
+        name: text(data.name, `${path}.name`, 120, true),
+        description: text(data.description, `${path}.description`, 500),
+        home: {
+            eyebrow: text(home.eyebrow, `${path}.home.eyebrow`, 80),
+            title: text(home.title, `${path}.home.title`, 200, true),
+            description: text(
+                home.description,
+                `${path}.home.description`,
+                1000,
+            ),
+            imageUrl: safeSiteUrl(
+                home.imageUrl,
+                `${path}.home.imageUrl`,
+                true,
+            ),
+            action: link(home.action, `${path}.home.action`),
+            highlights: highlights(home.highlights),
+        },
+        navigation: links(data.navigation, `${path}.navigation`),
+        footer: {
+            text: text(footer.text, `${path}.footer.text`, 1000),
+            links: links(footer.links, `${path}.footer.links`),
+        },
+        seo: {
+            title: text(seo.title, `${path}.seo.title`, 200),
+            description: text(seo.description, `${path}.seo.description`, 500),
+        },
+    };
+}
+
 /** A fresh object with only known public fields; no framework or browser state. */
 export function parseSiteConfig(value: unknown): SiteConfig {
+    const data = record(
+        value,
+        [
+            "publicUrl",
+            "logoUrl",
+            "defaultLanguage",
+            "enabledLanguages",
+            "copy",
+            "seo",
+        ],
+        "site",
+    );
+    const publicUrl = safeSiteUrl(data.publicUrl, "site.publicUrl", true);
+    let base: URL;
+    try {
+        base = new URL(publicUrl);
+    } catch {
+        throw Error("site.publicUrl must be a full HTTP(S) origin");
+    }
+    if (
+        !["http:", "https:"].includes(base.protocol) ||
+        base.pathname !== "/" ||
+        base.search ||
+        base.hash
+    )
+        throw Error(
+            "site.publicUrl must be a full HTTP(S) origin without path or query",
+        );
+    const seo = record(data.seo, ["imageUrl"], "site.seo");
+
+    if (!Array.isArray(data.enabledLanguages) || !data.enabledLanguages.length)
+        throw Error("site.enabledLanguages must list at least one language");
+    const enabledLanguages = data.enabledLanguages.map((item, i) =>
+        language(item, `site.enabledLanguages.${i}`),
+    );
+    if (new Set(enabledLanguages).size !== enabledLanguages.length)
+        throw Error("site.enabledLanguages contains duplicates");
+    const defaultLanguage = language(
+        data.defaultLanguage,
+        "site.defaultLanguage",
+    );
+    if (!enabledLanguages.includes(defaultLanguage))
+        throw Error("site.defaultLanguage must be one of site.enabledLanguages");
+
+    const copyData = record(data.copy, Object.keys(data.copy as object), "site.copy");
+    const copy: Record<LanguageCode, LocalizedCopy> = {};
+    for (const code of Object.keys(copyData)) {
+        if (!enabledLanguages.includes(code))
+            throw Error(`site.copy contains undeclared language: ${code}`);
+        copy[code] = localizedCopy(copyData[code], `site.copy.${code}`);
+    }
+    if (!copy[defaultLanguage])
+        throw Error(
+            `site.copy must contain the default language: ${defaultLanguage}`,
+        );
+
+    return {
+        publicUrl: base.origin,
+        logoUrl: safeSiteUrl(data.logoUrl, "site.logoUrl", true),
+        defaultLanguage,
+        enabledLanguages,
+        copy,
+        seo: { imageUrl: safeSiteUrl(seo.imageUrl, "site.seo.imageUrl", true) },
+    };
+}
+
+/**
+ * 把存储形状摊平成某一语言的公开形状。
+ *
+ * `language` 未给时取 `defaultLanguage`（对应 site-configuration delta 的
+ * 「语言参数缺省」）。取值不在 `enabledLanguages` 内直接抛错——静默降级会让
+ * 「搜索索引里混进另一种语言的 URL」无声发生（design.md D4）。
+ */
+export function resolveSiteConfig(
+    config: SiteConfig,
+    language?: string,
+): ResolvedSiteConfig {
+    const requested = language?.trim() || config.defaultLanguage;
+    if (!config.enabledLanguages.includes(requested))
+        throw Error(`site.language is not enabled: ${requested}`);
+    const copy = config.copy[requested];
+    const used = copy ?? config.copy[config.defaultLanguage];
+    return {
+        name: used.name,
+        description: used.description,
+        publicUrl: config.publicUrl,
+        logoUrl: config.logoUrl,
+        home: used.home,
+        navigation: used.navigation,
+        footer: used.footer,
+        seo: {
+            title: used.seo.title,
+            description: used.seo.description,
+            imageUrl: config.seo.imageUrl,
+        },
+        language: copy ? requested : config.defaultLanguage,
+        copyMissing: !copy,
+        enabledLanguages: [...config.enabledLanguages],
+    };
+}
+
+/** 公开面的校验器，与 `resolveSiteConfig` 的输出一一对应。 */
+export function parseResolvedSiteConfig(value: unknown): ResolvedSiteConfig {
     const data = record(
         value,
         [
@@ -128,6 +388,9 @@ export function parseSiteConfig(value: unknown): SiteConfig {
             "navigation",
             "footer",
             "seo",
+            "language",
+            "copyMissing",
+            "enabledLanguages",
         ],
         "site",
     );
@@ -152,14 +415,14 @@ export function parseSiteConfig(value: unknown): SiteConfig {
         ["eyebrow", "title", "description", "imageUrl", "action", "highlights"],
         "site.home",
     );
-    if (!Array.isArray(home.highlights) || home.highlights.length > 6)
-        throw Error("site.home.highlights must contain up to 6 entries");
     const footer = record(data.footer, ["text", "links"], "site.footer"),
         seo = record(
             data.seo,
             ["title", "description", "imageUrl"],
             "site.seo",
         );
+    if (typeof data.copyMissing !== "boolean")
+        throw Error("site.copyMissing must be a boolean");
     return {
         name: text(data.name, "site.name", 120, true),
         description: text(data.description, "site.description", 500),
@@ -171,21 +434,7 @@ export function parseSiteConfig(value: unknown): SiteConfig {
             description: text(home.description, "site.home.description", 1000),
             imageUrl: safeSiteUrl(home.imageUrl, "site.home.imageUrl", true),
             action: link(home.action, "site.home.action"),
-            highlights: home.highlights.map((item, i) => {
-                const row = record(
-                    item,
-                    ["title", "description"],
-                    `site.home.highlights.${i}`,
-                );
-                return {
-                    title: text(row.title, "highlight.title", 120, true),
-                    description: text(
-                        row.description,
-                        "highlight.description",
-                        500,
-                    ),
-                };
-            }),
+            highlights: highlights(home.highlights),
         },
         navigation: links(data.navigation, "site.navigation"),
         footer: {
@@ -197,5 +446,14 @@ export function parseSiteConfig(value: unknown): SiteConfig {
             description: text(seo.description, "site.seo.description", 500),
             imageUrl: safeSiteUrl(seo.imageUrl, "site.seo.imageUrl", true),
         },
+        language: language(data.language, "site.language"),
+        copyMissing: data.copyMissing,
+        enabledLanguages: (() => {
+            if (!Array.isArray(data.enabledLanguages) || !data.enabledLanguages.length)
+                throw Error("site.enabledLanguages must list at least one language");
+            return data.enabledLanguages.map((item, i) =>
+                language(item, `site.enabledLanguages.${i}`),
+            );
+        })(),
     };
 }

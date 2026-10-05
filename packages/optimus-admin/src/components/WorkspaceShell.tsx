@@ -9,6 +9,7 @@ import {
     FolderOpen,
     Images,
     Home,
+    Languages,
     LogOut,
     Menu,
     Moon,
@@ -19,28 +20,30 @@ import {
 } from "lucide-react";
 import type { AdminUser } from "../lib/core";
 import { api } from "../lib/browser";
+import { useAdminLanguage } from "../lib/i18n/client";
+/** 导航项的显示名走字典；键在 `src/lib/i18n/` 里维护。 */
 const entries = [
-    { href: "/", name: "工作台", icon: Home, public: true },
+    { href: "/", key: "shell.nav.workspace", icon: Home, public: true },
     {
         href: "/content",
-        name: "内容",
+        key: "shell.nav.content",
         icon: FileText,
         requires: ["platform:content:read"],
     },
     {
         href: "/categories",
-        name: "分类",
+        key: "shell.nav.categories",
         icon: FolderOpen,
         requires: ["platform:content:read"],
     },
     {
         href: "/media",
-        name: "媒体",
+        key: "shell.nav.media",
         icon: Images,
         requires: ["platform:file:read"],
     },
-    { href: "/site", name: "站点设置", icon: Settings, requires: ["platform:document:read"] },
-    { href: "/account", name: "我的账号", icon: UserRound, public: true },
+    { href: "/site", key: "shell.nav.site", icon: Settings, requires: ["platform:document:read"] },
+    { href: "/account", key: "shell.nav.account", icon: UserRound, public: true },
 ];
 export default function WorkspaceShell({
     user,
@@ -56,6 +59,7 @@ export default function WorkspaceShell({
     const [expanded, setExpanded] = useState(false),
         [error, setError] = useState("");
     const { resolvedTheme, setTheme } = useTheme();
+    const { language, setLanguage, t } = useAdminLanguage();
     const visible = entries.filter(
         (entry) =>
             entry.public ||
@@ -67,11 +71,11 @@ export default function WorkspaceShell({
             router.replace("/login");
             router.refresh();
         } catch {
-            setError("退出未完成，请重试");
+            setError(t("shell.logout.failed"));
         }
     };
     const navigation = (
-        <nav aria-label="后台导航" className="space-y-1">
+        <nav aria-label={t("shell.nav.aria")} className="space-y-1">
             {visible.map((entry) => (
                 <Link
                     key={entry.href}
@@ -94,7 +98,7 @@ export default function WorkspaceShell({
                     }
                 >
                     <entry.icon className="size-4" aria-hidden />
-                    {entry.name}
+                    {t(entry.key)}
                 </Link>
             ))}
         </nav>
@@ -109,7 +113,7 @@ export default function WorkspaceShell({
                     <BrandMark className="size-9 text-primary" aria-hidden />
                     Morphix
                     <span className="hidden text-xs font-medium text-muted-foreground sm:inline">
-                        管理后台
+                        {t("shell.brand.subtitle")}
                     </span>
                 </Link>
                 <div className="flex items-center gap-2">
@@ -118,8 +122,22 @@ export default function WorkspaceShell({
                     </span>
                     <Button
                         variant="ghost"
+                        size="sm"
+                        aria-label={t("shell.language.toggle")}
+                        title={t("shell.language.toggle")}
+                        onClick={() =>
+                            setLanguage(language === "zh-CN" ? "en-US" : "zh-CN")
+                        }
+                    >
+                        <Languages aria-hidden />
+                        <span className="ml-1.5 text-xs font-semibold">
+                            {language === "zh-CN" ? "EN" : "中"}
+                        </span>
+                    </Button>
+                    <Button
+                        variant="ghost"
                         size="icon"
-                        aria-label="切换主题"
+                        aria-label={t("shell.theme.toggle")}
                         onClick={() =>
                             setTheme(
                                 resolvedTheme === "dark" ? "light" : "dark",
@@ -135,7 +153,7 @@ export default function WorkspaceShell({
                     <Button
                         variant="ghost"
                         size="icon"
-                        aria-label="退出登录"
+                        aria-label={t("shell.logout.action")}
                         onClick={() => void logout()}
                     >
                         <LogOut aria-hidden />
@@ -144,7 +162,7 @@ export default function WorkspaceShell({
                         variant="ghost"
                         size="icon"
                         className="lg:hidden"
-                        aria-label="切换导航"
+                        aria-label={t("shell.nav.toggle")}
                         aria-expanded={expanded}
                         onClick={() => setExpanded(!expanded)}
                     >
@@ -156,7 +174,7 @@ export default function WorkspaceShell({
                 <aside className="hidden border-r border-border px-5 py-8 lg:block">
                     {navigation}
                     <p className="mt-12 border-t border-border pt-5 text-xs leading-6 text-muted-foreground">
-                        内容与身份，归你掌控。
+                        {t("shell.tagline.text")}
                     </p>
                 </aside>
                 <div className="min-w-0">

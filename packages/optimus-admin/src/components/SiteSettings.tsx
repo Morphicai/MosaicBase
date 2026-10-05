@@ -11,10 +11,91 @@ import {
     Notice,
     Textarea,
 } from "@optimus/design-system";
-import type { SiteConfig, SiteLink } from "@optimus/site-contract";
+import type { SiteConfig, SiteLink, LocalizedCopy } from "@optimus/site-contract";
 import { api } from "../lib/browser";
 import { publicMediaUrl } from "../lib/content";
 import MediaLibrary from "./MediaLibrary";
+import { useAdminLanguage } from "../lib/i18n/client";
+
+/**
+ * 编辑视图：默认语言那一份文案摊平，加上语言中立字段。
+ *
+ * 存储形状是按语言分组的（`copy`），但本页一次只编辑一种语言——把嵌套结构
+ * 收在这一层适配里，下面的表单代码与语言化之前完全一致。逐语言切换的入口
+ * 由后续任务补上；这里先保证既有字段仍可读写，且保存时不会丢掉其他语言。
+ */
+type SiteDraft = {
+    publicUrl: string;
+    logoUrl: string;
+    defaultLanguage: string;
+    enabledLanguages: string[];
+    name: string;
+    description: string;
+    home: LocalizedCopy["home"];
+    navigation: SiteLink[];
+    footer: LocalizedCopy["footer"];
+    seo: { title: string; description: string; imageUrl: string };
+};
+
+/** 编辑某种语言时，语言中立字段不随语言变化，所以每次都要从配置里重新取。 */
+function neutralize(config: SiteConfig) {
+    return {
+        publicUrl: config.publicUrl,
+        logoUrl: config.logoUrl,
+        defaultLanguage: config.defaultLanguage,
+        enabledLanguages: config.enabledLanguages,
+    };
+}
+
+/** 该语言还没有文案时，用默认语言那一份作为初始值，并把 `missing` 标出来。 */
+function toDraft(config: SiteConfig, language: string): SiteDraft & { missing: boolean } {
+    const copy = config.copy[language];
+    if (!copy) {
+        const fallback = config.copy[config.defaultLanguage];
+        return {
+            ...neutralize(config),
+            name: fallback?.name ?? "",
+            description: fallback?.description ?? "",
+            home: fallback?.home ?? { eyebrow: "", title: "", description: "", imageUrl: "", action: { label: "", href: "/" }, highlights: [] },
+            navigation: fallback?.navigation ?? [],
+            footer: fallback?.footer ?? { text: "", links: [] },
+            seo: { title: "", description: "", imageUrl: config.seo.imageUrl },
+            missing: true,
+        };
+    }
+    return {
+        ...neutralize(config),
+        name: copy.name,
+        description: copy.description,
+        home: copy.home,
+        navigation: copy.navigation,
+        footer: copy.footer,
+        seo: { ...copy.seo, imageUrl: config.seo.imageUrl },
+        missing: false,
+    };
+}
+
+/** 把编辑结果写回**该语言**那一份；其他语言的文案原样保留。 */
+function toConfig(draft: SiteDraft, previous: SiteConfig, language: string): SiteConfig {
+    return {
+        publicUrl: draft.publicUrl,
+        logoUrl: draft.logoUrl,
+        defaultLanguage: draft.defaultLanguage,
+        enabledLanguages: draft.enabledLanguages,
+        copy: {
+            ...previous.copy,
+            [language]: {
+                name: draft.name,
+                description: draft.description,
+                home: draft.home,
+                navigation: draft.navigation,
+                footer: draft.footer,
+                seo: { title: draft.seo.title, description: draft.seo.description },
+            },
+        },
+        seo: { imageUrl: draft.seo.imageUrl },
+    };
+}
 
 function LinkFields({
     title,
@@ -27,13 +108,15 @@ function LinkFields({
     onChange: (items: SiteLink[]) => void;
     disabled: boolean;
 }) {
+    // 取词函数由组件自己订阅，避免把 t 当成 prop 层层传参。
+    const { t } = useAdminLanguage();
     return (
         <section className="space-y-4">
             <h3 className="text-sm font-semibold">{title}</h3>
             {value.map((link, index) => (
                 <div key={index} className="flex flex-wrap items-end gap-2">
                     <div className="w-36">
-                        <Label htmlFor={`${title}-label-${index}`}>名称</Label>
+                        <Label htmlFor={`${title}-label-${index}`}>{t("site.link.label.name")}</Label>
                         <Input
                             id={`${title}-label-${index}`}
                             value={link.label}
@@ -50,7 +133,7 @@ function LinkFields({
                         />
                     </div>
                     <div className="min-w-0 flex-1">
-                        <Label htmlFor={`${title}-url-${index}`}>地址</Label>
+                        <Label htmlFor={`${title}-url-${index}`}>{t("site.link.label.url")}</Label>
                         <Input
                             id={`${title}-url-${index}`}
                             value={link.href}
@@ -64,7 +147,7 @@ function LinkFields({
                                     ),
                                 )
                             }
-                            placeholder="/blog 或 https://example.com"
+                            placeholder={t("site.link.placeholder.url")}
                         />
                     </div>
                     <Button
@@ -73,9 +156,9 @@ function LinkFields({
                         onClick={() =>
                             onChange(value.filter((_, i) => i !== index))
                         }
-                        aria-label={`移除${title}第 ${index + 1} 项`}
+                        aria-label={`${t("site.link.label.remove")} ${title} ${index + 1}`}
                     >
-                        移除
+                        {t("site.link.label.remove")}
                     </Button>
                 </div>
             ))}
@@ -85,7 +168,7 @@ function LinkFields({
                 disabled={disabled || value.length >= 10}
                 onClick={() => onChange([...value, { label: "", href: "/" }])}
             >
-                添加{title}
+                {t("site.link.label.add", { title })}
             </Button>
         </section>
     );
@@ -101,13 +184,18 @@ export default function SiteSettings({
     canReadMedia: boolean;
     canWriteMedia: boolean;
 }) {
-    const [form, setForm] = useState(initial),
+    const { t } = useAdminLanguage();
+    // 编辑中的内容语言与界面语言是两件事：界面语言决定按钮和标签用什么话，
+    // 内容语言决定正在编辑哪一份文案。切换界面语言不应改变编辑对象。
+    const [editing, setEditing] = useState(initial.defaultLanguage);
+    const [stored, setStored] = useState(initial),
+        [form, setForm] = useState(() => toDraft(initial, initial.defaultLanguage)),
         [busy, setBusy] = useState(false),
         [dirty, setDirty] = useState(false),
         [error, setError] = useState(""),
         [message, setMessage] = useState("");
     const [picker, setPicker] = useState<"logo" | "hero" | "seo" | null>(null);
-    function change(update: Partial<SiteConfig>) {
+    function change(update: Partial<SiteDraft>) {
         setForm((value) => ({ ...value, ...update }));
         setDirty(true);
         setMessage("");
@@ -124,15 +212,15 @@ export default function SiteSettings({
         setError("");
         setMessage("");
         try {
-            setForm(
-                await api<SiteConfig>("/core/site", {
-                    method: "PUT",
-                    body: JSON.stringify(form),
-                    preservePage: true,
-                }),
-            );
+            const saved = await api<SiteConfig>("/core/site", {
+                method: "PUT",
+                body: JSON.stringify(toConfig(form, stored, editing)),
+                preservePage: true,
+            });
+            setStored(saved);
+            setForm(toDraft(saved, editing));
             setDirty(false);
-            setMessage("站点设置已保存，刷新前台即可查看。");
+            setMessage(t("site.saved.notice"));
         } catch (e) {
             setError((e as Error).message);
         } finally {
@@ -156,7 +244,7 @@ export default function SiteSettings({
                     value={url}
                     onChange={(e) => imageChange(slot, e.target.value)}
                     maxLength={500}
-                    placeholder="公开图片地址，或从媒体库选择"
+                    placeholder={t("site.media.placeholder")}
                 />
                 {canReadMedia && (
                     <Button
@@ -165,14 +253,14 @@ export default function SiteSettings({
                         size="sm"
                         onClick={() => setPicker(slot)}
                     >
-                        选择{title}
+                        {t("site.media.choose", { title })}
                     </Button>
                 )}
                 {url && (
                     <img
                         className="mt-3 max-h-36 max-w-full rounded-md object-contain"
                         src={previewUrl(url)}
-                        alt={title + "预览"}
+                        alt={t("site.media.preview", { title })}
                     />
                 )}
             </div>
@@ -182,9 +270,9 @@ export default function SiteSettings({
         <div className="max-w-5xl">
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold">站点设置</h1>
+                    <h1 className="text-3xl font-bold">{t("site.title.text")}</h1>
                     <p className="mt-2 text-muted-foreground">
-                        维护官网展示，保存后在下一次请求生效。
+                        {t("site.subtitle.text")}
                     </p>
                 </div>
                 <a
@@ -193,15 +281,52 @@ export default function SiteSettings({
                     rel="noopener noreferrer"
                     className="text-sm font-semibold text-primary"
                 >
-                    打开前台 ↗
+                    {t("site.open.action")}
                 </a>
             </div>
             <Notice className="my-6">
-                这里的设置会公开给访客，请勿填写密钥或私人信息。
+                {t("site.unsaved.warning")}
             </Notice>
+            <section className="my-6 space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold">
+                        {t("site.language.editing")}
+                    </span>
+                    {stored.enabledLanguages.map((code) => {
+                        const missing = !stored.copy[code];
+                        return (
+                            <Button
+                                key={code}
+                                type="button"
+                                size="sm"
+                                variant={editing === code ? "default" : "outline"}
+                                onClick={() => {
+                                    setEditing(code);
+                                    setForm(toDraft(stored, code));
+                                    setDirty(false);
+                                    setMessage("");
+                                }}
+                            >
+                                {code}
+                                {code === stored.defaultLanguage &&
+                                    ` · ${t("site.language.default")}`}
+                                {missing && ` · ${t("site.language.missing")}`}
+                            </Button>
+                        );
+                    })}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                    {t("site.language.hint")}
+                </p>
+            </section>
+            {form.missing && (
+                <Notice role="status" className="mb-6">
+                    {t("site.language.missingnote", { language: editing })}
+                </Notice>
+            )}
             {error && (
                 <Notice role="alert" className="mb-6">
-                    {error} 输入内容已保留。
+                    {t("site.error.kept", { message: error })}
                 </Notice>
             )}
             {message && (
@@ -216,14 +341,14 @@ export default function SiteSettings({
                 >
                     <section className="grid gap-x-8 gap-y-5 border-b border-border pb-9 md:grid-cols-[200px_minmax(0,1fr)]">
                         <div>
-                            <h2 className="font-semibold">站点身份</h2>
+                            <h2 className="font-semibold">{t("site.identity.title")}</h2>
                             <p className="mt-2 text-sm text-muted-foreground">
-                                名称、域名与 Logo
+                                {t("site.identity.hint")}
                             </p>
                         </div>
                         <div className="min-w-0 space-y-5">
                             <div>
-                                <Label htmlFor="site-name">站点名称</Label>
+                                <Label htmlFor="site-name">{t("site.label.name")}</Label>
                                 <Input
                                     id="site-name"
                                     required
@@ -236,7 +361,7 @@ export default function SiteSettings({
                             </div>
                             <div>
                                 <Label htmlFor="site-description">
-                                    站点描述
+                                    {t("site.label.description")}
                                 </Label>
                                 <Textarea
                                     id="site-description"
@@ -249,7 +374,7 @@ export default function SiteSettings({
                                 />
                             </div>
                             <div>
-                                <Label htmlFor="site-url">公开站点 URL</Label>
+                                <Label htmlFor="site-url">{t("site.label.domain")}</Label>
                                 <Input
                                     id="site-url"
                                     type="url"
@@ -260,23 +385,22 @@ export default function SiteSettings({
                                     }
                                 />
                                 <p className="mt-2 text-xs text-muted-foreground">
-                                    填写完整域名和协议，不含路径；用于
-                                    canonical、分享和 sitemap。
+                                    {t("site.label.domainhint")}
                                 </p>
                             </div>
-                            {imageField("logo", "Logo", form.logoUrl)}
+                            {imageField("logo", t("site.label.logo"), form.logoUrl)}
                         </div>
                     </section>
                     <section className="grid gap-x-8 gap-y-5 border-b border-border pb-9 md:grid-cols-[200px_minmax(0,1fr)]">
                         <div>
-                            <h2 className="font-semibold">首页</h2>
+                            <h2 className="font-semibold">{t("site.title.home")}</h2>
                             <p className="mt-2 text-sm text-muted-foreground">
-                                介绍和主要入口
+                                {t("site.home.hint")}
                             </p>
                         </div>
                         <div className="min-w-0 space-y-5">
                             <div>
-                                <Label htmlFor="home-eyebrow">引导文字</Label>
+                                <Label htmlFor="home-eyebrow">{t("site.home.label.eyebrow")}</Label>
                                 <Input
                                     id="home-eyebrow"
                                     value={form.home.eyebrow}
@@ -292,7 +416,7 @@ export default function SiteSettings({
                                 />
                             </div>
                             <div>
-                                <Label htmlFor="home-title">首页标题</Label>
+                                <Label htmlFor="home-title">{t("site.home.label.title")}</Label>
                                 <Input
                                     id="home-title"
                                     required
@@ -310,7 +434,7 @@ export default function SiteSettings({
                             </div>
                             <div>
                                 <Label htmlFor="home-description">
-                                    首页说明
+                                    {t("site.home.label.description")}
                                 </Label>
                                 <Textarea
                                     id="home-description"
@@ -330,7 +454,7 @@ export default function SiteSettings({
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <div>
                                     <Label htmlFor="home-action-label">
-                                        按钮文字
+                                        {t("site.home.label.button")}
                                     </Label>
                                     <Input
                                         id="home-action-label"
@@ -351,7 +475,7 @@ export default function SiteSettings({
                                 </div>
                                 <div>
                                     <Label htmlFor="home-action-url">
-                                        按钮地址
+                                        {t("site.home.label.buttonurl")}
                                     </Label>
                                     <Input
                                         id="home-action-url"
@@ -371,10 +495,10 @@ export default function SiteSettings({
                                     />
                                 </div>
                             </div>
-                            {imageField("hero", "首页图片", form.home.imageUrl)}
+                            {imageField("hero", t("site.home.label.image"), form.home.imageUrl)}
                             <details>
                                 <summary className="cursor-pointer text-sm font-semibold">
-                                    首页展示条目（可选）
+                                    {t("site.home.label.entries")}
                                 </summary>
                                 <div className="mt-5 space-y-4">
                                     {form.home.highlights.map((item, index) => (
@@ -383,9 +507,7 @@ export default function SiteSettings({
                                             className="space-y-2 border-b border-border pb-4"
                                         >
                                             <Input
-                                                aria-label={`展示条目 ${
-                                                    index + 1
-                                                } 标题`}
+                                                aria-label={t("site.home.entry.title", { index: index + 1 })}
                                                 value={item.title}
                                                 onChange={(e) =>
                                                     change({
@@ -409,9 +531,7 @@ export default function SiteSettings({
                                                 }
                                             />
                                             <Textarea
-                                                aria-label={`展示条目 ${
-                                                    index + 1
-                                                } 说明`}
+                                                aria-label={t("site.home.entry.description", { index: index + 1 })}
                                                 value={item.description}
                                                 onChange={(e) =>
                                                     change({
@@ -452,7 +572,7 @@ export default function SiteSettings({
                                                     })
                                                 }
                                             >
-                                                移除条目
+                                                {t("site.home.remove.entry")}
                                             </Button>
                                         </div>
                                     ))}
@@ -477,7 +597,7 @@ export default function SiteSettings({
                                             })
                                         }
                                     >
-                                        添加展示条目
+                                        {t("site.home.add.entry")}
                                     </Button>
                                 </div>
                             </details>
@@ -485,11 +605,11 @@ export default function SiteSettings({
                     </section>
                     <section className="grid gap-x-8 gap-y-5 border-b border-border pb-9 md:grid-cols-[200px_minmax(0,1fr)]">
                         <div>
-                            <h2 className="font-semibold">导航与页脚</h2>
+                            <h2 className="font-semibold">{t("site.nav.title")}</h2>
                         </div>
                         <div className="min-w-0 space-y-7">
                             <LinkFields
-                                title="导航链接"
+                                title={t("site.nav.label.links")}
                                 value={form.navigation}
                                 onChange={(navigation) =>
                                     change({ navigation })
@@ -497,7 +617,7 @@ export default function SiteSettings({
                                 disabled={busy}
                             />
                             <div>
-                                <Label htmlFor="footer-text">页脚文字</Label>
+                                <Label htmlFor="footer-text">{t("site.nav.label.footer")}</Label>
                                 <Textarea
                                     id="footer-text"
                                     value={form.footer.text}
@@ -513,7 +633,7 @@ export default function SiteSettings({
                                 />
                             </div>
                             <LinkFields
-                                title="页脚链接"
+                                title={t("site.nav.label.footerlinks")}
                                 value={form.footer.links}
                                 onChange={(links) =>
                                     change({
@@ -526,15 +646,15 @@ export default function SiteSettings({
                     </section>
                     <section className="grid gap-x-8 gap-y-5 md:grid-cols-[200px_minmax(0,1fr)]">
                         <div>
-                            <h2 className="font-semibold">搜索与分享</h2>
+                            <h2 className="font-semibold">{t("site.meta.title")}</h2>
                             <p className="mt-2 text-sm text-muted-foreground">
-                                留空标题和描述时使用站点名称与描述。
+                                {t("site.meta.hint")}
                             </p>
                         </div>
                         <div className="min-w-0 space-y-5">
                             <div>
                                 <Label htmlFor="site-seo-title">
-                                    首页 SEO 标题
+                                    {t("site.meta.label.title")}
                                 </Label>
                                 <Input
                                     id="site-seo-title"
@@ -552,7 +672,7 @@ export default function SiteSettings({
                             </div>
                             <div>
                                 <Label htmlFor="site-seo-description">
-                                    首页 SEO 描述
+                                    {t("site.meta.label.description")}
                                 </Label>
                                 <Textarea
                                     id="site-seo-description"
@@ -568,17 +688,17 @@ export default function SiteSettings({
                                     }
                                 />
                             </div>
-                            {imageField("seo", "分享图片", form.seo.imageUrl)}
+                            {imageField("seo", t("site.meta.image"), form.seo.imageUrl)}
                         </div>
                     </section>
                 </fieldset>
                 {canWrite && (
                     <div className="mt-9 flex items-center gap-4 border-t border-border pt-6">
                         <Button type="submit" disabled={busy || !dirty}>
-                            {busy ? "保存中…" : "保存站点设置"}
+                            {busy ? t("site.action.save.busy") : t("site.action.save.idle")}
                         </Button>
                         <span className="text-xs text-muted-foreground">
-                            {dirty ? "有未保存修改" : "已保存"}
+                            {dirty ? t("site.status.dirty") : t("site.status.saved")}
                         </span>
                     </div>
                 )}
@@ -590,8 +710,8 @@ export default function SiteSettings({
                 }}
             >
                 <DialogContent className="max-h-[85dvh] max-w-4xl overflow-y-auto">
-                    <DialogTitle>选择站点图片</DialogTitle>
-                    <DialogDescription>只使用已公开的媒体。</DialogDescription>
+                    <DialogTitle>{t("site.media.dialog.title")}</DialogTitle>
+                    <DialogDescription>{t("site.media.dialog.note")}</DialogDescription>
                     <MediaLibrary
                         canWrite={canWriteMedia}
                         onSelect={(file) => {

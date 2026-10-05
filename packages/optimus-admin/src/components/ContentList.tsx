@@ -12,6 +12,7 @@ import {
     Table,
 } from "@optimus/design-system";
 import type { Article, Category } from "../lib/content";
+import { useAdminLanguage } from "../lib/i18n/client";
 
 export default function ContentList({
     articles,
@@ -31,6 +32,7 @@ export default function ContentList({
     canWrite: boolean;
 }) {
     const router = useRouter();
+    const { t } = useAdminLanguage();
     const [search, setSearch] = useState(keyword),
         [filter, setFilter] = useState(status);
     const query = (nextPage: number) =>
@@ -43,14 +45,14 @@ export default function ContentList({
         <div className="max-w-6xl">
             <div className="flex flex-wrap items-start justify-between gap-5">
                 <div>
-                    <h1 className="text-3xl font-bold">内容</h1>
+                    <h1 className="text-3xl font-bold">{t("content.title.text")}</h1>
                     <p className="mt-2 text-muted-foreground">
-                        从草稿到发布，管理每一篇文章。
+                        {t("content.subtitle.text")}
                     </p>
                 </div>
                 {canWrite && (
                     <Button asChild>
-                        <Link href="/content/new">新建文章</Link>
+                        <Link href="/content/new">{t("content.create.action")}</Link>
                     </Button>
                 )}
             </div>
@@ -62,29 +64,29 @@ export default function ContentList({
                 }}
             >
                 <div className="w-full sm:w-72">
-                    <Label htmlFor="search">搜索标题或正文</Label>
+                    <Label htmlFor="search">{t("content.search.label")}</Label>
                     <Input
                         id="search"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        placeholder="输入关键词"
+                        placeholder={t("content.search.placeholder")}
                     />
                 </div>
                 <div className="w-36">
-                    <Label htmlFor="status">发布状态</Label>
+                    <Label htmlFor="status">{t("content.status.label")}</Label>
                     <Select
                         id="status"
                         value={filter}
                         onChange={(e) => setFilter(e.target.value)}
                     >
-                        <option value="">全部</option>
-                        <option value="draft">草稿</option>
-                        <option value="published">已发布</option>
-                        <option value="archived">已撤下</option>
+                        <option value="">{t("content.status.all")}</option>
+                        <option value="draft">{t("content.status.draft")}</option>
+                        <option value="published">{t("content.status.published")}</option>
+                        <option value="archived">{t("content.status.archived")}</option>
                     </Select>
                 </div>
                 <Button type="submit" variant="outline">
-                    筛选
+                    {t("content.status.filter")}
                 </Button>
             </form>
             <Card className="overflow-hidden">
@@ -93,11 +95,11 @@ export default function ContentList({
                         <Table>
                             <thead>
                                 <tr>
-                                    <th>标题</th>
-                                    <th>分类</th>
-                                    <th>状态</th>
+                                    <th>{t("content.table.title")}</th>
+                                    <th>{t("content.table.category")}</th>
+                                    <th>{t("content.table.status")}</th>
                                     <th>
-                                        <span className="sr-only">操作</span>
+                                        <span className="sr-only">{t("content.table.actions")}</span>
                                     </th>
                                 </tr>
                             </thead>
@@ -115,7 +117,7 @@ export default function ContentList({
                                                 /
                                                 {article.currentVersion
                                                     .publicationMeta.slug ||
-                                                    "尚未设置网址"}
+                                                    t("content.row.nourl")}
                                             </p>
                                         </td>
                                         <td>
@@ -127,7 +129,7 @@ export default function ContentList({
                                                             .publicationMeta
                                                             .categoryId,
                                                     ),
-                                            )?.name || "未分类"}
+                                            )?.name || t("content.row.unsorted")}
                                         </td>
                                         <td>
                                             <Badge
@@ -139,11 +141,10 @@ export default function ContentList({
                                                 }
                                             >
                                                 {article.status === "published"
-                                                    ? "已发布"
-                                                    : article.status ===
-                                                      "archived"
-                                                    ? "已撤下"
-                                                    : "草稿"}
+                                                    ? t("content.status.published")
+                                                    : article.status === "archived"
+                                                    ? t("content.status.archived")
+                                                    : t("content.status.draft")}
                                             </Badge>
                                             {article.status === "published" &&
                                                 Number(
@@ -153,7 +154,7 @@ export default function ContentList({
                                                         article.publishedVersionId,
                                                     ) && (
                                                     <p className="mt-1 whitespace-nowrap text-xs text-muted-foreground">
-                                                        有未发布修改
+                                                        {t("content.row.pending")}
                                                     </p>
                                                 )}
                                         </td>
@@ -166,7 +167,7 @@ export default function ContentList({
                                                 <Link
                                                     href={`/content/${article.id}`}
                                                 >
-                                                    {canWrite ? "编辑" : "预览"}
+                                                    {canWrite ? t("content.row.edit") : t("content.row.preview")}
                                                 </Link>
                                             </Button>
                                         </td>
@@ -177,15 +178,15 @@ export default function ContentList({
                     </div>
                 ) : (
                     <div className="px-6 py-16 text-center">
-                        <h2 className="font-semibold">没有匹配的文章</h2>
+                        <h2 className="font-semibold">{t("content.empty.title")}</h2>
                         <p className="mt-2 text-sm text-muted-foreground">
-                            调整筛选条件，或从一篇新草稿开始。
+                            {t("content.empty.hint")}
                         </p>
                     </div>
                 )}
                 <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-4 text-sm">
                     <span className="text-muted-foreground">
-                        共 {total} 篇 · 第 {page} 页
+                        {t("content.pager.summary", { total, page })}
                     </span>
                     <div className="flex gap-2">
                         <Button
@@ -196,7 +197,7 @@ export default function ContentList({
                                 router.push("/content?" + query(page - 1))
                             }
                         >
-                            上一页
+                            {t("content.pager.previous")}
                         </Button>
                         <Button
                             variant="ghost"
@@ -206,7 +207,7 @@ export default function ContentList({
                                 router.push("/content?" + query(page + 1))
                             }
                         >
-                            下一页
+                            {t("content.pager.next")}
                         </Button>
                     </div>
                 </div>

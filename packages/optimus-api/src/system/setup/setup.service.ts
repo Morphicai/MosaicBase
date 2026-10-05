@@ -366,9 +366,14 @@ export class SetupService {
             { metadata: JSON.stringify(mergedMetadata) },
         );
 
+        // 站点名称与描述属于可运营文案，按语言存放；Setup 写入的是默认语言那一份。
+        // 未填写时沿用 `defaultSiteConfig()` 的默认值，保证「全新安装的语言基线」
+        // （site-configuration delta）：默认语言与启用语言都已就位，未被填写的
+        // 其他语言无需额外迁移即可回退展示。
         const site = defaultSiteConfig(process.env.SITE_PUBLIC_URL || "http://localhost:8086");
-        site.name = dto.siteName || site.name;
-        site.description = dto.siteDescription || site.description;
+        const copy = site.copy[site.defaultLanguage];
+        copy.name = dto.siteName || copy.name;
+        copy.description = dto.siteDescription || copy.description;
         await queryRunner.manager.save(SiteEntity, { key: "main", config: site, updatedBy: String(userId) });
 
         this.logger.log("✅ System information updated");

@@ -67,4 +67,14 @@ export class CreateArticleDto {
     @IsDateString({}, { message: "scheduledAt 必须为有效的日期字符串" })
     @IsOptional()
     readonly scheduledAt?: string;
+
+    @ApiProperty({ description: "文章语言，须为站点已启用的语言", required: false, default: "zh-CN" })
+    @IsString({ message: "language 必须为字符串类型" })
+    @IsOptional()
+    readonly language?: string;
+
+    @ApiProperty({ description: "译文组标识；不传则自成一组", required: false })
+    @IsString({ message: "translationGroup 必须为字符串类型" })
+    @IsOptional()
+    readonly translationGroup?: string;
 }

@@ -1,6 +1,6 @@
 # Public Build 技术基线
 
-状态：已选定的实施基线；功能通过与否以 [总进度](../PUBLIC_BUILD_REQUIREMENTS.md#10-整体任务进度) 的真实验收为准。
+状态：已选定的技术基线；对应要求与验收标准见 [首个 Public Build 需求](../PUBLIC_BUILD_REQUIREMENTS.md)。
 
 ## 后台
 

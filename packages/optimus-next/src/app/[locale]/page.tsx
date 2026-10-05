@@ -1,28 +1,43 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Button } from "@optimus/design-system";
-import { getArticles, getSite, siteUrl } from "../lib/public-content";
-import PublishedArticleCard from "../components/article/PublishedArticleCard";
-export async function generateMetadata(): Promise<Metadata> {
-    const site = await getSite();
+import { getArticles, getSite, siteUrl } from "../../lib/public-content";
+import PublishedArticleCard from "../../components/article/PublishedArticleCard";
+import { localeFromParams, localHref } from "../../lib/locale";
+import { portalT } from "../../lib/i18n/portal-copy";
+export async function generateMetadata({
+    params,
+}: {
+    params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+    const language = localeFromParams((await params).locale);
+    const site = await getSite(language);
+    const url = siteUrl(site, `/${language}`);
     return {
         title: site.seo.title || site.name,
         description: site.seo.description || site.description,
-        alternates: { canonical: site.publicUrl },
+        // 首页的 canonical 也要带语言段，否则两种语言指向同一个地址。
+        alternates: { canonical: url },
         openGraph: {
             type: "website",
-            url: site.publicUrl,
+            url,
+            locale: language,
             title: site.seo.title || site.name,
             description: site.seo.description || site.description,
             images: [siteUrl(site, site.seo.imageUrl || "/social-preview.png")],
         },
     };
 }
-export default async function Home() {
-    const site = await getSite();
+export default async function Home({
+    params,
+}: {
+    params: Promise<{ locale: string }>;
+}) {
+    const language = localeFromParams((await params).locale);
+    const site = await getSite(language);
     let latest: Awaited<ReturnType<typeof getArticles>> | null = null;
     try {
-        latest = await getArticles(1, "", "", 4);
+        latest = await getArticles(1, "", "", 4, language);
     } catch {
         /* The page distinguishes unavailable content from an empty journal. */
     }
@@ -40,7 +55,7 @@ export default async function Home() {
                         {site.home.description}
                     </p>
                     <Button asChild className="mt-9">
-                        <Link href={site.home.action.href}>
+                        <Link href={localHref(site.home.action.href, language)}>
                             {site.home.action.label}
                             <span aria-hidden>↗</span>
                         </Link>
@@ -55,7 +70,7 @@ export default async function Home() {
                 ) : (
                     <div className="border-t border-border pt-7 lg:border-l lg:border-t-0 lg:pl-10 lg:pt-0">
                         <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-                            Latest from the journal
+                            {portalT("home.latest.note", language)}
                         </p>
                         {latest?.items[0] ? (
                             <div className="mt-7">
@@ -68,13 +83,13 @@ export default async function Home() {
                             <div className="py-14">
                                 <p className="font-display text-3xl leading-tight">
                                     {latest
-                                        ? "Your first story belongs here."
-                                        : "The journal will be back shortly."}
+                                        ? portalT("home.latest.empty.title", language)
+                                        : portalT("home.latest.unavailable.title", language)}
                                 </p>
                                 <p className="mt-5 text-sm leading-relaxed text-muted-foreground">
                                     {latest
-                                        ? "A new space, ready for fresh ideas. Published stories will appear here."
-                                        : "We could not load published stories. Please try again in a moment."}
+                                        ? portalT("home.latest.empty.hint", language)
+                                        : portalT("home.latest.unavailable.hint", language)}
                                 </p>
                             </div>
                         )}
@@ -100,12 +115,12 @@ export default async function Home() {
             )}
             <section className="py-14 md:py-20">
                 <div className="mb-9 flex items-baseline justify-between gap-5">
-                    <h2 className="font-display text-4xl">Recent stories</h2>
+                    <h2 className="font-display text-4xl">{portalT("home.recent.title", language)}</h2>
                     <Link
-                        href="/blog"
+                        href={`/${language}/blog`}
                         className="text-sm font-semibold text-primary"
                     >
-                        View all <span aria-hidden>↗</span>
+                        {portalT("home.recent.all", language)} <span aria-hidden>↗</span>
                     </Link>
                 </div>
                 {latest ? (
@@ -120,7 +135,7 @@ export default async function Home() {
                         </div>
                     ) : (
                         <p className="border-t border-border py-9 text-muted-foreground">
-                            No published stories yet. Check back soon.
+                            {portalT("home.recent.empty", language)}
                         </p>
                     )
                 ) : (
@@ -128,8 +143,7 @@ export default async function Home() {
                         role="status"
                         className="border-t border-border py-9 text-muted-foreground"
                     >
-                        Stories are temporarily unavailable. Please try again
-                        later.
+                        {portalT("home.recent.unavailable", language)}
                     </p>
                 )}
             </section>

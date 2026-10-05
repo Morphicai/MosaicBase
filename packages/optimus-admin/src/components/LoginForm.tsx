@@ -10,11 +10,16 @@ import {
     Notice,
 } from "@optimus/design-system";
 import { api } from "../lib/browser";
+import { useAdminLanguage } from "../lib/i18n/client";
+import { resolveMessage } from "../lib/i18n";
 
 export default function LoginForm() {
     const router = useRouter();
+    const { language, t } = useAdminLanguage();
     const [ready, setReady] = useState(false),
-        [error, setError] = useState(""),
+        // 存**键**而不是已翻译的文本：错误可能在界面语言切换之前就已产生，
+        // 若在这里翻译好就会停在旧语言（同一次渲染里出现两种语言）。
+        [errorKey, setErrorKey] = useState(""),
         [busy, setBusy] = useState(false);
     const [captcha, setCaptcha] = useState<{ id: string; img: string } | null>(
         null,
@@ -23,7 +28,7 @@ export default function LoginForm() {
         try {
             setCaptcha(await api("/public/captcha/img"));
         } catch {
-            setError("验证码暂时无法加载，请重试");
+            setErrorKey("$login.captcha.failed");
         }
     };
     useEffect(() => {
@@ -48,7 +53,7 @@ export default function LoginForm() {
                 setReady(true);
                 await refreshCaptcha();
             } catch {
-                if (active) setError("平台暂时无法连接，请稍后重试");
+                if (active) setErrorKey("$login.offline.error");
             }
         })();
         return () => {
@@ -57,7 +62,7 @@ export default function LoginForm() {
     }, [router]);
     const submit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        setError("");
+        setErrorKey("");
         setBusy(true);
         const fields = new FormData(event.currentTarget);
         try {
@@ -73,7 +78,10 @@ export default function LoginForm() {
             router.replace("/");
             router.refresh();
         } catch (error) {
-            setError(error instanceof Error ? error.message : "登录失败");
+            // 服务端返回的具体原因更有信息量（例如「验证码错误」），保留它；
+            // 只有没有可读消息时才退回字典里的通用提示。
+            const message = error instanceof Error ? error.message : "";
+            setErrorKey(message || "login.failure.default");
             await refreshCaptcha();
         } finally {
             setBusy(false);
@@ -87,30 +95,30 @@ export default function LoginForm() {
                     <span className="text-2xl font-bold">Morphix</span>
                 </div>
                 <Card className="p-7">
-                    <h1 className="text-2xl font-bold">进入你的工作空间</h1>
+                    <h1 className="text-2xl font-bold">{t("login.title.text")}</h1>
                     <p className="mt-2 text-sm text-muted-foreground">
-                        管理内容、配置与用户。
+                        {t("login.subtitle.text")}
                     </p>
-                    {error && (
+                    {errorKey && (
                         <Notice className="mt-5" role="alert">
-                            {error}
+                            {resolveMessage(errorKey, language)}
                         </Notice>
                     )}
                     {ready ? (
                         <form onSubmit={submit} className="mt-7 space-y-5">
                             <div className="space-y-2">
-                                <Label htmlFor="account">管理员账号</Label>
+                                <Label htmlFor="account">{t("login.account.label")}</Label>
                                 <Input
                                     id="account"
                                     name="account"
                                     autoComplete="username"
                                     required
-                                    placeholder="输入管理员账号"
+                                    placeholder={t("login.account.placeholder")}
                                     disabled={busy}
                                 />
                             </div>
                             <div className="space-y-2">
-                                <Label htmlFor="password">密码</Label>
+                                <Label htmlFor="password">{t("login.password.label")}</Label>
                                 <Input
                                     id="password"
                                     name="password"
@@ -121,7 +129,7 @@ export default function LoginForm() {
                                 />
                             </div>
                             <div className="space-y-2">
-                                <Label htmlFor="verifyCode">验证码</Label>
+                                <Label htmlFor="verifyCode">{t("login.captcha.label")}</Label>
                                 <div className="flex items-center gap-3">
                                     <Input
                                         id="verifyCode"
@@ -135,20 +143,20 @@ export default function LoginForm() {
                                     />
                                     <button
                                         type="button"
-                                        aria-label="刷新验证码"
+                                        aria-label={t("login.captcha.refresh")}
                                         className="shrink-0 rounded-md border border-input bg-card"
                                         onClick={() => void refreshCaptcha()}
                                     >
                                         {captcha ? (
                                             <img
                                                 src={captcha.img}
-                                                alt="登录验证码"
+                                                alt={t("login.captcha.alt")}
                                                 width={110}
                                                 height={44}
                                             />
                                         ) : (
                                             <span className="px-3 text-sm">
-                                                加载中
+                                                {t("login.captcha.loading")}
                                             </span>
                                         )}
                                     </button>
@@ -159,31 +167,31 @@ export default function LoginForm() {
                                 className="w-full"
                                 disabled={busy || !captcha}
                             >
-                                {busy ? "正在登录…" : "登录"}
+                                {busy ? t("login.submit.busy") : t("login.submit.idle")}
                             </Button>
                         </form>
                     ) : (
                         <div className="mt-6">
-                            {error ? (
+                            {errorKey ? (
                                 <Button
                                     variant="outline"
                                     onClick={() => window.location.reload()}
                                 >
-                                    重试连接
+                                    {t("login.offline.retry")}
                                 </Button>
                             ) : (
                                 <p
                                     role="status"
                                     className="text-sm text-muted-foreground"
                                 >
-                                    正在连接工作空间…
+                                    {t("login.offline.pending")}
                                 </p>
                             )}
                         </div>
                     )}
                 </Card>
                 <p className="mt-6 text-center text-xs text-muted-foreground">
-                    这是管理员入口，与网站用户账号分开管理。
+                    {t("login.footer.note")}
                 </p>
             </div>
         </main>

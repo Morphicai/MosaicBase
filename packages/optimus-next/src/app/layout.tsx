@@ -8,10 +8,11 @@ import { AuthProvider } from '@optimus/auth-ui';
 import { ThemeProvider } from '@optimus/design-system';
 import LayoutClient from './LayoutClient';
 
-import { getSite, siteUrl } from "../lib/public-content";
+import { getSite, requestLanguage, siteUrl } from "../lib/public-content";
+import { DEFAULT_LANGUAGE } from "../lib/locale";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const site = await getSite();
+  const site = await getSite(await requestLanguage());
   const pathname = (await headers()).get("x-optimus-page-path") || "/";
   const privatePage = pathname.startsWith("/auth") || pathname.startsWith("/profile");
   return {
@@ -29,7 +30,9 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const site = await getSite();
+  // 语言段没有命中时（例如账户页、控制台）用默认语言渲染 `<html lang>`。
+  const language = (await requestLanguage()) || DEFAULT_LANGUAGE;
+  const site = await getSite(language);
   const requestHeaders = await headers();
   const pagePath = requestHeaders.get('x-optimus-page-path') || '';
   const requiresConfig = pagePath === '/auth' || pagePath.startsWith('/auth/');
@@ -49,7 +52,7 @@ export default async function RootLayout({
       : { status: session.data.user ? 'authenticated' : 'anonymous', user: session.data.user, realmKey };
 
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={language} suppressHydrationWarning>
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground">
         {/* harness-fe 运行时观测：C 端门户接入本机 solo daemon(47729,与
             optimus-ui 同一个,agent 侧才能在一处看到两个前端)。mcpUrl 的 /ws
@@ -63,7 +66,7 @@ export default async function RootLayout({
         />
         <ThemeProvider>
           <AuthProvider realmKey={realmKey} apiBaseUrl="/api" initialState={initialState} initialConfig={publicConfig?.data || undefined}>
-            <LayoutClient site={site}>
+            <LayoutClient site={site} language={language}>
               {children}
             </LayoutClient>
           </AuthProvider>

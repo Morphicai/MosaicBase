@@ -29,6 +29,10 @@ export interface ContentVersion {
 export interface Article {
     id: number;
     status: "draft" | "published" | "archived";
+    /** 该译文的语言；取值来自站点配置声明的启用语言。 */
+    language: string;
+    /** 译文组标识：同组的各语言译文共享它。 */
+    translationGroup: string;
     currentVersionId: number;
     publishedVersionId: number | null;
     currentVersion: ContentVersion;
