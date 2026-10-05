@@ -5,6 +5,7 @@
 为管理员维护数据集合、schema 与行数据提供一致界面，并让官网使用受控的公开数据和同源渲染器，在未配置或数据不可用时保持明确降级。
 
 ## Requirements
+
 ### Requirement: 管理端数据集合模块
 管理端 SHALL 提供「数据集合」页面（菜单要 `platform:dictionary:read`，增删改的接口要 `platform:dictionary:write`）：集合的列表/新建/编辑（含 schema 的 JSON 编辑、SchemaFormRenderer 实时预览、智能生成）；单个集合的行数据表格 SHALL 按 schema.fields 生成列，支持新增/编辑/删除行，行编辑 SHALL 使用与 C 端填报同一个渲染器。
 
@@ -17,13 +18,12 @@
 - **THEN** 菜单不显示该节点，直调管理接口返回 403
 
 ### Requirement: 官网 features 后台可配且优雅降级
-首页 features 卡片 SHALL 从 public_read 集合 site-features 读取；接口失败或为空时 SHALL 渲染内置数据，页面不报错不空白。
+默认官网展示区 SHALL 使用公开 Site Config 的首页说明与展示条目，不隐式请求 site-features 集合。通用数据集合管理及公开读写门禁保持独立。
 
 #### Scenario: 后台改 feature 官网生效
-- **WHEN** 修改 site-features 中某行的 title 并刷新首页
-- **THEN** 对应卡片显示新标题
+- **WHEN** 管理员通过站点设置修改首页展示条目并刷新
+- **THEN** 前台使用新条目，无需额外创建 site-features 集合
 
 #### Scenario: 后端不可用时降级
-- **WHEN** 后端停止时访问首页
-- **THEN** features 区块显示内置数据，无报错
-
+- **WHEN** 内容服务不可用
+- **THEN** 网站保持安全默认布局，内容区显示故障反馈

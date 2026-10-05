@@ -9,6 +9,8 @@
 > 本文定义 L1 基础能力的边界、目标行为、Provider 扩展方式和验收标准。
 > 本文描述“需要支持什么”，具体实现由对应 OpenSpec 决定。
 
+本文描述长期平台目标。首个可自部署开源版本与官方演示站的范围见 [Public Build 需求](PUBLIC_BUILD_REQUIREMENTS.md)；首版优先级由该需求基线确定，不直接继承本文的终局排序。
+
 外部竞品和架构参考见 [`COMPETITOR_REFERENCE_RESEARCH.md`](history/research/COMPETITOR_REFERENCE_RESEARCH.md)。
 本文只保留经过筛选后的平台需求，不把任何单一竞品当作实现事实源。
 
