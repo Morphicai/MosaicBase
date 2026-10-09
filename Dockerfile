@@ -15,9 +15,12 @@ FROM base AS dependencies
 # 复制依赖清单与 workspace 配置（锁文件版本与 packageManager 对齐）
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs .npmrc ./
 COPY packages/auth-provider-contract/package.json packages/auth-provider-contract/
+COPY packages/auth-sdk/package.json packages/auth-sdk/
+COPY packages/auth-ui/package.json packages/auth-ui/
 COPY packages/brand/package.json packages/brand/
 COPY packages/cache-contract/package.json packages/cache-contract/
 COPY packages/cache-redis/package.json packages/cache-redis/
+COPY packages/client-sdk/package.json packages/client-sdk/
 COPY packages/common/package.json packages/common/
 COPY packages/database-config/package.json packages/database-config/
 COPY packages/mosaic-admin/package.json packages/mosaic-admin/
@@ -35,6 +38,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir=/pnpm/store \
     --filter nest-service... --filter @optimus/brand... --filter @optimus/cache-contract... --filter @optimus/cache-redis... --filter @optimus/common... \
     --filter @optimus/database-config... --filter @optimus/permission... --filter @optimus/platform-permissions... --filter @optimus/site-contract... \
+    --filter @optimus/auth-sdk... --filter @optimus/auth-ui... --filter @optimus/client-sdk... \
     --filter optimus-next... --filter @mosaic-base/admin... --filter @optimus/auth-provider-contract...
 
 # ── 构建层：编译各包（common 必须先构建，workspace 链接指向其产物） ──
@@ -50,6 +54,9 @@ RUN pnpm --filter @optimus/common run build \
     && pnpm --filter @optimus/platform-permissions run build \
     && pnpm --filter @optimus/site-contract run build \
     && pnpm --filter @optimus/auth-provider-contract run build \
+    && pnpm --filter @optimus/auth-sdk run build \
+    && pnpm --filter @optimus/auth-ui run build \
+    && pnpm --filter @optimus/client-sdk run build \
     && pnpm --filter nest-service run build \
     && pnpm --filter optimus-next run build \
     && pnpm --filter @mosaic-base/admin run build
