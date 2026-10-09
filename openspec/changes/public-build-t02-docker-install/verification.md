@@ -43,7 +43,7 @@
 干净目录 `/tmp/mosaic-clean-install`（git clone → `.env.cms.test` → build → up → down/up 重建 → 验证 → 删除）全程未用本机 node_modules、未重用开发数据库、未重用既有会话；所有验证在干净的 Docker 环境里完成。
 
 关联资产：
-- 根 [Dockerfile](../../../../Dockerfile)（三 target：core/portal/admin，workspace 链接、按包分层、cache mount）
-- [docker-compose.cms.yml](../../../../docker-compose.cms.yml)（SQLite+本地存储+Redis 默认组合、健康等待）
-- [.env.example](../../../../.env.example)（开发/测试变量；生产改 secret 与域名）
-- [`packages/optimus-api/src/system/oss/local-storage.service.ts`](../../../../packages/optimus-api/src/system/oss/local-storage.service.ts)（默认 local provider）
+- 根 [Dockerfile](../../../Dockerfile)（三 target：core/portal/admin，workspace 链接、按包分层、cache mount）
+- [docker-compose.cms.yml](../../../docker-compose.cms.yml)（SQLite+本地存储+Redis 默认组合、健康等待）
+- [.env.example](../../../.env.example)（开发/测试变量；生产改 secret 与域名）
+- [`packages/optimus-api/src/system/oss/local-storage.service.ts`](../../../packages/optimus-api/src/system/oss/local-storage.service.ts)（默认 local provider）
