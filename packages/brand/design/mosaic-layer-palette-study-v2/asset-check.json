@@ -1,0 +1,122 @@
+[
+  {
+    "name": "01-three-layers.png",
+    "width": 1254,
+    "height": 1254,
+    "visibleBounds": [
+      188,
+      223,
+      1065,
+      1105
+    ],
+    "visibleWidthAt24px": 16.8
+  },
+  {
+    "name": "01-two-layers.png",
+    "width": 1254,
+    "height": 1254,
+    "visibleBounds": [
+      111,
+      293,
+      1142,
+      1071
+    ],
+    "visibleWidthAt24px": 19.8
+  },
+  {
+    "name": "02-three-layers.png",
+    "width": 1254,
+    "height": 1254,
+    "visibleBounds": [
+      204,
+      231,
+      1049,
+      1083
+    ],
+    "visibleWidthAt24px": 16.2
+  },
+  {
+    "name": "02-two-layers.png",
+    "width": 1254,
+    "height": 1254,
+    "visibleBounds": [
+      111,
+      292,
+      1141,
+      1070
+    ],
+    "visibleWidthAt24px": 19.7
+  },
+  {
+    "name": "03-three-layers.png",
+    "width": 1254,
+    "height": 1254,
+    "visibleBounds": [
+      191,
+      204,
+      1065,
+      1132
+    ],
+    "visibleWidthAt24px": 16.7
+  },
+  {
+    "name": "03-two-layers.png",
+    "width": 1254,
+    "height": 1254,
+    "visibleBounds": [
+      112,
+      292,
+      1141,
+      1070
+    ],
+    "visibleWidthAt24px": 19.7
+  },
+  {
+    "name": "04-three-layers.png",
+    "width": 1254,
+    "height": 1254,
+    "visibleBounds": [
+      188,
+      221,
+      1065,
+      1106
+    ],
+    "visibleWidthAt24px": 16.8
+  },
+  {
+    "name": "04-two-layers.png",
+    "width": 1254,
+    "height": 1254,
+    "visibleBounds": [
+      111,
+      292,
+      1142,
+      1070
+    ],
+    "visibleWidthAt24px": 19.8
+  },
+  {
+    "name": "05-three-layers.png",
+    "width": 1254,
+    "height": 1254,
+    "visibleBounds": [
+      188,
+      221,
+      1065,
+      1106
+    ],
+    "visibleWidthAt24px": 16.8
+  },
+  {
+    "name": "05-two-layers.png",
+    "width": 1254,
+    "height": 1254,
+    "visibleBounds": [
+      111,
+      291,
+      1142,
+      1070
+    ],
+    "visibleWidthAt24px": 19.8
+  }
+]

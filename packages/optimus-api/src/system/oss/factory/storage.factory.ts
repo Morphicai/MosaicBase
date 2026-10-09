@@ -7,6 +7,7 @@ import { StorageException, StorageErrorType, ConfigurationException } from "../e
 import { MinioService } from "../minio.service";
 import { AliyunOssService } from "../aliyun-oss.service";
 import { MemoryStorageService } from "../memory-storage.service";
+import { LocalStorageService } from "../local-storage.service";
 
 /**
  * 存储工厂类
@@ -79,6 +80,9 @@ export class StorageFactory {
      */
     private createServiceInstance(config: StorageConfig): IStorageService {
         switch (config.provider) {
+            case "local":
+                this.logger.log("Using local filesystem storage (default)");
+                return new LocalStorageService(this.configService);
             case "memory":
                 // 内存存储只允许在测试环境中使用
                 if (!this.isTestEnvironment()) {
@@ -238,6 +242,9 @@ export class StaticStorageFactory {
 
         // 根据提供商创建服务
         switch (config.provider) {
+            case "local":
+                StaticStorageFactory.instance = new LocalStorageService(null as any);
+                break;
             case "memory":
                 // 内存存储只允许在测试环境中使用
                 if (!StaticStorageFactory.isTestEnvironment()) {

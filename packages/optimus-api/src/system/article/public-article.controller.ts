@@ -1,5 +1,6 @@
-import { Controller, Get, Query, Param, NotFoundException } from "@nestjs/common";
+import { Controller, Get, Query, Param, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from "@nestjs/swagger";
+import { createHmac } from "node:crypto";
 import { ArticleService } from "./article.service";
 import { FindAllArticleDto } from "./dto/find-all-article.dto";
 import { PublicArticleDetailDto } from "./dto/public-article-detail.dto";
@@ -82,6 +83,31 @@ export class PublicArticleController {
         }
     }
 
+    /**
+     * 授权预览：草稿/当前版本（M4）。需要有效 HMAC token（BFF 生成，MOSAIC_PREVIEW_SECRET）。
+     * 匿名不带 token 通过；带错误 token 返回 401；过期 token 返回 401。
+     */
+    @Get("preview/:idOrSlug")
+    @ApiOperation({ summary: "授权预览文章草稿（HMAC token，过期 1 小时）" })
+    @ApiResponse({ status: 200, description: "草稿内容", type: PublicArticleDetailDto })
+    @ApiResponse({ status: 401, description: "token 无效或过期" })
+    @ApiResponse({ status: 404, description: "该语言下文章不存在" })
+    @ApiQuery({ name: "token", required: true, description: "BFF 签发的预览 token" })
+    @ApiQuery({ name: "language", required: false, description: "内容语言；缺省时取站点默认语言" })
+    async preview(
+        @Param("idOrSlug") idOrSlug: string,
+        @Query("token") token: string,
+        @Query("language") language?: string,
+    ) {
+        if (!token) throw new UnauthorizedException("缺少预览 token");
+        const payload = verifyPreviewToken(token);
+        if (!payload) throw new UnauthorizedException("预览 token 无效或过期");
+        const article = await this.articleService.findBySlugForPublicPreview(idOrSlug, language);
+        // token 里携带的 articleId 必须匹配当前文章，避免一个 token 预览任何文章
+        if (String(article.id) !== payload.articleId) throw new UnauthorizedException("预览 token 与文章不匹配");
+        return ResultData.ok(article, "授权预览成功");
+    }
+
     @Get(":id")
     @ApiOperation({ summary: "根据ID获取已发布文章详情（公开接口）" })
     @ApiResponse({ status: 200, description: "获取文章详情成功", type: PublicArticleDetailDto })
@@ -97,5 +123,26 @@ export class PublicArticleController {
             }
             throw error;
         }
+    }
+}
+
+/** 预览 token 校验（HMAC payload { articleId, expiresAt }，base64url(json).sig）。与 mosaic-admin 的 createPreviewToken 对称。 */
+function verifyPreviewToken(token: string): { articleId: string } | null {
+    const secret = process.env.MOSAIC_PREVIEW_SECRET || (process.env.NODE_ENV !== "production" ? "mosaic-preview-dev" : "");
+    if (!secret) return null;
+    try {
+        const dot = token.lastIndexOf(".");
+        if (dot < 1) return null;
+        const jsonB64 = token.slice(0, dot);
+        const sig = token.slice(dot + 1);
+        const json = Buffer.from(jsonB64, "base64url").toString("utf8");
+        const expected = createHmac("sha256", secret).update(json).digest("base64url");
+        if (sig !== expected) return null;
+        const payload = JSON.parse(json) as { articleId?: string; expiresAt?: number };
+        if (!payload.articleId || !Number.isFinite(payload.expiresAt)) return null;
+        if (Date.now() > payload.expiresAt) return null;
+        return { articleId: String(payload.articleId) };
+    } catch {
+        return null;
     }
 }

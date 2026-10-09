@@ -7,6 +7,7 @@
 
 import { Button } from '../Button';
 import { DynamicText } from '../dynamic-content';
+import { BRAND_NAME } from "@optimus/brand";
 
 export interface CTASectionProps {
   titleKey?: string;
@@ -25,7 +26,7 @@ export function CTASection({
   titleKey,
   descriptionKey,
   title = '准备开始了吗？',
-  description = '立即开始使用 Optimus CMS，构建您的下一个项目',
+  description = `立即开始使用 ${BRAND_NAME}，构建您的下一个项目`,
   primaryButtonText = '立即开始',
   primaryButtonHref = '/docs/getting-started',
   secondaryButtonText,

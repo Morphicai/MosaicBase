@@ -1,0 +1,37 @@
+[
+  {
+    "id": "01",
+    "label": "经典蓝黑",
+    "accent": "#2563EB",
+    "secondary": "#18181B",
+    "twoSlug": "01-original-blue-ink"
+  },
+  {
+    "id": "02",
+    "label": "钴蓝冷灰",
+    "accent": "#2563EB",
+    "secondary": "#64748B",
+    "twoSlug": "02-cobalt-slate"
+  },
+  {
+    "id": "03",
+    "label": "群青浅蓝",
+    "accent": "#3B50E0",
+    "secondary": "#A5B7F3",
+    "twoSlug": "03-ultramarine-ice"
+  },
+  {
+    "id": "04",
+    "label": "紫罗兰墨色",
+    "accent": "#7357D5",
+    "secondary": "#303348",
+    "twoSlug": "04-violet-ink"
+  },
+  {
+    "id": "05",
+    "label": "海蓝雾灰",
+    "accent": "#2782BA",
+    "secondary": "#8FA3B1",
+    "twoSlug": "08-ocean-mist"
+  }
+]

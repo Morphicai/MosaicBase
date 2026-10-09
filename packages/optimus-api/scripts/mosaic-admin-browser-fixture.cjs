@@ -1,0 +1,74 @@
+// Full TypeScript emit preserves imported type aliases in TypeORM metadata.
+// Existing API-wide diagnostics are logged separately; this fixture validates runtime behavior.
+require('ts-node').register({transpileOnly:false,logError:true});
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const crypto=require('node:crypto');
+process.env.NODE_ENV='e2e';
+process.env.DATABASE_PROVIDER='sqlite';
+process.env.SQLITE_DATABASE_PATH=path.join(os.tmpdir(),'mosaic-admin-browser-'+process.pid+'.sqlite');
+process.env.CACHE_PROVIDER='memory';
+process.env.STORAGE_PROVIDER='memory';
+process.env.TEST_MODE='true';
+process.env.BYPASS_CAPTCHA='false';
+process.env.JWT_SECRET=crypto.randomBytes(32).toString('hex');
+process.env.BACKUP_ENCRYPTION_SECRET=crypto.randomBytes(32).toString('hex');
+process.env.LOG_DIR=path.join(os.tmpdir(),'mosaic-admin-browser-log-'+process.pid);
+const {Test}=require('@nestjs/testing');
+const {ValidationPipe}=require('@nestjs/common');
+const {Connection}=require('typeorm');
+const {JwtService}=require('@nestjs/jwt');
+const {AppModule}=require('../src/app.module');
+const {SetupService}=require('../src/system/setup/setup.service');
+const {ServiceManifestService}=require('../src/system/service-ops/manifest/service-manifest.service');
+const {ServiceInstallReconcilerService}=require('../src/system/service-ops/service-install-reconciler.service');
+const {UserEntity}=require('../src/system/user/user.entity');
+const {UserRoleEntity}=require('../src/system/user/user-role.entity');
+const {UserService}=require('../src/system/user/user.service');
+const {RoleService}=require('../src/system/role/role.service');
+const {TEST_ADMIN_ACCOUNT,TEST_ADMIN_PASSWORD}=require('../src/shared/testing/credentials');
+let app, editor, editorRole, originalStatus;
+async function close(){
+  if(app)await app.close();
+  for(const suffix of ['','-shm','-wal','-journal'])try{fs.unlinkSync(process.env.SQLITE_DATABASE_PATH+suffix);}catch{}
+}
+(async()=>{
+ const module=await Test.createTestingModule({imports:[AppModule]}).compile();
+ await module.get(Connection).runMigrations({transaction:'each'});
+ // L2 service installation is outside this browser fixture. No remote writes.
+ module.get(ServiceManifestService).fetchOne=async()=>({kind:'failed',reason:'L2 fixture excluded'});
+ module.get(ServiceInstallReconcilerService).reconcileOne=async()=>({});
+ app=module.createNestApplication();app.useLogger(false);app.setGlobalPrefix('api');
+ app.useGlobalPipes(new ValidationPipe({transform:true,whitelist:true}));
+ await app.listen(0,'127.0.0.1');
+ process.send({type:'ready',port:app.getHttpServer().address().port});
+ process.on('message',async(message)=>{
+  try{
+   let data={};
+   const connection=app.get(Connection), users=app.get(UserService), roles=app.get(RoleService);
+   const admin=await connection.getRepository(UserEntity).findOne({account:TEST_ADMIN_ACCOUNT});
+   if(message.action==='prepare'){
+    const role=await roles.create({name:'Mosaic Editor',remark:'Browser acceptance'});
+    editorRole=String(role.data.id);
+    const grant=await roles.updatePerms(editorRole,['platform:content:read'],admin);if(grant.code!==200)throw Error('grant failed');
+    const result=await users.create({account:'mosaic-editor',fullName:'Mosaic Editor',password:TEST_ADMIN_PASSWORD,email:'editor@mosaic.test',phoneNum:'13900000001'});
+    if(result.code!==200)throw Error('editor fixture failed');editor=String(result.data.id);
+    await connection.getRepository(UserRoleEntity).save({userId:editor,roleId:editorRole});
+    data={editorAccount:'mosaic-editor',editorId:editor,adminId:String(admin.id)};
+   }else if(message.action==='permissions'){
+    const grant=await roles.updatePerms(editorRole,message.perms,admin);if(grant.code!==200)throw Error('grant failed');
+   }else if(message.action==='disable'){
+    await connection.getRepository(UserEntity).update(editor,{status:0});
+   }else if(message.action==='status-fault'){
+    const service=app.get(SetupService);
+    if(message.enabled){originalStatus=service.checkInitializationStatus.bind(service);service.checkInitializationStatus=async()=>{throw Error('fixture status failure');};}
+    else if(originalStatus)service.checkInitializationStatus=originalStatus;
+   }else if(message.action==='expired-token'){
+    data={token:app.get(JwtService).sign({id:String(admin.id)},{expiresIn:-10})};
+   }else if(message.action==='stop'){await close();process.send({id:message.id,ok:true});process.exit(0);return;}
+   process.send({id:message.id,ok:true,data});
+  }catch(error){process.send({id:message.id,ok:false,error:String(error.message)});}
+ });
+})().catch(async(error)=>{process.send?.({type:'failure',error:String(error.message)});await close();process.exit(1);});
+process.on('SIGTERM',()=>{void close().finally(()=>process.exit(0));});

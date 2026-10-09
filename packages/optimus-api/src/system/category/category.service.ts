@@ -233,9 +233,10 @@ export class CategoryService {
                 this.validateCategoryConfig(updateCategoryDto.config);
             }
 
-            // 更新分类
+            // 更新分类：save 走 entity，保持未提交字段原样（update 在 SQLite 对部分字段会写 null）
             const updateData: any = { ...updateCategoryDto };
-            await this.categoryRepository.update(id, updateData);
+            const merged = this.categoryRepository.merge(category, updateData);
+            await this.categoryRepository.save(merged);
             const updatedCategory = await this.findOne(id);
 
             this.logger.log(`Updated category: ${updatedCategory.name} (${updatedCategory.code})`);

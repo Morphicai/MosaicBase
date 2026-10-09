@@ -1,25 +1,20 @@
 {
-  "short_name": "Optimus",
-  "name": "Optimus CMS - 现代化企业级内容管理系统",
+  "short_name": "Mosaic",
+  "name": "Mosaic Base Admin",
   "icons": [
     {
-      "src": "favicon.svg",
-      "type": "image/svg+xml",
-      "sizes": "any"
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
     },
     {
-      "src": "logo192.svg",
-      "type": "image/svg+xml",
-      "sizes": "192x192"
-    },
-    {
-      "src": "logo512.svg",
-      "type": "image/svg+xml",
-      "sizes": "512x512"
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
     }
   ],
   "start_url": ".",
   "display": "standalone",
-  "theme_color": "#3576f6",
+  "theme_color": "#7973E8",
   "background_color": "#ffffff"
 }

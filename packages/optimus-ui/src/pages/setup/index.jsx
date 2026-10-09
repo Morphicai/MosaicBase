@@ -276,7 +276,16 @@ const SetupPage = () => {
                             />
                         )}
 
-                        {dbConnected && (
+                        {dbConnected && apiStatus !== "ok" && (
+                            <Alert
+                                message="暂时无法确认安装状态"
+                                description="平台状态查询失败，请重试后再初始化。"
+                                type="error"
+                                showIcon
+                                action={<Button onClick={fetchStatus}>重试</Button>}
+                            />
+                        )}
+                        {dbConnected && apiStatus === "ok" && (
                             <>
                                 <Alert
                                     message="准备初始化系统"
@@ -364,4 +373,3 @@ const SetupPage = () => {
 };
 
 export default SetupPage;
-

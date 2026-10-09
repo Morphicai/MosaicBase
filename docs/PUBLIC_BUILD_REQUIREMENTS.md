@@ -35,7 +35,7 @@
 | UI 靠近主流方案，拥有自己的设计语言，使用 shadcn/ui | 方向明确；组件基础与品牌设计需要同时完成 | 用 shadcn/ui 建立项目组件与设计规范，覆盖首版核心页面及交互状态 | PB-02 |
 | 后台可能采用 Next，未来支持 Multi-Zones | Next 是优先评估方案，尚未确定；采用 shadcn/ui 本身不要求迁移框架 | 先验证核心页面、编辑器、权限与供应商面板的迁移成本；保留独立应用接入边界 | PB-02、决策 D-03 |
 | C 端多语言用 CMS，后台用 JSON | 需要区分可运营内容、文章译文和系统提示 | CMS 管理网站内容及译文；后台界面使用本地字典；C 端必要提示具备本地兜底 | PB-07 |
-| 优化品牌与 Logo，统一 Optimus/Morphix CMS 等称呼 | 必须完成；最终名称和定位尚未确认 | 确定一个对外名称和产品说明，统一页面、元信息、文档与发布资产 | PB-01 |
+| 优化品牌与 Logo，统一产品称呼 | 已定 Mosaic Base；品牌资产按当前指南交付 | 确定一个对外名称和产品说明，统一页面、元信息、文档与发布资产 | PB-01 |
 | 作为 CMS 用于官网、博客、配置和用户管理 | 是首版业务主线；需要明确每条链路的起点与终点 | 内容发布、媒体、网站展示、配置生效、两类用户及权限各自形成可验证闭环 | PB-03 至 PB-08 |
 | 至少支持 Docker 部署 | 必须通过全新安装验证；现有 Docker 文件不足以证明可部署 | 提供版本化镜像、Compose、初始化、数据卷、健康检查与域名配置文档 | PB-09、PB-10 |
 | 关键信息脱敏，代码开源 | 必须覆盖源码、Git 历史、镜像、日志和演示数据；还缺许可证选择 | 完成秘密与个人信息检查、依赖及许可核对、生产安全配置和开源入口 | PB-11、PB-13 |
@@ -279,8 +279,8 @@ Next 迁移是待确定技术方案；需要验证内容编辑器和供应商管
 
 | 编号 | 决策 | 当前建议/限制 |
 | --- | --- | --- |
-| D-01 | 对外名称、定位与品牌资产 | **品牌架构（用户已定）：统一品牌 Morphix，不同产品用不同产品名**；AI 产品为 MorphixAI。**`Morphix CMS` 已被用户否决**（2026-10-05）：CMS 表达不了 Auth、微服务底座、微前端底座等扩展能力，而仓库自己的 `PLATFORM_CAPABILITY_REQUIREMENTS.md` 明确“核心产品不是业务模块，而是平台能力”，CMS 只是跑在平台上的第一个应用。**产品名待定**，候选与依据见 [执行计划 §3.3](public-build/EXECUTION_PLAN.md)；不采用 `CMP`（业界多指 Consent Management Platform）。命名冻结点：T10 开始之前。内部包 / 协议标识（`@optimus/*`）不批量更名 |
-| D-02 | 开源许可证、资产许可与贡献方式 | **已定：MIT**（2026-10-05；先前曾选 AGPL-3.0，调研同类产品后改为 MIT）。全仓统一，不再区分 SDK 与应用。待定子项：版权持有人（个人 / 公司主体）、Morphix 名称与 Logo 的商标声明、贡献方式（建议 DCO），见 [执行计划 §2.1](public-build/EXECUTION_PLAN.md)；`LICENSE` 与各包 `license` 字段在 T10 落地 |
+| D-01 | 对外名称、定位与品牌资产 | **已定：Mosaic Base**（简称 Mosaic），独立运营，主 Logo 为紫色 B2“三模块＋两层”；A3、B3、C1 保留为用途待定的备用变体。Foundation 是可共享的技术基础，不作为本产品名或 Logo 来源。产品是可自部署的应用平台，CMS 是首个内置应用，不追加到名称。当前资产和使用规则见 [品牌指南](BRAND.md)。技术命名迁移尚未实施：scope 候选 `@mosaic-base/*`，CLI `mosaic`，变量 `MOSAIC_*`，请求头 `x-mosaic-*`；数据库表保留 `op_*` |
+| D-02 | 开源许可证、资产许可与贡献方式 | **已定：MIT**（2026-10-05；先前曾选 AGPL-3.0，调研同类产品后改为 MIT）。全仓统一，不再区分 SDK 与应用。待定子项：版权持有人（个人 / 公司主体）、Mosaic Base 名称与 Logo 的品牌使用声明、贡献方式（建议 DCO），见 [执行计划 §2.1](public-build/EXECUTION_PLAN.md)；`LICENSE` 与各包 `license` 字段在 T10 落地 |
 | D-03 | 后台技术方案及页面范围 | **2026-10-05 重新决定：实现新版本后台，后续在新版本上工作**，不再沿用 `optimus-ui` 演进（其在新后台覆盖相应功能前保持原样）。技术栈沿用 T01 评估结论（Next App Router），T04 方案阶段复核；界面按 PB-02 用 shadcn/ui 标准组件库方式。原「首版九类工作区」范围随 T04 重新确认 |
 | D-04 | Docker 支持组合与官方演示环境 | 已定默认 SQLite + Redis + 对象存储 + Core/Portal/Admin/Better Auth；**默认存储改为内置本地文件系统**（2026-10-05：MinIO 官方公开镜像已移除；首版面向单实例，不需要独立对象存储容器），S3 兼容后端作为可选，依据与约束见 [执行计划 §5.1](public-build/EXECUTION_PLAN.md)；CPU 仅声明实测组合，官方演示部署落实域名/服务器；MySQL 继续共用 TypeORM 迁移 |
 | D-05 | 首版语言、缺失译文及生效时限 | 已定中文/英文；短文案默认语言回退，未发布文章译文不伪装已发布；内容更新上限 60 秒 |
@@ -307,22 +307,22 @@ P1 候选：版本记录查看与取回、多人并发编辑冲突保护、站�
 与 C 端语言路由。详见 [Public Build 基线](public-build/BASELINE.md) 与
 [现状总览](public-build/CURRENT_STATE.md)。
 
-**汇总：已闭环 1 / 12；部分留存 5 / 12；需重做 1 / 12；未开始 5 / 12。**
+**汇总：已闭环 2 / 12；部分留存 4 / 12；需重做 1 / 12；未开始 5 / 12。**
 发布后任务单独统计：0 / 1。
 
 | 任务 | 可交付结果 | 依赖 | 状态 | 基线实况 / 缺口 | 证据 |
 | --- | --- | --- | --- | --- | --- |
 | [T01 发布范围与技术决策](public-build/tasks/01-release-baseline.md) | 首版页面、后台方案、部署/语言基线与阶段安排 | 无 | **已闭环** | 决策已落定。注意 D-03/D-04 的后台与 Docker 前提与当前基线不符，见下方说明 | [决策已部分失效](history/public-build-v1-deliverables/TECHNICAL_BASELINE.md)、[核对记录](history/public-build/T01_BASELINE_REVIEW.md) |
 | [T02 Docker 与首次安装](public-build/tasks/02-runtime-install.md) | 干净部署 → Setup → 登录 → 重建保留数据 | T01 | **需重做** | `docker-compose.cms.yml`（146 行、8 服务）与整个 `docker/` 目录不在基线；`Dockerfile` 仅 1 个 target（原 7 个）。根 `Dockerfile` 与 `docker-compose.prod.yml` 尚在 | [验收](history/public-build/T02_RUNTIME_ACCEPTANCE.md) |
-| [T03 品牌与设计组件](public-build/tasks/03-brand-design-system.md) | 品牌、Logo、设计变量、shadcn 组件与范例 | T01 | **部分留存** | 品牌规范文档在；`packages/design-system` 包不在基线。C 端自带 `src/design-system/`（841 行）为原有实现 | [v1 规范（已废弃）](history/public-build-v1-deliverables/DESIGN_SYSTEM.md)、[验收](history/public-build/T03_DESIGN_ACCEPTANCE.md) |
-| [T04 后台入口与权限工作台](public-build/tasks/04-admin-workspace.md) | Setup/登录 → 角色导航 → 工作台 → 退出/异常 | T01、T03 | **部分留存** | `packages/optimus-admin` 不在基线；`optimus-ui`（34 页面、`routes.js` 1185 行）为原有后台，其界面不认识本版新字段 | [v1 指南（已废弃）](history/public-build-v1-deliverables/ADMIN_WORKSPACE.md)、[验收](history/public-build/T04_ADMIN_ACCEPTANCE.md) |
-| [T05 内容与媒体发布](public-build/tasks/05-content-media-publishing.md) | 分类/文章 → 图片 → 草稿/预览 → 发布/撤下 → 公开读取 | T04 | **部分留存** | 数据层在（迁移、`system/article`、`system/oss` 边界），已实测发布隔离。界面层未接：内容编辑页面属 v1 的 `optimus-admin` | [v1 指南（已废弃）](history/public-build-v1-deliverables/CONTENT_AND_MEDIA.md)、[验收](history/public-build/T05_CONTENT_MEDIA_ACCEPTANCE.md) |
+| [T03 品牌与设计组件](public-build/tasks/03-brand-design-system.md) | 品牌、Logo、设计变量、shadcn 组件与范例 | T01 | **部分留存** | Mosaic Base/B2 品牌与备用变体已固定；新后台表单、侧栏和列表实际使用官方 shadcn 组件、浅深语义变量，来源与许可已记录。跨应用复用继续按后续页面接入验收，公开品牌使用声明由 T10 落实 | [品牌指南](BRAND.md)、[新后台组件用法](../packages/mosaic-admin/README.md)、[本轮基础验收](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md) |
+| [T04 后台入口与权限工作台](public-build/tasks/04-admin-workspace.md) | Setup/登录 → 角色导航 → 工作台 → 退出/异常 | T01、T03 | **已闭环** | 新 mosaic-admin 已创建，Setup、验证码登录、HttpOnly 会话、当前权限快照、导航、退出、过期与故障重试经全新 SQLite 浏览器验证；360/768/1440 和键盘通过。生产 Caddy/Docker 切换由 T02 处理 | [新后台用法](../packages/mosaic-admin/README.md)、[本轮验收](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md) |
+| [T05 内容与媒体发布](public-build/tasks/05-content-media-publishing.md) | 分类/文章 → 图片 → 草稿/预览 → 发布/撤下 → 公开读取 | T04 | **部分留存** | 数据层和版本发布隔离已留存；新后台已接真实只读文章列表、搜索、筛选与分页。编辑器、媒体上传、授权预览、发布/撤下尚未在新后台交付 | [本轮只读列表验收](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)、[历史数据层验收](history/public-build/T05_CONTENT_MEDIA_ACCEPTANCE.md) |
 | [T06 站点配置与官网博客](public-build/tasks/06-site-config-portal.md) | 后台改内容/配置 → SSR 官网博客 → SEO/缓存正确 | T03、T05 | **部分留存** | 数据层在（`op_sys_site`、`system/site`、`@optimus/site-contract`）。**C 端官网侧已接线**（首页、博客、页头页脚、元信息、sitemap、robots 均由站点配置与已发布文章驱动，全新库端到端已验证，见 [验收记录](public-build/PORTAL_WIRING_ACCEPTANCE.md)）；后台改配置的界面属新后台任务。曾遗留的 4 个测试回归**已修复** | [v1 指南（已废弃）](history/public-build-v1-deliverables/SITE_AND_PORTAL.md)、[验收](history/public-build/T06_SITE_PORTAL_ACCEPTANCE.md) |
-| [T07 内容与界面多语言](public-build/tasks/07-localization.md) | 译文分别发布 → 语言切换 → 正确 URL/索引与本地字典 | T06 | **部分留存** | 数据层在（两个迁移、分语言唯一性、发布隔离，已实测）。**C 端语言路由已实现**（`[locale]` 前缀、301、`<html lang>`、hreflang、sitemap，见 [验收记录](public-build/PORTAL_WIRING_ACCEPTANCE.md)）；后台字典不在基线；10 个后台页面文案未迁移 | [验收](history/public-build/T07_LOCALIZATION_ACCEPTANCE.md) |
+| [T07 内容与界面多语言](public-build/tasks/07-localization.md) | 译文分别发布 → 语言切换 → 正确 URL/索引与本地字典 | T06 | **部分留存** | 分语言数据与发布边界留存，C 端语言路由已实现；新后台基础入口已有中英文 JSON，界面语言与内容语言独立。内容译文工作区仍待 T07 实施 | [Portal 验收](public-build/PORTAL_WIRING_ACCEPTANCE.md)、[后台入口语言验收](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md) |
 | [T08 用户与认证管理](public-build/tasks/08-users-auth-management.md) | 管理账号/角色/来源 → 登录 → 停用/退出 → 受控恢复 | T04 | **未开始** | 后端平台用户与角色面完整（11 + 10 端点）；**C 端用户仅 2 个自我端点**，无列表/禁用/删除 | — |
 | [T09 完整数据备份与恢复](public-build/tasks/09-backup-recovery.md) | 备份 → 干净实例恢复 → 账号/配置/文章/图片可用 | T02、T05 | **未开始** | 后端备份模块在（`system/database-backup`）；跨实例恢复演练未做 | — |
-| [T10 开源安全与使用文档](public-build/tasks/10-open-source-readiness.md) | 许可/秘密/依赖处置 → 公开指南 → 首次部署/API 接入 | T01–T09 | **未开始** | `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md` 均缺失；D-02 未定；Dependabot 报 555 项依赖漏洞（28 critical），待按生产可达范围复核 | — |
-| [T11 官方演示部署](public-build/tasks/11-official-demo.md) | 同版公网演示 → 受限体验 → 数据边界/清理 → 文档入口 | T06–T10 | **未开始** | 无演示域名/服务器；D-06 未定 | — |
+| [T10 开源安全与使用文档](public-build/tasks/10-open-source-readiness.md) | 许可/秘密/依赖处置 → 公开指南 → 首次部署/API 接入 | T01–T09 | **未开始** | `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md` 均缺失；许可证已定 MIT，版权主体等子项待落实；Dependabot 报 555 项依赖漏洞（28 critical），待按生产可达范围复核 | — |
+| [T11 官方演示部署](public-build/tasks/11-official-demo.md) | 同版公网演示 → 受限体验 → 数据边界/清理 → 文档入口 | T06–T10 | **未开始** | 无演示域名/服务器；公开演示已定只读，不外发管理员账号 | — |
 | [T12 整版验收与公开发布](public-build/tasks/12-public-release.md) | A-01–A-12 复验 → 标签/镜像/演示一致 → 发布与反馈 | T01–T11 | **未开始** | 根 `version: 0.0.1`；无 `CHANGELOG`；目标 `v0.1.0-alpha` | — |
 | [T13 商业计划书与产品演示材料](public-build/tasks/13-business-plan-product-presentation.md) | 原稿更新 → 产品/商业叙事 → 实机演示 → 可分发材料 | T12 | **未开始（发布后）** | 原稿未在仓库定位；D-08 未定 | — |
 
@@ -346,7 +346,7 @@ P1 候选：版本记录查看与取回、多人并发编辑冲突保护、站�
 
 | 项 | 现状 |
 | --- | --- |
-| C 端与后台接上本版数据层 | C 端 `site-contract` 为空转依赖；`ArticleSDK` 类型无 `language` 字段；后台文章表无语言列、无站点配置页 |
+| C 端与后台接上本版数据层 | C 端数据接线已完成，SDK 已支持语言；新后台的文章语言管理与站点配置界面仍待实施 |
 
 ### 9.3 T01 决策与基线的不一致
 

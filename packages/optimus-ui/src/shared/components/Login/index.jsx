@@ -1,6 +1,7 @@
 import { Row, Col, Form, Input, Button, Card } from "antd";
 import { UserOutlined, LockOutlined, QuestionCircleOutlined } from "@ant-design/icons";
 import useAuth from "../../hooks/useAuth";
+import { BRAND_NAME } from "@optimus/brand";
 import "./style.scss";
 
 export default function Login() {
@@ -26,6 +27,10 @@ export default function Login() {
   return (
     <div className="login-wrap">
       <Card className="login-wrap-card" style={{ width: 500 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: 24 }}>
+          <img src="/logo.svg" width="40" height="40" alt="" />
+          <span style={{ fontSize: 22, fontWeight: 600 }}>{BRAND_NAME}</span>
+        </div>
         <Form
           name="basic"
           labelCol={{ span: 8 }}

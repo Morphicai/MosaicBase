@@ -12,6 +12,7 @@
     "test": "jest --config jest.config.cjs --passWithNoTests"
   },
   "dependencies": {
+    "@optimus/brand": "workspace:*",
     "@optimus/auth-sdk": "workspace:*",
     "@optimus/auth-ui": "workspace:*",
     "@optimus/client-sdk": "workspace:*",

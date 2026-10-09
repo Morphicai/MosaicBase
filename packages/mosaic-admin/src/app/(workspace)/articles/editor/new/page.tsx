@@ -1,0 +1,24 @@
+import { redirect } from "next/navigation";
+import { matches } from "@optimus/permission";
+import { dictionary } from "@/lib/dictionary";
+import { requireAdmin, sessionToken } from "@/lib/session";
+import { categoryTree, CoreError } from "@/lib/core";
+import { StatusPanel } from "@/components/status-panel";
+import { ArticleEditorForm } from "@/components/article-editor-form";
+
+export const metadata = { title: "新建文章" };
+
+export default async function NewArticlePage() {
+  const [{ t }, entry] = await Promise.all([dictionary(), requireAdmin()]);
+  if (!entry.user) return <StatusPanel t={t} />;
+  if (!entry.user.perms.some(p => matches(p, "platform:content:read"))) return <StatusPanel t={t} kind="forbidden" />;
+
+  let categories;
+  try { categories = (await categoryTree((await sessionToken())!)).items; }
+  catch (error) {
+    if (error instanceof CoreError && error.kind === "unauthenticated") redirect("/login");
+    return <StatusPanel t={t} kind={error instanceof CoreError && error.kind === "forbidden" ? "forbidden" : "unavailable"} retry="/articles/editor/new" />;
+  }
+
+  return <ArticleEditorForm mode="create" categories={categories} canWrite={entry.user.perms.some(p => matches(p, "platform:content:write"))} />;
+}

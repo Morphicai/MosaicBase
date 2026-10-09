@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Rocket, Megaphone, Briefcase, Palette, Settings, Target, Hospital, Building2, ShoppingCart, GraduationCap, Home, Truck, Utensils, Plane } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { BRAND_NAME } from "@optimus/brand";
 
 export default function UseCasesPage() {
   const [activeTab, setActiveTab] = useState('all');
@@ -133,7 +134,7 @@ export default function UseCasesPage() {
             </h1>
             
             <p className="text-xl text-slate-700 mb-12 max-w-3xl mx-auto leading-relaxed">
-              From startups to mature enterprises, from technology to business, Optimus provides professional tools and services for different roles
+              From startups to mature enterprises, from technology to business, {BRAND_NAME} provides professional tools and services for different roles
             </p>
           </div>
         </div>
@@ -263,7 +264,7 @@ export default function UseCasesPage() {
               Customer Success Stories
             </h2>
             <p className="text-xl text-slate-600 dark:text-slate-300">
-              See how other companies use Optimus to achieve business growth
+              See how other companies use {BRAND_NAME} to achieve business growth
             </p>
           </div>
 
@@ -273,7 +274,7 @@ export default function UseCasesPage() {
                 company: 'Tech Startup A',
                 metric: '3x',
                 description: 'Development efficiency improvement',
-                quote: 'Optimus helped us complete in 2 months what would have taken 6 months.',
+                quote: `${BRAND_NAME} helped us complete in 2 months what would have taken 6 months.`,
               },
               {
                 company: 'E-commerce Platform B',

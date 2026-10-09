@@ -45,7 +45,7 @@ export default function AuthCallbackPage() {
   return (
     <main className="min-h-screen bg-[radial-gradient(circle_at_top,rgba(99,102,241,0.12),transparent_42%),#fafafa] px-6 py-24 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <div className="mx-auto max-w-md border-l-2 border-primary-500 pl-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary-600">Optimus identity</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-primary-600">Secure sign-in</p>
         <h1 className="mt-3 text-2xl font-semibold tracking-tight">Finishing sign-in</h1>
         <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">{message}</p>
       </div>

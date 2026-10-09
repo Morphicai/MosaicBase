@@ -16,7 +16,7 @@ export default function DesignSystemDemo() {
           {/* Header */}
           <div className="text-center">
             <h1 className="text-4xl font-bold text-foreground mb-4">
-              Optimus 设计系统演示
+              设计系统演示
             </h1>
             <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
               展示设计令牌、主题切换和响应式网格系统的完整功能

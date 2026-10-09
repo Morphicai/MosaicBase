@@ -43,7 +43,7 @@ export interface AliyunOssConfig {
 /**
  * 存储提供商类型
  */
-export type StorageProvider = "minio" | "aliyun" | "memory";
+export type StorageProvider = "minio" | "aliyun" | "memory" | "local";
 
 /**
  * 存储配置接口

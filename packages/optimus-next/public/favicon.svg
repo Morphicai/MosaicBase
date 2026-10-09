@@ -1,19 +1,7 @@
-<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <!-- 简化版logo用于favicon -->
-  <circle cx="16" cy="16" r="14" fill="url(#gradient1)"/>
-  <circle cx="16" cy="16" r="6" fill="white"/>
-  <circle cx="16" cy="16" r="4" fill="url(#gradient2)"/>
-  
-  <defs>
-    <linearGradient id="gradient1" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#3576f6;stop-opacity:1" />
-      <stop offset="100%" style="stop-color:#10b981;stop-opacity:1" />
-    </linearGradient>
-    
-    <linearGradient id="gradient2" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#5c8df7;stop-opacity:1" />
-      <stop offset="100%" style="stop-color:#3576f6;stop-opacity:1" />
-    </linearGradient>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="#7973E8" role="img" aria-label="Mosaic Base">
+<path d="M243.18 47.78 Q256 40 268.82 47.78 L338.76 90.25 Q345.6 94.4 338.76 98.55 L130.15 225.21 Q121.6 230.4 113.05 225.21 L44.82 183.78 Q32 176 44.82 168.22 Z"/>
+<path d="M380.14 127.83 Q390.4 121.6 400.66 127.83 L469.74 169.77 Q480 176 469.74 182.23 L400.66 224.17 Q390.4 230.4 380.14 224.17 L311.06 182.23 Q300.8 176 311.06 169.77 Z"/>
+<path d="M245.74 209.43 Q256 203.2 266.26 209.43 L335.34 251.37 Q345.6 257.6 335.34 263.83 L266.26 305.77 Q256 312 245.74 305.77 L176.66 263.83 Q166.4 257.6 176.66 251.37 Z"/>
+<path d="M32 251 Q32 238 43.11 244.75 L240.61 364.66 Q256 374 271.39 364.66 L468.89 244.75 Q480 238 480 251 L480 271 Q480 284 468.89 290.75 L273.1 409.62 Q256 420 238.9 409.62 L43.11 290.75 Q32 284 32 271 Z"/>
+<path d="M32 315 Q32 302 43.11 308.75 L240.61 428.66 Q256 438 271.39 428.66 L468.89 308.75 Q480 302 480 315 L480 335 Q480 348 468.89 354.75 L273.1 473.62 Q256 484 238.9 473.62 L43.11 354.75 Q32 348 32 335 Z"/>
 </svg>
-

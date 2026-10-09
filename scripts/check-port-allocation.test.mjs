@@ -16,6 +16,15 @@ test("accepts a non-overlapping paired allocation", () => {
     assert.deepEqual(validateAllocation(valid), []);
 });
 
+test("accepts the new admin platform slot and rejects extending it into L2", () => {
+    const value = structuredClone(valid);
+    value.applications.push({ key: "mosaic-admin", class: "platform", runtimePort: 8090, reservedPort: 8091, productionPublished: false });
+    assert.deepEqual(validateAllocation(value), []);
+    value.applications[3].runtimePort = 8100;
+    value.applications[3].reservedPort = 8101;
+    assert.match(validateAllocation(value).join("\n"), /outside platform range/);
+});
+
 test("rejects duplicate ports and a non-paired frontend", () => {
     const broken = structuredClone(valid);
     broken.applications[1].runtimePort = 8080;

@@ -28,6 +28,7 @@
 
 ## 5. 现有实现与说明
 
+- [当前品牌](../../BRAND.md)、[新后台组件与主题](../../../packages/mosaic-admin/README.md)。
 - [v1 品牌与界面规范（已废弃）](../../history/public-build-v1-deliverables/DESIGN_SYSTEM.md)；本机 `.impeccable.md` 只作为 Agent 持久上下文，不作为开源文档的必需文件。
 - [Auth UI 展示](../../AUTH_UI_PRESENTATION.md)。
 - [现有 Auth UI](../../../packages/auth-ui/README.md)。

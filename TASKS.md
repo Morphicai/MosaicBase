@@ -25,6 +25,8 @@
 
 ## 平台与前端债务
 
+- Public Build 新后台后续页面：T05 分类/文章编辑/媒体/预览发布、T06 站点配置、T07 译文管理、T08 用户与认证管理；当前列表只读，执行顺序见[下一批任务](docs/public-build/EXECUTION_PLAN.md#41-当前下一步内容与媒体发布)。
+- 旧包 scope、CLI、变量、请求头及代码层品牌统一迁移：新代码先用 Mosaic，存量按[命名约定](docs/BRAND.md#命名迁移约定)另建变更处理。
 - order-service 运营角色的 order/product 权限范围需业务决策，不能仅因其他资源成对授权而自动加权。
 - 旧 RolesGuard 及两个调用点待清理，统一权限链已先执行；按源码实际调用核对。
 - Activity 管理的写按钮与只读 Controller 不一致，需要单独决定写能力或下线入口。

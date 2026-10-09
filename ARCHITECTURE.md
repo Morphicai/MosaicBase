@@ -1,4 +1,4 @@
-# Optimus CMS 架构
+# Mosaic Base 架构
 
 > 最后更新：2026-10-04。本文是当前已实现架构的文字权威入口；可视化拓扑见
 > [`docs/ARCHITECTURE.html`](docs/ARCHITECTURE.html)。具体实施进度以 `openspec list` 为准。

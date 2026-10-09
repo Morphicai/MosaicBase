@@ -1,0 +1,47 @@
+{
+  "product": "Mosaic Base",
+  "recordedAt": "2026-10-06",
+  "primaryVariant": "B2",
+  "color": "#7973E8",
+  "viewBox": "0 0 512 512",
+  "retained": [
+    {
+      "id": "A3",
+      "label": "紧凑间距 · 厚底板",
+      "file": "A3.svg",
+      "moduleGap": 0.16,
+      "layerGap": 30,
+      "thickness": 56,
+      "sha256": "c5975f76344dee73bcaea9e713f405c27a4718fd78bb72ea4881309ceb14173e",
+      "status": "retained",
+      "futureUsage": null
+    },
+    {
+      "id": "B3",
+      "label": "标准间距 · 厚底板",
+      "file": "B3.svg",
+      "moduleGap": 0.2,
+      "layerGap": 38,
+      "thickness": 56,
+      "sha256": "dba33ff6e9c2782df8542426ea91da4e0c5c6030400fdc7854516aefccff5905",
+      "status": "retained",
+      "futureUsage": null
+    },
+    {
+      "id": "C1",
+      "label": "宽松间距 · 细底板",
+      "file": "C1.svg",
+      "moduleGap": 0.28,
+      "layerGap": 50,
+      "thickness": 36,
+      "sha256": "ce63a717df99f9313ce5a0855cf851bbdda8f684f269b682dc372e002e096343",
+      "status": "retained",
+      "futureUsage": null
+    }
+  ],
+  "parameterUnits": {
+    "moduleGap": "isometric grid cells",
+    "layerGap": "SVG viewBox units",
+    "thickness": "SVG viewBox units"
+  }
+}

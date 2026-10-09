@@ -1,7 +1,7 @@
 # C 端数据接线验收记录（`public-build-portal-data-wiring`）
 
-> 记录日期 2026-10-06。变更见 `openspec/changes/public-build-portal-data-wiring/`。
-> 除"5.6 产品名统一"外，其余任务均已实施并验证；5.6 等产品名确定后再做。
+> 记录日期 2026-10-06。变更见 `openspec/changes/archive/2026-10-06-public-build-portal-data-wiring/`。
+> 数据接线已实施并验证。静态显示名集中化已完成；随后用户确定 Mosaic Base，品牌资产与名称统一见当前品牌指南。
 
 ## 1. 结论
 
@@ -118,5 +118,5 @@ RESULT: ALL PASS
 4. **`articleService` 保留**：开发用的 `api-examples` 页仍在调用，只删了 `app/news/*`。
 5. **默认 `seo.imageUrl` 改为空**：原值 `/social-preview.png` 仓库里并没有这个文件。没有社交预览图时
    不输出 `og:image`，卡片类型为 `summary`。需要预览图的人在站点配置里填。
-6. **5.6 未做**：营销静态页（products、use-cases、docs）里仍写着 "Optimus"，等产品名确定。
+6. **5.6 已收尾**：静态页显示名集中化完成。随后正式名称确定为 Mosaic Base，参见 [品牌指南](../BRAND.md)；本记录的原始截图仍对应接线验收时的版本。
 7. 开发期的观测脚本标签里还有 "Optimus C端门户"（`HarnessScript` 的 `displayName`），那是内部标识，生产构建不渲染。

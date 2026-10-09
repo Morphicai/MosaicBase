@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { BRAND_NAME } from "@optimus/brand";
 
 export default function BasicExamplesPage() {
   return (
@@ -18,7 +19,7 @@ export default function BasicExamplesPage() {
           基础用法示例
         </h1>
         <p className="text-xl text-slate-600 dark:text-slate-300 leading-relaxed">
-          通过实际代码示例快速上手 Optimus CMS，学习常用功能的实现方法。
+          通过实际代码示例快速上手 {BRAND_NAME}，学习常用功能的实现方法。
         </p>
       </header>
 

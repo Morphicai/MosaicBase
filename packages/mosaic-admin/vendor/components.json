@@ -1,0 +1,34 @@
+[
+  {
+    "name": "button",
+    "url": "https://ui.shadcn.com/r/styles/new-york-v4/button.json"
+  },
+  {
+    "name": "card",
+    "url": "https://ui.shadcn.com/r/styles/new-york-v4/card.json"
+  },
+  {
+    "name": "input",
+    "url": "https://ui.shadcn.com/r/styles/new-york-v4/input.json"
+  },
+  {
+    "name": "label",
+    "url": "https://ui.shadcn.com/r/styles/new-york-v4/label.json"
+  },
+  {
+    "name": "sheet",
+    "url": "https://ui.shadcn.com/r/styles/new-york-v4/sheet.json"
+  },
+  {
+    "name": "table",
+    "url": "https://ui.shadcn.com/r/styles/new-york-v4/table.json"
+  },
+  {
+    "name": "badge",
+    "url": "https://ui.shadcn.com/r/styles/new-york-v4/badge.json"
+  },
+  {
+    "name": "alert",
+    "url": "https://ui.shadcn.com/r/styles/new-york-v4/alert.json"
+  }
+]

@@ -1,0 +1,138 @@
+"use client";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { FileText, HelpCircle, House, LogOut, Menu, Plus, UserRound, X } from "lucide-react";
+import { matches } from "@optimus/permission";
+import { Brand } from "./brand";
+import { Controls } from "./controls";
+
+
+
+import { DEMO_GROUPS, demoEntry } from "@/lib/demo-catalog";
+import type { AdminSelf } from "@/lib/contracts";
+import type { Dictionary } from "@/lib/dictionary";
+
+type Props = { user: AdminSelf; t: Dictionary; locale: string; children: React.ReactNode };
+
+/** 工作区外壳：体验态按 内容/站点/用户与访问/收集/系统 五组导航；工作台、头像菜单（个人·帮助·退出）。 */
+export function WorkspaceShell({ user, t, locale, children }: Props) {
+  const pathname = usePathname(), router = useRouter();
+  const isDemo = pathname.startsWith("/demo");
+  const prefix = isDemo ? "/demo" : "";
+  const [open, setOpen] = useState(false), [error, setError] = useState(""), [pending, setPending] = useState(false);
+
+  const canContent = user.perms.some(p => matches(p, "platform:content:read")) || user.perms.includes("*");
+  const canFileRead = user.perms.some(p => matches(p, "platform:file:read")) || user.perms.includes("*");
+
+  async function logout() {
+    setPending(true); setError("");
+    try {
+      if (isDemo) {
+        await fetch("/api/demo", { method: "POST" });
+        router.replace("/login"); router.refresh(); return;
+      }
+      const response = await fetch("/api/session", { method: "DELETE" }); if (!response.ok) throw Error();
+      router.replace("/login"); router.refresh();
+    } catch { setError(t.unavailable); setPending(false); }
+  }
+
+  function renderHome() {
+    const active = pathname === prefix + "/";
+    return <Link key="home" href={prefix + "/"} onClick={() => setOpen(false)} aria-current={active ? "page" : undefined}
+      className={"flex items-center gap-2.5 rounded-md py-2 pl-3 pr-2.5 text-sm font-medium transition-colors " + (active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground")}>
+      <House className="size-4 shrink-0" /><span className="flex-1">{t.home}</span>
+    </Link>;
+  }
+
+  function renderItem(href: string, label: string, Icon: typeof FileText, active: boolean) {
+    return <Link key={href} href={prefix + href.split("#")[0]} onClick={() => setOpen(false)} aria-current={active ? "page" : undefined}
+      className={"relative flex items-center gap-2.5 rounded-md py-2 pl-3 pr-2.5 text-sm font-medium transition-colors " + (active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground")}>
+      {active && <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-r-full bg-primary" aria-hidden />}
+      <Icon className="size-4 shrink-0" /><span className="flex-1">{label}</span>
+    </Link>;
+  }
+
+  const nav = (
+    <nav aria-label={t.navigation} className="space-y-5">
+      {renderHome()}
+      {isDemo
+        ? DEMO_GROUPS.map(group => (
+          <div key={group.key} className="space-y-1">
+            <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">{group.label}</p>
+            {group.entries.map(item => renderItem(item.href, item.label, item.icon, pathname === prefix + item.href.split("#")[0]))}
+          </div>
+        ))
+        : canContent
+          ? (
+            <div className="space-y-1">
+              {renderItem("/articles", t.articles, FileText, pathname === "/articles")}
+              {renderItem("/categories", "分类", FileText, pathname === "/categories")}
+              {canFileRead && renderItem("/media", "媒体库", FileText, pathname === "/media")}
+            </div>
+          )
+          : <p className="px-3 py-2 text-xs text-muted-foreground">{t.noContentPermission}</p>}
+    </nav>
+  );
+
+  const pathKey = pathname.replace(/^\/demo/, "") || "/";
+  const titleSource = demoEntry(pathKey);
+  const heading = titleSource?.label ?? (pathname.endsWith("/articles") ? t.articles : t.home);
+
+  return <div className="min-h-svh bg-muted/30">
+    {isDemo && (
+      <div role="note" className="border-b border-primary/20 bg-primary/5 px-4 py-1.5 text-center text-xs text-primary">
+        体验模式 · 界面为外观稿（PRP-01.1），数据为示例，不会写后台
+      </div>
+    )}
+    <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col border-r bg-background p-4 lg:flex">
+      <Link href={prefix + "/"} className="mb-5 px-2 py-2.5"><Brand subtitle={t.admin} /></Link>
+      {isDemo && (
+        <Link href={prefix + "/articles/editor"} className="mb-6 flex items-center gap-2.5 rounded-md bg-primary px-3 py-2.5 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90">
+          <Plus className="size-4" /><span className="flex-1">新建</span>
+        </Link>
+      )}
+      {nav}
+      <div className="mt-auto border-t-2 px-2 pt-4">
+        <p className="truncate text-sm font-medium">{user.fullName || user.account}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{user.type === 0 ? t.administrator : t.member}</p>
+      </div>
+    </aside>
+    <div className="lg:pl-60">
+      <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b bg-background px-4 py-3 sm:px-6">
+        <div className="flex items-center gap-3">
+          <Sheet open={open} onOpenChange={setOpen}>
+            <SheetTrigger asChild><Button variant="outline" size="icon" className="lg:hidden" aria-label={t.menu}><Menu className="size-4" /></Button></SheetTrigger>
+            <SheetContent side="left" showCloseButton={false} className="w-72 p-4">
+              <SheetHeader className="p-0"><SheetTitle><Brand compact /></SheetTitle><SheetDescription>{t.navigation}</SheetDescription></SheetHeader>
+              <SheetClose asChild><Button aria-label={t.close} variant="ghost" size="icon" className="absolute right-3 top-3"><X className="size-4" /></Button></SheetClose>
+              <div className="mt-4">{nav}</div>
+            </SheetContent>
+          </Sheet>
+          <h1 className="text-sm font-semibold">{heading}</h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Controls t={t} locale={locale} />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" aria-label="账号菜单" className="gap-2"><UserRound className="size-4" /><span className="hidden sm:inline">{user.fullName || user.account}</span></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuGroup><DropdownMenuLabel>{user.account}</DropdownMenuLabel></DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild><Link href={prefix + "/personal"}><UserRound className="size-4" />个人中心</Link></DropdownMenuItem>
+              <DropdownMenuItem asChild><Link href={prefix + "/personal#help"}><HelpCircle className="size-4" />使用说明</Link></DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={logout} disabled={pending}><LogOut className="size-4" />{isDemo ? "退出体验" : t.logout}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </header>
+      {error && <p role="alert" className="px-6 pt-4 text-sm text-destructive">{error}</p>}
+      <main className="mx-auto max-w-6xl p-4 sm:p-6 lg:p-8">{children}</main>
+    </div>
+  </div>;
+}

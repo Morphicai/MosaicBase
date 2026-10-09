@@ -20,7 +20,7 @@ export function validateAllocation(value) {
     const errors = [];
     const claimed = new Map();
     const classes = new Map([
-        ["platform", [8080, 8089]],
+        ["platform", [8080, 8099]],
         ["l2", [8100, 8179]],
         ["demo", [8180, 8199]],
     ]);
@@ -101,6 +101,13 @@ function assertNoLegacyPort(errors, path, port) {
 
 export function collectConfigurationErrors() {
     const errors = [...validateAllocation(allocation)];
+    const admin = app("mosaic-admin");
+    const adminPackage = JSON.parse(read("packages/mosaic-admin/package.json"));
+    for (const script of ["dev", "start"]) {
+        if (!adminPackage.scripts?.[script]?.includes(`-p ${admin.runtimePort}`)) {
+            errors.push(`packages/mosaic-admin/package.json: ${script} must use ${admin.runtimePort}`);
+        }
+    }
     const agent = app("agent-service");
     const partner = app("partner-service");
     const marketing = app("marketing-service");

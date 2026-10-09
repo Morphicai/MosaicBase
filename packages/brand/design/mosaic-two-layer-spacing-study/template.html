@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mosaic Base · 两层间距与粗细对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:30px;background:#f2f3f8;color:#171c2b;font-family:Inter,system-ui,sans-serif}
+main{max-width:1140px;margin:auto}header{display:flex;justify-content:space-between;align-items:center;gap:20px}
+h1{font-size:24px;letter-spacing:-.6px;margin:0 0 8px}header p,.note{font-size:13px;color:#667085;margin:0;line-height:1.7}
+.toggle{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:13px;cursor:pointer}
+.context{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:22px 0}.context>div{padding:16px 20px;border-radius:12px;background:white}
+.caption{font-size:12px;color:#667085;margin-bottom:10px}.nav{height:48px;display:flex;align-items:center;gap:10px}.nav svg{display:block;width:40px;height:40px}.nav strong{font-size:20px;letter-spacing:-.5px}.nav .links{margin-left:auto;font-size:12px;color:#667085;word-spacing:12px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.card{display:block;width:100%;border:2px solid transparent;border-radius:14px;padding:16px 18px;background:white;color:inherit;text-align:left;font:inherit;cursor:pointer}
+.card:hover{border-color:#c6c3f7}.card:focus-visible{outline:3px solid #7973e8;outline-offset:3px}.card[aria-pressed="true"]{border-color:#7973e8;box-shadow:0 0 0 2px #7973e812}
+.card-title{display:flex;align-items:center;gap:10px;height:20px}.card-title strong{font-size:14px}.card-title>span{font-size:12px;color:#667085}.card-title em{margin-left:auto;font-style:normal;font-size:10px;color:#635bd3;background:#efedff;padding:2px 7px;border-radius:5px}
+.large{height:116px;display:flex;align-items:center;justify-content:center}.large svg{width:124px;height:124px}
+.samples{border-top:1px solid #edf0f5;padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:12px}.mini{display:flex;align-items:center;gap:5px;font-size:14px;letter-spacing:-.3px;font-weight:600}.mini svg,.dark-sample svg{display:block;width:40px;height:40px}.dark-sample{background:#171c2b;border-radius:8px;padding:1px 10px}
+footer{margin-top:20px;font-size:12px;color:#667085;line-height:1.8}
+body.dark{background:#111622;color:#eef0f6}.dark .card,.dark .context>div{background:#202636}.dark .card-title>span,.dark .caption,.dark .links,.dark header p,.dark footer{color:#b0b9cc}.dark .samples{border-color:#343b4e}.dark .dark-sample{background:#111622}
+@media(max-width:760px){body{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.context{grid-template-columns:1fr}header{align-items:flex-start}h1{font-size:19px}.card{padding:12px}.card-title{gap:6px}.card-title>span{font-size:10px}.samples{gap:4px}.mini{font-size:11px;gap:0}.dark-sample{padding:0 3px}.mini svg,.dark-sample svg{width:32px;height:32px}.card-title em{padding:1px 4px}.nav .links{word-spacing:5px}}
+@media(max-width:420px){.grid{grid-template-columns:1fr}.mini svg,.dark-sample svg{width:40px;height:40px}.mini{font-size:14px}.card-title>span{font-size:12px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>Mosaic Base · 两层间距与粗细对照</h1><p>九款均为三个模块＋一层底板。上→下：间距放宽；左→右：底板加厚。</p></div><label class="toggle"><input id="theme" type="checkbox">深色背景</label></header>
+<section class="context" aria-label="页头实际尺寸对照">
+<div><div class="caption">当前 B2 · 40px 页头尺寸</div><div class="nav"><span id="baseline"></span><strong>Mosaic Base</strong><span class="links">首页 文档</span></div></div>
+<div><div class="caption" id="selection-label" aria-live="polite">候选 B2 · 标准间距 · 标准底板</div><div class="nav"><span id="candidate"></span><strong>Mosaic Base</strong><span class="links">首页 文档</span></div></div>
+</section>
+<section class="grid" aria-label="九款设计候选"><!-- CARDS --></section>
+<footer>点击任一候选，在顶部按 40px 尺寸对照。每张卡片也展示浅色与深色下的实际图标。<br>间距同时调整模块之间的缝隙和上下层的距离；粗细只调整底板厚度。网页当前使用 B2，其余为后续优化候选。</footer>
+</main>
+<script>
+const variants = /* VARIANTS */ {};
+const select = id => {
+  const variant = variants[id] || variants.B2;
+  document.querySelector('#candidate').innerHTML = variant.svg;
+  document.querySelector('#selection-label').textContent = '候选 ' + variant.id + ' · ' + variant.label;
+  document.querySelectorAll('.card').forEach(card => card.setAttribute('aria-pressed', String(card.dataset.id === variant.id)));
+};
+document.querySelector('#baseline').innerHTML = variants.B2.svg;
+document.querySelectorAll('.card').forEach(card => card.addEventListener('click', () => select(card.dataset.id)));
+document.querySelector('#theme').addEventListener('change', event => document.body.classList.toggle('dark', event.target.checked));
+select(new URLSearchParams(location.search).get('variant') || 'B2');
+</script>
+</body>
+</html>

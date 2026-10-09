@@ -28,6 +28,7 @@
 
 ## 5. 现有实现与说明
 
+- [Mosaic Base 新后台](../../../packages/mosaic-admin/README.md)：安装、HttpOnly 管理会话、权限导航与只读内容列表。
 - [后台路由](../../../packages/optimus-ui/src/constants/routes.js)。
 - [现有权限包](../../../packages/permission/README.md)。
 - [权限模型](../../PERMISSION_MODEL.html)。

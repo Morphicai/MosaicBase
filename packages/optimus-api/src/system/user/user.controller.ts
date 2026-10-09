@@ -17,6 +17,7 @@ import { FileInterceptor } from "@nestjs/platform-express";
 
 import { UserService } from "./user.service";
 import { UserEntity } from "./user.entity";
+import { CurrentAdminDto } from "./dto/current-admin.dto";
 
 import { ResultData } from "../../shared/utils/result";
 import { ApiResult } from "../../shared/decorators/api-result.decorator";
@@ -33,7 +34,7 @@ import { RequireSuperAdmin } from "../../shared/decorators/super-admin.decorator
 
 @ApiTags("用户账号相关")
 @ApiBearerAuth()
-@ApiExtraModels(ResultData, UserEntity)
+@ApiExtraModels(ResultData, UserEntity, CurrentAdminDto)
 @PermResource("platform:user")
 @Controller("user")
 @UseInterceptors(OperationLogInterceptor)
@@ -43,8 +44,19 @@ export class UserController {
     @Get("me")
     @AllowNoPerm()
     @ApiOperation({ summary: "当前管理员自己的资料" })
+    @ApiResult(CurrentAdminDto)
     async me(@Req() req): Promise<ResultData> {
-        return this.userService.findOne(req.user.id);
+        const actor = req.user;
+        return ResultData.ok({
+            id: String(actor.id),
+            account: actor.account,
+            fullName: actor.fullName || "",
+            email: actor.email || "",
+            phoneNum: actor.phoneNum || "",
+            avatar: actor.avatar || "",
+            type: actor.type,
+            perms: Array.isArray(actor.perms) ? actor.perms.filter((value) => typeof value === "string") : [],
+        } as CurrentAdminDto);
     }
 
     @Get("list")

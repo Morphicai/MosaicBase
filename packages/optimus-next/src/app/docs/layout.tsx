@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 
 export default function DocsLayout({
   children,
@@ -11,6 +11,7 @@ export default function DocsLayout({
 }) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
 
   const docSections = [
     {
@@ -56,7 +57,7 @@ export default function DocsLayout({
         {/* Left Sidebar - Independent Scroll */}
         <aside
           className={`
-            h-full flex-shrink-0
+            hidden md:block h-full flex-shrink-0
             bg-white dark:bg-slate-900 border-r border-gray-200 dark:border-slate-700
             overflow-y-auto transition-all duration-300 ease-in-out z-30
             ${sidebarCollapsed ? 'w-0' : 'w-64 lg:w-72'}
@@ -97,7 +98,7 @@ export default function DocsLayout({
         <button
           onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
           className={`
-            absolute top-4 z-40 p-2 rounded-r-lg bg-white dark:bg-slate-800 
+            hidden md:block absolute top-4 z-40 p-2 rounded-r-lg bg-white dark:bg-slate-800
             border border-l-0 border-gray-200 dark:border-slate-700
             hover:bg-gray-50 dark:hover:bg-slate-700 transition-all
             ${sidebarCollapsed ? 'left-0' : 'left-64 lg:left-72'}
@@ -117,10 +118,19 @@ export default function DocsLayout({
         </button>
 
         {/* Right Content Area - Independent Scroll */}
-        <div className="flex-1 h-full overflow-y-auto">
+        <div className="flex-1 min-w-0 h-full overflow-y-auto">
           <div className="flex max-w-[1600px] mx-auto min-h-full">
             {/* Center Content */}
             <main className="flex-1 min-w-0 px-6 sm:px-8 lg:px-12 py-12">
+              <div className="md:hidden mb-8">
+                <label htmlFor="docs-navigation" className="block mb-2 text-sm font-medium">Documentation pages</label>
+                <select id="docs-navigation" value={pathname} onChange={(event) => router.push(event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:bg-slate-900 dark:border-slate-700">
+                  {docSections.map((section) => <optgroup key={section.title} label={section.title}>
+                    {section.items.map((item) => <option key={item.href} value={item.href}>{item.title}</option>)}
+                  </optgroup>)}
+                </select>
+              </div>
               {children}
             </main>
 

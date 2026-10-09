@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import { BRAND_NAME } from "@optimus/brand";
 
 export const metadata: Metadata = {
   title: 'Documentation',
-  description: 'Complete documentation for Optimus platform including API reference, guides, and examples.',
+  description: `Complete documentation for ${BRAND_NAME} platform including API reference, guides, and examples.`,
   openGraph: {
-    title: 'Documentation - Optimus',
-    description: 'Complete documentation for Optimus platform',
+    title: `Documentation - ${BRAND_NAME}`,
+    description: `Complete documentation for ${BRAND_NAME} platform`,
     type: 'website',
   },
 };
@@ -25,11 +26,11 @@ export default function DocsPage() {
 
       {/* Title */}
       <h1 className="text-5xl font-bold text-slate-900 dark:text-white mb-6">
-        Welcome to Optimus
+        Welcome to {BRAND_NAME}
       </h1>
-      
+
       <p className="text-xl text-slate-600 dark:text-slate-400 mb-12 leading-relaxed">
-        Optimus is a modern enterprise-level solution platform that provides complete technology stack support for developers and enterprises.
+        {BRAND_NAME} is a modern enterprise-level solution platform that provides complete technology stack support for developers and enterprises.
       </p>
 
       {/* Quick Start Cards */}
@@ -61,9 +62,9 @@ export default function DocsPage() {
 
       {/* Content */}
       <div className="prose prose-lg dark:prose-invert max-w-none">
-        <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-4">What is Optimus?</h2>
+        <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-4">What is {BRAND_NAME}?</h2>
         <p className="text-slate-600 dark:text-slate-400 leading-relaxed mb-8">
-          Optimus is a full-stack enterprise-level solution that provides complete support from backend APIs to frontend interfaces.
+          {BRAND_NAME} is a full-stack enterprise-level solution that provides complete support from backend APIs to frontend interfaces.
           Our goal is to help developers and enterprises quickly build, deploy, and scale applications.
         </p>
 

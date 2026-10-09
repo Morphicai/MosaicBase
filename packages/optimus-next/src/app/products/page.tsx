@@ -3,13 +3,14 @@ import type { Metadata } from 'next';
 import { Shield, Zap, BarChart3, Wrench } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { BRAND_NAME } from "@optimus/brand";
 
 export const metadata: Metadata = {
   title: 'Products',
-  description: 'Explore Optimus enterprise-level solution products including CMS, API services, and developer tools.',
+  description: `Explore ${BRAND_NAME} enterprise-level solution products including CMS, API services, and developer tools.`,
   openGraph: {
-    title: 'Products - Optimus',
-    description: 'Explore Optimus enterprise-level solution products',
+    title: `Products - ${BRAND_NAME}`,
+    description: `Explore ${BRAND_NAME} enterprise-level solution products`,
     type: 'website',
   },
 };
@@ -39,7 +40,7 @@ export default function ProductsPage() {
             </h1>
             
             <p className="text-xl text-slate-700 mb-12 max-w-3xl mx-auto leading-relaxed">
-              From API services to business management, from data analysis to intelligent decisions, Optimus provides you with full-stack solutions
+              From API services to business management, from data analysis to intelligent decisions, {BRAND_NAME} provides you with full-stack solutions
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">

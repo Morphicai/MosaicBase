@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { BRAND_NAME } from "@optimus/brand";
 
 export default function ConceptsPage() {
   return (
@@ -24,7 +25,7 @@ export default function ConceptsPage() {
               Core Concepts
             </h1>
             <p className="text-xl text-gray-600 dark:text-gray-300 leading-relaxed">
-              Deep dive into Optimus CMS architecture design, core modules, and key concepts.
+              Deep dive into {BRAND_NAME} architecture design, core modules, and key concepts.
             </p>
           </header>
 
@@ -37,7 +38,7 @@ export default function ConceptsPage() {
               </h2>
               
               <p className="text-gray-700 dark:text-gray-300 mb-6">
-                Optimus CMS adopts a six-layer architecture, from bottom-level API to top-level applications, with clear responsibilities at each layer.
+                {BRAND_NAME} adopts a six-layer architecture, from bottom-level API to top-level applications, with clear responsibilities at each layer.
               </p>
 
               <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-6 mb-6">
@@ -194,7 +195,7 @@ export default function ConceptsPage() {
               </h2>
 
               <p className="text-gray-700 dark:text-gray-300 mb-6">
-                Optimus CMS supports multiple authentication methods to suit different scenarios:
+                {BRAND_NAME} supports multiple authentication methods to suit different scenarios:
               </p>
 
               <div className="space-y-6">
@@ -343,7 +344,7 @@ Authorization: Bearer <jwt_token>`}
               </h2>
 
               <p className="text-gray-700 dark:text-gray-300 mb-6">
-                Optimus CMS adopts an event-driven architecture to achieve loose coupling between modules.
+                {BRAND_NAME} adopts an event-driven architecture to achieve loose coupling between modules.
               </p>
 
               <div className="bg-gray-100 dark:bg-gray-800 rounded p-4 mb-6">

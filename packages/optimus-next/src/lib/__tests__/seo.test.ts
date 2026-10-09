@@ -18,15 +18,15 @@ describe("buildRootMetadata", () => {
     it("takes name, description, base URL and the title template from the site configuration", () => {
         const meta = buildRootMetadata(site("en-US"));
         expect(meta.metadataBase?.toString()).toBe("https://example.test/");
-        expect(meta.title).toEqual({ default: "Morphix", template: "%s | Morphix" });
-        expect(meta.description).toBe("A content platform you can run yourself.");
-        expect(meta.openGraph).toMatchObject({ siteName: "Morphix", locale: "en_US", type: "website" });
+        expect(meta.title).toEqual({ default: "Mosaic Base", template: "%s | Mosaic Base" });
+        expect(meta.description).toBe("A self-hosted application platform with shared identity, permissions, service integration and built-in content management.");
+        expect(meta.openGraph).toMatchObject({ siteName: "Mosaic Base", locale: "en_US", type: "website" });
     });
 
     it("prefers the configured SEO title and description", () => {
         const base = site("en-US");
         const meta = buildRootMetadata({ ...base, seo: { ...base.seo, title: "Custom title", description: "Custom text" } });
-        expect(meta.title).toEqual({ default: "Custom title", template: "%s | Morphix" });
+        expect(meta.title).toEqual({ default: "Custom title", template: "%s | Mosaic Base" });
         expect(meta.description).toBe("Custom text");
     });
 
@@ -49,7 +49,7 @@ describe("buildRootMetadata", () => {
         expect(meta.title).toBeUndefined();
         expect(meta.description).toBeUndefined();
         expect(meta.metadataBase).toBeUndefined();
-        expect(JSON.stringify(meta)).not.toMatch(/Optimus|Morphix/);
+        expect(JSON.stringify(meta)).not.toMatch(/Optimus|Morphix/); // 站点元信息不含产品品牌名，已改为只含部署者的站点名
     });
 
     it("never declares a canonical of its own: that belongs to each page", () => {
@@ -134,7 +134,7 @@ describe("buildPageMetadata", () => {
 
     it("sets the page title and description, falling back to the site's", () => {
         expect(home().title).toBeUndefined();
-        expect(home().description).toBe("A content platform you can run yourself.");
+        expect(home().description).toBe("A self-hosted application platform with shared identity, permissions, service integration and built-in content management.");
         const meta = buildPageMetadata({
             site: site("en-US"),
             locale: "en-US",

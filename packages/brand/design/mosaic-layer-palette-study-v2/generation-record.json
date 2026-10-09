@@ -1,0 +1,67 @@
+{
+  "mode": "built-in image_gen",
+  "twoLayer": [
+    {
+      "id": "01",
+      "slug": "01-original-blue-ink",
+      "source": "/Users/pengzai/.mirasim/agent-homes/codex-relay/generated_images/01a10ecc-d4b4-7c71-9f8d-d000d260ac47/exec-23cfa1bf-acdb-41c5-a9f7-be4621534e5c.png",
+      "prompt": "Use case: precise-object-edit / logo-brand color study. The edit target is the SINGLE attached transparent logo, which has EXACTLY FOUR separate pieces in TWO tiers: (1) one large blue L-shaped diagonal tile upper left, (2) one graphite diamond upper right, (3) one long graphite parallelogram lower left, (4) one graphite tile lower right. Perform ONLY RECOLORING of these existing pieces. Preserve the entire original alpha silhouette, all FOUR outlines, corner rounding, angles, positions, sizes, tier gaps, whitespace and canvas framing. Do NOT add, remove, shrink, merge, rescale or rearrange any piece. No middle layer, no extra tiles. Transparent background remains transparent, including every gap. All filled interiors are opaque solid colors, two colors only, no gradient, no reflections, no texture, no shadow, no outline, no extrusion, no text, no labels, no wordmark, no presentation board. Preserve the approved original shape, this is not a geometry redesign. Replace the BLUE large upper-left L tile with flat #2563EB. Replace ALL THREE graphite tiles with identical flat #18181B."
+    },
+    {
+      "id": "02",
+      "slug": "02-cobalt-slate",
+      "source": "/Users/pengzai/.mirasim/agent-homes/codex-relay/generated_images/01a10ecc-d4b4-7c71-9f8d-d000d260ac47/exec-68ed90ac-ca85-43f5-a6eb-3e4a38961819.png",
+      "prompt": "Use case: precise-object-edit / logo-brand color study. The edit target is the SINGLE attached transparent logo, which has EXACTLY FOUR separate pieces in TWO tiers: (1) one large blue L-shaped diagonal tile upper left, (2) one graphite diamond upper right, (3) one long graphite parallelogram lower left, (4) one graphite tile lower right. Perform ONLY RECOLORING of these existing pieces. Preserve the entire original alpha silhouette, all FOUR outlines, corner rounding, angles, positions, sizes, tier gaps, whitespace and canvas framing. Do NOT add, remove, shrink, merge, rescale or rearrange any piece. No middle layer, no extra tiles. Transparent background remains transparent, including every gap. All filled interiors are opaque solid colors, two colors only, no gradient, no reflections, no texture, no shadow, no outline, no extrusion, no text, no labels, no wordmark, no presentation board. Preserve the approved original shape, this is not a geometry redesign. Replace the BLUE large upper-left L tile with flat #2563EB. Replace ALL THREE graphite tiles with identical flat #64748B."
+    },
+    {
+      "id": "03",
+      "slug": "03-ultramarine-ice",
+      "source": "/Users/pengzai/.mirasim/agent-homes/codex-relay/generated_images/01a10ecc-d4b4-7c71-9f8d-d000d260ac47/exec-c78cfd5c-0a88-4c25-8143-1a9484d6ea60.png",
+      "prompt": "Use case: precise-object-edit / logo-brand color study. The edit target is the SINGLE attached transparent logo, which has EXACTLY FOUR separate pieces in TWO tiers: (1) one large blue L-shaped diagonal tile upper left, (2) one graphite diamond upper right, (3) one long graphite parallelogram lower left, (4) one graphite tile lower right. Perform ONLY RECOLORING of these existing pieces. Preserve the entire original alpha silhouette, all FOUR outlines, corner rounding, angles, positions, sizes, tier gaps, whitespace and canvas framing. Do NOT add, remove, shrink, merge, rescale or rearrange any piece. No middle layer, no extra tiles. Transparent background remains transparent, including every gap. All filled interiors are opaque solid colors, two colors only, no gradient, no reflections, no texture, no shadow, no outline, no extrusion, no text, no labels, no wordmark, no presentation board. Preserve the approved original shape, this is not a geometry redesign. Replace the BLUE large upper-left L tile with flat #3B50E0. Replace ALL THREE graphite tiles with identical flat #A5B7F3."
+    },
+    {
+      "id": "04",
+      "slug": "04-violet-ink",
+      "source": "/Users/pengzai/.mirasim/agent-homes/codex-relay/generated_images/01a10ecc-d4b4-7c71-9f8d-d000d260ac47/exec-28857892-d108-44ca-b84a-2e2ac43bb492.png",
+      "prompt": "Use case: precise-object-edit / logo-brand color study. The edit target is the SINGLE attached transparent logo, which has EXACTLY FOUR separate pieces in TWO tiers: (1) one large blue L-shaped diagonal tile upper left, (2) one graphite diamond upper right, (3) one long graphite parallelogram lower left, (4) one graphite tile lower right. Perform ONLY RECOLORING of these existing pieces. Preserve the entire original alpha silhouette, all FOUR outlines, corner rounding, angles, positions, sizes, tier gaps, whitespace and canvas framing. Do NOT add, remove, shrink, merge, rescale or rearrange any piece. No middle layer, no extra tiles. Transparent background remains transparent, including every gap. All filled interiors are opaque solid colors, two colors only, no gradient, no reflections, no texture, no shadow, no outline, no extrusion, no text, no labels, no wordmark, no presentation board. Preserve the approved original shape, this is not a geometry redesign. Replace the BLUE large upper-left L tile with flat #7357D5. Replace ALL THREE graphite tiles with identical flat #303348."
+    },
+    {
+      "id": "05",
+      "slug": "08-ocean-mist",
+      "source": "/Users/pengzai/.mirasim/agent-homes/codex-relay/generated_images/01a10ecc-d4b4-7c71-9f8d-d000d260ac47/exec-f7e87e90-7340-4ed1-8d39-1610a78d9486.png",
+      "prompt": "Use case: precise-object-edit / logo-brand color study. The edit target is the SINGLE attached transparent logo, which has EXACTLY FOUR separate pieces in TWO tiers: (1) one large blue L-shaped diagonal tile upper left, (2) one graphite diamond upper right, (3) one long graphite parallelogram lower left, (4) one graphite tile lower right. Perform ONLY RECOLORING of these existing pieces. Preserve the entire original alpha silhouette, all FOUR outlines, corner rounding, angles, positions, sizes, tier gaps, whitespace and canvas framing. Do NOT add, remove, shrink, merge, rescale or rearrange any piece. No middle layer, no extra tiles. Transparent background remains transparent, including every gap. All filled interiors are opaque solid colors, two colors only, no gradient, no reflections, no texture, no shadow, no outline, no extrusion, no text, no labels, no wordmark, no presentation board. Preserve the approved original shape, this is not a geometry redesign. Replace the BLUE large upper-left L tile with flat #2782BA. Replace ALL THREE graphite tiles with identical flat #8FA3B1."
+    }
+  ],
+  "threeLayer": [
+    {
+      "id": "01",
+      "label": "经典蓝黑",
+      "accent": "#2563EB",
+      "secondary": "#18181B",
+      "twoSlug": "01-original-blue-ink",
+      "filename": "01-three-layers.png",
+      "prompt": "Use case: logo-brand / precise-object-edit. Reference image is the user's chosen Mosaic Base FOUR-piece TWO-tier logo. Make a matching THREE-tier counterpart in the SAME diagonal modular style. Keep the broad top L shape, opposing diamond block, rounded corners, and parallel 30-degree axes. Add only one middle tier. RESULT MUST HAVE EXACTLY SIX disconnected tiles in EXACTLY THREE VERTICALLY SEPARATED TIERS, two broad tiles per tier. Top tier: one broad L-shaped plane + one small parallelogram in its notch. Middle tier: one broad parallelogram tile + one smaller parallelogram, together one complete plane split by a SINGLE straight seam. Bottom tier: one broad bar + one small tile, together another plane. There MUST be generous visibly wide transparent channels BETWEEN tiers and between the two tiles in a tier. Each tier reads as its own broad horizontal platform. NO tiny central tiles, NO extra cuts, NO subdivisions, NO more than six components. Flat opaque fills, two colors only. NOT a 3D cube, no vertical side faces, no thickness, no perspective render, no glow, shadows, gloss, gradient, texture or letters. Genuinely transparent background and gaps. Center one compact symbol in a square canvas with 12% even outer margins. It must be as simple and legible as the reference. No text, no wordmark, no labels. COLOR: only the top-left L shape uses flat #2563EB. ALL FIVE other tiles use identical flat #18181B.",
+      "sourcePath": "/Users/pengzai/.mirasim/agent-homes/codex-relay/generated_images/01a10ecc-d4b4-7c71-9f8d-d000d260ac47/exec-d594ccc3-78a9-4945-91c4-6ae086235a83.png"
+    },
+    {
+      "id": "02",
+      "label": "钴蓝冷灰",
+      "accent": "#2563EB",
+      "secondary": "#64748B",
+      "twoSlug": "02-cobalt-slate",
+      "filename": "02-three-layers.png",
+      "prompt": "Use case: logo-brand / precise-object-edit. Reference image is the user's chosen Mosaic Base FOUR-piece TWO-tier logo. Make a matching THREE-tier counterpart in the SAME diagonal modular style. Keep the broad top L shape, opposing diamond block, rounded corners, and parallel 30-degree axes. Add only one middle tier. RESULT MUST HAVE EXACTLY SIX disconnected tiles in EXACTLY THREE VERTICALLY SEPARATED TIERS, two broad tiles per tier. Top tier: one broad L-shaped plane + one small parallelogram in its notch. Middle tier: one broad parallelogram tile + one smaller parallelogram, together one complete plane split by a SINGLE straight seam. Bottom tier: one broad bar + one small tile, together another plane. There MUST be generous visibly wide transparent channels BETWEEN tiers and between the two tiles in a tier. Each tier reads as its own broad horizontal platform. NO tiny central tiles, NO extra cuts, NO subdivisions, NO more than six components. Flat opaque fills, two colors only. NOT a 3D cube, no vertical side faces, no thickness, no perspective render, no glow, shadows, gloss, gradient, texture or letters. Genuinely transparent background and gaps. Center one compact symbol in a square canvas with 12% even outer margins. It must be as simple and legible as the reference. No text, no wordmark, no labels. COLOR: only the top-left L shape uses flat #2563EB. ALL FIVE other tiles use identical flat #64748B.",
+      "sourcePath": "/Users/pengzai/.mirasim/agent-homes/codex-relay/generated_images/01a10ecc-d4b4-7c71-9f8d-d000d260ac47/exec-9acbd4fc-a6e5-4cf2-86e5-67413f977137.png"
+    },
+    {
+      "id": "03",
+      "label": "群青浅蓝",
+      "accent": "#3B50E0",
+      "secondary": "#A5B7F3",
+      "twoSlug": "03-ultramarine-ice",
+      "filename": "03-three-layers.png",
+      "prompt": "Use case: logo-brand / precise-object-edit. Reference image is the user's chosen Mosaic Base FOUR-piece TWO-tier logo. Make a matching THREE-tier counterpart in the SAME diagonal modular style. Keep the broad top L shape, opposing diamond block, rounded corners, and parallel 30-degree axes. Add only one middle tier. RESULT MUST HAVE EXACTLY SIX disconnected tiles in EXACTLY THREE VERTICALLY SEPARATED TIERS, two broad tiles per tier. Top tier: one broad L-shaped plane + one small parallelogram in its notch. Middle tier: one broad parallelogram tile + one smaller parallelogram, together one complete plane split by a SINGLE straight seam. Bottom tier: one broad bar + one small tile, together another plane. There MUST be generous visibly wide transparent channels BETWEEN tiers and between the two tiles in a tier. Each tier reads as its own broad horizontal platform. NO tiny central tiles, NO extra cuts, NO subdivisions, NO more than six components. Flat opaque fills, two colors only. NOT a 3D cube, no vertical side faces, no thickness, no perspective render, no glow, shadows, gloss, gradient, texture or letters. Genuinely transparent background and gaps. Center one compact symbol in a square canvas with 12% even outer margins. It must be as simple and legible as the reference. No text, no wordmark, no labels. COLOR: only the top-left L shape uses flat #3B50E0. ALL FIVE other tiles use identical flat #A5B7F3.",
+      "sourcePath": "/Users/pengzai/.mirasim/agent-homes/codex-relay/generated_images/01a10ecc-d4b4-7c71-9f8d-d000d260ac47/exec-0b764d1e-c243-4ada-b0aa-3d75a8858793.png"
+    }
+  ]
+}

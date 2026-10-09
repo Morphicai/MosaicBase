@@ -102,8 +102,9 @@ const Routers = ({ shouldUpdate }) => {
           // 数据库检查失败时后端也会返回 isInitialized:false，那是"暂时查不到库"，
           // 不是"没装过"。这种情况绝不能把人押去安装页——按已初始化处理，
           // 让具体页面自己暴露连接错误。
-          const dbConnected = response.data.databaseStatus?.connected !== false;
-          const initialized = response.data.isInitialized || !dbConnected;
+          const statusAvailable = response.data.databaseStatus?.connected === true
+            && response.data.apiStatus?.status === 'ok';
+          const initialized = response.data.isInitialized || !statusAvailable;
           setIsInitialized(initialized);
           // 广播给挂在 Router 外层、不等待这条检查链路的其它 Provider
           // （比如 CategoryProvider）——它们只看 localStorage 里有没有

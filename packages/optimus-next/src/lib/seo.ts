@@ -29,12 +29,13 @@ export function buildRootMetadata(site: ResolvedSiteConfig | null): Metadata {
     icons: {
       icon: [
         { url: '/favicon.svg', type: 'image/svg+xml' },
+        { url: '/favicon.png', type: 'image/png' },
         { url: '/favicon.ico', sizes: 'any' },
       ],
-      apple: [{ url: '/apple-touch-icon.svg', type: 'image/svg+xml' }],
-      shortcut: '/favicon.svg',
+      apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+      shortcut: '/favicon.png',
     },
-    manifest: '/manifest.json',
+    manifest: '/manifest.webmanifest',
     robots: {
       index: true,
       follow: true,
@@ -57,6 +58,7 @@ export function buildRootMetadata(site: ResolvedSiteConfig | null): Metadata {
 
   return {
     ...statics,
+    ...(site.logoUrl ? { icons: { icon: [{ url: site.logoUrl }], apple: [{ url: site.logoUrl }], shortcut: site.logoUrl } } : {}),
     metadataBase: new URL(site.publicUrl),
     title: { default: title, template: `%s | ${site.name}` },
     description,

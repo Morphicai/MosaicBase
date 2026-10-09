@@ -1,0 +1,93 @@
+import test, { before, after, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { handleApi } from "../src/lib/server-api";
+import { SESSION_COOKIE } from "../src/lib/core";
+let upstream: ReturnType<typeof createServer>, bff: ReturnType<typeof createServer>, url: string;
+let initialized = true, state = "ready", permissions = ["platform:content:read"], loginCalls = 0, articleCalls = 0, lastAuthorization = "", lastQuery = "";
+const token = "eyJhbGciOiJIUzI1NiJ9." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now()/1000)+3600 })).toString("base64url") + ".fixtureSignature";
+const originalApi = process.env.MOSAIC_API_URL, originalOrigin = process.env.MOSAIC_ADMIN_PUBLIC_URL;
+before(async()=>{
+  upstream = createServer(async(req,res)=>{
+    const chunks: Buffer[]=[];for await(const chunk of req)chunks.push(Buffer.from(chunk));
+    const route = new URL(req.url!, "http://fixture").pathname;
+    const ok=(data: unknown, status=200)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify({code:200,data}));};
+    if(state==="unavailable"){res.writeHead(503,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:503}));return;}
+    if(route==="/api/setup/status")return ok({isInitialized:initialized,databaseStatus:{connected:state!=="database-down"},apiStatus:{status:"ok"}});
+    if(route==="/api/setup/initialize"){initialized=true;return ok({builtinSubapps:[]},201);}
+    if(route==="/api/captcha/img")return ok({id:"fixture-captcha",img:"data:image/svg+xml;base64,PHN2Zy8+"});
+    if(route==="/api/login"){loginCalls++;const data=JSON.parse(Buffer.concat(chunks).toString());if(data.password!=="fixture-password"){res.writeHead(201,{"Content-Type":"application/json"});res.end(JSON.stringify({code:200002,msg:"invalid"}));return;}return ok({accessToken:"Bearer "+token,refreshToken:"never-forward"},201);}
+    lastAuthorization=String(req.headers.authorization||"");
+    if(lastAuthorization!=="Bearer "+token||state==="expired"){res.writeHead(401,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:401}));return;}
+    if(route==="/api/user/me")return ok({id:"42",account:"fixture-account",fullName:"Fixture",phoneNum:"",email:"",avatar:"",type:1,perms:permissions,password:"credential-marker",salt:"salt-marker",accessToken:token});
+    if(route==="/api/article"){articleCalls++;lastQuery=req.url!;return ok({items:[{id:"1",slug:"fixture",status:"draft",language:"zh-CN",currentVersion:{title:"From Core"}}],total:1,page:1,pageSize:10,totalPages:1});}
+    res.writeHead(404);res.end();
+  });
+  await new Promise<void>(resolve=>upstream.listen(0,"127.0.0.1",resolve));
+  process.env.MOSAIC_API_URL="http://127.0.0.1:"+(upstream.address() as {port:number}).port+"/api";
+  process.env.MOSAIC_ADMIN_PUBLIC_URL="http://localhost:8090";
+  bff=createServer(async(req,res)=>{
+    const chunks: Buffer[]=[];for await(const chunk of req)chunks.push(Buffer.from(chunk));
+    const headers=new Headers();for(const [key,value] of Object.entries(req.headers))if(value)headers.set(key,Array.isArray(value)?value.join(","):value);
+    const request=new Request("http://localhost:8090"+req.url,{method:req.method,headers,...(req.method!=="GET"&&req.method!=="HEAD"?{body:Buffer.concat(chunks).toString()}:{})});
+    const result=await handleApi(request,new URL(request.url).pathname.replace(/^\/api\//,""));
+    res.writeHead(result.status,Object.fromEntries(result.headers));res.end(Buffer.from(await result.arrayBuffer()));
+  });
+  await new Promise<void>(resolve=>bff.listen(0,"127.0.0.1",resolve));
+  url="http://127.0.0.1:"+(bff.address() as {port:number}).port;
+});
+after(async()=>{
+  await Promise.all([new Promise<void>(r=>upstream.close(()=>r())),new Promise<void>(r=>bff.close(()=>r()))]);
+  if(originalApi===undefined)delete process.env.MOSAIC_API_URL;else process.env.MOSAIC_API_URL=originalApi;
+  if(originalOrigin===undefined)delete process.env.MOSAIC_ADMIN_PUBLIC_URL;else process.env.MOSAIC_ADMIN_PUBLIC_URL=originalOrigin;
+});
+beforeEach(()=>{initialized=true;state="ready";permissions=["platform:content:read"];loginCalls=0;articleCalls=0;lastQuery="";process.env.MOSAIC_ADMIN_PUBLIC_URL="http://localhost:8090";});
+const auth={Cookie:SESSION_COOKIE+"="+token};
+const post=(path: string, body: unknown, headers: Record<string,string>={})=>fetch(url+path,{method:"POST",headers:{Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,"Content-Type":"application/json",...headers},body:JSON.stringify(body)});
+test("anonymous reads and unknown proxy paths are refused",async()=>{
+  assert.equal((await fetch(url+"/api/me")).status,401);
+  assert.equal((await fetch(url+"/api/user/list",{headers:auth})).status,404);
+});
+test("login sets a host-only HttpOnly session without returning token JSON",async()=>{
+  const r=await post("/api/session",{account:"fixture-account",password:"fixture-password",captchaId:"fixture-captcha",verifyCode:"1111"});
+  assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true});
+  const cookie=r.headers.get("set-cookie")!;assert.match(cookie,/HttpOnly/);assert.match(cookie,/SameSite=Lax/);assert.match(cookie,/Path=\//);assert(!cookie.includes("Domain="));
+});
+test("HTTPS configuration produces a Secure cookie",async()=>{
+  process.env.MOSAIC_ADMIN_PUBLIC_URL="https://admin.example.test";
+  const r=await post("/api/session",{account:"fixture-account",password:"fixture-password",captchaId:"fixture-captcha",verifyCode:"1111"});
+  assert.match(r.headers.get("set-cookie")!,/; Secure/);
+});
+test("the caller cannot choose upstream authorization or another profile ID",async()=>{
+  const r=await fetch(url+"/api/me?id=99",{headers:{...auth,Authorization:"Bearer attacker"}});
+  assert.equal(r.status,200);const user=await r.json();assert.equal(user.id,"42");assert.equal(lastAuthorization,"Bearer "+token);
+  for(const field of ["password","salt","accessToken","refreshToken"])assert(!Object.hasOwn(user,field));
+});
+test("cross-origin writes are rejected before contacting Core",async()=>{
+  const r=await post("/api/session",{account:"fixture-account",password:"fixture-password"},{Origin:"https://evil.example"});
+  assert.equal(r.status,403);assert.equal(loginCalls,0);
+});
+test("login validation returns a localized error key without leaking upstream data",async()=>{
+  const r=await post("/api/session",{account:"fixture-account",password:"wrong",captchaId:"fixture-captcha",verifyCode:"1111"});
+  assert.equal(r.status,400);assert.deepEqual(await r.json(),{error:"invalidLogin"});
+});
+test("expiry clears the session, but an upstream fault preserves it and returns 503",async()=>{
+  state="expired";let r=await fetch(url+"/api/me",{headers:auth});assert.equal(r.status,401);assert.match(r.headers.get("set-cookie")!,/Max-Age=0/);
+  state="unavailable";r=await fetch(url+"/api/me",{headers:auth});assert.equal(r.status,503);assert.equal(r.headers.get("set-cookie"),null);assert.deepEqual(await r.json(),{error:"unavailable"});
+});
+test("article reads use current permissions and an explicit query whitelist",async()=>{
+  let r=await fetch(url+"/api/articles?keyword=demo&target=https://evil.example",{headers:auth});assert.equal(r.status,200);assert.equal((await r.json()).items[0].title,"From Core");assert(!lastQuery.includes("target"));
+  permissions=[];r=await fetch(url+"/api/articles",{headers:auth});assert.equal(r.status,403);assert.equal(articleCalls,1);
+});
+test("setup succeeds once and an installed instance refuses a second attempt",async()=>{
+  initialized=false;const payload={account:"fixture-admin",password:"fixture-password",siteName:"Fixture"};
+  assert.equal((await post("/api/setup",payload)).status,200);assert.equal((await post("/api/setup",payload)).status,409);
+});
+test("database failures are unavailable rather than an invitation to install",async()=>{
+  state="database-down";const r=await fetch(url+"/api/setup/status");assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:"unavailable"});
+});
+test("locale preferences are constrained and logout expires the session",async()=>{
+  const locale=await post("/api/preferences",{locale:"en-US"});assert.equal(locale.status,200);assert.match(locale.headers.get("set-cookie")!,/mosaic_admin_locale=en-US/);
+  assert.equal((await post("/api/preferences",{locale:"arbitrary"})).status,400);
+  const logout=await fetch(url+"/api/session",{method:"DELETE",headers:{Origin:"http://localhost:8090",...auth}});assert.equal(logout.status,200);assert.match(logout.headers.get("set-cookie")!,/Max-Age=0/);
+});

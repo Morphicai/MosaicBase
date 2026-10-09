@@ -1,0 +1,102 @@
+name: mosaic-cms
+
+# 默认 CMS 组合：SQLite（文件）+ Redis + Core + Portal + Admin（mosaic-admin）。
+# 默认存储：内置本地文件系统（local provider，落命名卷）。MySQL / minio 为可选。
+# 启动：docker compose -f docker-compose.cms.yml up -d --build
+
+x-common: &common
+  restart: unless-stopped
+  networks: [cms]
+
+services:
+  redis:
+    <<: *common
+    image: redis:7.4.2-alpine
+    command: [sh, -c, 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  core:
+    <<: *common
+    build:
+      context: .
+      target: core
+    environment:
+      NODE_ENV: production
+      APP_PORT: 8084
+      APP_PREFIX: api
+      DATABASE_PROVIDER: sqlite
+      SQLITE_DATABASE_PATH: /data/sqlite/optimus.db
+      DB_SYNCHRONIZE: "false"
+      CACHE_PROVIDER: redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_DB: 1
+      STORAGE_PROVIDER: local
+      STORAGE_DATA_DIR: /data/media
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      CLIENT_USER_JWT_SECRET: ${CLIENT_USER_JWT_SECRET:-${JWT_SECRET}}
+      CRYPTO_SECRET: ${CRYPTO_SECRET:?Set CRYPTO_SECRET in .env}
+      MOSAIC_PREVIEW_SECRET: ${MOSAIC_PREVIEW_SECRET:?Set MOSAIC_PREVIEW_SECRET in .env}
+      SITE_DOMAIN: ${SITE_DOMAIN:-http://localhost:8090}
+      SITE_PUBLIC_URL: ${SITE_PUBLIC_URL:-http://localhost:8086}
+      OPTIMUS_API_URL: http://core:8084/api
+    volumes:
+      - sqlite-data:/data/sqlite
+      - media-data:/data/media
+      - core-logs:/app/logs
+    depends_on:
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O- http://localhost:8084/api/setup/status | grep -q "databaseStatus"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  portal:
+    <<: *common
+    build:
+      context: .
+      target: portal
+    environment:
+      NODE_ENV: production
+      OPTIMUS_API_URL: http://core:8084/api
+      MOSAIC_PREVIEW_SECRET: ${MOSAIC_PREVIEW_SECRET}
+    depends_on:
+      core: { condition: service_healthy }
+    ports:
+      - "8086:8086"
+
+  admin:
+    <<: *common
+    build:
+      context: .
+      target: admin
+    environment:
+      NODE_ENV: production
+      MOSAIC_API_URL: http://core:8084/api
+      MOSAIC_ADMIN_PUBLIC_URL: ${MOSAIC_ADMIN_PUBLIC_URL:-http://localhost:8090}
+      MOSAIC_PREVIEW_SECRET: ${MOSAIC_PREVIEW_SECRET}
+      NEXT_PUBLIC_PORTAL_URL: ${NEXT_PUBLIC_PORTAL_URL:-http://localhost:8086}
+    depends_on:
+      core: { condition: service_healthy }
+    ports:
+      - "8090:8090"
+
+volumes:
+  redis-data:
+  sqlite-data:
+  media-data:
+  core-logs:
+
+networks:
+  cms:
+    driver: bridge

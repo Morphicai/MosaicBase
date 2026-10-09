@@ -533,7 +533,7 @@ export default function HelpPage() {
           }}>
             <Title level={2} style={{ margin: 0 }}>
               <DashboardOutlined style={{ marginRight: '8px' }} />
-              Optimus 后台管理系统使用说明
+              Mosaic Base 后台管理系统使用说明
             </Title>
             <Button
               type="primary"
@@ -565,7 +565,7 @@ export default function HelpPage() {
                   <Card style={{ marginBottom: '24px' }}>
                     <Title level={3}>系统简介</Title>
                     <Paragraph>
-                      Optimus 是一个现代化的后台管理系统，提供内容管理、活动运营、用户管理、权限控制等核心功能。
+                      Mosaic Base 是一个可自部署的应用平台，提供内容管理、活动运营、用户管理、权限控制等核心功能。
                       系统采用基于角色的权限控制（RBAC），确保数据安全和操作规范。
                     </Paragraph>
 

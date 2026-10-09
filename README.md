@@ -1,4 +1,4 @@
-# Optimus CMS
+# Mosaic Base
 
 平台提供管理后台、C 端入口、认证与权限、服务目录和 Gateway；业务域通过独立服务接入。开发中的接口和测试数据不承担历史兼容承诺，规则见 [AGENTS.md](AGENTS.md)。
 
@@ -12,6 +12,8 @@ pnpm dev:auth
 ```
 
 认证开发服务：管理后台 `http://localhost:8082`、API `http://localhost:8084`、C 端 `http://localhost:8086`、Better Auth `http://127.0.0.1:8106`。首次通过 Setup 创建管理员，账号由操作者设置。环境配置见 [环境变量治理](docs/ENVIRONMENT.md)，全部应用端口见 [端口登记](docs/PORT_ALLOCATION.md)。
+
+新管理后台使用 `pnpm dev:admin`，入口为 `http://localhost:8090`，提供安装、登录、权限工作台和只读内容列表。运行配置与验证见 [Mosaic Base Admin](packages/mosaic-admin/README.md)；旧后台 8082 在新后台覆盖其业务功能前保留。
 
 ## 文档导航
 

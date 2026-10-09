@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@optimus/brand";
 /**
  * Seed_Definition：种子数据的引擎无关描述（onboarding-seed-abstraction spec，Requirement 1.1/1.2）。
  *
@@ -408,12 +409,12 @@ export const articleVersionSeed: SeedTableDefinition<ArticleVersionSeedRow> = {
             versionNumber: 1,
             // 这是一篇中文文章的版本内容，标题与正文都用中文——文案语言必须与
             // 文章行的 `language` 一致，否则访客按语言取到的是另一种语言的正文。
-            title: "欢迎使用 Morphix",
+            title: `欢迎使用 ${BRAND_NAME}`,
             summary:
-                "Morphix 是一个基于 NestJS、React 与 Next.js 构建的现代内容管理系统",
-            content: `欢迎使用 Morphix
+                `${BRAND_NAME} 是可以自部署的应用平台，内置身份、权限、服务接入与内容管理。`,
+            content: `欢迎使用 ${BRAND_NAME}
 
-Morphix 是面向现代 Web 应用的全栈内容管理系统。后端使用 NestJS，管理后台使用 React，面向访客的前端使用 Next.js，为内容、用户、权限与文件的管理提供了坚实的基础。
+${BRAND_NAME} 是面向现代 Web 应用的可自部署应用平台。后端使用 NestJS，管理后台使用 React，面向访客的前端使用 Next.js，为内容、用户、权限与文件的管理提供了坚实的基础。
 
 主要能力：
 - 带版本管理的内容编辑
@@ -423,13 +424,13 @@ Morphix 是面向现代 Web 应用的全栈内容管理系统。后端使用 Nes
 - RESTful API 架构
 - 全程 TypeScript，类型安全
 
-Morphix 让开发者与内容创作者都能轻松构建和运营复杂的 Web 应用。`,
+${BRAND_NAME} 让开发者与内容创作者都能轻松构建和运营复杂的 Web 应用。`,
             publicationMeta: { slug: "welcome-to-morphix", categoryId: 1 },
             coverImages: null,
             sortWeight: 100,
-            seoTitle: "欢迎使用 Morphix",
-            seoDescription: "Morphix —— 基于 NestJS、React 与 Next.js 构建的现代内容管理系统",
-            seoKeywords: "Morphix,内容管理系统,NestJS,React,Next.js",
+            seoTitle: `欢迎使用 ${BRAND_NAME}`,
+            seoDescription: `${BRAND_NAME} —— 可自部署的应用平台`,
+            seoKeywords: `${BRAND_NAME},应用平台,内容管理,NestJS,React,Next.js`,
             status: "published",
             isCurrent: true,
             userId: "1",
@@ -439,12 +440,12 @@ Morphix 让开发者与内容创作者都能轻松构建和运营复杂的 Web �
             id: 2,
             articleId: 2,
             versionNumber: 1,
-            title: "Welcome to Morphix",
+            title: `Welcome to ${BRAND_NAME}`,
             summary:
-                "Morphix is a powerful, modern content management system built with NestJS, React, and Next.js",
-            content: `Welcome to Morphix
+                `${BRAND_NAME} is a self-hosted application platform with shared identity, permissions, service integration and content management.`,
+            content: `Welcome to ${BRAND_NAME}
 
-Morphix is a full-stack content management system designed for modern web applications. Built with cutting-edge technologies including NestJS for the backend, React for the admin interface, and Next.js for the client-facing frontend, Morphix provides a robust foundation for managing content, users, permissions, and more.
+${BRAND_NAME} is a self-hosted application platform designed for modern web applications. Built with cutting-edge technologies including NestJS for the backend, React for the admin interface, and Next.js for the client-facing frontend, ${BRAND_NAME} provides a robust foundation for managing content, users, permissions, and more.
 
 Key Features:
 - Flexible content management with article versioning
@@ -454,13 +455,13 @@ Key Features:
 - RESTful API architecture
 - TypeScript throughout for type safety
 
-Morphix empowers developers and content creators to build and manage sophisticated web applications with ease.`,
+${BRAND_NAME} empowers developers and content creators to build and manage sophisticated web applications with ease.`,
             publicationMeta: { slug: "welcome-to-morphix", categoryId: 1 },
             coverImages: null,
             sortWeight: 100,
-            seoTitle: "Welcome to Morphix",
-            seoDescription: "Morphix - A modern content management system built with NestJS, React, and Next.js",
-            seoKeywords: "Morphix,CMS,Content Management System,NestJS,React,Next.js",
+            seoTitle: `Welcome to ${BRAND_NAME}`,
+            seoDescription: `${BRAND_NAME} - A self-hosted application platform`,
+            seoKeywords: `${BRAND_NAME},Application Platform,Content Management,NestJS,React,Next.js`,
             status: "published",
             isCurrent: true,
             userId: "1",

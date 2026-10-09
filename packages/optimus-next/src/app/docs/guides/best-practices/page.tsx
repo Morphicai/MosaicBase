@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { BRAND_NAME } from "@optimus/brand";
 
 export default function BestPracticesPage() {
   return (
@@ -18,7 +19,7 @@ export default function BestPracticesPage() {
           Best Practices
         </h1>
         <p className="text-xl text-slate-600 dark:text-slate-300 leading-relaxed">
-          Optimus CMS development best practices to help you build high-quality, maintainable applications.
+          {BRAND_NAME} development best practices to help you build high-quality, maintainable applications.
         </p>
       </header>
 

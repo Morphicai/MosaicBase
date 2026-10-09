@@ -1,5 +1,7 @@
 'use client';
 
+import { BRAND_NAME } from "@optimus/brand";
+
 import Link from 'next/link';
 import { useState } from 'react';
 import { useAuth } from '@optimus/auth-ui';
@@ -79,18 +81,18 @@ export default function Header({ site }: { site: ResolvedSiteConfig | null }) {
     <header className="sticky top-0 z-50 bg-white/90 dark:bg-slate-900/90 backdrop-blur-lg supports-[backdrop-filter]:bg-white/70 dark:supports-[backdrop-filter]:bg-slate-900/70 border-b border-gray-200/50 dark:border-slate-700/50">
       <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
         <div className="flex justify-between items-center h-20">
-          {/* Logo - SVG渐变色设计 */}
-          <Link href={to('/')} className="flex items-center space-x-3 group">
-            <div className="transition-transform group-hover:scale-105">
+          {/* Platform mark; a configured site logo takes precedence. */}
+          <Link href={to('/')} aria-label={site?.name || BRAND_NAME} className="flex min-w-0 items-center gap-2 sm:gap-3 group">
+            <div className="shrink-0 transition-transform group-hover:scale-105">
               {site?.logoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element -- 站点配置给的是任意已登记媒体的地址
                 <img src={site.logoUrl} alt="" width={40} height={40} className="h-10 w-10 object-contain" />
               ) : (
-                <Logo size={40} className="drop-shadow-md group-hover:drop-shadow-lg transition-all" />
+                <Logo size={40} />
               )}
             </div>
             {site && (
-              <span className="text-2xl font-bold text-black dark:text-white tracking-tight">
+              <span className="truncate text-lg sm:text-2xl font-bold text-black dark:text-white tracking-tight">
                 {site.name}
               </span>
             )}

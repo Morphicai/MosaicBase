@@ -87,7 +87,7 @@ describe("paths that must be left alone", () => {
         "/profile",
         "/sitemap.xml",
         "/robots.txt",
-        "/logo.svg",
+        "/logo.png",
         "/blogging",
     ])("passes %s through untouched", async (path) => {
         mockGateway();

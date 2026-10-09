@@ -1,5 +1,5 @@
 /**
- * Optimus Components - 统一导出所有组件
+ * 门户组件 - 统一导出所有组件
  */
 
 // 认证组件来自独立 @optimus/auth-ui。

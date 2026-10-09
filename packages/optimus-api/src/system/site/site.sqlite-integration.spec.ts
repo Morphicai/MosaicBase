@@ -88,7 +88,7 @@ describe("public site settings HTTP boundary", () => {
         expect({ language: english.language, copyMissing: english.copyMissing, name: english.name }).toEqual({
             language: "en-US",
             copyMissing: false,
-            name: "Morphix",
+            name: "Mosaic Base",
         });
         const chinese = (await http().get("/api/public/site?language=zh-CN").expect(200)).body.data;
         expect(chinese.name).toBe("First site");

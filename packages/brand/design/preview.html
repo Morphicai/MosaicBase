@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mosaic Base · 三模块＋两层</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;padding:36px;background:#f1f3f8;color:#171c2b;font-family:Inter,system-ui,sans-serif}
+    main{max-width:1120px;margin:auto}header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:24px}
+    h1{font-size:24px;margin:0;letter-spacing:-.6px}header p{margin:0;color:#64748b;font-size:14px}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.panel{padding:28px;background:#fff;border-radius:16px;min-width:0}
+    .dark{background:#171c2b;color:#fff}.label{margin:0 0 20px;font-size:12px;color:#64748b}.dark .label{color:#b9bfce}
+    .hero{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:282px;gap:6px}
+    .hero img{width:176px;height:176px}.hero strong{font-size:32px;letter-spacing:-1px;font-weight:600}
+    .sizes{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}.size{display:flex;flex-direction:column;align-items:center;gap:12px;font-size:11px;color:#64748b}.dark .size{color:#b9bfce}
+    .sizes img{display:block;max-width:none}.mono{display:flex;gap:24px;align-items:center}.mono img{width:64px;height:64px}
+    .wordmark{width:100%;max-width:310px;height:80px;object-fit:contain;object-position:left}
+    footer{margin-top:24px;color:#64748b;font-size:13px;line-height:1.8}a{color:inherit}
+    @media(max-width:660px){body{padding:20px}header{display:block}header p{margin-top:8px}.grid{grid-template-columns:1fr}.panel{padding:24px}.hero{min-height:248px}.hero img{width:156px;height:156px}}
+  </style>
+</head>
+<body><main>
+  <header><h1>Mosaic Base</h1><p>已选方案 · 三模块＋两层 · #7973E8</p></header>
+  <div class="grid">
+    <section class="panel"><p class="label">浅色背景</p><div class="hero"><img src="../assets/mosaic-base-mark.svg" alt="Mosaic Base 三模块两层图形"><strong>Mosaic Base</strong></div></section>
+    <section class="panel dark"><p class="label">深色背景 · 相同轮廓与主色</p><div class="hero"><img src="../assets/mosaic-base-mark.svg" alt="Mosaic Base 三模块两层图形"><strong>Mosaic Base</strong></div></section>
+    <section class="panel"><p class="label">实际尺寸 · PNG</p><div class="sizes">
+      <div class="size"><img src="../assets/mosaic-base-16.png" width="16" height="16" alt="16 像素图标"><span>16px</span></div>
+<div class="size"><img src="../assets/mosaic-base-24.png" width="24" height="24" alt="24 像素图标"><span>24px</span></div>
+<div class="size"><img src="../assets/mosaic-base-32.png" width="32" height="32" alt="32 像素图标"><span>32px</span></div>
+<div class="size"><img src="../assets/mosaic-base-40.png" width="40" height="40" alt="40 像素图标"><span>40px</span></div>
+<div class="size"><img src="../assets/mosaic-base-48.png" width="48" height="48" alt="48 像素图标"><span>48px</span></div>
+    </div></section>
+    <section class="panel dark"><p class="label">实际尺寸 · SVG</p><div class="sizes">
+      <div class="size"><img src="../assets/mosaic-base-mark-small.svg" width="16" height="16" alt="16 像素矢量图标"><span>16px</span></div>
+<div class="size"><img src="../assets/mosaic-base-mark-small.svg" width="24" height="24" alt="24 像素矢量图标"><span>24px</span></div>
+<div class="size"><img src="../assets/mosaic-base-mark.svg" width="32" height="32" alt="32 像素矢量图标"><span>32px</span></div>
+<div class="size"><img src="../assets/mosaic-base-mark.svg" width="40" height="40" alt="40 像素矢量图标"><span>40px</span></div>
+<div class="size"><img src="../assets/mosaic-base-mark.svg" width="48" height="48" alt="48 像素矢量图标"><span>48px</span></div>
+    </div></section>
+    <section class="panel"><p class="label">单色版本 / 横向字标</p><div class="mono"><img src="../assets/mosaic-base-mark-black.svg" alt="纯黑图形"></div><img class="wordmark" src="../assets/mosaic-base-wordmark.svg" alt="Mosaic Base 横向字标"></section>
+    <section class="panel dark"><p class="label">反白版本 / 横向字标</p><div class="mono"><img src="../assets/mosaic-base-mark-white.svg" alt="纯白图形"></div><img class="wordmark" src="../assets/mosaic-base-wordmark-dark.svg" alt="Mosaic Base 深色横向字标"></section>
+  </div>
+  <footer>一块长模块＋两块小模块，组合在一层连续基础之上。<br>正式资产：<a href="../assets/mosaic-base-mark.svg">SVG</a> · <a href="../assets/mosaic-base-512.png">PNG</a> · <a href="../assets/mosaic-base.ico">ICO</a> · <a href="../../../docs/BRAND.md">品牌指南</a></footer>
+</main></body>
+</html>

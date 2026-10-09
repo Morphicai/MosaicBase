@@ -11,6 +11,7 @@ import { ThemeProvider } from '../design-system';
 import LayoutClient from './LayoutClient';
 import { getChromeSite } from '../lib/site-chrome';
 import { buildRootMetadata } from '../lib/seo';
+import { BRAND_NAME } from "@optimus/brand";
 
 /**
  * 站点级元信息取自站点配置：站点名、描述、基准地址（publicUrl）、社交预览图。
@@ -63,7 +64,7 @@ export default async function RootLayout({
             session 时间线。生产构建下自动 render null,零注入。 */}
         <HarnessScript
           projectId="optimus-portal"
-          displayName="Optimus C端门户"
+          displayName={`${BRAND_NAME} C端门户`}
           mcpUrl="ws://127.0.0.1:47729/ws"
         />
         <ThemeProvider defaultTheme="auto" storageKey="optimus-theme">

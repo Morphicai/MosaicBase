@@ -1,0 +1,263 @@
+import type { AdminSelf, ArticleDraft, ArticleInput, ArticlePage, CategoryInput, CategoryPage, CategoryRow, MediaItem, MediaPage, SetupStatus } from "./contracts";
+export const SESSION_COOKIE = "mosaic_admin_session";
+export const LOCALE_COOKIE = "mosaic_admin_locale";
+export type CoreFailure = "unavailable" | "unauthenticated" | "forbidden" | "validation" | "invalidLogin" | "invalidCaptcha" | "disabledAccount" | "alreadyInstalled" | "notFound";
+export class CoreError extends Error {
+  constructor(public kind: CoreFailure, public status = 503, public backendCode?: number) { super(kind); }
+}
+export function publicOrigin() {
+  const value = process.env.MOSAIC_ADMIN_PUBLIC_URL || (process.env.NODE_ENV !== "production" ? "http://localhost:8090" : "");
+  try { const url = new URL(value); if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new Error(); return url.origin; }
+  catch { throw new CoreError("unavailable"); }
+}
+export function readToken(headers: Headers) {
+  const value = headers.get("cookie")?.split(";").map(v => v.trim()).find(v => v.startsWith(SESSION_COOKIE + "="));
+  if (!value) return undefined;
+  try { const token = decodeURIComponent(value.slice(SESSION_COOKIE.length + 1)); return /^[A-Za-z0-9_.-]{1,8192}$/.test(token) ? token : undefined; } catch { return undefined; }
+}
+export async function core<T>(path: string, token?: string, method = "GET", body?: unknown): Promise<T> {
+  const base = (process.env.MOSAIC_API_URL || "http://localhost:8084/api").replace(/\/$/, "");
+  let response: Response;
+  try {
+    response = await fetch(base + "/" + path, { method, cache: "no-store", redirect: "follow",
+      headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: "Bearer " + token } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}) });
+  } catch { throw new CoreError("unavailable"); }
+  let value: { code?: number; data?: T; statusCode?: number; msg?: string | string[] };
+  try { value = await response.json(); } catch { throw new CoreError("unavailable"); }
+  if (response.status === 401 || value.code === 401 || value.statusCode === 401) throw new CoreError("unauthenticated", 401);
+  if (response.status === 403 || value.code === 403 || value.statusCode === 403) throw new CoreError("forbidden", 403);
+  if (!response.ok || value.code !== 200) {
+    if (value.code === 200002) throw new CoreError("invalidLogin", 400);
+    if (value.code === 600002) throw new CoreError("invalidCaptcha", 400);
+    if (value.code === 200003) throw new CoreError("disabledAccount", 403);
+    if (response.status === 409) throw new CoreError("alreadyInstalled", 409);
+    if (response.status >= 500) throw new CoreError("unavailable");
+    // 向下透传 Core 的实际错误 code/msg，便于前端按业务原因提示
+    const err = new CoreError("validation", response.status >= 400 && response.status < 500 ? response.status : 400, value.code);
+    err.message = typeof value.msg === "string" ? value.msg : Array.isArray(value.msg) ? value.msg.join("; ") : "请求未通过校验";
+    throw err;
+  }
+  // DELETE 或 204 No Content 时 data 可能合法为 null，视为成功
+  if (value.data == null && value.code !== 200) throw new CoreError("unavailable");
+  return value.data as T;
+}
+export async function setupStatus(): Promise<SetupStatus> {
+  const status = await core<SetupStatus & { apiStatus: { status: string } }>("setup/status");
+  if (!status.databaseStatus?.connected || status.apiStatus?.status !== "ok" || typeof status.isInitialized !== "boolean") throw new CoreError("unavailable");
+  return { isInitialized: status.isInitialized, databaseStatus: { connected: true } };
+}
+export async function currentAdmin(token?: string): Promise<AdminSelf> {
+  if (!token) throw new CoreError("unauthenticated", 401);
+  const value = await core<AdminSelf>("user/me", token);
+  if (!value?.id || typeof value.account !== "string" || !Array.isArray(value.perms)) throw new CoreError("unavailable");
+  return { id: String(value.id), account: value.account, fullName: value.fullName || "", email: value.email || "", phoneNum: value.phoneNum || "", avatar: value.avatar || "", type: value.type, perms: value.perms.filter(p => typeof p === "string") };
+}
+/** 按 id 取文章当前编辑版本（含 language / translationGroup / currentVersion）。 */
+export async function articleDetail(token: string, id: string): Promise<ArticleDraft> {
+  const d = await core<ArticleDraft & { currentVersion?: Partial<ArticleDraft> }>(`article/${id}`, token);
+  const v = d.currentVersion || {};
+  return {
+    id: String(d.id),
+    title: v.title ?? d.title ?? "",
+    summary: v.summary ?? d.summary ?? "",
+    content: v.content ?? d.content ?? "",
+    coverImages: Array.isArray(v.coverImages) ? v.coverImages : (Array.isArray(d.coverImages) ? d.coverImages : []),
+    slug: v.slug ?? d.slug ?? "",
+    categoryId: Number(v.categoryId ?? d.categoryId) || 0,
+    language: d.language || v.language || "zh-CN",
+    translationGroup: d.translationGroup,
+    seoTitle: v.seoTitle ?? d.seoTitle,
+    seoDescription: v.seoDescription ?? d.seoDescription,
+    seoKeywords: v.seoKeywords ?? d.seoKeywords,
+    sortWeight: Number(v.sortWeight ?? d.sortWeight) || 0,
+    status: d.status || "draft",
+    scheduledAt: d.scheduledAt ?? null,
+    updateDate: d.updateDate,
+  };
+}
+
+/** 按译文组取同组文章（语言状态对照）。 */
+export async function articleByGroup(token: string, group: string): Promise<ArticleDraft[]> {
+  if (!group) return [];
+  const q = new URLSearchParams({ translationGroup: group, pageSize: "20" });
+  const data = await core<{ items: ArticleDraft[]; total: number }>(`article?${q}`, token);
+  return Array.isArray(data.items) ? data.items : [];
+}
+
+/** 创建文章（当前版即草稿）。 */
+export async function articleCreate(token: string, input: ArticleInput): Promise<ArticleDraft> {
+  return core<ArticleDraft>("article", token, "POST", input);
+}
+
+/** 更新文章（按 id；部分字段）。 */
+export async function articleUpdate(token: string, id: string, input: Partial<ArticleInput>): Promise<ArticleDraft> {
+  return core<ArticleDraft>(`article/${id}`, token, "PUT", input);
+}
+
+/** 发布文章。 */
+export async function articlePublish(token: string, id: string): Promise<ArticleDraft> {
+  return core<ArticleDraft>(`article/${id}/publish`, token, "POST");
+}
+
+/** 撤下文章。 */
+export async function articleArchive(token: string, id: string): Promise<ArticleDraft> {
+  return core<ArticleDraft>(`article/${id}/archive`, token, "POST");
+}
+
+export async function articleList(token: string, query: URLSearchParams): Promise<ArticlePage> {
+  const forwarded = new URLSearchParams();
+  for (const field of ["keyword", "status", "language"]) { const value = query.get(field); if (value) forwarded.set(field, value.slice(0, 100)); }
+  forwarded.set("page", String(Math.floor(Math.max(1, Math.min(100000, Number(query.get("page")) || 1)))));
+  forwarded.set("pageSize", "10");
+  const data = await core<{ items: { id: string; title?: string; slug: string; status: string; language: string; updateDate: string; currentVersion?: { title?: string } }[]; total: number; page: number; pageSize: number; totalPages: number }>("article?" + forwarded, token);
+  if (!Array.isArray(data.items) || !Number.isFinite(data.total)) throw new CoreError("unavailable");
+  return {
+    total: data.total, page: data.page, pageSize: data.pageSize, totalPages: data.totalPages,
+    items: data.items.map(v => ({ id: String(v.id), title: v.currentVersion?.title || v.title || "", slug: v.slug, status: v.status, language: v.language, updateDate: v.updateDate })),
+  };
+}
+
+// ── 媒体（OSS / M3） ────────────────────────────────────────────────
+
+/** 列表查询（含关键词 / 公开私有 / 分页）。 */
+export async function mediaList(token: string, query: URLSearchParams): Promise<MediaPage> {
+  const forwarded = new URLSearchParams();
+  for (const k of ["keyword", "accessType", "page", "pageSize"]) {
+    const v = query.get(k);
+    if (v) forwarded.set(k, v.slice(0, 100));
+  }
+  forwarded.set("pageSize", forwarded.get("pageSize") || "12");
+  const raw = await core<{ list?: any[]; total?: number; page?: number; pageSize?: number; totalPages?: number }>(`files/list?${forwarded}`, token);
+  const items = (raw.list || []).map((m: any): MediaItem => ({
+    id: String(m.id ?? m.ossId ?? ""),
+    fileKey: m.ossKey ?? m.fileKey ?? m.fileName ?? "",
+    fileName: m.ossKey ?? m.fileKey ?? m.fileName ?? "",
+    url: m.url ?? "",
+    thumbnailUrl: m.thumbnail_url || m.thumbnailUrl || undefined,
+    size: Number(m.size) || 0,
+    mimeType: m.type ?? m.mimeType ?? "",
+    accessType: m.accessType === "public" ? "public" : "private",
+    userAccount: m.userAccount ?? m.user_account ?? "",
+    createDate: m.createDate ?? m.create_date,
+  }));
+  return {
+    items,
+    total: raw.total ?? items.length,
+    page: raw.page ?? 1,
+    pageSize: raw.pageSize ?? 12,
+    totalPages: raw.totalPages ?? 1,
+  };
+}
+
+/** 上传（multipart/form-data）。 */
+export async function mediaUpload(token: string, form: FormData): Promise<MediaItem> {
+  const base = (process.env.MOSAIC_API_URL || "http://localhost:8084/api").replace(/\/$/, "");
+  let res: Response;
+  try {
+    res = await fetch(base + "/files/upload", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      body: form,
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch { throw new CoreError("unavailable"); }
+  const value: any = await res.json().catch(() => null);
+  if (!res.ok || !value || value.code !== 200 || !value.data) {
+    const err = new CoreError("validation", res.status >= 400 && res.status < 500 ? res.status : 400, value?.code);
+    err.message = (value?.msg as string) || "上传失败";
+    throw err;
+  }
+  const row = Array.isArray(value.data) ? value.data[0] : value.data;
+  if (!row) { const err = new CoreError("validation", 400); err.message = "上传响应为空"; throw err; }
+  const m = row as any;
+  return {
+    id: String(m.id ?? m.ossId ?? ""),
+    fileKey: m.ossKey ?? m.fileKey ?? m.fileName ?? "",
+    fileName: m.ossKey ?? m.fileKey ?? m.fileName ?? "",
+    url: m.url ?? "",
+    thumbnailUrl: m.thumbnail_url || m.thumbnailUrl || undefined,
+    size: Number(m.size) || 0,
+    mimeType: m.type ?? m.mimeType ?? "",
+    accessType: m.accessType === "public" ? "public" : "private",
+    userAccount: m.userAccount ?? m.user_account ?? "",
+    createDate: m.createDate ?? m.create_date,
+  };
+}
+
+/** 删除（含后端引用校验：被引用时 Core 返回 409/409.x）。 */
+export async function mediaRemove(token: string, id: string): Promise<null> {
+  return core<null>(`files/${id}`, token, "DELETE");
+}
+
+export async function categoryTree(token: string, name?: string): Promise<CategoryPage> {
+  const forwarded = new URLSearchParams();
+  if (name) forwarded.set("name", name.slice(0, 100));
+  forwarded.set("tree", "true");
+  forwarded.set("limit", "500");
+  const data = await core<{ categories: CategoryRow[]; total: number }>("category?" + forwarded, token);
+  if (!Array.isArray(data.categories)) throw new CoreError("unavailable");
+  return { items: data.categories, total: data.total };
+}
+export async function categoryCreate(token: string, body: CategoryInput): Promise<CategoryRow> {
+  return core<CategoryRow>("category", token, "POST", body);
+}
+export async function categoryUpdate(token: string, id: number, body: Partial<CategoryInput>): Promise<CategoryRow> {
+  return core<CategoryRow>(`category/${id}`, token, "PUT", body);
+}
+export async function categoryRemove(token: string, id: number): Promise<null> {
+  return core<null>(`category/${id}`, token, "DELETE");
+}
+export function sessionHeader(token: string, maxAge: number) {
+  let secure = false;
+  try { secure = publicOrigin().startsWith("https:"); } catch { /* publicOrigin throws when MOSAIC_ADMIN_PUBLIC_URL is unset in production */ }
+  return SESSION_COOKIE + "=" + encodeURIComponent(token) + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + maxAge + (secure ? "; Secure" : "");
+}
+
+// ── 授权预览 token（M4） ────────────────────────────────────────────
+// HMAC(payload) = { articleId, expiresAt }。BFF 生成，Portal 校验。
+// 密钥：MOSAIC_PREVIEW_SECRET（生产必须设）；开发默认取 SESSION_COOKIE 的固定值。
+
+const PREVIEW_TTL_MS = 60 * 60 * 1000; // 1 小时
+
+function previewSecret(): string {
+  const v = process.env.MOSAIC_PREVIEW_SECRET;
+  if (v) return v;
+  if (process.env.NODE_ENV !== "production") return "mosaic-preview-dev";
+  throw new CoreError("unavailable");
+}
+
+import { createHmac } from "node:crypto";
+
+function signPreview(payload: { articleId: string; expiresAt: number }): string {
+  const json = JSON.stringify(payload);
+  const hmac = createHmac("sha256", previewSecret()).update(json).digest("base64url");
+  return Buffer.from(json).toString("base64url") + "." + hmac;
+}
+
+export function createPreviewToken(articleId: string): string {
+  return signPreview({ articleId: String(articleId), expiresAt: Date.now() + PREVIEW_TTL_MS });
+}
+
+export function verifyPreviewToken(token: string): { articleId: string } | null {
+  try {
+    const dot = token.lastIndexOf(".");
+    if (dot < 1) return null;
+    const jsonB64 = token.slice(0, dot);
+    const sig = token.slice(dot + 1);
+    const json = Buffer.from(jsonB64, "base64url").toString("utf8");
+    const expected = createHmac("sha256", previewSecret()).update(json).digest("base64url");
+    if (sig !== expected) return null;
+    const payload = JSON.parse(json) as { articleId?: string; expiresAt?: number };
+    const expiresAt = Number(payload.expiresAt);
+    if (!payload.articleId || !Number.isFinite(expiresAt)) return null;
+    if (Date.now() > expiresAt) return null;
+    return { articleId: String(payload.articleId) };
+  } catch { return null; }
+}
+export function tokenAge(token: string) {
+  try { const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()); if (!Number.isFinite(payload.exp)) throw new Error(); return Math.max(0, Math.min(86400, Math.floor(payload.exp - Date.now() / 1000))); }
+  catch { throw new CoreError("unavailable"); }
+}

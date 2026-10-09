@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { BRAND_NAME } from "@optimus/brand";
 
 export default function InstallationPage() {
   return (
@@ -24,7 +25,7 @@ export default function InstallationPage() {
               Installation & Configuration
             </h1>
             <p className="text-xl text-gray-600 dark:text-gray-300 leading-relaxed">
-              Complete Optimus CMS installation and deployment guide to help you quickly set up development and production environments.
+              Complete {BRAND_NAME} installation and deployment guide to help you quickly set up development and production environments.
             </p>
           </header>
 
@@ -275,7 +276,7 @@ PORT=8086
 NEXT_PUBLIC_CLIENT_USER_SECRET=your_client_secret_key
 
 # Site Information
-NEXT_PUBLIC_SITE_NAME=Optimus CMS
+NEXT_PUBLIC_SITE_NAME=${BRAND_NAME}
 NEXT_PUBLIC_SITE_URL=http://localhost:8086`}
                     </pre>
                   </div>
@@ -458,7 +459,7 @@ docker build -t optimus-next:latest -f packages/optimus-next/Dockerfile packages
                   Next Steps
                 </h2>
                 <p className="text-gray-700 dark:text-gray-300 mb-6">
-                  Congratulations! You have successfully installed Optimus CMS. Now you can:
+                  Congratulations! You have successfully installed {BRAND_NAME}. Now you can:
                 </p>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

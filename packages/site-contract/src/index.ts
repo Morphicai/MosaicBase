@@ -1,3 +1,5 @@
+import { BRAND_NAME, BRAND_DESCRIPTION } from "@optimus/brand";
+
 /**
  * 站点配置契约：存储形状（`SiteConfig`）与公开形状（`ResolvedSiteConfig`）。
  *
@@ -121,11 +123,11 @@ export function defaultSiteConfig(
         enabledLanguages: ["zh-CN", "en-US"],
         copy: {
             "zh-CN": {
-                name: "Morphix",
-                description: "可以自己部署的内容平台。",
+                name: BRAND_NAME,
+                description: BRAND_DESCRIPTION["zh-CN"],
                 home: {
                     eyebrow: "Alpha 版本",
-                    title: "一个可以自己部署的内容平台。",
+                    title: "一个可以自己部署的应用平台。",
                     description:
                         "在同一个后台管理文章、站点文案与服务，再发布到支持多语言的门户。",
                     imageUrl: "",
@@ -175,7 +177,7 @@ export function defaultSiteConfig(
                     { label: "文档", href: "/docs" },
                 ],
                 footer: {
-                    text: "Morphix，一个仍在迭代中的 Alpha 版本。",
+                    text: `${BRAND_NAME}，一个仍在迭代中的 Alpha 版本。`,
                     links: [
                         { label: "博客", href: "/blog" },
                         { label: "文档", href: "/docs" },
@@ -184,11 +186,11 @@ export function defaultSiteConfig(
                 seo: { title: "", description: "" },
             },
             "en-US": {
-                name: "Morphix",
-                description: "A content platform you can run yourself.",
+                name: BRAND_NAME,
+                description: BRAND_DESCRIPTION["en-US"],
                 home: {
                     eyebrow: "ALPHA",
-                    title: "A content platform you can run yourself.",
+                    title: "An application platform you can run yourself.",
                     description:
                         "Manage articles, site copy and services from one admin, then publish them to a portal in every language you enable.",
                     imageUrl: "",
@@ -238,7 +240,7 @@ export function defaultSiteConfig(
                     { label: "Docs", href: "/docs" },
                 ],
                 footer: {
-                    text: "Morphix is an alpha release, still changing.",
+                    text: `${BRAND_NAME} is an alpha release, still changing.`,
                     links: [
                         { label: "Blog", href: "/blog" },
                         { label: "Docs", href: "/docs" },

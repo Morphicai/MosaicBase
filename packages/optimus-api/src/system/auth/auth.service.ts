@@ -3,6 +3,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { UserService } from "../user/user.service";
 import { RoleService } from "../role/role.service";
 import { PermService } from "../perm/perm.service";
+import { UserStatus } from "../../shared/enums/user.enum";
 
 @Injectable()
 export class AuthService {
@@ -16,8 +17,9 @@ export class AuthService {
     ) {}
 
     async validateUser(payload: { id: string }): Promise<any> {
-        const [user, roleIds, leaderRoleIds] = await Promise.all([
-            this.userService.findOneById(payload.id),
+        const user = await this.userService.findOneById(payload.id);
+        if (!user?.id || user.status !== UserStatus.NORMAL) return null;
+        const [roleIds, leaderRoleIds] = await Promise.all([
             this.roleService.findRoleIdsByUserId(+payload.id),
             this.roleService.findRoleByLeader(payload.id),
         ]);

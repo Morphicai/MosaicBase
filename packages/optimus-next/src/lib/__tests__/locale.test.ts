@@ -61,7 +61,7 @@ describe("content paths are an allow-list", () => {
             "/sitemap.xml",
             "/robots.txt",
             "/_next/static/chunk.js",
-            "/logo.svg",
+            "/logo.png",
             "/blogging", // 以 blog 开头但不是 blog
             "/blogs",
         ]) {

@@ -1,3 +1,4 @@
+import { BRAND_NAME } from "@optimus/brand";
 import { defaultSiteConfig } from "@optimus/site-contract";
 import { SiteEntity } from "../site/site.entity";
 import { Injectable, Logger, BadRequestException, ConflictException } from "@nestjs/common";
@@ -67,12 +68,13 @@ export class SetupService {
 
         // 使用 Promise.race 设置超时，避免长时间阻塞
         const DB_CHECK_TIMEOUT = 2000; // 2秒超时
+        let timeout: ReturnType<typeof setTimeout>;
 
         // 检查数据库连接（带超时）
         try {
             const dbCheckPromise = this.connection.query("SELECT 1");
             const timeoutPromise = new Promise((_, reject) =>
-                setTimeout(() => reject(new Error("Database check timeout")), DB_CHECK_TIMEOUT),
+                timeout = setTimeout(() => reject(new Error("Database check timeout")), DB_CHECK_TIMEOUT),
             );
 
             await Promise.race([dbCheckPromise, timeoutPromise]);
@@ -83,16 +85,15 @@ export class SetupService {
             this.logger.warn("Database connection check failed:", error.message);
             // 数据库连接失败时，直接返回，不继续检查初始化状态
             return status;
+        } finally {
+            clearTimeout(timeout);
         }
 
         // 检查是否已初始化（带超时，简化查询）
         try {
             const initCheckPromise = this.checkInitializationStatus();
-            const timeoutPromise = new Promise<null>((resolve) =>
-                setTimeout(() => {
-                    this.logger.warn("Initialization status check timeout, assuming not initialized");
-                    resolve(null);
-                }, DB_CHECK_TIMEOUT),
+            const timeoutPromise = new Promise<never>((_resolve, reject) =>
+                timeout = setTimeout(() => reject(new Error("Initialization status check timeout")), DB_CHECK_TIMEOUT),
             );
 
             const dbInfo = await Promise.race([initCheckPromise, timeoutPromise]);
@@ -110,7 +111,9 @@ export class SetupService {
             }
         } catch (error) {
             this.logger.warn("Failed to check initialization status:", error.message);
-            status.isInitialized = false;
+            status.apiStatus.status = "unavailable";
+        } finally {
+            clearTimeout(timeout);
         }
 
         return status;
@@ -120,15 +123,10 @@ export class SetupService {
      * 检查初始化状态（优化版本，快速查询）
      */
     private async checkInitializationStatus(): Promise<DatabaseInfo | null> {
-        try {
-            // 委托给 DatabaseInitializerService.getInstallationState() 单点判定
-            // （三引擎通用 API，不再直接裸查 op_sys_database_info 表）
-            const currentEnv = this.getCurrentEnvironment();
-            return await this.databaseInitializer.getInstallationState(this.connection, currentEnv);
-        } catch (error) {
-            // 表不存在或其他错误，返回 null（表示未初始化）
-            return null;
-        }
+        // getInstallationState returns null for an absent installation record;
+        // query failures must reach getStatus so they remain unavailable states.
+        const currentEnv = this.getCurrentEnvironment();
+        return this.databaseInitializer.getInstallationState(this.connection, currentEnv);
     }
 
     /**
@@ -354,7 +352,7 @@ export class SetupService {
 
         const mergedMetadata = {
             ...existingMetadata,
-            siteName: dto.siteName || "Morphix",
+            siteName: dto.siteName || BRAND_NAME,
             siteDescription: dto.siteDescription || "",
             initializedBy: dto.account,
             initializedAt: new Date().toISOString(),

@@ -194,6 +194,7 @@ function isScope(scope: string): boolean {
         "dictionary", "i18n", "user-data", "client-user", "category", "form", "document", "site",
         "article", "article-version", "environment", "perm", "role", "user", "service",
         "backups", "hooks", "proxy", "files", "ai", "operation-log", "setup",
+        "oss",
     ]).has(scope);
 }
 

@@ -1,67 +1,97 @@
-# ================================
-# 构建阶段 - 编译代码
-# ================================
-FROM node:22.22.1-alpine AS builder
+# syntax=docker/dockerfile:1
+# ─────────────────────────────────────────────────────────────────────────────
+# Mosaic Base 生产镜像：builder 构建全部依赖，runtime 分 target（core/portal/admin）。
+# 基础组合：SQLite（文件）+ Redis + Core（Nest）+ Portal（Next SSR）+ Admin（mosaic-admin Next SSR）。
+# 默认存储：内置本地文件系统（STORAGE_PROVIDER=local）；minio/aliyun 可选。
+# ─────────────────────────────────────────────────────────────────────────────
 
-# 增加内存限制和安装必要的构建工具
-ENV NODE_OPTIONS="--max-old-space-size=4096"
+FROM node:22.22.1-alpine AS base
+ENV PNPM_HOME="/pnpm" PATH="$PNPM_HOME:$PATH"
+RUN npm install -g pnpm@9.15.4
+WORKDIR /app
+
+# ── 依赖层：只装生产/构建需要的 workspace 包依赖（不含 devDependencies 的锁文件兼容） ──
+FROM base AS dependencies
+# 复制依赖清单与 workspace 配置（锁文件版本与 packageManager 对齐）
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs .npmrc ./
+COPY packages/brand/package.json packages/brand/
+COPY packages/common/package.json packages/common/
+COPY packages/mosaic-admin/package.json packages/mosaic-admin/
+COPY packages/optimus-api/package.json packages/optimus-api/
+COPY packages/optimus-next/package.json packages/optimus-next/
+COPY packages/permission/package.json packages/permission/
+COPY packages/site-contract/package.json packages/site-contract/
+
+# 构建工具（alpine 下编译 native 模块用；不装 dev 依赖）
 RUN apk add --no-cache python3 make g++
 
-# pnpm 大版本必须能读懂 lockfile:本仓库 pnpm-lock.yaml 是 lockfileVersion 9.0
-# (pnpm 9 生成),pnpm 8 会直接报 ERR_PNPM_LOCKFILE_BREAKING_CHANGE 而构建失败。
-# package.json 的 packageManager 仍写着 8.15.1,与 lockfile 已经对不上——
-# 本地开发环境靠既有 node_modules 掩盖了这个矛盾,镜像里没有这层掩盖
-RUN npm install -g pnpm@9.15.4 cross-env
+# 用 cache mount 安装依赖；workspace 链接指向构建产物，--frozen-lockfile 保证可复现
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --store-dir=/pnpm/store \
+    --filter nest-service... --filter optimus-next... --filter @mosaic-base/admin... \
+    --filter @optimus/brand... --filter @optimus/permission... --filter @optimus/site-contract... --filter @optimus/common...
 
-WORKDIR /app
-
-# 复制依赖配置文件
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY packages/common/package.json ./packages/common/
-COPY packages/optimus-api/package.json ./packages/optimus-api/
-COPY packages/optimus-ui/package.json ./packages/optimus-ui/
-COPY packages/optimus-next/package.json ./packages/optimus-next/
-
-# 安装所有依赖（包括 dev）- 强制安装 dev 依赖
-RUN NODE_ENV=development pnpm install --frozen-lockfile --shamefully-hoist
-
-# 复制源代码
+# ── 构建层：编译各包（common 必须先构建，workspace 链接指向其产物） ──
+FROM dependencies AS builder
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 GENERATE_SOURCEMAP=false
 COPY . .
+RUN pnpm --filter @optimus/common run build \
+    && pnpm --filter @optimus/brand run build \
+    && pnpm --filter @optimus/site-contract run build \
+    && pnpm --filter @optimus/permission run build \
+    && pnpm --filter nest-service run build \
+    && pnpm --filter optimus-next run build \
+    && pnpm --filter @mosaic-base/admin run build
 
-# 构建项目 - 明确设置生产环境
-RUN NODE_ENV=production pnpm run build
-
-# 清理 devDependencies
+# 生产依赖裁剪（去 devDependencies）
 RUN pnpm prune --prod
 
-# ================================
-# 生产阶段 - 运行应用
-# ================================
-FROM node:22.22.1-alpine
-
-RUN npm install -g pnpm@9.15.4 cross-env
-
-# 只装 netcat(entrypoint 用它等端口就绪)。
-# 不再装 Caddy:网关已拆为 docker-compose.prod.yml 里的独立容器,
-# 装在这里既用不上又白白增大镜像
-RUN apk add --no-cache netcat-openbsd
-
+# ─────────────────────────────────────────────────────────────────────────────
+# 运行时基础镜像
+# ─────────────────────────────────────────────────────────────────────────────
+FROM node:22.22.1-alpine AS runtime-base
+ENV NODE_ENV=production
+RUN apk add --no-cache netcat-openbsd && npm install -g pnpm@9.15.4
 WORKDIR /app
+RUN addgroup -S node && adduser -S node -G node || true
 
-# 从构建阶段复制必要文件
-COPY --from=builder /app/packages ./packages
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/pnpm-workspace.yaml ./pnpm-workspace.yaml
-COPY --from=builder /app/docker-entrypoint.sh ./docker-entrypoint.sh
+# ── target: core（Nest API，8084，含 migrations 在 entrypoint 里跑） ──
+FROM runtime-base AS core
+COPY --from=builder --chown=node:node /app/packages/optimus-api ./packages/optimus-api
+COPY --from=builder --chown=node:node /app/packages/common/dist ./packages/common/dist
+COPY --from=builder --chown=node:node /app/packages/brand/dist ./packages/brand/dist
+COPY --from=builder --chown=node:node /app/packages/site-contract/dist ./packages/site-contract/dist
+COPY --from=builder --chown=node:node /app/packages/permission/dist ./packages/permission/dist
+COPY --from=builder --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/packages/optimus-api/node_modules ./packages/optimus-api/node_modules
+COPY --from=builder --chown=node:node /app/package.json /app/pnpm-workspace.yaml ./
+RUN mkdir -p /data/sqlite /data/media /app/logs && chown -R node:node /data /app/logs
+USER node
+WORKDIR /app/packages/optimus-api
+EXPOSE 8084
+CMD ["node", "dist/src/main.js"]
 
-RUN chmod +x docker-entrypoint.sh && \
-  cp docker-entrypoint.sh /usr/local/bin/
+# ── target: portal（Next SSR，8086） ──
+FROM runtime-base AS portal
+COPY --from=builder --chown=node:node /app/packages/optimus-next ./packages/optimus-next
+COPY --from=builder --chown=node:node /app/packages/brand/dist ./packages/brand/dist
+COPY --from=builder --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/packages/optimus-next/node_modules ./packages/optimus-next/node_modules
+COPY --from=builder --chown=node:node /app/package.json /app/pnpm-workspace.yaml ./
+USER node
+WORKDIR /app/packages/optimus-next
+EXPOSE 8086
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "8086"]
 
-RUN mkdir -p packages/optimus-api/logs
-
-# 8086 是 C 端公网入口(自托管);8082/8084 只在 compose 网络内被 caddy 访问。
-# 不再 EXPOSE 8080——网关是独立容器
-EXPOSE 8082 8084 8086
-
-CMD ["/usr/local/bin/docker-entrypoint.sh"]
+# ── target: admin（mosaic-admin Next SSR，8090） ──
+FROM runtime-base AS admin
+COPY --from=builder --chown=node:node /app/packages/mosaic-admin ./packages/mosaic-admin
+COPY --from=builder --chown=node:node /app/packages/brand/dist ./packages/brand/dist
+COPY --from=builder --chown=node:node /app/packages/permission/dist ./packages/permission/dist
+COPY --from=builder --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/packages/mosaic-admin/node_modules ./packages/mosaic-admin/node_modules
+COPY --from=builder --chown=node:node /app/package.json /app/pnpm-workspace.yaml ./
+USER node
+WORKDIR /app/packages/mosaic-admin
+EXPOSE 8090
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "8090"]
