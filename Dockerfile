@@ -75,16 +75,18 @@ RUN addgroup -S node && adduser -S node -G node || true
 
 # ── target: core（Nest API，8084，含 migrations 在 entrypoint 里跑） ──
 FROM runtime-base AS core
+# 整个 packages 目录（含 build 产物），workspace 依赖由 dist/ 的 build 输出到位，node_modules 只挂外部依赖。
+# softlink 由绝对路径自指，运行时类型按 build 状态被保留。
 COPY --from=builder --chown=node:node /app/packages/optimus-api ./packages/optimus-api
-COPY --from=builder --chown=node:node /app/packages/common/dist ./packages/common/dist
-COPY --from=builder --chown=node:node /app/packages/brand/dist ./packages/brand/dist
-COPY --from=builder --chown=node:node /app/packages/cache-contract/dist ./packages/cache-contract/dist
-COPY --from=builder --chown=node:node /app/packages/cache-redis/dist ./packages/cache-redis/dist
-COPY --from=builder --chown=node:node /app/packages/database-config/dist ./packages/database-config/dist
-COPY --from=builder --chown=node:node /app/packages/permission/dist ./packages/permission/dist
-COPY --from=builder --chown=node:node /app/packages/platform-permissions/dist ./packages/platform-permissions/dist
-COPY --from=builder --chown=node:node /app/packages/site-contract/dist ./packages/site-contract/dist
-COPY --from=builder --chown=node:node /app/packages/auth-provider-contract/dist ./packages/auth-provider-contract/dist
+COPY --from=builder --chown=node:node /app/packages/brand ./packages/brand
+COPY --from=builder --chown=node:node /app/packages/cache-contract ./packages/cache-contract
+COPY --from=builder --chown=node:node /app/packages/cache-redis ./packages/cache-redis
+COPY --from=builder --chown=node:node /app/packages/common ./packages/common
+COPY --from=builder --chown=node:node /app/packages/database-config ./packages/database-config
+COPY --from=builder --chown=node:node /app/packages/permission ./packages/permission
+COPY --from=builder --chown=node:node /app/packages/platform-permissions ./packages/platform-permissions
+COPY --from=builder --chown=node:node /app/packages/site-contract ./packages/site-contract
+COPY --from=builder --chown=node:node /app/packages/auth-provider-contract ./packages/auth-provider-contract
 COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/packages/optimus-api/node_modules ./packages/optimus-api/node_modules
 COPY --from=builder --chown=node:node /app/package.json /app/pnpm-workspace.yaml ./
@@ -97,7 +99,10 @@ CMD ["node", "dist/src/main.js"]
 # ── target: portal（Next SSR，8086） ──
 FROM runtime-base AS portal
 COPY --from=builder --chown=node:node /app/packages/optimus-next ./packages/optimus-next
-COPY --from=builder --chown=node:node /app/packages/brand/dist ./packages/brand/dist
+COPY --from=builder --chown=node:node /app/packages/brand ./packages/brand
+COPY --from=builder --chown=node:node /app/packages/auth-sdk ./packages/auth-sdk
+COPY --from=builder --chown=node:node /app/packages/auth-ui ./packages/auth-ui
+COPY --from=builder --chown=node:node /app/packages/client-sdk ./packages/client-sdk
 COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/packages/optimus-next/node_modules ./packages/optimus-next/node_modules
 COPY --from=builder --chown=node:node /app/package.json /app/pnpm-workspace.yaml ./
@@ -109,8 +114,8 @@ CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "8086"]
 # ── target: admin（mosaic-admin Next SSR，8090） ──
 FROM runtime-base AS admin
 COPY --from=builder --chown=node:node /app/packages/mosaic-admin ./packages/mosaic-admin
-COPY --from=builder --chown=node:node /app/packages/brand/dist ./packages/brand/dist
-COPY --from=builder --chown=node:node /app/packages/permission/dist ./packages/permission/dist
+COPY --from=builder --chown=node:node /app/packages/brand ./packages/brand
+COPY --from=builder --chown=node:node /app/packages/permission ./packages/permission
 COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/packages/mosaic-admin/node_modules ./packages/mosaic-admin/node_modules
 COPY --from=builder --chown=node:node /app/package.json /app/pnpm-workspace.yaml ./
