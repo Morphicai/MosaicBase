@@ -1,4 +1,4 @@
-import type { AdminSelf, ArticleDraft, ArticleInput, ArticlePage, CategoryInput, CategoryPage, CategoryRow, MediaItem, MediaPage, SetupStatus } from "./contracts";
+import type { AdminSelf, ArticleDraft, ArticleInput, ArticlePage, CategoryInput, CategoryPage, CategoryRow, MediaItem, MediaPage, ResolvedSiteConfig, SiteConfig, SetupStatus } from "./contracts";
 export const SESSION_COOKIE = "mosaic_admin_session";
 export const LOCALE_COOKIE = "mosaic_admin_locale";
 export type CoreFailure = "unavailable" | "unauthenticated" | "forbidden" | "validation" | "invalidLogin" | "invalidCaptcha" | "disabledAccount" | "alreadyInstalled" | "notFound";
@@ -209,6 +209,23 @@ export async function categoryUpdate(token: string, id: number, body: Partial<Ca
 }
 export async function categoryRemove(token: string, id: number): Promise<null> {
   return core<null>(`category/${id}`, token, "DELETE");
+}
+
+// ── 站点配置（M5/T06） ─────────────────────────────────────────────
+
+/** 读存储形状（供后台读写；公开面不要直接用）。 */
+export async function siteGet(token: string): Promise<SiteConfig> {
+  return core<SiteConfig>("site", token);
+}
+
+/** 按 section 写入整体配置（后端整体校验 parseSiteConfig + 公开媒体校验）。 */
+export async function siteUpdate(token: string, config: SiteConfig): Promise<SiteConfig> {
+  return core<SiteConfig>("site", token, "PUT", config);
+}
+
+/** 公开形状按语言（后台预览用，不直接用）。 */
+export async function siteResolved(token: string, language: string): Promise<ResolvedSiteConfig> {
+  return core<ResolvedSiteConfig>(`public/site?language=${encodeURIComponent(language)}`, token);
 }
 export function sessionHeader(token: string, maxAge: number) {
   let secure = false;

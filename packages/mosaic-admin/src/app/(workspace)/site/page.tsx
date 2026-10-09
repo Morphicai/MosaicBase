@@ -1,0 +1,26 @@
+import { redirect } from "next/navigation";
+import { matches } from "@optimus/permission";
+import { dictionary } from "@/lib/dictionary";
+import { requireAdmin, sessionToken } from "@/lib/session";
+import { siteGet, CoreError } from "@/lib/core";
+import { StatusPanel } from "@/components/status-panel";
+import { SiteConfigForm } from "@/components/site-config-form";
+
+export const metadata = { title: "站点配置" };
+
+export default async function SitePage() {
+  const [{ t }, entry] = await Promise.all([dictionary(), requireAdmin()]);
+  if (!entry.user) return <StatusPanel t={t} />;
+  if (!entry.user.perms.some(p => matches(p, "platform:document:read"))) return <StatusPanel t={t} kind="forbidden" />;
+
+  let config;
+  try {
+    config = await siteGet((await sessionToken())!);
+  } catch (error) {
+    if (error instanceof CoreError && error.kind === "unauthenticated") redirect("/login");
+    return <StatusPanel t={t} kind={error instanceof CoreError && error.kind === "forbidden" ? "forbidden" : "unavailable"} retry="/site" />;
+  }
+
+  const canWrite = entry.user.perms.some(p => matches(p, "platform:document:write"));
+  return <SiteConfigForm initial={config} canWrite={canWrite} />;
+}

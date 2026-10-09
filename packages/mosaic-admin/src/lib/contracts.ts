@@ -79,3 +79,63 @@ export type MediaPage = { items: MediaItem[]; total: number; page: number; pageS
 
 /** 编辑器/封面选图的返回值（MediaPicker onSelect）。 */
 export type MediaPick = { fileKey: string; url: string; alt?: string; mimeType: string };
+
+// ── 站点配置（M5/T06） ──────────────────────────────────────────────
+// 与 packages/site-contract/src/index.ts 的形状保持一致；由 BFF 透传，不引入额外适配。
+
+export type SiteIcon =
+  | "Zap" | "Layout" | "FileText" | "Link2" | "Edit3" | "Users" | "Code2" | "Shield" | "Gauge"
+  | "Database" | "Building2" | "Briefcase" | "Sparkles" | "Key" | "Workflow" | "Puzzle" | "Boxes" | "CreditCard";
+
+export interface SiteHighlight {
+  title: string;
+  description: string;
+  icon?: SiteIcon;
+}
+
+export interface SiteLink {
+  label: string;
+  href: string;
+}
+
+/** 与语言绑定的可运营文案（切换语言整体替换，不做逐字段合并）。 */
+export interface LocalizedCopy {
+  name: string;
+  description: string;
+  home: {
+    eyebrow: string;
+    title: string;
+    description: string;
+    imageUrl: string;
+    action: SiteLink;
+    highlights: SiteHighlight[];
+  };
+  navigation: SiteLink[];
+  footer: { text: string; links: SiteLink[] };
+  seo: { title: string; description: string };
+}
+
+/** 站点设置的存储形状（读/写共用）。 */
+export interface SiteConfig {
+  publicUrl: string;
+  logoUrl: string;
+  defaultLanguage: string;
+  enabledLanguages: string[];
+  copy: Record<string, LocalizedCopy>;
+  seo: { imageUrl: string };
+}
+
+/** 公开使用时按语言摊平的形状（公开面用；后台不直接用，先看 SiteConfig）。 */
+export interface ResolvedSiteConfig {
+  name: string;
+  description: string;
+  publicUrl: string;
+  logoUrl: string;
+  home: LocalizedCopy["home"];
+  navigation: SiteLink[];
+  footer: LocalizedCopy["footer"];
+  seo: { title: string; description: string; imageUrl: string };
+  language: string;
+  copyMissing: boolean;
+  enabledLanguages: string[];
+}

@@ -27,6 +27,7 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
 
   const canContent = user.perms.some(p => matches(p, "platform:content:read")) || user.perms.includes("*");
   const canFileRead = user.perms.some(p => matches(p, "platform:file:read")) || user.perms.includes("*");
+  const canDocRead = user.perms.some(p => matches(p, "platform:document:read")) || user.perms.includes("*");
 
   async function logout() {
     setPending(true); setError("");
@@ -72,6 +73,7 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
               {renderItem("/articles", t.articles, FileText, pathname === "/articles")}
               {renderItem("/categories", "分类", FileText, pathname === "/categories")}
               {canFileRead && renderItem("/media", "媒体库", FileText, pathname === "/media")}
+              {canDocRead && renderItem("/site", "站点", FileText, pathname === "/site")}
             </div>
           )
           : <p className="px-3 py-2 text-xs text-muted-foreground">{t.noContentPermission}</p>}

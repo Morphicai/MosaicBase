@@ -1,5 +1,5 @@
 import { matches } from "@optimus/permission";
-import { core, currentAdmin, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE } from "./core";
+import { core, currentAdmin, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE } from "./core";
 const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, { status, headers: { "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) } });
 
 const READ = "platform:content:read";
@@ -74,6 +74,10 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       requirePerm(user, FILE_READ);
       return json(await mediaList(token!, new URL(request.url).searchParams));
     }
+    if (route === "site" && method === "GET") {
+      requirePerm(user, "platform:document:read");
+      return json(await siteGet(token!));
+    }
 
     // ── 需要认证的写路径 ─────────────────────────────────────────────
     if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
@@ -97,6 +101,11 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     // 需要 JSON body 的动作：POST（非发布/归档/上传）、PUT。publish/archive/DELETE 可空 body
     const needsJson = method === "PUT" || (method === "POST" && !/publish|archive/.test(route));
     const body = (method === "DELETE" || !needsJson) ? {} : (assertJson(request), await readBody(request));
+
+    if (route === "site" && method === "PUT") {
+      requirePerm(user, "platform:document:write");
+      return json(await siteUpdate(token!, body as unknown as import("./contracts").SiteConfig));
+    }
 
     if (route === "preferences" && method === "POST") {
       if (!["zh-CN", "en-US"].includes(String(body.locale))) throw new CoreError("validation", 400);
