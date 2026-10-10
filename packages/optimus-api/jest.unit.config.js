@@ -2,7 +2,11 @@ module.exports = {
     moduleFileExtensions: ["js", "json", "ts"],
     rootDir: "src",
     transform: {
-        "^.+\\.(t|j)s$": "ts-jest",
+        "^.+\\.ts$": "ts-jest",
+        // 只给「需要转译的纯 ESM 依赖」（见 transformIgnorePatterns）用：把 import/export 转成 CJS。
+        // 不用 ts-jest + allowJs：那会把 JS 文件拉进 TS 程序，与测试里同名的全局变量冲突，
+        // 连带让 client-auth 的 9 个原本能跑的套件编译失败。
+        "^.+\\.js$": ["babel-jest", { babelrc: false, configFile: false, plugins: ["@babel/plugin-transform-export-namespace-from", "@babel/plugin-transform-modules-commonjs"] }],
     },
     collectCoverageFrom: ["**/*.(t|j)s"],
     coverageDirectory: "../coverage",
@@ -31,8 +35,20 @@ module.exports = {
         // import 一次（`SentryModule.forRoot()`），只有本文件（起完整 AppModule
         // 的 setup.sqlite-integration.spec.ts）会触发这条解析路径，直接映射到
         // 物理 CJS 产物文件绕开。
+        // htmlparser2@12 / dom-serializer@3 用 `entities/decode`、`entities/escape` 子路径，同样的 `exports`
+        // 解析限制，同样直接映射到物理文件（entities@8 的 dist 是 ESM，由上面的 transformIgnorePatterns 转译）。
+        "^entities/decode$": "<rootDir>/../../../node_modules/.pnpm/entities@8.1.0/node_modules/entities/dist/decode.js",
+        "^entities/escape$": "<rootDir>/../../../node_modules/.pnpm/entities@8.1.0/node_modules/entities/dist/escape.js",
         "^@sentry/nestjs/setup$": "<rootDir>/../../../node_modules/@sentry/nestjs/build/cjs/setup.js",
     },
+    // sanitize-html@2.18 依赖的 htmlparser2@12（及它的 domhandler/domutils/dom-serializer/
+    // domelementtype/entities 新主版本）是纯 ESM 包、没有 CJS 产物，Jest 27 直接 require 会报
+    // "Cannot use import statement outside a module"。生产环境 Node 22 能 require ESM，所以应用
+    // 本身没问题——只有 Jest 受影响，而且曾让依赖 content-safety 的文章/站点集成套件整批无法加载。
+    // 让 babel-jest 把这几个包转译成 CJS，其余 node_modules 照旧不转译。pnpm 路径里有两层 node_modules，所以用「排除这几个包」的反向写法。
+    transformIgnorePatterns: [
+        "^(?!.*/node_modules/\\.pnpm/(htmlparser2|domhandler|domutils|dom-serializer|domelementtype|entities)@).*/node_modules/",
+    ],
     testTimeout: 10000,
     // partner/points-engine/external-task 三个业务模块已整体迁到独立的
     // partner-service(openspec/changes/extract-partner-service),这批曾经
@@ -47,6 +63,7 @@ module.exports = {
         "**/utils/storage-path.utils.spec.ts",
         "**/utils/url-signing.utils.spec.ts",
         "**/oss/oss-find-list.sqlite.spec.ts",
+        "**/article/article-admin-list.sqlite.spec.ts",
         "**/article/**/*.spec.ts",
         "**/category/**/*.spec.ts",
         "**/article-version/**/*.spec.ts",
