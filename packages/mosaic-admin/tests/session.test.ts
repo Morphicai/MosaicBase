@@ -21,6 +21,8 @@ before(async()=>{
     if(lastAuthorization!=="Bearer "+token||state==="expired"){res.writeHead(401,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:401}));return;}
     if(route==="/api/user/me")return ok({id:"42",account:"fixture-account",fullName:"Fixture",phoneNum:"",email:"",avatar:"",type:adminType,perms:permissions,password:"credential-marker",salt:"salt-marker",accessToken:token});
     if(route==="/api/article"){articleCalls++;lastQuery=req.url!;return ok({items:[{id:"1",slug:"fixture",status:"draft",language:"zh-CN",currentVersion:{title:"From Core"}}],total:1,page:1,pageSize:10,totalPages:1});}
+    if(route==="/api/system/services")return ok([{key:"mosaic-admin",builtin:true,name:"Admin",baseUrl:"http://test"}]);
+    if(route==="/api/system/services/status")return ok([]);
     if(route==="/api/auth/control/summary")return ok({identityDomains:[{identityDomainId:1,domainKey:"fixture",name:"Fixture",linkPolicy:{}}],realms:[{realmId:1,realmKey:"fixture",name:"Fixture",identityDomainId:1,publicConfig:{}}],connections:[],bindings:[]});
     if(route==="/api/system/i18n/namespaces")return ok([{namespace:"portal",count:1,locales:["zh-CN","ja-JP"]}]);
     if(route==="/api/system/i18n/entries")return ok({list:[{id:"1",namespace:"portal",key:"search",translations:{"zh-CN":"搜索"}}],total:1,page:1,pageSize:50});
@@ -110,4 +112,12 @@ test("auth management preserves the Core super-admin boundary and explicit route
   adminType=0;const summary=await fetch(url+"/api/auth/control/summary",{headers:auth});assert.equal(summary.status,200);assert.equal((await summary.json()).identityDomains[0].identityDomainId,"1");
   assert.equal((await fetch(url+"/api/auth/control/credentials",{headers:auth})).status,404);
   assert.equal((await post("/api/auth/onboarding/sources",{}, {...auth,Origin:"https://evil.example"})).status,403);
+});
+
+test("service reads and writes enforce separate permissions",async()=>{
+ permissions=["platform:service:read"];
+ const list=await fetch(url+"/api/services",{headers:auth});assert.equal(list.status,200);assert.equal((await list.json())[0].builtin,true);
+ assert.equal((await post("/api/services",{key:"audit"},auth)).status,403);
+ permissions=[];assert.equal((await fetch(url+"/api/services/status",{headers:auth})).status,403);
+ assert.equal((await fetch(url+"/api/health")).status,200);
 });

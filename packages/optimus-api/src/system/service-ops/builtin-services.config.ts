@@ -23,6 +23,7 @@ export interface BuiltinCoreServiceConfig {
 
 export function builtinCoreServices(): BuiltinCoreServiceConfig[] {
     return [
+        { key: "mosaic-admin", name: "Mosaic Base 管理后台", baseUrl: process.env.MOSAIC_ADMIN_BASE_URL || "http://localhost:8090", healthPath: "/api/health", sortOrder: 15 },
         {
             key: "optimus-api",
             name: "平台服务(optimus-api)",

@@ -20,7 +20,6 @@
 
 | 变更 | 剩余验收 |
 | --- | --- |
-| [微服务治理](openspec/changes/public-build-service-ops-parity/tasks.md) | 真实目录、状态、声明裁决、安装及事件 |
 | [子应用嵌入](openspec/changes/public-build-admin-embed-parity/tasks.md) | 动态菜单、Gateway 入口、握手与真实管理页 |
 
 ## 明确延期与实施条件

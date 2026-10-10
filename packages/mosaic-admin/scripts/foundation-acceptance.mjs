@@ -23,9 +23,9 @@ api.on('message', message => {
 });
 api.stdout.on('data',()=>{}); api.stderr.on('data',()=>{});
 api.on('exit',code=>{if(code)readyReject(new Error(`Acceptance API exited (${code})`));});
-const command = action => new Promise((yes,no)=>{const id=crypto.randomUUID();requests.set(id,[yes,no]);api.send({id,...action});});
+const command = action => new Promise((yes,no)=>{const id=crypto.randomUUID();const timer=setTimeout(()=>{requests.delete(id);no(new Error('Fixture command timed out: '+action.action));},10000);requests.set(id,[value=>{clearTimeout(timer);yes(value);},error=>{clearTimeout(timer);no(error);}]);api.send({id,...action},error=>{if(error){clearTimeout(timer);requests.delete(id);no(error);}});});
 const freePort=()=>new Promise(yes=>{const s=createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>yes(p));});});
-let admin, portal, browser;
+let admin, portal, sample, browser;
 const checks=[];
 async function check(name, fn) { await fn();checks.push(name);console.log('PASS '+name); }
 try {
@@ -46,7 +46,7 @@ try {
   await page.waitForURL('**/login');
   await page.locator('input[name="account"]').fill('admin');await page.locator('input[name="password"]').fill(password);await page.locator('input[name="verifyCode"]').fill('1111');
   await page.getByRole('button',{name:'登录',exact:true}).click();await page.waitForURL(origin+'/');
-  if(process.env.MOSAIC_ACCEPTANCE_PHASE!=='auth') {
+  if(!process.env.MOSAIC_ACCEPTANCE_PHASE||process.env.MOSAIC_ACCEPTANCE_PHASE==='all') {
   await page.goto(origin+'/i18n');
   await check('namespace list renders without response shape errors',async()=>{await page.getByRole('heading',{name:'多语言词条'}).waitFor();});
   await page.getByRole('button',{name:'新建命名空间',exact:true}).click();
@@ -71,6 +71,7 @@ try {
   } else {
     await page.evaluate(async()=>{const r=await fetch('/api/i18n/entries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({namespace:'portal',key:'blog.searchPlaceholder',translations:{'zh-CN':'后台维护的搜索提示','en-US':'Search from the admin','ja-JP':'日本語の検索'},remark:'acceptance context'})});if(!r.ok)throw new Error('i18n fixture creation rejected');});
   }
+  if(!process.env.MOSAIC_ACCEPTANCE_PHASE||['all','auth'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
   await page.goto(origin+'/auth-providers');
   await check('auth workspace reads sources, projects and advanced data',async()=>{await page.getByRole('heading',{name:'认证管理',exact:true}).waitFor();});
   await page.getByRole('button',{name:'接入来源',exact:true}).click();await page.getByRole('dialog').getByRole('combobox',{name:'供应商',exact:true}).click();await page.getByRole('option',{name:'平台内置认证',exact:true}).click();
@@ -95,7 +96,8 @@ try {
   await page.getByRole('tab',{name:'高级设置',exact:true}).click();const archived=page.locator('div.rounded-md').filter({hasText:'Mosaic local acceptance'});await archived.getByRole('button',{name:'恢复为暂停',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
   await check('archive restore remains paused and does not reopen login automatically',async()=>{await page.getByRole('tab',{name:'认证来源',exact:true}).click();await authRow.getByRole('button',{name:'启用',exact:true}).waitFor();});
   await page.screenshot({path:join(artifacts,'auth-sources.png'),fullPage:true});await clientContext.close();
-  if(process.env.MOSAIC_ACCEPTANCE_PHASE!=='auth') {
+  }
+  if(!process.env.MOSAIC_ACCEPTANCE_PHASE||process.env.MOSAIC_ACCEPTANCE_PHASE==='all') {
   const portalPort=await freePort();const portalOrigin=`http://127.0.0.1:${portalPort}`;
   portal=spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),'dev','-p',String(portalPort),'-H','127.0.0.1'],{cwd:join(root,'packages/optimus-next'),env:{...process.env,OPTIMUS_API_URL:`http://127.0.0.1:${apiPort}/api`,OPTIMUS_GATEWAY_URL:`http://127.0.0.1:${apiPort}/api`,MOSAIC_PORTAL_OUTPUT_DIR:outputFolder},stdio:['ignore','pipe','pipe']});
   portal.stdout.on('data',()=>{});portal.stderr.on('data',()=>{});
@@ -105,16 +107,38 @@ try {
   await check('SDK docs show live Chinese copy',async()=>{await vp.goto(portalOrigin+'/docs/sdk/i18n');assert.equal(await vp.getByTestId('sdk-i18n-value').innerText(),'后台维护的搜索提示');});
   await vp.screenshot({path:join(artifacts,'sdk-docs.png'),fullPage:true});await visitor.close();
   }
+  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='services') {
+    const credentials=await command({action:'service-identity',serviceKey:'audit-demo'});
+    sample=fork(join(root,'examples/mosaic-service/server.mjs'),[],{cwd:root,env:{...process.env,MOSAIC_EXAMPLE_SERVICE_KEY:'audit-demo',MOSAIC_EXAMPLE_FAIL_INSTALL:'true',MOSAIC_EXAMPLE_API_URL:`http://127.0.0.1:${apiPort}/api`,MOSAIC_EXAMPLE_IDENTITY_SECRET:credentials.secret},stdio:['ignore','pipe','pipe','ipc']});sample.stdout.on('data',()=>{});sample.stderr.on('data',()=>{});
+    const samplePort=await new Promise(resolve=>sample.on('message',m=>{if(m.type==='ready')resolve(m.port);}));
+    const sampleCommand=payload=>new Promise(resolve=>{const id=crypto.randomUUID();const handler=m=>{if(m.id===id){sample.off('message',handler);resolve(m);}};sample.on('message',handler);sample.send({id,...payload});});
+    await page.goto(origin+'/services');await page.getByRole('main').getByRole('heading',{name:'微服务管理',exact:true}).waitFor();
+    const builtin=page.getByTestId('service-row-mosaic-admin');await check('new admin is a protected built-in service',async()=>{assert(await builtin.getByRole('button',{name:'编辑',exact:true}).isDisabled());});
+    await page.getByRole('button',{name:'发现服务',exact:true}).click();await page.getByLabel('服务标识',{exact:true}).fill('audit-demo');await page.getByLabel('服务 API 根地址',{exact:true}).fill(`http://127.0.0.1:${samplePort}`);await page.getByRole('button',{name:'保存服务',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
+    const service=page.getByTestId('service-row-audit-demo');await service.waitFor();await check('discovery records a real installation failure',async()=>{assert.match(await service.innerText(),/failed/);});
+    await sampleCommand({action:'install-ready'});await service.getByRole('button',{name:'重试安装',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});await check('installation retry recovers through the actual service endpoint',async()=>{await service.getByText('installed',{exact:true}).waitFor();assert.match(await service.innerText(),/installed/);});
+    await page.getByRole('tab',{name:'声明与安装',exact:true}).click();const manifest=page.getByTestId('service-manifest-audit-demo');await manifest.getByText('有声明',{exact:true}).waitFor();await manifest.getByRole('button',{name:'批准',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
+    await check('manifest review does not adopt self-declared trust',async()=>{const rows=await page.evaluate(async()=>await(await fetch('/api/services')).json());assert.equal(rows.find(r=>r.key==='audit-demo').trustLevel,'third-party');});
+    await page.getByRole('tab',{name:'服务目录',exact:true}).click();await service.getByRole('button',{name:'编辑',exact:true}).click();await page.getByLabel('Gateway scope',{exact:true}).fill('audit-demo');await page.getByLabel('服务授权（每行一项）',{exact:true}).fill('auth:introspect');await page.getByLabel('Gateway targets (JSON)',{exact:true}).fill(JSON.stringify({admin:{serviceKey:'audit-demo',basePath:''},internal:{serviceKey:'audit-demo',basePath:''},publicApi:{serviceKey:'audit-demo',basePath:'/api'}}));await page.getByRole('button',{name:'保存服务',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
+    await command({action:'probe'});await page.getByRole('button',{name:'刷新',exact:true}).click();await page.getByRole('tab',{name:'运行状态',exact:true}).click();await check('registered service probes through the actual Gateway',async()=>{await page.getByTestId('service-status-audit-demo').waitFor();const statuses=await page.evaluate(async()=>await(await fetch('/api/services/status')).json());assert.equal(statuses.find(s=>s.key==='audit-demo').ok,true);});
+    await sampleCommand({action:'change-manifest',title:'Approved title',permission:'audit-demo:records:write'});await command({action:'fetch-manifest',key:'audit-demo'});await page.getByRole('button',{name:'刷新',exact:true}).click();await page.getByRole('tab',{name:'声明与安装',exact:true}).click();await manifest.getByRole('button',{name:'批准',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});await check('approval applies a subsequent declaration change',async()=>{const rows=await page.evaluate(async()=>await(await fetch('/api/services')).json());assert.equal(rows.find(r=>r.key==='audit-demo').permCode,'audit-demo:records:write');});
+    await sampleCommand({action:'change-manifest',title:'Reviewed title',permission:'audit-demo:records:read'});await command({action:'fetch-manifest',key:'audit-demo'});await page.getByRole('button',{name:'刷新',exact:true}).click();await page.getByRole('tab',{name:'声明与安装',exact:true}).click();await manifest.getByRole('button',{name:'拒绝',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});await check('rejecting pending declaration preserves the effective entry permission',async()=>{const rows=await page.evaluate(async()=>await(await fetch('/api/services')).json());assert.equal(rows.find(r=>r.key==='audit-demo').permCode,'audit-demo:records:write');});
+    await page.getByRole('tab',{name:'服务目录',exact:true}).click();await service.getByRole('button',{name:'停用',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});await check('disabling registration takes the Gateway route offline',async()=>{assert.equal((await fetch(`http://127.0.0.1:${apiPort}/admin/audit-demo/`)).status,404);});
+    await service.getByRole('button',{name:'下线',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});await check('removal reads back without the directory entry',async()=>{await service.waitFor({state:'hidden'});});
+    await page.screenshot({path:join(artifacts,'services.png'),fullPage:true});
+  }
   await page.setViewportSize({width:360,height:780});await page.screenshot({path:join(artifacts,'i18n-mobile.png'),fullPage:true});
   await check('mobile workspace has no horizontal page overflow',async()=>{assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));});
   await command({action:'prepare'});await command({action:'permissions',perms:['platform:i18n:read']});
   const editor=await browser.newContext();const ep=await editor.newPage();await ep.goto(origin+'/login');await ep.locator('input[name="account"]').fill('mosaic-editor');await ep.locator('input[name="password"]').fill(password);await ep.locator('input[name="verifyCode"]').fill('1111');await ep.getByRole('button',{name:'登录',exact:true}).click();await ep.waitForURL(origin+'/');await ep.goto(origin+'/i18n?namespace=portal');
   await check('read-only UI and server writes are both denied',async()=>{await ep.getByText('只读',{exact:true}).waitFor();assert.equal(await ep.getByRole('button',{name:'新建词条',exact:true}).count(),0);const status=await ep.evaluate(async()=> (await fetch('/api/i18n/entries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({namespace:'portal',key:'forbidden',translations:{'zh-CN':'denied'}})})).status);assert.equal(status,403);});
+  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='services'){await command({action:'permissions',perms:['platform:i18n:read','platform:service:read']});await ep.goto(origin+'/services');await check('service read-only operators cannot register or modify services',async()=>{await ep.getByRole('main').getByRole('heading',{name:'微服务管理',exact:true}).waitFor();assert.equal(await ep.getByRole('button',{name:'登记服务',exact:true}).count(),0);assert.equal(await ep.evaluate(async()=> (await fetch('/api/services',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:'denied',name:'denied',baseUrl:'http://invalid.example'})})).status),403);});}
   await ep.goto(origin+'/auth-providers');await check('normal admin cannot open the authentication control plane',async()=>{await ep.getByRole('heading',{name:JSON.parse(readFileSync(join(root,'packages/mosaic-admin/src/lib/messages/zh-CN.json'),'utf8')).forbidden,exact:true}).waitFor();});
   assert.deepEqual(errors,[]);writeFileSync(join(artifacts,'result.json'),JSON.stringify({checks,artifacts},null,2));console.log('Artifacts: '+artifacts);
 } catch(error) {
+  console.error('Acceptance failure: '+error.message);
   const page=browser?.contexts()[0]?.pages()[0];if(page){console.error('Visible errors: '+JSON.stringify(await page.getByRole('alert').allTextContents()));await page.screenshot({path:join(artifacts,'failure.png'),fullPage:true});console.error('Failure screenshot: '+artifacts);}
   throw error;
 } finally {
-  await browser?.close();admin?.kill('SIGTERM');portal?.kill('SIGTERM');for(const [path,content] of generatedFiles)writeFileSync(path,content);if(api.connected)await command({action:'stop'});else api.kill('SIGTERM');
+  await browser?.close();admin?.kill('SIGTERM');portal?.kill('SIGTERM');sample?.kill('SIGTERM');for(const [path,content] of generatedFiles)writeFileSync(path,content);if(api.connected&&api.exitCode===null)try{await command({action:'stop'});}catch{api.kill('SIGTERM');}else api.kill('SIGTERM');
 }

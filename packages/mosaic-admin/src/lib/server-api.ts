@@ -1,3 +1,4 @@
+import { serviceManagement } from "./service-management";
 import { authManagement } from "./auth-management";
 import { matches } from "@optimus/permission";
 import { core, currentAdmin, publicFile, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, i18nNamespaces, i18nListEntries, i18nCreateEntry, i18nUpdateEntry, i18nDeleteEntry, i18nListMissing, i18nWriteTranslation, i18nExport, i18nImport, I18N_READ, I18N_WRITE } from "./core";
@@ -11,6 +12,7 @@ const FILE_WRITE = "platform:file:write";
 export async function handleApi(request: Request, route: string): Promise<Response> {
   try {
     const method = request.method;
+    if (route === "health" && method === "GET") return json({ status: "ok" });
 
     // ── 无需认证的开路径 ─────────────────────────────────────────────
     if (route === "setup/status" && method === "GET") return json(await setupStatus());
@@ -53,6 +55,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     // ── 需要认证的读路径 ─────────────────────────────────────────────
     const token = readToken(request.headers);
     const user = await currentAdmin(token);
+    if (route === "services" || route.startsWith("services/") || route === "events") return await serviceManagement(request, route, user, token!, publicOrigin());
     if (route.startsWith("auth/")) return await authManagement(request, route, user, token!, publicOrigin());
 
     if (route === "me" && method === "GET") return json(user);

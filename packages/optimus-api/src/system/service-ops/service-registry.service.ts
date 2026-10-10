@@ -126,6 +126,7 @@ function toEntry(row: ServiceRegistryEntity): { key: string; sortOrder: number }
 function toGovernanceEntry(
     row: ServiceRegistryEntity,
 ): { key: string; sortOrder: number } & ServiceEntry & {
+    builtin: boolean;
     installStatus: ServiceRegistryEntity["installStatus"];
     installFingerprint: string | null;
     installedAt: Date | null;
@@ -134,6 +135,7 @@ function toGovernanceEntry(
 } {
     return {
         ...toEntry(row),
+        builtin: isBuiltinCoreServiceKey(row.key),
         installStatus: row.installStatus,
         installFingerprint: row.installFingerprint ?? null,
         installedAt: row.installedAt ?? null,

@@ -31,6 +31,7 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
   const canUserRead = user.perms.some(p => matches(p, "platform:user:read")) || user.perms.includes("*");
   const canRoleRead = user.perms.some(p => matches(p, "platform:role:read")) || user.perms.includes("*");
   const canClientUserRead = user.perms.some(p => matches(p, "platform:client-user:read")) || user.perms.includes("*");
+  const canServiceRead = user.perms.some(p=>matches(p,"platform:service:read"));
   const canAuthRead = user.type === 0;
   const canI18nRead = user.perms.some(p => matches(p, "platform:i18n:read")) || user.perms.includes("*");
   const canAccessGroup = canUserRead || canRoleRead || canClientUserRead || canAuthRead || canI18nRead;
@@ -83,6 +84,7 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
                 {canDocRead && renderItem("/site", "站点", FileText, pathname === "/site")}
               </div>
             ) : <p className="px-3 py-2 text-xs text-muted-foreground">{t.noContentPermission}</p>}
+            {canServiceRead && renderItem("/services", t.serviceUi.services, KeySquare, pathname === "/services")}
             {canAccessGroup && (
               <div className="space-y-1">
                 <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">用户与访问</p>
@@ -100,7 +102,7 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
 
   const pathKey = pathname.replace(/^\/demo/, "") || "/";
   const titleSource = demoEntry(pathKey);
-  const heading = titleSource?.label ?? (pathname.startsWith("/i18n") ? t.i18nTitle : pathname.startsWith("/auth-providers") ? t.authUi.authentication : pathname.endsWith("/articles") ? t.articles : t.home);
+  const heading = titleSource?.label ?? (pathname.startsWith("/services") ? t.serviceUi.services : pathname.startsWith("/i18n") ? t.i18nTitle : pathname.startsWith("/auth-providers") ? t.authUi.authentication : pathname.endsWith("/articles") ? t.articles : t.home);
 
   return <div className="min-h-svh bg-muted/30">
     {isDemo && (
