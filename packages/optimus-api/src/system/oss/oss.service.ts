@@ -39,18 +39,41 @@ export class OssService {
     }
 
     async findList(search: FindOssDto): Promise<ResultData> {
-        const { size, page, startDay, endDay } = search;
-        const where: any = {};
+        const { startDay, endDay, keyword, accessType } = search;
+        // 查询串里的数字都是字符串；`size` 优先，BFF 传的是 `pageSize`，两者都认。
+        const size = toBoundedInt(search.size ?? search.pageSize, 1, 100, 12);
+        const page = toBoundedInt(search.page, 1, 1_000_000, 1);
+
+        const qb = this.ossRepo
+            .createQueryBuilder("oss")
+            .orderBy("oss.id", "DESC")
+            .skip((page - 1) * size)
+            .take(size);
+
         if (startDay && endDay) {
-            where.createDate = Between(`${startDay} 00:00:00`, `${endDay} 23:59:59`);
+            qb.andWhere("oss.createDate BETWEEN :startAt AND :endAt", {
+                startAt: `${startDay} 00:00:00`,
+                endAt: `${endDay} 23:59:59`,
+            });
         }
-        const res = await this.ossRepo.findAndCount({
-            order: { id: "DESC" },
-            skip: size * (page - 1), // 修复分页计算错误
-            take: size,
-            where,
+        if (accessType === "public" || accessType === "private") {
+            qb.andWhere("oss.accessType = :accessType", { accessType });
+        }
+        const kw = typeof keyword === "string" ? keyword.trim().slice(0, 100) : "";
+        if (kw) {
+            // 用户输入里的 % _ 是普通字符，不是通配符；转义符取 `!`，SQLite 与 MySQL 写法一致。
+            const like = `%${kw.replace(/[!%_]/g, (ch) => `!${ch}`)}%`;
+            qb.andWhere("(oss.originalName LIKE :like ESCAPE '!' OR oss.ossKey LIKE :like ESCAPE '!')", { like });
+        }
+
+        const [items, total] = await qb.getManyAndCount();
+        return ResultData.ok({
+            list: classToPlain(items),
+            total,
+            page,
+            pageSize: size,
+            totalPages: Math.max(1, Math.ceil(total / size)),
         });
-        return ResultData.ok({ list: classToPlain(res[0]), total: res[1] });
     }
 
     /**
@@ -139,4 +162,10 @@ export class OssService {
 
         return ResultData.ok({ list: classToPlain(res[0]), total: res[1] });
     }
+}
+
+function toBoundedInt(value: unknown, min: number, max: number, fallback: number): number {
+    const n = Number(value);
+    if (!Number.isInteger(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
 }

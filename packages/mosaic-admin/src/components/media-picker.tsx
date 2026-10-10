@@ -1,11 +1,12 @@
 "use client";
 import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Image as ImageIcon, Lock, Trash2, Upload } from "lucide-react";
+import { Check, Copy, ExternalLink, Eye, Image as ImageIcon, Lock, Trash2, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -24,6 +25,25 @@ function kindOf(mime: string) {
 function fmtKB(bytes: number) {
   if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + " MB";
   return Math.max(1, Math.round(bytes / 1024)) + " KB";
+}
+
+/** 剪贴板：优先异步 API（仅安全上下文可用）；非 https 的内网访问时降级为 execCommand。 */
+async function copyText(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* 降级 */ }
+  try {
+    const box = document.createElement("textarea");
+    box.value = text; box.setAttribute("readonly", "");
+    box.style.cssText = "position:fixed;opacity:0;pointer-events:none";
+    document.body.appendChild(box); box.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(box);
+    return ok;
+  } catch { return false; }
+}
+
+/** 插图默认 alt：去掉扩展名，保留中文原名。 */
+function altFromName(name: string) {
+  return name.replace(/\.[A-Za-z0-9]{1,5}$/, "");
 }
 
 /* ── 媒体缩略图（含 404 / 加载失败时退化到图标） ─────────────────── */
@@ -56,13 +76,74 @@ function MediaThumb({ item, fallbackIcon, fallbackLabel }: { item: MediaItem; fa
   );
 }
 
-/* ── 媒体网格卡片（含删除拦截） ──────────────────────────────────── */
+/* ── 预览对话框 ──────────────────────────────────────────────────── */
+function MediaPreview({ item, open, onOpenChange, onCopy }: { item: MediaItem; open: boolean; onOpenChange: (v: boolean) => void; onCopy: (kind: "path" | "link") => void }) {
+  const [broken, setBroken] = useState(false);
+  const kind = kindOf(item.mimeType);
+  const rows: [string, string][] = [
+    ["原始文件名", item.originalName || "（历史文件，无原始名）"],
+    ["访问路径", item.url],
+    ["类型 / 大小", `${item.mimeType || "—"} · ${fmtKB(item.size)}`],
+    ["可见性", item.accessType === "public" ? "公开（任何人可访问）" : "私有（公开页面无法显示）"],
+    ["上传者", item.userAccount || "—"],
+  ];
+  return (
+    <Dialog open={open} onOpenChange={v => { onOpenChange(v); if (v) setBroken(false); }}>
+      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="truncate pr-6">{item.fileName}</DialogTitle>
+          <DialogDescription>预览走与文章相同的公开地址，所见即发布后访客所见。</DialogDescription>
+        </DialogHeader>
+        <div className="flex min-h-40 items-center justify-center rounded-md border bg-muted/30 p-2">
+          {broken ? (
+            <p className="px-4 py-10 text-center text-sm text-muted-foreground">
+              {item.accessType === "private" ? "私有文件不能在浏览器中直接预览。" : "文件无法加载，可能已被移除。"}
+            </p>
+          ) : kind === "image" ? (
+            <img src={item.url} alt={item.fileName} className="max-h-[60vh] max-w-full object-contain" onError={() => setBroken(true)} />
+          ) : kind === "video" ? (
+            <video src={item.url} controls className="max-h-[60vh] max-w-full" onError={() => setBroken(true)} />
+          ) : kind === "audio" ? (
+            <audio src={item.url} controls className="w-full" onError={() => setBroken(true)} />
+          ) : (
+            <p className="px-4 py-10 text-center text-sm text-muted-foreground">此类型不支持内嵌预览，请在新窗口打开。</p>
+          )}
+        </div>
+        <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-1.5 text-sm">
+          {rows.map(([k, v]) => (<div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-all">{v}</dd></div>))}
+        </dl>
+        <DialogFooter className="gap-2 sm:justify-between">
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => onCopy("path")}><Copy className="size-3.5" />复制路径</Button>
+            <Button size="sm" variant="outline" onClick={() => onCopy("link")}><Copy className="size-3.5" />复制完整链接</Button>
+          </div>
+          <Button size="sm" variant="outline" asChild><a href={item.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-3.5" />新窗口打开</a></Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ── 媒体网格卡片（复制 / 预览 / 打开 / 删除拦截） ───────────────── */
 export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canWrite: boolean; onDeleted?: () => void }) {
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [confirmName, setConfirmName] = useState("");
   const [error, setError] = useState("");
+  const [copied, setCopied] = useState<"" | "path" | "link" | "fail">("");
   const [pending, start] = useTransition();
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(""), 1800);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  async function copy(kind: "path" | "link") {
+    const text = kind === "path" ? item.url : window.location.origin + item.url;
+    setCopied((await copyText(text)) ? kind : "fail");
+  }
 
   async function remove() {
     setError("");
@@ -77,21 +158,41 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
     start(() => router.refresh());
   }
 
+  const iconBtn = "size-7";
   return (
     <Card className="overflow-hidden">
-      <div className="flex h-28 items-center justify-center bg-muted/40">
+      <button type="button" onClick={() => setPreviewOpen(true)} aria-label={`预览 ${item.fileName}`}
+        className="flex h-28 w-full items-center justify-center bg-muted/40 transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
         <MediaThumb item={item} fallbackIcon={<ImageIcon className="size-6" />} fallbackLabel={TYPE_LABEL[kindOf(item.mimeType)]} />
-      </div>
+      </button>
       <CardContent className="space-y-2 p-3">
         <div className="flex items-center gap-1.5">
-          <p className="min-w-0 flex-1 truncate text-xs font-medium">{item.fileName}</p>
+          <p className="min-w-0 flex-1 truncate text-xs font-medium" title={item.fileName}>{item.fileName}</p>
           {item.accessType === "private" && <Lock className="size-3 shrink-0 text-amber-600 dark:text-amber-400" aria-label="私有" />}
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] text-muted-foreground">{fmtKB(item.size)} · {item.userAccount || "—"}</span>
+        <span className="block text-[11px] text-muted-foreground">{fmtKB(item.size)} · {item.userAccount || "—"}</span>
+        <div className="flex items-center gap-0.5">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon" variant="ghost" className={iconBtn} aria-label={`复制 ${item.fileName} 的地址`} title="复制地址">
+                {copied === "path" || copied === "link" ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5" />}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem onSelect={() => copy("path")}>复制路径</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => copy("link")}>复制完整链接</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button size="icon" variant="ghost" className={iconBtn} aria-label={`预览 ${item.fileName}`} title="预览" onClick={() => setPreviewOpen(true)}><Eye className="size-3.5" /></Button>
+          <Button size="icon" variant="ghost" className={iconBtn} aria-label={`在新窗口打开 ${item.fileName}`} title="新窗口打开" asChild>
+            <a href={item.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-3.5" /></a>
+          </Button>
+          <span role="status" aria-live="polite" className={"ml-1 text-[11px] " + (copied === "fail" ? "text-destructive" : "text-emerald-600 dark:text-emerald-400")}>
+            {copied === "path" ? "已复制路径" : copied === "link" ? "已复制链接" : copied === "fail" ? "复制失败" : ""}
+          </span>
           {canWrite && (
             <Dialog open={confirmOpen} onOpenChange={v => { setConfirmOpen(v); if (!v) { setConfirmName(""); setError(""); } }}>
-              <Button size="icon" variant="ghost" aria-label={`删除 ${item.fileName}`} className="size-7" onClick={() => setConfirmOpen(true)}><Trash2 className="size-3.5" /></Button>
+              <Button size="icon" variant="ghost" aria-label={`删除 ${item.fileName}`} title="删除" className={iconBtn + " ml-auto"} onClick={() => setConfirmOpen(true)}><Trash2 className="size-3.5" /></Button>
               <DialogContent>
                 <DialogHeader>
                   <DialogTitle>删除文件</DialogTitle>
@@ -111,6 +212,7 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
           )}
         </div>
       </CardContent>
+      <MediaPreview item={item} open={previewOpen} onOpenChange={setPreviewOpen} onCopy={copy} />
     </Card>
   );
 }
@@ -175,50 +277,61 @@ export function MediaGrid({ page, canWrite, onDeleted }: { page: MediaPage; canW
 }
 
 /* ── 媒体选择器 Drawer（编辑器/站点配置使用） ────────────────────── */
-export function MediaPicker({ open, onOpenChange, onPick, canWrite }: {
+export function MediaPicker({ open, onOpenChange, onPick, canWrite, restoreFocus }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   onPick: (pick: MediaPick) => void;
   canWrite: boolean;
+  /** 关闭后把焦点交给调用方（如正文编辑器），而不是还给触发按钮。 */
+  restoreFocus?: () => void;
 }) {
   const [page, setPage] = useState<MediaPage | null>(null);
   const [keyword, setKeyword] = useState("");
+  const [pageNo, setPageNo] = useState(1);
   const [error, setError] = useState("");
   const [, start] = useTransition();
 
+  // 搜索词变化只在点“筛选”/回车时生效：applied 才是真正发给后端的那份。
+  const [applied, setApplied] = useState("");
   const load = useCallback(async () => {
     setError("");
-    const q = new URLSearchParams({ pageSize: "12" });
-    if (keyword) q.set("keyword", keyword);
+    const q = new URLSearchParams({ pageSize: "12", page: String(pageNo) });
+    if (applied) q.set("keyword", applied);
     const res = await fetch(`/api/media?${q}`, { headers: { Accept: "application/json" } });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) { setError(data.message || data.error || "加载失败"); return; }
     setPage(data);
-  }, [keyword]);
+  }, [applied, pageNo]);
 
   useEffect(() => { if (open) load(); }, [open, load]);
+  const search = () => { setPageNo(1); setApplied(keyword.trim()); };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto"
+        onCloseAutoFocus={e => { if (restoreFocus) { e.preventDefault(); restoreFocus(); } }}>
         <DialogHeader>
           <DialogTitle>选择媒体</DialogTitle>
           <DialogDescription>从媒体库选择，或上传新文件。</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="flex items-center gap-2">
-            <Input placeholder="搜索文件名" value={keyword} onChange={e => setKeyword(e.target.value)} className="h-9 max-w-xs" aria-label="搜索媒体" />
-            <Button size="sm" variant="outline" onClick={() => start(() => load())}>筛选</Button>
+            <Input placeholder="搜索文件名" value={keyword} onChange={e => setKeyword(e.target.value)} onKeyDown={e => { if (e.key === "Enter") search(); }} className="h-9 max-w-xs" aria-label="搜索媒体" />
+            <Button size="sm" variant="outline" onClick={search}>筛选</Button>
             <div className="ml-auto"><MediaUpload canWrite={canWrite} onUploaded={() => start(() => load())} /></div>
           </div>
           {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
           {!page ? (
             <p className="py-12 text-center text-sm text-muted-foreground">加载中…</p>
           ) : (
+            <>
+            {page.items.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">{applied ? "没有匹配的文件" : "媒体库还是空的，先上传一张。"}</p>}
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
               {page.items.map(m => (
-                <button key={m.id} type="button" onClick={() => { onPick({ fileKey: m.fileKey, url: m.url, alt: m.fileName, mimeType: m.mimeType }); onOpenChange(false); }}
-                  className="group relative overflow-hidden rounded-md border bg-muted/30 text-left transition-colors hover:border-primary/50 hover:bg-accent/50">
+                <button key={m.id} type="button" disabled={m.accessType === "private"}
+                  title={m.accessType === "private" ? "私有文件在公开页面无法显示，不能选用" : undefined}
+                  onClick={() => { onPick({ fileKey: m.fileKey, url: m.url, alt: altFromName(m.fileName), mimeType: m.mimeType }); onOpenChange(false); }}
+                  className="group relative overflow-hidden rounded-md border bg-muted/30 text-left transition-colors hover:border-primary/50 hover:bg-accent/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-border disabled:hover:bg-muted/30">
                   <div className="flex h-24 items-center justify-center bg-muted/40">
                     <MediaThumb item={m} fallbackIcon={<ImageIcon className="size-5 text-muted-foreground" />} />
                   </div>
@@ -232,6 +345,16 @@ export function MediaPicker({ open, onOpenChange, onPick, canWrite }: {
                 </button>
               ))}
             </div>
+            {page.totalPages > 1 && (
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>共 {page.total} 个 · 第 {page.page} / {page.totalPages} 页</span>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" disabled={page.page <= 1} onClick={() => setPageNo(page.page - 1)}>上一页</Button>
+                  <Button size="sm" variant="outline" disabled={page.page >= page.totalPages} onClick={() => setPageNo(page.page + 1)}>下一页</Button>
+                </div>
+              </div>
+            )}
+            </>
           )}
         </div>
       </DialogContent>

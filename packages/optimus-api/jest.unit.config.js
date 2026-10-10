@@ -46,6 +46,7 @@ module.exports = {
     testMatch: [
         "**/utils/storage-path.utils.spec.ts",
         "**/utils/url-signing.utils.spec.ts",
+        "**/oss/oss-find-list.sqlite.spec.ts",
         "**/article/**/*.spec.ts",
         "**/category/**/*.spec.ts",
         "**/article-version/**/*.spec.ts",

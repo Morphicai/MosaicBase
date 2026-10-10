@@ -31,6 +31,10 @@ export class OssEntity {
     @Column({ type: "varchar", comment: "文件hash key" })
     public ossKey: string;
 
+    @ApiPropertyOptional({ description: "上传时的原始文件名（UTF-8）；存储键名只含安全字符，展示与搜索用这个" })
+    @Column({ type: "varchar", name: "original_name", length: 255, nullable: true, comment: "上传时的原始文件名" })
+    public originalName: string | null;
+
     @ApiProperty({ description: "文件缩略图 url" })
     @Column({ type: "varchar", comment: "文件缩略图 url" })
     public thumbnail_url: string;

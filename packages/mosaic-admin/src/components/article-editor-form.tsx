@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { RichEditor } from "@/components/editor/rich-editor";
+import { RichEditor, type RichEditorHandle } from "@/components/editor/rich-editor";
 import type { ArticleDraft, ArticleInput, CategoryRow } from "@/lib/contracts";
 
 type Props = {
@@ -51,8 +51,14 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
   const [previewOpen, setPreviewOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<"cover" | "content">("cover");
+  const editorRef = useRef<RichEditorHandle>(null);
   const [, startRefresh] = useTransition();
   const id = initial?.id;
+  // 新建后到路由真正跳到编辑页之间有一段窗口（开发模式下要编译新路由）。这期间 `mode` 仍是
+  // "create"：若此时再点保存/发布，会按「新建」再创建一篇同 slug 的文章，被后端 409 拒绝，
+  // 发布就静默失败。记住本表单已创建出的 id，之后一律按「更新」处理。
+  const createdId = useRef<string | undefined>(undefined);
+  const currentId = () => id ?? createdId.current;
   const status = initial?.status || "draft";
 
   const flatCategories = useMemo(() => {
@@ -80,7 +86,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
 
   async function callApi(method: "create" | "update" | "publish" | "archive", input?: ArticleInput) {
     setError(""); setNotice("");
-    const url = method === "create" ? "/api/articles" : `/api/articles/${id}`;
+    const url = method === "create" ? "/api/articles" : `/api/articles/${currentId()}`;
     const httpMethod = method === "create" ? "POST" : method === "update" ? "PUT" : method === "publish" ? "POST" : "POST";
     const action = method === "create" || method === "update" ? "" : (method === "publish" ? "/publish" : "/archive");
     const res = await fetch(url + action, {
@@ -97,14 +103,14 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     if (!canWrite) return;
     setSaving(true);
     const payload: ArticleInput = { ...form, slug: form.slug || slugify(form.title) };
-    let data;
-    if (mode === "create") data = await callApi("create", payload);
-    else data = await callApi("update", payload);
+    const creating = !currentId();
+    const data = await callApi(creating ? "create" : "update", payload);
     setSaving(false);
     if (!data) return;
+    if (creating && data.id) createdId.current = String(data.id);
     setDirty(false);
-    setNotice(mode === "create" ? "已创建草稿" : "已保存");
-    if (mode === "create" && data.id) router.replace(`/articles/editor/${data.id}`);
+    setNotice(creating ? "已创建草稿" : "已保存");
+    if (creating && data.id) router.replace(`/articles/editor/${data.id}`);
     else startRefresh(() => router.refresh());
   }
 
@@ -112,9 +118,11 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     if (!canWrite) return;
     setPublishing(true);
     // 发布前强制保存一次，保证发布的是最新内容
-    const saved = mode === "create" ? await callApi("create", { ...form, slug: form.slug || slugify(form.title) }) : await callApi("update", form);
+    const creating = !currentId();
+    const saved = creating ? await callApi("create", { ...form, slug: form.slug || slugify(form.title) }) : await callApi("update", form);
     if (!saved) { setPublishing(false); return; }
-    const targetId = mode === "create" ? saved.id : id;
+    if (creating && saved.id) createdId.current = String(saved.id);
+    const targetId = currentId();
     const res = await fetch(`/api/articles/${targetId}/publish`, { method: "POST", headers: { Origin: window.location.origin } });
     const data = await res.json().catch(() => ({}));
     setPublishing(false);
@@ -136,9 +144,13 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
       if ((form.coverImages?.length ?? 0) >= limit) { setError(`封面上限为 ${limit} 张`); return; }
       set("coverImages", [...(form.coverImages || []), pick.url]);
     } else {
-      // 正文插图：把图片 URL 追加为 <img> 到正文末尾（M4 会升级成 Tiptap 节点插入）。
-      // 用换行包裹，保持与既有结构一致。
-      set("content", (form.content || "") + `\n<p><img src="${pick.url}" alt="${(pick.alt || "").replace(/"/g, "&quot;")}"></p>`);
+      // 正文插图：交给编辑器在光标处插入图片节点，onUpdate 会把新 HTML 同步回表单。
+      // 编辑器不可用（例如只读）时退回到追加 <img> 到末尾，保证不丢选择。
+      const inserted = editorRef.current?.insertImage({ src: pick.url, alt: pick.alt });
+      if (!inserted) {
+        const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        set("content", (form.content || "") + `\n<p><img src="${esc(pick.url)}" alt="${esc(pick.alt || "")}"></p>`);
+      }
     }
     setPickerOpen(false);
   }
@@ -205,7 +217,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
                     <Button type="button" size="sm" variant="ghost" className="gap-1.5 text-muted-foreground" onClick={() => setPreviewOpen(true)}><Eye className="size-3.5" />预览渲染</Button>
                   </div>
                 </div>
-                <RichEditor value={form.content} onChange={html => set("content", html)} readOnly={!canWrite} placeholder="输入正文…" />
+                <RichEditor ref={editorRef} value={form.content} onChange={html => set("content", html)} readOnly={!canWrite} placeholder="输入正文…" />
               </div>
             </CardContent>
           </Card>
@@ -321,7 +333,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
       </Dialog>
 
       {/* 媒体选择器 */}
-      <MediaPicker open={pickerOpen} onOpenChange={setPickerOpen} onPick={onPick} canWrite={canWrite} />
+      <MediaPicker open={pickerOpen} onOpenChange={setPickerOpen} onPick={onPick} canWrite={canWrite} restoreFocus={pickerTarget === "content" ? () => editorRef.current?.focus() : undefined} />
     </div>
   );
 }

@@ -132,7 +132,8 @@ export async function mediaList(token: string, query: URLSearchParams): Promise<
   const items = (raw.list || []).map((m: any): MediaItem => ({
     id: String(m.id ?? m.ossId ?? ""),
     fileKey: m.ossKey ?? m.fileKey ?? m.fileName ?? "",
-    fileName: m.ossKey ?? m.fileKey ?? m.fileName ?? "",
+    fileName: m.originalName || (m.ossKey ?? m.fileKey ?? m.fileName ?? ""),
+    originalName: m.originalName || null,
     url: m.url ?? "",
     thumbnailUrl: m.thumbnail_url || m.thumbnailUrl || undefined,
     size: Number(m.size) || 0,
@@ -176,7 +177,8 @@ export async function mediaUpload(token: string, form: FormData): Promise<MediaI
   return {
     id: String(m.id ?? m.ossId ?? ""),
     fileKey: m.ossKey ?? m.fileKey ?? m.fileName ?? "",
-    fileName: m.ossKey ?? m.fileKey ?? m.fileName ?? "",
+    fileName: m.originalName || (m.ossKey ?? m.fileKey ?? m.fileName ?? ""),
+    originalName: m.originalName || null,
     url: m.url ?? "",
     thumbnailUrl: m.thumbnail_url || m.thumbnailUrl || undefined,
     size: Number(m.size) || 0,

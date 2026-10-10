@@ -65,7 +65,8 @@ export type CategoryInput = {
 export type MediaItem = {
   id: string;
   fileKey: string;      // Core 返回 ossKey
-  fileName: string;     // 显示名（来自 ossKey）
+  fileName: string;     // 显示名：上传时的原始文件名；历史记录没有原名时回退到存储键名
+  originalName?: string | null; // 原始文件名（UTF-8）；null 表示历史记录
   url: string;          // Core 返回 url（memory:// 或 provider 实际 URL）
   thumbnailUrl?: string;
   size: number;

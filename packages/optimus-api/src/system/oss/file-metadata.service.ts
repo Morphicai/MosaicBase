@@ -42,6 +42,7 @@ export class FileMetadataService {
     ): Promise<OssEntity> {
         const ossEntity = plainToClass(OssEntity, {
             ossKey: fileResult.fileName,
+            originalName: cleanOriginalName(fileResult.originalName),
             url: fileResult.url,
             thumbnail_url: fileResult.thumbnailUrl || "",
             size: fileResult.size,
@@ -229,4 +230,12 @@ export class FileMetadataService {
 
         return await this.updateFileRecord(id, updateData);
     }
+}
+
+/** 原始文件名只用于展示与搜索：去掉路径部分与控制字符，限制到列宽 255；空则记为 null。 */
+function cleanOriginalName(name?: string | null): string | null {
+    if (!name) return null;
+    const base = String(name).split(/[\\/]/).pop() || "";
+    const cleaned = base.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 255);
+    return cleaned || null;
 }
