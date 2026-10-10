@@ -3,19 +3,76 @@ import {
     parseSiteConfig,
     resolveSiteConfig,
     parseResolvedSiteConfig,
-    SITE_ICONS,
 } from "@optimus/site-contract";
 
 /** 在默认配置上改一处，构造校验用例。 */
 const config = (patch: Record<string, unknown>) => ({ ...defaultSiteConfig("https://example.test"), ...patch });
 
-describe("site config language contract", () => {
+describe("site config slim contract", () => {
     it("keeps the declared language baseline on a fresh default config", () => {
         const parsed = parseSiteConfig(defaultSiteConfig());
         expect(parsed.defaultLanguage).toBe("zh-CN");
         expect(parsed.enabledLanguages).toEqual(["zh-CN", "en-US"]);
         // 默认语言必须有文案——它是所有回退的终点。
         expect(parsed.copy["zh-CN"]).toBeDefined();
+    });
+
+    it("default copy no longer ships home / navigation / footer", () => {
+        const parsed = parseSiteConfig(defaultSiteConfig());
+        for (const code of Object.keys(parsed.copy)) {
+            expect(parsed.copy[code]).not.toHaveProperty("home");
+            expect(parsed.copy[code]).not.toHaveProperty("navigation");
+            expect(parsed.copy[code]).not.toHaveProperty("footer");
+            // 但通用文案仍在。
+            expect(typeof parsed.copy[code].name).toBe("string");
+            expect(typeof parsed.copy[code].description).toBe("string");
+            expect(parsed.copy[code].seo).toBeDefined();
+        }
+    });
+
+    it("rejects stale config that still carries home / navigation / footer (fail-closed)", () => {
+        const base = defaultSiteConfig();
+        const stale = {
+            ...base,
+            copy: {
+                "zh-CN": {
+                    ...base.copy["zh-CN"],
+                    home: {
+                        eyebrow: "",
+                        title: "Old home",
+                        description: "",
+                        imageUrl: "",
+                        action: { label: "", href: "/" },
+                        highlights: [],
+                    },
+                },
+            },
+        };
+        expect(() => parseSiteConfig(stale)).toThrow(/site\.copy\.zh-CN contains unknown fields: home/);
+
+        const staleNav = {
+            ...base,
+            copy: {
+                "zh-CN": { ...base.copy["zh-CN"], navigation: [] },
+            },
+        };
+        expect(() => parseSiteConfig(staleNav)).toThrow(/unknown fields: navigation/);
+
+        const staleFooter = {
+            ...base,
+            copy: {
+                "zh-CN": { ...base.copy["zh-CN"], footer: { text: "", links: [] } },
+            },
+        };
+        expect(() => parseSiteConfig(staleFooter)).toThrow(/unknown fields: footer/);
+
+        // 顶层 UNKNOWN 字段同样拒绝（即便老形状里它们曾经在 copy 之下也
+        // 不是顶层字段——这条用例确保旧扁平结构整体都吃 400）。
+        const staleFlat = {
+            ...base,
+            home: {},
+        };
+        expect(() => parseSiteConfig(staleFlat)).toThrow(/site contains unknown fields: home/);
     });
 
     it("rejects copy for a language that is not enabled", () => {
@@ -69,6 +126,19 @@ describe("site config language contract", () => {
         expect(en.name).toBe(base.copy["zh-CN"].name);
     });
 
+    it("resolved shape drops home / footer / navigation", () => {
+        const parsed = parseSiteConfig(defaultSiteConfig());
+        const resolved = resolveSiteConfig(parsed, "zh-CN");
+        expect(resolved).not.toHaveProperty("home");
+        expect(resolved).not.toHaveProperty("footer");
+        expect(resolved).not.toHaveProperty("navigation");
+        // 但保留通用字段与回退元信息。
+        expect(resolved.name).toBe(parsed.copy["zh-CN"].name);
+        expect(resolved.description).toBe(parsed.copy["zh-CN"].description);
+        expect(resolved.seo.imageUrl).toBe(parsed.seo.imageUrl);
+        expect(resolved.enabledLanguages).toEqual(parsed.enabledLanguages);
+    });
+
     it("defaults to the configured default language when no language is requested", () => {
         const parsed = parseSiteConfig(defaultSiteConfig());
         expect(resolveSiteConfig(parsed)).toEqual(resolveSiteConfig(parsed, "zh-CN"));
@@ -99,149 +169,34 @@ describe("site config language contract", () => {
         const resolved = resolveSiteConfig(parsed, "en-US");
         expect(parseResolvedSiteConfig(resolved)).toEqual(resolved);
         expect(() => parseResolvedSiteConfig({ ...resolved, extra: 1 })).toThrow(/unknown fields: extra/);
-    });
-});
-
-describe("home highlight icons", () => {
-    /** 把 highlights 放进某个语言的文案里，构造校验用例。 */
-    const withHighlights = (highlights: unknown[], code = "zh-CN") => {
-        const base = defaultSiteConfig("https://example.test");
-        const copy = { ...base.copy, [code]: { ...base.copy[code], home: { ...base.copy[code].home, highlights } } };
-        return { ...base, copy };
-    };
-
-    it("exports a fixed set of 18 icons", () => {
-        expect(SITE_ICONS).toHaveLength(18);
-        expect(new Set(SITE_ICONS).size).toBe(18);
-    });
-
-    it("accepts every icon in the set", () => {
-        const highlights = SITE_ICONS.slice(0, 6).map((icon) => ({ title: icon, description: "", icon }));
-        const parsed = parseSiteConfig(withHighlights(highlights));
-        expect(parsed.copy["zh-CN"].home.highlights.map((h) => h.icon)).toEqual(SITE_ICONS.slice(0, 6));
-        for (const icon of SITE_ICONS) {
-            expect(() => parseSiteConfig(withHighlights([{ title: "t", description: "", icon }]))).not.toThrow();
-        }
-    });
-
-    it("passes the icon through to the public shape and keeps it through its own validator", () => {
-        const parsed = parseSiteConfig(withHighlights([{ title: "Fast", description: "d", icon: "Zap" }], "en-US"));
-        const resolved = resolveSiteConfig(parsed, "en-US");
-        expect(resolved.home.highlights[0].icon).toBe("Zap");
-        expect(parseResolvedSiteConfig(resolved)).toEqual(resolved);
-    });
-
-    it("rejects an unknown icon and says which entry it is", () => {
-        const bad = withHighlights([
-            { title: "ok", description: "", icon: "Zap" },
-            { title: "bad", description: "", icon: "Skull" },
-        ]);
-        expect(() => parseSiteConfig(bad)).toThrow(/zh-CN.*highlights\.1.*icon.*Skull/s);
-    });
-
-    it("rejects a non-string icon, including an empty one", () => {
-        for (const icon of [1, null, "", "zap", { name: "Zap" }]) {
-            expect(() => parseSiteConfig(withHighlights([{ title: "t", description: "", icon }]))).toThrow(/icon/);
-        }
-    });
-
-    it("rejects an unknown icon in the public shape too, so a stale server cannot leak one", () => {
-        const resolved = resolveSiteConfig(parseSiteConfig(defaultSiteConfig()), "zh-CN");
-        const broken = { ...resolved, home: { ...resolved.home, highlights: [{ title: "t", description: "", icon: "Skull" }] } };
-        expect(() => parseResolvedSiteConfig(broken)).toThrow(/icon/);
-    });
-
-    it("treats an entry without an icon as valid and leaves the field out of the public shape", () => {
-        const parsed = parseSiteConfig(withHighlights([{ title: "Plain", description: "d" }], "en-US"));
-        const resolved = resolveSiteConfig(parsed, "en-US");
-        expect(resolved.home.highlights[0]).toEqual({ title: "Plain", description: "d" });
-        expect("icon" in resolved.home.highlights[0]).toBe(false);
-        expect(JSON.stringify(resolved)).not.toContain('"icon"');
-    });
-
-    it("still accepts a configuration saved before icons existed", () => {
-        // 旧形状：highlights 项只有 title / description，且整份配置没有任何图标。
-        const legacy = withHighlights([
-            { title: "A", description: "a" },
-            { title: "B", description: "b" },
-        ]);
-        expect(() => parseSiteConfig(legacy)).not.toThrow();
-    });
-
-    it("still refuses other unknown fields on a highlight", () => {
-        expect(() => parseSiteConfig(withHighlights([{ title: "t", description: "", color: "red" }]))).toThrow(
-            /unknown fields: color/,
+        // 旧形状字段也被拒。
+        expect(() => parseResolvedSiteConfig({ ...resolved, home: {} })).toThrow(
+            /site contains unknown fields: home/,
         );
     });
-});
 
-describe("default site configuration content", () => {
-    const base = defaultSiteConfig();
-    const languages = Object.keys(base.copy);
-
-    it("is valid and keeps the zh-CN / en-US baseline", () => {
-        expect(() => parseSiteConfig(base)).not.toThrow();
-        expect(languages.sort()).toEqual(["en-US", "zh-CN"]);
-    });
-
-    it("shows one group of exactly six highlights in each language, each with an icon", () => {
-        for (const code of languages) {
-            const highlights = base.copy[code].home.highlights;
-            expect(highlights).toHaveLength(6);
-            for (const h of highlights) {
-                expect(h.title.trim()).not.toBe("");
-                expect(h.description.trim()).not.toBe("");
-                expect(SITE_ICONS).toContain(h.icon);
-            }
-            expect(new Set(highlights.map((h) => h.title)).size).toBe(6);
-        }
-    });
-
-    it("uses the same icon for the same entry in both languages", () => {
-        const icons = (code: string) => base.copy[code].home.highlights.map((h) => h.icon);
-        expect(icons("zh-CN")).toEqual(icons("en-US"));
-        expect(new Set(icons("en-US")).size).toBe(6);
-    });
-
-    it("does not point the social preview at a file nobody ships", () => {
-        // 默认值曾是 /social-preview.png，但仓库里没有这个文件：全新安装会对外声明一张 404 的预览图。
-        expect(base.seo.imageUrl).toBe("");
-        expect(base.logoUrl).toBe("");
-    });
-
-    it("makes no numeric claim about usage, availability or support hours", () => {
+    it("makes no numeric claim about usage, availability or support hours in default copy", () => {
         // 默认文案里任何数字都视为无来源的声称：客户数、可用性百分比、7x24 之类。
-        for (const code of languages) {
+        const base = defaultSiteConfig();
+        for (const code of Object.keys(base.copy)) {
             const copy = base.copy[code];
-            const strings = [
-                copy.name,
-                copy.description,
-                copy.home.eyebrow,
-                copy.home.title,
-                copy.home.description,
-                copy.home.action.label,
-                ...copy.home.highlights.flatMap((h) => [h.title, h.description]),
-                ...copy.navigation.map((l) => l.label),
-                copy.footer.text,
-                ...copy.footer.links.map((l) => l.label),
-            ];
-            for (const s of strings) expect(s).not.toMatch(/[0-9０-９]|%|％/);
+            for (const s of [copy.name, copy.description, copy.seo.title, copy.seo.description]) {
+                expect(s).not.toMatch(/[0-9０-９]|%|％/);
+            }
         }
     });
 
-    it("does not present planned work as a shipped feature", () => {
-        // 规划中的能力不进默认文案：Coming Soon / 即将推出 之类的措辞，以及已知尚不存在的能力。
+    it("does not present planned work as a shipped feature in default copy", () => {
+        // 规划中的能力不进默认文案：Coming Soon / 即将推出 之类的措辞。
+        const base = defaultSiteConfig();
         const text = JSON.stringify(base.copy);
         expect(text).not.toMatch(/coming soon|即将|敬请期待|roadmap|路线图|drag-and-drop|拖拽/i);
     });
 
-    it("keeps every default link on a page the portal serves", () => {
-        const served = new Set(["/", "/blog", "/docs", "/docs/getting-started"]);
-        for (const code of languages) {
-            const copy = base.copy[code];
-            for (const l of [copy.home.action, ...copy.navigation, ...copy.footer.links]) {
-                expect(served.has(l.href)).toBe(true);
-            }
-        }
+    it("keeps the social preview unset by default (no fake 404 asset)", () => {
+        // 默认值曾是 /social-preview.png，但仓库里没有这个文件：全新安装会对外声明一张 404 的预览图。
+        const base = defaultSiteConfig();
+        expect(base.seo.imageUrl).toBe("");
+        expect(base.logoUrl).toBe("");
     });
 });

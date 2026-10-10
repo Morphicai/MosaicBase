@@ -10,6 +10,14 @@ import { BRAND_NAME, BRAND_DESCRIPTION } from "@optimus/brand";
  * 因此门户组件读 `site.name` 的写法不用改。
  *
  * 存储决策见 `openspec/changes/public-build-localization/design.md` D3。
+ *
+ * 「瘦身后」的形状（本变更）：`home` / `footer` / `navigation` 不再是
+ * 站点配置的一部分——它们属于「首页内容」与「页脚内容」，与「站点通用配置」
+ * 是不同的关注点。SiteConfig 现在只保留对每个访客都不变的字段
+ * （`publicUrl` / `logoUrl` / `seo.imageUrl`）与按语言的简短文案
+ * （`name` / `description` / `seo.title` / `seo.description`）。
+ * 解析时旧 `home` / `footer` / `navigation` 键会被视为「未知字段」报错，
+ * 让仍存它们的旧 JSON 在写入时立即失败，而不是被静默吞掉。
  */
 export type LanguageCode = string;
 
@@ -19,9 +27,9 @@ const LANGUAGE_PATTERN = /^[a-z]{2}(-[A-Z]{2})?$/;
 /**
  * 首页展示条目可选用的图标：现有首页用到的 18 个 lucide 图标名。
  *
- * 固定集合而非自由文本：前台要把名字映射成组件，放开了就会和映射表失配；
- * 保存时校验，未知值拒绝。图标与语言无关，但跟着条目一起放在各语言的文案里，
- * 因为条目本身是逐语言的。
+ * 本契约瘦身之后这些图标类型不再参与 `SiteConfig` / `ResolvedSiteConfig`，
+ * 但仍导出供前台（`@optimus/optimus-next`、mosaic-admin）继续使用——
+ * 它们在「首页内容」这种*另一份*契约里活着，本仓库不替你重写那一份。
  */
 export const SITE_ICONS = [
     "Zap",
@@ -46,7 +54,7 @@ export const SITE_ICONS = [
 
 export type SiteIcon = (typeof SITE_ICONS)[number];
 
-/** 首页展示条目。`icon` 可选：缺省时前台用默认图标，公开形状里也不出现该键。 */
+/** 首页展示条目。`icon` 可选：缺省时前台用默认图标。仅供外部消费者使用。 */
 export interface SiteHighlight {
     title: string;
     description: string;
@@ -58,20 +66,33 @@ export interface SiteLink {
     href: string;
 }
 
-/** 与语言绑定的可运营文案。切换语言时整体替换，不做逐字段合并。 */
+/**
+ * 「首页 / 页脚 / 导航」这三个子形状仍导出，供前台作为「首页内容」契约的
+ * 参考；它们不再出现在 `SiteConfig` / `ResolvedSiteConfig` 里。
+ */
+export interface SiteHome {
+    eyebrow: string;
+    title: string;
+    description: string;
+    imageUrl: string;
+    action: SiteLink;
+    highlights: SiteHighlight[];
+}
+export type SiteNavigation = SiteLink[];
+export interface SiteFooter {
+    text: string;
+    links: SiteLink[];
+}
+
+/**
+ * 与语言绑定的可运营文案。切换语言时整体替换，不做逐字段合并。
+ *
+ * 瘦身后只保留「真正随语言变的通用字段」——`home` / `footer` / `navigation`
+ * 已搬走，不再属于站点通用配置。
+ */
 export interface LocalizedCopy {
     name: string;
     description: string;
-    home: {
-        eyebrow: string;
-        title: string;
-        description: string;
-        imageUrl: string;
-        action: SiteLink;
-        highlights: SiteHighlight[];
-    };
-    navigation: SiteLink[];
-    footer: { text: string; links: SiteLink[] };
     seo: { title: string; description: string };
 }
 
@@ -92,15 +113,18 @@ export interface SiteConfig {
     seo: { imageUrl: string };
 }
 
-/** 公开形状：某一语言的扁平文案，附实际采用的语言与是否回退。 */
+/**
+ * 公开形状：某一语言的扁平文案，附实际采用的语言与是否回退。
+ *
+ * 瘦身后不再产出 `home` / `footer` / `navigation`——只暴露新契约里
+ * 仍存在的字段，外加 `language` / `copyMissing` / `enabledLanguages`
+ * 与顶层中立字段。
+ */
 export interface ResolvedSiteConfig {
     name: string;
     description: string;
     publicUrl: string;
     logoUrl: string;
-    home: LocalizedCopy["home"];
-    navigation: SiteLink[];
-    footer: LocalizedCopy["footer"];
     seo: { title: string; description: string; imageUrl: string };
     language: LanguageCode;
     copyMissing: boolean;
@@ -125,127 +149,11 @@ export function defaultSiteConfig(
             "zh-CN": {
                 name: BRAND_NAME,
                 description: BRAND_DESCRIPTION["zh-CN"],
-                home: {
-                    eyebrow: "Alpha 版本",
-                    title: "一个可以自己部署的应用平台。",
-                    description:
-                        "在同一个后台管理文章、站点文案与服务，再发布到支持多语言的门户。",
-                    imageUrl: "",
-                    action: { label: "快速开始", href: "/docs/getting-started" },
-                    highlights: [
-                        {
-                            icon: "FileText",
-                            title: "动态内容中心",
-                            description:
-                                "在后台维护文章、数据集合与站点文案，发布后由门户读取。内容与展示分离，改文案不用改代码。",
-                        },
-                        {
-                            icon: "Layout",
-                            title: "微前端嵌入",
-                            description:
-                                "业务服务自带管理页面，在服务目录登记后嵌入统一后台，各服务可以独立开发、发布与回滚。",
-                        },
-                        {
-                            icon: "Link2",
-                            title: "短链接",
-                            description:
-                                "内置短链接服务，可生成并访问短链，用于分享与临时入口。",
-                        },
-                        {
-                            icon: "Shield",
-                            title: "认证与权限",
-                            description:
-                                "统一的登录与权限模型，接口默认拒绝，没有声明权限的操作不会被放行。",
-                        },
-                        {
-                            icon: "Code2",
-                            title: "SDK 与命令行",
-                            description:
-                                "提供前台 SDK、认证 SDK、服务端 SDK 与命令行工具，用同一套接口对接你的应用。",
-                        },
-                        {
-                            icon: "Zap",
-                            title: "面向 Agent",
-                            description:
-                                "服务目录可供 Agent 发现工具，命令行让 Agent 与人使用同一套接口完成操作。",
-                        },
-                    ],
-                },
-                navigation: [
-                    { label: "首页", href: "/" },
-                    { label: "博客", href: "/blog" },
-                    { label: "文档", href: "/docs" },
-                ],
-                footer: {
-                    text: `${BRAND_NAME}，一个仍在迭代中的 Alpha 版本。`,
-                    links: [
-                        { label: "博客", href: "/blog" },
-                        { label: "文档", href: "/docs" },
-                    ],
-                },
                 seo: { title: "", description: "" },
             },
             "en-US": {
                 name: BRAND_NAME,
                 description: BRAND_DESCRIPTION["en-US"],
-                home: {
-                    eyebrow: "ALPHA",
-                    title: "An application platform you can run yourself.",
-                    description:
-                        "Manage articles, site copy and services from one admin, then publish them to a portal in every language you enable.",
-                    imageUrl: "",
-                    action: { label: "Get started", href: "/docs/getting-started" },
-                    highlights: [
-                        {
-                            icon: "FileText",
-                            title: "Dynamic content center",
-                            description:
-                                "Keep articles, data collections and site copy in the admin and let the portal read them once published. Content stays apart from presentation, so changing wording never needs a deploy.",
-                        },
-                        {
-                            icon: "Layout",
-                            title: "Micro-frontend embedding",
-                            description:
-                                "Business services bring their own admin pages and embed into the shared console once registered in the service directory. Each service ships and rolls back on its own.",
-                        },
-                        {
-                            icon: "Link2",
-                            title: "Short links",
-                            description:
-                                "A built-in short link service for generating and resolving short URLs, handy for sharing and temporary entry points.",
-                        },
-                        {
-                            icon: "Shield",
-                            title: "Authentication and permissions",
-                            description:
-                                "One sign-in and permission model, closed by default: an operation that declares no permission is not allowed through.",
-                        },
-                        {
-                            icon: "Code2",
-                            title: "SDKs and command line",
-                            description:
-                                "A client SDK, an auth SDK, a server SDK and a command-line tool, all talking to the same API your application uses.",
-                        },
-                        {
-                            icon: "Zap",
-                            title: "Built for agents",
-                            description:
-                                "Agents can discover tools through the service directory, and the command line lets them use the same API as people do.",
-                        },
-                    ],
-                },
-                navigation: [
-                    { label: "Home", href: "/" },
-                    { label: "Blog", href: "/blog" },
-                    { label: "Docs", href: "/docs" },
-                ],
-                footer: {
-                    text: `${BRAND_NAME} is an alpha release, still changing.`,
-                    links: [
-                        { label: "Blog", href: "/blog" },
-                        { label: "Docs", href: "/docs" },
-                    ],
-                },
                 seo: { title: "", description: "" },
             },
         },
@@ -312,20 +220,6 @@ export function safeSiteUrl(
     return url;
 }
 
-function link(value: unknown, path: string): SiteLink {
-    const data = record(value, ["label", "href"], path);
-    return {
-        label: text(data.label, path + ".label", 80, true),
-        href: safeSiteUrl(data.href, path + ".href"),
-    };
-}
-
-function links(value: unknown, path: string): SiteLink[] {
-    if (!Array.isArray(value) || value.length > 10)
-        throw Error(`${path} must contain up to 10 links`);
-    return value.map((item, i) => link(item, `${path}.${i}`));
-}
-
 function language(value: unknown, path: string): LanguageCode {
     const code = text(value, path, 16, true);
     if (!LANGUAGE_PATTERN.test(code))
@@ -333,69 +227,17 @@ function language(value: unknown, path: string): LanguageCode {
     return code;
 }
 
-function highlights(value: unknown, path: string): SiteHighlight[] {
-    if (!Array.isArray(value) || value.length > 6)
-        throw Error(`${path} must contain up to 6 entries`);
-    return value.map((item, i) => {
-        const at = `${path}.${i}`;
-        const row = record(item, ["title", "description", "icon"], at);
-        const entry: SiteHighlight = {
-            title: text(row.title, `${at}.title`, 120, true),
-            description: text(row.description, `${at}.description`, 500),
-        };
-        // 缺省的图标不写键：公开形状里"没有图标"就是没有这个字段。
-        if (row.icon !== undefined) {
-            if (
-                typeof row.icon !== "string" ||
-                !(SITE_ICONS as readonly string[]).includes(row.icon)
-            )
-                throw Error(
-                    `${at}.icon must be one of the supported icons (got ${JSON.stringify(row.icon)?.slice(0, 40)})`,
-                );
-            entry.icon = row.icon as SiteIcon;
-        }
-        return entry;
-    });
-}
-
 /** 一段与语言绑定的文案；`path` 已含语言段，便于定位是哪种语言写错了。 */
 function localizedCopy(value: unknown, path: string): LocalizedCopy {
     const data = record(
         value,
-        ["name", "description", "home", "navigation", "footer", "seo"],
+        ["name", "description", "seo"],
         path,
     );
-    const home = record(
-        data.home,
-        ["eyebrow", "title", "description", "imageUrl", "action", "highlights"],
-        `${path}.home`,
-    );
-    const footer = record(data.footer, ["text", "links"], `${path}.footer`),
-        seo = record(data.seo, ["title", "description"], `${path}.seo`);
+    const seo = record(data.seo, ["title", "description"], `${path}.seo`);
     return {
         name: text(data.name, `${path}.name`, 120, true),
         description: text(data.description, `${path}.description`, 500),
-        home: {
-            eyebrow: text(home.eyebrow, `${path}.home.eyebrow`, 80),
-            title: text(home.title, `${path}.home.title`, 200, true),
-            description: text(
-                home.description,
-                `${path}.home.description`,
-                1000,
-            ),
-            imageUrl: safeSiteUrl(
-                home.imageUrl,
-                `${path}.home.imageUrl`,
-                true,
-            ),
-            action: link(home.action, `${path}.home.action`),
-            highlights: highlights(home.highlights, `${path}.home.highlights`),
-        },
-        navigation: links(data.navigation, `${path}.navigation`),
-        footer: {
-            text: text(footer.text, `${path}.footer.text`, 1000),
-            links: links(footer.links, `${path}.footer.links`),
-        },
         seo: {
             title: text(seo.title, `${path}.seo.title`, 200),
             description: text(seo.description, `${path}.seo.description`, 500),
@@ -492,9 +334,6 @@ export function resolveSiteConfig(
         description: used.description,
         publicUrl: config.publicUrl,
         logoUrl: config.logoUrl,
-        home: used.home,
-        navigation: used.navigation,
-        footer: used.footer,
         seo: {
             title: used.seo.title,
             description: used.seo.description,
@@ -515,9 +354,6 @@ export function parseResolvedSiteConfig(value: unknown): ResolvedSiteConfig {
             "description",
             "publicUrl",
             "logoUrl",
-            "home",
-            "navigation",
-            "footer",
             "seo",
             "language",
             "copyMissing",
@@ -541,13 +377,7 @@ export function parseResolvedSiteConfig(value: unknown): ResolvedSiteConfig {
         throw Error(
             "site.publicUrl must be a full HTTP(S) origin without path or query",
         );
-    const home = record(
-        data.home,
-        ["eyebrow", "title", "description", "imageUrl", "action", "highlights"],
-        "site.home",
-    );
-    const footer = record(data.footer, ["text", "links"], "site.footer"),
-        seo = record(
+    const seo = record(
             data.seo,
             ["title", "description", "imageUrl"],
             "site.seo",
@@ -559,19 +389,6 @@ export function parseResolvedSiteConfig(value: unknown): ResolvedSiteConfig {
         description: text(data.description, "site.description", 500),
         publicUrl: base.origin,
         logoUrl: safeSiteUrl(data.logoUrl, "site.logoUrl", true),
-        home: {
-            eyebrow: text(home.eyebrow, "site.home.eyebrow", 80),
-            title: text(home.title, "site.home.title", 200, true),
-            description: text(home.description, "site.home.description", 1000),
-            imageUrl: safeSiteUrl(home.imageUrl, "site.home.imageUrl", true),
-            action: link(home.action, "site.home.action"),
-            highlights: highlights(home.highlights, "site.home.highlights"),
-        },
-        navigation: links(data.navigation, "site.navigation"),
-        footer: {
-            text: text(footer.text, "site.footer.text", 1000),
-            links: links(footer.links, "site.footer.links"),
-        },
         seo: {
             title: text(seo.title, "site.seo.title", 200),
             description: text(seo.description, "site.seo.description", 500),

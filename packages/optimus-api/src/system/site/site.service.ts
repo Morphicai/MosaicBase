@@ -42,15 +42,12 @@ export class SiteService {
         } catch (error) {
             throw new BadRequestException(error.message);
         }
-        // 语言中立的图片在顶层，语言相关的首页图在各语言文案里——两处都要校验，
-        // 否则运营者能用另一种语言绕过「必须是已登记的公开媒体」这条。
+        // 语言中立的图片在顶层——两张都要校验「必须是已登记的公开媒体」。
+        // （瘦身后的契约里没有 `copy.<lang>.home.imageUrl` 这类按语言的图片，
+        // 那段循环也随之移除。）
         const images = [
             { url: config.logoUrl, path: "logoUrl" },
             { url: config.seo.imageUrl, path: "seo.imageUrl" },
-            ...Object.entries(config.copy).map(([code, copy]) => ({
-                url: copy.home.imageUrl,
-                path: `copy.${code}.home.imageUrl`,
-            })),
         ];
         for (const { url, path } of images) {
             if (!url.startsWith("/api/proxy/file/")) continue;

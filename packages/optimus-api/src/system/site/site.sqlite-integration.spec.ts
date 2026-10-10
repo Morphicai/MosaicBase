@@ -117,12 +117,9 @@ describe("public site settings HTTP boundary", () => {
         // `enabledLanguages` 里加过一种语言，那个列表会随用例顺序变化，
         // 与「缺省是否等于默认语言」这个问题无关。
         const implicit = (await http().get("/api/public/site").expect(200)).body.data;
-        const copyOf = ({ name, description, home, navigation, footer, seo, language, copyMissing }: any) => ({
+        const copyOf = ({ name, description, seo, language, copyMissing }: any) => ({
             name,
             description,
-            home,
-            navigation,
-            footer,
             seo,
             language,
             copyMissing,
@@ -145,7 +142,22 @@ describe("public site settings HTTP boundary", () => {
                 copy: {
                     "zh-CN": {
                         ...config.copy["zh-CN"],
+                        // 瘦身后 navigation 不再合法——旧形状的键必须 fail-closed。
                         navigation: [{ label: "Unsafe", href: "javascript:alert(1)" }],
+                    },
+                },
+            })
+            .expect(400);
+        // 旧 home 字段也同样被拒。
+        await http()
+            .put("/api/site")
+            .set("Authorization", authorization)
+            .send({
+                ...config,
+                copy: {
+                    "zh-CN": {
+                        ...config.copy["zh-CN"],
+                        home: { title: "x" },
                     },
                 },
             })
@@ -203,7 +215,7 @@ describe("public site settings HTTP boundary", () => {
             .set("Authorization", authorization)
             .expect(409);
 
-        // 各语言的首页图同样受「必须是已登记公开媒体」约束——不能用另一种语言绕过。
+        // 顶层中立图（logoUrl / seo.imageUrl）必须指向已登记的公开媒体。
         const privateUpload = await http()
             .post("/api/files/upload")
             .set("Authorization", authorization)
@@ -214,70 +226,12 @@ describe("public site settings HTTP boundary", () => {
         await http()
             .put("/api/site")
             .set("Authorization", authorization)
-            .send({
-                ...changed,
-                copy: {
-                    ...changed.copy,
-                    "en-US": {
-                        ...changed.copy["zh-CN"],
-                        home: { ...changed.copy["zh-CN"].home, imageUrl: privateUrl },
-                    },
-                },
-            })
+            .send({ ...changed, seo: { ...changed.seo, imageUrl: privateUrl } })
             .expect(400);
         await http()
             .put("/api/site")
             .set("Authorization", authorization)
             .send({ ...changed, logoUrl: privateUrl })
             .expect(400);
-    });
-    describe("home highlight icons", () => {
-        const read = async () =>
-            (await http().get("/api/site").set("Authorization", authorization).expect(200)).body.data;
-        const publicSite = async (language: string) =>
-            (await http().get("/api/public/site").query({ language }).expect(200)).body.data;
-        /** 把某个语言的 highlights 整体替换后保存。 */
-        const save = (config: any, code: string, highlights: unknown[]) =>
-            http()
-                .put("/api/site")
-                .set("Authorization", authorization)
-                .send({
-                    ...config,
-                    copy: { ...config.copy, [code]: { ...config.copy[code], home: { ...config.copy[code].home, highlights } } },
-                });
-
-        it("serves the default home highlights with icons on a fresh install", async () => {
-            for (const code of ["zh-CN", "en-US"]) {
-                const site = await publicSite(code);
-                expect(site.home.highlights).toHaveLength(6);
-                for (const h of site.home.highlights) expect(typeof h.icon).toBe("string");
-            }
-        });
-
-        it("rejects an unknown icon with 400, names the entry, and leaves the stored configuration unchanged", async () => {
-            const before = await read();
-            const publicBefore = await publicSite("en-US");
-            const highlights = [
-                ...before.copy["en-US"].home.highlights.slice(0, 1),
-                { ...before.copy["en-US"].home.highlights[1], icon: "Skull" },
-            ];
-            const response = await save(before, "en-US", highlights).expect(400);
-            expect(JSON.stringify(response.body)).toMatch(/en-US.*highlights\.1.*icon.*Skull/);
-            expect(await read()).toEqual(before);
-            expect(await publicSite("en-US")).toEqual(publicBefore);
-        });
-
-        it("saves an icon, serves it publicly, and serves an entry without an icon without the field", async () => {
-            const before = await read();
-            const [first, second] = before.copy["en-US"].home.highlights;
-            const { icon: _dropped, ...plain } = second;
-            await save(before, "en-US", [{ ...first, icon: "Shield" }, plain]).expect(200);
-
-            const site = await publicSite("en-US");
-            expect(site.home.highlights[0].icon).toBe("Shield");
-            expect(site.home.highlights[1]).not.toHaveProperty("icon");
-            // 另一个语言不受影响。
-            expect((await publicSite("zh-CN")).home.highlights).toEqual(before.copy["zh-CN"].home.highlights);
-        });
     });
 });

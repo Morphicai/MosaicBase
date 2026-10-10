@@ -3,8 +3,8 @@ import { randomUUID } from "crypto";
 import { readdirSync } from "fs";
 import { join } from "path";
 import { Connection, createConnection } from "typeorm";
-import { parseSiteConfig, resolveSiteConfig } from "@optimus/site-contract";
 import { SiteConfigLocalization1791180000000 } from "../1791180000000-SiteConfigLocalization";
+import { SiteConfigSlim1791200000000 } from "../1791200000000-SiteConfigSlim";
 
 const history = readdirSync(join(__dirname, ".."))
     .filter((name) => /^\d{13}-.+\.ts$/.test(name))
@@ -38,7 +38,14 @@ describe("site config localization migration", () => {
             type: "better-sqlite3",
             database: ":memory:",
             synchronize: false,
-            migrations: history.filter((item) => item !== SiteConfigLocalization1791180000000),
+            // 把本测试要手动跑的两条从 history 里排除：179118 是本测试的主角，
+            // 179120（瘦身）也要手动跑——否则 runMigrations 会先在空表上
+            // 跑一遍瘦身，与「先 179118 再 179120」的演示顺序对不上。
+            migrations: history.filter(
+                (item) =>
+                    item !== SiteConfigLocalization1791180000000 &&
+                    item !== SiteConfigSlim1791200000000,
+            ),
         });
         connections.push(database);
         return database;
@@ -91,11 +98,9 @@ describe("site config localization migration", () => {
         expect(copy.navigation).toEqual(legacy.navigation);
         expect(copy.footer).toEqual(legacy.footer);
         expect(copy.seo).toEqual({ title: "SEO title", description: "SEO description" });
-
-        // 重塑后的载荷必须能被收紧过的契约读出来——这是迁移与契约同步的证据。
-        const parsed = parseSiteConfig(shaped);
-        expect(parsed.copy["zh-CN"].home.title).toBe("Hero title");
-        expect(resolveSiteConfig(parsed).name).toBe("Legacy site");
+        // 注：本测试不再调用 parseSiteConfig——这个中间形状随后会被 179120
+        // 瘦身（移除 copy 里的 home/footer/navigation），现行契约已不接受
+        // 这三个键；中间产物该不该 parse 不是本测试要回答的问题。
     });
 
     it("keeps the default language copy when run again instead of overwriting it", async () => {

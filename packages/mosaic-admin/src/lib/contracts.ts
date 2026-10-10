@@ -103,20 +103,10 @@ export interface SiteLink {
   href: string;
 }
 
-/** 与语言绑定的可运营文案（切换语言整体替换，不做逐字段合并）。 */
+/** 与语言绑定的可运营文案（切换语言整体替换，不做逐字段合并）。home/footer/navigation 属"页面内容"，不进站点配置。 */
 export interface LocalizedCopy {
   name: string;
   description: string;
-  home: {
-    eyebrow: string;
-    title: string;
-    description: string;
-    imageUrl: string;
-    action: SiteLink;
-    highlights: SiteHighlight[];
-  };
-  navigation: SiteLink[];
-  footer: { text: string; links: SiteLink[] };
   seo: { title: string; description: string };
 }
 
@@ -187,9 +177,6 @@ export interface ResolvedSiteConfig {
   description: string;
   publicUrl: string;
   logoUrl: string;
-  home: LocalizedCopy["home"];
-  navigation: SiteLink[];
-  footer: LocalizedCopy["footer"];
   seo: { title: string; description: string; imageUrl: string };
   language: string;
   copyMissing: boolean;
