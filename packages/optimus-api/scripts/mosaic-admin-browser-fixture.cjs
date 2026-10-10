@@ -117,7 +117,9 @@ async function close() {
                         throw Error("fixture status failure");
                     };
                 } else if (originalStatus) service.checkInitializationStatus = originalStatus;
-            } else if (message.action === "expired-token") {
+            } else if (message.action === "expired-embed-token") {
+            data = { token: app.get(JwtService).sign({id:String(admin.id),mosaicEmbed:{ownerKey:message.key,serviceKey:message.key,scope:message.scope}}, {expiresIn:-1,audience:'mosaic-embed:'+message.key}) };
+        } else if (message.action === "expired-token") {
                 data = { token: app.get(JwtService).sign({ id: String(admin.id) }, { expiresIn: -10 }) };
             } else if (message.action === "stop") {
                 await close();

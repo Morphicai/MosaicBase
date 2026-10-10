@@ -839,7 +839,7 @@ export function ServicesManager({
                                         {textField("name", t.serviceName)}
                                         {textField("scope", "Gateway scope")}
                                         {textField("permCode", locale === "zh-CN" ? "入口主权限" : "Primary entry permission")}
-                                        {textField("permCode", locale === "zh-CN" ? "入口主权限" : "Primary entry permission")}
+
                                         {textField("healthPath", t.healthPath)}
                                         {textField(
                                             "metricsPath",

@@ -23,9 +23,9 @@ let entryPermission = serviceKey + ":records:read";
 const loop = monitorEventLoopDelay({ resolution: 20 });
 loop.enable();
 let recent = [];
-const html = `<!doctype html><html><head><meta charset="utf-8"><title>Mosaic service</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:14px system-ui;margin:24px;background:#fff;color:#161616}body.dark{background:#171717;color:#eee}button,input{font:inherit;padding:8px;border:1px solid #aaa;border-radius:6px}li{padding:8px}#status{margin:16px 0}</style></head><body><h1>Mosaic service</h1><p id="context"></p><p id="status">Connecting to the host…</p><form id="form"><input id="title" aria-label="Record title" required placeholder="Record title"><button>Add record</button></form><ul id="records"></ul><button id="refresh-token">Refresh identity</button><script src="./assets/admin-embed.js"></script><script>
+const html = `<!doctype html><html><head><meta charset="utf-8"><title>Mosaic service</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:14px system-ui;margin:24px;background:#fff;color:#161616}body.dark{background:#171717;color:#eee}button,input{font:inherit;padding:8px;border:1px solid #aaa;border-radius:6px}li{padding:8px}#status{margin:16px 0}</style></head><body><h1>Mosaic service</h1><p id="context"></p><p id="status">Connecting to the host…</p><form id="form"><input id="title" aria-label="Record title" required placeholder="Record title"><button>Add record</button></form><ul id="records"></ul><button id="refresh-token">Refresh identity</button><script src="./admin-embed.js"></script><script>
 (async()=>{let ctx;const status=document.getElementById('status');const renderContext=()=>{document.body.classList.toggle('dark',ctx.theme==='dark');document.getElementById('context').textContent=ctx.user.account+' · '+ctx.locale+' · '+ctx.theme;};
-try{ctx=await OptimusAdminEmbed.init({baseOrigin:new URL(document.referrer||location.href).origin,timeoutMs:10000});renderContext();}catch(e){status.textContent='Open this page from Mosaic Base';document.getElementById('form').hidden=true;return;}
+try{ctx=await OptimusAdminEmbed.init({baseOrigin:new URL(document.baseURI).origin,timeoutMs:10000});renderContext();}catch(e){console.error('Embed init: '+e.message);status.textContent='Open this page from Mosaic Base';document.getElementById('form').hidden=true;return;}
 OptimusAdminEmbed.onTokenRefresh(token=>{ctx.token=token;});if(OptimusAdminEmbed.onContextChange)OptimusAdminEmbed.onContextChange(value=>{ctx={...ctx,...value};renderContext();});
 async function load(){const r=await fetch('./api/records',{headers:{Authorization:'Bearer '+ctx.token}});if(!r.ok)throw Error('Access denied ('+r.status+')');const rows=await r.json();document.getElementById('records').replaceChildren(...rows.map(row=>{const li=document.createElement('li');li.textContent=row.title;return li;}));status.textContent='Connected';}
 document.getElementById('form').onsubmit=async e=>{e.preventDefault();const r=await fetch('./api/records',{method:'POST',headers:{Authorization:'Bearer '+ctx.token,'Content-Type':'application/json'},body:JSON.stringify({title:document.getElementById('title').value})});status.textContent=r.ok?'Saved':'Access denied ('+r.status+')';if(r.ok)await load();};document.getElementById('refresh-token').onclick=async()=>{ctx.token=await OptimusAdminEmbed.requestToken();await load();};try{await load();}catch(e){status.textContent=e.message;}})();
@@ -76,7 +76,7 @@ const server = createServer(async (req, res) => {
         installed = true;
         return json(200, { installed });
     }
-    if (path === "/assets/admin-embed.js") {
+    if (path === "/admin-embed.js") {
         res.writeHead(200, { "Content-Type": "application/javascript" });
         return res.end(
             readFileSync(resolve(root, "packages/admin-embed/index.js")),

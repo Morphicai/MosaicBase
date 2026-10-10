@@ -295,5 +295,15 @@
     "thisChangesServiceRoutingOrAvailableCapabilitiesConfirmToContinue": "此操作会影响服务路由或可用能力，请确认。",
     "done": "已完成",
     "confirm": "确认"
+  },
+  "embedUi": {
+    "identityUnavailable": "无法建立嵌入身份",
+    "loadFailed": "无法加载管理页",
+    "unsupportedProtocol": "子应用协议版本不支持",
+    "identityExpired": "身份已失效",
+    "handshakeTimeout": "子应用未完成握手，请检查服务或重试",
+    "connected": "身份已交接",
+    "connecting": "正在连接",
+    "retry": "重试"
   }
 }

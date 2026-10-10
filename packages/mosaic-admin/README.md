@@ -29,7 +29,14 @@ pnpm dev:admin
 | `/setup` | 未安装实例创建站点与首个管理员；已安装实例拒绝再次初始化 |
 | `/login` | 验证码与密码登录，失败保留非敏感输入 |
 | `/` | 当前账号与实际可访问的工作区入口 |
-| `/articles` | 真实只读文章列表、搜索、状态与内容语言过滤、分页 |
+| `/articles` | 分类/语言/状态筛选、编辑器、版本与译文管理、发布/撤下 |
+| `/categories`、`/media` | 分类配置、真实上传、媒体预览与文章选取 |
+| `/site` | 通用站点品牌、默认 SEO 与启用语言；页面导航保持固定 |
+| `/i18n` | 命名空间、人工词条/多语言编辑、缺失筛选、事务导入与导出 |
+| `/users`、`/roles`、`/client-users` | 管理账号、角色资源授权与 C 端用户 |
+| `/auth-providers` | 超级管理员认证来源接入、项目发布和高级管理 |
+| `/services` | 服务目录、运行状态、声明审批、安装失败/重试与事件 |
+| `/embed/{key}` | 按入口权限显示的动态应用菜单和真实子应用宿主 |
 
 UI 语言通过本地中英文 JSON 切换，独立于文章内容语言。主题使用中性色语义变量与浅深模式，Logo 复用 [B2 品牌资产](../../docs/BRAND.md)。
 
@@ -39,7 +46,7 @@ UI 语言通过本地中英文 JSON 切换，独立于文章内容语言。主�
 
 浏览器通过本应用的同源 BFF 登录。JWT 只存入 host-only、HttpOnly、SameSite=Lax Cookie，不返回到页面 JSON 或本地存储。当前身份与权限从 Core 的 `user/me` 白名单响应取得，每次受保护请求仍由 Core 验证。停用、删除与过期主体拒绝访问；退出清除本浏览器 Cookie，Core 尚无管理员 JWT 撤销接口。
 
-BFF 只开放 setup/status、setup、captcha、session、me、articles 和 preferences。写请求验证 Origin；请求体不能选择转发地址或 Authorization。未实现的管理页面不进入默认导航。UI 不代替 Core 的最终权限检查。
+BFF 按模块白名单开放已交付的内容、媒体、站点、用户、词条、认证控制面和服务治理路由。认证管理保持 Core 的超级管理员边界；服务与词条分别检查读写权限。写请求验证 Origin；请求体不能选择转发地址或 Authorization。未实现的管理页面不进入默认导航。UI 不代替 Core 的最终权限检查。
 
 ## 验证
 
@@ -58,10 +65,26 @@ HTTP 测试使用独立上游 fixture；浏览器测试启动完整 Core、全�
 
 Core fixture 使用完整 TypeScript emit，保留 TypeORM 引用类型别名的装饰器元数据；不能改为 transpile-only 后把缺失的类型信息当作 SQLite 模型错误。已有 API 类型诊断进入独立测试日志，fixture 可运行不代表 API 全库类型检查通过。Playwright 辅助启动器使用 CommonJS，避免此工作区中的 CommonJS 测试转换与 `.mjs` 混用。
 
-文章编辑、媒体上传、站点配置、译文管理和完整用户/供应商管理分别由 T05–T08 继续交付。需求与验收边界见[后台基础交付记录](../../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)。
+需求状态和各模块验收见 [Public Build 需求](../../docs/PUBLIC_BUILD_REQUIREMENTS.md)。当前已交付范围不代表整版发布、云供应商授权或生产部署验收完成。
 
 ## 认证管理
 
 `/auth-providers` 为超级管理员提供来源接入与配置、供应商检查、方式导入、项目发布、状态/会话处理，以及用户目录、归档恢复和争议审查。目录/凭据的安全约束由 Core 校验。
 
 C 端通过 `@optimus/auth-sdk` 或 `@optimus/auth-ui` 消费项目的 realmKey；公开按钮预览使用实际 public-config，不靠后台示例数据。原生用户名只接受字母、数字与下划线。外部供应商的真实授权、邮件和短信需实际部署与供应商配置，不能以本地验收替代。
+
+## 动态应用与嵌入
+
+目录树按入口权限过滤，直达 `/embed/{key}` 另行检查。主会话不下发给子应用；服务限定的短期身份由握手传递，语言和主题实时同步。第二/第三方应用运行于 opaque sandbox，管理 API 显式携带 Bearer，资产与 API 使用相对 `/admin/{scope}/` 地址。服务停用后代理重新自省并拒绝请求。
+
+Gateway 根路径必须保留尾斜杠。Next 配置跳过自动斜杠跳转，避免把 `/admin/{scope}/` 的 Cookie 作用域和子应用相对资源路径破坏。
+
+接入协议见 [admin-embed](../admin-embed/README.md)，真实后端示例见 [mosaic-service](../../examples/mosaic-service/README.md)。
+
+隔离验收命令：
+
+```sh
+MOSAIC_ACCEPTANCE_PHASE=embed MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-global -- node packages/mosaic-admin/scripts/foundation-acceptance.mjs
+```
+
+生产模式先构建独立 Next 输出目录，再启动测试服务；证据写入系统临时目录。省略 PRODUCTION 使用开发服务器；每次运行检测页面异常与水合错误，不复用用户库。

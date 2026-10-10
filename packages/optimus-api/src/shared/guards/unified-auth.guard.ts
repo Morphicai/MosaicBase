@@ -288,7 +288,7 @@ export class UnifiedAuthGuard implements CanActivate {
 
       // 解析 token 获取用户信息
       const payload = this.jwtService.decode(token) as any;
-      if (!payload || !payload.id) {
+      if (!payload || !payload.id || payload.mosaicEmbed) {
         throw new UnauthorizedException('Invalid token payload');
       }
 

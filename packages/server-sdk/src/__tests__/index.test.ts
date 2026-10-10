@@ -43,6 +43,38 @@ test("cacheTtlMs=0 关缓存", async () => {
     assert.equal(calls(), 2);
 });
 
+test("delegated identity cache expires with the token, before the configured TTL", async () => {
+    const realNow = Date.now;
+    let now = 2_000_000;
+    Date.now = () => now;
+    try {
+        const calls = mockFetch(async () => okResponse({ active: true, expiresAt: 2001 }));
+        const sdk = new OptimusServerSdk({ baseUrl: "http://x/api", cacheTtlMs: 60000 });
+        await sdk.introspect("limited");
+        now += 500;
+        await sdk.introspect("limited");
+        assert.equal(calls(), 1);
+        now += 501;
+        await sdk.introspect("limited");
+        assert.equal(calls(), 2);
+    } finally {
+        Date.now = realNow;
+    }
+});
+
+test("admin introspection defaults to the consumer service, client audience remains optional", async () => {
+    const requests: Record<string, unknown>[] = [];
+    (globalThis as any).fetch = async (_input: unknown, init: RequestInit) => {
+        requests.push(JSON.parse(String(init.body)));
+        return okResponse({ active: true });
+    };
+    const sdk = new OptimusServerSdk({ baseUrl: "http://x/api", serviceKey: "audit-demo", serviceIdentitySecret: "fixture-derived-secret", cacheTtlMs: 0 });
+    await sdk.introspect("limited", "admin");
+    await sdk.introspect("client", "client");
+    assert.equal(requests[0].audience, "audit-demo");
+    assert.equal(requests[1].audience, undefined);
+});
+
 test("HTTP 非 200 抛错而不是返回 inactive", async () => {
     mockFetch(async () => new Response("busy", { status: 503 }));
     const sdk = new OptimusServerSdk({ baseUrl: "http://x/api" });

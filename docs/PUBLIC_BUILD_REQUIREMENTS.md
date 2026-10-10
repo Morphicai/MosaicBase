@@ -309,20 +309,19 @@ P1 候选：版本记录查看与取回、多人并发编辑冲突保护、站�
 与 C 端语言路由。详见 [Public Build 基线](public-build/BASELINE.md) 与
 [现状总览](public-build/CURRENT_STATE.md)。
 
-**汇总：已闭环 2 / 12；部分留存 4 / 12；需重做 1 / 12；未开始 5 / 12。**
-发布后任务单独统计：0 / 1。
+任务状态以表中每项实际范围与验收为准，不再沿用基线时的汇总比例。AI 翻译等待 Agent 基础，T09 备份恢复按用户要求延期。
 
 | 任务 | 可交付结果 | 依赖 | 状态 | 基线实况 / 缺口 | 证据 |
 | --- | --- | --- | --- | --- | --- |
 | [T01 发布范围与技术决策](public-build/tasks/01-release-baseline.md) | 首版页面、后台方案、部署/语言基线与阶段安排 | 无 | **已闭环** | 决策已落定。注意 D-03/D-04 的后台与 Docker 前提与当前基线不符，见下方说明 | [决策已部分失效](history/public-build-v1-deliverables/TECHNICAL_BASELINE.md)、[核对记录](history/public-build/T01_BASELINE_REVIEW.md) |
 | [T02 Docker 与首次安装](public-build/tasks/02-runtime-install.md) | 干净部署 → Setup → 登录 → 重建保留数据 | T01 | **需重做** | `docker-compose.cms.yml`（146 行、8 服务）与整个 `docker/` 目录不在基线；`Dockerfile` 仅 1 个 target（原 7 个）。根 `Dockerfile` 与 `docker-compose.prod.yml` 尚在 | [验收](history/public-build/T02_RUNTIME_ACCEPTANCE.md) |
 | [T03 品牌与设计组件](public-build/tasks/03-brand-design-system.md) | 品牌、Logo、设计变量、shadcn 组件与范例 | T01 | **部分留存** | Mosaic Base/B2 品牌与备用变体已固定；新后台表单、侧栏和列表实际使用官方 shadcn 组件、浅深语义变量，来源与许可已记录。跨应用复用继续按后续页面接入验收，公开品牌使用声明由 T10 落实 | [品牌指南](BRAND.md)、[新后台组件用法](../packages/mosaic-admin/README.md)、[本轮基础验收](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md) |
-| [T04 后台入口与权限工作台](public-build/tasks/04-admin-workspace.md) | Setup/登录 → 角色导航 → 工作台 → 退出/异常 | T01、T03 | **已闭环** | 新 mosaic-admin 已创建，Setup、验证码登录、HttpOnly 会话、当前权限快照、导航、退出、过期与故障重试经全新 SQLite 浏览器验证；360/768/1440 和键盘通过。生产 Caddy/Docker 切换由 T02 处理 | [新后台用法](../packages/mosaic-admin/README.md)、[本轮验收](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md) |
-| [T05 内容与媒体发布](public-build/tasks/05-content-media-publishing.md) | 分类/文章 → 图片 → 草稿/预览 → 发布/撤下 → 公开读取 | T04 | **部分留存** | 数据层和版本发布隔离已留存；新后台已接真实只读文章列表、搜索、筛选与分页。编辑器、媒体上传、授权预览、发布/撤下尚未在新后台交付 | [本轮只读列表验收](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)、[历史数据层验收](history/public-build/T05_CONTENT_MEDIA_ACCEPTANCE.md) |
+| [T04 后台入口与权限工作台](public-build/tasks/04-admin-workspace.md) | Setup/登录 → 角色导航 → 工作台 → 退出/异常 | T01、T03 | **已闭环** | 新 mosaic-admin 支持 Setup、验证码登录、HttpOnly 会话、权限导航、退出及过期/故障重试；动态应用目录与真实 iframe 宿主补齐服务限定身份、第三方隔离和主题/语言同步。生产 Caddy/Docker 切换由 T02 处理 | [新后台用法](../packages/mosaic-admin/README.md)、[基础验收](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)、[嵌入验收](../openspec/changes/archive/2026-10-10-public-build-admin-embed-parity/verification.md) |
+| [T05 内容与媒体发布](public-build/tasks/05-content-media-publishing.md) | 分类/文章 → 图片 → 草稿/预览 → 发布/撤下 → 公开读取 | T04 | **部分留存** | 新后台已有分类、Tiptap 编辑、真实媒体上传/选取、草稿、授权预览与发布/撤下，按已归档模块验收；整版复验与部署仍需收口，不能以早期只读列表描述当前能力 | [本轮只读列表验收](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)、[历史数据层验收](history/public-build/T05_CONTENT_MEDIA_ACCEPTANCE.md) |
 | [T06 站点配置与官网博客](public-build/tasks/06-site-config-portal.md) | 后台改内容/配置 → SSR 官网博客 → SEO/缓存正确 | T03、T05 | **已完成** | 站点配置只保留通用 7 字段（publicUrl/logo/name/seo/语言）；首页/页脚迁出到内容层；T07 译文闭环与 T07 收尾（搜索/新闻跳转/查看文档按钮）已完成 | [本轮站点瘦身](../openspec/changes/archive/2026-10-10-public-build-site-config-slim/verification.md)、[Portal 验收](public-build/PORTAL_WIRING_ACCEPTANCE.md) |
 | [T07 内容与界面多语言](public-build/tasks/07-localization.md) | 译文分别发布 → 语言切换 → 正确 URL/索引与本地字典 | T06 | **已完成（后台窄屏未测）** | 后台新增译文工作区（按站点启用语言显示 当前/已发布/草稿/已撤下/缺失、创建译文、撤下、列表译文列）；C 端文章页切换指向译文本身并隐藏无译文语言，补 `x-default`、中英文案与 404 前缀，sitemap 不再含混合语言模板页；A-05 在真实浏览器与未登录视角下通过，Portal 在 360/768/1440 不溢出。未做：Accept-Language 协商、标签筛选、模板页翻译；后台编辑页窄屏、键盘操作未测 | [Portal 验收](public-build/PORTAL_WIRING_ACCEPTANCE.md)、[本轮验收](../openspec/changes/archive/2026-10-10-public-build-t07-translation-closure/verification.md) |
-| [T08 用户与认证管理](public-build/tasks/08-users-auth-management.md) | 管理账号/角色/来源 → 登录 → 停用/退出 → 受控恢复 | T04 | **已完成** | 新后台交付 4 个页面（/users、/roles、/client-users、/auth-providers）与导航「用户与访问」；后端补 C 端用户管理面 3 端点与 `platform:client-user:read/write`；新增 `optimus admin reset-password <account>` 受控 CLI（直连 SQLite，一次性随机密码）；A-06/A-07 通过：编辑者可行为被授予者（403 越权）、停用后原 JWT 401、CLI 恢复后可重新登录；秘密类字段 `auth/control/summary` 内未见回显 | [本轮验收](../openspec/changes/archive/2026-10-09-public-build-t08-users-auth/verification.md) |
-| [T09 完整数据备份与恢复](public-build/tasks/09-backup-recovery.md) | 备份 → 干净实例恢复 → 账号/配置/文章/图片可用 | T02、T05 | **未开始** | 后端备份模块在（`system/database-backup`）；跨实例恢复演练未做 | — |
+| [T08 用户与认证管理](public-build/tasks/08-users-auth-management.md) | 管理账号/角色/来源 → 登录 → 停用/退出 → 受控恢复 | T04 | **已完成** | 新后台支持运营账号、角色与 C 端用户；认证控制台补齐来源接入/检查/方式导入、项目发布/公开预览、目录/关联策略/争议与归档恢复。认证控制面保持超级管理员边界，供应商凭据密写不回显；实际 AuthSDK 本地注册登录、来源撤销及恢复为暂停验证通过。云授权、邮件/SMS 和远程凭据轮换另按真实供应商验收 | [账号验收](../openspec/changes/archive/2026-10-09-public-build-t08-users-auth/verification.md)、[认证闭环](../openspec/changes/archive/2026-10-10-public-build-auth-console-parity/verification.md) |
+| [T09 完整数据备份与恢复](public-build/tasks/09-backup-recovery.md) | 备份 → 干净实例恢复 → 账号/配置/文章/图片可用 | T02、T05 | **延期** | 后端备份模块在（`system/database-backup`）；跨实例恢复演练未做 | — |
 | [T10 开源安全与使用文档](public-build/tasks/10-open-source-readiness.md) | 许可/秘密/依赖处置 → 公开指南 → 首次部署/API 接入 | T01–T09 | **未开始** | `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md` 均缺失；许可证已定 MIT，版权主体等子项待落实；Dependabot 报 555 项依赖漏洞（28 critical），待按生产可达范围复核 | — |
 | [T11 官方演示部署](public-build/tasks/11-official-demo.md) | 同版公网演示 → 受限体验 → 数据边界/清理 → 文档入口 | T06–T10 | **未开始** | 无演示域名/服务器；公开演示已定只读，不外发管理员账号 | — |
 | [T12 整版验收与公开发布](public-build/tasks/12-public-release.md) | A-01–A-12 复验 → 标签/镜像/演示一致 → 发布与反馈 | T01–T11 | **未开始** | 根 `version: 0.0.1`；无 `CHANGELOG`；目标 `v0.1.0-alpha` | — |
@@ -348,7 +347,9 @@ P1 候选：版本记录查看与取回、多人并发编辑冲突保护、站�
 
 | 项 | 现状 |
 | --- | --- |
-| C 端与后台接上本版数据层 | C 端数据接线已完成，SDK 已支持语言；新后台的文章语言管理与站点配置界面仍待实施 |
+| C 端与后台接上本版数据层 | C 端数据接线、文章译文与通用站点配置已交付；动态词条由公开 API/I18nSDK 在博客提示和文档页面消费 |
+
+基础服务治理不另混入 T09 备份：`/services` 已完成登记/发现、Gateway 状态、声明审批、安装失败/重试及事件，并保护内置服务；见 [服务验收](../openspec/changes/archive/2026-10-10-public-build-service-ops-parity/verification.md)。子应用宿主沿用该目录，不表示 module 微前端或具体业务服务的全部页面已经迁完。
 
 ### 9.3 T01 决策与基线的不一致
 

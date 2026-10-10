@@ -19,19 +19,22 @@ function useEmbed() {
   useEffect(() => {
     const sdk = window.OptimusAdminEmbed;
     if (!sdk) return setState({ status: "error", context: null, error: "缺少 admin-embed.js" });
-    const baseOrigin = document.referrer ? new URL(document.referrer).origin : "";
+    const baseOrigin = new URL(document.baseURI).origin;
     if (!baseOrigin) return setState({ status: "error", context: null, error: "未检测到管理后台来源" });
-    sdk.init({ baseOrigin }).then(
+    const stopToken = sdk.onTokenRefresh(token => setState(prev => ({ ...prev, context: prev.context ? { ...prev.context, token } : null })));
+    const stopContext = sdk.onContextChange(context => setState(prev => ({ ...prev, context: prev.context ? { ...prev.context, ...context } : null })));
+    sdk.init({ baseOrigin, timeoutMs: 10000 }).then(
       (context) => setState({ status: "ready", context, error: null }),
       (error) => setState({ status: "error", context: null, error: error.message }),
     );
+    return () => { stopToken(); stopContext(); };
   }, []);
   return state;
 }
 
 async function request(path, token, options = {}) {
   const headers = { Authorization: `Bearer ${token}`, ...(options.body ? { "Content-Type": "application/json" } : {}) };
-  const response = await fetch(path, { ...options, headers: { ...headers, ...(options.headers || {}) } });
+  const response = await fetch(new URL(path.replace(/^\/admin\/order\//, ""), document.baseURI), { ...options, headers: { ...headers, ...(options.headers || {}) } });
   const body = await response.json().catch(() => ({}));
   if (!response.ok || body.code !== 200) throw new Error(body.msg || body.message || `请求失败(${response.status})`);
   return body.data;

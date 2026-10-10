@@ -90,6 +90,10 @@ export interface IntrospectResult {
     user?: Record<string, unknown>;
     /** 仅 admin token 有;超管为 ["*"] */
     perms?: string[];
+    /** Short-lived delegated admin identity, confined to this target service and scope. */
+    embed?: { ownerKey: string; serviceKey: string; scope: string; trustLevel?: ServiceTrustLevel };
+    /** Authoritative token expiry, Unix seconds. */
+    expiresAt?: number;
     /** 仅 service token 有 */
     service?: ServiceIdentity;
 }
@@ -183,6 +187,7 @@ export class OptimusServerSdk {
      * 返回 { active: false }——"验证过了、是假的"和"没验证成"是两回事
      */
     async introspect(token: string, type: TokenType = "admin", audience?: string): Promise<IntrospectResult> {
+        if (type === "admin" && audience === undefined) audience = this.serviceKey;
         const key = `${type}:${audience || ""}:${token}`;
         const now = Date.now();
         const hit = this.cache.get(key);
@@ -207,7 +212,8 @@ export class OptimusServerSdk {
 
         const result = body.data;
         if (this.cacheTtlMs > 0) {
-            this.cache.set(key, { result, expiresAt: now + this.cacheTtlMs });
+            const tokenExpiry = typeof result.expiresAt === "number" ? result.expiresAt * 1000 : Infinity;
+            this.cache.set(key, { result, expiresAt: Math.min(now + this.cacheTtlMs, tokenExpiry) });
             // 顺手清过期项,别让 map 无界涨
             if (this.cache.size > 10_000) {
                 for (const [k, v] of this.cache) if (v.expiresAt <= now) this.cache.delete(k);

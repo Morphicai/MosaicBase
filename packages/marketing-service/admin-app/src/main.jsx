@@ -12,14 +12,16 @@ function useEmbed() {
   useEffect(() => {
     const sdk = window.OptimusAdminEmbed;
     if (!sdk) return setState({ status: "error", error: "缺少 admin-embed.js" });
-    // 子应用与管理基座通常是不同 origin；握手目标必须取 iframe 的 referrer，
-    // 不能用 window.location.origin，否则消息会发回子应用自己而不是基座。
-    const baseOrigin = document.referrer ? new URL(document.referrer).origin : "";
+    // 宿主为隔离 iframe 设置 baseURI；无需访问父页面或依赖 referrer。
+    const baseOrigin = new URL(document.baseURI).origin;
     if (!baseOrigin) return setState({ status: "error", error: "未检测到基座来源，本页需要从管理后台 embed 入口打开" });
-    sdk.init({ baseOrigin }).then(
+    const stopToken = sdk.onTokenRefresh(token => setState(prev => ({ ...prev, context: prev.context ? { ...prev.context, token } : null })));
+    const stopContext = sdk.onContextChange(context => setState(prev => ({ ...prev, context: prev.context ? { ...prev.context, ...context } : null })));
+    sdk.init({ baseOrigin, timeoutMs: 10000 }).then(
       (context) => setState({ status: "ready", context, error: null }),
       (error) => setState({ status: "error", error: error.message }),
     );
+    return () => { stopToken(); stopContext(); };
   }, []);
   return state;
 }

@@ -45,6 +45,7 @@
 
 - [平台架构](../ARCHITECTURE.md)、[路线图](../ROADMAP.md)、[能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md)。
 - [基础设施现状与目标](INFRASTRUCTURE_ABSTRACTION.md)、[环境](ENVIRONMENT.md)、[端口](PORT_ALLOCATION.md)。
+- [管理子应用接入](../packages/admin-embed/README.md)：动态菜单、服务限定身份、第三方隔离及 SDK 协议。
 - [Gateway 路由](GATEWAY_SCOPE_ROUTING.md)、[第三方服务接入](THIRD_PARTY_ONBOARDING.md)。
 - [安全模型](SECURITY_MODEL.md)、[面向使用者的安全说明](SECURITY_FOR_CUSTOMERS.md)。
 - [权限使用说明](PERMISSION_GUIDE.html)、[权限技术设计](PERMISSION_MODEL.html)。

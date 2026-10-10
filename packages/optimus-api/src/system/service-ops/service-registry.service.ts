@@ -54,6 +54,8 @@ export interface ServiceEntry {
 /** embed 菜单节点。父节点可以没有 embedUrl(纯分组,点击只展开) */
 export interface EmbedMenuNode {
     key: string;
+    scope?: string;
+    trustLevel?: ServiceTrustLevel;
     menuTitle: string;
     menuIcon?: string;
     permCode?: string;
@@ -351,6 +353,8 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
 
         const toNode = (e: (typeof all)[number]): EmbedMenuNode => ({
             key: e.key,
+            scope: e.scope,
+            trustLevel: e.trustLevel,
             menuTitle: e.menuTitle || e.name,
             menuIcon: e.menuIcon,
             permCode: e.permCode,

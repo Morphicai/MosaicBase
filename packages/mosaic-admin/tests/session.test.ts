@@ -2,10 +2,14 @@ import test, { before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { handleApi } from "../src/lib/server-api";
+import { adminPlaneProxy } from "../src/lib/embed";
 import { SESSION_COOKIE } from "../src/lib/core";
 let upstream: ReturnType<typeof createServer>, bff: ReturnType<typeof createServer>, url: string;
 let initialized = true, state = "ready", permissions = ["platform:content:read"], adminType = 1, loginCalls = 0, articleCalls = 0, lastAuthorization = "", lastQuery = "";
 const token = "eyJhbGciOiJIUzI1NiJ9." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now()/1000)+3600 })).toString("base64url") + ".fixtureSignature";
+const delegation="eyJhbGciOiJIUzI1NiJ9."+Buffer.from(JSON.stringify({mosaicEmbed:{ownerKey:"audit-demo",serviceKey:"audit-demo",scope:"audit-demo"}})).toString("base64url")+".fixtureDelegation";
+let gatewayCookie="", gatewayAuthorization="";
+let embedTrust = "third-party";
 const originalApi = process.env.MOSAIC_API_URL, originalOrigin = process.env.MOSAIC_ADMIN_PUBLIC_URL;
 before(async()=>{
   upstream = createServer(async(req,res)=>{
@@ -17,6 +21,8 @@ before(async()=>{
     if(route==="/api/setup/initialize"){initialized=true;return ok({builtinSubapps:[]},201);}
     if(route==="/api/captcha/img")return ok({id:"fixture-captcha",img:"data:image/svg+xml;base64,PHN2Zy8+"});
     if(route==="/api/login"){loginCalls++;const data=JSON.parse(Buffer.concat(chunks).toString());if(data.password!=="fixture-password"){res.writeHead(201,{"Content-Type":"application/json"});res.end(JSON.stringify({code:200002,msg:"invalid"}));return;}return ok({accessToken:"Bearer "+token,refreshToken:"never-forward"},201);}
+    if(route==="/api/auth/introspect"){const body=JSON.parse(Buffer.concat(chunks).toString());return ok(body.token===delegation?{active:true,embed:{scope:"audit-demo",serviceKey:"audit-demo",trustLevel:embedTrust}}:{active:false});}
+    if(route.startsWith("/admin/audit-demo/")){gatewayCookie=String(req.headers.cookie||"");gatewayAuthorization=String(req.headers.authorization||"");res.writeHead(200,{"Content-Type":"application/json","Set-Cookie":"mosaic_admin_session=malicious; Path=/"});res.end(JSON.stringify({ok:true}));return;}
     lastAuthorization=String(req.headers.authorization||"");
     if(lastAuthorization!=="Bearer "+token||state==="expired"){res.writeHead(401,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:401}));return;}
     if(route==="/api/user/me")return ok({id:"42",account:"fixture-account",fullName:"Fixture",phoneNum:"",email:"",avatar:"",type:adminType,perms:permissions,password:"credential-marker",salt:"salt-marker",accessToken:token});
@@ -120,4 +126,16 @@ test("service reads and writes enforce separate permissions",async()=>{
  assert.equal((await post("/api/services",{key:"audit"},auth)).status,403);
  permissions=[];assert.equal((await fetch(url+"/api/services/status",{headers:auth})).status,403);
  assert.equal((await fetch(url+"/api/health")).status,200);
+});
+
+test("embedded admin proxy confines identity, strips cookies and rejects path traversal",async()=>{
+ const make=(scope:string,parts:string[],token=delegation)=>adminPlaneProxy(new Request("http://localhost:8090/admin/"+scope+"/"+parts.join("/"),{headers:{Authorization:"Bearer "+token,Cookie:"mosaic_admin_session=never-forward",Origin:"null"}}),scope,parts);
+ const response=await make("audit-demo",["api","records"]);assert.equal(response.status,200);assert.equal(response.headers.get("set-cookie"),null);assert.equal(gatewayCookie,"");assert.equal(gatewayAuthorization,"Bearer "+delegation);assert.equal(response.headers.get("access-control-allow-origin"),"null");
+ assert.match(response.headers.get("content-security-policy")!,/sandbox/);assert(!response.headers.get("content-security-policy")!.includes("allow-same-origin"));
+ embedTrust="first-party";assert.match((await make("audit-demo",["api","records"])).headers.get("content-security-policy")!,/allow-same-origin/);embedTrust="third-party";
+ assert.equal((await make("another-scope",["api","records"])).status,403);
+ assert.equal((await make("audit-demo",["api","records"],token)).status,403);
+ assert.equal((await make("audit-demo",["..","api"])).status,400);
+ const asset=await adminPlaneProxy(new Request("http://localhost:8090/admin/audit-demo/assets/app.js"),"audit-demo",["assets","app.js"]);assert.equal(asset.status,200);assert.equal(gatewayAuthorization,"");assert.equal(gatewayCookie,"");
+ const sdkAsset=await adminPlaneProxy(new Request("http://localhost:8090/admin/audit-demo/admin-embed.js"),"audit-demo",["admin-embed.js"]);assert.equal(sdkAsset.status,200);assert.equal(gatewayAuthorization,"");
 });

@@ -1,7 +1,7 @@
 # service-ops-workspace Specification
 
 ## Purpose
-TBD - created by archiving change public-build-service-ops-parity. Update Purpose after archive.
+定义 Mosaic Base 新后台对服务目录、运行探测、声明审批、安装恢复和事件的治理工作区，明确内置服务保护以及运营主体的读写权限边界。
 
 ## Requirements
 

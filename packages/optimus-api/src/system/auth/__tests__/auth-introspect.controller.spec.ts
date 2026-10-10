@@ -7,13 +7,13 @@ import { AuthIntrospectController } from "../auth-introspect.controller";
 import { REQUIRED_GRANT_KEY } from "../../../shared/decorators/require-grant.decorator";
 
 const mkController = (
-    overrides: Partial<Record<"verifyToken" | "validateUser" | "verifyClient" | "verifyService" | "getService", any>> = {},
+    overrides: Partial<Record<"verifyToken" | "validateUser" | "verifyClient" | "verifyService" | "getService" | "getRaw" | "getTarget", any>> = {},
 ) => {
     const userService = { verifyToken: overrides.verifyToken ?? jest.fn().mockReturnValue(null) } as any;
     const authService = { validateUser: overrides.validateUser ?? jest.fn() } as any;
     const clientUserService = { verifyToken: overrides.verifyClient ?? jest.fn().mockResolvedValue(null) } as any;
     const serviceTokenService = { verify: overrides.verifyService ?? jest.fn().mockReturnValue(null) } as any;
-    const serviceRegistry = { getByKey: overrides.getService ?? jest.fn().mockResolvedValue(null) } as any;
+    const serviceRegistry = { getRawByKey: overrides.getRaw ?? jest.fn(), resolveGatewayTarget: overrides.getTarget ?? jest.fn(), getByKey: overrides.getService ?? jest.fn().mockResolvedValue(null) } as any;
     return new AuthIntrospectController(authService, userService, clientUserService, serviceTokenService, serviceRegistry);
 };
 
@@ -156,4 +156,21 @@ describe("AuthIntrospectController", () => {
         }
         await expect(c.introspect({ token: "", type: "admin" }, req)).rejects.toThrow(HttpException);
     });
+});
+
+describe("scoped embed identities", () => {
+ const descriptor={ownerKey:"demo",scope:"demo",serviceKey:"demo-service"};
+ const controller=(disabled=false,perms=["demo:records:read"])=>mkController({verifyToken:()=>({id:"1",exp:Math.floor(Date.now()/1000)+60,mosaicEmbed:descriptor}),validateUser:async()=>({id:"1",type:1,account:"editor",perms}),getRaw:async()=>({scope:"demo",enabled:!disabled,entryType:"embed",permCode:"demo:records:read"}),getTarget:async()=>({serviceKey:"demo-service"})});
+ it("requires the actual target audience",async()=>{
+  expect((await controller().introspect({token:"fixture",type:"admin",audience:"wrong"},mkReq())).data).toEqual({active:false});
+  expect((await controller().introspect({token:"fixture",type:"admin",audience:"demo-service"},mkReq())).data).toMatchObject({active:true,embed:descriptor});
+ });
+ it("rejects disabled entries and revoked entry permission",async()=>{
+  expect((await controller(true).introspect({token:"fixture",audience:"demo-service"},mkReq())).data).toEqual({active:false});
+  expect((await controller(false,[]).introspect({token:"fixture",audience:"demo-service"},mkReq())).data).toEqual({active:false});
+ });
+ it("a different authenticated service cannot introspect this delegation",async()=>{
+  const req=mkReq();req.serviceIdentity={key:"attacker-service"};
+  expect((await controller().internalIntrospect({token:"fixture",audience:"demo-service"},req)).data).toEqual({active:false});
+ });
 });

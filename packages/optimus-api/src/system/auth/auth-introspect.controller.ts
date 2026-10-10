@@ -1,3 +1,4 @@
+import { canOpenEmbed } from "./embed-permissions";
 import { Body, Controller, HttpException, HttpStatus, Post, Req, UseGuards } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Request } from "express";
@@ -125,14 +126,27 @@ export class AuthIntrospectController {
         }
 
         // admin 分支。verifyToken 名不副实:它返回的是整个 jwt payload,不是 id
-        const payload = this.userService.verifyToken(token) as unknown as { id?: string } | null;
+        const payload = this.userService.verifyToken(token) as unknown as { id?: string; exp?: number; mosaicEmbed?: { ownerKey: string; serviceKey: string; scope: string } } | null;
         if (!payload?.id) return inactive;
         try {
             const user = await this.authService.validateUser({ id: String(payload.id) });
             if (!user) return inactive;
+            const embed = payload.mosaicEmbed;
+            let trustLevel: string | undefined;
+            if (embed) {
+                if (body.audience !== embed.serviceKey || ((req as any).serviceIdentity?.key && (req as any).serviceIdentity.key !== embed.serviceKey)) return inactive;
+                const owner = await this.serviceRegistry.getRawByKey(embed.ownerKey);
+                if (!owner || owner.scope !== embed.scope || !canOpenEmbed(owner, user)) return inactive;
+                trustLevel = owner.trustLevel;
+                const target = await this.serviceRegistry.resolveGatewayTarget(embed.scope, "admin");
+                if (!target || target.serviceKey !== embed.serviceKey) return inactive;
+            }
+
+
             return ResultData.ok({
                 active: true,
                 type: "admin",
+                ...(embed ? { embed: { ...embed, trustLevel }, expiresAt: payload.exp } : {}),
                 user: {
                     id: user.id,
                     account: user.account,

@@ -22,18 +22,27 @@
 })(typeof self !== "undefined" ? self : this, function () {
     "use strict";
 
+    var SUPPORTED_PROTOCOL_VERSIONS = [1];
+
     var state = {
         baseOrigin: null,
         context: null, // 握手拿到的 { token, user, perms, locale, theme }
         refreshCallbacks: [],
+        contextCallbacks: [],
         pendingTokenResolvers: [],
     };
 
     function onMessage(event) {
-        if (!state.baseOrigin || event.origin !== state.baseOrigin) return; // 非基座消息,丢
+        if (!state.baseOrigin || event.origin !== state.baseOrigin || event.source !== window.parent) return; // 非基座消息,丢
         var msg = event.data;
         if (!msg || typeof msg.type !== "string") return;
 
+        if (msg.type === "optimus:context" && msg.payload && state.context) {
+            if (typeof msg.payload.locale === "string") state.context.locale = msg.payload.locale;
+            if (["light", "dark"].indexOf(msg.payload.theme) >= 0) state.context.theme = msg.payload.theme;
+            state.contextCallbacks.forEach(function(cb) { cb({ locale: state.context.locale, theme: state.context.theme }); });
+        }
+        if (msg.type === "optimus:error") state.pendingTokenResolvers.splice(0).forEach(function(resolve) { if(resolve.reject) resolve.reject(new Error("嵌入身份不可用")); });
         if (msg.type === "optimus:token" && msg.payload && msg.payload.token) {
             if (state.context) state.context.token = msg.payload.token;
             state.refreshCallbacks.forEach(function (cb) {
@@ -69,8 +78,17 @@
             }, timeoutMs);
 
             function onHandshake(event) {
-                if (event.origin !== state.baseOrigin) return;
+                if (event.origin !== state.baseOrigin || event.source !== window.parent) return;
                 var msg = event.data;
+                if (msg && msg.type === "optimus:host-ready") { window.parent.postMessage({type:"optimus:ready",version:SUPPORTED_PROTOCOL_VERSIONS[0]},state.baseOrigin); return; }
+                if (msg && msg.type === "optimus:error" && msg.payload && msg.payload.code === "UNSUPPORTED_VERSION") {
+                    if (settled) return;
+                    settled = true;
+                    clearTimeout(timer);
+                    window.removeEventListener("message", onHandshake);
+                    reject(new Error(msg.payload.message || "基座不支持当前握手协议版本"));
+                    return;
+                }
                 if (!msg || msg.type !== "optimus:handshake" || !msg.payload) return;
                 if (settled) return;
                 settled = true;
@@ -82,7 +100,7 @@
 
             window.addEventListener("message", onHandshake);
             if (window.parent && window.parent !== window) {
-                window.parent.postMessage({ type: "optimus:ready", version: 1 }, state.baseOrigin);
+                window.parent.postMessage({ type: "optimus:ready", version: SUPPORTED_PROTOCOL_VERSIONS[0] }, state.baseOrigin);
             }
             // 不在 iframe 里就没人回话,等 timeout reject 即可
         });
@@ -101,6 +119,7 @@
                 clearTimeout(timer);
                 resolve(token);
             }
+            wrapped.reject = function(error) { clearTimeout(timer); reject(error); };
             state.pendingTokenResolvers.push(wrapped);
             window.parent.postMessage({ type: "optimus:refresh-token" }, state.baseOrigin);
         });
@@ -116,9 +135,21 @@
     }
 
     /** 读当前握手上下文(未握手为 null) */
+    function onContextChange(cb) {
+        state.contextCallbacks.push(cb);
+        return function() { var i = state.contextCallbacks.indexOf(cb); if(i >= 0) state.contextCallbacks.splice(i, 1); };
+    }
+
     function getContext() {
         return state.context;
     }
 
-    return { init: init, requestToken: requestToken, onTokenRefresh: onTokenRefresh, getContext: getContext };
+    return {
+        init: init,
+        requestToken: requestToken,
+        onTokenRefresh: onTokenRefresh,
+        getContext: getContext,
+        onContextChange: onContextChange,
+        supportedProtocolVersions: SUPPORTED_PROTOCOL_VERSIONS.slice(),
+    };
 });

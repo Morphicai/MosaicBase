@@ -1,3 +1,4 @@
+import { embedApi } from "./embed";
 import { serviceManagement } from "./service-management";
 import { authManagement } from "./auth-management";
 import { matches } from "@optimus/permission";
@@ -55,6 +56,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     // ── 需要认证的读路径 ─────────────────────────────────────────────
     const token = readToken(request.headers);
     const user = await currentAdmin(token);
+    if (route.startsWith("embed/")) return await embedApi(request, route, user, token!);
     if (route === "services" || route.startsWith("services/") || route === "events") return await serviceManagement(request, route, user, token!, publicOrigin());
     if (route.startsWith("auth/")) return await authManagement(request, route, user, token!, publicOrigin());
 

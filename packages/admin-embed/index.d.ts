@@ -21,3 +21,6 @@ export function requestToken(): Promise<string>;
 export function onTokenRefresh(cb: (token: string) => void): () => void;
 export function getContext(): EmbedContext | null;
 export const supportedProtocolVersions: number[];
+
+/** Receive live host theme and interface-language changes. */
+export function onContextChange(cb: (context: Pick<EmbedContext, "locale" | "theme">) => void): () => void;

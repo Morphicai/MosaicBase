@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 /**
  * 包一层 @optimus/admin-embed(全局 UMD,由 index.html 的 <script> 标签引入)。
- * baseOrigin 取 document.referrer——iframe 被基座加载时浏览器会带这个头,
- * 协议本身(EmbedFrame/admin-embed)不接受额外改造,不能靠 query 参数传。
+ * baseOrigin 取宿主设置的 document.baseURI，支持同源 iframe 与隔离 srcDoc。
  *
  * 返回 { status, token, perms, error }。status: 'handshaking' | 'ready' | 'error'。
  */
@@ -18,7 +17,7 @@ export function useEmbedAuth() {
             return;
         }
 
-        const baseOrigin = document.referrer ? new URL(document.referrer).origin : "";
+        const baseOrigin = new URL(document.baseURI).origin;
         if (!baseOrigin) {
             setState({
                 status: "error",
@@ -29,7 +28,7 @@ export function useEmbedAuth() {
             return;
         }
 
-        sdk.init({ baseOrigin })
+        sdk.init({ baseOrigin, timeoutMs: 10000 })
             .then((ctx) => {
                 tokenRef.current = ctx.token;
                 setState({ status: "ready", token: ctx.token, perms: ctx.perms || [], error: null });

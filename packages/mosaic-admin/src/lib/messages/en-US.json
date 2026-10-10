@@ -295,5 +295,15 @@
     "thisChangesServiceRoutingOrAvailableCapabilitiesConfirmToContinue": "This changes service routing or available capabilities. Confirm to continue.",
     "done": "Done",
     "confirm": "Confirm"
+  },
+  "embedUi": {
+    "identityUnavailable": "Unable to establish an embedded identity",
+    "loadFailed": "Unable to load admin page",
+    "unsupportedProtocol": "Unsupported child protocol",
+    "identityExpired": "Identity expired",
+    "handshakeTimeout": "Child handshake timed out. Check the service or retry.",
+    "connected": "Identity delivered",
+    "connecting": "Connecting",
+    "retry": "Retry"
   }
 }

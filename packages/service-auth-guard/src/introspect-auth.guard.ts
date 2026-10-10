@@ -182,7 +182,7 @@ export class IntrospectAuthGuard implements CanActivate {
 
     private async introspect(token: string, type: "admin" | "client"): Promise<IntrospectResult> {
         try {
-            return await this.sdk.introspect(token, type);
+            return await this.sdk.introspect(token, type, type === "admin" ? this.serviceKey : undefined);
         } catch (error) {
             // 主服务不可达时按未认证处理,不能让鉴权失败悄悄放行
             this.logger.warn(`introspect 调用失败: ${(error as Error).message}`);

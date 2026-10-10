@@ -25,7 +25,7 @@ api.stdout.on('data',()=>{}); api.stderr.on('data',()=>{});
 api.on('exit',code=>{if(code)readyReject(new Error(`Acceptance API exited (${code})`));});
 const command = action => new Promise((yes,no)=>{const id=crypto.randomUUID();const timer=setTimeout(()=>{requests.delete(id);no(new Error('Fixture command timed out: '+action.action));},10000);requests.set(id,[value=>{clearTimeout(timer);yes(value);},error=>{clearTimeout(timer);no(error);}]);api.send({id,...action},error=>{if(error){clearTimeout(timer);requests.delete(id);no(error);}});});
 const freePort=()=>new Promise(yes=>{const s=createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>yes(p));});});
-let admin, portal, sample, browser;
+let admin, portal, sample, browser, editorPrepared=false;
 const checks=[];
 async function check(name, fn) { await fn();checks.push(name);console.log('PASS '+name); }
 try {
@@ -33,12 +33,22 @@ try {
   const adminPort = await freePort();
   const origin = `http://127.0.0.1:${adminPort}`;
   // Separate output folder prevents dev/build corruption of the user's running server.
-  admin = spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),'dev','-p',String(adminPort),'-H','127.0.0.1'],{cwd:join(root,'packages/mosaic-admin'),env:{...process.env,MOSAIC_API_URL:`http://127.0.0.1:${apiPort}/api`,MOSAIC_ADMIN_PUBLIC_URL:origin,MOSAIC_ADMIN_OUTPUT_DIR:outputFolder},stdio:['ignore','pipe','pipe']});
+  const adminEnv={...process.env,MOSAIC_API_URL:`http://127.0.0.1:${apiPort}/api`,MOSAIC_ADMIN_PUBLIC_URL:origin,MOSAIC_ADMIN_OUTPUT_DIR:outputFolder};
+  const production=process.env.MOSAIC_ACCEPTANCE_PRODUCTION==='true';
+  if(production) {
+    const build=spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),'build'],{cwd:join(root,'packages/mosaic-admin'),env:adminEnv,stdio:['ignore','pipe','pipe']});
+    let output='';build.stdout.on('data',data=>output+=data);build.stderr.on('data',data=>output+=data);
+    const code=await new Promise((resolve,reject)=>{build.on('error',reject);build.on('exit',resolve);});
+    writeFileSync(join(artifacts,'admin-build.log'),output);
+    assert.equal(code,0,'Production admin build failed; see '+artifacts+'/admin-build.log');
+    console.log('PASS production admin build');
+  }
+  admin = spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),production?'start':'dev','-p',String(adminPort),'-H','127.0.0.1'],{cwd:join(root,'packages/mosaic-admin'),env:adminEnv,stdio:['ignore','pipe','pipe']});
   admin.stdout.on('data',()=>{});admin.stderr.on('data',()=>{});
   for(let i=0;i<120;i++){try{const r=await fetch(origin+'/setup',{signal:AbortSignal.timeout(2000)});if(r.ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
   browser=await chromium.launch({headless:true});
   const context=await browser.newContext({viewport:{width:1440,height:1000}});const page=await context.newPage();page.setDefaultTimeout(30000);
-  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',message=>{if(message.type()==='error')console.error('Browser error: '+message.text());if(/hydrated|Hydration failed/.test(message.text()))errors.push(message.text());});
   const password= requireApi('ts-node') ? requireApi('./src/shared/testing/credentials.ts').TEST_ADMIN_PASSWORD : '';
   await page.goto(origin+'/setup');
   await page.locator('input[name="account"]').fill('admin');await page.locator('input[name="password"]').fill(password);
@@ -107,7 +117,7 @@ try {
   await check('SDK docs show live Chinese copy',async()=>{await vp.goto(portalOrigin+'/docs/sdk/i18n');assert.equal(await vp.getByTestId('sdk-i18n-value').innerText(),'后台维护的搜索提示');});
   await vp.screenshot({path:join(artifacts,'sdk-docs.png'),fullPage:true});await visitor.close();
   }
-  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='services') {
+  if(['services','embed'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
     const credentials=await command({action:'service-identity',serviceKey:'audit-demo'});
     sample=fork(join(root,'examples/mosaic-service/server.mjs'),[],{cwd:root,env:{...process.env,MOSAIC_EXAMPLE_SERVICE_KEY:'audit-demo',MOSAIC_EXAMPLE_FAIL_INSTALL:'true',MOSAIC_EXAMPLE_API_URL:`http://127.0.0.1:${apiPort}/api`,MOSAIC_EXAMPLE_IDENTITY_SECRET:credentials.secret},stdio:['ignore','pipe','pipe','ipc']});sample.stdout.on('data',()=>{});sample.stderr.on('data',()=>{});
     const samplePort=await new Promise(resolve=>sample.on('message',m=>{if(m.type==='ready')resolve(m.port);}));
@@ -121,22 +131,72 @@ try {
     await check('manifest review does not adopt self-declared trust',async()=>{const rows=await page.evaluate(async()=>await(await fetch('/api/services')).json());assert.equal(rows.find(r=>r.key==='audit-demo').trustLevel,'third-party');});
     await page.getByRole('tab',{name:'服务目录',exact:true}).click();await service.getByRole('button',{name:'编辑',exact:true}).click();await page.getByLabel('Gateway scope',{exact:true}).fill('audit-demo');await page.getByLabel('服务授权（每行一项）',{exact:true}).fill('auth:introspect');await page.getByLabel('Gateway targets (JSON)',{exact:true}).fill(JSON.stringify({admin:{serviceKey:'audit-demo',basePath:''},internal:{serviceKey:'audit-demo',basePath:''},publicApi:{serviceKey:'audit-demo',basePath:'/api'}}));await page.getByRole('button',{name:'保存服务',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
     await command({action:'probe'});await page.getByRole('button',{name:'刷新',exact:true}).click();await page.getByRole('tab',{name:'运行状态',exact:true}).click();await check('registered service probes through the actual Gateway',async()=>{await page.getByTestId('service-status-audit-demo').waitFor();const statuses=await page.evaluate(async()=>await(await fetch('/api/services/status')).json());assert.equal(statuses.find(s=>s.key==='audit-demo').ok,true);});
+    if(process.env.MOSAIC_ACCEPTANCE_PHASE==='services') {
     await sampleCommand({action:'change-manifest',title:'Approved title',permission:'audit-demo:records:write'});await command({action:'fetch-manifest',key:'audit-demo'});await page.getByRole('button',{name:'刷新',exact:true}).click();await page.getByRole('tab',{name:'声明与安装',exact:true}).click();await manifest.getByRole('button',{name:'批准',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});await check('approval applies a subsequent declaration change',async()=>{const rows=await page.evaluate(async()=>await(await fetch('/api/services')).json());assert.equal(rows.find(r=>r.key==='audit-demo').permCode,'audit-demo:records:write');});
     await sampleCommand({action:'change-manifest',title:'Reviewed title',permission:'audit-demo:records:read'});await command({action:'fetch-manifest',key:'audit-demo'});await page.getByRole('button',{name:'刷新',exact:true}).click();await page.getByRole('tab',{name:'声明与安装',exact:true}).click();await manifest.getByRole('button',{name:'拒绝',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});await check('rejecting pending declaration preserves the effective entry permission',async()=>{const rows=await page.evaluate(async()=>await(await fetch('/api/services')).json());assert.equal(rows.find(r=>r.key==='audit-demo').permCode,'audit-demo:records:write');});
     await page.getByRole('tab',{name:'服务目录',exact:true}).click();await service.getByRole('button',{name:'停用',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});await check('disabling registration takes the Gateway route offline',async()=>{assert.equal((await fetch(`http://127.0.0.1:${apiPort}/admin/audit-demo/`)).status,404);});
     await service.getByRole('button',{name:'下线',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});await check('removal reads back without the directory entry',async()=>{await service.waitFor({state:'hidden'});});
+    } else {
+      await page.evaluate(async baseUrl=>{
+        for(const [key,parentKey] of [['audit-group',null],['audit-subgroup','audit-group']]) {
+          const r=await fetch('/api/services',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,name:key,menuTitle:key,entryType:'none',baseUrl,parentKey,enabled:true})});
+          if(!r.ok)throw new Error('group registration failed');
+        }
+        const rows=await(await fetch('/api/services')).json();const row=rows.find(r=>r.key==='audit-demo');
+        const r=await fetch('/api/services/audit-demo',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...row,parentKey:'audit-subgroup'})});const assertThirdLayer=r.status;
+        if(assertThirdLayer!==400)throw new Error('three-layer directory was not rejected');
+        const valid=await fetch('/api/services/audit-demo',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...row,parentKey:'audit-group'})});if(!valid.ok)throw new Error('tree update failed');
+      },`http://127.0.0.1:${samplePort}`);
+      await page.clock.install();
+      let issued=0;page.on('request',r=>{if(r.url().endsWith('/api/embed/audit-demo/session'))issued++;});
+      await page.goto(origin+'/embed/audit-demo');
+      const frameLocator=page.frameLocator('iframe');await frameLocator.locator('#status').getByText('Connected',{exact:true}).waitFor();
+      await check('dynamic menu loads a real isolated child and authenticated records',async()=>{await page.getByRole('navigation').getByRole('link',{name:'Mosaic demo service',exact:true}).waitFor();await frameLocator.getByText('Welcome to a composable service',{exact:true}).waitFor();});
+      await check('nested directory groups retain the authorized application',async()=>{await page.getByRole('navigation').getByText('audit-group',{exact:true}).waitFor();});
+      await check('a same-origin sibling cannot request the child identity',async()=>{const before=issued;await page.evaluate(()=>window.postMessage({type:'optimus:refresh-token'},location.origin));await page.waitForTimeout(200);assert.equal(issued,before);});
+      const standalone=await context.newPage();const standaloneResponse=await standalone.goto(origin+'/admin/audit-demo/');assert.equal(standaloneResponse.status(),200);assert.match(standaloneResponse.headers()['content-type'],/text\/html/);assert.equal(new URL(standaloneResponse.url()).pathname,'/admin/audit-demo/');
+      await check('direct third-party HTML remains isolated by response CSP',async()=>{assert(await standalone.evaluate(()=>{try{document.cookie;return false;}catch{return true;}}));});await standalone.close();
+      await frameLocator.getByLabel('Record title',{exact:true}).fill('Created through the embedded service');await frameLocator.getByRole('button',{name:'Add record',exact:true}).click();
+      await check('embedded backend write reads back actual data',async()=>{await frameLocator.getByText('Created through the embedded service',{exact:true}).waitFor();});
+      const childFrame=page.frames().find(f=>f!==page.mainFrame());const delegated=await childFrame.evaluate(()=>OptimusAdminEmbed.getContext().token);
+      await check('delegation cannot access platform APIs, a wrong audience or scope',async()=>{assert.equal((await fetch(`http://127.0.0.1:${apiPort}/api/user/me`,{headers:{Authorization:'Bearer '+delegated}})).status,401);const r=await fetch(`http://127.0.0.1:${apiPort}/api/auth/introspect`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:delegated,type:'admin',audience:'another-service'})});assert.equal((await r.json()).data.active,false);assert.equal((await page.request.get(origin+'/admin/another-scope/api/records',{headers:{Authorization:'Bearer '+delegated}})).status(),403);});
+      await check('opaque child cannot read parent DOM or cookies',async()=>{assert(await childFrame.evaluate(()=>{try{parent.document.body;return false;}catch{return true;}}));assert(await childFrame.evaluate(()=>{try{document.cookie;return false;}catch{return true;}}));});
+      const expired=await command({action:'expired-embed-token',key:'audit-demo',scope:'audit-demo'});
+      await check('expired or forged identities are rejected by the real proxy',async()=>{assert.equal((await page.request.get(origin+'/admin/audit-demo/api/records',{headers:{Authorization:'Bearer '+expired.token}})).status(),403);assert.equal((await page.request.get(origin+'/admin/audit-demo/api/records',{headers:{Authorization:'Bearer '+delegated.slice(0,-2)+'xx'}})).status(),403);});
+      const labels=JSON.parse(readFileSync(join(root,'packages/mosaic-admin/src/lib/messages/zh-CN.json'),'utf8'));
+      await page.getByLabel(labels.theme,{exact:true}).click();const dark=await page.evaluate(()=>document.documentElement.classList.contains('dark'));
+      await check('host theme changes reach the child SDK',async()=>{await childFrame.waitForFunction(expected=>document.body.classList.contains('dark')===expected,dark);});
+      await page.getByLabel(labels.language,{exact:true}).selectOption('en-US');
+      await check('host interface language changes reach the child SDK',async()=>{await frameLocator.locator('#context').getByText(/en-US/).waitFor();});
+      await check('identity refresh keeps backend access working',async()=>{await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/embed/audit-demo/session')&&r.status()===200),frameLocator.getByRole('button',{name:'Refresh identity',exact:true}).click()]);await frameLocator.locator('#status').getByText('Connected',{exact:true}).waitFor();});
+      await check('host renews the identity before its 120-second expiry',async()=>{await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/embed/audit-demo/session')&&r.status()===200),page.clock.fastForward(106000)]);});
+      await page.screenshot({path:join(artifacts,'embed.png'),fullPage:true});
+      await command({action:'prepare'});editorPrepared=true;await command({action:'permissions',perms:['platform:i18n:read']});
+      const deniedContext=await browser.newContext();const deniedPage=await deniedContext.newPage();await deniedPage.goto(origin+'/login');await deniedPage.locator('input[name="account"]').fill('mosaic-editor');await deniedPage.locator('input[name="password"]').fill(password);await deniedPage.locator('input[name="verifyCode"]').fill('1111');await deniedPage.getByRole('button',{name:'登录',exact:true}).click();await deniedPage.waitForURL(origin+'/');await deniedPage.goto(origin+'/embed/audit-demo');
+      await check('direct embedded routes refuse users without entry permission',async()=>{await deniedPage.getByRole('heading',{name:labels.forbidden,exact:true}).waitFor();assert.equal(await deniedPage.evaluate(async()=> (await fetch('/api/embed/audit-demo/session',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status),403);});
+      await command({action:'permissions',perms:['platform:i18n:read','audit-demo:records:read']});await deniedPage.goto(origin+'/embed/audit-demo');const readonlyFrame=deniedPage.frameLocator('iframe');await readonlyFrame.locator('#status').getByText('Connected',{exact:true}).waitFor();
+      await check('entry-only user reads the child but cannot write business records',async()=>{await readonlyFrame.getByLabel('Record title',{exact:true}).fill('Denied write');await readonlyFrame.getByRole('button',{name:'Add record',exact:true}).click();await readonlyFrame.locator('#status').getByText('Access denied (403)',{exact:true}).waitFor();});
+      await deniedContext.close();
+      await page.evaluate(async()=>{const rows=await(await fetch('/api/services')).json();const row=rows.find(r=>r.key==='audit-demo');const r=await fetch('/api/services/audit-demo',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...row,trustLevel:'first-party'})});if(!r.ok)throw new Error('trust update failed');});
+      await page.goto(origin+'/embed/audit-demo');
+      await check('trusted first-party navigation loads with its scoped HttpOnly cookie',async()=>{await page.frameLocator('iframe').locator('#status').getByText('Connected',{exact:true}).waitFor();const f=page.frames().find(f=>f!==page.mainFrame());assert(await f.evaluate(()=>parent.document.body!==null));});
+      await page.goto(origin+'/services');
+      await page.evaluate(async()=>{const rows=await(await fetch('/api/services')).json();const row=rows.find(r=>r.key==='audit-demo');const r=await fetch('/api/services/audit-demo',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...row,enabled:false})});if(!r.ok)throw new Error('disable failed');});
+      await check('disabled service revokes even unexpired delegated access',async()=>{assert.equal((await page.request.get(origin+'/admin/audit-demo/api/records',{headers:{Authorization:'Bearer '+delegated}})).status(),403);});
+      const enLabels=JSON.parse(readFileSync(join(root,'packages/mosaic-admin/src/lib/messages/en-US.json'),'utf8'));await page.getByLabel(enLabels.language,{exact:true}).selectOption('zh-CN');
+    }
     await page.screenshot({path:join(artifacts,'services.png'),fullPage:true});
   }
   await page.setViewportSize({width:360,height:780});await page.screenshot({path:join(artifacts,'i18n-mobile.png'),fullPage:true});
   await check('mobile workspace has no horizontal page overflow',async()=>{assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));});
-  await command({action:'prepare'});await command({action:'permissions',perms:['platform:i18n:read']});
+  if(!editorPrepared){await command({action:'prepare'});editorPrepared=true;}await command({action:'permissions',perms:['platform:i18n:read']});
   const editor=await browser.newContext();const ep=await editor.newPage();await ep.goto(origin+'/login');await ep.locator('input[name="account"]').fill('mosaic-editor');await ep.locator('input[name="password"]').fill(password);await ep.locator('input[name="verifyCode"]').fill('1111');await ep.getByRole('button',{name:'登录',exact:true}).click();await ep.waitForURL(origin+'/');await ep.goto(origin+'/i18n?namespace=portal');
   await check('read-only UI and server writes are both denied',async()=>{await ep.getByText('只读',{exact:true}).waitFor();assert.equal(await ep.getByRole('button',{name:'新建词条',exact:true}).count(),0);const status=await ep.evaluate(async()=> (await fetch('/api/i18n/entries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({namespace:'portal',key:'forbidden',translations:{'zh-CN':'denied'}})})).status);assert.equal(status,403);});
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='services'){await command({action:'permissions',perms:['platform:i18n:read','platform:service:read']});await ep.goto(origin+'/services');await check('service read-only operators cannot register or modify services',async()=>{await ep.getByRole('main').getByRole('heading',{name:'微服务管理',exact:true}).waitFor();assert.equal(await ep.getByRole('button',{name:'登记服务',exact:true}).count(),0);assert.equal(await ep.evaluate(async()=> (await fetch('/api/services',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:'denied',name:'denied',baseUrl:'http://invalid.example'})})).status),403);});}
   await ep.goto(origin+'/auth-providers');await check('normal admin cannot open the authentication control plane',async()=>{await ep.getByRole('heading',{name:JSON.parse(readFileSync(join(root,'packages/mosaic-admin/src/lib/messages/zh-CN.json'),'utf8')).forbidden,exact:true}).waitFor();});
-  assert.deepEqual(errors,[]);writeFileSync(join(artifacts,'result.json'),JSON.stringify({checks,artifacts},null,2));console.log('Artifacts: '+artifacts);
+  assert.deepEqual(errors,[]);writeFileSync(join(artifacts,'result.json'),JSON.stringify({checks,artifacts,outputFolder},null,2));console.log('Artifacts: '+artifacts);
 } catch(error) {
-  console.error('Acceptance failure: '+error.message);
+  console.error('Acceptance failure: '+error.message);if(browser){const pages=browser.contexts()[0]?.pages()||[];for(const p of pages)for(const f of p.frames())if(f!==p.mainFrame())try{console.error('Child status: '+await f.locator('#status').innerText());console.error('Child location: '+JSON.stringify(await f.evaluate(()=>({referrer:document.referrer,href:location.href,base:document.baseURI,origin:window.origin}))));}catch{}}
   const page=browser?.contexts()[0]?.pages()[0];if(page){console.error('Visible errors: '+JSON.stringify(await page.getByRole('alert').allTextContents()));await page.screenshot({path:join(artifacts,'failure.png'),fullPage:true});console.error('Failure screenshot: '+artifacts);}
   throw error;
 } finally {

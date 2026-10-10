@@ -6,7 +6,7 @@
   "scripts": {
     "prebuild": "rimraf dist",
     "build": "nest build && npm run build:admin-app",
-    "build:admin-app": "npm --prefix admin-app install --no-audit --no-fund && npm --prefix admin-app run build",
+    "build:admin-app": "node ../../scripts/sync-admin-embed.mjs partner-service && npm --prefix admin-app install --no-audit --no-fund && npm --prefix admin-app run build",
     "start": "nest start",
     "dev": "cross-env NODE_ENV=development nest start --watch",
     "test": "jest --passWithNoTests --runInBand --forceExit",

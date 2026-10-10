@@ -1,4 +1,5 @@
 "use client";
+import type { EmbedEntry } from "@/lib/embed";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -16,10 +17,10 @@ import { DEMO_GROUPS, demoEntry } from "@/lib/demo-catalog";
 import type { AdminSelf } from "@/lib/contracts";
 import type { Dictionary } from "@/lib/dictionary";
 
-type Props = { user: AdminSelf; t: Dictionary; locale: string; children: React.ReactNode };
+type Props = { user: AdminSelf; t: Dictionary; applications?: EmbedEntry[]; locale: string; children: React.ReactNode };
 
 /** 工作区外壳：体验态按 内容/站点/用户与访问/收集/系统 五组导航；工作台、头像菜单（个人·帮助·退出）。 */
-export function WorkspaceShell({ user, t, locale, children }: Props) {
+export function WorkspaceShell({ applications = [],  user, t, locale, children }: Props) {
   const pathname = usePathname(), router = useRouter();
   const isDemo = pathname.startsWith("/demo");
   const prefix = isDemo ? "/demo" : "";
@@ -64,9 +65,29 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
     </Link>;
   }
 
+  function renderApplications(entries: EmbedEntry[], depth = 0): React.ReactNode {
+    return entries.map(entry => <div key={entry.key} className="space-y-1">
+      <div style={{ paddingLeft: depth * 12 }}>
+        {entry.embedUrl
+          ? renderItem(`/embed/${entry.key}`, entry.menuTitle, KeySquare, pathname === `/embed/${entry.key}`)
+          : <p className="px-3 text-xs text-muted-foreground">{entry.menuTitle}</p>}
+      </div>
+      {renderApplications(entry.children || [], depth + 1)}
+    </div>);
+  }
+
+  function applicationTitle(entries: EmbedEntry[]): string | undefined {
+    for (const entry of entries) {
+      if (pathname === `/embed/${entry.key}`) return entry.menuTitle;
+      const title = applicationTitle(entry.children || []);
+      if (title) return title;
+    }
+  }
+
   const nav = (
     <nav aria-label={t.navigation} className="space-y-5">
       {renderHome()}
+      {!isDemo && renderApplications(applications)}
       {isDemo
         ? DEMO_GROUPS.map(group => (
           <div key={group.key} className="space-y-1">
@@ -102,7 +123,7 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
 
   const pathKey = pathname.replace(/^\/demo/, "") || "/";
   const titleSource = demoEntry(pathKey);
-  const heading = titleSource?.label ?? (pathname.startsWith("/services") ? t.serviceUi.services : pathname.startsWith("/i18n") ? t.i18nTitle : pathname.startsWith("/auth-providers") ? t.authUi.authentication : pathname.endsWith("/articles") ? t.articles : t.home);
+  const heading = applicationTitle(applications) ?? titleSource?.label ?? (pathname.startsWith("/services") ? t.serviceUi.services : pathname.startsWith("/i18n") ? t.i18nTitle : pathname.startsWith("/auth-providers") ? t.authUi.authentication : pathname.endsWith("/articles") ? t.articles : t.home);
 
   return <div className="min-h-svh bg-muted/30">
     {isDemo && (
@@ -117,7 +138,7 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
           <Plus className="size-4" /><span className="flex-1">新建</span>
         </Link>
       )}
-      {nav}
+      <div className="min-h-0 flex-1 overflow-y-auto">{nav}</div>
       <div className="mt-auto border-t-2 px-2 pt-4">
         <p className="truncate text-sm font-medium">{user.fullName || user.account}</p>
         <p className="mt-1 text-xs text-muted-foreground">{user.type === 0 ? t.administrator : t.member}</p>
@@ -131,7 +152,7 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
             <SheetContent side="left" showCloseButton={false} className="w-72 p-4">
               <SheetHeader className="p-0"><SheetTitle><Brand compact /></SheetTitle><SheetDescription>{t.navigation}</SheetDescription></SheetHeader>
               <SheetClose asChild><Button aria-label={t.close} variant="ghost" size="icon" className="absolute right-3 top-3"><X className="size-4" /></Button></SheetClose>
-              <div className="mt-4">{nav}</div>
+              <div className="mt-4 min-h-0 overflow-y-auto">{nav}</div>
             </SheetContent>
           </Sheet>
           <p className="text-sm font-semibold">{heading}</p>

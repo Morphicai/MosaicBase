@@ -737,6 +737,11 @@ export class UserService {
         return this.jwtService.sign({ id });
     }
 
+    /** Short user delegation; never expose the platform's primary session to child code. */
+    mintEmbedToken(id: string, embed: { ownerKey: string; serviceKey: string; scope: string }): string {
+        return this.jwtService.sign({ id, mosaicEmbed: embed }, { expiresIn: 120, audience: `mosaic-embed:${embed.serviceKey}` });
+    }
+
     /** 校验 token */
     verifyToken(token: string): string {
         try {

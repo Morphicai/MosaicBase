@@ -1,6 +1,6 @@
 # @optimus/server-sdk
 
-服务端接入 Optimus 平台的薄封装。能力本体仍然是 HTTP API，SDK 只负责统一请求、
+服务端接入 Mosaic Base 的薄封装（现有包名保持不变）。能力本体仍然是 HTTP API，SDK 只负责统一请求、
 缓存和 service token 的标准签发方式。
 
 ## 用户身份自省
@@ -13,6 +13,12 @@ const sdk = new OptimusServerSdk({
 const identity = await sdk.introspect(userToken, "client");
 const canManage = await sdk.hasPerm(adminToken, "marketing-service:activity:read");
 ```
+
+## 嵌入管理页身份
+
+新后台下发 120 秒服务限定身份；接入后端需固定配置自身 `serviceKey` 和专属派生密钥，并获 `auth:introspect` 授权。`sdk.introspect(token, "admin")` 默认将该 key 作为 audience。其他目标、目录停用及无入口权限返回 inactive，不能把入口权限当成业务写权限。
+
+自省响应可含 `embed`（ownerKey/serviceKey/scope/trustLevel）与 `expiresAt`（Unix 秒）。缓存最长不超过身份有效期；默认 TTL 为 60 秒。对权限撤销或停用需要每次实时确认时用 `cacheTtlMs: 0`，否则变化最多延迟一个缓存 TTL。可运行例子见 [mosaic-service](../../examples/mosaic-service/README.md)，浏览器接入见 [admin-embed](../admin-embed/README.md)。
 
 ## 服务身份
 

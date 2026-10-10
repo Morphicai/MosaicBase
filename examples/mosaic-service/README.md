@@ -14,3 +14,5 @@
 通过 `mx-env run --profile <profile> -- node examples/mosaic-service/server.mjs` 启动。目录登记为独立服务，授权 auth:introspect，为 scope 设置 admin/internal target。入口权限使用该服务 manifest 的 records:read，写记录需要 records:write。安装由平台固定路径触发，不能用它修改平台授权。
 
 `MOSAIC_EXAMPLE_FAIL_INSTALL=true` 仅用于验收失败重试；正式演示默认安装成功。示例记录存于内存，停止进程后清空，不作为生产存储方案。
+
+嵌入管理页以 `document.baseURI` 确定 Gateway 根路径，用 SDK 握手及刷新取得短期委托身份；API 不依赖父页面 Cookie。支持宿主语言/主题的即时通知，后端实时自省并分别检查 records:read/write。协议详见 [admin-embed](../../packages/admin-embed/README.md)。

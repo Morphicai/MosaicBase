@@ -21,7 +21,7 @@ export function configureAuth({ getToken, refreshToken }) {
 }
 
 const axiosInstance = axios.create({
-    baseURL: import.meta.env.VITE_PARTNER_SERVICE_BASE_URL || "",
+    baseURL: new URL(".", document.baseURI).href,
     transformResponse: [
         function (dataStr) {
             try {
@@ -53,7 +53,7 @@ export async function request({ type = "get", data = {}, showTip = true, url, he
     try {
         const { data: responseData, status } = await axiosInstance.request({
             method: type,
-            url,
+            url: url.replace(/^\/admin\/partner\//, ""),
             params: type.toLowerCase() === "get" ? data : {},
             data: type.toLowerCase() !== "get" ? data : {},
             headers: {
