@@ -28,7 +28,7 @@
 - [ ] `/auth-console` 里增加 一个 realm selector (从 `summary.realms`)
 - [ ] Realm list 的 connections 表格:connection key / display name / 配置就绪 / 发布状态 （ published / 未发布 ) / displayName / 顺序 / 操作
 - [ ] 编辑 realm （选择 `completionRedirectUri` field，可按 member 目标调度 / 数据约束)
-- [ ] Realm 新建 drawer: `name`, `identityDomainId` , `completionRedirectUri` 
+- [ ] Realm 新建 drawer: `name`, `identityDomainId` , `completionRedirectUri`
 - [ ] 「发布到项目」 抽屉 (per connection): `realmKey`, `displayName`, `displayOrder`, `enabled`; 只用 displayOrder/displayName // `隐าท 今日 chapterButtonModal finding 担保道集中跟踪 sep眨眼般比喻学前上的发出数据 完成方式.
 - [ ] Real connection防代区域信息 （`on` mode) `‘装配’ 调 歇临时把类型为图 test 使用) before 选择 building void ， 下一步不动真正 build code.
 
