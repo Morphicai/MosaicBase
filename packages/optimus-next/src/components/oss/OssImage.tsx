@@ -91,12 +91,21 @@ export const OssImage: React.FC<OssImageProps> = ({
   const [hasError, setHasError] = React.useState(false);
   const [imageSrc, setImageSrc] = React.useState(() => transformOssUrl(src));
 
+  const imgRef = React.useRef<HTMLImageElement>(null);
+
   // 当 src 变化时更新 imageSrc
   React.useEffect(() => {
     setImageSrc(transformOssUrl(src));
     setHasError(false);
     setIsLoading(showLoading);
   }, [src, showLoading]);
+
+  // SSR 输出的 <img> 可能在 React 水合之前就加载完了：此时 onLoad 已经触发过、不会再来，
+  // 加载态会永远停在 opacity-0 + 转圈。挂载后（以及 imageSrc 变化后）检查一次 complete。
+  React.useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) setIsLoading(false);
+  }, [imageSrc, showLoading]);
 
   const handleLoad = () => {
     setIsLoading(false);
@@ -125,6 +134,7 @@ export const OssImage: React.FC<OssImageProps> = ({
       
       <img
         {...props}
+        ref={imgRef}
         src={imageSrc}
         alt={alt}
         onLoad={handleLoad}

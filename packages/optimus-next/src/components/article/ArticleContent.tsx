@@ -116,7 +116,9 @@ export function ArticleContent({
           <OssImage
             src={coverImageUrl}
             alt={article.title}
-            className="w-full h-full object-cover"
+            className="w-full h-full"
+            // OssImage 的 className 落在外层 div，<img> 自己要拿 style 才能铺满并裁剪
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
             showLoading={true}
             fallbackSrc="/placeholder-article.jpg"
           />
