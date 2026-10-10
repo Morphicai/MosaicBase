@@ -39,7 +39,7 @@ async function close(){
  // L2 service installation is outside this browser fixture. No remote writes.
  module.get(ServiceManifestService).fetchOne=async()=>({kind:'failed',reason:'L2 fixture excluded'});
  module.get(ServiceInstallReconcilerService).reconcileOne=async()=>({});
- app=module.createNestApplication();app.useLogger(false);app.setGlobalPrefix('api');
+ app=module.createNestApplication();app.useLogger(false);app.use(require('cookie-parser')());app.setGlobalPrefix('api');
  app.useGlobalPipes(new ValidationPipe({transform:true,whitelist:true}));
  await app.listen(0,'127.0.0.1');
  process.send({type:'ready',port:app.getHttpServer().address().port});

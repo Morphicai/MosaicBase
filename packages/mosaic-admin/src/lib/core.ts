@@ -1,4 +1,4 @@
-import type { SiteLanguages, AdminSelf, AdminUserCreateInput, AdminUserPage, AdminUserRow, AdminUserUpdateInput, ArticleDraft, ArticleInput, ArticlePage, AuthControlSummary, CategoryInput, CategoryPage, CategoryRow, ClientUserDetail, ClientUserPage, MediaItem, MediaPage, PermCatalogEntry, ResolvedSiteConfig, RoleCreateInput, RolePage, RoleRow, RoleUpdateInput, SiteConfig, SetupStatus } from "./contracts";
+import type { SiteLanguages, AdminSelf, AdminUserCreateInput, AdminUserPage, AdminUserRow, AdminUserUpdateInput, ArticleDraft, ArticleInput, ArticlePage, CategoryInput, CategoryPage, CategoryRow, ClientUserDetail, ClientUserPage, MediaItem, MediaPage, PermCatalogEntry, ResolvedSiteConfig, RoleCreateInput, RolePage, RoleRow, RoleUpdateInput, SiteConfig, SetupStatus } from "./contracts";
 export const SESSION_COOKIE = "mosaic_admin_session";
 export const LOCALE_COOKIE = "mosaic_admin_locale";
 export type CoreFailure = "unavailable" | "unauthenticated" | "forbidden" | "validation" | "invalidLogin" | "invalidCaptcha" | "disabledAccount" | "alreadyInstalled" | "notFound";
@@ -23,7 +23,7 @@ export async function core<T>(path: string, token?: string, method = "GET", body
       headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: "Bearer " + token } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}) });
   } catch { throw new CoreError("unavailable"); }
-  let value: { code?: number; data?: T; statusCode?: number; msg?: string | string[] };
+  let value: { code?: number; data?: T; statusCode?: number; msg?: string | string[]; message?: string | string[] };
   try { value = await response.json(); } catch { throw new CoreError("unavailable"); }
   if (response.status === 401 || value.code === 401 || value.statusCode === 401) throw new CoreError("unauthenticated", 401);
   if (response.status === 403 || value.code === 403 || value.statusCode === 403) throw new CoreError("forbidden", 403);
@@ -36,7 +36,8 @@ export async function core<T>(path: string, token?: string, method = "GET", body
     if (response.status >= 500) throw new CoreError("unavailable");
     // 向下透传 Core 的实际错误 code/msg，便于前端按业务原因提示
     const err = new CoreError("validation", response.status >= 400 && response.status < 500 ? response.status : 400, value.code);
-    err.message = typeof value.msg === "string" ? value.msg : Array.isArray(value.msg) ? value.msg.join("; ") : "请求未通过校验";
+    const message = value.msg ?? value.message;
+    err.message = typeof message === "string" ? message : Array.isArray(message) ? message.join("; ") : "请求未通过校验";
     throw err;
   }
   // DELETE 或 204 No Content 时 data 可能合法为 null，视为成功
@@ -356,15 +357,6 @@ export async function clientUserSetStatus(token: string, id: string, status: "ac
   return core<null>(`client-user/admin/${id}/status`, token, "PUT", { status });
 }
 
-export async function authControlSummary(token: string): Promise<AuthControlSummary> {
-  return core<AuthControlSummary>("auth/control/summary", token);
-}
-export async function authConnectionSetStatus(token: string, connectionKey: string, enabled: boolean, sessionAction: "pause" | "revoke"): Promise<null> {
-  return core<null>(`auth/control/connections/${encodeURIComponent(connectionKey)}/status`, token, "POST", { enabled, sessionAction });
-}
-export async function authConnectionCheck(token: string, connectionKey: string): Promise<unknown> {
-  return core<unknown>(`auth/onboarding/connections/${encodeURIComponent(connectionKey)}/check`, token, "POST", {});
-}
 // ── i18n 词条 ────────────────────────────────────────────────────────────────
 
 export type I18nNamespace = { namespace: string; keyCount: number; locales: string[] };

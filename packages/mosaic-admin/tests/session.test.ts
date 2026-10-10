@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { handleApi } from "../src/lib/server-api";
 import { SESSION_COOKIE } from "../src/lib/core";
 let upstream: ReturnType<typeof createServer>, bff: ReturnType<typeof createServer>, url: string;
-let initialized = true, state = "ready", permissions = ["platform:content:read"], loginCalls = 0, articleCalls = 0, lastAuthorization = "", lastQuery = "";
+let initialized = true, state = "ready", permissions = ["platform:content:read"], adminType = 1, loginCalls = 0, articleCalls = 0, lastAuthorization = "", lastQuery = "";
 const token = "eyJhbGciOiJIUzI1NiJ9." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now()/1000)+3600 })).toString("base64url") + ".fixtureSignature";
 const originalApi = process.env.MOSAIC_API_URL, originalOrigin = process.env.MOSAIC_ADMIN_PUBLIC_URL;
 before(async()=>{
@@ -19,8 +19,9 @@ before(async()=>{
     if(route==="/api/login"){loginCalls++;const data=JSON.parse(Buffer.concat(chunks).toString());if(data.password!=="fixture-password"){res.writeHead(201,{"Content-Type":"application/json"});res.end(JSON.stringify({code:200002,msg:"invalid"}));return;}return ok({accessToken:"Bearer "+token,refreshToken:"never-forward"},201);}
     lastAuthorization=String(req.headers.authorization||"");
     if(lastAuthorization!=="Bearer "+token||state==="expired"){res.writeHead(401,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:401}));return;}
-    if(route==="/api/user/me")return ok({id:"42",account:"fixture-account",fullName:"Fixture",phoneNum:"",email:"",avatar:"",type:1,perms:permissions,password:"credential-marker",salt:"salt-marker",accessToken:token});
+    if(route==="/api/user/me")return ok({id:"42",account:"fixture-account",fullName:"Fixture",phoneNum:"",email:"",avatar:"",type:adminType,perms:permissions,password:"credential-marker",salt:"salt-marker",accessToken:token});
     if(route==="/api/article"){articleCalls++;lastQuery=req.url!;return ok({items:[{id:"1",slug:"fixture",status:"draft",language:"zh-CN",currentVersion:{title:"From Core"}}],total:1,page:1,pageSize:10,totalPages:1});}
+    if(route==="/api/auth/control/summary")return ok({identityDomains:[{identityDomainId:1,domainKey:"fixture",name:"Fixture",linkPolicy:{}}],realms:[{realmId:1,realmKey:"fixture",name:"Fixture",identityDomainId:1,publicConfig:{}}],connections:[],bindings:[]});
     if(route==="/api/system/i18n/namespaces")return ok([{namespace:"portal",count:1,locales:["zh-CN","ja-JP"]}]);
     if(route==="/api/system/i18n/entries")return ok({list:[{id:"1",namespace:"portal",key:"search",translations:{"zh-CN":"搜索"}}],total:1,page:1,pageSize:50});
     if(route==="/api/system/i18n/missing")return ok([{key:"search",source:"搜索"}]);
@@ -44,7 +45,7 @@ after(async()=>{
   if(originalApi===undefined)delete process.env.MOSAIC_API_URL;else process.env.MOSAIC_API_URL=originalApi;
   if(originalOrigin===undefined)delete process.env.MOSAIC_ADMIN_PUBLIC_URL;else process.env.MOSAIC_ADMIN_PUBLIC_URL=originalOrigin;
 });
-beforeEach(()=>{initialized=true;state="ready";permissions=["platform:content:read"];loginCalls=0;articleCalls=0;lastQuery="";process.env.MOSAIC_ADMIN_PUBLIC_URL="http://localhost:8090";});
+beforeEach(()=>{initialized=true;state="ready";adminType=1;permissions=["platform:content:read"];loginCalls=0;articleCalls=0;lastQuery="";process.env.MOSAIC_ADMIN_PUBLIC_URL="http://localhost:8090";});
 const auth={Cookie:SESSION_COOKIE+"="+token};
 const post=(path: string, body: unknown, headers: Record<string,string>={})=>fetch(url+path,{method:"POST",headers:{Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,"Content-Type":"application/json",...headers},body:JSON.stringify(body)});
 test("anonymous reads and unknown proxy paths are refused",async()=>{
@@ -101,4 +102,12 @@ test("i18n BFF normalizes real Core shapes and checks write permission",async()=
   const entries=await fetch(url+"/api/i18n/entries?namespace=portal",{headers:auth});assert.equal((await entries.json()).items[0].key,"search");
   const missing=await fetch(url+"/api/i18n/missing?namespace=portal&locale=en-US",{headers:auth});assert.equal((await missing.json()).total,1);
   const write=await post("/api/i18n/entries",{namespace:"portal",key:"search",translations:{"zh-CN":"test"}},auth);assert.equal(write.status,403);
+});
+
+test("auth management preserves the Core super-admin boundary and explicit route whitelist",async()=>{
+  permissions=["platform:auth:read","platform:auth:write"];
+  assert.equal((await fetch(url+"/api/auth/control/summary",{headers:auth})).status,403);
+  adminType=0;const summary=await fetch(url+"/api/auth/control/summary",{headers:auth});assert.equal(summary.status,200);assert.equal((await summary.json()).identityDomains[0].identityDomainId,"1");
+  assert.equal((await fetch(url+"/api/auth/control/credentials",{headers:auth})).status,404);
+  assert.equal((await post("/api/auth/onboarding/sources",{}, {...auth,Origin:"https://evil.example"})).status,403);
 });

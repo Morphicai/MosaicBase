@@ -20,7 +20,6 @@
 
 | 变更 | 剩余验收 |
 | --- | --- |
-| [认证管理](openspec/changes/public-build-auth-console-parity/tasks.md) | 来源接入/检查、项目发布、生命周期与高级治理 |
 | [微服务治理](openspec/changes/public-build-service-ops-parity/tasks.md) | 真实目录、状态、声明裁决、安装及事件 |
 | [子应用嵌入](openspec/changes/public-build-admin-embed-parity/tasks.md) | 动态菜单、Gateway 入口、握手与真实管理页 |
 

@@ -31,7 +31,7 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
   const canUserRead = user.perms.some(p => matches(p, "platform:user:read")) || user.perms.includes("*");
   const canRoleRead = user.perms.some(p => matches(p, "platform:role:read")) || user.perms.includes("*");
   const canClientUserRead = user.perms.some(p => matches(p, "platform:client-user:read")) || user.perms.includes("*");
-  const canAuthRead = user.perms.some(p => matches(p, "platform:auth:read")) || user.perms.includes("*");
+  const canAuthRead = user.type === 0;
   const canI18nRead = user.perms.some(p => matches(p, "platform:i18n:read")) || user.perms.includes("*");
   const canAccessGroup = canUserRead || canRoleRead || canClientUserRead || canAuthRead || canI18nRead;
 
@@ -89,7 +89,7 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
                 {canUserRead && renderItem("/users", "运营账号", UserCog, pathname === "/users")}
                 {canRoleRead && renderItem("/roles", "角色", ShieldCheck, pathname === "/roles")}
                 {canClientUserRead && renderItem("/client-users", "C 端用户", UsersRound, pathname === "/client-users")}
-                {canAuthRead && renderItem("/auth-providers", "认证来源", KeySquare, pathname === "/auth-providers")}
+                {canAuthRead && renderItem("/auth-providers", t.authUi.authentication, KeySquare, pathname === "/auth-providers")}
                 {canI18nRead && renderItem("/i18n", t.i18nNav, Languages, pathname === "/i18n")}
               </div>
             )}
@@ -100,7 +100,7 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
 
   const pathKey = pathname.replace(/^\/demo/, "") || "/";
   const titleSource = demoEntry(pathKey);
-  const heading = titleSource?.label ?? (pathname.endsWith("/articles") ? t.articles : t.home);
+  const heading = titleSource?.label ?? (pathname.startsWith("/i18n") ? t.i18nTitle : pathname.startsWith("/auth-providers") ? t.authUi.authentication : pathname.endsWith("/articles") ? t.articles : t.home);
 
   return <div className="min-h-svh bg-muted/30">
     {isDemo && (
@@ -132,7 +132,7 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
               <div className="mt-4">{nav}</div>
             </SheetContent>
           </Sheet>
-          <h1 className="text-sm font-semibold">{heading}</h1>
+          <p className="text-sm font-semibold">{heading}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Controls t={t} locale={locale} />

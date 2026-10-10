@@ -126,3 +126,27 @@ credential payload、AppSecret、client secret、refresh token、session key 或
 #### Scenario: 完整自定义 UI
 - **WHEN** 应用不使用默认 Auth UI
 - **THEN** 应用可以直接使用 SDK 的 schema、begin、complete 和 challenge subscription 完成认证
+
+### Requirement: 新后台认证来源与项目发布
+
+管理后台 SHALL 提供来源接入/配置/检查、方式导入、项目创建及绑定、展示顺序和回跳配置。凭据 SHALL 只写不回显，控制面 SHALL 保持超级管理员边界。
+
+#### Scenario: 来源发布
+- **WHEN** 超级管理员接入可运行来源并将方式发布到项目
+- **THEN** 匿名项目配置出现该方式，C 端完成实际登录
+
+#### Scenario: 普通用户拒绝
+- **WHEN** 非超级管理员直达页面或控制 API
+- **THEN** 返回权限拒绝，不暴露凭据或配置
+
+### Requirement: 认证生命周期和高级治理
+
+后台 SHALL 支持暂停/吊销、归档/恢复、身份目录及关联策略、争议审查和运行就绪查看。
+
+#### Scenario: 停用来源
+- **WHEN** 管理员停用来源并选择吊销
+- **THEN** 新登录被拒且已有会话失效
+
+#### Scenario: 归档恢复
+- **WHEN** 管理员恢复已归档连接
+- **THEN** 恢复为暂停，须明确启用后才能重新使用

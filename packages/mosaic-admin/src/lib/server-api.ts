@@ -1,5 +1,6 @@
+import { authManagement } from "./auth-management";
 import { matches } from "@optimus/permission";
-import { core, currentAdmin, publicFile, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, authControlSummary, authConnectionSetStatus, authConnectionCheck, i18nNamespaces, i18nListEntries, i18nCreateEntry, i18nUpdateEntry, i18nDeleteEntry, i18nListMissing, i18nWriteTranslation, i18nExport, i18nImport, I18N_READ, I18N_WRITE } from "./core";
+import { core, currentAdmin, publicFile, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, i18nNamespaces, i18nListEntries, i18nCreateEntry, i18nUpdateEntry, i18nDeleteEntry, i18nListMissing, i18nWriteTranslation, i18nExport, i18nImport, I18N_READ, I18N_WRITE } from "./core";
 const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, { status, headers: { "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) } });
 
 const READ = "platform:content:read";
@@ -52,6 +53,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     // ── 需要认证的读路径 ─────────────────────────────────────────────
     const token = readToken(request.headers);
     const user = await currentAdmin(token);
+    if (route.startsWith("auth/")) return await authManagement(request, route, user, token!, publicOrigin());
 
     if (route === "me" && method === "GET") return json(user);
     if (route === "articles" && method === "GET") {
@@ -124,11 +126,6 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       requirePerm(user, "platform:client-user:read");
       return json(await clientUserDetail(token!, clientUserMatch[1]));
     }
-    if (route === "auth-providers" && method === "GET") {
-      requirePerm(user, "platform:auth:read");
-      return json(await authControlSummary(token!));
-    }
-
     // ── i18n（读） ──────────────────────────────────────────────────
     if (route === "i18n/namespaces" && method === "GET") {
       requirePerm(user, I18N_READ);
@@ -310,19 +307,6 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       const status = String(body.status || "");
       if (!["active", "banned"].includes(status)) throw new CoreError("validation", 400);
       return json(await clientUserSetStatus(token!, clientUserMatch[1], status as "active" | "banned"));
-    }
-
-    const authStatusMatch = /^auth-providers\/([\w-]+)\/status$/.exec(route);
-    if (authStatusMatch && method === "POST") {
-      requirePerm(user, "platform:auth:write");
-      const enabled = !!body.enabled;
-      const sessionAction = body.sessionAction === "revoke" ? "revoke" : "pause";
-      return json(await authConnectionSetStatus(token!, authStatusMatch[1], enabled, sessionAction));
-    }
-    const authCheckMatch = /^auth-providers\/([\w-]+)\/check$/.exec(route);
-    if (authCheckMatch && method === "POST") {
-      requirePerm(user, "platform:auth:read");
-      return json(await authConnectionCheck(token!, authCheckMatch[1]));
     }
 
     // ── i18n（写） ──────────────────────────────────────────────────

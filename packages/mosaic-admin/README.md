@@ -59,3 +59,9 @@ HTTP 测试使用独立上游 fixture；浏览器测试启动完整 Core、全�
 Core fixture 使用完整 TypeScript emit，保留 TypeORM 引用类型别名的装饰器元数据；不能改为 transpile-only 后把缺失的类型信息当作 SQLite 模型错误。已有 API 类型诊断进入独立测试日志，fixture 可运行不代表 API 全库类型检查通过。Playwright 辅助启动器使用 CommonJS，避免此工作区中的 CommonJS 测试转换与 `.mjs` 混用。
 
 文章编辑、媒体上传、站点配置、译文管理和完整用户/供应商管理分别由 T05–T08 继续交付。需求与验收边界见[后台基础交付记录](../../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)。
+
+## 认证管理
+
+`/auth-providers` 为超级管理员提供来源接入与配置、供应商检查、方式导入、项目发布、状态/会话处理，以及用户目录、归档恢复和争议审查。目录/凭据的安全约束由 Core 校验。
+
+C 端通过 `@optimus/auth-sdk` 或 `@optimus/auth-ui` 消费项目的 realmKey；公开按钮预览使用实际 public-config，不靠后台示例数据。原生用户名只接受字母、数字与下划线。外部供应商的真实授权、邮件和短信需实际部署与供应商配置，不能以本地验收替代。
