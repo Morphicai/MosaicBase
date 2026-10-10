@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { matches } from "@optimus/permission";
 import { dictionary } from "@/lib/dictionary";
 import { requireAdmin, sessionToken } from "@/lib/session";
-import { categoryTree, CoreError } from "@/lib/core";
+import { categoryTree, siteLanguages, CoreError } from "@/lib/core";
 import { StatusPanel } from "@/components/status-panel";
 import { ArticleEditorForm } from "@/components/article-editor-form";
 
@@ -14,11 +14,12 @@ export default async function NewArticlePage() {
   if (!entry.user.perms.some(p => matches(p, "platform:content:read"))) return <StatusPanel t={t} kind="forbidden" />;
 
   let categories;
+  const languages = await siteLanguages();
   try { categories = (await categoryTree((await sessionToken())!)).items; }
   catch (error) {
     if (error instanceof CoreError && error.kind === "unauthenticated") redirect("/login");
     return <StatusPanel t={t} kind={error instanceof CoreError && error.kind === "forbidden" ? "forbidden" : "unavailable"} retry="/articles/editor/new" />;
   }
 
-  return <ArticleEditorForm mode="create" categories={categories} canWrite={entry.user.perms.some(p => matches(p, "platform:content:write"))} />;
+  return <ArticleEditorForm mode="create" categories={categories} languages={languages} canWrite={entry.user.perms.some(p => matches(p, "platform:content:write"))} />;
 }

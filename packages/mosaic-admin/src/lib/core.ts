@@ -1,4 +1,4 @@
-import type { AdminSelf, AdminUserCreateInput, AdminUserPage, AdminUserRow, AdminUserUpdateInput, ArticleDraft, ArticleInput, ArticlePage, AuthControlSummary, CategoryInput, CategoryPage, CategoryRow, ClientUserDetail, ClientUserPage, MediaItem, MediaPage, PermCatalogEntry, ResolvedSiteConfig, RoleCreateInput, RolePage, RoleRow, RoleUpdateInput, SiteConfig, SetupStatus } from "./contracts";
+import type { SiteLanguages, AdminSelf, AdminUserCreateInput, AdminUserPage, AdminUserRow, AdminUserUpdateInput, ArticleDraft, ArticleInput, ArticlePage, AuthControlSummary, CategoryInput, CategoryPage, CategoryRow, ClientUserDetail, ClientUserPage, MediaItem, MediaPage, PermCatalogEntry, ResolvedSiteConfig, RoleCreateInput, RolePage, RoleRow, RoleUpdateInput, SiteConfig, SetupStatus } from "./contracts";
 export const SESSION_COOKIE = "mosaic_admin_session";
 export const LOCALE_COOKIE = "mosaic_admin_locale";
 export type CoreFailure = "unavailable" | "unauthenticated" | "forbidden" | "validation" | "invalidLogin" | "invalidCaptcha" | "disabledAccount" | "alreadyInstalled" | "notFound";
@@ -31,7 +31,8 @@ export async function core<T>(path: string, token?: string, method = "GET", body
     if (value.code === 200002) throw new CoreError("invalidLogin", 400);
     if (value.code === 600002) throw new CoreError("invalidCaptcha", 400);
     if (value.code === 200003) throw new CoreError("disabledAccount", 403);
-    if (response.status === 409) throw new CoreError("alreadyInstalled", 409);
+    // 409 只有在安装接口上才表示「已初始化」；其它资源的 409（如 slug 冲突）要带着 Core 的原因往下走。
+    if (response.status === 409 && path.startsWith("setup/")) throw new CoreError("alreadyInstalled", 409);
     if (response.status >= 500) throw new CoreError("unavailable");
     // 向下透传 Core 的实际错误 code/msg，便于前端按业务原因提示
     const err = new CoreError("validation", response.status >= 400 && response.status < 500 ? response.status : 400, value.code);
@@ -77,6 +78,46 @@ export async function articleDetail(token: string, id: string): Promise<ArticleD
   };
 }
 
+/** 基线：站点配置读不到时退回中文 + 英文（PB-07 首版验证基线），不让编辑页因此打不开。 */
+const BASELINE_LANGUAGES: SiteLanguages = { defaultLanguage: "zh-CN", enabledLanguages: ["zh-CN", "en-US"] };
+
+/**
+ * 站点的默认语言与启用语言。读公开站点接口（匿名可读），所以只有内容权限、
+ * 没有 `platform:document:read` 的编辑者也能拿到——编辑页需要它，但不该因此给编辑者开配置权限。
+ */
+export async function siteLanguages(): Promise<SiteLanguages> {
+  try {
+    const d = await core<{ language?: string; enabledLanguages?: string[] }>("public/site");
+    const enabled = Array.isArray(d.enabledLanguages) ? d.enabledLanguages.filter(l => typeof l === "string") : [];
+    if (!enabled.length || typeof d.language !== "string") return BASELINE_LANGUAGES;
+    return { defaultLanguage: d.language, enabledLanguages: enabled };
+  } catch { return BASELINE_LANGUAGES; }
+}
+
+/**
+ * 为已保存的文章创建另一种语言的译文草稿：同译文组、沿用 slug 与分类与封面，
+ * 标题/摘要/正文复制原文作为翻译起点。SEO 字段不复制——中文的 SEO 标题挂在英文页面上比留空更糟，
+ * 留空时由标题与摘要兜底。始终是草稿，不会自动发布。
+ */
+export async function articleCreateTranslation(token: string, id: string, language: string): Promise<ArticleDraft> {
+  const langs = await siteLanguages();
+  if (!langs.enabledLanguages.includes(language)) throw invalid("该语言未在站点启用");
+  const src = await articleDetail(token, id);
+  if (src.language === language) throw invalid("不能为同一种语言创建译文");
+  if (!src.translationGroup) throw invalid("这篇文章没有译文组，请先保存后再创建译文");
+  const input: ArticleInput = {
+    title: src.title, summary: src.summary, content: src.content, coverImages: src.coverImages,
+    categoryId: src.categoryId, language, translationGroup: src.translationGroup, sortWeight: src.sortWeight, slug: src.slug,
+  };
+  try { return await articleCreate(token, input); }
+  catch (error) {
+    // 目标语言下已有别的文章占了这个 slug：加语言后缀重试一次，仍冲突就把原因交回给编辑者。
+    if (error instanceof CoreError && error.status === 409) return articleCreate(token, { ...input, slug: `${src.slug}-${language.split("-")[0].toLowerCase()}` });
+    throw error;
+  }
+}
+function invalid(message: string) { const e = new CoreError("validation", 400); e.message = message; return e; }
+
 /** 按译文组取同组文章（语言状态对照）。 */
 export async function articleByGroup(token: string, group: string): Promise<ArticleDraft[]> {
   if (!group) return [];
@@ -110,11 +151,12 @@ export async function articleList(token: string, query: URLSearchParams): Promis
   for (const field of ["keyword", "status", "language"]) { const value = query.get(field); if (value) forwarded.set(field, value.slice(0, 100)); }
   forwarded.set("page", String(Math.floor(Math.max(1, Math.min(100000, Number(query.get("page")) || 1)))));
   forwarded.set("pageSize", "10");
-  const data = await core<{ items: { id: string; title?: string; slug: string; status: string; language: string; updateDate: string; currentVersion?: { title?: string } }[]; total: number; page: number; pageSize: number; totalPages: number }>("article?" + forwarded, token);
+  const data = await core<{ items: { id: string; title?: string; slug: string; status: string; language: string; updateDate: string; currentVersion?: { title?: string }; translations?: { id: number | string; language: string; status: string }[] }[]; total: number; page: number; pageSize: number; totalPages: number }>("article?" + forwarded, token);
   if (!Array.isArray(data.items) || !Number.isFinite(data.total)) throw new CoreError("unavailable");
   return {
     total: data.total, page: data.page, pageSize: data.pageSize, totalPages: data.totalPages,
-    items: data.items.map(v => ({ id: String(v.id), title: v.currentVersion?.title || v.title || "", slug: v.slug, status: v.status, language: v.language, updateDate: v.updateDate })),
+    items: data.items.map(v => ({ id: String(v.id), title: v.currentVersion?.title || v.title || "", slug: v.slug, status: v.status, language: v.language, updateDate: v.updateDate,
+      translations: (v.translations || []).map(t => ({ id: String(t.id), language: t.language, status: t.status })) })),
   };
 }
 

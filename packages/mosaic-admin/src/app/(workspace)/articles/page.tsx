@@ -14,7 +14,7 @@ import { matches } from "@optimus/permission";
 import { StatusPanel } from "@/components/status-panel";
 import { dictionary } from "@/lib/dictionary";
 import { requireAdmin, sessionToken } from "@/lib/session";
-import { articleList, CoreError } from "@/lib/core";
+import { articleList, siteLanguages, CoreError } from "@/lib/core";
 import { redirect } from "next/navigation";
 type Params = Record<string, string | string[] | undefined>;
 export default async function ArticlesPage({ searchParams }: { searchParams: Promise<Params> }) {
@@ -23,6 +23,8 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
   if (!entry.user.perms.some(p => matches(p, "platform:content:read"))) return <StatusPanel t={t} kind="forbidden" />;
   const params = new URLSearchParams(Object.entries(input).flatMap(([k,v]) => typeof v === "string" ? [[k,v]] : []));
   let result;
+  const languages = await siteLanguages();
+  const langLabel = (code: string) => ({ "zh-CN": "中文", "en-US": "English" } as Record<string, string>)[code] ?? code;
   try { result = await articleList((await sessionToken())!, params); }
   catch (error) {
     if (error instanceof CoreError && error.kind === "unauthenticated") redirect("/login");
@@ -36,10 +38,21 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
   </div>
     <form action="/articles" method="get" className="flex flex-wrap items-center gap-3"><Input name="keyword" aria-label={t.keyword} placeholder={t.keyword} defaultValue={params.get("keyword") || ""} maxLength={100} className="w-full sm:w-60" />
       <select name="status" aria-label={t.status} defaultValue={params.get("status") || ""} className={selectClass}><option value="">{t.allStatus}</option>{["draft","published","archived"].map(s => <option value={s} key={s}>{t[s as "draft"]}</option>)}</select>
-      <select name="language" aria-label={t.contentLanguage} defaultValue={params.get("language") || ""} className={selectClass}><option value="">{t.defaultLanguage}</option><option value="zh-CN">中文</option><option value="en-US">English</option></select>
+      <select name="language" aria-label={t.contentLanguage} defaultValue={params.get("language") || ""} className={selectClass}><option value="">{t.allLanguages}</option>{languages.enabledLanguages.map(code => <option value={code} key={code}>{langLabel(code)}</option>)}</select>
       <Button type="submit">{t.search}</Button>
     </form>
-    <Card><CardContent className="p-0">{result.items.length ? <Table><TableHeader><TableRow><TableHead className="min-w-48 pl-6">{t.title}</TableHead><TableHead>{t.status}</TableHead><TableHead>{t.contentLanguage}</TableHead><TableHead className="min-w-32">{t.updated}</TableHead><TableHead className="w-16" /></TableRow></TableHeader><TableBody>{result.items.map(item => <TableRow key={item.id}><TableCell className="max-w-sm py-4 pl-6"><span className="block truncate font-medium">{item.title || t.untitled}</span><span className="mt-1 block truncate text-xs text-muted-foreground">{item.slug}</span></TableCell><TableCell><Badge variant={item.status === "published" ? "default" : "secondary"}>{t[item.status as "draft"] || item.status}</Badge></TableCell><TableCell className="text-muted-foreground">{item.language}</TableCell><TableCell className="text-xs text-muted-foreground">{item.updateDate ? new Date(item.updateDate).toLocaleDateString(locale) : "—"}</TableCell>
+    <Card><CardContent className="p-0">{result.items.length ? <Table><TableHeader><TableRow><TableHead className="min-w-48 pl-6">{t.title}</TableHead><TableHead>{t.status}</TableHead><TableHead>{t.contentLanguage}</TableHead><TableHead className="min-w-40">译文</TableHead><TableHead className="min-w-32">{t.updated}</TableHead><TableHead className="w-16" /></TableRow></TableHeader><TableBody>{result.items.map(item => <TableRow key={item.id}><TableCell className="max-w-sm py-4 pl-6"><span className="block truncate font-medium">{item.title || t.untitled}</span><span className="mt-1 block truncate text-xs text-muted-foreground">{item.slug}</span></TableCell><TableCell><Badge variant={item.status === "published" ? "default" : "secondary"}>{t[item.status as "draft"] || item.status}</Badge></TableCell><TableCell className="text-muted-foreground">{langLabel(item.language)}</TableCell><TableCell><div className="flex flex-wrap gap-1.5" aria-label="各语言译文状态">{languages.enabledLanguages.map(code => {
+        const tr = item.translations.find(x => x.language === code);
+        const state = tr ? ({ published: "已发布", draft: "草稿", archived: "已撤下" } as Record<string, string>)[tr.status] ?? tr.status : "缺失";
+        const tone = !tr ? "border-dashed text-muted-foreground"
+          : tr.status === "published" ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+          : tr.status === "draft" ? "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+          : "text-muted-foreground";
+        const cls = "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] leading-4 " + tone;
+        return tr
+          ? <Link key={code} href={`/articles/editor/${tr.id}`} className={cls + " hover:opacity-80"} title={`${langLabel(code)}：${state}`}>{langLabel(code)} · {state}</Link>
+          : <Link key={code} href={`/articles/editor/${item.id}`} className={cls + " hover:bg-accent"} title={`${langLabel(code)}：缺失，进入原文创建译文`}>{langLabel(code)} · 缺失</Link>;
+      })}</div></TableCell><TableCell className="text-xs text-muted-foreground">{item.updateDate ? new Date(item.updateDate).toLocaleDateString(locale) : "—"}</TableCell>
 <TableCell className="text-right pr-4">{canWrite && <Button size="icon" variant="ghost" asChild aria-label={`编辑 ${item.title || item.slug}`}><Link href={`/articles/editor/${item.id}`}><PenLine className="size-4" /></Link></Button>}</TableCell>
 </TableRow>)}</TableBody></Table> : <div className="flex flex-col items-center gap-3 px-6 py-16 text-center"><FileText className="size-8 text-muted-foreground" /><h3 className="font-semibold">{t.empty}</h3><p className="text-sm text-muted-foreground">{t.emptyDescription}</p></div>}</CardContent></Card>
     <div className="flex flex-wrap items-center justify-between gap-3 text-sm"><p className="text-muted-foreground">{result.total} {t.total}</p><div className="flex items-center gap-3">{result.page > 1 && <Button variant="outline" size="sm" asChild><Link href={href(result.page - 1)}>{t.previous}</Link></Button>}<span>{t.page} {result.page} / {Math.max(1,result.totalPages)}</span>{result.page < result.totalPages && <Button variant="outline" size="sm" asChild><Link href={href(result.page + 1)}>{t.next}</Link></Button>}</div></div>

@@ -2,18 +2,19 @@ import { redirect } from "next/navigation";
 import { matches } from "@optimus/permission";
 import { dictionary } from "@/lib/dictionary";
 import { requireAdmin, sessionToken } from "@/lib/session";
-import { articleDetail, articleByGroup, categoryTree, CoreError } from "@/lib/core";
+import { articleDetail, articleByGroup, categoryTree, siteLanguages, CoreError } from "@/lib/core";
 import { StatusPanel } from "@/components/status-panel";
 import { ArticleEditorForm } from "@/components/article-editor-form";
 
 export const metadata = { title: "编辑文章" };
 
-export default async function EditArticlePage({ params }: { params: Promise<{ id: string }> }) {
-  const [{ t }, entry, { id }] = await Promise.all([dictionary(), requireAdmin(), params]);
+export default async function EditArticlePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const [{ t }, entry, { id }, query] = await Promise.all([dictionary(), requireAdmin(), params, searchParams]);
   if (!entry.user) return <StatusPanel t={t} />;
   if (!entry.user.perms.some(p => matches(p, "platform:content:read"))) return <StatusPanel t={t} kind="forbidden" />;
 
   let initial, categories, groupPeers;
+  const languages = await siteLanguages();
   try {
     const token = (await sessionToken())!;
     [initial, categories] = await Promise.all([articleDetail(token, id), categoryTree(token)]);
@@ -23,5 +24,5 @@ export default async function EditArticlePage({ params }: { params: Promise<{ id
     return <StatusPanel t={t} kind={error instanceof CoreError && error.kind === "forbidden" ? "forbidden" : "unavailable"} retry={`/articles/editor/${id}`} />;
   }
 
-  return <ArticleEditorForm mode="edit" initial={initial} categories={categories.items} groupPeers={groupPeers} canWrite={entry.user.perms.some(p => matches(p, "platform:content:write"))} />;
+  return <ArticleEditorForm mode="edit" initial={initial} categories={categories.items} groupPeers={groupPeers} languages={languages} initialNotice={query.translation === "created" ? "译文草稿已创建：标题与正文复制自原文，请翻译后再发布。" : ""} canWrite={entry.user.perms.some(p => matches(p, "platform:content:write"))} />;
 }

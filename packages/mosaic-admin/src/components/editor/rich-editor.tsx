@@ -32,8 +32,12 @@ export const RichEditor = forwardRef<RichEditorHandle, {
   // 把图插到那里不是用户想要的，改插到末尾。
   const touched = useRef(false);
   const editor = useEditor({
+    // 页面由服务端渲染，编辑器只在客户端挂载后创建。这正是默认行为，写明它是为了去掉 Tiptap 的提示。
+    immediatelyRender: false,
     extensions: [
-      StarterKit.configure({ heading: { levels: [2, 3] } }),
+      // StarterKit 已自带 Link；下面单独配置了 Link（不在点击时跳转、自动识别链接），所以这里关掉自带的，
+      // 否则同名扩展注册两次，Tiptap 会在控制台警告并让 Next 开发浮层一直显示 Issue。
+      StarterKit.configure({ heading: { levels: [2, 3] }, link: false }),
       Link.configure({ openOnClick: false, autolink: true }),
       Image.configure({ inline: false, allowBase64: false }),
     ],

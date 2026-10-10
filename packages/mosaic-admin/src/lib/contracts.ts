@@ -3,7 +3,11 @@ export type AdminSelf = {
   avatar: string; type: number; perms: string[];
 };
 export type SetupStatus = { isInitialized: boolean; databaseStatus: { connected: boolean } };
-export type ArticleRow = { id: string; title: string; slug: string; status: string; language: string; updateDate: string };
+/** 同一译文组里某种语言的文章及其状态（后台列表用；包含自己）。 */
+export type ArticleTranslation = { id: string; language: string; status: string };
+export type ArticleRow = { id: string; title: string; slug: string; status: string; language: string; updateDate: string; translations: ArticleTranslation[] };
+/** 站点的默认语言与启用语言。 */
+export type SiteLanguages = { defaultLanguage: string; enabledLanguages: string[] };
 export type ArticlePage = { items: ArticleRow[]; total: number; page: number; pageSize: number; totalPages: number };
 
 /** 文章当前编辑版本（编辑态读取），对应后端 article.currentVersion。 */

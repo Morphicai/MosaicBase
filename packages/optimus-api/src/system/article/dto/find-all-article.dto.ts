@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsOptional, IsNumber, IsEnum, IsString, Min } from "class-validator";
+import { IsOptional, IsNumber, IsEnum, IsString, MaxLength, Min } from "class-validator";
 import { Type } from "class-transformer";
 
 export class FindAllArticleDto {
@@ -50,8 +50,14 @@ export class FindAllArticleDto {
     @IsString({ message: "keyword 必须为字符串类型" })
     readonly keyword?: string;
 
-    @ApiProperty({ description: "内容语言；缺省时取站点默认语言", required: false })
+    @ApiProperty({ description: "内容语言；后台列表缺省时不按语言过滤，公开列表缺省时取站点默认语言", required: false })
     @IsOptional()
     @IsString({ message: "language 必须为字符串类型" })
     readonly language?: string;
+
+    @ApiProperty({ description: "译文组标识：只返回同一译文组的各语言文章", required: false })
+    @IsOptional()
+    @IsString({ message: "translationGroup 必须为字符串类型" })
+    @MaxLength(36, { message: "translationGroup 不能超过 36 个字符" })
+    readonly translationGroup?: string;
 }

@@ -7,7 +7,7 @@ import { ArticleEntity } from "./entities/article.entity";
 import { CreateArticleDto } from "./dto/create-article.dto";
 import { UpdateArticleDto } from "./dto/update-article.dto";
 import { FindAllArticleDto } from "./dto/find-all-article.dto";
-import { PaginatedArticleDto } from "./dto/paginated-article.dto";
+import { ArticleTranslationSummaryDto, PaginatedArticleDto } from "./dto/paginated-article.dto";
 import { PublicArticleDetailDto, PublicArticleTranslationDto } from "./dto/public-article-detail.dto";
 import { PaginatedArticleListDto } from "./dto/paginated-article-list.dto";
 import { ArticleListItemDto } from "./dto/article-list-item.dto";
@@ -198,6 +198,8 @@ export class ArticleService {
                 sortBy = "publishedAt",
                 sortOrder = "DESC",
                 keyword,
+                language,
+                translationGroup,
             } = query;
 
             const queryBuilder = this.articleRepository
@@ -251,6 +253,15 @@ export class ArticleService {
                 queryBuilder.andWhere("article.status = :status", { status });
             }
 
+            // 后台列表按需过滤：不传则各语言都列出（列表里有语言列）；
+            // 公开列表的「缺省取站点默认语言」在 findAllForPublic 里，不在这里。
+            if (language) {
+                queryBuilder.andWhere("article.language = :language", { language });
+            }
+            if (translationGroup) {
+                queryBuilder.andWhere("article.translationGroup = :translationGroup", { translationGroup });
+            }
+
             // Search by keyword in title and content (search in version table)
             if (keyword) {
                 queryBuilder.andWhere(
@@ -286,7 +297,7 @@ export class ArticleService {
             const items = await queryBuilder.getMany();
 
             return {
-                items,
+                items: await this.attachTranslationSummaries(items),
                 total,
                 page,
                 pageSize,
@@ -299,6 +310,35 @@ export class ArticleService {
             this.logger.error(`Failed to find articles: ${error.message}`, error.stack);
             throw new BadRequestException("查询文章列表失败");
         }
+    }
+
+    /**
+     * 给后台列表的每一项补上「同译文组各语言的状态」。
+     *
+     * 一次查询取出本页所有译文组的全部成员，再在内存里按组分发，避免每行一次查询。
+     * 这是后台视图，要显示草稿，所以与 `findPublishedTranslations`（只给 C 端、只含已发布）
+     * 的可见性规则不同——两者不能互相替代，也不要把这里的结果暴露给公开接口。
+     */
+    private async attachTranslationSummaries<T extends ArticleEntity>(
+        items: T[],
+    ): Promise<Array<T & { translations: ArticleTranslationSummaryDto[] }>> {
+        const groups = Array.from(new Set(items.map((item) => item.translationGroup).filter(Boolean)));
+        const byGroup = new Map<string, ArticleTranslationSummaryDto[]>();
+        if (groups.length) {
+            const rows = await this.articleRepository
+                .createQueryBuilder("article")
+                .select(["article.id", "article.language", "article.status", "article.translationGroup"])
+                .where("article.translationGroup IN (:...groups)", { groups })
+                .andWhere("article.isDeleted = :isDeleted", { isDeleted: false })
+                .orderBy("article.language", "ASC")
+                .getMany();
+            for (const row of rows) {
+                const list = byGroup.get(row.translationGroup) ?? [];
+                list.push({ id: row.id, language: row.language, status: row.status });
+                byGroup.set(row.translationGroup, list);
+            }
+        }
+        return items.map((item) => Object.assign(item, { translations: byGroup.get(item.translationGroup) ?? [] }));
     }
 
     /**

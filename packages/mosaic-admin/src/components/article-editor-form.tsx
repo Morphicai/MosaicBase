@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, Globe2, ImagePlus, Save, SendHorizonal, X } from "lucide-react";
+import { Eye, Globe2, ImagePlus, Languages, Loader2, Save, SendHorizonal, X } from "lucide-react";
 import { MediaPicker } from "@/components/media-picker";
 import type { MediaPick } from "@/lib/contracts";
 import { Button } from "@/components/ui/button";
@@ -10,21 +11,26 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { RichEditor, type RichEditorHandle } from "@/components/editor/rich-editor";
-import type { ArticleDraft, ArticleInput, CategoryRow } from "@/lib/contracts";
+import type { ArticleDraft, ArticleInput, CategoryRow, SiteLanguages } from "@/lib/contracts";
 
 type Props = {
   mode: "create" | "edit";
   initial?: ArticleDraft;
   categories: CategoryRow[];
   groupPeers?: ArticleDraft[];
+  /** 站点的默认语言与启用语言，来自站点配置而不是写死。 */
+  languages: SiteLanguages;
+  /** 进入页面时就显示的一条提示（例如刚创建完译文跳转过来）。 */
+  initialNotice?: string;
   canWrite: boolean;
 };
 
-const LANGS = [{ value: "zh-CN", label: "中文" }, { value: "en-US", label: "English" }];
+const LANG_LABELS: Record<string, string> = { "zh-CN": "中文", "en-US": "English" };
+const langLabel = (code: string) => LANG_LABELS[code] ?? code;
+const STATUS_LABEL: Record<string, string> = { published: "已发布", draft: "草稿", archived: "已撤下" };
 
 const empty: ArticleInput = {
   title: "", summary: "", content: "", coverImages: [], slug: "",
@@ -40,14 +46,16 @@ function toInput(d: ArticleDraft): ArticleInput {
   };
 }
 
-export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], canWrite }: Props) {
+export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], languages, initialNotice = "", canWrite }: Props) {
   const router = useRouter();
-  const [form, setForm] = useState<ArticleInput>(mode === "edit" && initial ? toInput(initial) : empty);
+  const [form, setForm] = useState<ArticleInput>(mode === "edit" && initial ? toInput(initial) : { ...empty, language: languages.defaultLanguage });
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(initialNotice);
+  const [creatingLanguage, setCreatingLanguage] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [unpublishing, setUnpublishing] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<"cover" | "content">("cover");
@@ -132,11 +140,47 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     startRefresh(() => router.refresh());
   }
 
+  /** 撤下：从网站、语言切换和索引里拿掉这一种语言的版本；内容保留为已撤下状态，可再次发布。 */
+  async function unpublish() {
+    const targetId = currentId();
+    if (!canWrite || !targetId) return;
+    if (!window.confirm(`确定撤下「${langLabel(form.language)}」版本吗？撤下后访客将无法再打开它。`)) return;
+    setUnpublishing(true);
+    const data = await callApi("archive");
+    setUnpublishing(false);
+    if (!data) return;
+    setNotice("已撤下");
+    startRefresh(() => router.refresh());
+  }
+
   const peerLanguages = useMemo(() => {
     const map = new Map<string, ArticleDraft>();
-    for (const p of groupPeers) map.set(p.language, p);
+    for (const p of groupPeers) if (p.id !== id) map.set(p.language, p); // 同组里排除自己，剩下的才是「译文」
     return map;
-  }, [groupPeers]);
+  }, [groupPeers, id]);
+
+  /** 面板里要显示的语言：站点启用的语言，加上本篇自己的语言（即使它后来被停用，也不能让它从面板里消失）。 */
+  const panelLanguages = useMemo(
+    () => Array.from(new Set([form.language, ...languages.enabledLanguages])),
+    [form.language, languages.enabledLanguages],
+  );
+
+  async function createTranslation(language: string) {
+    const sourceId = currentId();
+    if (!sourceId) return;
+    setCreatingLanguage(language); setError(""); setNotice("");
+    const res = await fetch(`/api/articles/${sourceId}/translations`, { method: "POST", headers: { "Content-Type": "application/json", Origin: window.location.origin }, body: JSON.stringify({ language }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.id) { setCreatingLanguage(null); setError(data.message || data.error || "创建译文失败"); return; }
+    // 新译文在另一篇文章里，跳过去继续编辑；提示通过参数带过去，页面重新加载后不会丢。
+    setDirty(false);
+    router.push(`/articles/editor/${data.id}?translation=created`);
+  }
+
+  /** 跳到另一种语言的译文前，若有没保存的修改，先让编辑者确认。 */
+  function confirmLeave(event: React.MouseEvent) {
+    if (dirty && !window.confirm("有尚未保存的修改，离开后会丢失。继续吗？")) event.preventDefault();
+  }
 
   function onPick(pick: MediaPick) {
     if (pickerTarget === "cover") {
@@ -190,6 +234,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
           )}
           <Button variant="outline" size="sm" onClick={saveDraft} disabled={saving || !canWrite}><Save className="size-4" />{saving ? "保存中…" : "保存草稿"}</Button>
           <Button size="sm" onClick={publish} disabled={publishing || !canWrite}><SendHorizonal className="size-4" />{publishing ? "发布中…" : "发布"}</Button>
+          {status === "published" && currentId() && <Button variant="outline" size="sm" onClick={unpublish} disabled={unpublishing || !canWrite}>{unpublishing ? "撤下中…" : "撤下"}</Button>}
         </div>
       </div>
 
@@ -258,33 +303,55 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
         {/* 右：语言与设置 */}
         <div className="space-y-4">
           <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">语言与译文</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
-              <Tabs value={form.language} onValueChange={v => set("language", v)}>
-                <TabsList className="w-full">
-                  {LANGS.map(l => {
-                    const peer = peerLanguages.get(l.value);
-                    const missing = form.translationGroup && !peer && l.value !== form.language;
+            <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Languages className="size-4" />语言与译文</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              {mode === "create" && !currentId() ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="a-lang">本篇语言</Label>
+                  <Select value={form.language} onValueChange={v => set("language", v)}>
+                    <SelectTrigger id="a-lang" aria-label="本篇语言"><SelectValue /></SelectTrigger>
+                    <SelectContent>{languages.enabledLanguages.map(code => <SelectItem key={code} value={code}>{langLabel(code)}{code === languages.defaultLanguage ? "（默认）" : ""}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">文章创建后语言不能再改。保存后可在这里为其他语言创建译文。</p>
+                </div>
+              ) : (
+                <ul className="divide-y rounded-md border text-sm" aria-label="各语言译文状态">
+                  {panelLanguages.map(code => {
+                    const isCurrent = code === form.language;
+                    const peer = peerLanguages.get(code);
                     return (
-                      <TabsTrigger key={l.value} value={l.value} className="flex-1">
-                        {l.label}
-                        {missing && <Badge variant="secondary" className="ml-1">缺</Badge>}
-                        {peer && l.value !== form.language && <Badge variant="outline" className="ml-1">{peer.status === "published" ? "已发布" : "草稿"}</Badge>}
-                      </TabsTrigger>
+                      <li key={code} className="flex items-center justify-between gap-2 px-3 py-2">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="font-medium">{langLabel(code)}</span>
+                          {code === languages.defaultLanguage && <span className="text-[11px] text-muted-foreground">默认</span>}
+                        </span>
+                        <span className="flex shrink-0 items-center gap-2">
+                          {isCurrent ? (
+                            <Badge variant="default">当前 · {STATUS_LABEL[status] || status}</Badge>
+                          ) : peer ? (
+                            <>
+                              <Badge variant={peer.status === "published" ? "default" : "secondary"}>{STATUS_LABEL[peer.status] || peer.status}</Badge>
+                              <Button asChild size="sm" variant="outline" className="h-7"><Link href={`/articles/editor/${peer.id}`} onClick={confirmLeave}>编辑</Link></Button>
+                            </>
+                          ) : (
+                            <>
+                              <Badge variant="outline" className="border-dashed text-muted-foreground">缺失</Badge>
+                              <Button size="sm" variant="outline" className="h-7" disabled={!canWrite || dirty || creatingLanguage !== null}
+                                title={dirty ? "先保存当前修改，译文才会复制到最新内容" : undefined}
+                                onClick={() => createTranslation(code)}>
+                                {creatingLanguage === code ? <Loader2 className="size-3.5 animate-spin" /> : null}创建译文
+                              </Button>
+                            </>
+                          )}
+                        </span>
+                      </li>
                     );
                   })}
-                </TabsList>
-                {LANGS.map(l => (
-                  <TabsContent key={l.value} value={l.value} className="text-xs text-muted-foreground">
-                    {l.value === form.language
-                      ? (form.translationGroup ? `当前编辑 ${l.label}，共享译文组 ${form.translationGroup}` : `当前编辑 ${l.label}（独立文章，未加入译文组）`)
-                      : (peerLanguages.get(l.value) ? `同组 ${l.label} 已存在（${peerLanguages.get(l.value)!.status === "published" ? "已发布" : "草稿"}），保存后可切换编辑` : `同组暂无 ${l.label} 译文，保存本篇后可创建`)}
-                  </TabsContent>
-                ))}
-              </Tabs>
-              <div className="rounded-md border bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground">
-                译文组：{form.translationGroup ? <code className="rounded bg-background px-1 py-0.5">{form.translationGroup}</code> : <span className="text-muted-foreground">未设置（保存后自成一组）</span>}。同组文章各语言独立发布；未发布语言不进入匿名索引。
-              </div>
+                </ul>
+              )}
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                各语言独立编辑、独立发布；没有发布的语言不会出现在网站、语言切换和搜索引擎索引里。创建译文会复制本篇标题与正文作为翻译起点，并保存为草稿。
+              </p>
             </CardContent>
           </Card>
 

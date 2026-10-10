@@ -1,5 +1,5 @@
 import { matches } from "@optimus/permission";
-import { core, currentAdmin, publicFile, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, authControlSummary, authConnectionSetStatus, authConnectionCheck } from "./core";
+import { core, currentAdmin, publicFile, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, authControlSummary, authConnectionSetStatus, authConnectionCheck } from "./core";
 const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, { status, headers: { "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) } });
 
 const READ = "platform:content:read";
@@ -169,6 +169,13 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       requirePerm(user, WRITE);
       const input = parseArticleInput(body) as import("./contracts").ArticleInput;
       return json(await articleCreate(token!, input));
+    }
+    const translationMatch = /^articles\/(\d+)\/translations$/.exec(route);
+    if (translationMatch && method === "POST") {
+      requirePerm(user, WRITE);
+      const language = typeof body.language === "string" ? body.language.trim() : "";
+      if (!/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(language)) throw new CoreError("validation", 400);
+      return json(await articleCreateTranslation(token!, translationMatch[1], language));
     }
     if (artMatch && !artMatch[3] && method === "PUT") {
       requirePerm(user, WRITE);
