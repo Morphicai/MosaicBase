@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Image as ImageIcon, Lock, Trash2, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +26,36 @@ function fmtKB(bytes: number) {
   return Math.max(1, Math.round(bytes / 1024)) + " KB";
 }
 
+/* ── 媒体缩略图（含 404 / 加载失败时退化到图标） ─────────────────── */
+/**
+ * 用缩略图或公开 URL 渲染 <img>；图片加载失败（403/404/格式不支持）时
+ * 本地状态降级，改回图标占位。`loading="lazy"` 减少首屏带宽。
+ */
+function MediaThumb({ item, fallbackIcon, fallbackLabel }: { item: MediaItem; fallbackIcon: ReactNode; fallbackLabel?: string }) {
+  const [failed, setFailed] = useState(false);
+  const isImage = kindOf(item.mimeType) === "image";
+  // 优先缩略图：尺寸小。兜底代理 URL（命中 Core 的 accessType=public 时匿名可读）。
+  const proxyUrl = item.url && item.url.startsWith("/api/proxy/file/") ? item.url : "";
+  const src = item.thumbnailUrl || proxyUrl;
+  if (!isImage || !src || failed) {
+    return (
+      <div className="flex flex-col items-center gap-1 text-muted-foreground">
+        {fallbackIcon}
+        {fallbackLabel && <span className="text-[10px]">{fallbackLabel}</span>}
+      </div>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={item.fileName}
+      loading="lazy"
+      className="h-full w-full object-cover"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 /* ── 媒体网格卡片（含删除拦截） ──────────────────────────────────── */
 export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canWrite: boolean; onDeleted?: () => void }) {
   const router = useRouter();
@@ -33,7 +63,6 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
   const [confirmName, setConfirmName] = useState("");
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
-  const isImage = kindOf(item.mimeType) === "image";
 
   async function remove() {
     setError("");
@@ -51,9 +80,7 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
   return (
     <Card className="overflow-hidden">
       <div className="flex h-28 items-center justify-center bg-muted/40">
-        {isImage && item.thumbnailUrl
-          ? <img src={item.thumbnailUrl} alt={item.fileName} className="h-full w-full object-cover" />
-          : <div className="flex flex-col items-center gap-1 text-muted-foreground"><ImageIcon className="size-6" /><span className="text-[10px]">{TYPE_LABEL[kindOf(item.mimeType)]}</span></div>}
+        <MediaThumb item={item} fallbackIcon={<ImageIcon className="size-6" />} fallbackLabel={TYPE_LABEL[kindOf(item.mimeType)]} />
       </div>
       <CardContent className="space-y-2 p-3">
         <div className="flex items-center gap-1.5">
@@ -193,9 +220,7 @@ export function MediaPicker({ open, onOpenChange, onPick, canWrite }: {
                 <button key={m.id} type="button" onClick={() => { onPick({ fileKey: m.fileKey, url: m.url, alt: m.fileName, mimeType: m.mimeType }); onOpenChange(false); }}
                   className="group relative overflow-hidden rounded-md border bg-muted/30 text-left transition-colors hover:border-primary/50 hover:bg-accent/50">
                   <div className="flex h-24 items-center justify-center bg-muted/40">
-                    {kindOf(m.mimeType) === "image" && m.thumbnailUrl
-                      ? <img src={m.thumbnailUrl} alt={m.fileName} className="h-full w-full object-cover" />
-                      : <ImageIcon className="size-5 text-muted-foreground" />}
+                    <MediaThumb item={m} fallbackIcon={<ImageIcon className="size-5 text-muted-foreground" />} />
                   </div>
                   <div className="space-y-1 p-2">
                     <p className="truncate text-xs font-medium">{m.fileName}</p>

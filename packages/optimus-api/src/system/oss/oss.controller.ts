@@ -206,6 +206,12 @@ export class OssController {
         const accessType = params.accessType || "private";
         validateUpload(file, accessType);
         try {
+            // Multer/Express 默认以 latin1 解码 multipart filename；浏览器实际发的是 UTF-8，
+            // 中文名会全部变成 mojibake（如 "百变AI助手logo.png" → "ç¾åAIå©ælogo.png"）。
+            // 只在检测到该特征时回滚重解码为 utf8，ASCII 原名不动。
+            if (file?.originalname) {
+                file.originalname = normalizeMulterFilename(file.originalname);
+            }
             this.logger.log(`Uploading file: ${file.originalname}, size: ${file.size}`);
 
             // 确保存储服务已初始化
@@ -803,5 +809,34 @@ export class OssController {
      */
     private extractFileKeyFromUrl(url: string): string | null {
         return OssProxyUrlUtils.extractFileKeyFromUrl(url, this.logger);
+    }
+}
+
+/**
+ * 把 Multer 以 latin1 解码出的 mojibake 文件名还原为 UTF-8。
+ *
+ * Express/Multer（旧 busboy 行为）默认按 latin1 解释 multipart filename，
+ * 浏览器实际以 UTF-8 编码。结果是非 ASCII 名（如中文）会变成 "ç¾å..." 的形式。
+ *
+ * 仅当名字含有典型的 mojibake 特征（U+0080–U+00FF 连续 latin1 解码字节）且
+ * 转回 UTF-8 后是合法字符串时，才返回修正后的名字。纯 ASCII 原名原样返回——
+ * 否则会把原本合法的 "café.png" 之类的真实 latin1 名字也改坏。
+ */
+function normalizeMulterFilename(name: string): string {
+    if (!name) return name;
+    // 纯 ASCII：不可能有 mojibake，直接返回
+    if (/^[\x20-\x7e]+$/.test(name)) return name;
+    // 含 UTF-8 lead byte（latin1 视角是 U+00C0–U+00F4）紧跟一个 continuation byte
+    // （U+0080–U+00BF）。这是 UTF-8 字节流被误读成 latin1 的明确特征。
+    // 真实 latin1 名（如 "café.png"）的高字节后面不会出现落在这个范围的字符，
+    // 因此不会被误改。
+    if (!/[\xc0-\xf4][\x80-\xbf]/.test(name)) return name;
+    try {
+        const recoded = Buffer.from(name, "latin1").toString("utf8");
+        // U+FFFD 表示解码失败，说明原串不是合法 UTF-8 的 latin1 呈现；保留原值
+        if (recoded.includes("�")) return name;
+        return recoded;
+    } catch {
+        return name;
     }
 }

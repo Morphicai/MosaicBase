@@ -22,7 +22,9 @@ import {
  * - 写入原子：write-file-atomic（tmp + rename），断电不留半个文件
  * - 路径安全：fileKey 解析后必须落在数据根目录内（拒绝 `../`、绝对路径、URL 编码绕过、符号链接）
  * - 临时签名 URL：HMAC（path + expiresAt），过期返回 403；不依赖存储后端的签名
- * - 缩略图：sharp 不在首版范围内（不引入额外二进制依赖），uploadThumbnail 返回空串
+ * - 缩略图：admin-media 业务的 image/* 上传成功后异步生成 256x256 封面缩略图，
+ *   落盘为 `<fileKey>.__thumb.jpg`，并把 thumbnailUrl 指到同一 publicUrl 方案；
+ *   sharp 加载失败或缩放失败时降级返回空串（不阻塞主上传）。
  *
  * 目录结构：{dataDir}/{environment}/{business}/{fileKey}
  */
@@ -57,15 +59,43 @@ export class LocalStorageService implements IStorageService {
         await fs.mkdir(path.dirname(abs), { recursive: true });
         await this.atomicWrite(abs, file.buffer);
         const mimeType = file.mimetype || "application/octet-stream";
+        let thumbnailUrl = "";
+        if (business === "admin-media" && mimeType.startsWith("image/")) {
+            try {
+                thumbnailUrl = await this.generateLocalThumbnail(abs, fileKey);
+            } catch (err) {
+                this.logger.warn(`Generate thumbnail failed for ${fileKey}: ${(err as Error)?.message || err}`);
+            }
+        }
         return {
             fileName: path.basename(fileKey),
             originalName: file.originalname || fileKey,
             url: this.publicUrl(fileKey),
-            thumbnailUrl: "",
+            thumbnailUrl,
             size: file.size ?? file.buffer.length,
             mimeType,
             fileKey,
         };
+    }
+
+    /**
+     * 生成 admin-media 缩略图：256x256 cover、JPEG 输出，文件落 `<abs>.__thumb.jpg`，
+     * 返回该缩略图 key 对应的公开 URL。sharp 加载失败时抛错，由调用方降级为空串。
+     */
+    private async generateLocalThumbnail(absSource: string, fileKey: string): Promise<string> {
+        // 动态 require 是刻意的：sharp 打包不可用时，本服务其他路径仍能工作
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const sharp = require("sharp");
+        const thumbKey = `${fileKey}.__thumb.jpg`;
+        const absThumb = this.resolvePath(thumbKey);
+        await fs.mkdir(path.dirname(absThumb), { recursive: true });
+        const buf = await sharp(absSource)
+            .rotate()
+            .resize(256, 256, { fit: "cover", position: "centre" })
+            .jpeg({ quality: 82 })
+            .toBuffer();
+        await this.atomicWrite(absThumb, buf);
+        return this.publicUrl(thumbKey);
     }
 
     async downloadFile(fileKey: string): Promise<Readable> {

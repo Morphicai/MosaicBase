@@ -41,6 +41,10 @@ pids
 # 是运行时数据,不入库
 packages/*/data/*.sqlite*
 
+# local 存储 provider 的上传文件（STORAGE_PROVIDER=local 的默认落盘位置），
+# 同样是运行时数据,不入库
+packages/*/data/media/
+
 # Coverage directory used by tools like istanbul
 coverage/
 *.lcov

@@ -20,6 +20,7 @@ import { TemporaryUrlService } from "./services/temporary-url.service";
 import { FileProxyLoggerService } from "./services/file-proxy-logger.service";
 import { FileCacheService } from "./services/file-cache.service";
 import { StorageException, StorageErrorType, ConfigurationException } from "./exceptions/storage.exception";
+import { StaticStorageFactory } from "./factory/storage.factory";
 import {
     FileProxyException,
     FileProxyErrorType,
@@ -81,7 +82,11 @@ export class FileProxyController {
             // 参数验证和安全检查
             this.validateParameters(fileKey, provider);
 
-            const record = await this.fileMetadataService.getPublicReadRecord(fileKey, provider as any);
+            // thumbnail 派生键（`<fileKey>.__thumb.jpg`）不在 op_sys_oss 单独登记；
+            // 它随主记录一起公开，继承其 accessType.
+            const isThumbKey = /\.__thumb\.jpe?g$/.test(fileKey);
+            const lookupKey = isThumbKey ? fileKey.replace(/\.__thumb\.jpe?g$/, "") : fileKey;
+            const record = await this.fileMetadataService.getPublicReadRecord(lookupKey, provider as any);
             if (!record || record.accessType !== "public") {
                 res.status(403).setHeader("Cache-Control", "no-store");
                 res.json({ code: 403, message: "文件未公开或未登记" });
@@ -185,14 +190,26 @@ export class FileProxyController {
             // 先尝试从缓存获取
             let cachedFile = await this.fileCacheService.get(fileKey, provider);
 
-            // 如果缓存未命中，从 OSS 获取并缓存
+            // 如果缓存未命中，从 OSS 获取并缓存。
+            // local provider 不走 HTTP 拉自身（无 origin 会 ECONNREFUSED 直连失败），
+            // 直接从文件系统读取并写入与 http 路径相同的缓存形状。
             if (!cachedFile) {
-                cachedFile = await this.fileCacheService.fetchAndCache(
-                    fileKey,
-                    provider,
-                    temporaryUrlResponse.temporaryUrl,
-                    requestId,
-                );
+                if (provider === "local") {
+                    const storage = StaticStorageFactory.create();
+                    const stream = await storage.downloadFile(fileKey);
+                    const chunks: Buffer[] = [];
+                    for await (const chunk of stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+                    const buffer = Buffer.concat(chunks);
+                    const info = await storage.getFileInfo(fileKey);
+                    cachedFile = { buffer, contentType: info.mimeType || "application/octet-stream", size: buffer.length, headers: {}, cachedAt: new Date(), lastAccessedAt: new Date(), accessCount: 0 };
+                } else {
+                    cachedFile = await this.fileCacheService.fetchAndCache(
+                        fileKey,
+                        provider,
+                        temporaryUrlResponse.temporaryUrl,
+                        requestId,
+                    );
+                }
             }
 
             // 再次检查响应是否已经发送
