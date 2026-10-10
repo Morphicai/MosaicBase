@@ -134,3 +134,31 @@ describe("existing behaviour is unchanged", () => {
         }
     });
 });
+
+describe("proxy: retired /news routes", () => {
+    it("redirects /news to the blog under the default language, permanently", async () => {
+        mockGateway({ defaultLanguage: "zh-CN" });
+        const response = await run("/news");
+        expect(response.status).toBe(301);
+        expect(new URL(location(response)!).pathname).toBe("/zh-CN/blog");
+    });
+
+    it("carries the slug and the query string over, and follows a non-default site language", async () => {
+        mockGateway({ defaultLanguage: "en-US" });
+        const response = await run("/news/hello-world?utm=1");
+        expect(response.status).toBe(301);
+        const url = new URL(location(response)!);
+        expect(url.pathname).toBe("/en-US/blog/hello-world");
+        expect(url.search).toBe("?utm=1");
+    });
+
+    it("does not touch paths that merely start with the same letters", async () => {
+        mockGateway();
+        expect(passedThrough(await run("/newsletter"))).toBe(true);
+    });
+
+    it("does not redirect writes", async () => {
+        mockGateway();
+        expect(passedThrough(await run("/news", { method: "POST" }))).toBe(true);
+    });
+});

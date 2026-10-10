@@ -96,6 +96,8 @@ export interface PageMetadataInput {
   description?: string;
   image?: string;
   type?: 'website' | 'article';
+  /** 搜索结果之类的页面：能被访问，但不进索引。 */
+  noindex?: boolean;
 }
 
 export function buildPageMetadata({
@@ -108,6 +110,7 @@ export function buildPageMetadata({
   description,
   image,
   type = 'website',
+  noindex = false,
 }: PageMetadataInput): Metadata {
   const canonical = localHref(path, locale);
   const text = description || site.seo.description || site.description;
@@ -146,7 +149,7 @@ export function buildPageMetadata({
       description: text,
       ...(socialImage ? { images: [socialImage] } : {}),
     },
-    // 回退文案的页面不进索引（见文件头注释）。
-    ...(site.copyMissing ? { robots: { index: false, follow: true } } : {}),
+    // 回退文案的页面、搜索结果页不进索引（见文件头注释）。
+    ...(site.copyMissing || noindex ? { robots: { index: false, follow: true } } : {}),
   };
 }

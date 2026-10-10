@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { FeatureGrid, Hero } from '../../components/marketing';
+import { uiText } from '../../lib/ui-text';
 import { localHref } from '../../lib/locale';
 import { getDefaultLanguage, getEnabledSite, getLanguagesWithCopy, getSite } from '../../lib/public-content';
 import { buildPageMetadata } from '../../lib/seo';
@@ -48,6 +49,8 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
         subtitle={home.description || undefined}
         ctaPrimaryText={home.action.label}
         ctaPrimaryHref={localHref(home.action.href, locale)}
+        // 文档是站点的固定入口，首页主视觉保留它；运营者若已把主按钮指向文档就不再重复。
+        {...(home.action.href === '/docs' ? {} : { ctaSecondaryText: uiText(locale).viewDocs, ctaSecondaryHref: '/docs' })}
       />
 
       {home.imageUrl && (

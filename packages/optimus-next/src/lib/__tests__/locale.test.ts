@@ -1,4 +1,4 @@
-import { isContentPath,
+import { legacyContentPath, isContentPath,
     isLanguageSegment,
     languageFromPathname,
     localHref,
@@ -190,5 +190,20 @@ describe("pickServedLanguage", () => {
     it("is undefined when there is nothing to pick, e.g. the site configuration could not be read", () => {
         expect(pickServedLanguage("en-US", undefined, undefined)).toBeUndefined();
         expect(pickServedLanguage(undefined, [], "")).toBeUndefined();
+    });
+});
+
+describe("legacyContentPath", () => {
+    it("maps the retired /news routes onto the blog, keeping the slug", () => {
+        expect(legacyContentPath("/news")).toBe("/blog");
+        expect(legacyContentPath("/news/")).toBe("/blog");
+        expect(legacyContentPath("/news/hello-world")).toBe("/blog/hello-world");
+        expect(legacyContentPath("/news/a/b")).toBe("/blog/a/b");
+    });
+
+    it("ignores everything else, including look-alike prefixes and language-prefixed paths", () => {
+        for (const path of ["/", "/blog", "/newsletter", "/newsroom/x", "/zh-CN/news", "/docs/news"]) {
+            expect(legacyContentPath(path)).toBeNull();
+        }
     });
 });

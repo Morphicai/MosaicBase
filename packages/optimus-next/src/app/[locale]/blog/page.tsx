@@ -12,6 +12,9 @@ type SearchParams = Record<string, string | string[] | undefined>;
 
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
+/** 搜索词：去首尾空白、限 100 字，空串当作没有搜索。 */
+const keywordOf = (value: string | string[] | undefined) => (first(value) ?? '').trim().slice(0, 100) || undefined;
+
 /** 非数字、小于 1 的页码一律当作第 1 页，不让一个畸形查询串变成服务端错误。 */
 function pageNumber(value: string | string[] | undefined): number {
   const parsed = Number.parseInt(first(value) ?? '', 10);
@@ -32,11 +35,13 @@ export async function generateMetadata({
   if (!site) return {};
   const page = pageNumber(query.page);
   const category = first(query.category) || undefined;
+  const keyword = keywordOf(query.keyword);
 
   // canonical 自引用并带上页码与分类；hreflang 只给第 1 页、不带筛选的列表——
   // 另一种语言里没有"第 2 页""同一分类"的对应关系。
+  // 搜索结果页能访问但不进索引，canonical 指回不带搜索词的列表，免得每个搜索词都成一个页面。
   const search = new URLSearchParams();
-  if (page > 1) search.set('page', String(page));
+  if (!keyword && page > 1) search.set('page', String(page));
   if (category) search.set('category', category);
   const suffix = search.toString();
   const plain = !suffix;
@@ -51,6 +56,7 @@ export async function generateMetadata({
     languages,
     defaultLanguage: languages.length > 0 ? await getDefaultLanguage() : undefined,
     title: uiText(locale).blog,
+    noindex: Boolean(keyword),
   });
 }
 
@@ -70,10 +76,11 @@ export default async function BlogPage({
   const query = await searchParams;
   const page = pageNumber(query.page);
   const category = first(query.category) || undefined;
+  const keyword = keywordOf(query.keyword);
 
   const [site, result] = await Promise.all([
     getSite(locale),
-    getArticles({ page, pageSize: PAGE_SIZE, categoryCode: category, language: locale }),
+    getArticles({ page, pageSize: PAGE_SIZE, categoryCode: category, keyword, language: locale }),
   ]);
   const text = uiText(locale);
   const title = text.blog;
@@ -82,9 +89,11 @@ export default async function BlogPage({
     const search = new URLSearchParams();
     if (target > 1) search.set('page', String(target));
     if (category) search.set('category', category);
+    if (keyword) search.set('keyword', keyword);
     const suffix = search.toString();
     return localHref(`/blog${suffix ? `?${suffix}` : ''}`, locale);
   };
+  const clearHref = localHref(`/blog${category ? `?category=${encodeURIComponent(category)}` : ''}`, locale);
 
   return (
     <div className="min-h-screen bg-white">
@@ -102,6 +111,22 @@ export default async function BlogPage({
 
       <section className="py-16 lg:py-24">
         <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
+          {/* 搜索是普通的 GET 表单，不依赖脚本；换了搜索词就回到第 1 页。 */}
+          <form action={localHref('/blog', locale)} method="get" role="search" className="mb-10 flex flex-wrap items-center gap-3">
+            {category ? <input type="hidden" name="category" value={category} /> : null}
+            <input
+              type="search"
+              name="keyword"
+              defaultValue={keyword ?? ''}
+              maxLength={100}
+              placeholder={text.searchPlaceholder}
+              aria-label={text.searchPlaceholder}
+              className="w-full sm:w-80 rounded-lg border border-neutral-300 px-4 py-2 text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#3576f6]"
+            />
+            <button type="submit" className="rounded-lg bg-black px-5 py-2 text-white hover:bg-neutral-800 transition-colors">{text.searchButton}</button>
+            {keyword ? <Link href={clearHref} className="text-sm text-neutral-600 hover:text-black underline underline-offset-4">{text.clearSearch}</Link> : null}
+          </form>
+
           <ArticleList
             articles={result.items}
             language={locale}
@@ -111,7 +136,7 @@ export default async function BlogPage({
             showAuthor
             showCategory
             showDate
-            emptyMessage={text.emptyArticles}
+            emptyMessage={keyword ? text.noMatches(keyword) : text.emptyArticles}
           />
 
           {result.totalPages > 1 && (

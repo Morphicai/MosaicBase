@@ -64,6 +64,7 @@ module.exports = {
         "**/utils/url-signing.utils.spec.ts",
         "**/oss/oss-find-list.sqlite.spec.ts",
         "**/article/article-admin-list.sqlite.spec.ts",
+        "**/article/article-keyword-search.sqlite.spec.ts",
         "**/article/**/*.spec.ts",
         "**/category/**/*.spec.ts",
         "**/article-version/**/*.spec.ts",

@@ -46,6 +46,17 @@ export function isContentPath(pathname: string): boolean {
     return CONTENT_ROOTS.some((root) => pathname === `/${root}` || pathname.startsWith(`/${root}/`));
 }
 
+/**
+ * 已下线的旧内容路径 → 现行路径。旧站的 `/news`、`/news/<slug>` 已并入博客（按 slug 取文章，
+ * 所以 slug 可以原样带过去）。不匹配返回 null；`/newsletter` 这类只是前缀相同的路径不算。
+ */
+export function legacyContentPath(pathname: string): string | null {
+    const match = /^\/news(\/.*)?$/.exec(pathname);
+    if (!match) return null;
+    const rest = (match[1] ?? "").replace(/\/+$/, "");
+    return `/blog${rest}`;
+}
+
 /** 给无前缀的内容路径加上语言；其他路径原样返回。 */
 export function withLanguage(pathname: string, language: string): string {
     if (!isContentPath(pathname)) return pathname;

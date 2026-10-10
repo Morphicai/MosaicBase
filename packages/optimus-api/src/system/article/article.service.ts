@@ -1,4 +1,5 @@
 import { cleanArticleHtml, cleanCoverImages } from "./utils/content-safety";
+import { containsPattern } from "./utils/like-pattern";
 import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, Connection, Brackets } from "typeorm";
@@ -266,9 +267,9 @@ export class ArticleService {
             if (keyword) {
                 queryBuilder.andWhere(
                     new Brackets((qb) => {
-                        qb.where("currentVersion.title LIKE :keyword", { keyword: `%${keyword}%` }).orWhere(
-                            "currentVersion.content LIKE :keyword",
-                            { keyword: `%${keyword}%` },
+                        qb.where("currentVersion.title LIKE :keyword ESCAPE '!'", { keyword: containsPattern(keyword) }).orWhere(
+                            "currentVersion.content LIKE :keyword ESCAPE '!'",
+                            { keyword: containsPattern(keyword) },
                         );
                     }),
                 );
@@ -420,9 +421,9 @@ export class ArticleService {
             if (keyword) {
                 queryBuilder.andWhere(
                     new Brackets((qb) => {
-                        qb.where("publishedVersion.title LIKE :keyword", { keyword: `%${keyword}%` }).orWhere(
-                            "publishedVersion.summary LIKE :keyword",
-                            { keyword: `%${keyword}%` },
+                        qb.where("publishedVersion.title LIKE :keyword ESCAPE '!'", { keyword: containsPattern(keyword) }).orWhere(
+                            "publishedVersion.summary LIKE :keyword ESCAPE '!'",
+                            { keyword: containsPattern(keyword) },
                         );
                     }),
                 );
@@ -636,12 +637,12 @@ export class ArticleService {
             }
 
             // Search in title and content with relevance scoring
-            const searchTerm = `%${keyword}%`;
+            const searchTerm = containsPattern(keyword);
             queryBuilder.andWhere(
                 new Brackets((qb) => {
-                    qb.where("currentVersion.title LIKE :searchTerm", { searchTerm })
-                        .orWhere("currentVersion.content LIKE :searchTerm", { searchTerm })
-                        .orWhere("currentVersion.summary LIKE :searchTerm", { searchTerm });
+                    qb.where("currentVersion.title LIKE :searchTerm ESCAPE '!'", { searchTerm })
+                        .orWhere("currentVersion.content LIKE :searchTerm ESCAPE '!'", { searchTerm })
+                        .orWhere("currentVersion.summary LIKE :searchTerm ESCAPE '!'", { searchTerm });
                 }),
             );
 
@@ -649,16 +650,16 @@ export class ArticleService {
             queryBuilder.addSelect(
                 `(
                     CASE 
-                        WHEN currentVersion.title LIKE :exactMatch THEN 100
-                        WHEN currentVersion.title LIKE :searchTerm THEN 50
-                        WHEN currentVersion.summary LIKE :searchTerm THEN 30
-                        WHEN currentVersion.content LIKE :searchTerm THEN 10
+                        WHEN currentVersion.title LIKE :exactMatch ESCAPE '!' THEN 100
+                        WHEN currentVersion.title LIKE :searchTerm ESCAPE '!' THEN 50
+                        WHEN currentVersion.summary LIKE :searchTerm ESCAPE '!' THEN 30
+                        WHEN currentVersion.content LIKE :searchTerm ESCAPE '!' THEN 10
                         ELSE 0
                     END
                 )`,
                 "relevance",
             );
-            queryBuilder.setParameter("exactMatch", `%${keyword}%`);
+            queryBuilder.setParameter("exactMatch", containsPattern(keyword));
 
             // Sort by relevance first, then by other criteria
             queryBuilder.orderBy("relevance", sortOrder as "ASC" | "DESC");
@@ -1168,8 +1169,8 @@ export class ArticleService {
 
             // Search by keyword
             if (keyword) {
-                queryBuilder.andWhere("(currentVersion.title LIKE :keyword OR currentVersion.content LIKE :keyword)", {
-                    keyword: `%${keyword}%`,
+                queryBuilder.andWhere("(currentVersion.title LIKE :keyword ESCAPE '!' OR currentVersion.content LIKE :keyword ESCAPE '!')", {
+                    keyword: containsPattern(keyword),
                 });
             }
 

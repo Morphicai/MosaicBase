@@ -250,3 +250,14 @@ describe("buildPageMetadata: x-default", () => {
     });
 });
 
+describe("buildPageMetadata: noindex", () => {
+    const site = { name: "S", description: "", publicUrl: "https://example.test", language: "zh-CN", enabledLanguages: ["zh-CN"], copyMissing: false, seo: { title: "", description: "", imageUrl: "" } } as any;
+    it("marks a page noindex (still followable) when asked, e.g. search results", () => {
+        const meta = buildPageMetadata({ site, locale: "zh-CN", path: "/blog", languages: [], noindex: true });
+        expect(meta.robots).toEqual({ index: false, follow: true });
+    });
+    it("leaves normal pages indexable", () => {
+        const meta = buildPageMetadata({ site, locale: "zh-CN", path: "/blog", languages: [] });
+        expect(meta.robots).toBeUndefined();
+    });
+});

@@ -11,8 +11,15 @@ export interface UiText {
   navProducts: string;
   navUseCases: string;
   navDocs: string;
+  /** 首页主视觉的次级按钮。 */
+  viewDocs: string;
   blog: string;
   emptyArticles: string;
+  /** 博客搜索。 */
+  searchPlaceholder: string;
+  searchButton: string;
+  clearSearch: string;
+  noMatches: (keyword: string) => string;
   previous: string;
   next: string;
   backToBlog: string;
@@ -51,8 +58,13 @@ const ZH: UiText = {
   navProducts: '产品',
   navUseCases: '使用场景',
   navDocs: '文档',
+  viewDocs: '查看文档',
   blog: '博客',
   emptyArticles: '这个语言下还没有文章。',
+  searchPlaceholder: '搜索文章…',
+  searchButton: '搜索',
+  clearSearch: '清除搜索',
+  noMatches: (keyword) => `没有找到与「${keyword}」相关的文章。`,
   previous: '上一页',
   next: '下一页',
   backToBlog: '返回博客',
@@ -84,8 +96,13 @@ const EN: UiText = {
   navProducts: 'Products',
   navUseCases: 'Use Cases',
   navDocs: 'Docs',
+  viewDocs: 'View Docs',
   blog: 'Blog',
   emptyArticles: 'There are no articles in this language yet.',
+  searchPlaceholder: 'Search articles…',
+  searchButton: 'Search',
+  clearSearch: 'Clear search',
+  noMatches: (keyword) => `No articles match “${keyword}”.`,
   previous: 'Previous',
   next: 'Next',
   backToBlog: 'Back to blog',

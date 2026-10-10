@@ -1,5 +1,5 @@
 import { NextResponse, NextRequest } from 'next/server';
-import { FALLBACK_LANGUAGE, isContentPath, languageFromPathname, withLanguage } from './lib/locale';
+import { FALLBACK_LANGUAGE, isContentPath, languageFromPathname, legacyContentPath, withLanguage } from './lib/locale';
 import { DEBUG_PREFIXES } from './lib/private-paths';
 
 /**
@@ -149,6 +149,15 @@ export async function proxy(request: NextRequest) {
     if (isDebugPath) {
       // rewrite 到不存在的路径,走 Next 的标准 404 渲染
       return NextResponse.rewrite(new URL('/__blocked', request.url));
+    }
+  }
+
+  // 旧的 /news 已并入博客：永久跳到带默认语言前缀的对应地址，别让老链接直接 404。
+  if (request.method === 'GET' || request.method === 'HEAD') {
+    const legacy = legacyContentPath(pathname);
+    if (legacy) {
+      const target = withLanguage(legacy, await getDefaultLanguage());
+      return NextResponse.redirect(new URL(`${target}${search}`, request.url), 301);
     }
   }
 

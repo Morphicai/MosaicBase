@@ -71,3 +71,17 @@ describe("uiText: article, preview, auth dialog and 404 strings", () => {
         }
     });
 });
+
+describe("blog search and docs button texts", () => {
+    it("exist in both languages and the keyword is interpolated", () => {
+        expect(uiText("zh-CN").searchButton).toBe("搜索");
+        expect(uiText("en-US").searchButton).toBe("Search");
+        expect(uiText("zh-CN").noMatches("春天")).toContain("春天");
+        expect(uiText("en-US").noMatches("spring")).toContain("spring");
+        expect(uiText("zh-CN").viewDocs).toBe("查看文档");
+        expect(uiText("en-US").viewDocs).toBe("View Docs");
+    });
+    it("falls back to English for a language without built-in text", () => {
+        expect(uiText("ja-JP").searchPlaceholder).toBe(uiText("en-US").searchPlaceholder);
+    });
+});
