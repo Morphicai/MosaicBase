@@ -6,6 +6,7 @@ import { Redactor, renderOutput } from './core/output.mjs';
 import { callApi } from './commands/api.mjs';
 import { authCommand } from './commands/auth.mjs';
 import { importBrowserSession } from './commands/browser-session.mjs';
+import { resetAdminPassword } from './commands/admin-recovery.mjs';
 
 const help = `Optimus CLI — call the current dev Gateway; agents choose and compare API calls.
 
@@ -19,6 +20,8 @@ Commands:
   auth admin-login          Login via /api/login and store a local admin Bearer
   session show | clear      Inspect safe local metadata / clear local credentials
   session import-browser    Borrow a logged-in browser's platform Cookie and verify it with the Gateway
+  admin reset-password ACCT Controlled admin recovery: reset an admin account to a one-time random password
+                             (local-only; requires access to the API data directory; no shared default password)
 
 Options:
   --as NAME                 Named actor; default anonymous
@@ -64,6 +67,7 @@ const commandOptions = {
   'auth admin-login': ['account', 'account-env', 'password-env', 'captcha-id', 'verify-code'],
   'session show': [], 'session clear': [],
   'session import-browser': ['cdp-env', 'context-index'],
+  'admin reset-password': [],
 };
 
 async function stdinText(stream) {
@@ -110,6 +114,20 @@ export async function runCli(argv, { env = process.env, stdout = process.stdout,
     if (!commandOptions[key]) throw new Error('Unknown command; run optimus --help');
     for (const flag of Object.keys(options)) {
       if (![...shared, ...commandOptions[key]].includes(flag)) throw new Error(`--${flag} is not supported by ${key}`);
+    }
+    if (group === 'admin') {
+      // admin 组是本机直连数据库的运维命令, 不走 Gateway 或 actor session
+      if (key === 'admin reset-password') {
+        const result = await resetAdminPassword(args, { env });
+        if (options.json) {
+          stdout.write(JSON.stringify(result, null, 2) + "\n");
+        } else {
+          stdout.write(`Admin account "${result.account}" password reset.\n`);
+          stdout.write(`One-time password: ${result.oneTimePassword}\n`);
+          stdout.write(`${result.hint}\n`);
+        }
+        return 0;
+      }
     }
     if (group !== 'api' && args.length) throw new Error('Unexpected positional arguments');
     target = loadTarget(env);

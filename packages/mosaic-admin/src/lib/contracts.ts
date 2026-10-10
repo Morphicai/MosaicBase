@@ -125,6 +125,57 @@ export interface SiteConfig {
   seo: { imageUrl: string };
 }
 
+// ── T08 用户 / 角色 / C 端用户 / 认证来源 ────────────────────────────
+
+/** 平台运营账号行（列表页用）。 */
+export interface AdminUserRow {
+  id: string;
+  account: string; fullName?: string; email?: string; phoneNum?: string;
+  status: 0 | 1; type: 0 | 1; avatar?: string;
+  createDate?: string; lastLoginTime?: string;
+}
+export interface AdminUserPage { items: AdminUserRow[]; total: number; page: number; pageSize: number; totalPages: number }
+
+/** 新建运营账号请求。 */
+export interface AdminUserCreateInput { account: string; fullName?: string; password: string; email?: string; phoneNum?: string }
+/** 编辑运营账号。 */
+export interface AdminUserUpdateInput { fullName?: string; email?: string; phoneNum?: string; avatar?: string; roleIds?: string[] }
+
+export interface RoleRow { id: number; name: string; remark?: string; createDate?: string; updateDate?: string }
+export interface RolePage { items: RoleRow[]; total: number; page: number; pageSize: number; totalPages: number }
+export interface RoleCreateInput { name: string; remark?: string }
+export interface RoleUpdateInput { name?: string; remark?: string }
+
+export interface PermCatalogEntry { resource: string; purpose: string; actions: string[]; dynamic?: boolean }
+
+/** C 端（门户/客户端）用户行。 */
+export interface ClientUserRow {
+  userId: string; username?: string; nickname?: string; email?: string;
+  status: "active" | "inactive" | "banned"; registerSource?: string;
+  lastLoginAt?: string; createdAt?: string;
+  externalIdentity?: { issuer: string; connectionId: string } | null;
+}
+export interface ClientUserPage { items: ClientUserRow[]; total: number; page: number; pageSize: number }
+export interface ClientUserDetail extends ClientUserRow {
+  identities: Array<{ id: string; issuer: string; connectionId: string; verifiedAt?: string; lastAuthenticatedAt?: string }>;
+}
+
+/** 认证来源（Connections）面板用的最小形状；读的是 auth/control/summary 的 connections 部分。 */
+export interface AuthConnectionRow {
+  connectionKey: string;
+  displayName?: string;
+  driverKey?: string;
+  methodKind?: string;
+  enabled: boolean;
+  archived?: boolean;
+  hasSecret?: boolean;   // 是否已配置 runtime secret（不回显）
+  realmKeys?: string[];   // 被哪些 Realm 绑定
+}
+export interface AuthControlSummary {
+  realms: Array<{ realmKey: string; name: string; enabled?: boolean }>;
+  connections: AuthConnectionRow[];
+}
+
 /** 公开使用时按语言摊平的形状（公开面用；后台不直接用，先看 SiteConfig）。 */
 export interface ResolvedSiteConfig {
   name: string;

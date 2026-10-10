@@ -1,0 +1,36 @@
+import { redirect } from "next/navigation";
+import { matches } from "@optimus/permission";
+import { dictionary } from "@/lib/dictionary";
+import { requireAdmin, sessionToken } from "@/lib/session";
+import { adminUserList, roleList, CoreError } from "@/lib/core";
+import { StatusPanel } from "@/components/status-panel";
+import { UsersManager } from "@/components/users-manager";
+
+export const metadata = { title: "运营账号" };
+
+export default async function UsersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const [{ t }, entry] = await Promise.all([dictionary(), requireAdmin()]);
+  if (!entry.user) return <StatusPanel t={t} />;
+  if (!entry.user.perms.some(p => matches(p, "platform:user:read"))) return <StatusPanel t={t} kind="forbidden" />;
+
+  const params = await searchParams;
+  const page = Math.max(1, Number(params.page) || 1);
+  const account = typeof params.account === "string" ? params.account : "";
+  const status = params.status === "0" || params.status === "1" ? Number(params.status) as 0 | 1 : undefined;
+
+  let data;
+  let roles;
+  try {
+    const token = (await sessionToken())!;
+    [data, roles] = await Promise.all([
+      adminUserList(token, { page, size: 15, account: account || undefined, status }),
+      roleList(token, { page: 1, size: 100 }),
+    ]);
+  } catch (error) {
+    if (error instanceof CoreError && error.kind === "unauthenticated") redirect("/login");
+    return <StatusPanel t={t} kind={error instanceof CoreError && error.kind === "forbidden" ? "forbidden" : "unavailable"} retry="/users" />;
+  }
+
+  const canWrite = entry.user.perms.some(p => matches(p, "platform:user:write"));
+  return <UsersManager initial={data} roles={roles.items} currentUserId={entry.user.id} canWrite={canWrite} />;
+}

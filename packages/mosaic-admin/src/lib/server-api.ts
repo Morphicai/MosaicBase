@@ -1,5 +1,5 @@
 import { matches } from "@optimus/permission";
-import { core, currentAdmin, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE } from "./core";
+import { core, currentAdmin, publicFile, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, authControlSummary, authConnectionSetStatus, authConnectionCheck } from "./core";
 const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, { status, headers: { "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) } });
 
 const READ = "platform:content:read";
@@ -18,6 +18,9 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       if (typeof result.id !== "string" || !result.img?.startsWith("data:image/svg+xml;base64,")) throw new CoreError("unavailable");
       return json({ id: result.id, img: result.img });
     }
+    // 媒体库的公开图片/缩略图：<img> 不带会话，必须在鉴权前放行；公开与否由 Core 判定
+    const fileMatch = /^proxy\/file\/(.+)$/.exec(route);
+    if (fileMatch && method === "GET") return await publicFile(fileMatch[1]);
     if (route === "session" && method === "DELETE") return json({ ok: true }, 200, sessionHeader("", 0));
     if (route === "setup" && method === "POST") {
       if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
@@ -79,6 +82,53 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       return json(await siteGet(token!));
     }
 
+    // ── T08：运营账号 / 角色 / C 端用户 / 认证来源（读）──────────────
+    if (route === "users" && method === "GET") {
+      requirePerm(user, "platform:user:read");
+      const params = new URL(request.url).searchParams;
+      return json(await adminUserList(token!, {
+        page: Number(params.get("page")) || 1,
+        size: Number(params.get("size")) || 15,
+        account: params.get("account") || undefined,
+        fullName: params.get("fullName") || undefined,
+        status: params.get("status") !== null && params.get("status") !== "" ? (Number(params.get("status")) as 0 | 1) : undefined,
+        roleId: params.get("roleId") || undefined,
+      }));
+    }
+    if (route === "roles" && method === "GET") {
+      requirePerm(user, "platform:role:read");
+      const params = new URL(request.url).searchParams;
+      return json(await roleList(token!, { page: Number(params.get("page")) || 1, size: Number(params.get("size")) || 50, name: params.get("name") || undefined }));
+    }
+    if (route === "roles/grantable-catalog" && method === "GET") {
+      requirePerm(user, "platform:permission:write");
+      return json(await roleGrantableCatalog(token!));
+    }
+    const rolePermsMatch = /^roles\/(\d+)\/perms$/.exec(route);
+    if (rolePermsMatch && method === "GET") {
+      requirePerm(user, "platform:role:read");
+      return json(await rolePerms(token!, Number(rolePermsMatch[1])));
+    }
+    if (route === "client-users" && method === "GET") {
+      requirePerm(user, "platform:client-user:read");
+      const params = new URL(request.url).searchParams;
+      return json(await clientUserList(token!, {
+        page: Number(params.get("page")) || 1,
+        size: Number(params.get("size")) || 15,
+        keyword: params.get("keyword") || undefined,
+        status: params.get("status") || undefined,
+      }));
+    }
+    const clientUserMatch = /^client-users\/([\w-]+)$/.exec(route);
+    if (clientUserMatch && method === "GET") {
+      requirePerm(user, "platform:client-user:read");
+      return json(await clientUserDetail(token!, clientUserMatch[1]));
+    }
+    if (route === "auth-providers" && method === "GET") {
+      requirePerm(user, "platform:auth:read");
+      return json(await authControlSummary(token!));
+    }
+
     // ── 需要认证的写路径 ─────────────────────────────────────────────
     if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
 
@@ -88,6 +138,9 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       const form = await request.formData();
       // Core 的 upload DTO 要求 business 为字符串业务标识；BFF 统一补齐默认值
       if (!form.get("business")) form.set("business", "admin-media");
+      // 管理后台上传默认公开：FileProxyController 按 accessType=public 放行匿名读，
+      // 否则媒体库返回的 /api/proxy/file/<key> 链接会 403、缩略图渲染不出来
+      if (!form.get("accessType")) form.set("accessType", "public");
       return json(await mediaUpload(token!, form));
     }
     // 媒体删除（无 body，引用校验由 Core 处理）
@@ -154,6 +207,85 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       return json({ ok: true });
     }
 
+    // ── T08 写路径 ───────────────────────────────────────────────────
+    if (route === "users" && method === "POST") {
+      requirePerm(user, "platform:user:write");
+      const input = parseAdminUserCreate(body);
+      return json(await adminUserCreate(token!, input));
+    }
+    const userMatch = /^users\/([\w-]+)$/.exec(route);
+    if (userMatch && method === "PUT") {
+      requirePerm(user, "platform:user:write");
+      const input = parseAdminUserUpdate(body);
+      return json(await adminUserUpdate(token!, userMatch[1], input));
+    }
+    if (userMatch && method === "DELETE") {
+      requirePerm(user, "platform:user:write");
+      // 禁停自己
+      if (String(user.id) === userMatch[1]) throw new CoreError("forbidden", 403);
+      await adminUserRemove(token!, userMatch[1]);
+      return json({ ok: true });
+    }
+    const userStatusMatch = /^users\/([\w-]+)\/status$/.exec(route);
+    if (userStatusMatch && method === "PUT") {
+      requirePerm(user, "platform:user:write");
+      if (String(user.id) === userStatusMatch[1]) throw new CoreError("forbidden", 403); // 不能停自己
+      const status = Number(body.status) as 0 | 1;
+      if (status !== 0 && status !== 1) throw new CoreError("validation", 400);
+      return json(await adminUserSetStatus(token!, userStatusMatch[1], status));
+    }
+    const userResetMatch = /^users\/([\w-]+)\/reset-password$/.exec(route);
+    if (userResetMatch && method === "POST") {
+      requirePerm(user, "platform:user:write");
+      await adminUserResetPassword(token!, userResetMatch[1]);
+      return json({ ok: true });
+    }
+
+    if (route === "roles" && method === "POST") {
+      requirePerm(user, "platform:role:write");
+      if (typeof body.name !== "string" || !body.name.trim()) throw new CoreError("validation", 400);
+      return json(await roleCreate(token!, { name: body.name.trim(), remark: typeof body.remark === "string" ? body.remark.trim() : undefined }));
+    }
+    const roleMatch = /^roles\/(\d+)$/.exec(route);
+    if (roleMatch && method === "PUT") {
+      requirePerm(user, "platform:role:write");
+      const input: import("./contracts").RoleUpdateInput = {};
+      if (typeof body.name === "string" && body.name.trim()) input.name = body.name.trim();
+      if (typeof body.remark === "string") input.remark = body.remark.trim();
+      return json(await roleUpdate(token!, Number(roleMatch[1]), input));
+    }
+    if (roleMatch && method === "DELETE") {
+      requirePerm(user, "platform:role:write");
+      await roleRemove(token!, Number(roleMatch[1]));
+      return json({ ok: true });
+    }
+    const rolePermsWriteMatch = /^roles\/(\d+)\/perms$/.exec(route);
+    if (rolePermsWriteMatch && method === "PUT") {
+      requirePerm(user, "platform:permission:write");
+      const codes = Array.isArray(body.menuCodes) ? body.menuCodes.filter((x): x is string => typeof x === "string") : [];
+      return json(await roleUpdatePerms(token!, Number(rolePermsWriteMatch[1]), codes));
+    }
+
+    if (clientUserMatch && method === "PUT") {
+      requirePerm(user, "platform:client-user:write");
+      const status = String(body.status || "");
+      if (!["active", "banned"].includes(status)) throw new CoreError("validation", 400);
+      return json(await clientUserSetStatus(token!, clientUserMatch[1], status as "active" | "banned"));
+    }
+
+    const authStatusMatch = /^auth-providers\/([\w-]+)\/status$/.exec(route);
+    if (authStatusMatch && method === "POST") {
+      requirePerm(user, "platform:auth:write");
+      const enabled = !!body.enabled;
+      const sessionAction = body.sessionAction === "revoke" ? "revoke" : "pause";
+      return json(await authConnectionSetStatus(token!, authStatusMatch[1], enabled, sessionAction));
+    }
+    const authCheckMatch = /^auth-providers\/([\w-]+)\/check$/.exec(route);
+    if (authCheckMatch && method === "POST") {
+      requirePerm(user, "platform:auth:read");
+      return json(await authConnectionCheck(token!, authCheckMatch[1]));
+    }
+
     throw new CoreError("notFound", 404);
   } catch (error) {
     const failure = error instanceof CoreError ? error : new CoreError("unavailable");
@@ -213,6 +345,27 @@ function parseCategoryInput(body: Record<string, unknown>, partial = false): Par
   return input as Partial<import("./contracts").CategoryInput>;
 }
 
+
+function parseAdminUserCreate(body: Record<string, unknown>): import("./contracts").AdminUserCreateInput {
+  const account = typeof body.account === "string" ? body.account.trim() : "";
+  const password = typeof body.password === "string" ? body.password : "";
+  if (!account || account.length < 2 || account.length > 32) throw new CoreError("validation", 400);
+  if (!password || password.length < 8 || password.length > 72) throw new CoreError("validation", 400);
+  const input: import("./contracts").AdminUserCreateInput = { account, password };
+  if (typeof body.fullName === "string" && body.fullName.trim()) input.fullName = body.fullName.trim();
+  if (typeof body.email === "string" && body.email.trim()) input.email = body.email.trim();
+  if (typeof body.phoneNum === "string" && body.phoneNum.trim()) input.phoneNum = body.phoneNum.trim();
+  return input;
+}
+function parseAdminUserUpdate(body: Record<string, unknown>): import("./contracts").AdminUserUpdateInput {
+  const input: import("./contracts").AdminUserUpdateInput = {};
+  if (typeof body.fullName === "string") input.fullName = body.fullName.trim();
+  if (typeof body.email === "string") input.email = body.email.trim();
+  if (typeof body.phoneNum === "string") input.phoneNum = body.phoneNum.trim();
+  if (typeof body.avatar === "string") input.avatar = body.avatar.trim();
+  if (Array.isArray(body.roleIds)) input.roleIds = body.roleIds.filter((x): x is string => typeof x === "string");
+  return input;
+}
 
 function parseArticleInput(body: Record<string, unknown>, partial = false): Partial<import("./contracts").ArticleInput> {
   const input: Record<string, unknown> = {};

@@ -5,7 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { FileText, HelpCircle, House, LogOut, Menu, Plus, UserRound, X } from "lucide-react";
+import { FileText, HelpCircle, House, KeySquare, LogOut, Menu, Plus, ShieldCheck, UserCog, UserRound, UsersRound, X } from "lucide-react";
 import { matches } from "@optimus/permission";
 import { Brand } from "./brand";
 import { Controls } from "./controls";
@@ -28,6 +28,11 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
   const canContent = user.perms.some(p => matches(p, "platform:content:read")) || user.perms.includes("*");
   const canFileRead = user.perms.some(p => matches(p, "platform:file:read")) || user.perms.includes("*");
   const canDocRead = user.perms.some(p => matches(p, "platform:document:read")) || user.perms.includes("*");
+  const canUserRead = user.perms.some(p => matches(p, "platform:user:read")) || user.perms.includes("*");
+  const canRoleRead = user.perms.some(p => matches(p, "platform:role:read")) || user.perms.includes("*");
+  const canClientUserRead = user.perms.some(p => matches(p, "platform:client-user:read")) || user.perms.includes("*");
+  const canAuthRead = user.perms.some(p => matches(p, "platform:auth:read")) || user.perms.includes("*");
+  const canAccessGroup = canUserRead || canRoleRead || canClientUserRead || canAuthRead;
 
   async function logout() {
     setPending(true); setError("");
@@ -67,16 +72,27 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
             {group.entries.map(item => renderItem(item.href, item.label, item.icon, pathname === prefix + item.href.split("#")[0]))}
           </div>
         ))
-        : canContent
-          ? (
-            <div className="space-y-1">
-              {renderItem("/articles", t.articles, FileText, pathname === "/articles")}
-              {renderItem("/categories", "分类", FileText, pathname === "/categories")}
-              {canFileRead && renderItem("/media", "媒体库", FileText, pathname === "/media")}
-              {canDocRead && renderItem("/site", "站点", FileText, pathname === "/site")}
-            </div>
-          )
-          : <p className="px-3 py-2 text-xs text-muted-foreground">{t.noContentPermission}</p>}
+        : (
+          <>
+            {canContent ? (
+              <div className="space-y-1">
+                {renderItem("/articles", t.articles, FileText, pathname === "/articles")}
+                {renderItem("/categories", "分类", FileText, pathname === "/categories")}
+                {canFileRead && renderItem("/media", "媒体库", FileText, pathname === "/media")}
+                {canDocRead && renderItem("/site", "站点", FileText, pathname === "/site")}
+              </div>
+            ) : <p className="px-3 py-2 text-xs text-muted-foreground">{t.noContentPermission}</p>}
+            {canAccessGroup && (
+              <div className="space-y-1">
+                <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">用户与访问</p>
+                {canUserRead && renderItem("/users", "运营账号", UserCog, pathname === "/users")}
+                {canRoleRead && renderItem("/roles", "角色", ShieldCheck, pathname === "/roles")}
+                {canClientUserRead && renderItem("/client-users", "C 端用户", UsersRound, pathname === "/client-users")}
+                {canAuthRead && renderItem("/auth-providers", "认证来源", KeySquare, pathname === "/auth-providers")}
+              </div>
+            )}
+          </>
+        )}
     </nav>
   );
 

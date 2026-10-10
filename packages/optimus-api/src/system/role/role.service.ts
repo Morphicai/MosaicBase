@@ -311,9 +311,10 @@ export class RoleService {
             connection = connection.andWhere("sr.id= :roleId", { roleId: name });
         }
 
-        // 有分页的情况下
+        // 有分页的情况下。page 是 1-based, 按 (page-1) 跳页
         if (size) {
-            connection = connection.skip(size * (page ?? 0)).take(size);
+            const offsetPage = Number.isInteger(page) && page >= 1 ? page - 1 : 0;
+            connection = connection.skip(size * offsetPage).take(size);
         }
 
         const [list, total] = await connection.getManyAndCount();

@@ -856,6 +856,12 @@ importers:
       '@optimus/auth-sdk':
         specifier: workspace:*
         version: link:../auth-sdk
+      bcryptjs:
+        specifier: 2.4.3
+        version: 2.4.3
+      better-sqlite3:
+        specifier: 12.11.1
+        version: 12.11.1
       playwright:
         specifier: 1.56.1
         version: 1.56.1

@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@optimus/auth-sdk": "workspace:*",
+    "bcryptjs": "2.4.3",
+    "better-sqlite3": "12.11.1",
     "playwright": "1.56.1",
     "tough-cookie": "4.1.4"
   },

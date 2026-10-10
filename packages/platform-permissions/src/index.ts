@@ -41,6 +41,10 @@ export const PLATFORM = defineCatalog("platform", {
         purpose: "数据库备份。下载=整库数据,权限门要紧",
         actions: { read: "derived", write: "derived" },
     },
+    "client-user": {
+        purpose: "C 端用户管理:列表查看、外部身份绑定与启停",
+        actions: { read: "derived", write: "derived" },
+    },
     contact: {
         purpose: "联系方式与配置中心",
         actions: { read: "derived", write: "derived" },

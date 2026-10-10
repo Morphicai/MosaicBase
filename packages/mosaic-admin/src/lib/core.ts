@@ -1,4 +1,4 @@
-import type { AdminSelf, ArticleDraft, ArticleInput, ArticlePage, CategoryInput, CategoryPage, CategoryRow, MediaItem, MediaPage, ResolvedSiteConfig, SiteConfig, SetupStatus } from "./contracts";
+import type { AdminSelf, AdminUserCreateInput, AdminUserPage, AdminUserRow, AdminUserUpdateInput, ArticleDraft, ArticleInput, ArticlePage, AuthControlSummary, CategoryInput, CategoryPage, CategoryRow, ClientUserDetail, ClientUserPage, MediaItem, MediaPage, PermCatalogEntry, ResolvedSiteConfig, RoleCreateInput, RolePage, RoleRow, RoleUpdateInput, SiteConfig, SetupStatus } from "./contracts";
 export const SESSION_COOKIE = "mosaic_admin_session";
 export const LOCALE_COOKIE = "mosaic_admin_locale";
 export type CoreFailure = "unavailable" | "unauthenticated" | "forbidden" | "validation" | "invalidLogin" | "invalidCaptcha" | "disabledAccount" | "alreadyInstalled" | "notFound";
@@ -226,6 +226,121 @@ export async function siteUpdate(token: string, config: SiteConfig): Promise<Sit
 /** 公开形状按语言（后台预览用，不直接用）。 */
 export async function siteResolved(token: string, language: string): Promise<ResolvedSiteConfig> {
   return core<ResolvedSiteConfig>(`public/site?language=${encodeURIComponent(language)}`, token);
+}
+
+// ── T08：用户 / 角色 / C 端用户 / 认证来源 ─────────────────────────
+
+/** Core 的 ResultData 包裹解出 data；分页对象 items+total+page+pageSize 被 TransformInterceptor 摊到顶层。 */
+type CoreListShape<T> = { items: T[]; total: number; page: number; pageSize: number; totalPages?: number };
+
+export async function adminUserList(token: string, q: { page?: number; size?: number; account?: string; fullName?: string; status?: 0 | 1; roleId?: string }): Promise<AdminUserPage> {
+  const params = new URLSearchParams();
+  if (q.page) params.set("page", String(q.page));
+  if (q.size) params.set("size", String(q.size));
+  if (q.account) params.set("account", q.account);
+  if (q.fullName) params.set("fullName", q.fullName);
+  if (q.status !== undefined) params.set("status", String(q.status));
+  if (q.roleId) params.set("roleId", q.roleId);
+  // 后端把 { list, total } 摊在 data 里
+  const raw = await core<{ list: AdminUserRow[]; total: number }>(`user/list?${params}`, token);
+  if (!Array.isArray(raw.list) || !Number.isFinite(raw.total)) throw new CoreError("unavailable");
+  const size = q.size ?? 15;
+  const page = q.page ?? 1;
+  return { items: raw.list, total: raw.total, page, pageSize: size, totalPages: Math.max(1, Math.ceil(raw.total / size)) };
+}
+export async function adminUserCreate(token: string, input: AdminUserCreateInput): Promise<AdminUserRow> {
+  return core<AdminUserRow>("register", token, "POST", input);
+}
+export async function adminUserUpdate(token: string, id: string, input: AdminUserUpdateInput): Promise<null> {
+  return core<null>("user", token, "PUT", { id, ...input });
+}
+export async function adminUserSetStatus(token: string, id: string, status: 0 | 1): Promise<null> {
+  return core<null>("user/status/change", token, "PUT", { id, status });
+}
+export async function adminUserResetPassword(token: string, id: string): Promise<null> {
+  return core<null>(`user/password/reset/${id}`, token, "PUT");
+}
+export async function adminUserRoles(token: string, id: string): Promise<number[]> {
+  return core<number[]>(`user/${id}/role`, token);
+}
+export async function adminUserRemove(token: string, id: string): Promise<null> {
+  return core<null>(`user/${id}`, token, "DELETE");
+}
+
+export async function roleList(token: string, q: { page?: number; size?: number; name?: string }): Promise<RolePage> {
+  const params = new URLSearchParams();
+  if (q.page) params.set("page", String(q.page));
+  if (q.size) params.set("size", String(q.size));
+  if (q.name) params.set("name", q.name);
+  const raw = await core<{ list: RoleRow[]; total: number }>(`role/list?${params}`, token);
+  if (!Array.isArray(raw.list) || !Number.isFinite(raw.total)) throw new CoreError("unavailable");
+  const size = q.size ?? 50;
+  const page = q.page ?? 1;
+  return { items: raw.list, total: raw.total, page, pageSize: size, totalPages: Math.max(1, Math.ceil(raw.total / size)) };
+}
+export async function rolePerms(token: string, id: number): Promise<string[]> {
+  return core<string[]>(`role/one/${id}/perms`, token);
+}
+export async function roleGrantableCatalog(token: string): Promise<PermCatalogEntry[]> {
+  return core<PermCatalogEntry[]>("role/grantable-catalog", token);
+}
+export async function roleCreate(token: string, input: RoleCreateInput): Promise<RoleRow> {
+  return core<RoleRow>("role", token, "POST", input);
+}
+export async function roleUpdate(token: string, id: number, input: RoleUpdateInput): Promise<null> {
+  return core<null>("role", token, "PUT", { id, ...input });
+}
+export async function roleUpdatePerms(token: string, id: number, menuCodes: string[]): Promise<null> {
+  return core<null>(`role/${id}/perms`, token, "PUT", { menuCodes });
+}
+export async function roleRemove(token: string, id: number): Promise<null> {
+  return core<null>(`role/${id}`, token, "DELETE");
+}
+
+export async function clientUserList(token: string, q: { page?: number; size?: number; keyword?: string; status?: string }): Promise<ClientUserPage> {
+  const params = new URLSearchParams();
+  if (q.page) params.set("page", String(q.page));
+  if (q.size) params.set("size", String(q.size));
+  if (q.keyword) params.set("keyword", q.keyword);
+  if (q.status) params.set("status", q.status);
+  return core<ClientUserPage>(`client-user/admin/list?${params}`, token);
+}
+export async function clientUserDetail(token: string, id: string): Promise<ClientUserDetail> {
+  return core<ClientUserDetail>(`client-user/admin/${id}`, token);
+}
+export async function clientUserSetStatus(token: string, id: string, status: "active" | "banned"): Promise<null> {
+  return core<null>(`client-user/admin/${id}/status`, token, "PUT", { status });
+}
+
+export async function authControlSummary(token: string): Promise<AuthControlSummary> {
+  return core<AuthControlSummary>("auth/control/summary", token);
+}
+export async function authConnectionSetStatus(token: string, connectionKey: string, enabled: boolean, sessionAction: "pause" | "revoke"): Promise<null> {
+  return core<null>(`auth/control/connections/${encodeURIComponent(connectionKey)}/status`, token, "POST", { enabled, sessionAction });
+}
+export async function authConnectionCheck(token: string, connectionKey: string): Promise<unknown> {
+  return core<unknown>(`auth/onboarding/connections/${encodeURIComponent(connectionKey)}/check`, token, "POST", {});
+}
+// ── 公开文件代理（媒体缩略图 / 原图） ─────────────────────────────────
+// 浏览器的 <img src="/api/proxy/file/..."> 请求的是 mosaic-admin 自己的源，
+// 这里转发给 Core 的 /proxy/file。是否公开由 Core 判定（accessType=public），BFF 不放宽权限。
+
+const FILE_SEGMENT = /^[A-Za-z0-9._-]{1,200}$/;
+
+export async function publicFile(fileKey: string): Promise<Response> {
+  const segments = fileKey.split("/");
+  if (segments.length < 1 || segments.length > 6 || segments.some(s => s === "." || s === ".." || !FILE_SEGMENT.test(s))) throw new CoreError("validation", 400);
+  const base = (process.env.MOSAIC_API_URL || "http://localhost:8084/api").replace(/\/$/, "");
+  let res: Response;
+  try {
+    res = await fetch(base + "/proxy/file/" + segments.map(encodeURIComponent).join("/"), { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000) });
+  } catch { throw new CoreError("unavailable"); }
+  if (res.status === 403 || res.status === 404) throw new CoreError(res.status === 403 ? "forbidden" : "notFound", res.status);
+  if (!res.ok) throw new CoreError("unavailable");
+  const type = res.headers.get("content-type") || "application/octet-stream";
+  const headers: Record<string, string> = { "Content-Type": type, "X-Content-Type-Options": "nosniff", "Cache-Control": res.headers.get("cache-control") || "public, max-age=3600" };
+  const etag = res.headers.get("etag"); if (etag) headers.ETag = etag;
+  return new Response(await res.arrayBuffer(), { status: 200, headers });
 }
 export function sessionHeader(token: string, maxAge: number) {
   let secure = false;
