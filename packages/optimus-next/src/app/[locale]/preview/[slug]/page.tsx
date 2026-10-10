@@ -52,7 +52,7 @@ export default async function PreviewPage({
   return (
     <div className="min-h-screen bg-white">
       <div className="border-b bg-amber-50 px-4 py-2 text-center text-xs text-amber-800">
-        授权预览 · 未发布内容 · 过期 1 小时
+        {text.previewBanner}
       </div>
       <article className="py-16 lg:py-24">
         <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">

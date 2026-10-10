@@ -160,3 +160,93 @@ describe("buildPageMetadata", () => {
         expect(meta.openGraph?.images).toEqual([{ url: "/api/proxy/file/cover.png" }]);
     });
 });
+
+describe("buildPageMetadata: x-default", () => {
+    const article = (languages: { language: string; path: string }[], extra = {}) =>
+        buildPageMetadata({
+            site: site("en-US"),
+            locale: "en-US",
+            path: "/blog/greetings",
+            languages,
+            defaultLanguage: "zh-CN",
+            ...extra,
+        });
+
+    it("points x-default at the default language's version on the home page", () => {
+        const meta = buildPageMetadata({
+            site: site("en-US"),
+            locale: "en-US",
+            path: "/",
+            languages: [
+                { language: "zh-CN", path: "/" },
+                { language: "en-US", path: "/" },
+            ],
+            defaultLanguage: "zh-CN",
+        });
+        expect(meta.alternates?.languages).toEqual({ "zh-CN": "/zh-CN", "en-US": "/en-US", "x-default": "/zh-CN" });
+    });
+
+    it("points x-default at the default-language translation's own slug when it is published", () => {
+        const meta = article([
+            { language: "en-US", path: "/blog/greetings" },
+            { language: "zh-CN", path: "/blog/hello" },
+        ]);
+        expect(meta.alternates?.languages).toEqual({
+            "en-US": "/en-US/blog/greetings",
+            "zh-CN": "/zh-CN/blog/hello",
+            "x-default": "/zh-CN/blog/hello",
+        });
+    });
+
+    it("points x-default at the article itself when the current article is in the default language", () => {
+        const meta = buildPageMetadata({
+            site: site("zh-CN"),
+            locale: "zh-CN",
+            path: "/blog/hello",
+            languages: [
+                { language: "zh-CN", path: "/blog/hello" },
+                { language: "en-US", path: "/blog/greetings" },
+            ],
+            defaultLanguage: "zh-CN",
+        });
+        expect(meta.alternates?.languages?.["x-default"]).toBe("/zh-CN/blog/hello");
+    });
+
+    it("omits x-default when the default language is not among the published versions", () => {
+        // 三种语言的站点：只有 ja-JP 与 en-US 两个版本发布了，默认语言 zh-CN 没有这篇。
+        const meta = article(
+            [
+                { language: "en-US", path: "/blog/greetings" },
+                { language: "ja-JP", path: "/blog/konnichiwa" },
+            ],
+        );
+        expect(meta.alternates?.languages).toEqual({
+            "en-US": "/en-US/blog/greetings",
+            "ja-JP": "/ja-JP/blog/konnichiwa",
+        });
+        expect(meta.alternates?.languages).not.toHaveProperty("x-default");
+    });
+
+    it("omits x-default when no default language is given, and when there are no alternates at all", () => {
+        const meta = buildPageMetadata({
+            site: site("en-US"),
+            locale: "en-US",
+            path: "/",
+            languages: [
+                { language: "zh-CN", path: "/" },
+                { language: "en-US", path: "/" },
+            ],
+        });
+        expect(meta.alternates?.languages).not.toHaveProperty("x-default");
+        expect(article([]).alternates?.languages).toBeUndefined();
+    });
+
+    it("never invents a language that was not given", () => {
+        const languages = article([
+            { language: "en-US", path: "/blog/greetings" },
+            { language: "zh-CN", path: "/blog/hello" },
+        ]).alternates?.languages as Record<string, string>;
+        expect(Object.keys(languages).sort()).toEqual(["en-US", "x-default", "zh-CN"]);
+    });
+});
+

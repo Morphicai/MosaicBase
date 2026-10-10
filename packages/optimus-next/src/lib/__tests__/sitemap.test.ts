@@ -133,3 +133,91 @@ describe("buildSitemap", () => {
         expect(entries[0].url).toBe("https://example.test/zh-CN");
     });
 });
+
+describe("buildSitemap: static template pages", () => {
+    it("lists no unprefixed template page by default", () => {
+        const entries = buildSitemap({
+            publicUrl: "https://example.test",
+            languages: ["zh-CN", "en-US"],
+            articles: [{ language: "zh-CN", slug: "a", translations: [] }],
+        });
+        const list = urls(entries);
+        expect(list.filter((u) => /\/(docs|pricing|products|use-cases)(\/|$)/.test(u))).toEqual([]);
+        // 每个条目都带语言前缀。
+        expect(list.every((u) => /^https:\/\/example\.test\/(zh-CN|en-US)(\/|$)/.test(u))).toBe(true);
+    });
+
+    it("exports an empty default static list", () => {
+        expect(STATIC_PATHS).toEqual([]);
+        for (const path of ["/docs", "/docs/getting-started", "/pricing", "/products"]) {
+            expect(STATIC_PATHS).not.toContain(path);
+        }
+    });
+});
+
+describe("buildSitemap: x-default", () => {
+    const site = { publicUrl: "https://example.test", staticPaths: [] as string[], defaultLanguage: "zh-CN" };
+
+    it("adds x-default to the home page and the blog list, pointing at the default language", () => {
+        const entries = buildSitemap({ ...site, languages: ["zh-CN", "en-US"], articles: [] });
+        const home = entries.find((e) => e.url === "https://example.test/en-US");
+        expect(home?.alternates?.languages).toEqual({
+            "zh-CN": "https://example.test/zh-CN",
+            "en-US": "https://example.test/en-US",
+            "x-default": "https://example.test/zh-CN",
+        });
+        const blog = entries.find((e) => e.url === "https://example.test/zh-CN/blog");
+        expect(blog?.alternates?.languages?.["x-default"]).toBe("https://example.test/zh-CN/blog");
+    });
+
+    it("adds x-default to an article only when the default-language version is published", () => {
+        const entries = buildSitemap({
+            ...site,
+            languages: ["zh-CN", "en-US", "ja-JP"],
+            articles: [
+                { language: "en-US", slug: "greetings", translations: [{ language: "zh-CN", slug: "hello" }] },
+                { language: "zh-CN", slug: "hello", translations: [{ language: "en-US", slug: "greetings" }] },
+                // 没有默认语言的版本：不写 x-default。
+                { language: "en-US", slug: "only-en-ja", translations: [{ language: "ja-JP", slug: "ja-version" }] },
+            ],
+        });
+        const get = (url: string) => entries.find((e) => e.url === url)?.alternates?.languages;
+        expect(get("https://example.test/en-US/blog/greetings")).toEqual({
+            "en-US": "https://example.test/en-US/blog/greetings",
+            "zh-CN": "https://example.test/zh-CN/blog/hello",
+            "x-default": "https://example.test/zh-CN/blog/hello",
+        });
+        // 当前文章自己就是默认语言：x-default 指向它自己。
+        expect(get("https://example.test/zh-CN/blog/hello")?.["x-default"]).toBe("https://example.test/zh-CN/blog/hello");
+        const noDefault = get("https://example.test/en-US/blog/only-en-ja");
+        expect(noDefault).toEqual({
+            "en-US": "https://example.test/en-US/blog/only-en-ja",
+            "ja-JP": "https://example.test/ja-JP/blog/ja-version",
+        });
+        expect(noDefault).not.toHaveProperty("x-default");
+    });
+
+    it("does not count a default-language translation the site no longer serves", () => {
+        const entries = buildSitemap({
+            ...site,
+            languages: ["en-US", "ja-JP"],
+            articles: [
+                { language: "en-US", slug: "a", translations: [{ language: "zh-CN", slug: "x" }, { language: "ja-JP", slug: "b" }] },
+            ],
+        });
+        const languages = entries.find((e) => e.url === "https://example.test/en-US/blog/a")?.alternates?.languages;
+        expect(languages).not.toHaveProperty("x-default");
+        expect(languages).not.toHaveProperty("zh-CN");
+    });
+
+    it("writes no x-default when no default language is given", () => {
+        const entries = buildSitemap({
+            publicUrl: "https://example.test",
+            staticPaths: [],
+            languages: ["zh-CN", "en-US"],
+            articles: [],
+        });
+        expect(entries.some((e) => e.alternates?.languages && "x-default" in e.alternates.languages)).toBe(false);
+    });
+});
+

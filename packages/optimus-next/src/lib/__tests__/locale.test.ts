@@ -3,7 +3,7 @@ import { isContentPath,
     languageFromPathname,
     localHref,
     stripLanguage,
-    withLanguage, switchLanguageHref, nativeLanguageName } from "../locale";
+    withLanguage, switchLanguageHref, nativeLanguageName, articlePath, pickServedLanguage } from "../locale";
 
 /**
  * 语言前缀的判定（portal-content-rendering：内容驱动的公开页面使用语言前缀 URL）。
@@ -153,5 +153,42 @@ describe("nativeLanguageName", () => {
 
     it("falls back to the code when the runtime cannot name it", () => {
         expect(nativeLanguageName("not a language")).toBe("not a language");
+    });
+});
+
+describe("articlePath", () => {
+    it("builds the unprefixed article path", () => {
+        expect(articlePath("hello-world")).toBe("/blog/hello-world");
+    });
+
+    it("encodes a non-ASCII slug exactly once, whether or not it arrives encoded", () => {
+        const encoded = encodeURIComponent("中文标题");
+        expect(articlePath("中文标题")).toBe(`/blog/${encoded}`);
+        expect(articlePath(encoded)).toBe(`/blog/${encoded}`);
+    });
+
+    it("does not throw on a malformed percent sequence", () => {
+        expect(articlePath("100%")).toBe("/blog/100%25");
+    });
+
+    it("takes a language prefix through localHref", () => {
+        expect(localHref(articlePath("greetings"), "en-US")).toBe("/en-US/blog/greetings");
+    });
+});
+
+describe("pickServedLanguage", () => {
+    it("uses the requested language when the site has it enabled", () => {
+        expect(pickServedLanguage("en-US", ["zh-CN", "en-US"], "zh-CN")).toBe("en-US");
+    });
+
+    it("falls back when the requested language is not enabled or absent", () => {
+        expect(pickServedLanguage("ja-JP", ["zh-CN", "en-US"], "zh-CN")).toBe("zh-CN");
+        expect(pickServedLanguage(undefined, ["zh-CN", "en-US"], "zh-CN")).toBe("zh-CN");
+        expect(pickServedLanguage(null, undefined, "en-US")).toBe("en-US");
+    });
+
+    it("is undefined when there is nothing to pick, e.g. the site configuration could not be read", () => {
+        expect(pickServedLanguage("en-US", undefined, undefined)).toBeUndefined();
+        expect(pickServedLanguage(undefined, [], "")).toBeUndefined();
     });
 });

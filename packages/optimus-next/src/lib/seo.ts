@@ -12,6 +12,8 @@ import { localHref } from './locale';
  *   回退的语言走，就会把 /ja-JP 声明成 /zh-CN 的重复页。这种回退页同时标 `noindex`，
  *   不让一份冒充的文案以错误的语言进索引（design D4）。
  * - **hreflang 只声明调用方给出的语言。** 调用方只给确实已发布的译文；这里不替它补全。
+ *   `x-default` 同理：只在给出的语言里**有默认语言**时才声明，指向默认语言那一份；
+ *   没有就不声明，不替它指向一份并不存在的页面。
  *
  * 路径一律是**无语言前缀**的内容路径（`/`、`/blog`、`/blog/{slug}`），前缀由这里按语言加上。
  * 输出里的 URL 是相对的，由根布局的 `metadataBase`（站点公开地址）解析成绝对地址。
@@ -87,6 +89,8 @@ export interface PageMetadataInput {
   path: string;
   /** 要声明 hreflang 的语言（含当前页自己）及各自的无前缀路径。空数组表示不声明。 */
   languages: { language: string; path: string }[];
+  /** 站点默认语言：`languages` 里有它时，`x-default` 指向它；没有就不声明 `x-default`。 */
+  defaultLanguage?: string;
   /** 页面自己的标题；不给则用根布局的默认标题。 */
   title?: string;
   description?: string;
@@ -99,6 +103,7 @@ export function buildPageMetadata({
   locale,
   path,
   languages,
+  defaultLanguage,
   title,
   description,
   image,
@@ -108,6 +113,7 @@ export function buildPageMetadata({
   const text = description || site.seo.description || site.description;
   const socialImage = image || site.seo.imageUrl;
   const ogTitle = title || site.seo.title || site.name;
+  const fallbackEntry = defaultLanguage ? languages.find((entry) => entry.language === defaultLanguage) : undefined;
   const alternateLocale = languages.map((entry) => entry.language).filter((language) => language !== locale);
 
   return {
@@ -117,9 +123,10 @@ export function buildPageMetadata({
       canonical,
       ...(languages.length > 0
         ? {
-            languages: Object.fromEntries(
-              languages.map((entry) => [entry.language, localHref(entry.path, entry.language)]),
-            ),
+            languages: {
+              ...Object.fromEntries(languages.map((entry) => [entry.language, localHref(entry.path, entry.language)])),
+              ...(fallbackEntry ? { 'x-default': localHref(fallbackEntry.path, fallbackEntry.language) } : {}),
+            },
           }
         : {}),
     },

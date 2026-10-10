@@ -83,6 +83,34 @@ export function switchLanguageHref(pathname: string, target: string): string | n
     return `/${target}/${root}`;
 }
 
+/**
+ * 文章的无前缀内容路径 `/blog/{slug}`。slug 可能已被百分号编码也可能没有，统一成编码一次
+ * （与 sitemap、路由参数的处理一致），调用方再用 `localHref` 加语言前缀。
+ */
+export function articlePath(slug: string): string {
+    let normalized: string;
+    try {
+        normalized = encodeURIComponent(decodeURIComponent(slug));
+    } catch {
+        normalized = encodeURIComponent(slug);
+    }
+    return `/blog/${normalized}`;
+}
+
+/**
+ * 在站点启用的语言里挑出可用于站内链接的语言：请求的语言启用了就用它，否则用后备语言
+ * （通常是站点默认语言）；两者都没有返回 undefined（调用方退回无前缀链接，由 proxy 301）。
+ * 404 页用它：访客在一个未启用的语言前缀下撞 404 时，"返回首页"不能再指向同一个未启用的前缀。
+ */
+export function pickServedLanguage(
+    requested: string | undefined | null,
+    enabled: readonly string[] | undefined,
+    fallback: string | undefined | null,
+): string | undefined {
+    if (requested && enabled?.includes(requested)) return requested;
+    return fallback || undefined;
+}
+
 /** 语言用它自己的名字显示（"中文（中国）"、"English (United States)"），访客不必认识当前界面语言。 */
 export function nativeLanguageName(code: string): string {
     try {

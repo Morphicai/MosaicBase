@@ -95,6 +95,14 @@ export const getSite = cache(async (language?: string): Promise<ResolvedSiteConf
     return parseResolvedSiteConfig(data);
 });
 
+/**
+ * 站点默认语言。不指定语言取站点配置，响应里的 `language` 就是默认语言（与 proxy 的做法一致）。
+ * 给 hreflang 的 `x-default` 用；与 `getSite` 共享按请求的缓存，不会多打后端。
+ */
+export async function getDefaultLanguage(): Promise<string> {
+    return (await getSite()).language;
+}
+
 export interface ArticleListOptions {
   page?: number;
   pageSize?: number;

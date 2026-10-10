@@ -296,7 +296,7 @@ export default function Header({ site }: { site: ResolvedSiteConfig | null }) {
           </div>
         )}
       </div>
-      {authDialogMode && <AuthDialog key={authDialogMode} mode={authDialogMode} onClose={() => setAuthDialogMode(null)} />}
+      {authDialogMode && <AuthDialog key={authDialogMode} mode={authDialogMode} language={language} onClose={() => setAuthDialogMode(null)} />}
     </header>
   );
 }

@@ -2,11 +2,17 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { languageFromPathname, nativeLanguageName as nativeName, switchLanguageHref } from '../../lib/locale';
+import { useSyncExternalStore } from 'react';
+import { alternatesForPath, getAlternates, subscribeAlternates, switchLinks } from '../../lib/language-alternates';
+import { languageFromPathname, nativeLanguageName as nativeName } from '../../lib/locale';
 
 /**
  * 语言切换：只列站点启用的语言，只出现在带语言前缀的页面上。
  * 没有语言前缀的页面（文档、个人中心……）没有译文可切，没有启用多于一种语言时也没有可切的。
+ *
+ * 文章详情页会登记各语言译文的 slug（`LanguageAlternates`）：此时每个语言链到它自己的译文，
+ * 没有已发布译文的语言不显示；一个可切的语言都没有时整个切换不显示。没有登记的页面
+ * （首页、列表，以及水合前的文章页）保持"去另一语言的同一页/列表"。
  */
 export default function LanguageSwitch({
   languages,
@@ -20,16 +26,17 @@ export default function LanguageSwitch({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname() ?? '';
+  // 服务端与水合时恒为 null，水合后才可能读到文章页登记的译文。
+  const registration = useSyncExternalStore(subscribeAlternates, getAlternates, () => null);
+  const slugs = alternatesForPath(registration, pathname);
   const current = languageFromPathname(pathname);
-  if (!current || languages.length < 2) return null;
+  const links = switchLinks(pathname, languages, slugs);
+  if (!current || !links) return null;
 
   return (
     <nav aria-label={label} className={`flex items-center gap-3 text-sm ${className}`}>
-      {languages.map((code) => {
-        const href = switchLanguageHref(pathname, code);
-        if (!href) return null;
-        const isCurrent = code === current;
-        return isCurrent ? (
+      {links.map(({ code, href }) =>
+        href === null ? (
           <span key={code} lang={code} aria-current="true" className="font-semibold text-black dark:text-white">
             {nativeName(code)}
           </span>
@@ -44,8 +51,8 @@ export default function LanguageSwitch({
           >
             {nativeName(code)}
           </Link>
-        );
-      })}
+        ),
+      )}
     </nav>
   );
 }

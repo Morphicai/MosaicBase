@@ -24,6 +24,21 @@ export interface UiText {
   language: string;
   /** 文章页：这篇文章还有哪些语言版本。 */
   alsoAvailableIn: string;
+  /** 文章元信息与标签。 */
+  author: string;
+  published: string;
+  views: string;
+  tags: string;
+  /** 授权预览页顶部横幅。 */
+  previewBanner: string;
+  /** 登录弹窗：标题与无障碍标签。 */
+  createAccount: string;
+  signInTitle: string;
+  closeSignInDialog: string;
+  /** 404 页。 */
+  notFoundTitle: string;
+  notFoundDescription: string;
+  backToHome: string;
   /** "第 2 / 5 页" */
   pageOf: (page: number, total: number) => string;
 }
@@ -44,6 +59,17 @@ const ZH: UiText = {
   closeMenu: '关闭菜单',
   language: '语言',
   alsoAvailableIn: '其他语言版本',
+  author: '作者',
+  published: '发布时间',
+  views: '浏览量',
+  tags: '标签',
+  previewBanner: '授权预览 · 未发布内容 · 过期 1 小时',
+  createAccount: '创建账户',
+  signInTitle: '登录',
+  closeSignInDialog: '关闭登录窗口',
+  notFoundTitle: '页面未找到',
+  notFoundDescription: '你访问的页面不存在，或已被移动。',
+  backToHome: '返回首页',
   pageOf: (page, total) => `第 ${page} / ${total} 页`,
 };
 
@@ -63,6 +89,17 @@ const EN: UiText = {
   closeMenu: 'Close menu',
   language: 'Language',
   alsoAvailableIn: 'Also available in',
+  author: 'Author',
+  published: 'Published',
+  views: 'Views',
+  tags: 'Tags',
+  previewBanner: 'Authorized preview · Unpublished content · Expires in 1 hour',
+  createAccount: 'Create account',
+  signInTitle: 'Sign in',
+  closeSignInDialog: 'Close sign-in dialog',
+  notFoundTitle: 'Page Not Found',
+  notFoundDescription: "The page you are looking for doesn't exist or has been moved.",
+  backToHome: 'Back to Home',
   pageOf: (page, total) => `Page ${page} of ${total}`,
 };
 

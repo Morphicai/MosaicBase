@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { FeatureGrid, Hero } from '../../components/marketing';
 import { localHref } from '../../lib/locale';
-import { getEnabledSite, getLanguagesWithCopy, getSite } from '../../lib/public-content';
+import { getDefaultLanguage, getEnabledSite, getLanguagesWithCopy, getSite } from '../../lib/public-content';
 import { buildPageMetadata } from '../../lib/seo';
 import { siteIcon } from '../../lib/site-icons';
 
@@ -11,7 +11,13 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const site = await getEnabledSite(locale);
   if (!site) return {};
   const languages = (await getLanguagesWithCopy(site.enabledLanguages)).map((language) => ({ language, path: '/' }));
-  return buildPageMetadata({ site, locale, path: '/', languages: site.copyMissing ? [] : languages });
+  return buildPageMetadata({
+    site,
+    locale,
+    path: '/',
+    languages: site.copyMissing ? [] : languages,
+    defaultLanguage: await getDefaultLanguage(),
+  });
 }
 
 /**

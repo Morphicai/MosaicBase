@@ -7,30 +7,18 @@ import type { MetadataRoute } from 'next';
  * - 内容页面（首页、博客列表、文章）按语言前缀展开，且只含**有文案的语言**；
  * - 每条带 hreflang，声明其他语言里对应的页面。文章的对应页面是已发布译文**各自的 slug**，
  *   不是同一个 slug 套上另一种语言；没有已发布译文就不声明；
- * - 不含语言前缀的营销静态页原样列一次，没有译文也就没有 alternates。
+ * - 每组 alternates 在默认语言的页面存在时附带 `x-default` 指向它，不存在就不写；
+ * - 不含语言前缀的静态页只在调用方显式给出 `staticPaths` 时列出（默认没有，见 `STATIC_PATHS`）。
  */
 
-/** 没有译文的静态页。不含 `/news`（已删除）、`/components`（生产环境被 proxy 拦成 404）。 */
-export const STATIC_PATHS = [
-  '/products',
-  '/pricing',
-  '/use-cases',
-  '/docs',
-  '/docs/getting-started',
-  '/docs/installation',
-  '/docs/concepts',
-  '/docs/api/auth',
-  '/docs/api/users',
-  '/docs/api/data',
-  '/docs/api/errors',
-  '/docs/guides/security',
-  '/docs/guides/performance',
-  '/docs/guides/deployment',
-  '/docs/guides/best-practices',
-  '/docs/examples/basic',
-  '/docs/examples/advanced',
-  '/docs/examples/integrations',
-];
+/**
+ * 默认不列任何不带语言前缀的静态页。
+ *
+ * 营销 / 文档模板页（`/products`、`/pricing`、`/docs/*`……）不是 CMS 内容、没有逐语言的译文，
+ * 且是中英混杂的：列进 sitemap 等于邀请搜索引擎把它们当作站点的正式内容收录。页面本身保留
+ * （可直接访问），只是不进 sitemap。`staticPaths` 参数留着，将来确有需要时由调用方显式给出。
+ */
+export const STATIC_PATHS: string[] = [];
 
 export interface SitemapArticle {
   language: string;
@@ -47,6 +35,8 @@ export interface SitemapInput {
   /** 有文案、对外提供服务的语言。 */
   languages: string[];
   articles: SitemapArticle[];
+  /** 站点默认语言：用于 `x-default`。不给就不写 `x-default`。 */
+  defaultLanguage?: string;
   staticPaths?: string[];
 }
 
@@ -59,7 +49,7 @@ function encodeSlug(slug: string): string {
   }
 }
 
-export function buildSitemap({ publicUrl, languages, articles, staticPaths = STATIC_PATHS }: SitemapInput): MetadataRoute.Sitemap {
+export function buildSitemap({ publicUrl, languages, articles, defaultLanguage, staticPaths = STATIC_PATHS }: SitemapInput): MetadataRoute.Sitemap {
   const origin = publicUrl.replace(/\/+$/, '');
   const served = new Set(languages);
   const seen = new Set<string>();
@@ -71,6 +61,12 @@ export function buildSitemap({ publicUrl, languages, articles, staticPaths = STA
     entries.push(entry);
   };
 
+  /** 一组 alternates；默认语言在组内时附带 `x-default` 指向它。 */
+  const group = (urlByLanguage: Record<string, string>): Record<string, string> => ({
+    ...urlByLanguage,
+    ...(defaultLanguage && urlByLanguage[defaultLanguage] ? { 'x-default': urlByLanguage[defaultLanguage] } : {}),
+  });
+
   // 首页与博客列表：每个有文案的语言一条，互相声明。
   for (const language of languages) {
     for (const path of ['', '/blog']) {
@@ -79,7 +75,7 @@ export function buildSitemap({ publicUrl, languages, articles, staticPaths = STA
         changeFrequency: 'daily',
         priority: path === '' ? 1 : 0.8,
         ...(languages.length > 1
-          ? { alternates: { languages: Object.fromEntries(languages.map((l) => [l, `${origin}/${l}${path}`])) } }
+          ? { alternates: { languages: group(Object.fromEntries(languages.map((l) => [l, `${origin}/${l}${path}`]))) } }
           : {}),
       });
     }
@@ -99,12 +95,12 @@ export function buildSitemap({ publicUrl, languages, articles, staticPaths = STA
       ...(translations.length > 0
         ? {
             alternates: {
-              languages: {
+              languages: group({
                 [article.language]: own,
                 ...Object.fromEntries(
                   translations.map((t) => [t.language, `${origin}/${t.language}/blog/${encodeSlug(t.slug)}`]),
                 ),
-              },
+              }),
             },
           }
         : {}),
@@ -115,7 +111,7 @@ export function buildSitemap({ publicUrl, languages, articles, staticPaths = STA
     add({
       url: `${origin}${path}`,
       changeFrequency: 'weekly',
-      priority: path.startsWith('/docs') ? 0.8 : 0.7,
+      priority: 0.7,
     });
   }
 

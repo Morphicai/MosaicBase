@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArticleList } from '../../../components/article';
 import { localHref } from '../../../lib/locale';
-import { getArticles, getEnabledSite, getLanguagesWithCopy, getSite } from '../../../lib/public-content';
+import { getArticles, getDefaultLanguage, getEnabledSite, getLanguagesWithCopy, getSite } from '../../../lib/public-content';
 import { buildPageMetadata } from '../../../lib/seo';
 import { uiText } from '../../../lib/ui-text';
 
@@ -52,6 +52,7 @@ export async function generateMetadata({
     locale,
     path: `/blog${suffix ? `?${suffix}` : ''}`,
     languages,
+    defaultLanguage: languages.length > 0 ? await getDefaultLanguage() : undefined,
     title: blogTitle(site.navigation, uiText(locale).blog),
   });
 }

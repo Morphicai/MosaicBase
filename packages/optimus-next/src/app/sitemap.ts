@@ -45,5 +45,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     };
   });
 
-  return buildSitemap({ publicUrl: site.publicUrl, languages, articles });
+  // `site` 是不带语言取的配置，其 language 就是站点默认语言（x-default 指向它）。
+  return buildSitemap({ publicUrl: site.publicUrl, languages, articles, defaultLanguage: site.language });
 }

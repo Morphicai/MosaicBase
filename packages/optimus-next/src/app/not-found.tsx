@@ -1,7 +1,23 @@
 import Link from 'next/link';
+import { headers } from 'next/headers';
 import { Home } from 'lucide-react';
+import { localHref, pickServedLanguage } from '../lib/locale';
+import { getChromeSite } from '../lib/site-chrome';
+import { uiText } from '../lib/ui-text';
 
-export default function NotFound() {
+/**
+ * 404 页。访客的语言取自 proxy 写入的 `x-optimus-locale`；没有语言前缀的路径没有这个头，
+ * 此时与页头页脚一致，用站点默认语言（`getChromeSite()` 不指定语言得到的就是默认语言）。
+ * "返回首页"带语言前缀；访客撞 404 的语言前缀若未启用，则回到默认语言，不再指回那个未启用的前缀。
+ * 站点配置读不到时 `getChromeSite` 返回 null：链接退回 `/`，由 proxy 301 到默认语言。
+ */
+export default async function NotFound() {
+  const locale = (await headers()).get('x-optimus-locale') || undefined;
+  const site = await getChromeSite(locale);
+  const language = pickServedLanguage(locale, site?.enabledLanguages, site?.language);
+  const text = uiText(language ?? locale);
+  const home = language ? localHref('/', language) : '/';
+
   return (
     <div className="min-h-screen flex items-center justify-center px-6">
       <div className="max-w-lg w-full text-center">
@@ -12,21 +28,21 @@ export default function NotFound() {
 
         {/* Title */}
         <h2 className="text-2xl font-semibold text-neutral-700 dark:text-neutral-300 mb-3">
-          Page Not Found
+          {text.notFoundTitle}
         </h2>
 
         {/* Description */}
         <p className="text-neutral-500 dark:text-neutral-400 mb-8">
-          The page you are looking for doesn't exist or has been moved.
+          {text.notFoundDescription}
         </p>
 
         {/* Back to Home Button */}
         <Link 
-          href="/"
+          href={home}
           className="inline-flex items-center gap-2 px-6 py-3 bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-neutral-900 rounded-lg transition-colors"
         >
           <Home className="w-4 h-4" />
-          Back to Home
+          {text.backToHome}
         </Link>
       </div>
     </div>

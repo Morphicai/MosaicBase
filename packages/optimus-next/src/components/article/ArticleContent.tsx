@@ -9,13 +9,14 @@ import Link from 'next/link';
 import { Article } from '../../sdk/business/ArticleSDK';
 import { OssImage, RichTextContent } from '../oss';
 import { localHref } from '../../lib/locale';
+import { uiText } from '../../lib/ui-text';
 
 export interface ArticleContentProps {
   article: Article;
   showMeta?: boolean;
   showTags?: boolean;
   className?: string;
-  /** 当前页面语言：站内链接据此加前缀，日期按它格式化；不传则保持无前缀链接与中文日期。 */
+  /** 当前页面语言：站内链接据此加前缀，日期与固定标签按它格式化；不传则保持无前缀链接、中文日期与英文标签。 */
   language?: string;
 }
 
@@ -26,6 +27,7 @@ export function ArticleContent({
   className = '',
   language,
 }: ArticleContentProps) {
+  const text = uiText(language);
   const to = (path: string) => (language ? localHref(path, language) : path);
   const formatDate = (dateString?: string) => {
     if (!dateString) return '';
@@ -83,7 +85,7 @@ export function ArticleContent({
                   />
                 )}
                 <div>
-                  <div className="text-sm text-neutral-500">Author</div>
+                  <div className="text-sm text-neutral-500">{text.author}</div>
                   <div className="font-medium text-neutral-900">{article.author.name}</div>
                 </div>
               </div>
@@ -92,7 +94,7 @@ export function ArticleContent({
             {/* 发布时间 */}
             {article.publishedAt && (
               <div>
-                <div className="text-sm text-neutral-500">Published</div>
+                <div className="text-sm text-neutral-500">{text.published}</div>
                 <time dateTime={article.publishedAt} className="font-medium text-neutral-900">
                   {formatDate(article.publishedAt)}
                 </time>
@@ -102,7 +104,7 @@ export function ArticleContent({
             {/* 浏览量 */}
             {article.viewCount !== undefined && (
               <div>
-                <div className="text-sm text-neutral-500">Views</div>
+                <div className="text-sm text-neutral-500">{text.views}</div>
                 <div className="font-medium text-neutral-900">{article.viewCount}</div>
               </div>
             )}
@@ -146,7 +148,7 @@ export function ArticleContent({
       {/* 标签 */}
       {showTags && article.tags && article.tags.length > 0 && (
         <div className="mt-12 pt-8 border-t border-neutral-200">
-          <h3 className="text-sm font-medium text-neutral-500 mb-4">Tags</h3>
+          <h3 className="text-sm font-medium text-neutral-500 mb-4">{text.tags}</h3>
           <div className="flex flex-wrap gap-2">
             {article.tags.map(tag => (
               <Link

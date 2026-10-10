@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ArticleContent } from '../../../../components/article';
+import LanguageAlternates from '../../../../components/layout/LanguageAlternates';
 import { localHref, nativeLanguageName } from '../../../../lib/locale';
-import { getArticle, getEnabledSite } from '../../../../lib/public-content';
+import { getArticle, getDefaultLanguage, getEnabledSite } from '../../../../lib/public-content';
 import { buildPageMetadata } from '../../../../lib/seo';
 import { uiText } from '../../../../lib/ui-text';
 
@@ -29,6 +30,8 @@ export async function generateMetadata({
     locale,
     path: own,
     languages: languages.length > 1 ? languages : [],
+    // x-default 只在默认语言的版本（当前这篇或已发布译文）存在时才声明，见 buildPageMetadata。
+    defaultLanguage: languages.length > 1 ? await getDefaultLanguage() : undefined,
     title: article.seoTitle || article.title,
     description: article.seoDescription || article.summary || undefined,
     image: article.coverImages?.[0] || article.coverImage || undefined,
@@ -54,6 +57,8 @@ export default async function BlogDetailPage({
 
   return (
     <div className="min-h-screen bg-white">
+      {/* 把各语言译文的 slug 登记给页头的语言切换：切换链到译文自己的 URL，没有译文的语言隐藏 */}
+      <LanguageAlternates current={locale} slug={article.slug} translations={article.translations ?? []} />
       <article className="py-16 lg:py-24">
         <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
           <ArticleContent article={article} language={locale} showMeta showTags />
