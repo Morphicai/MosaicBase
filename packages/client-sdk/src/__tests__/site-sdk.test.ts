@@ -69,7 +69,7 @@ test("a language the site has not enabled is an error, not a silent default", as
 
 test("a response that breaks the contract is reported, not passed on", async () => {
     const broken = { ...resolveSiteConfig(defaultSiteConfig()) } as Record<string, unknown>;
-    delete broken.navigation;
+    delete broken.enabledLanguages;
     const fake = http(() => ({ data: broken }));
     await assert.rejects(() => new SiteSDK(asHttp(fake)).getConfig());
 });

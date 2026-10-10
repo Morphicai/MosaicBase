@@ -30,6 +30,7 @@ export default function DocsLayout({
         { title: 'User Management', href: '/docs/api/users' },
         { title: 'Data Operations', href: '/docs/api/data' },
         { title: 'Error Handling', href: '/docs/api/errors' },
+        { title: 'Multilingual SDK', href: '/docs/sdk/i18n' },
       ],
     },
     {

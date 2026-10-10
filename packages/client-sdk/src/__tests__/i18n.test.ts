@@ -1,0 +1,30 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { I18nSDK } from '../business/I18nSDK';
+import { BaseHttpService } from '../http/BaseHttpService';
+function fixture() {
+  let calls = 0, value = 'one', fail = false;
+  const http = { async get(url: string) { calls++; const u = new URL(url, 'http://test'); if (fail) throw new Error('offline'); return { code: 200, data: { namespace: decodeURIComponent(u.pathname.split('/').pop()!), locale: u.searchParams.get('locale'), messages: { key: value + u.searchParams.get('locale') } } }; } };
+  return { http: http as unknown as BaseHttpService, calls: () => calls, change: () => { value = 'two'; }, offline: () => { fail = true; } };
+}
+test('namespace and locale caches are separate, caller mutation does not poison cache', async () => {
+  const f = fixture(), sdk = new I18nSDK(f.http);
+  const result = await sdk.load('portal', 'en-US'); result.key = 'changed';
+  assert.equal((await sdk.load('portal', 'en-US')).key, 'oneen-US');
+  assert.equal((await sdk.load('portal', 'zh-CN')).key, 'onezh-CN');
+  await sdk.load('other', 'en-US'); assert.equal(f.calls(), 3);
+});
+test('clearing or expiration reloads changed values', async () => {
+  const f = fixture(), sdk = new I18nSDK(f.http);
+  await sdk.load('portal'); f.change(); sdk.clearCache(); assert.equal(await sdk.t('portal', 'key'), 'twozh-CN');
+  const uncached = new I18nSDK(f.http, { cacheTtlMs: 0 }); await uncached.load('portal'); await uncached.load('portal'); assert.equal(f.calls(), 4);
+});
+test('concurrent identical reads share a request; different languages do not', async () => {
+  const f = fixture(), sdk = new I18nSDK(f.http);
+  await Promise.all([sdk.load('portal', 'en-US'), sdk.load('portal', 'en-US'), sdk.load('portal', 'zh-CN')]); assert.equal(f.calls(), 2);
+});
+test('malformed responses and transport failures reject instead of caching empty success', async () => {
+  const sdk = new I18nSDK({ get: async () => ({ code: 200, data: { namespace: 'wrong', locale: 'en-US', messages: {} } }) } as any);
+  await assert.rejects(sdk.load('portal', 'en-US'));
+  const f = fixture(); f.offline(); await assert.rejects(new I18nSDK(f.http).load('portal'));
+});

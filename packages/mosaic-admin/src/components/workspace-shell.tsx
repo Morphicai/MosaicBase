@@ -5,7 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { FileText, HelpCircle, House, KeySquare, LogOut, Menu, Plus, ShieldCheck, UserCog, UserRound, UsersRound, X } from "lucide-react";
+import { FileText, HelpCircle, House, KeySquare, Languages, LogOut, Menu, Plus, ShieldCheck, UserCog, UserRound, UsersRound, X } from "lucide-react";
 import { matches } from "@optimus/permission";
 import { Brand } from "./brand";
 import { Controls } from "./controls";
@@ -32,7 +32,8 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
   const canRoleRead = user.perms.some(p => matches(p, "platform:role:read")) || user.perms.includes("*");
   const canClientUserRead = user.perms.some(p => matches(p, "platform:client-user:read")) || user.perms.includes("*");
   const canAuthRead = user.perms.some(p => matches(p, "platform:auth:read")) || user.perms.includes("*");
-  const canAccessGroup = canUserRead || canRoleRead || canClientUserRead || canAuthRead;
+  const canI18nRead = user.perms.some(p => matches(p, "platform:i18n:read")) || user.perms.includes("*");
+  const canAccessGroup = canUserRead || canRoleRead || canClientUserRead || canAuthRead || canI18nRead;
 
   async function logout() {
     setPending(true); setError("");
@@ -89,6 +90,7 @@ export function WorkspaceShell({ user, t, locale, children }: Props) {
                 {canRoleRead && renderItem("/roles", "角色", ShieldCheck, pathname === "/roles")}
                 {canClientUserRead && renderItem("/client-users", "C 端用户", UsersRound, pathname === "/client-users")}
                 {canAuthRead && renderItem("/auth-providers", "认证来源", KeySquare, pathname === "/auth-providers")}
+                {canI18nRead && renderItem("/i18n", t.i18nNav, Languages, pathname === "/i18n")}
               </div>
             )}
           </>

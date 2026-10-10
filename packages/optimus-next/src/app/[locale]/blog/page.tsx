@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArticleList } from '../../../components/article';
 import { localHref } from '../../../lib/locale';
+import { cmsText, resolvePortalText } from '../../../lib/cms-text';
 import { getArticles, getDefaultLanguage, getEnabledSite, getLanguagesWithCopy, getSite } from '../../../lib/public-content';
 import { buildPageMetadata } from '../../../lib/seo';
 import { uiText } from '../../../lib/ui-text';
@@ -78,12 +79,13 @@ export default async function BlogPage({
   const category = first(query.category) || undefined;
   const keyword = keywordOf(query.keyword);
 
-  const [site, result] = await Promise.all([
+  const [site, result, cms] = await Promise.all([
     getSite(locale),
     getArticles({ page, pageSize: PAGE_SIZE, categoryCode: category, keyword, language: locale }),
+    cmsText(locale),
   ]);
-  const text = uiText(locale);
-  const title = text.blog;
+  const portal = resolvePortalText(cms, uiText(locale));
+  const title = uiText(locale).blog;
 
   const pageHref = (target: number) => {
     const search = new URLSearchParams();
@@ -119,12 +121,12 @@ export default async function BlogPage({
               name="keyword"
               defaultValue={keyword ?? ''}
               maxLength={100}
-              placeholder={text.searchPlaceholder}
-              aria-label={text.searchPlaceholder}
+              placeholder={portal.searchPlaceholder}
+              aria-label={portal.searchPlaceholder}
               className="w-full sm:w-80 rounded-lg border border-neutral-300 px-4 py-2 text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#3576f6]"
             />
-            <button type="submit" className="rounded-lg bg-black px-5 py-2 text-white hover:bg-neutral-800 transition-colors">{text.searchButton}</button>
-            {keyword ? <Link href={clearHref} className="text-sm text-neutral-600 hover:text-black underline underline-offset-4">{text.clearSearch}</Link> : null}
+            <button type="submit" className="rounded-lg bg-black px-5 py-2 text-white hover:bg-neutral-800 transition-colors">{portal.searchButton}</button>
+            {keyword ? <Link href={clearHref} className="text-sm text-neutral-600 hover:text-black underline underline-offset-4">{portal.clearSearch}</Link> : null}
           </form>
 
           <ArticleList
@@ -136,7 +138,7 @@ export default async function BlogPage({
             showAuthor
             showCategory
             showDate
-            emptyMessage={keyword ? text.noMatches(keyword) : text.emptyArticles}
+            emptyMessage={keyword ? portal.noMatches(keyword) : portal.emptyArticles}
           />
 
           {result.totalPages > 1 && (
@@ -147,17 +149,17 @@ export default async function BlogPage({
                   rel="prev"
                   className="px-4 py-2 rounded-lg border border-neutral-300 text-neutral-700 hover:bg-neutral-50 transition-colors"
                 >
-                  {text.previous}
+                  {uiText(locale).previous}
                 </Link>
               ) : null}
-              <span className="text-sm text-neutral-600">{text.pageOf(result.page, result.totalPages)}</span>
+              <span className="text-sm text-neutral-600">{uiText(locale).pageOf(result.page, result.totalPages)}</span>
               {page < result.totalPages ? (
                 <Link
                   href={pageHref(page + 1)}
                   rel="next"
                   className="px-4 py-2 rounded-lg border border-neutral-300 text-neutral-700 hover:bg-neutral-50 transition-colors"
                 >
-                  {text.next}
+                  {uiText(locale).next}
                 </Link>
               ) : null}
             </nav>

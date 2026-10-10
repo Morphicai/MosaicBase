@@ -1,5 +1,5 @@
 import { matches } from "@optimus/permission";
-import { core, currentAdmin, publicFile, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, authControlSummary, authConnectionSetStatus, authConnectionCheck } from "./core";
+import { core, currentAdmin, publicFile, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, authControlSummary, authConnectionSetStatus, authConnectionCheck, i18nNamespaces, i18nListEntries, i18nCreateEntry, i18nUpdateEntry, i18nDeleteEntry, i18nListMissing, i18nWriteTranslation, i18nExport, i18nImport, I18N_READ, I18N_WRITE } from "./core";
 const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, { status, headers: { "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) } });
 
 const READ = "platform:content:read";
@@ -129,6 +129,38 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       return json(await authControlSummary(token!));
     }
 
+    // ── i18n（读） ──────────────────────────────────────────────────
+    if (route === "i18n/namespaces" && method === "GET") {
+      requirePerm(user, I18N_READ);
+      return json(await i18nNamespaces(token!));
+    }
+    if (route === "i18n/entries" && method === "GET") {
+      requirePerm(user, I18N_READ);
+      const params = new URL(request.url).searchParams;
+      return json(await i18nListEntries(token!, {
+        namespace: params.get("namespace") || "",
+        page: Number(params.get("page")) || 1,
+        pageSize: Number(params.get("pageSize")) || 50,
+        keyword: params.get("keyword") || undefined,
+      }));
+    }
+    if (route === "i18n/missing" && method === "GET") {
+      requirePerm(user, I18N_READ);
+      const params = new URL(request.url).searchParams;
+      const namespace = params.get("namespace") || "";
+      const locale = params.get("locale") || "";
+      if (!namespace || !locale) throw new CoreError("validation", 400);
+      return json(await i18nListMissing(token!, namespace, locale));
+    }
+    if (route === "i18n/export" && method === "GET") {
+      requirePerm(user, I18N_READ);
+      const params = new URL(request.url).searchParams;
+      const namespace = params.get("namespace") || "";
+      if (!namespace) throw new CoreError("validation", 400);
+      return json(await i18nExport(token!, namespace));
+    }
+
+    if (method === "GET" || method === "HEAD") throw new CoreError("notFound", 404);
     // ── 需要认证的写路径 ─────────────────────────────────────────────
     if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
 
@@ -293,6 +325,68 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       return json(await authConnectionCheck(token!, authCheckMatch[1]));
     }
 
+    // ── i18n（写） ──────────────────────────────────────────────────
+    const I18N_NS_RE = /^[a-z][a-z0-9-]{0,63}$/;
+    const I18N_KEY_RE = /^[a-zA-Z][a-zA-Z0-9._-]{0,127}$/;
+    const I18N_LOCALE_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/;
+    const isTranslations = (v: unknown): v is Record<string, string> =>
+      !!v && typeof v === "object" && !Array.isArray(v) && Object.values(v as Record<string, unknown>).every(x => typeof x === "string");
+
+    if (route === "i18n/entries" && method === "POST") {
+      requirePerm(user, I18N_WRITE);
+      const namespace = typeof body.namespace === "string" ? body.namespace : "";
+      const key = typeof body.key === "string" ? body.key : "";
+      if (!I18N_NS_RE.test(namespace) || !I18N_KEY_RE.test(key)) throw new CoreError("validation", 400);
+      if (!isTranslations(body.translations)) throw new CoreError("validation", 400);
+      const dto: { namespace: string; key: string; translations: Record<string, string>; remark?: string } = { namespace, key, translations: body.translations };
+      if (typeof body.remark === "string") dto.remark = body.remark;
+      return json(await i18nCreateEntry(token!, dto));
+    }
+    const i18nEntryMatch = /^i18n\/entries\/(\d+)$/.exec(route);
+    if (i18nEntryMatch && method === "PUT") {
+      requirePerm(user, I18N_WRITE);
+      const dto: { translations?: Record<string, string>; remark?: string } = {};
+      if (body.translations !== undefined) {
+        if (!isTranslations(body.translations)) throw new CoreError("validation", 400);
+        dto.translations = body.translations;
+      }
+      if (typeof body.remark === "string") dto.remark = body.remark;
+      if (!Object.keys(dto).length) throw new CoreError("validation", 400);
+      return json(await i18nUpdateEntry(token!, i18nEntryMatch[1], dto));
+    }
+    if (i18nEntryMatch && method === "DELETE") {
+      requirePerm(user, I18N_WRITE);
+      await i18nDeleteEntry(token!, i18nEntryMatch[1]);
+      return json({ ok: true });
+    }
+    if (route === "i18n/translation" && method === "PUT") {
+      requirePerm(user, I18N_WRITE);
+      const namespace = typeof body.namespace === "string" ? body.namespace : "";
+      const key = typeof body.key === "string" ? body.key : "";
+      const locale = typeof body.locale === "string" ? body.locale : "";
+      const text = typeof body.text === "string" ? body.text : "";
+      if (!I18N_NS_RE.test(namespace) || !I18N_KEY_RE.test(key) || !I18N_LOCALE_RE.test(locale)) throw new CoreError("validation", 400);
+      if (!text) throw new CoreError("validation", 400);
+      return json(await i18nWriteTranslation(token!, { namespace, key, locale, text }));
+    }
+    if (route === "i18n/import" && method === "POST") {
+      requirePerm(user, I18N_WRITE);
+      const namespace = typeof body.namespace === "string" ? body.namespace : "";
+      if (!I18N_NS_RE.test(namespace)) throw new CoreError("validation", 400);
+      if (body.mode !== "merge" && body.mode !== "replace") throw new CoreError("validation", 400);
+      const entries = body.entries;
+      if (!entries || typeof entries !== "object" || Array.isArray(entries)) throw new CoreError("validation", 400);
+      for (const [k, v] of Object.entries(entries as Record<string, unknown>)) {
+        if (!I18N_KEY_RE.test(k) || !v || typeof v !== "object" || Array.isArray(v)) throw new CoreError("validation", 400);
+        const translations = (v as Record<string, unknown>).translations;
+        if (!translations || typeof translations !== "object" || Array.isArray(translations)) throw new CoreError("validation", 400);
+        for (const [loc, txt] of Object.entries(translations)) {
+          if (!I18N_LOCALE_RE.test(loc) || typeof txt !== "string") throw new CoreError("validation", 400);
+        }
+      }
+      return json(await i18nImport(token!, { namespace, entries: entries as Record<string, { translations: Record<string, string>; remark?: string }>, mode: body.mode }));
+    }
+
     throw new CoreError("notFound", 404);
   } catch (error) {
     const failure = error instanceof CoreError ? error : new CoreError("unavailable");
@@ -315,9 +409,9 @@ function assertJson(request: Request) {
   if (!request.headers.get("content-type")?.includes("application/json")) throw new CoreError("validation", 400);
 }
 
-async function readBody(request: Request): Promise<Record<string, unknown>> {
+async function readBody(request: Request, maxBytes = 262144): Promise<Record<string, unknown>> {
   const raw = await request.text();
-  if (raw.length > 16384) throw new CoreError("validation", 400);
+  if (raw.length > maxBytes) throw new CoreError("validation", 400);
   let body: unknown;
   try { body = JSON.parse(raw); } catch { throw new CoreError("validation", 400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new CoreError("validation", 400);

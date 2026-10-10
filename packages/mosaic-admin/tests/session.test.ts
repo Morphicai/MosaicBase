@@ -21,6 +21,9 @@ before(async()=>{
     if(lastAuthorization!=="Bearer "+token||state==="expired"){res.writeHead(401,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:401}));return;}
     if(route==="/api/user/me")return ok({id:"42",account:"fixture-account",fullName:"Fixture",phoneNum:"",email:"",avatar:"",type:1,perms:permissions,password:"credential-marker",salt:"salt-marker",accessToken:token});
     if(route==="/api/article"){articleCalls++;lastQuery=req.url!;return ok({items:[{id:"1",slug:"fixture",status:"draft",language:"zh-CN",currentVersion:{title:"From Core"}}],total:1,page:1,pageSize:10,totalPages:1});}
+    if(route==="/api/system/i18n/namespaces")return ok([{namespace:"portal",count:1,locales:["zh-CN","ja-JP"]}]);
+    if(route==="/api/system/i18n/entries")return ok({list:[{id:"1",namespace:"portal",key:"search",translations:{"zh-CN":"搜索"}}],total:1,page:1,pageSize:50});
+    if(route==="/api/system/i18n/missing")return ok([{key:"search",source:"搜索"}]);
     res.writeHead(404);res.end();
   });
   await new Promise<void>(resolve=>upstream.listen(0,"127.0.0.1",resolve));
@@ -46,7 +49,7 @@ const auth={Cookie:SESSION_COOKIE+"="+token};
 const post=(path: string, body: unknown, headers: Record<string,string>={})=>fetch(url+path,{method:"POST",headers:{Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,"Content-Type":"application/json",...headers},body:JSON.stringify(body)});
 test("anonymous reads and unknown proxy paths are refused",async()=>{
   assert.equal((await fetch(url+"/api/me")).status,401);
-  assert.equal((await fetch(url+"/api/user/list",{headers:auth})).status,404);
+  assert.equal((await fetch(url+"/api/unknown-proxy",{headers:auth})).status,404);
 });
 test("login sets a host-only HttpOnly session without returning token JSON",async()=>{
   const r=await post("/api/session",{account:"fixture-account",password:"fixture-password",captchaId:"fixture-captcha",verifyCode:"1111"});
@@ -87,7 +90,15 @@ test("database failures are unavailable rather than an invitation to install",as
   state="database-down";const r=await fetch(url+"/api/setup/status");assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:"unavailable"});
 });
 test("locale preferences are constrained and logout expires the session",async()=>{
-  const locale=await post("/api/preferences",{locale:"en-US"});assert.equal(locale.status,200);assert.match(locale.headers.get("set-cookie")!,/mosaic_admin_locale=en-US/);
-  assert.equal((await post("/api/preferences",{locale:"arbitrary"})).status,400);
+  const locale=await post("/api/preferences",{locale:"en-US"},auth);assert.equal(locale.status,200);assert.match(locale.headers.get("set-cookie")!,/mosaic_admin_locale=en-US/);
+  assert.equal((await post("/api/preferences",{locale:"arbitrary"},auth)).status,400);
   const logout=await fetch(url+"/api/session",{method:"DELETE",headers:{Origin:"http://localhost:8090",...auth}});assert.equal(logout.status,200);assert.match(logout.headers.get("set-cookie")!,/Max-Age=0/);
+});
+
+test("i18n BFF normalizes real Core shapes and checks write permission",async()=>{
+  permissions=["platform:i18n:read"];
+  const ns=await fetch(url+"/api/i18n/namespaces",{headers:auth});assert.deepEqual((await ns.json()).namespaces,[{namespace:"portal",keyCount:1,locales:["zh-CN","ja-JP"]}]);
+  const entries=await fetch(url+"/api/i18n/entries?namespace=portal",{headers:auth});assert.equal((await entries.json()).items[0].key,"search");
+  const missing=await fetch(url+"/api/i18n/missing?namespace=portal&locale=en-US",{headers:auth});assert.equal((await missing.json()).total,1);
+  const write=await post("/api/i18n/entries",{namespace:"portal",key:"search",translations:{"zh-CN":"test"}},auth);assert.equal(write.status,403);
 });

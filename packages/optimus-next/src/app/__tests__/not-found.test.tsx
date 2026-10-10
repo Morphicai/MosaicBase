@@ -1,3 +1,4 @@
+jest.mock('../../lib/cms-text', () => ({ cmsText: async () => () => undefined, resolvePortalText: (_cms: unknown, ui: unknown) => ui }));
 /**
  * 404 页：文案与"返回首页"链接都跟着访客的语言（P2）。
  * mock `next/headers` 给出 proxy 写入的 `x-optimus-locale`，mock 站点配置读取。

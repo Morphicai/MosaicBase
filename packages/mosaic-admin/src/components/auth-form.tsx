@@ -36,7 +36,8 @@ export function AuthForm({ mode, t }: { mode: "setup" | "login"; t: Dictionary }
       const response = await fetch(mode === "setup" ? "/api/setup" : "/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
       const body = await response.json();
       if (!response.ok) {
-        setError(t[body.error as keyof Dictionary] || t.validation);
+        const message = t[body.error as keyof Dictionary];
+        setError(typeof message === "string" ? message : t.validation);
         (form.elements.namedItem("password") as HTMLInputElement).value = "";
         if (mode === "login") {
           (form.elements.namedItem("verifyCode") as HTMLInputElement).value = "";

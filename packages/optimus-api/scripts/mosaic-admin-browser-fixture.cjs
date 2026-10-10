@@ -11,7 +11,7 @@ process.env.SQLITE_DATABASE_PATH=path.join(os.tmpdir(),'mosaic-admin-browser-'+p
 process.env.CACHE_PROVIDER='memory';
 process.env.STORAGE_PROVIDER='memory';
 process.env.TEST_MODE='true';
-process.env.BYPASS_CAPTCHA='false';
+process.env.BYPASS_CAPTCHA=process.env.MOSAIC_FOUNDATION_ACCEPTANCE==='true'?'true':'false';
 process.env.JWT_SECRET=crypto.randomBytes(32).toString('hex');
 process.env.BACKUP_ENCRYPTION_SECRET=crypto.randomBytes(32).toString('hex');
 process.env.LOG_DIR=path.join(os.tmpdir(),'mosaic-admin-browser-log-'+process.pid);

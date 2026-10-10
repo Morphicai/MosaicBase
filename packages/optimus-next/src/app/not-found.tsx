@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { Home } from 'lucide-react';
 import { localHref, pickServedLanguage } from '../lib/locale';
 import { getChromeSite } from '../lib/site-chrome';
+import { cmsText, resolvePortalText } from '../lib/cms-text';
 import { uiText } from '../lib/ui-text';
 
 /**
@@ -13,9 +14,9 @@ import { uiText } from '../lib/ui-text';
  */
 export default async function NotFound() {
   const locale = (await headers()).get('x-optimus-locale') || undefined;
-  const site = await getChromeSite(locale);
+  const [site, cms] = await Promise.all([getChromeSite(locale), cmsText(locale ?? 'zh-CN')]);
   const language = pickServedLanguage(locale, site?.enabledLanguages, site?.language);
-  const text = uiText(language ?? locale);
+  const text = resolvePortalText(cms, uiText(language ?? locale));
   const home = language ? localHref('/', language) : '/';
 
   return (

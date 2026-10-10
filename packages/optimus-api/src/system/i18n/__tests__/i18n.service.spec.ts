@@ -181,4 +181,7 @@ describe("agent 工具端点的业务逻辑", () => {
         await svc(repo).writeTranslation("portal", "a", "en-US", "Alpha");
         expect(target.translations["en-US"]).toBe("Alpha");
     });
+
+
+    // 导入导出持久化由 i18n-import.sqlite.spec.ts 的真实仓库验证。
 });

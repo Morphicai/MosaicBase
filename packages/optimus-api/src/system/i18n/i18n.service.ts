@@ -15,7 +15,7 @@ export class I18nService {
         private readonly repo: Repository<I18nEntryEntity>,
     ) {}
 
-    async listNamespaces(): Promise<{ namespace: string; count: number }[]> {
+    async listNamespaces(): Promise<{ namespace: string; count: number; locales: string[] }[]> {
         const rows = await this.repo
             .createQueryBuilder("e")
             .select("e.namespace", "namespace")
@@ -23,10 +23,13 @@ export class I18nService {
             .groupBy("e.namespace")
             .orderBy("e.namespace", "ASC")
             .getRawMany();
-        return rows.map((r) => ({ namespace: r.namespace, count: Number(r.count) }));
+        const entries = await this.repo.find({ select: ["namespace", "translations"] });
+        return rows.map((r) => ({ namespace: r.namespace, count: Number(r.count), locales: [...new Set(entries.filter(e => e.namespace === r.namespace).flatMap(e => Object.keys(e.translations || {})))].sort() }));
     }
 
     async listEntries(namespace: string, page = 1, pageSize = 50, keyword?: string) {
+        if (!NS_RE.test(namespace)) throw new BadRequestException("namespace 不合法");
+        if (!Number.isInteger(page) || page < 1 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 200) throw new BadRequestException("分页参数不合法");
         const kw = keyword?.trim();
         if (!kw) {
             // 无关键词：维持原有 DB 层分页，性能不受影响
@@ -127,13 +130,59 @@ export class I18nService {
         return this.repo.save(row);
     }
 
+    /** JSON 文件同时用于导出与回导，不包含数据库 id 或时间字段。 */
+    async exportNamespace(namespace: string) {
+        if (!NS_RE.test(namespace)) throw new BadRequestException("namespace 不合法");
+        const rows = await this.repo.find({ where: { namespace }, order: { key: "ASC" } });
+        return { namespace, entries: Object.fromEntries(rows.map(row => [row.key, { translations: row.translations, remark: row.remark || "" }])) };
+    }
+
+    async importNamespace(namespace: string, entries: Record<string, { translations: Record<string, string>; remark?: string }>, mode: "merge" | "replace") {
+        if (!NS_RE.test(namespace)) throw new BadRequestException("namespace 不合法");
+        if (mode !== "merge" && mode !== "replace") throw new BadRequestException("导入模式不合法");
+        if (!entries || typeof entries !== "object" || Array.isArray(entries) || Object.keys(entries).length > 5000) throw new BadRequestException("entries 需为词条对象，最多 5000 条");
+        // 在事务前验证整个批次，后部非法不会留下前部写入。
+        for (const [key, entry] of Object.entries(entries)) {
+            if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new BadRequestException("词条格式不合法");
+            this.validate(namespace, key, entry.translations);
+            if (entry.remark !== undefined && (typeof entry.remark !== "string" || entry.remark.length > 255)) throw new BadRequestException("备注最多 255 字符");
+        }
+        return this.repo.manager.transaction(async manager => {
+            const repo = manager.getRepository(I18nEntryEntity);
+            let created = 0, updated = 0, skipped = 0;
+            for (const [key, input] of Object.entries(entries)) {
+                const existing = await repo.findOne({ where: { namespace, key } });
+                if (!existing) {
+                    await repo.save(repo.create({ namespace, key, translations: input.translations, remark: input.remark ?? null }));
+                    created++; continue;
+                }
+                const next = { ...existing.translations };
+                if (mode === "replace") {
+                    existing.translations = { ...input.translations };
+                    existing.remark = input.remark ?? null;
+                    await repo.save(existing); updated++; continue;
+                }
+                let changed = false;
+                for (const [locale, text] of Object.entries(input.translations)) {
+                    if (!next[locale]?.trim() && text.trim()) { next[locale] = text; changed = true; }
+                }
+                if (!existing.remark && input.remark) { existing.remark = input.remark; changed = true; }
+                if (changed) { existing.translations = next; await repo.save(existing); updated++; }
+                else skipped++;
+            }
+            return { created, updated, skipped };
+        });
+    }
+
     /** 公开读:目标 locale 的扁平键值 map,缺失回退 DEFAULT_LOCALE,再缺跳过 */
     async publicRead(namespace: string, locale: string): Promise<Record<string, string>> {
+        if (!NS_RE.test(namespace) || !/^[a-z]{2}(-[A-Z]{2})?$/.test(locale)) throw new BadRequestException("namespace 或 locale 不合法");
         const rows = await this.repo.find({ where: { namespace } });
         if (rows.length === 0) throw new NotFoundException("namespace 不存在");
         const out: Record<string, string> = {};
         for (const row of rows) {
-            const text = row.translations?.[locale] ?? row.translations?.[DEFAULT_LOCALE];
+            const target = row.translations?.[locale];
+            const text = target?.trim() ? target : row.translations?.[DEFAULT_LOCALE];
             if (typeof text === "string" && text !== "") out[row.key] = text;
         }
         return out;

@@ -71,4 +71,16 @@ export class I18nController {
         return ResultData.ok(await this.i18nService.writeTranslation(dto.namespace, dto.key, dto.locale, dto.text));
     }
 
+    @Get("export")
+    @ApiOperation({ summary: "按 namespace 导出 JSON(管理后台 import 辅助 + 手动备份) " })
+    async exportNamespace(@Query("namespace") namespace: string): Promise<ResultData> {
+        return ResultData.ok(await this.i18nService.exportNamespace(namespace));
+    }
+
+    @Post("import")
+    @ApiOperation({ summary: "批量写入 namespace 词条 (merge=只补缺 / replace=整备覆盖) " })
+    async importNamespace(@Body() dto: { namespace: string; entries: Record<string, { translations: Record<string, string>; remark?: string }>; mode: "merge" | "replace" }): Promise<ResultData> {
+        return ResultData.ok(await this.i18nService.importNamespace(dto.namespace, dto.entries, dto.mode ?? "merge"));
+    }
+
 }

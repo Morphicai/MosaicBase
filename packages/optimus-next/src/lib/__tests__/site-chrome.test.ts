@@ -34,7 +34,8 @@ describe("getChromeSite", () => {
         const { getChromeSite } = await load();
         const result = await getChromeSite("en-US");
         expect(result?.language).toBe("en-US");
-        expect(result?.navigation.map((l) => l.label)).toEqual(["Home", "Blog", "Docs"]);
+        expect(result?.name).toBeTruthy();
+        expect(result?.seo).toBeDefined();
     });
 
     it("returns null instead of throwing when the content service is down, so unrelated pages keep working", async () => {

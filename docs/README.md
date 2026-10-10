@@ -36,6 +36,11 @@
 
 包级用法：[Auth SDK](../packages/auth-sdk/README.md)、[Auth UI](../packages/auth-ui/README.md)、[Better Auth 服务](../packages/auth-provider-better-auth-service/README.md)、[Portal 接入](../packages/optimus-next/docs/AUTH_USAGE.md)。
 
+## 多语言词条
+
+- [词条 API 与 SDK 接入](../packages/client-sdk/README.md#managed-translation-entries)：人工管理、公开读取、缓存、回退和导入格式。
+- [C 端演示文档](../packages/optimus-next/src/app/docs/sdk/i18n/page.tsx)：`/docs/sdk/i18n` 使用与博客相同的 SDK 读取器。
+
 ## 平台与业务
 
 - [平台架构](../ARCHITECTURE.md)、[路线图](../ROADMAP.md)、[能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md)。

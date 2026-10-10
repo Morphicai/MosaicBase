@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { FeatureGrid, Hero } from '../../components/marketing';
 import { uiText } from '../../lib/ui-text';
 import { localHref } from '../../lib/locale';
+import { cmsText, resolvePortalText } from '../../lib/cms-text';
 import { getDefaultLanguage, getEnabledSite, getLanguagesWithCopy, getSite } from '../../lib/public-content';
 import { buildPageMetadata } from '../../lib/seo';
 import { siteIcon } from '../../lib/site-icons';
@@ -42,9 +43,9 @@ const HIGHLIGHTS: { icon: string; title: { zh: string; en: string }; description
 
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
-  const site = await getSite(locale);
+  const [site, cms] = await Promise.all([getSite(locale), cmsText(locale)]);
   const isZh = locale.startsWith('zh');
-  const text = uiText(locale);
+  const portal = resolvePortalText(cms, uiText(locale));
 
   const features = HIGHLIGHTS.map((item, index) => {
     const Icon = siteIcon(item.icon as never);
@@ -62,9 +63,9 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
         variant="centered"
         title={site.name}
         subtitle={site.description || undefined}
-        ctaPrimaryText={text.blog}
+        ctaPrimaryText={uiText(locale).blog}
         ctaPrimaryHref={localHref('/blog', locale)}
-        ctaSecondaryText={text.viewDocs}
+        ctaSecondaryText={portal.viewDocs}
         ctaSecondaryHref="/docs"
       />
 

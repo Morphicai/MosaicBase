@@ -365,6 +365,55 @@ export async function authConnectionSetStatus(token: string, connectionKey: stri
 export async function authConnectionCheck(token: string, connectionKey: string): Promise<unknown> {
   return core<unknown>(`auth/onboarding/connections/${encodeURIComponent(connectionKey)}/check`, token, "POST", {});
 }
+// ── i18n 词条 ────────────────────────────────────────────────────────────────
+
+export type I18nNamespace = { namespace: string; keyCount: number; locales: string[] };
+export type I18nNamespacesPage = { namespaces: I18nNamespace[] };
+export type I18nEntry = { id: string; namespace: string; key: string; translations: Record<string, string>; remark?: string; createDate?: string; updateDate?: string };
+export type I18nEntriesPage = { items: I18nEntry[]; total: number; page: number; pageSize: number; totalPages?: number };
+export type I18nMissingEntry = { key: string; source: string; remark?: string };
+export type I18nMissingPage = { items: I18nMissingEntry[]; total: number };
+export type I18nExportEntry = { key: string; translations: Record<string, string>; remark?: string };
+export type I18nImportEntry = { translations: Record<string, string>; remark?: string };
+export type I18nExportPayload = { namespace: string; entries: Record<string, I18nImportEntry> };
+export type I18nImportResult = { created: number; updated: number; skipped: number };
+
+export const I18N_READ = "platform:i18n:read";
+export const I18N_WRITE = "platform:i18n:write";
+
+export async function i18nNamespaces(token: string): Promise<I18nNamespacesPage> {
+  const rows = await core<{ namespace: string; count: number; locales: string[] }[]>("system/i18n/namespaces", token);
+  return { namespaces: rows.map(row => ({ namespace: row.namespace, keyCount: row.count, locales: row.locales })) };
+}
+export async function i18nListEntries(token: string, query: { namespace: string; page?: number; pageSize?: number; keyword?: string }): Promise<I18nEntriesPage> {
+  const params = new URLSearchParams({ namespace: query.namespace, page: String(query.page ?? 1), pageSize: String(query.pageSize ?? 50) });
+  if (query.keyword) params.set("keyword", query.keyword);
+  const data = await core<{ list: I18nEntry[]; total: number; page: number; pageSize: number }>(`system/i18n/entries?${params}`, token);
+  return { items: data.list, total: data.total, page: data.page, pageSize: data.pageSize };
+}
+export async function i18nCreateEntry(token: string, dto: { namespace: string; key: string; translations: Record<string, string>; remark?: string }): Promise<I18nEntry> {
+  return core<I18nEntry>("system/i18n/entries", token, "POST", dto);
+}
+export async function i18nUpdateEntry(token: string, id: string, dto: { translations?: Record<string, string>; remark?: string }): Promise<I18nEntry> {
+  return core<I18nEntry>(`system/i18n/entries/${id}`, token, "PUT", dto);
+}
+export async function i18nDeleteEntry(token: string, id: string): Promise<null> {
+  return core<null>(`system/i18n/entries/${id}`, token, "DELETE");
+}
+export async function i18nListMissing(token: string, namespace: string, locale: string): Promise<I18nMissingPage> {
+  const items = await core<I18nMissingEntry[]>(`system/i18n/missing?namespace=${encodeURIComponent(namespace)}&locale=${encodeURIComponent(locale)}`, token);
+  return { items, total: items.length };
+}
+export async function i18nWriteTranslation(token: string, dto: { namespace: string; key: string; locale: string; text: string }): Promise<I18nEntry> {
+  return core<I18nEntry>("system/i18n/translation", token, "PUT", dto);
+}
+export async function i18nExport(token: string, namespace: string): Promise<I18nExportPayload> {
+  return core<I18nExportPayload>(`system/i18n/export?namespace=${encodeURIComponent(namespace)}`, token);
+}
+export async function i18nImport(token: string, dto: { namespace: string; entries: Record<string, I18nImportEntry>; mode: "merge" | "replace" }): Promise<I18nImportResult> {
+  return core<I18nImportResult>("system/i18n/import", token, "POST", dto);
+}
+
 // ── 公开文件代理（媒体缩略图 / 原图） ─────────────────────────────────
 // 浏览器的 <img src="/api/proxy/file/..."> 请求的是 mosaic-admin 自己的源，
 // 这里转发给 Core 的 /proxy/file。是否公开由 Core 判定（accessType=public），BFF 不放宽权限。

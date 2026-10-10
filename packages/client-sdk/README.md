@@ -31,3 +31,27 @@ site.enabledLanguages;
 Omitting the language sends no parameter, and the server uses the site's default language. Requesting a language the site has not enabled is an error for `site.getConfig`, and an empty result for the article methods.
 
 Browser requests use the platform's HttpOnly Cookie through the host's API proxy. For login, session reads and subscriptions, use `@optimus/auth-sdk` directly or mount `@optimus/auth-ui`.
+
+## Managed translation entries
+
+The admin translation workspace stores `namespace`, relative `key`, a locale-to-text map and a remark. It is separate from article translations and site language settings.
+
+```ts
+import { BaseHttpService, I18nSDK } from '@optimus/client-sdk';
+const reader = new I18nSDK(new BaseHttpService({ baseURL: '/api' }), { cacheTtlMs: 60_000 });
+const labels = await reader.load('portal', 'en-US');
+const search = labels['blog.searchPlaceholder'] ?? 'Search articles…';
+reader.clearCache();
+```
+
+In SSR, use an absolute API URL for `BaseHttpService`. The anonymous API is `GET /api/i18n/:namespace?locale=en-US`, returning `{code:200,data:{namespace,locale,messages}}`. Blank or missing target text falls back to `zh-CN`; missing namespaces return 404. API failures reject so the application can show its built-in copy. Cached data expires after the configured TTL. Languages and namespaces never share cache entries.
+
+The Portal's [live documentation page](../optimus-next/src/app/docs/sdk/i18n/page.tsx) demonstrates the same reader as the blog search field. Only selected frontend copy uses managed entries. AI translation is deferred.
+
+Export and import use the same JSON file:
+
+```json
+{"namespace":"portal","entries":{"blog.searchPlaceholder":{"translations":{"zh-CN":"搜索文章…","en-US":"Search articles…"},"remark":"Blog search input"}}}
+```
+
+`POST /api/system/i18n/import` accepts this file plus `mode: "merge" | "replace"` and requires management write permission. Merge fills blank or missing translations; replace overwrites all translations and the remark of matching keys, leaving unlisted keys unchanged. Whole batches are validated and committed in a transaction.
