@@ -135,23 +135,31 @@ describe("buildSitemap", () => {
 });
 
 describe("buildSitemap: static template pages", () => {
-    it("lists no unprefixed template page by default", () => {
-        const entries = buildSitemap({
-            publicUrl: "https://example.test",
-            languages: ["zh-CN", "en-US"],
-            articles: [{ language: "zh-CN", slug: "a", translations: [] }],
-        });
-        const list = urls(entries);
-        expect(list.filter((u) => /\/(docs|pricing|products|use-cases)(\/|$)/.test(u))).toEqual([]);
-        // 每个条目都带语言前缀。
-        expect(list.every((u) => /^https:\/\/example\.test\/(zh-CN|en-US)(\/|$)/.test(u))).toBe(true);
+    const build = () => buildSitemap({
+        publicUrl: "https://example.test",
+        languages: ["zh-CN", "en-US"],
+        articles: [{ language: "zh-CN", slug: "a", translations: [] }],
     });
 
-    it("exports an empty default static list", () => {
-        expect(STATIC_PATHS).toEqual([]);
-        for (const path of ["/docs", "/docs/getting-started", "/pricing", "/products"]) {
-            expect(STATIC_PATHS).not.toContain(path);
+    it("lists the template pages the fixed header links to, once each and without a language prefix", () => {
+        const list = urls(build());
+        for (const path of ["/products", "/use-cases", "/pricing", "/docs", "/docs/getting-started", "/docs/api/auth"]) {
+            expect(list.filter((u) => u === "https://example.test" + path)).toHaveLength(1);
         }
+    });
+
+    it("gives template pages no alternates, since they have no translations", () => {
+        const docs = build().find((e) => e.url === "https://example.test/docs");
+        expect(docs?.alternates).toBeUndefined();
+    });
+
+    it("every non-template entry still carries a language prefix", () => {
+        const rest = urls(build()).filter((u) => !STATIC_PATHS.some((p) => u === "https://example.test" + p));
+        expect(rest.every((u) => /^https:\/\/example\.test\/(zh-CN|en-US)(\/|$)/.test(u))).toBe(true);
+    });
+
+    it("never lists the removed /news routes", () => {
+        expect(STATIC_PATHS.some((p) => p.startsWith("/news"))).toBe(false);
     });
 });
 

@@ -19,9 +19,6 @@ function pageNumber(value: string | string[] | undefined): number {
 }
 
 /** 页面标题：优先用运营者在导航里给博客起的名字。 */
-const blogTitle = (navigation: { label: string; href: string }[], fallback: string) =>
-  navigation.find((link) => link.href === '/blog')?.label || fallback;
-
 export async function generateMetadata({
   params,
   searchParams,
@@ -53,7 +50,7 @@ export async function generateMetadata({
     path: `/blog${suffix ? `?${suffix}` : ''}`,
     languages,
     defaultLanguage: languages.length > 0 ? await getDefaultLanguage() : undefined,
-    title: blogTitle(site.navigation, uiText(locale).blog),
+    title: uiText(locale).blog,
   });
 }
 
@@ -79,7 +76,7 @@ export default async function BlogPage({
     getArticles({ page, pageSize: PAGE_SIZE, categoryCode: category, language: locale }),
   ]);
   const text = uiText(locale);
-  const title = blogTitle(site.navigation, text.blog);
+  const title = text.blog;
 
   const pageHref = (target: number) => {
     const search = new URLSearchParams();

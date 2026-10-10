@@ -8,17 +8,30 @@ import type { MetadataRoute } from 'next';
  * - 每条带 hreflang，声明其他语言里对应的页面。文章的对应页面是已发布译文**各自的 slug**，
  *   不是同一个 slug 套上另一种语言；没有已发布译文就不声明；
  * - 每组 alternates 在默认语言的页面存在时附带 `x-default` 指向它，不存在就不写；
- * - 不含语言前缀的静态页只在调用方显式给出 `staticPaths` 时列出（默认没有，见 `STATIC_PATHS`）。
+ * - 不含语言前缀的静态页（见 `STATIC_PATHS`）照常列出，不带 alternates。
  */
 
-/**
- * 默认不列任何不带语言前缀的静态页。
- *
- * 营销 / 文档模板页（`/products`、`/pricing`、`/docs/*`……）不是 CMS 内容、没有逐语言的译文，
- * 且是中英混杂的：列进 sitemap 等于邀请搜索引擎把它们当作站点的正式内容收录。页面本身保留
- * （可直接访问），只是不进 sitemap。`staticPaths` 参数留着，将来确有需要时由调用方显式给出。
- */
-export const STATIC_PATHS: string[] = [];
+/** 本站自带的模板页，没有译文、不带语言前缀；页头固定链接到它们，所以照常进 sitemap。不含 `/news`（已删除）。 */
+export const STATIC_PATHS = [
+  '/products',
+  '/pricing',
+  '/use-cases',
+  '/docs',
+  '/docs/getting-started',
+  '/docs/installation',
+  '/docs/concepts',
+  '/docs/api/auth',
+  '/docs/api/users',
+  '/docs/api/data',
+  '/docs/api/errors',
+  '/docs/guides/security',
+  '/docs/guides/performance',
+  '/docs/guides/deployment',
+  '/docs/guides/best-practices',
+  '/docs/examples/basic',
+  '/docs/examples/advanced',
+  '/docs/examples/integrations',
+];
 
 export interface SitemapArticle {
   language: string;

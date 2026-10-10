@@ -3,10 +3,14 @@
  *
  * 这些不是运营内容，站点配置里也没有承载它们的字段：给每个语言都开字段会把契约撑大，
  * 而它们只有寥寥几个词。所以内置中文与英文两套；站点启用了其他语言时回退到英文，
- * 不在页面上混入另一种语言的随机文案。运营者能改的文案（站点名、导航、首页）
- * 始终来自站点配置。
+ * 不在页面上混入另一种语言的随机文案。运营者能改的文案（站点名、首页、页脚）
+ * 来自站点配置；页头导航是固定的，不属于可运营内容。
  */
 export interface UiText {
+  /** 页头固定链接（页头不由站点配置驱动）。 */
+  navProducts: string;
+  navUseCases: string;
+  navDocs: string;
   blog: string;
   emptyArticles: string;
   previous: string;
@@ -44,6 +48,9 @@ export interface UiText {
 }
 
 const ZH: UiText = {
+  navProducts: '产品',
+  navUseCases: '使用场景',
+  navDocs: '文档',
   blog: '博客',
   emptyArticles: '这个语言下还没有文章。',
   previous: '上一页',
@@ -74,6 +81,9 @@ const ZH: UiText = {
 };
 
 const EN: UiText = {
+  navProducts: 'Products',
+  navUseCases: 'Use Cases',
+  navDocs: 'Docs',
   blog: 'Blog',
   emptyArticles: 'There are no articles in this language yet.',
   previous: 'Previous',

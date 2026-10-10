@@ -131,7 +131,7 @@ export function defaultSiteConfig(
                     description:
                         "在同一个后台管理文章、站点文案与服务，再发布到支持多语言的门户。",
                     imageUrl: "",
-                    action: { label: "浏览博客", href: "/blog" },
+                    action: { label: "快速开始", href: "/docs/getting-started" },
                     highlights: [
                         {
                             icon: "FileText",
@@ -174,11 +174,13 @@ export function defaultSiteConfig(
                 navigation: [
                     { label: "首页", href: "/" },
                     { label: "博客", href: "/blog" },
+                    { label: "文档", href: "/docs" },
                 ],
                 footer: {
                     text: `${BRAND_NAME}，一个仍在迭代中的 Alpha 版本。`,
                     links: [
                         { label: "博客", href: "/blog" },
+                        { label: "文档", href: "/docs" },
                     ],
                 },
                 seo: { title: "", description: "" },
@@ -192,7 +194,7 @@ export function defaultSiteConfig(
                     description:
                         "Manage articles, site copy and services from one admin, then publish them to a portal in every language you enable.",
                     imageUrl: "",
-                    action: { label: "Read the blog", href: "/blog" },
+                    action: { label: "Get started", href: "/docs/getting-started" },
                     highlights: [
                         {
                             icon: "FileText",
@@ -235,11 +237,13 @@ export function defaultSiteConfig(
                 navigation: [
                     { label: "Home", href: "/" },
                     { label: "Blog", href: "/blog" },
+                    { label: "Docs", href: "/docs" },
                 ],
                 footer: {
                     text: `${BRAND_NAME} is an alpha release, still changing.`,
                     links: [
                         { label: "Blog", href: "/blog" },
+                        { label: "Docs", href: "/docs" },
                     ],
                 },
                 seo: { title: "", description: "" },

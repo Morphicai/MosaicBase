@@ -18,12 +18,11 @@ type Props = {
   canWrite: boolean;
 };
 
-type Section = "brand" | "home" | "navigation" | "footer" | "seo" | "languages";
+type Section = "brand" | "home" | "footer" | "seo" | "languages";
 
 const SECTIONS: { key: Section; label: string; scope: string }[] = [
   { key: "brand", label: "品牌", scope: "不分语言 · 站点名称 / Logo / 公开地址" },
   { key: "home", label: "首页", scope: "按语言 · 欢迎区标题/介绍/按钮/3 条亮点" },
-  { key: "navigation", label: "导航", scope: "按语言 · 页首链接（最多 8 条）" },
   { key: "footer", label: "页脚", scope: "按语言 · 文案 + 版权 / 链接（最多 8 条）" },
   { key: "seo", label: "SEO", scope: "默认标题 / 默认描述 / 索引图片（不分语言）" },
   { key: "languages", label: "语言", scope: "默认语言与启用语言（启停字段）" },
@@ -163,7 +162,7 @@ export function SiteConfigForm({ initial, canWrite }: Props) {
       <div className="flex items-center justify-between gap-3">
         <div className="space-y-1.5">
           <h2 className="text-2xl font-semibold tracking-tight">站点配置</h2>
-          <p className="text-sm text-muted-foreground">品牌、首页、导航/页脚、SEO、语言 —— 按语言管理；修改保存后对 Portal 即时生效。</p>
+          <p className="text-sm text-muted-foreground">品牌、首页、页脚、SEO、语言 —— 按语言管理；修改保存后对 Portal 即时生效。页首导航是固定的，不在这里配置。</p>
         </div>
         <div className="flex items-center gap-2">
           <Button size="sm" onClick={save} disabled={!canWrite || pending}><Save className="size-4" />{pending ? "保存中…" : "保存全部"}</Button>
@@ -173,7 +172,7 @@ export function SiteConfigForm({ initial, canWrite }: Props) {
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {notice && <Alert><AlertDescription>{notice}</AlertDescription></Alert>}
 
-      {/* 语言 Tabs（粥品牌 / 首页 / 导航 / 页脚 / SEO 按语言） */}
+      {/* 语言 Tabs（首页 / 页脚 / SEO 按语言） */}
       <Tabs value={activeSection} onValueChange={v => setActiveSection(v as Section)}>
         <TabsList className="w-full justify-start overflow-x-auto">
           {SECTIONS.map(s => (
@@ -214,8 +213,8 @@ export function SiteConfigForm({ initial, canWrite }: Props) {
           </Card>
         </TabsContent>
 
-        {/* 首页 / 导航 / 页脚 / SEO：按语言切 Tab */}
-        {(["home", "navigation", "footer", "seo"] as const).map(sectionKey => (
+        {/* 首页 / 页脚 / SEO：按语言切 Tab */}
+        {(["home", "footer", "seo"] as const).map(sectionKey => (
           <TabsContent key={sectionKey} value={sectionKey}>
             <Tabs defaultValue={defaultLang} className="space-y-4">
               <TabsList>
@@ -226,16 +225,6 @@ export function SiteConfigForm({ initial, canWrite }: Props) {
               {languages.map(lang => (
                 <TabsContent key={lang} value={lang} className="space-y-4">
                   {sectionKey === "home" && <HomeSection code={lang} copy={copy(lang)} setHomeField={(k, v) => setHomeField(lang, k, v)} setHomeAction={(k, v) => setHomeAction(lang, k, v)} setHighlight={(i, k, v) => setHighlight(lang, i, k, v)} openPicker={openPicker} canWrite={canWrite} />}
-                  {sectionKey === "navigation" && (
-                    <LinkSection
-                      title="导航链接"
-                      scopeNote="导航直接进页首 HTML 和 sitemap；危险地址（javascript: 等）保存会被拒绝。"
-                      links={copy(lang).navigation}
-                      setLinks={v => setCopyField(lang, "navigation", v)}
-                      openPicker={openPicker}
-                      canWrite={canWrite}
-                    />
-                  )}
                   {sectionKey === "footer" && (
                     <Card>
                       <CardHeader className="pb-3"><CardTitle className="text-base">页脚</CardTitle></CardHeader>
