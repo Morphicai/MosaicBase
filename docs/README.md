@@ -53,6 +53,8 @@
 
 可视化资料：[平台结构图](ARCHITECTURE.html)、[Birdview 索引](../.birdview/README.md)。图与活动记录有自己的版本及基准，不能把历史图的检查结果当作今天代码的验收。
 
+- [后台界面与组件审计](public-build/ADMIN_UI_COMPONENT_AUDIT.md)：中英文覆盖、标准控件、表格留白与检查命令。
+
 ## 状态与维护
 
 [TASKS.md](../TASKS.md) 索引当前待办；具体执行清单在对应进行中变更。已完成变更在 [OpenSpec 归档](../openspec/changes/archive)，验收与旧方案在 [历史区](history/README.md)。维护规则见 [DOCUMENTATION.md](DOCUMENTATION.md)。

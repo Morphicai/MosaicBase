@@ -1,6 +1,8 @@
 // Full TypeScript emit preserves imported type aliases in TypeORM metadata.
 // Existing API-wide diagnostics are logged separately; this fixture validates runtime behavior.
-require("ts-node").register({ transpileOnly: false, logError: true });
+const compiled = process.env.MOSAIC_ACCEPTANCE_COMPILED === "true";
+if (!compiled) require("ts-node").register({ transpileOnly: false, logError: true });
+const requireCore = (file) => require((compiled ? "../dist/src/" : "../src/") + file);
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -20,15 +22,15 @@ const { Test } = require("@nestjs/testing");
 const { ValidationPipe } = require("@nestjs/common");
 const { Connection } = require("typeorm");
 const { JwtService } = require("@nestjs/jwt");
-const { AppModule } = require("../src/app.module");
-const { SetupService } = require("../src/system/setup/setup.service");
-const { ServiceManifestService } = require("../src/system/service-ops/manifest/service-manifest.service");
-const { ServiceInstallReconcilerService } = require("../src/system/service-ops/service-install-reconciler.service");
-const { UserEntity } = require("../src/system/user/user.entity");
-const { UserRoleEntity } = require("../src/system/user/user-role.entity");
-const { UserService } = require("../src/system/user/user.service");
-const { RoleService } = require("../src/system/role/role.service");
-const { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } = require("../src/shared/testing/credentials");
+const { AppModule } = requireCore("app.module");
+const { SetupService } = requireCore("system/setup/setup.service");
+const { ServiceManifestService } = requireCore("system/service-ops/manifest/service-manifest.service");
+const { ServiceInstallReconcilerService } = requireCore("system/service-ops/service-install-reconciler.service");
+const { UserEntity } = requireCore("system/user/user.entity");
+const { UserRoleEntity } = requireCore("system/user/user-role.entity");
+const { UserService } = requireCore("system/user/user.service");
+const { RoleService } = requireCore("system/role/role.service");
+const { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } = requireCore("shared/testing/credentials");
 let app, editor, editorRole, originalStatus;
 async function close() {
     if (app) await app.close();
@@ -51,8 +53,8 @@ async function close() {
         row.key.startsWith("audit-") ? originalReconcile(row, options) : {};
     app = module.createNestApplication(undefined, { bodyParser: false });
     app.useLogger(false);
-    const { mountGateway } = require("../src/system/gateway/http-gateway");
-    const { GatewayService } = require("../src/system/gateway/gateway.service");
+    const { mountGateway } = requireCore("system/gateway/http-gateway");
+    const { GatewayService } = requireCore("system/gateway/gateway.service");
     mountGateway(app.getHttpAdapter().getInstance(), module.get(GatewayService));
     app.use(require("express").json({ limit: "2mb" }));
     app.use(require("express").urlencoded({ extended: true }));
@@ -71,7 +73,7 @@ async function close() {
             const admin = await connection.getRepository(UserEntity).findOne({ account: TEST_ADMIN_ACCOUNT });
             if (message.action === "service-identity") {
                 data = {
-                    secret: require("../src/system/auth/service-token.service").deriveServiceSecret(
+                    secret: requireCore("system/auth/service-token.service").deriveServiceSecret(
                         process.env.SERVICE_TOKEN_SECRET,
                         message.serviceKey,
                     ),
@@ -81,12 +83,12 @@ async function close() {
                     .get(ServiceManifestService)
                     .fetchOne(
                         await app
-                            .get(require("../src/system/service-ops/service-registry.service").ServiceRegistryService)
+                            .get(requireCore("system/service-ops/service-registry.service").ServiceRegistryService)
                             .getRawByKey(message.key),
                     );
             } else if (message.action === "probe") {
                 await app
-                    .get(require("../src/system/service-ops/service-probe.service").ServiceProbeService)
+                    .get(requireCore("system/service-ops/service-probe.service").ServiceProbeService)
                     .probeAll();
             } else if (message.action === "prepare") {
                 const role = await roles.create({ name: "Mosaic Editor", remark: "Browser acceptance" });

@@ -22,12 +22,14 @@ api.on('message', message => {
   else if(requests.has(message.id)) { const [yes,no]=requests.get(message.id);requests.delete(message.id);message.ok?yes(message.data):no(new Error(message.error)); }
 });
 api.stdout.on('data',()=>{}); api.stderr.on('data',()=>{});
-api.on('exit',code=>{if(code)readyReject(new Error(`Acceptance API exited (${code})`));});
+api.on('exit',(code,signal)=>{readyReject(new Error(`Acceptance API exited (${code ?? signal})`));});
 const command = action => new Promise((yes,no)=>{const id=crypto.randomUUID();const timer=setTimeout(()=>{requests.delete(id);no(new Error('Fixture command timed out: '+action.action));},10000);requests.set(id,[value=>{clearTimeout(timer);yes(value);},error=>{clearTimeout(timer);no(error);}]);api.send({id,...action},error=>{if(error){clearTimeout(timer);requests.delete(id);no(error);}});});
 const freePort=()=>new Promise(yes=>{const s=createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>yes(p));});});
 let admin, portal, sample, browser, editorPrepared=false;
 const checks=[];
 async function check(name, fn) { await fn();checks.push(name);console.log('PASS '+name); }
+async function chooseLanguage(page,language){await page.getByRole('combobox',{name:/Interface language|界面语言/}).click();const [response]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/preferences')&&r.request().method()==='POST'),page.getByRole('option',{name:language==='en-US'?'English':'简体中文',exact:true}).click()]);assert.equal(response.status(),200);await page.waitForFunction(locale=>document.documentElement.lang===locale,language);}
+
 try {
   const apiPort = await ready;
   const adminPort = await freePort();
@@ -44,18 +46,54 @@ try {
     console.log('PASS production admin build');
   }
   admin = spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),production?'start':'dev','-p',String(adminPort),'-H','127.0.0.1'],{cwd:join(root,'packages/mosaic-admin'),env:adminEnv,stdio:['ignore','pipe','pipe']});
-  admin.stdout.on('data',()=>{});admin.stderr.on('data',()=>{});
+  admin.stdout.on('data',data=>writeFileSync(join(artifacts,'admin-runtime.log'),data,{flag:'a',mode:0o600}));admin.stderr.on('data',data=>writeFileSync(join(artifacts,'admin-runtime.log'),data,{flag:'a',mode:0o600}));
   for(let i=0;i<120;i++){try{const r=await fetch(origin+'/setup',{signal:AbortSignal.timeout(2000)});if(r.ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
   browser=await chromium.launch({headless:true});
-  const context=await browser.newContext({viewport:{width:1440,height:1000}});const page=await context.newPage();page.setDefaultTimeout(30000);
+  const context=await browser.newContext({viewport:{width:1440,height:1000}});const page=await context.newPage();page.setDefaultTimeout(60000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',message=>{if(message.type()==='error')console.error('Browser error: '+message.text());if(/hydrated|Hydration failed/.test(message.text()))errors.push(message.text());});
-  const password= requireApi('ts-node') ? requireApi('./src/shared/testing/credentials.ts').TEST_ADMIN_PASSWORD : '';
+  const password=requireApi(process.env.MOSAIC_ACCEPTANCE_COMPILED==='true'?'./dist/src/shared/testing/credentials.js':'./src/shared/testing/credentials.ts').TEST_ADMIN_PASSWORD;
   await page.goto(origin+'/setup');
   await page.locator('input[name="account"]').fill('admin');await page.locator('input[name="password"]').fill(password);
   await page.getByRole('button',{name:'创建站点',exact:true}).click();
   await page.waitForURL('**/login');
   await page.locator('input[name="account"]').fill('admin');await page.locator('input[name="password"]').fill(password);await page.locator('input[name="verifyCode"]').fill('1111');
   await page.getByRole('button',{name:'登录',exact:true}).click();await page.waitForURL(origin+'/');
+  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='ui-baseline') {
+    await page.goto(origin+'/users');await page.getByRole('button',{name:'新建账号',exact:true}).waitFor();
+    await page.screenshot({path:join(artifacts,'users-before.png'),fullPage:true});
+    console.log('Baseline header height: '+await page.locator('th').first().evaluate(el=>el.getBoundingClientRect().height));
+    console.log('Artifacts: '+artifacts);process.exitCode=0;
+  } else {
+  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='ui') {
+    await check('current admin identity is available',async()=>assert.equal((await page.request.get(origin+'/api/me')).status(),200));
+    await chooseLanguage(page,'en-US');
+    const screens=[['users','Operator accounts'],['roles','Roles'],['client-users','Client users'],['categories','Categories'],['media','Media library'],['site','Site settings'],['articles','Articles'],['auth-providers','Authentication'],['services','Services'],['i18n','Translations']];
+    for(const [route,label] of screens){
+      await page.goto(origin+'/'+route);await page.getByRole('main').getByText(label,{exact:true}).first().waitFor();
+      await check('English '+route+' labels and standard controls',async()=>{
+        assert.equal(await page.locator('select:not([aria-hidden="true"]):visible').count(),0);
+        assert.equal(await page.locator('input[type=checkbox]:not([aria-hidden="true"]):visible').count(),0);
+        for(const h of await page.locator('th').all())assert((await h.evaluate(el=>el.getBoundingClientRect().height))>=39);
+      });
+      await page.screenshot({path:join(artifacts,route+'-en.png'),fullPage:true});
+    }
+    await page.goto(origin+'/users');
+    await check('language select supports keyboard and Escape restores focus',async()=>{const selector=page.getByRole('combobox',{name:'Interface language',exact:true});await selector.focus();await page.keyboard.press('ArrowDown');await page.getByRole('listbox').waitFor();await page.keyboard.press('Escape');assert(await selector.evaluate(el=>el===document.activeElement));});
+    await page.getByRole('combobox',{name:'Status',exact:true}).click();await page.getByRole('option',{name:'Disabled',exact:true}).click();await page.getByRole('button',{name:'Search',exact:true}).click();
+    await check('account filter preserves status query',async()=>{await page.waitForURL('**/users?status=0&page=1');await page.getByText('No matching records',{exact:true}).waitFor();});
+    await page.goto(origin+'/users');await page.getByRole('button',{name:'New account',exact:true}).click();
+    await check('new account dialog uses English and cancels without writes',async()=>{await page.getByRole('dialog').getByText('Set an initial password. The account owner should change it after signing in.',{exact:true}).waitFor();await page.getByRole('dialog').getByRole('textbox',{name:'Account',exact:true}).waitFor();await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();});
+    await page.goto(origin+'/roles');await page.locator('tbody tr').first().getByRole('button').last().click();
+    await check('role deletion uses AlertDialog and cancellation restores focus',async()=>{await page.getByRole('alertdialog').waitFor();await page.getByRole('alertdialog').getByRole('button',{name:'Cancel',exact:true}).click();await page.getByRole('alertdialog').waitFor({state:'hidden'});assert(await page.evaluate(()=>document.activeElement?.tagName==='BUTTON'));});
+    await page.goto(origin+'/site');await page.getByRole('tab',{name:'Language',exact:true}).click();
+    await check('site tabs and language checkboxes use shadcn',async()=>{await page.getByRole('checkbox').first().waitFor();});
+    await page.goto(origin+'/articles/editor/new');await page.getByLabel('Title',{exact:true}).fill('Draft preserved through language switch');
+    await chooseLanguage(page,'zh-CN');await check('language switch keeps unsaved article data',async()=>{await page.getByLabel('标题',{exact:true}).waitFor();assert.equal(await page.getByLabel('标题',{exact:true}).inputValue(),'Draft preserved through language switch');});
+    for(const route of ['users','roles','site','media']){await page.goto(origin+'/'+route);await page.screenshot({path:join(artifacts,route+'-zh.png'),fullPage:true});}
+    await page.goto(origin+'/users');await page.getByLabel('切换主题',{exact:true}).click();await page.screenshot({path:join(artifacts,'users-dark-zh.png'),fullPage:true});
+    await page.setViewportSize({width:360,height:780});await page.screenshot({path:join(artifacts,'users-mobile-zh.png'),fullPage:true});
+    await check('mobile account page fits without horizontal overflow',async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)));
+  }
   if(!process.env.MOSAIC_ACCEPTANCE_PHASE||process.env.MOSAIC_ACCEPTANCE_PHASE==='all') {
   await page.goto(origin+'/i18n');
   await check('namespace list renders without response shape errors',async()=>{await page.getByRole('heading',{name:'多语言词条'}).waitFor();});
@@ -166,7 +204,7 @@ try {
       const labels=JSON.parse(readFileSync(join(root,'packages/mosaic-admin/src/lib/messages/zh-CN.json'),'utf8'));
       await page.getByLabel(labels.theme,{exact:true}).click();const dark=await page.evaluate(()=>document.documentElement.classList.contains('dark'));
       await check('host theme changes reach the child SDK',async()=>{await childFrame.waitForFunction(expected=>document.body.classList.contains('dark')===expected,dark);});
-      await page.getByLabel(labels.language,{exact:true}).selectOption('en-US');
+      await chooseLanguage(page,'en-US');
       await check('host interface language changes reach the child SDK',async()=>{await frameLocator.locator('#context').getByText(/en-US/).waitFor();});
       await check('identity refresh keeps backend access working',async()=>{await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/embed/audit-demo/session')&&r.status()===200),frameLocator.getByRole('button',{name:'Refresh identity',exact:true}).click()]);await frameLocator.locator('#status').getByText('Connected',{exact:true}).waitFor();});
       await check('host renews the identity before its 120-second expiry',async()=>{await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/embed/audit-demo/session')&&r.status()===200),page.clock.fastForward(106000)]);});
@@ -183,7 +221,7 @@ try {
       await page.goto(origin+'/services');
       await page.evaluate(async()=>{const rows=await(await fetch('/api/services')).json();const row=rows.find(r=>r.key==='audit-demo');const r=await fetch('/api/services/audit-demo',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...row,enabled:false})});if(!r.ok)throw new Error('disable failed');});
       await check('disabled service revokes even unexpired delegated access',async()=>{assert.equal((await page.request.get(origin+'/admin/audit-demo/api/records',{headers:{Authorization:'Bearer '+delegated}})).status(),403);});
-      const enLabels=JSON.parse(readFileSync(join(root,'packages/mosaic-admin/src/lib/messages/en-US.json'),'utf8'));await page.getByLabel(enLabels.language,{exact:true}).selectOption('zh-CN');
+      const enLabels=JSON.parse(readFileSync(join(root,'packages/mosaic-admin/src/lib/messages/en-US.json'),'utf8'));await chooseLanguage(page,'zh-CN');
     }
     await page.screenshot({path:join(artifacts,'services.png'),fullPage:true});
   }
@@ -195,6 +233,7 @@ try {
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='services'){await command({action:'permissions',perms:['platform:i18n:read','platform:service:read']});await ep.goto(origin+'/services');await check('service read-only operators cannot register or modify services',async()=>{await ep.getByRole('main').getByRole('heading',{name:'微服务管理',exact:true}).waitFor();assert.equal(await ep.getByRole('button',{name:'登记服务',exact:true}).count(),0);assert.equal(await ep.evaluate(async()=> (await fetch('/api/services',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:'denied',name:'denied',baseUrl:'http://invalid.example'})})).status),403);});}
   await ep.goto(origin+'/auth-providers');await check('normal admin cannot open the authentication control plane',async()=>{await ep.getByRole('heading',{name:JSON.parse(readFileSync(join(root,'packages/mosaic-admin/src/lib/messages/zh-CN.json'),'utf8')).forbidden,exact:true}).waitFor();});
   assert.deepEqual(errors,[]);writeFileSync(join(artifacts,'result.json'),JSON.stringify({checks,artifacts,outputFolder},null,2));console.log('Artifacts: '+artifacts);
+  }
 } catch(error) {
   console.error('Acceptance failure: '+error.message);if(browser){const pages=browser.contexts()[0]?.pages()||[];for(const p of pages)for(const f of p.frames())if(f!==p.mainFrame())try{console.error('Child status: '+await f.locator('#status').innerText());console.error('Child location: '+JSON.stringify(await f.evaluate(()=>({referrer:document.referrer,href:location.href,base:document.baseURI,origin:window.origin}))));}catch{}}
   const page=browser?.contexts()[0]?.pages()[0];if(page){console.error('Visible errors: '+JSON.stringify(await page.getByRole('alert').allTextContents()));await page.screenshot({path:join(artifacts,'failure.png'),fullPage:true});console.error('Failure screenshot: '+artifacts);}

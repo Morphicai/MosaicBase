@@ -1,4 +1,5 @@
 "use client";
+import { useInterfaceText, useInterfaceLocale } from "@/components/providers";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -27,7 +28,9 @@ export const RichEditor = forwardRef<RichEditorHandle, {
   readOnly?: boolean;
   placeholder?: string;
   autofocus?: boolean;
-}>(function RichEditor({ value, onChange, readOnly = false, placeholder = "输入正文…", autofocus = false }, ref) {
+}>(function RichEditor({ value, onChange, readOnly = false, placeholder, autofocus = false }, ref) {
+  const text = useInterfaceText();
+  const locale = useInterfaceLocale();
   // 用户是否真的在编辑器里放过光标。没点过时 ProseMirror 的选区在文档开头，
   // 把图插到那里不是用户想要的，改插到末尾。
   const touched = useRef(false);
@@ -47,7 +50,8 @@ export const RichEditor = forwardRef<RichEditorHandle, {
     editorProps: {
       attributes: {
         class: "prose prose-sm max-w-none min-h-72 rounded-md border bg-background px-4 py-3 text-sm leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-ring " + (readOnly ? "bg-muted/30 pointer-events-none" : ""),
-        "aria-label": "正文编辑器",
+        "aria-label": text("admin.ui.articleeditor"),
+        lang: locale,
       },
       handlePaste(view, event) {
         if (readOnly) return false;
@@ -91,13 +95,13 @@ export const RichEditor = forwardRef<RichEditorHandle, {
 
   useEditorState({ editor, selector: ctx => ctx.editor ? ctx.editor.isEmpty : true });
 
-  if (!editor) return <div className="min-h-72 rounded-md border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">正加载编辑器…</div>;
+  if (!editor) return <div className="min-h-72 rounded-md border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">{text("admin.ui.loadingeditor")}</div>;
 
   return (
     <div className="relative">
       <EditorContent editor={editor} />
       {editor.isEmpty && !readOnly && (
-        <p className="pointer-events-none absolute left-4 top-3 text-sm text-muted-foreground/70">{placeholder}</p>
+        <p className="pointer-events-none absolute left-4 top-3 text-sm text-muted-foreground/70">{placeholder ?? text("admin.ui.writeyourarticle")}</p>
       )}
     </div>
   );

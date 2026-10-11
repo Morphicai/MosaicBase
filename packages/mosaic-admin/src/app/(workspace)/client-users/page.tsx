@@ -1,3 +1,4 @@
+import { interfaceText } from "@/lib/interface-text";
 import { redirect } from "next/navigation";
 import { matches } from "@optimus/permission";
 import { dictionary } from "@/lib/dictionary";
@@ -6,7 +7,7 @@ import { clientUserList, CoreError } from "@/lib/core";
 import { StatusPanel } from "@/components/status-panel";
 import { ClientUsersManager } from "@/components/client-users-manager";
 
-export const metadata = { title: "C 端用户" };
+export async function generateMetadata() { const { t } = await dictionary(); return { title: interfaceText(t)("admin.ui.clientusers") }; }
 
 export default async function ClientUsersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [{ t }, entry] = await Promise.all([dictionary(), requireAdmin()]);

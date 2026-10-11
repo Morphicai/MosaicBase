@@ -1,4 +1,5 @@
 "use client";
+import { useInterfaceText } from "@/components/providers";
 import type { EmbedEntry } from "@/lib/embed";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -16,11 +17,13 @@ import { Controls } from "./controls";
 import { DEMO_GROUPS, demoEntry } from "@/lib/demo-catalog";
 import type { AdminSelf } from "@/lib/contracts";
 import type { Dictionary } from "@/lib/dictionary";
+import zh from "@/lib/messages/zh-CN.json";
 
 type Props = { user: AdminSelf; t: Dictionary; applications?: EmbedEntry[]; locale: string; children: React.ReactNode };
 
 /** 工作区外壳：体验态按 内容/站点/用户与访问/收集/系统 五组导航；工作台、头像菜单（个人·帮助·退出）。 */
 export function WorkspaceShell({ applications = [],  user, t, locale, children }: Props) {
+  const text = useInterfaceText();
   const pathname = usePathname(), router = useRouter();
   const isDemo = pathname.startsWith("/demo");
   const prefix = isDemo ? "/demo" : "";
@@ -65,12 +68,22 @@ export function WorkspaceShell({ applications = [],  user, t, locale, children }
     </Link>;
   }
 
+  function applicationLabel(entry: EmbedEntry) {
+    const labels = {
+      "partner-service": [zh.adminUi["admin.navigation.partner"], text("admin.navigation.partner")],
+      "marketing-service": [zh.adminUi["admin.navigation.marketing"], text("admin.navigation.marketing")],
+      "order-service": [zh.adminUi["admin.navigation.order"], text("admin.navigation.order")],
+    };
+    const builtin = labels[entry.key as keyof typeof labels];
+    return builtin && entry.menuTitle === builtin[0] ? builtin[1] : entry.menuTitle;
+  }
+
   function renderApplications(entries: EmbedEntry[], depth = 0): React.ReactNode {
     return entries.map(entry => <div key={entry.key} className="space-y-1">
       <div style={{ paddingLeft: depth * 12 }}>
         {entry.embedUrl
-          ? renderItem(`/embed/${entry.key}`, entry.menuTitle, KeySquare, pathname === `/embed/${entry.key}`)
-          : <p className="px-3 text-xs text-muted-foreground">{entry.menuTitle}</p>}
+          ? renderItem(`/embed/${entry.key}`, applicationLabel(entry), KeySquare, pathname === `/embed/${entry.key}`)
+          : <p className="px-3 text-xs text-muted-foreground">{applicationLabel(entry)}</p>}
       </div>
       {renderApplications(entry.children || [], depth + 1)}
     </div>);
@@ -78,7 +91,7 @@ export function WorkspaceShell({ applications = [],  user, t, locale, children }
 
   function applicationTitle(entries: EmbedEntry[]): string | undefined {
     for (const entry of entries) {
-      if (pathname === `/embed/${entry.key}`) return entry.menuTitle;
+      if (pathname === `/embed/${entry.key}`) return applicationLabel(entry);
       const title = applicationTitle(entry.children || []);
       if (title) return title;
     }
@@ -100,18 +113,18 @@ export function WorkspaceShell({ applications = [],  user, t, locale, children }
             {canContent ? (
               <div className="space-y-1">
                 {renderItem("/articles", t.articles, FileText, pathname === "/articles")}
-                {renderItem("/categories", "分类", FileText, pathname === "/categories")}
-                {canFileRead && renderItem("/media", "媒体库", FileText, pathname === "/media")}
-                {canDocRead && renderItem("/site", "站点", FileText, pathname === "/site")}
+                {renderItem("/categories", text("admin.ui.categories"), FileText, pathname === "/categories")}
+                {canFileRead && renderItem("/media", text("admin.ui.medialibrary"), FileText, pathname === "/media")}
+                {canDocRead && renderItem("/site", text("admin.ui.site"), FileText, pathname === "/site")}
               </div>
             ) : <p className="px-3 py-2 text-xs text-muted-foreground">{t.noContentPermission}</p>}
             {canServiceRead && renderItem("/services", t.serviceUi.services, KeySquare, pathname === "/services")}
             {canAccessGroup && (
               <div className="space-y-1">
-                <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">用户与访问</p>
-                {canUserRead && renderItem("/users", "运营账号", UserCog, pathname === "/users")}
-                {canRoleRead && renderItem("/roles", "角色", ShieldCheck, pathname === "/roles")}
-                {canClientUserRead && renderItem("/client-users", "C 端用户", UsersRound, pathname === "/client-users")}
+                <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70">{text("admin.ui.usersandaccess")}</p>
+                {canUserRead && renderItem("/users", text("admin.ui.operatoraccounts"), UserCog, pathname === "/users")}
+                {canRoleRead && renderItem("/roles", text("admin.ui.roles"), ShieldCheck, pathname === "/roles")}
+                {canClientUserRead && renderItem("/client-users", text("admin.ui.clientusers"), UsersRound, pathname === "/client-users")}
                 {canAuthRead && renderItem("/auth-providers", t.authUi.authentication, KeySquare, pathname === "/auth-providers")}
                 {canI18nRead && renderItem("/i18n", t.i18nNav, Languages, pathname === "/i18n")}
               </div>
@@ -123,19 +136,19 @@ export function WorkspaceShell({ applications = [],  user, t, locale, children }
 
   const pathKey = pathname.replace(/^\/demo/, "") || "/";
   const titleSource = demoEntry(pathKey);
-  const heading = applicationTitle(applications) ?? titleSource?.label ?? (pathname.startsWith("/services") ? t.serviceUi.services : pathname.startsWith("/i18n") ? t.i18nTitle : pathname.startsWith("/auth-providers") ? t.authUi.authentication : pathname.endsWith("/articles") ? t.articles : t.home);
+  const pageTitles: Record<string, string> = { "/": t.home, "/users": text("admin.ui.operatoraccounts"), "/roles": text("admin.ui.roles"), "/client-users": text("admin.ui.clientusers"), "/categories": text("admin.ui.categories"), "/media": text("admin.ui.medialibrary"), "/site": text("admin.ui.sitesettings") };
+  const heading = applicationTitle(applications) ?? (isDemo ? titleSource?.label : pageTitles[pathKey]) ?? (pathname.startsWith("/services") ? t.serviceUi.services : pathname.startsWith("/i18n") ? t.i18nTitle : pathname.startsWith("/auth-providers") ? t.authUi.authentication : pathname.endsWith("/articles") ? t.articles : t.home);
 
   return <div className="min-h-svh bg-muted/30">
     {isDemo && (
       <div role="note" className="border-b border-primary/20 bg-primary/5 px-4 py-1.5 text-center text-xs text-primary">
-        体验模式 · 界面为外观稿（PRP-01.1），数据为示例，不会写后台
-      </div>
+        {text("admin.ui.previewmodesampleinterfaceanddatachanges")}</div>
     )}
     <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col border-r bg-background p-4 lg:flex">
       <Link href={prefix + "/"} className="mb-5 px-2 py-2.5"><Brand subtitle={t.admin} /></Link>
       {isDemo && (
         <Link href={prefix + "/articles/editor"} className="mb-6 flex items-center gap-2.5 rounded-md bg-primary px-3 py-2.5 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90">
-          <Plus className="size-4" /><span className="flex-1">新建</span>
+          <Plus className="size-4" /><span className="flex-1">{text("admin.ui.new")}</span>
         </Link>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">{nav}</div>
@@ -161,15 +174,15 @@ export function WorkspaceShell({ applications = [],  user, t, locale, children }
           <Controls t={t} locale={locale} />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" aria-label="账号菜单" className="gap-2"><UserRound className="size-4" /><span className="hidden sm:inline">{user.fullName || user.account}</span></Button>
+              <Button variant="outline" size="sm" aria-label={text("admin.ui.accountmenu")} className="gap-2"><UserRound className="size-4" /><span className="hidden sm:inline">{user.fullName || user.account}</span></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuGroup><DropdownMenuLabel>{user.account}</DropdownMenuLabel></DropdownMenuGroup>
               <DropdownMenuSeparator />
-              <DropdownMenuItem asChild><Link href={prefix + "/personal"}><UserRound className="size-4" />个人中心</Link></DropdownMenuItem>
-              <DropdownMenuItem asChild><Link href={prefix + "/personal#help"}><HelpCircle className="size-4" />使用说明</Link></DropdownMenuItem>
+              <DropdownMenuItem asChild><Link href={prefix + "/personal"}><UserRound className="size-4" />{text("admin.ui.profile2")}</Link></DropdownMenuItem>
+              <DropdownMenuItem asChild><Link href={prefix + "/personal#help"}><HelpCircle className="size-4" />{text("admin.ui.help")}</Link></DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={logout} disabled={pending}><LogOut className="size-4" />{isDemo ? "退出体验" : t.logout}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={logout} disabled={pending}><LogOut className="size-4" />{isDemo ? text("admin.ui.exitpreview") : t.logout}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

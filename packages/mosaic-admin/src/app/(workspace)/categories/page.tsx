@@ -1,3 +1,4 @@
+import { interfaceText } from "@/lib/interface-text";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { matches } from "@optimus/permission";
@@ -12,7 +13,7 @@ import { requireAdmin, sessionToken } from "@/lib/session";
 import { categoryTree, CoreError } from "@/lib/core";
 import { StatusPanel } from "@/components/status-panel";
 
-export const metadata = { title: "分类" };
+export async function generateMetadata() { const { t } = await dictionary(); return { title: interfaceText(t)("admin.ui.categories") }; }
 
 function flatten(items: any[], parentId = 0, depth = 0): any[] {
   const rows: any[] = [];
@@ -27,6 +28,7 @@ function flatten(items: any[], parentId = 0, depth = 0): any[] {
 
 export default async function CategoriesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [{ t }, entry, input] = await Promise.all([dictionary(), requireAdmin(), searchParams]);
+  const text = interfaceText(t);
   if (!entry.user) return <StatusPanel t={t} />;
   if (!entry.user.perms.some(p => matches(p, "platform:content:read"))) return <StatusPanel t={t} kind="forbidden" />;
 
@@ -46,25 +48,25 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
         <div className="space-y-1.5">
-          <h2 className="text-2xl font-semibold tracking-tight">{t.categories || "分类"}</h2>
-          <p className="text-sm text-muted-foreground">分类配置影响文章编辑行为；真实数据 — 当前共 {page.total} 个分类。</p>
+          <h2 className="text-2xl font-semibold tracking-tight">{t.categories || text("admin.ui.categories")}</h2>
+          <p className="text-sm text-muted-foreground">{text("admin.category.description", { count: page.total })}</p>
         </div>
         {canWrite && <CategoryFormDialog mode="create" flat={rows} canWrite={canWrite} />}
       </div>
 
       <form action="/categories" method="get" className="flex items-center gap-2">
-        <Input name="name" placeholder="按名称或标识搜索" defaultValue={nameFilter || ""} className="h-9 w-full max-w-xs" aria-label="搜索分类" />
-        <Button type="submit" size="sm">筛选</Button>
-        {nameFilter && <Link href="/categories" className="text-sm text-muted-foreground hover:underline">清除</Link>}
+        <Input name="name" placeholder={text("admin.ui.searchnamesoridentifiers")} defaultValue={nameFilter || ""} className="h-9 w-full max-w-xs" aria-label={text("admin.ui.searchcategories")} />
+        <Button type="submit" size="sm">{text("admin.ui.filter")}</Button>
+        {nameFilter && <Link href="/categories" className="text-sm text-muted-foreground hover:underline">{text("admin.ui.clear")}</Link>}
       </form>
 
       {rows.length === 0 ? (
         <div className="rounded-lg border border-dashed bg-muted/20 px-6 py-16 text-center">
-          <p className="text-sm font-medium">暂无分类</p>
-          <p className="mt-1 text-xs text-muted-foreground">调整搜索条件，或点击右上角「新建分类」创建第一条。</p>
+          <p className="text-sm font-medium">{text("admin.ui.nocategoriesyet")}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{text("admin.ui.adjustthesearchorchoosenewcategory")}</p>
         </div>
       ) : (
-        <DataTable head={["分类", "标识", "父级", "封面上限", "版本上限", "排序", "内置", ""]}>
+        <DataTable head={[text("admin.ui.categories"), text("admin.ui.identifier2"), text("admin.ui.parent"), text("admin.ui.coverlimit"), text("admin.ui.versionlimit"), text("admin.ui.order"), text("admin.ui.builtin"), ""]}>
           {rows.map((c: any) => (
             <TableRow key={c.id}>
               <TableCell className="py-3">
@@ -75,7 +77,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
               <TableCell className="text-muted-foreground">{c.config?.maxCoverImages ?? "—"}</TableCell>
               <TableCell className="text-muted-foreground">{c.config?.maxVersions ?? "—"}</TableCell>
               <TableCell className="tabular-nums">{c.sortWeight ?? 0}</TableCell>
-              <TableCell>{c.isBuiltIn ? <Badge variant="outline">内置</Badge> : null}</TableCell>
+              <TableCell>{c.isBuiltIn ? <Badge variant="outline">{text("admin.ui.builtin")}</Badge> : null}</TableCell>
               <TableCell className="text-right">
                 <div className="flex items-center justify-end gap-0.5">
                   <CategoryFormDialog mode="edit" category={c} flat={rows} canWrite={canWrite} />

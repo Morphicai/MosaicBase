@@ -1,4 +1,6 @@
 "use client";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useInterfaceText } from "@/components/providers";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -89,6 +91,7 @@ export function ServicesManager({
     canWrite: boolean;
     locale: string;
 }) {
+  const text = useInterfaceText();
     const t = (locale === "zh-CN" ? zhMessages : enMessages).serviceUi;
     const [data, setData] = useState(initial),
         [draft, setDraft] = useState<Draft | null>(null),
@@ -838,7 +841,7 @@ export function ServicesManager({
                                     <div className="grid gap-4 sm:grid-cols-2">
                                         {textField("name", t.serviceName)}
                                         {textField("scope", "Gateway scope")}
-                                        {textField("permCode", locale === "zh-CN" ? "入口主权限" : "Primary entry permission")}
+                                        {textField("permCode", locale === "zh-CN" ? text("admin.ui.primaryentrypermission") : "Primary entry permission")}
 
                                         {textField("healthPath", t.healthPath)}
                                         {textField(
@@ -967,21 +970,18 @@ export function ServicesManager({
                                         />
                                     </div>
                                     <label className="flex gap-2 text-sm">
-                                        <input
-                                            type="checkbox"
+                                        <Checkbox
                                             checked={
                                                 draft.data.enabled !== false
                                             }
-                                            onChange={(e) =>
-                                                setDraft({
+                                            onCheckedChange={checked => setDraft({
                                                     ...draft,
                                                     data: {
                                                         ...draft.data,
                                                         enabled:
-                                                            e.target.checked,
+                                                            checked === true,
                                                     },
-                                                })
-                                            }
+                                                })}
                                         />
                                         {t.enabled}
                                     </label>

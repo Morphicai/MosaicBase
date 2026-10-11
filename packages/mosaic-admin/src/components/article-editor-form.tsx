@@ -1,12 +1,15 @@
 "use client";
+import { useInterfaceText } from "@/components/providers";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, Globe2, ImagePlus, Languages, Loader2, Save, SendHorizonal, X } from "lucide-react";
 import { MediaPicker } from "@/components/media-picker";
 import type { MediaPick } from "@/lib/contracts";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,7 +33,7 @@ type Props = {
 
 const LANG_LABELS: Record<string, string> = { "zh-CN": "中文", "en-US": "English" };
 const langLabel = (code: string) => LANG_LABELS[code] ?? code;
-const STATUS_LABEL: Record<string, string> = { published: "已发布", draft: "草稿", archived: "已撤下" };
+
 
 const empty: ArticleInput = {
   title: "", summary: "", content: "", coverImages: [], slug: "",
@@ -47,7 +50,10 @@ function toInput(d: ArticleDraft): ArticleInput {
 }
 
 export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], languages, initialNotice = "", canWrite }: Props) {
+  const text = useInterfaceText();
+  const STATUS_LABEL: Record<string, string> = { published: text("admin.ui.published"), draft: text("admin.ui.draft"), archived: text("admin.ui.withdrawn") };
   const router = useRouter();
+  const [confirmation, setConfirmation] = useState<{ message: string; run: () => void } | null>(null);
   const [form, setForm] = useState<ArticleInput>(mode === "edit" && initial ? toInput(initial) : { ...empty, language: languages.defaultLanguage });
   const [error, setError] = useState("");
   const [notice, setNotice] = useState(initialNotice);
@@ -103,7 +109,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
       body: input ? JSON.stringify(input) : undefined,
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) { setError(data.message || data.error || "操作失败"); return null; }
+    if (!res.ok) { setError(data.message || data.error || text("admin.ui.operationfailed")); return null; }
     return data;
   }
 
@@ -117,7 +123,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     if (!data) return;
     if (creating && data.id) createdId.current = String(data.id);
     setDirty(false);
-    setNotice(creating ? "已创建草稿" : "已保存");
+    setNotice(creating ? text("admin.ui.draftcreated") : text("admin.ui.saved"));
     if (creating && data.id) router.replace(`/articles/editor/${data.id}`);
     else startRefresh(() => router.refresh());
   }
@@ -134,23 +140,26 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     const res = await fetch(`/api/articles/${targetId}/publish`, { method: "POST", headers: { Origin: window.location.origin } });
     const data = await res.json().catch(() => ({}));
     setPublishing(false);
-    if (!res.ok) { setError(data.message || data.error || "发布失败"); return; }
+    if (!res.ok) { setError(data.message || data.error || text("admin.ui.publicationfailed")); return; }
     setDirty(false);
-    setNotice("已发布");
+    setNotice(text("admin.ui.published"));
     startRefresh(() => router.refresh());
   }
 
   /** 撤下：从网站、语言切换和索引里拿掉这一种语言的版本；内容保留为已撤下状态，可再次发布。 */
-  async function unpublish() {
+  async function archiveVersion() {
     const targetId = currentId();
     if (!canWrite || !targetId) return;
-    if (!window.confirm(`确定撤下「${langLabel(form.language)}」版本吗？撤下后访客将无法再打开它。`)) return;
     setUnpublishing(true);
     const data = await callApi("archive");
     setUnpublishing(false);
     if (!data) return;
-    setNotice("已撤下");
+    setNotice(text("admin.ui.withdrawn"));
     startRefresh(() => router.refresh());
+  }
+
+  function unpublish() {
+    setConfirmation({ message: text("admin.ui.withdrawversionvisitorswillnolongerbe", { value: langLabel(form.language) }), run: () => { void archiveVersion(); } });
   }
 
   const peerLanguages = useMemo(() => {
@@ -171,21 +180,24 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     setCreatingLanguage(language); setError(""); setNotice("");
     const res = await fetch(`/api/articles/${sourceId}/translations`, { method: "POST", headers: { "Content-Type": "application/json", Origin: window.location.origin }, body: JSON.stringify({ language }) });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.id) { setCreatingLanguage(null); setError(data.message || data.error || "创建译文失败"); return; }
+    if (!res.ok || !data.id) { setCreatingLanguage(null); setError(data.message || data.error || text("admin.ui.couldnotcreatetranslation")); return; }
     // 新译文在另一篇文章里，跳过去继续编辑；提示通过参数带过去，页面重新加载后不会丢。
     setDirty(false);
     router.push(`/articles/editor/${data.id}?translation=created`);
   }
 
   /** 跳到另一种语言的译文前，若有没保存的修改，先让编辑者确认。 */
-  function confirmLeave(event: React.MouseEvent) {
-    if (dirty && !window.confirm("有尚未保存的修改，离开后会丢失。继续吗？")) event.preventDefault();
+  function confirmLeave(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (!dirty) return;
+    event.preventDefault();
+    const target = new URL(event.currentTarget.href);
+    setConfirmation({ message: text("admin.ui.youhaveunsavedchangesleavethispage"), run: () => { setDirty(false); router.push(target.pathname + target.search); } });
   }
 
   function onPick(pick: MediaPick) {
     if (pickerTarget === "cover") {
       const limit = currentCategory?.config?.maxCoverImages ?? 3;
-      if ((form.coverImages?.length ?? 0) >= limit) { setError(`封面上限为 ${limit} 张`); return; }
+      if ((form.coverImages?.length ?? 0) >= limit) { setError(text("admin.ui.youcanuseuptocoverimages", {value: limit})); return; }
       set("coverImages", [...(form.coverImages || []), pick.url]);
     } else {
       // 正文插图：交给编辑器在光标处插入图片节点，onUpdate 会把新 HTML 同步回表单。
@@ -209,7 +221,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
       body: JSON.stringify({ articleId: id }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.token) { setError(data.message || data.error || "生成预览链接失败"); return; }
+    if (!res.ok || !data.token) { setError(data.message || data.error || text("admin.ui.couldnotcreatepreviewlink")); return; }
     const portalBase = process.env.NEXT_PUBLIC_PORTAL_URL || "http://localhost:8086";
     const locale = form.language || "zh-CN";
     const previewUrl = `${portalBase.replace(/\/$/, "")}/${locale}/preview/${encodeURIComponent(form.slug || slugify(form.title) || id)}?token=${encodeURIComponent(data.token)}`;
@@ -222,19 +234,19 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1.5">
           <div className="flex items-center gap-3">
-            <h2 className="text-2xl font-semibold tracking-tight">{mode === "create" ? "新建文章" : form.title || "编辑文章"}</h2>
-            <Badge variant={status === "published" ? "default" : status === "draft" ? "secondary" : "outline"}>{status === "published" ? "已发布" : status === "draft" ? "草稿" : status}</Badge>
+            <h2 className="text-2xl font-semibold tracking-tight">{mode === "create" ? text("admin.ui.newarticle") : form.title || text("admin.ui.editarticle")}</h2>
+            <Badge variant={status === "published" ? "default" : status === "draft" ? "secondary" : "outline"}>{status === "published" ? text("admin.ui.published") : status === "draft" ? text("admin.ui.draft") : status}</Badge>
           </div>
-          <p className="text-sm text-muted-foreground">{mode === "create" ? "创建文章与当前语言版本，保存后即可预览并发布。" : "编辑后保存为新草稿，发布后才会更新对外内容。"}</p>
+          <p className="text-sm text-muted-foreground">{mode === "create" ? text("admin.ui.createanarticleintheselectedlanguage") : text("admin.ui.saveyourchangesasadraftpublic")}</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setPreviewOpen(true)}><Eye className="size-4" />预览</Button>
+          <Button variant="outline" size="sm" onClick={() => setPreviewOpen(true)}><Eye className="size-4" />{text("admin.ui.preview")}</Button>
           {mode === "edit" && initial?.slug && (
-            <Button variant="outline" size="sm" onClick={openPreviewLink} disabled={!canWrite}><Globe2 className="size-4" />授权预览</Button>
+            <Button variant="outline" size="sm" onClick={openPreviewLink} disabled={!canWrite}><Globe2 className="size-4" />{text("admin.ui.authorizedpreview")}</Button>
           )}
-          <Button variant="outline" size="sm" onClick={saveDraft} disabled={saving || !canWrite}><Save className="size-4" />{saving ? "保存中…" : "保存草稿"}</Button>
-          <Button size="sm" onClick={publish} disabled={publishing || !canWrite}><SendHorizonal className="size-4" />{publishing ? "发布中…" : "发布"}</Button>
-          {status === "published" && currentId() && <Button variant="outline" size="sm" onClick={unpublish} disabled={unpublishing || !canWrite}>{unpublishing ? "撤下中…" : "撤下"}</Button>}
+          <Button variant="outline" size="sm" onClick={saveDraft} disabled={saving || !canWrite}><Save className="size-4" />{saving ? text("admin.ui.saving") : text("admin.ui.savedraft")}</Button>
+          <Button size="sm" onClick={publish} disabled={publishing || !canWrite}><SendHorizonal className="size-4" />{publishing ? text("admin.ui.publishing") : text("admin.ui.publish")}</Button>
+          {status === "published" && currentId() && <Button variant="outline" size="sm" onClick={unpublish} disabled={unpublishing || !canWrite}>{unpublishing ? text("admin.ui.withdrawing") : text("admin.ui.withdraw")}</Button>}
         </div>
       </div>
 
@@ -247,55 +259,55 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
           <Card>
             <CardContent className="space-y-5 p-6">
               <div className="space-y-2">
-                <Label htmlFor="a-title">标题</Label>
-                <Input id="a-title" value={form.title} maxLength={200} onChange={e => set("title", e.target.value)} placeholder="文章标题" />
+                <Label htmlFor="a-title">{text("admin.ui.title")}</Label>
+                <Input id="a-title" value={form.title} maxLength={200} onChange={e => set("title", e.target.value)} placeholder={text("admin.ui.articletitle")} />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="a-summary">摘要</Label>
-                <textarea id="a-summary" rows={3} className="flex w-full rounded-md border bg-background px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" value={form.summary} onChange={e => set("summary", e.target.value)} placeholder="可选；用于列表与 SEO 描述兜底" />
+                <Label htmlFor="a-summary">{text("admin.ui.summary")}</Label>
+                <Textarea id="a-summary" rows={3} className="flex w-full rounded-md border bg-background px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" value={form.summary} onChange={e => set("summary", e.target.value)} placeholder={text("admin.ui.optionalusedinlistsandasthe")} />
               </div>
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label>正文</Label>
+                  <Label>{text("admin.ui.body")}</Label>
                   <div className="flex items-center gap-1">
-                    <Button type="button" size="sm" variant="ghost" className="gap-1.5" onClick={() => { setPickerTarget("content"); setPickerOpen(true); }} disabled={!canWrite}><ImagePlus className="size-3.5" />插图</Button>
-                    <Button type="button" size="sm" variant="ghost" className="gap-1.5 text-muted-foreground" onClick={() => setPreviewOpen(true)}><Eye className="size-3.5" />预览渲染</Button>
+                    <Button type="button" size="sm" variant="ghost" className="gap-1.5" onClick={() => { setPickerTarget("content"); setPickerOpen(true); }} disabled={!canWrite}><ImagePlus className="size-3.5" />{text("admin.ui.insertimage")}</Button>
+                    <Button type="button" size="sm" variant="ghost" className="gap-1.5 text-muted-foreground" onClick={() => setPreviewOpen(true)}><Eye className="size-3.5" />{text("admin.ui.renderedpreview")}</Button>
                   </div>
                 </div>
-                <RichEditor ref={editorRef} value={form.content} onChange={html => set("content", html)} readOnly={!canWrite} placeholder="输入正文…" />
+                <RichEditor ref={editorRef} value={form.content} onChange={html => set("content", html)} readOnly={!canWrite} placeholder={text("admin.ui.writeyourarticle")} />
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">封面与 SEO</CardTitle></CardHeader>
+            <CardHeader className="pb-3"><CardTitle className="text-base">{text("admin.ui.coverandseo")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label>封面图片</Label>
-                  <span className="text-xs text-muted-foreground">{(form.coverImages?.length ?? 0)} / {currentCategory?.config?.maxCoverImages ?? "—"} 张</span>
+                  <Label>{text("admin.ui.coverimages")}</Label>
+                  <span className="text-xs text-muted-foreground">{(form.coverImages?.length ?? 0)} / {currentCategory?.config?.maxCoverImages ?? "—"} {text("admin.ui.images")}</span>
                 </div>
-                <button type="button" onClick={() => { setPickerTarget("cover"); setPickerOpen(true); }} disabled={!canWrite} className="flex w-full items-center gap-3 rounded-md border border-dashed bg-muted/20 px-4 py-3 text-left text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted/30 disabled:cursor-not-allowed disabled:opacity-50">
+                <Button variant="ghost" type="button" onClick={() => { setPickerTarget("cover"); setPickerOpen(true); }} disabled={!canWrite} className="flex h-auto w-full items-center justify-start gap-3 whitespace-normal rounded-md border border-dashed bg-muted/20 px-4 py-3 text-left text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted/30 disabled:cursor-not-allowed disabled:opacity-50">
                   <ImagePlus className="size-4 shrink-0" />
-                  <span>从媒体库选择或上传封面</span>
-                </button>
+                  <span>{text("admin.ui.chooseoruploadcoverimagesfromthe")}</span>
+                </Button>
                 {(form.coverImages?.length ?? 0) > 0 && (
                   <div className="flex flex-wrap gap-2">
                     {form.coverImages!.map((src, i) => (
                       <div key={i} className="relative">
-                        <img src={src} alt={`封面 ${i + 1}`} className="h-20 w-32 rounded-md border object-cover" />
-                        <button type="button" aria-label="移除封面" onClick={() => set("coverImages", form.coverImages!.filter((_, x) => x !== i))} className="absolute -right-1.5 -top-1.5 rounded-full bg-destructive p-0.5 text-destructive-foreground"><X className="size-3" /></button>
+                        <img src={src} alt={text("admin.ui.cover", {value: i + 1})} className="h-20 w-32 rounded-md border object-cover" />
+                        <Button variant="ghost" type="button" aria-label={text("admin.ui.removecover")} onClick={() => set("coverImages", form.coverImages!.filter((_, x) => x !== i))} className="absolute -right-1.5 -top-1.5 h-5 w-5 rounded-full bg-destructive p-0.5 text-destructive-foreground"><X className="size-3" /></Button>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5"><Label htmlFor="a-seo-title">SEO 标题</Label><Input id="a-seo-title" value={form.seoTitle || ""} maxLength={100} onChange={e => set("seoTitle", e.target.value)} placeholder="默认取标题" /></div>
-                <div className="space-y-1.5"><Label htmlFor="a-slug">Slug</Label><Input id="a-slug" value={form.slug} maxLength={200} onChange={e => set("slug", e.target.value)} placeholder="默认由标题生成" /></div>
+                <div className="space-y-1.5"><Label htmlFor="a-seo-title">{text("admin.ui.seotitle")}</Label><Input id="a-seo-title" value={form.seoTitle || ""} maxLength={100} onChange={e => set("seoTitle", e.target.value)} placeholder={text("admin.ui.defaultstothearticletitle")} /></div>
+                <div className="space-y-1.5"><Label htmlFor="a-slug">Slug</Label><Input id="a-slug" value={form.slug} maxLength={200} onChange={e => set("slug", e.target.value)} placeholder={text("admin.ui.generatedfromthetitlebydefault")} /></div>
               </div>
-              <div className="space-y-1.5"><Label htmlFor="a-seo-desc">SEO 描述</Label><Input id="a-seo-desc" value={form.seoDescription || ""} maxLength={200} onChange={e => set("seoDescription", e.target.value)} placeholder="默认取摘要" /></div>
-              <div className="space-y-1.5"><Label htmlFor="a-seo-kw">SEO 关键词</Label><Input id="a-seo-kw" value={form.seoKeywords || ""} maxLength={200} onChange={e => set("seoKeywords", e.target.value)} placeholder="逗号分隔，可选" /></div>
+              <div className="space-y-1.5"><Label htmlFor="a-seo-desc">{text("admin.ui.seodescription")}</Label><Input id="a-seo-desc" value={form.seoDescription || ""} maxLength={200} onChange={e => set("seoDescription", e.target.value)} placeholder={text("admin.ui.defaultstothesummary")} /></div>
+              <div className="space-y-1.5"><Label htmlFor="a-seo-kw">{text("admin.ui.seokeywords")}</Label><Input id="a-seo-kw" value={form.seoKeywords || ""} maxLength={200} onChange={e => set("seoKeywords", e.target.value)} placeholder={text("admin.ui.optionalseparatedbycommas")} /></div>
             </CardContent>
           </Card>
         </div>
@@ -303,19 +315,19 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
         {/* 右：语言与设置 */}
         <div className="space-y-4">
           <Card>
-            <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Languages className="size-4" />语言与译文</CardTitle></CardHeader>
+            <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Languages className="size-4" />{text("admin.ui.languageandtranslations")}</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               {mode === "create" && !currentId() ? (
                 <div className="space-y-1.5">
-                  <Label htmlFor="a-lang">本篇语言</Label>
+                  <Label htmlFor="a-lang">{text("admin.ui.articlelanguage")}</Label>
                   <Select value={form.language} onValueChange={v => set("language", v)}>
-                    <SelectTrigger id="a-lang" aria-label="本篇语言"><SelectValue /></SelectTrigger>
-                    <SelectContent>{languages.enabledLanguages.map(code => <SelectItem key={code} value={code}>{langLabel(code)}{code === languages.defaultLanguage ? "（默认）" : ""}</SelectItem>)}</SelectContent>
+                    <SelectTrigger id="a-lang" aria-label={text("admin.ui.articlelanguage")}><SelectValue /></SelectTrigger>
+                    <SelectContent>{languages.enabledLanguages.map(code => <SelectItem key={code} value={code}>{langLabel(code)}{code === languages.defaultLanguage ? text("admin.ui.default") : ""}</SelectItem>)}</SelectContent>
                   </Select>
-                  <p className="text-xs text-muted-foreground">文章创建后语言不能再改。保存后可在这里为其他语言创建译文。</p>
+                  <p className="text-xs text-muted-foreground">{text("admin.ui.thelanguagecannotbechangedaftercreation")}</p>
                 </div>
               ) : (
-                <ul className="divide-y rounded-md border text-sm" aria-label="各语言译文状态">
+                <ul className="divide-y rounded-md border text-sm" aria-label={text("admin.ui.translationstatusbylanguage")}>
                   {panelLanguages.map(code => {
                     const isCurrent = code === form.language;
                     const peer = peerLanguages.get(code);
@@ -323,24 +335,23 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
                       <li key={code} className="flex items-center justify-between gap-2 px-3 py-2">
                         <span className="flex min-w-0 items-center gap-2">
                           <span className="font-medium">{langLabel(code)}</span>
-                          {code === languages.defaultLanguage && <span className="text-[11px] text-muted-foreground">默认</span>}
+                          {code === languages.defaultLanguage && <span className="text-[11px] text-muted-foreground">{text("admin.ui.default2")}</span>}
                         </span>
                         <span className="flex shrink-0 items-center gap-2">
                           {isCurrent ? (
-                            <Badge variant="default">当前 · {STATUS_LABEL[status] || status}</Badge>
+                            <Badge variant="default">{text("admin.ui.current")}{STATUS_LABEL[status] || status}</Badge>
                           ) : peer ? (
                             <>
                               <Badge variant={peer.status === "published" ? "default" : "secondary"}>{STATUS_LABEL[peer.status] || peer.status}</Badge>
-                              <Button asChild size="sm" variant="outline" className="h-7"><Link href={`/articles/editor/${peer.id}`} onClick={confirmLeave}>编辑</Link></Button>
+                              <Button asChild size="sm" variant="outline" className="h-7"><Link href={`/articles/editor/${peer.id}`} onClick={confirmLeave}>{text("admin.ui.edit")}</Link></Button>
                             </>
                           ) : (
                             <>
-                              <Badge variant="outline" className="border-dashed text-muted-foreground">缺失</Badge>
+                              <Badge variant="outline" className="border-dashed text-muted-foreground">{text("admin.ui.missing")}</Badge>
                               <Button size="sm" variant="outline" className="h-7" disabled={!canWrite || dirty || creatingLanguage !== null}
-                                title={dirty ? "先保存当前修改，译文才会复制到最新内容" : undefined}
+                                title={dirty ? text("admin.ui.savechangesfirstsothetranslationstarts") : undefined}
                                 onClick={() => createTranslation(code)}>
-                                {creatingLanguage === code ? <Loader2 className="size-3.5 animate-spin" /> : null}创建译文
-                              </Button>
+                                {creatingLanguage === code ? <Loader2 className="size-3.5 animate-spin" /> : null}{text("admin.ui.createtranslation")}</Button>
                             </>
                           )}
                         </span>
@@ -350,39 +361,38 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
                 </ul>
               )}
               <p className="text-xs leading-relaxed text-muted-foreground">
-                各语言独立编辑、独立发布；没有发布的语言不会出现在网站、语言切换和搜索引擎索引里。创建译文会复制本篇标题与正文作为翻译起点，并保存为草稿。
-              </p>
+                {text("admin.ui.eachlanguageiseditedandpublishedseparately")}</p>
             </CardContent>
           </Card>
 
           <Card className="bg-muted/20">
-            <CardHeader className="pb-3"><CardTitle className="text-base text-muted-foreground">设置</CardTitle></CardHeader>
+            <CardHeader className="pb-3"><CardTitle className="text-base text-muted-foreground">{text("admin.ui.settings")}</CardTitle></CardHeader>
             <CardContent className="space-y-3 text-sm">
               <div className="space-y-1.5">
-                <Label htmlFor="a-cat">分类</Label>
+                <Label htmlFor="a-cat">{text("admin.ui.categories")}</Label>
                 <Select value={form.categoryId ? String(form.categoryId) : ""} onValueChange={v => set("categoryId", Number(v))}>
-                  <SelectTrigger id="a-cat" aria-label="分类"><SelectValue placeholder="选择分类" /></SelectTrigger>
+                  <SelectTrigger id="a-cat" aria-label={text("admin.ui.categories")}><SelectValue placeholder={text("admin.ui.choosecategory")} /></SelectTrigger>
                   <SelectContent>
                     {flatCategories.map(c => <SelectItem key={c.id} value={String(c.id)}>{"　".repeat(c.depth) + c.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
                 {currentCategory && (
-                  <p className="text-xs text-muted-foreground">分类限制：封面 ≤ {currentCategory.config?.maxCoverImages ?? "—"} 张 · 版本 ≤ {currentCategory.config?.maxVersions ?? "—"} 个</p>
+                  <p className="text-xs text-muted-foreground">{text("admin.ui.categorylimitscovers")}{currentCategory.config?.maxCoverImages ?? "—"} {text("admin.ui.imagesversions")}{currentCategory.config?.maxVersions ?? "—"} {text("admin.ui.versions")}</p>
                 )}
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="a-weight">排序权重</Label>
+                <Label htmlFor="a-weight">{text("admin.ui.sortweight")}</Label>
                 <Input id="a-weight" type="number" min={0} max={999} value={form.sortWeight ?? 0} onChange={e => set("sortWeight", Number(e.target.value) || 0)} />
               </div>
             </CardContent>
           </Card>
 
           <Card className="bg-muted/20">
-            <CardHeader className="pb-3"><CardTitle className="text-base text-muted-foreground">版本</CardTitle></CardHeader>
+            <CardHeader className="pb-3"><CardTitle className="text-base text-muted-foreground">{text("admin.ui.versions2")}</CardTitle></CardHeader>
             <CardContent className="space-y-3 text-sm">
-              <div className="flex items-center justify-between"><span className="text-muted-foreground">当前编辑</span><Badge variant="secondary">草稿</Badge></div>
-              <div className="flex items-center justify-between"><span className="text-muted-foreground">对外</span><Badge variant={status === "published" ? "default" : "outline"}>{status === "published" ? "已发布" : "未发布"}</Badge></div>
-              <p className="text-xs text-muted-foreground">编辑已发布内容会另存为新草稿；发布后匿名访问更新为新版本。</p>
+              <div className="flex items-center justify-between"><span className="text-muted-foreground">{text("admin.ui.currentdraft")}</span><Badge variant="secondary">{text("admin.ui.draft")}</Badge></div>
+              <div className="flex items-center justify-between"><span className="text-muted-foreground">{text("admin.ui.public")}</span><Badge variant={status === "published" ? "default" : "outline"}>{status === "published" ? text("admin.ui.published") : text("admin.ui.unpublished")}</Badge></div>
+              <p className="text-xs text-muted-foreground">{text("admin.ui.editingpublishedcontentcreatesanewdraft")}</p>
             </CardContent>
           </Card>
         </div>
@@ -392,15 +402,18 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
         <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>预览 — {form.title || "未命名"}</DialogTitle>
-            <DialogDescription>与已发布内容一致的渲染输入（M3 会升级为授权预览链接）。</DialogDescription>
+            <DialogTitle>{text("admin.ui.preview2")}{form.title || text("admin.ui.untitled")}</DialogTitle>
+            <DialogDescription>{text("admin.ui.previewusesthesamearticlerendereras")}</DialogDescription>
           </DialogHeader>
-          <div className="prose prose-sm max-w-none border-t pt-4" dangerouslySetInnerHTML={{ __html: form.content || "<p class=\"text-muted-foreground\">（暂无正文）</p>" }} />
+          <div className="prose prose-sm max-w-none border-t pt-4" dangerouslySetInnerHTML={{ __html: form.content || text("admin.ui.nocontentyet") }} />
         </DialogContent>
       </Dialog>
 
       {/* 媒体选择器 */}
       <MediaPicker open={pickerOpen} onOpenChange={setPickerOpen} onPick={onPick} canWrite={canWrite} restoreFocus={pickerTarget === "content" ? () => editorRef.current?.focus() : undefined} />
+      <AlertDialog open={!!confirmation} onOpenChange={open => !open && setConfirmation(null)}>
+        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{text("admin.ui.actions")}</AlertDialogTitle><AlertDialogDescription>{confirmation?.message}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>{text("admin.ui.cancel")}</AlertDialogCancel><AlertDialogAction onClick={() => { confirmation?.run(); setConfirmation(null); }}>{text("admin.common.continue")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

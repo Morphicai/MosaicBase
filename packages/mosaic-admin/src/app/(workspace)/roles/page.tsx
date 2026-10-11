@@ -1,3 +1,4 @@
+import { interfaceText } from "@/lib/interface-text";
 import { redirect } from "next/navigation";
 import { matches } from "@optimus/permission";
 import { dictionary } from "@/lib/dictionary";
@@ -6,7 +7,7 @@ import { roleList, CoreError } from "@/lib/core";
 import { StatusPanel } from "@/components/status-panel";
 import { RolesManager } from "@/components/roles-manager";
 
-export const metadata = { title: "角色" };
+export async function generateMetadata() { const { t } = await dictionary(); return { title: interfaceText(t)("admin.ui.roles") }; }
 
 export default async function RolesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [{ t }, entry] = await Promise.all([dictionary(), requireAdmin()]);

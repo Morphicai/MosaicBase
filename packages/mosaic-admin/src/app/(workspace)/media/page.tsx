@@ -1,3 +1,4 @@
+import { interfaceText } from "@/lib/interface-text";
 import { redirect } from "next/navigation";
 import { matches } from "@optimus/permission";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,10 +13,11 @@ import { mediaList, CoreError } from "@/lib/core";
 import { StatusPanel } from "@/components/status-panel";
 import type { MediaPage } from "@/lib/contracts";
 
-export const metadata = { title: "媒体库" };
+export async function generateMetadata() { const { t } = await dictionary(); return { title: interfaceText(t)("admin.ui.medialibrary") }; }
 
 export default async function MediaPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [{ t }, entry, input] = await Promise.all([dictionary(), requireAdmin(), searchParams]);
+  const text = interfaceText(t);
   if (!entry.user) return <StatusPanel t={t} />;
   if (!entry.user.perms.some(p => matches(p, "platform:file:read"))) return <StatusPanel t={t} kind="forbidden" />;
 
@@ -35,34 +37,34 @@ export default async function MediaPage({ searchParams }: { searchParams: Promis
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
         <div className="space-y-1.5">
-          <h2 className="text-2xl font-semibold tracking-tight">媒体库</h2>
-          <p className="text-sm text-muted-foreground">上传与文章/站点配置共用的文件；真实数据 — 当前共 {page.total} 个文件。</p>
+          <h2 className="text-2xl font-semibold tracking-tight">{text("admin.ui.medialibrary")}</h2>
+          <p className="text-sm text-muted-foreground">{text("admin.media.description", { count: page.total })}</p>
         </div>
         <MediaUpload canWrite={canWrite} />
       </div>
 
       <form action="/media" method="get" className="flex flex-wrap items-center gap-2">
-        <Input name="keyword" placeholder="搜索文件名" defaultValue={keyword} className="h-9 w-full max-w-xs" aria-label="搜索媒体" />
+        <Input name="keyword" placeholder={text("admin.ui.searchfilenames")} defaultValue={keyword} className="h-9 w-full max-w-xs" aria-label={text("admin.ui.searchmedia")} />
         <Select name="accessType" defaultValue={accessType || "all"}>
-          <SelectTrigger className="h-9 w-32" aria-label="访问类型"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-9 w-32" aria-label={text("admin.ui.visibility2")}><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">全部</SelectItem>
-            <SelectItem value="public">公开</SelectItem>
-            <SelectItem value="private">私有</SelectItem>
+            <SelectItem value="all">{text("admin.ui.all")}</SelectItem>
+            <SelectItem value="public">{text("admin.ui.public2")}</SelectItem>
+            <SelectItem value="private">{text("admin.ui.private")}</SelectItem>
           </SelectContent>
         </Select>
-        <Button type="submit" size="sm">筛选</Button>
-        {(keyword || accessType) && <a href="/media" className="text-sm text-muted-foreground hover:underline">清除</a>}
+        <Button type="submit" size="sm">{text("admin.ui.filter")}</Button>
+        {(keyword || accessType) && <a href="/media" className="text-sm text-muted-foreground hover:underline">{text("admin.ui.clear")}</a>}
       </form>
 
       <MediaGrid page={page} canWrite={canWrite} />
 
       {page.totalPages > 1 && (
         <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>共 {page.total} 个文件 · 第 {page.page} / {page.totalPages} 页</span>
+          <span>{text("admin.ui.total")}{page.total} {text("admin.ui.filespage")}{page.page} / {page.totalPages} {text("admin.ui.page")}</span>
           <div className="flex items-center gap-2">
-            {page.page > 1 && <Button size="sm" variant="outline" asChild><a href={"/media?" + new URLSearchParams({ ...Object.fromEntries(q.entries()), page: String(page.page - 1) })}>上一页</a></Button>}
-            {page.page < page.totalPages && <Button size="sm" variant="outline" asChild><a href={"/media?" + new URLSearchParams({ ...Object.fromEntries(q.entries()), page: String(page.page + 1) })}>下一页</a></Button>}
+            {page.page > 1 && <Button size="sm" variant="outline" asChild><a href={"/media?" + new URLSearchParams({ ...Object.fromEntries(q.entries()), page: String(page.page - 1) })}>{text("admin.ui.previous")}</a></Button>}
+            {page.page < page.totalPages && <Button size="sm" variant="outline" asChild><a href={"/media?" + new URLSearchParams({ ...Object.fromEntries(q.entries()), page: String(page.page + 1) })}>{text("admin.ui.next")}</a></Button>}
           </div>
         </div>
       )}

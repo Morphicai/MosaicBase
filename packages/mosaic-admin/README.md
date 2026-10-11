@@ -88,3 +88,5 @@ MOSAIC_ACCEPTANCE_PHASE=embed MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-
 ```
 
 生产模式先构建独立 Next 输出目录，再启动测试服务；证据写入系统临时目录。省略 PRODUCTION 使用开发服务器；每次运行检测页面异常与水合错误，不复用用户库。
+
+真实工作区的中英文、控件使用与后续检查见 [界面审计](../../docs/public-build/ADMIN_UI_COMPONENT_AUDIT.md)。新增界面文案后运行 `pnpm check:admin-ui`；界面语言与内容语言分开。

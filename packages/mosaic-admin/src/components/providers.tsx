@@ -1,5 +1,19 @@
 "use client";
 import { ThemeProvider } from "next-themes";
-export function Providers({ children }: { children: React.ReactNode }) {
-  return <ThemeProvider attribute="class" defaultTheme="light" storageKey="mosaic-admin-theme" enableSystem>{children}</ThemeProvider>;
+import { createContext, useContext } from "react";
+import type { Dictionary } from "@/lib/dictionary";
+import { interfaceText } from "@/lib/interface-text";
+const InterfaceContext = createContext<{ t: Dictionary; locale: string } | null>(null);
+export function useInterfaceText() {
+  const context = useContext(InterfaceContext);
+  if (!context) throw new Error("Administration interface provider is missing");
+  return interfaceText(context.t);
+}
+export function useInterfaceLocale() {
+  const context = useContext(InterfaceContext);
+  if (!context) throw new Error("Administration interface provider is missing");
+  return context.locale;
+}
+export function Providers({ children, t, locale }: { children: React.ReactNode; t: Dictionary; locale: string }) {
+  return <InterfaceContext.Provider value={{ t, locale }}><ThemeProvider attribute="class" defaultTheme="light" storageKey="mosaic-admin-theme" enableSystem>{children}</ThemeProvider></InterfaceContext.Provider>;
 }

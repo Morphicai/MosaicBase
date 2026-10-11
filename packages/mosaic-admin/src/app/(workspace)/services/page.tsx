@@ -6,7 +6,7 @@ import { CoreError } from '@/lib/core';
 import { serviceWorkspace } from '@/lib/service-management';
 import { StatusPanel } from '@/components/status-panel';
 import { ServicesManager } from '@/components/services-manager';
-export const metadata={title:'微服务管理'};
+export async function generateMetadata() { const { t } = await dictionary(); return { title: t.serviceUi.services }; }
 export default async function ServicesPage(){
   const [{t,locale},entry]=await Promise.all([dictionary(),requireAdmin()]);if(!entry.user)return <StatusPanel t={t}/>;
   if(!entry.user.perms.some(p=>matches(p,'platform:service:read')))return <StatusPanel t={t} kind="forbidden"/>;

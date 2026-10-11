@@ -1,3 +1,4 @@
+import { interfaceText } from "@/lib/interface-text";
 import { redirect } from "next/navigation";
 import { dictionary } from "@/lib/dictionary";
 import { requireAdmin, sessionToken } from "@/lib/session";
@@ -6,7 +7,7 @@ import { authWorkspace } from "@/lib/auth-management";
 import { StatusPanel } from "@/components/status-panel";
 import { AuthWorkspaceView } from "@/components/auth/auth-workspace";
 
-export const metadata = { title: "认证来源" };
+export async function generateMetadata() { const { t } = await dictionary(); return { title: interfaceText(t)("admin.ui.authenticationsource") }; }
 
 export default async function AuthProvidersPage() {
   const [{ t, locale }, entry] = await Promise.all([dictionary(), requireAdmin()]);

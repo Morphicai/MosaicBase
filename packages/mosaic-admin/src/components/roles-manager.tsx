@@ -1,7 +1,11 @@
 "use client";
-import { useState, useMemo } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useInterfaceText } from "@/components/providers";
+import { useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -16,7 +20,10 @@ type Props = {
 };
 
 export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
+  const text = useInterfaceText();
   const router = useRouter();
+  const deleteTrigger = useRef<HTMLButtonElement | null>(null);
+  const [removing, setRemoving] = useState<RoleRow | null>(null);
   const [form, setForm] = useState({ name: "" });
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<RoleRow | null>(null);
@@ -50,12 +57,12 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
   async function createRole() {
     setPending("create"); setError("");
     try {
-      if (!createForm.name.trim()) throw new Error("角色名称必填");
+      if (!createForm.name.trim()) throw new Error(text("admin.ui.rolenameisrequired"));
       await request("/api/roles", { method: "POST", body: JSON.stringify(createForm) }, "create");
       setCreateOpen(false); setCreateForm({ name: "", remark: "" });
-      setNotice("角色已创建");
+      setNotice(text("admin.ui.rolecreated"));
       router.refresh();
-    } catch (error) { setError(error instanceof Error ? error.message : "创建失败"); }
+    } catch (error) { setError(error instanceof Error ? error.message : text("admin.ui.couldnotcreate")); }
     finally { setPending(null); }
   }
 
@@ -64,18 +71,17 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
     setPending(String(editing.id)); setError("");
     try {
       await request(`/api/roles/${editing.id}`, { method: "PUT", body: JSON.stringify(editForm) }, "update");
-      setEditing(null); setNotice("已保存"); router.refresh();
-    } catch (error) { setError(error instanceof Error ? error.message : "保存失败"); }
+      setEditing(null); setNotice(text("admin.ui.saved")); router.refresh();
+    } catch (error) { setError(error instanceof Error ? error.message : text("admin.ui.couldnotsave")); }
     finally { setPending(null); }
   }
 
   async function removeRole(row: RoleRow) {
-    if (!confirm(`确定删除角色「${row.name}」吗？已绑定用户的角色会被后端拒绝。`)) return;
     setPending(row.id + ":delete"); setError("");
     try {
       await request(`/api/roles/${row.id}`, { method: "DELETE" }, "delete");
-      setNotice("角色已删除"); router.refresh();
-    } catch (error) { setError(error instanceof Error ? error.message : "删除失败"); }
+      setRemoving(null); setNotice(text("admin.ui.roledeleted")); router.refresh();
+    } catch (error) { setError(error instanceof Error ? error.message : text("admin.ui.couldnotdelete")); }
     finally { setPending(null); }
   }
 
@@ -95,12 +101,12 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
       ]);
       const catalogPayload = await catalogRes.json().catch(() => []);
       const permsPayload = await permsRes.json().catch(() => []);
-      if (!catalogRes.ok) throw new Error(catalogPayload.message || catalogPayload.error || "加载权限目录失败");
-      if (!permsRes.ok) throw new Error(permsPayload.message || permsPayload.error || "加载现有权限失败");
+      if (!catalogRes.ok) throw new Error(catalogPayload.message || catalogPayload.error || text("admin.ui.couldnotloadthepermissioncatalog"));
+      if (!permsRes.ok) throw new Error(permsPayload.message || permsPayload.error || text("admin.ui.couldnotloadassignedpermissions"));
       setCatalog(Array.isArray(catalogPayload) ? catalogPayload : []);
       setSelectedPerms(new Set(Array.isArray(permsPayload) ? permsPayload : []));
     } catch (error) {
-      setError(error instanceof Error ? error.message : "加载失败");
+      setError(error instanceof Error ? error.message : text("admin.ui.couldnotload"));
       setPermEditing(null);
     }
     finally { setPending(null); }
@@ -125,8 +131,8 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
     setPending("perms:" + permEditing.id); setError("");
     try {
       await request(`/api/roles/${permEditing.id}/perms`, { method: "PUT", body: JSON.stringify({ menuCodes: Array.from(selectedPerms) }) }, "perms");
-      setPermEditing(null); setNotice("权限已保存"); router.refresh();
-    } catch (error) { setError(error instanceof Error ? error.message : "保存失败"); }
+      setPermEditing(null); setNotice(text("admin.ui.permissionssaved")); router.refresh();
+    } catch (error) { setError(error instanceof Error ? error.message : text("admin.ui.couldnotsave")); }
     finally { setPending(null); }
   }
 
@@ -134,28 +140,26 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
     <div className="space-y-4">
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-          <CardTitle className="text-lg">角色</CardTitle>
+          <CardTitle className="text-lg">{text("admin.ui.roles")}</CardTitle>
           {canWrite && (
             <Button size="sm" className="gap-1.5" onClick={() => setCreateOpen(true)}>
-              <Plus className="size-4" />新建角色
-            </Button>
+              <Plus className="size-4" />{text("admin.ui.newrole")}</Button>
           )}
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-1 min-w-48 items-center gap-2 border rounded-md px-3 py-1.5 bg-background">
-              <Search className="size-4 text-muted-foreground" />
-              <input
+            <div className="relative min-w-48 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 onKeyDown={(e) => e.key === "Enter" && query({ page: "1" })}
-                placeholder="按名称搜索"
-                className="flex-1 bg-transparent text-sm outline-none"
+                placeholder={text("admin.ui.searchrolenames")}
+                className="h-9 pl-9"
               />
             </div>
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => query({ page: "1" })}>
-              <RefreshCcw className="size-4" />查询
-            </Button>
+            <Button variant="outline" className="gap-1.5" onClick={() => query({ page: "1" })}>
+              <RefreshCcw className="size-4" />{text("admin.ui.search")}</Button>
           </div>
 
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -165,14 +169,14 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>名称</TableHead>
-                  <TableHead>备注</TableHead>
-                  <TableHead className="text-right">操作</TableHead>
+                  <TableHead>{text("admin.ui.name")}</TableHead>
+                  <TableHead>{text("admin.ui.note")}</TableHead>
+                  <TableHead className="text-right">{text("admin.ui.actions")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {empty ? (
-                  <TableRow><TableCell colSpan={3} className="py-8 text-center text-muted-foreground">没有匹配数据</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={3} className="py-8 text-center text-muted-foreground">{text("admin.ui.nomatchingrecords")}</TableCell></TableRow>
                 ) : items.map((row) => (
                   <TableRow key={row.id}>
                     <TableCell className="font-medium">{row.name}</TableCell>
@@ -180,17 +184,17 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
                     <TableCell className="text-right">
                       <div className="inline-flex gap-1">
                         {canPermWrite && (
-                          <Button variant="ghost" size="sm" onClick={() => openPerms(row)} disabled={pending !== null} title="权限">
+                          <Button variant="ghost" size="sm" onClick={() => openPerms(row)} disabled={pending !== null} title={text("admin.ui.permissions")}>
                             <ShieldCheck className="size-4" />
                           </Button>
                         )}
                         {canWrite && (
-                          <Button variant="ghost" size="sm" onClick={() => openEdit(row)} disabled={pending !== null}>
+                          <Button variant="ghost" size="sm" aria-label={text("admin.ui.edit2", { value: row.name })} onClick={() => openEdit(row)} disabled={pending !== null}>
                             <Pencil className="size-4" />
                           </Button>
                         )}
                         {canWrite && (
-                          <Button variant="ghost" size="sm" onClick={() => removeRole(row)} disabled={pending !== null} title="删除">
+                          <Button variant="ghost" size="sm" onClick={event => { deleteTrigger.current = event.currentTarget; setRemoving(row); }} disabled={pending !== null} title={text("admin.ui.delete3")}>
                             <Trash2 className="size-4 text-destructive" />
                           </Button>
                         )}
@@ -203,50 +207,48 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
           </div>
 
           <div className="flex items-center justify-between text-sm text-muted-foreground">
-            <span>共 {initial.total} 条</span>
+            <span>{text("admin.pagination.records", { count: initial.total })}</span>
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" disabled={initial.page <= 1} onClick={() => query({ page: String(initial.page - 1) })}>上一页</Button>
-              <Button variant="outline" size="sm" disabled={initial.page >= initial.totalPages} onClick={() => query({ page: String(initial.page + 1) })}>下一页</Button>
+              <Button variant="outline" size="sm" disabled={initial.page <= 1} onClick={() => query({ page: String(initial.page - 1) })}>{text("admin.ui.previous")}</Button>
+              <Button variant="outline" size="sm" disabled={initial.page >= initial.totalPages} onClick={() => query({ page: String(initial.page + 1) })}>{text("admin.ui.next")}</Button>
             </div>
           </div>
         </CardContent>
       </Card>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>新建角色</DialogTitle>
-            <DialogDescription>创建后可在「权限」中为其分配菜单与接口权限。</DialogDescription>
+            <DialogTitle>{text("admin.ui.newrole")}</DialogTitle>
+            <DialogDescription>{text("admin.ui.aftercreationusepermissionstograntaccess")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <Input placeholder="名称（必填）" value={createForm.name} onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })} maxLength={60} />
-            <Input placeholder="备注" value={createForm.remark} onChange={(e) => setCreateForm({ ...createForm, remark: e.target.value })} maxLength={200} />
+            <div className="space-y-2"><Label htmlFor="roles-manager-createForm-name">{text("admin.ui.name")}</Label><Input id="roles-manager-createForm-name" placeholder={text("admin.ui.namerequired")} value={createForm.name} onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })} maxLength={60} /></div>
+            <div className="space-y-2"><Label htmlFor="roles-manager-createForm-remark">{text("admin.ui.note")}</Label><Input id="roles-manager-createForm-remark" placeholder={text("admin.ui.note")} value={createForm.remark} onChange={(e) => setCreateForm({ ...createForm, remark: e.target.value })} maxLength={200} /></div>
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>取消</Button>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>{text("admin.ui.cancel")}</Button>
             <Button onClick={createRole} disabled={pending === "create"}>
               {pending === "create" && <Loader2 className="size-4 animate-spin" />}
-              创建
-            </Button>
+              {text("admin.ui.create")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>编辑角色「{editing?.name}」</DialogTitle></DialogHeader>
+        <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto">
+          <DialogHeader><DialogTitle>{text("admin.dialog.role", { value: editing?.name })}</DialogTitle><DialogDescription>{text("admin.roles.editdescription")}</DialogDescription></DialogHeader>
           <div className="space-y-3">
-            <Input placeholder="名称" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} maxLength={60} />
-            <Input placeholder="备注" value={editForm.remark} onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })} maxLength={200} />
+            <div className="space-y-2"><Label htmlFor="roles-manager-editForm-name">{text("admin.ui.name")}</Label><Input id="roles-manager-editForm-name" placeholder={text("admin.ui.name")} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} maxLength={60} /></div>
+            <div className="space-y-2"><Label htmlFor="roles-manager-editForm-remark">{text("admin.ui.note")}</Label><Input id="roles-manager-editForm-remark" placeholder={text("admin.ui.note")} value={editForm.remark} onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })} maxLength={200} /></div>
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditing(null)}>取消</Button>
+            <Button variant="outline" onClick={() => setEditing(null)}>{text("admin.ui.cancel")}</Button>
             <Button onClick={updateRole} disabled={pending === String(editing?.id)}>
               {pending === String(editing?.id) && <Loader2 className="size-4 animate-spin" />}
-              保存
-            </Button>
+              {text("admin.ui.save")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -254,12 +256,12 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
       <Dialog open={!!permEditing} onOpenChange={(open) => !open && setPermEditing(null)}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>「{permEditing?.name}」的权限</DialogTitle>
-            <DialogDescription>按资源分组，勾选一个具体的「资源:动作」码，PUT 后整组替换。</DialogDescription>
+            <DialogTitle>{text("admin.dialog.permissions", { value: permEditing?.name })}</DialogTitle>
+            <DialogDescription>{text("admin.ui.permissionsaregroupedbyresourcesavingreplaces")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             {catalog.length === 0 ? (
-              <p className="text-sm text-muted-foreground">可分配权限目录为空。</p>
+              <p className="text-sm text-muted-foreground">{text("admin.ui.nopermissionsareavailabletoassign")}</p>
             ) : catalog.map(entry => {
               const codes = entry.actions.map(action => `${entry.resource}:${action}`);
               const allOn = codes.length > 0 && codes.every(c => selectedPerms.has(c));
@@ -271,7 +273,7 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
                       <div className="text-xs text-muted-foreground">{entry.purpose}</div>
                     </div>
                     <Button variant="ghost" size="sm" onClick={() => toggleGroup(entry)} disabled={pending !== null}>
-                      {allOn ? "全不选" : "全选"}
+                      {allOn ? text("admin.ui.clearall") : text("admin.ui.selectall")}
                     </Button>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -279,10 +281,9 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
                       const code = `${entry.resource}:${action}`;
                       return (
                         <label key={code} className="flex items-center gap-2 text-sm">
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             checked={selectedPerms.has(code)}
-                            onChange={() => togglePerm(code)}
+                            onCheckedChange={checked => togglePerm(code)}
                             disabled={pending !== null}
                           />
                           <code className="text-xs">{code}</code>
@@ -296,14 +297,19 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setPermEditing(null)}>取消</Button>
+            <Button variant="outline" onClick={() => setPermEditing(null)}>{text("admin.ui.cancel")}</Button>
             <Button onClick={savePerms} disabled={pending !== null}>
               {pending === "perms:" + permEditing?.id && <Loader2 className="size-4 animate-spin" />}
-              保存权限
-            </Button>
+              {text("admin.ui.savepermissions")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <AlertDialog open={!!removing} onOpenChange={open => !open && !pending && setRemoving(null)}>
+        <AlertDialogContent onCloseAutoFocus={event => { event.preventDefault(); deleteTrigger.current?.focus(); }}><AlertDialogHeader><AlertDialogTitle>{text("admin.ui.delete3")}</AlertDialogTitle><AlertDialogDescription>{text("admin.ui.deleterolerolesassignedtouserscannot", { value: removing?.name })}</AlertDialogDescription></AlertDialogHeader>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <AlertDialogFooter><AlertDialogCancel disabled={!!pending}>{text("admin.ui.cancel")}</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={!!pending} onClick={event => { event.preventDefault(); if (removing) void removeRole(removing); }}>{text("admin.ui.delete3")}</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

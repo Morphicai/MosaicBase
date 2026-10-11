@@ -1,5 +1,6 @@
 "use client";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -20,9 +21,10 @@ export function Controls({ t, locale }: { t: Dictionary; locale: string }) {
     } catch { setError(t.unavailable); } finally { setPending(false); }
   }
   return <div className="flex flex-wrap items-center gap-2">
-    <select aria-label={t.language} value={locale} disabled={pending} onChange={event => changeLanguage(event.target.value)} className="h-9 max-w-36 rounded-md border bg-background px-2 text-sm">
-      <option value="zh-CN">简体中文</option><option value="en-US">English</option>
-    </select>
+    <Select value={locale} disabled={pending} onValueChange={changeLanguage}>
+      <SelectTrigger aria-label={t.language} className="w-auto min-w-28"><SelectValue /></SelectTrigger>
+      <SelectContent position="popper" align="end"><SelectItem value="zh-CN">简体中文</SelectItem><SelectItem value="en-US">English</SelectItem></SelectContent>
+    </Select>
     <Button variant="outline" size="icon" aria-label={t.theme} onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
       <Sun className="size-4 dark:hidden" /><Moon className="hidden size-4 dark:block" />
     </Button>

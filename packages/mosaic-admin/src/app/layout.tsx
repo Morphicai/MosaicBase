@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   icons: { icon: [{ url: "/favicon.svg", type: "image/svg+xml" }, { url: "/favicon.ico" }] },
 };
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const { locale } = await dictionary();
+  const { locale, t } = await dictionary();
   return (
     <html lang={locale} suppressHydrationWarning>
       <body>
@@ -23,7 +23,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           displayName={`${BRAND_NAME} 管理后台`}
           mcpUrl="ws://127.0.0.1:47729/ws"
         />
-        <Providers>{children}</Providers>
+        <Providers t={t} locale={locale}>{children}</Providers>
       </body>
     </html>
   );

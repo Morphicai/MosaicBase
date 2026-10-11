@@ -1,7 +1,5 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-/* Tailwind v4 默认按 .gitignore 跳过 node_modules；workspace 软链的 mosaic-ui 位于 node_modules/@mosaic-base/ui 下，必须显式扫描包内源文件，否则组件内的 Tailwind 类（Card 的 py-6/rounded-xl 等）不会生成。 */
-@source "../../../mosaic-ui/src/**/*.{ts,tsx}";
 @custom-variant dark (&:is(.dark *));
 @theme inline {
   --color-background: var(--background); --color-foreground: var(--foreground);

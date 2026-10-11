@@ -1,3 +1,4 @@
+import { interfaceText } from "@/lib/interface-text";
 import { redirect } from "next/navigation";
 import { matches } from "@optimus/permission";
 import { dictionary } from "@/lib/dictionary";
@@ -6,7 +7,7 @@ import { i18nNamespaces, i18nListEntries, i18nListMissing, CoreError, siteLangua
 import { StatusPanel } from "@/components/status-panel";
 import { I18nManager } from "@/components/i18n-manager";
 
-export const metadata = { title: "词条翻译" };
+export async function generateMetadata() { const { t } = await dictionary(); return { title: interfaceText(t)("admin.ui.translations2") }; }
 
 const PAGE_SIZE = 50;
 

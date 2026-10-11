@@ -1,3 +1,4 @@
+import { interfaceText } from "@/lib/interface-text";
 import { redirect } from "next/navigation";
 import { matches } from "@optimus/permission";
 import { dictionary } from "@/lib/dictionary";
@@ -6,10 +7,11 @@ import { articleDetail, articleByGroup, categoryTree, siteLanguages, CoreError }
 import { StatusPanel } from "@/components/status-panel";
 import { ArticleEditorForm } from "@/components/article-editor-form";
 
-export const metadata = { title: "编辑文章" };
+export async function generateMetadata() { const { t } = await dictionary(); return { title: interfaceText(t)("admin.ui.editarticle") }; }
 
 export default async function EditArticlePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [{ t }, entry, { id }, query] = await Promise.all([dictionary(), requireAdmin(), params, searchParams]);
+  const text = interfaceText(t);
   if (!entry.user) return <StatusPanel t={t} />;
   if (!entry.user.perms.some(p => matches(p, "platform:content:read"))) return <StatusPanel t={t} kind="forbidden" />;
 
@@ -24,5 +26,5 @@ export default async function EditArticlePage({ params, searchParams }: { params
     return <StatusPanel t={t} kind={error instanceof CoreError && error.kind === "forbidden" ? "forbidden" : "unavailable"} retry={`/articles/editor/${id}`} />;
   }
 
-  return <ArticleEditorForm mode="edit" initial={initial} categories={categories.items} groupPeers={groupPeers} languages={languages} initialNotice={query.translation === "created" ? "译文草稿已创建：标题与正文复制自原文，请翻译后再发布。" : ""} canWrite={entry.user.perms.some(p => matches(p, "platform:content:write"))} />;
+  return <ArticleEditorForm mode="edit" initial={initial} categories={categories.items} groupPeers={groupPeers} languages={languages} initialNotice={query.translation === "created" ? text("admin.ui.translationdraftcreatedtranslatethecopiedtitle") : ""} canWrite={entry.user.perms.some(p => matches(p, "platform:content:write"))} />;
 }
