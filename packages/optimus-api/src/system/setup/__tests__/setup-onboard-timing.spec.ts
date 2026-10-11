@@ -15,6 +15,12 @@ import { builtinSubapps } from "../../service-ops/builtin-subapps.config";
  *    key/status（Requirement 8.3）
  */
 describe("Feature: subapp-lifecycle-protocol, onboard 触发时机与响应体结构", () => {
+    beforeEach(() => {
+        jest.spyOn(require("../../service-ops/builtin-subapps.config"), "builtinSubapps").mockReturnValue([
+            { key: "audit-builtin", baseUrl: "http://audit.internal", scope: "audit", menuTitle: "Audit", permCodes: [], gatewayTargets: {} },
+        ]);
+    });
+    afterEach(() => jest.restoreAllMocks());
     function mkQueryRunner() {
         return {
             isTransactionActive: true,

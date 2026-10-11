@@ -125,8 +125,6 @@ export function collectConfigurationErrors() {
         assertMatch(errors, `packages/${packageName}/.env.example`, new RegExp(`APP_PORT=${entry.runtimePort}`), `must declare APP_PORT=${entry.runtimePort}`);
         assertMatch(errors, `packages/${packageName}/Dockerfile`, new RegExp(`EXPOSE ${entry.runtimePort}`), `must expose ${entry.runtimePort}`);
         assertMatch(errors, `packages/${packageName}/admin-app/vite.config.js`, new RegExp(`port:\\s*${entry.localFrontendPort}`), `must use Vite port ${entry.localFrontendPort}`);
-        assertMatch(errors, "packages/optimus-api/src/system/service-ops/builtin-subapps.config.ts", new RegExp(`${packageName.replace("-service", "")}-service[^\\n]*[\\s\\S]{0,800}localhost:${entry.runtimePort}`), `must register ${packageName} at ${entry.runtimePort}`);
-        assertMatch(errors, "packages/optimus-api/db/service_ops_tables.sql", new RegExp(`'${packageName}'[\\s\\S]{0,200}localhost:${entry.runtimePort}`), `must retain the ${packageName} registry fallback at ${entry.runtimePort}`);
     }
 
     assertMatch(errors, "packages/zone-activity/package.json", new RegExp(`-p ${zone.runtimePort}`), `must use ${zone.runtimePort}`);

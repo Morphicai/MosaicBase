@@ -596,6 +596,12 @@ describe("ServiceRegistryService upsert() 部分字段更新不清空既有值",
 });
 
 describe("ServiceRegistryService.onApplicationBootstrap (database-migration-mechanism 止血层)", () => {
+    beforeEach(() => {
+        jest.spyOn(require("../builtin-subapps.config"), "builtinSubapps").mockReturnValue([
+            { key: "audit-builtin", baseUrl: "http://audit.internal", scope: "audit", menuTitle: "Audit", permCodes: [], gatewayTargets: {} },
+        ]);
+    });
+    afterEach(() => jest.restoreAllMocks());
     // 模拟 op_sys_service_registry 表不存在时的真实数据库异常——迁移机制
     // 落地前（或任何未来因疏漏未执行迁移的场景），findOne() 会抛出这类错误。
     // 这里直接模拟异常本身，不依赖真实数据库连接，验证的是"这一层有没有
@@ -619,7 +625,7 @@ describe("ServiceRegistryService.onApplicationBootstrap (database-migration-mech
         const repo = mkRepo([]); // 空表:所有内置服务都是"不存在"分支
         const service = svc(repo as any);
         await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
-        // 三个内置子应用（builtinSubapps() 声明的）均应被插入
+        // 用显式 fixture 验证通用登记机制，不依赖延期业务的默认清单。
         expect(repo.save).toHaveBeenCalled();
     });
 });

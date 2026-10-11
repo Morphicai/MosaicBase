@@ -32,6 +32,14 @@ import { ServiceRegistryEntity } from "../../service-registry.entity";
 import { ServiceInstallReconcilerService } from "../../service-install-reconciler.service";
 import { builtinSubapps } from "../../builtin-subapps.config";
 
+// Exercise the reusable protocol with explicit fixtures; production business apps are deferred.
+jest.mock("../../builtin-subapps.config", () => ({
+    builtinSubapps: () => [
+        { key: "audit-first", baseUrl: "http://first.internal", scope: "audit-first", gatewayTargets: {} },
+        { key: "audit-second", baseUrl: "http://second.internal", scope: "audit-second", gatewayTargets: {} },
+    ],
+}));
+
 const BUILTIN_SUBAPP_KEYS = builtinSubapps().map((s) => s.key);
 const NON_BUILTIN_KEY = "third-party-widget";
 

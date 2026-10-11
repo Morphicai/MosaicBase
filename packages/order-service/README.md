@@ -1,5 +1,7 @@
 # Order Service
 
+当前状态：**敬请期待，暂不开放**。默认安装与启动不登记此业务，管理后台不展示入口。源码和业务数据保留，后续完成独立验收后再接入。
+
 独立订单域：商品、订单、支付 Provider 和履约。Mock 购买链路与真实支付网关验收分开，剩余收口见 [变更清单](../../openspec/changes/extract-order-service/tasks.md)。
 
 ```sh

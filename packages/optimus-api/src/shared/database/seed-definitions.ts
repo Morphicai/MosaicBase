@@ -16,7 +16,7 @@ import { BRAND_NAME } from "@optimus/brand";
  * 记录"这个环境最初使用了哪个模板"，不是已有环境的自动升级开关；已有数据的修复
  * 或迁移仍必须使用 TypeORM migration。
  */
-export const BOOTSTRAP_DATA_REVISION = "2026-10-11.2";
+export const BOOTSTRAP_DATA_REVISION = "2026-10-11.3";
 
 /**
  * 单张表的种子数据描述。
@@ -546,41 +546,14 @@ export const dictionarySeed: SeedTableDefinition<DictionarySeedRow> = {
 
 // ============================================================================
 // op_sys_service_registry（对应 db/service_ops_tables.sql 的 INSERT IGNORE 段，
-// 5 行默认数据；业务服务统一由 builtin-subapps 声明）
+// 5 行默认数据；延期业务不随默认安装登记）
 // ============================================================================
 
 /**
- * 服务目录种子——2026-09-20 补齐：`onboarding-seed-abstraction`（Requirement 1）
- * 当时把 `service_ops_tables.sql` 划为"不属于本 spec 改造范围的历史一次性迁移
- * 脚本"（design.md 有记录），但那份判断只覆盖了它的 `CREATE TABLE`/权限码
- * `INSERT` 两段——权限码那段确实已经在 `roleMenuSeed` 里了，`CREATE TABLE`
- * 那段本身也不需要迁移（TypeORM `synchronize` 在 sqlite 分支固定为 true，
- * 表结构由 entity 装饰器自动同步，不依赖这份 SQL 里的 DDL）。
- *
- * 但**服务目录本身的种子数据**被这份"不用管 SQL 文件"的判断误连带排除了，
- * 这张表在 TypeORM 种子体系里完全没有对应条目——全新 SQLite 环境走完安装向导
- * 后 `op_sys_service_registry` 是空的（`ServiceInstallReconcilerService` 自动
- * 登记的 2 条 `entry_type=none` 最小记录不算），动态菜单/embed 入口/Gateway
- * 跳转这些依赖服务目录数据的功能因此测不出真实效果。这是种子数据要做到
- * "不依赖 MySQL 就能闭环"这个目标下必须堵上的缺口，不是可以维持现状的选择。
- *
- * **只补 7 条，不是 SQL 版本的全部 9 条**：`service_ops_tables.sql` 里
- * `partner-service`/`marketing-service` 两行的完整信息（`embedUrl`/`permCode`/
- * `gatewayTargets` 等）故意不搬进来——`ServiceRegistryService.
- * ensureBuiltinSubappsRegistered()` 的设计本来就是只登记 key+baseUrl 最小锚点、
- * `entryType` 占位成 `"none"`，真正的完整信息交给 manifest 拉取协议动态补全
- * （`service-manifest.service.ts` 的拉取范围明确包含"从未拉取过"的 `none`
- * 服务，拉到后经 `REVIEW_FIELDS` 裁决升级 `entryType`）。种子数据如果预填这
- * 两行的完整值，会造成"种子写的值"和"manifest 真实拉取到的值"两个事实源
- * 打架——种子数据的 `uniqueBy: key` 幂等判断会让 `ensureBuiltinSubappsRegistered()`
- * 抢先插入的占位行挡住种子数据，即便种子数据真写了完整值也不会生效，这不是
- * bug，是"谁先谁说话"的幂等语义在正确工作，只是提醒不要在种子里给这两个 key
- * 填非占位值（填了也没用，且会误导读种子数据的人）。
- *
- * `permCodes`/`gatewayTargets`/`grants`/`apiPathPrefixes` 等字段直接用嵌套对象/
- * 数组表达（`SeedRunnerService.runTable()` 最终调用 `queryRunner.manager.insert()`，
- * TypeORM 按 entity 的 `simple-json` 列类型自动序列化，三引擎写法一致，不需要
- * 像 SQL 版本那样手写 `JSON_ARRAY()`/`JSON_OBJECT()` 函数）。
+ * 当前默认服务目录包含四条旧平台登记与一个 zone 示例。
+ * 合伙人、营销和订单应用暂不开放，既不进入此种子，也不进入自动接入清单。
+ * 业务数据与已有授权保留，后续通过独立验收再显式接入。
+ * JSON 字段由 SeedRunner 通过 Entity 元数据序列化，SQLite/MySQL/PostgreSQL 共用定义。
  */
 export interface ServiceRegistrySeedRow {
     key: string;
@@ -641,26 +614,8 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
             grants: FIRST_PARTY_GRANTS,
             sortOrder: 0,
         },
-        // partner-service/marketing-service/order-service 三个都不在这里：
-        // 它们的完整信息（scope/gatewayTargets/entryType/menuTitle/menuIcon/
-        // permCode 等）由 `builtin-subapps.config.ts` 声明，经
-        // `ServiceRegistryService.ensureBuiltinSubappsRegistered()`
-        // 在应用启动时写入，加上 manifest 拉取协议做后续确认。
-        //
-        // 2026-09-21 之前这里曾单独给 order-service 补过一条种子行（值与
-        // `builtin-subapps.config.ts` 完全相同），当时的理由是"作为 manifest
-        // 拉取成功前的静态兜底值"——但这个理由本身是错的：
-        // `ensureBuiltinSubappsRegistered()` 在 `onApplicationBootstrap()`
-        // 阶段运行，早于任何 HTTP 请求（包括 `/api/setup/initialize`
-        // 本身），种子数据的写入时机在此之后，`uniqueBy:["key"]` 幂等判断会
-        // 让 bootstrap 占位的行永远抢先、种子这条永远被跳过——它从写下的
-        // 那一刻起就是死数据，不会有任何环境真正读到它的值，反而会让人误以为
-        // "种子数据"是这条记录的事实源。已删除，统一交给
-        // `builtin-subapps.config.ts` 一处声明（详见 TASKS.md 2026-09-21
-        // 记录）。
-        //
-        // 平台的四项旧核心登记与 zone-activity 示例共 5 行，
-        // 继续由本种子提供。已退役的演示活动不再随安装生成。
+        // Deferred partner/marketing/order applications are not registered by setup or startup.
+        // Keep their business code and grants for later acceptance; only the five platform/zone rows ship here.
         {
             key: "agent-service",
             scope: null,

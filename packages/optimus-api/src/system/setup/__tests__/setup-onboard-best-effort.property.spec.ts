@@ -3,6 +3,14 @@ import fc from "fast-check";
 import { SetupService } from "../setup.service";
 import { builtinSubapps } from "../../service-ops/builtin-subapps.config";
 
+// Exercise the reusable protocol with explicit fixtures; production business apps are deferred.
+jest.mock("../../service-ops/builtin-subapps.config", () => ({
+    builtinSubapps: () => [
+        { key: "audit-first", baseUrl: "http://first.internal", scope: "audit-first", gatewayTargets: {} },
+        { key: "audit-second", baseUrl: "http://second.internal", scope: "audit-second", gatewayTargets: {} },
+    ],
+}));
+
 /**
  * Feature: subapp-lifecycle-protocol, Property 12: onboard 阶段
  * best-effort 触发失败不影响 initializeSystem 的返回结果（design.md
@@ -29,8 +37,7 @@ import { builtinSubapps } from "../../service-ops/builtin-subapps.config";
  *
  * === 失败注入方式 ===
  *
- * 对 `builtinSubapps()` 配置声明的两项（`partner-service`/
- * `marketing-service`），为每一项生成一个"是否抛异常"的布尔值，抛异常
+ * 对显式配置的两项测试 fixture，为每一项生成一个"是否抛异常"的布尔值，抛异常
  * 时 `serviceManifest.fetchOne()` 抛出一个任意错误消息（模拟网络不可达/
  * 超时/非预期错误），不抛异常时正常返回 `unchanged`——因为 `reconcileOne`
  * 只在 `fetchOne` 成功（`applied`/`unchanged`）时才被调用，`fetchOne`

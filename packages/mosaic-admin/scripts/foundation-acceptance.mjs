@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 const root = resolve(import.meta.dirname, '../../..');
 const requireApi = createRequire(join(root, 'packages/optimus-api/package.json'));
 const requireAdmin = createRequire(join(root, 'packages/mosaic-admin/package.json'));
-const { chromium } = requireAdmin('@playwright/test');
+const { chromium, expect } = requireAdmin('@playwright/test');
 const generatedFiles=['mosaic-admin','optimus-next'].flatMap(pkg=>['next-env.d.ts','tsconfig.json'].map(name=>{const path=join(root,'packages',pkg,name);return [path,readFileSync(path)];}));
 const artifacts = mkdtempSync(join(tmpdir(), 'mosaic-foundations-'));
 const outputFolder='.next/foundation-'+crypto.randomUUID();
@@ -85,8 +85,24 @@ try {
       }
     });
     await chooseLanguage(page,'en-US');
-    await check('English default application menus use English labels',async()=>{
-      for(const label of ['Partner service','Marketing service','Orders'])await page.getByRole('link',{name:label,exact:true}).waitFor();
+    await check('deferred business apps are absent from the directory and English menu',async()=>{
+      const tree=await (await page.request.get(origin+'/api/embed/entries')).json();
+      const services=await (await page.request.get(origin+'/api/services')).json();
+      for(const key of ['partner-service','marketing-service','order-service']){
+        assert(!JSON.stringify(tree).includes(key));assert(!JSON.stringify(services).includes(key));
+        assert.equal(await page.locator(`a[href="/embed/${key}"]`).count(),0);
+        assert.equal((await page.request.post(origin+'/api/embed/'+key+'/session',{headers:{Origin:origin}})).status(),404);
+        const scope=key.replace('-service','');
+        assert.equal((await fetch(`http://127.0.0.1:${apiPort}/admin/${scope}/`)).status,404);
+        assert.equal((await fetch(`http://127.0.0.1:${apiPort}/api/${scope}/health`)).status,404);
+      }
+    });
+    await check('old business embed pages expose no iframe',async()=>{
+      for(const key of ['partner-service','marketing-service','order-service']){
+        await page.goto(origin+'/embed/'+key);
+        await page.getByRole('heading',{name:JSON.parse(readFileSync(join(root,'packages/mosaic-admin/src/lib/messages/en-US.json'),'utf8')).forbidden,exact:true}).waitFor();
+        assert.equal(await page.locator('iframe').count(),0);
+      }
     });
     const screens=[['users','Operator accounts'],['roles','Roles'],['client-users','Client users'],['categories','Categories'],['media','Media library'],['site','Site settings'],['articles','Articles'],['auth-providers','Authentication'],['services','Services'],['i18n','Translations']];
     for(const [route,label] of screens){
@@ -110,8 +126,8 @@ try {
     await check('site tabs and language checkboxes use shadcn',async()=>{await page.getByRole('checkbox').first().waitFor();});
     await page.goto(origin+'/articles/editor/new');await page.getByLabel('Title',{exact:true}).fill('Draft preserved through language switch');
     await chooseLanguage(page,'zh-CN');await check('language switch keeps unsaved article data',async()=>{await page.getByLabel('标题',{exact:true}).waitFor();assert.equal(await page.getByLabel('标题',{exact:true}).inputValue(),'Draft preserved through language switch');});
-    await check('Chinese interface localizes the default English application titles',async()=>{
-      for(const label of ['合伙人服务','营销服务','订单管理'])await page.getByRole('link',{name:label,exact:true}).waitFor();
+    await check('deferred business apps stay absent after switching to Chinese',async()=>{
+      for(const key of ['partner-service','marketing-service','order-service'])assert.equal(await page.locator(`a[href="/embed/${key}"]`).count(),0);
     });
     for(const route of ['users','roles','site','media']){await page.goto(origin+'/'+route);await page.screenshot({path:join(artifacts,route+'-zh.png'),fullPage:true});}
     await page.goto(origin+'/users');await page.getByLabel('切换主题',{exact:true}).click();await page.screenshot({path:join(artifacts,'users-dark-zh.png'),fullPage:true});
@@ -186,7 +202,7 @@ try {
     }
   }
   await check('anonymous C frontend uses the managed English search copy',async()=>{await vp.goto(portalOrigin+'/en-US/blog');await vp.getByPlaceholder('Search from the admin',{exact:true}).waitFor();});
-  await check('SDK docs show live Chinese copy',async()=>{await vp.goto(portalOrigin+'/docs/sdk/i18n');assert.equal(await vp.getByTestId('sdk-i18n-value').innerText(),'后台维护的搜索提示');});
+  await check('SDK docs show live Chinese copy',async()=>{await vp.goto(portalOrigin+'/docs/sdk/i18n');await expect(vp.getByTestId('sdk-i18n-value')).toHaveText('后台维护的搜索提示');});
   await vp.screenshot({path:join(artifacts,'sdk-docs.png'),fullPage:true});await visitor.close();
   }
   if(['services','embed'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {

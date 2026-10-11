@@ -17,7 +17,6 @@ import { Controls } from "./controls";
 import { DEMO_GROUPS, demoEntry } from "@/lib/demo-catalog";
 import type { AdminSelf } from "@/lib/contracts";
 import type { Dictionary } from "@/lib/dictionary";
-import en from "@/lib/messages/en-US.json";
 
 type Props = { user: AdminSelf; t: Dictionary; applications?: EmbedEntry[]; locale: string; children: React.ReactNode };
 
@@ -68,22 +67,12 @@ export function WorkspaceShell({ applications = [],  user, t, locale, children }
     </Link>;
   }
 
-  function applicationLabel(entry: EmbedEntry) {
-    const labels = {
-      "partner-service": [en.adminUi["admin.navigation.partner"], text("admin.navigation.partner")],
-      "marketing-service": [en.adminUi["admin.navigation.marketing"], text("admin.navigation.marketing")],
-      "order-service": [en.adminUi["admin.navigation.order"], text("admin.navigation.order")],
-    };
-    const builtin = labels[entry.key as keyof typeof labels];
-    return builtin && entry.menuTitle === builtin[0] ? builtin[1] : entry.menuTitle;
-  }
-
   function renderApplications(entries: EmbedEntry[], depth = 0): React.ReactNode {
     return entries.map(entry => <div key={entry.key} className="space-y-1">
       <div style={{ paddingLeft: depth * 12 }}>
         {entry.embedUrl
-          ? renderItem(`/embed/${entry.key}`, applicationLabel(entry), KeySquare, pathname === `/embed/${entry.key}`)
-          : <p className="px-3 text-xs text-muted-foreground">{applicationLabel(entry)}</p>}
+          ? renderItem(`/embed/${entry.key}`, entry.menuTitle, KeySquare, pathname === `/embed/${entry.key}`)
+          : <p className="px-3 text-xs text-muted-foreground">{entry.menuTitle}</p>}
       </div>
       {renderApplications(entry.children || [], depth + 1)}
     </div>);
@@ -91,7 +80,7 @@ export function WorkspaceShell({ applications = [],  user, t, locale, children }
 
   function applicationTitle(entries: EmbedEntry[]): string | undefined {
     for (const entry of entries) {
-      if (pathname === `/embed/${entry.key}`) return applicationLabel(entry);
+      if (pathname === `/embed/${entry.key}`) return entry.menuTitle;
       const title = applicationTitle(entry.children || []);
       if (title) return title;
     }

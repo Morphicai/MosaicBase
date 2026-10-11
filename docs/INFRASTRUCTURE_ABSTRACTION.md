@@ -982,13 +982,12 @@ Machine / 动态凭证是同一类思路（见"Redis ACL 实现多租户隔离"�
    会变化的观测状态"：`optimus-api`/`optimus-ui`/`optimus-next`/
    `agent-service`（`entry_type = "none"`，不接 manifest/install 流程、
    字段永不被平台运行时写回）是 Builtin_Core_Service，挪配置声明；
-   `partner-service`/`marketing-service` 尽管是自己团队写的代码，但接入
-   了 manifest 拉取与 install reconcile 流程（`manifestFetchedAt`/
-   `installStatus` 等字段每轮可能被平台写回），归为 Builtin_Subapp——
-   `key`/`baseUrl` 由配置自动登记免去人工首次登记，但可变观测状态仍
-   走数据库，与第三方动态接入的服务走同一条 Install_Reconciler 路径，
-   无特殊待遇（`subapp-lifecycle-protocol` Requirement 6/7，Introduction
-   "设计依据：为什么内置应用要拆成两类处理"）
+   业务应用接入 manifest 拉取与 install reconcile 流程，
+   `manifestFetchedAt`/`installStatus` 等可变观测状态走数据库，
+   与第三方动态接入的服务使用同一条 Install_Reconciler 路径。
+   当前 Builtin_Subapp 默认清单为空；partner-service、marketing-service、
+   order-service 均延期，暂不登记或展示。后续完成独立业务验收并决定开放后
+   再显式接入，保留的通用自动登记机制不代表当前业务已经开放。
 
 具体设计细节（`ServiceRegistryEntity` 新增列、`ServiceInstallReconcilerService`
 的 reconcile loop、manifest 的 `install` 声明扩展、Discovery_Anchor 最小

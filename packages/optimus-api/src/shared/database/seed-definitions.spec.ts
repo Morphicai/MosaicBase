@@ -1,6 +1,7 @@
 import { BOOTSTRAP_DATA_REVISION, SEED_DEFINITIONS, roleSeed, serviceRegistrySeed, articleSeed, articleVersionSeed } from "./seed-definitions";
 import { AUTH_BOOTSTRAP_DEFINITION } from "./auth-bootstrap-definition";
 import { defaultSiteConfig } from "@optimus/site-contract";
+import { builtinSubapps } from "../../system/service-ops/builtin-subapps.config";
 
 describe("clean-install seed inventory", () => {
     const expectedRowsByTable: Record<string, number> = {
@@ -17,11 +18,23 @@ describe("clean-install seed inventory", () => {
     };
 
     it("documents the current 10-table, 87-row template", () => {
-        expect(BOOTSTRAP_DATA_REVISION).toBe("2026-10-11.2");
+        expect(BOOTSTRAP_DATA_REVISION).toBe("2026-10-11.3");
         expect(SEED_DEFINITIONS).toHaveLength(10);
         expect(Object.fromEntries(SEED_DEFINITIONS.map((definition) => [definition.table, definition.rows.length])))
             .toEqual(expectedRowsByTable);
         expect(SEED_DEFINITIONS.reduce((count, definition) => count + definition.rows.length, 0)).toBe(87);
+    });
+
+    it("does not bootstrap deferred business services, including when their addresses are configured", () => {
+        const keys = ["PARTNER_SERVICE_BASE_URL", "MARKETING_SERVICE_BASE_URL", "ORDER_SERVICE_BASE_URL"];
+        const previous = keys.map(key => process.env[key]);
+        try {
+            for (const key of keys) process.env[key] = "http://configured-service.example";
+            expect(builtinSubapps()).toEqual([]);
+            for (const key of ["partner-service", "marketing-service", "order-service"]) expect(serviceRegistrySeed.rows.map(row => row.key)).not.toContain(key);
+        } finally {
+            keys.forEach((key, index) => { if (previous[index] === undefined) delete process.env[key]; else process.env[key] = previous[index]; });
+        }
     });
 
     it("uses English system metadata and new-site defaults without changing identity keys", () => {
