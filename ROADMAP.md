@@ -1,4 +1,4 @@
-# Optimus CMS 路线图
+# Mosaic Base 路线图
 
 ## 目标与分工
 
@@ -6,12 +6,12 @@
 
 ## 当前基线
 
-- L0：管理后台、Next C 端及可配置数据展示；embed/Zone 接入已有实现。
+- L0：mosaic-admin管理后台、Next C端、通用站点配置和已发布内容；后台采用应用内官方shadcn与本地中英文，embed/Zone接入机制已有实现。
 - L1：平台 API、管理员认证、C 端 Broker/RCAM/Session、权限、服务目录与 Gateway；Auth SDK/UI 已独立包化。
-- L2：partner、marketing、order 独立服务，通过平台接口和服务目录接入。
+- L2：partner、marketing、order源码保留但业务延期，暂不开放、不默认登记、不在后台展示；后续逐个验收再接入。
 - Better Auth 是独立供应商服务，平台身份模型仍归 Core；Core 独立部署尚未实施。
 - 数据结构由各服务 TypeORM 迁移维护。当前 SQLite/MySQL 主线，PostgreSQL 运行时还有缺口。
-- 平台商品→订单→Mock 支付→履约已有链路；真实支付与云供应商能力按各自验收，不把 Mock/fixture 扩展成生产结论。
+- 保留的订单代码有商品→订单→Mock支付→演示履约链路，不作为当前开放能力；真实支付与云供应商能力按各自验收，不把Mock/fixture扩展成生产结论。
 
 已完成变更归档在 [OpenSpec history](openspec/changes/archive)；过程快照在 [文档历史](docs/history/README.md)。
 
@@ -25,7 +25,7 @@
 | 真实渠道 | 支付、邮件/SMS、外部社交及 AI 等 | 必要凭据和服务具备，真实/沙箱业务请求形成证据 |
 | 部署与扩展 | Auth Core 独立、共享状态、模块前端 | 专门变更验证隔离/故障/权限边界，不提前宣称目标已实施 |
 
-下一阶段具体顺序由产品选择；当前尚未结束的工作以对应变更清单为准，不重复已经归档的能力。
+当前Public Build顺序为后台具体缺口与未验动作、production干净安装/持久化、开源资料与安全、同版只读演示和整体验收。项目状态见[现状总览](docs/public-build/CURRENT_STATE.md)，逐功能证据见[后台清单](docs/public-build/ADMIN_FUNCTION_VERIFICATION.md)，唯一发布进度见[主需求§9](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。已有模块不重复开发，尚未结束的工作以相应清单为准。
 
 ## 持续约束
 
@@ -38,6 +38,6 @@
 
 ## 延期范围
 
-原生 SMS、匿名/扫码扩展、可选供应商 OAuth 管理、Auth Core 独立部署、PostgreSQL 运行时、真实渠道与 module 微前端均需明确实施条件。详细待办见 [TASKS](TASKS.md)。
+三项业务、AI翻译和完整备份恢复明确延期；原生SMS、匿名/扫码扩展、可选供应商OAuth管理、Auth Core独立部署、PostgreSQL运行时、真实渠道与module微前端均需明确实施条件。备份延期与原发布门槛需显式对齐，不将未验恢复写成已完成。详细待办见[TASKS](TASKS.md)。
 
 参考目标：[平台能力需求](docs/PLATFORM_CAPABILITY_REQUIREMENTS.md)、[基础设施目标](docs/INFRASTRUCTURE_ABSTRACTION.md)、[当前文档入口](docs/README.md)。研究与早期方案保留在历史区，不作为默认实施要求。
