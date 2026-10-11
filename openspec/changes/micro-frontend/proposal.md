@@ -42,7 +42,7 @@ embed/zone/module)、同一份上下文契约(token/user/perms/locale/theme)、�
 
 ## 可行性结论(依据见 design.md 第 6 节)
 
-- 模式一:已被 demo-activity 全流程实证,零风险
+- 模式一:iframe 承载已由独立 mosaic-service 验证，完整 module loader 仍需独立验收
 - 模式二:Next 官方一等公民(16.x 文档 2026-06 在维),机制只有 rewrites +
   assetPrefix 两件事;C 端认证本来就是同域 httpOnly cookie,登录态共享零改造
   ——**可行性高,成本集中在"拆哪块"的业务决策而非技术**

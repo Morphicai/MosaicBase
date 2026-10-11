@@ -41,7 +41,6 @@ const MAP = {
     PartnerManagement: "partner-service:partner",
     ExternalTaskReview: "partner-service:external-task",
     PartnerDataManagement: "partner-service:cache",
-    DemoActivity: "demo-activity:app",
 };
 
 /**

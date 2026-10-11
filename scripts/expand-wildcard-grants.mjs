@@ -79,11 +79,6 @@ function buildActionMap() {
         join(ROOT, "packages/partner-service/src/optimus-manifest.json"),
     ))
         map.set(k, v);
-    for (const [k, v] of loadManifestCatalog(
-        "demo-activity",
-        join(ROOT, "examples/demo-activity/optimus-manifest.json"),
-    ))
-        map.set(k, v);
     return map;
 }
 

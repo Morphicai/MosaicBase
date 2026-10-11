@@ -82,13 +82,6 @@
       "productionPublished": false
     },
     {
-      "key": "demo-activity",
-      "class": "demo",
-      "runtimePort": 8182,
-      "reservedPort": 8183,
-      "productionPublished": false
-    },
-    {
       "key": "auth-provider-better-auth-service",
       "class": "l2",
       "runtimePort": 8106,

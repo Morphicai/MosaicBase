@@ -117,7 +117,6 @@ INSERT IGNORE INTO `op_sys_service_registry`
   ('agent-service', NULL, '智能体服务(agent-service)', 'http://localhost:8088', '/health', '/metrics-lite', NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 10),
   ('optimus-ui', NULL, '管理基座(optimus-ui)', 'http://localhost:8082', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 20),
   ('optimus-next', NULL, 'C端官网(optimus-next)', 'http://localhost:8086', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 30),
-  ('demo-activity', 'demo-activity', '演示活动(外部团队)', 'http://localhost:8182', '/', NULL, NULL, 1, 'embed', 'http://localhost:8182', '演示活动', 'AppstoreAddOutlined', 'demo-activity:app:read', JSON_ARRAY('demo-activity:app:read'), NULL, NULL, JSON_OBJECT('admin', JSON_OBJECT('serviceKey', 'demo-activity', 'basePath', '')), 'first-party', @first_party_grants, 40),
   ('zone-activity', 'activity', '活动中心(zone)', 'http://localhost:8180', '/activity', NULL, NULL, 1, 'zone', NULL, NULL, NULL, NULL, NULL, NULL, NULL, JSON_OBJECT('page', JSON_OBJECT('serviceKey', 'zone-activity', 'basePath', '/activity')), 'first-party', @first_party_grants, 50);
 COMMIT;
 

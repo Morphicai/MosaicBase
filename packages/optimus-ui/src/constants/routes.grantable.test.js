@@ -129,10 +129,10 @@ describe('三档语义', () => {
     // 管理员显式点保存时才被改写,新增动作本身不会触发任何重写,这一点无需
     // 专门测试:没有任何代码路径会在 actions 变化时自动回写存量数据
     it('同一个资源,FULL 展开的码只取决于传入的 actions,不是写死的', () => {
-        expect(codesForLevel('demo-activity:app', GRANT_LEVELS.FULL, ['read'])).toEqual(['demo-activity:app:read']);
-        expect(codesForLevel('demo-activity:app', GRANT_LEVELS.FULL, ['read', 'write'])).toEqual([
-            'demo-activity:app:read',
-            'demo-activity:app:write',
+        expect(codesForLevel('vendor-service:app', GRANT_LEVELS.FULL, ['read'])).toEqual(['vendor-service:app:read']);
+        expect(codesForLevel('vendor-service:app', GRANT_LEVELS.FULL, ['read', 'write'])).toEqual([
+            'vendor-service:app:read',
+            'vendor-service:app:write',
         ]);
     });
 

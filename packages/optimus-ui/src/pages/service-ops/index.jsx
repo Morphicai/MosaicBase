@@ -185,7 +185,7 @@ const RegistryModal = ({ open, initial, registry, onClose, onSaved }) => {
           <Form.Item name="key" label="key(小写 slug,即 /embed/:key)" rules={[
             { required: true, pattern: /^[a-z][a-z0-9-]{0,49}$/, message: '小写字母开头的 slug' },
           ]}>
-            <Input placeholder="如 demo-activity" />
+            <Input placeholder="如 partner-service" />
           </Form.Item>
         )}
         <Space.Compact block>

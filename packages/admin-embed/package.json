@@ -15,6 +15,6 @@
   },
   "scripts": {
     "build": "echo \"zero-build package\" && exit 0",
-    "test": "echo \"covered by demo-activity acceptance\" && exit 0"
+    "test": "node --test tests/*.test.cjs"
   }
 }

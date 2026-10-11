@@ -113,7 +113,6 @@ export function collectConfigurationErrors() {
     const marketing = app("marketing-service");
     const order = app("order-service");
     const zone = app("zone-activity");
-    const demo = app("demo-activity");
 
     assertMatch(errors, "packages/agent-service/src/server.ts", new RegExp(`AGENT_SERVICE_PORT \\|\\| ${agent.runtimePort}`), `must default to ${agent.runtimePort}`);
     assertMatch(errors, "packages/agent-service/Dockerfile", new RegExp(`EXPOSE ${agent.runtimePort}`), `must expose ${agent.runtimePort}`);
@@ -133,11 +132,8 @@ export function collectConfigurationErrors() {
     assertMatch(errors, "packages/zone-activity/package.json", new RegExp(`-p ${zone.runtimePort}`), `must use ${zone.runtimePort}`);
     assertMatch(errors, "packages/zone-activity/Dockerfile", new RegExp(`EXPOSE ${zone.runtimePort}`), `must expose ${zone.runtimePort}`);
     assertMatch(errors, "packages/zone-activity/next.config.ts", new RegExp(`\\|\\| ${zone.runtimePort}`), `must use ${zone.runtimePort}`);
-    assertMatch(errors, "examples/demo-activity/serve.mjs", new RegExp(`\\|\\| ${demo.runtimePort}`), `must use ${demo.runtimePort}`);
     assertMatch(errors, "packages/optimus-api/src/shared/database/seed-definitions.ts", new RegExp(`key: "zone-activity"[\\s\\S]{0,400}localhost:${zone.runtimePort}`), `must seed zone-activity at ${zone.runtimePort}`);
-    assertMatch(errors, "packages/optimus-api/src/shared/database/seed-definitions.ts", new RegExp(`key: "demo-activity"[\\s\\S]{0,400}localhost:${demo.runtimePort}`), `must seed demo-activity at ${demo.runtimePort}`);
     assertMatch(errors, "packages/optimus-api/db/service_ops_tables.sql", new RegExp(`'zone-activity'[\\s\\S]{0,200}localhost:${zone.runtimePort}`), `must retain the zone registry fallback at ${zone.runtimePort}`);
-    assertMatch(errors, "packages/optimus-api/db/service_ops_tables.sql", new RegExp(`'demo-activity'[\\s\\S]{0,200}localhost:${demo.runtimePort}`), `must retain the demo registry fallback at ${demo.runtimePort}`);
 
     assertMatch(errors, "docker-compose.dev.yml", /8200:8080/, "must publish Adminer as 8200:8080");
     const productionCompose = read("docker-compose.prod.yml");
@@ -153,7 +149,6 @@ export function collectConfigurationErrors() {
         ["packages/marketing-service/src/main.ts", 8090],
         ["packages/order-service/src/main.ts", 8091],
         ["packages/zone-activity/package.json", 8088],
-        ["examples/demo-activity/serve.mjs", 5190],
     ]) assertNoLegacyPort(errors, path, port);
 
     return errors;

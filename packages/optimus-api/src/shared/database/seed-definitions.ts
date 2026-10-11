@@ -16,7 +16,7 @@ import { BRAND_NAME } from "@optimus/brand";
  * 记录"这个环境最初使用了哪个模板"，不是已有环境的自动升级开关；已有数据的修复
  * 或迁移仍必须使用 TypeORM migration。
  */
-export const BOOTSTRAP_DATA_REVISION = "2026-10-05.3";
+export const BOOTSTRAP_DATA_REVISION = "2026-10-11.1";
 
 /**
  * 单张表的种子数据描述。
@@ -546,7 +546,7 @@ export const dictionarySeed: SeedTableDefinition<DictionarySeedRow> = {
 
 // ============================================================================
 // op_sys_service_registry（对应 db/service_ops_tables.sql 的 INSERT IGNORE 段，
-// 9 行原始数据中的 7 行——partner-service/marketing-service 不搬，见下方说明）
+// 5 行默认数据；业务服务统一由 builtin-subapps 声明）
 // ============================================================================
 
 /**
@@ -659,10 +659,8 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
         // `builtin-subapps.config.ts` 一处声明（详见 TASKS.md 2026-09-21
         // 记录）。
         //
-        // 其余 6 个内置服务（optimus-api/agent-service/optimus-ui/optimus-next
-        // 是纯后端能力或纯静态前端，demo-activity/zone-activity 是纯静态
-        // embed）没有 manifest 自声明能力，不接入 manifest 拉取协议，继续
-        // 走这里的种子数据。
+        // 平台的四项旧核心登记与 zone-activity 示例共 5 行，
+        // 继续由本种子提供。已退役的演示活动不再随安装生成。
         {
             key: "agent-service",
             scope: null,
@@ -725,29 +723,6 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
             trustLevel: "first-party",
             grants: FIRST_PARTY_GRANTS,
             sortOrder: 30,
-        },
-        {
-            key: "demo-activity",
-            scope: "demo-activity",
-            name: "演示活动(外部团队)",
-            baseUrl: "http://localhost:8182",
-            healthPath: "/",
-            metricsPath: null,
-            toolsPath: null,
-            enabled: true,
-            entryType: "embed",
-            embedUrl: "http://localhost:8182",
-            menuTitle: "演示活动",
-            menuIcon: "AppstoreAddOutlined",
-            permCode: "demo-activity:app:read",
-            permCodes: ["demo-activity:app:read"],
-            pathPrefix: null,
-            gatewayTargets: {
-                admin: { serviceKey: "demo-activity", basePath: "" },
-            },
-            trustLevel: "first-party",
-            grants: FIRST_PARTY_GRANTS,
-            sortOrder: 40,
         },
         {
             key: "zone-activity",

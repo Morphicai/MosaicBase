@@ -180,8 +180,8 @@ export class RoleService {
      * 登记谁能接入是运行期的事实。见 tasks 5.1。
      *
      * ⚠️ **运行期比 CI 松。** 这里接受服务目录里的每个 key，而
-     * `permissions.registry.json` 只登记了 platform / partner-service /
-     * demo-activity 三个命名空间。差集（optimus-api / optimus-ui / optimus-next /
+     * `permissions.registry.json` 登记了 platform / partner-service /
+     * marketing-service / order-service 四个命名空间。差集（optimus-api / optimus-ui / optimus-next /
      * agent-service / zone-activity）在这里会被放过，于是超管能存下
      * `optimus-api:foo:read` 这类**匹配不到任何端点的死码**——是脏数据，
      * 但不构成提权（`isNonDelegatable` 仍拦命名空间级）。要收紧就得让运行期

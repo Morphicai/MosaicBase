@@ -200,8 +200,7 @@ pnpm dev           # Next.js dev on :8086
   自声明字段落 `manifest` 列，`trustLevel` / `grants` 等**平台裁决字段被忽略**
   并记进历史表给管理员看（自称信任级别等于自己发信任凭证）。
   **拉不到不清现状**——一份半年前的声明被当成现状比拉不到更危险，所以现状留着、
-  失败时间与原因单独记。样例见 `examples/demo-activity/`（含一个"自己没有后端"
-  的子应用怎么声明）
+  失败时间与原因单独记。样例见 `examples/mosaic-service/`（独立后端、管理页与服务限定身份）
 
 ## Code Style
 

@@ -436,7 +436,7 @@ test("只读那一半可以授予——看得见角色不等于能改", () => {
 // 职责分离的正向断言:权限管理员要能把业务权限配出去,
 // 哪怕他自己一个业务权限都没有
 test("普通业务码不受限制", () => {
-    for (const code of ["platform:order:read", "platform:user:write", "demo-activity:app:*"]) {
+    for (const code of ["platform:order:read", "platform:user:write", "vendor-service:app:*"]) {
         assert.equal(isNonDelegatable(code), false, code);
     }
 });
