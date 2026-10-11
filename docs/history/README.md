@@ -8,6 +8,7 @@
 | [认证旧方案](auth/designs) | Broker 初期、旧管理/OAuth、交互协议和调研；当前以认证架构与三模式协议为准 |
 | [已停止/替代计划](retired-changes) | 原 OpenSpec 任务记录；未勾项保持未完成，增强需求移到当前待办索引 |
 | [项目进度快照](project) | 治理前 TASKS/ROADMAP 的完整原文，用于追溯，不用于今天排期 |
+| [Public Build 2026-10-11 进展快照](public-build/PROGRESS_CHECKPOINT_2026-10-11.md) | 已保存提交、服务关闭、基础交付范围、延期业务和继续入口 |
 | [外部参考调研](research) | 参考方案与当时判断，不表示项目已实现全部参考能力 |
 | [旧数据库脚本](db-migrations-legacy/README.md) | 仅历史阅读；结构管理使用各服务 TypeORM 迁移 |
 | [旧 Broker 原型](auth-provider-broker-services-v1/README.md) | 被评审替代的原型，不是完成归档 |
