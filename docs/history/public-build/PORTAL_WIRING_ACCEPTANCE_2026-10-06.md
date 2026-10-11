@@ -1,3 +1,5 @@
+> 历史记录：本文件保留文档整理前的过程、判断和限制，不能作为当前进度或启动指南。当前入口见 [现状总览](../../public-build/CURRENT_STATE.md) 和 [后台实现与验证清单](../../public-build/ADMIN_FUNCTION_VERIFICATION.md)。
+
 # C 端数据接线验收记录（`public-build-portal-data-wiring`）
 
 > 记录日期 2026-10-06。变更见 `openspec/changes/archive/2026-10-06-public-build-portal-data-wiring/`。
@@ -118,5 +120,5 @@ RESULT: ALL PASS
 4. **`articleService` 保留**：开发用的 `api-examples` 页仍在调用，只删了 `app/news/*`。
 5. **默认 `seo.imageUrl` 改为空**：原值 `/social-preview.png` 仓库里并没有这个文件。没有社交预览图时
    不输出 `og:image`，卡片类型为 `summary`。需要预览图的人在站点配置里填。
-6. **5.6 已收尾**：静态页显示名集中化完成。随后正式名称确定为 Mosaic Base，参见 [品牌指南](../BRAND.md)；本记录的原始截图仍对应接线验收时的版本。
+6. **5.6 已收尾**：静态页显示名集中化完成。随后正式名称确定为 Mosaic Base，参见 [品牌指南](../../BRAND.md)；本记录的原始截图仍对应接线验收时的版本。
 7. 开发期的观测脚本标签里还有 "Optimus C端门户"（`HarnessScript` 的 `displayName`），那是内部标识，生产构建不渲染。

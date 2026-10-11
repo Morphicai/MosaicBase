@@ -29,8 +29,7 @@
 ## 5. 现有实现与说明
 
 - [Dockerfile](../../../Dockerfile)。
-- [生产 Compose](../../../docker-compose.prod.yml)。
-- 默认 CMS Compose（`docker-compose.cms.yml`）**不在当前基线**，需重做或从早期分支取回；
-  [v1 自部署指南（已废弃）](../../history/public-build-v1-deliverables/SELF_HOSTING.md) 在。
+- [当前 CMS Compose](../../../docker-compose.cms.yml)和[自部署指南](../../SELF_HOSTING.md)。
+- [Docker历史验证](../../../openspec/changes/archive/2026-10-09-public-build-t02-docker-install/verification.md)已经包含镜像/业务/重建，但测试安装状态不能代替当前production空卷首次Setup。
 - [Setup 实现](../../../packages/optimus-api/src/system/setup/setup.service.ts)。
 - [基础设施现状](../../INFRASTRUCTURE_ABSTRACTION.md)。

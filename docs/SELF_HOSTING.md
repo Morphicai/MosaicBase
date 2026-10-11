@@ -1,98 +1,73 @@
 # Mosaic Base 自部署指南
 
-> 本指南适用于 v0.1.0-alpha 的单实例自部署。生产配置的所有 secret 必须生成独立值、不能沿用示例。
+本指南对应当前CMS部署定义，目标版本为v0.1.0-alpha，尚未完成当前生产候选的全新安装验收。历史Docker构建/重建记录见[2026-10-09验收](../openspec/changes/archive/2026-10-09-public-build-t02-docker-install/verification.md)，其测试安装状态不能证明production空卷首次Setup。实际缺口见[执行计划](public-build/EXECUTION_PLAN.md#3-t02验证当前部署与首次安装)。
 
-## 一、依赖与最低要求
+## 1. 默认组合与支持边界
 
-| 项 | 最低要求 |
-|---|---|
-| CPU | 2 核 x86_64（已实测 Apple Silicon 构建 arm64 镜像；镜像在 alpine 基础上跨架构可运行，生产环境实测的 x86_64/arm64 组合选实测为准） |
-| 内存 | 2 GB |
-| 磁盘 | 4 GB（镜像约 1.2 GB × 3 + 卷数据） |
-| 环境 | Docker 24+、Docker Compose v2 |
-| 网络 | 无外部云依赖；minio / 对象存储 / 邮件 / SMS 是可选 |
+[CMS Compose](../docker-compose.cms.yml)定义四个进程：Redis、Core(8084)、Portal(8086)、mosaic-admin(8090)。宿主机暴露8086/8090，Core在容器网络内；root [Dockerfile](../Dockerfile)提供core/portal/admin三个target。
 
-默认组合（本指南实测）：
+- 数据库：SQLite，卷`sqlite-data`，`/data/sqlite/optimus.db`。
+- 媒体：local文件系统，卷`media-data`，`/data/media`。
+- 缓存：Redis，卷`redis-data`；日志卷`core-logs`。
+- MySQL、MinIO/Aliyun、Better Auth和其他业务进程不是默认CMS必需容器；额外组合需单独配置与验收。
+- 不因使用alpine基础镜像就声称所有CPU平台可运行；当前没有统一候选的资源下限或跨架构支持证据。发布说明只承诺实际实测组合。
 
-- **数据库**：SQLite 文件（命名卷 `sqlite-data`）
-- **存储**：内置本地文件系统（命名卷 `media-data`），MySQL / minio / aliyun 为可选
-- **缓存**：Redis（命名卷 `redis-data`）
-- **服务**：Core(8084)、Portal(8086)、Admin(mosaic-admin, 8090)，宿主机只暴露 8086 / 8090
+## 2. 安装步骤草案
 
-## 二、干净安装
+先使用独立目录和当前源码版本，配置文件不进入Git。生产必须为必需秘密生成独立值，并设置真实域名/origin；不能沿用开发固定值。
 
-```bash
-# 克隆仓库
-git clone <your-repo-url> mosaic-base && cd mosaic-base
-
-# 创建并修改环境变量（先别用 cp .env.example .env 就启动，有些值必须改）
+```sh
+git clone <your-repo-url> mosaic-base
+cd mosaic-base
 cp .env.example .env
-# 修改 .env 里的以下值（把 change-me-* 改掉，生产生成随机值）：
-#   REDIS_PASSWORD、JWT_SECRET、CRYPTO_SECRET、MOSAIC_PREVIEW_SECRET
-#   MOSAIC_ADMIN_PUBLIC_URL（后台对外地址，如 https://admin.example.com）
-#   NEXT_PUBLIC_PORTAL_URL（Portal 对外地址，如 https://blog.example.com）
-
-# 构建镜像并启动
+# 在本地配置界面/编辑器填写必需值及真实访问地址
 docker compose -f docker-compose.cms.yml up -d --build
 ```
 
-首次启动后 Core 会自动跑 TypeORM migrations（无人工命令）。Portal/Admin 会等 Core `/api/setup/status` 返回 `databaseStatus.connected: true` 前，其后不关闭。
+必需配置由Compose声明，包括REDIS_PASSWORD、JWT_SECRET、CRYPTO_SECRET和MOSAIC_PREVIEW_SECRET。Auth凭据/身份安全的完整配置规则仍按[环境指南](ENVIRONMENT.md)和[认证架构](AUTH_ARCHITECTURE.md)核对；不能把此短列表当作所有生产安全要求。
 
-## 三、首次 Setup
+Core入口运行TypeORM版本迁移，`DB_SYNCHRONIZE=false`；Portal/Admin等待Core健康。当前健康脚本只匹配返回中是否含databaseStatus，生产验收仍须实际核对connected、Setup状态和受保护请求，不能仅凭容器healthy判断整个业务可用。
 
-1. 浏览器打开 **Admin** `http://localhost:8090/setup`（或配置的真实 admin 域名）
-2. 建议先 setup 站点(`${SITE_NAME}`)与创建首个管理员：
-   - 输入站点名称、管理员账号、密码、验证码
-   - 成功后跳到登录页
-3. 登录后进入工作台
+## 3. 首次Setup与登录
 
-新安装的系统标签使用英文：默认角色为 Administrator / Content editor / Member，管理员未填写姓名时使用 System administrator。站点默认语言为 en-US，同时启用 zh-CN；Setup 输入的站点名称写入英文文案，中文文案仍独立维护。欢迎文章包含真正的中英文版本，按各自语言访问。后台界面可独立切换中英文。
+1. 打开Admin的`/setup`，填写站点名称、管理员账号、密码；姓名和邮箱为可选。
+2. 成功后跳登录页，使用自设账号/密码和实际验证码登录。
+3. 已安装实例拒绝再次初始化；不要为继续使用清空数据库或重跑Setup。
 
-已有实例升级会通过 TypeORM migration 更新尚未自定义的旧系统标签，不重新执行 Setup，也不覆盖已保存的站点语言、内容、词条、授权或凭据。
+新安装系统标签为英文，站点默认en-US并启用zh-CN。Setup站点名称写入英文copy；中文名称/描述独立维护。中文欢迎文章和英文译文分别保存/发布。已有实例的自定义站点语言和内容保持原样。
 
-**重复初始化被拒绝**：再次打开 `/setup` 会看到"系统已初始化，不能再次执行安装"。
+## 4. 内容与媒体使用
 
-## 四、内容最小闭环
+在后台创建分类和文章，填写标题/正文、选择对应语言，上传真实图片并选作封面或正文插图。保存草稿后可授权预览；发布后访客通过`/{language}/blog/{slug}`访问。先只发布中文时英文应为404；两种译文均发布后各自可读。
 
-1. 在 Admin → 分类：新建"产品更新"分类
-2. 在 Admin → 文章 → 新建：标题/正文/分类/英语 ✅（保存草稿）
-3. 发布英文文章 → Portal `http://localhost:8086/en-US/blog/{slug}` 能看到文章；中文译文发布后使用 `/zh-CN/blog/{slug}` 访问
-4. 再保存新的草稿 v2，点「授权预览」：后台会签发 token，在 Portal 新窗口打开预览（匿名看不到该草稿版，token 过期 1 小时）
+已发布文章再次保存草稿不应改变访客看到的版本；授权预览显示当前草稿，发布后才更新公开内容。完整链路与权限、窄屏/键盘、缓存时限的当前生产验证仍需补齐，见[后台清单](public-build/ADMIN_FUNCTION_VERIFICATION.md)。
 
-## 五、持久化与重建
+## 5. 持久化、停止与恢复边界
 
-- **数据库**：卷 `mosaic-cms_sqlite-data` → `/data/sqlite/optimus.db`
-- **媒体文件**：卷 `mosaic-cms_media-data` → `/data/media/`
-- **日志**：卷 `mosaic-cms_core-logs`（Nest/Core 日志）
-- **重建后数据仍在**：`docker compose down` 后 `up -d`，登录、文章、分类、媒体文件全部保留。不需要额外迁移。
+```sh
+docker compose -f docker-compose.cms.yml logs --tail=100 core
+docker compose -f docker-compose.cms.yml down
+# 保留命名卷，随后启动；不要加 -v
+docker compose -f docker-compose.cms.yml up -d
+```
 
-**备份**：当前只支持按数据卷备份（`docker run --rm -v mosaic-cms_sqlite-data:/data alpine tar czf - /data > backup.tar.gz`）。跨实例恢复由 T09 覆盖。
+命名卷设计用于保留数据库与媒体。重建后是否保持原图字节、文章引用、认证配置和登录能力需要当前候选实测；历史重建成功不是所有后续版本的证明。
 
-## 六、默认环境的变量表
+T09完整备份/跨实例恢复明确延期，本指南不把单独打包数据库卷描述为整站恢复方案。各类持久数据与密钥的恢复策略需专项演练。
 
-| 变量 | 用途 | 默认值 |
-|---|---|---|
-| `REDIS_PASSWORD` | Redis 密码 | 必填（开发可改随机值） |
-| `JWT_SECRET` | 管理员 JWT 签名 | 必填 |
-| `CRYPTO_SECRET` | 加密（凭据/凭据签名） | 必填 |
-| `MOSAIC_PREVIEW_SECRET` | 授权预览 token 签名（Core 与 Admin 共用） | 必填 |
-| `MOSAIC_ADMIN_PUBLIC_URL` | 后台对外规范地址 | `http://localhost:8090` |
-| `NEXT_PUBLIC_PORTAL_URL` | Portal 对外规范地址（编辑器授权预览用） | `http://localhost:8086` |
-| `SITE_PUBLIC_URL` | Portal 对外规范地址（SEO/元信息） | `http://localhost:8086` |
-| `STORAGE_PROVIDER` | `local`（默认，内置本地文件系统）/ `minio` / `aliyun` | `local` |
-| `STORAGE_DATA_DIR` | local provider 的数据目录 | `/data/media` |
-| `SQLITE_DATABASE_PATH` | SQLite 文件路径 | `/data/sqlite/optimus.db` |
+## 6. 运行地址与配置
 
-## 七、可选启用（不在默认组合）
+| 配置 | 用途 |
+| --- | --- |
+| MOSAIC_ADMIN_PUBLIC_URL | 浏览器实际访问后台的规范origin，写请求/安全Cookie依赖它 |
+| NEXT_PUBLIC_PORTAL_URL | 后台授权预览打开的访客站地址 |
+| SITE_PUBLIC_URL | 站点公开地址；部署后在站点配置中维护实际域名 |
+| STORAGE_PROVIDER / STORAGE_DATA_DIR | 默认local存储与持久化媒体目录 |
+| SQLITE_DATABASE_PATH | 当前SQLite持久化文件 |
+| MOSAIC_PREVIEW_SECRET | Core与后台共同使用的预览签名秘密 |
 
-- **minio**：把 `STORAGE_PROVIDER` 改为 `minio`，把 `.env.example` 对应的 minio 配置项取消注释并设置
-- **MySQL**：当前不支持开箱即用的 MySQL 组合（MySQL 的迁移与 SQLite 共用 TypeORM迁移，`DB_SYNCHRONIZE=false` 就行）。如需，把 `DATABASE_PROVIDER` 与 MySQL 配置写入 `.env` 并触发 `pnpm --filter nest-service migration:run`
-- **agent/partner/order 等 L2 子应用**：不在首版基础组合，按各自服务的说明组装（走现有服务目录 embed）
+云认证、反向代理HTTPS、回调地址、多机与额外存储按独立部署验收。合伙人、营销和订单业务暂不开放，不默认登记；保留源码待后续完善，不作为此安装过程的必填配置。
 
-## 八、当前验收覆盖（所见）
+## 7. 发布前仍需完成的验证
 
-- 干净 clone → build → up → 登录 → 新建分类/文章 → 发布 → Portal 可见 → down/up 重建 → 数据仍保留 → Portal 仍可见
-- 重复初始化：409
-- 默认组合（SQLite + 本地存储 + Redis）
-
-非默认组合（MySQL、其他对象存储、更多架构）没有验收记录；不做"全部作用已支持"的声称。
+当前production配置、空卷、真实Setup/验证码 → 内容/媒体发布 → 卷重建字节校验；构建上下文/镜像中无本机配置、运行数据或认证绕过；非root卷权限、健康语义、域名/HTTPS；公开资料让首次使用者独立完成一次API/SDK调用。本轮文档整理没有运行Docker或恢复服务。

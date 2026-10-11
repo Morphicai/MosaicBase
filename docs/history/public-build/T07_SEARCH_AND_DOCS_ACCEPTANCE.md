@@ -1,3 +1,5 @@
+> 历史记录：本文件保留文档整理前的过程、判断和限制，不能作为当前进度或启动指南。当前入口见 [现状总览](../../public-build/CURRENT_STATE.md) 和 [后台实现与验证清单](../../public-build/ADMIN_FUNCTION_VERIFICATION.md)。
+
 # T07 补尾 — 搜索、旧 /news 跳转与首页查看文档按钮
 
 > 在 T07 主线（译文管理 / 切换 / hreflang）之外，C 端剩下三个具体缺口补齐：

@@ -29,7 +29,7 @@ pnpm dev:admin
 | `/setup` | 未安装实例创建站点与首个管理员；已安装实例拒绝再次初始化 |
 | `/login` | 验证码与密码登录，失败保留非敏感输入 |
 | `/` | 当前账号与实际可访问的工作区入口 |
-| `/articles` | 分类/语言/状态筛选、编辑器、版本与译文管理、发布/撤下 |
+| `/articles` | 搜索、语言/状态筛选、分页和译文状态；编辑器提供版本摘要、媒体、译文及发布/撤下 |
 | `/categories`、`/media` | 分类配置、真实上传、媒体预览与文章选取 |
 | `/site` | 通用站点品牌、默认 SEO 与启用语言；页面导航保持固定 |
 | `/i18n` | 命名空间、人工词条/多语言编辑、缺失筛选、事务导入与导出 |
@@ -54,18 +54,21 @@ BFF 按模块白名单开放已交付的内容、媒体、站点、用户、词�
 pnpm --filter @mosaic-base/admin typecheck
 pnpm --filter @mosaic-base/admin test
 pnpm --filter @mosaic-base/admin build
-pnpm --filter @mosaic-base/admin test:e2e
+pnpm --filter nest-service build
+MOSAIC_ACCEPTANCE_PHASE=ui MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-global -- node packages/mosaic-admin/scripts/foundation-acceptance.mjs
 pnpm check:ports
 pnpm check:docs
 ```
 
-HTTP 测试使用独立上游 fixture；浏览器测试启动完整 Core、全新临时 SQLite 和生产构建的新后台，在 8091 验证安装登录、权限边界和 360/768/1440 布局。验证码使用测试图片并走正常校验；外部 L2 安装不在此 fixture 范围。测试不修改已有站点数据。
+HTTP测试使用独立上游fixture。当前foundation-acceptance脚本在随机端口、全新临时SQLite启动完整Core和独立后台产物；ui阶段检查真实工作区双语/控件和部分360px布局，并启动临时Portal检查内容/SDK消费。该fixture使用测试环境验证码绕过，不证明production真实验证码或全部页面360/768/1440体验。测试不修改已有站点数据。
 
-浏览器可通过 `MOSAIC_CHROME_PATH` 指定 Chromium/Chrome 可执行文件；macOS 上优先使用本机已安装的 Chrome for Testing。未配置时使用 Playwright 的 Chromium。截图保存在 `docs/history/public-build/screenshots/mosaic-admin-foundation/`。
+当前脚本使用Playwright Chromium，结果和截图输出到本机临时artifacts目录。基础阶段的旧截图保留在`docs/history/public-build/screenshots/mosaic-admin-foundation/`，不替代当前流程验收。package中的test:e2e仍是旧Playwright入口，仓库已无其原配置/fixture，后续应清理或恢复有效接线；当前复验使用上述脚本。
 
 Core fixture 使用完整 TypeScript emit，保留 TypeORM 引用类型别名的装饰器元数据；不能改为 transpile-only 后把缺失的类型信息当作 SQLite 模型错误。已有 API 类型诊断进入独立测试日志，fixture 可运行不代表 API 全库类型检查通过。Playwright 辅助启动器使用 CommonJS，避免此工作区中的 CommonJS 测试转换与 `.mjs` 混用。
 
 需求状态和各模块验收见 [Public Build 需求](../../docs/PUBLIC_BUILD_REQUIREMENTS.md)。当前已交付范围不代表整版发布、云供应商授权或生产部署验收完成。
+
+具体操作的证据层级与未完成项见[后台实现与验证清单](../../docs/public-build/ADMIN_FUNCTION_VERIFICATION.md)。个人/帮助尚无真实页，完整版本回滚和统计仪表盘未交付；`/demo`仅为外观稿。合伙人、营销和订单暂不开放，不默认登记或展示。
 
 ## 认证管理
 

@@ -8,9 +8,9 @@
 >
 > 时间假设：以 2026-10-04 为起点，目标窗口截至 2026-11-04；投入、技术方案和实施估算尚未确定。
 >
-> 用户已明确的要求与本轮补充建议分别标明。最终名称、许可证、后台框架和部分支持范围仍待决定。
+> 用户明确要求与补充事项分别标明。Mosaic Base名称、MIT许可方向、Next/shadcn后台和默认部署组合已定；版权主体、公开品牌声明、实测支持范围和延期事项的发布边界仍需落实。
 
-本文只定义首版要求与验收标准。当前基线与实现现状见 [Public Build 基线](public-build/BASELINE.md) 与 [现状总览](public-build/CURRENT_STATE.md)。
+本文只定义首版要求与验收标准。当前实现见 [现状总览](public-build/CURRENT_STATE.md)、[后台实现与验证清单](public-build/ADMIN_FUNCTION_VERIFICATION.md)；[v2基线快照](history/public-build/BASELINE_V2_2026-10-05.md)只用于历史追溯和回退参考。
 
 ## 1. 产品目标与使用者
 
@@ -72,12 +72,12 @@
 
 验收：用户连续完成首次安装、编辑发布、配置和用户管理；指定宽度下无阻断操作的遮挡或页面横向溢出，宽表格可在自身容器滚动。
 
-Next 迁移是待确定技术方案；需要验证内容编辑器和供应商管理面板的真实成本。Multi-Zones 的实际拆分可后续交付。
+新后台已经采用 Next App Router 与应用内官方 shadcn；Tiptap为编辑内核，不新增自建基础组件库。Multi-Zones/module的进一步拆分按后续范围处理。
 
 ### PB-03：内容编辑与发布（P0，用户要求；发布隔离与保存反馈为补充）
 
 - 支持文章标题、摘要、正文、封面、分类、slug 和基本 SEO 信息；具备列表、筛选和分页。
-- 官网固定模板所需的标题、介绍和主要内容可维护；页面内容、文章与站点配置的编辑入口清楚。
+- 通用站点名称、描述和SEO可维护，文章内容由发布工作区管理；个性化首页/页脚编排不进入通用站点配置，按独立内容能力与SDK扩展。
 - 支持保存草稿、预览、发布、编辑已发布内容和撤下；当前草稿与对外已发布版本明确区分。
 - 修改已发布文章形成草稿，显式发布后更新公开内容；草稿、预览和历史未发布版本不进入匿名 API、sitemap 或共享缓存。
 - 明确 slug 冲突、缺失字段、无效内容和重复提交的反馈；保存失败不能清空尚未保存的编辑内容。
@@ -105,10 +105,10 @@ Next 迁移是待确定技术方案；需要验证内容编辑器和供应商管
 
 ### PB-06：站点与配置管理（P0，用户要求；可见范围为补充）
 
-- 可维护站点名称、Logo、公开 URL、页脚、默认语言、启用语言和基础 SEO。页首主导航是固定的（Products / Use Cases / Blog / Docs），不做成可配置——2026-10-10 产品决定，覆盖此前「导航可维护」的写法；配置里的 `navigation` 字段保留但不再被页头读取。
+- 可维护公开URL、Logo、按语言的站点名称/描述/SEO、默认语言与启用语言。页首导航固定；`home`、`footer`、`navigation` 已从站点契约和存储移除，个性化内容后续通过内容层与SDK扩展。
 - 配置有格式校验、保存结果与生效范围说明；首次站点初始化后不因缺失开发集合而出现阻断页面的错误。
 - 公开展示配置与服务端秘密分开；C 端仅能获取允许公开的字段。
-- 危险或错误的导航地址不能形成可执行脚本；敏感配置仅授权管理员可修改。
+- 公开URL与媒体引用必须合法，不形成可执行脚本或暴露凭据；敏感配置仅授权管理员可修改。
 
 验收：修改配置后网站正确更新，匿名 API 和浏览器源码不包含服务端秘密。
 
@@ -243,7 +243,7 @@ Next 迁移是待确定技术方案；需要验证内容编辑器和供应商管
 | A-01 全新安装 | 公开文档 → Docker → Setup → 管理员登录 → 空站点可用；重复初始化被拒绝 | 干净部署、浏览器、CLI | PB-08、PB-09、PB-13 |
 | A-02 内容发布 | 创建分类/文章 → 上传封面 → 存草稿 → 预览 → 发布 → 公开列表与正文可读 | 浏览器、CLI、原始 HTML | PB-03、PB-04、PB-05 |
 | A-03 发布隔离 | 发布 v1 → 保存 v2 草稿 → 匿名仍见 v1 → 发布 v2 → 撤下 → 匿名不可读 | CLI、缓存检查、浏览器 | PB-03、PB-05 |
-| A-04 网站配置 | 修改名称、Logo、导航、页脚与 SEO → 官网更新；公开响应不含秘密 | CLI、浏览器、HTML | PB-01、PB-06、PB-11 |
+| A-04 网站配置 | 修改公开地址、Logo、按语言名称/描述与SEO及启用语言 → 官网更新；固定导航不要求后台配置，公开响应不含秘密 | CLI、浏览器、HTML | PB-01、PB-06、PB-11 |
 | A-05 多语言 | 维护两种译文 → 分别发布 → 切换语言；缺失译文与 sitemap 符合规则 | CLI、浏览器、索引检查 | PB-05、PB-07 |
 | A-06 权限 | 编辑者可做被授予的编辑操作；配置、角色、秘密等越权请求被服务端拒绝 | 具名 CLI actor、浏览器 | PB-02、PB-08、PB-11 |
 | A-07 账号与登录 | 基础登录 → 平台用户/来源可查 → 登出/停用 → 受保护访问失效；未发布方式不可用 | CLI、浏览器 | PB-08 |
@@ -263,28 +263,27 @@ Next 迁移是待确定技术方案；需要验证内容编辑器和供应商管
 
 ## 6. 当前实现基础与已知缺口
 
-以下是需求制定时的代码观察，不是逐条验收结果。
+以下为当前源码与证据核对，详细功能验证层级见 [后台清单](public-build/ADMIN_FUNCTION_VERIFICATION.md)；归档记录只证明其日期和环境，当前生产候选仍需复验。
 
-| 范围 | 实现基础 | 本版需要核实/补齐 |
+| 范围 | 当前实现 | 本版缺口 |
 | --- | --- | --- |
-| 后台 | [现有路由](../packages/optimus-ui/src/constants/routes.js)、[供应商面板注册](../packages/optimus-ui/src/pages/auth-console/providers/panel-registry.js)；CRA/Ant Design | 首版入口与权限；Next 迁移成本；现有供应商面板依赖 Ant Design Form |
-| 内容 | [文章模型](../packages/optimus-api/src/system/article/entities/article.entity.ts)、[版本模型](../packages/optimus-api/src/system/article-version/entities/article-version.entity.ts)、[公开接口](../packages/optimus-api/src/system/article/public-article.controller.ts) | 已有草稿/发布和版本字段，但本文规定的公开隔离、预览、保存反馈与刷新需要逐项验证；文章/版本模型未见语言及译文关系 |
-| 官网/博客 | [博客页](../packages/optimus-next/src/app/[locale]/blog/page.tsx)、[sitemap](../packages/optimus-next/src/app/sitemap.ts) | 已接线：服务端渲染、按语言前缀；sitemap 按启用语言与已发布内容生成，域名取自站点配置 |
-| 安装 | [Dockerfile](../Dockerfile)、[生产 Compose](../docker-compose.prod.yml) | Docker 安装层只复制部分 workspace 包清单；需验证完整依赖、默认 CMS 拓扑、媒体初始化与健康状态；尚未完成本版干净安装 |
-| 恢复 | [备份模块](../packages/optimus-api/src/system/database-backup/README.md) | 当前数据库导出基于 MySQL，不代表 SQLite 或包含媒体的完整恢复已具备；按声明支持的组合演练 |
-| 认证 | [认证架构](AUTH_ARCHITECTURE.md)、[当前验收边界](AUTH_ACCEPTANCE.md) | 复用已交付模型与适配器；真实云凭据、投递和跨供应商证明对照按已有待办，不一概宣称全部完成 |
-| 自动化 | [CLI](../packages/optimus-cli/README.md) | 已有稳定 API 调用与身份能力；本版内容、安装与恢复场景仍需组合并留证 |
-| 开源 | 仓库代码与当前文档 | 尚未找到项目许可证；本轮没有完成 Git 历史秘密、依赖可达风险或公开镜像检查 |
-| 对外说明 | [当前文档入口](README.md)、[安全说明](SECURITY_FOR_CUSTOMERS.md) | 发布前核对“已上线/已验证”等措辞与实际交付，避免把规划能力写成首版事实 |
+| 后台 | [mosaic-admin](../packages/mosaic-admin/README.md)，Next + 官方shadcn，真实工作区已含内容/媒体/站点/词条/用户/认证/服务治理 | 个人/帮助无效入口，账号/角色/C端用户写操作、编辑器窄屏/键盘和故障深度验收；`/demo`不计实际功能 |
+| 内容与媒体 | 版本发布边界、译文、Tiptap、真实上传/复制/选取/匿名图片已实现并有分模块验收 | 同一当前候选的v1/v2隔离、local存储公开/私有与Docker图片持久化复验 |
+| 官网/博客 | [SSR博客](../packages/optimus-next/src/app/[locale]/blog/page.tsx)、[sitemap](../packages/optimus-next/src/app/sitemap.ts)、SDK动态文案示例 | 当前部署后的域名/HTTPS、更新时限、完整页面可用性与公开资料一致性 |
+| 安装 | [Dockerfile](../Dockerfile)已有core/portal/admin target，[CMS Compose](../docker-compose.cms.yml)为Redis+SQLite+local+三端 | 历史容器验证存在，但包含测试安装状态；当前production空卷Setup、构建上下文/镜像检查与完整持久化需补验 |
+| 恢复 | 旧备份模块和可信服务器CLI恢复入口保留 | T09明确延期，尚无完整跨实例恢复；不把卷重建当成整套恢复 |
+| 认证 | 来源/项目/目录/高级面板、实际AuthSDK本地链路 | 高级动作、真实云授权、投递与远程供应商设置/轮换分项验收；不扩充为全供应商发布门槛 |
+| 质量 | 已有BFF/SQLite/SDK和真实浏览器检查，Core/后台构建记录 | 不同版本证据统一复验；全库类型/旧失败suite分类、性能与对比度仍需记录 |
+| 开源/对外 | 当前指南和部分接入文档已存在，MIT方向已定 | 根LICENSE/SECURITY/CONTRIBUTING/CHANGELOG、历史秘密/镜像与生产依赖处置、公开演示和Release尚未闭环 |
 
 ## 7. 待决定事项
 
 | 编号 | 决策 | 当前建议/限制 |
 | --- | --- | --- |
 | D-01 | 对外名称、定位与品牌资产 | **已定：Mosaic Base**（简称 Mosaic），独立运营，主 Logo 为紫色 B2“三模块＋两层”；A3、B3、C1 保留为用途待定的备用变体。Foundation 是可共享的技术基础，不作为本产品名或 Logo 来源。产品是可自部署的应用平台，CMS 是首个内置应用，不追加到名称。当前资产和使用规则见 [品牌指南](BRAND.md)。技术命名迁移尚未实施：scope 候选 `@mosaic-base/*`，CLI `mosaic`，变量 `MOSAIC_*`，请求头 `x-mosaic-*`；数据库表保留 `op_*` |
-| D-02 | 开源许可证、资产许可与贡献方式 | **已定：MIT**（2026-10-05；先前曾选 AGPL-3.0，调研同类产品后改为 MIT）。全仓统一，不再区分 SDK 与应用。待定子项：版权持有人（个人 / 公司主体）、Mosaic Base 名称与 Logo 的品牌使用声明、贡献方式（建议 DCO），见 [执行计划 §2.1](public-build/EXECUTION_PLAN.md)；`LICENSE` 与各包 `license` 字段在 T10 落地 |
-| D-03 | 后台技术方案及页面范围 | **2026-10-05 重新决定：实现新版本后台，后续在新版本上工作**，不再沿用 `optimus-ui` 演进（其在新后台覆盖相应功能前保持原样）。技术栈沿用 T01 评估结论（Next App Router），T04 方案阶段复核；界面按 PB-02 用 shadcn/ui 标准组件库方式。原「首版九类工作区」范围随 T04 重新确认 |
-| D-04 | Docker 支持组合与官方演示环境 | 已定默认 SQLite + Redis + 对象存储 + Core/Portal/Admin/Better Auth；**默认存储改为内置本地文件系统**（2026-10-05：MinIO 官方公开镜像已移除；首版面向单实例，不需要独立对象存储容器），S3 兼容后端作为可选，依据与约束见 [执行计划 §5.1](public-build/EXECUTION_PLAN.md)；CPU 仅声明实测组合，官方演示部署落实域名/服务器；MySQL 继续共用 TypeORM 迁移 |
+| D-02 | 开源许可证、资产许可与贡献方式 | **已定：MIT**（2026-10-05；先前曾选 AGPL-3.0，调研同类产品后改为 MIT）。全仓统一，不再区分 SDK 与应用。待定子项：版权持有人（个人 / 公司主体）、Mosaic Base 名称与 Logo 的品牌使用声明、贡献方式（建议 DCO），见 [执行计划](public-build/EXECUTION_PLAN.md)；`LICENSE` 与各包 `license` 字段在 T10 落地 |
+| D-03 | 后台技术方案及页面范围 | **2026-10-05 重新决定：实现新版本后台，后续在新版本上工作**，不再沿用 `optimus-ui` 演进（其在新后台覆盖相应功能前保持原样）。当前mosaic-admin已使用Next App Router与应用内官方shadcn。真实工作区范围和未迁移页面见功能验证清单，不能用预览稿导航推断全部功能完成 |
+| D-04 | Docker 支持组合与官方演示环境 | 当前默认组合是 SQLite + Redis + 本地文件存储 + Core/Portal/mosaic-admin；Better Auth、MySQL和对象存储不是基础CMS必需容器。CPU只声明实际验收组合；公网域名/HTTPS另验，见 [执行计划](public-build/EXECUTION_PLAN.md) |
 | D-05 | 首版语言、缺失译文及生效时限 | 已定中文/英文；短文案默认语言回退，未发布文章译文不伪装已发布；内容更新上限 60 秒 |
 | D-06 | 官方后台演示是否允许编辑 | **已定：公开演示不可编辑**（2026-10-05）。不发放管理员账号，目前演示实例由维护者自用，想编辑的人通过自部署。访客体验限于官网、博客、文档与自部署路径；后台以截图 / 视频呈现 |
 | D-07 | 首版版本与维护承诺 | 已定目标 v0.1.0-alpha；公开发布时固定实际版本，用户数据保护与破坏性变化说明独立于 dev 测试数据规则 |
@@ -302,44 +301,29 @@ P1 候选：版本记录查看与取回、多人并发编辑冲突保护、站�
 
 ## 9. 整体任务进度
 
-**本表是整体状态的唯一入口。** 状态按**当前基线实况**填写，不沿用历史分支上的闭环声明。
+**本表是整体状态的唯一入口。** 当前工作分支为main；`public-build/v2-baseline`是历史回退点，不包含后续全部交付。源代码、真实工作区和各日期验收一起核对，不能将旧基线缺失、过程稿勾选或某次测试数量当成当前完成度。
 
-**基线：tag `public-build/v2-baseline`。** 该基线从原 `main` 分叉，保留了数据与业务层、
-需求文档与原界面，但**不包含**早期分支另建的视觉层（`design-system` 包、`optimus-admin`）
-与 C 端语言路由。详见 [Public Build 基线](public-build/BASELINE.md) 与
-[现状总览](public-build/CURRENT_STATE.md)。
+AI翻译等待Agent基础；T09备份恢复和三项业务服务按用户决定延期。模块验收通过不等于整版发布通过，不计算缺乏统一权重的“完成百分比”。
 
-任务状态以表中每项实际范围与验收为准，不再沿用基线时的汇总比例。AI 翻译等待 Agent 基础，T09 备份恢复按用户要求延期。
-
-| 任务 | 可交付结果 | 依赖 | 状态 | 基线实况 / 缺口 | 证据 |
+| 任务 | 可交付结果 | 依赖 | 当前状态 | 剩余范围 / 限制 | 依据 |
 | --- | --- | --- | --- | --- | --- |
-| [T01 发布范围与技术决策](public-build/tasks/01-release-baseline.md) | 首版页面、后台方案、部署/语言基线与阶段安排 | 无 | **已闭环** | 决策已落定。注意 D-03/D-04 的后台与 Docker 前提与当前基线不符，见下方说明 | [决策已部分失效](history/public-build-v1-deliverables/TECHNICAL_BASELINE.md)、[核对记录](history/public-build/T01_BASELINE_REVIEW.md) |
-| [T02 Docker 与首次安装](public-build/tasks/02-runtime-install.md) | 干净部署 → Setup → 登录 → 重建保留数据 | T01 | **需重做** | `docker-compose.cms.yml`（146 行、8 服务）与整个 `docker/` 目录不在基线；`Dockerfile` 仅 1 个 target（原 7 个）。根 `Dockerfile` 与 `docker-compose.prod.yml` 尚在 | [验收](history/public-build/T02_RUNTIME_ACCEPTANCE.md) |
-| [T03 品牌与设计组件](public-build/tasks/03-brand-design-system.md) | 品牌、Logo、设计变量、shadcn 组件与范例 | T01 | **部分留存** | Mosaic Base/B2 品牌与备用变体已固定；新后台表单、侧栏和列表实际使用官方 shadcn 组件、浅深语义变量，来源与许可已记录。跨应用复用继续按后续页面接入验收，公开品牌使用声明由 T10 落实 | [品牌指南](BRAND.md)、[新后台组件用法](../packages/mosaic-admin/README.md)、[本轮基础验收](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md) |
-| [T04 后台入口与权限工作台](public-build/tasks/04-admin-workspace.md) | Setup/登录 → 角色导航 → 工作台 → 退出/异常 | T01、T03 | **已闭环** | 新 mosaic-admin 支持 Setup、验证码登录、HttpOnly 会话、权限导航、退出及过期/故障重试；动态应用目录与真实 iframe 宿主补齐服务限定身份、第三方隔离和主题/语言同步。生产 Caddy/Docker 切换由 T02 处理 | [新后台用法](../packages/mosaic-admin/README.md)、[基础验收](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)、[嵌入验收](../openspec/changes/archive/2026-10-10-public-build-admin-embed-parity/verification.md) |
-| [T05 内容与媒体发布](public-build/tasks/05-content-media-publishing.md) | 分类/文章 → 图片 → 草稿/预览 → 发布/撤下 → 公开读取 | T04 | **部分留存** | 新后台已有分类、Tiptap 编辑、真实媒体上传/选取、草稿、授权预览与发布/撤下，按已归档模块验收；整版复验与部署仍需收口，不能以早期只读列表描述当前能力 | [本轮只读列表验收](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)、[历史数据层验收](history/public-build/T05_CONTENT_MEDIA_ACCEPTANCE.md) |
-| [T06 站点配置与官网博客](public-build/tasks/06-site-config-portal.md) | 后台改内容/配置 → SSR 官网博客 → SEO/缓存正确 | T03、T05 | **已完成** | 站点配置只保留通用 7 字段（publicUrl/logo/name/seo/语言）；首页/页脚迁出到内容层；T07 译文闭环与 T07 收尾（搜索/新闻跳转/查看文档按钮）已完成 | [本轮站点瘦身](../openspec/changes/archive/2026-10-10-public-build-site-config-slim/verification.md)、[Portal 验收](public-build/PORTAL_WIRING_ACCEPTANCE.md) |
-| [T07 内容与界面多语言](public-build/tasks/07-localization.md) | 译文分别发布 → 语言切换 → 正确 URL/索引与本地字典 | T06 | **已完成（后台窄屏未测）** | 后台新增译文工作区（按站点启用语言显示 当前/已发布/草稿/已撤下/缺失、创建译文、撤下、列表译文列）；C 端文章页切换指向译文本身并隐藏无译文语言，补 `x-default`、中英文案与 404 前缀，sitemap 不再含混合语言模板页；A-05 在真实浏览器与未登录视角下通过，Portal 在 360/768/1440 不溢出。未做：Accept-Language 协商、标签筛选、模板页翻译；后台编辑页窄屏、键盘操作未测 | [Portal 验收](public-build/PORTAL_WIRING_ACCEPTANCE.md)、[本轮验收](../openspec/changes/archive/2026-10-10-public-build-t07-translation-closure/verification.md) |
-| [T08 用户与认证管理](public-build/tasks/08-users-auth-management.md) | 管理账号/角色/来源 → 登录 → 停用/退出 → 受控恢复 | T04 | **已完成** | 新后台支持运营账号、角色与 C 端用户；认证控制台补齐来源接入/检查/方式导入、项目发布/公开预览、目录/关联策略/争议与归档恢复。认证控制面保持超级管理员边界，供应商凭据密写不回显；实际 AuthSDK 本地注册登录、来源撤销及恢复为暂停验证通过。云授权、邮件/SMS 和远程凭据轮换另按真实供应商验收 | [账号验收](../openspec/changes/archive/2026-10-09-public-build-t08-users-auth/verification.md)、[认证闭环](../openspec/changes/archive/2026-10-10-public-build-auth-console-parity/verification.md) |
-| [T09 完整数据备份与恢复](public-build/tasks/09-backup-recovery.md) | 备份 → 干净实例恢复 → 账号/配置/文章/图片可用 | T02、T05 | **延期** | 后端备份模块在（`system/database-backup`）；跨实例恢复演练未做 | — |
-| [T10 开源安全与使用文档](public-build/tasks/10-open-source-readiness.md) | 许可/秘密/依赖处置 → 公开指南 → 首次部署/API 接入 | T01–T09 | **未开始** | `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md` 均缺失；许可证已定 MIT，版权主体等子项待落实；Dependabot 报 555 项依赖漏洞（28 critical），待按生产可达范围复核 | — |
-| [T11 官方演示部署](public-build/tasks/11-official-demo.md) | 同版公网演示 → 受限体验 → 数据边界/清理 → 文档入口 | T06–T10 | **未开始** | 无演示域名/服务器；公开演示已定只读，不外发管理员账号 | — |
-| [T12 整版验收与公开发布](public-build/tasks/12-public-release.md) | A-01–A-12 复验 → 标签/镜像/演示一致 → 发布与反馈 | T01–T11 | **未开始** | 根 `version: 0.0.1`；无 `CHANGELOG`；目标 `v0.1.0-alpha` | — |
-| [T13 商业计划书与产品演示材料](public-build/tasks/13-business-plan-product-presentation.md) | 原稿更新 → 产品/商业叙事 → 实机演示 → 可分发材料 | T12 | **未开始（发布后）** | 原稿未在仓库定位；D-08 未定 | — |
+| [T01 范围与技术决策](public-build/tasks/01-release-baseline.md) | 首版范围、技术与部署方向 | 无 | **方向已定** | 原需求PB-10/发布门槛需与备份延期显式对齐；MIT版权主体和公开品牌声明尚未落实 | [当前计划](public-build/EXECUTION_PLAN.md)、D-01–D-08 |
+| [T02 Docker与首次安装](public-build/tasks/02-runtime-install.md) | 干净部署、Setup、登录、持久化 | T01 | **实现存在，验收不完整** | 三target/四服务Compose已有；production空卷Setup、当前媒体字节与重建、构建上下文及镜像检查缺证据 | [Docker记录](../openspec/changes/archive/2026-10-09-public-build-t02-docker-install/verification.md)、[部署指南](SELF_HOSTING.md) |
+| [T03 品牌与组件](public-build/tasks/03-brand-design-system.md) | 品牌、官方shadcn、主题与组件用法 | T01 | **后台模块已验收** | 没有自建UI组件包；全页/跨应用/对比度及公开品牌使用声明仍需相应验收 | [品牌](BRAND.md)、[界面验收](../openspec/changes/archive/2026-10-11-admin-ui-language-component-parity/verification.md) |
+| [T04 入口与权限](public-build/tasks/04-admin-workspace.md) | Setup/登录、权限导航、退出/错误 | T01、T03 | **基础模块已验收** | 个人/帮助链接无实际页；跨设备管理员JWT撤销未实现，公网部署未验 | [基础](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)、[嵌入](../openspec/changes/archive/2026-10-10-public-build-admin-embed-parity/verification.md) |
+| [T05 内容与媒体](public-build/tasks/05-content-media-publishing.md) | 分类、编辑、媒体、预览、发布/撤下 | T04 | **主要功能有验收，候选复验未完成** | 当前新后台/local/production组合的A-02/A-03、媒体权限和Docker持久化统一验收；历史版本回滚不是已交付能力 | [分类](../openspec/changes/archive/2026-10-09-public-build-m1-categories/verification.md)、[编辑器](../openspec/changes/archive/2026-10-09-public-build-m2-article-editor/verification.md)、[发布](../openspec/changes/archive/2026-10-09-public-build-m4-publish-workflow/verification.md)、[媒体](../openspec/changes/archive/2026-10-10-public-build-m07-media-usability/verification.md) |
+| [T06 配置与官网博客](public-build/tasks/06-site-config-portal.md) | 通用配置、SSR、SEO与语言URL | T03、T05 | **已实现，部分验证** | 配置已瘦身；当前表单逐字段保存到Portal/SEO、域名/HTTPS与更新时限补验；旧导航/页脚配置记录已被替代 | [瘦身](../openspec/changes/archive/2026-10-10-public-build-site-config-slim/verification.md)、[英文默认](../openspec/changes/archive/2026-10-11-english-bootstrap-defaults/verification.md) |
+| [T07 多语言](public-build/tasks/07-localization.md) | 文章译文、UI双语、动态词条与SDK | T06 | **主链已验收，完整体验未验** | 后台编辑器360/768、完整键盘/故障回归缺证据；模板页整体翻译和独立CSR案例不是当前验收范围 | [译文](../openspec/changes/archive/2026-10-10-public-build-t07-translation-closure/verification.md)、[词条](../openspec/changes/archive/2026-10-10-public-build-i18n-admin-parity/verification.md)、[后台双语](../openspec/changes/archive/2026-10-11-admin-ui-language-component-parity/verification.md) |
+| [T08 用户与认证](public-build/tasks/08-users-auth-management.md) | 账号/角色、C端用户、来源/项目与恢复 | T04 | **已实现，部分验证** | T08主要API/CLI；新后台完整账号/角色/C端用户写流程、改密/重置与恢复、高级认证动作需补验；云授权/投递独立说明 | [用户API验收](../openspec/changes/archive/2026-10-09-public-build-t08-users-auth/verification.md)、[认证主链](../openspec/changes/archive/2026-10-10-public-build-auth-console-parity/verification.md)、[功能清单](public-build/ADMIN_FUNCTION_VERIFICATION.md) |
+| [T09 完整备份恢复](public-build/tasks/09-backup-recovery.md) | 干净实例恢复内容与图片 | T02、T05 | **明确延期** | 无完整跨实例演练；不得声称卷重建即完整恢复 | [待办](../TASKS.md) |
+| [T10 开源准备](public-build/tasks/10-open-source-readiness.md) | 许可、安全处置与公开接入资料 | T01–T08；T09延期范围待对齐 | **未闭环** | 指南已有，根许可证/安全/贡献/变更记录缺失；秘密/镜像/生产依赖核对未完成，不沿用旧漏洞总数 | [文档入口](README.md)、[当前计划](public-build/EXECUTION_PLAN.md) |
+| [T11 官方演示](public-build/tasks/11-official-demo.md) | 同版公网只读体验与资料 | T06–T10 | **未见当前版本部署验收** | 域名/HTTPS、只读数据边界与可用入口未验；不外发管理员账号 | D-06、[任务要求](public-build/tasks/11-official-demo.md) |
+| [T12 整版发布](public-build/tasks/12-public-release.md) | 同版场景、标签/镜像/文档与反馈 | T01–T11，明确延期除外 | **尚未进行候选发布验收** | A-01–A-12尚未在同一候选提交/镜像统一验证；版本目标v0.1.0-alpha不是已发布事实 | [主场景](#5-首版验收主场景) |
+| [T13 商业与演示材料](public-build/tasks/13-business-plan-product-presentation.md) | 按已发布产品更新商业与演示资料 | T12 | **发布后，未开始** | 原稿/受众/格式仍需明确，不阻塞首版开发 | D-08 |
 
 ### 9.1 状态含义
 
-| 状态 | 含义 |
-| --- | --- |
-| **已闭环** | 验收、文档、证据齐备，且产物**在当前基线里实际可用** |
-| **部分留存** | 数据/业务层已在本版交付并验证；界面层或缺、或在早期分支、或未同步到基线 |
-| **需重做** | 声称交付的产物在当前基线里缺失或被替换为更早版本 |
-| **未开始** | 尚未启动技术细化或实现 |
-
-历史分支 `release/public-build-v0.1` 上，T01–T07 曾全部标为"已闭环"。**该结论对数据层成立、
-对界面层不成立**——界面层产物（`design-system`、`optimus-admin`）与 C 端语言路由未纳入当前基线。
-本表以基线实况为准，不继承该结论。旧分支与其三重备份完整保留，见
-[基线文档 §7](public-build/BASELINE.md)。
+“模块已验收”仅说明表中具体模块与证据范围；“部分验证”表示仍缺同类功能的动作或环境；“候选复验未完成”表示不能用不同日期/不同UI/不同存储的结果合成整版通过。延期保持未完成事实。功能层证据以[后台实现与验证清单](public-build/ADMIN_FUNCTION_VERIFICATION.md)为准。
 
 ### 9.2 与基线无关、但为闭环必需的未编号工作
 
@@ -351,20 +335,6 @@ P1 候选：版本记录查看与取回、多人并发编辑冲突保护、站�
 
 基础服务治理不另混入 T09 备份：`/services` 已完成登记/发现、Gateway 状态、声明审批、安装失败/重试及事件，并保护内置服务；见 [服务验收](../openspec/changes/archive/2026-10-10-public-build-service-ops-parity/verification.md)。子应用宿主沿用该目录，不表示 module 微前端或具体业务服务的全部页面已经迁完。
 
-### 9.3 T01 决策与基线的不一致
+### 9.3 历史记录的使用边界
 
-[T01](public-build/tasks/01-release-baseline.md) 已闭环，但它确定的两项前提在当前基线上不成立，
-实施对应任务前需要重新确认：
-
-- **D-03（后台技术方案）**：原定"独立 Next App Router 后台"，该后台（`optimus-admin`）不在基线里。**已于 2026-10-05 重新决定为新建后台**，见 §7。
-- **D-04（Docker 组合）**：定为默认 SQLite + Redis + 对象存储 + Core/Portal/Admin/Better Auth（对象存储已于 2026-10-05 改为默认内置本地文件系统），
-  而承载它的 `docker-compose.cms.yml` 不在基线里。
-
-## 10. 文档与后续执行
-
-- 本文维护首版目标、范围、要求和验收主场景；[平台能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md) 描述更长期的平台方向。
-- 已按可交付能力拆分需求说明，见 [任务说明目录](public-build/tasks/)；每份说明只定义该项的需求目标、依赖、验收标准与边界，不包含实施步骤。
-- 本文与任务说明只定义要求与验收标准；实现方案、执行明细与过程记录按 [文档治理规则](DOCUMENTATION.md) 另行存放。
-- 发布判据：P0 主场景通过，关键阻断与安全风险有明确处置，源码/镜像/演示版本一致，首次使用者可依公开文档完成业务链路。
-
-技术参考：shadcn/ui 提供可自行维护的组件源码，[官方说明](https://ui.shadcn.com/docs)；Multi-Zones 按应用路径拆分且跨 Zone 导航重新加载，[Next.js 官方说明](https://nextjs.org/docs/app/guides/multi-zones)；Compose 可按服务授权挂载秘密，应用仍需支持读取相应配置，[Docker 官方说明](https://docs.docker.com/compose/how-tos/use-secrets/)。以上参考服务于后续技术选型，不替代业务验收。
+早期v1使用过被否决的视觉层，v2基线又缺少当时新界面；二者均为历史时点。当前main已有mosaic-admin和C端数据接线，不再重复“新后台/Compose不存在”的旧描述。[v2快照](history/public-build/BASELINE_V2_2026-10-05.md)、[旧执行计划](history/public-build/EXECUTION_PLAN_BEFORE_REVIEW_2026-10-11.md)与[过程索引](history/public-build/README.md)供追溯。历史记录保留原限制和未完成项，不按归档数量判定Public Build完成。

@@ -1,0 +1,64 @@
+# 新后台实现与验证清单
+
+本页核对 mosaic-admin 的真实工作区、Core/BFF 调用和已有验收。整体发布进度只在 [主需求 §9](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度) 维护。`/demo/*` 是界面外观稿，不作为真实业务实现或验收证据。
+
+本次核对基于源码与已有记录，没有启动服务、重跑业务测试或重新视觉审核全部截图。历史验收证明其记录日期、代码和环境下的行为；后续实现仍存在时可作为依据，但公开发布必须在同一候选版本复验。
+
+“已实现”来自源码直接观察；“已验证”指所链接验收记录明确描述的检查，本次不重新证明历史测试。对未找到足够记录的动作标记为待验，不断言它从未被任何人测试过。
+
+## 如何读验证状态
+
+| 表述 | 含义 |
+| --- | --- |
+| 真实浏览器验收 | 记录中实际操作新后台或访客页面并核对结果，注明是否临时数据库、示例服务或真实供应商 |
+| 真实 API / SQLite 验证 | 请求或数据库行为已测，但不自动表示用户在新界面完成过全部操作 |
+| fixture / 单元验证 | 验证局部边界或错误分支，不代表生产部署或供应商可用 |
+| 实现存在、证据不足 | 可见源码与调用，尚无足够的对应操作验收记录 |
+| 未实现 / 延期 | 真实工作区没有该能力，或按产品决定暂不开放 |
+
+## 真实工作区的功能与证据
+
+| 功能 / 路径 | 已实现的能力 | 验证到哪一层 | 还缺什么 |
+| --- | --- | --- | --- |
+| Setup `/setup` | 创建站点/首个管理员，重复安装和并发保护；英文默认数据，双语内容保留 | [基础验收](../../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)、[种子验收](../../openspec/changes/archive/2026-10-11-english-bootstrap-defaults/verification.md)：完整 Core、临时 SQLite、真实浏览器；并发 HTTP 测试 | 当前 production Docker 空卷初次 Setup；完整首次使用 onboarding 不是现有 Setup 本身 |
+| 登录、导航、退出 | 验证码/密码、HttpOnly Cookie、权限导航、过期/停用拒绝、故障重试 | 基础验收含正常验证码登录、退出和权限/故障；[BFF 测试](../../packages/mosaic-admin/tests/session.test.ts)验证 Origin、HTTPS Cookie、故障/过期 | 公网 HTTPS/origin；跨设备管理员 JWT 撤销未实现，退出只清当前浏览器 Cookie |
+| 工作台 `/` | 真实账号信息、文章入口和权限提示 | 浏览器进入/身份回读已验收，见基础验收 | [工作台源码](../../packages/mosaic-admin/src/app/%28workspace%29/page.tsx)没有业务统计仪表盘；不能把预览稿统计当成已接入 |
+| 分类 `/categories` | 创建/编辑/删除、树形展示、搜索、分类配置、内置分类保护 | [M1](../../openspec/changes/archive/2026-10-09-public-build-m1-categories/verification.md)有真实 BFF/API 和浏览器增改删循环；新版英文页面/表头检查通过 | 文章数量统计显示、删除时迁移文章、展开折叠不属于已验收能力；当前窄屏与完整键盘操作需补验 |
+| 文章列表 `/articles` | 搜索、状态/语言筛选、分页、译文状态和编辑入口 | [译文验收](../../openspec/changes/archive/2026-10-10-public-build-t07-translation-closure/verification.md)含实际列表状态；[搜索记录](../history/public-build/T07_SEARCH_AND_DOCS_ACCEPTANCE.md)含 SQLite 查询；新版页面读取检查通过 | 当前页面无分类筛选控件；不要沿用“分类/语言/状态均可筛选”的旧说明。列表窄屏/完整分页交互需补验 |
+| 编辑器 `/articles/editor/*` | Tiptap、标题/摘要/正文、slug、分类、封面、SEO、权重、保存/发布/撤下、未保存提示 | [M2](../../openspec/changes/archive/2026-10-09-public-build-m2-article-editor/verification.md)和[媒体可用性](../../openspec/changes/archive/2026-10-10-public-build-m07-media-usability/verification.md)有真实编辑/插图/保存/发布；新版切换语言保留草稿已测 | 全编辑器 360/768、长文案、键盘流程与失败保留输入需当前版本复验；跨侧栏离开的拦截不能只凭 beforeunload 判断已覆盖 |
+| 发布隔离与授权预览 | 当前草稿/对外版本分离、签名预览、Portal 渲染、预览 noindex、发布/撤下 | [M4](../../openspec/changes/archive/2026-10-09-public-build-m4-publish-workflow/verification.md)有浏览器授权预览；[旧发布边界记录](../history/public-build/T05_CONTENT_MEDIA_ACCEPTANCE.md)与现行公开版本查询为数据层依据 | 在当前新后台 + local provider + production 镜像完整复验 v1→v2草稿→预览→发布→撤下及缓存时限；旧 Quill/MinIO 验收不能代替它 |
+| 版本与定时发布 | 编辑页显示当前/公开版本摘要；模型含 scheduledAt | [编辑页源码](../../packages/mosaic-admin/src/components/article-editor-form.tsx)可见实现 | **没有完整历史版本列表、取回/回滚、内容差异高亮或完整定时发布界面**；模型字段不算已完成工作流 |
+| 文章译文 | 同组新建译文、独立编辑/发布/撤下、缺失状态、语言内 slug、前台译文切换 | 译文验收含中文发布/英文404、双方发布、撤下单个语言、hreflang/canonical/sitemap、Portal 360/768/1440 | 后台译文操作的当前窄屏/键盘复验；更多语言仅可保存代码，Portal 全部 UI 翻译未完成 |
+| 媒体 `/media` 和选择器 | 真上传、原始文件名、搜索/公开私有筛选/分页、复制路径/完整链接、预览、正文光标插图与封面 | 媒体可用性记录：16项浏览器 + 6项选择器检查，真实剪贴板与匿名文章图片；SQLite查询/原名迁移及一次临时 MySQL 迁移 | 当前 Docker 上传字节与卷重建；非安全内网剪贴板降级、视频/音频等非图片预览、完整键盘流程未实测 |
+| 媒体权限与引用删除 | 匿名代理只读登记为 public 的文件；历史文章/站点引用拦截删除 | [代理源码](../../packages/optimus-api/src/system/oss/file-proxy.controller.ts)、旧媒体边界记录、[站点 HTTP 测试](../../packages/optimus-api/src/system/site/site.sqlite-integration.spec.ts) | 当前 local provider、公开/私有原图与缩略图、授权读取和 Docker 重建后统一验收；不把选择器禁用私有图当成完整服务端安全验证 |
+| 站点 `/site` | 公开地址、Logo、按语言名称/描述/SEO、默认和启用语言；品牌/SEO/语言三分区 | [M5](../../openspec/changes/archive/2026-10-09-public-build-m5-site-config/verification.md)为旧较宽契约；[瘦身](../../openspec/changes/archive/2026-10-10-public-build-site-config-slim/verification.md)与[英文种子](../../openspec/changes/archive/2026-10-11-english-bootstrap-defaults/verification.md)为当前范围，含 SQLite/HTTP/Portal | 瘦身后的全部字段在当前后台真实保存→匿名 Portal/SEO 生效；旧导航/页脚保存验收已不适用，相关字段已经删除 |
+| 动态词条 `/i18n` | 命名空间、词条多语言编辑、缺失筛选、备注、事务导入/导出、补缺 | [词条验收](../../openspec/changes/archive/2026-10-10-public-build-i18n-admin-parity/verification.md)：真实 SQLite、浏览器增改删/回导、只读写拒绝，增加 ja-JP 后回读 | AI 翻译延期；任意语言代码支持不等于后台静态界面已翻译成该语言 |
+| 词条 API/SDK/C端 | 匿名 API、I18nSDK 缓存/清理、博客搜索提示和 `/docs/sdk/i18n` SSR 示例 | 词条验收 + [撤下回归](../../openspec/changes/archive/2026-10-11-defer-business-subapps/verification.md)包含实际 SDK 与访客消费 | 独立 CSR 应用接入尚无同范围浏览器案例；目标译文缺失时 API 的中文源文回退与站点默认语言独立 |
+| 运营账号 `/users` | 列表/筛选、创建/编辑、角色绑定、启停、重置密码、删除和自身操作保护 | [T08](../../openspec/changes/archive/2026-10-09-public-build-t08-users-auth/verification.md)主要为真实 API/CLI；[新界面](../../openspec/changes/archive/2026-10-11-admin-ui-language-component-parity/verification.md)测读取/筛选/弹窗取消/自操作保护 | 新后台真实创建→编辑→绑定→启停→删除完整浏览器验收；重置 API 仍使用配置中的初始密码，需收口恢复语义，不能宣称一次性重置已实现 |
+| 角色 `/roles` | CRUD、动态授权目录、权限勾选、删除绑定保护 | T08有 API授权/越权/绑定保护；新界面验收含删除取消和焦点 | 新后台从创建角色到保存授权、另一个账号登录后的实际行为验收；不能把取消弹窗当成真实删除或保存授权已测 |
+| C端用户 `/client-users` | 列表、详情、外部身份信息、启用/封禁 | T08记录端点和权限；新界面有页面读取/英文文案检查 | 新后台详情与启停→实际 AuthSDK 会话失效的全流程未见充分验收；不提供完整删除/账号归属人工迁移能力 |
+| 认证 `/auth-providers` | 来源接入/配置/检查、方式导入、项目发布/预览、目录/策略、争议、归档、readiness与可用供应商设置 | [认证闭环](../../openspec/changes/archive/2026-10-10-public-build-auth-console-parity/verification.md)：9项真实浏览器/本地 AuthSDK、38项Core、13项BFF；来源创建、目录创建、发布、注册登录、吊销、恢复暂停 | 策略修改/争议操作等高级动作的逐项浏览器验收；Better Auth远程设置、云授权、邮件/SMS、秘密轮换未在此次新后台验证 |
+| 服务治理 `/services` | 登记/发现、状态、manifest审批、安装重试、事件、启停/删除、核心服务保护 | [服务验收](../../openspec/changes/archive/2026-10-10-public-build-service-ops-parity/verification.md)：真实示例服务、Gateway及13项浏览器；Core/Gateway222项、BFF14项 | 多机公网/HTTPS和部署后的实际探测；不代表三个业务服务已验收或开放 |
+| 嵌入 `/embed/{key}` | 权限菜单、服务限定120秒身份、续期、主题/语言、同源及第三方隔离 | [嵌入验收](../../openspec/changes/archive/2026-10-10-public-build-admin-embed-parity/verification.md)：24项生产后台浏览器，真实 Node示例服务与临时SQLite | 示例数据为进程内存；不代表三个业务、全部子应用界面或 module loader已完成 |
+| 后台中英/主题/控件 | 本地JSON、shadcn/Radix、标准表头/留白、浅深主题、部分移动/键盘检查 | 新界面验收21项，最新撤下回归32项；[组件审计](ADMIN_UI_COMPONENT_AUDIT.md)为检查约定 | 不含 `/demo` 或外部子应用；未完成每页360/768/1440、完整键盘、对比度、性能和所有错误态的统一验收 |
+
+## 未完成或暂不开放的真实功能
+
+| 范围 | 事实与去向 |
+| --- | --- |
+| 个人中心 / 帮助 | [头像菜单](../../packages/mosaic-admin/src/components/workspace-shell.tsx)指向 `/personal` 与 `/personal#help`，真实工作区没有对应页；仅 `/demo/personal` 存在。属于无效入口，应优先补齐或撤下 |
+| 表单、数据集合、字典、短链、ShortToken、操作日志、Agent管理页 | 旧后台或底层可能保留实现，新后台只有相关 `/demo` 外观稿，没有真实业务工作区；按[功能去向表](ADMIN_MIGRATION_REFERENCE.md)后续处理 |
+| 备份管理与完整恢复 | 新后台未提供完整工作区，T09明确延期；容器卷持久化必须单独验收，不能当跨实例恢复 |
+| 合伙人、营销、订单 | [撤下验收](../../openspec/changes/archive/2026-10-11-defer-business-subapps/verification.md)确认默认清单为空，旧Gateway/身份入口404，源码/业务数据保留；不显示“敬请期待”菜单 |
+| 旧演示活动 | 已退役，不恢复；独立嵌入开发示例为 `examples/mosaic-service` |
+| 浏览器测试入口 | 当前有效脚本为foundation-acceptance；package中的test:e2e仍指向旧Playwright默认命令，原配置/fixture不在，不能按旧README声称该命令已经验证 |
+
+## 发布前需要补的证据
+
+1. 当前生产 Docker空卷首次安装、真实验证码、非root数据卷、媒体字节与重建持久化。历史Docker记录存在，但“已初始化测试库”不是首次Setup通过。
+2. 新后台账户/角色/C端用户完整写操作、个人/帮助实际入口、重置密码与恢复语义。
+3. 当前local存储的媒体权限、发布v1/v2隔离与缓存时限，后台核心流程窄屏/键盘/失败场景。
+4. 构建上下文、镜像、公开内容安全与秘密边界；依赖按生产可达范围核对，不沿用旧漏洞总数或过时suite数。
+5. 同一候选版本的A-01–A-12验收、公开资料和演示部署。备份延期与原PB-10门槛需显式对齐，不伪造已完成恢复。
+
+以上缺口并不要求重做已验收模块；详细顺序见 [执行计划](EXECUTION_PLAN.md)。

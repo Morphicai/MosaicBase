@@ -32,4 +32,4 @@
 - [文章模型](../../../packages/optimus-api/src/system/article/entities/article.entity.ts)。
 - [版本模型](../../../packages/optimus-api/src/system/article-version/entities/article-version.entity.ts)。
 - [公开文章接口](../../../packages/optimus-api/src/system/article/public-article.controller.ts)。
-- Next 文章编辑器（`optimus-admin`）**不在当前基线**；[v1 操作指南（已废弃）](../../history/public-build-v1-deliverables/CONTENT_AND_MEDIA.md) 在。
+- [当前 mosaic-admin 编辑器](../../../packages/mosaic-admin/src/components/article-editor-form.tsx)和[后台实现与验证清单](../ADMIN_FUNCTION_VERIFICATION.md)。旧v1的Quill/MinIO记录不替代当前组合复验。

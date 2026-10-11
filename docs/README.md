@@ -8,12 +8,13 @@
 
 ## 发布需求
 
-- [首个 Public Build 需求与整体任务进度](PUBLIC_BUILD_REQUIREMENTS.md)：用户八项要求、必要补充、验收主场景，以及 12 个首版任务和 1 个发布后商业计划/产品演示任务的状态、依赖和说明入口。当前是规划，不代表已经交付。
-- [Public Build 基线](public-build/BASELINE.md)：当前有效基线的提交、内容边界、本机启动方式、测试现状与回退路径；后续闭环以此为准。
+- [首个 Public Build 需求与整体任务进度](PUBLIC_BUILD_REQUIREMENTS.md)：首版范围、验收主场景与唯一总进度表，区分实现、模块验收和候选发布。
+- [后台实现与验证清单](public-build/ADMIN_FUNCTION_VERIFICATION.md)：真实工作区实现了什么，哪些是浏览器/API/fixture证据，哪些未验证或未实现。
 - [执行计划](public-build/EXECUTION_PLAN.md)：从现在到公开发布要做什么、按什么顺序、哪些需要人决定。
-- [现状总览](public-build/CURRENT_STATE.md)：当前基线有什么、缺什么、哪些说法经不起核对；开始新任务前先读这份。
-- [Mosaic Base Admin](../packages/mosaic-admin/README.md)：新后台安装、登录、权限工作台、只读内容列表和 8090 开发入口。
-- [新后台基础验收](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)：全新 SQLite 的实际浏览器流程、权限与故障验证、截图及未覆盖范围。
+- [现状总览](public-build/CURRENT_STATE.md)：当前main能力和边界，不以旧基线快照描述后续交付。
+- [Mosaic Base Admin](../packages/mosaic-admin/README.md)：新后台真实页面、运行与接入说明，8090入口。
+- [自部署指南](SELF_HOSTING.md)：当前Compose/镜像与安装步骤草案，生产干净安装和支持组合仍待复验。
+- [Public Build过程与证据索引](history/public-build/README.md)：v1/v2、后续交付与取舍、验收环境和过期状态；不作为当前启动指令。
 - [v1 交付文档（已废弃）](history/public-build-v1-deliverables/)：上一版本的技术基线、Docker 自部署、品牌规范、后台、内容媒体、站点 Portal 六份说明。其视觉与界面已被否决，**不要据此实现**；仍有效的是需求与验收标准，见主需求文档。
 - [平台能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md)：长期平台目标，与首版发布范围分开维护。
 
