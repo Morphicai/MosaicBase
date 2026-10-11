@@ -23,10 +23,10 @@ export interface BuiltinCoreServiceConfig {
 
 export function builtinCoreServices(): BuiltinCoreServiceConfig[] {
     return [
-        { key: "mosaic-admin", name: "Mosaic Base 管理后台", baseUrl: process.env.MOSAIC_ADMIN_BASE_URL || "http://localhost:8090", healthPath: "/api/health", sortOrder: 15 },
+        { key: "mosaic-admin", name: "Mosaic Base administration", baseUrl: process.env.MOSAIC_ADMIN_BASE_URL || "http://localhost:8090", healthPath: "/api/health", sortOrder: 15 },
         {
             key: "optimus-api",
-            name: "平台服务(optimus-api)",
+            name: "Platform API (optimus-api)",
             baseUrl: process.env.OPTIMUS_API_BASE_URL || "http://localhost:8084/api",
             healthPath: "/health",
             metricsPath: "/metrics-lite",
@@ -35,7 +35,7 @@ export function builtinCoreServices(): BuiltinCoreServiceConfig[] {
         },
         {
             key: "agent-service",
-            name: "智能体服务(agent-service)",
+            name: "Agent service (agent-service)",
             baseUrl: process.env.AGENT_SERVICE_BASE_URL || "http://localhost:8088",
             healthPath: "/health",
             metricsPath: "/metrics-lite",
@@ -43,14 +43,14 @@ export function builtinCoreServices(): BuiltinCoreServiceConfig[] {
         },
         {
             key: "optimus-ui",
-            name: "管理基座(optimus-ui)",
+            name: "Legacy administration (optimus-ui)",
             baseUrl: process.env.OPTIMUS_UI_BASE_URL || "http://localhost:8082",
             healthPath: "/",
             sortOrder: 20,
         },
         {
             key: "optimus-next",
-            name: "C端官网(optimus-next)",
+            name: "Portal (optimus-next)",
             baseUrl: process.env.OPTIMUS_NEXT_BASE_URL || "http://localhost:8086",
             healthPath: "/",
             sortOrder: 30,

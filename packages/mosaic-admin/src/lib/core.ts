@@ -80,7 +80,7 @@ export async function articleDetail(token: string, id: string): Promise<ArticleD
 }
 
 /** 基线：站点配置读不到时退回中文 + 英文（PB-07 首版验证基线），不让编辑页因此打不开。 */
-const BASELINE_LANGUAGES: SiteLanguages = { defaultLanguage: "zh-CN", enabledLanguages: ["zh-CN", "en-US"] };
+const BASELINE_LANGUAGES: SiteLanguages = { defaultLanguage: "en-US", enabledLanguages: ["en-US", "zh-CN"] };
 
 /**
  * 站点的默认语言与启用语言。读公开站点接口（匿名可读），所以只有内容权限、

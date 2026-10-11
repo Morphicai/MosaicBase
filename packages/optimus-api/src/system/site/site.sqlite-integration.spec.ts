@@ -67,7 +67,7 @@ describe("public site settings HTTP boundary", () => {
         const publicSite = (await http().get("/api/public/site").expect(200)).body.data;
         // 公开面是单语言扁平形状：文案在顶层，且带上实际语言。
         expect(publicSite.name).toBe("First site");
-        expect(publicSite.language).toBe("zh-CN");
+        expect(publicSite.language).toBe("en-US");
         expect(publicSite.copyMissing).toBe(false);
         expect(publicSite).not.toHaveProperty("copy");
         expect(publicSite).not.toHaveProperty("defaultLanguage");
@@ -75,9 +75,9 @@ describe("public site settings HTTP boundary", () => {
         expect(publicSite).not.toHaveProperty("updatedAt");
         // 后台读的是存储形状，语言字段只在那一侧出现。
         const admin = (await http().get("/api/site").set("Authorization", authorization).expect(200)).body.data;
-        expect(admin.defaultLanguage).toBe("zh-CN");
-        expect(admin.enabledLanguages).toEqual(["zh-CN", "en-US"]);
-        expect(admin.copy["zh-CN"].name).toBe("First site");
+        expect(admin.defaultLanguage).toBe("en-US");
+        expect(admin.enabledLanguages).toEqual(["en-US", "zh-CN"]);
+        expect(admin.copy["en-US"].name).toBe("First site");
         expect(await app.get(Connection).getRepository("op_sys_document").count()).toBe(0);
         expect(await app.get(Connection).getRepository("op_sys_document_perm").count()).toBe(0);
     });
@@ -88,10 +88,10 @@ describe("public site settings HTTP boundary", () => {
         expect({ language: english.language, copyMissing: english.copyMissing, name: english.name }).toEqual({
             language: "en-US",
             copyMissing: false,
-            name: "Mosaic Base",
+            name: "First site",
         });
         const chinese = (await http().get("/api/public/site?language=zh-CN").expect(200)).body.data;
-        expect(chinese.name).toBe("First site");
+        expect(chinese.name).toBe("Mosaic Base");
 
         // 真正没有文案的已启用语言才走回退：加一个只有默认语言文案的启用语言。
         const config = (await http().get("/api/site").set("Authorization", authorization).expect(200)).body.data;
@@ -106,7 +106,7 @@ describe("public site settings HTTP boundary", () => {
             .expect(200);
         const fallback = (await http().get("/api/public/site?language=ja-JP").expect(200)).body.data;
         expect({ language: fallback.language, copyMissing: fallback.copyMissing, name: fallback.name }).toEqual({
-            language: "zh-CN",
+            language: "en-US",
             copyMissing: true,
             name: "First site",
         });
@@ -124,7 +124,7 @@ describe("public site settings HTTP boundary", () => {
             language,
             copyMissing,
         });
-        expect(copyOf(implicit)).toEqual(copyOf(chinese));
+        expect(copyOf(implicit)).toEqual(copyOf(english));
     });
     it("rejects anonymous writes, unknown secret fields and unsafe URLs without changing stored data", async () => {
         const config = (await http().get("/api/site").set("Authorization", authorization).expect(200)).body.data;
@@ -195,7 +195,7 @@ describe("public site settings HTTP boundary", () => {
             logoUrl: "/api/proxy/file/" + encodeURIComponent(file.fileKey),
             copy: {
                 ...config.copy,
-                "zh-CN": { ...config.copy["zh-CN"], name: "Changed site" },
+                [config.defaultLanguage]: { ...config.copy[config.defaultLanguage], name: "Changed site" },
             },
         };
         await http().put("/api/site").set("Authorization", authorization).send(changed).expect(200);

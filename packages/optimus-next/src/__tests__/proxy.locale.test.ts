@@ -62,11 +62,11 @@ describe("unprefixed content paths", () => {
         expect(location(response)).toBe("http://localhost:8086/en-US/blog/some-post?utm=a&x=1");
     });
 
-    it("falls back to zh-CN when the site configuration cannot be read at all", async () => {
+    it("falls back to en-US when the site configuration cannot be read at all", async () => {
         mockGateway({ siteFails: true });
         const response = await run("/");
         expect(response.status).toBe(301);
-        expect(location(response)).toBe("http://localhost:8086/zh-CN");
+        expect(location(response)).toBe("http://localhost:8086/en-US");
     });
 
     it("does not redirect a write", async () => {

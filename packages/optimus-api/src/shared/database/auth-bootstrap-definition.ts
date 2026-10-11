@@ -23,13 +23,13 @@ export interface AuthBootstrapDefinition {
 export const AUTH_BOOTSTRAP_DEFINITION: AuthBootstrapDefinition = {
     identityDomain: {
         domainKey: DEFAULT_CLIENT_IDENTITY_DOMAIN_KEY,
-        name: "默认 C端用户目录",
+        name: "Default client user directory",
         ownerScope: "system",
         enabled: true,
     },
     realm: {
         realmKey: DEFAULT_CLIENT_AUTH_REALM_KEY,
-        name: "默认 C端认证入口",
+        name: "Default client login",
         publicConfig: null,
         sessionPolicy: null,
         enabled: true,

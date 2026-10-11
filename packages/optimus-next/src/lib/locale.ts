@@ -10,7 +10,7 @@
  */
 
 /** 站点配置不可达且没有旧值可用时，proxy 回退到的默认语言。 */
-export const FALLBACK_LANGUAGE = "zh-CN";
+export const FALLBACK_LANGUAGE = "en-US";
 
 /**
  * URL 里的语言段只支持带地区的写法（`zh-CN`），不支持单独的 `zh`：

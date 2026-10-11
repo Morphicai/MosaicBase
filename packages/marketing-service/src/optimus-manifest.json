@@ -1,18 +1,18 @@
 {
   "manifestVersion": 1,
   "revision": 1,
-  "name": "营销服务(marketing-service)",
+  "name": "Marketing service (marketing-service)",
   "healthPath": "/health",
   "metricsPath": "/metrics-lite",
   "entryType": "embed",
   "embedPath": "/admin/",
-  "menuTitle": "营销服务",
+  "menuTitle": "Marketing service",
   "menuIcon": "NotificationOutlined",
   "permCode": "marketing-service:activity:read",
   "permissions": {
-    "activity": { "purpose": "营销活动与公开活动数据", "actions": { "read": { "source": "derived" } } },
-    "appointment": { "purpose": "预约与留资记录", "actions": { "read": { "source": "explicit" } } },
-    "reward-claim": { "purpose": "奖励发放记录", "actions": { "read": { "source": "explicit" }, "write": { "source": "explicit" } } }
+    "activity": { "purpose": "Marketing activities and public activity data", "actions": { "read": { "source": "derived" } } },
+    "appointment": { "purpose": "Appointments and lead records", "actions": { "read": { "source": "explicit" } } },
+    "reward-claim": { "purpose": "Reward distribution records", "actions": { "read": { "source": "explicit" }, "write": { "source": "explicit" } } }
   },
   "install": { "required": true, "version": 1 }
 }

@@ -5,24 +5,24 @@
   ],
   "manifestVersion": 1,
   "revision": 1,
-  "name": "订单服务(order-service)",
+  "name": "Order service (order-service)",
   "healthPath": "/health",
   "metricsPath": "/metrics-lite",
   "entryType": "embed",
   "embedPath": "/admin/",
-  "menuTitle": "订单管理",
+  "menuTitle": "Orders",
   "menuIcon": "ShoppingCartOutlined",
   "permCode": "order-service:order:read",
   "permissions": {
     "order": {
-      "purpose": "订单查询、下单与支付状态处理",
+      "purpose": "Order queries, creation and payment status",
       "actions": {
         "read": { "source": "derived" },
         "write": { "source": "derived" }
       }
     },
     "product": {
-      "purpose": "商品目录维护与上下架",
+      "purpose": "Product catalog and listing status",
       "actions": {
         "read": { "source": "derived" },
         "write": { "source": "derived" }

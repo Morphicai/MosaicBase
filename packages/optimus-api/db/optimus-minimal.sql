@@ -287,9 +287,9 @@ CREATE TABLE IF NOT EXISTS `op_sys_role` (
 -- Records of sys_role (Essential roles)
 -- ----------------------------
 BEGIN;
-INSERT IGNORE INTO `op_sys_role` (`id`, `name`, `remark`, `create_date`, `update_date`) VALUES (1, '管理员', '系统管理员，拥有所有权限', '2024-01-01 10:00:00.000000', '2024-01-01 10:00:00.000000');
-INSERT IGNORE INTO `op_sys_role` (`id`, `name`, `remark`, `create_date`, `update_date`) VALUES (2, '运营', '运营人员，拥有内容管理权限', '2024-01-01 10:00:00.000000', '2024-01-01 10:00:00.000000');
-INSERT IGNORE INTO `op_sys_role` (`id`, `name`, `remark`, `create_date`, `update_date`) VALUES (3, '普通用户', '普通用户，基础权限', '2024-01-01 10:00:00.000000', '2024-01-01 10:00:00.000000');
+INSERT IGNORE INTO `op_sys_role` (`id`, `name`, `remark`, `create_date`, `update_date`) VALUES (1, 'Administrator', 'System administration and resource access', '2024-01-01 10:00:00.000000', '2024-01-01 10:00:00.000000');
+INSERT IGNORE INTO `op_sys_role` (`id`, `name`, `remark`, `create_date`, `update_date`) VALUES (2, 'Content editor', 'Content editing and publishing', '2024-01-01 10:00:00.000000', '2024-01-01 10:00:00.000000');
+INSERT IGNORE INTO `op_sys_role` (`id`, `name`, `remark`, `create_date`, `update_date`) VALUES (3, 'Member', 'Basic workspace access', '2024-01-01 10:00:00.000000', '2024-01-01 10:00:00.000000');
 COMMIT;
 
 -- ----------------------------

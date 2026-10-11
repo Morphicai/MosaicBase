@@ -16,7 +16,7 @@ import { BRAND_NAME } from "@optimus/brand";
  * 记录"这个环境最初使用了哪个模板"，不是已有环境的自动升级开关；已有数据的修复
  * 或迁移仍必须使用 TypeORM migration。
  */
-export const BOOTSTRAP_DATA_REVISION = "2026-10-11.1";
+export const BOOTSTRAP_DATA_REVISION = "2026-10-11.2";
 
 /**
  * 单张表的种子数据描述。
@@ -72,9 +72,9 @@ export const roleSeed: SeedTableDefinition<RoleSeedRow> = {
     table: "op_sys_role",
     uniqueBy: ["id"],
     rows: [
-        { id: 1, name: "管理员", remark: "系统管理员，拥有所有权限" },
-        { id: 2, name: "运营", remark: "运营人员，拥有内容管理权限" },
-        { id: 3, name: "普通用户", remark: "普通用户，基础权限" },
+        { id: 1, name: "Administrator", remark: "System administration and resource access" },
+        { id: 2, name: "Content editor", remark: "Content editing and publishing" },
+        { id: 3, name: "Member", remark: "Basic workspace access" },
     ],
 };
 
@@ -623,7 +623,7 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
         {
             key: "optimus-api",
             scope: null,
-            name: "平台服务(optimus-api)",
+            name: "Platform API (optimus-api)",
             baseUrl: "http://localhost:8084/api",
             healthPath: "/health",
             metricsPath: "/metrics-lite",
@@ -664,7 +664,7 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
         {
             key: "agent-service",
             scope: null,
-            name: "智能体服务(agent-service)",
+            name: "Agent service (agent-service)",
             baseUrl: "http://localhost:8088",
             healthPath: "/health",
             metricsPath: "/metrics-lite",
@@ -685,7 +685,7 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
         {
             key: "optimus-ui",
             scope: null,
-            name: "管理基座(optimus-ui)",
+            name: "Legacy administration (optimus-ui)",
             baseUrl: "http://localhost:8082",
             healthPath: "/",
             metricsPath: null,
@@ -706,7 +706,7 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
         {
             key: "optimus-next",
             scope: null,
-            name: "C端官网(optimus-next)",
+            name: "Portal (optimus-next)",
             baseUrl: "http://localhost:8086",
             healthPath: "/",
             metricsPath: null,
@@ -727,7 +727,7 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
         {
             key: "zone-activity",
             scope: "activity",
-            name: "活动中心(zone)",
+            name: "Activity center (zone)",
             baseUrl: "http://localhost:8180",
             healthPath: "/activity",
             metricsPath: null,

@@ -55,13 +55,13 @@ describe('loadSeedRoles() 回归快照', () => {
         expect([...roles.keys()].sort()).toEqual([1, 2, 3]);
     });
 
-    it('ROLE_NAMES 内容符合种子数据（管理员/运营/普通用户）', () => {
+    it('ROLE_NAMES matches the English bootstrap role names', () => {
         // loadSeedRoles() 有填充 ROLE_NAMES 的副作用，先调用一次确保已填充
         loadSeedRoles();
         expect(ROLE_NAMES).toEqual({
-            1: '管理员',
-            2: '运营',
-            3: '普通用户',
+            1: 'Administrator',
+            2: 'Content editor',
+            3: 'Member',
         });
     });
 

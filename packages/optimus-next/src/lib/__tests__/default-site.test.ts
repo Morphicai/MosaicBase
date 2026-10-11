@@ -24,7 +24,7 @@ describe("default site configuration (slim)", () => {
 
     it("top-level neutral fields only (no homepage content)", () => {
         expect(config.publicUrl).toMatch(/^https?:\/\//);
-        expect(config.defaultLanguage).toBe("zh-CN");
+        expect(config.defaultLanguage).toBe("en-US");
         expect(config.enabledLanguages).toContain("zh-CN");
         expect(config.enabledLanguages).toContain("en-US");
         expect(config.seo).toBeDefined();

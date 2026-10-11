@@ -6,6 +6,8 @@
 
 新后台是 [mosaic-admin](../../packages/mosaic-admin/README.md)，入口为 8090，采用 Next App Router、应用内官方 shadcn 组件、本地中英文 JSON 与浅深主题。已有内容编辑/发布、真实媒体上传与选取、通用站点配置、文章译文、账号与角色、C 端用户管理。
 
+新安装采用英文系统默认数据：Administrator、Content editor、Member 三个角色，未填写姓名时的 System administrator，以及认证目录和服务标签。新站点默认语言为 en-US，同时启用 zh-CN；欢迎文章的中文内容与英文译文分别发布，后台界面语言独立切换。升级只修改仍等于旧默认值的系统标签，已有站点语言、文章、词条与自定义名称保留。
+
 本轮基础能力的可验证范围：
 
 | 能力 | 后台与消费端 |

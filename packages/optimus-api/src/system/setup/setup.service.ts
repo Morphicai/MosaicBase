@@ -301,7 +301,7 @@ export class SetupService {
             account: dto.account,
             password: hashedPassword,
             salt,
-            fullName: dto.fullName || "系统管理员",
+            fullName: dto.fullName || "System administrator",
             email: dto.email || "",
             phoneNum: dto.phoneNum || "",
             status: 1,

@@ -143,8 +143,8 @@ export function defaultSiteConfig(
     return {
         publicUrl,
         logoUrl: "",
-        defaultLanguage: "zh-CN",
-        enabledLanguages: ["zh-CN", "en-US"],
+        defaultLanguage: "en-US",
+        enabledLanguages: ["en-US", "zh-CN"],
         copy: {
             "zh-CN": {
                 name: BRAND_NAME,

@@ -53,6 +53,7 @@ try {
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',message=>{if(message.type()==='error')console.error('Browser error: '+message.text());if(/hydrated|Hydration failed/.test(message.text()))errors.push(message.text());});
   const password=requireApi(process.env.MOSAIC_ACCEPTANCE_COMPILED==='true'?'./dist/src/shared/testing/credentials.js':'./src/shared/testing/credentials.ts').TEST_ADMIN_PASSWORD;
   await page.goto(origin+'/setup');
+  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='ui') await page.locator('input[name="siteName"]').fill('Seed acceptance site');
   await page.locator('input[name="account"]').fill('admin');await page.locator('input[name="password"]').fill(password);
   await page.getByRole('button',{name:'创建站点',exact:true}).click();
   await page.waitForURL('**/login');
@@ -66,7 +67,27 @@ try {
   } else {
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='ui') {
     await check('current admin identity is available',async()=>assert.equal((await page.request.get(origin+'/api/me')).status(),200));
+    await check('Setup creates English administrator and role labels',async()=>{
+      assert.equal((await (await page.request.get(origin+'/api/me')).json()).fullName,'System administrator');
+      assert.deepEqual((await (await page.request.get(origin+'/api/roles')).json()).items.sort((a,b)=>Number(a.id)-Number(b.id)).map(role=>role.name),['Administrator','Content editor','Member']);
+    });
+    await check('new-site English defaults keep independent Chinese copy',async()=>{
+      const site=await (await page.request.get(origin+'/api/site')).json();
+      assert.equal(site.defaultLanguage,'en-US');assert.deepEqual(site.enabledLanguages,['en-US','zh-CN']);
+      assert.equal(site.copy['en-US'].name,'Seed acceptance site');assert.equal(site.copy['zh-CN'].name,'Mosaic Base');
+      const publicSite=(await (await fetch(`http://127.0.0.1:${apiPort}/api/public/site`)).json()).data;
+      assert.equal(publicSite.language,'en-US');assert.equal(publicSite.name,'Seed acceptance site');
+    });
+    await check('welcome-article API serves Chinese and English bodies separately',async()=>{
+      for(const [language,phrase] of [['zh-CN','主要能力'],['en-US','Key Features']]){
+        const article=(await (await fetch(`http://127.0.0.1:${apiPort}/api/public/articles/slug/welcome-to-morphix?language=${language}`)).json()).data;
+        assert.equal(article.language,language);assert(article.content.includes(phrase));
+      }
+    });
     await chooseLanguage(page,'en-US');
+    await check('English default application menus use English labels',async()=>{
+      for(const label of ['Partner service','Marketing service','Orders'])await page.getByRole('link',{name:label,exact:true}).waitFor();
+    });
     const screens=[['users','Operator accounts'],['roles','Roles'],['client-users','Client users'],['categories','Categories'],['media','Media library'],['site','Site settings'],['articles','Articles'],['auth-providers','Authentication'],['services','Services'],['i18n','Translations']];
     for(const [route,label] of screens){
       await page.goto(origin+'/'+route);await page.getByRole('main').getByText(label,{exact:true}).first().waitFor();
@@ -89,6 +110,9 @@ try {
     await check('site tabs and language checkboxes use shadcn',async()=>{await page.getByRole('checkbox').first().waitFor();});
     await page.goto(origin+'/articles/editor/new');await page.getByLabel('Title',{exact:true}).fill('Draft preserved through language switch');
     await chooseLanguage(page,'zh-CN');await check('language switch keeps unsaved article data',async()=>{await page.getByLabel('标题',{exact:true}).waitFor();assert.equal(await page.getByLabel('标题',{exact:true}).inputValue(),'Draft preserved through language switch');});
+    await check('Chinese interface localizes the default English application titles',async()=>{
+      for(const label of ['合伙人服务','营销服务','订单管理'])await page.getByRole('link',{name:label,exact:true}).waitFor();
+    });
     for(const route of ['users','roles','site','media']){await page.goto(origin+'/'+route);await page.screenshot({path:join(artifacts,route+'-zh.png'),fullPage:true});}
     await page.goto(origin+'/users');await page.getByLabel('切换主题',{exact:true}).click();await page.screenshot({path:join(artifacts,'users-dark-zh.png'),fullPage:true});
     await page.setViewportSize({width:360,height:780});await page.screenshot({path:join(artifacts,'users-mobile-zh.png'),fullPage:true});
@@ -145,12 +169,22 @@ try {
   await check('archive restore remains paused and does not reopen login automatically',async()=>{await page.getByRole('tab',{name:'认证来源',exact:true}).click();await authRow.getByRole('button',{name:'启用',exact:true}).waitFor();});
   await page.screenshot({path:join(artifacts,'auth-sources.png'),fullPage:true});await clientContext.close();
   }
-  if(!process.env.MOSAIC_ACCEPTANCE_PHASE||process.env.MOSAIC_ACCEPTANCE_PHASE==='all') {
+  if(!process.env.MOSAIC_ACCEPTANCE_PHASE||['all','ui'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
   const portalPort=await freePort();const portalOrigin=`http://127.0.0.1:${portalPort}`;
   portal=spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),'dev','-p',String(portalPort),'-H','127.0.0.1'],{cwd:join(root,'packages/optimus-next'),env:{...process.env,OPTIMUS_API_URL:`http://127.0.0.1:${apiPort}/api`,OPTIMUS_GATEWAY_URL:`http://127.0.0.1:${apiPort}/api`,MOSAIC_PORTAL_OUTPUT_DIR:outputFolder},stdio:['ignore','pipe','pipe']});
   portal.stdout.on('data',()=>{});portal.stderr.on('data',()=>{});
   for(let i=0;i<120;i++){try{const r=await fetch(portalOrigin+'/zh-CN',{signal:AbortSignal.timeout(2000)});if(r.ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
   const visitor=await browser.newContext();const vp=await visitor.newPage();vp.setDefaultTimeout(60000);
+  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='ui'){
+    await check('new Portal redirects to English as its configured default',async()=>{await vp.goto(portalOrigin+'/');assert.equal(new URL(vp.url()).pathname,'/en-US');});
+    for(const [language,title,phrase] of [['zh-CN','欢迎使用 Mosaic Base','主要能力'],['en-US','Welcome to Mosaic Base','Key Features']]){
+      await check('Portal renders the '+language+' welcome article in its own language',async()=>{
+        await vp.goto(portalOrigin+'/'+language+'/blog/welcome-to-morphix');await vp.getByRole('heading',{name:title,exact:true}).waitFor();
+        assert((await vp.locator('article').first().innerText()).includes(phrase));
+        await vp.screenshot({path:join(artifacts,'welcome-'+language+'.png'),fullPage:true});
+      });
+    }
+  }
   await check('anonymous C frontend uses the managed English search copy',async()=>{await vp.goto(portalOrigin+'/en-US/blog');await vp.getByPlaceholder('Search from the admin',{exact:true}).waitFor();});
   await check('SDK docs show live Chinese copy',async()=>{await vp.goto(portalOrigin+'/docs/sdk/i18n');assert.equal(await vp.getByTestId('sdk-i18n-value').innerText(),'后台维护的搜索提示');});
   await vp.screenshot({path:join(artifacts,'sdk-docs.png'),fullPage:true});await visitor.close();

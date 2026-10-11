@@ -17,7 +17,7 @@ import { Controls } from "./controls";
 import { DEMO_GROUPS, demoEntry } from "@/lib/demo-catalog";
 import type { AdminSelf } from "@/lib/contracts";
 import type { Dictionary } from "@/lib/dictionary";
-import zh from "@/lib/messages/zh-CN.json";
+import en from "@/lib/messages/en-US.json";
 
 type Props = { user: AdminSelf; t: Dictionary; applications?: EmbedEntry[]; locale: string; children: React.ReactNode };
 
@@ -70,9 +70,9 @@ export function WorkspaceShell({ applications = [],  user, t, locale, children }
 
   function applicationLabel(entry: EmbedEntry) {
     const labels = {
-      "partner-service": [zh.adminUi["admin.navigation.partner"], text("admin.navigation.partner")],
-      "marketing-service": [zh.adminUi["admin.navigation.marketing"], text("admin.navigation.marketing")],
-      "order-service": [zh.adminUi["admin.navigation.order"], text("admin.navigation.order")],
+      "partner-service": [en.adminUi["admin.navigation.partner"], text("admin.navigation.partner")],
+      "marketing-service": [en.adminUi["admin.navigation.marketing"], text("admin.navigation.marketing")],
+      "order-service": [en.adminUi["admin.navigation.order"], text("admin.navigation.order")],
     };
     const builtin = labels[entry.key as keyof typeof labels];
     return builtin && entry.menuTitle === builtin[0] ? builtin[1] : entry.menuTitle;

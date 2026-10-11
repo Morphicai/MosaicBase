@@ -46,13 +46,17 @@ docker compose -f docker-compose.cms.yml up -d --build
    - 成功后跳到登录页
 3. 登录后进入工作台
 
+新安装的系统标签使用英文：默认角色为 Administrator / Content editor / Member，管理员未填写姓名时使用 System administrator。站点默认语言为 en-US，同时启用 zh-CN；Setup 输入的站点名称写入英文文案，中文文案仍独立维护。欢迎文章包含真正的中英文版本，按各自语言访问。后台界面可独立切换中英文。
+
+已有实例升级会通过 TypeORM migration 更新尚未自定义的旧系统标签，不重新执行 Setup，也不覆盖已保存的站点语言、内容、词条、授权或凭据。
+
 **重复初始化被拒绝**：再次打开 `/setup` 会看到"系统已初始化，不能再次执行安装"。
 
 ## 四、内容最小闭环
 
 1. 在 Admin → 分类：新建"产品更新"分类
 2. 在 Admin → 文章 → 新建：标题/正文/分类/英语 ✅（保存草稿）
-3. 新建通过发布 → Portal `http://localhost:8086/zh-CN/blog/{slug}` 能看到文章
+3. 发布英文文章 → Portal `http://localhost:8086/en-US/blog/{slug}` 能看到文章；中文译文发布后使用 `/zh-CN/blog/{slug}` 访问
 4. 再保存新的草稿 v2，点「授权预览」：后台会签发 token，在 Portal 新窗口打开预览（匿名看不到该草稿版，token 过期 1 小时）
 
 ## 五、持久化与重建

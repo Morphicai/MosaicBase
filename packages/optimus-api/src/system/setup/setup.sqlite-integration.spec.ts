@@ -10,6 +10,9 @@ import { AuthConnectionEntity } from "../client-auth/entities/auth-connection.en
 import { AuthIdentityDomainEntity } from "../client-auth/entities/auth-identity-domain.entity";
 import { AuthRealmConnectionEntity } from "../client-auth/entities/auth-realm-connection.entity";
 import { AuthRealmEntity } from "../client-auth/entities/auth-realm.entity";
+import { UserEntity } from "../user/user.entity";
+import { RoleEntity } from "../role/entities/role.entity";
+import { SiteEntity } from "../site/site.entity";
 
 // `AppModule` 的传递依赖里，`shared/config/index.ts` 在模块顶层
 // `const env = process.env.NODE_ENV || "production"` 读取一次
@@ -142,6 +145,11 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
         expect(responses.map(response => response.status).sort()).toEqual([201,409]);
         const response = responses.find(response => response.status === 201);
         expect(response.body.code).toBe(200);
+        const created = await app.get(Connection).getRepository(UserEntity).findOne({ account: adminAccount });
+        expect(created.fullName).toBe('System administrator');
+        expect((await app.get(Connection).getRepository(RoleEntity).find()).map(role => role.name)).toEqual(['Administrator', 'Content editor', 'Member']);
+        const site = await app.get(Connection).getRepository(SiteEntity).findOne({ key: 'main' });
+        expect(site.config.defaultLanguage).toBe('en-US');
     });
 
     it("初始化后再次 GET /api/setup/status 应返回 isInitialized: true", async () => {

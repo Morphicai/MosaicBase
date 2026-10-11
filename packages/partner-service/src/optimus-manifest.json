@@ -23,35 +23,35 @@
   "manifestVersion": 1,
   "revision": 1,
 
-  "name": "合伙人服务(partner-service)",
+  "name": "Partner service (partner-service)",
 
   "healthPath": "/health",
   "metricsPath": "/metrics-lite",
 
   "entryType": "embed",
   "embedPath": "/admin/",
-  "menuTitle": "合伙人服务",
+  "menuTitle": "Partner service",
   "menuIcon": "TeamOutlined",
   "permCode": "partner-service:partner:read",
 
 
   "permissions": {
     "partner": {
-      "purpose": "合伙人档案与积分明细",
+      "purpose": "Partner profiles and point balances",
       "actions": {
         "read": { "source": "derived" },
         "write": { "source": "derived" }
       }
     },
     "external-task": {
-      "purpose": "外部任务审核",
+      "purpose": "External task review",
       "actions": {
         "read": { "source": "derived" },
         "write": { "source": "derived" }
       }
     },
     "cache": {
-      "purpose": "积分缓存刷新。无页面,只有一个 POST 接口",
+      "purpose": "Refresh the points cache through its API",
       "actions": {
         "write": { "source": "explicit" }
       }

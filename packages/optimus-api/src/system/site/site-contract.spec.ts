@@ -6,14 +6,15 @@ import {
 } from "@optimus/site-contract";
 
 /** 在默认配置上改一处，构造校验用例。 */
-const config = (patch: Record<string, unknown>) => ({ ...defaultSiteConfig("https://example.test"), ...patch });
+const config = (patch: Record<string, unknown>) => ({ ...defaultSiteConfig("https://example.test"), defaultLanguage: "zh-CN", enabledLanguages: ["zh-CN", "en-US"], ...patch });
 
 describe("site config slim contract", () => {
     it("keeps the declared language baseline on a fresh default config", () => {
         const parsed = parseSiteConfig(defaultSiteConfig());
-        expect(parsed.defaultLanguage).toBe("zh-CN");
-        expect(parsed.enabledLanguages).toEqual(["zh-CN", "en-US"]);
+        expect(parsed.defaultLanguage).toBe("en-US");
+        expect(parsed.enabledLanguages).toEqual(["en-US", "zh-CN"]);
         // 默认语言必须有文案——它是所有回退的终点。
+        expect(parsed.copy["en-US"]).toBeDefined();
         expect(parsed.copy["zh-CN"]).toBeDefined();
     });
 
@@ -141,7 +142,7 @@ describe("site config slim contract", () => {
 
     it("defaults to the configured default language when no language is requested", () => {
         const parsed = parseSiteConfig(defaultSiteConfig());
-        expect(resolveSiteConfig(parsed)).toEqual(resolveSiteConfig(parsed, "zh-CN"));
+        expect(resolveSiteConfig(parsed)).toEqual(resolveSiteConfig(parsed, "en-US"));
     });
 
     it("throws for a language that is not enabled instead of silently degrading", () => {
