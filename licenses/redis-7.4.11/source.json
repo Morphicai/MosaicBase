@@ -1,0 +1,7 @@
+{
+  "component": "Redis",
+  "version": "7.4.11",
+  "source": "https://raw.githubusercontent.com/redis/redis/7.4.11/LICENSE.txt",
+  "sha256": "abffee3703161c0a6a0cd7f635b2c1ebb3b81bd199e9d18ea89652d678ae4287",
+  "modifications": "None. Verbatim upstream licensing text; repository MIT does not replace it."
+}

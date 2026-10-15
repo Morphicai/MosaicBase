@@ -13,11 +13,52 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { packageRuntime, packageNotices } from "./package-cms-runtime.mjs";
+import { packageDependencyNotices } from "./package-cms-notices.mjs";
+
+test('standalone notice collection retains exact upstream texts and versionless Next vendored notices', () => {
+    const root = mkdtempSync(join(tmpdir(), 'mosaic-original-notices-'));
+    const output = mkdtempSync(join(tmpdir(), 'mosaic-traced-notices-'));
+    const pkg = (directory, value) => {
+        mkdirSync(directory, { recursive: true });
+        writeFileSync(join(directory, 'package.json'), JSON.stringify(value));
+    };
+    try {
+        mkdirSync(join(root, 'packages'));
+        pkg(root, { name: 'owned-project', private: true });
+        const a = 'node_modules/.pnpm/library@1/node_modules/library';
+        pkg(join(root, a), { name: 'library', version: '1.0.0', license: 'MIT' });
+        writeFileSync(join(root, a, 'LICENSE-MIT'), 'Copyright upstream author; original MIT text');
+        writeFileSync(join(root, a, 'README.md'), 'Original upstream attribution');
+        pkg(join(output, a), { name: 'library', version: '1.0.0', license: 'MIT' });
+        const original = 'node_modules/.pnpm/next@16-original/node_modules/next';
+        const traced = 'node_modules/.pnpm/next@16-traced/node_modules/next';
+        pkg(join(root, original), { name: 'next', version: '16.3.8' });
+        pkg(join(output, traced), { name: 'next', version: '16.3.8' });
+        const nested = 'dist/compiled/vendor';
+        pkg(join(root, original, nested), { name: 'vendor', license: 'BSD-3-Clause' });
+        writeFileSync(join(root, original, nested, 'LICENSE'), 'Original BSD notice');
+        pkg(join(output, traced, nested), { name: 'vendor', license: 'BSD-3-Clause' });
+        writeFileSync(join(output, 'runtime-packages.json'), JSON.stringify([{ name: 'library', path: a }, { name: 'vendor', path: traced + '/' + nested }]));
+        const notices = packageDependencyNotices(root, output);
+        assert.equal(notices.length, 2);
+        assert.equal(readFileSync(join(output, notices[0].files.find(file => file.endsWith('LICENSE-MIT'))), 'utf8'), 'Copyright upstream author; original MIT text');
+        assert.equal(readFileSync(join(output, notices[1].files.find(file => file.endsWith('LICENSE'))), 'utf8'), 'Original BSD notice');
+        assert.equal(notices[1].license, 'BSD-3-Clause');
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+        rmSync(output, { recursive: true, force: true });
+    }
+});
 
 test('every runtime retains owned and shadcn distribution notices', () => {
     const root = mkdtempSync(join(tmpdir(), 'mosaic-notices-source-'));
     const output = mkdtempSync(join(tmpdir(), 'mosaic-notices-output-'));
     try {
+        mkdirSync(join(root, 'packages'), { recursive: true });
+        writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'owned-app', private: true }));
+        writeFileSync(join(output, 'runtime-packages.json'), '[]');
+        mkdirSync(join(root, 'licenses/redis-7.4.11'), { recursive: true });
+        writeFileSync(join(root, 'licenses/redis-7.4.11/LICENSE.txt'), 'Original Redis license');
         const paths = ['LICENSE', 'THIRD_PARTY_NOTICES.md',
             'packages/mosaic-admin/src/components/ui/LICENSE.md',
             'packages/mosaic-admin/vendor/SHADCN_LICENSE.md'];

@@ -45,6 +45,9 @@
 .codex
 .idea
 .vscode
+.birdview
+openspec
+.github
 **/.DS_Store
 
 # Developer-only assets.

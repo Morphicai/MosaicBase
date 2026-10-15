@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { resolve, join, relative, dirname } from "node:path";
 import { pathToFileURL } from "node:url";
+import { packageDependencyNotices } from "./package-cms-notices.mjs";
 
 /** Copy installed production dependency edges, including present optional/peer edges, without orphan build packages. */
 export function packageRuntime(root, appDirectory, destination) {
@@ -110,6 +111,7 @@ export function packageRuntime(root, appDirectory, destination) {
 
 export function packageNotices(root, destination) {
     mkdirSync(destination, { recursive: true });
+    cpSync(join(root, 'licenses/redis-7.4.11'), join(destination, 'licenses/redis-7.4.11'), { recursive: true });
     for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.md'])
         cpSync(join(root, name), join(destination, name));
     for (const path of [
@@ -119,6 +121,7 @@ export function packageNotices(root, destination) {
         mkdirSync(dirname(join(destination, path)), { recursive: true });
         cpSync(join(root, path), join(destination, path));
     }
+    packageDependencyNotices(root, destination);
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
     for (const [target, app] of [

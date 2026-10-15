@@ -14,6 +14,8 @@ export const repositoryRoot = resolve(import.meta.dirname, "..");
 export const dockerPatchPaths = [
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
+    "licenses/redis-7.4.11/LICENSE.txt",
+    "licenses/redis-7.4.11/source.json",
     "package.json",
     "packages/mosaic-admin/package.json",
     "packages/optimus-api/src/shared/casl/casl-ability.factory.ts",
@@ -48,6 +50,7 @@ export const dockerPatchPaths = [
     "packages/optimus-next/package.json",
     "pnpm-lock.yaml",
     "scripts/package-cms-runtime.mjs",
+    "scripts/package-cms-notices.mjs",
     "Dockerfile",
     ".dockerignore",
     "docker-compose.cms.yml",

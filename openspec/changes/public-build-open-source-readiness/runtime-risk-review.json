@@ -1,0 +1,237 @@
+{
+  "imagePrefix": "mosaic-acceptance-1071f0db",
+  "supportedScope": "Linux arm64 / Node22.23.3 / SQLite / local media / Redis7.4.11 / default Compose without external tracing",
+  "packageCounts": {
+    "core": 590,
+    "portal": 73,
+    "admin": 73
+  },
+  "remainingVersionMatches": [
+    {
+      "package": "@nestjs/common",
+      "version": "8.4.7",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-cj7v-w2c7-cp7c",
+      "range": "<10.4.16",
+      "review": "Affected FileTypeValidator path is not used. Existing upload validation checks bytes/types/limits; account import now checks actual workbook headers and limits. Multer updated separately."
+    },
+    {
+      "package": "uuid",
+      "version": "8.3.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-w5hq-g745-h8pq",
+      "range": "<11.1.1",
+      "review": "Current source uses v4 without caller buffers; affected v3/v5/v6 buffer overloads are not current application inputs."
+    },
+    {
+      "package": "@nestjs/core",
+      "version": "8.4.7",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-36xv-jgw5-4q75",
+      "range": "<=11.1.17",
+      "review": "No Sse or StreamableFile usage in current Core routes. File serving uses explicit Express response handling. Framework upgrade remains separate technical debt."
+    },
+    {
+      "package": "@nestjs/core",
+      "version": "8.4.7",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4jpv-8r57-pv7j",
+      "range": "<9.0.5",
+      "review": "No Sse or StreamableFile usage in current Core routes. File serving uses explicit Express response handling. Framework upgrade remains separate technical debt."
+    },
+    {
+      "package": "passport",
+      "version": "0.5.3",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-v923-w3x8-wh69",
+      "range": "<0.6.0",
+      "review": "Current admin path uses the stateless JWT strategy; no express-session/passport.session. Platform client sessions are an independent implementation."
+    },
+    {
+      "package": "moment",
+      "version": "2.30.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4p3w-j4w9-5jqw",
+      "range": ">=2.29.2 <2.31.0",
+      "review": "Transitive cron/moment-timezone dependency; no application moment.locale calls or non-string locale input. Scheduling timezone is not an exposed locale-object API."
+    },
+    {
+      "package": "uuid",
+      "version": "8.3.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-w5hq-g745-h8pq",
+      "range": "<11.1.1",
+      "review": "Current source uses v4 without caller buffers; affected v3/v5/v6 buffer overloads are not current application inputs."
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-q2pj-6v73-8rgj",
+      "range": "<0.3.26",
+      "review": "Default SQLite is outside the MySQL object-escaping trigger. Shared MySQL configuration now forces stringifyObjects; actual connection formatting tested. Real MySQL deployment remains unverified."
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-9ggv-8w38-r7pm",
+      "range": ">=0.1.12 <=0.3.28",
+      "review": "Default database is SQLite; current orderBy columns are server literals/allowlisted and directions validated. No untrusted MySQL update ordering exposed by current routes."
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-fx4w-v43j-vc45",
+      "range": "<0.3.0",
+      "review": "Repository scalar-ID overloads reviewed in contact/document paths; HTTP params are primitives, other current callers construct their own criteria. Actual HTTP structured-looking IDs cannot become ORM options. Keep major ORM upgrade as technical debt; do not treat arbitrary future callers as covered."
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-2rp8-mm9q-fp49",
+      "range": "<0.3.31",
+      "review": "migration:generate is a trusted developer CLI, not a runtime HTTP endpoint; production only runs existing versioned migrations."
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-q2pj-6v73-8rgj",
+      "range": "<0.3.26",
+      "review": "Default SQLite is outside the MySQL object-escaping trigger. Shared MySQL configuration now forces stringifyObjects; actual connection formatting tested. Real MySQL deployment remains unverified."
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-9ggv-8w38-r7pm",
+      "range": ">=0.1.12 <=0.3.28",
+      "review": "Default database is SQLite; current orderBy columns are server literals/allowlisted and directions validated. No untrusted MySQL update ordering exposed by current routes."
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-fx4w-v43j-vc45",
+      "range": "<0.3.0",
+      "review": "Repository scalar-ID overloads reviewed in contact/document paths; HTTP params are primitives, other current callers construct their own criteria. Actual HTTP structured-looking IDs cannot become ORM options. Keep major ORM upgrade as technical debt; do not treat arbitrary future callers as covered."
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-2rp8-mm9q-fp49",
+      "range": "<0.3.31",
+      "review": "migration:generate is a trusted developer CLI, not a runtime HTTP endpoint; production only runs existing versioned migrations."
+    },
+    {
+      "package": "@opentelemetry/instrumentation-knex",
+      "version": "0.53.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.65.0",
+      "review": "Default Compose does not inject SENTRY_DSN and runs SQLite. These external database instrumentations remain unqualified; review/upgrade before enabling those tracing/database combinations. Not globally waived."
+    },
+    {
+      "package": "@opentelemetry/instrumentation-mongoose",
+      "version": "0.55.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.67.0",
+      "review": "Default Compose does not inject SENTRY_DSN and runs SQLite. These external database instrumentations remain unqualified; review/upgrade before enabling those tracing/database combinations. Not globally waived."
+    },
+    {
+      "package": "@opentelemetry/instrumentation-mysql",
+      "version": "0.54.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.67.0",
+      "review": "Default Compose does not inject SENTRY_DSN and runs SQLite. These external database instrumentations remain unqualified; review/upgrade before enabling those tracing/database combinations. Not globally waived."
+    },
+    {
+      "package": "@opentelemetry/instrumentation-mysql2",
+      "version": "0.55.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.67.0",
+      "review": "Default Compose does not inject SENTRY_DSN and runs SQLite. These external database instrumentations remain unqualified; review/upgrade before enabling those tracing/database combinations. Not globally waived."
+    },
+    {
+      "package": "@opentelemetry/instrumentation-pg",
+      "version": "0.61.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.73.0",
+      "review": "Default Compose does not inject SENTRY_DSN and runs SQLite. These external database instrumentations remain unqualified; review/upgrade before enabling those tracing/database combinations. Not globally waived."
+    },
+    {
+      "package": "@opentelemetry/instrumentation-tedious",
+      "version": "0.27.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.40.0",
+      "review": "Default Compose does not inject SENTRY_DSN and runs SQLite. These external database instrumentations remain unqualified; review/upgrade before enabling those tracing/database combinations. Not globally waived."
+    },
+    {
+      "package": "cookie",
+      "version": "0.4.0",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-pxg6-pf52-xh8x",
+      "range": "<0.7.0",
+      "review": "Version 0.4 is only from unused csurf. Source contains only a commented csurf registration; current cookies use 0.7.2 and browser write protection uses explicit Origin checks. Unused dependency cleanup remains debt."
+    },
+    {
+      "package": "braces",
+      "version": "3.0.3",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-vfj7-8cjw-p6xm",
+      "range": "<=3.0.3",
+      "review": "Transitive http-proxy-middleware/micromatch. Current proxy matching uses a predicate or fixed context; request input is not compiled as a glob pattern."
+    },
+    {
+      "package": "fast-xml-parser",
+      "version": "4.5.7",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-gh4j-gqv2-49f6",
+      "range": "<5.7.0",
+      "review": "Optional MinIO adapter. Default local storage does not exercise its XMLBuilder comment/CDATA path. Cloud provider deployment remains separately unqualified."
+    },
+    {
+      "package": "decode-uri-component",
+      "version": "0.2.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-vcc3-ghjq-m6fr",
+      "range": "<=0.4.2",
+      "review": "Transitive optional MinIO/query-string. Default local storage does not use this decoding path; do not extend the default qualification to cloud adapters."
+    }
+  ],
+  "limits": "Version findings remain real. Reviews bind to current callers/configuration, not arbitrary extensions or optional provider deployments. No ignore/allowlist suppresses registry output."
+}

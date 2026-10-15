@@ -147,10 +147,6 @@ async function bootstrap() {
         return uiProxy(req, res, next);
     });
 
-    // 防止跨站请求伪造
-    // 设置 csrf 保存 csrfToken
-    // app.use(csurf())
-
     // 全局验证
     app.useGlobalPipes(
         new ValidationPipe({

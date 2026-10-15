@@ -80,6 +80,7 @@ USER node
 FROM redis:7.4.11-alpine AS cache
 RUN apk upgrade --no-cache
 COPY LICENSE THIRD_PARTY_NOTICES.md /app/
+COPY licenses/redis-7.4.11/ /app/licenses/redis-7.4.11/
 USER redis
 
 FROM runtime-base AS core
