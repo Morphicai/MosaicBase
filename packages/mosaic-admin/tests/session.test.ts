@@ -51,6 +51,7 @@ before(async()=>{
     if(route==="/api/user" && req.method==="PUT"){userWrite=JSON.parse(Buffer.concat(chunks).toString());return ok(null);}
     if(route==="/api/register"){userWrite=JSON.parse(Buffer.concat(chunks).toString());return ok({id:"51",...userWrite});}
     if(route==="/api/user/password/reset/51")return ok({temporaryPassword:"fixture-temporary-value"});
+    if(route==="/api/article/9")return ok({id:9,language:"en-US",title:"Preview source",currentVersion:{title:"Draft preview",slug:"preview"}});
     if(route==="/api/article"){articleCalls++;lastQuery=req.url!;return ok({items:[{id:"1",slug:"fixture",status:"draft",language:"zh-CN",currentVersion:{title:"From Core"}}],total:1,page:1,pageSize:10,totalPages:1});}
     if(route==="/api/system/services")return ok([{key:"mosaic-admin",builtin:true,name:"Admin",baseUrl:"http://test"}]);
     if(route==="/api/system/services/status")return ok([]);
@@ -269,4 +270,17 @@ test("media adapters preserve the complete storage key and reject incompatible l
   permissions=["platform:file:read"];
   const response=await fetch(url+"/api/media",{headers:auth});assert.equal(response.status,200);const page=await response.json();assert.equal(page.items[0].fileKey,"e2e/admin-media/fixture.png");assert.equal(page.items[0].fileName,"Original.png");
   assert.equal((await fetch(url+"/api/media?keyword=malformed",{headers:auth})).status,503);
+});
+
+
+test("preview links use the runtime public origin and actual article language instead of a build-time client constant", async()=>{
+  const original=process.env.MOSAIC_PORTAL_PUBLIC_URL;
+  try {
+    process.env.MOSAIC_PORTAL_PUBLIC_URL="http://preview-one.test:9800";
+    const options={method:"POST",headers:{Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,Cookie:SESSION_COOKIE+"="+token,"Content-Type":"application/json"},body:JSON.stringify({articleId:"9"})};
+    const first=await fetch(url+"/api/preview-link",options);assert.equal(first.status,200);const data=await first.json();
+    assert.equal(new URL(data.url).origin,"http://preview-one.test:9800");assert.equal(new URL(data.url).pathname,"/en-US/preview/9");assert(new URL(data.url).searchParams.get("token"));assert.equal(data.token,undefined);
+    process.env.MOSAIC_PORTAL_PUBLIC_URL="https://preview-two.test";const second=await(await fetch(url+"/api/preview-link",options)).json();assert.equal(new URL(second.url).origin,"https://preview-two.test");
+    assert.equal((await fetch(url+"/api/preview-token",options)).status,404);
+  } finally { if(original===undefined)delete process.env.MOSAIC_PORTAL_PUBLIC_URL;else process.env.MOSAIC_PORTAL_PUBLIC_URL=original; }
 });

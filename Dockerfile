@@ -6,11 +6,11 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 FROM node:22.22.1-alpine AS base
-ENV PNPM_HOME="/pnpm" PATH="$PNPM_HOME:$PATH"
+ENV PNPM_HOME="/pnpm" PATH="/pnpm:$PATH"
 RUN npm install -g pnpm@9.15.4
 WORKDIR /app
 
-# ── 依赖层：只装生产/构建需要的 workspace 包依赖（不含 devDependencies 的锁文件兼容） ──
+# ── 依赖层：安装选定应用及其构建依赖，runtime另按生产闭包准备 ──
 FROM base AS dependencies
 # 复制依赖清单与 workspace 配置（锁文件版本与 packageManager 对齐）
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs .npmrc ./
@@ -30,7 +30,7 @@ COPY packages/permission/package.json packages/permission/
 COPY packages/platform-permissions/package.json packages/platform-permissions/
 COPY packages/site-contract/package.json packages/site-contract/
 
-# 构建工具（alpine 下编译 native 模块用；不装 dev 依赖）
+# 构建工具只用于builder内编译native模块
 RUN apk add --no-cache python3 make g++
 
 # 用 cache mount 安装依赖；workspace 链接指向构建产物，--frozen-lockfile 保证可复现
@@ -61,65 +61,37 @@ RUN pnpm --filter @optimus/common run build \
     && pnpm --filter optimus-next run build \
     && pnpm --filter @mosaic-base/admin run build
 
-# 生产依赖裁剪（去 devDependencies）
-RUN pnpm prune --prod
+# Keep dependency versions frozen; pnpm9 deploy re-resolves injected workspace peers.
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    CI=true pnpm install --prod --frozen-lockfile --offline --ignore-scripts --store-dir=/pnpm/store \
+    --filter nest-service... --filter optimus-next... --filter @mosaic-base/admin... \
+    && node scripts/package-cms-runtime.mjs
 
 # ─────────────────────────────────────────────────────────────────────────────
 # 运行时基础镜像
 # ─────────────────────────────────────────────────────────────────────────────
 FROM node:22.22.1-alpine AS runtime-base
-ENV NODE_ENV=production
-RUN apk add --no-cache netcat-openbsd && npm install -g pnpm@9.15.4
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
-RUN addgroup -S node && adduser -S node -G node || true
-
-# ── target: core（Nest API，8084，含 migrations 在 entrypoint 里跑） ──
-FROM runtime-base AS core
-# 整个 packages 目录（含 build 产物），workspace 依赖由 dist/ 的 build 输出到位，node_modules 只挂外部依赖。
-# softlink 由绝对路径自指，运行时类型按 build 状态被保留。
-COPY --from=builder --chown=node:node /app/packages/optimus-api ./packages/optimus-api
-COPY --from=builder --chown=node:node /app/packages/brand ./packages/brand
-COPY --from=builder --chown=node:node /app/packages/cache-contract ./packages/cache-contract
-COPY --from=builder --chown=node:node /app/packages/cache-redis ./packages/cache-redis
-COPY --from=builder --chown=node:node /app/packages/common ./packages/common
-COPY --from=builder --chown=node:node /app/packages/database-config ./packages/database-config
-COPY --from=builder --chown=node:node /app/packages/permission ./packages/permission
-COPY --from=builder --chown=node:node /app/packages/platform-permissions ./packages/platform-permissions
-COPY --from=builder --chown=node:node /app/packages/site-contract ./packages/site-contract
-COPY --from=builder --chown=node:node /app/packages/auth-provider-contract ./packages/auth-provider-contract
-COPY --from=builder --chown=node:node /app/node_modules ./node_modules
-COPY --from=builder --chown=node:node /app/packages/optimus-api/node_modules ./packages/optimus-api/node_modules
-COPY --from=builder --chown=node:node /app/package.json /app/pnpm-workspace.yaml ./
-RUN mkdir -p /data/sqlite /data/media /app/logs && chown -R node:node /data /app/logs
+RUN mkdir -p /data/sqlite /data/media /app/logs && chown -R node:node /data /app
 USER node
+
+FROM runtime-base AS core
+COPY --from=builder --chown=node:node /out/core ./
 WORKDIR /app/packages/optimus-api
 EXPOSE 8084
 CMD ["node", "dist/src/main.js"]
 
-# ── target: portal（Next SSR，8086） ──
 FROM runtime-base AS portal
-COPY --from=builder --chown=node:node /app/packages/optimus-next ./packages/optimus-next
-COPY --from=builder --chown=node:node /app/packages/brand ./packages/brand
-COPY --from=builder --chown=node:node /app/packages/auth-sdk ./packages/auth-sdk
-COPY --from=builder --chown=node:node /app/packages/auth-ui ./packages/auth-ui
-COPY --from=builder --chown=node:node /app/packages/client-sdk ./packages/client-sdk
-COPY --from=builder --chown=node:node /app/node_modules ./node_modules
-COPY --from=builder --chown=node:node /app/packages/optimus-next/node_modules ./packages/optimus-next/node_modules
-COPY --from=builder --chown=node:node /app/package.json /app/pnpm-workspace.yaml ./
-USER node
+ENV PORT=8086 HOSTNAME=0.0.0.0
+COPY --from=builder --chown=node:node /out/portal ./
 WORKDIR /app/packages/optimus-next
 EXPOSE 8086
-CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "8086"]
+CMD ["node", "server.js"]
 
-# ── target: admin（mosaic-admin Next SSR，8090） ──
 FROM runtime-base AS admin
-COPY --from=builder --chown=node:node /app/packages/mosaic-admin ./packages/mosaic-admin
-COPY --from=builder --chown=node:node /app/packages/brand ./packages/brand
-COPY --from=builder --chown=node:node /app/packages/permission ./packages/permission
-COPY --from=builder --chown=node:node /app/node_modules ./node_modules
-COPY --from=builder --chown=node:node /app/packages/mosaic-admin/node_modules ./packages/mosaic-admin/node_modules
-COPY --from=builder --chown=node:node /app/package.json /app/pnpm-workspace.yaml ./
-USER node
+ENV PORT=8090 HOSTNAME=0.0.0.0
+COPY --from=builder --chown=node:node /out/admin ./
 WORKDIR /app/packages/mosaic-admin
 EXPOSE 8090
-CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "8090"]
+CMD ["node", "server.js"]

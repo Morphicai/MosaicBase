@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  output: "standalone",
   // Authentication redirects must retain the request's original origin (including loopback hosts).
   skipProxyUrlNormalize: true,
   distDir: process.env.MOSAIC_PORTAL_OUTPUT_DIR || '.next',

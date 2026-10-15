@@ -1,55 +1,63 @@
-# 依赖和构建产物 (会重新生成)
-node_modules/
-packages/*/node_modules/
-packages/*/dist/
-packages/*/build/
-dist/
-build/
+# Build dependencies and outputs are recreated in the builder.
+**/node_modules
+**/dist
+**/build
+**/.next
+**/.turbo
+**/.cache
+**/coverage
+**/test-results
+**/playwright-report
 
-# proxy-server 包 (Caddy 已提供代理功能)
-packages/proxy-server/
+# No local configuration, credentials, sessions or runtime state enters the context.
+**/.env
+**/.env.*
+**/.env-*
+**/.mx-env
+**/mx-env.config.json
+**/.auth
+**/auth.json
+**/storageState*.json
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/data
+**/db
+**/backups
+**/uploads
+**/logs
+**/*.sqlite
+**/*.sqlite-wal
+**/*.sqlite-shm
+**/*.sqlite-journal
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/*.db-journal
+**/*.log
+**/*.tmp
 
-# 日志和临时文件
-*.log
-logs/
-packages/*/logs/
-*.tmp
+# Agent, VCS and editor state.
+.git
+.agents
+.claude
+.codex
+.idea
+.vscode
+**/.DS_Store
 
-# 开发环境文件 (保留生产环境配置)
-.env.local
-.env.development
-.env.test
-.env.e2e
-packages/*/.env.local
-packages/*/.env.development
-packages/*/.env.test
-packages/*/.env.e2e
-!packages/optimus-ui/.env.production
-!packages/optimus-api/.env.production.example
-
-# Git 和 IDE
-.git/
-.vscode/
-.idea/
-.DS_Store
-
-# 测试文件
-test/
-tests/
-e2e/
-packages/*/test/
-packages/*/e2e/
-*.test.*
-*.spec.*
-
-# 文档
-README.md
-*.md
-docs/
-!DOCKER.md
-
-
-# Docker 文件 (保留 Caddyfile 和启动脚本)
+# Developer-only assets.
+docs
+**/*.md
+**/test
+**/tests
+**/e2e
+**/__tests__
+**/*.test.*
+**/*.spec.*
+packages/proxy-server
+packages/brand/design
 Dockerfile*
 docker-compose*.yml
 .dockerignore

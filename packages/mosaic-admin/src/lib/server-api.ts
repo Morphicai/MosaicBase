@@ -241,11 +241,16 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       const input = parseArticleInput(body, true);
       return json(await articleUpdate(token!, artMatch[1], input));
     }
-    if (route === "preview-token" && method === "POST") {
+    if (route === "preview-link" && method === "POST") {
       requirePerm(user, READ);
       const articleId = typeof body.articleId === "string" || typeof body.articleId === "number" ? String(body.articleId) : "";
       if (!articleId) throw new CoreError("validation", 400);
-      return json({ token: createPreviewToken(articleId) });
+      const article = await articleDetail(token!, articleId);
+      const base = new URL(process.env.MOSAIC_PORTAL_PUBLIC_URL || "http://localhost:8086");
+      if (!["http:", "https:"].includes(base.protocol) || base.username || base.password || base.pathname !== "/" || base.search || base.hash) throw new CoreError("unavailable");
+      const url = new URL(`/${article.language}/preview/${encodeURIComponent(articleId)}`, base);
+      url.searchParams.set("token", createPreviewToken(articleId));
+      return json({ url: url.toString() });
     }
     if (artMatch && artMatch[3] === "publish" && method === "POST") {
       requirePerm(user, WRITE);

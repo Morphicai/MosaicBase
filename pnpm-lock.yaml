@@ -642,6 +642,9 @@ importers:
       exceljs:
         specifier: ^4.4.0
         version: 4.4.0
+      express:
+        specifier: 4.21.2
+        version: 4.21.2
       express-rate-limit:
         specifier: ^5.5.1
         version: 5.5.1
@@ -916,6 +919,9 @@ importers:
       '@optimus/common':
         specifier: workspace:*
         version: link:../common
+      '@optimus/site-contract':
+        specifier: workspace:*
+        version: link:../site-contract
       axios:
         specifier: ^1.6.0
         version: 1.13.2

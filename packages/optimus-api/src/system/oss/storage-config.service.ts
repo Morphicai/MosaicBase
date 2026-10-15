@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { IStorageService } from "./interfaces/storage.interface";
+import { LocalStorageService } from "./local-storage.service";
 import { StorageFactory } from "./factory/storage.factory";
 import { StorageException, StorageErrorType, ConfigurationException } from "./exceptions/storage.exception";
 
@@ -154,6 +155,12 @@ export class StorageConfigService implements OnModuleInit {
 
             // 根据存储提供商执行不同的健康检查
             switch (provider) {
+                case "local":
+                    await (this.storageService as LocalStorageService).checkHealth();
+                    break;
+                case "memory":
+                    await this.storageService.fileExists("health-probe");
+                    break;
                 case "minio":
                     await this.checkMinioHealth();
                     break;

@@ -1,0 +1,137 @@
+import { spawn, execFileSync } from "node:child_process";
+import {
+    cpSync,
+    mkdirSync,
+    mkdtempSync,
+    writeFileSync,
+    readFileSync,
+} from "node:fs";
+import { resolve, join, dirname } from "node:path";
+import { tmpdir } from "node:os";
+import { createHash, randomUUID } from "node:crypto";
+import { pathToFileURL } from "node:url";
+export const repositoryRoot = resolve(import.meta.dirname, "..");
+export const dockerPatchPaths = [
+    "packages/optimus-api/src/system/oss/local-storage.service.ts",
+    "packages/optimus-api/src/system/oss/storage-config.service.ts",
+    "packages/optimus-next/next.config.ts",
+    "packages/mosaic-admin/next.config.ts",
+    "packages/optimus-api/package.json",
+    "packages/optimus-api/tsconfig.build.json",
+    "packages/optimus-next/package.json",
+    "pnpm-lock.yaml",
+    "scripts/package-cms-runtime.mjs",
+    "Dockerfile",
+    ".dockerignore",
+    "docker-compose.cms.yml",
+    "packages/mosaic-admin/src/lib/server-api.ts",
+    "packages/mosaic-admin/src/components/article-editor-form.tsx",
+    "packages/optimus-next/src/app/api/health/route.ts",
+];
+const finished = (child) =>
+    new Promise((yes, no) => {
+        child.once("error", no);
+        child.once("exit", (code) =>
+            code === 0
+                ? yes()
+                : no(Error("Build subprocess failed (" + code + ")")),
+        );
+    });
+export async function prepareCmsBuild() {
+    const artifacts = mkdtempSync(join(tmpdir(), "mosaic-container-"));
+    const context = join(artifacts, "source");
+    mkdirSync(context);
+    const archive = spawn("git", ["archive", "HEAD"], {
+        cwd: repositoryRoot,
+        stdio: ["ignore", "pipe", "inherit"],
+    });
+    const unpack = spawn("tar", ["-x", "-C", context], {
+        stdio: ["pipe", "inherit", "inherit"],
+    });
+    archive.stdout.pipe(unpack.stdin);
+    await Promise.all([finished(archive), finished(unpack)]);
+    const hashes = {};
+    for (const path of dockerPatchPaths) {
+        mkdirSync(dirname(join(context, path)), { recursive: true });
+        cpSync(join(repositoryRoot, path), join(context, path));
+        hashes[path] = createHash("sha256")
+            .update(readFileSync(join(context, path)))
+            .digest("hex");
+    }
+    for (const path of [
+        ".env.context-private",
+        "packages/optimus-api/data/context-private.sqlite",
+        "packages/optimus-next/.next/context-private",
+        "packages/mosaic-admin/logs/context-private.log",
+        ".agents/context-private",
+    ]) {
+        mkdirSync(dirname(join(context, path)), { recursive: true });
+        writeFileSync(
+            join(context, path),
+            "SYNTHETIC_CONTEXT_MARKER_MUST_NOT_SHIP",
+        );
+    }
+    const baseCommit = execFileSync("git", ["rev-parse", "HEAD"], {
+        cwd: repositoryRoot,
+        encoding: "utf8",
+    }).trim();
+    const imagePrefix = "mosaic-acceptance-" + randomUUID().slice(0, 8);
+    const state = { artifacts, context, baseCommit, hashes, imagePrefix };
+    writeFileSync(
+        join(artifacts, "build-state.json"),
+        JSON.stringify(state, null, 2),
+    );
+    const target = Object.fromEntries(
+        ["core", "portal", "admin"].map((name) => [
+            name,
+            {
+                context,
+                dockerfile: "Dockerfile",
+                target: name,
+                tags: [imagePrefix + "-" + name + ":local"],
+            },
+        ]),
+    );
+    writeFileSync(
+        join(artifacts, "bake.json"),
+        JSON.stringify(
+            {
+                group: { default: { targets: ["core", "portal", "admin"] } },
+                target,
+            },
+            null,
+            2,
+        ),
+    );
+    return state;
+}
+export async function buildCmsImages(state) {
+    const build = spawn(
+        "docker",
+        [
+            "buildx",
+            "bake",
+            "-f",
+            join(state.artifacts, "bake.json"),
+            "--load",
+            "--progress",
+            "plain",
+        ],
+        { cwd: state.context, stdio: "inherit" },
+    );
+    await finished(build);
+    writeFileSync(
+        join(state.artifacts, "build-complete.json"),
+        JSON.stringify(
+            { baseCommit: state.baseCommit, imagePrefix: state.imagePrefix },
+            null,
+            2,
+        ),
+    );
+}
+if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
+    const state = await prepareCmsBuild();
+    console.log("BUILD_STATE " + join(state.artifacts, "build-state.json"));
+    await buildCmsImages(state);
+    console.log("BUILD_COMPLETE " + state.imagePrefix);
+}

@@ -52,7 +52,7 @@ try {
   const adminPort = await freePort();
   const origin = `http://127.0.0.1:${adminPort}`;
   // Separate output folder prevents dev/build corruption of the user's running server.
-  const adminEnv={...process.env,MOSAIC_API_URL:`http://127.0.0.1:${apiPort}/api`,MOSAIC_ADMIN_PUBLIC_URL:origin,MOSAIC_ADMIN_OUTPUT_DIR:outputFolder,MOSAIC_PREVIEW_SECRET:previewSecret,...(contentPortalOrigin?{NEXT_PUBLIC_PORTAL_URL:contentPortalOrigin}:{})};
+  const adminEnv={...process.env,MOSAIC_API_URL:`http://127.0.0.1:${apiPort}/api`,MOSAIC_ADMIN_PUBLIC_URL:origin,MOSAIC_ADMIN_OUTPUT_DIR:outputFolder,MOSAIC_PREVIEW_SECRET:previewSecret,...(contentPortalOrigin?{MOSAIC_PORTAL_PUBLIC_URL:contentPortalOrigin}:{})};
   const production=process.env.MOSAIC_ACCEPTANCE_PRODUCTION==='true';
   if(production) {
     const build=spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),'build'],{cwd:join(root,'packages/mosaic-admin'),env:adminEnv,stdio:['ignore','pipe','pipe']});

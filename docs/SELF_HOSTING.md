@@ -1,10 +1,10 @@
 # Mosaic Base 自部署指南
 
-本指南对应当前CMS部署定义，目标版本为v0.1.0-alpha，尚未完成当前生产候选的全新安装验收。历史Docker构建/重建记录见[2026-10-09验收](../openspec/changes/archive/2026-10-09-public-build-t02-docker-install/verification.md)，其测试安装状态不能证明production空卷首次Setup。实际缺口见[执行计划](public-build/EXECUTION_PLAN.md#3-t02验证当前部署与首次安装)。
+本指南对应当前CMS部署定义。当前production三镜像的空卷Setup、真实验证码登录、内容/公私媒体与缩略图、词条/认证写入及保留卷重建已有[独立验收](../openspec/changes/archive/2026-10-15-public-build-production-install-closure/verification.md)。实测组合为Linux arm64、SQLite/local/Redis7.4.2；v0.1.0-alpha仍为未发布目标，公网HTTPS及同版候选另验。
 
 ## 1. 默认组合与支持边界
 
-[CMS Compose](../docker-compose.cms.yml)定义四个进程：Redis、Core(8084)、Portal(8086)、mosaic-admin(8090)。宿主机暴露8086/8090，Core在容器网络内；root [Dockerfile](../Dockerfile)提供core/portal/admin三个target。
+[CMS Compose](../docker-compose.cms.yml)定义四个进程：Redis、Core(8084)、Portal(8086)、mosaic-admin(8090)。宿主机默认只绑定loopback的8086/8090，Core在容器网络内；root [Dockerfile](../Dockerfile)提供core/portal/admin三个target。
 
 - 数据库：SQLite，卷`sqlite-data`，`/data/sqlite/optimus.db`。
 - 媒体：local文件系统，卷`media-data`，`/data/media`。
@@ -12,21 +12,21 @@
 - MySQL、MinIO/Aliyun、Better Auth和其他业务进程不是默认CMS必需容器；额外组合需单独配置与验收。
 - 不因使用alpine基础镜像就声称所有CPU平台可运行；当前没有统一候选的资源下限或跨架构支持证据。发布说明只承诺实际实测组合。
 
-## 2. 安装步骤草案
+## 2. 安装步骤
 
 先使用独立目录和当前源码版本，配置文件不进入Git。生产必须为必需秘密生成独立值，并设置真实域名/origin；不能沿用开发固定值。
 
 ```sh
 git clone <your-repo-url> mosaic-base
 cd mosaic-base
-cp .env.example .env
+cp .env.cms.example .env
 # 在本地配置界面/编辑器填写必需值及真实访问地址
 docker compose -f docker-compose.cms.yml up -d --build
 ```
 
-必需配置由Compose声明，包括REDIS_PASSWORD、JWT_SECRET、CRYPTO_SECRET和MOSAIC_PREVIEW_SECRET。Auth凭据/身份安全的完整配置规则仍按[环境指南](ENVIRONMENT.md)和[认证架构](AUTH_ARCHITECTURE.md)核对；不能把此短列表当作所有生产安全要求。
+必需配置见[专用生产模板](../.env.cms.example)：REDIS_PASSWORD、JWT_SECRET、CLIENT_USER_JWT_SECRET、CRYPTO_SECRET、SERVICE_TOKEN_SECRET、OPTIMUS_INTERNAL_CALL_SECRET、AUTH_SECRET_ENCRYPTION_KEY、AUTH_IDENTIFIER_LOOKUP_KEY和MOSAIC_PREVIEW_SECRET。每项使用独立随机秘密；后两个AUTH key必须为32随机字节的Base64编码，重启/重建保持原值。不要把已填写文件提交到Git或把值输出给Agent。运行过程可通过`mx-env run --no-global -f .env -- docker compose -f docker-compose.cms.yml up -d --build`注入；不要运行会展开秘密的`docker compose config`。完整规则见[环境指南](ENVIRONMENT.md)和[认证架构](AUTH_ARCHITECTURE.md)。
 
-Core入口运行TypeORM版本迁移，`DB_SYNCHRONIZE=false`；Portal/Admin等待Core健康。当前健康脚本只匹配返回中是否含databaseStatus，生产验收仍须实际核对connected、Setup状态和受保护请求，不能仅凭容器healthy判断整个业务可用。
+Core入口在监听前运行TypeORM版本迁移，`DB_SYNCHRONIZE=false`；Portal/Admin等待Core健康。Core健康实际校验数据库connected与API状态，首次未安装仍可健康；前端健康只表示页面服务进程可响应，业务与权限需单独验收。Core探测使用容器内地址；Portal服务端用OPTIMUS_INTERNAL_CALL_SECRET读取内部Zone目录，此值不进入浏览器公开配置。默认固定production，关闭TEST_MODE、验证码绕过和延期备份。
 
 ## 3. 首次Setup与登录
 
@@ -40,7 +40,7 @@ Core入口运行TypeORM版本迁移，`DB_SYNCHRONIZE=false`；Portal/Admin等�
 
 在后台创建分类和文章，填写标题/正文、选择对应语言，上传真实图片并选作封面或正文插图。保存草稿后可授权预览；发布后访客通过`/{language}/blog/{slug}`访问。先只发布中文时英文应为404；两种译文均发布后各自可读。
 
-已发布文章再次保存草稿不应改变访客看到的版本；授权预览显示当前草稿，发布后才更新公开内容。完整链路与权限、窄屏/键盘、缓存时限的当前生产验证仍需补齐，见[后台清单](public-build/ADMIN_FUNCTION_VERIFICATION.md)。
+已发布文章再次保存草稿不应改变访客看到的版本；授权预览显示当前草稿，发布后才更新公开内容。模块验收与本地生产容器主链已有证据，整版候选的统一交互/公网验证继续，见[后台清单](public-build/ADMIN_FUNCTION_VERIFICATION.md)。
 
 ## 5. 持久化、停止与恢复边界
 
@@ -51,7 +51,7 @@ docker compose -f docker-compose.cms.yml down
 docker compose -f docker-compose.cms.yml up -d
 ```
 
-命名卷设计用于保留数据库与媒体。重建后是否保持原图字节、文章引用、认证配置和登录能力需要当前候选实测；历史重建成功不是所有后续版本的证明。
+命名卷设计用于保留数据库与媒体。当前容器验收已实际保留卷重建并核对原图SHA256、发布/草稿隔离、认证/词条/站点及管理员和客户端身份；未来版本仍需以自己的候选复验。
 
 T09完整备份/跨实例恢复明确延期，本指南不把单独打包数据库卷描述为整站恢复方案。各类持久数据与密钥的恢复策略需专项演练。
 
@@ -60,14 +60,16 @@ T09完整备份/跨实例恢复明确延期，本指南不把单独打包数据�
 | 配置 | 用途 |
 | --- | --- |
 | MOSAIC_ADMIN_PUBLIC_URL | 浏览器实际访问后台的规范origin，写请求/安全Cookie依赖它 |
-| NEXT_PUBLIC_PORTAL_URL | 后台授权预览打开的访客站地址 |
+| MOSAIC_PORTAL_PUBLIC_URL | 后台按运行时配置生成授权预览链接，无需因地址变化重建镜像 |
 | SITE_PUBLIC_URL | 站点公开地址；部署后在站点配置中维护实际域名 |
 | STORAGE_PROVIDER / STORAGE_DATA_DIR | 默认local存储与持久化媒体目录 |
 | SQLITE_DATABASE_PATH | 当前SQLite持久化文件 |
 | MOSAIC_PREVIEW_SECRET | Core与后台共同使用的预览签名秘密 |
 
+MOSAIC_BIND_HOST、MOSAIC_PORTAL_PORT和MOSAIC_ADMIN_PORT控制宿主绑定地址与端口。默认loopback适合本机体验或同机反向代理；本机认证体验使用模板中的localhost入口，生产C端会话保持Secure Cookie，正式域名使用HTTPS，不把HTTP IP下的Cookie行为作为认证支持承诺。公网使用HTTPS时同时设置两个PUBLIC_URL、SITE_PUBLIC_URL和MOSAIC_AUTH_PUBLIC_ORIGIN，并在站点/认证项目维护真实地址。
+
 云认证、反向代理HTTPS、回调地址、多机与额外存储按独立部署验收。合伙人、营销和订单业务暂不开放，不默认登记；保留源码待后续完善，不作为此安装过程的必填配置。
 
 ## 7. 发布前仍需完成的验证
 
-当前production配置、空卷、真实Setup/验证码 → 内容/媒体发布 → 卷重建字节校验；构建上下文/镜像中无本机配置、运行数据或认证绕过；非root卷权限、健康语义、域名/HTTPS；公开资料让首次使用者独立完成一次API/SDK调用。本轮文档整理没有运行Docker或恢复服务。
+同一最终候选的完整场景、公网域名/HTTPS与公开资料、源码/历史/生产依赖审查及发布资产对应关系仍须完成。当前本机容器主链通过不等于整版已公开发布；完整跨实例备份恢复继续延期。

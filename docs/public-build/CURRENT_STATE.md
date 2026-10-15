@@ -6,7 +6,7 @@
 
 后台核心主链已实现，多个模块已有真实浏览器、API或SQLite验收；当前阶段是补齐具体使用缺口和发布证据，尚未完成整版Public Build。不能把接口通过、页面读取、弹窗取消或示例服务可用统一写成“全部功能闭环”。
 
-按最新顺序，独立 Setup production 进程主链已验收，个人账户、用户权限、内容发布、媒体、通用站点配置、多语言词条SSR/CSR及认证接入也已收口，服务治理与嵌入错误恢复/隔离/回滚也已完成当前验收；[Portal SDK参考应用](../../openspec/changes/archive/2026-10-15-public-build-portal-base-app/verification.md)已完成公开读取和资料/认证接线，[独立持久化应用](../../openspec/changes/archive/2026-10-15-public-build-independent-app/verification.md)与[应用开发Skill](../../openspec/changes/archive/2026-10-15-public-build-app-development-skill/verification.md)也已有真实接入验收；当前进入Docker干净安装与持久化。
+按最新顺序，独立 Setup production 进程主链已验收，个人账户、用户权限、内容发布、媒体、通用站点配置、多语言词条SSR/CSR及认证接入也已收口，服务治理与嵌入错误恢复/隔离/回滚也已完成当前验收；[Portal SDK参考应用](../../openspec/changes/archive/2026-10-15-public-build-portal-base-app/verification.md)已完成公开读取和资料/认证接线，[独立持久化应用](../../openspec/changes/archive/2026-10-15-public-build-independent-app/verification.md)与[应用开发Skill](../../openspec/changes/archive/2026-10-15-public-build-app-development-skill/verification.md)也已有真实接入验收；[Docker空卷生产安装与持久化](../../openspec/changes/archive/2026-10-15-public-build-production-install-closure/verification.md)也已验收；当前进入开源资料/安全与统一候选。
 
 目前主要差距为四类：后台未完成入口及未验操作、当前版本的生产安装与媒体持久化、开源许可/安全/使用资料、同版公网演示与候选整体验收。具体范围与证据以各板块链接的独立验收记录为准。
 
@@ -20,9 +20,9 @@
 
 | 范围 | 已实现与已有验证 | 未完成或尚缺证据 |
 | --- | --- | --- |
-| Setup、登录与权限工作区 | 创建站点/首个管理员、验证码登录、HttpOnly会话、导航、退出和故障处理；有完整Core/临时SQLite/浏览器证据 | Setup production进程、正常验证码与重启已有新验收；完整Docker/Compose空卷、公网HTTPS/origin和完整首次使用引导仍待验；改密/重置可撤销旧身份，普通退出只清当前浏览器Cookie |
+| Setup、登录与权限工作区 | 创建站点/首个管理员、验证码登录、HttpOnly会话、导航、退出和故障处理；有完整Core/临时SQLite/浏览器证据 | Setup production进程、正常验证码与重启已有新验收；Docker/Compose空卷及卷重建已有当前验收；公网HTTPS/origin和完整首次使用引导另验；改密/重置可撤销旧身份，普通退出只清当前浏览器Cookie |
 | 分类、文章、发布与预览 | [当前闭环](../../openspec/changes/archive/2026-10-15-public-build-content-publishing-closure/verification.md)：分类/内置配置、分类筛选、Tiptap编辑、首次直接发布、v1/v2隔离、先保存后按ID授权预览、译文/SDK/SSR文档消费、失败重试和窄屏 | local媒体字节/权限已独立验收；完整版本回滚、差异高亮、定时发布产品流程未实现 |
-| 媒体库与选择器 | [当前闭环](../../openspec/changes/archive/2026-10-15-public-build-media-closure/verification.md)：local真实落盘/缩略图、公开/私有授权、复制降级、MP3/WebM、失败恢复、文章SDK/匿名图片、引用保护及完整Core重启字节一致 | Docker卷重建、云存储与完整备份恢复另验；音视频编码依赖浏览器，PDF/其他提供打开或下载 |
+| 媒体库与选择器 | [当前闭环](../../openspec/changes/archive/2026-10-15-public-build-media-closure/verification.md)：local真实落盘/缩略图、公开/私有授权、复制降级、MP3/WebM、失败恢复、文章SDK/匿名图片、引用保护及完整Core重启字节一致 | Docker卷重建/字节已验，云存储与完整备份恢复另验；音视频编码依赖浏览器，PDF/其他提供打开或下载 |
 | 站点、官网博客与SEO | [当前站点验收](../../openspec/changes/archive/2026-10-15-public-build-site-settings-closure/verification.md)：各语言完整文案/品牌/SEO、媒体分权、实际SDK/匿名页面、默认语言即时307/no-store、禁用/回退及重启 | 公网域名/HTTPS、Docker与独立扩展完整候选另验；固定导航/页脚不属于通用配置 |
 | 人工词条、公开API与SDK | [当前词条验收](../../openspec/changes/archive/2026-10-15-public-build-i18n-runtime-closure/verification.md)：人工中英/日语、事务回导、失败保护、独立SSR原始HTML与CSR实际请求、TTL/清理/语言竞争及兜底重试 | AI翻译延期；独立扩展流程、其他应用缓存策略和完整多语言界面另验 |
 | 账号、角色与C端用户 | [完整写流程已验](../../openspec/changes/archive/2026-10-15-public-build-users-access-closure/verification.md)：账号/角色CRUD和授权、目标账号登录、随机重置、启停/删除旧身份失效，实际AuthSDK用户详情和停用/重新登录 | CLI恢复仅SQLite；高级认证配置与云供应商另验，不声称临时密码强制单次使用 |
@@ -50,7 +50,7 @@ C 端保留已有视觉和固定导航。首页、博客列表/详情、元信�
 | --- | --- |
 | 外部认证 | 本地来源与 SDK 链路已验证；真实云授权、供应商凭据轮换、邮件/SMS 投递仍按部署和供应商配置验收 |
 | 默认媒体存储 | 内置本地文件系统；运行配置与路径见 [部署指南](../SELF_HOSTING.md)；跨实例持久化/恢复不以图片预览通过代替 |
-| Docker | core/portal/admin三target与CMS Compose已有；历史容器记录存在，当前production空卷Setup、镜像内容与媒体持久化仍需补验 |
+| Docker | core/portal/admin三target与CMS Compose已有；历史容器记录存在，当前production空卷Setup、镜像依赖/隔离与公私媒体字节/卷重建已验；最终候选/公网另验 |
 | 后台使用闭环 | 个人资料/改密/帮助已有真实页和验收；账号/角色/C端用户完整写流程已有独立验收；编辑器核心窄屏/键盘/失败流程已有独立验收；服务治理/扩展入口已有当前验收，C端应用化继续推进 |
 | API 类型检查 | 定向测试及生产构建通过不代替全库 tsc；旧依赖/测试类型问题独立跟踪 |
 | AI 翻译 | 等 Agent 基础后再实现翻译 Agent |

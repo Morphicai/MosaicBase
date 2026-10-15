@@ -42,11 +42,23 @@ services:
       STORAGE_PROVIDER: local
       STORAGE_DATA_DIR: /data/media
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      CLIENT_USER_JWT_SECRET: ${CLIENT_USER_JWT_SECRET:-${JWT_SECRET}}
+      CLIENT_USER_JWT_SECRET: ${CLIENT_USER_JWT_SECRET:?Set CLIENT_USER_JWT_SECRET}
+      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?Set SERVICE_TOKEN_SECRET}
+      OPTIMUS_INTERNAL_CALL_SECRET: ${OPTIMUS_INTERNAL_CALL_SECRET:?Set OPTIMUS_INTERNAL_CALL_SECRET}
+      MOSAIC_ADMIN_BASE_URL: http://admin:8090
+      OPTIMUS_NEXT_BASE_URL: http://portal:8086
+      OPTIMUS_API_BASE_URL: http://core:8084/api
+      AUTH_SECRET_ENCRYPTION_KEY: ${AUTH_SECRET_ENCRYPTION_KEY:?Set AUTH_SECRET_ENCRYPTION_KEY}
+      AUTH_IDENTIFIER_LOOKUP_KEY: ${AUTH_IDENTIFIER_LOOKUP_KEY:?Set AUTH_IDENTIFIER_LOOKUP_KEY}
+      TEST_MODE: "false"
+      BYPASS_CAPTCHA: "false"
+      BACKUP_ENABLED: "false"
       CRYPTO_SECRET: ${CRYPTO_SECRET:?Set CRYPTO_SECRET in .env}
       MOSAIC_PREVIEW_SECRET: ${MOSAIC_PREVIEW_SECRET:?Set MOSAIC_PREVIEW_SECRET in .env}
       SITE_DOMAIN: ${SITE_DOMAIN:-http://localhost:8090}
       SITE_PUBLIC_URL: ${SITE_PUBLIC_URL:-http://localhost:8086}
+      AUTH_PUBLIC_ORIGIN: ${MOSAIC_AUTH_PUBLIC_ORIGIN:-http://localhost:8086}
+      GATEWAY_PUBLIC_ORIGIN: http://core:8084
       OPTIMUS_API_URL: http://core:8084/api
     volumes:
       - sqlite-data:/data/sqlite
@@ -55,7 +67,7 @@ services:
     depends_on:
       redis: { condition: service_healthy }
     healthcheck:
-      test: [CMD-SHELL, 'wget -q -O- http://localhost:8084/api/setup/status | grep -q "databaseStatus"']
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8084/api/setup/status').then(async r=>{const b=await r.json();process.exit(r.ok&&b.data?.databaseStatus?.connected===true&&b.data?.apiStatus?.status==='ok'?0:1)}).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -69,11 +81,17 @@ services:
     environment:
       NODE_ENV: production
       OPTIMUS_API_URL: http://core:8084/api
+      OPTIMUS_INTERNAL_CALL_SECRET: ${OPTIMUS_INTERNAL_CALL_SECRET}
       MOSAIC_PREVIEW_SECRET: ${MOSAIC_PREVIEW_SECRET}
     depends_on:
       core: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8086/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
     ports:
-      - "8086:8086"
+      - "${MOSAIC_BIND_HOST:-127.0.0.1}:${MOSAIC_PORTAL_PORT:-8086}:8086"
 
   admin:
     <<: *common
@@ -85,11 +103,16 @@ services:
       MOSAIC_API_URL: http://core:8084/api
       MOSAIC_ADMIN_PUBLIC_URL: ${MOSAIC_ADMIN_PUBLIC_URL:-http://localhost:8090}
       MOSAIC_PREVIEW_SECRET: ${MOSAIC_PREVIEW_SECRET}
-      NEXT_PUBLIC_PORTAL_URL: ${NEXT_PUBLIC_PORTAL_URL:-http://localhost:8086}
+      MOSAIC_PORTAL_PUBLIC_URL: ${MOSAIC_PORTAL_PUBLIC_URL:-http://localhost:8086}
     depends_on:
       core: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8090/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
     ports:
-      - "8090:8090"
+      - "${MOSAIC_BIND_HOST:-127.0.0.1}:${MOSAIC_ADMIN_PORT:-8090}:8090"
 
 volumes:
   redis-data:

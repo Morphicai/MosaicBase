@@ -63,6 +63,7 @@ module.exports = {
         "**/utils/storage-path.utils.spec.ts",
         "**/utils/url-signing.utils.spec.ts",
         "**/oss/oss-find-list.sqlite.spec.ts",
+        "**/oss/storage-local-health.spec.ts",
         "**/oss/factory/storage.factory.spec.ts",
         "**/article/article-admin-list.sqlite.spec.ts",
         "**/migrations/__tests__/site-config-slim.migration.spec.ts",

@@ -4,7 +4,7 @@ import { Readable } from "stream";
 import * as path from "path";
 import * as fs from "fs/promises";
 import * as crypto from "crypto";
-import { createReadStream, createWriteStream } from "fs";
+import { constants, createReadStream, createWriteStream } from "fs";
 import writeFileAtomic from "write-file-atomic";
 import {
     IStorageService,
@@ -42,6 +42,14 @@ export class LocalStorageService implements IStorageService {
     async initialize(): Promise<void> {
         await fs.mkdir(this.dataDir, { recursive: true });
         this.logger.log(`LocalStorageService initialized, dataDir=${this.dataDir}`);
+    }
+
+    /** Checks the actual configured local directory without creating public objects. */
+    async checkHealth(): Promise<void> {
+        try {
+            if (!(await fs.stat(this.dataDir)).isDirectory()) throw new Error("not a directory");
+            await fs.access(this.dataDir, constants.R_OK | constants.W_OK | constants.X_OK);
+        } catch { throw new Error("Local storage directory is not available for reads and writes"); }
     }
 
     async makeBucket(bucketName: string): Promise<void> {

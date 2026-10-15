@@ -235,13 +235,11 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
       const saved = await callApi("update", form);
       if (!saved) { popup?.close(); return; }
       setDirty(false);
-      const data = await request("/api/preview-token", {
+      const data = await request("/api/preview-link", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ articleId: String(articleId) }),
       });
-      if (!data?.token) { popup?.close(); return; }
-      const portalBase = process.env.NEXT_PUBLIC_PORTAL_URL || "http://localhost:8086";
-      const previewUrl = `${portalBase.replace(/\/$/, "")}/${form.language}/preview/${encodeURIComponent(articleId)}?token=${encodeURIComponent(data.token)}`;
-      if (popup) popup.location.replace(previewUrl);
+      if (!data?.url) { popup?.close(); return; }
+      if (popup) popup.location.replace(data.url);
       else setError(text("admin.content.allowpopup"));
       startRefresh(() => router.refresh());
     } finally { setPreviewing(false); }

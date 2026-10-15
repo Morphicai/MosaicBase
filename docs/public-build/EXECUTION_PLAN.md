@@ -26,7 +26,7 @@
 | 7 | 认证接入 | 来源/项目主链与实际 AuthSDK，补必需高级操作的真实回读；云供应商按实际配置说明 |
 | 8 | 服务治理与扩展入口 | 登记/安装/探测/停用、权限与限定身份；第三方隔离、续期和真实扩展示例 |
 
-中英界面、官方shadcn、主题、键盘和约定宽度是每个板块共同验收条件。Setup至服务治理与扩展入口已完成各自独立验收，具体范围、提交和限制见[后台清单](ADMIN_FUNCTION_VERIFICATION.md)。Portal SDK、独立持久化应用与仓库Skill已有各自验收；当前进入Docker干净安装；模块通过不代替Docker和整版候选验收。
+中英界面、官方shadcn、主题、键盘和约定宽度是每个板块共同验收条件。Setup至服务治理与扩展入口已完成各自独立验收，具体范围、提交和限制见[后台清单](ADMIN_FUNCTION_VERIFICATION.md)。Portal SDK、独立持久化应用与仓库Skill已有各自验收；Docker干净安装与卷重建也已有独立验收，当前进入开源资料/安全；模块通过不代替Docker和整版候选验收。
 
 ## 2.1 SDK 验证后再改造 C 端为基座应用
 
@@ -48,7 +48,7 @@ Skill 引用正式规范、可运行模板和检查命令；不得复制一套�
 
 已有资产：根 [Dockerfile](../../Dockerfile)、[CMS Compose](../../docker-compose.cms.yml)、[自部署指南](../SELF_HOSTING.md)。[2026-10-09 Docker 记录](../../openspec/changes/archive/2026-10-09-public-build-t02-docker-install/verification.md)包含镜像、业务操作与重建，但初始化状态来自已有测试安装信息，不能替代生产全新 Setup。
 
-下一轮用一个独立 OpenSpec 收口：
+当前独立变更已验收[生产安装与持久化](../../openspec/changes/archive/2026-10-15-public-build-production-install-closure/verification.md)。其同版候选复验继续覆盖：
 
 1. 核对构建上下文、runtime 复制内容与生产配置，确认没有本机环境、数据库、媒体、开发缓存或测试认证绕过进入镜像。
 2. 新源码目录、空数据卷、production 配置首次启动：状态未安装 → 浏览器 Setup → 自设账号 → 真实验证码登录；不使用测试预置账号或验证码绕过。
