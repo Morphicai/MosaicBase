@@ -35,7 +35,7 @@ const { UserRoleEntity } = requireCore("system/user/user-role.entity");
 const { UserService } = requireCore("system/user/user.service");
 const { RoleService } = requireCore("system/role/role.service");
 const { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } = requireCore("shared/testing/credentials");
-let app, editor, editorRole, originalStatus;
+let app, editor, editorRole, originalStatus, authReviewFixture;
 async function close() {
     if (app) { await app.close(); app = undefined; }
     for (const suffix of ["", "-shm", "-wal", "-journal"])
@@ -69,6 +69,7 @@ async function start(port = 0) {
     app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
     await app.listen(port, "127.0.0.1");
     process.env.GATEWAY_PUBLIC_ORIGIN = "http://127.0.0.1:" + app.getHttpServer().address().port;
+    process.env.AUTH_PUBLIC_ORIGIN = process.env.GATEWAY_PUBLIC_ORIGIN;
 }
 (async () => {
     await start();
@@ -86,6 +87,35 @@ async function start(port = 0) {
                 await app.close(); app = undefined;
                 await start(port);
                 data = { port };
+            } else if (message.action === "auth-review-fixture") {
+                if (authReviewFixture) throw Error("Review fixture already exists");
+                const { AuthRealmEntity } = requireCore("system/client-auth/entities/auth-realm.entity");
+                const { ClientUserEntity } = requireCore("business/client-user/entities/client-user.entity");
+                const { AuthAccountIdentifierEntity } = requireCore("system/client-auth/entities/auth-account-identifier.entity");
+                const { AuthIdentifierAuditEntity } = requireCore("system/client-auth/entities/auth-identifier-audit.entity");
+                const realm = await connection.getRepository(AuthRealmEntity).findOne({ realmKey: message.realmKey });
+                const clients = connection.getRepository(ClientUserEntity);
+                const actor = await clients.findOne({ userId: message.actorUserId });
+                if (!realm) throw Error("Review fixture project is missing");
+                if (!actor) throw Error("Review fixture actor is missing");
+                const owner = await clients.save(clients.create({ username: "audit_owner_" + crypto.randomUUID().slice(0, 8), nickname: "Audit fixture owner" }));
+                const digest = crypto.randomBytes(32).toString("hex"), domainId = String(realm.identityDomainId);
+                const identifiers = connection.getRepository(AuthAccountIdentifierEntity);
+                const identifier = await identifiers.save(identifiers.create({ identityDomainId: domainId, userId: owner.userId, identifierKind: "email", lookupDigest: digest, lookupKeyVersion: 1, encryptedValue: null, proofSource: "fixture", proofMethod: "fixture", verifiedAt: new Date() }));
+                const audits = connection.getRepository(AuthIdentifierAuditEntity), ids = [];
+                for (let i = 0; i < 2; i++) {
+                    const row = await audits.save(audits.create({ identityDomainId: domainId, identifierKind: "email", lookupDigest: digest, actorUserId: actor.userId, ownerUserId: owner.userId, action: "dispute_opened", reason: "fixture_conflict" }));
+                    ids.push(String(row.identifierAuditId));
+                }
+                authReviewFixture = { ids, identifierId: String(identifier.accountIdentifierId), ownerUserId: owner.userId, actorUserId: actor.userId };
+                data = authReviewFixture;
+            } else if (message.action === "auth-review-state") {
+                if (!authReviewFixture) throw Error("Review fixture is missing");
+                const { AuthAccountIdentifierEntity } = requireCore("system/client-auth/entities/auth-account-identifier.entity");
+                const { AuthIdentifierAuditEntity } = requireCore("system/client-auth/entities/auth-identifier-audit.entity");
+                const identifier = await connection.getRepository(AuthAccountIdentifierEntity).findOne({ accountIdentifierId: authReviewFixture.identifierId });
+                const reviews = await connection.getRepository(AuthIdentifierAuditEntity).find({ where: { action: "dispute_reviewed" } });
+                data = { ownerUserId: identifier.userId, reviews: reviews.filter(row => authReviewFixture.ids.includes(String(row.relatedAuditId))).map(row => ({ id: String(row.relatedAuditId), decision: row.reason, adminActorId: row.adminActorId })) };
             } else if (message.action === "media-inventory") {
                 if (!mediaRoot) throw Error("Local media is not configured");
                 const files = [];

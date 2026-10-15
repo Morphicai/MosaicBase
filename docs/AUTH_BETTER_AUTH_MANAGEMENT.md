@@ -1,14 +1,12 @@
 # Better Auth 配置与默认供应商闭环
 
-日期：2026-10-04。变更：`openspec/changes/archive/2026-10-04-better-auth-management-loop`、`openspec/changes/archive/2026-10-04-better-auth-common-methods`。
-
 ## 当前能力
 
-Better Auth 继续运行在独立的 8106 微服务中，平台保留业务用户、RCAM、Realm 和业务 Session。现有后台通过供应商 React 面板管理其登录设置，不需要官方云 Dashboard 或第三方 Studio。
+Better Auth 继续运行在独立的 8106 微服务中，平台保留业务用户、RCAM、Realm 和业务 Session。Mosaic后台通过插件声明的字段和版本化settings协议管理其登录设置，不需要官方云Dashboard或第三方Studio。
 
 当前目录提供 24 种方式：邮箱密码、用户名密码、邮箱验证码、Magic Link、手机验证码、Passkey，以及 18 种第三方登录。供应商 `method-catalog.mjs` 是元数据、字段及默认配置的统一来源；Adapter 声明固定 `better-auth-oidc / redirect` 执行范围，消费动态目录，无需同步品牌名单。管理表单消费供应商字段描述。新增方式均为 redirect，交互由供应商托管页完成。现有 Supabase form 和原生用户名路径继续使用自身模式。
 
-配置完成表示运行实例已加载相应设置，不表示第三方应用凭据和真实用户授权已经验收；后台发布无需试登录。当前 dev 邮箱已完成真实完整闭环；Google 用真实库及受控上游 HTTP fixture 验证；真实 Google/GitHub/Microsoft 云授权尚未执行。
+配置完成表示运行实例已加载相应设置，不表示第三方应用凭据和真实用户授权已经验收；后台发布无需试登录。原生及本地Better Auth的管理/登录链路有独立验收；Google的受控上游fixture不代替真实Google/GitHub/Microsoft云授权。具体范围见[认证验收指南](AUTH_ACCEPTANCE.md)。
 
 ## 职责和页面
 
@@ -20,7 +18,7 @@ Better Auth 继续运行在独立的 8106 微服务中，平台保留业务用�
 | OIDC Driver / RCAM | 标准 Code/PKCE/nonce/JWKS、本次方式/版本验证、平台 UUID 和业务 Cookie |
 | SDK / UI | 读取描述，按 connectionKey 精确选择；未指定时遵循 Realm 默认路径 |
 
-后台路径：认证来源 → Better Auth → 接入与检查。上半部分配置 Broker 连接，下半部分配置供应商登录方式。方式下拉可搜索；同一面板可选择登录方式及邮件/短信发送通道。Microsoft 可设置 Tenant ID，TikTok 使用 Client Key，Apple 使用 Services ID、Team ID、Key ID 和只写私钥；其余按官方字段配置。第三方回调由供应商 baseURL 推导并可复制。保存成功后回到登录方式列表导入、发布到项目。
+后台路径：`/auth-providers`的「认证来源」接入/配置Broker连接；「供应商设置」选择登录方式或邮件/短信通道。下拉使用标准Select和键盘选择，字段/帮助/方式名称随中英文界面变化，来源及按钮业务名称保持原值。保存冲突时重新读取当前设置后再提交。第三方OAuth回调由供应商origin推导并可查看/复制，配置文档另开窗口；此回调与平台Broker回调不同。保存后检查、导入方式，再在「项目登录」发布、排序及设置应用回跳。
 
 
 ## 管理接口与数据
@@ -47,7 +45,7 @@ Better Auth 继续运行在独立的 8106 微服务中，平台保留业务用�
 
 `op_ba_auth_settings` 存单例版本及 AES-GCM 密文，专用加密 key 从供应商 BETTER_AUTH_SECRET 按用途派生。方式有独立 revision，保存冲突返回 409。候选实例初始化和数据库版本提交成功后才切换当前实例，失败保留原实例。重启读取已保存设置。
 
-`op_ba_user` 增加用户名与已验证手机号字段，`op_ba_passkey` 保存通行密钥；`common-methods-1.7.6.json` 固定新增插件结构。`op_ba_session` 增加服务端拥有的 authMethod/authMethodRevision；客户端不能写入，不在用户响应中返回。由同一 TypeORM migration 对 SQLite/MySQL 管理结构，本次实际执行并验证的是 SQLite；未宣称 MySQL 本轮真实运行验收。未更改平台身份表或回填旧数据。
+`op_ba_user` 增加用户名与已验证手机号字段，`op_ba_passkey` 保存通行密钥；`common-methods-1.7.6.json` 固定新增插件结构。`op_ba_session` 增加服务端拥有的 authMethod/authMethodRevision；客户端不能写入，不在用户响应中返回。由同一 TypeORM migration 对 SQLite/MySQL 管理结构，本次实际执行并验证的是 SQLite；未宣称 MySQL 本轮真实运行验收。不通过运行时兼容分支回填旧身份数据。
 
 首版运行时切换适用于单个供应商进程，多实例部署的同步通知还未实现。BETTER_AUTH_SECRET 也是设置加密根，轮换必须提供有计划的解密/重新加密过程，不能仅修改环境变量后重启。
 

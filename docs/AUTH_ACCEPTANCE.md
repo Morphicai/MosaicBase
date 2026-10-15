@@ -45,3 +45,7 @@ Supabase 普通消费需要已有项目 URL 与公共 Key；使用现有用户�
 Better Auth 云社交需要应用凭据和回调，邮件/SMS/Passkey 有各自部署条件。Auth0 托管成功不表示全部内部社交方式已枚举。跨供应商原始主体/联系方式证明要分别留证，fixture 不冒充真实对照。
 
 验收记录写清日期、真实/fixture 范围、结果、数据影响和未通过条件，放到 [历史记录](history/README.md)。当前未完成项目见 [TASKS](../TASKS.md)。
+
+## 当前管理工作区验证
+
+[Mosaic认证工作区验收](../openspec/changes/archive/2026-10-15-public-build-auth-integration-closure/verification.md)覆盖原生来源与项目、策略、只记录不转移的争议审查，以及真实本地Better Auth供应商设置/版本冲突/重启、Portal/AuthSDK登录/刷新/吊销、来源依赖删除和回跳同源。争议数据为受控临时fixture，OTP/虚拟Passkey自动化不等于真实邮件、短信或用户设备投递；云授权和实际密钥轮换保留独立边界。

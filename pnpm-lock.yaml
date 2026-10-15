@@ -413,6 +413,9 @@ importers:
       '@harness-fe/runtime':
         specifier: ^4.5.2
         version: 4.5.2
+      '@optimus/auth-provider-contract':
+        specifier: workspace:*
+        version: link:../auth-provider-contract
       '@optimus/brand':
         specifier: workspace:*
         version: link:../brand

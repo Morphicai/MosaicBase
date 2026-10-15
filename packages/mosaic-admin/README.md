@@ -73,7 +73,7 @@ Core fixture 使用完整 TypeScript emit，保留 TypeORM 引用类型别名的
 
 ## 认证管理
 
-`/auth-providers` 为超级管理员提供来源接入与配置、供应商检查、方式导入、项目发布、状态/会话处理，以及用户目录、归档恢复和争议审查。目录/凭据的安全约束由 Core 校验。
+`/auth-providers` 为超级管理员提供来源接入与配置、供应商检查、方式导入、项目发布、状态/会话处理，以及用户目录、归档恢复和争议审查。审查记录保持归属或需人工恢复，均不自动转移身份。供应商字段/帮助/方式描述随中英文界面变化；目录/凭据的安全约束由Core校验。
 
 C 端通过 `@optimus/auth-sdk` 或 `@optimus/auth-ui` 消费项目的 realmKey；公开按钮预览使用实际 public-config，不靠后台示例数据。原生用户名只接受字母、数字与下划线。外部供应商的真实授权、邮件和短信需实际部署与供应商配置，不能以本地验收替代。
 
@@ -161,3 +161,5 @@ MOSAIC_ACCEPTANCE_PHASE=media MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_
 ## 多语言词条
 
 `/i18n` 的人工管理、回导、权限、超时/重试与SSR/CSR消费见[词条指南](../../docs/TRANSLATIONS.md)。专用隔离验收使用 `MOSAIC_ACCEPTANCE_PHASE=i18n` 和既有compiled/production参数；同时验证后台真实写入、SDK及Portal独立SSR/CSR。AI翻译暂不接入。
+
+当前认证集成验收使用 `MOSAIC_ACCEPTANCE_PHASE=auth` 和既有compiled/production参数，启动临时真实Better Auth与Portal，包含策略/争议、只写凭据、设置冲突、重启、Callback复制、实际登录和吊销。Scope及限制见[认证验收](../../docs/AUTH_ACCEPTANCE.md)；测试需要已构建Core、共享契约、AuthSDK和供应商浏览器资产。运行Next构建/验收时串行执行，避免生成配置快照相互恢复；不同输出目录保护正在使用的服务。

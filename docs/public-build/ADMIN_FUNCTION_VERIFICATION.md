@@ -38,7 +38,7 @@
 | 运营账号 `/users` | 创建/编辑/角色绑定、启停/删除保护、确认后随机临时密码重置 | [用户权限验收](../../openspec/changes/archive/2026-10-15-public-build-users-access-closure/verification.md)：production后台22项浏览器，实际账号登录、失败保留、重置旧身份失效；Core31项、回归51项、BFF22项、CLI19项 | 本机恢复只支持SQLite；临时口令不强制单次使用，批量导入不在当前界面范围 |
 | 角色 `/roles` | CRUD、动态授权目录、权限勾选、绑定删除保护 | [用户权限验收](../../openspec/changes/archive/2026-10-15-public-build-users-access-closure/verification.md)：界面创建/编辑/授权/回读，目标账号实际登录、解绑失权、删除账号释放绑定；真实SQLite验证名称筛选与分页 | 沿用既有非超管不可自绑新角色/修改自身角色权限的策略；更高级委托授权不在本轮 |
 | C端用户 `/client-users` | 列表/详情/来源、启用/停用 | [用户权限验收](../../openspec/changes/archive/2026-10-15-public-build-users-access-closure/verification.md)：后台发布原生方式，实际AuthSDK注册/登录，读取用户详情，停用后SDK及受保护接口拒绝，启用后重新登录 | 未提供完整删除、账号归属人工迁移或所有外部供应商验收 |
-| 认证 `/auth-providers` | 来源接入/配置/检查、方式导入、项目发布/预览、目录/策略、争议、归档、readiness与可用供应商设置 | [认证闭环](../../openspec/changes/archive/2026-10-10-public-build-auth-console-parity/verification.md)：9项真实浏览器/本地 AuthSDK、38项Core、13项BFF；来源创建、目录创建、发布、注册登录、吊销、恢复暂停 | 策略修改/争议操作等高级动作的逐项浏览器验收；Better Auth远程设置、云授权、邮件/SMS、秘密轮换未在此次新后台验证 |
+| 认证 `/auth-providers` | 来源/项目、原生及本地供应商、策略/争议、版本化settings、中英插件描述、准确就绪边界及源生命周期 | [当前认证验收](../../openspec/changes/archive/2026-10-15-public-build-auth-integration-closure/verification.md)：production后台34项、真实Better Auth/Portal/AuthSDK、两种审查与不转移/重放、策略保护、加密/不回显、版本冲突/重启、Callback复制、已用拒删/未用删除；Core50、供应商13、AuthSDK24、契约33、BFF28、Portal218 | 真实云授权、SMTP/SMS投递、云凭据轮换及多实例设置同步另验；人工恢复本身不属于审查记录能力 |
 | 服务治理 `/services` | 登记/发现、状态、manifest审批、安装重试、事件、启停/删除、核心服务保护 | [服务验收](../../openspec/changes/archive/2026-10-10-public-build-service-ops-parity/verification.md)：真实示例服务、Gateway及13项浏览器；Core/Gateway222项、BFF14项 | 多机公网/HTTPS和部署后的实际探测；不代表三个业务服务已验收或开放 |
 | 嵌入 `/embed/{key}` | 权限菜单、服务限定120秒身份、续期、主题/语言、同源及第三方隔离 | [嵌入验收](../../openspec/changes/archive/2026-10-10-public-build-admin-embed-parity/verification.md)：24项生产后台浏览器，真实 Node示例服务与临时SQLite | 示例数据为进程内存；不代表三个业务、全部子应用界面或 module loader已完成 |
 | 后台中英/主题/控件 | 本地JSON、shadcn/Radix、标准表头/留白、浅深主题、部分移动/键盘检查 | 新界面验收21项，最新撤下回归32项；[组件审计](ADMIN_UI_COMPONENT_AUDIT.md)为检查约定 | 不含 `/demo` 或外部子应用；未完成每页360/768/1440、完整键盘、对比度、性能和所有错误态的统一验收 |
@@ -56,7 +56,7 @@
 ## 发布前需要补的证据
 
 1. 当前生产 Docker空卷首次安装、真实验证码、非root数据卷、媒体字节与重建持久化。历史Docker记录存在，但“已初始化测试库”不是首次Setup通过。
-2. 高级认证动作、服务治理与扩展当前验收；账号/站点/词条已有各自模块证据。
+2. 服务治理与扩展入口当前验收、C端基座应用化；账号/站点/词条/认证已有各自模块证据。
 3. 当前候选整合后的内容/媒体回归与跨页面体验；本地媒体字节/权限/重启、内容发布隔离已完成各自模块验收，不代替同版Docker或全页检查。
 4. 构建上下文、镜像、公开内容安全与秘密边界；依赖按生产可达范围核对，不沿用旧漏洞总数或过时suite数。
 5. 同一候选版本的A-01–A-12验收、公开资料和演示部署。备份延期与原PB-10门槛需显式对齐，不伪造已完成恢复。

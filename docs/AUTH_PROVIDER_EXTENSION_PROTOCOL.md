@@ -67,4 +67,6 @@ Inspection 必须报告 scope、connectionStatus、observedAt/validUntil、confi
 
 后台组件由 `admin.panelKey` 等部署元数据与本地注册表加载；通知仅触发固定来源的服务端重读。登录 custom-ui 使用自己的 componentKey 注册表，不与后台组件或供应商管理授权混为一谈。接口与示例见 [管理组件](AUTH_PROVIDER_ADMIN_COMPONENTS.md)、[登录模式](AUTH_LOGIN_MODES_DESIGN.md)。
 
+Mosaic后台的结构化管理字段使用[Onboarding契约](../packages/auth-provider-contract/src/onboarding.ts)。插件可在manifest、字段及自有settings方式描述上声明`i18n[locale]`，包含适用的`displayName`、`name`、`label`、`help`。父界面只选择描述性文本，不据此替换字段key、类型、必填/只读规则或运行配置；缺失语言采用插件默认文本。内置接入插件和Better Auth管理描述提供中英。管理员填写的来源名称、项目名称和公开按钮名称保持原值。
+
 旧 OAuth/上游写入及三交互草案在 [历史计划](history/retired-changes)，未完成增强见 [TASKS](../TASKS.md)。

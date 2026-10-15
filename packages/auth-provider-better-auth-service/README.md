@@ -19,7 +19,7 @@ mx-env run --no-global -f .env.local -- node src/server.mjs
 
 `BETTER_AUTH_BASE_URL` fixes the public origin. OIDC issuer is `<origin>/api/auth`, discovery is `<issuer>/.well-known/openid-configuration`, standard callback is the configured platform `/api/auth/callback`. Runtime database selection uses SQLite or MySQL; `DATABASE_*`/`SQLITE_DATABASE_PATH` are shared environment names.
 
-Create a platform Integration of kind `better-auth` with issuer, Client ID, fixed callback and write-only Client Secret, then import and publish its hosted path. Publication does not require an administrator trial. A dedicated `BETTER_AUTH_MANAGEMENT_KEY` pairs the platform's Better Auth management panel with this service. The catalog supports 18 social methods plus email/password, username/password, email OTP, Magic Link, phone OTP and Passkey. Configure SMTP or Twilio before enabling methods that need delivery; new methods default to off. All use supplier-hosted pages and standard OIDC. Passkey requires a DNS hostname (HTTPS, or localhost in development); IP origins are rejected.
+Create a platform Integration of kind `better-auth` with issuer, Client ID, fixed callback and write-only Client Secret, then import and publish its hosted path. Publication does not require an administrator trial. A dedicated `BETTER_AUTH_MANAGEMENT_KEY` pairs the platform's Better Auth management panel with this service. The catalog supports 18 social methods plus email/password, username/password, email OTP, Magic Link, phone OTP and Passkey. Configure SMTP or Twilio before enabling methods that need delivery; Email/password is the baseline entry; additional methods remain off until configured. All use supplier-hosted pages and standard OIDC. Passkey requires a DNS hostname (HTTPS, or localhost in development); IP origins are rejected.
 
 Managed settings are encrypted in `op_ba_auth_settings` and loaded on restart. Saving initializes a candidate instance, commits an optimistic revision and switches the running instance. Supplier credentials belong to this service; API responses only expose presence flags. Apple private keys generate short-lived client secrets automatically. Schema changes still run through the single TypeORM migration mechanism. The current hot switch assumes a single supplier process; distributed instance notifications are not implemented.
 
@@ -37,12 +37,9 @@ The public key endpoint never returns private key material. A successful supplie
 
 `pnpm test` starts a real service with SQLite, performs signup and standard PKCE/OIDC with non-repudiation checks, fetches UserInfo, rejects code replay and checks private table ownership. Live Google credentials and cross-provider email verification are recorded separately.
 
-## Completed dev acceptance (2026-10-01)
+## Verification scope
 
-The actual dev Gateway and this separately running service completed CLI configuration/import/admin trial/publication/login/refresh/logout and pause/revoke. Chrome used the real supplier page and Portal callbacks; supplier cookies stayed on the supplier origin, platform Cookies remained HttpOnly. The default Portal now exposes a hosted Better Auth entry alongside native username/password. The local Auth0 management discovery was also exercised separately; it is not an Auth0 Google login proof.
-
-A clean Linux Node 22.22.1 / pnpm 9.15.4 build from selected source/manifest files passed frozen installation, ESM build, native SQLite, repeated TypeORM migration and actual service discovery. No environment value file or host node_modules entered its build context. Full evidence: [dev acceptance](../../docs/history/auth/records/AUTH_DEV_ACCEPTANCE_2026-10-01.md).
-
+Tests use temporary SQLite, real OIDC/PKCE, managed settings and browser-hosted authentication. The Mosaic administration acceptance also exercises a real separate local supplier, current settings revisions, encrypted secrets, project publication, Portal/AuthSDK login and revocation. These checks do not prove cloud authorization or delivery; see [acceptance scope](../../docs/AUTH_ACCEPTANCE.md). Historical deployment evidence remains in [dev acceptance](../../docs/history/auth/records/AUTH_DEV_ACCEPTANCE_2026-10-01.md).
 
 ## Identity and account security
 

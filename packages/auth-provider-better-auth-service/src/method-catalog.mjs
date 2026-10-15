@@ -1,7 +1,22 @@
 import { isIP } from 'node:net';
 export const METHOD_CLAIM = 'https://optimus.local/auth/method';
 export const REVISION_CLAIM = 'https://optimus.local/auth/method-revision';
-const field = (key, label, type = 'string', extra = {}) => ({ key, label, type, ...extra });
+const fieldEnglish = {
+  registrationEnabled: { label: 'Allow registration' }, requireVerification: { label: 'Verify email before sign-in', help: 'Shared by email/password and username/password. Requires email delivery.' }, recoveryEnabled: { label: 'Allow password recovery', help: 'Requires email delivery.' },
+  tenantId: { label: 'Tenant ID', help: 'Use common or a specific tenant ID.' }, privateKey: { label: 'Apple private key (.p8)' },
+  host: { label: 'SMTP host' }, port: { label: 'SMTP port' }, secure: { label: 'Use implicit TLS (usually port 465)' }, user: { label: 'SMTP username' }, smtpPass: { label: 'SMTP password' }, from: { label: 'Sender' },
+};
+const field = (key, label, type = 'string', extra = {}) => ({ key, label, type, ...extra,
+  i18n: { 'en-US': { label, ...(extra.help ? { help: extra.help } : {}), ...fieldEnglish[key] } } });
+const methodEnglish = {
+  email: { name: 'Email and password' }, username: { name: 'Username and password', help: 'Registration asks for email and username; sign-in uses username and password. Email verification follows the email/password rule.' },
+  'email-otp': { name: 'Email verification code' }, 'magic-link': { name: 'Email sign-in link' }, 'phone-otp': { name: 'Phone verification code', help: 'Use an international-format phone number. Messages are sent through the configured Twilio channel.' },
+  passkey: { name: 'Passkey', help: 'Sign in with another method first, then add a passkey on the provider account page. Register again after changing the domain.' },
+  apple: { name: 'Apple', help: 'The server creates and refreshes the client secret. Real Apple authorization requires a registered HTTPS callback domain; localhost is unsupported.' },
+  wechat: { name: 'WeChat', help: 'Use a WeChat Open Platform website application and its registered callback domain. Sign-in opens the official QR page.' },
+  mail: { name: 'Email delivery (SMTP)', help: 'TLS delivery for codes, sign-in links, verification and password recovery.' }, sms: { name: 'SMS delivery (Twilio)', help: 'Use an international-format sender number and enable delivery to the destination region in your Twilio account.' },
+};
+const withUi = definition => ({ ...definition, i18n: { 'en-US': { name: definition.name, ...(definition.help ? { help: definition.help } : {}), ...methodEnglish[definition.key] } } });
 const registration = field('registrationEnabled', '允许注册', 'boolean', { default: true });
 const clientFields = [field('clientId', 'Client ID', 'string', { required: true }), field('clientSecret', 'Client Secret', 'secret', { required: true })];
 const social = (key, name, extra = {}) => ({ key, name, slug: key, icon: key, social: true, fields: clientFields,
@@ -25,7 +40,7 @@ export const METHOD_CATALOG = [
   social('twitter', 'X / Twitter'), social('wechat', '微信', { help: '微信开放平台的网站应用；登记授权回调域名。跳转到微信官方扫码页面。' }),
   social('slack', 'Slack'), social('tiktok', 'TikTok', { fields: [field('clientKey', 'Client Key', 'string', { required: true }), clientFields[1]] }),
   social('line', 'LINE'), social('twitch', 'Twitch'), social('spotify', 'Spotify'), social('reddit', 'Reddit'), social('notion', 'Notion'), social('zoom', 'Zoom'),
-];
+].map(withUi);
 export const DELIVERY_CATALOG = [
   { key: 'mail', name: '邮件发送（SMTP）', fields: [
     field('host', 'SMTP 主机', 'string', { required: true }), field('port', 'SMTP 端口', 'number', { required: true, default: 587 }),
@@ -35,7 +50,7 @@ export const DELIVERY_CATALOG = [
   { key: 'sms', name: '短信发送（Twilio）', fields: [field('accountSid', 'Account SID', 'string', { required: true }),
     field('authToken', 'Auth Token', 'secret', { required: true }), field('from', '发送号码', 'string', { required: true })],
     help: '发送号码使用国际格式。Twilio 账号需具备目标号码所在地区的发送权限。', helpUrl: 'https://www.twilio.com/docs/messaging/api/message-resource' },
-];
+].map(withUi);
 const defaults = definition => ({ enabled: definition.key === 'email', revision: 1,
   ...Object.fromEntries(definition.fields.map(item => [item.key, item.default ?? (item.type === 'boolean' ? false : item.type === 'number' ? 0 : '')])) });
 export function initialSettings() { return { methods: {} }; }
@@ -53,7 +68,7 @@ export function methodReady(settings, key) {
     (!['email', 'username'].includes(key) || !methodConfig(settings, 'email').requireVerification || deliveryReady(settings, 'mail'));
 }
 function safeView(definition, config) {
-  return { name: definition.name, enabled: config.enabled, revision: String(config.revision), fields: definition.fields,
+  return { name: definition.name, i18n: definition.i18n, enabled: config.enabled, revision: String(config.revision), fields: definition.fields,
     ...(definition.help ? { help: definition.help } : {}), ...(definition.helpUrl ? { helpUrl: definition.helpUrl } : {}),
     ...Object.fromEntries(definition.fields.map(item => item.type === 'secret' ? [item.key + 'Configured', !!config[item.key]] : [item.key, config[item.key]])) };
 }
@@ -61,7 +76,7 @@ export function methodView(definition, settings, baseURL) {
   const config = methodConfig(settings, definition.key);
   return { ...safeView(definition, config), methodKey: definition.key, slug: definition.slug, icon: definition.icon, mode: 'redirect',
     ready: methodReady(settings, definition.key) && (definition.key !== 'passkey' || supportsPasskeyOrigin(baseURL)), interaction: definition.social ? 'social' : definition.key,
-    ...(definition.key === 'passkey' && !supportsPasskeyOrigin(baseURL) ? { help: '当前供应商使用 IP 地址，浏览器无法登记 Passkey。请部署到 HTTPS 域名；本地测试可使用 localhost。' } : {}),
+    ...(definition.key === 'passkey' && !supportsPasskeyOrigin(baseURL) ? { help: '当前供应商使用 IP 地址，浏览器无法登记 Passkey。请部署到 HTTPS 域名；本地测试可使用 localhost。', i18n: { ...definition.i18n, 'en-US': { ...definition.i18n?.['en-US'], help: 'This provider uses an IP address. Deploy to an HTTPS DNS name, or use localhost for local passkey tests.' } } } : {}),
     ...(definition.social ? { callbackUrl: new URL('/api/auth/callback/' + definition.key, baseURL).toString() } : {}),
     ...(definition.delivery ? { dependency: definition.delivery, dependencyReady: deliveryReady(settings, definition.delivery) } : {}) };
 }

@@ -56,6 +56,21 @@ describe("AuthControlPlaneService", () => {
         return { service, connections, realms, bindings, domains, sessions: (service as any).sessions, serviceRegistry, credentials, providerRegistry, sources };
     }
 
+    it.each([
+        ["better-sqlite3", "/tmp/runtime.sqlite", "redis", true, true],
+        ["better-sqlite3", ":memory:", "redis", false, true],
+        ["better-sqlite3", "/tmp/runtime.sqlite", "memory", false, true],
+        ["mysql", "mosaic", "redis", true, false],
+    ])("reports %s/%s with %s by its persistence and atomic-state prerequisites", (type, database, cache, ready, single) => {
+        const previous = process.env.CACHE_PROVIDER;
+        process.env.CACHE_PROVIDER = String(cache);
+        try {
+            const { service } = setup();
+            (service as any).connections.manager.connection = { options: { type, database } };
+            expect(service.readiness()).toMatchObject({ productionReady: ready, requiresSingleInstance: single, atomicState: cache === "redis" });
+        } finally { if (previous === undefined) delete process.env.CACHE_PROVIDER; else process.env.CACHE_PROVIDER = previous; }
+    });
+
     it("imports without publishing, allows publication before optional trial and distinguishes binding pause/revoke", async () => {
         const { service, connections, realms, bindings, sessions, sources } = setup();
         connections.push({ connectionId: "1", connectionKey: "hosted", driverKey: "generic-oidc", enabled: true });

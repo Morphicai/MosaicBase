@@ -267,12 +267,12 @@
 
 | 范围 | 当前实现 | 本版缺口 |
 | --- | --- | --- |
-| 后台 | [mosaic-admin](../packages/mosaic-admin/README.md)，Next + 官方shadcn，真实工作区已含内容/媒体/站点/词条/用户/认证/服务治理 | 个人/帮助无效入口，账号/角色/C端用户写操作、编辑器窄屏/键盘和故障深度验收；`/demo`不计实际功能 |
-| 内容与媒体 | 版本发布边界、译文、Tiptap、真实上传/复制/选取/匿名图片已实现并有分模块验收 | 同一当前候选的v1/v2隔离、local存储公开/私有与Docker图片持久化复验 |
+| 后台 | [mosaic-admin](../packages/mosaic-admin/README.md)，Next与官方shadcn；Setup、个人、用户权限、内容、媒体、站点、词条及认证已有独立闭环 | 服务治理/扩展入口当前复验、C端基座应用化及同版候选检查；`/demo`不计实际功能 |
+| 内容与媒体 | 版本隔离/译文/Tiptap、local原图与缩略图字节/权限/选择/引用删除、SDK及匿名图片有当前模块证据 | 同一生产候选与Docker卷重建复验；完整版本恢复未交付 |
 | 官网/博客 | [SSR博客](../packages/optimus-next/src/app/[locale]/blog/page.tsx)、[sitemap](../packages/optimus-next/src/app/sitemap.ts)、SDK动态文案示例 | 当前部署后的域名/HTTPS、更新时限、完整页面可用性与公开资料一致性 |
 | 安装 | [Dockerfile](../Dockerfile)已有core/portal/admin target，[CMS Compose](../docker-compose.cms.yml)为Redis+SQLite+local+三端 | 历史容器验证存在，但包含测试安装状态；当前production空卷Setup、构建上下文/镜像检查与完整持久化需补验 |
 | 恢复 | 旧备份模块和可信服务器CLI恢复入口保留 | T09明确延期，尚无完整跨实例恢复；不把卷重建当成整套恢复 |
-| 认证 | 来源/项目/目录/高级面板、实际AuthSDK本地链路 | 高级动作、真实云授权、投递与远程供应商设置/轮换分项验收；不扩充为全供应商发布门槛 |
+| 认证 | 来源/项目/目录/策略/争议及真实本地供应商设置、Portal/AuthSDK和会话生命周期有当前证据 | 云授权、投递、真实云轮换、多实例同步分项验收；不扩充为全供应商发布门槛 |
 | 质量 | 已有BFF/SQLite/SDK和真实浏览器检查，Core/后台构建记录 | 不同版本证据统一复验；全库类型/旧失败suite分类、性能与对比度仍需记录 |
 | 开源/对外 | 当前指南和部分接入文档已存在，MIT方向已定 | 根LICENSE/SECURITY/CONTRIBUTING/CHANGELOG、历史秘密/镜像与生产依赖处置、公开演示和Release尚未闭环 |
 
@@ -316,7 +316,7 @@ AI翻译等待Agent基础；T09备份恢复和三项业务服务按用户决定�
 | [T05 内容与媒体](public-build/tasks/05-content-media-publishing.md) | 分类、编辑、媒体、预览、发布/撤下 | T04 | **主要功能有验收，候选复验未完成** | [当前内容验收](../openspec/changes/archive/2026-10-15-public-build-content-publishing-closure/verification.md)覆盖分类/筛选、v1/v2/预览/译文/SDK与窄屏/失败；[当前local媒体权限/字节/预览/重启验收](../openspec/changes/archive/2026-10-15-public-build-media-closure/verification.md)已完成；Docker卷持久化另验，历史版本恢复未交付 | [分类](../openspec/changes/archive/2026-10-09-public-build-m1-categories/verification.md)、[编辑器](../openspec/changes/archive/2026-10-09-public-build-m2-article-editor/verification.md)、[发布](../openspec/changes/archive/2026-10-09-public-build-m4-publish-workflow/verification.md)、[媒体](../openspec/changes/archive/2026-10-10-public-build-m07-media-usability/verification.md) |
 | [T06 配置与官网博客](public-build/tasks/06-site-config-portal.md) | 通用配置、SSR、SEO与语言URL | T03、T05 | **已实现，部分验证** | [当前站点闭环](../openspec/changes/archive/2026-10-15-public-build-site-settings-closure/verification.md)已验全部通用字段、实际SDK/匿名品牌SEO、语言启停/回退/即时重定向；公网域名/HTTPS与Docker另验 | [瘦身](../openspec/changes/archive/2026-10-10-public-build-site-config-slim/verification.md)、[英文默认](../openspec/changes/archive/2026-10-11-english-bootstrap-defaults/verification.md) |
 | [T07 多语言](public-build/tasks/07-localization.md) | 文章译文、UI双语、动态词条与SDK | T06 | **主链已验收，完整体验未验** | [当前词条SSR/CSR验收](../openspec/changes/archive/2026-10-15-public-build-i18n-runtime-closure/verification.md)已验证独立消费/缓存/回退/重试和管理保护；编辑器窄屏/失败已有内容验收；模板页整体翻译与全键盘/性能仍需候选复验 | [译文](../openspec/changes/archive/2026-10-10-public-build-t07-translation-closure/verification.md)、[词条](../openspec/changes/archive/2026-10-10-public-build-i18n-admin-parity/verification.md)、[后台双语](../openspec/changes/archive/2026-10-11-admin-ui-language-component-parity/verification.md) |
-| [T08 用户与认证](public-build/tasks/08-users-auth-management.md) | 账号/角色、C端用户、来源/项目与恢复 | T04 | **已实现，部分验证** | [账号权限新验收](../openspec/changes/archive/2026-10-15-public-build-users-access-closure/verification.md)覆盖新后台完整写流程、角色/实际登录、随机重置和CLI恢复、C端用户/实际AuthSDK启停；高级认证动作及云授权/投递仍需独立验收 | [用户API验收](../openspec/changes/archive/2026-10-09-public-build-t08-users-auth/verification.md)、[认证主链](../openspec/changes/archive/2026-10-10-public-build-auth-console-parity/verification.md)、[功能清单](public-build/ADMIN_FUNCTION_VERIFICATION.md) |
+| [T08 用户与认证](public-build/tasks/08-users-auth-management.md) | 账号/角色、C端用户、来源/项目与恢复 | T04 | **本地闭环已验收，云方式分项验证** | [账号权限新验收](../openspec/changes/archive/2026-10-15-public-build-users-access-closure/verification.md)覆盖新后台完整写流程、角色/实际登录、随机重置和CLI恢复、C端用户/实际AuthSDK启停；[当前认证验收](../openspec/changes/archive/2026-10-15-public-build-auth-integration-closure/verification.md)补齐策略/争议、真实本地供应商settings/Portal/SDK/吊销；云授权/投递/轮换仍分项验收 | [用户API验收](../openspec/changes/archive/2026-10-09-public-build-t08-users-auth/verification.md)、[认证主链](../openspec/changes/archive/2026-10-10-public-build-auth-console-parity/verification.md)、[功能清单](public-build/ADMIN_FUNCTION_VERIFICATION.md) |
 | [T09 完整备份恢复](public-build/tasks/09-backup-recovery.md) | 干净实例恢复内容与图片 | T02、T05 | **明确延期** | 无完整跨实例演练；不得声称卷重建即完整恢复 | [待办](../TASKS.md) |
 | [T10 开源准备](public-build/tasks/10-open-source-readiness.md) | 许可、安全处置与公开接入资料 | T01–T08；T09延期范围待对齐 | **未闭环** | 指南已有，根许可证/安全/贡献/变更记录缺失；秘密/镜像/生产依赖核对未完成，不沿用旧漏洞总数 | [文档入口](README.md)、[当前计划](public-build/EXECUTION_PLAN.md) |
 | [T11 官方演示](public-build/tasks/11-official-demo.md) | 同版公网只读体验与资料 | T06–T10 | **未见当前版本部署验收** | 域名/HTTPS、只读数据边界与可用入口未验；不外发管理员账号 | D-06、[任务要求](public-build/tasks/11-official-demo.md) |

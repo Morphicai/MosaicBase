@@ -1,5 +1,6 @@
 "use client";
 import { useInterfaceText } from "@/components/providers";
+import { copyText } from "@/lib/clipboard";
 import { useCallback, useEffect, useState, useTransition, useRef, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, ExternalLink, Eye, Image as ImageIcon, Lock, Trash2, Upload } from "lucide-react";
@@ -26,21 +27,6 @@ function kindOf(mime: string) {
 function fmtKB(bytes: number) {
   if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + " MB";
   return Math.max(1, Math.round(bytes / 1024)) + " KB";
-}
-
-/** 剪贴板：优先异步 API（仅安全上下文可用）；非 https 的内网访问时降级为 execCommand。 */
-async function copyText(text: string): Promise<boolean> {
-  try { await navigator.clipboard.writeText(text); return true; } catch { /* 降级 */ }
-  const previous = document.activeElement as HTMLElement | null;
-  const box = document.createElement("textarea");
-  box.value = text; box.setAttribute("readonly", "");
-  box.style.cssText = "position:fixed;opacity:0;pointer-events:none";
-  try {
-    (previous?.closest('[role="dialog"]') || document.body).appendChild(box);
-    box.focus({ preventScroll: true }); box.select();
-    return document.execCommand("copy");
-  } catch { return false; }
-  finally { box.remove(); if (previous?.isConnected) previous.focus({ preventScroll: true }); }
 }
 
 /** 插图默认 alt：去掉扩展名，保留中文原名。 */

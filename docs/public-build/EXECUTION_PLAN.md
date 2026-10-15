@@ -26,7 +26,7 @@
 | 7 | 认证接入 | 来源/项目主链与实际 AuthSDK，补必需高级操作的真实回读；云供应商按实际配置说明 |
 | 8 | 服务治理与扩展入口 | 登记/安装/探测/停用、权限与限定身份；第三方隔离、续期和真实扩展示例 |
 
-中英界面、官方 shadcn、主题、键盘和约定宽度是每个板块共同验收条件。模块原有有效成果保留，缺证据的动作补验，已知缺功能的部分补实现。Setup production 进程主链已通过[独立验收](../../openspec/changes/archive/2026-10-15-public-build-setup-closure/verification.md)，完整平台 Docker/Compose 空卷仍按部署阶段验证；工作区/个人账户也已通过[独立验收](../../openspec/changes/archive/2026-10-15-public-build-account-workspace-closure/verification.md)，用户与权限也已通过[独立验收](../../openspec/changes/archive/2026-10-15-public-build-users-access-closure/verification.md)，内容发布也已完成[独立验收](../../openspec/changes/archive/2026-10-15-public-build-content-publishing-closure/verification.md)，媒体也已完成[独立验收](../../openspec/changes/archive/2026-10-15-public-build-media-closure/verification.md)，通用站点配置也已完成[独立验收](../../openspec/changes/archive/2026-10-15-public-build-site-settings-closure/verification.md)，多语言词条SSR/CSR与SDK也已完成[独立验收](../../openspec/changes/archive/2026-10-15-public-build-i18n-runtime-closure/verification.md)，下一块为认证接入。
+中英界面、官方shadcn、主题、键盘和约定宽度是每个板块共同验收条件。Setup至认证接入已完成各自独立验收，具体范围、提交和限制见[后台清单](ADMIN_FUNCTION_VERIFICATION.md)。当前推进服务治理与扩展入口；模块通过不代替Docker和整版候选验收。
 
 ## 2.1 SDK 验证后再改造 C 端为基座应用
 

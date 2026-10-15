@@ -6,6 +6,7 @@ import { adminPlaneProxy } from "../src/lib/embed";
 import { SESSION_COOKIE } from "../src/lib/core";
 import { defaultSiteConfig } from "@optimus/site-contract";
 let siteConfig = defaultSiteConfig(), siteWrites = 0;
+let disputeReview: unknown;
 let upstream: ReturnType<typeof createServer>, bff: ReturnType<typeof createServer>, url: string;
 let initialized = true, state = "ready", permissions = ["platform:content:read"], adminType = 1, loginCalls = 0, articleCalls = 0, lastAuthorization = "", lastQuery = "";
 const token = "eyJhbGciOiJIUzI1NiJ9." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now()/1000)+3600 })).toString("base64url") + ".fixtureSignature";
@@ -52,7 +53,9 @@ before(async()=>{
     if(route==="/api/article"){articleCalls++;lastQuery=req.url!;return ok({items:[{id:"1",slug:"fixture",status:"draft",language:"zh-CN",currentVersion:{title:"From Core"}}],total:1,page:1,pageSize:10,totalPages:1});}
     if(route==="/api/system/services")return ok([{key:"mosaic-admin",builtin:true,name:"Admin",baseUrl:"http://test"}]);
     if(route==="/api/system/services/status")return ok([]);
-    if(route==="/api/auth/control/summary")return ok({identityDomains:[{identityDomainId:1,domainKey:"fixture",name:"Fixture",linkPolicy:{}}],realms:[{realmId:1,realmKey:"fixture",name:"Fixture",identityDomainId:1,publicConfig:{}}],connections:[],bindings:[]});
+    if(route==="/api/auth/control/summary")return ok({identityDomains:[{identityDomainId:1,domainKey:"fixture",name:"Fixture",linkPolicy:{}}],realms:[{realmId:1,realmKey:"fixture",name:"Fixture",identityDomainId:1,publicConfig:null}],connections:[],bindings:[]});
+    if(route==="/api/auth/control/identifier-disputes")return ok([{id:"12",identityDomainId:"1",kind:"email",actorUserId:"actor",ownerUserId:"owner",status:"open",decision:null}]);
+    if(route==="/api/auth/control/identifier-disputes/12/review"){disputeReview=JSON.parse(Buffer.concat(chunks).toString());return ok({reviewed:true});}
     if(route==="/api/system/i18n/namespaces")return ok([{namespace:"portal",count:1,locales:["zh-CN","ja-JP"]}]);
     if(route==="/api/system/i18n/entries")return ok({list:[{id:"1",namespace:"portal",key:"search",translations:{"zh-CN":"搜索"}}],total:1,page:1,pageSize:50});
     if(route==="/api/system/i18n/missing")return ok([{key:"search",source:"搜索"}]);
@@ -94,6 +97,15 @@ test("site settings use the shared contract and enforce independent read/write p
 test("anonymous reads and unknown proxy paths are refused",async()=>{
   assert.equal((await fetch(url+"/api/me")).status,401);
   assert.equal((await fetch(url+"/api/unknown-proxy",{headers:auth})).status,404);
+});
+test("identifier disputes preserve canonical IDs and review requires a super administrator", async () => {
+  disputeReview=undefined;
+  assert.equal((await fetch(url+"/api/auth/control/identifier-disputes",{headers:auth})).status,403);
+  adminType=0;
+  const rows=await(await fetch(url+"/api/auth/control/identifier-disputes",{headers:auth})).json();assert.equal(rows[0].id,"12");assert.equal(rows[0].kind,"email");
+  assert.equal((await post("/api/auth/control/identifier-disputes/undefined/review",{decision:"no-transfer"},auth)).status,404);assert.equal(disputeReview,undefined);
+  assert.equal((await post("/api/auth/control/identifier-disputes/12/review",{decision:"manual-recovery-required"},auth)).status,200);assert.deepEqual(disputeReview,{decision:"manual-recovery-required"});
+  adminType=1;disputeReview=undefined;assert.equal((await post("/api/auth/control/identifier-disputes/12/review",{decision:"no-transfer"},auth)).status,403);assert.equal(disputeReview,undefined);
 });
 test("login sets a host-only HttpOnly session without returning token JSON",async()=>{
   const r=await post("/api/session",{account:"fixture-account",password:"fixture-password",captchaId:"fixture-captcha",verifyCode:"1111"});
@@ -179,7 +191,7 @@ test("i18n BFF normalizes real Core shapes and checks write permission",async()=
 test("auth management preserves the Core super-admin boundary and explicit route whitelist",async()=>{
   permissions=["platform:auth:read","platform:auth:write"];
   assert.equal((await fetch(url+"/api/auth/control/summary",{headers:auth})).status,403);
-  adminType=0;const summary=await fetch(url+"/api/auth/control/summary",{headers:auth});assert.equal(summary.status,200);assert.equal((await summary.json()).identityDomains[0].identityDomainId,"1");
+  adminType=0;const summary=await fetch(url+"/api/auth/control/summary",{headers:auth});assert.equal(summary.status,200);const data=await summary.json();assert.equal(data.identityDomains[0].identityDomainId,"1");assert.equal(data.realms[0].publicConfig,null);
   assert.equal((await fetch(url+"/api/auth/control/credentials",{headers:auth})).status,404);
   assert.equal((await post("/api/auth/onboarding/sources",{}, {...auth,Origin:"https://evil.example"})).status,403);
 });

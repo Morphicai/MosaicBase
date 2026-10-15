@@ -5,10 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { AuthPanel } from '@optimus/auth-ui';
 import { BRAND_NAME } from "@optimus/brand";
 import { Logo } from '../../components/Logo';
-
-function safeReturnPath(value: string | null): string {
-  return value && value.startsWith('/') && !value.startsWith('//') ? value : '/';
-}
+import { safeReturnPath } from '@/lib/auth-return-path';
 
 function AuthPageInner() {
   const searchParams = useSearchParams();

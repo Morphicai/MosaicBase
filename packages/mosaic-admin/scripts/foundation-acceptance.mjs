@@ -11,6 +11,7 @@ import { runContentAcceptance } from './content-acceptance.mjs';
 import { runMediaAcceptance } from './media-acceptance.mjs';
 import { runSiteAcceptance } from './site-acceptance.mjs';
 import { runI18nAcceptance } from './i18n-acceptance.mjs';
+import { runAuthManagementAcceptance } from './auth-acceptance.mjs';
 const root = resolve(import.meta.dirname, '../../..');
 const requireApi = createRequire(join(root, 'packages/optimus-api/package.json'));
 const requireAdmin = createRequire(join(root, 'packages/mosaic-admin/package.json'));
@@ -220,13 +221,16 @@ try {
   const {createAuthClient}=createRequire(join(root,'packages/auth-sdk/package.json'))('./dist/index.js');
   const clientContext=await browser.newContext();
   const authClient=createAuthClient({realmKey,transport:{async request(input){const response=await clientContext.request.fetch(`http://127.0.0.1:${apiPort}/api${input.path}`,{method:input.method,data:input.body});const body=await response.json();return response.ok()&&body.code===200?{data:body.data,error:null}:{data:null,error:{code:String(body.code||response.status()),message:body.msg||body.message||'Auth rejected',status:response.status(),retryable:false}};}}});
-  await check('actual AuthSDK registers and signs in through the published method',async()=>{const signup=await authClient.register({connectionKey,username:'acceptance_visitor',password});assert.equal(signup.error,null);const login=await authClient.signInWithPassword({connectionKey,identifier:{kind:'username',value:'acceptance_visitor'},password});assert.equal(login.error,null);assert(login.data.user);});
+  let acceptanceClientId;
+  await check('actual AuthSDK registers and signs in through the published method',async()=>{const signup=await authClient.register({connectionKey,username:'acceptance_visitor',password});assert.equal(signup.error,null);const login=await authClient.signInWithPassword({connectionKey,identifier:{kind:'username',value:'acceptance_visitor'},password});assert.equal(login.error,null);assert(login.data.user);acceptanceClientId=login.data.user.userId;assert(acceptanceClientId);});
+  await check('a custom project session cannot access the demo application profile resource',async()=>{assert.equal((await clientContext.request.get(`http://127.0.0.1:${apiPort}/api/client-user/profile`)).status(),403);});
   await page.getByRole('tab',{name:'认证来源',exact:true}).click();await authRow.getByRole('button',{name:'暂停',exact:true}).click();await page.getByRole('dialog').getByRole('combobox',{name:'会话处理',exact:true}).click();await page.getByRole('option',{name:'吊销已有会话',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
-  await check('revoking a source denies existing client sessions and new sign in',async()=>{const response=await clientContext.request.get(`http://127.0.0.1:${apiPort}/api/auth/session`);const body=await response.json();assert(response.status()===401||body.data?.authenticated===false);authClient.reloadConfig?.();const login=await authClient.signInWithPassword({connectionKey,identifier:{kind:'username',value:'acceptance_visitor'},password});assert(login.error);});
+  await check('revoking a source denies existing client sessions and new sign in',async()=>{const response=await clientContext.request.get(`http://127.0.0.1:${apiPort}/api/auth/session`);const body=await response.json();assert(response.status()===401||body.data?.authenticated===false);await authClient.getConfig();const login=await authClient.signInWithPassword({connectionKey,identifier:{kind:'username',value:'acceptance_visitor'},password});assert(login.error);});
   await authRow.getByRole('button',{name:'启用',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
   await authRow.getByRole('button',{name:'归档',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
   await page.getByRole('tab',{name:'高级设置',exact:true}).click();const archived=page.locator('div.rounded-md').filter({hasText:'Mosaic local acceptance'});await archived.getByRole('button',{name:'恢复为暂停',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
   await check('archive restore remains paused and does not reopen login automatically',async()=>{await page.getByRole('tab',{name:'认证来源',exact:true}).click();await authRow.getByRole('button',{name:'启用',exact:true}).waitFor();});
+  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='auth')await runAuthManagementAcceptance({page,browser,origin,apiPort,root,realmKey,connectionKey,clientUserId:acceptanceClientId,artifacts,password,check,chooseLanguage,command});
   await page.screenshot({path:join(artifacts,'auth-sources.png'),fullPage:true});await clientContext.close();
   }
   if(!process.env.MOSAIC_ACCEPTANCE_PHASE||['all','ui'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {

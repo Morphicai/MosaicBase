@@ -9,10 +9,12 @@ import type { ProviderInspectionContext } from './inspection';
  */
 export type OnboardingProviderKind = string;
 export type OnboardingFieldType = "string" | "url" | "secret" | "select" | "number" | "boolean";
+export type ProviderUiTranslations = Record<string, { label?: string; help?: string; name?: string; displayName?: string }>;
 
 export interface OnboardingFieldDefinition {
   key: string;
   label: string;
+  i18n?: ProviderUiTranslations;
   type: OnboardingFieldType;
   required?: boolean;
   public?: boolean;
@@ -25,6 +27,7 @@ export interface OnboardingFieldDefinition {
   advanced?: boolean;
   readOnly?: boolean;
   disabled?: boolean;
+  multiline?: boolean;
 }
 
 export interface OnboardingValidationError {
@@ -89,6 +92,7 @@ export interface OnboardingAdapterManifest {
   identityFields?: string[];
   settings?: ProviderSettingsDescriptor;
   displayName?: string;
+  i18n?: ProviderUiTranslations;
   sourceKind?: "integration" | "direct" | "local";
   sourcePublicFields?: OnboardingFieldDefinition[];
   providerKind: OnboardingProviderKind;

@@ -18,6 +18,7 @@
     "@harness-fe/node-runtime": "^4.5.1",
     "@harness-fe/react-jsx": "^4.0.0",
     "@harness-fe/runtime": "^4.5.2",
+    "@optimus/auth-provider-contract": "workspace:*",
     "@optimus/brand": "workspace:*",
     "@optimus/permission": "workspace:*",
     "@optimus/site-contract": "workspace:*",

@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Authentication redirects must retain the request's original origin (including loopback hosts).
+  skipProxyUrlNormalize: true,
   distDir: process.env.MOSAIC_PORTAL_OUTPUT_DIR || '.next',
 
   // Multi-Zones 路由在 src/proxy.ts(TTL 拉服务目录,登记/启停约 1 分钟生效);

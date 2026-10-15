@@ -9,7 +9,7 @@ import { METHOD_CLAIM } from '../method-catalog.mjs';
 test('hosted UI switches methods, signs in with OTP and registers/authenticates/deletes a Passkey', { timeout: 60000 }, async () => {
   const f = await setup({ hostname: 'localhost' }); let browser;
   try {
-    browser = await chromium.launch({ channel: process.platform === 'darwin' ? 'chrome' : undefined, headless: true });
+    browser = await chromium.launch({ headless: true });
     await f.change('delivery-mail', mailConfig); await f.change('delivery-sms', smsConfig);
     for (const method of ['username', 'email-otp', 'magic-link', 'phone-otp', 'passkey']) await f.change(method, { enabled: true });
     const page = await browser.newPage(), cdp = await page.context().newCDPSession(page);
@@ -40,7 +40,7 @@ test('passwordless mailbox user establishes username/password through the hosted
  const f = await setup({ hostname: 'localhost' }); let browser;
  try {
   await f.change('delivery-mail', mailConfig); await f.change('email-otp', { enabled: true }); await f.change('username', { enabled: true });
-  browser = await chromium.launch({ channel: process.platform === 'darwin' ? 'chrome' : undefined, headless: true }); const page = await browser.newPage();
+  browser = await chromium.launch({ headless: true }); const page = await browser.newPage();
   await page.goto(f.baseURL + '/login?optimus_method=email-otp');
   await page.getByLabel('邮箱', { exact: true }).fill('passwordless@example.test'); await page.getByRole('button', { name: '发送验证码', exact: true }).click();
   await page.getByLabel('验证码', { exact: true }).fill(f.messages.at(-1).text.match(/\b\d{6}\b/)[0]); await page.getByRole('button', { name: '验证并登录' }).click(); await page.waitForURL('**/account');

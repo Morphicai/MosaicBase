@@ -2,10 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '@optimus/auth-ui';
-
-function safeReturnPath(value: string | null): string {
-  return value && value.startsWith('/') && !value.startsWith('//') ? value : '/';
-}
+import { safeReturnPath } from '@/lib/auth-return-path';
 
 /**
  * Fixed Portal return target for an administrator-configured Realm callback.

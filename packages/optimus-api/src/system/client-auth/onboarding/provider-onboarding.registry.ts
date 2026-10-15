@@ -1,3 +1,4 @@
+import { withBuiltinOnboardingLocales } from "./provider-onboarding.locales";
 import { withOidcInspection, withSupabaseInspection, withLocalInspection } from "./provider-inspection.adapters";
 import { Injectable } from "@nestjs/common";
 import { OnboardingAdapter, OnboardingAdapterManifest, ProviderExtensionRegistry, validateFields } from "@optimus/auth-provider-contract";
@@ -14,9 +15,9 @@ export class ProviderOnboardingRegistry {
             .map((value) => value.trim())
             .filter(Boolean);
         this.registry = new ProviderExtensionRegistry(configured);
-        this.register(withOidcInspection(auth0OnboardingAdapter, () => "https://manage.auth0.com/dashboard"));
-        this.register(withSupabaseInspection(supabaseOnboardingAdapter));
-        this.register(withLocalInspection(usernamePasswordOnboardingAdapter));
+        this.register(withBuiltinOnboardingLocales(withOidcInspection(auth0OnboardingAdapter, () => "https://manage.auth0.com/dashboard")));
+        this.register(withBuiltinOnboardingLocales(withSupabaseInspection(supabaseOnboardingAdapter)));
+        this.register(withBuiltinOnboardingLocales(withLocalInspection(usernamePasswordOnboardingAdapter)));
         const fields = [
             { key: "issuer", label: "Issuer", type: "url" as const, required: true },
             { key: "clientId", label: "Client ID", type: "string" as const, required: true },
@@ -38,7 +39,7 @@ export class ProviderOnboardingRegistry {
             },
             validateManual: input => validateFields(fields, input), normalizeManual: input => { const { clientSecret, ...publicConfig } = input; return { publicConfig: { ...publicConfig, scope: "openid profile email" }, ...(clientSecret ? { runtimeSecret: { clientSecret: String(clientSecret) } } : {}) }; },
           };
-          this.register(providerKind === 'better-auth' ? withBetterAuthManagement(adapter) : withOidcInspection(adapter));
+          this.register(withBuiltinOnboardingLocales(providerKind === 'better-auth' ? withBetterAuthManagement(adapter) : withOidcInspection(adapter)));
         }
     }
 

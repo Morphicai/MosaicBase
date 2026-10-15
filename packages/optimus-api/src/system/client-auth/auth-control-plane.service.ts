@@ -422,18 +422,26 @@ export class AuthControlPlaneService {
     }
 
     readiness(): Record<string, unknown> {
-        const databaseProvider = process.env.DATABASE_PROVIDER || (process.env.DATABASE_HOST ? "mysql" : "sqlite");
+        const options = this.connections.manager?.connection?.options;
+        const driver = options?.type || process.env.DATABASE_PROVIDER || (process.env.DATABASE_HOST ? "mysql" : "sqlite");
+        const requiresSingleInstance = driver === "better-sqlite3" || driver === "sqlite";
+        const databaseProvider = requiresSingleInstance ? "sqlite" : driver;
+        const database = (options as { database?: unknown } | undefined)?.database;
+        const persistentDatabase = typeof database === "string" && !!database.trim() && database !== ":memory:";
         const cacheProvider = process.env.CACHE_PROVIDER || "memory";
-        const production = process.env.NODE_ENV === "production";
-        const developmentOnly = databaseProvider === "sqlite" || cacheProvider === "memory";
+        const atomicState = cacheProvider === "redis";
+        const productionReady = ["sqlite", "mysql"].includes(databaseProvider) && persistentDatabase && atomicState;
         return {
             databaseProvider,
             cacheProvider,
-            mode: developmentOnly ? "single-process-development" : "shared-infrastructure",
-            productionReady: !production || (!developmentOnly && cacheProvider !== "memory"),
-            message: developmentOnly
-                ? "SQLite + Memory 仅支持单进程本地业务验证；多实例或生产必须使用共享数据库与原子缓存。"
-                : "当前环境具备共享 Auth 数据与原子状态能力。",
+            persistentDatabase,
+            atomicState,
+            requiresSingleInstance,
+            mode: requiresSingleInstance ? "single-instance" : "shared-infrastructure",
+            productionReady,
+            message: productionReady
+                ? requiresSingleInstance ? "Persistent SQLite and Redis meet single-instance prerequisites." : "Shared database and Redis prerequisites are met."
+                : "A supported persistent database and shared atomic authentication-state cache are required for production.",
         };
     }
 }
