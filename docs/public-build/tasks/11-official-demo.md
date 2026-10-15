@@ -13,7 +13,7 @@
 
 [T06 站点配置与官网博客](06-site-config-portal.md)、[T07 内容与界面多语言](07-localization.md)、[T08 用户与认证管理](08-users-auth-management.md)、[T09 完整数据备份与恢复](09-backup-recovery.md)、[T10 开源安全与使用文档](10-open-source-readiness.md)
 
-依赖表示满足本项验收所需的前置要求；前置条件未满足时，不宣称本项要求已满足。
+T09 完整跨实例备份恢复按用户决定从首个 alpha 延期，不作为本轮演示前置门槛；必须满足 T02 的卷持久化与其余安全/功能要求后才能宣称本项完成。
 
 ## 3. 验收标准
 
@@ -28,6 +28,6 @@
 
 ## 5. 现有实现与说明
 
-- [默认部署编排](../../../docker-compose.prod.yml)。
+- [默认部署编排](../../../docker-compose.cms.yml)。
 - [认证验收边界](../../AUTH_ACCEPTANCE.md)。
 - [环境使用指南](../../ENVIRONMENT.md)。

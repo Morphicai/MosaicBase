@@ -1,0 +1,46 @@
+{
+  "tool": "Trivy v0.76.0, official release checksum verified",
+  "scope": "OS packages only; no npm or global security clearance implied",
+  "images": [
+    {
+      "name": "core",
+      "image": "mosaic-acceptance-9900ffed-core:local",
+      "imageID": "sha256:10e37a5334828898458d806447404d79dfeaccb0f60ed4a085b905c7482afc41",
+      "OS": {
+        "Family": "alpine",
+        "Name": "3.24.2"
+      },
+      "findings": []
+    },
+    {
+      "name": "portal",
+      "image": "mosaic-acceptance-9900ffed-portal:local",
+      "imageID": "sha256:b2a23ae087af5df3a3603734d0fabc619732900748bfaf8ee356451867298eba",
+      "OS": {
+        "Family": "alpine",
+        "Name": "3.24.2"
+      },
+      "findings": []
+    },
+    {
+      "name": "admin",
+      "image": "mosaic-acceptance-9900ffed-admin:local",
+      "imageID": "sha256:ec262b66f52f26ad06ff90c6040b70227dba9aff3cd1efbfa40914237a290376",
+      "OS": {
+        "Family": "alpine",
+        "Name": "3.24.2"
+      },
+      "findings": []
+    },
+    {
+      "name": "cache",
+      "image": "mosaic-acceptance-9900ffed-cache:local",
+      "imageID": "sha256:6adbde7050b52ecf7cc22fc0fe1d5699a30aa8e55d18198d6c532b09ed78dafa",
+      "OS": {
+        "Family": "alpine",
+        "Name": "3.21.8"
+      },
+      "findings": []
+    }
+  ]
+}

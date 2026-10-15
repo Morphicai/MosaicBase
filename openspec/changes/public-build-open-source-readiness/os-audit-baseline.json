@@ -1,0 +1,575 @@
+{
+  "tool": "Trivy v0.76.0, checksum verified official release",
+  "artifact": "mosaic-acceptance-161fb0e2-core:local",
+  "scope": "OS packages only, baseline before security rebuild",
+  "findings": [
+    {
+      "id": "CVE-2026-31789",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.6-r0",
+      "severity": "CRITICAL",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-31789"
+    },
+    {
+      "id": "CVE-2026-14456",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "HIGH",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-14456"
+    },
+    {
+      "id": "CVE-2026-28387",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.6-r0",
+      "severity": "HIGH",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-28387"
+    },
+    {
+      "id": "CVE-2026-28388",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.6-r0",
+      "severity": "HIGH",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-28388"
+    },
+    {
+      "id": "CVE-2026-28389",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.6-r0",
+      "severity": "HIGH",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-28389"
+    },
+    {
+      "id": "CVE-2026-28390",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.6-r0",
+      "severity": "HIGH",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-28390"
+    },
+    {
+      "id": "CVE-2026-45447",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "HIGH",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-45447"
+    },
+    {
+      "id": "CVE-2026-18798",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-18798"
+    },
+    {
+      "id": "CVE-2026-2673",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.6-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-2673"
+    },
+    {
+      "id": "CVE-2026-31790",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.6-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-31790"
+    },
+    {
+      "id": "CVE-2026-34182",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-34182"
+    },
+    {
+      "id": "CVE-2026-34183",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-34183"
+    },
+    {
+      "id": "CVE-2026-42764",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-42764"
+    },
+    {
+      "id": "CVE-2026-45445",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-45445"
+    },
+    {
+      "id": "CVE-2026-63072",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-63072"
+    },
+    {
+      "id": "CVE-2026-63076",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-63076"
+    },
+    {
+      "id": "CVE-2026-14457",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-14457"
+    },
+    {
+      "id": "CVE-2026-34180",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-34180"
+    },
+    {
+      "id": "CVE-2026-34181",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-34181"
+    },
+    {
+      "id": "CVE-2026-42766",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-42766"
+    },
+    {
+      "id": "CVE-2026-42767",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-42767"
+    },
+    {
+      "id": "CVE-2026-42768",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-42768"
+    },
+    {
+      "id": "CVE-2026-42769",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-42769"
+    },
+    {
+      "id": "CVE-2026-42770",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-42770"
+    },
+    {
+      "id": "CVE-2026-45446",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-45446"
+    },
+    {
+      "id": "CVE-2026-54874",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-54874"
+    },
+    {
+      "id": "CVE-2026-63073",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-63073"
+    },
+    {
+      "id": "CVE-2026-63074",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-63074"
+    },
+    {
+      "id": "CVE-2026-63075",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-63075"
+    },
+    {
+      "id": "CVE-2026-7383",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-7383"
+    },
+    {
+      "id": "CVE-2026-75803",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-75803"
+    },
+    {
+      "id": "CVE-2026-9076",
+      "package": "libcrypto3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-9076"
+    },
+    {
+      "id": "CVE-2026-31789",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.6-r0",
+      "severity": "CRITICAL",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-31789"
+    },
+    {
+      "id": "CVE-2026-14456",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "HIGH",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-14456"
+    },
+    {
+      "id": "CVE-2026-28387",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.6-r0",
+      "severity": "HIGH",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-28387"
+    },
+    {
+      "id": "CVE-2026-28388",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.6-r0",
+      "severity": "HIGH",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-28388"
+    },
+    {
+      "id": "CVE-2026-28389",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.6-r0",
+      "severity": "HIGH",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-28389"
+    },
+    {
+      "id": "CVE-2026-28390",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.6-r0",
+      "severity": "HIGH",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-28390"
+    },
+    {
+      "id": "CVE-2026-45447",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "HIGH",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-45447"
+    },
+    {
+      "id": "CVE-2026-18798",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-18798"
+    },
+    {
+      "id": "CVE-2026-2673",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.6-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-2673"
+    },
+    {
+      "id": "CVE-2026-31790",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.6-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-31790"
+    },
+    {
+      "id": "CVE-2026-34182",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-34182"
+    },
+    {
+      "id": "CVE-2026-34183",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-34183"
+    },
+    {
+      "id": "CVE-2026-42764",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-42764"
+    },
+    {
+      "id": "CVE-2026-45445",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-45445"
+    },
+    {
+      "id": "CVE-2026-63072",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-63072"
+    },
+    {
+      "id": "CVE-2026-63076",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-63076"
+    },
+    {
+      "id": "CVE-2026-14457",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-14457"
+    },
+    {
+      "id": "CVE-2026-34180",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-34180"
+    },
+    {
+      "id": "CVE-2026-34181",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-34181"
+    },
+    {
+      "id": "CVE-2026-42766",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-42766"
+    },
+    {
+      "id": "CVE-2026-42767",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-42767"
+    },
+    {
+      "id": "CVE-2026-42768",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-42768"
+    },
+    {
+      "id": "CVE-2026-42769",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-42769"
+    },
+    {
+      "id": "CVE-2026-42770",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-42770"
+    },
+    {
+      "id": "CVE-2026-45446",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-45446"
+    },
+    {
+      "id": "CVE-2026-54874",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-54874"
+    },
+    {
+      "id": "CVE-2026-63073",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-63073"
+    },
+    {
+      "id": "CVE-2026-63074",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-63074"
+    },
+    {
+      "id": "CVE-2026-63075",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-63075"
+    },
+    {
+      "id": "CVE-2026-7383",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-7383"
+    },
+    {
+      "id": "CVE-2026-75803",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.8-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-75803"
+    },
+    {
+      "id": "CVE-2026-9076",
+      "package": "libssl3",
+      "version": "3.5.5-r0",
+      "fixed": "3.5.7-r0",
+      "severity": "LOW",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-9076"
+    },
+    {
+      "id": "CVE-2026-40200",
+      "package": "musl",
+      "version": "1.2.5-r21",
+      "fixed": "1.2.5-r23",
+      "severity": "HIGH",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-40200"
+    },
+    {
+      "id": "CVE-2026-6042",
+      "package": "musl",
+      "version": "1.2.5-r21",
+      "fixed": "1.2.5-r22",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-6042"
+    },
+    {
+      "id": "CVE-2026-40200",
+      "package": "musl-utils",
+      "version": "1.2.5-r21",
+      "fixed": "1.2.5-r23",
+      "severity": "HIGH",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-40200"
+    },
+    {
+      "id": "CVE-2026-6042",
+      "package": "musl-utils",
+      "version": "1.2.5-r21",
+      "fixed": "1.2.5-r22",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-6042"
+    },
+    {
+      "id": "CVE-2026-22184",
+      "package": "zlib",
+      "version": "1.3.1-r2",
+      "fixed": "1.3.2-r0",
+      "severity": "HIGH",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-22184"
+    },
+    {
+      "id": "CVE-2026-27171",
+      "package": "zlib",
+      "version": "1.3.1-r2",
+      "fixed": "1.3.2-r0",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-27171"
+    },
+    {
+      "id": "CVE-2026-85091",
+      "package": "zlib",
+      "version": "1.3.1-r2",
+      "fixed": "1.3.2-r1",
+      "severity": "MEDIUM",
+      "url": "https://avd.aquasec.com/nvd/cve-2026-85091"
+    }
+  ]
+}

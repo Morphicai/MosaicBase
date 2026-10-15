@@ -1,10 +1,12 @@
 # Mosaic Base 自部署指南
 
+本指南对应当前CMS部署定义。安全更新后的空卷Setup、真实验证码登录、内容/公私媒体与缩略图、词条/认证写入及保留卷重建已[实际验收16项](../openspec/changes/public-build-open-source-readiness/verification.md)。实测组合为Linux arm64、Node22.23.3、SQLite/local/Redis7.4.11。源码/生产依赖安全处置仍进行中，v0.1.0-alpha尚未发布，公网HTTPS及同版候选另验。
+
 本指南对应当前CMS部署定义。当前production三镜像的空卷Setup、真实验证码登录、内容/公私媒体与缩略图、词条/认证写入及保留卷重建已有[独立验收](../openspec/changes/archive/2026-10-15-public-build-production-install-closure/verification.md)。实测组合为Linux arm64、SQLite/local/Redis7.4.2；v0.1.0-alpha仍为未发布目标，公网HTTPS及同版候选另验。
 
 ## 1. 默认组合与支持边界
 
-[CMS Compose](../docker-compose.cms.yml)定义四个进程：Redis、Core(8084)、Portal(8086)、mosaic-admin(8090)。宿主机默认只绑定loopback的8086/8090，Core在容器网络内；root [Dockerfile](../Dockerfile)提供core/portal/admin三个target。
+[CMS Compose](../docker-compose.cms.yml)定义四个进程：Redis、Core(8084)、Portal(8086)、mosaic-admin(8090)。宿主机默认只绑定loopback的8086/8090，Core在容器网络内；root [Dockerfile](../Dockerfile)提供core/portal/admin三个应用target和cache target；cache基于Redis7.4.11，构建时更新Alpine包并使用上游redis用户，不改变Redis原许可。
 
 - 数据库：SQLite，卷`sqlite-data`，`/data/sqlite/optimus.db`。
 - 媒体：local文件系统，卷`media-data`，`/data/media`。

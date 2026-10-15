@@ -6,8 +6,8 @@
 
 - 根 MIT 版权为 `2026 Morphix`，32 个直属自有 workspace/root 元数据一致；13 个可分发包各自保留根 LICENSE。`pnpm check:licenses` 校验源码许可与包内文本。
 - 根安全/贡献/第三方/未发布变更资料已补；贡献没有额外强制 DCO/CLA。Redis 7.4 原 RSALv2/SSPLv1、shadcn 和其他依赖的许可保持各自归属。
-- runtime 打包显式保留根 LICENSE、第三方说明和两份原 shadcn 许可；打包行为测试通过。最终镜像仍须重建核对，不以 helper 测试代替镜像交付。
-- PB-10/A-08/T10/T12 已反映用户延期完整跨实例恢复的决定；容器持久化仍必需，恢复未执行的事实保留。
+- runtime 打包显式保留根 LICENSE、第三方说明和两份原 shadcn 许可；打包行为测试通过。四张实际运行镜像已逐项检查分发声明；cache target 使用原 Redis 用户，保留原许可，不以根 MIT 重新授权。
+- PB-10/A-08/T10/T11/T12 已反映用户延期完整跨实例恢复的决定；容器持久化仍必需，恢复未执行的事实保留。
 - 13 个可分发包均实际执行 `pnpm pack`，逐个读取 tar 内 `package/LICENSE` 与根文本逐字节比较通过；临时证据 `mosaic-license-packs-7adwvyuz/verification.json`。`pnpm check:docs`、`git diff --check` 通过。
 
 ## 秘密检查
@@ -24,7 +24,16 @@ Gitleaks 8.30.1 官方二进制校验 checksum 后执行；报告全部脱敏，
 
 发现需要处置的实际默认栈依赖：Next 16.1.0、sharp 0.34.5、Nest 8、TypeORM 0.2、CASL 5 等。Core 还将 Nest CLI 及构建依赖列在 production，需先修正归类。现有本地 Docker 业务验收不替代安全升级后的重建与回归。
 
-未解决的可达风险继续阻止公网发布；不能用忽略文件或“本地通过”将 T10/T12 标完成。操作系统/基础镜像审计和正式候选也需要单独结果。
+未解决的可达风险继续阻止公网发布；不能用忽略文件或“本地通过”将 T10/T12 标完成。正式候选仍需单独结果。
+
+## 第一批安全修复与真实回归
+
+- Next16.3.8、sharp0.35.5、CASL6.8.1、class-validator0.14.4、直接Axios0.34.0；对Nest Axios硬编码和form-data/follow-redirects/proxy-addr做明确修复覆盖。移除CASL打印完整用户的调试日志。其他包仍有旧Axios，不声称整个Core图已安全。
+- Nest CLI、类型包和构建命令工具移到devDependencies，Core实际生产闭包920→716项；Portal/Admin各73项。实际版本匹配见[更新清单](runtime-audit-updated.json)，两张Next应用没有匹配到npm建议，Core仍需继续处置。
+- Node22.23.3及独立Redis7.4.11缓存target，构建时更新Alpine系统包。旧Core系统包扫描71命中，更新后四张镜像均0命中，范围仅OS包，见[扫描结果](os-audit-updated.json)。第一次构建在gcc解压校验失败；没有关闭校验，更新基础镜像后重建通过。
+- Core生产构建通过；Core显式unit配置实际运行123套件/948测试通过，Portal21套件/219测试通过，Admin30测试与typecheck通过。不替代API全库tsc或公网候选验收。
+- `mosaic-acceptance-9900ffed-{core,portal,admin,cache}:local`实际空卷production安装16项通过，包括非root/分发许可、真实验证码、图片与JPEG缩略图、内容/词条/身份、运行时预览地址及保留卷重建字节一致。证据见[容器结果](production-verification.json)，临时原件`mosaic-container-nTwUDv/install-eFkUkI/verification.json`。
+- 四张镜像实际解包并Gitleaks扫描，安全定位见[镜像分类](image-secret-triage.json)。Core为公开fileKey；Next为框架构建生成的服务器密钥和文档curl模板。两个应用Server Actions均为0，框架密钥值未进入static资产；没有把这些实际服务器密钥描述为普通非秘密，也不将其值写入本记录。
 
 ## 外部交付条件
 

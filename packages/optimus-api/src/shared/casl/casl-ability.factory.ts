@@ -1,5 +1,5 @@
 import { PureAbility, AnyAbility, AbilityClass, AbilityBuilder, Ability, FieldMatcher } from "@casl/ability";
-import { Subject } from "@casl/ability/dist/types/types";
+import { Subject } from "@casl/ability";
 import { permittedFieldsOf, PermittedFieldsOptions } from "@casl/ability/extra";
 import { Injectable, UnauthorizedException, NotFoundException, Inject } from "@nestjs/common";
 import { CASL_OPTIONS } from "./casl.constants";
@@ -66,7 +66,6 @@ export class CaslAbilityFactory {
     createForUser(user: any, abilityClass = Ability): AnyAbility {
         const ability = new AbilityBuilder<Ability<[Action, Subject]>>(abilityClass as AbilityClass<any>);
         const isAdmin = UserType.SUPER_ADMIN === user.type;
-        console.log("CASL ------------------> ", user, this.permissions);
         if (isAdmin) {
             // can(Action.Manage, "all"); // read-write access to everything
             this.permissions.admin(ability, user);

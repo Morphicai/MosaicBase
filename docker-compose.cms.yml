@@ -11,7 +11,10 @@ x-common: &common
 services:
   redis:
     <<: *common
-    image: redis:7.4.2-alpine
+    image: mosaic-base-cache:local
+    build:
+      context: .
+      target: cache
     command: [sh, -c, 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}

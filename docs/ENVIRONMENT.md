@@ -8,19 +8,19 @@
 | API 本地运行 | packages/optimus-api/.env.local | SQLite、持久 Auth cipher key、Cookie/开发服务配置 | 忽略 |
 | API MySQL profile | packages/optimus-api/.env.mysql.local | 仅在显式 MySQL 启动时加载的数据库连接信息 | 忽略 |
 | C 端本地运行 | packages/optimus-next/.env.local | API 地址与浏览器公开 Provider 配置 | 忽略 |
-| 管理端本地运行 | packages/optimus-ui/.env.local | 管理端端口与 API 地址 | 忽略 |
+| 管理端本地运行 | packages/mosaic-admin/.env.local | 管理端规范 origin、Core 地址与会话/预览配置 | 忽略 |
 | 真实 Provider E2E | .env.auth-e2e.local | 测试 origin、测试用户与浏览器公开 Supabase 参数 | 忽略 |
 | Provider 预置 | .env.auth-provisioning.local | Auth0 M2M、Supabase E2E Secret Key；只创建/清理测试资源 | 忽略 |
 | 项目 agent/MCP | .codex/config.toml | 仅本仓库的 Codex MCP endpoint；OAuth 凭据不写入仓库 | 忽略 |
 
 ## 本地启动
 
-- 默认 SQLite：pnpm dev:api。数据库位于
+- 默认 SQLite：`mx-env run --no-global -f packages/optimus-api/.env.local -- pnpm dev:api`。数据库位于
   packages/optimus-api/data/optimus-api.sqlite，管理员、Realm、Connection、Credential
   密文、用户映射和会话都跨重启保留。
 - 明确 MySQL：复制 packages/optimus-api/.env.mysql.local.example 为
   .env.mysql.local，填写连接信息后运行 pnpm dev:api:mysql。
-- C 端与管理端分别运行 pnpm dev:next 和 pnpm --filter optimus-ui dev。
+- C 端与管理端分别运行 `mx-env run --no-global -- pnpm dev:next` 和 `mx-env run --no-global -- pnpm dev:admin`，入口为 8086/8090。共享包的首次构建见[根入口](../README.md)。旧 optimus-ui 不属于最小开发组合。
 
 SQLite 的 -wal 与 -shm 是同一数据库的事务文件。重置本地数据前必须先停止 API，
 然后将三个文件一起移动到备份目录；不要只删除其中一个文件。保留

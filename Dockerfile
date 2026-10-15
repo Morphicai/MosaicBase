@@ -5,13 +5,15 @@
 # 默认存储：内置本地文件系统（STORAGE_PROVIDER=local）；minio/aliyun 可选。
 # ─────────────────────────────────────────────────────────────────────────────
 
-FROM node:22.22.1-alpine AS base
+FROM node:22.23.3-alpine AS base
 ENV PNPM_HOME="/pnpm" PATH="/pnpm:$PATH"
 RUN npm install -g pnpm@9.15.4
 WORKDIR /app
 
 # ── 依赖层：安装选定应用及其构建依赖，runtime另按生产闭包准备 ──
 FROM base AS dependencies
+# Build tools are independent of workspace manifests and never enter runtime.
+RUN apk add --no-cache python3 make g++
 # 复制依赖清单与 workspace 配置（锁文件版本与 packageManager 对齐）
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs .npmrc ./
 COPY packages/auth-provider-contract/package.json packages/auth-provider-contract/
@@ -29,9 +31,6 @@ COPY packages/optimus-next/package.json packages/optimus-next/
 COPY packages/permission/package.json packages/permission/
 COPY packages/platform-permissions/package.json packages/platform-permissions/
 COPY packages/site-contract/package.json packages/site-contract/
-
-# 构建工具只用于builder内编译native模块
-RUN apk add --no-cache python3 make g++
 
 # 用 cache mount 安装依赖；workspace 链接指向构建产物，--frozen-lockfile 保证可复现
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
@@ -70,11 +69,18 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 # ─────────────────────────────────────────────────────────────────────────────
 # 运行时基础镜像
 # ─────────────────────────────────────────────────────────────────────────────
-FROM node:22.22.1-alpine AS runtime-base
+FROM node:22.23.3-alpine AS runtime-base
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
-RUN mkdir -p /data/sqlite /data/media /app/logs && chown -R node:node /data /app
+RUN apk upgrade --no-cache \
+    && mkdir -p /data/sqlite /data/media /app/logs && chown -R node:node /data /app
 USER node
+
+# Keep the Redis 7.4 protocol and license, with patched Alpine packages.
+FROM redis:7.4.11-alpine AS cache
+RUN apk upgrade --no-cache
+COPY LICENSE THIRD_PARTY_NOTICES.md /app/
+USER redis
 
 FROM runtime-base AS core
 COPY --from=builder --chown=node:node /out/core ./

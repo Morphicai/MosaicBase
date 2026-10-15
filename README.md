@@ -4,7 +4,7 @@
 
 ## 开发入口
 
-首次公开 alpha 尚未发布；当前仓库仍为私有仓库，没有可对外使用的同版演示或 Release。已验证的默认部署组合为 Linux arm64、Node 22、SQLite、本地媒体存储和 Redis 7.4.2。生产安装见[自部署指南](docs/SELF_HOSTING.md)，从空卷完成 Setup，自行设置管理员账号与密码。
+首次公开 alpha 尚未发布；当前仓库仍为私有仓库，没有可对外使用的同版演示或 Release。已验证的默认部署组合为 Linux arm64、Node 22、SQLite、本地媒体存储和 Redis 7.4.11。生产安装见[自部署指南](docs/SELF_HOSTING.md)，从空卷完成 Setup，自行设置管理员账号与密码。
 
 后台已支持内容/分类发布、真实媒体上传与使用、站点通用配置、人工多语言词条、账号/角色、认证及服务治理。C 端消费公开 API/SDK，支持已发布内容、词条 SSR/CSR 和受控应用入口。具体证据与未完成范围见 [Public Build](docs/PUBLIC_BUILD_REQUIREMENTS.md)。
 
@@ -12,8 +12,7 @@
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm --filter @optimus/brand build
-pnpm --filter @optimus/client-sdk... build
+pnpm --filter 'nest-service^...' --filter @optimus/client-sdk... --filter @optimus/auth-ui... build
 mx-env run --no-global -f packages/optimus-api/.env.local -- pnpm dev:api
 # 在另外两个终端启动页面服务
 mx-env run --no-global -- pnpm dev:next

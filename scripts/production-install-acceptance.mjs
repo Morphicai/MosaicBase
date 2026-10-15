@@ -9,7 +9,7 @@ const root = resolve(import.meta.dirname, "..");
 const state = JSON.parse(readFileSync(process.argv[2], "utf8"));
 assert(
     existsSync(join(state.artifacts, "build-complete.json")),
-    "Finish all three images first.",
+    "Finish the application and cache images first.",
 );
 const artifacts = mkdtempSync(join(state.artifacts, "install-"));
 console.log("INSTALL_ARTIFACTS " + artifacts);
@@ -68,8 +68,8 @@ writeFileSync(
     JSON.stringify(
         {
             services: Object.fromEntries(
-                ["core", "portal", "admin"].map((target) => [
-                    target,
+                ["core", "portal", "admin", "cache"].map((target) => [
+                    target === 'cache' ? 'redis' : target,
                     { image: state.imagePrefix + "-" + target + ":local" },
                 ]),
             ),
@@ -151,9 +151,18 @@ try {
             assert.match(missing.error, /Set |required|missing/i);
         },
     );
+    await check('patched cache image runs without root and retains distribution notices', async () => {
+        const image = state.imagePrefix + '-cache:local';
+        const identity = await run(['run', '--rm', '--network', 'none', '--entrypoint', 'id', image, '-u']);
+        assert.equal(identity.code, 0);
+        assert(Number(identity.stdout.trim()) > 0);
+        const notices = await run(['run', '--rm', '--network', 'none', '--entrypoint', 'sh', image, '-c',
+            'test -s /app/LICENSE && test -s /app/THIRD_PARTY_NOTICES.md']);
+        assert.equal(notices.code, 0);
+    });
     for (const target of ["core", "portal", "admin"]) {
         const image = state.imagePrefix + "-" + target + ":local";
-        const verify = `const fs=require('node:fs');if(process.getuid()===0)throw Error('Root runtime');const root='/app';let bad=[];function walk(path){for(const entry of fs.readdirSync(path,{withFileTypes:true})){if(entry.isSymbolicLink())continue;const p=path+'/'+entry.name;if(entry.name==='node_modules'||entry.name==='.next')continue;if(entry.name.startsWith('.env')||entry.name.includes('context-private')||entry.name.endsWith('.sqlite')||entry.name.endsWith('.db'))bad.push(p);if(entry.isDirectory())walk(p);}}walk(root);if(bad.length)throw Error('Private runtime file present');const packages=JSON.parse(fs.readFileSync('/app/runtime-packages.json'));if(!packages.length)throw Error('Missing dependency inventory');if(packages.some(p=>p.name==='jest'||p.name==='ts-jest'))throw Error('Orphan test tooling shipped');${
+        const verify = `const fs=require('node:fs');if(process.getuid()===0)throw Error('Root runtime');const root='/app';let bad=[];function walk(path){for(const entry of fs.readdirSync(path,{withFileTypes:true})){if(entry.isSymbolicLink())continue;const p=path+'/'+entry.name;if(entry.name==='node_modules'||entry.name==='.next')continue;if(entry.name.startsWith('.env')||entry.name.includes('context-private')||entry.name.endsWith('.sqlite')||entry.name.endsWith('.db'))bad.push(p);if(entry.isDirectory())walk(p);}}walk(root);if(bad.length)throw Error('Private runtime file present');if(!fs.readFileSync(root+'/LICENSE','utf8').includes('Copyright (c) 2026 Morphix'))throw Error('Missing owned license');for(const p of ['THIRD_PARTY_NOTICES.md','packages/mosaic-admin/src/components/ui/LICENSE.md','packages/mosaic-admin/vendor/SHADCN_LICENSE.md'])if(!fs.statSync(root+'/'+p).isFile())throw Error('Missing third-party notice');const packages=JSON.parse(fs.readFileSync('/app/runtime-packages.json'));if(!packages.length)throw Error('Missing dependency inventory');if(packages.some(p=>['jest','ts-jest','@nestjs/cli','@nestjs/schematics'].includes(p.name)))throw Error('Orphan build/test tooling shipped');${
             target === "core"
                 ? "require('better-sqlite3');require('@optimus/database-config');require('sharp');"
                 : "require('next');fs.accessSync('server.js');"

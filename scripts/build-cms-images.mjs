@@ -14,6 +14,9 @@ export const repositoryRoot = resolve(import.meta.dirname, "..");
 export const dockerPatchPaths = [
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
+    "package.json",
+    "packages/mosaic-admin/package.json",
+    "packages/optimus-api/src/shared/casl/casl-ability.factory.ts",
     "packages/optimus-api/src/system/oss/local-storage.service.ts",
     "packages/optimus-api/src/system/oss/storage-config.service.ts",
     "packages/optimus-next/next.config.ts",
@@ -84,7 +87,7 @@ export async function prepareCmsBuild() {
         JSON.stringify(state, null, 2),
     );
     const target = Object.fromEntries(
-        ["core", "portal", "admin"].map((name) => [
+        ["core", "portal", "admin", "cache"].map((name) => [
             name,
             {
                 context,
@@ -98,7 +101,7 @@ export async function prepareCmsBuild() {
         join(artifacts, "bake.json"),
         JSON.stringify(
             {
-                group: { default: { targets: ["core", "portal", "admin"] } },
+                group: { default: { targets: ["core", "portal", "admin", "cache"] } },
                 target,
             },
             null,
