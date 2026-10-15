@@ -156,4 +156,3 @@ export interface AuthControlSummary {
   realms: Array<{ realmKey: string; name: string; enabled?: boolean }>;
   connections: AuthConnectionRow[];
 }
-
