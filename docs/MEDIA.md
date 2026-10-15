@@ -35,3 +35,11 @@ const imageUrl = cover ? new URL(cover, apiOrigin).toString() : undefined;
 SDK 使用见 [client-sdk](../packages/client-sdk/README.md)。后台上传和管理写接口不进入匿名 C 端 SDK。Portal 通用 API 代理按二进制字节转发请求，避免 multipart 图片被文本重新编码。
 
 本地原图和缩略图是实际文件；不要把公开 URL 当作磁盘路径，也不要把私有认证 URL 放进公开文章。独立应用需要私有业务上传时，应按自己的身份与权限设计消费接口。
+
+## 旧后台分片暂存
+
+旧React后台的分片协议使用 `/ws` 命名空间，握手通过 `auth.token` 携带当前管理员Bearer凭据，不能将其放在URL中。连接及每次 `file/upload`、`file/merge` 消息均检查当前身份和 `platform:file:write`；改密/重置、停用和移除权限对既有连接生效。
+
+续传使用 `GET /api/files/checkFileExisting`，需要同样的写权限，参数为 `name/hash/size/total/chunkSize`。状态只包含当前管理员自己的索引；不会读取或合并另一人的分片。hash为小写MD5/SHA256十六进制，单片最多10MiB、总量最多1GiB、最多1024片。名称、索引、字节数和描述必须一致，相同分片可以重试，内容冲突不覆盖原字节。
+
+暂存目录通过 `MOSAIC_CHUNK_UPLOAD_DIR` 指定，默认位于 `STORAGE_DATA_DIR/.chunks`；未设置媒体根目录时使用Core工作目录的 `data/.chunks`。该目录需保持私有，按管理员隔离。合并结果仍是私有暂存，不生成媒体库记录或公开URL；新后台的10MB标准媒体上传与文章消费继续使用上面的文件API。旧无主暂存布局不回填，也不自动清理已有文件。

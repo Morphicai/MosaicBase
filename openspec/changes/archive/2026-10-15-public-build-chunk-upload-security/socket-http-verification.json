@@ -1,0 +1,16 @@
+{
+  "checks": [
+    "anonymous HTTP resume and WebSocket handshakes are denied without creating staging",
+    "file-read cannot enumerate resume state or open a write socket",
+    "authorized binary chunks and identical retries persist exact bytes and resume indices",
+    "another administrator cannot see or merge the first owner staging",
+    "permission removal affects an existing connection before another chunk writes",
+    "unsafe hashes names sizes and indices fail before replacing valid chunks",
+    "ordered merge retains private exact bytes and repeat completion is safe",
+    "credential reset revokes an existing socket and old HTTP token",
+    "account disable rejects already-connected writes and new handshakes"
+  ],
+  "baseCommit": "8227f31694b0a206ff405d03c04dd2db1f675fed",
+  "isolatedSQLite": true,
+  "stagingRemovedOnCompletion": true
+}

@@ -4,6 +4,7 @@ import { ScheduleModule } from "@nestjs/schedule";
 import { APP_FILTER, APP_INTERCEPTOR } from "@nestjs/core";
 import { OssController } from "./oss.controller";
 import { FileProxyController } from "./file-proxy.controller";
+import { ChunkUploadModule } from "./chunk-upload.module";
 import { OssService } from "./oss.service";
 import { OssEntity } from "./oss.entity";
 import { FileMetadataService } from "./file-metadata.service";
@@ -23,6 +24,7 @@ import { ArticleVersionEntity } from "../article-version/entities/article-versio
 
 @Module({
     imports: [
+        ChunkUploadModule,
         TypeOrmModule.forFeature([OssEntity, ArticleVersionEntity, SiteEntity]),
         ScheduleModule.forRoot(), // 启用定时任务支持
     ],

@@ -38,3 +38,7 @@ Gitleaks 8.30.1 官方二进制校验 checksum 后执行；报告全部脱敏，
 ## 外部交付条件
 
 仓库仍 private；没有改变仓库可见性、发布标签/Release 或推送公开镜像。公开域名、HTTPS 目标、维护者的私密安全报告渠道尚未核实，不提供虚构链接或邮箱。
+
+## 第二批依赖与分片权限
+
+Core的旧分片入口发现匿名消息到达处理器，已用[独立变更](../archive/2026-10-15-public-build-chunk-upload-security/verification.md)修复；实际Socket/HTTP9项和更新后production16项通过。当前依赖匹配继续保留Core旧框架、可选云/邮件/导入/恢复等风险，未全局放行。全量124套件962测试通过，单次OTP404及其未确认根因的事实保留在分片验收中。

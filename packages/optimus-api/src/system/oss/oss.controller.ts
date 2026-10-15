@@ -722,10 +722,10 @@ export class OssController {
         summary: "校验是否有分片文件存在，主要用于断点续传",
         description: " 2(文件已上传过) 1(断点续传) 0(从未上传) 3(请直接触发merge操作)",
     })
-    @AllowAnonymous("external")
+    @Perm("platform:file:write")
     @ApiResult()
-    checkFileExisting(@Query() file: FileHashCheckDto): ResultData {
-        return this.ossService.checkFileExisting(file);
+    checkFileExisting(@Query() file: FileHashCheckDto, @Req() req): ResultData {
+        return this.ossService.checkFileExisting(file, String(req.user.id));
     }
 
     /**

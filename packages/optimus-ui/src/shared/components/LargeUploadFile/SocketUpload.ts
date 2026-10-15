@@ -4,6 +4,7 @@ import * as fileApi from "../../../apis/file";
 import { WS_ACTION_TYPE } from "./constant/SOCKET_ACTIONS";
 import { FILE_STATUS } from "./constant/FILE_STATUS";
 import { IFileInfo, IUploadTask } from "./types/File";
+import storage from "../../utils/storage";
 
 /**
  * 获取 WebSocket URL
@@ -32,6 +33,7 @@ function getWebSocketUrl(): string {
 
 const API_URL = getWebSocketUrl();
 const socketParams = {
+    auth: (callback: (data: { token: string }) => void) => callback({ token: storage("access-token") || "" }),
     query: { room: "upload" },
     transports: ["websocket"],
 };
@@ -97,6 +99,15 @@ export class Uploader {
             this.socket.on(WS_ACTION_TYPE.FILE_DONE, (data) => {
                 console.log(data);
                 this.onMerged(data);
+            });
+            this.socket.on("connect_error", () => {
+                for (const task of Object.values(this.taskPool)) {
+                    task.callbacks.onError("Upload connection rejected; sign in and check file write permission");
+                    task.callbacks.onEnd(false);
+                }
+                this.taskPool = {};
+                this.filePool = [];
+                this.disconnect();
             });
         }
     }
@@ -168,8 +179,6 @@ export class Uploader {
         onEnd?: Function;
         onError?: Function;
     }) {
-        this.connect();
-
         const fileInfo = await this.getFileInfo(file);
         if (this.isUploading(fileInfo)) {
             return onError("文件上传中");
@@ -181,8 +190,18 @@ export class Uploader {
             progress: { complete: 0, chunksPool: [] },
             callbacks: { onError, onProgress, onEnd },
         };
-
-        const statusOnServer = await this.checkFileOnServer(fileInfo);
+        let statusOnServer;
+        try {
+            statusOnServer = await this.checkFileOnServer(fileInfo);
+        } catch {
+            if (this.taskPool[fileInfo.hash]) {
+                onError("Upload status unavailable; sign in and check file write permission");
+                this.handlerEnd(fileInfo, false);
+            }
+            return;
+        }
+        if (!this.taskPool[fileInfo.hash]) return;
+        this.connect();
         switch (statusOnServer.type) {
             case FILE_STATUS.UPLOAD:
             case FILE_STATUS.PROGRESS:
@@ -231,6 +250,7 @@ export class Uploader {
 
     mergeChunks(fileInfo: IFileInfo) {
         this.socket.mergeFile({
+            size: fileInfo.file.size,
             chunkSize: fileInfo.chunkSize,
             name: fileInfo.name,
             total: fileInfo.total,
@@ -282,6 +302,7 @@ export class Uploader {
     async checkFileOnServer(fileInfo: IFileInfo) {
         const { total, chunkSize, hash, name } = fileInfo;
         const { data = null } = await fileApi.checkFileExisting({
+            size: fileInfo.file.size,
             total,
             chunkSize,
             hash,

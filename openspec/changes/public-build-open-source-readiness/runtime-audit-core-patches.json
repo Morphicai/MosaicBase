@@ -1,0 +1,587 @@
+{
+  "imagePrefix": "mosaic-acceptance-81ff79dd",
+  "packageCounts": {
+    "core": 691,
+    "portal": 73,
+    "admin": 73
+  },
+  "scope": "Actual npm versions in the built images. Remaining findings require reachability review; not waived by this report.",
+  "findings": [
+    {
+      "package": "@nestjs/common",
+      "version": "8.4.7",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-cj7v-w2c7-cp7c",
+      "range": "<10.4.16",
+      "title": "nest allows a remote attacker to execute arbitrary code via the Content-Type header"
+    },
+    {
+      "package": "uuid",
+      "version": "8.3.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-w5hq-g745-h8pq",
+      "range": "<11.1.1",
+      "title": "uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided"
+    },
+    {
+      "package": "@nestjs/core",
+      "version": "8.4.7",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-36xv-jgw5-4q75",
+      "range": "<=11.1.17",
+      "title": "@nestjs/core Improperly Neutralizes Special Elements in Output Used by a Downstream Component ('Injection')"
+    },
+    {
+      "package": "@nestjs/core",
+      "version": "8.4.7",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4jpv-8r57-pv7j",
+      "range": "<9.0.5",
+      "title": "@nestjs/core vulnerable to Information Exposure via StreamableFile pipe"
+    },
+    {
+      "package": "jsonwebtoken",
+      "version": "8.5.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qwph-4952-7xr6",
+      "range": "<9.0.0",
+      "title": "jsonwebtoken vulnerable to signature validation bypass due to insecure default algorithm in jwt.verify()"
+    },
+    {
+      "package": "jsonwebtoken",
+      "version": "8.5.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-8cf7-32gw-wr33",
+      "range": "<=8.5.1",
+      "title": "jsonwebtoken unrestricted key type could lead to legacy keys usage "
+    },
+    {
+      "package": "jsonwebtoken",
+      "version": "8.5.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-hjrf-2m68-5959",
+      "range": "<=8.5.1",
+      "title": "jsonwebtoken's insecure implementation of key retrieval function could lead to Forgeable Public/Private Tokens from RSA to HMAC"
+    },
+    {
+      "package": "passport",
+      "version": "0.5.3",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-v923-w3x8-wh69",
+      "range": "<0.6.0",
+      "title": "Passport vulnerable to session regeneration when a users logs in or out"
+    },
+    {
+      "package": "moment",
+      "version": "2.30.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4p3w-j4w9-5jqw",
+      "range": ">=2.29.2 <2.31.0",
+      "title": "moment vulnerable to Path Traversal via crafted non-string locale name"
+    },
+    {
+      "package": "uuid",
+      "version": "8.3.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-w5hq-g745-h8pq",
+      "range": "<11.1.1",
+      "title": "uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-q2pj-6v73-8rgj",
+      "range": "<0.3.26",
+      "title": "TypeORM vulnerable to SQL injection via crafted request to repository.save or repository.update"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-9ggv-8w38-r7pm",
+      "range": ">=0.1.12 <=0.3.28",
+      "title": "TypeORM: SQL Injection in UpdateQueryBuilder/SoftDeleteQueryBuilder orderBy (MySQL/MariaDB)"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-fx4w-v43j-vc45",
+      "range": "<0.3.0",
+      "title": "SQL injection in typeORM"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-2rp8-mm9q-fp49",
+      "range": "<0.3.31",
+      "title": " TypeORM: migration:generate template-literal code injection"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-q2pj-6v73-8rgj",
+      "range": "<0.3.26",
+      "title": "TypeORM vulnerable to SQL injection via crafted request to repository.save or repository.update"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-9ggv-8w38-r7pm",
+      "range": ">=0.1.12 <=0.3.28",
+      "title": "TypeORM: SQL Injection in UpdateQueryBuilder/SoftDeleteQueryBuilder orderBy (MySQL/MariaDB)"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-fx4w-v43j-vc45",
+      "range": "<0.3.0",
+      "title": "SQL injection in typeORM"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-2rp8-mm9q-fp49",
+      "range": "<0.3.31",
+      "title": " TypeORM: migration:generate template-literal code injection"
+    },
+    {
+      "package": "mysql2",
+      "version": "2.2.5",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-rgwj-5xj2-c3m3",
+      "range": "<=3.23.0",
+      "title": "MySQL2: Unbounded zlib inflate in compressed MySQL protocol handler allows decompression-bomb DoS"
+    },
+    {
+      "package": "mysql2",
+      "version": "2.2.5",
+      "image": "core",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-fpw7-j2hg-69v5",
+      "range": "<3.9.4",
+      "title": "mysql2 Remote Code Execution (RCE) via the readCodeFor function"
+    },
+    {
+      "package": "mysql2",
+      "version": "2.2.5",
+      "image": "core",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-4rch-2fh8-94vw",
+      "range": "<3.9.7",
+      "title": "MySQL2 for Node Arbitrary Code Injection"
+    },
+    {
+      "package": "mysql2",
+      "version": "2.2.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-pmh2-wpjm-fj45",
+      "range": "<3.9.8",
+      "title": "mysql2 vulnerable to Prototype Pollution"
+    },
+    {
+      "package": "mysql2",
+      "version": "2.2.5",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-mqr2-w7wj-jjgr",
+      "range": "<3.9.3",
+      "title": "mysql2 cache poisoning vulnerability"
+    },
+    {
+      "package": "mysql2",
+      "version": "2.2.5",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-49j4-86m8-q2jw",
+      "range": "<3.9.4",
+      "title": "mysql2 vulnerable to Prototype Poisoning"
+    },
+    {
+      "package": "mysql2",
+      "version": "2.2.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-3f6p-5ww8-9rcr",
+      "range": "<3.22.0",
+      "title": "MySQL2: Auth Plugin Downgrade to mysql_clear_password Leaks Plaintext Credentials"
+    },
+    {
+      "package": "@sentry/nestjs",
+      "version": "10.25.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-6465-jgvq-jhgp",
+      "range": ">=10.11.0 <10.27.0",
+      "title": "Sentry's sensitive headers are leaked when `sendDefaultPii` is set to `true`"
+    },
+    {
+      "package": "@opentelemetry/core",
+      "version": "2.2.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-8988-4f7v-96qf",
+      "range": "<2.8.0",
+      "title": "OpenTelemetry Core: Unbounded memory allocation in W3C Baggage propagation"
+    },
+    {
+      "package": "@sentry/node",
+      "version": "10.25.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-6465-jgvq-jhgp",
+      "range": ">=10.11.0 <10.27.0",
+      "title": "Sentry's sensitive headers are leaked when `sendDefaultPii` is set to `true`"
+    },
+    {
+      "package": "@opentelemetry/core",
+      "version": "2.1.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-8988-4f7v-96qf",
+      "range": "<2.8.0",
+      "title": "OpenTelemetry Core: Unbounded memory allocation in W3C Baggage propagation"
+    },
+    {
+      "package": "@opentelemetry/instrumentation-knex",
+      "version": "0.49.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.65.0",
+      "title": "Multiple @opentelemetry/instrumentation-* packages expose database username via unconditional db.user span attribute"
+    },
+    {
+      "package": "@opentelemetry/instrumentation-mongoose",
+      "version": "0.51.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.67.0",
+      "title": "Multiple @opentelemetry/instrumentation-* packages expose database username via unconditional db.user span attribute"
+    },
+    {
+      "package": "@opentelemetry/instrumentation-mysql",
+      "version": "0.50.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.67.0",
+      "title": "Multiple @opentelemetry/instrumentation-* packages expose database username via unconditional db.user span attribute"
+    },
+    {
+      "package": "@opentelemetry/instrumentation-mysql2",
+      "version": "0.51.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.67.0",
+      "title": "Multiple @opentelemetry/instrumentation-* packages expose database username via unconditional db.user span attribute"
+    },
+    {
+      "package": "@opentelemetry/instrumentation-pg",
+      "version": "0.57.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.73.0",
+      "title": "Multiple @opentelemetry/instrumentation-* packages expose database username via unconditional db.user span attribute"
+    },
+    {
+      "package": "@opentelemetry/instrumentation-tedious",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.40.0",
+      "title": "Multiple @opentelemetry/instrumentation-* packages expose database username via unconditional db.user span attribute"
+    },
+    {
+      "package": "@sentry/node-core",
+      "version": "10.25.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-6465-jgvq-jhgp",
+      "range": ">=10.11.0 <10.27.0",
+      "title": "Sentry's sensitive headers are leaked when `sendDefaultPii` is set to `true`"
+    },
+    {
+      "package": "cookie",
+      "version": "0.4.0",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-pxg6-pf52-xh8x",
+      "range": "<0.7.0",
+      "title": "cookie accepts cookie name, path, and domain with out of bounds characters"
+    },
+    {
+      "package": "http-proxy-middleware",
+      "version": "2.0.9",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-64mm-vxmg-q3vj",
+      "range": ">=0.16.0 <2.0.10",
+      "title": "http-proxy-middleware `router` host+path substring matching allows Host-header-driven backend routing bypass"
+    },
+    {
+      "package": "braces",
+      "version": "3.0.3",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-vfj7-8cjw-p6xm",
+      "range": "<=3.0.3",
+      "title": "braces vulnerable to stack-exhaustion denial of service through deeply nested patterns"
+    },
+    {
+      "package": "file-type",
+      "version": "16.5.4",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-5v7r-6r5c-r473",
+      "range": ">=13.0.0 <21.3.1",
+      "title": "file-type affected by infinite loop in ASF parser on malformed input with zero-size sub-header"
+    },
+    {
+      "package": "min-document",
+      "version": "2.19.0",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-rx8g-88g5-qh64",
+      "range": "<=2.19.0",
+      "title": "min-document vulnerable to prototype pollution"
+    },
+    {
+      "package": "phin",
+      "version": "2.9.3",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-x565-32qp-m3vf",
+      "range": "<3.7.1",
+      "title": "phin may include sensitive headers in subsequent requests after redirect"
+    },
+    {
+      "package": "fast-xml-parser",
+      "version": "4.5.7",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-gh4j-gqv2-49f6",
+      "range": "<5.7.0",
+      "title": "fast-xml-parser XMLBuilder: XML Comment and CDATA Injection via Unescaped Delimiters"
+    },
+    {
+      "package": "decode-uri-component",
+      "version": "0.2.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-vcc3-ghjq-m6fr",
+      "range": "<=0.4.2",
+      "title": "decode-uri-component: Denial of service via exponential decoding of malformed percent-encoded input"
+    },
+    {
+      "package": "xlsx",
+      "version": "0.17.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-4r6h-8v6p-xvw6",
+      "range": "<0.19.3",
+      "title": "Prototype Pollution in sheetJS"
+    },
+    {
+      "package": "xlsx",
+      "version": "0.17.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-5pgg-2g8v-p4x9",
+      "range": "<0.20.2",
+      "title": "SheetJS Regular Expression Denial of Service (ReDoS)"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-p6gq-j5cr-w38f",
+      "range": "<=9.0.0",
+      "title": "Nodemailer: Message-level raw option bypasses disableFileAccess/disableUrlAccess, enabling arbitrary file read and full-response SSRF in the delivered message"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-mm7p-fcc7-pg87",
+      "range": "<7.0.7",
+      "title": "Nodemailer: Email to an unintended domain can occur due to Interpretation Conflict"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-268h-hp4c-crq3",
+      "range": "<=8.0.8",
+      "title": "Nodemailer: CRLF injection in Nodemailer List-* header comments allows arbitrary message header injection"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-wqvq-jvpq-h66f",
+      "range": "<=8.0.8",
+      "title": "Nodemailer jsonTransport bypasses disableFileAccess and disableUrlAccess during message normalization"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-c7w3-x93f-qmm8",
+      "range": "<8.0.4",
+      "title": "Nodemailer has SMTP command injection due to unsanitized `envelope.size` parameter"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-vvjj-xcjg-gr5g",
+      "range": "<=8.0.4",
+      "title": "Nodemailer Vulnerable to SMTP Command Injection via CRLF in Transport name Option (EHLO/HELO) "
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-rcmh-qjqh-p98v",
+      "range": ">=3.0.0 <=7.0.10",
+      "title": "Nodemailer\u2019s addressparser is vulnerable to DoS caused by recursive calls"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-8m3c-c648-2xjj",
+      "range": "<=9.1.0",
+      "title": "Nodemailer: resolveContent() on a MailMessage bypasses disableFileAccess/disableUrlAccess when called with the legacy signature"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-wmmp-3585-3rmp",
+      "range": "<9.1.0",
+      "title": "Nodemailer: IDN/Punycode domain allow-list bypass leads to email delivery to an attacker-controlled domain"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-2x7j-588g-ccc2",
+      "range": "<9.1.0",
+      "title": "Nodemailer: Quadratic (O(n\u00b2)) time complexity in addressparser allows remote denial of service via a crafted address list"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-cc9r-2j5m-2m83",
+      "range": ">=6.9.16 <9.1.0",
+      "title": "Nodemailer: Recipient-domain validation bypass via RFC 5322 comment mis-parsing leads to email delivery to an attacker-controlled domain"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-r7g4-qg5f-qqm2",
+      "range": "<=8.0.7",
+      "title": "Nodemailer: Improper TLS Certificate Validation in OAuth2 Token Fetch Enables Credential Interception"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-v53p-9fqp-m79j",
+      "range": "<=10.0.5",
+      "title": "Nodemailer: Quadratic backtracking in the addressparser free-text fallback allows remote denial of service"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-6vj9-mwq6-2f5v",
+      "range": ">=5.0.0 <10.0.2",
+      "title": "Nodemailer: Process-global DNS cache reuses TLS `servername` across transports, enabling cross-tenant SMTP credential disclosure"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-8vvx-rff5-p5rq",
+      "range": "<10.0.2",
+      "title": "Nodemailer: Nested structured recipient arrays bypass the parser depth limit and cause stack exhaustion DoS"
+    },
+    {
+      "package": "nanoid",
+      "version": "3.3.11",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-28wg-ghj8-5hjv",
+      "range": "<3.3.16",
+      "title": "nanoid: non-secure generators can loop indefinitely with negative size"
+    },
+    {
+      "package": "nanoid",
+      "version": "3.3.11",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-2v37-7h3g-55p8",
+      "range": "<3.3.18",
+      "title": "nanoid: custom generators can loop indefinitely when size is zero"
+    },
+    {
+      "package": "nanoid",
+      "version": "3.3.11",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-xwg4-73v4-xw9w",
+      "range": "<3.3.12",
+      "title": "nanoid: Integer Overflow or Wraparound"
+    }
+  ]
+}

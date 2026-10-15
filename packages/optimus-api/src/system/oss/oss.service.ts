@@ -1,42 +1,22 @@
 import { Injectable } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { plainToClass, classToPlain } from "class-transformer";
 import { Between, Repository } from "typeorm";
-import fs from "fs";
-import path from "path";
 
 import { ResultData } from "../../shared/utils/result";
-import { validUploadFile } from "../../shared/utils/validate";
-import { AppHttpCode } from "../../shared/enums/code.enum";
 
 import { OssEntity } from "./oss.entity";
 import { FindOssDto } from "./dto/find-oss.dto";
 import { FileHashCheckDto } from "./dto/large-uploadfile.dto";
-import { FileStatus } from "./enums/large-upload.enum";
+import { ChunkUploadService } from "./chunk-upload.service";
 
 @Injectable()
 export class OssService {
-    private readonly chunkStoragePath: string; // 分片文件存储路径（统一使用 UPLOAD_TEMP_PATH）
-
     constructor(
-        private readonly config: ConfigService,
+        private readonly chunks: ChunkUploadService,
         @InjectRepository(OssEntity)
         private readonly ossRepo: Repository<OssEntity>,
-    ) {
-        // 分片文件存储路径（统一使用 UPLOAD_TEMP_PATH，与 WebSocket Gateway 保持一致）
-        this.chunkStoragePath = this.config.get<string>("app.file.tempUpload") || "";
-    }
-
-    /**
-     * 获取分片上传文件夹地址（统一使用 UPLOAD_TEMP_PATH）
-     * @param hash
-     * @param chunkSize
-     * @returns
-     */
-    private getFileFolder(hash: string, chunkSize: number): string {
-        return path.join(this.chunkStoragePath, `${hash}-${chunkSize}/`);
-    }
+    ) {}
 
     async findList(search: FindOssDto): Promise<ResultData> {
         const { startDay, endDay, keyword, accessType } = search;
@@ -76,41 +56,8 @@ export class OssService {
         });
     }
 
-    /**
-     * 校验是否有分片文件存在，主要用于断点续传
-     * @param file
-     * @returns
-     */
-    checkFileExisting(file: FileHashCheckDto): ResultData {
-        const chunksPath: string = this.getFileFolder(file.hash, file.chunkSize);
-        const result = {
-            type: FileStatus.Nominal,
-            msg: "正常可上传",
-            index: [],
-        };
-        if (file.name && !validUploadFile(file.name)) {
-            return ResultData.fail(AppHttpCode.FILE_TYPE_ERROR, "禁止上传非法文件");
-        }
-        if (fs.existsSync(chunksPath)) {
-            const chunks = fs.readdirSync(chunksPath);
-
-            if (chunks.length === 0) {
-                return ResultData.ok(result);
-            }
-
-            if (chunks.length === file.total) {
-                result.type = FileStatus.Merge;
-                result.msg = "已经存在相应的分片，请做 Merge 操作";
-            } else {
-                result.type = FileStatus.Continue;
-                result.msg = "已经上传过一部分喔，让我们继续上传吧";
-                result.index = chunks.map((item) => {
-                    const chunksNameArr = item.split("-");
-                    return Number(chunksNameArr[chunksNameArr.length - 1] || 0);
-                });
-            }
-        }
-        return ResultData.ok(result);
+    checkFileExisting(file: FileHashCheckDto, owner: string): ResultData {
+        return ResultData.ok(this.chunks.check(owner, file));
     }
 
     /**

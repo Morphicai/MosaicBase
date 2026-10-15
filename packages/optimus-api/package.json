@@ -74,7 +74,7 @@
     "dayjs": "^1.11.0",
     "dotenv": "^17.2.3",
     "exceljs": "^4.4.0",
-    "express": "4.21.2",
+    "express": "4.22.3",
     "express-rate-limit": "^5.5.1",
     "form-data": "4.0.6",
     "helmet": "^4.6.0",
@@ -103,7 +103,7 @@
     "sanitize-html": "^2.18.0",
     "sharp": "0.35.5",
     "shortid": "^2.2.16",
-    "socket.io": "^4.4.1",
+    "socket.io": "4.8.4",
     "split-chunk-merge": "^1.0.0",
     "stacktrace-js": "^2.0.2",
     "svg-captcha": "^1.4.0",
@@ -114,6 +114,7 @@
     "xml2js": "^0.6.2"
   },
   "devDependencies": {
+    "socket.io-client": "4.8.4",
     "@babel/plugin-transform-export-namespace-from": "7.27.1",
     "@babel/plugin-transform-modules-commonjs": "7.27.1",
     "@nestjs/schematics": "^8.0.5",

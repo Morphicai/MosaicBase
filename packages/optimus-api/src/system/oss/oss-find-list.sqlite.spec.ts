@@ -4,6 +4,7 @@ import { readdirSync } from "fs";
 import { join } from "path";
 import { Connection, createConnection } from "typeorm";
 import { OssEntity } from "./oss.entity";
+import { ChunkUploadService } from "./chunk-upload.service";
 import { OssService } from "./oss.service";
 
 const history = readdirSync(join(__dirname, "../../migrations"))
@@ -37,7 +38,7 @@ describe("OssService.findList (sqlite, real migrations)", () => {
             migrations: history,
         });
         await database.runMigrations();
-        service = new OssService({ get: () => "" } as any, database.getRepository(OssEntity));
+        service = new OssService(new ChunkUploadService({ get: () => "" } as any), database.getRepository(OssEntity));
         await add("1-a-__AI__-__.png", "public", "百变AI助手-封面.png");
         await add("2-b-report.pdf", "public", "季度报告.pdf");
         await add("3-c-100%_done.png", "private", "100%_done.png");

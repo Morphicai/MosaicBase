@@ -193,15 +193,18 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
         expect(JSON.stringify(response.body)).not.toContain("incorrect"); expect(await database.getRepository(AuthSessionEntity).count()).toBe(before);
     });
     it("OTP challenge submits adapter-owned field IDs and rejects reuse", async () => {
+        const status = (step: string, expected = 200) => (response: any) => {
+            if (response.status !== expected) throw new Error(`OTP ${step}: expected HTTP ${expected}, got ${response.status}; code=${String(response.body?.code || "unknown").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64)}`);
+        };
         const browser = request.agent(app.getHttpServer());
-        const response = await browser.post("/api/auth/realms/fixture/begin").send({ connectionKey: "fixture-otp" }).expect(200);
+        const response = await browser.post("/api/auth/realms/fixture/begin").send({ connectionKey: "fixture-otp" }).expect(status("begin"));
         const started = response.body.data;
         expect(started.challenge).toMatchObject({ kind: "otp", status: "pending" });
         expect(started.form.fields[0].id).toBe("verification"); expect(started).not.toHaveProperty("challengeSchema");
-        await browser.post(`/api/auth/transactions/${started.transactionId}/complete`).send({ values: { verification: "123456" } }).expect(200);
-        expect((await browser.get("/api/auth/session").expect(200)).body.data.authenticated).toBe(true);
-        await browser.post(`/api/auth/transactions/${started.transactionId}/complete`).send({ values: { verification: "123456" } }).expect(400);
-        await browser.post("/api/auth/session/logout").expect(200);
+        await browser.post(`/api/auth/transactions/${started.transactionId}/complete`).send({ values: { verification: "123456" } }).expect(status("complete"));
+        expect((await browser.get("/api/auth/session").expect(status("session"))).body.data.authenticated).toBe(true);
+        await browser.post(`/api/auth/transactions/${started.transactionId}/complete`).send({ values: { verification: "123456" } }).expect(status("replay", 400));
+        await browser.post("/api/auth/session/logout").expect(status("logout"));
     });
 
     it("QR confirmation reports progress without cookies; complete establishes the caller's session", async () => {
