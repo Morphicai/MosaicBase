@@ -29,6 +29,7 @@ pnpm dev:admin
 | `/setup` | 未安装实例创建站点与首个管理员；已安装实例拒绝再次初始化 |
 | `/login` | 验证码与密码登录，失败保留非敏感输入 |
 | `/` | 当前账号与实际可访问的工作区入口 |
+| `/personal`、`/personal#help` | 当前账号资料、自主改密和实际帮助；不需要用户管理权限 |
 | `/articles` | 搜索、语言/状态筛选、分页和译文状态；编辑器提供版本摘要、媒体、译文及发布/撤下 |
 | `/categories`、`/media` | 分类配置、真实上传、媒体预览与文章选取 |
 | `/site` | 通用站点品牌、默认 SEO 与启用语言；页面导航保持固定 |
@@ -44,7 +45,7 @@ UI 语言通过本地中英文 JSON 切换，独立于文章内容语言。主�
 
 ## 会话与权限
 
-浏览器通过本应用的同源 BFF 登录。JWT 只存入 host-only、HttpOnly、SameSite=Lax Cookie，不返回到页面 JSON 或本地存储。当前身份与权限从 Core 的 `user/me` 白名单响应取得，每次受保护请求仍由 Core 验证。停用、删除与过期主体拒绝访问；退出清除本浏览器 Cookie，Core 尚无管理员 JWT 撤销接口。
+浏览器通过本应用的同源 BFF 登录。JWT 只存入 host-only、HttpOnly、SameSite=Lax Cookie，不返回到页面 JSON 或本地存储。当前身份与权限从 Core 的 `user/me` 白名单响应取得，每次受保护请求仍由 Core 验证。停用、删除与过期主体拒绝访问；普通退出清除本浏览器 Cookie；改密、受控重置递增凭据版本，使旧管理员与短期嵌入身份失效。外部自省缓存按 TTL 感知变化。
 
 BFF 按模块白名单开放已交付的内容、媒体、站点、用户、词条、认证控制面和服务治理路由。认证管理保持 Core 的超级管理员边界；服务与词条分别检查读写权限。写请求验证 Origin；请求体不能选择转发地址或 Authorization。未实现的管理页面不进入默认导航。UI 不代替 Core 的最终权限检查。
 
@@ -106,3 +107,13 @@ mx-env run --no-global -- pnpm --filter @mosaic-base/admin test:setup
 ```
 
 该命令启动独立 Redis 容器、production Core 和 production 后台，使用临时 SQLite/local 目录及随机秘密。它显示实际验证码图片和临时答案文件路径；读图后将四位验证码写入该文件，继续正常校验，不使用固定验证码或绕过。当前版本验证结束会清理进程、容器及秘密/数据库；失败的私有 runtime 目录供排查，结束后应清理。此验收不代表平台三镜像的 Docker/Compose 空卷部署已经通过。
+
+## 个人账户
+
+`GET/PUT /api/me` 只读写当前主体的安全资料；更新仅允许 fullName/email/phoneNum，不接受用户ID、角色、状态或凭据字段。`POST /api/me/password` 校验旧口令，新口令8–128字符且原样传递；成功清除当前Cookie并要求登录。Core版本化迁移保留现有账号，旧开发会话需要重新登录。
+
+```sh
+MOSAIC_ACCEPTANCE_PHASE=account MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-global -- pnpm --filter @mosaic-base/admin test:e2e
+```
+
+这是管理员自身的维护能力，不加入面向C端用户的AuthSDK。受控服务器密码恢复仍通过部署者权限执行；普通退出不声称跨设备注销。

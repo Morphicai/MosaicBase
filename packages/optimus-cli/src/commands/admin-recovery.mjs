@@ -46,7 +46,7 @@ export async function resetAdminPassword(positional, { env = process.env } = {})
     const password = randomPassword();
     const salt = await genSalt();
     const hashed = await hash(password, salt);
-    db.prepare("UPDATE op_sys_user SET password = ?, salt = ? WHERE id = ?").run(hashed, salt, row.id);
+    db.prepare("UPDATE op_sys_user SET password = ?, salt = ?, credential_version = credential_version + 1 WHERE id = ?").run(hashed, salt, row.id);
 
     return {
       ok: true,

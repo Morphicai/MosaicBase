@@ -29,6 +29,10 @@ export class UserEntity {
     @Column({ type: "varchar", length: 200, nullable: false, select: false, comment: "盐" })
     public salt: string;
 
+    @Exclude({ toPlainOnly: true })
+    @Column({ type: "integer", name: "credential_version", default: 0 })
+    public credentialVersion: number;
+
     @Column({ type: "varchar", name: "full_name", length: 30, nullable: true })
     public fullName: string;
 

@@ -126,7 +126,7 @@ export class AuthIntrospectController {
         }
 
         // admin 分支。verifyToken 名不副实:它返回的是整个 jwt payload,不是 id
-        const payload = this.userService.verifyToken(token) as unknown as { id?: string; exp?: number; mosaicEmbed?: { ownerKey: string; serviceKey: string; scope: string } } | null;
+        const payload = await this.userService.verifyToken(token);
         if (!payload?.id) return inactive;
         try {
             const user = await this.authService.validateUser({ id: String(payload.id) });
@@ -146,7 +146,8 @@ export class AuthIntrospectController {
             return ResultData.ok({
                 active: true,
                 type: "admin",
-                ...(embed ? { embed: { ...embed, trustLevel }, expiresAt: payload.exp } : {}),
+                expiresAt: payload.exp,
+                ...(embed ? { embed: { ...embed, trustLevel } } : {}),
                 user: {
                     id: user.id,
                     account: user.account,

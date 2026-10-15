@@ -1,4 +1,4 @@
-import { Injectable, Inject, ForbiddenException } from "@nestjs/common";
+import { Injectable, Inject, ForbiddenException, BadRequestException, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, Like, getManager, getConnection, In } from "typeorm";
@@ -23,6 +23,14 @@ import { RoleEntity } from "../role/entities/role.entity";
 import { CreateUserDto } from "./dto/create-user.dto";
 import { FindUserListDto } from "./dto/find-user-list.dto";
 import { UpdateUserDto } from "./dto/update-user.dto";
+import { UpdateOwnProfileDto } from "./dto/update-own-profile.dto";
+
+export interface AdminTokenPayload {
+    id: string;
+    credentialVersion: number;
+    exp?: number;
+    mosaicEmbed?: { ownerKey: string; serviceKey: string; scope: string };
+}
 import { CreateOrUpdateUserRolesDto } from "./dto/create-user-roles.dto";
 import { CreateTokenDto } from "./dto/create-token.dto";
 import { LoginUser } from "./dto/login-user.dto";
@@ -148,6 +156,7 @@ export class UserService {
                     "user.lastLoginTime",
                 ])
                 .addSelect("user.password")
+                .addSelect("user.credentialVersion")
                 .getOne();
         };
 
@@ -174,7 +183,7 @@ export class UserService {
             return ResultData.fail(AppHttpCode.USER_ACCOUNT_FORBIDDEN, "您已被禁用，如需正常使用请联系管理员");
         }
 
-        const data = this.genToken({ id: user.id });
+        const data = this.genToken({ id: String(user.id), credentialVersion: user.credentialVersion });
         // 获取角色 IDS
         const roleIds = await this.roleService.findRoleIdsByUserId(user.id);
 
@@ -182,14 +191,17 @@ export class UserService {
             lastLoginTime: new Date(),
         });
 
+        const { credentialVersion: _credentialVersion, ...safeUser } = user;
         return ResultData.ok({
             accessToken: data.accessToken,
-            user: Object.assign({ roleIds }, user),
+            user: Object.assign({ roleIds }, safeUser),
         });
     }
 
     async updateToken(userId: string): Promise<ResultData> {
-        const data = this.genToken({ id: userId });
+        const user = await this.findOneById(userId);
+        if (!user?.id) throw new UnauthorizedException();
+        const data = this.genToken({ id: String(user.id), credentialVersion: user.credentialVersion });
         return ResultData.ok(data);
     }
 
@@ -391,6 +403,19 @@ export class UserService {
         return ResultData.ok();
     }
 
+    async updateOwnProfile(userId: string, input: UpdateOwnProfileDto): Promise<ResultData> {
+        const fields = ["fullName", "email", "phoneNum"];
+        if (!Object.keys(input).length || Object.entries(input).some(([key, value]) => !fields.includes(key) || typeof value !== "string")) throw new BadRequestException("Profile fields are invalid");
+        const values = Object.fromEntries(Object.entries(input).map(([key, value]) => [key, typeof value === "string" ? value.trim() : value]));
+        for (const key of ["email", "phoneNum"]) {
+            if (!values[key]) continue;
+            const existing = await this.userRepo.findOne({ [key]: values[key] });
+            if (existing && String(existing.id) !== String(userId)) throw new BadRequestException("Contact information is already in use");
+        }
+        await this.userRepo.update({ id: userId, isDeleted: UserDeleted.NO, status: UserStatus.NORMAL }, values);
+        return ResultData.ok();
+    }
+
     async changePasswordByOldPassword(userId: string, oldPassword: string, newPassword: string): Promise<ResultData> {
         const { isExisting, data, code, message } = await this._checkUser(userId);
 
@@ -404,17 +429,14 @@ export class UserService {
             return ResultData.fail(AppHttpCode.USER_PASSWORD_INVALID, "原始密码不正确");
         }
 
-        // 防止重复创建 end
+        if (newPassword.length < 8 || newPassword.length > 128 || !newPassword.trim()) throw new BadRequestException("New password must contain 8 to 128 characters");
         const salt = await genSalt();
-        data.password = await hash(newPassword, salt);
-        data.salt = salt;
-
-        const user = plainToClass(UserEntity, { ...data }, { ignoreDecorators: true });
-        const result = await getManager().transaction(async (transactionalEntityManager) => {
-            return await transactionalEntityManager.save<UserEntity>(user);
-        });
-
-        return ResultData.ok(classToPlain(result));
+        const password = await hash(newPassword, salt);
+        const updated = await this.userRepo.createQueryBuilder().update(UserEntity)
+            .set({ password, salt, credentialVersion: () => "credential_version + 1" })
+            .where("id = :id AND credential_version = :version", { id: userId, version: data.credentialVersion }).execute();
+        if (!updated.affected) throw new BadRequestException("Credentials changed; sign in again");
+        return ResultData.ok();
     }
 
     /**
@@ -436,12 +458,13 @@ export class UserService {
         const user = {
             id: userId,
             password: await hash(newPassword, userData.salt),
+            credentialVersion: () => "credential_version + 1",
         };
         const { affected } = await getManager().transaction(async (transactionalEntityManager) => {
             return await transactionalEntityManager.update<UserEntity>(UserEntity, userId, user);
         });
         if (!affected) {
-            ResultData.fail(AppHttpCode.SERVICE_ERROR, `${reset ? "重置" : "更新"}失败，请稍后重试`);
+            return ResultData.fail(AppHttpCode.SERVICE_ERROR, `${reset ? "重置" : "更新"}失败，请稍后重试`);
         }
         return ResultData.ok();
     }
@@ -454,7 +477,7 @@ export class UserService {
     private async _checkUser(userId: string) {
         const user = await this.userRepo
             .createQueryBuilder("user")
-            .where({ id: userId })
+            .where({ id: userId, isDeleted: UserDeleted.NO })
             .select([
                 "user.id",
                 "user.account",
@@ -464,6 +487,7 @@ export class UserService {
                 "user.status",
                 "user.avatar",
                 "user.type",
+                "user.credentialVersion",
             ])
             .addSelect("user.password")
             .addSelect("user.salt")
@@ -722,7 +746,7 @@ export class UserService {
      * @param payload
      * @returns
      */
-    genToken(payload: { id: string }): CreateTokenDto {
+    genToken(payload: { id: string; credentialVersion: number }): CreateTokenDto {
         const accessToken = `Bearer ${this.jwtService.sign(payload)}`;
         const refreshToken = this.jwtService.sign(payload, {
             expiresIn: this.config.get("jwt.refreshExpiresIn"),
@@ -730,24 +754,23 @@ export class UserService {
         return { accessToken, refreshToken };
     }
 
-    /**
-     * 生成刷新 token
-     */
-    refreshToken(id: string): string {
-        return this.jwtService.sign({ id });
+    /** Short user delegation; never expose the platform's primary session to child code. */
+    mintEmbedToken(id: string, embed: { ownerKey: string; serviceKey: string; scope: string }, credentialVersion: number): string {
+        return this.jwtService.sign({ id, credentialVersion, mosaicEmbed: embed }, { expiresIn: 120, audience: `mosaic-embed:${embed.serviceKey}` });
     }
 
-    /** Short user delegation; never expose the platform's primary session to child code. */
-    mintEmbedToken(id: string, embed: { ownerKey: string; serviceKey: string; scope: string }): string {
-        return this.jwtService.sign({ id, mosaicEmbed: embed }, { expiresIn: 120, audience: `mosaic-embed:${embed.serviceKey}` });
+    async isCurrentCredential(payload: AdminTokenPayload): Promise<boolean> {
+        if (!payload?.id || !Number.isSafeInteger(payload.credentialVersion)) return false;
+        const actor = await this.userRepo.findOne({ id: String(payload.id), isDeleted: UserDeleted.NO, status: UserStatus.NORMAL }, { select: ["id", "credentialVersion"] });
+        return !!actor && actor.credentialVersion === payload.credentialVersion;
     }
 
     /** 校验 token */
-    verifyToken(token: string): string {
+    async verifyToken(token: string): Promise<AdminTokenPayload | null> {
         try {
             if (!token) return null;
-            const id = this.jwtService.verify(token.replace("Bearer ", ""));
-            return id;
+            const payload = this.jwtService.verify(token.replace("Bearer ", "")) as AdminTokenPayload;
+            return await this.isCurrentCredential(payload) ? payload : null;
         } catch (error) {
             return null;
         }

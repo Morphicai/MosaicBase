@@ -19,7 +19,7 @@ export class EmbedSessionController {
         const embed = { ownerKey: key, scope: entry.scope, serviceKey: target.serviceKey };
         const user = request.user;
         return ResultData.ok({
-            token: this.users.mintEmbedToken(String(user.id), embed),
+            token: this.users.mintEmbedToken(String(user.id), embed, user.credentialVersion),
             expiresIn: 120,
             entry: { key, scope: entry.scope, trustLevel: entry.trustLevel, url: `/admin/${entry.scope}/` },
             user: { id: String(user.id), account: user.account, fullName: user.fullName },

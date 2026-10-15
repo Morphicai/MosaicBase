@@ -29,7 +29,7 @@ export class JwtAuthGuard extends AuthGuard("jwt") {
         if (!accessToken) {
             throw new ForbiddenException("请先登录");
         }
-        const atUserId = this.userService.verifyToken(accessToken);
+        const atUserId = await this.userService.verifyToken(accessToken);
         if (!atUserId) {
             throw new UnauthorizedException("当前登录已过期，请重新登录");
         }

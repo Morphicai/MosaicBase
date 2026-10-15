@@ -11,6 +11,7 @@ import {
     HttpCode,
     Req,
     Delete,
+    BadRequestException,
 } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiBody, ApiConsumes, ApiQuery, ApiExtraModels } from "@nestjs/swagger";
 import { FileInterceptor } from "@nestjs/platform-express";
@@ -18,6 +19,7 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import { UserService } from "./user.service";
 import { UserEntity } from "./user.entity";
 import { CurrentAdminDto } from "./dto/current-admin.dto";
+import { UpdateOwnProfileDto } from "./dto/update-own-profile.dto";
 
 import { ResultData } from "../../shared/utils/result";
 import { ApiResult } from "../../shared/decorators/api-result.decorator";
@@ -40,6 +42,14 @@ import { RequireSuperAdmin } from "../../shared/decorators/super-admin.decorator
 @UseInterceptors(OperationLogInterceptor)
 export class UserController {
     constructor(private readonly userService: UserService) {}
+
+    @Put("me")
+    @AllowNoPerm()
+    @ApiOperation({ summary: "更新当前管理员自己的联系资料" })
+    async updateMe(@Body() input: UpdateOwnProfileDto, @Req() req): Promise<ResultData> {
+        if (Object.keys(req.body || {}).some(key => !["fullName", "email", "phoneNum"].includes(key))) throw new BadRequestException("Profile fields are invalid");
+        return this.userService.updateOwnProfile(String(req.user.id), input);
+    }
 
     @Get("me")
     @AllowNoPerm()

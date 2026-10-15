@@ -4,6 +4,7 @@ import { ConfigService } from "@nestjs/config";
 import { UnauthorizedException, Injectable } from "@nestjs/common";
 
 import { AuthService } from "./auth.service";
+import { UserService, AdminTokenPayload } from "../user/user.service";
 
 @Injectable()
 export class AuthStrategy extends PassportStrategy(Strategy) {
@@ -11,7 +12,7 @@ export class AuthStrategy extends PassportStrategy(Strategy) {
      * 这里的构造函数向父类传递了授权时必要的参数，在实例化时，父类会得知授权时，客户端的请求必须使用 Authorization 作为请求头，
      * 而这个请求头的内容前缀也必须为 Bearer，在解码授权令牌时，使用秘钥 secretOrKey: 'secretKey' 来将授权令牌解码为创建令牌时的 payload。
      */
-    constructor(private readonly authService: AuthService, private readonly config: ConfigService) {
+    constructor(private readonly authService: AuthService, private readonly config: ConfigService, private readonly users: UserService) {
         super({
             jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
             secretOrKey: config.get("jwt.secretkey"),
@@ -24,8 +25,9 @@ export class AuthStrategy extends PassportStrategy(Strategy) {
      * 当用户不存在时，说明令牌有误，可能是被伪造了，此时需抛出 UnauthorizedException 未授权异常。
      * 当用户存在时，会将 user 对象添加到 req 中，在之后的 req 对象中，可以使用 req.user 获取当前登录用户。
      */
-    async validate(payload: { id: string; mosaicEmbed?: unknown }) {
+    async validate(payload: AdminTokenPayload) {
         if (payload.mosaicEmbed) throw new UnauthorizedException("Scoped child identities cannot access platform APIs");
+        if (!await this.users.isCurrentCredential(payload)) throw new UnauthorizedException();
         const userInfo = await this.authService.validateUser(payload);
         // 如果用用户信息，代表 token 没有过期，没有则 token 已失效
         if (!userInfo) {

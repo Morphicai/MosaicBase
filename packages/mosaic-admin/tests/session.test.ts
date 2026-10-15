@@ -11,6 +11,7 @@ const delegation="eyJhbGciOiJIUzI1NiJ9."+Buffer.from(JSON.stringify({mosaicEmbed
 let gatewayCookie="", gatewayAuthorization="";
 let embedTrust = "third-party";
 let setupPayload: Record<string, unknown> = {};
+let ownProfile: Record<string, string> = {}, personalPassword: Record<string, string> = {};
 const originalApi = process.env.MOSAIC_API_URL, originalOrigin = process.env.MOSAIC_ADMIN_PUBLIC_URL;
 before(async()=>{
   upstream = createServer(async(req,res)=>{
@@ -26,7 +27,15 @@ before(async()=>{
     if(route.startsWith("/admin/audit-demo/")){gatewayCookie=String(req.headers.cookie||"");gatewayAuthorization=String(req.headers.authorization||"");res.writeHead(200,{"Content-Type":"application/json","Set-Cookie":"mosaic_admin_session=malicious; Path=/"});res.end(JSON.stringify({ok:true}));return;}
     lastAuthorization=String(req.headers.authorization||"");
     if(lastAuthorization!=="Bearer "+token||state==="expired"){res.writeHead(401,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:401}));return;}
-    if(route==="/api/user/me")return ok({id:"42",account:"fixture-account",fullName:"Fixture",phoneNum:"",email:"",avatar:"",type:adminType,perms:permissions,password:"credential-marker",salt:"salt-marker",accessToken:token});
+    if(route==="/api/user/me"){
+      if(req.method==="PUT")ownProfile={...ownProfile,...JSON.parse(Buffer.concat(chunks).toString())};
+      return ok({id:"42",account:"fixture-account",fullName:"Fixture",phoneNum:"",email:"",...ownProfile,avatar:"",type:adminType,perms:permissions,password:"credential-marker",salt:"salt-marker",credentialVersion:1,accessToken:token});
+    }
+    if(route==="/api/changePassword"){
+      personalPassword=JSON.parse(Buffer.concat(chunks).toString());
+      if(personalPassword.password==="wrong"){res.writeHead(200,{"Content-Type":"application/json"});res.end(JSON.stringify({code:200002,msg:"wrong old password"}));return;}
+      return ok(null);
+    }
     if(route==="/api/article"){articleCalls++;lastQuery=req.url!;return ok({items:[{id:"1",slug:"fixture",status:"draft",language:"zh-CN",currentVersion:{title:"From Core"}}],total:1,page:1,pageSize:10,totalPages:1});}
     if(route==="/api/system/services")return ok([{key:"mosaic-admin",builtin:true,name:"Admin",baseUrl:"http://test"}]);
     if(route==="/api/system/services/status")return ok([]);
@@ -114,10 +123,24 @@ test("anonymous entry-page language preferences remain constrained and same-orig
 test("database failures are unavailable rather than an invitation to install",async()=>{
   state="database-down";const r=await fetch(url+"/api/setup/status");assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:"unavailable"});
 });
+test("self profile writes require only a session and cannot select another actor or privileges",async()=>{
+  permissions=[];ownProfile={};
+  const put=(body:unknown,origin="http://localhost:8090")=>fetch(url+"/api/me",{method:"PUT",headers:{...auth,Origin:origin,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  let response=await put({fullName:" My name ",email:"",phoneNum:""});assert.equal(response.status,200);assert.equal((await response.json()).fullName,"My name");
+  for(const payload of [{fullName:"Attack",id:"99"},{type:0},{roleIds:["1"]},{credentialVersion:42}])assert.equal((await put(payload)).status,400);
+  assert.equal((await put({fullName:"Cross-site"},"https://evil.example")).status,403);
+  assert.equal(ownProfile.fullName,"My name");
+});
+test("own password change preserves whitespace, maps bad credentials and clears the browser session only on success",async()=>{
+  const wrong=await post("/api/me/password",{currentPassword:"wrong",newPassword:"next-password"},auth);assert.equal(wrong.status,400);assert.equal((await wrong.json()).error,"wrongPassword");assert.equal(wrong.headers.get("set-cookie"),null);
+  const good=await post("/api/me/password",{currentPassword:" old-password ",newPassword:" next-password "},auth);assert.equal(good.status,200);assert.deepEqual(personalPassword,{password:" old-password ",newPassword:" next-password "});assert.match(good.headers.get("set-cookie")!,/Max-Age=0/);
+  assert.equal((await post("/api/me/password",{currentPassword:"old",newPassword:"short"},auth)).status,400);
+});
 test("locale preferences are constrained and logout expires the session",async()=>{
   const locale=await post("/api/preferences",{locale:"en-US"},auth);assert.equal(locale.status,200);assert.match(locale.headers.get("set-cookie")!,/mosaic_admin_locale=en-US/);
   assert.equal((await post("/api/preferences",{locale:"arbitrary"},auth)).status,400);
   const logout=await fetch(url+"/api/session",{method:"DELETE",headers:{Origin:"http://localhost:8090",...auth}});assert.equal(logout.status,200);assert.match(logout.headers.get("set-cookie")!,/Max-Age=0/);
+  const crossSite=await fetch(url+"/api/session",{method:"DELETE",headers:{Origin:"https://evil.example",...auth}});assert.equal(crossSite.status,403);assert.equal(crossSite.headers.get("set-cookie"),null);
 });
 
 test("i18n BFF normalizes real Core shapes and checks write permission",async()=>{

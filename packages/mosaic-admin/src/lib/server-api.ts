@@ -33,7 +33,10 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     // 媒体库的公开图片/缩略图：<img> 不带会话，必须在鉴权前放行；公开与否由 Core 判定
     const fileMatch = /^proxy\/file\/(.+)$/.exec(route);
     if (fileMatch && method === "GET") return await publicFile(fileMatch[1]);
-    if (route === "session" && method === "DELETE") return json({ ok: true }, 200, sessionHeader("", 0));
+    if (route === "session" && method === "DELETE") {
+      if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
+      return json({ ok: true }, 200, sessionHeader("", 0));
+    }
     if (route === "setup" && method === "POST") {
       if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
       assertJson(request);
@@ -198,6 +201,19 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     // 需要 JSON body 的动作：POST（非发布/归档/上传）、PUT。publish/archive/DELETE 可空 body
     const needsJson = method === "PUT" || (method === "POST" && !/publish|archive/.test(route));
     const body = (method === "DELETE" || !needsJson) ? {} : (assertJson(request), await readBody(request));
+
+    if (route === "me" && method === "PUT") {
+      const fields = ["fullName", "email", "phoneNum"];
+      if (!Object.keys(body).length || Object.keys(body).some(key => !fields.includes(key) || typeof body[key] !== "string")) throw new CoreError("validation", 400);
+      await core("user/me", token!, "PUT", Object.fromEntries(Object.entries(body).map(([key, value]) => [key, (value as string).trim()])));
+      return json(await currentAdmin(token!));
+    }
+    if (route === "me/password" && method === "POST") {
+      if (Object.keys(body).some(key => !["currentPassword", "newPassword"].includes(key)) || typeof body.currentPassword !== "string" || typeof body.newPassword !== "string" || !body.currentPassword || body.newPassword.length < 8 || body.newPassword.length > 128 || !body.newPassword.trim()) throw new CoreError("validation", 400);
+      try { await core("changePassword", token!, "POST", { password: body.currentPassword, newPassword: body.newPassword }); }
+      catch (error) { if (error instanceof CoreError && error.kind === "invalidLogin") return json({ error: "wrongPassword" }, 400); throw error; }
+      return json({ ok: true }, 200, sessionHeader("", 0));
+    }
 
     if (route === "site" && method === "PUT") {
       requirePerm(user, "platform:document:write");

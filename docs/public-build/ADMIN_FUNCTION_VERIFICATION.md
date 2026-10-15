@@ -21,7 +21,8 @@
 | 功能 / 路径 | 已实现的能力 | 验证到哪一层 | 还缺什么 |
 | --- | --- | --- | --- |
 | Setup `/setup` | 创建站点/首个管理员，重复安装和并发保护；英文默认数据，双语内容保留 | [基础验收](../../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)、[种子验收](../../openspec/changes/archive/2026-10-11-english-bootstrap-defaults/verification.md)，以及[Setup独立验收](../../openspec/changes/archive/2026-10-15-public-build-setup-closure/verification.md)：正常production入口、迁移、真实Redis/验证码、临时SQLite、重启与中英文；并发HTTP测试另有覆盖 | 当前完整 production Docker/Compose 空卷初次 Setup；完整首次使用 onboarding 不是现有 Setup 本身 |
-| 登录、导航、退出 | 验证码/密码、HttpOnly Cookie、权限导航、过期/停用拒绝、故障重试 | 基础验收含正常验证码登录、退出和权限/故障；[BFF 测试](../../packages/mosaic-admin/tests/session.test.ts)验证 Origin、HTTPS Cookie、故障/过期 | 公网 HTTPS/origin；跨设备管理员 JWT 撤销未实现，退出只清当前浏览器 Cookie |
+| 登录、导航、退出 | 验证码/密码、HttpOnly Cookie、权限导航、过期/停用拒绝、故障重试 | 基础验收含正常验证码登录、退出和权限/故障；[BFF 测试](../../packages/mosaic-admin/tests/session.test.ts)验证 Origin、HTTPS Cookie、故障/过期 | 公网 HTTPS/origin；改密/重置绑定凭据版本并撤销旧身份；普通退出只清当前浏览器Cookie，没有设备会话管理页 |
+| 个人资料与帮助 `/personal` | 当前主体资料、自主改密、会话与恢复说明；无用户管理权限也可自助 | [个人账户验收](../../openspec/changes/archive/2026-10-15-public-build-account-workspace-closure/verification.md)：真实SQLite、12项浏览器、旧身份撤销与中英/键盘/窄屏 | 没有设备会话管理页；外部自省缓存按TTL感知撤销 |
 | 工作台 `/` | 真实账号信息、文章入口和权限提示 | 浏览器进入/身份回读已验收，见基础验收 | [工作台源码](../../packages/mosaic-admin/src/app/%28workspace%29/page.tsx)没有业务统计仪表盘；不能把预览稿统计当成已接入 |
 | 分类 `/categories` | 创建/编辑/删除、树形展示、搜索、分类配置、内置分类保护 | [M1](../../openspec/changes/archive/2026-10-09-public-build-m1-categories/verification.md)有真实 BFF/API 和浏览器增改删循环；新版英文页面/表头检查通过 | 文章数量统计显示、删除时迁移文章、展开折叠不属于已验收能力；当前窄屏与完整键盘操作需补验 |
 | 文章列表 `/articles` | 搜索、状态/语言筛选、分页、译文状态和编辑入口 | [译文验收](../../openspec/changes/archive/2026-10-10-public-build-t07-translation-closure/verification.md)含实际列表状态；[搜索记录](../history/public-build/T07_SEARCH_AND_DOCS_ACCEPTANCE.md)含 SQLite 查询；新版页面读取检查通过 | 当前页面无分类筛选控件；不要沿用“分类/语言/状态均可筛选”的旧说明。列表窄屏/完整分页交互需补验 |
@@ -46,7 +47,6 @@
 
 | 范围 | 事实与去向 |
 | --- | --- |
-| 个人中心 / 帮助 | [头像菜单](../../packages/mosaic-admin/src/components/workspace-shell.tsx)指向 `/personal` 与 `/personal#help`，真实工作区没有对应页；仅 `/demo/personal` 存在。属于无效入口，应优先补齐或撤下 |
 | 表单、数据集合、字典、短链、ShortToken、操作日志、Agent管理页 | 旧后台或底层可能保留实现，新后台只有相关 `/demo` 外观稿，没有真实业务工作区；按[功能去向表](ADMIN_MIGRATION_REFERENCE.md)后续处理 |
 | 备份管理与完整恢复 | 新后台未提供完整工作区，T09明确延期；容器卷持久化必须单独验收，不能当跨实例恢复 |
 | 合伙人、营销、订单 | [撤下验收](../../openspec/changes/archive/2026-10-11-defer-business-subapps/verification.md)确认默认清单为空，旧Gateway/身份入口404，源码/业务数据保留；不显示“敬请期待”菜单 |
@@ -56,7 +56,7 @@
 ## 发布前需要补的证据
 
 1. 当前生产 Docker空卷首次安装、真实验证码、非root数据卷、媒体字节与重建持久化。历史Docker记录存在，但“已初始化测试库”不是首次Setup通过。
-2. 新后台账户/角色/C端用户完整写操作、个人/帮助实际入口、重置密码与恢复语义。
+2. 新后台账户/角色/C端用户完整写操作、管理重置密码与受控恢复语义。
 3. 当前local存储的媒体权限、发布v1/v2隔离与缓存时限，后台核心流程窄屏/键盘/失败场景。
 4. 构建上下文、镜像、公开内容安全与秘密边界；依赖按生产可达范围核对，不沿用旧漏洞总数或过时suite数。
 5. 同一候选版本的A-01–A-12验收、公开资料和演示部署。备份延期与原PB-10门槛需显式对齐，不伪造已完成恢复。

@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsString, IsNotEmpty } from "class-validator";
+import { IsString, IsNotEmpty, MinLength, MaxLength } from "class-validator";
 
 export class ChangePasswordDto {
     @ApiProperty({ description: "旧密码" })
@@ -10,5 +10,7 @@ export class ChangePasswordDto {
     @ApiProperty({ description: "新密码" })
     @IsString({ message: "newPassword 类型错误" })
     @IsNotEmpty({ message: "新密码不能为空" })
+    @MinLength(8)
+    @MaxLength(128)
     readonly newPassword: string;
 }
