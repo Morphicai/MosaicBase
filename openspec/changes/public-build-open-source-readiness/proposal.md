@@ -17,6 +17,10 @@
 
 - `public-build-distribution`: 自有源码许可、第三方归属与开发/安全/版本资料、实际发布状态。
 
+### Modified Capabilities
+
+- `admin-browser-session`: 旧批量导入遵守账号创建的输入/权限/秘密约束，不再使用共享初始口令。
+
 ## Impact
 
 根及包元数据、发布/接入文档和安全检查产物。用户已定Morphix版权；不默认变更产品名或存量技术scope，不在此变更开放仓库或发送外部消息。

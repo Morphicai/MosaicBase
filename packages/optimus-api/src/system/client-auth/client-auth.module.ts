@@ -62,6 +62,8 @@ import { AuthProviderIntegrationService } from "./onboarding/auth-provider-integ
         inject: [ConfigService],
         useFactory: (config: ConfigService) => ({
             secret: config.get("CLIENT_USER_JWT_SECRET", "default-client-jwt-secret"),
+            signOptions: { algorithm: "HS256" as const },
+            verifyOptions: { algorithms: ["HS256" as const] },
         }),
     }), TypeOrmModule.forFeature([
         AuthAccountIdentifierEntity,

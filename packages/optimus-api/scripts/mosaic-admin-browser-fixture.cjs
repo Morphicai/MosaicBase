@@ -172,7 +172,14 @@ async function start(port = 0) {
                 } else if (originalStatus) service.checkInitializationStatus = originalStatus;
             } else if (message.action === "expired-embed-token") {
             data = { token: app.get(JwtService).sign({id:String(admin.id),mosaicEmbed:{ownerKey:message.key,serviceKey:message.key,scope:message.scope}}, {expiresIn:-1,audience:'mosaic-embed:'+message.key}) };
-        } else if (message.action === "expired-token") {
+            } else if (message.action === "admin-algorithm-fixture") {
+                const identity = { id: String(admin.id), credentialVersion: admin.credentialVersion };
+                // Only this isolated IPC fixture can use the actual admin signer; no secret is exported.
+                data = {
+                    accepted: users.genToken(identity).accessToken,
+                    differentAlgorithm: "Bearer " + users.jwtService.sign(identity, { algorithm: "HS512" }),
+                };
+            } else if (message.action === "expired-token") {
                 data = { token: app.get(JwtService).sign({ id: String(admin.id) }, { expiresIn: -10 }) };
             } else if (message.action === "stop") {
                 await close();

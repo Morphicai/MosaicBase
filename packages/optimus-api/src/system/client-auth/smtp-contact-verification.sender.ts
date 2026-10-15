@@ -40,6 +40,8 @@ export class SmtpContactVerificationSender implements ContactVerificationSender 
         const transporter = nodemailer.createTransport({
             host: this.value("AUTH_EMAIL_SMTP_HOST"), port, secure,
             requireTLS: !secure,
+            disableFileAccess: true,
+            disableUrlAccess: true,
             auth: { user: this.value("AUTH_EMAIL_SMTP_USER"), pass: this.value("AUTH_EMAIL_SMTP_PASSWORD") },
         });
         try {

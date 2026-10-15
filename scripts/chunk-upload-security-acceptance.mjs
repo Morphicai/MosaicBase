@@ -66,6 +66,19 @@ try {
     const setup = await http('setup/initialize', undefined, 'POST', { account, password, siteName: 'Chunk security fixture' });
     assert.equal(setup.body.code, 200);
     const admin = await login();
+    await check('administrator HTTP and socket verification reject a validly signed different JWT algorithm', async () => {
+        const tokens = await command({ action: 'admin-algorithm-fixture' });
+        assert.equal((await http('user/me', tokens.accepted)).response.status, 200);
+        assert.equal((await http('user/me', tokens.differentAlgorithm)).response.status, 401);
+        await connect(tokens.differentAlgorithm, true);
+    });
+    await check('HTTP ID lookups bind structured-looking input as data without accepting ORM options', async () => {
+        for (const id of [JSON.stringify({ where: '1=1', select: ['password'] }), "' OR 1=1 --"]) {
+            const result = await http('user/one/info?id=' + encodeURIComponent(id), admin);
+            assert.notEqual(result.body.code, 200);
+            assert.equal(result.body.data?.id, undefined);
+        }
+    });
     const editor = await command({ action: 'prepare' });
     const editorToken = await login(editor.editorAccount);
     await check('anonymous HTTP resume and WebSocket handshakes are denied without creating staging', async () => {
@@ -78,6 +91,14 @@ try {
         await connect(editorToken, true); assert.equal(existsSync(staging), false);
     });
     await command({ action: 'permissions', perms: ['platform:file:write'] });
+    await check('anonymous and file-write identities cannot use account import', async () => {
+        for (const token of [undefined, editorToken]) {
+            const form = new FormData();
+            form.append('file', new Blob([Buffer.from([0x50, 0x4b, 0x03, 0x04])], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'accounts.xlsx');
+            const result = await fetch(origin + '/api/user/import', { method: 'POST', headers: token ? { Authorization: token } : {}, body: form, signal: AbortSignal.timeout(10000) });
+            assert([401, 403].includes(result.status));
+        }
+    });
     const socket = await connect(editorToken);
     const upload = async (index, bytes, input = {}) => send(socket, 'file/upload', 'file/uploaded', { ...description, index, sliceBlob: Buffer.from(bytes), ...input });
     const complete = join(staging, editor.editorId, description.hash + '-3', 'complete');

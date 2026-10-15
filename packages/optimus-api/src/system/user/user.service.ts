@@ -6,6 +6,7 @@ import { classToPlain, plainToClass } from "class-transformer";
 import { genSalt, hash, compare, genSaltSync, hashSync } from "bcryptjs";
 import { JwtService } from "@nestjs/jwt";
 import xlsx from "node-xlsx";
+import { validateSync } from "class-validator";
 import { pick as _pick } from "lodash";
 import ms from "ms";
 import { randomBytes } from "crypto";
@@ -214,33 +215,37 @@ export class UserService {
      * 批量导入用户
      */
     async importUsers(file: Express.Multer.File): Promise<ResultData> {
-        const acceptFileType =
-            "application/vnd.ms-excel, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-
-        if (!acceptFileType.indexOf(file.mimetype)) {
-            return ResultData.fail(AppHttpCode.FILE_TYPE_ERROR, "文件类型错误，请上传 .xls 或 .xlsx 文件");
+        const types = new Set(["application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]);
+        if (!file || !types.has(file.mimetype) || !Buffer.isBuffer(file.buffer))
+            return ResultData.fail(AppHttpCode.FILE_TYPE_ERROR, "请选择XLS或XLSX文件");
+        if (file.size > 5 * 1024 * 1024 || file.buffer.length > 5 * 1024 * 1024)
+            return ResultData.fail(AppHttpCode.FILE_SIZE_EXCEED_LIMIT, "文件不能超过5MiB");
+        const validHeader = file.mimetype === "application/vnd.ms-excel"
+            ? file.buffer.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))
+            : file.buffer.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+        if (!validHeader) return ResultData.fail(AppHttpCode.FILE_TYPE_ERROR, "文件头与表格类型不匹配");
+        let rows: any[][];
+        try {
+            const sheets = xlsx.parse(file.buffer);
+            rows = (sheets[0]?.data || []).slice(1).filter(row => Array.isArray(row) && row.some(cell => cell !== null && cell !== undefined && String(cell).trim() !== ""));
+        } catch {
+            return ResultData.fail(AppHttpCode.PARAM_INVALID, "无法读取表格，请检查文件格式");
         }
-
-        if (file.size > 5 * 1024 * 1024) {
-            return ResultData.fail(AppHttpCode.FILE_SIZE_EXCEED_LIMIT, "文件大小超过，最大支持 5M");
-        }
-
-        const workSheet = xlsx.parse(file.buffer);
-        // 需要处理 excel 内帐号 手机号 邮箱 是否有重复的情况
-        if (workSheet[0].data.length === 0) {
-            return ResultData.fail(AppHttpCode.DATA_IS_EMPTY, "excel 导入数据为空");
-        }
-
+        if (!rows.length) return ResultData.fail(AppHttpCode.DATA_IS_EMPTY, "表格没有账号数据");
+        if (rows.length > 100) return ResultData.fail(AppHttpCode.PARAM_INVALID, "每次最多导入100个账号");
         const userArr = [];
         const accountMap = new Map();
         const phoneMap = new Map();
         const emailMap = new Map();
-        // 从 1 开始是去掉 excel 帐号等文字提示
-        for (let i = 1, len = workSheet[0].data.length; i < len; i++) {
-            const dataArr = workSheet[0].data[i];
-            if (dataArr.length === 0) break;
-            const [account, phone, email, avatar] = dataArr;
-            userArr.push({ account, phoneNum: phone, email, avatar });
+        const cellText = (cell: unknown): string => typeof cell === "string" ? cell.trim() :
+            typeof cell === "number" && Number.isSafeInteger(cell) ? String(cell) : cell == null ? "" : "\0";
+        for (let i = 0; i < rows.length; i++) {
+            const [account, phone, email, avatar] = rows[i].slice(0, 4).map(cellText);
+            const values = { account: account || "", phoneNum: phone || "", email: email || "", avatar: avatar || "", password: randomBytes(24).toString("base64url") };
+            const dto = plainToClass(CreateUserDto, values);
+            if (Object.values(values).some(value => value.includes("\0")) || validateSync(dto).length)
+                return ResultData.fail(AppHttpCode.PARAM_INVALID, `第${i + 2}行账号或联系字段不合法`);
+            userArr.push(values);
             if (account && !accountMap.has(account)) {
                 accountMap.set(account, []);
             } else if (account) {
@@ -307,7 +312,7 @@ export class UserService {
         const existingPhone = await this.userRepo.find({
             select: ["phoneNum"],
             where: {
-                account: In(userArr.map((v) => v.phoneNum).filter((v) => !!v)),
+                phoneNum: In(userArr.map((v) => v.phoneNum).filter((v) => !!v)),
             },
         });
         if (existingPhone.length > 0) {
@@ -322,7 +327,7 @@ export class UserService {
         const existingEmail = await this.userRepo.find({
             select: ["email"],
             where: {
-                account: In(userArr.map((v) => v.email).filter((v) => !!v)),
+                email: In(userArr.map((v) => v.email).filter((v) => !!v)),
             },
         });
         if (existingEmail.length > 0) {
@@ -342,14 +347,13 @@ export class UserService {
             });
         }
         // excel 与数据库无重复，准备入库
-        const password = this.config.get<string>("user.initialPassword");
         userArr.forEach((v) => {
             const salt = genSaltSync();
-            const encryptPw = hashSync(password, salt);
+            const encryptPw = hashSync(v.password, salt);
             v["password"] = encryptPw;
             v["salt"] = salt;
         });
-        const result = await getManager().transaction(async (transactionalEntityManager) => {
+        const result = await this.userRepo.manager.transaction(async (transactionalEntityManager) => {
             return await transactionalEntityManager.save<UserEntity>(
                 plainToClass(UserEntity, userArr, {
                     ignoreDecorators: true,

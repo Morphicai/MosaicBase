@@ -16,7 +16,7 @@ if (dsn) {
         // Setting this option to true will send default PII data to Sentry.
         // For example, automatic IP address collection on events
         enableLogs: true,
-        sendDefaultPii: true,
+        sendDefaultPii: false,
         // Set tracesSampleRate to 1.0 to capture 100% of transactions for performance monitoring.
         // We recommend adjusting this value in production
         tracesSampleRate: process.env.NODE_ENV === "production" ? 1 : 1.0,

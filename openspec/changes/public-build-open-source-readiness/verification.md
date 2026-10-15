@@ -42,3 +42,12 @@ Gitleaks 8.30.1 官方二进制校验 checksum 后执行；报告全部脱敏，
 ## 第二批依赖与分片权限
 
 Core的旧分片入口发现匿名消息到达处理器，已用[独立变更](../archive/2026-10-15-public-build-chunk-upload-security/verification.md)修复；实际Socket/HTTP9项和更新后production16项通过。当前依赖匹配继续保留Core旧框架、可选云/邮件/导入/恢复等风险，未全局放行。全量124套件962测试通过，单次OTP404及其未确认根因的事实保留在分片验收中。
+
+## 第三批运行库与旧导入接口（2026-10-16）
+
+- Jwt适配器10.2/内部jsonwebtoken9与HS256白名单；Nodemailer10.1.1禁用文件/URL内容读取；Sentry10.27默认PII关闭；更新代理、短ID、OpenTelemetry core和MySQL驱动。
+- 云图片缩略图改用现有sharp，实际PNG→JPEG默认/自定义尺寸、非法尺寸/内容测试通过；移除Jimp和无调用的split-chunk-merge。JPEG行为测试也推动Jest27使用Node解析当前平台的原生包exports，不在产品实现里增加测试兼容分支。
+- 旧批量导入修正MIME反向判断、校验文件头/5MiB/100行、复用创建DTO、修正联系字段查重、绑定当前repository事务；不再采用共享初始密码。实际XLS和XLSX在完整迁移的独立SQLite中导入并验证安全响应、非法/重复数据原子拒绝。
+- Core生产构建通过；全量127套件972测试通过；数据库配置30测试通过，MySQL对象值格式化只作为本地驱动行为验证，没有连接或宣称验证MySQL服务。内存邮件传输验证收件人/正文及文件/URL访问拒绝，没有外发邮件。
+- [真实HTTP/Socket12项](runtime-http-verification.json)通过，额外验证同一管理员签名器签发的HS512身份被HTTP/WS拒绝、结构化伪装ID不作为ORM选项、匿名及文件写权限不能导入账号。
+- 新四镜像在重新构建；依赖导入停留在1701/1702，当前还没有这一批的production完成结果。旧镜像16项通过不能代替这次构建，T10仍未勾完。

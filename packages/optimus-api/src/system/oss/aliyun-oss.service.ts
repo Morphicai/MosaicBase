@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import OSS from "ali-oss";
 import { v4 as uuidv4 } from "uuid";
 import mime from "mime-types";
-import * as Jimp from "jimp";
+import { jpegThumbnail } from "./utils/jpeg-thumbnail";
 import { Readable } from "stream";
 import {
     IStorageService,
@@ -426,15 +426,7 @@ export class AliyunOssService implements IStorageService {
         uploadOptions?: UploadOptions,
     ): Promise<string> {
         try {
-            const thumbnailOptions = uploadOptions?.thumbnailOptions || {};
-            const { width = 200, height = 200, quality = 80 } = thumbnailOptions;
-
-            // 使用 Jimp 生成缩略图
-            const image = await Jimp.read(imageBuffer);
-            const thumbnail = await image
-                .resize(width, height, Jimp.RESIZE_BEZIER)
-                .quality(quality)
-                .getBufferAsync(Jimp.MIME_JPEG);
+            const thumbnail = await jpegThumbnail(imageBuffer, uploadOptions?.thumbnailOptions);
 
             // 上传缩略图（传递原文件路径以保持路径结构）
             return await this.uploadThumbnail(thumbnail, originalFilePath);

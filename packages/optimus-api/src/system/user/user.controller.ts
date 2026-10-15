@@ -193,7 +193,7 @@ export class UserController {
         },
     })
     @HttpCode(200)
-    @UseInterceptors(FileInterceptor("file"))
+    @UseInterceptors(FileInterceptor("file", { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
     @ApiResult(UserEntity, true)
     @OperationLog({
         module: "user",

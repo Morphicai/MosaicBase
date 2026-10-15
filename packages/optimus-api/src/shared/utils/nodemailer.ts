@@ -26,25 +26,14 @@ export class Nodemailer {
     private iniitialize() {
         this.transporter = this.createTransport();
         this.sendMailKeys = ["from", "subject", "html"];
-        // Example
-        // this.sendMail(
-        //     {
-        //         to: "ivanzhou1@vip.qq.com",
-        //         subject: "你好地球",
-        //         html: `
-        //         <p>这是地球村</p>
-        //         <p>你好，地球人。收到请回复</p>
-        //     `,
-        //     },
-        //     (err, data) => {
-        //         console.log("fxxxk mail ", err, data);
-        //     },
-        // );
+
     }
 
     private createTransport() {
         return nodemailer.createTransport({
             host: this.config.host,
+            disableFileAccess: true,
+            disableUrlAccess: true,
             secure: true,
             auth: {
                 user: this.config.from,

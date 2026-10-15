@@ -37,6 +37,8 @@ export function buildMysqlConfig(synchronize?: boolean, migrations?: TypeOrmModu
         retryAttempts: 3, // 减少重试次数到 3 次
         retryDelay: 3000, // 每次重试间隔 3 秒
         extra: {
+            // Keep object values as data, matching TypeORM's CVE-2025-60542 fix.
+            stringifyObjects: true,
             // 容器化 MySQL 走宿主机端口转发（localhost:3306）时，闲置连接会被
             // 转发层静默掐断：服务端 processlist 里仍是 Sleep，客户端写入却永远
             // 无响应，池里整批死连接，恢复访问后连 SELECT 1 都超时。

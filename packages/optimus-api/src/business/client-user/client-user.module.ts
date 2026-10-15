@@ -16,7 +16,9 @@ import { ClientAuthModule } from "../../system/client-auth/client-auth.module";
             imports: [ConfigModule],
             useFactory: async (configService: ConfigService) => ({
                 secret: configService.get('CLIENT_USER_JWT_SECRET', 'default-client-jwt-secret'),
+                verifyOptions: { algorithms: ["HS256" as const] },
                 signOptions: {
+                    algorithm: "HS256" as const,
                     expiresIn: configService.get('CLIENT_USER_JWT_EXPIRES_IN', '2h'),
                 },
             }),

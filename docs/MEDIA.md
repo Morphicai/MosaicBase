@@ -4,7 +4,7 @@
 
 ## 默认存储
 
-未指定 `STORAGE_PROVIDER` 时采用 `local`。文件根目录为 `STORAGE_DATA_DIR`，未配置则为 Core 工作目录下的 `data/media`；按运行环境和业务分目录，完整对象键保存在媒体记录的 `fileKey`。`admin-media` 图片另生成 256×256 JPEG 缩略图。
+未指定 `STORAGE_PROVIDER` 时采用 `local`。文件根目录为 `STORAGE_DATA_DIR`，未配置则为 Core 工作目录下的 `data/media`；按运行环境和业务分目录，完整对象键保存在媒体记录的 `fileKey`。`admin-media` 图片另生成 256×256 JPEG 缩略图。云适配器的缩略图默认200×200 JPEG，自定义宽高各1–4096、质量1–100；真实云服务授权与上传仍需独立验收。
 
 数据库和文件目录需要一起持久化。更换数据库或文件根目录不会自动搬迁已有媒体。所选 provider 的配置无效会明确失败，不静默切换到 MinIO。远程存储配置与 Docker 卷说明见[自部署指南](SELF_HOSTING.md)；本地进程重启通过不等于已经验证云存储、容器重建或完整备份恢复。
 

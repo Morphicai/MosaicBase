@@ -16,7 +16,9 @@ import { CASL_OPTIONS } from "./casl/casl.constants";
             imports: [ConfigModule],
             useFactory: async (config: ConfigService) => ({
                 secret: config.get("jwt.secretkey"),
+                verifyOptions: { algorithms: ["HS256" as const] },
                 signOptions: {
+                    algorithm: "HS256" as const,
                     expiresIn: config.get("jwt.expiresin"),
                 },
             }),

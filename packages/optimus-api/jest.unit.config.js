@@ -1,3 +1,16 @@
+// Jest 27 doesn't resolve optional native addon exports; Node resolves the installed platform.
+const { createRequire } = require("node:module");
+const { readFileSync } = require("node:fs");
+const { resolve, dirname } = require("node:path");
+const sharpEntry = require.resolve("sharp");
+const sharpRequire = createRequire(sharpEntry);
+const sharpPackage = JSON.parse(readFileSync(resolve(dirname(sharpEntry), "../package.json"), "utf8"));
+const sharpNativeModules = {};
+for (const name of Object.keys(sharpPackage.optionalDependencies || {})) {
+    if (!name.startsWith("@img/sharp-") || name.startsWith("@img/sharp-libvips-")) continue;
+    try { sharpNativeModules["^" + name + "/sharp\\.node$"] = sharpRequire.resolve(name + "/sharp.node"); }
+    catch (error) { if (error.code !== "MODULE_NOT_FOUND") throw error; }
+}
 module.exports = {
     moduleFileExtensions: ["js", "json", "ts"],
     rootDir: "src",
@@ -12,6 +25,7 @@ module.exports = {
     coverageDirectory: "../coverage",
     testEnvironment: "node",
     moduleNameMapper: {
+        ...sharpNativeModules,
         "^@/(.*)$": "<rootDir>/$1",
         // fast-check@4.x 是纯 ESM 包（package.json `main` 指向 ESM 入口，`exports`
         // 只暴露 CJS 子路径给 `require` 条件），Jest 27 的默认解析器不支持
@@ -61,6 +75,8 @@ module.exports = {
     // 这也是为什么 test/ 目录里过期的表名长期没被发现
     testMatch: [
         "**/oss/chunk-upload.service.spec.ts",
+        "**/oss/utils/jpeg-thumbnail.spec.ts",
+        "**/shared/libs/mail-runtime.spec.ts",
         "**/utils/storage-path.utils.spec.ts",
         "**/utils/url-signing.utils.spec.ts",
         "**/oss/oss-find-list.sqlite.spec.ts",
