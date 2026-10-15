@@ -26,12 +26,12 @@
 | 工作台 `/` | 真实账号信息、文章入口和权限提示 | 浏览器进入/身份回读已验收，见基础验收 | [工作台源码](../../packages/mosaic-admin/src/app/%28workspace%29/page.tsx)没有业务统计仪表盘；不能把预览稿统计当成已接入 |
 | 分类 `/categories` | 创建/编辑/删除、树形展示、搜索、分类配置、内置分类保护；内置配置只提交允许字段 | [内容闭环](../../openspec/changes/archive/2026-10-15-public-build-content-publishing-closure/verification.md)包含网络失败/重试、实际增改删和内置描述保存；Core拒绝改内置标识与注入ID/属性；使用官方Card/Table后开发与生产无水合异常 | 文章数量统计、删除时迁移文章、展开折叠不属于当前能力；分类单页完整键盘/宽度组合另验 |
 | 文章列表 `/articles` | 关键词、分类、状态/语言筛选、分页、译文状态和编辑入口 | [内容闭环](../../openspec/changes/archive/2026-10-15-public-build-content-publishing-closure/verification.md)真实分类选择、URL保留及BFF/Core匹配回读；译文列表与搜索另有历史记录 | 完整大数据量分页交互未在本轮浏览器验收 |
-| 编辑器 `/articles/editor/*` | Tiptap、标题/摘要/正文、slug、分类、封面/SEO/权重、保存/发布/撤下、未保存提示；首次直接发布进入实际ID | [内容闭环](../../openspec/changes/archive/2026-10-15-public-build-content-publishing-closure/verification.md)：production后台23项浏览器，HTTP/断网保留输入并可重试，v1/v2隔离、实际SDK、真实授权预览、只读、360/768及键盘；Core33、SDK23、BFF23、Portal207 | 媒体插入历史记录保留，当前local provider统一字节/权限复验进入媒体板块；不含全功能历史恢复或定时发布 |
+| 编辑器 `/articles/editor/*` | Tiptap、标题/摘要/正文、slug、分类、封面/SEO/权重、保存/发布/撤下、未保存提示；首次直接发布进入实际ID | [内容闭环](../../openspec/changes/archive/2026-10-15-public-build-content-publishing-closure/verification.md)：production后台23项浏览器，HTTP/断网保留输入并可重试，v1/v2隔离、实际SDK、真实授权预览、只读、360/768及键盘；Core33、SDK23、BFF23、Portal207 | 当前local媒体插入、封面及匿名图片已补验，见媒体行；不含全功能历史恢复或定时发布 |
 | 发布隔离与授权预览 | 当前草稿/对外版本分离、签名预览、Portal 渲染、预览 noindex、发布/撤下 | [M4](../../openspec/changes/archive/2026-10-09-public-build-m4-publish-workflow/verification.md)有浏览器授权预览；[旧发布边界记录](../history/public-build/T05_CONTENT_MEDIA_ACCEPTANCE.md)与现行公开版本查询为数据层依据 | 在当前新后台 + local provider + production 镜像完整复验 v1→v2草稿→预览→发布→撤下及缓存时限；旧 Quill/MinIO 验收不能代替它 |
 | 版本与定时发布 | 编辑页显示当前/公开版本摘要；模型含 scheduledAt | [编辑页源码](../../packages/mosaic-admin/src/components/article-editor-form.tsx)可见实现 | **没有完整历史版本列表、取回/回滚、内容差异高亮或完整定时发布界面**；模型字段不算已完成工作流 |
 | 文章译文 | 同组新建译文、独立编辑/发布/撤下、缺失状态、语言内slug、前台译文切换 | [内容闭环](../../openspec/changes/archive/2026-10-15-public-build-content-publishing-closure/verification.md)实际中英分别发布/撤下，SDK不暴露草稿，已发布译文列表实时变化；SEO/sitemap历史验收另有记录 | 更多语言代码可保存，Portal全部界面翻译未完成 |
-| 媒体 `/media` 和选择器 | 真上传、原始文件名、搜索/公开私有筛选/分页、复制路径/完整链接、预览、正文光标插图与封面 | 媒体可用性记录：16项浏览器 + 6项选择器检查，真实剪贴板与匿名文章图片；SQLite查询/原名迁移及一次临时 MySQL 迁移 | 当前 Docker 上传字节与卷重建；非安全内网剪贴板降级、视频/音频等非图片预览、完整键盘流程未实测 |
-| 媒体权限与引用删除 | 匿名代理只读登记为 public 的文件；历史文章/站点引用拦截删除 | [代理源码](../../packages/optimus-api/src/system/oss/file-proxy.controller.ts)、旧媒体边界记录、[站点 HTTP 测试](../../packages/optimus-api/src/system/site/site.sqlite-integration.spec.ts) | 当前 local provider、公开/私有原图与缩略图、授权读取和 Docker 重建后统一验收；不把选择器禁用私有图当成完整服务端安全验证 |
+| 媒体 `/media` 和选择器 | 明确公开/私有上传、原名和完整对象键、HTTP搜索/筛选/分页、拥有者预览/复制/打开、正文插图与封面；失败保留和重试 | [当前媒体验收](../../openspec/changes/archive/2026-10-15-public-build-media-closure/verification.md)：production后台、真实local文件/缩略图/字节、MP3/WebM播放、剪贴板降级、选择器请求次数及恢复、匿名文章图片、中英/窄屏/主题/焦点 | Docker卷重建和云存储另验；播放编码取决于浏览器；PDF/其他文件只提供打开或下载，不声称完整键盘审计 |
+| 媒体权限与引用删除 | 默认私有、匿名只读登记公开对象；后台拥有者认证读取且no-store；内容版本/站点引用拦截删除 | [当前媒体验收](../../openspec/changes/archive/2026-10-15-public-build-media-closure/verification.md)：匿名/其他主体拒绝私有原图及缩略图、只读写403、未引用删除清原图/缩略图、引用409；完整Core重启后对象SHA256及权限一致 | 本地进程重启不等于Docker卷重建或完整备份恢复；远程存储未在本轮实测 |
 | 站点 `/site` | 公开地址、Logo、按语言名称/描述/SEO、默认和启用语言；品牌/SEO/语言三分区 | [M5](../../openspec/changes/archive/2026-10-09-public-build-m5-site-config/verification.md)为旧较宽契约；[瘦身](../../openspec/changes/archive/2026-10-10-public-build-site-config-slim/verification.md)与[英文种子](../../openspec/changes/archive/2026-10-11-english-bootstrap-defaults/verification.md)为当前范围，含 SQLite/HTTP/Portal | 瘦身后的全部字段在当前后台真实保存→匿名 Portal/SEO 生效；旧导航/页脚保存验收已不适用，相关字段已经删除 |
 | 动态词条 `/i18n` | 命名空间、词条多语言编辑、缺失筛选、备注、事务导入/导出、补缺 | [词条验收](../../openspec/changes/archive/2026-10-10-public-build-i18n-admin-parity/verification.md)：真实 SQLite、浏览器增改删/回导、只读写拒绝，增加 ja-JP 后回读 | AI 翻译延期；任意语言代码支持不等于后台静态界面已翻译成该语言 |
 | 词条 API/SDK/C端 | 匿名 API、I18nSDK 缓存/清理、博客搜索提示和 `/docs/sdk/i18n` SSR 示例 | 词条验收 + [撤下回归](../../openspec/changes/archive/2026-10-11-defer-business-subapps/verification.md)包含实际 SDK 与访客消费 | 独立 CSR 应用接入尚无同范围浏览器案例；目标译文缺失时 API 的中文源文回退与站点默认语言独立 |
@@ -56,8 +56,8 @@
 ## 发布前需要补的证据
 
 1. 当前生产 Docker空卷首次安装、真实验证码、非root数据卷、媒体字节与重建持久化。历史Docker记录存在，但“已初始化测试库”不是首次Setup通过。
-2. 新后台账户/角色/C端用户完整写操作、管理重置密码与受控恢复语义。
-3. 当前local存储的媒体权限、发布v1/v2隔离与缓存时限，后台核心流程窄屏/键盘/失败场景。
+2. 站点配置逐字段保存/公开SDK/SEO生效、词条独立SSR/CSR与高级认证动作。账号/角色/C端用户已有独立写流程验收。
+3. 当前候选整合后的内容/媒体回归与跨页面体验；本地媒体字节/权限/重启、内容发布隔离已完成各自模块验收，不代替同版Docker或全页检查。
 4. 构建上下文、镜像、公开内容安全与秘密边界；依赖按生产可达范围核对，不沿用旧漏洞总数或过时suite数。
 5. 同一候选版本的A-01–A-12验收、公开资料和演示部署。备份延期与原PB-10门槛需显式对齐，不伪造已完成恢复。
 

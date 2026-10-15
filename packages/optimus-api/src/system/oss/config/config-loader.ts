@@ -9,7 +9,7 @@ export class ConfigLoader {
      * @returns 存储配置对象
      */
     static loadStorageConfig(): StorageConfig {
-        const provider = (process.env.STORAGE_PROVIDER as StorageProvider) || "minio";
+        const provider = (process.env.STORAGE_PROVIDER as StorageProvider) || "local";
 
         return {
             provider,
@@ -76,7 +76,7 @@ export class ConfigLoader {
      * @returns 存储提供商类型
      */
     static getStorageProvider(): StorageProvider {
-        return (process.env.STORAGE_PROVIDER as StorageProvider) || "minio";
+        return (process.env.STORAGE_PROVIDER as StorageProvider) || "local";
     }
 
     /**

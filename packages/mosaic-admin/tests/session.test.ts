@@ -11,6 +11,7 @@ const delegation="eyJhbGciOiJIUzI1NiJ9."+Buffer.from(JSON.stringify({mosaicEmbed
 let gatewayCookie="", gatewayAuthorization="";
 let embedTrust = "third-party";
 let setupPayload: Record<string, unknown> = {};
+let mediaUploadBody = "";
 let userWrite: Record<string, unknown> = {};
 let ownProfile: Record<string, string> = {}, personalPassword: Record<string, string> = {};
 const originalApi = process.env.MOSAIC_API_URL, originalOrigin = process.env.MOSAIC_ADMIN_PUBLIC_URL;
@@ -37,6 +38,11 @@ before(async()=>{
       if(personalPassword.password==="wrong"){res.writeHead(200,{"Content-Type":"application/json"});res.end(JSON.stringify({code:200002,msg:"wrong old password"}));return;}
       return ok(null);
     }
+    if(route==="/api/files/list"){if(req.url?.includes("malformed"))return ok({items:[]});return ok({list:[{id:51,ossKey:"fixture.png",originalName:"Original.png",fileKey:"e2e/admin-media/fixture.png",size:4,type:"image/png",url:"/api/proxy/file/e2e/admin-media/fixture.png",accessType:"public"}],total:1,page:1,pageSize:12,totalPages:1});}
+    if(route==="/api/files/51/content"){res.writeHead(200,{"Content-Type":"image/png","Cache-Control":"public, max-age=3600","Set-Cookie":"unexpected=upstream"});res.end(Buffer.from([137,80,78,71,0,255,128]));return;}
+    if(route==="/api/files/52/content"){res.writeHead(403,{"Content-Type":"application/json"});res.end(JSON.stringify({code:403}));return;}
+    if(route==="/api/files/53/content"){res.writeHead(200,{"Content-Type":"text/html","Content-Disposition":"inline; filename=unsafe.html"});res.end('<html>attachment</html>');return;}
+    if(route==="/api/files/upload"){mediaUploadBody=Buffer.concat(chunks).toString();return ok([{id:51,originalName:"fixture.png",fileKey:"fixture.png",size:4,type:"image/png",url:"/api/proxy/file/fixture.png",accessType:"private"}]);}
     if(route==="/api/user" && req.method==="PUT"){userWrite=JSON.parse(Buffer.concat(chunks).toString());return ok(null);}
     if(route==="/api/register"){userWrite=JSON.parse(Buffer.concat(chunks).toString());return ok({id:"51",...userWrite});}
     if(route==="/api/user/password/reset/51")return ok({temporaryPassword:"fixture-temporary-value"});
@@ -208,4 +214,24 @@ test("article list forwards its category filter alongside language and status",a
   permissions=["platform:content:read"];
   const result=await fetch(url+"/api/articles?categoryCode=technical-notes&language=en-US&status=draft",{headers:auth});
   assert.equal(result.status,200);const query=new URL(lastQuery,"http://fixture").searchParams;assert.equal(query.get("categoryCode"),"technical-notes");assert.equal(query.get("language"),"en-US");assert.equal(query.get("status"),"draft");
+});
+
+test("registered media content requires read permission, preserves owner rejection and never exposes a cacheable private response",async()=>{
+  assert.equal((await fetch(url+"/api/media/51/content")).status,401);
+  permissions=[];assert.equal((await fetch(url+"/api/media/51/content",{headers:auth})).status,403);
+  permissions=["platform:file:read"];
+  const response=await fetch(url+"/api/media/51/content",{headers:auth});assert.equal(response.status,200);assert.deepEqual(new Uint8Array(await response.arrayBuffer()),new Uint8Array([137,80,78,71,0,255,128]));assert.match(response.headers.get("cache-control"),/private.*no-store/);assert.equal(response.headers.get("set-cookie"),null);assert.equal(lastAuthorization,"Bearer "+token);
+  assert.equal((await fetch(url+"/api/media/52/content",{headers:auth})).status,403);
+  const document=await fetch(url+"/api/media/53/content",{headers:auth});assert.match(document.headers.get("content-disposition"),/^attachment/);assert.equal(document.headers.get("content-type"),"application/octet-stream");
+});
+test("media upload does not become public when visibility is omitted",async()=>{
+  permissions=["platform:file:write"];
+  const body=new FormData();body.set("file",new Blob([new Uint8Array([137,80,78,71])],{type:"image/png"}),"fixture.png");
+  const response=await fetch(url+"/api/media/upload",{method:"POST",headers:{...auth,Origin:"http://localhost:8090"},body});assert.equal(response.status,200);assert.match(mediaUploadBody,/name="accessType"\r\n\r\nprivate/);
+});
+
+test("media adapters preserve the complete storage key and reject incompatible list shapes",async()=>{
+  permissions=["platform:file:read"];
+  const response=await fetch(url+"/api/media",{headers:auth});assert.equal(response.status,200);const page=await response.json();assert.equal(page.items[0].fileKey,"e2e/admin-media/fixture.png");assert.equal(page.items[0].fileName,"Original.png");
+  assert.equal((await fetch(url+"/api/media?keyword=malformed",{headers:auth})).status,503);
 });

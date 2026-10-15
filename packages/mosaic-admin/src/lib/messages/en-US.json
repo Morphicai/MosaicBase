@@ -462,8 +462,7 @@
     "admin.ui.publicanyonecanaccess": "Public (anyone can access)",
     "admin.ui.privateunavailableonpublicpages": "Private (unavailable on public pages)",
     "admin.ui.uploadedby": "Uploaded by",
-    "admin.ui.previewusesthesamepublicaddressas": "Preview uses the same public address as articles and published pages.",
-    "admin.ui.privatefilescannotbeprevieweddirectlyin": "Private files cannot be previewed directly in the browser.",
+    "admin.ui.previewusesthesamepublicaddressas": "Public files use their public address. Private files require an authorized owner session.",
     "admin.ui.couldnotloadthefileitmay": "Could not load the file. It may have been removed.",
     "admin.ui.thisformathasnoinlinepreviewopen": "This format has no inline preview. Open it in a new window.",
     "admin.ui.copypath": "Copy path",
@@ -487,7 +486,7 @@
     "admin.ui.uploading": "Uploading…",
     "admin.ui.upload": "Upload",
     "admin.ui.choosefiles": "Choose files",
-    "admin.ui.imagesvideoaudioorpdfupto": "Images, video, audio or PDF; up to 10 MB per file",
+    "admin.ui.imagesvideoaudioorpdfupto": "Up to 10 MB. Choose Public for article images; other files stay private.",
     "admin.ui.nofilesyet": "No files yet",
     "admin.ui.uploadanimagetouseitin": "Upload an image to use it in articles and site settings.",
     "admin.ui.couldnotload": "Could not load",
@@ -646,6 +645,16 @@
     "admin.users.copyfailed": "Copy failed. Select and copy the password manually.",
     "admin.users.close": "Close",
     "admin.content.allowpopup": "Allow pop-ups for this site and try the authorized preview again.",
-    "admin.content.allcategories": "All categories"
+    "admin.content.allcategories": "All categories",
+    "admin.media.retry": "Retry",
+    "admin.media.loadfailed": "Could not load this file or media list. Check access and try again.",
+    "admin.media.inuse": "This file is referenced by a content version or site settings and cannot be deleted.",
+    "admin.media.deletefailed": "Could not delete the file. Try again.",
+    "admin.media.oversize": "{value} exceeds the 10 MB limit.",
+    "admin.media.uploadfailed": "Could not upload {value}. Check the connection and try again.",
+    "admin.media.rejected": "File rejected. Check the format and 10 MB limit. Public uploads accept PNG, JPEG, GIF and WebP images.",
+    "admin.media.uploadvisibility": "Upload visibility",
+    "admin.media.publicimagesonly": "Only public images can be used in an image field.",
+    "admin.media.unsupportedcodec": "This browser cannot play this media encoding. Download the file or use a compatible browser."
   }
 }

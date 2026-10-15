@@ -7,11 +7,15 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const localMedia = process.env.MOSAIC_FOUNDATION_STORAGE === "local";
+const mediaRoot = localMedia ? fs.mkdtempSync(path.join(os.tmpdir(), "mosaic-media-local-")) : undefined;
+if (mediaRoot) { process.env.REACT_APP_FILE_API_PREFIX = "/api/proxy/file/"; process.env.STORAGE_DATA_DIR = mediaRoot; process.env.STORAGE_SIGN_SECRET = crypto.randomBytes(32).toString("hex"); }
 process.env.NODE_ENV = "e2e";
 process.env.DATABASE_PROVIDER = "sqlite";
 process.env.SQLITE_DATABASE_PATH = path.join(os.tmpdir(), "mosaic-admin-browser-" + process.pid + ".sqlite");
 process.env.CACHE_PROVIDER = "memory";
-process.env.STORAGE_PROVIDER = "memory";
+process.env.STORAGE_PROVIDER = localMedia ? "local" : "memory";
+process.env.AUTH_SECRET_ENCRYPTION_KEY = crypto.randomBytes(32).toString("base64");
 process.env.TEST_MODE = "true";
 process.env.BYPASS_CAPTCHA = process.env.MOSAIC_FOUNDATION_ACCEPTANCE === "true" ? "true" : "false";
 process.env.JWT_SECRET = crypto.randomBytes(32).toString("hex");
@@ -33,13 +37,15 @@ const { RoleService } = requireCore("system/role/role.service");
 const { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } = requireCore("shared/testing/credentials");
 let app, editor, editorRole, originalStatus;
 async function close() {
-    if (app) await app.close();
+    if (app) { await app.close(); app = undefined; }
     for (const suffix of ["", "-shm", "-wal", "-journal"])
         try {
             fs.unlinkSync(process.env.SQLITE_DATABASE_PATH + suffix);
         } catch {}
+    if (mediaRoot) fs.rmSync(mediaRoot, { recursive: true, force: true });
 }
-(async () => {
+async function start(port = 0) {
+    if (localMedia && requireCore("system/oss/config/config-loader").ConfigLoader.getStorageProvider() !== "local") throw Error("Rebuild Core: local-media acceptance requires the actual local default before boot");
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     await module.get(Connection).runMigrations({ transaction: "each" });
     // L2 service installation is outside this browser fixture. No remote writes.
@@ -61,8 +67,11 @@ async function close() {
     app.use(require("cookie-parser")());
     app.setGlobalPrefix("api");
     app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
-    await app.listen(0, "127.0.0.1");
+    await app.listen(port, "127.0.0.1");
     process.env.GATEWAY_PUBLIC_ORIGIN = "http://127.0.0.1:" + app.getHttpServer().address().port;
+}
+(async () => {
+    await start();
     process.send({ type: "ready", port: app.getHttpServer().address().port });
     process.on("message", async (message) => {
         try {
@@ -71,7 +80,19 @@ async function close() {
                 users = app.get(UserService),
                 roles = app.get(RoleService);
             const admin = await connection.getRepository(UserEntity).findOne({ account: TEST_ADMIN_ACCOUNT });
-            if (message.action === "service-identity") {
+            if (message.action === "restart") {
+                if (!localMedia) throw Error("Restart is only available for the isolated local-media run");
+                const port = app.getHttpServer().address().port;
+                await app.close(); app = undefined;
+                await start(port);
+                data = { port };
+            } else if (message.action === "media-inventory") {
+                if (!mediaRoot) throw Error("Local media is not configured");
+                const files = [];
+                const visit = directory => { for (const entry of fs.readdirSync(directory, { withFileTypes: true })) { const file = path.join(directory, entry.name); if (entry.isDirectory()) visit(file); else if (entry.isFile()) { const bytes = fs.readFileSync(file); files.push({ key: path.relative(mediaRoot, file).split(path.sep).join("/"), size: bytes.length, sha256: crypto.createHash("sha256").update(bytes).digest("hex") }); } } };
+                visit(mediaRoot);
+                data = { provider: app.get(requireCore("system/oss/storage-config.service").StorageConfigService).getStorageService().constructor.name, root: mediaRoot, files };
+            } else if (message.action === "service-identity") {
                 data = {
                     secret: requireCore("system/auth/service-token.service").deriveServiceSecret(
                         process.env.SERVICE_TOKEN_SECRET,

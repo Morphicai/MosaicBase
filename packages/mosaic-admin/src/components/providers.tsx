@@ -1,13 +1,13 @@
 "use client";
 import { ThemeProvider } from "next-themes";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useMemo } from "react";
 import type { Dictionary } from "@/lib/dictionary";
 import { interfaceText } from "@/lib/interface-text";
 const InterfaceContext = createContext<{ t: Dictionary; locale: string } | null>(null);
 export function useInterfaceText() {
   const context = useContext(InterfaceContext);
   if (!context) throw new Error("Administration interface provider is missing");
-  return interfaceText(context.t);
+  return useMemo(() => interfaceText(context.t), [context.t]);
 }
 export function useInterfaceLocale() {
   const context = useContext(InterfaceContext);

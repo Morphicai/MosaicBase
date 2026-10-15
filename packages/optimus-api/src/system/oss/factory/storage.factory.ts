@@ -3,7 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { IStorageService } from "../interfaces/storage.interface";
 import { StorageConfig, MinioConfig, AliyunOssConfig } from "../interfaces/config.interface";
 import { ConfigLoader, ConfigValidator } from "../config";
-import { StorageException, StorageErrorType, ConfigurationException } from "../exceptions/storage.exception";
+import { StorageException, ConfigurationException } from "../exceptions/storage.exception";
 import { MinioService } from "../minio.service";
 import { AliyunOssService } from "../aliyun-oss.service";
 import { MemoryStorageService } from "../memory-storage.service";
@@ -68,8 +68,7 @@ export class StorageFactory {
                 throw error;
             }
 
-            // 尝试使用默认 MinIO 配置作为降级方案
-            return this.createFallbackService();
+            throw new ConfigurationException("Storage configuration is invalid", error);
         }
     }
 
@@ -134,41 +133,6 @@ export class StorageFactory {
             return new AliyunOssService(config);
         } catch (error) {
             throw new ConfigurationException(`Failed to create Aliyun OSS service: ${error.message}`, error);
-        }
-    }
-
-    /**
-     * 创建降级服务（默认 MinIO）
-     * @returns 降级存储服务实例
-     */
-    private createFallbackService(): IStorageService {
-        this.logger.warn("Using fallback MinIO configuration due to configuration errors");
-
-        try {
-            const fallbackConfig: MinioConfig = {
-                endPoint: "localhost",
-                port: 9000,
-                useSSL: false,
-                accessKey: "minioadmin",
-                secretKey: "minioadmin123",
-                bucketName: "uploads",
-                thumbnailBucket: "thumbnails",
-                region: "us-east-1",
-            };
-
-            // 验证降级配置
-            const validation = ConfigValidator.validateMinioConfig(fallbackConfig);
-            if (!validation.isValid) {
-                throw new ConfigurationException(`Fallback configuration is invalid: ${validation.errors.join(", ")}`);
-            }
-
-            return this.createMinioService(fallbackConfig);
-        } catch (error) {
-            throw new StorageException(
-                StorageErrorType.CONFIG_ERROR,
-                "Failed to create fallback storage service",
-                error,
-            );
         }
     }
 
@@ -271,11 +235,7 @@ export class StaticStorageFactory {
                 break;
 
             default:
-                // 默认使用 MinIO
-                console.warn("No valid storage configuration found, using default MinIO settings");
-                const defaultConfig = ConfigLoader.loadMinioConfig();
-                StaticStorageFactory.instance = new MinioService(defaultConfig);
-                break;
+                throw new ConfigurationException(`Unsupported storage provider: ${config.provider}`);
         }
 
         return StaticStorageFactory.instance;

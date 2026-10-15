@@ -44,13 +44,11 @@ async function handleRequest(request: NextRequest, method: string) {
         .join('; ');
     }
 
-    // 请求体：只能读一次，统一按文本读（JSON 字符串原样透传即可）。
-    // 之前先 json() 失败再 text() 的写法，在空 body 的 POST 上必炸——
-    // json() 抛错时流已被消费，二次读直接 "Body is unusable"
-    let body: string | undefined;
+    // Read once as bytes so multipart files and other binary payloads stay intact.
+    let body: ArrayBuffer | undefined;
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
-      const raw = await request.text();
-      body = raw.length > 0 ? raw : undefined;
+      const raw = await request.arrayBuffer();
+      body = raw.byteLength > 0 ? raw : undefined;
     }
 
     const response = await fetch(backendUrl, {

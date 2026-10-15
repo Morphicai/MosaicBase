@@ -1,11 +1,9 @@
 import { interfaceText } from "@/lib/interface-text";
 import { redirect } from "next/navigation";
 import { matches } from "@optimus/permission";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DataTable } from "@/components/demo-core";
 import { MediaGrid, MediaUpload } from "@/components/media-picker";
 import { dictionary } from "@/lib/dictionary";
 import { requireAdmin, sessionToken } from "@/lib/session";
@@ -35,7 +33,7 @@ export default async function MediaPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1.5">
           <h2 className="text-2xl font-semibold tracking-tight">{text("admin.ui.medialibrary")}</h2>
           <p className="text-sm text-muted-foreground">{text("admin.media.description", { count: page.total })}</p>

@@ -2,7 +2,7 @@ import { embedApi } from "./embed";
 import { serviceManagement } from "./service-management";
 import { authManagement } from "./auth-management";
 import { matches } from "@optimus/permission";
-import { core, currentAdmin, publicFile, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, i18nNamespaces, i18nListEntries, i18nCreateEntry, i18nUpdateEntry, i18nDeleteEntry, i18nListMissing, i18nWriteTranslation, i18nExport, i18nImport, I18N_READ, I18N_WRITE } from "./core";
+import { core, currentAdmin, publicFile, mediaContent, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, i18nNamespaces, i18nListEntries, i18nCreateEntry, i18nUpdateEntry, i18nDeleteEntry, i18nListMissing, i18nWriteTranslation, i18nExport, i18nImport, I18N_READ, I18N_WRITE } from "./core";
 const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, { status, headers: { "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) } });
 
 const READ = "platform:content:read";
@@ -92,6 +92,11 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       requirePerm(user, READ);
       const name = new URL(request.url).searchParams.get("name") || undefined;
       return json(await categoryTree(token!, name));
+    }
+    const mediaContentMatch = /^media\/(\d+)\/content$/.exec(route);
+    if (mediaContentMatch && method === "GET") {
+      requirePerm(user, FILE_READ);
+      return await mediaContent(token!, mediaContentMatch[1]);
     }
     if (route === "media" && method === "GET") {
       requirePerm(user, FILE_READ);
@@ -185,9 +190,8 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       const form = await request.formData();
       // Core 的 upload DTO 要求 business 为字符串业务标识；BFF 统一补齐默认值
       if (!form.get("business")) form.set("business", "admin-media");
-      // 管理后台上传默认公开：FileProxyController 按 accessType=public 放行匿名读，
-      // 否则媒体库返回的 /api/proxy/file/<key> 链接会 403、缩略图渲染不出来
-      if (!form.get("accessType")) form.set("accessType", "public");
+      if (!form.get("accessType")) form.set("accessType", "private");
+      if (!["public", "private"].includes(String(form.get("accessType")))) throw new CoreError("validation", 400);
       return json(await mediaUpload(token!, form));
     }
     // 媒体删除（无 body，引用校验由 Core 处理）

@@ -2,17 +2,19 @@
 import { X } from "lucide-react";
 import * as DialogPrimitive from "radix-ui";
 import { cn } from "./utils";
+import { useInterfaceText } from "@/components/providers";
 
 export const Dialog = DialogPrimitive.Dialog.Root;
 export const DialogTrigger = DialogPrimitive.Dialog.Trigger;
 export const DialogClose = DialogPrimitive.Dialog.Close;
 
 export function DialogContent({ className, children, ...props }: React.ComponentProps<typeof DialogPrimitive.Dialog.Content>) {
+  const text = useInterfaceText();
   return <DialogPrimitive.Dialog.Portal>
     <DialogPrimitive.Dialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
     <DialogPrimitive.Dialog.Content className={cn("fixed left-1/2 top-1/2 z-50 grid w-[min(92vw,32rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border bg-background p-6 shadow-lg", className)} {...props}>
       {children}
-      <DialogPrimitive.Dialog.Close className="absolute right-4 top-4 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="关闭">
+      <DialogPrimitive.Dialog.Close className="absolute right-4 top-4 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={text("admin.ui.close")}>
         <X className="size-4" />
       </DialogPrimitive.Dialog.Close>
     </DialogPrimitive.Dialog.Content>

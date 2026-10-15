@@ -327,7 +327,7 @@ export class OssController {
         if (record.accessType !== "public" && String(record.userId) !== String(req.user.id)) {
             res.status(403).json({ code: 403, msg: "无权读取私有文件" }); return;
         }
-        await this.serveFilePrivately(record.fileKey, "false", "true", res);
+        await this.serveFilePrivately(record.fileKey, "false", "true", res, record.type, record.originalName);
     }
 
     /**
@@ -337,7 +337,7 @@ export class OssController {
      * @param inline 是否内联显示
      * @param res 响应对象
      */
-    private async serveFilePrivately(fileKey: string, download: string, inline: string, res: Response): Promise<void> {
+    private async serveFilePrivately(fileKey: string, download: string, inline: string, res: Response, registeredType?: string, originalName?: string): Promise<void> {
         this.logger.log(`Serving file privately: ${fileKey}`);
 
         // 确保存储服务已初始化
@@ -378,16 +378,18 @@ export class OssController {
         // 4. 设置安全响应头
         this.setSecurityHeaders(res);
 
+        // Registered MIME is authoritative for owned media, including containers such as WebM.
+        const mimeType = registeredType || fileInfo?.mimeType || "application/octet-stream";
         // 5. 设置内容类型和缓存头
         if (fileInfo) {
-            res.setHeader("Content-Type", fileInfo.mimeType || "application/octet-stream");
+            res.setHeader("Content-Type", mimeType);
             if (fileInfo.size) {
                 res.setHeader("Content-Length", fileInfo.size.toString());
             }
 
             // 设置缓存头（根据文件类型）
-            if (this.isCacheableFile(fileInfo.mimeType)) {
-                res.setHeader("Cache-Control", "private, no-store"); // 1年缓存
+            if (this.isCacheableFile(mimeType)) {
+                res.setHeader("Cache-Control", "private, no-store");
                 res.setHeader("ETag", `"${fileKey}-${fileInfo.size}"`);
             } else {
                 res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
@@ -395,11 +397,11 @@ export class OssController {
         }
 
         // 6. 设置内容处置头
-        const fileName = this.extractFileName(fileKey, fileInfo);
+        const fileName = originalName || this.extractFileName(fileKey, fileInfo);
         if (download === "true") {
-            res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(fileName)}"`);
-        } else if (inline === "true" || this.isInlineDisplayable(fileInfo?.mimeType)) {
-            res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(fileName)}"`);
+            res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(fileName)}"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+        } else if (inline === "true" || this.isInlineDisplayable(mimeType)) {
+            res.setHeader("Content-Disposition", `inline; filename="${encodeURIComponent(fileName)}"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
         }
 
         // 7. 获取并传输文件流

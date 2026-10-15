@@ -8,6 +8,7 @@ import { resolve, join } from 'node:path';
 import assert from 'node:assert/strict';
 import { runUsersAcceptance } from './users-acceptance.mjs';
 import { runContentAcceptance } from './content-acceptance.mjs';
+import { runMediaAcceptance } from './media-acceptance.mjs';
 const root = resolve(import.meta.dirname, '../../..');
 const requireApi = createRequire(join(root, 'packages/optimus-api/package.json'));
 const requireAdmin = createRequire(join(root, 'packages/mosaic-admin/package.json'));
@@ -16,7 +17,7 @@ const generatedFiles=['mosaic-admin','optimus-next'].flatMap(pkg=>['next-env.d.t
 const artifacts = mkdtempSync(join(tmpdir(), 'mosaic-foundations-'));
 const outputFolder='.next/foundation-'+crypto.randomUUID();
 const previewSecret=randomBytes(32).toString('hex');
-const api = fork(join(root, 'packages/optimus-api/scripts/mosaic-admin-browser-fixture.cjs'), [], { cwd: join(root, 'packages/optimus-api'), env: { ...process.env, MOSAIC_PREVIEW_SECRET:previewSecret, MOSAIC_FOUNDATION_ACCEPTANCE: 'true' }, stdio: ['ignore','pipe','pipe','ipc'] });
+const api = fork(join(root, 'packages/optimus-api/scripts/mosaic-admin-browser-fixture.cjs'), [], { cwd: join(root, 'packages/optimus-api'), env: { ...process.env, MOSAIC_PREVIEW_SECRET:previewSecret, MOSAIC_FOUNDATION_ACCEPTANCE: 'true',...(process.env.MOSAIC_ACCEPTANCE_PHASE==='media'?{MOSAIC_FOUNDATION_STORAGE:'local'}:{}) }, stdio: ['ignore','pipe','pipe','ipc'] });
 let readyResolve, readyReject;
 const ready = new Promise((yes,no) => { readyResolve=yes; readyReject=no; });
 const requests = new Map();
@@ -37,7 +38,7 @@ async function chooseLanguage(page,language){await page.getByRole('combobox',{na
 try {
   const apiPort = await ready;
   let contentPortalOrigin;
-  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='content') {
+  if(['content','media'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
     const port=await freePort(); contentPortalOrigin=`http://127.0.0.1:${port}`;
     portal=spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),'dev','-p',String(port),'-H','127.0.0.1'],{cwd:join(root,'packages/optimus-next'),env:{...process.env,OPTIMUS_API_URL:`http://127.0.0.1:${apiPort}/api`,OPTIMUS_GATEWAY_URL:`http://127.0.0.1:${apiPort}/api`,MOSAIC_PREVIEW_SECRET:previewSecret,MOSAIC_PORTAL_OUTPUT_DIR:outputFolder},stdio:['ignore','ignore','ignore']});
     for(let i=0;i<120;i++){try{const r=await fetch(contentPortalOrigin+'/docs/sdk/articles',{signal:AbortSignal.timeout(2000)});if(r.ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,500));}
@@ -144,6 +145,7 @@ try {
     await page.setViewportSize({width:360,height:780});await page.screenshot({path:join(artifacts,'users-mobile-zh.png'),fullPage:true});
     await check('mobile account page fits without horizontal overflow',async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)));
   }
+  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='media') { await runMediaAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command}); editorPrepared=true; }
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='content') { await runContentAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command}); editorPrepared=true; }
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='users') await runUsersAcceptance({page,browser,origin,apiPort,root,artifacts,password,check,chooseLanguage});
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='account') {

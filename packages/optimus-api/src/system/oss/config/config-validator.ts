@@ -12,6 +12,8 @@ export class ConfigValidator {
     static validateStorageConfig(config: StorageConfig): ValidationResult {
         const errors: string[] = [];
 
+        if (config.provider && !["local", "memory", "minio", "aliyun"].includes(config.provider)) errors.push("Unsupported storage provider");
+
         if (!config.provider) {
             errors.push("Storage provider is required");
         }

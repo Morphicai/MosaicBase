@@ -1,6 +1,6 @@
 "use client";
 import { useInterfaceText } from "@/components/providers";
-import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
+import { useCallback, useEffect, useState, useTransition, useRef, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, ExternalLink, Eye, Image as ImageIcon, Lock, Trash2, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { MediaItem, MediaPage, MediaPick } from "@/lib/contracts";
 
@@ -31,21 +31,25 @@ function fmtKB(bytes: number) {
 /** 剪贴板：优先异步 API（仅安全上下文可用）；非 https 的内网访问时降级为 execCommand。 */
 async function copyText(text: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* 降级 */ }
+  const previous = document.activeElement as HTMLElement | null;
+  const box = document.createElement("textarea");
+  box.value = text; box.setAttribute("readonly", "");
+  box.style.cssText = "position:fixed;opacity:0;pointer-events:none";
   try {
-    const box = document.createElement("textarea");
-    box.value = text; box.setAttribute("readonly", "");
-    box.style.cssText = "position:fixed;opacity:0;pointer-events:none";
-    document.body.appendChild(box); box.select();
-    const ok = document.execCommand("copy");
-    document.body.removeChild(box);
-    return ok;
+    (previous?.closest('[role="dialog"]') || document.body).appendChild(box);
+    box.focus({ preventScroll: true }); box.select();
+    return document.execCommand("copy");
   } catch { return false; }
+  finally { box.remove(); if (previous?.isConnected) previous.focus({ preventScroll: true }); }
 }
 
 /** 插图默认 alt：去掉扩展名，保留中文原名。 */
 function altFromName(name: string) {
   return name.replace(/\.[A-Za-z0-9]{1,5}$/, "");
 }
+
+type CopyState = "" | "path" | "link" | "fail";
+function mediaUrl(item: MediaItem) { return item.accessType === "private" ? `/api/media/${encodeURIComponent(item.id)}/content` : item.url; }
 
 /* ── 媒体缩略图（含 404 / 加载失败时退化到图标） ─────────────────── */
 /**
@@ -55,9 +59,8 @@ function altFromName(name: string) {
 function MediaThumb({ item, fallbackIcon, fallbackLabel }: { item: MediaItem; fallbackIcon: ReactNode; fallbackLabel?: string }) {
   const [failed, setFailed] = useState(false);
   const isImage = kindOf(item.mimeType) === "image";
-  // 优先缩略图：尺寸小。兜底代理 URL（命中 Core 的 accessType=public 时匿名可读）。
-  const proxyUrl = item.url && item.url.startsWith("/api/proxy/file/") ? item.url : "";
-  const src = item.thumbnailUrl || proxyUrl;
+  const src = item.accessType === "private" ? mediaUrl(item) : item.thumbnailUrl || item.url;
+  useEffect(() => setFailed(false), [item]);
   if (!isImage || !src || failed) {
     return (
       <div className="flex flex-col items-center gap-1 text-muted-foreground">
@@ -78,20 +81,22 @@ function MediaThumb({ item, fallbackIcon, fallbackLabel }: { item: MediaItem; fa
 }
 
 /* ── 预览对话框 ──────────────────────────────────────────────────── */
-function MediaPreview({ item, open, onOpenChange, onCopy }: { item: MediaItem; open: boolean; onOpenChange: (v: boolean) => void; onCopy: (kind: "path" | "link") => void }) {
+function MediaPreview({ item, open, onOpenChange, onCopy, copied, restoreFocus }: { item: MediaItem; open: boolean; onOpenChange: (v: boolean) => void; onCopy: (kind: "path" | "link") => void; copied: CopyState; restoreFocus: () => void }) {
   const text = useInterfaceText();
   const [broken, setBroken] = useState(false);
+  const [unsupported, setUnsupported] = useState(false);
   const kind = kindOf(item.mimeType);
+  useEffect(() => { if (open) { setBroken(false); setUnsupported(false); } }, [open, item.id]);
   const rows: [string, string][] = [
     [text("admin.ui.originalfilename"), item.originalName || text("admin.ui.legacyfileoriginalnameunavailable")],
-    [text("admin.ui.path"), item.url],
+    [text("admin.ui.path"), mediaUrl(item)],
     [text("admin.ui.typesize"), `${item.mimeType || "—"} · ${fmtKB(item.size)}`],
     [text("admin.ui.visibility"), item.accessType === "public" ? text("admin.ui.publicanyonecanaccess") : text("admin.ui.privateunavailableonpublicpages")],
     [text("admin.ui.uploadedby"), item.userAccount || "—"],
   ];
   return (
     <Dialog open={open} onOpenChange={v => { onOpenChange(v); if (v) setBroken(false); }}>
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+      <DialogContent className="max-h-[90vh] w-[min(92vw,48rem)] overflow-y-auto" onCloseAutoFocus={event => { event.preventDefault(); restoreFocus(); }}>
         <DialogHeader>
           <DialogTitle className="truncate pr-6">{item.fileName}</DialogTitle>
           <DialogDescription>{text("admin.ui.previewusesthesamepublicaddressas")}</DialogDescription>
@@ -99,18 +104,20 @@ function MediaPreview({ item, open, onOpenChange, onCopy }: { item: MediaItem; o
         <div className="flex min-h-40 items-center justify-center rounded-md border bg-muted/30 p-2">
           {broken ? (
             <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-              {item.accessType === "private" ? text("admin.ui.privatefilescannotbeprevieweddirectlyin") : text("admin.ui.couldnotloadthefileitmay")}
+              {unsupported ? text("admin.media.unsupportedcodec") : text("admin.media.loadfailed")}
             </p>
           ) : kind === "image" ? (
-            <img src={item.url} alt={item.fileName} className="max-h-[60vh] max-w-full object-contain" onError={() => setBroken(true)} />
+            <img src={mediaUrl(item)} alt={item.fileName} className="max-h-[60vh] max-w-full object-contain" onError={() => setBroken(true)} />
           ) : kind === "video" ? (
-            <video src={item.url} controls className="max-h-[60vh] max-w-full" onError={() => setBroken(true)} />
+            <video src={mediaUrl(item)} controls className="max-h-[60vh] max-w-full" onError={event => { setUnsupported([3, 4].includes(event.currentTarget.error?.code || 0)); setBroken(true); }} />
           ) : kind === "audio" ? (
-            <audio src={item.url} controls className="w-full" onError={() => setBroken(true)} />
+            <audio src={mediaUrl(item)} controls className="w-full" onError={event => { setUnsupported([3, 4].includes(event.currentTarget.error?.code || 0)); setBroken(true); }} />
           ) : (
             <p className="px-4 py-10 text-center text-sm text-muted-foreground">{text("admin.ui.thisformathasnoinlinepreviewopen")}</p>
           )}
         </div>
+        {broken && <Button variant="outline" onClick={() => setBroken(false)}>{text("admin.media.retry")}</Button>}
+        {copied && <p role="status" className="text-sm">{copied === "path" ? text("admin.ui.pathcopied") : copied === "link" ? text("admin.ui.urlcopied") : text("admin.ui.couldnotcopy")}</p>}
         <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-1.5 text-sm">
           {rows.map(([k, v]) => (<div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-all">{v}</dd></div>))}
         </dl>
@@ -119,7 +126,7 @@ function MediaPreview({ item, open, onOpenChange, onCopy }: { item: MediaItem; o
             <Button size="sm" variant="outline" onClick={() => onCopy("path")}><Copy className="size-3.5" />{text("admin.ui.copypath")}</Button>
             <Button size="sm" variant="outline" onClick={() => onCopy("link")}><Copy className="size-3.5" />{text("admin.ui.copyfullurl")}</Button>
           </div>
-          <Button size="sm" variant="outline" asChild><a href={item.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-3.5" />{text("admin.ui.openinnewwindow")}</a></Button>
+          <Button size="sm" variant="outline" asChild><a href={mediaUrl(item)} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-3.5" />{text("admin.ui.openinnewwindow")}</a></Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -135,8 +142,12 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
   const [previewOpen, setPreviewOpen] = useState(false);
   const [confirmName, setConfirmName] = useState("");
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState<"" | "path" | "link" | "fail">("");
-  const [pending, start] = useTransition();
+  const [copied, setCopied] = useState<CopyState>("");
+  const [refreshing, start] = useTransition();
+  const [deleting, setDeleting] = useState(false);
+  const pending = refreshing || deleting;
+  const previewTrigger = useRef<HTMLButtonElement | null>(null);
+  const deleteTrigger = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!copied) return;
@@ -145,27 +156,25 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
   }, [copied]);
 
   async function copy(kind: "path" | "link") {
-    const text = kind === "path" ? item.url : window.location.origin + item.url;
-    setCopied((await copyText(text)) ? kind : "fail");
+    const value = kind === "path" ? mediaUrl(item) : new URL(mediaUrl(item), window.location.origin).toString();
+    setCopied((await copyText(value)) ? kind : "fail");
   }
 
   async function remove() {
-    setError("");
-    const res = await fetch(`/api/media/${item.id}`, { method: "DELETE", headers: { Origin: window.location.origin } });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setError(data.message || data.error || text("admin.ui.couldnotdelete"));
-      return;
-    }
-    setConfirmOpen(false);
-    onDeleted?.();
-    start(() => router.refresh());
+    if (pending) return;
+    setDeleting(true); setError("");
+    try {
+      const response = await fetch(`/api/media/${item.id}`, { method: "DELETE", signal: AbortSignal.timeout(15000) });
+      if (!response.ok) { setError(text(response.status === 409 ? "admin.media.inuse" : "admin.media.deletefailed")); return; }
+      setConfirmOpen(false); onDeleted?.(); start(() => router.refresh());
+    } catch { setError(text("admin.media.deletefailed")); }
+    finally { setDeleting(false); }
   }
 
   const iconBtn = "size-7";
   return (
-    <Card className="overflow-hidden">
-      <Button variant="ghost" type="button" onClick={() => setPreviewOpen(true)} aria-label={text("admin.ui.preview3", {value: item.fileName})}
+    <Card className="gap-0 overflow-hidden py-0">
+      <Button variant="ghost" type="button" onClick={event => { previewTrigger.current = event.currentTarget; setPreviewOpen(true); }} aria-label={text("admin.ui.preview3", {value: item.fileName})}
         className="flex h-28 w-full p-0 items-center justify-center bg-muted/40 transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
         <MediaThumb item={item} fallbackIcon={<ImageIcon className="size-6" />} fallbackLabel={TYPE_LABEL[kindOf(item.mimeType)]} />
       </Button>
@@ -187,17 +196,14 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
               <DropdownMenuItem onSelect={() => copy("link")}>{text("admin.ui.copyfullurl")}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button size="icon" variant="ghost" className={iconBtn} aria-label={text("admin.ui.preview3", {value: item.fileName})} title={text("admin.ui.preview")} onClick={() => setPreviewOpen(true)}><Eye className="size-3.5" /></Button>
+          <Button size="icon" variant="ghost" className={iconBtn} aria-label={text("admin.ui.preview3", {value: item.fileName})} title={text("admin.ui.preview")} onClick={event => { previewTrigger.current = event.currentTarget; setPreviewOpen(true); }}><Eye className="size-3.5" /></Button>
           <Button size="icon" variant="ghost" className={iconBtn} aria-label={text("admin.ui.openinanewwindow", {value: item.fileName})} title={text("admin.ui.openinnewwindow")} asChild>
-            <a href={item.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-3.5" /></a>
+            <a href={mediaUrl(item)} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-3.5" /></a>
           </Button>
-          <span role="status" aria-live="polite" className={"ml-1 text-[11px] " + (copied === "fail" ? "text-destructive" : "text-emerald-600 dark:text-emerald-400")}>
-            {copied === "path" ? text("admin.ui.pathcopied") : copied === "link" ? text("admin.ui.urlcopied") : copied === "fail" ? text("admin.ui.couldnotcopy") : ""}
-          </span>
           {canWrite && (
-            <Dialog open={confirmOpen} onOpenChange={v => { setConfirmOpen(v); if (!v) { setConfirmName(""); setError(""); } }}>
-              <Button size="icon" variant="ghost" aria-label={text("admin.ui.delete", {value: item.fileName})} title={text("admin.ui.delete3")} className={iconBtn + " ml-auto"} onClick={() => setConfirmOpen(true)}><Trash2 className="size-3.5" /></Button>
-              <DialogContent>
+            <Dialog open={confirmOpen} onOpenChange={v => { if (pending) return; setConfirmOpen(v); if (!v) { setConfirmName(""); setError(""); } }}>
+              <Button size="icon" variant="ghost" aria-label={text("admin.ui.delete", {value: item.fileName})} title={text("admin.ui.delete3")} className={iconBtn + " ml-auto"} onClick={event => { deleteTrigger.current = event.currentTarget; setConfirmOpen(true); }}><Trash2 className="size-3.5" /></Button>
+              <DialogContent onCloseAutoFocus={event => { event.preventDefault(); if (deleteTrigger.current?.isConnected) deleteTrigger.current.focus(); else document.querySelector<HTMLButtonElement>("[data-media-upload]")?.focus(); }}>
                 <DialogHeader>
                   <DialogTitle>{text("admin.ui.deletefile")}</DialogTitle>
                   <DialogDescription>{text("admin.ui.referencestothisfilewillnolonger")}</DialogDescription>
@@ -215,8 +221,9 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
             </Dialog>
           )}
         </div>
+        {copied && <p role="status" className="break-words text-[11px] text-muted-foreground">{copied === "path" ? text("admin.ui.pathcopied") : copied === "link" ? text("admin.ui.urlcopied") : text("admin.ui.couldnotcopy")}</p>}
       </CardContent>
-      <MediaPreview item={item} open={previewOpen} onOpenChange={setPreviewOpen} onCopy={copy} />
+      <MediaPreview item={item} open={previewOpen} onOpenChange={setPreviewOpen} onCopy={copy} copied={copied} restoreFocus={() => previewTrigger.current?.focus()} />
     </Card>
   );
 }
@@ -229,32 +236,41 @@ export function MediaUpload({ canWrite, onUploaded }: { canWrite: boolean; onUpl
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  async function upload(files: FileList | null) {
-    if (!files?.length) return;
+  const [accessType, setAccessType] = useState<"public" | "private">("private");
+  const input = useRef<HTMLInputElement>(null);
+
+  async function upload(files: File[]) {
+    if (!files.length || busy || !canWrite) return;
     setBusy(true); setError(""); setNotice("");
     let done = 0, failed = 0;
-    for (const file of Array.from(files)) {
-      if (file.size > 10 * 1024 * 1024) { failed++; continue; }
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("needThumbnail", kindOf(file.type) === "image" ? "true" : "false");
-      const res = await fetch("/api/media/upload", { method: "POST", headers: { Origin: window.location.origin }, body: fd });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) done++; else { failed++; setError(data.message || data.error || text("admin.ui.uploadfailed", {value: file.name})); }
+    try {
+      for (const file of files) {
+        if (file.size > 10 * 1024 * 1024) { failed++; setError(text("admin.media.oversize", { value: file.name })); continue; }
+        const form = new FormData(); form.append("file", file); form.append("accessType", accessType);
+        form.append("needThumbnail", kindOf(file.type) === "image" ? "true" : "false");
+        try {
+          const response = await fetch("/api/media/upload", { method: "POST", body: form, signal: AbortSignal.timeout(30000) });
+          if (response.ok) done++;
+          else { failed++; setError(text(response.status === 400 || response.status === 413 ? "admin.media.rejected" : "admin.media.uploadfailed", { value: file.name })); }
+        } catch { failed++; setError(text("admin.media.uploadfailed", { value: file.name })); }
+      }
+    } finally {
+      setBusy(false);
+      if (done) { setNotice(text("admin.ui.uploadedfiles", { value: done })); onUploaded?.(); startTransitionRefresh(); }
+      if (failed && !done) setError(value => value || text("admin.ui.filesfailedtoupload", { value: failed }));
     }
-    setBusy(false);
-    if (done) { setNotice(text("admin.ui.uploadedfiles", {value: done})); onUploaded?.(); startTransitionRefresh(); }
-    if (failed && !done) setError(e => e || text("admin.ui.filesfailedtoupload", {value: failed}));
   }
+
   function startTransitionRefresh() { router.refresh(); }
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <Button size="sm" disabled={!canWrite || busy} onClick={() => document.getElementById("media-upload-input")?.click()}>
+    <div className="max-w-full space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={accessType} onValueChange={value => setAccessType(value as "public" | "private")} disabled={!canWrite || busy}><SelectTrigger className="h-9 w-auto min-w-28" aria-label={text("admin.media.uploadvisibility")}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="private">{text("admin.ui.private")}</SelectItem><SelectItem value="public">{text("admin.ui.public2")}</SelectItem></SelectContent></Select>
+        <Button data-media-upload size="sm" disabled={!canWrite || busy} onClick={() => input.current?.click()}>
           <Upload className="size-4" />{busy ? text("admin.ui.uploading") : text("admin.ui.upload")}
         </Button>
-        <Input id="media-upload-input" type="file" multiple accept="image/*,video/*,audio/*,application/pdf" className="hidden" aria-label={text("admin.ui.choosefiles")} onChange={e => upload(e.target.files)} />
+        <Input ref={input} disabled={!canWrite || busy} type="file" multiple accept="image/*,video/*,audio/*,application/pdf" className="hidden" aria-label={text("admin.ui.choosefiles")} onChange={event => { const files = Array.from(event.currentTarget.files || []); event.currentTarget.value = ""; void upload(files); }} />
         <p className="text-xs text-muted-foreground">{text("admin.ui.imagesvideoaudioorpdfupto")}</p>
       </div>
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
@@ -296,47 +312,52 @@ export function MediaPicker({ open, onOpenChange, onPick, canWrite, restoreFocus
   const [keyword, setKeyword] = useState("");
   const [pageNo, setPageNo] = useState(1);
   const [error, setError] = useState("");
-  const [, start] = useTransition();
+  const [loading, setLoading] = useState(false);
+  const requestId = useRef(0);
 
   // 搜索词变化只在点“筛选”/回车时生效：applied 才是真正发给后端的那份。
   const [applied, setApplied] = useState("");
   const load = useCallback(async () => {
-    setError("");
-    const q = new URLSearchParams({ pageSize: "12", page: String(pageNo) });
-    if (applied) q.set("keyword", applied);
-    const res = await fetch(`/api/media?${q}`, { headers: { Accept: "application/json" } });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) { setError(data.message || data.error || text("admin.ui.couldnotload")); return; }
-    setPage(data);
-  }, [applied, pageNo]);
+    const id = ++requestId.current; setLoading(true); setError("");
+    const query = new URLSearchParams({ pageSize: "12", page: String(pageNo) });
+    if (applied) query.set("keyword", applied);
+    try {
+      const response = await fetch(`/api/media?${query}`, { signal: AbortSignal.timeout(15000) });
+      const data = await response.json().catch(() => null);
+      if (id !== requestId.current) return;
+      if (!response.ok || !data || !Array.isArray(data.items)) { setError(text("admin.media.loadfailed")); return; }
+      setPage(data);
+    } catch { if (id === requestId.current) setError(text("admin.media.loadfailed")); }
+    finally { if (id === requestId.current) setLoading(false); }
+  }, [applied, pageNo, text]);
 
-  useEffect(() => { if (open) load(); }, [open, load]);
-  const search = () => { setPageNo(1); setApplied(keyword.trim()); };
+  useEffect(() => { if (open) void load(); return () => { requestId.current++; }; }, [open, load]);
+  const search = () => { const next = keyword.trim(); if (pageNo === 1 && applied === next) void load(); else { setPageNo(1); setApplied(next); } };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto"
+      <DialogContent className="w-[min(92vw,48rem)] max-h-[85vh] overflow-y-auto"
         onCloseAutoFocus={e => { if (restoreFocus) { e.preventDefault(); restoreFocus(); } }}>
         <DialogHeader>
           <DialogTitle>{text("admin.ui.choosemedia")}</DialogTitle>
           <DialogDescription>{text("admin.ui.choosefromthelibraryoruploada")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <Input placeholder={text("admin.ui.searchfilenames")} value={keyword} onChange={e => setKeyword(e.target.value)} onKeyDown={e => { if (e.key === "Enter") search(); }} className="h-9 max-w-xs" aria-label={text("admin.ui.searchmedia")} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Input placeholder={text("admin.ui.searchfilenames")} value={keyword} onChange={e => setKeyword(e.target.value)} onKeyDown={e => { if (e.key === "Enter") search(); }} className="h-9 min-w-0 flex-1 sm:max-w-xs" aria-label={text("admin.ui.searchmedia")} />
             <Button size="sm" variant="outline" onClick={search}>{text("admin.ui.filter")}</Button>
-            <div className="ml-auto"><MediaUpload canWrite={canWrite} onUploaded={() => start(() => load())} /></div>
+            <div className="ml-auto max-w-full"><MediaUpload canWrite={canWrite} onUploaded={() => void load()} /></div>
           </div>
-          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+          {error && <Alert variant="destructive"><AlertDescription>{error} <Button variant="outline" size="sm" disabled={loading} onClick={() => void load()}>{text("admin.media.retry")}</Button></AlertDescription></Alert>}
           {!page ? (
-            <p className="py-12 text-center text-sm text-muted-foreground">{text("admin.ui.loading")}</p>
+            <p className="py-12 text-center text-sm text-muted-foreground">{error ? text("admin.media.loadfailed") : text("admin.ui.loading")}</p>
           ) : (
             <>
             {page.items.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">{applied ? text("admin.ui.nomatchingfiles") : text("admin.ui.yourmedialibraryisemptyuploadan")}</p>}
-            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {page.items.map(m => (
-                <Button variant="ghost" key={m.id} type="button" disabled={m.accessType === "private"}
-                  title={m.accessType === "private" ? text("admin.ui.privatefilescannotappearonpublicpages") : undefined}
+                <Button variant="ghost" key={m.id} type="button" disabled={m.accessType === "private" || kindOf(m.mimeType) !== "image"}
+                  title={m.accessType === "private" || kindOf(m.mimeType) !== "image" ? text("admin.media.publicimagesonly") : undefined}
                   onClick={() => { onPick({ fileKey: m.fileKey, url: m.url, alt: altFromName(m.fileName), mimeType: m.mimeType }); onOpenChange(false); }}
                   className="group relative h-auto flex-col items-stretch gap-0 overflow-hidden whitespace-normal rounded-md border bg-muted/30 p-0 text-left transition-colors hover:border-primary/50 hover:bg-accent/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-border disabled:hover:bg-muted/30">
                   <div className="flex h-24 items-center justify-center bg-muted/40">

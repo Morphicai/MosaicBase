@@ -42,6 +42,10 @@
 - [词条 API 与 SDK 接入](../packages/client-sdk/README.md#managed-translation-entries)：人工管理、公开读取、缓存、回退和导入格式。
 - [C 端演示文档](../packages/optimus-next/src/app/docs/sdk/i18n/page.tsx)：`/docs/sdk/i18n` 使用与博客相同的 SDK 读取器。
 
+## 内容与媒体
+
+- [媒体使用](MEDIA.md)：默认本地存储、公开/私有访问、预览与复制、引用删除及文章 SDK 消费。
+
 ## 平台与业务
 
 - [平台架构](../ARCHITECTURE.md)、[路线图](../ROADMAP.md)、[能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md)。

@@ -462,8 +462,7 @@
     "admin.ui.publicanyonecanaccess": "公开（任何人可访问）",
     "admin.ui.privateunavailableonpublicpages": "私有（公开页面无法显示）",
     "admin.ui.uploadedby": "上传者",
-    "admin.ui.previewusesthesamepublicaddressas": "预览走与文章相同的公开地址，所见即发布后访客所见。",
-    "admin.ui.privatefilescannotbeprevieweddirectlyin": "私有文件不能在浏览器中直接预览。",
+    "admin.ui.previewusesthesamepublicaddressas": "公开文件使用公开地址；私有文件需使用拥有者的认证会话读取。",
     "admin.ui.couldnotloadthefileitmay": "文件无法加载，可能已被移除。",
     "admin.ui.thisformathasnoinlinepreviewopen": "此类型不支持内嵌预览，请在新窗口打开。",
     "admin.ui.copypath": "复制路径",
@@ -487,7 +486,7 @@
     "admin.ui.uploading": "上传中…",
     "admin.ui.upload": "上传",
     "admin.ui.choosefiles": "选择文件",
-    "admin.ui.imagesvideoaudioorpdfupto": "图片 / 视频 / 音频 / PDF，单文件 ≤ 10MB",
+    "admin.ui.imagesvideoaudioorpdfupto": "单个文件不超过 10 MB；文章图片请选择公开，其他文件使用私有。",
     "admin.ui.nofilesyet": "还没有文件",
     "admin.ui.uploadanimagetouseitin": "上传第一张图片后即可在文章与站点配置中使用。",
     "admin.ui.couldnotload": "加载失败",
@@ -646,6 +645,16 @@
     "admin.users.copyfailed": "复制失败，请选中密码手动复制。",
     "admin.users.close": "关闭",
     "admin.content.allowpopup": "请允许此站点打开弹窗，然后重试授权预览。",
-    "admin.content.allcategories": "全部分类"
+    "admin.content.allcategories": "全部分类",
+    "admin.media.retry": "重试",
+    "admin.media.loadfailed": "无法读取文件或媒体列表，请检查权限并重试。",
+    "admin.media.inuse": "文件仍被内容版本或站点配置引用，无法删除。",
+    "admin.media.deletefailed": "文件删除失败，请重试。",
+    "admin.media.oversize": "{value} 超过 10 MB 限制。",
+    "admin.media.uploadfailed": "{value} 上传失败，请检查网络后重试。",
+    "admin.media.rejected": "文件被拒绝，请检查格式及 10 MB 限制。公开上传仅支持 PNG、JPEG、GIF、WebP 图片。",
+    "admin.media.uploadvisibility": "上传可见性",
+    "admin.media.publicimagesonly": "图片字段只能使用公开图片。",
+    "admin.media.unsupportedcodec": "当前浏览器不支持此媒体编码，请下载文件或使用兼容的浏览器。"
   }
 }

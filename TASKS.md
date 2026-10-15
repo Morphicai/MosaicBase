@@ -4,7 +4,7 @@
 
 ## 当前进行中变更
 
-Public Build 当前推进媒体，按[板块顺序](docs/public-build/EXECUTION_PLAN.md#2-管理后台api-与-sdk-按板块闭环)逐块完成后台/API/SDK与功能验收，再实施C端基座应用化、独立扩展和应用开发Skill。
+Public Build 当前推进通用站点配置，按[板块顺序](docs/public-build/EXECUTION_PLAN.md#2-管理后台api-与-sdk-按板块闭环)逐块完成后台/API/SDK与功能验收，再实施C端基座应用化、独立扩展和应用开发Skill。
 
 | 变更 | 真实剩余范围 |
 | --- | --- |
@@ -28,7 +28,7 @@ Public Build 当前推进媒体，按[板块顺序](docs/public-build/EXECUTION_
 
 ## 平台与前端债务
 
-- 新后台发布前缺口：当前local媒体的权限/字节/完整预览复验，以及站点/词条SDK和高级认证动作。详细证据见[后台清单](docs/public-build/ADMIN_FUNCTION_VERIFICATION.md)，顺序见[执行计划](docs/public-build/EXECUTION_PLAN.md)。
+- 新后台发布前缺口：站点/词条SDK完整体验和高级认证动作。详细证据见[后台清单](docs/public-build/ADMIN_FUNCTION_VERIFICATION.md)，顺序见[执行计划](docs/public-build/EXECUTION_PLAN.md)。
 - 发布范围对齐：PB-10/T12仍保留完整恢复要求，需显式反映T09延期决定；A-08容器持久化先验，不补勾未做的跨实例恢复。
 - Public Build 部署与整版发布：新后台基础能力已按独立变更验收，Docker/Caddy、公开指南、实际演示和整版候选验收继续按[主需求状态表](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)推进。AI 翻译等待 Agent 基础，备份恢复明确延期。
 - 旧包 scope、CLI、变量、请求头及代码层品牌统一迁移：新代码先用 Mosaic，存量按[命名约定](docs/BRAND.md#命名迁移约定)另建变更处理。

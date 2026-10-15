@@ -143,3 +143,13 @@ MOSAIC_ACCEPTANCE_PHASE=content MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANC
 ```
 
 该验收启动独立Core、后台和Portal；页面消费真实SDK，检查v1/v2、授权预览、语言隔离、失败重试、只读及360/768px。当前不提供完整历史版本恢复或定时发布产品流程。
+
+## 媒体
+
+`/media` 明确选择公开或私有上传，默认私有。拥有者通过认证ID地址预览、复制和打开；文章和站点选择器只可选公开图片。上传/删除/选择器失败可恢复；已引用文件拒绝删除。存储路径、访问和SDK消费见[媒体指南](../../docs/MEDIA.md)。
+
+```sh
+MOSAIC_ACCEPTANCE_PHASE=media MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-global -- node packages/mosaic-admin/scripts/foundation-acceptance.mjs
+```
+
+先构建Core与client-sdk。验收使用临时SQLite/local目录，检查真实对象字节、权限、匿名文章图片及完整Core重启；不写体验库，不等于Docker卷重建或云存储验收。音视频生成案例需要本机ffmpeg。

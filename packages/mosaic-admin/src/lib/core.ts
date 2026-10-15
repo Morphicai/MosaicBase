@@ -163,35 +163,31 @@ export async function articleList(token: string, query: URLSearchParams): Promis
 
 // ── 媒体（OSS / M3） ────────────────────────────────────────────────
 
+function toMediaItem(value: unknown): MediaItem {
+  if (!value || typeof value !== "object") throw new CoreError("unavailable");
+  const row = value as Record<string, unknown>;
+  if (!row.id || typeof row.fileKey !== "string" || !row.fileKey || typeof row.url !== "string" || typeof row.type !== "string" || !["public", "private"].includes(String(row.accessType)) || !Number.isFinite(Number(row.size))) throw new CoreError("unavailable");
+  return {
+    id: String(row.id), fileKey: row.fileKey,
+    fileName: typeof row.originalName === "string" && row.originalName ? row.originalName : String(row.ossKey || row.fileKey),
+    originalName: typeof row.originalName === "string" ? row.originalName : null,
+    url: row.url, thumbnailUrl: typeof row.thumbnail_url === "string" && row.thumbnail_url ? row.thumbnail_url : undefined,
+    size: Number(row.size), mimeType: row.type, accessType: row.accessType as "public" | "private",
+    userAccount: typeof row.userAccount === "string" ? row.userAccount : "", createDate: typeof row.createDate === "string" ? row.createDate : undefined,
+  };
+}
+
 /** 列表查询（含关键词 / 公开私有 / 分页）。 */
 export async function mediaList(token: string, query: URLSearchParams): Promise<MediaPage> {
   const forwarded = new URLSearchParams();
   for (const k of ["keyword", "accessType", "page", "pageSize"]) {
     const v = query.get(k);
-    if (v) forwarded.set(k, v.slice(0, 100));
+    if (v && !(k === "accessType" && v === "all")) forwarded.set(k, v.slice(0, 100));
   }
   forwarded.set("pageSize", forwarded.get("pageSize") || "12");
-  const raw = await core<{ list?: any[]; total?: number; page?: number; pageSize?: number; totalPages?: number }>(`files/list?${forwarded}`, token);
-  const items = (raw.list || []).map((m: any): MediaItem => ({
-    id: String(m.id ?? m.ossId ?? ""),
-    fileKey: m.ossKey ?? m.fileKey ?? m.fileName ?? "",
-    fileName: m.originalName || (m.ossKey ?? m.fileKey ?? m.fileName ?? ""),
-    originalName: m.originalName || null,
-    url: m.url ?? "",
-    thumbnailUrl: m.thumbnail_url || m.thumbnailUrl || undefined,
-    size: Number(m.size) || 0,
-    mimeType: m.type ?? m.mimeType ?? "",
-    accessType: m.accessType === "public" ? "public" : "private",
-    userAccount: m.userAccount ?? m.user_account ?? "",
-    createDate: m.createDate ?? m.create_date,
-  }));
-  return {
-    items,
-    total: raw.total ?? items.length,
-    page: raw.page ?? 1,
-    pageSize: raw.pageSize ?? 12,
-    totalPages: raw.totalPages ?? 1,
-  };
+  const raw = await core<{ list: unknown[]; total: number; page: number; pageSize: number; totalPages: number }>(`files/list?${forwarded}`, token);
+  if (!raw || !Array.isArray(raw.list) || ![raw.total, raw.page, raw.pageSize, raw.totalPages].every(Number.isFinite)) throw new CoreError("unavailable");
+  return { items: raw.list.map(toMediaItem), total: raw.total, page: raw.page, pageSize: raw.pageSize, totalPages: raw.totalPages };
 }
 
 /** 上传（multipart/form-data）。 */
@@ -214,22 +210,8 @@ export async function mediaUpload(token: string, form: FormData): Promise<MediaI
     err.message = (value?.msg as string) || "上传失败";
     throw err;
   }
-  const row = Array.isArray(value.data) ? value.data[0] : value.data;
-  if (!row) { const err = new CoreError("validation", 400); err.message = "上传响应为空"; throw err; }
-  const m = row as any;
-  return {
-    id: String(m.id ?? m.ossId ?? ""),
-    fileKey: m.ossKey ?? m.fileKey ?? m.fileName ?? "",
-    fileName: m.originalName || (m.ossKey ?? m.fileKey ?? m.fileName ?? ""),
-    originalName: m.originalName || null,
-    url: m.url ?? "",
-    thumbnailUrl: m.thumbnail_url || m.thumbnailUrl || undefined,
-    size: Number(m.size) || 0,
-    mimeType: m.type ?? m.mimeType ?? "",
-    accessType: m.accessType === "public" ? "public" : "private",
-    userAccount: m.userAccount ?? m.user_account ?? "",
-    createDate: m.createDate ?? m.create_date,
-  };
+  if (!Array.isArray(value.data) || !value.data[0]) throw new CoreError("unavailable");
+  return toMediaItem(value.data[0]);
 }
 
 /** 删除（含后端引用校验：被引用时 Core 返回 409/409.x）。 */
@@ -424,6 +406,25 @@ export async function publicFile(fileKey: string): Promise<Response> {
   const etag = res.headers.get("etag"); if (etag) headers.ETag = etag;
   return new Response(await res.arrayBuffer(), { status: 200, headers });
 }
+/** Registered media only; Core verifies the actor and private ownership. */
+export async function mediaContent(token: string, id: string): Promise<Response> {
+  if (!/^[1-9]\d*$/.test(id)) throw new CoreError("validation", 400);
+  const base = (process.env.MOSAIC_API_URL || "http://localhost:8084/api").replace(/\/$/, "");
+  let response: Response;
+  try { response = await fetch(`${base}/files/${id}/content`, { headers: { Authorization: "Bearer " + token }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000) }); }
+  catch { throw new CoreError("unavailable"); }
+  if ([401, 403, 404].includes(response.status)) throw new CoreError(response.status === 401 ? "unauthenticated" : response.status === 403 ? "forbidden" : "notFound", response.status);
+  if (!response.ok) throw new CoreError("unavailable");
+  const type = response.headers.get("content-type") || "application/octet-stream";
+  const inline = /^(image\/(png|jpeg|gif|webp)|audio\/|video\/)/i.test(type);
+  const disposition = response.headers.get("content-disposition") || `inline; filename="media-${id}"`;
+  return new Response(response.body, { status: response.status, headers: {
+    "Content-Type": inline ? type : "application/octet-stream",
+    "Content-Disposition": inline ? disposition : disposition.replace(/^inline\b/i, "attachment"),
+    "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
+  } });
+}
+
 export function sessionHeader(token: string, maxAge: number) {
   let secure = false;
   try { secure = publicOrigin().startsWith("https:"); } catch { /* publicOrigin throws when MOSAIC_ADMIN_PUBLIC_URL is unset in production */ }
