@@ -1,0 +1,4 @@
+interface:
+  display_name: "Mosaic 应用开发"
+  short_description: "按已验证的 SDK、Gateway 与独立数据契约扩展 Mosaic 应用"
+  default_prompt: "使用 $mosaic-app-development 在当前基座中开发并验收一个独立应用。"

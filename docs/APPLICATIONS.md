@@ -1,0 +1,32 @@
+# 基座应用接入
+
+Mosaic Base通过SDK/HTTP和服务目录承载独立应用。当前可复用入口为[Portal参考应用](../packages/optimus-next/README.md)、[持久化笔记示例](../examples/mosaic-notes/README.md)和[应用开发Skill](../.agents/skills/mosaic-app-development/SKILL.md)。它们分别展示现有站点消费平台能力、应用自己持有数据与受控管理，以及Agent按规范创建扩展。
+
+## 数据与能力边界
+
+| 内容 | 归属与消费方式 |
+| --- | --- |
+| 页面、固定导航与业务交互 | 应用维护，不把个性化布局塞入通用站点配置 |
+| 公开站点、文章与词条 | 业务SDK读取；SSR绝对API地址、公开客户端无身份，请求级memo；词条缓存按应用选择 |
+| 用户登录与身份 | 独立AuthSDK/AuthUI，服务端客户端按请求创建；资源声明自己的项目/目录范围 |
+| 应用业务表与迁移 | 应用自有数据库，自己负责持久化/版本与安装幂等，不连接平台表或其它业务库 |
+| 页面/API路由 | 平台登记scope/target，Gateway通配转发，本地业务路由与权限由应用声明 |
+| 管理入口 | 目录权限决定能否进入；120秒限定身份经SDK实时自省，业务读写权限仍分别检查 |
+
+当前SDK导出和用法以[业务SDK](../packages/client-sdk/README.md)、[AuthSDK](../packages/auth-sdk/README.md)、[ServerSDK](../packages/server-sdk/README.md)与[管理嵌入协议](../packages/admin-embed/README.md)为准。不要重新拼一套认证接口或让菜单显隐代替服务端授权。
+
+## 当前可运行形态
+
+Portal是基座的默认C端参考应用，保留首页/博客/文档、SSR/SEO、发布媒体、多语言与身份。它不依赖平台数据库，公开内容和身份使用SDK；开发专用的延期业务示例不属于公开功能。
+
+Mosaic Notes拥有自己的SQLite文件和事务迁移。公开页面为无应用脚本的服务端HTML，只展示已发布记录；管理页提供CRUD/发布，继承宿主主题和语言，后端校验签名Gateway上下文及限定身份。Node22的实验SQLite只属于这个单进程参考，不扩大基座部署支持矩阵。
+
+当前一条目录只有一种entryType。一个应用同时提供页面Zone与嵌入管理时，按笔记示例登记两条入口，管理target指向同一后端。Portal最多按当前60秒目录TTL发现新前缀；每次转发的Gateway仍检查当前启停，不因旧路由缓存保持访问。具体配置与本地路径复用[示例登记说明](../examples/mosaic-notes/README.md#register-two-entries-for-one-application)，不为每条业务API修改Core。
+
+公开Zone与主站同源；不把它当成不可信JS的安全沙箱。第二/第三方管理入口继续使用opaque iframe；凭据、窗口/来源、CSP和续期约束见[嵌入协议](../packages/admin-embed/README.md)。只分发本服务派生密钥，不能分发平台主密钥；内部端口限制与当前安装协议的边界见[三方接入](THIRD_PARTY_ONBOARDING.md)。
+
+## 新增与验收
+
+先按用户业务写独立spec，复用相关实现/调用方。需要起点时按仓库Skill生成新包，再替换其模型/迁移/页面；生成不是对线上登记或数据修改的授权。接入后至少验证实际适用的创建/读取/修改/删除、发布隔离、权限拒绝、失败恢复、重启与停用，并核对SSR/客户端、语言、媒体及索引等被影响的消费者。
+
+模型测试和真实平台浏览器命令见参考README；验收用临时独立平台与应用库。接口单测、mock、存在页面或内存示例不等于持久化闭环。iframe不表示module loader；Agent翻译、完整备份与延期业务仍按各自计划。

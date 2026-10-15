@@ -267,7 +267,7 @@
 
 | 范围 | 当前实现 | 本版缺口 |
 | --- | --- | --- |
-| 后台 | [mosaic-admin](../packages/mosaic-admin/README.md)，Next与官方shadcn；Setup、个人、用户权限、内容、媒体、站点、词条、认证及服务扩展已有独立闭环 | C端基座应用化、独立持久化扩展及Skill、同版候选检查；`/demo`不计实际功能 |
+| 后台 | [mosaic-admin](../packages/mosaic-admin/README.md)，Next与官方shadcn；Setup、个人、用户权限、内容、媒体、站点、词条、认证及服务扩展已有独立闭环 | Portal SDK、独立持久化扩展及Skill已有验收；Docker与同版候选检查继续；`/demo`不计实际功能 |
 | 内容与媒体 | 版本隔离/译文/Tiptap、local原图与缩略图字节/权限/选择/引用删除、SDK及匿名图片有当前模块证据 | 同一生产候选与Docker卷重建复验；完整版本恢复未交付 |
 | 官网/博客 | [SSR博客](../packages/optimus-next/src/app/[locale]/blog/page.tsx)、[sitemap](../packages/optimus-next/src/app/sitemap.ts)、SDK动态文案示例 | 当前部署后的域名/HTTPS、更新时限、完整页面可用性与公开资料一致性 |
 | 安装 | [Dockerfile](../Dockerfile)已有core/portal/admin target，[CMS Compose](../docker-compose.cms.yml)为Redis+SQLite+local+三端 | 历史容器验证存在，但包含测试安装状态；当前production空卷Setup、构建上下文/镜像检查与完整持久化需补验 |

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
 export async function runIndependentAppAcceptance({
@@ -17,10 +17,20 @@ export async function runIndependentAppAcceptance({
     chooseLanguage,
     command,
 }) {
-    const key = "audit-notes",
-        scope = "notes",
-        adminKey = key + "-admin",
-        adminScope = "notes-admin";
+    const applicationRoot = process.env.MOSAIC_ACCEPTANCE_APP_PATH
+        ? resolve(root, process.env.MOSAIC_ACCEPTANCE_APP_PATH)
+        : join(root, "examples/mosaic-notes");
+    const descriptor = process.env.MOSAIC_ACCEPTANCE_APP_PATH
+        ? JSON.parse(
+              readFileSync(join(applicationRoot, "mosaic-app.json"), "utf8"),
+          )
+        : { key: "audit-notes", scope: "notes", envPrefix: "MOSAIC_NOTES" };
+    const { key, scope, envPrefix } = descriptor;
+    assert.match(key, /^audit-[a-z0-9-]{1,38}$/);
+    assert.match(scope, /^[a-z][a-z0-9-]{0,43}$/);
+    assert.match(envPrefix, /^MOSAIC_[A-Z0-9_]+$/);
+    const adminKey = key + "-admin",
+        adminScope = scope + "-admin";
     const storage = mkdtempSync(join(tmpdir(), "mosaic-owned-app-"));
     const { secret } = await command({
         action: "service-identity",
@@ -28,17 +38,20 @@ export async function runIndependentAppAcceptance({
     });
     let child, port, viewer;
     async function start() {
-        child = fork(join(root, "examples/mosaic-notes/server.mjs"), [], {
-            cwd: join(root, "examples/mosaic-notes"),
+        child = fork(join(applicationRoot, "server.mjs"), [], {
+            cwd: applicationRoot,
             env: {
                 PATH: process.env.PATH,
                 NODE_ENV: "production",
                 PORT: String(port || 0),
-                MOSAIC_NOTES_API_URL: `http://127.0.0.1:${apiPort}/api`,
-                MOSAIC_NOTES_SERVICE_KEY: key,
-                MOSAIC_NOTES_SCOPE: scope,
-                MOSAIC_NOTES_IDENTITY_SECRET: secret,
-                MOSAIC_NOTES_DATABASE_PATH: join(storage, "application.sqlite"),
+                [envPrefix + "_API_URL"]: `http://127.0.0.1:${apiPort}/api`,
+                [envPrefix + "_SERVICE_KEY"]: key,
+                [envPrefix + "_SCOPE"]: scope,
+                [envPrefix + "_IDENTITY_SECRET"]: secret,
+                [envPrefix + "_DATABASE_PATH"]: join(
+                    storage,
+                    "application.sqlite",
+                ),
             },
             stdio: ["ignore", "ignore", "ignore", "ipc"],
         });
@@ -80,7 +93,7 @@ export async function runIndependentAppAcceptance({
     try {
         await start();
         const baseUrl = `http://127.0.0.1:${port}`;
-        const primary = {
+        let primary = {
             key,
             name: "Independent Notes",
             baseUrl,
@@ -97,7 +110,7 @@ export async function runIndependentAppAcceptance({
                 internal: { serviceKey: key, basePath: "" },
             },
         };
-        const admin = {
+        let admin = {
             key: adminKey,
             name: "Notes administration",
             baseUrl: baseUrl + "/manage",
@@ -112,6 +125,16 @@ export async function runIndependentAppAcceptance({
             grants: [],
             gatewayTargets: { admin: { serviceKey: key, basePath: "/manage" } },
         };
+        if (process.env.MOSAIC_ACCEPTANCE_APP_PATH) {
+            const registration = JSON.parse(
+                readFileSync(
+                    join(applicationRoot, "registration.json"),
+                    "utf8",
+                ).replaceAll("REPLACE_PORT", String(port)),
+            );
+            primary = registration.primary;
+            admin = registration.admin;
+        }
         await mutate("services", "POST", primary);
         await mutate("services", "POST", admin);
         for (const serviceKey of [key, adminKey]) {
@@ -119,7 +142,10 @@ export async function runIndependentAppAcceptance({
             const manifests = await (
                 await page.request.get(origin + "/api/services/manifests")
             ).json();
-            assert.equal(manifests.find(item => item.key === serviceKey)?.hasManifest, true);
+            assert.equal(
+                manifests.find((item) => item.key === serviceKey)?.hasManifest,
+                true,
+            );
             if (
                 manifests.find((item) => item.key === serviceKey)
                     ?.pendingChanges
@@ -244,17 +270,61 @@ export async function runIndependentAppAcceptance({
                 );
             },
         );
-        await frame.locator('#title').fill('Recoverable application draft'); await frame.locator('#body').fill('Preserve this input');
-        await page.route('**/admin/'+adminScope+'/api/notes',route=>route.request().method()==='POST'?route.abort():route.continue(),{times:1});
-        await frame.getByRole('button',{name:'Save note',exact:true}).click();
-        await check('independent UI preserves failed input and completes retry and confirmed deletion',async()=>{
-            await frame.getByRole('alert').getByText('Operation failed. Try again.',{exact:true}).waitFor();
-            assert.equal(await frame.locator('#title').inputValue(),'Recoverable application draft');
-            await page.screenshot({path:join(artifacts,'independent-notes-admin-error-en.png'),fullPage:true});
-            await frame.getByRole('button',{name:'Save note',exact:true}).click();
-            const article=frame.locator('article').filter({has:frame.getByRole('heading',{name:'Recoverable application draft',exact:true})});
-            await article.waitFor();await article.getByRole('button',{name:'Delete',exact:true}).click();await article.getByRole('button',{name:'Confirm delete',exact:true}).click();await article.waitFor({state:'hidden'});
-        });
+        await frame.locator("#title").fill("Recoverable application draft");
+        await frame.locator("#body").fill("Preserve this input");
+        await page.route(
+            "**/admin/" + adminScope + "/api/notes",
+            (route) =>
+                route.request().method() === "POST"
+                    ? route.abort()
+                    : route.continue(),
+            { times: 1 },
+        );
+        await frame
+            .getByRole("button", { name: "Save note", exact: true })
+            .click();
+        await check(
+            "independent UI preserves failed input and completes retry and confirmed deletion",
+            async () => {
+                await frame
+                    .getByRole("alert")
+                    .getByText("Operation failed. Try again.", { exact: true })
+                    .waitFor();
+                assert.equal(
+                    await frame.locator("#title").inputValue(),
+                    "Recoverable application draft",
+                );
+                await page.screenshot({
+                    path: join(
+                        artifacts,
+                        "independent-notes-admin-error-en.png",
+                    ),
+                    fullPage: true,
+                });
+                await frame
+                    .getByRole("button", { name: "Save note", exact: true })
+                    .click();
+                const article = frame
+                    .locator("article")
+                    .filter({
+                        has: frame.getByRole("heading", {
+                            name: "Recoverable application draft",
+                            exact: true,
+                        }),
+                    });
+                await article.waitFor();
+                await article
+                    .getByRole("button", { name: "Delete", exact: true })
+                    .click();
+                await article
+                    .getByRole("button", {
+                        name: "Confirm delete",
+                        exact: true,
+                    })
+                    .click();
+                await article.waitFor({ state: "hidden" });
+            },
+        );
         await frame.getByRole("button", { name: "Edit", exact: true }).click();
         await frame.locator("#title").fill("Published independent note");
         await frame.locator("#published").check();
