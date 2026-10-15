@@ -10,7 +10,8 @@
     "start": "next start -p 8090",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "node scripts/foundation-acceptance.mjs",
+    "test:setup": "node scripts/setup-acceptance.mjs"
   },
   "dependencies": {
     "@harness-fe/next": "^4.0.0",

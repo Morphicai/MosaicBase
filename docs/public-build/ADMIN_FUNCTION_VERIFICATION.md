@@ -2,7 +2,7 @@
 
 本页核对 mosaic-admin 的真实工作区、Core/BFF 调用和已有验收。整体发布进度只在 [主需求 §9](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度) 维护。`/demo/*` 是界面外观稿，不作为真实业务实现或验收证据。
 
-本次核对基于源码与已有记录，没有启动服务、重跑业务测试或重新视觉审核全部截图。历史验收证明其记录日期、代码和环境下的行为；后续实现仍存在时可作为依据，但公开发布必须在同一候选版本复验。
+清单以源码和各模块的实际验收记录为依据；Setup 已补充 2026-10-15 production 进程验收，其余行不自动视为本轮重新验证。历史验收证明其记录日期、代码和环境下的行为；后续实现仍存在时可作为依据，但公开发布必须在同一候选版本复验。
 
 “已实现”来自源码直接观察；“已验证”指所链接验收记录明确描述的检查，本次不重新证明历史测试。对未找到足够记录的动作标记为待验，不断言它从未被任何人测试过。
 
@@ -20,7 +20,7 @@
 
 | 功能 / 路径 | 已实现的能力 | 验证到哪一层 | 还缺什么 |
 | --- | --- | --- | --- |
-| Setup `/setup` | 创建站点/首个管理员，重复安装和并发保护；英文默认数据，双语内容保留 | [基础验收](../../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)、[种子验收](../../openspec/changes/archive/2026-10-11-english-bootstrap-defaults/verification.md)：完整 Core、临时 SQLite、真实浏览器；并发 HTTP 测试 | 当前 production Docker 空卷初次 Setup；完整首次使用 onboarding 不是现有 Setup 本身 |
+| Setup `/setup` | 创建站点/首个管理员，重复安装和并发保护；英文默认数据，双语内容保留 | [基础验收](../../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)、[种子验收](../../openspec/changes/archive/2026-10-11-english-bootstrap-defaults/verification.md)，以及[Setup独立验收](../../openspec/changes/archive/2026-10-15-public-build-setup-closure/verification.md)：正常production入口、迁移、真实Redis/验证码、临时SQLite、重启与中英文；并发HTTP测试另有覆盖 | 当前完整 production Docker/Compose 空卷初次 Setup；完整首次使用 onboarding 不是现有 Setup 本身 |
 | 登录、导航、退出 | 验证码/密码、HttpOnly Cookie、权限导航、过期/停用拒绝、故障重试 | 基础验收含正常验证码登录、退出和权限/故障；[BFF 测试](../../packages/mosaic-admin/tests/session.test.ts)验证 Origin、HTTPS Cookie、故障/过期 | 公网 HTTPS/origin；跨设备管理员 JWT 撤销未实现，退出只清当前浏览器 Cookie |
 | 工作台 `/` | 真实账号信息、文章入口和权限提示 | 浏览器进入/身份回读已验收，见基础验收 | [工作台源码](../../packages/mosaic-admin/src/app/%28workspace%29/page.tsx)没有业务统计仪表盘；不能把预览稿统计当成已接入 |
 | 分类 `/categories` | 创建/编辑/删除、树形展示、搜索、分类配置、内置分类保护 | [M1](../../openspec/changes/archive/2026-10-09-public-build-m1-categories/verification.md)有真实 BFF/API 和浏览器增改删循环；新版英文页面/表头检查通过 | 文章数量统计显示、删除时迁移文章、展开折叠不属于已验收能力；当前窄屏与完整键盘操作需补验 |
@@ -51,7 +51,7 @@
 | 备份管理与完整恢复 | 新后台未提供完整工作区，T09明确延期；容器卷持久化必须单独验收，不能当跨实例恢复 |
 | 合伙人、营销、订单 | [撤下验收](../../openspec/changes/archive/2026-10-11-defer-business-subapps/verification.md)确认默认清单为空，旧Gateway/身份入口404，源码/业务数据保留；不显示“敬请期待”菜单 |
 | 旧演示活动 | 已退役，不恢复；独立嵌入开发示例为 `examples/mosaic-service` |
-| 浏览器测试入口 | 当前有效脚本为foundation-acceptance；package中的test:e2e仍指向旧Playwright默认命令，原配置/fixture不在，不能按旧README声称该命令已经验证 |
+| 浏览器测试入口 | test:e2e已接回foundation-acceptance并通过综合UI回归；test:setup验证正常production安装；所有命令需要满足对应构建/浏览器/Redis条件 |
 
 ## 发布前需要补的证据
 

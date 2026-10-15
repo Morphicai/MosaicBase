@@ -608,6 +608,8 @@
     "admin.media.confirm": "Enter the filename {name} to confirm deletion.",
     "admin.form.password": "Password",
     "admin.users.editdescription": "Update profile details. The account identifier stays the same.",
-    "admin.roles.editdescription": "Update the role name and note."
+    "admin.roles.editdescription": "Update the role name and note.",
+    "admin.setup.confirmpassword": "Confirm password",
+    "admin.setup.passwordmismatch": "The passwords do not match. Enter them again."
   }
 }

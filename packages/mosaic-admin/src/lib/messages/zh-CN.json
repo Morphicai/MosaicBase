@@ -608,6 +608,8 @@
     "admin.media.confirm": "输入文件名 {name} 确认删除。",
     "admin.form.password": "密码",
     "admin.users.editdescription": "修改账号资料，账号标识保持不变。",
-    "admin.roles.editdescription": "修改角色名称和备注。"
+    "admin.roles.editdescription": "修改角色名称和备注。",
+    "admin.setup.confirmpassword": "确认密码",
+    "admin.setup.passwordmismatch": "两次输入的密码不一致，请重新输入。"
   }
 }

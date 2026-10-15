@@ -14,6 +14,14 @@ export async function handleApi(request: Request, route: string): Promise<Respon
   try {
     const method = request.method;
     if (route === "health" && method === "GET") return json({ status: "ok" });
+    // Entry pages need a local interface preference before installation/login.
+    if (route === "preferences" && method === "POST") {
+      if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
+      assertJson(request);
+      const body = await readBody(request);
+      if (!["zh-CN", "en-US"].includes(String(body.locale))) throw new CoreError("validation", 400);
+      return json({ ok: true }, 200, LOCALE_COOKIE + "=" + body.locale + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000" + (publicOrigin().startsWith("https:") ? "; Secure" : ""));
+    }
 
     // ── 无需认证的开路径 ─────────────────────────────────────────────
     if (route === "setup/status" && method === "GET") return json(await setupStatus());
@@ -31,6 +39,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       assertJson(request);
       const body = await readBody(request);
       const payload = pickStrings(body, ["account", "password", "fullName", "email", "siteName", "siteDescription"]);
+      if (typeof body.password === "string" && body.password.trim()) payload.password = body.password;
       if (!payload.account || !payload.password) throw new CoreError("validation", 400);
       if ((await setupStatus()).isInitialized) throw new CoreError("alreadyInstalled", 409);
       await core("setup/initialize", undefined, "POST", payload);
@@ -42,6 +51,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       assertJson(request);
       const body = await readBody(request);
       const payload = pickStrings(body, ["account", "password", "captchaId", "verifyCode"]);
+      if (typeof body.password === "string" && body.password.trim()) payload.password = body.password;
       if (!payload.account || !payload.password || !payload.captchaId || !payload.verifyCode) throw new CoreError("validation", 400);
       const result = await core<{ accessToken: string }>("login", undefined, "POST", payload);
       if (typeof result.accessToken !== "string") throw new CoreError("unavailable");
@@ -192,11 +202,6 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     if (route === "site" && method === "PUT") {
       requirePerm(user, "platform:document:write");
       return json(await siteUpdate(token!, body as unknown as import("./contracts").SiteConfig));
-    }
-
-    if (route === "preferences" && method === "POST") {
-      if (!["zh-CN", "en-US"].includes(String(body.locale))) throw new CoreError("validation", 400);
-      return json({ ok: true }, 200, LOCALE_COOKIE + "=" + body.locale + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000" + (publicOrigin().startsWith("https:") ? "; Secure" : ""));
     }
 
     if (route === "articles" && method === "POST") {

@@ -62,7 +62,7 @@ pnpm check:docs
 
 HTTP测试使用独立上游fixture。当前foundation-acceptance脚本在随机端口、全新临时SQLite启动完整Core和独立后台产物；ui阶段检查真实工作区双语/控件和部分360px布局，并启动临时Portal检查内容/SDK消费。该fixture使用测试环境验证码绕过，不证明production真实验证码或全部页面360/768/1440体验。测试不修改已有站点数据。
 
-当前脚本使用Playwright Chromium，结果和截图输出到本机临时artifacts目录。基础阶段的旧截图保留在`docs/history/public-build/screenshots/mosaic-admin-foundation/`，不替代当前流程验收。package中的test:e2e仍是旧Playwright入口，仓库已无其原配置/fixture，后续应清理或恢复有效接线；当前复验使用上述脚本。
+当前脚本使用Playwright Chromium，结果和截图输出到本机临时artifacts目录。基础阶段的旧截图保留在`docs/history/public-build/screenshots/mosaic-admin-foundation/`，不替代当前流程验收。`test:e2e` 已接到上述 foundation-acceptance 脚本，支持同一组阶段环境变量；`test:setup` 单独验证正常 production 安装路径。
 
 Core fixture 使用完整 TypeScript emit，保留 TypeORM 引用类型别名的装饰器元数据；不能改为 transpile-only 后把缺失的类型信息当作 SQLite 模型错误。已有 API 类型诊断进入独立测试日志，fixture 可运行不代表 API 全库类型检查通过。Playwright 辅助启动器使用 CommonJS，避免此工作区中的 CommonJS 测试转换与 `.mjs` 混用。
 
@@ -93,3 +93,16 @@ MOSAIC_ACCEPTANCE_PHASE=embed MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-
 生产模式先构建独立 Next 输出目录，再启动测试服务；证据写入系统临时目录。省略 PRODUCTION 使用开发服务器；每次运行检测页面异常与水合错误，不复用用户库。
 
 真实工作区的中英文、控件使用与后续检查见 [界面审计](../../docs/public-build/ADMIN_UI_COMPONENT_AUDIT.md)。新增界面文案后运行 `pnpm check:admin-ui`；界面语言与内容语言分开。
+
+## Setup 独立验收
+
+Core 正式入口在监听前执行现有 TypeORM 迁移，生成结构不会标记实例已安装。只有 Setup 事务完成后才记录安装状态；重复请求返回冲突，已有实例不允许再次创建管理员。
+
+安装和登录页在未登录时可用官方 Select 切换中英文，不依赖 CMS 或当前账号。Setup 确认密码只用于界面，口令原样送往 Core，可选姓名/邮箱留空时省略；失败保留非敏感输入并清理口令。
+
+```sh
+pnpm --filter nest-service build
+mx-env run --no-global -- pnpm --filter @mosaic-base/admin test:setup
+```
+
+该命令启动独立 Redis 容器、production Core 和 production 后台，使用临时 SQLite/local 目录及随机秘密。它显示实际验证码图片和临时答案文件路径；读图后将四位验证码写入该文件，继续正常校验，不使用固定验证码或绕过。当前版本验证结束会清理进程、容器及秘密/数据库；失败的私有 runtime 目录供排查，结束后应清理。此验收不代表平台三镜像的 Docker/Compose 空卷部署已经通过。

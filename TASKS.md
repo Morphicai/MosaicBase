@@ -4,6 +4,8 @@
 
 ## 当前进行中变更
 
+Public Build 下一板块为工作区与个人账户，随后按[板块顺序](docs/public-build/EXECUTION_PLAN.md#2-管理后台api-与-sdk-按板块闭环)完成后台/API/SDK与功能验收。之后实施 C 端基座应用化、独立扩展验证和应用开发 Skill；具体方式在相应阶段建 spec。
+
 | 变更 | 真实剩余范围 |
 | --- | --- |
 | [账号标识归属](openspec/changes/auth-account-identifier-ownership/tasks.md) | 真实多供应商 Google 原始主体/证明对照；fixture 不代替实际对照 |
@@ -27,7 +29,6 @@
 ## 平台与前端债务
 
 - 新后台发布前缺口：个人中心/帮助实际路由、重置密码与恢复语义、账号/角色/C端用户完整写流程、当前local媒体/发布隔离与编辑器窄屏/键盘复验。详细证据见[后台清单](docs/public-build/ADMIN_FUNCTION_VERIFICATION.md)，顺序见[执行计划](docs/public-build/EXECUTION_PLAN.md)。
-- 新后台test:e2e旧入口缺原Playwright配置/fixture；当前用foundation-acceptance复验，后续清理或接线正式测试命令，避免文档命令无效。
 - 发布范围对齐：PB-10/T12仍保留完整恢复要求，需显式反映T09延期决定；A-08容器持久化先验，不补勾未做的跨实例恢复。
 - Public Build 部署与整版发布：新后台基础能力已按独立变更验收，Docker/Caddy、公开指南、实际演示和整版候选验收继续按[主需求状态表](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)推进。AI 翻译等待 Agent 基础，备份恢复明确延期。
 - 旧包 scope、CLI、变量、请求头及代码层品牌统一迁移：新代码先用 Mosaic，存量按[命名约定](docs/BRAND.md#命名迁移约定)另建变更处理。

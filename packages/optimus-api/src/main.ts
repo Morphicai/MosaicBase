@@ -13,6 +13,7 @@ import { NestFactory } from "@nestjs/core";
 import { ValidationPipe } from "@nestjs/common";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { ConfigService } from "@nestjs/config";
+import { Connection } from "typeorm";
 import { useContainer } from "class-validator";
 
 import { AppModule } from "./app.module";
@@ -47,6 +48,10 @@ async function bootstrap() {
             cors: true,
             logger: new SentryLoggerService(),
         });
+
+        // Upgrade the physical schema before bootstrap hooks, probes or Setup
+        // use it. Running migrations must never create an installation record.
+        await app.get(Connection).runMigrations({ transaction: "each" });
 
         // 启用 class-validator 的依赖注入
         // 这样自定义验证装饰器可以注入 NestJS 的服务

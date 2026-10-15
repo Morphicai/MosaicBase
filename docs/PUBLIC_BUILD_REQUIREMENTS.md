@@ -303,6 +303,8 @@ P1 候选：版本记录查看与取回、多人并发编辑冲突保护、站�
 
 **本表是整体状态的唯一入口。** 当前工作分支为main；`public-build/v2-baseline`是历史回退点，不包含后续全部交付。源代码、真实工作区和各日期验收一起核对，不能将旧基线缺失、过程稿勾选或某次测试数量当成当前完成度。
 
+实施顺序：Setup 独立板块优先，其后逐块完成后台/API/SDK与功能验收，再根据SDK改造C端为可扩展的基座应用，最后将真实扩展流程沉淀为应用开发Skill。详见[执行计划](public-build/EXECUTION_PLAN.md)。
+
 AI翻译等待Agent基础；T09备份恢复和三项业务服务按用户决定延期。模块验收通过不等于整版发布通过，不计算缺乏统一权重的“完成百分比”。
 
 | 任务 | 可交付结果 | 依赖 | 当前状态 | 剩余范围 / 限制 | 依据 |
@@ -310,7 +312,7 @@ AI翻译等待Agent基础；T09备份恢复和三项业务服务按用户决定�
 | [T01 范围与技术决策](public-build/tasks/01-release-baseline.md) | 首版范围、技术与部署方向 | 无 | **方向已定** | 原需求PB-10/发布门槛需与备份延期显式对齐；MIT版权主体和公开品牌声明尚未落实 | [当前计划](public-build/EXECUTION_PLAN.md)、D-01–D-08 |
 | [T02 Docker与首次安装](public-build/tasks/02-runtime-install.md) | 干净部署、Setup、登录、持久化 | T01 | **实现存在，验收不完整** | 三target/四服务Compose已有；production空卷Setup、当前媒体字节与重建、构建上下文及镜像检查缺证据 | [Docker记录](../openspec/changes/archive/2026-10-09-public-build-t02-docker-install/verification.md)、[部署指南](SELF_HOSTING.md) |
 | [T03 品牌与组件](public-build/tasks/03-brand-design-system.md) | 品牌、官方shadcn、主题与组件用法 | T01 | **后台模块已验收** | 没有自建UI组件包；全页/跨应用/对比度及公开品牌使用声明仍需相应验收 | [品牌](BRAND.md)、[界面验收](../openspec/changes/archive/2026-10-11-admin-ui-language-component-parity/verification.md) |
-| [T04 入口与权限](public-build/tasks/04-admin-workspace.md) | Setup/登录、权限导航、退出/错误 | T01、T03 | **基础模块已验收** | 个人/帮助链接无实际页；跨设备管理员JWT撤销未实现，公网部署未验 | [基础](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)、[嵌入](../openspec/changes/archive/2026-10-10-public-build-admin-embed-parity/verification.md) |
+| [T04 入口与权限](public-build/tasks/04-admin-workspace.md) | Setup/登录、权限导航、退出/错误 | T01、T03 | **基础模块已验收** | Setup production进程/迁移/真实验证码/重启已补验；个人/帮助链接无实际页；跨设备管理员JWT撤销与公网部署未验 | [基础](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)、[Setup](../openspec/changes/archive/2026-10-15-public-build-setup-closure/verification.md)、[嵌入](../openspec/changes/archive/2026-10-10-public-build-admin-embed-parity/verification.md) |
 | [T05 内容与媒体](public-build/tasks/05-content-media-publishing.md) | 分类、编辑、媒体、预览、发布/撤下 | T04 | **主要功能有验收，候选复验未完成** | 当前新后台/local/production组合的A-02/A-03、媒体权限和Docker持久化统一验收；历史版本回滚不是已交付能力 | [分类](../openspec/changes/archive/2026-10-09-public-build-m1-categories/verification.md)、[编辑器](../openspec/changes/archive/2026-10-09-public-build-m2-article-editor/verification.md)、[发布](../openspec/changes/archive/2026-10-09-public-build-m4-publish-workflow/verification.md)、[媒体](../openspec/changes/archive/2026-10-10-public-build-m07-media-usability/verification.md) |
 | [T06 配置与官网博客](public-build/tasks/06-site-config-portal.md) | 通用配置、SSR、SEO与语言URL | T03、T05 | **已实现，部分验证** | 配置已瘦身；当前表单逐字段保存到Portal/SEO、域名/HTTPS与更新时限补验；旧导航/页脚配置记录已被替代 | [瘦身](../openspec/changes/archive/2026-10-10-public-build-site-config-slim/verification.md)、[英文默认](../openspec/changes/archive/2026-10-11-english-bootstrap-defaults/verification.md) |
 | [T07 多语言](public-build/tasks/07-localization.md) | 文章译文、UI双语、动态词条与SDK | T06 | **主链已验收，完整体验未验** | 后台编辑器360/768、完整键盘/故障回归缺证据；模板页整体翻译和独立CSR案例不是当前验收范围 | [译文](../openspec/changes/archive/2026-10-10-public-build-t07-translation-closure/verification.md)、[词条](../openspec/changes/archive/2026-10-10-public-build-i18n-admin-parity/verification.md)、[后台双语](../openspec/changes/archive/2026-10-11-admin-ui-language-component-parity/verification.md) |

@@ -10,6 +10,7 @@ const token = "eyJhbGciOiJIUzI1NiJ9." + Buffer.from(JSON.stringify({ exp: Math.f
 const delegation="eyJhbGciOiJIUzI1NiJ9."+Buffer.from(JSON.stringify({mosaicEmbed:{ownerKey:"audit-demo",serviceKey:"audit-demo",scope:"audit-demo"}})).toString("base64url")+".fixtureDelegation";
 let gatewayCookie="", gatewayAuthorization="";
 let embedTrust = "third-party";
+let setupPayload: Record<string, unknown> = {};
 const originalApi = process.env.MOSAIC_API_URL, originalOrigin = process.env.MOSAIC_ADMIN_PUBLIC_URL;
 before(async()=>{
   upstream = createServer(async(req,res)=>{
@@ -18,7 +19,7 @@ before(async()=>{
     const ok=(data: unknown, status=200)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify({code:200,data}));};
     if(state==="unavailable"){res.writeHead(503,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:503}));return;}
     if(route==="/api/setup/status")return ok({isInitialized:initialized,databaseStatus:{connected:state!=="database-down"},apiStatus:{status:"ok"}});
-    if(route==="/api/setup/initialize"){initialized=true;return ok({builtinSubapps:[]},201);}
+    if(route==="/api/setup/initialize"){setupPayload=JSON.parse(Buffer.concat(chunks).toString());initialized=true;return ok({builtinSubapps:[]},201);}
     if(route==="/api/captcha/img")return ok({id:"fixture-captcha",img:"data:image/svg+xml;base64,PHN2Zy8+"});
     if(route==="/api/login"){loginCalls++;const data=JSON.parse(Buffer.concat(chunks).toString());if(data.password!=="fixture-password"){res.writeHead(201,{"Content-Type":"application/json"});res.end(JSON.stringify({code:200002,msg:"invalid"}));return;}return ok({accessToken:"Bearer "+token,refreshToken:"never-forward"},201);}
     if(route==="/api/auth/introspect"){const body=JSON.parse(Buffer.concat(chunks).toString());return ok(body.token===delegation?{active:true,embed:{scope:"audit-demo",serviceKey:"audit-demo",trustLevel:embedTrust}}:{active:false});}
@@ -94,6 +95,21 @@ test("article reads use current permissions and an explicit query whitelist",asy
 test("setup succeeds once and an installed instance refuses a second attempt",async()=>{
   initialized=false;const payload={account:"fixture-admin",password:"fixture-password",siteName:"Fixture"};
   assert.equal((await post("/api/setup",payload)).status,200);assert.equal((await post("/api/setup",payload)).status,409);
+});
+test("setup omits empty optional fields and preserves the chosen password",async()=>{
+  initialized=false;
+  const password="  chosen-password  ";
+  const result=await post("/api/setup",{account:"installer",password,siteName:" My site ",email:"  ",fullName:""});
+  assert.equal(result.status,200);
+  assert.deepEqual(setupPayload,{account:"installer",password,siteName:"My site"});
+});
+test("anonymous entry-page language preferences remain constrained and same-origin",async()=>{
+  state="unavailable";
+  const response=await post("/api/preferences",{locale:"en-US"});
+  assert.equal(response.status,200);
+  assert.match(response.headers.get("set-cookie")!,/mosaic_admin_locale=en-US; Path=\/; HttpOnly; SameSite=Lax/);
+  assert.equal((await post("/api/preferences",{locale:"arbitrary"})).status,400);
+  assert.equal((await post("/api/preferences",{locale:"zh-CN"},{Origin:"https://evil.example"})).status,403);
 });
 test("database failures are unavailable rather than an invitation to install",async()=>{
   state="database-down";const r=await fetch(url+"/api/setup/status");assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:"unavailable"});

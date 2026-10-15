@@ -54,7 +54,7 @@ try {
   const password=requireApi(process.env.MOSAIC_ACCEPTANCE_COMPILED==='true'?'./dist/src/shared/testing/credentials.js':'./src/shared/testing/credentials.ts').TEST_ADMIN_PASSWORD;
   await page.goto(origin+'/setup');
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='ui') await page.locator('input[name="siteName"]').fill('Seed acceptance site');
-  await page.locator('input[name="account"]').fill('admin');await page.locator('input[name="password"]').fill(password);
+  await page.locator('input[name="account"]').fill('admin');await page.locator('input[name="password"]').fill(password);await page.locator('input[name="confirmPassword"]').fill(password);
   await page.getByRole('button',{name:'创建站点',exact:true}).click();
   await page.waitForURL('**/login');
   await page.locator('input[name="account"]').fill('admin');await page.locator('input[name="password"]').fill(password);await page.locator('input[name="verifyCode"]').fill('1111');
