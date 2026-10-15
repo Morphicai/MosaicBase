@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import assert from 'node:assert/strict';
 import { runUsersAcceptance } from './users-acceptance.mjs';
+import { runIndependentAppAcceptance } from './independent-app-acceptance.mjs';
 import { runContentAcceptance } from './content-acceptance.mjs';
 import { runMediaAcceptance } from './media-acceptance.mjs';
 import { runSiteAcceptance } from './site-acceptance.mjs';
@@ -43,10 +44,10 @@ async function chooseLanguage(page,language){await page.getByRole('combobox',{na
 try {
   const apiPort = await ready;
   let contentPortalOrigin;
-  if(['content','media','site','i18n'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
+  if(['content','media','site','i18n','app'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
     const port=await freePort(); contentPortalOrigin=`http://127.0.0.1:${port}`;
     portal=spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),'dev','-p',String(port),'-H','127.0.0.1'],{cwd:join(root,'packages/optimus-next'),env:{...process.env,OPTIMUS_API_URL:`http://127.0.0.1:${apiPort}/api`,OPTIMUS_GATEWAY_URL:`http://127.0.0.1:${apiPort}`,MOSAIC_PREVIEW_SECRET:previewSecret,MOSAIC_PORTAL_OUTPUT_DIR:outputFolder},stdio:['ignore','ignore','ignore']});
-    for(let i=0;i<120;i++){try{const r=await fetch(contentPortalOrigin+'/docs/sdk/articles',{signal:AbortSignal.timeout(2000)});if(r.ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,500));}
+    for(let i=0;i<120;i++){try{const r=await fetch(contentPortalOrigin+(process.env.MOSAIC_ACCEPTANCE_PHASE==='app'?'/api/public/site':'/docs/sdk/articles'),{signal:AbortSignal.timeout(2000)});if(r.ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,500));}
   }
   const adminPort = await freePort();
   const origin = `http://127.0.0.1:${adminPort}`;
@@ -150,6 +151,7 @@ try {
     await page.setViewportSize({width:360,height:780});await page.screenshot({path:join(artifacts,'users-mobile-zh.png'),fullPage:true});
     await check('mobile account page fits without horizontal overflow',async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)));
   }
+  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='app') { await runIndependentAppAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command}); editorPrepared=true; }
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='media') { await runMediaAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command}); editorPrepared=true; }
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='site') { await runSiteAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command}); editorPrepared=true; }
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='i18n') { await runI18nAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command}); editorPrepared=true; }

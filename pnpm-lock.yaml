@@ -23,6 +23,21 @@ importers:
         specifier: ^1.56.1
         version: 1.56.1
 
+  examples/mosaic-notes:
+    dependencies:
+      '@optimus/admin-embed':
+        specifier: workspace:*
+        version: link:../../packages/admin-embed
+      '@optimus/client-sdk':
+        specifier: workspace:*
+        version: link:../../packages/client-sdk
+      '@optimus/permission':
+        specifier: workspace:*
+        version: link:../../packages/permission
+      '@optimus/server-sdk':
+        specifier: workspace:*
+        version: link:../../packages/server-sdk
+
   packages/admin-embed: {}
 
   packages/agent-service:

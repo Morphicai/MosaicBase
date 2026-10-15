@@ -163,3 +163,5 @@ MOSAIC_ACCEPTANCE_PHASE=media MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_
 `/i18n` 的人工管理、回导、权限、超时/重试与SSR/CSR消费见[词条指南](../../docs/TRANSLATIONS.md)。专用隔离验收使用 `MOSAIC_ACCEPTANCE_PHASE=i18n` 和既有compiled/production参数；同时验证后台真实写入、SDK及Portal独立SSR/CSR。AI翻译暂不接入。
 
 当前认证集成验收使用 `MOSAIC_ACCEPTANCE_PHASE=auth` 和既有compiled/production参数，启动临时真实Better Auth与Portal，包含策略/争议、只写凭据、设置冲突、重启、Callback复制、实际登录和吊销。Scope及限制见[认证验收](../../docs/AUTH_ACCEPTANCE.md)；测试需要已构建Core、共享契约、AuthSDK和供应商浏览器资产。运行Next构建/验收时串行执行，避免生成配置快照相互恢复；不同输出目录保护正在使用的服务。
+
+独立持久化应用与页面/API/管理接入见[应用指南](../../docs/APPLICATIONS.md)和[Mosaic Notes](../../examples/mosaic-notes/README.md)；`app`验收阶段使用独立平台与应用SQLite，不写体验数据。

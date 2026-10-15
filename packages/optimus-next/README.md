@@ -21,7 +21,7 @@ From the workspace root, build shared packages with `pnpm --filter @optimus/clie
 
 Homepage, language-prefixed blog, metadata/canonical/hreflang, sitemap/robots, authorized previews, docs and auth routes remain. Missing article404 stays distinct from network/5xx/invalid-contract failures. Header/footer composition belongs to the app; general site configuration remains brand/SEO/languages.
 
-The `src/services` and development-only business pages retain deferred examples; they are not product navigation or current business capability. Profile no longer calls them. The embed-only [protocol example](../../examples/mosaic-service/README.md) is an in-memory backend and does not prove independent app persistence.
+The `src/services` and development-only business pages retain deferred examples; they are not product navigation or current business capability. Profile no longer calls them. The [independent Notes application](../../examples/mosaic-notes/README.md) demonstrates its own persistent data, public Zone and delegated administration. The embed-only [protocol example](../../examples/mosaic-service/README.md) is an in-memory backend and does not prove independent app persistence.
 
 ## Verify
 
