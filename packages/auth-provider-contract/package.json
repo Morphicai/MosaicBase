@@ -1,5 +1,6 @@
 {
   "name": "@optimus/auth-provider-contract",
+  "license": "MIT",
   "version": "1.0.0",
   "description": "Provider-neutral Auth Driver contract for Optimus",
   "private": true,

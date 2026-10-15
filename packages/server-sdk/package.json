@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Optimus 服务端 SDK：用户/服务身份 introspect 与 service token 封装，仅依赖 @optimus/permission（判定逻辑与平台守卫同源）",
   "author": "Optimus Team <team@example.com>",
-  "license": "ISC",
+  "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [

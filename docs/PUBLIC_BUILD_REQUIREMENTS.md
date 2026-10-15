@@ -8,7 +8,7 @@
 >
 > 时间假设：以 2026-10-04 为起点，目标窗口截至 2026-11-04；投入、技术方案和实施估算尚未确定。
 >
-> 用户明确要求与补充事项分别标明。Mosaic Base名称、MIT许可方向、Next/shadcn后台和默认部署组合已定；版权主体、公开品牌声明、实测支持范围和延期事项的发布边界仍需落实。
+> 用户明确要求与补充事项分别标明。Mosaic Base名称、MIT许可方向、Next/shadcn后台和默认部署组合已定；版权主体已确认 Morphix；公开安全渠道、依赖风险与实测发布范围继续按任务落实。
 
 本文只定义首版要求与验收标准。当前实现见 [现状总览](public-build/CURRENT_STATE.md)、[后台实现与验证清单](public-build/ADMIN_FUNCTION_VERIFICATION.md)；[v2基线快照](history/public-build/BASELINE_V2_2026-10-05.md)只用于历史追溯和回退参考。
 
@@ -24,7 +24,7 @@
 | 网站访问者 | 访问官网和博客、切换语言、使用当前站点已发布的登录方式 |
 | 开源开发者 | 启动开发环境、理解模块边界、通过 API/SDK 接入并提交问题或改动 |
 
-成功链路：全新环境安装 → Setup → 配置站点 → 编辑与发布内容 → 官网/博客展示 → 用户与权限管理 → 备份恢复 → 体验与反馈。
+成功链路：全新环境安装 → Setup → 配置站点 → 编辑与发布内容 → 官网/博客展示 → 用户与权限管理 → 保留卷重建验证 → 体验与反馈。完整备份与跨实例恢复按用户决定延期，保留未验事实。
 
 首版面向单个自部署实例的完整使用。多租户云平台、应用市场和任意页面搭建器属于后续范围。
 
@@ -151,7 +151,9 @@
 
 验收：不借用本机 node_modules、开发数据库、现有会话或隐藏配置，在选定的新环境完成安装、Setup、编辑发布和容器重建。
 
-### PB-10：数据可恢复与版本维护（P0，自部署必需补充）
+### PB-10：数据可恢复与版本维护（完整恢复延期）
+
+首个 alpha 按用户决定延期完整备份与跨实例恢复，以下恢复要求保留为后续目标，不作为本轮发布门槛。版本标识、迁移说明、数据与密钥边界及 A-08 保留卷持久化仍必须满足；不得把现有卷重建标为完整恢复。
 
 - 提供数据库、媒体、必要配置和秘密的备份/恢复说明，并说明哪些部分需要单独保管。
 - 至少完成一次把备份恢复到另一个干净实例的演练；恢复后管理员可登录，内容和媒体一致。
@@ -186,7 +188,7 @@
 ### PB-13：开源交付与开发者接入（P0，用户要求；许可与接入文档为补充）
 
 - 确认项目开源许可证，并核对依赖、组件、字体、图标和品牌资产的许可与必要声明。
-- README 包含定位、截图、演示、快速开始、支持范围和已知限制；提供安装、配置、备份恢复、故障排查与版本说明。
+- README 包含定位、截图、演示、快速开始、支持范围和已知限制；提供安装、配置、故障排查与版本说明；明确完整备份恢复延期和持久化边界。
 - 提供明确的开发启动命令、环境变量模板和最小内容 API/SDK 使用示例；认证扩展复用现有适配器文档。
 - 代码仓库、版本标签、镜像和 Release 可互相对应；依赖与基础镜像版本受控，构建可复现。
 - 提供贡献说明、问题反馈模板和私密安全漏洞报告渠道；对外能力描述经实现与验收核对。
@@ -247,7 +249,7 @@
 | A-05 多语言 | 维护两种译文 → 分别发布 → 切换语言；缺失译文与 sitemap 符合规则 | CLI、浏览器、索引检查 | PB-05、PB-07 |
 | A-06 权限 | 编辑者可做被授予的编辑操作；配置、角色、秘密等越权请求被服务端拒绝 | 具名 CLI actor、浏览器 | PB-02、PB-08、PB-11 |
 | A-07 账号与登录 | 基础登录 → 平台用户/来源可查 → 登出/停用 → 受保护访问失效；未发布方式不可用 | CLI、浏览器 | PB-08 |
-| A-08 持久化与恢复 | 容器重建 → 数据不丢 → 备份 → 干净实例恢复 → 管理员、内容与图片可用 | Docker、CLI、浏览器 | PB-04、PB-09、PB-10 |
+| A-08 持久化与恢复 | 本轮：保留卷重建 → 管理员、内容、词条与图片仍可用；备份 → 干净实例恢复延期，保留未执行 | Docker、CLI、浏览器 | PB-04、PB-09、PB-10 |
 | A-09 公开安全 | 未登录/越权请求、安全内容处理、敏感字段与生产配置检查符合约定 | 定向测试、真实请求、仓库/镜像检查 | PB-11 |
 | A-10 界面可用 | 核心流程的指定宽度、键盘、空状态、失败和会话过期处理可用 | 浏览器与人工检查 | PB-02、PB-15 |
 | A-11 演示边界 | 公开体验可用，不能改变官网运营数据、秘密或管理员；如允许写入则能重置 | 演示身份、实际部署 | PB-12 |
@@ -281,7 +283,7 @@
 | 编号 | 决策 | 当前建议/限制 |
 | --- | --- | --- |
 | D-01 | 对外名称、定位与品牌资产 | **已定：Mosaic Base**（简称 Mosaic），独立运营，主 Logo 为紫色 B2“三模块＋两层”；A3、B3、C1 保留为用途待定的备用变体。Foundation 是可共享的技术基础，不作为本产品名或 Logo 来源。产品是可自部署的应用平台，CMS 是首个内置应用，不追加到名称。当前资产和使用规则见 [品牌指南](BRAND.md)。技术命名迁移尚未实施：scope 候选 `@mosaic-base/*`，CLI `mosaic`，变量 `MOSAIC_*`，请求头 `x-mosaic-*`；数据库表保留 `op_*` |
-| D-02 | 开源许可证、资产许可与贡献方式 | **已定：MIT**（2026-10-05；先前曾选 AGPL-3.0，调研同类产品后改为 MIT）。全仓统一，不再区分 SDK 与应用。待定子项：版权持有人（个人 / 公司主体）、Mosaic Base 名称与 Logo 的品牌使用声明、贡献方式（建议 DCO），见 [执行计划](public-build/EXECUTION_PLAN.md)；`LICENSE` 与各包 `license` 字段在 T10 落地 |
+| D-02 | 开源许可证、资产许可与贡献方式 | **已定：MIT，版权主体 Morphix**，根 LICENSE 为 `Copyright (c) 2026 Morphix`，自有包一致；第三方保留原许可。贡献采用 MIT 入站，不增加强制 DCO/CLA；许可、品牌使用边界见 [第三方说明](../THIRD_PARTY_NOTICES.md) 和 [贡献指南](../CONTRIBUTING.md)。公开安全渠道与发布风险在 T10/T12 验收 |
 | D-03 | 后台技术方案及页面范围 | **2026-10-05 重新决定：实现新版本后台，后续在新版本上工作**，不再沿用 `optimus-ui` 演进（其在新后台覆盖相应功能前保持原样）。当前mosaic-admin已使用Next App Router与应用内官方shadcn。真实工作区范围和未迁移页面见功能验证清单，不能用预览稿导航推断全部功能完成 |
 | D-04 | Docker 支持组合与官方演示环境 | 当前默认组合是 SQLite + Redis + 本地文件存储 + Core/Portal/mosaic-admin；Better Auth、MySQL和对象存储不是基础CMS必需容器。CPU只声明实际验收组合；公网域名/HTTPS另验，见 [执行计划](public-build/EXECUTION_PLAN.md) |
 | D-05 | 首版语言、缺失译文及生效时限 | 已定中文/英文；短文案默认语言回退，未发布文章译文不伪装已发布；内容更新上限 60 秒 |
@@ -309,7 +311,7 @@ AI翻译等待Agent基础；T09备份恢复和三项业务服务按用户决定�
 
 | 任务 | 可交付结果 | 依赖 | 当前状态 | 剩余范围 / 限制 | 依据 |
 | --- | --- | --- | --- | --- | --- |
-| [T01 范围与技术决策](public-build/tasks/01-release-baseline.md) | 首版范围、技术与部署方向 | 无 | **方向已定** | 原需求PB-10/发布门槛需与备份延期显式对齐；MIT版权主体和公开品牌声明尚未落实 | [当前计划](public-build/EXECUTION_PLAN.md)、D-01–D-08 |
+| [T01 范围与技术决策](public-build/tasks/01-release-baseline.md) | 首版范围、技术与部署方向 | 无 | **方向已定** | 备份延期已明确反映到 PB-10/A-08/T10/T12；版权为 Morphix，自有 MIT 与第三方许可分开说明 | [当前计划](public-build/EXECUTION_PLAN.md)、D-01–D-08 |
 | [T02 Docker与首次安装](public-build/tasks/02-runtime-install.md) | 干净部署、Setup、登录、持久化 | T01 | **本地生产安装已验收，公开部署另验** | [当前生产容器验收](../openspec/changes/archive/2026-10-15-public-build-production-install-closure/verification.md)覆盖空卷/真实验证码、镜像依赖与隔离、缩略图/字节、配置/身份和保留卷重建；公网HTTPS与同版候选另验 | [Docker记录](../openspec/changes/archive/2026-10-09-public-build-t02-docker-install/verification.md)、[部署指南](SELF_HOSTING.md) |
 | [T03 品牌与组件](public-build/tasks/03-brand-design-system.md) | 品牌、官方shadcn、主题与组件用法 | T01 | **后台模块已验收** | 没有自建UI组件包；全页/跨应用/对比度及公开品牌使用声明仍需相应验收 | [品牌](BRAND.md)、[界面验收](../openspec/changes/archive/2026-10-11-admin-ui-language-component-parity/verification.md) |
 | [T04 入口与权限](public-build/tasks/04-admin-workspace.md) | Setup/登录、权限导航、退出/错误 | T01、T03 | **基础模块已验收** | Setup production进程/迁移/真实验证码/重启已补验；个人资料/改密/帮助已有新验收，改密/重置撤销旧身份；设备会话管理与公网部署未验 | [基础](../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md)、[Setup](../openspec/changes/archive/2026-10-15-public-build-setup-closure/verification.md)、[嵌入](../openspec/changes/archive/2026-10-10-public-build-admin-embed-parity/verification.md) |
@@ -318,7 +320,7 @@ AI翻译等待Agent基础；T09备份恢复和三项业务服务按用户决定�
 | [T07 多语言](public-build/tasks/07-localization.md) | 文章译文、UI双语、动态词条与SDK | T06 | **主链已验收，完整体验未验** | [当前词条SSR/CSR验收](../openspec/changes/archive/2026-10-15-public-build-i18n-runtime-closure/verification.md)已验证独立消费/缓存/回退/重试和管理保护；编辑器窄屏/失败已有内容验收；模板页整体翻译与全键盘/性能仍需候选复验 | [译文](../openspec/changes/archive/2026-10-10-public-build-t07-translation-closure/verification.md)、[词条](../openspec/changes/archive/2026-10-10-public-build-i18n-admin-parity/verification.md)、[后台双语](../openspec/changes/archive/2026-10-11-admin-ui-language-component-parity/verification.md) |
 | [T08 用户与认证](public-build/tasks/08-users-auth-management.md) | 账号/角色、C端用户、来源/项目与恢复 | T04 | **本地闭环已验收，云方式分项验证** | [账号权限新验收](../openspec/changes/archive/2026-10-15-public-build-users-access-closure/verification.md)覆盖新后台完整写流程、角色/实际登录、随机重置和CLI恢复、C端用户/实际AuthSDK启停；[当前认证验收](../openspec/changes/archive/2026-10-15-public-build-auth-integration-closure/verification.md)补齐策略/争议、真实本地供应商settings/Portal/SDK/吊销；云授权/投递/轮换仍分项验收 | [用户API验收](../openspec/changes/archive/2026-10-09-public-build-t08-users-auth/verification.md)、[认证主链](../openspec/changes/archive/2026-10-10-public-build-auth-console-parity/verification.md)、[功能清单](public-build/ADMIN_FUNCTION_VERIFICATION.md) |
 | [T09 完整备份恢复](public-build/tasks/09-backup-recovery.md) | 干净实例恢复内容与图片 | T02、T05 | **明确延期** | 无完整跨实例演练；不得声称卷重建即完整恢复 | [待办](../TASKS.md) |
-| [T10 开源准备](public-build/tasks/10-open-source-readiness.md) | 许可、安全处置与公开接入资料 | T01–T08；T09延期范围待对齐 | **未闭环** | 指南已有，根许可证/安全/贡献/变更记录缺失；秘密/镜像/生产依赖核对未完成，不沿用旧漏洞总数 | [文档入口](README.md)、[当前计划](public-build/EXECUTION_PLAN.md) |
+| [T10 开源准备](public-build/tasks/10-open-source-readiness.md) | 许可、安全处置与公开接入资料 | T01–T08；T09明确延期 | **未闭环** | 许可/安全/贡献/变更资料已补；正在核对当前源码与历史秘密、实际镜像生产依赖并处置风险，公开安全渠道仍待落实 | [文档入口](README.md)、[当前计划](public-build/EXECUTION_PLAN.md) |
 | [T11 官方演示](public-build/tasks/11-official-demo.md) | 同版公网只读体验与资料 | T06–T10 | **未见当前版本部署验收** | 域名/HTTPS、只读数据边界与可用入口未验；不外发管理员账号 | D-06、[任务要求](public-build/tasks/11-official-demo.md) |
 | [T12 整版发布](public-build/tasks/12-public-release.md) | 同版场景、标签/镜像/文档与反馈 | T01–T11，明确延期除外 | **尚未进行候选发布验收** | A-01–A-12尚未在同一候选提交/镜像统一验证；版本目标v0.1.0-alpha不是已发布事实 | [主场景](#5-首版验收主场景) |
 | [T13 商业与演示材料](public-build/tasks/13-business-plan-product-presentation.md) | 按已发布产品更新商业与演示资料 | T12 | **发布后，未开始** | 原稿/受众/格式仍需明确，不阻塞首版开发 | D-08 |

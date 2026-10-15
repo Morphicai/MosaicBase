@@ -1,5 +1,6 @@
 {
   "name": "@optimus/auth-provider-better-auth-service",
+  "license": "MIT",
   "version": "0.1.0",
   "private": true,
   "type": "module",

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Optimus 权限判定核心：三段式权限码的解析、通配匹配与判定，零运行时依赖",
   "author": "Optimus Team <team@example.com>",
-  "license": "ISC",
+  "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [

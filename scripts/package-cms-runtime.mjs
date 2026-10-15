@@ -41,6 +41,7 @@ export function packageRuntime(root, appDirectory, destination) {
         if (packageRelative.startsWith("packages/")) {
             for (const item of [
                 "package.json",
+                "LICENSE",
                 "dist",
                 "assets",
                 ".next",
@@ -106,6 +107,19 @@ export function packageRuntime(root, appDirectory, destination) {
     );
     return inventory;
 }
+
+export function packageNotices(root, destination) {
+    mkdirSync(destination, { recursive: true });
+    for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.md'])
+        cpSync(join(root, name), join(destination, name));
+    for (const path of [
+        'packages/mosaic-admin/src/components/ui/LICENSE.md',
+        'packages/mosaic-admin/vendor/SHADCN_LICENSE.md',
+    ]) {
+        mkdirSync(dirname(join(destination, path)), { recursive: true });
+        cpSync(join(root, path), join(destination, path));
+    }
+}
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
     for (const [target, app] of [
         ["core", "packages/optimus-api"],
@@ -127,5 +141,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
             collect(destination);writeFileSync(join(destination,'runtime-packages.json'),JSON.stringify(inventory,null,2));
             console.log('Packaged '+target+': official Next standalone output');
         }
+        packageNotices(process.cwd(), destination);
     }
 }

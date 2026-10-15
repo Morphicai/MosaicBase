@@ -12,6 +12,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 export const repositoryRoot = resolve(import.meta.dirname, "..");
 export const dockerPatchPaths = [
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
     "packages/optimus-api/src/system/oss/local-storage.service.ts",
     "packages/optimus-api/src/system/oss/storage-config.service.ts",
     "packages/optimus-next/next.config.ts",

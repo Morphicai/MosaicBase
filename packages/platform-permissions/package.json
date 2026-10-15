@@ -2,7 +2,7 @@
   "name": "@optimus/platform-permissions",
   "version": "1.0.0",
   "description": "平台自身(platform 命名空间)的权限目录:资源、动作、用途与动作来源",
-  "license": "ISC",
+  "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": ["dist"],

@@ -1,5 +1,6 @@
 {
   "name": "optimus-next",
+  "license": "MIT",
   "version": "0.1.0",
   "private": true,
   "description": "Next.js frontend testing project for Optimus",
@@ -17,8 +18,8 @@
     "@optimus/auth-ui": "workspace:*",
     "@optimus/client-sdk": "workspace:*",
     "@optimus/common": "workspace:*",
-    "axios": "^1.6.0",
     "@optimus/site-contract": "workspace:*",
+    "axios": "^1.6.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.454.0",

@@ -1,5 +1,6 @@
 {
   "name": "@optimus/auth-provider-mock",
+  "license": "MIT",
   "version": "1.0.0",
   "description": "Reference external Auth Provider Driver; depends only on the public Optimus contract",
   "private": true,

@@ -1,5 +1,6 @@
 {
   "name": "@optimus/site-contract",
+  "license": "MIT",
   "version": "0.1.0",
   "private": true,
   "main": "dist/index.js",

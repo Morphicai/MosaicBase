@@ -1,0 +1,2838 @@
+{
+  "baseCommit": "29e1b65",
+  "images": {
+    "core": {
+      "tag": "mosaic-acceptance-161fb0e2-core:local",
+      "packages": 920
+    },
+    "portal": {
+      "tag": "mosaic-acceptance-161fb0e2-portal:local",
+      "packages": 72
+    },
+    "admin": {
+      "tag": "mosaic-acceptance-161fb0e2-admin:local",
+      "packages": 72
+    }
+  },
+  "endpoint": "https://registry.npmjs.org/-/npm/v1/security/advisories/bulk",
+  "scope": "Exact package-version matches from built image inventories; findings are not a reachability verdict or an OS package audit.",
+  "findings": [
+    {
+      "package": "@casl/ability",
+      "version": "5.4.4",
+      "image": "core",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-x9vf-53q3-cvx6",
+      "range": ">=2.4.0 <=6.7.4",
+      "title": "CASL Ability is Vulnerable to Prototype Pollution"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-jr5f-v2jv-69x6",
+      "range": "<0.30.0",
+      "title": "axios Requests Vulnerable To Possible SSRF and Credential Leakage via Absolute URL"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-fvcv-3m26-pcqx",
+      "range": "<0.31.0",
+      "title": "Axios has Unrestricted Cloud Metadata Exfiltration via Header Injection Chain"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-62hf-57xw-28j9",
+      "range": "<=0.31.0",
+      "title": "Axios: unbounded recursion in toFormData causes DoS via deeply nested request data"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-hfxv-24rg-xrqf",
+      "range": "<=0.31.1",
+      "title": "Axios: Regular Expression Denial of Service (ReDoS) via Cookie Name Injection"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-p92q-9vqr-4j8v",
+      "range": "<=0.31.1",
+      "title": "Axios: Proxy-Authorization Credential Leak to Origin Server Across HTTP-to-HTTPS Redirect in Axios Node.js HTTP Adapter"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-j5f8-grm9-p9fc",
+      "range": "<=0.31.1",
+      "title": "Axios: Proxy-Authorization header leaks to redirect target when proxy is re-evaluated to direct connection"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-3g43-6gmg-66jw",
+      "range": ">=0.19.0 <0.31.1",
+      "title": "axios Vulnerable to Credential Theft and Response Hijacking via Prototype Pollution Gadget in Config Merge"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-898c-q2cr-xwhg",
+      "range": "<=0.31.1",
+      "title": "axios has DoS & Header Injection via Prototype Pollution Read-Side Gadgets in axios merge functions"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-3p68-rc4w-qgx5",
+      "range": "<0.31.0",
+      "title": "Axios has a NO_PROXY Hostname Normalization Bypass that Leads to SSRF"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-w9j2-pvgh-6h63",
+      "range": "<=0.31.0",
+      "title": "Axios: Authentication Bypass via Prototype Pollution Gadget in `validateStatus` Merge Strategy"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-pmwg-cvhr-8vh7",
+      "range": "<=0.31.0",
+      "title": "Axios: Incomplete Fix for CVE-2025-62718 — NO_PROXY Protection Bypassed via RFC 1122 Loopback Subnet (127.0.0.0/8) in Axios 1.15.0"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-xhjh-pmcv-23jw",
+      "range": "<=0.31.0",
+      "title": "Axios: Null Byte Injection via Reverse-Encoding in AxiosURLSearchParams"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-m7pr-hjqh-92cm",
+      "range": "<=0.31.0",
+      "title": "Axios: no_proxy bypass via IP alias allows SSRF"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-5c9x-8gcm-mpgx",
+      "range": "<=0.31.0",
+      "title": "Axios' HTTP adapter-streamed uploads bypass maxBodyLength when maxRedirects: 0"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-vf2m-468p-8v99",
+      "range": "<=0.31.0",
+      "title": "Axios: HTTP adapter streamed responses bypass maxContentLength"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-pf86-5x62-jrwf",
+      "range": "<=0.31.0",
+      "title": "Axios: Prototype Pollution Gadgets - Response Tampering, Data Exfiltration, and Request Hijacking"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-6chq-wfr3-2hj9",
+      "range": "<=0.31.0",
+      "title": "Axios: Header Injection via Prototype Pollution"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-xx6v-rp6x-q39c",
+      "range": "<=0.31.0",
+      "title": "Axios: XSRF Token Cross-Origin Leakage via Prototype Pollution Gadget in `withXSRFToken` Boolean Coercion"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-43fc-jf86-j433",
+      "range": "<=0.30.2",
+      "title": "Axios is Vulnerable to Denial of Service via __proto__ Key in mergeConfig"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-pjwm-pj3p-43mv",
+      "range": "<=0.31.1",
+      "title": "axios's shouldBypassProxy does not recognize IPv4-mapped IPv6 addresses, allowing NO_PROXY bypass (incomplete fix for CVE-2025-62718)"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-wf5p-g6vw-rhxx",
+      "range": ">=0.8.1 <0.28.0",
+      "title": "Axios Cross-Site Request Forgery Vulnerability"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-mmx7-hfxf-jppx",
+      "range": "<0.33.0",
+      "title": "Axios: Prototype pollution gadgets can alter axios request construction"
+    },
+    {
+      "package": "axios",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-7q8q-rj6j-mhjq",
+      "range": ">=0.8.0 <0.33.0",
+      "title": "Axios: Nested axios option objects can consume polluted prototype values"
+    },
+    {
+      "package": "follow-redirects",
+      "version": "1.15.11",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-r4q5-vmmm-2653",
+      "range": "<=1.15.11",
+      "title": "follow-redirects leaks Custom Authentication Headers to Cross-Domain Redirect Targets"
+    },
+    {
+      "package": "@nestjs/common",
+      "version": "8.4.7",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-cj7v-w2c7-cp7c",
+      "range": "<10.4.16",
+      "title": "nest allows a remote attacker to execute arbitrary code via the Content-Type header"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-jr5f-v2jv-69x6",
+      "range": "<0.30.0",
+      "title": "axios Requests Vulnerable To Possible SSRF and Credential Leakage via Absolute URL"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-fvcv-3m26-pcqx",
+      "range": "<0.31.0",
+      "title": "Axios has Unrestricted Cloud Metadata Exfiltration via Header Injection Chain"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-62hf-57xw-28j9",
+      "range": "<=0.31.0",
+      "title": "Axios: unbounded recursion in toFormData causes DoS via deeply nested request data"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-hfxv-24rg-xrqf",
+      "range": "<=0.31.1",
+      "title": "Axios: Regular Expression Denial of Service (ReDoS) via Cookie Name Injection"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-p92q-9vqr-4j8v",
+      "range": "<=0.31.1",
+      "title": "Axios: Proxy-Authorization Credential Leak to Origin Server Across HTTP-to-HTTPS Redirect in Axios Node.js HTTP Adapter"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-j5f8-grm9-p9fc",
+      "range": "<=0.31.1",
+      "title": "Axios: Proxy-Authorization header leaks to redirect target when proxy is re-evaluated to direct connection"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-3g43-6gmg-66jw",
+      "range": ">=0.19.0 <0.31.1",
+      "title": "axios Vulnerable to Credential Theft and Response Hijacking via Prototype Pollution Gadget in Config Merge"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-898c-q2cr-xwhg",
+      "range": "<=0.31.1",
+      "title": "axios has DoS & Header Injection via Prototype Pollution Read-Side Gadgets in axios merge functions"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-3p68-rc4w-qgx5",
+      "range": "<0.31.0",
+      "title": "Axios has a NO_PROXY Hostname Normalization Bypass that Leads to SSRF"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-w9j2-pvgh-6h63",
+      "range": "<=0.31.0",
+      "title": "Axios: Authentication Bypass via Prototype Pollution Gadget in `validateStatus` Merge Strategy"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-pmwg-cvhr-8vh7",
+      "range": "<=0.31.0",
+      "title": "Axios: Incomplete Fix for CVE-2025-62718 — NO_PROXY Protection Bypassed via RFC 1122 Loopback Subnet (127.0.0.0/8) in Axios 1.15.0"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-xhjh-pmcv-23jw",
+      "range": "<=0.31.0",
+      "title": "Axios: Null Byte Injection via Reverse-Encoding in AxiosURLSearchParams"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-m7pr-hjqh-92cm",
+      "range": "<=0.31.0",
+      "title": "Axios: no_proxy bypass via IP alias allows SSRF"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-5c9x-8gcm-mpgx",
+      "range": "<=0.31.0",
+      "title": "Axios' HTTP adapter-streamed uploads bypass maxBodyLength when maxRedirects: 0"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-vf2m-468p-8v99",
+      "range": "<=0.31.0",
+      "title": "Axios: HTTP adapter streamed responses bypass maxContentLength"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-pf86-5x62-jrwf",
+      "range": "<=0.31.0",
+      "title": "Axios: Prototype Pollution Gadgets - Response Tampering, Data Exfiltration, and Request Hijacking"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-6chq-wfr3-2hj9",
+      "range": "<=0.31.0",
+      "title": "Axios: Header Injection via Prototype Pollution"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-xx6v-rp6x-q39c",
+      "range": "<=0.31.0",
+      "title": "Axios: XSRF Token Cross-Origin Leakage via Prototype Pollution Gadget in `withXSRFToken` Boolean Coercion"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-43fc-jf86-j433",
+      "range": "<=0.30.2",
+      "title": "Axios is Vulnerable to Denial of Service via __proto__ Key in mergeConfig"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-pjwm-pj3p-43mv",
+      "range": "<=0.31.1",
+      "title": "axios's shouldBypassProxy does not recognize IPv4-mapped IPv6 addresses, allowing NO_PROXY bypass (incomplete fix for CVE-2025-62718)"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-wf5p-g6vw-rhxx",
+      "range": ">=0.8.1 <0.28.0",
+      "title": "Axios Cross-Site Request Forgery Vulnerability"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-mmx7-hfxf-jppx",
+      "range": "<0.33.0",
+      "title": "Axios: Prototype pollution gadgets can alter axios request construction"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-7q8q-rj6j-mhjq",
+      "range": ">=0.8.0 <0.33.0",
+      "title": "Axios: Nested axios option objects can consume polluted prototype values"
+    },
+    {
+      "package": "axios",
+      "version": "0.27.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-9fr6-4gfg-395g",
+      "range": ">=0.27.2 <0.34.0",
+      "title": "Axios: Prototype-Pollution Gadget in the Default Instance Allows Inherited Object.prototype.method to Override HTTP Method"
+    },
+    {
+      "package": "form-data",
+      "version": "4.0.4",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-hmw2-7cc7-3qxx",
+      "range": ">=4.0.0 <4.0.6",
+      "title": "form-data: CRLF injection in form-data via unescaped multipart field names and filenames"
+    },
+    {
+      "package": "uuid",
+      "version": "8.3.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-w5hq-g745-h8pq",
+      "range": "<11.1.1",
+      "title": "uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided"
+    },
+    {
+      "package": "class-validator",
+      "version": "0.13.2",
+      "image": "core",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-fj58-h2fr-3pp2",
+      "range": "<0.14.0",
+      "title": "SQL Injection and Cross-site Scripting in class-validator"
+    },
+    {
+      "package": "validator",
+      "version": "13.15.20",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-vghf-hv5q-vc2g",
+      "range": "<13.15.22",
+      "title": "Validator is Vulnerable to Incomplete Filtering of One or More Instances of Special Elements"
+    },
+    {
+      "package": "ajv",
+      "version": "8.9.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-2g4f-4pwh-qvx6",
+      "range": ">=7.0.0-alpha.0 <8.18.0",
+      "title": "ajv has ReDoS when using `$data` option"
+    },
+    {
+      "package": "picomatch",
+      "version": "2.3.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-3v7f-55p6-f55p",
+      "range": "<2.3.2",
+      "title": "Picomatch: Method Injection in POSIX Character Classes causes incorrect Glob Matching"
+    },
+    {
+      "package": "picomatch",
+      "version": "2.3.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-c2c7-rcm5-vvqj",
+      "range": "<2.3.2",
+      "title": "Picomatch has a ReDoS vulnerability via extglob quantifiers"
+    },
+    {
+      "package": "braces",
+      "version": "3.0.3",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-vfj7-8cjw-p6xm",
+      "range": "<=3.0.3",
+      "title": "braces vulnerable to stack-exhaustion denial of service through deeply nested patterns"
+    },
+    {
+      "package": "tmp",
+      "version": "0.0.33",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-52f5-9888-hmc6",
+      "range": "<=0.2.3",
+      "title": "tmp allows arbitrary temporary file / directory write via symbolic link `dir` parameter"
+    },
+    {
+      "package": "tmp",
+      "version": "0.0.33",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-ph9p-34f9-6g65",
+      "range": "<0.2.6",
+      "title": "tmp has Path Traversal via unsanitized prefix/postfix that enables directory escape"
+    },
+    {
+      "package": "lodash",
+      "version": "4.17.21",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-xxjr-mmjv-4gpg",
+      "range": ">=4.0.0 <=4.17.22",
+      "title": "Lodash has Prototype Pollution Vulnerability in `_.unset` and `_.omit` functions"
+    },
+    {
+      "package": "lodash",
+      "version": "4.17.21",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-r5fr-rjxr-66jc",
+      "range": ">=4.0.0 <=4.17.23",
+      "title": "lodash vulnerable to Code Injection via `_.template` imports key names"
+    },
+    {
+      "package": "lodash",
+      "version": "4.17.21",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-f23m-r3pf-42rh",
+      "range": "<=4.17.23",
+      "title": "lodash vulnerable to Prototype Pollution via array path bypass in `_.unset` and `_.omit`"
+    },
+    {
+      "package": "yaml",
+      "version": "1.10.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-48c2-rrv3-qjmp",
+      "range": ">=1.0.0 <1.10.3",
+      "title": "yaml is vulnerable to Stack Overflow via deeply nested YAML collections"
+    },
+    {
+      "package": "minimatch",
+      "version": "3.1.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-3ppc-4f35-3m26",
+      "range": "<3.1.3",
+      "title": "minimatch has a ReDoS via repeated wildcards with non-matching literal in pattern"
+    },
+    {
+      "package": "minimatch",
+      "version": "3.1.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-7r86-cg39-jmmj",
+      "range": "<3.1.3",
+      "title": "minimatch has ReDoS: matchOne() combinatorial backtracking via multiple non-adjacent GLOBSTAR segments"
+    },
+    {
+      "package": "minimatch",
+      "version": "3.1.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-23c5-xmqv-rm74",
+      "range": "<3.1.4",
+      "title": "minimatch ReDoS: nested *() extglobs generate catastrophically backtracking regular expressions"
+    },
+    {
+      "package": "brace-expansion",
+      "version": "1.1.12",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-mh99-v99m-4gvg",
+      "range": "<1.1.17",
+      "title": "brace-expansion: DoS via unbounded expansion length causing an out-of-memory process crash"
+    },
+    {
+      "package": "brace-expansion",
+      "version": "1.1.12",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-rgw5-rvv9-x895",
+      "range": "<1.1.18",
+      "title": "brace-expansion: DoS via unbounded intermediate arrays, bypassing the CVE-2026-14257 mitigation"
+    },
+    {
+      "package": "brace-expansion",
+      "version": "1.1.12",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-f886-m6hf-6m8v",
+      "range": "<1.1.13",
+      "title": "brace-expansion: Zero-step sequence causes process hang and memory exhaustion"
+    },
+    {
+      "package": "brace-expansion",
+      "version": "1.1.12",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-3jxr-9vmj-r5cp",
+      "range": "<1.1.16",
+      "title": "brace-expansion: DoS via exponential-time expansion of consecutive non-expanding {} groups"
+    },
+    {
+      "package": "brace-expansion",
+      "version": "1.1.12",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-6j4f-fj2g-mc7p",
+      "range": "<1.1.19",
+      "title": "brace-expansion: DoS via uncontrolled recursion in parseCommaParts causing stack exhaustion"
+    },
+    {
+      "package": "brace-expansion",
+      "version": "1.1.12",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-q2hr-2g5m-vwhr",
+      "range": "<1.1.21",
+      "title": "brace-expansion: Quadratic-time expansion of the `{a},b}` rewrite causes CPU denial of service"
+    },
+    {
+      "package": "brace-expansion",
+      "version": "1.1.12",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-qhr7-859c-m2p7",
+      "range": "<1.1.20",
+      "title": "brace-expansion: DoS via uncontrolled recursion on nested brace groups causing stack exhaustion"
+    },
+    {
+      "package": "ajv",
+      "version": "6.12.6",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-2g4f-4pwh-qvx6",
+      "range": "<6.14.0",
+      "title": "ajv has ReDoS when using `$data` option"
+    },
+    {
+      "package": "webpack",
+      "version": "5.73.0",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-8fgc-7cc6-rx7x",
+      "range": ">=5.49.0 <=5.104.0",
+      "title": "webpack buildHttp: allowedUris allow-list bypass via URL userinfo (@) leading to build-time SSRF behavior"
+    },
+    {
+      "package": "webpack",
+      "version": "5.73.0",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-38r7-794h-5758",
+      "range": ">=5.49.0 <5.104.0",
+      "title": "webpack buildHttp HttpUriPlugin allowedUris bypass via HTTP redirects → SSRF + cache persistence"
+    },
+    {
+      "package": "webpack",
+      "version": "5.73.0",
+      "image": "core",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-hc6q-2mpp-qw7j",
+      "range": ">=5.0.0 <5.76.0",
+      "title": "Cross-realm object access in Webpack 5"
+    },
+    {
+      "package": "webpack",
+      "version": "5.73.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4vvj-4cpr-p986",
+      "range": ">=5.0.0-alpha.0 <5.94.0",
+      "title": "Webpack's AutoPublicPathRuntimeModule has a DOM Clobbering Gadget that leads to XSS"
+    },
+    {
+      "package": "browserslist",
+      "version": "4.27.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-c83g-rgw3-j3cx",
+      "range": "<=4.28.6",
+      "title": "Browserslist: Unbounded memory growth (no cache eviction) via distinct query results, leading to eventual OOM"
+    },
+    {
+      "package": "browserslist",
+      "version": "4.27.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-73wf-gq98-2v4g",
+      "range": "<=4.28.6",
+      "title": "Browserslist: Uncaught crash / prototype write via untrusted browserslist-stats.json custom stats (normalizeStats)"
+    },
+    {
+      "package": "baseline-browser-mapping",
+      "version": "2.8.20",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-w5vr-8v7q-w6rv",
+      "range": ">=2.0.0 <2.11.0",
+      "title": "baseline-browser-mapping process termination on invalid input causes denial of service"
+    },
+    {
+      "package": "ajv",
+      "version": "8.17.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-2g4f-4pwh-qvx6",
+      "range": ">=7.0.0-alpha.0 <8.18.0",
+      "title": "ajv has ReDoS when using `$data` option"
+    },
+    {
+      "package": "fast-uri",
+      "version": "3.1.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-f65p-4m7j-42xc",
+      "range": ">=3.0.0 <3.1.6",
+      "title": "fast-uri vulnerable to server-side request forgery via malformed IPv6 normalization"
+    },
+    {
+      "package": "fast-uri",
+      "version": "3.1.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-jqff-g426-hqxp",
+      "range": ">=3.0.0 <3.1.6",
+      "title": "fast-uri vulnerable to host confusion via percent-encoded scheme normalization"
+    },
+    {
+      "package": "fast-uri",
+      "version": "3.1.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-7p8r-x3mc-p8w7",
+      "range": ">=3.0.0 <3.1.5",
+      "title": "fast-uri vulnerable to host confusion via backslash authority introducer"
+    },
+    {
+      "package": "fast-uri",
+      "version": "3.1.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-v2hh-gcrm-f6hx",
+      "range": ">=3.0.0 <=3.1.3",
+      "title": "fast-uri vulnerable to host confusion via literal backslash authority delimiter"
+    },
+    {
+      "package": "fast-uri",
+      "version": "3.1.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-4c8g-83qw-93j6",
+      "range": ">=3.0.0 <3.1.3",
+      "title": "fast-uri vulnerable to host confusion via failed IDN canonicalization"
+    },
+    {
+      "package": "fast-uri",
+      "version": "3.1.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-q3j6-qgpj-74h6",
+      "range": ">=3.0.0 <=3.1.0",
+      "title": "fast-uri vulnerable to path traversal via percent-encoded dot segments"
+    },
+    {
+      "package": "fast-uri",
+      "version": "3.1.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-v39h-62p7-jpjc",
+      "range": ">=3.0.0 <=3.1.1",
+      "title": "fast-uri vulnerable to host confusion via percent-encoded authority delimiters"
+    },
+    {
+      "package": "fast-uri",
+      "version": "3.1.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-qw65-cvwx-89v3",
+      "range": ">=3.0.0 <3.1.7",
+      "title": "fast-uri vulnerable to authority injection via an unvalidated port in serialize"
+    },
+    {
+      "package": "fast-uri",
+      "version": "3.1.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-hrr3-gc8f-f4qj",
+      "range": ">=3.0.0 <3.1.8",
+      "title": "fast-uri vulnerable to inconsistent host case normalization via percent-encoded octets"
+    },
+    {
+      "package": "serialize-javascript",
+      "version": "6.0.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qj8w-gfj5-8c6v",
+      "range": ">=5.0.0 <7.0.5",
+      "title": "Serialize JavaScript has CPU Exhaustion Denial of Service via crafted array-like objects"
+    },
+    {
+      "package": "serialize-javascript",
+      "version": "6.0.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-5c6j-r48x-rmvq",
+      "range": "<=7.0.2",
+      "title": "Serialize JavaScript is Vulnerable to RCE via RegExp.flags and Date.prototype.toISOString()"
+    },
+    {
+      "package": "@nestjs/core",
+      "version": "8.4.7",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-36xv-jgw5-4q75",
+      "range": "<=11.1.17",
+      "title": "@nestjs/core Improperly Neutralizes Special Elements in Output Used by a Downstream Component ('Injection')"
+    },
+    {
+      "package": "@nestjs/core",
+      "version": "8.4.7",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4jpv-8r57-pv7j",
+      "range": "<9.0.5",
+      "title": "@nestjs/core vulnerable to Information Exposure via StreamableFile pipe"
+    },
+    {
+      "package": "path-to-regexp",
+      "version": "3.2.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-9wv6-86v2-598j",
+      "range": ">=2.0.0 <3.3.0",
+      "title": "path-to-regexp outputs backtracking regular expressions"
+    },
+    {
+      "package": "body-parser",
+      "version": "1.20.0",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-v422-hmwv-36x6",
+      "range": "<1.20.6",
+      "title": "body-parser vulnerable to denial of service when invalid limit value silently disables size enforcement"
+    },
+    {
+      "package": "body-parser",
+      "version": "1.20.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-qwcr-r2fm-qrc7",
+      "range": "<1.20.3",
+      "title": "body-parser vulnerable to denial of service when url encoding is enabled"
+    },
+    {
+      "package": "qs",
+      "version": "6.10.3",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4mjr-xmp4-gh2g",
+      "range": ">=2.2.5 <6.16.0",
+      "title": "qs: Denial of Service via Attacker Controlled isBuffer"
+    },
+    {
+      "package": "qs",
+      "version": "6.10.3",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-w7fw-mjwx-w883",
+      "range": ">=6.7.0 <=6.14.1",
+      "title": "qs's arrayLimit bypass in comma parsing allows denial of service"
+    },
+    {
+      "package": "qs",
+      "version": "6.10.3",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-6rw7-vpxm-498p",
+      "range": "<6.14.1",
+      "title": "qs's arrayLimit bypass in its bracket notation allows DoS via memory exhaustion"
+    },
+    {
+      "package": "express",
+      "version": "4.18.1",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-qw6h-vgh9-j6wx",
+      "range": "<4.20.0",
+      "title": "express vulnerable to XSS via response.redirect()"
+    },
+    {
+      "package": "express",
+      "version": "4.18.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-rv95-896h-c2vc",
+      "range": "<4.19.2",
+      "title": "Express.js Open Redirect in malformed URLs"
+    },
+    {
+      "package": "cookie",
+      "version": "0.5.0",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-pxg6-pf52-xh8x",
+      "range": "<0.7.0",
+      "title": "cookie accepts cookie name, path, and domain with out of bounds characters"
+    },
+    {
+      "package": "path-to-regexp",
+      "version": "0.1.7",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-9wv6-86v2-598j",
+      "range": "<0.1.10",
+      "title": "path-to-regexp outputs backtracking regular expressions"
+    },
+    {
+      "package": "path-to-regexp",
+      "version": "0.1.7",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-rhx6-c78j-4q9w",
+      "range": "<0.1.12",
+      "title": "path-to-regexp contains a ReDoS"
+    },
+    {
+      "package": "path-to-regexp",
+      "version": "0.1.7",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-37ch-88jc-xwx2",
+      "range": "<0.1.13",
+      "title": "path-to-regexp vulnerable to Regular Expression Denial of Service via multiple route parameters"
+    },
+    {
+      "package": "proxy-addr",
+      "version": "2.0.7",
+      "image": "core",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-jqcg-44mw-7w3h",
+      "range": ">=1.1.0 <2.0.8",
+      "title": "proxy-addr vulnerable to IP spoofing via IPv4-mapped IPv6 trust subnet"
+    },
+    {
+      "package": "send",
+      "version": "0.18.0",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-m6fv-jmcg-4jfg",
+      "range": "<0.19.0",
+      "title": "send vulnerable to template injection that can lead to XSS"
+    },
+    {
+      "package": "serve-static",
+      "version": "1.15.0",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-cm22-4g7w-348p",
+      "range": "<1.16.0",
+      "title": "serve-static vulnerable to template injection that can lead to XSS"
+    },
+    {
+      "package": "multer",
+      "version": "1.4.4-lts.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-4pg4-qvpc-4q3h",
+      "range": ">=1.4.4-lts.1 <2.0.0",
+      "title": "Multer vulnerable to Denial of Service from maliciously crafted requests"
+    },
+    {
+      "package": "multer",
+      "version": "1.4.4-lts.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-g5hg-p3ph-g8qg",
+      "range": ">=1.4.4-lts.1 <2.0.1",
+      "title": "Multer vulnerable to Denial of Service via unhandled exception"
+    },
+    {
+      "package": "multer",
+      "version": "1.4.4-lts.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-fjgf-rc76-4x9p",
+      "range": ">=1.4.4-lts.1 <2.0.2",
+      "title": "Multer vulnerable to Denial of Service via unhandled exception from malformed request"
+    },
+    {
+      "package": "socket.io",
+      "version": "4.5.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-25hc-qcg6-38wj",
+      "range": ">=3.0.0 <4.6.2",
+      "title": "socket.io has an unhandled 'error' event"
+    },
+    {
+      "package": "engine.io",
+      "version": "6.2.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-q9mw-68c2-j6m5",
+      "range": ">=5.1.0 <6.4.2",
+      "title": "engine.io Uncaught Exception vulnerability"
+    },
+    {
+      "package": "engine.io",
+      "version": "6.2.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-r635-g3xr-vw7x",
+      "range": ">=4.1.0 <6.6.7",
+      "title": "Socket.IO: Engine.IO Polling Transport Connection Exhaustion"
+    },
+    {
+      "package": "cookie",
+      "version": "0.4.2",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-pxg6-pf52-xh8x",
+      "range": "<0.7.0",
+      "title": "cookie accepts cookie name, path, and domain with out of bounds characters"
+    },
+    {
+      "package": "ws",
+      "version": "8.2.3",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-3h5v-q93c-6h6q",
+      "range": ">=8.0.0 <8.17.1",
+      "title": "ws affected by a DoS when handling a request with many HTTP headers"
+    },
+    {
+      "package": "ws",
+      "version": "8.2.3",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-58qx-3vcg-4xpx",
+      "range": ">=8.0.0 <8.20.1",
+      "title": "ws: Uninitialized memory disclosure"
+    },
+    {
+      "package": "ws",
+      "version": "8.2.3",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-96hv-2xvq-fx4p",
+      "range": ">=8.0.0 <8.21.0",
+      "title": "ws: Memory exhaustion DoS from tiny fragments and data chunks"
+    },
+    {
+      "package": "socket.io-parser",
+      "version": "4.0.5",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-cqmj-92xf-r6r9",
+      "range": ">=4.0.4 <4.2.3",
+      "title": "Insufficient validation when decoding a Socket.IO packet"
+    },
+    {
+      "package": "socket.io-parser",
+      "version": "4.0.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-2m8v-j782-fhvr",
+      "range": ">=4.0.0 <4.2.7",
+      "title": "Socket.IO: Zero-attachment Memory Exhaustion"
+    },
+    {
+      "package": "socket.io-parser",
+      "version": "4.0.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-677m-j7p3-52f9",
+      "range": ">=4.0.0 <4.2.6",
+      "title": "socket.io allows an unbounded number of binary attachments"
+    },
+    {
+      "package": "jsonwebtoken",
+      "version": "8.5.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qwph-4952-7xr6",
+      "range": "<9.0.0",
+      "title": "jsonwebtoken vulnerable to signature validation bypass due to insecure default algorithm in jwt.verify()"
+    },
+    {
+      "package": "jsonwebtoken",
+      "version": "8.5.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-8cf7-32gw-wr33",
+      "range": "<=8.5.1",
+      "title": "jsonwebtoken unrestricted key type could lead to legacy keys usage "
+    },
+    {
+      "package": "jsonwebtoken",
+      "version": "8.5.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-hjrf-2m68-5959",
+      "range": "<=8.5.1",
+      "title": "jsonwebtoken's insecure implementation of key retrieval function could lead to Forgeable Public/Private Tokens from RSA to HMAC"
+    },
+    {
+      "package": "jws",
+      "version": "3.2.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-869p-cjfg-cm3x",
+      "range": "<3.2.3",
+      "title": "auth0/node-jws Improperly Verifies HMAC Signature"
+    },
+    {
+      "package": "passport",
+      "version": "0.5.3",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-v923-w3x8-wh69",
+      "range": "<0.6.0",
+      "title": "Passport vulnerable to session regeneration when a users logs in or out"
+    },
+    {
+      "package": "moment",
+      "version": "2.30.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4p3w-j4w9-5jqw",
+      "range": ">=2.29.2 <2.31.0",
+      "title": "moment vulnerable to Path Traversal via crafted non-string locale name"
+    },
+    {
+      "package": "qs",
+      "version": "6.15.3",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-x5fp-wj9c-mxmx",
+      "range": ">=6.14.2 <=6.15.3",
+      "title": "qs array-limit bypass via bracket-key comma parsing"
+    },
+    {
+      "package": "qs",
+      "version": "6.15.3",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4mjr-xmp4-gh2g",
+      "range": ">=2.2.5 <6.16.0",
+      "title": "qs: Denial of Service via Attacker Controlled isBuffer"
+    },
+    {
+      "package": "uuid",
+      "version": "8.3.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-w5hq-g745-h8pq",
+      "range": "<11.1.1",
+      "title": "uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-q2pj-6v73-8rgj",
+      "range": "<0.3.26",
+      "title": "TypeORM vulnerable to SQL injection via crafted request to repository.save or repository.update"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-9ggv-8w38-r7pm",
+      "range": ">=0.1.12 <=0.3.28",
+      "title": "TypeORM: SQL Injection in UpdateQueryBuilder/SoftDeleteQueryBuilder orderBy (MySQL/MariaDB)"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-fx4w-v43j-vc45",
+      "range": "<0.3.0",
+      "title": "SQL injection in typeORM"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-2rp8-mm9q-fp49",
+      "range": "<0.3.31",
+      "title": " TypeORM: migration:generate template-literal code injection"
+    },
+    {
+      "package": "js-yaml",
+      "version": "4.1.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-h67p-54hq-rp68",
+      "range": ">=4.0.0 <=4.1.1",
+      "title": "JS-YAML: Quadratic-complexity DoS in merge key handling via repeated aliases"
+    },
+    {
+      "package": "js-yaml",
+      "version": "4.1.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-52cp-r559-cp3m",
+      "range": ">=4.0.0 <4.3.0",
+      "title": "js-yaml: YAML merge-key chains can force quadratic CPU consumption"
+    },
+    {
+      "package": "js-yaml",
+      "version": "4.1.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-5p4m-2wfm-xmqj",
+      "range": ">=4.0.0 <4.3.1",
+      "title": "JS-YAML: Quadratic CPU consumption in !!omap resolution (3.x and 4.x) — CVE-2026-59870 fix not backported"
+    },
+    {
+      "package": "js-yaml",
+      "version": "4.1.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-2883-xcg3-v3hh",
+      "range": ">=4.0.0 <4.3.2",
+      "title": "js-yaml: maxTotalMergeKeys does not limit CPU use for empty merge sources"
+    },
+    {
+      "package": "xml2js",
+      "version": "0.4.23",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-776f-qx25-q3cc",
+      "range": "<0.5.0",
+      "title": "xml2js is vulnerable to prototype pollution"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-q2pj-6v73-8rgj",
+      "range": "<0.3.26",
+      "title": "TypeORM vulnerable to SQL injection via crafted request to repository.save or repository.update"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-9ggv-8w38-r7pm",
+      "range": ">=0.1.12 <=0.3.28",
+      "title": "TypeORM: SQL Injection in UpdateQueryBuilder/SoftDeleteQueryBuilder orderBy (MySQL/MariaDB)"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-fx4w-v43j-vc45",
+      "range": "<0.3.0",
+      "title": "SQL injection in typeORM"
+    },
+    {
+      "package": "typeorm",
+      "version": "0.2.45",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-2rp8-mm9q-fp49",
+      "range": "<0.3.31",
+      "title": " TypeORM: migration:generate template-literal code injection"
+    },
+    {
+      "package": "mysql2",
+      "version": "2.2.5",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-rgwj-5xj2-c3m3",
+      "range": "<=3.23.0",
+      "title": "MySQL2: Unbounded zlib inflate in compressed MySQL protocol handler allows decompression-bomb DoS"
+    },
+    {
+      "package": "mysql2",
+      "version": "2.2.5",
+      "image": "core",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-fpw7-j2hg-69v5",
+      "range": "<3.9.4",
+      "title": "mysql2 Remote Code Execution (RCE) via the readCodeFor function"
+    },
+    {
+      "package": "mysql2",
+      "version": "2.2.5",
+      "image": "core",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-4rch-2fh8-94vw",
+      "range": "<3.9.7",
+      "title": "MySQL2 for Node Arbitrary Code Injection"
+    },
+    {
+      "package": "mysql2",
+      "version": "2.2.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-pmh2-wpjm-fj45",
+      "range": "<3.9.8",
+      "title": "mysql2 vulnerable to Prototype Pollution"
+    },
+    {
+      "package": "mysql2",
+      "version": "2.2.5",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-mqr2-w7wj-jjgr",
+      "range": "<3.9.3",
+      "title": "mysql2 cache poisoning vulnerability"
+    },
+    {
+      "package": "mysql2",
+      "version": "2.2.5",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-49j4-86m8-q2jw",
+      "range": "<3.9.4",
+      "title": "mysql2 vulnerable to Prototype Poisoning"
+    },
+    {
+      "package": "mysql2",
+      "version": "2.2.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-3f6p-5ww8-9rcr",
+      "range": "<3.22.0",
+      "title": "MySQL2: Auth Plugin Downgrade to mysql_clear_password Leaks Plaintext Credentials"
+    },
+    {
+      "package": "@sentry/nestjs",
+      "version": "10.25.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-6465-jgvq-jhgp",
+      "range": ">=10.11.0 <10.27.0",
+      "title": "Sentry's sensitive headers are leaked when `sendDefaultPii` is set to `true`"
+    },
+    {
+      "package": "@opentelemetry/core",
+      "version": "2.2.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-8988-4f7v-96qf",
+      "range": "<2.8.0",
+      "title": "OpenTelemetry Core: Unbounded memory allocation in W3C Baggage propagation"
+    },
+    {
+      "package": "@sentry/node",
+      "version": "10.25.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-6465-jgvq-jhgp",
+      "range": ">=10.11.0 <10.27.0",
+      "title": "Sentry's sensitive headers are leaked when `sendDefaultPii` is set to `true`"
+    },
+    {
+      "package": "@opentelemetry/core",
+      "version": "2.1.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-8988-4f7v-96qf",
+      "range": "<2.8.0",
+      "title": "OpenTelemetry Core: Unbounded memory allocation in W3C Baggage propagation"
+    },
+    {
+      "package": "@opentelemetry/instrumentation-knex",
+      "version": "0.49.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.65.0",
+      "title": "Multiple @opentelemetry/instrumentation-* packages expose database username via unconditional db.user span attribute"
+    },
+    {
+      "package": "@opentelemetry/instrumentation-mongoose",
+      "version": "0.51.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.67.0",
+      "title": "Multiple @opentelemetry/instrumentation-* packages expose database username via unconditional db.user span attribute"
+    },
+    {
+      "package": "@opentelemetry/instrumentation-mysql",
+      "version": "0.50.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.67.0",
+      "title": "Multiple @opentelemetry/instrumentation-* packages expose database username via unconditional db.user span attribute"
+    },
+    {
+      "package": "@opentelemetry/instrumentation-mysql2",
+      "version": "0.51.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.67.0",
+      "title": "Multiple @opentelemetry/instrumentation-* packages expose database username via unconditional db.user span attribute"
+    },
+    {
+      "package": "@opentelemetry/instrumentation-pg",
+      "version": "0.57.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.73.0",
+      "title": "Multiple @opentelemetry/instrumentation-* packages expose database username via unconditional db.user span attribute"
+    },
+    {
+      "package": "@opentelemetry/instrumentation-tedious",
+      "version": "0.23.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-qqmp-wf37-98f9",
+      "range": "<0.40.0",
+      "title": "Multiple @opentelemetry/instrumentation-* packages expose database username via unconditional db.user span attribute"
+    },
+    {
+      "package": "@sentry/node-core",
+      "version": "10.25.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-6465-jgvq-jhgp",
+      "range": ">=10.11.0 <10.27.0",
+      "title": "Sentry's sensitive headers are leaked when `sendDefaultPii` is set to `true`"
+    },
+    {
+      "package": "minimatch",
+      "version": "9.0.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-3ppc-4f35-3m26",
+      "range": ">=9.0.0 <9.0.6",
+      "title": "minimatch has a ReDoS via repeated wildcards with non-matching literal in pattern"
+    },
+    {
+      "package": "minimatch",
+      "version": "9.0.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-7r86-cg39-jmmj",
+      "range": ">=9.0.0 <9.0.7",
+      "title": "minimatch has ReDoS: matchOne() combinatorial backtracking via multiple non-adjacent GLOBSTAR segments"
+    },
+    {
+      "package": "minimatch",
+      "version": "9.0.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-23c5-xmqv-rm74",
+      "range": ">=9.0.0 <9.0.7",
+      "title": "minimatch ReDoS: nested *() extglobs generate catastrophically backtracking regular expressions"
+    },
+    {
+      "package": "brace-expansion",
+      "version": "2.0.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-mh99-v99m-4gvg",
+      "range": ">=2.0.0 <2.1.3",
+      "title": "brace-expansion: DoS via unbounded expansion length causing an out-of-memory process crash"
+    },
+    {
+      "package": "brace-expansion",
+      "version": "2.0.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-rgw5-rvv9-x895",
+      "range": ">=2.0.0 <2.1.4",
+      "title": "brace-expansion: DoS via unbounded intermediate arrays, bypassing the CVE-2026-14257 mitigation"
+    },
+    {
+      "package": "brace-expansion",
+      "version": "2.0.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-f886-m6hf-6m8v",
+      "range": ">=2.0.0 <2.0.3",
+      "title": "brace-expansion: Zero-step sequence causes process hang and memory exhaustion"
+    },
+    {
+      "package": "brace-expansion",
+      "version": "2.0.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-3jxr-9vmj-r5cp",
+      "range": ">=2.0.0 <2.1.2",
+      "title": "brace-expansion: DoS via exponential-time expansion of consecutive non-expanding {} groups"
+    },
+    {
+      "package": "brace-expansion",
+      "version": "2.0.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-6j4f-fj2g-mc7p",
+      "range": ">=2.0.0 <2.1.5",
+      "title": "brace-expansion: DoS via uncontrolled recursion in parseCommaParts causing stack exhaustion"
+    },
+    {
+      "package": "brace-expansion",
+      "version": "2.0.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-q2hr-2g5m-vwhr",
+      "range": ">=2.0.0 <2.1.7",
+      "title": "brace-expansion: Quadratic-time expansion of the `{a},b}` rewrite causes CPU denial of service"
+    },
+    {
+      "package": "brace-expansion",
+      "version": "2.0.2",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-qhr7-859c-m2p7",
+      "range": ">=2.0.0 <2.1.6",
+      "title": "brace-expansion: DoS via uncontrolled recursion on nested brace groups causing stack exhaustion"
+    },
+    {
+      "package": "qs",
+      "version": "6.14.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4mjr-xmp4-gh2g",
+      "range": ">=2.2.5 <6.16.0",
+      "title": "qs: Denial of Service via Attacker Controlled isBuffer"
+    },
+    {
+      "package": "qs",
+      "version": "6.14.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-q8mj-m7cp-5q26",
+      "range": ">=6.11.1 <=6.15.1",
+      "title": "qs has a remotely triggerable DoS: qs.stringify crashes with TypeError on null/undefined entries in comma-format arrays when encodeValuesOnly is set"
+    },
+    {
+      "package": "qs",
+      "version": "6.14.0",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-w7fw-mjwx-w883",
+      "range": ">=6.7.0 <=6.14.1",
+      "title": "qs's arrayLimit bypass in comma parsing allows denial of service"
+    },
+    {
+      "package": "qs",
+      "version": "6.14.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-6rw7-vpxm-498p",
+      "range": "<6.14.1",
+      "title": "qs's arrayLimit bypass in its bracket notation allows DoS via memory exhaustion"
+    },
+    {
+      "package": "urllib",
+      "version": "2.44.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-hq3h-g68c-hp78",
+      "range": "<=2.44.0",
+      "title": "urllib's cross-origin redirects preserve credential-bearing request headers, leading to potential credential leakage"
+    },
+    {
+      "package": "cookie",
+      "version": "0.4.0",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-pxg6-pf52-xh8x",
+      "range": "<0.7.0",
+      "title": "cookie accepts cookie name, path, and domain with out of bounds characters"
+    },
+    {
+      "package": "minimatch",
+      "version": "5.1.6",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-3ppc-4f35-3m26",
+      "range": ">=5.0.0 <5.1.7",
+      "title": "minimatch has a ReDoS via repeated wildcards with non-matching literal in pattern"
+    },
+    {
+      "package": "minimatch",
+      "version": "5.1.6",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-7r86-cg39-jmmj",
+      "range": ">=5.0.0 <5.1.8",
+      "title": "minimatch has ReDoS: matchOne() combinatorial backtracking via multiple non-adjacent GLOBSTAR segments"
+    },
+    {
+      "package": "minimatch",
+      "version": "5.1.6",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-23c5-xmqv-rm74",
+      "range": ">=5.0.0 <5.1.8",
+      "title": "minimatch ReDoS: nested *() extglobs generate catastrophically backtracking regular expressions"
+    },
+    {
+      "package": "tmp",
+      "version": "0.2.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-ph9p-34f9-6g65",
+      "range": "<0.2.6",
+      "title": "tmp has Path Traversal via unsanitized prefix/postfix that enables directory escape"
+    },
+    {
+      "package": "body-parser",
+      "version": "1.20.3",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-v422-hmwv-36x6",
+      "range": "<1.20.6",
+      "title": "body-parser vulnerable to denial of service when invalid limit value silently disables size enforcement"
+    },
+    {
+      "package": "qs",
+      "version": "6.13.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4mjr-xmp4-gh2g",
+      "range": ">=2.2.5 <6.16.0",
+      "title": "qs: Denial of Service via Attacker Controlled isBuffer"
+    },
+    {
+      "package": "qs",
+      "version": "6.13.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-q8mj-m7cp-5q26",
+      "range": ">=6.11.1 <=6.15.1",
+      "title": "qs has a remotely triggerable DoS: qs.stringify crashes with TypeError on null/undefined entries in comma-format arrays when encodeValuesOnly is set"
+    },
+    {
+      "package": "qs",
+      "version": "6.13.0",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-w7fw-mjwx-w883",
+      "range": ">=6.7.0 <=6.14.1",
+      "title": "qs's arrayLimit bypass in comma parsing allows denial of service"
+    },
+    {
+      "package": "qs",
+      "version": "6.13.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-6rw7-vpxm-498p",
+      "range": "<6.14.1",
+      "title": "qs's arrayLimit bypass in its bracket notation allows DoS via memory exhaustion"
+    },
+    {
+      "package": "path-to-regexp",
+      "version": "0.1.12",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-37ch-88jc-xwx2",
+      "range": "<0.1.13",
+      "title": "path-to-regexp vulnerable to Regular Expression Denial of Service via multiple route parameters"
+    },
+    {
+      "package": "http-proxy-middleware",
+      "version": "2.0.9",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-64mm-vxmg-q3vj",
+      "range": ">=0.16.0 <2.0.10",
+      "title": "http-proxy-middleware `router` host+path substring matching allows Host-header-driven backend routing bypass"
+    },
+    {
+      "package": "file-type",
+      "version": "16.5.4",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-5v7r-6r5c-r473",
+      "range": ">=13.0.0 <21.3.1",
+      "title": "file-type affected by infinite loop in ASF parser on malformed input with zero-size sub-header"
+    },
+    {
+      "package": "min-document",
+      "version": "2.19.0",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-rx8g-88g5-qh64",
+      "range": "<=2.19.0",
+      "title": "min-document vulnerable to prototype pollution"
+    },
+    {
+      "package": "phin",
+      "version": "2.9.3",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-x565-32qp-m3vf",
+      "range": "<3.7.1",
+      "title": "phin may include sensitive headers in subsequent requests after redirect"
+    },
+    {
+      "package": "js-yaml",
+      "version": "4.1.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-mh29-5h37-fv8m",
+      "range": ">=4.0.0 <4.1.1",
+      "title": "js-yaml has prototype pollution in merge (<<)"
+    },
+    {
+      "package": "js-yaml",
+      "version": "4.1.0",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-h67p-54hq-rp68",
+      "range": ">=4.0.0 <=4.1.1",
+      "title": "JS-YAML: Quadratic-complexity DoS in merge key handling via repeated aliases"
+    },
+    {
+      "package": "js-yaml",
+      "version": "4.1.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-52cp-r559-cp3m",
+      "range": ">=4.0.0 <4.3.0",
+      "title": "js-yaml: YAML merge-key chains can force quadratic CPU consumption"
+    },
+    {
+      "package": "js-yaml",
+      "version": "4.1.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-5p4m-2wfm-xmqj",
+      "range": ">=4.0.0 <4.3.1",
+      "title": "JS-YAML: Quadratic CPU consumption in !!omap resolution (3.x and 4.x) — CVE-2026-59870 fix not backported"
+    },
+    {
+      "package": "js-yaml",
+      "version": "4.1.0",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-2883-xcg3-v3hh",
+      "range": ">=4.0.0 <4.3.2",
+      "title": "js-yaml: maxTotalMergeKeys does not limit CPU use for empty merge sources"
+    },
+    {
+      "package": "flatted",
+      "version": "3.3.3",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-25h7-pfq9-p65f",
+      "range": "<3.4.0",
+      "title": "flatted vulnerable to unbounded recursion DoS in parse() revive phase"
+    },
+    {
+      "package": "flatted",
+      "version": "3.3.3",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-rf6f-7fwh-wjgh",
+      "range": "<=3.4.1",
+      "title": "Prototype Pollution via parse() in NodeJS flatted"
+    },
+    {
+      "package": "fast-xml-parser",
+      "version": "4.5.3",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-gh4j-gqv2-49f6",
+      "range": "<5.7.0",
+      "title": "fast-xml-parser XMLBuilder: XML Comment and CDATA Injection via Unescaped Delimiters"
+    },
+    {
+      "package": "fast-xml-parser",
+      "version": "4.5.3",
+      "image": "core",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-m7jm-9gc2-mpf2",
+      "range": ">=4.1.3 <4.5.4",
+      "title": "fast-xml-parser has an entity encoding bypass via regex injection in DOCTYPE entity names"
+    },
+    {
+      "package": "fast-xml-parser",
+      "version": "4.5.3",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-jmr7-xgp7-cmfj",
+      "range": ">=4.1.3 <4.5.4",
+      "title": "fast-xml-parser affected by DoS through entity expansion in DOCTYPE (no expansion limit)"
+    },
+    {
+      "package": "fast-xml-parser",
+      "version": "4.5.3",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-fj3w-jwp8-x2g3",
+      "range": ">=4.0.0-beta.0 <4.5.4",
+      "title": "fast-xml-parser has stack overflow in XMLBuilder with preserveOrder"
+    },
+    {
+      "package": "fast-xml-parser",
+      "version": "4.5.3",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-8gc5-j5rx-235r",
+      "range": ">=4.0.0-beta.3 <4.5.5",
+      "title": "fast-xml-parser affected by numeric entity expansion bypassing all entity expansion limits (incomplete fix for CVE-2026-26278)"
+    },
+    {
+      "package": "fast-xml-parser",
+      "version": "4.5.3",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-jp2q-39xq-3w4g",
+      "range": ">=4.0.0-beta.3 <4.5.5",
+      "title": "Entity Expansion Limits Bypassed When Set to Zero Due to JavaScript Falsy Evaluation in fast-xml-parser"
+    },
+    {
+      "package": "decode-uri-component",
+      "version": "0.2.2",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-vcc3-ghjq-m6fr",
+      "range": "<=0.4.2",
+      "title": "decode-uri-component: Denial of service via exponential decoding of malformed percent-encoded input"
+    },
+    {
+      "package": "xlsx",
+      "version": "0.17.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-4r6h-8v6p-xvw6",
+      "range": "<0.19.3",
+      "title": "Prototype Pollution in sheetJS"
+    },
+    {
+      "package": "xlsx",
+      "version": "0.17.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-5pgg-2g8v-p4x9",
+      "range": "<0.20.2",
+      "title": "SheetJS Regular Expression Denial of Service (ReDoS)"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-p6gq-j5cr-w38f",
+      "range": "<=9.0.0",
+      "title": "Nodemailer: Message-level raw option bypasses disableFileAccess/disableUrlAccess, enabling arbitrary file read and full-response SSRF in the delivered message"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-mm7p-fcc7-pg87",
+      "range": "<7.0.7",
+      "title": "Nodemailer: Email to an unintended domain can occur due to Interpretation Conflict"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-268h-hp4c-crq3",
+      "range": "<=8.0.8",
+      "title": "Nodemailer: CRLF injection in Nodemailer List-* header comments allows arbitrary message header injection"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-wqvq-jvpq-h66f",
+      "range": "<=8.0.8",
+      "title": "Nodemailer jsonTransport bypasses disableFileAccess and disableUrlAccess during message normalization"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-c7w3-x93f-qmm8",
+      "range": "<8.0.4",
+      "title": "Nodemailer has SMTP command injection due to unsanitized `envelope.size` parameter"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-vvjj-xcjg-gr5g",
+      "range": "<=8.0.4",
+      "title": "Nodemailer Vulnerable to SMTP Command Injection via CRLF in Transport name Option (EHLO/HELO) "
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-rcmh-qjqh-p98v",
+      "range": ">=3.0.0 <=7.0.10",
+      "title": "Nodemailer’s addressparser is vulnerable to DoS caused by recursive calls"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-8m3c-c648-2xjj",
+      "range": "<=9.1.0",
+      "title": "Nodemailer: resolveContent() on a MailMessage bypasses disableFileAccess/disableUrlAccess when called with the legacy signature"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-wmmp-3585-3rmp",
+      "range": "<9.1.0",
+      "title": "Nodemailer: IDN/Punycode domain allow-list bypass leads to email delivery to an attacker-controlled domain"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-2x7j-588g-ccc2",
+      "range": "<9.1.0",
+      "title": "Nodemailer: Quadratic (O(n²)) time complexity in addressparser allows remote denial of service via a crafted address list"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-cc9r-2j5m-2m83",
+      "range": ">=6.9.16 <9.1.0",
+      "title": "Nodemailer: Recipient-domain validation bypass via RFC 5322 comment mis-parsing leads to email delivery to an attacker-controlled domain"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-r7g4-qg5f-qqm2",
+      "range": "<=8.0.7",
+      "title": "Nodemailer: Improper TLS Certificate Validation in OAuth2 Token Fetch Enables Credential Interception"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-v53p-9fqp-m79j",
+      "range": "<=10.0.5",
+      "title": "Nodemailer: Quadratic backtracking in the addressparser free-text fallback allows remote denial of service"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-6vj9-mwq6-2f5v",
+      "range": ">=5.0.0 <10.0.2",
+      "title": "Nodemailer: Process-global DNS cache reuses TLS `servername` across transports, enabling cross-tenant SMTP credential disclosure"
+    },
+    {
+      "package": "nodemailer",
+      "version": "6.10.1",
+      "image": "core",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-8vvx-rff5-p5rq",
+      "range": "<10.0.2",
+      "title": "Nodemailer: Nested structured recipient arrays bypass the parser depth limit and cause stack exhaustion DoS"
+    },
+    {
+      "package": "sharp",
+      "version": "0.34.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-f88m-g3jw-g9cj",
+      "range": "<0.35.0",
+      "title": "sharp inherited vulnerabilities in libvips: CVE-2026-33327, CVE-2026-33328, CVE-2026-35590, CVE-2026-35591"
+    },
+    {
+      "package": "sharp",
+      "version": "0.34.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-rgj7-g3m4-5g8c",
+      "range": "<0.35.4",
+      "title": "sharp: Vulnerabilities in libheif: GHSA-g89c-p67h-r497 and GHSA-2jg2-4ch7-h545"
+    },
+    {
+      "package": "sharp",
+      "version": "0.34.5",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-wq5f-xc86-pv6w",
+      "range": "<0.35.5",
+      "title": "sharp : Vulnerability in librsvg dependency CVE-2026-96889"
+    },
+    {
+      "package": "nanoid",
+      "version": "3.3.11",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-28wg-ghj8-5hjv",
+      "range": "<3.3.16",
+      "title": "nanoid: non-secure generators can loop indefinitely with negative size"
+    },
+    {
+      "package": "nanoid",
+      "version": "3.3.11",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-2v37-7h3g-55p8",
+      "range": "<3.3.18",
+      "title": "nanoid: custom generators can loop indefinitely when size is zero"
+    },
+    {
+      "package": "nanoid",
+      "version": "3.3.11",
+      "image": "core",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-xwg4-73v4-xw9w",
+      "range": "<3.3.12",
+      "title": "nanoid: Integer Overflow or Wraparound"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-8h8q-6873-q5fj",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js Vulnerable to Denial of Service with Server Components"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-26hh-7cqf-hhc6",
+      "range": ">=16.0.0 <16.2.6",
+      "title": "Next.js has a Middleware / Proxy bypass in App Router applications via segment-prefetch routes - Incomplete Fix Follow-Up"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-3g8h-86w9-wvmq",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js's Middleware / Proxy redirects can be cache-poisoned"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-ffhc-5mcf-pf4q",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js vulnerable to cross-site scripting in App Router applications using CSP nonces"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-vfv6-92ff-j949",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js vulnerable to cache poisoning via collisions in React Server Component cache-busting"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-gx5p-jg67-6x7h",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js has cross-site scripting in beforeInteractive scripts with untrusted input"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-mg66-mrh9-m8jx",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js vulnerable to Denial of Service via connection exhaustion in applications using Cache Components"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-h64f-5h5j-jqjh",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js has a Denial of Service in the Image Optimization API"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-c4j6-fc7j-m34r",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js vulnerable to server-side request forgery in applications using WebSocket upgrades"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-492v-c6pp-mqqv",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js has a Middleware / Proxy bypass through dynamic route parameter injection"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-wfc6-r584-vfw7",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js vulnerable to cache poisoning in React Server Component responses"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-267c-6grr-h53f",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js has a Middleware / Proxy bypass in App Router applications via segment-prefetch routes"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-36qx-fr4f-26g5",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js has a Middleware / Proxy bypass in Pages Router applications using i18n"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-9g9p-9gw9-jx7f",
+      "range": ">=15.6.0-canary.0 <16.1.5",
+      "title": "Next.js self-hosted applications vulnerable to DoS via Image Optimizer remotePatterns configuration"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-h25m-26qc-wcjf",
+      "range": ">=16.1.0-canary.0 <16.1.5",
+      "title": "Next.js HTTP request deserialization can lead to DoS when using insecure React Server Components"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-ggv3-7p47-pfv8",
+      "range": ">=16.0.0-beta.0 <16.1.7",
+      "title": "Next.js: HTTP request smuggling in rewrites"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-3x4c-7xq6-9pq8",
+      "range": ">=16.0.0-beta.0 <16.1.7",
+      "title": "Next.js: Unbounded next/image disk cache growth can exhaust storage"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-h27x-g6w4-24gq",
+      "range": ">=16.0.1 <16.1.7",
+      "title": "Next.js: Unbounded postponed resume buffering can lead to DoS"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-mq59-m269-xvcx",
+      "range": ">=16.0.1 <16.1.7",
+      "title": "Next.js: null origin can bypass Server Actions CSRF checks"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-jcc7-9wpm-mj36",
+      "range": ">=16.0.1 <16.1.7",
+      "title": "Next.js: null origin can bypass dev HMR websocket CSRF checks"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-5f7q-jpqc-wp7h",
+      "range": ">=16.0.0-beta.0 <16.1.5",
+      "title": "Next.js has Unbounded Memory Consumption via PPR Resume Endpoint "
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-q4gf-8mx6-v5v3",
+      "range": ">=16.0.0-beta.0 <16.2.3",
+      "title": "Next.js has a Denial of Service with Server Components"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-89xv-2m56-2m9x",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Server-Side Request Forgery in Server Actions on custom servers"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-68g3-v927-f742",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Cache confusion of response bodies for requests with bodies"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-6gpp-xcg3-4w24",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Middleware / Proxy bypass in App Router applications using Turbopack and single locale"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-m99w-x7hq-7vfj",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Denial of Service in App Router using Server Actions"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4633-3j49-mh5q",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Cache confusion of response bodies for requests with bodies containing invalid UTF-8 byte sequences"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4c39-4ccg-62r3",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Unbounded Server Action payload in Edge runtime"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-p9j2-gv94-2wf4",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Server-Side Request Forgery in rewrites via attacker-controlled destination hostname"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-q8wf-6r8g-63ch",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Denial of Service in the Image Optimization API using SVGs"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-955p-x3mx-jcvp",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Unauthenticated disclosure of internal Server Function endpoints"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-cjq9-62q9-8jv4",
+      "range": ">=16.0.0 <16.3.8",
+      "title": "Next.js has Server-Side Request Forgery in Image Optimization"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-p293-qw3h-jr36",
+      "range": ">=16.0.0 <16.3.3",
+      "title": "Next.js: Unauthenticated Remote Code Execution on windows-hosted servers"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-2xp9-vwfh-vxw4",
+      "range": ">=16.0.0 <16.3.3",
+      "title": "Next.js: Unauthenticated Remote Code Execution in Image Optimization API when AVIF files are used"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-f87g-xv8r-7p7x",
+      "range": ">=16.0.0 <16.3.8",
+      "title": "Next.js has information disclosure in App Router metadata image routes via dynamicParams bypass"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-mcj8-r9mp-w47p",
+      "range": ">=16.0.0 <16.3.8",
+      "title": "Next.js has cache poisoning in SSG/ISR rendering that leads to cross-user content substitution and persistent denial of service"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4jqv-mc3x-m676",
+      "range": ">=16.0.0 <16.3.8",
+      "title": "Next.js has cache poisoning of SSG and ISR pages in self-hosted applications"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "portal",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-39w2-rjm5-chcv",
+      "range": ">=16.0.0 <16.3.8",
+      "title": "Next.js has information disclosure in development server's Model Context Protocol endpoint"
+    },
+    {
+      "package": "sharp",
+      "version": "0.34.5",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-f88m-g3jw-g9cj",
+      "range": "<0.35.0",
+      "title": "sharp inherited vulnerabilities in libvips: CVE-2026-33327, CVE-2026-33328, CVE-2026-35590, CVE-2026-35591"
+    },
+    {
+      "package": "sharp",
+      "version": "0.34.5",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-rgj7-g3m4-5g8c",
+      "range": "<0.35.4",
+      "title": "sharp: Vulnerabilities in libheif: GHSA-g89c-p67h-r497 and GHSA-2jg2-4ch7-h545"
+    },
+    {
+      "package": "sharp",
+      "version": "0.34.5",
+      "image": "portal",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-wq5f-xc86-pv6w",
+      "range": "<0.35.5",
+      "title": "sharp : Vulnerability in librsvg dependency CVE-2026-96889"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-8h8q-6873-q5fj",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js Vulnerable to Denial of Service with Server Components"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-26hh-7cqf-hhc6",
+      "range": ">=16.0.0 <16.2.6",
+      "title": "Next.js has a Middleware / Proxy bypass in App Router applications via segment-prefetch routes - Incomplete Fix Follow-Up"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-3g8h-86w9-wvmq",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js's Middleware / Proxy redirects can be cache-poisoned"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-ffhc-5mcf-pf4q",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js vulnerable to cross-site scripting in App Router applications using CSP nonces"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-vfv6-92ff-j949",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js vulnerable to cache poisoning via collisions in React Server Component cache-busting"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-gx5p-jg67-6x7h",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js has cross-site scripting in beforeInteractive scripts with untrusted input"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-mg66-mrh9-m8jx",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js vulnerable to Denial of Service via connection exhaustion in applications using Cache Components"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-h64f-5h5j-jqjh",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js has a Denial of Service in the Image Optimization API"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-c4j6-fc7j-m34r",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js vulnerable to server-side request forgery in applications using WebSocket upgrades"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-492v-c6pp-mqqv",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js has a Middleware / Proxy bypass through dynamic route parameter injection"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-wfc6-r584-vfw7",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js vulnerable to cache poisoning in React Server Component responses"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-267c-6grr-h53f",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js has a Middleware / Proxy bypass in App Router applications via segment-prefetch routes"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-36qx-fr4f-26g5",
+      "range": ">=16.0.0 <16.2.5",
+      "title": "Next.js has a Middleware / Proxy bypass in Pages Router applications using i18n"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-9g9p-9gw9-jx7f",
+      "range": ">=15.6.0-canary.0 <16.1.5",
+      "title": "Next.js self-hosted applications vulnerable to DoS via Image Optimizer remotePatterns configuration"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-h25m-26qc-wcjf",
+      "range": ">=16.1.0-canary.0 <16.1.5",
+      "title": "Next.js HTTP request deserialization can lead to DoS when using insecure React Server Components"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-ggv3-7p47-pfv8",
+      "range": ">=16.0.0-beta.0 <16.1.7",
+      "title": "Next.js: HTTP request smuggling in rewrites"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-3x4c-7xq6-9pq8",
+      "range": ">=16.0.0-beta.0 <16.1.7",
+      "title": "Next.js: Unbounded next/image disk cache growth can exhaust storage"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-h27x-g6w4-24gq",
+      "range": ">=16.0.1 <16.1.7",
+      "title": "Next.js: Unbounded postponed resume buffering can lead to DoS"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-mq59-m269-xvcx",
+      "range": ">=16.0.1 <16.1.7",
+      "title": "Next.js: null origin can bypass Server Actions CSRF checks"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-jcc7-9wpm-mj36",
+      "range": ">=16.0.1 <16.1.7",
+      "title": "Next.js: null origin can bypass dev HMR websocket CSRF checks"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-5f7q-jpqc-wp7h",
+      "range": ">=16.0.0-beta.0 <16.1.5",
+      "title": "Next.js has Unbounded Memory Consumption via PPR Resume Endpoint "
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-q4gf-8mx6-v5v3",
+      "range": ">=16.0.0-beta.0 <16.2.3",
+      "title": "Next.js has a Denial of Service with Server Components"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-89xv-2m56-2m9x",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Server-Side Request Forgery in Server Actions on custom servers"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-68g3-v927-f742",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Cache confusion of response bodies for requests with bodies"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-6gpp-xcg3-4w24",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Middleware / Proxy bypass in App Router applications using Turbopack and single locale"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-m99w-x7hq-7vfj",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Denial of Service in App Router using Server Actions"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4633-3j49-mh5q",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Cache confusion of response bodies for requests with bodies containing invalid UTF-8 byte sequences"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4c39-4ccg-62r3",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Unbounded Server Action payload in Edge runtime"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-p9j2-gv94-2wf4",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Server-Side Request Forgery in rewrites via attacker-controlled destination hostname"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-q8wf-6r8g-63ch",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Denial of Service in the Image Optimization API using SVGs"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-955p-x3mx-jcvp",
+      "range": ">=16.0.0 <16.2.11",
+      "title": "Next.js: Unauthenticated disclosure of internal Server Function endpoints"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-cjq9-62q9-8jv4",
+      "range": ">=16.0.0 <16.3.8",
+      "title": "Next.js has Server-Side Request Forgery in Image Optimization"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-p293-qw3h-jr36",
+      "range": ">=16.0.0 <16.3.3",
+      "title": "Next.js: Unauthenticated Remote Code Execution on windows-hosted servers"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "critical",
+      "url": "https://github.com/advisories/GHSA-2xp9-vwfh-vxw4",
+      "range": ">=16.0.0 <16.3.3",
+      "title": "Next.js: Unauthenticated Remote Code Execution in Image Optimization API when AVIF files are used"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-f87g-xv8r-7p7x",
+      "range": ">=16.0.0 <16.3.8",
+      "title": "Next.js has information disclosure in App Router metadata image routes via dynamicParams bypass"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-mcj8-r9mp-w47p",
+      "range": ">=16.0.0 <16.3.8",
+      "title": "Next.js has cache poisoning in SSG/ISR rendering that leads to cross-user content substitution and persistent denial of service"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "moderate",
+      "url": "https://github.com/advisories/GHSA-4jqv-mc3x-m676",
+      "range": ">=16.0.0 <16.3.8",
+      "title": "Next.js has cache poisoning of SSG and ISR pages in self-hosted applications"
+    },
+    {
+      "package": "next",
+      "version": "16.1.0",
+      "image": "admin",
+      "severity": "low",
+      "url": "https://github.com/advisories/GHSA-39w2-rjm5-chcv",
+      "range": ">=16.0.0 <16.3.8",
+      "title": "Next.js has information disclosure in development server's Model Context Protocol endpoint"
+    },
+    {
+      "package": "sharp",
+      "version": "0.34.5",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-f88m-g3jw-g9cj",
+      "range": "<0.35.0",
+      "title": "sharp inherited vulnerabilities in libvips: CVE-2026-33327, CVE-2026-33328, CVE-2026-35590, CVE-2026-35591"
+    },
+    {
+      "package": "sharp",
+      "version": "0.34.5",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-rgj7-g3m4-5g8c",
+      "range": "<0.35.4",
+      "title": "sharp: Vulnerabilities in libheif: GHSA-g89c-p67h-r497 and GHSA-2jg2-4ch7-h545"
+    },
+    {
+      "package": "sharp",
+      "version": "0.34.5",
+      "image": "admin",
+      "severity": "high",
+      "url": "https://github.com/advisories/GHSA-wq5f-xc86-pv6w",
+      "range": "<0.35.5",
+      "title": "sharp : Vulnerability in librsvg dependency CVE-2026-96889"
+    }
+  ]
+}

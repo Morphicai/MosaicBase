@@ -1,5 +1,6 @@
 {
   "name": "@optimus/marketing-service",
+  "license": "MIT",
   "version": "0.0.1",
   "private": true,
   "description": "营销域业务子服务: activity / appointment / reward-claim-record",

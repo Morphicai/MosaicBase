@@ -1,5 +1,6 @@
 {
   "name": "@optimus/agent-service",
+  "license": "MIT",
   "version": "1.0.0",
   "private": true,
   "description": "Optimus Agent 服务：pi-agent-core 引擎的独立 ESM 进程，以'外部后端'范式接入平台",

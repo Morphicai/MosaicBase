@@ -1,5 +1,6 @@
 {
   "name": "@optimus/auth-provider-remote-sample",
+  "license": "MIT",
   "version": "1.0.0",
   "description": "Reference Remote Provider microservice protocol implementation",
   "private": true,

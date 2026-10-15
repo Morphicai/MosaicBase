@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Optimus 平台能力客户端：OSS 上传 / 短链 / 环境信息的服务端封装，零运行时第三方依赖",
   "author": "Optimus Team <team@example.com>",
-  "license": "ISC",
+  "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [

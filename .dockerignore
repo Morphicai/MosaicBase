@@ -61,3 +61,8 @@ packages/brand/design
 Dockerfile*
 docker-compose*.yml
 .dockerignore
+
+# Distribution notices remain in every runtime image.
+!THIRD_PARTY_NOTICES.md
+!packages/mosaic-admin/src/components/ui/LICENSE.md
+!packages/mosaic-admin/vendor/SHADCN_LICENSE.md

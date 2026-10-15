@@ -1,5 +1,6 @@
 {
   "name": "@optimus/order-service",
+  "license": "MIT",
   "version": "0.0.1",
   "private": true,
   "description": "订单域业务子服务: order / payment callback",

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const files = [...new Set(execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean))];
-const roots = new Set(['README.md', 'ARCHITECTURE.md', 'ROADMAP.md', 'TASKS.md', 'AGENTS.md', 'CLAUDE.md', '.birdview/README.md']);
+const roots = new Set(['README.md', 'ARCHITECTURE.md', 'ROADMAP.md', 'TASKS.md', 'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md', '.birdview/README.md']);
 const maintained = file => file.endsWith('.md') && (roots.has(file) ||
   file.startsWith('docs/') && !file.startsWith('docs/history/') ||
   file.startsWith('openspec/') && !file.startsWith('openspec/changes/archive/') ||

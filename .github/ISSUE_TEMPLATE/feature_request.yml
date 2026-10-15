@@ -1,0 +1,16 @@
+name: Feature request
+description: Describe a user task and the behavior that would help complete it.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: User task and current limitation
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired behavior
+      description: Include a concrete example and acceptance criteria.
+    validations:
+      required: true

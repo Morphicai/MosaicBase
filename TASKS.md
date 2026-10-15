@@ -8,6 +8,7 @@ Public Build 当前推进开源资料/安全和同版候选，后台板块、Por
 
 | 变更 | 真实剩余范围 |
 | --- | --- |
+| [开源准备](openspec/changes/public-build-open-source-readiness/tasks.md) | 生产依赖风险修复/复核，公开安全渠道与同版交付材料；MIT版权主体已确认为Morphix |
 | [账号标识归属](openspec/changes/auth-account-identifier-ownership/tasks.md) | 真实多供应商 Google 原始主体/证明对照；fixture 不代替实际对照 |
 | [原生身份方式](openspec/changes/auth-local-identity-providers/tasks.md) | 原生短信厂商、phone OTP/换绑/恢复及投递验收；Supabase OTP 已独立交付 |
 | [Auth Core 独立部署](openspec/changes/auth-service-extraction/tasks.md) | 尚未实施；目前 Core 在 optimus-api，Better Auth 微服务是供应商 |
@@ -29,7 +30,6 @@ Public Build 当前推进开源资料/安全和同版候选，后台板块、Por
 ## 平台与前端债务
 
 - 新后台/API/SDK、C端参考与独立扩展/Skill已有独立验收；发布前继续开源资料/安全、公网和同版候选复验。详细证据见[后台清单](docs/public-build/ADMIN_FUNCTION_VERIFICATION.md)，顺序见[执行计划](docs/public-build/EXECUTION_PLAN.md)。
-- 发布范围对齐：PB-10/T12仍保留完整恢复要求，需显式反映T09延期决定；A-08容器持久化先验，不补勾未做的跨实例恢复。
 - Public Build 部署与整版发布：新后台基础能力已按独立变更验收，Docker/Caddy、公开指南、实际演示和整版候选验收继续按[主需求状态表](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)推进。AI 翻译等待 Agent 基础，备份恢复明确延期。
 - 旧包 scope、CLI、变量、请求头及代码层品牌统一迁移：新代码先用 Mosaic，存量按[命名约定](docs/BRAND.md#命名迁移约定)另建变更处理。
 - order-service 运营角色的 order/product 权限范围需业务决策，不能仅因其他资源成对授权而自动加权。
