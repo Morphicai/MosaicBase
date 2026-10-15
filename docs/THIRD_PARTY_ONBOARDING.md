@@ -3,8 +3,8 @@
 > 给**外部供应商/外包团队**交付一个 L2 业务服务时使用。
 > 一方/二方（内部团队）接入见 `ARCHITECTURE.md` §三 的 L2 检查清单，约束更松。
 >
-> 底层原则：**边界靠机制，不靠约定。** 下面每一条"不给"，都不是靠对方守规矩，
-> 而是架构上他们物理拿不到。
+> 底层原则：**边界靠运行时授权和数据隔离。** 开源代码可见不代表拥有平台权限；
+> 接入只消费公开契约，不依赖修改核心或共享数据库。
 
 ---
 
@@ -23,8 +23,7 @@
 
 - **主密钥 `SERVICE_TOKEN_SECRET`** —— 持有它等于能签发**任意服务**的身份。
   平台专有，任何情况下不下发
-- **optimus-api 源码 / 其它业务服务源码** —— L2 只能通过 HTTP 消费 L1，
-  他们不需要也拿不到
+- **平台核心修改或其它业务内部实现依赖** —— L2 通过 HTTP/API 消费 L1，不要求修改核心或读取其它业务表；源码公开与运行权限是不同边界
 - **平台数据库连接** —— 三方服务必须用自己独立的数据库实例（见 §四）
 - **未脱敏的生产数据** —— 开发和测试一律用脱敏样本
 
@@ -33,18 +32,7 @@
 平台持有主密钥，各服务的签名密钥由 `HKDF-SHA256(主密钥, serviceKey)` 派生。
 给三方的是**派生结果**，不是主密钥。
 
-```bash
-# 平台侧生成（在能读到 SERVICE_TOKEN_SECRET 的环境执行）
-node -e '
-const { hkdfSync } = require("node:crypto");
-const master = process.env.SERVICE_TOKEN_SECRET;
-const serviceKey = process.argv[1];
-console.log(Buffer.from(hkdfSync("sha256",
-  Buffer.from(master, "utf8"),
-  Buffer.from("optimus-service-token-v1", "utf8"),
-  Buffer.from(serviceKey, "utf8"), 32)).toString("hex"));
-' vendor-activity-service
-```
+派生在能访问主密钥的受保护平台进程中完成，结果直接交付受保护Secret Store或权限受限的一次性交付文件。不要打印到标准输出、Agent日志、仓库或IM。接收方通过自己的Secret Store/可视化环境编辑器完成配置，运行时使用`mx-env run`注入；平台主密钥不离开平台进程。
 
 对方把这个值配成自己的 `SERVICE_IDENTITY_SECRET`，并固定配置
 `OPTIMUS_SERVICE_KEY=<平台分配的 key>`，即可用无参数 `getServiceToken()` 自签；
@@ -61,7 +49,7 @@ console.log(Buffer.from(hkdfSync("sha256",
 
 登记为 `enabled` 之前，逐项确认：
 
-- [ ] `trustLevel` 已设为 `third-party`（**不是默认的 first-party**）
+- [ ] `trustLevel` 已设为 `third-party`（后台新建和发现入口显式使用third-party；Core直接登记缺省仍为first-party，必须显式设置）
 - [ ] `grants` 按最小必要授予。三方默认为空，每一项都要显式给，并记录授予理由
 - [ ] **数据库实例独立于平台**，不共用 `optimus` 库、不共用实例
 - [ ] 服务暴露了 `/health` 与 `/metrics-lite`（通过 Internal Plane 探测）

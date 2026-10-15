@@ -13,8 +13,8 @@ export type ServiceEntry = {
     parentKey?: string;
     menuTitle?: string;
     menuIcon?: string;
-    permCode?: string;
-    permCodes?: string[];
+    permCode?: string | null;
+    permCodes?: string[] | null;
     healthPath?: string;
     metricsPath?: string;
     toolsPath?: string;
@@ -35,11 +35,19 @@ export type ServiceStatus = {
     checkedAt: string;
     metrics?: Record<string, unknown>;
 };
+export type ServiceEvent = {
+    id: number;
+    type: string;
+    source: string;
+    by: string | null;
+    payload: unknown;
+    createdAt: string;
+};
 export type ServiceWorkspace = {
     entries: ServiceEntry[];
     statuses: ServiceStatus[];
     manifests: Array<Record<string, unknown>>;
-    events: Array<Record<string, unknown>>;
+    events: ServiceEvent[];
 };
 export async function serviceWorkspace(
     token: string,
@@ -51,11 +59,11 @@ export async function serviceWorkspace(
             "system/services/manifests",
             token,
         ),
-        core<Array<Record<string, unknown>>>("system/events?limit=30", token),
+        core<ServiceEvent[]>("system/events?limit=30", token),
     ]);
     return { entries, statuses, manifests, events };
 }
-const key = "[a-z][a-z0-9-]{0,63}";
+const key = "[a-z][a-z0-9-]{0,49}";
 const routes: Array<[string, string, string]> = [
     ["GET", "services", "system/services"],
     ["GET", "services/status", "system/services/status"],

@@ -31,9 +31,9 @@ export interface ServiceEntry {
     /** Gateway 业务域 scope，由平台分配，不由 manifest 自声明。 */
     scope?: string;
     /** 访问权限码。空=仅 ServiceOps 可见,缺省从紧 */
-    permCode?: string;
+    permCode?: string | null;
     /** 应用顶层入口的多个内部模块权限，任一命中即可显示应用入口 */
-    permCodes?: string[];
+    permCodes?: string[] | null;
     /** Agent 工具声明端点(相对路径) */
     toolsPath?: string;
     /** zone 专用:该 zone 负责的 URL 前缀(全域唯一),主 zone 据此生成 rewrites */
@@ -73,10 +73,36 @@ const PREFIX_RE = /^\/[a-z][a-z0-9-]{0,49}$/;
 const RESERVED_PREFIXES = ["/api", "/auth", "/embed"];
 const SCOPE_RE = /^[a-z][a-z0-9-]{0,49}$/;
 const RESERVED_SCOPES = new Set([
-    "api", "admin", "internal", "auth", "system", "health", "docs", "public",
-    "dictionary", "i18n", "user-data", "client-user", "category", "form", "document", "site",
-    "article", "article-version", "environment", "perm", "role", "user", "service",
-    "backups", "hooks", "proxy", "files", "ai", "operation-log", "setup",
+    "api",
+    "admin",
+    "internal",
+    "auth",
+    "system",
+    "health",
+    "docs",
+    "public",
+    "dictionary",
+    "i18n",
+    "user-data",
+    "client-user",
+    "category",
+    "form",
+    "document",
+    "site",
+    "article",
+    "article-version",
+    "environment",
+    "perm",
+    "role",
+    "user",
+    "service",
+    "backups",
+    "hooks",
+    "proxy",
+    "files",
+    "ai",
+    "operation-log",
+    "setup",
 ]);
 const GATEWAY_PLANES = new Set(["page", "publicApi", "admin", "internal"]);
 const LOCAL_PATH_RE = /^\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$/;
@@ -95,18 +121,15 @@ function toEntry(row: ServiceRegistryEntity): { key: string; sortOrder: number }
         entryType: row.entryType,
         // scope 入口只能返回 Gateway 地址；数据库里的旧直连 embedUrl 只作为迁移历史，
         // 不得再被浏览器拿去绕过 Gateway。
-        embedUrl: row.scope && row.entryType === "embed"
-            ? `${gatewayOrigin()}/admin/${row.scope}/`
-            : row.embedUrl ?? undefined,
+        embedUrl:
+            row.scope && row.entryType === "embed"
+                ? `${gatewayOrigin()}/admin/${row.scope}/`
+                : row.embedUrl ?? undefined,
         menuTitle: row.menuTitle ?? undefined,
         menuIcon: row.menuIcon ?? undefined,
         scope: row.scope ?? undefined,
         permCode: row.permCode ?? undefined,
-        permCodes: Array.isArray(row.permCodes)
-            ? row.permCodes
-            : row.permCode
-              ? [row.permCode]
-              : undefined,
+        permCodes: Array.isArray(row.permCodes) ? row.permCodes : row.permCode ? [row.permCode] : undefined,
         pathPrefix: row.pathPrefix ?? undefined,
         gatewayTargets: row.gatewayTargets ?? undefined,
         gatewayConfigVersion: row.gatewayConfigVersion ?? 1,
@@ -125,16 +148,14 @@ function toEntry(row: ServiceRegistryEntity): { key: string; sortOrder: number }
  * 使用——探测/菜单/Agent 工具/zone 路由四个消费者用的是 toEntry(),
  * Observed_Install_State 是平台内部治理状态,不该混进那四个对外形状。
  */
-function toGovernanceEntry(
-    row: ServiceRegistryEntity,
-): { key: string; sortOrder: number } & ServiceEntry & {
-    builtin: boolean;
-    installStatus: ServiceRegistryEntity["installStatus"];
-    installFingerprint: string | null;
-    installedAt: Date | null;
-    installFailedAt: Date | null;
-    installError: string | null;
-} {
+function toGovernanceEntry(row: ServiceRegistryEntity): { key: string; sortOrder: number } & ServiceEntry & {
+        builtin: boolean;
+        installStatus: ServiceRegistryEntity["installStatus"];
+        installFingerprint: string | null;
+        installedAt: Date | null;
+        installFailedAt: Date | null;
+        installError: string | null;
+    } {
     return {
         ...toEntry(row),
         builtin: isBuiltinCoreServiceKey(row.key),
@@ -282,11 +303,20 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     async resolveGatewayTarget(
         scope: string,
         plane: "page" | "publicApi" | "admin" | "internal",
-    ): Promise<{ scope: string; plane: string; serviceKey: string; baseUrl: string; basePath: string; entryType: "none" | "embed" | "zone" } | null> {
+    ): Promise<{
+        scope: string;
+        plane: string;
+        serviceKey: string;
+        baseUrl: string;
+        basePath: string;
+        entryType: "none" | "embed" | "zone";
+    } | null> {
         const owner = await this.repo.findOne({ where: { scope } });
         if (!owner || owner.enabled === false || !owner.scope) return null;
         const configured = owner.gatewayTargets?.[plane];
-        const target = configured?.serviceKey ? await this.repo.findOne({ where: { key: configured.serviceKey } }) : owner;
+        const target = configured?.serviceKey
+            ? await this.repo.findOne({ where: { key: configured.serviceKey } })
+            : owner;
         if (!target || target.enabled === false) return null;
         return {
             scope,
@@ -364,9 +394,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
 
         // 谁被当作父引用了(且父自身可见)——纯分组节点靠这个被带进结果
         const parentKeys = new Set(
-            embeddable
-                .map((e) => e.parentKey)
-                .filter((k): k is string => !!k && visibleKeys.has(k)),
+            embeddable.map((e) => e.parentKey).filter((k): k is string => !!k && visibleKeys.has(k)),
         );
 
         // 有父且父可见 = 归组;父不可见/不存在的一律按顶层处理(规则 2)
@@ -455,11 +483,11 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
                 throw new BadRequestException(`scope ${scope} 已被 ${scopeOwner.key} 占用`);
             }
         }
-        const gatewayTargets = entry.gatewayTargets !== undefined
-            ? entry.gatewayTargets
-            : existing?.gatewayTargets ?? null;
+        const gatewayTargets =
+            entry.gatewayTargets !== undefined ? entry.gatewayTargets : existing?.gatewayTargets ?? null;
         await this.assertGatewayTargets(gatewayTargets, key);
-        const gatewayConfigChanged = !existing ||
+        const gatewayConfigChanged =
+            !existing ||
             existing.scope !== scope ||
             JSON.stringify(existing.gatewayTargets ?? null) !== JSON.stringify(gatewayTargets ?? null);
         const gatewayConfigVersion = existing
@@ -468,26 +496,23 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         const gatewayConfigRevision = gatewayConfigChanged
             ? gatewayConfigFingerprint(scope, gatewayTargets, gatewayConfigVersion)
             : existing?.gatewayConfigRevision ?? gatewayConfigFingerprint(scope, gatewayTargets, gatewayConfigVersion);
-        // embedUrl/menuTitle/menuIcon/permCode/permCodes 五个字段:省略时回退到
-        // existing（保留原值），与 scope/gatewayTargets/trustLevel/grants 四个
-        // 字段的语义保持一致（entryType 已在上方解析为 resolvedEntryType，
-        // 复用同一个值，不重复判断）——这是本次修复前的一个真实缺口：这六个
-        // 字段此前省略时永远回退到硬编码默认值（"none"/null），会把 manifest
-        // 拉取协议辛苦按 REVIEW_FIELDS 流程审批过的字段静默清空复位。当前唯一
-        // 消费方 optimus-ui 的编辑表单每次都发送完整对象，不会触发这个问题，
-        // 但任何脚本化/未来的第二个前端调用都会踩到，属于 API 本身的健壮性
-        // 缺陷，不是只在特定调用方下才存在的问题（见 TASKS.md 2026-09-21 记录）。
+        // Omitted entry metadata preserves the stored value; explicit null clears permissions.
         const entryType = resolvedEntryType;
-        const permCodes = entry.permCodes !== undefined
-            ? entry.permCodes
-            : entry.permCode !== undefined
-              ? [entry.permCode]
-              : existing?.permCodes ?? null;
-        const permCode = entry.permCode !== undefined
-            ? entry.permCode
-            : entry.permCodes !== undefined
-              ? permCodes?.[0] ?? null
-              : existing?.permCode ?? null;
+        const suppliedPermCode = entry.permCode?.trim() || null;
+        const permCodes =
+            entry.permCodes !== undefined
+                ? entry.permCodes
+                : entry.permCode !== undefined
+                ? suppliedPermCode
+                    ? [suppliedPermCode]
+                    : null
+                : existing?.permCodes ?? null;
+        const permCode =
+            entry.permCode !== undefined
+                ? suppliedPermCode
+                : entry.permCodes !== undefined
+                ? permCodes?.[0] ?? null
+                : existing?.permCode ?? null;
         const embedUrl = entry.embedUrl !== undefined ? entry.embedUrl : existing?.embedUrl ?? null;
         const menuTitle = entry.menuTitle !== undefined ? entry.menuTitle : existing?.menuTitle ?? null;
         const menuIcon = entry.menuIcon !== undefined ? entry.menuIcon : existing?.menuIcon ?? null;
@@ -510,13 +535,14 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             gatewayTargets,
             gatewayConfigVersion,
             gatewayConfigRevision,
-            gatewayConfigPrevious: existing && gatewayConfigChanged
-                ? {
-                    scope: existing.scope ?? null,
-                    gatewayTargets: existing.gatewayTargets ?? null,
-                    version: existing.gatewayConfigVersion || 1,
-                }
-                : existing?.gatewayConfigPrevious ?? null,
+            gatewayConfigPrevious:
+                existing && gatewayConfigChanged
+                    ? {
+                          scope: existing.scope ?? null,
+                          gatewayTargets: existing.gatewayTargets ?? null,
+                          version: existing.gatewayConfigVersion || 1,
+                      }
+                    : existing?.gatewayConfigPrevious ?? null,
             trustLevel,
             // 只有全新登记才落默认授权集。更新时不传 grants = 保持原样,
             // 否则改个 name 就会把管理员精心收窄过的授权悄悄重置回默认值
@@ -533,29 +559,42 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     }
 
     /** 只允许回到上一份平台配置；回滚本身也产生新版本，避免覆盖审计事实。 */
-    async rollbackGatewayConfig(key: string, by: string): Promise<{ key: string; rolledBack: boolean; version: number }> {
+    async rollbackGatewayConfig(
+        key: string,
+        by: string,
+    ): Promise<{ key: string; rolledBack: boolean; version: number }> {
         const existing = await this.repo.findOne({ where: { key } });
         if (!existing) throw new NotFoundException(`服务不存在: ${key}`);
         const previous = existing.gatewayConfigPrevious;
         if (!previous) return { key, rolledBack: false, version: existing.gatewayConfigVersion || 1 };
         if (previous.scope) {
             const owner = await this.repo.findOne({ where: { scope: previous.scope } });
-            if (owner && owner.key !== key) throw new BadRequestException(`回滚 scope ${previous.scope} 已被 ${owner.key} 占用`);
+            if (owner && owner.key !== key)
+                throw new BadRequestException(`回滚 scope ${previous.scope} 已被 ${owner.key} 占用`);
         }
-        await this.assertGatewayTargets(previous.gatewayTargets as Record<string, { serviceKey: string; basePath?: string }> | null, key);
+        await this.assertGatewayTargets(
+            previous.gatewayTargets as Record<string, { serviceKey: string; basePath?: string }> | null,
+            key,
+        );
         const version = (existing.gatewayConfigVersion || 1) + 1;
         const current = {
             scope: existing.scope ?? null,
             gatewayTargets: existing.gatewayTargets ?? null,
             version: existing.gatewayConfigVersion || 1,
         };
-        await this.repo.save(Object.assign(existing, {
-            scope: previous.scope ?? null,
-            gatewayTargets: previous.gatewayTargets ?? null,
-            gatewayConfigVersion: version,
-            gatewayConfigRevision: gatewayConfigFingerprint(previous.scope ?? null, previous.gatewayTargets as any, version),
-            gatewayConfigPrevious: current,
-        }));
+        await this.repo.save(
+            Object.assign(existing, {
+                scope: previous.scope ?? null,
+                gatewayTargets: previous.gatewayTargets ?? null,
+                gatewayConfigVersion: version,
+                gatewayConfigRevision: gatewayConfigFingerprint(
+                    previous.scope ?? null,
+                    previous.gatewayTargets as any,
+                    version,
+                ),
+                gatewayConfigPrevious: current,
+            }),
+        );
         await this.emitSafe("service.gateway.rollback", key, { version, previous }, by);
         return { key, rolledBack: true, version };
     }
@@ -635,7 +674,8 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         if (entry.entryType === "embed") {
             // 有 scope 的 embed 地址由平台统一生成 /admin/{scope}/，不接受
             // 浏览器直连 target；未接入 Gateway 的遗留条目才允许保留显式 URL。
-            if (!entry.embedUrl && !entry.scope) throw new BadRequestException("entryType=embed 时需先填写 scope 或 embedUrl");
+            if (!entry.embedUrl && !entry.scope)
+                throw new BadRequestException("entryType=embed 时需先填写 scope 或 embedUrl");
             if (entry.embedUrl) this.assertUrl(entry.embedUrl, "embedUrl");
         }
         if (entry.entryType === "zone") {
@@ -654,7 +694,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         if (entry.permCode && !validatePermissionCode(entry.permCode)) {
             throw new BadRequestException("permCode 需为具体三段权限码(namespace:resource:action)");
         }
-        if (entry.permCodes !== undefined) {
+        if (entry.permCodes !== undefined && entry.permCodes !== null) {
             if (!Array.isArray(entry.permCodes) || entry.permCodes.length === 0) {
                 throw new BadRequestException("permCodes 需为至少包含一个具体权限码的数组");
             }
@@ -675,13 +715,17 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             if (!target?.serviceKey || !KEY_RE.test(target.serviceKey)) {
                 throw new BadRequestException(`gatewayTargets.${plane}.serviceKey 无效`);
             }
-            if (target.basePath !== undefined && target.basePath !== "" && (!LOCAL_PATH_RE.test(target.basePath) || target.basePath.includes(".."))) {
+            if (
+                target.basePath !== undefined &&
+                target.basePath !== "" &&
+                (!LOCAL_PATH_RE.test(target.basePath) || target.basePath.includes(".."))
+            ) {
                 throw new BadRequestException(`gatewayTargets.${plane}.basePath 需为相对路径`);
             }
-            const targetRow = target.serviceKey === ownerKey
-                ? true
-                : await this.repo.findOne({ where: { key: target.serviceKey } });
-            if (!targetRow) throw new BadRequestException(`gatewayTargets.${plane} 目标服务不存在: ${target.serviceKey}`);
+            const targetRow =
+                target.serviceKey === ownerKey ? true : await this.repo.findOne({ where: { key: target.serviceKey } });
+            if (!targetRow)
+                throw new BadRequestException(`gatewayTargets.${plane} 目标服务不存在: ${target.serviceKey}`);
         }
     }
 
@@ -723,7 +767,9 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     private async emitSafe(type: string, key: string, entry: any, by: string): Promise<void> {
         try {
             await this.events.emit("optimus-api", type, { key, name: entry.name, baseUrl: entry.baseUrl }, by);
-        } catch { /* 事件是旁路 */ }
+        } catch {
+            /* 事件是旁路 */
+        }
     }
 }
 
@@ -737,12 +783,12 @@ function gatewayConfigFingerprint(
     targets: Record<string, { serviceKey: string; basePath?: string }> | null,
     version: number,
 ): string {
-    return createHash("sha256")
-        .update(JSON.stringify({ scope, targets, version }), "utf8")
-        .digest("hex");
+    return createHash("sha256").update(JSON.stringify({ scope, targets, version }), "utf8").digest("hex");
 }
 
 function gatewayOrigin(): string {
-    return (process.env.GATEWAY_PUBLIC_ORIGIN || process.env.OPTIMUS_GATEWAY_URL || "http://localhost:8084")
-        .replace(/\/$/, "");
+    return (process.env.GATEWAY_PUBLIC_ORIGIN || process.env.OPTIMUS_GATEWAY_URL || "http://localhost:8084").replace(
+        /\/$/,
+        "",
+    );
 }

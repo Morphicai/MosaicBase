@@ -16,3 +16,5 @@
 `MOSAIC_EXAMPLE_FAIL_INSTALL=true` 仅用于验收失败重试；正式演示默认安装成功。示例记录存于内存，停止进程后清空，不作为生产存储方案。
 
 嵌入管理页以 `document.baseURI` 确定 Gateway 根路径，用 SDK 握手及刷新取得短期委托身份；API 不依赖父页面 Cookie。支持宿主语言/主题的即时通知，后端实时自省并分别检查 records:read/write。协议详见 [admin-embed](../../packages/admin-embed/README.md)。
+
+身份刷新失败时示例显示重试提示，不留下未捕获的Promise拒绝。此示例用于验证管理子应用协议；应用自有数据持久化、客户前台和独立业务迁移由接入应用负责，不能把内存CRUD视为数据库方案。

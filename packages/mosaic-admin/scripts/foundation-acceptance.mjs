@@ -12,6 +12,8 @@ import { runMediaAcceptance } from './media-acceptance.mjs';
 import { runSiteAcceptance } from './site-acceptance.mjs';
 import { runI18nAcceptance } from './i18n-acceptance.mjs';
 import { runAuthManagementAcceptance } from './auth-acceptance.mjs';
+import { runServiceGovernanceAcceptance } from './service-governance-acceptance.mjs';
+import { exerciseEmbedBootstrapRecovery, exerciseEmbedRefreshRecovery } from './embed-recovery-acceptance.mjs';
 const root = resolve(import.meta.dirname, '../../..');
 const requireApi = createRequire(join(root, 'packages/optimus-api/package.json'));
 const requireAdmin = createRequire(join(root, 'packages/mosaic-admin/package.json'));
@@ -268,6 +270,7 @@ try {
     await page.getByRole('tab',{name:'服务目录',exact:true}).click();await service.getByRole('button',{name:'编辑',exact:true}).click();await page.getByLabel('Gateway scope',{exact:true}).fill('audit-demo');await page.getByLabel('服务授权（每行一项）',{exact:true}).fill('auth:introspect');await page.getByLabel('Gateway targets (JSON)',{exact:true}).fill(JSON.stringify({admin:{serviceKey:'audit-demo',basePath:''},internal:{serviceKey:'audit-demo',basePath:''},publicApi:{serviceKey:'audit-demo',basePath:'/api'}}));await page.getByRole('button',{name:'保存服务',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});
     await command({action:'probe'});await page.getByRole('button',{name:'刷新',exact:true}).click();await page.getByRole('tab',{name:'运行状态',exact:true}).click();await check('registered service probes through the actual Gateway',async()=>{await page.getByTestId('service-status-audit-demo').waitFor();const statuses=await page.evaluate(async()=>await(await fetch('/api/services/status')).json());assert.equal(statuses.find(s=>s.key==='audit-demo').ok,true);});
     if(process.env.MOSAIC_ACCEPTANCE_PHASE==='services') {
+    await runServiceGovernanceAcceptance({page,browser,origin,apiPort,root,samplePort,artifacts,password,check,chooseLanguage,command});
     await sampleCommand({action:'change-manifest',title:'Approved title',permission:'audit-demo:records:write'});await command({action:'fetch-manifest',key:'audit-demo'});await page.getByRole('button',{name:'刷新',exact:true}).click();await page.getByRole('tab',{name:'声明与安装',exact:true}).click();await manifest.getByRole('button',{name:'批准',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});await check('approval applies a subsequent declaration change',async()=>{const rows=await page.evaluate(async()=>await(await fetch('/api/services')).json());assert.equal(rows.find(r=>r.key==='audit-demo').permCode,'audit-demo:records:write');});
     await sampleCommand({action:'change-manifest',title:'Reviewed title',permission:'audit-demo:records:read'});await command({action:'fetch-manifest',key:'audit-demo'});await page.getByRole('button',{name:'刷新',exact:true}).click();await page.getByRole('tab',{name:'声明与安装',exact:true}).click();await manifest.getByRole('button',{name:'拒绝',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});await check('rejecting pending declaration preserves the effective entry permission',async()=>{const rows=await page.evaluate(async()=>await(await fetch('/api/services')).json());assert.equal(rows.find(r=>r.key==='audit-demo').permCode,'audit-demo:records:write');});
     await page.getByRole('tab',{name:'服务目录',exact:true}).click();await service.getByRole('button',{name:'停用',exact:true}).click();await page.getByRole('button',{name:'确认',exact:true}).click();await page.getByRole('dialog').waitFor({state:'hidden'});await check('disabling registration takes the Gateway route offline',async()=>{assert.equal((await fetch(`http://127.0.0.1:${apiPort}/admin/audit-demo/`)).status,404);});
@@ -285,7 +288,7 @@ try {
       },`http://127.0.0.1:${samplePort}`);
       await page.clock.install();
       let issued=0;page.on('request',r=>{if(r.url().endsWith('/api/embed/audit-demo/session'))issued++;});
-      await page.goto(origin+'/embed/audit-demo');
+      await exerciseEmbedBootstrapRecovery({page,origin,labels:JSON.parse(readFileSync(join(root,'packages/mosaic-admin/src/lib/messages/zh-CN.json'),'utf8')),check});
       const frameLocator=page.frameLocator('iframe');await frameLocator.locator('#status').getByText('Connected',{exact:true}).waitFor();
       await check('dynamic menu loads a real isolated child and authenticated records',async()=>{await page.getByRole('navigation').getByRole('link',{name:'Mosaic demo service',exact:true}).waitFor();await frameLocator.getByText('Welcome to a composable service',{exact:true}).waitFor();});
       await check('nested directory groups retain the authorized application',async()=>{await page.getByRole('navigation').getByText('audit-group',{exact:true}).waitFor();});
@@ -305,6 +308,7 @@ try {
       await chooseLanguage(page,'en-US');
       await check('host interface language changes reach the child SDK',async()=>{await frameLocator.locator('#context').getByText(/en-US/).waitFor();});
       await check('identity refresh keeps backend access working',async()=>{await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/embed/audit-demo/session')&&r.status()===200),frameLocator.getByRole('button',{name:'Refresh identity',exact:true}).click()]);await frameLocator.locator('#status').getByText('Connected',{exact:true}).waitFor();});
+      await exerciseEmbedRefreshRecovery({page,check,frameLocator});
       await check('host renews the identity before its 120-second expiry',async()=>{await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/embed/audit-demo/session')&&r.status()===200),page.clock.fastForward(106000)]);});
       await page.screenshot({path:join(artifacts,'embed.png'),fullPage:true});
       await command({action:'prepare'});editorPrepared=true;await command({action:'permissions',perms:['platform:i18n:read']});

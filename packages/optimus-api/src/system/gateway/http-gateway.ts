@@ -8,6 +8,20 @@ function headerValue(value: string | string[] | undefined) {
 function isLoopback(ip?: string) {
     return ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
 }
+const privatePlatformCookie = (name: string) =>
+    name === "mosaic_admin_session" ||
+    name.startsWith("mosaic_embed_") ||
+    name === "clientRefreshToken" ||
+    name === "authPendingLink";
+const cookieName = (value: string) => value.split("=", 1)[0].trim();
+function filterRequestCookies(plane: string, value?: string) {
+    if (plane !== "page" && plane !== "publicApi") return "";
+    return (value || "")
+        .split(";")
+        .map((part) => part.trim())
+        .filter((part) => part.includes("=") && !privatePlatformCookie(cookieName(part)))
+        .join("; ");
+}
 /** Shared production middleware; mount before any body parser. */
 export function mountGateway(expressApp: Express, gatewayService: GatewayService): void {
     const gatewayProxy = createProxyMiddleware({
@@ -18,6 +32,9 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
         pathRewrite: (_path, req) => (req as any).__optimusGatewayRoute.localPath,
         onProxyReq: (proxyReq, req) => {
             const route = (req as any).__optimusGatewayRoute;
+            const cookie = filterRequestCookies(route.plane, headerValue(req.headers.cookie));
+            if (cookie) proxyReq.setHeader("Cookie", cookie);
+            else proxyReq.removeHeader("Cookie");
             proxyReq.setHeader("X-Optimus-Gateway", "1");
             proxyReq.setHeader("X-Optimus-Plane", route.plane);
             proxyReq.setHeader("X-Optimus-Scope", route.scope);
@@ -30,6 +47,19 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
         onProxyRes: (proxyRes, req) => {
             const requestId = (req as any).__optimusGatewayRoute?.requestId;
             const route = (req as any).__optimusGatewayRoute;
+            const cookies = proxyRes.headers["set-cookie"];
+            if (cookies) {
+                const allowed =
+                    route && ["page", "publicApi"].includes(route.plane)
+                        ? cookies.filter(
+                              (value) =>
+                                  !privatePlatformCookie(cookieName(value)) &&
+                                  cookieName(value) !== "clientAccessToken",
+                          )
+                        : [];
+                if (allowed.length) proxyRes.headers["set-cookie"] = allowed;
+                else delete proxyRes.headers["set-cookie"];
+            }
             const location = proxyRes.headers.location;
             if (route && typeof location === "string" && location.startsWith("/")) {
                 const basePath = route.targetBasePath || "";

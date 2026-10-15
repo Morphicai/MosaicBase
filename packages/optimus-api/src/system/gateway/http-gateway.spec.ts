@@ -1,0 +1,81 @@
+import { createServer, Server } from "http";
+import { mountGateway } from "./http-gateway";
+jest.mock("../../shared/libs/log4js/log4j.util", () => ({ Logger: { log: jest.fn(), error: jest.fn() } }));
+
+describe("Gateway HTTP credential forwarding", () => {
+    let upstream: Server, gateway: Server, origin: string;
+    beforeAll(async () => {
+        upstream = createServer((request, response) => {
+            response.setHeader("Set-Cookie", [
+                "mosaic_admin_session=upstream; Path=/",
+                "mosaic_embed_fixture=upstream; Path=/",
+                "clientAccessToken=upstream; Path=/",
+                "clientRefreshToken=upstream; Path=/",
+                "authPendingLink=upstream; Path=/",
+                "application_session=own; Path=/fixture",
+            ]);
+            response
+                .setHeader("Content-Type", "application/json")
+                .end(
+                    JSON.stringify({
+                        cookie: request.headers.cookie || "",
+                        authorization: request.headers.authorization || "",
+                    }),
+                );
+        });
+        await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+        const express = require("express"),
+            app = express();
+        mountGateway(app, {
+            resolve: async (path: string) => ({
+                plane: path.startsWith("/admin/")
+                    ? "admin"
+                    : path.startsWith("/internal/")
+                    ? "internal"
+                    : path.startsWith("/api/")
+                    ? "publicApi"
+                    : "page",
+                scope: "fixture",
+                serviceKey: "fixture",
+                baseUrl: `http://127.0.0.1:${(upstream.address() as any).port}`,
+                localPath: "/echo",
+                requestId: "fixture",
+                traceparent: "fixture",
+                context: "fixture",
+                signature: "fixture",
+            }),
+        } as any);
+        gateway = app.listen(0, "127.0.0.1");
+        await new Promise<void>((resolve) => gateway.once("listening", resolve));
+        origin = `http://127.0.0.1:${(gateway.address() as any).port}`;
+    });
+    afterAll(async () => {
+        await new Promise<void>((resolve) => gateway.close(() => resolve()));
+        await new Promise<void>((resolve) => upstream.close(() => resolve()));
+    });
+    const cookies =
+        "mosaic_admin_session=admin-marker; mosaic_embed_fixture=embed-marker; clientAccessToken=client-marker; clientRefreshToken=refresh-marker; application_session=own-marker";
+    it.each(["admin", "internal"])("does not forward browser Cookies into the %s plane", async (plane) => {
+        const request = require("supertest");
+        const response = await request(origin)
+            .get(`/${plane}/fixture/echo`)
+            .set("Cookie", cookies)
+            .set("Authorization", "Bearer fixture-identity");
+        expect(response.status).toBe(200);
+        expect(response.body.cookie).toBe("");
+        expect(response.body.authorization).toBe("Bearer fixture-identity");
+        expect(response.headers["set-cookie"]).toBeUndefined();
+    });
+    it.each(["api/fixture/echo", "fixture/page"])(
+        "keeps application/access Cookies but never admin, embed or refresh credentials for %s",
+        async (path) => {
+            const request = require("supertest");
+            const response = await request(origin)
+                .get("/" + path)
+                .set("Cookie", cookies);
+            expect(response.status).toBe(200);
+            expect(response.body.cookie).toBe("clientAccessToken=client-marker; application_session=own-marker");
+            expect(response.headers["set-cookie"]).toEqual(["application_session=own; Path=/fixture"]);
+        },
+    );
+});

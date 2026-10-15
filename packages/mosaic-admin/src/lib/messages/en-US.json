@@ -304,7 +304,7 @@
     "noEvents": "No events",
     "serviceRegistration": "Service registration",
     "userPermissionsCodeTrustAndServiceGrantsAreSeparateBuiltInServicesAreConfiguredAtDeployment": "User permissions, code trust and service grants are separate. Built-in services are configured at deployment.",
-    "serviceKeyMustBeALowercaseSlug": "Service key must be a lowercase slug",
+    "serviceKeyMustBeALowercaseSlug": "Use a lowercase service slug of at most 50 characters.",
     "invalidServiceUrl": "Invalid service URL",
     "serviceKeyAlreadyExists": "Service key already exists",
     "saved": "Saved",
@@ -330,7 +330,9 @@
     "saveService": "Save service",
     "thisChangesServiceRoutingOrAvailableCapabilitiesConfirmToContinue": "This changes service routing or available capabilities. Confirm to continue.",
     "done": "Done",
-    "confirm": "Confirm"
+    "confirm": "Confirm",
+    "discovered": "Service registered. Review declaration and installation results.",
+    "rollbackUnavailable": "No previous Gateway configuration is available."
   },
   "embedUi": {
     "identityUnavailable": "Unable to establish an embedded identity",
@@ -340,7 +342,8 @@
     "handshakeTimeout": "Child handshake timed out. Check the service or retry.",
     "connected": "Identity delivered",
     "connecting": "Connecting",
-    "retry": "Retry"
+    "retry": "Retry",
+    "connectionFailed": "Connection unavailable"
   },
   "adminUi": {
     "admin.ui.published": "Published",

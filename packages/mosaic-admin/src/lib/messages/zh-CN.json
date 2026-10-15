@@ -304,7 +304,7 @@
     "noEvents": "暂无事件",
     "serviceRegistration": "服务登记配置",
     "userPermissionsCodeTrustAndServiceGrantsAreSeparateBuiltInServicesAreConfiguredAtDeployment": "用户权限、服务信任和能力授权分别管理。内置服务由部署配置管理。",
-    "serviceKeyMustBeALowercaseSlug": "服务标识必须是小写 slug",
+    "serviceKeyMustBeALowercaseSlug": "服务 key 需为最多 50 字的小写 slug。",
     "invalidServiceUrl": "服务地址不合法",
     "serviceKeyAlreadyExists": "服务标识已存在",
     "saved": "已保存",
@@ -330,7 +330,9 @@
     "saveService": "保存服务",
     "thisChangesServiceRoutingOrAvailableCapabilitiesConfirmToContinue": "此操作会影响服务路由或可用能力，请确认。",
     "done": "已完成",
-    "confirm": "确认"
+    "confirm": "确认",
+    "discovered": "服务已登记，请查看声明和安装结果。",
+    "rollbackUnavailable": "没有可回滚的 Gateway 配置。"
   },
   "embedUi": {
     "identityUnavailable": "无法建立嵌入身份",
@@ -340,7 +342,8 @@
     "handshakeTimeout": "子应用未完成握手，请检查服务或重试",
     "connected": "身份已交接",
     "connecting": "正在连接",
-    "retry": "重试"
+    "retry": "重试",
+    "connectionFailed": "连接不可用"
   },
   "adminUi": {
     "admin.ui.published": "已发布",

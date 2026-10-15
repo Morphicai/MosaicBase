@@ -1,7 +1,7 @@
 "use client";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useInterfaceText } from "@/components/providers";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -91,13 +91,18 @@ export function ServicesManager({
     canWrite: boolean;
     locale: string;
 }) {
-  const text = useInterfaceText();
+    const text = useInterfaceText();
     const t = (locale === "zh-CN" ? zhMessages : enMessages).serviceUi;
     const [data, setData] = useState(initial),
         [draft, setDraft] = useState<Draft | null>(null),
         [busy, setBusy] = useState(false),
         [error, setError] = useState(""),
-        [notice, setNotice] = useState("");
+        [notice, setNotice] = useState<
+            "saved" | "done" | "discovered" | "rollbackUnavailable" | null
+        >(null);
+    const [pollError, setPollError] = useState(false);
+    const busyRef = useRef(false),
+        generationRef = useRef(0);
     const [confirmation, setConfirmation] = useState<{
         title: string;
         action: () => Promise<unknown>;
@@ -107,20 +112,32 @@ export function ServicesManager({
         method = "GET",
         body?: unknown,
     ): Promise<T> {
-        const r = await fetch("/api/" + path, {
-            method,
-            ...(body === undefined
-                ? {}
-                : {
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify(body),
-                  }),
+        let r: Response;
+        try {
+            r = await fetch("/api/" + path, {
+                method,
+                signal: AbortSignal.timeout(15000),
+                ...(body === undefined
+                    ? {}
+                    : {
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify(body),
+                      }),
+            });
+        } catch {
+            throw new Error(t.actionFailedTryAgain);
+        }
+        let parsed = true;
+        const result = await r.json().catch(() => {
+            parsed = false;
+            return null;
         });
-        const result = await r.json();
-        if (!r.ok) throw new Error(result.message || t.actionFailedTryAgain);
+        if (!r.ok || !parsed)
+            throw new Error(result?.message || t.actionFailedTryAgain);
         return result;
     }
     async function refresh() {
+        generationRef.current++;
         const [entries, statuses, manifests, events] = await Promise.all([
             request<ServiceWorkspace["entries"]>("services"),
             request<ServiceWorkspace["statuses"]>("services/status"),
@@ -128,13 +145,15 @@ export function ServicesManager({
             request<ServiceWorkspace["events"]>("events?limit=30"),
         ]);
         setData({ entries, statuses, manifests, events });
+        setPollError(false);
     }
     useEffect(() => {
         let active = true,
             running = false;
         const timer = setInterval(async () => {
-            if (running || document.hidden) return;
+            if (running || document.hidden || busyRef.current) return;
             running = true;
+            const generation = generationRef.current;
             try {
                 const [statuses, manifests, events] = await Promise.all([
                     request<ServiceWorkspace["statuses"]>("services/status"),
@@ -143,16 +162,26 @@ export function ServicesManager({
                     ),
                     request<ServiceWorkspace["events"]>("events?limit=30"),
                 ]);
-                if (active)
+                if (
+                    active &&
+                    generation === generationRef.current &&
+                    !busyRef.current
+                ) {
                     setData((previous) => ({
                         ...previous,
                         statuses,
                         manifests,
                         events,
                     }));
+                    setPollError(false);
+                }
             } catch (e) {
-                if (active)
-                    setError(e instanceof Error ? e.message : t.readFailed);
+                if (
+                    active &&
+                    generation === generationRef.current &&
+                    !busyRef.current
+                )
+                    setPollError(true);
             } finally {
                 running = false;
             }
@@ -161,16 +190,20 @@ export function ServicesManager({
             active = false;
             clearInterval(timer);
         };
-    }, []);
+    }, [locale]);
     async function run(action: () => Promise<void>) {
+        if (busyRef.current) return;
+        busyRef.current = true;
+        generationRef.current++;
         setBusy(true);
         setError("");
-        setNotice("");
+        setNotice(null);
         try {
             await action();
         } catch (e) {
             setError(e instanceof Error ? e.message : t.actionFailed);
         } finally {
+            busyRef.current = false;
             setBusy(false);
         }
     }
@@ -207,7 +240,12 @@ export function ServicesManager({
                     id={`service-${key}`}
                     type={type}
                     value={String(draft.data[key] || "")}
-                    disabled={key === "key" && draft.editing}
+                    disabled={busy || (key === "key" && draft.editing)}
+                    maxLength={
+                        ["key", "scope", "parentKey"].includes(key)
+                            ? 50
+                            : undefined
+                    }
                     onChange={(e) =>
                         setDraft({
                             ...draft,
@@ -261,7 +299,12 @@ export function ServicesManager({
             )}
             {notice && (
                 <p role="status" className="text-sm">
-                    {notice}
+                    {t[notice]}
+                </p>
+            )}
+            {pollError && (
+                <p role="alert" className="text-sm text-destructive">
+                    {t.readFailed}
                 </p>
             )}
             <Tabs defaultValue="registry">
@@ -501,7 +544,10 @@ export function ServicesManager({
                     </p>
                     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {data.statuses.map((row) => (
-                            <Card key={row.key} data-testid={`service-status-${row.key}`}>
+                            <Card
+                                key={row.key}
+                                data-testid={`service-status-${row.key}`}
+                            >
                                 <CardHeader>
                                     <CardTitle className="flex items-center justify-between gap-2 text-base">
                                         {row.name}
@@ -589,7 +635,10 @@ export function ServicesManager({
                 </TabsContent>
                 <TabsContent value="manifests" className="space-y-4">
                     {data.manifests.map((row) => (
-                        <Card key={String(row.key)} data-testid={`service-manifest-${row.key}`}>
+                        <Card
+                            key={String(row.key)}
+                            data-testid={`service-manifest-${row.key}`}
+                        >
                             <CardHeader>
                                 <CardTitle className="flex flex-wrap justify-between gap-2 text-base">
                                     {String(row.key)}
@@ -720,9 +769,7 @@ export function ServicesManager({
                                         {String(row.by || "")}
                                     </p>
                                     <p className="text-xs text-muted-foreground">
-                                        {String(
-                                            row.createdAt || row.time || "",
-                                        )}
+                                        {String(row.createdAt)}
                                     </p>
                                     <details>
                                         <summary className="text-xs">
@@ -751,7 +798,7 @@ export function ServicesManager({
                 open={!!draft}
                 onOpenChange={(open) => !open && !busy && setDraft(null)}
             >
-                <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+                <DialogContent className="max-h-[85vh] overflow-y-auto w-[min(92vw,42rem)]">
                     <DialogHeader>
                         <DialogTitle>
                             {draft?.simple
@@ -771,7 +818,7 @@ export function ServicesManager({
                                 e.preventDefault();
                                 void run(async () => {
                                     if (
-                                        !/^[a-z][a-z0-9-]{0,63}$/.test(
+                                        !/^[a-z][a-z0-9-]{0,49}$/.test(
                                             draft.data.key,
                                         )
                                     )
@@ -797,7 +844,7 @@ export function ServicesManager({
                                             t.serviceKeyAlreadyExists,
                                         );
                                     if (draft.simple) {
-                                        const result = await request(
+                                        await request(
                                             "services/discover",
                                             "POST",
                                             {
@@ -805,14 +852,22 @@ export function ServicesManager({
                                                 baseUrl: draft.data.baseUrl,
                                             },
                                         );
-                                        setNotice(JSON.stringify(result));
+                                        setNotice("discovered");
                                     } else {
+                                        const codes = lines(draft.permissions);
+                                        const primary =
+                                            draft.data.permCode?.trim() || null;
                                         const body = {
                                             ...editable(draft.data),
                                             gatewayTargets: JSON.parse(
                                                 draft.targets || "{}",
                                             ),
-                                            permCodes: lines(draft.permissions),
+                                            permCode: primary,
+                                            permCodes: codes.length
+                                                ? codes
+                                                : primary
+                                                ? [primary]
+                                                : null,
                                             grants: lines(draft.grants),
                                         };
                                         await request(
@@ -827,7 +882,7 @@ export function ServicesManager({
                                                     : { key: draft.data.key }),
                                             },
                                         );
-                                        setNotice(t.saved);
+                                        setNotice("saved");
                                     }
                                     setDraft(null);
                                     await refresh();
@@ -841,7 +896,14 @@ export function ServicesManager({
                                     <div className="grid gap-4 sm:grid-cols-2">
                                         {textField("name", t.serviceName)}
                                         {textField("scope", "Gateway scope")}
-                                        {textField("permCode", locale === "zh-CN" ? text("admin.ui.primaryentrypermission") : "Primary entry permission")}
+                                        {textField(
+                                            "permCode",
+                                            locale === "zh-CN"
+                                                ? text(
+                                                      "admin.ui.primaryentrypermission",
+                                                  )
+                                                : "Primary entry permission",
+                                        )}
 
                                         {textField("healthPath", t.healthPath)}
                                         {textField(
@@ -861,6 +923,7 @@ export function ServicesManager({
                                     </div>
                                     <Label>{t.entryType}</Label>
                                     <Select
+                                        disabled={busy}
                                         value={draft.data.entryType || "none"}
                                         onValueChange={(entryType) =>
                                             setDraft({
@@ -894,6 +957,7 @@ export function ServicesManager({
                                         textField("pathPrefix", t.pagePrefix)}
                                     <Label>{t.codeTrust}</Label>
                                     <Select
+                                        disabled={busy}
                                         value={
                                             draft.data.trustLevel ||
                                             "third-party"
@@ -928,6 +992,7 @@ export function ServicesManager({
                                             {t.entryPermissionsOnePerLine}
                                         </Label>
                                         <Textarea
+                                            disabled={busy}
                                             id="service-permissions"
                                             value={draft.permissions}
                                             onChange={(e) =>
@@ -943,6 +1008,7 @@ export function ServicesManager({
                                             {t.serviceGrantsOnePerLine}
                                         </Label>
                                         <Textarea
+                                            disabled={busy}
                                             id="service-grants"
                                             value={draft.grants}
                                             onChange={(e) =>
@@ -958,6 +1024,7 @@ export function ServicesManager({
                                             Gateway targets (JSON)
                                         </Label>
                                         <Textarea
+                                            disabled={busy}
                                             id="service-targets"
                                             rows={6}
                                             value={draft.targets}
@@ -971,17 +1038,20 @@ export function ServicesManager({
                                     </div>
                                     <label className="flex gap-2 text-sm">
                                         <Checkbox
+                                            disabled={busy}
                                             checked={
                                                 draft.data.enabled !== false
                                             }
-                                            onCheckedChange={checked => setDraft({
+                                            onCheckedChange={(checked) =>
+                                                setDraft({
                                                     ...draft,
                                                     data: {
                                                         ...draft.data,
                                                         enabled:
                                                             checked === true,
                                                     },
-                                                })}
+                                                })
+                                            }
                                         />
                                         {t.enabled}
                                     </label>
@@ -1036,10 +1106,17 @@ export function ServicesManager({
                             disabled={busy}
                             onClick={() =>
                                 run(async () => {
-                                    await confirmation?.action();
+                                    const result = await confirmation?.action();
                                     await refresh();
                                     setConfirmation(null);
-                                    setNotice(t.done);
+                                    setNotice(
+                                        result &&
+                                            typeof result === "object" &&
+                                            "rolledBack" in result &&
+                                            result.rolledBack === false
+                                            ? "rollbackUnavailable"
+                                            : "done",
+                                    );
                                 })
                             }
                         >

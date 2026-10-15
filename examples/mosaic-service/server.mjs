@@ -28,7 +28,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><title>Mosaic ser
 try{ctx=await OptimusAdminEmbed.init({baseOrigin:new URL(document.baseURI).origin,timeoutMs:10000});renderContext();}catch(e){console.error('Embed init: '+e.message);status.textContent='Open this page from Mosaic Base';document.getElementById('form').hidden=true;return;}
 OptimusAdminEmbed.onTokenRefresh(token=>{ctx.token=token;});if(OptimusAdminEmbed.onContextChange)OptimusAdminEmbed.onContextChange(value=>{ctx={...ctx,...value};renderContext();});
 async function load(){const r=await fetch('./api/records',{headers:{Authorization:'Bearer '+ctx.token}});if(!r.ok)throw Error('Access denied ('+r.status+')');const rows=await r.json();document.getElementById('records').replaceChildren(...rows.map(row=>{const li=document.createElement('li');li.textContent=row.title;return li;}));status.textContent='Connected';}
-document.getElementById('form').onsubmit=async e=>{e.preventDefault();const r=await fetch('./api/records',{method:'POST',headers:{Authorization:'Bearer '+ctx.token,'Content-Type':'application/json'},body:JSON.stringify({title:document.getElementById('title').value})});status.textContent=r.ok?'Saved':'Access denied ('+r.status+')';if(r.ok)await load();};document.getElementById('refresh-token').onclick=async()=>{ctx.token=await OptimusAdminEmbed.requestToken();await load();};try{await load();}catch(e){status.textContent=e.message;}})();
+document.getElementById('form').onsubmit=async e=>{e.preventDefault();const r=await fetch('./api/records',{method:'POST',headers:{Authorization:'Bearer '+ctx.token,'Content-Type':'application/json'},body:JSON.stringify({title:document.getElementById('title').value})});status.textContent=r.ok?'Saved':'Access denied ('+r.status+')';if(r.ok)await load();};document.getElementById('refresh-token').onclick=async()=>{try{ctx.token=await OptimusAdminEmbed.requestToken();await load();}catch{status.textContent='Identity unavailable. Retry.';}};try{await load();}catch(e){status.textContent=e.message;}})();
 </script></body></html>`;
 const server = createServer(async (req, res) => {
     recent.push(Date.now());
@@ -133,7 +133,10 @@ server.listen(Number(process.env.PORT) || 0, "127.0.0.1", () => {
 });
 process.on("message", (message) => {
     if (message.action === "install-ready") failInstall = false;
-    if (message.action === "change-manifest") { menuTitle = message.title; if (message.permission) entryPermission = message.permission; }
+    if (message.action === "change-manifest") {
+        menuTitle = message.title;
+        if (message.permission) entryPermission = message.permission;
+    }
     if (message.action === "stop") server.close(() => process.exit(0));
     if (process.send) process.send({ id: message.id, ok: true });
 });

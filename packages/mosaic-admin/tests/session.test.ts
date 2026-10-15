@@ -7,6 +7,7 @@ import { SESSION_COOKIE } from "../src/lib/core";
 import { defaultSiteConfig } from "@optimus/site-contract";
 let siteConfig = defaultSiteConfig(), siteWrites = 0;
 let disputeReview: unknown;
+let serviceWritePath="";
 let upstream: ReturnType<typeof createServer>, bff: ReturnType<typeof createServer>, url: string;
 let initialized = true, state = "ready", permissions = ["platform:content:read"], adminType = 1, loginCalls = 0, articleCalls = 0, lastAuthorization = "", lastQuery = "";
 const token = "eyJhbGciOiJIUzI1NiJ9." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now()/1000)+3600 })).toString("base64url") + ".fixtureSignature";
@@ -53,6 +54,7 @@ before(async()=>{
     if(route==="/api/article"){articleCalls++;lastQuery=req.url!;return ok({items:[{id:"1",slug:"fixture",status:"draft",language:"zh-CN",currentVersion:{title:"From Core"}}],total:1,page:1,pageSize:10,totalPages:1});}
     if(route==="/api/system/services")return ok([{key:"mosaic-admin",builtin:true,name:"Admin",baseUrl:"http://test"}]);
     if(route==="/api/system/services/status")return ok([]);
+    if(/^\/api\/system\/services\/[a-z]+$/.test(route)&&req.method==="PUT"){serviceWritePath=route;return ok({ok:true});}
     if(route==="/api/auth/control/summary")return ok({identityDomains:[{identityDomainId:1,domainKey:"fixture",name:"Fixture",linkPolicy:{}}],realms:[{realmId:1,realmKey:"fixture",name:"Fixture",identityDomainId:1,publicConfig:null}],connections:[],bindings:[]});
     if(route==="/api/auth/control/identifier-disputes")return ok([{id:"12",identityDomainId:"1",kind:"email",actorUserId:"actor",ownerUserId:"owner",status:"open",decision:null}]);
     if(route==="/api/auth/control/identifier-disputes/12/review"){disputeReview=JSON.parse(Buffer.concat(chunks).toString());return ok({reviewed:true});}
@@ -106,6 +108,12 @@ test("identifier disputes preserve canonical IDs and review requires a super adm
   assert.equal((await post("/api/auth/control/identifier-disputes/undefined/review",{decision:"no-transfer"},auth)).status,404);assert.equal(disputeReview,undefined);
   assert.equal((await post("/api/auth/control/identifier-disputes/12/review",{decision:"manual-recovery-required"},auth)).status,200);assert.deepEqual(disputeReview,{decision:"manual-recovery-required"});
   adminType=1;disputeReview=undefined;assert.equal((await post("/api/auth/control/identifier-disputes/12/review",{decision:"no-transfer"},auth)).status,403);assert.equal(disputeReview,undefined);
+});
+test("service management accepts the canonical fifty-character key and rejects longer paths before forwarding",async()=>{
+  permissions=["platform:service:write"];serviceWritePath="";
+  const update=(key:string)=>fetch(url+"/api/services/"+key,{method:"PUT",headers:{...auth,Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,"Content-Type":"application/json"},body:JSON.stringify({name:"Fixture",baseUrl:"http://fixture"})});
+  assert.equal((await update("a".repeat(50))).status,200);assert.equal(serviceWritePath,"/api/system/services/"+"a".repeat(50));serviceWritePath="";
+  assert.equal((await update("a".repeat(51))).status,404);assert.equal(serviceWritePath,"");
 });
 test("login sets a host-only HttpOnly session without returning token JSON",async()=>{
   const r=await post("/api/session",{account:"fixture-account",password:"fixture-password",captchaId:"fixture-captcha",verifyCode:"1111"});

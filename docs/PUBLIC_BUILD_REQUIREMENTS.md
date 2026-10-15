@@ -267,7 +267,7 @@
 
 | 范围 | 当前实现 | 本版缺口 |
 | --- | --- | --- |
-| 后台 | [mosaic-admin](../packages/mosaic-admin/README.md)，Next与官方shadcn；Setup、个人、用户权限、内容、媒体、站点、词条及认证已有独立闭环 | 服务治理/扩展入口当前复验、C端基座应用化及同版候选检查；`/demo`不计实际功能 |
+| 后台 | [mosaic-admin](../packages/mosaic-admin/README.md)，Next与官方shadcn；Setup、个人、用户权限、内容、媒体、站点、词条、认证及服务扩展已有独立闭环 | C端基座应用化、独立持久化扩展及Skill、同版候选检查；`/demo`不计实际功能 |
 | 内容与媒体 | 版本隔离/译文/Tiptap、local原图与缩略图字节/权限/选择/引用删除、SDK及匿名图片有当前模块证据 | 同一生产候选与Docker卷重建复验；完整版本恢复未交付 |
 | 官网/博客 | [SSR博客](../packages/optimus-next/src/app/[locale]/blog/page.tsx)、[sitemap](../packages/optimus-next/src/app/sitemap.ts)、SDK动态文案示例 | 当前部署后的域名/HTTPS、更新时限、完整页面可用性与公开资料一致性 |
 | 安装 | [Dockerfile](../Dockerfile)已有core/portal/admin target，[CMS Compose](../docker-compose.cms.yml)为Redis+SQLite+local+三端 | 历史容器验证存在，但包含测试安装状态；当前production空卷Setup、构建上下文/镜像检查与完整持久化需补验 |
@@ -335,7 +335,7 @@ AI翻译等待Agent基础；T09备份恢复和三项业务服务按用户决定�
 | --- | --- |
 | C 端与后台接上本版数据层 | C 端数据接线、文章译文与通用站点配置已交付；动态词条由公开 API/I18nSDK 在博客提示和文档页面消费 |
 
-基础服务治理不另混入 T09 备份：`/services` 已完成登记/发现、Gateway 状态、声明审批、安装失败/重试及事件，并保护内置服务；见 [服务验收](../openspec/changes/archive/2026-10-10-public-build-service-ops-parity/verification.md)。子应用宿主沿用该目录，不表示 module 微前端或具体业务服务的全部页面已经迁完。
+基础服务治理不另混入 T09 备份：`/services` 已完成登记/发现、Gateway 状态、声明审批、安装失败/重试及事件，并保护内置服务；当前编辑/回滚路由、轮询竞争和嵌入恢复已补验，见 [服务扩展验收](../openspec/changes/archive/2026-10-15-public-build-service-extension-closure/verification.md)。子应用宿主沿用该目录，不表示 module 微前端或具体业务服务的全部页面已经迁完。
 
 ### 9.3 历史记录的使用边界
 

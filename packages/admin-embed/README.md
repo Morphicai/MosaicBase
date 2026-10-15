@@ -36,6 +36,8 @@ const token = await OptimusAdminEmbed.requestToken();
 
 代理剥离平台 Cookie 与子服务 Set-Cookie，拒绝跨 scope、过期、伪造和非委托身份。匿名静态资产不注入身份。响应 CSP 对第二/第三方 HTML/SVG 保持隔离；直接打开管理页也不能借它读取平台会话。
 
+Mosaic宿主对初始身份、HTML和刷新提供15秒请求上限与重试；失败显示连接不可用，不继续展示成功身份状态。宿主只接受登记Gateway根路径的会话描述，拒绝内部/跨origin URL。续期失败会通知SDK并停止重发旧身份；消费方需捕获`requestToken()`拒绝，显示可重试状态。SDK不替应用吞掉业务错误。
+
 ## 本地验证
 
 可运行的独立示例见 [mosaic-service](../../examples/mosaic-service/README.md)，正式行为见 [嵌入协议](../../openspec/specs/admin-embed-protocol/spec.md)。

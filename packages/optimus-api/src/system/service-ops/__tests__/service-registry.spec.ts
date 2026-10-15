@@ -8,18 +8,38 @@ import { ServiceRegistryService } from "../service-registry.service";
 
 const rows = [
     { key: "api", sortOrder: 0, name: "API", baseUrl: "http://a/api", toolsPath: "/system/agent/tools" },
-    { key: "app", sortOrder: 10, name: "APP", baseUrl: "http://b", entryType: "embed", embedUrl: "http://b/admin", permCode: "platform:service:read" },
-    { key: "off", sortOrder: 20, name: "OFF", baseUrl: "http://c", enabled: false, toolsPath: "/t", entryType: "embed", embedUrl: "http://c/x" },
+    {
+        key: "app",
+        sortOrder: 10,
+        name: "APP",
+        baseUrl: "http://b",
+        entryType: "embed",
+        embedUrl: "http://b/admin",
+        permCode: "platform:service:read",
+    },
+    {
+        key: "off",
+        sortOrder: 20,
+        name: "OFF",
+        baseUrl: "http://c",
+        enabled: false,
+        toolsPath: "/t",
+        entryType: "embed",
+        embedUrl: "http://c/x",
+    },
 ];
 
 // find/findOne 都按 where 等值条件在内存行里查,与真实 repo 行为对齐——
 // find 忽略 where 会让"查子节点"这类调用拿到全表,测试就测不出真实行为
-const matches = (row: any, where: any) =>
-    !where || Object.entries(where).every(([k, v]) => row[k] === v);
+const matches = (row: any, where: any) => !where || Object.entries(where).every(([k, v]) => row[k] === v);
 const mkRepo = (r: any[] = rows) => ({
     find: jest.fn().mockImplementation(async (opts?: any) => r.filter((row) => matches(row, opts?.where))),
-    findOne: jest.fn().mockImplementation(async ({ where }: any) =>
-        r.find((row) => Object.entries(where).every(([k, v]) => (row as any)[k] === v)) ?? null),
+    findOne: jest
+        .fn()
+        .mockImplementation(
+            async ({ where }: any) =>
+                r.find((row) => Object.entries(where).every(([k, v]) => (row as any)[k] === v)) ?? null,
+        ),
     save: jest.fn().mockImplementation(async (x) => x),
     create: jest.fn().mockImplementation((x) => x),
     remove: jest.fn(),
@@ -37,10 +57,12 @@ describe("ServiceRegistryService 校验", () => {
     it("baseUrl/embedUrl 仅 http(s),禁用户信息段", async () => {
         const s = svc();
         await expect(s.upsert("a", { name: "X", baseUrl: "file:///etc" }, "u")).rejects.toThrow(BadRequestException);
-        await expect(s.upsert("a", { name: "X", baseUrl: "http://root:pw@x" }, "u")).rejects.toThrow(BadRequestException);
-        await expect(
-            s.upsert("a", { ...ok, entryType: "embed", embedUrl: "gopher://x" }, "u"),
-        ).rejects.toThrow(BadRequestException);
+        await expect(s.upsert("a", { name: "X", baseUrl: "http://root:pw@x" }, "u")).rejects.toThrow(
+            BadRequestException,
+        );
+        await expect(s.upsert("a", { ...ok, entryType: "embed", embedUrl: "gopher://x" }, "u")).rejects.toThrow(
+            BadRequestException,
+        );
     });
 
     it("entryType=embed 时 embedUrl 必填;path 字段需以 / 开头", async () => {
@@ -51,23 +73,41 @@ describe("ServiceRegistryService 校验", () => {
 
     it("permCode 必须是具体三段权限码", async () => {
         const s = svc();
-        await expect(s.upsert("a", { ...ok, permCode: "PartnerManagement" }, "u")).rejects.toThrow(
-            /具体三段权限码/,
-        );
+        await expect(s.upsert("a", { ...ok, permCode: "PartnerManagement" }, "u")).rejects.toThrow(/具体三段权限码/);
         await expect(s.upsert("a", { ...ok, permCode: "partner-service:partner:read" }, "u")).resolves.toBeUndefined();
     });
 
     it("permCodes 支持入口权限并集,并把首项同步为旧字段", async () => {
         const data: any[] = [];
         const repo = mkRepo(data);
-        await svc(repo).upsert("a", {
-            ...ok,
-            permCodes: ["order-service:order:read", "order-service:product:read"],
-        }, "u");
-        expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({
-            permCode: "order-service:order:read",
-            permCodes: ["order-service:order:read", "order-service:product:read"],
-        }));
+        await svc(repo).upsert(
+            "a",
+            {
+                ...ok,
+                permCodes: ["order-service:order:read", "order-service:product:read"],
+            },
+            "u",
+        );
+        expect(repo.save).toHaveBeenCalledWith(
+            expect.objectContaining({
+                permCode: "order-service:order:read",
+                permCodes: ["order-service:order:read", "order-service:product:read"],
+            }),
+        );
+    });
+
+    it("显式null权限可登记无入口服务，不制造空权限数组", async () => {
+        const repo = mkRepo([]);
+        await svc(repo).upsert("a", { ...ok, permCode: null, permCodes: null } as any, "admin");
+        expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ permCode: null, permCodes: null }));
+    });
+
+    it("显式null清空已配置权限，省略仍保留原配置", async () => {
+        const repo = mkRepo([
+            { key: "a", ...ok, permCode: "platform:service:read", permCodes: ["platform:service:read"] },
+        ]);
+        await svc(repo).upsert("a", { ...ok, permCode: null, permCodes: null } as any, "admin");
+        expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ permCode: null, permCodes: null }));
     });
 
     it("拒绝入口权限并集中的通配码和非法码", async () => {
@@ -82,7 +122,12 @@ describe("ServiceRegistryService 校验", () => {
         const events = mkEvents();
         const s = svc(repo, events);
         await s.upsert("new-svc", ok, "admin");
-        expect(events.emit).toHaveBeenLastCalledWith("optimus-api", "service.registered", expect.objectContaining({ key: "new-svc" }), "admin");
+        expect(events.emit).toHaveBeenLastCalledWith(
+            "optimus-api",
+            "service.registered",
+            expect.objectContaining({ key: "new-svc" }),
+            "admin",
+        );
 
         data.push({ key: "new-svc", name: "X", baseUrl: "http://x:1/api" });
         await s.upsert("new-svc", ok, "admin");
@@ -105,23 +150,31 @@ describe("ServiceRegistryService zone 校验", () => {
     it("zone 必填 pathPrefix,且需为单段小写路径", async () => {
         const s = svc();
         await expect(s.upsert("z", { ...ok, entryType: "zone" } as any, "u")).rejects.toThrow(BadRequestException);
-        await expect(s.upsert("z", { ...ok, entryType: "zone", pathPrefix: "/a/b" } as any, "u")).rejects.toThrow(BadRequestException);
-        await expect(s.upsert("z", { ...ok, entryType: "zone", pathPrefix: "activity" } as any, "u")).rejects.toThrow(BadRequestException);
+        await expect(s.upsert("z", { ...ok, entryType: "zone", pathPrefix: "/a/b" } as any, "u")).rejects.toThrow(
+            BadRequestException,
+        );
+        await expect(s.upsert("z", { ...ok, entryType: "zone", pathPrefix: "activity" } as any, "u")).rejects.toThrow(
+            BadRequestException,
+        );
     });
 
     it("主站保留路径不可登记为 zone 前缀", async () => {
         const s = svc();
         for (const p of ["/api", "/auth", "/embed"]) {
-            await expect(s.upsert("z", { ...ok, entryType: "zone", pathPrefix: p } as any, "u")).rejects.toThrow(/保留/);
+            await expect(s.upsert("z", { ...ok, entryType: "zone", pathPrefix: p } as any, "u")).rejects.toThrow(
+                /保留/,
+            );
         }
     });
 
     it("pathPrefix 全域唯一,撞车报被谁占用", async () => {
-        const taken = [{ key: "other", sortOrder: 0, name: "O", baseUrl: "http://o", entryType: "zone", pathPrefix: "/activity" }];
+        const taken = [
+            { key: "other", sortOrder: 0, name: "O", baseUrl: "http://o", entryType: "zone", pathPrefix: "/activity" },
+        ];
         const s = svc(mkRepo(taken));
-        await expect(
-            s.upsert("z", { ...ok, entryType: "zone", pathPrefix: "/activity" } as any, "u"),
-        ).rejects.toThrow(/other/);
+        await expect(s.upsert("z", { ...ok, entryType: "zone", pathPrefix: "/activity" } as any, "u")).rejects.toThrow(
+            /other/,
+        );
         // 同 key 更新自己不算撞车
         await expect(
             s.upsert("other", { ...ok, entryType: "zone", pathPrefix: "/activity" } as any, "u"),
@@ -131,7 +184,15 @@ describe("ServiceRegistryService zone 校验", () => {
     it("listZoneRoutes 只出 enabled 的 zone 条目", async () => {
         const mixed = [
             { key: "z1", sortOrder: 0, name: "Z1", baseUrl: "http://z1", entryType: "zone", pathPrefix: "/activity" },
-            { key: "z2", sortOrder: 1, name: "Z2", baseUrl: "http://z2", entryType: "zone", pathPrefix: "/blog", enabled: false },
+            {
+                key: "z2",
+                sortOrder: 1,
+                name: "Z2",
+                baseUrl: "http://z2",
+                entryType: "zone",
+                pathPrefix: "/blog",
+                enabled: false,
+            },
             { key: "e1", sortOrder: 2, name: "E1", baseUrl: "http://e1", entryType: "embed", embedUrl: "http://e1" },
         ];
         const out = await svc(mkRepo(mixed)).listZoneRoutes();
@@ -141,11 +202,17 @@ describe("ServiceRegistryService zone 校验", () => {
 
 describe("ServiceRegistryService 旧 API 前缀迁移", () => {
     it("拒绝继续登记 apiPathPrefixes，避免出现第二套路由事实源", async () => {
-        await expect(svc().upsert("p", {
-            name: "P",
-            baseUrl: "http://p:1",
-            apiPathPrefixes: ["/biz/partner"],
-        } as any, "u")).rejects.toThrow(/已废弃/);
+        await expect(
+            svc().upsert(
+                "p",
+                {
+                    name: "P",
+                    baseUrl: "http://p:1",
+                    apiPathPrefixes: ["/biz/partner"],
+                } as any,
+                "u",
+            ),
+        ).rejects.toThrow(/已废弃/);
     });
 });
 
@@ -164,13 +231,22 @@ describe("ServiceRegistryService 消费视图", () => {
         // 只钂数据库行(key: "api")本身的过滤/披露语义,不断言配置声明项的存在
         // (那是 builtin-services-merge.property.spec.ts / 7.2 单测的职责)
         const out = await svc().listToolProviders();
-        expect(out.find((p) => p.key === "api")).toEqual({ key: "api", baseUrl: "http://a/api", toolsPath: "/system/agent/tools" });
+        expect(out.find((p) => p.key === "api")).toEqual({
+            key: "api",
+            baseUrl: "http://a/api",
+            toolsPath: "/system/agent/tools",
+        });
     });
 
     it("listEmbedEntries 只出 enabled 且 entryType=embed 的,menuTitle 缺省用 name", async () => {
         const out = await svc().listEmbedEntries();
         expect(out).toHaveLength(1);
-        expect(out[0]).toMatchObject({ key: "app", menuTitle: "APP", permCode: "platform:service:read", embedUrl: "http://b/admin" });
+        expect(out[0]).toMatchObject({
+            key: "app",
+            menuTitle: "APP",
+            permCode: "platform:service:read",
+            embedUrl: "http://b/admin",
+        });
     });
 
     it("无分组条目不带 children——向后兼容,形状与改动前一致", async () => {
@@ -222,30 +298,59 @@ describe("ServiceRegistryService Gateway scope", () => {
 
     it("拒绝保留 scope 和不存在的 Gateway target", async () => {
         const service = svc(mkRepo([]));
-        await expect(service.upsert("order-service", { name: "O", baseUrl: "http://o", scope: "api" }, "u"))
-            .rejects.toThrow(/scope/);
-        await expect(service.upsert("order-service", {
-            name: "O", baseUrl: "http://o", gatewayTargets: { internal: { serviceKey: "missing" } },
-        }, "u")).rejects.toThrow(/目标服务不存在/);
+        await expect(
+            service.upsert("order-service", { name: "O", baseUrl: "http://o", scope: "api" }, "u"),
+        ).rejects.toThrow(/scope/);
+        await expect(
+            service.upsert(
+                "order-service",
+                {
+                    name: "O",
+                    baseUrl: "http://o",
+                    gatewayTargets: { internal: { serviceKey: "missing" } },
+                },
+                "u",
+            ),
+        ).rejects.toThrow(/目标服务不存在/);
     });
 
     it("Gateway 配置变更递增版本并支持单步受控回滚", async () => {
-        const data: any[] = [{
-            key: "order-service", scope: "order", name: "Order", baseUrl: "http://order", enabled: true,
-            gatewayConfigVersion: 1, gatewayTargets: { publicApi: { serviceKey: "order-service", basePath: "" } },
-        }];
+        const data: any[] = [
+            {
+                key: "order-service",
+                scope: "order",
+                name: "Order",
+                baseUrl: "http://order",
+                enabled: true,
+                gatewayConfigVersion: 1,
+                gatewayTargets: { publicApi: { serviceKey: "order-service", basePath: "" } },
+            },
+        ];
         const repo = mkRepo(data);
         const service = svc(repo);
-        await service.upsert("order-service", {
-            name: "Order", baseUrl: "http://order", scope: "order",
-            gatewayTargets: { publicApi: { serviceKey: "order-service", basePath: "/v2" } },
-        }, "u");
-        expect(repo.save).toHaveBeenLastCalledWith(expect.objectContaining({ gatewayConfigVersion: 2, gatewayConfigPrevious: expect.objectContaining({ version: 1 }) }));
+        await service.upsert(
+            "order-service",
+            {
+                name: "Order",
+                baseUrl: "http://order",
+                scope: "order",
+                gatewayTargets: { publicApi: { serviceKey: "order-service", basePath: "/v2" } },
+            },
+            "u",
+        );
+        expect(repo.save).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                gatewayConfigVersion: 2,
+                gatewayConfigPrevious: expect.objectContaining({ version: 1 }),
+            }),
+        );
         await service.rollbackGatewayConfig("order-service", "u");
-        expect(repo.save).toHaveBeenLastCalledWith(expect.objectContaining({
-            gatewayConfigVersion: 3,
-            gatewayTargets: { publicApi: { serviceKey: "order-service", basePath: "" } },
-        }));
+        expect(repo.save).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                gatewayConfigVersion: 3,
+                gatewayTargets: { publicApi: { serviceKey: "order-service", basePath: "" } },
+            }),
+        );
     });
 });
 
@@ -262,7 +367,11 @@ describe("ServiceRegistryService embed 菜单分组", () => {
 
     it("单层分组:子条目挂到父的 children 下,不再出现在顶层", async () => {
         const out = await svc(
-            mkRepo([embed("partner"), embed("partner-admin", { parentKey: "partner" }), embed("partner-task", { parentKey: "partner" })]),
+            mkRepo([
+                embed("partner"),
+                embed("partner-admin", { parentKey: "partner" }),
+                embed("partner-task", { parentKey: "partner" }),
+            ]),
         ).listEmbedEntries();
         expect(out.map((n) => n.key)).toEqual(["partner"]);
         expect(out[0].children?.map((c) => c.key)).toEqual(["partner-admin", "partner-task"]);
@@ -271,7 +380,14 @@ describe("ServiceRegistryService embed 菜单分组", () => {
     it("父节点可以是纯分组条目(没有 embedUrl,因此点击不跳转)", async () => {
         const out = await svc(
             mkRepo([
-                { key: "grp", sortOrder: 0, name: "合伙人", baseUrl: "http://g", entryType: "none", menuIcon: "TeamOutlined" },
+                {
+                    key: "grp",
+                    sortOrder: 0,
+                    name: "合伙人",
+                    baseUrl: "http://g",
+                    entryType: "none",
+                    menuIcon: "TeamOutlined",
+                },
                 embed("grp-a", { parentKey: "grp" }),
             ]),
         ).listEmbedEntries();
@@ -319,7 +435,13 @@ describe("ServiceRegistryService embed 菜单分组", () => {
 
 describe("ServiceRegistryService 父子关系校验", () => {
     const base = { name: "X", baseUrl: "http://x/api" };
-    const row = (key: string, extra: any = {}) => ({ key, sortOrder: 0, name: key, baseUrl: `http://${key}`, ...extra });
+    const row = (key: string, extra: any = {}) => ({
+        key,
+        sortOrder: 0,
+        name: key,
+        baseUrl: `http://${key}`,
+        ...extra,
+    });
 
     it("parentKey 指向不存在的记录 → 拒绝", async () => {
         await expect(svc(mkRepo([])).upsert("a", { ...base, parentKey: "ghost" }, "u")).rejects.toThrow(
@@ -411,9 +533,9 @@ describe("ServiceRegistryService.registerDiscoveryAnchor (Discovery_Anchor 最�
         await expect(svc(mkRepo([]), events).registerDiscoveryAnchor("Bad Key", "http://x:1", "u")).rejects.toThrow(
             BadRequestException,
         );
-        await expect(
-            svc(mkRepo([]), events).registerDiscoveryAnchor("optimus-api", "http://x:1", "u"),
-        ).rejects.toThrow(/内置核心服务/);
+        await expect(svc(mkRepo([]), events).registerDiscoveryAnchor("optimus-api", "http://x:1", "u")).rejects.toThrow(
+            /内置核心服务/,
+        );
 
         await svc(mkRepo([]), events).registerDiscoveryAnchor("third-svc", "http://x:1", "admin");
         expect(events.emit).toHaveBeenLastCalledWith(
@@ -427,7 +549,9 @@ describe("ServiceRegistryService.registerDiscoveryAnchor (Discovery_Anchor 最�
 
 describe("ServiceRegistryService.getRawByKey", () => {
     it("返回原始实体(未经 toEntry() 转换),不存在时返回 null", async () => {
-        const repo = mkRepo([{ key: "api", sortOrder: 0, name: "API", baseUrl: "http://a", installStatus: "installed" }]);
+        const repo = mkRepo([
+            { key: "api", sortOrder: 0, name: "API", baseUrl: "http://a", installStatus: "installed" },
+        ]);
         await expect(svc(repo).getRawByKey("api")).resolves.toMatchObject({ key: "api", installStatus: "installed" });
         await expect(svc(repo).getRawByKey("missing")).resolves.toBeNull();
     });
@@ -479,8 +603,7 @@ describe("ServiceRegistryService.list (治理视角扩展)", () => {
  * 原值,传了才覆盖,零字段差异地对齐另外四个字段。
  */
 describe("ServiceRegistryService upsert() 部分字段更新不清空既有值", () => {
-    const matches = (row: any, where: any) =>
-        !where || Object.entries(where).every(([k, v]) => row[k] === v);
+    const matches = (row: any, where: any) => !where || Object.entries(where).every(([k, v]) => row[k] === v);
     const mkRepo = (r: any[]) => ({
         find: jest.fn().mockImplementation(async (opts?: any) => r.filter((row) => matches(row, opts?.where))),
         findOne: jest.fn().mockImplementation(async ({ where }: any) => r.find((row) => matches(row, where)) ?? null),
@@ -513,80 +636,118 @@ describe("ServiceRegistryService upsert() 部分字段更新不清空既有值",
 
     it("只传 name/baseUrl/scope/gatewayTargets,entryType/menuTitle/menuIcon/permCode/permCodes 原样保留", async () => {
         const repo = mkRepo([{ ...existingRow }]);
-        await svc(repo).upsert("order-service", {
-            name: "订单服务(order-service)",
-            baseUrl: "http://localhost:8104",
-            scope: "order",
-            gatewayTargets: { admin: { serviceKey: "order-service", basePath: "/admin" } },
-        }, "admin");
+        await svc(repo).upsert(
+            "order-service",
+            {
+                name: "订单服务(order-service)",
+                baseUrl: "http://localhost:8104",
+                scope: "order",
+                gatewayTargets: { admin: { serviceKey: "order-service", basePath: "/admin" } },
+            },
+            "admin",
+        );
 
-        expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({
-            entryType: "embed",
-            menuTitle: "订单管理",
-            menuIcon: "ShoppingCartOutlined",
-            permCode: "order-service:order:read",
-            permCodes: ["order-service:order:read", "order-service:product:read"],
-        }));
+        expect(repo.save).toHaveBeenCalledWith(
+            expect.objectContaining({
+                entryType: "embed",
+                menuTitle: "订单管理",
+                menuIcon: "ShoppingCartOutlined",
+                permCode: "order-service:order:read",
+                permCodes: ["order-service:order:read", "order-service:product:read"],
+            }),
+        );
     });
 
     it("显式传 entryType:'none' 才会真的清空(不是省略等价于清空)", async () => {
         const repo = mkRepo([{ ...existingRow }]);
-        await svc(repo).upsert("order-service", {
-            name: "订单服务(order-service)",
-            baseUrl: "http://localhost:8104",
-            entryType: "none",
-        }, "admin");
+        await svc(repo).upsert(
+            "order-service",
+            {
+                name: "订单服务(order-service)",
+                baseUrl: "http://localhost:8104",
+                entryType: "none",
+            },
+            "admin",
+        );
 
         expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ entryType: "none" }));
     });
 
     it("显式传 menuTitle 为新值,只覆盖这一个字段,其它字段仍保留", async () => {
         const repo = mkRepo([{ ...existingRow }]);
-        await svc(repo).upsert("order-service", {
-            name: "订单服务(order-service)",
-            baseUrl: "http://localhost:8104",
-            menuTitle: "订单中心",
-        }, "admin");
+        await svc(repo).upsert(
+            "order-service",
+            {
+                name: "订单服务(order-service)",
+                baseUrl: "http://localhost:8104",
+                menuTitle: "订单中心",
+            },
+            "admin",
+        );
 
-        expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({
-            menuTitle: "订单中心",
-            entryType: "embed",
-            menuIcon: "ShoppingCartOutlined",
-            permCode: "order-service:order:read",
-        }));
+        expect(repo.save).toHaveBeenCalledWith(
+            expect.objectContaining({
+                menuTitle: "订单中心",
+                entryType: "embed",
+                menuIcon: "ShoppingCartOutlined",
+                permCode: "order-service:order:read",
+            }),
+        );
     });
 
     it("只传 permCodes 不传 permCode,permCode 同步取 permCodes 首项(不回退到 existing.permCode)", async () => {
         const repo = mkRepo([{ ...existingRow }]);
-        await svc(repo).upsert("order-service", {
-            name: "订单服务(order-service)",
-            baseUrl: "http://localhost:8104",
-            permCodes: ["order-service:product:write", "order-service:product:read"],
-        }, "admin");
+        await svc(repo).upsert(
+            "order-service",
+            {
+                name: "订单服务(order-service)",
+                baseUrl: "http://localhost:8104",
+                permCodes: ["order-service:product:write", "order-service:product:read"],
+            },
+            "admin",
+        );
 
-        expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({
-            permCode: "order-service:product:write",
-            permCodes: ["order-service:product:write", "order-service:product:read"],
-        }));
+        expect(repo.save).toHaveBeenCalledWith(
+            expect.objectContaining({
+                permCode: "order-service:product:write",
+                permCodes: ["order-service:product:write", "order-service:product:read"],
+            }),
+        );
     });
 
     it("新建(existing 为空)时六个字段仍然是硬编码默认值,不受这次修复影响", async () => {
         const repo = mkRepo([]);
         await svc(repo).upsert("brand-new", { name: "New", baseUrl: "http://n:1" }, "admin");
 
-        expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({
-            entryType: "none",
-            embedUrl: null,
-            menuTitle: null,
-            menuIcon: null,
-            permCode: null,
-            permCodes: null,
-        }));
+        expect(repo.save).toHaveBeenCalledWith(
+            expect.objectContaining({
+                entryType: "none",
+                embedUrl: null,
+                menuTitle: null,
+                menuIcon: null,
+                permCode: null,
+                permCodes: null,
+            }),
+        );
     });
 
     it("省略 entryType 更新一个已是 zone 的行,pathPrefix 冲突检查仍然生效", async () => {
-        const zoneRow = { key: "z1", sortOrder: 0, name: "Z1", baseUrl: "http://z1", entryType: "zone", pathPrefix: "/activity" };
-        const clashRow = { key: "z2", sortOrder: 0, name: "Z2", baseUrl: "http://z2", entryType: "zone", pathPrefix: "/other" };
+        const zoneRow = {
+            key: "z1",
+            sortOrder: 0,
+            name: "Z1",
+            baseUrl: "http://z1",
+            entryType: "zone",
+            pathPrefix: "/activity",
+        };
+        const clashRow = {
+            key: "z2",
+            sortOrder: 0,
+            name: "Z2",
+            baseUrl: "http://z2",
+            entryType: "zone",
+            pathPrefix: "/other",
+        };
         const repo = mkRepo([{ ...zoneRow }, { ...clashRow }]);
         // 省略 entryType,但现有行本来就是 zone,resolvedPathPrefix 取 existing 的 "/activity"
         // 不会撞上 clashRow 的 "/other",应正常写入成功
@@ -598,7 +759,14 @@ describe("ServiceRegistryService upsert() 部分字段更新不清空既有值",
 describe("ServiceRegistryService.onApplicationBootstrap (database-migration-mechanism 止血层)", () => {
     beforeEach(() => {
         jest.spyOn(require("../builtin-subapps.config"), "builtinSubapps").mockReturnValue([
-            { key: "audit-builtin", baseUrl: "http://audit.internal", scope: "audit", menuTitle: "Audit", permCodes: [], gatewayTargets: {} },
+            {
+                key: "audit-builtin",
+                baseUrl: "http://audit.internal",
+                scope: "audit",
+                menuTitle: "Audit",
+                permCodes: [],
+                gatewayTargets: {},
+            },
         ]);
     });
     afterEach(() => jest.restoreAllMocks());
