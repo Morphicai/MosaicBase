@@ -92,8 +92,8 @@ export class UserController {
         action: "delete",
         description: "删除用户 {id}",
     })
-    delete(@Param("id") userId: string): Promise<ResultData> {
-        return this.userService.delete(userId);
+    delete(@Param("id") userId: string, @Req() req): Promise<ResultData> {
+        return this.userService.delete(userId, req.user);
     }
 
     @Get(":id/role")
@@ -172,9 +172,10 @@ export class UserController {
         module: "user",
         action: "reset_password",
         description: "重置用户密码 {userId}",
+        recordResponse: false,
     })
-    async resetPassword(@Param("userId") userId: string): Promise<ResultData> {
-        return await this.userService.updatePassword(userId, "", true);
+    async resetPassword(@Param("userId") userId: string, @Req() req): Promise<ResultData> {
+        return await this.userService.resetPassword(userId, req.user);
     }
 
     @Post("/import")

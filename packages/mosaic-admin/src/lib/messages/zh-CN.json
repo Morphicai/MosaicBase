@@ -552,7 +552,6 @@
     "admin.ui.accountandpasswordarerequiredpasswordsmust": "账号与密码（至少 8 位）必填",
     "admin.ui.accountcreated": "账号已创建",
     "admin.ui.youcannotdisableyourownaccount": "不能停用自己",
-    "admin.ui.thepasswordforwasresetusethe": "已重置「{value}」的密码为默认密码（请使用部署文档所述的受控恢复流程获知）",
     "admin.ui.couldnotresetpassword": "重置失败",
     "admin.ui.youcannotdeleteyourownaccount": "不能删除自己",
     "admin.ui.deletetheaccountwillbedeactivatedand": "确定删除「{value}」吗？仅虚拟删除，可联系管理员恢复。",
@@ -565,7 +564,7 @@
     "admin.ui.you": "当前",
     "admin.ui.resetpassword": "重置密码",
     "admin.ui.setaninitialpasswordtheaccountowner": "凭一次性密码登录后，请到个人中心修改密码。",
-    "admin.ui.accountrequireduptocharacters": "账号（必填，32 字符内）",
+    "admin.ui.accountrequireduptocharacters": "账号（5–20 个字符）",
     "admin.ui.passwordrequiredatleastcharacters": "密码（必填，至少 8 位）",
     "admin.ui.phonenumber": "手机号",
     "admin.ui.medialibrary": "媒体库",
@@ -637,6 +636,14 @@
     "admin.account.permissiontitle": "工作区权限",
     "admin.account.permissionhelp": "导航仅显示可访问的工作区。需要额外权限时联系管理员，个人资料页面不能修改角色或提高权限。",
     "admin.account.recoverytitle": "无法登录时",
-    "admin.account.recoveryhelp": "联系部署管理员使用服务器上的受控账号恢复流程。这里不会显示默认密码或提供匿名重置入口。"
+    "admin.account.recoveryhelp": "联系部署管理员使用服务器上的受控账号恢复流程。这里不会显示默认密码或提供匿名重置入口。",
+    "admin.users.resetconfirm": "确认重置 {value} 的密码？现有登录身份将失效，随机临时密码仅在本次显示。",
+    "admin.users.resetresult": "已重置 {value} 的密码。请将临时密码交给账号持有人，并提醒其在个人中心修改；关闭后不再显示。",
+    "admin.users.temporarypassword": "临时密码",
+    "admin.users.confirmreset": "确认重置",
+    "admin.users.copy": "复制密码",
+    "admin.users.copied": "已复制",
+    "admin.users.copyfailed": "复制失败，请选中密码手动复制。",
+    "admin.users.close": "关闭"
   }
 }

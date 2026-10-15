@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import assert from 'node:assert/strict';
+import { runUsersAcceptance } from './users-acceptance.mjs';
 const root = resolve(import.meta.dirname, '../../..');
 const requireApi = createRequire(join(root, 'packages/optimus-api/package.json'));
 const requireAdmin = createRequire(join(root, 'packages/mosaic-admin/package.json'));
@@ -134,6 +135,7 @@ try {
     await page.setViewportSize({width:360,height:780});await page.screenshot({path:join(artifacts,'users-mobile-zh.png'),fullPage:true});
     await check('mobile account page fits without horizontal overflow',async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)));
   }
+  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='users') await runUsersAcceptance({page,browser,origin,apiPort,root,artifacts,password,check,chooseLanguage});
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='account') {
     await page.getByRole('button',{name:'账号菜单',exact:true}).click();await page.getByRole('menuitem',{name:'个人中心',exact:true}).click();
     await check('account menu opens a real personal workspace',async()=>{await page.locator('#own-name').waitFor();});
@@ -312,7 +314,7 @@ try {
   }
 } catch(error) {
   console.error('Acceptance failure: '+error.message);if(browser){const pages=browser.contexts()[0]?.pages()||[];for(const p of pages)for(const f of p.frames())if(f!==p.mainFrame())try{console.error('Child status: '+await f.locator('#status').innerText());console.error('Child location: '+JSON.stringify(await f.evaluate(()=>({referrer:document.referrer,href:location.href,base:document.baseURI,origin:window.origin}))));}catch{}}
-  const page=browser?.contexts()[0]?.pages()[0];if(page){console.error('Visible errors: '+JSON.stringify(await page.getByRole('alert').allTextContents()));await page.screenshot({path:join(artifacts,'failure.png'),fullPage:true});console.error('Failure screenshot: '+artifacts);}
+  const page=browser?.contexts()[0]?.pages()[0];if(page){console.error('Visible errors: '+JSON.stringify(await page.getByRole('alert').allTextContents()));await page.screenshot({path:join(artifacts,'failure.png'),fullPage:true,mask:[page.locator('#temporary-password')]});console.error('Failure screenshot: '+artifacts);}
   throw error;
 } finally {
   await browser?.close();admin?.kill('SIGTERM');portal?.kill('SIGTERM');sample?.kill('SIGTERM');for(const [path,content] of generatedFiles)writeFileSync(path,content);if(api.connected&&api.exitCode===null)try{await command({action:'stop'});}catch{api.kill('SIGTERM');}else api.kill('SIGTERM');

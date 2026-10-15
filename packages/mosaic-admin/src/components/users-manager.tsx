@@ -7,24 +7,29 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Loader2, Pencil, Plus, RefreshCcw, Search, KeyRound, Ban, UserCheck, Trash2 } from "lucide-react";
-import type { AdminUserPage, AdminUserRow, AdminUserUpdateInput, RoleRow } from "@/lib/contracts";
+import type { AdminUserPage, AdminUserRow, RoleRow } from "@/lib/contracts";
 
 type Props = {
   initial: AdminUserPage;
-  roles: RoleRow[];
+  roles: RoleRow[] | null;
+  isSuperAdmin: boolean;
   currentUserId: string;
   canWrite: boolean;
 };
 
-export function UsersManager({ initial, roles, currentUserId, canWrite }: Props) {
+export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canWrite }: Props) {
   const text = useInterfaceText();
   const router = useRouter();
   const deleteTrigger = useRef<HTMLButtonElement | null>(null);
+  const [resetting, setResetting] = useState<AdminUserRow | null>(null);
+  const [temporaryPassword, setTemporaryPassword] = useState("");
+  const [copied, setCopied] = useState(false);
   const [removing, setRemoving] = useState<AdminUserRow | null>(null);
   const [form, setForm] = useState({ account: "", status: "" });
   const [createOpen, setCreateOpen] = useState(false);
@@ -70,7 +75,7 @@ export function UsersManager({ initial, roles, currentUserId, canWrite }: Props)
     if (!editing) return;
     setPending(editing.id); setError("");
     try {
-      await request(`/api/users/${editing.id}`, { method: "PUT", body: JSON.stringify(editForm) }, "update");
+      await request(`/api/users/${editing.id}`, { method: "PUT", body: JSON.stringify({ ...editForm, roleIds: roles ? editForm.roleIds : undefined }) }, "update");
       setEditing(null); setNotice(text("admin.ui.saved")); router.refresh();
     } catch (error) { setError(error instanceof Error ? error.message : text("admin.ui.couldnotsave")); }
     finally { setPending(null); }
@@ -89,8 +94,8 @@ export function UsersManager({ initial, roles, currentUserId, canWrite }: Props)
   async function resetPassword(row: AdminUserRow) {
     setPending(row.id + ":reset"); setError("");
     try {
-      await request(`/api/users/${row.id}/reset-password`, { method: "POST" }, "reset");
-      setNotice(text("admin.ui.thepasswordforwasresetusethe", {value: row.account}));
+      const result = await request(`/api/users/${row.id}/reset-password`, { method: "POST", body: JSON.stringify({}) }, "reset");
+      setTemporaryPassword(result.temporaryPassword);
     } catch (error) { setError(error instanceof Error ? error.message : text("admin.ui.couldnotresetpassword")); }
     finally { setPending(null); }
   }
@@ -107,7 +112,7 @@ export function UsersManager({ initial, roles, currentUserId, canWrite }: Props)
 
   function openEdit(row: AdminUserRow) {
     setEditing(row);
-    setEditForm({ fullName: row.fullName || "", email: row.email || "", phoneNum: row.phoneNum || "", roleIds: [] });
+    setEditForm({ fullName: row.fullName || "", email: row.email || "", phoneNum: row.phoneNum || "", roleIds: row.roles.map(role => String(role.id)) });
     setError(""); setNotice("");
   }
 
@@ -171,10 +176,10 @@ export function UsersManager({ initial, roles, currentUserId, canWrite }: Props)
                         ? <Badge variant="default" className="bg-emerald-500/20 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300">{text("admin.ui.enabled2")}</Badge>
                         : <Badge variant="secondary" className="text-destructive">{text("admin.ui.disabled2")}</Badge>}
                     </TableCell>
-                    <TableCell className="max-w-56 truncate text-muted-foreground">{"-"}</TableCell>
+                    <TableCell className="max-w-56 text-muted-foreground"><span className="block truncate" title={row.roles.map(role => role.name).join(", ")}>{row.roles.map(role => role.name).join(", ") || "-"}</span></TableCell>
                     <TableCell className="text-right">
                       <div className="inline-flex gap-1">
-                        {canWrite && String(row.id) !== currentUserId && (
+                        {canWrite && row.type !== 0 && String(row.id) !== currentUserId && (
                           row.status === 1 ? (
                             <Button variant="ghost" size="sm" onClick={() => setStatus(row, 0)} disabled={pending !== null} title={text("admin.ui.disabled2")}>
                               <Ban className="size-4" />
@@ -185,17 +190,17 @@ export function UsersManager({ initial, roles, currentUserId, canWrite }: Props)
                             </Button>
                           )
                         )}
-                        {canWrite && (
+                        {canWrite && row.status === 1 && (row.type !== 0 || isSuperAdmin) && (
                           <Button variant="ghost" size="sm" aria-label={text("admin.ui.edit2", { value: row.account })} onClick={() => openEdit(row)} disabled={pending !== null}>
                             <Pencil className="size-4" />
                           </Button>
                         )}
-                        {canWrite && (
-                          <Button variant="ghost" size="sm" onClick={() => resetPassword(row)} disabled={pending !== null} title={text("admin.ui.resetpassword")}>
+                        {canWrite && row.status === 1 && String(row.id) !== currentUserId && (row.type !== 0 || isSuperAdmin) && (
+                          <Button variant="ghost" size="sm" onClick={() => { setError(""); setTemporaryPassword(""); setCopied(false); setResetting(row); }} disabled={pending !== null} title={text("admin.ui.resetpassword")}>
                             <KeyRound className="size-4" />
                           </Button>
                         )}
-                        {canWrite && String(row.id) !== currentUserId && (
+                        {canWrite && row.type !== 0 && String(row.id) !== currentUserId && (
                           <Button variant="ghost" size="sm" onClick={event => { deleteTrigger.current = event.currentTarget; setRemoving(row); }} disabled={pending !== null} title={text("admin.ui.delete3")}>
                             <Trash2 className="size-4 text-destructive" />
                           </Button>
@@ -225,7 +230,7 @@ export function UsersManager({ initial, roles, currentUserId, canWrite }: Props)
             <DialogDescription>{text("admin.ui.setaninitialpasswordtheaccountowner")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="space-y-2"><Label htmlFor="users-manager-createForm-account">{text("admin.ui.account")}</Label><Input id="users-manager-createForm-account" placeholder={text("admin.ui.accountrequireduptocharacters")} value={createForm.account} onChange={(e) => setCreateForm({ ...createForm, account: e.target.value })} maxLength={32} /></div>
+            <div className="space-y-2"><Label htmlFor="users-manager-createForm-account">{text("admin.ui.account")}</Label><Input id="users-manager-createForm-account" placeholder={text("admin.ui.accountrequireduptocharacters")} value={createForm.account} onChange={(e) => setCreateForm({ ...createForm, account: e.target.value })} minLength={5} maxLength={20} /></div>
             <div className="space-y-2"><Label htmlFor="users-manager-createForm-fullName">{text("admin.ui.name")}</Label><Input id="users-manager-createForm-fullName" placeholder={text("admin.ui.name2")} value={createForm.fullName} onChange={(e) => setCreateForm({ ...createForm, fullName: e.target.value })} maxLength={30} /></div>
             <div className="space-y-2"><Label htmlFor="users-manager-createForm-password">{text("admin.form.password")}</Label><Input id="users-manager-createForm-password" placeholder={text("admin.ui.passwordrequiredatleastcharacters")} type="password" value={createForm.password} onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })} maxLength={72} /></div>
             <div className="space-y-2"><Label htmlFor="users-manager-createForm-email">{text("admin.ui.email")}</Label><Input id="users-manager-createForm-email" placeholder={text("admin.ui.email")} type="email" value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} /></div>
@@ -248,6 +253,10 @@ export function UsersManager({ initial, roles, currentUserId, canWrite }: Props)
             <div className="space-y-2"><Label htmlFor="users-manager-editForm-fullName">{text("admin.ui.name")}</Label><Input id="users-manager-editForm-fullName" placeholder={text("admin.ui.name2")} value={editForm.fullName} onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })} maxLength={30} /></div>
             <div className="space-y-2"><Label htmlFor="users-manager-editForm-email">{text("admin.ui.email")}</Label><Input id="users-manager-editForm-email" placeholder={text("admin.ui.email")} type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} /></div>
             <div className="space-y-2"><Label htmlFor="users-manager-editForm-phoneNum">{text("admin.ui.phonenumber")}</Label><Input id="users-manager-editForm-phoneNum" placeholder={text("admin.ui.phonenumber")} value={editForm.phoneNum} onChange={(e) => setEditForm({ ...editForm, phoneNum: e.target.value })} maxLength={20} /></div>
+            {roles && <fieldset className="space-y-2 rounded-md border p-3"><legend className="px-1 text-sm font-medium">{text("admin.ui.roles")}</legend>
+              {roles.map(role => <Label key={role.id} className="flex min-h-9 items-center gap-2"><Checkbox checked={editForm.roleIds.includes(String(role.id))} onCheckedChange={checked => setEditForm(previous => ({ ...previous, roleIds: checked ? [...previous.roleIds, String(role.id)] : previous.roleIds.filter(id => id !== String(role.id)) }))} />{role.name}</Label>)}
+              {editForm.roleIds.filter(id => !roles.some(role => String(role.id) === id)).map(id => <Label key={id} className="flex min-h-9 items-center gap-2"><Checkbox checked onCheckedChange={() => setEditForm(previous => ({ ...previous, roleIds: previous.roleIds.filter(value => value !== id) }))} />{editing?.roles.find(role => String(role.id) === id)?.name ?? id}</Label>)}
+            </fieldset>}
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
@@ -256,6 +265,14 @@ export function UsersManager({ initial, roles, currentUserId, canWrite }: Props)
               {pending === editing?.id && <Loader2 className="size-4 animate-spin" />}
               {text("admin.ui.save")}</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!resetting} onOpenChange={open => { if (!open && !pending) { setResetting(null); setTemporaryPassword(""); setCopied(false); } }}>
+        <DialogContent onInteractOutside={event => pending && event.preventDefault()} onEscapeKeyDown={event => pending && event.preventDefault()}>
+          <DialogHeader><DialogTitle>{text("admin.ui.resetpassword")}</DialogTitle><DialogDescription>{text(temporaryPassword ? "admin.users.resetresult" : "admin.users.resetconfirm", { value: resetting?.account })}</DialogDescription></DialogHeader>
+          {temporaryPassword && <div className="space-y-2"><Label htmlFor="temporary-password">{text("admin.users.temporarypassword")}</Label><Input id="temporary-password" readOnly value={temporaryPassword} autoComplete="off" className="font-mono" onFocus={event => event.target.select()} /><Button variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(temporaryPassword); setCopied(true); } catch { setError(text("admin.users.copyfailed")); } }}>{text(copied ? "admin.users.copied" : "admin.users.copy")}</Button></div>}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <DialogFooter><Button variant="outline" disabled={!!pending} onClick={() => { setResetting(null); setTemporaryPassword(""); }}>{text(temporaryPassword ? "admin.users.close" : "admin.ui.cancel")}</Button>{!temporaryPassword && <Button disabled={!!pending} onClick={() => resetting && resetPassword(resetting)}>{pending && <Loader2 className="size-4 animate-spin" />}{text("admin.users.confirmreset")}</Button>}</DialogFooter>
         </DialogContent>
       </Dialog>
       <AlertDialog open={!!removing} onOpenChange={open => !open && !pending && setRemoving(null)}>

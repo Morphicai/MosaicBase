@@ -123,7 +123,7 @@ export async function runCli(argv, { env = process.env, stdout = process.stdout,
           stdout.write(JSON.stringify(result, null, 2) + "\n");
         } else {
           stdout.write(`Admin account "${result.account}" password reset.\n`);
-          stdout.write(`One-time password: ${result.oneTimePassword}\n`);
+          stdout.write(`Temporary password: ${result.temporaryPassword}\n`);
           stdout.write(`${result.hint}\n`);
         }
         return 0;

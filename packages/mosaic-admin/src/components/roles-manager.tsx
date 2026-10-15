@@ -223,8 +223,8 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
             <DialogDescription>{text("admin.ui.aftercreationusepermissionstograntaccess")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="space-y-2"><Label htmlFor="roles-manager-createForm-name">{text("admin.ui.name")}</Label><Input id="roles-manager-createForm-name" placeholder={text("admin.ui.namerequired")} value={createForm.name} onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })} maxLength={60} /></div>
-            <div className="space-y-2"><Label htmlFor="roles-manager-createForm-remark">{text("admin.ui.note")}</Label><Input id="roles-manager-createForm-remark" placeholder={text("admin.ui.note")} value={createForm.remark} onChange={(e) => setCreateForm({ ...createForm, remark: e.target.value })} maxLength={200} /></div>
+            <div className="space-y-2"><Label htmlFor="roles-manager-createForm-name">{text("admin.ui.name")}</Label><Input id="roles-manager-createForm-name" placeholder={text("admin.ui.namerequired")} value={createForm.name} onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })} minLength={2} maxLength={20} /></div>
+            <div className="space-y-2"><Label htmlFor="roles-manager-createForm-remark">{text("admin.ui.note")}</Label><Input id="roles-manager-createForm-remark" placeholder={text("admin.ui.note")} value={createForm.remark} onChange={(e) => setCreateForm({ ...createForm, remark: e.target.value })} maxLength={100} /></div>
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
@@ -240,8 +240,8 @@ export function RolesManager({ initial, canWrite, canPermWrite }: Props) {
         <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto">
           <DialogHeader><DialogTitle>{text("admin.dialog.role", { value: editing?.name })}</DialogTitle><DialogDescription>{text("admin.roles.editdescription")}</DialogDescription></DialogHeader>
           <div className="space-y-3">
-            <div className="space-y-2"><Label htmlFor="roles-manager-editForm-name">{text("admin.ui.name")}</Label><Input id="roles-manager-editForm-name" placeholder={text("admin.ui.name")} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} maxLength={60} /></div>
-            <div className="space-y-2"><Label htmlFor="roles-manager-editForm-remark">{text("admin.ui.note")}</Label><Input id="roles-manager-editForm-remark" placeholder={text("admin.ui.note")} value={editForm.remark} onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })} maxLength={200} /></div>
+            <div className="space-y-2"><Label htmlFor="roles-manager-editForm-name">{text("admin.ui.name")}</Label><Input id="roles-manager-editForm-name" placeholder={text("admin.ui.name")} value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} minLength={2} maxLength={20} /></div>
+            <div className="space-y-2"><Label htmlFor="roles-manager-editForm-remark">{text("admin.ui.note")}</Label><Input id="roles-manager-editForm-remark" placeholder={text("admin.ui.note")} value={editForm.remark} onChange={(e) => setEditForm({ ...editForm, remark: e.target.value })} maxLength={100} /></div>
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>

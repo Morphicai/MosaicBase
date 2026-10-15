@@ -128,6 +128,7 @@ export interface AdminUserRow {
   account: string; fullName?: string; email?: string; phoneNum?: string;
   status: 0 | 1; type: 0 | 1; avatar?: string;
   createDate?: string; lastLoginTime?: string;
+  roles: { id: string; name: string }[];
 }
 export interface AdminUserPage { items: AdminUserRow[]; total: number; page: number; pageSize: number; totalPages: number }
 

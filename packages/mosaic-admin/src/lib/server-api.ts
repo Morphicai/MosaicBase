@@ -299,8 +299,8 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     const userResetMatch = /^users\/([\w-]+)\/reset-password$/.exec(route);
     if (userResetMatch && method === "POST") {
       requirePerm(user, "platform:user:write");
-      await adminUserResetPassword(token!, userResetMatch[1]);
-      return json({ ok: true });
+      if (String(user.id) === userResetMatch[1]) throw new CoreError("forbidden", 403);
+      return json(await adminUserResetPassword(token!, userResetMatch[1]));
     }
 
     if (route === "roles" && method === "POST") {
@@ -324,7 +324,8 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     const rolePermsWriteMatch = /^roles\/(\d+)\/perms$/.exec(route);
     if (rolePermsWriteMatch && method === "PUT") {
       requirePerm(user, "platform:permission:write");
-      const codes = Array.isArray(body.menuCodes) ? body.menuCodes.filter((x): x is string => typeof x === "string") : [];
+      if (!Array.isArray(body.menuCodes) || body.menuCodes.some(code => typeof code !== "string" || !code.trim())) throw new CoreError("validation", 400);
+      const codes = [...new Set(body.menuCodes as string[])];
       return json(await roleUpdatePerms(token!, Number(rolePermsWriteMatch[1]), codes));
     }
 
@@ -460,7 +461,7 @@ function parseCategoryInput(body: Record<string, unknown>, partial = false): Par
 function parseAdminUserCreate(body: Record<string, unknown>): import("./contracts").AdminUserCreateInput {
   const account = typeof body.account === "string" ? body.account.trim() : "";
   const password = typeof body.password === "string" ? body.password : "";
-  if (!account || account.length < 2 || account.length > 32) throw new CoreError("validation", 400);
+  if (!account || account.length < 5 || account.length > 20) throw new CoreError("validation", 400);
   if (!password || password.length < 8 || password.length > 72) throw new CoreError("validation", 400);
   const input: import("./contracts").AdminUserCreateInput = { account, password };
   if (typeof body.fullName === "string" && body.fullName.trim()) input.fullName = body.fullName.trim();
@@ -474,7 +475,10 @@ function parseAdminUserUpdate(body: Record<string, unknown>): import("./contract
   if (typeof body.email === "string") input.email = body.email.trim();
   if (typeof body.phoneNum === "string") input.phoneNum = body.phoneNum.trim();
   if (typeof body.avatar === "string") input.avatar = body.avatar.trim();
-  if (Array.isArray(body.roleIds)) input.roleIds = body.roleIds.filter((x): x is string => typeof x === "string");
+  if (body.roleIds !== undefined) {
+    if (!Array.isArray(body.roleIds) || body.roleIds.some(value => typeof value !== "string" || !/^\d+$/.test(value))) throw new CoreError("validation", 400);
+    input.roleIds = [...new Set(body.roleIds as string[])];
+  }
   return input;
 }
 

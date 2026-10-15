@@ -552,7 +552,6 @@
     "admin.ui.accountandpasswordarerequiredpasswordsmust": "Account and password are required; passwords must contain at least 8 characters",
     "admin.ui.accountcreated": "Account created",
     "admin.ui.youcannotdisableyourownaccount": "You cannot disable your own account",
-    "admin.ui.thepasswordforwasresetusethe": "The password for “{value}” was reset. Use the documented recovery process to obtain it.",
     "admin.ui.couldnotresetpassword": "Could not reset password",
     "admin.ui.youcannotdeleteyourownaccount": "You cannot delete your own account",
     "admin.ui.deletetheaccountwillbedeactivatedand": "Delete “{value}”? The account will be deactivated and can be restored by an administrator.",
@@ -565,7 +564,7 @@
     "admin.ui.you": "You",
     "admin.ui.resetpassword": "Reset password",
     "admin.ui.setaninitialpasswordtheaccountowner": "Set an initial password. The account owner should change it after signing in.",
-    "admin.ui.accountrequireduptocharacters": "Account (required, up to 32 characters)",
+    "admin.ui.accountrequireduptocharacters": "Account (5–20 characters)",
     "admin.ui.passwordrequiredatleastcharacters": "Password (required, at least 8 characters)",
     "admin.ui.phonenumber": "Phone number",
     "admin.ui.medialibrary": "Media library",
@@ -637,6 +636,14 @@
     "admin.account.permissiontitle": "Workspace access",
     "admin.account.permissionhelp": "Navigation shows the workspaces available to you. Ask an administrator for additional access; profile settings cannot change roles or grant permissions.",
     "admin.account.recoverytitle": "If you cannot sign in",
-    "admin.account.recoveryhelp": "Ask the deployment administrator to use the controlled account recovery process on the server. This page does not expose a default password or anonymous reset endpoint."
+    "admin.account.recoveryhelp": "Ask the deployment administrator to use the controlled account recovery process on the server. This page does not expose a default password or anonymous reset endpoint.",
+    "admin.users.resetconfirm": "Reset the password for {value}? Existing sign-ins will be revoked. A random temporary password will be shown once.",
+    "admin.users.resetresult": "Password reset for {value}. Give this temporary password to the account owner and ask them to change it in their profile. Closing this dialog discards the displayed value.",
+    "admin.users.temporarypassword": "Temporary password",
+    "admin.users.confirmreset": "Confirm reset",
+    "admin.users.copy": "Copy password",
+    "admin.users.copied": "Copied",
+    "admin.users.copyfailed": "Copy failed. Select and copy the password manually.",
+    "admin.users.close": "Close"
   }
 }

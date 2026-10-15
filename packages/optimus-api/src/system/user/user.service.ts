@@ -8,6 +8,7 @@ import { JwtService } from "@nestjs/jwt";
 import xlsx from "node-xlsx";
 import { pick as _pick } from "lodash";
 import ms from "ms";
+import { randomBytes } from "crypto";
 
 import { RoleService } from "../role/role.service";
 import { BaseService } from "./base.service";
@@ -31,7 +32,6 @@ export interface AdminTokenPayload {
     exp?: number;
     mosaicEmbed?: { ownerKey: string; serviceKey: string; scope: string };
 }
-import { CreateOrUpdateUserRolesDto } from "./dto/create-user-roles.dto";
 import { CreateTokenDto } from "./dto/create-token.dto";
 import { LoginUser } from "./dto/login-user.dto";
 
@@ -65,26 +65,29 @@ export class UserService {
 
     /** 创建用户 */
     async create(dto: CreateUserDto): Promise<ResultData> {
+        const values = { ..._pick(dto, ["account", "fullName", "phoneNum", "email", "avatar"]) };
+        for (const key of Object.keys(values)) if (typeof values[key] === "string") values[key] = values[key].trim();
         // 防止重复创建 start
-        if (await this.findOneByAccount(dto.account))
+        if (await this.findOneByAccount(values.account))
             return ResultData.fail(AppHttpCode.USER_CREATE_EXISTING, "帐号已存在，请调整后重新注册！");
-        if (await this.userRepo.findOne({ phoneNum: dto.phoneNum }))
+        if (values.phoneNum && await this.userRepo.findOne({ phoneNum: values.phoneNum }))
             return ResultData.fail(AppHttpCode.USER_CREATE_EXISTING, "当前手机号已存在，请调整后重新注册");
-        if (await this.userRepo.findOne({ email: dto.email }))
+        if (values.email && await this.userRepo.findOne({ email: values.email }))
             return ResultData.fail(AppHttpCode.USER_CREATE_EXISTING, "当前邮箱已存在，请调整后重新注册");
         // 防止重复创建 end
         const salt = await genSalt();
-        dto.password = await hash(dto.password, salt);
+        const password = await hash(dto.password, salt);
         // 只取白名单字段,**不能展开 dto**。全局 ValidationPipe 没开 `whitelist`,
         // 请求体里多带的键会原样留在 dto 实例上,展开就直接落到实体列。
         // `type` / `status` / `isDeleted` 三列决定账号的权力与可用性,只能由服务端定:
-        // 这个方法的唯一入口 `POST /register` 是 @AllowAnonymous 的,一旦 `type` 可控,
-        // 任何人 curl 一次就能拿到 type=0(超管 → 权限码 `['*']`)。
+        // `POST /register` 仅允许运营账号管理者；这里仍独立白名单，防止 `type` 注入。
+        // type=0 会在权限服务中获得全局权限。
         // 反过来,DTO 新增字段时这里不改就不会入库——那是显性 bug,比静默扩权好。
         const user = plainToClass(
             UserEntity,
             {
-                ..._pick(dto, ["account", "fullName", "password", "phoneNum", "email", "avatar"]),
+                ...values,
+                password,
                 salt,
                 type: UserType.ORDINARY_USER,
                 status: UserStatus.NORMAL,
@@ -103,14 +106,16 @@ export class UserService {
      * @param userId
      * @returns
      */
-    async delete(userId: string): Promise<ResultData> {
+    async delete(userId: string, actor: UserEntity): Promise<ResultData> {
         const user = await this.userRepo.findOne({ id: userId, isDeleted: UserDeleted.NO });
         if (!user) {
             return ResultData.fail(AppHttpCode.USER_NOT_FOUND, "当前用户已被删除或不存在");
         }
-        user.isDeleted = UserDeleted.YES;
-        user.deletedDate = new Date();
-        await this.userRepo.save(user);
+        if (String(userId) === String(actor.id) || Number(user.type) === UserType.SUPER_ADMIN) throw new ForbiddenException("当前账号或超级管理员不能删除");
+        await getManager().transaction(async manager => {
+            await manager.delete(UserRoleEntity, { userId });
+            await manager.update(UserEntity, userId, { isDeleted: UserDeleted.YES, deletedDate: new Date(), credentialVersion: () => "credential_version + 1" });
+        });
         return ResultData.ok({});
     }
 
@@ -344,7 +349,6 @@ export class UserService {
             v["password"] = encryptPw;
             v["salt"] = salt;
         });
-        console.log("userArr", userArr);
         const result = await getManager().transaction(async (transactionalEntityManager) => {
             return await transactionalEntityManager.save<UserEntity>(
                 plainToClass(UserEntity, userArr, {
@@ -358,7 +362,8 @@ export class UserService {
     /** 更新用户信息 */
     async update(dto: UpdateUserDto, actor: UserEntity): Promise<ResultData> {
         const existing = await this.findOneById(dto.id);
-        if (!existing) return ResultData.fail(AppHttpCode.USER_NOT_FOUND, "当前用户不存在或已删除");
+        if (!existing?.id) return ResultData.fail(AppHttpCode.USER_NOT_FOUND, "当前用户不存在或已删除");
+        if (Number(existing.type) === UserType.SUPER_ADMIN && Number(actor.type) !== UserType.SUPER_ADMIN) throw new ForbiddenException("只有超级管理员可管理此账号");
         if (existing.status === 0)
             return ResultData.fail(AppHttpCode.USER_ACCOUNT_FORBIDDEN, "当前用户已被禁用，不可更新用户信息");
         const roleIds = dto.roleIds || [];
@@ -368,16 +373,26 @@ export class UserService {
             const held = (await this.findUserRoleByUserId(dto.id)).map(String);
             const adding = roleIds.map(String).filter((r) => !held.includes(r));
             await this.assertNotSelfEscalating(actor, [dto.id], adding);
+            await this.requireRoles(roleIds);
         }
         // 白名单,不是黑名单。原先是 classToPlain 后 delete roleIds——只挡掉知道的那一个,
         // 请求体里多带的 `type: 0` 会顺着 TypeORM update 写进列,持 platform:user:write
         // 的普通管理员就能把任意账号(含自己)提成超管。
-        const userInfo = _pick(classToPlain(dto), ["status", "fullName", "phoneNum", "email", "avatar"]);
-        const { affected } = await getManager().transaction(async (transactionalEntityManager) => {
-            await this.createOrUpdateUserRole({ userId: dto.id, roleIds });
-            return await transactionalEntityManager.update<UserEntity>(UserEntity, dto.id, userInfo);
+        const userInfo = Object.fromEntries(Object.entries(_pick(classToPlain(dto), ["fullName", "phoneNum", "email", "avatar"])).filter(([, value]) => value !== undefined));
+        if (Object.values(userInfo).some(value => typeof value !== "string")) throw new BadRequestException("Profile fields are invalid");
+        for (const key of Object.keys(userInfo)) if (typeof userInfo[key] === "string") userInfo[key] = userInfo[key].trim();
+        for (const key of ["email", "phoneNum"]) {
+            if (!userInfo[key]) continue;
+            const other = await this.userRepo.findOne({ [key]: userInfo[key] });
+            if (other && String(other.id) !== String(dto.id)) throw new BadRequestException("Contact information is already in use");
+        }
+        await getManager().transaction(async (manager) => {
+            if (dto.roleIds !== undefined) {
+                await manager.delete(UserRoleEntity, { userId: dto.id });
+                if (roleIds.length) await manager.save(UserRoleEntity, plainToClass(UserRoleEntity, roleIds.map(roleId => ({ userId: dto.id, roleId }))));
+            }
+            if (Object.keys(userInfo).length) await manager.update(UserEntity, dto.id, userInfo);
         });
-        if (!affected) ResultData.fail(AppHttpCode.SERVICE_ERROR, "更新失败，请稍后重试");
 
         return ResultData.ok();
     }
@@ -389,16 +404,15 @@ export class UserService {
      * @returns
      */
     async updateStatus(userId: string, status: 0 | 1, currUserId: string): Promise<ResultData> {
-        if (userId === currUserId)
+        if (String(userId) === String(currUserId))
             return ResultData.fail(AppHttpCode.USER_FORBIDDEN_UPDATE, "当前登录用户状态不可更改");
         const existing = await this.findOneById(userId);
-        if (!existing) ResultData.fail(AppHttpCode.USER_NOT_FOUND, "当前用户不存在或已删除");
+        if (!existing?.id) return ResultData.fail(AppHttpCode.USER_NOT_FOUND, "当前用户不存在或已删除");
         if (existing.type === UserType.SUPER_ADMIN)
             return ResultData.fail(AppHttpCode.USER_FORBIDDEN_UPDATE, "超管帐号状态禁止更改");
-        const { affected } = await getManager().transaction(async (transactionalEntityManager) => {
-            return await transactionalEntityManager.update<UserEntity>(UserEntity, userId, { id: userId, status });
-        });
-        if (!affected) ResultData.fail(AppHttpCode.SERVICE_ERROR, "更新失败，请稍后尝试");
+        if (existing.status === status) return ResultData.ok();
+        const { affected } = await this.userRepo.update(userId, { status, credentialVersion: () => "credential_version + 1" });
+        if (!affected) return ResultData.fail(AppHttpCode.SERVICE_ERROR, "更新失败，请稍后尝试");
 
         return ResultData.ok();
     }
@@ -439,34 +453,34 @@ export class UserService {
         return ResultData.ok();
     }
 
-    /**
-     * 更新或重置用户密码
-     * @reset 是否重置, false 则使用传入的 password 更新
-     */
-    async updatePassword(userId: string, password: string, reset: boolean): Promise<ResultData> {
+    /** 返回本次随机临时口令；调用方不得将响应写入操作日志。 */
+    async resetPassword(userId: string, actor: UserEntity): Promise<ResultData> {
+        if (String(userId) === String(actor.id)) throw new ForbiddenException("请在个人中心验证旧密码后改密");
         const { isExisting, data: userData, code, message } = await this._checkUser(userId);
 
         if (!isExisting) {
             return ResultData.fail(code, message);
         }
+        if (Number(userData.type) === UserType.SUPER_ADMIN && Number(actor.type) !== UserType.SUPER_ADMIN) throw new ForbiddenException("只有超级管理员可管理此账号");
 
         if (userData.status === 0) {
             return ResultData.fail(AppHttpCode.USER_ACCOUNT_FORBIDDEN, "当前用户已被禁用，不可重置用户密码");
         }
 
-        const newPassword = reset ? this.config.get<string>("user.initialPassword") : password;
+        const temporaryPassword = randomBytes(24).toString("base64url");
+        const salt = await genSalt();
         const user = {
-            id: userId,
-            password: await hash(newPassword, userData.salt),
+            salt,
+            password: await hash(temporaryPassword, salt),
             credentialVersion: () => "credential_version + 1",
         };
         const { affected } = await getManager().transaction(async (transactionalEntityManager) => {
             return await transactionalEntityManager.update<UserEntity>(UserEntity, userId, user);
         });
         if (!affected) {
-            return ResultData.fail(AppHttpCode.SERVICE_ERROR, `${reset ? "重置" : "更新"}失败，请稍后重试`);
+            return ResultData.fail(AppHttpCode.SERVICE_ERROR, "重置失败，请稍后重试");
         }
-        return ResultData.ok();
+        return ResultData.ok({ temporaryPassword });
     }
 
     /**
@@ -517,25 +531,9 @@ export class UserService {
         throw new ForbiddenException("不能把自己加入角色。需要调整请找超级管理员");
     }
 
-    /** 创建 or 更新用户-角色 */
-    async createOrUpdateUserRole(dto: CreateOrUpdateUserRolesDto): Promise<ResultData> {
-        const userRoleList = plainToClass(
-            UserRoleEntity,
-            dto.roleIds.map((roleId) => {
-                return { roleId, userId: dto.userId };
-            }),
-        );
-        const res = await getManager().transaction(async (transactionalEntityManager) => {
-            await transactionalEntityManager.delete(UserRoleEntity, {
-                userId: dto.userId,
-            });
-            return await transactionalEntityManager.save<UserRoleEntity>(userRoleList);
-        });
-        if (!res) {
-            return ResultData.fail(AppHttpCode.SERVICE_ERROR, "用户更新角色失败");
-        }
-
-        return ResultData.ok();
+    private async requireRoles(roleIds: string[]): Promise<void> {
+        const unique = [...new Set(roleIds.map(String))];
+        if (unique.length && (await this.roleRepo.findByIds(unique)).length !== unique.length) throw new BadRequestException("Role does not exist");
     }
 
     /** 查询用户列表 */
@@ -563,7 +561,7 @@ export class UserService {
             // 没有删除过的
             isDeleted: UserDeleted.NO,
         };
-        status && (where.status = status);
+        if (status !== undefined && status !== null && String(status) !== "") where.status = Number(status);
         account && (where.account = Like(`%${account}%`));
         fullName && (where.fullName = Like(`%${fullName}%`));
 
@@ -590,7 +588,7 @@ export class UserService {
     /** 查询单个用户 */
     async findOne(id: string): Promise<ResultData> {
         const user = await this.findOneById(id);
-        if (!user) {
+        if (!user?.id) {
             return ResultData.fail(AppHttpCode.USER_NOT_FOUND, "该用户不存在或已删除");
         }
         return ResultData.ok(classToPlain(user));
@@ -671,6 +669,10 @@ export class UserService {
         actor: UserEntity,
     ): Promise<ResultData> {
         await this.assertNotSelfEscalating(actor, userIds, createOrCancel === "create" ? [roleId] : []);
+        await this.requireRoles([roleId]);
+        const targets = await this.userRepo.find({ where: { id: In(userIds), isDeleted: UserDeleted.NO } });
+        if (targets.length !== new Set(userIds.map(String)).size) throw new BadRequestException("User does not exist");
+        if (Number(actor.type) !== UserType.SUPER_ADMIN && targets.some(user => Number(user.type) === UserType.SUPER_ADMIN)) throw new ForbiddenException("只有超级管理员可管理此账号");
         const res = await getManager().transaction(async (transactionalEntityManager) => {
             if (createOrCancel === "create") {
                 const dto = plainToClass(
@@ -681,7 +683,7 @@ export class UserService {
                 );
                 return await transactionalEntityManager.save<UserRoleEntity>(dto);
             } else {
-                return await transactionalEntityManager.delete(UserRoleEntity, { roleId, userId: userIds });
+                return await transactionalEntityManager.delete(UserRoleEntity, { roleId, userId: In(userIds) });
             }
         });
         if (res) {

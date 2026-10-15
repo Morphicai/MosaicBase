@@ -25,7 +25,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     const token = (await sessionToken())!;
     [data, roles] = await Promise.all([
       adminUserList(token, { page, size: 15, account: account || undefined, status }),
-      roleList(token, { page: 1, size: 100 }),
+      entry.user.perms.some(p => matches(p, "platform:role:read")) ? roleList(token, { page: 1, size: 100 }) : Promise.resolve(null),
     ]);
   } catch (error) {
     if (error instanceof CoreError && error.kind === "unauthenticated") redirect("/login");
@@ -33,5 +33,5 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   }
 
   const canWrite = entry.user.perms.some(p => matches(p, "platform:user:write"));
-  return <UsersManager initial={data} roles={roles.items} currentUserId={entry.user.id} canWrite={canWrite} />;
+  return <UsersManager initial={data} roles={roles?.items ?? null} currentUserId={entry.user.id} isSuperAdmin={entry.user.type === 0} canWrite={canWrite} />;
 }

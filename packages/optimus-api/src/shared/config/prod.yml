@@ -42,7 +42,6 @@ perm:
     router:
         whitelist:
             [
-                { path: "/api/register", method: "POST" },
                 { path: "/api/login", method: "POST" },
                 { path: "/api/perm/{id}", method: "GET" },
                 { path: "/api/oss/upload", method: "POST" },

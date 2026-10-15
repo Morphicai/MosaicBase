@@ -50,7 +50,7 @@ describe("后台账号权力字段不可由请求体注入", () => {
      */
     it("全局 ValidationPipe 不剥离未声明字段(所以服务层必须自己防)", async () => {
         const dto: any = await globalPipe.transform(
-            { account: "attacker1", fullName: "x", password: "p", type: 0 },
+            { account: "attacker1", fullName: "x", password: "fixture-password", type: 0 },
             { type: "body", metatype: CreateUserDto } as any,
         );
         expect(dto.type).toBe(0);
@@ -62,7 +62,7 @@ describe("后台账号权力字段不可由请求体注入", () => {
         expect(classToPlain(upd)).toHaveProperty("type", 0);
     });
 
-    describe("create(POST /register,匿名可调)", () => {
+    describe("create(POST /register,需要 platform:user:write)", () => {
         /** 只打桩 create 这条路径上真正会被碰到的东西 */
         const makeService = () => {
             const saved: UserEntity[] = [];
@@ -79,7 +79,7 @@ describe("后台账号权力字段不可由请求体注入", () => {
             const svc = new UserService(
                 userRepo,
                 {} as any,
-                {} as any,
+                { findByIds: async (ids: string[]) => ids.map(id => ({ id })) } as any,
                 {} as any,
                 { get: jest.fn() } as any,
                 {} as any,
@@ -91,7 +91,7 @@ describe("后台账号权力字段不可由请求体注入", () => {
         it("请求体带 type:0 也只会建出普通用户", async () => {
             const { svc, saved } = makeService();
             const dto: any = await globalPipe.transform(
-                { account: "attacker1", fullName: "坏人", password: "p", type: 0 },
+                { account: "attacker1", fullName: "坏人", password: "fixture-password", type: 0 },
                 { type: "body", metatype: CreateUserDto } as any,
             );
 
@@ -106,7 +106,7 @@ describe("后台账号权力字段不可由请求体注入", () => {
         it("请求体带 status/isDeleted 也用服务端的值", async () => {
             const { svc, saved } = makeService();
             const dto: any = await globalPipe.transform(
-                { account: "attacker2", fullName: "坏人", password: "p", status: 0, isDeleted: 0 },
+                { account: "attacker2", fullName: "坏人", password: "fixture-password", status: 0, isDeleted: 0 },
                 { type: "body", metatype: CreateUserDto } as any,
             );
 
@@ -122,7 +122,7 @@ describe("后台账号权力字段不可由请求体注入", () => {
                 {
                     account: "normaluser",
                     fullName: "张三",
-                    password: "p",
+                    password: "fixture-password",
                     phoneNum: "13800138000",
                     email: "a@b.com",
                     avatar: "http://x/y.png",
@@ -139,7 +139,7 @@ describe("后台账号权力字段不可由请求体注入", () => {
                 email: "a@b.com",
                 avatar: "http://x/y.png",
             });
-            expect(saved[0].password).not.toBe("p"); // 存的是 hash
+            expect(saved[0].password).not.toBe("fixture-password"); // 存的是 hash
             expect(saved[0].salt).toBeTruthy();
         });
     });
@@ -155,6 +155,9 @@ describe("后台账号权力字段不可由请求体注入", () => {
             (getManager as jest.Mock).mockReturnValue({
                 transaction: async (fn: any) =>
                     fn({
+                        delete: async () => ({ affected: 1 }),
+                        create: (_entity: any, values: any) => values,
+                        save: async () => [],
                         update: async (_entity: any, _id: string, payload: any) => {
                             updates.push(payload);
                             return { affected: 1 };
@@ -164,7 +167,7 @@ describe("后台账号权力字段不可由请求体注入", () => {
             const svc = new UserService(
                 userRepo,
                 { find: jest.fn().mockResolvedValue([]) } as any,
-                {} as any,
+                { findByIds: async (ids: string[]) => ids.map(id => ({ id })) } as any,
                 {} as any,
                 { get: jest.fn() } as any,
                 {} as any,
@@ -212,7 +215,6 @@ describe("后台账号权力字段不可由请求体注入", () => {
 
             expect(updates[0]).toEqual({
                 fullName: "李四",
-                status: 0,
                 phoneNum: "13800138000",
                 email: "a@b.com",
             });

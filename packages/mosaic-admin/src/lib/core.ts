@@ -291,7 +291,7 @@ export async function adminUserList(token: string, q: { page?: number; size?: nu
   if (!Array.isArray(raw.list) || !Number.isFinite(raw.total)) throw new CoreError("unavailable");
   const size = q.size ?? 15;
   const page = q.page ?? 1;
-  return { items: raw.list, total: raw.total, page, pageSize: size, totalPages: Math.max(1, Math.ceil(raw.total / size)) };
+  return { items: raw.list.map(row => ({ ...row, id: String(row.id), roles: (row.roles || []).map(role => ({ id: String(role.id), name: role.name })) })), total: raw.total, page, pageSize: size, totalPages: Math.max(1, Math.ceil(raw.total / size)) };
 }
 export async function adminUserCreate(token: string, input: AdminUserCreateInput): Promise<AdminUserRow> {
   return core<AdminUserRow>("register", token, "POST", input);
@@ -302,11 +302,8 @@ export async function adminUserUpdate(token: string, id: string, input: AdminUse
 export async function adminUserSetStatus(token: string, id: string, status: 0 | 1): Promise<null> {
   return core<null>("user/status/change", token, "PUT", { id, status });
 }
-export async function adminUserResetPassword(token: string, id: string): Promise<null> {
-  return core<null>(`user/password/reset/${id}`, token, "PUT");
-}
-export async function adminUserRoles(token: string, id: string): Promise<number[]> {
-  return core<number[]>(`user/${id}/role`, token);
+export async function adminUserResetPassword(token: string, id: string): Promise<{ temporaryPassword: string }> {
+  return core<{ temporaryPassword: string }>(`user/password/reset/${id}`, token, "PUT");
 }
 export async function adminUserRemove(token: string, id: string): Promise<null> {
   return core<null>(`user/${id}`, token, "DELETE");
@@ -333,7 +330,7 @@ export async function roleCreate(token: string, input: RoleCreateInput): Promise
   return core<RoleRow>("role", token, "POST", input);
 }
 export async function roleUpdate(token: string, id: number, input: RoleUpdateInput): Promise<null> {
-  return core<null>("role", token, "PUT", { id, ...input });
+  return core<null>("role", token, "PUT", { id: String(id), ...input });
 }
 export async function roleUpdatePerms(token: string, id: number, menuCodes: string[]): Promise<null> {
   return core<null>(`role/${id}/perms`, token, "PUT", { menuCodes });

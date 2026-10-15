@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags, ApiExtraModels } from "@nestjs/sw
 
 import { ResultData } from "../../shared/utils/result";
 import { AllowAnonymous } from "../../shared/decorators/allow-anonymous.decorator";
-import { AllowNoPerm } from "../../shared/decorators/perm.decorator";
+import { AllowNoPerm, Perm } from "../../shared/decorators/perm.decorator";
 import { ApiResult } from "../../shared/decorators/api-result.decorator";
 
 import { UserEntity } from "./user.entity";
@@ -23,9 +23,9 @@ export class BaseController {
     constructor(private readonly userService: UserService, private readonly baseService: BaseService) {}
 
     @Post("register")
-    @ApiOperation({ summary: "用户注册" })
+    @ApiOperation({ summary: "创建运营账号" })
     @ApiResult(UserEntity)
-    @AllowAnonymous("external")
+    @Perm("platform:user:write")
     create(@Body() user: CreateUserDto): Promise<ResultData> {
         return this.userService.create(user);
     }

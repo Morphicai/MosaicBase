@@ -33,7 +33,7 @@ const makeService = (heldRoleIds: number[] = []) => {
     const saved: any[] = [];
     const deletes: any[] = [];
 
-    const userRepo = { findOne: jest.fn().mockResolvedValue({ id: SELF, status: 1 }) } as any;
+    const userRepo = { findOne: jest.fn().mockResolvedValue({ id: SELF, status: 1 }), find: jest.fn().mockImplementation(async ({ where }) => where.id.value.map(id => ({ id, type: 1 }))) } as any;
     const userRoleRepo = {
         find: jest.fn().mockResolvedValue(heldRoleIds.map((roleId) => ({ roleId }))),
     } as any;
@@ -50,13 +50,14 @@ const makeService = (heldRoleIds: number[] = []) => {
                     return { affected: 1 };
                 },
                 update: async () => ({ affected: 1 }),
+                create: (_e: any, values: any) => values,
             }),
     });
 
     const svc = new UserService(
         userRepo,
         userRoleRepo,
-        {} as any,
+        { findByIds: async (ids: string[]) => ids.map(id => ({ id })) } as any,
         {} as any,
         { get: jest.fn() } as any,
         {} as any,
@@ -129,8 +130,9 @@ describe("PUT /user：roleIds 是覆盖式的，「新增」= 传进来的里面
     });
 
     it("不带 roleIds 时不触发这条判定", async () => {
-        const { svc } = makeService([2]);
+        const { svc, deletes } = makeService([2]);
         const res: any = await svc.update({ id: SELF, fullName: "张三" } as any, normal);
         expect(res.code).toBe(200);
+        expect(deletes).toHaveLength(0);
     });
 });

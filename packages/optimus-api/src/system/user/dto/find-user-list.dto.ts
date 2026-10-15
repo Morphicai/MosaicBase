@@ -3,6 +3,12 @@ import { IsOptional } from "class-validator";
 import { ReqListQuery } from "../../../shared/utils/req-list-query";
 
 export class FindUserListDto extends ReqListQuery {
+    @IsOptional()
+    declare page: number;
+
+    @IsOptional()
+    declare size: number;
+
     /** 管理端历史请求使用 pageSize；保留 size 作为既有接口字段。 */
     @ApiProperty({ description: "每页条数（size 的兼容别名）", required: false })
     @IsOptional()

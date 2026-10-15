@@ -307,28 +307,6 @@ export default function UserPage() {
               )}
 
               <Form.Item
-                name="status"
-                label="状态"
-                initialValue={1}
-              >
-                <Select>
-                  <Select.Option value={1}>使用中</Select.Option>
-                  <Select.Option value={0}>已禁用</Select.Option>
-                </Select>
-              </Form.Item>
-
-              <Form.Item
-                name="type"
-                label="类型"
-                initialValue={1}
-              >
-                <Select>
-                  <Select.Option value={1}>普通用户</Select.Option>
-                  <Select.Option value={0}>超级管理员</Select.Option>
-                </Select>
-              </Form.Item>
-
-              <Form.Item
                 name="roleIds"
                 label="关联角色"
               >

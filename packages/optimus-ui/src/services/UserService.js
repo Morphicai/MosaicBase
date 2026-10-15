@@ -93,7 +93,7 @@ class UserService extends BaseService {
    */
   async update(id, userData) {
     try {
-      const { avatar, ...data } = userData;
+      const { avatar, status: _status, type: _type, ...data } = userData;
       const avatarString = avatar
         ? typeof avatar === 'object'
           ? avatar.url
@@ -101,9 +101,7 @@ class UserService extends BaseService {
         : '';
 
       // 处理角色ID
-      data.roleIds = (data?.roleIds || []).map((roleId) => {
-        return roleId + '';
-      });
+      if (data.roleIds !== undefined) data.roleIds = data.roleIds.map(String);
 
       const response = await request({
         type: 'put',
@@ -155,17 +153,13 @@ class UserService extends BaseService {
   /**
    * 重置用户密码
    * @param {String|Number} id - 用户ID
-   * @param {String} newPassword - 新密码
    * @returns {Promise}
    */
-  async resetPassword(id, newPassword) {
+  async resetPassword(id) {
     try {
       const response = await request({
-        type: 'post',
-        url: `/user/reset-password/${id}`,
-        data: {
-          password: newPassword,
-        },
+        type: 'put',
+        url: `/user/password/reset/${id}`,
       });
       return {
         success: true,
@@ -190,8 +184,8 @@ class UserService extends BaseService {
     try {
       const response = await request({
         type: 'patch',
-        url: `/user/status/${id}`,
-        data: { status },
+        url: '/user/status/change',
+        data: { id: String(id), status },
       });
       return {
         success: true,

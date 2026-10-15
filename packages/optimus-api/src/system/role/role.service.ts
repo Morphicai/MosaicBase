@@ -308,13 +308,13 @@ export class RoleService {
 
         // 有 RoleId 的情况
         if (name) {
-            connection = connection.andWhere("sr.id= :roleId", { roleId: name });
+            connection = connection.andWhere("sr.name LIKE :name", { name: `%${name.trim()}%` });
         }
 
         // 有分页的情况下。page 是 1-based, 按 (page-1) 跳页
         if (size) {
-            const offsetPage = Number.isInteger(page) && page >= 1 ? page - 1 : 0;
-            connection = connection.skip(size * offsetPage).take(size);
+            const offsetPage = Number.isInteger(Number(page)) && Number(page) >= 1 ? Number(page) - 1 : 0;
+            connection = connection.skip(Number(size) * offsetPage).take(Math.min(Number(size), 100));
         }
 
         const [list, total] = await connection.getManyAndCount();

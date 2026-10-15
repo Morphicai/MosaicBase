@@ -11,6 +11,7 @@ const delegation="eyJhbGciOiJIUzI1NiJ9."+Buffer.from(JSON.stringify({mosaicEmbed
 let gatewayCookie="", gatewayAuthorization="";
 let embedTrust = "third-party";
 let setupPayload: Record<string, unknown> = {};
+let userWrite: Record<string, unknown> = {};
 let ownProfile: Record<string, string> = {}, personalPassword: Record<string, string> = {};
 const originalApi = process.env.MOSAIC_API_URL, originalOrigin = process.env.MOSAIC_ADMIN_PUBLIC_URL;
 before(async()=>{
@@ -36,6 +37,9 @@ before(async()=>{
       if(personalPassword.password==="wrong"){res.writeHead(200,{"Content-Type":"application/json"});res.end(JSON.stringify({code:200002,msg:"wrong old password"}));return;}
       return ok(null);
     }
+    if(route==="/api/user" && req.method==="PUT"){userWrite=JSON.parse(Buffer.concat(chunks).toString());return ok(null);}
+    if(route==="/api/register"){userWrite=JSON.parse(Buffer.concat(chunks).toString());return ok({id:"51",...userWrite});}
+    if(route==="/api/user/password/reset/51")return ok({temporaryPassword:"fixture-temporary-value"});
     if(route==="/api/article"){articleCalls++;lastQuery=req.url!;return ok({items:[{id:"1",slug:"fixture",status:"draft",language:"zh-CN",currentVersion:{title:"From Core"}}],total:1,page:1,pageSize:10,totalPages:1});}
     if(route==="/api/system/services")return ok([{key:"mosaic-admin",builtin:true,name:"Admin",baseUrl:"http://test"}]);
     if(route==="/api/system/services/status")return ok([]);
@@ -177,4 +181,25 @@ test("embedded admin proxy confines identity, strips cookies and rejects path tr
  assert.equal((await make("audit-demo",["..","api"])).status,400);
  const asset=await adminPlaneProxy(new Request("http://localhost:8090/admin/audit-demo/assets/app.js"),"audit-demo",["assets","app.js"]);assert.equal(asset.status,200);assert.equal(gatewayAuthorization,"");assert.equal(gatewayCookie,"");
  const sdkAsset=await adminPlaneProxy(new Request("http://localhost:8090/admin/audit-demo/admin-embed.js"),"audit-demo",["admin-embed.js"]);assert.equal(sdkAsset.status,200);assert.equal(gatewayAuthorization,"");
+});
+
+test("operator creation uses the canonical account policy and preserves exact passwords", async()=>{
+  permissions=["platform:user:write"];
+  assert.equal((await post("/api/users",{account:"bad",password:"fixture-password"},auth)).status,400);
+  const result=await post("/api/users",{account:"new_operator",password:"  exact-password  ",email:"",phoneNum:""},auth);
+  assert.equal(result.status,200);assert.equal(userWrite.password,"  exact-password  ");assert.equal(Object.hasOwn(userWrite,"email"),false);
+});
+test("profile-only saves omit role writes and malformed role sets cannot pass BFF",async()=>{
+  permissions=["platform:user:write"];
+  const put=body=>fetch(url+"/api/users/51",{method:"PUT",headers:{...auth,Origin:"http://localhost:8090","Content-Type":"application/json"},body:JSON.stringify(body)});
+  assert.equal((await put({fullName:"Renamed"})).status,200);assert.equal(Object.hasOwn(userWrite,"roleIds"),false);
+  assert.equal((await put({roleIds:[1]})).status,400);
+  assert.equal((await put({roleIds:[]})).status,200);assert.deepEqual(userWrite.roleIds,[]);
+});
+test("password reset requires write authority, forbids self and returns uncached temporary credentials",async()=>{
+  permissions=["platform:user:read"];
+  assert.equal((await post("/api/users/51/reset-password",{},auth)).status,403);
+  permissions=["platform:user:write"];
+  assert.equal((await post("/api/users/42/reset-password",{},auth)).status,403);
+  const response=await post("/api/users/51/reset-password",{},auth);assert.equal(response.status,200);assert.equal((await response.json()).temporaryPassword,"fixture-temporary-value");assert.match(response.headers.get("cache-control"),/no-store/);
 });

@@ -69,7 +69,7 @@ Core fixture 使用完整 TypeScript emit，保留 TypeORM 引用类型别名的
 
 需求状态和各模块验收见 [Public Build 需求](../../docs/PUBLIC_BUILD_REQUIREMENTS.md)。当前已交付范围不代表整版发布、云供应商授权或生产部署验收完成。
 
-具体操作的证据层级与未完成项见[后台实现与验证清单](../../docs/public-build/ADMIN_FUNCTION_VERIFICATION.md)。个人/帮助尚无真实页，完整版本回滚和统计仪表盘未交付；`/demo`仅为外观稿。合伙人、营销和订单暂不开放，不默认登记或展示。
+具体操作的证据层级与未完成项见[后台实现与验证清单](../../docs/public-build/ADMIN_FUNCTION_VERIFICATION.md)。个人/帮助已有真实页面；完整版本回滚和统计仪表盘未交付；`/demo`仅为外观稿。合伙人、营销和订单暂不开放，不默认登记或展示。
 
 ## 认证管理
 
@@ -117,3 +117,17 @@ MOSAIC_ACCEPTANCE_PHASE=account MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANC
 ```
 
 这是管理员自身的维护能力，不加入面向C端用户的AuthSDK。受控服务器密码恢复仍通过部署者权限执行；普通退出不声称跨设备注销。
+
+## 运营账号与权限
+
+`/users` 创建账号使用5–20字符标识和8–72字符初始口令，姓名/联系方式可留空。编辑时读取现有角色，资料更新不隐式清空角色；取消勾选后对应授权消失。用户目录的读取不要求角色目录读取权限，无法读取角色目录的操作者只修改资料。
+
+创建运营账号的Core接口`POST /register`要求`platform:user:write`，不用于C端注册；C端注册由AuthSDK消费已发布认证方式。普通管理员不能给自己新增角色或修改自己所属角色的权限。当前账号不能删除、停用或管理重置自身密码，超管不能被普通管理员修改；自主改密使用个人中心。
+
+重置密码先确认，再返回32字符随机临时口令，只在本次弹窗显示，可复制或手动选取。旧密码和旧管理员身份失效，提示持有人登录后自主改密；这不等于系统强制单次使用。Core操作日志不保存该响应。停用/重新启用递增凭据版本，旧JWT不会恢复。
+
+```sh
+MOSAIC_ACCEPTANCE_PHASE=users MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-global -- pnpm --filter @mosaic-base/admin test:e2e
+```
+
+命令在临时SQLite上操作真实账号/角色，使用独立浏览器登录，并通过实际AuthSDK验证C端用户的详情、停用和重新登录。截图屏蔽临时口令。

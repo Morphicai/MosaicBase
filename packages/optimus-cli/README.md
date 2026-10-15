@@ -105,3 +105,15 @@ mx-env run --no-global -f .env.auth-e2e.local -f .env.auth-provisioning.local --
 ```
 
 AUTH_E2E_PROVIDERS 可选择 auth0,supabase；测试 RP 默认复用 Secret，显式 AUTH_E2E_ROTATE_AUTH0_SECRET=true 才主动轮换。当前 dev 已通过两者的实际配置→认证→会话→暂停/撤销；Supabase 使用临时用户且清理，token exchange 不作为前台社交按钮。真实 Google 回调另据用户授权，详见 [实际记录](../../docs/history/auth/records/AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md)。
+
+## 本机管理员恢复
+
+部署者可以在能访问Core SQLite文件的服务器上执行：
+
+```sh
+mx-env run --no-global -- node packages/optimus-cli/bin/optimus.mjs admin reset-password <account>
+```
+
+命令优先使用`SQLITE_DATABASE_PATH`，建议设置为绝对路径；否则按当前工作目录下的`DATA_DIR`/`SQLITE_FILENAME`定位，不创建不存在的库。不支持通过该命令恢复远程MySQL/PostgreSQL账号。
+
+成功返回`temporaryPassword`，普通终端输出只显示本次生成的随机临时口令。命令保存新盐/哈希并递增凭据版本，旧管理员身份失效；不自动启用已停用的账号。拿到口令后登录`/personal`改密，避免将终端输出保存到公开日志。随机临时口令没有强制单次使用语义。
