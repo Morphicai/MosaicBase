@@ -20,6 +20,7 @@
     "@harness-fe/runtime": "^4.5.2",
     "@optimus/brand": "workspace:*",
     "@optimus/permission": "workspace:*",
+    "@optimus/site-contract": "workspace:*",
     "@tiptap/extension-image": "^3.31.4",
     "@tiptap/extension-link": "^3.31.4",
     "@tiptap/pm": "^3.31.4",

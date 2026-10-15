@@ -153,3 +153,7 @@ MOSAIC_ACCEPTANCE_PHASE=media MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_
 ```
 
 先构建Core与client-sdk。验收使用临时SQLite/local目录，检查真实对象字节、权限、匿名文章图片及完整Core重启；不写体验库，不等于Docker卷重建或云存储验收。音视频生成案例需要本机ffmpeg。
+
+## 通用站点配置
+
+`/site` 管理通用品牌、按语言文案/SEO和启用/默认语言；保存、回退、权限与公开API/SDK见[站点指南](../../docs/SITE_CONFIGURATION.md)。隔离验收使用 `MOSAIC_ACCEPTANCE_PHASE=site`，其余构建/production参数与媒体验收相同；包含真实SDK和匿名Portal页面回读。

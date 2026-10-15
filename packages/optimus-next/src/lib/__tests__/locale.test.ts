@@ -8,7 +8,7 @@ import { legacyContentPath, isContentPath,
 /**
  * 语言前缀的判定（portal-content-rendering：内容驱动的公开页面使用语言前缀 URL）。
  *
- * 这些函数同时决定 `proxy.ts` 要不要 301、页面里的站内链接要不要加前缀，
+ * 这些函数同时决定 `proxy.ts` 要不要按默认语言重定向、页面里的站内链接要不要加前缀，
  * 所以这里覆盖的就是那两处的判据。
  */
 describe("language segment", () => {

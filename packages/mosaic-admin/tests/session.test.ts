@@ -4,6 +4,8 @@ import { createServer } from "node:http";
 import { handleApi } from "../src/lib/server-api";
 import { adminPlaneProxy } from "../src/lib/embed";
 import { SESSION_COOKIE } from "../src/lib/core";
+import { defaultSiteConfig } from "@optimus/site-contract";
+let siteConfig = defaultSiteConfig(), siteWrites = 0;
 let upstream: ReturnType<typeof createServer>, bff: ReturnType<typeof createServer>, url: string;
 let initialized = true, state = "ready", permissions = ["platform:content:read"], adminType = 1, loginCalls = 0, articleCalls = 0, lastAuthorization = "", lastQuery = "";
 const token = "eyJhbGciOiJIUzI1NiJ9." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now()/1000)+3600 })).toString("base64url") + ".fixtureSignature";
@@ -38,6 +40,7 @@ before(async()=>{
       if(personalPassword.password==="wrong"){res.writeHead(200,{"Content-Type":"application/json"});res.end(JSON.stringify({code:200002,msg:"wrong old password"}));return;}
       return ok(null);
     }
+    if(route==="/api/site"){if(req.method==="PUT"){siteWrites++;siteConfig=JSON.parse(Buffer.concat(chunks).toString());}return ok(siteConfig);}
     if(route==="/api/files/list"){if(req.url?.includes("malformed"))return ok({items:[]});return ok({list:[{id:51,ossKey:"fixture.png",originalName:"Original.png",fileKey:"e2e/admin-media/fixture.png",size:4,type:"image/png",url:"/api/proxy/file/e2e/admin-media/fixture.png",accessType:"public"}],total:1,page:1,pageSize:12,totalPages:1});}
     if(route==="/api/files/51/content"){res.writeHead(200,{"Content-Type":"image/png","Cache-Control":"public, max-age=3600","Set-Cookie":"unexpected=upstream"});res.end(Buffer.from([137,80,78,71,0,255,128]));return;}
     if(route==="/api/files/52/content"){res.writeHead(403,{"Content-Type":"application/json"});res.end(JSON.stringify({code:403}));return;}
@@ -76,6 +79,18 @@ after(async()=>{
 beforeEach(()=>{initialized=true;state="ready";adminType=1;permissions=["platform:content:read"];loginCalls=0;articleCalls=0;lastQuery="";process.env.MOSAIC_ADMIN_PUBLIC_URL="http://localhost:8090";});
 const auth={Cookie:SESSION_COOKIE+"="+token};
 const post=(path: string, body: unknown, headers: Record<string,string>={})=>fetch(url+path,{method:"POST",headers:{Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,"Content-Type":"application/json",...headers},body:JSON.stringify(body)});
+test("site settings use the shared contract and enforce independent read/write permissions", async () => {
+  siteConfig=defaultSiteConfig();siteWrites=0;
+  const put=(body: unknown)=>fetch(url+"/api/site",{method:"PUT",headers:{...auth,Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  assert.equal((await fetch(url+"/api/site",{headers:auth})).status,403);
+  permissions=["platform:document:read"];
+  assert.deepEqual(await(await fetch(url+"/api/site",{headers:auth})).json(),siteConfig);
+  assert.equal((await put(siteConfig)).status,403);assert.equal(siteWrites,0);
+  permissions.push("platform:document:write");
+  assert.equal((await put({...siteConfig,secretKey:"not-allowed"})).status,400);assert.equal(siteWrites,0);
+  const response=await put({...siteConfig,copy:{...siteConfig.copy,"en-US":{...siteConfig.copy["en-US"],name:" Updated site "}}});
+  assert.equal(response.status,200);assert.equal((await response.json()).copy["en-US"].name,"Updated site");assert.equal(siteWrites,1);
+});
 test("anonymous reads and unknown proxy paths are refused",async()=>{
   assert.equal((await fetch(url+"/api/me")).status,401);
   assert.equal((await fetch(url+"/api/unknown-proxy",{headers:auth})).status,404);

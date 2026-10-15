@@ -30,6 +30,8 @@ site.enabledLanguages;
 
 Omitting the language sends no parameter, and the server uses the site's default language. Requesting a language the site has not enabled is an error for `site.getConfig`, and an empty result for the article methods.
 
+Site configuration includes common branding, SEO and enabled languages. A missing copy for an enabled language returns the default copy with `copyMissing: true` and its actual `language`; it does not invent a translation. The SDK validates the public shape, throws on failures and only deduplicates requests in flight. SSR requires an absolute API base URL; browsers can use their same-origin `/api` proxy. See the [site configuration guide](../../docs/SITE_CONFIGURATION.md) for management and Portal behavior.
+
 Browser requests use the platform's HttpOnly Cookie through the host's API proxy. For login, session reads and subscriptions, use `@optimus/auth-sdk` directly or mount `@optimus/auth-ui`.
 
 ## Managed translation entries

@@ -51,13 +51,12 @@ async function getZoneRoutes(): Promise<ZoneRoute[]> {
 }
 
 /**
- * 站点默认语言：无语言前缀的内容路径要 301 到哪个语言，由站点配置说了算。
+ * 默认语言可由后台修改，正常请求读取当前值，只合并并发请求。
  *
  * 不带 `language` 参数请求公开站点配置，响应里的 `language` 就是站点的默认语言。
- * 缓存与失败处理沿用 zone 路由的做法：有旧值就先用旧值（过期则后台刷新），
- * 站点配置暂时不可达时不能让首页跳不出去；冷启动且取不到才回退到 FALLBACK_LANGUAGE。
+ * 上次成功值只用于服务故障时降级，不覆盖一次正常的配置更新。
  */
-let languageCache: { value: string; fetchedAt: number } | null = null;
+let lastDefaultLanguage: string | null = null;
 let languageInflight: Promise<string | null> | null = null;
 
 async function fetchDefaultLanguage(): Promise<string | null> {
@@ -69,20 +68,17 @@ async function fetchDefaultLanguage(): Promise<string | null> {
   const json: any = await res.json();
   const language = json?.code === 200 ? json?.data?.language : null;
   if (typeof language !== 'string' || !language) return null;
-  languageCache = { value: language, fetchedAt: Date.now() };
+  lastDefaultLanguage = language;
   return language;
 }
 
 async function getDefaultLanguage(): Promise<string> {
-  const fresh = languageCache && Date.now() - languageCache.fetchedAt < ZONE_TTL_MS;
-  if (languageCache && fresh) return languageCache.value;
   if (!languageInflight) {
     languageInflight = fetchDefaultLanguage()
       .catch(() => null)
       .finally(() => { languageInflight = null; });
   }
-  if (languageCache) return languageCache.value; // 旧值先顶上，刷新在后台跑
-  return (await languageInflight) ?? FALLBACK_LANGUAGE;
+  return (await languageInflight) ?? lastDefaultLanguage ?? FALLBACK_LANGUAGE;
 }
 
 function matchZone(pathname: string, routes: ZoneRoute[]): ZoneRoute | undefined {
@@ -161,11 +157,13 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // 内容驱动的页面（首页、博客）必须带语言前缀：无前缀的读请求 301 到站点默认语言。
+  // 默认语言可变，临时且不缓存的重定向避免浏览器保留已停用语言。
   // 只处理 GET/HEAD；写请求不该被重定向。
   if ((request.method === 'GET' || request.method === 'HEAD') && isContentPath(pathname)) {
     const target = withLanguage(pathname, await getDefaultLanguage());
-    return NextResponse.redirect(new URL(`${target}${search}`, request.url), 301);
+    const response = NextResponse.redirect(new URL(`${target}${search}`, request.url), 307);
+    response.headers.set('Cache-Control', 'no-store');
+    return response;
   }
 
   const zone = matchZone(pathname, await getZoneRoutes());

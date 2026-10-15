@@ -23,5 +23,7 @@ export default async function SitePage() {
   }
 
   const canWrite = entry.user.perms.some(p => matches(p, "platform:document:write"));
-  return <SiteConfigForm initial={config} canWrite={canWrite} />;
+  return <SiteConfigForm initial={config} canWrite={canWrite}
+    canReadMedia={entry.user.perms.some(p => matches(p, "platform:file:read"))}
+    canUploadMedia={entry.user.perms.some(p => matches(p, "platform:file:write"))} />;
 }

@@ -6,7 +6,7 @@ import { NextRequest } from "next/server";
 /**
  * proxy 的语言前缀行为（portal-content-rendering：内容驱动的公开页面使用语言前缀 URL）。
  *
- * proxy 里有模块级的站点语言缓存，所以每个用例都用 `jest.resetModules()` 重新加载，
+ * proxy 里保留上次成功的语言用于故障降级，所以每个用例都用 `jest.resetModules()` 重新加载，
  * 避免上一个用例缓存的默认语言影响下一个。
  */
 
@@ -41,38 +41,49 @@ beforeEach(() => {
 });
 
 describe("unprefixed content paths", () => {
-    it("redirects the home page permanently to the default language", async () => {
+    it("redirects the home page temporarily without caching to the default language", async () => {
         mockGateway({ defaultLanguage: "zh-CN" });
         const response = await run("/");
-        expect(response.status).toBe(301);
+        expect(response.status).toBe(307);
         expect(location(response)).toBe("http://localhost:8086/zh-CN");
     });
 
     it("follows the language the site configures as its default", async () => {
         mockGateway({ defaultLanguage: "en-US" });
         const response = await run("/blog");
-        expect(response.status).toBe(301);
+        expect(response.status).toBe(307);
         expect(location(response)).toBe("http://localhost:8086/en-US/blog");
     });
 
     it("keeps the rest of the path and the query string", async () => {
         mockGateway({ defaultLanguage: "en-US" });
         const response = await run("/blog/some-post?utm=a&x=1");
-        expect(response.status).toBe(301);
+        expect(response.status).toBe(307);
         expect(location(response)).toBe("http://localhost:8086/en-US/blog/some-post?utm=a&x=1");
     });
 
     it("falls back to en-US when the site configuration cannot be read at all", async () => {
         mockGateway({ siteFails: true });
         const response = await run("/");
-        expect(response.status).toBe(301);
+        expect(response.status).toBe(307);
         expect(location(response)).toBe("http://localhost:8086/en-US");
+    });
+
+    it("uses a changed default on the next request and keeps the last value only during failure", async () => {
+        mockGateway({ defaultLanguage: "en-US" });
+        await run("/");
+        mockGateway({ defaultLanguage: "zh-CN" });
+        const changed = await run("/");
+        expect(location(changed)).toBe("http://localhost:8086/zh-CN");
+        expect(changed.headers.get("cache-control")).toBe("no-store");
+        mockGateway({ siteFails: true });
+        expect(location(await run("/"))).toBe("http://localhost:8086/zh-CN");
     });
 
     it("does not redirect a write", async () => {
         mockGateway();
         const response = await run("/blog", { method: "POST" });
-        expect(response.status).not.toBe(301);
+        expect(response.status).not.toBe(307);
         expect(location(response)).toBeNull();
     });
 });

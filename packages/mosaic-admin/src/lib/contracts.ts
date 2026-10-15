@@ -103,22 +103,7 @@ export interface SiteLink {
   href: string;
 }
 
-/** 与语言绑定的可运营文案（切换语言整体替换，不做逐字段合并）。home/footer/navigation 属"页面内容"，不进站点配置。 */
-export interface LocalizedCopy {
-  name: string;
-  description: string;
-  seo: { title: string; description: string };
-}
-
-/** 站点设置的存储形状（读/写共用）。 */
-export interface SiteConfig {
-  publicUrl: string;
-  logoUrl: string;
-  defaultLanguage: string;
-  enabledLanguages: string[];
-  copy: Record<string, LocalizedCopy>;
-  seo: { imageUrl: string };
-}
+export type { LocalizedCopy, SiteConfig, ResolvedSiteConfig } from "@optimus/site-contract";
 
 // ── T08 用户 / 角色 / C 端用户 / 认证来源 ────────────────────────────
 
@@ -172,14 +157,3 @@ export interface AuthControlSummary {
   connections: AuthConnectionRow[];
 }
 
-/** 公开使用时按语言摊平的形状（公开面用；后台不直接用，先看 SiteConfig）。 */
-export interface ResolvedSiteConfig {
-  name: string;
-  description: string;
-  publicUrl: string;
-  logoUrl: string;
-  seo: { title: string; description: string; imageUrl: string };
-  language: string;
-  copyMissing: boolean;
-  enabledLanguages: string[];
-}

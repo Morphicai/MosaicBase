@@ -1,4 +1,5 @@
 import type { SiteLanguages, AdminSelf, AdminUserCreateInput, AdminUserPage, AdminUserRow, AdminUserUpdateInput, ArticleDraft, ArticleInput, ArticlePage, CategoryInput, CategoryPage, CategoryRow, ClientUserDetail, ClientUserPage, MediaItem, MediaPage, PermCatalogEntry, ResolvedSiteConfig, RoleCreateInput, RolePage, RoleRow, RoleUpdateInput, SiteConfig, SetupStatus } from "./contracts";
+import { parseSiteConfig } from "@optimus/site-contract";
 export const SESSION_COOKIE = "mosaic_admin_session";
 export const LOCALE_COOKIE = "mosaic_admin_locale";
 export type CoreFailure = "unavailable" | "unauthenticated" | "forbidden" | "validation" | "invalidLogin" | "invalidCaptcha" | "disabledAccount" | "alreadyInstalled" | "notFound";
@@ -242,12 +243,16 @@ export async function categoryRemove(token: string, id: number): Promise<null> {
 
 /** 读存储形状（供后台读写；公开面不要直接用）。 */
 export async function siteGet(token: string): Promise<SiteConfig> {
-  return core<SiteConfig>("site", token);
+  const data = await core<unknown>("site", token);
+  try { return parseSiteConfig(data); } catch { throw new CoreError("unavailable"); }
 }
 
 /** 按 section 写入整体配置（后端整体校验 parseSiteConfig + 公开媒体校验）。 */
 export async function siteUpdate(token: string, config: SiteConfig): Promise<SiteConfig> {
-  return core<SiteConfig>("site", token, "PUT", config);
+  let input: SiteConfig;
+  try { input = parseSiteConfig(config); } catch { throw new CoreError("validation", 400); }
+  const data = await core<unknown>("site", token, "PUT", input);
+  try { return parseSiteConfig(data); } catch { throw new CoreError("unavailable"); }
 }
 
 /** 公开形状按语言（后台预览用，不直接用）。 */
