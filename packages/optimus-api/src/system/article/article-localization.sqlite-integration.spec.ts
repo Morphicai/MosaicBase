@@ -148,7 +148,8 @@ describe("article localization publish boundary", () => {
     it("defaults to the site language and rejects a language the site has not declared", async () => {
         // 缺省请求与显式请求默认语言一致。
         const implicit = (await http().get("/api/public/articles").expect(200)).body.data;
-        const explicit = (await http().get("/api/public/articles?language=zh-CN").expect(200)).body.data;
+        const defaultLanguage = (await http().get("/api/public/site").expect(200)).body.data.language;
+        const explicit = (await http().get(`/api/public/articles?language=${defaultLanguage}`).expect(200)).body.data;
         expect(implicit).toEqual(explicit);
 
         // 未声明的语言：400，而不是静默当成默认语言。

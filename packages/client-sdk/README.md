@@ -55,3 +55,9 @@ Export and import use the same JSON file:
 ```
 
 `POST /api/system/i18n/import` accepts this file plus `mode: "merge" | "replace"` and requires management write permission. Merge fills blank or missing translations; replace overwrites all translations and the remark of matching keys, leaving unlisted keys unchanged. Whole batches are validated and committed in a transaction.
+
+Article reads return only published projections with `status: 'published'`. Detail HTTP 404 returns `null`; network errors, other HTTP failures and malformed responses throw. List failures never become empty successful results. Catch errors in the consuming application to show retry feedback.
+
+IDs and slugs are encoded as path components; pass their original values. Returned article IDs are strings. Concurrent identical reads can share an in-flight request; once it completes, the next call reads the server again. There is no article TTL cache to clear after a publication. A v2 draft keeps v1 public until v2 is published; withdrawal makes the detail return `null`.
+
+For SSR, configure an absolute API origin per application/request; for CSR, same-origin `/api` is sufficient. A real SSR consumer and bilingual example are available at the Portal's `/docs/sdk/articles` page. Management writes and authorized draft-preview capabilities stay in the administration application.

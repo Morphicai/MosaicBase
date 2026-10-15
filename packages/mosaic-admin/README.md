@@ -131,3 +131,15 @@ MOSAIC_ACCEPTANCE_PHASE=users MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_
 ```
 
 命令在临时SQLite上操作真实账号/角色，使用独立浏览器登录，并通过实际AuthSDK验证C端用户的详情、停用和重新登录。截图屏蔽临时口令。
+
+## 内容发布
+
+文章首次直接发布后进入实际ID编辑页。保存、发布、译文和分类请求失败会显示错误并解除忙碌，保留输入；写入期间其它写操作互斥。分类直接使用应用内官方Card/Table，不再复用演示表格封装。
+
+“授权预览”先保存当前正文、slug和分类，再签发该文章ID的短期能力并打开Portal的`/{language}/preview/{id}`；API为`/api/public/articles/preview/{id}?token=...&language=...`。预览需要内容写权限，页面不被索引；缺少、过期或文章不匹配的身份被拒绝。只改草稿不会改变公开的URL、正文和译文列表，必须再次发布才对访客生效。
+
+```sh
+MOSAIC_ACCEPTANCE_PHASE=content MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-global -- pnpm --filter @mosaic-base/admin test:e2e
+```
+
+该验收启动独立Core、后台和Portal；页面消费真实SDK，检查v1/v2、授权预览、语言隔离、失败重试、只读及360/768px。当前不提供完整历史版本恢复或定时发布产品流程。

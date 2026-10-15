@@ -3,7 +3,7 @@ import { Test } from "@nestjs/testing";
 import { INestApplication, ValidationPipe } from "@nestjs/common";
 import { Connection } from "typeorm";
 import request from "supertest";
-import { randomUUID } from "crypto";
+import { randomUUID, randomBytes, createHmac } from "crypto";
 import { join } from "path";
 import { tmpdir } from "os";
 import { rmSync } from "fs";
@@ -12,10 +12,10 @@ import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD, TEST_CAPTCHA_ID, TEST_CAPTCHA_
 describe("content publication and media HTTP boundary", () => {
     let app: INestApplication, authorization: string;
     const file = join(tmpdir(), `morphix-content-${randomUUID()}.sqlite`);
-    const keys = ["DATABASE_PROVIDER", "SQLITE_DATABASE_PATH", "NODE_ENV", "TEST_MODE", "BYPASS_CAPTCHA", "CACHE_PROVIDER", "STORAGE_PROVIDER"];
+    const keys = ["DATABASE_PROVIDER", "SQLITE_DATABASE_PATH", "NODE_ENV", "TEST_MODE", "BYPASS_CAPTCHA", "CACHE_PROVIDER", "STORAGE_PROVIDER", "MOSAIC_PREVIEW_SECRET", "JWT_SECRET", "AUTH_SECRET_ENCRYPTION_KEY", "BACKUP_ENCRYPTION_SECRET"];
     const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
     beforeAll(async () => {
-        Object.assign(process.env, { DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: file, NODE_ENV: "e2e", TEST_MODE: "true", BYPASS_CAPTCHA: "true", CACHE_PROVIDER: "memory", STORAGE_PROVIDER: "memory" });
+        Object.assign(process.env, { DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: file, NODE_ENV: "e2e", TEST_MODE: "true", BYPASS_CAPTCHA: "true", CACHE_PROVIDER: "memory", STORAGE_PROVIDER: "memory", MOSAIC_PREVIEW_SECRET: randomBytes(32).toString("hex"), JWT_SECRET: randomBytes(32).toString("hex"), AUTH_SECRET_ENCRYPTION_KEY: randomBytes(32).toString("base64"), BACKUP_ENCRYPTION_SECRET: randomBytes(32).toString("hex") });
         const { AppModule } = require("../../app.module");
         const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
         await module.get(Connection).runMigrations({ transaction: "each" });
@@ -29,6 +29,15 @@ describe("content publication and media HTTP boundary", () => {
     afterAll(async () => { await app?.close(); for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } for (const suffix of ["", "-wal", "-shm", "-journal"]) rmSync(file + suffix, { force: true }); }, 30000);
     const http = () => request(app.getHttpServer());
 
+    it("built-in category configuration can be edited while identity and protected fields stay server-owned", async () => {
+        const update = await http().put("/api/category/1").set("Authorization", authorization).send({ description: "Updated builtin notes", config: { maxCoverImages: 4, maxVersions: 10 } }); expect(update.status).toBe(200);
+        expect(update.body.data).toMatchObject({ name: "News", code: "news", isBuiltIn: true, description: "Updated builtin notes" });
+        await http().put("/api/category/1").set("Authorization", authorization).send({ name: "Hijack" }).expect(400);
+        const created = await http().post("/api/category").set("Authorization", authorization).send({ id: 1, name: "Injected fields", code: "injected-fields", isBuiltIn: true }).expect(201);
+        expect(Number(created.body.data.id) === 1).toBe(false); expect(created.body.data.isBuiltIn).toBe(false);
+        const builtin = (await http().get("/api/category/1").set("Authorization", authorization).expect(200)).body.data; expect(builtin.code).toBe("news"); expect(builtin.isBuiltIn).toBe(true);
+    });
+
     it("keeps v1 body, slug and category public while v2 remains a draft; publish and withdrawal switch visibility", async () => {
         const category = await http().post("/api/category").set("Authorization", authorization).send({ name: "Draft category", code: "draft-category" }).expect(201);
         const created = await http().post("/api/article").set("Authorization", authorization).send({ title: "Published marker", slug: "published-marker", categoryId: 1, content: "<p>Published body</p>" }).expect(201);
@@ -37,13 +46,21 @@ describe("content publication and media HTTP boundary", () => {
         await http().post(`/api/article/${id}/publish`).set("Authorization", authorization).expect(201);
         await http().put(`/api/article/${id}`).set("Authorization", authorization).send({ title: "Private draft marker", slug: "private-draft-marker", categoryId: category.body.data.id, content: '<p>Draft body</p><script>alert(1)</script><a href="javascript:alert(1)" onclick="alert(1)">safe text</a>' }).expect(200);
         const published = (await http().get(`/api/public/articles/${id}`).expect(200)).body.data;
-        expect(published.title).toBe("Published marker"); expect(published.slug).toBe("published-marker"); expect(Number(published.category.id)).toBe(1);
+        expect(published.status).toBe("published"); expect(published.title).toBe("Published marker"); expect(published.slug).toBe("published-marker"); expect(Number(published.category.id)).toBe(1);
         await http().get("/api/public/articles/slug/private-draft-marker").expect(404);
         const search = await http().get("/api/public/articles/search?keyword=Private%20draft%20marker").expect(200);
         expect(search.body.data.total).toBe(0);
         await http().get(`/api/article/${id}`).expect(401);
         const preview = (await http().get(`/api/article/${id}`).set("Authorization", authorization).expect(200)).body.data;
         expect(preview.currentVersion.title).toBe("Private draft marker"); expect(preview.currentVersion.content).not.toMatch(/script|onclick|javascript:/i); expect(preview.currentVersion.content).toContain("safe text");
+        const sign = (articleId: string, expiresAt = Date.now() + 60000) => { const value = JSON.stringify({ articleId, expiresAt }); return Buffer.from(value).toString("base64url") + "." + createHmac("sha256", process.env.MOSAIC_PREVIEW_SECRET).update(value).digest("base64url"); };
+        const valid = sign(String(id));
+        const missing = await http().get(`/api/public/articles/preview/${id}`);
+        const wrong = await http().get(`/api/public/articles/preview/${id}`).query({ token: sign("999999") });
+        const expired = await http().get(`/api/public/articles/preview/${id}`).query({ token: sign(String(id), Date.now() - 1000) });
+        expect({ missing: missing.status, wrong: wrong.status, expired: expired.status }).toEqual({ missing: 401, wrong: 401, expired: 401 });
+        const authorizedPreview = (await http().get(`/api/public/articles/preview/${id}`).query({ token: valid }).expect(200)).body.data;
+        expect(authorizedPreview.title).toBe("Private draft marker"); expect(authorizedPreview.slug).toBe("private-draft-marker"); expect(Number(authorizedPreview.category.id)).toBe(category.body.data.id); expect(authorizedPreview.status).toBe("draft");
         await http().post(`/api/article/${id}/publish`).set("Authorization", authorization).expect(201);
         await http().get("/api/public/articles/slug/published-marker").expect(404);
         expect((await http().get("/api/public/articles/slug/private-draft-marker").expect(200)).body.data.title).toBe("Private draft marker");

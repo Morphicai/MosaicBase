@@ -455,7 +455,7 @@ export class ArticleService {
                 id: article.id,
                 slug: article.slug,
                 language: article.language,
-                status: "draft",
+                status: "published",
                 publishedAt: article.publishedAt,
                 createDate: article.createDate,
                 updateDate: article.updateDate,
@@ -556,7 +556,7 @@ export class ArticleService {
                 slug: article.slug,
                 language: article.language,
                 translations: await this.findPublishedTranslations(article),
-                status: "draft",
+                status: "published",
                 publishedAt: article.publishedAt,
                 category: article.category,
                 title: article.publishedVersion.title,
@@ -782,7 +782,7 @@ export class ArticleService {
                 slug: article.slug,
                 language: article.language,
                 translations: await this.findPublishedTranslations(article),
-                status: "draft",
+                status: "published",
                 publishedAt: article.publishedAt,
                 category: article.category,
                 title: article.publishedVersion.title,
@@ -808,32 +808,34 @@ export class ArticleService {
     }
 
     /**
-     * 授权预览：按 slug 读当前编辑版本（草稿）。token 已由 controller 的 verifyPreviewToken 校验。
+     * 授权预览：按稳定ID读当前编辑版本（草稿）。token 已由 controller 的 verifyPreviewToken 校验。
      * 与 findBySlugForPublic 的区别：用 currentVersion（当前编辑版本），不要求已发布，且 translations 按已发布译文返回。
      * 匿名访问/未带 token 都被 controller 拦住，这里只做数据查询。
      */
-    async findBySlugForPublicPreview(slug: string, requestedLanguage?: string): Promise<PublicArticleDetailDto> {
+    async findOneForPublicPreview(id: number, requestedLanguage?: string): Promise<PublicArticleDetailDto> {
         const language = await this.resolveLanguage(requestedLanguage);
         const article = await this.articleRepository.findOne({
-            where: { slug, language },
+            where: { id, language },
             relations: ["category", "currentVersion"],
         });
 
         if (!article || article.isDeleted) {
-            throw new NotFoundException({ code: ArticleHttpCode.ARTICLE_NOT_FOUND, message: `文章 slug '${slug}' 不存在` });
+            throw new NotFoundException({ code: ArticleHttpCode.ARTICLE_NOT_FOUND, message: `文章 ID ${id} 不存在` });
         }
         if (!article.currentVersion) {
             throw new NotFoundException({ code: ArticleHttpCode.ARTICLE_NOT_FOUND, message: "文章版本不存在" });
         }
 
+        const meta = article.currentVersion.publicationMeta;
+        const category = await this.categoryRepository.findOne({ where: { id: meta.categoryId } });
         const dto: PublicArticleDetailDto = {
             id: article.id,
-            slug: article.slug,
+            slug: meta.slug ?? article.slug,
             language: article.language,
             translations: await this.findPublishedTranslations(article),
-            status: article.status,
+            status: article.currentVersion.status,
             publishedAt: article.publishedAt,
-            category: article.category,
+            category,
             title: article.currentVersion.title,
             summary: article.currentVersion.summary,
             content: article.currentVersion.content,

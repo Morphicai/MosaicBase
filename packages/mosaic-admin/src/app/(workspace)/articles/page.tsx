@@ -16,7 +16,7 @@ import { matches } from "@optimus/permission";
 import { StatusPanel } from "@/components/status-panel";
 import { dictionary } from "@/lib/dictionary";
 import { requireAdmin, sessionToken } from "@/lib/session";
-import { articleList, siteLanguages, CoreError } from "@/lib/core";
+import { articleList, categoryTree, siteLanguages, CoreError } from "@/lib/core";
 import { redirect } from "next/navigation";
 type Params = Record<string, string | string[] | undefined>;
 export default async function ArticlesPage({ searchParams }: { searchParams: Promise<Params> }) {
@@ -25,15 +25,18 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
   if (!entry.user) return null;
   if (!entry.user.perms.some(p => matches(p, "platform:content:read"))) return <StatusPanel t={t} kind="forbidden" />;
   const params = new URLSearchParams(Object.entries(input).flatMap(([k,v]) => typeof v === "string" ? [[k,v]] : []));
-  for (const key of ["status", "language"]) if (params.get(key) === "all") params.delete(key);
-  let result;
+  for (const key of ["status", "language", "categoryCode"]) if (params.get(key) === "all") params.delete(key);
+  let result, categories;
   const languages = await siteLanguages();
   const langLabel = (code: string) => ({ "zh-CN": "中文", "en-US": "English" } as Record<string, string>)[code] ?? code;
-  try { result = await articleList((await sessionToken())!, params); }
+  try { const token = (await sessionToken())!; [result, categories] = await Promise.all([articleList(token, params), categoryTree(token)]); }
   catch (error) {
     if (error instanceof CoreError && error.kind === "unauthenticated") redirect("/login");
     return <StatusPanel t={t} kind={error instanceof CoreError && error.kind === "forbidden" ? "forbidden" : "unavailable"} retry={"/articles?" + params} />;
   }
+  const categoryOptions: { code: string; name: string }[] = [];
+  const walkCategories = (items: typeof categories.items, depth = 0) => { for (const category of items) { categoryOptions.push({ code: category.code, name: "　".repeat(depth) + category.name }); if (category.children?.length) walkCategories(category.children, depth + 1); } };
+  walkCategories(categories.items);
   const href = (page: number) => { const query = new URLSearchParams(params); query.set("page", String(page)); return "/articles?" + query; };
   const canWrite = entry.user.perms.some(p => matches(p, "platform:content:write"));
   return <div className="space-y-6"><div className="flex items-start justify-between gap-3"><div><h2 className="text-2xl font-semibold tracking-tight">{t.articles}</h2><p className="mt-2 text-sm text-muted-foreground">{t.contentDescription}</p></div>
@@ -42,6 +45,7 @@ export default async function ArticlesPage({ searchParams }: { searchParams: Pro
     <form action="/articles" method="get" className="flex flex-wrap items-center gap-3"><Input name="keyword" aria-label={t.keyword} placeholder={t.keyword} defaultValue={params.get("keyword") || ""} maxLength={100} className="w-full sm:w-60" />
       <Select name="status" defaultValue={params.get("status") || "all"}><SelectTrigger aria-label={t.status} className="w-auto min-w-36"><SelectValue /></SelectTrigger><SelectContent position="popper"><SelectItem value="all">{t.allStatus}</SelectItem>{["draft","published","archived"].map(s => <SelectItem value={s} key={s}>{t[s as "draft"]}</SelectItem>)}</SelectContent></Select>
       <Select name="language" defaultValue={params.get("language") || "all"}><SelectTrigger aria-label={t.contentLanguage} className="w-auto min-w-36"><SelectValue /></SelectTrigger><SelectContent position="popper"><SelectItem value="all">{t.allLanguages}</SelectItem>{languages.enabledLanguages.map(code => <SelectItem value={code} key={code}>{langLabel(code)}</SelectItem>)}</SelectContent></Select>
+      <Select name="categoryCode" defaultValue={params.get("categoryCode") || "all"}><SelectTrigger aria-label={text("admin.ui.categories")} className="w-auto min-w-36"><SelectValue /></SelectTrigger><SelectContent position="popper"><SelectItem value="all">{text("admin.content.allcategories")}</SelectItem>{categoryOptions.map(category => <SelectItem value={category.code} key={category.code}>{category.name}</SelectItem>)}</SelectContent></Select>
       <Button type="submit">{t.search}</Button>
     </form>
     <Card><CardContent className="p-0">{result.items.length ? <Table><TableHeader><TableRow><TableHead className="min-w-48 pl-6">{t.title}</TableHead><TableHead>{t.status}</TableHead><TableHead>{t.contentLanguage}</TableHead><TableHead className="min-w-40">{text("admin.ui.translations")}</TableHead><TableHead className="min-w-32">{t.updated}</TableHead><TableHead className="w-16" /></TableRow></TableHeader><TableBody>{result.items.map(item => <TableRow key={item.id}><TableCell className="max-w-sm py-4 pl-6"><span className="block truncate font-medium">{item.title || t.untitled}</span><span className="mt-1 block truncate text-xs text-muted-foreground">{item.slug}</span></TableCell><TableCell><Badge variant={item.status === "published" ? "default" : "secondary"}>{t[item.status as "draft"] || item.status}</Badge></TableCell><TableCell className="text-muted-foreground">{langLabel(item.language)}</TableCell><TableCell><div className="flex flex-wrap gap-1.5" aria-label={text("admin.ui.translationstatusbylanguage")}>{languages.enabledLanguages.map(code => {

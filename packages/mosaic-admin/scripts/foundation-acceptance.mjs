@@ -1,4 +1,5 @@
 import { fork, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { createRequire } from 'node:module';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
@@ -6,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import assert from 'node:assert/strict';
 import { runUsersAcceptance } from './users-acceptance.mjs';
+import { runContentAcceptance } from './content-acceptance.mjs';
 const root = resolve(import.meta.dirname, '../../..');
 const requireApi = createRequire(join(root, 'packages/optimus-api/package.json'));
 const requireAdmin = createRequire(join(root, 'packages/mosaic-admin/package.json'));
@@ -13,7 +15,8 @@ const { chromium, expect } = requireAdmin('@playwright/test');
 const generatedFiles=['mosaic-admin','optimus-next'].flatMap(pkg=>['next-env.d.ts','tsconfig.json'].map(name=>{const path=join(root,'packages',pkg,name);return [path,readFileSync(path)];}));
 const artifacts = mkdtempSync(join(tmpdir(), 'mosaic-foundations-'));
 const outputFolder='.next/foundation-'+crypto.randomUUID();
-const api = fork(join(root, 'packages/optimus-api/scripts/mosaic-admin-browser-fixture.cjs'), [], { cwd: join(root, 'packages/optimus-api'), env: { ...process.env, MOSAIC_FOUNDATION_ACCEPTANCE: 'true' }, stdio: ['ignore','pipe','pipe','ipc'] });
+const previewSecret=randomBytes(32).toString('hex');
+const api = fork(join(root, 'packages/optimus-api/scripts/mosaic-admin-browser-fixture.cjs'), [], { cwd: join(root, 'packages/optimus-api'), env: { ...process.env, MOSAIC_PREVIEW_SECRET:previewSecret, MOSAIC_FOUNDATION_ACCEPTANCE: 'true' }, stdio: ['ignore','pipe','pipe','ipc'] });
 let readyResolve, readyReject;
 const ready = new Promise((yes,no) => { readyResolve=yes; readyReject=no; });
 const requests = new Map();
@@ -29,14 +32,20 @@ const freePort=()=>new Promise(yes=>{const s=createServer();s.listen(0,'127.0.0.
 let admin, portal, sample, browser, editorPrepared=false;
 const checks=[];
 async function check(name, fn) { await fn();checks.push(name);console.log('PASS '+name); }
-async function chooseLanguage(page,language){await page.getByRole('combobox',{name:/Interface language|界面语言/}).click();const [response]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/preferences')&&r.request().method()==='POST'),page.getByRole('option',{name:language==='en-US'?'English':'简体中文',exact:true}).click()]);assert.equal(response.status(),200);await page.waitForFunction(locale=>document.documentElement.lang===locale,language);}
+async function chooseLanguage(page,language){await page.getByRole('combobox',{name:/Interface language|界面语言/}).click();const [response]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/preferences')&&r.request().method()==='POST'),page.getByRole('option',{name:language==='en-US'?'English':'简体中文',exact:true}).click()]);assert.equal(response.status(),200);await page.waitForFunction(locale=>document.documentElement.lang===locale,language);await page.locator('[role="listbox"]').waitFor({state:'hidden'});}
 
 try {
   const apiPort = await ready;
+  let contentPortalOrigin;
+  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='content') {
+    const port=await freePort(); contentPortalOrigin=`http://127.0.0.1:${port}`;
+    portal=spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),'dev','-p',String(port),'-H','127.0.0.1'],{cwd:join(root,'packages/optimus-next'),env:{...process.env,OPTIMUS_API_URL:`http://127.0.0.1:${apiPort}/api`,OPTIMUS_GATEWAY_URL:`http://127.0.0.1:${apiPort}/api`,MOSAIC_PREVIEW_SECRET:previewSecret,MOSAIC_PORTAL_OUTPUT_DIR:outputFolder},stdio:['ignore','ignore','ignore']});
+    for(let i=0;i<120;i++){try{const r=await fetch(contentPortalOrigin+'/docs/sdk/articles',{signal:AbortSignal.timeout(2000)});if(r.ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,500));}
+  }
   const adminPort = await freePort();
   const origin = `http://127.0.0.1:${adminPort}`;
   // Separate output folder prevents dev/build corruption of the user's running server.
-  const adminEnv={...process.env,MOSAIC_API_URL:`http://127.0.0.1:${apiPort}/api`,MOSAIC_ADMIN_PUBLIC_URL:origin,MOSAIC_ADMIN_OUTPUT_DIR:outputFolder};
+  const adminEnv={...process.env,MOSAIC_API_URL:`http://127.0.0.1:${apiPort}/api`,MOSAIC_ADMIN_PUBLIC_URL:origin,MOSAIC_ADMIN_OUTPUT_DIR:outputFolder,MOSAIC_PREVIEW_SECRET:previewSecret,...(contentPortalOrigin?{NEXT_PUBLIC_PORTAL_URL:contentPortalOrigin}:{})};
   const production=process.env.MOSAIC_ACCEPTANCE_PRODUCTION==='true';
   if(production) {
     const build=spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),'build'],{cwd:join(root,'packages/mosaic-admin'),env:adminEnv,stdio:['ignore','pipe','pipe']});
@@ -135,6 +144,7 @@ try {
     await page.setViewportSize({width:360,height:780});await page.screenshot({path:join(artifacts,'users-mobile-zh.png'),fullPage:true});
     await check('mobile account page fits without horizontal overflow',async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)));
   }
+  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='content') { await runContentAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command}); editorPrepared=true; }
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='users') await runUsersAcceptance({page,browser,origin,apiPort,root,artifacts,password,check,chooseLanguage});
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='account') {
     await page.getByRole('button',{name:'账号菜单',exact:true}).click();await page.getByRole('menuitem',{name:'个人中心',exact:true}).click();
@@ -313,6 +323,8 @@ try {
   assert.deepEqual(errors,[]);writeFileSync(join(artifacts,'result.json'),JSON.stringify({checks,artifacts,outputFolder},null,2));console.log('Artifacts: '+artifacts);
   }
 } catch(error) {
+  if(error && typeof error.message==='string') error.message=error.message.replace(/token=[^\s&"<>]+/g,'token=[REDACTED]');
+  if(error && typeof error.stack==='string') error.stack=error.stack.replace(/token=[^\s&"<>]+/g,'token=[REDACTED]');
   console.error('Acceptance failure: '+error.message);if(browser){const pages=browser.contexts()[0]?.pages()||[];for(const p of pages)for(const f of p.frames())if(f!==p.mainFrame())try{console.error('Child status: '+await f.locator('#status').innerText());console.error('Child location: '+JSON.stringify(await f.evaluate(()=>({referrer:document.referrer,href:location.href,base:document.baseURI,origin:window.origin}))));}catch{}}
   const page=browser?.contexts()[0]?.pages()[0];if(page){console.error('Visible errors: '+JSON.stringify(await page.getByRole('alert').allTextContents()));await page.screenshot({path:join(artifacts,'failure.png'),fullPage:true,mask:[page.locator('#temporary-password')]});console.error('Failure screenshot: '+artifacts);}
   throw error;

@@ -85,99 +85,43 @@ export interface ArticleListResponse {
  * 文章 SDK
  */
 export class ArticleSDK {
-  private httpService: BaseHttpService;
+  constructor(private readonly httpService: BaseHttpService = new BaseHttpService()) {}
 
-  constructor(httpService: BaseHttpService = new BaseHttpService()) {
-    this.httpService = httpService;
-  }
-
-  /**
-   * 获取文章列表（公开接口）
-   * 注意：自动只返回已发布的文章，无需手动指定 status='published'
-   * @param query 查询条件
-   */
+  /** Published list. Failures throw; an empty list always means a successful empty response. */
   async list(query: ArticleListQuery = {}): Promise<ArticleListResponse> {
-    try {
-      const response = await this.httpService.get<{ data: ArticleListResponse }>(
-        '/public/articles',
-        { params: query }
-      );
+    const response = await this.httpService.get<{ data: ArticleListResponse }>('/public/articles', { params: query });
+    const data = response?.data;
+    if (!data || !Array.isArray(data.items) || !Number.isInteger(data.total) || data.total < 0 || !Number.isInteger(data.page) || data.page < 1 || !Number.isInteger(data.pageSize) || data.pageSize < 1 || !Number.isInteger(data.totalPages) || data.totalPages < 0) throw new Error('Invalid public article list response');
+    return { ...data, items: data.items.map(parseArticle) };
+  }
 
-      return response.data || {
-        items: [],
-        total: 0,
-        page: 1,
-        pageSize: 10,
-        totalPages: 0,
-      };
+  /** Only HTTP 404 means missing; language is never changed by the SDK. */
+  getById(id: string, language?: string): Promise<Article | null> {
+    return this.detail(`/public/articles/${encodeURIComponent(id)}`, language);
+  }
+
+  getBySlug(slug: string, language?: string): Promise<Article | null> {
+    return this.detail(`/public/articles/slug/${encodeURIComponent(slug)}`, language);
+  }
+
+  private async detail(path: string, language?: string): Promise<Article | null> {
+    try {
+      const response = await this.httpService.get<{ data: Article }>(path, language ? { params: { language } } : {});
+      return parseArticle(response?.data);
     } catch (error) {
-      console.error('Failed to get article list:', error);
-      return {
-        items: [],
-        total: 0,
-        page: 1,
-        pageSize: 10,
-        totalPages: 0,
-      };
+      if ((error as { status?: number })?.status === 404) return null;
+      throw error;
     }
   }
 
-  /**
-   * 获取单篇文章（通过 ID）
-   * @param id 文章 ID
-   * @param language 内容语言；不指定则不发送，由服务端按站点默认语言处理
-   */
-  async getById(id: string, language?: string): Promise<Article | null> {
-    try {
-      const response = await this.httpService.get<{ data: Article }>(
-        `/public/articles/${id}`,
-        language ? { params: { language } } : {}
-      );
-
-      return response.data || null;
-    } catch (error) {
-      console.error(`Failed to get article by id: ${id}`, error);
-      return null;
-    }
-  }
-
-  /**
-   * 获取单篇文章（通过 slug）
-   * @param slug 文章 slug
-   * @param language 内容语言。slug 只在语言内唯一，同一个 slug 在不同语言下是不同文章，
-   *                 所以需要多语言的调用方必须传；不指定则由服务端按站点默认语言处理。
-   *                 某语言下没有该 slug 时返回 null，不会回退到另一种语言。
-   */
-  async getBySlug(slug: string, language?: string): Promise<Article | null> {
-    try {
-      const response = await this.httpService.get<{ data: Article }>(
-        `/public/articles/slug/${slug}`,
-        language ? { params: { language } } : {}
-      );
-
-      return response.data || null;
-    } catch (error) {
-      console.error(`Failed to get article by slug: ${slug}`, error);
-      return null;
-    }
-  }
-
-  // 推荐/热门/最新/计浏览量四个方法已移除：后端 public/articles 没有这些路由
-  //（/recommended 还会被 @Get(":id") 当成 id 吞掉），要做得先在后端立项
-
-  /**
-   * 搜索文章
-   * @param keyword 搜索关键词
-   * @param options 搜索选项
-   */
-  async search(
-    keyword: string,
-    options: Partial<ArticleListQuery> = {}
-  ): Promise<ArticleListResponse> {
-    return this.list({
-      ...options,
-      keyword,
-    });
+  search(keyword: string, options: Partial<ArticleListQuery> = {}): Promise<ArticleListResponse> {
+    return this.list({ ...options, keyword });
   }
 }
 
+function parseArticle(value: unknown): Article {
+  if (!value || typeof value !== 'object') throw new Error('Invalid public article response');
+  const row = value as Article;
+  if (!['string', 'number'].includes(typeof row.id) || !String(row.id) || typeof row.title !== 'string' || typeof row.slug !== 'string' || row.status !== 'published') throw new Error('Invalid public article response');
+  return { ...row, id: String(row.id), ...(row.category ? { category: { ...row.category, id: String(row.category.id) } } : {}) };
+}

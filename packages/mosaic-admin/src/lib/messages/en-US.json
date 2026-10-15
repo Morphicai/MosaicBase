@@ -644,6 +644,8 @@
     "admin.users.copy": "Copy password",
     "admin.users.copied": "Copied",
     "admin.users.copyfailed": "Copy failed. Select and copy the password manually.",
-    "admin.users.close": "Close"
+    "admin.users.close": "Close",
+    "admin.content.allowpopup": "Allow pop-ups for this site and try the authorized preview again.",
+    "admin.content.allcategories": "All categories"
   }
 }

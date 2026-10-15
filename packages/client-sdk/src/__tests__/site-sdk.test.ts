@@ -49,9 +49,10 @@ test("leaves the language out when none is given", async () => {
 
 test("a language with no copy yet comes back as a visible fallback", async () => {
     const site = defaultSiteConfig();
-    delete site.copy["en-US"];
+    const target = site.enabledLanguages.find(language => language !== site.defaultLanguage)!;
+    delete site.copy[target];
     const fake = http((params) => ({ data: resolveSiteConfig(site, params?.language as string | undefined) }));
-    const result = await new SiteSDK(asHttp(fake)).getConfig("en-US");
+    const result = await new SiteSDK(asHttp(fake)).getConfig(target);
 
     assert.equal(result.copyMissing, true);
     // 实际采用的是默认语言，调用方能据此区分，而不是被悄悄蒙过去。

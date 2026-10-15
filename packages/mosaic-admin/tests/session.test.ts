@@ -203,3 +203,9 @@ test("password reset requires write authority, forbids self and returns uncached
   assert.equal((await post("/api/users/42/reset-password",{},auth)).status,403);
   const response=await post("/api/users/51/reset-password",{},auth);assert.equal(response.status,200);assert.equal((await response.json()).temporaryPassword,"fixture-temporary-value");assert.match(response.headers.get("cache-control"),/no-store/);
 });
+
+test("article list forwards its category filter alongside language and status",async()=>{
+  permissions=["platform:content:read"];
+  const result=await fetch(url+"/api/articles?categoryCode=technical-notes&language=en-US&status=draft",{headers:auth});
+  assert.equal(result.status,200);const query=new URL(lastQuery,"http://fixture").searchParams;assert.equal(query.get("categoryCode"),"technical-notes");assert.equal(query.get("language"),"en-US");assert.equal(query.get("status"),"draft");
+});

@@ -50,7 +50,12 @@ export class CategoryService {
 
             // 创建分类
             const category = this.categoryRepository.create({
-                ...createCategoryDto,
+                name: createCategoryDto.name,
+                code: createCategoryDto.code,
+                description: createCategoryDto.description,
+                parentId: createCategoryDto.parentId,
+                sortWeight: createCategoryDto.sortWeight,
+                config: createCategoryDto.config,
                 isBuiltIn: false, // 通过API创建的分类都不是内置分类
             });
 
@@ -186,7 +191,7 @@ export class CategoryService {
             if (category.isBuiltIn) {
                 // 内置分类只能更新配置和描述
                 const allowedFields = ["description", "config", "sortWeight"];
-                const updateFields = Object.keys(updateCategoryDto);
+                const updateFields = Object.keys(updateCategoryDto).filter(key => updateCategoryDto[key] !== undefined);
                 const invalidFields = updateFields.filter((field) => !allowedFields.includes(field));
 
                 if (invalidFields.length > 0) {
@@ -234,7 +239,7 @@ export class CategoryService {
             }
 
             // 更新分类：save 走 entity，保持未提交字段原样（update 在 SQLite 对部分字段会写 null）
-            const updateData: any = { ...updateCategoryDto };
+            const updateData = Object.fromEntries(["name", "code", "description", "parentId", "sortWeight", "config"].filter(key => updateCategoryDto[key] !== undefined).map(key => [key, updateCategoryDto[key]]));
             const merged = this.categoryRepository.merge(category, updateData);
             await this.categoryRepository.save(merged);
             const updatedCategory = await this.findOne(id);

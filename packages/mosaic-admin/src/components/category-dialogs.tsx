@@ -37,7 +37,9 @@ export function CategoryFormDialog({ mode, category, flat, canWrite, triggerLabe
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<CategoryInput>(mode === "edit" && category ? toEdit(category) : EMPTY);
   const [error, setError] = useState("");
-  const [pending, start] = useTransition();
+  const [refreshing, start] = useTransition();
+  const [submitting, setSubmitting] = useState(false);
+  const pending = refreshing || submitting;
 
   useEffect(() => {
     if (open) {
@@ -57,23 +59,28 @@ export function CategoryFormDialog({ mode, category, flat, canWrite, triggerLabe
   }
 
   async function submit() {
-    setError("");
-    const url = mode === "create" ? "/api/categories" : `/api/categories/${category!.id}`;
-    const method = mode === "create" ? "POST" : "PUT";
-    const res = await fetch(url, {
-      method,
-      headers: { "Content-Type": "application/json", Origin: window.location.origin },
-      body: JSON.stringify(form),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) { setError(data.message || data.error || text("admin.ui.couldnotsave")); return; }
-    setOpen(false);
-    start(() => router.refresh());
+    if (pending) return;
+    setSubmitting(true); setError("");
+    try {
+      const url = mode === "create" ? "/api/categories" : `/api/categories/${category!.id}`;
+      const method = mode === "create" ? "POST" : "PUT";
+      const res = await fetch(url, {
+        method,
+        signal: AbortSignal.timeout(15000),
+        headers: { "Content-Type": "application/json", Origin: window.location.origin },
+        body: JSON.stringify(isBuiltIn ? { description: form.description, config: form.config, sortWeight: form.sortWeight } : form),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setError(data.message || data.error || text("admin.ui.couldnotsave")); return; }
+      setOpen(false);
+      start(() => router.refresh());
+    } catch { setError(text("admin.ui.couldnotsave")); }
+    finally { setSubmitting(false); }
   }
 
   if (!canWrite) return null;
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={value => !pending && setOpen(value)}>
       <DialogTrigger asChild>
         {mode === "create"
           ? <Button size="sm"><Plus className="size-4" />{triggerLabel || text("admin.ui.newcategory")}</Button>
@@ -86,10 +93,10 @@ export function CategoryFormDialog({ mode, category, flat, canWrite, triggerLabe
             {mode === "create" ? text("admin.ui.thenewcategorywillbeavailablein") : text("admin.ui.builtincategoryidentifierscannotbechanged")}
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4">
+        <fieldset disabled={pending} className="min-w-0 space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="cat-name">{text("admin.ui.name")}</Label>
-            <Input id="cat-name" value={form.name} maxLength={100} onChange={e => set("name", e.target.value)} placeholder={text("admin.ui.forexampletechnicalnotes")} />
+            <Input id="cat-name" disabled={isBuiltIn} value={form.name} maxLength={100} onChange={e => set("name", e.target.value)} placeholder={text("admin.ui.forexampletechnicalnotes")} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="cat-code">{text("admin.ui.identifier")}</Label>
@@ -103,7 +110,7 @@ export function CategoryFormDialog({ mode, category, flat, canWrite, triggerLabe
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label>{text("admin.ui.parentcategory")}</Label>
-              <Select value={form.parentId ? String(form.parentId) : "none"} onValueChange={v => set("parentId", v === "none" ? null : Number(v))}>
+              <Select disabled={isBuiltIn} value={form.parentId ? String(form.parentId) : "none"} onValueChange={v => set("parentId", v === "none" ? null : Number(v))}>
                 <SelectTrigger aria-label={text("admin.ui.parentcategory")}><SelectValue placeholder={text("admin.ui.toplevelnoparent")} /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">{text("admin.ui.toplevelnoparent")}</SelectItem>
@@ -127,7 +134,7 @@ export function CategoryFormDialog({ mode, category, flat, canWrite, triggerLabe
             </div>
           </div>
           <ApiError message={error} />
-        </div>
+        </fieldset>
         <DialogFooter>
           <DialogClose asChild><Button variant="outline" disabled={pending}>{text("admin.ui.cancel")}</Button></DialogClose>
           <Button onClick={submit} disabled={pending || !form.name.trim() || !form.code.trim()}>{pending ? text("admin.ui.saving") : mode === "create" ? text("admin.ui.create") : text("admin.ui.save")}</Button>
@@ -144,21 +151,27 @@ export function DeleteCategoryDialog({ category, canWrite }: { category: Categor
   const [open, setOpen] = useState(false);
   const [confirmCode, setConfirmCode] = useState("");
   const [error, setError] = useState("");
-  const [pending, start] = useTransition();
+  const [refreshing, start] = useTransition();
+  const [submitting, setSubmitting] = useState(false);
+  const pending = refreshing || submitting;
   const isBuiltIn = category.isBuiltIn;
 
   async function remove() {
-    setError("");
-    const res = await fetch(`/api/categories/${category.id}`, { method: "DELETE", headers: { Origin: window.location.origin } });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) { setError(data.message || data.error || text("admin.ui.couldnotdelete")); return; }
-    setOpen(false);
-    start(() => router.refresh());
+    if (pending) return;
+    setSubmitting(true); setError("");
+    try {
+      const res = await fetch(`/api/categories/${category.id}`, { method: "DELETE", signal: AbortSignal.timeout(15000), headers: { Origin: window.location.origin } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setError(data.message || data.error || text("admin.ui.couldnotdelete")); return; }
+      setOpen(false);
+      start(() => router.refresh());
+    } catch { setError(text("admin.ui.couldnotdelete")); }
+    finally { setSubmitting(false); }
   }
 
   if (!canWrite || isBuiltIn) return null;
   return (
-    <Dialog open={open} onOpenChange={v => { setOpen(v); if (!v) { setConfirmCode(""); setError(""); } }}>
+    <Dialog open={open} onOpenChange={v => { if (pending) return; setOpen(v); if (!v) { setConfirmCode(""); setError(""); } }}>
       <DialogTrigger asChild>
         <Button size="icon" variant="ghost" aria-label={text("admin.ui.delete", {value: category.name})}><Trash2 className="size-4" /></Button>
       </DialogTrigger>

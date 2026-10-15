@@ -644,6 +644,8 @@
     "admin.users.copy": "复制密码",
     "admin.users.copied": "已复制",
     "admin.users.copyfailed": "复制失败，请选中密码手动复制。",
-    "admin.users.close": "关闭"
+    "admin.users.close": "关闭",
+    "admin.content.allowpopup": "请允许此站点打开弹窗，然后重试授权预览。",
+    "admin.content.allcategories": "全部分类"
   }
 }

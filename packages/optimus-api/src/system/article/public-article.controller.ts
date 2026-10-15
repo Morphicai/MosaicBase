@@ -1,4 +1,4 @@
-import { Controller, Get, Query, Param, NotFoundException, UnauthorizedException } from "@nestjs/common";
+import { Controller, Get, Query, Param, NotFoundException, UnauthorizedException, ParseIntPipe } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from "@nestjs/swagger";
 import { createHmac } from "node:crypto";
 import { ArticleService } from "./article.service";
@@ -85,9 +85,9 @@ export class PublicArticleController {
 
     /**
      * 授权预览：草稿/当前版本（M4）。需要有效 HMAC token（BFF 生成，MOSAIC_PREVIEW_SECRET）。
-     * 匿名不带 token 通过；带错误 token 返回 401；过期 token 返回 401。
+     * 缺少、错误、过期或主体不匹配的 token 返回 401。
      */
-    @Get("preview/:idOrSlug")
+    @Get("preview/:id")
     @ApiOperation({ summary: "授权预览文章草稿（HMAC token，过期 1 小时）" })
     @ApiResponse({ status: 200, description: "草稿内容", type: PublicArticleDetailDto })
     @ApiResponse({ status: 401, description: "token 无效或过期" })
@@ -95,16 +95,15 @@ export class PublicArticleController {
     @ApiQuery({ name: "token", required: true, description: "BFF 签发的预览 token" })
     @ApiQuery({ name: "language", required: false, description: "内容语言；缺省时取站点默认语言" })
     async preview(
-        @Param("idOrSlug") idOrSlug: string,
+        @Param("id", ParseIntPipe) id: number,
         @Query("token") token: string,
         @Query("language") language?: string,
     ) {
         if (!token) throw new UnauthorizedException("缺少预览 token");
         const payload = verifyPreviewToken(token);
         if (!payload) throw new UnauthorizedException("预览 token 无效或过期");
-        const article = await this.articleService.findBySlugForPublicPreview(idOrSlug, language);
-        // token 里携带的 articleId 必须匹配当前文章，避免一个 token 预览任何文章
-        if (String(article.id) !== payload.articleId) throw new UnauthorizedException("预览 token 与文章不匹配");
+        if (String(id) !== payload.articleId) throw new UnauthorizedException("预览 token 与文章不匹配");
+        const article = await this.articleService.findOneForPublicPreview(id, language);
         return ResultData.ok(article, "授权预览成功");
     }
 

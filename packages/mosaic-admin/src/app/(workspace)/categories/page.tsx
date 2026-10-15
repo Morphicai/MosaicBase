@@ -5,8 +5,8 @@ import { matches } from "@optimus/permission";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { TableCell, TableRow } from "@/components/ui/table";
-import { DataTable } from "@/components/demo-core";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Card, CardContent } from "@/components/ui/card";
 import { CategoryFormDialog, DeleteCategoryDialog } from "@/components/category-dialogs";
 import { dictionary } from "@/lib/dictionary";
 import { requireAdmin, sessionToken } from "@/lib/session";
@@ -66,10 +66,10 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
           <p className="mt-1 text-xs text-muted-foreground">{text("admin.ui.adjustthesearchorchoosenewcategory")}</p>
         </div>
       ) : (
-        <DataTable head={[text("admin.ui.categories"), text("admin.ui.identifier2"), text("admin.ui.parent"), text("admin.ui.coverlimit"), text("admin.ui.versionlimit"), text("admin.ui.order"), text("admin.ui.builtin"), ""]}>
+        <Card><CardContent className="p-0"><Table><TableHeader><TableRow>{[text("admin.ui.categories"), text("admin.ui.identifier2"), text("admin.ui.parent"), text("admin.ui.coverlimit"), text("admin.ui.versionlimit"), text("admin.ui.order"), text("admin.ui.builtin"), ""].map((title, index) => <TableHead key={index} className={index === 0 ? "pl-6" : "whitespace-nowrap"}>{title}</TableHead>)}</TableRow></TableHeader><TableBody>
           {rows.map((c: any) => (
             <TableRow key={c.id}>
-              <TableCell className="py-3">
+              <TableCell className="py-3 pl-6">
                 <span style={{ paddingLeft: (c.depth || 0) * 18 + "px" }} className="font-medium">{c.name}</span>
               </TableCell>
               <TableCell className="text-xs text-muted-foreground">{c.code}</TableCell>
@@ -78,7 +78,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
               <TableCell className="text-muted-foreground">{c.config?.maxVersions ?? "—"}</TableCell>
               <TableCell className="tabular-nums">{c.sortWeight ?? 0}</TableCell>
               <TableCell>{c.isBuiltIn ? <Badge variant="outline">{text("admin.ui.builtin")}</Badge> : null}</TableCell>
-              <TableCell className="text-right">
+              <TableCell className="pr-6 text-right">
                 <div className="flex items-center justify-end gap-0.5">
                   <CategoryFormDialog mode="edit" category={c} flat={rows} canWrite={canWrite} />
                   <DeleteCategoryDialog category={c} canWrite={canWrite} />
@@ -86,7 +86,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
               </TableCell>
             </TableRow>
           ))}
-        </DataTable>
+        </TableBody></Table></CardContent></Card>
       )}
     </div>
   );

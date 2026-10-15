@@ -5,11 +5,11 @@ import { getEnabledSite } from '../../../../lib/public-content';
 import { buildPageMetadata } from '../../../../lib/seo';
 import { uiText } from '../../../../lib/ui-text';
 
-export const metadata: Metadata = { robots: { index: false, follow: false } };
+export const metadata: Metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" };
 
 /**
  * 授权预览页：草稿/当前版本（M4）。
- * /preview/{slug}?token={hmac} — token 由 mosaic-admin BFF 签发，过期 1 小时。
+ * /preview/{id}?token={hmac} — token 由 mosaic-admin BFF 签发，过期 1 小时。
  * 匿名访问/未带 token：404（不进入索引）；token 错误或过期：401。
  * 与已发布版本共用 ArticleContent 渲染，避免前后台两套实现漂移。
  */
@@ -17,19 +17,19 @@ export default async function PreviewPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ locale: string; slug: string }>;
+  params: Promise<{ locale: string; id: string }>;
   searchParams: Promise<{ token?: string }>;
 }) {
-  const { locale, slug } = await params;
+  const { locale, id } = await params;
   const { token } = await searchParams;
   if (!token) notFound();
 
   const site = await getEnabledSite(locale);
   if (!site) notFound();
 
-  // 调 Core preview 接口：Gateway 前缀 /api/public/articles/preview/{slug}
+  // 调 Core preview 接口：Gateway 前缀 /api/public/articles/preview/{id}
   const apiBase = process.env.OPTIMUS_API_URL || "http://localhost:8084/api";
-  const url = new URL(`${apiBase.replace(/\/$/, "")}/public/articles/preview/${encodeURIComponent(slug)}`);
+  const url = new URL(`${apiBase.replace(/\/$/, "")}/public/articles/preview/${encodeURIComponent(id)}`);
   url.searchParams.set("token", token);
   url.searchParams.set("language", locale);
 

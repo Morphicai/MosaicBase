@@ -64,6 +64,8 @@ export const RichEditor = forwardRef<RichEditorHandle, {
     },
   });
 
+  useEffect(() => { editor?.setEditable(!readOnly, false); }, [editor, readOnly]);
+
   useImperativeHandle(ref, () => ({
     insertImage({ src, alt }) {
       if (!editor || readOnly) return false;

@@ -62,6 +62,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [unpublishing, setUnpublishing] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerTarget, setPickerTarget] = useState<"cover" | "content">("cover");
@@ -74,6 +75,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
   const createdId = useRef<string | undefined>(undefined);
   const currentId = () => id ?? createdId.current;
   const status = initial?.status || "draft";
+  const busy = saving || publishing || unpublishing || previewing || creatingLanguage !== null;
 
   const flatCategories = useMemo(() => {
     const out: Array<CategoryRow & { depth: number }> = [];
@@ -103,18 +105,30 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     const url = method === "create" ? "/api/articles" : `/api/articles/${currentId()}`;
     const httpMethod = method === "create" ? "POST" : method === "update" ? "PUT" : method === "publish" ? "POST" : "POST";
     const action = method === "create" || method === "update" ? "" : (method === "publish" ? "/publish" : "/archive");
-    const res = await fetch(url + action, {
+    return request(url + action, {
       method: httpMethod,
-      headers: { "Content-Type": "application/json", Origin: window.location.origin },
+      headers: { "Content-Type": "application/json" },
       body: input ? JSON.stringify(input) : undefined,
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) { setError(data.message || data.error || text("admin.ui.operationfailed")); return null; }
-    return data;
+  }
+
+  async function request(url: string, options: RequestInit) {
+    try {
+      const response = await fetch(url, { ...options, signal: options.signal ?? AbortSignal.timeout(15000) });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data || typeof data !== "object") {
+        setError(data?.message || data?.error || text("admin.ui.operationfailed"));
+        return null;
+      }
+      return data;
+    } catch {
+      setError(text("admin.ui.operationfailed"));
+      return null;
+    }
   }
 
   async function saveDraft() {
-    if (!canWrite) return;
+    if (!canWrite || busy) return;
     setSaving(true);
     const payload: ArticleInput = { ...form, slug: form.slug || slugify(form.title) };
     const creating = !currentId();
@@ -129,7 +143,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
   }
 
   async function publish() {
-    if (!canWrite) return;
+    if (!canWrite || busy) return;
     setPublishing(true);
     // 发布前强制保存一次，保证发布的是最新内容
     const creating = !currentId();
@@ -137,19 +151,19 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     if (!saved) { setPublishing(false); return; }
     if (creating && saved.id) createdId.current = String(saved.id);
     const targetId = currentId();
-    const res = await fetch(`/api/articles/${targetId}/publish`, { method: "POST", headers: { Origin: window.location.origin } });
-    const data = await res.json().catch(() => ({}));
+    const data = await request(`/api/articles/${targetId}/publish`, { method: "POST" });
     setPublishing(false);
-    if (!res.ok) { setError(data.message || data.error || text("admin.ui.publicationfailed")); return; }
+    if (!data) return;
     setDirty(false);
     setNotice(text("admin.ui.published"));
-    startRefresh(() => router.refresh());
+    if (creating) router.replace(`/articles/editor/${targetId}`);
+    else startRefresh(() => router.refresh());
   }
 
   /** 撤下：从网站、语言切换和索引里拿掉这一种语言的版本；内容保留为已撤下状态，可再次发布。 */
   async function archiveVersion() {
     const targetId = currentId();
-    if (!canWrite || !targetId) return;
+    if (!canWrite || !targetId || busy) return;
     setUnpublishing(true);
     const data = await callApi("archive");
     setUnpublishing(false);
@@ -178,9 +192,8 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     const sourceId = currentId();
     if (!sourceId) return;
     setCreatingLanguage(language); setError(""); setNotice("");
-    const res = await fetch(`/api/articles/${sourceId}/translations`, { method: "POST", headers: { "Content-Type": "application/json", Origin: window.location.origin }, body: JSON.stringify({ language }) });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.id) { setCreatingLanguage(null); setError(data.message || data.error || text("admin.ui.couldnotcreatetranslation")); return; }
+    const data = await request(`/api/articles/${sourceId}/translations`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language }) });
+    if (!data?.id) { setCreatingLanguage(null); return; }
     // 新译文在另一篇文章里，跳过去继续编辑；提示通过参数带过去，页面重新加载后不会丢。
     setDirty(false);
     router.push(`/articles/editor/${data.id}?translation=created`);
@@ -213,19 +226,25 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
 
   /** 授权预览：BFF 生成 token → 打开 Portal 预览页（当前编辑版本）。 */
   async function openPreviewLink() {
-    if (!id) return;
-    setError(""); setNotice("");
-    const res = await fetch("/api/preview-token", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Origin: window.location.origin },
-      body: JSON.stringify({ articleId: id }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.token) { setError(data.message || data.error || text("admin.ui.couldnotcreatepreviewlink")); return; }
-    const portalBase = process.env.NEXT_PUBLIC_PORTAL_URL || "http://localhost:8086";
-    const locale = form.language || "zh-CN";
-    const previewUrl = `${portalBase.replace(/\/$/, "")}/${locale}/preview/${encodeURIComponent(form.slug || slugify(form.title) || id)}?token=${encodeURIComponent(data.token)}`;
-    window.open(previewUrl, "_blank", "noopener,noreferrer");
+    const articleId = currentId();
+    if (!articleId || busy || !canWrite) return;
+    const popup = window.open("about:blank", "_blank");
+    if (popup) popup.opener = null;
+    setPreviewing(true); setError(""); setNotice("");
+    try {
+      const saved = await callApi("update", form);
+      if (!saved) { popup?.close(); return; }
+      setDirty(false);
+      const data = await request("/api/preview-token", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ articleId: String(articleId) }),
+      });
+      if (!data?.token) { popup?.close(); return; }
+      const portalBase = process.env.NEXT_PUBLIC_PORTAL_URL || "http://localhost:8086";
+      const previewUrl = `${portalBase.replace(/\/$/, "")}/${form.language}/preview/${encodeURIComponent(articleId)}?token=${encodeURIComponent(data.token)}`;
+      if (popup) popup.location.replace(previewUrl);
+      else setError(text("admin.content.allowpopup"));
+      startRefresh(() => router.refresh());
+    } finally { setPreviewing(false); }
   }
 
   return (
@@ -234,53 +253,53 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1.5">
           <div className="flex items-center gap-3">
-            <h2 className="text-2xl font-semibold tracking-tight">{mode === "create" ? text("admin.ui.newarticle") : form.title || text("admin.ui.editarticle")}</h2>
+            <h2 className="min-w-0 break-words text-2xl font-semibold tracking-tight">{mode === "create" ? text("admin.ui.newarticle") : form.title || text("admin.ui.editarticle")}</h2>
             <Badge variant={status === "published" ? "default" : status === "draft" ? "secondary" : "outline"}>{status === "published" ? text("admin.ui.published") : status === "draft" ? text("admin.ui.draft") : status}</Badge>
           </div>
           <p className="text-sm text-muted-foreground">{mode === "create" ? text("admin.ui.createanarticleintheselectedlanguage") : text("admin.ui.saveyourchangesasadraftpublic")}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => setPreviewOpen(true)}><Eye className="size-4" />{text("admin.ui.preview")}</Button>
           {mode === "edit" && initial?.slug && (
-            <Button variant="outline" size="sm" onClick={openPreviewLink} disabled={!canWrite}><Globe2 className="size-4" />{text("admin.ui.authorizedpreview")}</Button>
+            <Button variant="outline" size="sm" onClick={openPreviewLink} disabled={busy || !canWrite}>{previewing ? <Loader2 className="size-4 animate-spin" /> : <Globe2 className="size-4" />}{text("admin.ui.authorizedpreview")}</Button>
           )}
-          <Button variant="outline" size="sm" onClick={saveDraft} disabled={saving || !canWrite}><Save className="size-4" />{saving ? text("admin.ui.saving") : text("admin.ui.savedraft")}</Button>
-          <Button size="sm" onClick={publish} disabled={publishing || !canWrite}><SendHorizonal className="size-4" />{publishing ? text("admin.ui.publishing") : text("admin.ui.publish")}</Button>
-          {status === "published" && currentId() && <Button variant="outline" size="sm" onClick={unpublish} disabled={unpublishing || !canWrite}>{unpublishing ? text("admin.ui.withdrawing") : text("admin.ui.withdraw")}</Button>}
+          <Button variant="outline" size="sm" onClick={saveDraft} disabled={busy || !canWrite}><Save className="size-4" />{saving ? text("admin.ui.saving") : text("admin.ui.savedraft")}</Button>
+          <Button size="sm" onClick={publish} disabled={busy || !canWrite}><SendHorizonal className="size-4" />{publishing ? text("admin.ui.publishing") : text("admin.ui.publish")}</Button>
+          {status === "published" && currentId() && <Button variant="outline" size="sm" onClick={unpublish} disabled={busy || !canWrite}>{unpublishing ? text("admin.ui.withdrawing") : text("admin.ui.withdraw")}</Button>}
         </div>
       </div>
 
       {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       {notice && <Alert><AlertDescription>{notice}</AlertDescription></Alert>}
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <fieldset disabled={busy || !canWrite} className="grid min-w-0 gap-6 lg:grid-cols-3">
         {/* 左：内容 */}
         <div className="space-y-6 lg:col-span-2">
           <Card>
-            <CardContent className="space-y-5 p-6">
+            <CardContent className="space-y-5">
               <div className="space-y-2">
                 <Label htmlFor="a-title">{text("admin.ui.title")}</Label>
                 <Input id="a-title" value={form.title} maxLength={200} onChange={e => set("title", e.target.value)} placeholder={text("admin.ui.articletitle")} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="a-summary">{text("admin.ui.summary")}</Label>
-                <Textarea id="a-summary" rows={3} className="flex w-full rounded-md border bg-background px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" value={form.summary} onChange={e => set("summary", e.target.value)} placeholder={text("admin.ui.optionalusedinlistsandasthe")} />
+                <Textarea id="a-summary" rows={3} value={form.summary} onChange={e => set("summary", e.target.value)} placeholder={text("admin.ui.optionalusedinlistsandasthe")} />
               </div>
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <Label>{text("admin.ui.body")}</Label>
                   <div className="flex items-center gap-1">
                     <Button type="button" size="sm" variant="ghost" className="gap-1.5" onClick={() => { setPickerTarget("content"); setPickerOpen(true); }} disabled={!canWrite}><ImagePlus className="size-3.5" />{text("admin.ui.insertimage")}</Button>
                     <Button type="button" size="sm" variant="ghost" className="gap-1.5 text-muted-foreground" onClick={() => setPreviewOpen(true)}><Eye className="size-3.5" />{text("admin.ui.renderedpreview")}</Button>
                   </div>
                 </div>
-                <RichEditor ref={editorRef} value={form.content} onChange={html => set("content", html)} readOnly={!canWrite} placeholder={text("admin.ui.writeyourarticle")} />
+                <RichEditor ref={editorRef} value={form.content} onChange={html => set("content", html)} readOnly={!canWrite || busy} placeholder={text("admin.ui.writeyourarticle")} />
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">{text("admin.ui.coverandseo")}</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-base">{text("admin.ui.coverandseo")}</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -315,7 +334,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
         {/* 右：语言与设置 */}
         <div className="space-y-4">
           <Card>
-            <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Languages className="size-4" />{text("admin.ui.languageandtranslations")}</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Languages className="size-4" />{text("admin.ui.languageandtranslations")}</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               {mode === "create" && !currentId() ? (
                 <div className="space-y-1.5">
@@ -332,7 +351,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
                     const isCurrent = code === form.language;
                     const peer = peerLanguages.get(code);
                     return (
-                      <li key={code} className="flex items-center justify-between gap-2 px-3 py-2">
+                      <li key={code} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                         <span className="flex min-w-0 items-center gap-2">
                           <span className="font-medium">{langLabel(code)}</span>
                           {code === languages.defaultLanguage && <span className="text-[11px] text-muted-foreground">{text("admin.ui.default2")}</span>}
@@ -366,7 +385,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
           </Card>
 
           <Card className="bg-muted/20">
-            <CardHeader className="pb-3"><CardTitle className="text-base text-muted-foreground">{text("admin.ui.settings")}</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-base text-muted-foreground">{text("admin.ui.settings")}</CardTitle></CardHeader>
             <CardContent className="space-y-3 text-sm">
               <div className="space-y-1.5">
                 <Label htmlFor="a-cat">{text("admin.ui.categories")}</Label>
@@ -388,7 +407,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
           </Card>
 
           <Card className="bg-muted/20">
-            <CardHeader className="pb-3"><CardTitle className="text-base text-muted-foreground">{text("admin.ui.versions2")}</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-base text-muted-foreground">{text("admin.ui.versions2")}</CardTitle></CardHeader>
             <CardContent className="space-y-3 text-sm">
               <div className="flex items-center justify-between"><span className="text-muted-foreground">{text("admin.ui.currentdraft")}</span><Badge variant="secondary">{text("admin.ui.draft")}</Badge></div>
               <div className="flex items-center justify-between"><span className="text-muted-foreground">{text("admin.ui.public")}</span><Badge variant={status === "published" ? "default" : "outline"}>{status === "published" ? text("admin.ui.published") : text("admin.ui.unpublished")}</Badge></div>
@@ -396,7 +415,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
             </CardContent>
           </Card>
         </div>
-      </div>
+      </fieldset>
 
       {/* 预览 Drawer（用真实渲染 HTML，M2 先展示序列化结果） */}
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>

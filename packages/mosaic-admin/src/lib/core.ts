@@ -149,7 +149,7 @@ export async function articleArchive(token: string, id: string): Promise<Article
 
 export async function articleList(token: string, query: URLSearchParams): Promise<ArticlePage> {
   const forwarded = new URLSearchParams();
-  for (const field of ["keyword", "status", "language"]) { const value = query.get(field); if (value) forwarded.set(field, value.slice(0, 100)); }
+  for (const field of ["keyword", "status", "language", "categoryCode"]) { const value = query.get(field); if (value) forwarded.set(field, value.slice(0, 100)); }
   forwarded.set("page", String(Math.floor(Math.max(1, Math.min(100000, Number(query.get("page")) || 1)))));
   forwarded.set("pageSize", "10");
   const data = await core<{ items: { id: string; title?: string; slug: string; status: string; language: string; updateDate: string; currentVersion?: { title?: string }; translations?: { id: number | string; language: string; status: string }[] }[]; total: number; page: number; pageSize: number; totalPages: number }>("article?" + forwarded, token);
