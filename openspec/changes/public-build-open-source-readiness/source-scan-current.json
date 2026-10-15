@@ -1,0 +1,43 @@
+{
+  "commit": "0d511bc955d9c3d6c36fe6bc6b57b678f0ba5c31",
+  "files": 3183,
+  "exit": 1,
+  "findings": [
+    {
+      "file": "openspec/changes/archive/2026-10-15-public-build-chunk-upload-security/production-verification.json",
+      "line": 48,
+      "rule": "generic-api-key",
+      "classification": "public source-file SHA256 build receipt"
+    },
+    {
+      "file": "openspec/changes/public-build-open-source-readiness/production-verification.json",
+      "line": 39,
+      "rule": "generic-api-key",
+      "classification": "public source-file SHA256 build receipt"
+    },
+    {
+      "file": "openspec/changes/public-build-open-source-readiness/production-verification-latest.json",
+      "line": 46,
+      "rule": "generic-api-key",
+      "classification": "public source-file SHA256 build receipt"
+    },
+    {
+      "file": "openspec/changes/public-build-open-source-readiness/production-verification-latest.json",
+      "line": 64,
+      "rule": "generic-api-key",
+      "classification": "public source-file SHA256 build receipt"
+    },
+    {
+      "file": "packages/mosaic-admin/tests/session.test.ts",
+      "line": 13,
+      "rule": "generic-api-key",
+      "classification": "synthetic session test fixture"
+    },
+    {
+      "file": "packages/optimus-next/src/components/docs/api/ApiEndpoint.tsx",
+      "line": 58,
+      "rule": "curl-auth-header",
+      "classification": "documentation curl template"
+    }
+  ]
+}

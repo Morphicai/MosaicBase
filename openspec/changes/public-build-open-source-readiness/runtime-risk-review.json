@@ -1,8 +1,8 @@
 {
-  "imagePrefix": "mosaic-acceptance-1071f0db",
+  "imagePrefix": "mosaic-acceptance-ca19e098",
   "supportedScope": "Linux arm64 / Node22.23.3 / SQLite / local media / Redis7.4.11 / default Compose without external tracing",
   "packageCounts": {
-    "core": 590,
+    "core": 533,
     "portal": 73,
     "admin": 73
   },
@@ -197,15 +197,6 @@
       "review": "Default Compose does not inject SENTRY_DSN and runs SQLite. These external database instrumentations remain unqualified; review/upgrade before enabling those tracing/database combinations. Not globally waived."
     },
     {
-      "package": "cookie",
-      "version": "0.4.0",
-      "image": "core",
-      "severity": "low",
-      "url": "https://github.com/advisories/GHSA-pxg6-pf52-xh8x",
-      "range": "<0.7.0",
-      "review": "Version 0.4 is only from unused csurf. Source contains only a commented csurf registration; current cookies use 0.7.2 and browser write protection uses explicit Origin checks. Unused dependency cleanup remains debt."
-    },
-    {
       "package": "braces",
       "version": "3.0.3",
       "image": "core",
@@ -233,5 +224,6 @@
       "review": "Transitive optional MinIO/query-string. Default local storage does not use this decoding path; do not extend the default qualification to cloud adapters."
     }
   ],
-  "limits": "Version findings remain real. Reviews bind to current callers/configuration, not arbitrary extensions or optional provider deployments. No ignore/allowlist suppresses registry output."
+  "limits": "Version findings remain real. Reviews bind to current callers/configuration, not arbitrary extensions or optional provider deployments. No ignore/allowlist suppresses registry output.",
+  "baseCommit": "0d511bc"
 }

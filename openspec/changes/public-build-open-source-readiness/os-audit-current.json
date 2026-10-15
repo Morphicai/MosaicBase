@@ -1,0 +1,26 @@
+{
+  "tool": "Trivy v0.76.0",
+  "scope": "OS packages, four current images",
+  "images": [
+    {
+      "image": "core",
+      "osFindings": 0,
+      "imageID": "sha256:679694ed4f37a7401a229f74dea841d906ce40939978cb8cad21e5e05d1929ae"
+    },
+    {
+      "image": "portal",
+      "osFindings": 0,
+      "imageID": "sha256:10eaed48cedc209e738de370416bd0637b58306dcecc3abe468d22e429f3933e"
+    },
+    {
+      "image": "admin",
+      "osFindings": 0,
+      "imageID": "sha256:fe4d631c3431d33e0b471520cf3e54e7c05e934667fd1d97e1f34501657c38a8"
+    },
+    {
+      "image": "cache",
+      "osFindings": 0,
+      "imageID": "sha256:79f47d8a97515b3ef856852230bd72be9027ae2edcd4793c42c1ea7f863817cd"
+    }
+  ]
+}

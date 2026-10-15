@@ -8,7 +8,7 @@ Public Build 当前推进开源资料/安全和同版候选，后台板块、Por
 
 | 变更 | 真实剩余范围 |
 | --- | --- |
-| [开源准备](openspec/changes/public-build-open-source-readiness/tasks.md) | 生产依赖风险修复/复核，公开安全渠道与同版交付材料；MIT版权主体已确认为Morphix |
+| [开源准备](openspec/changes/public-build-open-source-readiness/tasks.md) | 默认运行组合安全/分发材料已核验；公开私密报告渠道待维护者确定，后续公网与同版交付仍需验收 |
 | [账号标识归属](openspec/changes/auth-account-identifier-ownership/tasks.md) | 真实多供应商 Google 原始主体/证明对照；fixture 不代替实际对照 |
 | [原生身份方式](openspec/changes/auth-local-identity-providers/tasks.md) | 原生短信厂商、phone OTP/换绑/恢复及投递验收；Supabase OTP 已独立交付 |
 | [Auth Core 独立部署](openspec/changes/auth-service-extraction/tasks.md) | 尚未实施；目前 Core 在 optimus-api，Better Auth 微服务是供应商 |

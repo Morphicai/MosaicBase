@@ -17,7 +17,7 @@
     "production identity keys support actual client registration login and persisted authentication settings",
     "recreated production containers preserve administrator settings translations published version and exact image bytes"
   ],
-  "baseCommit": "63ef28693559a936e02ceb334d8696f3ae1d5912",
+  "baseCommit": "0d511bc955d9c3d6c36fe6bc6b57b678f0ba5c31",
   "patchHashes": {
     "LICENSE": "a7a7ebd1c1eb572f6938dddc08d62eacc23e4d409b0b258604744fb2b153ff86",
     "THIRD_PARTY_NOTICES.md": "f3ded17cc03a17c9bf4b72810cf8b7a300031917e6be9d47083f4e2a6ac6a3d0",
@@ -52,12 +52,12 @@
     "packages/optimus-api/src/system/oss/storage-config.service.ts": "0793b9f75f2c9b7b78a190d2dcde7442ebc92329ee7dd2a408011223b9c69aba",
     "packages/optimus-next/next.config.ts": "f82da512aacd9afdedd21adc288e2f3e3e5c6195ce269877325a0ab9be3e98e0",
     "packages/mosaic-admin/next.config.ts": "296d41057ff199646c83e7352f6a00c3844da1e90b31dc91024fa68155760258",
-    "packages/optimus-api/package.json": "9425237dbac7309905bbbb4245bd25f3114e043ad654cdfb7675d04b6bc7abfc",
+    "packages/optimus-api/package.json": "422fae7d4861c04e294864d3d7a82fcb42b7ee5c7eb15379a2563f444c5ad8cb",
     "packages/optimus-api/tsconfig.build.json": "d4d399d2cff761c41d264a9114b6aabf15f188fbbe113e8fac8ceaf723a63a38",
     "packages/optimus-next/package.json": "0638ea341ede56f14643233291a8e75e085bbc04ed32dcff8ec12f828cdb637d",
-    "pnpm-lock.yaml": "fff3cc192d0802a962356540e9a30a0c1115148a8bb5a6af2cfe7bfd2393b202",
+    "pnpm-lock.yaml": "4c8ab61dff48f64249eaaa4533001837f97d96f8703b8b4e6e2c45334de78216",
     "scripts/package-cms-runtime.mjs": "a1fa6bfe461f929dc05b21a6afaea0369ef3938e4cd02473fa7dc28a1342eab1",
-    "scripts/package-cms-notices.mjs": "7cb60afa679940cc05d87da7eee163d95070b511167f5b50474ed28c4fbe03ee",
+    "scripts/package-cms-notices.mjs": "45d90d1a4a7d75f3d2cdd6d2ced577d24ccb5944850faf111bf6603786cf4b39",
     "Dockerfile": "3e5aa3e3f16b515baa00a7d71041d9963549aa65e62913b8aebc042a718f0589",
     ".dockerignore": "f35d97db5c39aa6f0fea5f00dcc5a5b462c74e153914aa774d49e3eebccf0bdd",
     "docker-compose.cms.yml": "4de29ef73195433eca14749f582dd1ba066f03341327b2af614326e765897dc2",
@@ -65,7 +65,7 @@
     "packages/mosaic-admin/src/components/article-editor-form.tsx": "85c22f2830cf8cde5e80bd7d3357183262835005f17a8666facc6f2dd5ef81f4",
     "packages/optimus-next/src/app/api/health/route.ts": "2740ba3b51d8293035ed4d01520f2165b8443722a73cdbf4aa11a6daa8eb5a40"
   },
-  "imagePrefix": "mosaic-acceptance-1071f0db",
+  "imagePrefix": "mosaic-acceptance-ca19e098",
   "platform": "linux/arm64",
   "database": "sqlite",
   "storage": "local",

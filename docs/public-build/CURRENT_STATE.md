@@ -8,7 +8,7 @@
 
 按最新顺序，独立 Setup production 进程主链已验收，个人账户、用户权限、内容发布、媒体、通用站点配置、多语言词条SSR/CSR及认证接入也已收口，服务治理与嵌入错误恢复/隔离/回滚也已完成当前验收；[Portal SDK参考应用](../../openspec/changes/archive/2026-10-15-public-build-portal-base-app/verification.md)已完成公开读取和资料/认证接线，[独立持久化应用](../../openspec/changes/archive/2026-10-15-public-build-independent-app/verification.md)与[应用开发Skill](../../openspec/changes/archive/2026-10-15-public-build-app-development-skill/verification.md)也已有真实接入验收；[Docker空卷生产安装与持久化](../../openspec/changes/archive/2026-10-15-public-build-production-install-closure/verification.md)也已验收；当前进入开源资料/安全与统一候选。
 
-当前发布剩余为生产依赖安全处置、公开安全/使用资料、同版公网演示与候选整体验收；额外后台功能按产品范围继续跟踪。具体范围与证据以各板块链接的独立验收记录为准。
+当前默认组合的依赖安全处置与分发材料已有[内部验收](../../openspec/changes/public-build-open-source-readiness/verification.md)；发布剩余为公开私密报告渠道、同版公网演示与候选整体验收；额外后台功能按产品范围继续跟踪。具体范围与证据以各板块链接的独立验收记录为准。
 
 ## 当前后台与 C 端
 
@@ -66,7 +66,7 @@ C 端保留已有视觉和固定导航。首页、博客列表/详情、元信�
 | 1 | Setup、后台/API/SDK具体缺口与未验动作 | 0–8板块已有独立验收，整版候选仍需同版复验 |
 | 2 | C端基座应用化与扩展 Skill | 按已验证SDK改造当前Portal，以第二个独立应用验证自由扩展，再沉淀可复现的Skill；Portal SDK、自有SQLite应用与Skill生成新应用的接入/发布/权限/重启已验 |
 | 3 | 当前生产部署 | 现有Docker/Compose用空卷完成真实Setup/验证码登录、内容与媒体发布、保留卷重建字节校验；核对镜像内容、非root权限和健康语义 |
-| 4 | 开源资料与安全 | 落实MIT许可文件/版权主体、品牌与依赖声明、安全/贡献/变更记录、秘密与生产依赖处置；公开指南可独立使用 |
+| 4 | 开源资料与安全 | Morphix MIT与分发声明、秘密扫描、默认组合风险核对和production16项通过；公开私密报告渠道尚待确认 |
 | 5 | 同版演示与公开发布 | 只读公网演示、同一候选提交/镜像的适用A-01–A-12验收、版本/发布资产/反馈入口一致 |
 
 不重做已有验收模块，也不提前恢复三项延期业务。完整备份恢复延期已反映到PB-10/A-08/T10/T12，容器持久化已有独立验收；公开资料不得声称跨实例恢复已完成。

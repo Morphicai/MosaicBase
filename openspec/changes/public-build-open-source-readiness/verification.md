@@ -57,3 +57,15 @@ Core的旧分片入口发现匿名消息到达处理器，已用[独立变更](.
 实际镜像确认Next standalone不保留原始包声明，现按实际清单从同版安装包收集原许可/版权文本和元数据；无独立许可文件的包保留原README。Redis7.4.11原协议与来源SHA256同镜像分发。SheetJS官方版本包额外固定SHA512，构建排除OpenSpec/架构图等开发资料。清理无调用的csurf、exceljs和旧手工URL测试脚本，不删除用户存储。
 
 [当前风险核对](runtime-risk-review.json)完整保留版本命中、适用条件及后续边界；不使用忽略列表归零。默认Linux arm64/SQLite/local/Redis组合的源码路径与实际负向请求已核对，旧框架整体升级、可选云/数据库追踪组合继续单独管理。公开私密报告渠道、实际HTTPS目标与最终同版候选仍未验证。
+
+## 当前交付检查结论
+
+最终镜像前缀mosaic-acceptance-ca19e098，构建源0d511bc，适用范围不变。清理后的Core运行包533项（最初920项），Portal/Admin各73项；两张Next应用无npm版本建议匹配。Core剩余15包24项真实版本匹配及当前调用/可选配置边界保留在风险记录，不称全仓漏洞归零。
+
+- [最终production结果](production-verification-latest.json)：16项全部通过，覆盖许可证/非root/空卷Setup、正常验证码、真实媒体与缩略图、实际SDK/SSR/身份、预览运行地址、保留卷重建及原图SHA256一致。
+- [当前系统库扫描](os-audit-current.json)：四张镜像均0命中，仅说明该次OS包范围。
+- [当前镜像秘密分类](image-secret-triage-current.json)：Core/cache无命中；Next仅构建生成的服务器字段和文档模板，实际核对无Server Actions，值未进入static资产。
+- [当前源码扫描](source-scan-current.json)：3183个跟踪文件，6项均为构建源文件SHA256、合成JWT及文档模板。本地全部Git引用复扫20项，新增4项为同类源文件SHA256；原16项分类仍保留。未执行远端历史重写或凭据值输出。
+- Core127套件972测试、数据库配置30测试、真实HTTP/Socket12项、Portal219测试、Admin30测试及类型检查通过；声明打包3项、check:licenses、check:docs和严格spec检查通过。清理后源码构建与production16项再次通过。API全库tsc、外部云投递、完整恢复和公网同版候选不在这些结果中。
+
+T10内部适用核对已完成，尚需维护者确定/验证公开私密报告渠道。仓库仍private，没有公开Release/镜像、没有当前公网域名/TLS验收；不归档主变更、不将T11/T12标完成。
