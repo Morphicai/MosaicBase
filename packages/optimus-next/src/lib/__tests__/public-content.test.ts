@@ -1,45 +1,70 @@
 import { defaultSiteConfig, resolveSiteConfig } from "@optimus/site-contract";
 
-/**
- * 服务端取数（portal-content-rendering：404 不伪装、故障不伪装；语言必须进请求）。
- *
- * `react` 的 `cache()` 以参数为键，同一个测试文件里重复调用同样的参数会命中缓存，
- * 所以每个用例都 `jest.resetModules()` 后重新加载模块。
- */
+import { createServer, type Server } from "node:http";
 
-type Reply = { ok?: boolean; status?: number; body?: unknown };
+type Reply = { status?: number; body?: unknown };
+let endpoint: string;
+let upstream: Server;
+let respond: (url: URL) => Reply | Error;
+let requested: string[];
 
 function mockFetch(reply: Reply | (() => Reply) | Error) {
-    const calls: string[] = [];
-    global.fetch = jest.fn(async (input: unknown) => {
-        calls.push(String(input));
-        if (reply instanceof Error) throw reply;
-        const r = typeof reply === "function" ? reply() : reply;
-        const status = r.status ?? 200;
-        return { ok: r.ok ?? (status >= 200 && status < 300), status, json: async () => r.body } as unknown as Response;
-    }) as unknown as typeof fetch;
-    return calls;
+    respond = () => (typeof reply === "function" ? reply() : reply);
+    return requested;
 }
 
-const ok = (data: unknown): Reply => ({ status: 200, body: { code: 200, data } });
+const ok = (data: unknown): Reply => ({
+    status: 200,
+    body: { code: 200, data },
+});
 const list = ok({ items: [], total: 0, page: 1, pageSize: 12, totalPages: 0 });
 
 async function load() {
     return await import("../public-content");
 }
 
-beforeEach(() => {
+beforeEach(async () => {
     jest.resetModules();
-    delete process.env.OPTIMUS_GATEWAY_URL;
+    requested = [];
+    respond = () => ({ status: 500 });
+    upstream = createServer((req, res) => {
+        const url = new URL(req.url!, endpoint);
+        requested.push(url.href);
+        const reply = respond(url);
+        if (reply instanceof Error) {
+            req.destroy();
+            return;
+        }
+        res.statusCode = reply.status ?? 200;
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify(reply.body));
+    });
+    await new Promise<void>((resolve) =>
+        upstream.listen(0, "127.0.0.1", resolve),
+    );
+    endpoint =
+        "http://127.0.0.1:" + (upstream.address() as { port: number }).port;
+    process.env.OPTIMUS_GATEWAY_URL = endpoint;
     delete process.env.OPTIMUS_API_URL;
+});
+afterEach(async () => {
+    await new Promise<void>((resolve) => upstream.close(() => resolve()));
+    delete process.env.OPTIMUS_GATEWAY_URL;
 });
 
 describe("the request carries the language", () => {
     it("asks for the site in the requested language", async () => {
-        const calls = mockFetch(ok(resolveSiteConfig(defaultSiteConfig("https://example.test"), "en-US")));
+        const calls = mockFetch(
+            ok(
+                resolveSiteConfig(
+                    defaultSiteConfig("https://example.test"),
+                    "en-US",
+                ),
+            ),
+        );
         const { getSite } = await load();
         const site = await getSite("en-US");
-        expect(calls[0]).toBe("http://localhost:8084/api/public/site?language=en-US");
+        expect(calls[0]).toBe(`${endpoint}/api/public/site?language=en-US`);
         expect(site.language).toBe("en-US");
     });
 
@@ -47,7 +72,7 @@ describe("the request carries the language", () => {
         const calls = mockFetch(ok(resolveSiteConfig(defaultSiteConfig())));
         const { getSite } = await load();
         await getSite(undefined);
-        expect(calls[0]).toBe("http://localhost:8084/api/public/site");
+        expect(calls[0]).toBe(`${endpoint}/api/public/site`);
     });
 
     it("asks for the article list in the requested language", async () => {
@@ -74,15 +99,19 @@ describe("the request carries the language", () => {
         const calls = mockFetch({ status: 404 });
         const { getArticle } = await load();
         await getArticle("hello-world", "en-US");
-        expect(calls[0]).toBe("http://localhost:8084/api/public/articles/slug/hello-world?language=en-US");
+        expect(calls[0]).toBe(
+            `${endpoint}/api/public/articles/slug/hello-world?language=en-US`,
+        );
     });
 
     it("uses the configured gateway and strips a trailing /api", async () => {
-        process.env.OPTIMUS_GATEWAY_URL = "http://gateway.internal:9000/api/";
+        process.env.OPTIMUS_GATEWAY_URL = endpoint + "/api/";
         const calls = mockFetch(list);
         const { getArticles } = await load();
         await getArticles();
-        expect(calls[0].startsWith("http://gateway.internal:9000/api/public/articles")).toBe(true);
+        expect(calls[0].startsWith(`${endpoint}/api/public/articles`)).toBe(
+            true,
+        );
     });
 });
 
@@ -94,7 +123,9 @@ describe("slugs", () => {
         jest.resetModules();
         const second = await load();
         await second.getArticle(encodeURIComponent("中文标题"), "zh-CN");
-        const expected = `http://localhost:8084/api/public/articles/slug/${encodeURIComponent("中文标题")}?language=zh-CN`;
+        const expected = `${endpoint}/api/public/articles/slug/${encodeURIComponent(
+            "中文标题",
+        )}?language=zh-CN`;
         expect(calls[0]).toBe(expected);
         expect(calls[1]).toBe(expected);
     });
@@ -108,7 +139,16 @@ describe("not found is not a failure", () => {
     });
 
     it("returns the article when it exists", async () => {
-        mockFetch(ok({ id: "1", slug: "x", title: "T", language: "en-US", translations: [] }));
+        mockFetch(
+            ok({
+                id: "1",
+                slug: "x",
+                title: "T",
+                status: "published",
+                language: "en-US",
+                translations: [],
+            }),
+        );
         const { getArticle } = await load();
         const article = await getArticle("x", "en-US");
         expect(article?.title).toBe("T");
@@ -119,7 +159,9 @@ describe("a failure is never rendered as not-found", () => {
     it("throws on a 5xx instead of returning null", async () => {
         mockFetch({ status: 503 });
         const { getArticle, PublicContentError } = await load();
-        await expect(getArticle("x", "en-US")).rejects.toBeInstanceOf(PublicContentError);
+        await expect(getArticle("x", "en-US")).rejects.toBeInstanceOf(
+            PublicContentError,
+        );
     });
 
     it("carries the HTTP status on the error", async () => {
@@ -131,7 +173,9 @@ describe("a failure is never rendered as not-found", () => {
     it("throws when the backend cannot be reached", async () => {
         mockFetch(new Error("ECONNREFUSED"));
         const { getArticle, PublicContentError } = await load();
-        await expect(getArticle("x")).rejects.toBeInstanceOf(PublicContentError);
+        await expect(getArticle("x")).rejects.toBeInstanceOf(
+            PublicContentError,
+        );
     });
 
     it("throws for the list on a 5xx as well", async () => {
@@ -169,11 +213,20 @@ describe("getEnabledSite", () => {
     it("still throws for a real failure", async () => {
         mockFetch({ status: 503 });
         const { getEnabledSite, PublicContentError } = await load();
-        await expect(getEnabledSite("en-US")).rejects.toBeInstanceOf(PublicContentError);
+        await expect(getEnabledSite("en-US")).rejects.toBeInstanceOf(
+            PublicContentError,
+        );
     });
 
     it("returns the site when the language is enabled", async () => {
-        mockFetch(ok(resolveSiteConfig(defaultSiteConfig("https://example.test"), "en-US")));
+        mockFetch(
+            ok(
+                resolveSiteConfig(
+                    defaultSiteConfig("https://example.test"),
+                    "en-US",
+                ),
+            ),
+        );
         const { getEnabledSite } = await load();
         expect((await getEnabledSite("en-US"))?.language).toBe("en-US");
     });
@@ -182,16 +235,12 @@ describe("getEnabledSite", () => {
 describe("getLanguagesWithCopy", () => {
     it("lists only the languages that have their own copy", async () => {
         const config = parseSiteConfigWith(["zh-CN", "en-US", "ja-JP"]);
-        global.fetch = jest.fn(async (input: unknown) => {
-            const language = new URL(String(input)).searchParams.get("language") as string;
-            return {
-                ok: true,
-                status: 200,
-                json: async () => ({ code: 200, data: resolveSiteConfig(config, language) }),
-            } as unknown as Response;
-        }) as unknown as typeof fetch;
+        respond = (url) =>
+            ok(resolveSiteConfig(config, url.searchParams.get("language")!));
         const { getLanguagesWithCopy } = await load();
-        await expect(getLanguagesWithCopy(["zh-CN", "en-US", "ja-JP"])).resolves.toEqual(["zh-CN", "en-US"]);
+        await expect(
+            getLanguagesWithCopy(["zh-CN", "en-US", "ja-JP"]),
+        ).resolves.toEqual(["zh-CN", "en-US"]);
     });
 });
 
@@ -204,7 +253,13 @@ function parseSiteConfigWith(enabled: string[]) {
 describe("getAllArticles", () => {
     const pageOf = (page: number, totalPages: number, count: number) =>
         ok({
-            items: Array.from({ length: count }, (_, i) => ({ id: `${page}-${i}`, slug: `s-${page}-${i}`, language: "en-US" })),
+            items: Array.from({ length: count }, (_, i) => ({
+                id: `${page}-${i}`,
+                slug: `s-${page}-${i}`,
+                language: "en-US",
+                title: "Published",
+                status: "published",
+            })),
             total: 0,
             page,
             pageSize: 2,
@@ -212,18 +267,19 @@ describe("getAllArticles", () => {
         });
 
     it("walks every page of one language and stops at the last", async () => {
-        const calls: string[] = [];
-        global.fetch = jest.fn(async (input: unknown) => {
-            calls.push(String(input));
-            const page = Number(new URL(String(input)).searchParams.get("page"));
-            const reply = pageOf(page, 3, page === 3 ? 1 : 2);
-            return { ok: true, status: 200, json: async () => reply.body } as unknown as Response;
-        }) as unknown as typeof fetch;
+        const calls = requested;
+        respond = (url) =>
+            pageOf(
+                Number(url.searchParams.get("page")),
+                3,
+                Number(url.searchParams.get("page")) === 3 ? 1 : 2,
+            );
         const { getAllArticles } = await load();
         const items = await getAllArticles("en-US", 2);
         expect(items).toHaveLength(5);
         expect(calls).toHaveLength(3);
-        for (const url of calls) expect(new URL(url).searchParams.get("language")).toBe("en-US");
+        for (const url of calls)
+            expect(new URL(url).searchParams.get("language")).toBe("en-US");
     });
 
     it("returns nothing for a language without articles, after one request", async () => {
@@ -236,18 +292,34 @@ describe("getAllArticles", () => {
     it("fails loudly instead of returning a silently truncated list when the page cap is hit", async () => {
         mockFetch(pageOf(1, 100000, 2));
         const { getAllArticles } = await load();
-        await expect(getAllArticles("en-US", 2, 3)).rejects.toThrow(/page limit/);
+        await expect(getAllArticles("en-US", 2, 3)).rejects.toThrow(
+            /page limit/,
+        );
     });
 
     it("propagates a failure on any page", async () => {
         let n = 0;
-        global.fetch = jest.fn(async () => {
-            n += 1;
-            if (n === 2) return { ok: false, status: 503, json: async () => null } as unknown as Response;
-            const reply = pageOf(n, 3, 2);
-            return { ok: true, status: 200, json: async () => reply.body } as unknown as Response;
-        }) as unknown as typeof fetch;
+        respond = () => {
+            n++;
+            return n === 2 ? { status: 503 } : pageOf(n, 3, 2);
+        };
         const { getAllArticles } = await load();
-        await expect(getAllArticles("en-US", 2)).rejects.toMatchObject({ status: 503 });
+        await expect(getAllArticles("en-US", 2)).rejects.toMatchObject({
+            status: 503,
+        });
     });
+});
+
+it("public server readers never forward browser identity and do not cache completed content", async () => {
+    let title = "First";
+    respond = () => ok({ id: "1", slug: "x", title, status: "published" });
+    let identity: string | undefined;
+    upstream.on("request", (req) => {
+        identity = req.headers.cookie;
+    });
+    const { getArticle } = await load();
+    expect((await getArticle("x"))?.title).toBe("First");
+    title = "Second";
+    expect((await getArticle("x"))?.title).toBe("Second");
+    expect(identity).toBeUndefined();
 });

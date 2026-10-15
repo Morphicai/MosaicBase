@@ -29,7 +29,10 @@ const asHttp = (value: unknown) => value as BaseHttpService;
 
 test("reads the site configuration in the requested language", async () => {
     const site = defaultSiteConfig("https://example.test");
-    const fake = http((params) => ({ data: resolveSiteConfig(site, params?.language as string | undefined) }));
+    const fake = http((params) => ({
+        code: 200,
+        data: resolveSiteConfig(site, params?.language as string | undefined),
+    }));
     const result = await new SiteSDK(asHttp(fake)).getConfig("en-US");
 
     assert.equal(fake.requests.length, 1);
@@ -42,16 +45,24 @@ test("reads the site configuration in the requested language", async () => {
 });
 
 test("leaves the language out when none is given", async () => {
-    const fake = http(() => ({ data: resolveSiteConfig(defaultSiteConfig()) }));
+    const fake = http(() => ({
+        code: 200,
+        data: resolveSiteConfig(defaultSiteConfig()),
+    }));
     await new SiteSDK(asHttp(fake)).getConfig();
     assert.equal(fake.requests[0].params, undefined);
 });
 
 test("a language with no copy yet comes back as a visible fallback", async () => {
     const site = defaultSiteConfig();
-    const target = site.enabledLanguages.find(language => language !== site.defaultLanguage)!;
+    const target = site.enabledLanguages.find(
+        (language) => language !== site.defaultLanguage,
+    )!;
     delete site.copy[target];
-    const fake = http((params) => ({ data: resolveSiteConfig(site, params?.language as string | undefined) }));
+    const fake = http((params) => ({
+        code: 200,
+        data: resolveSiteConfig(site, params?.language as string | undefined),
+    }));
     const result = await new SiteSDK(asHttp(fake)).getConfig(target);
 
     assert.equal(result.copyMissing, true);
@@ -61,17 +72,25 @@ test("a language with no copy yet comes back as a visible fallback", async () =>
 
 test("a language the site has not enabled is an error, not a silent default", async () => {
     const fake = http(() => {
-        throw Object.assign(new Error("site.language is not enabled: fr-FR"), { status: 400 });
+        throw Object.assign(new Error("site.language is not enabled: fr-FR"), {
+            status: 400,
+        });
     });
-    await assert.rejects(() => new SiteSDK(asHttp(fake)).getConfig("fr-FR"), /not enabled/);
+    await assert.rejects(
+        () => new SiteSDK(asHttp(fake)).getConfig("fr-FR"),
+        /not enabled/,
+    );
     // 没有"再用默认语言试一次"：恰好一次请求。
     assert.equal(fake.requests.length, 1);
 });
 
 test("a response that breaks the contract is reported, not passed on", async () => {
-    const broken = { ...resolveSiteConfig(defaultSiteConfig()) } as Record<string, unknown>;
+    const broken = { ...resolveSiteConfig(defaultSiteConfig()) } as Record<
+        string,
+        unknown
+    >;
     delete broken.enabledLanguages;
-    const fake = http(() => ({ data: broken }));
+    const fake = http(() => ({ code: 200, data: broken }));
     await assert.rejects(() => new SiteSDK(asHttp(fake)).getConfig());
 });
 

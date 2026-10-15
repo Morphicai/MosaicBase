@@ -6,7 +6,7 @@
 
 后台核心主链已实现，多个模块已有真实浏览器、API或SQLite验收；当前阶段是补齐具体使用缺口和发布证据，尚未完成整版Public Build。不能把接口通过、页面读取、弹窗取消或示例服务可用统一写成“全部功能闭环”。
 
-按最新顺序，独立 Setup production 进程主链已验收，个人账户、用户权限、内容发布、媒体、通用站点配置、多语言词条SSR/CSR及认证接入也已收口，服务治理与嵌入错误恢复/隔离/回滚也已完成当前验收；现在把 C 端改造成消费基座契约的可扩展参考应用，再用已验证流程沉淀应用开发 Skill。C端整体应用化与Skill尚未完成。
+按最新顺序，独立 Setup production 进程主链已验收，个人账户、用户权限、内容发布、媒体、通用站点配置、多语言词条SSR/CSR及认证接入也已收口，服务治理与嵌入错误恢复/隔离/回滚也已完成当前验收；[Portal SDK参考应用](../../openspec/changes/archive/2026-10-15-public-build-portal-base-app/verification.md)已完成公开读取和资料/认证接线，当前继续独立持久化应用与Skill，整体扩展流程尚未完成。
 
 目前主要差距为四类：后台未完成入口及未验操作、当前版本的生产安装与媒体持久化、开源许可/安全/使用资料、同版公网演示与候选整体验收。具体范围与证据以各板块链接的独立验收记录为准。
 
@@ -24,7 +24,7 @@
 | 分类、文章、发布与预览 | [当前闭环](../../openspec/changes/archive/2026-10-15-public-build-content-publishing-closure/verification.md)：分类/内置配置、分类筛选、Tiptap编辑、首次直接发布、v1/v2隔离、先保存后按ID授权预览、译文/SDK/SSR文档消费、失败重试和窄屏 | local媒体字节/权限已独立验收；完整版本回滚、差异高亮、定时发布产品流程未实现 |
 | 媒体库与选择器 | [当前闭环](../../openspec/changes/archive/2026-10-15-public-build-media-closure/verification.md)：local真实落盘/缩略图、公开/私有授权、复制降级、MP3/WebM、失败恢复、文章SDK/匿名图片、引用保护及完整Core重启字节一致 | Docker卷重建、云存储与完整备份恢复另验；音视频编码依赖浏览器，PDF/其他提供打开或下载 |
 | 站点、官网博客与SEO | [当前站点验收](../../openspec/changes/archive/2026-10-15-public-build-site-settings-closure/verification.md)：各语言完整文案/品牌/SEO、媒体分权、实际SDK/匿名页面、默认语言即时307/no-store、禁用/回退及重启 | 公网域名/HTTPS、Docker与C端整体SDK应用化另验；固定导航/页脚不属于通用配置 |
-| 人工词条、公开API与SDK | [当前词条验收](../../openspec/changes/archive/2026-10-15-public-build-i18n-runtime-closure/verification.md)：人工中英/日语、事务回导、失败保护、独立SSR原始HTML与CSR实际请求、TTL/清理/语言竞争及兜底重试 | AI翻译延期；Portal整体基座应用化、其他应用缓存策略和完整多语言界面另验 |
+| 人工词条、公开API与SDK | [当前词条验收](../../openspec/changes/archive/2026-10-15-public-build-i18n-runtime-closure/verification.md)：人工中英/日语、事务回导、失败保护、独立SSR原始HTML与CSR实际请求、TTL/清理/语言竞争及兜底重试 | AI翻译延期；独立扩展流程、其他应用缓存策略和完整多语言界面另验 |
 | 账号、角色与C端用户 | [完整写流程已验](../../openspec/changes/archive/2026-10-15-public-build-users-access-closure/verification.md)：账号/角色CRUD和授权、目标账号登录、随机重置、启停/删除旧身份失效，实际AuthSDK用户详情和停用/重新登录 | CLI恢复仅SQLite；高级认证配置与云供应商另验，不声称临时密码强制单次使用 |
 | 认证管理 | [当前认证验收](../../openspec/changes/archive/2026-10-15-public-build-auth-integration-closure/verification.md)：来源/项目/SDK、两种争议审查不转移、策略、真实Better Auth settings及Portal登录/刷新/吊销、原始origin和安全回跳、当前中英插件描述 | 实际云授权/投递/轮换、多实例同步、公网部署和完整身份恢复另验 |
 | 服务治理与嵌入 | [当前闭环](../../openspec/changes/archive/2026-10-15-public-build-service-extension-closure/verification.md)：真实登记/发现、探测、审批/安装重试、回滚路由/下线、轮询竞争与失败恢复；SDK限定身份、隔离/续期/只读/主题/语言 | 公网多机部署、具体业务服务；示例内存数据和iframe协议不等于业务持久化或module loader完成 |
@@ -64,7 +64,7 @@ C 端保留已有视觉和固定导航。首页、博客列表/详情、元信�
 | 顺序 | 工作范围 | 收口结果 |
 | --- | --- | --- |
 | 1 | Setup、后台/API/SDK具体缺口与未验动作 | 0–8板块已有独立验收，整版候选仍需同版复验 |
-| 2 | C端基座应用化与扩展 Skill | 按已验证SDK改造当前Portal，以第二个独立应用验证自由扩展，再沉淀可复现的Skill；当前尚未实施 |
+| 2 | C端基座应用化与扩展 Skill | 按已验证SDK改造当前Portal，以第二个独立应用验证自由扩展，再沉淀可复现的Skill；Portal SDK接线已验，独立应用和Skill继续 |
 | 3 | 当前生产部署 | 现有Docker/Compose用空卷完成真实Setup/验证码登录、内容与媒体发布、保留卷重建字节校验；核对镜像内容、非root权限和健康语义 |
 | 4 | 开源资料与安全 | 落实MIT许可文件/版权主体、品牌与依赖声明、安全/贡献/变更记录、秘密与生产依赖处置；公开指南可独立使用 |
 | 5 | 同版演示与公开发布 | 只读公网演示、同一候选提交/镜像的适用A-01–A-12验收、版本/发布资产/反馈入口一致 |

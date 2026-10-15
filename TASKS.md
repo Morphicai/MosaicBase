@@ -4,7 +4,7 @@
 
 ## 当前进行中变更
 
-Public Build 当前进入C端基座应用化，按[板块顺序](docs/public-build/EXECUTION_PLAN.md#2-管理后台api-与-sdk-按板块闭环)逐块完成后台/API/SDK与功能验收，再实施C端基座应用化、独立扩展和应用开发Skill。
+Public Build 当前推进独立持久化扩展与Skill，Portal SDK接线已收口，按[板块顺序](docs/public-build/EXECUTION_PLAN.md#2-管理后台api-与-sdk-按板块闭环)逐块完成后台/API/SDK与功能验收，再实施C端基座应用化、独立扩展和应用开发Skill。
 
 | 变更 | 真实剩余范围 |
 | --- | --- |
@@ -36,7 +36,6 @@ Public Build 当前进入C端基座应用化，按[板块顺序](docs/public-bui
 - 权限可达性快照扫描器当前按文件读取类级装饰器，site.controller含两个Controller时产生重复public/site标识，需按类扫描后审查基线；权限码检查及目录对账不受此扫描错误影响。
 - 旧 RolesGuard 及两个调用点待清理，统一权限链已先执行；按源码实际调用核对。
 - Activity 管理的写按钮与只读 Controller 不一致，需要单独决定写能力或下线入口。
-- C端基座应用化时清理ProfileClient仍保留的延期合伙人/积分请求及业务/API演示入口；保留已验证身份与资料能力，不放宽跨项目资源权限。
 - 前端死页/备份路由/menuMigration、业务 ArticleSDK 双实现、共享编辑器按钮权限按具体调用检查后处理。
 - dashboard 数据源、Ant Design 版本清理、C 端文档内容和搜索后端、i18n 内部模块化按后续产品范围推进。
 - harness-fe 类型导出/默认 WS 地址已有项目侧配置绕过，上游修复另行跟踪。

@@ -13,7 +13,9 @@ import { BaseHttpService } from "../http/BaseHttpService";
 
 type Recorded = { url: string; params?: Record<string, unknown> };
 
-function recordingHttp(respond: (url: string, params?: Record<string, unknown>) => unknown) {
+function recordingHttp(
+    respond: (url: string, params?: Record<string, unknown>) => unknown,
+) {
     const requests: Recorded[] = [];
     return {
         requests,
@@ -24,11 +26,17 @@ function recordingHttp(respond: (url: string, params?: Record<string, unknown>) 
     };
 }
 
-const emptyList = { data: { items: [], total: 0, page: 1, pageSize: 10, totalPages: 0 } };
+const emptyList = {
+    code: 200,
+    data: { items: [], total: 0, page: 1, pageSize: 10, totalPages: 0 },
+};
 
 test("list sends the language parameter when one is given", async () => {
     const http = recordingHttp(() => emptyList);
-    await new ArticleSDK(http as unknown as BaseHttpService).list({ language: "en-US", page: 2 });
+    await new ArticleSDK(http as unknown as BaseHttpService).list({
+        language: "en-US",
+        page: 2,
+    });
     assert.equal(http.requests.length, 1);
     assert.equal(http.requests[0].url, "/public/articles");
     assert.deepEqual(http.requests[0].params, { language: "en-US", page: 2 });
@@ -42,24 +50,38 @@ test("list leaves the language out when none is given", async () => {
 
 test("search passes the language through to the list request", async () => {
     const http = recordingHttp(() => emptyList);
-    await new ArticleSDK(http as unknown as BaseHttpService).search("hello", { language: "zh-CN" });
-    assert.deepEqual(http.requests[0].params, { language: "zh-CN", keyword: "hello" });
+    await new ArticleSDK(http as unknown as BaseHttpService).search("hello", {
+        language: "zh-CN",
+    });
+    assert.deepEqual(http.requests[0].params, {
+        language: "zh-CN",
+        keyword: "hello",
+    });
 });
 
 test("getBySlug and getById send the language only when given", async () => {
-    const http = recordingHttp(() => ({ data: { id: "1", slug: "x", title: "t", status: "published" } }));
+    const http = recordingHttp(() => ({
+        code: 200,
+        data: { id: "1", slug: "x", title: "t", status: "published" },
+    }));
     const sdk = new ArticleSDK(http as unknown as BaseHttpService);
     await sdk.getBySlug("x", "en-US");
     await sdk.getBySlug("x");
     await sdk.getById("7", "zh-CN");
     await sdk.getById("7");
-    assert.deepEqual(http.requests.map((r) => r.params), [{ language: "en-US" }, undefined, { language: "zh-CN" }, undefined]);
-    assert.deepEqual(http.requests.map((r) => r.url), [
-        "/public/articles/slug/x",
-        "/public/articles/slug/x",
-        "/public/articles/7",
-        "/public/articles/7",
-    ]);
+    assert.deepEqual(
+        http.requests.map((r) => r.params),
+        [{ language: "en-US" }, undefined, { language: "zh-CN" }, undefined],
+    );
+    assert.deepEqual(
+        http.requests.map((r) => r.url),
+        [
+            "/public/articles/slug/x",
+            "/public/articles/slug/x",
+            "/public/articles/7",
+            "/public/articles/7",
+        ],
+    );
 });
 
 test("a missing translation is null and is never retried in another language", async () => {
@@ -69,7 +91,9 @@ test("a missing translation is null and is never retried in another language", a
     const originalError = console.error;
     console.error = () => {};
     try {
-        const result = await new ArticleSDK(http as unknown as BaseHttpService).getBySlug("only-in-zh", "en-US");
+        const result = await new ArticleSDK(
+            http as unknown as BaseHttpService,
+        ).getBySlug("only-in-zh", "en-US");
         assert.equal(result, null);
     } finally {
         console.error = originalError;
@@ -88,10 +112,14 @@ test("language and published translations in the response reach the caller uncha
         language: "zh-CN",
         translations: [{ language: "en-US", slug: "en-counterpart" }],
     };
-    const http = recordingHttp(() => ({ data: payload }));
-    const article = await new ArticleSDK(http as unknown as BaseHttpService).getBySlug("zh-original", "zh-CN");
+    const http = recordingHttp(() => ({ code: 200, data: payload }));
+    const article = await new ArticleSDK(
+        http as unknown as BaseHttpService,
+    ).getBySlug("zh-original", "zh-CN");
     assert.equal(article?.language, "zh-CN");
-    assert.deepEqual(article?.translations, [{ language: "en-US", slug: "en-counterpart" }]);
+    assert.deepEqual(article?.translations, [
+        { language: "en-US", slug: "en-counterpart" },
+    ]);
 });
 
 /** 用真实 BaseHttpService，只把底层 axios 换成按语言返回不同内容的桩。 */
@@ -102,8 +130,20 @@ function realHttpWithStubbedAxios() {
         async get(url: string, config?: { params?: Record<string, unknown> }) {
             calls.push({ url, params: config?.params });
             await new Promise((resolve) => setTimeout(resolve, 20));
-            const language = (config?.params?.language as string | undefined) ?? "none";
-            return { data: { data: { id: "1", slug: "shared", title: `title-${language}`, language, status: "published" } } };
+            const language =
+                (config?.params?.language as string | undefined) ?? "none";
+            return {
+                data: {
+                    code: 200,
+                    data: {
+                        id: "1",
+                        slug: "shared",
+                        title: `title-${language}`,
+                        language,
+                        status: "published",
+                    },
+                },
+            };
         },
     };
     return { service, calls };
@@ -112,7 +152,10 @@ function realHttpWithStubbedAxios() {
 test("concurrent reads of the same slug in different languages do not share a response", async () => {
     const { service, calls } = realHttpWithStubbedAxios();
     const sdk = new ArticleSDK(service);
-    const [zh, en] = await Promise.all([sdk.getBySlug("shared", "zh-CN"), sdk.getBySlug("shared", "en-US")]);
+    const [zh, en] = await Promise.all([
+        sdk.getBySlug("shared", "zh-CN"),
+        sdk.getBySlug("shared", "en-US"),
+    ]);
     assert.equal(zh?.language, "zh-CN");
     assert.equal(en?.language, "en-US");
     assert.equal(zh?.title, "title-zh-CN");
@@ -123,7 +166,10 @@ test("concurrent reads of the same slug in different languages do not share a re
 test("concurrent identical reads are still collapsed into one request", async () => {
     const { service, calls } = realHttpWithStubbedAxios();
     const sdk = new ArticleSDK(service);
-    const [first, second] = await Promise.all([sdk.getBySlug("shared", "zh-CN"), sdk.getBySlug("shared", "zh-CN")]);
+    const [first, second] = await Promise.all([
+        sdk.getBySlug("shared", "zh-CN"),
+        sdk.getBySlug("shared", "zh-CN"),
+    ]);
     assert.equal(first?.language, "zh-CN");
     assert.equal(second?.language, "zh-CN");
     assert.equal(calls.length, 1);
@@ -135,5 +181,8 @@ test("concurrent list pages are not collapsed either", async () => {
         service.get("/public/articles", { params: { page: 1 } }),
         service.get("/public/articles", { params: { page: 2 } }),
     ]);
-    assert.deepEqual(calls.map((c) => c.params), [{ page: 1 }, { page: 2 }]);
+    assert.deepEqual(
+        calls.map((c) => c.params),
+        [{ page: 1 }, { page: 2 }],
+    );
 });

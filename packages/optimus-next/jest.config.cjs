@@ -5,6 +5,7 @@ module.exports = {
     "^.+\\.(t|j)sx?$": ["ts-jest", { tsconfig: { module: "commonjs", moduleResolution: "node", jsx: "react-jsx" } }],
   },
   moduleNameMapper: {
+    "^axios$": require.resolve("axios"),
     "^@/(.*)$": "<rootDir>/src/$1",
     "^@harness-fe/react-jsx/jsx-runtime$": "react/jsx-runtime",
     "^@harness-fe/react-jsx/jsx-dev-runtime$": "react/jsx-dev-runtime",

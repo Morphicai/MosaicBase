@@ -6,36 +6,44 @@
  * 原样交给调用方。
  */
 
-import { parseResolvedSiteConfig, type ResolvedSiteConfig } from '@optimus/site-contract';
-import { BaseHttpService } from '../http/BaseHttpService';
+import {
+    parseResolvedSiteConfig,
+    type ResolvedSiteConfig,
+} from "@optimus/site-contract";
+import { BaseHttpService } from "../http/BaseHttpService";
 
 export type { ResolvedSiteConfig };
 
 export class SiteSDK {
-  private httpService: BaseHttpService;
+    private httpService: BaseHttpService;
 
-  constructor(httpService: BaseHttpService = new BaseHttpService()) {
-    this.httpService = httpService;
-  }
+    constructor(httpService: BaseHttpService = new BaseHttpService()) {
+        this.httpService = httpService;
+    }
 
-  /**
-   * 读取公开站点配置。
-   *
-   * @param language 请求的语言；不指定则不发送，由服务端按站点默认语言处理。
-   *
-   * 两种情况下**不会**悄悄给你默认语言的内容：
-   * - 请求的语言站点没有启用：服务端拒绝，这里原样抛出错误。
-   * - 语言已启用但站点还没有该语言的文案：返回默认语言文案，并在 `copyMissing` 里标明，
-   *   由调用方决定如何呈现；`language` 字段是实际采用的语言。
-   *
-   * 与文章 SDK 不同，这里**不吞错误**：站点配置是页面骨架，取不到时调用方需要知道，
-   * 而不是拿到一个空对象继续渲染。
-   */
-  async getConfig(language?: string): Promise<ResolvedSiteConfig> {
-    const response = await this.httpService.get<{ data: unknown }>(
-      '/public/site',
-      language ? { params: { language } } : {}
-    );
-    return parseResolvedSiteConfig(response.data);
-  }
+    /**
+     * 读取公开站点配置。
+     *
+     * @param language 请求的语言；不指定则不发送，由服务端按站点默认语言处理。
+     *
+     * 两种情况下**不会**悄悄给你默认语言的内容：
+     * - 请求的语言站点没有启用：服务端拒绝，这里原样抛出错误。
+     * - 语言已启用但站点还没有该语言的文案：返回默认语言文案，并在 `copyMissing` 里标明，
+     *   由调用方决定如何呈现；`language` 字段是实际采用的语言。
+     *
+     * 与文章 SDK 不同，这里**不吞错误**：站点配置是页面骨架，取不到时调用方需要知道，
+     * 而不是拿到一个空对象继续渲染。
+     */
+    async getConfig(language?: string): Promise<ResolvedSiteConfig> {
+        const response = await this.httpService.get<{
+            code: number;
+            data: unknown;
+        }>("/public/site", language ? { params: { language } } : {});
+        if (response?.code !== 200)
+            throw Object.assign(
+                new Error("Invalid public site response envelope"),
+                { status: 502 },
+            );
+        return parseResolvedSiteConfig(response.data);
+    }
 }

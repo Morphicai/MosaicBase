@@ -621,22 +621,38 @@ export async function runBetterAuthAcceptance({
         );
         visitor = await browser.newContext();
         user = await visitor.newPage();
-        await user.goto(portalOrigin + "/auth?redirect=/profile");
-        await user
-            .getByRole("button", {
-                name: "Continue with Provider username",
-                exact: true,
-            })
-            .click();
-        await user.waitForURL(
-            (url) => url.origin === baseURL && url.pathname === "/login",
-        );
-        await user
-            .getByLabel("用户名", { exact: true })
-            .fill("provider_visitor");
-        await user.getByLabel("密码", { exact: true }).fill(password);
-        await user.getByRole("button", { name: "登录", exact: true }).click();
-        await user.waitForURL(portalOrigin + "/profile", { timeout: 30000 });
+        const deferredRequests = [];
+        user.on("request", (request) => {
+            if (
+                /\/api\/(?:biz\/(?:partner|points)|partner|points)(?:\/|\?)/.test(
+                    request.url(),
+                )
+            )
+                deferredRequests.push(request.url());
+        });
+        const loginReferenceUser = async () => {
+            await user.goto(portalOrigin + "/auth?redirect=/profile");
+            await user
+                .getByRole("button", {
+                    name: "Continue with Provider username",
+                    exact: true,
+                })
+                .click();
+            await user.waitForURL(
+                (url) => url.origin === baseURL && url.pathname === "/login",
+            );
+            await user
+                .getByLabel("用户名", { exact: true })
+                .fill("provider_visitor");
+            await user.getByLabel("密码", { exact: true }).fill(password);
+            await user
+                .getByRole("button", { name: "登录", exact: true })
+                .click();
+            await user.waitForURL(portalOrigin + "/profile", {
+                timeout: 30000,
+            });
+        };
+        await loginReferenceUser();
         const { createAuthClient } = createRequire(
             join(root, "packages/auth-sdk/package.json"),
         )("./dist/index.js");
@@ -701,6 +717,100 @@ export async function runBetterAuthAcceptance({
                 });
             },
         );
+        await check(
+            "reference profile reload uses AuthSDK without deferred business requests or dead links",
+            async () => {
+                await user
+                    .getByRole("button", {
+                        name: "Reload profile",
+                        exact: true,
+                    })
+                    .click();
+                await user.waitForFunction(() =>
+                    [...document.querySelectorAll("button")].some(
+                        (button) =>
+                            button.textContent === "Reload profile" &&
+                            !button.disabled,
+                    ),
+                );
+                assert.equal(
+                    await user
+                        .locator(
+                            'a[href="/business-demo"],a[href="/api-examples"]',
+                        )
+                        .count(),
+                    0,
+                );
+                assert.equal(deferredRequests.length, 0);
+                await user
+                    .getByRole("link", {
+                        name: "Read the documentation",
+                        exact: true,
+                    })
+                    .waitFor();
+            },
+        );
+        await check(
+            "reference profile shows read failure without losing verified fields and recovers",
+            async () => {
+                const before = await user
+                    .getByRole("heading", { level: 2 })
+                    .textContent();
+                await user.route(
+                    "**/api/auth/session",
+                    (route) =>
+                        route.fulfill({
+                            status: 503,
+                            contentType: "application/json",
+                            body: '{"code":503}',
+                        }),
+                    { times: 1 },
+                );
+                await user
+                    .getByRole("button", {
+                        name: "Reload profile",
+                        exact: true,
+                    })
+                    .click();
+                await user
+                    .getByRole("alert")
+                    .getByText(
+                        "The identity service is unavailable. Try again.",
+                        { exact: true },
+                    )
+                    .waitFor();
+                assert.equal(
+                    await user.getByRole("heading", { level: 2 }).textContent(),
+                    before,
+                );
+                await user
+                    .getByRole("button", {
+                        name: "Reload profile",
+                        exact: true,
+                    })
+                    .click();
+                await user
+                    .getByRole("alert")
+                    .getByText(
+                        "The identity service is unavailable. Try again.",
+                        { exact: true },
+                    )
+                    .waitFor({ state: "hidden" });
+            },
+        );
+        await check(
+            "reference profile signs out through AuthSDK and protected SSR requires login again",
+            async () => {
+                await user
+                    .getByRole("button", { name: "Sign out", exact: true })
+                    .click();
+                await user.waitForURL((url) => url.pathname === "/auth");
+                assert.equal((await client.getUser()).data.user, null);
+                await user.goto(portalOrigin + "/profile");
+                await user.waitForURL((url) => url.pathname === "/auth");
+            },
+        );
+        await loginReferenceUser();
         let externalNavigation = false;
         await user.route("**://outside.test/**", (route) => {
             externalNavigation = true;

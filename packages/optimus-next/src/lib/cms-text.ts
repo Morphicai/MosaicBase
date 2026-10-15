@@ -6,62 +6,68 @@
  * 只是读取侧包装。key相对于命名空间（例如 `blog.searchButton`）。
  */
 
-import { uiText, type UiText } from './ui-text';
+import { uiText, type UiText } from "./ui-text";
 
-import { BaseHttpService, I18nSDK } from '@optimus/client-sdk';
-import { cache } from 'react';
-
-const reader = new I18nSDK(new BaseHttpService({
-  baseURL: (process.env.OPTIMUS_GATEWAY_URL || process.env.OPTIMUS_API_URL || 'http://localhost:8084').replace(/\/$/, '').replace(/\/api$/, '') + '/api',
-  timeout: 5000,
-  withCredentials: false,
-}), { cacheTtlMs: 0 });
+import { cache } from "react";
+import { mosaicPublicClient } from "../platform/server";
 
 async function loadMessages(locale: string): Promise<Record<string, string>> {
-  try { return await reader.load('portal', locale); }
-  catch { return {}; }
+    try {
+        return await mosaicPublicClient.i18n.load("portal", locale);
+    } catch {
+        return {};
+    }
 }
 
 export type CmsText = (key: string) => string | undefined;
 
 /** 服务端在 layout/页面里并发调用，参数 locale 一致即可 (SSR per request) */
 export const cmsText = cache(async (locale: string): Promise<CmsText> => {
-  const messages = await loadMessages(locale);
-  return (key: string) => {
-    const value = messages[key];
-    return typeof value === 'string' && value.trim() ? value.trim() : undefined;
-  };
+    const messages = await loadMessages(locale);
+    return (key: string) => {
+        const value = messages[key];
+        return typeof value === "string" && value.trim()
+            ? value.trim()
+            : undefined;
+    };
 });
 
 /** Portal 里替换 ui-text 的便捷拼装：按 locale 选用指定 CMS keys,fallback 到 ui-text。 */
 export type ResolvedPortalText = {
-  searchPlaceholder: string;
-  searchButton: string;
-  clearSearch: string;
-  emptyArticles: string;
-  noMatches: (keyword: string) => string;
-  notFoundTitle: string;
-  notFoundDescription: string;
-  backToHome: string;
-  viewDocs: string;
+    searchPlaceholder: string;
+    searchButton: string;
+    clearSearch: string;
+    emptyArticles: string;
+    noMatches: (keyword: string) => string;
+    notFoundTitle: string;
+    notFoundDescription: string;
+    backToHome: string;
+    viewDocs: string;
 };
 
-export function resolvePortalText(cms: CmsText, ui: UiText): ResolvedPortalText {
-  const pick = (k: string) => cms(k);
-  return {
-    searchPlaceholder: pick('blog.searchPlaceholder') ?? ui.searchPlaceholder,
-    searchButton: pick('blog.searchButton') ?? ui.searchButton,
-    clearSearch: pick('blog.clearSearch') ?? ui.clearSearch,
-    emptyArticles: pick('blog.emptyArticles') ?? ui.emptyArticles,
-    noMatches: (keyword) => {
-      // 参数化字符串：参数必须看用户输入,不能由 CMS 提供,硬编码在各处使用。
-      // CMS {keyword} 占位符保留可到未来 (("{keyword}" or ${keyword}))。
-      const template = pick('blog.noMatches');
-      return template ? template.replaceAll('{keyword}', keyword) : ui.noMatches(keyword);
-    },
-    notFoundTitle: pick('notFound.title') ?? ui.notFoundTitle,
-    notFoundDescription: pick('notFound.description') ?? ui.notFoundDescription,
-    backToHome: pick('notFound.backToHome') ?? ui.backToHome,
-    viewDocs: pick('nav.viewDocs') ?? ui.viewDocs,
-  };
+export function resolvePortalText(
+    cms: CmsText,
+    ui: UiText,
+): ResolvedPortalText {
+    const pick = (k: string) => cms(k);
+    return {
+        searchPlaceholder:
+            pick("blog.searchPlaceholder") ?? ui.searchPlaceholder,
+        searchButton: pick("blog.searchButton") ?? ui.searchButton,
+        clearSearch: pick("blog.clearSearch") ?? ui.clearSearch,
+        emptyArticles: pick("blog.emptyArticles") ?? ui.emptyArticles,
+        noMatches: (keyword) => {
+            // 参数化字符串：参数必须看用户输入,不能由 CMS 提供,硬编码在各处使用。
+            // CMS {keyword} 占位符保留可到未来 (("{keyword}" or ${keyword}))。
+            const template = pick("blog.noMatches");
+            return template
+                ? template.replaceAll("{keyword}", keyword)
+                : ui.noMatches(keyword);
+        },
+        notFoundTitle: pick("notFound.title") ?? ui.notFoundTitle,
+        notFoundDescription:
+            pick("notFound.description") ?? ui.notFoundDescription,
+        backToHome: pick("notFound.backToHome") ?? ui.backToHome,
+        viewDocs: pick("nav.viewDocs") ?? ui.viewDocs,
+    };
 }

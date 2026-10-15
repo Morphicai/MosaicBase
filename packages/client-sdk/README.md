@@ -30,7 +30,7 @@ site.enabledLanguages;
 
 Omitting the language sends no parameter, and the server uses the site's default language. Requesting a language the site has not enabled is an error for `site.getConfig`, and an empty result for the article methods.
 
-Site configuration includes common branding, SEO and enabled languages. A missing copy for an enabled language returns the default copy with `copyMissing: true` and its actual `language`; it does not invent a translation. The SDK validates the public shape, throws on failures and only deduplicates requests in flight. SSR requires an absolute API base URL; browsers can use their same-origin `/api` proxy. See the [site configuration guide](../../docs/SITE_CONFIGURATION.md) for management and Portal behavior.
+Site configuration includes common branding, SEO and enabled languages. A missing copy for an enabled language returns the default copy with `copyMissing: true` and its actual `language`; it does not invent a translation. The site and article readers require the successful `{code:200,data}` envelope and validate the public shape, throw on failures and only deduplicates requests in flight. SSR requires an absolute API base URL; browsers can use their same-origin `/api` proxy. See the [site configuration guide](../../docs/SITE_CONFIGURATION.md) for management and Portal behavior.
 
 Browser requests use the platform's HttpOnly Cookie through the host's API proxy. For login, session reads and subscriptions, use `@optimus/auth-sdk` directly or mount `@optimus/auth-ui`.
 
@@ -65,3 +65,16 @@ Article reads return only published projections with `status: 'published'`. Deta
 IDs and slugs are encoded as path components; pass their original values. Returned article IDs are strings. Concurrent identical reads can share an in-flight request; once it completes, the next call reads the server again. There is no article TTL cache to clear after a publication. A v2 draft keeps v1 public until v2 is published; withdrawal makes the detail return `null`.
 
 For SSR, configure an absolute API origin per application/request; for CSR, same-origin `/api` is sufficient. A real SSR consumer and bilingual example are available at the Portal's `/docs/sdk/articles` page. Management writes and authorized draft-preview capabilities stay in the administration application.
+
+## Public server rendering
+
+```ts
+import { BaseHttpService, createOptimusClient } from '@optimus/client-sdk';
+const publicClient = createOptimusClient({
+  appId: 'my-site',
+  http: new BaseHttpService({ baseURL: 'https://your-platform.example/api', timeout: 8000, withCredentials: false }),
+  i18n: { cacheTtlMs: 0 },
+});
+```
+
+This anonymous client may be shared by public renders; it must not receive per-user Cookie or Authorization headers. Memoize only within your framework's request if current content must appear immediately. Create authenticated server AuthSDK clients per request. The [Portal reference app](../optimus-next/README.md) demonstrates this separation.
