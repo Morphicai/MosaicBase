@@ -113,7 +113,7 @@ export class I18nService {
         const rows = await this.repo.find({ where: { namespace } });
         if (rows.length === 0) throw new NotFoundException("namespace 不存在");
         return rows
-            .filter((r) => r.translations?.[DEFAULT_LOCALE] && !r.translations?.[locale])
+            .filter((r) => r.translations?.[DEFAULT_LOCALE]?.trim() && !r.translations?.[locale]?.trim())
             .map((r) => ({ key: r.key, source: r.translations[DEFAULT_LOCALE], remark: r.remark }));
     }
 
@@ -123,7 +123,7 @@ export class I18nService {
         if (!text?.trim()) throw new BadRequestException("text 不能为空");
         const row = await this.repo.findOne({ where: { namespace, key } });
         if (!row) throw new NotFoundException(`键不存在: ${namespace}.${key}`);
-        if (row.translations?.[locale]) {
+        if (row.translations?.[locale]?.trim()) {
             throw new BadRequestException(`${key} 的 ${locale} 已有译文,不允许覆盖(改译文走管理页编辑)`);
         }
         row.translations = { ...row.translations, [locale]: text.trim() };
@@ -183,7 +183,7 @@ export class I18nService {
         for (const row of rows) {
             const target = row.translations?.[locale];
             const text = target?.trim() ? target : row.translations?.[DEFAULT_LOCALE];
-            if (typeof text === "string" && text !== "") out[row.key] = text;
+            if (typeof text === "string" && text.trim()) out[row.key] = text;
         }
         return out;
     }

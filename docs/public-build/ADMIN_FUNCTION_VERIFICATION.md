@@ -33,8 +33,8 @@
 | 媒体 `/media` 和选择器 | 明确公开/私有上传、原名和完整对象键、HTTP搜索/筛选/分页、拥有者预览/复制/打开、正文插图与封面；失败保留和重试 | [当前媒体验收](../../openspec/changes/archive/2026-10-15-public-build-media-closure/verification.md)：production后台、真实local文件/缩略图/字节、MP3/WebM播放、剪贴板降级、选择器请求次数及恢复、匿名文章图片、中英/窄屏/主题/焦点 | Docker卷重建和云存储另验；播放编码取决于浏览器；PDF/其他文件只提供打开或下载，不声称完整键盘审计 |
 | 媒体权限与引用删除 | 默认私有、匿名只读登记公开对象；后台拥有者认证读取且no-store；内容版本/站点引用拦截删除 | [当前媒体验收](../../openspec/changes/archive/2026-10-15-public-build-media-closure/verification.md)：匿名/其他主体拒绝私有原图及缩略图、只读写403、未引用删除清原图/缩略图、引用409；完整Core重启后对象SHA256及权限一致 | 本地进程重启不等于Docker卷重建或完整备份恢复；远程存储未在本轮实测 |
 | 站点 `/site` | 通用公开地址、Logo、所有启用语言名称/描述/SEO、默认和启用语言；规范化回读、缺失copy回退、失败保留重试、只读和媒体分权 | [当前站点验收](../../openspec/changes/archive/2026-10-15-public-build-site-settings-closure/verification.md)：production后台23项、实际SiteSDK/中英匿名Portal品牌/SEO/图片、语言启停/回退、307/no-store默认变更与完整Core重启；Core21、SDK23、BFF27、Portal208 | 实际公网域名/HTTPS与Docker另验；导航/页脚固定，个性化内容按独立契约扩展 |
-| 动态词条 `/i18n` | 命名空间、词条多语言编辑、缺失筛选、备注、事务导入/导出、补缺 | [词条验收](../../openspec/changes/archive/2026-10-10-public-build-i18n-admin-parity/verification.md)：真实 SQLite、浏览器增改删/回导、只读写拒绝，增加 ja-JP 后回读 | AI 翻译延期；任意语言代码支持不等于后台静态界面已翻译成该语言 |
-| 词条 API/SDK/C端 | 匿名 API、I18nSDK 缓存/清理、博客搜索提示和 `/docs/sdk/i18n` SSR 示例 | 词条验收 + [撤下回归](../../openspec/changes/archive/2026-10-11-defer-business-subapps/verification.md)包含实际 SDK 与访客消费 | 独立 CSR 应用接入尚无同范围浏览器案例；目标译文缺失时 API 的中文源文回退与站点默认语言独立 |
+| 动态词条 `/i18n` | 命名空间、多语言编辑/缺失提示、事务导入导出、请求超时互斥/输入保护/恢复，导入文件上限1MB | [当前词条验收](../../openspec/changes/archive/2026-10-15-public-build-i18n-runtime-closure/verification.md)：production后台21项覆盖断网/延迟写、实际中英/日语、清空回导/备注、只读及窄屏/深色/键盘；Core19、SDK24、BFF27、Portal210 | AI翻译等待Agent；任意locale可保存不等于整站翻译，完整键盘/性能另验 |
+| 词条 API/SDK/C端 | 公开源文回退，SDK按namespace/locale隔离、TTL/清理；博客消费，同页独立SSR/CSR示例 | [当前词条验收](../../openspec/changes/archive/2026-10-15-public-build-i18n-runtime-closure/verification.md)：原始HTML新值、真实浏览器请求、实际TTL、清缓存/旧响应不覆盖、网络/404兜底重试、Gateway根地址；在途清理单测通过 | 管理保存不自动清除外部应用缓存；Portal整体SDK基座应用化尚待实施 |
 | 运营账号 `/users` | 创建/编辑/角色绑定、启停/删除保护、确认后随机临时密码重置 | [用户权限验收](../../openspec/changes/archive/2026-10-15-public-build-users-access-closure/verification.md)：production后台22项浏览器，实际账号登录、失败保留、重置旧身份失效；Core31项、回归51项、BFF22项、CLI19项 | 本机恢复只支持SQLite；临时口令不强制单次使用，批量导入不在当前界面范围 |
 | 角色 `/roles` | CRUD、动态授权目录、权限勾选、绑定删除保护 | [用户权限验收](../../openspec/changes/archive/2026-10-15-public-build-users-access-closure/verification.md)：界面创建/编辑/授权/回读，目标账号实际登录、解绑失权、删除账号释放绑定；真实SQLite验证名称筛选与分页 | 沿用既有非超管不可自绑新角色/修改自身角色权限的策略；更高级委托授权不在本轮 |
 | C端用户 `/client-users` | 列表/详情/来源、启用/停用 | [用户权限验收](../../openspec/changes/archive/2026-10-15-public-build-users-access-closure/verification.md)：后台发布原生方式，实际AuthSDK注册/登录，读取用户详情，停用后SDK及受保护接口拒绝，启用后重新登录 | 未提供完整删除、账号归属人工迁移或所有外部供应商验收 |
@@ -56,7 +56,7 @@
 ## 发布前需要补的证据
 
 1. 当前生产 Docker空卷首次安装、真实验证码、非root数据卷、媒体字节与重建持久化。历史Docker记录存在，但“已初始化测试库”不是首次Setup通过。
-2. 词条独立SSR/CSR、缓存失效与高级认证动作；账号/角色/C端用户及站点配置已有独立验收。
+2. 高级认证动作、服务治理与扩展当前验收；账号/站点/词条已有各自模块证据。
 3. 当前候选整合后的内容/媒体回归与跨页面体验；本地媒体字节/权限/重启、内容发布隔离已完成各自模块验收，不代替同版Docker或全页检查。
 4. 构建上下文、镜像、公开内容安全与秘密边界；依赖按生产可达范围核对，不沿用旧漏洞总数或过时suite数。
 5. 同一候选版本的A-01–A-12验收、公开资料和演示部署。备份延期与原PB-10门槛需显式对齐，不伪造已完成恢复。

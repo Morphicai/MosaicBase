@@ -165,6 +165,19 @@ describe("agent 工具端点的业务逻辑", () => {
         expect(out).toEqual([{ key: "a", source: "甲", remark: "备注A" }]);
     });
 
+    it("空白目标译文算缺失，空白源文不会暴露给公开面", async () => {
+        const entries = [
+            { namespace: "portal", key: "blank-target", translations: { "zh-CN": "源文", "en-US": "  " }, remark: null },
+            { namespace: "portal", key: "blank-source", translations: { "zh-CN": "  " }, remark: null },
+        ];
+        const repo = mkRepo(entries);
+        expect(await svc(repo).listMissing("portal", "en-US")).toEqual([{ key: "blank-target", source: "源文", remark: null }]);
+        expect(await svc(repo).publicRead("portal", "en-US")).toEqual({ "blank-target": "源文" });
+        repo.findOne = jest.fn().mockResolvedValue(entries[0]);
+        await svc(repo).writeTranslation("portal", "blank-target", "en-US", "Filled");
+        expect(entries[0].translations["en-US"]).toBe("Filled");
+    });
+
     it("writeTranslation 拒绝覆盖已有译文", async () => {
         const repo = mkRepo(rows);
         repo.findOne = jest.fn().mockResolvedValue(rows[1]);

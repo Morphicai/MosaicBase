@@ -157,3 +157,7 @@ MOSAIC_ACCEPTANCE_PHASE=media MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_
 ## 通用站点配置
 
 `/site` 管理通用品牌、按语言文案/SEO和启用/默认语言；保存、回退、权限与公开API/SDK见[站点指南](../../docs/SITE_CONFIGURATION.md)。隔离验收使用 `MOSAIC_ACCEPTANCE_PHASE=site`，其余构建/production参数与媒体验收相同；包含真实SDK和匿名Portal页面回读。
+
+## 多语言词条
+
+`/i18n` 的人工管理、回导、权限、超时/重试与SSR/CSR消费见[词条指南](../../docs/TRANSLATIONS.md)。专用隔离验收使用 `MOSAIC_ACCEPTANCE_PHASE=i18n` 和既有compiled/production参数；同时验证后台真实写入、SDK及Portal独立SSR/CSR。AI翻译暂不接入。

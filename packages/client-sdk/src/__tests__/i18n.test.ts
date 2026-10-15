@@ -28,3 +28,15 @@ test('malformed responses and transport failures reject instead of caching empty
   await assert.rejects(sdk.load('portal', 'en-US'));
   const f = fixture(); f.offline(); await assert.rejects(new I18nSDK(f.http).load('portal'));
 });
+
+test('an older in-flight response cannot repopulate cache after clearing', async () => {
+  const replies: Array<(value: unknown) => void> = [];
+  const http = { get: () => new Promise(resolve => replies.push(resolve)) } as unknown as BaseHttpService;
+  const sdk = new I18nSDK(http);
+  const response = (value: string) => ({ code: 200, data: { namespace: 'portal', locale: 'en-US', messages: { key: value } } });
+  const old = sdk.load('portal', 'en-US'); sdk.clearCache();
+  const current = sdk.load('portal', 'en-US');
+  replies[1](response('new')); assert.equal((await current).key, 'new');
+  replies[0](response('old')); assert.equal((await old).key, 'old');
+  assert.equal((await sdk.load('portal', 'en-US')).key, 'new'); assert.equal(replies.length, 2);
+});

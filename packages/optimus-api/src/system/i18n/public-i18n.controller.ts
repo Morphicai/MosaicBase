@@ -26,7 +26,7 @@ export class PublicI18nController {
     constructor(private readonly i18nService: I18nService) {}
 
     @Get(":namespace")
-    @ApiOperation({ summary: "读取 namespace 的多语言键值 map(缺失回退默认语言)" })
+    @ApiOperation({ summary: "读取 namespace 的多语言键值 map(缺失回退 zh-CN 源文)" })
     async read(
         @Param("namespace") namespace: string,
         @Query("locale") locale = DEFAULT_LOCALE,

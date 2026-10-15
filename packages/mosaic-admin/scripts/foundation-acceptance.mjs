@@ -10,6 +10,7 @@ import { runUsersAcceptance } from './users-acceptance.mjs';
 import { runContentAcceptance } from './content-acceptance.mjs';
 import { runMediaAcceptance } from './media-acceptance.mjs';
 import { runSiteAcceptance } from './site-acceptance.mjs';
+import { runI18nAcceptance } from './i18n-acceptance.mjs';
 const root = resolve(import.meta.dirname, '../../..');
 const requireApi = createRequire(join(root, 'packages/optimus-api/package.json'));
 const requireAdmin = createRequire(join(root, 'packages/mosaic-admin/package.json'));
@@ -39,9 +40,9 @@ async function chooseLanguage(page,language){await page.getByRole('combobox',{na
 try {
   const apiPort = await ready;
   let contentPortalOrigin;
-  if(['content','media','site'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
+  if(['content','media','site','i18n'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
     const port=await freePort(); contentPortalOrigin=`http://127.0.0.1:${port}`;
-    portal=spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),'dev','-p',String(port),'-H','127.0.0.1'],{cwd:join(root,'packages/optimus-next'),env:{...process.env,OPTIMUS_API_URL:`http://127.0.0.1:${apiPort}/api`,OPTIMUS_GATEWAY_URL:`http://127.0.0.1:${apiPort}/api`,MOSAIC_PREVIEW_SECRET:previewSecret,MOSAIC_PORTAL_OUTPUT_DIR:outputFolder},stdio:['ignore','ignore','ignore']});
+    portal=spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),'dev','-p',String(port),'-H','127.0.0.1'],{cwd:join(root,'packages/optimus-next'),env:{...process.env,OPTIMUS_API_URL:`http://127.0.0.1:${apiPort}/api`,OPTIMUS_GATEWAY_URL:`http://127.0.0.1:${apiPort}`,MOSAIC_PREVIEW_SECRET:previewSecret,MOSAIC_PORTAL_OUTPUT_DIR:outputFolder},stdio:['ignore','ignore','ignore']});
     for(let i=0;i<120;i++){try{const r=await fetch(contentPortalOrigin+'/docs/sdk/articles',{signal:AbortSignal.timeout(2000)});if(r.ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,500));}
   }
   const adminPort = await freePort();
@@ -148,6 +149,7 @@ try {
   }
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='media') { await runMediaAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command}); editorPrepared=true; }
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='site') { await runSiteAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command}); editorPrepared=true; }
+  if(process.env.MOSAIC_ACCEPTANCE_PHASE==='i18n') { await runI18nAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command}); editorPrepared=true; }
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='content') { await runContentAcceptance({page,browser,origin,portalOrigin:contentPortalOrigin,apiPort,root,artifacts,password,check,chooseLanguage,command}); editorPrepared=true; }
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='users') await runUsersAcceptance({page,browser,origin,apiPort,root,artifacts,password,check,chooseLanguage});
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='account') {
@@ -198,7 +200,7 @@ try {
   await check('anonymous API returns requested language',async()=>{assert.equal((await (await fetch(publicApi+'?locale=en-US')).json()).data.messages['blog.searchPlaceholder'],'Search from the admin');});
   const { I18nSDK, BaseHttpService }=createRequire(join(root,'packages/client-sdk/package.json'))('./dist/index.js');
   await check('actual SDK reads anonymous API',async()=>{const sdk=new I18nSDK(new BaseHttpService({baseURL:`http://127.0.0.1:${apiPort}/api`}));assert.equal(await sdk.t('portal','blog.searchPlaceholder','ja-JP'),'日本語の検索');});
-  } else {
+  } else if(process.env.MOSAIC_ACCEPTANCE_PHASE!=='i18n') {
     await page.evaluate(async()=>{const r=await fetch('/api/i18n/entries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({namespace:'portal',key:'blog.searchPlaceholder',translations:{'zh-CN':'后台维护的搜索提示','en-US':'Search from the admin','ja-JP':'日本語の検索'},remark:'acceptance context'})});if(!r.ok)throw new Error('i18n fixture creation rejected');});
   }
   if(!process.env.MOSAIC_ACCEPTANCE_PHASE||['all','auth'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
@@ -229,7 +231,7 @@ try {
   }
   if(!process.env.MOSAIC_ACCEPTANCE_PHASE||['all','ui'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
   const portalPort=await freePort();const portalOrigin=`http://127.0.0.1:${portalPort}`;
-  portal=spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),'dev','-p',String(portalPort),'-H','127.0.0.1'],{cwd:join(root,'packages/optimus-next'),env:{...process.env,OPTIMUS_API_URL:`http://127.0.0.1:${apiPort}/api`,OPTIMUS_GATEWAY_URL:`http://127.0.0.1:${apiPort}/api`,MOSAIC_PORTAL_OUTPUT_DIR:outputFolder},stdio:['ignore','pipe','pipe']});
+  portal=spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),'dev','-p',String(portalPort),'-H','127.0.0.1'],{cwd:join(root,'packages/optimus-next'),env:{...process.env,OPTIMUS_API_URL:`http://127.0.0.1:${apiPort}/api`,OPTIMUS_GATEWAY_URL:`http://127.0.0.1:${apiPort}`,MOSAIC_PORTAL_OUTPUT_DIR:outputFolder},stdio:['ignore','pipe','pipe']});
   portal.stdout.on('data',()=>{});portal.stderr.on('data',()=>{});
   for(let i=0;i<120;i++){try{const r=await fetch(portalOrigin+'/zh-CN',{signal:AbortSignal.timeout(2000)});if(r.ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
   const visitor=await browser.newContext();const vp=await visitor.newPage();vp.setDefaultTimeout(60000);

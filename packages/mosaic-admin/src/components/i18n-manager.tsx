@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,8 +30,9 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
   const [importText, setImportText] = useState("");
   const [mode, setMode] = useState<"merge" | "replace">("merge");
   const [pending, setPending] = useState(false);
+  const busy = useRef(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<null | { kind: "saved" | "deleted" } | { kind: "imported"; result: I18nImportResult }>(null);
   const languages = useMemo(() => Array.from(new Set(["zh-CN", ...enabledLanguages, ...(namespaces.find(ns => ns.namespace === currentNamespace)?.locales || []), ...addedLocales, ...Object.keys(draft?.translations || {})])), [enabledLanguages, namespaces, currentNamespace, addedLocales, draft]);
 
   function navigate(extra: Record<string, string>) {
@@ -40,18 +41,21 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
     router.push(`/i18n?${q}`);
   }
   async function request<T>(url: string, method = "GET", body?: unknown): Promise<T> {
-    const response = await fetch(url, { method, ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.message || t.error);
+    let response: Response;
+    try { response = await fetch(url, { method, signal: AbortSignal.timeout(15000), ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) }); }
+    catch { throw new Error(t.error); }
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result === null) throw new Error(result?.message || t.error);
     return result;
   }
   async function run(action: () => Promise<void>) {
-    setPending(true); setError(""); setNotice("");
+    if (busy.current) return;
+    busy.current = true; setPending(true); setError(""); setNotice(null);
     try { await action(); } catch (e) { setError(e instanceof Error ? e.message : t.error); }
-    finally { setPending(false); }
+    finally { busy.current = false; setPending(false); }
   }
   function create(namespace: string) {
-    setError(""); setNotice(""); setAddedLocales([]); setNewLocale("");
+    setError(""); setNotice(null); setAddedLocales([]); setNewLocale("");
     setDraft({ namespace, key: "", translations: {}, remark: "" });
   }
   function edit(entry: I18nEntry) {
@@ -65,7 +69,7 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
       const translations = Object.fromEntries(Object.entries(draft.translations).filter(([, value]) => value.trim()));
       if (!Object.keys(translations).length) throw new Error(t.requiredSource);
       await request(draft.id ? `/api/i18n/entries/${draft.id}` : "/api/i18n/entries", draft.id ? "PUT" : "POST", draft.id ? { translations, remark: draft.remark } : { namespace: draft.namespace, key: draft.key, translations, remark: draft.remark });
-      setDraft(null); setNotice(t.saved); navigate({ namespace: draft.namespace, keyword: "" }); router.refresh();
+      setDraft(null); setNotice({ kind: "saved" }); navigate({ namespace: draft.namespace, keyword: "" }); router.refresh();
     });
   }
   async function exportFile() {
@@ -83,7 +87,7 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
       try { file = JSON.parse(importText); } catch { throw new Error(t.invalidFile); }
       if (!file || !NS.test(file.namespace) || (currentNamespace && file.namespace !== currentNamespace)) throw new Error(t.invalidFile);
       const result = await request<I18nImportResult>("/api/i18n/import", "POST", { ...file, mode });
-      setImportOpen(false); setNotice(`${t.imported}: ${t.created} ${result.created}, ${t.updated} ${result.updated}, ${t.skipped} ${result.skipped}`);
+      setImportOpen(false); setNotice({ kind: "imported", result });
       navigate({ namespace: file.namespace, keyword: "" }); router.refresh();
     });
   }
@@ -94,11 +98,11 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
       <div className="flex flex-wrap gap-2">
         {!canWrite && <Badge variant="secondary">{t.readOnly}</Badge>}
         <Button variant="outline" onClick={exportFile} disabled={!currentNamespace || pending}>{t.export}</Button>
-        {canWrite && <><Button variant="outline" onClick={() => { setImportText(""); setError(""); setImportOpen(true); }}>{t.import}</Button><Button onClick={() => create(currentNamespace)}>{t.newEntry}</Button></>}
+        {canWrite && <><Button variant="outline" disabled={pending} onClick={() => { setImportText(""); setError(""); setImportOpen(true); }}>{t.import}</Button><Button disabled={pending} onClick={() => create(currentNamespace)}>{t.newEntry}</Button></>}
       </div>
     </div>
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    {notice && <p role="status" className="text-sm">{notice}</p>}
+    {error && !draft && !deleting && !importOpen && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {notice && <p role="status" className="text-sm">{notice.kind === "imported" ? `${t.imported}: ${t.created} ${notice.result.created}, ${t.updated} ${notice.result.updated}, ${t.skipped} ${notice.result.skipped}` : t[notice.kind]}</p>}
     <Card>
       <CardHeader><CardTitle>{t.namespace}</CardTitle><CardDescription>{currentNamespace || t.chooseNamespace}</CardDescription></CardHeader>
       <CardContent className="space-y-4">
@@ -108,7 +112,7 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
             <SelectContent>{namespaces.map(ns => <SelectItem key={ns.namespace} value={ns.namespace}>{ns.namespace} ({ns.keyCount})</SelectItem>)}</SelectContent>
           </Select>
           {canWrite && <Button variant="outline" onClick={() => create("")}>{t.newNamespace}</Button>}
-          <form className="flex min-w-0 flex-1 gap-2" onSubmit={event => { event.preventDefault(); navigate({ keyword }); }}>
+          <form className="flex w-full min-w-0 gap-2 sm:w-auto sm:flex-1" onSubmit={event => { event.preventDefault(); navigate({ keyword }); }}>
             <Input aria-label={t.search} placeholder={t.searchHint} value={keyword} onChange={event => setKeyword(event.target.value)} disabled={!currentNamespace} />
             <Button variant="outline" disabled={!currentNamespace}>{t.search}</Button>
           </form>
@@ -132,31 +136,31 @@ export function I18nManager({ t, enabledLanguages, namespaces, entries, missing,
         </>}
       </CardContent>
     </Card>
-    <Dialog open={!!draft} onOpenChange={open => { if (!open && !pending) setDraft(null); }}><DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+    <Dialog open={!!draft} onOpenChange={open => { if (!open && !pending) setDraft(null); }}><DialogContent className="max-h-[85vh] overflow-y-auto w-[min(92vw,42rem)]">
       <DialogHeader><DialogTitle>{draft?.id ? t.edit : t.newEntry}</DialogTitle><DialogDescription>{draft?.id ? draft.key : t.newNamespace}</DialogDescription></DialogHeader>
-      {draft && <div className="space-y-4">
+      {draft && <fieldset disabled={pending} className="space-y-4">
         <div className="space-y-2"><Label htmlFor="i18n-ns">{t.namespace}</Label><Input id="i18n-ns" value={draft.namespace} disabled={!!draft.id} onChange={e => setDraft({ ...draft, namespace: e.target.value })} /></div>
         <div className="space-y-2"><Label htmlFor="i18n-key">{t.key}</Label><Input id="i18n-key" value={draft.key} disabled={!!draft.id} placeholder="blog.searchButton" onChange={e => setDraft({ ...draft, key: e.target.value })} /></div>
         {languages.map(locale => <div key={locale} className="space-y-2"><Label htmlFor={`i18n-value-${locale}`}>{locale}</Label><Textarea id={`i18n-value-${locale}`} value={draft.translations[locale] || ""} onChange={e => setDraft({ ...draft, translations: { ...draft.translations, [locale]: e.target.value } })} /></div>)}
         <div className="flex items-end gap-2"><div className="flex-1 space-y-2"><Label htmlFor="i18n-add-locale">{t.addLanguage}</Label><Input id="i18n-add-locale" value={newLocale} placeholder={t.languageHint} onChange={e => setNewLocale(e.target.value)} /></div><Button variant="outline" onClick={() => { if (!LOCALE.test(newLocale)) { setError(t.invalidLanguage); return; } setAddedLocales([...addedLocales, newLocale]); setNewLocale(""); setError(""); }}>{t.addLanguage}</Button></div>
         <div className="space-y-2"><Label htmlFor="i18n-remark">{t.remark}</Label><Input id="i18n-remark" maxLength={255} value={draft.remark} onChange={e => setDraft({ ...draft, remark: e.target.value })} /></div>
-      </div>}
+      </fieldset>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <DialogFooter><Button variant="outline" disabled={pending} onClick={() => setDraft(null)}>{t.cancel}</Button><Button disabled={pending} onClick={save}>{t.save}</Button></DialogFooter>
     </DialogContent></Dialog>
     <Dialog open={!!deleting} onOpenChange={open => { if (!open && !pending) setDeleting(null); }}><DialogContent>
       <DialogHeader><DialogTitle>{t.confirmDelete}</DialogTitle><DialogDescription>{deleting?.key} — {t.deleteHint}</DialogDescription></DialogHeader>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <DialogFooter><Button variant="outline" disabled={pending} onClick={() => setDeleting(null)}>{t.cancel}</Button><Button variant="destructive" disabled={pending} onClick={() => run(async () => { if (!deleting || !canWrite) return; await request(`/api/i18n/entries/${deleting.id}`, "DELETE"); setDeleting(null); setNotice(t.deleted); router.refresh(); })}>{t.delete}</Button></DialogFooter>
+      <DialogFooter><Button variant="outline" disabled={pending} onClick={() => setDeleting(null)}>{t.cancel}</Button><Button variant="destructive" disabled={pending} onClick={() => run(async () => { if (!deleting || !canWrite) return; await request(`/api/i18n/entries/${deleting.id}`, "DELETE"); setDeleting(null); setNotice({ kind: "deleted" }); router.refresh(); })}>{t.delete}</Button></DialogFooter>
     </DialogContent></Dialog>
-    <Dialog open={importOpen} onOpenChange={setImportOpen}><DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+    <Dialog open={importOpen} onOpenChange={open => { if (!pending) setImportOpen(open); }}><DialogContent className="max-h-[85vh] overflow-y-auto w-[min(92vw,42rem)]">
       <DialogHeader><DialogTitle>{t.import}</DialogTitle><DialogDescription>{t.importHint}</DialogDescription></DialogHeader>
-      <Label htmlFor="i18n-import-file">{t.file}</Label><Input id="i18n-import-file" type="file" accept=".json,application/json" onChange={async e => { const file = e.target.files?.[0]; if (file) setImportText(await file.text()); }} />
-      <Label htmlFor="i18n-import-text">JSON</Label><Textarea id="i18n-import-text" rows={8} value={importText} onChange={e => setImportText(e.target.value)} />
-      <Select value={mode} onValueChange={v => setMode(v as "merge" | "replace")}><SelectTrigger aria-label="Import mode"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="merge">{t.merge}</SelectItem><SelectItem value="replace">{t.replace}</SelectItem></SelectContent></Select>
+      <Label htmlFor="i18n-import-file">{t.file}</Label><Input id="i18n-import-file" type="file" disabled={pending} accept=".json,application/json" onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) { setImportText(""); void run(async () => { if (file.size > 1024 * 1024) throw new Error(t.fileTooLarge); try { setImportText(await file.text()); } catch { throw new Error(t.invalidFile); } }); } }} />
+      <Label htmlFor="i18n-import-text">JSON</Label><Textarea id="i18n-import-text" rows={8} disabled={pending} value={importText} onChange={e => setImportText(e.target.value)} />
+      <Select value={mode} disabled={pending} onValueChange={v => setMode(v as "merge" | "replace")}><SelectTrigger aria-label={t.importMode}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="merge">{t.merge}</SelectItem><SelectItem value="replace">{t.replace}</SelectItem></SelectContent></Select>
       {mode === "replace" && <p className="text-sm text-muted-foreground">{t.replaceHint}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <DialogFooter><Button variant="outline" onClick={() => setImportOpen(false)}>{t.close}</Button><Button disabled={pending || !importText.trim()} onClick={importFile}>{t.startImport}</Button></DialogFooter>
+      <DialogFooter><Button variant="outline" disabled={pending} onClick={() => setImportOpen(false)}>{t.close}</Button><Button disabled={pending || !importText.trim()} onClick={importFile}>{t.startImport}</Button></DialogFooter>
     </DialogContent></Dialog>
   </div>;
 }

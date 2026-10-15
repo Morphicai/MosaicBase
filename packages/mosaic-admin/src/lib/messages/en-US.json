@@ -124,7 +124,9 @@
     "requiredSource": "Enter at least one non-empty translation",
     "created": "Created",
     "updated": "Updated",
-    "skipped": "Skipped"
+    "skipped": "Skipped",
+    "fileTooLarge": "Choose a JSON file no larger than 1 MB.",
+    "importMode": "Import mode"
   },
   "authUi": {
     "actionFailed": "Action failed. Try again.",

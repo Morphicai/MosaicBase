@@ -46,7 +46,9 @@ const search = labels['blog.searchPlaceholder'] ?? 'Search articles…';
 reader.clearCache();
 ```
 
-In SSR, use an absolute API URL for `BaseHttpService`. The anonymous API is `GET /api/i18n/:namespace?locale=en-US`, returning `{code:200,data:{namespace,locale,messages}}`. Blank or missing target text falls back to `zh-CN`; missing namespaces return 404. API failures reject so the application can show its built-in copy. Cached data expires after the configured TTL. Languages and namespaces never share cache entries.
+In SSR, use an absolute API URL for `BaseHttpService`. The anonymous API is `GET /api/i18n/:namespace?locale=en-US`, returning `{code:200,data:{namespace,locale,messages}}`. Blank or missing target text falls back to `zh-CN`; a blank source omits the key. Missing namespaces return 404. API failures reject so the application can show its built-in copy. Cached data expires after the configured TTL. Languages and namespaces never share cache entries.
+
+The Portal's `/docs/sdk/i18n` contains separate live SSR and CSR examples. Its server reader uses `cacheTtlMs: 0` with request-local memoization; its browser reader uses the default 60-second TTL and an explicit clear/reload action. Saving in the admin does not invalidate caches in other applications. Clearing during an in-flight request prevents its older response from repopulating the new cache; the original caller may still receive its snapshot. See the [translation guide](../../docs/TRANSLATIONS.md).
 
 The Portal's [live documentation page](../optimus-next/src/app/docs/sdk/i18n/page.tsx) demonstrates the same reader as the blog search field. Only selected frontend copy uses managed entries. AI translation is deferred.
 

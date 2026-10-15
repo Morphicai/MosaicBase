@@ -124,7 +124,9 @@
     "requiredSource": "请至少填写一条非空译文",
     "created": "新建",
     "updated": "更新",
-    "skipped": "跳过"
+    "skipped": "跳过",
+    "fileTooLarge": "请选择不超过 1 MB 的 JSON 文件。",
+    "importMode": "导入方式"
   },
   "authUi": {
     "actionFailed": "操作失败，请重试",

@@ -39,6 +39,7 @@
 
 ## 多语言词条
 
+- [人工管理与 SSR/CSR 接入](TRANSLATIONS.md)：支持语言、源文回退、导入导出、缓存与两个独立演示。
 - [词条 API 与 SDK 接入](../packages/client-sdk/README.md#managed-translation-entries)：人工管理、公开读取、缓存、回退和导入格式。
 - [C 端演示文档](../packages/optimus-next/src/app/docs/sdk/i18n/page.tsx)：`/docs/sdk/i18n` 使用与博客相同的 SDK 读取器。
 

@@ -15,3 +15,16 @@ it('transport failures preserve built-in text', async () => {
   reader().load.mockRejectedValue(new Error('offline'));
   expect(resolvePortalText(await cmsText('en-US'), uiText('en-US')).searchPlaceholder).toBe(uiText('en-US').searchPlaceholder);
 });
+
+it.each(['http://gateway.test', 'http://gateway.test/api/'])('SSR accepts the configured Gateway/API base %s and reads current copy', endpoint => {
+  const previous = process.env.OPTIMUS_GATEWAY_URL;
+  process.env.OPTIMUS_GATEWAY_URL = endpoint;
+  try {
+    jest.isolateModules(() => {
+      const sdk = require('@optimus/client-sdk');
+      require('../cms-text');
+      expect(sdk.BaseHttpService).toHaveBeenCalledWith(expect.objectContaining({ baseURL: 'http://gateway.test/api', withCredentials: false }));
+      expect(sdk.I18nSDK).toHaveBeenCalledWith(expect.anything(), { cacheTtlMs: 0 });
+    });
+  } finally { if (previous === undefined) delete process.env.OPTIMUS_GATEWAY_URL; else process.env.OPTIMUS_GATEWAY_URL = previous; }
+});
