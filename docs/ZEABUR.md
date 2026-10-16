@@ -12,6 +12,8 @@
 | portal | 本仓库，Dockerfile.portal | 8086 | C端域名 | 无 |
 | admin | 本仓库，Dockerfile.admin | 8090 | 后台域名 | 无 |
 
+对外只需要Portal和Admin两个HTTPS域名，浏览器默认通过443访问；8084、8086、8090是应用内部监听端口，由Zeabur入口转发，无需分别开放为公网TCP端口。Core保持私网，浏览器API、公开图片和外部SDK统一通过Portal域名的`/api`访问，无需额外的API域名。
+
 ```mermaid
 flowchart LR
     Visitor[访客] -->|HTTPS| Portal[Portal]
@@ -40,6 +42,19 @@ Zeabur可以按服务名选择Dockerfile，也支持显式指定路径。本指�
 | https://site.example.com/api | 浏览器/外部公开SDK入口，由Portal转发至私网Core |
 | https://admin.example.com | 后台页面和自身BFF，不代替C端公开SDK入口 |
 | http://实际Core私网hostname:8084/api | 仅供Admin/Portal的服务端与平台内部使用 |
+
+以上示例域名对应的Variables如下，部署时替换为自己的实际域名；私网hostname仍从Networking读取：
+
+```dotenv
+# Core
+SITE_PUBLIC_URL=https://site.example.com
+AUTH_PUBLIC_ORIGIN=https://site.example.com
+SITE_DOMAIN=https://admin.example.com
+
+# Admin
+MOSAIC_ADMIN_PUBLIC_URL=https://admin.example.com
+MOSAIC_PORTAL_PUBLIC_URL=https://site.example.com
+```
 
 ## 3. 按服务填写Variables
 
@@ -90,7 +105,7 @@ Zeabur默认检查TCP监听。可在Settings的Health Check中设置Core的/api/
 ## 5. 首次安装与访问
 
 1. Core就绪后启动Portal/Admin，确认三个应用的健康及Core日志无迁移/连接失败。
-2. 在后台域名打开/setup，创建自己的站点与管理员，再用真实验证码登录；没有固定默认账号。
+2. 在后台域名打开`/setup`（以上示例为`https://admin.example.com/setup`），创建自己的站点与管理员，再用真实验证码登录；没有固定默认账号。
 3. 在站点配置核对公开域名、品牌、SEO与语言。已安装实例的站点配置不会因环境变量变化自动覆盖，需要在后台更新。
 4. 上传一张真实图片、创建文章、保存草稿并打开预览；预览应指向Portal域名，匿名不能读取未发布草稿/私有图片。
 5. 发布后通过Portal的语言路径打开文章，并验证公开图片可读；文档在/docs?locale=zh-CN或/docs?locale=en-US。

@@ -60,11 +60,35 @@ T09完整备份/跨实例恢复明确延期，本指南不把单独打包数据�
 
 ## 6. 运行地址与配置
 
+直接Compose部署的公网HTTPS由反向代理提供，默认编排中的应用端口按下表连接；Compose本身未提供80/443监听或TLS证书管理。
+
+| 服务 | 容器内部端口 | 同机反向代理的上游地址 | 公网访问示例 |
+| --- | --- | --- | --- |
+| Portal | 8086 | http://127.0.0.1:8086 | https://site.example.com |
+| Admin | 8090 | http://127.0.0.1:8090 | https://admin.example.com |
+| Core | 8084 | 无宿主端口映射，仅容器私网 | 无需公网域名 |
+
+公网通常只需开放HTTPS的443端口；80按反向代理的HTTP跳转和证书验证方式启用。8086/8090默认仅绑定宿主机loopback，Core的8084保持容器私网。若反向代理本身也在容器内，应加入相同Compose网络，分别使用`http://portal:8086`和`http://admin:8090`作为上游。
+
+将自己的两个域名解析到服务器，并在`.env`中设置以下非秘密地址（以下为示例，其他必需秘密仍按生产模板填写）：
+
+```dotenv
+SITE_PUBLIC_URL=https://site.example.com
+SITE_DOMAIN=https://admin.example.com
+MOSAIC_ADMIN_PUBLIC_URL=https://admin.example.com
+MOSAIC_PORTAL_PUBLIC_URL=https://site.example.com
+MOSAIC_AUTH_PUBLIC_ORIGIN=https://site.example.com
+```
+
+Compose将`MOSAIC_AUTH_PUBLIC_ORIGIN`传给Core的`AUTH_PUBLIC_ORIGIN`；Zeabur直接填写`AUTH_PUBLIC_ORIGIN`，具体见[托管部署变量](ZEABUR.md#3-按服务填写variables)。浏览器API、公开图片和外部SDK通过`https://site.example.com/api`访问，无需第三个API域名。首次安装入口为`https://admin.example.com/setup`。
+
 | 配置 | 用途 |
 | --- | --- |
 | MOSAIC_ADMIN_PUBLIC_URL | 浏览器实际访问后台的规范origin，写请求/安全Cookie依赖它 |
 | MOSAIC_PORTAL_PUBLIC_URL | 后台按运行时配置生成授权预览链接，无需因地址变化重建镜像 |
 | SITE_PUBLIC_URL | 站点公开地址；部署后在站点配置中维护实际域名 |
+| SITE_DOMAIN | Core使用的后台公开origin，与MOSAIC_ADMIN_PUBLIC_URL一致 |
+| MOSAIC_AUTH_PUBLIC_ORIGIN | Compose输入变量，传给Core的AUTH_PUBLIC_ORIGIN，使用Portal公开origin |
 | STORAGE_PROVIDER / STORAGE_DATA_DIR | 默认local存储与持久化媒体目录 |
 | SQLITE_DATABASE_PATH | 当前SQLite持久化文件 |
 | CACHE_PROVIDER / AUTH_STATE_PROVIDER | 默认memory / database；独立选择Redis见[配置说明](CACHE.md) |
