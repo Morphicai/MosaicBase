@@ -1,11 +1,6 @@
-import ComingSoonDoc from '@/components/docs/ComingSoonDoc';
+import { DocumentationPage, docMetadata, type DocPageProps } from '@/components/docs/DocumentationPage';
 
-export default function SecurityPage() {
-  return (
-    <ComingSoonDoc 
-      title="Security Guide"
-      description="Security best practices, authentication and authorization, data encryption, and related security topics"
-    />
-  );
+export const generateMetadata = docMetadata('security');
+export default function Page(props: DocPageProps) {
+  return <DocumentationPage id="security" {...props} />;
 }
-

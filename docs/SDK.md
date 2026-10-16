@@ -1,0 +1,32 @@
+# SDK 接入入口
+
+产品名称为Mosaic Base，现有包名与协议仍使用`@optimus/*`。当前以本仓库workspace和实际构建制品为接入来源，不能假设目标版本已发布到公共npm。仓库外应用与package的完整安装/部署交付另见主需求T17，本页不宣称该流程已验收。
+
+| 能力 | 包与当前用法 | 调用环境 |
+| --- | --- | --- |
+| 站点、已发布文章、集合/动态内容、词条和HTTP | [client-sdk](../packages/client-sdk/README.md) | 浏览器或公开SSR；不包含Auth客户端 |
+| 登录配置、会话与认证事务 | [auth-sdk](../packages/auth-sdk/README.md) | 浏览器客户端或每请求创建的服务端客户端 |
+| React登录面板与上下文 | [auth-ui](../packages/auth-ui/README.md) | React；依赖独立AuthSDK |
+| 服务身份、自省、内部服务调用 | [server-sdk](../packages/server-sdk/README.md) | Node服务端，服务专属派生密钥不进入浏览器 |
+| 用户委托文件上传、短链、环境读取 | [platform-client](../packages/platform-client/README.md) | Node服务端；身份要求以对应API为准，不用服务身份代替用户身份 |
+| 受控管理页握手、上下文与身份续期 | [admin-embed](../packages/admin-embed/README.md) | 管理子应用浏览器页面；不是C端身份协议 |
+
+## 构建与验证
+
+使用仓库锁定的Node/pnpm，安装依赖后构建需要的包及其workspace依赖。完整命令与环境区分位于Portal的`/docs/sdk`；现有包的README及导出类型描述精确接口。[Portal参考](../packages/optimus-next/README.md)展示真实消费，[应用接入](APPLICATIONS.md)说明已交付扩展边界。
+
+公开SSR使用绝对API地址，不向共享客户端放入用户Cookie/Authorization。浏览器使用同源`/api`。ServerAuthSDK按请求创建，服务端密钥只在受保护进程环境中使用。
+
+```sh
+pnpm --filter optimus-next check:doc-examples
+pnpm --filter optimus-next test:documentation
+```
+
+第一条命令编译[文档共享代码](../packages/optimus-next/src/components/docs/examples.ts)并运行适用的公开API/匿名会话读取，需要Core已启动。第二条检查实际双语文档、目录、搜索、SSR/CSR和窄屏/主题，需要Portal及Core已启动；这些检查不执行真实云授权、短信/邮件投递或任意业务写入。
+
+## 文案与运行规则
+
+- 公开文档内容、侧栏、搜索与页内目录共用[双语目录](../packages/optimus-next/src/components/docs/content.ts)。新增页面要同步该目录，不另维护虚假搜索数据。
+- 文档默认英文，通过`?locale=zh-CN`或`?locale=en-US`选择；文档语言与文章/站点语言配置分别管理。
+- 文章和站点SDK只合并在途读取；词条SDK默认TTL60秒。后台保存不自动向所有已打开应用推送，详见[词条指南](TRANSLATIONS.md)。
+- 本轮文档描述现有Zone/Notes与Skill；完整C端用户流程及仓库外部署继续按主需求T16/T17实施，不混入SDK使用说明中的已交付能力。

@@ -1,0 +1,13 @@
+{
+  "origin": "http://127.0.0.1:51354",
+  "checks": [
+    "All 21 documents render actual bilingual HTML, real section anchors and no placeholders (42 reads)",
+    "Every document has a desktop screenshot and fits the viewport",
+    "Keyboard search opens real content with locale; TOC anchors and actual SSR/CSR values agree",
+    "Document language, header and browser history update; clearing CSR cache sends a real request",
+    "Mobile navigation uses buttons and links; long code scrolls within the block at 360px",
+    "Runtime theme tokens produce readable text and subtle borders in dark mode"
+  ],
+  "browserErrors": [],
+  "artifacts": "/var/folders/l3/5z51vwgj77v4g1clkhzqhxgc0000gn/T/mosaic-documentation-S8MltJ"
+}

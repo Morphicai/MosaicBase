@@ -1,0 +1,10 @@
+{
+  "checks": [
+    "Six published localized articles have actual SDK/HTML content, peer translations, SEO and readable typography",
+    "All twelve diagram/cover URLs anonymously return exact source PNG bytes",
+    "Header language switching opens the peer article and the body fits a 360px viewport",
+    "Source-confirmed welcome/editor/Docker demo articles were archived; current editorial publications appear in sitemap"
+  ],
+  "browserErrors": [],
+  "artifacts": "/var/folders/l3/5z51vwgj77v4g1clkhzqhxgc0000gn/T/mosaic-blog-acceptance-6R9uoW"
+}

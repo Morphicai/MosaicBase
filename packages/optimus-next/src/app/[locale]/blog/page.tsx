@@ -98,7 +98,7 @@ export default async function BlogPage({
   const clearHref = localHref(`/blog${category ? `?category=${encodeURIComponent(category)}` : ''}`, locale);
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-background text-foreground">
       <section className="relative overflow-hidden bg-gradient-to-br from-[#f5f7ff] via-[#faf6ff] to-[#fff8f5] py-20">
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           <div className="absolute top-10 left-10 w-64 h-64 bg-blue-100/30 rounded-full blur-3xl"></div>

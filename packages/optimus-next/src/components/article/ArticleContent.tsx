@@ -59,20 +59,20 @@ export function ArticleContent({
         )}
 
         {/* 标题 */}
-        <h1 className="text-4xl lg:text-5xl font-bold text-neutral-900 mb-4 leading-tight">
+        <h1 className="text-4xl lg:text-5xl font-bold text-foreground mb-4 leading-tight">
           {article.title}
         </h1>
 
         {/* 摘要 */}
         {article.summary && (
-          <p className="text-xl text-neutral-600 mb-6 leading-relaxed">
+          <p className="text-xl text-muted-foreground mb-6 leading-relaxed">
             {article.summary}
           </p>
         )}
 
         {/* 元信息 */}
         {showMeta && (
-          <div className="flex flex-wrap items-center gap-6 text-neutral-600 pt-6 border-t border-neutral-200">
+          <div className="flex flex-wrap items-center gap-6 text-muted-foreground pt-6 border-t border-border">
             {/* 作者 */}
             {article.author && (
               <div className="flex items-center gap-3">
@@ -85,8 +85,8 @@ export function ArticleContent({
                   />
                 )}
                 <div>
-                  <div className="text-sm text-neutral-500">{text.author}</div>
-                  <div className="font-medium text-neutral-900">{article.author.name}</div>
+                  <div className="text-sm text-muted-foreground">{text.author}</div>
+                  <div className="font-medium text-foreground">{article.author.name}</div>
                 </div>
               </div>
             )}
@@ -94,8 +94,8 @@ export function ArticleContent({
             {/* 发布时间 */}
             {article.publishedAt && (
               <div>
-                <div className="text-sm text-neutral-500">{text.published}</div>
-                <time dateTime={article.publishedAt} className="font-medium text-neutral-900">
+                <div className="text-sm text-muted-foreground">{text.published}</div>
+                <time dateTime={article.publishedAt} className="font-medium text-foreground">
                   {formatDate(article.publishedAt)}
                 </time>
               </div>
@@ -104,8 +104,8 @@ export function ArticleContent({
             {/* 浏览量 */}
             {article.viewCount !== undefined && (
               <div>
-                <div className="text-sm text-neutral-500">{text.views}</div>
-                <div className="font-medium text-neutral-900">{article.viewCount}</div>
+                <div className="text-sm text-muted-foreground">{text.views}</div>
+                <div className="font-medium text-foreground">{article.viewCount}</div>
               </div>
             )}
           </div>
@@ -130,31 +130,20 @@ export function ArticleContent({
       {/* 文章内容 */}
       <RichTextContent
         content={article.content || ''}
-        className="prose prose-lg prose-neutral max-w-none
-          prose-headings:font-bold prose-headings:text-neutral-900
-          prose-h1:text-4xl prose-h2:text-3xl prose-h3:text-2xl
-          prose-p:text-neutral-700 prose-p:leading-relaxed
-          prose-a:text-primary-600 prose-a:no-underline hover:prose-a:underline
-          prose-strong:text-neutral-900 prose-strong:font-semibold
-          prose-code:text-primary-600 prose-code:bg-primary-50 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded
-          prose-pre:bg-neutral-900 prose-pre:text-neutral-100
-          prose-img:rounded-lg prose-img:shadow-md
-          prose-blockquote:border-l-4 prose-blockquote:border-primary-500 prose-blockquote:pl-4 prose-blockquote:italic
-          prose-ul:list-disc prose-ol:list-decimal
-          prose-li:text-neutral-700"
+        className="max-w-none"
         transformAllUrls={true}
       />
 
       {/* 标签 */}
       {showTags && article.tags && article.tags.length > 0 && (
-        <div className="mt-12 pt-8 border-t border-neutral-200">
-          <h3 className="text-sm font-medium text-neutral-500 mb-4">{text.tags}</h3>
+        <div className="mt-12 pt-8 border-t border-border">
+          <h3 className="text-sm font-medium text-muted-foreground mb-4">{text.tags}</h3>
           <div className="flex flex-wrap gap-2">
             {article.tags.map(tag => (
               <Link
                 key={tag}
                 href={to(`/blog?tag=${tag}`)}
-                className="px-4 py-2 bg-neutral-100 hover:bg-neutral-200 rounded-full text-neutral-700 text-sm transition-colors"
+                className="px-4 py-2 bg-muted hover:bg-muted/80 rounded-full text-muted-foreground text-sm transition-colors"
               >
                 #{tag}
               </Link>

@@ -3,6 +3,8 @@
 服务端接入 Mosaic Base 的薄封装（现有包名保持不变）。能力本体仍然是 HTTP API，SDK 只负责统一请求、
 缓存和 service token 的标准签发方式。
 
+当前workspace构建来源、SDK分工及运行检查见[接入入口](../../docs/SDK.md)。Portal `/docs/sdk/server` 提供当前中英示例；本包只在服务端使用，不将派生密钥或服务身份签发代码放入浏览器。
+
 ## 用户身份自省
 
 ```ts

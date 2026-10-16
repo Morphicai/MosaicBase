@@ -1,6 +1,6 @@
 # Mosaic Base 架构
 
-> 最后更新：2026-10-04。本文是当前已实现架构的文字权威入口；可视化拓扑见
+> 最后更新：2026-10-16。本文是当前已实现架构的文字入口；可视化拓扑见
 > [`docs/ARCHITECTURE.html`](docs/ARCHITECTURE.html)。具体实施进度以 `openspec list` 为准。
 
 竞品与外部架构参考记录见 `docs/history/research/COMPETITOR_REFERENCE_RESEARCH.md`。外部产品只作为分层
@@ -15,10 +15,10 @@
                          │                                    │
                          ▼                                    ▼
               ┌───────────────────┐                 ┌───────────────────┐
-              │ optimus-next L0   │                 │ Caddy + optimus-ui │
-              │ 页面渲染/Zone      │                 │ 管理壳/菜单/按钮    │
+              │ optimus-next L0   │                 │ mosaic-admin L0   │
+              │ 页面渲染/Zone      │                 │ 管理页面/BFF       │
               └─────────┬─────────┘                 └─────────┬─────────┘
-                        │ /api/*、/scope/*                    │ /admin/*、/api/*
+                        │ /api/*、/scope/*                    │ BFF → /admin/*、/api/*
                         └────────────────┬───────────────────┘
                                          ▼
                          ┌──────────────────────────────────┐
@@ -31,8 +31,8 @@
                                  │               ▼
               ┌──────────────────▼───┐   ┌─────────────────────┐
               │ L2 业务服务            │   │ 平台数据库/存储/日志  │
-              │ order / marketing /   │   │ L1 事实源             │
-              │ partner / future app  │   └─────────────────────┘
+              │ Notes / 独立应用参考   │   │ L1 事实源             │
+              │ 或已登记的业务服务     │   └─────────────────────┘
               └──────────┬───────────┘
                          │ 仅经 Internal Plane + Service Client
                          ▼
@@ -42,6 +42,8 @@
 
   业务服务端口只在内部网络可达；浏览器、Next、服务间调用都不能把业务 host/port 当入口。
 ```
+
+默认CMS组合为Core、Portal、mosaic-admin与Redis，数据库/媒体使用持久化卷；业务服务是按需运行的独立进程。旧`optimus-ui`与Caddy部署形态仍有历史/开发用途，不是当前默认后台。文中order/marketing/partner等调用示例描述接入协议，不表示这些延期业务已默认开放。公开文档与包入口见[SDK指南](docs/SDK.md)。
 
 ## 2. 每一层做什么、依赖什么
 
@@ -62,7 +64,7 @@ CLI 的 JSON 请求模板在进程内解析环境变量引用，凭据不写进�
 
 ### L0：接入与渲染层
 
-成员：`optimus-next`、`optimus-ui`、Zone 应用、iframe/Wujie/native 容器。
+成员：`optimus-next`、`mosaic-admin`、Zone应用与受控管理iframe；旧`optimus-ui`保留未覆盖的历史业务。module/Wujie/native等运行形态按各自变更交付，不因存在协议而视为已实现。
 
 职责：页面渲染、微前端挂载、用户体验层的菜单/按钮显隐、请求转发到 Gateway。
 L0 不保存业务事实、不判定业务权限、不选择业务服务 host/port。
@@ -70,7 +72,7 @@ L0 不保存业务事实、不判定业务权限、不选择业务服务 host/po
 依赖 L1：
 
 - `optimus-next` 使用 Gateway URL；Zone 路由目录只返回 `key/pathPrefix`，不返回内部地址。
-- `optimus-ui` 使用服务目录生成管理菜单；菜单和按钮显隐只是体验优化。
+- `mosaic-admin` 使用服务目录生成管理入口；菜单和按钮显隐只是体验优化。
 - 登录态通过现有 httpOnly cookie/管理 token 传递，L0 不重新实现认证。
 
 不依赖 L2 的编译期代码。新增 L2 服务只需要平台登记 scope/target，L0 不需要逐条登记业务路由。
@@ -186,7 +188,7 @@ traceparent、错误归一和幂等键。非幂等写请求不得自动重试。
 
 ## 7. 生产部署不变量
 
-1. Caddy 只把管理站和 `/api/*`、`/admin/*` 送到 `optimus-api`，不建立业务服务直连站点。
+1. 默认CMS由Portal和mosaic-admin/BFF接收浏览器请求，再调用Core/Gateway；可选反向代理转发到这些入口，不建立业务服务直连站点。旧Caddy示例的入口收敛不表示它是默认CMS必需进程。
 2. `optimus-next` 只把 API/Zone 请求送到 Gateway；不向浏览器返回业务 target 地址。
 3. L2 服务端口不映射到公网；即便端口意外可达，生产 boundary 也拒绝没有有效 Gateway context 的请求。
 4. 停用一个服务会让它的整个 scope 停止转发，不能回落到另一个服务。

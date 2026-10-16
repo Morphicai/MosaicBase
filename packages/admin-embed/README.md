@@ -2,6 +2,8 @@
 
 Mosaic Base 新后台通过服务目录加载 `/embed/{key}`，管理页与管理 API 均走同源 `/admin/{scope}/`。包名和 `optimus:*` 协议字符串沿用当前运行契约。
 
+构建来源与其他SDK的分工见[接入入口](../../docs/SDK.md)。Portal `/docs/sdk/server` 提供当前中英管理接入示例；此协议不作为C端Zone身份协议使用。
+
 ## 子应用使用
 
 ```js

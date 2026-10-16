@@ -1,5 +1,5 @@
 import { NextResponse, NextRequest } from 'next/server';
-import { FALLBACK_LANGUAGE, isContentPath, languageFromPathname, legacyContentPath, withLanguage } from './lib/locale';
+import { FALLBACK_LANGUAGE, isContentPath, pageLanguage, legacyContentPath, withLanguage } from './lib/locale';
 import { DEBUG_PREFIXES } from './lib/private-paths';
 
 /**
@@ -124,7 +124,7 @@ async function refreshExpiredPlatformCookie(request: NextRequest): Promise<NextR
     const headers = new Headers(request.headers);
     headers.set('cookie', [...current].map(([name, value]) => `${name}=${value}`).join('; '));
     headers.set('x-optimus-page-path', request.nextUrl.pathname);
-    const language = languageFromPathname(request.nextUrl.pathname);
+    const language = pageLanguage(request.nextUrl.pathname, request.nextUrl.searchParams);
     if (language) headers.set('x-optimus-locale', language);
     const next = NextResponse.next({ request: { headers } });
     for (const header of setCookies) next.headers.append('set-cookie', header);
@@ -177,7 +177,7 @@ export async function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.set('x-optimus-page-path', pathname);
   // 页面的 <html lang> 与取数语言以 URL 为准；这里把它交给渲染阶段。
-  const language = languageFromPathname(pathname);
+  const language = pageLanguage(pathname, request.nextUrl.searchParams);
   if (language) headers.set('x-optimus-locale', language);
   return NextResponse.next({ request: { headers } });
 }

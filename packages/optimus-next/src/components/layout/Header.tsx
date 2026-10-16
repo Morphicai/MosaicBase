@@ -20,7 +20,9 @@ import LanguageSwitch from './LanguageSwitch';
  */
 export default function Header({ site, language }: { site: ResolvedSiteConfig | null; language: string | undefined }) {
   const text = uiText(language);
-  const to = (href: string) => (language ? localHref(href, language) : href);
+  const to = (href: string) => href === '/docs'
+    ? `/docs?locale=${language?.startsWith('zh') ? 'zh-CN' : 'en-US'}`
+    : (language ? localHref(href, language) : href);
   const navigation = primaryNav(text);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);

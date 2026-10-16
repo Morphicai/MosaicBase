@@ -1,11 +1,6 @@
-import ComingSoonDoc from '@/components/docs/ComingSoonDoc';
+import { DocumentationPage, docMetadata, type DocPageProps } from '@/components/docs/DocumentationPage';
 
-export default function IntegrationsPage() {
-  return (
-    <ComingSoonDoc 
-      title="Integration Examples"
-      description="Real-world integration cases with third-party services and best practices"
-    />
-  );
+export const generateMetadata = docMetadata('integrations');
+export default function Page(props: DocPageProps) {
+  return <DocumentationPage id="integrations" {...props} />;
 }
-

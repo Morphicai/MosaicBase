@@ -1,11 +1,6 @@
-import ComingSoonDoc from '@/components/docs/ComingSoonDoc';
+import { DocumentationPage, docMetadata, type DocPageProps } from '@/components/docs/DocumentationPage';
 
-export default function AdvancedExamplesPage() {
-  return (
-    <ComingSoonDoc 
-      title="Advanced Features Examples"
-      description="Advanced functionality usage examples, complex scenario solutions, and more"
-    />
-  );
+export const generateMetadata = docMetadata('advanced');
+export default function Page(props: DocPageProps) {
+  return <DocumentationPage id="advanced" {...props} />;
 }
-

@@ -1,11 +1,6 @@
-import ComingSoonDoc from '@/components/docs/ComingSoonDoc';
+import { DocumentationPage, docMetadata, type DocPageProps } from '@/components/docs/DocumentationPage';
 
-export default function DeploymentPage() {
-  return (
-    <ComingSoonDoc 
-      title="Deployment Guide"
-      description="Production environment deployment, Docker containerization, CI/CD pipeline configuration, and more"
-    />
-  );
+export const generateMetadata = docMetadata('deployment');
+export default function Page(props: DocPageProps) {
+  return <DocumentationPage id="deployment" {...props} />;
 }
-

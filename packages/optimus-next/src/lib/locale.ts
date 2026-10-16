@@ -31,6 +31,14 @@ export function languageFromPathname(pathname: string): string | null {
     return isLanguageSegment(first) ? first : null;
 }
 
+/** Documentation has its own bilingual copy, selected through its locale query. */
+export function pageLanguage(pathname: string, query: Pick<URLSearchParams, 'get'>): string | null {
+    if (pathname === '/docs' || pathname.startsWith('/docs/')) {
+        return query.get('locale') === 'zh-CN' ? 'zh-CN' : 'en-US';
+    }
+    return languageFromPathname(pathname);
+}
+
 /** 去掉语言前缀，返回其后的路径（至少是 `/`）。 */
 export function stripLanguage(pathname: string): string {
     const language = languageFromPathname(pathname);

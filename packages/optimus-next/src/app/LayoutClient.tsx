@@ -1,12 +1,12 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { BaseHttpService, SiteSDK } from '@optimus/client-sdk';
 import type { ResolvedSiteConfig } from '@optimus/site-contract';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
-import { languageFromPathname, pickServedLanguage } from '../lib/locale';
+import { pageLanguage, pickServedLanguage } from '../lib/locale';
 
 const sites = new SiteSDK(new BaseHttpService({ baseURL: '/api', timeout: 8000, withCredentials: false }));
 
@@ -19,7 +19,7 @@ export default function LayoutClient({
   site: ResolvedSiteConfig | null;
 }) {
   const pathname = usePathname();
-  const requestedLanguage = languageFromPathname(pathname ?? '');
+  const requestedLanguage = pageLanguage(pathname ?? '', useSearchParams());
   const [chromeSite, setChromeSite] = useState(site);
   // The root layout survives soft navigation. Its initial site cannot determine
   // the language or brand of the next route; read the current public SDK value.
@@ -42,9 +42,9 @@ export default function LayoutClient({
   }, [requestedLanguage, site]);
   // A missing site translation may fall back to another language's name. UI copy
   // and content links still follow the enabled language in the URL.
-  const language = pickServedLanguage(requestedLanguage, chromeSite?.enabledLanguages, chromeSite?.language)
+  const isDocsPage = pathname === '/docs' || pathname?.startsWith('/docs/');
+  const language = (isDocsPage ? requestedLanguage : pickServedLanguage(requestedLanguage, chromeSite?.enabledLanguages, chromeSite?.language))
     ?? requestedLanguage ?? undefined;
-  const isDocsPage = pathname?.startsWith('/docs');
   // 嵌入形态页面(被 zone/子应用 iframe 弹层加载),不渲染整站页头页脚
   const isEmbedPage = pathname?.startsWith('/auth/login-embed');
 

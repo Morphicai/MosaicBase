@@ -5,8 +5,10 @@
 在这之前，每个子服务都自己读一遍 optimus-api 的 controller 源码、写一份 fetch 封装。
 本包把契约收在一处：路径、请求体格式、响应解包、字段名不一致，都不需要消费方再操心。
 
+当前以workspace及实际构建制品为来源，不假设对应版本已公开发布到npm。包选择、服务端边界和文档示例检查见[SDK接入入口](../../docs/SDK.md)，在仓库根构建：
+
 ```bash
-pnpm add @optimus/platform-client
+pnpm --filter @optimus/platform-client build
 ```
 
 ```ts

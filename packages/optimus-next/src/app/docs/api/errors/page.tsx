@@ -1,11 +1,6 @@
-import ComingSoonDoc from '@/components/docs/ComingSoonDoc';
+import { DocumentationPage, docMetadata, type DocPageProps } from '@/components/docs/DocumentationPage';
 
-export default function ApiErrorsPage() {
-  return (
-    <ComingSoonDoc 
-      title="Error Handling"
-      description="API error code descriptions, error handling best practices, and debugging recommendations"
-    />
-  );
+export const generateMetadata = docMetadata('errors');
+export default function Page(props: DocPageProps) {
+  return <DocumentationPage id="errors" {...props} />;
 }
-

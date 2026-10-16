@@ -1,11 +1,6 @@
-import ComingSoonDoc from '@/components/docs/ComingSoonDoc';
+import { DocumentationPage, docMetadata, type DocPageProps } from '@/components/docs/DocumentationPage';
 
-export default function PerformancePage() {
-  return (
-    <ComingSoonDoc 
-      title="Performance Optimization"
-      description="Application performance optimization tips, caching strategies, database query optimization, and more"
-    />
-  );
+export const generateMetadata = docMetadata('performance');
+export default function Page(props: DocPageProps) {
+  return <DocumentationPage id="performance" {...props} />;
 }
-

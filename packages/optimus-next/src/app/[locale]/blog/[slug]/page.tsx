@@ -56,7 +56,7 @@ export default async function BlogDetailPage({
   const text = uiText(locale);
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-background text-foreground">
       {/* 把各语言译文的 slug 登记给页头的语言切换：切换链到译文自己的 URL，没有译文的语言隐藏 */}
       <LanguageAlternates current={locale} slug={article.slug} translations={article.translations ?? []} />
       <article className="py-16 lg:py-24">

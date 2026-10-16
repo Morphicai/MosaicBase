@@ -19,6 +19,7 @@
 - [平台能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md)：长期平台目标，与首版发布范围分开维护。
 
 - [应用接入](APPLICATIONS.md)：Portal SDK参考、自有持久化应用与仓库应用开发Skill。
+- [SDK接入入口](SDK.md)：当前包的职责、真实安装来源、浏览器/服务端边界及可运行的文档示例检查。
 
 ## 认证
 

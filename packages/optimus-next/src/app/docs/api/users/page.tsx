@@ -1,11 +1,6 @@
-import ComingSoonDoc from '@/components/docs/ComingSoonDoc';
+import { DocumentationPage, docMetadata, type DocPageProps } from '@/components/docs/DocumentationPage';
 
-export default function ApiUsersPage() {
-  return (
-    <ComingSoonDoc 
-      title="User Management API"
-      description="API documentation for user-related operations, including user CRUD operations and permission management"
-    />
-  );
+export const generateMetadata = docMetadata('users');
+export default function Page(props: DocPageProps) {
+  return <DocumentationPage id="users" {...props} />;
 }
-

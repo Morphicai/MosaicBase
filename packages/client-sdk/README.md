@@ -2,6 +2,8 @@
 
 Business SDK for articles, site configuration, collections, dynamic content, i18n and HTTP requests. Authentication is provided by the independent `@optimus/auth-sdk`; this package does not expose an Auth client or Provider bridge.
 
+Current source/build availability and package selection are documented in the [SDK guide](../../docs/SDK.md). Do not assume a public npm release exists for this source version. Portal's `/docs/sdk` provides bilingual capability examples; the displayed snippets are compiled and exercised by `pnpm --filter optimus-next check:doc-examples`.
+
 ```ts
 import { createOptimusClient } from '@optimus/client-sdk';
 

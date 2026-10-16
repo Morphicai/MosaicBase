@@ -2,6 +2,8 @@
 
 基于 Realm 公开配置的 React 登录 UI，支持 form、redirect 和部署代码注册的 custom-ui。
 
+当前workspace构建来源及SDK分工见[接入入口](../../docs/SDK.md)，不假设公共npm已发布对应版本。Portal `/docs/api/auth` 提供当前中英示例及请求级服务端边界。
+
 ```tsx
 import { AuthProvider, AuthPanel } from '@optimus/auth-ui';
 

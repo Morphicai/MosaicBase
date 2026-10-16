@@ -50,7 +50,7 @@ export default async function PreviewPage({
 
   const text = uiText(locale);
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-background text-foreground">
       <div className="border-b bg-amber-50 px-4 py-2 text-center text-xs text-amber-800">
         {text.previewBanner}
       </div>

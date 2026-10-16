@@ -1,11 +1,6 @@
-import ComingSoonDoc from '@/components/docs/ComingSoonDoc';
-import { BRAND_NAME } from "@optimus/brand";
+import { DocumentationPage, docMetadata, type DocPageProps } from '@/components/docs/DocumentationPage';
 
-export default function GettingStartedPage() {
-  return (
-    <ComingSoonDoc
-      title="Quick Start"
-      description={`This section will help you quickly get started with ${BRAND_NAME}, including installation, configuration and basic usage`}
-    />
-  );
+export const generateMetadata = docMetadata('getting-started');
+export default function Page(props: DocPageProps) {
+  return <DocumentationPage id="getting-started" {...props} />;
 }

@@ -66,7 +66,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
         ctaPrimaryText={uiText(locale).blog}
         ctaPrimaryHref={localHref('/blog', locale)}
         ctaSecondaryText={portal.viewDocs}
-        ctaSecondaryHref="/docs"
+        ctaSecondaryHref={`/docs?locale=${isZh ? 'zh-CN' : 'en-US'}`}
       />
 
       {features.length > 0 && (

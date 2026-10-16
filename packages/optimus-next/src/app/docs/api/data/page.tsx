@@ -1,11 +1,6 @@
-import ComingSoonDoc from '@/components/docs/ComingSoonDoc';
+import { DocumentationPage, docMetadata, type DocPageProps } from '@/components/docs/DocumentationPage';
 
-export default function ApiDataPage() {
-  return (
-    <ComingSoonDoc 
-      title="Data Operations API"
-      description="API documentation for data operations, including queries, creation, updates, and deletion"
-    />
-  );
+export const generateMetadata = docMetadata('data');
+export default function Page(props: DocPageProps) {
+  return <DocumentationPage id="data" {...props} />;
 }
-

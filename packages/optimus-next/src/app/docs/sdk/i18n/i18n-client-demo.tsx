@@ -24,7 +24,6 @@ export function I18nClientDemo({ initialLocale }: { initialLocale: 'zh-CN' | 'en
   }, [reader, locale, revision]);
   function refresh() { reader.clearCache(); setRevision(value => value + 1); }
   return <section className="space-y-3" aria-label={zh ? '浏览器 SDK 演示' : 'Browser SDK demo'}>
-    <h2 className="text-xl font-semibold">{zh ? '客户端渲染（CSR）' : 'Client rendering (CSR)'}</h2>
     <div className="flex flex-wrap gap-2" role="group" aria-label={zh ? '演示语言' : 'Demo language'}>
       <Button variant="outline" size="sm" aria-pressed={locale === 'zh-CN'} onClick={() => setLocale('zh-CN')}>中文</Button>
       <Button variant="outline" size="sm" aria-pressed={locale === 'en-US'} onClick={() => setLocale('en-US')}>English</Button>

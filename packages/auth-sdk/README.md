@@ -2,6 +2,8 @@
 
 Framework-neutral client for the platform's Auth API. Construct one client for each browser application or server request. Its core imports no React, Next, React Native or Provider SDK.
 
+Use the current workspace/build artifacts described in the [SDK guide](../../docs/SDK.md); a public registry release is not assumed. Portal's `/docs/api/auth` contains current bilingual browser, server and React integration examples.
+
 ```ts
 import { createBrowserAuthClient } from '@optimus/auth-sdk';
 
