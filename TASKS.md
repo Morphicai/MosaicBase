@@ -12,7 +12,7 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 
 | 变更 | 真实剩余范围 |
 | --- | --- |
-| [开源准备](openspec/changes/public-build-open-source-readiness/tasks.md) | 默认运行组合安全/分发材料已核验；公开私密报告渠道待维护者确定，后续公网与同版交付仍需验收 |
+| [开源准备](openspec/changes/public-build-open-source-readiness/tasks.md) | 默认组合安全/分发材料已核验；MySQL结构、权限快照与Auth夹具CI待收口，公开私密报告渠道、公网与同版交付仍需验收 |
 | [云对象存储验证](openspec/changes/storage-cloud-provider-verification/tasks.md) | 用户决定先交付代码/环境变量；R2、Supabase S3、AWS S3与火山引擎TOS的测试桶和真实请求验证留待后续 |
 | [账号标识归属](openspec/changes/auth-account-identifier-ownership/tasks.md) | 真实多供应商 Google 原始主体/证明对照；fixture 不代替实际对照 |
 | [原生身份方式](openspec/changes/auth-local-identity-providers/tasks.md) | 原生短信厂商、phone OTP/换绑/恢复及投递验收；Supabase OTP 已独立交付 |
@@ -39,7 +39,7 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 - Public Build 部署与整版发布：新后台基础能力已按独立变更验收，Docker/Caddy、公开指南、实际演示和整版候选验收继续按[主需求状态表](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)推进。AI 翻译等待 Agent 基础，备份恢复明确延期。
 - CLI、SDK导出、变量、请求头、状态与身份中的Optimus遗留迁移：自有包scope已统一@mosaic-base/*；其余按[技术标识清单](docs/NAMING.md#后续顺序与验收)建立独立变更，区分显示文案与持久化/密码学影响。
 - order-service 运营角色的 order/product 权限范围需业务决策，不能仅因其他资源成对授权而自动加权。
-- 权限可达性快照扫描器当前按文件读取类级装饰器，site.controller含两个Controller时产生重复public/site标识，需按类扫描后审查基线；权限码检查及目录对账不受此扫描错误影响。
+- 权限快照扫描器与MySQL结构差异的实际CI问题，统一按上方[开源准备清单](openspec/changes/public-build-open-source-readiness/tasks.md#3-ci基线收口)收口。
 - 旧 RolesGuard 及两个调用点待清理，统一权限链已先执行；按源码实际调用核对。
 - Activity 管理的写按钮与只读 Controller 不一致，需要单独决定写能力或下线入口。
 - 前端死页/备份路由/menuMigration、业务 ArticleSDK 双实现、共享编辑器按钮权限按具体调用检查后处理。

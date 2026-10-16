@@ -49,6 +49,14 @@ RustFS固定1.0.1，来源与Apache许可随仓库保留。应用PID1实际UID10
 
 归档后`pnpm check:docs`通过（258份文档、907处引用），`openspec validate --specs --strict`为72项通过、0失败；两个变更归档前严格检查通过，`git diff --check`通过。云验证变更保持进行中，四项实际验收均未勾选。
 
+## CI基线问题
+
+提交`0cbe451`的文档、包名、SDK使用、端口和Zeabur配置CI通过；[MySQL结构检查](https://github.com/Morphicai/morphixai-cms/actions/runs/38893219825)实际完成全量迁移，但schema:log仍有291条差异，因此失败。相对`8179a33`，所有迁移和其他实体均未修改；对唯一改动的OssEntity构造两版MySQL Table元数据，16列、默认值、索引等物理定义完全相同（SHA256：`9857de999e15c3cb83890a051842980c585d37d7180223da9adec4c7401ad39b`）。该比较没有打开数据库连接，也没有执行schema同步。它证明存储类型更新未改变物理表定义，不证明MySQL现有差异已修复。
+
+[权限CI](https://github.com/Morphicai/morphixai-cms/actions/runs/38893220220)首先在读取seed-definitions时缺少brand构建产物；工作流补上brand构建并使用项目Node22。品牌构建、权限码检查、目录对账及种子fixture校验本地通过。继续执行权限快照时复现既有`GET /public/site ×2`扫描器错误，尚未修复。两项CI基线问题保留在[开源准备清单](../../public-build-open-source-readiness/tasks.md#3-ci基线收口)，不因存储链路通过而标记整版CI通过。
+
+同期[Built-in Auth Provider E2E](https://github.com/Morphicai/morphixai-cms/actions/runs/38893219835)也失败：MySQL历史用户夹具插入时缺少必需user_id；SQLite向导用例断言默认username-password不存在，但实际已有该默认连接。本轮未改动这些工作流、夹具和认证默认种子；需要按当前模型核对并复验，已列入同一清单。此结果不替代或否定上面真实production Setup/验证码登录的存储专项结果，也不作为认证整版通过证据。
+
 ## 修复及边界
 
 旧文件缓存会将完整临时URL写入debug日志，并把含URL/请求头的Axios异常继续抛出。使用合成签名复现后，改为仅记录provider/key和HTTP状态；定向测试验证合成签名不出现在日志和抛出错误，真实平台日志同时检查无S3签名查询。
