@@ -1,5 +1,6 @@
 import { Global, Module } from "@nestjs/common";
 import { ICacheService } from "@mosaic-base/cache-contract";
+import { Connection } from "typeorm";
 import { AuthModule } from "../auth/auth.module";
 import { ServiceOpsModule } from "../service-ops/service-ops.module";
 import { ATOMIC_CACHE_SERVICE, CACHE_SERVICE } from "./cache.constants";
@@ -42,7 +43,8 @@ import { CacheServiceController } from "./cache-service.controller";
         },
         {
             provide: ATOMIC_CACHE_SERVICE,
-            useFactory: (): ICacheService => createAtomicCacheServiceFromEnv(),
+            inject: [Connection],
+            useFactory: (connection: Connection): ICacheService => createAtomicCacheServiceFromEnv(connection),
         },
     ],
     exports: [CACHE_SERVICE, ATOMIC_CACHE_SERVICE],

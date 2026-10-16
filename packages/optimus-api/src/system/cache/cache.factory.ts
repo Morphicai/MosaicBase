@@ -3,12 +3,14 @@ import { ConfigurationException } from "@mosaic-base/cache-contract";
 // 副作用 import：让 RedisCacheService 在启动时把自己注册进
 // CacheProviderRegistry("redis")。不引用具体导出，只要模块被加载即可。
 import "@mosaic-base/cache-redis";
+import { Connection } from "typeorm";
+import { DatabaseAuthStateService } from "./database-auth-state.service";
 
-function readEnvInt(name: string, fallback: number): number {
+function readEnvInt(name: string, fallback: number, minimum = 1): number {
     const raw = process.env[name];
     if (raw === undefined) return fallback;
     const parsed = Number.parseInt(raw, 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+    return Number.isFinite(parsed) && parsed >= minimum ? parsed : fallback;
 }
 
 /**
@@ -23,7 +25,7 @@ function readEnvInt(name: string, fallback: number): number {
  * 才提供的上下文）。
  */
 export function createCacheServiceFromEnv(): ICacheService {
-    const provider = process.env.CACHE_PROVIDER;
+    const provider = process.env.CACHE_PROVIDER || "memory";
     const providerConfig =
         provider === "redis"
             ? {
@@ -31,7 +33,7 @@ export function createCacheServiceFromEnv(): ICacheService {
                       host: process.env.REDIS_HOST || "localhost",
                       port: readEnvInt("REDIS_PORT", 6379),
                       password: process.env.REDIS_PASSWORD || undefined,
-                      db: readEnvInt("REDIS_DB", 0),
+                      db: readEnvInt("REDIS_DB", 0, 0),
                   },
               }
             : undefined;
@@ -39,26 +41,25 @@ export function createCacheServiceFromEnv(): ICacheService {
 }
 
 /**
- * Auth 专用装配：复用当前 CACHE_PROVIDER，但要求实现原子状态能力，且不允许
- * CacheFactory 的普通 memory fallback 把安全状态悄悄降级。开发环境可用 memory
- * 做单进程测试；生产必须显式配置一个支持原子能力的 provider（当前为 redis）。
+ * Auth uses persistent database state by default, independently of ordinary cache.
+ * An explicitly selected Redis backend must propagate every state-operation failure.
  */
-export function createAtomicCacheServiceFromEnv(): IAtomicCacheService {
-    const provider = process.env.CACHE_PROVIDER;
-    if (process.env.NODE_ENV === "production" && (!provider || provider === "memory")) {
-        throw new ConfigurationException("Auth state requires an atomic CACHE_PROVIDER in production");
-    }
-    const providerConfig = provider === "redis" ? {
+export function createAtomicCacheServiceFromEnv(connection: Connection): IAtomicCacheService {
+    const provider = process.env.AUTH_STATE_PROVIDER || "database";
+    if (provider === "database") return new DatabaseAuthStateService(connection);
+    if (provider !== "redis") throw new ConfigurationException("Unsupported AUTH_STATE_PROVIDER; expected database or redis");
+    const providerConfig = {
+        strictErrors: true,
         connection: {
             host: process.env.REDIS_HOST || "localhost",
             port: readEnvInt("REDIS_PORT", 6379),
             password: process.env.REDIS_PASSWORD || undefined,
-            db: readEnvInt("REDIS_DB", 1),
+            db: readEnvInt("REDIS_DB", 1, 0),
         },
-    } : undefined;
+    };
     const service = new CacheFactory({ provider, providerConfig, fallbackOnConstructionError: false }).create();
     if (!isAtomicCacheService(service)) {
-        throw new ConfigurationException(`Cache provider "${provider || "memory"}" lacks atomic Auth state capabilities`);
+        throw new ConfigurationException("Selected authentication state provider lacks atomic capabilities");
     }
     return service;
 }

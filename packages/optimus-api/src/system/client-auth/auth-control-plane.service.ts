@@ -429,19 +429,21 @@ export class AuthControlPlaneService {
         const database = (options as { database?: unknown } | undefined)?.database;
         const persistentDatabase = typeof database === "string" && !!database.trim() && database !== ":memory:";
         const cacheProvider = process.env.CACHE_PROVIDER || "memory";
-        const atomicState = cacheProvider === "redis";
+        const authStateProvider = process.env.AUTH_STATE_PROVIDER || "database";
+        const atomicState = authStateProvider === "redis" || (authStateProvider === "database" && ["sqlite", "mysql"].includes(databaseProvider) && persistentDatabase);
         const productionReady = ["sqlite", "mysql"].includes(databaseProvider) && persistentDatabase && atomicState;
         return {
             databaseProvider,
             cacheProvider,
+            authStateProvider,
             persistentDatabase,
             atomicState,
             requiresSingleInstance,
             mode: requiresSingleInstance ? "single-instance" : "shared-infrastructure",
             productionReady,
             message: productionReady
-                ? requiresSingleInstance ? "Persistent SQLite and Redis meet single-instance prerequisites." : "Shared database and Redis prerequisites are met."
-                : "A supported persistent database and shared atomic authentication-state cache are required for production.",
+                ? requiresSingleInstance ? "Persistent SQLite and atomic authentication state meet single-instance prerequisites." : "Persistent database and atomic authentication state prerequisites are met."
+                : "A supported persistent database and configured atomic authentication-state backend are required for production.",
         };
     }
 }

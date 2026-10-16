@@ -31,6 +31,40 @@ function createRedisService(config?: unknown): RedisCacheService {
 // ——复用任务 4.2 的共享套件（Property 1-9、16），换 RedisCacheService 跑一遍。
 runCacheServiceContractSuite("RedisCacheService", createRedisService);
 
+test("authentication state rejects ordinary cache failures instead of reporting a miss", async () => {
+    const fake = new FakeRedisConnection();
+    const service = new RedisCacheService({ connection: fake as unknown as Redis, strictErrors: true });
+    fake.setUnavailable();
+    for (const operation of [() => service.set("auth", "key", "synthetic-private-value"), () => service.get("auth", "key"), () => service.has("auth", "key"), () => service.delete("auth", "key"), () => service.ttl("auth", "key")]) {
+        await assert.rejects(operation, /Redis authentication state/);
+    }
+});
+
+test("authentication errors discard upstream command payloads", async () => {
+    const privateValue = "synthetic-auth-state-private-value";
+    const fake = new FakeRedisConnection() as any;
+    const fail = async () => { throw Object.assign(new Error(privateValue), { command: { args: [privateValue] } }); };
+    fake.set = fail; fake.get = fail; fake.eval = fail;
+    const service = new RedisCacheService({ connection: fake, strictErrors: true });
+    for (const operation of [() => service.set("auth", "key", privateValue), () => service.get("auth", "key"), () => service.setIfAbsent("auth", "key", privateValue), () => service.consume("auth", "key"), () => service.increment("auth", "key", 60)]) {
+        await assert.rejects(operation, (error: Error) => !(error.message + JSON.stringify(error)).includes(privateValue));
+    }
+});
+
+test("atomic authentication operations have one winner and preserve a fixed counter window", async () => {
+    const client = createIsolatedMockClient();
+    const service = new RedisCacheService({ connection: client, strictErrors: true });
+    const created = await Promise.all(Array.from({ length: 20 }, () => service.setIfAbsent("auth", "ticket", { approved: true }, { ttlSeconds: 60 })));
+    assert.equal(created.filter(Boolean).length, 1);
+    const consumed = await Promise.all(Array.from({ length: 20 }, () => service.consume("auth", "ticket")));
+    assert.deepEqual(consumed.filter(result => result.hit), [{ hit: true, value: { approved: true } }]);
+    assert.equal(await service.increment("auth", "rate", 60), 1);
+    const values = await Promise.all(Array.from({ length: 20 }, () => service.increment("auth", "rate", 120)));
+    assert.deepEqual(values.sort((a, b) => a - b), Array.from({ length: 20 }, (_, i) => i + 2));
+    const ttl = await service.ttl("auth", "rate"); assert(ttl.exists && ttl.remainingSeconds <= 60);
+    client.disconnect();
+});
+
 test("Feature: cache-provider-abstraction, Property 11: 跨实例可见性（Redis）", async () => {
     let sharedCounter = 0;
     await fc.assert(

@@ -43,7 +43,7 @@
   业务服务端口只在内部网络可达；浏览器、Next、服务间调用都不能把业务 host/port 当入口。
 ```
 
-默认CMS组合为Core、Portal、mosaic-admin与Redis，数据库/媒体使用持久化卷；业务服务是按需运行的独立进程。旧`optimus-ui`与Caddy部署形态仍有历史/开发用途，不是当前默认后台。文中order/marketing/partner等调用示例描述接入协议，不表示这些延期业务已默认开放。公开文档与包入口见[SDK指南](docs/SDK.md)。
+默认CMS组合为Core、Portal与mosaic-admin，数据库/认证状态/媒体使用持久化卷；Redis可选；业务服务是按需运行的独立进程。旧`optimus-ui`与Caddy部署形态仍有历史/开发用途，不是当前默认后台。文中order/marketing/partner等调用示例描述接入协议，不表示这些延期业务已默认开放。公开文档与包入口见[SDK指南](docs/SDK.md)。
 
 ## 2. 每一层做什么、依赖什么
 

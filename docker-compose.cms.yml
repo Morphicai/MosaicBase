@@ -1,6 +1,6 @@
 name: mosaic-cms
 
-# 默认 CMS 组合：SQLite（文件）+ Redis + Core + Portal + Admin（mosaic-admin）。
+# 默认 CMS 组合：SQLite（文件）+ Core + Portal + Admin（mosaic-admin），无需Redis。
 # 默认存储：内置本地文件系统（local provider，落命名卷）。MySQL / S3兼容对象存储为可选（见docker-compose.storage.yml）。
 # 启动：docker compose -f docker-compose.cms.yml up -d --build
 
@@ -9,22 +9,6 @@ x-common: &common
   networks: [cms]
 
 services:
-  redis:
-    <<: *common
-    image: mosaic-base-cache:local
-    build:
-      context: .
-      target: cache
-    command: [sh, -c, 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
-    volumes: [redis-data:/data]
-    healthcheck:
-      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
   core:
     <<: *common
     build:
@@ -37,11 +21,8 @@ services:
       DATABASE_PROVIDER: sqlite
       SQLITE_DATABASE_PATH: /data/sqlite/optimus.db
       DB_SYNCHRONIZE: "false"
-      CACHE_PROVIDER: redis
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
-      REDIS_DB: 1
+      CACHE_PROVIDER: memory
+      AUTH_STATE_PROVIDER: database
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
       STORAGE_DATA_DIR: /data/media
       MOSAIC_S3_ENDPOINT: ${MOSAIC_S3_ENDPOINT:-}
@@ -82,8 +63,6 @@ services:
       - sqlite-data:/data/sqlite
       - media-data:/data/media
       - core-logs:/app/logs
-    depends_on:
-      redis: { condition: service_healthy }
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:8084/api/setup/status').then(async r=>{const b=await r.json();process.exit(r.ok&&b.data?.databaseStatus?.connected===true&&b.data?.apiStatus?.status==='ok'?0:1)}).catch(()=>process.exit(1))"]
       interval: 10s
@@ -133,7 +112,6 @@ services:
       - "${MOSAIC_BIND_HOST:-127.0.0.1}:${MOSAIC_ADMIN_PORT:-8090}:8090"
 
 volumes:
-  redis-data:
   sqlite-data:
   media-data:
   core-logs:

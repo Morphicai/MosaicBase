@@ -35,6 +35,7 @@ export class SentryTypeOrmLogger implements TypeOrmLogger {
      * 记录查询日志
      */
     logQuery(query: string, parameters?: any[], queryRunner?: QueryRunner): void {
+        if (this.isAuthStateQuery(query)) return;
         // 只在开发环境记录查询日志
         if (process.env.NODE_ENV === "development") {
             this.logger.debug(`Query: ${query}`);
@@ -48,6 +49,16 @@ export class SentryTypeOrmLogger implements TypeOrmLogger {
      * 记录查询错误
      */
     logQueryError(error: string | Error, query: string, parameters?: any[], queryRunner?: QueryRunner): void {
+        if (this.isAuthStateQuery(query)) {
+            // Unique-key collisions are an expected part of atomic state creation.
+            const code = typeof error === "object" ? (error as any).code : undefined;
+            if (["ER_DUP_ENTRY", "SQLITE_CONSTRAINT_UNIQUE", "SQLITE_CONSTRAINT_PRIMARYKEY", "23505"].includes(code)) return;
+            this.logger.error("Authentication state database operation failed");
+            Sentry.captureException(new Error("Authentication state database operation failed"), {
+                tags: { component: "typeorm", errorType: "auth-state" },
+            });
+            return;
+        }
         const errorMessage = typeof error === "string" ? error : error.message;
         const errorObj = typeof error === "string" ? new Error(error) : error;
 
@@ -121,6 +132,14 @@ export class SentryTypeOrmLogger implements TypeOrmLogger {
      * 记录慢查询
      */
     logQuerySlow(time: number, query: string, parameters?: any[], queryRunner?: QueryRunner): void {
+        if (this.isAuthStateQuery(query)) {
+            this.logger.warn(`Authentication state query exceeded time limit (${time}ms)`);
+            Sentry.captureMessage("Authentication state slow query", {
+                level: "warning", tags: { component: "typeorm", errorType: "auth-state-slow" },
+                extra: { executionTime: time },
+            });
+            return;
+        }
         this.logger.warn(`Slow query detected (${time}ms): ${query}`);
 
         // 慢查询也上报到 Sentry（作为警告）
@@ -159,6 +178,10 @@ export class SentryTypeOrmLogger implements TypeOrmLogger {
      */
     log(level: "log" | "info" | "warn", message: any, queryRunner?: QueryRunner): void {
         const messageStr = typeof message === "string" ? message : String(message);
+        if (this.isAuthStateQuery(messageStr)) {
+            this.logger.log("Authentication state database event");
+            return;
+        }
         const isConnectionError =
             messageStr.includes("Unable to connect to the database") ||
             messageStr.includes("Connection lost") ||
@@ -210,5 +233,9 @@ export class SentryTypeOrmLogger implements TypeOrmLogger {
                 }
                 break;
         }
+    }
+
+    private isAuthStateQuery(query: string): boolean {
+        return /\bop_auth_state\b/i.test(query);
     }
 }

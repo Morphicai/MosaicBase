@@ -1285,7 +1285,7 @@ export function AuthWorkspaceView({
                                     {t.authenticationState}
                                 </dt>
                                 <dd>
-                                    {data.readiness.cacheProvider} ·{" "}
+                                    {data.readiness.authStateProvider} ·{" "}
                                     {data.readiness.atomicState
                                         ? t.atomicCache
                                         : t.developmentCache}

@@ -8,12 +8,12 @@
 | --- | --- | --- | --- |
 | 平台数据 | SQLite，独立命名卷 | SQLite；MySQL 需明确配置，PostgreSQL 运行时未纳入当前支持承诺 | [数据库配置](../packages/database-config/src/database-config.factory.ts) |
 | 对象存储 | local，媒体卷，原图与缩略图真实落盘 | 可选RustFS、R2、Supabase S3、AWS S3、TOS及阿里云OSS；云端实际验收分开，memory不持久化 | [配置与支持边界](STORAGE.md)、[本地存储](../packages/optimus-api/src/system/oss/local-storage.service.ts) |
-| 缓存与认证状态 | Redis；认证状态要求原子能力 | 单进程开发可用 memory；生产禁止认证状态降级为 memory | [缓存装配](../packages/optimus-api/src/system/cache/cache.factory.ts) |
+| 缓存与认证状态 | 普通缓存memory，认证状态database，随SQLite持久化 | Redis可显式选择；认证状态故障拒绝且不降级memory | [缓存与认证状态](CACHE.md)、[缓存装配](../packages/optimus-api/src/system/cache/cache.factory.ts) |
 | 身份与权限 | Core 维护平台账号、会话和授权 | 外部认证供应商提供证明，不能替代平台权限判断 | [认证架构](AUTH_ARCHITECTURE.md) |
 | 应用路由 | Portal/Admin → Core Gateway → 已登记应用 | Zone 页面与受控管理 iframe；完整 module loader 未完成 | [Gateway](GATEWAY_SCOPE_ROUTING.md)、[应用接入](APPLICATIONS.md) |
 | 应用数据 | 各应用自己的数据库和迁移 | Notes 是独立 SQLite 参考，不直读平台表 | [Notes](../examples/mosaic-notes/README.md) |
 
-[CMS Compose](../docker-compose.cms.yml)是默认安装组合：Redis、Core、Portal 和 mosaic-admin。旧 docker-compose.prod.yml、optimus-ui 和业务服务源码不是当前默认安装步骤。当前实测平台为 Linux arm64；配置工厂支持某个引擎或镜像可以构建，不等于该组合已经完成应用运行验收。
+[CMS Compose](../docker-compose.cms.yml)是默认安装组合：Core、Portal 和 mosaic-admin，无需Redis。旧 docker-compose.prod.yml、optimus-ui 和业务服务源码不是当前默认安装步骤。当前实测平台为 Linux arm64；配置工厂支持某个引擎或镜像可以构建，不等于该组合已经完成应用运行验收。
 
 MySQL全量迁移可执行，但当前CI报告实体与迁移结果有291条schema差异，尚未达到结构一致的发布条件；处理范围见[开源准备清单](../openspec/changes/public-build-open-source-readiness/tasks.md#3-ci基线收口)。默认SQLite/RustFS的验收不代替MySQL结构检查。
 

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # ─────────────────────────────────────────────────────────────────────────────
 # Mosaic Base 生产镜像：builder 构建全部依赖，runtime 分 target（core/portal/admin）。
-# 基础组合：SQLite（文件）+ Redis + Core（Nest）+ Portal（Next SSR）+ Admin（mosaic-admin Next SSR）。
+# 基础组合：SQLite（文件）+ Core（Nest）+ Portal（Next SSR）+ Admin（mosaic-admin Next SSR）；Redis可选。
 # 默认存储：内置本地文件系统（STORAGE_PROVIDER=local）；minio/aliyun 可选。
 # ─────────────────────────────────────────────────────────────────────────────
 

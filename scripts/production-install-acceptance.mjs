@@ -9,7 +9,7 @@ const root = resolve(import.meta.dirname, "..");
 const state = JSON.parse(readFileSync(process.argv[2], "utf8"));
 assert(
     existsSync(join(state.artifacts, "build-complete.json")),
-    "Finish the application and cache images first.",
+    "Finish the selected application images first.",
 );
 const artifacts = mkdtempSync(join(state.artifacts, "install-"));
 console.log("INSTALL_ARTIFACTS " + artifacts);
@@ -20,7 +20,7 @@ const safeEnv = Object.fromEntries(
 );
 const secret = () => randomBytes(32).toString("base64");
 const required = [
-    "REDIS_PASSWORD",
+    ...(state.withRedis ? ["REDIS_PASSWORD"] : []),
     "JWT_SECRET",
     "CLIENT_USER_JWT_SECRET",
     "CRYPTO_SECRET",
@@ -68,7 +68,7 @@ writeFileSync(
     JSON.stringify(
         {
             services: Object.fromEntries(
-                ["core", "portal", "admin", "cache"].map((target) => [
+                ["core", "portal", "admin", ...(state.withRedis ? ["cache"] : [])].map((target) => [
                     target === 'cache' ? 'redis' : target,
                     { image: state.imagePrefix + "-" + target + ":local" },
                 ]),
@@ -86,6 +86,7 @@ const base = [
     "/dev/null",
     "-f",
     join(state.context, "docker-compose.cms.yml"),
+    ...(state.withRedis ? ["-f", join(state.context, "docker-compose.redis.yml")] : []),
     "-f",
     overrides,
 ];
@@ -151,7 +152,7 @@ try {
             assert.match(missing.error, /Set |required|missing/i);
         },
     );
-    await check('patched cache image runs without root and retains distribution notices', async () => {
+    if (state.withRedis) await check('patched cache image runs without root and retains distribution notices', async () => {
         const image = state.imagePrefix + '-cache:local';
         const identity = await run(['run', '--rm', '--network', 'none', '--entrypoint', 'id', image, '-u']);
         assert.equal(identity.code, 0);

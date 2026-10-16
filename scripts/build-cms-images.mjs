@@ -57,6 +57,18 @@ export const dockerPatchPaths = [
     "packages/mosaic-admin/src/lib/server-api.ts",
     "packages/mosaic-admin/src/components/article-editor-form.tsx",
     "packages/optimus-next/src/app/api/health/route.ts",
+    "packages/cache-redis/src/redis-cache.service.ts",
+    "packages/optimus-api/src/system/cache/cache.factory.ts",
+    "packages/optimus-api/src/system/cache/cache.module.ts",
+    "packages/optimus-api/src/system/cache/auth-state-entry.entity.ts",
+    "packages/optimus-api/src/system/cache/database-auth-state.service.ts",
+    "packages/optimus-api/src/shared/database/sentry-typeorm-logger.ts",
+    "packages/optimus-api/src/migrations/1792100000000-DatabaseAuthState.ts",
+    "packages/optimus-api/src/system/client-auth/auth-control-plane.service.ts",
+    "packages/mosaic-admin/src/lib/auth-management.ts",
+    "packages/mosaic-admin/src/components/auth/auth-workspace.tsx",
+    "packages/optimus-next/src/components/docs/content.ts",
+    "docker-compose.redis.yml",
 ];
 const finished = (child) =>
     new Promise((yes, no) => {
@@ -67,7 +79,7 @@ const finished = (child) =>
                 : no(Error("Build subprocess failed (" + code + ")")),
         );
     });
-export async function prepareCmsBuild() {
+export async function prepareCmsBuild({ withRedis = false } = {}) {
     const artifacts = mkdtempSync(join(tmpdir(), "mosaic-container-"));
     const context = join(artifacts, "source");
     mkdirSync(context);
@@ -106,13 +118,14 @@ export async function prepareCmsBuild() {
         encoding: "utf8",
     }).trim();
     const imagePrefix = "mosaic-acceptance-" + randomUUID().slice(0, 8);
-    const state = { artifacts, context, baseCommit, hashes, imagePrefix };
+    const state = { artifacts, context, baseCommit, hashes, imagePrefix, withRedis };
     writeFileSync(
         join(artifacts, "build-state.json"),
         JSON.stringify(state, null, 2),
     );
+    const targets = ["core", "portal", "admin", ...(withRedis ? ["cache"] : [])];
     const target = Object.fromEntries(
-        ["core", "portal", "admin", "cache"].map((name) => [
+        targets.map((name) => [
             name,
             {
                 context,
@@ -126,7 +139,7 @@ export async function prepareCmsBuild() {
         join(artifacts, "bake.json"),
         JSON.stringify(
             {
-                group: { default: { targets: ["core", "portal", "admin", "cache"] } },
+                group: { default: { targets } },
                 target,
             },
             null,
@@ -160,7 +173,7 @@ export async function buildCmsImages(state) {
     );
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
-    const state = await prepareCmsBuild();
+    const state = await prepareCmsBuild({ withRedis: process.argv.includes("--with-redis") });
     console.log("BUILD_STATE " + join(state.artifacts, "build-state.json"));
     await buildCmsImages(state);
     console.log("BUILD_COMPLETE " + state.imagePrefix);

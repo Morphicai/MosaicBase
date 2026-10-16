@@ -59,16 +59,20 @@ describe("AuthControlPlaneService", () => {
     it.each([
         ["better-sqlite3", "/tmp/runtime.sqlite", "redis", true, true],
         ["better-sqlite3", ":memory:", "redis", false, true],
-        ["better-sqlite3", "/tmp/runtime.sqlite", "memory", false, true],
+        ["better-sqlite3", "/tmp/runtime.sqlite", "memory", true, true],
         ["mysql", "mosaic", "redis", true, false],
     ])("reports %s/%s with %s by its persistence and atomic-state prerequisites", (type, database, cache, ready, single) => {
-        const previous = process.env.CACHE_PROVIDER;
+        const previous = process.env.CACHE_PROVIDER, previousState = process.env.AUTH_STATE_PROVIDER;
         process.env.CACHE_PROVIDER = String(cache);
+        delete process.env.AUTH_STATE_PROVIDER;
         try {
             const { service } = setup();
             (service as any).connections.manager.connection = { options: { type, database } };
-            expect(service.readiness()).toMatchObject({ productionReady: ready, requiresSingleInstance: single, atomicState: cache === "redis" });
-        } finally { if (previous === undefined) delete process.env.CACHE_PROVIDER; else process.env.CACHE_PROVIDER = previous; }
+            expect(service.readiness()).toMatchObject({ productionReady: ready, requiresSingleInstance: single, authStateProvider: "database", atomicState: database !== ":memory:" });
+        } finally {
+            if (previous === undefined) delete process.env.CACHE_PROVIDER; else process.env.CACHE_PROVIDER = previous;
+            if (previousState === undefined) delete process.env.AUTH_STATE_PROVIDER; else process.env.AUTH_STATE_PROVIDER = previousState;
+        }
     });
 
     it("imports without publishing, allows publication before optional trial and distinguishes binding pause/revoke", async () => {

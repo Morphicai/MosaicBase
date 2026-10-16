@@ -4,11 +4,10 @@
 
 ## 1. 项目与服务
 
-默认在同一个Zeabur项目、同一个环境中创建四个服务。三个应用都关联本仓库、同一分支/候选提交，构建根目录保持仓库根，不能设为packages下的应用目录。采用RustFS时增加一个独立对象服务；采用R2、Supabase、AWS S3或TOS时配置Core连接云端私有桶，详见[文件存储](STORAGE.md)。
+默认在同一个Zeabur项目、同一个环境中创建三个应用服务，默认无需Redis。三个应用都关联本仓库、同一分支/候选提交，构建根目录保持仓库根，不能设为packages下的应用目录。采用RustFS时增加一个独立对象服务；采用R2、Supabase、AWS S3或TOS时配置Core连接云端私有桶，详见[文件存储](STORAGE.md)。
 
 | 服务名 | 来源与Dockerfile | 服务端口 | 公网域名 | 持久卷 |
 | --- | --- | --- | --- | --- |
-| redis | Zeabur的Redis数据库模板 | 按模板显示，通常6379/TCP | 不绑定 | 检查模板已为Redis数据目录挂卷 |
 | core | 本仓库，Dockerfile.core | 8084 | 不绑定 | **首次启动前挂载/data** |
 | portal | 本仓库，Dockerfile.portal | 8086 | C端域名 | 无 |
 | admin | 本仓库，Dockerfile.admin | 8090 | 后台域名 | 无 |
@@ -19,7 +18,6 @@ flowchart LR
     Operator[管理员] -->|HTTPS| Admin[Admin]
     Portal -->|私网 API| Core[Core]
     Admin -->|私网 API| Core
-    Core --> Redis[Redis]
     Core --> Data[("/data：SQLite 与媒体")]
 ```
 
@@ -29,10 +27,10 @@ Zeabur可以按服务名选择Dockerfile，也支持显式指定路径。本指�
 
 ## 2. 先确定地址
 
-1. 部署Redis，查看实际版本、私网hostname、端口、密码与卷。默认生产基线是Redis7.4.11；使用其它版本需核对实际运行，不因平台有模板就扩大支持矩阵。
+1. 默认无需缓存服务；Core使用SQLite保存认证状态。需要Redis时按[可选配置](CACHE.md)增加同项目服务，并核对私网hostname、端口、密码、版本与卷。
 2. 创建三个Git服务，关联仓库；先配置对应Dockerfile路径，再部署。若初次自动部署因缺变量失败，补齐后Redeploy，不取消校验或启用测试绕过。
 3. 在Networking → Private读取Core、Portal和Admin的真实hostname。可显示类似core.zeabur.internal，但**不能根据服务显示名推导**；改显示名也不保证hostname变化。[官方私网说明](https://zeabur.com/docs/en-US/deploy/networking/private-networking)
-4. 给Portal和Admin各绑定一个域名，可先用控制台生成的zeabur.app域名，也可使用自己的域名。两者使用HTTPS，Core和Redis不生成公网入口。[公网与域名](https://zeabur.com/docs/en-US/deploy/networking/public-networking)
+4. 给Portal和Admin各绑定一个域名，可先用控制台生成的zeabur.app域名，也可使用自己的域名。两者使用HTTPS，Core与可选Redis不生成公网入口。[公网与域名](https://zeabur.com/docs/en-US/deploy/networking/public-networking)
 
 以下仅用示例域名说明地址归属：
 
@@ -60,7 +58,7 @@ Core模板默认local。选择对象存储时，将[S3变量模板](../deploy/st
 | 配置组 | 填写方式 |
 | --- | --- |
 | 数据库/媒体 | DATABASE_PROVIDER=sqlite、SQLITE_DATABASE_PATH=/data/sqlite/optimus.db、STORAGE_PROVIDER=local、STORAGE_DATA_DIR=/data/media；保持默认路径 |
-| Redis | CACHE_PROVIDER=redis，REDIS_HOST/PORT/PASSWORD映射到实际Redis模板连接信息，REDIS_DB=1。不要用localhost，也不要用Core的PORT作为Redis端口 |
+| 缓存与认证状态 | 默认CACHE_PROVIDER=memory、AUTH_STATE_PROVIDER=database，不需要Redis变量；显式Redis按[配置说明](CACHE.md)填写REDIS_HOST/PORT/PASSWORD |
 | Core自身API | OPTIMUS_API_BASE_URL和OPTIMUS_API_URL填http://实际Core私网hostname:8084/api；GATEWAY_PUBLIC_ORIGIN填相同地址但不带/api |
 | 服务探测 | MOSAIC_ADMIN_BASE_URL填http://实际Admin私网hostname:8090；OPTIMUS_NEXT_BASE_URL填http://实际Portal私网hostname:8086 |
 | 公开站点与认证 | SITE_PUBLIC_URL和AUTH_PUBLIC_ORIGIN填Portal的HTTPS origin；SITE_DOMAIN填Admin的HTTPS origin；均不带路径/尾部/api |
@@ -68,7 +66,7 @@ Core模板默认local。选择对象存储时，将[S3变量模板](../deploy/st
 
 Zeabur直接启动容器，不执行Compose的变量映射；因此这里填写实际消费key `AUTH_PUBLIC_ORIGIN`，不能只填Compose输入用的MOSAIC_AUTH_PUBLIC_ORIGIN。同理，MOSAIC_BIND_HOST和MOSAIC_PORTAL_PORT不是Zeabur的绑定设置。平台监听使用PORT，Core入口将其传给APP_PORT并绑定0.0.0.0。
 
-签名/加密秘密各自使用独立随机值：JWT_SECRET、CLIENT_USER_JWT_SECRET、CRYPTO_SECRET、SERVICE_TOKEN_SECRET、OPTIMUS_INTERNAL_CALL_SECRET、MOSAIC_PREVIEW_SECRET至少32字符。AUTH_SECRET_ENCRYPTION_KEY和AUTH_IDENTIFIER_LOOKUP_KEY分别为32随机字节的标准Base64。Redis密码使用该实例实际配置。所有秘密跨Redeploy/Restart保持稳定，不能每次启动重新生成。
+签名/加密秘密各自使用独立随机值：JWT_SECRET、CLIENT_USER_JWT_SECRET、CRYPTO_SECRET、SERVICE_TOKEN_SECRET、OPTIMUS_INTERNAL_CALL_SECRET、MOSAIC_PREVIEW_SECRET至少32字符。AUTH_SECRET_ENCRYPTION_KEY和AUTH_IDENTIFIER_LOOKUP_KEY分别为32随机字节的标准Base64。仅启用Redis时填写该实例实际密码。所有秘密跨Redeploy/Restart保持稳定，不能每次启动重新生成。
 
 ### Portal与Admin
 
@@ -81,17 +79,17 @@ Zeabur直接启动容器，不执行Compose的变量映射；因此这里填写�
 
 ## 4. 持久卷、权限与健康
 
-**先给Core挂载/data，再进行Setup或上传。** 该卷内保存SQLite与媒体；不能挂到/app、/app/node_modules或应用构建目录。Portal/Admin通过API访问文件，不需要共享Core的卷。Redis使用模板自己的卷，不能与Core共用。[Zeabur卷说明](https://zeabur.com/docs/en-US/operations/data/volumes)
+**先给Core挂载/data，再进行Setup或上传。** 该卷内保存SQLite与媒体；不能挂到/app、/app/node_modules或应用构建目录。Portal/Admin通过API访问文件，不需要共享Core的卷。启用Redis时使用模板自己的卷，不能与Core共用。[Zeabur卷说明](https://zeabur.com/docs/en-US/operations/data/volumes)
 
 Core托管入口仅为/data/sqlite和/data/media准备目录权限，然后切换node用户运行主进程；不会递归改写文件或重置已有数据。日志仍写镜像内/app/logs及标准输出，持久日志不是/data卷的恢复承诺。现有数据若来自其它UID/实例，应走明确的数据迁移流程，不以递归改权限或重新Setup代替。
 
-Zeabur默认检查TCP监听。可在Settings的Health Check中设置Core的/api/setup/status、Portal和Admin的/api/health。Core安装前也应可探测；查看响应中的数据库状态及迁移日志，不能只看到HTTP200就认定全部业务正常。平台不会执行Compose的depends_on，因此先等Redis可用，再启动Core，最后启动Portal/Admin。[官方健康检查](https://zeabur.com/docs/en-US/operations/monitoring/health-checks)
+Zeabur默认检查TCP监听。可在Settings的Health Check中设置Core的/api/setup/status、Portal和Admin的/api/health。Core安装前也应可探测；查看响应中的数据库状态及迁移日志，不能只看到HTTP200就认定全部业务正常。平台不会执行Compose的depends_on，默认先启动Core，等健康后启动Portal/Admin；显式启用Redis时先等待Redis健康。[官方健康检查](https://zeabur.com/docs/en-US/operations/monitoring/health-checks)
 
 默认SQLite/local组合只运行一个Core实例。挂卷服务采用Recreate，会有重启中断，不宣称零停机或水平扩容。保留卷重启不是完整跨实例备份恢复；T09仍延期。
 
 ## 5. 首次安装与访问
 
-1. Redis和Core就绪后启动Portal/Admin，确认三个应用的健康及Core日志无迁移/连接失败。
+1. Core就绪后启动Portal/Admin，确认三个应用的健康及Core日志无迁移/连接失败。
 2. 在后台域名打开/setup，创建自己的站点与管理员，再用真实验证码登录；没有固定默认账号。
 3. 在站点配置核对公开域名、品牌、SEO与语言。已安装实例的站点配置不会因环境变量变化自动覆盖，需要在后台更新。
 4. 上传一张真实图片、创建文章、保存草稿并打开预览；预览应指向Portal域名，匿名不能读取未发布草稿/私有图片。
@@ -106,7 +104,7 @@ Zeabur默认检查TCP监听。可在Settings的Health Check中设置Core的/api/
 | 症状 | 检查 |
 | --- | --- |
 | 三个服务都是后台或日志没有Docker构建 | 检查各自ZBPACK_DOCKERFILE_PATH、仓库根目录和服务来源，移除冲突的ZBPACK_IGNORE_DOCKERFILE；不要把完整文件名填进NAME变量 |
-| 卡在Deploying/502 | PORT与Networking显示端口一致，监听0.0.0.0；检查Redis、Core迁移及先后启动情况 |
+| 卡在Deploying/502 | PORT与Networking显示端口一致，监听0.0.0.0；检查Core迁移及先后启动情况；仅显式Redis模式检查Redis连接 |
 | 后台写操作403 | MOSAIC_ADMIN_PUBLIC_URL必须与浏览器HTTPS origin完全一致，不含额外路径 |
 | 图片/数据库重启后消失 | Core的/data是否在首次写入前挂载；不要先删卷再重启 |
 | EACCES | 确认使用Dockerfile.core的入口；仅挂载/data；现有文件权限问题需明确迁移处理，不取消非root应用身份 |

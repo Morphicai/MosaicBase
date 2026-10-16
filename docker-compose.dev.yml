@@ -16,12 +16,13 @@ services:
 
   # 可选RustFS使用docker-compose.storage.yml或Dockerfile.rustfs；基础开发不需要对象存储。
 
-  # Auth 事务、撤销和 OTP/限流状态。开发环境保留标准 Redis 6379 端口。
+  # 可选Redis调试服务：docker compose -f docker-compose.dev.yml --profile redis up -d
   redis:
-    image: redis:7-alpine
+    profiles: [redis]
+    image: redis:7.4.11-alpine
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     command: redis-server --appendonly yes
     volumes:
       - redis_dev_data:/data

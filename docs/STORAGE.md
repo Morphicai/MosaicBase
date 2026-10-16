@@ -22,7 +22,7 @@ Endpoint与region以对应控制台为准，示例里的hostname必须替换。T
 
 ## S3环境变量
 
-将[无秘密值模板](../deploy/storage/s3.env.example)中的配置合并到Core环境，保留原有数据库、认证、Redis与站点配置。
+将[无秘密值模板](../deploy/storage/s3.env.example)中的配置合并到Core环境，保留原有数据库、认证状态与站点配置。
 
 | 变量 | 含义 |
 | --- | --- |
@@ -44,7 +44,7 @@ Supabase使用Storage设置中生成的**S3访问密钥对**，不是anon/publis
 
 ## Docker中的RustFS
 
-默认[CMS Compose](../docker-compose.cms.yml)仍是四个服务。需要自部署对象存储时追加[存储编排](../docker-compose.storage.yml)：
+默认[CMS Compose](../docker-compose.cms.yml)默认是三个应用服务，无需Redis。需要自部署对象存储时追加[存储编排](../docker-compose.storage.yml)：
 
 ```sh
 # 先按自部署指南填写基础配置，再填写S3访问密钥对；不使用公共默认口令。
@@ -60,8 +60,8 @@ docker compose -f docker-compose.cms.yml -f docker-compose.storage.yml ps
 
 ## Zeabur中的选择
 
-- 使用local：按[Zeabur指南](ZEABUR.md)部署Core、Portal、Admin、Redis即可。
-- 使用云存储：仍是这四个服务，将对应S3配置填到Core，不另部署RustFS。
+- 使用local：按[Zeabur指南](ZEABUR.md)部署Core、Portal、Admin即可，Redis按需启用。
+- 使用云存储：仍是这三个服务，将对应S3配置填到Core，不另部署RustFS。
 - 使用RustFS：增加一个关联同仓库根的服务，选`Dockerfile.rustfs`，首次启动前挂载它自己的`/data`；按照[rustfs.env.example](../deploy/storage/rustfs.env.example)填写变量。Core的S3访问密钥与该服务对应，endpoint使用面板显示的RustFS私网hostname，先等RustFS健康再启动Core。
 
 Core启动校验接受上述provider，缺配置只报告字段名。Portal/Admin不需要存储访问密钥；它们通过Core API访问媒体。

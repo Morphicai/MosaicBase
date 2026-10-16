@@ -61,6 +61,7 @@ export type AuthDispute = {
 export type AuthReadiness = {
     databaseProvider: string;
     cacheProvider: string;
+    authStateProvider: string;
     persistentDatabase: boolean;
     atomicState: boolean;
     requiresSingleInstance: boolean;

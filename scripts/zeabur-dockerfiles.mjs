@@ -18,7 +18,7 @@ export function zeaburDockerfile(source, role) {
     'COPY --chmod=755 deploy/zeabur/entrypoint.sh /usr/local/bin/mosaic-zeabur\n' +
     'COPY deploy/zeabur/check-env.mjs /usr/local/lib/mosaic-zeabur/check-env.mjs\n' +
     `ENV PORT=${port} HOSTNAME=0.0.0.0\n` +
-    (role === 'core' ? 'ENV APP_PORT=8084 APP_LISTEN_HOST=0.0.0.0 DATABASE_PROVIDER=sqlite SQLITE_DATABASE_PATH=/data/sqlite/optimus.db STORAGE_PROVIDER=local STORAGE_DATA_DIR=/data/media CACHE_PROVIDER=redis REDIS_DB=1 LOG_DIR=/app/logs DB_SYNCHRONIZE=false TEST_MODE=false BYPASS_CAPTCHA=false BACKUP_ENABLED=false\n' : '') +
+    (role === 'core' ? 'ENV APP_PORT=8084 APP_LISTEN_HOST=0.0.0.0 DATABASE_PROVIDER=sqlite SQLITE_DATABASE_PATH=/data/sqlite/optimus.db STORAGE_PROVIDER=local STORAGE_DATA_DIR=/data/media CACHE_PROVIDER=memory AUTH_STATE_PROVIDER=database LOG_DIR=/app/logs DB_SYNCHRONIZE=false TEST_MODE=false BYPASS_CAPTCHA=false BACKUP_ENABLED=false\n' : '') +
     `ENTRYPOINT ["/usr/local/bin/mosaic-zeabur", "${role}"]\n`;
 }
 

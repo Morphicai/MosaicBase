@@ -12,7 +12,7 @@
 | 账号与治理 | Setup、账号/角色、认证接入、服务登记/启停与受控嵌入管理 |
 | 应用开发 | 业务、认证和服务端 SDK，独立持久化 Notes 示例与应用开发 Skill |
 
-首次公开 alpha 尚未发布，仓库当前仍为私有。已验收的默认生产组合为 Linux arm64、Node 22、SQLite、本地媒体存储和 Redis 7.4.11。完整 C 端 Zone 用户流程、仓库外应用/package 交付与公开发布仍在计划中，具体状态见[交付范围](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。
+首次公开 alpha 尚未发布，仓库当前仍为私有。已验收的默认生产组合为 Linux arm64、Node 22、SQLite、本地媒体存储与数据库认证状态，Redis为可选后端。完整 C 端 Zone 用户流程、仓库外应用/package 交付与公开发布仍在计划中，具体状态见[交付范围](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。
 
 ## 自部署
 
@@ -20,7 +20,7 @@
 
 当前不依赖已发布的镜像、公共 npm SDK 包或托管演示。源码构建与 SDK 安装来源分别见[部署指南](docs/SELF_HOSTING.md)和[SDK 指南](docs/SDK.md)。
 
-通过Zeabur部署见[专用指南](docs/ZEABUR.md)：三个应用服务分别选择Dockerfile.core/portal/admin，配置同项目Redis、私网变量、Core数据卷和两个HTTPS域名。
+通过Zeabur部署见[专用指南](docs/ZEABUR.md)：三个应用服务分别选择Dockerfile.core/portal/admin，配置私网变量、Core数据卷和两个HTTPS域名，默认无需Redis。
 
 ## 开发入口
 

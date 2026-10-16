@@ -19,6 +19,8 @@ export interface RedisCacheConfig {
     defaultTtlSeconds?: number;
     /** 重连尝试间隔（秒），对应环境变量 CACHE_REDIS_RECONNECT_INTERVAL_SECONDS（Requirement 7.4） */
     reconnectIntervalSeconds?: number;
+    /** Authentication state must fail closed instead of treating outages as cache misses. */
+    strictErrors?: boolean;
 }
 
 const DEFAULT_TTL_SECONDS = 300;
@@ -48,9 +50,10 @@ function isRedisInstance(connection: RedisOptions | Redis): connection is Redis 
  * 可插拔实现：委托给 ioredis 客户端。
  * 通过与第三方实现相同的 register() 路径注册自己（Requirement 9.4）。
  *
- * 运行期连接失败的处理原则（Requirement 7.2、7.3）：所有读写操作各自
+ * 普通缓存的连接失败处理（Requirement 7.2、7.3）：所有读写操作各自
  * try/catch，连接不可用时读操作返回未命中、写操作静默视为失败，绝不向
  * 调用方抛出未处理异常；`healthCheck()` 如实反映 ioredis 当前的连接状态。
+ * strictErrors用于认证状态：读写失败均拒绝，丢弃上游命令内容，不做缓存降级。
  *
  * 注意：这与 Cache_Factory 的"构造失败降级"（Requirement 7.1）是不同的
  * 失败模式——ioredis 的连接建立本身是异步的，`new Redis(options)` 不会
@@ -61,8 +64,10 @@ function isRedisInstance(connection: RedisOptions | Redis): connection is Redis 
 export class RedisCacheService implements IAtomicCacheService {
     private readonly client: Redis;
     private readonly defaultTtlSeconds: number;
+    private readonly strictErrors: boolean;
 
     constructor(config: RedisCacheConfig) {
+        this.strictErrors = config.strictErrors === true;
         this.defaultTtlSeconds =
             config.defaultTtlSeconds ?? readEnvInt("CACHE_DEFAULT_TTL_SECONDS", DEFAULT_TTL_SECONDS);
 
@@ -74,6 +79,7 @@ export class RedisCacheService implements IAtomicCacheService {
                     readEnvInt("CACHE_REDIS_RECONNECT_INTERVAL_SECONDS", DEFAULT_RECONNECT_INTERVAL_SECONDS)) * 1000;
             this.client = new Redis({
                 ...config.connection,
+                ...(this.strictErrors ? { maxRetriesPerRequest: 1, commandTimeout: 5000 } : {}),
                 retryStrategy: () => reconnectIntervalMs,
             });
         }
@@ -84,21 +90,14 @@ export class RedisCacheService implements IAtomicCacheService {
     }
 
     async set(namespace: string, key: string, value: CacheValue, options?: CacheSetOptions): Promise<void> {
-        let serialized: string | undefined;
-        try {
-            serialized = JSON.stringify(value);
-        } catch (cause) {
-            throw new CacheSerializationError(namespace, key, cause);
-        }
-        if (serialized === undefined) {
-            throw new CacheSerializationError(namespace, key, new Error("value is undefined"));
-        }
+        const serialized = this.serialize(namespace, key, value);
 
         const ttlSeconds = options?.ttlSeconds ?? this.defaultTtlSeconds;
         const storeKey = buildCacheKey(namespace, key);
         try {
             await this.client.set(storeKey, serialized, "EX", ttlSeconds);
         } catch {
+            if (this.strictErrors) throw new Error("Redis authentication state write failed");
             // Requirement 7.2：连接不可用时静默视为写入失败，不抛异常
         }
     }
@@ -118,6 +117,7 @@ export class RedisCacheService implements IAtomicCacheService {
             }
             return { hit: true, value: JSON.parse(raw) as T };
         } catch {
+            if (this.strictErrors) throw new Error("Redis authentication state read failed");
             // Requirement 7.2：连接不可用时视为未命中，不抛异常
             return { hit: false };
         }
@@ -128,6 +128,7 @@ export class RedisCacheService implements IAtomicCacheService {
         try {
             return (await this.client.exists(storeKey)) === 1;
         } catch {
+            if (this.strictErrors) throw new Error("Redis authentication state lookup failed");
             return false;
         }
     }
@@ -137,6 +138,7 @@ export class RedisCacheService implements IAtomicCacheService {
         try {
             await this.client.del(storeKey);
         } catch {
+            if (this.strictErrors) throw new Error("Redis authentication state deletion failed");
             // 同 set()：连接不可用时静默失败
         }
     }
@@ -155,6 +157,7 @@ export class RedisCacheService implements IAtomicCacheService {
             }
             return { exists: true, remainingSeconds: Math.ceil(remainingMs / 1000) };
         } catch {
+            if (this.strictErrors) throw new Error("Redis authentication state TTL read failed");
             return { exists: false };
         }
     }
@@ -166,33 +169,35 @@ export class RedisCacheService implements IAtomicCacheService {
     async requireHealthy(): Promise<void> {
         try {
             await this.client.ping();
-        } catch (error) {
-            throw new Error(`Redis cache is unavailable: ${(error as Error).message}`);
+        } catch {
+            throw new Error("Redis cache is unavailable");
         }
     }
 
     async setIfAbsent(namespace: string, key: string, value: CacheValue, options?: CacheSetOptions): Promise<boolean> {
         const serialized = this.serialize(namespace, key, value);
         const ttlSeconds = options?.ttlSeconds ?? this.defaultTtlSeconds;
-        const result = await this.client.set(buildCacheKey(namespace, key), serialized, "EX", ttlSeconds, "NX");
+        const result = await this.atomic(() => this.client.set(buildCacheKey(namespace, key), serialized, "EX", ttlSeconds, "NX"));
         return result === "OK";
     }
 
     async consume<T = CacheValue>(namespace: string, key: string): Promise<CacheGetResult<T>> {
-        const raw = await this.client.eval(
-            "local value = redis.call('GET', KEYS[1]); if value then redis.call('DEL', KEYS[1]); end; return value;",
+        const values = await this.atomic(() => this.client.eval(
+            "local value = redis.call('GET', KEYS[1]); if value then redis.call('DEL', KEYS[1]); return {value}; end; return {};",
             1,
             buildCacheKey(namespace, key),
-        ) as string | null;
-        if (raw === null) return { hit: false };
-        return { hit: true, value: JSON.parse(raw) as T };
+        )) as string[];
+        if (!values.length) return { hit: false };
+        return { hit: true, value: JSON.parse(values[0]) as T };
     }
 
     async increment(namespace: string, key: string, windowSeconds: number): Promise<number> {
         const storeKey = buildCacheKey(namespace, key);
-        const count = await this.client.incr(storeKey);
-        if (count === 1) await this.client.expire(storeKey, Math.max(1, windowSeconds));
-        return count;
+        return Number(await this.atomic(() => this.client.eval("local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]); end; return n;", 1, storeKey, Math.max(1, windowSeconds))));
+    }
+
+    private async atomic<T>(operation: () => Promise<T>): Promise<T> {
+        try { return await operation(); } catch { throw new Error("Redis authentication state operation failed"); }
     }
 
     private serialize(namespace: string, key: string, value: CacheValue): string {
@@ -201,7 +206,9 @@ export class RedisCacheService implements IAtomicCacheService {
             if (serialized === undefined) throw new Error("value is undefined");
             return serialized;
         } catch (cause) {
-            throw new CacheSerializationError(namespace, key, cause);
+            throw this.strictErrors
+                ? new CacheSerializationError("auth-state", "redacted", new Error("Value is not serializable"))
+                : new CacheSerializationError(namespace, key, cause);
         }
     }
 }

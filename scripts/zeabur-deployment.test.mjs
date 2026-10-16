@@ -8,13 +8,12 @@ import { configurationIssues } from '../deploy/zeabur/check-env.mjs';
 
 const secret = 'synthetic-runtime-only-secret-value-1234567890';
 const valid = () => ({
-  NODE_ENV: 'production', PORT: '8084', DATABASE_PROVIDER: 'sqlite', CACHE_PROVIDER: 'redis', STORAGE_PROVIDER: 'local',
+  NODE_ENV: 'production', PORT: '8084', DATABASE_PROVIDER: 'sqlite', CACHE_PROVIDER: 'memory', AUTH_STATE_PROVIDER: 'database', STORAGE_PROVIDER: 'local',
   SQLITE_DATABASE_PATH: '/data/sqlite/optimus.db', STORAGE_DATA_DIR: '/data/media',
   DB_SYNCHRONIZE: 'false', TEST_MODE: 'false', BYPASS_CAPTCHA: 'false', BACKUP_ENABLED: 'false',
   JWT_SECRET: secret, CLIENT_USER_JWT_SECRET: secret, CRYPTO_SECRET: secret, SERVICE_TOKEN_SECRET: secret,
-  OPTIMUS_INTERNAL_CALL_SECRET: secret, MOSAIC_PREVIEW_SECRET: secret, REDIS_PASSWORD: secret,
+  OPTIMUS_INTERNAL_CALL_SECRET: secret, MOSAIC_PREVIEW_SECRET: secret,
   AUTH_SECRET_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'), AUTH_IDENTIFIER_LOOKUP_KEY: Buffer.alloc(32, 2).toString('base64'),
-  REDIS_HOST: 'redis.test.internal', REDIS_PORT: '6379',
   MOSAIC_ADMIN_BASE_URL: 'http://admin.test.internal:8090', OPTIMUS_NEXT_BASE_URL: 'http://portal.test.internal:8086',
   OPTIMUS_API_BASE_URL: 'http://core.test.internal:8084/api', OPTIMUS_API_URL: 'http://core.test.internal:8084/api',
   GATEWAY_PUBLIC_ORIGIN: 'http://core.test.internal:8084', AUTH_PUBLIC_ORIGIN: 'https://site.example.com',
@@ -57,6 +56,18 @@ test('dashboard templates accept completed placeholders and provider-issued Redi
 test('PORT is taken from the platform and invalid values fail before binding', () => {
   for (const value of ['', '0', '65536', '8080suffix']) assert(configurationIssues('portal', { ...valid(), PORT: value }).some(issue => issue.startsWith('PORT:')));
   assert.deepEqual(configurationIssues('core', { ...valid(), PORT: '18084' }), []);
+});
+
+test('Redis is optional and only selected backends require Redis configuration', () => {
+  const defaults = valid(); delete defaults.CACHE_PROVIDER; delete defaults.AUTH_STATE_PROVIDER;
+  assert.deepEqual(configurationIssues('core', defaults), []);
+  for (const selected of [{ CACHE_PROVIDER: 'redis' }, { AUTH_STATE_PROVIDER: 'redis' }, { CACHE_PROVIDER: 'redis', AUTH_STATE_PROVIDER: 'redis' }]) {
+    const env = { ...valid(), ...selected };
+    for (const key of ['REDIS_HOST', 'REDIS_PORT', 'REDIS_PASSWORD']) assert(configurationIssues('core', env).some(issue => issue.startsWith(key + ':')));
+    assert.deepEqual(configurationIssues('core', { ...env, REDIS_HOST: 'redis.test.internal', REDIS_PORT: '6379', REDIS_DB: '0', REDIS_PASSWORD: secret }), []);
+  }
+  assert(configurationIssues('core', { ...valid(), AUTH_STATE_PROVIDER: 'memory' }).some(issue => issue.startsWith('AUTH_STATE_PROVIDER:')));
+  assert(configurationIssues('core', { ...valid(), CACHE_PROVIDER: 'unknown' }).some(issue => issue.startsWith('CACHE_PROVIDER:')));
 });
 
 test('hosted storage accepts all five S3 profiles and checks secret fields without logging values', () => {

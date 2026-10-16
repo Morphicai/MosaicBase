@@ -106,6 +106,6 @@ Google 等由供应商目录提供，后台不提供直连来源。Better Auth �
 
 Fixture、真实本地服务、真实云授权分别记录。二维码/设备确认可扩展，但没有实际扫码供应商；云社交、投递和跨供应商证明对照按各自条件验收，不能由目录开关推断完成。
 
-结构由各服务统一 TypeORM 迁移维护。SQLite/Memory 适合单进程开发；持久化SQLite文件与Redis是单实例的基础形态，生产认证状态要求共享原子缓存及独立密钥边界。readiness分别报告实际数据库持久化、原子状态和实例限制，条件满足不代替部署、HTTPS、持久化或供应商验收。Auth Core 独立部署、原生 SMS、PostgreSQL 运行时适配等仍在 [待办索引](../TASKS.md)。
+结构由各服务统一 TypeORM 迁移维护。默认单实例采用持久化SQLite文件与数据库原子认证状态，普通缓存使用memory。Redis是可选后端；生产认证状态要求原子语义、明确故障和独立密钥边界，配置见[缓存与认证状态](CACHE.md)。readiness分别报告实际数据库持久化、原子状态和实例限制，条件满足不代替部署、HTTPS、持久化或供应商验收。Auth Core 独立部署、原生 SMS、PostgreSQL 运行时适配等仍在 [待办索引](../TASKS.md)。
 
 [验收指南](AUTH_ACCEPTANCE.md) 提供可复用入口，日期、失败原因与影响在 [历史区](history/README.md)。正式约定见 [OpenSpec 主规范](../openspec/specs)，实现与相关导出类型/源码核对。

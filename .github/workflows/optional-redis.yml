@@ -1,0 +1,31 @@
+name: Optional Redis runtime
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  authentication-state:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.3
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --filter '@mosaic-base/core...' --frozen-lockfile
+      - name: Build workspace dependencies
+        run: pnpm -r --filter '@mosaic-base/core^...' --if-present run build
+      - name: Redis cache and strict authentication contract
+        run: pnpm --filter @mosaic-base/cache-redis test
+      - name: SQLite state, migration, readiness, Setup and sessions
+        run: >-
+          pnpm --filter @mosaic-base/core exec jest --config jest.unit.config.js --runInBand --runTestsByPath
+          src/system/cache/__tests__/database-auth-state.spec.ts
+          src/system/cache/__tests__/auth-state-logging.spec.ts
+          src/migrations/__tests__/database-auth-state.migration.spec.ts
+          src/system/client-auth/__tests__/auth-control-plane.service.spec.ts
+          src/system/setup/setup.sqlite-integration.spec.ts
+          src/system/client-auth/__tests__/auth-state-store.spec.ts
+          src/system/client-auth/__tests__/client-session.service.spec.ts
+          src/system/cache/__tests__/cache.module.spec.ts
+      - run: pnpm check:zeabur

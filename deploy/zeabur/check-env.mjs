@@ -26,7 +26,7 @@ export function configurationIssues(role, env) {
       required(key);
       if (env[key] && (!/^[A-Za-z0-9+/]{43}=$/.test(env[key]) || Buffer.from(env[key], 'base64').length !== 32)) issues.push(key + ': expected Base64 encoding of 32 random bytes');
     }
-    for (const [key, value] of Object.entries({ DATABASE_PROVIDER: 'sqlite', CACHE_PROVIDER: 'redis', SQLITE_DATABASE_PATH: '/data/sqlite/optimus.db', STORAGE_DATA_DIR: '/data/media', DB_SYNCHRONIZE: 'false', TEST_MODE: 'false', BYPASS_CAPTCHA: 'false', BACKUP_ENABLED: 'false' })) {
+    for (const [key, value] of Object.entries({ DATABASE_PROVIDER: 'sqlite', SQLITE_DATABASE_PATH: '/data/sqlite/optimus.db', STORAGE_DATA_DIR: '/data/media', DB_SYNCHRONIZE: 'false', TEST_MODE: 'false', BYPASS_CAPTCHA: 'false', BACKUP_ENABLED: 'false' })) {
       if (env[key] !== value) issues.push(key + ': does not match the hosted SQLite profile');
     }
     const provider = env.STORAGE_PROVIDER;
@@ -49,8 +49,14 @@ export function configurationIssues(role, env) {
     } else if (provider === 'aliyun') {
       for (const key of ['ALIYUN_OSS_REGION', 'ALIYUN_OSS_ACCESS_KEY_ID', 'ALIYUN_OSS_ACCESS_KEY_SECRET', 'ALIYUN_OSS_BUCKET', 'ALIYUN_OSS_THUMBNAIL_BUCKET']) required(key);
     }
-    required('REDIS_HOST'); required('REDIS_PASSWORD');
-    if (!/^\d+$/.test(env.REDIS_PORT || '') || +env.REDIS_PORT < 1 || +env.REDIS_PORT > 65535) issues.push('REDIS_PORT: expected 1–65535');
+    const cacheProvider = env.CACHE_PROVIDER || 'memory', authStateProvider = env.AUTH_STATE_PROVIDER || 'database';
+    if (!['memory', 'redis'].includes(cacheProvider)) issues.push('CACHE_PROVIDER: expected memory or redis');
+    if (!['database', 'redis'].includes(authStateProvider)) issues.push('AUTH_STATE_PROVIDER: expected database or redis');
+    if (cacheProvider === 'redis' || authStateProvider === 'redis') {
+      required('REDIS_HOST'); required('REDIS_PASSWORD');
+      if (!/^\d+$/.test(env.REDIS_PORT || '') || +env.REDIS_PORT < 1 || +env.REDIS_PORT > 65535) issues.push('REDIS_PORT: expected 1–65535');
+      if (env.REDIS_DB !== undefined && (!/^\d+$/.test(env.REDIS_DB) || !Number.isSafeInteger(+env.REDIS_DB))) issues.push('REDIS_DB: expected a nonnegative integer');
+    }
     for (const key of ['MOSAIC_ADMIN_BASE_URL', 'OPTIMUS_NEXT_BASE_URL', 'OPTIMUS_API_BASE_URL', 'OPTIMUS_API_URL', 'GATEWAY_PUBLIC_ORIGIN']) url(key, false, !key.includes('API'));
     for (const key of ['SITE_PUBLIC_URL', 'SITE_DOMAIN', 'AUTH_PUBLIC_ORIGIN']) url(key, true, true);
   } else if (role === 'portal') {
