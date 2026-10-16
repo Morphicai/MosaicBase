@@ -45,7 +45,8 @@
     "verify:infra-demo": "node -r dotenv/config examples/infra-demo/run.mjs dotenv_config_path=packages/optimus-api/.env",
     "dev:admin": "pnpm --filter @mosaic-base/admin dev",
     "check:admin-ui": "node scripts/check-admin-ui.mjs",
-    "check:packages": "node scripts/check-package-names.mjs"
+    "check:packages": "node scripts/check-package-names.mjs",
+    "check:zeabur": "node scripts/zeabur-dockerfiles.mjs && node --test scripts/zeabur-deployment.test.mjs"
   },
   "devDependencies": {
     "@infisical/sdk": "^4.0.4",

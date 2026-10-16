@@ -20,6 +20,8 @@
 
 当前不依赖已发布的镜像、公共 npm SDK 包或托管演示。源码构建与 SDK 安装来源分别见[部署指南](docs/SELF_HOSTING.md)和[SDK 指南](docs/SDK.md)。
 
+通过Zeabur部署见[专用指南](docs/ZEABUR.md)：三个应用服务分别选择Dockerfile.core/portal/admin，配置同项目Redis、私网变量、Core数据卷和两个HTTPS域名。
+
 ## 开发入口
 
 本地开发使用 Node 22、pnpm 9.15.4 和环境组装工具 `morphix-env`（命令名 `mx-env`）。按[环境指南](docs/ENVIRONMENT.md#本地启动)安装工具、从模板准备三个应用的本地配置，再运行：

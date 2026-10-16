@@ -2,6 +2,8 @@
 
 本文描述从源码构建的默认CMS安装，不依赖已发布镜像。已验收的组合为Linux arm64、Node22、SQLite/local/Redis7.4.11；范围与证据见[主需求状态表](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。v0.1.0-alpha尚未发布，公网HTTPS及最终同版候选需另验。
 
+使用Zeabur时按[Zeabur部署指南](ZEABUR.md)关联三个Git服务及Redis，使用各自Dockerfile、Variables和持久卷；无需自行配置反向代理，也不直接执行本页Compose。
+
 ## 1. 默认组合与支持边界
 
 [CMS Compose](../docker-compose.cms.yml)定义四个进程：Redis、Core(8084)、Portal(8086)、mosaic-admin(8090)。宿主机默认只绑定loopback的8086/8090，Core在容器网络内；root [Dockerfile](../Dockerfile)提供core/portal/admin三个应用target和cache target；cache基于Redis7.4.11，构建时更新Alpine包并使用上游redis用户，不改变Redis原许可。

@@ -1,0 +1,20 @@
+name: Zeabur deployment files
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  deployment-files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/zeabur-dockerfiles.mjs
+      - run: node --test scripts/zeabur-deployment.test.mjs

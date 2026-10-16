@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { zeaburDockerfile, roles } from './zeabur-dockerfiles.mjs';
+import { configurationIssues } from '../deploy/zeabur/check-env.mjs';
+
+const secret = 'synthetic-runtime-only-secret-value-1234567890';
+const valid = () => ({
+  NODE_ENV: 'production', PORT: '8084', DATABASE_PROVIDER: 'sqlite', CACHE_PROVIDER: 'redis', STORAGE_PROVIDER: 'local',
+  SQLITE_DATABASE_PATH: '/data/sqlite/optimus.db', STORAGE_DATA_DIR: '/data/media',
+  DB_SYNCHRONIZE: 'false', TEST_MODE: 'false', BYPASS_CAPTCHA: 'false', BACKUP_ENABLED: 'false',
+  JWT_SECRET: secret, CLIENT_USER_JWT_SECRET: secret, CRYPTO_SECRET: secret, SERVICE_TOKEN_SECRET: secret,
+  OPTIMUS_INTERNAL_CALL_SECRET: secret, MOSAIC_PREVIEW_SECRET: secret, REDIS_PASSWORD: secret,
+  AUTH_SECRET_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'), AUTH_IDENTIFIER_LOOKUP_KEY: Buffer.alloc(32, 2).toString('base64'),
+  REDIS_HOST: 'redis.test.internal', REDIS_PORT: '6379',
+  MOSAIC_ADMIN_BASE_URL: 'http://admin.test.internal:8090', OPTIMUS_NEXT_BASE_URL: 'http://portal.test.internal:8086',
+  OPTIMUS_API_BASE_URL: 'http://core.test.internal:8084/api', OPTIMUS_API_URL: 'http://core.test.internal:8084/api',
+  GATEWAY_PUBLIC_ORIGIN: 'http://core.test.internal:8084', AUTH_PUBLIC_ORIGIN: 'https://site.example.com',
+  SITE_PUBLIC_URL: 'https://site.example.com', SITE_DOMAIN: 'https://admin.example.com',
+  MOSAIC_API_URL: 'http://core.test.internal:8084/api', MOSAIC_ADMIN_PUBLIC_URL: 'https://admin.example.com', MOSAIC_PORTAL_PUBLIC_URL: 'https://site.example.com',
+});
+
+test('selected Dockerfiles preserve canonical stages and expose only their application', () => {
+  const source = readFileSync('Dockerfile', 'utf8');
+  for (const role of roles) {
+    const generated = zeaburDockerfile(source, role);
+    assert.equal(readFileSync('Dockerfile.' + role, 'utf8'), generated);
+    assert.equal([...generated.matchAll(/^EXPOSE /gm)].length, 1);
+    assert.match(generated, new RegExp('EXPOSE ' + { core: 8084, portal: 8086, admin: 8090 }[role]));
+    assert(generated.includes(`ENTRYPOINT ["/usr/local/bin/mosaic-zeabur", "${role}"]`));
+    for (const other of roles.filter(name => name !== role)) assert(!generated.includes('FROM runtime-base AS ' + other));
+    assert(!/^ARG .*SECRET/m.test(generated));
+  }
+});
+
+test('unknown role or incomplete canonical source fails rather than silently choosing Admin', () => {
+  assert.throws(() => zeaburDockerfile('', 'portal'), /stage missing/);
+  assert.throws(() => zeaburDockerfile('', 'other'), /Unknown/);
+});
+
+test('dashboard templates accept completed placeholders and provider-issued Redis passwords', () => {
+  for (const role of roles) {
+    const template = readFileSync(`deploy/zeabur/${role}.env.example`, 'utf8');
+    const env = Object.fromEntries(template.split('\n').filter(line => line && !line.startsWith('#')).map(line => {
+      const split = line.indexOf('=');
+      const key = line.slice(0, split), value = line.slice(split + 1);
+      return [key, value ? value.replace(/<[^>]+>/g, 'service.test.internal') : valid()[key]];
+    }));
+    assert.equal(env.ZBPACK_DOCKERFILE_PATH, `Dockerfile.${role}`);
+    assert.deepEqual(configurationIssues(role, env), []);
+  }
+  assert.deepEqual(configurationIssues('core', { ...valid(), REDIS_PASSWORD: 'provider-password' }), []);
+});
+
+test('PORT is taken from the platform and invalid values fail before binding', () => {
+  for (const value of ['', '0', '65536', '8080suffix']) assert(configurationIssues('portal', { ...valid(), PORT: value }).some(issue => issue.startsWith('PORT:')));
+  assert.deepEqual(configurationIssues('core', { ...valid(), PORT: '18084' }), []);
+});
+
+test('missing secrets, unsafe origin and altered data profile are explicit key-only failures', () => {
+  const issues = configurationIssues('core', { ...valid(), JWT_SECRET: '', AUTH_SECRET_ENCRYPTION_KEY: 'invalid', AUTH_PUBLIC_ORIGIN: 'http://site.example.com', SQLITE_DATABASE_PATH: '/elsewhere/database.db' });
+  for (const key of ['JWT_SECRET', 'AUTH_SECRET_ENCRYPTION_KEY', 'AUTH_PUBLIC_ORIGIN', 'SQLITE_DATABASE_PATH']) assert(issues.some(issue => issue.startsWith(key + ':')));
+  assert(!issues.join('\n').includes(secret));
+  assert(configurationIssues('admin', { ...valid(), MOSAIC_ADMIN_PUBLIC_URL: 'https://admin.example.com/path' }).some(issue => issue.startsWith('MOSAIC_ADMIN_PUBLIC_URL:')));
+});
+
+test('CLI failure exits nonzero without leaking supplied environment values', () => {
+  const env = valid(); delete env.MOSAIC_PREVIEW_SECRET;
+  const result = spawnSync(process.execPath, [resolve('deploy/zeabur/check-env.mjs'), 'admin'], { env, encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert(result.stderr.includes('MOSAIC_PREVIEW_SECRET'));
+  assert(!result.stderr.includes(secret));
+  assert.equal(spawnSync(process.execPath, [resolve('deploy/zeabur/check-env.mjs'), 'admin'], { env: valid() }).status, 0);
+});
+
+test('entrypoint is valid shell and preserves exec with an explicit privilege drop', () => {
+  assert.equal(spawnSync('sh', ['-n', 'deploy/zeabur/entrypoint.sh']).status, 0);
+  const source = readFileSync('deploy/zeabur/entrypoint.sh', 'utf8');
+  assert(source.includes('exec su-exec node'));
+  assert(source.includes('export APP_PORT="$PORT"'));
+  assert(!source.includes('chown -R'));
+});
