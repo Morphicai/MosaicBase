@@ -1,4 +1,4 @@
-import { defaultSiteConfig, resolveSiteConfig } from "@optimus/site-contract";
+import { defaultSiteConfig, resolveSiteConfig } from "@mosaic-base/site-contract";
 
 import { createServer, type Server } from "node:http";
 

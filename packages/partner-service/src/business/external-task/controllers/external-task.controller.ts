@@ -22,7 +22,7 @@ import { ResultData } from "../../../shared/utils/result";
 import { ApiResult } from "../../../shared/decorators/api-result.decorator";
 import { getEnabledExternalTaskConfigs } from "../constants/external-task-configs.constant";
 import { PartnerService } from "../../partner/partner.service";
-import { extractClientToken, PlatformClient } from "@optimus/platform-client";
+import { extractClientToken, PlatformClient } from "@mosaic-base/platform-client";
 
 const platformClient = new PlatformClient({
     baseUrl: (process.env.OPTIMUS_API_URL || "http://localhost:8084/api").replace(/\/$/, ""),

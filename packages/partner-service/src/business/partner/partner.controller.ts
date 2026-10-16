@@ -21,7 +21,7 @@ import { UpdateTeamNameDto } from "./dto/update-team-name.dto";
 import { ClientUserAuth } from "../../shared/decorators/auth.decorators";
 import { ResultData } from "../../shared/utils/result";
 import { ApiResult } from "../../shared/decorators/api-result.decorator";
-import { extractClientToken } from "@optimus/platform-client";
+import { extractClientToken } from "@mosaic-base/platform-client";
 
 // 系统级 @OperationLog/OperationLogInterceptor(写 op_sys_operation_log)是
 // optimus-api 侧的横切能力,没有随迁移带过来——见 design.md 3.5 节的判断:

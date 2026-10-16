@@ -1,12 +1,14 @@
 {
-  "name": "@optimus/auth-provider-contract",
+  "name": "@mosaic-base/auth-provider-contract",
   "license": "MIT",
   "version": "1.0.0",
-  "description": "Provider-neutral Auth Driver contract for Optimus",
+  "description": "Provider-neutral Auth Driver contract for Mosaic Base",
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc",
     "test": "tsc && node --test \"dist/__tests__/*.test.js\""
@@ -15,5 +17,7 @@
     "@types/node": "^18.0.0",
     "typescript": "^5.0.0"
   },
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=18"
+  }
 }

@@ -1,11 +1,17 @@
 {
-  "name": "@optimus/site-contract",
+  "name": "@mosaic-base/site-contract",
   "license": "MIT",
   "version": "0.1.0",
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "scripts": { "build": "tsc" },
-  "dependencies": { "@optimus/brand": "workspace:*" },
-  "devDependencies": { "typescript": "^5.0.0" }
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@mosaic-base/brand": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0"
+  }
 }

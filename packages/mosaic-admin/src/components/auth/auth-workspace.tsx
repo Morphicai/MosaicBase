@@ -41,7 +41,7 @@ import { Badge } from "@/components/ui/badge";
 import zhMessages from "@/lib/messages/zh-CN.json";
 import enMessages from "@/lib/messages/en-US.json";
 import { useInterfaceLocale } from "@/components/providers";
-import type { ProviderUiTranslations } from "@optimus/auth-provider-contract";
+import type { ProviderUiTranslations } from "@mosaic-base/auth-provider-contract";
 import type {
     AuthWorkspace,
     AuthConnection,

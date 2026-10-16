@@ -8,7 +8,7 @@
 
 ### Requirement: SDK 抽包
 
-C 端业务 SDK SHALL 以 `@optimus/client-sdk` 提供 http、storage 与业务能力，使用显式 `createOptimusClient(options)` 接收 API 入口、appId 和可选 HTTP 客户端。认证能力 SHALL 归属独立 `@optimus/auth-sdk`；业务包 SHALL 不保留旧 Auth 调用面或兼容委托，两包 SHALL 不依赖 React/Next/供应商 SDK。
+C 端业务 SDK SHALL 以 `@mosaic-base/client-sdk` 提供 http、storage 与业务能力，使用显式 `createOptimusClient(options)` 接收 API 入口、appId 和可选 HTTP 客户端。认证能力 SHALL 归属独立 `@mosaic-base/auth-sdk`；业务包 SHALL 不保留旧 Auth 调用面或兼容委托，两包 SHALL 不依赖 React/Next/供应商 SDK。
 
 #### Scenario: 分离后的业务消费
 - **WHEN** optimus-next 的业务 SDK 调用和认证调用分别使用对应包

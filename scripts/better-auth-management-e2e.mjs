@@ -10,7 +10,7 @@ import { runCli } from '../packages/optimus-cli/src/cli.mjs';
 import { ActorSession } from '../packages/optimus-cli/src/core/actor-session.mjs';
 import { ApiClient } from '../packages/optimus-cli/src/core/request.mjs';
 import { Redactor } from '../packages/optimus-cli/src/core/output.mjs';
-const require = createRequire(new URL('../packages/optimus-cli/package.json', import.meta.url)), { createAuthClient } = require('@optimus/auth-sdk');
+const require = createRequire(new URL('../packages/optimus-cli/package.json', import.meta.url)), { createAuthClient } = require('@mosaic-base/auth-sdk');
 const origin = process.env.AUTH_E2E_API_ORIGIN || 'http://localhost:8084', stateDirectory = '.dev/auth-acceptance/better-managed-cli-state';
 const portalOrigin = process.env.AUTH_E2E_PORTAL_ORIGIN || 'http://localhost:8086';
 assert.ok(['127.0.0.1', 'localhost'].includes(new URL(origin).hostname), 'Use a local development Gateway');

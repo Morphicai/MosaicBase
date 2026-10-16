@@ -1,6 +1,6 @@
 'use client';
 
-import { AuthPanel } from '@optimus/auth-ui';
+import { AuthPanel } from '@mosaic-base/auth-ui';
 
 export default function LoginEmbedPage() {
   const handleSuccess = () => {

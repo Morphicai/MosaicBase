@@ -1,5 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
-import { ManagementContext, ProviderSettingsChange, ProviderSettingsPreview, ProviderSettingsSnapshot } from "@optimus/auth-provider-contract";
+import { ManagementContext, ProviderSettingsChange, ProviderSettingsPreview, ProviderSettingsSnapshot } from "@mosaic-base/auth-provider-contract";
 
 export const SUPABASE_SETTINGS = { panelKey: "supabase-auth", operations: [
     { key: "runtime.prepare", label: "自动准备运行凭据", requiredScopes: ["secrets:read"] },

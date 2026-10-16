@@ -1,5 +1,5 @@
 import { createServer, Server } from "http";
-import { AuthProviderConnection, AuthProviderTransaction } from "@optimus/auth-provider-contract";
+import { AuthProviderConnection, AuthProviderTransaction } from "@mosaic-base/auth-provider-contract";
 import { WeChatMiniProvider, WeChatWebProvider } from "../wechat.provider";
 
 function transaction(driverKey: string): AuthProviderTransaction {

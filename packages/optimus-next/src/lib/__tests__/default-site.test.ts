@@ -1,4 +1,4 @@
-import { defaultSiteConfig } from "@optimus/site-contract";
+import { defaultSiteConfig } from "@mosaic-base/site-contract";
 
 /**
  * 站点配置的默认值（门户在配置读不到时没有内置回退，新装站点的种子就是这份默认值）。

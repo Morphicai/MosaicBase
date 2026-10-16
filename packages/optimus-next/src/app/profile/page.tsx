@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { createServerAuthClient } from "@optimus/auth-sdk";
+import { createServerAuthClient } from "@mosaic-base/auth-sdk";
 import { getSite } from "../../lib/public-content";
 import ProfileClient, { type ProfileUser } from "./ProfileClient";
 

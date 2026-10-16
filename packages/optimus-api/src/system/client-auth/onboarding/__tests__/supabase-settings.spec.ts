@@ -1,5 +1,5 @@
 import { SupabaseManagementAdapter } from "../supabase-management.adapter";
-import { ProviderManagementError, assertSafeSettingsOutput } from "@optimus/auth-provider-contract";
+import { ProviderManagementError, assertSafeSettingsOutput } from "@mosaic-base/auth-provider-contract";
 
 describe("Supabase settings observable writes", () => {
     const original = global.fetch;

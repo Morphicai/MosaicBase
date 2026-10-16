@@ -1,4 +1,4 @@
-import { BRAND_NAME, BRAND_DESCRIPTION } from "@optimus/brand";
+import { BRAND_NAME, BRAND_DESCRIPTION } from "@mosaic-base/brand";
 
 /**
  * 站点配置契约：存储形状（`SiteConfig`）与公开形状（`ResolvedSiteConfig`）。
@@ -28,7 +28,7 @@ const LANGUAGE_PATTERN = /^[a-z]{2}(-[A-Z]{2})?$/;
  * 首页展示条目可选用的图标：现有首页用到的 18 个 lucide 图标名。
  *
  * 本契约瘦身之后这些图标类型不再参与 `SiteConfig` / `ResolvedSiteConfig`，
- * 但仍导出供前台（`@optimus/optimus-next`、mosaic-admin）继续使用——
+ * 但仍导出供前台（`@mosaic-base/optimus-next`、mosaic-admin）继续使用——
  * 它们在「首页内容」这种*另一份*契约里活着，本仓库不替你重写那一份。
  */
 export const SITE_ICONS = [

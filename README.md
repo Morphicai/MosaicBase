@@ -26,7 +26,7 @@
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm --filter 'nest-service^...' --filter @optimus/client-sdk... --filter @optimus/auth-ui... build
+pnpm --filter '@mosaic-base/core^...' --filter @mosaic-base/client-sdk... --filter @mosaic-base/auth-ui... build
 mx-env run --no-global -f packages/optimus-api/.env.local -- pnpm dev:api
 # 在另外两个终端启动页面服务
 mx-env run --no-global -- pnpm dev:next
@@ -41,7 +41,7 @@ mx-env run --no-global -- pnpm dev:admin
 
 完整跨实例备份恢复、AI 翻译、合伙人/营销/订单和模块微前端明确延期；保留数据卷重建不等于灾难恢复。云认证、邮件/SMS、额外数据库/存储和 CPU 平台按实际组合单独验收。项目没有已发布的公开演示、镜像标签或稳定支持窗口。
 
-产品名为 Mosaic Base，存量 `@optimus/*`、CLI 与协议标识仍有效，后续独立迁移。开发中的接口不承担向后兼容承诺，变更同步调用方、示例与测试，规则见 [AGENTS.md](AGENTS.md)。公开源码准备与版本发布分别按[发布指南](docs/RELEASING.md)验收；待办见[路线图](ROADMAP.md)和[任务索引](TASKS.md)。
+产品名为 Mosaic Base，自有包统一为 `@mosaic-base/*`，根项目为 `mosaic-base`。CLI、SDK导出和运行协议的剩余命名见[技术标识](docs/NAMING.md)。开发中的接口不承担向后兼容承诺，变更同步调用方、示例与测试，规则见 [AGENTS.md](AGENTS.md)。公开源码准备与版本发布分别按[发布指南](docs/RELEASING.md)验收；待办见[路线图](ROADMAP.md)和[任务索引](TASKS.md)。
 
 自有源码采用 [MIT](LICENSE)，版权属于 **Morphix**；第三方保留[原许可](THIRD_PARTY_NOTICES.md)。贡献、安全报告和未发布版本记录分别见 [CONTRIBUTING](CONTRIBUTING.md)、[SECURITY](SECURITY.md) 与 [CHANGELOG](CHANGELOG.md)。
 

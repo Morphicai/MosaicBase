@@ -39,7 +39,7 @@ try {
         "permission",
         "server-sdk",
     ]) {
-        const location = join(generated.path, "node_modules/@optimus", name);
+        const location = join(generated.path, "node_modules/@mosaic-base", name);
         mkdirSync(resolve(location, ".."), { recursive: true });
         symlinkSync(join(root, "packages", name), location, "dir");
     }

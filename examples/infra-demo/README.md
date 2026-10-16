@@ -15,7 +15,7 @@
 在本次临时工作区的packages/optimus-api/.env.local中准备上述配置，再运行：
 
 ```sh
-pnpm --filter @optimus/cache-remote... build
+pnpm --filter @mosaic-base/cache-remote... build
 mx-env run --no-global -f packages/optimus-api/.env.local -- node examples/infra-demo/run.mjs
 ```
 

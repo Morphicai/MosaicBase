@@ -1,11 +1,13 @@
 {
-  "name": "@optimus/auth-sdk",
+  "name": "@mosaic-base/auth-sdk",
   "license": "MIT",
   "version": "0.1.0",
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc",
     "test": "tsc && node --test \"dist/__tests__/*.test.js\""

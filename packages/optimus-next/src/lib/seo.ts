@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import type { ResolvedSiteConfig } from '@optimus/site-contract';
+import type { ResolvedSiteConfig } from '@mosaic-base/site-contract';
 import { localHref } from './locale';
 
 /**

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger } from "@nestjs/common";
-import { AuthProviderDriver, assertProviderDriver } from "@optimus/auth-provider-contract";
+import { AuthProviderDriver, assertProviderDriver } from "@mosaic-base/auth-provider-contract";
 import { configuredNpmDriverKeys, isAuthDriverKey } from "../auth-control.constants";
 
 @Injectable()

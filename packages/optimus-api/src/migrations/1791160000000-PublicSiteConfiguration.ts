@@ -1,5 +1,5 @@
 import { MigrationInterface, QueryRunner, Table, TableIndex, TableForeignKey } from "typeorm";
-import { createPortableTables } from "@optimus/database-config";
+import { createPortableTables } from "@mosaic-base/database-config";
 const BUILTIN_KEYS = ["copyright", "site_title", "site_description", "site_keywords", "og_image", "favicon_url", "site_name", "site_logo", "contact_email", "contact_phone", "terms_of_service", "privacy_policy", "footer_links", "social_media", "site_settings"];
 export class PublicSiteConfiguration1791160000000 implements MigrationInterface {
     name = "PublicSiteConfiguration1791160000000";

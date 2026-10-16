@@ -1,5 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
-import { OnboardingDiscoverySnapshot, ProviderMethod, STANDARD_AUTH_METHOD_ICONS } from "@optimus/auth-provider-contract";
+import { OnboardingDiscoverySnapshot, ProviderMethod, STANDARD_AUTH_METHOD_ICONS } from "@mosaic-base/auth-provider-contract";
 
 const observed = () => ({ discoveredAt: new Date().toISOString(), expiresAt: new Date(Date.now()+10*60_000).toISOString(), redacted: true });
 const label = (value: unknown, fallback: string) => typeof value === "string" ? value.replace(/[\u0000-\u001f]/g, "").slice(0,100) : fallback;

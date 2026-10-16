@@ -14,7 +14,7 @@ export async function initializeApiMode() {
   } catch (error) {
     throw new Error(
       `后端 API 未就绪: ${API_URL}/health\n` +
-      `请先启动后端服务: pnpm --filter optimus-api run dev`
+      `请先启动后端服务: pnpm --filter @mosaic-base/core run dev`
     );
   }
 }

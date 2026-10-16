@@ -4,7 +4,7 @@ name: 权限码检查
 # 敲成 `ContentManagement`，代码照样编译、服务照样启动，只是非超管账号从此静默 403。
 # 迁移前那批扁平码就是这么活了一年多的。这条流水线是唯一会喊出来的地方。
 #
-# 与 sdk-usage 分开：那条是零依赖的 diff 检查，这条要构建 @optimus/permission
+# 与 sdk-usage 分开：那条是零依赖的 diff 检查，这条要构建 @mosaic-base/permission
 # （判定逻辑必须复用守卫那一份，不能在检查器里重写一遍正则）。
 on:
   pull_request:
@@ -25,23 +25,23 @@ jobs:
       # 搅乱整个 workspace 链接——本仓库为此付出过"生产镜像构建不出来"的代价
       - uses: pnpm/action-setup@v4
 
-      # 只装权限这一支加 nest-service（optimus-api）。`platform-permissions...`
-      # 连带装上它依赖的 @optimus/permission，两者都零运行时依赖、devDeps 只有 tsc；
-      # nest-service... 是为下面"校验种子 fixture 与 Seed_Definition 一致"这一步
+      # 只装权限这一支加 @mosaic-base/core（optimus-api）。`platform-permissions...`
+      # 连带装上它依赖的 @mosaic-base/permission，两者都零运行时依赖、devDeps 只有 tsc；
+      # @mosaic-base/core... 是为下面"校验种子 fixture 与 Seed_Definition 一致"这一步
       # 装的——check-seed-fixture-sync.mjs 需要 ts-node（optimus-api 的
       # devDependency）以及 optimus-api/tsconfig.json 的编译上下文来加载
       # seed-definitions.ts。这会把这条本来"只装权限这一支"流水线的安装范围
-      # 显著放大（nest-service 依赖链很大，包含整个 NestJS/TypeORM 生态），
+      # 显著放大（@mosaic-base/core 依赖链很大，包含整个 NestJS/TypeORM 生态），
       # 但目前没有更精确的 pnpm filter 写法能只装某个包的 devDependencies
       # 而跳过它的 dependencies（--dev 是全 workspace 生效的全局开关，一旦
-      # @optimus/platform-permissions 或 @optimus/permission 未来长出运行时
+      # @mosaic-base/platform-permissions 或 @mosaic-base/permission 未来长出运行时
       # 依赖会静默破坏上面两步）——换成显式、可读性更好的完整 filter，用
       # 多花的安装时间换取这条链路不会因为隐藏的全局开关而变得脆弱
       - name: 安装并构建权限包
         run: |
-          pnpm install --filter @optimus/platform-permissions... --filter nest-service... --frozen-lockfile
-          pnpm --filter @optimus/permission build
-          pnpm --filter @optimus/platform-permissions build
+          pnpm install --filter @mosaic-base/platform-permissions... --filter @mosaic-base/core... --frozen-lockfile
+          pnpm --filter @mosaic-base/permission build
+          pnpm --filter @mosaic-base/platform-permissions build
 
       - name: 校验权限码形态
         run: node scripts/check-perm-codes.mjs

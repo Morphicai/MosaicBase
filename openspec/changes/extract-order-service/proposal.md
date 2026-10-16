@@ -15,7 +15,7 @@
   （全库搜索确认 `UserService` 在 order 模块内零调用点）予以清理
 - 鉴权改为 introspect 模式
 - 服务目录登记（`entryType=embed`），管理页面走动态 embed 入口
-- 跨服务调用一律通过 `@optimus/platform-client`/`@optimus/server-sdk`
+- 跨服务调用一律通过 `@mosaic-base/platform-client`/`@mosaic-base/server-sdk`
   （依赖 `platform-client-sdk` 已上线）
 - 存量单测随迁移修复
 - 验证分流生效后删除 optimus-api 侧原代码

@@ -6,7 +6,7 @@ import { NestExpressApplication } from "@nestjs/platform-express";
 import { ValidationPipe, Logger } from "@nestjs/common";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { ConfigService } from "@nestjs/config";
-import { verifyGatewayContext } from "@optimus/server-sdk";
+import { verifyGatewayContext } from "@mosaic-base/server-sdk";
 import { AppModule } from "./app.module";
 import { requestStatsMiddleware } from "./shared/utils/request-stats";
 import { GatewayExceptionFilter } from "./shared/filters/gateway-exception.filter";

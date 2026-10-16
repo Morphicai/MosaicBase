@@ -81,7 +81,7 @@ export class CacheFactory {
             // 分支说明宿主应用没有 import 到 MemoryCacheService 所在模块。
             throw new ConfigurationException(
                 'Fallback to memory failed: "memory" provider is not registered. ' +
-                    "Ensure @optimus/cache-contract's memory provider module has been imported.",
+                    "Ensure @mosaic-base/cache-contract's memory provider module has been imported.",
             );
         }
         return memoryFactory(undefined);

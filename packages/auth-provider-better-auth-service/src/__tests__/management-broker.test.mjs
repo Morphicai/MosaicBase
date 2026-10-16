@@ -19,7 +19,7 @@ const api = path => load(join(apiRoot, path));
 const { Test } = load('@nestjs/testing'), { ConfigService } = load('@nestjs/config'), { JwtService } = load('@nestjs/jwt');
 const { UnauthorizedException, ForbiddenException } = load('@nestjs/common');
 const cookieParser = load('cookie-parser');
-const sdkRequire = createRequire(new URL('../../../auth-sdk/package.json', import.meta.url)), { createAuthClient } = sdkRequire('@optimus/auth-sdk');
+const sdkRequire = createRequire(new URL('../../../auth-sdk/package.json', import.meta.url)), { createAuthClient } = sdkRequire('@mosaic-base/auth-sdk');
 
 // Full platform APIs/SQLite/Cookies/CLI + real Better Auth. No external social account is used.
 test('management → runtime → directory → publication → exact method → stable platform user → CLI session', async () => {
@@ -39,7 +39,7 @@ test('management → runtime → directory → publication → exact method → 
     const Domain = entity('AuthIdentityDomainEntity', 'auth-identity-domain'), Realm = entity('AuthRealmEntity', 'auth-realm'), Connection = entity('AuthConnectionEntity', 'auth-connection'), Binding = entity('AuthRealmConnectionEntity', 'auth-realm-connection');
     const External = entity('AuthExternalIdentityEntity', 'auth-external-identity'), Canonical = entity('AuthCanonicalIdentityEntity', 'auth-canonical-identity'), Identifier = entity('AuthAccountIdentifierEntity', 'auth-account-identifier'), Audit = entity('AuthIdentifierAuditEntity', 'auth-identifier-audit'), Local = entity('AuthLocalCredentialEntity', 'auth-local-credential'), Transaction = entity('AuthTransactionEntity', 'auth-transaction'), Session = entity('AuthSessionEntity', 'auth-session'), Credential = entity('AuthCredentialEntity', 'auth-credential');
     const Integration = api('system/client-auth/onboarding/auth-provider-integration.entity.js').AuthProviderIntegrationEntity, Run = api('system/client-auth/onboarding/auth-onboarding-run.entity.js').AuthOnboardingRunEntity, Plan = api('system/client-auth/onboarding/auth-onboarding-plan.entity.js').AuthOnboardingPlanEntity, Service = api('system/service-ops/service-registry.entity.js').ServiceRegistryEntity;
-    const { createDatabaseConfig } = load('@optimus/database-config');
+    const { createDatabaseConfig } = load('@mosaic-base/database-config');
     database = await createConnection({ ...createDatabaseConfig({ entities: [User, Domain, Realm, Connection, Binding, External, Canonical, Identifier, Audit, Local, Transaction, Session, Credential, Integration, Run, Plan, Service], synchronize: true }), name: 'managed-ba-' + randomBytes(4).toString('hex') });
     const repo = type => database.getRepository(type), logs = [], operationLogs = { createLog: async value => { logs.push(value); } };
     const deployment = { AUTH_SECRET_ENCRYPTION_KEY: randomBytes(32).toString('base64'), AUTH_IDENTIFIER_LOOKUP_KEY: randomBytes(32).toString('base64'), CLIENT_USER_JWT_SECRET: 'fixture-session-signing-secret',
@@ -48,7 +48,7 @@ test('management → runtime → directory → publication → exact method → 
     const Catalog = api('system/client-auth/onboarding/provider-onboarding.registry.js').ProviderOnboardingRegistry, catalog = new Catalog();
     const Credentials = api('system/client-auth/auth-credential.service.js').AuthCredentialService, credentials = new Credentials(repo(Credential), config, operationLogs);
     const Source = api('system/client-auth/auth-provider-source.service.js').AuthProviderSourceService, sources = new Source(repo(Connection), repo(Integration), credentials, catalog);
-    const { MemoryCacheService } = load('@optimus/cache-contract');
+    const { MemoryCacheService } = load('@mosaic-base/cache-contract');
     const State = api('system/client-auth/auth-state-store.service.js').AuthStateStoreService, state = new State(new MemoryCacheService());
     const Registry = api('system/client-auth/providers/auth-provider-registry.service.js').AuthProviderRegistry, registry = new Registry();
     const AccountSecurity = api('system/client-auth/auth-account-security.service.js').AuthAccountSecurityService, accountSecurity = new AccountSecurity(registry, sources);

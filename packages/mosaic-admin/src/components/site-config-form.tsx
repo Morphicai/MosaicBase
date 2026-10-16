@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { parseSiteConfig } from "@optimus/site-contract";
+import { parseSiteConfig } from "@mosaic-base/site-contract";
 import { ImagePlus, Save } from "lucide-react";
 import { useInterfaceText } from "@/components/providers";
 import { Checkbox } from "@/components/ui/checkbox";

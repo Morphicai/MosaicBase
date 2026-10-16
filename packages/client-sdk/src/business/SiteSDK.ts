@@ -2,14 +2,14 @@
  * SiteSDK - 站点配置（公开接口）
  *
  * 读取按语言解析后的公开站点配置：名称、品牌、SEO，以及站点启用的语言列表。
- * 匿名可读，不含任何秘密。返回值经 `@optimus/site-contract` 校验，残缺的响应不会
+ * 匿名可读，不含任何秘密。返回值经 `@mosaic-base/site-contract` 校验，残缺的响应不会
  * 原样交给调用方。
  */
 
 import {
     parseResolvedSiteConfig,
     type ResolvedSiteConfig,
-} from "@optimus/site-contract";
+} from "@mosaic-base/site-contract";
 import { BaseHttpService } from "../http/BaseHttpService";
 
 export type { ResolvedSiteConfig };

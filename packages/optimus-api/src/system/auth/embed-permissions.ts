@@ -1,4 +1,4 @@
-import { matches } from "@optimus/permission";
+import { matches } from "@mosaic-base/permission";
 export function canOpenEmbed(
     entry: { enabled?: boolean; entryType?: string; scope?: string; permCode?: string; permCodes?: string[] },
     user: { type?: number; perms?: string[] },

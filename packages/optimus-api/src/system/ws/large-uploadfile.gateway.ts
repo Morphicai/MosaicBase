@@ -1,7 +1,7 @@
 import { ForbiddenException } from "@nestjs/common";
 import { OnGatewayInit, SubscribeMessage, WebSocketGateway, ConnectedSocket, MessageBody } from "@nestjs/websockets";
 import { Namespace, Socket } from "socket.io";
-import { matches } from "@optimus/permission";
+import { matches } from "@mosaic-base/permission";
 import { UserService } from "../user/user.service";
 import { PermService } from "../perm/perm.service";
 import { ChunkUploadService } from "../oss/chunk-upload.service";

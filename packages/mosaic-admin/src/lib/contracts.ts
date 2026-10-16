@@ -103,7 +103,7 @@ export interface SiteLink {
   href: string;
 }
 
-export type { LocalizedCopy, SiteConfig, ResolvedSiteConfig } from "@optimus/site-contract";
+export type { LocalizedCopy, SiteConfig, ResolvedSiteConfig } from "@mosaic-base/site-contract";
 
 // ── T08 用户 / 角色 / C 端用户 / 认证来源 ────────────────────────────
 

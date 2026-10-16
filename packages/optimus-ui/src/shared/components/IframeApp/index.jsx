@@ -11,7 +11,7 @@ export const isSupportedEmbedProtocolVersion = (version) =>
   SUPPORTED_EMBED_PROTOCOL_VERSIONS.includes(Number(version));
 
 /**
- * 外部子应用嵌入的基座侧实现(与 @optimus/admin-embed 是同一份协议的两端)。
+ * 外部子应用嵌入的基座侧实现(与 @mosaic-base/admin-embed 是同一份协议的两端)。
  * EmbedFrame 是参数化组件:url 可来自服务目录(动态入口 /embed/:key)或
  * 代码登记(createIframeApp 工厂,静态接入的兼容形态)。
  *

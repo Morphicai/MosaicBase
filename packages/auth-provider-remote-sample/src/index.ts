@@ -4,8 +4,8 @@ import { KeyObject, randomUUID } from "node:crypto";
 import {
     AUTH_PROVIDER_PROTOCOL, ProviderCredentialRequest, ProviderFlowContext, VerifiedExternalIdentity,
     parseProviderContext, serializeProviderIdentity,
-} from "@optimus/auth-provider-contract";
-import { IntrospectResult } from "@optimus/server-sdk";
+} from "@mosaic-base/auth-provider-contract";
+import { IntrospectResult } from "@mosaic-base/server-sdk";
 
 const nativeRequire = createRequire(__filename);
 export const CREDENTIAL_PROOF_TYPE = "optimus-credential+jwt";

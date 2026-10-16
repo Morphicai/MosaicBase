@@ -2,7 +2,7 @@ import { supabaseGoogleConfig } from "./providers/supabase-google.provider";
 import { betterAuthMethodConfig } from './providers/better-auth-oidc.provider';
 import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { STANDARD_AUTH_METHOD_ICONS } from "@optimus/auth-provider-contract";
+import { STANDARD_AUTH_METHOD_ICONS } from "@mosaic-base/auth-provider-contract";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { OperationLogService } from "../../shared/services/operation-log.service";
@@ -17,7 +17,7 @@ import { allowedAuthDriverKeys, isAuthDriverKey } from "./auth-control.constants
 import { BindAuthConnectionDto, CreateAuthConnectionDto, CreateAuthIdentityDomainDto, CreateAuthRealmDto, UpdateAuthConnectionConfigurationDto, UpdateAuthIdentityDomainLinkPolicyDto, UpdateAuthRealmBindingDto, UpdateAuthRealmDto } from "./dto/auth-control.dto";
 import { DEFAULT_AUTH_DOMAIN_LINK_POLICY, parseAuthDomainLinkPolicy } from "./auth-domain-link-policy";
 import { AuthCredentialService } from "./auth-credential.service";
-import { DEFAULT_LOCAL_PASSWORD_POLICY, parseLocalPasswordPolicy } from "@optimus/auth-provider-contract";
+import { DEFAULT_LOCAL_PASSWORD_POLICY, parseLocalPasswordPolicy } from "@mosaic-base/auth-provider-contract";
 import { assertGoogleMethodConfig } from "./providers/google-preset";
 import { AuthProviderRegistry } from "./providers/auth-provider-registry.service";
 import { AuthProviderSourceService } from "./auth-provider-source.service";

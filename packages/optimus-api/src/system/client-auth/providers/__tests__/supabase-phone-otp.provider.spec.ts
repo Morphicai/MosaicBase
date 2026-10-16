@@ -2,7 +2,7 @@ import './federation-test-runtime';
 import { createHmac } from 'crypto';
 import { createServer, Server } from 'http';
 import { SupabasePhoneOtpProvider } from '../supabase-phone-otp.provider';
-import type { AuthProviderConnection, AuthProviderTransaction } from '@optimus/auth-provider-contract';
+import type { AuthProviderConnection, AuthProviderTransaction } from '@mosaic-base/auth-provider-contract';
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 describe('Supabase phone OTP adapter', () => {
   let server: Server, issuer: string, token: string, user: any, request: any, status: number, now: number, sent: number, verified: number;

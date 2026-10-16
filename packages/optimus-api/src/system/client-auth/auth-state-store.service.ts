@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { IAtomicCacheService } from "@optimus/cache-contract";
+import { IAtomicCacheService } from "@mosaic-base/cache-contract";
 import { ATOMIC_CACHE_SERVICE } from "../cache/cache.constants";
 
 /** Auth 领域状态存储；不感知 Redis/Valkey，只依赖 Cache contract 的原子能力。 */

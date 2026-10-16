@@ -7,7 +7,7 @@ import {
     AuthProviderInput,
     AuthProviderTransaction,
     VerifiedExternalIdentity,
-} from "@optimus/auth-provider-contract";
+} from "@mosaic-base/auth-provider-contract";
 
 const WECHAT_API_ORIGIN = "https://api.weixin.qq.com";
 const WECHAT_WEB_AUTHORIZE_ORIGIN = "https://open.weixin.qq.com";

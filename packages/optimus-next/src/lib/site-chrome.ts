@@ -1,4 +1,4 @@
-import type { ResolvedSiteConfig } from "@optimus/site-contract";
+import type { ResolvedSiteConfig } from "@mosaic-base/site-contract";
 import { getSite, PublicContentError } from "./public-content";
 
 /**

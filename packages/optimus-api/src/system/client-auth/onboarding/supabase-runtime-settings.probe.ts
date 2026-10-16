@@ -1,4 +1,4 @@
-import { ProviderMethod, ProviderProbeAdapter, ProviderProbeInput, ProviderProbeResult, STANDARD_AUTH_METHOD_ICONS } from "@optimus/auth-provider-contract";
+import { ProviderMethod, ProviderProbeAdapter, ProviderProbeInput, ProviderProbeResult, STANDARD_AUTH_METHOD_ICONS } from "@mosaic-base/auth-provider-contract";
 import { assertSupabasePublicKey } from '../providers/supabase-public-key';
 
 /** Shared bounded public settings request; never calls the Management API. */

@@ -10,7 +10,7 @@ import { migrateProvider } from '../migrate.mjs';
 import { createBetterAuthProvider } from '../service.mjs';
 import { providerHttpServer } from '../server.mjs';
 const load=createRequire(resolve('../optimus-api/package.json'));
-const { createDatabaseConfig }=load('@optimus/database-config');
+const { createDatabaseConfig }=load('@mosaic-base/database-config');
 const apiRoot=resolve('../optimus-api/dist/src');
 const api=(name)=>load(join(apiRoot,name));
 
@@ -38,7 +38,7 @@ test('Better Auth proof passes the actual platform RCAM/Session services, with t
   const integration=await repo(Integration).save(repo(Integration).create({integrationKey:'better-local',providerKind:'better-auth',enabled:true,publicConfig:{issuer:baseURL+'/api/auth',clientId:'optimus-broker',redirectUri:'http://localhost:8084/api/auth/callback'},credentialRef:'authcred_probe',credentialVersion:1}));
   const connection=await repo(Connection).save(repo(Connection).create({connectionKey:'better-hosted',driverKey:'generic-oidc',methodKind:'federated',integrationId:String(integration.integrationId),upstreamMethodKey:'hosted-login',enabled:true}));
   for(const r of [realm,realm2])await repo(Binding).save(repo(Binding).create({realmId:String(r.realmId),connectionId:String(connection.connectionId),enabled:true,isDefault:true,displayOrder:0}));
-  const {MemoryCacheService}=load('@optimus/cache-contract'),{JwtService}=load('@nestjs/jwt');
+  const {MemoryCacheService}=load('@mosaic-base/cache-contract'),{JwtService}=load('@nestjs/jwt');
   const state=new (api('system/client-auth/auth-state-store.service.js').AuthStateStoreService)(new MemoryCacheService());
   const lookupKey=randomBytes(32).toString('base64');
   const config={get:(key,fallback)=>key==='AUTH_IDENTIFIER_LOOKUP_KEY'?lookupKey:fallback};

@@ -2,8 +2,8 @@ import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, 
 import { Reflector } from "@nestjs/core";
 import { ConfigService } from "@nestjs/config";
 import { Request } from "express";
-import { IntrospectResult, OptimusServerSdk, GatewayPlane, verifyGatewayContext } from "@optimus/server-sdk";
-import { matches } from "@optimus/permission";
+import { IntrospectResult, OptimusServerSdk, GatewayPlane, verifyGatewayContext } from "@mosaic-base/server-sdk";
+import { matches } from "@mosaic-base/permission";
 
 // 与 optimus-api 的 UserType.SUPER_ADMIN 取值对齐(introspect 透传的就是这个数字)
 const SUPER_ADMIN_TYPE = 0;
@@ -47,7 +47,7 @@ export interface IntrospectAuthGuardOptions {
  * 微服务的全局鉴权守卫。UnifiedAuthGuard 依赖 optimus-api 本地的
  * UserService/AuthService/ClientUserService(直接查库拿 JWT payload、查 perms)——
  * 这些依赖搬不出来,搬了等于把整个用户体系也复制一份,数据双写风险巨大。
- * 这里通过 @optimus/server-sdk 调平台 introspect：token 换身份的活交给 optimus-api，
+ * 这里通过 @mosaic-base/server-sdk 调平台 introspect：token 换身份的活交给 optimus-api，
  * fail-closed 的判定逻辑(没声明权限语义就拒绝)在本地复刻,和主服务保持同一套心智模型。
  *
  * 提取自 order-service/partner-service/marketing-service 三份逐字节相同的实现——

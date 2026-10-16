@@ -4,7 +4,7 @@
 
 ## 运行
 
-先构建 `@optimus/server-sdk`。通过受保护环境提供：
+先构建 `@mosaic-base/server-sdk`。通过受保护环境提供：
 
 - `MOSAIC_EXAMPLE_SERVICE_KEY`：目录中的服务 key，默认 audit-demo。
 - `MOSAIC_EXAMPLE_API_URL`：平台 API 的绝对地址。

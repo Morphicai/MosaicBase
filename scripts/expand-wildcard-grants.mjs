@@ -14,7 +14,7 @@
  * 「读写」档改成落具体码，这个脚本处理的是它落地前就已存在的存量数据）。
  *
  * 动作集合的来源与 `perm-sync.mjs` / 授权界面 `grantable-catalog` 同一份：
- * platform 命名空间读 `@optimus/platform-permissions`，子应用读各自的
+ * platform 命名空间读 `@mosaic-base/platform-permissions`，子应用读各自的
  * `optimus-manifest.json`。**不读 service_registry.manifest 这个运行期
  * 表**——那是子应用自称的、可能滞后于真实代码的一份；展开这种改写授权
  * 数据的操作必须对着代码里的权威声明走，不能对着一份可能过期的自陈述走。

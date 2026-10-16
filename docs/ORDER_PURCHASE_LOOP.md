@@ -124,11 +124,11 @@ Authorization: Bearer <client-user-token>
 验证命令：
 
 ```bash
-pnpm --filter @optimus/order-service test
-pnpm --filter @optimus/order-service build
-pnpm --filter @optimus/order-service verify:closed-loop
-pnpm --filter nest-service test
-pnpm --filter optimus-ui test -- --runTestsByPath src/constants/routes.service-menu.test.js --watchAll=false
+pnpm --filter @mosaic-base/order-service test
+pnpm --filter @mosaic-base/order-service build
+pnpm --filter @mosaic-base/order-service verify:closed-loop
+pnpm --filter @mosaic-base/core test
+pnpm --filter @mosaic-base/legacy-admin test -- --runTestsByPath src/constants/routes.service-menu.test.js --watchAll=false
 ```
 
 ## 6. 后续扩展边界

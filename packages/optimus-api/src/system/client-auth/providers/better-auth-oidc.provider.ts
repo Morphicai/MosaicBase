@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
-import { AuthProviderConnection, AuthProviderTransaction } from '@optimus/auth-provider-contract';
+import { AuthProviderConnection, AuthProviderTransaction } from '@mosaic-base/auth-provider-contract';
 import { GenericOidcProvider, oidcPublicConfig } from './generic-oidc.provider';
 import { betterAuthOrigin } from '../onboarding/better-auth.adapter';
 

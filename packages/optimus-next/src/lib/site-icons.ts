@@ -19,7 +19,7 @@ import {
   Workflow,
   Zap,
 } from 'lucide-react';
-import type { SiteIcon } from '@optimus/site-contract';
+import type { SiteIcon } from '@mosaic-base/site-contract';
 
 type IconComponent = ComponentType<{ className?: string }>;
 

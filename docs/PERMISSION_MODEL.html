@@ -203,7 +203,7 @@ footer{margin-top:70px;padding-top:22px;border-top:1px solid var(--line);color:v
       <li><a href="#s8">分界：平台判能力，子服务判范围</a></li>
       <li><a href="#s9">菜单模型</a></li>
       <li><a href="#s10">按钮与页面内元素 · 三套授权机制</a></li>
-      <li><a href="#s11">@optimus/permission 包</a></li>
+      <li><a href="#s11">@mosaic-base/permission 包</a></li>
       <li><a href="#s12">四个视角</a></li>
       <li><a href="#s13">数据模型</a></li>
       <li><a href="#s14">明确不做的</a></li>
@@ -438,7 +438,7 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
   <div class="lane">
     <div class="lab">给不给<i>判定</i></div>
     <div class="bd">
-      <div class="node hi"><b>@optimus/permission</b><em>matches / validate / belongsTo · 四个消费方共用同一份</em></div>
+      <div class="node hi"><b>@mosaic-base/permission</b><em>matches / validate / belongsTo · 四个消费方共用同一份</em></div>
     </div>
   </div>
   <div class="lane">
@@ -608,7 +608,7 @@ DELETE /user/:id        要求 platform:user:write     403</code></pre>
       <div class="node hi"><b>授权变更审计</b><em>原缺口 ⑥。操作日志记改前改后的码集合</em></div>
       <div class="node hi"><b>等价超管盘点</b><em>pnpm perm:audit</em></div>
       <div class="node hi"><b>按钮级权限</b><em>原缺口 ⑧。<code>&lt;PermButton code&gt;</code> 铺到 21 个文件 / 54 颗写按钮，判定复用 <code>canAny</code>。<b>这是 UX 层不是安全层</b>——门一直在后端。剩下的是编辑器弹窗内部少数按钮，只能从已置灰的入口打开</em></div>
-      <div class="node hi"><b>手写判定的检查覆盖到子应用前端</b><em>本次审计发现的活缺陷：<code>partner-service/admin-app/src/App.jsx</code> 用<b>三段码迁移后已不存在</b>的扁平码 <code>PartnerManagement</code> 把整个管理台的门焊死，持 <code>partner-service:partner:*</code> 的人打开 embed 页只看到 403，只有超管进得去。「判定」层当时抓不到它，因为有两个盲点：<b>只扫 <code>packages/&lt;pkg&gt;/src</code></b>（漏掉嵌套的 <code>admin-app/src</code>），以及<b>超管豁免是按整行判的</b>（一行里同时有 <code>includes("*")</code> 和 <code>includes("某个码")</code> 时，后半截真正的手写判定被一起放过）。两处已修并各植入探针反向验证过判别力；<code>App.jsx</code> 改用 <code>matches</code>，<code>@optimus/permission</code> 经 <code>file:</code> 依赖进入这个非 workspace 的 Vite 应用</em></div>
+      <div class="node hi"><b>手写判定的检查覆盖到子应用前端</b><em>本次审计发现的活缺陷：<code>partner-service/admin-app/src/App.jsx</code> 用<b>三段码迁移后已不存在</b>的扁平码 <code>PartnerManagement</code> 把整个管理台的门焊死，持 <code>partner-service:partner:*</code> 的人打开 embed 页只看到 403，只有超管进得去。「判定」层当时抓不到它，因为有两个盲点：<b>只扫 <code>packages/&lt;pkg&gt;/src</code></b>（漏掉嵌套的 <code>admin-app/src</code>），以及<b>超管豁免是按整行判的</b>（一行里同时有 <code>includes("*")</code> 和 <code>includes("某个码")</code> 时，后半截真正的手写判定被一起放过）。两处已修并各植入探针反向验证过判别力；<code>App.jsx</code> 改用 <code>matches</code>，<code>@mosaic-base/permission</code> 经 <code>file:</code> 依赖进入这个非 workspace 的 Vite 应用</em></div>
       <div class="node hi"><b>子应用 manifest 注册制</b><em>协议 v1、解析器、平台裁决字段忽略并留痕、归属校验、服务目录 <code>manifest</code> 与历史、固定路径拉取、权限汇总、资源变更提醒、路由裁决、停用保留、embed version 校验与最终护栏均已完成。partner-service、marketing-service、order-service、demo-activity、zone-activity 都已真实落库验证。拉取状态与 health 分开展示，拉取失败不清现状。</em></div>
     </div>
   </div>
@@ -1179,7 +1179,7 @@ const canWriteRole = usePerm('platform:role:write');   // 必须是具体三段�
   <p><b>一、别用 <code>perms.includes(code)</code>。</b> 用户手上拿的多半是
   <code>platform:role:*</code> 而不是 <code>...:write</code>，includes 会让这些人
   静默看不见按钮——而按钮消失不报错，只会变成一张"功能坏了"的工单。
-  <code>usePerm</code> 内部走 <code>canAny</code> → <code>@optimus/permission</code>，
+  <code>usePerm</code> 内部走 <code>canAny</code> → <code>@mosaic-base/permission</code>，
   和后端守卫是同一份匹配实现。</p>
   <p><b>二、要求侧不能写通配。</b> <code>usePerm('platform:role:*')</code> 等于让调用方
   自己把门放宽，与后端 <code>validate()</code> 拒绝通配是同一条规矩。</p>
@@ -1240,9 +1240,9 @@ const canWriteRole = usePerm('platform:role:write');   // 必须是具体三段�
 
 <!-- ══════════════ 11 ══════════════ -->
 <section id="s11">
-<h2><span class="n">11</span>@optimus/permission 包</h2>
+<h2><span class="n">11</span>@mosaic-base/permission 包</h2>
 
-<pre><code>@optimus/permission                   单一入口，零运行时依赖
+<pre><code>@mosaic-base/permission                   单一入口，零运行时依赖
 ├── parse / format / validate         码的解析与校验(要求侧:必须具体)
 ├── validateGrant                     授予侧:允许后缀通配
 ├── matches(granted, required)        通配匹配，纯函数 ← 所有判定的唯一实现
@@ -1289,7 +1289,7 @@ const canWriteRole = usePerm('platform:role:write');   // 必须是具体三段�
 </div>
 
 <h3>与 server-sdk 的差异</h3>
-<p><code>@optimus/server-sdk</code> 刻意不做框架集成（"那是消费方三行代码的事，做了反而绑定框架版本"）。
+<p><code>@mosaic-base/server-sdk</code> 刻意不做框架集成（"那是消费方三行代码的事，做了反而绑定框架版本"）。
 这里<strong>本可以</strong>提供适配，理由不同：那里绑的是通信协议版本，这里绑的只是判定。
 但<b>实际没做</b>（见上），因为各框架里已有对应的东西，再包一层会多出一个没人用的导出。</p>
 
@@ -1392,7 +1392,7 @@ GET /.well-known/optimus-manifest
 
 <div class="note i">
   <span class="lbl">数据链路已经通了，但便利适配器不是包的子路径</span>
-  <p><code>@optimus/admin-embed</code> 的 <code>EmbedContext</code> <strong>已经带
+  <p><code>@mosaic-base/admin-embed</code> 的 <code>EmbedContext</code> <strong>已经带
   <code>perms: string[]</code></strong> —— 基座握手时就把权限码下发给子应用了。
   当前没有 <code>/react</code> 或 <code>/nest</code> 适配器；子应用直接使用平台提供的
   <code>matches</code>/<code>canAny</code>，或通过自己的按钮组件封装，禁止复制一套判定逻辑。</p>
@@ -1585,7 +1585,7 @@ packages/platform-permissions        platform 的动作目录(defineCatalog)
   <div class="layer done">
     <span class="tag">第一期 · 已完成</span>
     <div class="body">
-      <div class="t"><code>@optimus/permission</code> 纯核心</div>
+      <div class="t"><code>@mosaic-base/permission</code> 纯核心</div>
       <div class="d">parse / matches / evaluate / definePermissions + 单测。<strong>零风险，不接线</strong>，不影响任何运行中的代码</div>
     </div>
   </div>
@@ -1594,7 +1594,7 @@ packages/platform-permissions        platform 的动作目录(defineCatalog)
     <span class="tag">第二期 · 已完成</span>
     <div class="body">
       <div class="t">存量码一次性迁到三段式</div>
-      <div class="d">三处原子切换：<code>@Perm</code> / <code>@PermResource</code> 声明、<code>SYSTEM_ROUTES</code> 的 <code>requires</code>、<code>op_sys_role_menu</code> 数据。<strong>排在建字典之前</strong>——否则字典一出生就装着一批要改的码。<br><b>已完成</b>：判定收敛到 <code>@optimus/permission</code>（前端菜单/路由、平台守卫、子服务守卫、server-sdk 同一份实现）；授权界面改为按资源三档；CI 加了形态检查与角色可达端点基线</div>
+      <div class="d">三处原子切换：<code>@Perm</code> / <code>@PermResource</code> 声明、<code>SYSTEM_ROUTES</code> 的 <code>requires</code>、<code>op_sys_role_menu</code> 数据。<strong>排在建字典之前</strong>——否则字典一出生就装着一批要改的码。<br><b>已完成</b>：判定收敛到 <code>@mosaic-base/permission</code>（前端菜单/路由、平台守卫、子服务守卫、server-sdk 同一份实现）；授权界面改为按资源三档；CI 加了形态检查与角色可达端点基线</div>
     </div>
   </div>
   <div class="arrow">↓</div>
@@ -1641,8 +1641,8 @@ packages/platform-permissions        platform 的动作目录(defineCatalog)
 </div>
 
 <div class="dec">
-  <div class="q">② <code>@optimus/permission</code>：<b>放在 monorepo</b></div>
-  <div class="a">与 <code>@optimus/server-sdk</code> / <code>@optimus/client-sdk</code> 并列，
+  <div class="q">② <code>@mosaic-base/permission</code>：<b>放在 monorepo</b></div>
+  <div class="a">与 <code>@mosaic-base/server-sdk</code> / <code>@mosaic-base/client-sdk</code> 并列，
   <code>packages/permission</code>。打包方式沿用 server-sdk 那套（零运行时依赖、
   <code>tsc</code> 出 dist、<code>node --test</code> 跑编译产物）。
   三方需要独立安装时再评估发私有 registry，<b>不预先为此设计</b>。</div>

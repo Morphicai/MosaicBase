@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
 import { MigrationInterface, QueryRunner, Table, TableIndex, TableForeignKey } from "typeorm";
-import { createPortableTables } from "@optimus/database-config";
+import { createPortableTables } from "@mosaic-base/database-config";
 import { TABLES } from "./schema/1733380000000-LocalPasswordProvider.schema";
 import { findBy, findByFields, insertIgnore, selectAll, updateBy } from "./schema/portable-data";
 

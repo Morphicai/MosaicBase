@@ -29,4 +29,4 @@ node scripts/mosaic-blog-acceptance.mjs draft  # before publication: no anonymou
 node scripts/mosaic-blog-acceptance.mjs        # after publication: SDK, HTML, exact image bytes and UI
 ```
 
-Current package/protocol names retain `@optimus/*`. Complete Zone user workflows and external package/application deployment are separate work; these articles describe their current reference boundaries.
+Current package/protocol names retain `@mosaic-base/*`. Complete Zone user workflows and external package/application deployment are separate work; these articles describe their current reference boundaries.

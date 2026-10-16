@@ -408,11 +408,11 @@ Auth、Storage、Notification 等 Provider 的配置、密钥引用、启停、�
 
 ### 保留并加强
 
-    @optimus/permission
+    @mosaic-base/permission
     Gateway / Service Registry
-    @optimus/server-sdk
-    @optimus/platform-client
-    @optimus/client-sdk
+    @mosaic-base/server-sdk
+    @mosaic-base/platform-client
+    @mosaic-base/client-sdk
 
 ### 合并
 

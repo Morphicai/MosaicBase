@@ -1,5 +1,5 @@
-import { BRAND_NAME } from "@optimus/brand";
-import { defaultSiteConfig } from "@optimus/site-contract";
+import { BRAND_NAME } from "@mosaic-base/brand";
+import { defaultSiteConfig } from "@mosaic-base/site-contract";
 import { SiteEntity } from "../site/site.entity";
 import { Injectable, Logger, BadRequestException, ConflictException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";

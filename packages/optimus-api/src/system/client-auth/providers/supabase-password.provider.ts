@@ -1,6 +1,6 @@
 import axios from "axios";
 import { BadRequestException, ServiceUnavailableException, HttpException } from "@nestjs/common";
-import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderDriver, AuthProviderInput, AuthProviderTransaction, ProviderVerificationRequired, VerifiedExternalIdentity, AuthFormSchema } from "@optimus/auth-provider-contract";
+import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderDriver, AuthProviderInput, AuthProviderTransaction, ProviderVerificationRequired, VerifiedExternalIdentity, AuthFormSchema } from "@mosaic-base/auth-provider-contract";
 import { assertSupabasePublicKey } from "./supabase-public-key";
 import { supabaseGoogleConfig } from "./supabase-google.provider";
 import { JwksResolver } from "./jwt-verifier";

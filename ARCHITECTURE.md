@@ -47,7 +47,7 @@
 
 ## 2. 每一层做什么、依赖什么
 
-开发调用入口 [`@optimus/cli`](packages/optimus-cli/README.md) 位于 `packages/optimus-cli`，以
+开发调用入口 [`@mosaic-base/cli`](packages/optimus-cli/README.md) 位于 `packages/optimus-cli`，以
 一个 Node ESM 包提供通用 Gateway API 命令和 Auth 便捷模块。开发 Agent → CLI → 当前 dev
 Gateway → 平台／业务服务；CLI 不导入业务 Entity，不绕过 Guard，也不直接访问业务端口。
 同一 target/origin 下各 actor 的短期 Cookie／Bearer 会话独立保存在本机私有文件，报告输出
@@ -200,7 +200,7 @@ traceparent、错误归一和幂等键。非幂等写请求不得自动重试。
 |---|---|---|
 | L0 | L1 Gateway/目录/认证/权限协议 | L2 host/port、L2 Entity、业务授权判定 |
 | L1 Gateway | L1 服务目录和通用组件 | L2 Entity、L2 业务规则、完整业务路由表 |
-| L2 → L1 | `@optimus/server-sdk`、`@optimus/platform-client`、Internal Plane | 裸 HTTP 自省、平台主密钥 |
+| L2 → L1 | `@mosaic-base/server-sdk`、`@mosaic-base/platform-client`、Internal Plane | 裸 HTTP 自省、平台主密钥 |
 | L2 → L2 | Service Client、Internal Plane、领域事件 | 直连端口、直连数据库、跨域 SQL JOIN |
 
 ## 9. 当前实现边界

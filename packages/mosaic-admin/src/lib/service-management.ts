@@ -1,5 +1,5 @@
 import { core, CoreError } from "./core";
-import { matches } from "@optimus/permission";
+import { matches } from "@mosaic-base/permission";
 export type ServiceEntry = {
     builtin?: boolean;
     key: string;

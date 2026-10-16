@@ -6,7 +6,7 @@
 
 ## 技术实现
 
-- **文件上传**: 本服务不直连对象存储。通过 `@optimus/platform-client` 的 `PlatformClient.uploadFile()` 调用平台 `/files/client-upload`，转发的是请求者自己的 clientAccessToken。
+- **文件上传**: 本服务不直连对象存储。通过 `@mosaic-base/platform-client` 的 `PlatformClient.uploadFile()` 调用平台 `/files/client-upload`，转发的是请求者自己的 clientAccessToken。
 - **重试机制**: 没有。上传失败直接返回错误，由前端决定是否重试
 - **认证方式**: 全局挂 `IntrospectAuthGuard`（`APP_GUARD`），token 换身份的活交给 optimus-api 的 `/auth/introspect`。C端方法上标 `@ClientUserAuth()` 走 client 模式；管理后台控制器类上标 `@PermResource("partner-service:external-task")` 走 admin 模式，比对的是权限码不是角色名
 - **积分发放**: 审核通过后自动调用积分引擎发放积分

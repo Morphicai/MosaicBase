@@ -18,7 +18,7 @@ import { AuthMode } from '../enums/auth-mode.enum';
 import { AUTH_MODE_KEY } from '../decorators/auth-mode.decorator';
 import { ALLOW_ANONYMOUS } from '../decorators/allow-anonymous.decorator';
 import { ALLOW_NO_PERM, PERM_CODE_KEY, PERM_RESOURCE_KEY } from '../decorators/perm.decorator';
-import { matches } from '@optimus/permission';
+import { matches } from '@mosaic-base/permission';
 import { SUPER_ADMIN_KEY } from '../decorators/super-admin.decorator';
 import { CHECK_POLICIES_KEY } from '../decorators/use-ability.decorator';
 import { UserType } from '../enums/user.enum';

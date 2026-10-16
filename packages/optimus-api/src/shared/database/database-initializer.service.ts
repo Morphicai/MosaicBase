@@ -123,7 +123,7 @@ export class DatabaseInitializerService {
                         // 可移植——本表是用 `queryRunner.createTable()` 直接建的，不经过
                         // entity 装饰器，因此不会被 `fixupSqliteAutoIncrementPrimaryKeyTypes()`
                         // 修复（该修复只处理 entity 的 `MetadataArgsStorage`，见
-                        // `@optimus/database-config` 里的头注释）。SQLite 的 AUTOINCREMENT
+                        // `@mosaic-base/database-config` 里的头注释）。SQLite 的 AUTOINCREMENT
                         // 只允许加在字面类型正好是 INTEGER 的主键列上，"bigint" 在这里会
                         // 让 SQLite 建表直接报错——已用真实内存 SQLite 连接验证过
                         // （建表失败：AUTOINCREMENT is only allowed on an INTEGER PRIMARY KEY）。

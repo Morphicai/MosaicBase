@@ -1,5 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
-import { AuthProviderConnection, VerifiedExternalIdentity } from "@optimus/auth-provider-contract";
+import { AuthProviderConnection, VerifiedExternalIdentity } from "@mosaic-base/auth-provider-contract";
 import { AuthMethodKind } from "../entities/auth-connection.entity";
 import { auth0GoogleSubject, GOOGLE_ISSUER } from "./google-preset";
 import { normalizeIssuer } from "./jwt-verifier";

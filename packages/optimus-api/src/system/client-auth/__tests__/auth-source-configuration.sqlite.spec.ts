@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import { randomBytes } from "crypto";
 import { createConnection, Connection } from "typeorm";
-import { createDatabaseConfig } from "@optimus/database-config";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
 import { ClientUserEntity } from "../../../business/client-user/entities/client-user.entity";
 import { AuthConnectionEntity } from "../entities/auth-connection.entity";
 import { AuthExternalIdentityEntity } from "../entities/auth-external-identity.entity";
@@ -20,7 +20,7 @@ import { AuthControlPlaneService } from "../auth-control-plane.service";
 import { AuthProviderIntegrationService } from "../onboarding/auth-provider-integration.service";
 import { ProviderOnboardingRegistry } from "../onboarding/provider-onboarding.registry";
 import { AuthStateStoreService } from "../auth-state-store.service";
-import { MemoryCacheService } from "@optimus/cache-contract";
+import { MemoryCacheService } from "@mosaic-base/cache-contract";
 
 describe("source configuration with actual encrypted SQLite persistence", () => {
     let database:Connection, managed:AuthProviderIntegrationService, control:AuthControlPlaneService, sources:AuthProviderSourceService, credentials:AuthCredentialService;

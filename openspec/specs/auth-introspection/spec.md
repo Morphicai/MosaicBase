@@ -32,7 +32,7 @@
 
 ### Requirement: server-sdk 封装
 
-`@optimus/server-sdk` SHALL 提供 `introspect(token, type)`，内置按 token 的短 TTL
+`@mosaic-base/server-sdk` SHALL 提供 `introspect(token, type)`，内置按 token 的短 TTL
 缓存，零第三方依赖。
 
 #### Scenario: 缓存

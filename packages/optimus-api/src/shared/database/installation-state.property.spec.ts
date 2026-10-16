@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import * as fc from "fast-check";
 import { createConnection } from "typeorm";
-import { createDatabaseConfig } from "@optimus/database-config";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
 import { DatabaseInitializerService } from "./database-initializer.service";
 import { RoleEntity } from "../../system/role/entities/role.entity";
 
@@ -33,7 +33,7 @@ import { RoleEntity } from "../../system/role/entities/role.entity";
  * 同一个正确答案"做了 100 次独立验证，统计意义上比双次对比更能捕捉"结果被脏数据
  * 污染"的回归。
  *
- * 使用 `@optimus/database-config` 的 `createDatabaseConfig()` 组装 sqlite 连接
+ * 使用 `@mosaic-base/database-config` 的 `createDatabaseConfig()` 组装 sqlite 连接
  * 配置（而不是手写 `{ type: "better-sqlite3", ... }`），因为 `RoleEntity.id` 是
  * `@PrimaryGeneratedColumn({ type: "bigint" })`，SQLite 建表需要先经过
  * `createDatabaseConfig()` sqlite 分支内部调用的

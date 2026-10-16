@@ -1,5 +1,5 @@
 {
-  "name": "@optimus/auth-provider-remote-sample",
+  "name": "@mosaic-base/auth-provider-remote-sample",
   "license": "MIT",
   "version": "1.0.0",
   "description": "Reference Remote Provider microservice protocol implementation",
@@ -15,8 +15,8 @@
     "test": "tsc && node --test \"dist/__tests__/*.test.js\""
   },
   "dependencies": {
-    "@optimus/auth-provider-contract": "workspace:*",
-    "@optimus/server-sdk": "workspace:*",
+    "@mosaic-base/auth-provider-contract": "workspace:*",
+    "@mosaic-base/server-sdk": "workspace:*",
     "jose": "6.2.12"
   },
   "devDependencies": {

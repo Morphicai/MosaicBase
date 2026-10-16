@@ -4,7 +4,7 @@
 
 ## 定位和修改
 
-先从src/constants的路由/菜单和实际页面调用方确定范围。旧Ant Design组件与token存储方式不作为新后台实现模板；按钮权限复用@optimus/permission匹配与现有PermButton，菜单显隐不能代替服务端鉴权。
+先从src/constants的路由/菜单和实际页面调用方确定范围。旧Ant Design组件与token存储方式不作为新后台实现模板；按钮权限复用@mosaic-base/permission匹配与现有PermButton，菜单显隐不能代替服务端鉴权。
 
 ## 验证
 

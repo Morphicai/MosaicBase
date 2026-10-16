@@ -2,7 +2,7 @@ import { AuthProviderSourceService } from "../auth-provider-source.service";
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "crypto";
-import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, NativeCredentialRequestDescriptor, AuthFormSchema, AuthChallengeSchema, ProviderVerificationRequired, assertAuthLoginMode, assertCustomUiDescriptor, assertAdapterInput, assertAdapterPublicData, serializeProviderIdentity, parseProviderIdentity, assertAuthChallengeSchema, assertAuthFormSchema, assertAuthFormValues, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@optimus/auth-provider-contract";
+import { AuthProviderBeginResult, AuthProviderConnection, AuthProviderInput, AuthProviderTransaction, NativeCredentialRequestDescriptor, AuthFormSchema, AuthChallengeSchema, ProviderVerificationRequired, assertAuthLoginMode, assertCustomUiDescriptor, assertAdapterInput, assertAdapterPublicData, serializeProviderIdentity, parseProviderIdentity, assertAuthChallengeSchema, assertAuthFormSchema, assertAuthFormValues, providerAccountIssuer, assertNoSensitiveIdentityOutput } from "@mosaic-base/auth-provider-contract";
 import { Repository } from "typeorm";
 import { AuthCredentialService } from "../auth-credential.service";
 import { AuthStateStoreService } from "../auth-state-store.service";
@@ -21,7 +21,7 @@ export interface ProviderBeginResponse {
     expiresAt: Date;
     mode: "redirect" | "custom-ui" | "form";
     authorizationUrl?: string;
-    ui?: import("@optimus/auth-provider-contract").AuthCustomUiDescriptor;
+    ui?: import("@mosaic-base/auth-provider-contract").AuthCustomUiDescriptor;
     transactionToken?: string;
     form?: AuthFormSchema;
     challenge?: AuthChallengeSchema;
@@ -42,9 +42,9 @@ export interface PublicAuthMethodDescriptor {
     slug: string;
     name: string;
     icon: string;
-    logo?: import("@optimus/auth-provider-contract").AuthMethodLogo;
+    logo?: import("@mosaic-base/auth-provider-contract").AuthMethodLogo;
     displayOrder: number;
-    ui?: import("@optimus/auth-provider-contract").AuthCustomUiDescriptor;
+    ui?: import("@mosaic-base/auth-provider-contract").AuthCustomUiDescriptor;
     mode: "redirect" | "form" | "custom-ui";
     form?: AuthFormSchema;
     challenge?: AuthChallengeSchema;
@@ -231,7 +231,7 @@ export class AuthProviderRuntimeService {
             if (!binding.enabled) continue;
             const connection = await this.connections.findOne({ where: { connectionId: binding.connectionId, enabled: true } });
             if (!isRuntimeAvailable(connection) || connection.resourceKind === AuthConnectionResourceKind.TEST || !this.registry.has(connection.driverKey)) continue;
-            let source: import("@optimus/auth-provider-contract").AuthProviderConnection;
+            let source: import("@mosaic-base/auth-provider-contract").AuthProviderConnection;
             try { source = await this.sources.resolve(connection, { binding }); }
             catch (error) { if (error instanceof BadRequestException || error instanceof NotFoundException) continue; throw error; }
             const provided = await this.sources.describePublicMethod(connection, source);
@@ -274,7 +274,7 @@ export class AuthProviderRuntimeService {
             const source = await this.actionSource(current);
             const driver = this.registry.get(current.driverKey);
             if (!driver.invoke) throw new BadRequestException("Adapter actions are unavailable");
-            let result: import("@optimus/auth-provider-contract").AuthAdapterActionResult;
+            let result: import("@mosaic-base/auth-provider-contract").AuthAdapterActionResult;
             try { result = await driver.invoke(source, current, action, values); }
             catch (error) {
                 if (error instanceof HttpException && error.getStatus() === 429) throw new HttpException("Authentication adapter request limit reached", 429);
@@ -634,8 +634,8 @@ function isRuntimeAvailable(connection: AuthConnectionEntity | null): connection
     return !!connection && connection.enabled === true && !connection.archivedAt;
 }
 
-function admittedProviderAccount(connection: import("@optimus/auth-provider-contract").AuthProviderConnection, domainId: string,
-    identity: import("@optimus/auth-provider-contract").VerifiedExternalIdentity): VerifiedClientIdentity["providerAccountIdentity"] {
+function admittedProviderAccount(connection: import("@mosaic-base/auth-provider-contract").AuthProviderConnection, domainId: string,
+    identity: import("@mosaic-base/auth-provider-contract").VerifiedExternalIdentity): VerifiedClientIdentity["providerAccountIdentity"] {
     const protocols = { "generic-oidc": "oidc-authorization-code", "better-auth-oidc": "oidc-authorization-code", "supabase-jwks": "supabase-jwks", "supabase-google": "supabase-google-pkce", "supabase-social": "supabase-social-pkce", "supabase-password": "supabase-password", "supabase-phone-otp": "supabase-phone-otp", "remote-provider": "remote-credential-jws" };
     const issuer = connection.publicConfig?.issuer;
     if (!connection.integrationId || protocols[connection.driverKey] !== identity.evidence.protocol ||

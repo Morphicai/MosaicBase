@@ -32,7 +32,7 @@ ARG NPM_REGISTRY=https://registry.npmjs.org/
 # partner-service 真实依赖的 workspace 包是 database-config/platform-client/
 # permission/server-sdk/service-auth-guard 五个(package.json dependencies 字段),不是 common——
 # 早期版本错误地只 COPY 了 common,构建产物里根本没有这四个包,
-# 运行时会直接 Cannot find module '@optimus/database-config/dist/index.js'
+# 运行时会直接 Cannot find module '@mosaic-base/database-config/dist/index.js'
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc .pnpmfile.cjs ./
 COPY packages/database-config/package.json ./packages/database-config/
 COPY packages/platform-client/package.json ./packages/platform-client/
@@ -48,9 +48,9 @@ RUN NODE_ENV=development pnpm install --frozen-lockfile --shamefully-hoist \
   --fetch-retries 6 \
   --fetch-retry-maxtimeout 120000 \
   --fetch-timeout 300000 \
-  --filter @optimus/partner-service... --filter @optimus/database-config... \
-  --filter @optimus/platform-client... --filter @optimus/permission... \
-  --filter @optimus/server-sdk... --filter @optimus/service-auth-guard...
+  --filter @mosaic-base/partner-service... --filter @mosaic-base/database-config... \
+  --filter @mosaic-base/platform-client... --filter @mosaic-base/permission... \
+  --filter @mosaic-base/server-sdk... --filter @mosaic-base/service-auth-guard...
 
 # 复制这个服务真正需要的源码
 COPY packages/database-config ./packages/database-config
@@ -63,17 +63,17 @@ COPY packages/partner-service ./packages/partner-service
 # 四个 workspace 依赖必须先构建:软链指向的是构建产物(dist/),
 # 少了任意一个 partner-service 启动都会报 Cannot find module。
 # server-sdk 依赖 permission(package.json 里写明),必须先 permission 再 server-sdk
-RUN pnpm --filter @optimus/permission build && \
-  pnpm --filter @optimus/database-config build && \
-  pnpm --filter @optimus/platform-client build && \
-  pnpm --filter @optimus/server-sdk build && \
-  pnpm --filter @optimus/service-auth-guard build
+RUN pnpm --filter @mosaic-base/permission build && \
+  pnpm --filter @mosaic-base/database-config build && \
+  pnpm --filter @mosaic-base/platform-client build && \
+  pnpm --filter @mosaic-base/server-sdk build && \
+  pnpm --filter @mosaic-base/service-auth-guard build
 
 # nest build + admin-app(独立 Vite 项目)一起构建,产物落 public/admin。
 # admin-app 走的是自己的 npm install(不进 pnpm workspace,见其 package.json 注释),
 # 同样要指定 registry,否则会退回 .npmrc 里的镜像源
 RUN NODE_ENV=production npm config set registry "$NPM_REGISTRY" && \
-  pnpm --filter @optimus/partner-service build
+  pnpm --filter @mosaic-base/partner-service build
 
 RUN pnpm prune --prod
 

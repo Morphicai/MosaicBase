@@ -15,7 +15,7 @@ const apiClient: AxiosInstance = axios.create({
   },
 })
 
-// Browser authentication is handled by @optimus/auth-sdk and HttpOnly Cookies.
+// Browser authentication is handled by @mosaic-base/auth-sdk and HttpOnly Cookies.
 // Business requests carry the Cookie through the Next proxy; callers decide how to handle 401.
 
 /**

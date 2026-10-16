@@ -1,4 +1,4 @@
-import { defaultSiteConfig, resolveSiteConfig } from "@optimus/site-contract";
+import { defaultSiteConfig, resolveSiteConfig } from "@mosaic-base/site-contract";
 import { buildPageMetadata, buildRootMetadata, ogLocale } from "../seo";
 
 const config = defaultSiteConfig("https://example.test");

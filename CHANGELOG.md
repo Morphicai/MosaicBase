@@ -2,7 +2,7 @@
 
 ## Unreleased — v0.1.0-alpha target
 
-Mosaic Base is an application platform; CMS is its first built-in application. The copyright holder is Morphix and owned source code is licensed under MIT. Existing `@optimus/*` packages and protocol names remain pending a separate naming migration.
+Mosaic Base is an application platform; CMS is its first built-in application. The copyright holder is Morphix and owned source code is licensed under MIT. Owned packages now use `@mosaic-base/*`, with `mosaic-base` at the root. Existing CLI commands, Optimus SDK exports and runtime protocol identifiers remain tracked in the [technical naming guide](docs/NAMING.md).
 
 Implemented and independently verified: simple Setup, personal account and administrator access, article/category publication and authorized preview, real local media with public/private access, general site branding/SEO/languages, managed translations consumed through public API and SDK in SSR/CSR, authentication administration, and service governance/delegated embedded administration.
 

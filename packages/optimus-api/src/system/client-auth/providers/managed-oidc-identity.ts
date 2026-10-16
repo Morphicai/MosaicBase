@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
-import { AuthProviderConnection, AuthProviderTransaction, VerifiedExternalIdentity } from '@optimus/auth-provider-contract';
+import { AuthProviderConnection, AuthProviderTransaction, VerifiedExternalIdentity } from '@mosaic-base/auth-provider-contract';
 const namespace = 'https://optimus.local/auth/';
 export const managedIdentity = (connection: AuthProviderConnection) => connection.publicConfig.identityEvidenceCapability?.['protocol'] === 'optimus-oidc-evidence/v1';
 export function managedProofSources(connection: AuthProviderConnection) {

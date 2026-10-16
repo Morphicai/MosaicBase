@@ -6,7 +6,7 @@ import * as Sentry from "@sentry/nestjs";
 
 import { APP_GUARD, APP_FILTER, APP_INTERCEPTOR } from "@nestjs/core";
 
-import { createDatabaseConfig } from "@optimus/database-config";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
 
 import configuration from "./shared/config";
 import { SentryTypeOrmLogger } from "./shared/database/sentry-typeorm-logger";

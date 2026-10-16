@@ -1,5 +1,5 @@
 {
-  "name": "@optimus/database-config",
+  "name": "@mosaic-base/database-config",
   "version": "1.0.0",
   "description": "Database_Config_Factory：按 DATABASE_PROVIDER 环境变量组装 TypeORM 配置，支持 mysql/postgresql/sqlite 三种引擎，供 optimus-api/partner-service/marketing-service 三个服务共享消费，避免各自复制粘贴连接池/keepalive 配置导致漂移",
   "author": "Optimus Team <team@example.com>",

@@ -8,7 +8,7 @@
  */
 import { RoleService } from "../role.service";
 
-jest.mock("@optimus/platform-permissions", () => ({
+jest.mock("@mosaic-base/platform-permissions", () => ({
     PLATFORM_CATALOG: {
         content: { purpose: "文章与分类", actions: { read: "derived", write: "derived" } },
         permission: { purpose: "给角色配置权限码", actions: { write: "explicit" } },

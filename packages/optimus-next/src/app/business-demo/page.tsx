@@ -8,7 +8,7 @@ import {
   UniversalPointsService,
   UniversalArticleService,
 } from '../../lib/universal-api';
-import { useAuth } from '@optimus/auth-ui';
+import { useAuth } from '@mosaic-base/auth-ui';
 
 interface User {
   id: number;

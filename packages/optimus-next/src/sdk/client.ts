@@ -1,4 +1,4 @@
-import { createOptimusClient } from "@optimus/client-sdk";
+import { createOptimusClient } from "@mosaic-base/client-sdk";
 
 /** Portal-owned business client; authentication uses the independent Auth SDK. */
 export const optimusNextClient = createOptimusClient({

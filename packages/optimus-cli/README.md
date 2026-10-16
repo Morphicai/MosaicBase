@@ -7,7 +7,7 @@
 Node 22+。工作区安装后先构建依赖：
 
 ```bash
-pnpm --filter @optimus/auth-sdk build
+pnpm --filter @mosaic-base/auth-sdk build
 pnpm --silent optimus --help
 pnpm --silent optimus api call GET /api/health --json
 pnpm --silent optimus auth methods --realm default-client --json
@@ -94,7 +94,7 @@ Google 配置、Plan/Apply、真实授权、接回 CLI 与启停验证的完整�
 
 ## 本地验证
 
-`pnpm --filter @optimus/cli test` 启动受控 HTTP fixture，以多个真实 CLI 子进程验证 Cookie 持久化、actor/target 隔离、管理员 Bearer、HTTP 错误、超时、请求体、重定向、脱敏与本地状态恢复。它验证 CLI 本身，不代表外部 Google 或所有业务 API 已验收。
+`pnpm --filter @mosaic-base/cli test` 启动受控 HTTP fixture，以多个真实 CLI 子进程验证 Cookie 持久化、actor/target 隔离、管理员 Bearer、HTTP 错误、超时、请求体、重定向、脱敏与本地状态恢复。它验证 CLI 本身，不代表外部 Google 或所有业务 API 已验收。
 
 ## 真实供应商的 Agent 组合验收
 

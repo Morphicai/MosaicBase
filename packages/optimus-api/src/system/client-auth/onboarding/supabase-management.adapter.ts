@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { ProviderManagementAdapter, ManagementAuthorizeInput, ManagementAuthorizeResult, ManagementCallbackInput, ManagementContext, ManagementResource, ManagementTokenSet, OnboardingDiscoverySnapshot, ProviderManagementError, ProviderSettingsChange, ProviderSettingsSnapshot } from "@optimus/auth-provider-contract";
+import { ProviderManagementAdapter, ManagementAuthorizeInput, ManagementAuthorizeResult, ManagementCallbackInput, ManagementContext, ManagementResource, ManagementTokenSet, OnboardingDiscoverySnapshot, ProviderManagementError, ProviderSettingsChange, ProviderSettingsSnapshot } from "@mosaic-base/auth-provider-contract";
 import { createHmac } from "crypto";
 import { settingsProject, supabaseSettingsPatch } from "./supabase-settings";
 import { discoverSupabase } from "./provider-management.adapters";

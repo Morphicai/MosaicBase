@@ -2,9 +2,9 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { BaseHttpService, createOptimusClient } from "@optimus/client-sdk";
-import { OptimusServerSdk, verifyGatewayContext } from "@optimus/server-sdk";
-import { matches } from "@optimus/permission";
+import { BaseHttpService, createOptimusClient } from "@mosaic-base/client-sdk";
+import { OptimusServerSdk, verifyGatewayContext } from "@mosaic-base/server-sdk";
+import { matches } from "@mosaic-base/permission";
 import { InputError, openNotesStore } from "./store.mjs";
 import { renderAdmin, renderPublic } from "./views.mjs";
 
@@ -42,7 +42,7 @@ const store = openNotesStore(
     resolve(process.env.MOSAIC_NOTES_DATABASE_PATH || "./data/notes.sqlite"),
 );
 const embedScript = readFileSync(
-    createRequire(import.meta.url).resolve("@optimus/admin-embed"),
+    createRequire(import.meta.url).resolve("@mosaic-base/admin-embed"),
 );
 const json = (res, status, value) => {
     res.writeHead(status, {

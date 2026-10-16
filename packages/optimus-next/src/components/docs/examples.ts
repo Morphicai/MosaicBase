@@ -1,12 +1,12 @@
 /** Displayed verbatim by the docs and compiled by scripts/check-doc-examples.mjs. */
 export const examples = {
-  browser: `import { createOptimusClient } from '@optimus/client-sdk';
+  browser: `import { createOptimusClient } from '@mosaic-base/client-sdk';
 
 const client = createOptimusClient({ apiBaseUrl: '/api', appId: 'my-app' });
 export async function readPublishedArticles() {
   return client.article.list({ language: 'en-US', page: 1, pageSize: 10 });
 }`,
-  server: `import { BaseHttpService, createOptimusClient } from '@optimus/client-sdk';
+  server: `import { BaseHttpService, createOptimusClient } from '@mosaic-base/client-sdk';
 
 export function createPublicReader(apiBaseUrl: string) {
   return createOptimusClient({
@@ -21,7 +21,7 @@ export function createPublicReader(apiBaseUrl: string) {
 }
 // Public SSR: do not attach a visitor's Cookie or Authorization.
 // Memoize within one render request when needed.`,
-  site: `import { createOptimusClient } from '@optimus/client-sdk';
+  site: `import { createOptimusClient } from '@mosaic-base/client-sdk';
 
 export async function readSite(apiBaseUrl: string, language = 'en-US') {
   const client = createOptimusClient({ apiBaseUrl, appId: 'my-site' });
@@ -34,7 +34,7 @@ export async function readSite(apiBaseUrl: string, language = 'en-US') {
     actualLanguage: site.language,
   };
 }`,
-  articles: `import { createOptimusClient } from '@optimus/client-sdk';
+  articles: `import { createOptimusClient } from '@mosaic-base/client-sdk';
 
 export async function readArticle(apiBaseUrl: string, slug: string) {
   const client = createOptimusClient({ apiBaseUrl, appId: 'my-blog' });
@@ -47,7 +47,7 @@ export async function readArticle(apiBaseUrl: string, slug: string) {
   };
 }
 // Network errors, 5xx and invalid responses throw. Show retry feedback.`,
-  i18n: `import { BaseHttpService, I18nSDK } from '@optimus/client-sdk';
+  i18n: `import { BaseHttpService, I18nSDK } from '@mosaic-base/client-sdk';
 
 const reader = new I18nSDK(
   new BaseHttpService({ baseURL: '/api' }),
@@ -60,7 +60,7 @@ export async function readSearchHint(locale: string) {
 export function invalidateTranslations() {
   reader.clearCache(); // the next load reads the API again
 }`,
-  auth: `import { createBrowserAuthClient } from '@optimus/auth-sdk';
+  auth: `import { createBrowserAuthClient } from '@mosaic-base/auth-sdk';
 
 const auth = createBrowserAuthClient({ apiBaseUrl: '/api', realmKey: 'default-client' });
 export async function beginPublishedMethod(connectionKey: string) {
@@ -74,7 +74,7 @@ export async function beginPublishedMethod(connectionKey: string) {
 }
 export const readVerifiedUser = () => auth.getUser();
 export const signOut = () => auth.signOut();`,
-  authServer: `import { createServerAuthClient } from '@optimus/auth-sdk';
+  authServer: `import { createServerAuthClient } from '@mosaic-base/auth-sdk';
 
 export async function readRequestUser(apiBaseUrl: string, requestHeaders: Headers) {
   const auth = createServerAuthClient({
@@ -85,7 +85,7 @@ export async function readRequestUser(apiBaseUrl: string, requestHeaders: Header
   return auth.getUser();
 }
 // Create per incoming request. Cookie refresh belongs in a writable response.`,
-  authUi: `import { AuthProvider, AuthPanel } from '@optimus/auth-ui';
+  authUi: `import { AuthProvider, AuthPanel } from '@mosaic-base/auth-ui';
 
 export function Login() {
   return (
@@ -94,7 +94,7 @@ export function Login() {
     </AuthProvider>
   );
 }`,
-  service: `import { OptimusServerSdk } from '@optimus/server-sdk';
+  service: `import { OptimusServerSdk } from '@mosaic-base/server-sdk';
 
 export function createServiceIdentity(apiBaseUrl: string, serviceKey: string,
                                       serviceIdentitySecret: string) {
@@ -106,7 +106,7 @@ export function createServiceIdentity(apiBaseUrl: string, serviceKey: string,
   });
 }
 // A service must never receive the platform master secret.`,
-  media: `import { PlatformClient } from '@optimus/platform-client';
+  media: `import { PlatformClient } from '@mosaic-base/platform-client';
 
 export async function uploadImage(apiBaseUrl: string, userToken: string, buffer: Buffer) {
   const platform = new PlatformClient({ baseUrl: apiBaseUrl });
@@ -116,7 +116,7 @@ export async function uploadImage(apiBaseUrl: string, userToken: string, buffer:
   );
 }
 // Node server only. Authorization remains tied to the requesting user.`,
-  embed: `import { init, onContextChange, requestToken } from '@optimus/admin-embed';
+  embed: `import { init, onContextChange, requestToken } from '@mosaic-base/admin-embed';
 
 export async function connectAdministration() {
   const context = await init({ baseOrigin: new URL(document.baseURI).origin });
@@ -127,7 +127,7 @@ export async function connectAdministration() {
   return { context, unsubscribe, refreshIdentity: requestToken };
 }
 // Keep the delegated token in memory. Backend still checks every operation.`,
-  errors: `import { createOptimusClient } from '@optimus/client-sdk';
+  errors: `import { createOptimusClient } from '@mosaic-base/client-sdk';
 
 export async function loadWithFeedback(apiBaseUrl: string) {
   const client = createOptimusClient({ apiBaseUrl });

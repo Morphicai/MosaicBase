@@ -9,7 +9,7 @@
  * 服务照样启动、接口照样返回——只是所有非超管账号从此静默 403。
  * 迁移前那 23 个扁平码就是这么活了一年多的。
  *
- * 判定全部委托给 `@optimus/permission`，不在这里重写一份正则：
+ * 判定全部委托给 `@mosaic-base/permission`，不在这里重写一份正则：
  * 检查器和守卫用的必须是同一套合法性定义，否则 CI 绿了线上照样错。
  *
  * 两侧的合法集合不同，**别搞反**：
@@ -53,7 +53,7 @@ let perm;
 try {
     perm = require(join(PKGS, "permission/dist/index.js"));
 } catch {
-    console.error("@optimus/permission 没有构建产物，先跑 pnpm --filter @optimus/permission build");
+    console.error("@mosaic-base/permission 没有构建产物，先跑 pnpm --filter @mosaic-base/permission build");
     process.exit(2);
 }
 const { validate } = perm;
@@ -193,7 +193,7 @@ for (const pkg of readdirSync(PKGS)) {
 //
 // 通配码下 `includes` 恒为 false：用户持有 `platform:content:*`，
 // 你拿 `platform:content:read` 去 includes，永远比不中。
-// 判定必须走 `@optimus/permission` 的 matches。
+// 判定必须走 `@mosaic-base/permission` 的 matches。
 // 只认**明确表示"主体持有的码"**的变量名。`codes` 这类泛名不列入：
 // 勾选框的选中集合、查重用的数组都叫 codes，拿它们比对是对的。
 // 一个动不动误报的检查很快会被 --no-verify 掉，宁可窄一点。
@@ -234,7 +234,7 @@ for (const src of readdirSync(PKGS).flatMap(srcRootsOf)) {
             const stripped = l.replace(/\.(includes|indexOf)\s*\(\s*["'`]\*["'`]\s*\)/g, ".__superadminCheck()");
             const m = PERM_ARRAY.exec(stripped);
             if (!m) return;
-            flag(file, i + 1, `疑似手写权限判定 \`${m[0]}…\`——通配码下恒为 false，请改用 @optimus/permission 的 matches`);
+            flag(file, i + 1, `疑似手写权限判定 \`${m[0]}…\`——通配码下恒为 false，请改用 @mosaic-base/permission 的 matches`);
         });
     }
 }
@@ -529,5 +529,5 @@ console.log(
         "  对位  按钮的码与它所在页面的资源一致（跨资源须登记在 CROSS_RESOURCE_OK）\n" +
         "  归属  每个 namespace 只由它的 owner 包声明\n" +
         "  登记  代码里的每个 resource 必须来自应用 catalog/manifest；registry 只管 namespace 与无代码例外\n" +
-        "  判定  没有绕过 @optimus/permission 的手写 includes",
+        "  判定  没有绕过 @mosaic-base/permission 的手写 includes",
 );

@@ -27,7 +27,7 @@
 import "reflect-metadata";
 import fc from "fast-check";
 import { Brackets, createConnection } from "typeorm";
-import { createDatabaseConfig } from "@optimus/database-config";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
 import { ServiceRegistryEntity } from "../../service-registry.entity";
 import { ServiceInstallReconcilerService } from "../../service-install-reconciler.service";
 import { builtinSubapps } from "../../builtin-subapps.config";

@@ -2,8 +2,8 @@ import { Injectable, ForbiddenException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, getManager, Transaction, EntityManager, TransactionManager, getConnection } from "typeorm";
 import { plainToClass } from "class-transformer";
-import { validate, isNonDelegatable } from "@optimus/permission";
-import { PLATFORM_CATALOG } from "@optimus/platform-permissions";
+import { validate, isNonDelegatable } from "@mosaic-base/permission";
+import { PLATFORM_CATALOG } from "@mosaic-base/platform-permissions";
 
 import { AppHttpCode } from "../../shared/enums/code.enum";
 import { UserType } from "../../shared/enums/user.enum";
@@ -208,7 +208,7 @@ export class RoleService {
      * 也没法从空白开始把它配给一个新角色。
      *
      * **平台的能从包里 import，子应用的只在库里。** `platform` 命名空间的目录
-     * 在 `@optimus/platform-permissions`（api 与 ui 都能 import 的原因见该包
+     * 在 `@mosaic-base/platform-permissions`（api 与 ui 都能 import 的原因见该包
      * 顶部注释）；子应用的声明只在 `service_registry.manifest` 里——
      * 这正是不能只改前端、必须先有这个后端接口的原因。
      *

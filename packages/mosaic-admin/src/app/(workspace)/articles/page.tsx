@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import Link from "next/link";
 import { FileText, PenLine, Plus } from "lucide-react";
-import { matches } from "@optimus/permission";
+import { matches } from "@mosaic-base/permission";
 
 
 

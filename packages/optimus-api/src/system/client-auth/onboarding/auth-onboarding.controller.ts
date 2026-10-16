@@ -85,7 +85,7 @@ export class AuthOnboardingController {
 
     @Post('integrations/:key/settings')
     @HttpCode(200)
-    async saveSettings(@Param('key') key: string, @Body() change: import('@optimus/auth-provider-contract').ProviderSettingsChange, @Req() req: any): Promise<ResultData> {
+    async saveSettings(@Param('key') key: string, @Body() change: import('@mosaic-base/auth-provider-contract').ProviderSettingsChange, @Req() req: any): Promise<ResultData> {
         return ResultData.ok(await this.managed.updateSettings(key, change, String(req.user?.id || '')));
     }
 

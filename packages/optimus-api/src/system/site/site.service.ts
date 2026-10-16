@@ -7,7 +7,7 @@ import {
     resolveSiteConfig,
     SiteConfig,
     ResolvedSiteConfig,
-} from "@optimus/site-contract";
+} from "@mosaic-base/site-contract";
 import { SiteEntity } from "./site.entity";
 import { OssEntity } from "../oss/oss.entity";
 @Injectable()

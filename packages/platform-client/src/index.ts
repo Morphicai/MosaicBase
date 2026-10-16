@@ -5,10 +5,10 @@
  * partner-service 的 `shared/utils/optimus-api-client.ts` 就是那个第一个实例。
  * 这里把契约（路径、请求体格式、响应解包、字段名不一致）收在一处，消费方装包即用。
  *
- * 零第三方依赖（Node 18+ 原生 fetch/FormData/Blob），和 `@optimus/server-sdk` 一样
+ * 零第三方依赖（Node 18+ 原生 fetch/FormData/Blob），和 `@mosaic-base/server-sdk` 一样
  * 可以被平台外的团队独立安装。
  *
- * **刻意不依赖 `@optimus/server-sdk`。** 本包封装的三个能力，两个要求
+ * **刻意不依赖 `@mosaic-base/server-sdk`。** 本包封装的三个能力，两个要求
  * `@ClientUserAuth()`（也就是发起请求那个**用户**的 clientAccessToken），一个匿名，
  * 没有一个吃 service token。真加个依赖只为了"看起来分层正确"，会引入一个当前用不上的
  * 运行时依赖。等出现按 grant 授权的服务身份接口（如按 uid 查用户资料）时再加，
@@ -133,7 +133,7 @@ export interface UserProfileFull extends UserProfileBasic {
 
 export interface UserProfileOptions {
     /**
-     * **service token**，不是用户 token。由 `@optimus/server-sdk` 的
+     * **service token**，不是用户 token。由 `@mosaic-base/server-sdk` 的
      * `getServiceToken(serviceKey)` 本地签发。
      *
      * 本包不代签：签名要用主密钥派生的专属密钥，那属于"你是谁"，是 server-sdk

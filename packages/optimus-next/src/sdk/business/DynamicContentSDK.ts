@@ -1,3 +1,3 @@
-export { DynamicContentSDK } from '@optimus/client-sdk';
-export type { DynamicContent, DynamicContentQuery } from '@optimus/client-sdk';
+export { DynamicContentSDK } from '@mosaic-base/client-sdk';
+export type { DynamicContent, DynamicContentQuery } from '@mosaic-base/client-sdk';
 export { dynamicContentSDK } from '../client';

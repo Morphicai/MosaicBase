@@ -5,7 +5,7 @@ import { useState } from "react";
 /**
  * 报名交互区(客户端组件)。三态:未登录引导 / 可报名 / 已报名。
  * 未登录走主站登录页跳转(带 redirect 回跳)——zone 间共享 UI 先不引共享包,
- * 等业务复杂到值得再上 @optimus/auth-ui;iframe 通道(/auth/login-embed)留给异构子应用。
+ * 等业务复杂到值得再上 @mosaic-base/auth-ui;iframe 通道(/auth/login-embed)留给异构子应用。
  * 报名请求走同域相对路径,cookie 自动携带,身份校验在 zone 服务端。
  */
 export default function SignupPanel({

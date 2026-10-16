@@ -2,7 +2,7 @@ import { core, CoreError } from "./core";
 import type {
     OnboardingFieldDefinition,
     OnboardingAdapterManifest,
-} from "@optimus/auth-provider-contract";
+} from "@mosaic-base/auth-provider-contract";
 export type ProviderField = OnboardingFieldDefinition;
 export type ProviderManifest = OnboardingAdapterManifest;
 export type AuthConnection = {

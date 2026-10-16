@@ -1,4 +1,4 @@
-import type { PortableTableDefinition } from "@optimus/database-config";
+import type { PortableTableDefinition } from "@mosaic-base/database-config";
 
 /** Frozen table definition for this migration version. */
 export const TABLES: PortableTableDefinition[] = [

@@ -1,5 +1,5 @@
 import { supabasePhoneForm } from "../providers/supabase-phone-otp.provider";
-import { OnboardingAdapter, ProviderInspection, ProviderInspectionContext, ProviderInspectedMethod, ProviderMethodDescriptor, ProviderRuntimeCheck, toNativeCredentialRequestDescriptor } from '@optimus/auth-provider-contract';
+import { OnboardingAdapter, ProviderInspection, ProviderInspectionContext, ProviderInspectedMethod, ProviderMethodDescriptor, ProviderRuntimeCheck, toNativeCredentialRequestDescriptor } from '@mosaic-base/auth-provider-contract';
 import { oidcPublicConfig } from '../providers/generic-oidc.provider';
 import { assertGoogleMethodConfig } from '../providers/google-preset';
 import { supabaseGoogleConfig } from '../providers/supabase-google.provider';
@@ -7,9 +7,9 @@ import { providerValue } from '../providers/supabase-social.provider';
 import { assertSupabasePublicKey } from '../providers/supabase-public-key';
 import { availableLocalPasswordPolicy, readLocalPasswordPolicy } from '../providers/local-password.provider';
 import { normalizeIssuer } from '../providers/jwt-verifier';
-import { STANDARD_AUTH_METHOD_ICONS } from '@optimus/auth-provider-contract';
+import { STANDARD_AUTH_METHOD_ICONS } from '@mosaic-base/auth-provider-contract';
 import { readSupabaseRuntimeSettings } from './supabase-runtime-settings.probe';
-import { assertAuthFormSchema } from '@optimus/auth-provider-contract';
+import { assertAuthFormSchema } from '@mosaic-base/auth-provider-contract';
 import { supabasePasswordForm } from '../providers/supabase-password.provider';
 
 const labels = { google: 'Google', azure: 'Microsoft', apple: 'Apple', github: 'GitHub', email: '邮箱', phone: '手机号', anonymous_users: '匿名登录' };
@@ -38,7 +38,7 @@ const slugFor = (kind: string) => {
     const base = kind === 'azure' ? 'microsoft' : kind === 'anonymous' ? 'anonymous' : kind === 'password' ? 'username-password' : kind === 'federated' ? 'oidc' : kind.endsWith('_oidc') ? kind.slice(0, -5) : kind;
     return base.replace(/_/g, '-');
 };
-const identity = (kind: string, name: string, logo?: import('@optimus/auth-provider-contract').AuthMethodLogo) => ({ slug: slugFor(kind), name, icon: STANDARD_AUTH_METHOD_ICONS[slugFor(kind) as keyof typeof STANDARD_AUTH_METHOD_ICONS] || 'custom', ...(logo ? { logo } : {}) });
+const identity = (kind: string, name: string, logo?: import('@mosaic-base/auth-provider-contract').AuthMethodLogo) => ({ slug: slugFor(kind), name, icon: STANDARD_AUTH_METHOD_ICONS[slugFor(kind) as keyof typeof STANDARD_AUTH_METHOD_ICONS] || 'custom', ...(logo ? { logo } : {}) });
 const method = (methodKey: string, kind: string, name: string, configuration: ProviderInspectedMethod['configuration'], upstreamState: ProviderInspectedMethod['upstreamState'] = 'unknown'): ProviderInspectedMethod =>
     ({ methodKey, kind, ...identity(kind, name), configuration, upstreamState, listed: true, mode: 'redirect', capabilities: { signIn: true, signUp: false, recovery: false } });
 

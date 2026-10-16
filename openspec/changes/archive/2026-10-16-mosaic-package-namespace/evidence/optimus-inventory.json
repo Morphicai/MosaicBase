@@ -1,0 +1,2502 @@
+{
+  "date": "2026-10-16",
+  "scope": "Tracked current source/configuration/guides; frozen history, brand studies and existing acceptance reports excluded. Paths and identifier names only, no environment values.",
+  "files": [
+    {
+      "file": ".agents/skills/mosaic-app-development/SKILL.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 2
+    },
+    {
+      "file": ".cursorrules",
+      "role": "configuration-or-documentation",
+      "occurrences": 6
+    },
+    {
+      "file": ".env.cms.example",
+      "role": "configuration-or-documentation",
+      "occurrences": 1,
+      "environmentKeys": [
+        "OPTIMUS_INTERNAL_CALL_SECRET"
+      ]
+    },
+    {
+      "file": ".env.example",
+      "role": "configuration-or-documentation",
+      "occurrences": 1
+    },
+    {
+      "file": ".github/workflows/auth-local-password-e2e.yml",
+      "role": "tooling",
+      "occurrences": 5
+    },
+    {
+      "file": ".github/workflows/auth-provider-e2e.yml",
+      "role": "tooling",
+      "occurrences": 3
+    },
+    {
+      "file": ".github/workflows/migration-check.yml",
+      "role": "tooling",
+      "occurrences": 4
+    },
+    {
+      "file": ".github/workflows/perm-codes.yml",
+      "role": "tooling",
+      "occurrences": 3
+    },
+    {
+      "file": ".gitignore",
+      "role": "configuration-or-documentation",
+      "occurrences": 4
+    },
+    {
+      "file": ".vscode/settings.json",
+      "role": "configuration-or-documentation",
+      "occurrences": 2
+    },
+    {
+      "file": "ARCHITECTURE.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 15,
+      "environmentKeys": [
+        "OPTIMUS_CLI_DESIGN"
+      ]
+    },
+    {
+      "file": "CHANGELOG.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 1
+    },
+    {
+      "file": "CLAUDE.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 3
+    },
+    {
+      "file": "Caddyfile",
+      "role": "configuration-or-documentation",
+      "occurrences": 7
+    },
+    {
+      "file": "Dockerfile",
+      "role": "configuration-or-documentation",
+      "occurrences": 6
+    },
+    {
+      "file": "README.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 2
+    },
+    {
+      "file": "TASKS.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 2
+    },
+    {
+      "file": "config/port-allocation.json",
+      "role": "configuration-or-documentation",
+      "occurrences": 3
+    },
+    {
+      "file": "content/mosaic-blog/README.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 1
+    },
+    {
+      "file": "docker-compose.cms.yml",
+      "role": "configuration-or-documentation",
+      "occurrences": 10,
+      "environmentKeys": [
+        "OPTIMUS_API_BASE_URL",
+        "OPTIMUS_API_URL",
+        "OPTIMUS_INTERNAL_CALL_SECRET",
+        "OPTIMUS_NEXT_BASE_URL"
+      ]
+    },
+    {
+      "file": "docker-compose.dev.yml",
+      "role": "configuration-or-documentation",
+      "occurrences": 9
+    },
+    {
+      "file": "docker-compose.prod.yml",
+      "role": "configuration-or-documentation",
+      "occurrences": 34,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_INTERNAL_CALL_SECRET",
+        "OPTIMUS_SERVICE_KEY"
+      ]
+    },
+    {
+      "file": "docker-entrypoint.sh",
+      "role": "configuration-or-documentation",
+      "occurrences": 31
+    },
+    {
+      "file": "docs/APPLICATIONS.md",
+      "role": "current-docs",
+      "occurrences": 1
+    },
+    {
+      "file": "docs/ARCHITECTURE.html",
+      "role": "current-docs",
+      "occurrences": 4
+    },
+    {
+      "file": "docs/AUTH_ACCEPTANCE.md",
+      "role": "current-docs",
+      "occurrences": 5
+    },
+    {
+      "file": "docs/AUTH_ACCOUNT_IDENTIFIER_MODEL.md",
+      "role": "current-docs",
+      "occurrences": 4
+    },
+    {
+      "file": "docs/AUTH_ARCHITECTURE.md",
+      "role": "current-docs",
+      "occurrences": 1
+    },
+    {
+      "file": "docs/AUTH_BETTER_AUTH_MANAGEMENT.md",
+      "role": "current-docs",
+      "occurrences": 2
+    },
+    {
+      "file": "docs/AUTH_LOGIN_MODES_DESIGN.md",
+      "role": "current-docs",
+      "occurrences": 1
+    },
+    {
+      "file": "docs/AUTH_RCAM_MODEL.md",
+      "role": "current-docs",
+      "occurrences": 1
+    },
+    {
+      "file": "docs/BRAND.md",
+      "role": "current-docs",
+      "occurrences": 4
+    },
+    {
+      "file": "docs/DOCUMENTATION.md",
+      "role": "current-docs",
+      "occurrences": 1
+    },
+    {
+      "file": "docs/ENVIRONMENT.md",
+      "role": "current-docs",
+      "occurrences": 13
+    },
+    {
+      "file": "docs/GATEWAY_SCOPE_ROUTING.md",
+      "role": "current-docs",
+      "occurrences": 1
+    },
+    {
+      "file": "docs/INFRASTRUCTURE.md",
+      "role": "current-docs",
+      "occurrences": 4
+    },
+    {
+      "file": "docs/OPTIMUS_CLI_DESIGN.md",
+      "role": "current-docs",
+      "occurrences": 21,
+      "environmentKeys": [
+        "OPTIMUS_TEST_PASSWORD"
+      ]
+    },
+    {
+      "file": "docs/PERMISSION_GUIDE.html",
+      "role": "current-docs",
+      "occurrences": 4
+    },
+    {
+      "file": "docs/PERMISSION_MODEL.html",
+      "role": "current-docs",
+      "occurrences": 16
+    },
+    {
+      "file": "docs/PLATFORM_CAPABILITY_REQUIREMENTS.md",
+      "role": "current-docs",
+      "occurrences": 4
+    },
+    {
+      "file": "docs/PORT_ALLOCATION.md",
+      "role": "current-docs",
+      "occurrences": 4
+    },
+    {
+      "file": "docs/PUBLIC_BUILD_REQUIREMENTS.md",
+      "role": "current-docs",
+      "occurrences": 3
+    },
+    {
+      "file": "docs/README.md",
+      "role": "current-docs",
+      "occurrences": 6,
+      "environmentKeys": [
+        "OPTIMUS_CLI_DESIGN"
+      ]
+    },
+    {
+      "file": "docs/SDK.md",
+      "role": "current-docs",
+      "occurrences": 4
+    },
+    {
+      "file": "docs/SECURITY_MODEL.md",
+      "role": "current-docs",
+      "occurrences": 3
+    },
+    {
+      "file": "docs/SELF_HOSTING.md",
+      "role": "current-docs",
+      "occurrences": 3,
+      "environmentKeys": [
+        "OPTIMUS_INTERNAL_CALL_SECRET"
+      ]
+    },
+    {
+      "file": "docs/THIRD_PARTY_ONBOARDING.md",
+      "role": "current-docs",
+      "occurrences": 3,
+      "environmentKeys": [
+        "OPTIMUS_SERVICE_KEY"
+      ]
+    },
+    {
+      "file": "docs/TRANSLATIONS.md",
+      "role": "current-docs",
+      "occurrences": 3
+    },
+    {
+      "file": "docs/public-build/ADMIN_MIGRATION_REFERENCE.md",
+      "role": "current-docs",
+      "occurrences": 1
+    },
+    {
+      "file": "docs/public-build/CURRENT_STATE.md",
+      "role": "current-docs",
+      "occurrences": 1
+    },
+    {
+      "file": "docs/public-build/tasks/01-release-baseline.md",
+      "role": "current-docs",
+      "occurrences": 2
+    },
+    {
+      "file": "docs/public-build/tasks/02-runtime-install.md",
+      "role": "current-docs",
+      "occurrences": 1
+    },
+    {
+      "file": "docs/public-build/tasks/05-content-media-publishing.md",
+      "role": "current-docs",
+      "occurrences": 3
+    },
+    {
+      "file": "docs/public-build/tasks/06-site-config-portal.md",
+      "role": "current-docs",
+      "occurrences": 2
+    },
+    {
+      "file": "docs/public-build/tasks/07-localization.md",
+      "role": "current-docs",
+      "occurrences": 2
+    },
+    {
+      "file": "docs/public-build/tasks/09-backup-recovery.md",
+      "role": "current-docs",
+      "occurrences": 1
+    },
+    {
+      "file": "docs/public-build/tasks/10-open-source-readiness.md",
+      "role": "current-docs",
+      "occurrences": 1
+    },
+    {
+      "file": "docs/public-build/tasks/12-public-release.md",
+      "role": "current-docs",
+      "occurrences": 1
+    },
+    {
+      "file": "docs/troubleshooting/MYSQL_CONNECTION_FIX.md",
+      "role": "current-docs",
+      "occurrences": 11
+    },
+    {
+      "file": "examples/infra-demo/README.md",
+      "role": "source",
+      "occurrences": 3
+    },
+    {
+      "file": "examples/infra-demo/run.mjs",
+      "role": "source",
+      "occurrences": 4,
+      "environmentKeys": [
+        "OPTIMUS_API_URL"
+      ]
+    },
+    {
+      "file": "examples/infra-demo/unregistered-service-demo.mjs",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "examples/mosaic-notes/server.mjs",
+      "role": "source",
+      "occurrences": 8,
+      "headers": [
+        "x-optimus-gateway-context",
+        "x-optimus-gateway-signature"
+      ]
+    },
+    {
+      "file": "examples/mosaic-notes/views.mjs",
+      "role": "source",
+      "occurrences": 3
+    },
+    {
+      "file": "examples/mosaic-service/server.mjs",
+      "role": "source",
+      "occurrences": 9
+    },
+    {
+      "file": "openspec/specs/admin-embed-protocol/spec.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 1
+    },
+    {
+      "file": "openspec/specs/agent-runner/spec.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 1
+    },
+    {
+      "file": "openspec/specs/auth-introspection/spec.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 1
+    },
+    {
+      "file": "openspec/specs/client-sdk/spec.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 4
+    },
+    {
+      "file": "openspec/specs/gateway-topology/spec.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 2
+    },
+    {
+      "file": "openspec/specs/i18n-public-read/spec.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 1
+    },
+    {
+      "file": "openspec/specs/marketing-service-runtime/spec.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 2
+    },
+    {
+      "file": "openspec/specs/partner-service/spec.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 11
+    },
+    {
+      "file": "openspec/specs/permission-codes/spec.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 8
+    },
+    {
+      "file": "openspec/specs/permission-core/spec.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 4
+    },
+    {
+      "file": "openspec/specs/platform-client-sdk/spec.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 6
+    },
+    {
+      "file": "openspec/specs/platform-design-language/spec.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 1
+    },
+    {
+      "file": "openspec/specs/sdk-usage-enforcement/spec.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 1
+    },
+    {
+      "file": "openspec/specs/subapp-manifest/spec.md",
+      "role": "configuration-or-documentation",
+      "occurrences": 1
+    },
+    {
+      "file": "package.json",
+      "role": "configuration-or-documentation",
+      "occurrences": 4
+    },
+    {
+      "file": "packages/admin-embed/README.md",
+      "role": "source",
+      "occurrences": 11
+    },
+    {
+      "file": "packages/admin-embed/index.js",
+      "role": "source",
+      "occurrences": 14
+    },
+    {
+      "file": "packages/admin-embed/package.json",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/admin-embed/tests/protocol.test.cjs",
+      "role": "tests",
+      "occurrences": 4
+    },
+    {
+      "file": "packages/agent-service/Dockerfile",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/agent-service/src/metrics.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/agent-service/src/server.ts",
+      "role": "source",
+      "occurrences": 4,
+      "environmentKeys": [
+        "OPTIMUS_API_URL"
+      ]
+    },
+    {
+      "file": "packages/agent-service/src/tools.ts",
+      "role": "source",
+      "occurrences": 1,
+      "environmentKeys": [
+        "OPTIMUS_API_URL"
+      ]
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/.env.example",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/README.md",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/src/__tests__/common-support.mjs",
+      "role": "tests",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/src/__tests__/hosted-browser.test.mjs",
+      "role": "tests",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/src/__tests__/management-broker.test.mjs",
+      "role": "tests",
+      "occurrences": 12,
+      "environmentKeys": [
+        "OPTIMUS_CLI_ORIGIN",
+        "OPTIMUS_CLI_STATE_DIR",
+        "OPTIMUS_CLI_TARGET"
+      ]
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/src/__tests__/management.test.mjs",
+      "role": "tests",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/src/__tests__/oidc-pilot.test.mjs",
+      "role": "tests",
+      "occurrences": 4
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/src/__tests__/platform-broker.test.mjs",
+      "role": "tests",
+      "occurrences": 4
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/src/__tests__/social-method.test.mjs",
+      "role": "tests",
+      "occurrences": 4
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/src/browser/auth-client.mjs",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/src/identity-assurance.mjs",
+      "role": "source",
+      "occurrences": 4
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/src/method-catalog.mjs",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/src/options.mjs",
+      "role": "source",
+      "occurrences": 3,
+      "headers": [
+        "x-optimus-client-ip"
+      ]
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/src/server.mjs",
+      "role": "source",
+      "occurrences": 2,
+      "headers": [
+        "x-optimus-client-ip"
+      ]
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/src/service.mjs",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/auth-provider-better-auth-service/src/settings-store.mjs",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/auth-provider-contract/src/native-password.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/auth-provider-contract/src/onboarding.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/auth-provider-contract/src/service-protocol.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/auth-provider-mock/src/index.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/auth-provider-remote-sample/README.md",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/auth-provider-remote-sample/src/__tests__/remote-sample.test.ts",
+      "role": "tests",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/auth-provider-remote-sample/src/index.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/auth-sdk/src/browser.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/auth-ui/src/AuthPanel.tsx",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/auth-ui/src/appearance.ts",
+      "role": "source",
+      "occurrences": 25
+    },
+    {
+      "file": "packages/brand/scripts/assets.mjs",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/cache-contract/package.json",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/cache-redis/package.json",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/cache-remote/package.json",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/cache-remote/src/__tests__/fake-cache-api-server.ts",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/cache-remote/src/__tests__/remote-cache.test.ts",
+      "role": "tests",
+      "occurrences": 6
+    },
+    {
+      "file": "packages/cache-remote/src/remote-cache.service.ts",
+      "role": "source",
+      "occurrences": 10
+    },
+    {
+      "file": "packages/client-sdk/README.md",
+      "role": "source",
+      "occurrences": 6
+    },
+    {
+      "file": "packages/client-sdk/package.json",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/client-sdk/src/__tests__/client.test.ts",
+      "role": "tests",
+      "occurrences": 4
+    },
+    {
+      "file": "packages/client-sdk/src/__tests__/site-sdk.test.ts",
+      "role": "tests",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/client-sdk/src/index.ts",
+      "role": "source",
+      "occurrences": 8,
+      "exports": [
+        "OptimusClient",
+        "OptimusClientOptions",
+        "createOptimusClient"
+      ]
+    },
+    {
+      "file": "packages/client-sdk/src/storage/StorageService.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/common/README.md",
+      "role": "source",
+      "occurrences": 5
+    },
+    {
+      "file": "packages/common/package.json",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/common/utils/crypto.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/database-config/package.json",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/database-config/src/__tests__/database-config.sqlite-primary-key-fixup.test.ts",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/database-config/src/database-config.factory.ts",
+      "role": "source",
+      "occurrences": 4
+    },
+    {
+      "file": "packages/database-config/src/database-config.mysql.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/database-config/src/database-config.postgresql.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/database-config/src/database-config.sqlite-primary-key-fixup.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/marketing-service/.env.example",
+      "role": "source",
+      "occurrences": 7,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_SERVICE_KEY"
+      ]
+    },
+    {
+      "file": "packages/marketing-service/Dockerfile",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/marketing-service/admin-app/src/main.jsx",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/marketing-service/ormconfig.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/marketing-service/public/admin-embed.js",
+      "role": "source",
+      "occurrences": 14
+    },
+    {
+      "file": "packages/marketing-service/scripts/verify-closed-loop.mjs",
+      "role": "source",
+      "occurrences": 4,
+      "environmentKeys": [
+        "OPTIMUS_GATEWAY_URL"
+      ]
+    },
+    {
+      "file": "packages/marketing-service/src/app.module.ts",
+      "role": "source",
+      "occurrences": 2,
+      "environmentKeys": [
+        "OPTIMUS_SERVICE_KEY"
+      ]
+    },
+    {
+      "file": "packages/marketing-service/src/business/appointment/README.md",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/marketing-service/src/install/install.controller.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/marketing-service/src/internal-gateway-chain.controller.ts",
+      "role": "source",
+      "occurrences": 9,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_GATEWAY_URL",
+        "OPTIMUS_SERVICE_KEY"
+      ],
+      "headers": [
+        "x-optimus-request-id"
+      ]
+    },
+    {
+      "file": "packages/marketing-service/src/main.ts",
+      "role": "source",
+      "occurrences": 6,
+      "environmentKeys": [
+        "OPTIMUS_INTERNAL_CALL_SECRET"
+      ],
+      "headers": [
+        "x-optimus-gateway-context",
+        "x-optimus-gateway-signature",
+        "x-optimus-internal-secret",
+        "x-optimus-request-id"
+      ]
+    },
+    {
+      "file": "packages/marketing-service/src/manifest.controller.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/marketing-service/src/shared/decorators/auth.decorators.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/marketing-service/src/shared/filters/gateway-exception.filter.ts",
+      "role": "source",
+      "occurrences": 1,
+      "headers": [
+        "x-optimus-request-id"
+      ]
+    },
+    {
+      "file": "packages/marketing-service/src/shared/utils/optimus-api-client.ts",
+      "role": "source",
+      "occurrences": 5,
+      "environmentKeys": [
+        "OPTIMUS_API_URL"
+      ]
+    },
+    {
+      "file": "packages/mosaic-admin/scripts/better-auth-acceptance.mjs",
+      "role": "source",
+      "occurrences": 6,
+      "environmentKeys": [
+        "NEXT_PUBLIC_OPTIMUS_AUTH_REALM_KEY",
+        "OPTIMUS_API_URL",
+        "OPTIMUS_GATEWAY_URL"
+      ]
+    },
+    {
+      "file": "packages/mosaic-admin/scripts/content-acceptance.mjs",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/mosaic-admin/scripts/foundation-acceptance.mjs",
+      "role": "source",
+      "occurrences": 12,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_GATEWAY_URL"
+      ]
+    },
+    {
+      "file": "packages/mosaic-admin/scripts/independent-app-acceptance.mjs",
+      "role": "source",
+      "occurrences": 4,
+      "headers": [
+        "X-Optimus-Gateway-Context",
+        "X-Optimus-Gateway-Signature"
+      ]
+    },
+    {
+      "file": "packages/mosaic-admin/scripts/media-acceptance.mjs",
+      "role": "source",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/mosaic-admin/scripts/setup-acceptance.mjs",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/mosaic-admin/scripts/site-acceptance.mjs",
+      "role": "source",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/mosaic-admin/src/app/demo/(shell)/system/page.tsx",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/mosaic-admin/src/app/layout.tsx",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/mosaic-admin/src/components/embed-host.tsx",
+      "role": "source",
+      "occurrences": 10
+    },
+    {
+      "file": "packages/optimus-api/.env.example",
+      "role": "source",
+      "occurrences": 8,
+      "environmentKeys": [
+        "OPTIMUS_INTERNAL_CALL_SECRET"
+      ]
+    },
+    {
+      "file": "packages/optimus-api/.env.mysql.local.example",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/INITIALIZATION_GUARD.md",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/db/optimus-minimal.sql",
+      "role": "legacy-reference",
+      "occurrences": 35
+    },
+    {
+      "file": "packages/optimus-api/db/service_ops_tables.sql",
+      "role": "source",
+      "occurrences": 7
+    },
+    {
+      "file": "packages/optimus-api/db/simple_json_migration_20260917.sql",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/jest.unit.config.js",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-api/ormconfig.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/scripts/export-seed-definitions.mjs",
+      "role": "source",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/optimus-api/scripts/lib/seed-fixture-data.mjs",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/app.module.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/main.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-api/src/migrations/1733380000000-LocalPasswordProvider.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-api/src/migrations/1791680000000-EnglishBootstrapLabels.ts",
+      "role": "source",
+      "occurrences": 9
+    },
+    {
+      "file": "packages/optimus-api/src/migrations/__tests__/portable-auth-history.migration.spec.ts",
+      "role": "tests",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-api/src/shared/config/dev.yml",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/shared/config/e2e.yml",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/shared/config/prod.yml",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/shared/config/test-config.service.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/shared/database/database-initializer.service.spec.ts",
+      "role": "tests",
+      "occurrences": 5
+    },
+    {
+      "file": "packages/optimus-api/src/shared/database/database-initializer.service.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/shared/database/seed-definitions.ts",
+      "role": "source",
+      "occurrences": 24
+    },
+    {
+      "file": "packages/optimus-api/src/shared/filters/global-exception.filter.ts",
+      "role": "source",
+      "occurrences": 1,
+      "headers": [
+        "x-optimus-request-id"
+      ]
+    },
+    {
+      "file": "packages/optimus-api/src/shared/guards/service-grant.guard.ts",
+      "role": "source",
+      "occurrences": 2,
+      "headers": [
+        "x-optimus-audience"
+      ]
+    },
+    {
+      "file": "packages/optimus-api/src/shared/guards/unified-auth.guard.ts",
+      "role": "source",
+      "occurrences": 7,
+      "environmentKeys": [
+        "OPTIMUS_INTERNAL_CALL_SECRET"
+      ],
+      "headers": [
+        "x-optimus-audience",
+        "x-optimus-gateway",
+        "x-optimus-gateway-context",
+        "x-optimus-gateway-signature",
+        "x-optimus-internal-secret"
+      ]
+    },
+    {
+      "file": "packages/optimus-api/src/shared/libs/log4js/http-exceptions-filter.ts",
+      "role": "source",
+      "occurrences": 1,
+      "headers": [
+        "x-optimus-request-id"
+      ]
+    },
+    {
+      "file": "packages/optimus-api/src/shared/testing/credentials.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/shared/utils/test-environment.helper.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/auth/__tests__/service-token.service.spec.ts",
+      "role": "tests",
+      "occurrences": 5
+    },
+    {
+      "file": "packages/optimus-api/src/system/auth/service-token.service.ts",
+      "role": "source",
+      "occurrences": 6
+    },
+    {
+      "file": "packages/optimus-api/src/system/cache/__tests__/cache-service.controller.spec.ts",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/cache/cache-service.controller.ts",
+      "role": "source",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/optimus-api/src/system/cache/cache.module.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-api/src/system/category/category.postgres-integration.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/__tests__/auth-source-configuration.sqlite.spec.ts",
+      "role": "tests",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/__tests__/client-identity-directory.sqlite.spec.ts",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/account-identifier-value.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/client-session.service.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/onboarding/__tests__/provider-inspection.http.sqlite.spec.ts",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/onboarding/__tests__/supabase-management.adapter.spec.ts",
+      "role": "tests",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/onboarding/auth-provider-integration.service.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/onboarding/better-auth.adapter.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/onboarding/supabase-management.adapter.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/providers/__tests__/auth-provider-runtime.service.spec.ts",
+      "role": "tests",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/providers/__tests__/local-password-enrollment.service.spec.ts",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/providers/__tests__/local-password.provider.spec.ts",
+      "role": "tests",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/providers/__tests__/remote-provider.spec.ts",
+      "role": "tests",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/providers/better-auth-oidc.provider.ts",
+      "role": "source",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/providers/local-password-identity.store.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/providers/managed-oidc-identity.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-api/src/system/client-auth/providers/remote-provider.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-api/src/system/database-backup/database-backup.service.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/dictionary/DICTIONARY_API.md",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/gateway/gateway.service.spec.ts",
+      "role": "tests",
+      "occurrences": 2,
+      "environmentKeys": [
+        "OPTIMUS_INTERNAL_CALL_SECRET"
+      ]
+    },
+    {
+      "file": "packages/optimus-api/src/system/gateway/gateway.service.ts",
+      "role": "source",
+      "occurrences": 1,
+      "environmentKeys": [
+        "OPTIMUS_INTERNAL_CALL_SECRET"
+      ]
+    },
+    {
+      "file": "packages/optimus-api/src/system/gateway/http-gateway.ts",
+      "role": "source",
+      "occurrences": 17,
+      "headers": [
+        "X-Optimus-Audience",
+        "X-Optimus-Gateway",
+        "X-Optimus-Gateway-Context",
+        "X-Optimus-Gateway-Signature",
+        "X-Optimus-Plane",
+        "X-Optimus-Request-Id",
+        "X-Optimus-Scope",
+        "x-optimus-internal-secret"
+      ]
+    },
+    {
+      "file": "packages/optimus-api/src/system/oss/oss.integration.spec.ts",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/oss/services/temporary-url-cache.test.ts",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/role/role.service.ts",
+      "role": "source",
+      "occurrences": 7
+    },
+    {
+      "file": "packages/optimus-api/src/system/service-ops/__tests__/builtin-services-empty-db.spec.ts",
+      "role": "tests",
+      "occurrences": 9
+    },
+    {
+      "file": "packages/optimus-api/src/system/service-ops/__tests__/discovery-anchor.integration.spec.ts",
+      "role": "tests",
+      "occurrences": 4
+    },
+    {
+      "file": "packages/optimus-api/src/system/service-ops/__tests__/service-install-reconciler.property.spec.ts",
+      "role": "tests",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-api/src/system/service-ops/__tests__/service-registry.spec.ts",
+      "role": "tests",
+      "occurrences": 6
+    },
+    {
+      "file": "packages/optimus-api/src/system/service-ops/builtin-services.config.ts",
+      "role": "source",
+      "occurrences": 9,
+      "environmentKeys": [
+        "OPTIMUS_API_BASE_URL",
+        "OPTIMUS_NEXT_BASE_URL",
+        "OPTIMUS_UI_BASE_URL"
+      ]
+    },
+    {
+      "file": "packages/optimus-api/src/system/service-ops/manifest/__tests__/manifest-install-coordination.integration.spec.ts",
+      "role": "tests",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-api/src/system/service-ops/manifest/__tests__/service-manifest.service.spec.ts",
+      "role": "tests",
+      "occurrences": 6
+    },
+    {
+      "file": "packages/optimus-api/src/system/service-ops/manifest/service-manifest.service.ts",
+      "role": "source",
+      "occurrences": 6,
+      "environmentKeys": [
+        "OPTIMUS_GATEWAY_URL"
+      ]
+    },
+    {
+      "file": "packages/optimus-api/src/system/service-ops/public-zone-routes.controller.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/service-ops/service-install-reconciler.service.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/service-ops/service-probe.service.ts",
+      "role": "source",
+      "occurrences": 3,
+      "environmentKeys": [
+        "OPTIMUS_GATEWAY_URL",
+        "OPTIMUS_INTERNAL_CALL_SECRET"
+      ],
+      "headers": [
+        "X-Optimus-Internal-Secret"
+      ]
+    },
+    {
+      "file": "packages/optimus-api/src/system/service-ops/service-registry.service.ts",
+      "role": "source",
+      "occurrences": 2,
+      "environmentKeys": [
+        "OPTIMUS_GATEWAY_URL"
+      ]
+    },
+    {
+      "file": "packages/optimus-api/src/system/setup/__tests__/initialize-system-rollback.property.spec.ts",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/setup/__tests__/setup-onboard-integration.sqlite-integration.spec.ts",
+      "role": "tests",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-api/src/system/setup/setup.mysql-integration.ts",
+      "role": "source",
+      "occurrences": 7
+    },
+    {
+      "file": "packages/optimus-api/src/system/setup/setup.postgres-integration.ts",
+      "role": "source",
+      "occurrences": 9
+    },
+    {
+      "file": "packages/optimus-api/src/system/setup/setup.sqlite-integration.spec.ts",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/src/system/user/user.service.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/test/README.md",
+      "role": "tests",
+      "occurrences": 7
+    },
+    {
+      "file": "packages/optimus-api/test/setup.ts",
+      "role": "tests",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-api/test/utils/database-creation.spec.ts",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-api/test/utils/database-test.helper.ts",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-cli/GOOGLE_SETUP.md",
+      "role": "source",
+      "occurrences": 27,
+      "environmentKeys": [
+        "OPTIMUS_AUTH_ONBOARDING_PLAN_VERSION",
+        "OPTIMUS_AUTH_ONBOARDING_RUN_ID",
+        "OPTIMUS_BROWSER_CDP_URL",
+        "OPTIMUS_GOOGLE_CLIENT_ID",
+        "OPTIMUS_GOOGLE_CLIENT_SECRET"
+      ]
+    },
+    {
+      "file": "packages/optimus-cli/README.md",
+      "role": "source",
+      "occurrences": 31,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_BROWSER_CDP_URL",
+        "OPTIMUS_CLI_ORIGIN",
+        "OPTIMUS_CLI_STATE_DIR",
+        "OPTIMUS_CLI_TARGET",
+        "OPTIMUS_TEST_PASSWORD"
+      ]
+    },
+    {
+      "file": "packages/optimus-cli/examples/google-apply.json",
+      "role": "source",
+      "occurrences": 4,
+      "environmentKeys": [
+        "OPTIMUS_AUTH_ONBOARDING_PLAN_VERSION",
+        "OPTIMUS_AUTH_ONBOARDING_RUN_ID",
+        "OPTIMUS_GOOGLE_CLIENT_ID",
+        "OPTIMUS_GOOGLE_CLIENT_SECRET"
+      ]
+    },
+    {
+      "file": "packages/optimus-cli/examples/google-plan.json",
+      "role": "source",
+      "occurrences": 2,
+      "environmentKeys": [
+        "OPTIMUS_GOOGLE_CLIENT_ID",
+        "OPTIMUS_GOOGLE_CLIENT_SECRET"
+      ]
+    },
+    {
+      "file": "packages/optimus-cli/package.json",
+      "role": "source",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/optimus-cli/src/cli.mjs",
+      "role": "source",
+      "occurrences": 9,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_BROWSER_CDP_URL",
+        "OPTIMUS_CLI_ORIGIN",
+        "OPTIMUS_CLI_STATE_DIR",
+        "OPTIMUS_CLI_TARGET"
+      ]
+    },
+    {
+      "file": "packages/optimus-cli/src/commands/admin-recovery.mjs",
+      "role": "source",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/optimus-cli/src/commands/api.mjs",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-cli/src/commands/browser-session.mjs",
+      "role": "source",
+      "occurrences": 1,
+      "environmentKeys": [
+        "OPTIMUS_BROWSER_CDP_URL"
+      ]
+    },
+    {
+      "file": "packages/optimus-cli/src/core/request.mjs",
+      "role": "source",
+      "occurrences": 2,
+      "headers": [
+        "X-Optimus-Request-Id",
+        "x-optimus-request-id"
+      ]
+    },
+    {
+      "file": "packages/optimus-cli/src/core/target.mjs",
+      "role": "source",
+      "occurrences": 6,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_CLI_ORIGIN",
+        "OPTIMUS_CLI_STATE_DIR",
+        "OPTIMUS_CLI_TARGET"
+      ]
+    },
+    {
+      "file": "packages/optimus-cli/test/cli.test.mjs",
+      "role": "tests",
+      "occurrences": 9,
+      "environmentKeys": [
+        "OPTIMUS_BROWSER_CDP_URL",
+        "OPTIMUS_CLI_ORIGIN",
+        "OPTIMUS_CLI_STATE_DIR",
+        "OPTIMUS_CLI_TARGET",
+        "OPTIMUS_CLI_TEST_CHROME"
+      ],
+      "headers": [
+        "x-optimus-request-id"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/.env.example",
+      "role": "source",
+      "occurrences": 4,
+      "environmentKeys": [
+        "NEXT_PUBLIC_OPTIMUS_AUTH_REALM_KEY",
+        "OPTIMUS_API_URL",
+        "OPTIMUS_INTERNAL_CALL_SECRET"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/README.md",
+      "role": "source",
+      "occurrences": 5,
+      "environmentKeys": [
+        "NEXT_PUBLIC_OPTIMUS_AUTH_REALM_KEY",
+        "OPTIMUS_API_URL",
+        "OPTIMUS_GATEWAY_URL"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/scripts/check-doc-examples.mjs",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-next/scripts/documentation-acceptance.mjs",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-next/src/__tests__/proxy.locale.test.ts",
+      "role": "tests",
+      "occurrences": 3,
+      "environmentKeys": [
+        "OPTIMUS_INTERNAL_CALL_SECRET"
+      ],
+      "headers": [
+        "x-optimus-locale"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/src/app/[locale]/preview/[id]/page.tsx",
+      "role": "source",
+      "occurrences": 1,
+      "environmentKeys": [
+        "OPTIMUS_API_URL"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/src/app/__tests__/not-found.test.tsx",
+      "role": "tests",
+      "occurrences": 2,
+      "headers": [
+        "x-optimus-locale"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/src/app/api-examples/README.md",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-next/src/app/api-examples/page.tsx",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-next/src/app/api-test/page.tsx",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-next/src/app/api/[...path]/route.ts",
+      "role": "source",
+      "occurrences": 4,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_GATEWAY_URL"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/src/app/auth/callback/page.tsx",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-next/src/app/auth/login-embed/page.tsx",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-next/src/app/auth/page.tsx",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-next/src/app/layout.tsx",
+      "role": "source",
+      "occurrences": 10,
+      "environmentKeys": [
+        "NEXT_PUBLIC_OPTIMUS_AUTH_REALM_KEY",
+        "OPTIMUS_API_URL",
+        "OPTIMUS_GATEWAY_URL"
+      ],
+      "headers": [
+        "x-optimus-locale",
+        "x-optimus-page-path"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/src/app/not-found.tsx",
+      "role": "source",
+      "occurrences": 2,
+      "headers": [
+        "x-optimus-locale"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/src/app/profile/page.tsx",
+      "role": "source",
+      "occurrences": 3,
+      "environmentKeys": [
+        "NEXT_PUBLIC_OPTIMUS_AUTH_REALM_KEY",
+        "OPTIMUS_API_URL",
+        "OPTIMUS_GATEWAY_URL"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/src/components/docs/examples.ts",
+      "role": "source",
+      "occurrences": 12
+    },
+    {
+      "file": "packages/optimus-next/src/components/layout/AuthDialog.tsx",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-next/src/components/layout/HtmlLangSync.tsx",
+      "role": "source",
+      "occurrences": 1,
+      "headers": [
+        "x-optimus-locale"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/src/design-system/ThemeProvider.tsx",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-next/src/lib/__tests__/brand.test.ts",
+      "role": "tests",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-next/src/lib/__tests__/cms-text.test.ts",
+      "role": "tests",
+      "occurrences": 8,
+      "environmentKeys": [
+        "OPTIMUS_GATEWAY_URL"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/src/lib/__tests__/public-content.test.ts",
+      "role": "tests",
+      "occurrences": 4,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_GATEWAY_URL"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/src/lib/__tests__/seo.test.ts",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-next/src/lib/__tests__/site-chrome.test.ts",
+      "role": "tests",
+      "occurrences": 2,
+      "environmentKeys": [
+        "OPTIMUS_GATEWAY_URL"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/src/lib/api.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-next/src/lib/server-api.ts",
+      "role": "source",
+      "occurrences": 4,
+      "environmentKeys": [
+        "OPTIMUS_API_URL"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/src/lib/universal-api.ts",
+      "role": "source",
+      "occurrences": 5,
+      "environmentKeys": [
+        "OPTIMUS_API_URL"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/src/platform/server.ts",
+      "role": "source",
+      "occurrences": 4,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_GATEWAY_URL"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/src/proxy.ts",
+      "role": "source",
+      "occurrences": 9,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_GATEWAY_URL",
+        "OPTIMUS_INTERNAL_CALL_SECRET"
+      ],
+      "headers": [
+        "X-Optimus-Internal-Secret",
+        "x-optimus-locale",
+        "x-optimus-page-path"
+      ]
+    },
+    {
+      "file": "packages/optimus-next/src/sdk/client.ts",
+      "role": "source",
+      "occurrences": 7
+    },
+    {
+      "file": "packages/optimus-ui/.env.example",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/README.md",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/craco.config.js",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/docs/DEVELOP_GUIDELINES.md",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/e2e/README.md",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-ui/e2e/global-setup.js",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/e2e/global-teardown.js",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/e2e/helpers/app-server.js",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/e2e/playwright.config.js",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/e2e/tests/app-startup.spec.js",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/e2e/tests/auth.spec.js",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/public/index.html",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/src/components/DocumentPreviewEditor/README.md",
+      "role": "source",
+      "occurrences": 10,
+      "environmentKeys": [
+        "OPTIMUS_DOCUMENT_UPDATED",
+        "OPTIMUS_EDIT_DOCUMENT",
+        "OPTIMUS_PAGE_READY",
+        "OPTIMUS_SET_EDIT_MODE"
+      ]
+    },
+    {
+      "file": "packages/optimus-ui/src/components/DocumentPreviewEditor/index.jsx",
+      "role": "source",
+      "occurrences": 9,
+      "environmentKeys": [
+        "OPTIMUS_DOCUMENT_UPDATED",
+        "OPTIMUS_EDIT_DOCUMENT",
+        "OPTIMUS_PAGE_READY",
+        "OPTIMUS_SET_EDIT_MODE"
+      ]
+    },
+    {
+      "file": "packages/optimus-ui/src/constants/README.md",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-ui/src/constants/__fixtures__/backendCodes.js",
+      "role": "source",
+      "occurrences": 5
+    },
+    {
+      "file": "packages/optimus-ui/src/constants/__fixtures__/seedRoles.js",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-ui/src/constants/routes.js",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-ui/src/constants/routes.perm-consistency.test.js",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/src/pages/service-ops/index.jsx",
+      "role": "source",
+      "occurrences": 4
+    },
+    {
+      "file": "packages/optimus-ui/src/shared/components/IframeApp/index.jsx",
+      "role": "source",
+      "occurrences": 9
+    },
+    {
+      "file": "packages/optimus-ui/src/shared/components/Panel/index.jsx",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/optimus-ui/src/theme/ERROR_HANDLING.md",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/src/theme/ThemeErrorBoundary.jsx",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/src/theme/__tests__/error-handling.test.js",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/src/theme/__tests__/performance.test.js",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/src/theme/error-handling-demo.js",
+      "role": "source",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/optimus-ui/src/theme/utils/validation.js",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/optimus-ui/src/utils/PermissionManager.js",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/order-service/.env.example",
+      "role": "source",
+      "occurrences": 3,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_SERVICE_KEY"
+      ]
+    },
+    {
+      "file": "packages/order-service/Dockerfile",
+      "role": "source",
+      "occurrences": 4
+    },
+    {
+      "file": "packages/order-service/admin-app/src/main.jsx",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/order-service/ormconfig.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/order-service/public/admin-embed.js",
+      "role": "source",
+      "occurrences": 14
+    },
+    {
+      "file": "packages/order-service/public/admin/assets/index-0yUKNGi7.js",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/order-service/scripts/verify-closed-loop.mjs",
+      "role": "source",
+      "occurrences": 8,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_GATEWAY_URL",
+        "OPTIMUS_NEXT_URL"
+      ]
+    },
+    {
+      "file": "packages/order-service/src/app.module.ts",
+      "role": "source",
+      "occurrences": 2,
+      "environmentKeys": [
+        "OPTIMUS_SERVICE_KEY"
+      ]
+    },
+    {
+      "file": "packages/order-service/src/install/install.controller.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/order-service/src/main.ts",
+      "role": "source",
+      "occurrences": 6,
+      "environmentKeys": [
+        "OPTIMUS_INTERNAL_CALL_SECRET"
+      ],
+      "headers": [
+        "x-optimus-gateway-context",
+        "x-optimus-gateway-signature",
+        "x-optimus-internal-secret",
+        "x-optimus-request-id"
+      ]
+    },
+    {
+      "file": "packages/order-service/src/manifest.controller.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/order-service/src/shared/decorators/auth.decorators.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/order-service/src/shared/filters/gateway-exception.filter.spec.ts",
+      "role": "tests",
+      "occurrences": 1,
+      "headers": [
+        "x-optimus-request-id"
+      ]
+    },
+    {
+      "file": "packages/order-service/src/shared/filters/gateway-exception.filter.ts",
+      "role": "source",
+      "occurrences": 1,
+      "headers": [
+        "x-optimus-request-id"
+      ]
+    },
+    {
+      "file": "packages/order-service/tsconfig.json",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/partner-service/.env.example",
+      "role": "source",
+      "occurrences": 8,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_SERVICE_KEY"
+      ]
+    },
+    {
+      "file": "packages/partner-service/Dockerfile",
+      "role": "source",
+      "occurrences": 4
+    },
+    {
+      "file": "packages/partner-service/admin-app/src/App.jsx",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/partner-service/admin-app/src/hooks/useEmbedAuth.js",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/partner-service/admin-app/src/lib/fileUtils.js",
+      "role": "source",
+      "occurrences": 9,
+      "environmentKeys": [
+        "OPTIMUS_API_ORIGIN"
+      ]
+    },
+    {
+      "file": "packages/partner-service/admin-app/src/lib/request.js",
+      "role": "source",
+      "occurrences": 4
+    },
+    {
+      "file": "packages/partner-service/admin-app/src/services/AdminPartnerService.js",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/partner-service/admin-app/src/services/ExternalTaskService.js",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/partner-service/ormconfig.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/partner-service/package.json",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/partner-service/public/admin-embed.js",
+      "role": "source",
+      "occurrences": 14
+    },
+    {
+      "file": "packages/partner-service/scripts/verify-closed-loop.mjs",
+      "role": "source",
+      "occurrences": 29,
+      "environmentKeys": [
+        "OPTIMUS_API",
+        "OPTIMUS_GATEWAY_URL",
+        "OPTIMUS_NEXT"
+      ]
+    },
+    {
+      "file": "packages/partner-service/src/app.module.ts",
+      "role": "source",
+      "occurrences": 5,
+      "environmentKeys": [
+        "OPTIMUS_SERVICE_KEY"
+      ]
+    },
+    {
+      "file": "packages/partner-service/src/business/external-task/EXTERNAL_TASK_API.md",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/partner-service/src/business/external-task/controllers/external-task.controller.ts",
+      "role": "source",
+      "occurrences": 1,
+      "environmentKeys": [
+        "OPTIMUS_API_URL"
+      ]
+    },
+    {
+      "file": "packages/partner-service/src/business/external-task/external-task.module.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/partner-service/src/business/partner/channel.service.ts",
+      "role": "source",
+      "occurrences": 1,
+      "environmentKeys": [
+        "OPTIMUS_API_URL"
+      ]
+    },
+    {
+      "file": "packages/partner-service/src/business/partner/hierarchy.service.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/partner-service/src/business/partner/partner.controller.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/partner-service/src/business/points-engine/README.md",
+      "role": "source",
+      "occurrences": 4
+    },
+    {
+      "file": "packages/partner-service/src/install/install.controller.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/partner-service/src/main.ts",
+      "role": "source",
+      "occurrences": 6,
+      "environmentKeys": [
+        "OPTIMUS_INTERNAL_CALL_SECRET"
+      ],
+      "headers": [
+        "x-optimus-gateway-context",
+        "x-optimus-gateway-signature",
+        "x-optimus-internal-secret",
+        "x-optimus-request-id"
+      ]
+    },
+    {
+      "file": "packages/partner-service/src/manifest.controller.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/partner-service/src/optimus-manifest.json",
+      "role": "source",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/partner-service/src/shared/decorators/auth.decorators.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/partner-service/src/shared/filters/gateway-exception.filter.ts",
+      "role": "source",
+      "occurrences": 1,
+      "headers": [
+        "x-optimus-request-id"
+      ]
+    },
+    {
+      "file": "packages/partner-service/tsconfig.json",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/permission/README.md",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/permission/package.json",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/permission/src/index.ts",
+      "role": "source",
+      "occurrences": 4
+    },
+    {
+      "file": "packages/platform-client/README.md",
+      "role": "source",
+      "occurrences": 4,
+      "environmentKeys": [
+        "OPTIMUS_API_URL"
+      ]
+    },
+    {
+      "file": "packages/platform-client/package.json",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/platform-client/src/__tests__/index.test.ts",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/platform-client/src/index.ts",
+      "role": "source",
+      "occurrences": 3
+    },
+    {
+      "file": "packages/platform-permissions/README.md",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/platform-permissions/src/index.ts",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/server-sdk/README.md",
+      "role": "source",
+      "occurrences": 7,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_GATEWAY_URL"
+      ]
+    },
+    {
+      "file": "packages/server-sdk/package.json",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/server-sdk/src/__tests__/index.test.ts",
+      "role": "tests",
+      "occurrences": 31,
+      "headers": [
+        "X-Optimus-Service-Call",
+        "x-optimus-audience"
+      ]
+    },
+    {
+      "file": "packages/server-sdk/src/index.ts",
+      "role": "source",
+      "occurrences": 18,
+      "environmentKeys": [
+        "OPTIMUS_SERVICE_KEY"
+      ],
+      "headers": [
+        "X-Optimus-Service-Call",
+        "x-optimus-audience"
+      ],
+      "exports": [
+        "OptimusServerSdk",
+        "OptimusServerSdkOptions",
+        "OptimusServiceClient"
+      ]
+    },
+    {
+      "file": "packages/service-auth-guard/package.json",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/service-auth-guard/src/introspect-auth.guard.ts",
+      "role": "source",
+      "occurrences": 17,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_INTERNAL_CALL_SECRET"
+      ],
+      "headers": [
+        "x-optimus-gateway",
+        "x-optimus-gateway-context",
+        "x-optimus-gateway-signature",
+        "x-optimus-internal-secret"
+      ]
+    },
+    {
+      "file": "packages/site-contract/src/index.ts",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/zone-activity/Dockerfile",
+      "role": "source",
+      "occurrences": 2
+    },
+    {
+      "file": "packages/zone-activity/next.config.ts",
+      "role": "source",
+      "occurrences": 6
+    },
+    {
+      "file": "packages/zone-activity/src/app/layout.tsx",
+      "role": "source",
+      "occurrences": 1
+    },
+    {
+      "file": "packages/zone-activity/src/lib/api.ts",
+      "role": "source",
+      "occurrences": 2,
+      "environmentKeys": [
+        "OPTIMUS_API_URL",
+        "OPTIMUS_GATEWAY_URL"
+      ]
+    },
+    {
+      "file": "permissions.registry.json",
+      "role": "configuration-or-documentation",
+      "occurrences": 2
+    },
+    {
+      "file": "pnpm-lock.yaml",
+      "role": "configuration-or-documentation",
+      "occurrences": 4
+    },
+    {
+      "file": "scripts/__snapshots__/perm-baseline.json",
+      "role": "tooling",
+      "occurrences": 468
+    },
+    {
+      "file": "scripts/auth-form-schema-e2e.mjs",
+      "role": "tooling",
+      "occurrences": 6,
+      "environmentKeys": [
+        "OPTIMUS_CLI_ORIGIN",
+        "OPTIMUS_CLI_STATE_DIR"
+      ]
+    },
+    {
+      "file": "scripts/auth-form-ssr-check.mjs",
+      "role": "tooling",
+      "occurrences": 2
+    },
+    {
+      "file": "scripts/auth-form-ui-e2e.mjs",
+      "role": "tooling",
+      "occurrences": 1
+    },
+    {
+      "file": "scripts/auth-login-modes-ui-e2e.mjs",
+      "role": "tooling",
+      "occurrences": 6
+    },
+    {
+      "file": "scripts/auth-phone-otp-cli-e2e.mjs",
+      "role": "tooling",
+      "occurrences": 9,
+      "environmentKeys": [
+        "OPTIMUS_CLI_ORIGIN",
+        "OPTIMUS_CLI_STATE_DIR",
+        "OPTIMUS_CLI_TARGET"
+      ]
+    },
+    {
+      "file": "scripts/auth-phone-otp-ui-e2e.mjs",
+      "role": "tooling",
+      "occurrences": 1
+    },
+    {
+      "file": "scripts/auth-portal-fixture-e2e.mjs",
+      "role": "tooling",
+      "occurrences": 3,
+      "environmentKeys": [
+        "OPTIMUS_GATEWAY_URL"
+      ]
+    },
+    {
+      "file": "scripts/auth-project-publication-e2e.mjs",
+      "role": "tooling",
+      "occurrences": 5
+    },
+    {
+      "file": "scripts/auth-provider-real-e2e.mjs",
+      "role": "tooling",
+      "occurrences": 5,
+      "environmentKeys": [
+        "OPTIMUS_CLI_ORIGIN"
+      ]
+    },
+    {
+      "file": "scripts/auth-user-uuid-e2e.mjs",
+      "role": "tooling",
+      "occurrences": 2,
+      "environmentKeys": [
+        "OPTIMUS_CLI_ORIGIN"
+      ]
+    },
+    {
+      "file": "scripts/better-auth-management-e2e.mjs",
+      "role": "tooling",
+      "occurrences": 9,
+      "environmentKeys": [
+        "OPTIMUS_CLI_ORIGIN",
+        "OPTIMUS_CLI_STATE_DIR",
+        "OPTIMUS_CLI_TARGET"
+      ]
+    },
+    {
+      "file": "scripts/build-cms-images.mjs",
+      "role": "tooling",
+      "occurrences": 30
+    },
+    {
+      "file": "scripts/check-legacy-client-auth-references.mjs",
+      "role": "tooling",
+      "occurrences": 8
+    },
+    {
+      "file": "scripts/check-migration-coverage.mjs",
+      "role": "tooling",
+      "occurrences": 3
+    },
+    {
+      "file": "scripts/check-perm-codes.mjs",
+      "role": "tooling",
+      "occurrences": 7
+    },
+    {
+      "file": "scripts/check-port-allocation.mjs",
+      "role": "tooling",
+      "occurrences": 7
+    },
+    {
+      "file": "scripts/check-port-allocation.test.mjs",
+      "role": "tests",
+      "occurrences": 1
+    },
+    {
+      "file": "scripts/check-sdk-usage.mjs",
+      "role": "tooling",
+      "occurrences": 8
+    },
+    {
+      "file": "scripts/check-seed-fixture-sync.mjs",
+      "role": "tooling",
+      "occurrences": 12
+    },
+    {
+      "file": "scripts/chunk-upload-security-acceptance.mjs",
+      "role": "tooling",
+      "occurrences": 3
+    },
+    {
+      "file": "scripts/dev-auth.sh",
+      "role": "tooling",
+      "occurrences": 2
+    },
+    {
+      "file": "scripts/dev-seed-role-account.mjs",
+      "role": "tooling",
+      "occurrences": 5
+    },
+    {
+      "file": "scripts/expand-wildcard-grants.mjs",
+      "role": "tooling",
+      "occurrences": 5
+    },
+    {
+      "file": "scripts/fix-mysql-root-access.sh",
+      "role": "tooling",
+      "occurrences": 3
+    },
+    {
+      "file": "scripts/lib/auth-decorators.mjs",
+      "role": "tooling",
+      "occurrences": 2
+    },
+    {
+      "file": "scripts/menu-perm-map.py",
+      "role": "tooling",
+      "occurrences": 1
+    },
+    {
+      "file": "scripts/mosaic-blog-acceptance.mjs",
+      "role": "tooling",
+      "occurrences": 2
+    },
+    {
+      "file": "scripts/package-cms-runtime.mjs",
+      "role": "tooling",
+      "occurrences": 4
+    },
+    {
+      "file": "scripts/perm-audit-superadmin-equivalent.mjs",
+      "role": "tooling",
+      "occurrences": 3
+    },
+    {
+      "file": "scripts/perm-snapshot.mjs",
+      "role": "tooling",
+      "occurrences": 6
+    },
+    {
+      "file": "scripts/perm-sync.mjs",
+      "role": "tooling",
+      "occurrences": 7
+    },
+    {
+      "file": "scripts/production-install-acceptance.mjs",
+      "role": "tooling",
+      "occurrences": 4,
+      "environmentKeys": [
+        "OPTIMUS_INTERNAL_CALL_SECRET"
+      ]
+    },
+    {
+      "file": "scripts/verify-permission-delegation.mjs",
+      "role": "tooling",
+      "occurrences": 8
+    },
+    {
+      "file": "static/loading.html",
+      "role": "configuration-or-documentation",
+      "occurrences": 2
+    }
+  ]
+}

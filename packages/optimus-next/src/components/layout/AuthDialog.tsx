@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { AuthPanel } from '@optimus/auth-ui';
+import { AuthPanel } from '@mosaic-base/auth-ui';
 import { uiText } from '../../lib/ui-text';
 
 type AuthMode = 'login' | 'register';

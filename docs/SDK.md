@@ -1,6 +1,6 @@
 # SDK 接入入口
 
-产品名称为Mosaic Base，现有包名与协议仍使用`@optimus/*`。当前以本仓库workspace和实际构建制品为接入来源，不能假设目标版本已发布到公共npm。仓库外应用与package的完整安装/部署交付另见主需求T17，本页不宣称该流程已验收。
+产品名称为Mosaic Base，自有包名统一使用`@mosaic-base/*`。包名与SDK导出/运行协议分开：现有Optimus类/工厂名仍按真实导出使用，剩余迁移见[技术标识](NAMING.md)。当前以本仓库workspace和实际构建制品为接入来源，不能假设目标版本已发布到公共npm。仓库外应用与package的完整安装/部署交付另见主需求T17，本页不宣称该流程已验收。
 
 | 能力 | 包与当前用法 | 调用环境 |
 | --- | --- | --- |
@@ -18,11 +18,12 @@
 公开SSR使用绝对API地址，不向共享客户端放入用户Cookie/Authorization。浏览器使用同源`/api`。ServerAuthSDK按请求创建，服务端密钥只在受保护进程环境中使用。
 
 ```sh
-pnpm --filter optimus-next check:doc-examples
-pnpm --filter optimus-next test:documentation
+pnpm --filter @mosaic-base/portal check:doc-examples --compile-only
+pnpm --filter @mosaic-base/portal check:doc-examples
+pnpm --filter @mosaic-base/portal test:documentation
 ```
 
-第一条命令编译[文档共享代码](../packages/optimus-next/src/components/docs/examples.ts)并运行适用的公开API/匿名会话读取，需要Core已启动。第二条检查实际双语文档、目录、搜索、SSR/CSR和窄屏/主题，需要Portal及Core已启动；这些检查不执行真实云授权、短信/邮件投递或任意业务写入。
+第一条命令只编译共享示例，不需启动Core。第二条命令编译[文档共享代码](../packages/optimus-next/src/components/docs/examples.ts)并运行适用的公开API/匿名会话读取，需要Core已启动。第三条检查实际双语文档、目录、搜索、SSR/CSR和窄屏/主题，需要Portal及Core已启动；这些检查不执行真实云授权、短信/邮件投递或任意业务写入。
 
 ## 文案与运行规则
 

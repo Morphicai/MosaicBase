@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useAuth } from '@optimus/auth-ui';
+import { useAuth } from '@mosaic-base/auth-ui';
 import { 
   clientUserService, 
   partnerService, 

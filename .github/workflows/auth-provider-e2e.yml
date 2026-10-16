@@ -39,19 +39,19 @@ jobs:
       - uses: pnpm/action-setup@v4
         with: { version: 9.15.4 }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter 'nest-service...' build
+      - run: pnpm --filter '@mosaic-base/core...' build
       - run: pnpm exec playwright install --with-deps chromium
       - name: Migrate isolated SQLite database with TypeORM
         env:
           DATABASE_PROVIDER: sqlite
           SQLITE_DATABASE_PATH: /tmp/auth-provider-e2e.sqlite
-        run: pnpm --filter nest-service migration:run
+        run: pnpm --filter @mosaic-base/core migration:run
       - name: Start isolated platform API
         run: |
           export AUTH_SECRET_ENCRYPTION_KEY="$(openssl rand -base64 32)"
           export AUTH_IDENTIFIER_LOOKUP_KEY="$(openssl rand -base64 32)"
           DATABASE_PROVIDER=sqlite SQLITE_DATABASE_PATH=/tmp/auth-provider-e2e.sqlite CACHE_PROVIDER=memory \
-          NODE_ENV=e2e BYPASS_CAPTCHA=true APP_PORT=8084 pnpm --filter nest-service start > /tmp/optimus-api.log 2>&1 &
+          NODE_ENV=e2e BYPASS_CAPTCHA=true APP_PORT=8084 pnpm --filter @mosaic-base/core start > /tmp/optimus-api.log 2>&1 &
           echo $! > /tmp/optimus-api.pid
       - name: Wait for platform API
         run: |

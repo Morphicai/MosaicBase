@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * 包一层 @optimus/admin-embed(全局 UMD,由 index.html 的 <script> 标签引入)。
+ * 包一层 @mosaic-base/admin-embed(全局 UMD,由 index.html 的 <script> 标签引入)。
  * baseOrigin 取宿主设置的 document.baseURI，支持同源 iframe 与隔离 srcDoc。
  *
  * 返回 { status, token, perms, error }。status: 'handshaking' | 'ready' | 'error'。

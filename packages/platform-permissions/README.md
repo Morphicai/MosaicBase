@@ -1,10 +1,10 @@
-# @optimus/platform-permissions
+# @mosaic-base/platform-permissions
 
 平台自身（`platform` 命名空间）的权限目录：有哪些资源、每个资源有哪些动作、
 各自是干什么的。
 
 ```ts
-import { PLATFORM } from "@optimus/platform-permissions";
+import { PLATFORM } from "@mosaic-base/platform-permissions";
 
 PLATFORM.order.read            // → "platform:order:read"，拼错编译期就报
 PLATFORM.$all                  // → 全部码，扁平清单

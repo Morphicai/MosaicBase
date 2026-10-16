@@ -1,7 +1,7 @@
 # permission-core Specification
 
 ## Purpose
-`@optimus/permission` 这个包本身的契约：三段码的解析、通配匹配、判定入口与声明 DSL。
+`@mosaic-base/permission` 这个包本身的契约：三段码的解析、通配匹配、判定入口与声明 DSL。
 
 **零运行时依赖、不碰任何 node 内置模块**——它要能在浏览器里跑，也要能被平台外的
 团队独立安装。本包**只判定，不获取**：codes 从哪来（introspect / embed 握手 /
@@ -9,9 +9,11 @@
 
 码的使用规则（归属、登记、动作粒度）见 `permission-codes`；
 菜单可见性见 `admin-menu`。
+
 ## Requirements
+
 ### Requirement: 三段式权限码的解析与校验
-`@optimus/permission` SHALL 提供权限码的解析与格式校验，码的形态为
+`@mosaic-base/permission` SHALL 提供权限码的解析与格式校验，码的形态为
 `namespace:resource:action`，三段均为小写 slug。
 
 #### Scenario: 解析合法的三段码
@@ -27,7 +29,7 @@
 - **THEN** 均视为合法的**授予**形态
 
 ### Requirement: 通配匹配
-`@optimus/permission` SHALL 提供 `matches(granted, required)` 判断一个已授予的码
+`@mosaic-base/permission` SHALL 提供 `matches(granted, required)` 判断一个已授予的码
 （可含通配）是否覆盖一个被要求的码。
 
 #### Scenario: 精确匹配
@@ -56,7 +58,7 @@
 - **THEN** 匹配失败——"要求"必须是具体的，否则声明方可以用通配放宽自己的门槛
 
 ### Requirement: 判定入口返回结构化结果
-`@optimus/permission` SHALL 提供 `evaluate(subject, required, options?)`，
+`@mosaic-base/permission` SHALL 提供 `evaluate(subject, required, options?)`，
 返回 `Decision` 对象而非布尔值。
 
 #### Scenario: 主体持有覆盖该要求的码
@@ -85,7 +87,7 @@
 - **THEN** 判定逻辑与 admin 主体完全一致，不因类型不同而放宽或收紧
 
 ### Requirement: 声明 DSL 产出带类型的常量
-`@optimus/permission` SHALL 提供 `definePermissions(namespace, spec)`，
+`@mosaic-base/permission` SHALL 提供 `definePermissions(namespace, spec)`，
 供子服务在自己的代码里声明权限，产出可直接引用的常量。
 
 #### Scenario: 声明并引用
@@ -99,4 +101,3 @@
 #### Scenario: 拒绝非法的 namespace 或 action 名
 - **WHEN** namespace 或任一 action 不是合法 slug
 - **THEN** 声明时即抛错——声明是启动期行为，此时抛错比运行期静默失效好
-

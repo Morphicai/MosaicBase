@@ -8,7 +8,7 @@ import {
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { Request } from "express";
-import { ICacheService } from "@optimus/cache-contract";
+import { ICacheService } from "@mosaic-base/cache-contract";
 import { DatabaseInitializerService } from "../database/database-initializer.service";
 import { InjectConnection } from "@nestjs/typeorm";
 import { Connection } from "typeorm";

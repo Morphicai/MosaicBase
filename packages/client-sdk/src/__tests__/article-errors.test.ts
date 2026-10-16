@@ -84,7 +84,7 @@ test("connection failures cannot masquerade as a missing article or an empty lis
 test("published article and site readers reject HTTP200 business failure even with valid data", async () => {
     const { SiteSDK } = await import("../business/SiteSDK");
     const { defaultSiteConfig, resolveSiteConfig } = await import(
-        "@optimus/site-contract"
+        "@mosaic-base/site-contract"
     );
     const article = { id: 1, slug: "x", title: "X", status: "published" };
     const server = createServer((req, res) => {

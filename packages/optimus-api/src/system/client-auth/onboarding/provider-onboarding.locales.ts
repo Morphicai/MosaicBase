@@ -1,4 +1,4 @@
-import type { OnboardingAdapter, OnboardingFieldDefinition } from "@optimus/auth-provider-contract";
+import type { OnboardingAdapter, OnboardingFieldDefinition } from "@mosaic-base/auth-provider-contract";
 
 /** Built-in plugin descriptions belong to the plugin, not the parent administration UI. */
 export function withBuiltinOnboardingLocales(adapter: OnboardingAdapter): OnboardingAdapter {

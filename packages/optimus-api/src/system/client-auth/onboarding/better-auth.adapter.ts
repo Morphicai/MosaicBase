@@ -1,4 +1,4 @@
-import { OnboardingAdapter, ProviderInspectionContext, ProviderSettingsChange, assertSafeSettingsOutput, assertProviderInspection } from '@optimus/auth-provider-contract';
+import { OnboardingAdapter, ProviderInspectionContext, ProviderSettingsChange, assertSafeSettingsOutput, assertProviderInspection } from '@mosaic-base/auth-provider-contract';
 import { BadRequestException, ConflictException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import { withOidcInspection } from './provider-inspection.adapters';
 

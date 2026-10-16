@@ -1,6 +1,6 @@
 /**
  * agent-service 的 HTTP 面。独立进程(8088),与 optimus-api 互不拖累。
- * 鉴权吃自己的狗粮:@optimus/server-sdk introspect——本服务就是
+ * 鉴权吃自己的狗粮:@mosaic-base/server-sdk introspect——本服务就是
  * "外部团队后端接入平台"范式的第一个真实消费者。
  */
 import express from "express";
@@ -8,8 +8,8 @@ import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 // server-sdk 是 CommonJS 包,ESM import CJS 没问题
-import { OptimusServerSdk } from "@optimus/server-sdk";
-import { matches } from "@optimus/permission";
+import { OptimusServerSdk } from "@mosaic-base/server-sdk";
+import { matches } from "@mosaic-base/permission";
 import { runTask } from "./runner.js";
 import { loadToolDefs } from "./tools.js";
 import { metricsSnapshot, requestStatsMiddleware } from "./metrics.js";
@@ -26,7 +26,7 @@ app.use(requestStatsMiddleware);
 /**
  * 鉴权:token 有效且持有覆盖 `required` 的权限码。
  *
- * 判定必须走 `@optimus/permission` 的 matches,**不能用 includes**:
+ * 判定必须走 `@mosaic-base/permission` 的 matches,**不能用 includes**:
  * 用户持有的通常是通配码(`platform:agent:*`),字符串相等永远比不中。
  * 这里曾经就是 `perms.includes("AgentConsole")`——三段码迁移后除超管外
  * 全员静默 401,而且不会有任何地方报错。

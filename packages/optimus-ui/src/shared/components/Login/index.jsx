@@ -1,7 +1,7 @@
 import { Row, Col, Form, Input, Button, Card } from "antd";
 import { UserOutlined, LockOutlined, QuestionCircleOutlined } from "@ant-design/icons";
 import useAuth from "../../hooks/useAuth";
-import { BRAND_NAME } from "@optimus/brand";
+import { BRAND_NAME } from "@mosaic-base/brand";
 import "./style.scss";
 
 export default function Login() {

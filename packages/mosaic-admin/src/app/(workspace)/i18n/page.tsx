@@ -1,6 +1,6 @@
 import { interfaceText } from "@/lib/interface-text";
 import { redirect } from "next/navigation";
-import { matches } from "@optimus/permission";
+import { matches } from "@mosaic-base/permission";
 import { dictionary } from "@/lib/dictionary";
 import { requireAdmin, sessionToken } from "@/lib/session";
 import { i18nNamespaces, i18nListEntries, i18nListMissing, CoreError, siteLanguages } from "@/lib/core";

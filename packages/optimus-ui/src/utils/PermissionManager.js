@@ -7,7 +7,7 @@
  * 就绪后才挂载，所以任何组件读到的都是已填好的那份。
  *
  * **它一度没有任何调用方**（只被喂数据、没人查询），按钮级判定就是在这里接上的。
- * 判定委托给 `canAny` → `@optimus/permission`，与 optimus-api 守卫同一份实现。
+ * 判定委托给 `canAny` → `@mosaic-base/permission`，与 optimus-api 守卫同一份实现。
  *
  * ⚠️ **这不是安全边界。** `routes.js` 编译进 bundle，权限码本来就是公开的；
  * 真正的门在后端 `@Perm` / `@RequireSuperAdmin`。这里只解决"别让人白点一次"。
@@ -41,7 +41,7 @@ class PermissionManager {
   /**
    * 检查用户是否有指定权限
    *
-   * 判定委托给 `canAny`(→ `@optimus/permission`),**不能用 includes**:
+   * 判定委托给 `canAny`(→ `@mosaic-base/permission`),**不能用 includes**:
    * 用户持有的多半是通配码(`platform:content:*`),字符串相等永远比不中。
    *
    * @param {string} permissionCode 具体三段码,如 'platform:content:read'

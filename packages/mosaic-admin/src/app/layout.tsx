@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { HarnessScript } from "@harness-fe/next";
-import { BRAND_NAME } from "@optimus/brand";
+import { BRAND_NAME } from "@mosaic-base/brand";
 import { dictionary } from "@/lib/dictionary";
 import { Providers } from "@/components/providers";
 import "./globals.css";

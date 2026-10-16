@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { createServerAuthClient } from "@optimus/auth-sdk";
-import type { AuthState } from "@optimus/auth-sdk";
+import { createServerAuthClient } from "@mosaic-base/auth-sdk";
+import type { AuthState } from "@mosaic-base/auth-sdk";
 import "./globals.css";
 import { HarnessScript } from '@harness-fe/next';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
-import { AuthProvider } from '@optimus/auth-ui';
+import { AuthProvider } from '@mosaic-base/auth-ui';
 import { ThemeProvider } from '../design-system';
 import LayoutClient from './LayoutClient';
 import { getChromeSite } from '../lib/site-chrome';
 import { buildRootMetadata } from '../lib/seo';
-import { BRAND_NAME } from "@optimus/brand";
+import { BRAND_NAME } from "@mosaic-base/brand";
 
 /**
  * 站点级元信息取自站点配置：站点名、描述、基准地址（publicUrl）、社交预览图。

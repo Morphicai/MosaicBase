@@ -17,6 +17,8 @@
 
 ## 品牌
 
+- [包名与技术标识](NAMING.md)：@mosaic-base实际包名、Optimus遗留位置、目标名与迁移验收。
+
 - [Mosaic Base 品牌](BRAND.md)：当前 A 版三块俯视 Logo、字标、浏览器图标、部署者品牌及技术命名迁移边界。
 
 ## 发布需求

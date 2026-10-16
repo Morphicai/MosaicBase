@@ -7,7 +7,7 @@
  * （与 `app.module.ts` 里 `createDatabaseConfig()` 的调用保持一致）。
  */
 import "reflect-metadata";
-import { createDatabaseConfig } from "@optimus/database-config";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
 
 const config = createDatabaseConfig({
     entities: [`${__dirname}/src/**/*.entity{.ts,.js}`],

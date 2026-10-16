@@ -11,7 +11,7 @@ export default defineConfig({
     build: {
         outDir: "../public/admin",
         emptyOutDir: true,
-        // @optimus/permission 是 CJS(tsc 产物,给 NestJS 用),且经 file: 依赖
+        // @mosaic-base/permission 是 CJS(tsc 产物,给 NestJS 用),且经 file: 依赖
         // 软链到 root 之外。Vite 默认只对 /node_modules/ 里的东西做 commonjs
         // 转换,软链解析后的真实路径不在其中,于是 rollup 报
         // 「"matches" is not exported」——包本身没问题,是没被转换。
@@ -22,7 +22,7 @@ export default defineConfig({
     },
     // dev 模式的预构建走另一条路,也要显式点名
     optimizeDeps: {
-        include: ["@optimus/permission"],
+        include: ["@mosaic-base/permission"],
     },
     server: {
         port: 8101,

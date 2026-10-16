@@ -1,5 +1,5 @@
 {
-  "name": "@optimus/auth-ui",
+  "name": "@mosaic-base/auth-ui",
   "version": "1.0.0",
   "description": "React 登录 UI：按 Realm 配置展示 form、redirect 与本地自定义组件，支持品牌图标与主题定制",
   "license": "MIT",
@@ -18,7 +18,7 @@
     "react": ">=18"
   },
   "dependencies": {
-    "@optimus/auth-sdk": "workspace:*",
+    "@mosaic-base/auth-sdk": "workspace:*",
     "qrcode.react": "4.2.0",
     "simple-icons": "16.34.0"
   },

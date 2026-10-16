@@ -28,7 +28,7 @@ node .agents/skills/mosaic-app-development/scripts/create-app.mjs --key mosaic-j
 
 - 应用只访问自己的表和迁移，通过SDK/HTTP消费平台能力；不得复制平台Entity、共享平台数据库或逐条向Core添加业务路由。
 - 平台只分发本服务派生密钥。用受保护环境编辑器配置，进程通过`mx-env run`等受保护注入；不要把值输出给Agent、写入代码/文档或传给浏览器。生成登记草案不是对线上写入的授权。
-- 新代码用Mosaic名称；存量`@optimus/*`包和协议沿当前接口，不增加假设性旧接口别名。
+- 新代码用Mosaic名称；自有包使用`@mosaic-base/*`；Optimus导出与运行协议沿当前真实接口，按[技术命名边界](../../../docs/NAMING.md)迁移，不增加旧名兼容别名。
 - 公开SSR客户端不带用户Cookie，按请求memo；带身份的ServerAuthSDK按请求创建。应用资源要声明自己的项目/目录策略，不因跨项目403而放宽Guard。
 - 检查真实Gateway签名/Plane/audience，业务写入继续检查限定身份及业务权限。入口可见不等于写权限；主管理员令牌不能交给子应用。管理页遵守既有source/origin、opaque sandbox与续期协议。
 - 当前registry一行只有一个entryType；页面Zone和嵌入管理入口需要按参考分别登记并指向同一后端。Portal目录发现有TTL，实际Gateway每次重新检查启停。iframe不等于module loader，公开同源Zone也不具备opaque隔离。

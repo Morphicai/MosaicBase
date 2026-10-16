@@ -1,11 +1,11 @@
-# @optimus/client-sdk
+# @mosaic-base/client-sdk
 
-Business SDK for articles, site configuration, collections, dynamic content, i18n and HTTP requests. Authentication is provided by the independent `@optimus/auth-sdk`; this package does not expose an Auth client or Provider bridge.
+Business SDK for articles, site configuration, collections, dynamic content, i18n and HTTP requests. Authentication is provided by the independent `@mosaic-base/auth-sdk`; this package does not expose an Auth client or Provider bridge.
 
-Current source/build availability and package selection are documented in the [SDK guide](../../docs/SDK.md). Do not assume a public npm release exists for this source version. Portal's `/docs/sdk` provides bilingual capability examples; the displayed snippets are compiled and exercised by `pnpm --filter optimus-next check:doc-examples`.
+Current source/build availability and package selection are documented in the [SDK guide](../../docs/SDK.md). Do not assume a public npm release exists for this source version. Portal's `/docs/sdk` provides bilingual capability examples; the displayed snippets are compiled and exercised by `pnpm --filter @mosaic-base/portal check:doc-examples`.
 
 ```ts
-import { createOptimusClient } from '@optimus/client-sdk';
+import { createOptimusClient } from '@mosaic-base/client-sdk';
 
 const client = createOptimusClient({ apiBaseUrl: '/api', appId: 'portal' });
 const articles = await client.article.list({ page: 1, pageSize: 10 });
@@ -34,14 +34,14 @@ Omitting the language sends no parameter, and the server uses the site's default
 
 Site configuration includes common branding, SEO and enabled languages. A missing copy for an enabled language returns the default copy with `copyMissing: true` and its actual `language`; it does not invent a translation. The site and article readers require the successful `{code:200,data}` envelope and validate the public shape, throw on failures and only deduplicates requests in flight. SSR requires an absolute API base URL; browsers can use their same-origin `/api` proxy. See the [site configuration guide](../../docs/SITE_CONFIGURATION.md) for management and Portal behavior.
 
-Browser requests use the platform's HttpOnly Cookie through the host's API proxy. For login, session reads and subscriptions, use `@optimus/auth-sdk` directly or mount `@optimus/auth-ui`.
+Browser requests use the platform's HttpOnly Cookie through the host's API proxy. For login, session reads and subscriptions, use `@mosaic-base/auth-sdk` directly or mount `@mosaic-base/auth-ui`.
 
 ## Managed translation entries
 
 The admin translation workspace stores `namespace`, relative `key`, a locale-to-text map and a remark. It is separate from article translations and site language settings.
 
 ```ts
-import { BaseHttpService, I18nSDK } from '@optimus/client-sdk';
+import { BaseHttpService, I18nSDK } from '@mosaic-base/client-sdk';
 const reader = new I18nSDK(new BaseHttpService({ baseURL: '/api' }), { cacheTtlMs: 60_000 });
 const labels = await reader.load('portal', 'en-US');
 const search = labels['blog.searchPlaceholder'] ?? 'Search articles…';
@@ -71,7 +71,7 @@ For SSR, configure an absolute API origin per application/request; for CSR, same
 ## Public server rendering
 
 ```ts
-import { BaseHttpService, createOptimusClient } from '@optimus/client-sdk';
+import { BaseHttpService, createOptimusClient } from '@mosaic-base/client-sdk';
 const publicClient = createOptimusClient({
   appId: 'my-site',
   http: new BaseHttpService({ baseURL: 'https://your-platform.example/api', timeout: 8000, withCredentials: false }),

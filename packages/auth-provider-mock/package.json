@@ -1,22 +1,26 @@
 {
-  "name": "@optimus/auth-provider-mock",
+  "name": "@mosaic-base/auth-provider-mock",
   "license": "MIT",
   "version": "1.0.0",
-  "description": "Reference external Auth Provider Driver; depends only on the public Optimus contract",
+  "description": "Reference external Auth Provider Driver; depends only on the public Mosaic Base contract",
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc",
     "test": "tsc && node --test \"dist/__tests__/*.test.js\""
   },
   "dependencies": {
-    "@optimus/auth-provider-contract": "workspace:*"
+    "@mosaic-base/auth-provider-contract": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^18.0.0",
     "typescript": "^5.0.0"
   },
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=18"
+  }
 }

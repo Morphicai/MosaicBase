@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import * as fc from "fast-check";
 import { createConnection } from "typeorm";
-import { createDatabaseConfig } from "@optimus/database-config";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
 import { DatabaseInitializerService } from "../../../shared/database/database-initializer.service";
 import { SeedRunnerService } from "../../../shared/database/seed-runner.service";
 import { SetupService } from "../setup.service";

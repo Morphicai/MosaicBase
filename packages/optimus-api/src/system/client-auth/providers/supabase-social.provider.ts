@@ -1,5 +1,5 @@
 import axios from "axios";
-import { AuthProviderConnection, AuthProviderDriver, AuthProviderTransaction, AuthProviderInput, VerifiedExternalIdentity } from "@optimus/auth-provider-contract";
+import { AuthProviderConnection, AuthProviderDriver, AuthProviderTransaction, AuthProviderInput, VerifiedExternalIdentity } from "@mosaic-base/auth-provider-contract";
 import { joseLibrary, oidcLibrary } from "./federation-libraries";
 import { JwksResolver, VerifiedJwt, verifyJwtWithJwks } from "./jwt-verifier";
 import { assertSupabasePublicKey } from "./supabase-public-key";

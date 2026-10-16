@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import { joseLibrary } from "./federation-libraries";
 import axios from "axios";
-import { ICacheService } from "@optimus/cache-contract";
+import { ICacheService } from "@mosaic-base/cache-contract";
 
 export interface JsonWebKeySet {
     keys: Array<Record<string, unknown>>;

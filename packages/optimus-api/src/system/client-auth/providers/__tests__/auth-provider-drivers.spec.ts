@@ -2,7 +2,7 @@ import "./federation-test-runtime";
 import { createPublicKey, createSign, generateKeyPairSync, KeyObject } from "crypto";
 import { createServer, Server } from "http";
 import axios from "axios";
-import { AuthProviderConnection, AuthProviderTransaction } from "@optimus/auth-provider-contract";
+import { AuthProviderConnection, AuthProviderTransaction } from "@mosaic-base/auth-provider-contract";
 import { createAuth0ConnectionPreset } from "../auth0-preset";
 import { GenericOidcProvider } from "../generic-oidc.provider";
 import { SupabaseJwksProvider } from "../supabase.provider";

@@ -1,9 +1,9 @@
 {
-  "name": "optimus-next",
+  "name": "@mosaic-base/portal",
   "license": "MIT",
   "version": "0.1.0",
   "private": true,
-  "description": "Next.js frontend testing project for Optimus",
+  "description": "Next.js frontend testing project for Mosaic Base",
   "scripts": {
     "dev": "next dev -p 8086",
     "build": "next build",
@@ -16,12 +16,12 @@
     "test:documentation": "node scripts/documentation-acceptance.mjs"
   },
   "dependencies": {
-    "@optimus/brand": "workspace:*",
-    "@optimus/auth-sdk": "workspace:*",
-    "@optimus/auth-ui": "workspace:*",
-    "@optimus/client-sdk": "workspace:*",
-    "@optimus/common": "workspace:*",
-    "@optimus/site-contract": "workspace:*",
+    "@mosaic-base/brand": "workspace:*",
+    "@mosaic-base/auth-sdk": "workspace:*",
+    "@mosaic-base/auth-ui": "workspace:*",
+    "@mosaic-base/client-sdk": "workspace:*",
+    "@mosaic-base/common": "workspace:*",
+    "@mosaic-base/site-contract": "workspace:*",
     "axios": "^1.6.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

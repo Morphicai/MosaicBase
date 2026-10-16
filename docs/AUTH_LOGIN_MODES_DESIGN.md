@@ -31,7 +31,7 @@ FormSchema 中的 OTP、二维码展示、Challenge 和 polling 仍是可选描�
 ## 3. 自定义 UI 注册与接口
 
 ```tsx
-import { AuthProvider, AuthPanel, createLoginUiRegistry } from '@optimus/auth-ui';
+import { AuthProvider, AuthPanel, createLoginUiRegistry } from '@mosaic-base/auth-ui';
 import { SupplierLogin } from './supplier/react';
 
 const loginUi = createLoginUiRegistry();
@@ -102,10 +102,10 @@ Driver 可提供 `invoke(connection, transaction, action, values)`，返回安�
 验收脚本：
 
 ```sh
-pnpm --filter @optimus/auth-provider-contract test
-pnpm --filter @optimus/auth-sdk test
-pnpm --filter @optimus/auth-ui build
-pnpm --filter nest-service run test --testPathPattern='auth-provider|auth-form.http|provider-runtime.fixture|provider-inspection|provider-onboarding|provider-management|supabase-password|local-password.provider|log-sanitize'
+pnpm --filter @mosaic-base/auth-provider-contract test
+pnpm --filter @mosaic-base/auth-sdk test
+pnpm --filter @mosaic-base/auth-ui build
+pnpm --filter @mosaic-base/core run test --testPathPattern='auth-provider|auth-form.http|provider-runtime.fixture|provider-inspection|provider-onboarding|provider-management|supabase-password|local-password.provider|log-sanitize'
 node --test packages/optimus-cli/test/cli.test.mjs
 node scripts/auth-form-ui-e2e.mjs
 node scripts/auth-login-modes-ui-e2e.mjs

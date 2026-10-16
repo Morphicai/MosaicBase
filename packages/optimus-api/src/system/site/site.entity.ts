@@ -1,5 +1,5 @@
 import { Column, Entity, PrimaryColumn, UpdateDateColumn } from "typeorm";
-import type { SiteConfig } from "@optimus/site-contract";
+import type { SiteConfig } from "@mosaic-base/site-contract";
 @Entity("op_sys_site")
 export class SiteEntity {
     @PrimaryColumn({ type: "varchar", length: 20 }) key: string;

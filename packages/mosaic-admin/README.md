@@ -1,12 +1,12 @@
 # Mosaic Base Admin
 
-新后台包为 `@mosaic-base/admin`，目录为 `mosaic-admin`。现有共享包按其实际 `@optimus/*` 名称引用；旧包与协议在后续命名变更中统一迁移。
+新后台包为 `@mosaic-base/admin`，目录为 `mosaic-admin`。共享包已统一按实际 `@mosaic-base/*` 名称引用；SDK导出、CLI与运行协议的剩余迁移见[技术标识](../../docs/NAMING.md)。
 
 ## 运行
 
 ```sh
-pnpm --filter @optimus/brand build
-pnpm --filter @optimus/permission build
+pnpm --filter @mosaic-base/brand build
+pnpm --filter @mosaic-base/permission build
 pnpm --filter @mosaic-base/admin build
 pnpm dev:admin
 ```
@@ -55,7 +55,7 @@ BFF 按模块白名单开放已交付的内容、媒体、站点、用户、词�
 pnpm --filter @mosaic-base/admin typecheck
 pnpm --filter @mosaic-base/admin test
 pnpm --filter @mosaic-base/admin build
-pnpm --filter nest-service build
+pnpm --filter @mosaic-base/core build
 MOSAIC_ACCEPTANCE_PHASE=ui MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-global -- node packages/mosaic-admin/scripts/foundation-acceptance.mjs
 pnpm check:ports
 pnpm check:docs
@@ -75,7 +75,7 @@ Core fixture 使用完整 TypeScript emit，保留 TypeORM 引用类型别名的
 
 `/auth-providers` 为超级管理员提供来源接入与配置、供应商检查、方式导入、项目发布、状态/会话处理，以及用户目录、归档恢复和争议审查。审查记录保持归属或需人工恢复，均不自动转移身份。供应商字段/帮助/方式描述随中英文界面变化；目录/凭据的安全约束由Core校验。
 
-C 端通过 `@optimus/auth-sdk` 或 `@optimus/auth-ui` 消费项目的 realmKey；公开按钮预览使用实际 public-config，不靠后台示例数据。原生用户名只接受字母、数字与下划线。外部供应商的真实授权、邮件和短信需实际部署与供应商配置，不能以本地验收替代。
+C 端通过 `@mosaic-base/auth-sdk` 或 `@mosaic-base/auth-ui` 消费项目的 realmKey；公开按钮预览使用实际 public-config，不靠后台示例数据。原生用户名只接受字母、数字与下划线。外部供应商的真实授权、邮件和短信需实际部署与供应商配置，不能以本地验收替代。
 
 ## 动态应用与嵌入
 
@@ -102,7 +102,7 @@ Core 正式入口在监听前执行现有 TypeORM 迁移，生成结构不会标
 安装和登录页在未登录时可用官方 Select 切换中英文，不依赖 CMS 或当前账号。Setup 确认密码只用于界面，口令原样送往 Core，可选姓名/邮箱留空时省略；失败保留非敏感输入并清理口令。
 
 ```sh
-pnpm --filter nest-service build
+pnpm --filter @mosaic-base/core build
 mx-env run --no-global -- pnpm --filter @mosaic-base/admin test:setup
 ```
 

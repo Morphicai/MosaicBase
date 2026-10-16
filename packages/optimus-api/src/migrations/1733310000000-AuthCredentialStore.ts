@@ -1,5 +1,5 @@
 import { MigrationInterface, QueryRunner, Table, TableIndex, TableForeignKey } from "typeorm";
-import { createPortableTables, dropPortableTables } from "@optimus/database-config";
+import { createPortableTables, dropPortableTables } from "@mosaic-base/database-config";
 import { TABLES } from "./schema/1733310000000-AuthCredentialStore.schema";
 
 /** Frozen Auth schema migration shared by SQLite, MySQL and PostgreSQL. */

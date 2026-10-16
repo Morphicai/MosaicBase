@@ -1,8 +1,8 @@
-import { CacheFactory, IAtomicCacheService, ICacheService, isAtomicCacheService } from "@optimus/cache-contract";
-import { ConfigurationException } from "@optimus/cache-contract";
+import { CacheFactory, IAtomicCacheService, ICacheService, isAtomicCacheService } from "@mosaic-base/cache-contract";
+import { ConfigurationException } from "@mosaic-base/cache-contract";
 // 副作用 import：让 RedisCacheService 在启动时把自己注册进
 // CacheProviderRegistry("redis")。不引用具体导出，只要模块被加载即可。
-import "@optimus/cache-redis";
+import "@mosaic-base/cache-redis";
 
 function readEnvInt(name: string, fallback: number): number {
     const raw = process.env[name];

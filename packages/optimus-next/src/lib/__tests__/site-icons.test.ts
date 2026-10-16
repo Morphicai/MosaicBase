@@ -1,4 +1,4 @@
-import { SITE_ICONS } from "@optimus/site-contract";
+import { SITE_ICONS } from "@mosaic-base/site-contract";
 import { DEFAULT_SITE_ICON, siteIcon } from "../site-icons";
 
 describe("siteIcon", () => {

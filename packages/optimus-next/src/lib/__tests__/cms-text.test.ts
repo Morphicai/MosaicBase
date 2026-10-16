@@ -1,7 +1,7 @@
 import { cmsText, resolvePortalText } from "../cms-text";
 import { uiText } from "../ui-text";
-import { createOptimusClient } from "@optimus/client-sdk";
-jest.mock("@optimus/client-sdk", () => ({
+import { createOptimusClient } from "@mosaic-base/client-sdk";
+jest.mock("@mosaic-base/client-sdk", () => ({
     BaseHttpService: jest.fn(),
     createOptimusClient: jest.fn(() => ({ i18n: { load: jest.fn() } })),
 }));
@@ -36,7 +36,7 @@ it.each(["http://gateway.test", "http://gateway.test/api/"])(
         process.env.OPTIMUS_GATEWAY_URL = endpoint;
         try {
             jest.isolateModules(() => {
-                const sdk = require("@optimus/client-sdk");
+                const sdk = require("@mosaic-base/client-sdk");
                 require("../cms-text");
                 expect(sdk.BaseHttpService).toHaveBeenCalledWith(
                     expect.objectContaining({

@@ -4,7 +4,9 @@
 权限码本身的规则：形态、命名空间归属、动作粒度，以及"写错了会被什么挡住"。
 判定逻辑（parse / matches / evaluate）见 `permission-core`；
 菜单可见性见 `admin-menu`。
+
 ## Requirements
+
 ### Requirement: 权限码采用三段式
 所有权限码 SHALL 形如 `namespace:resource:action`，三段均为小写 slug。
 声明侧（`@Perm`、菜单 `requires`）MUST 使用**具体**码；角色授权记录也 MUST 使用
@@ -64,11 +66,11 @@ MUST 属于某个已登记的应用（`belongsTo`）。任一项不通过，整�
 - **THEN** 它能访问文章列表，但写接口被拒
 
 ### Requirement: 判定逻辑收敛到单一实现
-平台守卫、子服务守卫、管理端前端 SHALL 使用 `@optimus/permission` 的同一份
+平台守卫、子服务守卫、管理端前端 SHALL 使用 `@mosaic-base/permission` 的同一份
 匹配实现，不各自实现。
 
 #### Scenario: 三处消费同一个包
-- **WHEN** 检查 `@optimus/permission` 的引用
+- **WHEN** 检查 `@mosaic-base/permission` 的引用
 - **THEN** optimus-api 守卫、partner-service 守卫、optimus-ui 均在其中
 
 #### Scenario: 超管通过通配规则放行而非特判
@@ -83,7 +85,7 @@ MUST 属于某个已登记的应用（`belongsTo`）。任一项不通过，整�
 - **THEN** 迁移后的快照与迁移前逐条一致
 
 #### Scenario: 换判定引擎后仍一致
-- **WHEN** 三处判定改为调用 `@optimus/permission`
+- **WHEN** 三处判定改为调用 `@mosaic-base/permission`
 - **THEN** 快照仍与迁移前一致
 
 ### Requirement: 菜单节点声明它依赖的接口码
@@ -137,7 +139,7 @@ MUST 属于某个已登记的应用（`belongsTo`）。任一项不通过，整�
 - **THEN** 它在清单的例外条目中登记，检查不要求代码里有对应声明
 
 ### Requirement: 判定不得绕过共享实现
-任何"主体持有的码"与"所需码"的比对 SHALL 通过 `@optimus/permission`，
+任何"主体持有的码"与"所需码"的比对 SHALL 通过 `@mosaic-base/permission`，
 SHALL NOT 使用字符串相等或数组 `includes`。
 
 #### Scenario: 手写判定被静态检查拦下

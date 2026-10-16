@@ -14,7 +14,7 @@ import { getMenusFromDocument } from '../apis/document';
 import { serviceOpsApi } from '../apis/serviceOps';
 import { getGrantableCatalog } from '../apis/permission';
 import storage from '../shared/utils/storage';
-import { canAny as permCanAny } from '@optimus/permission';
+import { canAny as permCanAny } from '@mosaic-base/permission';
 
 // 菜单类型枚举
 export const MENU_TYPES = {
@@ -707,7 +707,7 @@ export function getReactRoutes() {
  * `requires` 里出现过的资源——子应用没有对应管理页的资源(如
  * `partner-service:cache`,只有一个 POST 接口,没有独立的 optimus-ui 路由)
  * 永远不会出现在授权界面,只能作为「不认识的孤儿码」原样带走。后端汇总了
- * `@optimus/platform-permissions` + 各子应用 manifest,资源清单不再受"这个
+ * `@mosaic-base/platform-permissions` + 各子应用 manifest,资源清单不再受"这个
  * 命名空间在管理端有没有页面"限制,`purpose` 也一并带来,不用再靠调用方
  * 手写一份说明(原 `PAGELESS_RESOURCES` 就是那个手写的过渡措施,已删除)。
  *
@@ -778,7 +778,7 @@ export const GRANT_LEVELS = { NONE: 'none', READ: 'read', FULL: 'full' };
  * 某资源在这串已持有的码下是哪一档。
  *
  * 不用改就能跨过存储形态的迁移(`ns:res:*` → 具体动作码):`canAny` 走
- * `@optimus/permission` 的 `matches`,持有 `ns:res:*` 时对 `:write` 的要求
+ * `@mosaic-base/permission` 的 `matches`,持有 `ns:res:*` 时对 `:write` 的要求
  * 同样判真。迁移前后这个函数逻辑完全不变。
  */
 export function grantLevelOf(heldCodes = [], resource) {
@@ -980,7 +980,7 @@ export async function getFullMenuConfig() {
  * @param {Array<string>} requires 节点声明依赖的接口码
  */
 export function canAny(userPermissions = [], requires) {
-  // 判定本身委托给 @optimus/permission —— 与 optimus-api 守卫、partner-service
+  // 判定本身委托给 @mosaic-base/permission —— 与 optimus-api 守卫、partner-service
   // 守卫用的是同一份实现。这行判断此前在四处各存一份,必然漂移(菜单与路由
   // 的判据就已经漂过一次,一边 fail-open 一边 fail-closed)。
   return permCanAny({ type: 'admin', codes: userPermissions }, requires);

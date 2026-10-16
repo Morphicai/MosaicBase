@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import * as fc from "fast-check";
 import { createConnection } from "typeorm";
-import { createDatabaseConfig } from "@optimus/database-config";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
 import { SeedRunnerService } from "./seed-runner.service";
 import { roleSeed } from "./seed-definitions";
 import { RoleEntity } from "../../system/role/entities/role.entity";
@@ -80,7 +80,7 @@ import { ClientUserEntity } from "../../business/client-user/entities/client-use
  * 在 100 次量级下会明显拖慢测试；`SeedRunnerService` 本身没有构造函数依赖
  * （不注入任何其它 provider），可以安全地 `new SeedRunnerService()`，因此
  * 不需要 NestJS DI 容器来实例化它——直接用 `createDatabaseConfig()`
- * （来自 `@optimus/database-config`）组装 sqlite 连接配置 + `typeorm` 的
+ * （来自 `@mosaic-base/database-config`）组装 sqlite 连接配置 + `typeorm` 的
  * `createConnection()` 建立一个真实的内存 SQLite 连接即可，拿到的
  * `Connection`/`QueryRunner` 与经过 NestJS `TypeOrmModule.forRoot()` 得到的
  * 完全等价（`TypeOrmModule.forRoot()` 内部本身就是调用 `createConnection()`）。

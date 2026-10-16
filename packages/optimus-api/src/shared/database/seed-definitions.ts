@@ -1,4 +1,4 @@
-import { BRAND_NAME } from "@optimus/brand";
+import { BRAND_NAME } from "@mosaic-base/brand";
 /**
  * Seed_Definition：种子数据的引擎无关描述（onboarding-seed-abstraction spec，Requirement 1.1/1.2）。
  *

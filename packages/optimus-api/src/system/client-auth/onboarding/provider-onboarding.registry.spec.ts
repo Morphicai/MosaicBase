@@ -1,4 +1,4 @@
-import { OnboardingAdapterRegistry } from "@optimus/auth-provider-contract";
+import { OnboardingAdapterRegistry } from "@mosaic-base/auth-provider-contract";
 import { auth0OnboardingAdapter, googleOnboardingAdapter, supabaseOnboardingAdapter, usernamePasswordOnboardingAdapter } from "./provider-onboarding.adapters";
 
 describe("Provider onboarding contract", () => {

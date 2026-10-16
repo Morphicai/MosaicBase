@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { BRAND_NAME, BRAND_COMPACT_NAME, BRAND_MARK } from '@optimus/brand';
+import { BRAND_NAME, BRAND_COMPACT_NAME, BRAND_MARK } from '@mosaic-base/brand';
 import { getChromeSite } from '../lib/site-chrome';
 
 export const dynamic = 'force-dynamic';

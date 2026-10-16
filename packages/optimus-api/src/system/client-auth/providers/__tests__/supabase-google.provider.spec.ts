@@ -3,7 +3,7 @@ import { createServer, Server } from "http";
 import { createHmac, createPublicKey, createSign, generateKeyPairSync } from "crypto";
 import axios from "axios";
 import { SupabaseGoogleProvider } from "../supabase-google.provider";
-import { AuthProviderConnection, AuthProviderTransaction } from "@optimus/auth-provider-contract";
+import { AuthProviderConnection, AuthProviderTransaction } from "@mosaic-base/auth-provider-contract";
 
 const key = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
 const signingSecret = "fixture-only-upstream-signing-key";

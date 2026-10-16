@@ -2,8 +2,8 @@ import { Module } from "@nestjs/common";
 import { APP_GUARD, Reflector } from "@nestjs/core";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { TypeOrmModule, TypeOrmModuleOptions } from "@nestjs/typeorm";
-import { createDatabaseConfig } from "@optimus/database-config";
-import { IntrospectAuthGuard } from "@optimus/service-auth-guard";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
+import { IntrospectAuthGuard } from "@mosaic-base/service-auth-guard";
 import { HealthController } from "./health.controller";
 import { ManifestController } from "./manifest.controller";
 import {

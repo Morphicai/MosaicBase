@@ -36,7 +36,7 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 
 - 新后台/API/SDK、C端参考与独立扩展/Skill已有独立验收；发布前继续开源资料/安全、公网和同版候选复验。详细证据见[后台清单](docs/public-build/ADMIN_FUNCTION_VERIFICATION.md)，顺序见[执行计划](docs/public-build/EXECUTION_PLAN.md)。
 - Public Build 部署与整版发布：新后台基础能力已按独立变更验收，Docker/Caddy、公开指南、实际演示和整版候选验收继续按[主需求状态表](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)推进。AI 翻译等待 Agent 基础，备份恢复明确延期。
-- 旧包 scope、CLI、变量、请求头及代码层品牌统一迁移：新代码先用 Mosaic，存量按[命名约定](docs/BRAND.md#命名迁移约定)另建变更处理。
+- CLI、SDK导出、变量、请求头、状态与身份中的Optimus遗留迁移：自有包scope已统一@mosaic-base/*；其余按[技术标识清单](docs/NAMING.md#后续顺序与验收)建立独立变更，区分显示文案与持久化/密码学影响。
 - order-service 运营角色的 order/product 权限范围需业务决策，不能仅因其他资源成对授权而自动加权。
 - 权限可达性快照扫描器当前按文件读取类级装饰器，site.controller含两个Controller时产生重复public/site标识，需按类扫描后审查基线；权限码检查及目录对账不受此扫描错误影响。
 - 旧 RolesGuard 及两个调用点待清理，统一权限链已先执行；按源码实际调用核对。

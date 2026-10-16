@@ -2,7 +2,7 @@
 /**
  * 架构约束检查。两条规则，都来自 partner-service 拆分时真实踩过的坑：
  *
- * 1. **裸写 HTTP 调平台接口** —— `@optimus/server-sdk` 早就写好了 introspect 封装，
+ * 1. **裸写 HTTP 调平台接口** —— `@mosaic-base/server-sdk` 早就写好了 introspect 封装，
  *    partner-service 接入时还是自己重写了一份裸 fetch；`optimus-api-client.ts`
  *    是同一个故事。文档里写"要复用"不够，下一个新服务大概率还会再发明一次轮子
  * 2. **跨业务域 `@InjectRepository` 别人的 entity** —— 同一个服务里能跑，一旦分属
@@ -35,22 +35,22 @@ const RULES = [
     {
         pattern: /\/auth\/introspect/,
         endpoint: "POST /auth/introspect",
-        use: "@optimus/server-sdk 的 introspect() / verifyServiceToken()",
+        use: "@mosaic-base/server-sdk 的 introspect() / verifyServiceToken()",
     },
     {
         pattern: /\/files\/client-upload/,
         endpoint: "POST /files/client-upload",
-        use: "@optimus/platform-client 的 uploadFile()",
+        use: "@mosaic-base/platform-client 的 uploadFile()",
     },
     {
         pattern: /\/system\/short-link\/client-shorten/,
         endpoint: "POST /system/short-link/client-shorten",
-        use: "@optimus/platform-client 的 createShortLink()",
+        use: "@mosaic-base/platform-client 的 createShortLink()",
     },
     {
         pattern: /\/service\/user-profile\//,
         endpoint: "GET /service/user-profile/{basic,full}/:userId",
-        use: "@optimus/platform-client 的 getUserProfileBasic() / getUserProfileFull()",
+        use: "@mosaic-base/platform-client 的 getUserProfileBasic() / getUserProfileFull()",
     },
 ];
 

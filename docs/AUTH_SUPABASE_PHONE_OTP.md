@@ -70,10 +70,10 @@ sequenceDiagram
 仓库根目录运行：
 
 ```sh
-pnpm --filter @optimus/auth-provider-contract test
-pnpm --filter @optimus/auth-sdk test
-pnpm --filter @optimus/auth-ui build
-pnpm --filter nest-service exec jest --config jest.unit.config.js --runInBand --runTestsByPath \
+pnpm --filter @mosaic-base/auth-provider-contract test
+pnpm --filter @mosaic-base/auth-sdk test
+pnpm --filter @mosaic-base/auth-ui build
+pnpm --filter @mosaic-base/core exec jest --config jest.unit.config.js --runInBand --runTestsByPath \
   src/system/client-auth/providers/__tests__/supabase-phone-otp.provider.spec.ts \
   src/system/client-auth/__tests__/auth-form.http.sqlite.spec.ts \
   src/system/client-auth/onboarding/__tests__/provider-inspection.http.sqlite.spec.ts

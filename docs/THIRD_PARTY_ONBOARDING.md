@@ -12,8 +12,8 @@
 
 | 交付物 | 说明 |
 |---|---|
-| `@optimus/server-sdk` | introspect 身份自省 + service token 签发/校验。零第三方依赖，可独立安装 |
-| `@optimus/admin-embed` | [管理页嵌入协议](../packages/admin-embed/README.md)（身份、语言/主题同步与续期） |
+| `@mosaic-base/server-sdk` | introspect 身份自省 + service token 签发/校验。零第三方依赖，可独立安装 |
+| `@mosaic-base/admin-embed` | [管理页嵌入协议](../packages/admin-embed/README.md)（身份、语言/主题同步与续期） |
 | 服务目录登记规范 | 他们需要报的字段：`key` / `name` / `baseUrl` / `healthPath` / `metricsPath` / `scope` 由平台分配 / `menuTitle` / `permCode` |
 | **该服务的派生密钥** | **带外一次性分发**，不走仓库、不走 IM 明文。见下方"密钥怎么给" |
 | 联调环境账号 | 脱敏数据集，**不是生产数据** |
@@ -53,7 +53,7 @@
 - [ ] `grants` 按最小必要授予。三方默认为空，每一项都要显式给，并记录授予理由
 - [ ] **数据库实例独立于平台**，不共用 `optimus` 库、不共用实例
 - [ ] 服务暴露了 `/health` 与 `/metrics-lite`（通过 Internal Plane 探测）
-- [ ] 管理页经 `@optimus/admin-embed` 握手，校验 `baseOrigin` 和父窗口 source；第二/第三方使用 opaque sandbox，API 显式携带服务限定身份，不依赖 Cookie 或父页面 DOM
+- [ ] 管理页经 `@mosaic-base/admin-embed` 握手，校验 `baseOrigin` 和父窗口 source；第二/第三方使用 opaque sandbox，API 显式携带服务限定身份，不依赖 Cookie 或父页面 DOM
 - [ ] 服务暴露 `GET /.well-known/optimus-manifest`，声明页面、路由和权限资源；平台登记后主动拉取，
       不需要三方调用平台登记接口
 - [ ] manifest 中只声明自身 namespace 的权限，不列出完整业务路由；`trustLevel` / `grants` / `key` / `baseUrl`

@@ -1,5 +1,5 @@
 /**
- * @optimus/admin-embed 类型声明(实现是零构建 UMD 单文件,手写声明与之对应)
+ * @mosaic-base/admin-embed 类型声明(实现是零构建 UMD 单文件,手写声明与之对应)
  */
 export interface EmbedContext {
     token: string;

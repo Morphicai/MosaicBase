@@ -30,7 +30,7 @@ import type { AppModule as AppModuleType } from "../../app.module";
  *
  * === 环境变量组合：MySQL 分支（现状默认路径）===
  * 不设置 `DATABASE_PROVIDER`（或显式设置为 `"mysql"`）——
- * `resolveDatabaseProvider()`（`@optimus/database-config`）在这两种情况下
+ * `resolveDatabaseProvider()`（`@mosaic-base/database-config`）在这两种情况下
  * 都会解析成 `"mysql"` 分支。连接参数复用现状 `buildMysqlConfig()` 读取的
  * `DATABASE_HOST`/`DATABASE_PORT`/`DATABASE_USERNAME`/`DATABASE_PASSWORD`/
  * `DATABASE_NAME` 这套变量名（不是 `shared/config/e2e.yml` 里 YAML 展开时

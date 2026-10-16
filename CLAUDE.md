@@ -17,7 +17,7 @@
 
 ## 实施边界
 
-- 产品名为Mosaic Base，新代码按[品牌命名](docs/BRAND.md)处理；存量@optimus包、CLI、变量和协议不顺带改名。
+- 产品名为Mosaic Base，新代码按[品牌命名](docs/BRAND.md)处理；自有包已统一@mosaic-base/*；CLI、SDK导出、变量和协议按[技术命名边界](docs/NAMING.md)另行迁移。
 - 当前接口尚未稳定，变更同时更新仓库调用方、SDK、文档、示例与测试，删除仅用于旧调用形式的别名和委托层。
 - 管理界面使用应用内官方shadcn，不创建新的共享UI包；后台中英文、主题、留白、键盘和错误态按[界面约定](docs/public-build/ADMIN_UI_COMPONENT_AUDIT.md)维护。
 - 业务应用拥有自己的数据库与迁移，不导入Core Entity或共享平台业务表；用[应用接入](docs/APPLICATIONS.md)、[SDK](docs/SDK.md)和[应用开发Skill](.agents/skills/mosaic-app-development/SKILL.md)扩展。
@@ -39,7 +39,7 @@ openspec validate --specs --strict
 git diff --check
 ```
 
-按改动选择包级测试与构建，命令见包README。文档SDK共享示例用pnpm --filter optimus-next check:doc-examples编译/读取；需要本地Core的命令先确认服务就绪。SDK在仓库外的制品安装与部署尚按T17验收，不写成公共npm已发布。
+按改动选择包级测试与构建，命令见包README。文档SDK共享示例用pnpm --filter @mosaic-base/portal check:doc-examples编译/读取；需要本地Core的命令先确认服务就绪。SDK在仓库外的制品安装与部署尚按T17验收，不写成公共npm已发布。
 
 整体状态只更新[主需求§9](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)，[TASKS](TASKS.md)只索引未完成和延期工作。已完成OpenSpec同步主规范后归档，不将调研、fixture、旧后台或历史证据写成当前交付。恢复开发入口见[执行计划](docs/public-build/EXECUTION_PLAN.md#7-恢复开发入口)。
 

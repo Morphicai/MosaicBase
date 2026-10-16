@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Tabs, Spin, Result } from "antd";
-import { matches } from "@optimus/permission";
+import { matches } from "@mosaic-base/permission";
 import { useEmbedAuth } from "./hooks/useEmbedAuth";
 import { configureAuth } from "./lib/request";
 import PartnerList from "./pages/partner/PartnerList";
@@ -52,7 +52,7 @@ export default function App() {
         );
     }
 
-    // 必须用 @optimus/permission 的 matches,不能手写 includes:授予侧可以是
+    // 必须用 @mosaic-base/permission 的 matches,不能手写 includes:授予侧可以是
     // `*` / `partner-service:*` / `partner-service:partner:*`,任何一种写法下
     // `includes("partner-service:partner:read")` 都是 false。
     //

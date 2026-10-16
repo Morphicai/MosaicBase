@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash } from "crypto";
-import { AuthProviderConnection, assertProviderPublicMethod, ProviderPublicMethod } from "@optimus/auth-provider-contract";
+import { AuthProviderConnection, assertProviderPublicMethod, ProviderPublicMethod } from "@mosaic-base/auth-provider-contract";
 import { Repository } from "typeorm";
 import { AuthCredentialService } from "./auth-credential.service";
 import { AuthConnectionEntity } from "./entities/auth-connection.entity";

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, FormEvent, ChangeEvent, ReactNode } from "react";
-import type { AuthChallengeSchema, AuthError, AuthFormField, AuthFormSchema, AuthMethod, AuthUser, IdentifierKind } from "@optimus/auth-sdk";
+import type { AuthChallengeSchema, AuthError, AuthFormField, AuthFormSchema, AuthMethod, AuthUser, IdentifierKind } from "@mosaic-base/auth-sdk";
 import { QRCodeSVG } from "qrcode.react";
 import { CustomLogin } from "./CustomLogin";
 import { useAuth } from "./AuthProvider";

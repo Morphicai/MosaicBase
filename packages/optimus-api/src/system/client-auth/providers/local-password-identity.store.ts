@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, UnauthorizedException } from "@nestjs/
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import * as bcrypt from "bcrypt";
-import { LocalPasswordIdentifierKind, LocalPasswordPolicy } from "@optimus/auth-provider-contract";
+import { LocalPasswordIdentifierKind, LocalPasswordPolicy } from "@mosaic-base/auth-provider-contract";
 import { Repository } from "typeorm";
 import { AuthStateStoreService } from "../auth-state-store.service";
 import { AuthConnectionEntity } from "../entities/auth-connection.entity";

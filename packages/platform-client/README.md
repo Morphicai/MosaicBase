@@ -1,4 +1,4 @@
-# @optimus/platform-client
+# @mosaic-base/platform-client
 
 调 Optimus 平台能力（OSS 上传 / 短链 / 环境信息）的服务端客户端。零第三方依赖，Node 18+。
 
@@ -8,11 +8,11 @@
 当前以workspace及实际构建制品为来源，不假设对应版本已公开发布到npm。包选择、服务端边界和文档示例检查见[SDK接入入口](../../docs/SDK.md)，在仓库根构建：
 
 ```bash
-pnpm --filter @optimus/platform-client build
+pnpm --filter @mosaic-base/platform-client build
 ```
 
 ```ts
-import { PlatformClient, extractClientToken } from "@optimus/platform-client";
+import { PlatformClient, extractClientToken } from "@mosaic-base/platform-client";
 
 const platform = new PlatformClient({ baseUrl: process.env.OPTIMUS_API_URL! }); // 如 http://optimus-api:8084/api
 
@@ -46,7 +46,7 @@ const { rootDomain } = await platform.getEnvironment();
 - `PlatformApiError`：平台**返回了**响应但业务失败（带 `endpoint` / `status` / `code`）。重试通常没用
 - 其他错误（`TypeError: fetch failed`、`TimeoutError`）：没能问到平台。原样抛出，可能值得重试
 
-## 为什么不依赖 @optimus/server-sdk
+## 为什么不依赖 @mosaic-base/server-sdk
 
 本包封装的三个能力，两个要求 `@ClientUserAuth()`（也就是发起请求那个**用户**的
 clientAccessToken），一个匿名，**没有一个吃 service token**。加个依赖只为了"看起来分层正确"，
@@ -56,7 +56,7 @@ clientAccessToken），一个匿名，**没有一个吃 service token**。加个
 把 `server-sdk` 签好的 token 传进来，而不是本包反向依赖它。
 
 身份自省（`introspect` / `getServiceToken` / `verifyServiceToken` / `hasGrant`）在
-`@optimus/server-sdk`，两个包职责分开：那个管"你是谁"，这个管"帮我做件事"。
+`@mosaic-base/server-sdk`，两个包职责分开：那个管"你是谁"，这个管"帮我做件事"。
 
 ## 强制约束
 

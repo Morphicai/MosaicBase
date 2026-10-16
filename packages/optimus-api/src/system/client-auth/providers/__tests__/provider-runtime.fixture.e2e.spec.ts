@@ -2,7 +2,7 @@ import { fixtureSources } from "./runtime-source.fixture";
 import "./federation-test-runtime";
 import { createPublicKey, createSign, generateKeyPairSync, KeyObject } from "crypto";
 import { createServer, Server } from "http";
-import { AuthProviderConnection, AuthProviderTransaction } from "@optimus/auth-provider-contract";
+import { AuthProviderConnection, AuthProviderTransaction } from "@mosaic-base/auth-provider-contract";
 import { AuthProviderRuntimeService } from "../auth-provider-runtime.service";
 import { AuthProviderRegistry } from "../auth-provider-registry.service";
 import { GenericOidcProvider } from "../generic-oidc.provider";

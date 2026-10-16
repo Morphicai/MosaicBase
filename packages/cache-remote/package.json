@@ -1,7 +1,7 @@
 {
-  "name": "@optimus/cache-remote",
+  "name": "@mosaic-base/cache-remote",
   "version": "1.0.0",
-  "description": "Optimus 缓存能力的远程实现：RemoteCacheService，通过 optimus-api 暴露的 /service/cache/* 跨服务能力（service token 鉴权）实现 ICacheService，供 L2 微服务消费——不用各自实例化本地缓存、不用各自管连接信息",
+  "description": "Mosaic Base 缓存能力的远程实现：RemoteCacheService，通过 optimus-api 暴露的 /service/cache/* 跨服务能力（service token 鉴权）实现 ICacheService，供 L2 微服务消费——不用各自实例化本地缓存、不用各自管连接信息",
   "author": "Optimus Team <team@example.com>",
   "license": "MIT",
   "main": "dist/index.js",
@@ -18,8 +18,8 @@
     "test": "tsc && node --test \"dist/__tests__/*.test.js\""
   },
   "dependencies": {
-    "@optimus/cache-contract": "workspace:*",
-    "@optimus/server-sdk": "workspace:*"
+    "@mosaic-base/cache-contract": "workspace:*",
+    "@mosaic-base/server-sdk": "workspace:*"
   },
   "devDependencies": {
     "rimraf": "^3.0.2",

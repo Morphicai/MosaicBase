@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import * as http from "http";
 import { createConnection, type Connection } from "typeorm";
-import { createDatabaseConfig } from "@optimus/database-config";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
 import { ServiceEventEntity } from "../entities/service-event.entity";
 import { ServiceRegistryEntity } from "../service-registry.entity";
 import { ServiceManifestHistoryEntity } from "../service-manifest-history.entity";
@@ -24,7 +24,7 @@ import { ServiceOpsController } from "../service-ops.controller";
  * SQLite 连接上——与
  * `manifest/__tests__/builtin-subapp-parity.property.spec.ts`/
  * `manifest/__tests__/service-manifest-fetch-scope.property.spec.ts` 同样
- * 的建库方式：`createDatabaseConfig()`（来自 `@optimus/database-config`）
+ * 的建库方式：`createDatabaseConfig()`（来自 `@mosaic-base/database-config`）
  * 组装 sqlite 连接配置 + `typeorm` 的 `createConnection()`，不搭建完整
  * NestJS `TestingModule`——这条链路的 4 个 provider 都没有复杂的 Nest
  * 特性依赖（`@Interval`/`OnApplicationBootstrap` 均不会被触发，见下），

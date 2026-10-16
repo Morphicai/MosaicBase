@@ -1,5 +1,5 @@
 import type { SiteLanguages, AdminSelf, AdminUserCreateInput, AdminUserPage, AdminUserRow, AdminUserUpdateInput, ArticleDraft, ArticleInput, ArticlePage, CategoryInput, CategoryPage, CategoryRow, ClientUserDetail, ClientUserPage, MediaItem, MediaPage, PermCatalogEntry, ResolvedSiteConfig, RoleCreateInput, RolePage, RoleRow, RoleUpdateInput, SiteConfig, SetupStatus } from "./contracts";
-import { parseSiteConfig } from "@optimus/site-contract";
+import { parseSiteConfig } from "@mosaic-base/site-contract";
 export const SESSION_COOKIE = "mosaic_admin_session";
 export const LOCALE_COOKIE = "mosaic_admin_locale";
 export type CoreFailure = "unavailable" | "unauthenticated" | "forbidden" | "validation" | "invalidLogin" | "invalidCaptcha" | "disabledAccount" | "alreadyInstalled" | "notFound";

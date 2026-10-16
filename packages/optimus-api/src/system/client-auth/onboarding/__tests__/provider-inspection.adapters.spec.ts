@@ -1,5 +1,5 @@
 import { ProviderOnboardingRegistry } from '../provider-onboarding.registry';
-import { assertProviderInspection } from '@optimus/auth-provider-contract';
+import { assertProviderInspection } from '@mosaic-base/auth-provider-contract';
 import { assertSupabasePublicKey } from '../../providers/supabase-public-key';
 
 describe('Provider plugin inspection without management authorization', () => {

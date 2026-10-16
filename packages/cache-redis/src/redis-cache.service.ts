@@ -10,8 +10,8 @@ import {
     buildCacheKey,
     CacheSerializationError,
     CacheProviderRegistry,
-} from "@optimus/cache-contract";
-import { IAtomicCacheService } from "@optimus/cache-contract";
+} from "@mosaic-base/cache-contract";
+import { IAtomicCacheService } from "@mosaic-base/cache-contract";
 
 export interface RedisCacheConfig {
     /** ioredis 连接参数，或已构造好的 ioredis 实例（便于测试注入 mock） */

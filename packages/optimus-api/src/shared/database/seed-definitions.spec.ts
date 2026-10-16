@@ -1,6 +1,6 @@
 import { BOOTSTRAP_DATA_REVISION, SEED_DEFINITIONS, roleSeed, serviceRegistrySeed, articleSeed, articleVersionSeed } from "./seed-definitions";
 import { AUTH_BOOTSTRAP_DEFINITION } from "./auth-bootstrap-definition";
-import { defaultSiteConfig } from "@optimus/site-contract";
+import { defaultSiteConfig } from "@mosaic-base/site-contract";
 import { builtinSubapps } from "../../system/service-ops/builtin-subapps.config";
 
 describe("clean-install seed inventory", () => {

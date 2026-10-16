@@ -1,7 +1,7 @@
 {
-  "name": "@optimus/service-auth-guard",
+  "name": "@mosaic-base/service-auth-guard",
   "version": "1.0.0",
-  "description": "NestJS 全局鉴权 Guard：order-service/partner-service/marketing-service 三个微服务共用，通过 @optimus/server-sdk 向 optimus-api 做 token introspect。三服务此前各自维护一份逐字节相同的 IntrospectAuthGuard（已发生过复制粘贴漏改服务名的真实 bug），本包统一实现，各服务本地的鉴权装饰器（metadata key）保持独立不动——那是团队有意的决策（详见各服务 auth.decorators.ts 头注释：两边各自演进，不该被一个共享包锁死）。",
+  "description": "NestJS 全局鉴权 Guard：order-service/partner-service/marketing-service 三个微服务共用，通过 @mosaic-base/server-sdk 向 optimus-api 做 token introspect。三服务此前各自维护一份逐字节相同的 IntrospectAuthGuard（已发生过复制粘贴漏改服务名的真实 bug），本包统一实现，各服务本地的鉴权装饰器（metadata key）保持独立不动——那是团队有意的决策（详见各服务 auth.decorators.ts 头注释：两边各自演进，不该被一个共享包锁死）。",
   "author": "Optimus Team <team@example.com>",
   "license": "MIT",
   "main": "dist/index.js",
@@ -18,8 +18,8 @@
     "test": "tsc && node --test \"dist/__tests__/*.test.js\""
   },
   "dependencies": {
-    "@optimus/permission": "workspace:*",
-    "@optimus/server-sdk": "workspace:*"
+    "@mosaic-base/permission": "workspace:*",
+    "@mosaic-base/server-sdk": "workspace:*"
   },
   "peerDependencies": {
     "@nestjs/common": "^8.4.7",

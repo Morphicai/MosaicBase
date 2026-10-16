@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useAuth } from '@optimus/auth-ui';
+import { useAuth } from '@mosaic-base/auth-ui';
 import { safeReturnPath } from '@/lib/auth-return-path';
 
 /**

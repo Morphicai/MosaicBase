@@ -1,12 +1,21 @@
 {
-  "name": "@optimus/brand",
+  "name": "@mosaic-base/brand",
   "version": "0.1.0",
   "private": true,
   "description": "Mosaic Base product identity and vector assets",
   "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "files": ["dist", "assets"],
-  "scripts": { "build": "tsc", "assets": "node scripts/assets.mjs" },
-  "devDependencies": { "sharp": "0.34.5", "typescript": "^5.0.0" }
+  "files": [
+    "dist",
+    "assets"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "assets": "node scripts/assets.mjs"
+  },
+  "devDependencies": {
+    "sharp": "0.34.5",
+    "typescript": "^5.0.0"
+  }
 }

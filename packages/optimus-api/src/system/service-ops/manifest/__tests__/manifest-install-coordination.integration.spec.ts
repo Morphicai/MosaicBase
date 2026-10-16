@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import * as http from "http";
 import { createConnection, type Connection } from "typeorm";
-import { createDatabaseConfig } from "@optimus/database-config";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
 import { ServiceRegistryEntity } from "../../service-registry.entity";
 import { ServiceManifestHistoryEntity } from "../../service-manifest-history.entity";
 import { ServiceInstallReconcilerService } from "../../service-install-reconciler.service";

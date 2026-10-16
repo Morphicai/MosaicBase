@@ -35,7 +35,7 @@
 `GET /api/i18n/portal?locale=en-US` 匿名读取并按IP限频；返回 `{code:200,data:{namespace,locale,messages}}`。未知命名空间404；非法语言/命名空间400；限频429。应用可用自己的同源API代理，管理接口不能作为匿名读接口使用。
 
 ```ts
-import { BaseHttpService, I18nSDK } from '@optimus/client-sdk';
+import { BaseHttpService, I18nSDK } from '@mosaic-base/client-sdk';
 
 // Browser: use the application's same-origin proxy.
 const reader = new I18nSDK(new BaseHttpService({ baseURL: '/api' }));

@@ -1,5 +1,5 @@
 /**
- * @optimus/admin-embed — 管理后台子应用侧的嵌入 SDK(UMD 单文件,零构建零依赖)。
+ * @mosaic-base/admin-embed — 管理后台子应用侧的嵌入 SDK(UMD 单文件,零构建零依赖)。
  *
  * 子应用被基座 iframe 加载后,用它完成握手拿到 token/用户/权限/locale/theme。
  * 协议时序(子应用先发起,避免基座对着没加载完的 iframe 喊话):

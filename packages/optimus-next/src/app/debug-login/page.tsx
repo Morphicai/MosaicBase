@@ -1,6 +1,6 @@
 'use client';
 
-import { AuthPanel } from '@optimus/auth-ui';
+import { AuthPanel } from '@mosaic-base/auth-ui';
 
 /** Local debug route uses the same real Realm configuration as production. */
 export default function DebugLoginPage() {

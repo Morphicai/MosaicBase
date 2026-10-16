@@ -29,11 +29,11 @@ RUN NODE_ENV=development pnpm install --frozen-lockfile --shamefully-hoist \
   --fetch-retries 6 \
   --fetch-retry-maxtimeout 120000 \
   --fetch-timeout 300000 \
-  --filter @optimus/zone-activity...
+  --filter @mosaic-base/zone-activity...
 
 COPY packages/zone-activity ./packages/zone-activity
 
-RUN NODE_ENV=production pnpm --filter @optimus/zone-activity build
+RUN NODE_ENV=production pnpm --filter @mosaic-base/zone-activity build
 
 RUN pnpm prune --prod
 

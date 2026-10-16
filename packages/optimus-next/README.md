@@ -1,10 +1,10 @@
 # Mosaic Base Portal reference application
 
-Next.js reference app consuming the platform over HTTP/SDK, with application-owned pages and fixed navigation. It has no platform database connection or Core entity imports. Existing package and protocol names remain until the separate naming migration.
+Next.js reference app consuming the platform over HTTP/SDK, with application-owned pages and fixed navigation. It has no platform database connection or Core entity imports. Its package name is `@mosaic-base/portal`; the source directory remains optimus-next. Optimus SDK export names and runtime protocol identifiers follow the separate [technical naming plan](../../docs/NAMING.md).
 
 ## Run
 
-From the workspace root, build shared packages with `pnpm --filter @optimus/client-sdk build`, then run `mx-env run --no-global -- pnpm --filter optimus-next dev`. The page server defaults to port8086; Core defaults to8084 and must already be running. Use the existing protected project environment; never include secrets in commands or browser bundles.
+From the workspace root, build shared packages with `pnpm --filter @mosaic-base/client-sdk build`, then run `mx-env run --no-global -- pnpm --filter @mosaic-base/portal dev`. The page server defaults to port8086; Core defaults to8084 and must already be running. Use the existing protected project environment; never include secrets in commands or browser bundles.
 
 `OPTIMUS_GATEWAY_URL` (or `OPTIMUS_API_URL`) configures the server-only platform endpoint, accepting a root or `/api` URL. `NEXT_PUBLIC_OPTIMUS_AUTH_REALM_KEY` chooses the application's published login project; the reference site uses `default-client`. Auth resources retain their own realm/domain policies.
 
@@ -31,6 +31,8 @@ The `src/services` and development-only business pages retain deferred examples;
 
 ## Verify
 
-`pnpm --filter optimus-next exec jest --config jest.config.cjs --runInBand` and `pnpm --filter optimus-next build` check application behavior and build. `pnpm --filter optimus-next check:doc-examples` compiles all displayed TypeScript snippets and runs applicable public reads against local Core. `pnpm --filter optimus-next test:documentation` checks the actual bilingual documentation, navigation, search, SSR/CSR, viewport and theme; pass another Portal origin after the script command for a production process. `test:locale-navigation` checks the existing home/blog language flows.
+`pnpm --filter @mosaic-base/portal exec jest --config jest.config.cjs --runInBand` and `pnpm --filter @mosaic-base/portal build` check application behavior and build. `pnpm --filter @mosaic-base/portal check:doc-examples` compiles all displayed TypeScript snippets and runs applicable public reads against local Core. `pnpm --filter @mosaic-base/portal test:documentation` checks the actual bilingual documentation, navigation, search, SSR/CSR, viewport and theme; pass another Portal origin after the script command for a production process. `test:locale-navigation` checks the existing home/blog language flows.
+
+For offline snippet verification after building the SDKs, run `pnpm --filter @mosaic-base/portal check:doc-examples --compile-only`; this compiles the displayed examples while Core is stopped.
 
 Broader write scenarios are owned by the [admin acceptance runner](../mosaic-admin/scripts/foundation-acceptance.mjs), using isolated temporary Core/data for content, site, i18n and auth phases. Do not point acceptance writes at an existing site.

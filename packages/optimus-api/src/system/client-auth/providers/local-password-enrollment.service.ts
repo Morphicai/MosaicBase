@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import * as bcrypt from "bcrypt";
-import { LocalPasswordIdentifierKind, parseLocalPasswordPolicy } from "@optimus/auth-provider-contract";
+import { LocalPasswordIdentifierKind, parseLocalPasswordPolicy } from "@mosaic-base/auth-provider-contract";
 import { EntityManager, Repository } from "typeorm";
 import { ClientUserEntity } from "../../../business/client-user/entities/client-user.entity";
 import { UserStatus } from "../../../business/client-user/enums/user-status.enum";

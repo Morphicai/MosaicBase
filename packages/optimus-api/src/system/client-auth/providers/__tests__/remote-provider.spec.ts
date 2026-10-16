@@ -1,7 +1,7 @@
 import "./federation-test-runtime";
 import { createServer, Server } from "http";
 import { generateKeyPairSync, createPublicKey } from "crypto";
-import { AuthProviderConnection, AuthProviderTransaction, AUTH_PROVIDER_PROTOCOL } from "@optimus/auth-provider-contract";
+import { AuthProviderConnection, AuthProviderTransaction, AUTH_PROVIDER_PROTOCOL } from "@mosaic-base/auth-provider-contract";
 import { RemoteProviderDriver } from "../remote-provider";
 import { joseLibrary } from "../federation-libraries";
 

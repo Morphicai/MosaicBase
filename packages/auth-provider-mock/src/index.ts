@@ -5,14 +5,14 @@ import {
     AuthProviderInput,
     AuthProviderTransaction,
     VerifiedExternalIdentity,
-} from "@optimus/auth-provider-contract";
+} from "@mosaic-base/auth-provider-contract";
 
 /** A compile-time example for extension authors. It imports no auth-service internals. */
 export class MockIdentityProvider implements AuthProviderDriver {
     readonly driverKey = "mock-identity";
 
     async begin(_connection: AuthProviderConnection, _transaction: AuthProviderTransaction): Promise<AuthProviderBeginResult> {
-        return { kind: "credential-request", challenge: { credential: "mock-subject" } };
+        return { mode: "form", form: { version: 1, fields: [{ id: "subject", type: "text", label: "Mock subject", required: true }] } };
     }
 
     async complete(connection: AuthProviderConnection, transaction: AuthProviderTransaction, input: AuthProviderInput): Promise<VerifiedExternalIdentity> {

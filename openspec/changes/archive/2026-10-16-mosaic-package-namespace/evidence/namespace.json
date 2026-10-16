@@ -1,0 +1,54 @@
+{
+  "date": "2026-10-16",
+  "baseCommit": "735351559204c06c3d70d683dc3a99bc79fb626e",
+  "namedManifests": 35,
+  "renamedManifests": 33,
+  "unnamedE2eMetadata": 1,
+  "workspaceProjects": 32,
+  "newScopeDependencyEdgesResolved": 59,
+  "oldOwnAliasesAfterReinstall": 0,
+  "thirdPartyVersionsChanged": false,
+  "frozenFilesUnchanged": 1107,
+  "sharedPackagesBuilt": 18,
+  "applicationBuilds": [
+    "core",
+    "portal",
+    "admin"
+  ],
+  "portalTests": {
+    "suites": 22,
+    "passed": 223
+  },
+  "adminTests": {
+    "passed": 30
+  },
+  "coreTargetedTests": {
+    "suites": 4,
+    "passed": 31
+  },
+  "mockProviderTests": {
+    "passed": 2
+  },
+  "remoteCacheTests": {
+    "passed": 14
+  },
+  "remainingPackageTests": {
+    "notes": 20,
+    "serviceAuthGuard": 3
+  },
+  "documentationExamplesCompiled": 12,
+  "documentationAndPackageGuardTests": 13,
+  "generatorTests": 1,
+  "remainingOptimusFilesByRole": {
+    "configuration-or-documentation": 37,
+    "tooling": 37,
+    "current-docs": 36,
+    "source": 244,
+    "tests": 59,
+    "legacy-reference": 1
+  },
+  "permissionCodeCheckPassed": true,
+  "strictSpecificationsPassed": 72,
+  "maintainedDocumentsChecked": 253,
+  "documentReferencesChecked": 866
+}

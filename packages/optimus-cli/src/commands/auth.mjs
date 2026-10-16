@@ -1,4 +1,4 @@
-import sdk from '@optimus/auth-sdk';
+import sdk from '@mosaic-base/auth-sdk';
 import { envValue } from '../core/target.mjs';
 
 const { createAuthClient } = sdk;

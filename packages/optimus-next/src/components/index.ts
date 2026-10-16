@@ -2,7 +2,7 @@
  * 门户组件 - 统一导出所有组件
  */
 
-// 认证组件来自独立 @optimus/auth-ui。
+// 认证组件来自独立 @mosaic-base/auth-ui。
 
 // 动态内容组件
 export * from './dynamic-content';

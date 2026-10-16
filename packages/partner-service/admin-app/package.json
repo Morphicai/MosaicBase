@@ -1,5 +1,5 @@
 {
-  "name": "@optimus/partner-service-admin-app",
+  "name": "@mosaic-base/partner-service-admin-app",
   "version": "0.0.1",
   "private": true,
   "description": "partner-service 的 embed 管理页(合伙人管理 + 外部任务审核),构建产物落到 ../public/admin",
@@ -12,7 +12,7 @@
     "antd": "^5.12.0",
     "axios": "^1.6.0",
     "dayjs": "^1.11.0",
-    "@optimus/permission": "file:../../permission",
+    "@mosaic-base/permission": "file:../../permission",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },

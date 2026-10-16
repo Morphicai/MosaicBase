@@ -1,4 +1,4 @@
-import { extractClientToken as extractToken, PlatformClient } from "@optimus/platform-client";
+import { extractClientToken as extractToken, PlatformClient } from "@mosaic-base/platform-client";
 
 const OPTIMUS_API_URL = (process.env.OPTIMUS_API_URL || "http://localhost:8084/api").replace(/\/$/, "");
 const platformClient = new PlatformClient({ baseUrl: OPTIMUS_API_URL });

@@ -32,12 +32,12 @@ Optimus CMS (morphixai-cms) — MorphixAI 的全栈内容管理系统。pnpm mon
 
 - 遵循已有代码风格，不引入新模式；`DB_SYNCHRONIZE` 永远是 `false`，用 migration
 - API 响应统一格式：`{ code, data, msg }`
-- 权限判定收敛在 `@optimus/permission`（三段码 `namespace:resource:action`），
+- 权限判定收敛在 `@mosaic-base/permission`（三段码 `namespace:resource:action`），
   全局 `UnifiedAuthGuard` fail-closed 执行——接口没声明权限语义就 403
 - 按钮级权限用 `<PermButton code="…">`，不要手写 `<Button disabled>`
 - 数据库表名统一 `op_` 前缀：系统/平台能力用 `op_sys_*`，业务数据用 `op_biz_*`
 - 敏感信息必须走环境变量，不能硬编码；新增环境变量需更新 `.env.example`
-- 新拆一个共用平台数据库的一方服务，用 `@optimus/database-config` 的
+- 新拆一个共用平台数据库的一方服务，用 `@mosaic-base/database-config` 的
   `createDatabaseConfig()`，不允许手写 TypeORM 配置对象字面量
 
 ## Git Workflow

@@ -12,7 +12,7 @@ import {
     PartnerFrozenException,
     ChannelLimitExceededException,
 } from "./exceptions/partner.exception";
-import { PlatformClient } from "@optimus/platform-client";
+import { PlatformClient } from "@mosaic-base/platform-client";
 import { TaskCompletionLogEntity } from "../points-engine/entities/task-completion-log.entity";
 import { PointsService } from "../points-engine/services/points.service";
 

@@ -1,7 +1,7 @@
 import { withBuiltinOnboardingLocales } from "./provider-onboarding.locales";
 import { withOidcInspection, withSupabaseInspection, withLocalInspection } from "./provider-inspection.adapters";
 import { Injectable } from "@nestjs/common";
-import { OnboardingAdapter, OnboardingAdapterManifest, ProviderExtensionRegistry, validateFields } from "@optimus/auth-provider-contract";
+import { OnboardingAdapter, OnboardingAdapterManifest, ProviderExtensionRegistry, validateFields } from "@mosaic-base/auth-provider-contract";
 import { auth0OnboardingAdapter, supabaseOnboardingAdapter, usernamePasswordOnboardingAdapter } from "./provider-onboarding.adapters";
 import { withBetterAuthManagement } from './better-auth.adapter';
 

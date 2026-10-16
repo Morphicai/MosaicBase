@@ -1,7 +1,7 @@
 'use client';
 import { lazy, useState } from 'react';
-import { AuthPanel, AuthProvider, createLoginUiRegistry } from '@optimus/auth-ui';
-import type { AuthAppearance } from '@optimus/auth-ui';
+import { AuthPanel, AuthProvider, createLoginUiRegistry } from '@mosaic-base/auth-ui';
+import type { AuthAppearance } from '@mosaic-base/auth-ui';
 import { ExampleLogin } from '../../../../../../examples/auth-provider-custom-ui/ExampleLogin';
 import { RenderingFailureExample } from '../../../../../../examples/auth-provider-custom-ui/RenderingFailureExample';
 

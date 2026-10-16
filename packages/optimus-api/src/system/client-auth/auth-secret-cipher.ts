@@ -8,7 +8,7 @@ export interface EncryptedAuthSecret {
 }
 
 /**
- * Provider Secret 专用 cipher。刻意不用 @optimus/common 的 CryptoUtil：后者的
+ * Provider Secret 专用 cipher。刻意不用 @mosaic-base/common 的 CryptoUtil：后者的
  * 密钥可被前端使用且存在默认值，适合历史密码传输，绝不能升级为服务器 Secret Store。
  */
 export class AuthSecretCipher {

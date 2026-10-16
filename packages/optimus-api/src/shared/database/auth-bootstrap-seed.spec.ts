@@ -1,6 +1,6 @@
 import "reflect-metadata";
 import { Connection, createConnection } from "typeorm";
-import { createDatabaseConfig } from "@optimus/database-config";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
 import { AUTH_BOOTSTRAP_DEFINITION } from "./auth-bootstrap-definition";
 import { seedAuthBootstrapTopology } from "./auth-bootstrap-seed";
 import { AuthConnectionEntity } from "../../system/client-auth/entities/auth-connection.entity";

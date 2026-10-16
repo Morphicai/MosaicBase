@@ -1,31 +1,31 @@
 {
-    "name": "@optimus/client-sdk",
-    "version": "1.0.0",
-    "description": "Optimus C 端业务 SDK：HTTP、存储、动态内容与数据集合；认证由 @optimus/auth-sdk 提供",
-    "author": "Optimus Team <team@example.com>",
-    "license": "MIT",
-    "main": "dist/index.js",
-    "types": "dist/index.d.ts",
-    "files": [
-        "dist"
-    ],
-    "publishConfig": {
-        "registry": "https://registry.npmmirror.com/"
-    },
-    "scripts": {
-        "build": "tsc",
-        "dev": "tsc --watch",
-        "clean": "rimraf dist",
-        "test": "tsc && node --test \"dist/__tests__/*.test.js\"",
-        "examples:check": "tsc --noEmit -p tsconfig.examples.json"
-    },
-    "dependencies": {
-        "@optimus/site-contract": "workspace:*",
-        "axios": "^1.6.0"
-    },
-    "devDependencies": {
-        "@types/node": "^18.0.0",
-        "rimraf": "^3.0.2",
-        "typescript": "^5.0.0"
-    }
+  "name": "@mosaic-base/client-sdk",
+  "version": "1.0.0",
+  "description": "Mosaic Base C 端业务 SDK：HTTP、存储、动态内容与数据集合；认证由 @mosaic-base/auth-sdk 提供",
+  "author": "Optimus Team <team@example.com>",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmmirror.com/"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "clean": "rimraf dist",
+    "test": "tsc && node --test \"dist/__tests__/*.test.js\"",
+    "examples:check": "tsc --noEmit -p tsconfig.examples.json"
+  },
+  "dependencies": {
+    "@mosaic-base/site-contract": "workspace:*",
+    "axios": "^1.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^18.0.0",
+    "rimraf": "^3.0.2",
+    "typescript": "^5.0.0"
+  }
 }

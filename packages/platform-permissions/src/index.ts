@@ -1,4 +1,4 @@
-import { defineCatalog } from "@optimus/permission";
+import { defineCatalog } from "@mosaic-base/permission";
 
 /**
  * 平台自身（`platform` 命名空间）的权限目录。

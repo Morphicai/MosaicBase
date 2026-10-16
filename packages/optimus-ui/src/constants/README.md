@@ -51,7 +51,7 @@ constants/routes.js
 `platform:*` 覆盖整个命名空间。通配只能是后缀——`*:content:read` 这种中缀通配不支持，
 因为命名空间边界是整套设计的安全支点，一个服务只能声明自己 namespace 下的码。
 
-判定统一走 `@optimus/permission` 的 `matches()`，**前端菜单、前端路由守卫、
+判定统一走 `@mosaic-base/permission` 的 `matches()`，**前端菜单、前端路由守卫、
 optimus-api 守卫、子服务守卫四处同一份实现**。这行判断此前各存一份，已经漂过一次。
 
 > 早年是扁平码（`ContentManagement` 之类），一个码等于一个模块的全部操作，
@@ -197,7 +197,7 @@ const canSeeServiceOps = canAny(userPermissions, ['platform:service:read']);
 ```
 
 `includes` 在三段码下是错的：用户持有的可能是 `platform:service:*`，
-字符串相等永远比不中。`canAny` 委托给 `@optimus/permission`，和后端守卫同一份判定。
+字符串相等永远比不中。`canAny` 委托给 `@mosaic-base/permission`，和后端守卫同一份判定。
 
 ## 动态菜单机制
 

@@ -14,7 +14,7 @@ export interface OptimusClientOptions {
     i18n?: I18nOptions;
 }
 
-/** Business-facing client. Authentication lives in the independent @optimus/auth-sdk. */
+/** Business-facing client. Authentication lives in the independent @mosaic-base/auth-sdk. */
 export class OptimusClient {
     readonly http: BaseHttpService;
     readonly localStorage: StorageService;

@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { Shield, Zap, BarChart3, Wrench } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { BRAND_NAME } from "@optimus/brand";
+import { BRAND_NAME } from "@mosaic-base/brand";
 
 export const metadata: Metadata = {
   title: 'Products',

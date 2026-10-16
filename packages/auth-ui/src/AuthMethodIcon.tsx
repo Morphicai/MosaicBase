@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import type { AuthMethod } from '@optimus/auth-sdk';
+import type { AuthMethod } from '@mosaic-base/auth-sdk';
 import {
   siApple, siGithub, siFacebook, siDiscord, siKakao, siX, siWechat, siKeycloak,
   siBitbucket, siGitlab, siNotion, siSpotify, siZoom, siTiktok, siLine, siTwitch, siReddit,

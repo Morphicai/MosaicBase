@@ -47,7 +47,9 @@ ROADMAP 描述阶段、依赖和目标；TASKS 只保留当前问题及索引。
 
 ```sh
 pnpm check:docs
+pnpm check:packages
 node --test scripts/check-docs.test.mjs
+node --test scripts/check-package-names.test.mjs
 openspec list
 openspec validate --specs --strict
 git diff --check

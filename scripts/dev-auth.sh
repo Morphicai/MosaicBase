@@ -48,11 +48,11 @@ if [ -z "$pnpm_bin" ]; then
   exit 1
 fi
 "$mx_env_bin" run --no-global "${api_env_files[@]}" -- \
-  "$pnpm_bin" --filter nest-service dev & pids+=("$!")
-"$pnpm_bin" --filter optimus-ui dev & pids+=("$!")
-"$pnpm_bin" --filter optimus-next dev & pids+=("$!")
+  "$pnpm_bin" --filter @mosaic-base/core dev & pids+=("$!")
+"$pnpm_bin" --filter @mosaic-base/legacy-admin dev & pids+=("$!")
+"$pnpm_bin" --filter @mosaic-base/portal dev & pids+=("$!")
 "$mx_env_bin" run --no-global -f packages/auth-provider-better-auth-service/.env.local -- \
-  "$pnpm_bin" --filter @optimus/auth-provider-better-auth-service dev & pids+=("$!")
+  "$pnpm_bin" --filter @mosaic-base/auth-provider-better-auth-service dev & pids+=("$!")
 
 echo "Auth dev services started: API 8084, Admin 8082, Portal 8086, Better Auth 8106"
 echo "Press Ctrl+C to stop all four services."

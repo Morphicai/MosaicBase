@@ -39,7 +39,7 @@ Logo、slug 和名称只用于展示，不是身份信任证明。项目 Logo �
 ## 3. 应用外观
 
 ```tsx
-import { AuthPanel } from '@optimus/auth-ui';
+import { AuthPanel } from '@mosaic-base/auth-ui';
 
 <AuthPanel
   appearance={{
@@ -90,7 +90,7 @@ loginUi.register('supplier.login', lazy(() => import('./SupplierLogin')));
 
 - 正常项目登录页：`http://localhost:8086/auth`，使用真实 Realm 公开配置。
 - 开发者展示页：`http://localhost:8086/examples/auth-custom-ui`，可切换主题和 card/embedded。它同样读取真实目录；没有注册到目录的示例不会凭空成为生产登录方式。
-- `pnpm --filter @optimus/auth-ui test`：SSR、字段渲染、Logo、应用覆盖和主题检查。
+- `pnpm --filter @mosaic-base/auth-ui test`：SSR、字段渲染、Logo、应用覆盖和主题检查。
 - `node scripts/auth-login-modes-ui-e2e.mjs`：真实页面 + 明确的 API fixture，验证 Logo、同 slug 路径、自定义组件、取消、迟到响应、异常与重试。
 - `node scripts/auth-form-ui-e2e.mjs`：真实 dev 的邮箱/用户名切换和 fixture 多步表单。
 

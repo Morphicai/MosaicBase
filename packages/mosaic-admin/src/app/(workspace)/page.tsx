@@ -2,7 +2,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { FileText, ArrowRight, CheckCircle2 } from "lucide-react";
-import { matches } from "@optimus/permission";
+import { matches } from "@mosaic-base/permission";
 
 
 import { dictionary } from "@/lib/dictionary";

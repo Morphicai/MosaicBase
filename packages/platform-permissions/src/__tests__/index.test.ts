@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { validate, belongsTo } from "@optimus/permission";
+import { validate, belongsTo } from "@mosaic-base/permission";
 import { PLATFORM, PLATFORM_CODES, PLATFORM_CATALOG } from "../index";
 
 test("每个码都是合法的具体三段码", () => {

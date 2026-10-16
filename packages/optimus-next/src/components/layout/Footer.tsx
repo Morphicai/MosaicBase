@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { ResolvedSiteConfig } from '@optimus/site-contract';
+import type { ResolvedSiteConfig } from '@mosaic-base/site-contract';
 import { Logo } from '../Logo';
 import { localHref } from '../../lib/locale';
 

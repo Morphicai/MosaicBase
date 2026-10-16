@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicati
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { createHash } from "node:crypto";
-import { validate as validatePermissionCode } from "@optimus/permission";
+import { validate as validatePermissionCode } from "@mosaic-base/permission";
 import { ServiceRegistryEntity } from "./service-registry.entity";
 import { ServiceEventService } from "./service-event.service";
 import {

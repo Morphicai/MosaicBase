@@ -2,8 +2,8 @@
 
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BaseHttpService, SiteSDK } from '@optimus/client-sdk';
-import type { ResolvedSiteConfig } from '@optimus/site-contract';
+import { BaseHttpService, SiteSDK } from '@mosaic-base/client-sdk';
+import type { ResolvedSiteConfig } from '@mosaic-base/site-contract';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
 import { pageLanguage, pickServedLanguage } from '../lib/locale';

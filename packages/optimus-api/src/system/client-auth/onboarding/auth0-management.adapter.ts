@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { ManagementContext, ManagementTokenSet, ProviderManagementAdapter, OnboardingDiscoverySnapshot } from "@optimus/auth-provider-contract";
+import { ManagementContext, ManagementTokenSet, ProviderManagementAdapter, OnboardingDiscoverySnapshot } from "@mosaic-base/auth-provider-contract";
 import { discoverAuth0 } from "./provider-management.adapters";
 
 @Injectable()

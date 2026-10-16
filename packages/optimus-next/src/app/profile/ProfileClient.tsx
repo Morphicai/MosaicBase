@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@optimus/auth-ui";
-import type { AuthUser } from "@optimus/auth-sdk";
+import { useAuth } from "@mosaic-base/auth-ui";
+import type { AuthUser } from "@mosaic-base/auth-sdk";
 
 export type ProfileUser = AuthUser;
 

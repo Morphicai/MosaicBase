@@ -1,7 +1,7 @@
 import { validateReviewedIdentityEvidence } from "./reviewed-identity-evidence";
 import axios from 'axios';
 import { BadRequestException } from '@nestjs/common';
-import type { AuthAdapterActionResult, AuthFormSchema, AuthProviderConnection, AuthProviderDriver, AuthProviderInput, AuthProviderTransaction, VerifiedExternalIdentity } from '@optimus/auth-provider-contract';
+import type { AuthAdapterActionResult, AuthFormSchema, AuthProviderConnection, AuthProviderDriver, AuthProviderInput, AuthProviderTransaction, VerifiedExternalIdentity } from '@mosaic-base/auth-provider-contract';
 import { normalizeIdentifier } from '../account-identifier-value';
 import { assertSupabasePublicKey } from './supabase-public-key';
 import { supabaseGoogleConfig } from './supabase-google.provider';

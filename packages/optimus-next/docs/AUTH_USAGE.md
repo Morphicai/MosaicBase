@@ -1,9 +1,9 @@
 # Portal authentication
 
-The Portal consumes `@optimus/auth-ui` for the sign-in panel and `@optimus/auth-sdk` for request-scoped server reads. Methods come from `GET /auth/realms/:realmKey/public-config` and use form, redirect or custom-ui. Input methods appear in top tabs and redirects as icons below; metadata comes from adapters.
+The Portal consumes `@mosaic-base/auth-ui` for the sign-in panel and `@mosaic-base/auth-sdk` for request-scoped server reads. Methods come from `GET /auth/realms/:realmKey/public-config` and use form, redirect or custom-ui. Input methods appear in top tabs and redirects as icons below; metadata comes from adapters.
 
 ```ts
-import { createBrowserAuthClient } from '@optimus/auth-sdk';
+import { createBrowserAuthClient } from '@mosaic-base/auth-sdk';
 
 const auth = createBrowserAuthClient({ apiBaseUrl: '/api', realmKey: 'default-client' });
 const config = await auth.getConfig();

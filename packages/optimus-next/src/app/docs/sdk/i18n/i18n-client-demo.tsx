@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from 'react';
-import { BaseHttpService, I18nSDK } from '@optimus/client-sdk';
+import { BaseHttpService, I18nSDK } from '@mosaic-base/client-sdk';
 import Button from '@/components/Button';
 import { uiText } from '@/lib/ui-text';
 

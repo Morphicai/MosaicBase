@@ -1,4 +1,4 @@
-import { OptimusServerSdk } from "@optimus/server-sdk";
+import { OptimusServerSdk } from "@mosaic-base/server-sdk";
 import {
     ICacheService,
     CacheValue,
@@ -9,7 +9,7 @@ import {
     CacheHealthStatus,
     CacheSerializationError,
     CacheProviderRegistry,
-} from "@optimus/cache-contract";
+} from "@mosaic-base/cache-contract";
 
 export interface RemoteCacheConfig {
     /** optimus-api 地址，如 http://optimus-api:8084/api */
@@ -67,6 +67,7 @@ export class RemoteCacheService implements ICacheService {
         this.defaultTtlSeconds = config.defaultTtlSeconds ?? readEnvInt("CACHE_DEFAULT_TTL_SECONDS", DEFAULT_TTL_SECONDS);
         this.sdk = new OptimusServerSdk({
             baseUrl: this.baseUrl,
+            serviceKey: config.serviceKey,
             serviceTokenSecret: config.serviceTokenSecret,
             cacheTtlMs: 0, // 本类自己不缓存 introspect 结果；服务身份 token 本地签发，成本很低
         });
@@ -162,7 +163,7 @@ export class RemoteCacheService implements ICacheService {
     }
 
     private async request<T>(path: string, body: unknown): Promise<RequestResult<T>> {
-        const token = this.sdk.getServiceToken(this.config.serviceKey);
+        const token = this.sdk.getServiceToken("optimus-internal");
         const res = await fetch(`${this.baseUrl}/service/cache/${path}`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },

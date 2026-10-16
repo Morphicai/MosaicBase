@@ -6,7 +6,7 @@ This example requires Node22.13+ with the experimental `node:sqlite` API (verifi
 
 ## Start
 
-From the repository root, install workspace dependencies, then build `@optimus/client-sdk`, `@optimus/server-sdk` and `@optimus/permission`. Run `mx-env run --no-global -- pnpm --filter @mosaic-base/notes-example start` with these values configured through your protected environment editor:
+From the repository root, install workspace dependencies, then build `@mosaic-base/client-sdk`, `@mosaic-base/server-sdk` and `@mosaic-base/permission`. Run `mx-env run --no-global -- pnpm --filter @mosaic-base/notes-example start` with these values configured through your protected environment editor:
 
 | Key | Purpose |
 | --- | --- |

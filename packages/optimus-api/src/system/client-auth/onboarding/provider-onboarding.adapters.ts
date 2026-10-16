@@ -6,7 +6,7 @@ import {
     DEFAULT_LOCAL_PASSWORD_POLICY,
     parseLocalPasswordPolicy,
     validateFields,
-} from "@optimus/auth-provider-contract";
+} from "@mosaic-base/auth-provider-contract";
 import { googlePublicConfig } from "../providers/google-preset";
 
 const googlePublicFields = [

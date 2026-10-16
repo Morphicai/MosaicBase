@@ -26,7 +26,7 @@ zh-CN；namespace 不存在（无任何键）返回 404。
 
 ### Requirement: client-sdk 消费
 
-`@optimus/client-sdk` SHALL 提供 `I18nSDK.load(namespace, locale)`，带按
+`@mosaic-base/client-sdk` SHALL 提供 `I18nSDK.load(namespace, locale)`，带按
 namespace+locale 的内存缓存。
 
 #### Scenario: 缓存

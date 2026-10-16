@@ -1,6 +1,6 @@
 import { AuthConnectionEntity } from "../entities/auth-connection.entity";
 import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.entity";
-import { validateFields, ProviderInspection, ProviderInspectionContext, assertProviderInspection, assertSafeSettingsOutput } from "@optimus/auth-provider-contract";
+import { validateFields, ProviderInspection, ProviderInspectionContext, assertProviderInspection, assertSafeSettingsOutput } from "@mosaic-base/auth-provider-contract";
 import { AuthProviderSourceService, integrationConfigRevision } from "../auth-provider-source.service";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
@@ -255,7 +255,7 @@ export class AuthProviderIntegrationService {
         if (!adapter.readSettings) throw new NotFoundException('此适配器未提供管理设置');
         const result = await adapter.readSettings(await this.inspectionContext(row)); assertSafeSettingsOutput(result); return result;
     }
-    async updateSettings(key: string, change: import('@optimus/auth-provider-contract').ProviderSettingsChange, actorId?: string) {
+    async updateSettings(key: string, change: import('@mosaic-base/auth-provider-contract').ProviderSettingsChange, actorId?: string) {
         const row = await this.requireIntegration(key), adapter = this.catalog.get(row.providerKind);
         if (!adapter.updateSettings || !adapter.manifest.settings?.operations.some(operation => operation.key === change?.operationKey)) throw new NotFoundException('此适配器未提供该管理操作');
         if (typeof change.expectedRevision !== 'string' || change.expectedRevision.length > 100 || JSON.stringify(change).length > 65536) throw new BadRequestException('管理设置输入无效');

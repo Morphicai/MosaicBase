@@ -7,7 +7,7 @@ export const SERVICE_TOKEN_TYPE = "service" as const;
 export const DEFAULT_SERVICE_TOKEN_EXPIRES_IN = "5m";
 
 /**
- * HKDF 参数。这三个值与 `@optimus/server-sdk` 里的同名常量必须逐字节一致——
+ * HKDF 参数。这三个值与 `@mosaic-base/server-sdk` 里的同名常量必须逐字节一致——
  * 两个包各实现一份派生函数（server-sdk 刻意保持零依赖，供外部团队独立安装，
  * 不能反过来依赖平台包），靠双方测试里的共享测试向量锚定。
  * 改动其中任何一个值都会让所有已签发的 service token 立即失效，且必须两个包同步改。

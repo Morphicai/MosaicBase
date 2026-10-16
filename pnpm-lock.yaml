@@ -42,7 +42,7 @@ overrides:
   '@opentelemetry/core@>=2.0.0 <2.8.0': 2.8.0
   mysql2@<3.23.4: 3.23.4
 
-pnpmfileChecksum: 6hdaoyrcph74ufu65usvkmnbwa
+pnpmfileChecksum: t6zls2osgq5v7vygumli5e4z3e
 
 importers:
 
@@ -63,16 +63,16 @@ importers:
 
   examples/mosaic-notes:
     dependencies:
-      '@optimus/admin-embed':
+      '@mosaic-base/admin-embed':
         specifier: workspace:*
         version: link:../../packages/admin-embed
-      '@optimus/client-sdk':
+      '@mosaic-base/client-sdk':
         specifier: workspace:*
         version: link:../../packages/client-sdk
-      '@optimus/permission':
+      '@mosaic-base/permission':
         specifier: workspace:*
         version: link:../../packages/permission
-      '@optimus/server-sdk':
+      '@mosaic-base/server-sdk':
         specifier: workspace:*
         version: link:../../packages/server-sdk
 
@@ -86,10 +86,10 @@ importers:
       '@earendil-works/pi-ai':
         specifier: 0.80.10
         version: 0.80.10(@modelcontextprotocol/sdk@1.30.0(zod@4.6.5))(ws@8.21.3)(zod@4.6.5)
-      '@optimus/permission':
+      '@mosaic-base/permission':
         specifier: workspace:*
         version: link:../permission
-      '@optimus/server-sdk':
+      '@mosaic-base/server-sdk':
         specifier: workspace:*
         version: link:../server-sdk
       express:
@@ -123,7 +123,7 @@ importers:
       '@better-auth/passkey':
         specifier: 1.7.6
         version: 1.7.6(@better-auth/core@1.7.6(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(@opentelemetry/api@1.9.0)(better-call@1.4.0(zod@4.6.5))(jose@6.2.2)(kysely@0.29.6)(nanostores@1.5.4))(@better-auth/utils@0.4.2)(@better-fetch/fetch@1.3.2)(better-auth@1.7.6(@opentelemetry/api@1.9.0)(mysql2@3.23.4(@types/node@22.20.1))(next@16.3.8(@opentelemetry/api@1.9.0)(@playwright/test@1.56.1)(@types/node@22.20.1)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(sass@1.93.2))(pg@8.23.0)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(better-call@1.4.0(zod@4.6.5))(nanostores@1.5.4)
-      '@optimus/database-config':
+      '@mosaic-base/database-config':
         specifier: workspace:*
         version: link:../database-config
       better-auth:
@@ -163,7 +163,7 @@ importers:
 
   packages/auth-provider-mock:
     dependencies:
-      '@optimus/auth-provider-contract':
+      '@mosaic-base/auth-provider-contract':
         specifier: workspace:*
         version: link:../auth-provider-contract
     devDependencies:
@@ -176,10 +176,10 @@ importers:
 
   packages/auth-provider-remote-sample:
     dependencies:
-      '@optimus/auth-provider-contract':
+      '@mosaic-base/auth-provider-contract':
         specifier: workspace:*
         version: link:../auth-provider-contract
-      '@optimus/server-sdk':
+      '@mosaic-base/server-sdk':
         specifier: workspace:*
         version: link:../server-sdk
       jose:
@@ -204,7 +204,7 @@ importers:
 
   packages/auth-ui:
     dependencies:
-      '@optimus/auth-sdk':
+      '@mosaic-base/auth-sdk':
         specifier: workspace:*
         version: link:../auth-sdk
       qrcode.react:
@@ -253,7 +253,7 @@ importers:
 
   packages/cache-redis:
     dependencies:
-      '@optimus/cache-contract':
+      '@mosaic-base/cache-contract':
         specifier: workspace:*
         version: link:../cache-contract
       ioredis:
@@ -281,10 +281,10 @@ importers:
 
   packages/cache-remote:
     dependencies:
-      '@optimus/cache-contract':
+      '@mosaic-base/cache-contract':
         specifier: workspace:*
         version: link:../cache-contract
-      '@optimus/server-sdk':
+      '@mosaic-base/server-sdk':
         specifier: workspace:*
         version: link:../server-sdk
     devDependencies:
@@ -303,7 +303,7 @@ importers:
 
   packages/client-sdk:
     dependencies:
-      '@optimus/site-contract':
+      '@mosaic-base/site-contract':
         specifier: workspace:*
         version: link:../site-contract
       axios:
@@ -387,19 +387,19 @@ importers:
       '@nestjs/typeorm':
         specifier: ^7.1.5
         version: 7.1.5(@nestjs/common@8.4.7(class-transformer@0.5.1)(class-validator@0.13.2)(reflect-metadata@0.1.14)(rxjs@7.8.2))(@nestjs/core@8.4.7)(reflect-metadata@0.1.14)(rxjs@7.8.2)(typeorm@0.2.45(mysql2@3.23.4(@types/node@16.18.126))(pg@8.23.0))
-      '@optimus/database-config':
+      '@mosaic-base/database-config':
         specifier: workspace:*
         version: link:../database-config
-      '@optimus/permission':
+      '@mosaic-base/permission':
         specifier: workspace:*
         version: link:../permission
-      '@optimus/platform-client':
+      '@mosaic-base/platform-client':
         specifier: workspace:*
         version: link:../platform-client
-      '@optimus/server-sdk':
+      '@mosaic-base/server-sdk':
         specifier: workspace:*
         version: link:../server-sdk
-      '@optimus/service-auth-guard':
+      '@mosaic-base/service-auth-guard':
         specifier: workspace:*
         version: link:../service-auth-guard
       class-transformer:
@@ -469,16 +469,16 @@ importers:
       '@harness-fe/runtime':
         specifier: ^4.5.2
         version: 4.5.2
-      '@optimus/auth-provider-contract':
+      '@mosaic-base/auth-provider-contract':
         specifier: workspace:*
         version: link:../auth-provider-contract
-      '@optimus/brand':
+      '@mosaic-base/brand':
         specifier: workspace:*
         version: link:../brand
-      '@optimus/permission':
+      '@mosaic-base/permission':
         specifier: workspace:*
         version: link:../permission
-      '@optimus/site-contract':
+      '@mosaic-base/site-contract':
         specifier: workspace:*
         version: link:../site-contract
       '@tiptap/extension-image':
@@ -608,31 +608,31 @@ importers:
       '@nestjs/websockets':
         specifier: ^8.4.3
         version: 8.4.7(@nestjs/common@8.4.7(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.1.14)(rxjs@7.8.2))(@nestjs/core@8.4.7)(@nestjs/platform-socket.io@8.4.7)(reflect-metadata@0.1.14)(rxjs@7.8.2)
-      '@optimus/auth-provider-contract':
+      '@mosaic-base/auth-provider-contract':
         specifier: workspace:*
         version: link:../auth-provider-contract
-      '@optimus/brand':
+      '@mosaic-base/brand':
         specifier: workspace:*
         version: link:../brand
-      '@optimus/cache-contract':
+      '@mosaic-base/cache-contract':
         specifier: workspace:*
         version: link:../cache-contract
-      '@optimus/cache-redis':
+      '@mosaic-base/cache-redis':
         specifier: workspace:*
         version: link:../cache-redis
-      '@optimus/common':
+      '@mosaic-base/common':
         specifier: workspace:*
         version: link:../common
-      '@optimus/database-config':
+      '@mosaic-base/database-config':
         specifier: workspace:*
         version: link:../database-config
-      '@optimus/permission':
+      '@mosaic-base/permission':
         specifier: workspace:*
         version: link:../permission
-      '@optimus/platform-permissions':
+      '@mosaic-base/platform-permissions':
         specifier: workspace:*
         version: link:../platform-permissions
-      '@optimus/site-contract':
+      '@mosaic-base/site-contract':
         specifier: workspace:*
         version: link:../site-contract
       '@sentry/nestjs':
@@ -921,7 +921,7 @@ importers:
 
   packages/optimus-cli:
     dependencies:
-      '@optimus/auth-sdk':
+      '@mosaic-base/auth-sdk':
         specifier: workspace:*
         version: link:../auth-sdk
       bcryptjs:
@@ -939,22 +939,22 @@ importers:
 
   packages/optimus-next:
     dependencies:
-      '@optimus/auth-sdk':
+      '@mosaic-base/auth-sdk':
         specifier: workspace:*
         version: link:../auth-sdk
-      '@optimus/auth-ui':
+      '@mosaic-base/auth-ui':
         specifier: workspace:*
         version: link:../auth-ui
-      '@optimus/brand':
+      '@mosaic-base/brand':
         specifier: workspace:*
         version: link:../brand
-      '@optimus/client-sdk':
+      '@mosaic-base/client-sdk':
         specifier: workspace:*
         version: link:../client-sdk
-      '@optimus/common':
+      '@mosaic-base/common':
         specifier: workspace:*
         version: link:../common
-      '@optimus/site-contract':
+      '@mosaic-base/site-contract':
         specifier: workspace:*
         version: link:../site-contract
       axios:
@@ -1042,10 +1042,10 @@ importers:
       '@craco/craco':
         specifier: ^7.1.0
         version: 7.1.0(@types/node@17.0.45)(postcss@8.5.6)(react-scripts@5.0.0(@babel/plugin-syntax-flow@7.27.1(@babel/core@7.28.5))(@babel/plugin-transform-react-jsx@7.27.1(@babel/core@7.28.5))(@types/babel__core@7.20.5)(eslint@9.39.2(jiti@1.21.7))(react@18.3.1)(sass@1.93.2)(tsx@4.23.12)(type-fest@0.21.3)(typescript@4.9.5)(yaml@2.9.0))(typescript@4.9.5)
-      '@optimus/brand':
+      '@mosaic-base/brand':
         specifier: workspace:*
         version: link:../brand
-      '@optimus/permission':
+      '@mosaic-base/permission':
         specifier: workspace:*
         version: link:../permission
       '@testing-library/jest-dom':
@@ -1181,16 +1181,16 @@ importers:
       '@nestjs/typeorm':
         specifier: ^7.1.5
         version: 7.1.5(@nestjs/common@8.4.7(class-transformer@0.5.1)(class-validator@0.13.2)(reflect-metadata@0.1.14)(rxjs@7.8.2))(@nestjs/core@8.4.7)(reflect-metadata@0.1.14)(rxjs@7.8.2)(typeorm@0.2.45(mysql2@3.23.4(@types/node@16.18.126))(pg@8.23.0))
-      '@optimus/database-config':
+      '@mosaic-base/database-config':
         specifier: workspace:*
         version: link:../database-config
-      '@optimus/permission':
+      '@mosaic-base/permission':
         specifier: workspace:*
         version: link:../permission
-      '@optimus/server-sdk':
+      '@mosaic-base/server-sdk':
         specifier: workspace:*
         version: link:../server-sdk
-      '@optimus/service-auth-guard':
+      '@mosaic-base/service-auth-guard':
         specifier: workspace:*
         version: link:../service-auth-guard
       class-transformer:
@@ -1266,19 +1266,19 @@ importers:
       '@nestjs/typeorm':
         specifier: ^7.1.5
         version: 7.1.5(@nestjs/common@8.4.7(class-transformer@0.5.1)(class-validator@0.13.2)(reflect-metadata@0.1.14)(rxjs@7.8.2))(@nestjs/core@8.4.7)(reflect-metadata@0.1.14)(rxjs@7.8.2)(typeorm@0.2.45(mysql2@3.23.4(@types/node@16.18.126))(pg@8.23.0))
-      '@optimus/database-config':
+      '@mosaic-base/database-config':
         specifier: workspace:*
         version: link:../database-config
-      '@optimus/permission':
+      '@mosaic-base/permission':
         specifier: workspace:*
         version: link:../permission
-      '@optimus/platform-client':
+      '@mosaic-base/platform-client':
         specifier: workspace:*
         version: link:../platform-client
-      '@optimus/server-sdk':
+      '@mosaic-base/server-sdk':
         specifier: workspace:*
         version: link:../server-sdk
-      '@optimus/service-auth-guard':
+      '@mosaic-base/service-auth-guard':
         specifier: workspace:*
         version: link:../service-auth-guard
       class-transformer:
@@ -1375,7 +1375,7 @@ importers:
 
   packages/platform-permissions:
     dependencies:
-      '@optimus/permission':
+      '@mosaic-base/permission':
         specifier: workspace:*
         version: link:../permission
     devDependencies:
@@ -1391,7 +1391,7 @@ importers:
 
   packages/server-sdk:
     dependencies:
-      '@optimus/permission':
+      '@mosaic-base/permission':
         specifier: workspace:*
         version: link:../permission
     devDependencies:
@@ -1407,10 +1407,10 @@ importers:
 
   packages/service-auth-guard:
     dependencies:
-      '@optimus/permission':
+      '@mosaic-base/permission':
         specifier: workspace:*
         version: link:../permission
-      '@optimus/server-sdk':
+      '@mosaic-base/server-sdk':
         specifier: workspace:*
         version: link:../server-sdk
     devDependencies:
@@ -1447,7 +1447,7 @@ importers:
 
   packages/site-contract:
     dependencies:
-      '@optimus/brand':
+      '@mosaic-base/brand':
         specifier: workspace:*
         version: link:../brand
     devDependencies:

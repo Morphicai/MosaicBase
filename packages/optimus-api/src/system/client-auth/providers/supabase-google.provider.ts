@@ -1,6 +1,6 @@
 import { validateReviewedIdentityEvidence } from "./reviewed-identity-evidence";
 import axios from "axios";
-import { AuthProviderConnection, AuthProviderDriver, AuthProviderTransaction, AuthProviderInput, VerifiedExternalIdentity } from "@optimus/auth-provider-contract";
+import { AuthProviderConnection, AuthProviderDriver, AuthProviderTransaction, AuthProviderInput, VerifiedExternalIdentity } from "@mosaic-base/auth-provider-contract";
 import { joseLibrary, oidcLibrary } from "./federation-libraries";
 import { GOOGLE_ISSUER } from "./google-preset";
 import { JwksResolver, normalizeIssuer, VerifiedJwt, verifyJwtWithJwks } from "./jwt-verifier";

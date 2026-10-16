@@ -14,7 +14,7 @@ Commands:
   api call METHOD /path      Generic Gateway request (HTTP errors are returned as facts)
   auth methods              Read enabled Realm methods
   auth begin                Begin a named/default Connection
-  auth password             Password login through @optimus/auth-sdk
+  auth password             Password login through @mosaic-base/auth-sdk
   auth session              Read the server session
   auth refresh | logout     Refresh/logout a C-end Cookie session
   auth admin-login          Login via /api/login and store a local admin Bearer

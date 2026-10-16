@@ -31,10 +31,10 @@ e2e/
 
 ```bash
 # 1. Start backend service (in another terminal)
-pnpm --filter optimus-api run dev
+pnpm --filter @mosaic-base/core run dev
 
 # 2. Ensure test database is initialized
-pnpm --filter optimus-api run db:seed:test
+pnpm --filter @mosaic-base/core run db:seed:test
 
 # 3. Run tests
 pnpm run test:e2e
@@ -151,10 +151,10 @@ kill -9 <PID>
 **Solution**:
 ```bash
 # Start backend service
-pnpm --filter optimus-api run dev
+pnpm --filter @mosaic-base/core run dev
 
 # Initialize test database
-pnpm --filter optimus-api run db:seed:test
+pnpm --filter @mosaic-base/core run db:seed:test
 ```
 
 ## Configuration

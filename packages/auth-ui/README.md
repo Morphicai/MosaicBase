@@ -1,11 +1,11 @@
-# @optimus/auth-ui
+# @mosaic-base/auth-ui
 
 基于 Realm 公开配置的 React 登录 UI，支持 form、redirect 和部署代码注册的 custom-ui。
 
 当前workspace构建来源及SDK分工见[接入入口](../../docs/SDK.md)，不假设公共npm已发布对应版本。Portal `/docs/api/auth` 提供当前中英示例及请求级服务端边界。
 
 ```tsx
-import { AuthProvider, AuthPanel } from '@optimus/auth-ui';
+import { AuthProvider, AuthPanel } from '@mosaic-base/auth-ui';
 
 <AuthProvider realmKey="default-client" apiBaseUrl="/api">
   <AuthPanel appearance={{ theme: 'system', variant: 'card' }} />
@@ -20,4 +20,4 @@ import { AuthProvider, AuthPanel } from '@optimus/auth-ui';
 
 完整契约、示例与验收见 [展示与定制](../../docs/AUTH_UI_PRESENTATION.md) 和 [三种登录方式](../../docs/AUTH_LOGIN_MODES_DESIGN.md)。
 
-验证：`pnpm --filter @optimus/auth-ui build`、`pnpm --filter @optimus/auth-ui test`。
+验证：`pnpm --filter @mosaic-base/auth-ui build`、`pnpm --filter @mosaic-base/auth-ui test`。

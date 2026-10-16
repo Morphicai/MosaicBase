@@ -1,4 +1,4 @@
-import { matches } from "@optimus/permission";
+import { matches } from "@mosaic-base/permission";
 import { core, CoreError, publicOrigin } from "./core";
 export type EmbedEntry = {
     key: string;

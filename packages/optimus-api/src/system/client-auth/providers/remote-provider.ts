@@ -7,7 +7,7 @@ import {
     AUTH_PROVIDER_PROTOCOL, AuthProviderBeginResult, AuthProviderConnection, AuthProviderDriver,
     AuthProviderInput, AuthProviderTransaction, ProviderFlowContext, VerifiedExternalIdentity,
     parseProviderContext, parseProviderIdentity, providerContextsMatch,
-} from "@optimus/auth-provider-contract";
+} from "@mosaic-base/auth-provider-contract";
 import { Repository } from "typeorm";
 import { OperationLogService } from "../../../shared/services/operation-log.service";
 import { ServiceTokenService } from "../../auth/service-token.service";

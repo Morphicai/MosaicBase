@@ -1,7 +1,7 @@
 /** Portal page semantics over the verified public SDK. React cache only merges one render request. */
 import { cache } from "react";
-import type { ResolvedSiteConfig } from "@optimus/site-contract";
-import type { Article, ArticleListResponse } from "@optimus/client-sdk";
+import type { ResolvedSiteConfig } from "@mosaic-base/site-contract";
+import type { Article, ArticleListResponse } from "@mosaic-base/client-sdk";
 import { mosaicPublicClient } from "../platform/server";
 
 export class PublicContentError extends Error {

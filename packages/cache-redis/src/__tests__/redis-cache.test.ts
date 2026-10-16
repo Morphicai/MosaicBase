@@ -6,7 +6,7 @@ import { Redis } from "ioredis";
 import {
     runCacheServiceContractSuite,
     assertJsonEquivalent,
-} from "@optimus/cache-contract/dist/__tests__/cache-service-contract.suite";
+} from "@mosaic-base/cache-contract/dist/__tests__/cache-service-contract.suite";
 import { RedisCacheService, RedisCacheConfig } from "../redis-cache.service";
 import { FakeRedisConnection } from "./fake-redis-connection";
 

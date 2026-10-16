@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Inject, Post, UseGuards } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
-import { buildCacheKey, CacheSerializationError, ICacheService } from "@optimus/cache-contract";
+import { buildCacheKey, CacheSerializationError, ICacheService } from "@mosaic-base/cache-contract";
 import { ServiceAuth } from "../../shared/decorators/auth-mode.decorator";
 import { RequireGrant } from "../../shared/decorators/require-grant.decorator";
 import { CurrentService, ServiceContext } from "../../shared/decorators/current-service.decorator";

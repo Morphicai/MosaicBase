@@ -1,7 +1,7 @@
-import { providerAccountIssuer } from "@optimus/auth-provider-contract";
+import { providerAccountIssuer } from "@mosaic-base/auth-provider-contract";
 import "reflect-metadata";
 import { Connection, createConnection } from "typeorm";
-import { createDatabaseConfig } from "@optimus/database-config";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
 import { ClientUserEntity } from "../../../business/client-user/entities/client-user.entity";
 import { ClientIdentityDirectoryService, VerifiedClientIdentity } from "../client-identity-directory.service";
 import { AuthCanonicalIdentityEntity } from "../entities/auth-canonical-identity.entity";

@@ -35,35 +35,35 @@ COPY packages/site-contract/package.json packages/site-contract/
 # 用 cache mount 安装依赖；workspace 链接指向构建产物，--frozen-lockfile 保证可复现
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir=/pnpm/store \
-    --filter nest-service... --filter @optimus/brand... --filter @optimus/cache-contract... --filter @optimus/cache-redis... --filter @optimus/common... \
-    --filter @optimus/database-config... --filter @optimus/permission... --filter @optimus/platform-permissions... --filter @optimus/site-contract... \
-    --filter @optimus/auth-sdk... --filter @optimus/auth-ui... --filter @optimus/client-sdk... \
-    --filter optimus-next... --filter @mosaic-base/admin... --filter @optimus/auth-provider-contract...
+    --filter @mosaic-base/core... --filter @mosaic-base/brand... --filter @mosaic-base/cache-contract... --filter @mosaic-base/cache-redis... --filter @mosaic-base/common... \
+    --filter @mosaic-base/database-config... --filter @mosaic-base/permission... --filter @mosaic-base/platform-permissions... --filter @mosaic-base/site-contract... \
+    --filter @mosaic-base/auth-sdk... --filter @mosaic-base/auth-ui... --filter @mosaic-base/client-sdk... \
+    --filter @mosaic-base/portal... --filter @mosaic-base/admin... --filter @mosaic-base/auth-provider-contract...
 
 # ── 构建层：编译各包（common 必须先构建，workspace 链接指向其产物） ──
 FROM dependencies AS builder
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 GENERATE_SOURCEMAP=false
 COPY . .
-RUN pnpm --filter @optimus/common run build \
-    && pnpm --filter @optimus/brand run build \
-    && pnpm --filter @optimus/cache-contract run build \
-    && pnpm --filter @optimus/cache-redis run build \
-    && pnpm --filter @optimus/database-config run build \
-    && pnpm --filter @optimus/permission run build \
-    && pnpm --filter @optimus/platform-permissions run build \
-    && pnpm --filter @optimus/site-contract run build \
-    && pnpm --filter @optimus/auth-provider-contract run build \
-    && pnpm --filter @optimus/auth-sdk run build \
-    && pnpm --filter @optimus/auth-ui run build \
-    && pnpm --filter @optimus/client-sdk run build \
-    && pnpm --filter nest-service run build \
-    && pnpm --filter optimus-next run build \
+RUN pnpm --filter @mosaic-base/common run build \
+    && pnpm --filter @mosaic-base/brand run build \
+    && pnpm --filter @mosaic-base/cache-contract run build \
+    && pnpm --filter @mosaic-base/cache-redis run build \
+    && pnpm --filter @mosaic-base/database-config run build \
+    && pnpm --filter @mosaic-base/permission run build \
+    && pnpm --filter @mosaic-base/platform-permissions run build \
+    && pnpm --filter @mosaic-base/site-contract run build \
+    && pnpm --filter @mosaic-base/auth-provider-contract run build \
+    && pnpm --filter @mosaic-base/auth-sdk run build \
+    && pnpm --filter @mosaic-base/auth-ui run build \
+    && pnpm --filter @mosaic-base/client-sdk run build \
+    && pnpm --filter @mosaic-base/core run build \
+    && pnpm --filter @mosaic-base/portal run build \
     && pnpm --filter @mosaic-base/admin run build
 
 # Keep dependency versions frozen; pnpm9 deploy re-resolves injected workspace peers.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     CI=true pnpm install --prod --frozen-lockfile --offline --ignore-scripts --store-dir=/pnpm/store \
-    --filter nest-service... --filter optimus-next... --filter @mosaic-base/admin... \
+    --filter @mosaic-base/core... --filter @mosaic-base/portal... --filter @mosaic-base/admin... \
     && node scripts/package-cms-runtime.mjs
 
 # ─────────────────────────────────────────────────────────────────────────────

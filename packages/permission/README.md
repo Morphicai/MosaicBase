@@ -1,4 +1,4 @@
-# @optimus/permission
+# @mosaic-base/permission
 
 权限判定核心。把「这个人/这个服务能不能做这件事」收敛成一个纯函数，
 让 **optimus-api 守卫、业务子服务守卫、管理端菜单过滤、子应用 iframe 内部**
@@ -34,7 +34,7 @@ partner   : campaign : write
 ## 用法
 
 ```ts
-import { evaluate, can, canAny, definePermissions } from "@optimus/permission";
+import { evaluate, can, canAny, definePermissions } from "@mosaic-base/permission";
 
 // 声明（放在服务自己的代码里，与实现同库同版本）
 export const P = definePermissions("partner", {

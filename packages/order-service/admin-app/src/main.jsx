@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Alert, Button, Card, Descriptions, Form, Input, InputNumber, Result, Select, Spin, Statistic, Table, Tag, Typography, message } from "antd";
-import { matches } from "@optimus/permission";
+import { matches } from "@mosaic-base/permission";
 import "antd/dist/reset.css";
 import "./style.css";
 

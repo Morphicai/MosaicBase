@@ -1,6 +1,6 @@
 import { interfaceText } from "@/lib/interface-text";
 import { redirect } from "next/navigation";
-import { matches } from "@optimus/permission";
+import { matches } from "@mosaic-base/permission";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";

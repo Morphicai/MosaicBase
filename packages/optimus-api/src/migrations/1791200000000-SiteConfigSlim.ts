@@ -3,7 +3,7 @@ import { MigrationInterface, QueryRunner } from "typeorm";
 /**
  * 站点配置瘦身：`op_sys_site.config` 里的 `home` / `footer` / `navigation`
  * 这三个键不再被契约接受——它们属于「首页 / 页脚内容」，与「站点通用配置」
- * 是两个关注点，已经在 `@optimus/site-contract` 同步移除。
+ * 是两个关注点，已经在 `@mosaic-base/site-contract` 同步移除。
  *
  * 与 `1791180000000-SiteConfigLocalization` 一样走「读出行 → 在 JS 里
  * 重塑 → 写回」的路线：`config` 仍然是 `simple-json` 单列，没有 schema 变更，

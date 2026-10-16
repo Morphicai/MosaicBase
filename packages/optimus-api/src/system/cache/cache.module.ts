@@ -1,5 +1,5 @@
 import { Global, Module } from "@nestjs/common";
-import { ICacheService } from "@optimus/cache-contract";
+import { ICacheService } from "@mosaic-base/cache-contract";
 import { AuthModule } from "../auth/auth.module";
 import { ServiceOpsModule } from "../service-ops/service-ops.module";
 import { ATOMIC_CACHE_SERVICE, CACHE_SERVICE } from "./cache.constants";
@@ -12,7 +12,7 @@ import { CacheServiceController } from "./cache-service.controller";
  * `cache.factory.ts`，抽成独立函数是为了能脱离 NestJS DI 容器直接单测）；
  * 随后新增的 `CacheServiceController` 把这个**同一个本地实例**再暴露成一个
  * 跨服务的 HTTP 能力，供 partner-service/marketing-service 等 L2 服务经
- * `@optimus/cache-remote` 消费——这两件事共用一个模块，因为暴露的是同一份
+ * `@mosaic-base/cache-remote` 消费——这两件事共用一个模块，因为暴露的是同一份
  * 本地实例，不是两套东西。
  *
  * optimus-api 自己也是这个能力的消费者之一：`InitializationGuard`

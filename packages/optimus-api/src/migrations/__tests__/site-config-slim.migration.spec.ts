@@ -3,7 +3,7 @@ import { randomUUID } from "crypto";
 import { readdirSync } from "fs";
 import { join } from "path";
 import { Connection, createConnection } from "typeorm";
-import { parseSiteConfig, resolveSiteConfig } from "@optimus/site-contract";
+import { parseSiteConfig, resolveSiteConfig } from "@mosaic-base/site-contract";
 import { SiteConfigSlim1791200000000 } from "../1791200000000-SiteConfigSlim";
 
 const history = readdirSync(join(__dirname, ".."))

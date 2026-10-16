@@ -9,7 +9,7 @@
  * 协议定稿见 `openspec/changes/subapp-manifest-registration/design.md`「协议 v1」。
  */
 import { createHash } from "crypto";
-import { belongsTo } from "@optimus/permission";
+import { belongsTo } from "@mosaic-base/permission";
 
 /**
  * 平台声明支持哪些协议版本。**只承诺保留上一个版本**：加 v2 时这里变

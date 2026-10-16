@@ -6,7 +6,7 @@
  */
 import { ExecutionContext, ForbiddenException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import { MemoryCacheService } from "@optimus/cache-contract";
+import { MemoryCacheService } from "@mosaic-base/cache-contract";
 import { InitializationGuard } from "../initialization.guard";
 import { ALLOW_BEFORE_INITIALIZATION } from "../../decorators/allow-before-initialization.decorator";
 

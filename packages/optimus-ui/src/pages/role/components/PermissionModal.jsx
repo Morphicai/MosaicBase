@@ -16,7 +16,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Modal, message, Spin, Alert, Button, Input, Tag, Empty, Radio } from 'antd';
 import { SafetyOutlined, SearchOutlined } from '@ant-design/icons';
-import { isNonDelegatable, matches } from '@optimus/permission';
+import { isNonDelegatable, matches } from '@mosaic-base/permission';
 import RoleService from '../../../services/RoleService';
 import { initUserProfile } from '../../../shared/hooks/useAuth';
 import {
@@ -39,7 +39,7 @@ const SUPER_EQUIVALENT = ['platform:permission:write', 'platform:role:write'];
  * 哪些档位这个操作者点不了。
  *
  * 界面置灰只是少让人白填一次——**后端才是判据**。这里与
- * `@optimus/permission` 读同一份清单，就是为了别出现「界面看着能点、
+ * `@mosaic-base/permission` 读同一份清单，就是为了别出现「界面看着能点、
  * 保存时 403」或反过来的情况。
  *
  * 已持有的码不锁：规则是「不得**授予**」，留着一个早就在那儿的码不是授予。

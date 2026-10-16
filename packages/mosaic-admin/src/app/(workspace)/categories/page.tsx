@@ -1,7 +1,7 @@
 import { interfaceText } from "@/lib/interface-text";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { matches } from "@optimus/permission";
+import { matches } from "@mosaic-base/permission";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";

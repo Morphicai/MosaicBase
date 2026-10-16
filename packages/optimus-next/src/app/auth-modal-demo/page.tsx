@@ -1,6 +1,6 @@
 'use client';
 
-import { AuthPanel } from '@optimus/auth-ui';
+import { AuthPanel } from '@mosaic-base/auth-ui';
 
 /** Local preview of the same configuration-driven login panel used by Portal. */
 export default function AuthDemoPage() {

@@ -3,7 +3,7 @@ import {
     parseSiteConfig,
     resolveSiteConfig,
     parseResolvedSiteConfig,
-} from "@optimus/site-contract";
+} from "@mosaic-base/site-contract";
 
 /** 在默认配置上改一处，构造校验用例。 */
 const config = (patch: Record<string, unknown>) => ({ ...defaultSiteConfig("https://example.test"), defaultLanguage: "zh-CN", enabledLanguages: ["zh-CN", "en-US"], ...patch });

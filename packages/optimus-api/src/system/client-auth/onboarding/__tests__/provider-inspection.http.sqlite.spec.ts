@@ -5,7 +5,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import { randomBytes } from "crypto";
 import { createConnection, Connection } from "typeorm";
-import { createDatabaseConfig } from "@optimus/database-config";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
 import { ClientUserEntity } from "../../../../business/client-user/entities/client-user.entity";
 import { ServiceRegistryEntity } from "../../../service-ops/service-registry.entity";
 import { AuthConnectionEntity } from "../../entities/auth-connection.entity";

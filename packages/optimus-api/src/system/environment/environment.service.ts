@@ -37,7 +37,7 @@ export function normalizeEnvironment(nodeEnv: string | undefined): EnvironmentNa
 }
 
 /**
- * 环境基础信息。给 C 端、子应用、以及 `@optimus/platform-client` 用：
+ * 环境基础信息。给 C 端、子应用、以及 `@mosaic-base/platform-client` 用：
  * 它们需要知道根域名（拼绝对 URL）与 cookie 域（跨子域共享登录态），
  * 而这两个值随部署环境变化，硬编码在前端就会每换一个环境改一次代码。
  *

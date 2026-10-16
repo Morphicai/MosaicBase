@@ -1,4 +1,4 @@
-import type { PortableTableDefinition } from "@optimus/database-config";
+import type { PortableTableDefinition } from "@mosaic-base/database-config";
 
 /** Frozen historical baseline, translated from the original DDL into TypeORM table metadata. */
 export const BASELINE_SCHEMA: PortableTableDefinition[] = [

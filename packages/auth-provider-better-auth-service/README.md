@@ -10,7 +10,7 @@ Use the ignored `.env.local` file (see `.env.example`) and run via `mx-env run`.
 
 ```sh
 # First build the shared database config from the workspace root.
-pnpm --filter @optimus/database-config build
+pnpm --filter @mosaic-base/database-config build
 cd packages/auth-provider-better-auth-service
 mx-env run --no-global -f .env.local -- node src/migrate.mjs
 pnpm build

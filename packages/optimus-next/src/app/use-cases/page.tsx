@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Rocket, Megaphone, Briefcase, Palette, Settings, Target, Hospital, Building2, ShoppingCart, GraduationCap, Home, Truck, Utensils, Plane } from 'lucide-react';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { BRAND_NAME } from "@optimus/brand";
+import { BRAND_NAME } from "@mosaic-base/brand";
 
 export default function UseCasesPage() {
   const [activeTab, setActiveTab] = useState('all');

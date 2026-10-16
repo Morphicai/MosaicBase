@@ -45,7 +45,7 @@ flowchart TB
 
 ## 2. 模式一:iframe(已落地,本方案只正式化定位)
 
-现状即成品:`@optimus/admin-embed`(子应用侧,零构建 UMD)+ EmbedFrame(基座侧)
+现状即成品:`@mosaic-base/admin-embed`(子应用侧,零构建 UMD)+ EmbedFrame(基座侧)
 + 服务目录 entryType=embed + `/embed/:serviceKey` 宿主路由。
 
 **定位边界**(写死,防滥用):适用于**外部团队/异构技术栈/不信任边界**的管理页。
@@ -80,7 +80,7 @@ flowchart TB
    "路由表的事实源"角色。将来若需要灰度/动态切流,升级 proxy.js 从目录
    读表(带缓存)——留位不实现
 4. **共享一致性**:公共 UI/工具经 monorepo workspace 包共享
-   (@optimus/client-sdk 已是先例);发布节奏不同步的功能用配置开关对齐
+   (@mosaic-base/client-sdk 已是先例);发布节奏不同步的功能用配置开关对齐
 5. **观测**:zone 就是一个服务,目录登记后探测面板白得
 
 ### 拆分候选(定第一个 zone 时评估)
@@ -132,7 +132,7 @@ flowchart TB
 3. 新 zone 应用:workspace 内新包(next + assetPrefix + basePath),
    模板化为 `examples/zone-template`
 4. 目录登记 + 探测(healthPath 探 zone 自身)
-5. 共享包:公共样式 tokens/页头页脚组件抽 @optimus/ui-shell(拆第一个 zone 时做)
+5. 共享包:公共样式 tokens/页头页脚组件抽 @mosaic-base/ui-shell(拆第一个 zone 时做)
 
 ## 6. 可行性依据与风险
 

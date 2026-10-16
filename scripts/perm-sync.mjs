@@ -233,7 +233,7 @@ function loadCatalog(c) {
     if (c.kind === "manifest") return catalogFromManifest(c);
 
     if (!existsSync(c.dist)) {
-        console.error(`${c.pkg} 没有构建产物，先跑 pnpm --filter @optimus/${c.pkg} build`);
+        console.error(`${c.pkg} 没有构建产物，先跑 pnpm --filter @mosaic-base/${c.pkg} build`);
         process.exit(2);
     }
     const mod = require(c.dist);
@@ -423,7 +423,7 @@ for (const c of CATALOGS) {
 
 if (mode === "--write") {
     if (!changed) console.log("目录与代码已一致，无需改动");
-    else console.log("跑 pnpm --filter @optimus/platform-permissions build 后再 perm:sync --check");
+    else console.log("跑 pnpm --filter @mosaic-base/platform-permissions build 后再 perm:sync --check");
     process.exit(0);
 }
 

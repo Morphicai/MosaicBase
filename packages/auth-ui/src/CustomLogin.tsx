@@ -1,7 +1,7 @@
 'use client';
 import { Component as ReactComponent, Suspense, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { AuthClient, AuthMethod, AuthResult, AuthUser } from '@optimus/auth-sdk';
+import type { AuthClient, AuthMethod, AuthResult, AuthUser } from '@mosaic-base/auth-sdk';
 import type { LoginUiRegistry, ProviderLoginProps } from './login-ui-registry';
 
 const cancelled = <T,>(): AuthResult<T> => ({ data: null, error: { code: 'login_cancelled', message: 'This login interaction is no longer active', status: null, retryable: false } });

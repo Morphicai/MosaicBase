@@ -5,7 +5,7 @@ import {
     AuthProviderInput,
     AuthProviderTransaction,
     VerifiedExternalIdentity,
-} from "@optimus/auth-provider-contract";
+} from "@mosaic-base/auth-provider-contract";
 import { JwksResolver, normalizeIssuer, verifyJwtWithJwks } from "./jwt-verifier";
 
 export class SupabaseJwksProvider implements AuthProviderDriver {

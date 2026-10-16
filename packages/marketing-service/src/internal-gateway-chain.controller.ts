@@ -1,7 +1,7 @@
 import { Controller, Get, Req } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { OptimusServerSdk, OptimusServiceClient } from "@optimus/server-sdk";
+import { OptimusServerSdk, OptimusServiceClient } from "@mosaic-base/server-sdk";
 import { RequireGrant, ServiceAuth } from "./shared/decorators/auth.decorators";
 import { ResultData } from "./shared/utils/result";
 

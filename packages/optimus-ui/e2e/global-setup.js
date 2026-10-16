@@ -48,7 +48,7 @@ async function verifyTestDatabase() {
     }
   } catch (error) {
     console.error('✗ 测试数据库验证失败:', error.message);
-    throw new Error('测试数据库未正确初始化，请运行: pnpm --filter optimus-api run db:seed:test');
+    throw new Error('测试数据库未正确初始化，请运行: pnpm --filter @mosaic-base/core run db:seed:test');
   }
 }
 

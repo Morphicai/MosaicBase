@@ -9,7 +9,7 @@ import {
     parseLocalPasswordPolicy,
     toNativeCredentialRequestDescriptor,
     VerifiedExternalIdentity,
-} from "@optimus/auth-provider-contract";
+} from "@mosaic-base/auth-provider-contract";
 import { LocalPasswordIdentityStore } from "./local-password-identity.store";
 
 /** Platform-owned credential Provider; no Controller or browser supplies its policy. */

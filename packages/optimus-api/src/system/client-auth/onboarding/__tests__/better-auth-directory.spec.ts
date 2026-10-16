@@ -1,4 +1,4 @@
-import { assertProviderInspection } from '@optimus/auth-provider-contract';
+import { assertProviderInspection } from '@mosaic-base/auth-provider-contract';
 import { ProviderOnboardingRegistry } from '../provider-onboarding.registry';
 const issuer = 'https://auth.example.test/api/auth';
 const context = { providerKind: 'better-auth', integrationKey: 'better-main', publicConfig: { issuer, clientId: 'broker', redirectUri: 'https://platform.example.test/api/auth/callback' }, secrets: { clientSecret: 'private', managementKey: 'private-management' }, configRevision: '1' };

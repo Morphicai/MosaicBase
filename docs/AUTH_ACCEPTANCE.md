@@ -18,9 +18,9 @@ Agent 负责选择调用、核对状态和判断业务结果；[Optimus CLI](../
 pnpm --silent optimus auth methods --realm default-client --json
 pnpm --silent optimus auth session --as user-a --json
 pnpm --silent optimus api call GET /api/auth/realms/default-client/public-config --as anonymous --json
-pnpm --filter @optimus/auth-provider-contract test
-pnpm --filter @optimus/auth-sdk test
-pnpm --filter @optimus/auth-ui test
+pnpm --filter @mosaic-base/auth-provider-contract test
+pnpm --filter @mosaic-base/auth-sdk test
+pnpm --filter @mosaic-base/auth-ui test
 node scripts/auth-login-modes-ui-e2e.mjs
 node scripts/auth-form-ui-e2e.mjs
 node scripts/auth-phone-otp-ui-e2e.mjs

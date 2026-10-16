@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { ProviderManagementAdapter } from "@optimus/auth-provider-contract";
+import { ProviderManagementAdapter } from "@mosaic-base/auth-provider-contract";
 import { Auth0ManagementAdapter } from "./auth0-management.adapter";
 import { SupabaseManagementAdapter } from "./supabase-management.adapter";
 

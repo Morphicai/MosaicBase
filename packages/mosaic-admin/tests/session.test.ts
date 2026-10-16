@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { handleApi } from "../src/lib/server-api";
 import { adminPlaneProxy } from "../src/lib/embed";
 import { SESSION_COOKIE } from "../src/lib/core";
-import { defaultSiteConfig } from "@optimus/site-contract";
+import { defaultSiteConfig } from "@mosaic-base/site-contract";
 let siteConfig = defaultSiteConfig(), siteWrites = 0;
 let disputeReview: unknown;
 let serviceWritePath="";

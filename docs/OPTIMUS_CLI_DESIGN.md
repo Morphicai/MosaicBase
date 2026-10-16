@@ -18,7 +18,7 @@ Agent 决定调用哪些接口、如何比较前后结果以及是否继续探�
 
 ```text
 packages/optimus-cli/
-├── package.json                 # @optimus/cli，bin: optimus
+├── package.json                 # @mosaic-base/cli，bin: optimus
 ├── bin/optimus.mjs             # 唯一命令入口，Node ESM
 └── src/
     ├── core/
@@ -53,7 +53,7 @@ optimus auth session --as user-a --json
 optimus auth logout --as user-a --json
 ```
 
-`api call` 支持 GET、POST、PUT、PATCH、DELETE；请求体通过文件或 stdin 提供，密码和 token 不接受命令行明文参数。`--as` 将同一 Agent 连续调用中的 Cookie 或注入的 Bearer 身份隔开。`auth` 命令以 `@optimus/auth-sdk` 的现有行为为准，并给它注入 Node 请求传输；当前 SDK 的浏览器适配器不用于 CLI。
+`api call` 支持 GET、POST、PUT、PATCH、DELETE；请求体通过文件或 stdin 提供，密码和 token 不接受命令行明文参数。`--as` 将同一 Agent 连续调用中的 Cookie 或注入的 Bearer 身份隔开。`auth` 命令以 `@mosaic-base/auth-sdk` 的现有行为为准，并给它注入 Node 请求传输；当前 SDK 的浏览器适配器不用于 CLI。
 
 `--body-template` 支持 JSON 中的 `{"$env":"KEY"}` 引用，配置敏感字段由进程注入，模板保持无 Secret。
 浏览器完成固定 OAuth callback 后，`session import-browser` 仅导入当前 Gateway 的平台 Cookie，
@@ -83,15 +83,15 @@ HTTP 4xx/5xx 是 Agent 可能主动验证的业务事实，CLI 应完整返回�
 ## 身份、会话与配置
 
 - 默认目标为本机 dev Gateway；输出始终标明 target 与 origin。目标地址只来自配置或环境变量，请求命令只接受 `/` 开头的相对路径。
-- 匿名、C 端 Cookie、管理 Bearer 和服务身份分别命名，不能把某个 actor 的凭据自动带入另一 actor。首版可通过 `--bearer-env` 注入服务 token；签发仍由现有 `@optimus/server-sdk` 或调用方负责，没有新增签发命令。
+- 匿名、C 端 Cookie、管理 Bearer 和服务身份分别命名，不能把某个 actor 的凭据自动带入另一 actor。首版可通过 `--bearer-env` 注入服务 token；签发仍由现有 `@mosaic-base/server-sdk` 或调用方负责，没有新增签发命令。
 - Node 的原生 `fetch` 不保存响应 Cookie。CLI 为每个 target + actor 维护短期本地 Cookie 会话；文件仅当前用户可读，具有到期和显式清除命令。JSON 输出只包含 Cookie 名称与属性，不包含值。
 - 启动所需密码、API key 和签名密钥通过 morphix-env 注入进程；CLI 参数只接收环境变量名称或凭据别名，不打印注入值。普通业务响应中的敏感字段也须脱敏。
 - 当前 dev 环境是默认调用目标。写操作按真实 API 权限执行；CLI 不自动创建或清理业务资源。Agent 根据任务决定使用哪个测试账号或资源，并在结论中说明实际影响。
 
 ## 与现有能力的关系
 
-- `@optimus/auth-sdk` 提供 Auth 状态和登录流程；`commands/auth.mjs` 提供命令行调用方式与 Node Cookie 传输。
-- `@optimus/platform-client` 和 `@optimus/server-sdk` 已封装部分平台/服务身份调用；后续模块有匹配能力时直接复用，避免另写协议。
+- `@mosaic-base/auth-sdk` 提供 Auth 状态和登录流程；`commands/auth.mjs` 提供命令行调用方式与 Node Cookie 传输。
+- `@mosaic-base/platform-client` 和 `@mosaic-base/server-sdk` 已封装部分平台/服务身份调用；后续模块有匹配能力时直接复用，避免另写协议。
 - `ServiceProbeService` 继续做健康与指标轮询，不与 CLI 共用名称或职责。
 - Codex、Claude 等开发 Agent 可直接执行 CLI。仓库内的 `agent-service` 当前只调用登记的 HTTP 工具；若将来需要由它调用 CLI 能力，应提供受限工具适配器并复用本包请求核心，不开放任意 shell 执行。
 

@@ -1,5 +1,5 @@
 import type { ComponentType, LazyExoticComponent } from 'react';
-import type { AuthAdapterResponse, AuthMethod, AuthResult, AuthUser } from '@optimus/auth-sdk';
+import type { AuthAdapterResponse, AuthMethod, AuthResult, AuthUser } from '@mosaic-base/auth-sdk';
 
 export interface ProviderLoginProps {
   method: AuthMethod;

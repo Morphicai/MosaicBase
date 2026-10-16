@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { ValidationPipe, Logger } from "@nestjs/common";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { ConfigService } from "@nestjs/config";
-import { verifyGatewayContext } from "@optimus/server-sdk";
+import { verifyGatewayContext } from "@mosaic-base/server-sdk";
 import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
 import { GatewayExceptionFilter } from "./shared/filters/gateway-exception.filter";

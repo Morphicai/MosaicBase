@@ -1,7 +1,7 @@
 {
-  "name": "@optimus/cache-redis",
+  "name": "@mosaic-base/cache-redis",
   "version": "1.0.0",
-  "description": "Optimus 缓存能力的 Redis 可插拔实现：RedisCacheService，依赖 @optimus/cache-contract 与 ioredis",
+  "description": "Mosaic Base 缓存能力的 Redis 可插拔实现：RedisCacheService，依赖 @mosaic-base/cache-contract 与 ioredis",
   "author": "Optimus Team <team@example.com>",
   "license": "MIT",
   "main": "dist/index.js",
@@ -18,7 +18,7 @@
     "test": "tsc && node --test \"dist/__tests__/*.test.js\""
   },
   "dependencies": {
-    "@optimus/cache-contract": "workspace:*",
+    "@mosaic-base/cache-contract": "workspace:*",
     "ioredis": "^5.11.1"
   },
   "devDependencies": {

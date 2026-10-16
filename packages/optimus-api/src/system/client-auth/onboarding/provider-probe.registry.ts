@@ -5,7 +5,7 @@ import {
     ProviderProbeInput,
     ProviderProbeResult,
     assertProviderProbeResult,
-} from "@optimus/auth-provider-contract";
+} from "@mosaic-base/auth-provider-contract";
 
 @Injectable()
 export class ProviderProbeRegistry {

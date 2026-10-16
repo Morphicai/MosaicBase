@@ -10,7 +10,7 @@ import { ActorSession } from '../packages/optimus-cli/src/core/actor-session.mjs
 import { Redactor } from '../packages/optimus-cli/src/core/output.mjs';
 import { runCli } from '../packages/optimus-cli/src/cli.mjs';
 const require = createRequire(new URL('../packages/optimus-cli/package.json', import.meta.url));
-const { createAuthClient } = require('@optimus/auth-sdk');
+const { createAuthClient } = require('@mosaic-base/auth-sdk');
 assert.equal(process.argv[2], '--fixture-origin', 'Run through the HTTP fixture test; do not target a real SMS provider');
 const url = new URL(process.argv[3]);
 assert.ok(['127.0.0.1', 'localhost'].includes(url.hostname));

@@ -1,5 +1,5 @@
 {
-  "name": "@optimus/partner-service",
+  "name": "@mosaic-base/partner-service",
   "license": "MIT",
   "version": "0.0.1",
   "private": true,
@@ -18,11 +18,11 @@
     "migration:revert": "node --require ts-node/register ./node_modules/typeorm/cli.js migration:revert -f ormconfig"
   },
   "dependencies": {
-    "@optimus/database-config": "workspace:*",
-    "@optimus/platform-client": "workspace:*",
-    "@optimus/permission": "workspace:*",
-    "@optimus/server-sdk": "workspace:*",
-    "@optimus/service-auth-guard": "workspace:*",
+    "@mosaic-base/database-config": "workspace:*",
+    "@mosaic-base/platform-client": "workspace:*",
+    "@mosaic-base/permission": "workspace:*",
+    "@mosaic-base/server-sdk": "workspace:*",
+    "@mosaic-base/service-auth-guard": "workspace:*",
     "@nestjs/common": "^8.4.7",
     "@nestjs/config": "^1.1.5",
     "@nestjs/core": "^8.4.7",
@@ -56,13 +56,19 @@
     "typescript": "^4.5.4"
   },
   "jest": {
-    "moduleFileExtensions": ["js", "json", "ts"],
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts"
+    ],
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"
     },
     "testEnvironment": "node",
-    "testPathIgnorePatterns": ["/node_modules/"]
+    "testPathIgnorePatterns": [
+      "/node_modules/"
+    ]
   }
 }

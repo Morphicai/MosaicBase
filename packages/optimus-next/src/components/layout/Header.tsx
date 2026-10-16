@@ -1,11 +1,11 @@
 'use client';
 
-import { BRAND_NAME } from "@optimus/brand";
+import { BRAND_NAME } from "@mosaic-base/brand";
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { useAuth } from '@optimus/auth-ui';
-import type { ResolvedSiteConfig } from '@optimus/site-contract';
+import { useAuth } from '@mosaic-base/auth-ui';
+import type { ResolvedSiteConfig } from '@mosaic-base/site-contract';
 import { Logo } from '../Logo';
 import { localHref } from '../../lib/locale';
 import { primaryNav } from '../../lib/primary-nav';

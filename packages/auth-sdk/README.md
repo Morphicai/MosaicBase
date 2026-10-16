@@ -1,11 +1,11 @@
-# @optimus/auth-sdk
+# @mosaic-base/auth-sdk
 
 Framework-neutral client for the platform's Auth API. Construct one client for each browser application or server request. Its core imports no React, Next, React Native or Provider SDK.
 
 Use the current workspace/build artifacts described in the [SDK guide](../../docs/SDK.md); a public registry release is not assumed. Portal's `/docs/api/auth` contains current bilingual browser, server and React integration examples.
 
 ```ts
-import { createBrowserAuthClient } from '@optimus/auth-sdk';
+import { createBrowserAuthClient } from '@mosaic-base/auth-sdk';
 
 const auth = createBrowserAuthClient({ apiBaseUrl: '/api', realmKey: 'default-client' });
 const { data: config, error } = await auth.getConfig();

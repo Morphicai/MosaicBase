@@ -15,7 +15,7 @@
  * 会让正向断言变绿而把门敞开，反向那条会拦住。
  */
 import { getMenuTree, getReactRoutes, canAccessRoute, SYSTEM_ROUTES } from './routes';
-import { matches } from '@optimus/permission';
+import { matches } from '@mosaic-base/permission';
 import { serviceOpsApi } from '../apis/serviceOps';
 import { getMenusFromDocument } from '../apis/document';
 import storage from '../shared/utils/storage';

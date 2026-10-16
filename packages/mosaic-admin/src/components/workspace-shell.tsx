@@ -8,7 +8,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { FileText, HelpCircle, House, KeySquare, Languages, LogOut, Menu, Plus, ShieldCheck, UserCog, UserRound, UsersRound, X } from "lucide-react";
-import { matches } from "@optimus/permission";
+import { matches } from "@mosaic-base/permission";
 import { Brand } from "./brand";
 import { Controls } from "./controls";
 

@@ -2,8 +2,8 @@
 
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { AuthPanel } from '@optimus/auth-ui';
-import { BRAND_NAME } from "@optimus/brand";
+import { AuthPanel } from '@mosaic-base/auth-ui';
+import { BRAND_NAME } from "@mosaic-base/brand";
 import { Logo } from '../../components/Logo';
 import { safeReturnPath } from '@/lib/auth-return-path';
 

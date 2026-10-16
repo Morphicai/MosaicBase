@@ -1,5 +1,5 @@
 import { MigrationInterface, QueryRunner, Table, TableColumn, TableForeignKey, TableIndex } from "typeorm";
-import { createPortableTables, dropPortableTables } from "@optimus/database-config";
+import { createPortableTables, dropPortableTables } from "@mosaic-base/database-config";
 import { TABLES } from "./schema/1733340000000-AuthProviderOnboarding.schema";
 import { addPortableColumn, dropPortableColumn } from "./schema/portable-data";
 

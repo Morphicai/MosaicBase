@@ -5,7 +5,7 @@ import { ServiceTokenService, SERVICE_KEY_HKDF_SALT, SERVICE_KEY_HKDF_LENGTH } f
 const MASTER = "unit-test-service-token-master-secret-which-is-not-a-real-secret";
 
 /**
- * 与 @optimus/server-sdk 共享的 HKDF 测试向量。
+ * 与 @mosaic-base/server-sdk 共享的 HKDF 测试向量。
  *
  * 两个包各实现一份派生函数（server-sdk 保持零依赖供外部团队独立安装，不能反过来
  * 依赖平台包），靠这组向量锚定：任何一边改了算法、salt 或长度，两边测试同时变红。

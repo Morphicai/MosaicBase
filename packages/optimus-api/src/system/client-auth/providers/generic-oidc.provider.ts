@@ -9,7 +9,7 @@ import {
     AuthProviderInput,
     AuthProviderTransaction,
     VerifiedExternalIdentity,
-} from "@optimus/auth-provider-contract";
+} from "@mosaic-base/auth-provider-contract";
 import { JwksResolver, normalizeIssuer, verifyJwtWithJwks } from "./jwt-verifier";
 import { auth0GoogleSubject, GOOGLE_DISCOVERY_URL, GOOGLE_ISSUER } from "./google-preset";
 

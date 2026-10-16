@@ -1,5 +1,5 @@
 {
-  "name": "@optimus/auth-provider-better-auth-service",
+  "name": "@mosaic-base/auth-provider-better-auth-service",
   "license": "MIT",
   "version": "0.1.0",
   "private": true,
@@ -21,7 +21,7 @@
     "@better-auth/core": "1.7.6",
     "@better-auth/oauth-provider": "1.7.6",
     "@better-auth/passkey": "1.7.6",
-    "@optimus/database-config": "workspace:*",
+    "@mosaic-base/database-config": "workspace:*",
     "better-auth": "1.7.6",
     "better-sqlite3": "12.11.1",
     "jose": "6.2.2",

@@ -2,7 +2,7 @@
  * Optimus 平台 token 校验(introspect)的服务端封装。
  * 给"别的团队自己的后端"用:拿到请求里的平台 token,问平台这是谁、有什么权限。
  * JWT 密钥不出平台边界,这个 SDK 只是 POST /api/auth/introspect 的薄壳,
- * 无第三方依赖(Node 18+ 原生 fetch)。唯一的依赖是 `@optimus/permission`
+ * 无第三方依赖(Node 18+ 原生 fetch)。唯一的依赖是 `@mosaic-base/permission`
  * ——权限判定必须与平台守卫**同一份实现**,各写一遍必然漂移;它同样零依赖、
  * 同样独立发布,所以不会把框架或平台内部结构带给接入方。
  *
@@ -10,7 +10,7 @@
  * 做了反而绑定框架版本。
  */
 import { createHmac, hkdfSync, randomUUID, timingSafeEqual } from "node:crypto";
-import { matches } from "@optimus/permission";
+import { matches } from "@mosaic-base/permission";
 
 /**
  * HKDF 参数。与 optimus-api 的 `ServiceTokenService` 里同名常量必须逐字节一致。
@@ -226,7 +226,7 @@ export class OptimusServerSdk {
      * 便捷判断:active 且持有覆盖 `perm` 的权限码。
      *
      * `perm` 传**具体的三段码**(`namespace:resource:action`);判定走
-     * `@optimus/permission`,与平台守卫同一份实现,因此后缀通配
+     * `@mosaic-base/permission`,与平台守卫同一份实现,因此后缀通配
      * (`platform:content:*`、超管的 `*`)都能正确命中。
      *
      * 这里曾经是 `perms.includes(perm)`。三段码之后用户持有的多半是通配码,

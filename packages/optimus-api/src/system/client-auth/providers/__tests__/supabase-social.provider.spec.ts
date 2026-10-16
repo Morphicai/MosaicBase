@@ -2,7 +2,7 @@ import "./federation-test-runtime";
 import { createHmac } from "crypto";
 import { createServer, Server } from "http";
 import { SupabaseSocialProvider } from "../supabase-social.provider";
-import { AuthProviderConnection, AuthProviderTransaction } from "@optimus/auth-provider-contract";
+import { AuthProviderConnection, AuthProviderTransaction } from "@mosaic-base/auth-provider-contract";
 
 const secret = "supabase-social-fixture-secret";
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");

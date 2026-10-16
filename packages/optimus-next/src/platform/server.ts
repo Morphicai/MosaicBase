@@ -1,4 +1,4 @@
-import { BaseHttpService, createOptimusClient } from "@optimus/client-sdk";
+import { BaseHttpService, createOptimusClient } from "@mosaic-base/client-sdk";
 
 /** App-owned public integration. No request identity enters this shared client. */
 const apiBaseUrl =

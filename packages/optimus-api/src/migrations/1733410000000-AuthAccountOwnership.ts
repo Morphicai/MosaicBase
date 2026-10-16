@@ -1,5 +1,5 @@
 import { MigrationInterface, QueryRunner, Table, TableForeignKey, TableIndex } from "typeorm";
-import { createPortableTables } from "@optimus/database-config";
+import { createPortableTables } from "@mosaic-base/database-config";
 import { TABLES } from "./schema/1733410000000-AuthAccountOwnership.schema";
 
 /** Schema only: historical contact data does not become verified login ownership. */

@@ -1,5 +1,5 @@
 import * as bcrypt from "bcrypt";
-import { LOCAL_PASSWORD_SECURITY_BASELINE } from "@optimus/auth-provider-contract";
+import { LOCAL_PASSWORD_SECURITY_BASELINE } from "@mosaic-base/auth-provider-contract";
 import { AuthAccountIdentifierKind } from "../../entities/auth-account-identifier.types";
 import { LocalPasswordIdentityStore, localIssuer, localSubject } from "../local-password-identity.store";
 import { lookupDigestV1, normalizeIdentifier } from "../../account-identifier-value";

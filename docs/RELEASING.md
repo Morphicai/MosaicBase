@@ -37,7 +37,9 @@
 
 ```sh
 pnpm check:docs
+pnpm check:packages
 node --test scripts/check-docs.test.mjs
+node --test scripts/check-package-names.test.mjs
 pnpm check:licenses
 pnpm check:ports
 openspec validate --specs --strict

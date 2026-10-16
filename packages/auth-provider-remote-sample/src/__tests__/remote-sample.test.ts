@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { createPublicKey, generateKeyPairSync } from "node:crypto";
-import { AUTH_PROVIDER_PROTOCOL, ProviderCredentialRequest } from "@optimus/auth-provider-contract";
+import { AUTH_PROVIDER_PROTOCOL, ProviderCredentialRequest } from "@mosaic-base/auth-provider-contract";
 import { createRemoteCredentialHandler, createRemoteProviderHttpServer } from "../index";
 const jose = createRequire(__filename)("jose");
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });

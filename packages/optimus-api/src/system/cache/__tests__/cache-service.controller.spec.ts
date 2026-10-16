@@ -1,5 +1,5 @@
 import { BadRequestException } from "@nestjs/common";
-import { buildCacheKey, CacheGetResult, CacheSerializationError, ICacheService } from "@optimus/cache-contract";
+import { buildCacheKey, CacheGetResult, CacheSerializationError, ICacheService } from "@mosaic-base/cache-contract";
 import { CacheServiceController } from "../cache-service.controller";
 import { ServiceContext } from "../../../shared/decorators/current-service.decorator";
 

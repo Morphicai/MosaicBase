@@ -1,4 +1,4 @@
-# @optimus/common
+# @mosaic-base/common
 
 前后端共用的工具包。**目前实际对外只导出加密工具**——见下方"包里还有什么"一节。
 
@@ -18,7 +18,7 @@
 - `optimus-next` — `AuthProvider.tsx`、`lib/universal-api.ts`
 
 ```typescript
-import { CryptoUtil, encryptPasswordFields } from "@optimus/common";
+import { CryptoUtil, encryptPasswordFields } from "@mosaic-base/common";
 ```
 
 ## 构建
@@ -30,7 +30,7 @@ import { CryptoUtil, encryptPasswordFields } from "@optimus/common";
 cd packages/common && pnpm build
 ```
 
-漏了这步，api 启动会报 `Cannot find module '@optimus/common/dist/index.js'`。
+漏了这步，api 启动会报 `Cannot find module '@mosaic-base/common/dist/index.js'`。
 
 ## 包里还有什么（未导出，勿依赖）
 

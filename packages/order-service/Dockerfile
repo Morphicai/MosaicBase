@@ -43,9 +43,9 @@ RUN NODE_ENV=development pnpm install --frozen-lockfile --shamefully-hoist \
   --fetch-retries 6 \
   --fetch-retry-maxtimeout 120000 \
   --fetch-timeout 300000 \
-  --filter @optimus/order-service... --filter @optimus/database-config... \
-  --filter @optimus/permission... --filter @optimus/server-sdk... \
-  --filter @optimus/service-auth-guard...
+  --filter @mosaic-base/order-service... --filter @mosaic-base/database-config... \
+  --filter @mosaic-base/permission... --filter @mosaic-base/server-sdk... \
+  --filter @mosaic-base/service-auth-guard...
 
 # 复制这个服务真正需要的源码
 COPY packages/database-config ./packages/database-config
@@ -55,16 +55,16 @@ COPY packages/service-auth-guard ./packages/service-auth-guard
 COPY packages/order-service ./packages/order-service
 
 # workspace 依赖必须先构建:独立镜像不能依赖宿主机已有的 dist。
-RUN pnpm --filter @optimus/permission build && \
-  pnpm --filter @optimus/server-sdk build && \
-  pnpm --filter @optimus/database-config build && \
-  pnpm --filter @optimus/service-auth-guard build
+RUN pnpm --filter @mosaic-base/permission build && \
+  pnpm --filter @mosaic-base/server-sdk build && \
+  pnpm --filter @mosaic-base/database-config build && \
+  pnpm --filter @mosaic-base/service-auth-guard build
 
 # nest build + admin-app(独立 Vite 项目)一起构建,产物落 public/admin。
 # admin-app 走的是自己的 npm install(不进 pnpm workspace,见其 package.json 注释),
 # 同样要指定 registry,否则会退回 .npmrc 里的镜像源
 RUN NODE_ENV=production npm config set registry "$NPM_REGISTRY" && \
-  pnpm --filter @optimus/order-service build
+  pnpm --filter @mosaic-base/order-service build
 
 RUN pnpm prune --prod
 

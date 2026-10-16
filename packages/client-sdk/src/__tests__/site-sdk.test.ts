@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { defaultSiteConfig, resolveSiteConfig } from "@optimus/site-contract";
+import { defaultSiteConfig, resolveSiteConfig } from "@mosaic-base/site-contract";
 import { createOptimusClient } from "../index";
 import { SiteSDK } from "../business/SiteSDK";
 import type { BaseHttpService } from "../http/BaseHttpService";

@@ -1,4 +1,4 @@
-import type { PortableTableDefinition } from "@optimus/database-config";
+import type { PortableTableDefinition } from "@mosaic-base/database-config";
 
 export const TABLES: PortableTableDefinition[] = [{
     name: "op_auth_identifier_audit",

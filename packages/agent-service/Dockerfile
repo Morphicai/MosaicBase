@@ -37,8 +37,8 @@ RUN NODE_ENV=development pnpm install --frozen-lockfile --shamefully-hoist \
   --fetch-retries 6 \
   --fetch-retry-maxtimeout 120000 \
   --fetch-timeout 300000 \
-  --filter @optimus/agent-service... --filter @optimus/permission... \
-  --filter @optimus/server-sdk...
+  --filter @mosaic-base/agent-service... --filter @mosaic-base/permission... \
+  --filter @mosaic-base/server-sdk...
 
 COPY packages/permission ./packages/permission
 COPY packages/server-sdk ./packages/server-sdk
@@ -46,8 +46,8 @@ COPY packages/agent-service ./packages/agent-service
 
 # 两个 workspace 依赖必须先构建:软链指向的是构建产物(dist/)。
 # server-sdk 依赖 permission,必须先 permission 再 server-sdk
-RUN pnpm --filter @optimus/permission build && \
-  pnpm --filter @optimus/server-sdk build
+RUN pnpm --filter @mosaic-base/permission build && \
+  pnpm --filter @mosaic-base/server-sdk build
 
 WORKDIR /app/packages/agent-service
 

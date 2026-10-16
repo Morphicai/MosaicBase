@@ -1,7 +1,7 @@
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { CacheSerializationError } from "@optimus/cache-contract";
-import { runCacheServiceContractSuite } from "@optimus/cache-contract/dist/__tests__/cache-service-contract.suite";
+import { CacheSerializationError } from "@mosaic-base/cache-contract";
+import { runCacheServiceContractSuite } from "@mosaic-base/cache-contract/dist/__tests__/cache-service-contract.suite";
 import { RemoteCacheService } from "../remote-cache.service";
 import { FakeCacheApiServer, installMockFetch } from "./fake-cache-api-server";
 
@@ -36,6 +36,23 @@ function createRemoteService(config?: unknown): RemoteCacheService {
 }
 
 runCacheServiceContractSuite("RemoteCacheService", createRemoteService);
+
+test("cache requests identify the configured caller and target the platform audience", async () => {
+    const original = globalThis.fetch;
+    const observed: Array<{ sub: string; aud: string }> = [];
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+        const token = (init.headers as Record<string, string>).Authorization.slice(7);
+        observed.push(JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8")));
+        return original(url, init);
+    }) as typeof fetch;
+    try {
+        const service = new RemoteCacheService({ baseUrl: "http://fake-optimus-api/api", serviceKey: "cache-caller", serviceTokenSecret: "test-master-secret" });
+        await service.set("identity", "key", "value");
+        assert.deepEqual(await service.get("identity", "key"), { hit: true, value: "value" });
+        assert.equal(observed.length, 2);
+        assert(observed.every(identity => identity.sub === "cache-caller" && identity.aud === "optimus-internal"));
+    } finally { globalThis.fetch = original; }
+});
 
 test("Requirement 7.2: 网络不可达时读操作返回未命中、写操作静默失败，不抛异常", async () => {
     const service = new RemoteCacheService({

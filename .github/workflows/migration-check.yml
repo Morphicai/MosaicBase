@@ -101,7 +101,7 @@ jobs:
       - uses: pnpm/action-setup@v4
 
       - name: 安装依赖（仅当前服务及其依赖）
-        run: pnpm install --filter "${{ matrix.service == 'optimus-api' && 'nest-service' || format('@optimus/{0}', matrix.service) }}..." --frozen-lockfile
+        run: pnpm install --filter "${{ matrix.service == 'optimus-api' && '@mosaic-base/core' || format('@mosaic-base/{0}', matrix.service) }}..." --frozen-lockfile
 
       - name: 建表（migration:run）
         working-directory: packages/${{ matrix.service }}

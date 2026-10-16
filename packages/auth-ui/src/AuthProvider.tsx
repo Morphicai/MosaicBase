@@ -2,8 +2,8 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { createBrowserAuthClient } from "@optimus/auth-sdk";
-import type { AuthClient, AuthError, AuthPublicConfig, AuthState } from "@optimus/auth-sdk";
+import { createBrowserAuthClient } from "@mosaic-base/auth-sdk";
+import type { AuthClient, AuthError, AuthPublicConfig, AuthState } from "@mosaic-base/auth-sdk";
 
 import type { LoginUiRegistry } from "./login-ui-registry";
 

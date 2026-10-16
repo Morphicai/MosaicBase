@@ -1,6 +1,6 @@
 import "reflect-metadata";
-import { MemoryCacheService } from "@optimus/cache-contract";
-import { createDatabaseConfig } from "@optimus/database-config";
+import { MemoryCacheService } from "@mosaic-base/cache-contract";
+import { createDatabaseConfig } from "@mosaic-base/database-config";
 import { Connection, createConnection } from "typeorm";
 import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";

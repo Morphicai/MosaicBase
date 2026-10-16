@@ -26,7 +26,7 @@ import type { AppModule as AppModuleType } from "../../app.module";
  * 白名单是精确文件路径级别的，这个文件不在其中，Jest 文件发现阶段就不会捡到它），不需要
  * 额外的 `describe.skip`/环境变量判断逻辑兜底。
  *
- * === 环境变量组合（PostgreSQL 分支，变量名来自 @optimus/database-config
+ * === 环境变量组合（PostgreSQL 分支，变量名来自 @mosaic-base/database-config
  *     的 `database-config.postgresql.ts`） ===
  * - `DATABASE_PROVIDER=postgresql`
  * - `POSTGRES_HOST`（默认 localhost）

@@ -7,7 +7,7 @@
 
 import { Button } from '../Button';
 import { DynamicText } from '../dynamic-content';
-import { BRAND_NAME } from "@optimus/brand";
+import { BRAND_NAME } from "@mosaic-base/brand";
 
 export interface CTASectionProps {
   titleKey?: string;
