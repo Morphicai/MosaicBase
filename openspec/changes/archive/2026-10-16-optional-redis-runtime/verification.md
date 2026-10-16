@@ -61,4 +61,6 @@ CACHE_PROVIDER默认memory；AUTH_STATE_PROVIDER独立默认database，可选red
 
 文档检查通过（260份文档、925处引用），包命名、许可、端口及git差异通过；正式规范严格校验73项通过、0失败。新增Optional Redis runtime CI固定运行相关回归。全仓既有MySQL结构漂移、权限快照和认证夹具问题仍在[开源准备清单](../../public-build-open-source-readiness/tasks.md#3-ci基线收口)，不以本次专项验收代替整版CI和公开发布。
 
+实现提交`e71db70`的[Optional Redis runtime CI](https://github.com/Morphicai/morphixai-cms/actions/runs/38905135534)通过：同一提交上8个Core suite/54例、Redis18例、Zeabur10例均通过。文档、包名、端口、SDK使用及Zeabur部署文件CI也通过；[权限快照CI](https://github.com/Morphicai/morphixai-cms/actions/runs/38905135494)仍复现已知`GET /public/site ×2`，未修改快照或将其标记为已解决。
+
 未执行：Zeabur实际创建/部署、公网域名/TLS、浏览器Secure Cookie完整验收、AMD64、吞吐量或资源下限、跨实例备份恢复、四家云存储和云Redis实测。HTTP请求使用配置的HTTPS origin并手动携带真实登录Cookie；它验证API、SDK和私网链路，不冒充公网HTTPS浏览器验收。默认SQLite保持单Core承诺；其他数据库本次只验证新增状态表和适配器。
