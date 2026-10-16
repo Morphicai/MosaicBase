@@ -1,6 +1,6 @@
 # T15：开发者文档与SDK示例
 
-本文定义交付要求；状态以[总进度表](../../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)为准。本项启动时建立独立OpenSpec，不把本页当作实施完成记录。
+本文定义交付要求；状态以[总进度表](../../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)为准，实施与验收见[文档变更](../../../openspec/changes/archive/2026-10-16-public-build-developer-docs/proposal.md)，不把本页当作实施完成记录。
 
 ## 目标与范围
 

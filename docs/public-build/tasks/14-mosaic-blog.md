@@ -1,6 +1,6 @@
 # T14：Mosaic 理念与博客内容
 
-本文定义交付要求；状态以[总进度表](../../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)为准，实施见[博客变更](../../../openspec/changes/public-build-mosaic-story/proposal.md)。
+本文定义交付要求；状态以[总进度表](../../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)为准，实施与验收见[博客变更](../../../openspec/changes/archive/2026-10-16-public-build-mosaic-story/proposal.md)。
 
 ## 目标与范围
 

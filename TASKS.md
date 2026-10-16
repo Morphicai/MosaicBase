@@ -6,11 +6,10 @@
 
 Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安装/卷重建已有独立验收；当前剩余的开源资料、安全渠道、公网和同版候选范围见[主需求状态表](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)，不重复开发已交付基础。
 
-下一轮新增工作按[产品表达与开发者闭环](docs/public-build/EXECUTION_PLAN.md#6-下一轮产品表达与开发者使用闭环)推进：理念博客、SDK文档、C端宿主体验、仓库外应用/package交付。当前仓库内参考不自动证明外部安装与容器部署可用；整体状态见主需求T14–T17。
+后续较大改造按[开发者闭环计划](docs/public-build/EXECUTION_PLAN.md#6-产品表达与开发者使用闭环)的T16/T17推进：C端Zone完整用户流程与仓库外应用/package交付。当前仓库内参考不自动证明外部安装与容器部署可用；整体状态见主需求总表。
 
 | 变更 | 真实剩余范围 |
 | --- | --- |
-| [Mosaic理念博客](openspec/changes/public-build-mosaic-story/tasks.md) | 三篇中英内容与流程图、实际发布/媒体/译文/SDK展示；目前仅准备变更方案 |
 | [开源准备](openspec/changes/public-build-open-source-readiness/tasks.md) | 默认运行组合安全/分发材料已核验；公开私密报告渠道待维护者确定，后续公网与同版交付仍需验收 |
 | [账号标识归属](openspec/changes/auth-account-identifier-ownership/tasks.md) | 真实多供应商 Google 原始主体/证明对照；fixture 不代替实际对照 |
 | [原生身份方式](openspec/changes/auth-local-identity-providers/tasks.md) | 原生短信厂商、phone OTP/换绑/恢复及投递验收；Supabase OTP 已独立交付 |
@@ -41,7 +40,7 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 - 旧 RolesGuard 及两个调用点待清理，统一权限链已先执行；按源码实际调用核对。
 - Activity 管理的写按钮与只读 Controller 不一致，需要单独决定写能力或下线入口。
 - 前端死页/备份路由/menuMigration、业务 ArticleSDK 双实现、共享编辑器按钮权限按具体调用检查后处理。
-- dashboard 数据源、Ant Design 版本清理、i18n 内部模块化按后续产品范围推进；C端文档与真实内容索引归入主需求T15，不预先限定为新建搜索后端。
+- dashboard 数据源、Ant Design 版本清理、i18n 内部模块化按后续产品范围推进。
 - harness-fe 类型导出/默认 WS 地址已有项目侧配置绕过，上游修复另行跟踪。
 
 ## 文档维护

@@ -4,7 +4,7 @@
 
 动机与交付范围见[proposal](proposal.md)。基准提交为9499718。当前体验库中英公开文章仍含旧Morphix欢迎文，中文列表另有编辑器/安装验收稿；此盘点不授予对未知作者文章的清理权限。
 
-实现依据为[架构职责](../../../ARCHITECTURE.md)、[应用接入](../../../docs/APPLICATIONS.md)、[业务SDK](../../../packages/client-sdk/README.md)与[Notes参考](../../../examples/mosaic-notes/README.md)。这些资料和实际源码共同核对，架构文件中旧后台名称与延期业务示意不得直接复制成当前产品清单。
+实现依据为[架构职责](../../../../ARCHITECTURE.md)、[应用接入](../../../../docs/APPLICATIONS.md)、[业务SDK](../../../../packages/client-sdk/README.md)与[Notes参考](../../../../examples/mosaic-notes/README.md)。这些资料和实际源码共同核对，架构文件中旧后台名称与延期业务示意不得直接复制成当前产品清单。
 
 ## Goals / Non-Goals
 
