@@ -11,7 +11,7 @@
 - 数据库：SQLite，卷`sqlite-data`，`/data/sqlite/optimus.db`。
 - 媒体：local文件系统，卷`media-data`，`/data/media`。
 - 缓存：Redis，卷`redis-data`；日志卷`core-logs`。
-- MySQL、MinIO/Aliyun、Better Auth和其他业务进程不是默认CMS必需容器；额外组合需单独配置与验收。
+- MySQL、RustFS/云对象存储、Better Auth和其他业务进程不是默认CMS必需容器；可选存储的变量、Compose及验收边界见[文件存储](STORAGE.md)。
 - 不因使用alpine基础镜像就声称所有CPU平台可运行；当前没有统一候选的资源下限或跨架构支持证据。发布说明只承诺实际实测组合。
 
 ## 2. 安装步骤

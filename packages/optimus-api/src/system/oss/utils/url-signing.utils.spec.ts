@@ -1,10 +1,9 @@
 import { UrlSigningUtils } from "./url-signing.utils";
-import { AliyunOssConfig, MinioConfig } from "../interfaces/config.interface";
+import { AliyunOssConfig } from "../interfaces/config.interface";
 import { ConfigurationException, StorageException } from "../exceptions/storage.exception";
 
 describe("UrlSigningUtils", () => {
     let mockAliyunConfig: AliyunOssConfig;
-    let mockMinioConfig: MinioConfig;
 
     beforeEach(() => {
         mockAliyunConfig = {
@@ -17,16 +16,6 @@ describe("UrlSigningUtils", () => {
             endpoint: "https://cn-beijing.aliyuncs.com",
         };
 
-        mockMinioConfig = {
-            endPoint: "localhost",
-            port: 9000,
-            useSSL: false,
-            accessKey: "test-access-key",
-            secretKey: "test-secret-key",
-            bucketName: "test-bucket",
-            thumbnailBucket: "test-thumbnails",
-            region: "us-east-1",
-        };
     });
 
     describe("getDefaultExpiresIn", () => {
@@ -59,42 +48,6 @@ describe("UrlSigningUtils", () => {
         it("should throw ConfigurationException with dangerous characters in file key", async () => {
             await expect(
                 UrlSigningUtils.generateAliyunSignedUrl(mockAliyunConfig, { fileKey: "test<>.jpg" }),
-            ).rejects.toThrow(ConfigurationException);
-        });
-    });
-
-    describe("generateMinioSignedUrl", () => {
-        it("should throw ConfigurationException with missing required config fields", async () => {
-            const invalidConfig = { ...mockMinioConfig, endPoint: "" };
-
-            await expect(
-                UrlSigningUtils.generateMinioSignedUrl(invalidConfig, { fileKey: "test.jpg" }),
-            ).rejects.toThrow(ConfigurationException);
-        });
-
-        it("should throw ConfigurationException with invalid port", async () => {
-            const invalidConfig = { ...mockMinioConfig, port: -1 };
-
-            await expect(
-                UrlSigningUtils.generateMinioSignedUrl(invalidConfig, { fileKey: "test.jpg" }),
-            ).rejects.toThrow(ConfigurationException);
-        });
-
-        it("should throw ConfigurationException with invalid file key", async () => {
-            await expect(UrlSigningUtils.generateMinioSignedUrl(mockMinioConfig, { fileKey: "" })).rejects.toThrow(
-                ConfigurationException,
-            );
-        });
-
-        it("should throw ConfigurationException with path traversal in file key", async () => {
-            await expect(
-                UrlSigningUtils.generateMinioSignedUrl(mockMinioConfig, { fileKey: "../test.jpg" }),
-            ).rejects.toThrow(ConfigurationException);
-        });
-
-        it("should throw ConfigurationException with dangerous characters in file key", async () => {
-            await expect(
-                UrlSigningUtils.generateMinioSignedUrl(mockMinioConfig, { fileKey: "test|.jpg" }),
             ).rejects.toThrow(ConfigurationException);
         });
     });

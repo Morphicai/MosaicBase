@@ -1,3 +1,4 @@
+# 旧后台拓扑保留配置；当前安装使用docker-compose.cms.yml，见docs/SELF_HOSTING.md。
 # 生产拓扑编排。
 #
 # 解决的问题:改造前唯一的生产配置(Dockerfile + docker-entrypoint.sh)只认识
@@ -34,22 +35,23 @@ services:
       retries: 10
       start_period: 30s
 
-  minio:
-    image: minio/minio:latest
+  rustfs:
+    build:
+      context: .
+      dockerfile: Dockerfile.rustfs
     restart: unless-stopped
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?必须显式提供}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?必须显式提供}
-    command: server /data --console-address ":9001"
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?必须显式提供}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?必须显式提供}
     volumes:
-      - minio_prod_data:/data
+      - rustfs_prod_data:/data
     networks:
       - optimus-net
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
-      interval: 30s
-      timeout: 20s
-      retries: 3
+      test: [CMD, curl, -fsS, http://127.0.0.1:9000/health]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   # Auth 状态必须跨实例共享；密码只由部署环境注入，Auth Redis 使用 DB 1 与其它缓存隔离。
   redis:
@@ -80,7 +82,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      minio:
+      rustfs:
         condition: service_started
       redis:
         condition: service_healthy
@@ -105,11 +107,13 @@ services:
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:?必须显式提供}
       REDIS_DB: 1
-      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-minio}
-      MINIO_ENDPOINT: minio
-      MINIO_PORT: 9000
-      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
-      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-rustfs}
+      MOSAIC_S3_ENDPOINT: http://rustfs:9000
+      MOSAIC_S3_REGION: us-east-1
+      MOSAIC_S3_BUCKET: ${MOSAIC_S3_BUCKET:-mosaic-media}
+      MOSAIC_S3_ACCESS_KEY_ID: ${RUSTFS_ACCESS_KEY}
+      MOSAIC_S3_SECRET_ACCESS_KEY: ${RUSTFS_SECRET_KEY}
+      MOSAIC_S3_CREATE_BUCKET: "true"
     # 只暴露 C 端入口。管理后台经 caddy,不从这里直接对外
     ports:
       - "${NEXT_PUBLIC_PORT:-8086}:8086"
@@ -195,7 +199,7 @@ services:
 
 volumes:
   mysql_prod_data:
-  minio_prod_data:
+  rustfs_prod_data:
   redis_prod_data:
   caddy_data:
   caddy_config:

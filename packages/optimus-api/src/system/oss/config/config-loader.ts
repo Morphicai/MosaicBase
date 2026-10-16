@@ -1,4 +1,4 @@
-import { StorageConfig, MinioConfig, AliyunOssConfig, StorageProvider } from "../interfaces/config.interface";
+import { StorageConfig, S3StorageConfig, S3StorageProvider, AliyunOssConfig, StorageProvider, FILE_STORAGE_PROVIDERS, isS3StorageProvider } from "../interfaces/config.interface";
 
 /**
  * 配置加载器 - 从环境变量读取配置
@@ -9,36 +9,34 @@ export class ConfigLoader {
      * @returns 存储配置对象
      */
     static loadStorageConfig(): StorageConfig {
-        const provider = (process.env.STORAGE_PROVIDER as StorageProvider) || "local";
+        const provider = this.getStorageProvider();
 
         return {
             provider,
-            minio: provider === "minio" ? this.loadMinioConfig() : undefined,
+            s3: isS3StorageProvider(provider) ? this.loadS3Config(provider) : undefined,
             aliyun: provider === "aliyun" ? this.loadAliyunConfig() : undefined,
         };
     }
 
-    /**
-     * 加载 MinIO 配置
-     * @returns MinIO 配置对象
-     */
-    static loadMinioConfig(): MinioConfig {
-        if (!process.env.MINIO_ACCESS_KEY) {
-            throw new Error("MINIO_ACCESS_KEY environment variable is required");
+    static loadS3Config(provider: S3StorageProvider): S3StorageConfig {
+        for (const key of ["MOSAIC_S3_ACCESS_KEY_ID", "MOSAIC_S3_SECRET_ACCESS_KEY", "MOSAIC_S3_BUCKET"]) {
+            if (!process.env[key]?.trim()) throw new Error(key + " is required");
         }
-        if (!process.env.MINIO_SECRET_KEY) {
-            throw new Error("MINIO_SECRET_KEY environment variable is required");
+        const pathStyle = process.env.MOSAIC_S3_FORCE_PATH_STYLE || undefined;
+        const createBucket = process.env.MOSAIC_S3_CREATE_BUCKET || undefined;
+        for (const [key, value] of [["MOSAIC_S3_FORCE_PATH_STYLE", pathStyle], ["MOSAIC_S3_CREATE_BUCKET", createBucket]]) {
+            if (value !== undefined && value !== "true" && value !== "false") throw new Error(key + " must be true or false");
         }
-
         return {
-            endPoint: process.env.MINIO_ENDPOINT || "localhost",
-            port: parseInt(process.env.MINIO_PORT) || 9000,
-            useSSL: process.env.MINIO_USE_SSL === "true",
-            accessKey: process.env.MINIO_ACCESS_KEY,
-            secretKey: process.env.MINIO_SECRET_KEY,
-            bucketName: process.env.MINIO_BUCKET_NAME || "uploads",
-            thumbnailBucket: process.env.MINIO_THUMBNAIL_BUCKET || "thumbnails",
-            region: process.env.MINIO_REGION || "us-east-1",
+            provider,
+            endpoint: process.env.MOSAIC_S3_ENDPOINT || undefined,
+            region: provider === "r2" ? "auto" : process.env.MOSAIC_S3_REGION || (provider === "rustfs" ? "us-east-1" : ""),
+            bucket: process.env.MOSAIC_S3_BUCKET,
+            accessKeyId: process.env.MOSAIC_S3_ACCESS_KEY_ID,
+            secretAccessKey: process.env.MOSAIC_S3_SECRET_ACCESS_KEY,
+            sessionToken: process.env.MOSAIC_S3_SESSION_TOKEN || undefined,
+            forcePathStyle: pathStyle === undefined ? ["rustfs", "r2", "supabase"].includes(provider) : pathStyle === "true",
+            createBucket: createBucket === "true",
         };
     }
 
@@ -76,7 +74,9 @@ export class ConfigLoader {
      * @returns 存储提供商类型
      */
     static getStorageProvider(): StorageProvider {
-        return (process.env.STORAGE_PROVIDER as StorageProvider) || "local";
+        const value = process.env.STORAGE_PROVIDER || "local";
+        if (![...FILE_STORAGE_PROVIDERS, "memory"].includes(value as any)) throw new Error("Unsupported STORAGE_PROVIDER");
+        return value as StorageProvider;
     }
 
     /**

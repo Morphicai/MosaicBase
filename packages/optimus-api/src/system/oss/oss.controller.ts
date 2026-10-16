@@ -327,6 +327,9 @@ export class OssController {
         if (record.accessType !== "public" && String(record.userId) !== String(req.user.id)) {
             res.status(403).json({ code: 403, msg: "无权读取私有文件" }); return;
         }
+        if (record.storageProvider !== this.storageFactory.getStorageProvider()) {
+            res.status(409).json({ code: 409, msg: "文件所属存储与当前配置不一致" }); return;
+        }
         await this.serveFilePrivately(record.fileKey, "false", "true", res, record.type, record.originalName);
     }
 
@@ -578,6 +581,9 @@ export class OssController {
             if (!fileRecord) {
                 return ResultData.fail(404, "文件不存在");
             }
+            if (fileRecord.storageProvider !== this.storageFactory.getStorageProvider()) {
+                return ResultData.fail(409, "文件所属存储与当前配置不一致");
+            }
 
             await this.fileMetadataService.assertUnreferenced(fileRecord);
 
@@ -743,7 +749,7 @@ export class OssController {
 
             // 查询文件记录
             const fileRecord = await this.fileMetadataService.getFileRecordByKey(fileKey);
-            if (!fileRecord) return false;
+            if (!fileRecord || fileRecord.storageProvider !== this.storageFactory.getStorageProvider()) return false;
 
             // 检查文件所有者
             if (String(fileRecord.userId) === String(user.id)) {

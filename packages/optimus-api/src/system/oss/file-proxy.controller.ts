@@ -1,3 +1,4 @@
+import { FILE_STORAGE_PROVIDERS } from "./interfaces/config.interface";
 import {
     Controller,
     Get,
@@ -150,7 +151,7 @@ export class FileProxyController {
         }
 
         // 验证 provider（如果提供）
-        if (provider && !["aliyun", "minio"].includes(provider)) {
+        if (provider && !(FILE_STORAGE_PROVIDERS as readonly string[]).includes(provider)) {
             throw new InvalidProviderException(provider);
         }
 

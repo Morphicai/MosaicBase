@@ -3,6 +3,8 @@ import { ConfigService } from "@nestjs/config";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { IStorageService } from "./interfaces/storage.interface";
 import { LocalStorageService } from "./local-storage.service";
+import { S3StorageService } from "./s3-storage.service";
+import { isS3StorageProvider } from "./interfaces/config.interface";
 import { StorageFactory } from "./factory/storage.factory";
 import { StorageException, StorageErrorType, ConfigurationException } from "./exceptions/storage.exception";
 
@@ -161,14 +163,12 @@ export class StorageConfigService implements OnModuleInit {
                 case "memory":
                     await this.storageService.fileExists("health-probe");
                     break;
-                case "minio":
-                    await this.checkMinioHealth();
-                    break;
                 case "aliyun":
                     await this.checkAliyunHealth();
                     break;
                 default:
-                    throw new Error(`Unsupported storage provider: ${provider}`);
+                    if (isS3StorageProvider(provider)) await (this.storageService as S3StorageService).checkHealth();
+                    else throw new Error(`Unsupported storage provider: ${provider}`);
             }
 
             const responseTime = Date.now() - startTime;
@@ -193,31 +193,6 @@ export class StorageConfigService implements OnModuleInit {
             };
 
             this.logger.warn(`Health check failed for ${provider}: ${error.message}`);
-        }
-    }
-
-    /**
-     * MinIO 健康检查
-     */
-    private async checkMinioHealth(): Promise<void> {
-        try {
-            // 尝试检查一个不存在的文件，如果服务正常应该返回 false
-            const testKey = `health-check-${Date.now()}`;
-            await this.storageService.fileExists(testKey);
-
-            this.logger.debug("MinIO health check completed");
-        } catch (error) {
-            // 如果是连接错误或配置错误，则认为不健康
-            if (
-                error.message.includes("ECONNREFUSED") ||
-                error.message.includes("ENOTFOUND") ||
-                error.message.includes("Invalid credentials")
-            ) {
-                throw error;
-            }
-
-            // 其他错误可能是正常的（比如文件不存在），认为服务是健康的
-            this.logger.debug("MinIO service is responding normally");
         }
     }
 

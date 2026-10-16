@@ -30,7 +30,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22.23.3
 
       - name: Entity 改动是否配套新增 migration 文件
         env:
@@ -100,12 +100,15 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22.23.3
 
       - uses: pnpm/action-setup@v4
 
       - name: 安装依赖（仅当前服务及其依赖）
         run: pnpm install --filter "${{ matrix.service == 'optimus-api' && '@mosaic-base/core' || format('@mosaic-base/{0}', matrix.service) }}..." --frozen-lockfile
+
+      - name: 构建迁移配置使用的workspace依赖
+        run: pnpm -r --filter "${{ matrix.service == 'optimus-api' && '@mosaic-base/core' || format('@mosaic-base/{0}', matrix.service) }}^..." --if-present run build
 
       - name: 建表（migration:run）
         working-directory: packages/${{ matrix.service }}

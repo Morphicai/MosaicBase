@@ -7,7 +7,7 @@
 | 能力 | 默认 CMS 生产组合 | 本地开发与可选组合 | 实现入口 |
 | --- | --- | --- | --- |
 | 平台数据 | SQLite，独立命名卷 | SQLite；MySQL 需明确配置，PostgreSQL 运行时未纳入当前支持承诺 | [数据库配置](../packages/database-config/src/database-config.factory.ts) |
-| 对象存储 | local，媒体卷，原图与缩略图真实落盘 | 可选 MinIO/Aliyun；memory 不提供跨重启持久化 | [存储配置](../packages/optimus-api/src/system/oss/config/config-loader.ts)、[本地存储](../packages/optimus-api/src/system/oss/local-storage.service.ts) |
+| 对象存储 | local，媒体卷，原图与缩略图真实落盘 | 可选RustFS、R2、Supabase S3、AWS S3、TOS及阿里云OSS；云端实际验收分开，memory不持久化 | [配置与支持边界](STORAGE.md)、[本地存储](../packages/optimus-api/src/system/oss/local-storage.service.ts) |
 | 缓存与认证状态 | Redis；认证状态要求原子能力 | 单进程开发可用 memory；生产禁止认证状态降级为 memory | [缓存装配](../packages/optimus-api/src/system/cache/cache.factory.ts) |
 | 身份与权限 | Core 维护平台账号、会话和授权 | 外部认证供应商提供证明，不能替代平台权限判断 | [认证架构](AUTH_ARCHITECTURE.md) |
 | 应用路由 | Portal/Admin → Core Gateway → 已登记应用 | Zone 页面与受控管理 iframe；完整 module loader 未完成 | [Gateway](GATEWAY_SCOPE_ROUTING.md)、[应用接入](APPLICATIONS.md) |

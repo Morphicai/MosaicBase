@@ -122,17 +122,17 @@ export class OssProxyUrlUtils {
      *
      * @example
      * // 从代理前缀格式转换
-     * generateProxyUrl('/api/proxy/file/production/private/test.png?provider=minio', {
-     *   provider: 'minio'
+     * generateProxyUrl('/api/proxy/file/production/private/test.png?provider=rustfs', {
+     *   provider: 'rustfs'
      * })
-     * // => '/api/proxy/file/production%2Fprivate%2Ftest.png?provider=minio'
+     * // => '/api/proxy/file/production%2Fprivate%2Ftest.png?provider=rustfs'
      *
      * @example
      * // 从 fileKey 转换
      * generateProxyUrl('production/private/test.png', {
-     *   provider: 'minio'
+     *   provider: 'rustfs'
      * })
-     * // => '/api/proxy/file/production%2Fprivate%2Ftest.png?provider=minio'
+     * // => '/api/proxy/file/production%2Fprivate%2Ftest.png?provider=rustfs'
      */
     static generateProxyUrl(fileKeyOrUrl: string, options: GenerateProxyUrlOptions): string {
         if (!fileKeyOrUrl) {
@@ -192,14 +192,14 @@ export class OssProxyUrlUtils {
 
     /**
      * 从URL中提取文件键名
-     * 支持多种URL格式：代理前缀格式、阿里云OSS、MinIO等
+     * 支持多种URL格式：代理前缀格式、阿里云OSS、S3兼容存储等
      * @param url 文件URL
      * @param logger Logger 实例（可选），用于记录警告信息
      * @returns 文件键名，如果无法提取则返回 null
      *
      * @example
      * // 从代理前缀格式提取
-     * extractFileKeyFromUrl('/api/proxy/file/production%2Fprivate%2Ftest.png?provider=minio')
+     * extractFileKeyFromUrl('/api/proxy/file/production%2Fprivate%2Ftest.png?provider=rustfs')
      * // => 'production/private/test.png'
      */
     static extractFileKeyFromUrl(url: string, logger?: Logger): string | null {
@@ -236,10 +236,6 @@ export class OssProxyUrlUtils {
                 // 阿里云 OSS URL: https://bucket.region.aliyuncs.com/filekey
                 const urlParts = url.split("/");
                 return urlParts.slice(3).join("/"); // 去掉协议、域名部分
-            } else if (url.includes("minio") || url.includes("localhost")) {
-                // MinIO URL: http://localhost:9000/bucket/filekey
-                const urlParts = url.split("/");
-                return urlParts.slice(4).join("/"); // 去掉协议、域名、端口、bucket部分
             } else {
                 // 通用处理：取最后一部分
                 const urlParts = url.split("/");
@@ -259,7 +255,7 @@ export class OssProxyUrlUtils {
      * @returns 是否为代理前缀格式
      *
      * @example
-     * isOssProxyUrl('/api/proxy/file/file.png?provider=minio') // => true
+     * isOssProxyUrl('/api/proxy/file/file.png?provider=rustfs') // => true
      */
     static isOssProxyUrl(url: string): boolean {
         if (!url || typeof url !== "string") {
@@ -275,7 +271,7 @@ export class OssProxyUrlUtils {
      * @returns 是否为代理URL格式
      *
      * @example
-     * isProxyUrl('/api/proxy/file/file.png?provider=minio') // => true
+     * isProxyUrl('/api/proxy/file/file.png?provider=rustfs') // => true
      * isProxyUrl('https://example.com/file.png') // => false
      */
     static isProxyUrl(url: string): boolean {
@@ -292,7 +288,7 @@ export class OssProxyUrlUtils {
      * 返回固定的 /OSS_FILE_PROXY/ 标识，用于数据库存储
      *
      * 使用场景：
-     * - MinioService/AliyunOssService 的 getFileUrl() 方法
+     * - S3StorageService/AliyunOssService 的 getFileUrl() 方法
      * - 任何需要生成数据库存储格式 URL 的地方
      *
      * 注意：这个前缀用于数据库存储，不是实际的访问路径！

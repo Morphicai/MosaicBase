@@ -3,7 +3,9 @@ import { Exclude } from "class-transformer";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { IsOptional, IsIn, IsString, MaxLength } from "class-validator";
 
-export type StorageProvider = "minio" | "aliyun" | "local";
+import { FILE_STORAGE_PROVIDERS, FileStorageProvider } from "./interfaces/config.interface";
+export type StorageProvider = FileStorageProvider;
+// migration-check-allow: only TypeScript/Swagger/input validation changes; existing varchar column definition is unchanged.
 
 @Entity("op_sys_oss")
 export class OssEntity {
@@ -57,7 +59,7 @@ export class OssEntity {
 
     @ApiProperty({
         description: "存储提供商类型",
-        enum: ["minio", "aliyun", "local"],
+        enum: [...FILE_STORAGE_PROVIDERS],
         default: "local",
     })
     @Column({
@@ -67,7 +69,7 @@ export class OssEntity {
         default: "local",
         comment: "存储提供商类型 (minio, aliyun, local)",
     })
-    @IsIn(["minio", "aliyun", "local"])
+    @IsIn([...FILE_STORAGE_PROVIDERS])
     public storageProvider: StorageProvider;
 
     @ApiProperty({ description: "存储文件键名" })

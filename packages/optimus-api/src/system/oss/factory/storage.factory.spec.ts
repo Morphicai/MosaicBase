@@ -1,19 +1,17 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { ConfigService } from "@nestjs/config";
 import { StorageFactory } from "./storage.factory";
-import { MinioService } from "../minio.service";
+import { S3StorageService } from "../s3-storage.service";
 import { AliyunOssService } from "../aliyun-oss.service";
 import { LocalStorageService } from "../local-storage.service";
 
 // Factory selection tests construct adapters without touching remote buckets.
-jest.mock("../minio.service", () => { const Original = jest.requireActual("../minio.service").MinioService; return { MinioService: class extends Original { constructor(config: unknown) { super(config, true); } } }; });
 jest.mock("../aliyun-oss.service", () => { const Original = jest.requireActual("../aliyun-oss.service").AliyunOssService; return { AliyunOssService: class extends Original { constructor(config: unknown) { super(config, true); } } }; });
 
 describe("StorageFactory", () => {
     const previous = { ...process.env };
     afterAll(() => { for (const key of Object.keys(process.env)) if (!(key in previous)) delete process.env[key]; Object.assign(process.env, previous); });
     let factory: StorageFactory;
-    let configService: ConfigService;
 
     beforeEach(async () => {
         const module: TestingModule = await Test.createTestingModule({
@@ -21,51 +19,36 @@ describe("StorageFactory", () => {
                 StorageFactory,
                 {
                     provide: ConfigService,
-                    useValue: {
-                        get: jest.fn((key: string) => {
-                            const config = {
-                                STORAGE_PROVIDER: "minio",
-                                MINIO_ENDPOINT: "localhost",
-                                MINIO_PORT: "9000",
-                                MINIO_USE_SSL: "false",
-                                MINIO_ACCESS_KEY: "minioadmin",
-                                MINIO_SECRET_KEY: "minioadmin123",
-                                MINIO_BUCKET_NAME: "test-uploads",
-                                MINIO_THUMBNAIL_BUCKET: "test-thumbnails",
-                            };
-                            return config[key];
-                        }),
-                    },
+                    useValue: { get: jest.fn() },
                 },
             ],
         }).compile();
 
         factory = module.get<StorageFactory>(StorageFactory);
-        configService = module.get<ConfigService>(ConfigService);
     });
 
     beforeEach(() => {
         // Set up test environment
-        Object.assign(process.env, { NODE_ENV: "e2e", TEST_MODE: "true", STORAGE_PROVIDER: "memory", MINIO_ENDPOINT: "127.0.0.1", MINIO_PORT: "9", MINIO_ACCESS_KEY: "fixture-access", MINIO_SECRET_KEY: "fixture-secret", MINIO_BUCKET_NAME: "fixture-uploads", MINIO_THUMBNAIL_BUCKET: "fixture-thumbnails" });
+        Object.assign(process.env, { NODE_ENV: "e2e", TEST_MODE: "true", STORAGE_PROVIDER: "memory", MOSAIC_S3_ENDPOINT: "http://127.0.0.1:9", MOSAIC_S3_ACCESS_KEY_ID: "fixture-access", MOSAIC_S3_SECRET_ACCESS_KEY: "fixture-secret", MOSAIC_S3_BUCKET: "fixture-uploads" });
         factory.reset();
     });
 
     describe("create", () => {
         it("uses the local provider with no provider or cloud credentials", () => {
-            delete process.env.STORAGE_PROVIDER; delete process.env.MINIO_ACCESS_KEY; delete process.env.MINIO_SECRET_KEY;
+            delete process.env.STORAGE_PROVIDER; delete process.env.MOSAIC_S3_ACCESS_KEY_ID; delete process.env.MOSAIC_S3_SECRET_ACCESS_KEY;
             expect(factory.create()).toBeInstanceOf(LocalStorageService); expect(factory.getStorageProvider()).toBe("local");
         });
         it("does not replace an invalid selected provider with default remote credentials", () => {
-            process.env.STORAGE_PROVIDER = "minio"; delete process.env.MINIO_ACCESS_KEY; delete process.env.MINIO_SECRET_KEY;
+            process.env.STORAGE_PROVIDER = "rustfs"; delete process.env.MOSAIC_S3_ACCESS_KEY_ID; delete process.env.MOSAIC_S3_SECRET_ACCESS_KEY;
             expect(() => factory.create()).toThrow(); expect(factory.isInitialized()).toBe(false);
         });
 
-        it("should create MinIO service when provider is minio", () => {
-            process.env.STORAGE_PROVIDER = "minio";
+        it("should create S3 service when provider is rustfs", () => {
+            process.env.STORAGE_PROVIDER = "rustfs";
 
             const service = factory.create();
 
-            expect(service).toBeInstanceOf(MinioService);
+            expect(service).toBeInstanceOf(S3StorageService);
         });
 
         it("should create Aliyun OSS service when provider is aliyun", () => {
@@ -101,11 +84,11 @@ describe("StorageFactory", () => {
 
     describe("getStorageProvider", () => {
         it("should return current storage provider", () => {
-            process.env.STORAGE_PROVIDER = "minio";
+            process.env.STORAGE_PROVIDER = "rustfs";
 
             const provider = factory.getStorageProvider();
 
-            expect(provider).toBe("minio");
+            expect(provider).toBe("rustfs");
         });
 
         it("should return default provider when not set", () => {

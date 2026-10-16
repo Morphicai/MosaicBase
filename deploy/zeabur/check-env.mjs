@@ -26,8 +26,28 @@ export function configurationIssues(role, env) {
       required(key);
       if (env[key] && (!/^[A-Za-z0-9+/]{43}=$/.test(env[key]) || Buffer.from(env[key], 'base64').length !== 32)) issues.push(key + ': expected Base64 encoding of 32 random bytes');
     }
-    for (const [key, value] of Object.entries({ DATABASE_PROVIDER: 'sqlite', STORAGE_PROVIDER: 'local', CACHE_PROVIDER: 'redis', SQLITE_DATABASE_PATH: '/data/sqlite/optimus.db', STORAGE_DATA_DIR: '/data/media', DB_SYNCHRONIZE: 'false', TEST_MODE: 'false', BYPASS_CAPTCHA: 'false', BACKUP_ENABLED: 'false' })) {
-      if (env[key] !== value) issues.push(key + ': does not match the hosted SQLite/local profile');
+    for (const [key, value] of Object.entries({ DATABASE_PROVIDER: 'sqlite', CACHE_PROVIDER: 'redis', SQLITE_DATABASE_PATH: '/data/sqlite/optimus.db', STORAGE_DATA_DIR: '/data/media', DB_SYNCHRONIZE: 'false', TEST_MODE: 'false', BYPASS_CAPTCHA: 'false', BACKUP_ENABLED: 'false' })) {
+      if (env[key] !== value) issues.push(key + ': does not match the hosted SQLite profile');
+    }
+    const provider = env.STORAGE_PROVIDER;
+    const s3 = ['s3', 'rustfs', 'r2', 'supabase', 'tos'];
+    if (!['local', 'aliyun', ...s3].includes(provider)) issues.push('STORAGE_PROVIDER: unsupported provider');
+    if (s3.includes(provider)) {
+      for (const key of ['MOSAIC_S3_ACCESS_KEY_ID', 'MOSAIC_S3_SECRET_ACCESS_KEY', 'MOSAIC_S3_BUCKET']) required(key);
+      if (!['rustfs', 'r2'].includes(provider)) required('MOSAIC_S3_REGION');
+      if (provider !== 's3' || env.MOSAIC_S3_ENDPOINT) url('MOSAIC_S3_ENDPOINT', provider !== 'rustfs', false);
+      const bucket = env.MOSAIC_S3_BUCKET || '';
+      if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket) || bucket.includes('..')) issues.push('MOSAIC_S3_BUCKET: invalid bucket name');
+      for (const key of ['MOSAIC_S3_FORCE_PATH_STYLE', 'MOSAIC_S3_CREATE_BUCKET']) {
+        if (env[key] && !['true', 'false'].includes(env[key])) issues.push(key + ': must be true or false');
+      }
+      if (env.MOSAIC_S3_CREATE_BUCKET === 'true' && provider !== 'rustfs') issues.push('MOSAIC_S3_CREATE_BUCKET: only available for RustFS');
+      if (provider === 'supabase') {
+        try { if (!new URL(env.MOSAIC_S3_ENDPOINT).pathname.replace(/\/$/, '').endsWith('/storage/v1/s3') || env.MOSAIC_S3_FORCE_PATH_STYLE === 'false') throw Error(); }
+        catch { issues.push('MOSAIC_S3_ENDPOINT: invalid Supabase S3 endpoint or addressing mode'); }
+      }
+    } else if (provider === 'aliyun') {
+      for (const key of ['ALIYUN_OSS_REGION', 'ALIYUN_OSS_ACCESS_KEY_ID', 'ALIYUN_OSS_ACCESS_KEY_SECRET', 'ALIYUN_OSS_BUCKET', 'ALIYUN_OSS_THUMBNAIL_BUCKET']) required(key);
     }
     required('REDIS_HOST'); required('REDIS_PASSWORD');
     if (!/^\d+$/.test(env.REDIS_PORT || '') || +env.REDIS_PORT < 1 || +env.REDIS_PORT > 65535) issues.push('REDIS_PORT: expected 1–65535');

@@ -1,0 +1,35 @@
+# Optional overlay: docker compose -f docker-compose.cms.yml -f docker-compose.storage.yml up -d --build
+# New private RustFS volume; never point it at an existing MinIO data directory.
+services:
+  rustfs:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: Dockerfile.rustfs
+    environment:
+      RUSTFS_ACCESS_KEY: ${MOSAIC_S3_ACCESS_KEY_ID:?Set MOSAIC_S3_ACCESS_KEY_ID}
+      RUSTFS_SECRET_KEY: ${MOSAIC_S3_SECRET_ACCESS_KEY:?Set MOSAIC_S3_SECRET_ACCESS_KEY}
+    volumes:
+      - rustfs-data:/data
+    networks: [cms]
+    healthcheck:
+      test: [CMD, curl, -fsS, http://127.0.0.1:9000/health]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  core:
+    environment:
+      STORAGE_PROVIDER: rustfs
+      MOSAIC_S3_ENDPOINT: http://rustfs:9000
+      MOSAIC_S3_REGION: us-east-1
+      MOSAIC_S3_BUCKET: ${MOSAIC_S3_BUCKET:-mosaic-media}
+      MOSAIC_S3_ACCESS_KEY_ID: ${MOSAIC_S3_ACCESS_KEY_ID}
+      MOSAIC_S3_SECRET_ACCESS_KEY: ${MOSAIC_S3_SECRET_ACCESS_KEY}
+      MOSAIC_S3_CREATE_BUCKET: "true"
+    depends_on:
+      rustfs: { condition: service_healthy }
+
+volumes:
+  rustfs-data:

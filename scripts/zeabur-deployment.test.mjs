@@ -59,6 +59,22 @@ test('PORT is taken from the platform and invalid values fail before binding', (
   assert.deepEqual(configurationIssues('core', { ...valid(), PORT: '18084' }), []);
 });
 
+test('hosted storage accepts all five S3 profiles and checks secret fields without logging values', () => {
+  for (const provider of ['rustfs', 'r2', 'supabase', 's3', 'tos']) {
+    const env = { ...valid(), STORAGE_PROVIDER: provider, MOSAIC_S3_ACCESS_KEY_ID: secret, MOSAIC_S3_SECRET_ACCESS_KEY: secret, MOSAIC_S3_BUCKET: 'mosaic-media', MOSAIC_S3_REGION: 'us-east-1', MOSAIC_S3_ENDPOINT: provider === 'supabase' ? 'https://project.storage.supabase.co/storage/v1/s3' : provider === 'rustfs' ? 'http://storage.test.internal:9000' : 'https://storage.example.com' };
+    assert.deepEqual(configurationIssues('core', env), []);
+    delete env.MOSAIC_S3_SECRET_ACCESS_KEY;
+    const issues = configurationIssues('core', env).join('\n');
+    assert(issues.includes('MOSAIC_S3_SECRET_ACCESS_KEY')); assert(!issues.includes(secret));
+  }
+});
+
+test('hosted storage rejects MinIO, insecure cloud endpoints and cloud bucket creation', () => {
+  assert(configurationIssues('core', { ...valid(), STORAGE_PROVIDER: 'minio' }).some(issue => issue.startsWith('STORAGE_PROVIDER:')));
+  const issues = configurationIssues('core', { ...valid(), STORAGE_PROVIDER: 'r2', MOSAIC_S3_ENDPOINT: 'http://storage.example.com', MOSAIC_S3_CREATE_BUCKET: 'true' });
+  for (const key of ['MOSAIC_S3_ENDPOINT', 'MOSAIC_S3_CREATE_BUCKET']) assert(issues.some(issue => issue.startsWith(key + ':')));
+});
+
 test('missing secrets, unsafe origin and altered data profile are explicit key-only failures', () => {
   const issues = configurationIssues('core', { ...valid(), JWT_SECRET: '', AUTH_SECRET_ENCRYPTION_KEY: 'invalid', AUTH_PUBLIC_ORIGIN: 'http://site.example.com', SQLITE_DATABASE_PATH: '/elsewhere/database.db' });
   for (const key of ['JWT_SECRET', 'AUTH_SECRET_ENCRYPTION_KEY', 'AUTH_PUBLIC_ORIGIN', 'SQLITE_DATABASE_PATH']) assert(issues.some(issue => issue.startsWith(key + ':')));

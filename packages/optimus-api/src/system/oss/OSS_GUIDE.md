@@ -4,7 +4,7 @@
 
 ## 默认与实现入口
 
-[配置加载器](config/config-loader.ts)默认选择local，生产CMS将STORAGE_DATA_DIR指向持久化媒体卷；本地未配置时使用Core工作目录下的data/media。可选MinIO/Aliyun需要各自的显式配置和验收；memory不提供跨重启持久化。
+[配置加载器](config/config-loader.ts)默认选择local，生产CMS将STORAGE_DATA_DIR指向持久化媒体卷；本地未配置时使用Core工作目录下的data/media。可选RustFS、R2、Supabase S3、AWS S3、TOS及Aliyun需要各自的显式配置和验收，见[存储指南](../../../../../docs/STORAGE.md)；memory不提供跨重启持久化。
 
 [StorageFactory](factory/storage.factory.ts)创建Provider，[IStorageService](interfaces/storage.interface.ts)定义上传、下载、删除、临时URL及对象查询等契约。新增Provider需核对调用方实际使用的方法和异常，不能只实现上传后返回一个URL。
 

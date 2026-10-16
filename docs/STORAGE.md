@@ -1,0 +1,87 @@
+# 文件存储与对象存储
+
+默认安装使用`local`，上传文件和缩略图保存在Core的`/data/media`，无需独立对象服务。数据库仍保存在Core的`/data/sqlite`。选择远程存储后，Core仍需自己的数据卷保存SQLite；对象服务使用独立卷或云端私有桶。
+
+## 供应商与配置
+
+一个部署选择一个活动后端。RustFS、R2、Supabase、AWS S3与TOS复用S3数据驱动，并分别保留provider标识；阿里云OSS沿用其适配器。
+
+| STORAGE_PROVIDER | 服务 | Endpoint | Region | 默认寻址 |
+| --- | --- | --- | --- | --- |
+| local | Core本地文件 | 无 | 无 | 本地目录 |
+| rustfs | 自部署RustFS | http://实际私网hostname:9000 | us-east-1 | path-style |
+| r2 | Cloudflare R2 | https://实际account-id.r2.cloudflarestorage.com | 驱动固定auto | path-style |
+| supabase | Supabase Storage S3 | https://实际project-ref.storage.supabase.co/storage/v1/s3 | 项目实际region | path-style |
+| s3 | AWS S3或其他S3兼容服务 | AWS可省略，由SDK按region生成；其他服务填实际地址 | 实际region | virtual-hosted |
+| tos | 火山引擎TOS | 例如https://tos-s3-cn-beijing.volces.com | 例如cn-beijing | virtual-hosted |
+| aliyun | 阿里云OSS | 使用ALIYUN_OSS_*配置 | OSS实际region | 供应商SDK |
+
+Endpoint与region以对应控制台为准，示例里的hostname必须替换。TOS需要**S3兼容入口**；Supabase需要带`/storage/v1/s3`的S3入口。云端生产endpoint使用HTTPS；RustFS在同项目私网内可使用HTTP。
+
+配置存在不代表云账号已验收。按用户当前决定，四家云服务先交付代码与变量，真实测试桶/凭据验收留到后续。具体范围以[整体状态](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)及[云端待验清单](../openspec/changes/storage-cloud-provider-verification/tasks.md)为准；RustFS本地结果不代替云实测。
+
+## S3环境变量
+
+将[无秘密值模板](../deploy/storage/s3.env.example)中的配置合并到Core环境，保留原有数据库、认证、Redis与站点配置。
+
+| 变量 | 含义 |
+| --- | --- |
+| STORAGE_PROVIDER | 选择上表provider，默认local |
+| MOSAIC_S3_ENDPOINT | S3 API地址，含协议及必要路径；AWS原生入口可省略 |
+| MOSAIC_S3_REGION | 供应商实际region；RustFS默认us-east-1，R2固定auto |
+| MOSAIC_S3_BUCKET | 已创建的私有桶，同桶保存原图与缩略图 |
+| MOSAIC_S3_ACCESS_KEY_ID | 后端S3访问密钥ID |
+| MOSAIC_S3_SECRET_ACCESS_KEY | 对应后端秘密 |
+| MOSAIC_S3_SESSION_TOKEN | 可选的临时凭据会话令牌 |
+| MOSAIC_S3_FORCE_PATH_STYLE | 可选true/false；按上表默认。Supabase必须为true |
+| MOSAIC_S3_CREATE_BUCKET | 默认false；仅RustFS允许显式设为true，以创建缺失的私有桶 |
+
+云端桶应预先创建，权限至少覆盖所需桶探测、对象读写/删除与列表。驱动不设置公开ACL或修改桶公开策略，不能将公开桶当作平台媒体授权的替代。
+
+Supabase使用Storage设置中生成的**S3访问密钥对**，不是anon/publishable/service_role API key。该S3密钥绕过RLS，只能放在Core；用户权限仍由Mosaic检查。当前接入不包含Supabase原生TUS、浏览器RLS直传或图片变换。[Supabase认证规则](https://supabase.com/docs/guides/storage/s3/authentication)
+
+阿里云OSS继续使用ALIYUN_OSS_REGION、ALIYUN_OSS_ACCESS_KEY_ID、ALIYUN_OSS_ACCESS_KEY_SECRET、ALIYUN_OSS_BUCKET及ALIYUN_OSS_THUMBNAIL_BUCKET，CDN/endpoint为可选；它不使用MOSAIC_S3_*凭据。
+
+## Docker中的RustFS
+
+默认[CMS Compose](../docker-compose.cms.yml)仍是四个服务。需要自部署对象存储时追加[存储编排](../docker-compose.storage.yml)：
+
+```sh
+# 先按自部署指南填写基础配置，再填写S3访问密钥对；不使用公共默认口令。
+docker compose -f docker-compose.cms.yml -f docker-compose.storage.yml up -d --build
+docker compose -f docker-compose.cms.yml -f docker-compose.storage.yml ps
+```
+
+存储编排用MOSAIC_S3_ACCESS_KEY_ID/SECRET_ACCESS_KEY初始化RustFS及Core连接，Core使用rustfs私网9000端口。首次创建一个私有桶，后续启动保留原数据。原图和缩略图是同一桶内不同对象，公开状态保存在平台数据库中。
+
+[Dockerfile.rustfs](../Dockerfile.rustfs)固定RustFS 1.0.1，准备空卷权限后以UID10001运行主进程。RustFS的`/data`与Core的`/data`是**两个独立卷**。默认只使用私网API，控制台关闭，不向公网开放对象服务或提供公共读桶。
+
+停止时保留命名卷，不使用`down -v`。这验证单节点重建后的对象保留，不代表集群HA或跨实例备份恢复。旧开发编排只提供基础数据库/Redis/管理工具，不因默认local而要求RustFS凭据。
+
+## Zeabur中的选择
+
+- 使用local：按[Zeabur指南](ZEABUR.md)部署Core、Portal、Admin、Redis即可。
+- 使用云存储：仍是这四个服务，将对应S3配置填到Core，不另部署RustFS。
+- 使用RustFS：增加一个关联同仓库根的服务，选`Dockerfile.rustfs`，首次启动前挂载它自己的`/data`；按照[rustfs.env.example](../deploy/storage/rustfs.env.example)填写变量。Core的S3访问密钥与该服务对应，endpoint使用面板显示的RustFS私网hostname，先等RustFS健康再启动Core。
+
+Core启动校验接受上述provider，缺配置只报告字段名。Portal/Admin不需要存储访问密钥；它们通过Core API访问媒体。
+
+## 业务、SDK与文件生命周期
+
+业务继续使用[媒体接口](MEDIA.md)和[现有SDK](SDK.md)，无需按云厂商选择浏览器SDK。上传结果是平台文件key与API代理URL；管理员可读取本人私有文件，匿名只允许读取已登记public的媒体及其缩略图。
+
+新后端保留上传校验、公开/私有、MIME、字节、缩略图、文章引用保护和删除语义。供应商错误/403不会被当作文件不存在，未知或不匹配活动配置的provider明确失败。通用S3接入不宣称支持所有供应商的ACL、对象版本、生命周期管理或原生直传功能。
+
+切换provider、桶或endpoint不会自动搬运文件。已有MinIO配置不再支持，也不会把旧MinIO数据目录直接挂给RustFS或自动改写旧记录。若有旧MinIO实例，需要单独规划对象复制、元数据/文章引用与字节核对；本轮不清理现有local体验数据。
+
+## 后续云端验收
+
+为每个服务准备独立私有测试桶，通过[环境配置](ENVIRONMENT.md)的mx-env界面填写S3变量，密钥不进入Git、对话或浏览器。构建Core后可运行：
+
+```sh
+mx-env run --profile storage-r2 -- node scripts/storage-provider-acceptance.mjs
+```
+
+profile名称是示例，需在自己的mx-env配置中创建。该[验收脚本](../scripts/storage-provider-acceptance.mjs)不创建/删除桶，只在本次随机前缀内上传少量字节，校验实际流读取、签名读取、元数据、列表与匿名拒绝，再删除自己创建的对象。脚本不会输出密钥或签名URL；真实应用中的媒体/文章流程另按候选版本验收。
+
+参考：[RustFS Docker](https://docs.rustfs.com/en/installation/container/docker)、[R2 AWS SDK v3](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-js-v3/)、[Supabase兼容矩阵](https://supabase.com/docs/guides/storage/s3/compatibility)、[TOS S3 SDK](https://docs.volcengine.com/docs/TorchObjectStorage/AccessingTOSUsingAWSS3SDK?lang=zh)。

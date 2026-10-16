@@ -1,0 +1,7 @@
+{
+  "name": "RustFS",
+  "version": "1.0.1",
+  "license": "Apache-2.0",
+  "source": "https://raw.githubusercontent.com/rustfs/rustfs/1.0.1/LICENSE",
+  "sha256": "8ef87773cd6df917c9cf75bdb3075d92b78ad4cdf8e51d6c98030292442524d8"
+}

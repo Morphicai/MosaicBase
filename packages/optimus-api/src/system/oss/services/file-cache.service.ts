@@ -266,7 +266,7 @@ export class FileCacheService {
         requestId: string,
         cacheKey: string,
     ): Promise<CachedFile> {
-        this.logger.debug(`[${requestId}] Fetching file from OSS: ${ossUrl}`);
+        this.logger.debug(`[${requestId}] Fetching stored file: provider=${provider}, key=${fileKey}`);
 
         try {
             // 从 OSS 下载文件
@@ -334,8 +334,10 @@ export class FileCacheService {
 
             return cached;
         } catch (error) {
-            this.logger.error(`[${requestId}] Failed to fetch file from OSS`, error);
-            throw error;
+            // Axios errors contain the full signed URL, headers and request configuration.
+            const failure = new Error(`Object storage download failed (HTTP ${error?.response?.status || "unavailable"})`);
+            this.logger.error(`[${requestId}] ${failure.message}`);
+            throw failure;
         }
     }
 

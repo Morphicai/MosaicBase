@@ -32,7 +32,7 @@ export const dockerPatchPaths = [
     "packages/database-config/src/database-config.mysql.ts",
     "packages/optimus-api/src/system/oss/utils/jpeg-thumbnail.ts",
     "packages/optimus-api/src/system/oss/aliyun-oss.service.ts",
-    "packages/optimus-api/src/system/oss/minio.service.ts",
+    "packages/optimus-api/src/system/oss/s3-storage.service.ts",
     "packages/optimus-api/src/instrument.ts",
     "packages/optimus-api/src/shared/shared.module.ts",
     "packages/optimus-api/src/business/client-user/client-user.module.ts",

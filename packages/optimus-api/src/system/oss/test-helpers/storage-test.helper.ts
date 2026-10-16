@@ -4,7 +4,7 @@ import * as path from "path";
 import * as fs from "fs";
 
 export interface StorageTestConfig {
-    provider: "memory" | "s3rver" | "minio";
+    provider: "memory" | "s3rver";
     s3rverPort?: number;
     s3rverDirectory?: string;
     buckets?: string[];
@@ -36,15 +36,15 @@ export class StorageTestHelper {
      * 获取默认配置
      */
     private getDefaultConfig(): StorageTestConfig {
-        const provider = process.env.STORAGE_PROVIDER as "memory" | "s3rver" | "minio";
+        const provider = process.env.STORAGE_PROVIDER as "memory" | "s3rver";
 
         return {
             provider: provider || "memory",
             s3rverPort: parseInt(process.env.S3RVER_PORT || "4569", 10),
             s3rverDirectory: process.env.S3RVER_DIRECTORY || path.join(__dirname, "../../../temp/s3rver"),
             buckets: [
-                process.env.MINIO_BUCKET_NAME || "test-uploads",
-                process.env.MINIO_THUMBNAIL_BUCKET || "test-thumbnails",
+                process.env.MOSAIC_S3_BUCKET || "test-uploads",
+                process.env.MOSAIC_S3_BUCKET || "test-thumbnails",
             ],
         };
     }
@@ -65,9 +65,6 @@ export class StorageTestHelper {
                 break;
             case "s3rver":
                 await this.startS3rver();
-                break;
-            case "minio":
-                console.log("⚠️  MinIO requires external setup. Please ensure MinIO is running.");
                 break;
             default:
                 throw new Error(`Unsupported storage provider: ${this.config.provider}`);
@@ -134,7 +131,7 @@ export class StorageTestHelper {
                         console.log(`📦 Created bucket: ${bucketName}`);
                     }
                 }
-                // S3rver 和 MinIO 的存储桶创建在配置中处理
+                // S3rver 的存储桶创建在配置中处理
             } catch (error) {
                 console.warn(`⚠️  Failed to create bucket ${bucketName}:`, error.message);
             }
@@ -207,44 +204,6 @@ export class StorageTestHelper {
     }
 
     /**
-     * 获取连接配置（用于 MinIO 客户端）
-     */
-    getConnectionConfig(): {
-        endPoint: string;
-        port: number;
-        useSSL: boolean;
-        accessKey: string;
-        secretKey: string;
-    } {
-        switch (this.config.provider) {
-            case "s3rver":
-                return {
-                    endPoint: "localhost",
-                    port: this.config.s3rverPort || 4569,
-                    useSSL: false,
-                    accessKey: "S3RVER",
-                    secretKey: "S3RVER",
-                };
-            case "minio":
-                if (!process.env.MINIO_ACCESS_KEY) {
-                    throw new Error("MINIO_ACCESS_KEY environment variable is required");
-                }
-                if (!process.env.MINIO_SECRET_KEY) {
-                    throw new Error("MINIO_SECRET_KEY environment variable is required");
-                }
-                return {
-                    endPoint: process.env.MINIO_ENDPOINT || "localhost",
-                    port: parseInt(process.env.MINIO_PORT || "9000", 10),
-                    useSSL: process.env.MINIO_USE_SSL === "true",
-                    accessKey: process.env.MINIO_ACCESS_KEY,
-                    secretKey: process.env.MINIO_SECRET_KEY,
-                };
-            default:
-                throw new Error(`Connection config not available for provider: ${this.config.provider}`);
-        }
-    }
-
-    /**
      * 检查存储服务是否就绪
      */
     async isReady(): Promise<boolean> {
@@ -254,9 +213,6 @@ export class StorageTestHelper {
                     return true;
                 case "s3rver":
                     return this.s3rverInstance !== null;
-                case "minio":
-                    // 可以添加 MinIO 健康检查
-                    return true;
                 default:
                     return false;
             }

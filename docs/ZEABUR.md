@@ -4,7 +4,7 @@
 
 ## 1. 项目与服务
 
-在同一个Zeabur项目、同一个环境中创建四个服务。三个应用都关联本仓库、同一分支/候选提交，构建根目录保持仓库根，不能设为packages下的应用目录。
+默认在同一个Zeabur项目、同一个环境中创建四个服务。三个应用都关联本仓库、同一分支/候选提交，构建根目录保持仓库根，不能设为packages下的应用目录。采用RustFS时增加一个独立对象服务；采用R2、Supabase、AWS S3或TOS时配置Core连接云端私有桶，详见[文件存储](STORAGE.md)。
 
 | 服务名 | 来源与Dockerfile | 服务端口 | 公网域名 | 持久卷 |
 | --- | --- | --- | --- | --- |
@@ -52,6 +52,8 @@ Zeabur可以按服务名选择Dockerfile，也支持显式指定路径。本指�
 - Admin：[admin.env.example](../deploy/zeabur/admin.env.example)。
 
 模板中的尖括号必须替换成实际hostname/域名，空秘密必须在面板生成/填写；不能原样粘贴后视为配置完成。不要把必需秘密放进Dockerfile的ARG或构建命令。
+
+Core模板默认local。选择对象存储时，将[S3变量模板](../deploy/storage/s3.env.example)合并到Core环境，按供应商填写endpoint/region/私有桶。自部署RustFS另按[RustFS变量模板](../deploy/storage/rustfs.env.example)选择Dockerfile.rustfs、挂自己的/data卷，先等健康后再启动Core；不要把该卷与Core的SQLite卷共用。云端真实连接验收按用户决定留待后续，代码/配置检查不代替实际云请求。
 
 ### Core
 

@@ -3,6 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { plainToClass, classToPlain } from "class-transformer";
 
+import { FILE_STORAGE_PROVIDERS } from "./interfaces/config.interface";
 import { OssEntity, StorageProvider } from "./oss.entity";
 import { FileResultDto, UserInfoDto } from "./dto/storage.dto";
 import { ResultData } from "../../shared/utils/result";
@@ -196,7 +197,7 @@ export class FileMetadataService {
     async getStorageProviderStats(): Promise<Record<StorageProvider, number>> {
         const stats = {} as Record<StorageProvider, number>;
 
-        const providers: StorageProvider[] = ["local", "minio", "aliyun"];
+        const providers: StorageProvider[] = [...FILE_STORAGE_PROVIDERS];
 
         for (const provider of providers) {
             stats[provider] = await this.countFilesByProvider(provider);

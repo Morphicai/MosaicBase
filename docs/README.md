@@ -7,6 +7,7 @@
 | 你想做什么 | 从这里开始 |
 | --- | --- |
 | 在Zeabur部署 | [服务划分、Dockerfile、变量、数据卷与域名](ZEABUR.md) |
+| 选择本地或云端文件存储 | [RustFS、R2、Supabase、AWS S3、TOS与媒体访问](STORAGE.md) |
 | 从零安装并创建管理员 | [自部署](SELF_HOSTING.md) → Setup → 发布内容与媒体 |
 | 在本地修改项目 | [开发入口](../README.md#开发入口) → [环境配置](ENVIRONMENT.md) → [贡献规则](../CONTRIBUTING.md) |
 | 使用内容、词条与身份能力 | [SDK选择与真实安装来源](SDK.md) → 对应包README及可编译示例 |

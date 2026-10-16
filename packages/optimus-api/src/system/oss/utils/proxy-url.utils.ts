@@ -1,3 +1,4 @@
+import { FILE_STORAGE_PROVIDERS } from "../interfaces/config.interface";
 import { Injectable } from "@nestjs/common";
 
 /**
@@ -260,7 +261,7 @@ export class ProxyUrlUtils {
         }
 
         // 检查支持的提供商
-        const supportedProviders = ["aliyun", "minio"];
+        const supportedProviders: readonly string[] = FILE_STORAGE_PROVIDERS;
         if (!supportedProviders.includes(provider.toLowerCase())) {
             throw new Error(`Unsupported provider: ${provider}. Supported providers: ${supportedProviders.join(", ")}`);
         }

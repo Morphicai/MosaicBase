@@ -1,4 +1,4 @@
-import { ValidationResult, MinioConfig, AliyunOssConfig, StorageConfig } from "../interfaces/config.interface";
+import { ValidationResult, S3StorageConfig, AliyunOssConfig, StorageConfig, FILE_STORAGE_PROVIDERS, isS3StorageProvider } from "../interfaces/config.interface";
 
 /**
  * 配置验证器
@@ -12,21 +12,10 @@ export class ConfigValidator {
     static validateStorageConfig(config: StorageConfig): ValidationResult {
         const errors: string[] = [];
 
-        if (config.provider && !["local", "memory", "minio", "aliyun"].includes(config.provider)) errors.push("Unsupported storage provider");
-
-        if (!config.provider) {
-            errors.push("Storage provider is required");
-        }
-
-        if (config.provider === "minio") {
-            if (!config.minio) {
-                errors.push("MinIO configuration is required when provider is minio");
-            } else {
-                const minioValidation = this.validateMinioConfig(config.minio);
-                if (!minioValidation.isValid) {
-                    errors.push(...minioValidation.errors);
-                }
-            }
+        if (![...FILE_STORAGE_PROVIDERS, "memory"].includes(config.provider as any)) errors.push("Unsupported storage provider");
+        if (isS3StorageProvider(config.provider)) {
+            if (!config.s3) errors.push("S3 configuration is required");
+            else errors.push(...this.validateS3Config(config.s3).errors);
         }
 
         if (config.provider === "aliyun") {
@@ -46,59 +35,23 @@ export class ConfigValidator {
         };
     }
 
-    /**
-     * 验证 MinIO 配置
-     * @param config MinIO 配置
-     * @returns 验证结果
-     */
-    static validateMinioConfig(config: MinioConfig): ValidationResult {
+    static validateS3Config(config: S3StorageConfig): ValidationResult {
         const errors: string[] = [];
-
-        if (!config.endPoint) {
-            errors.push("MINIO_ENDPOINT is required");
+        for (const [key, value] of Object.entries({ MOSAIC_S3_ACCESS_KEY_ID: config.accessKeyId, MOSAIC_S3_SECRET_ACCESS_KEY: config.secretAccessKey, MOSAIC_S3_BUCKET: config.bucket, MOSAIC_S3_REGION: config.region })) {
+            if (!value?.trim()) errors.push(key + ": required");
         }
-
-        if (!config.port || config.port <= 0 || config.port > 65535) {
-            errors.push("MINIO_PORT must be a valid port number (1-65535)");
+        if (config.provider !== "s3" && !config.endpoint) errors.push("MOSAIC_S3_ENDPOINT: required");
+        if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(config.bucket || "") || config.bucket.includes("..")) errors.push("MOSAIC_S3_BUCKET: invalid bucket name");
+        if (config.createBucket && config.provider !== "rustfs") errors.push("MOSAIC_S3_CREATE_BUCKET: only available for RustFS");
+        if (config.endpoint) {
+            try {
+                const url = new URL(config.endpoint);
+                if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw Error();
+                if (process.env.NODE_ENV === "production" && config.provider !== "rustfs" && url.protocol !== "https:") throw Error();
+                if (config.provider === "supabase" && (!url.pathname.replace(/\/$/, "").endsWith("/storage/v1/s3") || !config.forcePathStyle)) throw Error();
+            } catch { errors.push("MOSAIC_S3_ENDPOINT: invalid endpoint or addressing mode"); }
         }
-
-        if (!config.accessKey) {
-            errors.push("MINIO_ACCESS_KEY is required");
-        }
-
-        if (!config.secretKey) {
-            errors.push("MINIO_SECRET_KEY is required");
-        }
-
-        if (!config.bucketName) {
-            errors.push("MINIO_BUCKET_NAME is required");
-        }
-
-        if (!config.thumbnailBucket) {
-            errors.push("MINIO_THUMBNAIL_BUCKET is required");
-        }
-
-        if (!config.region) {
-            errors.push("MINIO_REGION is required");
-        }
-
-        // 验证存储桶名称格式
-        if (config.bucketName && !this.isValidBucketName(config.bucketName)) {
-            errors.push(
-                "MINIO_BUCKET_NAME must be a valid bucket name (3-63 characters, lowercase letters, numbers, and hyphens)",
-            );
-        }
-
-        if (config.thumbnailBucket && !this.isValidBucketName(config.thumbnailBucket)) {
-            errors.push(
-                "MINIO_THUMBNAIL_BUCKET must be a valid bucket name (3-63 characters, lowercase letters, numbers, and hyphens)",
-            );
-        }
-
-        return {
-            isValid: errors.length === 0,
-            errors,
-        };
+        return { isValid: errors.length === 0, errors };
     }
 
     /**

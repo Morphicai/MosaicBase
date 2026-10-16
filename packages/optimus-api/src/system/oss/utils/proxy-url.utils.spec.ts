@@ -72,15 +72,15 @@ describe("ProxyUrlUtils", () => {
             const fileKey = "documents/test.pdf";
             const url = ProxyUrlUtils.generateFileProxyUrl(provider, fileKey);
 
-            expect(url).toBe("/api/proxy/files/aliyun/documents/test.pdf");
+            expect(url).toBe("/api/proxy/file/documents/test.pdf?provider=aliyun");
         });
 
-        it("should generate file proxy URL with MinIO provider", () => {
-            const provider = "minio";
+        it("should generate file proxy URL with RustFS provider", () => {
+            const provider = "rustfs";
             const fileKey = "images/photo.jpg";
             const url = ProxyUrlUtils.generateFileProxyUrl(provider, fileKey);
 
-            expect(url).toBe("/api/proxy/files/minio/images/photo.jpg");
+            expect(url).toBe("/api/proxy/file/images/photo.jpg?provider=rustfs");
         });
 
         it("should generate file proxy URL with parameters", () => {
@@ -91,7 +91,7 @@ describe("ProxyUrlUtils", () => {
                 inline: true,
             });
 
-            expect(url).toBe("/api/proxy/files/aliyun/documents/test.pdf?download=true&inline=true");
+            expect(url).toBe("/api/proxy/file/documents/test.pdf?provider=aliyun&download=true&inline=true");
         });
 
         it("should throw error for invalid provider", () => {
@@ -150,7 +150,7 @@ describe("ProxyUrlUtils", () => {
             const fileKey = "images/photo.jpg";
             const url = ProxyUrlUtils.generateThumbnailFileProxyUrl(provider, fileKey);
 
-            expect(url).toBe("/api/proxy/files/aliyun/thumbnails/thumb_photo.jpg");
+            expect(url).toBe("/api/proxy/file/thumbnails/thumb_photo.jpg?provider=aliyun");
         });
     });
 
@@ -170,7 +170,7 @@ describe("ProxyUrlUtils", () => {
         });
 
         it("should extract file key from file proxy URL", () => {
-            const proxyUrl = "/api/proxy/files/aliyun/documents/test.pdf";
+            const proxyUrl = "/api/proxy/file/documents/test.pdf?provider=aliyun";
             const fileKey = ProxyUrlUtils.extractFileKeyFromProxyUrl(proxyUrl);
 
             expect(fileKey).toBe("documents/test.pdf");
@@ -210,7 +210,7 @@ describe("ProxyUrlUtils", () => {
         });
 
         it("should identify file proxy URLs as proxy URLs", () => {
-            const url = "/api/proxy/files/aliyun/documents/test.pdf";
+            const url = "/api/proxy/file/documents/test.pdf?provider=aliyun";
             expect(ProxyUrlUtils.isProxyUrl(url)).toBe(true);
         });
 
@@ -287,7 +287,7 @@ describe("ProxyUrlService", () => {
         const fileKey = "documents/test.pdf";
         const url = service.generateFileProxyUrl(provider, fileKey);
 
-        expect(url).toBe("/api/proxy/files/aliyun/documents/test.pdf");
+        expect(url).toBe("/api/proxy/file/documents/test.pdf?provider=aliyun");
     });
 
     it("should generate temporary URL", () => {

@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1
+# Optional S3 backend. Keep a single exposed API port for Git/Docker hosting.
+FROM rustfs/rustfs:1.0.1 AS upstream
+FROM alpine:3.24.1
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates coreutils curl tzdata su-exec \
+    && addgroup -g 10001 -S rustfs && adduser -u 10001 -G rustfs -S rustfs -D \
+    && mkdir -p /data /logs /opt/rustfs \
+    && ln -s /data/.rustfs/events /opt/rustfs/events \
+    && ln -s /data/.rustfs/audit /opt/rustfs/audit
+COPY --from=upstream /usr/bin/rustfs /usr/bin/rustfs
+COPY --from=upstream /entrypoint.sh /usr/local/bin/rustfs-upstream
+COPY --chmod=755 deploy/storage/rustfs-entrypoint.sh /usr/local/bin/mosaic-rustfs
+COPY licenses/rustfs-1.0.1/ /usr/share/licenses/rustfs/
+ENV PORT=9000 RUSTFS_VOLUMES=/data RUSTFS_CONSOLE_ENABLE=false \
+    RUSTFS_OBS_LOGGER_LEVEL=warn RUSTFS_OBS_LOG_DIRECTORY=/logs RUSTFS_OBS_ENVIRONMENT=production
+EXPOSE 9000
+ENTRYPOINT ["/usr/local/bin/mosaic-rustfs"]
+CMD ["rustfs"]

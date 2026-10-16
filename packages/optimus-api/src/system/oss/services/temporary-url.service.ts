@@ -213,9 +213,7 @@ export class TemporaryUrlService {
         // 验证提供商是否与当前配置匹配
         const currentProvider = this.storageFactory.getStorageProvider();
         if (provider !== currentProvider) {
-            this.logger.warn(
-                `Requested provider (${provider}) differs from configured provider (${currentProvider}), using configured provider`,
-            );
+            throw new ConfigurationException("Requested storage provider does not match active configuration");
         }
 
         return this.storageFactory.create();

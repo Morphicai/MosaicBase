@@ -92,7 +92,7 @@ async function bootstrap() {
                     defaultSrc: ["'self'"],
                     styleSrc: ["'self'", "'unsafe-inline'"],
                     scriptSrc: ["'self'"],
-                    // 允许加载来自任何 HTTPS 源的图片（包括阿里云 OSS、MinIO 等）
+                    // 允许加载来自任何 HTTPS 源的图片（包括对象存储等）
                     imgSrc: ["'self'", "data:", "https:"],
                 },
             },

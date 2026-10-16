@@ -1,3 +1,4 @@
+import { FILE_STORAGE_PROVIDERS } from "../interfaces/config.interface";
 import { ApiProperty } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import { IsOptional, IsString, IsNumber, IsBoolean, Min, Max } from "class-validator";
@@ -83,7 +84,7 @@ export class FileResultDto {
     @ApiProperty({ description: "文件键名" })
     fileKey?: string;
 
-    @ApiProperty({ description: "存储提供商类型", enum: ["minio", "aliyun", "local"] })
+    @ApiProperty({ description: "存储提供商类型", enum: [...FILE_STORAGE_PROVIDERS] })
     storageProvider?: string;
 
     @ApiProperty({ description: "CDN加速地址" })

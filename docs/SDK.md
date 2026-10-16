@@ -13,6 +13,8 @@
 
 ## 构建与验证
 
+文件业务通过现有媒体API与用户委托上传接口访问，无需按RustFS、R2、Supabase、AWS S3或TOS引入浏览器存储SDK。供应商和凭据由Core配置，公开/私有与文章引用规则保持平台统一；变量、服务边界和云端待验范围见[文件存储](STORAGE.md)。
+
 使用仓库锁定的Node/pnpm，安装依赖后构建需要的包及其workspace依赖。完整命令与环境区分位于Portal的`/docs/sdk`；现有包的README及导出类型描述精确接口。[Portal参考](../packages/optimus-next/README.md)展示真实消费，[应用接入](APPLICATIONS.md)说明已交付扩展边界。
 
 公开SSR使用绝对API地址，不向共享客户端放入用户Cookie/Authorization。浏览器使用同源`/api`。ServerAuthSDK按请求创建，服务端密钥只在受保护进程环境中使用。

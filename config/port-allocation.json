@@ -106,11 +106,11 @@
       "port": 6379
     },
     {
-      "key": "minio-api",
+      "key": "rustfs-api",
       "port": 9000
     },
     {
-      "key": "minio-console",
+      "key": "rustfs-console",
       "port": 9001
     }
   ]

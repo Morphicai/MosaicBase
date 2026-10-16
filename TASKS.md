@@ -13,6 +13,7 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 | 变更 | 真实剩余范围 |
 | --- | --- |
 | [开源准备](openspec/changes/public-build-open-source-readiness/tasks.md) | 默认运行组合安全/分发材料已核验；公开私密报告渠道待维护者确定，后续公网与同版交付仍需验收 |
+| [云对象存储验证](openspec/changes/storage-cloud-provider-verification/tasks.md) | 用户决定先交付代码/环境变量；R2、Supabase S3、AWS S3与火山引擎TOS的测试桶和真实请求验证留待后续 |
 | [账号标识归属](openspec/changes/auth-account-identifier-ownership/tasks.md) | 真实多供应商 Google 原始主体/证明对照；fixture 不代替实际对照 |
 | [原生身份方式](openspec/changes/auth-local-identity-providers/tasks.md) | 原生短信厂商、phone OTP/换绑/恢复及投递验收；Supabase OTP 已独立交付 |
 | [Auth Core 独立部署](openspec/changes/auth-service-extraction/tasks.md) | 尚未实施；目前 Core 在 optimus-api，Better Auth 微服务是供应商 |

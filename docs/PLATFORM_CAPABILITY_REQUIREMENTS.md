@@ -79,7 +79,7 @@ Capability 只定义行为、输入输出和错误契约，不包含厂商名称
 
 Provider 是同一 Capability 的具体实现，例如：
 
-    ObjectStorage       MinIO / RustFS / R2 / COS / OSS
+    ObjectStorage       Local / RustFS / R2 / Supabase / S3 / TOS / OSS
     Identity            Local / Supabase / Keycloak / OIDC
     Notification        SMTP / SendGrid / SMS / Webhook
     Database            PostgreSQL / MySQL / SQLite
@@ -225,13 +225,15 @@ storageProfile 解析目标 Provider。
 
 | Provider | 定位 |
 |---|---|
-| MinIO | 默认开发、自托管和内部部署 |
-| RustFS | S3-compatible 候选，先通过兼容性测试 |
+| RustFS | 可选自部署对象服务，固定版本与独立持久卷 |
 | Cloudflare R2 | 海外、边缘、低出口成本 |
 | Alibaba OSS | 国内阿里云环境 |
 | Tencent COS | 国内腾讯云环境 |
-| Supabase Storage | Supabase Auth/RLS/REST 生态 |
-| Local/Memory | 测试和 Demo |
+| Supabase Storage | 本轮服务端S3；原生RLS/REST/TUS扩展另验 |
+| AWS S3 | 海外标准S3服务 |
+| 火山引擎 TOS | 使用S3兼容入口和实际region |
+| Local | 默认CMS持久化文件存储 |
+| Memory | 仅测试，不能替代生产持久化 |
 
 RustFS 官方文档支持常见 S3 工作流，但明确列出了 ACL、POST Object、部分 Multipart
 等兼容差异，因此必须按能力矩阵接入。[RustFS S3 Compatibility](https://docs.rustfs.com/en/reference/s3-compatibility)
@@ -422,7 +424,7 @@ Auth、Storage、Notification 等 Provider 的配置、密钥引用、启停、�
 
 ### 逐步迁出核心
 
-    MinIO/Aliyun 厂商实现
+    S3兼容/Aliyun 厂商实现
     支付 Provider
     预约/邀请/奖励业务
     Socket.IO 大文件上传

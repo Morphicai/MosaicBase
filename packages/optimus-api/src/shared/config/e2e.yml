@@ -74,12 +74,3 @@ test:
 # 存储配置 - 测试环境使用本地存储
 storage:
     provider: ${STORAGE_PROVIDER:local}
-    minio:
-        endpoint: ${MINIO_ENDPOINT:localhost}
-        port: ${MINIO_PORT:9000}
-        useSSL: ${MINIO_USE_SSL:false}
-        accessKey: ${MINIO_ACCESS_KEY:minioadmin}
-        secretKey: ${MINIO_SECRET_KEY:your_minio_secret_key}
-        bucketName: ${MINIO_BUCKET_NAME:e2e-uploads}
-        thumbnailBucket: ${MINIO_THUMBNAIL_BUCKET:e2e-thumbnails}
-        region: ${MINIO_REGION:us-east-1}

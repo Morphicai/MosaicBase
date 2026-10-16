@@ -53,7 +53,7 @@
 | Adminer | 8200 | 容器内部仍监听 8080；仅 `docker-compose.dev.yml` 使用 |
 | MySQL | 3306 | 官方默认端口 |
 | Redis | 6379 | 官方默认端口 |
-| MinIO API / Console | 9000 / 9001 | 官方默认端口 |
+| RustFS API / Console | 9000 / 9001 | 官方默认端口 |
 
 ## 本地环境迁移
 

@@ -77,10 +77,10 @@ APP_PORT=8082
 NODE_ENV=e2e
 
 # 存储
-STORAGE_PROVIDER=minio
-MINIO_ENDPOINT=localhost
-MINIO_PORT=9000
+STORAGE_PROVIDER=local
 ```
+
+需要实际对象存储测试时使用[当前存储指南](../../../docs/STORAGE.md)的`MOSAIC_S3_*`配置及供应商验收脚本，不再使用旧MinIO变量。
 
 ## 种子数据
 
