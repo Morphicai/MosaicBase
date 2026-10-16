@@ -13,16 +13,15 @@ const newAdmin = resolve(root, 'packages/mosaic-admin/public');
 await mkdir(assets, { recursive: true });
 
 const paths = BRAND_MARK.paths.map(d => `<path d="${d}"/>`).join('\n');
-const mark = (color, geometry = paths) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${BRAND_MARK.viewBox}" fill="${color}" role="img" aria-label="${BRAND_NAME}">\n${geometry}\n</svg>\n`;
+const mark = color => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${BRAND_MARK.viewBox}" fill="${color}" role="img" aria-label="${BRAND_NAME}">\n${paths}\n</svg>\n`;
 const svg = mark(BRAND_MARK.primary);
-const smallSvg = mark(BRAND_MARK.primary, BRAND_MARK.smallPaths.map(d => `<path d="${d}"/>`).join('\n'));
 await writeFile(resolve(assets, BRAND_MARK.asset), svg);
-await writeFile(resolve(assets, BRAND_MARK.smallAsset), smallSvg);
+await writeFile(resolve(assets, BRAND_MARK.smallAsset), svg);
 await writeFile(resolve(assets, 'mosaic-base-mark-black.svg'), mark('#000000'));
 await writeFile(resolve(assets, 'mosaic-base-mark-white.svg'), mark('#FFFFFF'));
 
 for (const size of [16, 24, 32, 40, 48, 64, 128, 180, 192, 256, 512]) {
-  const sizedSvg = (size <= 24 ? smallSvg : svg).replace('<svg ', `<svg width="${size}" height="${size}" `);
+  const sizedSvg = svg.replace('<svg ', `<svg width="${size}" height="${size}" `);
   await sharp(Buffer.from(sizedSvg)).png().toFile(resolve(assets, `mosaic-base-${size}.png`));
 }
 
@@ -53,7 +52,7 @@ await writeFile(resolve(assets, 'mosaic-base.ico'), Buffer.concat([header, ...pn
 for (const target of [portal, oldAdmin, newAdmin]) {
   await mkdir(target, { recursive: true });
   await writeFile(resolve(target, 'logo.svg'), svg);
-  await writeFile(resolve(target, 'favicon.svg'), smallSvg);
+  await writeFile(resolve(target, 'favicon.svg'), svg);
   await copyFile(resolve(assets, 'mosaic-base-256.png'), resolve(target, 'logo.png'));
   for (const size of [32, 64, 128, 256, 512]) {
     await copyFile(resolve(assets, `mosaic-base-${size}.png`), resolve(target, `logo-${size}.png`));
@@ -72,4 +71,4 @@ const manifestPath = resolve(oldAdmin, 'manifest.json');
 const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
 manifest.theme_color = BRAND_MARK.primary;
 await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-console.log('Generated Mosaic Base three-module / two-layer SVG, PNG and ICO assets; synced Portal and Admin.');
+console.log('Generated Mosaic Base A three-block SVG, PNG and ICO assets; synced Portal and Admin.');

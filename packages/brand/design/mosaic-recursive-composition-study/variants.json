@@ -1,0 +1,114 @@
+{
+  "color": "#7973E8",
+  "defaultDepth": 2,
+  "variants": [
+    {
+      "id": "A1",
+      "name": "同向延续 · 细分区域更大",
+      "turn": 0,
+      "note": "每层保持相同方向，结构最直接。",
+      "ratio": 0.44,
+      "familyName": "同向延续",
+      "proportionName": "细分区域更大"
+    },
+    {
+      "id": "A2",
+      "name": "同向延续 · 均衡比例",
+      "turn": 0,
+      "note": "每层保持相同方向，结构最直接。",
+      "ratio": 0.5,
+      "familyName": "同向延续",
+      "proportionName": "均衡比例"
+    },
+    {
+      "id": "A3",
+      "name": "同向延续 · 主模块更大",
+      "turn": 0,
+      "note": "每层保持相同方向，结构最直接。",
+      "ratio": 0.56,
+      "familyName": "同向延续",
+      "proportionName": "主模块更大"
+    },
+    {
+      "id": "B1",
+      "name": "顺时针回旋 · 细分区域更大",
+      "turn": 90,
+      "note": "每层顺时针转 90°，向内延续。",
+      "ratio": 0.44,
+      "familyName": "顺时针回旋",
+      "proportionName": "细分区域更大"
+    },
+    {
+      "id": "B2",
+      "name": "顺时针回旋 · 均衡比例",
+      "turn": 90,
+      "note": "每层顺时针转 90°，向内延续。",
+      "ratio": 0.5,
+      "familyName": "顺时针回旋",
+      "proportionName": "均衡比例"
+    },
+    {
+      "id": "B3",
+      "name": "顺时针回旋 · 主模块更大",
+      "turn": 90,
+      "note": "每层顺时针转 90°，向内延续。",
+      "ratio": 0.56,
+      "familyName": "顺时针回旋",
+      "proportionName": "主模块更大"
+    },
+    {
+      "id": "C1",
+      "name": "逆时针回旋 · 细分区域更大",
+      "turn": 270,
+      "note": "每层逆时针转 90°，改变视觉流向。",
+      "ratio": 0.44,
+      "familyName": "逆时针回旋",
+      "proportionName": "细分区域更大"
+    },
+    {
+      "id": "C2",
+      "name": "逆时针回旋 · 均衡比例",
+      "turn": 270,
+      "note": "每层逆时针转 90°，改变视觉流向。",
+      "ratio": 0.5,
+      "familyName": "逆时针回旋",
+      "proportionName": "均衡比例"
+    },
+    {
+      "id": "C3",
+      "name": "逆时针回旋 · 主模块更大",
+      "turn": 270,
+      "note": "每层逆时针转 90°，改变视觉流向。",
+      "ratio": 0.56,
+      "familyName": "逆时针回旋",
+      "proportionName": "主模块更大"
+    },
+    {
+      "id": "D1",
+      "name": "交替折返 · 细分区域更大",
+      "turn": 180,
+      "note": "每层转 180°，让大小模块彼此呼应。",
+      "ratio": 0.44,
+      "familyName": "交替折返",
+      "proportionName": "细分区域更大"
+    },
+    {
+      "id": "D2",
+      "name": "交替折返 · 均衡比例",
+      "turn": 180,
+      "note": "每层转 180°，让大小模块彼此呼应。",
+      "ratio": 0.5,
+      "familyName": "交替折返",
+      "proportionName": "均衡比例"
+    },
+    {
+      "id": "D3",
+      "name": "交替折返 · 主模块更大",
+      "turn": 180,
+      "note": "每层转 180°，让大小模块彼此呼应。",
+      "ratio": 0.56,
+      "familyName": "交替折返",
+      "proportionName": "主模块更大"
+    }
+  ]
+}

@@ -48,27 +48,22 @@
 
 ## Logo
 
-当前主 Logo 确定为 **B2：三模块＋两层、标准间距、标准底板**。顶面由一块长模块和两块等大的小模块拼合，下方是一层连续底板。模块组合呼应 Mosaic，完整底板呼应 Base；图形层数不对应运行时的技术架构层数。
+当前主 Logo 为 **A：三块俯视图、左宽右窄、横向底座**。上方两个模块宽度约为 6:4，下方完整底座占图形高度的 37.5%。模块组合呼应 Mosaic，底座呼应 Base；图形不对应运行时的技术架构层数。
 
-网站、新旧后台和浏览器图标统一采用 B2。A3、B3、C1 已保存为备用变体，后续用途尚未指定；当前 Logo 可以用于产品，进一步精修按后续需求进行，不阻塞后台任务。
+网站、新旧后台和浏览器图标统一采用 A。主色为纯色紫色 `#7973E8`，浅色与深色背景使用相同轮廓和主色；单色印刷或特殊背景使用黑色、白色版本。字标为 `Mosaic Base`，紧凑场景可显示 `Mosaic`。
 
-主色为纯色紫色 `#7973E8`，浅色与深色背景使用相同轮廓和主色。单色印刷或特殊背景使用黑色、白色版本。生产图形由四个闭合矢量路径组成，不加渐变、阴影、半透明或第三层，不拉伸、不改变模块比例。字标使用 `Mosaic Base`，紧凑场景可显示 `Mosaic`。
+图形由三个圆角矩形组成，使用 `512×512` 画布：左上模块为 `(64,64,224,224)`，右上模块为 `(304,64,144,224)`，底座为 `(64,304,384,144)`；圆角半径均为 20，模块间距为 16，四边留白为 64。正式 SVG 以三个等价闭合路径表达，不加渐变、阴影或额外层叠，不拉伸或改变模块比例。
 
-几何和颜色的唯一来源是品牌包中的 `BRAND_MARK`。网站、旧后台登录和新 `mosaic-admin` 使用 SVG，PNG、ICO 和安装图标由同一几何导出。部署者自己的站点 Logo 仍优先。
+几何和颜色的唯一来源是品牌包中的 `BRAND_MARK`。官网、新旧后台使用同源 SVG，PNG、ICO 和安装图标从同一几何导出。部署者自己的站点 Logo 仍优先。
 
 | 用途 | 资产 |
 | --- | --- |
 | 正式图形 | [紫色 SVG](../packages/brand/assets/mosaic-base-mark.svg)、[黑色 SVG](../packages/brand/assets/mosaic-base-mark-black.svg)、[白色 SVG](../packages/brand/assets/mosaic-base-mark-white.svg) |
 | 组合字标 | [浅色背景](../packages/brand/assets/mosaic-base-wordmark.svg)、[深色背景](../packages/brand/assets/mosaic-base-wordmark-dark.svg) |
 | 浏览器与安装图标 | [小尺寸 SVG](../packages/brand/assets/mosaic-base-mark-small.svg)、[ICO](../packages/brand/assets/mosaic-base.ico)、[32px PNG](../packages/brand/assets/mosaic-base-32.png)、[192px PNG](../packages/brand/assets/mosaic-base-192.png)、[512px PNG](../packages/brand/assets/mosaic-base-512.png) |
-| 当前视觉预览 | [品牌预览页](../packages/brand/design/preview.html)、[预览图](../packages/brand/design/mosaic-base-approved.png)，包含浅深背景、黑白版本和 16/24/32/48px 实际尺寸 |
-| 两层精修候选 | [九款间距与粗细对照](../packages/brand/design/mosaic-two-layer-spacing-study/index.html)：B2 为当前基准，可点击比较 40px 页头尺寸及浅深背景 |
-| 备用变体快照 | [A3、B3、C1 保留说明](../packages/brand/design/mosaic-retained-variants/README.md)、[参数与文件校验值](../packages/brand/design/mosaic-retained-variants/manifest.json)、[ZIP 备份](../packages/brand/design/mosaic-retained-variants.zip)，后续用途待定 |
-| 选定设计参考 | [参考图右侧 B](../packages/brand/design/mosaic-approved-reference.png)：三块顶面、一层底板 |
+| 当前视觉预览 | [品牌预览页](../packages/brand/design/preview.html)、[预览图](../packages/brand/design/mosaic-base-approved.png)，包含浅深背景、黑白版本和实际尺寸 |
 
-选定参考图用于说明已确认的设计方向，产品只消费矢量重绘与对应导出资产。其他设计探索和旧 Foundation 图形不作为当前 Logo。
-
-图标周围至少保留图形宽度 1/8 的空白；导出图内已有基础留白。16px 只使用图形，普通界面建议使用 24px 或更大尺寸。16/24px PNG 和 SVG favicon 采用加宽模块间隙的小尺寸几何，结构仍是三模块＋两层；32px 及以上使用标准几何。字标 SVG 的文字可编辑，采用应用的系统字体栈；需要跨设备完全一致的印刷字形时另行转曲。
+图形周围至少保留宽度 1/8 的空白，导出图内已有基础留白。16px 只使用图形，普通界面建议使用 24px 或更大尺寸。所有尺寸使用相同的 A 版几何，不另行改变比例；小尺寸 SVG 与标准 SVG 轮廓一致。字标 SVG 的文字可编辑，采用应用的系统字体栈；需要跨设备完全一致的印刷字形时另行转曲。
 
 ## 生成与维护
 
@@ -77,10 +72,10 @@ pnpm --filter @optimus/brand build
 pnpm --filter @optimus/brand assets
 ```
 
-生成器从 `BRAND_MARK` 的矢量路径导出纯色、黑白 SVG、组合字标、PNG 和包含 16/32/48px 的 ICO，并同步官网、旧后台和 `mosaic-admin` 的默认图标及旧后台 manifest 主色。修改几何或颜色后重新构建品牌包并生成资产，不分别手工编辑各应用的 favicon。
+生成器从 `BRAND_MARK` 导出纯色、黑白 SVG、组合字标、PNG 和包含 16/32/48px 的 ICO，并同步官网、旧后台和 `mosaic-admin` 的默认图标及旧后台 manifest 主色。修改几何或颜色后重新构建品牌包并生成资产，不分别手工编辑各应用的 favicon。
 
-间距、粗细对照由 `node packages/brand/design/mosaic-two-layer-spacing-study/build.mjs` 生成。生成器从当前品牌包读取 B2，其他候选共用同一投影、圆角和配色，只改变间距及底板厚度；对照页内嵌 SVG，可独立打开，不写入产品资产。
+Next 的默认 favicon 与 Apple touch icon 由 public 目录及站点元信息提供；不保留独立的旧 App Router 图标文件，以免与部署者品牌配置冲突。
 
-备用变体是独立保存的 SVG 快照；正式资产生成和对照生成不覆盖 `mosaic-retained-variants/`。品牌名称和当前 Logo 已固定，工作区 scope、CLI、环境变量与请求头迁移仍是独立的待实施变更，不能把视觉品牌收尾视为技术标识迁移完成。
+历史设计探索和[旧层叠变体快照](../packages/brand/design/mosaic-retained-variants/README.md)保留用于追溯，不作为当前品牌。正式资产生成不覆盖这些设计目录；旧间距对照生成器以其保存的 B2 快照为基准，与当前品牌几何隔离。
 
-设计探索图通过 ImageGen 制作；正式 Logo 使用可复现的矢量路径，不嵌入探索 PNG 或 Foundation 图形。Next 的 favicon 由 public 目录及站点元信息提供，不另放 `src/app/favicon.ico`，避免独立图标入口覆盖部署者品牌。
+视觉品牌不改变工作区 scope、CLI、环境变量、请求头和数据库表名；技术命名迁移仍按前文约定独立处理。

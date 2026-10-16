@@ -282,7 +282,7 @@
 
 | 编号 | 决策 | 当前建议/限制 |
 | --- | --- | --- |
-| D-01 | 对外名称、定位与品牌资产 | **已定：Mosaic Base**（简称 Mosaic），独立运营，主 Logo 为紫色 B2“三模块＋两层”；A3、B3、C1 保留为用途待定的备用变体。Foundation 是可共享的技术基础，不作为本产品名或 Logo 来源。产品是可自部署的应用平台，CMS 是首个内置应用，不追加到名称。当前资产和使用规则见 [品牌指南](BRAND.md)。技术命名迁移尚未实施：scope 候选 `@mosaic-base/*`，CLI `mosaic`，变量 `MOSAIC_*`，请求头 `x-mosaic-*`；数据库表保留 `op_*` |
+| D-01 | 对外名称、定位与品牌资产 | **已定：Mosaic Base**（简称 Mosaic），独立运营，主 Logo 为紫色 A“三块俯视图”，左宽右窄、横向底座。Foundation 是可共享的技术基础，不作为本产品名或 Logo 来源。产品是可自部署的应用平台，CMS 是首个内置应用，不追加到名称。当前资产和使用规则见 [品牌指南](BRAND.md)。技术命名迁移尚未实施：scope 候选 `@mosaic-base/*`，CLI `mosaic`，变量 `MOSAIC_*`，请求头 `x-mosaic-*`；数据库表保留 `op_*` |
 | D-02 | 开源许可证、资产许可与贡献方式 | **已定：MIT，版权主体 Morphix**，根 LICENSE 为 `Copyright (c) 2026 Morphix`，自有包一致；第三方保留原许可。贡献采用 MIT 入站，不增加强制 DCO/CLA；许可、品牌使用边界见 [第三方说明](../THIRD_PARTY_NOTICES.md) 和 [贡献指南](../CONTRIBUTING.md)。公开安全渠道与发布风险在 T10/T12 验收 |
 | D-03 | 后台技术方案及页面范围 | **2026-10-05 重新决定：实现新版本后台，后续在新版本上工作**，不再沿用 `optimus-ui` 演进（其在新后台覆盖相应功能前保持原样）。当前mosaic-admin已使用Next App Router与应用内官方shadcn。真实工作区范围和未迁移页面见功能验证清单，不能用预览稿导航推断全部功能完成 |
 | D-04 | Docker 支持组合与官方演示环境 | 当前默认组合是 SQLite + Redis + 本地文件存储 + Core/Portal/mosaic-admin；Better Auth、MySQL和对象存储不是基础CMS必需容器。CPU只声明实际验收组合；公网域名/HTTPS另验，见 [执行计划](public-build/EXECUTION_PLAN.md) |

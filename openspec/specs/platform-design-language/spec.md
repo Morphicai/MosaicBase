@@ -7,11 +7,11 @@
 
 ### Requirement: 默认品牌展示一致
 
-平台默认页面 SHALL 使用 Mosaic Base 作为产品显示名，简称为 Mosaic；不追加 CMS。平台 SHALL 使用 Mosaic Base 自有的“三模块＋两层”紫色 Logo，名称通过应用文本渲染，并提供同源的 SVG、PNG 与 ICO 浏览器图标；16/24px 图标可加宽模块间隙，但 SHALL 保持相同的模块和层级结构。业务身份与账号标识 SHALL 独立于视觉品牌。部署者指定的站点名称与 Logo SHALL 优先于平台默认品牌，浏览器元信息与安装清单 SHALL 使用该站点品牌。
+平台默认页面 SHALL 使用 Mosaic Base 作为产品显示名，简称为 Mosaic；不追加 CMS。平台 SHALL 使用 Mosaic Base 自有的“三块俯视图”紫色 Logo，名称通过应用文本渲染，并提供同源的 SVG、PNG 与 ICO 浏览器图标；所有尺寸 SHALL 保持相同的三个模块、左宽右窄比例与底部横向基座。业务身份与账号标识 SHALL 独立于视觉品牌。部署者指定的站点名称与 Logo SHALL 优先于平台默认品牌，浏览器元信息与安装清单 SHALL 使用该站点品牌。
 
 #### Scenario: 默认网站入口
 - **WHEN** 访客打开未指定自定义品牌的网站
-- **THEN** 顶部、页脚及默认元信息展示 Mosaic Base，默认图形使用紫色“三模块＋两层”标识，登录和文档入口不再显示 Optimus CMS
+- **THEN** 顶部、页脚及默认元信息展示 Mosaic Base，默认图形使用紫色“三块俯视图”标识，登录和文档入口不再显示 Optimus CMS
 
 #### Scenario: 部署者替换品牌
 - **WHEN** 部署者保存自己的站点名称与 Logo

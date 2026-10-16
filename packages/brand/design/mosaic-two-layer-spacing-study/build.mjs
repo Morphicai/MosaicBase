@@ -1,10 +1,15 @@
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import brand from '../../dist/index.js';
 
 const dir = dirname(fileURLToPath(import.meta.url));
-const { BRAND_MARK } = brand;
+// Historical study: retain its own B2 geometry when the production mark changes.
+const snapshot = await readFile(resolve(dir, 'B2.svg'), 'utf8');
+const BRAND_MARK = {
+  primary: snapshot.match(/fill="([^"]+)"/)[1],
+  viewBox: snapshot.match(/viewBox="([^"]+)"/)[1],
+  paths: [...snapshot.matchAll(/<path d="([^"]+)"/g)].map(match => match[1]),
+};
 const rows = [
   { id: 'A', name: '紧凑间距', moduleGap: 0.16, layerGap: 30 },
   { id: 'B', name: '标准间距', moduleGap: 0.20, layerGap: 38 },
@@ -50,4 +55,4 @@ const template = await readFile(resolve(dir, 'template.html'), 'utf8');
 const page = template.replace('<!-- CARDS -->', cards).replace('/* VARIANTS */ {}', JSON.stringify(Object.fromEntries(variants.map(v => [v.id, v]))));
 await writeFile(resolve(dir, 'index.html'), page);
 await writeFile(resolve(dir, 'variants.json'), JSON.stringify({ color: BRAND_MARK.primary, viewBox: BRAND_MARK.viewBox, baseline: 'B2', variants }, null, 2) + '\n');
-console.log('Generated nine two-layer spacing / base-weight variants. B2 exactly matches the current production geometry.');
+console.log('Generated nine historical two-layer variants from the preserved B2 snapshot.');
