@@ -13,7 +13,7 @@
 - [执行计划](public-build/EXECUTION_PLAN.md)：从现在到公开发布要做什么、按什么顺序、哪些需要人决定。
 - [现状总览](public-build/CURRENT_STATE.md)：当前main能力和边界，不以旧基线快照描述后续交付。
 - [Mosaic Base Admin](../packages/mosaic-admin/README.md)：新后台真实页面、运行与接入说明，8090入口。
-- [自部署指南](SELF_HOSTING.md)：当前Compose/镜像与安装步骤草案，生产干净安装和支持组合仍待复验。
+- [自部署指南](SELF_HOSTING.md)：当前Compose/镜像、首次安装、持久化和支持组合；公网与同版候选仍需相应验收。
 - [Public Build过程与证据索引](history/public-build/README.md)：v1/v2、后续交付与取舍、验收环境和过期状态；不作为当前启动指令。
 - [v1 交付文档（已废弃）](history/public-build-v1-deliverables/)：上一版本的技术基线、Docker 自部署、品牌规范、后台、内容媒体、站点 Portal 六份说明。其视觉与界面已被否决，**不要据此实现**；仍有效的是需求与验收标准，见主需求文档。
 - [平台能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md)：长期平台目标，与首版发布范围分开维护。

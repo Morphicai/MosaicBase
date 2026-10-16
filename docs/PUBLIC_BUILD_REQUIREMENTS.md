@@ -309,6 +309,8 @@ P1 候选：版本记录查看与取回、多人并发编辑冲突保护、站�
 
 AI翻译等待Agent基础；T09备份恢复和三项业务服务按用户决定延期。模块验收通过不等于整版发布通过，不计算缺乏统一权重的“完成百分比”。
 
+下一轮按新增T14–T17完善Mosaic理念博客、实际开发文档、C端业务接入体验与外部开发者交付；此前Portal/Notes/Skill的仓库内验收继续有效，但不等于完整C端宿主或仓库外应用/package部署已验收。T10剩余公开渠道及T11/T12的公开交付要求仍保留，新交付内容纳入同版候选复验。
+
 | 任务 | 可交付结果 | 依赖 | 当前状态 | 剩余范围 / 限制 | 依据 |
 | --- | --- | --- | --- | --- | --- |
 | [T01 范围与技术决策](public-build/tasks/01-release-baseline.md) | 首版范围、技术与部署方向 | 无 | **方向已定** | 备份延期已明确反映到 PB-10/A-08/T10/T12；版权为 Morphix，自有 MIT 与第三方许可分开说明 | [当前计划](public-build/EXECUTION_PLAN.md)、D-01–D-08 |
@@ -324,6 +326,10 @@ AI翻译等待Agent基础；T09备份恢复和三项业务服务按用户决定�
 | [T11 官方演示](public-build/tasks/11-official-demo.md) | 同版公网只读体验与资料 | T06–T10 | **未见当前版本部署验收** | 域名/HTTPS、只读数据边界与可用入口未验；不外发管理员账号 | D-06、[任务要求](public-build/tasks/11-official-demo.md) |
 | [T12 整版发布](public-build/tasks/12-public-release.md) | 同版场景、标签/镜像/文档与反馈 | T01–T11，明确延期除外 | **尚未进行候选发布验收** | A-01–A-12尚未在同一候选提交/镜像统一验证；版本目标v0.1.0-alpha不是已发布事实 | [主场景](#5-首版验收主场景) |
 | [T13 商业与演示材料](public-build/tasks/13-business-plan-product-presentation.md) | 按已发布产品更新商业与演示资料 | T12 | **发布后，未开始** | 原稿/受众/格式仍需明确，不阻塞首版开发 | D-08 |
+| [T14 Mosaic理念博客](public-build/tasks/14-mosaic-blog.md) | 真实反映分层与组合的中英文章及流程图 | T05–T07 | **方案已建立，内容未交付** | 旧欢迎/验收文章不能代替产品叙述；新稿件、图像、发布与译文需实际走查 | [博客变更](../openspec/changes/public-build-mosaic-story/proposal.md) |
+| [T15 开发者文档](public-build/tasks/15-developer-documentation.md) | 按用户任务组织的文档、当前API/SDK与可运行示例 | 当前SDK、T14叙述；T16/T17随交付完善 | **缺口已核对，未实施** | 9个页面引用ComingSoonDoc；概念/安装等旧内容与当前边界存在漂移，真实目录/搜索及开发示例待完善 | [任务要求](public-build/tasks/15-developer-documentation.md) |
+| [T16 C端应用基座](public-build/tasks/16-portal-application-base.md) | Zone独立业务页面与完整用户流程 | 当前Portal/服务治理、T15基础指南 | **Zone形态已定，完整用户流程未验** | 复用统一站点路径与独立部署，补齐用户写入/数据范围、登录/导航/语言/失败行为；原Notes公开只读与管理嵌入不能代替 | [应用接入](APPLICATIONS.md)、[任务要求](public-build/tasks/16-portal-application-base.md) |
+| [T17 外部开发者扩展](public-build/tasks/17-external-developer-extension.md) | 仓库外应用与package开发、交付、部署、集成和升级走查 | T15、T16及交付SDK制品 | **仓库内参考已有，外部交付未验** | 当前生成器限workspace，尚无本轮独立仓库/子应用容器/package消费者的完整验收 | [任务要求](public-build/tasks/17-external-developer-extension.md)、[应用Skill](../.agents/skills/mosaic-app-development/SKILL.md) |
 
 ### 9.1 状态含义
 
