@@ -17,6 +17,7 @@
 | 2026-10-10 四项基础主链 | [词条](../../../openspec/changes/archive/2026-10-10-public-build-i18n-admin-parity/verification.md)、[认证](../../../openspec/changes/archive/2026-10-10-public-build-auth-console-parity/verification.md)、[服务治理](../../../openspec/changes/archive/2026-10-10-public-build-service-ops-parity/verification.md)、[嵌入](../../../openspec/changes/archive/2026-10-10-public-build-admin-embed-parity/verification.md) | 真实Core/临时SQLite/示例服务与SDK主链；不包含所有供应商、具体业务和生产部署 |
 | 2026-10-11 界面/默认数据/延期业务 | [后台中英与控件](../../../openspec/changes/archive/2026-10-11-admin-ui-language-component-parity/verification.md)、[英文默认](../../../openspec/changes/archive/2026-10-11-english-bootstrap-defaults/verification.md)、[业务撤下](../../../openspec/changes/archive/2026-10-11-defer-business-subapps/verification.md) | 内容语言不改；三项业务不开放；本机迁移范围与浏览器回归明确记录 |
 | 停服交接与文档整理 | [进展快照](PROGRESS_CHECKPOINT_2026-10-11.md)、[本次整理依据](DOCUMENT_REVIEW_2026-10-11.md) | 服务关闭、数据保留；文档整理不计新的功能验收 |
+| 2026-10-16 博客/文档交付后暂停 | [交接记录](PROGRESS_CHECKPOINT_2026-10-16.md)、[博客验收](../../../openspec/changes/archive/2026-10-16-public-build-mosaic-story/verification.md)、[文档验收](../../../openspec/changes/archive/2026-10-16-public-build-developer-docs/verification.md) | 本地CMS发布与开发/生产文档验收；T16/T17留待恢复开发，公网与同版发布仍须另验 |
 
 ## 怎样使用过程记录
 

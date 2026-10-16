@@ -8,6 +8,8 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 
 后续较大改造按[开发者闭环计划](docs/public-build/EXECUTION_PLAN.md#6-产品表达与开发者使用闭环)的T16/T17推进：C端Zone完整用户流程与仓库外应用/package交付。当前仓库内参考不自动证明外部安装与容器部署可用；整体状态见主需求总表。
 
+恢复开发先读[恢复开发入口](docs/public-build/EXECUTION_PLAN.md#7-恢复开发入口)，从T16的现有实现与需求差异梳理开始，再建立独立OpenSpec。公开交付仍按T10–T12单独验收；本次暂停开发的保存与运行事实见[2026-10-16交接记录](docs/history/public-build/PROGRESS_CHECKPOINT_2026-10-16.md)。
+
 | 变更 | 真实剩余范围 |
 | --- | --- |
 | [开源准备](openspec/changes/public-build-open-source-readiness/tasks.md) | 默认运行组合安全/分发材料已核验；公开私密报告渠道待维护者确定，后续公网与同版交付仍需验收 |
