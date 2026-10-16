@@ -1,6 +1,6 @@
 # Mosaic Base 自部署指南
 
-本指南对应当前CMS部署定义。安全更新后的空卷Setup、真实验证码登录、内容/公私媒体与缩略图、词条/认证写入及保留卷重建已[实际验收16项](../openspec/changes/public-build-open-source-readiness/verification.md)。实测组合为Linux arm64、Node22.23.3、SQLite/local/Redis7.4.11。源码/生产依赖安全处置仍进行中，v0.1.0-alpha尚未发布，公网HTTPS及同版候选另验。
+本文描述从源码构建的默认CMS安装，不依赖已发布镜像。已验收的组合为Linux arm64、Node22、SQLite/local/Redis7.4.11；范围与证据见[主需求状态表](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。v0.1.0-alpha尚未发布，公网HTTPS及最终同版候选需另验。
 
 ## 1. 默认组合与支持边界
 
@@ -14,14 +14,15 @@
 
 ## 2. 安装步骤
 
-先使用独立目录和当前源码版本，配置文件不进入Git。生产必须为必需秘密生成独立值，并设置真实域名/origin；不能沿用开发固定值。
+需要Git、Docker Engine与Compose v2，并有仓库访问权限。当前尚未公开仓库或发布预构建镜像；以下路径从源码构建。使用独立目录，记录所用提交；生产必须为必需秘密生成独立值，并设置真实域名/origin。
 
 ```sh
-git clone <your-repo-url> mosaic-base
+git clone https://github.com/Morphicai/morphixai-cms.git mosaic-base
 cd mosaic-base
 cp .env.cms.example .env
 # 在本地配置界面/编辑器填写必需值及真实访问地址
 docker compose -f docker-compose.cms.yml up -d --build
+docker compose -f docker-compose.cms.yml ps
 ```
 
 必需配置见[专用生产模板](../.env.cms.example)：REDIS_PASSWORD、JWT_SECRET、CLIENT_USER_JWT_SECRET、CRYPTO_SECRET、SERVICE_TOKEN_SECRET、OPTIMUS_INTERNAL_CALL_SECRET、AUTH_SECRET_ENCRYPTION_KEY、AUTH_IDENTIFIER_LOOKUP_KEY和MOSAIC_PREVIEW_SECRET。每项使用独立随机秘密；后两个AUTH key必须为32随机字节的Base64编码，重启/重建保持原值。不要把已填写文件提交到Git或把值输出给Agent。运行过程可通过`mx-env run --no-global -f .env -- docker compose -f docker-compose.cms.yml up -d --build`注入；不要运行会展开秘密的`docker compose config`。完整规则见[环境指南](ENVIRONMENT.md)和[认证架构](AUTH_ARCHITECTURE.md)。

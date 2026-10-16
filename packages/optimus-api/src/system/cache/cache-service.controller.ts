@@ -15,7 +15,7 @@ import { CacheKeyDto, CacheSetDto, CacheSetManyDto } from "./dto/cache-service.d
  * 把 optimus-api 自己在跑的本地 `ICacheService` 实例（`CacheModule` 装配出的
  * 那一个，`memory` 或 `redis`）暴露给 partner-service/marketing-service 等
  * L2 服务，让它们不用各自实例化、各自管连接信息/环境变量——那些只有
- * optimus-api 这一处需要关心（详见 `.kiro/specs/cache-provider-abstraction/`
+ * optimus-api 这一处需要关心（详见 `docs/history/legacy-specs/cache-provider-abstraction/`
  * 之后的架构讨论）。
  *
  * 隔离机制：最终存储的 namespace 是 `buildCacheKey(callerServiceKey, 调用方传的 namespace)`，

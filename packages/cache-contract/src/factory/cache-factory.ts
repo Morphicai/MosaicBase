@@ -17,7 +17,7 @@ export interface CacheFactoryConfig {
  * 不对 provider 名称做 switch 枚举——所有"名称 → 构造逻辑"的映射都通过
  * 查询 CacheProviderRegistry 完成（Requirement 9.6），这是与
  * `StorageFactory` 封闭 switch 的本质区别（见
- * docs/INFRASTRUCTURE_ABSTRACTION.md §10.3）。
+ * docs/history/research/INFRASTRUCTURE_ABSTRACTION.md §10.3）。
  *
  * 三种失败模式互相独立，不合并处理：
  * 1. 配置值格式不合法（空/非字符串）→ warn 日志 + 静默回退 memory（Req 6.2）

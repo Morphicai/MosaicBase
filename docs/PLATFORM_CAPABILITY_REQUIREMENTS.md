@@ -1,4 +1,4 @@
-# Optimus CMS 平台能力需求
+# Mosaic Base 平台能力需求
 
 > 定位：现状与目标范围文档，不是所有能力已完成的声明。实际交付看正式规范与归档任务，当前未完成项看 [TASKS](../TASKS.md)。
 
@@ -14,16 +14,11 @@
 外部竞品和架构参考见 [`COMPETITOR_REFERENCE_RESEARCH.md`](history/research/COMPETITOR_REFERENCE_RESEARCH.md)。
 本文只保留经过筛选后的平台需求，不把任何单一竞品当作实现事实源。
 
-与 [`INFRASTRUCTURE_ABSTRACTION.md`](./INFRASTRUCTURE_ABSTRACTION.md) 的分工：本文定义
-"要不要做、目标是什么"（需求基线）；那份文档定义"现在做到哪、具体怎么做"（现状盘点 +
-已拍板的 Spec 路线图，含进度追踪）。两者范围有重叠（都涉及 Auth/Storage/Database/Cache
-等 L1 能力），但视角不同，请对照阅读，避免只看一份产生认知落差（例如 Cache 能力已在
-`INFRASTRUCTURE_ABSTRACTION.md` 的 Spec 1 完成，但本文第 12 节的优先级排序未必会同步
-体现，请以 `INFRASTRUCTURE_ABSTRACTION.md` 的进度表为准）。
+当前运行组合与实现入口见[基础设施指南](INFRASTRUCTURE.md)，早期选型与实施流水保留在[历史研究](history/research/INFRASTRUCTURE_ABSTRACTION.md)。本页维护长期需求，不追踪实现进度或承诺全部能力已交付；进度只看Public Build总表和具体OpenSpec。
 
 ## 1. 产品目标
 
-Optimus CMS 的核心产品不是内置多少业务模块，而是提供一套可控、可扩展、可验证的平台能力，
+Mosaic Base 的核心产品不是内置多少业务模块，而是提供一套可控、可扩展、可验证的平台能力，
 让一方、二方和后续三方应用在统一入口、身份、权限、数据和审计边界内运行。
 
 平台能力必须满足：
@@ -37,7 +32,7 @@ Optimus CMS 的核心产品不是内置多少业务模块，而是提供一套�
 ## 2. 终局能力地图
 
     L0 接入层
-    ├── optimus-ui              管理后台壳
+    ├── mosaic-admin            管理后台
     ├── optimus-next            C 端主站
     ├── zone / embed             页面承载
     └── client-sdk               页面侧平台 SDK

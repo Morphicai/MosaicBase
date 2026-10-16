@@ -1,5 +1,7 @@
 # Test Utilities for React 18 and Ant Design 5
 
+> 适用范围：[保留的旧后台](../../README.md)；不是mosaic-admin的开发、部署或交付说明。
+
 This module provides custom test utilities configured for React 18 and Ant Design 5 compatibility.
 
 ## Overview

@@ -7,6 +7,7 @@
 | 阶段 | 记录与主要变化 | 使用边界 |
 | --- | --- | --- |
 | v1尝试与基线 | [v1交付文档](../public-build-v1-deliverables)、[v2基线快照](BASELINE_V2_2026-10-05.md)、[旧执行计划](EXECUTION_PLAN_BEFORE_REVIEW_2026-10-11.md) | v1视觉层被否决；v2基线包含当时旧界面。均不能描述后来main的当前能力 |
+| 早期Portal样式 | [2025-12-21设计说明](PORTAL_DESIGN_SYSTEM_2025-12-21.md) | 冻结的旧配色/排版探索，不作为当前品牌或mosaic-admin组件约定 |
 | 2026-10-06 C端接线 | [Portal接线](PORTAL_WIRING_ACCEPTANCE_2026-10-06.md) | 记录当时配置导航/首页/页脚；后续固定导航和站点瘦身替代这些契约，保留原始取舍与测试环境 |
 | 2026-10-06 新后台基础 | [基础验收](../../../openspec/changes/archive/2026-10-06-public-build-admin-foundation/verification.md) | 当时内容只读；后续M1–M5替代“尚无编辑/上传”的阶段状态，登录/权限证据仍需按范围使用 |
 | 2026-10-09 分类/编辑/媒体/发布 | [分类](../../../openspec/changes/archive/2026-10-09-public-build-m1-categories/verification.md)、[编辑器](../../../openspec/changes/archive/2026-10-09-public-build-m2-article-editor/verification.md)、[选择器](../../../openspec/changes/archive/2026-10-09-public-build-m3-media-picker/verification.md)、[发布预览](../../../openspec/changes/archive/2026-10-09-public-build-m4-publish-workflow/verification.md) | 新后台真实操作记录，不等于当前production候选整体验收 |

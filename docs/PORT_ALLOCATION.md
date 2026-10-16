@@ -8,8 +8,8 @@
 
 1. 每个应用占用一对连续端口：**偶数**是主进程监听端口，紧随的**奇数**属于同一应用，
    用于本地 admin-app、sidecar 或未来扩展。未运行前端也不能把保留端口让给别的服务。
-2. **分配不等于暴露**。生产浏览器只进入 Caddy `:8080`（管理后台）或
-   optimus-next `:8086`（C 端）；L2/demo 的监听端口只在容器内网使用，浏览器经 Gateway
+2. **分配不等于暴露**。当前默认CMS部署的浏览器入口是mosaic-admin `:8090`与
+   optimus-next `:8086`；旧Caddy `:8080`只属于保留的另一部署形态。L2/demo 的监听端口只在容器内网使用，浏览器经 Gateway
    的 `/api/{scope}`、`/admin/{scope}`、`/{scope}` 访问它们。
 3. 业务服务的本地 Vite 前端使用其槽位的奇数端口；生产中 admin-app 构建进服务静态产物，
    不映射该端口。
@@ -20,14 +20,14 @@
 
 ### 平台应用：8080–8099
 
-| 应用 | 主端口 | 保留端口 | 生产宿主机暴露 |
+| 应用 | 主端口 | 保留端口 | 默认CMS宿主机暴露 |
 |---|---:|---:|---|
-| Caddy 管理入口 | 8080 | 8081 | 8080 |
+| Caddy 管理入口 | 8080 | 8081 | 不在默认CMS组合 |
 | optimus-ui | 8082 | 8083 | 不直接暴露 |
 | optimus-api / Gateway | 8084 | 8085 | 不直接暴露 |
 | optimus-next | 8086 | 8087 | 8086 |
 | agent-service | 8088 | 8089 | 不直接暴露 |
-| mosaic-admin | 8090 | 8091 | 当前为独立开发入口，生产切换由发布部署任务验收 |
+| mosaic-admin | 8090 | 8091 | 8090，默认绑定loopback |
 
 ### L2 业务服务：8100–8179
 
@@ -79,8 +79,7 @@ APP_PORT=8104 # order-service
 ```bash
 pnpm check:ports
 node --test scripts/check-port-allocation.test.mjs
-docker compose -f docker-compose.dev.yml config
+docker compose -f docker-compose.cms.yml config --quiet
 ```
 
-生产 Compose 必须只映射 `8080` 与 `8086`。任何 L2 服务出现宿主机 `ports:` 映射都违反
-Gateway 拓扑和本规范。
+[CMS Compose](../docker-compose.cms.yml)只映射8086/8090且默认绑定loopback；保留的docker-compose.prod.yml使用8080/8086。端口登记表描述应用槽位，实际暴露以所选Compose为准。L2服务不能通过宿主机ports绕过Gateway。

@@ -32,4 +32,4 @@
 - [当前 CMS Compose](../../../docker-compose.cms.yml)和[自部署指南](../../SELF_HOSTING.md)。
 - [Docker历史验证](../../../openspec/changes/archive/2026-10-09-public-build-t02-docker-install/verification.md)已经包含镜像/业务/重建，但测试安装状态不能代替当前production空卷首次Setup。
 - [Setup 实现](../../../packages/optimus-api/src/system/setup/setup.service.ts)。
-- [基础设施现状](../../INFRASTRUCTURE_ABSTRACTION.md)。
+- [基础设施现状](../../INFRASTRUCTURE.md)。

@@ -30,4 +30,4 @@
 
 - [现有备份模块](../../../packages/optimus-api/src/system/database-backup/README.md)。
 - [生产 Compose](../../../docker-compose.prod.yml)。
-- [基础设施说明](../../INFRASTRUCTURE_ABSTRACTION.md)。
+- [基础设施说明](../../INFRASTRUCTURE.md)。

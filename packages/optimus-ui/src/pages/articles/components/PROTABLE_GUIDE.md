@@ -1,5 +1,7 @@
 # 文章列表 ProTable 使用指南
 
+> 适用范围：[保留的旧后台](../../../../README.md)；不是mosaic-admin的开发、部署或交付说明。
+
 ## 概述
 
 使用 `@ant-design/pro-components` 的 ProTable 组件重构文章列表，提供更强大的功能和更好的用户体验。

@@ -25,7 +25,7 @@
 | 真实渠道 | 支付、邮件/SMS、外部社交及 AI 等 | 必要凭据和服务具备，真实/沙箱业务请求形成证据 |
 | 部署与扩展 | Auth Core 独立、共享状态、模块前端 | 专门变更验证隔离/故障/权限边界，不提前宣称目标已实施 |
 
-当前Public Build顺序为后台具体缺口与未验动作、production干净安装/持久化、开源资料与安全、同版只读演示和整体验收。项目状态见[现状总览](docs/public-build/CURRENT_STATE.md)，逐功能证据见[后台清单](docs/public-build/ADMIN_FUNCTION_VERIFICATION.md)，唯一发布进度见[主需求§9](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。已有模块不重复开发，尚未结束的工作以相应清单为准。
+当前Public Build的后续开发与公开交付顺序见[执行计划](docs/public-build/EXECUTION_PLAN.md#7-恢复开发入口)。项目状态见[现状总览](docs/public-build/CURRENT_STATE.md)，逐功能证据见[后台清单](docs/public-build/ADMIN_FUNCTION_VERIFICATION.md)，唯一发布进度见[主需求§9](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。已有模块不重复开发，当前源码可公开性与版本发布按[发布指南](docs/RELEASING.md)分别核对。
 
 ## 持续约束
 
@@ -40,4 +40,4 @@
 
 三项业务、AI翻译和完整备份恢复明确延期；原生SMS、匿名/扫码扩展、可选供应商OAuth管理、Auth Core独立部署、PostgreSQL运行时、真实渠道与module微前端均需明确实施条件。备份延期与原发布门槛需显式对齐，不将未验恢复写成已完成。详细待办见[TASKS](TASKS.md)。
 
-参考目标：[平台能力需求](docs/PLATFORM_CAPABILITY_REQUIREMENTS.md)、[基础设施目标](docs/INFRASTRUCTURE_ABSTRACTION.md)、[当前文档入口](docs/README.md)。研究与早期方案保留在历史区，不作为默认实施要求。
+参考目标：[平台能力需求](docs/PLATFORM_CAPABILITY_REQUIREMENTS.md)、[基础设施目标](docs/INFRASTRUCTURE.md)、[当前文档入口](docs/README.md)。研究与早期方案保留在历史区，不作为默认实施要求。

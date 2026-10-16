@@ -49,7 +49,7 @@ export class I18nService {
         // 因此改为：按 namespace 全量拉取该命名空间下的记录，应用层过滤 + 排序 + 分页。
         // 权衡：查询方式从"DB 层分页"变成"应用层全量拉取+过滤+分页"，数据量大时会变慢，
         // 但 i18n 表的数据量级（单平台多语言词条）不会大到应用层过滤不可接受
-        // （参见 docs/INFRASTRUCTURE_ABSTRACTION.md §12.7）。
+        // （参见 docs/history/research/INFRASTRUCTURE_ABSTRACTION.md §12.7）。
         const rows = await this.repo.find({ where: { namespace } });
         const lowerKw = kw.toLowerCase();
         const filtered = rows.filter((row) => {

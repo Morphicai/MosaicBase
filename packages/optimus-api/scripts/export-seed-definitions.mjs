@@ -3,7 +3,7 @@
  * 导出 seed-definitions.ts 里的 roleSeed/roleMenuSeed 两个常量为 JSON，
  * 供 optimus-ui 侧的 seedRoles.js/backendCodes.js 消费。
  *
- * 设计依据：.kiro/specs/onboarding-seed-abstraction/design.md
+ * 设计依据：docs/history/legacy-specs/onboarding-seed-abstraction/design.md
  * "跨包消费方案（Requirement 5 的技术方案）"一节。
  *
  * seed-definitions.ts 本身零框架依赖（不 import 任何 @nestjs/*、typeorm 符号，

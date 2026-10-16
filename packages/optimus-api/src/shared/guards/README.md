@@ -96,7 +96,7 @@ async me(@Req() req) {
 - `../decorators/auth-mode.decorator.ts` —— 三个认证模式装饰器
 - `../decorators/perm.decorator.ts` —— `@Perm` / `@AllowNoPerm`
 - `../decorators/super-admin.decorator.ts` —— `@RequireSuperAdmin`
-- `initialization.guard.ts` —— 系统未初始化时的拦截，见 `../../INITIALIZATION_GUARD.md`
+- `initialization.guard.ts` —— 系统未初始化时的拦截，见[初始化守卫](../../../INITIALIZATION_GUARD.md)
 
 > CASL（`@UseAbility` / `PoliciesGuard`）在本项目**目前零使用**，
 > `validateAbilityPermissions` 永远短路返回。真正生效的是上面的权限码机制。

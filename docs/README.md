@@ -1,6 +1,19 @@
-# 当前文档入口
+# Mosaic Base 文档
 
 本目录中的指南描述当前约定与接入方式。正式行为规范在 [openspec/specs](../openspec/specs)，接口细节以包导出类型与服务端实现核对；发现不一致时修正或记录差异。历史记录不作为当前实现指令。
+
+## 按任务开始
+
+| 你想做什么 | 从这里开始 |
+| --- | --- |
+| 从零安装并创建管理员 | [自部署](SELF_HOSTING.md) → Setup → 发布内容与媒体 |
+| 在本地修改项目 | [开发入口](../README.md#开发入口) → [环境配置](ENVIRONMENT.md) → [贡献规则](../CONTRIBUTING.md) |
+| 使用内容、词条与身份能力 | [SDK选择与真实安装来源](SDK.md) → 对应包README及可编译示例 |
+| 开发独立应用 | [应用边界](APPLICATIONS.md) → [Notes参考](../examples/mosaic-notes/README.md) → [应用开发Skill](../.agents/skills/mosaic-app-development/SKILL.md) |
+| 了解部署和安全限制 | [基础设施支持矩阵](INFRASTRUCTURE.md) → [安全边界](SECURITY_MODEL.md) |
+| 准备公开源码或发布版本 | [开源与发布检查](RELEASING.md)、[许可声明](../THIRD_PARTY_NOTICES.md)、[安全报告](../SECURITY.md) |
+
+当前没有已发布的公共SDK包、镜像标签或托管演示。默认安装从源码构建；现有功能和T16/T17的未交付范围以[主需求状态表](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)为准。旧后台的组件说明只适用保留的optimus-ui，不能作为mosaic-admin开发规范。
 
 ## 品牌
 
@@ -54,7 +67,7 @@
 ## 平台与业务
 
 - [平台架构](../ARCHITECTURE.md)、[路线图](../ROADMAP.md)、[能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md)。
-- [基础设施现状与目标](INFRASTRUCTURE_ABSTRACTION.md)、[环境](ENVIRONMENT.md)、[端口](PORT_ALLOCATION.md)。
+- [当前基础设施与支持矩阵](INFRASTRUCTURE.md)、[环境](ENVIRONMENT.md)、[端口](PORT_ALLOCATION.md)。长期目标与早期研究分别见平台需求及历史区。
 - [管理子应用接入](../packages/admin-embed/README.md)：动态菜单、服务限定身份、第三方隔离及 SDK 协议。
 - [Gateway 路由](GATEWAY_SCOPE_ROUTING.md)、[第三方服务接入](THIRD_PARTY_ONBOARDING.md)。
 - [安全模型](SECURITY_MODEL.md)、[面向使用者的安全说明](SECURITY_FOR_CUSTOMERS.md)。
@@ -64,6 +77,7 @@
 可视化资料：[平台结构图](ARCHITECTURE.html)、[Birdview 索引](../.birdview/README.md)。图与活动记录有自己的版本及基准，不能把历史图的检查结果当作今天代码的验收。
 
 - [后台界面与组件审计](public-build/ADMIN_UI_COMPONENT_AUDIT.md)：中英文覆盖、标准控件、表格留白与检查命令。
+- [开源与版本发布](RELEASING.md)：公开源码、候选构建、公网演示与发布资产分别验收。
 
 ## 状态与维护
 

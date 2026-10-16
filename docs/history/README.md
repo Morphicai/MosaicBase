@@ -12,6 +12,10 @@
 | [Public Build 2026-10-11 进展快照](public-build/PROGRESS_CHECKPOINT_2026-10-11.md) | 已保存提交、服务关闭、基础交付范围、延期业务和继续入口 |
 | [外部参考调研](research) | 参考方案与当时判断，不表示项目已实现全部参考能力 |
 | [旧数据库脚本](db-migrations-legacy/README.md) | 仅历史阅读；结构管理使用各服务 TypeORM 迁移 |
+| [早期实施计划](legacy-specs/README.md) | 原.kiro/specs的缓存、数据库、初始化与生命周期计划；原文和未完成任务保持不变 |
+| [基础设施早期研究](research/INFRASTRUCTURE_ABSTRACTION.md) | 选型、旧验收和阶段流水；当前支持矩阵见[基础设施指南](../INFRASTRUCTURE.md) |
+| 早期安全设计 | [技术模型](auth/designs/SECURITY_MODEL_2026-09-05.md)、[面向客户说明](auth/designs/SECURITY_FOR_CUSTOMERS_2026-09-05.md)；只保留当时取舍，当前承诺见[安全边界](../SECURITY_MODEL.md) |
+| [CLI初版验收](cli/ACCEPTANCE_2026-09-29.md) | 冻结的首次验收记录，当前命令见[CLI README](../../packages/optimus-cli/README.md) |
 | [旧 Broker 原型](auth-provider-broker-services-v1/README.md) | 被评审替代的原型，不是完成归档 |
 
 完成变更的 proposal/design/specs/tasks 在 [OpenSpec 归档](../../openspec/changes/archive)。2026-10-04 本轮核对并归档了 UUID、未消费来源删除、供应商探测消费、FormSchema、三种登录模式、Supabase 手机 OTP、Better Auth 管理与常用方式八个变更；Auth UI 已在此前完成归档。它们的正式约定已同步到主规范。

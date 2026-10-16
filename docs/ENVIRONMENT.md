@@ -15,6 +15,18 @@
 
 ## 本地启动
 
+本地命令使用Node22、pnpm9.15.4与`morphix-env`。未安装环境组装工具时先执行`pnpm add --global morphix-env`并以`mx-env --version`确认；它是开发工具，不是应用运行时依赖，容器安装无需它。
+
+首次从仓库根目录复制模板；已有配置直接沿用，不覆盖：
+
+```sh
+cp packages/optimus-api/.env.example packages/optimus-api/.env.local
+cp packages/optimus-next/.env.example packages/optimus-next/.env.local
+cp packages/mosaic-admin/.env.example packages/mosaic-admin/.env.local
+```
+
+在本地受保护编辑器里设置模板声明的秘密、规范origin与API地址。Core开发入口显式使用SQLite和memory缓存；默认存储为local。为凭据加密与账号标识查找准备各自独立的32随机字节Base64 key，保持跨重启稳定。不要把模板中的演示值当成生产配置，也不将自己的本地配置提交到Git。先按[根入口](../README.md#开发入口)安装依赖并构建共享包。
+
 - 默认 SQLite：`mx-env run --no-global -f packages/optimus-api/.env.local -- pnpm dev:api`。数据库位于
   packages/optimus-api/data/optimus-api.sqlite，管理员、Realm、Connection、Credential
   密文、用户映射和会话都跨重启保留。

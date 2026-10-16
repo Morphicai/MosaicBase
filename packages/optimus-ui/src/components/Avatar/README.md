@@ -1,5 +1,7 @@
 # Avatar Component
 
+> 适用范围：[保留的旧后台](../../../README.md)；不是mosaic-admin的开发、部署或交付说明。
+
 Theme-compliant avatar component that automatically handles Chinese and English name display.
 
 ## Features

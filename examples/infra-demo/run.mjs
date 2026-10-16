@@ -1,34 +1,8 @@
 #!/usr/bin/env node
 /**
- * 基础设施能力抽象（`docs/INFRASTRUCTURE_ABSTRACTION.md` §十）的统一自动化
- * 验证脚本——**一个 demo，多个场景**，不是一个特性一个 demo 文件夹。
- *
- * 和 `packages/partner-service/scripts/verify-closed-loop.mjs` 同一套模式
- * （ROADMAP.md §四已经把那个脚本定为"可长期复用的回归脚本模式"）：打的是
- * 真实跑着的 dev 实例（`optimus-api:8084`），不是 mock，也不是 optimus-api
- * 自带的那套会自己拉起独立测试进程 + 隔离数据库的 e2e 框架
- * （`test/jest-e2e.json`）——那套是单服务隔离测试，这里要验证的是
- * "跨服务基建在真实多进程场景下是否真的接好了"，用它反而验证不到点子上。
- *
- * 前置条件见同目录 README.md（起 MySQL、导入 schema、`pnpm start:dev`）。
- *
- * 当前覆盖的能力域（每个能力域一段，追加在 main() 里，不是新建 demo 文件夹）：
- *
- * ## 1. Cache（`cache-provider-abstraction`，已完成）
- *   1.1 基本读写（set/get/has/delete，Requirement 1、2）
- *   1.2 跨服务隔离（Property 21）：两个服务用相同 namespace/key，互相看不到
- *   1.3 未登记服务身份必须被拒绝，且不产生任何缓存副作用（Property 22）
- *
- * 后续 Spec（`rate-limit-provider-abstraction`/`realtime-broadcast-abstraction`
- * 等，见 ROADMAP.md §十）验证脚本追加为本文件里新的一段（## 2. Rate Limit ...），
- * 复用同一个 `check()` 计数器和同一次 `main()` 运行，不要新建
- * `examples/<capability>-demo/`——这是本文件唯一的用途所在，之前按能力域
- * 各开一个 demo 文件夹的做法已经废弃。
- *
- * 退出码 0 = 全部断言通过；非 0 = 有环节没打通，把失败项打印出来
- * ——可以直接接进 CI 或本地 pre-flight 检查，不需要人工读输出判断。
- *
- * 用法: node examples/infra-demo/run.mjs（或 `pnpm verify:infra-demo`）
+ * Maintainer-only Cache integration checks against a real isolated Core.
+ * Requires explicit service registrations/grants and protected platform signing
+ * configuration; see README.md. It does not bootstrap a default installation.
  */
 import assert from "node:assert/strict";
 import { createPartnerServiceCache } from "./partner-service-demo.mjs";
@@ -43,7 +17,7 @@ function need(name) {
     const value = process.env[name];
     if (!value) {
         console.error(`✗ 缺少环境变量 ${name}。本脚本不内置任何默认凭据。`);
-        console.error(`  需要和 optimus-api 进程用的是同一个值（见 packages/optimus-api/.env）。`);
+        console.error(`  需要和 optimus-api 进程用的是同一个值（见本次隔离工作区的受保护配置）。`);
         process.exit(2);
     }
     return value;

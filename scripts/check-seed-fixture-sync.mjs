@@ -4,7 +4,7 @@
  *
  *   node scripts/check-seed-fixture-sync.mjs    # 不一致则非零退出（CI 用）
  *
- * 设计依据：.kiro/specs/onboarding-seed-abstraction/design.md
+ * 设计依据：docs/history/legacy-specs/onboarding-seed-abstraction/design.md
  * "跨包消费方案（Requirement 5 的技术方案）"一节——
  * `packages/optimus-ui/src/constants/__fixtures__/seed-role-menu.generated.json`
  * 是 `packages/optimus-api/src/shared/database/seed-definitions.ts` 的生成产物，

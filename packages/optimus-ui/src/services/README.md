@@ -1,5 +1,7 @@
 # API 服务层文档
 
+> 适用范围：[保留的旧后台](../../README.md)；不是mosaic-admin的开发、部署或交付说明。
+
 ## 概述
 
 **本文档只覆盖文章模块的三个服务**：`ArticleService`、`CategoryService`、`VersionService`。

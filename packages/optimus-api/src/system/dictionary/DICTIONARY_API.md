@@ -1,5 +1,7 @@
 # 字典管理 API 文档（JSON 数据库）
 
+> 本文是保留的Core字典模块参考，不代表mosaic-admin已交付对应管理工作区。当前默认功能范围见[后台清单](../../../../../docs/public-build/ADMIN_FUNCTION_VERIFICATION.md)，接口参数以本目录Controller与调用方为准。
+
 ## 概述
 
 基于 Dictionary 实现的 JSON 数据库功能，支持：
