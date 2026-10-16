@@ -57,7 +57,11 @@ jobs:
             'packages/marketing-service/src/**/*.entity.ts' 'packages/marketing-service/src/migrations/**' \
             || true)
           SERVICES="[]"
-          add() { echo "$CHANGED" | grep -q "^packages/$1/" && SERVICES=$(echo "$SERVICES" | node -e "const s=JSON.parse(require('fs').readFileSync(0,'utf8'));s.push('$1');process.stdout.write(JSON.stringify(s))"); }
+          add() {
+            if echo "$CHANGED" | grep -q "^packages/$1/"; then
+              SERVICES=$(echo "$SERVICES" | node -e "const s=JSON.parse(require('fs').readFileSync(0,'utf8'));s.push('$1');process.stdout.write(JSON.stringify(s))")
+            fi
+          }
           add optimus-api
           add order-service
           add partner-service

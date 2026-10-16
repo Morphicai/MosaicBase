@@ -41,6 +41,12 @@
 - `openspec validate zeabur-deployment-kit --strict`、`git diff --check`通过；已同步正式规范并归档，`openspec validate --specs --strict`共72项通过、0失败。
 - 新增GitHub Actions验证生成文件与配置测试，不将该任务标记为云端部署验收。
 
+## CI收尾
+
+提交`2577942`的[Zeabur部署文件CI](https://github.com/Morphicai/morphixai-cms/actions/runs/38875027699)通过，文档、包命名与端口CI也通过。同期[迁移覆盖CI](https://github.com/Morphicai/morphixai-cms/actions/runs/38875027712)在无数据库变更时失败：服务探测函数的grep未命中返回1，触发bash -e提前退出，未生成空矩阵。
+
+本机提取并执行真实workflow片段，复现退出1且无输出；将未命中处理放入if后，无变更、仅文档、仅Core、仅营销服务、多服务五个场景均返回正确矩阵，实际提交diff返回0及services=[]。只修复工作流控制流程，未修改模型、迁移或运行时；无需重建应用镜像。
+
 ## 未执行的边界
 
 Zeabur端尚未验证仓库关联、实际构建环境/CPU、Redis模板版本、卷、域名/TLS、浏览器登录、认证回调、发布/预览和平台重启。没有本次AMD64或最低资源支持证据。本地HTTP请求中配置HTTPS origin只验证配置与服务调用，不是HTTPS会话验收。T11与T12继续保留未完成事实。
