@@ -1,9 +1,14 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { BaseHttpService, SiteSDK } from '@optimus/client-sdk';
 import type { ResolvedSiteConfig } from '@optimus/site-contract';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
+import { languageFromPathname, pickServedLanguage } from '../lib/locale';
+
+const sites = new SiteSDK(new BaseHttpService({ baseURL: '/api', timeout: 8000, withCredentials: false }));
 
 export default function LayoutClient({
   children,
@@ -14,6 +19,31 @@ export default function LayoutClient({
   site: ResolvedSiteConfig | null;
 }) {
   const pathname = usePathname();
+  const requestedLanguage = languageFromPathname(pathname ?? '');
+  const [chromeSite, setChromeSite] = useState(site);
+  // The root layout survives soft navigation. Its initial site cannot determine
+  // the language or brand of the next route; read the current public SDK value.
+  useEffect(() => {
+    let active = true;
+    const read = sites.getConfig(requestedLanguage ?? undefined).catch((error: { status?: number }) => {
+      // An unsupported locale renders a 404, whose chrome still uses the default site.
+      if (requestedLanguage && error.status === 400) return sites.getConfig();
+      throw error;
+    });
+    read.then((nextSite) => {
+      if (active) setChromeSite(nextSite);
+    }).catch((error: Error) => {
+      if (!active) return;
+      console.error('[site-chrome] Public site read failed:', error.message);
+      setChromeSite(null);
+    });
+    // A slower response for the previous language must not overwrite a newer choice.
+    return () => { active = false; };
+  }, [requestedLanguage, site]);
+  // A missing site translation may fall back to another language's name. UI copy
+  // and content links still follow the enabled language in the URL.
+  const language = pickServedLanguage(requestedLanguage, chromeSite?.enabledLanguages, chromeSite?.language)
+    ?? requestedLanguage ?? undefined;
   const isDocsPage = pathname?.startsWith('/docs');
   // 嵌入形态页面(被 zone/子应用 iframe 弹层加载),不渲染整站页头页脚
   const isEmbedPage = pathname?.startsWith('/auth/login-embed');
@@ -24,11 +54,11 @@ export default function LayoutClient({
 
   return (
     <>
-      <Header site={site} />
+      <Header site={chromeSite} language={language} />
       <main className="flex-1">
         {children}
       </main>
-      {!isDocsPage && <Footer site={site} />}
+      {!isDocsPage && <Footer site={chromeSite} language={language} />}
     </>
   );
 }

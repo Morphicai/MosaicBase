@@ -14,11 +14,11 @@ import AuthDialog from './AuthDialog';
 import LanguageSwitch from './LanguageSwitch';
 
 /**
- * 页头。站点名取自站点配置（由根布局取得并传入）；导航是固定的（见 `primaryNav`），不随配置变化。
- * `site` 为 null 表示配置读不到：站点名退回品牌名，导航与登录入口照常。站内内容链接带页面语言前缀。
+ * 页头。站点名取自当前公开配置；固定导航见 `primaryNav`。
+ * 界面文案与内容链接使用页面语言，与缺少站点译文时的品牌回退语言独立。
+ * `site` 为 null 时仅保留默认图形，导航与登录入口照常。
  */
-export default function Header({ site }: { site: ResolvedSiteConfig | null }) {
-  const language = site?.language;
+export default function Header({ site, language }: { site: ResolvedSiteConfig | null; language: string | undefined }) {
   const text = uiText(language);
   const to = (href: string) => (language ? localHref(href, language) : href);
   const navigation = primaryNav(text);

@@ -10,7 +10,8 @@
     "start": "next start -p 8086",
     "start:prod": "next start -p 8086",
     "lint": "eslint",
-    "test": "jest --config jest.config.cjs --passWithNoTests"
+    "test": "jest --config jest.config.cjs --passWithNoTests",
+    "test:locale-navigation": "node scripts/locale-navigation-acceptance.mjs"
   },
   "dependencies": {
     "@optimus/brand": "workspace:*",
