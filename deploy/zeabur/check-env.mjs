@@ -26,7 +26,7 @@ export function configurationIssues(role, env) {
       required(key);
       if (env[key] && (!/^[A-Za-z0-9+/]{43}=$/.test(env[key]) || Buffer.from(env[key], 'base64').length !== 32)) issues.push(key + ': expected Base64 encoding of 32 random bytes');
     }
-    for (const [key, value] of Object.entries({ DATABASE_PROVIDER: 'sqlite', SQLITE_DATABASE_PATH: '/data/sqlite/optimus.db', STORAGE_DATA_DIR: '/data/media', DB_SYNCHRONIZE: 'false', TEST_MODE: 'false', BYPASS_CAPTCHA: 'false', BACKUP_ENABLED: 'false' })) {
+    for (const [key, value] of Object.entries({ DATABASE_PROVIDER: 'sqlite', SQLITE_DATABASE_PATH: '/data/sqlite/optimus.db', STORAGE_DATA_DIR: '/data/media', DB_SYNCHRONIZE: 'false', TEST_MODE: 'false', BACKUP_ENABLED: 'false' })) {
       if (env[key] !== value) issues.push(key + ': does not match the hosted SQLite profile');
     }
     const provider = env.STORAGE_PROVIDER;

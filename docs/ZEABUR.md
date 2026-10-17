@@ -80,7 +80,7 @@ Core模板默认local。选择对象存储时，将[S3变量模板](../deploy/st
 | Core自身API | OPTIMUS_API_BASE_URL和OPTIMUS_API_URL填http://实际Core私网hostname:8084/api；GATEWAY_PUBLIC_ORIGIN填相同地址但不带/api |
 | 服务探测 | MOSAIC_ADMIN_BASE_URL填http://实际Admin私网hostname:8090；OPTIMUS_NEXT_BASE_URL填http://实际Portal私网hostname:8086 |
 | 公开站点与认证 | SITE_PUBLIC_URL和AUTH_PUBLIC_ORIGIN填Portal的HTTPS origin；SITE_DOMAIN填Admin的HTTPS origin；均不带路径/尾部/api |
-| 运行模式 | NODE_ENV=production、PORT=8084、DB_SYNCHRONIZE=false、TEST_MODE=false、BYPASS_CAPTCHA=false、BACKUP_ENABLED=false |
+| 运行模式 | NODE_ENV=production、PORT=8084、DB_SYNCHRONIZE=false、TEST_MODE=false、BACKUP_ENABLED=false |
 
 Zeabur直接启动容器，不执行Compose的变量映射；因此这里填写实际消费key `AUTH_PUBLIC_ORIGIN`，不能只填Compose输入用的MOSAIC_AUTH_PUBLIC_ORIGIN。同理，MOSAIC_BIND_HOST和MOSAIC_PORTAL_PORT不是Zeabur的绑定设置。平台监听使用PORT，Core入口将其传给APP_PORT并绑定0.0.0.0。
 
@@ -129,7 +129,7 @@ Zeabur默认检查TCP监听。可在Settings的Health Check中设置Core的/api/
 ## 5. 首次安装与访问
 
 1. Core就绪后启动Portal/Admin，确认三个应用的健康及Core日志无迁移/连接失败。
-2. 在后台域名打开`/setup`（以上示例为`https://admin.example.com/setup`），创建自己的站点与管理员，再用真实验证码登录；没有固定默认账号。
+2. 在后台域名打开`/setup`（以上示例为`https://admin.example.com/setup`），创建自己的站点与管理员，再用自设账号密码登录，连续失败后完成计算验证；没有固定默认账号。
 3. 在站点配置核对公开域名、品牌、SEO与语言。已安装实例的站点配置不会因环境变量变化自动覆盖，需要在后台更新。
 4. 上传一张真实图片、创建文章、保存草稿并打开预览；预览应指向Portal域名，匿名不能读取未发布草稿/私有图片。
 5. 发布后通过Portal的语言路径打开文章，并验证公开图片可读；文档在/docs?locale=zh-CN或/docs?locale=en-US。

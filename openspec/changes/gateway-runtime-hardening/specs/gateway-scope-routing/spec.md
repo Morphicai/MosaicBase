@@ -11,7 +11,7 @@ Gateway SHALL 按入口、scope 和剩余路径进行通配转发，不要求平
 - **THEN** `GET /api/order/list` SHALL 被转发为 order-service 的 `GET /list`
 
 #### Scenario: 平台路由不被当作业务 scope
-- **WHEN** 客户端请求平台自身的 `GET /api/captcha/img`
+- **WHEN** 客户端请求平台自身的 `POST /api/login/challenge`
 - **THEN** Gateway SHALL 旁路该请求，交给 `optimus-api` 的平台 Controller
 
 #### Scenario: 未知本地路由

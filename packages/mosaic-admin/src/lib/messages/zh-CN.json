@@ -12,8 +12,6 @@
   "fullName": "姓名",
   "email": "邮箱",
   "siteName": "站点名称",
-  "verifyCode": "验证码",
-  "refreshCaptcha": "刷新验证码",
   "submitSetup": "创建站点",
   "submitting": "正在提交…",
   "welcome": "欢迎回来",
@@ -57,12 +55,10 @@
   "untitled": "未命名文章",
   "validation": "请检查输入后重试。",
   "invalidLogin": "账号或密码错误。",
-  "invalidCaptcha": "验证码错误，请重新输入。",
   "disabledAccount": "该账号已停用，请联系管理员。",
   "alreadyInstalled": "站点已经初始化，请登录。",
   "unauthenticated": "登录已过期，请重新登录。",
   "notFound": "请求的功能尚不可用。",
-  "loadingCaptcha": "正在加载验证码",
   "sessionUnavailable": "无法确认登录状态，请稍后重试。",
   "categories": "分类",
   "allI18nNamespaces": "全部命名空间",
@@ -739,5 +735,10 @@
     "deleteHint": "被引用的模块不能删除，请先移除或替换应用映射。",
     "deleted": "模块已删除。",
     "scrollTable": "左右滑动表格可查看所有字段和操作。"
-  }
+  },
+  "challengeRequired": "请完成安全验证后重试",
+  "loginRateLimited": "登录尝试过于频繁，请稍后重试",
+  "loginChallengeHint": "请完成安全验证，无需识图。",
+  "retryVerification": "重新验证",
+  "loginRetryAfter": "{seconds} 秒后可以重试"
 }

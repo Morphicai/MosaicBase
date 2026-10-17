@@ -1,3 +1,5 @@
+import { solveChallenge } from 'altcha-lib';
+import { deriveKey } from 'altcha-lib/algorithms/pbkdf2';
 import sdk from '@mosaic-base/auth-sdk';
 import { envValue } from '../core/target.mjs';
 
@@ -26,8 +28,15 @@ export async function authCommand(client, command, options, env, redactor) {
   if (command === 'admin-login') {
     const account = options.account || envValue(env, required(options, 'account-env'), redactor);
     const password = envValue(env, required(options, 'password-env'), redactor);
-    const call = await client.request('POST', '/api/login', { account, password,
-      captchaId: required(options, 'captcha-id'), verifyCode: required(options, 'verify-code') });
+    let call = await client.request('POST', '/api/login', { account, password });
+    if (call.businessCode === 200005) {
+      const issued = await client.request('POST', '/api/login/challenge', { account });
+      if (issued.businessCode !== 200) return issued;
+      const solution = await solveChallenge({ challenge: issued.data, deriveKey });
+      if (!solution) throw new Error('Login calculation verification timed out');
+      const altcha = Buffer.from(JSON.stringify({ challenge: issued.data, solution })).toString('base64');
+      call = await client.request('POST', '/api/login', { account, password, altcha });
+    }
     if (call.transportOk && call.businessCode === 200 && typeof call.data?.accessToken === 'string') {
       client.session.setBearer(call.data.accessToken);
     }

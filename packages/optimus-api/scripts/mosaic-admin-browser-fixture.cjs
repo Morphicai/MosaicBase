@@ -17,7 +17,6 @@ process.env.CACHE_PROVIDER = "memory";
 process.env.STORAGE_PROVIDER = localMedia ? "local" : "memory";
 process.env.AUTH_SECRET_ENCRYPTION_KEY = crypto.randomBytes(32).toString("base64");
 process.env.TEST_MODE = "true";
-process.env.BYPASS_CAPTCHA = process.env.MOSAIC_FOUNDATION_ACCEPTANCE === "true" ? "true" : "false";
 process.env.JWT_SECRET = crypto.randomBytes(32).toString("hex");
 process.env.SERVICE_TOKEN_SECRET = crypto.randomBytes(32).toString("hex");
 process.env.BACKUP_ENCRYPTION_SECRET = crypto.randomBytes(32).toString("hex");

@@ -42,7 +42,7 @@ try {
   });
   const password = randomBytes(20).toString('hex');
   await api('setup/initialize', { method: 'POST', body: { account: 'admin', password, siteName: 'Shell Auth isolated acceptance' } });
-  const login = await api('login', { method: 'POST', body: { account: 'admin', password, captchaId: 'isolated-shell-auth', verifyCode: '1111' } });
+  const login = await api('login', { method: 'POST', body: { account: 'admin', password,  } });
   const token = login.accessToken.startsWith('Bearer ') ? login.accessToken : `Bearer ${login.accessToken}`;
   const source = await api('auth/onboarding/sources', { method: 'POST', token, body: { providerKind: 'username-password', displayName: 'Shell local auth', values: { allowUsername: true, allowEmail: false, allowPhone: false, registrationEnabled: true, minimumPasswordLength: 10, maximumPasswordLength: 128 } } });
   const connectionKey = source.sourceKey;

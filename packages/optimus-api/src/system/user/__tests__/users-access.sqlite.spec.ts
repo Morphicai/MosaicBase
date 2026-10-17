@@ -17,10 +17,10 @@ describe("administrator lifecycle through actual SQLite and HTTP", () => {
     const original = { ...process.env };
     const password = "  lifecycle-password  ";
     const api = (): any => { const agent = request(app.getHttpServer()); return Object.fromEntries(["post", "get", "put", "delete"].map(method => [method, (path: string) => agent[method](path).timeout({ deadline: 8000 })])); };
-    const login = (account: string, value = password) => api().post("/api/login").send({ account, password: value, captchaId: "fixture", verifyCode: "1111" });
+    const login = (account: string, value = password) => api().post("/api/login").send({ account, password: value,  });
     beforeAll(async () => {
         directory = mkdtempSync(join(tmpdir(), "mosaic-users-"));
-        Object.assign(process.env, { NODE_ENV: "e2e", TEST_MODE: "true", BYPASS_CAPTCHA: "true", DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: join(directory, "db.sqlite"), CACHE_PROVIDER: "memory", STORAGE_PROVIDER: "memory", JWT_SECRET: randomBytes(32).toString("hex"), BACKUP_ENCRYPTION_SECRET: randomBytes(32).toString("hex"), AUTH_SECRET_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
+        Object.assign(process.env, { NODE_ENV: "e2e", TEST_MODE: "true", DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: join(directory, "db.sqlite"), CACHE_PROVIDER: "memory", STORAGE_PROVIDER: "memory", JWT_SECRET: randomBytes(32).toString("hex"), BACKUP_ENCRYPTION_SECRET: randomBytes(32).toString("hex"), AUTH_SECRET_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
         const { AppModule } = require("../../../app.module");
         const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
         connection = module.get(Connection); users = module.get(UserService); await connection.runMigrations({ transaction: "each" });

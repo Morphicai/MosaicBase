@@ -33,8 +33,6 @@ describe("Auth (e2e)", () => {
                 const response = await apiClient.post("/api/login", {
                     account: "invalid",
                     password: "invalid",
-                    captchaId: "test-captcha-id",
-                    verifyCode: "1234",
                 });
                 expect(response.code).not.toBe(200);
             } catch (error) {
@@ -99,8 +97,6 @@ describe("Auth (e2e)", () => {
                 fullName: "测试用户",
                 email: "test@example.com",
                 phoneNum: "13800138000",
-                captchaId: "test-captcha-id",
-                verifyCode: "1234",
             };
 
             try {

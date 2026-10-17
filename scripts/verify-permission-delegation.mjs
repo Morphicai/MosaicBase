@@ -183,7 +183,7 @@ async function login(key) {
         method: "POST",
         headers: { "content-type": "application/json" },
         // 开发环境图形验证码直通，随便 4 位
-        body: JSON.stringify({ account, password, captchaId: "vt", verifyCode: "1234" }),
+        body: JSON.stringify({ account, password,  }),
     });
     const j = await r.json();
     if (!j?.data?.accessToken) throw new Error(`${account} 登录失败：${j?.msg || r.status}`);

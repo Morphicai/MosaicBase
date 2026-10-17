@@ -5,7 +5,7 @@
 | 变量 | 默认值 | 可选值与职责 |
 | --- | --- | --- |
 | CACHE_PROVIDER | memory | memory或redis，保存可重新计算的普通缓存 |
-| AUTH_STATE_PROVIDER | database | database或redis，保存认证事务、一次性票据、防重放记录和限流计数 |
+| AUTH_STATE_PROVIDER | database | database或redis，保存认证事务、管理员登录失败/计算挑战、一次性票据、防重放记录和限流计数 |
 
 认证状态不使用普通LRU缓存；数据库及Redis模式都需要原子创建、一次性消费和准确计数。数据库模式按请求检查到期时间，每分钟分批清理已到期记录，不因容量淘汰有效状态。选定后端故障时认证请求明确失败，不静默切换到memory或其他后端。
 

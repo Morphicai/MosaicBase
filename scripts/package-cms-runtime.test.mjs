@@ -61,7 +61,8 @@ test('every runtime retains owned and shadcn distribution notices', () => {
         writeFileSync(join(root, 'licenses/redis-7.4.11/LICENSE.txt'), 'Original Redis license');
         const paths = ['LICENSE', 'THIRD_PARTY_NOTICES.md',
             'packages/mosaic-admin/src/components/ui/LICENSE.md',
-            'packages/mosaic-admin/vendor/SHADCN_LICENSE.md'];
+            'packages/mosaic-admin/vendor/ALTCHA_LICENSE.txt',
+        'packages/mosaic-admin/vendor/SHADCN_LICENSE.md'];
         for (const path of paths) {
             mkdirSync(join(root, path, '..'), { recursive: true });
             writeFileSync(join(root, path), `original notice: ${path}`);

@@ -1,4 +1,4 @@
-import { Body, Param, Controller, Post, Get, Req, HttpCode } from "@nestjs/common";
+import { Body, Controller, Post, Req, HttpCode } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags, ApiExtraModels } from "@nestjs/swagger";
 
 import { ResultData } from "../../shared/utils/result";
@@ -8,19 +8,18 @@ import { ApiResult } from "../../shared/decorators/api-result.decorator";
 
 import { UserEntity } from "./user.entity";
 import { UserService } from "./user.service";
-import { BaseService } from "./base.service";
+import { LoginProtectionService } from "./login-protection.service";
 
-import { LoginUser } from "./dto/login-user.dto";
+import { LoginUser, LoginChallengeDto } from "./dto/login-user.dto";
 import { ChangePasswordDto } from "./dto/change-password.dto";
 import { CreateUserDto } from "./dto/create-user.dto";
 import { CreateTokenDto } from "./dto/create-token.dto";
-import { ImageCaptchaDto } from "./dto/image-captcha.dto";
 
 @ApiTags("登录注册")
 @ApiExtraModels(ResultData, UserEntity, CreateTokenDto)
 @Controller()
 export class BaseController {
-    constructor(private readonly userService: UserService, private readonly baseService: BaseService) {}
+    constructor(private readonly userService: UserService, private readonly protection: LoginProtectionService) {}
 
     @Post("register")
     @ApiOperation({ summary: "创建运营账号" })
@@ -34,16 +33,16 @@ export class BaseController {
     @ApiOperation({ summary: "登录" })
     @ApiResult(CreateTokenDto)
     @AllowAnonymous("external")
-    login(@Body() user: LoginUser): Promise<ResultData> {
-        return this.userService.login(user);
+    login(@Body() user: LoginUser, @Req() req): Promise<ResultData> {
+        return this.userService.login(user, req.socket.remoteAddress || "unknown");
     }
 
-    @Get("captcha/img")
-    @ApiOperation({ summary: "获取验证码" })
+    @Post("login/challenge")
+    @ApiOperation({ summary: "获取登录计算挑战" })
     @ApiResult()
     @AllowAnonymous("external")
-    createImageCaptcha(@Param() captcha: ImageCaptchaDto): Promise<ResultData> {
-        return this.baseService.createImageCaptcha(captcha);
+    createLoginChallenge(@Body() body: LoginChallengeDto, @Req() req): Promise<ResultData> {
+        return this.protection.challenge(body.account, req.socket.remoteAddress || "unknown");
     }
 
     @Post("changePassword")

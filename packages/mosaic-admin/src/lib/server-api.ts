@@ -25,10 +25,12 @@ export async function handleApi(request: Request, route: string): Promise<Respon
 
     // ── 无需认证的开路径 ─────────────────────────────────────────────
     if (route === "setup/status" && method === "GET") return json(await setupStatus());
-    if (route === "captcha" && method === "GET") {
-      const result = await core<{ id: string; img: string }>("captcha/img");
-      if (typeof result.id !== "string" || !result.img?.startsWith("data:image/svg+xml;base64,")) throw new CoreError("unavailable");
-      return json({ id: result.id, img: result.img });
+    if (route === "login/challenge" && method === "POST") {
+      if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
+      assertJson(request);
+      const body = await readBody(request);
+      if (typeof body.account !== "string" || !body.account.trim() || body.account.length > 255) throw new CoreError("validation", 400);
+      return json(await core("login/challenge", undefined, "POST", { account: body.account.trim() }));
     }
     // 媒体库的公开图片/缩略图：<img> 不带会话，必须在鉴权前放行；公开与否由 Core 判定
     const fileMatch = /^proxy\/file\/(.+)$/.exec(route);
@@ -53,9 +55,9 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
       assertJson(request);
       const body = await readBody(request);
-      const payload = pickStrings(body, ["account", "password", "captchaId", "verifyCode"]);
+      const payload = pickStrings(body, ["account", "password", "altcha"]);
       if (typeof body.password === "string" && body.password.trim()) payload.password = body.password;
-      if (!payload.account || !payload.password || !payload.captchaId || !payload.verifyCode) throw new CoreError("validation", 400);
+      if (!payload.account || !payload.password || payload.account.length > 255 || (payload.altcha?.length || 0) > 8192) throw new CoreError("validation", 400);
       const result = await core<{ accessToken: string }>("login", undefined, "POST", payload);
       if (typeof result.accessToken !== "string") throw new CoreError("unavailable");
       const token = result.accessToken.replace(/^Bearer\s+/i, "");
@@ -413,11 +415,14 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     let cookie: string | undefined;
     if (failure.kind === "unauthenticated") { try { cookie = sessionHeader("", 0); } catch {} }
     const bodyOut: Record<string, unknown> = { error: failure.kind };
+    if (failure.protection) bodyOut.protection = failure.protection;
     const backendCode = (error as any)?.code;
     if (backendCode !== undefined) bodyOut.backendCode = backendCode;
     const msg = (error as any)?.message;
     if (typeof msg === "string" && msg !== failure.kind) bodyOut.message = msg;
-    return json(bodyOut, failure.status, cookie);
+    const response = json(bodyOut, failure.status, cookie);
+    if (failure.protection?.retryAfterSeconds) response.headers.set("Retry-After", String(failure.protection.retryAfterSeconds));
+    return response;
   }
 }
 

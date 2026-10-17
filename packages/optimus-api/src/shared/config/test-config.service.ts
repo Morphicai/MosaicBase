@@ -3,7 +3,6 @@ import { ConfigService } from "@nestjs/config";
 
 export interface TestModeConfig {
     enabled: boolean;
-    bypassCaptcha: boolean;
     useTestDatabase: boolean;
     testUser: {
         account: string;
@@ -32,22 +31,11 @@ export class TestConfigService {
     }
 
     /**
-     * 检测是否应该绕过验证码
-     */
-    shouldBypassCaptcha(): boolean {
-        if (!this.isTestMode()) {
-            return false;
-        }
-        return process.env.BYPASS_CAPTCHA === "true";
-    }
-
-    /**
      * 获取测试模式配置
      */
     getTestModeConfig(): TestModeConfig {
         return {
             enabled: this.isTestMode(),
-            bypassCaptcha: this.shouldBypassCaptcha(),
             useTestDatabase: this.isTestMode(),
             testUser: {
                 account: process.env.TEST_USER_ACCOUNT || "user",
@@ -173,7 +161,6 @@ export class TestConfigService {
     logTestModeStatus(): void {
         if (this.isTestMode()) {
             console.log("🧪 E2E test mode enabled");
-            console.log(`📋 Bypass captcha: ${this.shouldBypassCaptcha()}`);
             console.log(`🗄️  Test database: ${this.getTestDatabaseConfig()?.database}`);
 
             const validation = this.validateTestEnvironment();

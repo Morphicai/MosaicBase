@@ -43,7 +43,7 @@ async function http(path, token, method = 'GET', data) {
     return { response, body: await response.json() };
 }
 async function login(user = account, pass = password) {
-    const { response, body } = await http('login', undefined, 'POST', { account: user, password: pass, captchaId: 'isolated-fixture', verifyCode: '1234' });
+    const { response, body } = await http('login', undefined, 'POST', { account: user, password: pass,  });
     assert.equal(response.status, 201); assert.equal(body.code, 200); assert.equal(typeof body.data.accessToken, 'string');
     return body.data.accessToken;
 }

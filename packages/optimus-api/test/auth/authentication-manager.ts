@@ -1,14 +1,11 @@
 import { Injectable } from "@nestjs/common";
-import { TestModeDetector } from "../../src/shared/utils/test-mode.detector";
 import { TokenManager } from "./token-manager";
 import { ApiClient } from "./api-client";
-import { CaptchaHandler } from "./captcha-handler";
 
 export interface LoginCredentials {
     account: string;
     password: string;
-    captchaId?: string;
-    verifyCode?: string;
+    altcha?: string;
 }
 
 export interface AuthResult {
@@ -26,19 +23,17 @@ export interface IAuthenticationManager {
 
 /**
  * 认证管理器 - 处理API测试的所有认证相关操作
- * 支持自动登录、令牌管理和测试模式下的验证码绕过
+ * 支持真实管理员登录和令牌管理
  */
 @Injectable()
 export class AuthenticationManager implements IAuthenticationManager {
     private tokenManager: TokenManager;
     private apiClient: ApiClient;
-    private captchaHandler: CaptchaHandler;
     private defaultCredentials: LoginCredentials;
 
     constructor(baseUrl: string) {
         this.tokenManager = new TokenManager();
         this.apiClient = new ApiClient(baseUrl);
-        this.captchaHandler = new CaptchaHandler(this.apiClient);
 
         // 从环境变量获取默认测试账号
         this.defaultCredentials = {
@@ -49,19 +44,11 @@ export class AuthenticationManager implements IAuthenticationManager {
 
     /**
      * 登录并获取认证令牌
-     * 在测试模式下自动绕过验证码验证
      */
     async login(credentials?: LoginCredentials): Promise<AuthResult> {
         const loginData = credentials || this.defaultCredentials;
 
         try {
-            // 使用CaptchaHandler准备验证码数据
-            if (!loginData.captchaId || !loginData.verifyCode) {
-                const captchaData = await this.captchaHandler.prepareCaptchaForLogin();
-                loginData.captchaId = captchaData.captchaId;
-                loginData.verifyCode = captchaData.verifyCode;
-            }
-
             const response = await this.apiClient.post("/api/login", loginData);
 
             // 调试：打印登录响应状态

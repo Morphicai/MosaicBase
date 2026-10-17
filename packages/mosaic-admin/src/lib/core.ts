@@ -2,9 +2,10 @@ import type { SiteLanguages, AdminSelf, AdminUserCreateInput, AdminUserPage, Adm
 import { parseSiteConfig } from "@mosaic-base/site-contract";
 export const SESSION_COOKIE = "mosaic_admin_session";
 export const LOCALE_COOKIE = "mosaic_admin_locale";
-export type CoreFailure = "unavailable" | "unauthenticated" | "forbidden" | "validation" | "invalidLogin" | "invalidCaptcha" | "disabledAccount" | "alreadyInstalled" | "notFound";
+export type LoginProtection = { challengeRequired: boolean; retryAfterSeconds: number };
+export type CoreFailure = "unavailable" | "unauthenticated" | "forbidden" | "validation" | "invalidLogin" | "challengeRequired" | "loginRateLimited" | "disabledAccount" | "alreadyInstalled" | "notFound";
 export class CoreError extends Error {
-  constructor(public kind: CoreFailure, public status = 503, public backendCode?: number) { super(kind); }
+  constructor(public kind: CoreFailure, public status = 503, public backendCode?: number, public protection?: LoginProtection) { super(kind); }
 }
 export function publicOrigin() {
   const value = process.env.MOSAIC_ADMIN_PUBLIC_URL || (process.env.NODE_ENV !== "production" ? "http://localhost:8090" : "");
@@ -29,8 +30,10 @@ export async function core<T>(path: string, token?: string, method = "GET", body
   if (response.status === 401 || value.code === 401 || value.statusCode === 401) throw new CoreError("unauthenticated", 401);
   if (response.status === 403 || value.code === 403 || value.statusCode === 403) throw new CoreError("forbidden", 403);
   if (!response.ok || value.code !== 200) {
-    if (value.code === 200002) throw new CoreError("invalidLogin", 400);
-    if (value.code === 600002) throw new CoreError("invalidCaptcha", 400);
+    const protection = ["login", "login/challenge"].includes(path) ? parseLoginProtection(value.data) : undefined;
+    if (value.code === 200002) throw new CoreError("invalidLogin", 400, value.code, protection);
+    if (value.code === 200005) throw new CoreError("challengeRequired", 400, value.code, protection);
+    if (value.code === 200006) throw new CoreError("loginRateLimited", 429, value.code, protection);
     if (value.code === 200003) throw new CoreError("disabledAccount", 403);
     // 409 只有在安装接口上才表示「已初始化」；其它资源的 409（如 slug 冲突）要带着 Core 的原因往下走。
     if (response.status === 409 && path.startsWith("setup/")) throw new CoreError("alreadyInstalled", 409);
@@ -44,6 +47,11 @@ export async function core<T>(path: string, token?: string, method = "GET", body
   // DELETE 或 204 No Content 时 data 可能合法为 null，视为成功
   if (value.data == null && value.code !== 200) throw new CoreError("unavailable");
   return value.data as T;
+}
+function parseLoginProtection(value: unknown): LoginProtection | undefined {
+  const p = (value as { protection?: LoginProtection } | null)?.protection;
+  if (!p || typeof p.challengeRequired !== "boolean" || !Number.isInteger(p.retryAfterSeconds) || p.retryAfterSeconds < 0 || p.retryAfterSeconds > 60) return undefined;
+  return { challengeRequired: p.challengeRequired, retryAfterSeconds: p.retryAfterSeconds };
 }
 export async function setupStatus(): Promise<SetupStatus> {
   const status = await core<SetupStatus & { apiStatus: { status: string } }>("setup/status");

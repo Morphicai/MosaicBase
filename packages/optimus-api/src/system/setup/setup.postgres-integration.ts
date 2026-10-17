@@ -66,7 +66,7 @@ import type { AppModule as AppModuleType } from "../../app.module";
  * `setup.sqlite-integration.spec.ts` 一样引入完整 `AppModule`——这也是必要的，因为安装
  * 向导链路串联了 `InitializationGuard`（全局 APP_GUARD）、`SetupService`、
  * `DatabaseInitializerService`/`SeedRunnerService`、`UserService.login()`/
- * `BaseService.checkImgCaptcha()` 多个真实模块，精简 TestingModule（只注册
+ * `LoginProtectionService` 多个真实模块，精简 TestingModule（只注册
  * `TypeOrmModule.forRoot()` + 几个 feature module）没有办法覆盖 `InitializationGuard`
  * 这个全局 Guard 的注册方式（它是在 `AppModule` 的 `providers` 里以 `APP_GUARD` token
  * 注册的，不会随着单独 import 几个业务 module 而生效）。
@@ -94,11 +94,10 @@ import type { AppModule as AppModuleType } from "../../app.module";
  * `environment` 字段的字面值——只要库是空的，`environment='e2e'` 这条记录在这个库里
  * 独此一份，不会与任何历史数据冲突。
  *
- * 验证码绕过 / DTO 占位值：与任务 9.1 完全一致，见该文件头注释，此处不重复。
+ * 正常登录执行真实保护策略；计算挑战由独立登录保护验收覆盖。
  *
  * 环境变量隔离：`afterAll` 清理本文件设置的全部进程级环境变量（`DATABASE_PROVIDER`/
  * `POSTGRES_HOST`/`POSTGRES_PORT`/`POSTGRES_USERNAME`/`POSTGRES_PASSWORD`/
- * `POSTGRES_DATABASE`/`DB_SYNCHRONIZE`/`NODE_ENV`/`TEST_MODE`/`BYPASS_CAPTCHA`），
  * 避免污染同一个 Jest worker 里之后运行的其它测试文件（`jest.unit.config.js` 用
  * `--runInBand`）——不过本文件不会被 `--runInBand` 的常规套件捡到（不在 testMatch
  * 白名单里），这里仍然保留清理逻辑，是防御性写法：一旦本文件未来被显式加入某个手动
@@ -149,7 +148,6 @@ describe("Setup 安装向导 PostgreSQL 集成测试（真实 PostgreSQL 实例�
         setEnv("DB_SYNCHRONIZE", "true");
         setEnv("NODE_ENV", "e2e");
         setEnv("TEST_MODE", "true");
-        setEnv("BYPASS_CAPTCHA", "true");
 
         // eslint-disable-next-line @typescript-eslint/no-var-requires
         const { AppModule } = require("../../app.module") as { AppModule: typeof AppModuleType };
@@ -217,8 +215,6 @@ describe("Setup 安装向导 PostgreSQL 集成测试（真实 PostgreSQL 实例�
             .send({
                 account: adminAccount,
                 password: adminPassword,
-                captchaId: "test-captcha-id",
-                verifyCode: "1234",
             })
             .expect(201);
 

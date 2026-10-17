@@ -18,7 +18,7 @@ describe("personal account and credential lifecycle on actual SQLite", () => {
     const api = () => request(app.getHttpServer());
     beforeAll(async () => {
         temporary = mkdtempSync(join(tmpdir(), "mosaic-personal-"));
-        Object.assign(process.env, { NODE_ENV: "e2e", TEST_MODE: "true", BYPASS_CAPTCHA: "true", DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: join(temporary, "db.sqlite"), CACHE_PROVIDER: "memory", STORAGE_PROVIDER: "memory", JWT_SECRET: randomBytes(32).toString("hex"), AUTH_SECRET_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
+        Object.assign(process.env, { NODE_ENV: "e2e", TEST_MODE: "true", DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: join(temporary, "db.sqlite"), CACHE_PROVIDER: "memory", STORAGE_PROVIDER: "memory", JWT_SECRET: randomBytes(32).toString("hex"), AUTH_SECRET_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
         const { AppModule } = require("../../../app.module");
         const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
         connection = module.get(Connection); users = module.get(UserService);
@@ -28,8 +28,8 @@ describe("personal account and credential lifecycle on actual SQLite", () => {
         const setup = await api().post("/api/setup/initialize").send({ account: "workspace_owner", password }); expect(setup.status).toBe(201);
         const salt = await genSalt();
         member = await connection.getRepository(UserEntity).save({ account: "workspace_member", fullName: "Member", email: "member@example.test", phoneNum: "", avatar: "", password: await hash(password, salt), salt, status: 1, isDeleted: 1, type: 1 });
-        const owner = await api().post("/api/login").send({ account: "workspace_owner", password, captchaId: "fixture", verifyCode: "1111" });
-        const login = await api().post("/api/login").send({ account: member.account, password, captchaId: "fixture", verifyCode: "1111" });
+        const owner = await api().post("/api/login").send({ account: "workspace_owner", password,  });
+        const login = await api().post("/api/login").send({ account: member.account, password,  });
         ownerToken = owner.body.data.accessToken; memberToken = login.body.data.accessToken;
         expect(typeof ownerToken).toBe("string"); expect(typeof memberToken).toBe("string");
         expect(login.body.data.user).not.toHaveProperty("credentialVersion");
@@ -68,8 +68,8 @@ describe("personal account and credential lifecycle on actual SQLite", () => {
         expect(await users.verifyToken(memberToken)).toBeNull(); expect(await users.verifyToken(child)).toBeNull();
         expect((await api().get("/api/user/me").set("Authorization", memberToken)).status).toBe(401);
         const introspect = await api().post("/api/auth/introspect").send({ token: memberToken.replace(/^Bearer /, ""), type: "admin" }); expect(introspect.body.data.active).toBe(false);
-        const old = await api().post("/api/login").send({ account: member.account, password, captchaId: "fixture", verifyCode: "1111" }); expect(old.body.code).toBe(200002);
-        const login = await api().post("/api/login").send({ account: member.account, password: "  new-valid-password  ", captchaId: "fixture", verifyCode: "1111" }); expect(login.body.code).toBe(200);
+        const old = await api().post("/api/login").send({ account: member.account, password,  }); expect(old.body.code).toBe(200002);
+        const login = await api().post("/api/login").send({ account: member.account, password: "  new-valid-password  ",  }); expect(login.body.code).toBe(200);
         expect(await users.verifyToken(login.body.data.accessToken)).toMatchObject({ credentialVersion: 1 });
         expect(await users.verifyToken(ownerToken)).not.toBeNull();
     });

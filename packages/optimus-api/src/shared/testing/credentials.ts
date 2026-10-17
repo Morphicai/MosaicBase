@@ -23,22 +23,15 @@ export const TEST_ADMIN_PASSWORD = "Optimus-Dev-2026";
 /** Setup 时可选的站点名，供断言站点配置的 spec 复用。 */
 export const TEST_SITE_NAME = "Test Site";
 
-/** 测试环境的验证码：`TestModeDetector.isTestMode()` 为真时固定为这个值。 */
-export const TEST_CAPTCHA_ID = "test-captcha-id";
-
-export const TEST_CAPTCHA_CODE = "1111";
-
 /** 一次性构造 Setup 请求体，省掉每个 spec 重复拼同样的三个字段。 */
 export function testAdminCredentials(siteName: string = TEST_SITE_NAME) {
     return { account: TEST_ADMIN_ACCOUNT, password: TEST_ADMIN_PASSWORD, siteName };
 }
 
-/** 一次性构造登录请求体，含测试模式验证码。 */
+/** 一次性构造正常登录请求体。 */
 export function testAdminLogin() {
     return {
         account: TEST_ADMIN_ACCOUNT,
         password: TEST_ADMIN_PASSWORD,
-        captchaId: TEST_CAPTCHA_ID,
-        verifyCode: TEST_CAPTCHA_CODE,
     };
 }

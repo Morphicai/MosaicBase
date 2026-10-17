@@ -12,8 +12,6 @@
   "fullName": "Name",
   "email": "Email",
   "siteName": "Site name",
-  "verifyCode": "Verification code",
-  "refreshCaptcha": "Refresh verification code",
   "submitSetup": "Create site",
   "submitting": "Submitting…",
   "welcome": "Welcome back",
@@ -57,12 +55,10 @@
   "untitled": "Untitled article",
   "validation": "Check your input and try again.",
   "invalidLogin": "Incorrect account or password.",
-  "invalidCaptcha": "Incorrect verification code. Try again.",
   "disabledAccount": "This account is disabled. Contact an administrator.",
   "alreadyInstalled": "The site is already set up. Sign in to continue.",
   "unauthenticated": "Your session expired. Sign in again.",
   "notFound": "This action is not available.",
-  "loadingCaptcha": "Loading verification code",
   "sessionUnavailable": "Unable to confirm your session. Try again later.",
   "categories": "Categories",
   "allI18nNamespaces": "All namespaces",
@@ -739,5 +735,10 @@
     "deleteHint": "Referenced modules cannot be deleted. Remove or replace their application mappings first.",
     "deleted": "Module deleted.",
     "scrollTable": "Scroll the table horizontally to view all fields and actions."
-  }
+  },
+  "challengeRequired": "Complete the security verification and try again",
+  "loginRateLimited": "Too many login attempts. Please try again shortly.",
+  "loginChallengeHint": "Complete a quick security check. No image puzzle.",
+  "retryVerification": "Retry verification",
+  "loginRetryAfter": "Try again in {seconds} seconds"
 }

@@ -7,7 +7,7 @@ import { randomUUID } from "crypto";
 import { join } from "path";
 import { tmpdir } from "os";
 import { rmSync } from "fs";
-import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD, TEST_CAPTCHA_ID, TEST_CAPTCHA_CODE } from "../../shared/testing/credentials";
+import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } from "../../shared/testing/credentials";
 
 describe("public site settings HTTP boundary", () => {
     let app: INestApplication, authorization: string;
@@ -17,7 +17,6 @@ describe("public site settings HTTP boundary", () => {
         "SQLITE_DATABASE_PATH",
         "NODE_ENV",
         "TEST_MODE",
-        "BYPASS_CAPTCHA",
         "CACHE_PROVIDER",
         "STORAGE_PROVIDER",
     ];
@@ -28,7 +27,6 @@ describe("public site settings HTTP boundary", () => {
             SQLITE_DATABASE_PATH: path,
             NODE_ENV: "e2e",
             TEST_MODE: "true",
-            BYPASS_CAPTCHA: "true",
             CACHE_PROVIDER: "memory",
             STORAGE_PROVIDER: "memory",
         });
@@ -48,8 +46,6 @@ describe("public site settings HTTP boundary", () => {
             .send({
                 account: TEST_ADMIN_ACCOUNT,
                 password: TEST_ADMIN_PASSWORD,
-                captchaId: TEST_CAPTCHA_ID,
-                verifyCode: TEST_CAPTCHA_CODE,
             })
             .expect(201);
         authorization = login.body.data.accessToken;

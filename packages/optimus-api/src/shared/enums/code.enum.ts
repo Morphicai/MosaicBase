@@ -4,8 +4,6 @@ export enum AppHttpCode {
     SERVICE_ERROR = 500500,
     /** 无权访问 */
     SERVICE_NO_ACCESS = 500501,
-    /** 验证码生成失败 */
-    SERVICE_GEN_IMAGE_CAPTCHA_ERROR = 600002,
     /** 数据为空 */
     DATA_IS_EMPTY = 100001,
     /** 参数有误 */
@@ -20,6 +18,8 @@ export enum AppHttpCode {
     USER_PASSWORD_INVALID = 200002,
     /** 帐号被禁用 */
     USER_ACCOUNT_FORBIDDEN = 200003,
+    LOGIN_CHALLENGE_REQUIRED = 200005,
+    LOGIN_RATE_LIMITED = 200006,
     /** 用户状态更改，当前用户 与 修改用户一致 */
     USER_FORBIDDEN_UPDATE = 20004,
     /** 用户不存在 */

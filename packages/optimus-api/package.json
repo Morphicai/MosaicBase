@@ -103,13 +103,13 @@
     "shortid": "^2.2.16",
     "socket.io": "4.8.4",
     "stacktrace-js": "^2.0.2",
-    "svg-captcha": "^1.4.0",
     "swagger-ui-express": "^4.2.0",
     "typeorm": "^0.2.41",
     "uuid": "8.3.2",
     "write-file-atomic": "^8.0.0",
     "xml2js": "^0.6.2",
-    "@mosaic-base/shell": "workspace:*"
+    "@mosaic-base/shell": "workspace:*",
+    "altcha-lib": "2.6.0"
   },
   "devDependencies": {
     "socket.io-client": "4.8.4",

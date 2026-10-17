@@ -28,13 +28,6 @@ export class TestModeDetector {
     }
 
     /**
-     * 检测是否应该绕过验证码
-     */
-    static shouldBypassCaptcha(): boolean {
-        return this.isTestMode() && process.env.BYPASS_CAPTCHA === "true";
-    }
-
-    /**
      * 检测是否为开发环境
      */
     static isDevelopment(): boolean {
@@ -60,11 +53,6 @@ export class TestModeDetector {
      */
     static initializeTestMode(): void {
         if (this.isTestMode()) {
-            // 设置测试模式特定的环境变量
-            if (!process.env.BYPASS_CAPTCHA) {
-                process.env.BYPASS_CAPTCHA = "true";
-            }
-
             // 确保使用测试数据库
             if (
                 process.env.DB_DATABASE &&
@@ -95,13 +83,11 @@ export class TestModeDetector {
     static getTestModeInfo(): {
         isTestMode: boolean;
         environment: string;
-        bypassCaptcha: boolean;
         testDatabase: string | undefined;
     } {
         return {
             isTestMode: this.isTestMode(),
             environment: this.getEnvironment(),
-            bypassCaptcha: this.shouldBypassCaptcha(),
             testDatabase: process.env.DB_DATABASE,
         };
     }

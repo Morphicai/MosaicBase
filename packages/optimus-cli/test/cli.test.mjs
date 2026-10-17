@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { Redactor } from '../src/core/output.mjs';
+import { createChallenge, verifySolution } from 'altcha-lib';
+import { deriveKey } from 'altcha-lib/algorithms/pbkdf2';
 
 const binary = fileURLToPath(new URL('../bin/optimus.mjs', import.meta.url));
 let server, origin, directory;
@@ -53,7 +55,17 @@ before(async () => {
       return json({ code: 200, data: null });
     }
     if (request.url === '/api/login') {
+      if (body.account === 'protected-admin') {
+        if (!body.altcha) return json({ code: 200005, data: { protection: { challengeRequired: true, retryAfterSeconds: 0 } } }, 201);
+        const { challenge, solution } = JSON.parse(Buffer.from(body.altcha, 'base64').toString());
+        const result = await verifySolution({ challenge, solution, deriveKey, hmacSignatureSecret: sensitive, hmacKeySignatureSecret: sensitive });
+        if (!result.verified) return json({ code: 200005 }, 201);
+      }
       return json({ code: 200, data: { accessToken: `Bearer ${adminToken}`, user: { account: 'fixture-admin' } } }, 201);
+    }
+    if (request.url === '/api/login/challenge') {
+      return json({ code: 200, data: await createChallenge({ algorithm: 'PBKDF2/SHA-256', cost: 1000, counter: 700,
+        expiresAt: new Date(Date.now() + 300000), deriveKey, hmacSignatureSecret: sensitive, hmacKeySignatureSecret: sensitive }) }, 201);
     }
     if (request.url === '/admin-fixture') {
       return json({ code: request.headers.authorization === `Bearer ${adminToken}` ? 200 : 401,
@@ -199,8 +211,7 @@ test('redaction preserves password policy and public OAuth authorize URLs while 
 });
 
 test('admin login stores a Bearer for subsequent requests and redacts its echoed value', async () => {
-  const login = await cli(['auth', 'admin-login', '--as', 'admin', '--account', 'fixture-admin', '--password-env', 'ADMIN_PASSWORD',
-    '--captcha-id', 'fixture', '--verify-code', '1234'], { ADMIN_PASSWORD: 'fixture-admin-password' });
+  const login = await cli(['auth', 'admin-login', '--as', 'admin', '--account', 'fixture-admin', '--password-env', 'ADMIN_PASSWORD'], { ADMIN_PASSWORD: 'fixture-admin-password' });
   assert.equal(login.code, 0);
   assert.equal(login.stdout.includes(adminToken), false);
   const check = await cli(['api', 'call', 'GET', '/admin-fixture', '--as', 'admin']);
@@ -209,6 +220,14 @@ test('admin login stores a Bearer for subsequent requests and redacts its echoed
   await cli(['session', 'clear', '--as', 'admin']);
   const cleared = await cli(['api', 'call', 'GET', '/admin-fixture', '--as', 'admin']);
   assert.equal(cleared.result.businessCode, 401);
+});
+test('protected administrator login computes an actual PoW without captcha flags', async () => {
+  const start = requests.length;
+  const login = await cli(['auth', 'admin-login', '--as', 'protected', '--account', 'protected-admin', '--password-env', 'ADMIN_PASSWORD'], { ADMIN_PASSWORD: 'fixture-admin-password' });
+  assert.equal(login.code, 0);
+  assert.deepEqual(requests.slice(start).map(request => request.path), ['/api/login', '/api/login/challenge', '/api/login']);
+  assert.equal(typeof requests.at(-1).body.altcha, 'string');
+  assert.equal(login.stdout.includes(adminToken), false);
 });
 
 test('explicit Bearer injection is scoped to one actor request and is not persisted', async () => {

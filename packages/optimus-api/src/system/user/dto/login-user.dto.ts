@@ -1,6 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsString, IsNotEmpty, MinLength, MaxLength } from "class-validator";
-import { Type } from "class-transformer";
+import { IsString, IsNotEmpty, IsOptional, MaxLength } from "class-validator";
 
 export class LoginUser {
     @ApiProperty({
@@ -9,6 +8,7 @@ export class LoginUser {
     })
     @IsString({ message: "account 类型错误" })
     @IsNotEmpty({ message: "账号不能为空" })
+    @MaxLength(255)
     readonly account: string;
 
     @ApiProperty({ default: "admin", description: "密码" })
@@ -16,14 +16,17 @@ export class LoginUser {
     @IsNotEmpty({ message: "密码不能为空" })
     readonly password: string;
 
-    @ApiProperty({ description: "验证码唯一标识" })
-    @IsString({ message: "验证码 captchaId 类型错误" })
-    @IsNotEmpty({ message: "验证码 captchaId 不能为空" })
-    readonly captchaId: string;
+    @ApiProperty({ required: false, description: "服务端要求时提交的 ALTCHA 计算证明" })
+    @IsOptional()
+    @IsString()
+    @MaxLength(8192)
+    readonly altcha?: string;
+}
 
-    @ApiProperty({ default: "1234", description: "用户输入的验证码" })
-    @MinLength(4, { message: "验证码至少4位喔" })
-    @MaxLength(4, { message: "验证码最大不能超过4位喔" })
-    @Type(() => String)
-    readonly verifyCode: string;
+export class LoginChallengeDto {
+    @ApiProperty({ description: "待登录账号" })
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(255)
+    readonly account: string;
 }

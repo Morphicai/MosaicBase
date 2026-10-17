@@ -5,11 +5,11 @@ import storage from "../shared/utils/storage";
 /**
  * 登录
  */
-export async function login({ account, password, verifyCode, captchaId }) {
+export async function login({ account, password, altcha }) {
     const res = await request({
         type: "post",
         url: "/login",
-        data: { account, password, verifyCode, captchaId },
+        data: { account, password, ...(altcha ? { altcha } : {}) },
     });
 
     if (res.success && res?.data?.user) {
@@ -50,15 +50,8 @@ export async function refreshToken() {
     );
 }
 
-export function getCaptchaImage(data = { width: 100, height: 50 }) {
-    return request(
-        {
-            type: "get",
-            url: "/captcha/img",
-            data,
-        },
-        true,
-    );
+export function getLoginChallenge(account) {
+    return request({ type: "post", url: "/login/challenge", data: { account } }, true);
 }
 
 export function changePassword({ data = {} }) {

@@ -167,8 +167,6 @@ async function main() {
             body: JSON.stringify({
                 account: process.env.ADMIN_ACCOUNT || "admin",
                 password: need("ADMIN_PASSWORD"),
-                captchaId: "x",
-                verifyCode: "0000",
             }),
         });
         const body = await json(res);

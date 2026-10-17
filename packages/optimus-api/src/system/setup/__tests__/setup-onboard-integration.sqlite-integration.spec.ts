@@ -80,7 +80,6 @@ describe("Setup excludes deferred business apps (real SQLite and reachable endpo
         process.env.SQLITE_DATABASE_PATH = sqliteDbPath;
         process.env.NODE_ENV = "e2e";
         process.env.TEST_MODE = "true";
-        process.env.BYPASS_CAPTCHA = "true";
         process.env.CACHE_PROVIDER = "memory";
         process.env.STORAGE_PROVIDER = "memory";
         process.env.PARTNER_SERVICE_BASE_URL = partnerServerBaseUrl;
@@ -121,7 +120,6 @@ describe("Setup excludes deferred business apps (real SQLite and reachable endpo
         delete process.env.SQLITE_DATABASE_PATH;
         delete process.env.NODE_ENV;
         delete process.env.TEST_MODE;
-        delete process.env.BYPASS_CAPTCHA;
         delete process.env.CACHE_PROVIDER;
         delete process.env.STORAGE_PROVIDER;
         delete process.env.PARTNER_SERVICE_BASE_URL;

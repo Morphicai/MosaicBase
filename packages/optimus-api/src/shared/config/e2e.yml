@@ -59,7 +59,6 @@ mail:
 # 测试模式配置
 test:
     mode: ${TEST_MODE:true}
-    bypassCaptcha: ${BYPASS_CAPTCHA:true}
     user:
         account: ${TEST_USER_ACCOUNT:testuser}
         password: ${TEST_USER_PASSWORD:testpass123}

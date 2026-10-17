@@ -10,7 +10,7 @@ const secret = 'synthetic-runtime-only-secret-value-1234567890';
 const valid = () => ({
   NODE_ENV: 'production', PORT: '8084', DATABASE_PROVIDER: 'sqlite', CACHE_PROVIDER: 'memory', AUTH_STATE_PROVIDER: 'database', STORAGE_PROVIDER: 'local',
   SQLITE_DATABASE_PATH: '/data/sqlite/optimus.db', STORAGE_DATA_DIR: '/data/media',
-  DB_SYNCHRONIZE: 'false', TEST_MODE: 'false', BYPASS_CAPTCHA: 'false', BACKUP_ENABLED: 'false',
+  DB_SYNCHRONIZE: 'false', TEST_MODE: 'false', BACKUP_ENABLED: 'false',
   JWT_SECRET: secret, CLIENT_USER_JWT_SECRET: secret, CRYPTO_SECRET: secret, SERVICE_TOKEN_SECRET: secret,
   OPTIMUS_INTERNAL_CALL_SECRET: secret, MOSAIC_PREVIEW_SECRET: secret,
   AUTH_SECRET_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'), AUTH_IDENTIFIER_LOOKUP_KEY: Buffer.alloc(32, 2).toString('base64'),

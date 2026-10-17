@@ -32,13 +32,15 @@ docker compose -f docker-compose.cms.yml ps
 
 Core入口建立默认站点的初始MF/应用配置，应用不存在时创建，已保存的模块选择、启停与服务配置保持。Node产物由Core私网的`/_mosaic/mf/node/{producer}/`提供；browser产物由Portal的`/mf/{producer}/`提供，不增加制品服务。设置`MOSAIC_DEFAULT_COMPOSITION=false`可自行管理组合；自定义appId/owner需明确登记并提供对应专属身份。
 
-Core入口在监听前运行TypeORM版本迁移，`DB_SYNCHRONIZE=false`；Portal/Admin等待Core健康。Core健康实际校验数据库connected与API状态，首次未安装仍可健康；前端健康只表示页面服务进程可响应，业务与权限需单独验收。Core探测使用容器内地址；Portal 使用仅返回公开前缀的内部 Zone 目录，仍按现有 OPTIMUS_INTERNAL_CALL_SECRET 协议读取；所选 Node MF 配置由自身服务身份、显式 shell-config:read 和应用 owner 校验，不向 Portal 分发平台主密钥。默认固定production，关闭TEST_MODE、验证码绕过和延期备份。Portal与Admin在Setup前可报告存活；站点首次成功读取后持有当前配置，Setup前失败不永久缓存为不可恢复状态。
+Core入口在监听前运行TypeORM版本迁移，`DB_SYNCHRONIZE=false`；Portal/Admin等待Core健康。Core健康实际校验数据库connected与API状态，首次未安装仍可健康；前端健康只表示页面服务进程可响应，业务与权限需单独验收。Core探测使用容器内地址；Portal 使用仅返回公开前缀的内部 Zone 目录，仍按现有 OPTIMUS_INTERNAL_CALL_SECRET 协议读取；所选 Node MF 配置由自身服务身份、显式 shell-config:read 和应用 owner 校验，不向 Portal 分发平台主密钥。默认固定production，关闭TEST_MODE和延期备份。Portal与Admin在Setup前可报告存活；站点首次成功读取后持有当前配置，Setup前失败不永久缓存为不可恢复状态。
 
 ## 3. 首次Setup与登录
 
 1. 打开Admin的`/setup`，填写站点名称、管理员账号、密码；姓名和邮箱为可选。
-2. 成功后跳登录页，使用自设账号/密码和实际验证码登录。
+2. 成功后跳登录页，使用自设账号/密码登录；连续失败后按提示完成自动计算验证，无需识图。
 3. 已安装实例拒绝再次初始化；不要为继续使用清空数据库或重跑Setup。
+
+登录保护的阈值、HTTP/API 与 CLI 用法见[管理员登录](ADMIN_LOGIN.md)。无需新增验证码服务、Redis 或密钥；公网必须使用 HTTPS。
 
 新安装系统标签为英文，站点默认en-US并启用zh-CN。Setup站点名称写入英文copy；中文名称/描述独立维护。中文欢迎文章和英文译文分别保存/发布。已有实例的自定义站点语言和内容保持原样。
 

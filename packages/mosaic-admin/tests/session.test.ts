@@ -18,6 +18,9 @@ let setupPayload: Record<string, unknown> = {};
 let mediaUploadBody = "";
 let userWrite: Record<string, unknown> = {};
 let ownProfile: Record<string, string> = {}, personalPassword: Record<string, string> = {};
+let loginCode = 200002;
+let loginProtection: { challengeRequired: boolean; retryAfterSeconds: number } | undefined;
+let challengeCalls = 0;
 const originalApi = process.env.MOSAIC_API_URL, originalOrigin = process.env.MOSAIC_ADMIN_PUBLIC_URL;
 before(async()=>{
   upstream = createServer(async(req,res)=>{
@@ -27,8 +30,8 @@ before(async()=>{
     if(state==="unavailable"){res.writeHead(503,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:503}));return;}
     if(route==="/api/setup/status")return ok({isInitialized:initialized,databaseStatus:{connected:state!=="database-down"},apiStatus:{status:"ok"}});
     if(route==="/api/setup/initialize"){setupPayload=JSON.parse(Buffer.concat(chunks).toString());initialized=true;return ok({builtinSubapps:[]},201);}
-    if(route==="/api/captcha/img")return ok({id:"fixture-captcha",img:"data:image/svg+xml;base64,PHN2Zy8+"});
-    if(route==="/api/login"){loginCalls++;const data=JSON.parse(Buffer.concat(chunks).toString());if(data.password!=="fixture-password"){res.writeHead(201,{"Content-Type":"application/json"});res.end(JSON.stringify({code:200002,msg:"invalid"}));return;}return ok({accessToken:"Bearer "+token,refreshToken:"never-forward"},201);}
+    if(route==="/api/login/challenge"){challengeCalls++;return ok({parameters:{algorithm:"PBKDF2/SHA-256"},signature:"signed"});}
+    if(route==="/api/login"){loginCalls++;const data=JSON.parse(Buffer.concat(chunks).toString());if(data.password!=="fixture-password"){res.writeHead(201,{"Content-Type":"application/json"});res.end(JSON.stringify({code:loginCode,msg:"invalid",data:loginProtection?{protection:loginProtection,secret:"must-not-leak"}:null}));return;}return ok({accessToken:"Bearer "+token,refreshToken:"never-forward"},201);}
     if(route==="/api/auth/introspect"){const body=JSON.parse(Buffer.concat(chunks).toString());return ok(body.token===delegation?{active:true,embed:{scope:"audit-demo",serviceKey:"audit-demo",trustLevel:embedTrust}}:{active:false});}
     if(route.startsWith("/admin/audit-demo/")){gatewayCookie=String(req.headers.cookie||"");gatewayAuthorization=String(req.headers.authorization||"");res.writeHead(200,{"Content-Type":"application/json","Set-Cookie":"mosaic_admin_session=malicious; Path=/"});res.end(JSON.stringify({ok:true}));return;}
     lastAuthorization=String(req.headers.authorization||"");
@@ -82,9 +85,28 @@ after(async()=>{
   if(originalApi===undefined)delete process.env.MOSAIC_API_URL;else process.env.MOSAIC_API_URL=originalApi;
   if(originalOrigin===undefined)delete process.env.MOSAIC_ADMIN_PUBLIC_URL;else process.env.MOSAIC_ADMIN_PUBLIC_URL=originalOrigin;
 });
-beforeEach(()=>{initialized=true;state="ready";adminType=1;permissions=["platform:content:read"];loginCalls=0;articleCalls=0;lastQuery="";process.env.MOSAIC_ADMIN_PUBLIC_URL="http://localhost:8090";});
+beforeEach(()=>{initialized=true;state="ready";adminType=1;permissions=["platform:content:read"];loginCalls=0;articleCalls=0;lastQuery="";loginCode=200002;loginProtection=undefined;challengeCalls=0;process.env.MOSAIC_ADMIN_PUBLIC_URL="http://localhost:8090";});
 const auth={Cookie:SESSION_COOKIE+"="+token};
 const post=(path: string, body: unknown, headers: Record<string,string>={})=>fetch(url+path,{method:"POST",headers:{Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,"Content-Type":"application/json",...headers},body:JSON.stringify(body)});
+test("calculation challenges use same-origin POST with bounded account validation", async () => {
+  assert.equal((await post("/api/login/challenge",{account:"operator"},{Origin:"https://evil.test"})).status,403);
+  assert.equal((await post("/api/login/challenge",{account:""})).status,400);
+  assert.equal(challengeCalls,0);
+  assert.equal((await post("/api/login/challenge",{account:"operator"})).status,200);
+  assert.equal(challengeCalls,1);
+});
+test("login protection exposes only validated retry metadata and a Retry-After header", async () => {
+  loginProtection={challengeRequired:true,retryAfterSeconds:30}; loginCode=200006;
+  const r=await post("/api/session",{account:"operator",password:"incorrect",altcha:"signed-proof"});
+  assert.equal(r.status,429);assert.equal(r.headers.get("retry-after"),"30");
+  assert.deepEqual(await r.json(),{error:"loginRateLimited",protection:loginProtection});
+  loginCode=200005;loginProtection={challengeRequired:true,retryAfterSeconds:0};
+  const challenge=await post("/api/session",{account:"operator",password:"incorrect"});
+  assert.equal(challenge.status,400);assert.deepEqual(await challenge.json(),{error:"challengeRequired",protection:loginProtection});
+  loginProtection.retryAfterSeconds=1000;
+  const malformed=await post("/api/session",{account:"operator",password:"incorrect"});
+  assert.deepEqual(await malformed.json(),{error:"challengeRequired"});
+});
 test("site settings use the shared contract and enforce independent read/write permissions", async () => {
   siteConfig=defaultSiteConfig();siteWrites=0;
   const put=(body: unknown)=>fetch(url+"/api/site",{method:"PUT",headers:{...auth,Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -117,13 +139,13 @@ test("service management accepts the canonical fifty-character key and rejects l
   assert.equal((await update("a".repeat(51))).status,404);assert.equal(serviceWritePath,"");
 });
 test("login sets a host-only HttpOnly session without returning token JSON",async()=>{
-  const r=await post("/api/session",{account:"fixture-account",password:"fixture-password",captchaId:"fixture-captcha",verifyCode:"1111"});
+  const r=await post("/api/session",{account:"fixture-account",password:"fixture-password",});
   assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true});
   const cookie=r.headers.get("set-cookie")!;assert.match(cookie,/HttpOnly/);assert.match(cookie,/SameSite=Lax/);assert.match(cookie,/Path=\//);assert(!cookie.includes("Domain="));
 });
 test("HTTPS configuration produces a Secure cookie",async()=>{
   process.env.MOSAIC_ADMIN_PUBLIC_URL="https://admin.example.test";
-  const r=await post("/api/session",{account:"fixture-account",password:"fixture-password",captchaId:"fixture-captcha",verifyCode:"1111"});
+  const r=await post("/api/session",{account:"fixture-account",password:"fixture-password",});
   assert.match(r.headers.get("set-cookie")!,/; Secure/);
 });
 test("the caller cannot choose upstream authorization or another profile ID",async()=>{
@@ -136,7 +158,7 @@ test("cross-origin writes are rejected before contacting Core",async()=>{
   assert.equal(r.status,403);assert.equal(loginCalls,0);
 });
 test("login validation returns a localized error key without leaking upstream data",async()=>{
-  const r=await post("/api/session",{account:"fixture-account",password:"wrong",captchaId:"fixture-captcha",verifyCode:"1111"});
+  const r=await post("/api/session",{account:"fixture-account",password:"wrong",});
   assert.equal(r.status,400);assert.deepEqual(await r.json(),{error:"invalidLogin"});
 });
 test("expiry clears the session, but an upstream fault preserves it and returns 503",async()=>{

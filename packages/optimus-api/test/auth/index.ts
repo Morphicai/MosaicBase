@@ -16,7 +16,6 @@ export { FileUploadClient, createFileUploadClient } from "./file-upload-client";
 // 认证管理
 export { AuthenticationManager } from "./authentication-manager";
 export { TokenManager } from "./token-manager";
-export { CaptchaHandler } from "./captcha-handler";
 
 // 类型导出
 export type { ApiResponse, RequestOptions } from "./api-client";

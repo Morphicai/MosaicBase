@@ -56,7 +56,7 @@ async function initializeAndLoginAdmin() {
   const login = await requestJson(`${apiOrigin}/api/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ account: adminAccount, password: adminPassword, captchaId: "auth-local-e2e", verifyCode: "1234" }),
+    body: JSON.stringify({ account: adminAccount, password: adminPassword,  }),
   });
   assert.ok(login.data.accessToken, "Administrator login must return an access token");
   return login.data.accessToken;

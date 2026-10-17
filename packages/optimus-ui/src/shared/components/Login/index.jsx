@@ -1,11 +1,15 @@
-import { Row, Col, Form, Input, Button, Card } from "antd";
+import { useState } from "react";
+import LoginChallenge from "./login-challenge";
+import { Form, Input, Button, Card } from "antd";
 import { UserOutlined, LockOutlined, QuestionCircleOutlined } from "@ant-design/icons";
 import useAuth from "../../hooks/useAuth";
 import { BRAND_NAME } from "@mosaic-base/brand";
 import "./style.scss";
 
 export default function Login() {
-  const { login, captchaImaBase64 = {}, onChangeCaptchaImage, isAutoLoggingIn } = useAuth();
+  const { login, challengeRequired, challengeAttempt, isAutoLoggingIn } = useAuth();
+  const [account, setAccount] = useState("");
+  const [proof, setProof] = useState("");
 
   // 如果正在自动登录，显示加载状态
   if (isAutoLoggingIn) {
@@ -36,7 +40,7 @@ export default function Login() {
           labelCol={{ span: 8 }}
           wrapperCol={{ span: 16 }}
           initialValues={{ remember: true }}
-          onFinish={login}
+          onFinish={async values => { await login({ ...values, altcha: proof || undefined }); setProof(""); }}
           autoComplete="off"
         >
           <Form.Item
@@ -51,6 +55,7 @@ export default function Login() {
           >
             <Input
               data-testid="login-account-input"
+              onChange={event => { setAccount(event.target.value); setProof(""); }}
               prefix={
                 <UserOutlined className="site-form-item-icon" />
               }
@@ -77,36 +82,9 @@ export default function Login() {
               placeholder="Password"
             />
           </Form.Item>
-          <Form.Item label="Captcha">
-            <Row gutter={8}>
-              <Col span={15}>
-                <Form.Item
-                  name="verifyCode"
-                  noStyle
-                  rules={[
-                    {
-                      // 开发和测试环境不强制要求验证码
-                      required: process.env.NODE_ENV === 'production',
-                      message:
-                        "Please input the captcha you got!",
-                    },
-                  ]}
-                >
-                  <Input data-testid="login-captcha-input" />
-                </Form.Item>
-              </Col>
-              <Col span={9}>
-                {captchaImaBase64.base64 ? (
-                  <img
-                    data-testid="login-captcha-image"
-                    alt="点击更换验证码"
-                    onClick={onChangeCaptchaImage}
-                    src={captchaImaBase64.base64}
-                  />
-                ) : null}
-              </Col>
-            </Row>
-          </Form.Item>
+          {challengeRequired && <Form.Item wrapperCol={{ offset: 8, span: 16 }}>
+            <LoginChallenge key={`${account}:${challengeAttempt}`} account={account} onProof={setProof} />
+          </Form.Item>}
 
           {/* 开发环境提示信息 */}
           {process.env.NODE_ENV === 'development' && process.env.REACT_APP_DEV_AUTO_LOGIN_ENABLED === 'true' && (
@@ -123,24 +101,10 @@ export default function Login() {
               </div>
             </Form.Item>
           )}
-          {/* 测试环境提示信息 */}
-          {process.env.NODE_ENV !== 'production' && (
-            <Form.Item wrapperCol={{ offset: 8, span: 16 }}>
-              <div style={{
-                background: '#e6f7ff',
-                border: '1px solid #91d5ff',
-                borderRadius: '4px',
-                padding: '8px 12px',
-                fontSize: '12px',
-                color: '#1890ff'
-              }}>
-                ℹ️ 开发/测试模式：验证码非必填
-              </div>
-            </Form.Item>
-          )}
           <Form.Item wrapperCol={{ offset: 8, span: 16 }}>
             <Button
               data-testid="login-submit-button"
+              disabled={challengeRequired && !proof}
               type="primary"
               htmlType="submit"
               style={{ marginRight: '8px' }}

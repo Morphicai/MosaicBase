@@ -56,6 +56,12 @@
     "playwright": "^1.56.1"
   },
   "pnpm": {
+    "packageExtensions": {
+      "@harness-fe/react-jsx@4.0.0": {
+        "peerDependencies": { "@types/react": "*" },
+        "peerDependenciesMeta": { "@types/react": { "optional": true } }
+      }
+    },
     "overrides": {
       "sharp@<0.35.5": "0.35.5",
       "@nestjs/axios>axios": "0.34.0",

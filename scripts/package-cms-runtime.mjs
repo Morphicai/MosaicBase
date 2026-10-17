@@ -118,6 +118,7 @@ export function packageNotices(root, destination) {
         cpSync(join(root, name), join(destination, name));
     for (const path of [
         'packages/mosaic-admin/src/components/ui/LICENSE.md',
+        'packages/mosaic-admin/vendor/ALTCHA_LICENSE.txt',
         'packages/mosaic-admin/vendor/SHADCN_LICENSE.md',
     ]) {
         mkdirSync(dirname(join(destination, path)), { recursive: true });

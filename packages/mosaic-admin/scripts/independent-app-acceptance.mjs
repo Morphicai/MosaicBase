@@ -463,7 +463,6 @@ export async function runIndependentAppAcceptance({
         await reader.goto(origin + "/login");
         await reader.locator("[name=account]").fill("mosaic-editor");
         await reader.locator("[name=password]").fill(password);
-        await reader.locator("[name=verifyCode]").fill("1111");
         await reader.getByRole("button", { name: "登录", exact: true }).click();
         await reader.waitForURL(origin + "/");
         await reader.goto(origin + "/embed/" + adminKey);

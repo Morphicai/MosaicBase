@@ -47,7 +47,7 @@ try {
     corePort = await new Promise((yes, no) => { const timer = setTimeout(() => no(new Error("Core startup timed out")), 90000); core.on("message", message => { if (message.type === "ready") { clearTimeout(timer); yes(message.port); } else if (message.type === "failure") { clearTimeout(timer); no(new Error(message.error)); } }); });
     const password = randomBytes(20).toString("hex");
     await api("setup/initialize", "POST", { account: "admin", password, siteName: "Mosaic Notes acceptance" });
-    const login = await api("login", "POST", { account: "admin", password, captchaId: "isolated-notes", verifyCode: "1111" });
+    const login = await api("login", "POST", { account: "admin", password,  });
     token = login.accessToken.startsWith("Bearer ") ? login.accessToken : `Bearer ${login.accessToken}`;
     const origin = `http://127.0.0.1:${await freePort()}`;
     application = await provisionReferenceSite({ apiUrl: `http://127.0.0.1:${corePort}/api`, token, origin, getIdentity: serviceKey => command("service-identity", { serviceKey }) });

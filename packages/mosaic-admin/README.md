@@ -27,7 +27,7 @@ pnpm dev:admin
 | 路径 | 行为 |
 | --- | --- |
 | `/setup` | 未安装实例创建站点与首个管理员；已安装实例拒绝再次初始化 |
-| `/login` | 验证码与密码登录，失败保留非敏感输入 |
+| `/login` | 账号密码登录，连续失败后计算验证，保留非敏感输入 |
 | `/` | 当前账号与实际可访问的工作区入口 |
 | `/personal`、`/personal#help` | 当前账号资料、自主改密和实际帮助；不需要用户管理权限 |
 | `/articles` | 搜索、语言/状态筛选、分页和译文状态；编辑器提供版本摘要、媒体、译文及发布/撤下 |
@@ -47,6 +47,8 @@ UI 语言通过本地中英文 JSON 切换，独立于文章内容语言。主�
 
 浏览器通过本应用的同源 BFF 登录。JWT 只存入 host-only、HttpOnly、SameSite=Lax Cookie，不返回到页面 JSON 或本地存储。当前身份与权限从 Core 的 `user/me` 白名单响应取得，每次受保护请求仍由 Core 验证。停用、删除与过期主体拒绝访问；普通退出清除本浏览器 Cookie；改密、受控重置递增凭据版本，使旧管理员与短期嵌入身份失效。外部自省缓存按 TTL 感知变化。
 
+正常登录只需要账号密码；同一账号 15 分钟内累计三次凭据失败后，显示 ALTCHA 自动计算和可重试控件，无需识图。挑战本地运行，跟随中英文和主题。规则及限流边界见[管理员登录保护](../../docs/ADMIN_LOGIN.md)。
+
 BFF 按模块白名单开放已交付的内容、媒体、站点、用户、词条、认证控制面和服务治理路由。认证管理保持 Core 的超级管理员边界；服务与词条分别检查读写权限。写请求验证 Origin；请求体不能选择转发地址或 Authorization。未实现的管理页面不进入默认导航。UI 不代替 Core 的最终权限检查。
 
 ## 验证
@@ -61,7 +63,7 @@ pnpm check:ports
 pnpm check:docs
 ```
 
-HTTP测试使用独立上游fixture。当前foundation-acceptance脚本在随机端口、全新临时SQLite启动完整Core和独立后台产物；ui阶段检查真实工作区双语/控件和部分360px布局，并启动临时Portal检查内容/SDK消费。该fixture使用测试环境验证码绕过，不证明production真实验证码或全部页面360/768/1440体验。测试不修改已有站点数据。
+HTTP测试使用独立上游fixture。当前foundation-acceptance脚本在随机端口、全新临时SQLite启动完整Core和独立后台产物；ui阶段检查真实工作区双语/控件和部分360px布局，并启动临时Portal检查内容/SDK消费。该fixture使用真实登录保护策略，不提供固定验证码或旁路；完整 production 安装与计算验证使用 `test:setup`，全部页面360/768/1440体验需另验。测试不修改已有站点数据。
 
 当前脚本使用Playwright Chromium，结果和截图输出到本机临时artifacts目录。基础阶段的旧截图保留在`docs/history/public-build/screenshots/mosaic-admin-foundation/`，不替代当前流程验收。`test:e2e` 已接到上述 foundation-acceptance 脚本，支持同一组阶段环境变量；`test:setup` 单独验证正常 production 安装路径。
 
@@ -106,7 +108,7 @@ pnpm --filter @mosaic-base/core build
 mx-env run --no-global -- pnpm --filter @mosaic-base/admin test:setup
 ```
 
-该命令启动独立 Redis 容器、production Core 和 production 后台，使用临时 SQLite/local 目录及随机秘密。它显示实际验证码图片和临时答案文件路径；读图后将四位验证码写入该文件，继续正常校验，不使用固定验证码或绕过。当前版本验证结束会清理进程、容器及秘密/数据库；失败的私有 runtime 目录供排查，结束后应清理。此验收不代表平台三镜像的 Docker/Compose 空卷部署已经通过。
+该命令启动 production Core 和 production 后台，使用临时 SQLite/local 目录及随机秘密，默认无 Redis。后台在不包含私有 env 的临时目录中构建；验证正常登录、失败后实际浏览器计算、挑战单次使用/重启、双语和主题。完成后清理进程、秘密和数据库；失败时保留的私有 runtime 目录仅供排查，结束后应清理。此模块验收不替代平台三镜像 Docker/Compose 部署验收。
 
 ## 个人账户
 

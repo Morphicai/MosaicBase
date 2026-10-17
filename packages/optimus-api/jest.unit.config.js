@@ -24,8 +24,12 @@ module.exports = {
     collectCoverageFrom: ["**/*.(t|j)s"],
     coverageDirectory: "../coverage",
     testEnvironment: "node",
+    setupFiles: ["<rootDir>/../jest.setup.cjs"],
     moduleNameMapper: {
         ...sharpNativeModules,
+        // Jest 27 cannot resolve this package's exports-only CJS entry points.
+        "^altcha-lib$": "<rootDir>/../node_modules/altcha-lib/dist/cjs/v2/index.js",
+        "^altcha-lib/algorithms/pbkdf2$": "<rootDir>/../node_modules/altcha-lib/dist/cjs/v2/algorithms/pbkdf2.js",
         "^@/(.*)$": "<rootDir>/$1",
         // fast-check@4.x 是纯 ESM 包（package.json `main` 指向 ESM 入口，`exports`
         // 只暴露 CJS 子路径给 `require` 条件），Jest 27 的默认解析器不支持

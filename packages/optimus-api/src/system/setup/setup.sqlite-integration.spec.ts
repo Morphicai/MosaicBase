@@ -35,7 +35,7 @@ import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } from "../../shared/testing/cr
  * 再次 `GET /api/setup/status` → `POST /api/login`，这条链路串联了
  * `InitializationGuard`（全局 APP_GUARD）、`SetupService`、
  * `DatabaseInitializerService`/`SeedRunnerService`、`UserService.login()`/
- * `BaseService.checkImgCaptcha()` 多个真实模块，因此必须引入完整的
+ * `LoginProtectionService` 多个真实模块，因此必须引入完整的
  * `AppModule`（`Test.createTestingModule({ imports: [AppModule] }).compile()`），
  * 不能像 `category.sqlite-integration.spec.ts` 那样只注册单个 entity。
  *
@@ -44,19 +44,8 @@ import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } from "../../shared/testing/cr
  * `-shm`/`-wal` 附属文件（better-sqlite3 默认 journal 模式不是 WAL，但即使切换到
  * WAL 也不会遗留资源——一并清理是防御性写法，不依赖具体 journal 模式假设）。
  *
- * 环境变量隔离：与 `category.sqlite-integration.spec.ts`/
- * `initialize-system-rollback.property.spec.ts` 同样的教训——
- * `DATABASE_PROVIDER`/`SQLITE_DATABASE_PATH`/`NODE_ENV`/`TEST_MODE`/
- * `BYPASS_CAPTCHA` 都是进程级环境变量，`afterAll` 必须清理，否则会污染同一个
- * Jest worker 里后续运行的其它测试文件（`jest.unit.config.js` 用
- * `--runInBand`，所有测试文件共享一个进程）。
- *
- * 验证码绕过：`TestModeDetector.shouldBypassCaptcha()` 要求
- * `NODE_ENV=e2e`（或 `TEST_MODE=true`）且 `BYPASS_CAPTCHA=true` 同时成立；
- * `LoginUser` DTO 的 `captchaId`/`verifyCode` 仍然要求非空且 `verifyCode`
- * 长度 4-8（`@MinLength(4)`/`@MaxLength(4)`——实际是固定 4 位），因此登录请求体
- * 仍然传占位值（`captchaId: "test-captcha-id"`, `verifyCode: "1234"`），
- * 只是 `BaseService.checkImgCaptcha()` 在测试模式下不会真正校验其内容。
+ * 环境变量在 afterAll 恢复。正常账号密码登录使用真实保护策略，
+ * 安装后的登录阈值与转发头检查使用真实保护策略，无测试直通。
  *
  * `SetupService.getCurrentEnvironment()` 在 `NODE_ENV=e2e` 时把当前环境固定
  * 判定为 `"e2e"`——这与 `initialize-system-rollback.property.spec.ts` 每次迭代
@@ -80,7 +69,6 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
         process.env.SQLITE_DATABASE_PATH = sqliteDbPath;
         process.env.NODE_ENV = "e2e";
         process.env.TEST_MODE = "true";
-        process.env.BYPASS_CAPTCHA = "true";
         process.env.CACHE_PROVIDER = "memory";
         process.env.STORAGE_PROVIDER = "memory";
 
@@ -117,7 +105,6 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
         delete process.env.SQLITE_DATABASE_PATH;
         delete process.env.NODE_ENV;
         delete process.env.TEST_MODE;
-        delete process.env.BYPASS_CAPTCHA;
         delete process.env.CACHE_PROVIDER;
         delete process.env.STORAGE_PROVIDER;
 
@@ -188,13 +175,31 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
             .send({
                 account: adminAccount,
                 password: adminPassword,
-                captchaId: "test-captcha-id",
-                verifyCode: "1234",
             })
             .expect(201);
 
         expect(response.body.code).toBe(200);
         expect(response.body.data).toBeDefined();
         expect(response.body.data.accessToken).toBeDefined();
+    });
+
+    it("管理员登录按真实策略触发挑战，伪造转发头不能绕过账号限流", async () => {
+        for (let i = 0; i < 10; i++) {
+            const response = await request(app.getHttpServer()).post("/api/login")
+                .set("X-Forwarded-For", `203.0.113.${i + 1}`)
+                .send({ account: "not-installed-limit", password: "incorrect-password" });
+            expect(response.body.code).toBe(i < 3 ? 200002 : 200005);
+            expect(response.body.data.protection.challengeRequired).toBe(i >= 2);
+        }
+        const blocked = await request(app.getHttpServer()).post("/api/login")
+            .set("X-Forwarded-For", "198.51.100.1")
+            .send({ account: "not-installed-limit", password: "incorrect-password" });
+        expect(blocked.body.code).toBe(200006);
+        expect(blocked.body.data.protection.retryAfterSeconds).toBeGreaterThan(0);
+        expect(blocked.body.data.protection.retryAfterSeconds).toBeLessThanOrEqual(60);
+        const challenge = await request(app.getHttpServer()).post("/api/login/challenge").send({ account: "not-installed-limit" });
+        expect(challenge.body.code).toBe(200);
+        expect(challenge.body.data.parameters.algorithm).toBe("PBKDF2/SHA-256");
+        await request(app.getHttpServer()).get("/api/captcha/img").expect(404);
     });
 });

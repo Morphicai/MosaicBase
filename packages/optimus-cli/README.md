@@ -59,7 +59,7 @@ pnpm --silent optimus api call GET /api/your-endpoint --header 'X-App-Id=sample'
 ```bash
 mx-env run --no-global -f .env.auth-e2e.local -- node packages/optimus-cli/bin/optimus.mjs \
   auth admin-login --as admin --account-env AUTH_E2E_ADMIN_ACCOUNT \
-  --password-env AUTH_E2E_ADMIN_PASSWORD --captcha-id cli-dev --verify-code 1234 --json
+  --password-env AUTH_E2E_ADMIN_PASSWORD --json
 
 pnpm --silent optimus api call GET /api/auth/control/summary --as admin --json
 
@@ -71,7 +71,7 @@ pnpm --silent optimus auth refresh --as user-a --json
 pnpm --silent optimus auth begin --realm default-client --connection google-main --as user-a --json
 ```
 
-管理员验证码输入由服务器实际策略决定；示例 `1234` 只适用于服务器允许开发环境直通的情形。`auth password` 复用 Auth SDK 的配置查找、begin、complete、session 流程；报告的 `calls` 保留每一步实际 HTTP 结果。`auth begin` 只发起授权并返回 URL，不代替用户完成真实 Google 登录。
+管理员正常登录仅提交账号密码，服务端要求挑战时 CLI 获取并计算真实 ALTCHA 证明，不使用固定码或环境旁路。`auth password` 复用 Auth SDK 的配置查找、begin、complete、session 流程；报告的 `calls` 保留每一步实际 HTTP 结果。`auth begin` 只发起授权并返回 URL，不代替用户完成真实 Google 登录。
 
 ## 结果与退出码
 

@@ -12,7 +12,7 @@
 - **THEN** `GET /api/order/list` SHALL 转发为服务的 `GET /list`
 
 #### Scenario: 平台路由保持平台所有权
-- **WHEN** 平台新增或维护 `/api/captcha/img` 这类自身路由
+- **WHEN** 平台新增或维护 `/api/login/challenge` 这类自身路由
 - **THEN** Gateway SHALL 旁路该路径，不能要求在服务目录中伪造一个业务服务登记
 
 #### Scenario: 停用 scope 停止全部入口

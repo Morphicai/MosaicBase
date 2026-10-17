@@ -18,7 +18,6 @@ export interface TestEnvironmentInfo {
         timeout: number;
     };
     authConfig: {
-        bypassCaptcha: boolean;
         testUser: string;
         testAdmin: string;
     };
@@ -47,7 +46,6 @@ export class TestEnvironmentHelper {
                 timeout: parseInt(process.env.API_TEST_TIMEOUT || "30000", 10),
             },
             authConfig: {
-                bypassCaptcha: TestModeDetector.shouldBypassCaptcha(),
                 testUser: process.env.TEST_USER_ACCOUNT || "testuser",
                 testAdmin: process.env.TEST_ADMIN_ACCOUNT || "testadmin",
             },
@@ -91,11 +89,6 @@ export class TestEnvironmentHelper {
             }
         }
 
-        // 检查验证码绕过配置
-        if (!info.authConfig.bypassCaptcha) {
-            warnings.push("Captcha bypass is not enabled in e2e mode");
-        }
-
         return {
             valid: errors.length === 0,
             errors,
@@ -118,7 +111,6 @@ export class TestEnvironmentHelper {
         console.log(`   Storage: ${info.storageConfig.provider}`);
         console.log(`   Memory Storage: ${info.storageConfig.useMemoryStorage ? "✅" : "❌"}`);
         console.log(`   API URL: ${info.apiConfig.baseUrl}`);
-        console.log(`   Bypass Captcha: ${info.authConfig.bypassCaptcha ? "✅" : "❌"}`);
         console.log(`   Test User: ${info.authConfig.testUser}`);
 
         if (validation.errors.length > 0) {
@@ -168,7 +160,6 @@ export class TestEnvironmentHelper {
         const defaultTestVars = {
             NODE_ENV: "e2e",
             TEST_MODE: "true",
-            BYPASS_CAPTCHA: "true",
             DB_LOGGING: "false",
             DB_SYNCHRONIZE: "true",
         };

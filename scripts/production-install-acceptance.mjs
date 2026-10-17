@@ -299,69 +299,29 @@ try {
     );
     await page.locator("[name=account]").fill(account);
     await page.locator("[name=password]").fill(password);
-    await check("production login rejects an unknown captcha", async () => {
+    await check("production failure threshold requires a real calculation proof", async () => {
+        for (let i = 0; i < 3; i++) {
+            const response = await page.request.post(origin + "/api/session", {
+                headers: { Origin: origin }, data: { account, password: "incorrect-password" },
+            });
+            assert.equal(response.status(), 400);
+            assert.equal((await response.json()).protection.challengeRequired, i === 2);
+        }
         const response = await page.request.post(origin + "/api/session", {
-            headers: { Origin: origin },
-            data: {
-                account,
-                password,
-                captchaId: "unknown",
-                verifyCode: "1111",
-            },
+            headers: { Origin: origin }, data: { account, password },
         });
         assert.equal(response.status(), 400);
-        assert.equal((await response.json()).error, "invalidCaptcha");
+        assert.equal((await response.json()).error, "challengeRequired");
     });
-    let authenticated = false;
-    for (let attempt = 1; attempt <= 3 && !authenticated; attempt++) {
-        const captchaPath = join(
-                artifacts,
-                "container-captcha-" + attempt + ".png",
-            ),
-            answerPath = join(artifacts, "captcha-answer.txt");
-        await page
-            .getByRole("img", { name: "Verification code", exact: true })
-            .screenshot({ path: captchaPath, scale: "device" });
-        console.log("CAPTCHA_IMAGE " + captchaPath);
-        console.log("CAPTCHA_ANSWER_FILE " + answerPath);
-        for (let i = 0; !existsSync(answerPath) && i < 480; i++)
-            await delay(500);
-        assert(
-            existsSync(answerPath),
-            "Read the real captcha image before the deadline.",
-        );
-        const answer = readFileSync(answerPath, "utf8").trim();
-        rmSync(answerPath);
-        assert.match(answer, /^\d{4}$/);
-        const oldImage = await page
-            .getByRole("img", { name: "Verification code", exact: true })
-            .getAttribute("src");
-        await page.locator("[name=verifyCode]").fill(answer);
-        const [result] = await Promise.all([
-            page.waitForResponse(
-                (response) =>
-                    response.url().endsWith("/api/session") &&
-                    response.request().method() === "POST",
-            ),
-            page.getByRole("button", { name: "Sign in", exact: true }).click(),
-        ]);
-        authenticated = result.ok();
-        if (!authenticated) {
-            assert.equal((await result.json()).error, "invalidCaptcha");
-            console.log("CAPTCHA_RETRY " + attempt);
-            await page.waitForFunction(
-                (previous) =>
-                    document
-                        .querySelector('img[alt="Verification code"]')
-                        ?.getAttribute("src") !== previous,
-                oldImage,
-            );
-        }
-    }
-    assert(authenticated, "Actual rendered captcha was not entered correctly.");
+    // The page learns the server requirement on submission and computes locally.
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.locator("altcha-widget").waitFor();
+    await page.waitForFunction(() => document.querySelector('altcha-widget')?.getState() === 'verified');
+    await page.locator('[name=password]').fill(password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.waitForURL(origin + "/");
     await check(
-        "real captcha login returns a safe authenticated administrator without fixed test credentials",
+        "real calculation login returns a safe authenticated administrator without fixed test credentials",
         async () => {
             assert.equal((await request("me")).account, account);
             const cookie = (await context.cookies()).find(
@@ -768,6 +728,4 @@ try {
         allowFailure: true,
     }).catch(() => {});
     rmSync(privateKey, { force: true });
-    if (existsSync(join(artifacts, "captcha-answer.txt")))
-        rmSync(join(artifacts, "captcha-answer.txt"));
 }

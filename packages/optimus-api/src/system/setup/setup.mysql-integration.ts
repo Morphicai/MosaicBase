@@ -90,7 +90,6 @@ import type { AppModule as AppModuleType } from "../../app.module";
  * === 环境变量隔离 ===
  * `DATABASE_HOST`/`DATABASE_PORT`/`DATABASE_USERNAME`/`DATABASE_PASSWORD`/
  * `DATABASE_NAME`/`DB_HOST`/`DB_PORT`/`DB_USERNAME`/`DB_PASSWORD`/
- * `DB_DATABASE`/`NODE_ENV`/`TEST_MODE`/`BYPASS_CAPTCHA` 都是进程级环境变量，
  * `afterAll` 清理，避免污染同一个 Jest worker 里后续运行的其它测试文件
  * （`jest.unit.config.js` 用 `--runInBand`）。本文件不会被 `testMatch`
  * 捡到，因此在 `npm run test` 常规回归里不会被执行，但手动单独运行时仍需
@@ -152,7 +151,6 @@ describe("Setup 安装向导 MySQL 集成测试（现状默认路径回归，Req
         // 产生的 "e2e" 环境记录冲突（见头注释「synchronize」一节）。
         process.env.NODE_ENV = "e2e";
         process.env.TEST_MODE = "true";
-        process.env.BYPASS_CAPTCHA = "true";
         // SetupService.getCurrentEnvironment() 在 NODE_ENV=e2e 时固定判定
         // 为 "e2e"，不读这个变量——但本文件仍然设置它，作为"专属字符串"的
         // 意图记录（任务描述第 4 点），且如果未来 getCurrentEnvironment()
@@ -196,7 +194,6 @@ describe("Setup 安装向导 MySQL 集成测试（现状默认路径回归，Req
         delete process.env.DB_DATABASE;
         delete process.env.NODE_ENV;
         delete process.env.TEST_MODE;
-        delete process.env.BYPASS_CAPTCHA;
         delete process.env.ONBOARDING_INTEGRATION_ENV;
     }, 30000);
 
@@ -230,17 +227,12 @@ describe("Setup 安装向导 MySQL 集成测试（现状默认路径回归，Req
     });
 
     it("POST /api/login 用刚创建的账号密码应登录成功并返回 token", async () => {
-        // 同上：`BaseController.login()` 也没有 `@HttpCode(200)`，POST 的
-        // NestJS 默认 HTTP 状态码是 201。`captchaId`/`verifyCode` 仍然传
-        // 占位值——`BYPASS_CAPTCHA=true` 只是跳过内容校验，DTO 校验要求
-        // 这两个字段非空（`verifyCode` 固定 4 位）。
+        // 正常登录使用真实保护策略，不依赖固定码或测试直通。
         const response = await request(app.getHttpServer())
             .post("/api/login")
             .send({
                 account: adminAccount,
                 password: adminPassword,
-                captchaId: "test-captcha-id",
-                verifyCode: "1234",
             })
             .expect(201);
 

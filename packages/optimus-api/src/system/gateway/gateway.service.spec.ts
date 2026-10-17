@@ -92,7 +92,7 @@ describe("GatewayService", () => {
             "/api/site?mode=read",
             "/api/login",
             "/api/register",
-            "/api/captcha/img",
+            "/api/login/challenge",
             "/api/update/token",
             "/api/m/contact",
             "/api/metrics-lite",

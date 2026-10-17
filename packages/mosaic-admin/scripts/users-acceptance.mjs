@@ -11,7 +11,7 @@ export async function runUsersAcceptance({ page, browser, origin, apiPort, root,
   const roleRow = () => page.locator('tr').filter({ hasText: roleName });
   const userRow = () => page.locator('tr').filter({ hasText: account });
   const save = async () => { await dialog().getByRole('button', { name: 'Save', exact: true }).click(); await dialog().waitFor({ state: 'hidden' }); };
-  const signIn = async (target, value) => { await target.goto(origin + '/login'); await target.locator('[name=account]').fill(account); await target.locator('[name=password]').fill(value); await target.locator('[name=verifyCode]').fill('1111'); await target.getByRole('button', { name: /^(登录|Sign in)$/ }).click(); await target.waitForURL(origin + '/'); };
+  const signIn = async (target, value) => { await target.goto(origin + '/login'); await target.locator('[name=account]').fill(account); await target.locator('[name=password]').fill(value);  await target.getByRole('button', { name: /^(登录|Sign in)$/ }).click(); await target.waitForURL(origin + '/'); };
   await page.goto(origin + '/roles'); await page.getByRole('button', { name: 'New role', exact: true }).click();
   await dialog().getByLabel('Name', { exact: true }).fill(roleName); await dialog().getByRole('button', { name: 'Create', exact: true }).click(); await dialog().waitFor({ state: 'hidden' });
   await check('role creation persists an empty role and editing persists its description', async () => {

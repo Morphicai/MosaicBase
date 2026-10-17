@@ -38,8 +38,6 @@ async function verifyTestDatabase() {
     const response = await axios.post(`${API_URL}/api/login`, {
       account: 'admin',
       password: 'admin',
-      verifyCode: '1234',
-      captchaId: 'test',
     });
     console.log(response)
     if (response.data.code === 200) {

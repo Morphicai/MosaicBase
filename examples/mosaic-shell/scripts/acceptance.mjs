@@ -58,7 +58,7 @@ try {
   });
   const password = randomBytes(20).toString('hex');
   await api('setup/initialize', { method: 'POST', body: { account: 'admin', password, siteName: 'Shell acceptance' } });
-  const login = await api('login', { method: 'POST', body: { account: 'admin', password, captchaId: 'isolated-shell', verifyCode: '1111' } });
+  const login = await api('login', { method: 'POST', body: { account: 'admin', password,  } });
   const token = login.accessToken.startsWith('Bearer ') ? login.accessToken : `Bearer ${login.accessToken}`;
   const entry = await api('system/i18n/entries', { method: 'POST', token, body: { namespace: 'shell-p1', key: 'greeting', translations: { 'en-US': 'Real platform message v1', 'zh-CN': '真实平台词条 v1' } } });
   mf = await serveNodeMf();
@@ -296,7 +296,7 @@ try {
   await check('read-only operator sees configuration but cannot write through Core or admin BFF', async () => {
     const fixture = await command('prepare');
     await command('permissions', { perms: ['platform:service:read'] });
-    const login = await api('login', { method: 'POST', body: { account: fixture.editorAccount, password: requireCore('./dist/src/shared/testing/credentials').TEST_ADMIN_PASSWORD, captchaId: 'isolated-shell', verifyCode: '1111' } });
+    const login = await api('login', { method: 'POST', body: { account: fixture.editorAccount, password: requireCore('./dist/src/shared/testing/credentials').TEST_ADMIN_PASSWORD,  } });
     const readerToken = login.accessToken.replace(/^Bearer /, '');
     await denied('system/federation/modules', { method: 'POST', token: `Bearer ${readerToken}`, status: 403, body: { key: 'forbidden' } });
     const context = await browser.newContext();

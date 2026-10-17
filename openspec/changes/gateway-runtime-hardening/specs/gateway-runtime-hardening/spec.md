@@ -5,9 +5,9 @@
 Gateway SHALL 识别平台自身 API 的一级路径并将其交给平台服务处理；平台路由不得被解释为
 未知业务 scope。除平台路由和已登记 scope 外的 Gateway 前缀请求 SHALL fail-closed。
 
-#### Scenario: 平台验证码接口旁路 Gateway
-- **WHEN** 客户端请求 `/api/captcha/img`
-- **THEN** 请求 SHALL 到达 `optimus-api` 的验证码 Controller，并不得返回“Gateway 路由不可用”
+#### Scenario: 平台登录挑战接口旁路 Gateway
+- **WHEN** 客户端请求 `/api/login/challenge`
+- **THEN** 请求 SHALL 到达 `optimus-api` 的登录挑战 Controller，并不得返回“Gateway 路由不可用”
 
 #### Scenario: 未知业务 scope 拒绝
 - **WHEN** 客户端请求 `/api/not-exists/test`

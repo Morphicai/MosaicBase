@@ -12,7 +12,7 @@ import ms from "ms";
 import { randomBytes } from "crypto";
 
 import { RoleService } from "../role/role.service";
-import { BaseService } from "./base.service";
+import { LoginProtectionService } from "./login-protection.service";
 import { ResultData } from "../../shared/utils/result";
 import { AppHttpCode } from "../../shared/enums/code.enum";
 import { validPhone, validEmail } from "../../shared/utils/validate";
@@ -48,7 +48,7 @@ export class UserService {
         @Inject(RoleService)
         private readonly roleService: RoleService,
         private readonly config: ConfigService,
-        private readonly baseService: BaseService,
+        private readonly protection: LoginProtectionService,
         private readonly jwtService: JwtService,
     ) {}
 
@@ -137,14 +137,12 @@ export class UserService {
      * 登录
      * account 有可能是 帐号/手机/邮箱
      */
-    async login(loginUser: LoginUser): Promise<ResultData> {
-        const { account, password, captchaId, verifyCode } = loginUser;
+    async login(loginUser: LoginUser, peer = "internal"): Promise<ResultData> {
+        const { password, altcha } = loginUser;
+        const account = loginUser.account.trim();
         let user = null;
-        const isAllowUser = await this.baseService.checkImgCaptcha(captchaId, verifyCode);
-
-        if (!isAllowUser) {
-            return ResultData.fail(AppHttpCode.SERVICE_GEN_IMAGE_CAPTCHA_ERROR, "验证码错误");
-        }
+        const blocked = await this.protection.beforeLogin(account, peer, altcha);
+        if (blocked) return blocked;
 
         const findUser = (where = {}) => {
             return this.userRepo
@@ -178,17 +176,18 @@ export class UserService {
         }
 
         if (!user) {
-            return ResultData.fail(AppHttpCode.USER_PASSWORD_INVALID, "帐号或密码错误");
+            return ResultData.fail(AppHttpCode.USER_PASSWORD_INVALID, "帐号或密码错误", { protection: await this.protection.failed(account) });
         }
         const checkPassword = await compare(password, user.password);
         delete user.password;
         if (!checkPassword) {
-            return ResultData.fail(AppHttpCode.USER_PASSWORD_INVALID, "帐号或密码错误");
+            return ResultData.fail(AppHttpCode.USER_PASSWORD_INVALID, "帐号或密码错误", { protection: await this.protection.failed(account) });
         }
         if (user.status === 0) {
             return ResultData.fail(AppHttpCode.USER_ACCOUNT_FORBIDDEN, "您已被禁用，如需正常使用请联系管理员");
         }
 
+        await this.protection.succeeded(account);
         const data = this.genToken({ id: String(user.id), credentialVersion: user.credentialVersion });
         // 获取角色 IDS
         const roleIds = await this.roleService.findRoleIdsByUserId(user.id);

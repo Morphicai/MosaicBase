@@ -31,7 +31,6 @@ Options:
   --identifier-kind KIND    username | email | phone (default username)
   --password-env KEY        Environment key containing the password (no literal passwords)
   --account NAME | --account-env KEY   Admin account
-  --captcha-id ID --verify-code CODE   Administrator login captcha input
   --bearer-env KEY           Inject a Bearer for this named actor request only
   --header NAME=VALUE        Repeatable non-sensitive HTTP header
   --header-env NAME=KEY      Repeatable header read from environment; credential headers use --bearer-env
@@ -55,7 +54,7 @@ Redirects are not followed. No automatic write retries, environment creation or 
 const optionTypes = {
   help: { type: 'boolean', short: 'h' }, json: { type: 'boolean' }, 'body-stdin': { type: 'boolean' },
   ...Object.fromEntries(['as', 'realm', 'connection', 'identifier', 'identifier-kind', 'password-env', 'account',
-    'account-env', 'captcha-id', 'verify-code', 'bearer-env', 'body-file', 'body-env', 'body-template', 'cdp-env', 'context-index', 'timeout-ms', 'expect-status'].map((key) => [key, { type: 'string' }])),
+    'account-env', 'bearer-env', 'body-file', 'body-env', 'body-template', 'cdp-env', 'context-index', 'timeout-ms', 'expect-status'].map((key) => [key, { type: 'string' }])),
   header: { type: 'string', multiple: true }, 'header-env': { type: 'string', multiple: true },
 };
 const shared = ['help', 'json', 'as', 'bearer-env', 'header', 'header-env', 'timeout-ms', 'expect-status'];
@@ -64,7 +63,7 @@ const commandOptions = {
   'auth methods': ['realm'], 'auth begin': ['realm', 'connection'],
   'auth password': ['realm', 'connection', 'identifier', 'identifier-kind', 'password-env'],
   'auth session': [], 'auth refresh': ['realm'], 'auth logout': ['realm'],
-  'auth admin-login': ['account', 'account-env', 'password-env', 'captcha-id', 'verify-code'],
+  'auth admin-login': ['account', 'account-env', 'password-env'],
   'session show': [], 'session clear': [],
   'session import-browser': ['cdp-env', 'context-index'],
   'admin reset-password': [],

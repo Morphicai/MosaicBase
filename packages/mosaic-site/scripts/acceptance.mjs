@@ -42,7 +42,7 @@ try {
   });
   const password = randomBytes(20).toString('hex');
   await api('setup/initialize', { method: 'POST', body: { account: 'admin', password, siteName: 'Reference site acceptance' } });
-  const login = await api('login', { method: 'POST', body: { account: 'admin', password, captchaId: 'isolated-reference-site', verifyCode: '1111' } });
+  const login = await api('login', { method: 'POST', body: { account: 'admin', password,  } });
   adminToken = login.accessToken.startsWith('Bearer ') ? login.accessToken : `Bearer ${login.accessToken}`;
   const origin = `http://127.0.0.1:${await freePort()}`;
   application = await provisionReferenceSite({ apiUrl: `http://127.0.0.1:${port}/api`, token: adminToken, origin, getIdentity: serviceKey => command('service-identity', { serviceKey }) });
