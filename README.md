@@ -12,7 +12,7 @@
 | 账号与治理 | Setup、账号/角色、认证接入、服务登记/启停与受控嵌入管理 |
 | 应用开发 | 业务、认证和服务端 SDK，独立持久化 Notes 示例与应用开发 Skill |
 
-首次公开 alpha 尚未发布，仓库当前仍为私有。已验收的默认生产组合为 Linux arm64、Node 22、SQLite、本地媒体存储与数据库认证状态，Redis为可选后端。完整 C 端 Zone 用户流程、仓库外应用/package 交付与公开发布仍在计划中，具体状态见[交付范围](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。
+首次公开 alpha 尚未发布，仓库当前仍为私有。已验收的默认生产组合为 Linux arm64、Node 22、SQLite、本地媒体存储与数据库认证状态，Redis为可选后端。独立Shell/MF、参考站点与Notes用户流程已交付；仓库外应用/package交付与公开发布仍单独推进，具体状态见[交付范围](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。
 
 ## 自部署
 
@@ -35,7 +35,7 @@ mx-env run --no-global -- pnpm dev:next
 mx-env run --no-global -- pnpm dev:admin
 ```
 
-管理后台 `http://localhost:8090`、API `http://localhost:8084`、C 端 `http://localhost:8086`。首次通过后台 `/setup` 创建管理员。旧后台 8082 和可选 Better Auth 服务不属于以上最小开发组合，全部应用端口见[端口登记](docs/PORT_ALLOCATION.md)。
+管理后台 `http://localhost:8090`、API `http://localhost:8084`、C 端 `http://localhost:8086`。首次通过后台`/setup`创建管理员。源码开发不会自动执行Docker的默认组合入口：按[参考站点配置](packages/mosaic-site/README.md#配置与启动)构建MF、启动内部Node产物源、登记映射并提供服务自身身份，再体验C端。旧后台 8082 和可选 Better Auth 服务不属于以上最小开发组合，全部应用端口见[端口登记](docs/PORT_ALLOCATION.md)。
 
 后台运行与操作见 [Admin](packages/mosaic-admin/README.md)，C 端页面与 SDK 消费见 [参考站点](packages/mosaic-site/README.md)，服务端接入见 [Portal](packages/optimus-next/README.md)。自由扩展使用[应用接入指南](docs/APPLICATIONS.md)、[独立持久化应用](examples/mosaic-notes/README.md)及[应用开发 Skill](.agents/skills/mosaic-app-development/SKILL.md)。
 

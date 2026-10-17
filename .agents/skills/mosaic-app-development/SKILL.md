@@ -34,6 +34,7 @@ node .agents/skills/mosaic-app-development/scripts/create-app.mjs --key mosaic-j
 - 公开SSR客户端不带用户Cookie，按请求memo；带身份的ServerAuthSDK按请求创建。应用资源要声明自己的项目/目录策略，不因跨项目403而放宽Guard。
 - 检查真实Gateway签名/Plane/audience，业务写入继续检查限定身份及业务权限。入口可见不等于写权限；主管理员令牌不能交给子应用。管理页遵守既有source/origin、opaque sandbox与续期协议。
 - 当前registry一行只有一个entryType；页面Zone和嵌入管理入口需要按参考分别登记并指向同一后端。Portal目录发现有TTL，实际Gateway每次重新检查启停。iframe不等于module loader，公开同源Zone也不具备opaque隔离。
+- 交付容器必须验证生产依赖闭包：Next被外置的MF runtime需从应用包直接解析，零构建包的main脚本不能漏装。站点配置在Setup后首次使用加载，安装前失败不能永久缓存；模板或本机node_modules能跑不代表镜像可用。
 - 应用自有数据库/媒体持久化、安装幂等和重启恢复是应用自己的交付内容。参考安装端点没有远程身份协议，必须限制原始服务端口；不要把它开放成公网管理API。
 
 ## 以实际行为结束任务

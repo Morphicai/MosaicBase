@@ -32,6 +32,7 @@ COPY packages/server-sdk/package.json packages/server-sdk/
 COPY packages/permission/package.json packages/permission/
 COPY packages/platform-permissions/package.json packages/platform-permissions/
 COPY packages/site-contract/package.json packages/site-contract/
+COPY examples/mosaic-notes/package.json examples/mosaic-notes/
 
 # 用 cache mount 安装依赖；workspace 链接指向构建产物，--frozen-lockfile 保证可复现
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
@@ -39,7 +40,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     --filter @mosaic-base/core... --filter @mosaic-base/brand... --filter @mosaic-base/cache-contract... --filter @mosaic-base/cache-redis... --filter @mosaic-base/common... \
     --filter @mosaic-base/database-config... --filter @mosaic-base/permission... --filter @mosaic-base/platform-permissions... --filter @mosaic-base/site-contract... \
     --filter @mosaic-base/auth-sdk... --filter @mosaic-base/auth-ui... --filter @mosaic-base/client-sdk... \
-    --filter @mosaic-base/portal... --filter @mosaic-base/admin... --filter @mosaic-base/auth-provider-contract...
+    --filter @mosaic-base/portal... --filter @mosaic-base/admin... --filter @mosaic-base/auth-provider-contract... --filter @mosaic-base/notes-example...
 
 # ── 构建层：编译各包（common 必须先构建，workspace 链接指向其产物） ──
 
@@ -60,6 +61,7 @@ RUN pnpm --filter @mosaic-base/common run build \
     && pnpm --filter @mosaic-base/auth-sdk run build:mf \
     && pnpm --filter @mosaic-base/auth-ui run build \
     && pnpm --filter @mosaic-base/client-sdk run build:mf \
+    && pnpm --filter @mosaic-base/notes-example run build \
     && pnpm --filter @mosaic-base/core run build \
     && pnpm --filter @mosaic-base/reference-site run build \
     && pnpm --filter @mosaic-base/portal run build \
@@ -68,7 +70,7 @@ RUN pnpm --filter @mosaic-base/common run build \
 # Keep dependency versions frozen; pnpm9 deploy re-resolves injected workspace peers.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     CI=true pnpm install --prod --frozen-lockfile --offline --ignore-scripts --store-dir=/pnpm/store \
-    --filter @mosaic-base/core... --filter @mosaic-base/portal... --filter @mosaic-base/admin... \
+    --filter @mosaic-base/core... --filter @mosaic-base/portal... --filter @mosaic-base/admin... --filter @mosaic-base/notes-example... \
     && node scripts/package-cms-runtime.mjs
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -79,7 +81,7 @@ FROM node:22.23.3-alpine AS runtime-base
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 RUN apk upgrade --no-cache \
-    && mkdir -p /data/sqlite /data/media /app/logs && chown -R node:node /data /app
+    && mkdir -p /data/sqlite /data/media /data/notes /data/identities/mosaic-site /data/identities/mosaic-notes /app/logs && chown -R node:node /data /app
 USER node
 
 # Keep the Redis 7.4 protocol and license, with patched Alpine packages.
@@ -88,7 +90,7 @@ FROM runtime-base AS core
 COPY --from=builder --chown=node:node /out/core ./
 WORKDIR /app/packages/optimus-api
 EXPOSE 8084
-CMD ["node", "dist/src/main.js"]
+CMD ["node", "/app/deploy/runtime/core.mjs"]
 
 USER root
 RUN apk add --no-cache su-exec

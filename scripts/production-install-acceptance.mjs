@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
+import { createServer as httpsServer, request as httpsRequest } from 'node:https';
+import { request as httpRequest } from 'node:http';
+import { Readable } from 'node:stream';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 const root = resolve(import.meta.dirname, "..");
@@ -12,6 +15,7 @@ assert(
     "Finish the selected application images first.",
 );
 const artifacts = mkdtempSync(join(state.artifacts, "install-"));
+process.umask(0o077);
 console.log("INSTALL_ARTIFACTS " + artifacts);
 const safeEnv = Object.fromEntries(
     ["PATH", "HOME", "TMPDIR", "LANG", "DOCKER_HOST", "DOCKER_CONTEXT"]
@@ -49,8 +53,26 @@ const freePort = () =>
         });
     });
 const [portalPort, adminPort] = await Promise.all([freePort(), freePort()]);
-const portalOrigin = "http://localhost:" + portalPort,
-    origin = "http://localhost:" + adminPort;
+const certificate = join(artifacts, 'localhost.crt'), privateKey = join(artifacts, 'localhost.key');
+execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', privateKey, '-out', certificate, '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], { stdio: 'ignore' });
+async function tlsIngress(targetPort) {
+    const server = httpsServer({ key: readFileSync(privateKey), cert: readFileSync(certificate) }, (req, res) => {
+        const outgoing = httpRequest({ hostname: '127.0.0.1', port: targetPort, path: req.url, method: req.method, headers: { ...req.headers, 'x-forwarded-proto': 'https' } }, response => {
+            res.writeHead(response.statusCode, response.headers); response.pipe(res);
+        });
+        outgoing.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); }); req.pipe(outgoing);
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    return { server, origin: 'https://localhost:' + server.address().port };
+}
+const portalIngress = await tlsIngress(portalPort), adminIngress = await tlsIngress(adminPort);
+const portalOrigin = portalIngress.origin, origin = adminIngress.origin;
+// Trust only this test's generated certificate, without disabling TLS verification globally.
+const fetch = (url, options = {}) => new Promise((yes, no) => {
+    const request = httpsRequest(url, { method: options.method || 'GET', headers: options.headers, ca: readFileSync(certificate) }, response => {
+        yes(new Response(Readable.toWeb(response), { status: response.statusCode, headers: Object.entries(response.headers).flatMap(([key, value]) => Array.isArray(value) ? value.map(item => [key, item]) : [[key, value]]) }));
+    }); request.on('error', no); request.end(options.body);
+});
 Object.assign(env, {
     MOSAIC_BIND_HOST: "127.0.0.1",
     MOSAIC_PORTAL_PORT: String(portalPort),
@@ -68,7 +90,7 @@ writeFileSync(
     JSON.stringify(
         {
             services: Object.fromEntries(
-                ["core", "portal", "admin", ...(state.withRedis ? ["cache"] : [])].map((target) => [
+                ["core", "portal", "admin", ...(state.withNotes ? ["notes"] : []), ...(state.withRedis ? ["cache"] : [])].map((target) => [
                     target === 'cache' ? 'redis' : target,
                     { image: state.imagePrefix + "-" + target + ":local" },
                 ]),
@@ -87,6 +109,7 @@ const base = [
     "-f",
     join(state.context, "docker-compose.cms.yml"),
     ...(state.withRedis ? ["-f", join(state.context, "docker-compose.redis.yml")] : []),
+    ...(state.withNotes ? ["-f", join(state.context, "docker-compose.notes.yml")] : []),
     "-f",
     overrides,
 ];
@@ -126,6 +149,7 @@ const requireApi = createRequire(
 );
 const { chromium } = requireAdmin("@playwright/test");
 const checks = [];
+const debugConnections = [];
 const check = async (name, action) => {
     await action();
     checks.push(name);
@@ -135,6 +159,10 @@ let browser,
     success = false;
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 try {
+    await check('default Compose declares exactly Core, Portal and Admin with no infrastructure service', async () => {
+        const result = await run(['compose', '--env-file', '/dev/null', '-f', join(state.context, 'docker-compose.cms.yml'), 'config', '--services']);
+        assert.deepEqual(result.stdout.trim().split('\n').sort(), ['admin', 'core', 'portal']);
+    });
     const missing = await new Promise((yes, no) => {
         const child = spawn("docker", [...base, "config", "--quiet"], {
             env: safeEnv,
@@ -161,11 +189,13 @@ try {
             'test -s /app/LICENSE && test -s /app/THIRD_PARTY_NOTICES.md && test -s /app/licenses/redis-7.4.11/LICENSE.txt']);
         assert.equal(notices.code, 0);
     });
-    for (const target of ["core", "portal", "admin"]) {
+    for (const target of ["core", "portal", "admin", ...(state.withNotes ? ["notes"] : [])]) {
         const image = state.imagePrefix + "-" + target + ":local";
         const verify = `const fs=require('node:fs');if(process.getuid()===0)throw Error('Root runtime');const root='/app';let bad=[];function walk(path){for(const entry of fs.readdirSync(path,{withFileTypes:true})){if(entry.isSymbolicLink())continue;const p=path+'/'+entry.name;if(entry.name==='node_modules'||entry.name==='.next')continue;if(entry.name.startsWith('.env')||entry.name.includes('context-private')||entry.name.endsWith('.sqlite')||entry.name.endsWith('.db'))bad.push(p);if(entry.isDirectory())walk(p);}}walk(root);if(bad.length)throw Error('Private runtime file present');if(!fs.readFileSync(root+'/LICENSE','utf8').includes('Copyright (c) 2026 Morphix'))throw Error('Missing owned license');for(const p of ['THIRD_PARTY_NOTICES.md','packages/mosaic-admin/src/components/ui/LICENSE.md','packages/mosaic-admin/vendor/SHADCN_LICENSE.md'])if(!fs.statSync(root+'/'+p).isFile())throw Error('Missing third-party notice');const packages=JSON.parse(fs.readFileSync('/app/runtime-packages.json'));if(!packages.length)throw Error('Missing dependency inventory');const notices=JSON.parse(fs.readFileSync(root+'/third-party/notices.json'));if(!notices.length)throw Error('Missing dependency notices');for(const n of notices)for(const f of n.files)fs.accessSync(root+'/'+f);fs.accessSync(root+'/licenses/redis-7.4.11/LICENSE.txt');if(packages.some(p=>['jest','ts-jest','@nestjs/cli','@nestjs/schematics'].includes(p.name)))throw Error('Orphan build/test tooling shipped');${
             target === "core"
                 ? "require('better-sqlite3');require('@mosaic-base/database-config');require('sharp');"
+                : target === 'portal' ? "fs.accessSync('dist/main.js');require('@mosaic-base/reference-site/package.json');"
+                : target === 'notes' ? "fs.accessSync('server.mjs');require('node:sqlite');"
                 : "require('next');fs.accessSync('server.js');"
         }console.log(JSON.stringify({uid:process.getuid(),packages:packages.length,privateFiles:bad.length}));`;
         await check(
@@ -216,10 +246,13 @@ try {
     );
     browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({
+        ignoreHTTPSErrors: true,
         viewport: { width: 1440, height: 1000 },
         deviceScaleFactor: 4,
     });
     const page = await context.newPage();
+    context.on('page', tab => tab.on('websocket', socket => { if (socket.url().includes('47729')) debugConnections.push(socket.url()); }));
+    page.on('websocket', socket => { if (socket.url().includes('47729')) debugConnections.push(socket.url()); });
     page.setDefaultTimeout(25000);
     const account = "container_owner",
         password = randomBytes(18).toString("base64url");
@@ -238,6 +271,11 @@ try {
         return response.json();
     };
     await page.goto(origin + "/setup");
+    await check('production administration does not inject a localhost Harness connection', async () => {
+        const html = await page.content();
+        assert(!html.includes('47729/ws')); assert(!html.includes('data-harness-script'));
+        assert.equal(await page.locator('script[src*="harness"]').count(), 0);
+    });
     await page.getByRole("combobox", { name: "界面语言", exact: true }).click();
     await page.getByRole("option", { name: "English", exact: true }).click();
     await page.locator("[name=siteName]").fill("Container reference site");
@@ -474,6 +512,15 @@ try {
             );
         },
     );
+    await check('production bilingual documentation describes the delivered Shell, Notes and split MF deployment', async () => {
+        for (const locale of ['en-US', 'zh-CN']) {
+            const response = await fetch(portalOrigin + '/docs/examples/integrations?locale=' + locale);
+            assert.equal(response.status, 200); const html = await response.text();
+            assert(html.includes('notes.personal')); assert(!html.includes('Notes currently exposes read-only public SSR'));
+            const deployment = await fetch(portalOrigin + '/docs/guides/deployment?locale=' + locale).then(response => response.text());
+            assert(deployment.includes('/_mosaic/mf/node'));
+        }
+    });
     await preview.close();
     await page.goto(origin + "/auth-providers");
     await page
@@ -507,51 +554,60 @@ try {
         displayOrder: 1,
         bindingConfig: { displayName: "Container sign in" },
     });
-    const { createAuthClient } = createRequire(
-        join(root, "packages/auth-sdk/package.json"),
-    )("./dist/index.js");
-    const clientContext = await browser.newContext();
-    const authClient = createAuthClient({
-        realmKey: "default-client",
-        transport: {
-            async request(input) {
-                const response = await clientContext.request.fetch(
-                    portalOrigin + "/api" + input.path,
-                    { method: input.method, data: input.body },
-                );
-                const body = await response.json();
-                return response.ok() && body.code === 200
-                    ? { data: body.data, error: null }
-                    : {
-                          data: null,
-                          error: {
-                              code: String(body.code || response.status()),
-                              message: "Auth request rejected",
-                              status: response.status(),
-                              retryable: false,
-                          },
-                      };
-            },
-        },
+    const clientContext = await browser.newContext({ ignoreHTTPSErrors: true });
+    const consumer = await clientContext.newPage();
+    const created = await clientContext.request.post(portalOrigin + '/api/auth/realms/default-client/connections/' + connection.connectionKey + '/register', {
+        headers: { Origin: portalOrigin }, data: { username: 'container_visitor', password },
     });
-    await check(
-        "production identity keys support actual client registration login and persisted authentication settings",
-        async () => {
-            const created = await authClient.register({
-                connectionKey: connection.connectionKey,
-                username: "container_visitor",
-                password,
-            });
-            assert.equal(created.error, null);
-            const signed = await authClient.signInWithPassword({
-                connectionKey: connection.connectionKey,
-                identifier: { kind: "username", value: "container_visitor" },
-                password,
-            });
-            assert.equal(signed.error, null);
-            assert(signed.data.user?.userId);
-        },
-    );
+    const createdBody = await created.json(); assert.equal(createdBody.code, 200);
+    const userId = createdBody.data.user.userId;
+    await clientContext.request.post(portalOrigin + '/api/auth/session/logout', { headers: { Origin: portalOrigin } });
+    await check('production browser consumes selected Auth MF for real password login and safe identity', async () => {
+        await consumer.goto(portalOrigin + '/auth?redirect=/profile');
+        await consumer.getByLabel('Username', { exact: true }).fill('container_visitor');
+        await consumer.getByLabel('Password', { exact: true }).fill(password);
+        await consumer.getByRole('button', { name: 'Sign in with password', exact: true }).click();
+        await consumer.waitForURL(portalOrigin + '/profile');
+        await consumer.getByRole('heading', { name: 'container_visitor', exact: true }).waitFor();
+        assert((await clientContext.cookies()).filter(cookie => ['clientAccessToken', 'clientRefreshToken'].includes(cookie.name)).every(cookie => cookie.secure && cookie.httpOnly));
+    });
+    let personal, publishedNote;
+    const second = await browser.newContext({ ignoreHTTPSErrors: true });
+    if (state.withNotes) {
+        await check('deployed controlled management publishes real Notes content without exposing personal records', async () => {
+            const delegated = await request('embed/mosaic-notes-admin/session', 'POST', {}); values.push(delegated.token);
+            const response = await page.request.post(origin + '/admin/notes-admin/api/notes', { headers: { Authorization: 'Bearer ' + delegated.token, Origin: origin }, data: { title: 'Published container note', body: 'Controlled application publication', published: true } });
+            assert.equal(response.status(), 201); publishedNote = (await response.json()).item;
+            assert((await fetch(portalOrigin + '/notes').then(response => response.text())).includes(publishedNote.title));
+        });
+        await check('optional Notes is a private service; real browser MF creates owned data and rejects a second user', async () => {
+            const signup = await second.request.post(portalOrigin + '/api/auth/realms/default-client/connections/' + connection.connectionKey + '/register', { headers: { Origin: portalOrigin }, data: { username: 'container_second', password } });
+            assert.equal((await signup.json()).code, 200);
+            const loaded = consumer.waitForResponse(response => response.url().includes('/notes/mf/notes/remoteEntry.js') && response.ok());
+            await consumer.goto(portalOrigin + '/notes/mine?locale=en-US&view=owned'); await loaded;
+            await consumer.getByRole('status').filter({ hasText: 'Session verified' }).waitFor();
+            await consumer.getByLabel('Title', { exact: true }).fill('Persistent personal note');
+            await consumer.getByLabel('Body', { exact: true }).fill('Actual business-owned SQLite data');
+            await consumer.getByRole('button', { name: 'Save note', exact: true }).click();
+            await consumer.getByRole('heading', { name: 'Persistent personal note', exact: true }).waitFor();
+            personal = (await (await clientContext.request.get(portalOrigin + '/api/notes/mine')).json()).items[0];
+            for (const method of ['GET', 'PUT', 'DELETE']) assert.equal((await second.request.fetch(portalOrigin + '/api/notes/mine/' + personal.id, { method, headers: { Origin: portalOrigin }, ...(method === 'PUT' ? { data: { title: 'Denied', body: '' } } : {}) })).status(), 404);
+            assert(!(await fetch(portalOrigin + '/api/notes/notes').then(response => response.text())).includes(personal.title));
+            await consumer.screenshot({ path: join(artifacts, 'container-notes-en.png'), fullPage: true });
+        });
+    }
+    await check('browser bootstrap and MF chunks use public HTTPS paths; Node distributions stay on the private Core network', async () => {
+        const config = await fetch(portalOrigin + '/api/public/shell/mosaic-site/bootstrap').then(response => response.json());
+        assert.equal(config.code, 200);
+        const serialized = JSON.stringify(config.data); assert(!serialized.includes('core:8084')); assert(!serialized.includes('/_mosaic/'));
+        for (const module of Object.values(config.data.modules)) { assert(module.entry.startsWith(portalOrigin + '/mf/')); assert.equal((await fetch(module.entry)).status, 200); }
+        for (const path of ['/_mosaic/mf/node/shell/mf-manifest.json', '/api/_mosaic/mf/node/shell/mf-manifest.json', '/mf/shell/node/remoteEntry.js']) assert.notEqual((await fetch(portalOrigin + path)).status, 200);
+        const nodeRead = await compose(['exec', '-T', 'portal', 'node', '-e', "fetch('http://core:8084/_mosaic/mf/node/shell/mf-manifest.json').then(async r=>{if(!r.ok||!(await r.json()).metaData)process.exit(1)}).catch(()=>process.exit(1))"]); assert.equal(nodeRead.code, 0);
+        const files = await compose(['exec', '-T', 'portal', 'node', '-e', "const fs=require('fs');if(fs.readdirSync('/run/mosaic-identity').join(',')!=='secret')process.exit(1);if(fs.existsSync('/data/identities/mosaic-notes/secret'))process.exit(1)"]); assert.equal(files.code, 0);
+    });
+    // Preserve an administrator's actual choice across deployment-default provisioning.
+    const savedModule = await request('federation/modules/mosaic-site-i18n-browser');
+    await request('federation/modules/mosaic-site-i18n-browser', 'PUT', { ...savedModule, name: 'Administrator-preserved translation choice' });
     const before = await compose(["ps", "-q"]);
     await compose([
         "up",
@@ -607,9 +663,14 @@ try {
                 ).status(),
                 200,
             );
-            const session = await authClient.getUser();
-            assert.equal(session.error, null);
-            assert(session.data.user);
+            const session = await (await clientContext.request.get(portalOrigin + '/api/auth/session')).json();
+            assert.equal(session.data.user.userId, userId);
+            assert.equal((await request('federation/modules/mosaic-site-i18n-browser')).name, 'Administrator-preserved translation choice');
+            if (personal) {
+                assert.equal((await (await clientContext.request.get(portalOrigin + '/api/notes/mine/' + personal.id)).json()).item.body, personal.body);
+                assert.equal((await second.request.get(portalOrigin + '/api/notes/mine/' + personal.id)).status(), 404);
+                assert((await fetch(portalOrigin + '/notes').then(response => response.text())).includes(publishedNote.title));
+            }
             assert(
                 (await request("auth/control/summary")).connections.some(
                     (item) => item.connectionKey === connection.connectionKey,
@@ -617,7 +678,21 @@ try {
             );
         },
     );
-    await clientContext.close();
+    if (personal) await check('disable survives Core restart and closes old Zone/API/admin entries while retaining business data', async () => {
+        const delegated = await request('embed/mosaic-notes-admin/session', 'POST', {}); values.push(delegated.token);
+        const adminPath = origin + '/admin/notes-admin/api/notes';
+        assert.equal((await page.request.get(adminPath, { headers: { Authorization: 'Bearer ' + delegated.token } })).status(), 200);
+        const entry = (await request('services')).find(item => item.key === 'mosaic-notes');
+        await request('services/mosaic-notes', 'PUT', { ...entry, enabled: false });
+        await compose(['up', '-d', '--no-build', '--force-recreate', '--wait', '--wait-timeout', '180', 'core']);
+        assert.equal((await request('services')).find(item => item.key === 'mosaic-notes').enabled, false);
+        for (const path of ['/notes/mine/' + personal.id, '/api/notes/mine', '/notes/assets/notes.js']) assert.equal((await clientContext.request.get(portalOrigin + path)).status(), 404);
+        assert([403, 404].includes((await page.request.get(adminPath, { headers: { Authorization: 'Bearer ' + delegated.token } })).status()));
+        assert.equal((await fetch(portalOrigin + '/en-US')).status, 200);
+        await request('services/mosaic-notes', 'PUT', { ...entry, enabled: true });
+        assert.equal((await (await clientContext.request.get(portalOrigin + '/api/notes/mine/' + personal.id)).json()).item.body, personal.body);
+    });
+    await second.close(); await clientContext.close();
     await page.goto(origin + "/site");
     await page.screenshot({
         path: join(artifacts, "container-site-en.png"),
@@ -640,12 +715,18 @@ try {
                 database: "sqlite",
                 storage: "local",
                 testBypass: false,
+                debugConnections,
+                ingress: 'Two local HTTPS origins through isolated reverse proxies and a test-only trusted certificate; not a public Zeabur deployment',
+                withNotes: !!state.withNotes,
+                redis: !!state.withRedis,
+                images: (await run(['image', 'inspect', ...['core','portal','admin', ...(state.withNotes ? ['notes'] : [])].map(role => state.imagePrefix + '-' + role + ':local'), '--format', '{{json .Id}}'])).stdout.split('\n').filter(Boolean).map(line => JSON.parse(line)),
                 artifacts,
             },
             null,
             2,
         ),
     );
+    assert.deepEqual(debugConnections, [], 'Production must not open a localhost debugging connection');
     success = true;
     console.log("ARTIFACTS " + artifacts);
 } catch (error) {
@@ -682,9 +763,11 @@ try {
     process.exitCode = 1;
 } finally {
     await browser?.close();
+    for (const ingress of [portalIngress, adminIngress]) { ingress.server.closeAllConnections(); await new Promise(resolve => ingress.server.close(resolve)); }
     await compose(["down", "--volumes", "--remove-orphans"], {
         allowFailure: true,
     }).catch(() => {});
+    rmSync(privateKey, { force: true });
     if (existsSync(join(artifacts, "captcha-answer.txt")))
         rmSync(join(artifacts, "captcha-answer.txt"));
 }

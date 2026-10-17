@@ -39,15 +39,17 @@ export function packageRuntime(root, appDirectory, destination) {
             readFileSync(join(packagePath, "package.json"), "utf8"),
         );
         mkdirSync(output, { recursive: true });
-        if (packageRelative.startsWith("packages/")) {
+        if (packageRelative.startsWith("packages/") || packageRelative.startsWith("examples/")) {
             for (const item of [
                 "package.json",
+                "index.js",
                 "LICENSE",
                 "dist",
                 "assets",
                 ".next",
                 "public",
                 "next.config.ts",
+                "server.mjs", "store.mjs", "views.mjs", "runtime.mjs", "assets.mjs",
             ])
                 if (existsSync(join(packagePath, item)) && !(pkg.name === '@mosaic-base/portal' && ['.next', 'public', 'next.config.ts'].includes(item)))
                     cpSync(join(packagePath, item), join(output, item), {
@@ -128,9 +130,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
         ["core", "packages/optimus-api"],
         ["portal", "packages/optimus-next"],
         ["admin", "packages/mosaic-admin"],
+        ["notes", "examples/mosaic-notes"],
     ]) {
         const destination = '/out/'+target;
-        if (target === 'core' || target === 'portal') {
+        if (target === 'core' || target === 'portal' || target === 'notes') {
             const inventory=packageRuntime(process.cwd(),app,destination);
             console.log('Packaged '+target+': '+inventory.length+' installed production packages');
         } else {
@@ -143,6 +146,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
             function collect(directory){for(const entry of readdirSync(directory,{withFileTypes:true})){if(entry.isSymbolicLink())continue;const path=join(directory,entry.name);if(entry.isDirectory())collect(path);else if(entry.name==='package.json'){const pkg=JSON.parse(readFileSync(path,'utf8'));if(pkg.name)inventory.push({name:pkg.name,path:relative(destination,directory)});}}}
             collect(destination);writeFileSync(join(destination,'runtime-packages.json'),JSON.stringify(inventory,null,2));
             console.log('Packaged '+target+': official Next standalone output');
+        }
+        if (target === 'core') {
+            cpSync(join(process.cwd(), 'deploy/runtime'), join(destination, 'deploy/runtime'), { recursive: true });
+            for (const [producer, source] of [['shell','packages/shell'],['auth','packages/auth-sdk'],['content','packages/client-sdk'],['notes','examples/mosaic-notes']])
+                cpSync(join(process.cwd(), source, 'dist/mf/node'), join(destination, 'mf/node', producer), { recursive: true });
         }
         packageNotices(process.cwd(), destination);
     }

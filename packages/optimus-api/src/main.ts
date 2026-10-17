@@ -19,6 +19,7 @@ import { useContainer } from "class-validator";
 import { AppModule } from "./app.module";
 import { mountGateway } from "./system/gateway/http-gateway";
 import { GatewayService } from "./system/gateway/gateway.service";
+import { mountNodeFederation } from './system/federation/node-assets';
 
 import { logger } from "./shared/libs/log4js/logger.middleware";
 import { Logger } from "./shared/libs/log4js/log4j.util";
@@ -74,6 +75,7 @@ async function bootstrap() {
         }),
     );
 
+    if (process.env.MOSAIC_NODE_MF_ROOT) mountNodeFederation(app.getHttpAdapter().getInstance(), process.env.MOSAIC_NODE_MF_ROOT);
     const config = app.get(ConfigService);
 
     // 设置 api 访问前缀

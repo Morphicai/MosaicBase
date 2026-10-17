@@ -2,7 +2,7 @@
 
 Mosaic Base通过SDK/HTTP和服务目录承载独立应用。当前可复用入口为[独立参考站点](../packages/mosaic-site/README.md)、[持久化笔记示例](../examples/mosaic-notes/README.md)和[应用开发Skill](../.agents/skills/mosaic-app-development/SKILL.md)。它们分别展示现有站点消费平台能力、应用自己持有数据与受控管理，以及Agent按规范创建扩展。
 
-Mosaic Shell作为MF提供者/组装者和统一SDK入口的目标，见[架构](../openspec/changes/headless-capability-foundation/architecture.md)与[设计](../openspec/changes/headless-capability-foundation/design.md)。独立[最小宿主](../examples/mosaic-shell/README.md)、[参考站点](../packages/mosaic-site/README.md)和Notes已消费正式分端配置与MF；新部署组合仍按阶段验收。
+Mosaic Shell作为MF提供者/组装者和统一SDK入口的边界，见[架构](../openspec/changes/archive/2026-10-17-headless-capability-foundation/architecture.md)与[设计](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md)。独立[最小宿主](../examples/mosaic-shell/README.md)、[参考站点](../packages/mosaic-site/README.md)和Notes已消费正式分端配置与MF；标准部署组合见[自部署指南](SELF_HOSTING.md)，Notes按可选编排加入。
 
 ## 数据与能力边界
 

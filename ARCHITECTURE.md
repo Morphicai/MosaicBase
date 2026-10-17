@@ -1,9 +1,9 @@
 # Mosaic Base 架构
 
-> 最后更新：2026-10-16。本文是当前已实现架构的文字入口；可视化拓扑见
+> 最后更新：2026-10-17。本文是当前已实现架构的文字入口；可视化拓扑见
 > [`docs/ARCHITECTURE.html`](docs/ARCHITECTURE.html)。具体实施进度以 `openspec list` 为准。
 
-Mosaic Shell / MF统一SDK交付按[目标架构](openspec/changes/headless-capability-foundation/architecture.md)与[设计](openspec/changes/headless-capability-foundation/design.md)实施；P1独立宿主/词条MF与P2后台配置/分端bootstrap已交付，证据见[P2验收](openspec/changes/headless-capability-foundation/verification-p2.md)。本文主体仍描述现有参考站点与Core，完整迁移尚未完成。
+Mosaic Shell是独立MF提供者与组装者，基础http/storage可选，应用按能力名称取得所选领域SDK。参考站点在`packages/mosaic-site`，Portal在`packages/optimus-next`且仅负责服务端接入；管理端维护MF模块和每个应用的browser/Node映射。设计边界见[无头基座设计](openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md)，当前接入见[应用指南](docs/APPLICATIONS.md)。
 
 竞品与外部架构参考记录见 `docs/history/research/COMPETITOR_REFERENCE_RESEARCH.md`。外部产品只作为分层
 参考或 Provider 候选，不改变本文定义的 Gateway、Manifest、Permission 和数据边界。
@@ -18,7 +18,7 @@ Mosaic Shell / MF统一SDK交付按[目标架构](openspec/changes/headless-capa
                          ▼                                    ▼
               ┌───────────────────┐                 ┌───────────────────┐
               │ Portal + site L0  │                 │ mosaic-admin L0   │
-              │ 页面渲染/Zone      │                 │ 管理页面/BFF       │
+              │ 服务端入口 + 应用SSR │                 │ 管理页面/BFF       │
               └─────────┬─────────┘                 └─────────┬─────────┘
                         │ /api/*、/scope/*                    │ BFF → /admin/*、/api/*
                         └────────────────┬───────────────────┘
@@ -68,20 +68,21 @@ CLI 的 JSON 请求模板在进程内解析环境变量引用，凭据不写进�
 
 成员：`mosaic-site`（独立参考站点）、`shell`（无头 MF 宿主）、`optimus-next`（仅服务端 Portal）、`mosaic-admin`、Zone应用与受控管理iframe；旧`optimus-ui`保留未覆盖的历史业务。module/Wujie/native等运行形态按各自变更交付，不因存在协议而视为已实现。
 
-职责：页面渲染、微前端挂载、用户体验层的菜单/按钮显隐、请求转发到 Gateway。
+职责：应用维护页面/SSR与交互；Shell通过当前映射加载MF并注入请求/存储上下文；Portal代理同源API和Zone，管理端BFF约束管理调用。用户体验层的菜单/按钮显隐不承担授权。
 L0 不保存业务事实、不判定业务权限、不选择业务服务 host/port。
 
 依赖 L1：
 
 - `optimus-next` 只提供 API/Zone/Cookie 与 renderer 接入；`mosaic-site` 拥有页面、SSR/SEO/语言规则，通过 Shell 消费选定 MF。默认两者同进程，外部 renderer 可单独部署。Zone 目录只返回 `key/pathPrefix`，不返回内部地址。
 - `mosaic-admin` 使用服务目录生成管理入口；菜单和按钮显隐只是体验优化。
-- 登录态通过现有 httpOnly cookie/管理 token 传递，L0 不重新实现认证。
+- 登录态通过既有HttpOnly Cookie/管理身份传递，Auth MF负责协议与身份变化适配，AuthUI显式接收所选实例。Zone是独立文档/runtime；Portal在GET/HEAD文档的可写边界续期，Gateway不把refresh/admin Cookie交给业务。
+- 默认部署从Core私网托管Node MF产物，公开站点只托管browser产物；部署初始映射不覆盖管理员保存的选择，密钥只按服务单独分发，不存入MF表单。
 
 不依赖 L2 的编译期代码。新增 L2 服务只需要平台登记 scope/target，L0 不需要逐条登记业务路由。
 
 ### L1：平台基础能力层
 
-核心成员：`optimus-api`（平台 Controller + `GatewayModule`）、服务目录、用户/角色/权限、
+核心成员：`optimus-api`（平台Controller + Gateway）、服务目录、简单MF/应用映射、用户/角色/权限、
 认证自省、日志/错误、存储与通用 SDK。
 
 职责：维护服务目录事实源；解析 `plane + scope + localPath`；识别五类入口；签发/验证身份；
@@ -92,7 +93,7 @@ L1 可以知道“哪个 scope 指向哪个服务”，但不知道 `/list` 是�
 
 ### L2：业务领域服务层
 
-成员：`order-service`、`marketing-service`、`partner-service`，以及未来的一方/二方/三方应用。
+成员：已实现自有数据/私有CRUD与MF的Notes参考，以及按接入契约登记的一方/二方/三方应用。order/marketing/partner继续延期。
 
 职责：用 Nest Controller 声明本地路由；用 `@Perm`/`@PermResource` 声明 Admin 权限；用
 `@ClientUserAuth` 声明 C 端用户认证；用 `@ServiceAuth` + `@RequireGrant` 声明服务间调用；

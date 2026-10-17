@@ -56,4 +56,4 @@ Node启动读取一次，SSR每请求创建SDK；首屏水合使用同批browser
 pnpm --filter @mosaic-base/shell test
 ```
 
-单测覆盖范围、迟到factory、重试、取消及逆序释放。未完成范围见[计划](../../openspec/changes/headless-capability-foundation/implementation-plan.md)及[任务](../../openspec/changes/headless-capability-foundation/tasks.md)。
+单测覆盖范围、迟到factory、重试、取消及逆序释放。完整实现与验收范围见[计划](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/implementation-plan.md)及[任务](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/tasks.md)。

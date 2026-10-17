@@ -10,6 +10,8 @@
 
 当前默认组合的依赖安全处置与分发材料已有[内部验收](../../openspec/changes/public-build-open-source-readiness/verification.md)；发布剩余为公开私密报告渠道、同版公网演示与候选整体验收；额外后台功能按产品范围继续跟踪。具体范围与证据以各板块链接的独立验收记录为准。
 
+无头基座已按当前[应用接入](../APPLICATIONS.md)交付独立Shell、MF管理、认证、参考站点/服务端Portal及Notes用户CRUD。默认无Redis生产组合、分端资源和本地双HTTPS安装/重建已有[独立验收](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)；仓库外制品、实际公网与整版发布仍单独验证。
+
 ## 当前后台与 C 端
 
 新后台是 [mosaic-admin](../../packages/mosaic-admin/README.md)，入口为 8090，采用 Next App Router、应用内官方 shadcn 组件、本地中英文 JSON 与浅深主题。已有内容编辑/发布、真实媒体上传与选取、通用站点配置、文章译文、账号与角色、C 端用户管理。
@@ -63,6 +65,6 @@ C 端保留已有视觉和固定导航。首页、博客列表/详情、元信�
 
 ## 后续开发与发布
 
-剩余范围和完成状态只维护在[主需求§9](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)，不在本页另列进度表。恢复开发按[执行计划](EXECUTION_PLAN.md#7-恢复开发入口)推进T16的完整Zone用户流程，再验证T17仓库外应用/package交付；现有Portal SDK、Notes和仓库Skill是复用基础。
+剩余范围和完成状态只维护在[主需求§9](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)，不在本页另列进度表。恢复开发按[执行计划](EXECUTION_PLAN.md#7-恢复开发入口)推进T17仓库外应用/package/MF交付；Shell、参考站点、Notes用户流程及生产组合已完成[当前验收](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)。
 
 公开源码、安全报告渠道、公网演示与统一候选分别按[开源与发布指南](../RELEASING.md)验收。已有Setup、后台与容器持久化不重复开发；完整跨实例恢复和其它延期业务保留原限制。

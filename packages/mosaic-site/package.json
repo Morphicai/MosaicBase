@@ -18,6 +18,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@module-federation/enhanced": "2.9.2",
     "@mosaic-base/brand": "workspace:*",
     "@mosaic-base/auth-sdk": "workspace:*",
     "@mosaic-base/auth-ui": "workspace:*",

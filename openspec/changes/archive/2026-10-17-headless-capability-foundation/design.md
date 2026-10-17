@@ -1,6 +1,6 @@
 # Mosaic Base 无头基座设计
 
-状态：2026-10-17P1–P5基础、配置、认证、参考站点及Notes用户流程已交付；部署交付仍按P6验收。[架构](architecture.md)说明边界，[C端拆分](client-decomposition.md)说明迁移，[specs](specs)定义行为，[实施计划](implementation-plan.md)和[任务](tasks.md)定义分阶段交付。本文替代此前版本校验/依赖图/发布治理方案；接口代码为设计示意。
+状态：2026-10-17P1–P6已交付并完成对应验收，最终部署证据见[P6](verification-p6.md)。[架构](architecture.md)说明边界，[C端拆分](client-decomposition.md)说明迁移，[specs](specs)定义行为，[实施计划](implementation-plan.md)和[任务](tasks.md)定义分阶段交付。本文替代此前版本校验/依赖图/发布治理方案；接口代码为设计示意。
 
 已有[独立微代码演示](prototype/README.md)与[设计评审](prototype-review.md)，验证实际browser/Node MF加载、默认替换、新增SDK及实例范围。原型只使用本机演示API/身份夹具，不表示现有平台接入、认证或正式实施任务已完成。
 

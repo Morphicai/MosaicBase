@@ -95,6 +95,27 @@ Zeabur直接启动容器，不执行Compose的变量映射；因此这里填写�
 
 预览秘密由 Core/Admin 共享；Portal 不需要预览签名秘密或平台主签名密钥；Node MF 使用自身派生身份，Zone 目录仍需与 Core 共享现有内部目录专用凭据。不要将主签名密钥复制到无需要的服务或NEXT_PUBLIC变量。新增应用自己的认证realm使用当前SDK契约；默认Portal使用default-client，本步骤不新增云供应商或翻译Agent。
 
+### 首次MF配置与服务身份
+
+Core镜像的部署入口使用`SITE_PUBLIC_URL`、`OPTIMUS_NEXT_BASE_URL`和Core自己的API地址，初次创建`mosaic-site`服务、browser/Node模块与应用映射。配置存在时保留管理员的选择和启停；更换公开域名后需在MF列表更新browser entry并重启消费宿主。自定义组合可设置`MOSAIC_DEFAULT_COMPOSITION=false`，自行登记当前应用与owner。
+
+browser入口为Portal公网`/mf/{producer}/mf-manifest.json`；Node入口为Core私网`/_mosaic/mf/node/{producer}/mf-manifest.json`，producer为shell/auth/content。Core不绑定公网域名，Portal的公开API不代理Node产物，无需额外制品服务。
+
+Zeabur的服务分别挂卷，不使用Compose的跨服务只读身份卷。Portal只配置自己的`MOSAIC_SERVICE_IDENTITY_SECRET`：由持有Core的`SERVICE_TOKEN_SECRET`的受保护进程派生，再经本地编辑器导入Portal Variables。仓库提供写入新0600文件、拒绝覆盖且不打印结果的命令：
+
+```sh
+install -d -m 700 "$HOME/.config/mosaic-identities"
+mx-env run --no-global -- node deploy/runtime/export-identity.mjs mosaic-site "$HOME/.config/mosaic-identities/site.identity"
+```
+
+该命令要求受保护环境中的主密钥与Core实际部署值一致；临时交付文件在仓库外，由操作者通过本地编辑器转入Secret Store/Variables后安全清理。不要把主密钥配置给Portal，不把派生值粘贴给Agent或写入仓库。Core/Portal应先配置好地址与身份再启动；Setup仍只要求站点与管理员信息。
+
+### 可选独立 Notes
+
+需要用户业务示例时增加第四个Git服务，选择`Dockerfile.notes`，使用[Notes变量模板](../deploy/zeabur/notes.env.example)，首次启动前挂载自己的`/data`卷，不配置公网域名。Core增加`MOSAIC_NOTES_BASE_URL=http://实际Notes私网hostname:8186`后重启，会初次登记Notes Zone、管理入口及双端业务MF。为`mosaic-notes`按上述方式另派生专属身份，填写Notes的`MOSAIC_NOTES_IDENTITY_SECRET`；Portal不获得此值。
+
+访问仍使用原来的两个公网入口：C端`/notes`、`/notes/mine`和后台`/embed/mosaic-notes-admin`。后台发布C端认证来源后再体验私有CRUD。数据属于Notes卷；停用服务不会清理记录。该参考使用Node22实验SQLite的单进程模式，不承诺多实例扩容。
+
 ## 4. 持久卷、权限与健康
 
 **先给Core挂载/data，再进行Setup或上传。** 该卷内保存SQLite与媒体；不能挂到/app、/app/node_modules或应用构建目录。Portal/Admin通过API访问文件，不需要共享Core的卷。启用Redis时使用模板自己的卷，不能与Core共用。[Zeabur卷说明](https://zeabur.com/docs/en-US/operations/data/volumes)
@@ -132,7 +153,7 @@ Zeabur默认检查TCP监听。可在Settings的Health Check中设置Core的/api/
 
 ## 7. 维护与验收边界
 
-三个Dockerfile从根[Dockerfile](../Dockerfile)派生，修改构建定义后运行：
+各应用Dockerfile从根[Dockerfile](../Dockerfile)派生，修改构建定义后运行：
 
 ```sh
 node scripts/zeabur-dockerfiles.mjs --write
@@ -141,6 +162,6 @@ node --test scripts/zeabur-deployment.test.mjs
 pnpm check:docs
 ```
 
-本地构建可使用`docker build -f Dockerfile.core -t mosaic-base-core:local .`，另两个入口同理。完整构建仍复用当前三应用builder；首版未为重复云构建成本另拆构建闭包。CPU支持以实际构建/运行平台为准，不能将本机arm64结果扩称Zeabur所有服务器架构已验。
+本地构建可使用`docker build -f Dockerfile.core -t mosaic-base-core:local .`，另两个入口同理。完整构建仍复用当前应用builder；首版未为重复云构建成本另拆构建闭包。CPU支持以实际构建/运行平台为准，不能将本机arm64结果扩称Zeabur所有服务器架构已验。
 
 **文件就绪与平台验收分开**：仓库内检查证明构建入口、变量校验和适用容器行为；Zeabur实际仓库关联、构建、卷、域名/TLS、登录回调、发布与重启仍需在目标项目执行。整体状态见[主需求§9](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)，最终发布按[发布指南](RELEASING.md)。

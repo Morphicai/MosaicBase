@@ -32,6 +32,7 @@ cp packages/mosaic-admin/.env.example packages/mosaic-admin/.env.local
   密文、用户映射和会话都跨重启保留。
 - 明确 MySQL：复制 packages/optimus-api/.env.mysql.local.example 为
   .env.mysql.local，填写连接信息后运行 pnpm dev:api:mysql。
+- 源码C端还需[参考站点](../packages/mosaic-site/README.md#配置与启动)中的MF构建、内部Node源与应用映射/专属身份。Docker部署入口会初次创建默认配置，普通Core开发入口不隐式登记。
 - C 端与管理端分别运行 `mx-env run --no-global -- pnpm dev:next` 和 `mx-env run --no-global -- pnpm dev:admin`，入口为 8086/8090。共享包的首次构建见[根入口](../README.md)。旧 optimus-ui 不属于最小开发组合。
 
 SQLite 的 -wal 与 -shm 是同一数据库的事务文件。重置本地数据前必须先停止 API，

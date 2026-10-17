@@ -16,7 +16,7 @@ if (![serviceKey, scope].every((value) => /^[a-z][a-z0-9-]{0,43}$/.test(value)))
     throw new Error(
         "Application key and scope must be lowercase slugs up to 44 characters.",
     );
-const secret = process.env.MOSAIC_NOTES_IDENTITY_SECRET;
+const secret = process.env.MOSAIC_NOTES_IDENTITY_SECRET || (process.env.MOSAIC_NOTES_IDENTITY_SECRET_FILE ? readFileSync(process.env.MOSAIC_NOTES_IDENTITY_SECRET_FILE, 'utf8').trim() : undefined);
 if (!secret)
     throw new Error(
         "Configure the dedicated application identity secret through your protected environment.",
@@ -280,7 +280,7 @@ const server = createServer(async (req, res) => {
         });
     }
 });
-server.listen(Number(process.env.PORT || 8186), "127.0.0.1", () => {
+server.listen(Number(process.env.PORT || 8186), process.env.MOSAIC_NOTES_LISTEN_HOST || "127.0.0.1", () => {
     if (process.send)
         process.send({ type: "ready", port: server.address().port });
     else console.log("Mosaic Notes listening on port " + server.address().port);

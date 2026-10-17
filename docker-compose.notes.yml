@@ -1,0 +1,33 @@
+# Optional independent reference business. The default CMS remains three application services.
+services:
+  core:
+    environment:
+      MOSAIC_NOTES_BASE_URL: http://notes:8186
+    volumes:
+      - notes-identity:/data/identities/mosaic-notes
+  notes:
+    build:
+      context: .
+      target: notes
+    restart: unless-stopped
+    networks: [cms]
+    depends_on:
+      core: { condition: service_healthy }
+    environment:
+      NODE_ENV: production
+      PORT: 8186
+      MOSAIC_NOTES_LISTEN_HOST: 0.0.0.0
+      MOSAIC_NOTES_API_URL: http://core:8084/api
+      MOSAIC_NOTES_IDENTITY_SECRET_FILE: /run/mosaic-identity/secret
+      MOSAIC_NOTES_DATABASE_PATH: /data/notes/notes.sqlite
+    volumes:
+      - notes-data:/data/notes
+      - notes-identity:/run/mosaic-identity:ro
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8186/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+volumes:
+  notes-data:
+  notes-identity:

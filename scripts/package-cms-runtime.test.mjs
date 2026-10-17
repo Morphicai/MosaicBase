@@ -74,6 +74,21 @@ test('every runtime retains owned and shadcn distribution notices', () => {
         rmSync(output, { recursive: true, force: true });
     }
 });
+test('example application packaging includes executable modules and assets without copying its private database or tests', () => {
+    const root = mkdtempSync(join(tmpdir(), 'mosaic-example-package-')), out = mkdtempSync(join(tmpdir(), 'mosaic-example-output-'));
+    try {
+        const source = join(root, 'examples/app'); mkdirSync(join(source, 'dist'), { recursive: true });
+        writeFileSync(join(source, 'package.json'), JSON.stringify({ name: 'example', main: 'index.js' }));
+        writeFileSync(join(source, 'index.js'), 'module.exports="Zero-build entry"');
+        writeFileSync(join(source, 'server.mjs'), 'export {};'); writeFileSync(join(source, 'runtime.mjs'), 'export {};');
+        writeFileSync(join(source, 'private.sqlite'), 'PRIVATE'); writeFileSync(join(source, '.env'), 'SYNTHETIC_PRIVATE_VALUE');
+        mkdirSync(join(source, 'tests')); writeFileSync(join(source, 'tests/test.mjs'), 'DO_NOT_SHIP');
+        packageRuntime(root, 'examples/app', out);
+        for (const file of ['package.json', 'server.mjs', 'runtime.mjs']) assert(existsSync(join(out, 'examples/app', file)));
+        for (const file of ['private.sqlite', '.env', 'tests']) assert(!existsSync(join(out, 'examples/app', file)));
+        assert.equal(createRequire(join(out, 'examples/app/package.json'))('./'), 'Zero-build entry');
+    } finally { rmSync(root, { recursive: true, force: true }); rmSync(out, { recursive: true, force: true }); }
+});
 test("runtime packaging follows real production and present peer links, preserves cycles, and excludes orphan tools and source data", () => {
     const root = mkdtempSync(join(tmpdir(), "mosaic-package-"));
     const out = mkdtempSync(join(tmpdir(), "mosaic-runtime-"));

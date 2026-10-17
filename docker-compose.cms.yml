@@ -59,10 +59,13 @@ services:
       AUTH_PUBLIC_ORIGIN: ${MOSAIC_AUTH_PUBLIC_ORIGIN:-http://localhost:8086}
       GATEWAY_PUBLIC_ORIGIN: http://core:8084
       OPTIMUS_API_URL: http://core:8084/api
+      MOSAIC_BOOTSTRAP_IDENTITY_DIR: /data/identities
+      MOSAIC_DEFAULT_COMPOSITION: ${MOSAIC_DEFAULT_COMPOSITION:-true}
     volumes:
       - sqlite-data:/data/sqlite
       - media-data:/data/media
       - core-logs:/app/logs
+      - site-identity:/data/identities/mosaic-site
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:8084/api/setup/status').then(async r=>{const b=await r.json();process.exit(r.ok&&b.data?.databaseStatus?.connected===true&&b.data?.apiStatus?.status==='ok'?0:1)}).catch(()=>process.exit(1))"]
       interval: 10s
@@ -82,6 +85,9 @@ services:
       MOSAIC_APP_ID: ${MOSAIC_SITE_APP_ID:-mosaic-site}
       MOSAIC_SERVICE_KEY: ${MOSAIC_SITE_SERVICE_KEY:-mosaic-site}
       MOSAIC_SERVICE_IDENTITY_SECRET: ${MOSAIC_SITE_SERVICE_IDENTITY_SECRET:-}
+      MOSAIC_SERVICE_IDENTITY_SECRET_FILE: /run/mosaic-identity/secret
+    volumes:
+      - site-identity:/run/mosaic-identity:ro
     depends_on:
       core: { condition: service_healthy }
     healthcheck:
@@ -117,6 +123,7 @@ volumes:
   sqlite-data:
   media-data:
   core-logs:
+  site-identity:
 
 networks:
   cms:

@@ -4,17 +4,25 @@ role="$1"
 shift
 node /usr/local/lib/mosaic-zeabur/check-env.mjs "$role"
 
-if [ "$role" = core ]; then
+if [ "$role" = core ] || [ "$role" = notes ]; then
     if [ "$(id -u)" = 0 ]; then
         # A newly attached platform volume may be root-owned and mask image permissions.
         # Only initialize the two fixed directories; never recursively rewrite existing data.
-        test ! -L /data/sqlite && test ! -L /data/media
-        mkdir -p /data/sqlite /data/media
-        chown node:node /data/sqlite /data/media
+        if [ "$role" = core ]; then
+            test ! -L /data/sqlite && test ! -L /data/media
+            mkdir -p /data/sqlite /data/media
+            chown node:node /data/sqlite /data/media
+        else
+            test ! -L /data/notes
+            mkdir -p /data/notes
+            chown node:node /data/notes
+        fi
         exec su-exec node "$0" "$role" "$@"
     fi
-    export APP_PORT="$PORT"
-    export APP_LISTEN_HOST=0.0.0.0
+    if [ "$role" = core ]; then
+        export APP_PORT="$PORT"
+        export APP_LISTEN_HOST=0.0.0.0
+    fi
 else
     export HOSTNAME=0.0.0.0
 fi

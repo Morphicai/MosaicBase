@@ -6,8 +6,8 @@
 
 ## 当前基线
 
-- L0：mosaic-admin管理后台、Next C端、通用站点配置和已发布内容；后台采用应用内官方shadcn与本地中英文，embed/Zone接入机制已有实现。
-- L1：平台 API、管理员认证、C 端 Broker/RCAM/Session、权限、服务目录与 Gateway；Auth SDK/UI 已独立包化。
+- L0：mosaic-admin管理后台、独立Shell/MF宿主、参考站点及仅服务端Portal、通用站点配置和已发布内容；后台采用应用内官方shadcn与本地中英文，embed/Zone接入机制已有实现。
+- L1：平台 API、管理员认证、C 端 Broker/RCAM/Session、权限、服务目录与 Gateway；Auth SDK/UI已独立包化，领域运行SDK由所选MF交付。
 - L2：partner、marketing、order源码保留但业务延期，暂不开放、不默认登记、不在后台展示；后续逐个验收再接入。
 - Better Auth 是独立供应商服务，平台身份模型仍归 Core；Core 独立部署尚未实施。
 - 数据结构由各服务 TypeORM 迁移维护。当前 SQLite/MySQL 主线，PostgreSQL 运行时还有缺口。

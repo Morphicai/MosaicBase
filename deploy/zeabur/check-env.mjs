@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 const signing = ['JWT_SECRET', 'CLIENT_USER_JWT_SECRET', 'CRYPTO_SECRET', 'SERVICE_TOKEN_SECRET', 'OPTIMUS_INTERNAL_CALL_SECRET', 'MOSAIC_PREVIEW_SECRET'];
 export function configurationIssues(role, env) {
-  if (!['core', 'portal', 'admin'].includes(role)) return ['Unknown service role'];
+  if (!['core', 'portal', 'admin', 'notes'].includes(role)) return ['Unknown service role'];
   const issues = [];
   const required = key => { if (!env[key]?.trim()) issues.push(key + ': required'); };
   const secret = key => {
@@ -61,6 +61,10 @@ export function configurationIssues(role, env) {
     for (const key of ['SITE_PUBLIC_URL', 'SITE_DOMAIN', 'AUTH_PUBLIC_ORIGIN']) url(key, true, true);
   } else if (role === 'portal') {
     secret('MOSAIC_SERVICE_IDENTITY_SECRET'); secret('OPTIMUS_INTERNAL_CALL_SECRET'); url('MOSAIC_API_URL', false, false); required('MOSAIC_APP_ID'); required('MOSAIC_SERVICE_KEY');
+  } else if (role === 'notes') {
+    secret('MOSAIC_NOTES_IDENTITY_SECRET'); url('MOSAIC_NOTES_API_URL', false, false);
+    if (env.MOSAIC_NOTES_DATABASE_PATH !== '/data/notes/notes.sqlite') issues.push('MOSAIC_NOTES_DATABASE_PATH: expected durable Notes profile');
+    if (env.MOSAIC_NOTES_LISTEN_HOST !== '0.0.0.0') issues.push('MOSAIC_NOTES_LISTEN_HOST: expected 0.0.0.0');
   } else {
     secret('MOSAIC_PREVIEW_SECRET'); url('MOSAIC_API_URL', false, false);
     url('MOSAIC_ADMIN_PUBLIC_URL', true, true); url('MOSAIC_PORTAL_PUBLIC_URL', true, true);

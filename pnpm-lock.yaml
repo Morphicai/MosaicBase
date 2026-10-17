@@ -609,6 +609,9 @@ importers:
 
   packages/mosaic-site:
     dependencies:
+      '@module-federation/enhanced':
+        specifier: 2.9.2
+        version: 2.9.2(@rspack/core@2.2.9(@module-federation/runtime-tools@2.9.2)(@swc/helpers@0.5.23))(typescript@5.8.3)(webpack@5.102.1)
       '@mosaic-base/auth-sdk':
         specifier: workspace:*
         version: link:../auth-sdk

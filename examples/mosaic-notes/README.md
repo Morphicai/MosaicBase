@@ -16,9 +16,11 @@ From the repository root, install workspace dependencies, then build Core, the S
 | `MOSAIC_NOTES_SCOPE` | Public page/API scope, default `notes` |
 | `MOSAIC_NOTES_DATABASE_PATH` | This application's durable SQLite file, default `./data/notes.sqlite` relative to application cwd |
 | `MOSAIC_NOTES_AUTH_REALM` | Auth realm, default `default-client`; use the same realm in the main site |
+| `MOSAIC_NOTES_IDENTITY_SECRET_FILE` | Alternative dedicated read-only identity file used by Compose; never a shared master key |
+| `MOSAIC_NOTES_LISTEN_HOST` | Default loopback; container deployment explicitly selects `0.0.0.0` |
 | `PORT` | Internal listening port, default8186 |
 
-Keys/scopes accept lowercase slugs up to44 characters so an `-admin` entry fits the platform50-character bound. See [key distribution](../../docs/THIRD_PARTY_ONBOARDING.md#三密钥怎么给). Keep the internal port private; the example listens on loopback. Health, manifest and idempotent schema-install endpoints are infrastructure endpoints, not public business APIs. The current install protocol has no remote installer identity; do not expose these endpoints by publishing the raw port.
+Keys/scopes accept lowercase slugs up to44 characters so an `-admin` entry fits the platform50-character bound. See [key distribution](../../docs/THIRD_PARTY_ONBOARDING.md#三密钥怎么给). Keep the internal port private; the example listens on loopback. Health, manifest and idempotent schema-install endpoints are infrastructure endpoints, not public business APIs. For the optional container deployment use [the Notes Compose overlay](../../docker-compose.notes.yml): Core creates its initial mappings and serves Node artifacts on the private network; Notes keeps its own data and dedicated identity volumes. The current install protocol has no remote installer identity; do not expose these endpoints by publishing the raw port.
 
 ## Register two entries for one application
 
@@ -67,7 +69,7 @@ In the MF/application editor register this application ID as the owner service k
 
 Browser entries use the public application path, for example `https://site.example/notes/mf/notes/mf-manifest.json`; replace `notes` after `mf/` with `shell`, `auth` or `content` for the other producers. Notes serves only browser distributions through this route. Its application bundle is `/notes/assets/notes.js`.
 
-Node entries use an internal artifact origin. For local development `node examples/mosaic-shell/scripts/serve-node-mf.mjs` serves the built distributions on loopback and prints its dynamic origin; it includes `/mf/notes/mf-manifest.json`, `/mf/shell/…`, `/mf/auth/…` and `/mf/i18n/…` for content. Node artifacts are never exposed through the public Zone. Private-page CSP admits the selected browser manifest origins; a separate chunk CDN must also be allowed explicitly by the application. A production artifact/network/container delivery is separately verified in P6; do not treat this local helper as a required production service.
+Node entries use an internal artifact origin. For local development `node examples/mosaic-shell/scripts/serve-node-mf.mjs` serves the built distributions on loopback and prints its dynamic origin; it includes `/mf/notes/mf-manifest.json`, `/mf/shell/…`, `/mf/auth/…` and `/mf/i18n/…` for content. Node artifacts are never exposed through the public Zone. Private-page CSP admits the selected browser manifest origins; a separate chunk CDN must also be allowed explicitly by the application. The standard container delivery uses Core’s private `/_mosaic/mf/node/` paths. The local helper is not a required production service.
 
 A process selects its Node configuration and the matching safe browser projection on first use. New requests get fresh Shell/SDK instances and request-local access credentials. Restart Notes to adopt saved Node mappings; no version checks, implicit SDK fallback or live replacement is performed.
 

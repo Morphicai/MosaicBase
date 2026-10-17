@@ -1,6 +1,6 @@
 # Tasks: Mosaic Shell 正式实施
 
-需求见[提案](proposal.md)和[specs](specs)，决策见[设计](design.md)，顺序/范围/验收矩阵见[实施计划](implementation-plan.md)。原型仅为[设计验证](prototype-review.md)，不计产品交付。P1–P5实现与阶段验收已完成，P6尚未完成；Notes证据见[P5验收](verification-p5.md)；原15个大任务细化为以下36项。
+需求见[提案](proposal.md)和[specs](specs)，决策见[设计](design.md)，顺序/范围/验收矩阵见[实施计划](implementation-plan.md)。原型仅为[设计验证](prototype-review.md)，不计产品交付。P1–P6实现与阶段验收已完成；最终部署证据见[P6验收](verification-p6.md)；原15个大任务细化为以下36项。
 
 阶段按P1→P6验收后推进。每项附自身验证，阶段出口补充跨模块闭环；勾选只表示有实际证据的正式任务完成。
 
@@ -51,9 +51,9 @@
 
 ## 6. P6：部署、文档与最终交付
 
-- [ ] 6.1 更新Docker/Compose/Zeabur构建及分端MF交付，默认无Redis、不加必需制品服务；验证公开browser/chunk、内部Node入口、容器网络和公开投影隔离。
-- [ ] 6.2 临时空卷production完成Setup自设账号→真实登录→后台配置/发布/媒体/词条→C端/Notes；记录端口/域名/HTTPS-origin与实测CPU/存储组合。
-- [ ] 6.3 保留卷重建同候选，核对内容/图片字节/词条/认证/映射/用户数据；私有/草稿/越权/停用仍拒绝，完成A11。
-- [ ] 6.4 按实际接口更新SDK/API/应用文档、示例及开发Skill，移除已迁移旧入口和虚假发布说明；示例编译/实际调用通过，T17保持独立。
-- [ ] 6.5 执行受影响测试/构建、check:sdk-usage、check:legacy-client-auth、check:admin-ui、check:perm-codes、check:perm-sync、check:ports、check:packages、check:docs、OpenSpec严格校验及git diff --check；既有失败说明，不宣称未执行全库通过。
-- [ ] 6.6 完成A12同commit/镜像/环境/步骤/限制证据，核对阶段出口；真实完成后同步正式spec、主需求状态/索引再归档，保留延期事实。
+- [x] 6.1 更新Docker/Compose/Zeabur构建及分端MF交付，默认无Redis、不加必需制品服务；验证公开browser/chunk、内部Node入口、容器网络和公开投影隔离。
+- [x] 6.2 临时空卷production完成Setup自设账号→真实登录→后台配置/发布/媒体/词条→C端/Notes；记录端口/域名/HTTPS-origin与实测CPU/存储组合。
+- [x] 6.3 保留卷重建同候选，核对内容/图片字节/词条/认证/映射/用户数据；私有/草稿/越权/停用仍拒绝，完成A11。
+- [x] 6.4 按实际接口更新SDK/API/应用文档、示例及开发Skill，移除已迁移旧入口和虚假发布说明；示例编译/实际调用通过，T17保持独立。
+- [x] 6.5 执行受影响测试/构建、check:sdk-usage、check:legacy-client-auth、check:admin-ui、check:perm-codes、check:perm-sync、check:ports、check:packages、check:docs、OpenSpec严格校验及git diff --check；既有失败说明，不宣称未执行全库通过。
+- [x] 6.6 完成A12同commit/镜像/环境/步骤/限制证据，核对阶段出口；真实完成后同步正式spec、主需求状态/索引再归档，保留延期事实。

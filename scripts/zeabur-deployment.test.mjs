@@ -20,6 +20,8 @@ const valid = () => ({
   SITE_PUBLIC_URL: 'https://site.example.com', SITE_DOMAIN: 'https://admin.example.com',
   MOSAIC_SERVICE_IDENTITY_SECRET: secret, MOSAIC_APP_ID: 'mosaic-site', MOSAIC_SERVICE_KEY: 'mosaic-site',
   MOSAIC_API_URL: 'http://core.test.internal:8084/api', MOSAIC_ADMIN_PUBLIC_URL: 'https://admin.example.com', MOSAIC_PORTAL_PUBLIC_URL: 'https://site.example.com',
+  MOSAIC_NOTES_API_URL: 'http://core.test.internal:8084/api', MOSAIC_NOTES_IDENTITY_SECRET: secret,
+  MOSAIC_NOTES_DATABASE_PATH: '/data/notes/notes.sqlite', MOSAIC_NOTES_LISTEN_HOST: '0.0.0.0',
 });
 
 test('selected Dockerfiles preserve canonical stages and expose only their application', () => {
@@ -28,7 +30,7 @@ test('selected Dockerfiles preserve canonical stages and expose only their appli
     const generated = zeaburDockerfile(source, role);
     assert.equal(readFileSync('Dockerfile.' + role, 'utf8'), generated);
     assert.equal([...generated.matchAll(/^EXPOSE /gm)].length, 1);
-    assert.match(generated, new RegExp('EXPOSE ' + { core: 8084, portal: 8086, admin: 8090 }[role]));
+    assert.match(generated, new RegExp('EXPOSE ' + { core: 8084, portal: 8086, admin: 8090, notes: 8186 }[role]));
     assert(generated.includes(`ENTRYPOINT ["/usr/local/bin/mosaic-zeabur", "${role}"]`));
     for (const other of roles.filter(name => name !== role)) assert(!generated.includes('FROM runtime-base AS ' + other));
     assert(!/^ARG .*SECRET/m.test(generated));

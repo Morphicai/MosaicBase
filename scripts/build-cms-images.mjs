@@ -5,6 +5,7 @@ import {
     mkdtempSync,
     writeFileSync,
     readFileSync,
+    rmSync,
 } from "node:fs";
 import { resolve, join, dirname } from "node:path";
 import { tmpdir } from "node:os";
@@ -69,6 +70,19 @@ export const dockerPatchPaths = [
     "packages/mosaic-admin/src/components/auth/auth-workspace.tsx",
     "packages/mosaic-site/src/components/docs/content.ts",
     "docker-compose.redis.yml",
+    "docker-compose.notes.yml",
+    "deploy/runtime/core.mjs",
+    "deploy/runtime/composition.mjs",
+    "deploy/runtime/export-identity.mjs",
+    "packages/optimus-api/src/main.ts",
+    "packages/optimus-api/src/system/federation/federation.module.ts",
+    "packages/optimus-api/src/system/federation/deployment-composition.service.ts",
+    "packages/optimus-api/src/system/federation/node-assets.ts",
+    "packages/optimus-next/src/main.ts",
+    "packages/mosaic-site/src/platform/server.ts",
+    "examples/mosaic-notes/server.mjs",
+    "packages/mosaic-site/package.json",
+    "packages/mosaic-admin/src/app/layout.tsx",
 ];
 const finished = (child) =>
     new Promise((yes, no) => {
@@ -79,7 +93,7 @@ const finished = (child) =>
                 : no(Error("Build subprocess failed (" + code + ")")),
         );
     });
-export async function prepareCmsBuild({ withRedis = false } = {}) {
+export async function prepareCmsBuild({ withRedis = false, withNotes = false } = {}) {
     const artifacts = mkdtempSync(join(tmpdir(), "mosaic-container-"));
     const context = join(artifacts, "source");
     mkdirSync(context);
@@ -100,6 +114,9 @@ export async function prepareCmsBuild({ withRedis = false } = {}) {
             .update(readFileSync(join(context, path)))
             .digest("hex");
     }
+    // An archive of HEAD must also reflect source files removed in the candidate worktree.
+    const sourceDeletions = execFileSync('git', ['diff', '--name-only', '--diff-filter=D', 'HEAD', '--', 'packages/', 'examples/', 'scripts/', 'deploy/'], { cwd: repositoryRoot, encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+    for (const path of sourceDeletions) rmSync(join(context, path), { force: true });
     for (const path of [
         ".env.context-private",
         "packages/optimus-api/data/context-private.sqlite",
@@ -118,12 +135,12 @@ export async function prepareCmsBuild({ withRedis = false } = {}) {
         encoding: "utf8",
     }).trim();
     const imagePrefix = "mosaic-acceptance-" + randomUUID().slice(0, 8);
-    const state = { artifacts, context, baseCommit, hashes, imagePrefix, withRedis };
+    const state = { artifacts, context, baseCommit, hashes, sourceDeletions, imagePrefix, withRedis, withNotes };
     writeFileSync(
         join(artifacts, "build-state.json"),
         JSON.stringify(state, null, 2),
     );
-    const targets = ["core", "portal", "admin", ...(withRedis ? ["cache"] : [])];
+    const targets = ["core", "portal", "admin", ...(withNotes ? ["notes"] : []), ...(withRedis ? ["cache"] : [])];
     const target = Object.fromEntries(
         targets.map((name) => [
             name,
@@ -173,7 +190,7 @@ export async function buildCmsImages(state) {
     );
 }
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
-    const state = await prepareCmsBuild({ withRedis: process.argv.includes("--with-redis") });
+    const state = await prepareCmsBuild({ withRedis: process.argv.includes("--with-redis"), withNotes: process.argv.includes("--with-notes") });
     console.log("BUILD_STATE " + join(state.artifacts, "build-state.json"));
     await buildCmsImages(state);
     console.log("BUILD_COMPLETE " + state.imagePrefix);

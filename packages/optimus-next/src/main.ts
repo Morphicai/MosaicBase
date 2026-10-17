@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { OptimusServerSdk } from '@mosaic-base/server-sdk';
 import { createNodeModuleLoader } from '@mosaic-base/shell/node';
 import type { Bootstrap } from '@mosaic-base/shell';
@@ -10,10 +11,12 @@ async function main() {
   if (!apiBaseUrl) throw new Error('MOSAIC_API_URL must be configured');
   const appId = process.env.MOSAIC_APP_ID || 'mosaic-site';
   const loader = createNodeModuleLoader();
-  let nodeConfig: Bootstrap | undefined;
-  if (process.env.MOSAIC_SERVICE_KEY && process.env.MOSAIC_SERVICE_IDENTITY_SECRET) {
-    const sdk = new OptimusServerSdk({ baseUrl: apiBaseUrl, serviceKey: process.env.MOSAIC_SERVICE_KEY, serviceIdentitySecret: process.env.MOSAIC_SERVICE_IDENTITY_SECRET });
-    nodeConfig = (await sdk.getShellBootstrap<{ node: Bootstrap }>(appId)).node;
+  const identitySecret = process.env.MOSAIC_SERVICE_IDENTITY_SECRET || (process.env.MOSAIC_SERVICE_IDENTITY_SECRET_FILE ? readFileSync(process.env.MOSAIC_SERVICE_IDENTITY_SECRET_FILE, 'utf8').trim() : undefined);
+  let configuration: Promise<Bootstrap> | undefined;
+  const sdk = process.env.MOSAIC_SERVICE_KEY && identitySecret ? new OptimusServerSdk({ baseUrl: apiBaseUrl, serviceKey: process.env.MOSAIC_SERVICE_KEY, serviceIdentitySecret: identitySecret }) : undefined;
+  function nodeConfig() {
+    configuration ??= sdk!.getShellBootstrap<{ node: Bootstrap }>(appId).then(value => value.node).catch(error => { configuration = undefined; throw error; });
+    return configuration;
   }
   const port = Number(process.env.PORT || 8086), hostname = process.env.MOSAIC_LISTEN_HOST || '0.0.0.0';
   let render: Parameters<typeof createPortal>[0]['render'], close: (() => Promise<void>) | undefined;
@@ -26,8 +29,10 @@ async function main() {
   }
   const server = createPortal({ apiBaseUrl, siteUrl: process.env.MOSAIC_SITE_URL, render,
     directoryHeaders: process.env.OPTIMUS_INTERNAL_CALL_SECRET ? { 'X-Optimus-Internal-Secret': process.env.OPTIMUS_INTERNAL_CALL_SECRET } : undefined,
-    ...(nodeConfig?.bindings['auth.client'] ? { renew: async (requestHeaders: Headers) => {
-      const selected = nodeConfig!.modules[nodeConfig!.bindings['auth.client']];
+    ...(sdk ? { renew: async (requestHeaders: Headers) => {
+      const config = await nodeConfig();
+      const selected = config.modules[config.bindings['auth.client']];
+      if (!selected) return { requestHeaders, setCookies: [] };
       const module = await loader.load(selected) as { renewServerSession: (options: { apiBaseUrl: string; requestHeaders: Headers }) => Promise<{ requestHeaders: Headers; setCookies: string[] }> };
       return module.renewServerSession({ apiBaseUrl, requestHeaders });
     } } : {}),

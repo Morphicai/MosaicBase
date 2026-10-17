@@ -14,7 +14,7 @@ Zone 的 GET/HEAD 页面同样先经过续期交接，再由 Gateway 剥离 refr
 
 ## 构建与启动
 
-先按[参考站点说明](../mosaic-site/README.md)构建 MF、登记应用映射和配置服务身份，然后运行：
+源码开发先按[参考站点说明](../mosaic-site/README.md)构建MF、登记映射和配置身份。标准Compose由Core部署入口创建默认配置并通过独立只读卷交付服务自身身份；不要求向Portal分发主密钥。运行：
 
 ```sh
 pnpm --filter @mosaic-base/portal build
@@ -26,12 +26,12 @@ pnpm --filter @mosaic-base/portal start
 | `MOSAIC_API_URL` | Core 绝对 API 基址，例如 http://127.0.0.1:8084/api |
 | `MOSAIC_APP_ID` | 应用映射 ID，默认 mosaic-site |
 | `MOSAIC_SERVICE_KEY` | 该应用 owner 服务，必须显式获得 shell-config:read |
-| `MOSAIC_SERVICE_IDENTITY_SECRET` | 服务自身派生密钥，仅通过受保护环境注入 |
+| `MOSAIC_SERVICE_IDENTITY_SECRET` / `MOSAIC_SERVICE_IDENTITY_SECRET_FILE` | 服务自身派生密钥或专属只读文件；Compose自动使用后者，Zeabur通过受保护环境提供前者 |
 | `OPTIMUS_INTERNAL_CALL_SECRET` | 现有内部 Zone 目录专用凭据，与 Core 一致，仅用于目录请求 |
 | `MOSAIC_SITE_URL` | 可选，外部页面 renderer 的 origin；不设则组合参考站点 |
 | `PORT` / `MOSAIC_LISTEN_HOST` | 默认 8086 / 0.0.0.0 |
 
-不要使用平台主密钥作为服务身份。`/api/health` 只报告 Portal 存活；站点或 Core 的功能验收分别执行。Compose 默认 MF 登记/分端制品与干净安装组合属于 P6 验收范围，不能用本包构建通过代替。
+不要使用平台主密钥作为服务身份。`/api/health` 只报告 Portal 存活；站点或 Core 的功能验收分别执行。配置在安装完成后的实际使用中读取；安装前的健康检查不需要取得领域SDK。Node首次成功加载后采用当前进程配置，后台改映射后重启对应宿主。
 
 ## 验证
 

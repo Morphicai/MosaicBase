@@ -16,13 +16,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang={locale} suppressHydrationWarning>
       <body>
         {/* harness-fe 运行时观测：与 optimus-portal 同一个本机 solo daemon(47729)，
-            新后台 SSR 与浏览器事件落同一 session 时间线，便于开发调试。
-            生产构建下自动 render null，零注入。 */}
-        <HarnessScript
+            新后台 SSR 与浏览器事件落同一 session 时间线，便于开发调试。 */}
+        {process.env.NODE_ENV === "development" && <HarnessScript
           projectId="mosaic-admin"
           displayName={`${BRAND_NAME} 管理后台`}
           mcpUrl="ws://127.0.0.1:47729/ws"
-        />
+        />}
         <Providers t={t} locale={locale}>{children}</Providers>
       </body>
     </html>

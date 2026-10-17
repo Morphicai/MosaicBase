@@ -16,7 +16,7 @@
 | 了解部署和安全限制 | [基础设施支持矩阵](INFRASTRUCTURE.md) → [安全边界](SECURITY_MODEL.md) |
 | 准备公开源码或发布版本 | [开源与发布检查](RELEASING.md)、[许可声明](../THIRD_PARTY_NOTICES.md)、[安全报告](../SECURITY.md) |
 
-当前没有已发布的公共SDK包、镜像标签或托管演示。默认安装从源码构建；现有功能和T16/T17的未交付范围以[主需求状态表](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)为准。旧后台的组件说明只适用保留的optimus-ui，不能作为mosaic-admin开发规范。
+当前没有已发布的公共SDK包、镜像标签或托管演示。默认安装从源码构建；现有功能、T17与公开交付的剩余范围以[主需求状态表](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)为准。旧后台的组件说明只适用保留的optimus-ui，不能作为mosaic-admin开发规范。
 
 ## 品牌
 
@@ -37,7 +37,7 @@
 - [平台能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md)：长期平台目标，与首版发布范围分开维护。
 
 - [应用接入](APPLICATIONS.md)：Portal SDK参考、自有持久化应用与仓库应用开发Skill。
-- [无头基座需求](public-build/tasks/16-portal-application-base.md)、[架构](../openspec/changes/headless-capability-foundation/architecture.md)、[设计](../openspec/changes/headless-capability-foundation/design.md)与[实施计划](../openspec/changes/headless-capability-foundation/implementation-plan.md)：Mosaic Shell统一MF交付，从真实词条到后台配置、认证、站点/Zone与部署逐阶段验收；版本等治理后续；P1–P5基础、配置、认证、参考站点与Notes用户流程已验收，部署交付按P6继续。
+- [无头SDK组合规范](../openspec/specs/shell-sdk-composition/spec.md)、[应用接入](APPLICATIONS.md)与[生产部署](SELF_HOSTING.md)：独立Shell、参考站点、Notes及双端MF；[设计记录](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md)和[验收](../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)说明范围，仓库外与公开交付仍单独验证。
 - [SDK接入入口](SDK.md)：当前包的职责、真实安装来源、浏览器/服务端边界及可运行的文档示例检查。
 
 ## 认证

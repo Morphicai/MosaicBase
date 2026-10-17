@@ -76,7 +76,7 @@ node examples/mosaic-shell/scripts/mysql-acceptance.cjs
 pnpm --filter @mosaic-base/shell-example typecheck
 ```
 
-覆盖契约扩展与错误方法/未知能力拒绝。P4全站、P5业务与P6生产部署仍按[实施计划](../../openspec/changes/headless-capability-foundation/implementation-plan.md)验收。
+覆盖契约扩展与错误方法/未知能力拒绝。完整站点、Notes业务及生产部署范围见[实施计划](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/implementation-plan.md)验收。
 
 
 Auth/MF验收使用另一组临时SQLite、账号和会话：

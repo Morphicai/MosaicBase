@@ -5,13 +5,14 @@ import { ServiceOpsModule } from "../service-ops/service-ops.module";
 import { FederationModuleEntity, FederationApplicationEntity } from "./federation.entity";
 import { FederationService } from "./federation.service";
 import { FederationController, BrowserShellController, NodeShellController } from "./federation.controller";
+import { DeploymentCompositionService } from './deployment-composition.service';
 @Module({
     imports: [
         TypeOrmModule.forFeature([FederationModuleEntity, FederationApplicationEntity]),
         AuthModule,
         ServiceOpsModule,
     ],
-    providers: [FederationService],
+    providers: [FederationService, DeploymentCompositionService],
     controllers: [FederationController, BrowserShellController, NodeShellController],
 })
 export class FederationModule {}

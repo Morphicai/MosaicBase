@@ -33,11 +33,11 @@ pnpm --filter @mosaic-base/reference-site build
 pnpm --filter @mosaic-base/portal build
 ```
 
-只把 browser MF 放进 public/mf；Node 制品保留在内部 HTTP 地址。开发可用 `node examples/mosaic-shell/scripts/serve-node-mf.mjs` 启动 loopback Node 源：Shell 在 /mf/shell，内容/词条在 /mf/i18n，认证在 /mf/auth；均以 mf-manifest.json 结尾。部署分端制品的完整组合另按 P6 验收。
+只把 browser MF 放进 public/mf；Node 制品保留在内部 HTTP 地址。开发可用 `node examples/mosaic-shell/scripts/serve-node-mf.mjs` 启动 loopback Node 源：Shell 在 /mf/shell，内容/词条在 /mf/i18n，认证在 /mf/auth；均以 mf-manifest.json 结尾。标准Compose从Core私网`/_mosaic/mf/node/{producer}/`提供Node制品，无额外制品服务。
 
 ## 配置与启动
 
-先在管理后台“服务 → MF 与应用”登记分端模块、所属服务与应用映射。给所属服务显式授予 shell-config:read，服务派生密钥只由部署者放入进程环境，不能进入 MF 表单或公开配置。
+标准Compose与Zeabur Core入口为默认站点创建初始分端模块、所属服务及应用映射，保留后台已保存选择。独立开发或自定义组合在管理后台“服务 → MF 与应用”登记。给所属服务显式授予 shell-config:read，服务派生密钥只由部署者放入进程环境，不能进入 MF 表单或公开配置。
 
 | MF 生产者 | expose / 映射 |
 | --- | --- |
@@ -45,7 +45,7 @@ pnpm --filter @mosaic-base/portal build
 | 内容与词条 | ./site → site.config；./articles → content.articles；./sdk → i18n.messages；./dynamic → content.dynamic |
 | Auth | ./sdk → auth.client；配置到 browser/node 各自对应产物 |
 
-browser 地址来自本站 `/mf/shell/`、`/mf/content/`、`/mf/auth/`。Node 地址使用内部源，同一应用的 node/browser 映射分别登记。服务端提供 `MOSAIC_API_URL`、`MOSAIC_APP_ID`（默认 mosaic-site）、`MOSAIC_SERVICE_KEY` 与 `MOSAIC_SERVICE_IDENTITY_SECRET`；可选 `MOSAIC_AUTH_REALM` 默认 default-client。请使用受保护环境注入实际值。
+browser 地址来自本站 `/mf/shell/`、`/mf/content/`、`/mf/auth/`。Node 地址使用内部源，同一应用的 node/browser 映射分别登记。服务端提供 `MOSAIC_API_URL`、`MOSAIC_APP_ID`（默认 mosaic-site）、`MOSAIC_SERVICE_KEY` 与 `MOSAIC_SERVICE_IDENTITY_SECRET`（或仅服务端读取的`MOSAIC_SERVICE_IDENTITY_SECRET_FILE`）；可选 `MOSAIC_AUTH_REALM` 默认 default-client。请使用受保护环境注入实际值。
 
 默认从 Portal 启动，访问 8086：
 

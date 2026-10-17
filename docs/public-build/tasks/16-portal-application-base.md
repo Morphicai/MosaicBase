@@ -1,6 +1,6 @@
 # T16：无头基座、简单MF管理与C端应用
 
-范围与验收以本文为准，整体状态仅在[总表](../../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)维护。详见[设计](../../../openspec/changes/headless-capability-foundation/design.md)、[架构](../../../openspec/changes/headless-capability-foundation/architecture.md)、[实施计划](../../../openspec/changes/headless-capability-foundation/implementation-plan.md)、[C端拆分](../../../openspec/changes/headless-capability-foundation/client-decomposition.md)及[实施任务](../../../openspec/changes/headless-capability-foundation/tasks.md)。方案不代表功能已实现。
+范围与验收以本文为准，整体状态仅在[总表](../../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)维护。详见[设计](../../../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md)、[架构](../../../openspec/changes/archive/2026-10-17-headless-capability-foundation/architecture.md)、[实施计划](../../../openspec/changes/archive/2026-10-17-headless-capability-foundation/implementation-plan.md)、[C端拆分](../../../openspec/changes/archive/2026-10-17-headless-capability-foundation/client-decomposition.md)及[实施任务](../../../openspec/changes/archive/2026-10-17-headless-capability-foundation/tasks.md)。方案不代表功能已实现。
 
 ## 目标与范围
 

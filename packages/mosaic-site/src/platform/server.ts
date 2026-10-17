@@ -5,6 +5,7 @@ import type { Bootstrap } from '@mosaic-base/shell';
 import { OptimusServerSdk } from '@mosaic-base/server-sdk';
 import type { NodeCapabilities, SiteCapabilities } from './contracts';
 import type { AuthResult, AuthPublicConfig, AuthUser } from '@mosaic-base/auth-sdk';
+import { readFileSync } from 'node:fs';
 
 const loader = createNodeModuleLoader();
 let configuration: Promise<{ node: Bootstrap; browser: Bootstrap }> | undefined;
@@ -16,12 +17,13 @@ export function apiBaseUrl() {
 export function initializeSiteHost() {
   configuration ??= (async () => {
     const appId = process.env.MOSAIC_APP_ID || 'mosaic-site';
-    if (!process.env.MOSAIC_SERVICE_KEY || !process.env.MOSAIC_SERVICE_IDENTITY_SECRET) throw new Error('Site service identity must be configured');
-    const sdk = new OptimusServerSdk({ baseUrl: apiBaseUrl(), serviceKey: process.env.MOSAIC_SERVICE_KEY, serviceIdentitySecret: process.env.MOSAIC_SERVICE_IDENTITY_SECRET });
+    const identitySecret = process.env.MOSAIC_SERVICE_IDENTITY_SECRET || (process.env.MOSAIC_SERVICE_IDENTITY_SECRET_FILE ? readFileSync(process.env.MOSAIC_SERVICE_IDENTITY_SECRET_FILE, 'utf8').trim() : undefined);
+    if (!process.env.MOSAIC_SERVICE_KEY || !identitySecret) throw new Error('Site service identity must be configured');
+    const sdk = new OptimusServerSdk({ baseUrl: apiBaseUrl(), serviceKey: process.env.MOSAIC_SERVICE_KEY, serviceIdentitySecret: identitySecret });
     const result = await sdk.getShellBootstrap<{ node: Bootstrap; browser: Bootstrap }>(appId);
     if (result.node?.appId !== appId || result.browser?.appId !== appId || result.node.target !== 'node' || result.browser.target !== 'browser') throw new Error('Invalid site bootstrap');
     return result;
-  })();
+  })().catch(error => { configuration = undefined; throw error; });
   return configuration;
 }
 

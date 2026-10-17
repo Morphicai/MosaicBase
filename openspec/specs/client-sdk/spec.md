@@ -2,25 +2,24 @@
 
 ## Purpose
 
-规定 C 端业务 SDK 的独立包、显式实例构造和数据集合访问契约，隔离页面框架与请求状态；认证由独立 Auth SDK 承担，业务接口仍服从平台授权。
+规定C端业务SDK的领域契约、Shell/MF运行交付与数据集合访问，隔离页面框架和请求身份；认证由独立Auth能力承担，业务接口继续服从平台授权。
 
 ## Requirements
 
 ### Requirement: SDK 抽包
-
-C 端业务 SDK SHALL 以 `@mosaic-base/client-sdk` 提供 http、storage 与业务能力，使用显式 `createOptimusClient(options)` 接收 API 入口、appId 和可选 HTTP 客户端。认证能力 SHALL 归属独立 `@mosaic-base/auth-sdk`；业务包 SHALL 不保留旧 Auth 调用面或兼容委托，两包 SHALL 不依赖 React/Next/供应商 SDK。
+平台业务SDK SHALL 按领域保持独立契约和实现，并统一通过Shell选定的MF向业务方交付运行时代码。http/storage SHALL 从宿主显式注入；认证 SHALL 保持独立领域，不由业务SDK强制初始化。内部workspace包可组织源码与类型，但 SHALL 不形成绕过当前应用MF映射的对外运行SDK入口或旧装配委托。能力实现 SHALL 不依赖React/Next页面或读取其他请求身份。
 
 #### Scenario: 分离后的业务消费
-- **WHEN** optimus-next 的业务 SDK 调用和认证调用分别使用对应包
-- **THEN** 非认证业务能力通过业务 HTTP 客户端工作，认证按平台 Auth API 查询和交接
+- **WHEN** 应用分别请求业务与认证能力
+- **THEN** Shell取得各自选定MF，非认证业务用注入http工作，Auth按平台协议查询和交接
 
 #### Scenario: 多实例隔离
-- **WHEN** 同一页面创建不同 appId 或 API 入口的业务客户端
-- **THEN** 请求配置和存储前缀按实例隔离，不由业务包保存当前认证用户或决定登录跳转
+- **WHEN** 同一页面或服务端存在不同应用/请求客户端
+- **THEN** 请求配置、身份与storage范围按实例隔离，模块不保存全局当前用户或决定业务登录跳转
 
 #### Scenario: 依赖方向
-- **WHEN** 检查两包的导出和依赖
-- **THEN** Auth API 与状态订阅属于 auth-sdk，业务包保持 http/storage/business 导出且无旧 Auth 委托
+- **WHEN** 检查产物与消费入口
+- **THEN** 实现代码由MF交付，领域SDK消费宿主契约，不将默认Auth/http/storage另一份实现暗中打包到业务入口
 
 ### Requirement: 数据集合客户端封装
 
@@ -87,3 +86,14 @@ SDK SHALL 提供匿名读取公开站点配置的客户端，可指定语言，�
 #### Scenario: 伪成功响应
 - **WHEN** HTTP200返回业务失败code或缺少成功code，即便data具有合法形状
 - **THEN** SDK抛出错误，参考应用报告故障，不渲染成功内容
+
+### Requirement: 认证MF保持平台会话与身份通知
+Auth MF SHALL 复用当前平台登录/身份/续期/退出协议，向宿主提供适用状态与失效通知；Auth UI使用被选定实例而不创建默认副本。身份变化 SHALL 触发当前应用上下文重建，退出 SHALL 使受保护API拒绝后续操作；跨标签页通知 SHALL 仅传播失效信号，不传播凭据或用本地状态代替后端验证。
+
+#### Scenario: 两标签页退出
+- **WHEN** 同一用户在一个标签页退出，另一标签页收到失效通知并重新校验
+- **THEN** 两页不再展示旧认证身份，旧上下文按约定释放，保留旧页面不能继续受保护写入
+
+#### Scenario: SSR续期交接
+- **WHEN** 用户SSR请求需要续期且可写响应边界执行成功
+- **THEN** 更新后的Cookie交给本次浏览器响应，不进入公开数据或其他请求，后续用户读取获得正确身份
