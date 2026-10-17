@@ -65,6 +65,14 @@ export async function serviceWorkspace(
 }
 const key = "[a-z][a-z0-9-]{0,49}";
 const routes: Array<[string, string, string]> = [
+    ["GET", "federation/modules", "system/federation/modules"],
+    ["POST", "federation/modules", "system/federation/modules"],
+    ["GET", `federation/modules/${key}`, ""],
+    ["PUT", `federation/modules/${key}`, ""],
+    ["DELETE", `federation/modules/${key}`, ""],
+    ["GET", "federation/applications", "system/federation/applications"],
+    ["GET", `federation/applications/${key}`, ""],
+    ["PUT", `federation/applications/${key}`, ""],
     ["GET", "services", "system/services"],
     ["GET", "services/status", "system/services/status"],
     ["GET", "services/manifests", "system/services/manifests"],

@@ -1,0 +1,60 @@
+import 'reflect-metadata';
+import { randomUUID } from 'crypto';
+import { mkdtempSync, readdirSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { Connection, createConnection } from 'typeorm';
+import { FederationApplicationEntity, FederationModuleEntity } from './federation.entity';
+import { FederationService } from './federation.service';
+import { ServiceRegistryEntity } from '../service-ops/service-registry.entity';
+import { defaultGrantsFor } from '../service-ops/service-trust.constants';
+const migrations = readdirSync(join(__dirname, '../../migrations')).filter(name => /^\d{13}-.+\.ts$/.test(name)).sort().flatMap(name => Object.values(require(join(__dirname, '../../migrations', name)))) as any[];
+describe('Federation configuration with real SQLite migrations', () => {
+    let db: Connection, service: FederationService;
+    const directory = mkdtempSync(join(tmpdir(), 'mosaic-mf-sqlite-'));
+    const options = () => ({ name: randomUUID(), type: 'better-sqlite3' as const, database: join(directory, 'config.sqlite'), entities: [FederationModuleEntity, FederationApplicationEntity, ServiceRegistryEntity], migrations, synchronize: false });
+    const module = (target = 'browser') => ({ name: 'Test module', target, entry: 'https://mf.example/mf-manifest.json', expose: './sdk', enabled: true });
+    const application = (extra: Record<string, unknown> = {}) => ({ name: 'App', enabled: true, ownerServiceKey: null, browser: { shell: 'browser', bindings: { 'i18n.messages': 'browser' } }, node: null, ...extra });
+    beforeAll(async () => { db = await createConnection(options()); await db.runMigrations(); service = new FederationService(db); });
+    afterAll(async () => { if (db?.isConnected) await db.close(); rmSync(directory, { recursive: true, force: true }); });
+    it('validates keys, URLs, names, uniqueness and references without executing modules', async () => {
+        await service.saveModule('browser', module(), true);
+        await service.saveModule('node', module('node'), true);
+        await expect(service.saveModule('browser', module(), true)).rejects.toMatchObject({ status: 409 });
+        await expect(service.saveModule('wrong', { ...module(), entry: 'https://user:secret@host/mf.json' }, true)).rejects.toMatchObject({ status: 400 });
+        await expect(service.saveModule('wrong', { ...module(), enabled: 'true' }, true)).rejects.toMatchObject({ status: 400 });
+        await service.saveApplication('app', application());
+        await expect(service.removeModule('browser')).rejects.toMatchObject({ status: 409 });
+        await expect(service.saveModule('browser', module('node'))).rejects.toMatchObject({ status: 409 });
+        await expect(service.saveApplication('app', application({ name: 'Must not persist', browser: { shell: 'browser', bindings: { valid: 'browser', invalid: 'node' } } }))).rejects.toMatchObject({ status: 400 });
+        expect((await service.getApplication('app')).name).toBe('App');
+    });
+    it('reads current browser projection only and persists across real connection restart', async () => {
+        await db.close(); db = await createConnection(options()); await db.runMigrations(); service = new FederationService(db);
+        const bootstrap = await service.browserBootstrap('app');
+        expect(Object.keys(bootstrap.modules)).toEqual(['browser']);
+        expect(JSON.stringify(bootstrap)).not.toContain('ownerServiceKey');
+        expect((await service.getModule('node')).target).toBe('node');
+        await service.saveModule('browser', { ...module(), enabled: false });
+        expect((await service.browserBootstrap('app')).modules.browser.enabled).toBe(false);
+        await service.saveModule('browser', module());
+    });
+    it('requires the owner, keeps default grants explicit, rejects disabled owners and apps', async () => {
+        await db.getRepository(ServiceRegistryEntity).save({ key: 'owner', name: 'Owner', baseUrl: 'http://localhost:1', enabled: true });
+        await service.saveApplication('private-app', application({ ownerServiceKey: 'owner', node: { shell: 'node', bindings: { 'i18n.messages': 'node' } } }));
+        expect(defaultGrantsFor('first-party')).not.toContain('shell-config:read');
+        await expect(service.nodeBootstrap('private-app', 'other')).rejects.toMatchObject({ status: 403 });
+        const config = await service.nodeBootstrap('private-app', 'owner');
+        expect(Object.keys(config.node.modules)).toEqual(['node']);
+        expect(Object.keys(config.browser.modules)).toEqual(['browser']);
+        await db.getRepository(ServiceRegistryEntity).update({ key: 'owner' }, { enabled: false });
+        await expect(service.browserBootstrap('private-app')).rejects.toMatchObject({ status: 404 });
+        await service.saveApplication('app', application({ enabled: false }));
+        await expect(service.browserBootstrap('app')).rejects.toMatchObject({ status: 404 });
+    });
+    it('concurrent browser/node bootstrap reads are bounded and do not nest SQLite transactions', async () => {
+        await db.getRepository(ServiceRegistryEntity).update({ key: 'owner' }, { enabled: true });
+        const reads = await Promise.all(Array.from({ length: 10 }, (_, index) => index % 2 ? service.nodeBootstrap('private-app', 'owner') : service.browserBootstrap('private-app')));
+        expect(reads).toHaveLength(10);
+    });
+});

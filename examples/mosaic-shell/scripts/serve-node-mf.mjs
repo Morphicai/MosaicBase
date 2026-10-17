@@ -8,9 +8,9 @@ export async function serveNodeMf({ port = 0 } = {}) {
     try {
       const path = new URL(req.url, 'http://localhost').pathname;
       requests.push(path);
-      const match = /^\/mf\/(shell|i18n)\/(.+)$/.exec(path);
+      const match = /^\/mf\/(shell|i18n|custom)\/(.+)$/.exec(path);
       if (!match) { res.writeHead(404); return res.end(); }
-      const base = resolve(root, 'packages', match[1] === 'shell' ? 'shell' : 'client-sdk', 'dist/mf/node');
+      const base = match[1] === 'custom' ? resolve(root, 'examples/mosaic-shell/dist/mf/node') : resolve(root, 'packages', match[1] === 'shell' ? 'shell' : 'client-sdk', 'dist/mf/node');
       const file = resolve(base, decodeURIComponent(match[2]));
       if (!file.startsWith(base + sep)) { res.writeHead(404); return res.end(); }
       const content = await readFile(file);

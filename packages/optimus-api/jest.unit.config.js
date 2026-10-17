@@ -95,6 +95,7 @@ module.exports = {
         "**/form/**/*.spec.ts",
         "**/auth/**/*.spec.ts",
         "**/i18n/**/*.spec.ts",
+        "**/federation/**/*.spec.ts",
         "**/dictionary/**/*.spec.ts",
         "**/service-ops/**/*.spec.ts",
         "**/gateway/**/*.spec.ts",

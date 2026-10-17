@@ -37,7 +37,7 @@
 - [平台能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md)：长期平台目标，与首版发布范围分开维护。
 
 - [应用接入](APPLICATIONS.md)：Portal SDK参考、自有持久化应用与仓库应用开发Skill。
-- [无头基座需求](public-build/tasks/16-portal-application-base.md)、[架构](../openspec/changes/headless-capability-foundation/architecture.md)、[设计](../openspec/changes/headless-capability-foundation/design.md)与[实施计划](../openspec/changes/headless-capability-foundation/implementation-plan.md)：Mosaic Shell统一MF交付，从真实词条到后台配置、认证、站点/Zone与部署逐阶段验收；版本等治理后续；P1独立Shell/词条MF/最小Next已交付，后续实施按任务验收。
+- [无头基座需求](public-build/tasks/16-portal-application-base.md)、[架构](../openspec/changes/headless-capability-foundation/architecture.md)、[设计](../openspec/changes/headless-capability-foundation/design.md)与[实施计划](../openspec/changes/headless-capability-foundation/implementation-plan.md)：Mosaic Shell统一MF交付，从真实词条到后台配置、认证、站点/Zone与部署逐阶段验收；版本等治理后续；P1/P2独立Shell/词条MF/最小Next与后台配置已交付，后续实施按任务验收。
 - [SDK接入入口](SDK.md)：当前包的职责、真实安装来源、浏览器/服务端边界及可运行的文档示例检查。
 
 ## 认证

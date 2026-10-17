@@ -3,6 +3,8 @@
 > 最后更新：2026-10-16。本文是当前已实现架构的文字入口；可视化拓扑见
 > [`docs/ARCHITECTURE.html`](docs/ARCHITECTURE.html)。具体实施进度以 `openspec list` 为准。
 
+Mosaic Shell / MF统一SDK交付按[目标架构](openspec/changes/headless-capability-foundation/architecture.md)与[设计](openspec/changes/headless-capability-foundation/design.md)实施；P1独立宿主/词条MF与P2后台配置/分端bootstrap已交付，证据见[P2验收](openspec/changes/headless-capability-foundation/verification-p2.md)。本文主体仍描述现有参考站点与Core，完整迁移尚未完成。
+
 竞品与外部架构参考记录见 `docs/history/research/COMPETITOR_REFERENCE_RESEARCH.md`。外部产品只作为分层
 参考或 Provider 候选，不改变本文定义的 Gateway、Manifest、Permission 和数据边界。
 

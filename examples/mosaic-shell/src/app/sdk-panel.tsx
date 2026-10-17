@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { ShellProvider, useSdk } from '@mosaic-base/shell/react';
-import { createModuleLoader, startShell } from '@mosaic-base/shell/bootstrap';
+import { createModuleLoader, startShell, readPublicBootstrap } from '@mosaic-base/shell/bootstrap';
 import type { Bootstrap, Shell } from '@mosaic-base/shell/contracts';
 import type { Messages } from '../contracts';
 
@@ -12,7 +12,11 @@ export function BrowserEntry(props: { bootstrap: Bootstrap; initialMessages: Mes
     let active = true, current: Shell | undefined;
     setShell(undefined); setError(undefined);
     loader ??= createModuleLoader({ target: 'browser' });
-    startShell({ bootstrap: props.bootstrap, loader, host: { apiBaseUrl: new URL('/api', location.origin).href } }).then(value => {
+    (async () => {
+      // Initial hydration uses SSR's projection. Explicit restart reads current config.
+      const bootstrap = attempt === 0 ? props.bootstrap : await readPublicBootstrap(props.bootstrap.appId);
+      return startShell({ bootstrap, loader: loader!, host: { apiBaseUrl: new URL('/api', location.origin).href } });
+    })().then(value => {
       current = value;
       if (active) setShell(value); else void value.dispose();
     }, reason => { if (active) setError(reason); });
@@ -20,7 +24,7 @@ export function BrowserEntry(props: { bootstrap: Bootstrap; initialMessages: Mes
   }, [props.bootstrap, attempt]);
   if (error) return <div role="alert"><p>{error.message}</p><button onClick={() => retry(value => value + 1)}>Retry loading</button></div>;
   if (!shell) return <p role="status">Loading Shell…</p>;
-  return <ShellProvider shell={shell} capabilities={['i18n.messages']} loading={<p role="status">Loading SDK…</p>}><SdkPanel {...props} /></ShellProvider>;
+  return <><button onClick={() => retry(value => value + 1)}>Restart application</button><ShellProvider shell={shell} capabilities={['i18n.messages']} loading={<p role="status">Loading SDK…</p>}><SdkPanel {...props} /></ShellProvider></>;
 }
 function SdkPanel({ initialMessages, initialLocale, namespace }: { initialMessages: Messages; initialLocale: string; namespace: string }) {
   const sdk = useSdk('i18n.messages');

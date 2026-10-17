@@ -1,0 +1,35 @@
+import { Column, Entity, PrimaryColumn } from "typeorm";
+
+export type FederationTarget = "browser" | "node";
+export interface FederationModuleInput {
+    name: string;
+    target: FederationTarget;
+    entry: string;
+    expose: string;
+    enabled: boolean;
+}
+export interface ApplicationSelection {
+    shell: string;
+    bindings: Record<string, string>;
+}
+export interface FederationApplicationInput {
+    name: string;
+    enabled: boolean;
+    ownerServiceKey: string | null;
+    browser: ApplicationSelection;
+    node: ApplicationSelection | null;
+}
+@Entity("op_sys_federation_module")
+export class FederationModuleEntity implements FederationModuleInput {
+    @PrimaryColumn({ type: "varchar", length: 50 }) key: string;
+    @Column({ type: "varchar", length: 100 }) name: string;
+    @Column({ type: "varchar", length: 10 }) target: FederationTarget;
+    @Column({ type: "varchar", length: 2000 }) entry: string;
+    @Column({ type: "varchar", length: 150 }) expose: string;
+    @Column({ type: "boolean", default: true }) enabled: boolean;
+}
+@Entity("op_sys_federation_application")
+export class FederationApplicationEntity {
+    @PrimaryColumn({ type: "varchar", length: 50 }) appId: string;
+    @Column({ type: "simple-json" }) config: FederationApplicationInput;
+}

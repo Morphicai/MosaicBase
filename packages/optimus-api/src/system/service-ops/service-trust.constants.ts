@@ -33,6 +33,8 @@ export const GRANT_CODES = [
     "auth:introspect",
     // 仅 Remote Provider 显式获授；绝不能因 first-party 默认集合而自动拥有。
     "identity:assert",
+    // Node bootstrap is private to explicitly granted application owners.
+    "shell-config:read",
 ] as const;
 
 export type GrantCode = (typeof GRANT_CODES)[number];
@@ -44,7 +46,7 @@ export type GrantCode = (typeof GRANT_CODES)[number];
  * 不存在"因为登记了所以自动能用"的能力。
  */
 export const DEFAULT_GRANTS_BY_TRUST_LEVEL: Record<ServiceTrustLevel, string[]> = {
-    "first-party": GRANT_CODES.filter((grant) => grant !== "identity:assert"),
+    "first-party": GRANT_CODES.filter((grant) => grant !== "identity:assert" && grant !== "shell-config:read"),
     "second-party": ["user-profile:read-basic", "oss:upload", "shortlink:create"],
     "third-party": [],
 };

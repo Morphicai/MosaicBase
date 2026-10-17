@@ -38,6 +38,6 @@ pnpm --filter @mosaic-base/portal test:documentation
 
 ## Shell / MF 接入
 
-独立[Mosaic Shell](../packages/shell/README.md)及[最小Next消费者](../examples/mosaic-shell/README.md)已经提供基础宿主、分端MF、结构化HTTP/storage契约和真实词条消费。业务通过Shell能力名称获取SDK，React使用入口预加载与useSdk；最小示例包含真实SSR/CSR。
+独立[Mosaic Shell](../packages/shell/README.md)及[最小Next消费者](../examples/mosaic-shell/README.md)提供基础宿主、分端MF、结构化HTTP/storage和真实词条。P2后台登记/应用映射与正式bootstrap已接通，管理权限、Node服务授权/owner和公开投影分别校验。业务通过能力名称取得SDK，React使用预加载/useSdk，示例包含真实SSR/CSR。
 
-现有站点仍按本页已有包入口接线，正式迁移按[T16任务](../openspec/changes/headless-capability-foundation/tasks.md)推进。领域SDK构造须显式注入HTTP契约，基础HTTP无固定认证刷新；不能把P1交付理解为后台MF配置、认证或全站迁移完成。
+现有站点仍按本页包入口接线，迁移按[T16任务](../openspec/changes/headless-capability-foundation/tasks.md)推进。领域SDK须注入HTTP契约，基础HTTP无固定认证刷新；P1/P2交付不代表真实Auth MF、全站迁移、Zone业务或生产部署完成。

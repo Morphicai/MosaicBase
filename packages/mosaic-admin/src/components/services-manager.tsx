@@ -1,5 +1,6 @@
 "use client";
 import { Checkbox } from "@/components/ui/checkbox";
+import { FederationManager } from './federation-manager';
 import { useInterfaceText } from "@/components/providers";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -308,13 +309,14 @@ export function ServicesManager({
                 </p>
             )}
             <Tabs defaultValue="registry">
-                <TabsList className="max-w-full">
+                <TabsList className="h-auto max-w-full flex-wrap">
                     <TabsTrigger value="registry">{t.registry}</TabsTrigger>
                     <TabsTrigger value="status">{t.runtime}</TabsTrigger>
                     <TabsTrigger value="manifests">
                         {t.declarations}
                     </TabsTrigger>
                     <TabsTrigger value="events">{t.events}</TabsTrigger>
+                    <TabsTrigger value="federation">{t.federation}</TabsTrigger>
                 </TabsList>
                 <TabsContent value="registry">
                     <Card>
@@ -793,6 +795,7 @@ export function ServicesManager({
                         </CardContent>
                     </Card>
                 </TabsContent>
+                <TabsContent value="federation"><FederationManager canWrite={canWrite} locale={locale} services={data.entries} /></TabsContent>
             </Tabs>
             <Dialog
                 open={!!draft}

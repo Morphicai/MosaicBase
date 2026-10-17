@@ -1,12 +1,12 @@
 # Mosaic Shell 正式实施计划
 
-日期：2026-10-17。产品代码基准`e33fb12`；P1基础实现与阶段验收见[证据](verification-p1.md)，后续范围仍按清单推进；不修改体验数据。需求见[提案](proposal.md)及[能力spec](specs)，设计见[design](design.md)、[架构](architecture.md)和[C端源码拆分](client-decomposition.md)，唯一执行勾选入口为[tasks](tasks.md)。
+日期：2026-10-17。产品代码基准`e33fb12`；P1基础实现及[P2配置管理](verification-p2.md)已验收，P1见[证据](verification-p1.md)，后续范围仍按清单推进；不修改体验数据。需求见[提案](proposal.md)及[能力spec](specs)，设计见[design](design.md)、[架构](architecture.md)和[C端源码拆分](client-decomposition.md)，唯一执行勾选入口为[tasks](tasks.md)。
 
 ## 1. 目标与实施方式
 
 应用通过独立Mosaic Shell消费真实MF SDK，管理员可登记和替换能力，参考站点与Zone保留完整用户流程。Shell保持无头，基础能力可替换也可不选；管理器只负责映射、加载、实例和错误，不建设版本/依赖/发布治理。
 
-[原型](prototype/README.md)验证了browser/Node MF、React接入、状态范围及失败恢复，但API/身份是夹具，不能代替真实平台集成。P1正式实现与阶段验收已完成；后续任务保留未完，执行进度只在tasks维护。原15个大任务细化为36项，拆细不代表完成量增加。
+[原型](prototype/README.md)验证了browser/Node MF、React接入、状态范围及失败恢复，但API/身份是夹具，不能代替真实平台集成。P1/P2正式实现与阶段验收已完成；后续任务保留未完，执行进度只在tasks维护。原15个大任务细化为36项，拆细不代表完成量增加。
 
 沿用一个OpenSpec主变更，按六阶段逐个闭环。每阶段独立提交并记录验收；阶段完成允许继续推进，不代表整个主变更可归档。全部适用任务完成、正式规范同步后再归档。
 
@@ -120,7 +120,7 @@ Shell/最小宿主落点已创建，其余仍为拟定路径；调整目录不�
 
 ### 拟定API
 
-以下尚未实施，统一使用Core现有信封；后台BFF同步受控路由，原型`/demo-admin`不迁入产品。
+以下已在P2实施，统一使用Core现有信封；后台BFF同步受控路由，原型`/demo-admin`不迁入产品。
 
 | 接口 | 调用者与行为 |
 | --- | --- |
@@ -133,7 +133,7 @@ Shell/最小宿主落点已创建，其余仍为拟定路径；调整目录不�
 
 Node入口复用ServiceAuth/RequireGrant/Guard，不用管理员Cookie或公网匿名读取。新grant只授予实际宿主，不因first-party默认集合自动授予；没有owner服务的纯browser应用不提供Node配置。伪造appId、普通用户、其他服务及无grant服务均拒绝。
 
-Node在启动时读配置，失败明确报错；进程持有启动参数，每请求创建用户实例。SSR使用同批安全browser投影，后台保存不热换代码。browser刷新/显式重启读取新配置，同名entry地址改变仍需刷新/Node重启。停用不撤回已执行JS，API授权由后端执行。
+Node在启动时读配置，失败明确报错；进程持有启动参数，每请求创建用户实例。SSR使用同批安全browser投影，后台保存不热换代码。纯browser启动/显式重启读取新配置；SSR首次水合仍用同批投影，同名entry地址改变仍需刷新/Node重启。停用不撤回已执行JS，API授权由后端执行。
 
 ### SDK与失败契约
 

@@ -91,7 +91,7 @@ T09 完整跨实例备份恢复按用户决定延期；A-08 的容器持久化�
 
 先建立产品叙述和基础文档，再通过真实接入发现缺口。应用是独立运行单元，package是构建时依赖，不能以包可导入证明应用可集成。C端首版使用统一站点路径打开独立Zone页面，复用已交付路由能力；完整module微前端仍按原未完成变更记录。
 
-T14/T15交付与验收见主需求总表；T16的[需求](../../openspec/changes/headless-capability-foundation/proposal.md)、[方案](../../openspec/changes/headless-capability-foundation/design.md)、[实施计划](../../openspec/changes/headless-capability-foundation/implementation-plan.md)和[任务](../../openspec/changes/headless-capability-foundation/tasks.md)就绪，按六阶段从真实词条消费推进，P1独立Shell/真实词条MF/最小Next已交付，后续按任务推进。T17在实际交付边界明确后单独建立OpenSpec。整体状态只更新主需求总表。T10剩余公开渠道与T11/T12的域名、HTTPS、只读演示和同版发布验收继续有效。
+T14/T15交付与验收见主需求总表；T16的[需求](../../openspec/changes/headless-capability-foundation/proposal.md)、[方案](../../openspec/changes/headless-capability-foundation/design.md)、[实施计划](../../openspec/changes/headless-capability-foundation/implementation-plan.md)和[任务](../../openspec/changes/headless-capability-foundation/tasks.md)就绪，按六阶段从真实词条消费推进，P1/P2独立Shell/真实词条MF及后台映射配置已交付，后续按任务推进。T17在实际交付边界明确后单独建立OpenSpec。整体状态只更新主需求总表。T10剩余公开渠道与T11/T12的域名、HTTPS、只读演示和同版发布验收继续有效。
 
 ## 7. 恢复开发入口
 
@@ -104,7 +104,7 @@ T14/T15交付与验收见主需求总表；T16的[需求](../../openspec/changes
 | 3 | 启动[T17外部扩展与部署](tasks/17-external-developer-extension.md) | 在仓库外消费真实SDK/package/MF制品，独立部署应用，验证登记、权限、业务、持久化、更新和停用；用发现的缺口同步文档、生成器和应用开发Skill |
 | 发布前 | 补齐T10–T12公开交付 | 确定并验证私密安全报告渠道；落实公网域名/HTTPS和演示数据边界；按同一候选提交/镜像复验并发布对应资产。不能以本地文章发布或模块通过代替 |
 
-T16设计已定稿，统一MF交付、Shell提供/组装、简单登记/映射/加载及迁移阶段见最终文档，P1基础已交付，后台配置及后续迁移仍需实际实现和验收。T10的渠道选择与T11的部署条件可以单独准备，不要求先实现其它延期功能。新的用户业务能力仍按“后台/API/SDK → 真实功能验收 → C端消费 → 文档/Skill同步”的顺序推进。
+T16设计已定稿，统一MF交付、Shell提供/组装、简单登记/映射/加载及迁移阶段见最终文档，P1/P2基础与后台配置已交付，真实Auth及后续迁移仍需实现和验收。T10的渠道选择与T11的部署条件可以单独准备，不要求先实现其它延期功能。新的用户业务能力仍按“后台/API/SDK → 真实功能验收 → C端消费 → 文档/Skill同步”的顺序推进。
 
 AI翻译继续等待Agent基础；完整跨实例备份恢复、合伙人/营销/订单、旧技术命名统一迁移及完整module微前端保持各自延期边界。已有安装沿用本地数据与受保护配置，恢复服务按[开发入口](../../README.md#开发入口)与[环境说明](../ENVIRONMENT.md)，不以重新Setup或重置体验数据作为恢复步骤。
 

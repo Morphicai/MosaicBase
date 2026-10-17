@@ -38,6 +38,7 @@ import { EnvironmentModule } from "./system/environment/environment.module";
 import { CacheModule } from "./system/cache/cache.module";
 import { AgentToolsModule } from "./system/agent-tools/agent-tools.module";
 import { ServiceOpsModule } from "./system/service-ops/service-ops.module";
+import { FederationModule } from "./system/federation/federation.module";
 import { UserProfileQueryModule } from "./system/user-profile-query/user-profile-query.module";
 import { WSModule } from "./system/ws/ws.module";
 import { ScheduleModule } from "./system/schedule/schedule.module";
@@ -202,6 +203,7 @@ import { existsSync } from "fs";
         CacheModule,
         AgentToolsModule,
         ServiceOpsModule,
+        FederationModule,
         UserProfileQueryModule,
         // 业务功能模块
         ContactModule,

@@ -1,6 +1,6 @@
 # Mosaic Shell
 
-独立无头宿主：按应用映射加载MF SDK，复用当前作用域实例并在结束时释放。基础http/storage可选，领域能力由独立MF提供。当前交付P1基础，不包含后台MF配置、真实Auth或整站迁移。
+独立无头宿主：按应用映射加载MF SDK，复用当前作用域实例并在结束时释放。基础http/storage可选，领域能力由独立MF提供。P1基础和P2后台MF配置/分端bootstrap已交付，真实Auth及整站迁移继续按后续阶段推进。
 
 仓库根执行：
 
@@ -18,7 +18,7 @@ node examples/mosaic-shell/scripts/acceptance.mjs
 | 入口 | 用途 |
 | --- | --- |
 | `@mosaic-base/shell` / `contracts` | transport/factory/配置/宿主及可扩展SdkRegistry类型，不导出领域实现 |
-| `@mosaic-base/shell/bootstrap` | browser官方MF适配和startShell；P2公开配置读取工具不代表Core接口已交付 |
+| `@mosaic-base/shell/bootstrap` | browser官方MF适配、startShell及readPublicBootstrap，消费Core当前应用投影 |
 | `@mosaic-base/shell/node` | 原生Node加载适配；生产者Webpack插件不直接注册到无Webpack宿主 |
 | `@mosaic-base/shell/react` | ShellProvider预加载及useSdk，React由宿主提供 |
 | MF `./runtime` / `./http` / `./storage` | 分端factory，构建到dist/mf/browser和dist/mf/node |
@@ -44,6 +44,12 @@ getSdk复用当前作用域的在途创建/实例，失败后允许显式重试�
 storage显式接收适配器，按应用/能力隔离公共偏好，forUser再按realm/userId分区。保留false/0/空串/TTL，失败抛错。身份变化时dispose({forgetUser:true})清旧用户缓存；同用户普通dispose保留。默认实现不保存Session，分区不授予后端访问权。
 
 React Provider只负责预加载/错误/重试，不拥有Shell销毁权；宿主负责结束实例和旧业务请求。Provider放在交互区域，保留独立SSR正文。真实Auth通知/双标签页属于P3。
+
+## 后台配置与生效
+
+服务工作区的MF与应用区域维护条目key/名称/target/manifest/expose/启停和分端能力映射，复用service读写权限；引用中的模块删除返回409。公开`/api/public/shell/:appId/bootstrap`只返回所需browser字段；Node`/api/internal/shell/:appId/bootstrap`要求当前服务身份、显式shell-config:read grant及应用owner一致，同时返回该宿主的node/browser选择。私有密钥不进入模块表单或公开投影。
+
+Node启动读取一次，SSR每请求创建SDK；首屏水合使用同批browser选择。显式重启browser应用读取最新配置；同producer入口地址变化仍需完整刷新/Node重启，不做热替换。保存、运行加载和服务健康分别表达，停用不能撤回旧JS或代替后端授权。使用步骤见[示例](../../examples/mosaic-shell/README.md)。
 
 ```sh
 pnpm --filter @mosaic-base/shell test

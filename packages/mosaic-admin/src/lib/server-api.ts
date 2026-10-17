@@ -70,7 +70,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     const token = readToken(request.headers);
     const user = await currentAdmin(token);
     if (route.startsWith("embed/")) return await embedApi(request, route, user, token!);
-    if (route === "services" || route.startsWith("services/") || route === "events") return await serviceManagement(request, route, user, token!, publicOrigin());
+    if (route === "services" || route.startsWith("services/") || route.startsWith("federation/") || route === "events") return await serviceManagement(request, route, user, token!, publicOrigin());
     if (route.startsWith("auth/")) return await authManagement(request, route, user, token!, publicOrigin());
 
     if (route === "me" && method === "GET") return json(user);
