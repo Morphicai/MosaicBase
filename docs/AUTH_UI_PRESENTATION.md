@@ -77,7 +77,7 @@ Tab 支持方向键、Home/End 聚焦，Enter/Space 激活；聚焦不发起认�
 ```tsx
 const loginUi = createLoginUiRegistry();
 loginUi.register('supplier.login', lazy(() => import('./SupplierLogin')));
-<AuthProvider realmKey="default-client" loginUi={loginUi}>
+<AuthProvider client={client} realmKey="default-client" loginUi={loginUi}>
   <AuthPanel />
 </AuthProvider>
 ```

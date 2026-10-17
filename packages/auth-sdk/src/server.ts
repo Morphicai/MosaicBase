@@ -1,24 +1,26 @@
 import { createAuthClient, createFetchTransport } from "./client";
-import { AuthPublicConfig, AuthResult, AuthUser } from "./types";
+import { AuthHttpTransport, AuthPublicConfig, AuthResult, AuthUser } from "./types";
 
-export interface ServerAuthClientOptions {
-  apiBaseUrl: string;
+export type ServerAuthClientOptions = {
   realmKey: string;
+} & ({ transport: AuthHttpTransport } | {
+  apiBaseUrl: string;
   requestHeaders: Headers | Record<string, string | undefined>;
   fetch?: typeof fetch;
-}
+});
 
 export interface ServerAuthClient {
   getConfig(): Promise<AuthResult<AuthPublicConfig>>;
   getUser(): Promise<AuthResult<{ user: AuthUser | null }>>;
+  dispose(): void;
 }
 
 /** New instance per HTTP request. Only its Cookie crosses into the platform request. */
 export function createServerAuthClient(options: ServerAuthClientOptions): ServerAuthClient {
-  const cookie = readCookie(options.requestHeaders);
+  const cookie = "requestHeaders" in options ? readCookie(options.requestHeaders) : null;
   const client = createAuthClient({
     realmKey: options.realmKey,
-    transport: createFetchTransport({
+    transport: "transport" in options ? options.transport : createFetchTransport({
       apiBaseUrl: options.apiBaseUrl,
       fetch: options.fetch,
       headers: cookie ? { Cookie: cookie } : {},
@@ -27,10 +29,11 @@ export function createServerAuthClient(options: ServerAuthClientOptions): Server
   return {
     getConfig: () => client.getConfig(),
     getUser: () => client.getUser(),
+    dispose: () => client.dispose(),
   };
 }
 
-function readCookie(headers: ServerAuthClientOptions["requestHeaders"]): string | null {
+function readCookie(headers: Headers | Record<string, string | undefined>): string | null {
   if (typeof Headers !== "undefined" && headers instanceof Headers) return headers.get("cookie");
   for (const [key, value] of Object.entries(headers as Record<string, string | undefined>)) {
     if (key.toLowerCase() === "cookie") return value || null;

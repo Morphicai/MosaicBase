@@ -1,13 +1,11 @@
 import { AuthClient, createAuthClient, createFetchTransport } from "./client";
-import { AuthClientOptions, AuthInvalidationChannel, AuthPublicConfig, AuthState } from "./types";
+import { AuthClientOptions, AuthHttpTransport, AuthInvalidationChannel, AuthPublicConfig, AuthState } from "./types";
 
-export interface BrowserAuthClientOptions {
-  apiBaseUrl: string;
+export type BrowserAuthClientOptions = {
   realmKey: string;
-  fetch?: typeof fetch;
   initialState?: AuthState;
   initialConfig?: AuthPublicConfig;
-}
+} & ({ transport: AuthHttpTransport } | { apiBaseUrl: string; fetch?: typeof fetch });
 
 /** Browser globals are touched only when this explicit adapter is called. */
 export function createBrowserAuthClient(options: BrowserAuthClientOptions): AuthClient {
@@ -15,7 +13,7 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Auth
   const invalidation = createBrowserInvalidation(options.realmKey);
   const clientOptions: AuthClientOptions = {
     realmKey: options.realmKey,
-    transport: createFetchTransport({ apiBaseUrl: options.apiBaseUrl, fetch: options.fetch, credentials: "include" }),
+    transport: "transport" in options ? options.transport : createFetchTransport({ apiBaseUrl: options.apiBaseUrl, fetch: options.fetch, credentials: "include" }),
     initialState: options.initialState,
     initialConfig: options.initialConfig,
     invalidation,
@@ -35,15 +33,16 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Auth
 }
 
 function createBrowserInvalidation(realmKey: string): AuthInvalidationChannel {
-  const key = `optimus:auth:invalidated:${realmKey}`;
+  const key = `mosaic:auth:invalidated:${realmKey}`;
+  let closed = false;
   const listeners = new Set<() => void>();
   if (typeof BroadcastChannel !== "undefined") {
     const channel = new BroadcastChannel(key);
     channel.onmessage = () => { for (const listener of listeners) listener(); };
     return {
-      publish: () => channel.postMessage({ invalidated: true }),
+      publish: () => { if (!closed) channel.postMessage({ invalidated: true }); },
       subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-      close: () => { listeners.clear(); channel.close(); },
+      close: () => { closed = true; listeners.clear(); channel.close(); },
     };
   }
   const onStorage = (event: StorageEvent) => {

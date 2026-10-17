@@ -6,7 +6,7 @@ import "./globals.css";
 import { HarnessScript } from '@harness-fe/next';
 import Header from '../components/layout/Header';
 import Footer from '../components/layout/Footer';
-import { AuthProvider } from '@mosaic-base/auth-ui';
+import { PortalAuthOwner } from '../components/PortalAuthOwner';
 import { ThemeProvider } from '../design-system';
 import LayoutClient from './LayoutClient';
 import { getChromeSite } from '../lib/site-chrome';
@@ -42,6 +42,7 @@ export default async function RootLayout({
     requiresSession ? auth.getUser() : Promise.resolve(null),
     requiresConfig ? auth.getConfig() : Promise.resolve(null),
   ]);
+  auth.dispose();
   const initialState: AuthState = !session
     ? { status: 'anonymous', user: null, realmKey }
     : session.error
@@ -68,11 +69,11 @@ export default async function RootLayout({
           mcpUrl="ws://127.0.0.1:47729/ws"
         />
         <ThemeProvider defaultTheme="auto" storageKey="optimus-theme">
-          <AuthProvider realmKey={realmKey} apiBaseUrl="/api" initialState={initialState} initialConfig={publicConfig?.data || undefined}>
+          <PortalAuthOwner realmKey={realmKey} initialState={initialState} initialConfig={publicConfig?.data || undefined}>
             <LayoutClient site={site}>
               {children}
             </LayoutClient>
-          </AuthProvider>
+          </PortalAuthOwner>
         </ThemeProvider>
       </body>
     </html>

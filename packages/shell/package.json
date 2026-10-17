@@ -5,6 +5,10 @@
   "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "typesVersions": { "*": {
+    "contracts": ["dist/contracts.d.ts"], "bootstrap": ["dist/bootstrap.d.ts"],
+    "node": ["dist/node.d.ts"], "react": ["dist/react.d.ts"]
+  } },
   "files": ["dist", "scripts"],
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },

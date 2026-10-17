@@ -179,6 +179,12 @@ async function start(port = 0) {
                     accepted: users.genToken(identity).accessToken,
                     differentAlgorithm: "Bearer " + users.jwtService.sign(identity, { algorithm: "HS512" }),
                 };
+            } else if (message.action === "expired-client-access") {
+                // Isolated acceptance only: re-sign this real session's access claims as expired.
+                const { ClientSessionService } = requireCore('system/client-auth/client-session.service');
+                const signer = app.get(ClientSessionService).jwt;
+                const { exp, iat, nbf, ...claims } = signer.verify(message.token, { audience: "client" });
+                data = { token: signer.sign(claims, { expiresIn: -10 }) };
             } else if (message.action === "expired-token") {
                 data = { token: app.get(JwtService).sign({ id: String(admin.id) }, { expiresIn: -10 }) };
             } else if (message.action === "stop") {

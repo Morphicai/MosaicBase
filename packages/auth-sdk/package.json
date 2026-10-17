@@ -10,10 +10,12 @@
   ],
   "scripts": {
     "build": "tsc",
-    "test": "tsc && node --test \"dist/__tests__/*.test.js\""
+    "test": "tsc && node --test \"dist/__tests__/*.test.js\" test/*.test.cjs",
+    "build:mf": "pnpm build && node scripts/build-mf.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "@mosaic-base/shell": "workspace:*"
   }
 }

@@ -13,7 +13,16 @@
   "dependencies": {
     "@mosaic-base/shell": "workspace:*",
     "@mosaic-base/server-sdk": "workspace:*",
-    "next": "16.3.8", "react": "19.2.3", "react-dom": "19.2.3"
+    "next": "16.3.8",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "@mosaic-base/auth-sdk": "workspace:*",
+    "@mosaic-base/auth-ui": "workspace:*"
   },
-  "devDependencies": { "@types/node": "^22", "@types/react": "^19", "@types/react-dom": "^19", "typescript": "^5" }
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5"
+  }
 }

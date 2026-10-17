@@ -65,6 +65,16 @@ Inspection 必须报告 scope、connectionStatus、observedAt/validUntil、confi
 
 仅加载部署允许的代码、固定 Runtime 协议和通过相应 conformance 的能力；不从数据库下载执行包、远程 JS 或未受控地址。Config/Inspection、Runtime、可选管理能力可以组合，不强制实现用不到的管理 OAuth。
 
+Core支持启动时通过 `MOSAIC_AUTH_PROVIDER_MF` 选择Node MF扩展，格式为JSON数组：
+
+```json
+[{"providerKind":"company-auth","driverKey":"company-auth","entry":"https://internal.example.test/company-auth/mf-manifest.json","expose":"./provider"}]
+```
+
+该值由部署者提供并在重启后生效，不由Connection、普通MF配置或浏览器请求选择代码。未配置时不加载扩展。地址必须是无凭据/查询参数的HTTP(S)地址。每个导出提供 `createProviderExtension()`，返回 `{extension, fixture}`；本入口首版只接入一个匹配部署选择的Runtime Driver及完整Config/Inspection适配器，不接入额外Driver、管理或Probe能力，也不替换内置同名Driver。上限16个选择，重复/不匹配/不完整导出启动失败。
+
+`fixture`采用现有 `runProviderConformanceSuite` 输入，必须包含成功、过期和重放场景。启动执行同一suite后分别注册Runtime与配置适配器；factory/suite有超时。这是部署代码的接入检查，不证明任意第三方代码安全或真实上游已可用；开发者仍需完成独立验收。Driver.complete接收平台已校验并展开的表单字段（不是HTTP的values外层），返回身份继续经过当前事务、目录准入、稳定userId和Session签发/撤销流程。运行SDK不会依据Connection内的URL下载认证代码。
+
 后台组件由 `admin.panelKey` 等部署元数据与本地注册表加载；通知仅触发固定来源的服务端重读。登录 custom-ui 使用自己的 componentKey 注册表，不与后台组件或供应商管理授权混为一谈。接口与示例见 [管理组件](AUTH_PROVIDER_ADMIN_COMPONENTS.md)、[登录模式](AUTH_LOGIN_MODES_DESIGN.md)。
 
 Mosaic后台的结构化管理字段使用[Onboarding契约](../packages/auth-provider-contract/src/onboarding.ts)。插件可在manifest、字段及自有settings方式描述上声明`i18n[locale]`，包含适用的`displayName`、`name`、`label`、`help`。父界面只选择描述性文本，不据此替换字段key、类型、必填/只读规则或运行配置；缺失语言采用插件默认文本。内置接入插件和Better Auth管理描述提供中英。管理员填写的来源名称、项目名称和公开按钮名称保持原值。

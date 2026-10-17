@@ -37,7 +37,7 @@ import { SupplierLogin } from './supplier/react';
 const loginUi = createLoginUiRegistry();
 loginUi.register('supplier.login', SupplierLogin);
 
-<AuthProvider realmKey="default-client" loginUi={loginUi}>
+<AuthProvider client={client} realmKey="default-client" loginUi={loginUi}>
   <AuthPanel />
 </AuthProvider>
 ```

@@ -1,12 +1,13 @@
 # Mosaic Shell
 
-独立无头宿主：按应用映射加载MF SDK，复用当前作用域实例并在结束时释放。基础http/storage可选，领域能力由独立MF提供。P1基础和P2后台MF配置/分端bootstrap已交付，真实Auth及整站迁移继续按后续阶段推进。
+独立无头宿主：按应用映射加载MF SDK，复用当前作用域实例并在结束时释放。基础http/storage可选，领域能力由独立MF提供。基础运行、后台MF配置/分端bootstrap和Auth MF接线已交付；整站、Zone与部署迁移按后续阶段推进。
 
 仓库根执行：
 
 ```sh
 pnpm --filter @mosaic-base/shell build:mf
 pnpm --filter @mosaic-base/client-sdk build:mf
+pnpm --filter @mosaic-base/auth-sdk build:mf
 pnpm --filter @mosaic-base/shell-example build
 node examples/mosaic-shell/scripts/acceptance.mjs
 ```
@@ -43,7 +44,7 @@ getSdk复用当前作用域的在途创建/实例，失败后允许显式重试�
 
 storage显式接收适配器，按应用/能力隔离公共偏好，forUser再按realm/userId分区。保留false/0/空串/TTL，失败抛错。身份变化时dispose({forgetUser:true})清旧用户缓存；同用户普通dispose保留。默认实现不保存Session，分区不授予后端访问权。
 
-React Provider只负责预加载/错误/重试，不拥有Shell销毁权；宿主负责结束实例和旧业务请求。Provider放在交互区域，保留独立SSR正文。真实Auth通知/双标签页属于P3。
+React Provider只负责预加载/错误/重试，不拥有Shell销毁权；宿主负责结束实例和旧业务请求。Provider放在交互区域，保留独立SSR正文。Auth领域的身份通知、上下文重建和双标签页接线见[AuthSDK](../auth-sdk/README.md)，Shell不内置Auth协议。
 
 ## 后台配置与生效
 

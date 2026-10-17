@@ -1,6 +1,6 @@
 # Tasks: Mosaic Shell 正式实施
 
-需求见[提案](proposal.md)和[specs](specs)，决策见[设计](design.md)，顺序/范围/验收矩阵见[实施计划](implementation-plan.md)。原型仅为[设计验证](prototype-review.md)，不计产品交付。P1/P2实现与阶段验收已完成，P3–P6尚未完成；原15个大任务细化为以下36项。
+需求见[提案](proposal.md)和[specs](specs)，决策见[设计](design.md)，顺序/范围/验收矩阵见[实施计划](implementation-plan.md)。原型仅为[设计验证](prototype-review.md)，不计产品交付。P1–P3实现与阶段验收已完成，P4–P6尚未完成；原15个大任务细化为以下36项。
 
 阶段按P1→P6验收后推进。每项附自身验证，阶段出口补充跨模块闭环；勾选只表示有实际证据的正式任务完成。
 
@@ -25,12 +25,12 @@
 
 ## 3. P3：真实认证与用户生命周期
 
-- [ ] 3.1 复用AuthClient/ServerAuthClient与契约构建browser/node MF，AuthUI接收选定实例；真实平台登录/资料的定向测试通过，无默认Auth副本。
-- [ ] 3.2 接入现有身份失效订阅，身份变化结束旧Shell/SDK并清当前应用旧用户缓存；同用户重启/续期及公共偏好保留，取消订阅/旧结果废弃通过。
-- [ ] 3.3 明确可选Auth transport与SSR可写响应Cookie交接；公开SSR无凭据、双用户/匿名隔离、续期/退出拒绝及写操作不隐式重复通过。
-- [ ] 3.4 实现部署明确选择的Node MF Provider进入当前Registry；导出/contract suite/允许范围通过，Connection/MF字段不能触发未部署Auth代码下载。
-- [ ] 3.5 受控本地MF测试Driver执行真实Core事务/Session，验证过期/重放/非法输出/来源停用；明确上游证明夹具，不冒充真实云供应商验收。
-- [ ] 3.6 完成A07–A08：真实登录→SSR身份→续期→双标签页退出重校验→后端拒绝；双用户/缓存/实例范围通过，记录证据后提交P3。
+- [x] 3.1 复用AuthClient/ServerAuthClient与契约构建browser/node MF，AuthUI接收选定实例；真实平台登录/资料的定向测试通过，无默认Auth副本。
+- [x] 3.2 接入现有身份失效订阅，身份变化结束旧Shell/SDK并清当前应用旧用户缓存；同用户重启/续期及公共偏好保留，取消订阅/旧结果废弃通过。
+- [x] 3.3 明确可选Auth transport与SSR可写响应Cookie交接；公开SSR无凭据、双用户/匿名隔离、续期/退出拒绝及写操作不隐式重复通过。
+- [x] 3.4 实现部署明确选择的Node MF Provider进入当前Registry；导出/contract suite/允许范围通过，Connection/MF字段不能触发未部署Auth代码下载。
+- [x] 3.5 受控本地MF测试Driver执行真实Core事务/Session，验证过期/重放/非法输出/来源停用；明确上游证明夹具，不冒充真实云供应商验收。
+- [x] 3.6 完成A07–A08：真实登录→SSR身份→续期→双标签页退出重校验→后端拒绝；双用户/缓存/实例范围通过，记录证据后提交P3。
 
 ## 4. P4：参考站点与Portal职责迁移
 

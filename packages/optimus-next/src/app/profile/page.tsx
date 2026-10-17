@@ -23,6 +23,7 @@ export default async function ProfilePage() {
         requestHeaders,
     });
     const session = await auth.getUser();
+    auth.dispose();
     if (session.error)
         return (
             <main className="mx-auto max-w-3xl px-6 py-16" role="alert">

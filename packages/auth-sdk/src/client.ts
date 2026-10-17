@@ -29,6 +29,13 @@ export class AuthClient {
 
   constructor(private readonly options: AuthClientOptions) {
     if (!options.realmKey || !options.transport) throw new Error("realmKey and transport are required");
+    // Every operation, including late config/challenge responses, belongs to this instance.
+    const transport = options.transport;
+    this.options = { ...options, transport: { request: async <T>(request: AuthHttpRequest): Promise<AuthResult<T>> => {
+      if (this.disposed) return failure(invalidResponse("Auth client has been disposed"));
+      const result = await transport.request<T>(request);
+      return this.disposed ? failure(invalidResponse("Auth client has been disposed")) : result;
+    } } };
     this.state = freezeState(options.initialState?.realmKey === options.realmKey
       ? options.initialState
       : { status: "initializing", user: null, realmKey: options.realmKey });
@@ -40,17 +47,20 @@ export class AuthClient {
     });
   }
 
-  getState(): Readonly<AuthState> { return this.state; }
-  getInitialConfig(): AuthPublicConfig | null { return this.config; }
+  getState(): Readonly<AuthState> { if (this.disposed) throw new Error('Auth client has been disposed'); return this.state; }
+  getInitialConfig(): AuthPublicConfig | null { if (this.disposed) throw new Error('Auth client has been disposed'); return this.config; }
 
   onAuthStateChange(listener: AuthStateListener): () => void {
+    if (this.disposed) throw new Error("Auth client has been disposed");
     this.listeners.add(listener);
     this.callListener(listener, "INITIALIZED");
     return () => { this.listeners.delete(listener); };
   }
 
   dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
+    this.revision += 1;
     this.transactionOwners.clear();
     for (const stop of this.challengeSubscriptions) stop();
     this.unsubscribeInvalidation?.();
@@ -305,12 +315,13 @@ export class AuthClient {
 
   private async verifyAfterSignIn(): Promise<AuthResult<{ user: AuthUser }>> {
     this.revision += 1;
+    // Notify before state callbacks can retire this instance and close its channel.
+    this.options.invalidation?.publish();
     const prior = this.state.status;
     const verified = await this.getUser();
     if (verified.error) return verified;
     if (!verified.data.user) return failure(invalidResponse("Platform session was not established"));
     if (prior === "initializing") this.emit("SIGNED_IN");
-    this.options.invalidation?.publish();
     return success({ user: verified.data.user });
   }
 
@@ -328,7 +339,7 @@ export class AuthClient {
       return failure(error);
     }
     const user = session.authenticated && session.realmKey === this.options.realmKey ? session.user : null;
-    if (session.authenticated && session.realmKey === this.options.realmKey && !user) {
+    if (session.authenticated && session.realmKey === this.options.realmKey && (!user || typeof user.userId !== 'string' || !user.userId)) {
       const error = invalidResponse("Authenticated session has no user");
       if (this.revision === expectedRevision) this.setUnavailable();
       return failure(error);
@@ -350,10 +361,10 @@ export class AuthClient {
       return failure(rotated.error);
     }
     this.revision += 1;
+    if (!this.disposed) this.options.invalidation?.publish();
     const verified = await this.getUser();
     if (!verified.error && verified.data.user) {
       this.emit("SESSION_REFRESHED");
-      this.options.invalidation?.publish();
     }
     return verified;
   }
@@ -364,6 +375,7 @@ export class AuthClient {
   }
 
   private commit(next: AuthState, event: AuthEvent | null): void {
+    if (this.disposed) return;
     const frozen = freezeState(next);
     const changed = frozen.status !== this.state.status || JSON.stringify(frozen.user) !== JSON.stringify(this.state.user) || frozen.realmKey !== this.state.realmKey;
     this.state = frozen;

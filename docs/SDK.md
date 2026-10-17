@@ -11,7 +11,7 @@
 | 用户委托文件上传、短链、环境读取 | [platform-client](../packages/platform-client/README.md) | Node服务端；身份要求以对应API为准，不用服务身份代替用户身份 |
 | 受控管理页握手、上下文与身份续期 | [admin-embed](../packages/admin-embed/README.md) | 管理子应用浏览器页面；不是C端身份协议 |
 
-Mosaic Shell正在按[架构](../openspec/changes/headless-capability-foundation/architecture.md)和[设计](../openspec/changes/headless-capability-foundation/design.md)逐阶段交付MF运行SDK。P1基础与最小消费者见本页Shell入口，现有参考站点尚未迁移，其包用法仍按实际源码使用。
+Mosaic Shell正在按[架构](../openspec/changes/headless-capability-foundation/architecture.md)和[设计](../openspec/changes/headless-capability-foundation/design.md)逐阶段交付MF运行SDK。已交付基础、配置与认证接线见本页Shell入口，现有参考站点尚未迁移，其包用法仍按实际源码使用。
 
 ## 构建与验证
 
@@ -40,4 +40,4 @@ pnpm --filter @mosaic-base/portal test:documentation
 
 独立[Mosaic Shell](../packages/shell/README.md)及[最小Next消费者](../examples/mosaic-shell/README.md)提供基础宿主、分端MF、结构化HTTP/storage和真实词条。P2后台登记/应用映射与正式bootstrap已接通，管理权限、Node服务授权/owner和公开投影分别校验。业务通过能力名称取得SDK，React使用预加载/useSdk，示例包含真实SSR/CSR。
 
-现有站点仍按本页包入口接线，迁移按[T16任务](../openspec/changes/headless-capability-foundation/tasks.md)推进。领域SDK须注入HTTP契约，基础HTTP无固定认证刷新；P1/P2交付不代表真实Auth MF、全站迁移、Zone业务或生产部署完成。
+现有站点仍按本页包入口接线，迁移按[T16任务](../openspec/changes/headless-capability-foundation/tasks.md)推进。领域SDK须注入HTTP契约，基础HTTP无固定认证刷新；Auth MF支持真实平台登录、请求级SSR、可写边界续期、退出与身份范围重建，AuthUI显式接收所选实例。独立示例已验证跨标签页退出；这不代表全站迁移、Zone业务或生产部署完成。

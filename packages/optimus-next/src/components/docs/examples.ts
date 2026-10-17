@@ -82,14 +82,17 @@ export async function readRequestUser(apiBaseUrl: string, requestHeaders: Header
     realmKey: 'default-client',
     requestHeaders,
   });
-  return auth.getUser();
+  try { return await auth.getUser(); }
+  finally { auth.dispose(); }
 }
 // Create per incoming request. Cookie refresh belongs in a writable response.`,
   authUi: `import { AuthProvider, AuthPanel } from '@mosaic-base/auth-ui';
+import type { AuthClient } from '@mosaic-base/auth-sdk';
 
-export function Login() {
+// Pass the selected instance; the application owns its lifecycle.
+export function Login({ client }: { client: AuthClient }) {
   return (
-    <AuthProvider realmKey="default-client" apiBaseUrl="/api">
+    <AuthProvider realmKey="default-client" client={client}>
       <AuthPanel appearance={{ theme: 'system', variant: 'card' }} />
     </AuthProvider>
   );

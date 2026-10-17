@@ -1,3 +1,5 @@
+import type { ProviderExtension } from '@mosaic-base/auth-provider-contract';
+import { AUTH_FEDERATED_EXTENSIONS, loadDeployedAuthProviders } from './providers/auth-mf.loader';
 import { AuthAccountSecurityService } from "./auth-account-security.service";
 import { SupabasePhoneOtpProvider } from "./providers/supabase-phone-otp.provider";
 import { BetterAuthOidcProvider } from './providers/better-auth-oidc.provider';
@@ -110,17 +112,29 @@ import { AuthProviderIntegrationService } from "./onboarding/auth-provider-integ
         RemoteProviderDriver,
         { provide: SMS_SENDER, useClass: UnconfiguredSmsSender },
         {
+            provide: AUTH_FEDERATED_EXTENSIONS,
+            useFactory: () => loadDeployedAuthProviders(),
+        },
+        {
             provide: AuthProviderRegistry,
-            inject: [GenericOidcProvider, LocalPasswordDriver, SupabaseJwksProvider, WeChatWebProvider, WeChatMiniProvider, RemoteProviderDriver, SupabaseGoogleProvider, SupabaseSocialProvider, SupabasePasswordProvider, SupabasePhoneOtpProvider, BetterAuthOidcProvider],
-            useFactory: (oidc: GenericOidcProvider, localPassword: LocalPasswordDriver, supabase: SupabaseJwksProvider, wechatWeb: WeChatWebProvider, wechatMini: WeChatMiniProvider, remote: RemoteProviderDriver, supabaseGoogle: SupabaseGoogleProvider, supabaseSocial: SupabaseSocialProvider, supabasePassword: SupabasePasswordProvider, supabasePhone: SupabasePhoneOtpProvider, betterAuth: BetterAuthOidcProvider) => {
+            inject: [AUTH_FEDERATED_EXTENSIONS, GenericOidcProvider, LocalPasswordDriver, SupabaseJwksProvider, WeChatWebProvider, WeChatMiniProvider, RemoteProviderDriver, SupabaseGoogleProvider, SupabaseSocialProvider, SupabasePasswordProvider, SupabasePhoneOtpProvider, BetterAuthOidcProvider],
+            useFactory: (extensions: ProviderExtension[], oidc: GenericOidcProvider, localPassword: LocalPasswordDriver, supabase: SupabaseJwksProvider, wechatWeb: WeChatWebProvider, wechatMini: WeChatMiniProvider, remote: RemoteProviderDriver, supabaseGoogle: SupabaseGoogleProvider, supabaseSocial: SupabaseSocialProvider, supabasePassword: SupabasePasswordProvider, supabasePhone: SupabasePhoneOtpProvider, betterAuth: BetterAuthOidcProvider) => {
                 const registry = new AuthProviderRegistry();
-                registry.initialize([oidc, localPassword, supabase, wechatWeb, wechatMini, remote, supabaseGoogle, supabaseSocial, supabasePassword, supabasePhone, betterAuth]);
+                registry.initialize([oidc, localPassword, supabase, wechatWeb, wechatMini, remote, supabaseGoogle, supabaseSocial, supabasePassword, supabasePhone, betterAuth, ...extensions.map(item => item.runtime!)]);
                 return registry;
             },
         },
         AuthProviderRuntimeService,
         AuthProviderSourceService,
-        ProviderOnboardingRegistry,
+        {
+            provide: ProviderOnboardingRegistry,
+            inject: [AUTH_FEDERATED_EXTENSIONS],
+            useFactory: (extensions: ProviderExtension[]) => {
+                const registry = new ProviderOnboardingRegistry();
+                for (const extension of extensions) registry.register(extension.config!);
+                return registry;
+            },
+        },
         DefaultBetterAuthService,
         AuthProviderIntegrationService,
     ],

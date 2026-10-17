@@ -78,6 +78,12 @@ importers:
 
   examples/mosaic-shell:
     dependencies:
+      '@mosaic-base/auth-sdk':
+        specifier: workspace:*
+        version: link:../../packages/auth-sdk
+      '@mosaic-base/auth-ui':
+        specifier: workspace:*
+        version: link:../../packages/auth-ui
       '@mosaic-base/server-sdk':
         specifier: workspace:*
         version: link:../../packages/server-sdk
@@ -226,6 +232,9 @@ importers:
 
   packages/auth-sdk:
     devDependencies:
+      '@mosaic-base/shell':
+        specifier: workspace:*
+        version: link:../shell
       '@types/node':
         specifier: ^22.0.0
         version: 22.20.1
@@ -627,6 +636,9 @@ importers:
       '@mosaic-base/platform-permissions':
         specifier: workspace:*
         version: link:../platform-permissions
+      '@mosaic-base/shell':
+        specifier: workspace:*
+        version: link:../shell
       '@mosaic-base/site-contract':
         specifier: workspace:*
         version: link:../site-contract

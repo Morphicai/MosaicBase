@@ -1,8 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { createBrowserAuthClient } from "@mosaic-base/auth-sdk";
 import type { AuthClient, AuthError, AuthPublicConfig, AuthState } from "@mosaic-base/auth-sdk";
 
 import type { LoginUiRegistry } from "./login-ui-registry";
@@ -10,8 +9,7 @@ import type { LoginUiRegistry } from "./login-ui-registry";
 export interface AuthProviderProps {
   loginUi?: LoginUiRegistry;
   children: ReactNode;
-  client?: AuthClient;
-  apiBaseUrl?: string;
+  client: AuthClient | null;
   realmKey: string;
   initialState?: AuthState;
   initialConfig?: AuthPublicConfig;
@@ -29,38 +27,55 @@ export interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-export function AuthProvider({ children, client, loginUi, apiBaseUrl = "/api", realmKey, initialState, initialConfig }: AuthProviderProps) {
-  const [activeClient, setActiveClient] = useState<AuthClient | null>(client ?? null);
-  const [state, setState] = useState<Readonly<AuthState>>(initialState ?? { status: "initializing", user: null, realmKey });
-  const [config, setConfig] = useState<AuthPublicConfig | null>(initialConfig ?? null);
+export function AuthProvider({ children, client, loginUi, realmKey, initialState, initialConfig }: AuthProviderProps) {
+  const active = useRef(0);
+  const [boundClient, setBoundClient] = useState(client);
+  const [state, setState] = useState<Readonly<AuthState>>(() => client?.getState() ?? initialState ?? { status: "initializing", user: null, realmKey });
+  const [config, setConfig] = useState<AuthPublicConfig | null>(() => client?.getInitialConfig() ?? initialConfig ?? null);
   const [configError, setConfigError] = useState<AuthError | null>(null);
   const [loadingConfig, setLoadingConfig] = useState(!initialConfig);
 
   useEffect(() => {
-    const instance = client ?? createBrowserAuthClient({ apiBaseUrl, realmKey, initialState, initialConfig });
-    let active = true;
-    setActiveClient(instance);
-    const unsubscribe = instance.onAuthStateChange((_event, next) => { if (active) setState(next); });
+    const generation = ++active.current;
+    if (!client) {
+      if (boundClient) {
+        setState({ status: 'initializing', user: null, realmKey });
+        setConfig(null); setConfigError(null); setBoundClient(null);
+      }
+      return;
+    }
+    const instance = client;
+    if (boundClient !== client) {
+      setBoundClient(client); setConfig(instance.getInitialConfig()); setConfigError(null);
+      setLoadingConfig(!instance.getInitialConfig());
+    }
+    const unsubscribe = instance.onAuthStateChange((_event, next) => { if (active.current === generation) setState(next); });
     void instance.getConfig().then((result) => {
-      if (!active) return;
+      if (active.current !== generation) return;
       setLoadingConfig(false);
       if (result.error) { setConfigError(result.error); setConfig(null); }
       else { setConfig(result.data); setConfigError(null); }
     });
     void instance.getUser();
-    return () => { active = false; unsubscribe(); if (!client) instance.dispose(); };
-  }, [client, apiBaseUrl, realmKey]);
+    return () => { active.current++; unsubscribe(); };
+  }, [client, realmKey]);
 
   const reloadConfig = async () => {
-    if (!activeClient) return;
+    if (!client) return;
+    const generation = active.current;
     setLoadingConfig(true);
-    const result = await activeClient.getConfig();
+    const result = await client.getConfig();
+    if (active.current !== generation) return;
     setLoadingConfig(false);
     if (result.error) { setConfigError(result.error); setConfig(null); }
     else { setConfig(result.data); setConfigError(null); }
   };
 
-  const value: AuthContextValue = { client: activeClient, loginUi, state, config, configError, loadingConfig, reloadConfig };
+  const matched = boundClient === client;
+  const value: AuthContextValue = { client, loginUi,
+    state: matched ? state : { status: 'initializing', user: null, realmKey },
+    config: matched ? config : null, configError: matched ? configError : null,
+    loadingConfig: matched ? loadingConfig : true, reloadConfig };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

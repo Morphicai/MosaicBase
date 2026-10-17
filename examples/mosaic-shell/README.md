@@ -1,6 +1,6 @@
 # Minimal Mosaic Shell application
 
-独立Next消费应用，SSR/浏览器通过真实MF读取Core词条，页面不直接导入领域SDK实现。默认只选HTTP与词条，没有storage/Auth。样式属于应用示例。
+独立Next消费应用，SSR/浏览器通过真实MF读取Core词条，页面不直接导入领域SDK实现。公开页面只消费HTTP与词条，无Auth请求；可选/auth页面消费映射的Auth与storage。样式属于应用示例。
 
 ## Build
 
@@ -10,6 +10,7 @@
 pnpm install --frozen-lockfile
 pnpm --filter @mosaic-base/shell build:mf
 pnpm --filter @mosaic-base/client-sdk build:mf
+pnpm --filter @mosaic-base/auth-sdk build:mf
 pnpm --filter @mosaic-base/shell-example build
 ```
 
@@ -34,7 +35,15 @@ pnpm --filter @mosaic-base/shell-example build
 
 访问`/`或`/?locale=zh-CN`。SSR区为本次请求快照，浏览器初始复用该数据，切换语言实际调用SDK；Clear cache and reload只刷新浏览器区，SSR在下次请求更新。
 
-Node在启动时用服务身份/grant/owner读取正式bootstrap，并保存同批browser投影；SSR刷新后的首次水合继续使用该投影。“Restart application”显式读取最新browser配置，Node端更新须重启宿主。纯浏览器启动可直接读取公开bootstrap。没有发布快照/版本检查或热替换，也没有业务登录、默认导航或业务表。
+Node在启动时用服务身份/grant/owner读取正式bootstrap，并保存同批browser投影；SSR刷新后的首次水合继续使用该投影。“Restart application”显式读取最新browser配置，Node端更新须重启宿主。纯浏览器启动可直接读取公开bootstrap。没有发布快照/版本检查或热替换，没有默认站点导航或业务表。可选/auth示例使用真实平台身份，配置方法见下节。
+
+## Optional Auth example
+
+给同一应用配置browser/node `auth.client` → `/mf/auth/mf-manifest.json` 的 `./sdk`（Node地址仍来自内部MF源）。browser额外选择 `platform.storage` → Shell `./storage`。在管理后台为 `default-client` 项目配置、启用并发布内置用户名密码来源，按项目策略注册自己的测试用户；没有通用账号/密码。重启Next后打开 `/auth`。
+
+页面用每请求Node Auth SDK输出服务器身份，再用选定browser实例接续；AuthUI只接收该实例。退出/切换身份重新建立Shell，清旧用户缓存，保留当前应用公共偏好。续期只在 `/auth` 的可写Proxy边界执行，返回的Cookie同时交给本次SSR和浏览器。Auth API代理保留多条Set-Cookie并验证写入Origin。公开 `/` 及词条代理不携带用户凭据，也不调用Auth。
+
+认证适配器/身份范围和失败处理见[AuthSDK](../../packages/auth-sdk/README.md)；当前参考站点仍有显式旧装配，尚未完成P4全站迁移。
 
 ## Isolated acceptance
 
@@ -67,4 +76,15 @@ node examples/mosaic-shell/scripts/mysql-acceptance.cjs
 pnpm --filter @mosaic-base/shell-example typecheck
 ```
 
-覆盖契约扩展与错误方法/未知能力拒绝。P3认证、P4全站、P5业务与P6生产部署仍按[实施计划](../../openspec/changes/headless-capability-foundation/implementation-plan.md)验收。
+覆盖契约扩展与错误方法/未知能力拒绝。P4全站、P5业务与P6生产部署仍按[实施计划](../../openspec/changes/headless-capability-foundation/implementation-plan.md)验收。
+
+
+Auth/MF验收使用另一组临时SQLite、账号和会话：
+
+```sh
+pnpm --filter @mosaic-base/core exec tsc -p tsconfig.build.json
+node examples/mosaic-shell/scripts/build-auth-test-mf.mjs
+node examples/mosaic-shell/scripts/auth-acceptance.mjs
+```
+
+脚本验证真实本地密码注册/登录、SSR/续期Cookie、双用户/匿名、跨标签退出、受保护API拒绝、旧用户缓存清理，以及部署选定的Node MF Driver进入真实Core事务/Session。测试Driver由独立Node MF构建，默认部署不选择它；其签名证明是本地测试上游，不能当作真实云供应商验收。脚本只向隔离Core注入随机测试签名键，结束清理自己的数据库/媒体/进程，不读取体验环境密钥。验收结果与截图写入 `artifacts/auth-p3`；该目录不进入Git。

@@ -22,12 +22,17 @@ try {
   }
   const require = createRequire(join(directory, 'entry.js'));
   const { AuthProvider } = require('./AuthProvider.js'), { AuthPanel } = require('./AuthPanel.js');
+  const { useAuth } = require('./AuthProvider.js');
+  function Identity() { return React.createElement('span', null, useAuth().state.user?.userId || useAuth().state.status); }
+  const selected = { getState: () => ({ status: 'anonymous', user: null, realmKey: 'fixture' }), getInitialConfig: () => null };
+  const selectedIdentity = renderToStaticMarkup(React.createElement(AuthProvider, { client: selected, realmKey: 'fixture', initialState: { status: 'authenticated', user: { userId: 'stale-SSR-user' }, realmKey: 'fixture' } }, React.createElement(Identity)));
+  assert.equal(selectedIdentity, '<span>anonymous</span>');
   const realmKey = 'fixture';
   const config = { realmKey, name: 'Fixture', version: 'v1', methods: [{ connectionKey: 'fixture', kind: 'custom', slug: 'custom', name: 'Custom', icon: 'custom', displayOrder: 0, mode: 'form', form: { version: 1, fields: [
     { id: 'tenant', type: 'text', label: 'Tenant', help: 'Use the tenant configured for your account', required: true },
     { id: 'captcha', type: 'custom', label: 'Local captcha', renderer: 'custom.captcha', secret: true, required: true },
   ] } }] };
-  const render = props => renderToStaticMarkup(React.createElement(AuthProvider, { realmKey, initialConfig: config, initialState: { status: 'anonymous', user: null, realmKey } }, React.createElement(AuthPanel, props)));
+  const render = props => renderToStaticMarkup(React.createElement(AuthProvider, { client: null, realmKey, initialConfig: config, initialState: { status: 'anonymous', user: null, realmKey } }, React.createElement(AuthPanel, props)));
   const unsupported = render({});
   assert.match(unsupported, /No local renderer is registered/); assert.doesNotMatch(unsupported, /<script|<iframe/);
   assert.match(unsupported, /Use the tenant configured for your account/); assert.match(unsupported, /aria-describedby="[^"]+-field-tenant-help"/);
@@ -41,9 +46,9 @@ try {
   assert.throws(() => registry.register('supplier.example', () => null));
   assert.throws(() => registry.register('https://supplier.example/login.js', () => null));
   const customConfig = { ...config, methods: [{ ...config.methods[0], mode: 'custom-ui', form: undefined, ui: { componentKey: 'supplier.example' } }] };
-  const placeholder = renderToStaticMarkup(React.createElement(AuthProvider, { realmKey, loginUi: registry, initialConfig: customConfig }, React.createElement(AuthPanel)));
+  const placeholder = renderToStaticMarkup(React.createElement(AuthProvider, { client: null, realmKey, loginUi: registry, initialConfig: customConfig }, React.createElement(AuthPanel)));
   assert.match(placeholder, /data-auth-connection/); assert.doesNotMatch(placeholder, /Should mount only after begin|Loading sign-in component/);
-  const missing = renderToStaticMarkup(React.createElement(AuthProvider, { realmKey, initialConfig: customConfig }, React.createElement(AuthPanel)));
+  const missing = renderToStaticMarkup(React.createElement(AuthProvider, { client: null, realmKey, initialConfig: customConfig }, React.createElement(AuthPanel)));
   assert.match(missing, /data-auth-connection/); assert.doesNotMatch(missing, /not installed/);
   const { CustomLogin } = require('./CustomLogin.js');
   const loading = renderToStaticMarkup(React.createElement(CustomLogin, { client: null, method: customConfig.methods[0], registry }));
@@ -60,7 +65,7 @@ try {
   const embedded = render({ appearance: { theme: 'dark', variant: 'embedded', variables: { accentColor: '#7c3aed', borderRadius: '4px' } } });
   assert.match(embedded, /data-theme="dark"/); assert.match(embedded, /data-variant="embedded"/);
   assert.match(embedded, /--auth-accent-color:#7c3aed/); assert.match(embedded, /box-shadow:none/);
-  const formFirst = renderToStaticMarkup(React.createElement(AuthProvider, { realmKey, initialConfig: { ...config, defaultConnectionKey: 'social', methods: [config.methods[0], { ...brand, connectionKey: 'social', mode: 'redirect', name: 'Google', form: undefined }] } }, React.createElement(AuthPanel)));
+  const formFirst = renderToStaticMarkup(React.createElement(AuthProvider, { client: null, realmKey, initialConfig: { ...config, defaultConnectionKey: 'social', methods: [config.methods[0], { ...brand, connectionKey: 'social', mode: 'redirect', name: 'Google', form: undefined }] } }, React.createElement(AuthPanel)));
   assert.ok(formFirst.indexOf('role="tablist"') < formFirst.indexOf('role="tabpanel"'));
   assert.ok(formFirst.indexOf('role="tabpanel"') < formFirst.indexOf('aria-label="Other sign-in methods"'));
   assert.match(formFirst, /aria-selected="true"/); assert.match(formFirst, /aria-label="Continue with Google"/);

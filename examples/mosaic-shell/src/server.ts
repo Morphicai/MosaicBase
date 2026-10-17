@@ -4,6 +4,8 @@ import { createNodeModuleLoader } from '@mosaic-base/shell/node';
 import type { Bootstrap, Target } from '@mosaic-base/shell/contracts';
 import type {} from './contracts';
 import { OptimusServerSdk } from '@mosaic-base/server-sdk';
+import type { ServerAuthClient } from '@mosaic-base/auth-sdk';
+import type { renewServerSession } from '@mosaic-base/auth-sdk';
 
 const apiBaseUrl = process.env.MOSAIC_SHELL_API_URL;
 const namespace = process.env.MOSAIC_SHELL_NAMESPACE || 'portal';
@@ -41,4 +43,29 @@ export async function readPage(locale: string) {
 export function apiTarget() {
   if (!apiBaseUrl) throw new Error('Shell example API is not configured');
   return apiBaseUrl;
+}
+
+export async function authNodeModule() {
+  const { node } = await initializeShellHost();
+  const key = node.bindings['auth.client'];
+  if (!key) throw new Error('Application has no Auth MF mapping');
+  return loader.load(node.modules[key]) as Promise<{ renewServerSession: typeof renewServerSession }>;
+}
+
+/** Private SDKs and Cookie policies live for this request only. */
+export async function readAuthPage(requestHeaders: Headers) {
+  const { node, browser } = await initializeShellHost();
+  const realmKey = 'default-client';
+  const cookie = requestHeaders.get('cookie');
+  const shell = await startShell({ bootstrap: node, loader, host: { apiBaseUrl,
+    httpPolicies: { 'auth.client': { headers: cookie ? { Cookie: cookie } : {} } },
+    capabilityOptions: { 'auth.client': { realmKey } },
+  } });
+  try {
+    const auth = await (shell.getSdk as (key: string) => Promise<ServerAuthClient>)('auth.client');
+    const [session, config] = await Promise.all([auth.getUser(), auth.getConfig()]);
+    return { bootstrap: browser, realmKey, initialConfig: config.data ?? undefined,
+      initialState: { status: session.error ? 'unavailable' as const : session.data.user ? 'authenticated' as const : 'anonymous' as const,
+        user: session.data?.user ?? null, realmKey } };
+  } finally { await shell.dispose(); }
 }

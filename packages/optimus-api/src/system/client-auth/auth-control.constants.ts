@@ -1,3 +1,4 @@
+import { configuredAuthMf } from './auth-mf.config';
 /** Runtime Driver allowlist. Historical migration-only keys do not belong here. */
 export const AUTH_DRIVER_KEYS = [
     "local-password",
@@ -16,7 +17,7 @@ export const AUTH_DRIVER_KEYS = [
 export type AuthDriverKey = (typeof AUTH_DRIVER_KEYS)[number];
 
 export function isAuthDriverKey(value: unknown): value is AuthDriverKey {
-    return typeof value === "string" && (AUTH_DRIVER_KEYS.includes(value as AuthDriverKey) || configuredNpmDriverKeys().includes(value));
+    return typeof value === "string" && (AUTH_DRIVER_KEYS.includes(value as AuthDriverKey) || configuredNpmDriverKeys().includes(value) || configuredAuthMf().some(item => item.driverKey === value));
 }
 
 /**
@@ -29,5 +30,5 @@ export function configuredNpmDriverKeys(): string[] {
 }
 
 export function allowedAuthDriverKeys(): string[] {
-    return Array.from(new Set([...AUTH_DRIVER_KEYS, ...configuredNpmDriverKeys()]));
+    return Array.from(new Set([...AUTH_DRIVER_KEYS, ...configuredNpmDriverKeys(), ...configuredAuthMf().map(item => item.driverKey)]));
 }

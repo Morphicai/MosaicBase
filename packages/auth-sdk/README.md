@@ -4,22 +4,23 @@ Framework-neutral client for the platform's Auth API. Construct one client for e
 
 Use the current workspace/build artifacts described in the [SDK guide](../../docs/SDK.md); a public registry release is not assumed. Portal's `/docs/api/auth` contains current bilingual browser, server and React integration examples.
 
+The selected Auth MF exposes `createSdk` at `./sdk` in separate browser/Node manifests. Build with `pnpm --filter @mosaic-base/auth-sdk build:mf`; factories reuse AuthClient/ServerAuthClient and require injected `platform.http` plus `capabilityOptions['auth.client'].realmKey`. No Auth implementation is bundled into AuthUI. The existing Portal still has explicit app-owned package wiring until its Shell migration; new Shell consumers use MF.
+
 ```ts
-import { createBrowserAuthClient } from '@mosaic-base/auth-sdk';
-
-const auth = createBrowserAuthClient({ apiBaseUrl: '/api', realmKey: 'default-client' });
-const { data: config, error } = await auth.getConfig();
-if (error) throw new Error(error.message);
-
-const password = config.methods.find(method => method.kind === 'password');
-if (password) {
-  const result = await auth.signInWithPassword({
-    identifier: { kind: 'username', value: 'sample_user' },
-    password: 'secret',
-  });
-  if (result.error) throw new Error(result.error.message);
+import type { AuthClient } from '@mosaic-base/auth-sdk';
+declare module '@mosaic-base/shell/contracts' {
+  interface SdkRegistry { 'auth.client': AuthClient }
 }
+const auth = await shell.getSdk('auth.client') as AuthClient;
+const result = await auth.signInWithPassword({
+  connectionKey: selected.connectionKey,
+  identifier: { kind: 'username', value: username },
+  password,
+});
+if (result.error) throw new Error(result.error.message);
 ```
+
+The host explicitly supplies `httpPolicies['auth.client']`: browser uses `credentials: 'same-origin'`; Node uses only this incoming request's Cookie header. Public capabilities retain their own policy and forward no credentials. The HTTP bridge unwraps platform envelopes, preserves failures and never retries a write. Node's selected SDK is read-only (`getConfig`, `getUser`, `dispose`). See the [real consumer](../../examples/mosaic-shell/README.md).
 
 Read `getConfig().data.methods` and call `begin({ connectionKey: selected.connectionKey })` to choose an exact published path. The returned `mode` tells the host whether to render a default form, redirect, or locally installed custom UI. Method kinds are adapter-defined display labels. The core flow uses `mode` (`form`, `redirect`, or `custom-ui`) and does not branch on provider names. An optional kind filter may select the first matching method, but it is not required when selecting by ID. The host navigates to `authorizationUrl`. After the fixed backend callback, call `getUser()` to verify the platform session. Password sign-in and registration likewise accept an optional `connectionKey`; omitting it selects the first available password method.
 
@@ -29,7 +30,11 @@ Account settings can call `listIdentifiers()`, `beginIdentifierClaim({ kind, val
 
 `onAuthStateChange(listener)` immediately sends an `INITIALIZED` snapshot and returns an unsubscribe function. Browser instances broadcast only invalidation signals across tabs; each signal starts a fresh platform session read. Responses from reads started before that signal cannot update the client state. Concurrent reads after the signal share the fresh request. Network failures set `unavailable` without falsely reporting sign-out; a signal alone does not determine whether the user is signed in.
 
-Server rendering uses `createServerAuthClient({ apiBaseUrl, realmKey, requestHeaders, fetch })` once per incoming request. This read-only client forwards only that request's Cookie and uses `no-store`; the host handles Cookie refresh in a writable response boundary.
+Server rendering creates one Shell/Auth SDK per incoming request and disposes it after reading. Its Node MF also exports `renewServerSession({apiBaseUrl, requestHeaders, fetch?})` for a writable response boundary. The host forwards every returned `setCookies` header to the browser and passes returned `requestHeaders` to the same SSR request. A Server Component only reads; it cannot perform renewal without that response handoff. No user headers, cookies or completed SDKs enter shared configuration or public data.
+
+The browser MF exports `createAuthShellHost({realmKey, start, onReady, onPending, onError})`. `start(subject)` creates a Shell with that explicit realm/user storage subject; the adapter verifies the selected Auth SDK and subscribes to its real state. A confirmed identity change retires the old Shell, clears that application's old user cache and creates a fresh instance. `restart()` preserves same-user caches; `dispose()` ends ownership/subscriptions. Public preferences survive. `unavailable` hides private UI and reports failure without asserting sign-out or clearing that user's data. Focus/invalidation can recover through backend verification. The implementation remains an Auth adapter, not a Shell authentication policy.
+
+Retired clients reject requests and ignore late results. Their state/config accessors reject after disposal. Cross-tab messages carry only invalidation, never user identity or credentials.
 
 
 ## Adapter forms and challenge progress

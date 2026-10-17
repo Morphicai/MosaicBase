@@ -6,8 +6,8 @@ const require = createRequire(import.meta.url);
 const { ModuleFederationPlugin } = require('@module-federation/enhanced/webpack');
 
 /** Small shared build function; producers remain independent from consumer applications. */
-export async function buildFederation({ root, name, exposes }) {
-  const configs = ['browser', 'node'].map(target => ({
+export async function buildFederation({ root, name, exposes, targets = ['browser', 'node'] }) {
+  const configs = targets.map(target => ({
     name: `${name}/${target}`, context: root, mode: 'production', devtool: false,
     target: target === 'node' ? 'async-node' : 'web', entry: {},
     optimization: { splitChunks: false },
@@ -15,7 +15,7 @@ export async function buildFederation({ root, name, exposes }) {
     plugins: [new ModuleFederationPlugin({
       name: `${name}_${target}`, filename: 'remoteEntry.js', manifest: true, dts: false,
       ...(target === 'node' ? { library: { type: 'commonjs-module', name: `${name}_${target}` }, runtimePlugins: [require.resolve('@module-federation/node/runtimePlugin')] } : {}),
-      exposes,
+      exposes: typeof exposes === 'function' ? exposes(target) : exposes,
     })],
   }));
   await new Promise((resolve, reject) => {
