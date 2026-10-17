@@ -36,7 +36,7 @@
 | partner-service | 8100 | 8101 | 不直接暴露 |
 | marketing-service | 8102 | 8103 | 不直接暴露 |
 | order-service | 8104 | 8105 | 不直接暴露 |
-| 下一个业务服务 | 8106 | 8107 | 按 Gateway 拓扑决定，不直接映射 L2 端口 |
+| auth-provider-better-auth-service | 8106 | 8107 | 不直接暴露 |
 
 后续 L2 服务按下一个未占用的偶数槽位递增。
 
@@ -45,6 +45,9 @@
 | 应用 | 主端口 | 保留端口 |
 |---|---:|---:|
 | zone-activity | 8180 | 8181 |
+| mosaic-shell-example | 8182 | 8183 |
+| mosaic-reference-site（独立运行） | 8184 | 8185 |
+| mosaic-notes | 8186 | 8187 |
 
 ### 开发工具与基础设施
 

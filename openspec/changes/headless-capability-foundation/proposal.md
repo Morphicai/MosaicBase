@@ -1,6 +1,6 @@
 # Proposal: Mosaic Shell与首版简单MF管理
 
-状态：2026-10-17P1/P2实现与阶段验收已完成；P3–P6尚未完成。见[架构](architecture.md)、[设计](design.md)、[实施计划](implementation-plan.md)、[C端拆分](client-decomposition.md)及[任务](tasks.md)。[原型评审](prototype-review.md)不计入正式交付进度。
+状态：2026-10-17P1–P5实现与阶段验收已完成；P6尚未完成。见[架构](architecture.md)、[设计](design.md)、[实施计划](implementation-plan.md)、[C端拆分](client-decomposition.md)及[任务](tasks.md)。[原型评审](prototype-review.md)不计入正式交付进度。
 
 ## Why
 

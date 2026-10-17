@@ -44,14 +44,17 @@ export function openNotesStore(filename) {
     db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;");
     function migrate() {
         const version = db.prepare("PRAGMA user_version").get().user_version;
-        if (version > 1)
+        if (version > 2)
             throw new Error("This database requires a newer application.");
-        if (version === 1) return;
+        if (version === 2) return;
         db.exec("BEGIN IMMEDIATE");
         try {
-            db.exec(
-                `CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 0 CHECK(published IN (0,1)), createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL); PRAGMA user_version=1; COMMIT;`,
+            if (version === 0) db.exec(
+                `CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 0 CHECK(published IN (0,1)), createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL);`,
             );
+            db.exec(`CREATE TABLE user_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, realmKey TEXT NOT NULL, userId TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL);
+                CREATE INDEX user_notes_owner ON user_notes(realmKey,userId,id);
+                PRAGMA user_version=2; COMMIT;`);
         } catch (error) {
             db.exec("ROLLBACK");
             throw error;
@@ -105,6 +108,30 @@ export function openNotesStore(filename) {
                 db.prepare("DELETE FROM notes WHERE id=?").run(parseId(id))
                     .changes > 0
             );
+        },
+        forUser({ realmKey, userId }) {
+            if (!realmKey || !userId) throw new InputError("Verified user required.", 401);
+            const get = (id) => db.prepare("SELECT id,title,body,createdAt,updatedAt FROM user_notes WHERE realmKey=? AND userId=? AND id=?").get(realmKey, userId, parseId(id)) || null;
+            const parse = (value) => {
+                if (!value || Object.keys(value).some(key => !["title", "body"].includes(key)))
+                    throw new InputError("Only title and body are writable.");
+                return parseNote(value);
+            };
+            return {
+                list: () => db.prepare("SELECT id,title,body,createdAt,updatedAt FROM user_notes WHERE realmKey=? AND userId=? ORDER BY id DESC").all(realmKey, userId),
+                get,
+                create(value) {
+                    const note = parse(value), now = new Date().toISOString();
+                    const result = db.prepare("INSERT INTO user_notes(realmKey,userId,title,body,createdAt,updatedAt) VALUES(?,?,?,?,?,?)").run(realmKey, userId, note.title, note.body, now, now);
+                    return get(Number(result.lastInsertRowid));
+                },
+                update(id, value) {
+                    const note = parse(value);
+                    const result = db.prepare("UPDATE user_notes SET title=?,body=?,updatedAt=? WHERE realmKey=? AND userId=? AND id=?").run(note.title, note.body, new Date().toISOString(), realmKey, userId, parseId(id));
+                    return result.changes ? get(id) : null;
+                },
+                remove: id => db.prepare("DELETE FROM user_notes WHERE realmKey=? AND userId=? AND id=?").run(realmKey, userId, parseId(id)).changes > 0,
+            };
         },
         close: () => db.close(),
     };

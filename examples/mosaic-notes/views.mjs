@@ -10,11 +10,16 @@ const escape = (value) =>
                 "'": "&#39;",
             }[char]),
     );
-const style = `*{box-sizing:border-box}body{margin:0;font:15px/1.6 system-ui,sans-serif;color:#18181b;background:#fafafa}body.dark{color:#fafafa;background:#101010}main{max-width:900px;margin:0 auto;padding:32px 20px}h1{font-size:28px;line-height:1.25;margin:12px 0 24px}h2{font-size:20px;margin:0 0 8px}nav,.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}a{color:inherit}article,form{background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:24px;margin:20px 0}body.dark article,body.dark form{background:#171717;border-color:#303030}p{overflow-wrap:anywhere}article p{white-space:pre-wrap}input:not([type=checkbox]),textarea{font:inherit;display:block;width:100%;border:1px solid #d4d4d8;border-radius:6px;padding:8px 12px;color:inherit;background:transparent}textarea{min-height:120px;resize:vertical}label{display:block;margin:12px 0 6px;font-size:14px}button{font:inherit;border:1px solid #d4d4d8;border-radius:6px;padding:7px 12px;background:#fff;color:#18181b;cursor:pointer}button:disabled{opacity:.5;cursor:default}button[type=submit]{background:#18181b;color:white}body.dark button{background:#242424;color:white;border-color:#444}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #8172ee;outline-offset:2px}[role=alert]{color:#b91c1c}body.dark [role=alert]{color:#fca5a5}.muted{color:#71717a;font-size:14px}.record-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}`;
+const style = `*{box-sizing:border-box}body{margin:0;font:15px/1.6 system-ui,sans-serif;color:#18181b;background:#fafafa}body.dark{color:#fafafa;background:#101010}main{max-width:900px;margin:0 auto;padding:32px 20px}h1{font-size:28px;line-height:1.25;margin:12px 0 24px}h2{font-size:20px;margin:0 0 8px}nav,.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.actions{margin-top:16px}body.dark .muted{color:#a1a1aa}a{color:inherit}article,form{background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:24px;margin:20px 0}body.dark article,body.dark form{background:#171717;border-color:#303030}p{overflow-wrap:anywhere}article p{white-space:pre-wrap}input:not([type=checkbox]),textarea{font:inherit;display:block;width:100%;border:1px solid #d4d4d8;border-radius:6px;padding:8px 12px;color:inherit;background:transparent}textarea{min-height:120px;resize:vertical}label{display:block;margin:12px 0 6px;font-size:14px}button{font:inherit;border:1px solid #d4d4d8;border-radius:6px;padding:7px 12px;background:#fff;color:#18181b;cursor:pointer}button:disabled{opacity:.5;cursor:default}button[type=submit]{background:#18181b;color:white}body.dark button{background:#242424;color:white;border-color:#444}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #8172ee;outline-offset:2px}[role=alert]{color:#b91c1c}body.dark [role=alert]{color:#fca5a5}.muted{color:#71717a;font-size:14px}.record-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}`;
 const head = (locale, title) =>
     `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(
         title,
     )}</title><style>${style}</style></head>`;
+export function browserPolicy(bootstrap) {
+    // Origins come from the validated browser projection, never from a visitor's URL.
+    const sources = [...new Set(Object.values(bootstrap.modules).map(module => new URL(module.entry).origin))].join(" ");
+    return `default-src 'self'; script-src 'self' ${sources}; style-src 'unsafe-inline'; connect-src 'self' ${sources}; base-uri 'none'; frame-ancestors 'self'`;
+}
 export function renderPublic({ locale, scope, rows, site, labels }) {
     const zh = locale === "zh-CN";
     const title = labels.heading || (zh ? "应用笔记" : "Application notes");
@@ -22,7 +27,7 @@ export function renderPublic({ locale, scope, rows, site, labels }) {
         site?.name || "Mosaic Base",
     )}</a><a href="/${scope}?locale=en-US">English</a><a href="/${scope}?locale=zh-CN">中文</a><a href="/docs">${
         zh ? "文档" : "Documentation"
-    }</a></nav><h1>${escape(title)}</h1>${
+    }</a><a href="/${scope}/mine?locale=${locale}">${zh ? "我的笔记" : "My notes"}</a></nav><h1>${escape(title)}</h1>${
         !site
             ? `<p role="alert">${
                   zh
@@ -46,6 +51,17 @@ export function renderPublic({ locale, scope, rows, site, labels }) {
                   .join("")
             : `<p>${zh ? "尚无已发布笔记。" : "No published notes yet."}</p>`
     }</main></body></html>`;
+}
+export function renderPersonal({ locale, scope, realmKey, bootstrap, rows, detailId }) {
+    const zh = locale === "zh-CN";
+    const state = JSON.stringify({ locale, scope, realmKey, bootstrap, detailId }).replace(/</g, "\\u003c");
+    return `${head(locale, zh ? "我的笔记" : "My notes")}<body><main>
+<nav><a href="/${locale}">${zh ? "返回主站" : "Back to site"}</a><a href="/${scope}?locale=${locale}">${zh ? "公开笔记" : "Published notes"}</a><a href="/${scope}/mine?locale=${locale}">${zh ? "我的笔记" : "My notes"}</a><a href="?locale=${zh ? "en-US" : "zh-CN"}">${zh ? "English" : "中文"}</a></nav>
+<h1>${zh ? "我的笔记" : "My notes"}</h1><p class="muted">${zh ? "私有笔记仅对你可见，由独立应用保存。" : "Private notes belong to you and are stored by this application."}</p>
+<p id="status" role="status">${zh ? "正在验证会话…" : "Verifying session…"}</p><p id="error" role="alert" hidden></p><button id="retry" hidden>${zh ? "重新连接" : "Reconnect"}</button>
+<section id="private"><form id="editor"><label for="title">${zh ? "标题" : "Title"}</label><input id="title" maxlength="160" required><label for="body">${zh ? "正文" : "Body"}</label><textarea id="body" maxlength="50000"></textarea><div class="actions"><button id="save" type="submit" disabled>${zh ? "保存笔记" : "Save note"}</button><button id="new" type="button" disabled>${zh ? "新建笔记" : "New note"}</button><button id="reload" type="button" disabled>${zh ? "重新读取" : "Reload"}</button><button id="signout" type="button" disabled>${zh ? "退出登录" : "Sign out"}</button></div></form>
+<div id="records">${rows.map(row => `<article data-note-id="${row.id}"><h2>${escape(row.title)}</h2><p>${escape(row.body)}</p></article>`).join("")}</div></section>
+<script id="notes-bootstrap" type="application/json">${state}</script><script defer src="/${scope}/assets/notes.js"></script></main></body></html>`;
 }
 export function renderAdmin() {
     return `${head(

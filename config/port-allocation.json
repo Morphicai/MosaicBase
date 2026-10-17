@@ -101,6 +101,13 @@
       "runtimePort": 8184,
       "reservedPort": 8185,
       "productionPublished": false
+    },
+    {
+      "key": "mosaic-notes",
+      "class": "demo",
+      "runtimePort": 8186,
+      "reservedPort": 8187,
+      "productionPublished": false
     }
   ],
   "developmentTools": [

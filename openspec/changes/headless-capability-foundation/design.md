@@ -1,6 +1,6 @@
 # Mosaic Base 无头基座设计
 
-状态：2026-10-17P1–P4基础、配置、认证与参考站点迁移已交付；Notes/部署后续范围仍按任务验收。[架构](architecture.md)说明边界，[C端拆分](client-decomposition.md)说明迁移，[specs](specs)定义行为，[实施计划](implementation-plan.md)和[任务](tasks.md)定义分阶段交付。本文替代此前版本校验/依赖图/发布治理方案；接口代码为设计示意。
+状态：2026-10-17P1–P5基础、配置、认证、参考站点及Notes用户流程已交付；部署交付仍按P6验收。[架构](architecture.md)说明边界，[C端拆分](client-decomposition.md)说明迁移，[specs](specs)定义行为，[实施计划](implementation-plan.md)和[任务](tasks.md)定义分阶段交付。本文替代此前版本校验/依赖图/发布治理方案；接口代码为设计示意。
 
 已有[独立微代码演示](prototype/README.md)与[设计评审](prototype-review.md)，验证实际browser/Node MF加载、默认替换、新增SDK及实例范围。原型只使用本机演示API/身份夹具，不表示现有平台接入、认证或正式实施任务已完成。
 
@@ -152,4 +152,4 @@ Node宿主启动时读取node配置及同批安全browser投影，SSR按请求�
 
 延期：版本仓库和兼容判断、依赖图/求解/自动初始化、产物摘要/完整性、默认模板版本与覆盖合并、发布快照/审批、实例反馈/对账/陈旧状态、灰度/自动回退/热替换。以后有明确使用需求再立项，首版不预留整套表/接口或实现假逻辑。
 
-实现基准e33fb12；P1新增独立Shell/最小Next宿主，P4已将参考站点迁成独立MF消费者，并拆分服务端Portal。当前SDK指南分别说明已交付入口和后续范围，阶段证据见[P1](verification-p1.md)、[P2](verification-p2.md)、[P3](verification-p3.md)与[P4](verification-p4.md)。
+实现基准e33fb12；P1新增独立Shell/最小Next宿主，P4已将参考站点迁成独立MF消费者，并拆分服务端Portal。当前SDK指南分别说明已交付入口和后续范围，阶段证据见[P1](verification-p1.md)、[P2](verification-p2.md)、[P3](verification-p3.md)、[P4](verification-p4.md)与[P5](verification-p5.md)。

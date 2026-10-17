@@ -2,7 +2,7 @@
 
 Mosaic Base通过SDK/HTTP和服务目录承载独立应用。当前可复用入口为[独立参考站点](../packages/mosaic-site/README.md)、[持久化笔记示例](../examples/mosaic-notes/README.md)和[应用开发Skill](../.agents/skills/mosaic-app-development/SKILL.md)。它们分别展示现有站点消费平台能力、应用自己持有数据与受控管理，以及Agent按规范创建扩展。
 
-Mosaic Shell作为MF提供者/组装者和统一SDK入口的目标，见[架构](../openspec/changes/headless-capability-foundation/architecture.md)与[设计](../openspec/changes/headless-capability-foundation/design.md)。独立[最小宿主](../examples/mosaic-shell/README.md)已消费真实词条MF及后台分端配置；当前完整Next/SDK/Zone参考保留以下真实边界，尚未全部迁移。
+Mosaic Shell作为MF提供者/组装者和统一SDK入口的目标，见[架构](../openspec/changes/headless-capability-foundation/architecture.md)与[设计](../openspec/changes/headless-capability-foundation/design.md)。独立[最小宿主](../examples/mosaic-shell/README.md)、[参考站点](../packages/mosaic-site/README.md)和Notes已消费正式分端配置与MF；新部署组合仍按阶段验收。
 
 ## 数据与能力边界
 
@@ -19,9 +19,9 @@ Mosaic Shell作为MF提供者/组装者和统一SDK入口的目标，见[架构]
 
 ## 当前可运行形态
 
-Portal是基座的默认C端参考应用，保留首页/博客/文档、SSR/SEO、发布媒体、多语言与身份。它不依赖平台数据库，公开内容和身份使用SDK；开发专用的延期业务示例不属于公开功能。
+独立参考站点承载首页/博客/文档、SSR/SEO、发布媒体、多语言与身份，通过Shell取得所选MF SDK；Portal只承担服务端页面/API/Zone接入与可写Cookie交接。应用不连接平台数据库；开发专用的延期业务示例不属于公开功能。
 
-Mosaic Notes拥有自己的SQLite文件和事务迁移。公开页面为无应用脚本的服务端HTML，只展示已发布记录；管理页提供CRUD/发布，继承宿主主题和语言，后端校验签名Gateway上下文及限定身份。Node22的实验SQLite只属于这个单进程参考，不扩大基座部署支持矩阵。
+Mosaic Notes拥有自己的SQLite文件和事务迁移。公开列表为无应用脚本的服务端HTML，只展示管理员明确发布的记录；私有页面通过Shell消费自有`notes.personal` MF，为真实用户提供CRUD。私有数据按已验证的realm/userId限定SQL，与发布记录分表。管理页继续提供受控CRUD/发布，继承宿主主题和语言，后端校验签名Gateway上下文及限定身份。Node22的实验SQLite只属于这个单进程参考，不扩大基座部署支持矩阵。
 
 当前一条目录只有一种entryType。一个应用同时提供页面Zone与嵌入管理时，按笔记示例登记两条入口，管理target指向同一后端。Portal最多按当前60秒目录TTL发现新前缀；每次转发的Gateway仍检查当前启停，不因旧路由缓存保持访问。具体配置与本地路径复用[示例登记说明](../examples/mosaic-notes/README.md#register-two-entries-for-one-application)，不为每条业务API修改Core。
 
@@ -31,4 +31,4 @@ Mosaic Notes拥有自己的SQLite文件和事务迁移。公开页面为无应�
 
 先按用户业务写独立spec，复用相关实现/调用方。需要起点时按仓库Skill生成新包，再替换其模型/迁移/页面；生成不是对线上登记或数据修改的授权。接入后至少验证实际适用的创建/读取/修改/删除、发布隔离、权限拒绝、失败恢复、重启与停用，并核对SSR/客户端、语言、媒体及索引等被影响的消费者。
 
-模型测试和真实平台浏览器命令见参考README；验收用临时独立平台与应用库。接口单测、mock、存在页面或内存示例不等于持久化闭环。iframe不表示module loader；Agent翻译、完整备份与延期业务仍按各自计划。
+模型测试和真实平台浏览器命令见参考README；验收用临时独立平台与应用库。接口单测、mock、存在页面或内存示例不等于持久化闭环。Notes的browser/Node MF、登录回跳、页面续期、双用户隔离与重启/停用验收命令见其README；不等同于仓库外T17交付。iframe不表示module loader；Agent翻译、完整备份与延期业务仍按各自计划。

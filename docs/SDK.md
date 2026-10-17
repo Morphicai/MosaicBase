@@ -40,4 +40,6 @@ pnpm --filter @mosaic-base/reference-site test:documentation
 
 独立[Mosaic Shell](../packages/shell/README.md)及[最小Next消费者](../examples/mosaic-shell/README.md)提供基础宿主、分端MF、结构化HTTP/storage和真实词条。P2后台登记/应用映射与正式bootstrap已接通，管理权限、Node服务授权/owner和公开投影分别校验。业务通过能力名称取得SDK，React使用预加载/useSdk，示例包含真实SSR/CSR。
 
-当前参考站点与 Portal 的职责已分离，后续 Zone/部署迁移按[T16任务](../openspec/changes/headless-capability-foundation/tasks.md)推进。领域SDK须注入HTTP契约，基础HTTP无固定认证刷新；Auth MF支持真实平台登录、请求级SSR、可写边界续期、退出与身份范围重建，AuthUI显式接收所选实例。独立参考站点已验证 SSR、内容、媒体、文档和跨标签页退出；Zone 业务与新部署组合仍待对应阶段验收。
+当前参考站点与 Portal 的职责已分离，后续部署交付按[T16任务](../openspec/changes/headless-capability-foundation/tasks.md)推进。领域SDK须注入HTTP契约，基础HTTP无固定认证刷新；Auth MF支持真实平台登录、请求级SSR、可写边界续期、退出与身份范围重建，AuthUI显式接收所选实例。独立参考站点已验证 SSR、内容、媒体、文档和跨标签页退出；Notes Zone 用户流程也已通过独立验收，新部署组合仍待P6。
+
+独立[Notes参考](../examples/mosaic-notes/README.md#select-the-shell-and-mf-capabilities)提供业务自有`notes.personal` MF、类型补充和用户CRUD消费；browser明确带同源凭据，Node按请求传递access Cookie，后端独立验证项目/用户归属。新增领域能力不要求修改Shell或Core业务路由。

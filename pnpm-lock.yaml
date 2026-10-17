@@ -63,6 +63,12 @@ importers:
 
   examples/mosaic-notes:
     dependencies:
+      '@mosaic-base/auth-sdk':
+        specifier: workspace:*
+        version: link:../../packages/auth-sdk
+      '@mosaic-base/shell':
+        specifier: workspace:*
+        version: link:../../packages/shell
       '@mosaic-base/admin-embed':
         specifier: workspace:*
         version: link:../../packages/admin-embed

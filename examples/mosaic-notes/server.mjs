@@ -2,11 +2,12 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { BaseHttpService, createOptimusClient } from "@mosaic-base/client-sdk";
 import { OptimusServerSdk, verifyGatewayContext } from "@mosaic-base/server-sdk";
 import { matches } from "@mosaic-base/permission";
 import { InputError, openNotesStore } from "./store.mjs";
-import { renderAdmin, renderPublic } from "./views.mjs";
+import { renderAdmin, renderPublic, renderPersonal, browserPolicy } from "./views.mjs";
+import { createNotesHost } from "./runtime.mjs";
+import { readAsset } from "./assets.mjs";
 
 process.umask(0o077);
 const serviceKey = process.env.MOSAIC_NOTES_SERVICE_KEY || "mosaic-notes";
@@ -29,15 +30,8 @@ const sdk = new OptimusServerSdk({
     serviceIdentitySecret: secret,
     cacheTtlMs: 0,
 });
-const client = createOptimusClient({
-    appId: serviceKey,
-    http: new BaseHttpService({
-        baseURL: apiBaseUrl,
-        timeout: 5000,
-        withCredentials: false,
-    }),
-    i18n: { cacheTtlMs: 0 },
-});
+const realmKey = process.env.MOSAIC_NOTES_AUTH_REALM || "default-client";
+const host = createNotesHost({ sdk, appId: serviceKey, apiBaseUrl, realmKey });
 const store = openNotesStore(
     resolve(process.env.MOSAIC_NOTES_DATABASE_PATH || "./data/notes.sqlite"),
 );
@@ -89,7 +83,7 @@ const manifest = (admin) => ({
             },
         },
     },
-    install: { version: 1, required: true },
+    install: { version: store.version(), required: true },
 });
 const server = createServer(async (req, res) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -131,6 +125,55 @@ const server = createServer(async (req, res) => {
             return json(res, 403, {
                 error: "Use the registered platform Gateway.",
             });
+        if (!managing && context.plane === "page" && req.method === "GET" && (path.startsWith("/assets/") || path.startsWith("/mf/"))) {
+            const asset = await readAsset(path);
+            if (!asset) return json(res, 404, { error: "Asset not found." });
+            res.writeHead(200, { "Content-Type": asset.type, "Cache-Control": "no-store" });
+            return res.end(asset.body);
+        }
+        const personalApi = /^\/public\/mine(?:\/([1-9]\d*))?$/.exec(path);
+        if (!managing && personalApi && context.plane === "publicApi") {
+            if (!["GET", "POST", "PUT", "DELETE"].includes(req.method)) return json(res, 405, { error: "Method unavailable." });
+            if (req.method !== "GET") {
+                // Cookie authentication requires the browser's actual public origin, not its userId.
+                const origin = req.headers.origin;
+                const publicHost = req.headers["x-forwarded-host"] || req.headers.host;
+                const protocol = req.headers["x-forwarded-proto"] || "http";
+                if (!origin || origin !== `${protocol}://${publicHost}`) return json(res, 403, { error: "Same-origin writes required." });
+            }
+            const user = await host.user(String(req.headers.cookie || ""));
+            if (!user) return json(res, 401, { error: "Sign in required." });
+            if (url.searchParams.size) throw new InputError("Query parameters are not supported.");
+            const owned = store.forUser({ realmKey, userId: user.userId }), id = personalApi[1];
+            if (req.method === "GET" && !id) return json(res, 200, { items: owned.list() });
+            if (req.method === "POST" && !id) return json(res, 201, { item: owned.create(await readJson(req)) });
+            if (id && ["GET", "PUT", "DELETE"].includes(req.method)) {
+                const item = owned.get(id);
+                if (!item) return json(res, 404, { error: "Note not found." });
+                if (req.method === "GET") return json(res, 200, { item });
+                if (req.method === "PUT") return json(res, 200, { item: owned.update(id, await readJson(req)) });
+                owned.remove(id); return json(res, 200, { deleted: true });
+            }
+            return json(res, 405, { error: "Method unavailable." });
+        }
+        const personalPage = /^\/mine(?:\/([1-9]\d*))?\/?$/.exec(path);
+        if (!managing && personalPage && context.plane === "page" && req.method === "GET") {
+            const locale = url.searchParams.get("locale") === "zh-CN" ? "zh-CN" : "en-US";
+            const { shell, browser } = await host.open(String(req.headers.cookie || ""));
+            try {
+                const result = await (await shell.getSdk("auth.client")).getUser();
+                if (result.error) throw new Error("Identity unavailable");
+                if (!result.data.user) {
+                    res.writeHead(303, { Location: `/auth?redirect=${encodeURIComponent(`/${scope}${path}${url.search}`)}`, "Cache-Control": "private, no-store" });
+                    return res.end();
+                }
+                const owned = store.forUser({ realmKey, userId: result.data.user.userId });
+                const item = personalPage[1] ? owned.get(personalPage[1]) : null;
+                if (personalPage[1] && !item) return json(res, 404, { error: "Note not found." });
+                res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store", "Content-Security-Policy": browserPolicy(browser) });
+                return res.end(renderPersonal({ locale, scope, realmKey, bootstrap: browser, rows: item ? [item] : owned.list(), detailId: item?.id || null }));
+            } finally { await shell.dispose(); }
+        }
         if (
             !managing &&
             path === "/" &&
@@ -139,10 +182,15 @@ const server = createServer(async (req, res) => {
         ) {
             const locale =
                 url.searchParams.get("locale") === "zh-CN" ? "zh-CN" : "en-US";
-            const [site, text] = await Promise.allSettled([
-                client.site.getConfig(locale),
-                client.i18n.load("notes", locale),
-            ]);
+            let site, text, shell;
+            try {
+                ({ shell } = await host.open());
+                [site, text] = await Promise.allSettled([
+                    shell.getSdk("site.config").then(sdk => sdk.getConfig(locale)),
+                    shell.getSdk("i18n.messages").then(sdk => sdk.load("notes", locale)),
+                ]);
+            } catch { /* Public application content remains readable with an explicit settings error. */ }
+            finally { await shell?.dispose(); }
             res.writeHead(200, {
                 "Content-Type": "text/html; charset=utf-8",
                 "Cache-Control": "no-store",
@@ -154,8 +202,8 @@ const server = createServer(async (req, res) => {
                     locale,
                     scope,
                     rows: store.list(true),
-                    site: site.status === "fulfilled" ? site.value : null,
-                    labels: text.status === "fulfilled" ? text.value : {},
+                    site: site?.status === "fulfilled" ? site.value : null,
+                    labels: text?.status === "fulfilled" ? text.value : {},
                 }),
             );
         }
@@ -232,7 +280,7 @@ const server = createServer(async (req, res) => {
         });
     }
 });
-server.listen(Number(process.env.PORT || 8182), "127.0.0.1", () => {
+server.listen(Number(process.env.PORT || 8186), "127.0.0.1", () => {
     if (process.send)
         process.send({ type: "ready", port: server.address().port });
     else console.log("Mosaic Notes listening on port " + server.address().port);

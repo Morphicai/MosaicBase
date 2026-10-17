@@ -114,6 +114,7 @@ export function collectConfigurationErrors() {
     for (const script of ['dev', 'start']) if (!referencePackage.scripts?.[script]?.includes(`-p ${reference.runtimePort}`))
         errors.push(`packages/mosaic-site/package.json: ${script} must use ${reference.runtimePort}`);
     assertMatch(errors, 'packages/optimus-next/src/main.ts', new RegExp(`process.env.PORT \\|\\| ${app('optimus-next').runtimePort}`), 'Portal must retain its allocated default port');
+    assertMatch(errors, 'examples/mosaic-notes/server.mjs', new RegExp(`process.env.PORT \\|\\| ${app('mosaic-notes').runtimePort}`), 'Notes must retain its allocated default port');
     const partner = app("partner-service");
     const marketing = app("marketing-service");
     const order = app("order-service");

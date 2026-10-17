@@ -50,6 +50,12 @@ export function createApp({ key, scope, out, repository = root }) {
             "server.mjs",
             "store.mjs",
             "views.mjs",
+            "runtime.mjs",
+            "assets.mjs",
+            "browser.mjs",
+            "sdk.mjs",
+            "contracts.d.ts",
+            "build.mjs",
             "tests",
             ".gitignore",
         ])
@@ -64,7 +70,7 @@ export function createApp({ key, scope, out, repository = root }) {
         server = server
             .replace('|| "mosaic-notes"', "|| " + JSON.stringify(key))
             .replace('|| "notes"', "|| " + JSON.stringify(scope))
-            .replace("process.env.PORT || 8182", "process.env.PORT || 0");
+            .replace("process.env.PORT || 8186", "process.env.PORT || 0");
         writeFileSync(serverPath, server);
         const pkg = JSON.parse(
             readFileSync(join(source, "package.json"), "utf8"),
@@ -88,7 +94,7 @@ export function createApp({ key, scope, out, repository = root }) {
             enabled: true,
             healthPath: "/health",
             trustLevel: "third-party",
-            grants: ["auth:introspect"],
+            grants: ["auth:introspect", "shell-config:read"],
             gatewayTargets: {
                 page: { serviceKey: key, basePath: "" },
                 publicApi: { serviceKey: key, basePath: "/public" },
@@ -116,7 +122,7 @@ export function createApp({ key, scope, out, repository = root }) {
         );
         writeFileSync(
             join(temporary, "README.md"),
-            `# ${parts[1]}\n\nGenerated from the current [Mosaic reference](../../examples/mosaic-notes/README.md). This is a starting note model; implement your own approved business spec and migration before delivery.\n\nIdentity: ${key}; public scope: /${scope}; administration entry: ${key}-admin. Configuration uses ${prefix}_API_URL, ${prefix}_IDENTITY_SECRET, ${prefix}_DATABASE_PATH and PORT. Use your protected environment editor; no secrets are generated here. The default port is dynamic; configure PORT for a stable deployment.\n\nRun pnpm install from the workspace root, build the SDKs, then mx-env run --no-global -- pnpm --filter ${pkg.name} start. Run pnpm --filter ${pkg.name} test. Inspect registration.json and replace only its runtime address placeholder before using the authorized administration API; this script has not registered anything.\n\nThe application owns its database. Read/write authorization, signed Gateway boundaries and publication isolation must remain intact when replacing the example model. See the [application guide](../../docs/APPLICATIONS.md).\n`,
+            `# ${parts[1]}\n\nGenerated from the current [Mosaic reference](../../examples/mosaic-notes/README.md). This is a starting note model; implement your own approved business spec and migration before delivery.\n\nIdentity: ${key}; public scope: /${scope}; administration entry: ${key}-admin. Configuration uses ${prefix}_API_URL, ${prefix}_IDENTITY_SECRET, ${prefix}_DATABASE_PATH and PORT. Use your protected environment editor; no secrets are generated here. The default port is dynamic; configure PORT for a stable deployment.\n\nRun pnpm install from the workspace root, build the Shell/Auth/content MF producers and SDKs, run pnpm --filter ${pkg.name} build, configure the service owner and browser/Node MF mappings using the reference guide, then mx-env run --no-global -- pnpm --filter ${pkg.name} start. Run pnpm --filter ${pkg.name} test. Inspect registration.json and replace only its runtime address placeholder before using the authorized administration API; this script has not registered anything.\n\nThe application owns its database. Read/write authorization, signed Gateway boundaries and publication isolation must remain intact when replacing the example model. See the [application guide](../../docs/APPLICATIONS.md).\n`,
         );
         if (existsSync(target))
             throw new Error(

@@ -3,6 +3,8 @@ import { fork } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { serveNodeMf } from "../../../examples/mosaic-shell/scripts/serve-node-mf.mjs";
+import { provisionNotes } from "../../../scripts/lib/notes-fixture.mjs";
 
 export async function runIndependentAppAcceptance({
     page,
@@ -36,7 +38,7 @@ export async function runIndependentAppAcceptance({
         action: "service-identity",
         serviceKey: key,
     });
-    let child, port, viewer;
+    let child, port, viewer, nodeMf;
     async function start() {
         child = fork(join(applicationRoot, "server.mjs"), [], {
             cwd: applicationRoot,
@@ -103,7 +105,7 @@ export async function runIndependentAppAcceptance({
             enabled: true,
             healthPath: "/health",
             trustLevel: "third-party",
-            grants: ["auth:introspect"],
+            grants: ["auth:introspect", "shell-config:read"],
             gatewayTargets: {
                 page: { serviceKey: key, basePath: "" },
                 publicApi: { serviceKey: key, basePath: "/public" },
@@ -137,6 +139,8 @@ export async function runIndependentAppAcceptance({
         }
         await mutate("services", "POST", primary);
         await mutate("services", "POST", admin);
+        nodeMf = await serveNodeMf({ notesRoot: applicationRoot });
+        await provisionNotes({ call: (path, method, body) => mutate(path.replace(/^system\//, ""), method, body), serviceKey: key, scope, origin: portalOrigin, nodeOrigin: nodeMf.origin });
         for (const serviceKey of [key, adminKey]) {
             await command({ action: "fetch-manifest", key: serviceKey });
             const manifests = await (
@@ -177,7 +181,7 @@ export async function runIndependentAppAcceptance({
                         { method: "POST" },
                     );
                     assert.equal(install.status, 200);
-                    assert.equal((await install.json()).schemaVersion, 1);
+                    assert.equal((await install.json()).schemaVersion, 2);
                 }
                 assert.equal((await fetch(baseUrl + "/")).status, 403);
                 assert.equal(
@@ -584,6 +588,7 @@ export async function runIndependentAppAcceptance({
     } finally {
         await viewer?.close();
         await stop();
+        await nodeMf?.close();
         rmSync(storage, { recursive: true, force: true });
     }
 }

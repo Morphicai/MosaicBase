@@ -10,8 +10,8 @@ description: 在 Mosaic Base 中创建或扩展独立业务应用，接入平台
 ## 先复用当前事实
 
 - [接入指南](../../../docs/APPLICATIONS.md)：当前支持的边界与验证入口。
-- [Portal参考应用](../../../packages/optimus-next/README.md)：公开SDK/SSR、请求隔离、身份与页面消费。
-- [持久化参考应用](../../../examples/mosaic-notes/README.md)：独立数据、两条目录入口、发布/权限/重启。
+- [独立参考站点](../../../packages/mosaic-site/README.md)与[服务端Portal](../../../packages/optimus-next/README.md)：MF消费、SSR、请求隔离与Zone续期交接。
+- [持久化参考应用](../../../examples/mosaic-notes/README.md)：独立数据、两条目录入口、私有用户CRUD、自有MF及公开发布。
 - [Gateway契约](../../../docs/GATEWAY_SCOPE_ROUTING.md)、[服务端SDK](../../../packages/server-sdk/README.md)、[管理嵌入SDK](../../../packages/admin-embed/README.md)：按当前合同实现，不复制第二套身份或权限协议。
 
 ## 创建起点
@@ -23,6 +23,8 @@ node .agents/skills/mosaic-app-development/scripts/create-app.mjs --key mosaic-j
 ```
 
 生成器只创建新workspace包和登记草案，不注册服务、不写环境秘密、不复制数据库或依赖目录。随后按输出安装/构建，修改应用自己的模型、迁移和页面。参考Node22 SQLite只是一个可验证的起点；采用用户指定框架/数据库时保持相同HTTP与授权边界，管理界面复用应用内官方shadcn，不新建通用UI包。
+
+生成包包含Shell启动器、browser应用和自有SDK MF构建。依照Notes说明登记分端模块与应用owner，再启动；运行领域SDK经Shell取得，不重新添加静态默认实例。私有用户笔记与管理员发布记录分表，后端按选定Auth MF验证realm/userId并在每条SQL限定归属；不能把query/body里的userId当作授权。
 
 ## 不能隐含跳过的接入边界
 

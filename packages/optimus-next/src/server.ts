@@ -62,16 +62,18 @@ export function createPortal(options: PortalOptions) {
       if (path === '/api/health') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ status: 'ok', role: 'portal' })); return; }
       if (path === '/api' || path.startsWith('/api/')) { proxyHttp(req, res, api.origin); return; }
       const asset = path.startsWith('/_next/') || path.startsWith('/mf/') || path === '/favicon.ico';
-      if (!asset && (await routes()).some(zone => path === zone.pathPrefix || path.startsWith(zone.pathPrefix + '/') || path.startsWith(zone.pathPrefix + '-static/'))) {
-        proxyHttp(req, res, api.origin); return;
-      }
-      if (!asset && ['GET', 'HEAD'].includes(req.method || '') && /(?:^|;\s*)clientRefreshToken=/.test(req.headers.cookie || '') && options.renew) {
+      const destination = req.headers['sec-fetch-dest'];
+      const documentRequest = !destination || destination === 'document' || destination === 'iframe';
+      if (!asset && documentRequest && ['GET', 'HEAD'].includes(req.method || '') && /(?:^|;\s*)clientRefreshToken=/.test(req.headers.cookie || '') && options.renew) {
         try {
           const handoff = await options.renew(new Headers({ cookie: req.headers.cookie || '' }));
           req.headers.cookie = handoff.requestHeaders.get('cookie') || '';
           if (handoff.setCookies.length) res.setHeader('Set-Cookie', handoff.setCookies);
         } catch { /* No new identity is asserted; the application verifies the unchanged Cookie. */ }
         res.setHeader('Cache-Control', 'private, no-store');
+      }
+      if (!asset && (await routes()).some(zone => path === zone.pathPrefix || path.startsWith(zone.pathPrefix + '/') || path.startsWith(zone.pathPrefix + '-static/'))) {
+        proxyHttp(req, res, api.origin); return;
       }
       if (options.siteUrl) { proxyHttp(req, res, options.siteUrl); return; }
       if (options.render) { await options.render(req, res); return; }

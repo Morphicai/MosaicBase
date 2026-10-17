@@ -38,6 +38,8 @@ try {
         "client-sdk",
         "permission",
         "server-sdk",
+        "shell",
+        "auth-sdk",
     ]) {
         const location = join(generated.path, "node_modules/@mosaic-base", name);
         mkdirSync(resolve(location, ".."), { recursive: true });
@@ -57,6 +59,7 @@ try {
     )
         throw Error("Generated package identity was not independent");
     await run(["--test", join(generated.path, "tests/store.test.mjs")]);
+    await run([join(generated.path, "build.mjs")]);
     await run(
         [join(root, "packages/mosaic-admin/scripts/foundation-acceptance.mjs")],
         {

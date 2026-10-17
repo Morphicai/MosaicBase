@@ -309,7 +309,7 @@ P1 候选：版本记录查看与取回、多人并发编辑冲突保护、站�
 
 AI翻译等待Agent基础；T09备份恢复和三项业务服务按用户决定延期。模块验收通过不等于整版发布通过，不计算缺乏统一权重的“完成百分比”。
 
-T14理念博客与T15开发者文档已交付。当前T16完成设计定稿：Shell提供/组装MF，平台SDK统一MF交付，后台简单登记/映射/启停，版本等治理后续，并覆盖独立C端、服务端Auth及Zone；目标Portal仅承担服务端接入，现有站点迁为独立基座上的参考应用，已交付P1独立Shell/真实词条MF和P2后台配置/分端bootstrap，认证/完整迁移仍待后续阶段。T17继续负责仓库外应用/package/MF制品与部署。此前Portal/Notes/Skill的仓库内验收继续有效，不等于T16/T17已验收。T10剩余公开渠道及T11/T12的公开交付要求仍保留，新交付内容纳入同版候选复验。
+T14理念博客与T15开发者文档已交付。当前T16完成设计定稿：Shell提供/组装MF，平台SDK统一MF交付，后台简单登记/映射/启停，版本等治理后续，并覆盖独立C端、服务端Auth及Zone；目标Portal仅承担服务端接入，现有站点迁为独立基座上的参考应用，已交付P1–P5独立Shell、后台配置、认证、参考站点迁移与Notes用户流程，新部署组合与最终交付仍待P6。T17继续负责仓库外应用/package/MF制品与部署。此前Portal/Notes/Skill的仓库内验收继续有效，不等于T16/T17已验收。T10剩余公开渠道及T11/T12的公开交付要求仍保留，新交付内容纳入同版候选复验。
 
 | 任务 | 可交付结果 | 依赖 | 当前状态 | 剩余范围 / 限制 | 依据 |
 | --- | --- | --- | --- | --- | --- |
@@ -328,7 +328,7 @@ T14理念博客与T15开发者文档已交付。当前T16完成设计定稿：Sh
 | [T13 商业与演示材料](public-build/tasks/13-business-plan-product-presentation.md) | 按已发布产品更新商业与演示资料 | T12 | **发布后，未开始** | 原稿/受众/格式仍需明确，不阻塞首版开发 | D-08 |
 | [T14 Mosaic理念博客](public-build/tasks/14-mosaic-blog.md) | 真实反映分层与组合的中英文章及流程图 | T05–T07 | **已交付，本地体验站已发布** | 三组中英正文、封面/流程图与真实CMS/SDK/字节/译文/索引验收完成；公网发布仍按T11/T12 | [博客验收](../openspec/changes/archive/2026-10-16-public-build-mosaic-story/verification.md) |
 | [T15 开发者文档](public-build/tasks/15-developer-documentation.md) | 按用户任务组织的文档、当前API/SDK与可运行示例 | 当前SDK、T14叙述；T16/T17随交付完善 | **已交付，开发/生产文档验收通过** | 21个双语文档、真实导航/目录/搜索、12段编译及适用读取通过；外部云授权、全新安装复验与后续扩展不由文档验收代替 | [文档验收](../openspec/changes/archive/2026-10-16-public-build-developer-docs/verification.md)、[SDK入口](SDK.md) |
-| [T16 无头基座与接入管理](public-build/tasks/16-portal-application-base.md) | 可插拔能力、双端MF、独立C端基座、接入管理与Zone用户流程 | 当前SDK/Auth/Portal/服务治理、T15 | **P1–P4基础、配置、认证与站点迁移验收通过，后续阶段待完成** | 六阶段从真实词条消费到后台配置/认证、站点/Zone及部署；独立Shell/站点/内容/词条/Auth MF、后台配置与参考站点/Portal拆分已验收，Notes Zone与新部署组合待完成；版本/兼容/发布治理延期 | [需求](../openspec/changes/headless-capability-foundation/proposal.md)、[架构](../openspec/changes/headless-capability-foundation/architecture.md)、[设计](../openspec/changes/headless-capability-foundation/design.md)、[实施计划](../openspec/changes/headless-capability-foundation/implementation-plan.md)、[任务](../openspec/changes/headless-capability-foundation/tasks.md) |
+| [T16 无头基座与接入管理](public-build/tasks/16-portal-application-base.md) | 可插拔能力、双端MF、独立C端基座、接入管理与Zone用户流程 | 当前SDK/Auth/Portal/服务治理、T15 | **P1–P5基础、配置、认证、站点及Zone用户流程验收通过，P6待完成** | 六阶段从真实词条消费到后台配置/认证、站点/Zone及部署；独立Shell/站点/内容/词条/Auth MF、后台配置与参考站点/Portal拆分已验收，Notes Zone私有CRUD/双用户/登录续期/重启/停用已验收，新部署组合待完成；版本/兼容/发布治理延期 | [需求](../openspec/changes/headless-capability-foundation/proposal.md)、[架构](../openspec/changes/headless-capability-foundation/architecture.md)、[设计](../openspec/changes/headless-capability-foundation/design.md)、[实施计划](../openspec/changes/headless-capability-foundation/implementation-plan.md)、[任务](../openspec/changes/headless-capability-foundation/tasks.md)、[Notes验收](../openspec/changes/headless-capability-foundation/verification-p5.md) |
 | [T17 外部开发者扩展](public-build/tasks/17-external-developer-extension.md) | 仓库外应用/package/MF开发、交付、部署、集成和升级走查 | T15、T16及真实交付制品 | **后续改造，外部交付未验** | 当前生成器限workspace，仓库内参考保留；独立仓库/子应用容器/package和双端MF消费者的完整交付另验 | [任务要求](public-build/tasks/17-external-developer-extension.md)、[应用Skill](../.agents/skills/mosaic-app-development/SKILL.md) |
 
 ### 9.1 状态含义

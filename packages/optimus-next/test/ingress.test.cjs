@@ -42,6 +42,25 @@ test('Zone paths/queries use Core while a replacement renderer and independent l
     assert.equal((await fetch(origin + '/api/health').then(r => r.json())).role, 'portal');
   } finally { await close(portal); await close(upstream); }
 });
+test('Zone document renewal precedes forwarding; writes and API requests are never renewed or replayed', async () => {
+  let renewals = 0, writes = 0;
+  const upstream = createServer((req, res) => {
+    if (req.url === '/api/public/zone-routes') return res.end(JSON.stringify({ code: 200, data: [{ pathPrefix: '/notes' }] }));
+    if (req.method === 'POST') writes++;
+    res.end(req.headers.cookie);
+  });
+  const base = await listen(upstream), portal = createPortal({ apiBaseUrl: base + '/api', renew: async headers => {
+    renewals++; headers.set('cookie', 'clientAccessToken=current');
+    return { requestHeaders: headers, setCookies: ['clientAccessToken=current; HttpOnly', 'clientRefreshToken=rotated; HttpOnly'] };
+  } }), origin = await listen(portal);
+  try {
+    const page = await fetch(origin + '/notes/mine/1?locale=zh-CN', { headers: { Cookie: 'clientRefreshToken=old' } });
+    assert.equal(await page.text(), 'clientAccessToken=current'); assert.equal(page.headers.getSetCookie().length, 2);
+    for (const path of ['/notes/mine', '/api/notes/mine']) await fetch(origin + path, { method: 'POST', headers: { Cookie: 'clientRefreshToken=old' } });
+    await fetch(origin + '/notes/assets/notes.js', { headers: { Cookie: 'clientRefreshToken=old', 'Sec-Fetch-Dest': 'script' } });
+    assert.equal(renewals, 1); assert.equal(writes, 2);
+  } finally { await close(portal); await close(upstream); }
+});
 test('writable Cookie handoff reaches the same renderer response, and SSE reaches the client before stream completion', async () => {
   let finish;
   const upstream = createServer((_req, res) => { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.write('data: first\n\n'); finish = () => res.end('data: last\n\n'); });

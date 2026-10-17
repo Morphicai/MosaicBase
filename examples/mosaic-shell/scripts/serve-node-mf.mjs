@@ -2,15 +2,15 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 const root = resolve(import.meta.dirname, '../../..');
-export async function serveNodeMf({ port = 0 } = {}) {
+export async function serveNodeMf({ port = 0, notesRoot = resolve(root, 'examples/mosaic-notes') } = {}) {
   const requests = [];
   const server = createServer(async (req, res) => {
     try {
       const path = new URL(req.url, 'http://localhost').pathname;
       requests.push(path);
-      const match = /^\/mf\/(shell|i18n|custom|auth|auth-test-provider)\/(.+)$/.exec(path);
+      const match = /^\/mf\/(shell|i18n|custom|auth|auth-test-provider|notes)\/(.+)$/.exec(path);
       if (!match) { res.writeHead(404); return res.end(); }
-      const base = match[1] === 'auth-test-provider' ? resolve(root, 'examples/mosaic-shell/federation/auth-test-provider/dist/mf/node') : match[1] === 'custom' ? resolve(root, 'examples/mosaic-shell/dist/mf/node') : resolve(root, 'packages', match[1] === 'shell' ? 'shell' : match[1] === 'auth' ? 'auth-sdk' : 'client-sdk', 'dist/mf/node');
+      const base = match[1] === 'notes' ? resolve(notesRoot, 'dist/mf/node') : match[1] === 'auth-test-provider' ? resolve(root, 'examples/mosaic-shell/federation/auth-test-provider/dist/mf/node') : match[1] === 'custom' ? resolve(root, 'examples/mosaic-shell/dist/mf/node') : resolve(root, 'packages', match[1] === 'shell' ? 'shell' : match[1] === 'auth' ? 'auth-sdk' : 'client-sdk', 'dist/mf/node');
       const file = resolve(base, decodeURIComponent(match[2]));
       if (!file.startsWith(base + sep)) { res.writeHead(404); return res.end(); }
       const content = await readFile(file);

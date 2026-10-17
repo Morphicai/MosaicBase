@@ -4,6 +4,8 @@
 
 Portal 将 `/api/*` 和已登记 Zone 交给 Core Gateway，保留二进制请求、压缩/流响应、状态、响应头和多条 Set-Cookie。Zone 使用当前服务目录，不按业务逐条写路由。Auth 续期在可写响应边界执行，更新后的 Cookie 同时交给本次页面渲染和浏览器；实际身份验证/签发仍由 Core 执行。
 
+Zone 的 GET/HEAD 页面同样先经过续期交接，再由 Gateway 剥离 refresh Cookie 并转发；Notes 等业务后端只验证当前 access 会话。API 和写请求不执行隐式续期或重放，退出/吊销后的写入由后端拒绝。
+
 ## 页面组合
 
 默认入口通过 Next 官方 custom server API 托管独立参考站点的已构建产物。页面/SSR/语言 URL/SEO/导航仍归站点包，Portal 只调用 renderer。也可设置 `MOSAIC_SITE_URL` 转发到独立站点进程，或在 `createPortal({render})` 中提供自己的页面处理器。Portal 的核心 `server.ts` 不导入参考站点或 Next。
