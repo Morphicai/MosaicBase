@@ -1,4 +1,4 @@
-import { BaseHttpService } from '../http/BaseHttpService';
+import type { HttpReader } from "@mosaic-base/shell";
 
 export interface I18nOptions { cacheTtlMs?: number }
 
@@ -9,7 +9,7 @@ export class I18nSDK {
   private revision = 0;
   private readonly ttl: number;
 
-  constructor(private readonly http: BaseHttpService = new BaseHttpService(), options: I18nOptions = {}) {
+  constructor(private readonly http: HttpReader, options: I18nOptions = {}) {
     this.ttl = Math.max(0, options.cacheTtlMs ?? 60_000);
   }
 

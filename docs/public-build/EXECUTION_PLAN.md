@@ -34,7 +34,7 @@
 
 目标是把平台接入与站点业务页面分开：应用通过 SDK/公开契约消费身份、权限、配置、内容、媒体和词条；路由与后台入口按登记契约接入基座，应用持有自身业务逻辑和数据。使用者能新增一个应用并接入，无需为每个应用修改平台核心或直接访问平台表。
 
-先以当前 C 端做完整参考应用，保留 SSR/SEO、文章/媒体/多语言、认证与文档；再以第二个独立最小应用验证自由扩展、授权和停用。选择具体承载方式时复核现有 Gateway/zone/embed，不能把 iframe 管理页当作 C 端基座化已经完成，也不默认引入完整 module loader。
+当前T16需求明确为无头能力内核与独立C端基座：基础能力可选，平台运行时SDK统一MF交付，Shell同时提供并组装MF。目标Portal仅服务端接入，C端基座拥有独立工程/构建/浏览器入口，现有站点页面迁为其上的可替换参考应用，保留SSR/SEO、文章/媒体/多语言、认证与文档。接入还需子应用管理、简单MF登记/启停与应用映射，保存后刷新或重启采用；版本/兼容/依赖和发布治理后续。首版业务沿用Zone，不能把管理iframe或能力MF等同于同页业务微前端完成。需求见[提案](../../openspec/changes/headless-capability-foundation/proposal.md)，分层、MF/管理/多应用与实现拆分见[最终设计](../../openspec/changes/headless-capability-foundation/design.md)与[目标架构](../../openspec/changes/headless-capability-foundation/architecture.md)。
 
 ## 2.2 从验证过的扩展流程沉淀 Skill
 
@@ -86,12 +86,12 @@ T09 完整跨实例备份恢复按用户决定延期；A-08 的容器持久化�
 | --- | --- | --- |
 | 1 | [T14 Mosaic理念博客](tasks/14-mosaic-blog.md) | 设计理念、内容发布链路、独立应用接入三篇中英文章与图源；走实际CMS/媒体/SDK发布和读取 |
 | 2 | [T15 开发者文档](tasks/15-developer-documentation.md) | 修正占位与旧能力描述，组织安装/Setup、能力SDK、应用开发与部署排障；示例实际运行，后续交付持续回写 |
-| 3 | [T16 C端应用基座](tasks/16-portal-application-base.md) | 按用户确认的Zone独立页面补齐入口、身份、导航、主题/语言和失败处理，以公开读取及登录用户写入验收 |
-| 4 | [T17 外部扩展与部署](tasks/17-external-developer-extension.md) | 从仓库外安装交付SDK/package，开发并容器化部署子应用，完成登记/业务/权限/重启/更新/停用；用结果修正文档和Skill |
+| 3 | [T16 无头基座与接入管理](tasks/16-portal-application-base.md) | 按最终MF统一SDK架构交付Shell提供/组装、默认替换、简单管理、独立站点与Zone；逐阶段验收 |
+| 4 | [T17 外部扩展与部署](tasks/17-external-developer-extension.md) | 从仓库外消费实际交付SDK/package/MF制品，独立部署应用，完成登记/业务/权限/重启/更新/停用；用结果修正文档和Skill |
 
 先建立产品叙述和基础文档，再通过真实接入发现缺口。应用是独立运行单元，package是构建时依赖，不能以包可导入证明应用可集成。C端首版使用统一站点路径打开独立Zone页面，复用已交付路由能力；完整module微前端仍按原未完成变更记录。
 
-本轮实施范围为T14/T15，交付与实际验收见主需求总表；T16/T17属于后续改造，启动时分别建立OpenSpec，不用空变更制造开工或完成事实。整体状态只更新主需求总表。T10剩余公开渠道与T11/T12的域名、HTTPS、只读演示和同版发布验收继续有效。
+T14/T15交付与验收见主需求总表；T16的[需求](../../openspec/changes/headless-capability-foundation/proposal.md)、[方案](../../openspec/changes/headless-capability-foundation/design.md)、[实施计划](../../openspec/changes/headless-capability-foundation/implementation-plan.md)和[任务](../../openspec/changes/headless-capability-foundation/tasks.md)就绪，按六阶段从真实词条消费推进，P1独立Shell/真实词条MF/最小Next已交付，后续按任务推进。T17在实际交付边界明确后单独建立OpenSpec。整体状态只更新主需求总表。T10剩余公开渠道与T11/T12的域名、HTTPS、只读演示和同版发布验收继续有效。
 
 ## 7. 恢复开发入口
 
@@ -99,12 +99,12 @@ T09 完整跨实例备份恢复按用户决定延期；A-08 的容器持久化�
 
 | 顺序 | 下一步行动 | 实施前与验收要求 |
 | --- | --- | --- |
-| 1 | 启动[T16 C端应用基座](tasks/16-portal-application-base.md) | 先核对Portal、Gateway、AuthSDK和Notes已有实现，列出缺口，再建立独立OpenSpec；首版沿用已确认的Zone独立页面，不引入完整module loader |
-| 2 | 完成T16真实用户流程 | 验证统一路径、刷新与深层链接、登录/登出、主题/语言、失败重试；至少一个登录用户写入流程，服务端校验身份及自己的数据范围，覆盖重启与停用 |
-| 3 | 启动[T17外部扩展与部署](tasks/17-external-developer-extension.md) | 在仓库外安装真实交付的SDK/package，开发并容器化部署独立应用，验证登记、权限、业务、持久化、更新和停用；用发现的缺口同步文档、生成器和应用开发Skill |
+| 1 | 核对[T16最终设计](../../openspec/changes/headless-capability-foundation/design.md) | 检查独立C端基座与服务端Portal分离，应用/服务/能力/制品区别，双端MF、简单登记/映射/加载、多应用/身份、SSR和部署边界；复杂治理后续 |
+| 2 | 按确认方案实施T16 | 依据[拟议任务](../../openspec/changes/headless-capability-foundation/tasks.md)验证装配/替换/隔离、管理实际生效、SSR/CSR及Zone用户写入、重启与停用；同页业务微前端继续另行考虑 |
+| 3 | 启动[T17外部扩展与部署](tasks/17-external-developer-extension.md) | 在仓库外消费真实SDK/package/MF制品，独立部署应用，验证登记、权限、业务、持久化、更新和停用；用发现的缺口同步文档、生成器和应用开发Skill |
 | 发布前 | 补齐T10–T12公开交付 | 确定并验证私密安全报告渠道；落实公网域名/HTTPS和演示数据边界；按同一候选提交/镜像复验并发布对应资产。不能以本地文章发布或模块通过代替 |
 
-T16/T17的需求已定义，技术方案与任务清单在实际恢复开发时创建。T10的渠道选择与T11的部署条件可以单独准备，不要求先实现其它延期功能。新的用户业务能力仍按“后台/API/SDK → 真实功能验收 → C端消费 → 文档/Skill同步”的顺序推进。
+T16设计已定稿，统一MF交付、Shell提供/组装、简单登记/映射/加载及迁移阶段见最终文档，P1基础已交付，后台配置及后续迁移仍需实际实现和验收。T10的渠道选择与T11的部署条件可以单独准备，不要求先实现其它延期功能。新的用户业务能力仍按“后台/API/SDK → 真实功能验收 → C端消费 → 文档/Skill同步”的顺序推进。
 
 AI翻译继续等待Agent基础；完整跨实例备份恢复、合伙人/营销/订单、旧技术命名统一迁移及完整module微前端保持各自延期边界。已有安装沿用本地数据与受保护配置，恢复服务按[开发入口](../../README.md#开发入口)与[环境说明](../ENVIRONMENT.md)，不以重新Setup或重置体验数据作为恢复步骤。
 

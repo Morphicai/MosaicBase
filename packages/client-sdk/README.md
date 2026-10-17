@@ -34,7 +34,9 @@ Omitting the language sends no parameter, and the server uses the site's default
 
 Site configuration includes common branding, SEO and enabled languages. A missing copy for an enabled language returns the default copy with `copyMissing: true` and its actual `language`; it does not invent a translation. The site and article readers require the successful `{code:200,data}` envelope and validate the public shape, throw on failures and only deduplicates requests in flight. SSR requires an absolute API base URL; browsers can use their same-origin `/api` proxy. See the [site configuration guide](../../docs/SITE_CONFIGURATION.md) for management and Portal behavior.
 
-Browser requests use the platform's HttpOnly Cookie through the host's API proxy. For login, session reads and subscriptions, use `@mosaic-base/auth-sdk` directly or mount `@mosaic-base/auth-ui`.
+Browser requests use the platform's HttpOnly Cookie through the host's API proxy when the host enables credentials. `BaseHttpService` has no fixed refresh endpoint: a 401 normally rejects. A host may supply an explicit `refreshSession` callback for a single GET retry; writes are never automatically replayed. Authentication and session notifications remain in `@mosaic-base/auth-sdk` / `@mosaic-base/auth-ui`.
+
+Domain constructors require an injected structural `HttpReader` or `HttpClient`; they no longer create a default HTTP implementation. The aggregate `createOptimusClient` still wires current applications during the staged migration. The new [Shell host](../../examples/mosaic-shell/README.md) consumes the real translation implementation through browser/Node MF; full existing-site migration is tracked separately. Build the Shell contracts before this package, or use the workspace's topological build.
 
 ## Managed translation entries
 

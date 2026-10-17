@@ -1,22 +1,23 @@
+import type { HttpClient } from "@mosaic-base/shell";
 import { ArticleSDK } from "./business/ArticleSDK";
 import { CollectionSDK } from "./business/CollectionSDK";
 import { DynamicContentSDK } from "./business/DynamicContentSDK";
 import { I18nSDK, type I18nOptions } from "./business/I18nSDK";
 import { SiteSDK } from "./business/SiteSDK";
-import { BaseHttpService, HttpConfig } from "./http/BaseHttpService";
+import { BaseHttpService } from "./http/BaseHttpService";
 import { StorageService } from "./storage/StorageService";
 
 export interface OptimusClientOptions {
     apiBaseUrl?: string;
     appId?: string;
     timeout?: number;
-    http?: BaseHttpService;
+    http?: HttpClient;
     i18n?: I18nOptions;
 }
 
 /** Business-facing client. Authentication lives in the independent @mosaic-base/auth-sdk. */
 export class OptimusClient {
-    readonly http: BaseHttpService;
+    readonly http: HttpClient;
     readonly localStorage: StorageService;
     readonly sessionStorage: StorageService;
     readonly article: ArticleSDK;
@@ -32,7 +33,7 @@ export class OptimusClient {
                 baseURL: options.apiBaseUrl || "/api",
                 timeout: options.timeout,
                 withCredentials: true,
-            } as HttpConfig);
+            });
         const prefix = `optimus:${options.appId || "default"}:`;
         this.localStorage = new StorageService({ prefix: `${prefix}local:` });
         this.sessionStorage = new StorageService({
@@ -54,3 +55,4 @@ export function createOptimusClient(
 export * from "./http";
 export * from "./storage";
 export * from "./business";
+export type { HttpClient, HttpReader, HttpRequestOptions } from '@mosaic-base/shell';

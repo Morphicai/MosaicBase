@@ -4,7 +4,7 @@
  * 注意：所有接口均为公开接口，自动只返回已发布的文章，无需手动指定 status
  */
 
-import { BaseHttpService } from "../http/BaseHttpService";
+import type { HttpReader } from "@mosaic-base/shell";
 
 /**
  * 某篇文章在另一种语言下**已发布**的译文。
@@ -86,7 +86,7 @@ export interface ArticleListResponse {
  */
 export class ArticleSDK {
     constructor(
-        private readonly httpService: BaseHttpService = new BaseHttpService(),
+        private readonly httpService: HttpReader,
     ) {}
 
     /** Published list. Failures throw; an empty list always means a successful empty response. */

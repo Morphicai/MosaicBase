@@ -1,0 +1,23 @@
+{
+  "name": "@mosaic-base/shell-micro-demo",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node server.mjs",
+    "typecheck": "tsc --strict --noEmit --module NodeNext --moduleResolution NodeNext --target ES2022 --lib ES2022,DOM --types react typecheck.mts"
+  },
+  "dependencies": {
+    "@module-federation/enhanced": "2.9.2",
+    "@module-federation/node": "2.7.52",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.7",
+    "typescript": "5.8.3",
+    "webpack": "5.102.1"
+  }
+}

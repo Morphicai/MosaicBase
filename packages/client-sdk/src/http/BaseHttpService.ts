@@ -1,14 +1,6 @@
-/**
- * BaseHttpService - 基础 HTTP 服务
- * 封装 axios：同源 /api 代理、请求去重、401 自动续期重放
- *
- * 认证不在这里做：token 全程住在 httpOnly cookie 里（后台签发/续期/清除），
- * 前端读不到也不需要读——请求带上 cookie 就是带上了身份。
- * 这个类早前自己管 token（document.cookie 读写 + 主动刷新），和 httpOnly
- * 方案互斥，还把 baseURL 默认指到一个不存在的 3001 端口，等于登录从没通过。
- */
-
+/** Default HTTP transport. Session policy is supplied explicitly by the host. */
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosError } from 'axios';
+import type { HttpClient, HttpRequestOptions } from '@mosaic-base/shell';
 import { RequestDeduplication } from './RequestDeduplication';
 
 export interface HttpConfig {
@@ -16,11 +8,11 @@ export interface HttpConfig {
   timeout?: number;
   withCredentials?: boolean;
   headers?: Record<string, string>;
+  /** Optional host policy; only GET may be replayed, never writes. */
+  refreshSession?: () => Promise<boolean>;
 }
 
-export interface RequestOptions extends AxiosRequestConfig {
-  skipDedup?: boolean;
-}
+export type RequestOptions = HttpRequestOptions;
 
 /** 键顺序无关的稳定序列化，仅用于生成去重键。 */
 function stableStringify(value: unknown): string {
@@ -45,13 +37,15 @@ function dedupeKey(url: string, params: unknown): string {
   return params === undefined || params === null ? `GET:${url}` : `GET:${url}?${stableStringify(params)}`;
 }
 
-export class BaseHttpService {
+export class BaseHttpService implements HttpClient {
   private client: AxiosInstance;
   private deduplication: RequestDeduplication;
-  private isRefreshing = false;
   private refreshPromise: Promise<boolean> | null = null;
 
+  private readonly refreshSession?: () => Promise<boolean>;
+
   constructor(config: HttpConfig = {}) {
+    this.refreshSession = config.refreshSession;
     const defaultConfig: HttpConfig = {
       // Same-origin is the portable default. SDK import/construction must not inspect
       // framework-specific process/window globals; callers opt into another endpoint.
@@ -73,8 +67,8 @@ export class BaseHttpService {
       async (error: AxiosError) => {
         const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean };
 
-        // 401 → 凭 refresh cookie 续期一次 → 重放原请求
-        if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
+        // Only an explicit host policy may refresh, and only a read is replayed.
+        if (this.refreshSession && error.response?.status === 401 && originalRequest?.method === 'get' && !originalRequest._retry) {
           originalRequest._retry = true;
           const refreshed = await this.refreshTokenIfNeeded();
           if (refreshed) {
@@ -88,34 +82,12 @@ export class BaseHttpService {
   }
 
   private async refreshTokenIfNeeded(): Promise<boolean> {
-    if (this.isRefreshing && this.refreshPromise) {
-      return this.refreshPromise;
+    if (!this.refreshSession) return false;
+    if (!this.refreshPromise) {
+      this.refreshPromise = Promise.resolve().then(this.refreshSession).catch(() => false)
+        .finally(() => { this.refreshPromise = null; });
     }
-
-    this.isRefreshing = true;
-    this.refreshPromise = this.performTokenRefresh();
-
-    try {
-      return await this.refreshPromise;
-    } finally {
-      this.isRefreshing = false;
-      this.refreshPromise = null;
-    }
-  }
-
-  private async performTokenRefresh(): Promise<boolean> {
-    try {
-      // refreshToken 在 httpOnly cookie 里，后台自己读，body 为空即可。
-      // 注意用裸 axios 而不是 this.client，避免 401 拦截器递归触发刷新
-      const response = await axios.post(
-        `${this.client.defaults.baseURL}/auth/session/refresh`,
-        {},
-        { withCredentials: true }
-      );
-      return response.data?.code === 200;
-    } catch {
-      return false;
-    }
+    return this.refreshPromise;
   }
 
   private normalizeError(error: AxiosError): Error {
@@ -137,7 +109,8 @@ export class BaseHttpService {
   async get<T = any>(url: string, options: RequestOptions = {}): Promise<T> {
     const { skipDedup = false, ...axiosConfig } = options;
 
-    if (skipDedup) {
+    // Per-call identity/cancellation scopes must not share another request.
+    if (skipDedup || options.signal || options.headers) {
       const response = await this.client.get<T>(url, axiosConfig);
       return response.data;
     }
@@ -168,7 +141,4 @@ export class BaseHttpService {
     return response.data;
   }
 
-  getClient(): AxiosInstance {
-    return this.client;
-  }
 }

@@ -1,0 +1,73 @@
+import { createInstance } from '@module-federation/enhanced/runtime';
+import type { Bootstrap, LoadModule, Shell, ShellOptions, Target } from './contracts';
+
+/** Adapts the official MF runtime; never holds application SDK/user instances. */
+export function createModuleLoader({ target, timeoutMs = 10_000, plugins = [] }: {
+  target: Target; timeoutMs?: number; plugins?: Parameters<typeof createInstance>[0]['plugins'];
+}): { load: LoadModule } {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error('timeoutMs must be positive');
+  const runtime = createInstance({ name: `mosaic_host_${target}`, remotes: [], plugins });
+  const entries = new Map<string, string>(), loaded = new Set<string>(), failed = new Set<string>();
+  const pending = new Map<string, Promise<unknown>>();
+  const names = new Map<string, Promise<string>>();
+  function producerName(entry: string): Promise<string> {
+    if (!names.has(entry)) {
+      const result = fetch(entry, { credentials: 'omit', signal: AbortSignal.timeout(timeoutMs) }).then(async response => {
+        if (!response.ok) throw new Error(`MF manifest HTTP ${response.status}`);
+        const manifest = await response.json();
+        const name = manifest.metaData?.globalName;
+        if (typeof name !== 'string' || !name) throw new Error('MF manifest has no producer name');
+        return name;
+      }).catch(error => { if (names.get(entry) === result) names.delete(entry); throw error; });
+      names.set(entry, result);
+    }
+    return names.get(entry)!;
+  }
+  const load: LoadModule = definition => {
+    if (!definition?.enabled || definition.target !== target) return Promise.reject(new Error('Invalid or disabled MF for this target'));
+    const entry = new URL(definition.entry, typeof location === 'undefined' ? undefined : location.href).href;
+    const id = `${entry}#${definition.expose}`;
+    if (pending.has(id)) return pending.get(id)!;
+    let name: string | undefined, timer: ReturnType<typeof setTimeout>;
+    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`MF loading timed out: ${definition.key}`)), timeoutMs); });
+    const work = Promise.resolve().then(async () => {
+      // Node's producer chunk loader identifies its container by manifest globalName.
+      // Registry keys are arbitrary aliases; never infer the producer name from them.
+      name = await producerName(entry);
+      const previous = entries.get(name);
+      if (previous && previous !== entry) throw new Error('MF entry changed; refresh browser or restart Node host');
+      if (!previous || (failed.has(name) && !loaded.has(name))) {
+        runtime.registerRemotes([{ name, entry }], { force: Boolean(previous) });
+        entries.set(name, entry); failed.delete(name);
+      }
+      return runtime.loadRemote(`${name}/${definition.expose.replace(/^\.\//, '')}`);
+    });
+    const result = Promise.race([work, timeout]).then(module => {
+      if (!module) throw new Error(`MF returned no module: ${definition.key}`);
+      loaded.add(name!); return module;
+    }).catch(error => { if (name) failed.add(name); names.delete(entry); throw error; }).finally(() => {
+      clearTimeout(timer);
+      if (pending.get(id) === result) pending.delete(id);
+    });
+    pending.set(id, result);
+    return result;
+  };
+  return { load };
+}
+
+export async function startShell(options: Omit<ShellOptions, 'loadModule'> & { loader: { load: LoadModule } }): Promise<Shell> {
+  const { bootstrap, loader } = options;
+  const definition = bootstrap.modules[bootstrap.shell];
+  if (!definition || definition.target !== bootstrap.target || !definition.enabled) throw new Error('Shell entry is not configured');
+  const module = await loader.load(definition) as { createShell?: (options: ShellOptions) => Promise<Shell> };
+  if (typeof module?.createShell !== 'function') throw new Error('Shell MF must export createShell');
+  return module.createShell({ ...options, loadModule: loader.load });
+}
+
+export async function readPublicBootstrap(appId: string, request: typeof fetch = fetch): Promise<Bootstrap> {
+  const response = await request(`/api/public/shell/${encodeURIComponent(appId)}/bootstrap`, { credentials: 'omit', cache: 'no-store' });
+  if (!response.ok) throw new Error(`Bootstrap HTTP ${response.status}`);
+  const envelope = await response.json();
+  if (envelope.code !== 200 || envelope.data?.appId !== appId || envelope.data?.target !== 'browser') throw new Error('Invalid browser bootstrap');
+  return envelope.data;
+}

@@ -1,0 +1,18 @@
+{
+  "name": "@mosaic-base/shell-example",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "scripts": {
+    "prepare:mf": "node scripts/prepare-mf.mjs",
+    "dev": "next dev -p 8182",
+    "build": "pnpm prepare:mf && next build --webpack",
+    "start": "next start -p 8182",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@mosaic-base/shell": "workspace:*",
+    "next": "16.3.8", "react": "19.2.3", "react-dom": "19.2.3"
+  },
+  "devDependencies": { "@types/node": "^22", "@types/react": "^19", "@types/react-dom": "^19", "typescript": "^5" }
+}

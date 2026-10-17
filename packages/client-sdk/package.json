@@ -1,7 +1,7 @@
 {
   "name": "@mosaic-base/client-sdk",
   "version": "1.0.0",
-  "description": "Mosaic Base C 端业务 SDK：HTTP、存储、动态内容与数据集合；认证由 @mosaic-base/auth-sdk 提供",
+  "description": "Mosaic Base C \u7aef\u4e1a\u52a1 SDK\uff1aHTTP\u3001\u5b58\u50a8\u3001\u52a8\u6001\u5185\u5bb9\u4e0e\u6570\u636e\u96c6\u5408\uff1b\u8ba4\u8bc1\u7531 @mosaic-base/auth-sdk \u63d0\u4f9b",
   "author": "Optimus Team <team@example.com>",
   "license": "MIT",
   "main": "dist/index.js",
@@ -17,11 +17,13 @@
     "dev": "tsc --watch",
     "clean": "rimraf dist",
     "test": "tsc && node --test \"dist/__tests__/*.test.js\"",
-    "examples:check": "tsc --noEmit -p tsconfig.examples.json"
+    "examples:check": "tsc --noEmit -p tsconfig.examples.json",
+    "build:mf": "pnpm build && node scripts/build-mf.mjs"
   },
   "dependencies": {
     "@mosaic-base/site-contract": "workspace:*",
-    "axios": "^1.6.0"
+    "axios": "^1.6.0",
+    "@mosaic-base/shell": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^18.0.0",

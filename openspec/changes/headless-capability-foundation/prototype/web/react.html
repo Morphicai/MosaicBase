@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mosaic Shell · React 接入原型</title><link rel="stylesheet" href="/style.css"><script defer src="/react-app.js"></script></head>
+<body><main>
+  <header><div class="mark" aria-hidden="true">▦</div><div><p class="eyebrow">MOSAIC BASE / REACT CONSUMER</p><h1>像普通 SDK 一样使用能力</h1><p>入口负责异步预加载，组件直接 useSdk。切换身份后重新建立上下文。</p></div><span class="badge">独立设计原型</span></header>
+  <aside class="notice">Alice / Bob / 匿名仅为生命周期夹具，不是真实登录。用户缓存清理与业务授权分别处理。</aside>
+  <nav aria-label="应用组合"><button data-mode="reactdemo" aria-pressed="true">完整应用</button><button data-mode="minimal" aria-pressed="false">最小应用（无 storage）</button><a href="/">返回 MF 配置演示 ↗</a></nav>
+  <section class="grid">
+    <article class="card"><p class="eyebrow">01 / HOST BOOTSTRAP</p><h2>选择上下文与能力</h2><p class="muted">身份变化后释放旧 SDK、清理旧用户缓存；公共偏好保留。</p><div class="toolbar" aria-label="演示身份"><button data-user="" aria-pressed="true">匿名 / 退出</button><button data-user="alice" aria-pressed="false">Alice</button><button data-user="bob" aria-pressed="false">Bob</button></div><p id="react-context" class="muted">正在启动…</p><pre><code>&lt;ShellProvider shell={shell}
+  capabilities={['i18n.messages']}&gt;
+  &lt;LanguagePanel /&gt;
+&lt;/ShellProvider&gt;</code></pre><button id="react-invalid">模拟错误实现</button><p class="muted" style="margin-top:12px">错误后可重试；点击应用组合可恢复正常映射。</p></article>
+    <article class="card"><p class="eyebrow">02 / NORMAL IMPORT</p><h2>业务组件消费 SDK</h2><pre><code>import { useSdk } from '../react/adapter.mjs';
+const messages = useSdk('i18n.messages');
+await messages.load('zh-CN');</code></pre><div id="react-root" aria-live="polite"></div></article>
+    <article class="card"><p class="eyebrow">03 / EXPLICIT LIFETIME</p><h2>实际加载与实例释放</h2><ol id="react-trace" aria-label="React 运行记录" class="trace"></ol></article>
+    <article class="card"><p class="eyebrow">04 / FIRST RELEASE</p><h2>本轮验证边界</h2><p class="muted">MF 交付 SDK；React 与接入工具由宿主构建。最小应用不加载 storage，也不加载身份或用户偏好。</p><p class="muted">React 当前验证客户端接入。Node MF 原始 HTML 演示保持独立，真实 Next SSR 与水合仍需正式验收。</p></article>
+  </section>
+</main></body></html>

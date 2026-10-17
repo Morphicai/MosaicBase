@@ -4,7 +4,7 @@
  * 子应用不用建表、不用写接口,schema 校验(required/类型/范围/unique)服务端白得。
  * 底层是 /api/dictionary/:collection 公开端点,访问控制按集合 accessType 判。
  */
-import { BaseHttpService } from '../http/BaseHttpService';
+import type { HttpClient } from "@mosaic-base/shell";
 
 export interface CollectionItem<T = Record<string, unknown>> {
   key: string;
@@ -25,7 +25,7 @@ interface ApiEnvelope<T> {
 }
 
 export class CollectionSDK {
-  constructor(private readonly http: BaseHttpService = new BaseHttpService()) {}
+  constructor(private readonly http: HttpClient) {}
 
   /** 读整个公开集合(按 sortOrder 排序)。集合非 public_read/public_write 会被服务端拒 */
   async list<T = Record<string, unknown>>(collection: string): Promise<CollectionData<T>> {

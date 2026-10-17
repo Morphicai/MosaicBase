@@ -10,14 +10,14 @@ import {
     parseResolvedSiteConfig,
     type ResolvedSiteConfig,
 } from "@mosaic-base/site-contract";
-import { BaseHttpService } from "../http/BaseHttpService";
+import type { HttpReader } from "@mosaic-base/shell";
 
 export type { ResolvedSiteConfig };
 
 export class SiteSDK {
-    private httpService: BaseHttpService;
+    private httpService: HttpReader;
 
-    constructor(httpService: BaseHttpService = new BaseHttpService()) {
+    constructor(httpService: HttpReader) {
         this.httpService = httpService;
     }
 

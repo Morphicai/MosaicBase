@@ -1,0 +1,35 @@
+{
+  "name": "@mosaic-base/shell",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist", "scripts"],
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./contracts": { "types": "./dist/contracts.d.ts", "default": "./dist/contracts.js" },
+    "./bootstrap": { "types": "./dist/bootstrap.d.ts", "default": "./dist/bootstrap.js" },
+    "./node": { "types": "./dist/node.d.ts", "default": "./dist/node.js" },
+    "./react": { "types": "./dist/react.d.ts", "default": "./dist/react.js" },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc",
+    "build:mf": "pnpm build && node scripts/build-mf.mjs",
+    "test": "pnpm build && node --test test/*.test.cjs"
+  },
+  "dependencies": {
+    "@module-federation/enhanced": "2.9.2",
+    "@module-federation/node": "2.7.52"
+  },
+  "peerDependencies": { "react": ">=19" },
+  "peerDependenciesMeta": { "react": { "optional": true } },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19",
+    "react": "19.2.3",
+    "typescript": "^5.0.0",
+    "webpack": "5.102.1"
+  }
+}

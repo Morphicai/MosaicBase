@@ -9,7 +9,7 @@
  * 字典值约定为 `{ type, value }` 对象；手工录入的纯字符串按 text 兼容。
  */
 
-import { BaseHttpService } from '../http/BaseHttpService';
+import type { HttpReader } from "@mosaic-base/shell";
 
 export interface DynamicContent {
   key: string;
@@ -33,11 +33,11 @@ interface ResultData<T> {
 }
 
 export class DynamicContentSDK {
-  private httpService: BaseHttpService;
+  private httpService: HttpReader;
   private cache: Map<string, { data: DynamicContent; timestamp: number }> = new Map();
   private readonly CACHE_TTL = 5 * 60 * 1000; // 5分钟缓存
 
-  constructor(http: BaseHttpService = new BaseHttpService()) {
+  constructor(http: HttpReader) {
     this.httpService = http;
   }
 

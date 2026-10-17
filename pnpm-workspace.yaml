@@ -1,6 +1,7 @@
 packages:
   - 'packages/*'
   - 'examples/mosaic-notes'
+  - 'examples/mosaic-shell'
   # 排除不需要的包
   - '!packages/rbac-new-servers'
   - '!packages/rbac-new-client'
