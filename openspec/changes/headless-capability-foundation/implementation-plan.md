@@ -6,7 +6,7 @@
 
 应用通过独立Mosaic Shell消费真实MF SDK，管理员可登记和替换能力，参考站点与Zone保留完整用户流程。Shell保持无头，基础能力可替换也可不选；管理器只负责映射、加载、实例和错误，不建设版本/依赖/发布治理。
 
-[原型](prototype/README.md)验证了browser/Node MF、React接入、状态范围及失败恢复，但API/身份是夹具，不能代替真实平台集成。P1–P3正式实现与阶段验收已完成；后续任务保留未完，执行进度只在tasks维护。原15个大任务细化为36项，拆细不代表完成量增加。
+[原型](prototype/README.md)验证了browser/Node MF、React接入、状态范围及失败恢复，但API/身份是夹具，不能代替真实平台集成。P1–P4正式实现与阶段验收已完成；后续任务保留未完，执行进度只在tasks维护。原15个大任务细化为36项，拆细不代表完成量增加。
 
 沿用一个OpenSpec主变更，按六阶段逐个闭环。每阶段独立提交并记录验收；阶段完成允许继续推进，不代表整个主变更可归档。全部适用任务完成、正式规范同步后再归档。
 
@@ -102,7 +102,7 @@ Shell/最小宿主落点已创建，其余仍为拟定路径；调整目录不�
 | Node认证扩展 | AuthProviderRegistry/contract及remote-sample | 受控MF装配，不改变身份准入与平台用户标识 |
 | Zone验证 | Notes、server-sdk、现有Gateway | 改Shell接线，后端基础身份工具不作为C端领域SDK的替代入口 |
 
-源码核对：I18nSDK已有namespace/locale、TTL/清缓存；HTTP有固定续期/重放；service-registry管理服务入口而非能力映射；当前Next仍直接构造业务客户端。因此P1要解耦、P2要独立配置、P4要真实迁移，不能直接复制原型交付。
+实现前核对（基准 e33fb12）：I18nSDK已有 namespace/locale、TTL/清缓存；HTTP当时带固定续期/重放，Next直接构造业务客户端；这些是 P1 解耦、P2 独立配置和 P4 站点迁移的源码依据，不能用原型代替正式实现。
 
 ## 4. 首版配置与接口契约
 

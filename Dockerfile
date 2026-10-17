@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # ─────────────────────────────────────────────────────────────────────────────
 # Mosaic Base 生产镜像：builder 构建全部依赖，runtime 分 target（core/portal/admin）。
-# 基础组合：SQLite（文件）+ Core（Nest）+ Portal（Next SSR）+ Admin（mosaic-admin Next SSR）；Redis可选。
+# 基础组合：SQLite（文件）+ Core（Nest）+ Portal（服务端入口 + 参考站点 SSR）+ Admin（mosaic-admin Next SSR）；Redis可选。
 # 默认存储：内置本地文件系统（STORAGE_PROVIDER=local）；minio/aliyun 可选。
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -28,6 +28,9 @@ COPY packages/database-config/package.json packages/database-config/
 COPY packages/mosaic-admin/package.json packages/mosaic-admin/
 COPY packages/optimus-api/package.json packages/optimus-api/
 COPY packages/optimus-next/package.json packages/optimus-next/
+COPY packages/mosaic-site/package.json packages/mosaic-site/
+COPY packages/shell/package.json packages/shell/
+COPY packages/server-sdk/package.json packages/server-sdk/
 COPY packages/permission/package.json packages/permission/
 COPY packages/platform-permissions/package.json packages/platform-permissions/
 COPY packages/site-contract/package.json packages/site-contract/
@@ -53,10 +56,13 @@ RUN pnpm --filter @mosaic-base/common run build \
     && pnpm --filter @mosaic-base/platform-permissions run build \
     && pnpm --filter @mosaic-base/site-contract run build \
     && pnpm --filter @mosaic-base/auth-provider-contract run build \
-    && pnpm --filter @mosaic-base/auth-sdk run build \
+    && pnpm --filter @mosaic-base/shell run build:mf \
+    && pnpm --filter @mosaic-base/server-sdk run build \
+    && pnpm --filter @mosaic-base/auth-sdk run build:mf \
     && pnpm --filter @mosaic-base/auth-ui run build \
-    && pnpm --filter @mosaic-base/client-sdk run build \
+    && pnpm --filter @mosaic-base/client-sdk run build:mf \
     && pnpm --filter @mosaic-base/core run build \
+    && pnpm --filter @mosaic-base/reference-site run build \
     && pnpm --filter @mosaic-base/portal run build \
     && pnpm --filter @mosaic-base/admin run build
 
@@ -94,7 +100,7 @@ ENV PORT=8086 HOSTNAME=0.0.0.0
 COPY --from=builder --chown=node:node /out/portal ./
 WORKDIR /app/packages/optimus-next
 EXPOSE 8086
-CMD ["node", "server.js"]
+CMD ["node", "dist/main.js"]
 
 FROM runtime-base AS admin
 ENV PORT=8090 HOSTNAME=0.0.0.0

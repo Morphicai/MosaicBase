@@ -296,3 +296,19 @@ test("verifyGatewayContext: 签名、audience、过期时间任何一项不对�
     assert.equal(verifyGatewayContext({ context, signature: `${signature}x` }, secret), null);
     assert.equal(verifyGatewayContext({ context, signature }, secret, { audience: "order-service" }), null);
 });
+
+test('Shell bootstrap uses scoped service identity, bypasses result caches and preserves authorization failures', async () => {
+    const requests: Array<{ url: string; options: any }> = [];
+    let denied = false;
+    (globalThis as any).fetch = async (url: string, options: any) => {
+        requests.push({ url, options });
+        return denied ? new Response(JSON.stringify({ code: 403 }), { status: 403 }) : okResponse({ node: { appId: 'site' }, browser: { appId: 'site' } });
+    };
+    const sdk = new OptimusServerSdk({ baseUrl: 'https://core.test/api', serviceKey: 'site', serviceIdentitySecret: 'isolated-derived-secret' });
+    await sdk.getShellBootstrap('site'); await sdk.getShellBootstrap('site');
+    assert.equal(requests.length, 2); assert.equal(requests[0].url, 'https://core.test/api/internal/shell/site/bootstrap');
+    assert.equal(requests[0].options.cache, 'no-store');
+    assert.match(requests[0].options.headers.Authorization, /^Bearer /);
+    assert.equal(requests[0].options.headers.Cookie, undefined);
+    denied = true; await assert.rejects(sdk.getShellBootstrap('site'), (error: any) => error.status === 403);
+});

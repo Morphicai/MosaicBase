@@ -19,6 +19,7 @@
     "dev:all": "pnpm -r --parallel run dev",
     "dev:auth": "bash scripts/dev-auth.sh",
     "dev:next": "pnpm --filter @mosaic-base/portal dev",
+    "dev:site": "pnpm --filter @mosaic-base/reference-site dev",
     "dev:api": "pnpm --filter @mosaic-base/core start:local",
     "dev:api:mysql": "pnpm --filter @mosaic-base/core start:mysql",
     "test": "pnpm -r --no-bail run test",

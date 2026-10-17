@@ -1,3 +1,4 @@
+import { provisionReferenceSite } from '../../../scripts/lib/reference-site-fixture.mjs';
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -28,6 +29,7 @@ export async function runBetterAuthAcceptance({
     password,
     check,
     chooseLanguage,
+    command,
 }) {
     const directory = await mkdtemp(join(tmpdir(), "mosaic-auth-supplier-"));
     const providerRoot = join(
@@ -64,7 +66,7 @@ export async function runBetterAuthAcceptance({
         storedSecret,
         password,
     ];
-    let provider, server, portal, visitor, user;
+    let provider, server, portal, visitor, user, siteFixture;
     const dialog = () => page.getByRole("dialog");
     const sourceName = "Acceptance Better Auth";
     const closeDialog = async () => {
@@ -519,29 +521,14 @@ export async function runBetterAuthAcceptance({
         const requireAdmin = createRequire(
             join(root, "packages/mosaic-admin/package.json"),
         );
-        portal = spawn(
-            process.execPath,
-            [
-                requireAdmin.resolve("next/dist/bin/next"),
-                "dev",
-                "-p",
-                String(portalPort),
-                "-H",
-                "127.0.0.1",
-            ],
-            {
-                cwd: join(root, "packages/optimus-next"),
-                env: {
-                    ...process.env,
-                    OPTIMUS_API_URL: apiOrigin + "/api",
-                    OPTIMUS_GATEWAY_URL: apiOrigin,
-                    NEXT_PUBLIC_OPTIMUS_AUTH_REALM_KEY: portalRealmKey,
-                    MOSAIC_PORTAL_OUTPUT_DIR:
-                        ".next/auth-supplier-" + randomUUID(),
-                },
-                stdio: ["ignore", "ignore", "ignore"],
-            },
-        );
+        const cookie = (await page.context().cookies()).find(item => item.name === 'mosaic_admin_session');
+        const raw = decodeURIComponent(cookie.value), token = raw.startsWith('Bearer ') ? raw : 'Bearer ' + raw;
+        siteFixture = await provisionReferenceSite({ apiUrl: apiOrigin + '/api', token, origin: portalOrigin, serviceKey: 'supplier-reference-site',
+            getIdentity: serviceKey => command({ action: 'service-identity', serviceKey }) });
+        portal = spawn(process.execPath, [join(root, 'packages/optimus-next/dist/main.js'), '--dev'], {
+            cwd: root, env: { ...process.env, ...siteFixture.environment, PORT: String(portalPort), MOSAIC_LISTEN_HOST: '127.0.0.1', MOSAIC_AUTH_REALM: portalRealmKey,
+                MOSAIC_SITE_OUTPUT_DIR: '.next/auth-supplier-' + randomUUID() }, stdio: ['ignore', 'ignore', 'ignore'],
+        });
         for (let i = 0; i < 100; i++) {
             try {
                 if (
@@ -961,6 +948,7 @@ export async function runBetterAuthAcceptance({
         );
         throw new Error(message);
     } finally {
+        await siteFixture?.close();
         await visitor?.close();
         portal?.kill("SIGTERM");
         if (server?.listening)

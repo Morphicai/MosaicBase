@@ -1,0 +1,70 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { initializeSiteHost, readRequestAuth } from '../platform/server';
+import type { AuthState } from "@mosaic-base/auth-sdk";
+import "./globals.css";
+import { HarnessScript } from '@harness-fe/next';
+import { SiteRuntime } from '../platform/browser';
+import { ThemeProvider } from '../design-system';
+import LayoutClient from './LayoutClient';
+import { getChromeSite } from '../lib/site-chrome';
+import { buildRootMetadata } from '../lib/seo';
+import { BRAND_NAME } from "@mosaic-base/brand";
+
+/**
+ * 站点级元信息取自站点配置：站点名、描述、基准地址（publicUrl）、社交预览图。
+ * 配置读不到时只剩与站点无关的部分（图标、manifest、robots），不写死站点名顶替。
+ *
+ * canonical 不在这里设：以前这里把 canonical 写成站点根地址，等于让每个页面都声明
+ * "我是首页的副本"。现在由各页面自己声明自己（见 lib/seo.ts）。
+ */
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = (await headers()).get('x-mosaic-locale') || undefined;
+  return buildRootMetadata(await getChromeSite(locale));
+}
+
+export default async function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  const requestHeaders = await headers();
+  const pagePath = requestHeaders.get('x-mosaic-page-path') || '';
+  const requiresConfig = pagePath === '/auth' || pagePath.startsWith('/auth/');
+  const requiresSession = Boolean(requestHeaders.get('cookie')?.includes('clientAccessToken=')) || pagePath === '/profile';
+  const realmKey = process.env.MOSAIC_AUTH_REALM || 'default-client';
+  const { browser: bootstrap, node } = await initializeSiteHost();
+  const authResult = node.bindings['auth.client'] && (requiresSession || requiresConfig)
+    ? await readRequestAuth(new Headers(requestHeaders), requiresConfig) : null;
+  const session = authResult?.session, publicConfig = authResult?.publicConfig;
+  const initialState: AuthState = !session
+    ? { status: 'anonymous', user: null, realmKey }
+    : session.error
+      ? { status: 'unavailable', user: null, realmKey }
+      : { status: session.data.user ? 'authenticated' : 'anonymous', user: session.data.user, realmKey };
+
+  // 语言前缀页面的 lang 来自 proxy 写入的 x-mosaic-locale；其余页面保持原来的 "en"。
+  const locale = requestHeaders.get('x-mosaic-locale') || undefined;
+  const htmlLang = locale || 'en';
+  // 页头页脚的站点配置：有语言前缀的页面用该语言，其余页面用默认语言。读不到时为 null，不抛错。
+  const site = await getChromeSite(locale);
+
+  return (
+    <html lang={htmlLang} suppressHydrationWarning>
+      <body className="antialiased min-h-screen flex flex-col bg-background text-foreground">
+        {process.env.NODE_ENV === 'development' && <HarnessScript
+          projectId="mosaic-reference-site"
+          displayName={`${BRAND_NAME} reference site`}
+          mcpUrl="ws://127.0.0.1:47729/ws"
+        />}
+        <ThemeProvider defaultTheme="auto" storageKey="optimus-theme">
+          <SiteRuntime bootstrap={bootstrap} realmKey={realmKey} initialState={initialState} initialConfig={publicConfig?.data || undefined}>
+            <LayoutClient site={site}>
+              {children}
+            </LayoutClient>
+          </SiteRuntime>
+        </ThemeProvider>
+      </body>
+    </html>
+  );
+}

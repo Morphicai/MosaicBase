@@ -1,8 +1,9 @@
+import { provisionReferenceSite } from '../../../scripts/lib/reference-site-fixture.mjs';
 import { fork, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
 import { createRequire } from 'node:module';
-import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -19,7 +20,7 @@ const root = resolve(import.meta.dirname, '../../..');
 const requireApi = createRequire(join(root, 'packages/optimus-api/package.json'));
 const requireAdmin = createRequire(join(root, 'packages/mosaic-admin/package.json'));
 const { chromium, expect } = requireAdmin('@playwright/test');
-const generatedFiles=['mosaic-admin','optimus-next'].flatMap(pkg=>['next-env.d.ts','tsconfig.json'].map(name=>{const path=join(root,'packages',pkg,name);return [path,readFileSync(path)];}));
+const generatedFiles=['mosaic-admin','mosaic-site'].flatMap(pkg=>['next-env.d.ts','tsconfig.json'].map(name=>{const path=join(root,'packages',pkg,name);return [path,existsSync(path)?readFileSync(path):null];}));
 const artifacts = mkdtempSync(join(tmpdir(), 'mosaic-foundations-'));
 const outputFolder='.next/foundation-'+crypto.randomUUID();
 const previewSecret=randomBytes(32).toString('hex');
@@ -36,18 +37,34 @@ api.stdout.on('data',()=>{}); api.stderr.on('data',()=>{});
 api.on('exit',(code,signal)=>{readyReject(new Error(`Acceptance API exited (${code ?? signal})`));});
 const command = action => new Promise((yes,no)=>{const id=crypto.randomUUID();const timer=setTimeout(()=>{requests.delete(id);no(new Error('Fixture command timed out: '+action.action));},10000);requests.set(id,[value=>{clearTimeout(timer);yes(value);},error=>{clearTimeout(timer);no(error);}]);api.send({id,...action},error=>{if(error){clearTimeout(timer);requests.delete(id);no(error);}});});
 const freePort=()=>new Promise(yes=>{const s=createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>yes(p));});});
-let admin, portal, sample, browser, editorPrepared=false;
+let admin, portal, sample, browser, siteFixture, editorPrepared=false;
 const checks=[];
 async function check(name, fn) { await fn();checks.push(name);console.log('PASS '+name); }
 async function chooseLanguage(page,language){await page.getByRole('combobox',{name:/Interface language|界面语言/}).click();const [response]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/preferences')&&r.request().method()==='POST'),page.getByRole('option',{name:language==='en-US'?'English':'简体中文',exact:true}).click()]);assert.equal(response.status(),200);await page.waitForFunction(locale=>document.documentElement.lang===locale,language);await page.locator('[role="listbox"]').waitFor({state:'hidden'});}
+
+async function startSiteFixture(portalOrigin, apiPort, context) {
+  const cookie = (await context.cookies()).find(item => item.name === 'mosaic_admin_session');
+  const raw = decodeURIComponent(cookie.value), token = raw.startsWith('Bearer ') ? raw : 'Bearer ' + raw;
+  siteFixture = await provisionReferenceSite({ apiUrl: `http://127.0.0.1:${apiPort}/api`, token, origin: portalOrigin,
+    getIdentity: serviceKey => command({ action: 'service-identity', serviceKey }) });
+  portal = spawn(process.execPath, [join(root, 'packages/optimus-next/dist/main.js'), '--dev'], {
+    cwd: root, env: { ...process.env, ...siteFixture.environment, PORT: new URL(portalOrigin).port, MOSAIC_LISTEN_HOST: '127.0.0.1', MOSAIC_SITE_OUTPUT_DIR: outputFolder }, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  portal.stdout.on('data',data=>writeFileSync(join(artifacts,'site-runtime.log'),data,{flag:'a',mode:0o600}));
+  portal.stderr.on('data',data=>writeFileSync(join(artifacts,'site-runtime.log'),data,{flag:'a',mode:0o600}));
+  for (let i=0;i<120;i++) {
+    if (portal.exitCode !== null) throw new Error('Reference Portal exited; build Portal and selected MF artifacts first');
+    try { if((await fetch(portalOrigin+'/api/health',{signal:AbortSignal.timeout(2000)})).ok)return; } catch {}
+    await new Promise(resolve=>setTimeout(resolve,500));
+  }
+  throw new Error('Reference Portal startup timed out');
+}
 
 try {
   const apiPort = await ready;
   let contentPortalOrigin;
   if(['content','media','site','i18n','app'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
     const port=await freePort(); contentPortalOrigin=`http://127.0.0.1:${port}`;
-    portal=spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),'dev','-p',String(port),'-H','127.0.0.1'],{cwd:join(root,'packages/optimus-next'),env:{...process.env,OPTIMUS_API_URL:`http://127.0.0.1:${apiPort}/api`,OPTIMUS_GATEWAY_URL:`http://127.0.0.1:${apiPort}`,MOSAIC_PREVIEW_SECRET:previewSecret,MOSAIC_PORTAL_OUTPUT_DIR:outputFolder},stdio:['ignore','ignore','ignore']});
-    for(let i=0;i<120;i++){try{const r=await fetch(contentPortalOrigin+(process.env.MOSAIC_ACCEPTANCE_PHASE==='app'?'/api/public/site':'/docs/sdk/articles'),{signal:AbortSignal.timeout(2000)});if(r.ok)break;}catch{}await new Promise(resolve=>setTimeout(resolve,500));}
   }
   const adminPort = await freePort();
   const origin = `http://127.0.0.1:${adminPort}`;
@@ -76,6 +93,7 @@ try {
   await page.waitForURL('**/login');
   await page.locator('input[name="account"]').fill('admin');await page.locator('input[name="password"]').fill(password);await page.locator('input[name="verifyCode"]').fill('1111');
   await page.getByRole('button',{name:'登录',exact:true}).click();await page.waitForURL(origin+'/');
+  if(contentPortalOrigin) await startSiteFixture(contentPortalOrigin,apiPort,context);
   if(process.env.MOSAIC_ACCEPTANCE_PHASE==='ui-baseline') {
     await page.goto(origin+'/users');await page.getByRole('button',{name:'新建账号',exact:true}).waitFor();
     await page.screenshot({path:join(artifacts,'users-before.png'),fullPage:true});
@@ -239,7 +257,7 @@ try {
   }
   if(!process.env.MOSAIC_ACCEPTANCE_PHASE||['all','ui'].includes(process.env.MOSAIC_ACCEPTANCE_PHASE)) {
   const portalPort=await freePort();const portalOrigin=`http://127.0.0.1:${portalPort}`;
-  portal=spawn(process.execPath,[requireAdmin.resolve('next/dist/bin/next'),'dev','-p',String(portalPort),'-H','127.0.0.1'],{cwd:join(root,'packages/optimus-next'),env:{...process.env,OPTIMUS_API_URL:`http://127.0.0.1:${apiPort}/api`,OPTIMUS_GATEWAY_URL:`http://127.0.0.1:${apiPort}`,MOSAIC_PORTAL_OUTPUT_DIR:outputFolder},stdio:['ignore','pipe','pipe']});
+  await startSiteFixture(portalOrigin,apiPort,context);
   portal.stdout.on('data',()=>{});portal.stderr.on('data',()=>{});
   for(let i=0;i<120;i++){try{const r=await fetch(portalOrigin+'/zh-CN',{signal:AbortSignal.timeout(2000)});if(r.ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
   const visitor=await browser.newContext();const vp=await visitor.newPage();vp.setDefaultTimeout(60000);
@@ -345,5 +363,5 @@ try {
   const page=browser?.contexts()[0]?.pages()[0];if(page){console.error('Visible errors: '+JSON.stringify(await page.getByRole('alert').allTextContents()));await page.screenshot({path:join(artifacts,'failure.png'),fullPage:true,mask:[page.locator('#temporary-password')]});console.error('Failure screenshot: '+artifacts);}
   throw error;
 } finally {
-  await browser?.close();admin?.kill('SIGTERM');portal?.kill('SIGTERM');sample?.kill('SIGTERM');for(const [path,content] of generatedFiles)writeFileSync(path,content);if(api.connected&&api.exitCode===null)try{await command({action:'stop'});}catch{api.kill('SIGTERM');}else api.kill('SIGTERM');
+  await siteFixture?.close();await browser?.close();admin?.kill('SIGTERM');portal?.kill('SIGTERM');sample?.kill('SIGTERM');for(const [path,content] of generatedFiles){if(content===null)rmSync(path,{force:true});else writeFileSync(path,content);}if(api.connected&&api.exitCode===null)try{await command({action:'stop'});}catch{api.kill('SIGTERM');}else api.kill('SIGTERM');
 }

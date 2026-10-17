@@ -37,7 +37,7 @@ mx-env run --no-global -- pnpm dev:admin
 
 管理后台 `http://localhost:8090`、API `http://localhost:8084`、C 端 `http://localhost:8086`。首次通过后台 `/setup` 创建管理员。旧后台 8082 和可选 Better Auth 服务不属于以上最小开发组合，全部应用端口见[端口登记](docs/PORT_ALLOCATION.md)。
 
-后台运行与操作见 [Admin](packages/mosaic-admin/README.md)，C 端运行与 SDK 边界见 [Portal](packages/optimus-next/README.md)。自由扩展使用[应用接入指南](docs/APPLICATIONS.md)、[独立持久化应用](examples/mosaic-notes/README.md)及[应用开发 Skill](.agents/skills/mosaic-app-development/SKILL.md)。
+后台运行与操作见 [Admin](packages/mosaic-admin/README.md)，C 端页面与 SDK 消费见 [参考站点](packages/mosaic-site/README.md)，服务端接入见 [Portal](packages/optimus-next/README.md)。自由扩展使用[应用接入指南](docs/APPLICATIONS.md)、[独立持久化应用](examples/mosaic-notes/README.md)及[应用开发 Skill](.agents/skills/mosaic-app-development/SKILL.md)。
 
 ## 开发阶段与限制
 

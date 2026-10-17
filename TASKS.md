@@ -8,11 +8,11 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 
 后续较大改造按[开发者闭环计划](docs/public-build/EXECUTION_PLAN.md#6-产品表达与开发者使用闭环)的T16/T17推进：无头能力、浏览器/服务端MF、子应用/能力模块管理、默认站点组合与Zone用户流程，随后仓库外应用/package/MF交付。当前仓库内参考不自动证明外部安装与容器部署可用；整体状态见主需求总表。
 
-恢复开发先读[恢复开发入口](docs/public-build/EXECUTION_PLAN.md#7-恢复开发入口)、[无头基座需求](openspec/changes/headless-capability-foundation/proposal.md)、[目标方案](openspec/changes/headless-capability-foundation/design.md)及[实施计划](openspec/changes/headless-capability-foundation/implementation-plan.md)。P1–P3基础、词条、后台MF配置及认证验收已交付，恢复时按任务核对后续阶段。公开交付仍按T10–T12单独验收；已有保存与运行事实见[2026-10-16交接记录](docs/history/public-build/PROGRESS_CHECKPOINT_2026-10-16.md)。
+恢复开发先读[恢复开发入口](docs/public-build/EXECUTION_PLAN.md#7-恢复开发入口)、[无头基座需求](openspec/changes/headless-capability-foundation/proposal.md)、[目标方案](openspec/changes/headless-capability-foundation/design.md)及[实施计划](openspec/changes/headless-capability-foundation/implementation-plan.md)。P1–P4基础、配置、认证与参考站点迁移验收已交付，恢复时按任务核对后续阶段。公开交付仍按T10–T12单独验收；已有保存与运行事实见[2026-10-16交接记录](docs/history/public-build/PROGRESS_CHECKPOINT_2026-10-16.md)。
 
 | 变更 | 真实剩余范围 |
 | --- | --- |
-| [无头基座](openspec/changes/headless-capability-foundation/tasks.md) | 按实施计划从真实词条消费开始，逐阶段完成后台MF配置、认证、站点/Zone及部署；P1–P3基础、后台配置及认证已交付，站点/Zone与部署迁移待完成；版本/兼容/依赖/发布和实例治理后续 |
+| [无头基座](openspec/changes/headless-capability-foundation/tasks.md) | 按实施计划从真实词条消费开始，逐阶段完成后台MF配置、认证、站点/Zone及部署；P1–P4基础、配置、认证及站点迁移已交付，Notes/Zone与新部署组合待完成；版本/兼容/依赖/发布和实例治理后续 |
 | [开源准备](openspec/changes/public-build-open-source-readiness/tasks.md) | 默认组合安全/分发材料已核验；MySQL结构、权限快照与Auth夹具CI待收口，公开私密报告渠道、公网与同版交付仍需验收 |
 | [云对象存储验证](openspec/changes/storage-cloud-provider-verification/tasks.md) | 用户决定先交付代码/环境变量；R2、Supabase S3、AWS S3与火山引擎TOS的测试桶和真实请求验证留待后续 |
 | [账号标识归属](openspec/changes/auth-account-identifier-ownership/tasks.md) | 真实多供应商 Google 原始主体/证明对照；fixture 不代替实际对照 |

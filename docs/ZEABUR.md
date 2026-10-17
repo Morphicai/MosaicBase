@@ -1,5 +1,8 @@
 # 在Zeabur部署Mosaic Base
 
+当前 Shell/MF 参考站点需先在后台登记分端模块/应用映射与 owner 服务授权，再配置 Portal 的派生服务身份；新组合的自动登记、镜像网络与干净安装验收属于 P6，尚未完成。源码运行步骤见[参考站点](../packages/mosaic-site/README.md)。
+
+
 这是一套从Git仓库部署的文件与操作指南。Zeabur负责构建、服务运行、私网连接、域名和HTTPS；不需要自行安装Caddy/Nginx。本文参考官方文档于2026-10-16核对，仓库内检查和云端实际验收分别记录，不能把准备好Dockerfile当作公网已上线。
 
 ## 1. 项目与服务
@@ -87,10 +90,10 @@ Zeabur直接启动容器，不执行Compose的变量映射；因此这里填写�
 
 | 服务 | API地址 | 公开地址与共享秘密 |
 | --- | --- | --- |
-| Portal | OPTIMUS_API_URL=http://实际Core私网hostname:8084/api | PORT=8086；OPTIMUS_INTERNAL_CALL_SECRET与Core相同；MOSAIC_PREVIEW_SECRET与Core相同 |
+| Portal | MOSAIC_API_URL=http://实际Core私网hostname:8084/api | PORT=8086；MOSAIC_APP_ID/MOSAIC_SERVICE_KEY与应用 owner 一致；MOSAIC_SERVICE_IDENTITY_SECRET 为该服务派生密钥 |
 | Admin | MOSAIC_API_URL=http://实际Core私网hostname:8084/api | PORT=8090；MOSAIC_ADMIN_PUBLIC_URL=后台HTTPS origin；MOSAIC_PORTAL_PUBLIC_URL=C端HTTPS origin；MOSAIC_PREVIEW_SECRET与Core相同 |
 
-两处共享关系必须保持：内部目录秘密只在Core/Portal共享，预览秘密在Core/Portal/Admin共享。不要将主签名密钥复制到无需要的服务或NEXT_PUBLIC变量。新增应用自己的认证realm使用当前SDK契约；默认Portal使用default-client，本步骤不新增云供应商或翻译Agent。
+预览秘密由 Core/Admin 共享；Portal 不需要预览签名秘密或平台主签名密钥；Node MF 使用自身派生身份，Zone 目录仍需与 Core 共享现有内部目录专用凭据。不要将主签名密钥复制到无需要的服务或NEXT_PUBLIC变量。新增应用自己的认证realm使用当前SDK契约；默认Portal使用default-client，本步骤不新增云供应商或翻译Agent。
 
 ## 4. 持久卷、权限与健康
 

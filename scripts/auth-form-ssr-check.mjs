@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 const uiRequire = createRequire(new URL('../packages/auth-ui/package.json', import.meta.url));
-const nextRequire = createRequire(new URL('../packages/optimus-next/package.json', import.meta.url));
+const nextRequire = createRequire(new URL('../packages/mosaic-site/package.json', import.meta.url));
 const ts = uiRequire('typescript'), React = uiRequire('react');
 const { renderToStaticMarkup } = nextRequire('react-dom/server');
 const directory = await mkdtemp(join(tmpdir(), 'optimus-auth-ssr-'));

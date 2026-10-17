@@ -2,13 +2,22 @@
 
 Business SDK for articles, site configuration, collections, dynamic content, i18n and HTTP requests. Authentication is provided by the independent `@mosaic-base/auth-sdk`; this package does not expose an Auth client or Provider bridge.
 
-Current source/build availability and package selection are documented in the [SDK guide](../../docs/SDK.md). Do not assume a public npm release exists for this source version. Portal's `/docs/sdk` provides bilingual capability examples; the displayed snippets are compiled and exercised by `pnpm --filter @mosaic-base/portal check:doc-examples`.
+Current source/build availability and package selection are documented in the [SDK guide](../../docs/SDK.md). Do not assume a public npm release exists for this source version. Portal's `/docs/sdk` provides bilingual capability examples; the displayed snippets are compiled and exercised by `pnpm --filter @mosaic-base/reference-site check:doc-examples`.
+
+Runtime domain SDKs are delivered by the selected browser/Node MF. The package organizes implementation and types; new business pages obtain instances through Shell, rather than constructing a default aggregate. Build with `pnpm --filter @mosaic-base/client-sdk build:mf`.
+
+| Expose | Capability |
+| --- | --- |
+| `./site` | `site.config` |
+| `./articles` | `content.articles` |
+| `./sdk` | `i18n.messages` |
+| `./dynamic` | `content.dynamic` |
 
 ```ts
-import { createOptimusClient } from '@mosaic-base/client-sdk';
-
-const client = createOptimusClient({ apiBaseUrl: '/api', appId: 'portal' });
-const articles = await client.article.list({ page: 1, pageSize: 10 });
+// After declaring the application's capability contracts:
+const articles = await shell.getSdk('content.articles');
+const siteReader = await shell.getSdk('site.config');
+const list = await articles.list({ language: 'en-US', page: 1 });
 ```
 
 ## Languages
@@ -17,14 +26,14 @@ Articles and the site configuration are per-language. Pass the language you want
 
 ```ts
 // Articles. A slug is unique only within a language, so pass the language when reading by slug.
-const list = await client.article.list({ language: 'en-US', page: 1 });
-const post = await client.article.getBySlug('hello', 'en-US'); // null if there is no en-US article with that slug
+const list = await articles.list({ language: 'en-US', page: 1 });
+const post = await articles.getBySlug('hello', 'en-US'); // null if there is no en-US article with that slug
 
 // Published translations of this article, with their own slugs (they need not match).
 post?.translations; // [{ language: 'zh-CN', slug: 'ni-hao' }]
 
 // Site configuration, resolved for one language.
-const site = await client.site.getConfig('en-US');
+const site = await siteReader.getConfig('en-US');
 site.language;        // the language actually used
 site.copyMissing;     // true if this language has no copy yet and the default language's copy was returned
 site.enabledLanguages;
@@ -36,25 +45,24 @@ Site configuration includes common branding, SEO and enabled languages. A missin
 
 Browser requests use the platform's HttpOnly Cookie through the host's API proxy when the host enables credentials. `BaseHttpService` has no fixed refresh endpoint: a 401 normally rejects. A host may supply an explicit `refreshSession` callback for a single GET retry; writes are never automatically replayed. Authentication and session notifications remain in `@mosaic-base/auth-sdk` / `@mosaic-base/auth-ui`.
 
-Domain constructors require an injected structural `HttpReader` or `HttpClient`; they no longer create a default HTTP implementation. The aggregate `createOptimusClient` still wires current applications during the staged migration. The new [Shell host](../../examples/mosaic-shell/README.md) consumes the real translation implementation through browser/Node MF; full existing-site migration is tracked separately. Build the Shell contracts before this package, or use the workspace's topological build.
+Domain constructors require an injected structural `HttpReader` or `HttpClient`; they no longer create a default HTTP implementation. The aggregate remains only for other staged consumers and implementation tests; the [reference site](../mosaic-site/README.md) consumes selected MFs. No implementation fallback is used when a module fails. Build the Shell contracts before this package, or use the workspace's topological build.
 
 ## Managed translation entries
 
 The admin translation workspace stores `namespace`, relative `key`, a locale-to-text map and a remark. It is separate from article translations and site language settings.
 
 ```ts
-import { BaseHttpService, I18nSDK } from '@mosaic-base/client-sdk';
-const reader = new I18nSDK(new BaseHttpService({ baseURL: '/api' }), { cacheTtlMs: 60_000 });
+const reader = await shell.getSdk('i18n.messages');
 const labels = await reader.load('portal', 'en-US');
 const search = labels['blog.searchPlaceholder'] ?? 'Search articles…';
 reader.clearCache();
 ```
 
-In SSR, use an absolute API URL for `BaseHttpService`. The anonymous API is `GET /api/i18n/:namespace?locale=en-US`, returning `{code:200,data:{namespace,locale,messages}}`. Blank or missing target text falls back to `zh-CN`; a blank source omits the key. Missing namespaces return 404. API failures reject so the application can show its built-in copy. Cached data expires after the configured TTL. Languages and namespaces never share cache entries.
+In SSR, inject an absolute API URL into a request/operation-scoped Shell; public readers omit identity. The anonymous API is `GET /api/i18n/:namespace?locale=en-US`, returning `{code:200,data:{namespace,locale,messages}}`. Blank or missing target text falls back to `zh-CN`; a blank source omits the key. Missing namespaces return 404. API failures reject so the application can show its built-in copy. Cached data expires after the configured TTL. Languages and namespaces never share cache entries.
 
 The Portal's `/docs/sdk/i18n` contains separate live SSR and CSR examples. Its server reader uses `cacheTtlMs: 0` with request-local memoization; its browser reader uses the default 60-second TTL and an explicit clear/reload action. Saving in the admin does not invalidate caches in other applications. Clearing during an in-flight request prevents its older response from repopulating the new cache; the original caller may still receive its snapshot. See the [translation guide](../../docs/TRANSLATIONS.md).
 
-The Portal's [live documentation page](../optimus-next/src/app/docs/sdk/i18n/page.tsx) demonstrates the same reader as the blog search field. Only selected frontend copy uses managed entries. AI translation is deferred.
+The Portal's [live documentation page](../mosaic-site/src/app/docs/sdk/i18n/page.tsx) demonstrates the same reader as the blog search field. Only selected frontend copy uses managed entries. AI translation is deferred.
 
 Export and import use the same JSON file:
 
@@ -72,13 +80,6 @@ For SSR, configure an absolute API origin per application/request; for CSR, same
 
 ## Public server rendering
 
-```ts
-import { BaseHttpService, createOptimusClient } from '@mosaic-base/client-sdk';
-const publicClient = createOptimusClient({
-  appId: 'my-site',
-  http: new BaseHttpService({ baseURL: 'https://your-platform.example/api', timeout: 8000, withCredentials: false }),
-  i18n: { cacheTtlMs: 0 },
-});
-```
+Use a process-shared Node MF loader with the application's startup configuration. Each operation/request creates a Shell and disposes it in finally; only auth.client receives a request Cookie. Public factories receive credential-free HTTP. Do not share completed SDK instances or responses across requests. The [reference application](../mosaic-site/README.md) and its compiled `/docs/sdk` examples demonstrate the actual flow.
 
-This anonymous client may be shared by public renders; it must not receive per-user Cookie or Authorization headers. Memoize only within your framework's request if current content must appear immediately. Create authenticated server AuthSDK clients per request. The [Portal reference app](../optimus-next/README.md) demonstrates this separation.
+The article MF also exposes getPreview(id, token, language): an explicit authorized preview, with 401/404 mapped to null and service failures thrown. It does not read visitor cookies or turn drafts into public articles.

@@ -49,7 +49,7 @@ export function packageRuntime(root, appDirectory, destination) {
                 "public",
                 "next.config.ts",
             ])
-                if (existsSync(join(packagePath, item)))
+                if (existsSync(join(packagePath, item)) && !(pkg.name === '@mosaic-base/portal' && ['.next', 'public', 'next.config.ts'].includes(item)))
                     cpSync(join(packagePath, item), join(output, item), {
                         recursive: true,
                         verbatimSymlinks: true,
@@ -130,7 +130,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
         ["admin", "packages/mosaic-admin"],
     ]) {
         const destination = '/out/'+target;
-        if (target === 'core') {
+        if (target === 'core' || target === 'portal') {
             const inventory=packageRuntime(process.cwd(),app,destination);
             console.log('Packaged '+target+': '+inventory.length+' installed production packages');
         } else {

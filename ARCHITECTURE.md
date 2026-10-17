@@ -17,7 +17,7 @@ Mosaic Shell / MF统一SDK交付按[目标架构](openspec/changes/headless-capa
                          │                                    │
                          ▼                                    ▼
               ┌───────────────────┐                 ┌───────────────────┐
-              │ optimus-next L0   │                 │ mosaic-admin L0   │
+              │ Portal + site L0  │                 │ mosaic-admin L0   │
               │ 页面渲染/Zone      │                 │ 管理页面/BFF       │
               └─────────┬─────────┘                 └─────────┬─────────┘
                         │ /api/*、/scope/*                    │ BFF → /admin/*、/api/*
@@ -66,14 +66,14 @@ CLI 的 JSON 请求模板在进程内解析环境变量引用，凭据不写进�
 
 ### L0：接入与渲染层
 
-成员：`optimus-next`、`mosaic-admin`、Zone应用与受控管理iframe；旧`optimus-ui`保留未覆盖的历史业务。module/Wujie/native等运行形态按各自变更交付，不因存在协议而视为已实现。
+成员：`mosaic-site`（独立参考站点）、`shell`（无头 MF 宿主）、`optimus-next`（仅服务端 Portal）、`mosaic-admin`、Zone应用与受控管理iframe；旧`optimus-ui`保留未覆盖的历史业务。module/Wujie/native等运行形态按各自变更交付，不因存在协议而视为已实现。
 
 职责：页面渲染、微前端挂载、用户体验层的菜单/按钮显隐、请求转发到 Gateway。
 L0 不保存业务事实、不判定业务权限、不选择业务服务 host/port。
 
 依赖 L1：
 
-- `optimus-next` 使用 Gateway URL；Zone 路由目录只返回 `key/pathPrefix`，不返回内部地址。
+- `optimus-next` 只提供 API/Zone/Cookie 与 renderer 接入；`mosaic-site` 拥有页面、SSR/SEO/语言规则，通过 Shell 消费选定 MF。默认两者同进程，外部 renderer 可单独部署。Zone 目录只返回 `key/pathPrefix`，不返回内部地址。
 - `mosaic-admin` 使用服务目录生成管理入口；菜单和按钮显隐只是体验优化。
 - 登录态通过现有 httpOnly cookie/管理 token 传递，L0 不重新实现认证。
 

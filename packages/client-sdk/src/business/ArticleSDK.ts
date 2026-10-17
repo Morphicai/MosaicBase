@@ -153,6 +153,18 @@ export class ArticleSDK {
         }
     }
 
+    /** Explicit preview token; no visitor Cookie or shared authenticated client. */
+    async getPreview(id: string, token: string, language: string): Promise<Article | null> {
+        try {
+            const response = await this.httpService.get<{ code: number; data: Article }>(`/public/articles/preview/${encodeURIComponent(id)}`, { params: { token, language } });
+            if (response?.code !== 200 || !response.data || !response.data.status) throw new Error('Invalid preview response');
+            return response.data;
+        } catch (error) {
+            if ([401, 404].includes((error as { status?: number }).status || 0)) return null;
+            throw error;
+        }
+    }
+
     search(
         keyword: string,
         options: Partial<ArticleListQuery> = {},

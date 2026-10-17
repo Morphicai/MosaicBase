@@ -55,4 +55,4 @@ const serverReader = new I18nSDK(
 );
 ```
 
-运行Portal后访问 `/docs/sdk/i18n?locale=en-US`（中文使用`zh-CN`）。SSR区域文字在原始HTML中；CSR区域由浏览器自行请求，可切语言、清缓存和重试。博客搜索提示也真实使用同一命名空间。源码见[文档案例](../packages/optimus-next/src/app/docs/sdk/i18n/page.tsx)、[CSR案例](../packages/optimus-next/src/app/docs/sdk/i18n/i18n-client-demo.tsx)和[SSR读取器](../packages/optimus-next/src/lib/cms-text.ts)，完整SDK用法见[包文档](../packages/client-sdk/README.md)。
+运行Portal后访问 `/docs/sdk/i18n?locale=en-US`（中文使用`zh-CN`）。SSR区域文字在原始HTML中；CSR区域由浏览器自行请求，可切语言、清缓存和重试。博客搜索提示也真实使用同一命名空间。源码见[文档案例](../packages/mosaic-site/src/app/docs/sdk/i18n/page.tsx)、[CSR案例](../packages/mosaic-site/src/app/docs/sdk/i18n/i18n-client-demo.tsx)和[SSR读取器](../packages/mosaic-site/src/lib/cms-text.ts)，完整SDK用法见[包文档](../packages/client-sdk/README.md)。

@@ -271,7 +271,7 @@
 | --- | --- | --- |
 | 后台 | [mosaic-admin](../packages/mosaic-admin/README.md)，Next与官方shadcn；Setup、个人、用户权限、内容、媒体、站点、词条、认证及服务扩展已有独立闭环 | Portal SDK、独立持久化扩展及Skill已有验收；Docker主链已验，同版候选/公开交付继续；`/demo`不计实际功能 |
 | 内容与媒体 | 版本隔离/译文/Tiptap、local原图与缩略图字节/权限/选择/引用删除、SDK及匿名图片有当前模块证据 | Docker卷重建和媒体字节已验；同一最终候选复验与完整版本恢复另行处理 |
-| 官网/博客 | [SSR博客](../packages/optimus-next/src/app/[locale]/blog/page.tsx)、[sitemap](../packages/optimus-next/src/app/sitemap.ts)、SDK动态文案示例 | 当前部署后的域名/HTTPS、更新时限、完整页面可用性与公开资料一致性 |
+| 官网/博客 | [SSR博客](../packages/mosaic-site/src/app/[locale]/blog/page.tsx)、[sitemap](../packages/mosaic-site/src/app/sitemap.ts)、SDK动态文案示例 | 当前部署后的域名/HTTPS、更新时限、完整页面可用性与公开资料一致性 |
 | 安装 | [Dockerfile](../Dockerfile)已有core/portal/admin target，[CMS Compose](../docker-compose.cms.yml)为SQLite+local+数据库认证状态+三端，Redis可选 | [当前production空卷Setup/构建隔离/依赖与卷重建](../openspec/changes/archive/2026-10-15-public-build-production-install-closure/verification.md)已验；公网与最终候选另验 |
 | 恢复 | 旧备份模块和可信服务器CLI恢复入口保留 | T09明确延期，尚无完整跨实例恢复；不把卷重建当成整套恢复 |
 | 认证 | 来源/项目/目录/策略/争议及真实本地供应商设置、Portal/AuthSDK和会话生命周期有当前证据 | 云授权、投递、真实云轮换、多实例同步分项验收；不扩充为全供应商发布门槛 |
@@ -328,7 +328,7 @@ T14理念博客与T15开发者文档已交付。当前T16完成设计定稿：Sh
 | [T13 商业与演示材料](public-build/tasks/13-business-plan-product-presentation.md) | 按已发布产品更新商业与演示资料 | T12 | **发布后，未开始** | 原稿/受众/格式仍需明确，不阻塞首版开发 | D-08 |
 | [T14 Mosaic理念博客](public-build/tasks/14-mosaic-blog.md) | 真实反映分层与组合的中英文章及流程图 | T05–T07 | **已交付，本地体验站已发布** | 三组中英正文、封面/流程图与真实CMS/SDK/字节/译文/索引验收完成；公网发布仍按T11/T12 | [博客验收](../openspec/changes/archive/2026-10-16-public-build-mosaic-story/verification.md) |
 | [T15 开发者文档](public-build/tasks/15-developer-documentation.md) | 按用户任务组织的文档、当前API/SDK与可运行示例 | 当前SDK、T14叙述；T16/T17随交付完善 | **已交付，开发/生产文档验收通过** | 21个双语文档、真实导航/目录/搜索、12段编译及适用读取通过；外部云授权、全新安装复验与后续扩展不由文档验收代替 | [文档验收](../openspec/changes/archive/2026-10-16-public-build-developer-docs/verification.md)、[SDK入口](SDK.md) |
-| [T16 无头基座与接入管理](public-build/tasks/16-portal-application-base.md) | 可插拔能力、双端MF、独立C端基座、接入管理与Zone用户流程 | 当前SDK/Auth/Portal/服务治理、T15 | **P1–P3基础、MF配置与认证验收通过，后续阶段待完成** | 六阶段从真实词条消费到后台配置/认证、站点/Zone及部署；独立Shell/词条/Auth MF/最小Next及后台配置/分端授权已验收，站点/Zone与部署迁移待完成；版本/兼容/发布治理延期 | [需求](../openspec/changes/headless-capability-foundation/proposal.md)、[架构](../openspec/changes/headless-capability-foundation/architecture.md)、[设计](../openspec/changes/headless-capability-foundation/design.md)、[实施计划](../openspec/changes/headless-capability-foundation/implementation-plan.md)、[任务](../openspec/changes/headless-capability-foundation/tasks.md) |
+| [T16 无头基座与接入管理](public-build/tasks/16-portal-application-base.md) | 可插拔能力、双端MF、独立C端基座、接入管理与Zone用户流程 | 当前SDK/Auth/Portal/服务治理、T15 | **P1–P4基础、配置、认证与站点迁移验收通过，后续阶段待完成** | 六阶段从真实词条消费到后台配置/认证、站点/Zone及部署；独立Shell/站点/内容/词条/Auth MF、后台配置与参考站点/Portal拆分已验收，Notes Zone与新部署组合待完成；版本/兼容/发布治理延期 | [需求](../openspec/changes/headless-capability-foundation/proposal.md)、[架构](../openspec/changes/headless-capability-foundation/architecture.md)、[设计](../openspec/changes/headless-capability-foundation/design.md)、[实施计划](../openspec/changes/headless-capability-foundation/implementation-plan.md)、[任务](../openspec/changes/headless-capability-foundation/tasks.md) |
 | [T17 外部开发者扩展](public-build/tasks/17-external-developer-extension.md) | 仓库外应用/package/MF开发、交付、部署、集成和升级走查 | T15、T16及真实交付制品 | **后续改造，外部交付未验** | 当前生成器限workspace，仓库内参考保留；独立仓库/子应用容器/package和双端MF消费者的完整交付另验 | [任务要求](public-build/tasks/17-external-developer-extension.md)、[应用Skill](../.agents/skills/mosaic-app-development/SKILL.md) |
 
 ### 9.1 状态含义

@@ -43,7 +43,7 @@ export const dockerPatchPaths = [
     "packages/optimus-api/src/system/user/user.service.ts",
     "packages/optimus-api/src/system/oss/local-storage.service.ts",
     "packages/optimus-api/src/system/oss/storage-config.service.ts",
-    "packages/optimus-next/next.config.ts",
+    "packages/mosaic-site/next.config.ts",
     "packages/mosaic-admin/next.config.ts",
     "packages/optimus-api/package.json",
     "packages/optimus-api/tsconfig.build.json",
@@ -56,7 +56,7 @@ export const dockerPatchPaths = [
     "docker-compose.cms.yml",
     "packages/mosaic-admin/src/lib/server-api.ts",
     "packages/mosaic-admin/src/components/article-editor-form.tsx",
-    "packages/optimus-next/src/app/api/health/route.ts",
+    "packages/mosaic-site/src/app/api/health/route.ts",
     "packages/cache-redis/src/redis-cache.service.ts",
     "packages/optimus-api/src/system/cache/cache.factory.ts",
     "packages/optimus-api/src/system/cache/cache.module.ts",
@@ -67,7 +67,7 @@ export const dockerPatchPaths = [
     "packages/optimus-api/src/system/client-auth/auth-control-plane.service.ts",
     "packages/mosaic-admin/src/lib/auth-management.ts",
     "packages/mosaic-admin/src/components/auth/auth-workspace.tsx",
-    "packages/optimus-next/src/components/docs/content.ts",
+    "packages/mosaic-site/src/components/docs/content.ts",
     "docker-compose.redis.yml",
 ];
 const finished = (child) =>

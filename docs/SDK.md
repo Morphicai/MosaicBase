@@ -11,27 +11,27 @@
 | 用户委托文件上传、短链、环境读取 | [platform-client](../packages/platform-client/README.md) | Node服务端；身份要求以对应API为准，不用服务身份代替用户身份 |
 | 受控管理页握手、上下文与身份续期 | [admin-embed](../packages/admin-embed/README.md) | 管理子应用浏览器页面；不是C端身份协议 |
 
-Mosaic Shell正在按[架构](../openspec/changes/headless-capability-foundation/architecture.md)和[设计](../openspec/changes/headless-capability-foundation/design.md)逐阶段交付MF运行SDK。已交付基础、配置与认证接线见本页Shell入口，现有参考站点尚未迁移，其包用法仍按实际源码使用。
+Mosaic Shell正在按[架构](../openspec/changes/headless-capability-foundation/architecture.md)和[设计](../openspec/changes/headless-capability-foundation/design.md)逐阶段交付MF运行SDK。已交付基础、配置与认证接线见本页Shell入口，独立参考站点已通过当前应用映射消费站点、文章、词条与 Auth MF，Portal 只负责服务端接入。
 
 ## 构建与验证
 
 文件业务通过现有媒体API与用户委托上传接口访问，无需按RustFS、R2、Supabase、AWS S3或TOS引入浏览器存储SDK。供应商和凭据由Core配置，公开/私有与文章引用规则保持平台统一；变量、服务边界和云端待验范围见[文件存储](STORAGE.md)。
 
-使用仓库锁定的Node/pnpm，安装依赖后构建需要的包及其workspace依赖。完整命令与环境区分位于Portal的`/docs/sdk`；现有包的README及导出类型描述精确接口。[Portal参考](../packages/optimus-next/README.md)展示真实消费，[应用接入](APPLICATIONS.md)说明已交付扩展边界。
+使用仓库锁定的Node/pnpm，安装依赖后构建需要的包及其workspace依赖。完整命令与环境区分位于Portal的`/docs/sdk`；现有包的README及导出类型描述精确接口。[参考站点](../packages/mosaic-site/README.md)展示真实消费，[应用接入](APPLICATIONS.md)说明已交付扩展边界。
 
 公开SSR使用绝对API地址，不向共享客户端放入用户Cookie/Authorization。浏览器使用同源`/api`。ServerAuthSDK按请求创建，服务端密钥只在受保护进程环境中使用。
 
 ```sh
-pnpm --filter @mosaic-base/portal check:doc-examples --compile-only
-pnpm --filter @mosaic-base/portal check:doc-examples
-pnpm --filter @mosaic-base/portal test:documentation
+pnpm --filter @mosaic-base/reference-site check:doc-examples --compile-only
+pnpm --filter @mosaic-base/reference-site check:doc-examples
+pnpm --filter @mosaic-base/reference-site test:documentation
 ```
 
-第一条命令只编译共享示例，不需启动Core。第二条命令编译[文档共享代码](../packages/optimus-next/src/components/docs/examples.ts)并运行适用的公开API/匿名会话读取，需要Core已启动。第三条检查实际双语文档、目录、搜索、SSR/CSR和窄屏/主题，需要Portal及Core已启动；这些检查不执行真实云授权、短信/邮件投递或任意业务写入。
+第一条命令只编译共享示例，不需启动Core。第二条命令编译[文档共享代码](../packages/mosaic-site/src/components/docs/examples.ts)并运行适用的公开API/匿名会话读取，需要隔离 Core 及该应用的显式服务身份配置。第三条检查实际双语文档、目录、搜索、SSR/CSR和窄屏/主题，需要Portal及Core已启动；这些检查不执行真实云授权、短信/邮件投递或任意业务写入。
 
 ## 文案与运行规则
 
-- 公开文档内容、侧栏、搜索与页内目录共用[双语目录](../packages/optimus-next/src/components/docs/content.ts)。新增页面要同步该目录，不另维护虚假搜索数据。
+- 公开文档内容、侧栏、搜索与页内目录共用[双语目录](../packages/mosaic-site/src/components/docs/content.ts)。新增页面要同步该目录，不另维护虚假搜索数据。
 - 文档默认英文，通过`?locale=zh-CN`或`?locale=en-US`选择；文档语言与文章/站点语言配置分别管理。
 - 文章和站点SDK只合并在途读取；词条SDK默认TTL60秒。后台保存不自动向所有已打开应用推送，详见[词条指南](TRANSLATIONS.md)。
 - 本轮文档描述现有Zone/Notes与Skill；完整C端用户流程及仓库外部署继续按主需求T16/T17实施，不混入SDK使用说明中的已交付能力。
@@ -40,4 +40,4 @@ pnpm --filter @mosaic-base/portal test:documentation
 
 独立[Mosaic Shell](../packages/shell/README.md)及[最小Next消费者](../examples/mosaic-shell/README.md)提供基础宿主、分端MF、结构化HTTP/storage和真实词条。P2后台登记/应用映射与正式bootstrap已接通，管理权限、Node服务授权/owner和公开投影分别校验。业务通过能力名称取得SDK，React使用预加载/useSdk，示例包含真实SSR/CSR。
 
-现有站点仍按本页包入口接线，迁移按[T16任务](../openspec/changes/headless-capability-foundation/tasks.md)推进。领域SDK须注入HTTP契约，基础HTTP无固定认证刷新；Auth MF支持真实平台登录、请求级SSR、可写边界续期、退出与身份范围重建，AuthUI显式接收所选实例。独立示例已验证跨标签页退出；这不代表全站迁移、Zone业务或生产部署完成。
+当前参考站点与 Portal 的职责已分离，后续 Zone/部署迁移按[T16任务](../openspec/changes/headless-capability-foundation/tasks.md)推进。领域SDK须注入HTTP契约，基础HTTP无固定认证刷新；Auth MF支持真实平台登录、请求级SSR、可写边界续期、退出与身份范围重建，AuthUI显式接收所选实例。独立参考站点已验证 SSR、内容、媒体、文档和跨标签页退出；Zone 业务与新部署组合仍待对应阶段验收。

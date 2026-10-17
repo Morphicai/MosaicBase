@@ -38,8 +38,9 @@ export function AuthProvider({ children, client, loginUi, realmKey, initialState
   useEffect(() => {
     const generation = ++active.current;
     if (!client) {
+      // SSR may project a verified user; do not keep private UI after browser ownership starts without a client.
+      if (boundClient || initialState?.status === 'authenticated') setState({ status: 'initializing', user: null, realmKey });
       if (boundClient) {
-        setState({ status: 'initializing', user: null, realmKey });
         setConfig(null); setConfigError(null); setBoundClient(null);
       }
       return;

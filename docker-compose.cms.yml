@@ -77,9 +77,11 @@ services:
       target: portal
     environment:
       NODE_ENV: production
-      OPTIMUS_API_URL: http://core:8084/api
+      MOSAIC_API_URL: http://core:8084/api
       OPTIMUS_INTERNAL_CALL_SECRET: ${OPTIMUS_INTERNAL_CALL_SECRET}
-      MOSAIC_PREVIEW_SECRET: ${MOSAIC_PREVIEW_SECRET}
+      MOSAIC_APP_ID: ${MOSAIC_SITE_APP_ID:-mosaic-site}
+      MOSAIC_SERVICE_KEY: ${MOSAIC_SITE_SERVICE_KEY:-mosaic-site}
+      MOSAIC_SERVICE_IDENTITY_SECRET: ${MOSAIC_SITE_SERVICE_IDENTITY_SECRET:-}
     depends_on:
       core: { condition: service_healthy }
     healthcheck:

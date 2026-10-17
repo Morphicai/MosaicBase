@@ -182,10 +182,19 @@ export class OptimusServerSdk {
         this.serviceTokenExpiresIn = options.serviceTokenExpiresIn || process.env.SERVICE_TOKEN_EXPIRES_IN || "5m";
     }
 
-    /**
-     * 校验 token。网络失败抛错(调用方决定降级策略);token 无效不抛,
-     * 返回 { active: false }——"验证过了、是假的"和"没验证成"是两回事
-     */
+    /** Explicit grant/owner checked by Core; no service identity enters public configuration. */
+    async getShellBootstrap<T>(appId: string): Promise<T> {
+        const requestOptions = {
+            headers: { Authorization: `Bearer ${this.getServiceToken('optimus-internal')}`, 'x-optimus-audience': 'optimus-internal' },
+            cache: 'no-store' as const, signal: AbortSignal.timeout(this.timeoutMs),
+        };
+        const response = await fetch(`${this.baseUrl}/internal/shell/${encodeURIComponent(appId)}/bootstrap`, requestOptions);
+        const body = await response.json().catch(() => null) as { code?: number; data?: T } | null;
+        if (!response.ok || body?.code !== 200 || !body.data) throw Object.assign(new Error('Shell bootstrap request rejected'), { status: response.status });
+        return body.data;
+    }
+
+    /** Network failures throw; an invalid identity returns active:false. */
     async introspect(token: string, type: TokenType = "admin", audience?: string): Promise<IntrospectResult> {
         if (type === "admin" && audience === undefined) audience = this.serviceKey;
         const key = `${type}:${audience || ""}:${token}`;

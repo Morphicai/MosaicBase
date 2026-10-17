@@ -1,5 +1,8 @@
 # Mosaic Base 自部署指南
 
+当前源码已拆分 Portal 与独立参考站点；启动 Portal 前需完成 MF/应用登记及服务身份配置，见[参考站点说明](../packages/mosaic-site/README.md)。新组合的 Compose 自动登记、空卷安装与重建验收在 P6 完成；下方原部署流程不作为新组合已验证的证明。
+
+
 本文描述从源码构建的默认CMS安装，不依赖已发布镜像。已验收的组合为Linux arm64、Node22、SQLite/local与数据库认证状态，Redis7.4.11为可选组合；范围与证据见[主需求状态表](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。v0.1.0-alpha尚未发布，公网HTTPS及最终同版候选需另验。
 
 使用Zeabur时按[Zeabur部署指南](ZEABUR.md)关联三个Git服务，Redis可选，使用各自Dockerfile、Variables和持久卷；无需自行配置反向代理，也不直接执行本页Compose。
@@ -29,7 +32,7 @@ docker compose -f docker-compose.cms.yml ps
 
 必需配置见[专用生产模板](../.env.cms.example)：JWT_SECRET、CLIENT_USER_JWT_SECRET、CRYPTO_SECRET、SERVICE_TOKEN_SECRET、OPTIMUS_INTERNAL_CALL_SECRET、AUTH_SECRET_ENCRYPTION_KEY、AUTH_IDENTIFIER_LOOKUP_KEY和MOSAIC_PREVIEW_SECRET。每项使用独立随机秘密；后两个AUTH key必须为32随机字节的Base64编码，重启/重建保持原值。不要把已填写文件提交到Git或把值输出给Agent。运行过程可通过`mx-env run --no-global -f .env -- docker compose -f docker-compose.cms.yml up -d --build`注入；不要运行会展开秘密的`docker compose config`。完整规则见[环境指南](ENVIRONMENT.md)和[认证架构](AUTH_ARCHITECTURE.md)。
 
-Core入口在监听前运行TypeORM版本迁移，`DB_SYNCHRONIZE=false`；Portal/Admin等待Core健康。Core健康实际校验数据库connected与API状态，首次未安装仍可健康；前端健康只表示页面服务进程可响应，业务与权限需单独验收。Core探测使用容器内地址；Portal服务端用OPTIMUS_INTERNAL_CALL_SECRET读取内部Zone目录，此值不进入浏览器公开配置。默认固定production，关闭TEST_MODE、验证码绕过和延期备份。
+Core入口在监听前运行TypeORM版本迁移，`DB_SYNCHRONIZE=false`；Portal/Admin等待Core健康。Core健康实际校验数据库connected与API状态，首次未安装仍可健康；前端健康只表示页面服务进程可响应，业务与权限需单独验收。Core探测使用容器内地址；Portal 使用仅返回公开前缀的内部 Zone 目录，仍按现有 OPTIMUS_INTERNAL_CALL_SECRET 协议读取；所选 Node MF 配置由自身服务身份、显式 shell-config:read 和应用 owner 校验，不向 Portal 分发平台主密钥。默认固定production，关闭TEST_MODE、验证码绕过和延期备份。
 
 ## 3. 首次Setup与登录
 

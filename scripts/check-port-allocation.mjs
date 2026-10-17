@@ -109,6 +109,11 @@ export function collectConfigurationErrors() {
         }
     }
     const agent = app("agent-service");
+    const reference = app('mosaic-reference-site');
+    const referencePackage = JSON.parse(read('packages/mosaic-site/package.json'));
+    for (const script of ['dev', 'start']) if (!referencePackage.scripts?.[script]?.includes(`-p ${reference.runtimePort}`))
+        errors.push(`packages/mosaic-site/package.json: ${script} must use ${reference.runtimePort}`);
+    assertMatch(errors, 'packages/optimus-next/src/main.ts', new RegExp(`process.env.PORT \\|\\| ${app('optimus-next').runtimePort}`), 'Portal must retain its allocated default port');
     const partner = app("partner-service");
     const marketing = app("marketing-service");
     const order = app("order-service");

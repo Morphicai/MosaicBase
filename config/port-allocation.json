@@ -94,6 +94,13 @@
       "runtimePort": 8106,
       "reservedPort": 8107,
       "productionPublished": false
+    },
+    {
+      "key": "mosaic-reference-site",
+      "class": "demo",
+      "runtimePort": 8184,
+      "reservedPort": 8185,
+      "productionPublished": false
     }
   ],
   "developmentTools": [

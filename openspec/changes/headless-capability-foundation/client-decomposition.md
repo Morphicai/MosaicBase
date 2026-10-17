@@ -1,6 +1,6 @@
 # 现有C端应用的拆分与分层
 
-本页是[最终架构](architecture.md)和[业务设计](design.md)的迁移附录，基于当前`packages/optimus-next`的源码及调用方。产品实现尚未拆分。目标平台运行时SDK统一MF交付，Shell既提供又组装MF；下表中的现有包用于内部实现迁移，不形成业务直接装包的平行运行入口。
+本页是[最终架构](architecture.md)和[业务设计](design.md)的迁移附录，基于当前`packages/optimus-next`的源码及调用方。P4 已拆出 packages/mosaic-site 参考站点与 packages/optimus-next 服务端 Portal，具体证据见 verification-p4.md；本文中的迁移前路径用于说明拆分依据。目标平台运行时SDK统一MF交付，Shell既提供又组装MF；下表中的现有包用于内部实现迁移，不形成业务直接装包的平行运行入口。
 
 ## 1. 当前一个工程里有哪些职责
 
@@ -66,7 +66,7 @@ Mosaic Shell的React绑定/可选Provider服务于启动与上下文，UI骨架�
 
 ## 4. 现有代码迁移归属表
 
-以下路径都相对于`packages/optimus-next`，表示源码拆分依据；目标目录尚未创建。
+以下为迁移前 packages/optimus-next 的源码归属表；参考站点对应路径现位于 packages/mosaic-site，API/Zone/Cookie 接入改由 Portal 的 src/server.ts/main.ts 实现。
 
 | 当前代码 | 目标归属 | 拆分处理 |
 | --- | --- | --- |

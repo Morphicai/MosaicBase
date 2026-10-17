@@ -1,0 +1,55 @@
+import 'server-only';
+import { startShell } from '@mosaic-base/shell/bootstrap';
+import { createNodeModuleLoader } from '@mosaic-base/shell/node';
+import type { Bootstrap } from '@mosaic-base/shell';
+import { OptimusServerSdk } from '@mosaic-base/server-sdk';
+import type { NodeCapabilities, SiteCapabilities } from './contracts';
+import type { AuthResult, AuthPublicConfig, AuthUser } from '@mosaic-base/auth-sdk';
+
+const loader = createNodeModuleLoader();
+let configuration: Promise<{ node: Bootstrap; browser: Bootstrap }> | undefined;
+export function apiBaseUrl() {
+  const value = process.env.MOSAIC_API_URL;
+  if (!value) throw new Error('MOSAIC_API_URL must be configured');
+  return value.replace(/\/$/, '');
+}
+export function initializeSiteHost() {
+  configuration ??= (async () => {
+    const appId = process.env.MOSAIC_APP_ID || 'mosaic-site';
+    if (!process.env.MOSAIC_SERVICE_KEY || !process.env.MOSAIC_SERVICE_IDENTITY_SECRET) throw new Error('Site service identity must be configured');
+    const sdk = new OptimusServerSdk({ baseUrl: apiBaseUrl(), serviceKey: process.env.MOSAIC_SERVICE_KEY, serviceIdentitySecret: process.env.MOSAIC_SERVICE_IDENTITY_SECRET });
+    const result = await sdk.getShellBootstrap<{ node: Bootstrap; browser: Bootstrap }>(appId);
+    if (result.node?.appId !== appId || result.browser?.appId !== appId || result.node.target !== 'node' || result.browser.target !== 'browser') throw new Error('Invalid site bootstrap');
+    return result;
+  })();
+  return configuration;
+}
+
+export async function withPublicSdk<K extends keyof SiteCapabilities, T>(key: K, read: (sdk: SiteCapabilities[K]) => Promise<T>): Promise<T> {
+  const { node } = await initializeSiteHost();
+  const shell = await startShell({ bootstrap: node, loader, host: { apiBaseUrl: apiBaseUrl(), capabilityOptions: { 'i18n.messages': { cacheTtlMs: 0 } } } });
+  try { return await read(await (shell.getSdk as (key: string) => Promise<SiteCapabilities[K]>)(key)); }
+  finally { await shell.dispose(); }
+}
+
+export async function readRequestAuth(headers: Headers, config = false): Promise<{
+  session: AuthResult<{ user: AuthUser | null }>;
+  publicConfig: AuthResult<AuthPublicConfig> | null;
+}> {
+  const { node } = await initializeSiteHost();
+  const realmKey = process.env.MOSAIC_AUTH_REALM || 'default-client';
+  const cookie = headers.get('cookie');
+  let shell: Awaited<ReturnType<typeof startShell>> | undefined;
+  try {
+    shell = await startShell({ bootstrap: node, loader, host: { apiBaseUrl: apiBaseUrl(),
+      httpPolicies: { 'auth.client': { headers: cookie ? { Cookie: cookie } : {} } },
+      capabilityOptions: { 'auth.client': { realmKey } },
+    } });
+    const sdk = await (shell.getSdk as (key: string) => Promise<NodeCapabilities['auth.client']>)('auth.client');
+    const [session, publicConfig] = await Promise.all([sdk.getUser(), config ? sdk.getConfig() : null]);
+    return { session, publicConfig };
+  } catch {
+    const unavailable = { data: null, error: { code: 'service_unavailable', message: 'Identity capability is unavailable', status: 503, retryable: true } } as const;
+    return { session: unavailable, publicConfig: config ? unavailable : null };
+  } finally { await shell?.dispose(); }
+}

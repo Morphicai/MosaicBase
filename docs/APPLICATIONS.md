@@ -1,6 +1,6 @@
 # 基座应用接入
 
-Mosaic Base通过SDK/HTTP和服务目录承载独立应用。当前可复用入口为[Portal参考应用](../packages/optimus-next/README.md)、[持久化笔记示例](../examples/mosaic-notes/README.md)和[应用开发Skill](../.agents/skills/mosaic-app-development/SKILL.md)。它们分别展示现有站点消费平台能力、应用自己持有数据与受控管理，以及Agent按规范创建扩展。
+Mosaic Base通过SDK/HTTP和服务目录承载独立应用。当前可复用入口为[独立参考站点](../packages/mosaic-site/README.md)、[持久化笔记示例](../examples/mosaic-notes/README.md)和[应用开发Skill](../.agents/skills/mosaic-app-development/SKILL.md)。它们分别展示现有站点消费平台能力、应用自己持有数据与受控管理，以及Agent按规范创建扩展。
 
 Mosaic Shell作为MF提供者/组装者和统一SDK入口的目标，见[架构](../openspec/changes/headless-capability-foundation/architecture.md)与[设计](../openspec/changes/headless-capability-foundation/design.md)。独立[最小宿主](../examples/mosaic-shell/README.md)已消费真实词条MF及后台分端配置；当前完整Next/SDK/Zone参考保留以下真实边界，尚未全部迁移。
 

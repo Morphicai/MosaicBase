@@ -284,6 +284,7 @@ export async function runAuthManagementAcceptance({
         fullPage: true,
     });
     await runBetterAuthAcceptance({
+        command,
         page,
         browser,
         origin,

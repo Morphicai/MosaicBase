@@ -26,6 +26,9 @@ COPY packages/database-config/package.json packages/database-config/
 COPY packages/mosaic-admin/package.json packages/mosaic-admin/
 COPY packages/optimus-api/package.json packages/optimus-api/
 COPY packages/optimus-next/package.json packages/optimus-next/
+COPY packages/mosaic-site/package.json packages/mosaic-site/
+COPY packages/shell/package.json packages/shell/
+COPY packages/server-sdk/package.json packages/server-sdk/
 COPY packages/permission/package.json packages/permission/
 COPY packages/platform-permissions/package.json packages/platform-permissions/
 COPY packages/site-contract/package.json packages/site-contract/
@@ -52,10 +55,13 @@ RUN pnpm --filter @mosaic-base/common run build \
     && pnpm --filter @mosaic-base/platform-permissions run build \
     && pnpm --filter @mosaic-base/site-contract run build \
     && pnpm --filter @mosaic-base/auth-provider-contract run build \
-    && pnpm --filter @mosaic-base/auth-sdk run build \
+    && pnpm --filter @mosaic-base/shell run build:mf \
+    && pnpm --filter @mosaic-base/server-sdk run build \
+    && pnpm --filter @mosaic-base/auth-sdk run build:mf \
     && pnpm --filter @mosaic-base/auth-ui run build \
-    && pnpm --filter @mosaic-base/client-sdk run build \
+    && pnpm --filter @mosaic-base/client-sdk run build:mf \
     && pnpm --filter @mosaic-base/core run build \
+    && pnpm --filter @mosaic-base/reference-site run build \
     && pnpm --filter @mosaic-base/portal run build \
     && pnpm --filter @mosaic-base/admin run build
 
@@ -83,7 +89,7 @@ ENV PORT=8086 HOSTNAME=0.0.0.0
 COPY --from=builder --chown=node:node /out/portal ./
 WORKDIR /app/packages/optimus-next
 EXPOSE 8086
-CMD ["node", "server.js"]
+CMD ["node", "dist/main.js"]
 
 COPY --chmod=755 deploy/zeabur/entrypoint.sh /usr/local/bin/mosaic-zeabur
 COPY deploy/zeabur/check-env.mjs /usr/local/lib/mosaic-zeabur/check-env.mjs

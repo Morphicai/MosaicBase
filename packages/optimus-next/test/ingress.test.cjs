@@ -1,0 +1,67 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { createServer, request } = require('node:http');
+const { gzipSync } = require('node:zlib');
+const { createPortal } = require('../dist/server');
+async function listen(server) { await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); return `http://127.0.0.1:${server.address().port}`; }
+async function close(server) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+function raw(url, options = {}, body) {
+  return new Promise((resolve, reject) => {
+    const req = request(url, options, res => { const chunks = []; res.on('data', data => chunks.push(data)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) })); });
+    req.on('error', reject); req.end(body);
+  });
+}
+test('Portal preserves multipart bytes, compressed replies, status and independent cookies', async () => {
+  const bytes = Buffer.from([0, 128, 255, 1, 13, 10]), compressed = gzipSync(bytes);
+  const upstream = createServer((req, res) => {
+    assert.equal(req.headers.cookie, 'fixture=one');
+    const chunks = []; req.on('data', data => chunks.push(data)); req.on('end', () => {
+      assert.deepEqual(Buffer.concat(chunks), bytes); assert.equal(req.headers['content-type'], 'multipart/form-data; boundary=fixture');
+      res.writeHead(207, { 'Content-Type': 'application/octet-stream', 'Content-Encoding': 'gzip', 'Set-Cookie': ['first=one; HttpOnly; Path=/', 'second=two; HttpOnly; Path=/'], 'X-Request-Id': 'fixture-request' }); res.end(compressed);
+    });
+  });
+  const base = await listen(upstream), portal = createPortal({ apiBaseUrl: base + '/api' }), origin = await listen(portal);
+  try {
+    const response = await raw(origin + '/api/upload', { method: 'POST', headers: { Cookie: 'fixture=one', 'Content-Type': 'multipart/form-data; boundary=fixture' } }, bytes);
+    assert.equal(response.status, 207); assert.equal(response.headers['content-encoding'], 'gzip'); assert.deepEqual(response.body, compressed);
+    assert.equal(response.headers['set-cookie'].length, 2); assert.equal(response.headers['x-request-id'], 'fixture-request');
+  } finally { await close(portal); await close(upstream); }
+});
+test('Zone paths/queries use Core while a replacement renderer and independent liveness remain usable', async () => {
+  let enabled = true;
+  const upstream = createServer((req, res) => {
+    if (req.url === '/api/public/zone-routes') return res.end(JSON.stringify({ code: 200, data: enabled ? [{ pathPrefix: '/notes' }] : [] }));
+    res.end(req.url);
+  });
+  const base = await listen(upstream), portal = createPortal({ apiBaseUrl: base + '/api', zoneTtlMs: 0, render: (_req, res) => { res.end('replacement application'); } }), origin = await listen(portal);
+  try {
+    assert.equal(await fetch(origin + '/notes/deep?a=1').then(r => r.text()), '/notes/deep?a=1');
+    assert.equal(await fetch(origin + '/notes-static/_next/chunk.js').then(r => r.text()), '/notes-static/_next/chunk.js');
+    enabled = false; assert.equal(await fetch(origin + '/notes/deep').then(r => r.text()), 'replacement application');
+    assert.equal(await fetch(origin + '/docs').then(r => r.text()), 'replacement application');
+    assert.equal((await fetch(origin + '/api/health').then(r => r.json())).role, 'portal');
+  } finally { await close(portal); await close(upstream); }
+});
+test('writable Cookie handoff reaches the same renderer response, and SSE reaches the client before stream completion', async () => {
+  let finish;
+  const upstream = createServer((_req, res) => { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); res.write('data: first\n\n'); finish = () => res.end('data: last\n\n'); });
+  const base = await listen(upstream), portal = createPortal({ apiBaseUrl: base + '/api',
+    renew: async headers => { headers.set('cookie', 'clientAccessToken=renewed'); return { requestHeaders: headers, setCookies: ['clientAccessToken=renewed; HttpOnly', 'clientRefreshToken=rotated; HttpOnly'] }; },
+    render: (req, res) => { res.end(req.headers.cookie); },
+  }), origin = await listen(portal);
+  try {
+    const page = await fetch(origin + '/_next/ignore', { headers: { Cookie: 'clientRefreshToken=old' } }); await page.text();
+    const rendererOnly = createPortal({ apiBaseUrl: base + '/api', fetch: async () => Response.json({ code: 200, data: [] }), renew: async headers => {
+      headers.set('cookie', 'clientAccessToken=renewed'); return { requestHeaders: headers, setCookies: ['clientAccessToken=renewed; HttpOnly', 'clientRefreshToken=rotated; HttpOnly'] };
+    }, render: (req, res) => { res.end(req.headers.cookie); } });
+    const rendererOrigin = await listen(rendererOnly);
+    try {
+      const response = await fetch(rendererOrigin + '/profile', { headers: { Cookie: 'clientRefreshToken=old' } });
+      assert.equal(await response.text(), 'clientAccessToken=renewed'); assert.equal(response.headers.getSetCookie().length, 2);
+    } finally { await close(rendererOnly); }
+    const stream = await fetch(origin + '/api/events'), reader = stream.body.getReader();
+    assert.equal(new TextDecoder().decode((await reader.read()).value), 'data: first\n\n');
+    finish(); assert.equal(new TextDecoder().decode((await reader.read()).value), 'data: last\n\n');
+    await reader.cancel();
+  } finally { finish?.(); await close(portal); await close(upstream); }
+});

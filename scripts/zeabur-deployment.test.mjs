@@ -18,6 +18,7 @@ const valid = () => ({
   OPTIMUS_API_BASE_URL: 'http://core.test.internal:8084/api', OPTIMUS_API_URL: 'http://core.test.internal:8084/api',
   GATEWAY_PUBLIC_ORIGIN: 'http://core.test.internal:8084', AUTH_PUBLIC_ORIGIN: 'https://site.example.com',
   SITE_PUBLIC_URL: 'https://site.example.com', SITE_DOMAIN: 'https://admin.example.com',
+  MOSAIC_SERVICE_IDENTITY_SECRET: secret, MOSAIC_APP_ID: 'mosaic-site', MOSAIC_SERVICE_KEY: 'mosaic-site',
   MOSAIC_API_URL: 'http://core.test.internal:8084/api', MOSAIC_ADMIN_PUBLIC_URL: 'https://admin.example.com', MOSAIC_PORTAL_PUBLIC_URL: 'https://site.example.com',
 });
 

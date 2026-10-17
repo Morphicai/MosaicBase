@@ -29,6 +29,6 @@
 
 ## 5. 现有实现与说明
 
-- [博客页](../../../packages/optimus-next/src/app/[locale]/blog/page.tsx)（服务端渲染，带语言前缀；2026-10-06 接线完成）。
-- [当前 sitemap](../../../packages/optimus-next/src/app/sitemap.ts)。
+- [博客页](../../../packages/mosaic-site/src/app/[locale]/blog/page.tsx)（服务端渲染，带语言前缀；2026-10-06 接线完成）。
+- [当前 sitemap](../../../packages/mosaic-site/src/app/sitemap.ts)。
 - [现有内容 SDK](../../../packages/client-sdk/README.md)。

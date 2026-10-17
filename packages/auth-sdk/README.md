@@ -4,7 +4,7 @@ Framework-neutral client for the platform's Auth API. Construct one client for e
 
 Use the current workspace/build artifacts described in the [SDK guide](../../docs/SDK.md); a public registry release is not assumed. Portal's `/docs/api/auth` contains current bilingual browser, server and React integration examples.
 
-The selected Auth MF exposes `createSdk` at `./sdk` in separate browser/Node manifests. Build with `pnpm --filter @mosaic-base/auth-sdk build:mf`; factories reuse AuthClient/ServerAuthClient and require injected `platform.http` plus `capabilityOptions['auth.client'].realmKey`. No Auth implementation is bundled into AuthUI. The existing Portal still has explicit app-owned package wiring until its Shell migration; new Shell consumers use MF.
+The selected Auth MF exposes `createSdk` at `./sdk` in separate browser/Node manifests. Build with `pnpm --filter @mosaic-base/auth-sdk build:mf`; factories reuse AuthClient/ServerAuthClient and require injected `platform.http` plus `capabilityOptions['auth.client'].realmKey`. No Auth implementation is bundled into AuthUI. The independent reference site uses the selected MF instances in SSR, browser AuthUI and the Portal writable response boundary.
 
 ```ts
 import type { AuthClient } from '@mosaic-base/auth-sdk';
