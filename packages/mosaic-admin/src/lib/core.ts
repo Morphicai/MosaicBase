@@ -5,6 +5,8 @@ export const LOCALE_COOKIE = "mosaic_admin_locale";
 export type LoginProtection = { challengeRequired: boolean; retryAfterSeconds: number };
 export type CoreFailure = "unavailable" | "unauthenticated" | "forbidden" | "validation" | "invalidLogin" | "challengeRequired" | "loginRateLimited" | "disabledAccount" | "alreadyInstalled" | "notFound";
 export class CoreError extends Error {
+  failureCode?: string;
+  operationId?: string;
   constructor(public kind: CoreFailure, public status = 503, public backendCode?: number, public protection?: LoginProtection) { super(kind); }
 }
 export function publicOrigin() {
@@ -17,11 +19,11 @@ export function readToken(headers: Headers) {
   if (!value) return undefined;
   try { const token = decodeURIComponent(value.slice(SESSION_COOKIE.length + 1)); return /^[A-Za-z0-9_.-]{1,8192}$/.test(token) ? token : undefined; } catch { return undefined; }
 }
-export async function core<T>(path: string, token?: string, method = "GET", body?: unknown): Promise<T> {
+export async function core<T>(path: string, token?: string, method = "GET", body?: unknown, timeoutMs = 15000): Promise<T> {
   const base = (process.env.MOSAIC_API_URL || "http://localhost:8084/api").replace(/\/$/, "");
   let response: Response;
   try {
-    response = await fetch(base + "/" + path, { method, cache: "no-store", redirect: "follow",
+    response = await fetch(base + "/" + path, { method, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeoutMs),
       headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: "Bearer " + token } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}) });
   } catch { throw new CoreError("unavailable"); }
@@ -37,6 +39,14 @@ export async function core<T>(path: string, token?: string, method = "GET", body
     if (value.code === 200003) throw new CoreError("disabledAccount", 403);
     // 409 只有在安装接口上才表示「已初始化」；其它资源的 409（如 slug 冲突）要带着 Core 的原因往下走。
     if (response.status === 409 && path.startsWith("setup/")) throw new CoreError("alreadyInstalled", 409);
+    if (path.startsWith("system/storage") || path.startsWith("files/")) {
+      const error = new CoreError(response.status >= 500 ? "unavailable" : "validation", response.status >= 400 ? response.status : 502, value.code);
+      const detail = value.data && typeof value.data === "object" ? value.data as Record<string, unknown> : {};
+      const reason = detail.code ?? value.msg ?? value.message;
+      if (typeof reason === "string" && /^[A-Z][A-Z0-9_]{2,100}$/.test(reason)) { error.failureCode = reason; error.message = reason; }
+      if (typeof detail.operationId === "string" && /^[a-f0-9-]{36}$/.test(detail.operationId)) error.operationId = detail.operationId;
+      throw error;
+    }
     if (response.status >= 500) throw new CoreError("unavailable");
     // 向下透传 Core 的实际错误 code/msg，便于前端按业务原因提示
     const err = new CoreError("validation", response.status >= 400 && response.status < 500 ? response.status : 400, value.code);
@@ -176,11 +186,14 @@ function toMediaItem(value: unknown): MediaItem {
   if (!value || typeof value !== "object") throw new CoreError("unavailable");
   const row = value as Record<string, unknown>;
   if (!row.id || typeof row.fileKey !== "string" || !row.fileKey || typeof row.url !== "string" || typeof row.type !== "string" || !["public", "private"].includes(String(row.accessType)) || !Number.isFinite(Number(row.size))) throw new CoreError("unavailable");
+  if (!["draft", "enabled", "draining", "disabled", null].includes(row.storageState as any) || !["unbound", "pending", "ready", "deleting"].includes(String(row.status)) || !["admin", "client", null].includes(row.ownerKind as any) || typeof row.userId !== "string") throw new CoreError("unavailable");
   return {
     id: String(row.id), fileKey: row.fileKey,
     fileName: typeof row.originalName === "string" && row.originalName ? row.originalName : String(row.ossKey || row.fileKey),
     originalName: typeof row.originalName === "string" ? row.originalName : null,
     url: row.url, thumbnailUrl: typeof row.thumbnail_url === "string" && row.thumbnail_url ? row.thumbnail_url : undefined,
+    thumbnailContentUrl: typeof row.thumbnailContentUrl === "string" && row.ownerKind === "admin" ? `/api/media/${encodeURIComponent(String(row.id))}/content?variant=thumbnail` : undefined,
+    userId: row.userId, ownerKind: row.ownerKind as MediaItem["ownerKind"], status: row.status as MediaItem["status"], storageId: typeof row.storageId === "string" ? row.storageId : null, storageName: typeof row.storageName === "string" ? row.storageName : null, storageState: row.storageState as MediaItem["storageState"],
     size: Number(row.size), mimeType: row.type, accessType: row.accessType as "public" | "private",
     userAccount: typeof row.userAccount === "string" ? row.userAccount : "", createDate: typeof row.createDate === "string" ? row.createDate : undefined,
   };
@@ -215,8 +228,10 @@ export async function mediaUpload(token: string, form: FormData): Promise<MediaI
   } catch { throw new CoreError("unavailable"); }
   const value: any = await res.json().catch(() => null);
   if (!res.ok || !value || value.code !== 200 || !value.data) {
-    const err = new CoreError("validation", res.status >= 400 && res.status < 500 ? res.status : 400, value?.code);
-    err.message = (value?.msg as string) || "上传失败";
+    const err = new CoreError(res.status >= 500 ? "unavailable" : "validation", res.status >= 400 ? res.status : 502, value?.code);
+    const code = value?.data?.code ?? value?.msg;
+    if (typeof code === "string" && /^[A-Z][A-Z0-9_]{2,100}$/.test(code)) { err.failureCode = code; err.message = code; }
+    if (typeof value?.data?.operationId === "string" && /^[a-f0-9-]{36}$/.test(value.data.operationId)) err.operationId = value.data.operationId;
     throw err;
   }
   if (!Array.isArray(value.data) || !value.data[0]) throw new CoreError("unavailable");
@@ -402,15 +417,12 @@ export async function i18nImport(token: string, dto: { namespace: string; entrie
 // 浏览器的 <img src="/api/proxy/file/..."> 请求的是 mosaic-admin 自己的源，
 // 这里转发给 Core 的 /proxy/file。是否公开由 Core 判定（accessType=public），BFF 不放宽权限。
 
-const FILE_SEGMENT = /^[A-Za-z0-9._-]{1,200}$/;
-
 export async function publicFile(fileKey: string): Promise<Response> {
-  const segments = fileKey.split("/");
-  if (segments.length < 1 || segments.length > 6 || segments.some(s => s === "." || s === ".." || !FILE_SEGMENT.test(s))) throw new CoreError("validation", 400);
+  if (!fileKey || fileKey.length > 1024 || [".", ".."].includes(fileKey) || /[\x00-\x1f\x7f]/.test(fileKey) || Buffer.from(fileKey, "utf8").toString("utf8") !== fileKey) throw new CoreError("validation", 400);
   const base = (process.env.MOSAIC_API_URL || "http://localhost:8084/api").replace(/\/$/, "");
   let res: Response;
   try {
-    res = await fetch(base + "/proxy/file/" + segments.map(encodeURIComponent).join("/"), { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000) });
+    res = await fetch(base + "/proxy/file/" + encodeURIComponent(fileKey), { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000) });
   } catch { throw new CoreError("unavailable"); }
   if (res.status === 403 || res.status === 404) throw new CoreError(res.status === 403 ? "forbidden" : "notFound", res.status);
   if (!res.ok) throw new CoreError("unavailable");
@@ -420,11 +432,12 @@ export async function publicFile(fileKey: string): Promise<Response> {
   return new Response(await res.arrayBuffer(), { status: 200, headers });
 }
 /** Registered media only; Core verifies the actor and private ownership. */
-export async function mediaContent(token: string, id: string): Promise<Response> {
+export async function mediaContent(token: string, id: string, variant = "original"): Promise<Response> {
   if (!/^[1-9]\d*$/.test(id)) throw new CoreError("validation", 400);
+  if (!["original", "thumbnail"].includes(variant)) throw new CoreError("validation", 400);
   const base = (process.env.MOSAIC_API_URL || "http://localhost:8084/api").replace(/\/$/, "");
   let response: Response;
-  try { response = await fetch(`${base}/files/${id}/content`, { headers: { Authorization: "Bearer " + token }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000) }); }
+  try { response = await fetch(`${base}/files/${id}/content?variant=${variant}`, { headers: { Authorization: "Bearer " + token }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000) }); }
   catch { throw new CoreError("unavailable"); }
   if ([401, 403, 404].includes(response.status)) throw new CoreError(response.status === 401 ? "unauthenticated" : response.status === 403 ? "forbidden" : "notFound", response.status);
   if (!response.ok) throw new CoreError("unavailable");

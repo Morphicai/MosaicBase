@@ -1,7 +1,7 @@
 import { Readable } from "stream";
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, HeadBucketCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { ObjectAddress, ObjectPut, ObjectStorageDriver, UncertainObjectDelete, UncertainObjectWrite, assertObjectKey } from "./object-storage.driver";
+import { ObjectAddress, ObjectPut, ObjectStorageDriver, RejectedObjectWrite, UncertainObjectDelete, UncertainObjectWrite, assertObjectKey } from "./object-storage.driver";
 import { StorageLocator, StorageRuntimeOptions } from "./storage.entity";
 import { StorageSecret } from "./storage-credential.service";
 import { FileNotFoundException, StorageException, StorageErrorType } from "./exceptions/storage.exception";
@@ -17,6 +17,7 @@ export class S3StorageService implements ObjectStorageDriver {
     private async send(command: any): Promise<any> {
         try { return await this.client.send(command, { abortSignal: AbortSignal.timeout(15000) }); }
         catch (error) {
+            if (command instanceof PutObjectCommand && error?.$metadata?.httpStatusCode >= 400 && error.$metadata.httpStatusCode < 500) throw new RejectedObjectWrite(error.$metadata.httpStatusCode);
             if (error?.$metadata?.httpStatusCode === 404) throw new FileNotFoundException("object");
             if (command instanceof PutObjectCommand && (!error?.$metadata?.httpStatusCode || error.$metadata.httpStatusCode >= 500)) throw new UncertainObjectWrite();
             if (command instanceof DeleteObjectCommand && (!error?.$metadata?.httpStatusCode || error.$metadata.httpStatusCode >= 500)) throw new UncertainObjectDelete();

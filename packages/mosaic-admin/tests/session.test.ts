@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { handleApi } from "../src/lib/server-api";
 import { adminPlaneProxy } from "../src/lib/embed";
 import { SESSION_COOKIE } from "../src/lib/core";
+import { publicFile } from "../src/lib/core";
 import { defaultSiteConfig } from "@mosaic-base/site-contract";
 let siteConfig = defaultSiteConfig(), siteWrites = 0;
 let disputeReview: unknown;
@@ -16,6 +17,7 @@ let gatewayCookie="", gatewayAuthorization="";
 let embedTrust = "third-party";
 let setupPayload: Record<string, unknown> = {};
 let mediaUploadBody = "";
+let mediaProxyPath = "", mediaContentPath = "";
 let userWrite: Record<string, unknown> = {};
 let ownProfile: Record<string, string> = {}, personalPassword: Record<string, string> = {};
 let loginCode = 200002;
@@ -26,6 +28,7 @@ before(async()=>{
   upstream = createServer(async(req,res)=>{
     const chunks: Buffer[]=[];for await(const chunk of req)chunks.push(Buffer.from(chunk));
     const route = new URL(req.url!, "http://fixture").pathname;
+    if(route.startsWith("/api/proxy/file/")){mediaProxyPath=req.url!;res.writeHead(200,{"Content-Type":"image/png","Cache-Control":"public, max-age=0, must-revalidate"});res.end(Buffer.from([137,80,78,71]));return;}
     const ok=(data: unknown, status=200)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify({code:200,data}));};
     if(state==="unavailable"){res.writeHead(503,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:503}));return;}
     if(route==="/api/setup/status")return ok({isInitialized:initialized,databaseStatus:{connected:state!=="database-down"},apiStatus:{status:"ok"}});
@@ -46,11 +49,11 @@ before(async()=>{
       return ok(null);
     }
     if(route==="/api/site"){if(req.method==="PUT"){siteWrites++;siteConfig=JSON.parse(Buffer.concat(chunks).toString());}return ok(siteConfig);}
-    if(route==="/api/files/list"){if(req.url?.includes("malformed"))return ok({items:[]});return ok({list:[{id:51,ossKey:"fixture.png",originalName:"Original.png",fileKey:"e2e/admin-media/fixture.png",size:4,type:"image/png",url:"/api/proxy/file/e2e/admin-media/fixture.png",accessType:"public"}],total:1,page:1,pageSize:12,totalPages:1});}
-    if(route==="/api/files/51/content"){res.writeHead(200,{"Content-Type":"image/png","Cache-Control":"public, max-age=3600","Set-Cookie":"unexpected=upstream"});res.end(Buffer.from([137,80,78,71,0,255,128]));return;}
+    if(route==="/api/files/list"){if(req.url?.includes("malformed"))return ok({items:[]});return ok({list:[{id:51,ossKey:"fixture.png",originalName:"Original.png",fileKey:"e2e/admin-media/fixture.png",size:4,type:"image/png",url:"/api/proxy/file/e2e/admin-media/fixture.png",accessType:"public",userId:"1",ownerKind:"admin",status:"ready",storageId:"local-1",storageName:"Local fixture",storageState:"enabled",thumbnailContentUrl:"/api/files/51/content?variant=thumbnail"}],total:1,page:1,pageSize:12,totalPages:1});}
+    if(route==="/api/files/51/content"){mediaContentPath=req.url!;res.writeHead(200,{"Content-Type":"image/png","Cache-Control":"public, max-age=3600","Set-Cookie":"unexpected=upstream"});res.end(Buffer.from([137,80,78,71,0,255,128]));return;}
     if(route==="/api/files/52/content"){res.writeHead(403,{"Content-Type":"application/json"});res.end(JSON.stringify({code:403}));return;}
     if(route==="/api/files/53/content"){res.writeHead(200,{"Content-Type":"text/html","Content-Disposition":"inline; filename=unsafe.html"});res.end('<html>attachment</html>');return;}
-    if(route==="/api/files/upload"){mediaUploadBody=Buffer.concat(chunks).toString();return ok([{id:51,originalName:"fixture.png",fileKey:"fixture.png",size:4,type:"image/png",url:"/api/proxy/file/fixture.png",accessType:"private"}]);}
+    if(route==="/api/files/upload"){mediaUploadBody=Buffer.concat(chunks).toString();return ok([{id:51,originalName:"fixture.png",fileKey:"fixture.png",size:4,type:"image/png",url:"/api/proxy/file/fixture.png",accessType:"private",userId:"1",ownerKind:"admin",status:"ready",storageId:"local-1",storageName:"Local fixture",storageState:"enabled"}]);}
     if(route==="/api/user" && req.method==="PUT"){userWrite=JSON.parse(Buffer.concat(chunks).toString());return ok(null);}
     if(route==="/api/register"){userWrite=JSON.parse(Buffer.concat(chunks).toString());return ok({id:"51",...userWrite});}
     if(route==="/api/user/password/reset/51")return ok({temporaryPassword:"fixture-temporary-value"});
@@ -293,6 +296,16 @@ test("media adapters preserve the complete storage key and reject incompatible l
   permissions=["platform:file:read"];
   const response=await fetch(url+"/api/media",{headers:auth});assert.equal(response.status,200);const page=await response.json();assert.equal(page.items[0].fileKey,"e2e/admin-media/fixture.png");assert.equal(page.items[0].fileName,"Original.png");
   assert.equal((await fetch(url+"/api/media?keyword=malformed",{headers:auth})).status,503);
+});
+test("public proxy keys preserve UTF-8, percent signs and slashes through a single encoding boundary",async()=>{
+  const key="legacy/中文/%2F/Case.png", response=await publicFile(key);
+  assert.equal(response.status,200);assert.equal(mediaProxyPath,"/api/proxy/file/"+encodeURIComponent(key));
+  await assert.rejects(publicFile(".."), {status:400});
+});
+test("private thumbnail reads constrain the variant and preserve the authenticated byte path",async()=>{
+  permissions=["platform:file:read"];
+  const response=await fetch(url+"/api/media/51/content?variant=thumbnail",{headers:auth});assert.equal(response.status,200);assert.equal(mediaContentPath,"/api/files/51/content?variant=thumbnail");
+  assert.equal((await fetch(url+"/api/media/51/content?variant=other",{headers:auth})).status,400);
 });
 
 

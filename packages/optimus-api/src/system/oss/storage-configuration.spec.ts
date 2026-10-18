@@ -9,7 +9,7 @@ import { StorageCredentialService } from "./storage-credential.service";
 import { StorageRegistry } from "./storage-registry.service";
 import { StorageConfigurationService } from "./storage-configuration.service";
 import { validateStorageLocator, validateRuntime } from "./storage-deployment";
-import { UncertainObjectWrite } from "./object-storage.driver";
+import { RejectedObjectWrite, UncertainObjectWrite } from "./object-storage.driver";
 
 const actor = { kind: "admin" as const, userId: "1", account: "admin" };
 const params = () => ({ uploadId: randomUUID(), purpose: "media" as const, business: "test", accessType: "public" as const, needThumbnail: true });
@@ -59,7 +59,9 @@ describe("storage configuration and lifecycle", () => {
         const failed = jest.spyOn(fixture.registry, "acquire").mockImplementation(async (target, revision, kind) => { const lease = await originalAcquire(target, revision, kind); return { ...lease, driver: { ...lease.driver, put: async () => { throw new Error("Synthetic probe denied"); }, delete: lease.driver.delete.bind(lease.driver) } as any }; });
         expect((await fixture.configuration.test(connection.storageId, next.revisionId, actor.userId)).passed).toBe(false);
         failed.mockRestore();
-        expect((await fixture.configuration.snapshot()).connections[0].activeRevisionId).toBe(connection.activeRevisionId);
+        const afterFailure = (await fixture.configuration.snapshot()).connections[0];
+        expect(afterFailure.activeRevisionId).toBe(connection.activeRevisionId);
+        expect(afterFailure.health).toBe(connection.health);
         await fixture.tx.run(async (manager, policy) => { policy.rules.media = randomUUID(); });
         await expect(fixture.files.upload(imageFile(), params(), actor)).rejects.toThrow("STORAGE_CONNECTION_UNAVAILABLE");
     });
@@ -153,6 +155,16 @@ describe("storage configuration and lifecycle", () => {
         lease.release();
         await fixture.configuration.remove(connection.storageId, state.configRevision);
         expect((await fixture.configuration.snapshot()).connections).toHaveLength(1);
+    });
+    it("does not invent pending cleanup after a rejected candidate write that created no objects", async () => {
+        const snapshot = await fixture.configuration.snapshot(), connection = snapshot.connections[0];
+        const candidate = await fixture.configuration.candidate(connection.storageId, { expectedRowRevision: connection.rowRevision }, "1"), acquire = fixture.registry.acquire.bind(fixture.registry), deletes = jest.fn();
+        jest.spyOn(fixture.registry, "acquire").mockImplementation(async (target, revision, kind) => { const lease = await acquire(target, revision, kind); return { ...lease, driver: { ...lease.driver, put: async () => { throw new RejectedObjectWrite(403); }, delete: deletes } as any }; });
+        const result = await fixture.configuration.test(connection.storageId, candidate.revisionId, "1");
+        expect(result.passed).toBe(false); expect(result.cleanupPending).toBe(false); expect(deletes).not.toHaveBeenCalled();
+        const operation = await fixture.db.getRepository(StorageOperation).findOneOrFail(result.operationId);
+        expect(operation.status).toBe("complete"); expect(operation.objects).toEqual([]);
+        expect((await fixture.configuration.snapshot()).connections[0].health).toBe(connection.health);
     });
 });
 

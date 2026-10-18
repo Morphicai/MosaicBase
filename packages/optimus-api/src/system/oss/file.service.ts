@@ -13,7 +13,7 @@ import { fileKeyDigest, publicFileUrl } from "./file-key";
 import { UploadExtraParamsDto } from "./dto/upload-file-oss.dto";
 import { validateUpload } from "./utils/upload-validation";
 import { jpegThumbnail } from "./utils/jpeg-thumbnail";
-import { UncertainObjectWrite } from "./object-storage.driver";
+import { RejectedObjectWrite, UncertainObjectWrite } from "./object-storage.driver";
 
 const hash = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
 
@@ -67,12 +67,15 @@ export class FileService {
         });
         if ("existing" in admission) return admission.existing;
         const leases = [];
+        const attempted: StoredObject[] = [];
         try {
             // Hold every location lease through metadata publication/compensation admission.
             // A configuration rotation cannot retire the original client between the two writes.
             for (const object of admission.objects) leases.push(await this.registry.acquire(admission.connection, admission.revision, object.locationKind));
             for (let index = 0; index < admission.objects.length; index++) {
                 const object = admission.objects[index], lease = leases[index];
+                const { objectKey, locationKind, contentType, size, checksum } = object;
+                attempted.push({ objectKey, locationKind, contentType, size, checksum });
                 await lease.driver.put({ ...object, bytes: admission.bytes[index].buffer });
                 if ((await lease.driver.head(object)).size !== object.size) throw new Error("Uploaded object size mismatch");
             }
@@ -84,10 +87,15 @@ export class FileService {
                 return this.catalog.project(await manager.getRepository(OssEntity).findOneOrFail(admission.record.id), manager);
             });
         } catch (error) {
+            if (error instanceof RejectedObjectWrite) attempted.pop();
             await this.tx.run(async manager => {
-                await manager.getRepository(StorageOperation).update(admission.operationId, { status: error instanceof UncertainObjectWrite ? "attention" : "pending_cleanup", errorCode: error instanceof UncertainObjectWrite ? "UPSTREAM_RESULT_UNKNOWN" : "UPLOAD_UNCONFIRMED", leaseToken: null, leaseUntil: error instanceof UncertainObjectWrite ? Date.now() + 180000 : null, nextAttemptAt: Date.now() + 30000 });
+                if (!attempted.length) {
+                    await manager.getRepository(MediaObject).delete({ fileId: admission.record.id });
+                    await manager.getRepository(StorageOperation).update(admission.operationId, { fileId: null, objects: [], status: "complete", completedAt: Date.now(), errorCode: error instanceof RejectedObjectWrite ? "STORAGE_WRITE_REJECTED" : "UPLOAD_UNCONFIRMED", leaseToken: null, leaseUntil: null });
+                    await manager.getRepository(OssEntity).delete(admission.record.id);
+                } else await manager.getRepository(StorageOperation).update(admission.operationId, { objects: attempted, status: error instanceof UncertainObjectWrite ? "attention" : "pending_cleanup", errorCode: error instanceof UncertainObjectWrite ? "UPSTREAM_RESULT_UNKNOWN" : "UPLOAD_UNCONFIRMED", leaseToken: null, leaseUntil: error instanceof UncertainObjectWrite ? Date.now() + 180000 : null, nextAttemptAt: Date.now() + 30000 });
             });
-            throw new ServiceUnavailableException({ message: error instanceof UncertainObjectWrite ? "UPLOAD_RESULT_UNKNOWN" : "UPLOAD_CLEANUP_PENDING", operationId: admission.operationId });
+            throw new ServiceUnavailableException({ message: error instanceof RejectedObjectWrite ? "STORAGE_WRITE_REJECTED" : error instanceof UncertainObjectWrite ? "UPLOAD_RESULT_UNKNOWN" : "UPLOAD_CLEANUP_PENDING", operationId: admission.operationId });
         } finally { for (const lease of leases) lease.release(); }
     }
 

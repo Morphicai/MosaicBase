@@ -104,14 +104,15 @@ export function createServiceIdentity(apiBaseUrl: string, serviceKey: string,
 // A service must never receive the platform master secret.`,
   media: `import { PlatformClient } from '@mosaic-base/platform-client';
 
-export async function uploadImage(apiBaseUrl: string, userToken: string, buffer: Buffer) {
+export async function uploadImage(apiBaseUrl: string, userToken: string, buffer: Buffer, uploadId: string) {
   const platform = new PlatformClient({ baseUrl: apiBaseUrl });
   return platform.uploadFile(
     { buffer, mimetype: 'image/png', originalname: 'diagram.png' },
-    { token: userToken, business: 'article-image' },
+    { token: userToken, uploadId, business: 'user-media', needThumbnail: true },
   );
 }
-// Node server only. Authorization remains tied to the requesting user.`,
+// Node server only. Reuse uploadId for an explicit retry of the same bytes.
+// Client uploads stay private; use contentUrl or platform.downloadFile(id, { token }).`,
   embed: `import { init, onContextChange, requestToken } from '@mosaic-base/admin-embed';
 
 export async function connectAdministration() {

@@ -68,11 +68,18 @@ export type CategoryInput = {
 
 export type MediaItem = {
   id: string;
-  fileKey: string;      // Core 返回 ossKey
+  fileKey: string;
   fileName: string;     // 显示名：上传时的原始文件名；历史记录没有原名时回退到存储键名
   originalName?: string | null; // 原始文件名（UTF-8）；null 表示历史记录
-  url: string;          // Core 返回 url（memory:// 或 provider 实际 URL）
+  url: string;
   thumbnailUrl?: string;
+  thumbnailContentUrl?: string;
+  userId: string;
+  ownerKind: "admin" | "client" | null;
+  status: "unbound" | "pending" | "ready" | "deleting";
+  storageId: string | null;
+  storageName: string | null;
+  storageState: "draft" | "enabled" | "draining" | "disabled" | null;
   size: number;
   mimeType: string;     // Core 返回 type
   accessType: "public" | "private";

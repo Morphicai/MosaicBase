@@ -22,5 +22,5 @@ export default async function NewArticlePage() {
     return <StatusPanel t={t} kind={error instanceof CoreError && error.kind === "forbidden" ? "forbidden" : "unavailable"} retry="/articles/editor/new" />;
   }
 
-  return <ArticleEditorForm mode="create" categories={categories} languages={languages} canWrite={entry.user.perms.some(p => matches(p, "platform:content:write"))} />;
+  return <ArticleEditorForm mode="create" categories={categories} languages={languages} canWrite={entry.user.perms.some(p => matches(p, "platform:content:write"))} canReadMedia={entry.user.perms.some(p => matches(p, "platform:file:read"))} canUploadMedia={entry.user.perms.some(p => matches(p, "platform:file:write"))} />;
 }

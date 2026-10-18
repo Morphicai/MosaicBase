@@ -3,7 +3,7 @@ import { AddressInfo } from "net";
 import { S3StorageService } from "./s3-storage.service";
 import { streamBytes } from "./test-helpers/storage-fixture";
 import { FileNotFoundException } from "./exceptions/storage.exception";
-import { UncertainObjectDelete, UncertainObjectWrite } from "./object-storage.driver";
+import { RejectedObjectWrite, UncertainObjectDelete, UncertainObjectWrite } from "./object-storage.driver";
 
 describe("S3 object protocol (HTTP fixture, not a cloud account)", () => {
     let server: Server, endpoint: string;
@@ -41,6 +41,7 @@ describe("S3 object protocol (HTTP fixture, not a cloud account)", () => {
             expect((await service.head(thumbnail)).size).toBe(9);
             await service.delete(thumbnail);
             await expect(service.head({ ...original, objectKey: "denied" })).rejects.toThrow("HTTP 403");
+            await expect(service.put({ ...original, objectKey: "denied", bytes: Buffer.from("data"), contentType: "text/plain" })).rejects.toBeInstanceOf(RejectedObjectWrite);
             expect(observed.every(item => !item.acl)).toBe(true);
             expect(observed.some(item => item.authorization.startsWith("AWS4-HMAC-SHA256"))).toBe(true);
         } finally { service.destroy(); }

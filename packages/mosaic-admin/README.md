@@ -37,11 +37,20 @@ pnpm dev:admin
 | `/users`、`/roles`、`/client-users` | 管理账号、角色资源授权与 C 端用户 |
 | `/auth-providers` | 超级管理员认证来源接入、项目发布和高级管理 |
 | `/services` | 服务目录、运行状态、声明审批、安装失败/重试与事件 |
+| `/storage` | 存储连接、候选测试/应用、默认/用途上传位置及待处理操作 |
 | `/embed/{key}` | 按入口权限显示的动态应用菜单和真实子应用宿主 |
 
 UI 语言通过本地中英文 JSON 切换，独立于文章内容语言。主题使用中性色语义变量与浅深模式，Logo 复用 [B2 品牌资产](../../docs/BRAND.md)。
 
 组件来自[官方 shadcn new-york-v4 registry](src/components/ui/SOURCE.md)，许可在 [LICENSE.md](src/components/ui/LICENSE.md)。组件放在 `src/components/ui`，应用表单、侧栏和列表共同使用；新增页面复用这些组件和 `globals.css` 的语义变量。
+
+存储使用独立的`platform:storage:read/write`，媒体读写权限不授予连接或凭据管理。连接位置创建后固定；先测试确切候选，再明确应用。密钥只在表单提交时写入，回读和SSR属性不含原值。使用边界和部署约束见[存储指南](../../docs/STORAGE.md)。
+
+## 开发观测与敏感入口
+
+Harness仅在开发模式启用。当前`HarnessScript`接口没有按请求屏蔽正文的配置，`@harness-fe/runtime@4.5.2`的`stop()`也不会移除已安装的浏览器采集hook。共用[观测边界](src/components/development-observation-boundary.tsx)因此对存储、认证、账号、个人改密、登录和Setup入口关闭浏览器采集；从已观测页面进入时通过新文档隔离原运行时，保留其他页面的开发调试。
+
+新增会提交或显示秘密的工作区时，同步更新该边界，并验证从普通页面软导航进入后没有旧采集实例。敏感表单使用隔离Playwright会话检验；截图中的密钥字段必须隐藏值，日志和验收产物只记录安全摘要。生产构建不渲染Harness脚本。
 
 ## 会话与权限
 

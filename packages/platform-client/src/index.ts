@@ -28,7 +28,8 @@ interface Envelope<T> {
  * 平台**返回了**响应但业务失败（code != 200 / 关键字段缺失）。
  *
  * 与网络/超时失败分开：后者按原始错误抛出，不包装。
- * "平台说不行" 和 "没能问到平台" 是两回事——前者重试没用，后者可能值得重试。
+ * storage failureCode/operationId distinguish conflicts, pending cleanup and unknown results.
+ * Explicit upload retries retain the same uploadId; callers decide when to start a new operation.
  */
 export class PlatformApiError extends Error {
     readonly endpoint: string;
@@ -36,13 +37,17 @@ export class PlatformApiError extends Error {
     readonly status: number;
     /** 响应体里的业务 code，缺失时为 undefined */
     readonly code?: number;
+    readonly failureCode?: string;
+    readonly operationId?: string;
 
-    constructor(endpoint: string, status: number, code: number | undefined, message: string) {
+    constructor(endpoint: string, status: number, code: number | undefined, message: string, detail?: { code?: unknown; operationId?: unknown }) {
         super(message);
         this.name = "PlatformApiError";
         this.endpoint = endpoint;
         this.status = status;
         this.code = code;
+        if (typeof detail?.code === "string" && /^[A-Z][A-Z0-9_]{2,100}$/.test(detail.code)) this.failureCode = detail.code;
+        if (typeof detail?.operationId === "string" && /^[a-f0-9-]{36}$/.test(detail.operationId)) this.operationId = detail.operationId;
     }
 }
 
@@ -93,6 +98,7 @@ export interface UploadedFile {
     size: number;
     mimeType: string;
     status: "ready";
+    storageState: "draft" | "enabled" | "draining" | "disabled";
 }
 
 export interface ShortLinkOptions {
@@ -215,12 +221,12 @@ export class PlatformClient {
         });
 
         const first = Array.isArray(record) ? record[0] : undefined;
-        if (!first || !Number.isSafeInteger(Number(first.id)) || !pickString(first, "contentUrl") || !pickString(first, "fileKey") || !pickString(first, "storageId") || first.status !== "ready" || !Number.isFinite(first.size)) {
+        if (!first || !Number.isSafeInteger(Number(first.id)) || Number(first.id) < 1 || !pickString(first, "contentUrl") || !pickString(first, "fileKey") || !pickString(first, "storageId") || !pickString(first, "storageName") || !pickString(first, "type") || first.status !== "ready" || !["draft", "enabled", "draining", "disabled"].includes(String(first.storageState)) || !Number.isFinite(first.size)) {
             throw new PlatformApiError("/files/client-upload", 200, 200, "上传结果缺少已确认的媒体信息");
         }
         return {
             id: Number(first.id), contentUrl: pickString(first, "contentUrl")!, thumbnailContentUrl: pickString(first, "thumbnailContentUrl"), publicUrl: pickString(first, "url"),
-            fileKey: pickString(first, "fileKey")!, storageId: pickString(first, "storageId")!, storageName: pickString(first, "storageName") || "", size: Number(first.size), mimeType: pickString(first, "type") || "application/octet-stream", status: "ready",
+            fileKey: pickString(first, "fileKey")!, storageId: pickString(first, "storageId")!, storageName: pickString(first, "storageName")!, size: Number(first.size), mimeType: pickString(first, "type")!, status: "ready", storageState: first.storageState as UploadedFile["storageState"],
         };
     }
 
@@ -230,7 +236,10 @@ export class PlatformClient {
         if (!Number.isSafeInteger(fileId) || fileId < 1) throw new Error("Invalid file id");
         const endpoint = `/files/${fileId}/client-content?variant=${options.variant || "original"}`;
         const response = await fetch(this.baseUrl + endpoint, { headers: { Authorization: `Bearer ${options.token}` }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(this.uploadTimeoutMs) });
-        if (!response.ok) throw new PlatformApiError(endpoint, response.status, response.status, "媒体读取失败");
+        if (!response.ok) {
+            const error = await response.json().catch(() => null) as Envelope<{ code?: unknown; operationId?: unknown }> | null;
+            throw new PlatformApiError(endpoint, response.status, error?.code, error?.msg || "媒体读取失败", error?.data);
+        }
         return { bytes: new Uint8Array(await response.arrayBuffer()), contentType: response.headers.get("content-type") || "application/octet-stream" };
     }
 
@@ -345,12 +354,13 @@ export class PlatformClient {
         // 响应体不是 JSON（网关 HTML 错误页、502 之类）也要给出可诊断的错误，
         // 而不是抛一个 "Unexpected token <" 让人去猜
         const body = (await res.json().catch(() => null)) as Envelope<T> | null;
-        if (!body || body.code !== 200) {
+        if (!res.ok || !body || body.code !== 200) {
             throw new PlatformApiError(
                 endpoint,
                 res.status,
                 body?.code,
                 body?.msg || `平台接口调用失败(HTTP ${res.status})`,
+                body?.data && typeof body.data === "object" ? body.data as { code?: unknown; operationId?: unknown } : undefined,
             );
         }
         return body.data;

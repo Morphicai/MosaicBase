@@ -42,7 +42,7 @@ test("缺 baseUrl 直接构造失败", () => {
 });
 
 // —— 上传与私有读取 ——
-const uploaded = { id: 7, contentUrl: "/api/files/7/client-content", thumbnailContentUrl: "/api/files/7/client-content?variant=thumbnail", fileKey: "opaque", storageId: "connection-a", storageName: "A", status: "ready", type: "image/png", size: 3, url: "" };
+const uploaded = { id: 7, contentUrl: "/api/files/7/client-content", thumbnailContentUrl: "/api/files/7/client-content?variant=thumbnail", fileKey: "opaque", storageId: "connection-a", storageName: "A", storageState: "enabled", status: "ready", type: "image/png", size: 3, url: "" };
 test("private uploads return authenticated content and explicit connection metadata without raw provider data", async () => {
     mockFetch(async () => ok([uploaded]));
     const result = await client().uploadFile(file, { token: "ct" });
@@ -97,6 +97,15 @@ test("client private reads forward the user's token and return actual bytes", as
 test("private read denial stays an explicit API error", async () => {
     mockFetch(async () => fail(403, "forbidden", 403));
     await assert.rejects(() => client().downloadFile(7, { token: "other" }), (error: unknown) => error instanceof PlatformApiError && error.status === 403);
+});
+test("upload cleanup errors preserve the safe reason and operation id for an explicit retry", async () => {
+    const operationId = "c8a7c73b-22ef-4e50-862b-cb2f4c39f880";
+    mockFetch(async () => new Response(JSON.stringify({ code: 503, msg: "UPLOAD_CLEANUP_PENDING", data: { code: "UPLOAD_CLEANUP_PENDING", operationId, credentials: "must-not-copy" } }), { status: 503 }));
+    await assert.rejects(() => client().uploadFile(file, { token: "ct", uploadId: operationId }), (error: unknown) => error instanceof PlatformApiError && error.status === 503 && error.failureCode === "UPLOAD_CLEANUP_PENDING" && error.operationId === operationId && !("credentials" in error));
+});
+test("a non-successful HTTP status cannot become a successful upload through a code 200 envelope", async () => {
+    mockFetch(async () => new Response(JSON.stringify({ code: 200, data: [uploaded] }), { status: 503 }));
+    await assert.rejects(() => client().uploadFile(file, { token: "ct" }), (error: unknown) => error instanceof PlatformApiError && error.status === 503);
 });
 
 // —— 短链 ——

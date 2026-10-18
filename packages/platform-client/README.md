@@ -12,12 +12,13 @@ pnpm --filter @mosaic-base/platform-client build
 ```
 
 ```ts
+import { randomUUID } from "node:crypto";
 import { PlatformClient, extractClientToken } from "@mosaic-base/platform-client";
 
 const platform = new PlatformClient({ baseUrl: process.env.MOSAIC_API_URL! }); // 如 http://core:8084/api
 
 // 上传（以发起者用户的身份；显式重试应复用 operationId）
-const operationId = crypto.randomUUID();
+const operationId = randomUUID();
 const token = extractClientToken(req)!;
 const media = await platform.uploadFile(
     { buffer: file.buffer, mimetype: file.mimetype, originalname: file.originalname },
@@ -42,7 +43,7 @@ const { rootDomain } = await platform.getEnvironment();
 需要绝对地址时用 `getEnvironment().rootDomain` 自己拼。
 
 **2. 上传结果区分公开地址与私有内容。**
-客户端上传固定为 `client-media` 用途和私有访问，返回 `id`、`contentUrl`、可选 `thumbnailContentUrl`、`storageId/storageName`、文件类型和大小。使用 `downloadFile(id, { token, variant })` 读取真实字节，仍校验用户、realm和连接状态。SDK不暴露供应商密钥或原始记录，也不选择bucket/provider。`publicUrl`仅在平台明确返回公开媒体时存在。
+客户端上传固定为 `client-media` 用途和私有访问，返回 `id`、`contentUrl`、可选 `thumbnailContentUrl`、`storageId/storageName/storageState`、文件类型和大小。使用 `downloadFile(id, { token, variant })` 读取真实字节，仍校验用户、realm和连接状态。SDK不暴露供应商密钥或原始记录，也不选择bucket/provider。`publicUrl`仅在平台明确返回公开媒体时存在。
 
 **3. 错误分两类，重试策略不同。**
 - `PlatformApiError`：平台**返回了**响应但业务失败（带 `endpoint` / `status` / `code`）。应按状态处理；409表示操作冲突或仍在进行，503可能保留待清理操作
@@ -71,3 +72,11 @@ clientAccessToken），一个匿名，**没有一个吃 service token**。加个
 pnpm build   # tsc
 pnpm test    # 先编译，再用 node 原生 test runner 跑 dist
 ```
+
+## 多连接与失败恢复
+
+上传位置由Core按固定的client-media用途选择；SDK不传provider、bucket或对象键。之后读取始终按文件登记的连接定位，切换默认连接不会改写历史地址。
+
+`PlatformApiError`除HTTP `status`和业务 `code`外，可携带安全的`failureCode/operationId`。网络响应丢失时复用相同uploadId；409可能表示操作进行中，503的`UPLOAD_CLEANUP_PENDING/UPLOAD_RESULT_UNKNOWN`表示尚未确认可用，应保留操作身份并等待或由存储管理员处理。完成结果至少保留24小时。
+
+`STORAGE_WRITE_REJECTED`表示上游明确拒绝写入。管理员修正权限或凭据后，可明确开启新的上传操作；SDK不会悄悄替换旧操作的连接/修订。已成功后被删除的文件不会因旧uploadId重发自动重建。

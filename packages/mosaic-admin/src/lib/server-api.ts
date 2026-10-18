@@ -1,6 +1,7 @@
 import { embedApi } from "./embed";
 import { serviceManagement } from "./service-management";
 import { authManagement } from "./auth-management";
+import { storageManagement } from "./storage-management";
 import { matches } from "@mosaic-base/permission";
 import { core, currentAdmin, publicFile, mediaContent, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, i18nNamespaces, i18nListEntries, i18nCreateEntry, i18nUpdateEntry, i18nDeleteEntry, i18nListMissing, i18nWriteTranslation, i18nExport, i18nImport, I18N_READ, I18N_WRITE } from "./core";
 const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, { status, headers: { "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) } });
@@ -74,6 +75,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     if (route.startsWith("embed/")) return await embedApi(request, route, user, token!);
     if (route === "services" || route.startsWith("services/") || route.startsWith("federation/") || route === "events") return await serviceManagement(request, route, user, token!, publicOrigin());
     if (route.startsWith("auth/")) return await authManagement(request, route, user, token!, publicOrigin());
+    if (route === "storage" || route.startsWith("storage/")) return await storageManagement(request, route, user, token!, publicOrigin());
 
     if (route === "me" && method === "GET") return json(user);
     if (route === "articles" && method === "GET") {
@@ -98,7 +100,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     const mediaContentMatch = /^media\/(\d+)\/content$/.exec(route);
     if (mediaContentMatch && method === "GET") {
       requirePerm(user, FILE_READ);
-      return await mediaContent(token!, mediaContentMatch[1]);
+      return await mediaContent(token!, mediaContentMatch[1], new URL(request.url).searchParams.get("variant") || "original");
     }
     if (route === "media" && method === "GET") {
       requirePerm(user, FILE_READ);
@@ -417,6 +419,8 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     if (failure.kind === "unauthenticated") { try { cookie = sessionHeader("", 0); } catch {} }
     const bodyOut: Record<string, unknown> = { error: failure.kind };
     if (failure.protection) bodyOut.protection = failure.protection;
+    if (failure.failureCode) bodyOut.failureCode = failure.failureCode;
+    if (failure.operationId) bodyOut.operationId = failure.operationId;
     const backendCode = (error as any)?.code;
     if (backendCode !== undefined) bodyOut.backendCode = backendCode;
     const msg = (error as any)?.message;

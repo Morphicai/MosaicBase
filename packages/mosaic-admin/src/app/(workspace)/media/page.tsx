@@ -55,7 +55,7 @@ export default async function MediaPage({ searchParams }: { searchParams: Promis
         {(keyword || accessType) && <a href="/media" className="text-sm text-muted-foreground hover:underline">{text("admin.ui.clear")}</a>}
       </form>
 
-      <MediaGrid page={page} canWrite={canWrite} />
+      <MediaGrid page={page} canWrite={canWrite} currentAdminId={entry.user.id} />
 
       {page.totalPages > 1 && (
         <div className="flex items-center justify-between text-sm text-muted-foreground">

@@ -26,5 +26,5 @@ export default async function EditArticlePage({ params, searchParams }: { params
     return <StatusPanel t={t} kind={error instanceof CoreError && error.kind === "forbidden" ? "forbidden" : "unavailable"} retry={`/articles/editor/${id}`} />;
   }
 
-  return <ArticleEditorForm mode="edit" initial={initial} categories={categories.items} groupPeers={groupPeers} languages={languages} initialNotice={query.translation === "created" ? text("admin.ui.translationdraftcreatedtranslatethecopiedtitle") : ""} canWrite={entry.user.perms.some(p => matches(p, "platform:content:write"))} />;
+  return <ArticleEditorForm mode="edit" initial={initial} categories={categories.items} groupPeers={groupPeers} languages={languages} initialNotice={query.translation === "created" ? text("admin.ui.translationdraftcreatedtranslatethecopiedtitle") : ""} canWrite={entry.user.perms.some(p => matches(p, "platform:content:write"))} canReadMedia={entry.user.perms.some(p => matches(p, "platform:file:read"))} canUploadMedia={entry.user.perms.some(p => matches(p, "platform:file:write"))} />;
 }

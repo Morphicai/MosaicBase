@@ -1,6 +1,6 @@
 import OSS from "ali-oss";
 import { Readable } from "stream";
-import { ObjectAddress, ObjectPut, ObjectStorageDriver, UncertainObjectDelete, UncertainObjectWrite, assertObjectKey } from "./object-storage.driver";
+import { ObjectAddress, ObjectPut, ObjectStorageDriver, RejectedObjectWrite, UncertainObjectDelete, UncertainObjectWrite, assertObjectKey } from "./object-storage.driver";
 import { StorageLocator } from "./storage.entity";
 import { StorageSecret } from "./storage-credential.service";
 import { FileNotFoundException, StorageException, StorageErrorType } from "./exceptions/storage.exception";
@@ -16,7 +16,7 @@ export class AliyunOssService implements ObjectStorageDriver {
     }
     private async perform<T>(work: () => Promise<T>, mutation?: "put" | "delete"): Promise<T> {
         try { return await work(); }
-        catch (error) { if (error?.status === 404) throw new FileNotFoundException("object"); if (mutation && (!error?.status || error.status >= 500)) throw mutation === "delete" ? new UncertainObjectDelete() : new UncertainObjectWrite(); throw new StorageException(StorageErrorType.CONNECTION_ERROR, `Object storage request failed (HTTP ${Number(error?.status) || "unavailable"})`); }
+        catch (error) { if (mutation === "put" && error?.status >= 400 && error.status < 500) throw new RejectedObjectWrite(error.status); if (error?.status === 404) throw new FileNotFoundException("object"); if (mutation && (!error?.status || error.status >= 500)) throw mutation === "delete" ? new UncertainObjectDelete() : new UncertainObjectWrite(); throw new StorageException(StorageErrorType.CONNECTION_ERROR, `Object storage request failed (HTTP ${Number(error?.status) || "unavailable"})`); }
     }
     async put(input: ObjectPut): Promise<void> { await this.perform(() => this.client(input).put(input.objectKey, input.bytes, { headers: { "Content-Type": input.contentType }, followRedirect: false } as any), "put"); }
     async head(input: ObjectAddress) { const value: any = await this.perform(() => this.client(input).head(input.objectKey, { followRedirect: false } as any)); return { size: Number(value.res.headers["content-length"]), contentType: value.res.headers["content-type"] || "application/octet-stream" }; }

@@ -3,7 +3,7 @@ import { BadRequestException } from "@nestjs/common";
 
 /** HTTP routers decode a path parameter once. Never decode it again at the catalog/driver boundary. */
 export function fileKeyDigest(fileKey: string): string {
-    if (typeof fileKey !== "string" || !fileKey || fileKey.length > 1024 || /[\x00-\x1f\x7f]/.test(fileKey) || Buffer.from(fileKey, "utf8").toString("utf8") !== fileKey) throw new BadRequestException("Invalid file key");
+    if (typeof fileKey !== "string" || !fileKey || fileKey === "." || fileKey === ".." || fileKey.length > 1024 || /[\x00-\x1f\x7f]/.test(fileKey) || Buffer.from(fileKey, "utf8").toString("utf8") !== fileKey) throw new BadRequestException("Invalid file key");
     return createHash("sha256").update(fileKey, "utf8").digest("hex");
 }
 export function publicFileUrl(fileKey: string): string { fileKeyDigest(fileKey); return `/api/proxy/file/${encodeURIComponent(fileKey)}`; }

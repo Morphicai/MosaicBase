@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { FileText, HelpCircle, House, KeySquare, Languages, LogOut, Menu, Plus, ShieldCheck, UserCog, UserRound, UsersRound, X } from "lucide-react";
+import { FileText, HardDrive, HelpCircle, House, KeySquare, Languages, LogOut, Menu, Plus, ShieldCheck, UserCog, UserRound, UsersRound, X } from "lucide-react";
 import { matches } from "@mosaic-base/permission";
 import { Brand } from "./brand";
 import { Controls } from "./controls";
@@ -35,6 +35,7 @@ export function WorkspaceShell({ applications = [],  user, t, locale, children }
   const canRoleRead = user.perms.some(p => matches(p, "platform:role:read")) || user.perms.includes("*");
   const canClientUserRead = user.perms.some(p => matches(p, "platform:client-user:read")) || user.perms.includes("*");
   const canServiceRead = user.perms.some(p=>matches(p,"platform:service:read"));
+  const canStorageRead = user.perms.some(p => matches(p, "platform:storage:read"));
   const canAuthRead = user.type === 0;
   const canI18nRead = user.perms.some(p => matches(p, "platform:i18n:read")) || user.perms.includes("*");
   const canAccessGroup = canUserRead || canRoleRead || canClientUserRead || canAuthRead || canI18nRead;
@@ -99,14 +100,15 @@ export function WorkspaceShell({ applications = [],  user, t, locale, children }
         ))
         : (
           <>
-            {canContent ? (
+            {(canContent || canFileRead || canDocRead) && (
               <div className="space-y-1">
-                {renderItem("/articles", t.articles, FileText, pathname === "/articles")}
-                {renderItem("/categories", text("admin.ui.categories"), FileText, pathname === "/categories")}
+                {canContent && renderItem("/articles", t.articles, FileText, pathname === "/articles")}
+                {canContent && renderItem("/categories", text("admin.ui.categories"), FileText, pathname === "/categories")}
                 {canFileRead && renderItem("/media", text("admin.ui.medialibrary"), FileText, pathname === "/media")}
                 {canDocRead && renderItem("/site", text("admin.ui.site"), FileText, pathname === "/site")}
               </div>
-            ) : <p className="px-3 py-2 text-xs text-muted-foreground">{t.noContentPermission}</p>}
+            )}
+            {canStorageRead && renderItem("/storage", t.storageUi.title, HardDrive, pathname === "/storage")}
             {canServiceRead && renderItem("/services", t.serviceUi.services, KeySquare, pathname === "/services")}
             {canAccessGroup && (
               <div className="space-y-1">
@@ -126,7 +128,7 @@ export function WorkspaceShell({ applications = [],  user, t, locale, children }
   const pathKey = pathname.replace(/^\/demo/, "") || "/";
   const titleSource = demoEntry(pathKey);
   const pageTitles: Record<string, string> = { "/personal": text("admin.account.title"), "/": t.home, "/users": text("admin.ui.operatoraccounts"), "/roles": text("admin.ui.roles"), "/client-users": text("admin.ui.clientusers"), "/categories": text("admin.ui.categories"), "/media": text("admin.ui.medialibrary"), "/site": text("admin.ui.sitesettings") };
-  const heading = applicationTitle(applications) ?? (isDemo ? titleSource?.label : pageTitles[pathKey]) ?? (pathname.startsWith("/services") ? t.serviceUi.services : pathname.startsWith("/i18n") ? t.i18nTitle : pathname.startsWith("/auth-providers") ? t.authUi.authentication : pathKey.startsWith("/articles/editor") ? text(pathKey.endsWith("/new") ? "admin.ui.newarticle" : "admin.ui.editarticle") : pathKey === "/articles" ? t.articles : t.home);
+  const heading = applicationTitle(applications) ?? (isDemo ? titleSource?.label : pageTitles[pathKey]) ?? (pathname === "/storage" ? t.storageUi.title : pathname.startsWith("/services") ? t.serviceUi.services : pathname.startsWith("/i18n") ? t.i18nTitle : pathname.startsWith("/auth-providers") ? t.authUi.authentication : pathKey.startsWith("/articles/editor") ? text(pathKey.endsWith("/new") ? "admin.ui.newarticle" : "admin.ui.editarticle") : pathKey === "/articles" ? t.articles : t.home);
 
   return <div className="min-h-svh bg-muted/30">
     {isDemo && (

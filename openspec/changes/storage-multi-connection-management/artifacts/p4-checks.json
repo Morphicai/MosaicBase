@@ -1,0 +1,26 @@
+{
+  "passed": true,
+  "checks": [
+    "storage reads and writes are protected by session, independent permission and Origin checks",
+    "ordinary media uploads still use the original Local connection and serve real bytes",
+    "the UI saves, validates and explicitly applies a real RustFS connection with a separate thumbnail bucket",
+    "media projections name their connection and preview/copy use the actual registered resource",
+    "a second UI connection switches new writes while Local and previous RustFS images remain readable",
+    "a lost upload response retries with the same id and creates exactly one confirmed media record",
+    "a real pending deletion is visible as pending, then the Storage UI retries its exact RustFS objects",
+    "failed candidate validation retains the active credentials, health and original image bytes",
+    "a stale creation preserves all input, including masked credentials, and succeeds only after explicit refresh",
+    "English/Chinese, dark mode, 360px and keyboard scrolling preserve the shadcn layout",
+    "read-only operators can inspect Storage without receiving a configuration write capability",
+    "purpose rules select RustFS A while ordinary media continues to use default RustFS B",
+    "article-picker uploads declare the trusted article purpose and default to public image access",
+    "the editor inserts ready public media and published SDK content preserves Local and RustFS URLs",
+    "site-brand picker uploads declare their purpose and persist the configured public logo",
+    "the actual default Portal and Mosaic Site consume published images through their MF SDK composition",
+    "real client sessions and the Node SDK upload/read private bytes while denying other users, realms and anonymous callers",
+    "disabling requires exact impact confirmation, blocks old reads and restores them without moving objects",
+    "rendered configuration and public MF metadata contain none of the storage credential values"
+  ],
+  "production": true,
+  "backend": "real Core, Local and RustFS 1.0.1; actual Portal/Mosaic Site MF composition"
+}

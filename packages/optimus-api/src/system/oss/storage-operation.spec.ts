@@ -4,7 +4,7 @@ import { join } from "path";
 import { storageFixture, imageFile } from "./test-helpers/storage-fixture";
 import { MediaObject, StorageCredential, StorageOperation, StorageRevision } from "./storage.entity";
 import { OssEntity } from "./oss.entity";
-import { UncertainObjectDelete, UncertainObjectWrite } from "./object-storage.driver";
+import { RejectedObjectWrite, UncertainObjectDelete, UncertainObjectWrite } from "./object-storage.driver";
 
 const actor = { kind: "admin" as const, userId: "1", account: "admin" };
 const params = () => ({ uploadId: randomUUID(), purpose: "media" as const, business: "test", accessType: "public" as const, needThumbnail: true });
@@ -27,7 +27,7 @@ describe("durable storage operations and exact compensation", () => {
         expect(record.status).toBe("pending");
         await expect(fixture.files.readKey(record.fileKey)).rejects.toThrow("MEDIA_NOT_READY");
         const operation = (await fixture.db.getRepository(StorageOperation).find({ kind: "upload" }))[0];
-        expect(operation.status).toBe("pending_cleanup"); expect(operation.objects).toHaveLength(2);
+        expect(operation.status).toBe("pending_cleanup"); expect(operation.objects).toHaveLength(variant === "original" ? 1 : 2);
         fault.mockRestore();
         expect(await fixture.operations.cleanup(operation.operationId)).toEqual({ complete: true });
         expect(await fixture.db.getRepository(OssEntity).count()).toBe(0);
@@ -187,5 +187,18 @@ describe("durable storage operations and exact compensation", () => {
             expect(await fixture.db.getRepository(StorageCredential).count({ storageId: created.storageId })).toBe(2);
             expect(await fixture.credentials.read(fixture.db.manager, created.storageId, first.credentialRef)).toEqual(oldSecret);
         } finally { if (previousKey === undefined) delete process.env.MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY; else process.env.MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY = previousKey; }
+    });
+    it("closes a definitively rejected first write without phantom files or unauthorized cleanup requests", async () => {
+        const acquire = fixture.registry.acquire.bind(fixture.registry), deletes = jest.fn();
+        jest.spyOn(fixture.registry, "acquire").mockImplementation(async (connection, revision, kind) => {
+            const lease = await acquire(connection, revision, kind);
+            return { ...lease, driver: { ...lease.driver, put: async () => { throw new RejectedObjectWrite(403); }, delete: deletes } as any };
+        });
+        await expect(fixture.files.upload(imageFile(), params(), actor)).rejects.toThrow("STORAGE_WRITE_REJECTED");
+        expect(await fixture.db.getRepository(OssEntity).count()).toBe(0);
+        expect(await fixture.db.getRepository(MediaObject).count()).toBe(0);
+        const journal = (await fixture.db.getRepository(StorageOperation).find({ kind: "upload" }))[0];
+        expect(journal.status).toBe("complete"); expect(journal.errorCode).toBe("STORAGE_WRITE_REJECTED"); expect(journal.objects).toEqual([]);
+        await fixture.operations.recoverRound(); expect(deletes).not.toHaveBeenCalled();
     });
 });

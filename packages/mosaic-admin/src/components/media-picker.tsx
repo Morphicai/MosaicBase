@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { MediaItem, MediaPage, MediaPick } from "@/lib/contracts";
+import type { InterfaceKey } from "@/lib/interface-text";
 
 
 
@@ -36,18 +37,20 @@ function altFromName(name: string) {
 
 type CopyState = "" | "path" | "link" | "fail";
 function mediaUrl(item: MediaItem) { return item.accessType === "private" ? `/api/media/${encodeURIComponent(item.id)}/content` : item.url; }
+const mediaStatusKeys: Record<MediaItem["status"], InterfaceKey> = { ready: "admin.media.statusready", pending: "admin.media.statuspending", deleting: "admin.media.statusdeleting", unbound: "admin.media.statusunbound" };
+const storageAvailable = (item: MediaItem) => item.storageState === "enabled" || item.storageState === "draining";
 
 /* ── 媒体缩略图（含 404 / 加载失败时退化到图标） ─────────────────── */
 /**
  * 用缩略图或公开 URL 渲染 <img>；图片加载失败（403/404/格式不支持）时
  * 本地状态降级，改回图标占位。`loading="lazy"` 减少首屏带宽。
  */
-function MediaThumb({ item, fallbackIcon, fallbackLabel }: { item: MediaItem; fallbackIcon: ReactNode; fallbackLabel?: string }) {
+function MediaThumb({ item, fallbackIcon, fallbackLabel, readable }: { item: MediaItem; fallbackIcon: ReactNode; fallbackLabel?: string; readable: boolean }) {
   const [failed, setFailed] = useState(false);
   const isImage = kindOf(item.mimeType) === "image";
-  const src = item.accessType === "private" ? mediaUrl(item) : item.thumbnailUrl || item.url;
+  const src = item.accessType === "private" ? item.thumbnailContentUrl || mediaUrl(item) : item.thumbnailUrl || item.url;
   useEffect(() => setFailed(false), [item]);
-  if (!isImage || !src || failed) {
+  if (!readable || !isImage || !src || failed) {
     return (
       <div className="flex flex-col items-center gap-1 text-muted-foreground">
         {fallbackIcon}
@@ -79,6 +82,8 @@ function MediaPreview({ item, open, onOpenChange, onCopy, copied, restoreFocus }
     [text("admin.ui.typesize"), `${item.mimeType || "—"} · ${fmtKB(item.size)}`],
     [text("admin.ui.visibility"), item.accessType === "public" ? text("admin.ui.publicanyonecanaccess") : text("admin.ui.privateunavailableonpublicpages")],
     [text("admin.ui.uploadedby"), item.userAccount || "—"],
+    [text("admin.media.connection"), item.storageName || "—"],
+    [text("admin.media.status"), text(mediaStatusKeys[item.status])],
   ];
   return (
     <Dialog open={open} onOpenChange={v => { onOpenChange(v); if (v) setBroken(false); }}>
@@ -120,7 +125,7 @@ function MediaPreview({ item, open, onOpenChange, onCopy, copied, restoreFocus }
 }
 
 /* ── 媒体网格卡片（复制 / 预览 / 打开 / 删除拦截） ───────────────── */
-export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canWrite: boolean; onDeleted?: () => void }) {
+export function MediaCard({ item, canWrite, currentAdminId, onDeleted }: { item: MediaItem; canWrite: boolean; currentAdminId: string; onDeleted?: () => void }) {
   const text = useInterfaceText();
   const TYPE_LABEL: Record<string, string> = { image: text("admin.ui.image"), video: text("admin.ui.video"), audio: text("admin.ui.audio"), pdf: "PDF", other: text("admin.ui.file") };
   const router = useRouter();
@@ -129,6 +134,10 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
   const [confirmName, setConfirmName] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState<CopyState>("");
+  const [pendingNotice, setPendingNotice] = useState(false);
+  const ownFile = item.ownerKind === "admin" && item.userId === currentAdminId;
+  const readable = item.status === "ready" && storageAvailable(item) && (item.accessType === "public" || ownFile);
+  const canDelete = canWrite && ownFile && item.status === "ready" && storageAvailable(item);
   const [refreshing, start] = useTransition();
   const [deleting, setDeleting] = useState(false);
   const pending = refreshing || deleting;
@@ -152,6 +161,8 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
     try {
       const response = await fetch(`/api/media/${item.id}`, { method: "DELETE", signal: AbortSignal.timeout(15000) });
       if (!response.ok) { setError(text(response.status === 409 ? "admin.media.inuse" : "admin.media.deletefailed")); return; }
+      const result = await response.json();
+      if (!result.deleted) setPendingNotice(true);
       setConfirmOpen(false); onDeleted?.(); start(() => router.refresh());
     } catch { setError(text("admin.media.deletefailed")); }
     finally { setDeleting(false); }
@@ -160,9 +171,9 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
   const iconBtn = "size-7";
   return (
     <Card className="gap-0 overflow-hidden py-0">
-      <Button variant="ghost" type="button" onClick={event => { previewTrigger.current = event.currentTarget; setPreviewOpen(true); }} aria-label={text("admin.ui.preview3", {value: item.fileName})}
+      <Button variant="ghost" type="button" disabled={!readable} onClick={event => { previewTrigger.current = event.currentTarget; setPreviewOpen(true); }} aria-label={text("admin.ui.preview3", {value: item.fileName})}
         className="flex h-28 w-full p-0 items-center justify-center bg-muted/40 transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
-        <MediaThumb item={item} fallbackIcon={<ImageIcon className="size-6" />} fallbackLabel={TYPE_LABEL[kindOf(item.mimeType)]} />
+        <MediaThumb item={item} readable={readable} fallbackIcon={<ImageIcon className="size-6" />} fallbackLabel={item.status !== "ready" ? text(mediaStatusKeys[item.status]) : !storageAvailable(item) ? text("admin.media.storagedisabled") : TYPE_LABEL[kindOf(item.mimeType)]} />
       </Button>
       <CardContent className="space-y-2 p-3">
         <div className="flex items-center gap-1.5">
@@ -170,10 +181,12 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
           {item.accessType === "private" && <Lock className="size-3 shrink-0 text-amber-600 dark:text-amber-400" aria-label={text("admin.ui.private")} />}
         </div>
         <span className="block text-[11px] text-muted-foreground">{fmtKB(item.size)} · {item.userAccount || "—"}</span>
+        <p className="truncate text-xs text-muted-foreground" title={item.storageName || undefined}>{item.storageName || text("admin.media.statusunbound")}</p>
+        <Badge variant="outline">{!storageAvailable(item) && item.status === "ready" ? text("admin.media.storagedisabled") : text(mediaStatusKeys[item.status])}</Badge>
         <div className="flex items-center gap-0.5">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="icon" variant="ghost" className={iconBtn} aria-label={text("admin.ui.copyurlfor", {value: item.fileName})} title={text("admin.ui.copyurl")}>
+              <Button size="icon" variant="ghost" className={iconBtn} disabled={!readable} aria-label={text("admin.ui.copyurlfor", {value: item.fileName})} title={text("admin.ui.copyurl")}>
                 {copied === "path" || copied === "link" ? <Check className="size-3.5 text-emerald-600" /> : <Copy className="size-3.5" />}
               </Button>
             </DropdownMenuTrigger>
@@ -182,11 +195,11 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
               <DropdownMenuItem onSelect={() => copy("link")}>{text("admin.ui.copyfullurl")}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button size="icon" variant="ghost" className={iconBtn} aria-label={text("admin.ui.preview3", {value: item.fileName})} title={text("admin.ui.preview")} onClick={event => { previewTrigger.current = event.currentTarget; setPreviewOpen(true); }}><Eye className="size-3.5" /></Button>
-          <Button size="icon" variant="ghost" className={iconBtn} aria-label={text("admin.ui.openinanewwindow", {value: item.fileName})} title={text("admin.ui.openinnewwindow")} asChild>
+          <Button size="icon" variant="ghost" className={iconBtn} disabled={!readable} aria-label={text("admin.ui.preview3", {value: item.fileName})} title={text("admin.ui.preview")} onClick={event => { previewTrigger.current = event.currentTarget; setPreviewOpen(true); }}><Eye className="size-3.5" /></Button>
+          {readable ? <Button size="icon" variant="ghost" className={iconBtn} aria-label={text("admin.ui.openinanewwindow", {value: item.fileName})} title={text("admin.ui.openinnewwindow")} asChild>
             <a href={mediaUrl(item)} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-3.5" /></a>
-          </Button>
-          {canWrite && (
+          </Button> : <Button size="icon" variant="ghost" className={iconBtn} disabled aria-label={text("admin.ui.openinanewwindow", {value: item.fileName})}><ExternalLink className="size-3.5" /></Button>}
+          {canDelete && (
             <Dialog open={confirmOpen} onOpenChange={v => { if (pending) return; setConfirmOpen(v); if (!v) { setConfirmName(""); setError(""); } }}>
               <Button size="icon" variant="ghost" aria-label={text("admin.ui.delete", {value: item.fileName})} title={text("admin.ui.delete3")} className={iconBtn + " ml-auto"} onClick={event => { deleteTrigger.current = event.currentTarget; setConfirmOpen(true); }}><Trash2 className="size-3.5" /></Button>
               <DialogContent onCloseAutoFocus={event => { event.preventDefault(); if (deleteTrigger.current?.isConnected) deleteTrigger.current.focus(); else document.querySelector<HTMLButtonElement>("[data-media-upload]")?.focus(); }}>
@@ -208,6 +221,8 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
           )}
         </div>
         {copied && <p role="status" className="break-words text-[11px] text-muted-foreground">{copied === "path" ? text("admin.ui.pathcopied") : copied === "link" ? text("admin.ui.urlcopied") : text("admin.ui.couldnotcopy")}</p>}
+        {pendingNotice && <p role="status" className="text-xs text-muted-foreground">{text("admin.media.cleanuppending")}</p>}
+        {item.accessType === "private" && !ownFile && <p className="text-xs text-muted-foreground">{text("admin.media.notowner")}</p>}
       </CardContent>
       <MediaPreview item={item} open={previewOpen} onOpenChange={setPreviewOpen} onCopy={copy} copied={copied} restoreFocus={() => previewTrigger.current?.focus()} />
     </Card>
@@ -215,59 +230,64 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
 }
 
 /* ── 上传组件 ────────────────────────────────────────────────────── */
-export function MediaUpload({ canWrite, onUploaded, purpose = "media" }: { canWrite: boolean; onUploaded?: () => void; purpose?: "media" | "article-image" | "site-brand" }) {
-  const text = useInterfaceText();
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-
-  const [accessType, setAccessType] = useState<"public" | "private">("private");
-  const input = useRef<HTMLInputElement>(null);
-
-  async function upload(files: File[]) {
-    if (!files.length || busy || !canWrite) return;
-    setBusy(true); setError(""); setNotice("");
+type UploadJob = { file: File; uploadId: string; accessType: "public" | "private"; purpose: "media" | "article-image" | "site-brand" };
+export function MediaUpload({ canWrite, onUploaded, purpose = "media" }: { canWrite: boolean; onUploaded?: () => void; purpose?: UploadJob["purpose"] }) {
+  const text = useInterfaceText(), router = useRouter();
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [notice, setNotice] = useState("");
+  const [accessType, setAccessType] = useState<"public" | "private">(purpose === "media" ? "private" : "public");
+  const [retries, setRetries] = useState<UploadJob[]>([]);
+  const failedJobs = useRef(new Map<string, UploadJob>()), busyRef = useRef(false), input = useRef<HTMLInputElement>(null);
+  const key = (job: Omit<UploadJob, "uploadId">) => JSON.stringify([job.file.name, job.file.size, job.file.lastModified, job.accessType, job.purpose]);
+  async function send(jobs: UploadJob[]) {
+    if (!jobs.length || busyRef.current || !canWrite) return;
+    busyRef.current = true; setBusy(true); setError(""); setNotice("");
     let done = 0, failed = 0;
     try {
-      for (const file of files) {
+      for (const job of jobs) {
+        const { file } = job, identity = key(job);
         if (file.size > 10 * 1024 * 1024) { failed++; setError(text("admin.media.oversize", { value: file.name })); continue; }
-        const form = new FormData(); form.append("file", file); form.append("accessType", accessType);
-        form.append("purpose", purpose); form.append("uploadId", crypto.randomUUID());
-        form.append("needThumbnail", kindOf(file.type) === "image" ? "true" : "false");
+        const form = new FormData(); form.set("file", file); form.set("accessType", job.accessType); form.set("purpose", job.purpose); form.set("uploadId", job.uploadId);
+        form.set("needThumbnail", kindOf(file.type) === "image" ? "true" : "false");
         try {
           const response = await fetch("/api/media/upload", { method: "POST", body: form, signal: AbortSignal.timeout(30000) });
-          if (response.ok) done++;
-          else { failed++; setError(text(response.status === 400 || response.status === 413 ? "admin.media.rejected" : "admin.media.uploadfailed", { value: file.name })); }
-        } catch { failed++; setError(text("admin.media.uploadfailed", { value: file.name })); }
+          const result = await response.json().catch(() => null);
+          if (response.ok && result?.status === "ready") { done++; failedJobs.current.delete(identity); }
+          else {
+            failed++;
+            const code = result?.failureCode;
+            const permanent = [400, 413].includes(response.status) || ["UPLOAD_ID_CONTENT_CONFLICT", "UPLOAD_RESULT_NO_LONGER_AVAILABLE"].includes(code);
+            if (permanent) failedJobs.current.delete(identity); else failedJobs.current.set(identity, job);
+            const reason = code === "STORAGE_WRITE_REJECTED" ? "admin.media.writerejected" : code === "STORAGE_SETUP_REQUIRED" ? "admin.media.mappingrequired" : code === "STORAGE_UPLOAD_POSITION_NOT_CONFIGURED" ? "admin.media.notconfigured" : code === "UPLOAD_ID_CONTENT_CONFLICT" ? "admin.media.uploadconflict" : response.status === 409 || code === "UPLOAD_CLEANUP_PENDING" || code === "UPLOAD_RESULT_UNKNOWN" ? "admin.media.processing" : permanent ? "admin.media.rejected" : "admin.media.uploadfailed";
+            setError(text(reason, { value: file.name }));
+          }
+        } catch { failed++; failedJobs.current.set(identity, job); setError(text("admin.media.uploadfailed", { value: file.name })); }
       }
     } finally {
-      setBusy(false);
-      if (done) { setNotice(text("admin.ui.uploadedfiles", { value: done })); onUploaded?.(); startTransitionRefresh(); }
-      if (failed && !done) setError(value => value || text("admin.ui.filesfailedtoupload", { value: failed }));
+      busyRef.current = false; setBusy(false); setRetries([...failedJobs.current.values()]);
+      if (done) { setNotice(text("admin.ui.uploadedfiles", { value: done })); onUploaded?.(); }
+      if (done || failed) router.refresh();
     }
   }
-
-  function startTransitionRefresh() { router.refresh(); }
-
-  return (
-    <div className="max-w-full space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Select value={accessType} onValueChange={value => setAccessType(value as "public" | "private")} disabled={!canWrite || busy}><SelectTrigger className="h-9 w-auto min-w-28" aria-label={text("admin.media.uploadvisibility")}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="private">{text("admin.ui.private")}</SelectItem><SelectItem value="public">{text("admin.ui.public2")}</SelectItem></SelectContent></Select>
-        <Button data-media-upload size="sm" disabled={!canWrite || busy} onClick={() => input.current?.click()}>
-          <Upload className="size-4" />{busy ? text("admin.ui.uploading") : text("admin.ui.upload")}
-        </Button>
-        <Input ref={input} disabled={!canWrite || busy} type="file" multiple accept="image/*,video/*,audio/*,application/pdf" className="hidden" aria-label={text("admin.ui.choosefiles")} onChange={event => { const files = Array.from(event.currentTarget.files || []); event.currentTarget.value = ""; void upload(files); }} />
-        <p className="text-xs text-muted-foreground">{text("admin.ui.imagesvideoaudioorpdfupto")}</p>
-      </div>
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-      {notice && <Alert><AlertDescription>{notice}</AlertDescription></Alert>}
+  function select(files: File[]) {
+    const jobs = files.map(file => { const existing = failedJobs.current.get(key({ file, accessType, purpose })); return existing ? { ...existing, file } : { file, accessType, purpose, uploadId: crypto.randomUUID() }; });
+    void send(jobs);
+  }
+  return <div className="space-y-2">
+    <div className="flex flex-wrap items-center gap-2">
+      <Select value={accessType} onValueChange={value => setAccessType(value as "public" | "private")} disabled={!canWrite || busy}><SelectTrigger className="h-9 w-auto min-w-28" aria-label={text("admin.media.uploadvisibility")}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="private">{text("admin.ui.private")}</SelectItem><SelectItem value="public">{text("admin.ui.public2")}</SelectItem></SelectContent></Select>
+      <Button data-media-upload size="sm" disabled={!canWrite || busy} onClick={() => input.current?.click()}><Upload className="size-4" />{busy ? text("admin.ui.uploading") : text("admin.ui.upload")}</Button>
+      <Input ref={input} disabled={!canWrite || busy} type="file" multiple accept="image/*,video/*,audio/*,application/pdf" className="hidden" aria-label={text("admin.ui.choosefiles")} onChange={event => { const files = Array.from(event.currentTarget.files || []); event.currentTarget.value = ""; select(files); }} />
+      {retries.length > 0 && <Button size="sm" variant="outline" disabled={!canWrite || busy} onClick={() => void send(retries)}>{text("admin.media.retryuploads", { value: retries.length })}</Button>}
+      {retries.length > 0 && <Button size="sm" variant="ghost" disabled={busy} onClick={() => { failedJobs.current.clear(); setRetries([]); setError(""); setNotice(text("admin.media.retryreset")); }}>{text("admin.media.newupload")}</Button>}
+      <p className="text-xs text-muted-foreground">{text("admin.ui.imagesvideoaudioorpdfupto")}</p>
     </div>
-  );
+    {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
+    {notice && <Alert><AlertDescription>{notice}</AlertDescription></Alert>}
+  </div>;
 }
 
 /* ── 媒体网格（列表页用） ────────────────────────────────────────── */
-export function MediaGrid({ page, canWrite, onDeleted }: { page: MediaPage; canWrite: boolean; onDeleted?: () => void }) {
+export function MediaGrid({ page, canWrite, currentAdminId, onDeleted }: { page: MediaPage; canWrite: boolean; currentAdminId: string; onDeleted?: () => void }) {
   const text = useInterfaceText();
   if (!page.items.length) {
     return (
@@ -280,7 +300,7 @@ export function MediaGrid({ page, canWrite, onDeleted }: { page: MediaPage; canW
   }
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-      {page.items.map(m => <MediaCard key={m.id} item={m} canWrite={canWrite} onDeleted={onDeleted} />)}
+      {page.items.map(m => <MediaCard key={m.id} item={m} canWrite={canWrite} currentAdminId={currentAdminId} onDeleted={onDeleted} />)}
     </div>
   );
 }
@@ -344,12 +364,12 @@ export function MediaPicker({ open, onOpenChange, onPick, canWrite, restoreFocus
             {page.items.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">{applied ? text("admin.ui.nomatchingfiles") : text("admin.ui.yourmedialibraryisemptyuploadan")}</p>}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {page.items.map(m => (
-                <Button variant="ghost" key={m.id} type="button" disabled={m.accessType === "private" || kindOf(m.mimeType) !== "image"}
+                <Button variant="ghost" key={m.id} type="button" disabled={m.status !== "ready" || !storageAvailable(m) || m.accessType === "private" || kindOf(m.mimeType) !== "image"}
                   title={m.accessType === "private" || kindOf(m.mimeType) !== "image" ? text("admin.media.publicimagesonly") : undefined}
                   onClick={() => { onPick({ fileKey: m.fileKey, url: m.url, alt: altFromName(m.fileName), mimeType: m.mimeType }); onOpenChange(false); }}
                   className="group relative h-auto flex-col items-stretch gap-0 overflow-hidden whitespace-normal rounded-md border bg-muted/30 p-0 text-left transition-colors hover:border-primary/50 hover:bg-accent/50 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-border disabled:hover:bg-muted/30">
                   <div className="flex h-24 items-center justify-center bg-muted/40">
-                    <MediaThumb item={m} fallbackIcon={<ImageIcon className="size-5 text-muted-foreground" />} />
+                    <MediaThumb item={m} readable={m.status === "ready" && storageAvailable(m) && m.accessType === "public"} fallbackIcon={<ImageIcon className="size-5 text-muted-foreground" />} />
                   </div>
                   <div className="space-y-1 p-2">
                     <p className="truncate text-xs font-medium">{m.fileName}</p>

@@ -29,6 +29,8 @@ type Props = {
   /** 进入页面时就显示的一条提示（例如刚创建完译文跳转过来）。 */
   initialNotice?: string;
   canWrite: boolean;
+  canReadMedia: boolean;
+  canUploadMedia: boolean;
 };
 
 const LANG_LABELS: Record<string, string> = { "zh-CN": "中文", "en-US": "English" };
@@ -49,7 +51,7 @@ function toInput(d: ArticleDraft): ArticleInput {
   };
 }
 
-export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], languages, initialNotice = "", canWrite }: Props) {
+export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], languages, initialNotice = "", canWrite, canReadMedia, canUploadMedia }: Props) {
   const text = useInterfaceText();
   const STATUS_LABEL: Record<string, string> = { published: text("admin.ui.published"), draft: text("admin.ui.draft"), archived: text("admin.ui.withdrawn") };
   const router = useRouter();
@@ -287,7 +289,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Label>{text("admin.ui.body")}</Label>
                   <div className="flex items-center gap-1">
-                    <Button type="button" size="sm" variant="ghost" className="gap-1.5" onClick={() => { setPickerTarget("content"); setPickerOpen(true); }} disabled={!canWrite}><ImagePlus className="size-3.5" />{text("admin.ui.insertimage")}</Button>
+                    <Button type="button" size="sm" variant="ghost" className="gap-1.5" onClick={() => { setPickerTarget("content"); setPickerOpen(true); }} disabled={!canWrite || !canReadMedia}><ImagePlus className="size-3.5" />{text("admin.ui.insertimage")}</Button>
                     <Button type="button" size="sm" variant="ghost" className="gap-1.5 text-muted-foreground" onClick={() => setPreviewOpen(true)}><Eye className="size-3.5" />{text("admin.ui.renderedpreview")}</Button>
                   </div>
                 </div>
@@ -304,7 +306,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
                   <Label>{text("admin.ui.coverimages")}</Label>
                   <span className="text-xs text-muted-foreground">{(form.coverImages?.length ?? 0)} / {currentCategory?.config?.maxCoverImages ?? "—"} {text("admin.ui.images")}</span>
                 </div>
-                <Button variant="ghost" type="button" onClick={() => { setPickerTarget("cover"); setPickerOpen(true); }} disabled={!canWrite} className="flex h-auto w-full items-center justify-start gap-3 whitespace-normal rounded-md border border-dashed bg-muted/20 px-4 py-3 text-left text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted/30 disabled:cursor-not-allowed disabled:opacity-50">
+                <Button variant="ghost" type="button" onClick={() => { setPickerTarget("cover"); setPickerOpen(true); }} disabled={!canWrite || !canReadMedia} className="flex h-auto w-full items-center justify-start gap-3 whitespace-normal rounded-md border border-dashed bg-muted/20 px-4 py-3 text-left text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted/30 disabled:cursor-not-allowed disabled:opacity-50">
                   <ImagePlus className="size-4 shrink-0" />
                   <span>{text("admin.ui.chooseoruploadcoverimagesfromthe")}</span>
                 </Button>
@@ -427,7 +429,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
       </Dialog>
 
       {/* 媒体选择器 */}
-      <MediaPicker purpose="article-image" open={pickerOpen} onOpenChange={setPickerOpen} onPick={onPick} canWrite={canWrite} restoreFocus={pickerTarget === "content" ? () => editorRef.current?.focus() : undefined} />
+      <MediaPicker purpose="article-image" open={pickerOpen} onOpenChange={setPickerOpen} onPick={onPick} canWrite={canWrite && canUploadMedia} restoreFocus={pickerTarget === "content" ? () => editorRef.current?.focus() : undefined} />
       <AlertDialog open={!!confirmation} onOpenChange={open => !open && setConfirmation(null)}>
         <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{text("admin.ui.actions")}</AlertDialogTitle><AlertDialogDescription>{confirmation?.message}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>{text("admin.ui.cancel")}</AlertDialogCancel><AlertDialogAction onClick={() => { confirmation?.run(); setConfirmation(null); }}>{text("admin.common.continue")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
       </AlertDialog>

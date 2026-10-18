@@ -9,7 +9,7 @@ import { StorageCredentialService, StorageSecret } from "./storage-credential.se
 import { StorageRegistry } from "./storage-registry.service";
 import { localRoots, validateRuntime, validateStorageLocator } from "./storage-deployment";
 import { ConfigLoader } from "./config/config-loader";
-import { UncertainObjectDelete, UncertainObjectWrite } from "./object-storage.driver";
+import { RejectedObjectWrite, UncertainObjectDelete, UncertainObjectWrite } from "./object-storage.driver";
 import { FileNotFoundException } from "./exceptions/storage.exception";
 import { Cron } from "@nestjs/schedule";
 import { S3Client, HeadBucketCommand, CreateBucketCommand } from "@aws-sdk/client-s3";
@@ -89,10 +89,12 @@ export class StorageConfigurationService implements OnApplicationBootstrap {
             return { connection, revision, objects };
         });
         let passed = false, cleanup = true, uncertain = false;
+        const attempted: StoredObject[] = [];
         try {
             for (const object of admitted.objects) {
                 const lease = await this.registry.acquire(admitted.connection, admitted.revision, object.locationKind);
                 try {
+                    attempted.push(object);
                     await lease.driver.put({ ...object, bytes });
                     if ((await lease.driver.head(object)).size !== bytes.length) throw new Error("Probe size mismatch");
                     const stream = await lease.driver.getStream(object), chunks: Buffer[] = [];
@@ -108,9 +110,9 @@ export class StorageConfigurationService implements OnApplicationBootstrap {
                 } finally { lease.release(); }
             }
             passed = true;
-        } catch (error) { passed = false; uncertain = error instanceof UncertainObjectWrite; }
+        } catch (error) { passed = false; uncertain = error instanceof UncertainObjectWrite; if (error instanceof RejectedObjectWrite) attempted.pop(); }
         finally {
-            for (const object of uncertain ? [] : admitted.objects) {
+            for (const object of uncertain ? [] : attempted) {
                 let lease;
                 try { lease = await this.registry.acquire(admitted.connection, admitted.revision, object.locationKind); await lease.driver.delete(object); }
                 catch (error) { if (!(error instanceof FileNotFoundException)) cleanup = false; if (error instanceof UncertainObjectDelete) uncertain = true; } finally { lease?.release(); }
@@ -121,8 +123,9 @@ export class StorageConfigurationService implements OnApplicationBootstrap {
             const operation = await manager.getRepository(StorageOperation).findOneOrFail(operationId);
             if (operation.leaseToken !== leaseToken || operation.status !== "running") throw new ConflictException("STORAGE_OPERATION_LEASE_LOST");
             await manager.getRepository(StorageRevision).update(revisionId, { validation: passed && cleanup ? "passed" : "failed", validatedAt: Date.now(), validationFingerprint: storageFingerprint(admitted.connection, admitted.revision) });
-            await manager.getRepository(StorageConnection).update(storageId, { health: passed && cleanup ? "healthy" : "unhealthy", healthCheckedAt: Date.now() });
-            await manager.getRepository(StorageOperation).update(operationId, { status: uncertain ? "attention" : cleanup ? "complete" : "pending_cleanup", completedAt: cleanup ? Date.now() : null, leaseToken: null, leaseUntil: uncertain ? Date.now() + 180000 : null, nextAttemptAt: Date.now() + 30000, errorCode: uncertain ? "UPSTREAM_RESULT_UNKNOWN" : passed && cleanup ? null : cleanup ? "PROBE_FAILED" : "PROBE_CLEANUP_PENDING" });
+            const live = await manager.getRepository(StorageConnection).findOneOrFail(storageId);
+            if (!live.activeRevisionId || live.activeRevisionId === revisionId) await manager.getRepository(StorageConnection).update(storageId, { health: passed && cleanup ? "healthy" : "unhealthy", healthCheckedAt: Date.now() });
+            await manager.getRepository(StorageOperation).update(operationId, { objects: attempted, status: uncertain ? "attention" : cleanup ? "complete" : "pending_cleanup", completedAt: cleanup ? Date.now() : null, leaseToken: null, leaseUntil: uncertain ? Date.now() + 180000 : null, nextAttemptAt: Date.now() + 30000, errorCode: uncertain ? "UPSTREAM_RESULT_UNKNOWN" : passed && cleanup ? null : cleanup ? "PROBE_FAILED" : "PROBE_CLEANUP_PENDING" });
         });
         const current = await this.db.getRepository(StorageConnection).findOne(storageId);
         this.registry.retire(storageId, current?.state === "disabled" ? null : current?.activeRevisionId ?? null);
@@ -147,6 +150,7 @@ export class StorageConfigurationService implements OnApplicationBootstrap {
                 if (["enabled", "draining"].includes(change.state) || change.revisionId) {
                     const revision = await manager.getRepository(StorageRevision).findOne({ storageId: connection.storageId, revisionId: connection.activeRevisionId });
                     if (!revision || revision.validation !== "passed" || revision.validationFingerprint !== storageFingerprint(connection, revision)) throw new BadRequestException("STORAGE_TEST_REQUIRED");
+                    if (change.revisionId) { connection.health = "healthy"; connection.healthCheckedAt = revision.validatedAt; }
                 }
                 connection.state = change.state;
                 connection.rowRevision++;
@@ -156,7 +160,7 @@ export class StorageConfigurationService implements OnApplicationBootstrap {
             }
             for (const change of input.changes) {
                 const connection = connections.find(item => item.storageId === change.storageId);
-                await repo.update(connection.storageId, { name: connection.name, state: connection.state, activeRevisionId: connection.activeRevisionId, rowRevision: connection.rowRevision });
+                await repo.update(connection.storageId, { name: connection.name, state: connection.state, activeRevisionId: connection.activeRevisionId, rowRevision: connection.rowRevision, ...(change.revisionId ? { health: connection.health, healthCheckedAt: connection.healthCheckedAt } : {}) });
             }
             policy.defaultStorageId = input.defaultStorageId;
             policy.rules = { ...input.rules };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
 export async function runSiteAcceptance({ page, browser, origin, portalOrigin, apiPort, root, artifacts, password, check, chooseLanguage, command }) {
@@ -10,7 +10,7 @@ export async function runSiteAcceptance({ page, browser, origin, portalOrigin, a
   const sdk = createOptimusClient({ apiBaseUrl: `http://127.0.0.1:${apiPort}/api`, appId: 'site-acceptance' });
   const bytes = await sharp({ create: { width: 64, height: 48, channels: 3, background: { r: 37, g: 99, b: 235 } } }).png().toBuffer();
   const hash = value => createHash('sha256').update(value).digest('hex');
-  const upload = async (name, accessType) => { const response = await page.request.post(origin + '/api/media/upload', { headers: { Origin: origin }, multipart: { business: 'admin-media', accessType, file: { name, mimeType: 'image/png', buffer: bytes } } }); assert.equal(response.status(), 200); return response.json(); };
+  const upload = async (name, accessType) => { const response = await page.request.post(origin + '/api/media/upload', { headers: { Origin: origin }, multipart: { business: 'admin-media', purpose: 'site-brand', uploadId: randomUUID(), accessType, file: { name, mimeType: 'image/png', buffer: bytes } } }); assert.equal(response.status(), 200); return response.json(); };
   const logo = await upload('Site logo.png', 'public'), social = await upload('Site social.png', 'public'), privateImage = await upload('Site private.png', 'private');
   const stored = async () => (await page.request.get(origin + '/api/site')).json();
   const settle = async () => page.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); await Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))); });

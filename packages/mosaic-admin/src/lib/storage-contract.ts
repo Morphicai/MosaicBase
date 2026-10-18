@@ -1,0 +1,61 @@
+export const storageProviders = ["local", "rustfs", "r2", "supabase", "s3", "tos", "aliyun"] as const;
+export const storagePurposes = ["media", "article-image", "site-brand", "client-media"] as const;
+export type StorageProvider = (typeof storageProviders)[number];
+export type StoragePurpose = (typeof storagePurposes)[number];
+export type StorageState = "draft" | "enabled" | "draining" | "disabled";
+export type StorageLocator = {
+  rootId?: string;
+  endpoint?: string;
+  region?: string;
+  bucket?: string;
+  thumbnailBucket?: string;
+  prefix: string;
+};
+export type StorageRevision = {
+  revisionId: string;
+  validation: "untested" | "passed" | "failed";
+  validatedAt: number | null;
+  credentialsConfigured: boolean;
+  runtimeOptions: { forcePathStyle?: boolean };
+};
+export type StorageConnection = {
+  storageId: string;
+  key: string;
+  name: string;
+  provider: StorageProvider;
+  state: StorageState;
+  locator: StorageLocator;
+  activeRevisionId: string | null;
+  rowRevision: number;
+  health: string;
+  healthCheckedAt: number | null;
+  affectedFiles: number;
+  pendingOperations: number;
+  retainedUploads: number;
+  revisions: StorageRevision[];
+};
+export type StorageSnapshot = {
+  configRevision: number;
+  defaultStorageId: string | null;
+  rules: Partial<Record<StoragePurpose, string>>;
+  status: "ready" | "setup_required";
+  localRootIds: string[];
+  connections: StorageConnection[];
+};
+export type StorageOperation = {
+  operationId: string;
+  kind: "upload" | "delete" | "probe";
+  storageId: string;
+  revisionId: string;
+  fileId: number | null;
+  status: "running" | "pending_cleanup" | "attention" | "complete";
+  leased: boolean;
+  paused: boolean;
+  attempts: number;
+  nextAttemptAt: number;
+  errorCode: string | null;
+  objectCount: number;
+  createdAt: number;
+  completedAt: number | null;
+};
+export type StorageOperationPage = { items: StorageOperation[]; total: number; page: number; pageSize: number; totalPages: number };

@@ -132,6 +132,15 @@ async function start(port = 0) {
                     };
                     return { ...lease, driver };
                 };
+            } else if (message.action === "storage-fail-next-delete") {
+                const { StorageRegistry } = requireCore("system/oss/storage-registry.service");
+                const registry = app.get(StorageRegistry), acquire = registry.acquire.bind(registry);
+                let remaining = true;
+                registry.acquire = async (...args) => {
+                    const lease = await acquire(...args), driver = Object.create(lease.driver);
+                    driver.delete = async input => { if (remaining) { remaining = false; throw Error("Synthetic storage deletion denied"); } return lease.driver.delete(input); };
+                    return { ...lease, driver };
+                };
             } else if (message.action === "storage-expire-lease") {
                 const { StorageOperation } = requireCore("system/oss/storage.entity");
                 const { StorageOperationService } = requireCore("system/oss/storage-operation.service");

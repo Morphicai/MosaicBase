@@ -10,6 +10,9 @@ export class UncertainObjectWrite extends Error {
 export class UncertainObjectDelete extends Error {
     constructor() { super("OBJECT_DELETE_RESULT_UNKNOWN"); }
 }
+export class RejectedObjectWrite extends Error {
+    constructor(public readonly status: number) { super("OBJECT_WRITE_REJECTED"); }
+}
 /** Physical object operations only. Platform identity, authorization and thumbnails live in FileService. */
 export interface ObjectStorageDriver {
     put(input: ObjectPut): Promise<void>;
