@@ -1,7 +1,7 @@
 import { Readable } from "stream";
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, HeadBucketCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { ObjectAddress, ObjectPut, ObjectStorageDriver, UncertainObjectWrite, assertObjectKey } from "./object-storage.driver";
+import { ObjectAddress, ObjectPut, ObjectStorageDriver, UncertainObjectDelete, UncertainObjectWrite, assertObjectKey } from "./object-storage.driver";
 import { StorageLocator, StorageRuntimeOptions } from "./storage.entity";
 import { StorageSecret } from "./storage-credential.service";
 import { FileNotFoundException, StorageException, StorageErrorType } from "./exceptions/storage.exception";
@@ -10,7 +10,7 @@ export class S3StorageService implements ObjectStorageDriver {
     private readonly client: S3Client;
     constructor(private readonly locator: StorageLocator, runtime: StorageRuntimeOptions, secret: StorageSecret) {
         this.client = new S3Client({ endpoint: locator.endpoint, region: locator.region, forcePathStyle: runtime.forcePathStyle ?? true,
-            credentials: secret, requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED", maxAttempts: 2,
+            credentials: secret, requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED", maxAttempts: 1,
             followRegionRedirects: false });
     }
     private address(input: ObjectAddress) { assertObjectKey(input.objectKey); return { Bucket: input.locationKind === "thumbnail" ? this.locator.thumbnailBucket || this.locator.bucket : this.locator.bucket, Key: input.objectKey }; }
@@ -19,6 +19,7 @@ export class S3StorageService implements ObjectStorageDriver {
         catch (error) {
             if (error?.$metadata?.httpStatusCode === 404) throw new FileNotFoundException("object");
             if (command instanceof PutObjectCommand && (!error?.$metadata?.httpStatusCode || error.$metadata.httpStatusCode >= 500)) throw new UncertainObjectWrite();
+            if (command instanceof DeleteObjectCommand && (!error?.$metadata?.httpStatusCode || error.$metadata.httpStatusCode >= 500)) throw new UncertainObjectDelete();
             throw new StorageException(StorageErrorType.CONNECTION_ERROR, `Object storage request failed (HTTP ${Number(error?.$metadata?.httpStatusCode) || "unavailable"})`);
         }
     }

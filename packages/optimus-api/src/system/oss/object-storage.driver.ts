@@ -7,6 +7,9 @@ export interface ObjectHead { size: number; contentType: string; }
 export class UncertainObjectWrite extends Error {
     constructor() { super("OBJECT_WRITE_RESULT_UNKNOWN"); }
 }
+export class UncertainObjectDelete extends Error {
+    constructor() { super("OBJECT_DELETE_RESULT_UNKNOWN"); }
+}
 /** Physical object operations only. Platform identity, authorization and thumbnails live in FileService. */
 export interface ObjectStorageDriver {
     put(input: ObjectPut): Promise<void>;

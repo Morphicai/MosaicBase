@@ -1,4 +1,4 @@
-import { BadRequestException } from "@nestjs/common";
+import { BadRequestException, ServiceUnavailableException } from "@nestjs/common";
 export interface ThumbnailOptions { width?: number; height?: number; quality?: number; }
 
 /** Prepare the complete derived object before any remote write. */
@@ -9,6 +9,9 @@ export async function jpegThumbnail(input: Buffer, options: ThumbnailOptions = {
         !Number.isInteger(quality) || quality < 1 || quality > 100)
         throw new BadRequestException("Invalid thumbnail options");
     // Load only when needed, preserving adapters' failure handling without a native module.
-    const sharp: typeof import("sharp").default = require("sharp");
-    return sharp(input).resize(width, height, { fit: "fill" }).jpeg({ quality }).toBuffer();
+    let sharp: typeof import("sharp").default;
+    try { sharp = require("sharp"); }
+    catch { throw new ServiceUnavailableException("IMAGE_PROCESSOR_UNAVAILABLE"); }
+    try { return await sharp(input).resize(width, height, { fit: "fill" }).jpeg({ quality }).toBuffer(); }
+    catch { throw new BadRequestException("INVALID_IMAGE_CONTENT"); }
 }

@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, OnApplicationBootstrap, ServiceUnavailableException } from "@nestjs/common";
 import { createHash, randomUUID } from "crypto";
-import { Connection, EntityManager, Not } from "typeorm";
+import { Connection, EntityManager, MoreThan, Not } from "typeorm";
 import { OssEntity } from "./oss.entity";
 import { FileStorageProvider } from "./interfaces/config.interface";
 import { StorageConnection, StorageLocator, StorageOperation, StoragePolicy, StoragePurpose, StorageRevision, StorageRuntimeOptions, StorageState, StoredObject, StorageCredential } from "./storage.entity";
@@ -9,10 +9,12 @@ import { StorageCredentialService, StorageSecret } from "./storage-credential.se
 import { StorageRegistry } from "./storage-registry.service";
 import { localRoots, validateRuntime, validateStorageLocator } from "./storage-deployment";
 import { ConfigLoader } from "./config/config-loader";
-import { UncertainObjectWrite } from "./object-storage.driver";
+import { UncertainObjectDelete, UncertainObjectWrite } from "./object-storage.driver";
+import { FileNotFoundException } from "./exceptions/storage.exception";
 import { Cron } from "@nestjs/schedule";
 import { S3Client, HeadBucketCommand, CreateBucketCommand } from "@aws-sdk/client-s3";
 import { ConfigValidator } from "./config/config-validator";
+import { bindLocalRoot } from "./local-root";
 
 export const STORAGE_PURPOSES: StoragePurpose[] = ["media", "article-image", "site-brand", "client-media"];
 export interface ConfigurationCommit {
@@ -31,13 +33,20 @@ export class StorageConfigurationService implements OnApplicationBootstrap {
         const policy = await this.db.getRepository(StoragePolicy).findOne("main");
         const connections = await this.db.getRepository(StorageConnection).find({ order: { key: "ASC" } });
         const revisions = await this.db.getRepository(StorageRevision).find();
-        const summaries = await Promise.all(connections.map(async connection => ({ ...connection, affectedFiles: await this.db.getRepository(OssEntity).count({ storageId: connection.storageId }), pendingOperations: await this.db.getRepository(StorageOperation).count({ storageId: connection.storageId, status: Not("complete" as const) }), revisions: revisions.filter(item => item.storageId === connection.storageId).map(item => ({ ...item, credentialsConfigured: !!item.credentialRef })) })));
+        const summaries = await Promise.all(connections.map(async connection => ({
+            ...connection,
+            affectedFiles: await this.db.getRepository(OssEntity).count({ storageId: connection.storageId }),
+            pendingOperations: await this.db.getRepository(StorageOperation).count({ storageId: connection.storageId, status: Not("complete" as const) }),
+            retainedUploads: await this.db.getRepository(StorageOperation).count({ storageId: connection.storageId, kind: "upload", status: "complete", completedAt: MoreThan(Date.now() - 24 * 60 * 60 * 1000) }),
+            revisions: revisions.filter(item => item.storageId === connection.storageId).map(item => ({ ...item, credentialsConfigured: !!item.credentialRef })),
+        })));
         return { configRevision: policy?.configRevision ?? 0, defaultStorageId: policy?.defaultStorageId ?? null, rules: policy?.rules ?? {}, status: await this.db.getRepository(OssEntity).count({ status: "unbound" }) ? "setup_required" : policy ? "ready" : "setup_required", localRootIds: Object.keys(localRoots()), connections: summaries };
     }
 
     async create(input: { key: string; name: string; provider: FileStorageProvider; locator: StorageLocator; runtimeOptions?: StorageRuntimeOptions; credentials?: StorageSecret; expectedConfigRevision: number }, actor: string) {
         if (!/^[a-z][a-z0-9-]{0,63}$/.test(input.key) || typeof input.name !== "string" || !input.name.trim() || input.name.length > 100) throw new BadRequestException("INVALID_STORAGE_NAME");
         const locator = validateStorageLocator(input.provider, input.locator), runtimeOptions = validateRuntime(input.runtimeOptions, input.provider);
+        if (input.provider === "local") locator.rootIdentity = await bindLocalRoot(localRoots()[locator.rootId]);
         const storageId = randomUUID(), revisionId = randomUUID();
         await this.tx.run(async (manager, policy) => {
             if (await manager.getRepository(StorageConnection).findOne({ key: input.key })) throw new ConflictException("STORAGE_KEY_EXISTS");
@@ -104,7 +113,7 @@ export class StorageConfigurationService implements OnApplicationBootstrap {
             for (const object of uncertain ? [] : admitted.objects) {
                 let lease;
                 try { lease = await this.registry.acquire(admitted.connection, admitted.revision, object.locationKind); await lease.driver.delete(object); }
-                catch { cleanup = false; } finally { lease?.release(); }
+                catch (error) { if (!(error instanceof FileNotFoundException)) cleanup = false; if (error instanceof UncertainObjectDelete) uncertain = true; } finally { lease?.release(); }
             }
             if (uncertain) cleanup = false;
         }
@@ -113,8 +122,10 @@ export class StorageConfigurationService implements OnApplicationBootstrap {
             if (operation.leaseToken !== leaseToken || operation.status !== "running") throw new ConflictException("STORAGE_OPERATION_LEASE_LOST");
             await manager.getRepository(StorageRevision).update(revisionId, { validation: passed && cleanup ? "passed" : "failed", validatedAt: Date.now(), validationFingerprint: storageFingerprint(admitted.connection, admitted.revision) });
             await manager.getRepository(StorageConnection).update(storageId, { health: passed && cleanup ? "healthy" : "unhealthy", healthCheckedAt: Date.now() });
-            await manager.getRepository(StorageOperation).update(operationId, { status: uncertain ? "attention" : cleanup ? "complete" : "pending_cleanup", leaseToken: null, leaseUntil: uncertain ? Date.now() + 180000 : null, nextAttemptAt: Date.now() + 30000, errorCode: uncertain ? "UPSTREAM_RESULT_UNKNOWN" : passed && cleanup ? null : cleanup ? "PROBE_FAILED" : "PROBE_CLEANUP_PENDING" });
+            await manager.getRepository(StorageOperation).update(operationId, { status: uncertain ? "attention" : cleanup ? "complete" : "pending_cleanup", completedAt: cleanup ? Date.now() : null, leaseToken: null, leaseUntil: uncertain ? Date.now() + 180000 : null, nextAttemptAt: Date.now() + 30000, errorCode: uncertain ? "UPSTREAM_RESULT_UNKNOWN" : passed && cleanup ? null : cleanup ? "PROBE_FAILED" : "PROBE_CLEANUP_PENDING" });
         });
+        const current = await this.db.getRepository(StorageConnection).findOne(storageId);
+        this.registry.retire(storageId, current?.state === "disabled" ? null : current?.activeRevisionId ?? null);
         return { operationId, passed: passed && cleanup, cleanupPending: !cleanup };
     }
 
@@ -152,7 +163,7 @@ export class StorageConfigurationService implements OnApplicationBootstrap {
             policy.configRevision++;
             return connections.filter(connection => input.changes.some(change => change.storageId === connection.storageId));
         }, input.expectedConfigRevision);
-        for (const connection of retired) this.registry.retire(connection.storageId, connection.activeRevisionId);
+        for (const connection of retired) this.registry.retire(connection.storageId, connection.state === "disabled" ? null : connection.activeRevisionId);
         return this.snapshot();
     }
 
@@ -160,6 +171,7 @@ export class StorageConfigurationService implements OnApplicationBootstrap {
         await this.tx.run(async (manager, policy) => {
             if (!await manager.getRepository(StorageConnection).findOne(storageId)) throw new NotFoundException("STORAGE_NOT_FOUND");
             if (policy.defaultStorageId === storageId || Object.values(policy.rules).includes(storageId) || await manager.getRepository(OssEntity).count({ storageId }) || await manager.getRepository(StorageOperation).count({ storageId, status: Not("complete" as const) }) || this.registry.hasLeases(storageId)) throw new ConflictException("STORAGE_HAS_DEPENDENCIES");
+            if (await manager.getRepository(StorageOperation).count({ storageId, kind: "upload", status: "complete", completedAt: MoreThan(Date.now() - 24 * 60 * 60 * 1000) })) throw new ConflictException("STORAGE_UPLOAD_RESULT_RETAINED");
             await manager.getRepository(StorageOperation).delete({ storageId });
             await manager.getRepository(StorageConnection).update(storageId, { activeRevisionId: null });
             await manager.getRepository(StorageRevision).delete({ storageId });
@@ -187,6 +199,7 @@ export class StorageConfigurationService implements OnApplicationBootstrap {
                 this.credentials.assertConfigured();
                 await this.credentials.read(this.db.manager, credential.storageId, credential.credentialRef);
             }
+            await this.inspectHealth(await this.db.getRepository(StorageConnection).find({ provider: "local" }));
             return;
         }
         // Existing media require an operator-supplied mapping, never an inferred provider/bucket.
@@ -224,7 +237,9 @@ export class StorageConfigurationService implements OnApplicationBootstrap {
 
     @Cron("0 */5 * * * *")
     async checkHealth(): Promise<void> {
-        const connections = await this.db.getRepository(StorageConnection).find();
+        await this.inspectHealth(await this.db.getRepository(StorageConnection).find());
+    }
+    private async inspectHealth(connections: StorageConnection[]): Promise<void> {
         for (const connection of connections.filter(item => ["enabled", "draining"].includes(item.state) && item.activeRevisionId)) {
             let healthy = true;
             const revision = await this.db.getRepository(StorageRevision).findOne(connection.activeRevisionId);

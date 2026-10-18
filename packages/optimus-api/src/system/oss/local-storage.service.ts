@@ -1,23 +1,25 @@
-import { constants, createReadStream } from "fs";
+import { constants } from "fs";
 import * as fs from "fs/promises";
 import { dirname, join, resolve, sep } from "path";
 import { randomUUID } from "crypto";
 import { ObjectAddress, ObjectHead, ObjectPut, ObjectStorageDriver, assertObjectKey } from "./object-storage.driver";
 import { FileNotFoundException } from "./exceptions/storage.exception";
+import { assertLocalRoot, LOCAL_ROOT_MARKER } from "./local-root";
 
 /** No URL decoding, global environment, thumbnail generation or authorization in an object driver. */
 export class LocalStorageService implements ObjectStorageDriver {
     private readonly root: string;
-    constructor(root: string) { this.root = resolve(root); }
+    constructor(root: string, private readonly rootIdentity: string) { this.root = resolve(root); }
 
     async checkHealth(): Promise<void> {
-        if ((await fs.lstat(this.root)).isSymbolicLink() || !(await fs.stat(this.root)).isDirectory() || await fs.realpath(this.root) !== this.root) throw new Error("Unsafe local storage root");
+        await assertLocalRoot(this.root, this.rootIdentity);
         await fs.access(this.root, constants.R_OK | constants.W_OK | constants.X_OK);
     }
 
     private async path(key: string, create: boolean): Promise<string> {
         assertObjectKey(key);
-        if (create) await fs.mkdir(this.root, { recursive: true });
+        if (key.split("/")[0] === LOCAL_ROOT_MARKER) throw new Error("Reserved storage metadata path");
+        await assertLocalRoot(this.root, this.rootIdentity);
         // Reject a linked root and linked descendants. Deployment owns the root's parent directory.
         if ((await fs.lstat(this.root)).isSymbolicLink() || await fs.realpath(this.root) !== this.root) throw new Error("Unsafe local storage root");
         const target = resolve(this.root, key);

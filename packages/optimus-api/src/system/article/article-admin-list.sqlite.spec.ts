@@ -1,3 +1,5 @@
+import { FileCatalog } from "../oss/file-catalog.service";
+import { StorageTransactions } from "../oss/storage-transaction.service";
 import "reflect-metadata";
 import { randomUUID } from "crypto";
 import { readdirSync } from "fs";
@@ -35,7 +37,7 @@ describe("ArticleService.findAll (admin list, sqlite, real migrations)", () => {
         await database.getRepository(CategoryEntity).save({ name: "N", code: "n", isBuiltIn: false, sortWeight: 0 } as any);
         service = new ArticleService(
             database.getRepository(ArticleEntity), database.getRepository(ArticleVersionEntity),
-            database.getRepository(CategoryEntity), database, {} as any, {} as any,
+            database.getRepository(CategoryEntity), database, {} as any, {} as any, new StorageTransactions(database), new FileCatalog(database),
         );
         // 组 A：中文已发布 + 英文草稿；组 B：只有中文草稿；组 C：中英都已发布；组 D：英文已删除的译文
         await add("a", "zh-CN", "A", "published"); await add("a", "en-US", "A", "draft");

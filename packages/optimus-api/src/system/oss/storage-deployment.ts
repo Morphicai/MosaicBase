@@ -11,15 +11,16 @@ export function localRoots(): Record<string, string> {
     return roots as Record<string, string>;
 }
 
-export function validateStorageLocator(provider: FileStorageProvider, value: StorageLocator): StorageLocator {
-    if (!(FILE_STORAGE_PROVIDERS as readonly string[]).includes(provider) || !value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(key => !["rootId", "endpoint", "region", "bucket", "thumbnailBucket", "prefix"].includes(key))) throw new BadRequestException("INVALID_STORAGE_LOCATOR");
+export function validateStorageLocator(provider: FileStorageProvider, value: StorageLocator, stored = false): StorageLocator {
+    if (!(FILE_STORAGE_PROVIDERS as readonly string[]).includes(provider) || !value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(key => !["rootId", "endpoint", "region", "bucket", "thumbnailBucket", "prefix", ...(stored ? ["rootIdentity"] : [])].includes(key))) throw new BadRequestException("INVALID_STORAGE_LOCATOR");
     const locator = { ...value, prefix: value.prefix ?? "" };
     if (typeof locator.prefix !== "string" || locator.prefix.length > 200 || (locator.prefix && !locator.prefix.split("/").every(part => /^[A-Za-z0-9_-]{1,64}$/.test(part)))) throw new BadRequestException("INVALID_STORAGE_PREFIX");
     if (provider === "local") {
-        if (Object.keys(locator).some(key => !["rootId", "prefix"].includes(key)) || !Object.prototype.hasOwnProperty.call(localRoots(), locator.rootId)) throw new BadRequestException("INVALID_STORAGE_ROOT");
+        if (Object.keys(locator).some(key => !["rootId", "prefix", ...(stored ? ["rootIdentity"] : [])].includes(key)) || !Object.prototype.hasOwnProperty.call(localRoots(), locator.rootId)) throw new BadRequestException("INVALID_STORAGE_ROOT");
+        if (stored && (typeof locator.rootIdentity !== "string" || !/^[a-f0-9-]{36}$/.test(locator.rootIdentity))) throw new ServiceUnavailableException("STORAGE_LOCAL_ROOT_BINDING_REQUIRED");
         return locator;
     }
-    if (locator.rootId !== undefined || ![locator.bucket, locator.region].every(item => typeof item === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(item)) || (locator.thumbnailBucket !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(locator.thumbnailBucket))) throw new BadRequestException("INVALID_STORAGE_BUCKET_OR_REGION");
+    if (locator.rootId !== undefined || locator.rootIdentity !== undefined || ![locator.bucket, locator.region].every(item => typeof item === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(item)) || (locator.thumbnailBucket !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(locator.thumbnailBucket))) throw new BadRequestException("INVALID_STORAGE_BUCKET_OR_REGION");
     // All dynamically supplied endpoints are deployment-allowlisted, including HTTPS private hosts.
     // Omitting endpoint uses the provider SDK's fixed AWS/Aliyun endpoint resolver only.
     if (locator.endpoint !== undefined) {

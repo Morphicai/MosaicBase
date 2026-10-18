@@ -1,6 +1,6 @@
 import { cleanArticleHtml, cleanCoverImages } from "./utils/content-safety";
 import { containsPattern } from "./utils/like-pattern";
-import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException } from "@nestjs/common";
+import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException, HttpException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, Connection, Brackets } from "typeorm";
 import { randomUUID } from "crypto";
@@ -18,6 +18,8 @@ import { ArticleHttpCode } from "./enums/article-http-code.enum";
 import { generateSlug, validateSlugFormat, generateUniqueSlug } from "./utils/slug-generator";
 import { ArticleOperationLogService } from "./services/article-operation-log.service";
 import { SiteService } from "../site/site.service";
+import { FileCatalog } from "../oss/file-catalog.service";
+import { StorageTransactions } from "../oss/storage-transaction.service";
 
 @Injectable()
 export class ArticleService {
@@ -33,6 +35,8 @@ export class ArticleService {
         private readonly connection: Connection,
         private readonly operationLogService: ArticleOperationLogService,
         private readonly siteService: SiteService,
+        private readonly storageTransactions: StorageTransactions,
+        private readonly fileCatalog: FileCatalog,
     ) {}
 
     /**
@@ -59,129 +63,117 @@ export class ArticleService {
      */
     async create(createArticleDto: CreateArticleDto, userId: string): Promise<ArticleEntity> {
         const language = await this.resolveLanguage(createArticleDto.language);
-        const queryRunner = this.connection.createQueryRunner();
-        await queryRunner.connect();
-        await queryRunner.startTransaction();
 
         try {
-            // Verify category exists
-            const category = await queryRunner.manager.findOne(CategoryEntity, {
-                where: { id: createArticleDto.categoryId },
-            });
-
-            if (!category) {
-                throw new NotFoundException({
-                    code: ArticleHttpCode.CATEGORY_NOT_FOUND,
-                    message: `分类 ID ${createArticleDto.categoryId} 不存在`,
+            const savedId = await this.storageTransactions.run(async manager => {
+                // Verify category exists
+                const category = await manager.findOne(CategoryEntity, {
+                    where: { id: createArticleDto.categoryId },
                 });
-            }
 
-            // Validate cover images against category config
-            await this.validateCoverImages(createArticleDto.coverImages, category);
-
-            // Validate scheduled time if provided
-            this.validateScheduledTime(createArticleDto.scheduledAt);
-
-            // 译文组：显式传入即加入既有组（新增译文），未传则自成一组。
-            // 组内同一语言只允许一篇译文——这是「一篇文章的某种语言只有一份」
-            // 的落地点，也是 DB 上 `uk_article_translation_language` 的业务前置检查
-            // （先查再写，给出可读错误，而不是把约束冲突抛给调用方）。
-            const translationGroup = createArticleDto.translationGroup?.trim() || randomUUID();
-            if (createArticleDto.translationGroup?.trim()) {
-                const duplicate = await queryRunner.manager.findOne(ArticleEntity, {
-                    where: { translationGroup, language },
-                });
-                if (duplicate) {
-                    throw new BadRequestException({
-                        code: ArticleHttpCode.ARTICLE_TRANSLATION_LANGUAGE_EXISTS,
-                        message: `该译文组已存在 ${language} 译文，请改用编辑而非新增`,
-                    });
-                }
-            }
-
-            // Validate slug format and uniqueness if provided
-            const slug = createArticleDto.slug?.trim();
-            if (slug && slug.length > 0) {
-                if (!validateSlugFormat(slug)) {
-                    throw new BadRequestException({
-                        code: ArticleHttpCode.INVALID_SLUG_FORMAT,
-                        message: "slug 格式无效，只能包含小写字母、数字和连字符",
+                if (!category) {
+                    throw new NotFoundException({
+                        code: ArticleHttpCode.CATEGORY_NOT_FOUND,
+                        message: `分类 ID ${createArticleDto.categoryId} 不存在`,
                     });
                 }
 
-                // slug 唯一性只在同一语言内成立：两种语言可以互为对应地使用同一个
-                // slug（design.md D2）。
-                const existingArticle = await queryRunner.manager.findOne(ArticleEntity, {
-                    where: { slug, language },
-                });
-                if (existingArticle) {
-                    throw new ConflictException({
-                        code: ArticleHttpCode.ARTICLE_SLUG_ALREADY_EXISTS,
-                        message: "该 slug 在当前语言下已被使用，请使用其他标识",
+                // Validate cover images against category config
+                await this.validateCoverImages(createArticleDto.coverImages, category);
+
+                // Validate scheduled time if provided
+                this.validateScheduledTime(createArticleDto.scheduledAt);
+
+                // 译文组：显式传入即加入既有组（新增译文），未传则自成一组。
+                // 组内同一语言只允许一篇译文——这是「一篇文章的某种语言只有一份」
+                // 的落地点，也是 DB 上 `uk_article_translation_language` 的业务前置检查
+                // （先查再写，给出可读错误，而不是把约束冲突抛给调用方）。
+                const translationGroup = createArticleDto.translationGroup?.trim() || randomUUID();
+                if (createArticleDto.translationGroup?.trim()) {
+                    const duplicate = await manager.findOne(ArticleEntity, {
+                        where: { translationGroup, language },
                     });
+                    if (duplicate) {
+                        throw new BadRequestException({
+                            code: ArticleHttpCode.ARTICLE_TRANSLATION_LANGUAGE_EXISTS,
+                            message: `该译文组已存在 ${language} 译文，请改用编辑而非新增`,
+                        });
+                    }
                 }
-            }
 
-            // Create article
-            const article = queryRunner.manager.create(ArticleEntity, {
-                slug: slug && slug.length > 0 ? slug : null,
-                language,
-                translationGroup,
-                categoryId: createArticleDto.categoryId,
-                userId,
-                status: "draft",
-                scheduledAt: createArticleDto.scheduledAt ? new Date(createArticleDto.scheduledAt) : null,
+                // Validate slug format and uniqueness if provided
+                const slug = createArticleDto.slug?.trim();
+                if (slug && slug.length > 0) {
+                    if (!validateSlugFormat(slug)) {
+                        throw new BadRequestException({
+                            code: ArticleHttpCode.INVALID_SLUG_FORMAT,
+                            message: "slug 格式无效，只能包含小写字母、数字和连字符",
+                        });
+                    }
+
+                    // slug 唯一性只在同一语言内成立：两种语言可以互为对应地使用同一个
+                    // slug（design.md D2）。
+                    const existingArticle = await manager.findOne(ArticleEntity, {
+                        where: { slug, language },
+                    });
+                    if (existingArticle) {
+                        throw new ConflictException({
+                            code: ArticleHttpCode.ARTICLE_SLUG_ALREADY_EXISTS,
+                            message: "该 slug 在当前语言下已被使用，请使用其他标识",
+                        });
+                    }
+                }
+
+                // Create article
+                const article = manager.create(ArticleEntity, {
+                    slug: slug && slug.length > 0 ? slug : null,
+                    language,
+                    translationGroup,
+                    categoryId: createArticleDto.categoryId,
+                    userId,
+                    status: "draft",
+                    scheduledAt: createArticleDto.scheduledAt ? new Date(createArticleDto.scheduledAt) : null,
+                });
+
+                const savedArticle = await manager.save(article);
+
+                // Create first version
+                const version = manager.create(ArticleVersionEntity, {
+                    articleId: savedArticle.id,
+                    versionNumber: 1,
+                    title: createArticleDto.title,
+                    summary: createArticleDto.summary?.trim() || null,
+                    content: cleanArticleHtml(createArticleDto.content),
+                    publicationMeta: { slug: slug || null, categoryId: category.id },
+                    coverImages: cleanCoverImages(createArticleDto.coverImages || []),
+                    sortWeight: createArticleDto.sortWeight || 0,
+                    seoTitle: createArticleDto.seoTitle?.trim() || null,
+                    seoDescription: createArticleDto.seoDescription?.trim() || null,
+                    seoKeywords: createArticleDto.seoKeywords?.trim() || null,
+                    status: "draft",
+                    isCurrent: true,
+                    userId,
+                });
+
+                await this.fileCatalog.validateContentReferences(version.content, version.coverImages, manager);
+                const savedVersion = await manager.save(version);
+
+                // Update article with current version reference
+                await manager.update(ArticleEntity, savedArticle.id, {
+                    currentVersionId: savedVersion.id,
+                });
+
+
+                return savedArticle.id;
             });
-
-            const savedArticle = await queryRunner.manager.save(article);
-
-            // Create first version
-            const version = queryRunner.manager.create(ArticleVersionEntity, {
-                articleId: savedArticle.id,
-                versionNumber: 1,
-                title: createArticleDto.title,
-                summary: createArticleDto.summary?.trim() || null,
-                content: cleanArticleHtml(createArticleDto.content),
-                publicationMeta: { slug: slug || null, categoryId: category.id },
-                coverImages: cleanCoverImages(createArticleDto.coverImages || []),
-                sortWeight: createArticleDto.sortWeight || 0,
-                seoTitle: createArticleDto.seoTitle?.trim() || null,
-                seoDescription: createArticleDto.seoDescription?.trim() || null,
-                seoKeywords: createArticleDto.seoKeywords?.trim() || null,
-                status: "draft",
-                isCurrent: true,
-                userId,
-            });
-
-            const savedVersion = await queryRunner.manager.save(version);
-
-            // Update article with current version reference
-            await queryRunner.manager.update(ArticleEntity, savedArticle.id, {
-                currentVersionId: savedVersion.id,
-            });
-
-            await queryRunner.commitTransaction();
-
-            this.logger.log(`Created article: ${savedArticle.slug || "no-slug"} (ID: ${savedArticle.id})`);
-
-            // Return article with relations
-            return await this.findOne(savedArticle.id);
+            return await this.findOne(savedId);
         } catch (error) {
-            await queryRunner.rollbackTransaction();
-            if (
-                error instanceof NotFoundException ||
-                error instanceof BadRequestException ||
-                error instanceof ConflictException
-            ) {
-                throw error;
-            }
+            if (error instanceof HttpException) throw error;
             this.logger.error(`Failed to create article: ${error.message}`, error.stack);
             throw new BadRequestException({
                 code: ArticleHttpCode.ARTICLE_CREATE_FAILED,
                 message: "创建文章失败",
             });
-        } finally {
-            await queryRunner.release();
         }
     }
 
@@ -854,119 +846,102 @@ export class ArticleService {
      * Update article by creating a new version
      */
     async update(id: number, updateArticleDto: UpdateArticleDto, userId: string): Promise<ArticleEntity> {
-        const queryRunner = this.connection.createQueryRunner();
-        await queryRunner.connect();
-        await queryRunner.startTransaction();
-
         try {
-            const article = await this.findOne(id);
+            const savedId = await this.storageTransactions.run(async manager => {
+                const article = await this.findOne(id);
 
-            if (article.isDeleted) throw new NotFoundException("文章已删除");
-            const categoryId = updateArticleDto.categoryId ?? article.currentVersion.publicationMeta.categoryId;
-            const category = await queryRunner.manager.findOne(CategoryEntity, { where: { id: categoryId } });
-            if (!category) throw new NotFoundException("分类不存在");
-            await this.validateCoverImages(updateArticleDto.coverImages, category);
-            const nextSlug = updateArticleDto.slug !== undefined ? updateArticleDto.slug?.trim() || null : article.currentVersion.publicationMeta.slug;
-            if (nextSlug && !validateSlugFormat(nextSlug)) throw new BadRequestException("slug 格式无效，只能包含小写字母、数字和连字符");
-            if (nextSlug) {
-                // slug 唯一性只在语言内成立——两种语言互为对应地使用同一个 slug
-                // 是正常情形（design.md D2），全局比较会让「给英文译文也用中文
-                // 那个 slug」这种正当操作被误判成冲突。
-                const existing = await queryRunner.manager.findOne(ArticleEntity, {
-                    where: { slug: nextSlug, language: article.language },
-                });
-                if (existing && Number(existing.id) !== Number(id)) throw new ConflictException("该 slug 在当前语言下已被使用");
-            }
-
-            // Update scheduled time if provided
-            if (updateArticleDto.scheduledAt !== undefined) {
-                // Validate scheduled time if it's being set (not cleared)
-                if (updateArticleDto.scheduledAt) {
-                    this.validateScheduledTime(updateArticleDto.scheduledAt);
+                if (article.isDeleted) throw new NotFoundException("文章已删除");
+                const categoryId = updateArticleDto.categoryId ?? article.currentVersion.publicationMeta.categoryId;
+                const category = await manager.findOne(CategoryEntity, { where: { id: categoryId } });
+                if (!category) throw new NotFoundException("分类不存在");
+                await this.validateCoverImages(updateArticleDto.coverImages, category);
+                const nextSlug = updateArticleDto.slug !== undefined ? updateArticleDto.slug?.trim() || null : article.currentVersion.publicationMeta.slug;
+                if (nextSlug && !validateSlugFormat(nextSlug)) throw new BadRequestException("slug 格式无效，只能包含小写字母、数字和连字符");
+                if (nextSlug) {
+                    // slug 唯一性只在语言内成立——两种语言互为对应地使用同一个 slug
+                    // 是正常情形（design.md D2），全局比较会让「给英文译文也用中文
+                    // 那个 slug」这种正当操作被误判成冲突。
+                    const existing = await manager.findOne(ArticleEntity, {
+                        where: { slug: nextSlug, language: article.language },
+                    });
+                    if (existing && Number(existing.id) !== Number(id)) throw new ConflictException("该 slug 在当前语言下已被使用");
                 }
 
-                await queryRunner.manager.update(ArticleEntity, id, {
-                    scheduledAt: updateArticleDto.scheduledAt ? new Date(updateArticleDto.scheduledAt) : null,
+                // Update scheduled time if provided
+                if (updateArticleDto.scheduledAt !== undefined) {
+                    // Validate scheduled time if it's being set (not cleared)
+                    if (updateArticleDto.scheduledAt) {
+                        this.validateScheduledTime(updateArticleDto.scheduledAt);
+                    }
+
+                    await manager.update(ArticleEntity, id, {
+                        scheduledAt: updateArticleDto.scheduledAt ? new Date(updateArticleDto.scheduledAt) : null,
+                    });
+                }
+
+                // Create new version with updated content
+                const latestVersion = await manager.findOne(ArticleVersionEntity, {
+                    where: { articleId: id },
+                    order: { versionNumber: "DESC" },
                 });
-            }
 
-            // Create new version with updated content
-            const latestVersion = await queryRunner.manager.findOne(ArticleVersionEntity, {
-                where: { articleId: id },
-                order: { versionNumber: "DESC" },
+                const nextVersionNumber = latestVersion ? latestVersion.versionNumber + 1 : 1;
+
+                // Check version limit and cleanup if necessary
+                await this.enforceVersionLimit(id, category, manager);
+
+                const newVersion = manager.create(ArticleVersionEntity, {
+                    articleId: id,
+                    versionNumber: nextVersionNumber,
+                    title: updateArticleDto.title || article.currentVersion.title,
+                    summary:
+                        updateArticleDto.summary !== undefined
+                            ? updateArticleDto.summary?.trim() || null
+                            : article.currentVersion.summary,
+                    content: cleanArticleHtml(updateArticleDto.content ?? article.currentVersion.content),
+                    publicationMeta: { slug: nextSlug, categoryId },
+                    coverImages: cleanCoverImages(updateArticleDto.coverImages ?? article.currentVersion.coverImages ?? []),
+                    sortWeight: updateArticleDto.sortWeight ?? article.currentVersion.sortWeight,
+                    seoTitle:
+                        updateArticleDto.seoTitle !== undefined
+                            ? updateArticleDto.seoTitle?.trim() || null
+                            : article.currentVersion.seoTitle,
+                    seoDescription:
+                        updateArticleDto.seoDescription !== undefined
+                            ? updateArticleDto.seoDescription?.trim() || null
+                            : article.currentVersion.seoDescription,
+                    seoKeywords:
+                        updateArticleDto.seoKeywords !== undefined
+                            ? updateArticleDto.seoKeywords?.trim() || null
+                            : article.currentVersion.seoKeywords,
+                    status: "draft",
+                    isCurrent: true,
+                    userId,
+                });
+
+                await this.fileCatalog.validateContentReferences(newVersion.content, newVersion.coverImages, manager);
+                const savedVersion = await manager.save(newVersion);
+
+                // Update current version flags
+                await manager.update(ArticleVersionEntity, { articleId: id }, { isCurrent: false });
+                await manager.update(ArticleVersionEntity, { id: savedVersion.id }, { isCurrent: true });
+
+                // Update article's current version reference
+                await manager.update(ArticleEntity, id, {
+                    currentVersionId: savedVersion.id,
+                });
+
+
+                return id;
             });
-
-            const nextVersionNumber = latestVersion ? latestVersion.versionNumber + 1 : 1;
-
-            // Check version limit and cleanup if necessary
-            await this.enforceVersionLimit(id, category, queryRunner.manager);
-
-            const newVersion = queryRunner.manager.create(ArticleVersionEntity, {
-                articleId: id,
-                versionNumber: nextVersionNumber,
-                title: updateArticleDto.title || article.currentVersion.title,
-                summary:
-                    updateArticleDto.summary !== undefined
-                        ? updateArticleDto.summary?.trim() || null
-                        : article.currentVersion.summary,
-                content: cleanArticleHtml(updateArticleDto.content ?? article.currentVersion.content),
-                publicationMeta: { slug: nextSlug, categoryId },
-                coverImages: cleanCoverImages(updateArticleDto.coverImages ?? article.currentVersion.coverImages ?? []),
-                sortWeight: updateArticleDto.sortWeight ?? article.currentVersion.sortWeight,
-                seoTitle:
-                    updateArticleDto.seoTitle !== undefined
-                        ? updateArticleDto.seoTitle?.trim() || null
-                        : article.currentVersion.seoTitle,
-                seoDescription:
-                    updateArticleDto.seoDescription !== undefined
-                        ? updateArticleDto.seoDescription?.trim() || null
-                        : article.currentVersion.seoDescription,
-                seoKeywords:
-                    updateArticleDto.seoKeywords !== undefined
-                        ? updateArticleDto.seoKeywords?.trim() || null
-                        : article.currentVersion.seoKeywords,
-                status: "draft",
-                isCurrent: true,
-                userId,
-            });
-
-            const savedVersion = await queryRunner.manager.save(newVersion);
-
-            // Update current version flags
-            await queryRunner.manager.update(ArticleVersionEntity, { articleId: id }, { isCurrent: false });
-            await queryRunner.manager.update(ArticleVersionEntity, { id: savedVersion.id }, { isCurrent: true });
-
-            // Update article's current version reference
-            await queryRunner.manager.update(ArticleEntity, id, {
-                currentVersionId: savedVersion.id,
-            });
-
-            await queryRunner.commitTransaction();
-
-            const updatedArticle = await queryRunner.manager.findOne(ArticleEntity, { where: { id } });
-            this.logger.log(
-                `Updated article: ${
-                    updatedArticle?.slug || "no-slug"
-                } (ID: ${id}), created version ${nextVersionNumber}`,
-            );
-
-            return await this.findOne(id);
+            return await this.findOne(savedId);
         } catch (error) {
-            await queryRunner.rollbackTransaction();
-            if (
-                error instanceof NotFoundException ||
-                error instanceof BadRequestException ||
-                error instanceof ConflictException
-            ) {
-                throw error;
-            }
+            if (error instanceof HttpException) throw error;
             this.logger.error(`Failed to update article ${id}: ${error.message}`, error.stack);
             throw new BadRequestException({
                 code: ArticleHttpCode.ARTICLE_UPDATE_FAILED,
                 message: "更新文章失败",
             });
-        } finally {
-            await queryRunner.release();
         }
     }
 

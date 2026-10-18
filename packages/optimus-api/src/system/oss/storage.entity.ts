@@ -6,6 +6,8 @@ export type StoragePurpose = "media" | "article-image" | "site-brand" | "client-
 export type LocationKind = "original" | "thumbnail";
 export interface StorageLocator {
     rootId?: string;
+    /** Server-assigned mounted-directory identity; not accepted from control-plane input. */
+    rootIdentity?: string;
     endpoint?: string;
     region?: string;
     bucket?: string;
@@ -97,6 +99,7 @@ export type OperationStatus = "running" | "pending_cleanup" | "attention" | "com
 @Index("idx_storage_operation_revision", ["revisionId"])
 @Index("idx_storage_operation_recovery", ["status", "nextAttemptAt"])
 @Index("idx_storage_operation_file", ["fileId"])
+@Index("idx_storage_operation_retention", ["storageId", "kind", "status", "completedAt"])
 export class StorageOperation {
     @PrimaryColumn({ type: "varchar", length: 36 }) operationId: string;
     @Column({ type: "varchar", length: 16 }) kind: "upload" | "delete" | "probe";
@@ -114,6 +117,7 @@ export class StorageOperation {
     @Column({ type: "int", default: 0 }) attempts: number;
     @Column({ type: "varchar", length: 64, nullable: true }) errorCode: string | null;
     @Column({ type: "bigint" }) createdAt: number;
+    @Column({ type: "bigint", name: "completed_at", nullable: true }) completedAt: number | null;
 }
 
 export const STORAGE_ENTITIES = [StorageConnection, StorageCredential, StorageRevision, StoragePolicy, MediaObject, StorageOperation];

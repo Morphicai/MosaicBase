@@ -24,7 +24,7 @@ export class StorageRegistry implements OnModuleDestroy {
         }
         entry.users++;
         let driver: ObjectStorageDriver;
-        try { driver = await entry.driver; } catch (error) { this.entries.delete(key); entry.users--; throw error; }
+        try { driver = await entry.driver; } catch (error) { if (this.entries.get(key) === entry) this.entries.delete(key); entry.users--; throw error; }
         let released = false;
         return { driver, release: () => { if (released) return; released = true; entry.users--; this.collect(key, entry); } };
     }
@@ -32,13 +32,13 @@ export class StorageRegistry implements OnModuleDestroy {
         for (const [key, entry] of this.entries) if (key.startsWith(`${storageId}:`) && !key.startsWith(`${storageId}:${activeRevisionId}:`)) { entry.retired = true; this.collect(key, entry); }
     }
     hasLeases(storageId: string): boolean { return [...this.entries].some(([key, entry]) => key.startsWith(`${storageId}:`) && entry.users > 0); }
-    private collect(key: string, entry: Entry): void { if (entry.retired && entry.users === 0) { this.entries.delete(key); void entry.driver.then(driver => driver.destroy?.(), () => undefined); } }
+    private collect(key: string, entry: Entry): void { if (entry.retired && entry.users === 0) { if (this.entries.get(key) === entry) this.entries.delete(key); void entry.driver.then(driver => driver.destroy?.(), () => undefined); } }
     private async create(connection: StorageConnection, revision: StorageRevision): Promise<ObjectStorageDriver> {
-        const locator = validateStorageLocator(connection.provider, connection.locator);
+        const locator = validateStorageLocator(connection.provider, connection.locator, true);
         if (connection.provider === "local") {
             const root = localRoots()[locator.rootId];
             if (!root) throw new ServiceUnavailableException("STORAGE_ROOT_UNAVAILABLE");
-            return new LocalStorageService(root);
+            return new LocalStorageService(root, locator.rootIdentity);
         }
         if (!revision.credentialRef) throw new ServiceUnavailableException("STORAGE_CREDENTIAL_UNAVAILABLE");
         const secret = await this.credentials.read(this.db.manager, connection.storageId, revision.credentialRef);

@@ -2,6 +2,8 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { Repository, Connection } from "typeorm";
 import { ArticleVersionService } from "./article-version.service";
+import { FileCatalog } from "../oss/file-catalog.service";
+import { StorageTransactions } from "../oss/storage-transaction.service";
 import { ArticleVersionEntity } from "./entities/article-version.entity";
 import { ArticleEntity } from "../article/entities/article.entity";
 import { CategoryEntity } from "../category/entities/category.entity";
@@ -56,6 +58,8 @@ describe("ArticleVersionService", () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 ArticleVersionService,
+                FileCatalog,
+                StorageTransactions,
                 {
                     provide: getRepositoryToken(ArticleVersionEntity),
                     useValue: mockVersionRepository,

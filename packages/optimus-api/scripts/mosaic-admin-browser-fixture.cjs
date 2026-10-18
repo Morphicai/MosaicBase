@@ -8,11 +8,14 @@ const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const localMedia = true;
-const mediaRoot = localMedia ? fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mosaic-media-local-"))) : undefined;
+const retainedDirectory = process.env.MOSAIC_ACCEPTANCE_DATA_DIR;
+if (retainedDirectory && (!path.basename(retainedDirectory).startsWith("mosaic-storage-recovery-") || !fs.realpathSync(retainedDirectory).startsWith(fs.realpathSync(os.tmpdir()) + path.sep) || fs.readFileSync(path.join(retainedDirectory, ".acceptance-owner"), "utf8") !== String(process.ppid))) throw Error("Recovery fixture requires its parent's isolated temporary directory");
+if (retainedDirectory) fs.mkdirSync(path.join(retainedDirectory, "media"), { recursive: true });
+const mediaRoot = retainedDirectory ? fs.realpathSync(path.join(retainedDirectory, "media")) : fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mosaic-media-local-")));
 if (mediaRoot) { process.env.REACT_APP_FILE_API_PREFIX = "/api/proxy/file/"; process.env.STORAGE_DATA_DIR = mediaRoot; process.env.STORAGE_SIGN_SECRET = crypto.randomBytes(32).toString("hex"); }
 process.env.NODE_ENV = "e2e";
 process.env.DATABASE_PROVIDER = "sqlite";
-process.env.SQLITE_DATABASE_PATH = path.join(os.tmpdir(), "mosaic-admin-browser-" + process.pid + ".sqlite");
+process.env.SQLITE_DATABASE_PATH = retainedDirectory ? path.join(retainedDirectory, "core.sqlite") : path.join(os.tmpdir(), "mosaic-admin-browser-" + process.pid + ".sqlite");
 process.env.CACHE_PROVIDER = "memory";
 process.env.STORAGE_PROVIDER = "local";
 process.env.AUTH_SECRET_ENCRYPTION_KEY = crypto.randomBytes(32).toString("base64");
@@ -20,7 +23,7 @@ process.env.TEST_MODE = "true";
 process.env.JWT_SECRET = crypto.randomBytes(32).toString("hex");
 process.env.SERVICE_TOKEN_SECRET = crypto.randomBytes(32).toString("hex");
 process.env.BACKUP_ENCRYPTION_SECRET = crypto.randomBytes(32).toString("hex");
-process.env.LOG_DIR = path.join(os.tmpdir(), "mosaic-admin-browser-log-" + process.pid);
+process.env.LOG_DIR = path.join(retainedDirectory || os.tmpdir(), "mosaic-admin-browser-log-" + process.pid);
 const { Test } = require("@nestjs/testing");
 const { ValidationPipe } = require("@nestjs/common");
 const { Connection } = require("typeorm");
@@ -37,6 +40,7 @@ const { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } = requireCore("shared/testing/
 let app, editor, editorRole, originalStatus, authReviewFixture;
 async function close() {
     if (app) { await app.close(); app = undefined; }
+    if (retainedDirectory) return; // Only the owning parent removes retained crash-test data.
     for (const suffix of ["", "-shm", "-wal", "-journal"])
         try {
             fs.unlinkSync(process.env.SQLITE_DATABASE_PATH + suffix);
@@ -115,6 +119,24 @@ async function start(port = 0) {
                 const identifier = await connection.getRepository(AuthAccountIdentifierEntity).findOne({ accountIdentifierId: authReviewFixture.identifierId });
                 const reviews = await connection.getRepository(AuthIdentifierAuditEntity).find({ where: { action: "dispute_reviewed" } });
                 data = { ownerUserId: identifier.userId, reviews: reviews.filter(row => authReviewFixture.ids.includes(String(row.relatedAuditId))).map(row => ({ id: String(row.relatedAuditId), decision: row.reason, adminActorId: row.adminActorId })) };
+            } else if (message.action === "storage-block") {
+                const { StorageRegistry } = requireCore("system/oss/storage-registry.service");
+                const registry = app.get(StorageRegistry), acquire = registry.acquire.bind(registry);
+                let blocked = false;
+                registry.acquire = async (...args) => {
+                    const lease = await acquire(...args), driver = Object.create(lease.driver), kind = args[2];
+                    const method = message.mode === "upload" ? "put" : "delete";
+                    driver[method] = async input => {
+                        if (!blocked && kind === "thumbnail") { blocked = true; process.send({ type: "storage-blocked", mode: message.mode }); await new Promise(() => {}); }
+                        return lease.driver[method](input);
+                    };
+                    return { ...lease, driver };
+                };
+            } else if (message.action === "storage-expire-lease") {
+                const { StorageOperation } = requireCore("system/oss/storage.entity");
+                const { StorageOperationService } = requireCore("system/oss/storage-operation.service");
+                await connection.getRepository(StorageOperation).update(message.operationId, { leaseUntil: Date.now() - 1, nextAttemptAt: 0 });
+                await app.get(StorageOperationService).recoverRound();
             } else if (message.action === "storage-legacy-fixture") {
                 if (!mediaRoot) throw Error("Isolated local media is required");
                 const { StorageConnection } = requireCore("system/oss/storage.entity");

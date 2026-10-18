@@ -89,6 +89,7 @@ try {
         const sources = [];
         for (const [storage, Bucket, bytes] of [[first, "mosaic-first", image], [second, "mosaic-second", other]]) {
             await s3.send(new PutObjectCommand({ Bucket, Key: key, Body: bytes, ContentType: "image/png" }));
+            assert([401, 403].includes((await fetch(`${endpoint}/${Bucket}/${key}`, { redirect: "error" })).status));
             sources.push(await command({ action: "storage-legacy-fixture", storageId: storage.storageId, objectKey: key, bytes: bytes.toString("base64") }));
         }
         const directory = mkdtempSync(join(tmpdir(), "mosaic-storage-multi-map-"));

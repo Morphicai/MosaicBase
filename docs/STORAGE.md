@@ -104,7 +104,13 @@ profile名称是示例，需在自己的mx-env配置中创建。该[验收脚本
 
 数据库已有托管凭据时，缺失或错误的存储根密钥会拒绝Core启动，避免启动一个无法读取已有对象的实例。定时健康检查每5分钟更新检查时间和健康投影，不自动改写连接状态、默认位置或用途规则。
 
+local根目录的`.mosaic-storage-root`由创建连接时自动生成，用于确认挂载的是同一数据集，需随媒体卷一同保留。标记缺失或不匹配时，文件操作明确失败且不重新初始化空目录，Core其他模块仍可运行。后台不接受任意路径或手填根标记身份。
+
 公开URL保持`/api/proxy/file/:fileKey`，不暴露物理bucket/objectKey。管理端认证读取为`/api/files/:id/content`；客户端为`/api/files/:id/client-content`，都支持`variant=thumbnail`。私有内容校验owner类型、realm和用户，响应为no-store。SDK见[platform-client](../packages/platform-client/README.md)。
+
+待处理操作通过`GET /api/system/storage/operations`按`storageId`、`status`、`page/pageSize`查看，返回`items/total/page/pageSize/totalPages`；`status=unfinished`直接查询未完成项，不会因新的完成记录而隐藏旧故障。对已停用连接的恢复保持暂停，恢复连接后再重试。上游写入/删除结果未知时进入attention，不进行隐式SDK重试或自动换连接。
+
+确认完成的上传身份至少保留24小时；期间即使文件已删除，也不能通过删连接丢失幂等记录。失败上传明确清理后，可携带同一uploadId和相同请求重新发送字节，仍固定到原连接/修订；已经成功后由用户删除的媒体不会被重传自动重建。
 
 ## 已有媒体的明确归属转换
 

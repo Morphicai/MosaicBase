@@ -2,7 +2,7 @@
 
 ## 1. Context
 
-需求及非目标以[T18](../../../docs/STORAGE_MANAGEMENT_REQUIREMENTS.md)为准；当前事实见[存储指南](../../../docs/STORAGE.md)。本方案正在实施，实际完成项和证据以 tasks/verification 为准。
+需求及非目标以[T18](../../../docs/STORAGE_MANAGEMENT_REQUIREMENTS.md)为准；当前事实见[存储指南](../../../docs/STORAGE.md)。本方案正在实施，实际完成项和证据以 tasks/verification 为准。下表是`f17a161`的迁移起点记录，不作为当前实现状态。
 
 | 现有位置 | 当前行为 / 需要消除的耦合 |
 | --- | --- |
@@ -72,7 +72,7 @@ FileMetadataService 的查询/引用能力合并到 FileCatalog；OssService 的
 | StoragePolicy | 单行 main、configRevision、writeGate、defaultStorageId、按purpose精确映射 | configRevision供管理并发校验；writeGate仅为短事务串行入口，不作为用户可见配置版本 |
 | 既有 OssEntity | 保留文件id、原名/业务/可见性；新增storageId、status及明确的owner类型/适用realm | storageId/status、owner/分页条件索引；旧provider不再是路由依据，展示provider由连接投影 |
 | MediaObject | UUID对象id、fileId、variant、平台fileKey、lookupDigest、physical objectKey、locationKind、MIME/size/checksum | fileId+variant唯一；lookupDigest全局唯一并精确比对fileKey；fileId索引；位置和连接由file→connection明确解析 |
-| StorageOperation | UUID operationId、kind、actorScope、clientOperationId、fingerprint、storageId/revisionId、对象清单、状态/lease/错误码 | actorScope+clientOperationId唯一；storageId/revisionId及status/nextAttemptAt索引；fingerprint不含秘密 |
+| StorageOperation | UUID operationId、kind、actorScope、clientOperationId、fingerprint、storageId/revisionId、对象清单、状态/lease/错误码、completedAt | actorScope+clientOperationId唯一；storageId/revisionId、恢复与完成保留期索引；fingerprint不含秘密 |
 
 各新字符串标识使用有界varchar；枚举使用有界字符串和应用校验，不使用数据库专属enum。时间/JSON/二进制由现有数据库适配约定处理，SQLite/MySQL临时迁移均验证；不新增未经验证的Postgres运行声明。具体TypeORM列定义在P1任务中完成并接受迁移检查。
 
@@ -117,6 +117,8 @@ local无需该key；使用托管远程凭据时必须已配置稳定根key。根
 
 部署通过`MOSAIC_STORAGE_LOCAL_ROOTS`声明rootId→绝对目录的无秘密JSON映射，缺省仅允许现有`STORAGE_DATA_DIR`对应的default根。后台只能选择rootId和受验证相对prefix，不能输入任意绝对路径；realpath/symlink边界校验保持。映射改变或卷未挂载明确失败，不重新指向临时目录。
 
+local连接创建时，在受管根目录生成或读取`.mosaic-storage-root`，将其UUID保存为locator中服务端分配的rootIdentity；控制API不接受调用者指定该值。普通对象操作及健康检查只校验标记，不重新初始化目录。卷丢失、映射指向其他数据集或标记缺失时返回明确不可用，不能把文件不存在当成清理完成。迁移数据集时同时保留根标记。媒体卷不可用不会阻止其他Core模块启动；已有远程密文缺失/错误根密钥则拒绝启动。
+
 云端endpoint保留现有HTTPS/路径规则，拒绝userinfo/query/fragment与凭据嵌入。RustFS私网HTTP由部署允许的endpoint列表明确授权；连接测试和签名下载不跟随到未允许host的重定向，避免后台探测变成任意内网请求器。具体无秘密允许列表为`MOSAIC_STORAGE_ALLOWED_ENDPOINTS`；修改部署级允许范围需要部署者更新环境并重启，不声称后台可绕过。
 
 ## 6. 验证、状态和原子生效
@@ -129,7 +131,7 @@ local无需该key；使用托管远程凭据时必须已配置稳定根key。根
 
 ### 6.2 连接状态
 
-`draft`不允许目标选择；`enabled`按权限接受读写；`draining`停止新上传、允许历史读取和授权删除；`disabled`拒绝新的平台对象操作。控制面探测/故障清理是单独授权动作，不通过用户入口绕过disabled。
+`draft`不允许普通目标选择；`enabled`按权限接受读写；`draining`停止新上传、允许历史读取和授权删除；`disabled`拒绝新的平台对象操作。控制面探测单独授权；故障恢复在disabled时暂停，恢复连接后再处理。draft候选的探测清理仍属于控制面，不开放普通上传。
 
 所有启用/恢复都检查目标修订已验证。停止上传/停用时需在同次配置提交中更换或清除相关业务映射；若它是默认位置必须同时选定另一有效默认位置或显式清空默认。默认为空时，没有匹配规则的新上传明确返回“上传位置未配置”，不隐式回落local；同时清空默认和全部规则可停止全部新上传而保留历史读取。
 

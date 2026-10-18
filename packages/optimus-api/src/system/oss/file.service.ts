@@ -37,21 +37,33 @@ export class FileService {
             if (existing) {
                 if (existing.fingerprint !== fingerprint) throw new ConflictException("UPLOAD_ID_CONTENT_CONFLICT");
                 if (existing.status !== "complete") throw new ConflictException({ message: "UPLOAD_IN_PROGRESS_OR_CLEANUP_PENDING", operationId: existing.operationId });
-                if (!existing.fileId) throw new ConflictException("UPLOAD_RESULT_NO_LONGER_AVAILABLE");
-                const record = await manager.getRepository(OssEntity).findOne(existing.fileId);
-                if (!record || record.status !== "ready") throw new ConflictException("UPLOAD_RESULT_NO_LONGER_AVAILABLE");
-                return { existing: await this.catalog.project(record, manager) };
+                if (existing.fileId) {
+                    const record = await manager.getRepository(OssEntity).findOne(existing.fileId);
+                    if (!record || record.status !== "ready") throw new ConflictException("UPLOAD_RESULT_NO_LONGER_AVAILABLE");
+                    return { existing: await this.catalog.project(record, manager) };
+                }
+                // Only a confirmed cleanup of a failed upload permits resending bytes under that id.
+                // A previously successful file deleted by its owner must not be silently recreated.
+                if (existing.kind !== "upload" || !existing.errorCode) throw new ConflictException("UPLOAD_RESULT_NO_LONGER_AVAILABLE");
             }
-            const { connection, revision } = await this.configuration.select(manager, policy, purpose);
+            const target = existing ? {
+                connection: await manager.getRepository(StorageConnection).findOne(existing.storageId),
+                revision: await manager.getRepository(StorageRevision).findOne(existing.revisionId),
+            } : await this.configuration.select(manager, policy, purpose);
+            const { connection, revision } = target;
+            if (!connection || connection.state !== "enabled" || !revision) throw new ServiceUnavailableException("STORAGE_CONNECTION_UNAVAILABLE");
+            const admittedId = existing?.operationId || operationId;
             const fileKey = randomUUID();
             const record = await manager.getRepository(OssEntity).save({ storageId: connection.storageId, status: "pending", ownerKind: actor.kind, ownerRealm: actor.kind === "client" ? actor.realm : null, userId: actor.userId, userAccount: actor.account.slice(0, 32), accessType, url: accessType === "public" ? publicFileUrl(fileKey) : "", thumbnail_url: "", ossKey: fileKey, originalName: name || null, size: file.buffer.length, type: file.mimetype.slice(0, 20), business: input.business, location: "", storageProvider: connection.provider, fileKey, cdnUrl: null });
             const bytes: { variant: LocationKind; buffer: Buffer; contentType: string; fileKey: string }[] = [{ variant: "original", buffer: file.buffer, contentType: file.mimetype, fileKey }];
             if (thumbnail) bytes.push({ variant: "thumbnail", buffer: thumbnail, contentType: "image/jpeg", fileKey: randomUUID() });
-            const objects = bytes.map(item => ({ objectId: randomUUID(), fileId: record.id, variant: item.variant, fileKey: item.fileKey, lookupDigest: fileKeyDigest(item.fileKey), objectKey: `${connection.locator.prefix ? connection.locator.prefix + "/" : ""}media/${operationId}/${item.variant}`, locationKind: item.variant, contentType: item.contentType, size: item.buffer.length, checksum: hash(item.buffer) }));
+            const objects = bytes.map(item => ({ objectId: randomUUID(), fileId: record.id, variant: item.variant, fileKey: item.fileKey, lookupDigest: fileKeyDigest(item.fileKey), objectKey: `${connection.locator.prefix ? connection.locator.prefix + "/" : ""}media/${admittedId}/${item.variant}`, locationKind: item.variant, contentType: item.contentType, size: item.buffer.length, checksum: hash(item.buffer) }));
             await manager.getRepository(MediaObject).insert(objects);
             if (thumbnail && accessType === "public") await manager.getRepository(OssEntity).update(record.id, { thumbnail_url: publicFileUrl(objects[1].fileKey) });
-            await manager.getRepository(StorageOperation).insert({ operationId, kind: "upload", actorScope, clientOperationId: input.uploadId, fingerprint, storageId: connection.storageId, revisionId: revision.revisionId, fileId: record.id, objects: objects.map(({ objectKey, locationKind, contentType, size, checksum }) => ({ objectKey, locationKind, contentType, size, checksum })), status: "running", leaseToken, leaseUntil: Date.now() + 180000, nextAttemptAt: Date.now(), attempts: 0, errorCode: null, createdAt: Date.now() });
-            return { connection, revision, record, objects, bytes };
+            const journal = { operationId: admittedId, kind: "upload" as const, actorScope, clientOperationId: input.uploadId, fingerprint, storageId: connection.storageId, revisionId: revision.revisionId, fileId: record.id, objects: objects.map(({ objectKey, locationKind, contentType, size, checksum }) => ({ objectKey, locationKind, contentType, size, checksum })), status: "running" as const, leaseToken, leaseUntil: Date.now() + 180000, nextAttemptAt: Date.now(), attempts: 0, errorCode: null, completedAt: null, createdAt: existing?.createdAt || Date.now() };
+            if (existing) await manager.getRepository(StorageOperation).update(admittedId, journal);
+            else await manager.getRepository(StorageOperation).insert(journal);
+            return { connection, revision, record, objects, bytes, operationId: admittedId };
         });
         if ("existing" in admission) return admission.existing;
         const leases = [];
@@ -65,17 +77,17 @@ export class FileService {
                 if ((await lease.driver.head(object)).size !== object.size) throw new Error("Uploaded object size mismatch");
             }
             return await this.tx.run(async manager => {
-                const operation = await manager.getRepository(StorageOperation).findOneOrFail(operationId);
+                const operation = await manager.getRepository(StorageOperation).findOneOrFail(admission.operationId);
                 if (operation.leaseToken !== leaseToken || operation.status !== "running") throw new ConflictException("STORAGE_OPERATION_LEASE_LOST");
                 await manager.getRepository(OssEntity).update(admission.record.id, { status: "ready" });
-                await manager.getRepository(StorageOperation).update(operationId, { status: "complete", leaseToken: null, leaseUntil: null });
+                await manager.getRepository(StorageOperation).update(admission.operationId, { status: "complete", errorCode: null, completedAt: Date.now(), leaseToken: null, leaseUntil: null });
                 return this.catalog.project(await manager.getRepository(OssEntity).findOneOrFail(admission.record.id), manager);
             });
         } catch (error) {
             await this.tx.run(async manager => {
-                await manager.getRepository(StorageOperation).update(operationId, { status: error instanceof UncertainObjectWrite ? "attention" : "pending_cleanup", errorCode: error instanceof UncertainObjectWrite ? "UPSTREAM_RESULT_UNKNOWN" : "UPLOAD_UNCONFIRMED", leaseToken: null, leaseUntil: error instanceof UncertainObjectWrite ? Date.now() + 180000 : null, nextAttemptAt: Date.now() + 30000 });
+                await manager.getRepository(StorageOperation).update(admission.operationId, { status: error instanceof UncertainObjectWrite ? "attention" : "pending_cleanup", errorCode: error instanceof UncertainObjectWrite ? "UPSTREAM_RESULT_UNKNOWN" : "UPLOAD_UNCONFIRMED", leaseToken: null, leaseUntil: error instanceof UncertainObjectWrite ? Date.now() + 180000 : null, nextAttemptAt: Date.now() + 30000 });
             });
-            throw new ServiceUnavailableException({ message: error instanceof UncertainObjectWrite ? "UPLOAD_RESULT_UNKNOWN" : "UPLOAD_CLEANUP_PENDING", operationId });
+            throw new ServiceUnavailableException({ message: error instanceof UncertainObjectWrite ? "UPLOAD_RESULT_UNKNOWN" : "UPLOAD_CLEANUP_PENDING", operationId: admission.operationId });
         } finally { for (const lease of leases) lease.release(); }
     }
 

@@ -8,6 +8,8 @@ import { UpdateVersionDto } from "./dto/update-version.dto";
 import { ArticleEntity } from "../article/entities/article.entity";
 import { CategoryEntity } from "../category/entities/category.entity";
 import { VersionDiffService, VersionComparison } from "./services/version-diff.service";
+import { FileCatalog } from "../oss/file-catalog.service";
+import { StorageTransactions } from "../oss/storage-transaction.service";
 
 @Injectable()
 export class ArticleVersionService {
@@ -20,16 +22,14 @@ export class ArticleVersionService {
         private readonly categoryRepository: Repository<CategoryEntity>,
         private readonly connection: Connection,
         private readonly versionDiffService: VersionDiffService,
+        private readonly storageTransactions: StorageTransactions,
+        private readonly fileCatalog: FileCatalog,
     ) {}
 
     async create(articleId: number, createVersionDto: CreateVersionDto, userId: string, publicationMeta?: ArticleVersionEntity["publicationMeta"]): Promise<ArticleVersionEntity> {
-        const queryRunner = this.connection.createQueryRunner();
-        await queryRunner.connect();
-        await queryRunner.startTransaction();
-
-        try {
+        return this.storageTransactions.run(async manager => {
             // Verify article exists
-            const article = await queryRunner.manager.findOne(ArticleEntity, {
+            const article = await manager.findOne(ArticleEntity, {
                 where: { id: articleId },
                 relations: ["category", "currentVersion"],
             });
@@ -42,13 +42,13 @@ export class ArticleVersionService {
             await this.validateCoverImages(createVersionDto.coverImages, article.category);
 
             // Generate next version number
-            const nextVersionNumber = await this.getNextVersionNumber(articleId, queryRunner.manager);
+            const nextVersionNumber = await this.getNextVersionNumber(articleId, manager);
 
             // Check version limit and cleanup if necessary
-            await this.enforceVersionLimit(articleId, article.category, queryRunner.manager);
+            await this.enforceVersionLimit(articleId, article.category, manager);
 
             // Create new version
-            const version = queryRunner.manager.create(ArticleVersionEntity, {
+            const version = manager.create(ArticleVersionEntity, {
                 ...createVersionDto,
                 articleId,
                 userId,
@@ -60,21 +60,16 @@ export class ArticleVersionService {
                 isCurrent: false, // Will be set by updateCurrentVersion if needed
             });
 
-            const savedVersion = await queryRunner.manager.save(version);
+            await this.fileCatalog.validateContentReferences(version.content, version.coverImages, manager);
+            const savedVersion = await manager.save(version);
 
             // Update current version if this is a published version or if no current version exists
             if (!article.currentVersionId) {
-                await this.updateCurrentVersion(articleId, savedVersion.id, queryRunner.manager);
+                await this.updateCurrentVersion(articleId, savedVersion.id, manager);
             }
 
-            await queryRunner.commitTransaction();
             return savedVersion;
-        } catch (error) {
-            await queryRunner.rollbackTransaction();
-            throw error;
-        } finally {
-            await queryRunner.release();
-        }
+        });
     }
 
     async findByArticle(articleId: number): Promise<ArticleVersionEntity[]> {
@@ -104,35 +99,38 @@ export class ArticleVersionService {
     }
 
     async update(versionId: number, updateVersionDto: UpdateVersionDto): Promise<ArticleVersionEntity> {
-        const version = await this.versionRepository.findOne({
-            where: { id: versionId },
-            relations: ["article", "article.category"],
+        return this.storageTransactions.run(async manager => {
+            const version = await manager.getRepository(ArticleVersionEntity).findOne({
+                where: { id: versionId },
+                relations: ["article", "article.category"],
+            });
+
+            if (!version) {
+                throw new NotFoundException("Version not found");
+            }
+
+            // 限制：已发布的版本不能修改内容
+            if (version.status === "published" || Number(version.article.publishedVersionId) === Number(version.id)) {
+                throw new BadRequestException("已发布的版本不能修改内容，请创建新版本");
+            }
+
+            // 只有草稿版本可以修改
+            if (version.status !== "draft") {
+                throw new BadRequestException("只有草稿版本可以修改内容");
+            }
+
+            // Validate cover images if being updated
+            if (updateVersionDto.coverImages) {
+                await this.validateCoverImages(updateVersionDto.coverImages, version.article.category);
+            }
+
+            await this.fileCatalog.validateContentReferences(cleanArticleHtml(updateVersionDto.content ?? version.content), cleanCoverImages(updateVersionDto.coverImages ?? version.coverImages ?? []), manager);
+            await manager.getRepository(ArticleVersionEntity).update(versionId, { ...updateVersionDto,
+                ...(updateVersionDto.content !== undefined ? { content: cleanArticleHtml(updateVersionDto.content) } : {}),
+                ...(updateVersionDto.coverImages !== undefined ? { coverImages: cleanCoverImages(updateVersionDto.coverImages) } : {}),
+            });
+            return await manager.getRepository(ArticleVersionEntity).findOne({ where: { id: versionId } });
         });
-
-        if (!version) {
-            throw new NotFoundException("Version not found");
-        }
-
-        // 限制：已发布的版本不能修改内容
-        if (version.status === "published" || Number(version.article.publishedVersionId) === Number(version.id)) {
-            throw new BadRequestException("已发布的版本不能修改内容，请创建新版本");
-        }
-
-        // 只有草稿版本可以修改
-        if (version.status !== "draft") {
-            throw new BadRequestException("只有草稿版本可以修改内容");
-        }
-
-        // Validate cover images if being updated
-        if (updateVersionDto.coverImages) {
-            await this.validateCoverImages(updateVersionDto.coverImages, version.article.category);
-        }
-
-        await this.versionRepository.update(versionId, { ...updateVersionDto,
-            ...(updateVersionDto.content !== undefined ? { content: cleanArticleHtml(updateVersionDto.content) } : {}),
-            ...(updateVersionDto.coverImages !== undefined ? { coverImages: cleanCoverImages(updateVersionDto.coverImages) } : {}),
-        });
-        return await this.versionRepository.findOne({ where: { id: versionId } });
     }
 
     async remove(versionId: number): Promise<void> {

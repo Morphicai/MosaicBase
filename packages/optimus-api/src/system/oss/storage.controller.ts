@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, UseFilters } from "@nestjs/common";
-import { IsArray, IsIn, IsInt, IsObject, IsOptional, IsString, Min } from "class-validator";
+import { IsArray, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, Min } from "class-validator";
+import { Type } from "class-transformer";
 import { PermResource } from "../../shared/decorators/perm.decorator";
 import { OperationLogService } from "../../shared/services/operation-log.service";
 import { ResultData } from "../../shared/utils/result";
@@ -31,6 +32,12 @@ class CommitDto implements ConfigurationCommit {
     @IsArray() changes: ConfigurationCommit["changes"];
 }
 class RevisionDto { @IsInt() @Min(0) expectedConfigRevision: number; }
+class OperationQueryDto {
+    @IsOptional() @IsUUID("4") storageId?: string;
+    @IsOptional() @IsIn(["all", "unfinished", "running", "pending_cleanup", "attention", "complete"]) status?: "all" | "unfinished" | "running" | "pending_cleanup" | "attention" | "complete";
+    @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100000) page?: number;
+    @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize?: number;
+}
 
 /** Secrets use write-only POSTs. No generic request/response logging decorator on this controller. */
 @Controller("system/storage")
@@ -68,7 +75,7 @@ export class StorageController {
     @Delete("connections/:id")
     remove(@Param("id", ParseUUIDPipe) id: string, @Body() input: RevisionDto, @Req() req) { return this.mutation("remove", req, id, () => this.configuration.remove(id, input.expectedConfigRevision)); }
     @Get("operations")
-    operationsList(@Query("storageId") storageId?: string) { return this.operations.list(storageId).then(ResultData.ok); }
+    operationsList(@Query() query: OperationQueryDto) { return this.operations.list(query).then(ResultData.ok); }
     @Post("operations/:id/retry")
     @HttpCode(200)
     retry(@Param("id", ParseUUIDPipe) id: string, @Req() req) { return this.mutation("retry", req, id, () => this.operations.cleanup(id, true)); }

@@ -3,6 +3,7 @@ import { AddressInfo } from "net";
 import { S3StorageService } from "./s3-storage.service";
 import { streamBytes } from "./test-helpers/storage-fixture";
 import { FileNotFoundException } from "./exceptions/storage.exception";
+import { UncertainObjectDelete, UncertainObjectWrite } from "./object-storage.driver";
 
 describe("S3 object protocol (HTTP fixture, not a cloud account)", () => {
     let server: Server, endpoint: string;
@@ -13,6 +14,7 @@ describe("S3 object protocol (HTTP fixture, not a cloud account)", () => {
             const url = new URL(request.url!, "http://fixture"), key = decodeURIComponent(url.pathname).replace(/^\/storage\/v1\/s3/, "");
             observed.push({ method: request.method!, authorization: request.headers.authorization || "", acl: request.headers["x-amz-acl"] as string });
             if (key.endsWith("/denied")) { response.statusCode = 403; response.end(); return; }
+            if (key.endsWith("/uncertain-result")) { response.statusCode = 500; response.end(); return; }
             if (request.method === "PUT") { const chunks: Buffer[] = []; for await (const chunk of request) chunks.push(Buffer.from(chunk)); objects.set(key, { bytes: Buffer.concat(chunks), type: request.headers["content-type"] || "application/octet-stream" }); response.end(); return; }
             if (request.method === "DELETE") { objects.delete(key); response.statusCode = 204; response.end(); return; }
             const object = objects.get(key);
@@ -41,6 +43,18 @@ describe("S3 object protocol (HTTP fixture, not a cloud account)", () => {
             await expect(service.head({ ...original, objectKey: "denied" })).rejects.toThrow("HTTP 403");
             expect(observed.every(item => !item.acl)).toBe(true);
             expect(observed.some(item => item.authorization.startsWith("AWS4-HMAC-SHA256"))).toBe(true);
+        } finally { service.destroy(); }
+    });
+    it("does not hide uncertain mutations behind implicit SDK retries", async () => {
+        const service = new S3StorageService({ endpoint, region: "us-east-1", bucket: "originals", prefix: "" }, { forcePathStyle: true }, { accessKeyId: "synthetic-access", secretAccessKey: "synthetic-secret" });
+        const address = { objectKey: "uncertain-result", locationKind: "original" as const };
+        try {
+            let before = observed.length;
+            await expect(service.put({ ...address, bytes: Buffer.from("data"), contentType: "text/plain" })).rejects.toBeInstanceOf(UncertainObjectWrite);
+            expect(observed.length - before).toBe(1);
+            before = observed.length;
+            await expect(service.delete(address)).rejects.toBeInstanceOf(UncertainObjectDelete);
+            expect(observed.length - before).toBe(1);
         } finally { service.destroy(); }
     });
 });

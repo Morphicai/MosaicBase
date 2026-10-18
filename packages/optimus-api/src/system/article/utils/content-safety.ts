@@ -62,3 +62,15 @@ export function cleanCoverImages(images: string[]): string[] {
     }
     return images;
 }
+
+/** Inspect actual HTML attributes; escaped examples inside pre/code are ordinary text. */
+export function articleMediaUrls(content: string, covers: string[] = []): string[] {
+    const urls = [...covers];
+    const collect = (tagName: string, attribs: Record<string, string>) => {
+        const value = tagName === "img" ? attribs.src : attribs.href;
+        if (value) urls.push(value);
+        return { tagName, attribs };
+    };
+    sanitizeHtml(content, { allowedTags: ["img", "a"], allowedAttributes: { img: ["src"], a: ["href"] }, transformTags: { img: collect, a: collect } });
+    return urls;
+}

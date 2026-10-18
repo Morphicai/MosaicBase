@@ -7,11 +7,13 @@ import { ArticleEntity } from "../article/entities/article.entity";
 import { CategoryEntity } from "../category/entities/category.entity";
 import { VersionDiffService } from "./services/version-diff.service";
 import { UserModule } from "../user/user.module";
+import { OssModule } from "../oss/oss.module";
 
 @Module({
     imports: [
         TypeOrmModule.forFeature([ArticleVersionEntity, ArticleEntity, CategoryEntity]),
         UserModule, // Import UserModule to resolve JwtAuthGuard dependencies
+        OssModule,
     ],
     controllers: [ArticleVersionController],
     providers: [ArticleVersionService, VersionDiffService],

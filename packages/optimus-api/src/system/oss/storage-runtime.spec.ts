@@ -1,5 +1,5 @@
 import { randomUUID, createHash } from "crypto";
-import { writeFile, mkdir, readFile, symlink } from "fs/promises";
+import { writeFile, mkdir, readFile, symlink, rename, rm } from "fs/promises";
 import { join } from "path";
 import { storageFixture, imageFile, streamBytes } from "./test-helpers/storage-fixture";
 import { MediaObject, StorageConnection, StorageOperation, StoragePolicy } from "./storage.entity";
@@ -71,12 +71,26 @@ describe("multi-connection file runtime (real local bytes and migrations)", () =
         await expect(fixture.configuration.commit({ expectedConfigRevision: current.configRevision, defaultStorageId: null, rules: {}, changes: [] })).rejects.toThrow("STORAGE_CONFIG_CONFLICT");
     });
     it("rejects unsafe local keys and symbolic links instead of decoding them again", async () => {
-        const driver = new LocalStorageService(fixture.directory);
+        const driver = new LocalStorageService(fixture.directory, (await fixture.configuration.snapshot()).connections[0].locator.rootIdentity);
         await expect(driver.put({ objectKey: "../escape", locationKind: "original", bytes: Buffer.from("bad"), contentType: "text/plain" })).rejects.toThrow();
         await symlink(fixture.directory, join(fixture.directory, "linked"));
         await expect(driver.put({ objectKey: "linked/escape", locationKind: "original", bytes: Buffer.from("bad"), contentType: "text/plain" })).rejects.toThrow("Unsafe object path");
         await driver.put({ objectKey: "%2F-exact", locationKind: "original", bytes: Buffer.from("exact"), contentType: "text/plain" });
         expect(await readFile(join(fixture.directory, "%2F-exact"), "utf8")).toBe("exact");
+    });
+    it("rejects a missing/replaced local volume instead of creating a new empty upload position", async () => {
+        const file = await fixture.files.upload(imageFile(), input(), admin), original = fixture.directory + ".original";
+        await rename(fixture.directory, original); await mkdir(fixture.directory);
+        try {
+            await fixture.configuration.onApplicationBootstrap();
+            expect((await fixture.configuration.snapshot()).connections[0].health).toBe("unhealthy");
+            await expect(fixture.files.readKey(file.fileKey)).rejects.toThrow("STORAGE_LOCAL_ROOT_UNAVAILABLE");
+            await expect(fixture.files.upload(imageFile(), input(), admin)).rejects.toThrow("UPLOAD_CLEANUP_PENDING");
+            expect(await fixture.db.getRepository(OssEntity).count({ status: "ready" })).toBe(1);
+        } finally { await rm(fixture.directory, { recursive: true, force: true }); await rename(original, fixture.directory); }
+        await fixture.configuration.checkHealth();
+        expect(await streamBytes(await fixture.files.readKey(file.fileKey))).toEqual(imageFile().buffer);
+        for (const operation of await fixture.db.getRepository(StorageOperation).find({ status: "pending_cleanup" })) expect((await fixture.operations.cleanup(operation.operationId, true)).complete).toBe(true);
     });
 });
 

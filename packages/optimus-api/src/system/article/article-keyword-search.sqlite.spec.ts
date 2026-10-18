@@ -1,3 +1,5 @@
+import { FileCatalog } from "../oss/file-catalog.service";
+import { StorageTransactions } from "../oss/storage-transaction.service";
 import "reflect-metadata";
 import { randomUUID } from "crypto";
 import { readdirSync } from "fs";
@@ -48,7 +50,7 @@ describe("article keyword search treats % and _ literally (sqlite, real migratio
         await database.getRepository(CategoryEntity).save({ name: "N", code: "n", isBuiltIn: false, sortWeight: 0 } as any);
         const site = { get: async () => ({ defaultLanguage: "zh-CN", enabledLanguages: ["zh-CN", "en-US"] }) } as any;
         service = new ArticleService(database.getRepository(ArticleEntity), database.getRepository(ArticleVersionEntity),
-            database.getRepository(CategoryEntity), database, {} as any, site);
+            database.getRepository(CategoryEntity), database, {} as any, site, new StorageTransactions(database), new FileCatalog(database));
         await add("percent", "折扣 100% 真的", "summary percent", "<p>body one</p>");
         await add("underscore", "snake_case 命名", "summary underscore", "<p>body two</p>");
         await add("plain", "普通的一篇", "plain desc", "<p>body three</p>");

@@ -6,7 +6,6 @@ import { MediaObject, StorageConnection, StorageRevision, LocationKind } from ".
 import { StorageTransactions } from "./storage-transaction.service";
 import { StorageRegistry } from "./storage-registry.service";
 import { fileKeyDigest, keyFromPublicUrl } from "./file-key";
-import { localRoots } from "./storage-deployment";
 
 export interface FileMapping {
     fileId: number;
@@ -19,7 +18,7 @@ export interface FileMapping {
 const fingerprint = (file: OssEntity) => createHash("sha256").update(JSON.stringify([file.id, file.fileKey, file.url, file.thumbnail_url, file.userId, file.accessType, file.size, file.type])).digest("hex");
 function physicalIdentity(connection: StorageConnection, object: { objectKey: string; locationKind: LocationKind }) {
     const locator = connection.locator;
-    return JSON.stringify([connection.provider === "local" ? ["local", localRoots()[locator.rootId]] : [connection.provider === "aliyun" ? "aliyun" : "s3", locator.endpoint || locator.region, object.locationKind === "thumbnail" ? locator.thumbnailBucket || locator.bucket : locator.bucket], object.objectKey]);
+    return JSON.stringify([connection.provider === "local" ? ["local", locator.rootIdentity] : [connection.provider === "aliyun" ? "aliyun" : "s3", locator.endpoint || locator.region, object.locationKind === "thumbnail" ? locator.thumbnailBucket || locator.bucket : locator.bucket], object.objectKey]);
 }
 
 /** Explicit one-time ownership conversion. No provider inference, URL aliases, object copies or network in DDL. */

@@ -8,9 +8,11 @@ export function fileKeyDigest(fileKey: string): string {
 }
 export function publicFileUrl(fileKey: string): string { fileKeyDigest(fileKey); return `/api/proxy/file/${encodeURIComponent(fileKey)}`; }
 export function keyFromPublicUrl(value: string): string | null {
-    if (!value.startsWith("/api/proxy/file/")) return null;
+    if (typeof value !== "string" || !(value.startsWith("/api/proxy/file/") || /^https?:\/\//i.test(value))) return null;
     try {
-        const key = decodeURIComponent(new URL(value, "https://mosaic.invalid").pathname.slice("/api/proxy/file/".length));
+        const pathname = new URL(value, "https://mosaic.invalid").pathname;
+        if (!pathname.startsWith("/api/proxy/file/")) return null;
+        const key = decodeURIComponent(pathname.slice("/api/proxy/file/".length));
         fileKeyDigest(key); return key;
     } catch { throw new BadRequestException("Invalid media URL"); }
 }

@@ -37,3 +37,17 @@ P1本地检查点：`dea66a2`。另已执行文章/站点9项HTTP回归、Admin 
 - 实际来源：`dea66a2`加P2工作区，Core以Nest生产构建及其后TypeScript增量产物运行；macOS ARM64，RustFS仍为独立Linux ARM64的已有1.0.1验收镜像。候选Docker完整组合留给P5。
 - 本阶段仅临时数据库、随机凭据和独立RustFS卷，已由脚本清理；真实云账号、Zeabur、公网和其他CPU/多副本未验证。
 - Supabase S3入口与强制path-style按[官方认证文档](https://supabase.com/docs/guides/storage/s3/authentication)核对；[TLS变更公告](https://supabase.com/changelog/cbc-tls-ciphers-deprecated)已阅读，未据此声称云连接已经实测。未接触Supabase项目或执行云端请求。
+
+P2本地检查点：`a1ad74c`。
+
+## 操作恢复与受管引用（P3 / 3.1–3.4）
+
+- 56项受影响回归全部通过：S3真实HTTP协议夹具、Local运行时、配置/实例、故障journal、引用竞争、文章发布/站点HTTP和真实JPEG处理。新增凭据/修订保留用例另已单独通过；文章语言/列表/版本相关30项回归也已通过。
+- 操作验证：原图/缩略图/登记失败不发布ready；相同uploadId并发/响应丢失不重复，清理后重发仍使用原connection/revision/object keys；成功后删除不自动重建；完成结果24小时保留；403有界清理至attention；未知put/delete不隐式重试；disabled暂停恢复；旧故障先按状态筛选再分页；未完成操作阻止删除其修订/凭据。
+- 引用竞争使用真实数据库及实际对象，控制两个受理顺序，验证文章正文/封面、内容版本和站点图不能新增引用到deleting媒体，引用先提交则删除409。远程删除等待期间无关文章仍可写，证明网络I/O没有持有数据库事务。
+- 已复现“转义的文档代码样例被误当成图片引用”，改为解析真实HTML属性；新增样例及绝对平台URL用例通过。文件键按统一codec精确比较，删除检查不因正文里的普通字符串误判引用。
+- 新增`1792300000000-StorageOperationRetention`前向迁移，临时SQLite及真实MySQL完整迁移/约束用例通过，并再次通过MySQL独立连接池CAS用例。未回填体验数据。
+- local增加数据集标记绑定。替换/丢失媒体目录后，已验证不会创建新空写入位置或把“根不可用”当成对象已删除；恢复原卷后字节可读。正常文件操作不会初始化根标记。
+- `node scripts/storage-recovery-acceptance.mjs`：两次真实SIGKILL、三次Core进程启动，3组通过。第一次在原图已写、缩略图写入前中断，重启后不重放丢失字节，attention→显式清理→原id重发固定原目标；第二次在原图删除后、缩略图删除前中断，重启继续同一删除清单，其他图片字节保持。
+- 故障脚本仅对指定操作的lease时间做测试推进，未缩短生产lease；不是机器断电或真实云网络故障证明。临时SQLite/媒体/日志全在父进程拥有的独立目录，退出后清理。
+- 最新Core产物再次完成RustFS 11组及进程故障3组验收。所有测试仍不依赖Redis，未触及已有体验数据库或云桶。
