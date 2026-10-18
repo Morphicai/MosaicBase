@@ -70,7 +70,7 @@
 ## 内容与媒体
 
 - [媒体使用](MEDIA.md)：默认本地存储、公开/私有访问、预览与复制、引用删除及文章 SDK 消费。
-- [多存储连接与动态配置需求](STORAGE_MANAGEMENT_REQUIREMENTS.md)：连接管理、上传路由、历史文件归属与验收范围；[方案与实施计划](../openspec/changes/storage-multi-connection-management/design.md)正在实施；实际完成项见该变更的任务与验收记录。
+- [多存储连接与动态配置需求](STORAGE_MANAGEMENT_REQUIREMENTS.md)：连接管理、上传路由、历史文件归属与验收范围；[方案与实施计划](../openspec/changes/archive/2026-10-19-storage-multi-connection-management/design.md)及[实际验收](../openspec/changes/archive/2026-10-19-storage-multi-connection-management/verification.md)已归档；当前使用见[存储指南](STORAGE.md)。
 - [通用站点配置](SITE_CONFIGURATION.md)：品牌、SEO、语言、权限、文案回退与公开 API/SDK。
 
 ## 平台与业务

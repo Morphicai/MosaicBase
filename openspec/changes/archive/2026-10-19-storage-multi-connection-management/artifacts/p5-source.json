@@ -1,0 +1,14 @@
+{
+  "baseCommit": "84c23ccad5cf3b5eab9a19e1decd2332f335e42c",
+  "hashes": {
+    "packages/mosaic-admin/src/lib/core.ts": "6063decb2d1981d90cc30493397d5ac036c8945d5bfff288a58947ec75ba2d7e",
+    "scripts/lib/storage-production-cases.mjs": "93615b4184004c7f5801aff698f4b1522a63e5dc39fcaa97ad24d526207d4b8c",
+    "scripts/production-install-acceptance.mjs": "abb671e573020948937f8e88689ce1ed5e3c0d297ef7ddbf6f3d323246a43410"
+  },
+  "sourceDeletions": [],
+  "imagePrefix": "mosaic-acceptance-a7a18ffb",
+  "withRedis": false,
+  "withNotes": false,
+  "withStorage": true,
+  "build": "Canonical Dockerfile and Dockerfile.rustfs; standard buildx bake with declared frontend; no Dockerfile fallback"
+}

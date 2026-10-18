@@ -80,3 +80,59 @@ P4本地检查点：`557f3b0`。未推送。
 - Zeabur校验按只读SQLite元信息区分空实例、待转换媒体及已有托管凭据：只有空实例依赖全局厂商变量，已有托管凭据仍要求独立根密钥。无法读取数据库明确失败，不打印数据库路径、凭据或查询内容。已用真实临时SQLite与模拟安装位置的独立Node进程验证模块解析。
 - `node --test scripts/zeabur-deployment.test.mjs`12项通过；生成Dockerfile与canonical一致。Core69项相关回归包含已存目录部署映射撤回时503及归属不改写，延期备份保持关闭且加解密安全闸仍有效。
 - 候选构建从HEAD归档及实际tracked源码diff生成，记录每个补丁哈希，拒绝漏带未提交的新源码；不再使用含已删除文件的历史硬编码补丁表。新增`--with-storage`为本次构建独立RustFS镜像。当前候选容器运行证据待5.2完成后记录。
+
+## 需求验收索引
+
+| 场景 | 实际证据 |
+| --- | --- |
+| A01 默认安装/持久化 | P1真实Local重启；P5当前镜像新卷Setup与保留卷重建 |
+| A02 Local与RustFS | P1/P2真实Core双后端，P4后台上传与访问 |
+| A03 同供应商多连接 | P2实际不同桶同physical key/不同字节及签名；P4/P5两个RustFS连接与独立缩略图桶 |
+| A04 默认切换 | P2在途快照/P4界面新旧图与Logo；P5持久化选择 |
+| A05 用途及伪造输入 | P2 HTTP伪造用途拒绝；P4选择器文章/品牌路由 |
+| A06 在途轮换 | P2阻断实际Local写入并轮换，保留老租约；S3受控协议验证凭据快照 |
+| A07 验证/秘密 | P2根密钥及确切revision验证；P4错误凭据不替换活动健康/公开投影无秘密 |
+| A08 竞争/重启 | P2独立SQLite handle、MySQL pool的CAS；P4真实409保留输入 |
+| A09 生命周期 | P2暂停/停用/恢复和缓存受理；P4/P5真实旧图503→恢复原字节 |
+| A10 引用/删除依赖 | P2连接依赖拒绝；P3真实文章/版本/站点与删除事务竞争 |
+| A11 授权/私有桶 | P1/P2真实HTTP、P4实际双用户/realm/匿名；P5实际私有桶/认证缩略图 |
+| A12 故障 | P3真实SIGKILL两次/重启三次与明确journal；P4丢失响应重试、待删除UI恢复 |
+| A13 后台 | P4 production浏览器19组，深浅主题/语言/360px/键盘与只读 |
+| A14 SDK/C端 | P4真实Portal/Site的MF文章/Logo与Node私有上传读取；P5实际生产SSR/SDK |
+| A15 既有数据 | P1临时夹具显式CLI转换、编码URL/字节保留、歧义无部分提交；体验数据未执行转换 |
+| A16 当前生产组合 | 以P5最终验收及镜像/源码记录为准；云账号、公网、额外CPU/多副本不包含在此索引 |
+
+P5证据见下节的当前候选运行；云账号、公网与多副本仍单独验收。
+
+## 当前生产镜像与持久化（P5 / 5.2–5.4）
+
+日期：2026-10-19。`node scripts/build-cms-images.mjs --with-storage`通过canonical Dockerfile构建Core、Portal、Admin及RustFS，未改写Dockerfile或使用syntax降级。构建来源为`84c23ccad5cf3b5eab9a19e1decd2332f335e42c`加[确切tracked补丁哈希](artifacts/p5-source.json)，未包含体验.env、数据库或媒体。受影响Admin文件已清除无必要的ossKey显示回退；实际验收脚本的执行哈希单独记录在[逐项结果](artifacts/p5-verification.json)。
+
+- `node scripts/production-install-acceptance.mjs <本次build-state.json>`：23组通过。实际Linux/arm64镜像、SQLite和RustFS 1.0.1，默认三服务无Redis。全新卷完成Setup、真实ALTCHA计算挑战和自选管理员登录；无存储根密钥仍能使用Local及持久根标记。
+- 在同一安装上增加独立RustFS服务及自己的卷，Core接收独立稳定根密钥、精确endpoint允许列表，**不再接收首次S3引导凭据**。后台API建立两个真实连接及三个私有桶，原图/JPEG缩略图、默认切换、按用途路由、停用/确认影响/恢复和匿名桶拒绝均通过。RustFS实际主进程UID10001。
+- 发布含Local及RustFS图像的文章，设置真实品牌Logo，匿名SSR、授权草稿预览、MF浏览器登录与内部Node制品隔离通过。保留各自卷强制重建全部容器后，根标记、策略revision/默认/用途、图片原字节、文章公开版本、Logo的SiteSDK/ArticleSDK结果与私有读取权限继续有效，原管理配置和会话保留。
+- 访问层为两个独立本地HTTPS origin与本次生成的证书，仅此证书受信；不是实际Zeabur或公网部署。RustFS额外映射到本机临时loopback端口用于桶验证，不改变正式Compose默认私网访问。
+- 逐张复核[英文浅色](artifacts/p5-container-storage-en.png)、[中文深色](artifacts/p5-container-storage-dark-zh.png)、[360px深色](artifacts/p5-container-storage-mobile-zh.png)：卡片/表格间距、圆角、阴影、表头列数、按钮和换行正常，表格在自身区域横向滚动。暗色标签的[实际静止样式](artifacts/p5-storage-rendered-styles.json)为亮色文本/深色背景、opacity=1；早期过渡帧不能作为对比度结论。
+- 最终回归：Core存储/配置/恢复/站点/备份安全69项、文章本地化/列表/发布/版本25项；Admin40项与类型；platform-client35项；参考站点221项；client-sdk26项；Zeabur校验12项；打包/文档/命名检查器17项；双语共享示例12份编译。列出的命令实际通过，不代表仓库所有存量测试或完整应用MySQL/PostgreSQL均已验收。
+- 隔离脚本退出后再次通过Docker label查询确认本次容器、卷、网络均已删除，临时TLS私钥已删除。假测试密钥未写进仓库/制品；选定结果和截图存于本归档。未对体验库执行迁移归属或清理，已有媒体需按明确manifest转换；未执行云桶或用户真实存储操作。
+
+| 运行镜像 | 内容ID前缀（完整值见逐项结果） |
+| --- | --- |
+| Core | b2f91a2d98e9 |
+| Portal | 5ae7aa4cdd39 |
+| Admin | d893fefbb5fe |
+| RustFS | cfa4f0247bea |
+
+真实R2/Supabase/AWS S3/TOS账号继续沿用独立云端待验变更；Zeabur公网、额外CPU、容量/多副本、自动跨云迁移与整站备份恢复不包含在本次结果中。
+
+## 排查结果的保留位置
+
+| 现象 / 曾验证的方向 | 实际原因与最终处理 | 沉淀位置 |
+| --- | --- | --- |
+| 空操作表没有columnheader，先排查语言刷新/菜单动画 | Chromium对无scope的空表格th推导为cell；共享TableHead显式scope=col，真实浏览器检查六列表头 | 共享组件及本次E2E |
+| 切回英文遗留一列中文 | 翻译后的“操作”重名用作React key；固定列序号作为key | StorageManager与语言切换断言 |
+| 隔离C端构建找不到示例，随后找不到示例引用类型 | 参考应用有仓库相对路径依赖；验收暂存保留原packages/examples目录关系及明确依赖 | 隔离构建脚本 |
+| 私有图片断言得到307，检查平台读取入口 | 私有投影无公开URL，旧断言把空字符串解析为主页；改为明确平台key的匿名拒绝及认证缩略图读取 | 生产验收脚本与媒体契约 |
+| 敏感存储表单可能被开发采集钩子捕获 | Harness stop不卸载所有钩子；敏感路由切换新document并不挂载浏览器Harness，保留非敏感页面调试 | Admin接入说明及实际document断言 |
+
+以上均已在本地共享入口或实际验收中修复；未向外部系统发送问题或反馈，未创建额外的待办文档。

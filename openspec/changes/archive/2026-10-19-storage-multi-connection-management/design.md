@@ -2,19 +2,19 @@
 
 ## 1. Context
 
-需求及非目标以[T18](../../../docs/STORAGE_MANAGEMENT_REQUIREMENTS.md)为准；当前事实见[存储指南](../../../docs/STORAGE.md)。本方案正在实施，实际完成项和证据以 tasks/verification 为准。下表是`f17a161`的迁移起点记录，不作为当前实现状态。
+需求及非目标以[T18](../../../../docs/STORAGE_MANAGEMENT_REQUIREMENTS.md)为准；当前事实见[存储指南](../../../../docs/STORAGE.md)。本方案已按P1–P5实施并验收，实际范围和证据以 tasks/verification 为准。下表是`f17a161`的迁移起点记录，不作为当前实现状态。
 
 | 现有位置 | 当前行为 / 需要消除的耦合 |
 | --- | --- |
 | `StorageFactory`（基准 `f17a161`） | 从环境变量创建一个实例，另有 StaticStorageFactory；两者均不能按连接区分 |
 | `StorageConfigService`（基准 `f17a161`） | 管理一个活动服务和健康状态，重建会直接清空旧实例 |
-| [OssController](../../../packages/optimus-api/src/system/oss/oss.controller.ts) | 缓存活动实例，直接上传/重试/登记/删除，文件读取要求 provider 等于当前配置 |
-| [文件代理](../../../packages/optimus-api/src/system/oss/file-proxy.controller.ts) | 公开记录校验后按供应商签名，local 分支使用静态工厂 |
+| [OssController](../../../../packages/optimus-api/src/system/oss/oss.controller.ts) | 缓存活动实例，直接上传/重试/登记/删除，文件读取要求 provider 等于当前配置 |
+| [文件代理](../../../../packages/optimus-api/src/system/oss/file-proxy.controller.ts) | 公开记录校验后按供应商签名，local 分支使用静态工厂 |
 | `临时URL`（基准 `f17a161`） | 供应商必须匹配活动配置，缓存按 provider/fileKey |
 | `文件元数据`（基准 `f17a161`） | fileKey 同时表示公开查找键和物理位置，缩略图有推导/解析URL逻辑，不能表达同供应商不同桶 |
-| [阿里云适配器](../../../packages/optimus-api/src/system/oss/aliyun-oss.service.ts) | 可以向独立缩略图桶写入，读取/签名/删除也必须明确对应位置，不能假设与原图同桶 |
-| [Auth凭据](../../../packages/optimus-api/src/system/client-auth/auth-credential.service.ts) | 已有服务端 AES-GCM 和元数据回读模式；其生命周期与认证模型绑定，不直接拿来保存存储密钥 |
-| [操作日志拦截器](../../../packages/optimus-api/src/shared/interceptors/operation-log.interceptor.ts) | 可采集原请求/响应；存储凭据写入不能使用默认请求体采集 |
+| [阿里云适配器](../../../../packages/optimus-api/src/system/oss/aliyun-oss.service.ts) | 可以向独立缩略图桶写入，读取/签名/删除也必须明确对应位置，不能假设与原图同桶 |
+| [Auth凭据](../../../../packages/optimus-api/src/system/client-auth/auth-credential.service.ts) | 已有服务端 AES-GCM 和元数据回读模式；其生命周期与认证模型绑定，不直接拿来保存存储密钥 |
+| [操作日志拦截器](../../../../packages/optimus-api/src/shared/interceptors/operation-log.interceptor.ts) | 可采集原请求/响应；存储凭据写入不能使用默认请求体采集 |
 
 ## 2. Goals / Non-Goals
 
@@ -109,7 +109,7 @@ locator包括provider、endpoint、region、原图/缩略图桶、prefix、本�
 
 local无需该key；使用托管远程凭据时必须已配置稳定根key。根key由部署者用受保护环境注入，不能在后台表单写入、自动生成后丢弃或落库。不增加强制的外部Secret Manager，后续需要时可增加来源适配；首版不将其标为已有能力。
 
-环境中的现有S3/阿里云变量只用于首次/显式导入：由受保护进程将凭据封装为托管秘密快照。引导完成后运行实例不再读取这些全局凭据；后台动态轮换立即创建新的托管版本。更新容器env不会自动覆盖数据库或伪装为在线轮换。配置/执行密钥操作遵循[morphix-env](../../../docs/ENVIRONMENT.md)，只检查字段名，不输出实际值。
+环境中的现有S3/阿里云变量只用于首次/显式导入：由受保护进程将凭据封装为托管秘密快照。引导完成后运行实例不再读取这些全局凭据；后台动态轮换立即创建新的托管版本。更新容器env不会自动覆盖数据库或伪装为在线轮换。配置/执行密钥操作遵循[morphix-env](../../../../docs/ENVIRONMENT.md)，只检查字段名，不输出实际值。
 
 控制API和BFF仅接受授权POST秘密写入，不回显旧值；请求体、响应和异常不使用默认日志采集。显式记录安全审计摘要（操作者/目标/revision/动作/结果），禁止把payload、签名URL或供应商请求头交给通用OperationLogInterceptor。
 

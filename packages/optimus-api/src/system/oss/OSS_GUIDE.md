@@ -1,6 +1,6 @@
 # Core 文件与存储模块
 
-当前使用与部署入口见[存储指南](../../../../../docs/STORAGE.md)，设计和剩余实施项见[T18](../../../../../openspec/changes/storage-multi-connection-management/tasks.md)。
+当前使用与部署入口见[存储指南](../../../../../docs/STORAGE.md)，设计与验收归档见[T18](../../../../../openspec/changes/archive/2026-10-19-storage-multi-connection-management/tasks.md)。
 
 - [FileService](file.service.ts)处理上传受理、权限、固定归属、原图/缩略图与删除。
 - [FileCatalog](file-catalog.service.ts)管理稳定平台键、媒体投影与引用验证；平台键不等于物理对象键。

@@ -1,6 +1,6 @@
 # Mosaic Base 自部署指南
 
-本文描述从源码构建的默认CMS安装，不依赖已发布镜像。已验收的组合为Linux arm64、Node22、SQLite/local与数据库认证状态，Redis7.4.11为可选组合；范围与证据见[主需求状态表](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。v0.1.0-alpha尚未发布，公网HTTPS及最终同版候选需另验。
+本文描述从源码构建的默认CMS安装，不依赖已发布镜像。已验收的组合为Linux arm64、Node22、SQLite/local、可选RustFS多连接与数据库认证状态，Redis7.4.11为可选组合；范围与证据见[主需求状态表](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。v0.1.0-alpha尚未发布，公网HTTPS及最终同版候选需另验。
 
 使用Zeabur时按[Zeabur部署指南](ZEABUR.md)关联三个Git服务，Redis可选，使用各自Dockerfile、Variables和持久卷；无需自行配置反向代理，也不直接执行本页Compose。
 

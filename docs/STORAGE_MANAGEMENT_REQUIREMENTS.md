@@ -2,7 +2,7 @@
 
 本文定义 Mosaic Base 文件存储下一阶段的产品需求，作为方案与 OpenSpec 的行为基线；不表示功能已经交付。整体状态仅在[Public Build 总表](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)维护。
 
-方案见[分层、数据模型与动态生效设计](../openspec/changes/storage-multi-connection-management/design.md)，执行顺序及验收映射见[实施计划](../openspec/changes/storage-multi-connection-management/implementation-plan.md)，具体工作见[任务清单](../openspec/changes/storage-multi-connection-management/tasks.md)。当前仅完成规划，未开始实现。
+方案见[分层、数据模型与动态生效设计](../openspec/changes/archive/2026-10-19-storage-multi-connection-management/design.md)，执行顺序及验收映射见[实施计划](../openspec/changes/archive/2026-10-19-storage-multi-connection-management/implementation-plan.md)，具体工作见[任务清单](../openspec/changes/archive/2026-10-19-storage-multi-connection-management/tasks.md)。本需求已按P1–P5完成；实际范围见[验收记录](../openspec/changes/archive/2026-10-19-storage-multi-connection-management/verification.md)，当前使用见[存储指南](STORAGE.md)。云账号/公网仍独立验收。
 
 当前配置与使用方式见[存储指南](STORAGE.md)，既有媒体行为见[媒体使用](MEDIA.md)和[正式规范](../openspec/specs/media-access/spec.md)。长期对象存储方向见[平台能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md#5-object-storage-需求)。本需求不扩大已有云供应商的实测承诺。
 
@@ -208,9 +208,9 @@
 
 本地协议测试、模拟错误和真实 RustFS 分别记录；不得把它们合并为四家云账号已通过。独立云账号与公网部署只有实际执行后才更新支持边界。
 
-## 7. 下一阶段方案必须回答的问题
+## 7. 方案约束
 
-以下是实现决策，不改变上述产品行为；制定方案时需要逐项落定，再创建实施 Spec：
+以下决策由已归档设计和实施规范承接，不改变上述产品行为：
 
 1. 连接配置、秘密引用与部署引导的归属边界，运行时密钥更新的真实生效方式。
 2. 现有文件/缩略图记录与平台地址如何明确绑定连接，哪些测试数据可重建、哪些实际文件需迁移。

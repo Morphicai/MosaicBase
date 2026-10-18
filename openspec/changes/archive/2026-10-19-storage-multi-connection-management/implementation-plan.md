@@ -1,6 +1,6 @@
 # 实施阶段与验收计划
 
-本计划消费[T18需求](../../../docs/STORAGE_MANAGEMENT_REQUIREMENTS.md)、[方案](design.md)与本变更[行为规范](specs)。实际完成情况以[tasks](tasks.md)和[验收证据](verification.md)为准。五个阶段按顺序推进，每阶段保留实际验收及范围后提交代码，全部完成才同步正式规范并归档。
+本计划消费[T18需求](../../../../docs/STORAGE_MANAGEMENT_REQUIREMENTS.md)、[方案](design.md)与本变更[行为规范](specs)。实际完成情况以[tasks](tasks.md)和[验收证据](verification.md)为准。五个阶段按顺序推进，每阶段保留实际验收及范围后提交代码，全部完成才同步正式规范并归档。
 
 ## 1. 阶段出口
 

@@ -189,7 +189,7 @@ function toMediaItem(value: unknown): MediaItem {
   if (!["draft", "enabled", "draining", "disabled", null].includes(row.storageState as any) || !["unbound", "pending", "ready", "deleting"].includes(String(row.status)) || !["admin", "client", null].includes(row.ownerKind as any) || typeof row.userId !== "string") throw new CoreError("unavailable");
   return {
     id: String(row.id), fileKey: row.fileKey,
-    fileName: typeof row.originalName === "string" && row.originalName ? row.originalName : String(row.ossKey || row.fileKey),
+    fileName: typeof row.originalName === "string" && row.originalName ? row.originalName : row.fileKey,
     originalName: typeof row.originalName === "string" ? row.originalName : null,
     url: row.url, thumbnailUrl: typeof row.thumbnail_url === "string" && row.thumbnail_url ? row.thumbnail_url : undefined,
     thumbnailContentUrl: typeof row.thumbnailContentUrl === "string" && row.ownerKind === "admin" ? `/api/media/${encodeURIComponent(String(row.id))}/content?variant=thumbnail` : undefined,

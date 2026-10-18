@@ -353,6 +353,7 @@ try {
     });
     await check('the production local adapter reports actual storage health', async()=>{
         const response=await fetch(portalOrigin+'/api/files/health');const body=await response.json();assert.equal(body.code,200);assert.equal(body.data.provider,'local');assert.equal(body.data.healthy,true);
+        await compose(['exec', '-T', 'core', 'node', '-e', "if(process.env.MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY)process.exit(1);if(!/^[a-f0-9-]{36}$/.test(require('fs').readFileSync('/data/media/.mosaic-storage-root','utf8').trim()))process.exit(1)"]);
     });
     const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
     const sharp = requireApi("sharp");
@@ -386,7 +387,9 @@ try {
     if (state.withStorage) storageProof = await provisionProductionStorage({ root, page, origin, portalOrigin, request, fetch, compose, enable: enableStorage, getCredentials: () => ({ accessKeyId: env.MOSAIC_S3_ACCESS_KEY_ID, secretAccessKey: env.MOSAIC_S3_SECRET_ACCESS_KEY }), bytes, check, artifacts });
     await check('production local uploads generate real public and protected thumbnails',async()=>{
         assert(publicMedia.thumbnailUrl);const thumb=await fetch(new URL(publicMedia.thumbnailUrl,portalOrigin));assert.equal(thumb.status,200);const meta=await sharp(Buffer.from(await thumb.arrayBuffer())).metadata();assert.equal(meta.format,'jpeg');assert.equal(meta.width,200);assert.equal(meta.height,200);
-        assert(privateMedia.thumbnailUrl);assert.equal((await fetch(new URL(privateMedia.thumbnailUrl,portalOrigin))).status,403);
+        assert.equal(privateMedia.url, ''); assert.equal(privateMedia.thumbnailUrl, undefined); assert(privateMedia.thumbnailContentUrl);
+        assert.equal((await fetch(new URL(privateMedia.thumbnailContentUrl,origin))).status,401);
+        const protectedThumbnail = await page.request.get(new URL(privateMedia.thumbnailContentUrl,origin).href); assert.equal(protectedThumbnail.status(),200); assert.equal((await sharp(await protectedThumbnail.body()).metadata()).format,'jpeg');
     });
     const category = await request("categories", "POST", {
         name: "Container articles",
@@ -434,7 +437,7 @@ try {
                 sha(bytes),
             );
             assert.equal(
-                (await fetch(new URL(privateMedia.url, portalOrigin))).status,
+                (await fetch(new URL('/api/proxy/file/' + encodeURIComponent(privateMedia.fileKey), portalOrigin))).status,
                 403,
             );
             assert(
@@ -631,7 +634,7 @@ try {
                 sha(bytes),
             );
             assert.equal(
-                (await fetch(new URL(privateMedia.url, portalOrigin))).status,
+                (await fetch(new URL('/api/proxy/file/' + encodeURIComponent(privateMedia.fileKey), portalOrigin))).status,
                 403,
             );
             assert.equal(
@@ -689,8 +692,10 @@ try {
                 checks,
                 baseCommit: state.baseCommit,
                 patchHashes: state.hashes,
+                acceptanceScriptHashes: Object.fromEntries(['scripts/production-install-acceptance.mjs', 'scripts/lib/storage-production-cases.mjs'].map(path => [path, sha(readFileSync(join(root, path)))])),
                 imagePrefix: state.imagePrefix,
-                platform: "linux/arm64",
+                composeProject: project,
+                platform: (await run(['image', 'inspect', state.imagePrefix + '-core:local', '--format', '{{.Os}}/{{.Architecture}}'])).stdout.trim(),
                 database: "sqlite",
                 storage: storageProof ? 'local + current RustFS image, two connections and three buckets' : 'local',
                 testBypass: false,
