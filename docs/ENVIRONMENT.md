@@ -38,6 +38,7 @@ cp packages/mosaic-admin/.env.example packages/mosaic-admin/.env.local
 SQLite 的 -wal 与 -shm 是同一数据库的事务文件。重置本地数据前必须先停止 API，
 然后将三个文件一起移动到备份目录；不要只删除其中一个文件。保留
 AUTH_SECRET_ENCRYPTION_KEY，否则现有 Auth Credential 密文将无法解密。
+存在远程存储连接时同样保留独立的`MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY`，不能与Auth密钥复用；纯local不需要该值。厂商变量只用于空实例引导，后续使用数据库加密快照。端点允许列表与本地rootId映射属于部署约束，修改后重启；具体字段见[存储配置](STORAGE.md#连接配置与稳定访问)。
 本地用户名密码标识在生产环境还需要 AUTH_IDENTIFIER_LOOKUP_KEY（32-byte base64）；它仅用于
 HMAC 查找指纹，不能暴露到浏览器或与 Provider 管理凭据混放。
 

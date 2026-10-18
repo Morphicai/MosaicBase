@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, copyFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { zeaburDockerfile, roles } from './zeabur-dockerfiles.mjs';
-import { configurationIssues } from '../deploy/zeabur/check-env.mjs';
+import { configurationIssues, storageMetadata } from '../deploy/zeabur/check-env.mjs';
 
 const secret = 'synthetic-runtime-only-secret-value-1234567890';
 const valid = () => ({
@@ -76,11 +78,45 @@ test('Redis is optional and only selected backends require Redis configuration',
 test('hosted storage accepts all five S3 profiles and checks secret fields without logging values', () => {
   for (const provider of ['rustfs', 'r2', 'supabase', 's3', 'tos']) {
     const env = { ...valid(), STORAGE_PROVIDER: provider, MOSAIC_S3_ACCESS_KEY_ID: secret, MOSAIC_S3_SECRET_ACCESS_KEY: secret, MOSAIC_S3_BUCKET: 'mosaic-media', MOSAIC_S3_REGION: 'us-east-1', MOSAIC_S3_ENDPOINT: provider === 'supabase' ? 'https://project.storage.supabase.co/storage/v1/s3' : provider === 'rustfs' ? 'http://storage.test.internal:9000' : 'https://storage.example.com' };
+    env.MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY = Buffer.alloc(32, 3).toString('base64');
+    env.MOSAIC_STORAGE_ALLOWED_ENDPOINTS = JSON.stringify([env.MOSAIC_S3_ENDPOINT]);
     assert.deepEqual(configurationIssues('core', env), []);
     delete env.MOSAIC_S3_SECRET_ACCESS_KEY;
     const issues = configurationIssues('core', env).join('\n');
     assert(issues.includes('MOSAIC_S3_SECRET_ACCESS_KEY')); assert(!issues.includes(secret));
   }
+});
+
+test('saved connections ignore withdrawn bootstrap variables but retain an independent storage root key requirement', () => {
+  const managed = { bootstrap: false, managedCredentials: true }, env = { ...valid(), STORAGE_PROVIDER: 'rustfs' };
+  assert(configurationIssues('core', env, managed).some(issue => issue.startsWith('MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY:')));
+  env.MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY = Buffer.alloc(32, 3).toString('base64');
+  assert.deepEqual(configurationIssues('core', env, managed), []);
+  assert.deepEqual(configurationIssues('core', valid(), { bootstrap: false, managedCredentials: false }), []);
+  assert(configurationIssues('core', { ...valid(), MOSAIC_STORAGE_LOCAL_ROOTS: '{"default":"relative"}' }).some(issue => issue.startsWith('MOSAIC_STORAGE_LOCAL_ROOTS:')));
+  assert(configurationIssues('core', { ...valid(), MOSAIC_STORAGE_ALLOWED_ENDPOINTS: '["http://user:secret@private/"]' }).some(issue => issue.startsWith('MOSAIC_STORAGE_ALLOWED_ENDPOINTS:')));
+});
+
+test('read-only preflight detects fresh, conversion and managed SQLite states and works from its installed path', () => {
+  const directory = mkdtempSync(resolve(tmpdir(), 'mosaic-preflight-')), path = resolve(directory, 'storage.sqlite');
+  const Database = createRequire(resolve('packages/optimus-api/package.json'))('better-sqlite3');
+  const env = { ...valid(), SQLITE_DATABASE_PATH: path };
+  const inspect = () => storageMetadata(env);
+  try {
+    assert.deepEqual(inspect(), { bootstrap: true, managedCredentials: false });
+    const db = new Database(path);
+    try {
+      db.exec('CREATE TABLE op_sys_oss (id INTEGER PRIMARY KEY); INSERT INTO op_sys_oss VALUES (1)');
+      assert.deepEqual(inspect(), { bootstrap: false, managedCredentials: false });
+      db.exec("CREATE TABLE op_storage_policy (id TEXT PRIMARY KEY); INSERT INTO op_storage_policy VALUES ('main'); CREATE TABLE op_storage_credential (id TEXT PRIMARY KEY); INSERT INTO op_storage_credential VALUES ('synthetic')");
+      assert.deepEqual(inspect(), { bootstrap: false, managedCredentials: true });
+    } finally { db.close(); }
+    const installed = resolve(directory, 'check-env.mjs'); copyFileSync(resolve('deploy/zeabur/check-env.mjs'), installed);
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', `import { storageMetadata } from ${JSON.stringify(new URL('file://' + installed).href)}; console.log(JSON.stringify(storageMetadata(process.env)))`], { cwd: resolve('packages/optimus-api'), env, encoding: 'utf8' });
+    assert.equal(result.status, 0); assert.deepEqual(JSON.parse(result.stdout), { bootstrap: false, managedCredentials: true });
+    writeFileSync(path, 'invalid SQLite file');
+    assert.throws(inspect, /STORAGE_METADATA_UNAVAILABLE/);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
 test('hosted storage rejects MinIO, insecure cloud endpoints and cloud bucket creation', () => {

@@ -34,7 +34,9 @@ export class StorageRegistry implements OnModuleDestroy {
     hasLeases(storageId: string): boolean { return [...this.entries].some(([key, entry]) => key.startsWith(`${storageId}:`) && entry.users > 0); }
     private collect(key: string, entry: Entry): void { if (entry.retired && entry.users === 0) { if (this.entries.get(key) === entry) this.entries.delete(key); void entry.driver.then(driver => driver.destroy?.(), () => undefined); } }
     private async create(connection: StorageConnection, revision: StorageRevision): Promise<ObjectStorageDriver> {
-        const locator = validateStorageLocator(connection.provider, connection.locator, true);
+        let locator;
+        try { locator = validateStorageLocator(connection.provider, connection.locator, true); }
+        catch { throw new ServiceUnavailableException("STORAGE_DEPLOYMENT_CONFIGURATION_UNAVAILABLE"); }
         if (connection.provider === "local") {
             const root = localRoots()[locator.rootId];
             if (!root) throw new ServiceUnavailableException("STORAGE_ROOT_UNAVAILABLE");

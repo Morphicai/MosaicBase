@@ -34,9 +34,8 @@ export class DatabaseBackupService {
         this.retentionDays = parseInt(this.getConfigValue("BACKUP_RETENTION_DAYS", "backup.retentionDays", "30"));
 
         // Backups remain deferred until they have explicit connection ownership.
-        // 启动时就吼出来。等到某天真要恢复备份才发现"密钥是公开常量",
-        // 那时候已经晚了
-        if (!this.secretIsUsable()) {
+        // Disabled/deferred backup must not report an installation error for a local-only site.
+        if (this.getConfigValue("BACKUP_ENABLED", "backup.enabled", "false") === "true" && !this.secretIsUsable()) {
             this.logger.error(
                 "⚠️ BACKUP_ENCRYPTION_SECRET 未配置或仍是占位值——备份与恢复都会被拒绝。" +
                     "备份文件是整库数据,用公开常量加密等于没加密。",

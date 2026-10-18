@@ -2,10 +2,11 @@ import { randomUUID, createHash } from "crypto";
 import { writeFile, mkdir, readFile, symlink, rename, rm } from "fs/promises";
 import { join } from "path";
 import { storageFixture, imageFile, streamBytes } from "./test-helpers/storage-fixture";
-import { MediaObject, StorageConnection, StorageOperation, StoragePolicy } from "./storage.entity";
+import { MediaObject, StorageConnection, StorageOperation, StoragePolicy, StorageRevision } from "./storage.entity";
 import { OssEntity } from "./oss.entity";
 import { publicFileUrl } from "./file-key";
 import { LocalStorageService } from "./local-storage.service";
+import { StorageRegistry } from "./storage-registry.service";
 import { SiteEntity } from "../site/site.entity";
 
 const admin = { kind: "admin" as const, userId: "1", account: "admin" };
@@ -77,6 +78,17 @@ describe("multi-connection file runtime (real local bytes and migrations)", () =
         await expect(driver.put({ objectKey: "linked/escape", locationKind: "original", bytes: Buffer.from("bad"), contentType: "text/plain" })).rejects.toThrow("Unsafe object path");
         await driver.put({ objectKey: "%2F-exact", locationKind: "original", bytes: Buffer.from("exact"), contentType: "text/plain" });
         expect(await readFile(join(fixture.directory, "%2F-exact"), "utf8")).toBe("exact");
+    });
+    it("reports stored deployment constraints as unavailable after a restart without changing saved ownership", async () => {
+        const snapshot = await fixture.configuration.snapshot();
+        const connection = await fixture.db.getRepository(StorageConnection).findOne(snapshot.defaultStorageId);
+        const revision = await fixture.db.getRepository(StorageRevision).findOne(connection.activeRevisionId);
+        process.env.MOSAIC_STORAGE_LOCAL_ROOTS = JSON.stringify({ replacement: fixture.directory });
+        const restarted = new StorageRegistry(fixture.db, fixture.credentials);
+        try {
+            await expect(restarted.acquire(connection, revision, "original")).rejects.toMatchObject({ status: 503, message: "STORAGE_DEPLOYMENT_CONFIGURATION_UNAVAILABLE" });
+            expect((await fixture.db.getRepository(StorageConnection).findOne(connection.storageId)).locator).toEqual(connection.locator);
+        } finally { restarted.onModuleDestroy(); }
     });
     it("rejects a missing/replaced local volume instead of creating a new empty upload position", async () => {
         const file = await fixture.files.upload(imageFile(), input(), admin), original = fixture.directory + ".original";

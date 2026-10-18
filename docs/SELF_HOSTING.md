@@ -106,7 +106,9 @@ Compose将`MOSAIC_AUTH_PUBLIC_ORIGIN`传给Core的`AUTH_PUBLIC_ORIGIN`；Zeabur�
 | SITE_PUBLIC_URL | 站点公开地址；部署后在站点配置中维护实际域名 |
 | SITE_DOMAIN | Core使用的后台公开origin，与MOSAIC_ADMIN_PUBLIC_URL一致 |
 | MOSAIC_AUTH_PUBLIC_ORIGIN | Compose输入变量，传给Core的AUTH_PUBLIC_ORIGIN，使用Portal公开origin |
-| STORAGE_PROVIDER / STORAGE_DATA_DIR | 默认local存储与持久化媒体目录 |
+| STORAGE_PROVIDER / STORAGE_DATA_DIR | 空实例引导provider（默认local）与持久化媒体目录；已有策略不被环境覆盖 |
+| MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY | 远程托管连接必需，独立稳定32随机字节Base64；纯local无需此值 |
+| MOSAIC_STORAGE_ALLOWED_ENDPOINTS / MOSAIC_STORAGE_LOCAL_ROOTS | 自定义endpoint精确允许列表及本地rootId到绝对持久目录映射；修改需重启，见[存储指南](STORAGE.md) |
 | SQLITE_DATABASE_PATH | 当前SQLite持久化文件 |
 | CACHE_PROVIDER / AUTH_STATE_PROVIDER | 默认memory / database；独立选择Redis见[配置说明](CACHE.md) |
 | MOSAIC_PREVIEW_SECRET | Core与后台共同使用的预览签名秘密 |

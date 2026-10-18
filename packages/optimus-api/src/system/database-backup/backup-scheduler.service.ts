@@ -24,7 +24,7 @@ export class BackupSchedulerService {
         private readonly databaseInitializer: DatabaseInitializerService,
     ) {
         // 从环境变量或配置文件读取调度配置
-        this.backupEnabled = this.getConfigValue("BACKUP_ENABLED", "backup.enabled", "true") === "true";
+        this.backupEnabled = this.getConfigValue("BACKUP_ENABLED", "backup.enabled", "false") === "true";
         this.backupSchedule = this.getConfigValue("BACKUP_SCHEDULE", "backup.schedule", "0 2 * * *");
         this.cleanupSchedule = this.getConfigValue("BACKUP_CLEANUP_SCHEDULE", "backup.cleanupSchedule", "0 3 * * *");
 

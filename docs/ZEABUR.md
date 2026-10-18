@@ -71,6 +71,8 @@ MOSAIC_PORTAL_PUBLIC_URL=https://site.example.com
 
 Core模板默认local。选择对象存储时，将[S3变量模板](../deploy/storage/s3.env.example)合并到Core环境，按供应商填写endpoint/region/私有桶。自部署RustFS另按[RustFS变量模板](../deploy/storage/rustfs.env.example)选择Dockerfile.rustfs、挂自己的/data卷，先等健康后再启动Core；不要把该卷与Core的SQLite卷共用。云端真实连接验收按用户决定留待后续，代码/配置检查不代替实际云请求。
 
+也可以保持local首次安装，在Core配置稳定的`MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY`及精确`MOSAIC_STORAGE_ALLOWED_ENDPOINTS`后，从后台「存储」接入多个连接。根密钥为独立32随机字节的标准Base64，仅Core持有。后台保存的连接/策略是运行事实，厂商引导变量不覆盖数据库；引导后可从Core移除，但RustFS服务自身的启动凭据继续保留。已有密文缺失或错误根密钥时Core拒绝启动。local默认无需该密钥，也无需Redis。
+
 ### Core
 
 | 配置组 | 填写方式 |

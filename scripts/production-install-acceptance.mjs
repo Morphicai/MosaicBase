@@ -8,6 +8,7 @@ import { request as httpRequest } from 'node:http';
 import { Readable } from 'node:stream';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { provisionProductionStorage } from './lib/storage-production-cases.mjs';
 const root = resolve(import.meta.dirname, "..");
 const state = JSON.parse(readFileSync(process.argv[2], "utf8"));
 assert(
@@ -84,6 +85,7 @@ Object.assign(env, {
     MOSAIC_AUTH_PUBLIC_ORIGIN: portalOrigin,
 });
 const project = "mosaic-install-" + randomUUID().slice(0, 8);
+let storageEnabled = false;
 const overrides = join(artifacts, "runtime.override.json");
 writeFileSync(
     overrides,
@@ -140,7 +142,17 @@ const run = (args, { input, allowFailure = false } = {}) =>
         });
         child.stdin.end(input);
     });
-const compose = (args, options) => run([...base, ...args], options);
+const compose = (args, options) => run([...(storageEnabled ? [...base.slice(0, -2), '-f', join(state.context, 'docker-compose.storage.yml'), ...base.slice(-2)] : base), ...args], options);
+async function enableStorage() {
+    for (const key of ['MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY', 'MOSAIC_S3_ACCESS_KEY_ID', 'MOSAIC_S3_SECRET_ACCESS_KEY']) { env[key] = key === 'MOSAIC_S3_ACCESS_KEY_ID' ? randomBytes(16).toString('hex') : secret(); values.push(env[key]); }
+    // Keys supplied only through process environment. Core intentionally receives no bootstrap
+    // IAM credentials after its Local bootstrap; RustFS retains its own generated credentials.
+    const overlay = JSON.parse(readFileSync(overrides, 'utf8'));
+    overlay.services.rustfs = { image: state.imagePrefix + '-rustfs:local', ports: ['127.0.0.1::9000'] };
+    overlay.services.core.environment = { STORAGE_PROVIDER: 'rustfs', MOSAIC_S3_ACCESS_KEY_ID: '', MOSAIC_S3_SECRET_ACCESS_KEY: '', MOSAIC_S3_CREATE_BUCKET: 'false' };
+    writeFileSync(overrides, JSON.stringify(overlay)); storageEnabled = true;
+    await compose(['up', '-d', '--no-build', '--wait', '--wait-timeout', '180']);
+}
 const requireAdmin = createRequire(
     join(root, "packages/mosaic-admin/package.json"),
 );
@@ -359,6 +371,9 @@ try {
             headers: { Origin: origin },
             multipart: {
                 accessType,
+                purpose: 'media',
+                uploadId: randomUUID(),
+                needThumbnail: 'true',
                 file: { name, mimeType: "image/png", buffer: bytes },
             },
         });
@@ -367,6 +382,8 @@ try {
     };
     const publicMedia = await upload("Container public.png", "public"),
         privateMedia = await upload("Container private.png", "private");
+    let storageProof;
+    if (state.withStorage) storageProof = await provisionProductionStorage({ root, page, origin, portalOrigin, request, fetch, compose, enable: enableStorage, getCredentials: () => ({ accessKeyId: env.MOSAIC_S3_ACCESS_KEY_ID, secretAccessKey: env.MOSAIC_S3_SECRET_ACCESS_KEY }), bytes, check, artifacts });
     await check('production local uploads generate real public and protected thumbnails',async()=>{
         assert(publicMedia.thumbnailUrl);const thumb=await fetch(new URL(publicMedia.thumbnailUrl,portalOrigin));assert.equal(thumb.status,200);const meta=await sharp(Buffer.from(await thumb.arrayBuffer())).metadata();assert.equal(meta.format,'jpeg');assert.equal(meta.width,200);assert.equal(meta.height,200);
         assert(privateMedia.thumbnailUrl);assert.equal((await fetch(new URL(privateMedia.thumbnailUrl,portalOrigin))).status,403);
@@ -381,7 +398,7 @@ try {
         language: "en-US",
         categoryId: Number(category.id),
         summary: "Container summary",
-        content: `<p>Container published body</p><img src="${publicMedia.url}" alt="Container image">`,
+        content: `<p>Container published body</p><img src="${publicMedia.url}" alt="Container image">${storageProof ? `<img src="${storageProof.remote.url}" alt="Container remote image">` : ''}`,
         coverImages: [publicMedia.url],
     });
     const articleId = String(article.id);
@@ -398,6 +415,7 @@ try {
     site.copy["en-US"].name = "Persistent container site";
     site.copy["en-US"].seo.title = "Container SEO";
     site.publicUrl = portalOrigin;
+    if (storageProof) site.logoUrl = storageProof.logo.url;
     await request("site", "PUT", site);
     await check(
         "production content and real public media reach anonymous SDK/SSR consumers while private media stays protected",
@@ -580,6 +598,7 @@ try {
     ]);
     const after = await compose(["ps", "-q"]);
     assert.notEqual(before.stdout, after.stdout);
+    if (storageProof) await check('retained SQLite, Local marker and RustFS volumes preserve saved policy, private access and actual SDK results after container replacement', () => storageProof.verifyPersistent());
     await check(
         "recreated production containers preserve administrator settings translations published version and exact image bytes",
         async () => {
@@ -673,13 +692,13 @@ try {
                 imagePrefix: state.imagePrefix,
                 platform: "linux/arm64",
                 database: "sqlite",
-                storage: "local",
+                storage: storageProof ? 'local + current RustFS image, two connections and three buckets' : 'local',
                 testBypass: false,
                 debugConnections,
                 ingress: 'Two local HTTPS origins through isolated reverse proxies and a test-only trusted certificate; not a public Zeabur deployment',
                 withNotes: !!state.withNotes,
                 redis: !!state.withRedis,
-                images: (await run(['image', 'inspect', ...['core','portal','admin', ...(state.withNotes ? ['notes'] : [])].map(role => state.imagePrefix + '-' + role + ':local'), '--format', '{{json .Id}}'])).stdout.split('\n').filter(Boolean).map(line => JSON.parse(line)),
+                images: (await run(['image', 'inspect', ...['core','portal','admin', ...(state.withNotes ? ['notes'] : []), ...(state.withStorage ? ['rustfs'] : [])].map(role => state.imagePrefix + '-' + role + ':local'), '--format', '{{json .Id}}'])).stdout.split('\n').filter(Boolean).map(line => JSON.parse(line)),
                 artifacts,
             },
             null,

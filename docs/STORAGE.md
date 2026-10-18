@@ -6,7 +6,17 @@
 
 连接与文件归属保存在数据库中，可以同时表示多个连接。RustFS、R2、Supabase、AWS S3与TOS复用S3对象驱动；阿里云OSS使用其供应商SDK。每个文件明确记录连接，以及原图/缩略图的实际位置。
 
-[T18需求](STORAGE_MANAGEMENT_REQUIREMENTS.md)正在实施，具体未完成项及真实验收见[任务和证据](../openspec/changes/storage-multi-connection-management/tasks.md)。控制API、后台界面和生产组合分别验收，不能用底层通过代表整项已交付。
+后台`/storage`集中管理连接、候选配置、上传位置和待处理操作。文件始终属于上传时选定的连接；切换默认不会搬运或重定向历史文件。
+
+## 在后台接入连接
+
+1. 部署者为Core配置稳定的`MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY`，并把自定义endpoint精确加入`MOSAIC_STORAGE_ALLOWED_ENDPOINTS`后重启。仅使用local时无需配置根密钥。
+2. 使用具有`platform:storage:write`权限的账号进入「存储」，添加连接，填写位置及新凭据。云端桶需预先创建；后台不会创建桶或修改公开策略。
+3. 保存后测试候选配置。测试包含原图/缩略图位置的实际读写和清理；通过后明确应用。单纯保存或测试不会替换当前有效凭据。
+4. 在「上传位置」选择全局默认和按用途的连接。普通媒体、文章图片、站点品牌图与客户端私有媒体可以分别路由；没有设置的用途继承默认位置。
+5. 停止新上传可保留历史读取；停用会使该连接现有文件的新读取失败，需确认影响数量。删除连接要求没有文件、规则、待处理操作或保留中的上传身份依赖。
+
+失败候选保留当前有效配置。并发编辑冲突保留输入，先明确加载最新配置再处理。只有媒体权限的编辑者可继续上传/选择图片，不获得存储管理权限；`platform:storage:read`可只读查看。
 
 | STORAGE_PROVIDER | 服务 | Endpoint | Region | 默认寻址 |
 | --- | --- | --- | --- | --- |
@@ -24,7 +34,7 @@ Endpoint与region以对应控制台为准，示例里的hostname必须替换。T
 
 ## S3环境变量
 
-将[无秘密值模板](../deploy/storage/s3.env.example)中的配置合并到Core环境，保留原有数据库、认证状态与站点配置。
+以下变量只用于**空实例首次引导**，不是动态连接的运行时来源。引导后可移除Core的厂商访问密钥；数据库中的加密凭据、独立根密钥和部署允许列表必须保留。也可以先用local完成安装，再通过后台添加远程连接。[无秘密值模板](../deploy/storage/s3.env.example)保留原有数据库、认证状态与站点配置。
 
 | 变量 | 含义 |
 | --- | --- |
@@ -54,7 +64,9 @@ docker compose -f docker-compose.cms.yml -f docker-compose.storage.yml up -d --b
 docker compose -f docker-compose.cms.yml -f docker-compose.storage.yml ps
 ```
 
-存储编排用MOSAIC_S3_ACCESS_KEY_ID/SECRET_ACCESS_KEY初始化RustFS及Core连接，Core使用rustfs私网9000端口。首次创建一个私有桶，后续启动保留原数据。原图和缩略图是同一桶内不同对象，公开状态保存在平台数据库中。
+存储编排用MOSAIC_S3_ACCESS_KEY_ID/SECRET_ACCESS_KEY初始化RustFS及空实例的Core连接，必须另提供稳定的MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY，编排明确允许`http://rustfs:9000`。首次创建一个私有桶；数据库已有策略时不会用环境覆盖它，可以继续以local或后台选择的连接为默认。原图和缩略图默认同桶，也可在后台创建连接时指定独立缩略图桶。
+
+该叠加文件同时为RustFS服务提供启动凭据，因此保持这两个Compose输入变量；若撤回Core的引导凭据，需要只移除Core侧映射，保留RustFS自己的值。后台轮换客户端凭据不会修改RustFS服务端身份。更多自定义endpoint需在部署叠加文件中扩展允许列表。
 
 [Dockerfile.rustfs](../Dockerfile.rustfs)固定RustFS 1.0.1，准备空卷权限后以UID10001运行主进程。RustFS的`/data`与Core的`/data`是**两个独立卷**。默认只使用私网API，控制台关闭，不向公网开放对象服务或提供公共读桶。
 
@@ -63,10 +75,10 @@ docker compose -f docker-compose.cms.yml -f docker-compose.storage.yml ps
 ## Zeabur中的选择
 
 - 使用local：按[Zeabur指南](ZEABUR.md)部署Core、Portal、Admin即可，Redis按需启用。
-- 使用云存储：仍是这三个服务，将对应S3配置填到Core，不另部署RustFS。
+- 使用云存储：仍是这三个服务，先配置Core独立存储根密钥和允许列表，再从后台登记连接；也可用S3变量首次引导，不另部署RustFS。
 - 使用RustFS：增加一个关联同仓库根的服务，选`Dockerfile.rustfs`，首次启动前挂载它自己的`/data`；按照[rustfs.env.example](../deploy/storage/rustfs.env.example)填写变量。Core的S3访问密钥与该服务对应，endpoint使用面板显示的RustFS私网hostname，先等RustFS健康再启动Core。
 
-Core启动校验接受上述provider，缺配置只报告字段名。Portal/Admin不需要存储访问密钥；它们通过Core API访问媒体。
+Core启动校验只读SQLite中的策略/媒体存在状态和托管凭据存在状态，不执行迁移或读取秘密。只有需要首次引导时才要求对应厂商变量；已有托管秘密始终要求根密钥。数据库不能读取时明确失败。Portal/Admin不需要存储访问密钥；它们通过Core API访问媒体。
 
 ## 业务、SDK与文件生命周期
 
