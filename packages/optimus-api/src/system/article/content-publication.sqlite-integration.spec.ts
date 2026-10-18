@@ -9,13 +9,15 @@ import { tmpdir } from "os";
 import { rmSync } from "fs";
 import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } from "../../shared/testing/credentials";
 
+const storageTestRoot = require("node:fs").realpathSync(require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "mosaic-test-media-")));
+
 describe("content publication and media HTTP boundary", () => {
     let app: INestApplication, authorization: string;
     const file = join(tmpdir(), `morphix-content-${randomUUID()}.sqlite`);
-    const keys = ["DATABASE_PROVIDER", "SQLITE_DATABASE_PATH", "NODE_ENV", "TEST_MODE", "CACHE_PROVIDER", "STORAGE_PROVIDER", "MOSAIC_PREVIEW_SECRET", "JWT_SECRET", "AUTH_SECRET_ENCRYPTION_KEY", "BACKUP_ENCRYPTION_SECRET"];
+    const keys = ["DATABASE_PROVIDER", "SQLITE_DATABASE_PATH", "NODE_ENV", "TEST_MODE", "CACHE_PROVIDER", "STORAGE_PROVIDER", "STORAGE_DATA_DIR", "MOSAIC_PREVIEW_SECRET", "JWT_SECRET", "AUTH_SECRET_ENCRYPTION_KEY", "BACKUP_ENCRYPTION_SECRET"];
     const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
     beforeAll(async () => {
-        Object.assign(process.env, { DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: file, NODE_ENV: "e2e", TEST_MODE: "true", CACHE_PROVIDER: "memory", STORAGE_PROVIDER: "memory", MOSAIC_PREVIEW_SECRET: randomBytes(32).toString("hex"), JWT_SECRET: randomBytes(32).toString("hex"), AUTH_SECRET_ENCRYPTION_KEY: randomBytes(32).toString("base64"), BACKUP_ENCRYPTION_SECRET: randomBytes(32).toString("hex") });
+        Object.assign(process.env, { DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: file, NODE_ENV: "e2e", TEST_MODE: "true", CACHE_PROVIDER: "memory", STORAGE_PROVIDER: "local", STORAGE_DATA_DIR: storageTestRoot, MOSAIC_PREVIEW_SECRET: randomBytes(32).toString("hex"), JWT_SECRET: randomBytes(32).toString("hex"), AUTH_SECRET_ENCRYPTION_KEY: randomBytes(32).toString("base64"), BACKUP_ENCRYPTION_SECRET: randomBytes(32).toString("hex") });
         const { AppModule } = require("../../app.module");
         const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
         await module.get(Connection).runMigrations({ transaction: "each" });
@@ -26,7 +28,7 @@ describe("content publication and media HTTP boundary", () => {
         const login = await request(app.getHttpServer()).post("/api/login").send({ account: TEST_ADMIN_ACCOUNT, password: TEST_ADMIN_PASSWORD,  }).expect(201);
         authorization = login.body.data.accessToken;
     }, 90000);
-    afterAll(async () => { await app?.close(); for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } for (const suffix of ["", "-wal", "-shm", "-journal"]) rmSync(file + suffix, { force: true }); }, 30000);
+    afterAll(async () => { await app?.close(); require("node:fs").rmSync(storageTestRoot, { recursive: true, force: true }); for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } for (const suffix of ["", "-wal", "-shm", "-journal"]) rmSync(file + suffix, { force: true }); }, 30000);
     const http = () => request(app.getHttpServer());
 
     it("built-in category configuration can be edited while identity and protected fields stay server-owned", async () => {
@@ -78,22 +80,22 @@ describe("content publication and media HTTP boundary", () => {
 
     it("denies anonymous private and unknown files; registered owner can read private uploads", async () => {
         const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZFoAAAAASUVORK5CYII=", "base64");
-        const uploaded = await http().post("/api/files/upload").set("Authorization", authorization).field("business", "article-content").field("needThumbnail", "false").attach("file", png, { filename: "private.png", contentType: "image/png" }).expect(200);
+        const uploaded = await http().post("/api/files/upload").field("uploadId", randomUUID()).field("purpose", "article-image").set("Authorization", authorization).field("business", "article-content").field("needThumbnail", "false").attach("file", png, { filename: "private.png", contentType: "image/png" }).expect(200);
         const media = uploaded.body.data[0];
         expect(media.accessType).toBe("private"); expect(media.thumbnail_url).toBe("");
         await http().get(`/api/proxy/file/${encodeURIComponent(media.fileKey)}`).expect(403);
-        await http().get("/api/proxy/file/production%2Fpublic%2Fbackup%2Funknown.png").expect(403);
+        await http().get("/api/proxy/file/production%2Fpublic%2Fbackup%2Funknown.png").expect(404);
         await http().get(`/api/files/${media.id}/content`).expect(401);
         const read = await http().get(`/api/files/${media.id}/content`).set("Authorization", authorization).expect(200);
         expect(read.headers["cache-control"]).toContain("no-store"); expect(read.body).toEqual(png);
     });
 
     it("rejects executable files and forged images, and refuses deletion of referenced public media", async () => {
-        await http().post("/api/files/upload").set("Authorization", authorization).field("business", "article-content").field("accessType", "public").attach("file", Buffer.from('<svg onload="alert(1)"></svg>'), { filename: "active.svg", contentType: "image/svg+xml" }).expect(400);
-        await http().post("/api/files/upload").set("Authorization", authorization).field("business", "article-content").attach("file", Buffer.from("not an image"), { filename: "fake.png", contentType: "image/png" }).expect(400);
-        await http().post("/api/files/upload").set("Authorization", authorization).field("business", "article-content").attach("file", Buffer.alloc(10 * 1024 * 1024 + 1), { filename: "oversize.png", contentType: "image/png" }).expect(413);
+        await http().post("/api/files/upload").field("uploadId", randomUUID()).field("purpose", "article-image").set("Authorization", authorization).field("business", "article-content").field("accessType", "public").attach("file", Buffer.from('<svg onload="alert(1)"></svg>'), { filename: "active.svg", contentType: "image/svg+xml" }).expect(400);
+        await http().post("/api/files/upload").field("uploadId", randomUUID()).field("purpose", "article-image").set("Authorization", authorization).field("business", "article-content").attach("file", Buffer.from("not an image"), { filename: "fake.png", contentType: "image/png" }).expect(400);
+        await http().post("/api/files/upload").field("uploadId", randomUUID()).field("purpose", "article-image").set("Authorization", authorization).field("business", "article-content").attach("file", Buffer.alloc(10 * 1024 * 1024 + 1), { filename: "oversize.png", contentType: "image/png" }).expect(413);
         const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZFoAAAAASUVORK5CYII=", "base64");
-        const upload = await http().post("/api/files/upload").set("Authorization", authorization).field("business", "article-content").field("accessType", "public").attach("file", png, { filename: "public.png", contentType: "image/png" }).expect(200);
+        const upload = await http().post("/api/files/upload").field("uploadId", randomUUID()).field("purpose", "article-image").set("Authorization", authorization).field("business", "article-content").field("accessType", "public").attach("file", png, { filename: "public.png", contentType: "image/png" }).expect(200);
         const media = upload.body.data[0];
         expect(media.accessType).toBe("public");
         await http().post("/api/article").set("Authorization", authorization).send({ title: "References", slug: "references", categoryId: 1, content: `<p><img src="/api/proxy/file/${encodeURIComponent(media.fileKey)}" /></p>` }).expect(201);

@@ -215,7 +215,7 @@ export function MediaCard({ item, canWrite, onDeleted }: { item: MediaItem; canW
 }
 
 /* ── 上传组件 ────────────────────────────────────────────────────── */
-export function MediaUpload({ canWrite, onUploaded }: { canWrite: boolean; onUploaded?: () => void }) {
+export function MediaUpload({ canWrite, onUploaded, purpose = "media" }: { canWrite: boolean; onUploaded?: () => void; purpose?: "media" | "article-image" | "site-brand" }) {
   const text = useInterfaceText();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -233,6 +233,7 @@ export function MediaUpload({ canWrite, onUploaded }: { canWrite: boolean; onUpl
       for (const file of files) {
         if (file.size > 10 * 1024 * 1024) { failed++; setError(text("admin.media.oversize", { value: file.name })); continue; }
         const form = new FormData(); form.append("file", file); form.append("accessType", accessType);
+        form.append("purpose", purpose); form.append("uploadId", crypto.randomUUID());
         form.append("needThumbnail", kindOf(file.type) === "image" ? "true" : "false");
         try {
           const response = await fetch("/api/media/upload", { method: "POST", body: form, signal: AbortSignal.timeout(30000) });
@@ -285,11 +286,12 @@ export function MediaGrid({ page, canWrite, onDeleted }: { page: MediaPage; canW
 }
 
 /* ── 媒体选择器 Drawer（编辑器/站点配置使用） ────────────────────── */
-export function MediaPicker({ open, onOpenChange, onPick, canWrite, restoreFocus }: {
+export function MediaPicker({ open, onOpenChange, onPick, canWrite, restoreFocus, purpose }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   onPick: (pick: MediaPick) => void;
   canWrite: boolean;
+  purpose: "article-image" | "site-brand";
   /** 关闭后把焦点交给调用方（如正文编辑器），而不是还给触发按钮。 */
   restoreFocus?: () => void;
 }) {
@@ -332,7 +334,7 @@ export function MediaPicker({ open, onOpenChange, onPick, canWrite, restoreFocus
           <div className="flex flex-wrap items-center gap-2">
             <Input placeholder={text("admin.ui.searchfilenames")} value={keyword} onChange={e => setKeyword(e.target.value)} onKeyDown={e => { if (e.key === "Enter") search(); }} className="h-9 min-w-0 flex-1 sm:max-w-xs" aria-label={text("admin.ui.searchmedia")} />
             <Button size="sm" variant="outline" onClick={search}>{text("admin.ui.filter")}</Button>
-            <div className="ml-auto max-w-full"><MediaUpload canWrite={canWrite} onUploaded={() => void load()} /></div>
+            <div className="ml-auto max-w-full"><MediaUpload canWrite={canWrite} purpose={purpose} onUploaded={() => void load()} /></div>
           </div>
           {error && <Alert variant="destructive"><AlertDescription>{error} <Button variant="outline" size="sm" disabled={loading} onClick={() => void load()}>{text("admin.media.retry")}</Button></AlertDescription></Alert>}
           {!page ? (

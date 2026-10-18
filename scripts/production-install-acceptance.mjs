@@ -368,7 +368,7 @@ try {
     const publicMedia = await upload("Container public.png", "public"),
         privateMedia = await upload("Container private.png", "private");
     await check('production local uploads generate real public and protected thumbnails',async()=>{
-        assert(publicMedia.thumbnailUrl);const thumb=await fetch(new URL(publicMedia.thumbnailUrl,portalOrigin));assert.equal(thumb.status,200);const meta=await sharp(Buffer.from(await thumb.arrayBuffer())).metadata();assert.equal(meta.format,'jpeg');assert.equal(meta.width,256);assert.equal(meta.height,256);
+        assert(publicMedia.thumbnailUrl);const thumb=await fetch(new URL(publicMedia.thumbnailUrl,portalOrigin));assert.equal(thumb.status,200);const meta=await sharp(Buffer.from(await thumb.arrayBuffer())).metadata();assert.equal(meta.format,'jpeg');assert.equal(meta.width,200);assert.equal(meta.height,200);
         assert(privateMedia.thumbnailUrl);assert.equal((await fetch(new URL(privateMedia.thumbnailUrl,portalOrigin))).status,403);
     });
     const category = await request("categories", "POST", {

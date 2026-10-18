@@ -2,4 +2,18 @@
 // cryptographic challenges must execute exactly as they do in production.
 const { webcrypto } = require('node:crypto');
 const { TextEncoder, TextDecoder } = require('node:util');
-Object.assign(globalThis, { crypto: webcrypto, TextEncoder, TextDecoder });
+const vm = require('node:vm');
+const { ConfigModule } = require('@nestjs/config');
+const originalForRoot = ConfigModule.forRoot;
+ConfigModule.forRoot = function(options) {
+    return originalForRoot.call(this, { ...options, ignoreEnvFile: true });
+};
+Object.assign(globalThis, {
+    crypto: webcrypto, TextEncoder, TextDecoder,
+    fetch: vm.runInThisContext('fetch'),
+    Headers: vm.runInThisContext('Headers'),
+    Request: vm.runInThisContext('Request'),
+    Response: vm.runInThisContext('Response'),
+    AbortController: vm.runInThisContext('AbortController'),
+    AbortSignal: vm.runInThisContext('AbortSignal'),
+});

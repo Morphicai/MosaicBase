@@ -41,66 +41,62 @@ test("缺 baseUrl 直接构造失败", () => {
     assert.throws(() => new PlatformClient({ baseUrl: "" }), /baseUrl is required/);
 });
 
-// —— 上传 ——
-
-test("上传返回 url，并把 thumbnail_url / type 归一成驼峰", async () => {
-    mockFetch(async () =>
-        ok([{ url: "/OSS_FILE_PROXY/a.png", thumbnail_url: "/t/a.png", type: "image/png", size: 3, fileKey: "k", ossKey: "o", cdnUrl: "https://cdn/a.png" }]),
-    );
-    const r = await client().uploadFile(file, { token: "ct" });
-    assert.equal(r.url, "/OSS_FILE_PROXY/a.png");
-    assert.equal(r.thumbnailUrl, "/t/a.png");
-    assert.equal(r.mimeType, "image/png");
-    assert.equal(r.size, 3);
-    assert.equal(r.fileKey, "k");
-    assert.equal(r.ossKey, "o");
-    assert.equal(r.cdnUrl, "https://cdn/a.png");
-    assert.equal((r.raw as any).url, "/OSS_FILE_PROXY/a.png");
+// —— 上传与私有读取 ——
+const uploaded = { id: 7, contentUrl: "/api/files/7/client-content", thumbnailContentUrl: "/api/files/7/client-content?variant=thumbnail", fileKey: "opaque", storageId: "connection-a", storageName: "A", status: "ready", type: "image/png", size: 3, url: "" };
+test("private uploads return authenticated content and explicit connection metadata without raw provider data", async () => {
+    mockFetch(async () => ok([uploaded]));
+    const result = await client().uploadFile(file, { token: "ct" });
+    assert.equal(result.contentUrl, uploaded.contentUrl);
+    assert.equal(result.storageId, "connection-a");
+    assert.equal(result.publicUrl, undefined);
+    assert.equal("raw" in result, false);
+    assert.equal("ossKey" in result, false);
 });
-
-test("上传带 Bearer 前缀的 Authorization，且只加一次", async () => {
-    const captures = mockFetch(async () => ok([{ url: "/u" }]));
-    await client().uploadFile(file, { token: "ct" });
-    assert.equal(captures[0].headers?.Authorization, "Bearer ct");
-});
-
-test("needThumbnail=false 不出现在表单里（Boolean('false') 是 true，传了就反了）", async () => {
-    const captures = mockFetch(async () => ok([{ url: "/u" }]));
-    await client().uploadFile(file, { token: "ct", needThumbnail: false });
-    assert.equal((captures[0].body as FormData).has("needThumbnail"), false);
-});
-
-test("needThumbnail=true 传字符串 'true'", async () => {
-    const captures = mockFetch(async () => ok([{ url: "/u" }]));
-    await client().uploadFile(file, { token: "ct", needThumbnail: true });
-    assert.equal((captures[0].body as FormData).get("needThumbnail"), "true");
-});
-
-test("未传的可选参数不出现在表单里（避免被平台按 0 解读）", async () => {
-    const captures = mockFetch(async () => ok([{ url: "/u" }]));
-    await client().uploadFile(file, { token: "ct" });
-    const form = captures[0].body as FormData;
-    for (const key of ["business", "width", "height", "quality"]) {
-        assert.equal(form.has(key), false, `${key} 不该出现`);
+test("an explicit retry preserves uploadId and cannot choose admin purpose or a physical bucket", async () => {
+    const captures = mockFetch(async () => ok([uploaded]));
+    const uploadId = "c8a7c73b-22ef-4e50-862b-cb2f4c39f880";
+    await client().uploadFile(file, { token: "ct", uploadId, needThumbnail: true });
+    await client().uploadFile(file, { token: "ct", uploadId, needThumbnail: true });
+    for (const capture of captures) {
+        const form = capture.body as FormData;
+        assert.equal(form.get("uploadId"), uploadId);
+        assert.equal(form.get("purpose"), "client-media");
+        assert.equal(form.get("business"), "client-media");
+        assert.equal(form.get("needThumbnail"), "true");
+        assert.equal(form.has("provider"), false);
+        assert.equal(form.has("bucket"), false);
+        assert.equal(capture.headers?.Authorization, "Bearer ct");
     }
-    assert.equal(form.has("file"), true);
 });
-
-test("width=0 这类假值仍然被发送", async () => {
-    const captures = mockFetch(async () => ok([{ url: "/u" }]));
-    await client().uploadFile(file, { token: "ct", width: 0 });
-    assert.equal((captures[0].body as FormData).get("width"), "0");
+test("new operations get distinct ids and omit optional thumbnail dimensions", async () => {
+    const captures = mockFetch(async () => ok([uploaded]));
+    await client().uploadFile(file, { token: "ct", needThumbnail: false });
+    await client().uploadFile(file, { token: "ct" });
+    const one = captures[0].body as FormData, two = captures[1].body as FormData;
+    assert.match(String(one.get("uploadId")), /^[a-f0-9-]{36}$/);
+    assert.notEqual(one.get("uploadId"), two.get("uploadId"));
+    for (const key of ["width", "height", "quality", "needThumbnail"]) assert.equal(one.has(key), false);
 });
-
-test("上传成功但响应缺 url，报错而不是返回空串", async () => {
-    mockFetch(async () => ok([{ thumbnail_url: "/t" }]));
-    await assert.rejects(() => client().uploadFile(file, { token: "ct" }), /没有 url/);
+test("an unconfirmed result is rejected", async () => {
+    mockFetch(async () => ok([{ ...uploaded, status: "pending" }]));
+    await assert.rejects(() => client().uploadFile(file, { token: "ct" }), /已确认/);
 });
-
-test("上传缺 token 在发请求前就失败", async () => {
-    const captures = mockFetch(async () => ok([{ url: "/u" }]));
+test("upload rejects missing token before making a request", async () => {
+    const captures = mockFetch(async () => ok([uploaded]));
     await assert.rejects(() => client().uploadFile(file, { token: "" }), /token is required/);
     assert.equal(captures.length, 0);
+});
+test("client private reads forward the user's token and return actual bytes", async () => {
+    const captures = mockFetch(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "image/png" } }));
+    const result = await client().downloadFile(7, { token: "ct", variant: "thumbnail" });
+    assert.equal(captures[0].url, "http://api.test/api/files/7/client-content?variant=thumbnail");
+    assert.equal(captures[0].headers?.Authorization, "Bearer ct");
+    assert.deepEqual([...result.bytes], [1, 2, 3]);
+    assert.equal(result.contentType, "image/png");
+});
+test("private read denial stays an explicit API error", async () => {
+    mockFetch(async () => fail(403, "forbidden", 403));
+    await assert.rejects(() => client().downloadFile(7, { token: "other" }), (error: unknown) => error instanceof PlatformApiError && error.status === 403);
 });
 
 // —— 短链 ——

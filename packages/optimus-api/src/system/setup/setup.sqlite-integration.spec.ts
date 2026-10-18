@@ -54,6 +54,8 @@ import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } from "../../shared/testing/cr
  * 文件（全新数据库，不会有残留的 `environment='e2e'` 记录），因此不需要担心
  * 和其它同时跑的测试文件共享同一个数据库/`environment` 冲突。
  */
+const storageTestRoot = require("node:fs").realpathSync(require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "mosaic-test-media-")));
+
 describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :memory:，Requirement 4.1）", () => {
     let app: INestApplication;
     let module: TestingModule;
@@ -70,7 +72,8 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
         process.env.NODE_ENV = "e2e";
         process.env.TEST_MODE = "true";
         process.env.CACHE_PROVIDER = "memory";
-        process.env.STORAGE_PROVIDER = "memory";
+        process.env.STORAGE_PROVIDER = "local";
+        process.env.STORAGE_DATA_DIR = storageTestRoot;
 
         // eslint-disable-next-line @typescript-eslint/no-var-requires
         const { AppModule } = require("../../app.module") as { AppModule: typeof AppModuleType };
@@ -99,6 +102,7 @@ describe("Setup 安装向导 SQLite 集成测试（真实文件路径，非 :mem
     afterAll(async () => {
         if (app) {
             await app.close();
+            require("node:fs").rmSync(storageTestRoot, { recursive: true, force: true });
         }
 
         delete process.env.DATABASE_PROVIDER;

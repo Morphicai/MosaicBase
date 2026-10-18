@@ -13,6 +13,7 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 | 变更 | 真实剩余范围 |
 | --- | --- |
 | [开源准备](openspec/changes/public-build-open-source-readiness/tasks.md) | 默认组合安全/分发材料已核验；MySQL结构、权限快照与Auth夹具CI待收口，公开私密报告渠道、公网与同版交付仍需验收 |
+| [多存储连接与动态配置](openspec/changes/storage-multi-connection-management/tasks.md) | T18实施中，按P1–P5完成归属/默认安装、多连接动态API、失败恢复、后台/SDK/C端和生产部署；具体剩余项和已执行证据见任务，云账号仍单独验收 |
 | [云对象存储验证](openspec/changes/storage-cloud-provider-verification/tasks.md) | 用户决定先交付代码/环境变量；R2、Supabase S3、AWS S3与火山引擎TOS的测试桶和真实请求验证留待后续 |
 | [账号标识归属](openspec/changes/auth-account-identifier-ownership/tasks.md) | 真实多供应商 Google 原始主体/证明对照；fixture 不代替实际对照 |
 | [原生身份方式](openspec/changes/auth-local-identity-providers/tasks.md) | 原生短信厂商、phone OTP/换绑/恢复及投递验收；Supabase OTP 已独立交付 |

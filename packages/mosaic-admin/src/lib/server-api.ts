@@ -194,14 +194,15 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       if (!form.get("business")) form.set("business", "admin-media");
       if (!form.get("accessType")) form.set("accessType", "private");
       if (!["public", "private"].includes(String(form.get("accessType")))) throw new CoreError("validation", 400);
+      if (!["media", "article-image", "site-brand"].includes(String(form.get("purpose")))) throw new CoreError("validation", 400);
+      for (const key of [...form.keys()]) if (!["file", "business", "accessType", "purpose", "uploadId", "needThumbnail", "width", "height", "quality"].includes(key)) form.delete(key);
       return json(await mediaUpload(token!, form));
     }
     // 媒体删除（无 body，引用校验由 Core 处理）
     const mediaMatch = /^media\/(\d+)$/.exec(route);
     if (mediaMatch && method === "DELETE") {
       requirePerm(user, FILE_WRITE);
-      await mediaRemove(token!, mediaMatch[1]);
-      return json({ ok: true });
+      return json(await mediaRemove(token!, mediaMatch[1]));
     }
 
     // 需要 JSON body 的动作：POST（非发布/归档/上传）、PUT。publish/archive/DELETE 可空 body

@@ -115,11 +115,11 @@ export class ExternalTaskController {
             }
             const uploaded = await platformClient.uploadFile(file, { token });
 
-            this.logger.log(`External task proof uploaded: ${uploaded.url}`);
+            this.logger.log(`External task proof uploaded: ${uploaded.id}`);
 
             return ResultData.ok(
                 {
-                    url: uploaded.url,
+                    url: uploaded.contentUrl,
                     filename: file.originalname,
                     size: file.size,
                 },

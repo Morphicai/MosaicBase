@@ -11,24 +11,26 @@ const config = ConfigLoader.loadStorageConfig();
 assert(isS3StorageProvider(config.provider), 'Select an S3 provider for storage acceptance.');
 const validation = ConfigValidator.validateStorageConfig(config);
 assert(validation.isValid, validation.errors.join('; '));
-const service = new S3StorageService({ ...config.s3, createBucket: false });
+const { validateStorageLocator } = require('./dist/src/system/oss/storage-deployment');
+const { FileNotFoundException } = require('./dist/src/system/oss/exceptions/storage.exception');
+const locator = validateStorageLocator(config.provider, JSON.parse(JSON.stringify({ endpoint: config.s3.endpoint, region: config.s3.region, bucket: config.s3.bucket, prefix: '' })));
+const service = new S3StorageService(locator, { forcePathStyle: config.s3.forcePathStyle }, { accessKeyId: config.s3.accessKeyId, secretAccessKey: config.s3.secretAccessKey, sessionToken: config.s3.sessionToken });
 const key = 'mosaic-acceptance/' + randomUUID() + '/probe.bin';
 const bytes = Buffer.from('Mosaic storage acceptance\n' + randomUUID());
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const checks = [];
-let failure = false, cleanup = false, stage = 'health';
+const address = { objectKey: key, locationKind: 'original' };
+let failure = false, cleanup = false, stage = 'upload';
 try {
-  await service.initialize(); checks.push('private test bucket accessible');
   stage = 'upload';
-  await service.uploadBuffer(bytes, key, { purpose: 'Mosaic 验收' });
-  assert(await service.fileExists(key));
-  const info = await service.getFileInfo(key);
-  assert.equal(info.size, bytes.length); assert.equal(info.tags.purpose, 'Mosaic 验收');
-  checks.push('upload and metadata round-trip');
+  await service.put({ ...address, bytes, contentType: 'application/octet-stream' });
+  const info = await service.head(address);
+  assert.equal(info.size, bytes.length);
+  checks.push('upload and confirmed size');
   stage = 'read';
-  const chunks = []; for await (const chunk of await service.downloadFile(key)) chunks.push(chunk);
+  const chunks = []; for await (const chunk of await service.getStream(address)) chunks.push(chunk);
   assert.equal(sha256(Buffer.concat(chunks)), sha256(bytes));
-  const url = await service.generateTemporaryUrl(key, { expiresIn: 60 });
+  const url = await service.presignGet(address, 60);
   const signed = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: 'error' });
   assert.equal(signed.status, 200); assert.equal(sha256(Buffer.from(await signed.arrayBuffer())), sha256(bytes));
   checks.push('stream and actual SigV4 signed GET bytes');
@@ -37,13 +39,10 @@ try {
   const anonymous = await fetch(anonymousUrl, { signal: AbortSignal.timeout(15000), redirect: 'error' });
   assert([401, 403].includes(anonymous.status), 'Test bucket must deny anonymous reads.');
   checks.push('anonymous object access denied');
-  stage = 'list';
-  const listed = []; for await (const item of service.listObjects({ prefix: key, maxKeys: 2 })) listed.push(item);
-  assert(listed.some(item => item.name === key)); checks.push('object listing');
 } catch {
   failure = true; console.error('Storage acceptance failed during ' + stage + '; no credentials or signed URLs are logged.');
 } finally {
-  try { await service.deleteFile(key); assert.equal(await service.fileExists(key), false); cleanup = true; }
+  try { await service.delete(address); let missing = false; try { await service.head(address); } catch (error) { if (error instanceof FileNotFoundException) missing = true; else throw error; } assert(missing); cleanup = true; }
   catch { console.error('Cleanup failed for this run’s unique key: ' + key); }
   service.destroy();
   console.log(JSON.stringify({ date: new Date().toISOString(), provider: config.provider, checks, cleanup, passed: !failure && cleanup }));

@@ -1,5 +1,4 @@
 import { TestModeDetector } from "../src/shared/utils/test-mode.detector";
-import { StorageTestHelper } from "../src/system/oss/test-helpers/storage-test.helper";
 import { ServerProcessHelper } from "./utils/server-process.helper";
 import { DatabaseTestHelper } from "./utils/database-test.helper";
 import { cleanupAllClients } from "./auth";
@@ -50,7 +49,6 @@ if (result.error) {
 // Global instances
 let serverProcess: ServerProcessHelper | null = null;
 let databaseHelper: DatabaseTestHelper | null = null;
-let storageHelper: StorageTestHelper | null = null;
 const globalApiClients: Set<any> = new Set();
 
 // 设置全局清理钩子
@@ -83,18 +81,6 @@ beforeAll(async () => {
     } catch (error) {
         console.error("❌ Database connection failed:", error.message);
         throw error;
-    }
-
-    // 2. 检查OSS连接
-    console.log("📦 Checking OSS connection...");
-    storageHelper = StorageTestHelper.getInstance();
-    try {
-        await storageHelper.start();
-        const stats = await storageHelper.getStats();
-        console.log("✅ OSS connection verified:", stats);
-    } catch (error) {
-        console.warn("⚠️  OSS setup warning:", error.message);
-        // OSS 连接失败不阻止测试继续
     }
 
     // Ensure MySQL test database configuration
@@ -161,16 +147,6 @@ afterAll(async () => {
         serverProcess = null;
     }
 
-    // Clean up storage (but keep data for debugging)
-    if (storageHelper) {
-        try {
-            await storageHelper.stop();
-            console.log("📦 Storage service stopped");
-        } catch (error) {
-            console.warn("⚠️  Storage cleanup warning:", error.message);
-        }
-    }
-
     // 保留数据库数据，不进行清理
     if (databaseHelper) {
         try {
@@ -229,9 +205,7 @@ export function getDatabaseHelper(): DatabaseTestHelper | null {
 /**
  * 获取存储测试助手实例
  */
-export function getStorageHelper(): StorageTestHelper | null {
-    return storageHelper;
-}
+
 
 /**
  * 等待服务器就绪

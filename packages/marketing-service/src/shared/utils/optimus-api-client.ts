@@ -13,7 +13,7 @@ export async function uploadFileViaOptimusApi(
     token: string,
 ): Promise<{ url: string }> {
     const uploaded = await platformClient.uploadFile(file, { token });
-    return { url: uploaded.url };
+    return { url: uploaded.contentUrl };
 }
 
 export async function shortenViaOptimusApi(

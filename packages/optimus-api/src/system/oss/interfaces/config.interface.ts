@@ -2,7 +2,7 @@ export const S3_STORAGE_PROVIDERS = ["s3", "rustfs", "r2", "supabase", "tos"] as
 export const FILE_STORAGE_PROVIDERS = ["local", "aliyun", ...S3_STORAGE_PROVIDERS] as const;
 export type S3StorageProvider = typeof S3_STORAGE_PROVIDERS[number];
 export type FileStorageProvider = typeof FILE_STORAGE_PROVIDERS[number];
-export type StorageProvider = FileStorageProvider | "memory";
+export type StorageProvider = FileStorageProvider;
 
 export function isS3StorageProvider(value: string): value is S3StorageProvider {
     return (S3_STORAGE_PROVIDERS as readonly string[]).includes(value);

@@ -22,12 +22,8 @@ describe("DatabaseBackupService 加密密钥判定", () => {
         else process.env.BACKUP_ENCRYPTION_SECRET = secret;
 
         const configService = { get: jest.fn().mockReturnValue(undefined) } as any;
-        const storageFactory = {
-            create: jest.fn().mockReturnValue({}),
-            getStorageProvider: jest.fn().mockReturnValue("memory"),
-        } as any;
         const repo = {} as any;
-        return new DatabaseBackupService(configService, storageFactory, repo);
+        return new DatabaseBackupService(configService, repo);
     };
 
     // assertUsableSecret 是 private;这条断言的对象就是它,所以显式绕过可见性,

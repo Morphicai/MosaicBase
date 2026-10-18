@@ -1,8 +1,8 @@
 import { BadRequestException } from "@nestjs/common";
-import { UploadOptions } from "../interfaces/storage.interface";
+export interface ThumbnailOptions { width?: number; height?: number; quality?: number; }
 
-/** Cloud adapters retain their existing stretched JPEG thumbnail contract. */
-export async function jpegThumbnail(input: Buffer, options: UploadOptions["thumbnailOptions"] = {}): Promise<Buffer> {
+/** Prepare the complete derived object before any remote write. */
+export async function jpegThumbnail(input: Buffer, options: ThumbnailOptions = {}): Promise<Buffer> {
     const { width = 200, height = 200, quality = 80 } = options;
     if (!Buffer.isBuffer(input) || !Number.isInteger(width) || !Number.isInteger(height) ||
         width < 1 || height < 1 || width > 4096 || height > 4096 ||

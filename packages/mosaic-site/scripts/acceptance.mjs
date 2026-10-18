@@ -100,7 +100,7 @@ try {
   const category = await api('category', { method: 'POST', body: { name: 'Site acceptance', code: 'site-acceptance' } });
   const sharp = requireCore('sharp'), bytes = await sharp({ create: { width: 96, height: 64, channels: 3, background: '#3868bf' } }).png().toBuffer();
   async function upload(accessType, name) {
-    const form = new FormData(); form.set('business', 'article-image'); form.set('accessType', accessType); form.set('file', new Blob([bytes], { type: 'image/png' }), name);
+    const form = new FormData(); form.set('business', 'article-image'); form.set('purpose', 'article-image'); form.set('uploadId', randomUUID()); form.set('accessType', accessType); form.set('file', new Blob([bytes], { type: 'image/png' }), name);
     const response = await fetch(origin + '/api/files/upload', { method: 'POST', headers: { Authorization: adminToken }, body: form });
     const result = await response.json(); assert.equal(result.code, 200); return result.data[0];
   }

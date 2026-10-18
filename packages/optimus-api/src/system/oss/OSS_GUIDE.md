@@ -1,21 +1,17 @@
-# Core 存储Provider接入
+# Core 文件与存储模块
 
-面向站点使用者的上传、预览、复制、文章选图及公私访问见[媒体指南](../../../../../docs/MEDIA.md)。本页说明底层Provider边界，不把原始文件上传等同于完整媒体业务。
+当前使用与部署入口见[存储指南](../../../../../docs/STORAGE.md)，设计和剩余实施项见[T18](../../../../../openspec/changes/storage-multi-connection-management/tasks.md)。
 
-## 默认与实现入口
+- [FileService](file.service.ts)处理上传受理、权限、固定归属、原图/缩略图与删除。
+- [FileCatalog](file-catalog.service.ts)管理稳定平台键、媒体投影与引用验证；平台键不等于物理对象键。
+- [配置服务](storage-configuration.service.ts)管理连接候选、确切修订测试、原子应用和默认/用途规则。
+- [Registry](storage-registry.service.ts)按连接/修订/location缓存驱动并持有在途租约。每次受理仍读数据库状态。
+- [对象协议](object-storage.driver.ts)只包含物理对象操作；Local/S3/阿里云均接受明确location，不自行生成平台URL或缩略图。
+- [操作服务](storage-operation.service.ts)持久保存失败与清理目标；只清理该操作明确登记的对象，不扫描桶。
+- [一次性转换](storage-inventory.service.ts)要求明确源连接、拥有者、原图/缩略图位置及真实字节校验。迁移DDL不访问环境秘密、文件或网络。
 
-[配置加载器](config/config-loader.ts)默认选择local，生产CMS将STORAGE_DATA_DIR指向持久化媒体卷；本地未配置时使用Core工作目录下的data/media。可选RustFS、R2、Supabase S3、AWS S3、TOS及Aliyun需要各自的显式配置和验收，见[存储指南](../../../../../docs/STORAGE.md)；memory不提供跨重启持久化。
+公开图片：`GET /api/proxy/file/:fileKey`。管理私有媒体：`GET /api/files/:id/content`。客户端私有媒体：`GET /api/files/:id/client-content`。后两者支持`variant=original|thumbnail`，使用各自的会话身份边界。驱动层不提供平台权限旁路。
 
-[StorageFactory](factory/storage.factory.ts)创建Provider，[IStorageService](interfaces/storage.interface.ts)定义上传、下载、删除、临时URL及对象查询等契约。新增Provider需核对调用方实际使用的方法和异常，不能只实现上传后返回一个URL。
+存储配置使用独立的`platform:storage:read/write`；媒体权限不允许配置存储秘密。秘密POST不使用通用请求/响应日志采集，只记录安全动作摘要。
 
-## 文件路径和业务权限
-
-[LocalStorageService](local-storage.service.ts)的文件路径为dataDir/environment/business/fileKey，原图真实落盘；admin-media图片的缩略图采用同一key加.__thumb.jpg。不同Provider不保证相同物理路径，不照搬旧文档的权限目录或云服务缩略图路径。
-
-Provider返回存储key/URL不代表文件已经公开。媒体记录、公开/私有授权、引用删除和文章发布由媒体业务与读取接口处理；不能用raw Provider上传绕开这些流程，也不能仅依据路径里是否有private判断访问权限。
-
-## 验证与限制
-
-使用明确范围的临时文件检查实际字节、MIME、公开/私有拒绝、预览/下载、缩略图和引用生命周期，重启后继续核对。配置或方法存在不代表额外云存储组合已获得当前生产支持。
-
-默认部署、持久化与跨实例恢复限制见[自部署](../../../../../docs/SELF_HOSTING.md)和[基础设施](../../../../../docs/INFRASTRUCTURE.md)。完整备份恢复仍延期，不将对象上传成功作为恢复验收。
+备份模块的连接归属和恢复仍为延期范围，存储相关备份操作明确返回`BACKUP_STORAGE_INTEGRATION_DEFERRED`；不再通过旧全局工厂猜测对象位置。

@@ -9,12 +9,14 @@ import {
     ResolvedSiteConfig,
 } from "@mosaic-base/site-contract";
 import { SiteEntity } from "./site.entity";
-import { OssEntity } from "../oss/oss.entity";
+import { FileCatalog } from "../oss/file-catalog.service";
+import { StorageTransactions } from "../oss/storage-transaction.service";
 @Injectable()
 export class SiteService {
     constructor(
         @InjectRepository(SiteEntity) private readonly sites: Repository<SiteEntity>,
-        @InjectRepository(OssEntity) private readonly files: Repository<OssEntity>,
+        private readonly catalog: FileCatalog,
+        private readonly storageTransactions: StorageTransactions,
     ) {}
     /** 存储形状，供后台读写；公开面不要直接用它，先 resolve。 */
     async get(): Promise<SiteConfig> {
@@ -42,33 +44,10 @@ export class SiteService {
         } catch (error) {
             throw new BadRequestException(error.message);
         }
-        // 语言中立的图片在顶层——两张都要校验「必须是已登记的公开媒体」。
-        // （瘦身后的契约里没有 `copy.<lang>.home.imageUrl` 这类按语言的图片，
-        // 那段循环也随之移除。）
-        const images = [
-            { url: config.logoUrl, path: "logoUrl" },
-            { url: config.seo.imageUrl, path: "seo.imageUrl" },
-        ];
-        for (const { url, path } of images) {
-            if (!url.startsWith("/api/proxy/file/")) continue;
-            const resolved = new URL(url, config.publicUrl);
-            let key: string;
-            try {
-                key = decodeURIComponent(resolved.pathname.slice("/api/proxy/file/".length));
-            } catch {
-                throw new BadRequestException(`${path} 图片地址编码无效`);
-            }
-            const file = await this.files.findOne({
-                where: {
-                    fileKey: key,
-                    ...(resolved.searchParams.get("provider")
-                        ? { storageProvider: resolved.searchParams.get("provider") }
-                        : {}),
-                },
-            });
-            if (!file || file.accessType !== "public") throw new BadRequestException(`${path} 必须是已登记的公开媒体`);
-        }
-        await this.sites.save({ key: "main", config, updatedBy: String(userId) });
+        await this.storageTransactions.run(async manager => {
+            await this.catalog.validatePublicReferences([config.logoUrl, config.seo.imageUrl], manager);
+            await manager.getRepository(SiteEntity).save({ key: "main", config, updatedBy: String(userId) });
+        });
         return config;
     }
 }

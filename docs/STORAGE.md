@@ -4,7 +4,9 @@
 
 ## 供应商与配置
 
-一个部署选择一个活动后端。RustFS、R2、Supabase、AWS S3与TOS复用S3数据驱动，并分别保留provider标识；阿里云OSS沿用其适配器。
+连接与文件归属保存在数据库中，可以同时表示多个连接。RustFS、R2、Supabase、AWS S3与TOS复用S3对象驱动；阿里云OSS使用其供应商SDK。每个文件明确记录连接，以及原图/缩略图的实际位置。
+
+[T18需求](STORAGE_MANAGEMENT_REQUIREMENTS.md)正在实施，具体未完成项及真实验收见[任务和证据](../openspec/changes/storage-multi-connection-management/tasks.md)。控制API、后台界面和生产组合分别验收，不能用底层通过代表整项已交付。
 
 | STORAGE_PROVIDER | 服务 | Endpoint | Region | 默认寻址 |
 | --- | --- | --- | --- | --- |
@@ -26,7 +28,7 @@ Endpoint与region以对应控制台为准，示例里的hostname必须替换。T
 
 | 变量 | 含义 |
 | --- | --- |
-| STORAGE_PROVIDER | 选择上表provider，默认local |
+| STORAGE_PROVIDER | 空实例首次引导的provider，默认local；不会覆盖已有数据库策略 |
 | MOSAIC_S3_ENDPOINT | S3 API地址，含协议及必要路径；AWS原生入口可省略 |
 | MOSAIC_S3_REGION | 供应商实际region；RustFS默认us-east-1，R2固定auto |
 | MOSAIC_S3_BUCKET | 已创建的私有桶，同桶保存原图与缩略图 |
@@ -70,7 +72,7 @@ Core启动校验接受上述provider，缺配置只报告字段名。Portal/Admi
 
 业务继续使用[媒体接口](MEDIA.md)和[现有SDK](SDK.md)，无需按云厂商选择浏览器SDK。上传结果是平台文件key与API代理URL；管理员可读取本人私有文件，匿名只允许读取已登记public的媒体及其缩略图。
 
-新后端保留上传校验、公开/私有、MIME、字节、缩略图、文章引用保护和删除语义。供应商错误/403不会被当作文件不存在，未知或不匹配活动配置的provider明确失败。通用S3接入不宣称支持所有供应商的ACL、对象版本、生命周期管理或原生直传功能。
+新后端保留上传校验、公开/私有、MIME、字节、缩略图、文章引用保护和删除语义。供应商错误/403不会被当作文件不存在，读取按已登记的连接和对象定位，URL中的provider不参与路由。通用S3接入不宣称支持所有供应商的ACL、对象版本、生命周期管理或原生直传功能。
 
 切换provider、桶或endpoint不会自动搬运文件。已有MinIO配置不再支持，也不会把旧MinIO数据目录直接挂给RustFS或自动改写旧记录。若有旧MinIO实例，需要单独规划对象复制、元数据/文章引用与字节核对；本轮不清理现有local体验数据。
 
@@ -82,6 +84,35 @@ Core启动校验接受上述provider，缺配置只报告字段名。Portal/Admi
 mx-env run --profile storage-r2 -- node scripts/storage-provider-acceptance.mjs
 ```
 
-profile名称是示例，需在自己的mx-env配置中创建。该[验收脚本](../scripts/storage-provider-acceptance.mjs)不创建/删除桶，只在本次随机前缀内上传少量字节，校验实际流读取、签名读取、元数据、列表与匿名拒绝，再删除自己创建的对象。脚本不会输出密钥或签名URL；真实应用中的媒体/文章流程另按候选版本验收。
+profile名称是示例，需在自己的mx-env配置中创建。该[验收脚本](../scripts/storage-provider-acceptance.mjs)不创建/删除桶，只在本次随机前缀内上传少量字节，校验实际流读取、签名读取、大小与匿名拒绝，再删除自己创建的对象。脚本不会输出密钥或签名URL；真实应用中的媒体/文章流程另按候选版本验收。
 
 参考：[RustFS Docker](https://docs.rustfs.com/en/installation/container/docker)、[R2 AWS SDK v3](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-js-v3/)、[Supabase兼容矩阵](https://supabase.com/docs/guides/storage/s3/compatibility)、[TOS S3 SDK](https://docs.volcengine.com/docs/TorchObjectStorage/AccessingTOSUsingAWSS3SDK?lang=zh)。
+
+## 连接配置与稳定访问
+
+控制API位于`/api/system/storage`，要求独立的`platform:storage:read/write`。创建连接后，先测试确切候选修订，再通过`configuration/commit`整体提交活动修订、状态、默认连接与用途映射。连接的provider、endpoint、region、桶、rootId、prefix不可变；位置变化需要新连接。陈旧`expectedConfigRevision/expectedRowRevision`返回409。
+
+用途固定为`media`、`article-image`、`site-brand`与`client-media`，由服务端验证入口和权限；`business`只用于归类。默认位置可明确清空，没有匹配规则时停止上传，不回退到local。`draining`停止新上传，`disabled`拒绝新平台对象读取；已发出的字节和签名URL不承诺即时撤回。
+
+| 部署约束 | 用途 |
+| --- | --- |
+| MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY | Base64编码32随机字节，独立AES-256-GCM存储根密钥；local无需此值，远程托管凭据需要稳定保留 |
+| MOSAIC_STORAGE_LOCAL_ROOTS | 可选无秘密JSON，rootId到绝对目录的映射；未设置时只有STORAGE_DATA_DIR对应的default |
+| MOSAIC_STORAGE_ALLOWED_ENDPOINTS | 无秘密JSON URL数组；后台提供的自定义endpoint必须精确命中，Supabase包含/storage/v1/s3路径 |
+
+凭据通过授权POST写入，回读只提供已配置状态和修订身份；不回显密钥。部署变量仅用于空实例引导，已有连接使用加密快照。更换环境变量不等于在线轮换。根密钥应通过受保护环境注入，见[环境管理](ENVIRONMENT.md)。
+
+公开URL保持`/api/proxy/file/:fileKey`，不暴露物理bucket/objectKey。管理端认证读取为`/api/files/:id/content`；客户端为`/api/files/:id/client-content`，都支持`variant=thumbnail`。私有内容校验owner类型、realm和用户，响应为no-store。SDK见[platform-client](../packages/platform-client/README.md)。
+
+## 已有媒体的明确归属转换
+
+结构迁移不会猜测旧记录归属。未归属媒体使文件操作报告`STORAGE_SETUP_REQUIRED`，其他业务模块仍能运行。先配置并验证源连接，再用受保护进程运行：
+
+```sh
+# 先构建Core，显式提供已有数据库的DATABASE_PROVIDER及数据库连接变量。
+# 命令不加载.env，不执行迁移、种子或Core引导。
+mx-env run --profile deployment -- node packages/optimus-api/scripts/storage-inventory.cjs inventory
+mx-env run --profile deployment -- node packages/optimus-api/scripts/storage-inventory.cjs apply manifest.json --apply
+```
+
+manifest是显式FileMapping数组，定义见[转换协议](../packages/optimus-api/src/system/oss/storage-inventory.service.ts)：每条包含fileId、盘点得到的recordFingerprint、storageId、ownerKind/ownerRealm，以及原图/缩略图的variant、平台fileKey、实际objectKey、locationKind、MIME、size及SHA256。所有对象先进行HEAD和字节验证，再在一个短事务内登记；同平台键歧义、位置未知或校验不符均拒绝整批，不重命名或部分写入。原媒体id与原URL保留。

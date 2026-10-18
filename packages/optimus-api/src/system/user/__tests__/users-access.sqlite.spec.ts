@@ -12,6 +12,8 @@ import { UserEntity } from "../user.entity";
 import { OperationLogEntity } from "../../../shared/entities/operation-log.entity";
 import { UserService } from "../user.service";
 
+const storageTestRoot = require("node:fs").realpathSync(require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "mosaic-test-media-")));
+
 describe("administrator lifecycle through actual SQLite and HTTP", () => {
     let app: any, connection: Connection, users: UserService, directory: string, ownerToken: string, targetToken: string, managerToken: string, ownerId: string, targetId: string, roleId: string, temporaryPassword: string;
     const original = { ...process.env };
@@ -20,7 +22,7 @@ describe("administrator lifecycle through actual SQLite and HTTP", () => {
     const login = (account: string, value = password) => api().post("/api/login").send({ account, password: value,  });
     beforeAll(async () => {
         directory = mkdtempSync(join(tmpdir(), "mosaic-users-"));
-        Object.assign(process.env, { NODE_ENV: "e2e", TEST_MODE: "true", DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: join(directory, "db.sqlite"), CACHE_PROVIDER: "memory", STORAGE_PROVIDER: "memory", JWT_SECRET: randomBytes(32).toString("hex"), BACKUP_ENCRYPTION_SECRET: randomBytes(32).toString("hex"), AUTH_SECRET_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
+        Object.assign(process.env, { NODE_ENV: "e2e", TEST_MODE: "true", DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: join(directory, "db.sqlite"), CACHE_PROVIDER: "memory", STORAGE_PROVIDER: "local", STORAGE_DATA_DIR: storageTestRoot, JWT_SECRET: randomBytes(32).toString("hex"), BACKUP_ENCRYPTION_SECRET: randomBytes(32).toString("hex"), AUTH_SECRET_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
         const { AppModule } = require("../../../app.module");
         const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
         connection = module.get(Connection); users = module.get(UserService); await connection.runMigrations({ transaction: "each" });
@@ -29,7 +31,8 @@ describe("administrator lifecycle through actual SQLite and HTTP", () => {
         ownerToken = (await login("lifecycle_owner")).body.data.accessToken;
         ownerId = (await api().get("/api/user/me").set("Authorization", ownerToken)).body.data.id;
     }, 60000);
-    afterAll(async () => { if (app) await app.close(); for (const key of Object.keys(process.env)) if (!(key in original)) delete process.env[key]; Object.assign(process.env, original); if (directory) rmSync(directory, { recursive: true, force: true }); }, 30000);
+    afterAll(async () => { if (app) await app.close();
+            require("node:fs").rmSync(storageTestRoot, { recursive: true, force: true }); for (const key of Object.keys(process.env)) if (!(key in original)) delete process.env[key]; Object.assign(process.env, original); if (directory) rmSync(directory, { recursive: true, force: true }); }, 30000);
     it("only authorized operators create accounts, optional empty contacts never match all users", async () => {
         expect([401,403]).toContain((await api().post("/api/register").send({ account: "anonymous_create", password })).status);
         for (const account of ["lifecycle_target", "lifecycle_manager"]) {

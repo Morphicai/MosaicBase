@@ -15,6 +15,8 @@
  * 且首选让消费方把已签发的 token 传进来，而不是本包反向依赖 server-sdk。
  */
 
+import { randomUUID } from "node:crypto";
+
 /** 平台返回的统一响应壳：`{ code, data, msg }` */
 interface Envelope<T> {
     code?: number;
@@ -66,6 +68,8 @@ export interface PlatformUploadFile {
 }
 
 export interface UploadOptions {
+    /** Reuse this UUID for an explicit retry of the same user operation. Generated once if omitted. */
+    uploadId?: string;
     /** 发起者自己的 clientAccessToken（不带 `Bearer ` 前缀） */
     token: string;
     /** 业务来源标记，落库用于归类。建议填 */
@@ -78,17 +82,17 @@ export interface UploadOptions {
 }
 
 export interface UploadedFile {
-    url: string;
-    /** 平台字段名是 `thumbnail_url`（entity 属性本身就是蛇形），这里统一成驼峰 */
-    thumbnailUrl?: string;
-    fileKey?: string;
-    ossKey?: string;
-    size?: number;
-    /** 平台字段名是 `type` */
-    mimeType?: string;
-    cdnUrl?: string;
-    /** 平台原始记录。契约演进期用得上，不要在业务里长期依赖 */
-    raw: Record<string, unknown>;
+    id: number;
+    contentUrl: string;
+    thumbnailContentUrl?: string;
+    /** Present only for explicitly public media. Client uploads are private. */
+    publicUrl?: string;
+    fileKey: string;
+    storageId: string;
+    storageName: string;
+    size: number;
+    mimeType: string;
+    status: "ready";
 }
 
 export interface ShortLinkOptions {
@@ -195,13 +199,12 @@ export class PlatformClient {
 
         const form = new FormData();
         form.append("file", new Blob([file.buffer], { type: file.mimetype }), file.originalname);
-        if (options.business) form.append("business", options.business);
+        form.append("business", options.business || "client-media");
+        form.append("purpose", "client-media");
+        form.append("uploadId", options.uploadId || randomUUID());
         if (options.width !== undefined) form.append("width", String(options.width));
         if (options.height !== undefined) form.append("height", String(options.height));
         if (options.quality !== undefined) form.append("quality", String(options.quality));
-        // needThumbnail 只在 true 时附带。平台 DTO 上是 `@Type(() => Boolean)`，而
-        // multipart 的值一律是字符串——`Boolean("false") === true`，传 false 会被反向
-        // 解读成"要缩略图"。省略才是表达 false 的唯一安全方式
         if (options.needThumbnail) form.append("needThumbnail", "true");
 
         const record = await this.request<Record<string, unknown>[]>("/files/client-upload", {
@@ -212,20 +215,23 @@ export class PlatformClient {
         });
 
         const first = Array.isArray(record) ? record[0] : undefined;
-        const url = typeof first?.url === "string" ? first.url : "";
-        if (!url) {
-            throw new PlatformApiError("/files/client-upload", 200, 200, "上传成功但响应里没有 url");
+        if (!first || !Number.isSafeInteger(Number(first.id)) || !pickString(first, "contentUrl") || !pickString(first, "fileKey") || !pickString(first, "storageId") || first.status !== "ready" || !Number.isFinite(first.size)) {
+            throw new PlatformApiError("/files/client-upload", 200, 200, "上传结果缺少已确认的媒体信息");
         }
         return {
-            url,
-            thumbnailUrl: pickString(first, "thumbnail_url") || pickString(first, "thumbnailUrl"),
-            fileKey: pickString(first, "fileKey"),
-            ossKey: pickString(first, "ossKey"),
-            size: typeof first?.size === "number" ? first.size : undefined,
-            mimeType: pickString(first, "type"),
-            cdnUrl: pickString(first, "cdnUrl"),
-            raw: first ?? {},
+            id: Number(first.id), contentUrl: pickString(first, "contentUrl")!, thumbnailContentUrl: pickString(first, "thumbnailContentUrl"), publicUrl: pickString(first, "url"),
+            fileKey: pickString(first, "fileKey")!, storageId: pickString(first, "storageId")!, storageName: pickString(first, "storageName") || "", size: Number(first.size), mimeType: pickString(first, "type") || "application/octet-stream", status: "ready",
         };
+    }
+
+    /** Read private client media with the actual owner's session; never presign or select a provider. */
+    async downloadFile(fileId: number, options: { token: string; variant?: "original" | "thumbnail" }): Promise<{ bytes: Uint8Array; contentType: string }> {
+        requireToken(options?.token);
+        if (!Number.isSafeInteger(fileId) || fileId < 1) throw new Error("Invalid file id");
+        const endpoint = `/files/${fileId}/client-content?variant=${options.variant || "original"}`;
+        const response = await fetch(this.baseUrl + endpoint, { headers: { Authorization: `Bearer ${options.token}` }, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(this.uploadTimeoutMs) });
+        if (!response.ok) throw new PlatformApiError(endpoint, response.status, response.status, "媒体读取失败");
+        return { bytes: new Uint8Array(await response.arrayBuffer()), contentType: response.headers.get("content-type") || "application/octet-stream" };
     }
 
     /** 生成短链。走 `POST /system/short-link/client-shorten`，同样是用户身份。 */
@@ -333,6 +339,7 @@ export class PlatformClient {
             headers: init.headers,
             body: init.body as BodyInit | undefined,
             signal: AbortSignal.timeout(init.timeoutMs),
+            redirect: "error",
         });
 
         // 响应体不是 JSON（网关 HTML 错误页、502 之类）也要给出可诊断的错误，

@@ -1,14 +1,26 @@
-import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from "typeorm";
+import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from "typeorm";
 import { Exclude } from "class-transformer";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { IsOptional, IsIn, IsString, MaxLength } from "class-validator";
 
 import { FILE_STORAGE_PROVIDERS, FileStorageProvider } from "./interfaces/config.interface";
 export type StorageProvider = FileStorageProvider;
-// migration-check-allow: only TypeScript/Swagger/input validation changes; existing varchar column definition is unchanged.
 
 @Entity("op_sys_oss")
+@Index("idx_oss_storage_status", ["storageId", "status"])
+@Index("idx_oss_owner", ["ownerKind", "ownerRealm", "userId"])
 export class OssEntity {
+    @Column({ type: "varchar", length: 36, nullable: true, name: "storage_id" })
+    storageId: string | null;
+
+    @Column({ type: "varchar", length: 16, default: "unbound" })
+    status: "unbound" | "pending" | "ready" | "deleting";
+
+    @Column({ type: "varchar", length: 16, nullable: true, name: "owner_kind" })
+    ownerKind: "admin" | "client" | null;
+
+    @Column({ type: "varchar", length: 64, nullable: true, name: "owner_realm" })
+    ownerRealm: string | null;
     @ApiProperty({ description: "id" })
     @PrimaryGeneratedColumn({ type: "bigint" })
     public id: number;
@@ -67,7 +79,7 @@ export class OssEntity {
         name: "storage_provider",
         length: 20,
         default: "local",
-        comment: "存储提供商类型 (minio, aliyun, local)",
+        comment: "存储提供商快照；不作为文件路由依据",
     })
     @IsIn([...FILE_STORAGE_PROVIDERS])
     public storageProvider: StorageProvider;

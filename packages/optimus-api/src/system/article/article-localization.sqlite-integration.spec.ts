@@ -16,6 +16,8 @@ import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } from "../../shared/testing/cr
  * 覆盖四个场景：只发布中文 / 后续发布英文 / 单独撤下一种语言 / 组内互不影响。
  * 关键断言是「另一种语言的状态不被牵动」与「未发布语言返回 404 而不是回退」。
  */
+const storageTestRoot = require("node:fs").realpathSync(require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "mosaic-test-media-")));
+
 describe("article localization publish boundary", () => {
     let app: INestApplication, authorization: string;
     const file = join(tmpdir(), `morphix-loc-publish-${randomUUID()}.sqlite`);
@@ -25,7 +27,7 @@ describe("article localization publish boundary", () => {
         "NODE_ENV",
         "TEST_MODE",
         "CACHE_PROVIDER",
-        "STORAGE_PROVIDER",
+        "STORAGE_PROVIDER", "STORAGE_DATA_DIR",
     ];
     const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
     beforeAll(async () => {
@@ -35,7 +37,7 @@ describe("article localization publish boundary", () => {
             NODE_ENV: "e2e",
             TEST_MODE: "true",
             CACHE_PROVIDER: "memory",
-            STORAGE_PROVIDER: "memory",
+            STORAGE_PROVIDER: "local", STORAGE_DATA_DIR: storageTestRoot,
         });
         const { AppModule } = require("../../app.module");
         const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -58,7 +60,7 @@ describe("article localization publish boundary", () => {
         authorization = login.body.data.accessToken;
     }, 90000);
     afterAll(async () => {
-        await app?.close();
+        await app?.close(); require("node:fs").rmSync(storageTestRoot, { recursive: true, force: true });
         for (const key of keys) {
             if (previous[key] === undefined) delete process.env[key];
             else process.env[key] = previous[key];

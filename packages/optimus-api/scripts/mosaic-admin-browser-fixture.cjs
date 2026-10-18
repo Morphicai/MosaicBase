@@ -7,14 +7,14 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const localMedia = process.env.MOSAIC_FOUNDATION_STORAGE === "local";
-const mediaRoot = localMedia ? fs.mkdtempSync(path.join(os.tmpdir(), "mosaic-media-local-")) : undefined;
+const localMedia = true;
+const mediaRoot = localMedia ? fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "mosaic-media-local-"))) : undefined;
 if (mediaRoot) { process.env.REACT_APP_FILE_API_PREFIX = "/api/proxy/file/"; process.env.STORAGE_DATA_DIR = mediaRoot; process.env.STORAGE_SIGN_SECRET = crypto.randomBytes(32).toString("hex"); }
 process.env.NODE_ENV = "e2e";
 process.env.DATABASE_PROVIDER = "sqlite";
 process.env.SQLITE_DATABASE_PATH = path.join(os.tmpdir(), "mosaic-admin-browser-" + process.pid + ".sqlite");
 process.env.CACHE_PROVIDER = "memory";
-process.env.STORAGE_PROVIDER = localMedia ? "local" : "memory";
+process.env.STORAGE_PROVIDER = "local";
 process.env.AUTH_SECRET_ENCRYPTION_KEY = crypto.randomBytes(32).toString("base64");
 process.env.TEST_MODE = "true";
 process.env.JWT_SECRET = crypto.randomBytes(32).toString("hex");
@@ -115,12 +115,25 @@ async function start(port = 0) {
                 const identifier = await connection.getRepository(AuthAccountIdentifierEntity).findOne({ accountIdentifierId: authReviewFixture.identifierId });
                 const reviews = await connection.getRepository(AuthIdentifierAuditEntity).find({ where: { action: "dispute_reviewed" } });
                 data = { ownerUserId: identifier.userId, reviews: reviews.filter(row => authReviewFixture.ids.includes(String(row.relatedAuditId))).map(row => ({ id: String(row.relatedAuditId), decision: row.reason, adminActorId: row.adminActorId })) };
+            } else if (message.action === "storage-legacy-fixture") {
+                if (!mediaRoot) throw Error("Isolated local media is required");
+                const { StorageConnection } = requireCore("system/oss/storage.entity");
+                const { OssEntity } = requireCore("system/oss/oss.entity");
+                const { publicFileUrl } = requireCore("system/oss/file-key");
+                const storage = await connection.getRepository(StorageConnection).findOneOrFail({ provider: "local" });
+                const bytes = Buffer.from(message.bytes, "base64"), objectKey = "legacy/" + crypto.randomUUID(), fileKey = "legacy/中文/%2F/" + crypto.randomUUID();
+                fs.mkdirSync(path.join(mediaRoot, "legacy"), { recursive: true });
+                fs.writeFileSync(path.join(mediaRoot, objectKey), bytes, { mode: 0o600 });
+                const file = await connection.getRepository(OssEntity).save({ status: "unbound", storageId: null, ownerKind: null, ownerRealm: null, userId: String(admin.id), userAccount: admin.account, accessType: "public", url: publicFileUrl(fileKey) + "?provider=local", thumbnail_url: "", ossKey: fileKey, fileKey, originalName: "legacy.png", size: bytes.length, type: "image/png", business: "legacy", location: "", storageProvider: "local" });
+                data = { fileId: file.id, storageId: storage.storageId, fileKey, url: file.url, objectKey, size: bytes.length, checksum: crypto.createHash("sha256").update(bytes).digest("hex"), mediaRoot, databasePath: process.env.SQLITE_DATABASE_PATH };
             } else if (message.action === "media-inventory") {
                 if (!mediaRoot) throw Error("Local media is not configured");
                 const files = [];
                 const visit = directory => { for (const entry of fs.readdirSync(directory, { withFileTypes: true })) { const file = path.join(directory, entry.name); if (entry.isDirectory()) visit(file); else if (entry.isFile()) { const bytes = fs.readFileSync(file); files.push({ key: path.relative(mediaRoot, file).split(path.sep).join("/"), size: bytes.length, sha256: crypto.createHash("sha256").update(bytes).digest("hex") }); } } };
                 visit(mediaRoot);
-                data = { provider: app.get(requireCore("system/oss/storage-config.service").StorageConfigService).getStorageService().constructor.name, root: mediaRoot, files };
+                const { MediaObject } = requireCore("system/oss/storage.entity");
+                const objects = await connection.getRepository(MediaObject).find();
+                data = { provider: "LocalStorageService", root: mediaRoot, files, objects: objects.map(({ fileId, variant, fileKey, objectKey }) => ({ fileId, variant, fileKey, objectKey })) };
             } else if (message.action === "service-identity") {
                 data = {
                     secret: requireCore("system/auth/service-token.service").deriveServiceSecret(

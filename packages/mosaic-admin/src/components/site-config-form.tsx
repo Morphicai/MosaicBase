@@ -197,7 +197,7 @@ export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia
         </TabsContent>
       </Tabs>
       <p className="text-xs text-muted-foreground">{text("admin.ui.savedsettingsupdatetheportalbrandmetadata")}</p>
-      <MediaPicker open={pickerTarget !== null} onOpenChange={open => { if (!open) setPickerTarget(null); }} onPick={onPick} canWrite={canWrite && canUploadMedia} />
+      <MediaPicker purpose="site-brand" open={pickerTarget !== null} onOpenChange={open => { if (!open) setPickerTarget(null); }} onPick={onPick} canWrite={canWrite && canUploadMedia} />
     </div>
   );
 }

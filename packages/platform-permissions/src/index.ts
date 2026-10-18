@@ -62,7 +62,11 @@ export const PLATFORM = defineCatalog("platform", {
         actions: { read: "derived", write: "derived" },
     },
     file: {
-        purpose: "对象存储与文件管理",
+        purpose: "媒体上传与文件管理；不授予存储配置权限",
+        actions: { read: "derived", write: "derived" },
+    },
+    storage: {
+        purpose: "存储连接、写入位置、密钥修订及操作恢复",
         actions: { read: "derived", write: "derived" },
     },
     form: {

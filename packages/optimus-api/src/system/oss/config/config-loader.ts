@@ -75,7 +75,7 @@ export class ConfigLoader {
      */
     static getStorageProvider(): StorageProvider {
         const value = process.env.STORAGE_PROVIDER || "local";
-        if (![...FILE_STORAGE_PROVIDERS, "memory"].includes(value as any)) throw new Error("Unsupported STORAGE_PROVIDER");
+        if (!FILE_STORAGE_PROVIDERS.includes(value as any)) throw new Error("Unsupported STORAGE_PROVIDER");
         return value as StorageProvider;
     }
 

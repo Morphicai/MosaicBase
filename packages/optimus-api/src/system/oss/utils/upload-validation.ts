@@ -4,8 +4,9 @@ export const MAX_UPLOAD_SIZE = 10 * 1024 * 1024;
 
 /** Check actual signatures, not just the client-supplied MIME header. */
 export function validateUpload(file: Express.Multer.File, accessType: "public" | "private"): void {
-    if (!file?.buffer?.length || file.size > MAX_UPLOAD_SIZE)
+    if (!file?.buffer?.length || file.buffer.length > MAX_UPLOAD_SIZE || file.size !== file.buffer.length)
         throw new BadRequestException("请选择不超过 10 MB 的文件");
+    if (typeof file.mimetype !== "string" || file.mimetype.length > 100 || !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(file.mimetype)) throw new BadRequestException("INVALID_FILE_CONTENT_TYPE");
     if (/\.(svg|html?|js|mjs|xml)$/i.test(file.originalname) || /(?:svg|html|javascript|xml)/i.test(file.mimetype)) {
         throw new BadRequestException("不允许上传可执行 SVG、HTML 或脚本");
     }

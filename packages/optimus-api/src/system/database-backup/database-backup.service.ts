@@ -1,12 +1,10 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, LessThan } from "typeorm";
 import { ConfigService } from "@nestjs/config";
 import * as zlib from "zlib";
 import * as crypto from "crypto";
 import mysqldump from "mysqldump";
-import { StorageFactory } from "../oss/factory/storage.factory";
-import { IStorageService } from "../oss/interfaces/storage.interface";
 import { FindBackupsDto } from "./dto/find-backups.dto";
 import { BackupFileInfo } from "./interfaces/backup-file-info.interface";
 import { BackupRecordEntity } from "./entities/backup-record.entity";
@@ -20,11 +18,9 @@ export class DatabaseBackupService {
     private readonly encryptionSecret: string;
     private readonly ossPath: string;
     private readonly retentionDays: number;
-    private readonly storageService: IStorageService;
 
     constructor(
         private readonly configService: ConfigService,
-        private readonly storageFactory: StorageFactory,
         @InjectRepository(BackupRecordEntity)
         private readonly backupRecordRepository: Repository<BackupRecordEntity>,
     ) {
@@ -37,19 +33,7 @@ export class DatabaseBackupService {
         this.ossPath = this.getConfigValue("BACKUP_OSS_PATH", "backup.ossPath", "database-backups");
         this.retentionDays = parseInt(this.getConfigValue("BACKUP_RETENTION_DAYS", "backup.retentionDays", "30"));
 
-        // 获取存储服务实例
-        this.storageService = this.storageFactory.create();
-
-        // 打印存储提供商信息
-        const storageProvider = this.storageFactory.getStorageProvider();
-        this.logger.log("=".repeat(80));
-        this.logger.log(`📦 Database Backup Storage Configuration`);
-        this.logger.log(`   Provider: ${storageProvider.toUpperCase()}`);
-        this.logger.log(`   Backup Path: ${this.ossPath}`);
-        this.logger.log(`   Retention Days: ${this.retentionDays}`);
-        this.logger.log(`   Encryption: ${this.secretIsUsable() ? "Enabled" : "⚠️ 不可用(见下方告警)"}`);
-        this.logger.log("=".repeat(80));
-
+        // Backups remain deferred until they have explicit connection ownership.
         // 启动时就吼出来。等到某天真要恢复备份才发现"密钥是公开常量",
         // 那时候已经晚了
         if (!this.secretIsUsable()) {
@@ -257,94 +241,7 @@ export class DatabaseBackupService {
      * @param backupType 备份类型
      */
     async executeBackup(backupType: "auto" | "manual"): Promise<BackupFileInfo> {
-        const startTime = new Date();
-        const storageProvider = this.storageFactory.getStorageProvider();
-
-        this.logger.log("=".repeat(80));
-        this.logger.log(`🔄 Starting ${backupType.toUpperCase()} backup`);
-        this.logger.log(`   Time: ${startTime.toISOString()}`);
-        this.logger.log(`   Storage: ${storageProvider.toUpperCase()}`);
-        this.logger.log("=".repeat(80));
-
-        try {
-            // 1. 导出数据库
-            const dumpData = await this.dumpDatabase();
-
-            // 2. 压缩数据
-            const compressedData = await this.compressData(dumpData);
-
-            // 3. 加密数据
-            const encryptedData = await this.encryptData(compressedData);
-
-            // 4. 生成文件名
-            const fileName = this.generateBackupFileName(backupType);
-
-            // 5. 上传到 OSS
-            const { fileKey } = await this.uploadToOss(encryptedData, fileName);
-
-            const endTime = new Date();
-            const duration = endTime.getTime() - startTime.getTime();
-            const storageProvider = this.storageFactory.getStorageProvider();
-
-            // 6. 保存备份记录到数据库
-            const backupRecord = this.backupRecordRepository.create({
-                fileName,
-                fileKey,
-                fileSize: encryptedData.length,
-                backupType,
-                storageProvider,
-                status: "success",
-                startTime,
-                completedTime: endTime,
-                duration,
-            });
-            await this.backupRecordRepository.save(backupRecord);
-
-            this.logger.log("=".repeat(80));
-            this.logger.log(`✅ Backup completed successfully`);
-            this.logger.log(`   Duration: ${duration}ms`);
-            this.logger.log(`   File: ${fileKey}`);
-            this.logger.log(`   Size: ${(encryptedData.length / 1024 / 1024).toFixed(2)} MB`);
-            this.logger.log(`   Storage: ${storageProvider.toUpperCase()}`);
-            this.logger.log(`   Record ID: ${backupRecord.id}`);
-            this.logger.log("=".repeat(80));
-
-            // 返回备份文件信息
-            return {
-                fileName,
-                fileKey,
-                fileSize: encryptedData.length,
-                createdAt: startTime,
-                backupType,
-                storageProvider,
-            };
-        } catch (error) {
-            const endTime = new Date();
-            const duration = endTime.getTime() - startTime.getTime();
-
-            // 保存失败记录到数据库
-            try {
-                const failedRecord = this.backupRecordRepository.create({
-                    fileName: `backup-${backupType}-failed-${Date.now()}.sql.gz.enc`,
-                    fileKey: "",
-                    fileSize: 0,
-                    backupType,
-                    storageProvider: this.storageFactory.getStorageProvider(),
-                    status: "failed",
-                    startTime,
-                    completedTime: endTime,
-                    duration,
-                    errorMessage: error.message,
-                });
-                await this.backupRecordRepository.save(failedRecord);
-            } catch (dbError) {
-                this.logger.error("Failed to save backup failure record", dbError);
-            }
-
-            this.logger.error(`Backup failed after ${duration}ms: ${error.message}`, error.stack);
-
-            throw error;
-        }
+        throw new ServiceUnavailableException("BACKUP_STORAGE_INTEGRATION_DEFERRED");
     }
 
     /**
@@ -381,37 +278,7 @@ export class DatabaseBackupService {
      * @returns 解密后的文件 Buffer
      */
     async downloadAndDecryptBackup(fileKey: string): Promise<Buffer> {
-        try {
-            this.logger.log(`Downloading and decrypting backup file: ${fileKey}`);
-
-            // 1. 检查文件是否存在
-            const exists = await this.storageService.fileExists(fileKey);
-            if (!exists) {
-                throw new Error(`Backup file not found: ${fileKey}`);
-            }
-
-            // 2. 从 OSS 下载加密文件
-            const fileStream = await this.storageService.downloadFile(fileKey);
-
-            // 3. 将流转换为 Buffer
-            const chunks: Buffer[] = [];
-            for await (const chunk of fileStream) {
-                chunks.push(chunk);
-            }
-            const encryptedData = Buffer.concat(chunks);
-
-            this.logger.log(`Downloaded encrypted file. Size: ${encryptedData.length} bytes`);
-
-            // 4. 解密数据
-            const decryptedData = await this.decryptData(encryptedData);
-
-            this.logger.log(`Decryption completed. Decrypted size: ${decryptedData.length} bytes`);
-
-            return decryptedData;
-        } catch (error) {
-            this.logger.error(`Failed to download and decrypt backup: ${error.message}`, error.stack);
-            throw new Error(`Failed to download and decrypt backup: ${error.message}`);
-        }
+        throw new ServiceUnavailableException("BACKUP_STORAGE_INTEGRATION_DEFERRED");
     }
 
     /**
@@ -422,78 +289,7 @@ export class DatabaseBackupService {
      * @returns 临时访问 URL
      */
     async generateDownloadUrl(fileKey: string, expiresIn = 3600): Promise<string> {
-        try {
-            this.logger.log(`Generating download URL for: ${fileKey}, expires in ${expiresIn}s`);
-
-            // 检查文件是否存在
-            const exists = await this.storageService.fileExists(fileKey);
-            if (!exists) {
-                throw new Error(`Backup file not found: ${fileKey}`);
-            }
-
-            // 生成临时访问 URL
-            const temporaryUrl = await this.storageService.generateTemporaryUrl(fileKey, {
-                expiresIn,
-            });
-
-            this.logger.log(`Generated temporary URL for: ${fileKey}`);
-            return temporaryUrl;
-        } catch (error) {
-            this.logger.error(`Failed to generate download URL: ${error.message}`);
-            throw new Error(`Failed to generate download URL: ${error.message}`);
-        }
-    }
-
-    /**
-     * 上传备份文件到 OSS 指定目录
-     * 目录格式：{ossPath}/YYYY/MM/
-     * 例如：database-backups/2024/01/
-     *
-     * 实现重试机制：最多 3 次，指数退避
-     */
-    private async uploadToOss(encryptedData: Buffer, fileName: string): Promise<{ fileKey: string }> {
-        const maxRetries = 3;
-        const baseDelay = 2000; // 2 seconds
-
-        // 生成目录路径：{ossPath}/YYYY/MM/
-        const now = new Date();
-        const year = now.getFullYear();
-        const month = String(now.getMonth() + 1).padStart(2, "0");
-        const directoryPath = `${this.ossPath}/${year}/${month}`;
-        const fileKey = `${directoryPath}/${fileName}`;
-
-        for (let attempt = 1; attempt <= maxRetries; attempt++) {
-            try {
-                this.logger.log(`Uploading backup to OSS (attempt ${attempt}/${maxRetries}): ${fileKey}`);
-
-                // 准备元数据
-                const metadata = {
-                    "Content-Type": "application/octet-stream",
-                    "Backup-Type": fileName.includes("-auto-") ? "auto" : "manual",
-                    "Upload-Date": now.toISOString(),
-                    "File-Type": "database-backup",
-                };
-
-                // 使用统一的存储接口上传文件
-                await this.storageService.uploadBuffer(encryptedData, fileKey, metadata);
-
-                this.logger.log(`Backup uploaded successfully: ${fileKey} (${encryptedData.length} bytes)`);
-                return { fileKey };
-            } catch (error) {
-                this.logger.error(`Upload attempt ${attempt} failed: ${error.message}`);
-
-                if (attempt === maxRetries) {
-                    throw new Error(`Failed to upload backup after ${maxRetries} attempts: ${error.message}`);
-                }
-
-                // 指数退避：2秒、4秒、8秒
-                const delay = baseDelay * Math.pow(2, attempt - 1);
-                this.logger.log(`Retrying in ${delay}ms...`);
-                await new Promise((resolve) => setTimeout(resolve, delay));
-            }
-        }
-
-        throw new Error("Upload failed after all retries");
+        throw new ServiceUnavailableException("BACKUP_STORAGE_INTEGRATION_DEFERRED");
     }
 
     /**
@@ -621,55 +417,6 @@ export class DatabaseBackupService {
      * @returns 删除的文件数量
      */
     async cleanupExpiredBackups(): Promise<number> {
-        try {
-            this.logger.log(`Starting cleanup of backups older than ${this.retentionDays} days...`);
-
-            // 计算过期时间点
-            const expirationDate = new Date();
-            expirationDate.setDate(expirationDate.getDate() - this.retentionDays);
-
-            this.logger.log(`Expiration date: ${expirationDate.toISOString()}`);
-
-            // 从数据库查询过期的备份记录
-            const expiredRecords = await this.backupRecordRepository.find({
-                where: {
-                    status: "success",
-                    startTime: LessThan(expirationDate),
-                },
-            });
-
-            this.logger.log(`Found ${expiredRecords.length} expired backup(s) to delete`);
-
-            let deletedCount = 0;
-
-            // 删除过期文件和数据库记录
-            for (const record of expiredRecords) {
-                try {
-                    // 1. 从 OSS 删除文件
-                    await this.storageService.deleteFile(record.fileKey);
-                    this.logger.log(`Deleted file from OSS: ${record.fileKey}`);
-
-                    // 2. 更新数据库记录状态为已删除
-                    record.status = "deleted";
-                    await this.backupRecordRepository.save(record);
-
-                    deletedCount++;
-                    this.logger.log(
-                        `Deleted expired backup: ${record.fileName} (created: ${record.startTime.toISOString()})`,
-                    );
-                } catch (error) {
-                    this.logger.error(`Failed to delete backup ${record.fileName}: ${error.message}`);
-                    // 即使删除失败，也更新记录状态
-                    record.errorMessage = `Cleanup failed: ${error.message}`;
-                    await this.backupRecordRepository.save(record);
-                }
-            }
-
-            this.logger.log(`Cleanup completed. Deleted ${deletedCount} expired backup(s)`);
-            return deletedCount;
-        } catch (error) {
-            this.logger.error(`Failed to cleanup expired backups: ${error.message}`, error.stack);
-            throw new Error(`Cleanup failed: ${error.message}`);
-        }
+        throw new ServiceUnavailableException("BACKUP_STORAGE_INTEGRATION_DEFERRED");
     }
 }

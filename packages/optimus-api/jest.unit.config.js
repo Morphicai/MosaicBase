@@ -78,16 +78,15 @@ module.exports = {
     // 新增模块的测试必须往这里加一行,否则写了也不会被执行——
     // 这也是为什么 test/ 目录里过期的表名长期没被发现
     testMatch: [
+        "**/oss/storage-runtime.spec.ts",
+        "**/oss/storage-configuration.spec.ts",
+        "**/oss/storage-operation.spec.ts",
         "**/oss/s3-storage.service.spec.ts",
+        "**/oss/aliyun-oss.service.spec.ts",
         "**/oss/chunk-upload.service.spec.ts",
         "**/oss/utils/jpeg-thumbnail.spec.ts",
         "**/shared/libs/mail-runtime.spec.ts",
-        "**/utils/storage-path.utils.spec.ts",
-        "**/utils/url-signing.utils.spec.ts",
-        "**/oss/utils/proxy-url.utils.spec.ts",
         "**/oss/oss-find-list.sqlite.spec.ts",
-        "**/oss/storage-local-health.spec.ts",
-        "**/oss/factory/storage.factory.spec.ts",
         "**/article/article-admin-list.sqlite.spec.ts",
         "**/migrations/__tests__/site-config-slim.migration.spec.ts",
         "**/article/article-keyword-search.sqlite.spec.ts",

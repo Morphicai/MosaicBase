@@ -16,6 +16,8 @@ import type { AppModule as AppModuleType } from "../../../app.module";
 import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } from "../../../shared/testing/credentials";
 
 /** Fresh setup keeps deferred apps unregistered, even when a reachable service address is configured. */
+const storageTestRoot = require("node:fs").realpathSync(require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "mosaic-test-media-")));
+
 describe("Setup excludes deferred business apps (real SQLite and reachable endpoint)", () => {
     let app: INestApplication;
     let module: TestingModule;
@@ -81,7 +83,8 @@ describe("Setup excludes deferred business apps (real SQLite and reachable endpo
         process.env.NODE_ENV = "e2e";
         process.env.TEST_MODE = "true";
         process.env.CACHE_PROVIDER = "memory";
-        process.env.STORAGE_PROVIDER = "memory";
+        process.env.STORAGE_PROVIDER = "local";
+        process.env.STORAGE_DATA_DIR = storageTestRoot;
         process.env.PARTNER_SERVICE_BASE_URL = partnerServerBaseUrl;
         process.env.MARKETING_SERVICE_BASE_URL = partnerServerBaseUrl;
         process.env.ORDER_SERVICE_BASE_URL = partnerServerBaseUrl;
@@ -113,6 +116,7 @@ describe("Setup excludes deferred business apps (real SQLite and reachable endpo
     afterAll(async () => {
         if (app) {
             await app.close();
+            require("node:fs").rmSync(storageTestRoot, { recursive: true, force: true });
         }
         await new Promise<void>((resolve) => partnerServer.close(() => resolve()));
 

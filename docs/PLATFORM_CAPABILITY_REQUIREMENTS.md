@@ -171,6 +171,8 @@ Provider Secret SHALL 只通过 Secret Manager 或部署环境注入，不进入
 
 ## 5. Object Storage 需求
 
+本节是长期平台需求。多连接并存与后台动态配置的首版边界、配置切换协调和验收场景以[专项需求](STORAGE_MANAGEMENT_REQUIREMENTS.md)为准；当前可运行组合仍见[存储指南](STORAGE.md)，需求不等于已实现能力。
+
 ### STORAGE-001：核心只提供对象存储契约
 
 L1 SHALL 提供最小对象存储接口：

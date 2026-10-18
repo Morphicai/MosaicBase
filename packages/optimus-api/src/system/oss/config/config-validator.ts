@@ -12,7 +12,7 @@ export class ConfigValidator {
     static validateStorageConfig(config: StorageConfig): ValidationResult {
         const errors: string[] = [];
 
-        if (![...FILE_STORAGE_PROVIDERS, "memory"].includes(config.provider as any)) errors.push("Unsupported storage provider");
+        if (!FILE_STORAGE_PROVIDERS.includes(config.provider as any)) errors.push("Unsupported storage provider");
         if (isS3StorageProvider(config.provider)) {
             if (!config.s3) errors.push("S3 configuration is required");
             else errors.push(...this.validateS3Config(config.s3).errors);

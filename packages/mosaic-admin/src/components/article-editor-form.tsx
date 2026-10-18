@@ -427,7 +427,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
       </Dialog>
 
       {/* 媒体选择器 */}
-      <MediaPicker open={pickerOpen} onOpenChange={setPickerOpen} onPick={onPick} canWrite={canWrite} restoreFocus={pickerTarget === "content" ? () => editorRef.current?.focus() : undefined} />
+      <MediaPicker purpose="article-image" open={pickerOpen} onOpenChange={setPickerOpen} onPick={onPick} canWrite={canWrite} restoreFocus={pickerTarget === "content" ? () => editorRef.current?.focus() : undefined} />
       <AlertDialog open={!!confirmation} onOpenChange={open => !open && setConfirmation(null)}>
         <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{text("admin.ui.actions")}</AlertDialogTitle><AlertDialogDescription>{confirmation?.message}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>{text("admin.ui.cancel")}</AlertDialogCancel><AlertDialogAction onClick={() => { confirmation?.run(); setConfirmation(null); }}>{text("admin.common.continue")}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
       </AlertDialog>

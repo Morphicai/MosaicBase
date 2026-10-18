@@ -6,6 +6,8 @@ import { Connection, createConnection } from "typeorm";
 import { OssEntity } from "./oss.entity";
 import { ChunkUploadService } from "./chunk-upload.service";
 import { OssService } from "./oss.service";
+import { FileCatalog } from "./file-catalog.service";
+import { STORAGE_ENTITIES } from "./storage.entity";
 
 const history = readdirSync(join(__dirname, "../../migrations"))
     .filter((name) => /^\d{13}-.+\.ts$/.test(name))
@@ -34,11 +36,11 @@ describe("OssService.findList (sqlite, real migrations)", () => {
             type: "better-sqlite3",
             database: ":memory:",
             synchronize: false,
-            entities: [OssEntity],
+            entities: [OssEntity, ...STORAGE_ENTITIES],
             migrations: history,
         });
         await database.runMigrations();
-        service = new OssService(new ChunkUploadService({ get: () => "" } as any), database.getRepository(OssEntity));
+        service = new OssService(new ChunkUploadService({ get: () => "" } as any), database.getRepository(OssEntity), new FileCatalog(database));
         await add("1-a-__AI__-__.png", "public", "百变AI助手-封面.png");
         await add("2-b-report.pdf", "public", "季度报告.pdf");
         await add("3-c-100%_done.png", "private", "100%_done.png");
@@ -55,7 +57,7 @@ describe("OssService.findList (sqlite, real migrations)", () => {
 
     it("still matches legacy rows by storage key when they have no original name", async () => {
         const r = await list({ page: 1, size: 20, keyword: "plain" });
-        expect(r.list.map((x) => x.ossKey)).toEqual(["4-d-plain.png"]);
+        expect(r.list.map((x) => x.fileKey)).toEqual(["4-d-plain.png"]);
         expect(r.list[0].originalName).toBeNull();
     });
 

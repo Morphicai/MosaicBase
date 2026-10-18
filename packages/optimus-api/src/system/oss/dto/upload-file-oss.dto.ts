@@ -1,6 +1,7 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { Type, Transform } from "class-transformer";
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, Min } from "class-validator";
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, Min } from "class-validator";
+import { StoragePurpose } from "../storage.entity";
 
 export class UploadUserInfoDto {
     id: string;
@@ -8,6 +9,12 @@ export class UploadUserInfoDto {
 }
 
 export class UploadExtraParamsDto {
+    @IsUUID("4")
+    uploadId: string;
+
+    @IsIn(["media", "article-image", "site-brand", "client-media"])
+    purpose: StoragePurpose;
+
     @ApiProperty({ description: "来源", required: true })
     @IsString()
     @Matches(/^[a-zA-Z0-9_-]{1,80}$/, { message: "business 必须为简单业务标识" })

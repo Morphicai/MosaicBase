@@ -1,7 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { plainToClass, classToPlain } from "class-transformer";
-import { Between, Repository } from "typeorm";
+import { Repository } from "typeorm";
 
 import { ResultData } from "../../shared/utils/result";
 
@@ -9,6 +8,7 @@ import { OssEntity } from "./oss.entity";
 import { FindOssDto } from "./dto/find-oss.dto";
 import { FileHashCheckDto } from "./dto/large-uploadfile.dto";
 import { ChunkUploadService } from "./chunk-upload.service";
+import { FileCatalog } from "./file-catalog.service";
 
 @Injectable()
 export class OssService {
@@ -16,6 +16,7 @@ export class OssService {
         private readonly chunks: ChunkUploadService,
         @InjectRepository(OssEntity)
         private readonly ossRepo: Repository<OssEntity>,
+        private readonly catalog: FileCatalog,
     ) {}
 
     async findList(search: FindOssDto): Promise<ResultData> {
@@ -48,7 +49,7 @@ export class OssService {
 
         const [items, total] = await qb.getManyAndCount();
         return ResultData.ok({
-            list: classToPlain(items),
+            list: await Promise.all(items.map(item => this.catalog.project(item))),
             total,
             page,
             pageSize: size,
@@ -60,55 +61,7 @@ export class OssService {
         return ResultData.ok(this.chunks.check(owner, file));
     }
 
-    /**
-     * 创建文件元数据记录（支持存储提供商信息）
-     * @param fileData 文件数据
-     * @returns
-     */
-    async createFileMetadata(fileData: Partial<OssEntity>): Promise<OssEntity> {
-        const ossEntity = plainToClass(OssEntity, {
-            ...fileData,
-            storageProvider: fileData.storageProvider || "local",
-            fileKey: fileData.fileKey || fileData.ossKey,
-        });
 
-        return await this.ossRepo.save(ossEntity);
-    }
-
-    /**
-     * 更新文件元数据（包含存储提供商信息）
-     * @param id 文件ID
-     * @param updateData 更新数据
-     * @returns
-     */
-    async updateFileMetadata(id: number, updateData: Partial<OssEntity>): Promise<OssEntity> {
-        await this.ossRepo.update(id, updateData);
-        return await this.ossRepo.findOne({ where: { id } });
-    }
-
-    /**
-     * 根据存储提供商查询文件列表
-     * @param storageProvider 存储提供商
-     * @param search 查询条件
-     * @returns
-     */
-    async findByStorageProvider(storageProvider: string, search: FindOssDto): Promise<ResultData> {
-        const { size, page, startDay, endDay } = search;
-        const where: any = { storageProvider };
-
-        if (startDay && endDay) {
-            where.createDate = Between(`${startDay} 00:00:00`, `${endDay} 23:59:59`);
-        }
-
-        const res = await this.ossRepo.findAndCount({
-            order: { id: "DESC" },
-            skip: size * (page - 1), // 修复分页计算错误
-            take: size,
-            where,
-        });
-
-        return ResultData.ok({ list: classToPlain(res[0]), total: res[1] });
-    }
 }
 
 function toBoundedInt(value: unknown, min: number, max: number, fallback: number): number {

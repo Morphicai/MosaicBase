@@ -2,7 +2,6 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { ScheduleModule } from "@nestjs/schedule";
-import { OssModule } from "../oss/oss.module";
 import { UserModule } from "../user/user.module";
 import { DatabaseBackupService } from "./database-backup.service";
 import { BackupSchedulerService } from "./backup-scheduler.service";
@@ -15,7 +14,6 @@ import { DatabaseInitializerModule } from "../../shared/database/database-initia
         ConfigModule,
         TypeOrmModule.forFeature([BackupRecordEntity]),
         ScheduleModule.forRoot(),
-        OssModule,
         UserModule,
         DatabaseInitializerModule, // Import DatabaseInitializerModule for initialization status check
     ],

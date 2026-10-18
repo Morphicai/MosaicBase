@@ -224,8 +224,8 @@ export async function mediaUpload(token: string, form: FormData): Promise<MediaI
 }
 
 /** 删除（含后端引用校验：被引用时 Core 返回 409/409.x）。 */
-export async function mediaRemove(token: string, id: string): Promise<null> {
-  return core<null>(`files/${id}`, token, "DELETE");
+export async function mediaRemove(token: string, id: string): Promise<{ operationId: string; deleted: boolean; cleanupPending: boolean }> {
+  return core(`files/${id}`, token, "DELETE");
 }
 
 export async function categoryTree(token: string, name?: string): Promise<CategoryPage> {

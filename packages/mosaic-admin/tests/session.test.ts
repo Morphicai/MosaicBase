@@ -285,6 +285,7 @@ test("registered media content requires read permission, preserves owner rejecti
 test("media upload does not become public when visibility is omitted",async()=>{
   permissions=["platform:file:write"];
   const body=new FormData();body.set("file",new Blob([new Uint8Array([137,80,78,71])],{type:"image/png"}),"fixture.png");
+  body.set("purpose", "media"); body.set("uploadId", crypto.randomUUID());
   const response=await fetch(url+"/api/media/upload",{method:"POST",headers:{...auth,Origin:"http://localhost:8090"},body});assert.equal(response.status,200);assert.match(mediaUploadBody,/name="accessType"\r\n\r\nprivate/);
 });
 

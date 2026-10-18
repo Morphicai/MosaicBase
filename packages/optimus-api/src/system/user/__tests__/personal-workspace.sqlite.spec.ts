@@ -11,6 +11,8 @@ import { join } from "path";
 import { UserEntity } from "../user.entity";
 import { UserService } from "../user.service";
 
+const storageTestRoot = require("node:fs").realpathSync(require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "mosaic-test-media-")));
+
 describe("personal account and credential lifecycle on actual SQLite", () => {
     let app: any, connection: Connection, users: UserService, member: UserEntity, ownerToken: string, memberToken: string, temporary: string;
     const original = { ...process.env };
@@ -18,7 +20,7 @@ describe("personal account and credential lifecycle on actual SQLite", () => {
     const api = () => request(app.getHttpServer());
     beforeAll(async () => {
         temporary = mkdtempSync(join(tmpdir(), "mosaic-personal-"));
-        Object.assign(process.env, { NODE_ENV: "e2e", TEST_MODE: "true", DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: join(temporary, "db.sqlite"), CACHE_PROVIDER: "memory", STORAGE_PROVIDER: "memory", JWT_SECRET: randomBytes(32).toString("hex"), AUTH_SECRET_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
+        Object.assign(process.env, { NODE_ENV: "e2e", TEST_MODE: "true", DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: join(temporary, "db.sqlite"), CACHE_PROVIDER: "memory", STORAGE_PROVIDER: "local", STORAGE_DATA_DIR: storageTestRoot, JWT_SECRET: randomBytes(32).toString("hex"), AUTH_SECRET_ENCRYPTION_KEY: randomBytes(32).toString("base64") });
         const { AppModule } = require("../../../app.module");
         const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
         connection = module.get(Connection); users = module.get(UserService);
@@ -36,6 +38,7 @@ describe("personal account and credential lifecycle on actual SQLite", () => {
     }, 60000);
     afterAll(async () => {
         if (app) await app.close();
+            require("node:fs").rmSync(storageTestRoot, { recursive: true, force: true });
         for (const key of Object.keys(process.env)) if (!(key in original)) delete process.env[key];
         Object.assign(process.env, original); if (temporary) rmSync(temporary, { recursive: true, force: true });
     });

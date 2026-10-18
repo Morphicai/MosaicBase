@@ -4,9 +4,6 @@ export * from "./interfaces";
 // Configuration
 export * from "./config";
 
-// Factory
-export * from "./factory";
-
 // Exceptions
 export * from "./exceptions";
 
@@ -15,3 +12,5 @@ export * from "./utils";
 
 // DTOs
 export * from "./dto/storage.dto";
+
+export * from "./object-storage.driver";

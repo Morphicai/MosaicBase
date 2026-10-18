@@ -9,6 +9,8 @@ import { tmpdir } from "os";
 import { rmSync } from "fs";
 import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } from "../../shared/testing/credentials";
 
+const storageTestRoot = require("node:fs").realpathSync(require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "mosaic-test-media-")));
+
 describe("public site settings HTTP boundary", () => {
     let app: INestApplication, authorization: string;
     const path = join(tmpdir(), `morphix-site-${randomUUID()}.sqlite`);
@@ -18,7 +20,7 @@ describe("public site settings HTTP boundary", () => {
         "NODE_ENV",
         "TEST_MODE",
         "CACHE_PROVIDER",
-        "STORAGE_PROVIDER",
+        "STORAGE_PROVIDER", "STORAGE_DATA_DIR",
     ];
     const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
     beforeAll(async () => {
@@ -28,7 +30,7 @@ describe("public site settings HTTP boundary", () => {
             NODE_ENV: "e2e",
             TEST_MODE: "true",
             CACHE_PROVIDER: "memory",
-            STORAGE_PROVIDER: "memory",
+            STORAGE_PROVIDER: "local", STORAGE_DATA_DIR: storageTestRoot,
         });
         const { AppModule } = require("../../app.module");
         const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -51,7 +53,7 @@ describe("public site settings HTTP boundary", () => {
         authorization = login.body.data.accessToken;
     }, 90000);
     afterAll(async () => {
-        await app?.close();
+        await app?.close(); require("node:fs").rmSync(storageTestRoot, { recursive: true, force: true });
         for (const key of envKeys) {
             if (previous[key] === undefined) delete process.env[key];
             else process.env[key] = previous[key];
@@ -177,7 +179,7 @@ describe("public site settings HTTP boundary", () => {
             "base64",
         );
         const upload = await http()
-            .post("/api/files/upload")
+            .post("/api/files/upload").field("uploadId", randomUUID()).field("purpose", "site-brand")
             .set("Authorization", authorization)
             .field("business", "site")
             .field("accessType", "public")
@@ -213,7 +215,7 @@ describe("public site settings HTTP boundary", () => {
 
         // 顶层中立图（logoUrl / seo.imageUrl）必须指向已登记的公开媒体。
         const privateUpload = await http()
-            .post("/api/files/upload")
+            .post("/api/files/upload").field("uploadId", randomUUID()).field("purpose", "site-brand")
             .set("Authorization", authorization)
             .field("business", "site")
             .attach("file", bytes, { filename: "private.png", contentType: "image/png" })
