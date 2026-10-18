@@ -10,6 +10,11 @@ export class LocalStorageService implements ObjectStorageDriver {
     private readonly root: string;
     constructor(root: string) { this.root = resolve(root); }
 
+    async checkHealth(): Promise<void> {
+        if ((await fs.lstat(this.root)).isSymbolicLink() || !(await fs.stat(this.root)).isDirectory() || await fs.realpath(this.root) !== this.root) throw new Error("Unsafe local storage root");
+        await fs.access(this.root, constants.R_OK | constants.W_OK | constants.X_OK);
+    }
+
     private async path(key: string, create: boolean): Promise<string> {
         assertObjectKey(key);
         if (create) await fs.mkdir(this.root, { recursive: true });

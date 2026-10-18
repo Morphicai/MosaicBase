@@ -27,6 +27,11 @@ try {
     const result = spawnSync(existsSync(voltaPnpm) ? voltaPnpm : "pnpm", ["--filter", "@mosaic-base/core", "exec", "jest", "--config", "jest.unit.config.js", "--runInBand", "--testPathPattern=storage-connections.migration"], { stdio: "inherit", env: { ...process.env, MOSAIC_STORAGE_TEST_MYSQL_PORT: port, MOSAIC_STORAGE_TEST_MYSQL_PASSWORD: password } });
     if (result.error) throw new Error(`Could not start schema acceptance: ${result.error.code}`);
     if (result.status !== 0) process.exitCode = 1;
+    else {
+        const gate = spawnSync(existsSync(voltaPnpm) ? voltaPnpm : "pnpm", ["--filter", "@mosaic-base/core", "exec", "jest", "--config", "jest.unit.config.js", "--runInBand", "--testPathPattern=storage-cas-mysql"], { stdio: "inherit", env: { ...process.env, MOSAIC_STORAGE_TEST_MYSQL_PORT: port, MOSAIC_STORAGE_TEST_MYSQL_PASSWORD: password } });
+        if (gate.error) throw new Error(`Could not start gate acceptance: ${gate.error.code}`);
+        if (gate.status !== 0) process.exitCode = 1;
+    }
 } finally {
     // -v removes only this invocation's anonymous MySQL volume.
     spawnSync("docker", ["rm", "-fv", name], { stdio: "ignore" });

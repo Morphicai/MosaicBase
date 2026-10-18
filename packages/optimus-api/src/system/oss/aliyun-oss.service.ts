@@ -22,5 +22,6 @@ export class AliyunOssService implements ObjectStorageDriver {
     async head(input: ObjectAddress) { const value: any = await this.perform(() => this.client(input).head(input.objectKey, { followRedirect: false } as any)); return { size: Number(value.res.headers["content-length"]), contentType: value.res.headers["content-type"] || "application/octet-stream" }; }
     async getStream(input: ObjectAddress): Promise<Readable> { const value: any = await this.perform(() => this.client(input).getStream(input.objectKey, { followRedirect: false } as any)); return value.stream; }
     async delete(input: ObjectAddress): Promise<void> { await this.perform(() => this.client(input).delete(input.objectKey, { followRedirect: false } as any)); }
+    async checkHealth(locationKind: ObjectAddress["locationKind"]): Promise<void> { const bucket = locationKind === "thumbnail" ? this.locator.thumbnailBucket || this.locator.bucket : this.locator.bucket; await this.perform(() => this.client({ objectKey: "health", locationKind }).getBucketInfo(bucket)); }
     async presignGet(input: ObjectAddress, expiresIn: number): Promise<string> { return this.client(input).signatureUrl(input.objectKey, { expires: expiresIn }); }
 }

@@ -1,13 +1,14 @@
 import { randomBytes, randomUUID } from "crypto";
 import { createConnection } from "typeorm";
 import { join } from "path";
+import { rename } from "fs/promises";
 import { storageFixture, imageFile, streamBytes } from "./test-helpers/storage-fixture";
 import { StorageCredential, StorageOperation, StoragePolicy, StorageRevision } from "./storage.entity";
 import { StorageTransactions } from "./storage-transaction.service";
 import { StorageCredentialService } from "./storage-credential.service";
 import { StorageRegistry } from "./storage-registry.service";
 import { StorageConfigurationService } from "./storage-configuration.service";
-import { validateStorageLocator } from "./storage-deployment";
+import { validateStorageLocator, validateRuntime } from "./storage-deployment";
 import { UncertainObjectWrite } from "./object-storage.driver";
 
 const actor = { kind: "admin" as const, userId: "1", account: "admin" };
@@ -34,6 +35,9 @@ describe("storage configuration and lifecycle", () => {
         await expect(fixture.credentials.read(fixture.db.manager, randomUUID(), secret.credentialRef)).rejects.toThrow("STORAGE_CREDENTIAL_UNAVAILABLE");
         process.env.MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY = randomBytes(32).toString("base64");
         await expect(fixture.credentials.read(fixture.db.manager, created.storageId, secret.credentialRef)).rejects.toThrow("STORAGE_CREDENTIAL_UNAVAILABLE");
+        await expect(fixture.configuration.onApplicationBootstrap()).rejects.toThrow("STORAGE_CREDENTIAL_UNAVAILABLE");
+        delete process.env.MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY;
+        await expect(fixture.configuration.onApplicationBootstrap()).rejects.toThrow("STORAGE_SECRET_KEY_REQUIRED");
     });
     it("enforces deployment roots/endpoint allowlists and rejects embedded secrets or paths", () => {
         expect(() => validateStorageLocator("local", { rootId: "../../etc", prefix: "" })).toThrow("INVALID_STORAGE_ROOT");
@@ -45,6 +49,7 @@ describe("storage configuration and lifecycle", () => {
         expect(() => validateStorageLocator("r2", locator)).toThrow("INVALID_STORAGE_ENDPOINT");
         expect(() => validateStorageLocator("rustfs", { ...locator, endpoint: "http://secret@127.0.0.1:9000" })).toThrow("INVALID_STORAGE_ENDPOINT");
         expect(validateStorageLocator("supabase", { ...locator, endpoint: "https://example.storage.supabase.co/storage/v1/s3" }).endpoint).toContain("/storage/v1/s3");
+        expect(() => validateRuntime({ forcePathStyle: false }, "supabase")).toThrow("SUPABASE_REQUIRES_PATH_STYLE");
     });
     it("does not activate an untested/failed revision and never redirects failed rules to the default", async () => {
         const current = await fixture.configuration.snapshot(), connection = current.connections[0];
@@ -70,6 +75,23 @@ describe("storage configuration and lifecycle", () => {
         await expect(fixture.files.readKey(file.fileKey)).rejects.toThrow("STORAGE_CONNECTION_UNAVAILABLE");
         await expect(fixture.configuration.remove(connection.storageId, (await fixture.configuration.snapshot()).configRevision)).rejects.toThrow("STORAGE_HAS_DEPENDENCIES");
     });
+    it("does not validate or activate a candidate whose probe cleanup failed", async () => {
+        const snapshot = await fixture.configuration.snapshot(), connection = snapshot.connections[0];
+        const next = await fixture.configuration.candidate(connection.storageId, { expectedRowRevision: connection.rowRevision }, "1"), acquire = fixture.registry.acquire.bind(fixture.registry);
+        const fault = jest.spyOn(fixture.registry, "acquire").mockImplementation(async (target, revision, kind) => {
+            const lease = await acquire(target, revision, kind);
+            return { ...lease, driver: { put: lease.driver.put.bind(lease.driver), head: lease.driver.head.bind(lease.driver), getStream: lease.driver.getStream.bind(lease.driver), delete: async () => { throw new Error("Synthetic cleanup denied"); } } };
+        });
+        const result = await fixture.configuration.test(connection.storageId, next.revisionId, "1");
+        expect(result.passed).toBe(false); expect(result.cleanupPending).toBe(true);
+        expect((await fixture.db.getRepository(StorageRevision).findOneOrFail(next.revisionId)).validation).toBe("failed");
+        expect((await fixture.configuration.snapshot()).connections[0].activeRevisionId).toBe(connection.activeRevisionId);
+        const journal = await fixture.db.getRepository(StorageOperation).findOneOrFail(result.operationId);
+        expect(journal.status).toBe("pending_cleanup");
+        expect(journal.objects.every(object => object.objectKey.startsWith(`._mosaic_probe/${result.operationId}/`))).toBe(true);
+        fault.mockRestore();
+        expect((await fixture.operations.cleanup(result.operationId, true)).complete).toBe(true);
+    });
     it("holds old revision leases over both writes/registration while subsequent uploads use the new revision", async () => {
         const current = await fixture.configuration.snapshot(), connection = current.connections[0];
         const next = await fixture.configuration.candidate(connection.storageId, { expectedRowRevision: connection.rowRevision }, actor.userId);
@@ -93,6 +115,44 @@ describe("storage configuration and lifecycle", () => {
         await fixture.files.upload(imageFile(), params(), actor);
         expect(revisions.slice(2)).toEqual([next.revisionId, next.revisionId]);
         expect(fixture.registry.hasLeases(connection.storageId)).toBe(false);
+    });
+    it("keeps health independent of policy/state and restores healthy metadata after the root returns", async () => {
+        const snapshot = await fixture.configuration.snapshot();
+        await rename(fixture.directory, fixture.directory + ".offline");
+        try {
+            await fixture.configuration.checkHealth();
+            const unhealthy = await fixture.configuration.snapshot();
+            expect(unhealthy.connections[0].health).toBe("unhealthy");
+            expect(unhealthy.connections[0].state).toBe("enabled");
+            expect(unhealthy.configRevision).toBe(snapshot.configRevision);
+            expect(unhealthy.defaultStorageId).toBe(snapshot.defaultStorageId);
+        } finally { await rename(fixture.directory + ".offline", fixture.directory); }
+        await fixture.configuration.checkHealth();
+        expect((await fixture.configuration.snapshot()).connections[0].health).toBe("healthy");
+    });
+    it("retires clients only after the last lease, including cancelled response streams", async () => {
+        const file = await fixture.files.upload(imageFile(), params(), actor), snapshot = await fixture.configuration.snapshot(), connection = snapshot.connections[0];
+        const revision = await fixture.db.getRepository(StorageRevision).findOneOrFail(connection.activeRevisionId);
+        const lease = await fixture.registry.acquire(connection, revision, "original"), destroy = jest.fn();
+        lease.driver.destroy = destroy;
+        fixture.registry.retire(connection.storageId, randomUUID());
+        expect(destroy).not.toHaveBeenCalled();
+        lease.release(); await Promise.resolve();
+        expect(destroy).toHaveBeenCalledTimes(1);
+        const content = await fixture.files.readKey(file.fileKey);
+        expect(fixture.registry.hasLeases(connection.storageId)).toBe(true);
+        await new Promise<void>(resolve => { content.stream.once("close", resolve); content.stream.destroy(); });
+        expect(fixture.registry.hasLeases(connection.storageId)).toBe(false);
+    });
+    it("blocks deletion while a runtime lease exists and deletes an unused draft after release", async () => {
+        const snapshot = await fixture.configuration.snapshot();
+        const created = await fixture.configuration.create({ key: "spare", name: "Spare", provider: "local", locator: { rootId: "default", prefix: "spare" }, expectedConfigRevision: snapshot.configRevision }, "1");
+        const state = await fixture.configuration.snapshot(), connection = state.connections.find(item => item.storageId === created.storageId), revision = await fixture.db.getRepository(StorageRevision).findOneOrFail(created.revisionId);
+        const lease = await fixture.registry.acquire(connection, revision, "original");
+        await expect(fixture.configuration.remove(connection.storageId, state.configRevision)).rejects.toThrow("STORAGE_HAS_DEPENDENCIES");
+        lease.release();
+        await fixture.configuration.remove(connection.storageId, state.configRevision);
+        expect((await fixture.configuration.snapshot()).connections).toHaveLength(1);
     });
 });
 

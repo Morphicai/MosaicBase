@@ -26,3 +26,14 @@
 - 清理：脚本finally删除本次RustFS容器/独立数据卷、Core临时SQLite/媒体目录及转换manifest目录；未使用体验服务、Redis或云账号。
 - 实际启动发现并修正实体文件后缀：生产实体扫描要求`*.entity.ts`，模型现为`storage.entity.ts`。仅显式注册的DB测试不能证明完整AppModule启动；真实HTTP验收已补充这一边界。
 - P2部分控制逻辑及P3 journal基础随统一调用切换落地；它们仍按各自任务补充并发、故障、恢复和UI/生产验收，不据此提前勾选整个阶段。
+
+P1本地检查点：`dea66a2`。另已执行文章/站点9项HTTP回归、Admin 34项BFF回归、SDK使用约束与严格变更校验；均通过。未推送。
+
+## 配置控制、实例与多桶（P2 / 2.1–2.5）
+
+- `storage-configuration.spec.ts`：10项通过。根密钥缺失/错误拒绝，秘密只加密保存且普通回读无密文/明文，rootId/相对前缀/endpoint限制；未测试与失败修订不应用；探测清理失败保留精确journal；原子策略冲突与无隐式fallback；draining/disabled/影响确认；真实Local上传中轮换修订；实例退休与取消流释放；删除依赖；健康状态只改变投影、不改策略与state。
+- `node scripts/storage-schema-mysql-acceptance.mjs`：重新执行完整MySQL迁移/约束用例，并在两个独立MySQL连接池执行gate竞争。两者通过；并发陈旧编辑仅一个成功，另一个409。SQLite独立handle竞争另由配置套件覆盖。
+- `node scripts/storage-management-acceptance.mjs`扩展为11组通过：在真实RustFS不同桶写入**相同physical key、不同图片字节**，明确归属后分别经平台URL读出对应字节；实际双桶probe包含签名GET；管理/只读存储权限、伪造文章/品牌/client用途拒绝；存储操作审计回读无访问密钥、秘密或密文。
+- 实际来源：`dea66a2`加P2工作区，Core以Nest生产构建及其后TypeScript增量产物运行；macOS ARM64，RustFS仍为独立Linux ARM64的已有1.0.1验收镜像。候选Docker完整组合留给P5。
+- 本阶段仅临时数据库、随机凭据和独立RustFS卷，已由脚本清理；真实云账号、Zeabur、公网和其他CPU/多副本未验证。
+- Supabase S3入口与强制path-style按[官方认证文档](https://supabase.com/docs/guides/storage/s3/authentication)核对；[TLS变更公告](https://supabase.com/changelog/cbc-tls-ciphers-deprecated)已阅读，未据此声称云连接已经实测。未接触Supabase项目或执行云端请求。

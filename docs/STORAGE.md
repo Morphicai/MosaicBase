@@ -102,6 +102,8 @@ profile名称是示例，需在自己的mx-env配置中创建。该[验收脚本
 
 凭据通过授权POST写入，回读只提供已配置状态和修订身份；不回显密钥。部署变量仅用于空实例引导，已有连接使用加密快照。更换环境变量不等于在线轮换。根密钥应通过受保护环境注入，见[环境管理](ENVIRONMENT.md)。
 
+数据库已有托管凭据时，缺失或错误的存储根密钥会拒绝Core启动，避免启动一个无法读取已有对象的实例。定时健康检查每5分钟更新检查时间和健康投影，不自动改写连接状态、默认位置或用途规则。
+
 公开URL保持`/api/proxy/file/:fileKey`，不暴露物理bucket/objectKey。管理端认证读取为`/api/files/:id/content`；客户端为`/api/files/:id/client-content`，都支持`variant=thumbnail`。私有内容校验owner类型、realm和用户，响应为no-store。SDK见[platform-client](../packages/platform-client/README.md)。
 
 ## 已有媒体的明确归属转换

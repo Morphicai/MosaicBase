@@ -6,6 +6,7 @@ import { StorageCredential } from "./storage.entity";
 export interface StorageSecret { accessKeyId: string; secretAccessKey: string; sessionToken?: string; }
 @Injectable()
 export class StorageCredentialService {
+    assertConfigured(): void { this.key(); }
     private key(): Buffer {
         const value = process.env.MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY;
         if (!value || !/^[A-Za-z0-9+/]{43}=$/.test(value)) throw new ServiceUnavailableException("STORAGE_SECRET_KEY_REQUIRED");

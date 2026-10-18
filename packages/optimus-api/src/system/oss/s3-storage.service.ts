@@ -1,5 +1,5 @@
 import { Readable } from "stream";
-import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, HeadBucketCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { ObjectAddress, ObjectPut, ObjectStorageDriver, UncertainObjectWrite, assertObjectKey } from "./object-storage.driver";
 import { StorageLocator, StorageRuntimeOptions } from "./storage.entity";
@@ -26,6 +26,7 @@ export class S3StorageService implements ObjectStorageDriver {
     async head(input: ObjectAddress) { const value = await this.send(new HeadObjectCommand(this.address(input))); return { size: Number(value.ContentLength), contentType: value.ContentType || "application/octet-stream" }; }
     async getStream(input: ObjectAddress): Promise<Readable> { const value = await this.send(new GetObjectCommand(this.address(input))); if (!(value.Body instanceof Readable)) throw new Error("Unexpected object body"); return value.Body; }
     async delete(input: ObjectAddress): Promise<void> { await this.send(new DeleteObjectCommand(this.address(input))); }
+    async checkHealth(locationKind: ObjectAddress["locationKind"]): Promise<void> { const { Bucket } = this.address({ objectKey: "health", locationKind }); await this.send(new HeadBucketCommand({ Bucket })); }
     async presignGet(input: ObjectAddress, expiresIn: number): Promise<string> { return getSignedUrl(this.client, new GetObjectCommand(this.address(input)), { expiresIn }); }
     destroy(): void { this.client.destroy(); }
 }

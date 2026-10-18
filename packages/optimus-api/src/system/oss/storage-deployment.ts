@@ -35,7 +35,8 @@ export function validateStorageLocator(provider: FileStorageProvider, value: Sto
     return locator;
 }
 
-export function validateRuntime(value: StorageRuntimeOptions = {}): StorageRuntimeOptions {
+export function validateRuntime(value: StorageRuntimeOptions = {}, provider?: FileStorageProvider): StorageRuntimeOptions {
     if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(key => key !== "forcePathStyle") || (value.forcePathStyle !== undefined && typeof value.forcePathStyle !== "boolean")) throw new BadRequestException("INVALID_STORAGE_RUNTIME_OPTIONS");
+    if (provider === "supabase" && value.forcePathStyle === false) throw new BadRequestException("SUPABASE_REQUIRES_PATH_STYLE");
     return { ...value };
 }

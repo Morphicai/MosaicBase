@@ -80,6 +80,7 @@ module.exports = {
     testMatch: [
         "**/oss/storage-runtime.spec.ts",
         "**/oss/storage-configuration.spec.ts",
+        "**/oss/storage-cas-mysql.spec.ts",
         "**/oss/storage-operation.spec.ts",
         "**/oss/s3-storage.service.spec.ts",
         "**/oss/aliyun-oss.service.spec.ts",

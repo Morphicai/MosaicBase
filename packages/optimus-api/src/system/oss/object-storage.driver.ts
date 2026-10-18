@@ -13,6 +13,7 @@ export interface ObjectStorageDriver {
     head(input: ObjectAddress): Promise<ObjectHead>;
     getStream(input: ObjectAddress): Promise<Readable>;
     delete(input: ObjectAddress): Promise<void>;
+    checkHealth?(location: LocationKind): Promise<void>;
     presignGet?(input: ObjectAddress, expiresIn: number): Promise<string>;
     destroy?(): void;
 }

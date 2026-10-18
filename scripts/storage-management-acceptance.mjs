@@ -9,11 +9,12 @@ import { tmpdir } from "node:os";
 
 // Real Core/guards/migrations + an isolated RustFS container. No checkout .env or experience data.
 const root = resolve(import.meta.dirname, ".."), requireCore = createRequire(join(root, "packages/optimus-api/package.json"));
-const { S3Client, CreateBucketCommand, HeadObjectCommand } = requireCore("@aws-sdk/client-s3");
+const { S3Client, CreateBucketCommand, PutObjectCommand } = requireCore("@aws-sdk/client-s3");
 const sharp = requireCore("sharp");
 const { TEST_ADMIN_ACCOUNT: account, TEST_ADMIN_PASSWORD: password } = requireCore("./dist/src/shared/testing/credentials.js");
 const name = `mosaic-storage-management-${process.pid}`, volume = name + "-data";
 const accessKeyId = randomBytes(16).toString("hex"), secretAccessKey = randomBytes(32).toString("base64url");
+const encryptionKey = randomBytes(32).toString("base64");
 let core, s3;
 const checks = [], pending = new Map();
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -43,7 +44,7 @@ try {
     for (const Bucket of ["mosaic-first", "mosaic-first-thumbnails", "mosaic-second"]) await s3.send(new CreateBucketCommand({ Bucket }));
     const ready = new Promise((yes, no) => {
         const timer = setTimeout(() => no(new Error("Isolated Core startup timed out")), 60000);
-        core = fork(join(root, "examples/mosaic-shell/scripts/isolated-core.cjs"), [], { cwd: join(root, "packages/optimus-api"), stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...process.env, MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY: randomBytes(32).toString("base64"), MOSAIC_STORAGE_ALLOWED_ENDPOINTS: JSON.stringify([endpoint]) } });
+        core = fork(join(root, "examples/mosaic-shell/scripts/isolated-core.cjs"), [], { cwd: join(root, "packages/optimus-api"), stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...process.env, MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY: encryptionKey, MOSAIC_STORAGE_ALLOWED_ENDPOINTS: JSON.stringify([endpoint]) } });
         core.on("message", message => {
             if (message.type === "ready") { clearTimeout(timer); yes(message.port); }
             else if (message.type === "failure") { clearTimeout(timer); no(new Error("Isolated Core startup failed: " + message.error)); }
@@ -83,6 +84,25 @@ try {
         assert.equal(firstFile.storageId, first.storageId); assert.equal(secondFile.storageId, second.storageId);
         for (const file of [localFile, firstFile, secondFile]) { const response = await fetch(new URL(file.url, base)); assert.equal(response.status, 200); assert.equal(digest(Buffer.from(await response.arrayBuffer())), digest(image)); }
     });
+    await check("identical physical keys in two real RustFS buckets retain different platform identities and bytes", async () => {
+        const other = await sharp({ create: { width: 12, height: 8, channels: 3, background: "#d04f38" } }).png().toBuffer(), key = "legacy/same-physical-key-" + randomUUID();
+        const sources = [];
+        for (const [storage, Bucket, bytes] of [[first, "mosaic-first", image], [second, "mosaic-second", other]]) {
+            await s3.send(new PutObjectCommand({ Bucket, Key: key, Body: bytes, ContentType: "image/png" }));
+            sources.push(await command({ action: "storage-legacy-fixture", storageId: storage.storageId, objectKey: key, bytes: bytes.toString("base64") }));
+        }
+        const directory = mkdtempSync(join(tmpdir(), "mosaic-storage-multi-map-"));
+        try {
+            const env = { ...process.env, DATABASE_PROVIDER: "sqlite", SQLITE_DATABASE_PATH: sources[0].databasePath, STORAGE_DATA_DIR: sources[0].mediaRoot, MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY: encryptionKey, MOSAIC_STORAGE_ALLOWED_ENDPOINTS: JSON.stringify([endpoint]) };
+            delete env.MOSAIC_STORAGE_LOCAL_ROOTS;
+            const cli = (...args) => { const result = spawnSync(process.execPath, [join(root, "packages/optimus-api/scripts/storage-inventory.cjs"), ...args], { env, encoding: "utf8" }); assert.equal(result.status, 0); return JSON.parse(result.stdout); };
+            const inventory = cli("inventory"), manifest = join(directory, "manifest.json");
+            writeFileSync(manifest, JSON.stringify(sources.map(source => ({ fileId: source.fileId, recordFingerprint: inventory.records.find(item => Number(item.fileId) === Number(source.fileId)).recordFingerprint, storageId: source.storageId, ownerKind: "admin", ownerRealm: null, objects: [{ variant: "original", locationKind: "original", fileKey: source.fileKey, objectKey: key, contentType: "image/png", size: source.size, checksum: source.checksum }] }))), { mode: 0o600 });
+            assert.deepEqual(cli("apply", manifest, "--apply"), { applied: 2 });
+            for (const source of sources) { const response = await fetch(new URL(source.url, base)); assert.equal(response.status, 200); assert.equal(digest(Buffer.from(await response.arrayBuffer())), source.checksum); }
+            assert.notEqual(sources[0].checksum, sources[1].checksum);
+        } finally { rmSync(directory, { recursive: true, force: true }); }
+    });
     await check("private media needs the real owner session and storage configuration needs a separate permission", async () => {
         assert.equal(privateFile.url, "");
         const response = await fetch(new URL(privateFile.contentUrl, base), { headers: { Authorization: token } });
@@ -96,11 +116,26 @@ try {
         assert.equal((await api("system/storage/configuration", "GET", undefined, editorToken)).response.status, 403);
         assert.equal((await api(`files/${privateFile.id}/content`, "GET", undefined, editorToken)).response.status, 403);
         assert.equal((await api(`files/${privateFile.id}/client-content`, "GET", undefined, token)).response.status, 401);
+        for (const purpose of ["article-image", "site-brand", "client-media"]) {
+            const form = new FormData(); form.set("file", new Blob([image], { type: "image/png" }), "forged.png");
+            form.set("business", "forged"); form.set("purpose", purpose); form.set("uploadId", randomUUID());
+            assert.equal((await api("files/upload", "POST", form, editorToken)).response.status, 403);
+        }
+        await command({ action: "permissions", perms: ["platform:storage:read"] });
+        assert.equal((await api("system/storage/configuration", "GET", undefined, editorToken)).response.status, 200);
+        assert.equal((await api("system/storage/connections", "POST", { key: "unauthorized", name: "Denied", provider: "local", locator: { rootId: "default", prefix: "" }, expectedConfigRevision: 0 }, editorToken)).response.status, 403);
     });
     await check("same upload id returns the same file and the configuration never echoes credentials", async () => {
         const uploadId = randomUUID(), one = await upload("public", uploadId), two = await upload("public", uploadId);
         assert.equal(one.id, two.id);
         const serialized = JSON.stringify((await api("system/storage/configuration")).body);
+        for (const value of [accessKeyId, secretAccessKey, "ciphertext", "secretAccessKey"]) assert(!serialized.includes(value));
+    });
+    await check("storage audit records only safe actor/target/action summaries", async () => {
+        const audit = await api("operation-log/list?module=storage&page=1&pageSize=100");
+        assert.equal(audit.response.status, 200);
+        assert(audit.body.data.list.some(item => item.module === "storage" && item.action === "create"));
+        const serialized = JSON.stringify(audit.body);
         for (const value of [accessKeyId, secretAccessKey, "ciphertext", "secretAccessKey"]) assert(!serialized.includes(value));
     });
     await check("Core restart preserves connection policy and actual image bytes", async () => {

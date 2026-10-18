@@ -120,11 +120,13 @@ async function start(port = 0) {
                 const { StorageConnection } = requireCore("system/oss/storage.entity");
                 const { OssEntity } = requireCore("system/oss/oss.entity");
                 const { publicFileUrl } = requireCore("system/oss/file-key");
-                const storage = await connection.getRepository(StorageConnection).findOneOrFail({ provider: "local" });
-                const bytes = Buffer.from(message.bytes, "base64"), objectKey = "legacy/" + crypto.randomUUID(), fileKey = "legacy/中文/%2F/" + crypto.randomUUID();
-                fs.mkdirSync(path.join(mediaRoot, "legacy"), { recursive: true });
-                fs.writeFileSync(path.join(mediaRoot, objectKey), bytes, { mode: 0o600 });
-                const file = await connection.getRepository(OssEntity).save({ status: "unbound", storageId: null, ownerKind: null, ownerRealm: null, userId: String(admin.id), userAccount: admin.account, accessType: "public", url: publicFileUrl(fileKey) + "?provider=local", thumbnail_url: "", ossKey: fileKey, fileKey, originalName: "legacy.png", size: bytes.length, type: "image/png", business: "legacy", location: "", storageProvider: "local" });
+                const storage = await connection.getRepository(StorageConnection).findOneOrFail(message.storageId ? { storageId: message.storageId } : { provider: "local" });
+                const bytes = Buffer.from(message.bytes, "base64"), objectKey = message.objectKey || "legacy/" + crypto.randomUUID(), fileKey = "legacy/中文/%2F/" + crypto.randomUUID();
+                if (storage.provider === "local") {
+                    fs.mkdirSync(path.join(mediaRoot, "legacy"), { recursive: true });
+                    fs.writeFileSync(path.join(mediaRoot, objectKey), bytes, { mode: 0o600 });
+                }
+                const file = await connection.getRepository(OssEntity).save({ status: "unbound", storageId: null, ownerKind: null, ownerRealm: null, userId: String(admin.id), userAccount: admin.account, accessType: "public", url: publicFileUrl(fileKey), thumbnail_url: "", ossKey: fileKey, fileKey, originalName: "legacy.png", size: bytes.length, type: "image/png", business: "legacy", location: "", storageProvider: storage.provider });
                 data = { fileId: file.id, storageId: storage.storageId, fileKey, url: file.url, objectKey, size: bytes.length, checksum: crypto.createHash("sha256").update(bytes).digest("hex"), mediaRoot, databasePath: process.env.SQLITE_DATABASE_PATH };
             } else if (message.action === "media-inventory") {
                 if (!mediaRoot) throw Error("Local media is not configured");

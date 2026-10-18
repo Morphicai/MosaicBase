@@ -41,7 +41,10 @@ export class StorageController {
     private async mutation(action: string, req: any, target: string, work: () => Promise<unknown>) {
         try {
             const result = await work();
-            await this.audit.createLog({ module: "storage", action, description: `Storage ${action}`, userId: String(req.user.id), afterData: { target }, status: "success" });
+            const value = result && typeof result === "object" ? result as Record<string, unknown> : {};
+            const ids = Object.fromEntries(["storageId", "revisionId", "operationId"].filter(key => typeof value[key] === "string" && /^[a-f0-9-]{36}$/.test(value[key] as string)).map(key => [key, value[key]]));
+            const failed = value.passed === false || value.cleanupPending === true || value.complete === false;
+            await this.audit.createLog({ module: "storage", action, description: `Storage ${action}`, userId: String(req.user.id), afterData: { target: ids.storageId || target, ...ids, ...(Number.isInteger(value.configRevision) ? { configRevision: value.configRevision } : {}) }, status: failed ? "failed" : "success", ...(failed ? { errorMessage: "STORAGE_CONTROL_RESULT_REQUIRES_ATTENTION" } : {}) });
             return ResultData.ok(result);
         } catch (error) {
             await this.audit.createLog({ module: "storage", action, description: `Storage ${action}`, userId: String(req.user.id), afterData: { target }, status: "failed", errorMessage: "STORAGE_CONTROL_OPERATION_FAILED" });
