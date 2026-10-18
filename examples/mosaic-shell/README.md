@@ -43,7 +43,7 @@ Node在启动时用服务身份/grant/owner读取正式bootstrap，并保存同�
 
 页面用每请求Node Auth SDK输出服务器身份，再用选定browser实例接续；AuthUI只接收该实例。退出/切换身份重新建立Shell，清旧用户缓存，保留当前应用公共偏好。续期只在 `/auth` 的可写Proxy边界执行，返回的Cookie同时交给本次SSR和浏览器。Auth API代理保留多条Set-Cookie并验证写入Origin。公开 `/` 及词条代理不携带用户凭据，也不调用Auth。
 
-认证适配器/身份范围和失败处理见[AuthSDK](../../packages/auth-sdk/README.md)；当前参考站点仍有显式旧装配，尚未完成P4全站迁移。
+认证适配器/身份范围和失败处理见[AuthSDK](../../packages/auth-sdk/README.md)。[Mosaic Site](../../packages/mosaic-site/README.md) 是基于 Shell 的默认主站；本工程只演示最小接入，不承载官网页面。
 
 ## Isolated acceptance
 
@@ -53,7 +53,7 @@ Core需有与当前源码对应的编译产物，可先执行其build；已有�
 node examples/mosaic-shell/scripts/acceptance.mjs
 ```
 
-验收创建独立Core/SQLite、Node MF、Next production消费者及后台，执行Setup/管理员登录、真实词条API、后台登记/替换、新能力、只读拒绝、分端授权、启停和Core/宿主重启。结束关闭自建进程并移除临时SQLite/媒体/日志。Core忽略本机.env，只生成本次测试凭据。验证码使用既有隔离测试机制，不表示production认证已验收；不修改体验库/账号/媒体。
+验收创建独立Core/SQLite、Node MF、Next production消费者及后台，执行Setup/管理员登录、真实词条API、后台登记/替换、新能力、只读拒绝、分端授权、启停和Core/宿主重启。结束关闭自建进程并移除临时SQLite/媒体/日志。Core忽略本机.env，只生成本次测试凭据，管理员登录执行真实保护策略；无固定验证码和登录旁路。不修改体验库/账号/媒体。
 
 后台验收需先使用独立输出目录构建，避免覆盖日常开发产物：
 
@@ -76,7 +76,7 @@ node examples/mosaic-shell/scripts/mysql-acceptance.cjs
 pnpm --filter @mosaic-base/shell-example typecheck
 ```
 
-覆盖契约扩展与错误方法/未知能力拒绝。完整站点、Notes业务及生产部署范围见[实施计划](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/implementation-plan.md)验收。
+覆盖契约扩展与错误方法/未知能力拒绝。主站、Notes业务和生产组合分别已有[验收记录](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)；仓库外制品与公网部署仍需独立验收。
 
 
 Auth/MF验收使用另一组临时SQLite、账号和会话：

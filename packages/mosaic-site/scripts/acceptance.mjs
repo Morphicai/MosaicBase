@@ -3,13 +3,15 @@ import { fork, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { createServer as createHttpServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { mkdir, writeFile, rm } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { cp, mkdir, readFile, readdir, writeFile, rm, symlink } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
 import { once } from 'node:events';
 import { randomBytes, randomUUID, createHmac, createHash } from 'node:crypto';
 import { provisionReferenceSite } from '../../../scripts/lib/reference-site-fixture.mjs';
 
-const root = resolve(import.meta.dirname, '../../..'), artifacts = resolve(import.meta.dirname, '../artifacts/p4');
+const root = resolve(import.meta.dirname, '../../..'), artifacts = resolve(import.meta.dirname, '../artifacts/site-shell-closure');
+const staging = resolve(root, 'packages', '.mosaic-site-acceptance-' + randomUUID());
+const siteDirectory = staging, portalDirectory = resolve(root, 'packages', '.mosaic-portal-acceptance-' + randomUUID());
 await mkdir(artifacts, { recursive: true });
 const requireRoot = createRequire(resolve(root, 'package.json')), requireCore = createRequire(resolve(root, 'packages/optimus-api/package.json'));
 const { chromium } = requireRoot('playwright');
@@ -34,6 +36,42 @@ async function api(path, { method = 'GET', body, token = adminToken } = {}) {
   const result = await response.json(); assert(response.ok && result.code === 200, `${method} ${path}: HTTP ${response.status} ${result.message || result.msg || ''}`); return result.data;
 }
 function signPreview(articleId) { const body = JSON.stringify({ articleId: String(articleId), expiresAt: Date.now() + 60000 }); return Buffer.from(body).toString('base64url') + '.' + createHmac('sha256', previewSecret).update(body).digest('base64url'); }
+async function buildIsolatedSite() {
+  await mkdir(siteDirectory, { recursive: true, mode: 0o700 });
+  const source = resolve(root, 'packages/mosaic-site');
+  // Next always reads env files in its app directory. Copy only known source files.
+  for (const name of ['src', 'test', 'public', 'package.json', 'tsconfig.json', 'next-env.d.ts', 'next.config.ts', 'postcss.config.mjs']) {
+    await cp(join(source, name), join(siteDirectory, name), { recursive: true });
+  }
+  await symlink(join(source, 'node_modules'), join(siteDirectory, 'node_modules'), 'dir');
+  await rm(join(siteDirectory, 'public/mf'), { recursive: true, force: true });
+  for (const [producer, pkg] of [['shell', 'shell'], ['content', 'client-sdk'], ['auth', 'auth-sdk']]) {
+    await cp(resolve(root, 'packages', pkg, 'dist/mf/browser'), join(siteDirectory, 'public/mf', producer), { recursive: true });
+  }
+  const nextRequire = createRequire(join(siteDirectory, 'package.json'));
+  const build = spawn(process.execPath, [nextRequire.resolve('next/dist/bin/next'), 'build', '--webpack'], {
+    cwd: siteDirectory, env: { ...environment, NODE_ENV: 'production' }, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = ''; build.stdout.on('data', data => { output += data; }); build.stderr.on('data', data => { output += data; });
+  const [code] = await once(build, 'exit');
+  await writeFile(resolve(artifacts, 'site-build.log'), output);
+  assert.equal(code, 0, 'Isolated production site build failed; inspect site-build.log');
+  // Exercise the actual default Portal custom-server composition against that clean app.
+  await mkdir(portalDirectory, { recursive: true, mode: 0o700 });
+  const portalSource = resolve(root, 'packages/optimus-next');
+  for (const name of ['dist', 'package.json']) await cp(join(portalSource, name), join(portalDirectory, name), { recursive: true });
+  await mkdir(join(portalDirectory, 'node_modules/@mosaic-base'), { recursive: true });
+  for (const entry of await readdir(join(portalSource, 'node_modules'))) {
+    if (entry === '@mosaic-base') continue;
+    await symlink(join(portalSource, 'node_modules', entry), join(portalDirectory, 'node_modules', entry), 'dir');
+  }
+  for (const entry of await readdir(join(portalSource, 'node_modules/@mosaic-base'))) {
+    await symlink(entry === 'reference-site' ? siteDirectory : join(portalSource, 'node_modules/@mosaic-base', entry),
+      join(portalDirectory, 'node_modules/@mosaic-base', entry), 'dir');
+  }
+  assert(!(await readdir(siteDirectory)).some(name => name.startsWith('.env')));
+  return JSON.parse(await readFile(join(siteDirectory, 'package.json'), 'utf8')).name;
+}
 try {
   port = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Core startup timed out')), 90000);
@@ -70,7 +108,10 @@ try {
   await api(`auth/control/connections/${source.sourceKey}/status`, { method: 'POST', body: { enabled: true } });
   await api('auth/control/realms/default-client/connections', { method: 'POST', body: { connectionId: String(source.source.connectionId), enabled: true, isDefault: true } });
   const runtimeEnvironment = { ...environment, ...application.environment, NODE_ENV: 'production', PORT: new URL(origin).port, MOSAIC_LISTEN_HOST: '127.0.0.1' };
-  portal = spawn(process.execPath, [resolve(root, 'packages/optimus-next/dist/main.js')], { cwd: root, env: runtimeEnvironment, stdio: ['ignore', 'pipe', 'pipe'] });
+  await check('current reference site builds without checkout env and runs in the actual default Portal composition', async () => {
+    assert.equal(await buildIsolatedSite(), '@mosaic-base/reference-site');
+  });
+  portal = spawn(process.execPath, [join(portalDirectory, 'dist/main.js')], { cwd: staging, env: runtimeEnvironment, stdio: ['ignore', 'pipe', 'pipe'] });
   portal.stdout.on('data', value => { logs += value; }); portal.stderr.on('data', value => { logs += value; });
   for (let i = 0; i < 100; i++) {
     if (portal.exitCode !== null) throw new Error('Portal exited; inspect acceptance log');
@@ -143,10 +184,65 @@ try {
   await check('optional browser MF failure retains published SSR and explicit retry loads the selected capability', async () => {
     const fresh = await browser.newContext(), broken = await fresh.newPage();
     await broken.route('**/mf/shell/mf-manifest.json', route => route.fulfill({ status: 503, body: 'unavailable' }));
-    await broken.goto(origin + '/en-US/blog/layered-composition'); await broken.getByRole('button', { name: 'Retry capabilities' }).waitFor();
+    await broken.goto(origin + '/en-US/blog/layered-composition'); await broken.getByRole('button', { name: 'Reconnect', exact: true }).waitFor();
     assert((await broken.locator('body').innerText()).includes('Private draft composition v2'));
-    await broken.unroute('**/mf/shell/mf-manifest.json'); await broken.getByRole('button', { name: 'Retry capabilities' }).click();
-    await broken.getByRole('button', { name: 'Retry capabilities' }).waitFor({ state: 'hidden' }); await fresh.close();
+    await broken.unroute('**/mf/shell/mf-manifest.json'); await broken.getByRole('button', { name: 'Reconnect', exact: true }).click();
+    await broken.getByTestId('site-capability-notice').waitFor({ state: 'hidden' }); await fresh.close();
+  });
+  await check('Chinese dark mobile Shell failure is safe, keyboard-retryable and prevents overlapping restarts', async () => {
+    const fresh = await browser.newContext({ viewport: { width: 360, height: 780 } }), broken = await fresh.newPage();
+    let mode = 'failed', manifestCalls = 0, release, signalPending;
+    await broken.addInitScript(() => localStorage.setItem('optimus-theme', 'dark'));
+    await broken.route('**/mf/shell/mf-manifest.json', async route => {
+      manifestCalls++;
+      if (mode === 'failed') return route.fulfill({ status: 503, body: 'unavailable' });
+      if (mode === 'pending') await new Promise(resolve => { release = resolve; signalPending?.(); });
+      return route.continue();
+    });
+    try {
+      await broken.goto(origin + '/docs/sdk/i18n?locale=zh-CN');
+      // First capture the current UI; this fails on the original English/internal-error banner.
+      await broken.getByRole('alert').first().waitFor();
+      await broken.screenshot({ path: resolve(artifacts, 'runtime-failure-zh-dark-mobile.png'), fullPage: true });
+      const notice = broken.getByRole('alert').filter({ hasText: '部分交互暂不可用' });
+      await notice.waitFor();
+      const message = await notice.innerText(); assert(!/127\.0\.0\.1|mf-manifest|HTTP 503|MF manifest/.test(message));
+      assert.equal(await broken.locator('html').getAttribute('class').then(value => value.includes('dark')), true);
+      assert((await broken.getByTestId('documentation-article').innerText()).includes('多语言'));
+      assert(await broken.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      const retry = notice.getByRole('button', { name: '重新连接', exact: true });
+      mode = 'pending'; const before = manifestCalls;
+      const pendingRequest = new Promise(resolve => { signalPending = resolve; });
+      await retry.focus(); await broken.keyboard.press('Enter');
+      await broken.waitForFunction(() => document.querySelector('[data-testid=site-capability-notice]')?.getAttribute('aria-busy') === 'true');
+      const busy = broken.getByRole('button', { name: '正在连接…', exact: true });
+      assert.equal(await busy.isDisabled(), true);
+      await pendingRequest;
+      await broken.keyboard.press('Enter'); await broken.keyboard.press('Enter');
+      assert.equal(manifestCalls - before, 1);
+      await broken.screenshot({ path: resolve(artifacts, 'runtime-retrying-zh-dark-mobile.png'), fullPage: true });
+      mode = 'ready'; release();
+      await broken.getByRole('button', { name: '正在连接…', exact: true }).waitFor({ state: 'hidden' });
+      await broken.getByTestId('sdk-i18n-client-value').filter({ hasText: 'MF 搜索更新' }).waitFor();
+      assert.equal(await broken.getByTestId('site-capability-notice').count(), 0);
+      await broken.screenshot({ path: resolve(artifacts, 'runtime-recovered-zh-dark-mobile.png'), fullPage: true });
+    } finally { release?.(); await fresh.close(); }
+  });
+  await check('domain MF loading failure preserves SSR and reconnect reads real browser translations', async () => {
+    const fresh = await browser.newContext(), broken = await fresh.newPage();
+    try {
+      await broken.route('**/mf/content/mf-manifest.json', route => route.fulfill({ status: 503, body: 'unavailable' }));
+      await broken.goto(origin + '/docs/sdk/i18n');
+      await broken.getByRole('button', { name: 'Reconnect', exact: true }).waitFor();
+      assert.equal(await broken.getByTestId('sdk-i18n-value').filter({ visible: true }).innerText(), 'MF search v2');
+      const notice = broken.getByTestId('site-capability-notice');
+      assert(!(await notice.innerText()).includes('/mf/'));
+      await broken.screenshot({ path: resolve(artifacts, 'runtime-domain-failure-en-desktop.png'), fullPage: true });
+      await broken.unroute('**/mf/content/mf-manifest.json');
+      await notice.getByRole('button', { name: 'Reconnect', exact: true }).click();
+      await broken.getByTestId('sdk-i18n-client-value').filter({ hasText: 'MF search v2' }).waitFor();
+      await notice.waitFor({ state: 'hidden' });
+    } finally { await fresh.close(); }
   });
   await check('selected Auth MF signs in and profile uses platform identity; two-tab logout removes private data', async () => {
     const userPassword = randomBytes(20).toString('hex');
@@ -182,14 +278,18 @@ try {
     const blockedPage = await blockedContext.newPage();
     await blockedPage.route('**/mf/auth/mf-manifest.json', route => route.fulfill({ status: 503, body: 'unavailable' }));
     await blockedPage.goto(origin + '/en-US/blog/layered-composition');
-    await blockedPage.getByRole('button', { name: 'Retry capabilities' }).waitFor();
+    await blockedPage.getByRole('button', { name: 'Reconnect', exact: true }).waitFor();
     const visible = await blockedPage.locator('body').innerText(); assert(visible.includes('Private draft composition v2')); assert(!visible.includes('site_visitor'));
+    await blockedPage.unroute('**/mf/auth/mf-manifest.json');
+    await blockedPage.getByRole('button', { name: 'Reconnect', exact: true }).click();
+    await blockedPage.getByTestId('site-capability-notice').waitFor({ state: 'hidden' });
+    await blockedPage.goto(origin + '/profile'); await blockedPage.getByRole('heading', { name: 'site_visitor', exact: true }).waitFor();
     await blockedContext.close();
   });
   await check('reference site starts independently and the server-only ingress can select its external renderer', async () => {
     const sitePort = await freePort(), nextRequire = createRequire(resolve(root, 'packages/mosaic-site/package.json'));
     independent = spawn(process.execPath, [nextRequire.resolve('next/dist/bin/next'), 'start', '-p', String(sitePort), '-H', '127.0.0.1'], {
-      cwd: resolve(root, 'packages/mosaic-site'), env: runtimeEnvironment, stdio: ['ignore', 'pipe', 'pipe'],
+      cwd: siteDirectory, env: runtimeEnvironment, stdio: ['ignore', 'pipe', 'pipe'],
     });
     independent.stdout.on('data', value => { logs += value; }); independent.stderr.on('data', value => { logs += value; });
     const siteOrigin = `http://127.0.0.1:${sitePort}`;
@@ -209,7 +309,7 @@ try {
   await check('documentation search/keyboard/TOC/mobile/theme and site locale soft navigation remain interactive', async () => {
     // Keep the real public 120/minute limiter intact; do not exhaust it with back-to-back suites.
     const remainingWindow = Math.max(0, 61_000 - (Date.now() - firstPageAt));
-    if (remainingWindow) await new Promise(resolve => setTimeout(resolve, remainingWindow));
+    for (let left = remainingWindow; left > 0; left -= 30000) await new Promise(resolve => setTimeout(resolve, Math.min(left, 30000)));
     for (const script of ['documentation-acceptance.mjs', 'locale-navigation-acceptance.mjs']) {
       const runner = spawn(process.execPath, [resolve(import.meta.dirname, script), origin], { cwd: root, env: runtimeEnvironment, stdio: ['ignore', 'pipe', 'pipe'] });
       let output = ''; runner.stdout.on('data', value => { output += value; }); runner.stderr.on('data', value => { output += value; });
@@ -226,4 +326,6 @@ finally {
   if (zone) { zone.closeAllConnections(); await new Promise(resolve => zone.close(resolve)); }
   for (const process of [portal, independent]) if (process && process.exitCode === null) { process.kill('SIGTERM'); await once(process, 'exit'); }
   await application?.close(); if (core.exitCode === null) { try { await command('stop'); } catch { core.kill('SIGTERM'); } }
+  await rm(staging, { recursive: true, force: true });
+  await rm(portalDirectory, { recursive: true, force: true });
 }

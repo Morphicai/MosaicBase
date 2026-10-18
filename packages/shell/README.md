@@ -1,6 +1,6 @@
 # Mosaic Shell
 
-独立无头宿主：按应用映射加载MF SDK，复用当前作用域实例并在结束时释放。基础http/storage可选，领域能力由独立MF提供。基础运行、后台MF配置/分端bootstrap和Auth MF接线已交付；参考站点已独立消费 MF；Notes/Zone与新部署组合按后续阶段推进。
+独立无头宿主：按应用映射加载MF SDK，复用当前作用域实例并在结束时释放。基础http/storage可选，领域能力由独立MF提供。Mosaic Site 主站和 Notes 业务已通过 browser/Node MF 消费能力；后台维护模块及应用映射，Portal 提供服务端接入。仓库外制品交付和真实公网部署的边界见[应用接入](../../docs/APPLICATIONS.md)。
 
 仓库根执行：
 

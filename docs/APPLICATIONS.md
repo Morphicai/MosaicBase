@@ -4,6 +4,8 @@ Mosaic Base通过SDK/HTTP和服务目录承载独立应用。当前可复用入�
 
 Mosaic Shell作为MF提供者/组装者和统一SDK入口的边界，见[架构](../openspec/changes/archive/2026-10-17-headless-capability-foundation/architecture.md)与[设计](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md)。独立[最小宿主](../examples/mosaic-shell/README.md)、[参考站点](../packages/mosaic-site/README.md)和Notes已消费正式分端配置与MF；标准部署组合见[自部署指南](SELF_HOSTING.md)，Notes按可选编排加入。
 
+默认主站是 Mosaic Site，页面通过 Mosaic Shell 消费能力。Notes 用于展示独立业务和自有数据，Shell Example 用于展示最小宿主，均不是主站的替代品。Portal 是服务端接入层，不提供业务页面；默认与主站组合为一个进程，也支持独立 renderer。
+
 ## 数据与能力边界
 
 | 内容 | 归属与消费方式 |

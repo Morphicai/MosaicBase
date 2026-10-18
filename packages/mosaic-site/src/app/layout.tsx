@@ -58,7 +58,7 @@ export default async function RootLayout({
           mcpUrl="ws://127.0.0.1:47729/ws"
         />}
         <ThemeProvider defaultTheme="auto" storageKey="optimus-theme">
-          <SiteRuntime bootstrap={bootstrap} realmKey={realmKey} initialState={initialState} initialConfig={publicConfig?.data || undefined}>
+          <SiteRuntime bootstrap={bootstrap} realmKey={realmKey} initialState={initialState} initialConfig={publicConfig?.data || undefined} defaultLanguage={site?.language}>
             <LayoutClient site={site}>
               {children}
             </LayoutClient>

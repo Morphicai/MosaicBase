@@ -30,6 +30,10 @@ export interface UiText {
   profile: string;
   settings: string;
   loading: string;
+  capabilitiesUnavailable: string;
+  capabilitiesReconnecting: string;
+  capabilitiesRetry: string;
+  capabilitiesRetrying: string;
   openMenu: string;
   closeMenu: string;
   language: string;
@@ -74,6 +78,10 @@ const ZH: UiText = {
   profile: '个人中心',
   settings: '设置',
   loading: '加载中…',
+  capabilitiesUnavailable: '部分交互暂不可用，页面内容仍可浏览。请重新连接后再试。',
+  capabilitiesReconnecting: '正在重新连接，页面内容仍可浏览。',
+  capabilitiesRetry: '重新连接',
+  capabilitiesRetrying: '正在连接…',
   openMenu: '打开菜单',
   closeMenu: '关闭菜单',
   language: '语言',
@@ -112,6 +120,10 @@ const EN: UiText = {
   profile: 'Profile',
   settings: 'Settings',
   loading: 'Loading...',
+  capabilitiesUnavailable: 'Some interactions are unavailable. You can keep reading while you reconnect.',
+  capabilitiesReconnecting: 'Reconnecting. You can keep reading this page.',
+  capabilitiesRetry: 'Reconnect',
+  capabilitiesRetrying: 'Connecting…',
   openMenu: 'Open menu',
   closeMenu: 'Close menu',
   language: 'Language',
