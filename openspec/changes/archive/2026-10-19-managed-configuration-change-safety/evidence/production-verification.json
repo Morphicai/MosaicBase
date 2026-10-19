@@ -1,0 +1,63 @@
+{
+  "checks": [
+    "default Compose declares exactly Core, Portal and Admin with no infrastructure service",
+    "missing production configuration fails with key names before creating containers",
+    "core image has non-root runtime, required modules and no local environment/database sentinels",
+    "portal image has non-root runtime, required modules and no local environment/database sentinels",
+    "admin image has non-root runtime, required modules and no local environment/database sentinels",
+    "fresh production Compose is healthy with actual migrations and no installation record",
+    "production administration does not inject a localhost Harness connection",
+    "empty-volume Setup creates a self-chosen administrator and closes installation",
+    "production failure threshold requires a real calculation proof",
+    "real calculation login returns a safe authenticated administrator without fixed test credentials",
+    "production service probes use configured container addresses and internal authentication",
+    "the production local adapter reports actual storage health",
+    "current production containers retain Local and two RustFS buckets, route purposes and serve exact image/thumbnail bytes",
+    "production storage disable confirms the affected count and restore reuses existing object locations",
+    "actual RustFS objects remain private and the running storage process has dropped root",
+    "production local uploads generate real public and protected thumbnails",
+    "candidate publication protects referenced Local and RustFS originals from deletion",
+    "production content and real public media reach anonymous SDK/SSR consumers while private media stays protected",
+    "same production admin image uses its runtime public origin for a real authorized draft preview",
+    "production bilingual documentation describes the delivered Shell, Notes and split MF deployment",
+    "candidate content commands reject missing and stale publication inputs without switching public bytes",
+    "candidate retries return original creation/save acknowledgements and preserve a newer draft",
+    "candidate preview binds exact snapshot and language while normal anonymous reads retain their public version",
+    "candidate explicit publication switches to the confirmed snapshot",
+    "candidate translation creation chooses a slug once and replays the confirmed source snapshot without publishing it",
+    "production browser consumes selected Auth MF for real password login and safe identity",
+    "browser bootstrap and MF chunks use public HTTPS paths; Node distributions stay on the private Core network",
+    "candidate images enforce captured word/site/MF revisions and signed language confirmation",
+    "retained SQLite, Local marker and RustFS volumes preserve saved policy, private access and actual SDK results after container replacement",
+    "retained production volumes preserve content revisions, original command receipts and fixed preview snapshots after container replacement",
+    "retained production volumes preserve word/site/MF control revisions and administrator-selected mappings; signed confirmation and stale-write rejection survive replacement",
+    "recreated production containers preserve administrator settings translations published version and exact image bytes"
+  ],
+  "baseCommit": "3493797cf61b6d1ed46666d4b653fedce5016bf8",
+  "patchHashes": {},
+  "acceptanceScriptHashes": {
+    "scripts/production-install-acceptance.mjs": "0b86becf102e9712ee2e2963d4962971a417000da01ff42284168dba2212171f",
+    "scripts/lib/storage-production-cases.mjs": "93615b4184004c7f5801aff698f4b1522a63e5dc39fcaa97ad24d526207d4b8c",
+    "scripts/lib/content-production-cases.mjs": "6268ffd56b8b4fda3b387b47c6395b913f3a360728ac8a012d57a1236e3515d6"
+  },
+  "imagePrefix": "mosaic-acceptance-413dea25",
+  "composeProject": "mosaic-install-509e8d8c",
+  "platform": "linux/arm64",
+  "database": "sqlite",
+  "storage": "local + current RustFS image, two connections and three buckets",
+  "testBypass": false,
+  "debugConnections": [],
+  "ingress": "Two local HTTPS origins through isolated reverse proxies and a test-only trusted certificate; not a public Zeabur deployment",
+  "withNotes": false,
+  "redis": false,
+  "images": [
+    "sha256:6503a32802cbe8bc5995ecc00ce56925d1d3aa31d5b29ca9cc725d17707001e0",
+    "sha256:757fa954536fcd559765bfca51f76fd4b4f06259bd9158916968e0322aa96d9c",
+    "sha256:3eeca1dd6e7565209d08d5a9f00d074ea19c54d45a33ef71cf09976e6044f23d",
+    "sha256:cfa4f0247beae956fa797fd2032c35d842edf3f9b1f935b90a888ee9bf20e86b"
+  ],
+  "supplementalScriptHashes": {
+    "scripts/lib/configuration-production-cases.mjs": "8de410a7dffa580c96ed93ee29441b333d4eb198e82e1a90e5bea193b537b523"
+  },
+  "supplementalHashNote": "Configuration helper hash checked against the unchanged source at the frozen commit when preserving this report."
+}

@@ -2,7 +2,7 @@
 
 ## Context
 
-[总方案](../../../docs/public-build/BUSINESS_IMPROVEMENT_PLAN.md)记录当前保存与缓存行为。复用已有事务导入、SiteConfig解析、MF目标校验、权限及媒体引用检查，不创建第二个配置中心。
+[总方案](../../../../docs/public-build/BUSINESS_IMPROVEMENT_PLAN.md)记录当前保存与缓存行为。复用已有事务导入、SiteConfig解析、MF目标校验、权限及媒体引用检查，不创建第二个配置中心。
 
 ## Goals / Non-Goals
 

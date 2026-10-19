@@ -12,6 +12,8 @@
 
 无头基座已按当前[应用接入](../APPLICATIONS.md)交付独立Shell、MF管理、认证、参考站点/服务端Portal及Notes用户CRUD。默认无Redis生产组合、分端资源和本地双HTTPS安装/重建已有[独立验收](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)；仓库外制品、实际公网与整版发布仍单独验证。
 
+文章编辑/发布安全与词条、站点、MF配置安全已完成当前验收，详见[业务改进方案](BUSINESS_IMPROVEMENT_PLAN.md)。接下来按顺序交付仓库外应用/package/MF、管理员会话与恢复、按应用运维和工作台；不以仓库内示例代替外部交付。
+
 ## 当前后台与 C 端
 
 新后台是 [mosaic-admin](../../packages/mosaic-admin/README.md)，入口为 8090，采用 Next App Router、应用内官方 shadcn 组件、本地中英文 JSON 与浅深主题。已有内容编辑/发布、真实媒体上传与选取、通用站点配置、文章译文、账号与角色、C 端用户管理。
@@ -23,13 +25,14 @@
 | 范围 | 已实现与已有验证 | 未完成或尚缺证据 |
 | --- | --- | --- |
 | Setup、登录与权限工作区 | 创建站点/首个管理员、验证码登录、HttpOnly会话、导航、退出和故障处理；有完整Core/临时SQLite/浏览器证据 | Setup production进程、正常验证码与重启已有新验收；Docker/Compose空卷及卷重建已有当前验收；公网HTTPS/origin和完整首次使用引导另验；改密/重置可撤销旧身份，普通退出只清当前浏览器Cookie |
-| 分类、文章、发布与预览 | [当前闭环](../../openspec/changes/archive/2026-10-15-public-build-content-publishing-closure/verification.md)：分类/内置配置、分类筛选、Tiptap编辑、首次直接发布、v1/v2隔离、先保存后按ID授权预览、译文/SDK/SSR文档消费、失败重试和窄屏 | local媒体字节/权限已独立验收；完整版本回滚、差异高亮、定时发布产品流程未实现 |
+| 分类、文章、发布与预览 | [内容安全闭环](../../openspec/changes/archive/2026-10-19-content-editing-publication-safety/verification.md)：分类/Tiptap、文章CAS、追加内容快照、明确版本发布、固定授权预览、原命令回执和译文单命令；真实SDK/SSR及无Redis容器/保留卷 | 完整历史管理/差异高亮界面和定时调度产品流程尚未交付 |
 | 媒体库与选择器 | [当前闭环](../../openspec/changes/archive/2026-10-15-public-build-media-closure/verification.md)：local真实落盘/缩略图、公开/私有授权、复制降级、MP3/WebM、失败恢复、文章SDK/匿名图片、引用保护及完整Core重启字节一致 | Docker卷重建/字节已验，云存储与完整备份恢复另验；音视频编码依赖浏览器，PDF/其他提供打开或下载 |
-| 站点、官网博客与SEO | [当前站点验收](../../openspec/changes/archive/2026-10-15-public-build-site-settings-closure/verification.md)：各语言完整文案/品牌/SEO、媒体分权、实际SDK/匿名页面、默认语言即时307/no-store、禁用/回退及重启 | 公网域名/HTTPS、Docker与独立扩展完整候选另验；固定导航/页脚不属于通用配置 |
-| 人工词条、公开API与SDK | [当前词条验收](../../openspec/changes/archive/2026-10-15-public-build-i18n-runtime-closure/verification.md)：人工中英/日语、事务回导、失败保护、独立SSR原始HTML与CSR实际请求、TTL/清理/语言竞争及兜底重试 | AI翻译延期；独立扩展流程、其他应用缓存策略和完整多语言界面另验 |
+| 站点、官网博客与SEO | [配置安全闭环](../../openspec/changes/archive/2026-10-19-managed-configuration-change-safety/verification.md)：通用品牌/SEO/语言、编辑基线、语言影响签名确认与比较/明确采用，真实SDK/匿名页面及同版容器重建 | 固定导航/页脚；站点文案停用后不会自动恢复；公网/额外CPU另验 |
+| 人工词条、公开API与SDK | [配置安全闭环](../../openspec/changes/archive/2026-10-19-managed-configuration-change-safety/verification.md)：人工多语言、词条修订、签名差异确认导入、真实SSR/CSR及MF显式刷新、缓存/晚响应隔离、两类DB与容器持久化 | AI翻译延期；外部应用自行选择缓存及刷新策略，不自动全应用推送 |
 | 账号、角色与C端用户 | [完整写流程已验](../../openspec/changes/archive/2026-10-15-public-build-users-access-closure/verification.md)：账号/角色CRUD和授权、目标账号登录、随机重置、启停/删除旧身份失效，实际AuthSDK用户详情和停用/重新登录 | CLI恢复仅SQLite；高级认证配置与云供应商另验，不声称临时密码强制单次使用 |
 | 认证管理 | [当前认证验收](../../openspec/changes/archive/2026-10-15-public-build-auth-integration-closure/verification.md)：来源/项目/SDK、两种争议审查不转移、策略、真实Better Auth settings及Portal登录/刷新/吊销、原始origin和安全回跳、当前中英插件描述 | 实际云授权/投递/轮换、多实例同步、公网部署和完整身份恢复另验 |
 | 服务治理与嵌入 | [当前闭环](../../openspec/changes/archive/2026-10-15-public-build-service-extension-closure/verification.md)：真实登记/发现、探测、审批/安装重试、回滚路由/下线、轮询竞争与失败恢复；SDK限定身份、隔离/续期/只读/主题/语言 | 公网多机部署、具体业务服务；示例内存数据和iframe协议不等于业务持久化或module loader完成 |
+| MF模块与应用映射 | [配置安全闭环](../../openspec/changes/archive/2026-10-19-managed-configuration-change-safety/verification.md)：分端选择、模块/应用更新和删除修订、引用/owner/授权检查、key重建防旧编辑、公开投影及保留卷 | consumer按既有刷新/Node重启生效；仓库外交付按T17、运维聚合按后续Spec |
 | 中英文界面、主题与控件 | 本地JSON、官方shadcn/Radix、表头/留白和部分移动/键盘交互有检查 | 每页360/768/1440、完整键盘、对比度、性能和错误态的统一候选验收；test:e2e已接回foundation-acceptance，独立test:setup已验收 |
 
 明确未完成的真实功能：统计仪表盘、完整历史版本回滚、定时发布产品流程，以及表单/数据集合/字典/短链/日志/Agent等新后台工作区。`/demo`是外观稿，不计已交付功能；这些扩展不自动全部成为首版门槛。

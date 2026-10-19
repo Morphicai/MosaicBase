@@ -4,7 +4,7 @@
 
 ### Requirement: MF控制配置拒绝旧编辑
 
-模块及应用映射更新/删除 SHALL 校验各自预期修订；冲突不覆盖配置且保留表单。控制修订 SHALL 不构成模块兼容版本、发布审批或运行实例已更新的声明。
+模块及应用管理读模型 SHALL 含rowRevision，更新/删除 SHALL 校验各自expectedRevision；新建应用 SHALL 明确期望不存在（0）。冲突不覆盖配置且保留表单。控制修订 SHALL 不进入公开或服务端bootstrap业务投影，不构成模块兼容版本、发布审批或运行实例已更新的声明。
 
 #### Scenario: 两人替换映射
 - **WHEN** A更新应用映射后B提交旧配置

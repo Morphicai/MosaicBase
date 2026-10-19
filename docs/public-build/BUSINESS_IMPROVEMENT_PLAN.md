@@ -1,6 +1,6 @@
 # 业务改进方案与调研依据
 
-日期：2026-10-19。源码基准：`de78f9d`。本文是后续实施入口，不是已实现能力说明。A已闭环归档，B实施中，其余变更待按顺序开展；实际能力仍以[总进度](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)和源码为准。
+日期：2026-10-19。源码基准：`de78f9d`。本文是后续实施入口，不是已实现能力说明。A/B已闭环归档，其余变更待按顺序开展；实际能力仍以[总进度](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)和源码为准。
 
 ## 1. 目标与顺序
 
@@ -9,7 +9,7 @@
 | 顺序 | 业务闭环 | 实施入口 | 使用者验收出口 |
 | --- | --- | --- | --- |
 | A | 文章编辑、预览与发布安全 | [content-editing-publication-safety](../../openspec/changes/archive/2026-10-19-content-editing-publication-safety/proposal.md) | 两人编辑不会覆盖；预览/发布明确的内容快照；旧版本不漂移 |
-| B | 词条、站点与MF配置变更安全 | [managed-configuration-change-safety](../../openspec/changes/managed-configuration-change-safety/proposal.md) | 旧表单409保留输入；导入有真实差异预览；影响确认与实际SDK/C端回读 |
+| B | 词条、站点与MF配置变更安全 | [managed-configuration-change-safety](../../openspec/changes/archive/2026-10-19-managed-configuration-change-safety/proposal.md) | 旧表单409保留输入；导入有真实差异预览；影响确认与实际SDK/C端回读 |
 | C / T17 | 外部应用、扩展包和双端MF交付 | [external-application-delivery](../../openspec/changes/external-application-delivery/proposal.md) | 仓库外安装制品、独立构建/部署、登记、真实业务、重启与停用 |
 | D | 管理员退出与恢复口令 | [admin-session-account-recovery](../../openspec/changes/admin-session-account-recovery/proposal.md) | 当前/全部会话真实撤销；临时口令只能完成限时改密 |
 | E | 按应用运维与真实工作台 | [application-operations-workspace](../../openspec/changes/application-operations-workspace/proposal.md) | 按业务查入口/配置/故障；只看到有权限且真实的待办 |
@@ -29,7 +29,7 @@ A、B先稳定写协议，C据此交付制品；D不改变外部业务的C端Rea
 | [后台退出](../../packages/mosaic-admin/src/lib/server-api.ts)只清Cookie；[管理员Token](../../packages/optimus-api/src/system/user/user.service.ts)没有独立会话ID | 两次相近登录不能依靠JWT正文推断独立会话；Cookie清理不等于服务端撤销 | 使用独立随机sid和现有认证状态存储；限制恢复身份，复用credentialVersion撤销全部身份 |
 | [服务管理](../../packages/mosaic-admin/src/components/services-manager.tsx)已有状态、安装/manifest/事件/MF；[工作台](../../packages/mosaic-admin/src/app/%28workspace%29/page.tsx)主要为文章与账号卡片 | 不应再造第二份服务目录；需要按使用者任务聚合 | 显式入口归属、分层诊断和按权限的真实待办，复用现有服务事实 |
 
-上述是实施前源码基准的分析，不作为当前缺口清单。实施不启动体验库；A的结果见归档，B的实际复现、已通过范围与剩余验收见[验证记录](../../openspec/changes/managed-configuration-change-safety/verification.md)。历史验收不作为新增方案已通过的证据。
+上述是实施前源码基准的分析，不作为当前缺口清单。实施不启动体验库；A的结果见归档，B的实际复现、已通过范围与剩余验收见[验证记录](../../openspec/changes/archive/2026-10-19-managed-configuration-change-safety/verification.md)。历史验收不作为新增方案已通过的证据。
 
 ## 3. 分层与实现约束
 

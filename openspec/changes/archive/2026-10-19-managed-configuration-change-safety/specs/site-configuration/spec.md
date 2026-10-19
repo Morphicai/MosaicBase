@@ -4,7 +4,7 @@
 
 ### Requirement: 站点配置比较编辑基线
 
-站点管理读写 SHALL 使用独立修订，陈旧保存409保留输入；媒体引用检查与配置提交保持原子，公开SiteSDK形状不包含管理包装或秘密。
+站点管理读取 SHALL 返回`{config, revision}`，保存 SHALL 明确提交`{config, expectedRevision, confirmation?}`且不自动补当前修订；陈旧保存409保留输入。媒体引用检查与配置提交 SHALL 保持原子，公开SiteSDK形状不包含管理包装或秘密。
 
 #### Scenario: 旧SEO表单
 - **WHEN** A修改品牌后B保存旧页面的SEO整份配置

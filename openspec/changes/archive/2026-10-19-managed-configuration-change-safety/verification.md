@@ -60,3 +60,18 @@
 
 
 当前源码服务验收补充：Core全量141套通过、1套条件跳过，1040项通过/21项条件跳过（MySQL专项由独立26项真实容器验证覆盖适用配置范围，不将条件跳过计为通过）。生产源码`--site-mf --production`31组通过，产物`mosaic-storage-ui-3vIs6p`。已看站点比较、360px语言影响暗色、MF比较及中文手机页，进一步扩大MF比较弹窗、对齐站点修订说明，并把MF成功通知改为随当前语言重新解析；最后联合回归及当前生产镜像仍待执行。
+
+
+冻结实现`3493797`：完整`--configuration --production`联合62组通过（`mosaic-storage-ui-ae7oWS/configuration-checks.json`），含最新MF弹窗实际宽度检查、全部词条与站点流程、两人配置冲突、语言影响期间发布、MF编辑与两类删除、引用保护、公开投影及只读拒绝。已复看[站点比较](evidence/site-conflict-comparison.png)、[语言影响暗色手机页](evidence/site-language-impact-dark.png)、[MF比较](evidence/mf-module-comparison.png)和[中文MF手机页](evidence/mf-management-mobile-zh.png)。对比弹窗从实际width属性修正到48rem（只改max-width不足以覆盖基础32rem宽度），中文成功提示随语言切换，表格保持各自横向滚动。至此1–3及4.1完成；当前同版生产镜像及保留卷仍待最终验收。
+
+
+## 最终交付与限制
+
+- 冻结运行源码`3493797`，当前正式Dockerfile重新构建，无代码patch；镜像`mosaic-acceptance-413dea25`，Linux arm64、SQLite、默认无Redis。默认Compose只有Core/Portal/Admin，验收按需增加RustFS。实际镜像ID、脚本摘要、32组检查和本地双HTTPS范围见[生产证据](evidence/production-verification.json)。
+- 32组真实容器检查通过：空卷Setup、自选随机身份、实际计算挑战、Local/RustFS两连接三桶及私有原图/缩略图/引用保护；站点/词条/MF旧修订拒绝、导入及语言签名确认、管理员改选的真实MF映射；保留卷替换全部容器后，修订/namespace值/删除key身份元信息/签名确认和内容回执/固定预览仍有效，旧修订仍不能写入。测试容器、卷和网络由脚本清理。
+- 续跑时临时目录已被外部清理、Docker引擎未运行，故未采用中断运行作为通过证据；恢复引擎后，仅清理对应旧验收project的5容器/5卷/1网络，重新按冻结源码构建并完整验收。新的必要报告已复制到本变更，不依赖临时路径长期存在。
+- 当前产品源码联合浏览器62组、独立SQLite/MySQL配置26项、Core全量1040项通过/21项条件跳过、Admin53项、SDK29项、类型/构建及12段文档示例编译通过。各自证明其所列范围，不以条件跳过冒称全数据库/全平台通过。
+- 权限码/权限目录同步、SDK使用、包名、后台控件和文档/规范检查已执行。`perm:snapshot --check`仍有既存多Controller扫描撞名，保留到开源准备CI清单，不称所有CI已绿。
+- 未执行体验库迁移，未访问其媒体/账号/凭据；所有数据、身份、证书、桶和存储密钥均为验收自建。四家云账号、真实公网/Zeabur、其他CPU、多Core副本及完整备份恢复不在本次已验范围；T17、管理员sid/限时恢复、按应用运维与工作台按后续Spec继续。
+
+全部12项完成，主规范已同步并归档；运行源码仍为上述冻结提交，后续改进不回写本验收范围。
