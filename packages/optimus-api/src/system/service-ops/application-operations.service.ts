@@ -149,7 +149,7 @@ export class ApplicationOperationsService {
      *
      * 只检查显式关联且已登记的服务目录条目——目标地址全部来自目录行,
      * 不接受任何调用方传入的 URL;阶段只有既有有界检查两种:
-     * health(探测同实现的 3s GET)和 manifest(既有拉取器,同样 3s)。
+     * health(探测同实现的 3s GET)和 manifest(只读检查,同样 3s)。
      * 不在 Core 执行远程 MF、不触发业务写接口。并发 3、总预算 15s,
      * 到期后未开始的条目标记 skipped 而不是无限排队;结果只返回给本次
      * 调用方,不回写面板,迟到轮次不会因此覆盖更新状态。
@@ -164,70 +164,87 @@ export class ApplicationOperationsService {
         const budget = new AbortController();
         const budgetTimer = setTimeout(() => budget.abort(), DIAGNOSE_BUDGET_MS);
         const startedAt = new Date().toISOString();
-        const services: any[] = [];
+        // Preallocate every relation so cancellation also reports entries that never started.
+        const services: any[] = related.map(key => ({
+            key,
+            relation: key === owner ? "owner" : "entry",
+            state: "skipped",
+            reason: "diagnose_budget_exhausted",
+        }));
         try {
             await forEachServiceBounded(
-                related,
-                async (key) => {
+                related.map((key, index) => ({ key, index })),
+                async ({ key, index }) => {
                     const relation = key === owner ? "owner" : "entry";
                     const row = byKey.get(key);
                     if (!row) {
-                        services.push({ key, relation, configuration: "missing" });
+                        services[index] = { key, relation, configuration: "missing" };
                         return;
                     }
-                    if (budget.signal.aborted) {
-                        services.push({ key, relation, state: "skipped", reason: "diagnose_budget_exhausted" });
-                        return;
-                    }
+                    if (budget.signal.aborted) return;
                     if (row.enabled === false || !row.baseUrl) {
-                        services.push({
+                        services[index] = {
                             key,
                             relation,
                             state: "skipped",
                             reason: row.enabled === false ? "disabled" : "incomplete",
-                        });
+                        };
                         return;
                     }
-                    const health = await this.probe.checkNow(key, row);
                     const raw = await this.registry.getRawByKey(key);
-                    const manifest = raw
-                        ? await this.manifests.fetchOne(raw, { signal: budget.signal })
-                        : { kind: "failed" as const, error: "服务条目在检查期间被删除" };
-                    services.push({
+                    const sameConfiguration = async () => {
+                        if (row.builtin) return true;
+                        const current = await this.registry.getRawByKey(key);
+                        return current?.id === row.id && current?.configurationRevision === row.configurationRevision;
+                    };
+                    const superseded = () => ({ key, relation, state: "superseded", reason: "configuration_changed", checkedAt: new Date().toISOString() });
+                    if (!row.builtin && (!raw || raw.id !== row.id || raw.configurationRevision !== row.configurationRevision)) {
+                        services[index] = superseded();
+                        return;
+                    }
+                    const health = await this.probe.checkNow(key, row, budget.signal);
+                    if (!await sameConfiguration()) {
+                        services[index] = superseded();
+                        return;
+                    }
+                    const manifest = budget.signal.aborted
+                        ? { state: "skipped", code: "SERVICE_DIAGNOSE_TIMEOUT" }
+                        : raw
+                          ? await this.manifests.inspectOne(raw, budget.signal)
+                          : { state: "skipped", code: "SERVICE_MANIFEST_NOT_APPLICABLE" };
+                    if (!await sameConfiguration()) {
+                        services[index] = superseded();
+                        return;
+                    }
+                    services[index] = {
                         key,
                         relation,
+                        serviceId: row.id,
+                        configurationRevision: row.configurationRevision,
+                        state: budget.signal.aborted ? "timed-out" : "checked",
                         checkedAt: new Date().toISOString(),
                         stages: {
                             health: {
-                                state: health.ok ? "ok" : "failing",
+                                state: budget.signal.aborted ? "timed-out" : health.ok ? "ok" : "failing",
                                 latencyMs: health.latencyMs,
                                 ...(health.error ? { error: health.error } : {}),
                                 ...(health.ok ? {} : { next: "检查服务进程、baseUrl 与 healthPath 是否可达" }),
                             },
                             manifest: {
-                                state:
-                                    manifest.kind === "applied" || manifest.kind === "unchanged"
-                                        ? "ok"
-                                        : manifest.kind === "rejected"
-                                          ? "rejected"
-                                          : "failing",
-                                ...("reason" in manifest ? { reason: manifest.reason } : {}),
-                                ...("error" in manifest ? { error: manifest.error } : {}),
-                                ...(manifest.kind === "rejected"
-                                    ? { next: "在 manifest 审批中处理待裁决变更" }
-                                    : manifest.kind === "failed"
-                                      ? { next: "检查 manifest 端点可达性与声明格式" }
-                                      : {}),
+                                ...manifest,
+                                ...(manifest.state === "ok" || manifest.state === "skipped"
+                                    ? {}
+                                    : { next: "检查 manifest 端点可达性与声明格式；诊断不会应用配置" }),
                             },
                         },
-                    });
+                    };
                 },
                 budget.signal,
             );
         } finally {
             clearTimeout(budgetTimer);
         }
-        return { appId, startedAt, budgetMs: DIAGNOSE_BUDGET_MS, services };
+        return { appId, rowRevision: app.rowRevision, startedAt, finishedAt: new Date().toISOString(), budgetMs: DIAGNOSE_BUDGET_MS, services };
     }
 
     /**

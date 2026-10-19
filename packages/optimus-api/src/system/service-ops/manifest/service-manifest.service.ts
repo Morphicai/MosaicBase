@@ -358,6 +358,33 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         return { key, rejected: true };
     }
 
+    /** Read-only diagnostics never apply declarations or write observation/history rows. */
+    async inspectOne(row: ServiceRegistryEntity, signal?: AbortSignal) {
+        const checkedAt = new Date().toISOString();
+        try {
+            const secret = row.scope ? process.env.OPTIMUS_INTERNAL_CALL_SECRET : undefined;
+            const response = await serviceCheck(manifestSource(row), {
+                headers: secret ? { "X-Optimus-Internal-Secret": secret } : undefined,
+                timeoutMs: FETCH_TIMEOUT_MS,
+                json: true,
+                signal,
+            });
+            if (!response.ok) return { state: "failing", code: "SERVICE_MANIFEST_HTTP_" + response.status, checkedAt };
+            const parsed = parseManifest(response.data);
+            if (!parsed.ok) return { state: "rejected", code: "SERVICE_MANIFEST_INVALID", checkedAt };
+            const manifest = (parsed as Extract<ParseResult, { ok: true }>).manifest;
+            if (!validateOwnership(row.key, manifest.declared.permissions as ManifestPermissions).ok)
+                return { state: "rejected", code: "SERVICE_MANIFEST_OWNERSHIP_INVALID", checkedAt };
+            return { state: "ok", fingerprint: fingerprint(manifest.declared), checkedAt };
+        } catch (error) {
+            return {
+                state: "failing",
+                code: signal?.aborted ? "SERVICE_DIAGNOSE_TIMEOUT" : error?.name === "AbortError" ? "SERVICE_MANIFEST_TIMEOUT" : "SERVICE_MANIFEST_UNAVAILABLE",
+                checkedAt,
+            };
+        }
+    }
+
     async fetchOne(row: ServiceRegistryEntity, options: {signal?:AbortSignal} = {}): Promise<FetchOutcome> {
         const generation=++this.sequence;this.generations.set(row.key,generation);
         try {

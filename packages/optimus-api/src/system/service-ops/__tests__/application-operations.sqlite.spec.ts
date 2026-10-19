@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { randomUUID } from "crypto";
 import { readdirSync } from "fs";
 import { join } from "path";
+import { createServer } from "http";
 import { Connection, createConnection } from "typeorm";
 import { ServiceRegistryEntity } from "../service-registry.entity";
 import { ServiceRegistryService } from "../service-registry.service";
@@ -245,7 +246,10 @@ describe("application operations on isolated migrated SQLite", () => {
             return { ok: false, status: 404 };
         }) as any;
         try {
+            const before = await connection.getRepository(ServiceRegistryEntity).find({ order: { key: "ASC" } });
             const report = await operations.diagnose("ops-app");
+            expect(await connection.getRepository(ServiceRegistryEntity).find({ order: { key: "ASC" } })).toEqual(before);
+            expect(await connection.getRepository(ServiceManifestHistoryEntity).count()).toBe(0);
             expect(report.budgetMs).toBe(15000);
             const byKey = new Map(report.services.map((service: any) => [service.key, service]));
             expect([...byKey.keys()].sort()).toEqual(["ops-disabled", "ops-failing", "ops-gone", "ops-owner"]);
@@ -329,6 +333,74 @@ describe("application operations on isolated migrated SQLite", () => {
         expect(await registry.getByKey("ops-target")).toMatchObject({ name: "Newer edit", enabled: true });
 
         await expect(operations.serviceImpact("unknown-service")).rejects.toMatchObject({ status: 404 });
+    });
+
+    const createDiagnostics = () => new ApplicationOperationsService(
+        connection.getRepository(FederationApplicationEntity),
+        connection.getRepository(FederationModuleEntity),
+        registry,
+        new ServiceProbeService(registry),
+        new ServiceManifestService(connection.getRepository(ServiceRegistryEntity), connection.getRepository(ServiceManifestHistoryEntity), {} as any, registry),
+    );
+
+    it("cancels in-flight HTTP health checks at the total deadline and reports all queued relations", async () => {
+        let active = 0, maximum = 0, requests = 0;
+        const server = createServer((_request, response) => {
+            active++; requests++; maximum = Math.max(maximum, active);
+            const timer = setTimeout(() => response.end("delayed"), 3000);
+            response.on("close", () => { clearTimeout(timer); active--; });
+        });
+        await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+        const baseUrl = "http://127.0.0.1:" + (server.address() as { port: number }).port;
+        const keys = Array.from({ length: 12 }, (_, index) => "deadline-" + index);
+        for (const key of keys) await registry.upsert(key, { ...entry, baseUrl }, "fixture", { expectedRevision: 0 });
+        await connection.getRepository(FederationApplicationEntity).save({
+            appId: "deadline-app", rowRevision: 1, entryServiceKeys: keys.slice(1),
+            config: { name: "Deadline", enabled: true, ownerServiceKey: keys[0], browser: { shell: "unobserved", bindings: {} }, node: null },
+        });
+        const nativeTimeout = global.setTimeout;
+        // Only compress the application's total deadline; individual 3s HTTP timeouts remain real.
+        const clock = jest.spyOn(global, "setTimeout").mockImplementation(((handler, delay, ...args) =>
+            nativeTimeout(handler, delay === 15000 ? 150 : delay, ...args)) as any);
+        const started = Date.now();
+        try {
+            const report = await createDiagnostics().diagnose("deadline-app");
+            expect(Date.now() - started).toBeLessThan(1500);
+            expect(report.services.map(service => service.key)).toEqual([...keys].sort());
+            expect(report.services.filter(service => service.state === "skipped").length).toBeGreaterThan(0);
+            expect(report.services.filter(service => service.state === "timed-out").length).toBeGreaterThan(0);
+            expect(requests).toBeGreaterThan(0);
+            expect(maximum).toBeLessThanOrEqual(3);
+            expect(requests).toBeLessThanOrEqual(3);
+            expect(await connection.getRepository(ServiceManifestHistoryEntity).count()).toBe(0);
+        } finally {
+            clock.mockRestore();
+            (server as any).closeAllConnections();
+            await new Promise<void>(resolve => server.close(() => resolve()));
+        }
+    });
+
+    it("does not follow a replacement target or show a stale success after configuration changes during health checking", async () => {
+        const created = await registry.upsert("changing-owner", entry, "fixture", { expectedRevision: 0 });
+        await connection.getRepository(FederationApplicationEntity).save({
+            appId: "changing-app", rowRevision: 1, entryServiceKeys: null,
+            config: { name: "Changing", enabled: true, ownerServiceKey: created.key, browser: { shell: "unobserved", bindings: {} }, node: null },
+        });
+        const original = global.fetch;
+        let complete: (response: Response) => void;
+        global.fetch = jest.fn().mockReturnValue(new Promise<Response>(resolve => { complete = resolve; }));
+        try {
+            const checking = createDiagnostics().diagnose("changing-app");
+            while (!(global.fetch as jest.Mock).mock.calls.length) await new Promise(resolve => setImmediate(resolve));
+            const current = await registry.upsert(created.key, { ...entry, baseUrl: "http://replacement.invalid" }, "another-editor", { expectedServiceId: created.id, expectedRevision: created.configurationRevision });
+            complete(new Response("healthy", { status: 200 }));
+            const report = await checking;
+            expect(report.services).toEqual([expect.objectContaining({ key: created.key, state: "superseded", reason: "configuration_changed" })]);
+            expect(global.fetch).toHaveBeenCalledTimes(1);
+            const stored = await registry.getRawByKey(created.key);
+            expect(stored.configurationRevision).toBe(current.configurationRevision);
+            expect(stored.manifest).toBeNull();
+        } finally { global.fetch = original; }
     });
 });
 

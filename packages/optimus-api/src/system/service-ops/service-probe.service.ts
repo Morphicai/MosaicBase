@@ -63,7 +63,7 @@ export class ServiceProbeService implements OnApplicationBootstrap {
         } finally { this.activeRounds--; }
     }
 
-    private async probeOne(key: string, svc: ServiceEntry): Promise<ServiceStatus> {
+    private async probeOne(key: string, svc: ServiceEntry, signal?: AbortSignal, includeMetrics = true): Promise<ServiceStatus> {
         const base: ServiceStatus = {
             key,
             name: svc.name || key,
@@ -84,7 +84,7 @@ export class ServiceProbeService implements OnApplicationBootstrap {
         const selfProbe = key === core?.key && svc.baseUrl === core.baseUrl;
         const headers = svc.scope || selfProbe ? internalHeaders() : undefined;
         try {
-            const res = await serviceCheck(`${root}${svc.healthPath || "/health"}`, {headers,timeoutMs:PROBE_TIMEOUT_MS});
+            const res = await serviceCheck(`${root}${svc.healthPath || "/health"}`, {headers,timeoutMs:PROBE_TIMEOUT_MS,signal});
             base.latencyMs = Date.now() - started;
             base.ok = res.ok;
             if (!res.ok) base.error = `health HTTP ${res.status}`;
@@ -94,9 +94,9 @@ export class ServiceProbeService implements OnApplicationBootstrap {
             return base;
         }
         // metrics 是可选的锦上添花,拉不到不影响 ok 判定
-        if (svc.metricsPath) {
+        if (includeMetrics && svc.metricsPath && !signal?.aborted) {
             try {
-                const res = await serviceCheck(`${root}${svc.metricsPath}`, {headers,timeoutMs:PROBE_TIMEOUT_MS,json:true});
+                const res = await serviceCheck(`${root}${svc.metricsPath}`, {headers,timeoutMs:PROBE_TIMEOUT_MS,json:true,signal});
                 if (res.ok) base.metrics = res.data;
             } catch { /* 静默:health 过了就算活着 */ }
         }
@@ -112,8 +112,8 @@ export class ServiceProbeService implements OnApplicationBootstrap {
      * 但**不写回面板**——面板状态仍由 15s 节拍的代次保护唯一写入,
      * 诊断结果只返回给本次调用方,避免一次手动检查与在飞轮次互相覆盖。
      */
-    async checkNow(key: string, svc: ServiceEntry): Promise<ServiceStatus> {
-        return this.probeOne(key, svc);
+    async checkNow(key: string, svc: ServiceEntry, signal?: AbortSignal): Promise<ServiceStatus> {
+        return this.probeOne(key, svc, signal, false);
     }
 }
 

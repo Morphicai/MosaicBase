@@ -9,6 +9,7 @@ import { defaultSiteConfig } from "@mosaic-base/site-contract";
 let siteConfig = defaultSiteConfig(), siteWrites = 0, siteRevision = 1;
 let disputeReview: unknown;
 let serviceWritePath="";
+let operationCalls = 0;
 let upstream: ReturnType<typeof createServer>, bff: ReturnType<typeof createServer>, url: string;
 let initialized = true, state = "ready", permissions = ["platform:content:read"], adminType = 1, loginCalls = 0, articleCalls = 0, lastAuthorization = "", lastQuery = "";
 const token = "eyJhbGciOiJIUzI1NiJ9." + Buffer.from(JSON.stringify({ exp: Math.floor(Date.now()/1000)+3600 })).toString("base64url") + ".fixtureSignature";
@@ -78,6 +79,10 @@ before(async()=>{
     if(route==="/api/article"){articleCalls++;lastQuery=req.url!;return ok({items:[{id:"1",slug:"fixture",status:"draft",language:"zh-CN",currentVersion:{title:"From Core"}}],total:1,page:1,pageSize:10,totalPages:1});}
     if(route==="/api/system/services")return ok([{key:"mosaic-admin",builtin:true,name:"Admin",baseUrl:"http://test"}]);
     if(route==="/api/system/services/status")return ok([]);
+    if(/^\/api\/system\/service-applications\/related-app\/(operations|diagnose)$/.test(route)) {
+      operationCalls++;
+      return ok({ appId: "related-app", route });
+    }
     if(/^\/api\/system\/services\/[a-z]+$/.test(route)&&req.method==="PUT"){serviceWritePath=route;return ok({ok:true});}
     if(route==="/api/auth/control/summary")return ok({identityDomains:[{identityDomainId:1,domainKey:"fixture",name:"Fixture",linkPolicy:{}}],realms:[{realmId:1,realmKey:"fixture",name:"Fixture",identityDomainId:1,publicConfig:null}],connections:[],bindings:[]});
     if(route==="/api/auth/control/identifier-disputes")return ok([{id:"12",identityDomainId:"1",kind:"email",actorUserId:"actor",ownerUserId:"owner",status:"open",decision:null}]);
@@ -366,6 +371,29 @@ test("private thumbnail reads constrain the variant and preserve the authenticat
   assert.equal((await fetch(url+"/api/media/51/content?variant=other",{headers:auth})).status,400);
 });
 
+
+test("application operations and diagnostics reach the actual BFF dispatcher with read permission and origin checks", async () => {
+  const route = "/api/service-applications/related-app/", coreRoute = "/api/system/service-applications/related-app/";
+  operationCalls = 0;
+  for (const perms of [["platform:content:read"], ["platform:service:write"]]) {
+    permissions = perms;
+    assert.equal((await fetch(url + route + "operations", { headers: auth })).status, 403);
+    assert.equal((await post(route + "diagnose", {}, auth)).status, 403);
+  }
+  assert.equal(operationCalls, 0);
+  permissions = ["platform:service:read"];
+  const read = await fetch(url + route + "operations", { headers: auth });
+  assert.equal(read.status, 200);
+  assert.equal(read.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await read.json(), { appId: "related-app", route: coreRoute + "operations" });
+  const diagnostic = await post(route + "diagnose", {}, auth);
+  assert.equal(diagnostic.status, 200);
+  assert.deepEqual(await diagnostic.json(), { appId: "related-app", route: coreRoute + "diagnose" });
+  assert.equal((await post(route + "diagnose", {}, { ...auth, Origin: "http://wrong.example" })).status, 403);
+  assert.equal((await post(route + "diagnose", { url: "http://unregistered.invalid" }, auth)).status, 400);
+  assert.equal((await fetch(url + route + "operations/extra", { headers: auth })).status, 404);
+  assert.equal(operationCalls, 2);
+});
 
 test("preview links use the runtime public origin and actual article language instead of a build-time client constant", async()=>{
   const original=process.env.MOSAIC_PORTAL_PUBLIC_URL;

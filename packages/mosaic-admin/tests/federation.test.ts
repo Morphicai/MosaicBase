@@ -87,6 +87,10 @@ test('diagnose is a read-authorized POST that still enforces origin, and impact 
     // GET 诊断不存在,路径必须精确
     await assert.rejects(serviceManagement(new Request(origin + '/api/' + route), route, { perms: ['*'] }, 'test', origin), { status: 404 });
     await assert.rejects(serviceManagement(post({}), 'service-applications/related-app/diagnose/extra', { perms: ['*'] }, 'test', origin), { status: 404 });
+    await assert.rejects(serviceManagement(new Request(origin + '/api/' + route, {
+        method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: 'http://unregistered.invalid' }),
+    }), route, { perms: ['platform:service:read'] }, 'test', origin), { status: 400 });
     assert.equal(forwards, before);
     const response = await serviceManagement(post({}), route, { perms: ['platform:service:read'] }, 'test', origin);
     assert.deepEqual(await response.json(), { route: '/api/system/' + route });

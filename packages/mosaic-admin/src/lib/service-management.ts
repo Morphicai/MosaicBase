@@ -134,6 +134,7 @@ export async function serviceManagement(
                 throw new CoreError("validation", 400);
         }
     }
+    if (diagnose && body && Object.keys(body).length) throw new CoreError("validation", 400);
     if (!read && route.startsWith("federation/")) body = federationWrite(route, request.method, body);
     if (!read && ((new RegExp(`^services/${key}$`).test(route) && ["PUT", "DELETE"].includes(request.method)) || /\/(gateway\/rollback|manifest\/(approve|reject))$/.test(route))) {
         const input = body as Record<string, unknown> | undefined;

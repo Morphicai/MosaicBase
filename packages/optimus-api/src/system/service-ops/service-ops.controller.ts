@@ -53,15 +53,19 @@ export class ServiceOpsController {
     }
 
     @Post("service-applications/:appId/diagnose")
+    @Header("Cache-Control", "no-store")
     @Perm("platform:service:read")
     @ApiOperation({ summary: "按应用对有界登记目标执行即时 health/manifest 检查(并发与总预算受限;不接受任意 URL,不执行业务写)" })
-    async diagnoseApplication(@Param("appId") appId: string): Promise<ResultData> {
+    async diagnoseApplication(@Param("appId") appId: string, @Body() body?: unknown): Promise<ResultData> {
+        if (body != null && (typeof body !== "object" || Array.isArray(body) || Object.keys(body).length))
+            throw new BadRequestException("SERVICE_DIAGNOSE_BODY_NOT_ALLOWED");
         return ResultData.ok(await this.applications.diagnose(appId));
     }
 
     // ---- 服务目录:唯一接入面。注意路由顺序,具名子路径要在 :key 参数路由之前 ----
 
     @Get("services/:key/impact")
+    @Header("Cache-Control", "no-store")
     @Perm("platform:service:read")
     @ApiOperation({ summary: "单条目影响预览:显式关联应用与 Gateway 引用(静态投影,含 CAS 基线)" })
     async serviceImpact(@Param("key") key: string): Promise<ResultData> {
