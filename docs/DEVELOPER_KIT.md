@@ -26,6 +26,8 @@ pnpm pack:sdk
 
 生成器不会读取环境秘密、登记服务或覆盖已有目标；包key最多33字符、scope最多44字符，使用小写slug。应用自己的`vendor/mosaic`保存内部tarball与完整性清单，根级pnpm overrides确保所有内部依赖取自同套制品，不借用平台node_modules。项目生成自己的pnpm-lock.yaml。不要删除overrides后假定这些版本已经公开发布。
 
+手动组装项目时参考kit的install.json：直接依赖用相对tarball路径，内部传递依赖按父包限定覆盖，peer仍是版本要求。复制kit到项目子目录时同步调整这些相对路径；不要将所有包设为全局file覆盖，以免pnpm把绝对安装路径写进peer声明。构建用Webpack相关约束也包含在该配置中。
+
 ## 自有业务和第二消费者
 
 模板提供自有SQLite表/事务迁移、公开发布记录与用户私有CRUD，是可以替换的业务起点。应用不连接平台数据库。`sdk/`是单独package，构建后包含工厂、声明与browser/Node MF，`pnpm pack:sdk`会在`artifacts/`输出实际tarball。

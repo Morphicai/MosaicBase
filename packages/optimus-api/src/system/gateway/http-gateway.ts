@@ -32,6 +32,8 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
         pathRewrite: (_path, req) => (req as any).__optimusGatewayRoute.localPath,
         onProxyReq: (proxyReq, req) => {
             const route = (req as any).__optimusGatewayRoute;
+            // This credential authorizes entry to the platform, never the upstream.
+            proxyReq.removeHeader('X-Optimus-Internal-Secret');
             const cookie = filterRequestCookies(route.plane, headerValue(req.headers.cookie));
             if (cookie) proxyReq.setHeader("Cookie", cookie);
             else proxyReq.removeHeader("Cookie");

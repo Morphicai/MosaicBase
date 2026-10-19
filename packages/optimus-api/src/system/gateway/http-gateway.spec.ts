@@ -20,6 +20,7 @@ describe("Gateway HTTP credential forwarding", () => {
                     JSON.stringify({
                         cookie: request.headers.cookie || "",
                         authorization: request.headers.authorization || "",
+                        internalSecret: request.headers['x-optimus-internal-secret'] || '',
                     }),
                 );
         });
@@ -55,6 +56,11 @@ describe("Gateway HTTP credential forwarding", () => {
     });
     const cookies =
         "mosaic_admin_session=admin-marker; mosaic_embed_fixture=embed-marker; clientAccessToken=client-marker; clientRefreshToken=refresh-marker; application_session=own-marker";
+    it('consumes the platform Internal Plane credential without forwarding it to the business backend', async () => {
+        const response = await require('supertest')(origin).get('/internal/fixture/echo').set('X-Optimus-Internal-Secret', 'owned-internal-fixture');
+        expect(response.status).toBe(200);
+        expect(response.body.internalSecret).toBe('');
+    });
     it.each(["admin", "internal"])("does not forward browser Cookies into the %s plane", async (plane) => {
         const request = require("supertest");
         const response = await request(origin)

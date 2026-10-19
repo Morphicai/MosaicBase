@@ -34,6 +34,10 @@
 - **WHEN** 外部Next宿主外置Node MF依赖并构建生产镜像
 - **THEN** 镜像内实际SSR及Node require解析成功，不依赖宿主工作区缓存
 
+#### Scenario: 独立服务基础设施经过授权边界
+- **WHEN** 平台经Internal Gateway拉取有scope服务的声明或健康信息
+- **THEN** 平台内部身份在入口被校验且不转发给业务后端；无scope的直接请求不携带该凭据，基础设施拉取不跟随重定向
+
 ### Requirement: 开发文档和Skill使用交付物
 
 开发者指南与应用Skill SHALL 引用本轮实际制品/契约和检查步骤，并从独立消费者走查；未公开发布的版本不得以公共npm/镜像已存在来描述。

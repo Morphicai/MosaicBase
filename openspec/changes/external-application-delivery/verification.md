@@ -24,3 +24,11 @@ Shell提供types/bootstrap/node/react入口与分端MF构建脚本；领域SDK�
 完整runner在仓库外实际安装、执行应用自有SQLite模型测试、构建browser/Node SDK MF、严格类型检查并pnpm pack业务SDK；第二个独立Next项目安装该tarball后完成生产构建，无平台秘密或配置参与构建。合计8组通过。第二消费者显式声明Webpack开发依赖，并单独固定TypeScript6.0.3，以满足Next16.3.8声明引用的标准URLPattern DOM类型；SDK构建仍用5.8.3，没有用skipLibCheck或虚假全局类型绕过。
 
 本节仅证明生成/真实安装/编译产物，不证明最终镜像、远程SDK执行、用户隔离或运行失败恢复。2.2、2.3和真实部署任务保持未勾。
+
+## 首轮容器暴露的实际缺口
+
+从冻结`6cea71d`重新生成并实际构建三个外部镜像。复用与B归档中不可变ID一致的`3493797`平台镜像，使用全新Compose项目与卷；首次安装、真实登录、内容/媒体、容器运行闭包与私网边界通过。完整C流程因服务声明的Internal Gateway请求403而停止，临时容器/卷已清理，未把首轮记为部署成功。
+
+源码核对发现：manifest拉取改走Internal Plane后未携带平台内部身份；probe直接请求无scope后端时会携带平台内部凭据；Gateway也未移除入口内部凭据。新增真实HTTP和调用行为回归先复现3处失败。修复后Gateway只保留签名的服务限定上下文，manifest/probe仅向Gateway携带内部身份，并拒绝重定向。服务治理/Gateway相关19套件231项通过，生产镜像必须重建后重新验证。
+
+另将内部包安装改为直接相对tarball与按父依赖边覆盖，避免全局overrides改写peer声明成安装机器绝对路径；锁定已安装Webpack的schema-utils构建依赖，并用与平台相同的frozen/offline生产依赖安装代替prune重新解析。Next模板补齐私网manifest/metrics入口。以上后续修订仍待重新冻结制品/镜像与真实业务验收，不沿用旧镜像作为修复证明。

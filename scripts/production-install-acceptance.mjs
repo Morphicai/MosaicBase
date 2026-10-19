@@ -11,6 +11,7 @@ import { join, resolve } from "node:path";
 import { provisionProductionStorage } from './lib/storage-production-cases.mjs';
 import { runContentProductionCases } from './lib/content-production-cases.mjs';
 import { runConfigurationProductionCases } from './lib/configuration-production-cases.mjs';
+import { externalProductionOverlay, runExternalProductionCases } from './lib/external-production-cases.mjs';
 const root = resolve(import.meta.dirname, "..");
 const state = JSON.parse(readFileSync(process.argv[2], "utf8"));
 assert(
@@ -89,15 +90,17 @@ Object.assign(env, {
 const project = "mosaic-install-" + randomUUID().slice(0, 8);
 let storageEnabled = false;
 const overrides = join(artifacts, "runtime.override.json");
+const externalOverlay = externalProductionOverlay({ external: state.externalApplications, root, masterSecret: env.SERVICE_TOKEN_SECRET, values });
 writeFileSync(
     overrides,
     JSON.stringify(
         {
+            ...externalOverlay,
             services: Object.fromEntries(
-                ["core", "portal", "admin", ...(state.withNotes ? ["notes"] : []), ...(state.withRedis ? ["cache"] : [])].map((target) => [
+                [...["core", "portal", "admin", ...(state.withNotes ? ["notes"] : []), ...(state.withRedis ? ["cache"] : [])].map((target) => [
                     target === 'cache' ? 'redis' : target,
                     { image: state.imagePrefix + "-" + target + ":local" },
-                ]),
+                ]), ...Object.entries(externalOverlay.services || {})],
             ),
         },
         null,
@@ -565,6 +568,7 @@ try {
     });
     let personal, publishedNote;
     const second = await browser.newContext({ ignoreHTTPSErrors: true });
+    const externalProof = state.externalApplications ? await runExternalProductionCases({ external: state.externalApplications, page, browser, origin, portalOrigin, request, fetch, check, compose, run, overrides, values, password, clientContext, second, connection, artifacts }) : null;
     if (state.withNotes) {
         await check('deployed controlled management publishes real Notes content without exposing personal records', async () => {
             const delegated = await request('embed/mosaic-notes-admin/session', 'POST', {}); values.push(delegated.token);
@@ -613,6 +617,7 @@ try {
     ]);
     const after = await compose(["ps", "-q"]);
     assert.notEqual(before.stdout, after.stdout);
+    if (externalProof) await check('external Next SSR/browser MF and business-owned data survive retained-volume replacement of the complete Compose stack', () => externalProof.verifyPersistent());
     if (storageProof) await check('retained SQLite, Local marker and RustFS volumes preserve saved policy, private access and actual SDK results after container replacement', () => storageProof.verifyPersistent());
     await check('retained production volumes preserve content revisions, original command receipts and fixed preview snapshots after container replacement', () => contentProof.verifyPersistent());
     await check('retained production volumes preserve word/site/MF control revisions and administrator-selected mappings; signed confirmation and stale-write rejection survive replacement', () => configurationProof.verifyPersistent());
@@ -706,7 +711,7 @@ try {
                 checks,
                 baseCommit: state.baseCommit,
                 patchHashes: state.hashes,
-                acceptanceScriptHashes: Object.fromEntries(['scripts/production-install-acceptance.mjs', 'scripts/lib/storage-production-cases.mjs', 'scripts/lib/content-production-cases.mjs'].map(path => [path, sha(readFileSync(join(root, path)))])),
+                acceptanceScriptHashes: Object.fromEntries(['scripts/production-install-acceptance.mjs', 'scripts/lib/storage-production-cases.mjs', 'scripts/lib/content-production-cases.mjs', 'scripts/lib/configuration-production-cases.mjs', 'scripts/lib/external-production-cases.mjs', ...(state.externalApplications ? ['scripts/external-application-images.mjs'] : [])].map(path => [path, sha(readFileSync(join(root, path)))])),
                 imagePrefix: state.imagePrefix,
                 composeProject: project,
                 platform: (await run(['image', 'inspect', state.imagePrefix + '-core:local', '--format', '{{.Os}}/{{.Architecture}}'])).stdout.trim(),
@@ -716,6 +721,8 @@ try {
                 debugConnections,
                 ingress: 'Two local HTTPS origins through isolated reverse proxies and a test-only trusted certificate; not a public Zeabur deployment',
                 withNotes: !!state.withNotes,
+                externalApplications: externalProof?.evidence || null,
+                reusedPlatformImages: state.reusedPlatformImages || null,
                 redis: !!state.withRedis,
                 images: (await run(['image', 'inspect', ...['core','portal','admin', ...(state.withNotes ? ['notes'] : []), ...(state.withStorage ? ['rustfs'] : [])].map(role => state.imagePrefix + '-' + role + ':local'), '--format', '{{json .Id}}'])).stdout.split('\n').filter(Boolean).map(line => JSON.parse(line)),
                 artifacts,

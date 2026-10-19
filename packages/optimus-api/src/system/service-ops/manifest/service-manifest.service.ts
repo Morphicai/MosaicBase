@@ -349,7 +349,8 @@ export class ServiceManifestService implements OnApplicationBootstrap {
 
         let raw: unknown;
         try {
-            const res = await this.fetchWithTimeout(source);
+            const secret = row.scope ? process.env.OPTIMUS_INTERNAL_CALL_SECRET : undefined;
+            const res = await this.fetchWithTimeout(source, secret ? { 'X-Optimus-Internal-Secret': secret } : undefined);
             if (!res.ok) return await this.recordFailure(row, `HTTP ${res.status}`);
             raw = await res.json();
         } catch (e: any) {
@@ -495,11 +496,11 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         return { kind: "rejected", reason };
     }
 
-    private async fetchWithTimeout(url: string): Promise<Response> {
+    private async fetchWithTimeout(url: string, headers?: Record<string, string>): Promise<Response> {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
         try {
-            return await fetch(url, { signal: ctrl.signal });
+            return await fetch(url, { signal: ctrl.signal, headers, redirect: 'error' });
         } finally {
             clearTimeout(timer);
         }

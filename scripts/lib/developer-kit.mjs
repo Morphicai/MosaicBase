@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { createRequire } from 'node:module';
-import { applicationSourceFiles } from './app-generator.mjs';
+import { applicationSourceFiles, kitInstallConfiguration } from './app-generator.mjs';
 
 export const kitRootPackages = ['@mosaic-base/shell', '@mosaic-base/auth-sdk', '@mosaic-base/auth-ui', '@mosaic-base/client-sdk', '@mosaic-base/server-sdk', '@mosaic-base/admin-embed'];
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -161,6 +161,7 @@ export function buildDeveloperKit({ out, repository = root, build = true }) {
     // Next's URLPattern declarations require the standard DOM definitions in TS6.
     // SDK compilation keeps the installed compiler; the consumer locks its own toolchain.
     toolchain.consumerTypescript = '6.0.3';
+    const buildOverrides = { 'webpack>schema-utils': json(join(packageDirectory(tools.webpack, 'schema-utils'), 'package.json')).version };
     if (!/^node:22\.\d+\.\d+-alpine$/.test(toolchain.containerNodeImage || '')) throw new Error('Declare a pinned Node22 container image in the platform Dockerfile.');
     const thirdParty = dependencyInventory([...plan.map(row => row.directory), ...Object.values(tools)], new Set(internal.keys()), output);
     const templates=join(output,'templates/records'),source=join(repository,'examples/mosaic-notes');mkdirSync(templates,{recursive:true});
@@ -182,10 +183,11 @@ export function buildDeveloperKit({ out, repository = root, build = true }) {
     copyPublished(join(repository,'scripts/developer-templates/consumer'),join(output,'templates/consumer'),repository,'templates/consumer');
     const sourceScope = [...plan.map(row => relative(repository, row.directory)), 'scripts/build-developer-kit.mjs', 'scripts/lib/developer-kit.mjs', 'scripts/lib/app-generator.mjs', 'scripts/lib/consumer-generator.mjs', 'scripts/developer-templates', 'examples/mosaic-notes'];
     const sourceDirty = !!execFileSync('git', ['status', '--porcelain', '--', ...sourceScope], {cwd:repository,encoding:'utf8'}).trim();
-    const manifest = { format: 1, buildPerformed: build, sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' }).trim(), sourceDirty, dependencyInventoryScope: 'Installed SDK/build dependencies; independent consumers create their own lockfile.', toolchain, roots: kitRootPackages, packages, thirdParty };
+    const manifest = { format: 1, buildPerformed: build, sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' }).trim(), sourceDirty, dependencyInventoryScope: 'Installed SDK/build dependencies; independent consumers create their own lockfile.', toolchain, buildOverrides, roots: kitRootPackages, packages, thirdParty };
     cpSync(join(repository, 'LICENSE'), join(output, 'LICENSE'));
     writeFileSync(join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-    writeFileSync(join(output, 'overrides.json'), JSON.stringify(Object.fromEntries(packages.map(pkg => [pkg.name, 'file:./' + pkg.tarball])), null, 2) + '\n');
+    const installation=kitInstallConfiguration(manifest,'./');
+    writeFileSync(join(output, 'install.json'), JSON.stringify({dependencies:installation.dependencies,pnpm:{overrides:installation.overrides}}, null, 2) + '\n');
     writeFileSync(join(output, 'README.md'), '# Mosaic Base developer kit\n\nLocal SDK tarballs, declarations, bootstrap and browser/Node MF distributions from the recorded source commit. No package has been published by this command. All internal dependencies must be resolved using the included root overrides; public dependencies require registry access. Keep manifest.json and LICENSE with these artifacts.\n\nGenerate a standalone starting application from any directory:\n\n```sh\nnode /path/to/kit/create-app.mjs --key my-journal --scope journal --out /path/to/new-project\ncd /path/to/new-project\npnpm install\npnpm test\npnpm build\npnpm typecheck\npnpm pack:sdk\n```\n\nUse an output outside an existing pnpm workspace. Existing targets and altered package checksums are rejected. The example publication/private-record model owns its SQLite migration; replace it with your own business model. See the generated README and registration.json for explicit deployment and service/MF registration. Generation performs no registration and creates no credentials.\n');
     if (existsSync(target)) throw new Error('Output appeared while preparing; existing files were not changed.');
     renameSync(output, target);

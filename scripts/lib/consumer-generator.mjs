@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyKitDependencies, prepareApplicationTarget } from './app-generator.mjs';
+import { copyKitDependencies, kitInstallConfiguration, prepareApplicationTarget } from './app-generator.mjs';
 
 export function createConsumer({key,scope,out,kit,sdk,businessScope}){
   if(typeof businessScope!=='string'||!/^[a-z][a-z0-9-]{0,43}$/.test(businessScope)||typeof sdk!=='string')throw new Error('Choose the business SDK tarball and registered business scope.');
@@ -24,12 +24,13 @@ export function createConsumer({key,scope,out,kit,sdk,businessScope}){
       }
     }
     copy(source,temporary);cpSync(packageFile,join(temporary,'vendor/business-sdk.tgz'));
-    const versions=new Map(manifest.packages.map(pkg=>[pkg.name,pkg.version]));
-    const dependencies=Object.fromEntries(['@mosaic-base/shell','@mosaic-base/server-sdk','@mosaic-base/auth-sdk'].map(name=>[name,versions.get(name)]));
-    Object.assign(dependencies,{[published.name]:published.version,next:manifest.toolchain.next,react:manifest.toolchain.react,'react-dom':manifest.toolchain['react-dom'],'@module-federation/enhanced':'2.9.2','@module-federation/node':'2.7.52'});
+    const installation=kitInstallConfiguration(manifest,'./vendor/mosaic/');
+    if(manifest.packages.some(pkg=>pkg.name===published.name))throw new Error('Business SDK must have its own package name.');
+    const dependencies=Object.fromEntries(['@mosaic-base/shell','@mosaic-base/server-sdk','@mosaic-base/auth-sdk'].map(name=>[name,installation.dependencies[name]]));
+    Object.assign(dependencies,{[published.name]:'file:./vendor/business-sdk.tgz',next:manifest.toolchain.next,react:manifest.toolchain.react,'react-dom':manifest.toolchain['react-dom'],'@module-federation/enhanced':'2.9.2','@module-federation/node':'2.7.52'});
     const devDependencies=Object.fromEntries(['webpack','@types/node','@types/react','@types/react-dom'].map(name=>[name,manifest.toolchain[name]]));
     devDependencies.typescript=manifest.toolchain.consumerTypescript;
-    const overrides={...Object.fromEntries(manifest.packages.map(pkg=>[pkg.name,'file:./vendor/mosaic/'+pkg.tarball])),[published.name]:'file:./vendor/business-sdk.tgz'};
+    const overrides=installation.overrides;
     writeFileSync(join(temporary,'package.json'),JSON.stringify({name:'@mosaic-base/'+key,private:true,version:'0.1.0',type:'module',license:'MIT',packageManager:'pnpm@'+manifest.toolchain.pnpm,scripts:{build:'next build --webpack',start:'node server.mjs',typecheck:'tsc --noEmit'},dependencies,devDependencies,pnpm:{overrides}},null,2)+'\n');
     writeFileSync(join(temporary,'next.config.mjs'),`export default {basePath:${JSON.stringify('/'+scope)},serverExternalPackages:['@mosaic-base/shell','@mosaic-base/server-sdk','@module-federation/enhanced','@module-federation/node']};\n`);
     writeFileSync(join(temporary,'tsconfig.json'),JSON.stringify({compilerOptions:{target:'ES2022',lib:['dom','dom.iterable','esnext'],allowJs:true,checkJs:false,skipLibCheck:false,strict:true,noEmit:true,esModuleInterop:true,module:'esnext',moduleResolution:'bundler',resolveJsonModule:true,isolatedModules:true,jsx:'react-jsx',plugins:[{name:'next'}]},include:['next-env.d.ts','**/*.ts','**/*.tsx','**/*.mts','.next/types/**/*.ts'],exclude:['node_modules']},null,2)+'\n');
@@ -37,7 +38,7 @@ export function createConsumer({key,scope,out,kit,sdk,businessScope}){
     writeFileSync(join(temporary,'.npmrc'),'registry=https://registry.npmjs.org/\nstrict-peer-dependencies=false\n');
     writeFileSync(join(temporary,'.gitignore'),'node_modules/\n.next/\n.env*\n*.log\n');writeFileSync(join(temporary,'.dockerignore'),'node_modules\n.next\n.env*\n**/.env*\n.git\n*.log\n');
     const image=manifest.toolchain.containerNodeImage;if(!/^node:22\.\d+\.\d+-alpine$/.test(image||''))throw new Error('Use the declared Node22 container image.');
-    writeFileSync(join(temporary,'Dockerfile'),`FROM ${image} AS build\nRUN npm install -g pnpm@${manifest.toolchain.pnpm}\nWORKDIR /app\nCOPY . .\nRUN pnpm install --frozen-lockfile --ignore-scripts && pnpm build && pnpm prune --prod --ignore-scripts\nFROM ${image}\nWORKDIR /app\nCOPY --from=build --chown=node:node /app ./\nENV NODE_ENV=production PORT=8187 ${prefix}_LISTEN_HOST=0.0.0.0\nUSER node\nEXPOSE 8187\nHEALTHCHECK --interval=10s --timeout=3s CMD node -e "fetch('http://127.0.0.1:8187/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"\nCMD ["node","server.mjs"]\n`);
+    writeFileSync(join(temporary,'Dockerfile'),`FROM ${image} AS build\nRUN npm install -g pnpm@${manifest.toolchain.pnpm}\nWORKDIR /app\nCOPY . .\nRUN pnpm install --frozen-lockfile --ignore-scripts && pnpm build && CI=true pnpm install --prod --frozen-lockfile --offline --ignore-scripts\nFROM ${image}\nWORKDIR /app\nCOPY --from=build --chown=node:node /app ./\nENV NODE_ENV=production PORT=8187 ${prefix}_LISTEN_HOST=0.0.0.0\nUSER node\nEXPOSE 8187\nHEALTHCHECK --interval=10s --timeout=3s CMD node -e "fetch('http://127.0.0.1:8187/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"\nCMD ["node","server.mjs"]\n`);
     cpSync(join(kit,'LICENSE'),join(temporary,'LICENSE'));
     writeFileSync(join(temporary,'mosaic-app.json'),JSON.stringify({key,scope,envPrefix:prefix,capability:published.mosaic.capability,businessScope,sdkPackage:published.name,sdkSha256:createHash('sha256').update(bytes).digest('hex')},null,2)+'\n');
     writeFileSync(join(temporary,'registration.json'),JSON.stringify({primary:{key,name:key,baseUrl:'http://127.0.0.1:REPLACE_PORT',scope,entryType:'zone',pathPrefix:'/'+scope,enabled:true,healthPath:'/health',trustLevel:'third-party',grants:['shell-config:read'],gatewayTargets:{page:{serviceKey:key,basePath:'/'+scope},publicApi:{serviceKey:key,basePath:'/'+scope}}}},null,2)+'\n');

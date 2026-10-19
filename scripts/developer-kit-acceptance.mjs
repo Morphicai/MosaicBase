@@ -5,6 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { buildDeveloperKit } from './lib/developer-kit.mjs';
+import { kitInstallConfiguration } from './lib/app-generator.mjs';
 
 const repository = resolve(import.meta.dirname, '..'), artifacts = realpathSync(mkdtempSync(join(tmpdir(), 'mosaic-kit-acceptance-')));
 const environment = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG'].filter(key => process.env[key]).map(key => [key, process.env[key]]));
@@ -29,14 +30,16 @@ try {
     }
   });
   const consumer = join(artifacts, 'consumer'); cpSync(delivery, join(consumer, 'vendor/mosaic'), { recursive: true });
-  const dependencies = Object.fromEntries(manifest.packages.map(pkg => [pkg.name, pkg.version]));
+  const installation=kitInstallConfiguration(manifest,'./vendor/mosaic/');
+  const dependencies = installation.dependencies;
   Object.assign(dependencies, {react:manifest.toolchain.react,'react-dom':manifest.toolchain['react-dom']});
   const devDependencies = Object.fromEntries(['typescript', 'webpack', '@types/node', '@types/react', '@types/react-dom'].map(name => [name,manifest.toolchain[name]]));
-  const overrides = Object.fromEntries(manifest.packages.map(pkg => [pkg.name, 'file:./vendor/mosaic/' + pkg.tarball]));
+  const overrides = installation.overrides;
   writeFileSync(join(consumer, 'package.json'), JSON.stringify({name:'mosaic-external-kit-check',private:true,type:'module',dependencies,devDependencies,pnpm:{overrides}},null,2)+'\n');
   const npmrc = join(consumer, '.npmrc');writeFileSync(npmrc, 'registry=https://registry.npmjs.org/\nstrict-peer-dependencies=false\n');
   const installerLog = execFileSync(pnpm, ['install', '--ignore-scripts'], {cwd:consumer,env:{...environment,CI:'true',NPM_CONFIG_USERCONFIG:npmrc},encoding:'utf8'});
   writeFileSync(join(artifacts,'install.log'),installerLog);
+  assert(!installerLog.includes('unmet peer'), 'Resolve actual peer requirements before delivering this toolchain.');
   check('a real independent directory installs every internal dependency from copied tarballs and creates its own lock',()=>{
     assert(!consumer.startsWith(repository+'/'));assert(existsSync(join(consumer,'pnpm-lock.yaml')));
     for(const pkg of manifest.packages){
@@ -44,7 +47,7 @@ try {
       assert(installed.startsWith(consumer+'/'));assert(!installed.startsWith(repository+'/'));
       assert.equal(JSON.parse(readFileSync(join(installed,'package.json'))).version,pkg.version);
     }
-    const lock=readFileSync(join(consumer,'pnpm-lock.yaml'),'utf8');assert(!lock.includes('workspace:'));assert(!lock.includes(repository));
+    const lock=readFileSync(join(consumer,'pnpm-lock.yaml'),'utf8');assert(!lock.includes('workspace:'));assert(!lock.includes(repository));assert(!lock.includes(artifacts));
   });
   writeFileSync(join(consumer,'smoke.ts'), `
 import { startShell, createModuleLoader } from '@mosaic-base/shell/bootstrap';
@@ -80,7 +83,7 @@ export const serverSdk = OptimusServerSdk;
     const bad=[...generate];bad[bad.indexOf('external-journal')]='INVALID';assert.throws(()=>execFileSync(process.execPath,bad,{env:environment,stdio:'pipe'}));
   });
   const applicationNpmrc=join(application,'.npmrc'),appEnv={...environment,CI:'true',NPM_CONFIG_USERCONFIG:applicationNpmrc};
-  const installed=execFileSync(pnpm,['install','--ignore-scripts'],{cwd:application,env:appEnv,encoding:'utf8'});writeFileSync(join(artifacts,'application-install.log'),installed);
+  const installed=execFileSync(pnpm,['install','--ignore-scripts'],{cwd:application,env:appEnv,encoding:'utf8'});writeFileSync(join(artifacts,'application-install.log'),installed);assert(!installed.includes('unmet peer'));
   for(const task of ['test','build','typecheck','pack:sdk']){
     const log=execFileSync(pnpm,['run',task],{cwd:application,env:appEnv,encoding:'utf8'});writeFileSync(join(artifacts,'application-'+task.replace(':','-')+'.log'),log);
   }
@@ -101,7 +104,7 @@ export const serverSdk = OptimusServerSdk;
   execFileSync(process.execPath,[join(delivery,'create-consumer.mjs'),'--key','external-reader','--scope','reader','--sdk',sdkTarball,'--business-scope','journal','--out',second],{env:environment,encoding:'utf8'});
   const secondEnv={...environment,CI:'true',NPM_CONFIG_USERCONFIG:join(second,'.npmrc')};
   for(const [task,args]of [['install',['install','--ignore-scripts']],['typecheck',['run','typecheck']],['build',['run','build']]]){
-    const log=execFileSync(pnpm,args,{cwd:second,env:secondEnv,encoding:'utf8'});writeFileSync(join(artifacts,'consumer-'+task+'.log'),log);
+    const log=execFileSync(pnpm,args,{cwd:second,env:secondEnv,encoding:'utf8'});writeFileSync(join(artifacts,'consumer-'+task+'.log'),log);assert(!log.includes('unmet peer'));
   }
   check('a second independent Next project installs the business SDK tarball and builds strict SSR/client declarations without platform configuration',()=>{
     const location=realpathSync(join(second,'node_modules/@mosaic-base/external-journal-sdk'));assert(location.startsWith(second+'/'));

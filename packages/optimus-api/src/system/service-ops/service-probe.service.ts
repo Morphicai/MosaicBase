@@ -67,7 +67,7 @@ export class ServiceProbeService implements OnApplicationBootstrap {
         const root = svc.scope
             ? `${gatewayOrigin()}/internal/${svc.scope}`
             : svc.baseUrl.replace(/\/$/, "");
-        const headers = internalHeaders();
+        const headers = svc.scope ? internalHeaders() : undefined;
         try {
             const res = await this.fetchWithTimeout(`${root}${svc.healthPath || "/health"}`, headers);
             base.latencyMs = Date.now() - started;
@@ -92,7 +92,7 @@ export class ServiceProbeService implements OnApplicationBootstrap {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), PROBE_TIMEOUT_MS);
         try {
-            return await fetch(url, { signal: ctrl.signal, headers });
+            return await fetch(url, { signal: ctrl.signal, headers, redirect: 'error' });
         } finally {
             clearTimeout(timer);
         }

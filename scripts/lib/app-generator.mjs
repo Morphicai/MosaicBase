@@ -4,6 +4,14 @@ import { createHash, randomUUID } from 'node:crypto';
 
 export const applicationSourceFiles=['server.mjs','store.mjs','views.mjs','runtime.mjs','browser.mjs','sdk.mjs','contracts.d.ts','build.mjs','assets.mjs','tests','.gitignore'];
 const readJson=path=>JSON.parse(readFileSync(path,'utf8'));
+/** Local dependencies are relative; scoped overrides leave peer versions intact. */
+export function kitInstallConfiguration(manifest, prefix) {
+  const dependencies=Object.fromEntries(manifest.packages.map(pkg=>[pkg.name,'file:'+prefix+pkg.tarball]));
+  const overrides={...manifest.buildOverrides};
+  for(const pkg of manifest.packages) for(const name of Object.keys({...pkg.dependencies,...pkg.optionalDependencies}))
+    if(dependencies[name])overrides[pkg.name+'>'+name]=dependencies[name];
+  return {dependencies,overrides};
+}
 function workspaceAncestor(path){
   for(let current=resolve(path);;current=dirname(current)){
     if(existsSync(join(current,'pnpm-workspace.yaml')))return true;
@@ -51,9 +59,10 @@ export function createApplication({key,scope,out,templateRoot,workspaceRoot,kit}
     let pkg=readJson(join(templateRoot,'package.json'));pkg.name='@mosaic-base/'+(workspaceRoot?basename(target):key);
     if(kit){
       const manifest=copyKitDependencies(kit,join(temporary,'vendor/mosaic')),versions=new Map(manifest.packages.map(pkg=>[pkg.name,pkg.version]));
-      pkg.dependencies=Object.fromEntries(Object.keys(pkg.dependencies).map(name=>{if(!versions.has(name))throw new Error('Missing kit dependency: '+name);return [name,versions.get(name)];}));
+      const installation=kitInstallConfiguration(manifest,'./vendor/mosaic/');
+      pkg.dependencies=Object.fromEntries(Object.keys(pkg.dependencies).map(name=>{if(!versions.has(name))throw new Error('Missing kit dependency: '+name);return [name,installation.dependencies[name]];}));
       pkg.devDependencies={webpack:manifest.toolchain.webpack,typescript:manifest.toolchain.typescript,'@types/node':manifest.toolchain['@types/node']};pkg.packageManager='pnpm@'+manifest.toolchain.pnpm;
-      pkg.pnpm={overrides:Object.fromEntries(manifest.packages.map(pkg=>[pkg.name,'file:./vendor/mosaic/'+pkg.tarball]))};
+      pkg.pnpm={overrides:installation.overrides};
       pkg.scripts={build:'node sdk/build.mjs && node build.mjs',start:'node server.mjs',test:'node --test tests/*.test.mjs',typecheck:'tsc --noEmit --strict --skipLibCheck false --module NodeNext --moduleResolution NodeNext --target ES2022 --lib ES2022,DOM tests/consumer.ts','pack:sdk':'pnpm --dir sdk pack --pack-destination ../artifacts'};delete pkg.types;
       mkdirSync(join(temporary,'sdk/src'),{recursive:true});
       writeFileSync(join(temporary,'sdk/src/index.mjs'),readFileSync(join(temporary,'sdk.mjs'),'utf8').replaceAll('notes.personal',capability));
@@ -80,7 +89,7 @@ export function createApplication({key,scope,out,templateRoot,workspaceRoot,kit}
       writeFileSync(join(temporary,'.dockerignore'),'node_modules\ndata\nartifacts\n.env*\n**/.env*\n.git\n*.log\n');
       const image=manifest.toolchain.containerNodeImage;
       if(typeof image!=='string'||!/^node:22\.\d+\.\d+-alpine$/.test(image))throw new Error('Kit must declare its validated Node22 container image.');
-      writeFileSync(join(temporary,'Dockerfile'),`FROM ${image} AS build\nRUN npm install -g pnpm@${manifest.toolchain.pnpm}\nWORKDIR /app\nCOPY . .\nRUN pnpm install --frozen-lockfile --ignore-scripts && pnpm build && pnpm prune --prod --ignore-scripts\nFROM ${image}\nWORKDIR /app\nRUN mkdir -p /data && chown node:node /data /app\nCOPY --from=build --chown=node:node /app ./\nENV NODE_ENV=production PORT=8186 ${prefix}_LISTEN_HOST=0.0.0.0 ${prefix}_DATABASE_PATH=/data/business.sqlite\nUSER node\nEXPOSE 8186\nHEALTHCHECK --interval=10s --timeout=3s CMD node -e "fetch('http://127.0.0.1:8186/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"\nCMD ["node","server.mjs"]\n`);
+      writeFileSync(join(temporary,'Dockerfile'),`FROM ${image} AS build\nRUN npm install -g pnpm@${manifest.toolchain.pnpm}\nWORKDIR /app\nCOPY . .\nRUN pnpm install --frozen-lockfile --ignore-scripts && pnpm build && CI=true pnpm install --prod --frozen-lockfile --offline --ignore-scripts\nFROM ${image}\nWORKDIR /app\nRUN mkdir -p /data && chown node:node /data /app\nCOPY --from=build --chown=node:node /app ./\nENV NODE_ENV=production PORT=8186 ${prefix}_LISTEN_HOST=0.0.0.0 ${prefix}_DATABASE_PATH=/data/business.sqlite\nUSER node\nEXPOSE 8186\nHEALTHCHECK --interval=10s --timeout=3s CMD node -e "fetch('http://127.0.0.1:8186/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"\nCMD ["node","server.mjs"]\n`);
       cpSync(kitFile(kit,'LICENSE'),join(temporary,'LICENSE'));
     }
     writeFileSync(join(temporary,'server.mjs'),server);writeFileSync(join(temporary,'package.json'),JSON.stringify(pkg,null,2)+'\n');

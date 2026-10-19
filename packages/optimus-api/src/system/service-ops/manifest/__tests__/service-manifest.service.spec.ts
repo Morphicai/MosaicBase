@@ -161,6 +161,18 @@ afterEach(() => {
 });
 
 describe("拉取路径", () => {
+    it('authenticates only Gateway-scoped manifest requests and refuses redirects instead of forwarding the platform credential', async () => {
+        process.env.OPTIMUS_INTERNAL_CALL_SECRET = 'owned-internal-fixture';
+        process.env.GATEWAY_PUBLIC_ORIGIN = 'http://gateway-fixture:8084';
+        try {
+            stubFetch(() => jsonOk(validManifest()));
+            await svc(mkRepo([]), mkHistory()).fetchOne(mkRow({ scope: 'partner' }));
+            expect((global as any).fetch).toHaveBeenCalledWith('http://gateway-fixture:8084/internal/partner' + MANIFEST_PATH, expect.objectContaining({ headers: { 'X-Optimus-Internal-Secret': 'owned-internal-fixture' }, redirect: 'error' }));
+            (global as any).fetch.mockClear();
+            await svc(mkRepo([]), mkHistory()).fetchOne(mkRow());
+            expect((global as any).fetch).toHaveBeenCalledWith('http://svc:8100' + MANIFEST_PATH, expect.objectContaining({ headers: undefined, redirect: 'error' }));
+        } finally { delete process.env.OPTIMUS_INTERNAL_CALL_SECRET; delete process.env.GATEWAY_PUBLIC_ORIGIN; }
+    });
     it("按固定路径拉，且用字符串拼接（baseUrl 可含路径前缀）", async () => {
         stubFetch(() => jsonOk(validManifest()));
         const repo = mkRepo([]);
