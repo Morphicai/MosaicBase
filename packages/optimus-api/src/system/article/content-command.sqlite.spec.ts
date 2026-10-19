@@ -87,6 +87,8 @@ describe("content commands with real SQLite, migration and immutable snapshots",
         const cancelled = await service.updateScheduledTime(one.id, { ...command(scheduled.editRevision), scheduledAt: null }, "editor-a");
         expect((await service.findOne(one.id)).scheduledAt).toBeNull();
         expect(cancelled.editRevision).toBe(scheduled.editRevision + 1);
+        await service.remove(one.id, command(cancelled.editRevision), "editor-a");
+        expect(await fixture.db.getRepository(ArticleOperationLogEntity).count({ articleId: one.id })).toBe(0);
     });
     it("coordinates another module's transaction on the same SQLite handle without nesting or rolling back saved content", async () => {
         const validate = fixture.catalog.validateContentReferences.bind(fixture.catalog);

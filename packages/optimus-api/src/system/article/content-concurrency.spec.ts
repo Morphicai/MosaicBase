@@ -7,6 +7,7 @@ import { Connection, createConnection } from "typeorm";
 import { ArticleService } from "./article.service";
 import { ArticleEntity } from "./entities/article.entity";
 import { ContentWriteReceipt } from "./entities/content-write-receipt.entity";
+import { ArticleOperationLogEntity } from "./entities/article-operation-log.entity";
 import { ArticleVersionEntity } from "../article-version/entities/article-version.entity";
 import { CategoryEntity } from "../category/entities/category.entity";
 import { SiteEntity } from "../site/site.entity";
@@ -34,7 +35,7 @@ for (const engine of ["sqlite", "mysql"] as const) {
             const source: any = engine === "sqlite" ? { type: "better-sqlite3", database: join(directory, "owned.sqlite"), prepareDatabase(db: any) { db.pragma("journal_mode = WAL"); db.pragma("busy_timeout = 10"); } } : {
                 type: "mysql", host: "127.0.0.1", port: Number(process.env.MOSAIC_CONTENT_TEST_MYSQL_PORT), username: "root", password: process.env.MOSAIC_CONTENT_TEST_MYSQL_PASSWORD, database: "content_acceptance",
             };
-            const options = { ...source, synchronize: false, entities: [...STORAGE_ENTITIES, OssEntity, ArticleEntity, ArticleVersionEntity, ContentWriteReceipt, CategoryEntity, SiteEntity], migrations: history };
+            const options = { ...source, synchronize: false, entities: [...STORAGE_ENTITIES, OssEntity, ArticleEntity, ArticleVersionEntity, ContentWriteReceipt, ArticleOperationLogEntity, CategoryEntity, SiteEntity], migrations: history };
             first = await createConnection({ ...options, name: randomUUID() });
             await first.runMigrations();
             second = await createConnection({ ...options, name: randomUUID() });
@@ -138,5 +139,13 @@ for (const engine of ["sqlite", "mysql"] as const) {
                 jest.restoreAllMocks();
             }
         }, 30000);
+        it("hard-deletes a never-published draft with schedule history and keeps only its original receipt", async () => {
+            const input = draft(), one = await a.create(input, "scheduled-editor");
+            const scheduled = await b.updateScheduledTime(one.id, { ...command(one.editRevision), scheduledAt: new Date(Date.now() + 3600000).toISOString() }, "scheduled-editor");
+            await a.remove(one.id, command(scheduled.editRevision), "scheduled-editor");
+            expect(await second.getRepository(ArticleOperationLogEntity).count({ articleId: one.id })).toBe(0);
+            expect(await b.create(input, "scheduled-editor")).toEqual({ ...one, available: false });
+            expect(await first.getRepository(ArticleVersionEntity).count({ articleId: one.id })).toBe(0);
+        });
     });
 }

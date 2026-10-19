@@ -1056,6 +1056,7 @@ export class ArticleService {
 
     private async deleteContent(manager: EntityManager, article: ArticleEntity): Promise<void> {
         await manager.update(ArticleEntity, article.id, { currentVersionId: null, publishedVersionId: null });
+        await manager.delete(ArticleOperationLogEntity, { articleId: article.id });
         await manager.delete(ArticleVersionEntity, { articleId: article.id });
         await manager.delete(ArticleEntity, article.id);
     }
