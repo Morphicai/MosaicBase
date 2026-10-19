@@ -4,7 +4,7 @@
 
 ## 1. 关系与实际控制边界
 
-- [ ] 1.1 核对owner/targets/Zone/embed/MF引用、当前探测和工作台数据源；确定直接关联与实际Gateway停用范围，不能按URL推断身份。
+- [x] 1.1 核对owner/targets/Zone/embed/MF引用、当前探测和工作台数据源；确定直接关联与实际Gateway停用范围，不能按URL推断身份。
 - [ ] 1.2 完成entryServiceKeys管理元数据与服务configurationRevision的现有迁移/校验/CAS，区分管理配置与探测时间；同步声明/部署/旧调用，SQLite/MySQL验证。
 
 ## 2. 聚合与诊断

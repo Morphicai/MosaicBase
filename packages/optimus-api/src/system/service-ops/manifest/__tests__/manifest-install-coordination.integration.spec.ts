@@ -78,33 +78,8 @@ describe("集成测试:60 秒节拍内 manifest 与 install 协同时序(Require
         const port = typeof address === "object" && address ? address.port : 0;
         baseUrl = `http://127.0.0.1:${port}`;
 
-        // fetch polyfill(见头注释):最小实现,覆盖 GET/POST + res.ok/status/json()
-        const minimalFetchPolyfill = (
-            url: string,
-            init?: { method?: string; signal?: AbortSignal },
-        ): Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }> => {
-            return new Promise((resolve, reject) => {
-                const req = http.request(url, { method: init?.method ?? "GET" }, (res) => {
-                    const chunks: Buffer[] = [];
-                    res.on("data", (chunk) => chunks.push(chunk));
-                    res.on("end", () => {
-                        const status = res.statusCode ?? 0;
-                        const body = Buffer.concat(chunks).toString("utf8");
-                        resolve({
-                            ok: status >= 200 && status < 300,
-                            status,
-                            json: async () => (body ? JSON.parse(body) : null),
-                        });
-                    });
-                });
-                req.on("error", reject);
-                if (init?.signal) {
-                    init.signal.addEventListener("abort", () => req.destroy(new Error("aborted")));
-                }
-                req.end();
-            });
-        };
-        (global as any).fetch = minimalFetchPolyfill;
+        // Exercise native response streams and abort behavior, as in the production runtime.
+        (global as any).fetch = require("node:vm").runInThisContext("fetch");
 
         process.env.DATABASE_PROVIDER = "sqlite";
         process.env.SQLITE_DATABASE_PATH = ":memory:";
@@ -147,7 +122,7 @@ describe("集成测试:60 秒节拍内 manifest 与 install 协同时序(Require
         if (connection) await connection.close();
         delete process.env.DATABASE_PROVIDER;
         delete process.env.SQLITE_DATABASE_PATH;
-        delete (global as any).fetch;
+        (global as any).fetch = require("node:vm").runInThisContext("fetch");
     }, 30000);
 
     afterEach(() => {

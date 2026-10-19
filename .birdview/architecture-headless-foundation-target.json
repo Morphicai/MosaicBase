@@ -1,0 +1,1210 @@
+{
+  "schemaVersion": 1,
+  "language": "zh",
+  "mapId": "mosaic-headless-foundation-target",
+  "revision": 9,
+  "project": {
+    "id": "morphixai-cms",
+    "name": "Mosaic Base · 无头基座目标方案（未实施）",
+    "revision": "e33fb12e922dfc19687b6c62e1915b7e3d206f4e"
+  },
+  "constraintDiscovery": {
+    "checkedAt": "2026-10-16T16:11:52.868096+00:00",
+    "checkedPaths": [
+      "AGENTS.md",
+      "CONTRIBUTING.md",
+      "docs/DOCUMENTATION.md",
+      "packages/optimus-next/AGENTS.md",
+      "packages/mosaic-admin/AGENTS.md",
+      "docs/public-build/tasks/16-portal-application-base.md",
+      "openspec/changes/headless-capability-foundation/design.md"
+    ],
+    "uninspectedPaths": [
+      "packages/order-service",
+      "packages/marketing-service",
+      "packages/partner-service"
+    ]
+  },
+  "modules": [
+    {
+      "id": "mosaic-admin",
+      "name": "管理后台（改造）",
+      "kind": "local",
+      "role": "frontend",
+      "responsibility": "MF登记、启停和应用映射；无版本/发布系统。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "packages/mosaic-admin/src/components/services-manager.tsx"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/mosaic-admin/src/components/services-manager.tsx",
+          "note": "现有shadcn服务管理界面。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 41,
+          "note": "首版简化目标：登记/选择/加载，版本与复杂治理后续；尚未实现。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 62,
+          "note": "首版责任边界，不要求逐模块建设独立包或服务。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 0,
+        "column": 0
+      }
+    },
+    {
+      "id": "portal-app",
+      "name": "参考站点（迁移）",
+      "kind": "local",
+      "role": "frontend",
+      "responsibility": "首页、博客、文档迁为独立C端基座上的应用。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/optimus-next/src/app"
+        },
+        {
+          "kind": "directory",
+          "path": "packages/optimus-next/src/platform"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-next/src/platform/server.ts",
+          "note": "当前通过SDK构造公开客户端，不携带用户身份。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 109,
+          "note": "首版简化目标：登记/选择/加载，版本与复杂治理后续；尚未实现。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 62,
+          "note": "首版责任边界，不要求逐模块建设独立包或服务。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 0,
+        "column": 1
+      }
+    },
+    {
+      "id": "business-apps",
+      "name": "Zone 业务应用",
+      "kind": "local",
+      "role": "generic",
+      "responsibility": "独立页面与业务库；完成用户自己的业务。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "examples/mosaic-notes"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "examples/mosaic-notes/server.mjs",
+          "note": "现有公开只读与受控管理入口。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 109,
+          "note": "首版简化目标：登记/选择/加载，版本与复杂治理后续；尚未实现。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 62,
+          "note": "首版责任边界，不要求逐模块建设独立包或服务。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 0,
+        "column": 3
+      },
+      "roleAssessment": {
+        "basis": "out-of-taxonomy",
+        "note": "独立业务交付同时包含前端、后端及自有数据，单一frontend/backend角色不足以描述这一责任边界。"
+      }
+    },
+    {
+      "id": "extension-control-plane",
+      "name": "接入配置（新增）",
+      "kind": "local",
+      "role": "backend",
+      "responsibility": "保存MF条目和应用选择，沿用管理权限。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/design.md"
+        },
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/specs/capability-module-management/spec.md"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 41,
+          "note": "首版简化目标：登记/选择/加载，版本与复杂治理后续；尚未实现。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 62,
+          "note": "首版责任边界，不要求逐模块建设独立包或服务。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 1,
+        "column": 0
+      }
+    },
+    {
+      "id": "host-adapters",
+      "name": "启动 / SSR适配（新增）",
+      "kind": "local",
+      "role": "generic",
+      "responsibility": "读当前配置并加载Shell；隔离请求与私有信息。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/design.md"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 55,
+          "note": "首版简化目标：登记/选择/加载，版本与复杂治理后续；尚未实现。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 62,
+          "note": "首版责任边界，不要求逐模块建设独立包或服务。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 1,
+        "column": 1
+      },
+      "roleAssessment": {
+        "basis": "out-of-taxonomy",
+        "note": "同时位于浏览器和Node宿主的环境适配层，不属于单一前端或后端运行责任。"
+      }
+    },
+    {
+      "id": "gateway-catalog",
+      "name": "Core Gateway / 目录",
+      "kind": "local",
+      "role": "backend",
+      "responsibility": "Core内已有服务路由；目标解析、启停与签名。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/optimus-api/src/system/gateway"
+        },
+        {
+          "kind": "directory",
+          "path": "packages/optimus-api/src/system/service-ops"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/service-ops/service-registry.service.ts",
+          "note": "当前目录和Gateway目标解析。"
+        },
+        {
+          "path": "packages/optimus-api/src/system/gateway/http-gateway.ts",
+          "note": "当前Cookie过滤、签名上下文与代理。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 109,
+          "note": "首版简化目标：登记/选择/加载，版本与复杂治理后续；尚未实现。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 62,
+          "note": "首版责任边界，不要求逐模块建设独立包或服务。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 2,
+        "column": 3
+      }
+    },
+    {
+      "id": "composition-catalog",
+      "name": "MF条目 / 应用映射",
+      "kind": "local",
+      "role": "database",
+      "responsibility": "地址、导出、运行端和启停；不存发布快照。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/design.md"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 41,
+          "note": "首版简化目标：登记/选择/加载，版本与复杂治理后续；尚未实现。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 62,
+          "note": "首版责任边界，不要求逐模块建设独立包或服务。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 2,
+        "column": 0
+      }
+    },
+    {
+      "id": "capability-runtime",
+      "name": "最小运行上下文",
+      "kind": "local",
+      "role": "generic",
+      "responsibility": "显式创建/释放、请求隔离；依赖由开发者安排。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/design.md"
+        },
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/specs/headless-capability-runtime/spec.md"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 55,
+          "note": "首版简化目标：登记/选择/加载，版本与复杂治理后续；尚未实现。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 62,
+          "note": "首版责任边界，不要求逐模块建设独立包或服务。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 2,
+        "column": 1
+      },
+      "roleAssessment": {
+        "basis": "out-of-taxonomy",
+        "note": "纯跨环境装配运行库，既非前端UI也非后端服务，属于角色分类之外的共享执行机制。"
+      }
+    },
+    {
+      "id": "module-loading",
+      "name": "简单 MF管理器（新增）",
+      "kind": "local",
+      "role": "generic",
+      "responsibility": "查映射、加载factory、注入上下文并反馈错误。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/design.md"
+        },
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/specs/federated-capability-loading/spec.md"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 55,
+          "note": "首版简化目标：登记/选择/加载，版本与复杂治理后续；尚未实现。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 62,
+          "note": "首版责任边界，不要求逐模块建设独立包或服务。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/prototype/modules/mf-manager.mjs",
+          "note": "独立设计原型的实际源码，经真实MF加载验证；未接入平台，不表示正式能力已交付。"
+        }
+      ],
+      "status": "uncertain",
+      "openQuestions": [
+        "独立browser/Node MF设计原型已验证；真实平台/认证和生产接入仍待实施验收。"
+      ],
+      "layout": {
+        "row": 2,
+        "column": 2
+      },
+      "roleAssessment": {
+        "basis": "out-of-taxonomy",
+        "note": "加载适配覆盖浏览器与Node，同一责任不应仅按网络端点归为backend。"
+      }
+    },
+    {
+      "id": "capability-providers",
+      "name": "领域 SDK MF（待封装）",
+      "kind": "local",
+      "role": "generic",
+      "responsibility": "默认与自定义SDK，兼容和健壮性由开发者保证。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/auth-sdk/src"
+        },
+        {
+          "kind": "directory",
+          "path": "packages/client-sdk/src"
+        },
+        {
+          "kind": "directory",
+          "path": "packages/auth-provider-contract/src"
+        },
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/design.md"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/auth-sdk/src/server.ts",
+          "note": "现有请求级身份客户端。"
+        },
+        {
+          "path": "packages/auth-provider-contract/src/extension.ts",
+          "note": "现有Provider Extension契约。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 31,
+          "note": "首版简化目标：登记/选择/加载，版本与复杂治理后续；尚未实现。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 62,
+          "note": "首版责任边界，不要求逐模块建设独立包或服务。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/prototype/modules/messages.mjs",
+          "note": "独立设计原型的实际源码，经真实MF加载验证；未接入平台，不表示正式能力已交付。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 3,
+        "column": 2
+      },
+      "roleAssessment": {
+        "basis": "out-of-taxonomy",
+        "note": "跨浏览器与服务端的能力实现集合；不是一个独立服务，也不提供固定UI。"
+      }
+    },
+    {
+      "id": "platform-services",
+      "name": "平台服务（复用）",
+      "kind": "local",
+      "role": "backend",
+      "responsibility": "现有认证、内容、词条与媒体HTTP服务。",
+      "ownership": [
+        {
+          "kind": "directory",
+          "path": "packages/optimus-api/src/system/client-auth"
+        },
+        {
+          "kind": "directory",
+          "path": "packages/optimus-api/src/system/oss"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-api/src/system/client-auth/client-auth.module.ts",
+          "note": "现有认证模块和Driver注册。"
+        },
+        {
+          "path": "docs/APPLICATIONS.md",
+          "note": "现有SDK/HTTP与独立业务数据边界。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 109,
+          "note": "首版简化目标：登记/选择/加载，版本与复杂治理后续；尚未实现。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 62,
+          "note": "首版责任边界，不要求逐模块建设独立包或服务。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 3,
+        "column": 3
+      }
+    },
+    {
+      "id": "client-host",
+      "name": "Mosaic Shell（待实现）",
+      "kind": "local",
+      "role": "frontend",
+      "responsibility": "独立宿主；MF提供/组装，按名称向业务提供SDK。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/design.md"
+        },
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/specs/client-application-host/spec.md"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/specs/client-application-host/spec.md",
+          "note": "前端宿主可独立交付和替换参考应用的行为要求。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 55,
+          "note": "首版简化目标：登记/选择/加载，版本与复杂治理后续；尚未实现。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 62,
+          "note": "首版责任边界，不要求逐模块建设独立包或服务。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 0,
+        "column": 2
+      }
+    },
+    {
+      "id": "portal-server",
+      "name": "Portal / Web Gateway",
+      "kind": "local",
+      "role": "backend",
+      "responsibility": "服务端同源API/Cookie交接，页面与资源分流。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "packages/optimus-next/src/proxy.ts"
+        },
+        {
+          "kind": "directory",
+          "path": "packages/optimus-next/src/app/api"
+        },
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/design.md"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "packages/optimus-next/src/proxy.ts",
+          "note": "当前同一Next工程内的代理与续期，将拆为服务端接入职责。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 109,
+          "note": "首版简化目标：登记/选择/加载，版本与复杂治理后续；尚未实现。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 62,
+          "note": "首版责任边界，不要求逐模块建设独立包或服务。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 1,
+        "column": 3
+      }
+    },
+    {
+      "id": "shell-mf-provider",
+      "name": "Shell MF提供者（新增）",
+      "kind": "local",
+      "role": "generic",
+      "roleAssessment": {
+        "basis": "out-of-taxonomy",
+        "note": "该责任提供browser与Node的无头MF制品/基础能力，跨执行环境，不对应单一前端UI或后端服务。"
+      },
+      "responsibility": "提供runtime factory；随发行版交付默认能力MF。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/design.md"
+        },
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/architecture.md"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 55,
+          "note": "首版简化目标：登记/选择/加载，版本与复杂治理后续；尚未实现。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 62,
+          "note": "首版责任边界，不要求逐模块建设独立包或服务。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/prototype/modules/shell.mjs",
+          "note": "独立设计原型的实际源码，经真实MF加载验证；未接入平台，不表示正式能力已交付。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 1,
+        "column": 2
+      }
+    },
+    {
+      "id": "foundation-mf",
+      "name": "默认基础 MF（新增）",
+      "kind": "local",
+      "role": "generic",
+      "roleAssessment": {
+        "basis": "out-of-taxonomy",
+        "note": "该责任提供browser与Node的无头MF制品/基础能力，跨执行环境，不对应单一前端UI或后端服务。"
+      },
+      "responsibility": "http、storage、上下文与诊断；后台可选兼容替代。",
+      "ownership": [
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/design.md"
+        },
+        {
+          "kind": "file",
+          "path": "openspec/changes/headless-capability-foundation/architecture.md"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 96,
+          "note": "首版简化目标：登记/选择/加载，版本与复杂治理后续；尚未实现。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 62,
+          "note": "首版责任边界，不要求逐模块建设独立包或服务。"
+        },
+        {
+          "path": "openspec/changes/headless-capability-foundation/prototype/modules/http.mjs",
+          "note": "独立设计原型的实际源码，经真实MF加载验证；未接入平台，不表示正式能力已交付。"
+        }
+      ],
+      "status": "supported",
+      "openQuestions": [],
+      "layout": {
+        "row": 3,
+        "column": 1
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "id": "admin-manages",
+      "from": "mosaic-admin",
+      "to": "extension-control-plane",
+      "label": "登记 / 选择 / 保存",
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "control-persists",
+      "from": "extension-control-plane",
+      "to": "composition-catalog",
+      "label": "保存MF条目和当前应用映射",
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "portal-starts",
+      "from": "portal-app",
+      "to": "client-host",
+      "label": "参考应用消费Shell",
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "client-host-starts",
+      "from": "client-host",
+      "to": "host-adapters",
+      "label": "应用启动 / SSR接线",
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "business-starts",
+      "from": "business-apps",
+      "to": "host-adapters",
+      "label": "每个应用建立自己的上下文",
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "host-config",
+      "from": "host-adapters",
+      "to": "extension-control-plane",
+      "label": "读取当前Shell入口与应用映射",
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "bootstrap-shell",
+      "from": "host-adapters",
+      "to": "shell-mf-provider",
+      "label": "按配置加载Shell runtime",
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "shell-runtime-core",
+      "from": "shell-mf-provider",
+      "to": "capability-runtime",
+      "label": "提供最小运行上下文",
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "shell-runtime-manager",
+      "from": "shell-mf-provider",
+      "to": "module-loading",
+      "label": "提供组装与SDK门面",
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "mf-foundations",
+      "from": "module-loading",
+      "to": "foundation-mf",
+      "label": "加载配置的基础MF",
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "mf-domain",
+      "from": "module-loading",
+      "to": "capability-providers",
+      "label": "按映射加载领域SDK",
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "kernel-foundation",
+      "from": "capability-runtime",
+      "to": "foundation-mf",
+      "label": "显式初始化 / 结束释放",
+      "kind": "control",
+      "visibility": "detail",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "runtime-provides",
+      "from": "capability-runtime",
+      "to": "capability-providers",
+      "label": "按应用或请求持有SDK实例",
+      "kind": "control",
+      "visibility": "detail",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "domain-context",
+      "from": "capability-providers",
+      "to": "foundation-mf",
+      "label": "使用注入的http / storage",
+      "kind": "dependency",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "foundation-http",
+      "from": "foundation-mf",
+      "to": "portal-server",
+      "label": "浏览器同源API",
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "portal-proxies",
+      "from": "portal-server",
+      "to": "gateway-catalog",
+      "label": "已登记业务页面 / API",
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "portal-local-platform",
+      "from": "portal-server",
+      "to": "platform-services",
+      "label": "平台API由Core本地处理",
+      "kind": "request",
+      "visibility": "overview",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "gateway-business",
+      "from": "gateway-catalog",
+      "to": "business-apps",
+      "label": "转发Zone页面 / API",
+      "kind": "request",
+      "visibility": "detail",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "server-provider-http",
+      "from": "capability-providers",
+      "to": "gateway-catalog",
+      "label": "Node业务请求经私网入口",
+      "kind": "request",
+      "visibility": "detail",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "node-local-platform",
+      "from": "capability-providers",
+      "to": "platform-services",
+      "label": "Node平台SDK经私网入口",
+      "kind": "request",
+      "visibility": "detail",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "control-routes",
+      "from": "extension-control-plane",
+      "to": "gateway-catalog",
+      "label": "复用既有服务入口配置",
+      "kind": "control",
+      "visibility": "detail",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    },
+    {
+      "id": "portal-zone",
+      "from": "client-host",
+      "to": "portal-server",
+      "label": "跨应用整页导航",
+      "kind": "request",
+      "visibility": "detail",
+      "status": "supported",
+      "openQuestions": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 16,
+          "note": "首版配置/加载/HTTP交接；版本/发布/实例治理不在范围。"
+        }
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "id": "planning-only",
+      "name": "本轮只制定方案，不实施产品改动",
+      "note": "用户当前要求分层架构、模块拆分与细化方案；实现需在展示方案后另行确认。",
+      "origin": "user",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "project",
+      "modules": [],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "AGENTS.md",
+          "note": "“Planning alone does not authorize code edits or fabricated activity.”"
+        }
+      ],
+      "verification": "检查差异仅含图、需求和设计产物，无产品代码/迁移。"
+    },
+    {
+      "id": "optional-headless",
+      "name": "能力与UI按需组合",
+      "note": "无头运行内核保持纯机制；Shell通过MF提供默认基础能力，业务按需取得领域SDK，UI可选。",
+      "origin": "user",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "capability-runtime",
+        "host-adapters",
+        "capability-providers",
+        "client-host",
+        "shell-mf-provider",
+        "foundation-mf"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/public-build/tasks/16-portal-application-base.md",
+          "note": "当前未提交需求基线，非已实现证据。"
+        }
+      ],
+      "verification": "最小无认证消费与依赖边界作为实施验收，不以图证明实现。"
+    },
+    {
+      "id": "no-compat",
+      "name": "接口变化同步调用方，删除旧别名",
+      "note": "迭代期接口无向后兼容承诺，身份和数据安全另受约束。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "project",
+      "modules": [],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "AGENTS.md",
+          "note": "“开发中的 API、SDK 与组件接口不承担向后兼容承诺”"
+        }
+      ],
+      "verification": "实施时检查调用方/测试/文档同步。"
+    },
+    {
+      "id": "independent-business-data",
+      "name": "业务拥有自己的数据和迁移",
+      "note": "应用不连接平台或其他业务表；目录保存接入元数据。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "business-apps",
+        "composition-catalog"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "CONTRIBUTING.md",
+          "note": "“Keep its data and migrations in that application”"
+        }
+      ],
+      "verification": "检查业务库依赖和实际双用户/重启验收。"
+    },
+    {
+      "id": "existing-shadcn",
+      "name": "UI采用应用内官方shadcn",
+      "note": "无头内核无UI；管理界面复用当前应用组件。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "mosaic-admin"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "CONTRIBUTING.md",
+          "note": "“Application UI uses official shadcn components in the app”"
+        }
+      ],
+      "verification": "检查管理应用组件来源及主题/中英体验。"
+    },
+    {
+      "id": "evidence-boundary",
+      "name": "需求、方案、历史验收与当前能力分开",
+      "note": "地图以HEAD源码及未提交需求/方案为依据，不是实现合规或功能已交付证明。",
+      "origin": "local",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "project",
+      "modules": [],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "docs/DOCUMENTATION.md",
+          "note": "“不要把未来要求写成已实现规范”"
+        }
+      ],
+      "verification": "文档引用检查并检查新增能力状态。"
+    },
+    {
+      "id": "client-server-separated",
+      "name": "Portal服务端与独立C端基座分开交付",
+      "note": "用户修正：默认Portal仅服务端，C端应有独立基座；独立工程/构建/浏览器入口，现有混合Next工程需拆分。",
+      "origin": "user",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "portal-server",
+        "client-host",
+        "portal-app"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/specs/client-application-host/spec.md",
+          "note": "当前未提交的职责修正与验收要求，非现状代码证明。"
+        }
+      ],
+      "verification": "实施后分别验证前端构建/启动、服务端入口、参考应用替换与SSR保留。"
+    },
+    {
+      "id": "sdk-via-mf",
+      "name": "平台运行时SDK统一MF交付，Shell提供并组装",
+      "note": "SDK统一MF交付，后台只配置条目和映射，兼容/依赖由开发者保证。",
+      "origin": "user",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "client-host",
+        "shell-mf-provider",
+        "module-loading",
+        "foundation-mf",
+        "capability-providers"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/architecture.md",
+          "line": 7,
+          "note": "当前MF统一交付方向保留；版本治理按新要求延期。"
+        }
+      ],
+      "verification": "真实加载Shell及默认/自定义MF，后台替换后业务调用不变，不静默回退本地SDK。"
+    },
+    {
+      "id": "simple-mf-first",
+      "name": "首版MF管理只做登记、选择和加载",
+      "note": "用户明确要求先简单，版本验证等逻辑由开发者保证，复杂治理后续完善。",
+      "origin": "user",
+      "strength": "required",
+      "applicability": "applicable",
+      "scope": "modules",
+      "modules": [
+        "module-loading",
+        "extension-control-plane",
+        "composition-catalog",
+        "capability-runtime"
+      ],
+      "relationships": [],
+      "evidence": [
+        {
+          "path": "openspec/changes/headless-capability-foundation/design.md",
+          "line": 11,
+          "note": "当前首版范围与后续边界，非已实现证明。"
+        }
+      ],
+      "verification": "核对方案、specs和任务不要求版本/依赖/完整性、发布快照、实例对账与自动回退。"
+    }
+  ]
+}

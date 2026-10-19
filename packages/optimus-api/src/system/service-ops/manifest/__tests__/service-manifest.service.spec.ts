@@ -24,6 +24,8 @@ const validManifest = (over: Record<string, unknown> = {}) => ({
 
 const mkRow = (over: Record<string, unknown> = {}) =>
     ({
+        id: 1,
+        configurationRevision: 1,
         key: "partner-service",
         name: "合伙人服务",
         baseUrl: "http://svc:8100",
@@ -81,12 +83,12 @@ const mkRepo = (rows: any[]) => ({
     // service-install-reconciler.property.spec.ts 的 mkRepo 取舍）——否则
     // findOne() 在 update() 之后查到的仍是更新前的旧对象
     update: jest.fn().mockImplementation(async (where: any, patch: Record<string, unknown>) => {
-        const key = where?.key?._value ?? where?.key;
+        let affected = 0;
         for (const r of rows) {
-            const matches = key !== undefined ? matchOne(r.key, where.key) : Object.entries(where).every(([k, v]) => matchOne(r[k], v));
-            if (matches) Object.assign(r, patch);
+            const matches = Object.entries(where).every(([k, v]) => matchOne(r[k], v));
+            if (matches) { Object.assign(r, patch); affected++; }
         }
-        return { affected: 1 };
+        return { affected };
     }),
     createQueryBuilder: jest.fn().mockImplementation(() => {
         let entryTypes: string[] = [];
@@ -154,7 +156,7 @@ const svc = (repo: any, history: any, reconciler: any = mkReconciler(), registry
 function stubFetch(impl: (url: string) => Promise<any> | any) {
     (global as any).fetch = jest.fn().mockImplementation((url: string) => Promise.resolve(impl(url)));
 }
-const jsonOk = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+const jsonOk = (body: unknown) => new Response(JSON.stringify(body),{status:200,headers:{"Content-Type":"application/json"}});
 
 afterEach(() => {
     delete (global as any).fetch;
@@ -169,7 +171,7 @@ describe("拉取路径", () => {
             await svc(mkRepo([]), mkHistory()).fetchOne(mkRow({ scope: 'partner' }));
             expect((global as any).fetch).toHaveBeenCalledWith('http://gateway-fixture:8084/internal/partner' + MANIFEST_PATH, expect.objectContaining({ headers: { 'X-Optimus-Internal-Secret': 'owned-internal-fixture' }, redirect: 'error' }));
             (global as any).fetch.mockClear();
-            await svc(mkRepo([]), mkHistory()).fetchOne(mkRow());
+            await svc(mkRepo([mkRow()]), mkHistory()).fetchOne(mkRow());
             expect((global as any).fetch).toHaveBeenCalledWith('http://svc:8100' + MANIFEST_PATH, expect.objectContaining({ headers: undefined, redirect: 'error' }));
         } finally { delete process.env.OPTIMUS_INTERNAL_CALL_SECRET; delete process.env.GATEWAY_PUBLIC_ORIGIN; }
     });
@@ -286,16 +288,17 @@ describe("幂等", () => {
         const body = validManifest();
         stubFetch(() => jsonOk(body));
         const history = mkHistory();
-        const repo = mkRepo([]);
+        const row = mkRow();
+        const repo = mkRepo([row]);
         const s = svc(repo, history);
 
-        const first = await s.fetchOne(mkRow());
+        const first = await s.fetchOne({...row});
         expect(first.kind).toBe("applied");
         expect(history.insert).toHaveBeenCalledTimes(1);
 
         // 第二轮：目录行已带上首轮的指纹
         const fp = (first as any).fingerprint;
-        const second = await s.fetchOne(mkRow({ manifestFingerprint: fp }));
+        const second = await s.fetchOne({...row});
         expect(second.kind).toBe("unchanged");
         expect(history.insert).toHaveBeenCalledTimes(1); // 没有新增
     });
@@ -305,22 +308,24 @@ describe("幂等", () => {
         // 指纹要用真实落库时算出来的那一份：先跑一轮拿到它，
         // 而不是在测试里另算一遍——那样测的是我这边的算法，不是实现的
         stubFetch(() => jsonOk(base));
-        const applied = await svc(mkRepo([]), mkHistory()).fetchOne(mkRow());
+        const applied = await svc(mkRepo([mkRow()]), mkHistory()).fetchOne(mkRow());
         const realFp = (applied as any).fingerprint;
         expect(realFp).toMatch(/^[0-9a-f]{64}$/); // 真的是 SHA-256，不是空串蒙过
 
         stubFetch(() => jsonOk({ ...base, revision: "v99" }));
         const history = mkHistory();
-        const r = await svc(mkRepo([]), history).fetchOne(mkRow({ manifestFingerprint: realFp }));
+        const row = mkRow({manifestFingerprint:realFp});
+        const r = await svc(mkRepo([row]), history).fetchOne({...row});
         expect(r.kind).toBe("unchanged");
         expect(history.insert).not.toHaveBeenCalled();
     });
 
     it("内容变了 → 落新指纹并留一条历史", async () => {
         stubFetch(() => jsonOk(validManifest({ menuTitle: "改了标题" })));
-        const repo = mkRepo([]);
+        const row = mkRow({manifestFingerprint:"旧指纹"});
+        const repo = mkRepo([row]);
         const history = mkHistory();
-        const r = await svc(repo, history).fetchOne(mkRow({ manifestFingerprint: "旧指纹" }));
+        const r = await svc(repo, history).fetchOne({...row});
         expect(r.kind).toBe("applied");
         expect(history.insert).toHaveBeenCalledTimes(1);
         expect(history.insert.mock.calls[0][0]).toMatchObject({ applied: true, serviceKey: "partner-service" });
@@ -340,8 +345,9 @@ describe("失败不清现状", () => {
             e.name = "AbortError";
             throw e;
         });
-        const repo = mkRepo([]);
-        const r = await svc(repo, mkHistory()).fetchOne(mkRow(existing));
+        const row = mkRow(existing);
+        const repo = mkRepo([row]);
+        const r = await svc(repo, mkHistory()).fetchOne({...row});
         expect(r.kind).toBe("failed");
         const patch = repo.update.mock.calls[0][1];
         // 只动状态列
@@ -354,8 +360,9 @@ describe("失败不清现状", () => {
 
     it("子应用返回 5xx → 同样保留", async () => {
         stubFetch(() => ({ ok: false, status: 502, json: async () => ({}) }));
-        const repo = mkRepo([]);
-        const r = await svc(repo, mkHistory()).fetchOne(mkRow(existing));
+        const row = mkRow(existing);
+        const repo = mkRepo([row]);
+        const r = await svc(repo, mkHistory()).fetchOne({...row});
         expect(r.kind).toBe("failed");
         expect((r as any).error).toContain("502");
         expect(repo.update.mock.calls[0][1]).not.toHaveProperty("manifest");
@@ -364,15 +371,16 @@ describe("失败不清现状", () => {
     it("协议版本高于支持范围 → 不生效、保留上一版、历史留 applied=0 且文案带支持区间", async () => {
         const tooNew = Math.max(...SUPPORTED_MANIFEST_VERSIONS) + 1;
         stubFetch(() => jsonOk(validManifest({ manifestVersion: tooNew })));
-        const repo = mkRepo([]);
+        const row = mkRow(existing);
+        const repo = mkRepo([row]);
         const history = mkHistory();
-        const r = await svc(repo, history).fetchOne(mkRow(existing));
+        const r = await svc(repo, history).fetchOne({...row});
         expect(r.kind).toBe("rejected");
         expect(repo.update.mock.calls[0][1]).not.toHaveProperty("manifest");
-        const row = history.insert.mock.calls[0][0];
-        expect(row.applied).toBe(false);
+        const recorded = history.insert.mock.calls[0][0];
+        expect(recorded.applied).toBe(false);
         // 管理员看到「不支持」时必须知道支持到哪
-        expect(row.rejectReason).toContain(String(Math.min(...SUPPORTED_MANIFEST_VERSIONS)));
+        expect(recorded.rejectReason).toContain(String(Math.min(...SUPPORTED_MANIFEST_VERSIONS)));
     });
 
     it("命名空间越界 → 整份不生效，保留上一版", async () => {
@@ -387,9 +395,10 @@ describe("失败不清现状", () => {
                 }),
             ),
         );
-        const repo = mkRepo([]);
+        const row = mkRow(existing);
+        const repo = mkRepo([row]);
         const history = mkHistory();
-        const r = await svc(repo, history).fetchOne(mkRow(existing));
+        const r = await svc(repo, history).fetchOne({...row});
         expect(r.kind).toBe("rejected");
         expect(repo.update.mock.calls[0][1]).not.toHaveProperty("manifest");
         expect(history.insert.mock.calls[0][0].applied).toBe(false);
@@ -399,9 +408,10 @@ describe("失败不清现状", () => {
 describe("被忽略的平台裁决字段要留痕", () => {
     it("自称 trustLevel / grants → 不进 manifest，进历史的 ignoredFields", async () => {
         stubFetch(() => jsonOk(validManifest({ trustLevel: "first-party", grants: ["points:grant"] })));
-        const repo = mkRepo([]);
+        const row = mkRow();
+        const repo = mkRepo([row]);
         const history = mkHistory();
-        await svc(repo, history).fetchOne(mkRow());
+        await svc(repo, history).fetchOne({...row});
 
         const stored = repo.update.mock.calls[0][1].manifest;
         expect(stored).not.toHaveProperty("trustLevel");
@@ -572,21 +582,21 @@ describe("manifest 变更裁决", () => {
             pathPrefix: "/old",
             manifest: { ...validManifest(), pathPrefix: "/old" },
             manifestPending: { ...validManifest(), pathPrefix: "/new" },
-            manifestPendingFingerprint: "pending-fingerprint",
+            manifestPendingFingerprint: "f".repeat(64),
         });
         const repo: any = {
             findOne: jest.fn().mockResolvedValue(row),
             update: jest.fn().mockResolvedValue({ affected: 1 }),
         };
         const history: any = { update: jest.fn().mockResolvedValue({ affected: 1 }) };
-        const result = await svc(repo, history).approvePending("partner-service");
+        const result = await svc(repo, history).approvePending("partner-service", {expectedServiceId:row.id,expectedRevision:row.configurationRevision,expectedFingerprint:row.manifestPendingFingerprint});
         expect(result.approved).toBe(true);
         expect(repo.update.mock.calls[0][1]).toEqual(expect.objectContaining({
             pathPrefix: "/new",
             manifestPending: null,
         }));
         expect(history.update).toHaveBeenCalledWith(
-            { serviceKey: "partner-service", fingerprint: "pending-fingerprint", applied: false },
+            { serviceKey: "partner-service", fingerprint: "f".repeat(64), applied: false },
             { applied: true, rejectReason: null },
         );
     });
@@ -640,7 +650,7 @@ describe("fetchAll() 与 reconciler 的协作调用", () => {
         const body = validManifest();
         stubFetch(() => jsonOk(body));
         // 先跑一轮拿到真实指纹,第二轮用这个指纹让 fetchOne 判定为 unchanged
-        const first = await svc(mkRepo([]), mkHistory()).fetchOne(mkRow());
+        const first = await svc(mkRepo([mkRow()]), mkHistory()).fetchOne(mkRow());
         const fp = (first as any).fingerprint;
 
         const row = mkRow({ manifestFingerprint: fp });

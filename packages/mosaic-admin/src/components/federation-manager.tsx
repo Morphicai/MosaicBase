@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import zh from "@/lib/messages/zh-CN.json";
 import en from "@/lib/messages/en-US.json";
 import type { MfApplication, MfModule, MfTarget } from "@/lib/federation";
+import { useInterfaceText } from "./providers";
 
 type Removal = { kind: "modules"; item: MfModule } | { kind: "applications"; item: MfApplication };
 const removalId = (value: Removal) => value.kind === "modules" ? value.item.key : value.item.appId;
@@ -39,6 +40,7 @@ export function FederationManager({
     services: Array<{ key: string; name: string }>;
 }) {
     const t = (locale === "zh-CN" ? zh : en).federationUi;
+    const text = useInterfaceText();
     const [modules, setModules] = useState<MfModule[]>([]),
         [apps, setApps] = useState<MfApplication[]>([]);
     const [ready, setReady] = useState(false),
@@ -112,6 +114,7 @@ export function FederationManager({
                       name: "",
                       enabled: true,
                       ownerServiceKey: null,
+                      entryServiceKeys: [],
                       browser: part(),
                       node: null,
                       editing: false,
@@ -628,7 +631,8 @@ export function FederationManager({
                                         value={appDraft.ownerServiceKey || "none"}
                                         disabled={busy}
                                         onValueChange={(key) =>
-                                            setApp({ ...appDraft, ownerServiceKey: key === "none" ? null : key })
+                                            setApp({ ...appDraft, ownerServiceKey: key === "none" ? null : key,
+                                                entryServiceKeys: [...new Set([...appDraft.entryServiceKeys.filter(value => value !== appDraft.ownerServiceKey), ...(key === "none" ? [] : [key])])] })
                                         }
                                     >
                                         <SelectTrigger id="mf-owner">
@@ -644,6 +648,15 @@ export function FederationManager({
                                         </SelectContent>
                                     </Select>
                                 </div>
+                                <fieldset className="space-y-3 rounded-lg border p-4">
+                                    <legend className="px-1 text-sm font-medium">{text("admin.applications.entries")}</legend>
+                                    <p className="text-sm text-muted-foreground">{text("admin.applications.entrieshint")}</p>
+                                    <div className="grid gap-3 sm:grid-cols-2">{services.map(service => <label key={service.key} className="flex items-start gap-2 text-sm">
+                                        <Checkbox checked={service.key === appDraft.ownerServiceKey || appDraft.entryServiceKeys.includes(service.key)} disabled={busy || service.key === appDraft.ownerServiceKey}
+                                            onCheckedChange={checked => setApp({ ...appDraft, entryServiceKeys: checked === true ? [...new Set([...appDraft.entryServiceKeys, service.key])] : appDraft.entryServiceKeys.filter(key => key !== service.key) })} />
+                                        <span className="min-w-0 break-words">{service.name} <span className="text-muted-foreground">· {service.key}</span></span>
+                                    </label>)}</div>
+                                </fieldset>
                                 {mappings("browser")}
                                 <label className="flex items-center gap-2 text-sm">
                                     <Checkbox

@@ -59,7 +59,7 @@ type Draft = {
     grants: string;
 };
 const editable = (s: ServiceEntry) =>
-    Object.fromEntries(
+    ({ ...Object.fromEntries(
         [
             "name",
             "baseUrl",
@@ -82,7 +82,8 @@ const editable = (s: ServiceEntry) =>
         ]
             .filter((k) => Object.hasOwn(s, k))
             .map((k) => [k, s[k as keyof ServiceEntry]]),
-    );
+    ), ...(s.id && s.id > 0 ? { expectedServiceId: s.id, expectedRevision: s.configurationRevision } : {}) });
+const baseline = (s: ServiceEntry) => ({ expectedServiceId: s.id, expectedRevision: s.configurationRevision });
 export function ServicesManager({
     initial,
     canWrite,
@@ -133,6 +134,7 @@ export function ServicesManager({
             parsed = false;
             return null;
         });
+        if (r.status === 409) throw new Error(text("admin.applications.conflict"));
         if (!r.ok || !parsed)
             throw new Error(result?.message || t.actionFailedTryAgain);
         return result;
@@ -477,6 +479,7 @@ export function ServicesManager({
                                                                             request(
                                                                                 `services/${row.key}/gateway/rollback`,
                                                                                 "POST",
+                                                                                baseline(row),
                                                                             ),
                                                                     )
                                                                 }
@@ -521,6 +524,7 @@ export function ServicesManager({
                                                                             request(
                                                                                 `services/${row.key}`,
                                                                                 "DELETE",
+                                                                                baseline(row),
                                                                             ),
                                                                     )
                                                                 }
@@ -723,6 +727,7 @@ export function ServicesManager({
                                                                 request(
                                                                     `services/${row.key}/manifest/approve`,
                                                                     "POST",
+                                                                    { expectedServiceId: row.id, expectedRevision: row.configurationRevision, expectedFingerprint: row.pendingFingerprint },
                                                                 ),
                                                         )
                                                     }
@@ -740,6 +745,7 @@ export function ServicesManager({
                                                                 request(
                                                                     `services/${row.key}/manifest/reject`,
                                                                     "POST",
+                                                                    { expectedServiceId: row.id, expectedRevision: row.configurationRevision, expectedFingerprint: row.pendingFingerprint },
                                                                 ),
                                                         )
                                                     }

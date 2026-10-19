@@ -302,9 +302,9 @@ try {
           if(!r.ok)throw new Error('group registration failed');
         }
         const rows=await(await fetch('/api/services')).json();const row=rows.find(r=>r.key==='audit-demo');
-        const r=await fetch('/api/services/audit-demo',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...row,parentKey:'audit-subgroup'})});const assertThirdLayer=r.status;
+        const r=await fetch('/api/services/audit-demo',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...row,expectedServiceId:row.id,expectedRevision:row.configurationRevision,parentKey:'audit-subgroup'})});const assertThirdLayer=r.status;
         if(assertThirdLayer!==400)throw new Error('three-layer directory was not rejected');
-        const valid=await fetch('/api/services/audit-demo',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...row,parentKey:'audit-group'})});if(!valid.ok)throw new Error('tree update failed');
+        const valid=await fetch('/api/services/audit-demo',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...row,expectedServiceId:row.id,expectedRevision:row.configurationRevision,parentKey:'audit-group'})});if(!valid.ok)throw new Error('tree update failed');
       },`http://127.0.0.1:${samplePort}`);
       await page.clock.install();
       let issued=0;page.on('request',r=>{if(r.url().endsWith('/api/embed/audit-demo/session'))issued++;});
@@ -337,11 +337,11 @@ try {
       await command({action:'permissions',perms:['platform:i18n:read','audit-demo:records:read']});await deniedPage.goto(origin+'/embed/audit-demo');const readonlyFrame=deniedPage.frameLocator('iframe');await readonlyFrame.locator('#status').getByText('Connected',{exact:true}).waitFor();
       await check('entry-only user reads the child but cannot write business records',async()=>{await readonlyFrame.getByLabel('Record title',{exact:true}).fill('Denied write');await readonlyFrame.getByRole('button',{name:'Add record',exact:true}).click();await readonlyFrame.locator('#status').getByText('Access denied (403)',{exact:true}).waitFor();});
       await deniedContext.close();
-      await page.evaluate(async()=>{const rows=await(await fetch('/api/services')).json();const row=rows.find(r=>r.key==='audit-demo');const r=await fetch('/api/services/audit-demo',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...row,trustLevel:'first-party'})});if(!r.ok)throw new Error('trust update failed');});
+      await page.evaluate(async()=>{const rows=await(await fetch('/api/services')).json();const row=rows.find(r=>r.key==='audit-demo');const r=await fetch('/api/services/audit-demo',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...row,expectedServiceId:row.id,expectedRevision:row.configurationRevision,trustLevel:'first-party'})});if(!r.ok)throw new Error('trust update failed');});
       await page.goto(origin+'/embed/audit-demo');
       await check('trusted first-party navigation loads with its scoped HttpOnly cookie',async()=>{await page.frameLocator('iframe').locator('#status').getByText('Connected',{exact:true}).waitFor();const f=page.frames().find(f=>f!==page.mainFrame());assert(await f.evaluate(()=>parent.document.body!==null));});
       await page.goto(origin+'/services');
-      await page.evaluate(async()=>{const rows=await(await fetch('/api/services')).json();const row=rows.find(r=>r.key==='audit-demo');const r=await fetch('/api/services/audit-demo',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...row,enabled:false})});if(!r.ok)throw new Error('disable failed');});
+      await page.evaluate(async()=>{const rows=await(await fetch('/api/services')).json();const row=rows.find(r=>r.key==='audit-demo');const r=await fetch('/api/services/audit-demo',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...row,expectedServiceId:row.id,expectedRevision:row.configurationRevision,enabled:false})});if(!r.ok)throw new Error('disable failed');});
       await check('disabled service revokes even unexpired delegated access',async()=>{assert.equal((await page.request.get(origin+'/admin/audit-demo/api/records',{headers:{Authorization:'Bearer '+delegated}})).status(),403);});
       const enLabels=JSON.parse(readFileSync(join(root,'packages/mosaic-admin/src/lib/messages/en-US.json'),'utf8'));await chooseLanguage(page,'zh-CN');
     }

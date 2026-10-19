@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnApplicationBootstrap } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, Logger, OnApplicationBootstrap } from "@nestjs/common";
 import { Interval } from "@nestjs/schedule";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Brackets, In, Not, Repository } from "typeorm";
@@ -6,6 +6,8 @@ import { ServiceRegistryEntity } from "../service-registry.entity";
 import { ServiceManifestHistoryEntity } from "../service-manifest-history.entity";
 import { ServiceInstallReconcilerService } from "../service-install-reconciler.service";
 import { ServiceRegistryService } from "../service-registry.service";
+import { assertServiceBaseline, changesServiceConfiguration, ServiceConfigurationBaseline } from "../service-configuration";
+import { forEachServiceBounded, serviceCheck } from "../service-check";
 import {
     fingerprint,
     parseManifest,
@@ -133,6 +135,10 @@ function registryValue(row: ServiceRegistryEntity, field: ReviewField): unknown 
 @Injectable()
 export class ServiceManifestService implements OnApplicationBootstrap {
     private readonly logger = new Logger(ServiceManifestService.name);
+    private fetching = false;
+    private sequence = 0;
+    private readonly generations = new Map<string,number>();
+    private readonly observationWrites = new Map<string,Promise<boolean>>();
 
     constructor(
         @InjectRepository(ServiceRegistryEntity)
@@ -158,6 +164,9 @@ export class ServiceManifestService implements OnApplicationBootstrap {
 
     @Interval(FETCH_INTERVAL_MS)
     async fetchAll(): Promise<void> {
+        if(this.fetching)return;
+        this.fetching=true;
+        try {
         // 只拉**已登记且启用**的服务。未登记的即使暴露了合法 manifest 也不接入——
         // 这是注册制的直接推论，也是 `enabled=0` 下线一个服务应有的效果。
         //
@@ -179,8 +188,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
                 ),
             )
             .getMany();
-        await Promise.all(
-            rows.map(async (row) => {
+        await forEachServiceBounded(rows,async (row) => {
                 if (!row.baseUrl) return;
                 try {
                     const outcome = await this.fetchOne(row);
@@ -202,9 +210,9 @@ export class ServiceManifestService implements OnApplicationBootstrap {
                     // 单个服务的异常不能掀翻整轮
                     this.logger.warn(`${row.key} manifest 拉取异常: ${e?.message ?? e}`);
                 }
-            }),
-        );
+            });
         await this.clearStaleFailures();
+        } finally {this.fetching=false;}
     }
 
     /**
@@ -266,6 +274,8 @@ export class ServiceManifestService implements OnApplicationBootstrap {
             const perms = (row.manifest as DeclaredManifest | null)?.permissions ?? null;
             return {
                 key: row.key,
+                id: row.id,
+                configurationRevision: row.configurationRevision,
                 name: row.name || row.key,
                 // 拉取器只拉 enabled 且有 baseUrl 的。停用的服务留着上一次的 manifest
                 // 不清，所以要让面板能区分「没声明」和「停用了所以不再拉」
@@ -284,6 +294,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
                     ? (ignoredByFp.get(row.manifestFingerprint) ?? [])
                     : [],
                 pending: Boolean(row.manifestPending),
+                pendingFingerprint: row.manifestPendingFingerprint ?? null,
                 pendingAt: row.manifestPendingAt ?? null,
                 pendingFields: (row.manifestPendingFields ?? []) as PendingField[],
                 resources: perms
@@ -297,9 +308,11 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         });
     }
 
-    async approvePending(key: string): Promise<{ key: string; approved: boolean }> {
+    async approvePending(key: string, baseline: ServiceConfigurationBaseline & { expectedFingerprint: string }): Promise<{ key: string; approved: boolean }> {
         const row = await this.repo.findOne({ key });
         if (!row) throw new Error(`服务不存在: ${key}`);
+        assertServiceBaseline(row, baseline);
+        this.assertPendingFingerprint(row, baseline.expectedFingerprint);
         const pending = row.manifestPending as Record<string, unknown> | null;
         if (!pending || !row.manifestPendingFingerprint) return { key, approved: false };
 
@@ -314,7 +327,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         for (const { field } of REVIEW_FIELDS) {
             if (pending[field] !== undefined) patch[field] = pending[field];
         }
-        await this.repo.update({ key }, patch as any);
+        if (!await this.updateObservation(row, patch, { manifestPendingFingerprint: baseline.expectedFingerprint })) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
         await this.history.update(
             { serviceKey: key, fingerprint: row.manifestPendingFingerprint, applied: false },
             { applied: true, rejectReason: null },
@@ -322,19 +335,22 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         return { key, approved: true };
     }
 
-    async rejectPending(key: string, reason = "管理员拒绝 manifest 变更"): Promise<{ key: string; rejected: boolean }> {
+    async rejectPending(key: string, baseline: ServiceConfigurationBaseline & { expectedFingerprint: string }, reason = "管理员拒绝 manifest 变更"): Promise<{ key: string; rejected: boolean }> {
         const row = await this.repo.findOne({ key });
         if (!row) throw new Error(`服务不存在: ${key}`);
+        assertServiceBaseline(row, baseline);
+        this.assertPendingFingerprint(row, baseline.expectedFingerprint);
         if (!row.manifestPendingFingerprint) return { key, rejected: false };
-        await this.repo.update(
-            { key },
+        const changed = await this.updateObservation(
+            row,
             {
                 manifestPending: null,
                 manifestPendingFingerprint: null,
                 manifestPendingFields: null,
                 manifestPendingAt: null,
-            },
+            }, { manifestPendingFingerprint: baseline.expectedFingerprint },
         );
+        if (!changed) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
         await this.history.update(
             { serviceKey: key, fingerprint: row.manifestPendingFingerprint, applied: false },
             { rejectReason: reason },
@@ -342,7 +358,9 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         return { key, rejected: true };
     }
 
-    async fetchOne(row: ServiceRegistryEntity): Promise<FetchOutcome> {
+    async fetchOne(row: ServiceRegistryEntity, options: {signal?:AbortSignal} = {}): Promise<FetchOutcome> {
+        const generation=++this.sequence;this.generations.set(row.key,generation);
+        try {
         // 字符串拼接而不是 new URL：baseUrl 可含路径前缀，new URL 的绝对路径会把它吃掉
         // （探测那边同样的坑，见 service-probe.service.ts）
         const source = manifestSource(row);
@@ -350,13 +368,14 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         let raw: unknown;
         try {
             const secret = row.scope ? process.env.OPTIMUS_INTERNAL_CALL_SECRET : undefined;
-            const res = await this.fetchWithTimeout(source, secret ? { 'X-Optimus-Internal-Secret': secret } : undefined);
-            if (!res.ok) return await this.recordFailure(row, `HTTP ${res.status}`);
-            raw = await res.json();
+            const res = await serviceCheck(source,{headers:secret ? { 'X-Optimus-Internal-Secret': secret } : undefined,timeoutMs:FETCH_TIMEOUT_MS,json:true,signal:options.signal});
+            if (!res.ok) return await this.recordFailure(row, `HTTP ${res.status}`,generation);
+            raw = res.data;
         } catch (e: any) {
             const msg = e?.name === "AbortError" ? `超时(${FETCH_TIMEOUT_MS}ms)` : String(e?.message ?? e);
-            return await this.recordFailure(row, msg);
+            return await this.recordFailure(row, msg,generation);
         }
+        if(this.generations.get(row.key)!==generation || options.signal?.aborted)return {kind:"failed",error:"SERVICE_CHECK_SUPERSEDED"};
 
         // 本项目关了 strictNullChecks，可辨识联合不会按 `.ok` 窄化，所以显式取出
         // 失败分支（测试里用的是同一套 Extract<..., { ok: false }>）
@@ -366,7 +385,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
             return await this.reject(row, source, reason, {
                 version: (raw as any)?.manifestVersion ?? null,
                 revision: (raw as any)?.revision ?? null,
-            });
+            },generation);
         }
         const good = parsed as Extract<ParseResult, { ok: true }>;
 
@@ -376,7 +395,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
             return await this.reject(row, source, reason, {
                 version: good.manifest.version,
                 revision: good.manifest.revision ?? null,
-            });
+            },generation);
         }
 
         const incoming = good.manifest.declared as Record<string, unknown>;
@@ -421,15 +440,17 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         // 判等只看指纹，**不看子应用自报的 revision**——验证依据不能交给被验证方：
         // 改了内容不改号是完全可能的，平台唯一能自己确认的就是内容本身。
         if (fp === row.manifestFingerprint || fp === row.manifestPendingFingerprint) {
-            await this.repo.update(
-                { key: row.key },
+            const changed = await this.updateObservation(
+                row,
                 { manifestFetchedAt: new Date(), manifestFailedAt: null, manifestError: null },
+                {},generation,
             );
+            if (!changed) return { kind: "failed", error: "SERVICE_CONFIGURATION_CHANGED" };
             return { kind: "unchanged", fingerprint: fp };
         }
 
-        await this.repo.update(
-            { key: row.key },
+        const changed = await this.updateObservation(
+            row,
             {
                 manifest: effective,
                 manifestVersion: good.manifest.version,
@@ -443,8 +464,9 @@ export class ServiceManifestService implements OnApplicationBootstrap {
                 manifestPendingAt: pending ? new Date() : null,
                 ...(incoming.menuTitle !== undefined ? { menuTitle: String(incoming.menuTitle) } : {}),
                 ...(incoming.menuIcon !== undefined ? { menuIcon: String(incoming.menuIcon) } : {}),
-            },
+            },{},generation,
         );
+        if (!changed) return { kind: "failed", error: "SERVICE_CONFIGURATION_CHANGED" };
         await this.history.insert({
             serviceKey: row.key,
             fingerprint: fp,
@@ -459,6 +481,7 @@ export class ServiceManifestService implements OnApplicationBootstrap {
             ignoredFields: good.manifest.ignored.length ? good.manifest.ignored : null,
         });
         return { kind: "applied", fingerprint: fp, manifest: good.manifest };
+        } finally { if(this.generations.get(row.key)===generation)this.generations.delete(row.key); }
     }
 
     /**
@@ -468,8 +491,8 @@ export class ServiceManifestService implements OnApplicationBootstrap {
      * 服务能力下线。代价是可能拿一份旧 manifest 当现状——所以 `manifestFailedAt`
      * 与 `manifestError` 必须同时可见，让「它已经很久没更新过」是看得出来的。
      */
-    private async recordFailure(row: ServiceRegistryEntity, error: string): Promise<FetchOutcome> {
-        await this.repo.update({ key: row.key }, { manifestFailedAt: new Date(), manifestError: error });
+    private async recordFailure(row: ServiceRegistryEntity, error: string, generation:number): Promise<FetchOutcome> {
+        await this.updateObservation(row, { manifestFailedAt: new Date(), manifestError: error },{},generation);
         return { kind: "failed", error };
     }
 
@@ -479,8 +502,9 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         source: string,
         reason: string,
         meta: { version: number | null; revision: string | null },
+        generation:number,
     ): Promise<FetchOutcome> {
-        await this.repo.update({ key: row.key }, { manifestFailedAt: new Date(), manifestError: reason });
+        if (!await this.updateObservation(row, { manifestFailedAt: new Date(), manifestError: reason },{},generation)) return {kind:"failed",error:"SERVICE_CONFIGURATION_CHANGED"};
         await this.history.insert({
             serviceKey: row.key,
             // 被拒的内容不进指纹判等，但历史行的指纹列非空——用空串表示「未参与判等」
@@ -496,14 +520,21 @@ export class ServiceManifestService implements OnApplicationBootstrap {
         return { kind: "rejected", reason };
     }
 
-    private async fetchWithTimeout(url: string, headers?: Record<string, string>): Promise<Response> {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
-        try {
-            return await fetch(url, { signal: ctrl.signal, headers, redirect: 'error' });
-        } finally {
-            clearTimeout(timer);
-        }
+    private assertPendingFingerprint(row: ServiceRegistryEntity, expected: string): void {
+        if (typeof expected !== "string" || !/^[a-f0-9]{64}$/.test(expected)) throw new BadRequestException("SERVICE_MANIFEST_BASELINE_REQUIRED");
+        if (row.manifestPendingFingerprint !== expected) throw new ConflictException("SERVICE_MANIFEST_CHANGED");
+    }
+
+    private async updateObservation(row: ServiceRegistryEntity, patch: Record<string, unknown>, extra: Record<string, unknown> = {}, generation?:number): Promise<boolean> {
+        const previous=this.observationWrites.get(row.key)||Promise.resolve(true);
+        const write=previous.catch(()=>false).then(async()=>{
+        if(generation!==undefined&&this.generations.get(row.key)!==generation)return false;
+        const update = { ...patch, ...(changesServiceConfiguration(row, patch) ? {configurationRevision:row.configurationRevision+1} : {}) };
+        const result = await this.repo.update({key:row.key,id:row.id,configurationRevision:row.configurationRevision,...extra},update as any);
+        return result.affected === 1;
+        });
+        this.observationWrites.set(row.key,write);
+        try {return await write;} finally {if(this.observationWrites.get(row.key)===write)this.observationWrites.delete(row.key);}
     }
 }
 

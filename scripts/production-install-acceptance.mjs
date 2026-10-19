@@ -688,13 +688,13 @@ try {
         const adminPath = origin + '/admin/notes-admin/api/notes';
         assert.equal((await page.request.get(adminPath, { headers: { Authorization: 'Bearer ' + delegated.token } })).status(), 200);
         const entry = (await request('services')).find(item => item.key === 'mosaic-notes');
-        await request('services/mosaic-notes', 'PUT', { ...entry, enabled: false });
+        const disabled = await request('services/mosaic-notes', 'PUT', { ...entry, enabled: false,expectedServiceId:entry.id,expectedRevision:entry.configurationRevision });
         await compose(['up', '-d', '--no-build', '--force-recreate', '--wait', '--wait-timeout', '180', 'core']);
         assert.equal((await request('services')).find(item => item.key === 'mosaic-notes').enabled, false);
         for (const path of ['/notes/mine/' + personal.id, '/api/notes/mine', '/notes/assets/notes.js']) assert.equal((await clientContext.request.get(portalOrigin + path)).status(), 404);
         assert([403, 404].includes((await page.request.get(adminPath, { headers: { Authorization: 'Bearer ' + delegated.token } })).status()));
         assert.equal((await fetch(portalOrigin + '/en-US')).status, 200);
-        await request('services/mosaic-notes', 'PUT', { ...entry, enabled: true });
+        await request('services/mosaic-notes', 'PUT', { ...entry, enabled: true,expectedServiceId:disabled.id,expectedRevision:disabled.configurationRevision });
         assert.equal((await (await clientContext.request.get(portalOrigin + '/api/notes/mine/' + personal.id)).json()).item.body, personal.body);
     });
     await second.close(); await clientContext.close();

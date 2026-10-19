@@ -10,6 +10,10 @@ import { ServiceTrustLevel } from "./service-trust.constants";
  */
 @Entity("op_sys_service_registry")
 export class ServiceRegistryEntity {
+    /** Management configuration only; observations never advance this revision. */
+    @Column({ type: "integer", name: "configuration_revision", default: 1 })
+    configurationRevision: number;
+
     @PrimaryGeneratedColumn()
     id: number;
 

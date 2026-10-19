@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicationBootstrap } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { createHash } from "node:crypto";
@@ -15,6 +15,7 @@ import {
 } from "./service-trust.constants";
 import { builtinCoreServices, isBuiltinCoreServiceKey, toBuiltinCoreServiceRow } from "./builtin-services.config";
 import { builtinSubapps } from "./builtin-subapps.config";
+import { assertServiceBaseline, changesServiceConfiguration, ServiceConfigurationBaseline } from "./service-configuration";
 
 /** 目录条目——服务的自我声明。存储为 op_sys_service_registry 专表一行 */
 export interface ServiceEntry {
@@ -149,6 +150,8 @@ function toEntry(row: ServiceRegistryEntity): { key: string; sortOrder: number }
  * Observed_Install_State 是平台内部治理状态,不该混进那四个对外形状。
  */
 function toGovernanceEntry(row: ServiceRegistryEntity): { key: string; sortOrder: number } & ServiceEntry & {
+        id: number;
+        configurationRevision: number;
         builtin: boolean;
         installStatus: ServiceRegistryEntity["installStatus"];
         installFingerprint: string | null;
@@ -158,6 +161,8 @@ function toGovernanceEntry(row: ServiceRegistryEntity): { key: string; sortOrder
     } {
     return {
         ...toEntry(row),
+        id: row.id,
+        configurationRevision: row.configurationRevision,
         builtin: isBuiltinCoreServiceKey(row.key),
         installStatus: row.installStatus,
         installFingerprint: row.installFingerprint ?? null,
@@ -358,6 +363,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
                 enabled: true,
             },
             by,
+            { expectedRevision: 0 },
         );
         return (await this.repo.findOne({ where: { key } }))!;
     }
@@ -445,7 +451,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             .map(({ key, pathPrefix }) => ({ key, pathPrefix: pathPrefix! }));
     }
 
-    async upsert(key: string, entry: ServiceEntry, by: string): Promise<void> {
+    async upsert(key: string, entry: ServiceEntry, by: string, baseline: ServiceConfigurationBaseline): Promise<{ key: string; id: number; configurationRevision: number }> {
         if (isBuiltinCoreServiceKey(key)) {
             throw new BadRequestException(`${key} 是平台内置核心服务，由配置声明管理，不支持通过接口修改/删除`);
         }
@@ -549,22 +555,38 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             grants: entry.grants ?? existing?.grants ?? defaultGrantsFor(trustLevel),
             parentKey,
         };
+        assertServiceBaseline(existing, baseline);
+        if (existing && !changesServiceConfiguration(existing, fields)) return { key, id: existing.id, configurationRevision: existing.configurationRevision };
+        const configurationRevision = existing ? existing.configurationRevision + 1 : 1;
+        let id: number;
         if (existing) {
-            await this.repo.save(Object.assign(existing, fields));
+            const result = await this.repo.update({ id: existing.id, key, configurationRevision: baseline.expectedRevision }, { ...fields, configurationRevision });
+            if (result.affected !== 1) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
+            id = existing.id;
         } else {
-            await this.repo.save(this.repo.create({ key, ...fields }));
+            try {
+                const result = await this.repo.insert({ key, ...fields, configurationRevision });
+                id = Number(result.identifiers[0].id);
+            } catch (error) {
+                if (["SQLITE_CONSTRAINT_UNIQUE", "ER_DUP_ENTRY", "23505"].includes(error?.driverError?.code || error?.code)) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
+                throw error;
+            }
         }
         // 审计走事件 outbox,发失败不影响登记本身
         await this.emitSafe(existing ? "service.updated" : "service.registered", key, entry, by);
+        return { key, id, configurationRevision };
     }
 
     /** 只允许回到上一份平台配置；回滚本身也产生新版本，避免覆盖审计事实。 */
     async rollbackGatewayConfig(
         key: string,
         by: string,
+        baseline: ServiceConfigurationBaseline,
     ): Promise<{ key: string; rolledBack: boolean; version: number }> {
+        if (isBuiltinCoreServiceKey(key)) throw new BadRequestException("Builtin services are managed by deployment configuration");
         const existing = await this.repo.findOne({ where: { key } });
         if (!existing) throw new NotFoundException(`服务不存在: ${key}`);
+        assertServiceBaseline(existing, baseline);
         const previous = existing.gatewayConfigPrevious;
         if (!previous) return { key, rolledBack: false, version: existing.gatewayConfigVersion || 1 };
         if (previous.scope) {
@@ -582,8 +604,8 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             gatewayTargets: existing.gatewayTargets ?? null,
             version: existing.gatewayConfigVersion || 1,
         };
-        await this.repo.save(
-            Object.assign(existing, {
+        const result = await this.repo.update(
+            { key, id: existing.id, configurationRevision: baseline.expectedRevision }, {
                 scope: previous.scope ?? null,
                 gatewayTargets: previous.gatewayTargets ?? null,
                 gatewayConfigVersion: version,
@@ -593,18 +615,21 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
                     version,
                 ),
                 gatewayConfigPrevious: current,
-            }),
+                configurationRevision: existing.configurationRevision + 1,
+            },
         );
+        if (result.affected !== 1) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
         await this.emitSafe("service.gateway.rollback", key, { version, previous }, by);
         return { key, rolledBack: true, version };
     }
 
-    async remove(key: string, by: string): Promise<void> {
+    async remove(key: string, by: string, baseline: ServiceConfigurationBaseline): Promise<void> {
         if (isBuiltinCoreServiceKey(key)) {
             throw new BadRequestException(`${key} 是平台内置核心服务，由配置声明管理，不支持通过接口修改/删除`);
         }
         const existing = await this.repo.findOne({ where: { key } });
         if (!existing) throw new NotFoundException(`服务不存在: ${key}`);
+        assertServiceBaseline(existing, baseline);
         // 不做级联删除:那会在删一条父记录时静默带走几条子记录,误伤起来不可撤销。
         // 报出子节点的 key,让操作者自己决定是先解组还是先删子
         const children = await this.repo.find({ where: { parentKey: key } });
@@ -613,7 +638,8 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
                 `该服务下还有子菜单(${children.map((c) => c.key).join(", ")}),请先移除它们的 parentKey 或先删除它们`,
             );
         }
-        await this.repo.remove(existing);
+        const result = await this.repo.delete({ key, id: existing.id, configurationRevision: baseline.expectedRevision });
+        if (result.affected !== 1) throw new ConflictException("SERVICE_CONFIGURATION_CONFLICT");
         await this.emitSafe("service.removed", key, toEntry(existing), by);
     }
 

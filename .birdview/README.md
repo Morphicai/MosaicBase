@@ -1,4 +1,10 @@
-# Birdview · Auth 试点入口
+# Birdview · 架构与方案入口
+
+[无头基座目标架构](headless-foundation-target.html)为2026-10-17首版简化目标图：Shell提供/组装MF、SDK统一MF交付，管理器只登记/选择/加载，后台保存当前条目和应用映射；版本/兼容/依赖图/发布和实例治理后续。数据为[architecture-headless-foundation-target.json](architecture-headless-foundation-target.json)，mapId=`mosaic-headless-foundation-target`，修订9；见[架构](../openspec/changes/archive/2026-10-17-headless-capability-foundation/architecture.md)、[设计](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md)及[C端拆分](../openspec/changes/archive/2026-10-17-headless-capability-foundation/client-decomposition.md)。目标尚未实现，新增责任以方案为依据。
+
+对应[来源索引](headless-foundation-target.sources.html)与8条定向审查规则只覆盖本方案相关本地指令；不是全仓约束清单。代码基准为`e33fb12`，需求与方案含未提交工作，实施验证未执行。以下Auth地图与活动保留历史版本及原绑定。
+
+[微代码原型](../openspec/changes/archive/2026-10-17-headless-capability-foundation/prototype/README.md)演示真实双端MF、默认替换、增加SDK与应用隔离，[原型评审](../openspec/changes/archive/2026-10-17-headless-capability-foundation/prototype-review.md)说明已验证及未验证范围。它是独立设计实验，不改变本图正式能力未交付的状态。
 
 > 更新：2026-10-04。按需模式；地图和活动是 Agent 声明的文件快照，查看器不监听编辑过程。当前能力以[文档入口](../docs/README.md)、[Auth 指南](../docs/AUTH_ARCHITECTURE.md)和源码核对。
 

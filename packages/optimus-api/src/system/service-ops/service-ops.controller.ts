@@ -20,6 +20,7 @@ import { ServiceEventService } from "./service-event.service";
 import { ServiceProbeService } from "./service-probe.service";
 import { ReconcileOutcome, ServiceInstallReconcilerService } from "./service-install-reconciler.service";
 import { ServiceEntry, ServiceRegistryService } from "./service-registry.service";
+import { ServiceConfigurationBaseline } from "./service-configuration";
 
 /**
  * 服务治理接入面。
@@ -104,30 +105,29 @@ export class ServiceOpsController {
     @ApiOperation({ summary: "登记服务" })
     async register(@Body() body: { key?: string } & ServiceEntry, @Req() req: Request): Promise<ResultData> {
         const { key, ...entry } = body ?? {};
-        await this.registry.upsert(String(key ?? ""), entry as ServiceEntry, this.by(req));
-        return ResultData.ok({ key });
+        return ResultData.ok(await this.registry.upsert(String(key ?? ""), entry as ServiceEntry, this.by(req), { expectedRevision: 0 }));
     }
 
     @Put("services/:key")
     @Perm("platform:service:write")
     @ApiOperation({ summary: "更新服务登记" })
-    async updateService(@Param("key") key: string, @Body() entry: ServiceEntry, @Req() req: Request): Promise<ResultData> {
-        await this.registry.upsert(key, entry, this.by(req));
-        return ResultData.ok({ key });
+    async updateService(@Param("key") key: string, @Body() body: ServiceEntry & ServiceConfigurationBaseline, @Req() req: Request): Promise<ResultData> {
+        const { expectedRevision, expectedServiceId, ...entry } = body ?? {} as any;
+        return ResultData.ok(await this.registry.upsert(key, entry as ServiceEntry, this.by(req), { expectedRevision, expectedServiceId }));
     }
 
     @Post("services/:key/gateway/rollback")
     @Perm("platform:service:write")
     @ApiOperation({ summary: "回滚服务 Gateway scope/target 到上一版本" })
-    async rollbackGateway(@Param("key") key: string, @Req() req: Request): Promise<ResultData> {
-        return ResultData.ok(await this.registry.rollbackGatewayConfig(key, this.by(req)));
+    async rollbackGateway(@Param("key") key: string, @Body() baseline: ServiceConfigurationBaseline, @Req() req: Request): Promise<ResultData> {
+        return ResultData.ok(await this.registry.rollbackGatewayConfig(key, this.by(req), baseline));
     }
 
     @Delete("services/:key")
     @Perm("platform:service:write")
     @ApiOperation({ summary: "下线服务登记" })
-    async removeService(@Param("key") key: string, @Req() req: Request): Promise<ResultData> {
-        await this.registry.remove(key, this.by(req));
+    async removeService(@Param("key") key: string, @Body() baseline: ServiceConfigurationBaseline, @Req() req: Request): Promise<ResultData> {
+        await this.registry.remove(key, this.by(req), baseline);
         return ResultData.ok({ key });
     }
 
@@ -155,15 +155,15 @@ export class ServiceOpsController {
     @Post("services/:key/manifest/approve")
     @Perm("platform:service:write")
     @ApiOperation({ summary: "批准子应用 manifest 待裁决变更" })
-    async approveManifest(@Param("key") key: string): Promise<ResultData> {
-        return ResultData.ok(await this.manifests.approvePending(key));
+    async approveManifest(@Param("key") key: string, @Body() baseline: ServiceConfigurationBaseline & { expectedFingerprint: string }): Promise<ResultData> {
+        return ResultData.ok(await this.manifests.approvePending(key, baseline));
     }
 
     @Post("services/:key/manifest/reject")
     @Perm("platform:service:write")
     @ApiOperation({ summary: "拒绝子应用 manifest 待裁决变更" })
-    async rejectManifest(@Param("key") key: string): Promise<ResultData> {
-        return ResultData.ok(await this.manifests.rejectPending(key));
+    async rejectManifest(@Param("key") key: string, @Body() baseline: ServiceConfigurationBaseline & { expectedFingerprint: string }): Promise<ResultData> {
+        return ResultData.ok(await this.manifests.rejectPending(key, baseline));
     }
 
     @Get("events")

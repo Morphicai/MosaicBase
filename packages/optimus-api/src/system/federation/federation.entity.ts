@@ -31,6 +31,8 @@ export class FederationModuleEntity implements FederationModuleInput {
 }
 @Entity("op_sys_federation_application")
 export class FederationApplicationEntity {
+    /** Explicit additional entry relations, never part of the runtime bootstrap. */
+    @Column({ type: "simple-json", name: "entry_service_keys", nullable: true }) entryServiceKeys: string[] | null;
     @Column({ type: "int", name: "row_revision", default: 1 }) rowRevision: number;
     @PrimaryColumn({ type: "varchar", length: 50 }) appId: string;
     @Column({ type: "simple-json" }) config: FederationApplicationInput;

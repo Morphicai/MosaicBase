@@ -150,14 +150,12 @@ export async function runIndependentAppAcceptance({
                 manifests.find((item) => item.key === serviceKey)?.hasManifest,
                 true,
             );
-            if (
-                manifests.find((item) => item.key === serviceKey)
-                    ?.pendingChanges
-            )
+            const snapshot = manifests.find((item) => item.key === serviceKey);
+            if (snapshot?.pending)
                 await mutate(
                     "services/" + serviceKey + "/manifest/approve",
                     "POST",
-                    {},
+                    {expectedServiceId:snapshot.id,expectedRevision:snapshot.configurationRevision,expectedFingerprint:snapshot.pendingFingerprint},
                 );
         }
         await check(
@@ -549,7 +547,8 @@ export async function runIndependentAppAcceptance({
                 assert.equal(stored[0].id, id);
             },
         );
-        await mutate("services/" + key, "PUT", { ...primary, enabled: false });
+        const snapshot = (await (await page.request.get(origin + "/api/services")).json()).find(entry=>entry.key===key);
+        await mutate("services/" + key, "PUT", { ...primary, enabled: false,expectedServiceId:snapshot.id,expectedRevision:snapshot.configurationRevision });
         await check(
             "disabling the application closes page, public API and existing delegated administration without taking down Portal",
             async () => {

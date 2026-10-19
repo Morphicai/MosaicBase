@@ -26,6 +26,7 @@ const mkRepo = (r: any[] = []) => ({
     find: jest.fn().mockImplementation(async (opts?: any) => r.filter((row) => matches(row, opts?.where))),
     findOne: jest.fn().mockImplementation(async ({ where }: any) => r.find((row) => matches(row, where)) ?? null),
     save: jest.fn().mockImplementation(async (x: any) => x),
+    insert: jest.fn().mockImplementation(async () => ({identifiers:[{id:1}]})),
     create: jest.fn((x: any) => x),
     remove: jest.fn(),
 });
@@ -53,8 +54,8 @@ describe("Feature: subapp-lifecycle-protocol, Property 9: upsert/remove 对命�
                 const repo = mkRepo();
                 const s = svc(repo);
 
-                await expect(s.upsert(key, entry as any, "tester")).rejects.toThrow(BadRequestException);
-                await expect(s.remove(key, "tester")).rejects.toThrow(BadRequestException);
+                await expect(s.upsert(key, entry as any, "tester", { expectedRevision: 0 })).rejects.toThrow(BadRequestException);
+                await expect(s.remove(key, "tester", { expectedRevision: 0 })).rejects.toThrow(BadRequestException);
 
                 // 零数据库往返:拦截在方法体第一行,任何数据库查询之前
                 expect(repo.findOne).not.toHaveBeenCalled();
@@ -70,10 +71,10 @@ describe("Feature: subapp-lifecycle-protocol, Property 9: upsert/remove 对命�
         await fc.assert(
             fc.asyncProperty(fc.constantFrom(...BUILTIN_KEYS), arbitraryServiceEntry(), async (key, entry) => {
                 const s = svc(mkRepo());
-                await expect(s.upsert(key, entry as any, "tester")).rejects.toThrow(
+                await expect(s.upsert(key, entry as any, "tester", { expectedRevision: 0 })).rejects.toThrow(
                     new RegExp(`${key}.*内置核心服务.*配置声明管理`),
                 );
-                await expect(s.remove(key, "tester")).rejects.toThrow(
+                await expect(s.remove(key, "tester", { expectedRevision: 0 })).rejects.toThrow(
                     new RegExp(`${key}.*内置核心服务.*配置声明管理`),
                 );
             }),
@@ -88,7 +89,7 @@ describe("Feature: subapp-lifecycle-protocol, Property 9: upsert/remove 对命�
                 async (key) => {
                     const repo = mkRepo();
                     const s = svc(repo);
-                    await expect(s.upsert(key, { name: "X", baseUrl: "http://x:1/api" }, "tester")).resolves.toBeUndefined();
+                    await expect(s.upsert(key, { name: "X", baseUrl: "http://x:1/api" }, "tester", { expectedRevision: 0 })).resolves.toHaveProperty("configurationRevision");
                     // 走到了既有校验/数据库逻辑,而不是被内置拦截短路掉
                     expect(repo.findOne).toHaveBeenCalled();
                 },

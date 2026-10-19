@@ -6,6 +6,7 @@ export type MfApplication = {
     name: string;
     enabled: boolean;
     ownerServiceKey: string | null;
+    entryServiceKeys: string[];
     browser: Selection;
     node: Selection | null;
     rowRevision: number;

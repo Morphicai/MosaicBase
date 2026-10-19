@@ -12,7 +12,7 @@ export class DeploymentCompositionService implements OnApplicationBootstrap {
         const data = JSON.parse(readFileSync(process.env.MOSAIC_COMPOSITION_FILE, 'utf8'));
         if (![data.services, data.modules, data.applications].every(Array.isArray)) throw new Error('Invalid deployment composition');
         for (const service of data.services) {
-            if (!(await this.registry.getRawByKey(service.key))) await this.registry.upsert(service.key, service, 'deployment');
+            if (!(await this.registry.getRawByKey(service.key))) await this.registry.upsert(service.key, service, 'deployment', { expectedRevision: 0 });
         }
         const knownApps = new Set((await this.federation.listApplications()).map(app => app.appId));
         const knownModules = new Set((await this.federation.listModules()).map(module => module.key));

@@ -70,6 +70,7 @@ export function toBuiltinCoreServiceRow(cfg: BuiltinCoreServiceConfig): ServiceR
     const row = new ServiceRegistryEntity();
     Object.assign(row, {
         id: -1, // 配置声明没有数据库自增 id,-1 是一个显式的"非数据库行"标记
+        configurationRevision: 0,
         key: cfg.key,
         name: cfg.name,
         baseUrl: cfg.baseUrl,

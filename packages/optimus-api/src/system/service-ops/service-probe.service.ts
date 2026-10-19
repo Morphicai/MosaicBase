@@ -2,6 +2,7 @@ import { Injectable, Logger, OnApplicationBootstrap } from "@nestjs/common";
 import { Interval } from "@nestjs/schedule";
 import { ServiceEntry, ServiceRegistryService } from "./service-registry.service";
 import { builtinCoreServices } from './builtin-services.config';
+import { forEachServiceBounded, serviceCheck } from './service-check';
 
 export interface ServiceStatus {
     key: string;
@@ -28,29 +29,38 @@ const PROBE_TIMEOUT_MS = 3_000;
 export class ServiceProbeService implements OnApplicationBootstrap {
     private readonly logger = new Logger(ServiceProbeService.name);
     private readonly statuses = new Map<string, ServiceStatus>();
+    private generation = 0;
+    private activeRounds = 0;
 
     constructor(private readonly registry: ServiceRegistryService) {}
 
     onApplicationBootstrap(): void {
         // 启动即探一轮,别让面板等第一个 interval
-        void this.probeAll().catch((e) => this.logger.warn(`首轮探测失败: ${e?.message ?? e}`));
+        void this.backgroundProbe().catch((e) => this.logger.warn(`首轮探测失败: ${e?.message ?? e}`));
     }
 
     @Interval(PROBE_INTERVAL_MS)
+    async backgroundProbe():Promise<void> {
+        if(this.activeRounds) return;
+        await this.probeAll();
+    }
+
     async probeAll(): Promise<void> {
+        const generation=++this.generation;this.activeRounds++;
+        try {
         const entries = await this.registry.list();
         const seen = new Set<string>();
-        await Promise.all(
-            entries.map(async (svc) => {
+        await forEachServiceBounded(entries,async (svc) => {
                 if (!svc.baseUrl || svc.enabled === false) return;
                 seen.add(svc.key);
-                this.statuses.set(svc.key, await this.probeOne(svc.key, svc));
-            }),
-        );
+                const status=await this.probeOne(svc.key,svc);
+                if(generation===this.generation)this.statuses.set(svc.key,status);
+            });
         // 清单里删掉/停用的服务,状态也跟着消失,面板不留鬼影
-        for (const key of this.statuses.keys()) {
+        if(generation===this.generation)for (const key of this.statuses.keys()) {
             if (!seen.has(key)) this.statuses.delete(key);
         }
+        } finally { this.activeRounds--; }
     }
 
     private async probeOne(key: string, svc: ServiceEntry): Promise<ServiceStatus> {
@@ -74,7 +84,7 @@ export class ServiceProbeService implements OnApplicationBootstrap {
         const selfProbe = key === core?.key && svc.baseUrl === core.baseUrl;
         const headers = svc.scope || selfProbe ? internalHeaders() : undefined;
         try {
-            const res = await this.fetchWithTimeout(`${root}${svc.healthPath || "/health"}`, headers);
+            const res = await serviceCheck(`${root}${svc.healthPath || "/health"}`, {headers,timeoutMs:PROBE_TIMEOUT_MS});
             base.latencyMs = Date.now() - started;
             base.ok = res.ok;
             if (!res.ok) base.error = `health HTTP ${res.status}`;
@@ -86,21 +96,11 @@ export class ServiceProbeService implements OnApplicationBootstrap {
         // metrics 是可选的锦上添花,拉不到不影响 ok 判定
         if (svc.metricsPath) {
             try {
-                const res = await this.fetchWithTimeout(`${root}${svc.metricsPath}`, headers);
-                if (res.ok) base.metrics = await res.json();
+                const res = await serviceCheck(`${root}${svc.metricsPath}`, {headers,timeoutMs:PROBE_TIMEOUT_MS,json:true});
+                if (res.ok) base.metrics = res.data;
             } catch { /* 静默:health 过了就算活着 */ }
         }
         return base;
-    }
-
-    private async fetchWithTimeout(url: string, headers?: Record<string, string>): Promise<Response> {
-        const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), PROBE_TIMEOUT_MS);
-        try {
-            return await fetch(url, { signal: ctrl.signal, headers, redirect: 'error' });
-        } finally {
-            clearTimeout(timer);
-        }
     }
 
     getStatus(): ServiceStatus[] {

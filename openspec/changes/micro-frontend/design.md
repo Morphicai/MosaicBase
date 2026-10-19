@@ -1,5 +1,7 @@
 # Design: micro-frontend
 
+本变更的同页UI模块标准仍是未实现草案。新增的无头能力与浏览器/服务端MF见[需求](../archive/2026-10-17-headless-capability-foundation/proposal.md)与[待评审方案](../archive/2026-10-17-headless-capability-foundation/design.md)；本页当时的UI选型与触发条件不限制能力模块的交付方式，也不证明MF已实现。
+
 ## 1. 最终架构
 
 ```mermaid

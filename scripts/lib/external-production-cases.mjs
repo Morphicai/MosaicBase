@@ -83,7 +83,7 @@ export async function runExternalProductionCases({ external, page, browser, orig
       const rows = await request('services/manifests');
       for (const id of [key, key + '-admin']) {
         const row = rows.find(row => row.key === id); assert(row?.hasManifest);
-        if (row.pendingChanges) await request('services/' + id + '/manifest/approve', 'POST', {});
+        if (row.pending) await request('services/' + id + '/manifest/approve', 'POST', {expectedServiceId:row.id,expectedRevision:row.configurationRevision,expectedFingerprint:row.pendingFingerprint});
       }
       const services = await request('services');
       assert.equal(services.find(row => row.key === key).installStatus, 'installed');
@@ -277,11 +277,11 @@ export async function runExternalProductionCases({ external, page, browser, orig
     await compose(['up', '-d', '--no-build', '--wait', '--wait-timeout', '180', 'journal']);
     const entry = (await request('services')).find(row => row.key === key);
     const renewed = await request('embed/' + key + '-admin/session', 'POST', {}); values.push(renewed.token); auth.Authorization = 'Bearer ' + renewed.token;
-    await request('services/' + key, 'PUT', { ...entry, enabled: false });
+    const disabled = await request('services/' + key, 'PUT', { ...entry, enabled: false, expectedServiceId:entry.id,expectedRevision:entry.configurationRevision });
     for (const path of ['/' + scope, '/api/' + scope + '/mine', '/' + scope + '/mf/records/remoteEntry.js']) assert.equal((await api.get(portalOrigin + path)).status(), 404);
     assert.equal((await page.request.get(adminPath, { headers: auth })).status(), 403);
     assert.equal((await fetch(portalOrigin + '/en-US')).status, 200);
-    await request('services/' + key, 'PUT', { ...entry, enabled: true });
+    await request('services/' + key, 'PUT', { ...entry, enabled: true,expectedServiceId:disabled.id,expectedRevision:disabled.configurationRevision });
     await verifyPersistent();
   });
   return { verifyPersistent, evidence: { sourceCommit: external.sourceCommit, sourceDirty: external.sourceDirty, images: external.images, toolchain: external.toolchain, hashes: external.hashes, kitPackages: external.kitPackages } };

@@ -109,6 +109,14 @@ function references(config: FederationApplicationInput): string[] {
         .filter(Boolean)
         .flatMap((part) => [part!.shell, ...Object.values(part!.bindings)]);
 }
+function entryKeys(value: unknown): string[] {
+    if (!Array.isArray(value) || value.length > 32) throw new BadRequestException("At most 32 associated service entries");
+    return [...new Set(value.map(key))].sort();
+}
+function applicationEntries(row: FederationApplicationEntity): string[] {
+    // The owner is an existing direct relationship, not an inferred extra entry.
+    return [...new Set([...(row.config.ownerServiceKey ? [row.config.ownerServiceKey] : []), ...(row.entryServiceKeys ?? [])])].sort();
+}
 
 @Injectable()
 export class FederationService {
@@ -200,29 +208,31 @@ export class FederationService {
     }
     async listApplications() {
         return (await this.connection.getRepository(FederationApplicationEntity).find({ order: { appId: "ASC" } })).map(
-            (row) => ({ appId: row.appId, ...row.config, rowRevision: row.rowRevision })
+            (row) => ({ appId: row.appId, ...row.config, entryServiceKeys: applicationEntries(row), rowRevision: row.rowRevision })
         );
     }
     async getApplication(value: string) {
         const row = await this.connection.getRepository(FederationApplicationEntity).findOne(key(value));
         if (!row) throw new NotFoundException("Application not found");
-        return { appId: row.appId, ...row.config, rowRevision: row.rowRevision };
+        return { appId: row.appId, ...row.config, entryServiceKeys: applicationEntries(row), rowRevision: row.rowRevision };
     }
     async saveApplication(value: string, input: unknown) {
         const appId = key(value),
             config = appInput(input);
         const data = object(input);
-        only(data, ["appId", "name", "enabled", "ownerServiceKey", "browser", "node", "expectedRevision"]);
+        only(data, ["appId", "name", "enabled", "ownerServiceKey", "entryServiceKeys", "browser", "node", "expectedRevision"]);
         if (data.appId !== undefined && data.appId !== appId) throw new BadRequestException("MF_KEY_MISMATCH");
         const expected = revision(data.expectedRevision, 0);
         return this.transaction(async (tx) => {
             const repo = tx.getRepository(FederationApplicationEntity), current = await repo.findOne(appId);
             if ((current?.rowRevision ?? 0) !== expected) throw new ConflictException("MF_REVISION_CONFLICT");
-            if (
-                config.ownerServiceKey &&
-                !(await tx.getRepository(ServiceRegistryEntity).findOne({ key: config.ownerServiceKey }))
-            )
-                throw new BadRequestException("Owner service is not registered");
+            // Updating MF selection need not edit unrelated operations metadata.
+            const extras = data.entryServiceKeys === undefined ? current?.entryServiceKeys ?? [] : entryKeys(data.entryServiceKeys);
+            const related = [...new Set([...(config.ownerServiceKey ? [config.ownerServiceKey] : []), ...extras])].sort();
+            if (related.length > 32) throw new BadRequestException("At most 32 associated service entries including the owner");
+            for (const serviceKey of related) {
+                if (!await tx.getRepository(ServiceRegistryEntity).findOne({ key: serviceKey })) throw new BadRequestException(`Associated service is not registered: ${serviceKey}`);
+            }
             for (const target of ["browser", "node"] as const) {
                 const part = config[target];
                 if (!part) continue;
@@ -233,12 +243,13 @@ export class FederationService {
                 }
             }
             const next = await this.nextRevision(tx,"application",appId,current?.rowRevision ?? 0);
-            if (!current) await repo.insert({ appId, config, rowRevision: next });
+            const entryServiceKeys = related.filter(serviceKey => serviceKey !== config.ownerServiceKey);
+            if (!current) await repo.insert({ appId, config, entryServiceKeys, rowRevision: next });
             else {
-                const result = await repo.update({ appId, rowRevision: expected }, { config, rowRevision: next });
+                const result = await repo.update({ appId, rowRevision: expected }, { config, entryServiceKeys, rowRevision: next });
                 if (result.affected !== 1) throw new ConflictException("MF_REVISION_CONFLICT");
             }
-            return { appId, ...config, rowRevision: next };
+            return { appId, ...config, entryServiceKeys: related, rowRevision: next };
         });
     }
     async removeApplication(value: string, input: unknown) {

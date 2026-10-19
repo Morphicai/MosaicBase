@@ -770,7 +770,10 @@
     "admin.session.confirm": "撤销全部会话",
     "admin.session.unconfirmed": "本地已退出，但服务器未能确认撤销。当前或其他设备的会话可能仍有效，请在服务恢复后重新登录并退出全部设备。",
     "admin.session.statusfailed": "无法读取或续期会话，请在服务恢复后重试。",
-    "admin.users.recoverydeadline": "临时口令将于 {time} 过期，登录后仅可设置新密码。"
+    "admin.users.recoverydeadline": "临时口令将于 {time} 过期，登录后仅可设置新密码。",
+    "admin.applications.entries": "关联服务入口",
+    "admin.applications.entrieshint": "选择用于运维查看的页面或管理入口，拥有者始终关联。这不会授予权限或改变 Gateway 路由。",
+    "admin.applications.conflict": "服务配置已变化，当前输入已保留。本次操作未覆盖配置，请查看最新目录后重新编辑。"
   },
   "federationUi": {
     "description": "登记能力模块并为各应用选择实现。保存不会修改已经运行的消费者。",

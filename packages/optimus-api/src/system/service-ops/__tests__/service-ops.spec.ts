@@ -58,7 +58,7 @@ describe("ServiceProbeService", () => {
         (global as any).fetch = jest.fn().mockImplementation(async (url: any) => {
             const u = String(url);
             if (u.startsWith("http://a/health")) return { ok: true } as any;
-            if (u.startsWith("http://a/metrics-lite")) return { ok: true, json: async () => ({ uptimeSec: 5 }) } as any;
+            if (u.startsWith("http://a/metrics-lite")) return new Response(JSON.stringify({uptimeSec:5}),{status:200});
             if (u.startsWith("http://c/health")) throw new Error("ECONNREFUSED");
             throw new Error(`unexpected fetch: ${u}`);
         });

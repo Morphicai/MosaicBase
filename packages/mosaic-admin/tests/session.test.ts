@@ -160,7 +160,7 @@ test("identifier disputes preserve canonical IDs and review requires a super adm
 });
 test("service management accepts the canonical fifty-character key and rejects longer paths before forwarding",async()=>{
   permissions=["platform:service:write"];serviceWritePath="";
-  const update=(key:string)=>fetch(url+"/api/services/"+key,{method:"PUT",headers:{...auth,Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,"Content-Type":"application/json"},body:JSON.stringify({name:"Fixture",baseUrl:"http://fixture"})});
+  const update=(key:string)=>fetch(url+"/api/services/"+key,{method:"PUT",headers:{...auth,Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,"Content-Type":"application/json"},body:JSON.stringify({name:"Fixture",baseUrl:"http://fixture",expectedRevision:1,expectedServiceId:51})});
   assert.equal((await update("a".repeat(50))).status,200);assert.equal(serviceWritePath,"/api/system/services/"+"a".repeat(50));serviceWritePath="";
   assert.equal((await update("a".repeat(51))).status,404);assert.equal(serviceWritePath,"");
 });

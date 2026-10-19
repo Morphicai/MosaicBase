@@ -1,0 +1,125 @@
+{
+  "revision": "e33fb12e922dfc19687b6c62e1915b7e3d206f4e",
+  "scope": "2026-10-17 无头基座目标方案的定向规则审查，仅AGENTS、贡献与文档治理中选定规则；不是全仓清单。Portal/Admin目录指令已核对，但本轮无产品代码。当前未提交需求/设计不属于HEAD来源快照，另在地图说明。",
+  "architectureBinding": {
+    "mapId": "mosaic-headless-foundation-target",
+    "mapRevision": 9,
+    "sourceRevision": "e33fb12e922dfc19687b6c62e1915b7e3d206f4e"
+  },
+  "groups": [
+    {
+      "sourcePath": "AGENTS.md",
+      "category": "delivery",
+      "topic": {
+        "id": "planning",
+        "name": "方案与实施边界"
+      },
+      "rules": [
+        {
+          "id": "map-plan-before-code",
+          "name": "先展示方案，再授权实施",
+          "anchor": "Planning alone does not authorize code edits or fabricated activity.",
+          "condition": "本轮方案制定",
+          "explanation": "允许写图和方案，不能开始产品实现或编造活动。",
+          "verification": "检查Git差异与用户授权。",
+          "modules": [],
+          "applicability": "applicable"
+        },
+        {
+          "id": "source-before-edit",
+          "name": "先核对实现与调用方",
+          "anchor": "read related implementations, callers and applicable design decisions before editing.",
+          "condition": "方案及后续实现",
+          "explanation": "图和模块拆分基于当前代码，缺口明确。",
+          "verification": "核对图的源码证据。",
+          "modules": [],
+          "applicability": "applicable"
+        },
+        {
+          "id": "iteration-no-compat",
+          "name": "接口变化同步消费者",
+          "anchor": "开发中的 API、SDK 与组件接口不承担向后兼容承诺",
+          "condition": "实施接口调整时",
+          "explanation": "不增加假设兼容别名；数据/身份规则保持。",
+          "verification": "审查调用方、文档和行为验证。",
+          "modules": [],
+          "applicability": "applicable"
+        }
+      ]
+    },
+    {
+      "sourcePath": "CONTRIBUTING.md",
+      "category": "interfaces",
+      "topic": {
+        "id": "application-boundary",
+        "name": "应用与展示边界"
+      },
+      "rules": [
+        {
+          "id": "business-data-owner",
+          "name": "业务数据归应用",
+          "anchor": "Keep its data and migrations in that application",
+          "condition": "扩展独立业务",
+          "explanation": "通过SDK/HTTP使用平台，业务库不共享。",
+          "verification": "审查业务依赖与迁移归属。",
+          "modules": [
+            "business-apps"
+          ],
+          "applicability": "applicable"
+        },
+        {
+          "id": "app-shadcn",
+          "name": "应用内使用官方shadcn",
+          "anchor": "Application UI uses official shadcn components in the app",
+          "condition": "新增管理UI",
+          "explanation": "不创建共享通用UI组件库。",
+          "verification": "审查组件来源、主题与多语言。",
+          "modules": [
+            "mosaic-admin"
+          ],
+          "applicability": "applicable"
+        },
+        {
+          "id": "temporary-verification",
+          "name": "写验收使用临时数据",
+          "anchor": "Verification that writes data must use explicitly scoped temporary data",
+          "condition": "后续真实验收",
+          "explanation": "不修改已有体验部署。",
+          "verification": "核对验收的数据目录与生命周期。",
+          "modules": [],
+          "applicability": "applicable"
+        }
+      ]
+    },
+    {
+      "sourcePath": "docs/DOCUMENTATION.md",
+      "category": "delivery",
+      "topic": {
+        "id": "evidence",
+        "name": "文档与证据边界"
+      },
+      "rules": [
+        {
+          "id": "future-not-current",
+          "name": "未来需求不写成已实现",
+          "anchor": "不要把未来要求写成已实现规范",
+          "condition": "本轮目标方案",
+          "explanation": "需求/方案/历史验收与当前源码分开。",
+          "verification": "检查图标签、总表与当前指南。",
+          "modules": [],
+          "applicability": "applicable"
+        },
+        {
+          "id": "docs-check",
+          "name": "变动后检查引用",
+          "anchor": "pnpm check:docs",
+          "condition": "本轮文档产物",
+          "explanation": "修复新图/设计和入口引用。",
+          "verification": "运行pnpm check:docs和git diff --check。",
+          "modules": [],
+          "applicability": "applicable"
+        }
+      ]
+    }
+  ]
+}

@@ -23,6 +23,18 @@ pnpm --filter @mosaic-base/client-sdk build
 pnpm --filter @mosaic-base/portal test
 ```
 
+## 无头基座方案中的模块名称
+
+以下名称对应[设计记录](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md)。Mosaic Shell已具备独立工程/包及browser/Node MF运行入口，参考站点与Notes经其消费SDK；仓库外与公开交付仍单独验证。
+
+| 模块 | 名称与技术标识 | 职责 |
+| --- | --- | --- |
+| 独立C端基座 | Mosaic Shell；规划`@mosaic-base/shell`、`packages/shell`，尚未创建 | MF提供/组装、默认基础能力、统一SDK入口与应用接入；展示按需选择 |
+| 服务端Web入口 | Portal Server / Web Gateway；现有`@mosaic-base/portal`沿用 | 同源API代理、Cookie交接、页面/资源分流；从当前混合Next工程分离C端职责 |
+| Core内服务入口 | Core Gateway，当前为Core内部模块 | 依据服务目录解析scope/Plane/target，执行入口治理 |
+
+Host保留为浏览器或Node的运行宿主技术术语。整体产品仍为Mosaic Base；此前保留的Morphix Shell名称不启用。具体实现与公开分发按真实制品验收，规划包名不表示已可安装。
+
 ## Optimus遗留：位置与修改方式
 
 下面按显示文案、公开接口与运行身份区分剩余位置。当前运行使用下表中的原标识；目标名称实施时同步真实调用方与验证，不增加旧名兼容入口。

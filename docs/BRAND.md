@@ -21,7 +21,8 @@
 | SDK导出 | 目标Mosaic前缀 | 包导入路径已改，现有Optimus类/工厂名尚保留，需与调用方和示例一起迁移 |
 | 环境变量/请求头 | 目标MOSAIC_* / x-mosaic-* | 新配置已采用；存量OPTIMUS_*及协议仍须沿注入、签名、验证和代理链迁移 |
 | 数据与身份 | 表继续op_* | Cookie、服务key、audience、issuer、salt和状态目录单独定义影响，不因包改名重置数据或秘密 |
-| Foundation / Portal外壳 | Foundation独立；外壳暂不另命名 | 不将Morphix Shell作为当前产品或外壳名 |
+| C端基座 | Mosaic Shell | 独立前端基座及MF提供/组装模块名，工程/包尚未实现；服务端入口称Portal / Web Gateway，整体产品仍为Mosaic Base |
+| Foundation / 保留名 | Foundation独立；Morphix Shell保留 | 不将Morphix Shell作为当前产品或外壳名 |
 
 剩余Optimus位置、目标名和验收顺序见[包名与技术标识](NAMING.md)。新增包直接使用@mosaic-base/*，新增配置与消息协议用Mosaic短名；引用现有接口时使用真实导出，不创建旧名委托层。冻结历史保留原始名称与版本语义。
 

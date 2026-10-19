@@ -76,53 +76,8 @@ describe("集成测试:Discovery_Anchor 端到端(真实 HTTP 服务,Requirement
         const port = typeof address === "object" && address ? address.port : 0;
         baseUrl = `http://127.0.0.1:${port}`;
 
-        // Jest 27(本项目 jest.unit.config.js 锁定的版本)的 `testEnvironment:
-        // "node"` 用 `vm.createContext()` 起一个全新的沙箱 global,不会把
-        // Node 运行时自身挂在 `globalThis` 上的 `fetch`(Node 18+ 原生支持)
-        // 复制进沙箱——已用最小复现确认:同一个进程里
-        // `vm.createContext({})` 得到的 context 上 `typeof fetch ===
-        // "undefined"`,只有显式传入 `vm.createContext(global)` 才会带上它。
-        // 其它测试文件里的 `fetch` 全部是 `jest.fn()` mock,从没有真实调用过,
-        // 所以这个环境限制此前没有被暴露出来。`fetchOne()`/
-        // `callInstallEndpoint()` 内部用的是裸 `fetch(...)`,不经过任何可
-        // 注入的 HTTP client 抽象,本文件需要做真实网络调用,因此在
-        // `beforeAll` 里用 Node 内置 `http` 模块手写一个最小 fetch polyfill
-        // 挂到 `global.fetch`(只覆盖本文件用到的形状:GET/POST、
-        // `res.ok`/`res.status`/`res.json()`、`AbortSignal` 超时——与
-        // `service-install-reconciler.service.ts`/`service-manifest.service.ts`
-        // 内部调用 `fetch()` 时用到的参数形状一致),`afterAll` 还原,避免
-        // 污染同一个 Jest worker 里后续运行的其它测试文件。
-        const minimalFetchPolyfill = (url: string, init?: { method?: string; signal?: AbortSignal }): Promise<{
-            ok: boolean;
-            status: number;
-            json: () => Promise<unknown>;
-        }> => {
-            return new Promise((resolve, reject) => {
-                const req = http.request(
-                    url,
-                    { method: init?.method ?? "GET" },
-                    (res) => {
-                        const chunks: Buffer[] = [];
-                        res.on("data", (chunk) => chunks.push(chunk));
-                        res.on("end", () => {
-                            const status = res.statusCode ?? 0;
-                            const body = Buffer.concat(chunks).toString("utf8");
-                            resolve({
-                                ok: status >= 200 && status < 300,
-                                status,
-                                json: async () => (body ? JSON.parse(body) : null),
-                            });
-                        });
-                    },
-                );
-                req.on("error", reject);
-                if (init?.signal) {
-                    init.signal.addEventListener("abort", () => req.destroy(new Error("aborted")));
-                }
-                req.end();
-            });
-        };
-        (global as any).fetch = minimalFetchPolyfill;
+        // Exercise native response streams and abort behavior, as in the production runtime.
+        (global as any).fetch = require("node:vm").runInThisContext("fetch");
 
         process.env.DATABASE_PROVIDER = "sqlite";
         process.env.SQLITE_DATABASE_PATH = ":memory:";
@@ -151,7 +106,7 @@ describe("集成测试:Discovery_Anchor 端到端(真实 HTTP 服务,Requirement
         if (connection) await connection.close();
         delete process.env.DATABASE_PROVIDER;
         delete process.env.SQLITE_DATABASE_PATH;
-        delete (global as any).fetch;
+        (global as any).fetch = require("node:vm").runInThisContext("fetch");
     }, 30000);
 
     it("一次 discover() 调用后 manifestFetchedAt/installStatus 均已就位,不等 60s 节拍", async () => {

@@ -770,7 +770,10 @@
     "admin.session.confirm": "Revoke all sessions",
     "admin.session.unconfirmed": "You are signed out locally. The server could not confirm revocation; sessions on this or other devices may still be valid. Sign in and revoke all sessions once the service recovers.",
     "admin.session.statusfailed": "Could not read or renew the session. Try again when the service recovers.",
-    "admin.users.recoverydeadline": "Temporary password expires at {time}. Signing in only opens password recovery."
+    "admin.users.recoverydeadline": "Temporary password expires at {time}. Signing in only opens password recovery.",
+    "admin.applications.entries": "Associated service entries",
+    "admin.applications.entrieshint": "Select additional page or management entries for operations. The owner is always included. This does not grant access or change Gateway routing.",
+    "admin.applications.conflict": "The service configuration changed. Your input is preserved. Review the current directory before editing again; this action did not overwrite it."
   },
   "federationUi": {
     "description": "Register capability modules and choose implementations for each application. Saving does not change running consumers.",

@@ -49,3 +49,11 @@ test('MF writes reject missing revisions and nested unknown fields while DELETE 
     await assert.rejects(call('federation/applications/app','DELETE',{expectedRevision:3}),{status:409});
     assert.deepEqual(lastBody,{expectedRevision:3});
 });
+
+test('associated entry metadata remains a bounded explicit list behind service-write permission',async()=>{
+    const origin='http://admin.example',path='federation/applications/related-app';
+    const call=(entries:unknown)=>serviceManagement(new Request(origin+'/api/'+path,{method:'PUT',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({expectedRevision:3,browser:{shell:'shell',bindings:{}},node:null,entryServiceKeys:entries})}),path,{perms:['platform:service:write']},'test',origin);
+    for(const value of ['entry',[{key:'entry'}],['Bad Entry'],Array(33).fill('entry')]) await assert.rejects(call(value),{status:400});
+    assert.equal((await call(['owner','explicit-admin'])).status,200);
+    assert.deepEqual((lastBody as {entryServiceKeys:string[]}).entryServiceKeys,['owner','explicit-admin']);
+});

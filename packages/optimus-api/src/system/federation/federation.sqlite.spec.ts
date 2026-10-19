@@ -75,6 +75,34 @@ describe('Federation configuration with real SQLite migrations', () => {
         const reads = await Promise.all(Array.from({ length: 10 }, (_, index) => index % 2 ? service.nodeBootstrap('private-app', 'owner') : service.browserBootstrap('private-app')));
         expect(reads).toHaveLength(10);
     });
+    it('stores only explicit operations relations, keeps the owner and strips management metadata from both bootstrap targets', async () => {
+        await db.getRepository(ServiceRegistryEntity).save([
+            {key:'ops-admin',name:'Management',baseUrl:'http://localhost:1',enabled:true},
+            {key:'same-url-unrelated',name:'Unrelated',baseUrl:'http://localhost:1',enabled:true},
+        ]);
+        const config=application({ownerServiceKey:'owner',entryServiceKeys:['ops-admin','ops-admin','owner'],node:{shell:'node',bindings:{}}});
+        const saved=await service.saveApplication('operations-app',config);
+        expect(saved.entryServiceKeys).toEqual(['ops-admin','owner']);
+        expect((await service.getApplication('operations-app')).entryServiceKeys).not.toContain('same-url-unrelated');
+        const row=await db.getRepository(FederationApplicationEntity).findOneOrFail('operations-app');
+        expect(row.entryServiceKeys).toEqual(['ops-admin']);expect(row.config).not.toHaveProperty('entryServiceKeys');
+        const runtime=await service.nodeBootstrap('operations-app','owner');
+        expect(JSON.stringify(runtime)).not.toContain('entryServiceKeys');expect(JSON.stringify(runtime)).not.toContain('ops-admin');
+        await expect(service.saveApplication('operations-app',{...config,entryServiceKeys:['missing'],expectedRevision:saved.rowRevision})).rejects.toMatchObject({status:400});
+        await expect(service.saveApplication('operations-app',{...config,entryServiceKeys:Array(33).fill('ops-admin'),expectedRevision:saved.rowRevision})).rejects.toMatchObject({status:400});
+    });
+    it('preserves operations relations for MF-only edits and requires the captured revision to explicitly detach them', async () => {
+        const previous=await service.getApplication('operations-app');
+        const changed=await service.saveApplication('operations-app',application({ownerServiceKey:'owner',name:'New selection',node:{shell:'node',bindings:{}},expectedRevision:previous.rowRevision}));
+        expect(changed.entryServiceKeys).toEqual(['ops-admin','owner']);
+        const {rowRevision:oldRevision,...oldFields}=previous;
+        await expect(service.saveApplication('operations-app',{...oldFields,entryServiceKeys:[],expectedRevision:oldRevision})).rejects.toMatchObject({status:409});
+        const {rowRevision:currentRevision,...fields}=changed;
+        const detached=await service.saveApplication('operations-app',{...fields,entryServiceKeys:[],expectedRevision:currentRevision});
+        expect(detached.entryServiceKeys).toEqual(['owner']);
+        expect((await service.getApplication('operations-app')).entryServiceKeys).toEqual(['owner']);
+        expect(await db.getRepository(ServiceRegistryEntity).findOne({key:'ops-admin'})).toBeDefined();
+    });
     it('does not let an old module/application page target a deleted-and-recreated key', async () => {
         const oldModule = await service.saveModule('recreated-module', module(), true);
         await service.removeModule(oldModule.key,{expectedRevision:oldModule.rowRevision});

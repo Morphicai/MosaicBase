@@ -1,6 +1,8 @@
 import { core, CoreError } from "./core";
 import { matches } from "@mosaic-base/permission";
 export type ServiceEntry = {
+    id?: number;
+    configurationRevision?: number;
     builtin?: boolean;
     key: string;
     name: string;
@@ -107,7 +109,7 @@ export async function serviceManagement(
     if (!read && request.headers.get("origin") !== origin)
         throw new CoreError("forbidden", 403);
     let body: unknown;
-    if (["POST", "PUT"].includes(request.method) || (route.startsWith("federation/") && request.method === "DELETE")) {
+    if (["POST", "PUT", "DELETE"].includes(request.method)) {
         const raw = await request.text();
         if (new TextEncoder().encode(raw).byteLength > 262144) throw new CoreError("validation", 400);
         if (raw) {
@@ -127,6 +129,11 @@ export async function serviceManagement(
         }
     }
     if (!read && route.startsWith("federation/")) body = federationWrite(route, request.method, body);
+    if (!read && ((new RegExp(`^services/${key}$`).test(route) && ["PUT", "DELETE"].includes(request.method)) || /\/(gateway\/rollback|manifest\/(approve|reject))$/.test(route))) {
+        const input = body as Record<string, unknown> | undefined;
+        if (!input || !Number.isSafeInteger(input.expectedRevision) || Number(input.expectedRevision) < 1 || Number(input.expectedRevision) >= 2147483647 || !Number.isSafeInteger(input.expectedServiceId) || Number(input.expectedServiceId) < 1) throw new CoreError("validation",400);
+        if (/\/manifest\/(approve|reject)$/.test(route) && (typeof input.expectedFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(input.expectedFingerprint))) throw new CoreError("validation",400);
+    }
     let path = match[2] || `system/${route}`;
     if (route === "events") {
         const limit = Math.min(
@@ -138,7 +145,7 @@ export async function serviceManagement(
         );
         path += `?limit=${limit}`;
     }
-    return Response.json(await core(path, token, request.method, body));
+    return Response.json(await core(path, token, request.method, body), { headers: {"Cache-Control":"no-store"} });
 }
 
 function federationWrite(route: string, method: string, value: unknown) {
@@ -147,10 +154,11 @@ function federationWrite(route: string, method: string, value: unknown) {
         return value as Record<string, unknown>;
     };
     const input = record(value), isModule = route.startsWith("federation/modules"), createModule = isModule && method === "POST";
-    const fields = method === "DELETE" ? ["expectedRevision"] : isModule ? ["key", "name", "target", "entry", "expose", "enabled", ...(!createModule ? ["expectedRevision"] : [])] : ["appId", "name", "enabled", "ownerServiceKey", "browser", "node", "expectedRevision"];
+    const fields = method === "DELETE" ? ["expectedRevision"] : isModule ? ["key", "name", "target", "entry", "expose", "enabled", ...(!createModule ? ["expectedRevision"] : [])] : ["appId", "name", "enabled", "ownerServiceKey", "entryServiceKeys", "browser", "node", "expectedRevision"];
     if (Object.keys(input).some(key => !fields.includes(key))) throw new CoreError("validation", 400);
     if (!createModule && (!Number.isSafeInteger(input.expectedRevision) || Number(input.expectedRevision) < (!isModule && method === "PUT" ? 0 : 1) || Number(input.expectedRevision) >= 2147483647)) throw new CoreError("validation", 400);
     if (!isModule && method === "PUT") {
+        if (input.entryServiceKeys !== undefined && (!Array.isArray(input.entryServiceKeys) || input.entryServiceKeys.length > 32 || input.entryServiceKeys.some(value => typeof value !== "string" || !/^[a-z][a-z0-9-]{0,49}$/.test(value)))) throw new CoreError("validation", 400);
         for (const target of ["browser", "node"]) {
             if (target === "node" && input.node === null) continue;
             const part = record(input[target]);
