@@ -35,7 +35,9 @@ Mosaic Notes拥有自己的SQLite文件和事务迁移。公开列表为无应�
 
 服务目录的创建仅登记新条目，同名条目已存在时拒绝覆盖。`GET /api/system/services`返回每行的`id`和`configurationRevision`；编辑、启停、删除和Gateway回滚须携带查看时的`expectedServiceId`和`expectedRevision`。写入成功后使用返回的新修订；409时保留输入并重新查看，不能在提交时自动读取最新修订绕过冲突。声明批准/拒绝还须携带查看时的`pendingFingerprint`作为`expectedFingerprint`。健康、拉取时间和安装观察状态本身不推进配置修订。
 
-`GET /api/system/service-applications/:appId/operations`提供受`platform:service:read`保护的应用聚合读取；后台同源BFF路径为`/api/service-applications/:appId/operations`。它按显式关系投影入口、配置修订、最近健康/声明/安装状态和双端MF选择；Gateway的`configured`只表示路由配置可解析，不代表上游请求已成功，MF没有真实消费端反馈时显示`unobserved`。聚合界面、主动诊断、影响确认和整体生产验收仍按[当前变更](../openspec/changes/application-operations-workspace/tasks.md)完成后交付。
+`GET /api/system/service-applications/:appId/operations`提供受`platform:service:read`保护的应用聚合读取；后台同源BFF路径为`/api/service-applications/:appId/operations`。它按显式关系投影入口、配置修订、最近健康/声明/安装状态和双端MF选择；Gateway的`configured`只表示路由配置可解析，不代表上游请求已成功，MF没有真实消费端反馈时显示`unobserved`。`POST /api/system/service-applications/:appId/diagnose`对显式关联的登记目标执行既有有界health/manifest检查（并发3、总预算15秒、单阶段3秒），返回分阶段结果与安全下一步；不接受任意URL、不在Core执行远程MF、不触发业务写，即时结果不回写探测面板。`GET /api/system/services/:key/impact`返回单条目影响静态投影（显式关联应用与gatewayTargets直接引用、检查时间）及确认所需的`configurationRevision`/`serviceId`基线；预览后目标被修改的确认按409拒绝。后台"MF 与应用"的应用行提供只读运维对话框，服务目录的启停/回滚/删除确认框在提交前展示该影响预览。
+
+`GET /api/system/workbench/summary`向登录管理端返回真实待办：逐来源校验`platform:content/i18n/storage/service:read`后才查询对应计数（草稿、缺译文、未完成存储操作、异常服务）；无权来源不出现在响应中，每来源带`available/unavailable/checkedAt`，失败不当作0。后台首页按该投影渲染待办卡片，卡片只链接到已有筛选列表。
 
 ## 新增与验收
 

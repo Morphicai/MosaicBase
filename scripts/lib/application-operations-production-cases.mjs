@@ -15,7 +15,9 @@ export async function runApplicationOperationsProductionCases({ request, check }
   let stale;
 
   await check('production application operations aggregate explicit relations per dimension with bounded diagnose and impact preview', async () => {
-    await request('services', 'POST', { key: ownerKey, name: 'Ops owner', baseUrl: 'http://core:8084', healthPath: '/api/health' });
+    // 健康目标必须有真实的匿名健康端点:Core 的 /api/health 需要内部凭据(探测器仅对内置 Core 自探例外放行),
+    // 不能用登记服务冒充;Portal 的 /api/health 是组合内真实的开放健康面
+    await request('services', 'POST', { key: ownerKey, name: 'Ops owner', baseUrl: 'http://portal:8086', healthPath: '/api/health' });
     await request('services', 'POST', { key: entryKey, name: 'Ops entry', baseUrl: 'http://127.0.0.1:9', healthPath: '/health' });
     await request('federation/modules', 'POST', { key: moduleKey, name: 'Ops shell', target: 'browser', entry: 'https://mf.example/' + suffix + '/mf-manifest.json', expose: './sdk', enabled: true });
     const app = await request('federation/applications/' + appId, 'PUT', { name: 'Ops app', enabled: true, ownerServiceKey: ownerKey, entryServiceKeys: [entryKey], expectedRevision: 0, browser: { shell: moduleKey, bindings: {} }, node: null });
