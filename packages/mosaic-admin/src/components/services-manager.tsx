@@ -108,7 +108,21 @@ export function ServicesManager({
     const [confirmation, setConfirmation] = useState<{
         title: string;
         action: () => Promise<unknown>;
+        impactKey?: string;
     } | null>(null);
+    const [impact, setImpact] = useState<
+        | { state: "loading" }
+        | { state: "unavailable" }
+        | {
+              state: "ready";
+              referencedBy: {
+                  applications: Array<{ appId: string; name: string; relation: string }>;
+                  gatewayReferences: Array<{ key: string; name: string; planes: string[] }>;
+              };
+              checkedAt: string;
+          }
+        | null
+    >(null);
     async function request<T = unknown>(
         path: string,
         method = "GET",
@@ -231,10 +245,38 @@ export function ServicesManager({
             grants: (row?.grants || []).join("\n"),
         });
     }
-    function confirm(title: string, action: () => Promise<unknown>) {
+    function confirm(title: string, action: () => Promise<unknown>, impactKey?: string) {
         setError("");
-        setConfirmation({ title, action });
+        setConfirmation({ title, action, impactKey });
     }
+    // 影响预览:确认前加载直接引用(应用/Gateway),失败不阻塞也不伪造为空;
+    // 提交仍由 action 内捕获的 expectedRevision/expectedServiceId 做 CAS,
+    // 预览后被他人修改会按 409 拒绝并要求重新查看
+    useEffect(() => {
+        if (!confirmation?.impactKey) {
+            setImpact(null);
+            return;
+        }
+        let active = true;
+        setImpact({ state: "loading" });
+        request<{
+            referencedBy: {
+                applications: Array<{ appId: string; name: string; relation: string }>;
+                gatewayReferences: Array<{ key: string; name: string; planes: string[] }>;
+            };
+            checkedAt: string;
+        }>(`services/${confirmation.impactKey}/impact`)
+            .then((value) => {
+                if (active) setImpact({ state: "ready", referencedBy: value.referencedBy, checkedAt: value.checkedAt });
+            })
+            .catch(() => {
+                if (active) setImpact({ state: "unavailable" });
+            });
+        return () => {
+            active = false;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [confirmation?.impactKey]);
     const textField = (key: keyof ServiceEntry, label: string, type = "text") =>
         draft && (
             <div key={key} className="space-y-2">
@@ -456,6 +498,7 @@ export function ServicesManager({
                                                                                         false,
                                                                                 },
                                                                             ),
+                                                                        row.key,
                                                                     )
                                                                 }
                                                             >
@@ -481,6 +524,7 @@ export function ServicesManager({
                                                                                 "POST",
                                                                                 baseline(row),
                                                                             ),
+                                                                        row.key,
                                                                     )
                                                                 }
                                                             >
@@ -526,6 +570,7 @@ export function ServicesManager({
                                                                                 "DELETE",
                                                                                 baseline(row),
                                                                             ),
+                                                                        row.key,
                                                                     )
                                                                 }
                                                             >
@@ -1103,6 +1148,46 @@ export function ServicesManager({
                         </DialogDescription>
                     </DialogHeader>
                     {error && <p role="alert">{error}</p>}
+                    {confirmation?.impactKey && (
+                        <section aria-label={t.impactTitle} className="space-y-2 rounded-md border p-3 text-sm">
+                            <h3 className="font-medium">{t.impactTitle}</h3>
+                            <p className="text-xs text-muted-foreground">{t.impactHint}</p>
+                            {impact?.state === "loading" && <p className="text-muted-foreground">{t.impactLoading}</p>}
+                            {impact?.state === "unavailable" && <p role="alert" className="text-muted-foreground">{t.impactUnavailable}</p>}
+                            {impact?.state === "ready" && (
+                                <div className="space-y-2">
+                                    {!impact.referencedBy.applications.length && !impact.referencedBy.gatewayReferences.length && (
+                                        <p className="text-muted-foreground">{t.impactNone}</p>
+                                    )}
+                                    {impact.referencedBy.applications.length > 0 && (
+                                        <div>
+                                            <p className="text-xs font-medium text-muted-foreground">{t.impactApplications}</p>
+                                            <div className="mt-1 flex flex-wrap gap-2">
+                                                {impact.referencedBy.applications.map((app) => (
+                                                    <Badge key={app.appId} variant="secondary">
+                                                        {app.name} · {app.appId}（{app.relation}）
+                                                    </Badge>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                    {impact.referencedBy.gatewayReferences.length > 0 && (
+                                        <div>
+                                            <p className="text-xs font-medium text-muted-foreground">{t.impactGateway}</p>
+                                            <div className="mt-1 flex flex-wrap gap-2">
+                                                {impact.referencedBy.gatewayReferences.map((ref) => (
+                                                    <Badge key={ref.key} variant="secondary">
+                                                        {ref.name} · {ref.key}（{ref.planes.join("/")}）
+                                                    </Badge>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                    <p className="text-xs text-muted-foreground">{impact.checkedAt}</p>
+                                </div>
+                            )}
+                        </section>
+                    )}
                     <DialogFooter>
                         <Button
                             variant="outline"

@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import zh from "@/lib/messages/zh-CN.json";
 import en from "@/lib/messages/en-US.json";
 import type { MfApplication, MfModule, MfTarget } from "@/lib/federation";
+import { ApplicationOperations } from "./application-operations";
 import { useInterfaceText } from "./providers";
 
 type Removal = { kind: "modules"; item: MfModule } | { kind: "applications"; item: MfApplication };
@@ -50,6 +51,7 @@ export function FederationManager({
     const [moduleDraft, setModule] = useState<(MfModule & { editing: boolean }) | null>(null),
         [appDraft, setApp] = useState<AppDraft | null>(null);
     const [removing, setRemoving] = useState<Removal | null>(null);
+    const [operationsApp, setOperationsApp] = useState<string | null>(null);
     const [conflict, setConflict] = useState(false), [latest, setLatest] = useState<MfModule | MfApplication | null>(null);
     const returnTo = useRef<HTMLElement | null>(null);
     const identity = moduleDraft ? `modules/${moduleDraft.key}` : appDraft ? `applications/${appDraft.appId}` : removing ? `${removing.kind}/${removalId(removing)}` : "";
@@ -409,16 +411,26 @@ export function FederationManager({
                                             </Badge>
                                         </TableCell>
                                         <TableCell className="text-right">
-                                            {canWrite && (
-                                                <div className="flex justify-end gap-2"><Button
+                                            <div className="flex justify-end gap-2">
+                                                <Button
                                                     size="sm"
                                                     variant="outline"
                                                     disabled={busy}
-                                                    onClick={() => editApp(app)}
+                                                    onClick={() => setOperationsApp(app.appId)}
                                                 >
-                                                    {t.edit}
-                                                </Button><Button size="sm" variant="outline" disabled={busy} onClick={() => { returnTo.current = document.activeElement as HTMLElement; setRemoving({kind:"applications",item:app}); }}>{t.delete}</Button></div>
-                                            )}
+                                                    {t.operations}
+                                                </Button>
+                                                {canWrite && (
+                                                    <><Button
+                                                        size="sm"
+                                                        variant="outline"
+                                                        disabled={busy}
+                                                        onClick={() => editApp(app)}
+                                                    >
+                                                        {t.edit}
+                                                    </Button><Button size="sm" variant="outline" disabled={busy} onClick={() => { returnTo.current = document.activeElement as HTMLElement; setRemoving({kind:"applications",item:app}); }}>{t.delete}</Button></>
+                                                )}
+                                            </div>
                                         </TableCell>
                                     </TableRow>
                                 ))}
@@ -695,6 +707,9 @@ export function FederationManager({
                     )}
                 </DialogContent>
             </Dialog>
+            {operationsApp && (
+                <ApplicationOperations appId={operationsApp} locale={locale} onClose={() => setOperationsApp(null)} />
+            )}
             <Dialog
                 open={!!removing}
                 onOpenChange={(open) => {

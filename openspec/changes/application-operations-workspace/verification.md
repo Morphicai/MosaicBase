@@ -84,3 +84,9 @@
 - 三端点实证：operations 返回 owner(wb-owner, health ok)/entry(wb-broken, health failing)/loading 恒 unobserved；diagnose 分阶段真实结果（wb-broken health+manifest failing 带安全下一步，wb-owner health ok/manifest failing 为真实信号）；impact 列出 wb-app 显式关联。未登记的内置key做关联被正确拒绝；未知app/服务404。
 - 浏览器（Playwright Chromium）7/7：中英待办区渲染、真实计数、异常服务原因徽标、草稿卡进入`/articles?status=draft`真实筛选列表且只见该草稿、英文界面切换。截图存`/tmp/mosaic-wb-e2e/shots/`（workbench-zh/en、articles-draft）。
 - 未覆盖：T17真实应用多入口、四类角色全量、迟到诊断端到端、生产组合与保留卷重建（3.3后半/3.4）；应用运维聚合/诊断/影响确认的后台界面（2.3后半）。
+
+## 应用运维与影响确认界面（2026-10-19）
+
+- 后台"MF 与应用"应用行新增只读"运维"入口（无写权限也可用）：聚合对话框逐维度展示配置/健康/manifest/安装/Gateway/加载（恒未观测）与 MF 模块缺失；"诊断"按钮触发 Core 有界检查，分阶段回填结果与安全下一步，显示预算与检查时间；请求代次保护。
+- 服务目录的启停/回滚/删除确认框新增影响预览：确认前加载直接引用（关联应用与 Gateway 引用、检查时间），预览失败显示不可用而不伪造为空；提交仍由点击时捕获的 expectedRevision/expectedServiceId 做 CAS，预览后被改按 409 拒绝。
+- 浏览器实证 5/5（Playwright，隔离临时环境）：运维入口可见、双关联服务列出、逐维度与未观测、诊断回填下一步、影响预览列出引用应用。截图 operations-dialog/operations-diagnosed/impact-confirm 人工复核通过。Admin 类型检查与 61 项 BFF 测试通过。
