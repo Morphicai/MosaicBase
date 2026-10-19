@@ -58,7 +58,7 @@ try {
     ['shell', 'shell', './runtime'], ['http', 'shell', './http'], ['storage', 'shell', './storage'], ['i18n', 'i18n', './sdk'], ['auth', 'auth', './sdk'],
   ]) await api('system/federation/modules', { method: 'POST', token, body: { key: `${key}-${target}`, name: `${key} ${target}`, target, entry: `${target === 'browser' ? origin : mf.origin}/mf/${producer}/mf-manifest.json`, expose, enabled: true } });
   const selection = target => ({ shell: `shell-${target}`, bindings: { 'platform.http': `http-${target}`, 'i18n.messages': `i18n-${target}`, 'auth.client': `auth-${target}`, ...(target === 'browser' ? { 'platform.storage': 'storage-browser' } : {}) } });
-  await api('system/federation/applications/shell-auth', { method: 'PUT', token, body: { appId: 'shell-auth', name: 'Auth application', ownerServiceKey: 'shell-auth', enabled: true, browser: selection('browser'), node: selection('node') } });
+  await api('system/federation/applications/shell-auth', { method: 'PUT', token, body: { expectedRevision: 0, appId: 'shell-auth', name: 'Auth application', ownerServiceKey: 'shell-auth', enabled: true, browser: selection('browser'), node: selection('node') } });
   const identity = await command('service-identity', { serviceKey: 'shell-auth' });
   server = spawn(process.execPath, [requireExample.resolve('next/dist/bin/next'), 'start', '-p', String(appPort), '-H', '127.0.0.1'], { cwd: example,
     env: { ...cleanEnvironment, NODE_ENV: 'production', MOSAIC_SHELL_API_URL: `http://127.0.0.1:${corePort}/api`, MOSAIC_SHELL_NAMESPACE: 'shell-auth', MOSAIC_SHELL_APP_ID: 'shell-auth', MOSAIC_SHELL_SERVICE_KEY: 'shell-auth', MOSAIC_SHELL_SERVICE_IDENTITY_SECRET: identity.secret }, stdio: ['ignore', 'pipe', 'pipe'] });

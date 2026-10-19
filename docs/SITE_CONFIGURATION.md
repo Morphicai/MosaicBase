@@ -15,13 +15,16 @@
 
 非默认语言的名称、描述和SEO全部留空时，不创建空文案；公开面采用默认语言并返回 `copyMissing: true` 和实际 `language`。填写该语言任意文案后，需填写名称。回退是整份语言文案的回退，不逐字段拼接不同语言。未启用语言请求返回400，Portal对应页面返回404。
 
-保存失败保留输入并允许重试；成功后使用服务端规范化值。后台界面语言与站点内容语言独立，改站点默认语言不会改变运营界面语言。
+保存失败保留输入；旧编辑基线返回409，可比较当前值，明确采用服务器版本后再调整提交，不能直接覆盖另一操作者的修改。成功后使用服务端规范化值。后台界面语言与站点内容语言独立，改站点默认语言不会改变运营界面语言。
+
+停用语言时，保存前展示当前已发布文章数量、受影响语言路径和将移除的站点文案。确认只对同一操作者、当前配置修订、候选和影响有效，15分钟后过期。预览后又发布内容等影响发生变化时，提交被拒绝，需要重新预览。文章与词条不删除，被停用语言的页面不可访问，不回退为其他语言；重新启用可恢复保留的文章访问，但需重新填写已移除的站点文案。尚未保存时关闭再开启语言，会保留表单内刚编辑的文案。
 
 ## API 与 SDK
 
-- Core管理端：`GET/PUT /api/site`，读写含 `copy` 的存储形状。
+- Core管理端：`GET /api/site` 返回 `{config, revision}`，`config` 含各语言 `copy`。保存为 `PUT /api/site`，请求 `{config, expectedRevision, confirmation?}`；`expectedRevision` 必须来自编辑时的读取，资源尚未保存时明确为0，不能省略或在提交时自动补最新值。
+- 语言影响：`POST /api/site/language-impact/preview`，请求 `{config, expectedRevision}`；响应含 `impact`、候选/影响摘要和限定用途的 `confirmation`。影响需要确认时，将同一候选、基线和凭据提交到PUT；普通品牌/SEO编辑无需额外人工确认。凭据不能代替当前写权限。
 - Core公开端：`GET /api/public/site?language=en-US`，返回单语言展示配置；省略语言使用站点默认值。
-- 后台同源BFF：`GET/PUT /api/site`，使用HttpOnly管理员会话。
+- 后台同源BFF提供相同的管理读写和语言影响预览路径，使用HttpOnly管理员会话；公开接口及SiteSDK保持单语言展示形状，不含管理包装或修订号。
 - 使用者：[client-sdk](../packages/client-sdk/README.md) 的 `client.site.getConfig(language?)`，返回契约校验过的配置，接口失败抛错。
 
 ```ts

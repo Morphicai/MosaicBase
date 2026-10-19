@@ -35,3 +35,12 @@ export class FederationApplicationEntity {
     @PrimaryColumn({ type: "varchar", length: 50 }) appId: string;
     @Column({ type: "simple-json" }) config: FederationApplicationInput;
 }
+
+/** Retain only the last control revision after deletion, so key reuse cannot
+ * make a stale editor's revision valid for a different resource incarnation. */
+@Entity("op_sys_federation_revision")
+export class FederationRevisionState {
+    @PrimaryColumn({ type: "varchar", length: 12 }) kind: "module" | "application";
+    @PrimaryColumn({ type: "varchar", length: 50 }) key: string;
+    @Column({ type: "int", name: "last_revision" }) lastRevision: number;
+}

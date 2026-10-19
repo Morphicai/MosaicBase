@@ -26,7 +26,7 @@ export async function provisionReferenceSite({ apiUrl, token, origin, getIdentit
     }
     selections[target] = { shell: `${serviceKey}-shell-${target}`, bindings };
   }
-  await call(`system/federation/applications/${serviceKey}`, 'PUT', { appId: serviceKey, name: 'Reference application', ownerServiceKey: serviceKey, enabled: true, ...selections });
+  await call(`system/federation/applications/${serviceKey}`, 'PUT', { appId: serviceKey, name: 'Reference application', ownerServiceKey: serviceKey, enabled: true, expectedRevision: 0, ...selections });
   const identity = await getIdentity(serviceKey);
   return { environment: { MOSAIC_API_URL: apiUrl, MOSAIC_APP_ID: serviceKey, MOSAIC_SERVICE_KEY: serviceKey, MOSAIC_SERVICE_IDENTITY_SECRET: identity.secret },
     mf, close: () => nodeMf ? Promise.resolve() : mf.close() };

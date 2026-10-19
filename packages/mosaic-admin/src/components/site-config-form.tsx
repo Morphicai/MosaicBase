@@ -13,18 +13,26 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { MediaPicker } from "@/components/media-picker";
-import type { LocalizedCopy, MediaPick, SiteConfig } from "@/lib/contracts";
+import { parseManagedSite, parseSiteImpact } from "@/lib/site-management-contract";
+import type { LocalizedCopy, MediaPick, SiteConfig, ManagedSiteConfig, SiteLanguageImpactPreview } from "@/lib/contracts";
 import type { InterfaceKey } from "@/lib/interface-text";
 
-type Props = { initial: SiteConfig; canWrite: boolean; canReadMedia: boolean; canUploadMedia: boolean };
+type Props = { initial: ManagedSiteConfig; canWrite: boolean; canReadMedia: boolean; canUploadMedia: boolean };
 type Section = "brand" | "seo" | "languages";
 const emptyCopy = (): LocalizedCopy => ({ name: "", description: "", seo: { title: "", description: "" } });
 
 export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia }: Props) {
   const text = useInterfaceText();
   const router = useRouter();
-  const [config, setConfig] = useState<SiteConfig>(() => structuredClone(initial));
+  const [config, setConfig] = useState<SiteConfig>(() => structuredClone(initial.config));
+  const [revision, setRevision] = useState(initial.revision);
+  const [conflict, setConflict] = useState(false);
+  const [latest, setLatest] = useState<ManagedSiteConfig | null>(null);
+  const [review, setReview] = useState<{ input: SiteConfig; preview: SiteLanguageImpactPreview } | null>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const compareButton = useRef<HTMLButtonElement>(null);
   const [activeSection, setActiveSection] = useState<Section>("brand");
   const [error, setError] = useState<InterfaceKey | "">("");
   const [notice, setNotice] = useState(false);
@@ -36,7 +44,7 @@ export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia
   const [pickerTarget, setPickerTarget] = useState<"logo" | "seo" | null>(null);
   const languages = config.enabledLanguages;
   const languageName = (code: string) => code === "zh-CN" ? text("admin.site.chinese") : code === "en-US" ? text("admin.site.english") : code;
-  const knownLanguages = Array.from(new Set(["en-US", "zh-CN", ...initial.enabledLanguages]));
+  const knownLanguages = Array.from(new Set(["en-US", "zh-CN", ...initial.config.enabledLanguages, ...config.enabledLanguages, ...Object.keys(config.copy)]));
 
   useEffect(() => {
     const handler = (event: BeforeUnloadEvent) => { if (dirty) { event.preventDefault(); event.returnValue = ""; } };
@@ -46,7 +54,7 @@ export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia
 
   function update(mutate: (value: SiteConfig) => SiteConfig) {
     if (!canWrite || pending) return;
-    setConfig(mutate); setDirty(true); setNotice(false);
+    setConfig(mutate); setDirty(true); setNotice(false); setReview(null);
   }
   function setCopy(code: string, mutate: (value: LocalizedCopy) => LocalizedCopy) {
     update(value => ({ ...value, copy: { ...value.copy, [code]: mutate(value.copy[code] ?? emptyCopy()) } }));
@@ -55,7 +63,9 @@ export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia
     update(value => {
       const enabledLanguages = value.enabledLanguages.includes(code) ? value.enabledLanguages.filter(item => item !== code) : [...value.enabledLanguages, code];
       if (!enabledLanguages.length) return value;
-      return { ...value, enabledLanguages, defaultLanguage: enabledLanguages.includes(value.defaultLanguage) ? value.defaultLanguage : enabledLanguages[0], copy: Object.fromEntries(Object.entries(value.copy).filter(([key]) => enabledLanguages.includes(key))) };
+      // Keep unsaved copy locally so toggling a language back on restores the user's edits.
+      // The submitted candidate contains only enabled languages.
+      return { ...value, enabledLanguages, defaultLanguage: enabledLanguages.includes(value.defaultLanguage) ? value.defaultLanguage : enabledLanguages[0] };
     });
   }
   function onPick(pick: MediaPick) {
@@ -64,22 +74,49 @@ export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia
     setPickerTarget(null);
   }
 
-  async function save() {
+  async function request(path: string, method = "GET", body?: unknown) {
+    const response = await fetch(path, { method, headers: { "Content-Type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(15000), cache: "no-store" });
+    if (!response.ok) {
+      const failure = await response.json().catch(() => ({}));
+      throw { status: response.status, code: failure.failureCode || failure.message };
+    }
+    return response.json();
+  }
+  async function run(work: () => Promise<void>) {
     if (!canWrite || savingRef.current || pending) return;
     setError(""); setNotice(false);
-    let input: SiteConfig;
-    try {
-      input = parseSiteConfig({ ...config, copy: Object.fromEntries(Object.entries(config.copy).filter(([code, value]) => languages.includes(code) && (code === config.defaultLanguage || [value.name, value.description, value.seo.title, value.seo.description].some(field => field.trim())))) });
-    } catch { setError("admin.site.invalid"); return; }
     savingRef.current = true; setSaving(true);
-    try {
-      const response = await fetch("/api/site", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), signal: AbortSignal.timeout(15000) });
-      if (!response.ok) { setError(response.status === 400 ? "admin.site.invalidmedia" : "admin.site.savefailed"); return; }
-      const saved = parseSiteConfig(await response.json());
-      setConfig(saved); setDirty(false); setNotice(true); start(() => router.refresh());
-    } catch { setError("admin.site.savefailed"); }
+    try { await work(); }
+    catch (error) {
+      setReview(null);
+      const failure = error as {status?: number; code?: string};
+      if (failure.status === 409) { setConflict(true); setError("admin.site.conflict"); }
+      else if (failure.code === "CONFIGURATION_CONFIRMATION_EXPIRED") setError("admin.site.confirmationexpired");
+      else setError(failure.status === 400 ? "admin.site.invalidmedia" : "admin.site.savefailed");
+    }
     finally { savingRef.current = false; setSaving(false); }
   }
+  async function submit(input: SiteConfig, confirmation?: string) {
+    const saved = parseManagedSite(await request("/api/site", "PUT", { config: input, expectedRevision: revision, ...(confirmation ? { confirmation } : {}) }));
+    setConfig(saved.config); setRevision(saved.revision); setReview(null); setConflict(false); setDirty(false); setNotice(true); start(() => router.refresh());
+  }
+  function save() {
+    if (!canWrite || conflict) return;
+    let input: SiteConfig;
+    try { input = parseSiteConfig({ ...config, copy: Object.fromEntries(Object.entries(config.copy).filter(([code, value]) => languages.includes(code) && (code === config.defaultLanguage || [value.name, value.description, value.seo.title, value.seo.description].some(field => field.trim())))) }); }
+    catch { setError("admin.site.invalid"); return; }
+    void run(async () => {
+      const preview = parseSiteImpact(await request("/api/site/language-impact/preview", "POST", { config: input, expectedRevision: revision }));
+      if (preview.impact.requiresConfirmation) setReview({ input, preview });
+      else await submit(input);
+    });
+  }
+  function compare() { void run(async () => setLatest(parseManagedSite(await request("/api/site")))); }
+  function adopt() {
+    if (!latest || !canWrite || pending) return;
+    setConfig(structuredClone(latest.config)); setRevision(latest.revision); setLatest(null); setConflict(false); setError(""); setDirty(false); setReview(null);
+  }
+  const returnFocus = (event: Event) => { event.preventDefault(); (conflict ? compareButton : saveButton).current?.focus(); };
 
   return (
     <div className="space-y-6">
@@ -88,9 +125,10 @@ export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia
           <h2 className="text-2xl font-semibold tracking-tight">{text("admin.ui.sitesettings")}</h2>
           <p className="text-sm text-muted-foreground">{text("admin.ui.generalbrandseoandlanguagesettingsmanage")}</p>
         </div>
-        <Button size="sm" onClick={save} disabled={!canWrite || pending}><Save className="size-4" />{pending ? text("admin.ui.saving") : text("admin.ui.saveall")}</Button>
+        <Button ref={saveButton} size="sm" onClick={save} disabled={!canWrite || pending || conflict}><Save className="size-4" />{pending ? text("admin.ui.saving") : text("admin.ui.saveall")}</Button>
       </div>
       {error && <Alert variant="destructive"><AlertDescription>{text(error)}</AlertDescription></Alert>}
+      {conflict && <div className="flex flex-wrap gap-2"><Button ref={compareButton} variant="outline" disabled={pending} onClick={compare}>{text("admin.content.comparelatest")}</Button><Button variant="outline" disabled={pending} onClick={() => { setConflict(false); setError(""); }}>{text("admin.site.previewagain")}</Button></div>}
       {notice && <Alert><AlertDescription>{text("admin.ui.saved")}</AlertDescription></Alert>}
       {!canWrite && <p className="text-sm text-muted-foreground">{text("admin.site.readonly")}</p>}
       <Tabs value={activeSection} onValueChange={value => setActiveSection(value as Section)}>
@@ -198,6 +236,25 @@ export function SiteConfigForm({ initial, canWrite, canReadMedia, canUploadMedia
       </Tabs>
       <p className="text-xs text-muted-foreground">{text("admin.ui.savedsettingsupdatetheportalbrandmetadata")}</p>
       <MediaPicker purpose="site-brand" open={pickerTarget !== null} onOpenChange={open => { if (!open) setPickerTarget(null); }} onPick={onPick} canWrite={canWrite && canUploadMedia} />
+      <Dialog open={!!review} onOpenChange={open => { if (!open && !pending) setReview(null); }}><DialogContent closeDisabled={pending} onCloseAutoFocus={returnFocus} className="max-h-[85vh] overflow-y-auto">
+        <DialogHeader><DialogTitle>{text("admin.site.impacttitle")}</DialogTitle><DialogDescription>{text("admin.site.impacthint")}</DialogDescription></DialogHeader>
+        {review && <div className="space-y-3 text-sm">
+          <p>{text("admin.site.disabledlanguages", { value: review.preview.impact.disabledLanguages.map(languageName).join(", ") })}</p>
+          {review.preview.impact.defaultLanguage.before !== review.preview.impact.defaultLanguage.after && <p>{text("admin.site.defaultchange", { before: languageName(review.preview.impact.defaultLanguage.before), after: languageName(review.preview.impact.defaultLanguage.after) })}</p>}
+          <p>{text("admin.site.articleimpact", { count: review.preview.impact.affectedArticles })}</p>
+          {review.preview.impact.affectedLanguages.map(row => <p key={row.language} className="break-words">{languageName(row.language)}: {row.publishedArticles} · <code>{row.pathPrefix}…</code></p>)}
+          {!!review.preview.impact.removedCopyLanguages.length && <p className="text-destructive">{text("admin.site.copyremoved", { value: review.preview.impact.removedCopyLanguages.map(languageName).join(", ") })}</p>}
+        </div>}
+        <DialogFooter><Button variant="outline" disabled={pending} onClick={() => setReview(null)}>{text("admin.content.keepinput")}</Button><Button disabled={pending || !canWrite} onClick={() => { if (review) void run(() => submit(review.input, review.preview.confirmation)); }}>{text("admin.site.confirmchange")}</Button></DialogFooter>
+      </DialogContent></Dialog>
+      <Dialog open={!!latest} onOpenChange={open => { if (!open && !pending) setLatest(null); }}><DialogContent closeDisabled={pending} onCloseAutoFocus={returnFocus} className="max-h-[85vh] w-[min(92vw,60rem)] overflow-y-auto">
+        <DialogHeader><DialogTitle>{text("admin.content.comparetitle")}</DialogTitle><DialogDescription>{text("admin.content.comparehint")}</DialogDescription></DialogHeader>
+        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+          <section className="min-w-0 space-y-2"><h3 className="text-sm font-medium">{text("admin.content.yourinput")}</h3><p className="text-xs text-muted-foreground">{text("admin.site.editrevision", {value:revision})}</p><pre className="max-h-[45vh] overflow-y-auto whitespace-pre-wrap break-all rounded-md border p-3 text-xs">{JSON.stringify(config, null, 2)}</pre></section>
+          <section className="min-w-0 space-y-2"><h3 className="text-sm font-medium">{text("admin.content.serverinput")}</h3><p className="text-xs text-muted-foreground">{text("admin.content.revision", { value: latest?.revision })}</p><pre className="max-h-[45vh] overflow-y-auto whitespace-pre-wrap break-all rounded-md border p-3 text-xs">{JSON.stringify(latest?.config, null, 2)}</pre></section>
+        </div>
+        <DialogFooter><Button variant="outline" disabled={pending} onClick={() => setLatest(null)}>{text("admin.content.keepinput")}</Button><Button disabled={pending || !canWrite} onClick={adopt}>{text("admin.content.adoptserver")}</Button></DialogFooter>
+      </DialogContent></Dialog>
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "no
 import { join, resolve } from "node:path";
 import { provisionProductionStorage } from './lib/storage-production-cases.mjs';
 import { runContentProductionCases } from './lib/content-production-cases.mjs';
+import { runConfigurationProductionCases } from './lib/configuration-production-cases.mjs';
 const root = resolve(import.meta.dirname, "..");
 const state = JSON.parse(readFileSync(process.argv[2], "utf8"));
 assert(
@@ -423,12 +424,12 @@ try {
             "en-US": "Container-managed search",
         },
     });
-    const site = await request("site");
+    const siteState = await request("site"), site = siteState.config;
     site.copy["en-US"].name = "Persistent container site";
     site.copy["en-US"].seo.title = "Container SEO";
     site.publicUrl = portalOrigin;
     if (storageProof) site.logoUrl = storageProof.logo.url;
-    await request("site", "PUT", site);
+    await request("site", "PUT", { config: site, expectedRevision: siteState.revision });
     await check(
         "production content and real public media reach anonymous SDK/SSR consumers while private media stays protected",
         async () => {
@@ -597,8 +598,9 @@ try {
         const files = await compose(['exec', '-T', 'portal', 'node', '-e', "const fs=require('fs');if(fs.readdirSync('/run/mosaic-identity').join(',')!=='secret')process.exit(1);if(fs.existsSync('/data/identities/mosaic-notes/secret'))process.exit(1)"]); assert.equal(files.code, 0);
     });
     // Preserve an administrator's actual choice across deployment-default provisioning.
-    const savedModule = await request('federation/modules/mosaic-site-i18n-browser');
-    await request('federation/modules/mosaic-site-i18n-browser', 'PUT', { ...savedModule, name: 'Administrator-preserved translation choice' });
+    const {rowRevision: savedModuleRevision, ...savedModule} = await request('federation/modules/mosaic-site-i18n-browser');
+    await request('federation/modules/mosaic-site-i18n-browser', 'PUT', { ...savedModule, expectedRevision: savedModuleRevision, name: 'Administrator-preserved translation choice' });
+    const configurationProof = await runConfigurationProductionCases({request,page,origin,portalOrigin,fetch,check});
     const before = await compose(["ps", "-q"]);
     await compose([
         "up",
@@ -613,13 +615,14 @@ try {
     assert.notEqual(before.stdout, after.stdout);
     if (storageProof) await check('retained SQLite, Local marker and RustFS volumes preserve saved policy, private access and actual SDK results after container replacement', () => storageProof.verifyPersistent());
     await check('retained production volumes preserve content revisions, original command receipts and fixed preview snapshots after container replacement', () => contentProof.verifyPersistent());
+    await check('retained production volumes preserve word/site/MF control revisions and administrator-selected mappings; signed confirmation and stale-write rejection survive replacement', () => configurationProof.verifyPersistent());
     await check(
         "recreated production containers preserve administrator settings translations published version and exact image bytes",
         async () => {
             assert.equal((await status()).isInitialized, true);
             assert.equal((await request("me")).account, account);
             assert.equal(
-                (await request("site")).copy["en-US"].name,
+                (await request("site")).config.copy["en-US"].name,
                 "Persistent container site",
             );
             assert(

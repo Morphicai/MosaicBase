@@ -25,7 +25,7 @@ export class DeploymentCompositionService implements OnApplicationBootstrap {
                 if (!module) throw new Error('Missing deployment MF definition');
                 await this.federation.saveModule(module.key, module, true); knownModules.add(module.key);
             }
-            await this.federation.saveApplication(app.appId, app);
+            await this.federation.saveApplication(app.appId, { ...app, expectedRevision: 0 });
         }
     }
 }

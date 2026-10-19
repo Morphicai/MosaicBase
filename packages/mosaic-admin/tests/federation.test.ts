@@ -4,9 +4,12 @@ import { createServer } from 'node:http';
 import { serviceManagement } from '../src/lib/service-management';
 import { CoreError } from '../src/lib/core';
 let server: ReturnType<typeof createServer>, writes = 0;
+let lastBody: unknown;
 const original = process.env.MOSAIC_API_URL;
 before(async () => {
-    server = createServer((req, res) => {
+    server = createServer(async (req, res) => {
+        const chunks: Buffer[]=[];for await(const chunk of req)chunks.push(Buffer.from(chunk));
+        const raw=Buffer.concat(chunks).toString();lastBody=raw?JSON.parse(raw):undefined;
         if (req.method !== 'GET') writes++;
         res.writeHead(req.method === 'DELETE' ? 409 : 200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(req.method === 'DELETE' ? { statusCode: 409, message: 'MF module is referenced' } : { code: 200, data: { route: req.url } }));
@@ -28,5 +31,21 @@ test('MF BFF allowlist and read/write/origin checks are enforced before forwardi
 });
 test('MF reference conflicts retain their status and actionable message', async () => {
     const origin = 'http://admin.example';
-    await assert.rejects(serviceManagement(new Request(origin + '/api/federation/modules/used', { method: 'DELETE', headers: { Origin: origin } }), 'federation/modules/used', { perms: ['platform:service:write'] }, 'test', origin), (error: unknown) => error instanceof CoreError && error.status === 409 && error.message.includes('referenced'));
+    await assert.rejects(serviceManagement(new Request(origin + '/api/federation/modules/used', { method: 'DELETE', headers: { Origin: origin, 'Content-Type':'application/json' },body:JSON.stringify({expectedRevision:7}) }), 'federation/modules/used', { perms: ['platform:service:write'] }, 'test', origin), (error: unknown) => error instanceof CoreError && error.status === 409 && error.message.includes('referenced'));
+});
+
+test('MF writes reject missing revisions and nested unknown fields while DELETE retains its baseline', async () => {
+    const origin='http://admin.example';
+    const call=(route:string,method:string,body:unknown)=>serviceManagement(new Request(origin+'/api/'+route,{method,headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)}),route,{perms:['platform:service:write']},'test',origin);
+    const before=writes;
+    for(const [route,method,body] of [
+        ['federation/modules/key','PUT',{}], ['federation/modules/key','DELETE',{}],
+        ['federation/applications/app','PUT',{expectedRevision:0,browser:{shell:'key',bindings:{},secret:'invalid'},node:null}],
+        ['federation/applications/app','DELETE',{expectedRevision:1,rowRevision:1}],
+    ] as const)await assert.rejects(call(route,method,body),{status:400});
+    assert.equal(writes,before);
+    await call('federation/applications/app','PUT',{expectedRevision:0,browser:{shell:'key',bindings:{}},node:null});
+    assert.equal((lastBody as {expectedRevision:number}).expectedRevision,0);
+    await assert.rejects(call('federation/applications/app','DELETE',{expectedRevision:3}),{status:409});
+    assert.deepEqual(lastBody,{expectedRevision:3});
 });

@@ -116,6 +116,17 @@ export interface SiteLink {
 }
 
 export type { LocalizedCopy, SiteConfig, ResolvedSiteConfig } from "@mosaic-base/site-contract";
+/** Administration protocol only; public SiteSDK keeps its resolved business shape. */
+export interface ManagedSiteConfig { config: import("@mosaic-base/site-contract").SiteConfig; revision: number }
+export interface SiteWriteInput { config: import("@mosaic-base/site-contract").SiteConfig; expectedRevision: number; confirmation?: string }
+export interface SiteLanguageImpactPreview {
+  expectedRevision: number; inputDigest: string; impactDigest: string; confirmation: string;
+  impact: {
+    disabledLanguages: string[]; defaultLanguage: { before: string; after: string };
+    affectedLanguages: { language: string; publishedArticles: number; pathPrefix: string }[];
+    removedCopyLanguages: string[]; affectedArticles: number; requiresConfirmation: boolean;
+  };
+}
 
 // ── T08 用户 / 角色 / C 端用户 / 认证来源 ────────────────────────────
 

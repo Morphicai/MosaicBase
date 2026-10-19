@@ -170,14 +170,15 @@ try {
         });
         await new Promise(resolve => externalMf.listen(0, "127.0.0.1", resolve));
         const entry = `http://127.0.0.1:${externalMf.address().port}/mf/notes/mf-manifest.json`;
-        await api("system/federation/modules/mosaic-notes-notes-browser", "PUT", { name: "External Notes SDK", target: "browser", entry, expose: "./sdk", enabled: true });
+        const capturedModule = await api("system/federation/modules/mosaic-notes-notes-browser");
+        await api("system/federation/modules/mosaic-notes-notes-browser", "PUT", { expectedRevision:capturedModule.rowRevision, name: "External Notes SDK", target: "browser", entry, expose: "./sdk", enabled: true });
         await stop(notes); await startNotes();
         const context = await browser.newContext(); await context.addCookies(await a.cookies()); const consumer = await context.newPage();
         const loaded = consumer.waitForResponse(response => response.url() === entry && response.ok());
         await consumer.goto(origin + "/notes/mine?locale=en-US"); await loaded;
         await consumer.getByRole("heading", { name: "A updated note", exact: true }).waitFor();
         await consumer.getByRole("status").filter({ hasText: "Session verified" }).waitFor(); await context.close();
-        await api("system/federation/modules/mosaic-notes-notes-browser", "PUT", { name: "Notes SDK", target: "browser", entry: origin + "/notes/mf/notes/mf-manifest.json", expose: "./sdk", enabled: true });
+        await api("system/federation/modules/mosaic-notes-notes-browser", "PUT", { expectedRevision:capturedModule.rowRevision+1, name: "Notes SDK", target: "browser", entry: origin + "/notes/mf/notes/mf-manifest.json", expose: "./sdk", enabled: true });
         await stop(notes); await startNotes();
         externalMf.closeAllConnections(); await new Promise(resolve => externalMf.close(resolve)); externalMf = undefined;
     });

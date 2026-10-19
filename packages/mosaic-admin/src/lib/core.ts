@@ -1,5 +1,5 @@
-import type { SiteLanguages, AdminSelf, AdminUserCreateInput, AdminUserPage, AdminUserRow, AdminUserUpdateInput, ArticleDraft, ArticleInput, ContentCommand, ContentWriteResult, ArticlePage, CategoryInput, CategoryPage, CategoryRow, ClientUserDetail, ClientUserPage, MediaItem, MediaPage, PermCatalogEntry, ResolvedSiteConfig, RoleCreateInput, RolePage, RoleRow, RoleUpdateInput, SiteConfig, SetupStatus } from "./contracts";
-import { parseSiteConfig } from "@mosaic-base/site-contract";
+import type { SiteLanguages, AdminSelf, AdminUserCreateInput, AdminUserPage, AdminUserRow, AdminUserUpdateInput, ArticleDraft, ArticleInput, ContentCommand, ContentWriteResult, ArticlePage, CategoryInput, CategoryPage, CategoryRow, ClientUserDetail, ClientUserPage, MediaItem, MediaPage, PermCatalogEntry, ResolvedSiteConfig, RoleCreateInput, RolePage, RoleRow, RoleUpdateInput, SetupStatus } from "./contracts";
+import { parseManagedSite, parseSiteImpact, parseSiteWrite } from "./site-management-contract";
 export const SESSION_COOKIE = "mosaic_admin_session";
 export const LOCALE_COOKIE = "mosaic_admin_locale";
 export type LoginProtection = { challengeRequired: boolean; retryAfterSeconds: number };
@@ -252,17 +252,23 @@ export async function categoryRemove(token: string, id: number): Promise<null> {
 // ── 站点配置（M5/T06） ─────────────────────────────────────────────
 
 /** 读存储形状（供后台读写；公开面不要直接用）。 */
-export async function siteGet(token: string): Promise<SiteConfig> {
+export async function siteGet(token: string): Promise<import("./contracts").ManagedSiteConfig> {
   const data = await core<unknown>("site", token);
-  try { return parseSiteConfig(data); } catch { throw new CoreError("unavailable"); }
+  try { return parseManagedSite(data); } catch { throw new CoreError("unavailable"); }
 }
 
 /** 按 section 写入整体配置（后端整体校验 parseSiteConfig + 公开媒体校验）。 */
-export async function siteUpdate(token: string, config: SiteConfig): Promise<SiteConfig> {
-  let input: SiteConfig;
-  try { input = parseSiteConfig(config); } catch { throw new CoreError("validation", 400); }
+export async function siteUpdate(token: string, value: unknown): Promise<import("./contracts").ManagedSiteConfig> {
+  let input: import("./contracts").SiteWriteInput;
+  try { input = parseSiteWrite(value); } catch { throw new CoreError("validation", 400); }
   const data = await core<unknown>("site", token, "PUT", input);
-  try { return parseSiteConfig(data); } catch { throw new CoreError("unavailable"); }
+  try { return parseManagedSite(data); } catch { throw new CoreError("unavailable"); }
+}
+export async function sitePreviewImpact(token: string, value: unknown): Promise<import("./contracts").SiteLanguageImpactPreview> {
+  let input: import("./contracts").SiteWriteInput;
+  try { input = parseSiteWrite(value, true); } catch { throw new CoreError("validation", 400); }
+  const data = await core<unknown>("site/language-impact/preview", token, "POST", input);
+  try { return parseSiteImpact(data); } catch { throw new CoreError("unavailable"); }
 }
 
 /** 公开形状按语言（后台预览用，不直接用）。 */

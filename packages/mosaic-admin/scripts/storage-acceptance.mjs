@@ -10,6 +10,8 @@ import { once } from "node:events";
 import { setTimeout as pause } from "node:timers/promises";
 import { provisionReferenceSite } from "../../../scripts/lib/reference-site-fixture.mjs";
 import { runConfigurationBrowserCases } from "./configuration-browser-cases.mjs";
+import { runSiteAcceptance } from "./site-acceptance.mjs";
+import { runSiteMfSafetyCases } from "./site-mf-safety-browser-cases.mjs";
 import { runI18nAcceptance } from "./i18n-acceptance.mjs";
 import { runContentSafetyCases } from "./content-safety-browser-cases.mjs";
 import { runStorageBrowserCases } from "./storage-browser-cases.mjs";
@@ -24,7 +26,8 @@ const encryptionKey = randomBytes(32).toString("base64"), pending = new Map(), b
 const internalSecret = randomBytes(32).toString("hex"), previewSecret = randomBytes(32).toString("hex"), identifierKey = randomBytes(32).toString("base64");
 const inspectOnly = process.argv.includes("--inspect"), production = process.argv.includes("--production");
 const contentOnly = process.argv.includes("--content");
-const configurationOnly = process.argv.includes("--configuration");
+const siteMfOnly = process.argv.includes("--site-mf");
+const configurationOnly = process.argv.includes("--configuration") || siteMfOnly;
 const rustfsName = "mosaic-storage-ui-" + process.pid, rustfsVolume = rustfsName + "-data";
 const storageCredentials = { accessKeyId: randomBytes(16).toString("hex"), secretAccessKey: randomBytes(32).toString("base64url") };
 let core, admin, browser, page, origin, apiOrigin, endpoint, s3, portal, application, portalOrigin;
@@ -165,12 +168,31 @@ try {
       await page.getByRole("dialog").getByRole("button", { name: "Use server version", exact: true }).waitFor();
       console.log((await page.getByRole("dialog").ariaSnapshot()).slice(0, 6000));
       await page.screenshot({ path: join(artifacts, "configuration-entry-inspect.png"), fullPage: true });
+      await page.keyboard.press("Escape"); await page.goto(origin + "/site");
+      console.log((await page.locator("main").ariaSnapshot()).slice(0,6000));
+      await page.getByRole("tab",{name:"Language",exact:true}).click();
+      await page.getByRole("checkbox",{name:"English",exact:true}).uncheck();
+      await page.getByRole("button",{name:"Save all",exact:true}).click();
+      await page.getByRole("dialog").getByRole("button",{name:"Confirm and save",exact:true}).waitFor();
+      console.log((await page.getByRole("dialog").ariaSnapshot()).slice(0,6000));
+      await page.screenshot({path:join(artifacts,"site-language-inspect.png"),fullPage:true});
+      await page.keyboard.press("Escape"); await page.goto(origin + "/services");
+      await page.getByRole("tab",{name:"MF & applications",exact:true}).click();
+      await page.getByRole("button",{name:"Register MF module",exact:true}).click();
+      console.log((await page.getByRole("dialog").ariaSnapshot()).slice(0,6000));
+      await page.screenshot({path:join(artifacts,"mf-module-inspect.png"),fullPage:true});
+
     } else {
       const signedIn = await (await fetch(apiOrigin + "/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account, password }) })).json();
       await startSite(signedIn.data.accessToken);
-      await runI18nAcceptance({ page, browser, origin, portalOrigin, apiPort: Number(new URL(apiOrigin).port), root, artifacts, password, check, chooseLanguage, command });
-      await runConfigurationBrowserCases({ page, context, browser, origin, portalOrigin, apiOrigin, root, artifacts, password, command, check, chooseLanguage });
-      await writeFile(join(artifacts, "configuration-checks.json"), JSON.stringify({ checks, production, scope: "owned Core/Admin/Portal/Site and selected MF, translation submodule only" }, null, 2), { mode: 0o600 });
+      if (siteMfOnly) await command({action:"prepare"});
+      else {
+        await runI18nAcceptance({ page, browser, origin, portalOrigin, apiPort: Number(new URL(apiOrigin).port), root, artifacts, password, check, chooseLanguage, command });
+        await runConfigurationBrowserCases({ page, context, browser, origin, portalOrigin, apiOrigin, root, artifacts, password, command, check, chooseLanguage });
+      }
+      await runSiteAcceptance({page,browser,origin,portalOrigin,apiPort:Number(new URL(apiOrigin).port),root,artifacts,password,command,check,chooseLanguage,prepared:true});
+      await runSiteMfSafetyCases({page,context,browser,origin,portalOrigin,apiOrigin,root,artifacts,password,command,check,chooseLanguage});
+      await writeFile(join(artifacts, "configuration-checks.json"), JSON.stringify({ checks, production, siteMfOnly, scope: siteMfOnly ? "owned Core/Admin/Portal/Site and selected MF; site and module/application controls" : "owned Core/Admin/Portal/Site and selected MF; words, site and module/application controls" }, null, 2), { mode: 0o600 });
     }
   } else if (contentOnly && !inspectOnly) {
     await runContentSafetyCases({ page, context, browser, origin, apiOrigin, command, startSite, artifacts, root, account, password });

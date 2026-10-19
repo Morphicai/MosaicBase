@@ -20,6 +20,8 @@ import zh from "@/lib/messages/zh-CN.json";
 import en from "@/lib/messages/en-US.json";
 import type { MfApplication, MfModule, MfTarget } from "@/lib/federation";
 
+type Removal = { kind: "modules"; item: MfModule } | { kind: "applications"; item: MfApplication };
+const removalId = (value: Removal) => value.kind === "modules" ? value.item.key : value.item.appId;
 type BindingRow = { capability: string; module: string };
 type Part = { shell: string; rows: BindingRow[] };
 type AppDraft = Omit<MfApplication, "browser" | "node"> & { browser: Part; node: Part | null; editing: boolean };
@@ -42,10 +44,15 @@ export function FederationManager({
     const [ready, setReady] = useState(false),
         [busy, setBusy] = useState(false),
         [error, setError] = useState(""),
-        [notice, setNotice] = useState("");
+        [notice, setNotice] = useState<"saved" | "deleted" | "">("");
     const [moduleDraft, setModule] = useState<(MfModule & { editing: boolean }) | null>(null),
         [appDraft, setApp] = useState<AppDraft | null>(null);
-    const [removing, setRemoving] = useState<MfModule | null>(null);
+    const [removing, setRemoving] = useState<Removal | null>(null);
+    const [conflict, setConflict] = useState(false), [latest, setLatest] = useState<MfModule | MfApplication | null>(null);
+    const returnTo = useRef<HTMLElement | null>(null);
+    const identity = moduleDraft ? `modules/${moduleDraft.key}` : appDraft ? `applications/${appDraft.appId}` : removing ? `${removing.kind}/${removalId(removing)}` : "";
+    useEffect(() => { setConflict(false); setLatest(null); setError(""); }, [identity]);
+    const restoreFocus = (event: Event) => { event.preventDefault(); if (returnTo.current?.isConnected) returnTo.current.focus(); };
     const busyRef = useRef(false),
         generation = useRef(0);
     async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
@@ -57,7 +64,7 @@ export function FederationManager({
                 : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
         });
         const value = await response.json();
-        if (!response.ok) throw new Error(value.message || value.error || t.failed);
+        if (!response.ok) throw Object.assign(new Error(response.status === 409 ? t.conflict : value.message || value.error || t.failed), { status: response.status });
         return value;
     }
     async function refresh() {
@@ -86,6 +93,7 @@ export function FederationManager({
         try {
             await action();
         } catch (reason) {
+            if ((reason as {status?: number})?.status === 409) setConflict(true);
             setError(reason instanceof Error && reason.name !== "TypeError" ? reason.message : t.failed);
         } finally {
             busyRef.current = false;
@@ -93,12 +101,14 @@ export function FederationManager({
         }
     }
     function editApp(value?: MfApplication) {
+        returnTo.current = document.activeElement as HTMLElement;
         setError("");
         setApp(
             value
                 ? { ...value, editing: true, browser: part(value.browser), node: value.node ? part(value.node) : null }
                 : {
                       appId: "",
+                      rowRevision: 0,
                       name: "",
                       enabled: true,
                       ownerServiceKey: null,
@@ -211,15 +221,26 @@ export function FederationManager({
             </fieldset>
         );
     }
-    const dialogError = (
-        <>
-            {error && (
-                <p role="alert" className="text-sm text-destructive">
-                    {error}
-                </p>
-            )}
-        </>
-    );
+    function adoptLatest() {
+        if (!latest || !canWrite || busy) return;
+        if (moduleDraft && "key" in latest) setModule({ ...latest, editing: true });
+        else if (appDraft && "appId" in latest) setApp({ ...latest, editing: true, browser: part(latest.browser), node: latest.node ? part(latest.node) : null });
+        else if (removing?.kind === "modules" && "key" in latest) setRemoving({kind:"modules", item:latest});
+        else if (removing?.kind === "applications" && "appId" in latest) setRemoving({kind:"applications", item:latest});
+        setLatest(null); setConflict(false); setError("");
+    }
+    const dialogError = <>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {conflict && !latest && <Button type="button" variant="outline" disabled={busy} onClick={() => void run(async () => { setLatest(await request<MfModule | MfApplication>(identity)); })}>{t.reviewLatest}</Button>}
+        {latest && <section className="min-w-0 space-y-3 rounded-md border p-3" aria-label={t.compareTitle}>
+            <h3 className="text-sm font-medium">{t.compareTitle}</h3><p className="text-sm text-muted-foreground">{t.compareHint}</p>
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                <div className="min-w-0 space-y-2"><h4 className="text-sm font-medium">{t.yourInput}</h4><pre className="max-h-72 overflow-y-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(moduleDraft ? (({editing, ...fields}) => fields)(moduleDraft) : appDraft ? (({editing, ...fields}) => fields)(appDraft) : removing?.item, null, 2)}</pre></div>
+                <div className="min-w-0 space-y-2"><h4 className="text-sm font-medium">{t.serverInput}</h4><pre className="max-h-72 overflow-y-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(latest, null, 2)}</pre></div>
+            </div>
+            <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setLatest(null)}>{t.keepInput}</Button><Button type="button" disabled={busy || !canWrite} onClick={adoptLatest}>{t.adoptServer}</Button></div>
+        </section>}
+    </>;
     return (
         <div className="space-y-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -230,7 +251,7 @@ export function FederationManager({
             </div>
             {notice && (
                 <p role="status" className="text-sm">
-                    {notice}
+                    {notice === "saved" ? t.savedHint : t.deleted}
                 </p>
             )}
             {!moduleDraft && !appDraft && !removing && dialogError}
@@ -247,8 +268,10 @@ export function FederationManager({
                             disabled={busy}
                             onClick={() => {
                                 setError("");
+                                returnTo.current = document.activeElement as HTMLElement;
                                 setModule({
                                     key: "",
+                                    rowRevision: 0,
                                     name: "",
                                     target: "browser",
                                     entry: "",
@@ -302,6 +325,7 @@ export function FederationManager({
                                                         disabled={busy}
                                                         onClick={() => {
                                                             setError("");
+                                                            returnTo.current = document.activeElement as HTMLElement;
                                                             setModule({ ...module, editing: true });
                                                         }}
                                                     >
@@ -313,7 +337,8 @@ export function FederationManager({
                                                         disabled={busy}
                                                         onClick={() => {
                                                             setError("");
-                                                            setRemoving(module);
+                                                            returnTo.current = document.activeElement as HTMLElement;
+                                                            setRemoving({ kind: "modules", item: module });
                                                         }}
                                                     >
                                                         {t.delete}
@@ -382,14 +407,14 @@ export function FederationManager({
                                         </TableCell>
                                         <TableCell className="text-right">
                                             {canWrite && (
-                                                <Button
+                                                <div className="flex justify-end gap-2"><Button
                                                     size="sm"
                                                     variant="outline"
                                                     disabled={busy}
                                                     onClick={() => editApp(app)}
                                                 >
                                                     {t.edit}
-                                                </Button>
+                                                </Button><Button size="sm" variant="outline" disabled={busy} onClick={() => { returnTo.current = document.activeElement as HTMLElement; setRemoving({kind:"applications",item:app}); }}>{t.delete}</Button></div>
                                             )}
                                         </TableCell>
                                     </TableRow>
@@ -412,7 +437,7 @@ export function FederationManager({
                     if (!open && !busyRef.current) setModule(null);
                 }}
             >
-                <DialogContent>
+                <DialogContent closeDisabled={busy} onCloseAutoFocus={restoreFocus} className={`max-h-[90vh] overflow-y-auto ${latest ? "sm:max-w-3xl" : ""}`}>
                     <DialogHeader>
                         <DialogTitle>{moduleDraft?.editing ? t.editModule : t.newModule}</DialogTitle>
                         <DialogDescription>{t.savedHint}</DialogDescription>
@@ -423,7 +448,9 @@ export function FederationManager({
                             onSubmit={(event) => {
                                 event.preventDefault();
                                 void run(async () => {
-                                    const { editing, ...input } = moduleDraft;
+                                    if (!canWrite || conflict) return;
+                                    const { editing, rowRevision, ...fields } = moduleDraft;
+                                    const input = { ...fields, ...(editing ? {expectedRevision: rowRevision} : {}) };
                                     await request(
                                         editing ? `modules/${input.key}` : "modules",
                                         editing ? "PUT" : "POST",
@@ -431,11 +458,11 @@ export function FederationManager({
                                     );
                                     await refresh();
                                     setModule(null);
-                                    setNotice(t.savedHint);
+                                    setNotice("saved");
                                 });
                             }}
                         >
-                            <fieldset disabled={busy} className="space-y-4">
+                            <fieldset hidden={!!latest} disabled={busy || !canWrite} className="space-y-4">
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <div className="space-y-2">
                                         <Label htmlFor="mf-key">Key</Label>
@@ -519,7 +546,7 @@ export function FederationManager({
                                 >
                                     {t.cancel}
                                 </Button>
-                                <Button disabled={busy}>{t.save}</Button>
+                                <Button disabled={busy || conflict || !canWrite}>{t.save}</Button>
                             </DialogFooter>
                         </form>
                     )}
@@ -531,7 +558,7 @@ export function FederationManager({
                     if (!open && !busyRef.current) setApp(null);
                 }}
             >
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+                <DialogContent closeDisabled={busy} onCloseAutoFocus={restoreFocus} className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
                     <DialogHeader>
                         <DialogTitle>{appDraft?.editing ? t.editApplication : t.newApplication}</DialogTitle>
                         <DialogDescription>{t.savedHint}</DialogDescription>
@@ -557,20 +584,22 @@ export function FederationManager({
                                             ),
                                         };
                                     };
-                                    const { editing, ...draft } = appDraft;
+                                    if (!canWrite || conflict) return;
+                                    const { editing, rowRevision, ...draft } = appDraft;
                                     const input = {
                                         ...draft,
+                                        expectedRevision: rowRevision,
                                         browser: serialize(draft.browser),
                                         node: draft.node ? serialize(draft.node) : null,
                                     };
                                     await request(`applications/${input.appId}`, "PUT", input);
                                     await refresh();
                                     setApp(null);
-                                    setNotice(t.savedHint);
+                                    setNotice("saved");
                                 });
                             }}
                         >
-                            <fieldset disabled={busy} className="space-y-4">
+                            <fieldset hidden={!!latest} disabled={busy || !canWrite} className="space-y-4">
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <div className="space-y-2">
                                         <Label htmlFor="mf-app-id">App ID</Label>
@@ -647,7 +676,7 @@ export function FederationManager({
                                 >
                                     {t.cancel}
                                 </Button>
-                                <Button disabled={busy}>{t.save}</Button>
+                                <Button disabled={busy || conflict || !canWrite}>{t.save}</Button>
                             </DialogFooter>
                         </form>
                     )}
@@ -659,12 +688,12 @@ export function FederationManager({
                     if (!open && !busyRef.current) setRemoving(null);
                 }}
             >
-                <DialogContent>
+                <DialogContent closeDisabled={busy} onCloseAutoFocus={restoreFocus} className={`max-h-[90vh] overflow-y-auto ${latest ? "sm:max-w-3xl" : ""}`}>
                     <DialogHeader>
                         <DialogTitle>
-                            {t.delete} · {removing?.key}
+                            {t.delete} · {removing ? removalId(removing) : ""}
                         </DialogTitle>
-                        <DialogDescription>{t.deleteHint}</DialogDescription>
+                        <DialogDescription>{removing?.kind === "applications" ? t.deleteApplicationHint : t.deleteHint}</DialogDescription>
                     </DialogHeader>
                     {dialogError}
                     <DialogFooter>
@@ -680,13 +709,14 @@ export function FederationManager({
                         </Button>
                         <Button
                             variant="destructive"
-                            disabled={busy}
+                            disabled={busy || conflict || !canWrite}
                             onClick={() =>
                                 void run(async () => {
-                                    await request(`modules/${removing!.key}`, "DELETE");
+                                    if (!canWrite || conflict || !removing) return;
+                                    await request(`${removing.kind}/${removalId(removing)}`, "DELETE", {expectedRevision: removing.item.rowRevision});
                                     await refresh();
                                     setRemoving(null);
-                                    setNotice(t.deleted);
+                                    setNotice("deleted");
                                 })
                             }
                         >

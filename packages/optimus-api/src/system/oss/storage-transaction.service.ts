@@ -19,7 +19,10 @@ export class StorageTransactions {
                     let policy = await repo.findOne("main");
                     if (!policy) {
                         await repo.createQueryBuilder().insert().values({ id: "main", configRevision: 0, writeGate: randomUUID(), defaultStorageId: null, rules: {} }).orIgnore().execute();
-                        policy = await repo.findOneOrFail("main");
+                        // INSERT IGNORE can wait for another connection to create the gate.
+                        // A MySQL repeatable-read snapshot taken by the first lookup cannot
+                        // see that committed row; use a current locking read after admission.
+                        policy = await repo.findOneOrFail("main", this.db.options.type === "mysql" ? { lock: { mode: "pessimistic_write" } } : {});
                     }
                     const next = randomUUID();
                     const result = await repo.createQueryBuilder().update().set({ writeGate: next }).where("id = :id AND writeGate = :gate", { id: "main", gate: policy.writeGate }).execute();

@@ -6,7 +6,7 @@ import { adminPlaneProxy } from "../src/lib/embed";
 import { SESSION_COOKIE } from "../src/lib/core";
 import { publicFile } from "../src/lib/core";
 import { defaultSiteConfig } from "@mosaic-base/site-contract";
-let siteConfig = defaultSiteConfig(), siteWrites = 0;
+let siteConfig = defaultSiteConfig(), siteWrites = 0, siteRevision = 1;
 let disputeReview: unknown;
 let serviceWritePath="";
 let upstream: ReturnType<typeof createServer>, bff: ReturnType<typeof createServer>, url: string;
@@ -48,7 +48,15 @@ before(async()=>{
       if(personalPassword.password==="wrong"){res.writeHead(200,{"Content-Type":"application/json"});res.end(JSON.stringify({code:200002,msg:"wrong old password"}));return;}
       return ok(null);
     }
-    if(route==="/api/site"){if(req.method==="PUT"){siteWrites++;siteConfig=JSON.parse(Buffer.concat(chunks).toString());}return ok(siteConfig);}
+    if(route==="/api/site"){
+      if(req.method==="PUT"){
+        const input=JSON.parse(Buffer.concat(chunks).toString());
+        if(input.expectedRevision!==siteRevision){res.writeHead(409,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:409}));return;}
+        siteWrites++;siteConfig=input.config;siteRevision++;
+      }
+      return ok({config:siteConfig,revision:siteRevision});
+    }
+    if(route==="/api/site/language-impact/preview")return ok({expectedRevision:siteRevision,inputDigest:"a".repeat(64),impactDigest:"b".repeat(64),confirmation:"signed",impact:{disabledLanguages:[],defaultLanguage:{before:"en-US",after:"en-US"},affectedLanguages:[],removedCopyLanguages:[],affectedArticles:0,requiresConfirmation:false}});
     if(route==="/api/files/list"){if(req.url?.includes("malformed"))return ok({items:[]});return ok({list:[{id:51,ossKey:"fixture.png",originalName:"Original.png",fileKey:"e2e/admin-media/fixture.png",size:4,type:"image/png",url:"/api/proxy/file/e2e/admin-media/fixture.png",accessType:"public",userId:"1",ownerKind:"admin",status:"ready",storageId:"local-1",storageName:"Local fixture",storageState:"enabled",thumbnailContentUrl:"/api/files/51/content?variant=thumbnail"}],total:1,page:1,pageSize:12,totalPages:1});}
     if(route==="/api/files/51/content"){mediaContentPath=req.url!;res.writeHead(200,{"Content-Type":"image/png","Cache-Control":"public, max-age=3600","Set-Cookie":"unexpected=upstream"});res.end(Buffer.from([137,80,78,71,0,255,128]));return;}
     if(route==="/api/files/52/content"){res.writeHead(403,{"Content-Type":"application/json"});res.end(JSON.stringify({code:403}));return;}
@@ -111,17 +119,23 @@ test("login protection exposes only validated retry metadata and a Retry-After h
   const malformed=await post("/api/session",{account:"operator",password:"incorrect"});
   assert.deepEqual(await malformed.json(),{error:"challengeRequired"});
 });
-test("site settings use the shared contract and enforce independent read/write permissions", async () => {
-  siteConfig=defaultSiteConfig();siteWrites=0;
+test("site settings require a captured revision, preserve conflicts and enforce independent permissions", async () => {
+  siteConfig=defaultSiteConfig();siteWrites=0;siteRevision=1;
   const put=(body: unknown)=>fetch(url+"/api/site",{method:"PUT",headers:{...auth,Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,"Content-Type":"application/json"},body:JSON.stringify(body)});
   assert.equal((await fetch(url+"/api/site",{headers:auth})).status,403);
   permissions=["platform:document:read"];
-  assert.deepEqual(await(await fetch(url+"/api/site",{headers:auth})).json(),siteConfig);
-  assert.equal((await put(siteConfig)).status,403);assert.equal(siteWrites,0);
+  assert.deepEqual(await(await fetch(url+"/api/site",{headers:auth})).json(),{config:siteConfig,revision:1});
+  assert.equal((await put({config:siteConfig,expectedRevision:1})).status,403);
+  assert.equal((await post("/api/site/language-impact/preview",{config:siteConfig,expectedRevision:1},auth)).status,403);
   permissions.push("platform:document:write");
-  assert.equal((await put({...siteConfig,secretKey:"not-allowed"})).status,400);assert.equal(siteWrites,0);
-  const response=await put({...siteConfig,copy:{...siteConfig.copy,"en-US":{...siteConfig.copy["en-US"],name:" Updated site "}}});
-  assert.equal(response.status,200);assert.equal((await response.json()).copy["en-US"].name,"Updated site");assert.equal(siteWrites,1);
+  for(const body of [siteConfig,{config:siteConfig},{config:siteConfig,expectedRevision:"1"},{config:{...siteConfig,secretKey:"not-allowed"},expectedRevision:1},{config:siteConfig,expectedRevision:1,secret:"no"}])assert.equal((await put(body)).status,400);
+  assert.equal(siteWrites,0);
+  assert.equal((await post("/api/site/language-impact/preview",{config:siteConfig,expectedRevision:1,confirmation:"no"},auth)).status,400);
+  assert.equal((await post("/api/site/language-impact/preview",{config:siteConfig,expectedRevision:1},auth)).status,200);
+  const input={config:{...siteConfig,copy:{...siteConfig.copy,"en-US":{...siteConfig.copy["en-US"],name:" Updated site "}}},expectedRevision:1};
+  const response=await put(input);
+  assert.equal(response.status,200);const saved=await response.json();assert.equal(saved.config.copy["en-US"].name,"Updated site");assert.equal(saved.revision,2);assert.equal(siteWrites,1);
+  assert.equal((await put(input)).status,409);assert.equal(siteWrites,1);
 });
 test("anonymous reads and unknown proxy paths are refused",async()=>{
   assert.equal((await fetch(url+"/api/me")).status,401);

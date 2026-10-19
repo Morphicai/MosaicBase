@@ -2,6 +2,7 @@ import { embedApi } from "./embed";
 import { serviceManagement } from "./service-management";
 import { authManagement } from "./auth-management";
 import { storageManagement } from "./storage-management";
+import { sitePreviewImpact } from "./core";
 import { matches } from "@mosaic-base/permission";
 import { core, currentAdmin, publicFile, mediaContent, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, i18nNamespaces, i18nListEntries, i18nGetEntry, i18nPreviewImport, i18nCreateEntry, i18nUpdateEntry, i18nDeleteEntry, i18nListMissing, i18nWriteTranslation, i18nExport, i18nImport, I18N_READ, I18N_WRITE } from "./core";
 const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, { status, headers: { "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) } });
@@ -231,7 +232,11 @@ export async function handleApi(request: Request, route: string): Promise<Respon
 
     if (route === "site" && method === "PUT") {
       requirePerm(user, "platform:document:write");
-      return json(await siteUpdate(token!, body as unknown as import("./contracts").SiteConfig));
+      return json(await siteUpdate(token!, body));
+    }
+    if (route === "site/language-impact/preview" && method === "POST") {
+      requirePerm(user, "platform:document:write");
+      return json(await sitePreviewImpact(token!, body));
     }
 
     if (route === "articles" && method === "POST") {

@@ -107,7 +107,7 @@ try {
       assert.deepEqual((await (await page.request.get(origin+'/api/roles')).json()).items.sort((a,b)=>Number(a.id)-Number(b.id)).map(role=>role.name),['Administrator','Content editor','Member']);
     });
     await check('new-site English defaults keep independent Chinese copy',async()=>{
-      const site=await (await page.request.get(origin+'/api/site')).json();
+      const {config:site}=await (await page.request.get(origin+'/api/site')).json();
       assert.equal(site.defaultLanguage,'en-US');assert.deepEqual(site.enabledLanguages,['en-US','zh-CN']);
       assert.equal(site.copy['en-US'].name,'Seed acceptance site');assert.equal(site.copy['zh-CN'].name,'Mosaic Base');
       const publicSite=(await (await fetch(`http://127.0.0.1:${apiPort}/api/public/site`)).json()).data;

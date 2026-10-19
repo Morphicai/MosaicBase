@@ -36,7 +36,7 @@ describe("managed references and deletion share the same database admission gate
         await held.started;
         try {
             await expect(articles.create(draft(`<p><img src="${media.url}" /></p>`), "1")).rejects.toThrow("PUBLIC_READY_MEDIA_REQUIRED");
-            await expect(site.update({ ...await site.get(), logoUrl: media.url }, "1")).rejects.toThrow("PUBLIC_READY_MEDIA_REQUIRED");
+            await expect(site.update({ config: { ...await site.get(), logoUrl: media.url }, expectedRevision: (await site.getManaged()).revision }, "1")).rejects.toThrow("PUBLIC_READY_MEDIA_REQUIRED");
             // Remote I/O holds no database transaction: an unrelated article remains writable.
             const unrelated = await articles.create(draft("<p>No managed media</p>"), "1");
             expect((await articles.findOne(unrelated.id)).currentVersion.content).toBe("<p>No managed media</p>");

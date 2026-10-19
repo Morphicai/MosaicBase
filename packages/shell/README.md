@@ -50,6 +50,10 @@ React Provider只负责预加载/错误/重试，不拥有Shell销毁权；宿�
 
 服务工作区的MF与应用区域维护条目key/名称/target/manifest/expose/启停和分端能力映射，复用service读写权限；引用中的模块删除返回409。公开`/api/public/shell/:appId/bootstrap`只返回所需browser字段；Node`/api/internal/shell/:appId/bootstrap`要求当前服务身份、显式shell-config:read grant及应用owner一致，同时返回该宿主的node/browser选择。私有密钥不进入模块表单或公开投影。
 
+管理API位于`/api/system/federation`，后台BFF使用`/api/federation`。模块与应用的读取含`rowRevision`：模块POST新建仅提交业务字段；模块PUT、模块/应用DELETE必须带编辑时捕获的`expectedRevision`；应用PUT同样必填，不存在时明确为0。应用业务字段为`name/enabled/ownerServiceKey/browser/node`，分端选择为`{shell, bindings}`。删除后保留该key的最后控制修订，重新登记不会让旧页面的基线再次有效。控制修订不存入应用业务映射，也不出现在公开或服务端bootstrap中。
+
+旧基线409保留后台输入，可比较并明确采用服务器值；不自动补最新修订或重试覆盖。应用删除移除映射，随后可删除已无引用的模块；删除也必须比较当前修订。部署组合只初始化缺少的应用和模块，重启保留管理员已保存的选择。修订号用于并发控制，不是MF语义版本或兼容性认证。
+
 Node启动读取一次，SSR每请求创建SDK；首屏水合使用同批browser选择。显式重启browser应用读取最新配置；同producer入口地址变化仍需完整刷新/Node重启，不做热替换。保存、运行加载和服务健康分别表达，停用不能撤回旧JS或代替后端授权。使用步骤见[示例](../../examples/mosaic-shell/README.md)。
 
 ```sh

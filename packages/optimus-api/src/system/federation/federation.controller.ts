@@ -31,8 +31,8 @@ export class FederationController {
     }
     @Delete("modules/:key")
     @Perm("platform:service:write")
-    async remove(@Param("key") key: string) {
-        return ResultData.ok(await this.federation.removeModule(key));
+    async remove(@Param("key") key: string, @Body() body: unknown) {
+        return ResultData.ok(await this.federation.removeModule(key, body));
     }
     @Get("applications")
     @Perm("platform:service:read")
@@ -48,6 +48,11 @@ export class FederationController {
     @Perm("platform:service:write")
     async saveApplication(@Param("appId") appId: string, @Body() body: unknown) {
         return ResultData.ok(await this.federation.saveApplication(appId, body));
+    }
+    @Delete("applications/:appId")
+    @Perm("platform:service:write")
+    async removeApplication(@Param("appId") appId: string, @Body() body: unknown) {
+        return ResultData.ok(await this.federation.removeApplication(appId, body));
     }
 }
 @Controller("public/shell")

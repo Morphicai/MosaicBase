@@ -70,7 +70,7 @@ try {
     await api('system/federation/modules', { method: 'POST', token, body: { key: `${key}-${target}`, name: `${key} ${target}`, target, entry: `${target === 'browser' ? origin : mf.origin}/mf/${producer}/mf-manifest.json`, expose, enabled: true } });
   }
   const selections = target => ({ shell: `shell-${target}`, bindings: { 'platform.http': `http-${target}`, 'i18n.messages': `i18n-${target}` } });
-  const application = { appId: 'shell-example', name: 'Shell acceptance app', enabled: true, ownerServiceKey: 'shell-example', browser: selections('browser'), node: selections('node') };
+  const application = { expectedRevision: 0, appId: 'shell-example', name: 'Shell acceptance app', enabled: true, ownerServiceKey: 'shell-example', browser: selections('browser'), node: selections('node') };
   await api('system/federation/applications/shell-example', { method: 'PUT', token, body: application });
   await api('system/federation/applications/other-app', { method: 'PUT', token, body: { ...application, appId: 'other-app', ownerServiceKey: 'shell-other' } });
   const identity = await command('service-identity', { serviceKey: 'shell-example' });
@@ -274,9 +274,10 @@ try {
     try { assert.equal((await shell.getSdk('business.extra')).describe(), 'Extra capability for shell-example'); } finally { await shell.dispose(); }
   });
   await check('referenced deletion and invalid mapping reject; two applications stay isolated', async () => {
-    await denied('system/federation/modules/custom-browser', { method: 'DELETE', token, status: 409 });
-    const saved = await api('system/federation/applications/shell-example', { token });
-    await denied('system/federation/applications/shell-example', { method: 'PUT', token, status: 400, body: { ...saved, browser: { ...saved.browser, shell: 'shell-node' } } });
+    const referencedModule = await api('system/federation/modules/custom-browser', { token });
+    await denied('system/federation/modules/custom-browser', { method: 'DELETE', token, status: 409, body: {expectedRevision:referencedModule.rowRevision} });
+    const {rowRevision: savedRevision,...saved} = await api('system/federation/applications/shell-example', { token });
+    await denied('system/federation/applications/shell-example', { method: 'PUT', token, status: 400, body: { ...saved, expectedRevision:savedRevision, browser: { ...saved.browser, shell: 'shell-node' } } });
     assert.equal((await api('system/federation/applications/shell-example', { token })).browser.shell, 'shell-browser');
     assert.equal((await api('public/shell/other-app/bootstrap')).bindings['i18n.messages'], 'i18n-browser');
     const otherIdentity = await command('service-identity', { serviceKey: 'shell-other' });
@@ -313,7 +314,7 @@ try {
     } finally { await context.close(); }
   });
   await check('disabled and invalid exports fail explicitly, then manual configuration recovery works', async () => {
-    const module = await api('system/federation/modules/custom-browser', { token });
+    const {rowRevision:moduleRevision,...module} = await api('system/federation/modules/custom-browser', { token });
     const row = adminPage.getByTestId('mf-custom-browser');
     await row.getByRole('button', { name: 'Edit', exact: true }).click();
     const dialog = adminPage.getByRole('dialog');
@@ -321,20 +322,20 @@ try {
     await dialog.getByRole('button', { name: 'Save', exact: true }).click(); await dialog.waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'Restart application', exact: true }).click();
     await page.getByRole('alert').filter({ hasText: 'disabled' }).waitFor();
-    await api('system/federation/modules/custom-browser', { method: 'PUT', token, body: { ...module, expose: './not-found' } });
+    await api('system/federation/modules/custom-browser', { method: 'PUT', token, body: { ...module, expectedRevision:moduleRevision+1, expose: './not-found' } });
     await page.reload(); // SSR still uses the healthy host startup selection.
     await page.getByRole('button', { name: 'Restart application', exact: true }).click();
     await page.getByRole('alert').waitFor();
     assert((await page.locator('#ssr-message').textContent()).includes('Custom ·'));
-    await api('system/federation/modules/custom-browser', { method: 'PUT', token, body: module });
+    await api('system/federation/modules/custom-browser', { method: 'PUT', token, body: {...module,expectedRevision:moduleRevision+2} });
     await page.reload(); await page.getByRole('button', { name: 'English', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Restart application', exact: true }).click();
     await page.getByRole('button', { name: 'Clear cache and reload', exact: true }).click();
     await page.locator('#csr-message').filter({ hasText: 'Custom · Real platform message v2' }).waitFor();
-    const current = await api('system/federation/applications/shell-example', { token });
-    await api('system/federation/applications/shell-example', { method: 'PUT', token, body: { ...current, enabled: false } });
+    const {rowRevision:currentRevision,...current} = await api('system/federation/applications/shell-example', { token });
+    await api('system/federation/applications/shell-example', { method: 'PUT', token, body: { ...current, expectedRevision:currentRevision, enabled: false } });
     await denied('public/shell/shell-example/bootstrap', { status: 404 });
-    await api('system/federation/applications/shell-example', { method: 'PUT', token, body: current });
+    await api('system/federation/applications/shell-example', { method: 'PUT', token, body: {...current,expectedRevision:currentRevision+1} });
     await api('system/services/shell-example', { method: 'PUT', token, body: { name: 'Shell example owner', baseUrl: origin, entryType: 'none', grants: ['shell-config:read'], enabled: false } });
     await denied('public/shell/shell-example/bootstrap', { status: 404 });
     await api('system/services/shell-example', { method: 'PUT', token, body: { name: 'Shell example owner', baseUrl: origin, entryType: 'none', grants: ['shell-config:read'], enabled: true } });

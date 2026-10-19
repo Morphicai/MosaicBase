@@ -4,10 +4,12 @@ import {
     ForbiddenException,
     Injectable,
     NotFoundException,
+    ServiceUnavailableException,
 } from "@nestjs/common";
 import { Connection, EntityManager } from "typeorm";
 import {
     FederationApplicationEntity,
+    FederationRevisionState,
     FederationApplicationInput,
     FederationModuleEntity,
     FederationModuleInput,
@@ -16,6 +18,7 @@ import {
 } from "./federation.entity";
 import { ServiceRegistryEntity } from "../service-ops/service-registry.entity";
 import { serializeSqliteTransaction } from "../../shared/database/transaction";
+import { setTimeout as pause } from "timers/promises";
 
 const slug = /^[a-z][a-z0-9-]{0,49}$/;
 const capability = /^[a-z][a-zA-Z0-9_.-]{0,99}$/;
@@ -37,6 +40,13 @@ function name(value: unknown): string {
 function enabled(value: unknown): boolean {
     if (typeof value !== "boolean") throw new BadRequestException("Enabled must be a boolean");
     return value;
+}
+function only(input: Record<string, unknown>, fields: string[]) {
+    if (Object.keys(input).some(field => !fields.includes(field))) throw new BadRequestException("MF_INPUT_INVALID");
+}
+function revision(value: unknown, minimum = 1): number {
+    if (!Number.isSafeInteger(value) || Number(value) < minimum || Number(value) >= 2147483647) throw new BadRequestException("MF_REVISION_REQUIRED");
+    return Number(value);
 }
 function moduleInput(value: unknown): FederationModuleInput {
     const input = object(value);
@@ -71,6 +81,7 @@ function moduleInput(value: unknown): FederationModuleInput {
 function selection(value: unknown): ApplicationSelection {
     const input = object(value),
         bindings = object(input.bindings);
+    only(input, ["shell", "bindings"]);
     if (Object.keys(bindings).length > 100)
         throw new BadRequestException("At most 100 capabilities per application target");
     const entries = Object.entries(bindings).map(([cap, module]) => {
@@ -102,8 +113,33 @@ function references(config: FederationApplicationInput): string[] {
 @Injectable()
 export class FederationService {
     constructor(private readonly connection: Connection) {}
+    private async nextRevision(tx: EntityManager, kind: "module" | "application", key: string, current: number): Promise<number> {
+        const repo = tx.getRepository(FederationRevisionState), state = await repo.findOne({kind, key});
+        if (!state) {
+            if (current !== 0) throw new ServiceUnavailableException("MF_REVISION_STATE_MISSING");
+            await repo.insert({kind, key, lastRevision:1});
+            return 1;
+        }
+        if (current !== 0 && current !== state.lastRevision) throw new ServiceUnavailableException("MF_REVISION_STATE_INVALID");
+        if (state.lastRevision >= 2147483646) throw new ServiceUnavailableException("MF_REVISION_EXHAUSTED");
+        const next = state.lastRevision + 1;
+        const result = await repo.update({kind, key, lastRevision:state.lastRevision}, {lastRevision:next});
+        if (result.affected !== 1) throw new ConflictException("MF_REVISION_CONFLICT");
+        return next;
+    }
     private transaction<T>(work: (tx: EntityManager) => Promise<T>): Promise<T> {
-        return serializeSqliteTransaction(this.connection, () => this.connection.transaction("SERIALIZABLE", work));
+        return serializeSqliteTransaction(this.connection, async () => {
+            for (let attempt = 0; attempt < 8; attempt++) {
+                try { return await this.connection.transaction("SERIALIZABLE", work); }
+                catch (error) {
+                    const code = error?.driverError?.code || error?.code;
+                    if (["ER_DUP_ENTRY", "SQLITE_CONSTRAINT_UNIQUE", "SQLITE_CONSTRAINT_PRIMARYKEY"].includes(code)) throw new ConflictException("MF_REVISION_CONFLICT");
+                    if (!["SQLITE_BUSY", "SQLITE_BUSY_SNAPSHOT", "ER_LOCK_DEADLOCK", "ER_LOCK_WAIT_TIMEOUT"].includes(code)) throw error;
+                    await pause(5 * (attempt + 1));
+                }
+            }
+            throw new ServiceUnavailableException("MF_CONFIGURATION_BUSY");
+        });
     }
     listModules() {
         return this.connection.getRepository(FederationModuleEntity).find({ order: { key: "ASC" } });
@@ -116,11 +152,16 @@ export class FederationService {
     async saveModule(value: string, input: unknown, create = false) {
         const moduleKey = key(value),
             fields = moduleInput(input);
+        const data = object(input);
+        only(data, ["key", "name", "target", "entry", "expose", "enabled", ...(create ? [] : ["expectedRevision"])]);
+        if (data.key !== undefined && data.key !== moduleKey) throw new BadRequestException("MF_KEY_MISMATCH");
+        const expected = create ? 0 : revision(data.expectedRevision);
         return this.transaction(async (tx) => {
             const repo = tx.getRepository(FederationModuleEntity),
                 existing = await repo.findOne(moduleKey);
             if (create && existing) throw new ConflictException("MF key already exists");
             if (!create && !existing) throw new NotFoundException("MF module not found");
+            if (existing && existing.rowRevision !== expected) throw new ConflictException("MF_REVISION_CONFLICT");
             if (
                 existing &&
                 fields.target !== existing.target &&
@@ -129,38 +170,54 @@ export class FederationService {
                 )
             )
                 throw new ConflictException("Cannot change target of a referenced module");
-            return repo.save({ key: moduleKey, ...fields });
+            const next = await this.nextRevision(tx,"module",moduleKey,existing?.rowRevision ?? 0);
+            if (create) await repo.insert({ key: moduleKey, ...fields, rowRevision: next });
+            else {
+                const result = await repo.update({ key: moduleKey, rowRevision: expected }, { ...fields, rowRevision: next });
+                if (result.affected !== 1) throw new ConflictException("MF_REVISION_CONFLICT");
+            }
+            return { key: moduleKey, ...fields, rowRevision: next };
         });
     }
-    async removeModule(value: string) {
-        const moduleKey = key(value);
+    async removeModule(value: string, input: unknown) {
+        const moduleKey = key(value), data = object(input);
+        only(data, ["expectedRevision"]); const expected = revision(data.expectedRevision);
         return this.transaction(async (tx) => {
             const repo = tx.getRepository(FederationModuleEntity);
-            if (!(await repo.findOne(moduleKey))) throw new NotFoundException("MF module not found");
+            const current = await repo.findOne(moduleKey);
+            if (!current) throw new NotFoundException("MF module not found");
+            if (current.rowRevision !== expected) throw new ConflictException("MF_REVISION_CONFLICT");
             if (
                 (await tx.getRepository(FederationApplicationEntity).find()).some((app) =>
                     references(app.config).includes(moduleKey)
                 )
             )
                 throw new ConflictException("MF module is referenced by an application");
-            await repo.delete(moduleKey);
+            const result = await repo.delete({ key: moduleKey, rowRevision: expected });
+            if (result.affected !== 1) throw new ConflictException("MF_REVISION_CONFLICT");
             return null;
         });
     }
     async listApplications() {
         return (await this.connection.getRepository(FederationApplicationEntity).find({ order: { appId: "ASC" } })).map(
-            (row) => ({ appId: row.appId, ...row.config })
+            (row) => ({ appId: row.appId, ...row.config, rowRevision: row.rowRevision })
         );
     }
     async getApplication(value: string) {
         const row = await this.connection.getRepository(FederationApplicationEntity).findOne(key(value));
         if (!row) throw new NotFoundException("Application not found");
-        return { appId: row.appId, ...row.config };
+        return { appId: row.appId, ...row.config, rowRevision: row.rowRevision };
     }
     async saveApplication(value: string, input: unknown) {
         const appId = key(value),
             config = appInput(input);
+        const data = object(input);
+        only(data, ["appId", "name", "enabled", "ownerServiceKey", "browser", "node", "expectedRevision"]);
+        if (data.appId !== undefined && data.appId !== appId) throw new BadRequestException("MF_KEY_MISMATCH");
+        const expected = revision(data.expectedRevision, 0);
         return this.transaction(async (tx) => {
+            const repo = tx.getRepository(FederationApplicationEntity), current = await repo.findOne(appId);
+            if ((current?.rowRevision ?? 0) !== expected) throw new ConflictException("MF_REVISION_CONFLICT");
             if (
                 config.ownerServiceKey &&
                 !(await tx.getRepository(ServiceRegistryEntity).findOne({ key: config.ownerServiceKey }))
@@ -175,8 +232,25 @@ export class FederationService {
                         throw new BadRequestException(`Missing or wrong-target module: ${moduleKey}`);
                 }
             }
-            await tx.getRepository(FederationApplicationEntity).save({ appId, config });
-            return { appId, ...config };
+            const next = await this.nextRevision(tx,"application",appId,current?.rowRevision ?? 0);
+            if (!current) await repo.insert({ appId, config, rowRevision: next });
+            else {
+                const result = await repo.update({ appId, rowRevision: expected }, { config, rowRevision: next });
+                if (result.affected !== 1) throw new ConflictException("MF_REVISION_CONFLICT");
+            }
+            return { appId, ...config, rowRevision: next };
+        });
+    }
+    async removeApplication(value: string, input: unknown) {
+        const appId = key(value), data = object(input);
+        only(data, ["expectedRevision"]); const expected = revision(data.expectedRevision);
+        return this.transaction(async tx => {
+            const repo = tx.getRepository(FederationApplicationEntity), current = await repo.findOne(appId);
+            if (!current) throw new NotFoundException("Application not found");
+            if (current.rowRevision !== expected) throw new ConflictException("MF_REVISION_CONFLICT");
+            const result = await repo.delete({ appId, rowRevision: expected });
+            if (result.affected !== 1) throw new ConflictException("MF_REVISION_CONFLICT");
+            return null;
         });
     }
     private async enabledApplication(tx: EntityManager, appId: string) {

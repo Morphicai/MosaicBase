@@ -94,8 +94,8 @@ try {
   const zoneConfig = { key: 'site-zone', name: 'Routing-only fixture', baseUrl: `http://127.0.0.1:${zone.address().port}`, entryType: 'zone', scope: 'site-zone', pathPrefix: '/site-zone',
     gatewayTargets: { page: { serviceKey: 'site-zone', basePath: '/site-zone' } }, enabled: true };
   await api('system/services', { method: 'POST', body: zoneConfig });
-  const site = await api('site'); site.publicUrl = origin; site.copy['en-US'].name = 'Mosaic reference v1'; site.copy['zh-CN'].name = '马赛克参考站';
-  await api('site', { method: 'PUT', body: site });
+  let siteState = await api('site'); const site = siteState.config; site.publicUrl = origin; site.copy['en-US'].name = 'Mosaic reference v1'; site.copy['zh-CN'].name = '马赛克参考站';
+  siteState = await api('site', { method: 'PUT', body: {config:site,expectedRevision:siteState.revision} });
   const entry = await api('system/i18n/entries', { method: 'POST', body: { namespace: 'portal', key: 'blog.searchPlaceholder', translations: { 'en-US': 'MF search v1', 'zh-CN': 'MF 搜索词条' } } });
   const category = await api('category', { method: 'POST', body: { name: 'Site acceptance', code: 'site-acceptance' } });
   const sharp = requireCore('sharp'), bytes = await sharp({ create: { width: 96, height: 64, channels: 3, background: '#3868bf' } }).png().toBuffer();
@@ -265,7 +265,7 @@ try {
     await page.screenshot({ path: resolve(artifacts, 'profile-desktop.png'), fullPage: true }); await second.close();
   });
   await check('updated brand and all bilingual documentation remain rendered, searchable and responsive', async () => {
-    site.copy['en-US'].name = 'Mosaic reference v2'; await api('site', { method: 'PUT', body: site });
+    site.copy['en-US'].name = 'Mosaic reference v2'; siteState = await api('site', { method: 'PUT', body: {config:site,expectedRevision:siteState.revision} });
     assert((await fetch(origin + '/en-US').then(r => r.text())).includes('Mosaic reference v2'));
     // The full documentation runner below checks every bilingual route without a duplicate scan here.
     await page.goto(origin + '/docs/sdk/i18n?locale=zh-CN'); await page.getByTestId('sdk-i18n-client-value').filter({ hasText: 'MF 搜索更新' }).waitFor(); await page.setViewportSize({ width: 390, height: 844 });

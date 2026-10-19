@@ -16,9 +16,9 @@
 
 A、B先稳定写协议，C据此交付制品；D不改变外部业务的C端Realm协议，但交付后必须复验C的受控管理与委托续期。E使用C的真实独立应用作为案例，不创造没有消费者的管理模型。公网发布仍需先完成适用的账号安全、CI和同版候选验收。
 
-## 2. 调研结论
+## 2. 实施前基准调研
 
-| 当前事实及证据 | 影响 | 方案决定 |
+| 源码基准 de78f9d 的事实及证据 | 影响 | 方案决定 |
 | --- | --- | --- |
 | [编辑器](../../packages/mosaic-admin/src/components/article-editor-form.tsx)保存后另发publish；[服务端](../../packages/optimus-api/src/system/article/article.service.ts)发布当时的currentVersionId，无预期编辑修订 | A保存v2、B保存v3、A随后发布时无法表达“我确认的是v2” | 内容快照与文章编辑修订分开；旧状态发布拒绝，不能静默发布v3 |
 | [版本服务](../../packages/optimus-api/src/system/article-version/article-version.service.ts)允许原地更新未发布版本；[预览凭据](../../packages/mosaic-admin/src/lib/core.ts)仅绑定articleId，公开预览读取当前草稿 | 只增加versionId仍不能保证预览内容固定 | 版本内容追加写；原地编辑入口收敛到新快照；预览绑定articleId/versionId/language和期限 |
@@ -29,7 +29,7 @@ A、B先稳定写协议，C据此交付制品；D不改变外部业务的C端Rea
 | [后台退出](../../packages/mosaic-admin/src/lib/server-api.ts)只清Cookie；[管理员Token](../../packages/optimus-api/src/system/user/user.service.ts)没有独立会话ID | 两次相近登录不能依靠JWT正文推断独立会话；Cookie清理不等于服务端撤销 | 使用独立随机sid和现有认证状态存储；限制恢复身份，复用credentialVersion撤销全部身份 |
 | [服务管理](../../packages/mosaic-admin/src/components/services-manager.tsx)已有状态、安装/manifest/事件/MF；[工作台](../../packages/mosaic-admin/src/app/%28workspace%29/page.tsx)主要为文章与账号卡片 | 不应再造第二份服务目录；需要按使用者任务聚合 | 显式入口归属、分层诊断和按权限的真实待办，复用现有服务事实 |
 
-上述是源码事实与可构造顺序的分析。实施不启动体验库；A的隔离复现和后续实际结果见其verification，B的首项任务仍是隔离数据复现。历史验收只用于定位已有能力，不作为新增方案已通过的证据。
+上述是实施前源码基准的分析，不作为当前缺口清单。实施不启动体验库；A的结果见归档，B的实际复现、已通过范围与剩余验收见[验证记录](../../openspec/changes/managed-configuration-change-safety/verification.md)。历史验收不作为新增方案已通过的证据。
 
 ## 3. 分层与实现约束
 

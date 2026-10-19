@@ -45,3 +45,18 @@
 已人工看截图，发现手机Dialog内容横向被裁切，根因为共享Dialog隐式grid列受表格最小内容撑开；改为明确单列minmax(0,1fr)。词条比较视图现在临时隐藏编辑字段，保留本地数据并完整展示比较，避免比较内容落在长表单底部。新增modal内部scrollWidth校验，正在复验，不能仅用整体页面宽度通过代替弹窗内容可用。当前Scope只验词条；站点/MF控制及最终镜像仍待完成。
 
 共享Dialog网格修复后，词条范围31组全部重新通过（`mosaic-storage-ui-MT5V0X`），包含新增modal内部无横向溢出与Escape焦点恢复。已人工复看[完整词条比较](evidence/word-comparison.png)、[导入预览](evidence/import-preview.png)和[手机中文暗色](evidence/import-mobile-zh.png)：说明文字/输入不再裁切，差异表在自己的容器内滚动。命名空间/其他语言缓存由SDK29项和实际MF/SSR/CSR刷新联合证明；12段文档示例编译通过。至此词条子模块UI与消费验收完成，整个B仍未闭环。后续处理站点、MF和最终生产组合。
+
+
+## 2026-10-19 站点与MF当前实现及正在验收的范围
+
+当前实现已替代上文“站点/MF仅有修订列”的开发中状态，但整个B尚未闭环，tasks保持实际完成情况。
+
+- Site管理GET返回`{config,revision}`；PUT必须携带`config/expectedRevision`，语言影响预览使用独立签名用途、主体、候选及影响绑定，15分钟有效。Core/后台BFF/表单和仓库脚本已同步；公开SiteSDK不含控制包装。停用语言保留文章/词条，明确移除站点文案，表单尚未保存的关闭再开启保留本地输入。
+- Site当前短事务仍走StorageTransactions媒体gate。独立MySQL首次并发创建gate曾复现`EntityNotFoundError(StoragePolicy main)`：INSERT IGNORE等待另一个连接提交后，repeatable-read普通查询仍看不到该行。插入后改为MySQL当前锁定读取，复验两类数据库的首次创建与旧配置竞争通过。
+- MF更新及两类删除带各自expectedRevision，新增真实应用删除端点，BFF不再丢DELETE body；保持引用、target、owner、服务grant及原有刷新/重启规则。模块/应用key重建的回归曾失败（修订重置为1），新增内部key修订元信息，保留删除后的最后修订；只初始化现有当前模型元数据，不做旧名字转换、版本兼容或全局配置中心。
+- 两类独立连接DB最新26项通过：词条、Site创建/修改竞争、语言影响发布变化、MF创建/修改/删除竞争、key重建、迁移保留和后部SQL故障回滚。数据只在自建临时库及MySQL8.4容器，未接触体验库。站点HTTP/服务和MF服务17项通过；一次HTTP套件曾报ECONNRESET，定向复跑通过，不以该失败运行充当通过证据。
+- Admin53项、类型、权限目录/权限同步、SDK使用、包名、设计规范检查及12段文档示例编译通过。`perm:snapshot --check`仍被已有多Controller扫描误判挡住：GET /internal/shell/:appId/bootstrap及GET /public/site各撞名两次；没有称全量CI已通过。
+- 生产源码浏览器的词条31组再次通过；站点基本读写、真实媒体/SDK/Portal、语言与Core重启持久化已通过。验收中修正旧fixture把private媒体的空公开url当作可用私有图片地址的问题，改用真实fileKey构造需要被拒绝的平台URL；也修正跨套件继承暗色后又盲切主题的测试假设。当前继续跑站点/MF双操作者、语言影响变化及窄屏/权限流程。最终当前镜像和保留卷检查仍未执行，不以旧A镜像代替。
+
+
+当前源码服务验收补充：Core全量141套通过、1套条件跳过，1040项通过/21项条件跳过（MySQL专项由独立26项真实容器验证覆盖适用配置范围，不将条件跳过计为通过）。生产源码`--site-mf --production`31组通过，产物`mosaic-storage-ui-3vIs6p`。已看站点比较、360px语言影响暗色、MF比较及中文手机页，进一步扩大MF比较弹窗、对齐站点修订说明，并把MF成功通知改为随当前语言重新解析；最后联合回归及当前生产镜像仍待执行。

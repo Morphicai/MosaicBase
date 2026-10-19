@@ -142,7 +142,8 @@ describe("revisioned managed translations in an owned SQLite database", () => {
         const started = new Promise<void>(resolve => { entered = resolve; }), barrier = new Promise<void>(resolve => { release = resolve; });
         const validate = catalog.validatePublicReferences.bind(catalog);
         const held = jest.spyOn(catalog, "validatePublicReferences").mockImplementationOnce(async (...args) => { await validate(...args); entered(); await barrier; throw new Error("FIXTURE_SITE_FAILURE"); });
-        const siteWrite = site.update(await site.get(), "editor-a").catch(error => error);
+        const state = await site.getManaged();
+        const siteWrite = site.update({ config: state.config, expectedRevision: state.revision }, "editor-a").catch(error => error);
         await started;
         const creation = service.create(input("cross-domain")).then(value => { settled = true; return value; });
         try { await new Promise(resolve => setImmediate(resolve)); expect(settled).toBe(false); }

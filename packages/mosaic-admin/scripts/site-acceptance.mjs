@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
-export async function runSiteAcceptance({ page, browser, origin, portalOrigin, apiPort, root, artifacts, password, check, chooseLanguage, command }) {
+export async function runSiteAcceptance({ page, browser, origin, portalOrigin, apiPort, root, artifacts, password, check, chooseLanguage, command, prepared = false }) {
   page.setDefaultTimeout(20000);
   const sharp = createRequire(join(root, 'packages/optimus-api/package.json'))('sharp');
   const { createOptimusClient } = createRequire(join(root, 'packages/client-sdk/package.json'))('./dist/index.js');
@@ -12,14 +12,25 @@ export async function runSiteAcceptance({ page, browser, origin, portalOrigin, a
   const hash = value => createHash('sha256').update(value).digest('hex');
   const upload = async (name, accessType) => { const response = await page.request.post(origin + '/api/media/upload', { headers: { Origin: origin }, multipart: { business: 'admin-media', purpose: 'site-brand', uploadId: randomUUID(), accessType, file: { name, mimeType: 'image/png', buffer: bytes } } }); assert.equal(response.status(), 200); return response.json(); };
   const logo = await upload('Site logo.png', 'public'), social = await upload('Site social.png', 'public'), privateImage = await upload('Site private.png', 'private');
-  const stored = async () => (await page.request.get(origin + '/api/site')).json();
+  const managed = async () => (await page.request.get(origin + '/api/site')).json();
+  const privateUrl = '/api/proxy/file/' + encodeURIComponent(privateImage.fileKey);
+  const stored = async () => (await managed()).config;
   const settle = async () => page.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); await Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))); });
   const selectTab = async name => { const tab = page.getByRole('tab', { name, exact: true }); await tab.click(); assert.equal(await tab.getAttribute('data-state'), 'active'); await settle(); };
-  const save = async () => { const [response] = await Promise.all([page.waitForResponse(response => response.url().endsWith('/api/site') && response.request().method() === 'PUT'), page.getByRole('button', { name: 'Save all', exact: true }).click()]); assert.equal(response.status(), 200); await page.getByRole('alert').getByText('Saved', { exact: true }).waitFor(); await page.getByRole('button', { name: 'Save all', exact: true }).waitFor({ state: 'visible' }); };
+  const save = async () => {
+    const pendingPreview = page.waitForResponse(response => response.url().endsWith('/api/site/language-impact/preview') && response.request().method() === 'POST');
+    const pendingSave = page.waitForResponse(response => response.url().endsWith('/api/site') && response.request().method() === 'PUT');
+    await page.getByRole('button', { name: 'Save all', exact: true }).click();
+    const preview = await pendingPreview; assert.equal(preview.status(), 200);
+    if ((await preview.json()).impact.requiresConfirmation) await page.getByRole('dialog').getByRole('button', { name: 'Confirm and save', exact: true }).click();
+    assert.equal((await pendingSave).status(), 200);
+    await page.getByRole('alert').getByText('Saved', { exact: true }).waitFor();
+  };
   const pick = async name => { await page.getByRole('button', { name: 'Choose from media library', exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name, exact: false }).click(); await page.getByRole('dialog').waitFor({ state: 'hidden' }); };
   const publicUrl = 'https://public.mosaic.test';
   const visitorContext = await browser.newContext(); const visitor = await visitorContext.newPage();
   await chooseLanguage(page, 'en-US'); await page.goto(origin + '/site');
+  if (await page.evaluate(() => document.documentElement.classList.contains('dark'))) await page.getByRole('button', {name:'Toggle theme',exact:true}).click();
   await page.locator('#site-name-en-US').fill('  Acceptance English  '); await page.locator('#site-description-en-US').fill('English site description');
   await page.locator('#site-name-zh-CN').fill('验收中文站点'); await page.locator('#site-description-zh-CN').fill('中文站点描述'); await page.locator('#brand-public-url').fill(publicUrl); await pick('Site logo.png');
   await page.locator('#site-name-en-US').focus(); await page.keyboard.press('Tab');
@@ -58,17 +69,17 @@ export async function runSiteAcceptance({ page, browser, origin, portalOrigin, a
   await check('disabling a language removes stale site copy and rejects anonymous reads of that language', async () => { const config = await stored(); assert.deepEqual(config.enabledLanguages, ['zh-CN']); assert.deepEqual(Object.keys(config.copy), ['zh-CN']); await assert.rejects(sdk.site.getConfig('en-US'), error => error.status === 400); assert.equal((await fetch(portalOrigin + '/en-US')).status, 404); assert.equal(await page.getByRole('checkbox', { name: 'Chinese', exact: true }).isDisabled(), true); });
   await page.getByRole('checkbox', { name: 'English', exact: true }).check(); await save();
   await check('re-enabling without copy preserves explicit fallback instead of creating invalid empty copy', async () => { const config = await stored(); assert.equal(config.copy['en-US'], undefined); const english = await sdk.site.getConfig('en-US'); assert.equal(english.copyMissing, true); assert.equal(english.language, 'zh-CN'); await visitor.goto(portalOrigin + '/en-US'); assert.match(await visitor.locator('meta[name=robots]').getAttribute('content'), /noindex/); });
-  const extra = await stored(); extra.enabledLanguages.push('ja-JP'); assert.equal((await page.request.put(origin + '/api/site', { headers: { Origin: origin }, data: extra })).status(), 200); await page.reload(); await save();
+  const extraState = await managed(), extra = extraState.config; extra.enabledLanguages.push('ja-JP'); assert.equal((await page.request.put(origin + '/api/site', { headers: { Origin: origin }, data: {config: extra, expectedRevision: extraState.revision} })).status(), 200); await page.reload(); await save();
   await check('an existing additional language remains manageable without manufacturing empty copy', async () => { assert.equal(await page.locator('#site-name-ja-JP').inputValue(), ''); const japanese = await sdk.site.getConfig('ja-JP'); assert.equal(japanese.copyMissing, true); assert((await stored()).enabledLanguages.includes('ja-JP')); });
   await selectTab('Language'); await page.getByRole('checkbox', { name: 'ja-JP', exact: true }).uncheck(); await save();
-  await selectTab('Brand'); await page.locator('#brand-logo').fill(privateImage.url);
+  await selectTab('Brand'); await page.locator('#brand-logo').fill(privateUrl);
   await page.getByRole('button', { name: 'Save all', exact: true }).click();
-  await check('private platform images are rejected while the edited URL remains available to correct', async () => { await page.getByRole('alert').getByText('The settings were rejected. Check that image URLs point to registered public media.', { exact: true }).waitFor(); assert.equal(await page.locator('#brand-logo').inputValue(), privateImage.url); assert.equal((await stored()).logoUrl, logo.url); });
+  await check('private platform images are rejected while the edited URL remains available to correct', async () => { await page.getByRole('alert').getByText('The settings were rejected. Check that image URLs point to registered public media.', { exact: true }).waitFor(); assert.equal(await page.locator('#brand-logo').inputValue(), privateUrl); assert.equal((await stored()).logoUrl, logo.url); });
   await page.locator('#brand-logo').fill(logo.url); await page.locator('#site-name-en-US').fill('Acceptance English'); await page.locator('#site-description-en-US').fill('English site description'); await save();
   await selectTab('Language'); await page.screenshot({ path: join(artifacts, 'site-languages-en.png'), fullPage: true });
   const before = await stored(); await command({ action: 'restart' });
   await check('complete Core restart preserves configuration, SDK resolution and its public image', async () => { assert.deepEqual(await stored(), before); assert.equal((await sdk.site.getConfig('en-US')).name, 'Acceptance English'); assert.equal((await fetch(new URL(logo.url, portalOrigin))).status, 200); });
-  await command({ action: 'prepare' }); await command({ action: 'permissions', perms: ['platform:document:read'] });
+  if (!prepared) await command({ action: 'prepare' }); await command({ action: 'permissions', perms: ['platform:document:read'] });
   const reader = await browser.newContext(); const viewer = await reader.newPage(); await viewer.goto(origin + '/login'); await viewer.locator('[name=account]').fill('mosaic-editor'); await viewer.locator('[name=password]').fill(password);  await viewer.getByRole('button', { name: '登录', exact: true }).click(); await viewer.waitForURL(origin + '/'); await chooseLanguage(viewer, 'en-US'); await viewer.goto(origin + '/site');
   await check('read-only site operators cannot edit inputs or bypass the write gate', async () => { assert.equal(await viewer.locator('#site-name-en-US').isDisabled(), true); assert.equal(await viewer.getByRole('button', { name: 'Save all', exact: true }).isEnabled(), false); assert.equal((await viewer.request.put(origin + '/api/site', { headers: { Origin: origin }, data: before })).status(), 403); });
   await command({ action: 'permissions', perms: ['platform:document:read','platform:document:write'] }); await viewer.reload();

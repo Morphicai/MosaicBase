@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Put, Query, Req } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Post, Put, Query, Req } from "@nestjs/common";
 import { SiteService } from "./site.service";
 import { ResultData } from "../../shared/utils/result";
 import { PermResource } from "../../shared/decorators/perm.decorator";
@@ -12,12 +12,17 @@ export class SiteController {
 
     @Get()
     async get() {
-        return ResultData.ok(await this.site.get());
+        return ResultData.ok(await this.site.getManaged());
     }
 
     @Put()
     async update(@Body() body: unknown, @Req() request: any) {
         return ResultData.ok(await this.site.update(body, request.user.id));
+    }
+
+    @Post("language-impact/preview")
+    async languageImpact(@Body() body: unknown, @Req() request: any) {
+        return ResultData.ok(await this.site.previewLanguageImpact(body, String(request.user.id)));
     }
 }
 

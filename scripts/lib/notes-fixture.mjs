@@ -17,5 +17,5 @@ export async function provisionNotes({ call, serviceKey, scope, origin, nodeOrig
         }
         selections[target] = { shell: `${serviceKey}-shell-${target}`, bindings };
     }
-    await call(`system/federation/applications/${serviceKey}`, "PUT", { appId: serviceKey, name: "Independent Notes", ownerServiceKey: serviceKey, enabled: true, ...selections });
+    await call(`system/federation/applications/${serviceKey}`, "PUT", { appId: serviceKey, name: "Independent Notes", ownerServiceKey: serviceKey, enabled: true, expectedRevision: 0, ...selections });
 }

@@ -21,6 +21,8 @@
 
 使用显式整数CAS检查affected并递增；后台409保留输入，只允许明确加载最新状态。site public API/SiteSDK仍是原ResolvedSiteConfig，不把管理包装或修订泄漏进公开配置。MF控制修订是防旧编辑覆盖，不是运行模块语义版本。
 
+MF key可删除后重建，内部`op_sys_federation_revision(kind,key,last_revision)`保留每个key的最后修订。新建/更新与资源同事务推进，删除保留修订；迁移只初始化现有条目的当前修订，不改业务字段。新建应用仍明确提交expectedRevision=0，但重建后的rowRevision不回退为1，旧页面不能更新或删除新的同名条目。这不是语义版本或运行历史。
+
 词条采用内部`op_i18n_namespace_state(namespace主键, contentRevision int)`，每次实际变更词条的短事务条件推进命名空间revision，再校验/写入各entry。普通编辑以entryId及entry revision判断冲突；translation工具同时绑定所读entryId，防止同名键删除重建后的ABA写入。普通编辑以entry revision判断冲突，其他键变化不使同键以外的编辑无故失败。import则比较整个namespace revision。该元信息保留以防删除/重建后旧预览再次有效；列表和公开未知namespace仍按是否有词条判定，不因元信息行存在而改变404语义。迁移为已有namespace建立元信息，明确是当前模型的元数据初始化，不建立旧名称/配置兼容分支。
 
 ### 2. 导入先预览，再精确确认

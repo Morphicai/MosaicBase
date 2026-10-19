@@ -73,6 +73,7 @@ const routes: Array<[string, string, string]> = [
     ["GET", "federation/applications", "system/federation/applications"],
     ["GET", `federation/applications/${key}`, ""],
     ["PUT", `federation/applications/${key}`, ""],
+    ["DELETE", `federation/applications/${key}`, ""],
     ["GET", "services", "system/services"],
     ["GET", "services/status", "system/services/status"],
     ["GET", "services/manifests", "system/services/manifests"],
@@ -106,9 +107,9 @@ export async function serviceManagement(
     if (!read && request.headers.get("origin") !== origin)
         throw new CoreError("forbidden", 403);
     let body: unknown;
-    if (["POST", "PUT"].includes(request.method)) {
+    if (["POST", "PUT"].includes(request.method) || (route.startsWith("federation/") && request.method === "DELETE")) {
         const raw = await request.text();
-        if (raw.length > 262144) throw new CoreError("validation", 400);
+        if (new TextEncoder().encode(raw).byteLength > 262144) throw new CoreError("validation", 400);
         if (raw) {
             if (
                 !request.headers
@@ -125,6 +126,7 @@ export async function serviceManagement(
                 throw new CoreError("validation", 400);
         }
     }
+    if (!read && route.startsWith("federation/")) body = federationWrite(route, request.method, body);
     let path = match[2] || `system/${route}`;
     if (route === "events") {
         const limit = Math.min(
@@ -137,4 +139,25 @@ export async function serviceManagement(
         path += `?limit=${limit}`;
     }
     return Response.json(await core(path, token, request.method, body));
+}
+
+function federationWrite(route: string, method: string, value: unknown) {
+    const record = (value: unknown): Record<string, unknown> => {
+        if (!value || typeof value !== "object" || Array.isArray(value)) throw new CoreError("validation", 400);
+        return value as Record<string, unknown>;
+    };
+    const input = record(value), isModule = route.startsWith("federation/modules"), createModule = isModule && method === "POST";
+    const fields = method === "DELETE" ? ["expectedRevision"] : isModule ? ["key", "name", "target", "entry", "expose", "enabled", ...(!createModule ? ["expectedRevision"] : [])] : ["appId", "name", "enabled", "ownerServiceKey", "browser", "node", "expectedRevision"];
+    if (Object.keys(input).some(key => !fields.includes(key))) throw new CoreError("validation", 400);
+    if (!createModule && (!Number.isSafeInteger(input.expectedRevision) || Number(input.expectedRevision) < (!isModule && method === "PUT" ? 0 : 1) || Number(input.expectedRevision) >= 2147483647)) throw new CoreError("validation", 400);
+    if (!isModule && method === "PUT") {
+        for (const target of ["browser", "node"]) {
+            if (target === "node" && input.node === null) continue;
+            const part = record(input[target]);
+            if (Object.keys(part).some(key => !["shell", "bindings"].includes(key)) || typeof part.shell !== "string") throw new CoreError("validation", 400);
+            const bindings = record(part.bindings);
+            if (Object.keys(bindings).length > 100 || Object.entries(bindings).some(([capability, module]) => !/^[a-z][a-zA-Z0-9_.-]{0,99}$/.test(capability) || typeof module !== "string")) throw new CoreError("validation", 400);
+        }
+    }
+    return input;
 }
