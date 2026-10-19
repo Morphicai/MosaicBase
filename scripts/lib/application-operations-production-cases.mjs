@@ -6,7 +6,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
  * 显式关联、逐维度聚合、有界诊断、影响预览、多入口隔离、单条目启停、
  * 四类角色 summary 分权,以及保留卷重建后关联配置与 CAS 语义不变。
  */
-export async function runApplicationOperationsProductionCases({ browser, origin, request, check, values }) {
+export async function runApplicationOperationsProductionCases({ browser, origin, request, check, values, notes = false }) {
   const suffix = randomUUID().slice(0, 8);
   const ownerKey = 'ops-owner-' + suffix;
   const entryKey = 'ops-entry-' + suffix;
@@ -16,6 +16,7 @@ export async function runApplicationOperationsProductionCases({ browser, origin,
   const appId = 'ops-app-' + suffix;
   const contexts = [];
   let stale;
+  let notesAppId = null;
 
   await check('production application operations aggregate explicit relations per dimension with bounded diagnose and impact preview', async () => {
     // 健康目标必须有真实的匿名健康端点:Core 的 /api/health 需要内部凭据(探测器仅对内置 Core 自探例外放行),
@@ -66,6 +67,24 @@ export async function runApplicationOperationsProductionCases({ browser, origin,
     assert.equal(byKey.get(entryKey), 'ready');
   });
 
+  if (notes) await check('production Notes (T17) relations aggregate real zone and admin entries with routed gateway facts', async () => {
+    notesAppId = 'ops-notes-' + suffix;
+    await request('federation/applications/' + notesAppId, 'PUT', { name: 'Ops notes', enabled: true, ownerServiceKey: 'mosaic-notes', entryServiceKeys: ['mosaic-notes-admin'], expectedRevision: 0, browser: { shell: moduleKey, bindings: {} }, node: null });
+    const operations = await request('service-applications/' + notesAppId + '/operations');
+    const byKey = new Map(operations.services.map((service) => [service.key, service]));
+    assert.equal(byKey.get('mosaic-notes').relation, 'owner');
+    assert.equal(byKey.get('mosaic-notes-admin').relation, 'entry');
+    assert(byKey.get('mosaic-notes').gateway.some((plane) => plane.plane === 'page' && plane.routed));
+    assert(byKey.get('mosaic-notes-admin').gateway.some((plane) => plane.plane === 'admin' && plane.routed && plane.targetServiceKey === 'mosaic-notes'));
+    assert.equal(byKey.get('mosaic-notes').loading, 'unobserved');
+    const diagnose = await request('service-applications/' + notesAppId + '/diagnose', 'POST');
+    const stages = new Map(diagnose.services.map((service) => [service.key, service.stages]));
+    assert.equal(stages.get('mosaic-notes').health.state, 'ok');
+    assert(stages.get('mosaic-notes-admin').health);
+    const impact = await request('services/mosaic-notes/impact');
+    assert(impact.referencedBy.applications.some((item) => item.appId === notesAppId && item.relation === 'owner'));
+  });
+
   await check('production single-entry disable follows the captured baseline, rejects stale revisions and leaves other entries routable', async () => {
     const entry = (await request('services')).find((row) => row.key === entryKey);
     const disabled = await request('services/' + entryKey, 'PUT', { name: entry.name, baseUrl: entry.baseUrl, healthPath: entry.healthPath, enabled: false, ...stale });
@@ -113,6 +132,12 @@ export async function runApplicationOperationsProductionCases({ browser, origin,
       assert(conflict.error || conflict.message);
       const summary = await request('workbench/summary');
       assert.equal(summary.sources.service.state, 'available');
+      if (notesAppId) {
+        const notesOperations = await request('service-applications/' + notesAppId + '/operations');
+        const related = new Map(notesOperations.services.map((service) => [service.key, service.relation]));
+        assert.equal(related.get('mosaic-notes'), 'owner');
+        assert.equal(related.get('mosaic-notes-admin'), 'entry');
+      }
       for (const context of contexts) await context.close();
     },
   };

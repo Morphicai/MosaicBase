@@ -609,7 +609,7 @@ try {
     await request('federation/modules/mosaic-site-i18n-browser', 'PUT', { ...savedModule, expectedRevision: savedModuleRevision, name: 'Administrator-preserved translation choice' });
     const configurationProof = await runConfigurationProductionCases({request,page,origin,portalOrigin,fetch,check});
     const adminSessionProof = await runAdminSessionProductionCases({ browser, origin, request, check, values });
-    const applicationOperationsProof = await runApplicationOperationsProductionCases({ browser, origin, request, check, values });
+    const applicationOperationsProof = await runApplicationOperationsProductionCases({ browser, origin, request, check, values, notes: state.withNotes });
     const before = await compose(["ps", "-q"]);
     await compose([
         "up",
