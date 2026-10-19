@@ -1,4 +1,22 @@
 import { ServiceProbeService } from './service-probe.service';
+import { builtinCoreServices } from './builtin-services.config';
+import { createServer } from 'node:http';
+
+test('Portal stays healthy when its content root redirects to a language but its private infrastructure endpoint is available',async()=>{
+    const paths:string[]=[];
+    const server=createServer((request,response)=>{
+        paths.push(request.url);
+        if(request.url==='/api/health'){response.writeHead(200,{'Content-Type':'application/json'});return response.end('{"status":"ok"}');}
+        response.writeHead(307,{Location:'/en-US'});response.end();
+    });
+    await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+    process.env.OPTIMUS_NEXT_BASE_URL='http://127.0.0.1:'+(server.address() as any).port;
+    try{
+        const portal=builtinCoreServices().find(service=>service.key==='optimus-next');
+        const service=new ServiceProbeService({list:async()=>[portal]} as any);await service.probeAll();
+        expect(service.getStatus()[0].ok).toBe(true);expect(paths).toEqual(['/api/health']);
+    }finally{delete process.env.OPTIMUS_NEXT_BASE_URL;await new Promise<void>(resolve=>server.close(()=>resolve()));}
+});
 
 test('probes authenticate the Internal Gateway only, keep credentials off direct infrastructure requests and refuse redirects', async () => {
     const previous = global.fetch;

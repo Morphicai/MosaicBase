@@ -52,7 +52,7 @@ export function builtinCoreServices(): BuiltinCoreServiceConfig[] {
             key: "optimus-next",
             name: "Portal (optimus-next)",
             baseUrl: process.env.OPTIMUS_NEXT_BASE_URL || "http://localhost:8086",
-            healthPath: "/",
+            healthPath: "/api/health",
             sortOrder: 30,
         },
     ];
