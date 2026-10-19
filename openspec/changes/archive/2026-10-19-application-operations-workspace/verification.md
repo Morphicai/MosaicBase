@@ -101,4 +101,11 @@
 - 四类角色summary：i18n/service/content角色各自只见对应来源，无授权角色sources为空，不泄漏存在。
 - 保留卷重建：关联配置、两个停用条目状态、修订与409语义在容器替换后保持。
 
-过程中的真实发现已修复并记录：Core/api/health需内部凭据（探测仅对内置Core自探例外），验收健康目标改用Portal开放健康面；角色名限长2~20。T17独立应用（Notes overlay）运维场景未在本轮运行，Notes自身验收仍由既有harness覆盖；迟到诊断端到端未做，迟到覆盖为真实SQLite/受控网络单测证据（application-operations.sqlite.spec、probe/manifest迟到场景区）。
+过程中的真实发现已修复并记录：Core/api/health需内部凭据（探测仅对内置Core自探例外），验收健康目标改用Portal开放健康面；角色名限长2~20。本轮为默认组合（无Notes overlay）；T17场景与迟到诊断端到端在下一节补验后关闭。
+
+## Notes 生产场景、迟到诊断端到端与 Gateway 字段修复（2026-10-19）
+
+- 首次在 `--with-notes` 生产组合上运行 T17 运维场景即暴露真实契约分歧：`operations` 的 Gateway 投影输出 `configured`，而后台界面（application-operations.tsx）与验收 harness 均读取 `routed`——界面会恒显示"—"、验收断言失败。核实生产注册路径后确认 Notes Zone/管理入口由运行组合（deploy/runtime/composition.mjs）携带 scope/gatewayTargets 登记，Discovery manifest 不承载这些治理字段，问题仅在字段名。修复为后端统一输出 `routed`（`resolveGatewayTarget` 非空即网关当前可路由：未配置与 owner/target 已停用均为 false），同步13项真实SQLite场景断言；接口未稳定期不留旧字段别名，仓库内无其他读取方。
+- 同版 `--with-notes` 生产组合验收 **42/42 PASS**（Core/Portal/Admin/Notes四镜像、全新卷+保留卷重建+Core重启）：新增"production Notes (T17) relations aggregate real zone and admin entries with routed gateway facts"覆盖 owner/entry 显式关系、page/admin 平台真实路由事实（admin 平台 target 指向 mosaic-notes 的 /manage）、加载未观测、诊断健康 ok 与影响预览 owner 关联；其余37项含默认组合既有回归与保留卷/重启语义（单条目停用经Core重启后关闭旧 Zone/API/admin 入口且业务数据保留）。
+- 迟到/并发诊断端到端（隔离 Core 8184 全新临时SQLite + 受控慢上游 18194，5/5）：诊断进行中配置被改 → 该条目返回 `superseded/configuration_changed`；主动诊断不回写15s探测面板（operations 健康/manifest 投影与服务行前后逐字节不变）；10个2.5s慢目标全部入队且在总期限内完成（10031ms ≈ 4波 × 3并发），上游峰值并发6 = 诊断3 + 背景面板3。交错"旧轮次晚到覆盖新轮次"仍由真实socket单测覆盖（application-operations.sqlite.spec 迟到场景），真实HTTP迟到会被3s阶段期限截断，不在e2e伪造该交错。临时数据前缀 `wb-late-*`，验收容器与卷自动清理。
+- 单测回归：`application-operations.sqlite.spec` 13/13 通过（含Gateway投影新字段名）。本轮后3.3的T17/迟到诊断缺口与3.4的同版生产证据缺口关闭。

@@ -1,6 +1,6 @@
 # 业务改进方案与调研依据
 
-日期：2026-10-19。调研源码基准：`de78f9d`。本文是方案与调研记录；A–D已闭环归档，E实施中。实际能力仍以[总进度](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)和源码为准。
+日期：2026-10-19。调研源码基准：`de78f9d`。本文是方案与调研记录；A–E已闭环归档。实际能力仍以[总进度](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)和源码为准。
 
 ## 1. 目标与顺序
 
@@ -12,7 +12,7 @@
 | B | 词条、站点与MF配置变更安全 | [managed-configuration-change-safety](../../openspec/changes/archive/2026-10-19-managed-configuration-change-safety/proposal.md) | 旧表单409保留输入；导入有真实差异预览；影响确认与实际SDK/C端回读 |
 | C / T17 | 外部应用、扩展包和双端MF交付 | [external-application-delivery](../../openspec/changes/archive/2026-10-19-external-application-delivery/proposal.md) | 仓库外安装制品、独立构建/部署、登记、真实业务、重启与停用 |
 | D | 管理员退出与恢复口令 | [admin-session-account-recovery](../../openspec/changes/archive/2026-10-19-admin-session-account-recovery/proposal.md) | 当前/全部会话真实撤销；临时口令只能完成限时改密 |
-| E | 按应用运维与真实工作台 | [application-operations-workspace](../../openspec/changes/application-operations-workspace/proposal.md) | 按业务查入口/配置/故障；只看到有权限且真实的待办 |
+| E | 按应用运维与真实工作台 | [application-operations-workspace](../../openspec/changes/archive/2026-10-19-application-operations-workspace/proposal.md) | 按业务查入口/配置/故障；只看到有权限且真实的待办 |
 
 A、B先稳定写协议，C据此交付制品；D不改变外部业务的C端Realm协议，但交付后必须复验C的受控管理与委托续期。E使用C的真实独立应用作为案例，不创造没有消费者的管理模型。公网发布仍需先完成适用的账号安全、CI和同版候选验收。
 

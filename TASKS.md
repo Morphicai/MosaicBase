@@ -6,13 +6,12 @@
 
 Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安装/卷重建已有独立验收；当前剩余的开源资料、安全渠道、公网和同版候选范围见[主需求状态表](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)，不重复开发已交付基础。
 
-无头Shell/MF、独立参考站点、Notes用户业务和默认生产部署已完成仓库内验收，使用方式见[应用接入](docs/APPLICATIONS.md)与[自部署](docs/SELF_HOSTING.md)。仓库外独立安装、业务SDK和第二Next消费者已通过实际部署验收，接入见[开发kit](docs/DEVELOPER_KIT.md)；后续管理员会话与应用运维按下表推进。
+无头Shell/MF、独立参考站点、Notes用户业务和默认生产部署已完成仓库内验收，使用方式见[应用接入](docs/APPLICATIONS.md)与[自部署](docs/SELF_HOSTING.md)。仓库外独立安装、业务SDK和第二Next消费者已通过实际部署验收，接入见[开发kit](docs/DEVELOPER_KIT.md)；管理员会话与应用运维已闭环，剩余变更按下表推进。
 
 恢复开发先读[恢复入口](docs/public-build/EXECUTION_PLAN.md#7-恢复开发入口)和[主需求状态表](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。公开渠道、真实公网及整版候选仍按T10–T12单独验收。
 
 | 变更 | 真实剩余范围 |
 | --- | --- |
-| [应用运维与工作台](openspec/changes/application-operations-workspace/tasks.md) | 关系/CAS和运维API已完成隔离验证，诊断只读/总期限及BFF漏分发已修复；剩余单入口影响确认界面、按权限真实待办、浏览器与同版生产验收 |
 | [开源准备](openspec/changes/public-build-open-source-readiness/tasks.md) | 默认组合安全/分发材料已核验；MySQL结构、权限快照与Auth夹具CI待收口，公开私密报告渠道、公网与同版交付仍需验收 |
 | [云对象存储验证](openspec/changes/storage-cloud-provider-verification/tasks.md) | 用户决定先交付代码/环境变量；R2、Supabase S3、AWS S3与火山引擎TOS的测试桶和真实请求验证留待后续 |
 | [账号标识归属](openspec/changes/auth-account-identifier-ownership/tasks.md) | 真实多供应商 Google 原始主体/证明对照；fixture 不代替实际对照 |
