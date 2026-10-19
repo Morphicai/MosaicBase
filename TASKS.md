@@ -12,7 +12,6 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 
 | 变更 | 真实剩余范围 |
 | --- | --- |
-| [文章编辑与发布安全](openspec/changes/content-editing-publication-safety/tasks.md) | 实施中：编辑修订/快照/命令协议及隔离并发、生产源码浏览器已通过；当前Docker镜像验收和归档未完成 |
 | [词条/站点/MF配置变更安全](openspec/changes/managed-configuration-change-safety/tasks.md) | 方案已准备，未实施：资源CAS、导入差异预览/确认、语言影响及SDK显式刷新 |
 | [T17外部应用交付](openspec/changes/external-application-delivery/tasks.md) | 方案已准备，未实施：实际制品闭包、外部生成/安装、独立容器与双端MF/真实业务验收 |
 | [管理员会话与恢复](openspec/changes/admin-session-account-recovery/tasks.md) | 方案已准备，未实施：持久sid、当前/全部退出及限时受限改密；C端Realm模型保持 |

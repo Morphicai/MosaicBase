@@ -1,6 +1,6 @@
 # 业务改进方案与调研依据
 
-日期：2026-10-19。源码基准：`de78f9d`。本文是后续实施入口，不是已实现能力说明。A已进入实施，其余变更待按顺序开展；实际能力仍以[总进度](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)和源码为准。
+日期：2026-10-19。源码基准：`de78f9d`。本文是后续实施入口，不是已实现能力说明。A已闭环归档，其余变更待按顺序开展；实际能力仍以[总进度](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)和源码为准。
 
 ## 1. 目标与顺序
 
@@ -8,7 +8,7 @@
 
 | 顺序 | 业务闭环 | 实施入口 | 使用者验收出口 |
 | --- | --- | --- | --- |
-| A | 文章编辑、预览与发布安全 | [content-editing-publication-safety](../../openspec/changes/content-editing-publication-safety/proposal.md) | 两人编辑不会覆盖；预览/发布明确的内容快照；旧版本不漂移 |
+| A | 文章编辑、预览与发布安全 | [content-editing-publication-safety](../../openspec/changes/archive/2026-10-19-content-editing-publication-safety/proposal.md) | 两人编辑不会覆盖；预览/发布明确的内容快照；旧版本不漂移 |
 | B | 词条、站点与MF配置变更安全 | [managed-configuration-change-safety](../../openspec/changes/managed-configuration-change-safety/proposal.md) | 旧表单409保留输入；导入有真实差异预览；影响确认与实际SDK/C端回读 |
 | C / T17 | 外部应用、扩展包和双端MF交付 | [external-application-delivery](../../openspec/changes/external-application-delivery/proposal.md) | 仓库外安装制品、独立构建/部署、登记、真实业务、重启与停用 |
 | D | 管理员退出与恢复口令 | [admin-session-account-recovery](../../openspec/changes/admin-session-account-recovery/proposal.md) | 当前/全部会话真实撤销；临时口令只能完成限时改密 |
