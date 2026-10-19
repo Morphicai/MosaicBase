@@ -68,8 +68,14 @@ function portableColumn(column: TableColumnOptions, queryRunner: QueryRunner): T
     } else if (type === "tinyint") result.type = sqlite ? "integer" : postgres ? "smallint" : "tinyint";
     else if (type === "datetime" && postgres) result.type = "timestamp";
     else if (type === "int" && (sqlite || postgres)) result.type = "integer";
-    if (typeof result.default === "string" && /^CURRENT_TIMESTAMP(?:\(\d+\))?$/i.test(result.default)) {
-        result.default = "CURRENT_TIMESTAMP";
+    // MySQL only accepts CURRENT_TIMESTAMP(n) defaults on datetime(n) columns, which
+    // is also how @CreateDateColumn renders there; SQLite/Postgres only accept the
+    // bare keyword, so strip the precision instead.
+    const mysql = provider === "mysql" || provider === "mariadb";
+    const timestampDefault = typeof result.default === "string" ? /^CURRENT_TIMESTAMP\((\d+)\)$/i.exec(result.default) : null;
+    if (timestampDefault) {
+        if (mysql) result.precision = Number(timestampDefault[1]);
+        else result.default = "CURRENT_TIMESTAMP";
     }
     return result;
 }
