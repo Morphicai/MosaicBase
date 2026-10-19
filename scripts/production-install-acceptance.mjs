@@ -12,9 +12,10 @@ import { provisionProductionStorage } from './lib/storage-production-cases.mjs';
 import { runContentProductionCases } from './lib/content-production-cases.mjs';
 import { runConfigurationProductionCases } from './lib/configuration-production-cases.mjs';
 import { externalProductionOverlay, runExternalProductionCases } from './lib/external-production-cases.mjs';
+import { runAdminSessionProductionCases } from './lib/admin-session-production-cases.mjs';
 const root = resolve(import.meta.dirname, "..");
 const state = JSON.parse(readFileSync(process.argv[2], "utf8"));
-const acceptanceScriptHashes=Object.fromEntries(['scripts/production-install-acceptance.mjs','scripts/lib/storage-production-cases.mjs','scripts/lib/content-production-cases.mjs','scripts/lib/configuration-production-cases.mjs','scripts/lib/external-production-cases.mjs',...(state.externalApplications?['scripts/external-application-images.mjs']:[])].map(path=>[path,createHash('sha256').update(readFileSync(join(root,path))).digest('hex')]));
+const acceptanceScriptHashes=Object.fromEntries(['scripts/production-install-acceptance.mjs','scripts/lib/storage-production-cases.mjs','scripts/lib/content-production-cases.mjs','scripts/lib/configuration-production-cases.mjs','scripts/lib/external-production-cases.mjs','scripts/lib/admin-session-production-cases.mjs',...(state.externalApplications?['scripts/external-application-images.mjs']:[])].map(path=>[path,createHash('sha256').update(readFileSync(join(root,path))).digest('hex')]));
 assert(
     existsSync(join(state.artifacts, "build-complete.json")),
     "Finish the selected application images first.",
@@ -606,6 +607,7 @@ try {
     const {rowRevision: savedModuleRevision, ...savedModule} = await request('federation/modules/mosaic-site-i18n-browser');
     await request('federation/modules/mosaic-site-i18n-browser', 'PUT', { ...savedModule, expectedRevision: savedModuleRevision, name: 'Administrator-preserved translation choice' });
     const configurationProof = await runConfigurationProductionCases({request,page,origin,portalOrigin,fetch,check});
+    const adminSessionProof = await runAdminSessionProductionCases({ browser, origin, request, check, values });
     const before = await compose(["ps", "-q"]);
     await compose([
         "up",
@@ -618,6 +620,7 @@ try {
     ]);
     const after = await compose(["ps", "-q"]);
     assert.notEqual(before.stdout, after.stdout);
+    await check('retained production authentication state keeps revoked sessions invalid and the other live sid valid after complete container replacement', () => adminSessionProof.verifyPersistent());
     if (externalProof) await check('external Next SSR/browser MF and business-owned data survive retained-volume replacement of the complete Compose stack', () => externalProof.verifyPersistent());
     if (storageProof) await check('retained SQLite, Local marker and RustFS volumes preserve saved policy, private access and actual SDK results after container replacement', () => storageProof.verifyPersistent());
     await check('retained production volumes preserve content revisions, original command receipts and fixed preview snapshots after container replacement', () => contentProof.verifyPersistent());

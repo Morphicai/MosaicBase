@@ -104,6 +104,7 @@ export async function runExternalProductionCases({ external, page, browser, orig
   const auth = { Authorization: 'Bearer ' + session.token, Origin: origin };
   const api = clientContext.request;
   let published, personal;
+  const revokedAdminDelegations = [];
   await check('external controlled management creates drafts, preserves failed input, publishes escaped content and supports update and deletion', async () => {
     await frame.locator('#title').fill('Independent publication');
     await frame.locator('#body').fill('Owned data <script>window.leaked=true</script>');
@@ -152,7 +153,10 @@ export async function runExternalProductionCases({ external, page, browser, orig
         const child = (await childResponse.json()).token; values.push(child);
         assert.equal((await readonly.request.get(adminPath, { headers: { Authorization: 'Bearer ' + child, Origin: origin } })).status(), 200);
         const logout = await readonly.request.delete(origin + '/api/session', { headers: { Origin: origin } }); assert.equal(logout.status(), 200); assert.equal((await logout.json()).revocation, 'confirmed');
-        for (const token of [delegated, child]) assert.equal((await readonly.request.get(adminPath, { headers: { Authorization: 'Bearer ' + token, Origin: origin } })).status(), 403);
+        for (const token of [delegated, child]) {
+          assert.equal((await readonly.request.get(adminPath, { headers: { Authorization: 'Bearer ' + token, Origin: origin } })).status(), 403);
+          revokedAdminDelegations.push(token);
+        }
         assert.equal((await readonly.request.post(origin + '/api/embed/' + key + '-admin/session', { headers: { Origin: origin, Cookie: 'mosaic_admin_session=' + parent }, data: {} })).status(), 401);
       });
     } finally { await readonly.close(); }
@@ -260,6 +264,7 @@ export async function runExternalProductionCases({ external, page, browser, orig
     assert.equal(saved.title, personal.title); assert.equal(saved.body, personal.body);
   });
   const verifyPersistent = async () => {
+    for (const token of revokedAdminDelegations) assert.equal((await page.request.get(adminPath, { headers: { Authorization: 'Bearer ' + token, Origin: origin } })).status(), 403);
     const saved = (await (await api.get(portalOrigin + '/api/' + scope + '/mine/' + personal.id)).json()).item;
     assert.equal(saved.body, personal.body);
     assert((await fetch(portalOrigin + '/' + scope).then(r => r.text())).includes(published.title));
