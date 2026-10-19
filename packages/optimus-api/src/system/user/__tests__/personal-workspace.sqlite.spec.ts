@@ -48,7 +48,7 @@ describe("personal account and credential lifecycle on actual SQLite", () => {
         expect(result.status).toBe(200); expect(result.body.code).toBe(200);
         const me = await api().get("/api/user/me").set("Authorization", memberToken);
         expect(me.body.data).toMatchObject({ account: member.account, fullName: "Updated member", email: "", phoneNum: "+44 12345678", type: 1, perms: [] });
-        for (const key of ["salt", "password", "credentialVersion"]) expect(me.body.data).not.toHaveProperty(key);
+        for (const key of ["salt", "password", "credentialVersion", "mustChangePassword", "temporaryPasswordExpiresAt"]) expect(me.body.data).not.toHaveProperty(key);
         const unchanged = await api().get("/api/user/me").set("Authorization", ownerToken); expect(unchanged.body.data).toEqual(owner.body.data);
         expect((await api().get("/api/user/list").set("Authorization", memberToken)).status).toBe(403);
     });

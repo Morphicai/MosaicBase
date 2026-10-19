@@ -91,7 +91,7 @@ T09 完整跨实例备份恢复按用户决定延期；A-08 的容器持久化�
 
 先建立产品叙述和基础文档，再通过真实接入发现缺口。应用是独立运行单元，package是构建时依赖，不能以包可导入证明应用可集成。C端首版使用统一站点路径打开独立Zone页面，复用已交付路由能力；完整module微前端仍按原未完成变更记录。
 
-T14/T15交付与验收见主需求总表；T16的[需求](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/proposal.md)、[方案](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md)、[实施计划](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/implementation-plan.md)和[任务记录](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/tasks.md)已归档，仓库内六阶段已交付，生产证据见[验收记录](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)。T17的本地制品、外部业务SDK/Next消费者和独立容器验收已交付，接入见[开发kit](../DEVELOPER_KIT.md)。管理员会话与应用运维继续按当前待办推进。整体状态只更新主需求总表。T10剩余公开渠道与T11/T12的域名、HTTPS、只读演示和同版发布验收继续有效。
+T14/T15交付与验收见主需求总表；T16的[需求](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/proposal.md)、[方案](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md)、[实施计划](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/implementation-plan.md)和[任务记录](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/tasks.md)已归档，仓库内六阶段已交付，生产证据见[验收记录](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)。T17的本地制品、外部业务SDK/Next消费者和独立容器验收已交付，接入见[开发kit](../DEVELOPER_KIT.md)。管理员会话撤销与受限恢复已完成[验收归档](../../openspec/changes/archive/2026-10-19-admin-session-account-recovery/verification.md)，下一阶段按[应用运维与工作台](../../openspec/changes/application-operations-workspace/tasks.md)推进。整体状态只更新主需求总表。T10剩余公开渠道与T11/T12的域名、HTTPS、只读演示和同版发布验收继续有效。
 
 ## 7. 恢复开发入口
 

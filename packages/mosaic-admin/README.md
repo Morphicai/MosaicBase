@@ -123,13 +123,13 @@ mx-env run --no-global -- pnpm --filter @mosaic-base/admin test:setup
 
 ## 个人账户
 
-`GET/PUT /api/me` 只读写当前主体的安全资料；更新仅允许 fullName/email/phoneNum，不接受用户ID、角色、状态或凭据字段。`POST /api/me/password` 校验旧口令，新口令8–128字符且原样传递；成功清除当前Cookie并要求登录。Core版本化迁移保留现有账号，旧开发会话需要重新登录。
+`GET/PUT /api/me` 只读写当前主体的安全资料；更新仅允许 fullName/email/phoneNum，不接受用户ID、角色、状态或凭据字段。`POST /api/me/password` 校验旧口令，新口令至少8个字符、最多72个UTF-8字节且原样传递；成功撤销旧身份、清除当前Cookie并要求登录。Core版本化迁移保留现有账号，无sid旧管理身份需要重新登录。
 
 ```sh
 MOSAIC_ACCEPTANCE_PHASE=account MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-global -- pnpm --filter @mosaic-base/admin test:e2e
 ```
 
-这是管理员自身的维护能力，不加入面向C端用户的AuthSDK。受控服务器密码恢复仍通过部署者权限执行；普通退出不声称跨设备注销。
+这是管理员自身的维护能力，不加入面向C端用户的AuthSDK。当前退出只撤销当前sid；个人页面“退出全部设备”撤销本账号全部已有管理身份。受控服务器密码恢复通过部署者权限执行，并只授予限时改密会话。
 
 ## 运营账号与权限
 

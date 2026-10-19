@@ -24,7 +24,7 @@
 
 | 范围 | 已实现与已有验证 | 未完成或尚缺证据 |
 | --- | --- | --- |
-| Setup、登录与权限工作区 | 创建站点/首个管理员、验证码登录、HttpOnly会话、导航、退出和故障处理；有完整Core/临时SQLite/浏览器证据 | Setup production进程、正常验证码与重启已有新验收；Docker/Compose空卷及卷重建已有当前验收；公网HTTPS/origin和完整首次使用引导另验；改密/重置可撤销旧身份，普通退出只清当前浏览器Cookie |
+| Setup、登录与权限工作区 | 创建站点/首个管理员、计算挑战、独立持久管理会话、当前/全部退出及限时受限改密；有隔离Core/SQLite/生产浏览器和MySQL/Redis证据 | 管理会话的默认/可选Redis容器、卷重建及T17嵌入已验收，范围见[主需求表](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)；公网HTTPS/origin和完整首次使用引导另验；C端Realm会话模型保持独立 |
 | 分类、文章、发布与预览 | [内容安全闭环](../../openspec/changes/archive/2026-10-19-content-editing-publication-safety/verification.md)：分类/Tiptap、文章CAS、追加内容快照、明确版本发布、固定授权预览、原命令回执和译文单命令；真实SDK/SSR及无Redis容器/保留卷 | 完整历史管理/差异高亮界面和定时调度产品流程尚未交付 |
 | 媒体库与选择器 | [当前闭环](../../openspec/changes/archive/2026-10-15-public-build-media-closure/verification.md)：local真实落盘/缩略图、公开/私有授权、复制降级、MP3/WebM、失败恢复、文章SDK/匿名图片、引用保护及完整Core重启字节一致 | Docker卷重建/字节已验，云存储与完整备份恢复另验；音视频编码依赖浏览器，PDF/其他提供打开或下载 |
 | 站点、官网博客与SEO | [配置安全闭环](../../openspec/changes/archive/2026-10-19-managed-configuration-change-safety/verification.md)：通用品牌/SEO/语言、编辑基线、语言影响签名确认与比较/明确采用，真实SDK/匿名页面及同版容器重建 | 固定导航/页脚；站点文案停用后不会自动恢复；公网/额外CPU另验 |
