@@ -1,8 +1,8 @@
 # SDK 接入入口
 
-产品名称为Mosaic Base，自有包名统一使用`@mosaic-base/*`。包名与SDK导出/运行协议分开：现有Optimus类/工厂名仍按真实导出使用，剩余迁移见[技术标识](NAMING.md)。当前以本仓库workspace和实际构建制品为接入来源，不能假设目标版本已发布到公共npm。仓库外应用与package的完整安装/部署交付另见主需求T17，本页不宣称该流程已验收。
+产品名称为Mosaic Base，自有包名统一使用`@mosaic-base/*`。包名与SDK导出/运行协议分开：现有Optimus类/工厂名仍按真实导出使用，剩余迁移见[技术标识](NAMING.md)。当前以本仓库workspace和实际构建制品为接入来源，不能假设目标版本已发布到公共npm。仓库外应用与package通过[开发kit](DEVELOPER_KIT.md)独立安装、构建和部署，不借用平台源码或node_modules。
 
-仓库外安装可使用[开发kit](DEVELOPER_KIT.md)。其首批内部闭包包含Shell、AuthSDK/AuthUI、ClientSDK、ServerSDK、admin-embed以及brand/site-contract/permission；platform-client不在该首批闭包。生成业务SDK和第二个Next消费者有独立构建检查，最终容器与真实MF流程按T17继续验收。
+仓库外安装可使用[开发kit](DEVELOPER_KIT.md)。其首批内部闭包包含Shell、AuthSDK/AuthUI、ClientSDK、ServerSDK、admin-embed以及brand/site-contract/permission；platform-client不在该首批闭包。生成业务SDK和第二个Next消费者具有独立构建与实际容器/MF验收，范围见开发kit交付矩阵。
 
 | 能力 | 包与当前用法 | 调用环境 |
 | --- | --- | --- |
@@ -40,12 +40,12 @@ pnpm --filter @mosaic-base/reference-site test:documentation
 - 公开文档内容、侧栏、搜索与页内目录共用[双语目录](../packages/mosaic-site/src/components/docs/content.ts)。新增页面要同步该目录，不另维护虚假搜索数据。
 - 文档默认英文，通过`?locale=zh-CN`或`?locale=en-US`选择；文档语言与文章/站点语言配置分别管理。
 - 文章和站点SDK只合并在途读取；词条SDK默认TTL60秒。后台保存不自动向所有已打开应用推送，详见[词条指南](TRANSLATIONS.md)。
-- 文档覆盖已交付Shell/MF、Zone/Notes用户流程与Skill；仓库外制品/部署按T17另验，不把workspace接线写成公共npm交付。
+- 文档覆盖已交付Shell/MF、Zone/Notes用户流程与Skill；仓库外制品/部署使用开发kit；公共npm发布与本地制品交付分别管理。
 
 ## Shell / MF 接入
 
 独立[Mosaic Shell](../packages/shell/README.md)及[最小Next消费者](../examples/mosaic-shell/README.md)提供基础宿主、分端MF、结构化HTTP/storage和真实词条。P2后台登记/应用映射与正式bootstrap已接通，管理权限、Node服务授权/owner和公开投影分别校验。业务通过能力名称取得SDK，React使用预加载/useSdk，示例包含真实SSR/CSR。
 
-当前参考站点与 Portal 的职责已分离，部署及完整能力验收按[T16任务](../openspec/changes/archive/2026-10-17-headless-capability-foundation/tasks.md)推进。领域SDK须注入HTTP契约，基础HTTP无固定认证刷新；Auth MF支持真实平台登录、请求级SSR、可写边界续期、退出与身份范围重建，AuthUI显式接收所选实例。独立参考站点已验证 SSR、内容、媒体、文档和跨标签页退出；Notes Zone 用户流程也已通过独立验收，标准生产组合见[自部署指南](SELF_HOSTING.md)，云端与仓库外交付单独验证。
+当前参考站点与 Portal 的职责已分离，部署及完整能力验收按[T16任务](../openspec/changes/archive/2026-10-17-headless-capability-foundation/tasks.md)推进。领域SDK须注入HTTP契约，基础HTTP无固定认证刷新；Auth MF支持真实平台登录、请求级SSR、可写边界续期、退出与身份范围重建，AuthUI显式接收所选实例。独立参考站点已验证 SSR、内容、媒体、文档和跨标签页退出；Notes Zone 用户流程也已通过独立验收，标准生产组合见[自部署指南](SELF_HOSTING.md)，仓库外交付使用开发kit，公网与额外云端组合仍单独验证。
 
 独立[Notes参考](../examples/mosaic-notes/README.md#select-the-shell-and-mf-capabilities)提供业务自有`notes.personal` MF、类型补充和用户CRUD消费；browser明确带同源凭据，Node按请求传递access Cookie，后端独立验证项目/用户归属。新增领域能力不要求修改Shell或Core业务路由。

@@ -9,7 +9,7 @@
     "the business SDK is a genuine installable package carrying its factory, public types, license and both MF distributions",
     "a second independent Next project installs the business SDK tarball and builds strict SSR/client declarations without platform configuration"
   ],
-  "sourceCommit": "ce80bb58f1d6fffaa5ba854dd3a8f178772a9588",
+  "sourceCommit": "4c3a3bbb4871fad2af4dc9118d7adcfda63b3f1a",
   "sourceDirty": false,
   "packages": [
     {
@@ -81,6 +81,7 @@
     "containerNodeImage": "node:22.23.3-alpine",
     "consumerTypescript": "6.0.3"
   },
-  "sdkTarballSha256": "c5ec2b44e349c0e3ebee867c512beed034e4068944c935b46cf98a282c0fe673",
-  "scope": "Standalone artifact installation/types/native entries, distributed application generation/model/build/SDK packaging and a second Next production build; remote execution and container business acceptance remain separate."
+  "sdkTarballSha256": "da09b58bad32c4e88d2d3d69ed7ae1750466247519e01e983049da31ff8f3f9a",
+  "scope": "Standalone artifact installation/types/native entries, distributed application generation/model/build/SDK packaging and a second Next production build; remote execution and container business acceptance remain separate.",
+  "applicationModelAndInfrastructureTests": 6
 }

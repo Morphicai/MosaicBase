@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | A | 文章编辑、预览与发布安全 | [content-editing-publication-safety](../../openspec/changes/archive/2026-10-19-content-editing-publication-safety/proposal.md) | 两人编辑不会覆盖；预览/发布明确的内容快照；旧版本不漂移 |
 | B | 词条、站点与MF配置变更安全 | [managed-configuration-change-safety](../../openspec/changes/archive/2026-10-19-managed-configuration-change-safety/proposal.md) | 旧表单409保留输入；导入有真实差异预览；影响确认与实际SDK/C端回读 |
-| C / T17 | 外部应用、扩展包和双端MF交付 | [external-application-delivery](../../openspec/changes/external-application-delivery/proposal.md) | 仓库外安装制品、独立构建/部署、登记、真实业务、重启与停用 |
+| C / T17 | 外部应用、扩展包和双端MF交付 | [external-application-delivery](../../openspec/changes/archive/2026-10-19-external-application-delivery/proposal.md) | 仓库外安装制品、独立构建/部署、登记、真实业务、重启与停用 |
 | D | 管理员退出与恢复口令 | [admin-session-account-recovery](../../openspec/changes/admin-session-account-recovery/proposal.md) | 当前/全部会话真实撤销；临时口令只能完成限时改密 |
 | E | 按应用运维与真实工作台 | [application-operations-workspace](../../openspec/changes/application-operations-workspace/proposal.md) | 按业务查入口/配置/故障；只看到有权限且真实的待办 |
 

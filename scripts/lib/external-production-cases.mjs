@@ -30,7 +30,11 @@ export async function runExternalProductionCases({ external, page, browser, orig
   const descriptors = [rewrite(primary.primary), rewrite(primary.admin), JSON.parse(JSON.stringify(reader).replaceAll('http://127.0.0.1:REPLACE_PORT', 'http://reader:8187'))];
   const moduleKeys = {};
   const delay = ms => new Promise(yes => setTimeout(yes, ms));
-  const eventually = async action => { let failure; for (let i = 0; i < 70; i++) { try { return await action(); } catch (error) { failure = error; await delay(1000); } } throw failure; };
+  const eventually = async (action,attempts=70) => { let failure; for (let i = 0; i < attempts; i++) { try { return await action(); } catch (error) { failure = error; await delay(1000); } } throw failure; };
+  const restartConsumer=async()=>{
+    await compose(['restart','reader']);
+    await compose(['up','-d','--no-build','--wait','--wait-timeout','120','reader']);
+  };
   const privateNode = '/_mosaic/mf/node/';
   const nodeGet = async (service, path, expected, headers = {}) => {
     const result = await compose(['exec', '-T', 'core', 'node', '-e', `fetch(${JSON.stringify('http://' + service + path)},{headers:${JSON.stringify(headers)}}).then(r=>{if(r.status!==${expected})throw Error('Expected ${expected}, received '+r.status)}).catch(e=>{console.error(e.message);process.exit(1)})`]);
@@ -209,16 +213,20 @@ export async function runExternalProductionCases({ external, page, browser, orig
   }
   await check('missing Node manifest and missing browser export fail explicitly and recover after repairing the selected mapping', async () => {
     const originalNode = await updateModule('node', { entry: 'http://journal:8186' + privateNode + 'missing/mf-manifest.json' });
-    await compose(['restart', 'reader']);
+    await restartConsumer();
     await eventually(async () => assert((await (await api.get(readerUrl)).text()).includes('Capability unavailable')));
-    await updateModule('node', originalNode); await compose(['restart', 'reader']);
+    await updateModule('node', originalNode); await restartConsumer();
+    await eventually(()=>verifyConsumer(),3);
     const originalBrowser = await updateModule('browser', { expose: './missing-sdk' });
-    await compose(['restart', 'reader']);
+    await restartConsumer();
     const tab = await clientContext.newPage();
-    try { await tab.goto(readerUrl); await tab.getByRole('alert').getByText('Capability or session unavailable. Reload after restoring the service or signing in.', { exact: true }).waitFor(); }
-    finally { await tab.close(); }
-    await updateModule('browser', originalBrowser); await compose(['restart', 'reader']);
-    await eventually(() => verifyConsumer());
+    try { const response=await tab.goto(readerUrl);assert.equal(response.status(),200,'Wait for the restarted Next host before checking the missing export');await tab.getByRole('alert').getByText('Capability or session unavailable. Reload after restoring the service or signing in.', { exact: true }).waitFor(); }
+    finally {
+      writeFileSync(join(artifacts,'external-missing-export-state.json'),JSON.stringify({text:await tab.locator('main').innerText({timeout:1000}).catch(()=>''),browserExpose:(await fetch(portalOrigin+'/api/public/shell/'+consumer.key+'/bootstrap').then(response=>response.json())).data?.modules?.[moduleKeys[consumer.key+':records:browser']]?.expose},null,2));
+      await tab.screenshot({path:join(artifacts,'external-missing-export-state.png'),fullPage:true}).catch(()=>{});await tab.close();
+    }
+    await updateModule('browser', originalBrowser); await restartConsumer();
+    await eventually(() => verifyConsumer(),3);
   });
   await check('retained business volume survives an independently built application update and explicit MF mapping replacement', async () => {
     const overlay = JSON.parse(readFileSync(overrides, 'utf8'));
@@ -232,7 +240,7 @@ export async function runExternalProductionCases({ external, page, browser, orig
     }
     const { rowRevision, ...selection } = app;
     await request('federation/applications/' + consumer.key, 'PUT', { ...selection, expectedRevision: rowRevision });
-    await compose(['restart', 'reader']); await verifyConsumer(' [MF v2]');
+    await restartConsumer(); await verifyConsumer(' [MF v2]');
     const saved = (await (await api.get(portalOrigin + '/api/' + scope + '/mine/' + personal.id)).json()).item;
     assert.equal(saved.title, personal.title); assert.equal(saved.body, personal.body);
   });

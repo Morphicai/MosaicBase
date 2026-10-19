@@ -12,7 +12,7 @@
 | 账号与治理 | Setup、账号/角色、认证接入、服务登记/启停与受控嵌入管理 |
 | 应用开发 | 业务、认证和服务端 SDK，独立持久化 Notes 示例与应用开发 Skill |
 
-首次公开 alpha 尚未发布，仓库当前仍为私有。已验收的默认生产组合为 Linux arm64、Node 22、SQLite、本地媒体存储与数据库认证状态，Redis为可选后端。独立Shell/MF、参考站点与Notes用户流程已交付；仓库外应用/package交付与公开发布仍单独推进，具体状态见[交付范围](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。
+首次公开 alpha 尚未发布，仓库当前仍为私有。已验收的默认生产组合为 Linux arm64、Node 22、SQLite、本地媒体存储与数据库认证状态，Redis为可选后端。独立Shell/MF、参考站点与Notes用户流程已交付；仓库外应用/package可使用[本地开发kit](docs/DEVELOPER_KIT.md)，公开发布仍单独推进，具体状态见[交付范围](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。
 
 ## 自部署
 

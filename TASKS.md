@@ -6,13 +6,12 @@
 
 Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安装/卷重建已有独立验收；当前剩余的开源资料、安全渠道、公网和同版候选范围见[主需求状态表](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)，不重复开发已交付基础。
 
-无头Shell/MF、独立参考站点、Notes用户业务和默认生产部署已完成仓库内验收，使用方式见[应用接入](docs/APPLICATIONS.md)与[自部署](docs/SELF_HOSTING.md)。后续较大改造为[外部应用/package/MF交付](docs/public-build/tasks/17-external-developer-extension.md)，不把workspace示例当作仓库外安装/部署证明。
+无头Shell/MF、独立参考站点、Notes用户业务和默认生产部署已完成仓库内验收，使用方式见[应用接入](docs/APPLICATIONS.md)与[自部署](docs/SELF_HOSTING.md)。仓库外独立安装、业务SDK和第二Next消费者已通过实际部署验收，接入见[开发kit](docs/DEVELOPER_KIT.md)；后续管理员会话与应用运维按下表推进。
 
 恢复开发先读[恢复入口](docs/public-build/EXECUTION_PLAN.md#7-恢复开发入口)和[主需求状态表](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。公开渠道、真实公网及整版候选仍按T10–T12单独验收。
 
 | 变更 | 真实剩余范围 |
 | --- | --- |
-| [T17外部应用交付](openspec/changes/external-application-delivery/tasks.md) | 实施中：SDK制品、外部生成、独立SDK包与第二Next生产构建已验证；剩余最终容器、双端MF/真实业务与更新停用验收 |
 | [管理员会话与恢复](openspec/changes/admin-session-account-recovery/tasks.md) | 方案已准备，未实施：持久sid、当前/全部退出及限时受限改密；C端Realm模型保持 |
 | [应用运维与工作台](openspec/changes/application-operations-workspace/tasks.md) | 方案已准备，未实施：显式应用关联、单条目配置保护、阶段诊断和按权限的真实待办 |
 | [开源准备](openspec/changes/public-build-open-source-readiness/tasks.md) | 默认组合安全/分发材料已核验；MySQL结构、权限快照与Auth夹具CI待收口，公开私密报告渠道、公网与同版交付仍需验收 |

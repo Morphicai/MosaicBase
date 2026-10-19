@@ -44,11 +44,13 @@ pnpm build
 
 SDK package提供类型，运行时通过Shell选定MF取得`journal.records`能力，不静态创建默认业务实例。SSR按请求创建Shell、传入当前用户Cookie并dispose；浏览器主体变化时清理旧快照和请求结果。Next消费者固定自己的TypeScript工具链，保留严格声明检查；业务SDK使用kit中的SDK构建工具链，两者不要求使用同一个编译器版本。
 
+消费者模板采用同一参考RecordsSdk契约。更换业务模型时同步自己的SDK声明、能力名和消费页面；它不自动推断任意npm包的业务接口。
+
 选择`platform.storage`时，宿主需要传入storageArea适配器。浏览器模板使用localStorage，由Shell按app/realm/user隔离；Auth切换主体时仍需清理旧用户范围，不能省略适配器或绕过清理。Node模板未选择该能力，不依赖浏览器存储。
 
 ## 部署和登记
 
-生成项目包含Dockerfile、排除私有文件的.dockerignore和registration.json。先生成自己的lock，再docker build。业务容器持久化`/data`；子应用原始端口仅放私网。Next使用自定义server验证Gateway签名，不与Next standalone输出混用；镜像保留生产MF运行依赖。当前仓库外最终镜像/MF业务流程仍按[T17实施清单](../openspec/changes/external-application-delivery/tasks.md)验收，构建通过不等于该项已闭环。
+生成项目包含Dockerfile、排除私有文件的.dockerignore和registration.json。先生成自己的lock，再docker build。业务容器持久化`/data`；子应用原始端口仅放私网。Next使用自定义server验证Gateway签名，不与Next standalone输出混用；镜像保留生产MF运行依赖。实际安装、最终镜像、MF业务、保留卷重建和更新停用已验证，交付边界见[验收](../openspec/changes/archive/2026-10-19-external-application-delivery/verification.md)。
 
 Next页面在渲染前为本次请求创建CSP nonce，同时设置请求与响应策略，让Next给水合脚本添加nonce；script-src不允许任意内联脚本。MF脚本沿可信脚本的strict-dynamic加载，manifest/API连接允许当前应用公开MF映射的来源。独立chunk/API来源有变化时调整应用自己的策略，不放宽Core的API策略。不能仅因SSR HTML包含记录就认定浏览器已完成水合和MF执行。
 
@@ -63,3 +65,17 @@ Next页面在渲染前为本次请求创建CSP nonce，同时设置请求与响�
 保存地址不等于实际加载成功。缺失manifest/export应明确失败；修改映射后完整刷新浏览器、重启Node宿主，再验证真实用户CRUD与双用户隔离。页面与API通配路由、opaque管理、续期和停用规则继续使用[应用接入指南](APPLICATIONS.md)。
 
 完整制品/生成/独立安装/编译检查：`node scripts/developer-kit-acceptance.mjs`。该检查不需要体验环境或云凭据，不代替独立容器的运行验收。
+
+## 交付矩阵
+
+| 内容 | 当前范围 |
+| --- | --- |
+| 平台包 | Shell、AuthSDK/AuthUI、ClientSDK、ServerSDK、admin-embed及brand/site-contract/permission，共9包；platform-client另行构建 |
+| 自有业务SDK | 独立package、真实tarball、类型补充、注入HTTP的工厂与browser/Node MF |
+| 使用方 | 仓库外业务应用与独立Next消费者，拥有自己的安装、锁、生产构建和容器 |
+| 运行 | Zone/API/受控管理、SSR/CSR与请求身份隔离、缺模块/导出失败及显式恢复 |
+| 更新 | 自有镜像与MF构建、手动映射替换、浏览器刷新/Node重启、保留业务卷与停用隔离 |
+| 已验环境 | 本地双HTTPS、Linux arm64、Node22、SQLite/Local、默认无Redis；消费者无持久业务数据 |
+| 另行范围 | 公共npm/镜像发布、用户服务器/公网Zeabur、额外运行组合及真实云授权，不由本次本地验收代替 |
+
+制品检查可执行`node scripts/developer-kit-acceptance.mjs`。维护者需要完整隔离验收时，先运行`node scripts/build-cms-images.mjs`，再将实际输出的项目目录和平台build-state传给`node scripts/external-application-images.mjs`，最后对生成的external build-state运行`node scripts/production-install-acceptance.mjs`。脚本只使用自己的临时环境和凭据，清理本轮容器/卷，保留脱敏报告。

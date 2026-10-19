@@ -1,0 +1,151 @@
+{
+  "checks": [
+    "default Compose declares exactly Core, Portal and Admin with no infrastructure service",
+    "missing production configuration fails with key names before creating containers",
+    "core image has non-root runtime, required modules and no local environment/database sentinels",
+    "portal image has non-root runtime, required modules and no local environment/database sentinels",
+    "admin image has non-root runtime, required modules and no local environment/database sentinels",
+    "fresh production Compose is healthy with actual migrations and no installation record",
+    "production administration does not inject a localhost Harness connection",
+    "empty-volume Setup creates a self-chosen administrator and closes installation",
+    "production failure threshold requires a real calculation proof",
+    "real calculation login returns a safe authenticated administrator without fixed test credentials",
+    "production service probes use configured container addresses and internal authentication",
+    "the production local adapter reports actual storage health",
+    "production local uploads generate real public and protected thumbnails",
+    "candidate publication protects referenced originals in the deployed storage locations from deletion",
+    "production content and real public media reach anonymous SDK/SSR consumers while private media stays protected",
+    "same production admin image uses its runtime public origin for a real authorized draft preview",
+    "production bilingual documentation describes the delivered Shell, Notes and split MF deployment",
+    "candidate content commands reject missing and stale publication inputs without switching public bytes",
+    "candidate retries return original creation/save acknowledgements and preserve a newer draft",
+    "candidate preview binds exact snapshot and language while normal anonymous reads retain their public version",
+    "candidate explicit publication switches to the confirmed snapshot",
+    "candidate translation creation chooses a slug once and replays the confirmed source snapshot without publishing it",
+    "production browser consumes selected Auth MF for real password login and safe identity",
+    "external images preserve runtime dependencies, run without root, and publish no raw backend ports",
+    "registered external services fetch their declarations and install their own model with no Core business routes",
+    "external controlled management creates drafts, preserves failed input, publishes escaped content and supports update and deletion",
+    "an actual read-only operator can enter the external management page but cannot write its data",
+    "external browser MF performs real private CRUD; a second identity cannot read, modify or delete another user records",
+    "the second independent Next container executes the installed business SDK via selected Node MF and browser MF",
+    "concurrent SSR requests keep actual users isolated and anonymous clients receive no private snapshot",
+    "missing Node manifest and missing browser export fail explicitly and recover after repairing the selected mapping",
+    "retained business volume survives an independently built application update and explicit MF mapping replacement",
+    "stopping or disabling the external business closes its old entries without taking down the main site",
+    "browser bootstrap and MF chunks use public HTTPS paths; Node distributions stay on the private Core network",
+    "candidate images enforce captured word/site/MF revisions and signed language confirmation",
+    "external Next SSR/browser MF and business-owned data survive retained-volume replacement of the complete Compose stack",
+    "retained production volumes preserve content revisions, original command receipts and fixed preview snapshots after container replacement",
+    "retained production volumes preserve word/site/MF control revisions and administrator-selected mappings; signed confirmation and stale-write rejection survive replacement",
+    "recreated production containers preserve administrator settings translations published version and exact image bytes"
+  ],
+  "baseCommit": "9254b186cf27020d5335d99dd3d6fb0b0641f787",
+  "patchHashes": {},
+  "acceptanceScriptHashes": {
+    "scripts/production-install-acceptance.mjs": "b47cadb5eb423ae0d8c67857337c3de38f47cc6ab90cdcef97ae7845843c27d8",
+    "scripts/lib/storage-production-cases.mjs": "93615b4184004c7f5801aff698f4b1522a63e5dc39fcaa97ad24d526207d4b8c",
+    "scripts/lib/content-production-cases.mjs": "6268ffd56b8b4fda3b387b47c6395b913f3a360728ac8a012d57a1236e3515d6",
+    "scripts/lib/configuration-production-cases.mjs": "8de410a7dffa580c96ed93ee29441b333d4eb198e82e1a90e5bea193b537b523",
+    "scripts/lib/external-production-cases.mjs": "42b61e2adf02d80aeb94be2be54221637060e1ebee6ff5aa1884edfe6e0e9356",
+    "scripts/external-application-images.mjs": "a1dc24b04850fa63a2a5ca9c5076cecdad8dbb0fc35362d181a3e96ea00be4bf"
+  },
+  "imagePrefix": "mosaic-acceptance-8b860c91",
+  "composeProject": "mosaic-install-230bfae5",
+  "platform": "linux/arm64",
+  "database": "sqlite",
+  "storage": "local",
+  "testBypass": false,
+  "debugConnections": [],
+  "ingress": "Two local HTTPS origins through isolated reverse proxies and a test-only trusted certificate; not a public Zeabur deployment",
+  "withNotes": false,
+  "externalApplications": {
+    "sourceCommit": "4c3a3bbb4871fad2af4dc9118d7adcfda63b3f1a",
+    "sourceDirty": false,
+    "images": {
+      "journal": {
+        "image": "mosaic-external-f9e18b29-journal:local",
+        "id": "sha256:104b6d5cb9bf13b540c9645da0476e93a333076860fb9967d157c557c8007ada"
+      },
+      "reader": {
+        "image": "mosaic-external-f9e18b29-reader:local",
+        "id": "sha256:1ef0df913122e1bead4143d4cb834511b0e62df84af19c25775dc18920f42377"
+      },
+      "journal-v2": {
+        "image": "mosaic-external-f9e18b29-journal-v2:local",
+        "id": "sha256:e7dd740d3ab392306c700ee694e91db56efb52e924d832a394f6595e84aa90a3"
+      }
+    },
+    "toolchain": {
+      "node": "22.22.1",
+      "pnpm": "9.15.4",
+      "next": "16.3.8",
+      "react": "19.2.3",
+      "react-dom": "19.2.3",
+      "webpack": "5.102.1",
+      "typescript": "5.8.3",
+      "@types/node": "22.20.1",
+      "@types/react": "19.2.7",
+      "@types/react-dom": "19.2.3",
+      "containerNodeImage": "node:22.23.3-alpine",
+      "consumerTypescript": "6.0.3"
+    },
+    "hashes": {
+      "journal/Dockerfile": "253889d9165b6217d4a5dc62a066a82b02b8034de15f715451b4296943f85eb2",
+      "journal/package.json": "baf5044e5665b263bc8fa0f59a1e9db06e3510c7c1e301ecfc971c59f4f4eb8a",
+      "journal/pnpm-lock.yaml": "19e20fb7ea46c306ba071b694b327e3e4f2469421e8da11211c6306119968a3e",
+      "reader/Dockerfile": "e859f7e31f1270bdc4b73a9608ba9756f1877a542d77d7900d0f28978b94ddc7",
+      "reader/package.json": "1d767d7061ed73d8faf560e3c5324e1fa283721d39a42466db5ddcc2bd770c4c",
+      "reader/pnpm-lock.yaml": "80e69657c68473dec4fdce0debb6c86fc95f0008380c8ebb82af063815a2f814"
+    },
+    "kitPackages": [
+      {
+        "name": "@mosaic-base/shell",
+        "sha256": "f2422896208df5c6ea7bff914f833e375ab68da0baef8a572aa65797676a90dd"
+      },
+      {
+        "name": "@mosaic-base/auth-sdk",
+        "sha256": "154b8c881aa034e9c8547b87599c657c7e754de39d89bdd1bbd5751b5e06ac4d"
+      },
+      {
+        "name": "@mosaic-base/auth-ui",
+        "sha256": "1c00758ee75bab12df563024e69527979dd43c2b073b380fab64899c18ce7142"
+      },
+      {
+        "name": "@mosaic-base/brand",
+        "sha256": "90fd3479738ff98fddb111f40812e3eb8241f902f7e32dd66988a16ae6deb4dd"
+      },
+      {
+        "name": "@mosaic-base/site-contract",
+        "sha256": "6fe937e4b1c19fb3de908079b9fd4460c20816c6ba717c40553651c2bec7e98e"
+      },
+      {
+        "name": "@mosaic-base/client-sdk",
+        "sha256": "55c188def08a3c7e68efb8108f105af7979f18492712eb11b75866b6e421f2a5"
+      },
+      {
+        "name": "@mosaic-base/permission",
+        "sha256": "3bb728ab55659484c5bbd9a21f485312ccbf679b82fba90f131b66247c6d9aab"
+      },
+      {
+        "name": "@mosaic-base/server-sdk",
+        "sha256": "7f404732d430b0d06acaf2c513206b9d4daf3e834a44567a5faa8d5583bcb3f6"
+      },
+      {
+        "name": "@mosaic-base/admin-embed",
+        "sha256": "24628e21b698ee9486dd273bdf7a0f0364dc88dcb849af9e9362a10bd4b1ea0b"
+      }
+    ]
+  },
+  "reusedPlatformImages": [
+    "sha256:0f23f723be59142d02b5a074c5636c021ec0cf69c716d15e8f2fbf1c861fd054",
+    "sha256:70a9ae5ac2787eb0a322992e2db7bcd90cd1aa7173305cc21d874975e5947c0d",
+    "sha256:6eac85066d88469f9264008433f32266d4f537cd7dd4d39b490427237ec46d3e"
+  ],
+  "redis": false,
+  "images": [
+    "sha256:0f23f723be59142d02b5a074c5636c021ec0cf69c716d15e8f2fbf1c861fd054",
+    "sha256:70a9ae5ac2787eb0a322992e2db7bcd90cd1aa7173305cc21d874975e5947c0d",
+    "sha256:6eac85066d88469f9264008433f32266d4f537cd7dd4d39b490427237ec46d3e"
+  ]
+}

@@ -34,6 +34,10 @@
 - **WHEN** 外部Next宿主外置Node MF依赖并构建生产镜像
 - **THEN** 镜像内实际SSR及Node require解析成功，不依赖宿主工作区缓存
 
+#### Scenario: 安装操作保持私网
+- **WHEN** 浏览器或已登记的公开Gateway路径尝试调用业务安装端点
+- **THEN** 拒绝Origin或Gateway上下文/签名请求，原始私网的幂等安装继续成功
+
 #### Scenario: 独立服务基础设施经过授权边界
 - **WHEN** 平台经Internal Gateway拉取有scope服务的声明或健康信息
 - **THEN** 平台内部身份在入口被校验且不转发给业务后端；无scope的直接请求除受保护部署配置中key和地址均匹配的Core自探测外不携带该凭据，基础设施拉取不跟随重定向
