@@ -120,24 +120,9 @@ export async function siteLanguages(): Promise<SiteLanguages> {
  * 留空时由标题与摘要兜底。始终是草稿，不会自动发布。
  */
 export async function articleCreateTranslation(token: string, id: string, language: string, commandId: string, sourceVersionId: number): Promise<ContentWriteResult> {
-  const langs = await siteLanguages();
-  if (!langs.enabledLanguages.includes(language)) throw invalid("该语言未在站点启用");
-  const article = await articleDetail(token, id);
-  const snapshot = await core<Record<string, any>>(`article/${id}/version/${sourceVersionId}`, token);
-  const src = { ...article, ...snapshot, slug: snapshot.publicationMeta.slug, categoryId: snapshot.publicationMeta.categoryId };
-  if (src.language === language) throw invalid("不能为同一种语言创建译文");
-  if (!src.translationGroup) throw invalid("这篇文章没有译文组，请先保存后再创建译文");
-  const input: ArticleInput = {
-    title: src.title, summary: src.summary, content: src.content, coverImages: src.coverImages,
-    categoryId: src.categoryId, language, translationGroup: src.translationGroup, sortWeight: src.sortWeight, slug: src.slug,
-  };
-  try { return await articleCreate(token, { ...input, commandId }); }
-  catch (error) {
-    // 目标语言下已有别的文章占了这个 slug：加语言后缀重试一次，仍冲突就把原因交回给编辑者。
-    if (error instanceof CoreError && error.status === 409 && error.failureCode === "ARTICLE_SLUG_ALREADY_EXISTS") return articleCreate(token, { ...input, commandId, slug: `${src.slug}-${language.split("-")[0].toLowerCase()}` });
-    throw error;
-  }
+  return contentWrite(`article/${id}/translations`, token, "POST", { commandId, sourceVersionId, language });
 }
+
 function invalid(message: string) { const e = new CoreError("validation", 400); e.message = message; return e; }
 
 /** 按译文组取同组文章（语言状态对照）。 */

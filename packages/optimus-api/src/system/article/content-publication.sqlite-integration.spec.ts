@@ -82,6 +82,19 @@ describe("content publication and media HTTP boundary", () => {
         await raw.get(`/api/public/articles/preview/${one.id}`).query({ token }).expect(410);
         expect((await raw.get(`/api/article/${one.id}`).set("Authorization", authorization).expect(200)).body.data.currentVersion.content).toBe("<p>new snapshot</p>");
     });
+    it("creates and replays a snapshot-bound translation through the real permission and DTO boundary", async () => {
+        const raw = request(app.getHttpServer());
+        const source = (await http().post("/api/article").set("Authorization", authorization).send({ title: "Source", slug: "translation-command", categoryId: 1, language: "en-US", content: "<p>source snapshot</p>" }).expect(201)).body.data;
+        await http().post("/api/article").set("Authorization", authorization).send({ title: "Slug owner", slug: "translation-command", categoryId: 1, language: "zh-CN", content: "<p>unrelated</p>" }).expect(201);
+        const path = `/api/article/${source.id}/translations`, input = { commandId: randomUUID(), sourceVersionId: source.versionId, language: "zh-CN" };
+        await raw.post(path).set("Authorization", readerAuthorization).send(input).expect(403);
+        await raw.post(path).set("Authorization", editorAuthorization).send({ language: "zh-CN" }).expect(400);
+        const created = await raw.post(path).set("Authorization", editorAuthorization).send(input).expect(201);
+        expect((await raw.post(path).set("Authorization", editorAuthorization).send(input).expect(201)).body.data).toEqual(created.body.data);
+        const target = (await raw.get(`/api/article/${created.body.data.id}`).set("Authorization", editorAuthorization).expect(200)).body.data;
+        expect(target.slug).toBe("translation-command-zh"); expect(target.currentVersion.content).toBe("<p>source snapshot</p>");
+        await raw.get(`/api/public/articles/${created.body.data.id}`).expect(404);
+    });
 
     it("requires explicit commands and makes draft snapshots immutable over HTTP", async () => {
         await request(app.getHttpServer()).post("/api/article").set("Authorization", authorization).send({ title: "Missing command", categoryId: 1, content: "<p>body</p>" }).expect(400);

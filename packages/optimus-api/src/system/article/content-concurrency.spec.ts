@@ -147,5 +147,17 @@ for (const engine of ["sqlite", "mysql"] as const) {
             expect(await b.create(input, "scheduled-editor")).toEqual({ ...one, available: false });
             expect(await first.getRepository(ArticleVersionEntity).count({ articleId: one.id })).toBe(0);
         });
+        it("replays a racing translation command once, including a chosen slug after its source is deleted", async () => {
+            const sourceInput = draft(), source = await a.create(sourceInput, "translator");
+            const language = source.language === "en-US" ? "zh-CN" : "en-US";
+            await b.create({ ...draft(), language, slug: sourceInput.slug }, "translator");
+            const intent = { commandId: randomUUID(), sourceVersionId: source.versionId, language };
+            const [one, two] = await Promise.all([a.createTranslation(source.id, intent, "translator"), b.createTranslation(source.id, intent, "translator")]);
+            expect(two).toEqual(one);
+            expect((await a.findOne(one.id)).slug).toBe(sourceInput.slug + "-" + language.split("-")[0]);
+            expect(await first.getRepository(ArticleEntity).count({ translationGroup: source.translationGroup })).toBe(2);
+            await a.remove(source.id, command(source.editRevision), "translator");
+            expect(await b.createTranslation(source.id, intent, "translator")).toEqual(one);
+        });
     });
 }

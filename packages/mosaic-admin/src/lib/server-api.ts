@@ -236,7 +236,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     }
     const translationMatch = /^articles\/(\d+)\/translations$/.exec(route);
     if (translationMatch && method === "POST") {
-      requirePerm(user, WRITE);
+      requirePerm(user, READ); requirePerm(user, WRITE);
       const language = typeof body.language === "string" ? body.language.trim() : "";
       if (!/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(language)) throw new CoreError("validation", 400);
       return json(await articleCreateTranslation(token!, translationMatch[1], language, contentCommand(body, false).commandId, positiveVersion(body.sourceVersionId)));

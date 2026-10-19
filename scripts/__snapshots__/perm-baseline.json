@@ -1,7 +1,7 @@
 {
   "counts": {
-    "total": 315,
-    "admin": 161,
+    "total": 316,
+    "admin": 162,
     "codes": 41
   },
   "endpoints": [
@@ -359,6 +359,10 @@
     },
     {
       "endpoint": "optimus-api POST /article/:id/restore",
+      "code": "platform:content:write"
+    },
+    {
+      "endpoint": "optimus-api POST /article/:id/translations",
       "code": "platform:content:write"
     },
     {
@@ -738,6 +742,7 @@
       "optimus-api GET /user/one/info",
       "optimus-api POST /ai/assist",
       "optimus-api POST /article",
+      "optimus-api POST /article/:id/translations",
       "optimus-api POST /article/:articleId/version/:versionId/revert",
       "optimus-api POST /article/:id/archive",
       "optimus-api POST /article/:id/publish",
@@ -889,6 +894,7 @@
       "optimus-api GET /system/short-link/raw",
       "optimus-api POST /ai/assist",
       "optimus-api POST /article",
+      "optimus-api POST /article/:id/translations",
       "optimus-api POST /article/:articleId/version/:versionId/revert",
       "optimus-api POST /article/:id/archive",
       "optimus-api POST /article/:id/publish",

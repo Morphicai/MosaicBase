@@ -3,6 +3,7 @@ import { ApiTags, ApiOperation, ApiResponse } from "@nestjs/swagger";
 import { ContentMutationDto, PublishContentDto } from "./dto/content-command.dto";
 import { ArticleService } from "./article.service";
 import { CreateArticleDto } from "./dto/create-article.dto";
+import { CreateTranslationDto } from "./dto/create-translation.dto";
 import { UpdateArticleDto } from "./dto/update-article.dto";
 import { FindAllArticleDto } from "./dto/find-all-article.dto";
 import { UpdateScheduleDto } from "./dto/update-schedule.dto";
@@ -35,6 +36,13 @@ export class ArticleController {
     async create(@Body() createArticleDto: CreateArticleDto, @Req() req: any) {
         const article = await this.articleService.create(createArticleDto, String(req.user.id));
         return ResultData.ok(article, "文章创建成功");
+    }
+
+    @Post(":id/translations")
+    @ApiOperation({ summary: "从确认过的快照创建另一语言的草稿" })
+    @OperationLog({ module: "article", action: "create_translation", recordParams: true, recordResponse: true })
+    async createTranslation(@Param("id") id: string, @Body() input: CreateTranslationDto, @Req() req: any) {
+        return ResultData.ok(await this.articleService.createTranslation(+id, input, String(req.user.id)));
     }
 
     @Get()

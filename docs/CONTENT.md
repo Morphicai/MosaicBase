@@ -9,6 +9,7 @@
 | 操作 | 接口 | 必需控制字段 |
 | --- | --- | --- |
 | 创建草稿 | `POST /article` | UUID v4 `commandId`，以及正文、标题和分类 |
+| 创建另一语言的译文草稿 | `POST /article/:id/translations` | `commandId`、`sourceVersionId`、目标`language`；原文不变 |
 | 保存新快照 | `PUT /article/:id` | `commandId`、`expectedRevision`及修改字段 |
 | 发布确认快照 | `POST /article/:id/publish` | `commandId`、`expectedRevision`、`versionId` |
 | 撤下/删除/恢复 | `POST /article/:id/archive`、`DELETE /article/:id`、`POST /article/:id/restore` | `commandId`、`expectedRevision` |
@@ -20,6 +21,8 @@
 文章读取返回`editRevision/currentVersionId/publishedVersionId`。保留编辑开始时的修订；保存确认后采用响应中的新修订和`versionId`，发布明确指定该版本。发布只接受当前修订及当前确认快照，另一人插入修改后返回409 `CONTENT_REVISION_CONFLICT`，不发布另一人的草稿。控制字段缺失或非法返回400。
 
 所有写入返回确认：`id/versionId/editRevision/publishedVersionId/language/translationGroup/status/available`。正文快照追加写，历史恢复也创建新版本。版本列表、读取和比较仍可使用；原版本创建、PATCH和`set-current`端点已移除。
+
+译文创建也由Core使用一个稳定命令处理：复制指定快照，保留译文组，目标语言的slug冲突时尝试语言后缀，不自动发布。源快照后来被清理或源文章被删除，已提交的译文命令仍可回读原确认；目标被删除时返回`available:false`。BFF不拆成不同内容的创建请求重试。
 
 ## 失败和重试
 

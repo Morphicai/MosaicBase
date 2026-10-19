@@ -24,6 +24,7 @@
 | 行为 | 用户意图与必需输入 | 返回 |
 | --- | --- | --- |
 | 创建 | `commandId`与文章内容 | articleId/versionId/editRevision及规范化结果 |
+| 创建译文 | 源articleId、`commandId/sourceVersionId/language`，不修改源文章 | 新译文article/version/revision；重试先读回执，不依赖源仍存在 |
 | 保存 | `commandId/expectedRevision`与内容 | 新versionId、新editRevision |
 | 发布 | `commandId/expectedRevision/versionId` | 确切publishedVersionId及新修订 |
 | 撤下/删除/恢复/计划变更 | `commandId/expectedRevision`及必要目标 | 确定结果及新修订 |

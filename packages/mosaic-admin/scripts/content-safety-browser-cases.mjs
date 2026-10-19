@@ -113,6 +113,24 @@ export async function runContentSafetyCases({ page, context, browser, origin, ap
       await page.waitForURL(origin + '/articles/editor/' + committedCreate.id);
       assert.equal((await core(`article/${committedCreate.id}/version`)).length, 1);
     });
+    // Occupied target-language slug: the Core command owns fallback and the receipt.
+    const blocker = await send(context, 'articles', 'POST', { commandId: randomUUID(), title: 'Unrelated Chinese slug owner', slug: 'content-safety', categoryId: 1, language: 'zh-CN', content: '<p>Unrelated</p>' });
+    await page.goto(editorUrl);
+    let translationAck, translationCommand;
+    await page.route(`**/api/articles/${initial.id}/translations`, async route => { translationCommand = route.request().postDataJSON().commandId; const response = await route.fetch(); assert.equal(response.status(), 200); translationAck = await response.json(); await route.abort(); }, { times: 1 });
+    await page.getByRole('button', { name: 'Create translation', exact: true }).click(); await page.getByRole('alert').getByText('Operation failed', { exact: true }).waitFor();
+    // Remove the original slug blocker too: retries cannot re-decide the candidate.
+    await core(`article/${blocker.id}`, 'DELETE', { commandId: randomUUID(), expectedRevision: blocker.editRevision });
+    const translatedResponse = page.waitForResponse(response => response.url().endsWith(`/api/articles/${initial.id}/translations`) && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Create translation', exact: true }).click(); const translationRetry = await translatedResponse;
+    await check('translation response loss replays one Core intent despite a slug fallback and later removal of its blocker', async () => {
+      assert.equal(translationRetry.status(), 200); assert.equal(translationRetry.request().postDataJSON().commandId, translationCommand);
+      assert.equal((await translationRetry.json()).id, translationAck.id);
+      await page.waitForURL(origin + '/articles/editor/' + translationAck.id);
+      assert.equal(await page.getByLabel('Slug', { exact: true }).inputValue(), 'content-safety-zh');
+      assert.equal((await core(`article/${translationAck.id}/version`)).length, 1);
+      assert.equal(await sdk.article.getById(String(translationAck.id), 'zh-CN'), null);
+    });
     await command({ action: 'permissions', perms: ['platform:content:read'] }); await second.reload();
     await check('read-only user cannot edit controls or replay a previously valid write', async () => {
       assert.equal(await second.getByLabel('Title', { exact: true }).isDisabled(), true);

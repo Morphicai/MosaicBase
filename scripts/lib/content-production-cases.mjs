@@ -36,9 +36,19 @@ export async function runContentProductionCases({ request, page, origin, portalO
     assert.equal(final.publishedVersionId, b.versionId);
     const html = await (await fetch(portalOrigin + '/en-US/blog/container-safe-content')).text(); assert(html.includes('Confirmed snapshot B')); assert(!html.includes('Safe public v1'));
   });
+  await request('articles', 'POST', { commandId: randomUUID(), title: 'Container Chinese slug owner', slug: input.slug, language: 'zh-CN', categoryId: 1, content: '<p>Unrelated slug owner</p>' });
+  const translationIntent = { commandId: randomUUID(), sourceVersionId: a.versionId, language: 'zh-CN' };
+  const translated = await request(`articles/${one.id}/translations`, 'POST', translationIntent);
+  await check('candidate translation creation chooses a slug once and replays the confirmed source snapshot without publishing it', async () => {
+    assert.deepEqual(await request(`articles/${one.id}/translations`, 'POST', translationIntent), translated);
+    const target = await request(`articles/${translated.id}`);
+    assert.equal(target.slug, 'container-safe-content-zh'); assert.equal(target.content, '<p>Confirmed snapshot A</p>');
+    assert.equal((await fetch(portalOrigin + '/zh-CN/blog/container-safe-content-zh')).status, 404);
+  });
   return { async verifyPersistent() {
     assert.equal((await request(`articles/${one.id}`)).editRevision, final.editRevision);
     assert.deepEqual(await request(`articles/${one.id}`, 'PUT', save), a);
     const html = await (await fetch(preview.url)).text(); assert(html.includes('Confirmed snapshot A')); assert(!html.includes('Confirmed snapshot B'));
+    assert.deepEqual(await request(`articles/${one.id}/translations`, 'POST', translationIntent), translated);
   } };
 }

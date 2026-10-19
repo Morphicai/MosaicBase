@@ -107,4 +107,31 @@ describe("content commands with real SQLite, migration and immutable snapshots",
         expect((await service.findOne(result.id)).currentVersion.content).toBe("<p>v1</p>");
         expect(await fixture.db.getRepository(CategoryEntity).count({ code: "must-rollback" })).toBe(0);
     });
+    it("creates a translation as one stable intent, including slug fallback and replay after source/target removal", async () => {
+        const input = draft(), source = await service.create(input, "editor-a");
+        const language = source.language === "en-US" ? "zh-CN" : "en-US";
+        const blocker = await service.create({ ...draft(), slug: input.slug, language }, "editor-a");
+        const newer = await service.update(source.id, { ...command(source.editRevision), content: "<p>new source</p>" }, "editor-a");
+        const intent = { commandId: randomUUID(), sourceVersionId: source.versionId, language };
+        const translated = await service.createTranslation(source.id, intent, "editor-a");
+        const detail = await service.findOne(translated.id);
+        expect(detail.slug).toBe(input.slug + "-" + language.split("-")[0]);
+        expect(detail.currentVersion.content).toBe("<p>v1</p>");
+        expect(translated.translationGroup).toBe(source.translationGroup);
+        expect((await service.findOne(source.id)).editRevision).toBe(newer.editRevision);
+        await service.remove(blocker.id, command(blocker.editRevision), "editor-a");
+        await service.remove(source.id, command(newer.editRevision), "editor-a");
+        expect(await service.createTranslation(source.id, intent, "editor-a")).toEqual(translated);
+        await expect(service.createTranslation(source.id, intent, "editor-b")).rejects.toThrow("ARTICLE_NOT_FOUND");
+        await service.remove(translated.id, command(translated.editRevision), "editor-a");
+        expect(await service.createTranslation(source.id, intent, "editor-a")).toEqual({ ...translated, available: false });
+        expect(await fixture.db.getRepository(ArticleEntity).count()).toBe(0);
+    });
+    it("rejects foreign source versions and disabled translation languages without a partial target", async () => {
+        const source = await service.create(draft(), "editor-a"), other = await service.create(draft(), "editor-a");
+        await expect(service.createTranslation(source.id, { commandId: randomUUID(), sourceVersionId: other.versionId, language: "zh-CN" }, "editor-a")).rejects.toThrow("CONTENT_VERSION_NOT_FOUND");
+        await expect(service.createTranslation(source.id, { commandId: randomUUID(), sourceVersionId: source.versionId, language: "fr-FR" }, "editor-a")).rejects.toThrow("ARTICLE_LANGUAGE_NOT_ENABLED");
+        expect(await fixture.db.getRepository(ArticleEntity).count()).toBe(2);
+        expect((await service.findOne(source.id)).editRevision).toBe(source.editRevision);
+    });
 });

@@ -6,6 +6,7 @@ import { Repository, Brackets, EntityManager, LessThanOrEqual } from "typeorm";
 import { createHash, randomUUID } from "crypto";
 import { ArticleEntity } from "./entities/article.entity";
 import { CreateArticleDto } from "./dto/create-article.dto";
+import { CreateTranslationDto } from "./dto/create-translation.dto";
 import { UpdateArticleDto } from "./dto/update-article.dto";
 import { FindAllArticleDto } from "./dto/find-all-article.dto";
 import { ArticleTranslationSummaryDto, PaginatedArticleDto } from "./dto/paginated-article.dto";
@@ -64,22 +65,43 @@ export class ArticleService {
      * Create a new article with its first version
      */
     async create(input: CreateArticleDto, userId: string): Promise<ContentWriteResult> {
-        return this.contentCommand("create", null, input, userId, async manager => {
-            const site = await this.siteForWrite(manager);
-            const language = input.language?.trim() || site.defaultLanguage;
-            if (!site.enabledLanguages.includes(language)) throw new BadRequestException("ARTICLE_LANGUAGE_NOT_ENABLED");
-            if (!await manager.findOne(CategoryEntity, { id: input.categoryId })) throw new NotFoundException("CATEGORY_NOT_FOUND");
-            if (input.slug?.trim() && await manager.findOne(ArticleEntity, { language, slug: input.slug.trim() })) throw new ConflictException("ARTICLE_SLUG_ALREADY_EXISTS");
-            const translationGroup = input.translationGroup?.trim() || randomUUID();
-            if (input.translationGroup && await manager.findOne(ArticleEntity, { translationGroup, language })) throw new ConflictException("ARTICLE_TRANSLATION_LANGUAGE_EXISTS");
-            this.validateScheduledTime(input.scheduledAt);
-            const article = await manager.save(ArticleEntity, manager.create(ArticleEntity, {
-                slug: input.slug?.trim() || null, language, translationGroup, categoryId: input.categoryId, userId,
-                editRevision: 1, status: "draft", scheduledAt: input.scheduledAt ? new Date(input.scheduledAt) : null,
-            }));
-            await this.appendSnapshot(manager, article, input, userId);
-            return this.writeResult(article);
+        return this.contentCommand("create", null, input, userId, manager => this.createDraft(manager, input, userId));
+    }
+
+    async createTranslation(sourceId: number, input: CreateTranslationDto, userId: string): Promise<ContentWriteResult> {
+        if (!Number.isSafeInteger(sourceId) || sourceId < 1 || !Number.isSafeInteger(input?.sourceVersionId) || input.sourceVersionId < 1 || typeof input.language !== "string" || !/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(input.language)) throw new BadRequestException("CONTENT_TRANSLATION_INPUT_REQUIRED");
+        return this.contentCommand("create-translation", null, { ...input, sourceArticleId: sourceId }, userId, async manager => {
+            const source = await manager.findOne(ArticleEntity, { id: sourceId, isDeleted: false });
+            if (!source) throw new NotFoundException("ARTICLE_NOT_FOUND");
+            const snapshot = await manager.findOne(ArticleVersionEntity, { id: input.sourceVersionId, articleId: sourceId });
+            if (!snapshot) throw new NotFoundException("CONTENT_VERSION_NOT_FOUND");
+            if (input.language === source.language) throw new BadRequestException("ARTICLE_TRANSLATION_LANGUAGE_REQUIRED");
+            if (await manager.findOne(ArticleEntity, { translationGroup: source.translationGroup, language: input.language })) throw new ConflictException("ARTICLE_TRANSLATION_LANGUAGE_EXISTS");
+            let slug = snapshot.publicationMeta.slug || null;
+            if (slug && await manager.findOne(ArticleEntity, { slug, language: input.language })) {
+                const suffix = "-" + input.language.split("-")[0];
+                slug = slug.slice(0, 200 - suffix.length).replace(/-+$/, "") + suffix;
+            }
+            const { title, summary, content, coverImages, sortWeight } = snapshot;
+            return this.createDraft(manager, { title, summary, content, coverImages, sortWeight, slug, categoryId: snapshot.publicationMeta.categoryId, language: input.language, translationGroup: source.translationGroup }, userId);
         });
+    }
+
+    private async createDraft(manager: EntityManager, input: Omit<CreateArticleDto, "commandId">, userId: string): Promise<ContentWriteResult> {
+        const site = await this.siteForWrite(manager);
+        const language = input.language?.trim() || site.defaultLanguage;
+        if (!site.enabledLanguages.includes(language)) throw new BadRequestException("ARTICLE_LANGUAGE_NOT_ENABLED");
+        if (!await manager.findOne(CategoryEntity, { id: input.categoryId })) throw new NotFoundException("CATEGORY_NOT_FOUND");
+        if (input.slug?.trim() && await manager.findOne(ArticleEntity, { language, slug: input.slug.trim() })) throw new ConflictException("ARTICLE_SLUG_ALREADY_EXISTS");
+        const translationGroup = input.translationGroup?.trim() || randomUUID();
+        if (input.translationGroup && await manager.findOne(ArticleEntity, { translationGroup, language })) throw new ConflictException("ARTICLE_TRANSLATION_LANGUAGE_EXISTS");
+        this.validateScheduledTime(input.scheduledAt);
+        const article = await manager.save(ArticleEntity, manager.create(ArticleEntity, {
+            slug: input.slug?.trim() || null, language, translationGroup, categoryId: input.categoryId, userId,
+            editRevision: 1, status: "draft", scheduledAt: input.scheduledAt ? new Date(input.scheduledAt) : null,
+        }));
+        await this.appendSnapshot(manager, article, input, userId);
+        return this.writeResult(article);
     }
 
     /**

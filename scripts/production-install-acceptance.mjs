@@ -703,7 +703,7 @@ try {
                 checks,
                 baseCommit: state.baseCommit,
                 patchHashes: state.hashes,
-                acceptanceScriptHashes: Object.fromEntries(['scripts/production-install-acceptance.mjs', 'scripts/lib/storage-production-cases.mjs'].map(path => [path, sha(readFileSync(join(root, path)))])),
+                acceptanceScriptHashes: Object.fromEntries(['scripts/production-install-acceptance.mjs', 'scripts/lib/storage-production-cases.mjs', 'scripts/lib/content-production-cases.mjs'].map(path => [path, sha(readFileSync(join(root, path)))])),
                 imagePrefix: state.imagePrefix,
                 composeProject: project,
                 platform: (await run(['image', 'inspect', state.imagePrefix + '-core:local', '--format', '{{.Os}}/{{.Architecture}}'])).stdout.trim(),
