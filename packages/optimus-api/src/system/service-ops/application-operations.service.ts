@@ -59,7 +59,7 @@ export class ApplicationOperationsService {
                           const target = await this.registry.resolveGatewayTarget(row.scope!, plane);
                           return {
                               plane,
-                              configured: Boolean(target),
+                              routed: Boolean(target),
                               ...(target ? { targetServiceKey: target.serviceKey } : {}),
                           };
                       }),

@@ -183,10 +183,10 @@ describe("application operations on isolated migrated SQLite", () => {
         expect(owned.health).toMatchObject({ state: "ok", checkedAt: "2026-10-19T00:00:00.000Z" });
         expect(owned.manifest).toMatchObject({ state: "applied" });
         expect(owned.gateway).toEqual([
-            { plane: "page", configured: true, targetServiceKey: "ops-owner" },
-            { plane: "publicApi", configured: true, targetServiceKey: "ops-owner" },
-            { plane: "admin", configured: true, targetServiceKey: "ops-owner" },
-            { plane: "internal", configured: true, targetServiceKey: "ops-owner" },
+            { plane: "page", routed: true, targetServiceKey: "ops-owner" },
+            { plane: "publicApi", routed: true, targetServiceKey: "ops-owner" },
+            { plane: "admin", routed: true, targetServiceKey: "ops-owner" },
+            { plane: "internal", routed: true, targetServiceKey: "ops-owner" },
         ]);
         expect(owned.configurationRevision).toBe(owner.configurationRevision);
 
