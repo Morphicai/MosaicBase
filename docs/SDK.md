@@ -2,6 +2,8 @@
 
 产品名称为Mosaic Base，自有包名统一使用`@mosaic-base/*`。包名与SDK导出/运行协议分开：现有Optimus类/工厂名仍按真实导出使用，剩余迁移见[技术标识](NAMING.md)。当前以本仓库workspace和实际构建制品为接入来源，不能假设目标版本已发布到公共npm。仓库外应用与package的完整安装/部署交付另见主需求T17，本页不宣称该流程已验收。
 
+仓库外安装可使用[开发kit](DEVELOPER_KIT.md)。其首批内部闭包包含Shell、AuthSDK/AuthUI、ClientSDK、ServerSDK、admin-embed以及brand/site-contract/permission；platform-client不在该首批闭包。生成业务SDK和第二个Next消费者有独立构建检查，最终容器与真实MF流程按T17继续验收。
+
 | 能力 | 包与当前用法 | 调用环境 |
 | --- | --- | --- |
 | 站点、已发布文章、集合/动态内容、词条和HTTP | [client-sdk](../packages/client-sdk/README.md) | 浏览器或公开SSR；不包含Auth客户端 |

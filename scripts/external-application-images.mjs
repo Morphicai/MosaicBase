@@ -15,12 +15,20 @@ const installation = JSON.parse(readFileSync(join(projects, 'verification.json')
 const manifest = JSON.parse(readFileSync(join(projects, 'kit/manifest.json'), 'utf8'));
 assert.equal(manifest.sourceDirty, false, 'Freeze the delivery source before image acceptance.');
 assert.equal(installation.checks.length, 8);
-assert.deepEqual(baseline.patchHashes, {}, 'This reuse flow requires a committed, unpatched baseline.');
+assert.deepEqual(baseline.patchHashes ?? baseline.hashes, {}, 'This reuse flow requires a committed, unpatched baseline.');
+if (!baseline.images) {
+  const built = JSON.parse(readFileSync(join(baseline.artifacts, 'build-complete.json'), 'utf8'));
+  assert.equal(built.baseCommit, baseline.baseCommit);
+  assert.equal(built.imagePrefix, baseline.imagePrefix);
+  assert.deepEqual(baseline.sourceDeletions, []);
+}
 assert.match(baseline.baseCommit, /^[a-f0-9]{40}$/);
 assert.match(baseline.imagePrefix, /^mosaic-acceptance-[a-f0-9]{8}$/);
+const platformImages = [];
 for (const [index, role] of ['core', 'portal', 'admin'].entries()) {
   const actual = execFileSync('docker', ['image', 'inspect', baseline.imagePrefix + '-' + role + ':local', '--format', '{{.Id}}'], { encoding: 'utf8' }).trim();
-  assert.equal(actual, baseline.images[index], 'The baseline image must match the saved acceptance evidence.');
+  if (baseline.images) assert.equal(actual, baseline.images[index], 'The baseline image must match the saved acceptance evidence.');
+  platformImages.push(actual);
 }
 const artifacts = mkdtempSync(join(tmpdir(), 'mosaic-external-images-'));
 const context = join(artifacts, 'platform'); mkdirSync(context);
@@ -51,7 +59,7 @@ async function build(role, path) {
 const images = {};
 for (const [role, path] of [['journal', join(projects, 'journal')], ['reader', join(projects, 'reader')], ['journal-v2', updated]]) images[role] = await build(role, path);
 const externalApplications = { projects, sourceCommit: manifest.sourceCommit, sourceDirty: false, kitPackages: manifest.packages.map(({ name, sha256 }) => ({ name, sha256 })), toolchain: manifest.toolchain, hashes, images };
-const state = { artifacts, context, imagePrefix: baseline.imagePrefix, baseCommit: baseline.baseCommit, hashes: {}, withRedis: false, withNotes: false, withStorage: false, externalApplications, reusedPlatformImages: baseline.images.slice(0, 3) };
+const state = { artifacts, context, imagePrefix: baseline.imagePrefix, baseCommit: baseline.baseCommit, hashes: {}, withRedis: false, withNotes: false, withStorage: false, externalApplications, reusedPlatformImages: platformImages, platformImageSource: baseline.images ? 'previous-acceptance' : 'frozen-build' };
 writeFileSync(join(artifacts, 'build-complete.json'), JSON.stringify({ reusedPlatformImages: state.reusedPlatformImages, externalImages: images }, null, 2));
 writeFileSync(join(artifacts, 'build-state.json'), JSON.stringify(state, null, 2));
 console.log('EXTERNAL_BUILD_STATE ' + join(artifacts, 'build-state.json'));

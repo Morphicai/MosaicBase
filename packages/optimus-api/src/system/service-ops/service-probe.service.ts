@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from "@nestjs/common";
 import { Interval } from "@nestjs/schedule";
 import { ServiceEntry, ServiceRegistryService } from "./service-registry.service";
+import { builtinCoreServices } from './builtin-services.config';
 
 export interface ServiceStatus {
     key: string;
@@ -67,7 +68,11 @@ export class ServiceProbeService implements OnApplicationBootstrap {
         const root = svc.scope
             ? `${gatewayOrigin()}/internal/${svc.scope}`
             : svc.baseUrl.replace(/\/$/, "");
-        const headers = svc.scope ? internalHeaders() : undefined;
+        // Core's own health endpoint also requires internal authentication. Match
+        // both its protected deployment key and address, never arbitrary registry data.
+        const core = builtinCoreServices().find(service => service.key === 'optimus-api');
+        const selfProbe = key === core?.key && svc.baseUrl === core.baseUrl;
+        const headers = svc.scope || selfProbe ? internalHeaders() : undefined;
         try {
             const res = await this.fetchWithTimeout(`${root}${svc.healthPath || "/health"}`, headers);
             base.latencyMs = Date.now() - started;

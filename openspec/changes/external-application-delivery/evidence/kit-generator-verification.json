@@ -9,8 +9,8 @@
     "the business SDK is a genuine installable package carrying its factory, public types, license and both MF distributions",
     "a second independent Next project installs the business SDK tarball and builds strict SSR/client declarations without platform configuration"
   ],
-  "sourceCommit": "6aa99cc4281874172b56dacea3b1a0abe2998670",
-  "sourceDirty": true,
+  "sourceCommit": "ce80bb58f1d6fffaa5ba854dd3a8f178772a9588",
+  "sourceDirty": false,
   "packages": [
     {
       "name": "@mosaic-base/shell",
@@ -81,6 +81,6 @@
     "containerNodeImage": "node:22.23.3-alpine",
     "consumerTypescript": "6.0.3"
   },
-  "sdkTarballSha256": "7bc044aa261c6ef940f2e3401794b7ab9871998b966d161794f95320fa8c3f12",
+  "sdkTarballSha256": "c5ec2b44e349c0e3ebee867c512beed034e4068944c935b46cf98a282c0fe673",
   "scope": "Standalone artifact installation/types/native entries, distributed application generation/model/build/SDK packaging and a second Next production build; remote execution and container business acceptance remain separate."
 }

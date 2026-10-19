@@ -41,7 +41,7 @@ key与scope采用最多50字的小写slug。管理接口省略入口权限保留
 
 HTTP转发按Plane隔离Cookie：admin/internal不转发浏览器Cookie；page/publicApi保留适用的客户端访问及应用Cookie，剥离基座管理员、嵌入、客户端刷新与待关联凭据。上游不能设置平台会话Cookie，admin/internal也不向浏览器透传子服务Set-Cookie。平台Auth自己的入口不经这些业务路由；客户端刷新由平台Auth处理。应用自有Cookie应使用独立名称与合适Path，不借用平台保留名称。
 
-平台探测与声明拉取对已有scope使用Internal Gateway并携带平台内部身份；Gateway授权后移除该入口凭据，再向业务服务注入签名上下文。无scope的直接基础设施请求不携带平台内部凭据。这些基础设施拉取拒绝重定向；子应用不得依赖重定向接收平台凭据。
+平台探测与声明拉取对已有scope使用Internal Gateway并携带平台内部身份；Gateway授权后移除该入口凭据，再向业务服务注入签名上下文。无scope的直接基础设施请求不携带平台内部凭据；唯一例外是key和地址同时匹配受保护部署配置的Core自身健康探测。这些基础设施拉取拒绝重定向；子应用不得依赖重定向接收平台凭据。
 
 ## 子应用接入步骤
 

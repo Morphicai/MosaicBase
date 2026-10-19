@@ -43,6 +43,9 @@ export async function runExternalProductionCases({ external, page, browser, orig
       assert(rows.find(row => row.Service === role));
       assert(!(rows.find(row => row.Service === role).Publishers || []).some(item => item.PublishedPort));
       await compose(['exec', '-T', role, 'node', '--input-type=module', '-e', "if(process.getuid()===0)throw Error('Root');await import('@mosaic-base/shell/node');await import('@mosaic-base/server-sdk');"]);
+      const expected=external.hashes[role+'/pnpm-lock.yaml'];
+      await compose(['exec','-T',role,'node','-e',`const fs=require('fs');if(require('crypto').createHash('sha256').update(fs.readFileSync('/app/pnpm-lock.yaml')).digest('hex')!==${JSON.stringify(expected)})throw Error('Lockfile changed during image build');if(fs.existsSync('/app/node_modules/webpack')||fs.existsSync('/app/node_modules/typescript'))throw Error('Build tooling entered runtime');`]);
+      if(role==='reader')await compose(['exec','-T',role,'node','-e',"const peer=require('node:module').createRequire(require.resolve('@mosaic-base/shell/package.json'));if(peer('react')!==require('react'))throw Error('Shell and consumer resolved different React instances');"]);
     }
     await nodeGet('reader:8187', '/reader', 403);
     await nodeGet('journal:8186', '/', 403);
@@ -157,12 +160,14 @@ export async function runExternalProductionCases({ external, page, browser, orig
     const html = await (await api.get(readerUrl)).text();
     assert(html.includes('Server SDK snapshot')); assert(html.includes(title)); assert(html.includes(personal.body));
     const tab = await clientContext.newPage();
+    const runtimeErrors=[];tab.on('pageerror',error=>runtimeErrors.push(error.message));
     try {
       const loaded = tab.waitForResponse(r => r.url().includes('/mf/records/remoteEntry.js') && r.ok());
       await tab.goto(readerUrl); await loaded;
       await tab.getByRole('region', { name: 'Browser SDK consumer' }).getByRole('heading', { name: title, exact: true }).waitFor();
       await tab.getByRole('button', { name: 'Refresh records', exact: true }).click();
-      await tab.getByRole('button', { name: 'Refresh records', exact: true }).waitFor({ state: 'visible' });
+      await tab.waitForFunction(()=>!Array.from(document.querySelectorAll('button')).find(button=>button.textContent==='Refresh records')?.disabled);
+      assert.deepEqual(runtimeErrors,[],'The independent React/MF consumer must render without browser runtime errors');
       await tab.screenshot({ path: join(artifacts, suffix ? 'external-next-mf-v2.png' : 'external-next-mf-consumer.png'), fullPage: true });
     } finally { await tab.close(); }
   }

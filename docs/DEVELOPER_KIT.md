@@ -50,6 +50,8 @@ SDK package提供类型，运行时通过Shell选定MF取得`journal.records`能
 
 通过受保护环境配置生成README所列变量，包括`MOSAIC_<SCOPE>_API_URL`、SERVICE_KEY、IDENTITY_SECRET_FILE、AUTH_REALM；业务应用另有DATABASE_PATH，消费者另有BUSINESS_SCOPE。每个服务只接收自己的派生密钥，不接收平台主密钥。分发边界见[三方接入](THIRD_PARTY_ONBOARDING.md)。
 
+部署操作者可在已持有主密钥的Core容器内使用现有交付命令，例如`node /app/deploy/runtime/export-identity.mjs my-journal /tmp/my-journal-identity`。它只创建新的0600文件，不打印值；经受保护文件交付或Secret Store交给该服务后删除一次性文件。Next消费者使用自己的service key另行交付，不复用业务服务身份。挂载身份文件时确保容器运行UID可读、其他用户不可读；不得将文件加入镜像或Git，也不要用cat回传到Agent日志。
+
 将registration.json地址占位替换为真实私网地址，登记业务Zone和独立管理入口，再登记消费者Zone。后台MF管理为每个应用配置browser/Node Shell、HTTP、Auth和领域能力，设置服务owner并只授予必要grants。业务browser资产通过`/<scope>/mf/{shell,auth,content,records}/mf-manifest.json`访问；Node资产通过私网`/_mosaic/mf/node/{shell,auth,content,records}/mf-manifest.json`访问。Shell导出`./runtime`，HTTP导出`./http`，Auth/领域SDK导出`./sdk`，站点配置导出`./site`。消费者的领域MF来自业务服务，不要求消费者自行部署一份业务实现。
 
 保存地址不等于实际加载成功。缺失manifest/export应明确失败；修改映射后完整刷新浏览器、重启Node宿主，再验证真实用户CRUD与双用户隔离。页面与API通配路由、opaque管理、续期和停用规则继续使用[应用接入指南](APPLICATIONS.md)。
