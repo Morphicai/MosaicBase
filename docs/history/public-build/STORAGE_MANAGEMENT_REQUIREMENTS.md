@@ -1,10 +1,12 @@
 # 多存储连接与动态配置需求
 
-本文定义 Mosaic Base 文件存储下一阶段的产品需求，作为方案与 OpenSpec 的行为基线；不表示功能已经交付。整体状态仅在[Public Build 总表](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)维护。
+> 历史资料：本需求已按 P1–P5 全部交付并归档（2026-10-19），当前使用以[存储指南](../../STORAGE.md)和正式规范为准；本文保留需求原文与取舍，不再作为当前状态入口。
 
-方案见[分层、数据模型与动态生效设计](../openspec/changes/archive/2026-10-19-storage-multi-connection-management/design.md)，执行顺序及验收映射见[实施计划](../openspec/changes/archive/2026-10-19-storage-multi-connection-management/implementation-plan.md)，具体工作见[任务清单](../openspec/changes/archive/2026-10-19-storage-multi-connection-management/tasks.md)。本需求已按P1–P5完成；实际范围见[验收记录](../openspec/changes/archive/2026-10-19-storage-multi-connection-management/verification.md)，当前使用见[存储指南](STORAGE.md)。云账号/公网仍独立验收。
+本文定义 Mosaic Base 文件存储下一阶段的产品需求，作为方案与 OpenSpec 的行为基线；不表示功能已经交付。整体状态仅在[Public Build 总表](../../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)维护。
 
-当前配置与使用方式见[存储指南](STORAGE.md)，既有媒体行为见[媒体使用](MEDIA.md)和[正式规范](../openspec/specs/media-access/spec.md)。长期对象存储方向见[平台能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md#5-object-storage-需求)。本需求不扩大已有云供应商的实测承诺。
+方案见[分层、数据模型与动态生效设计](../../../openspec/changes/archive/2026-10-19-storage-multi-connection-management/design.md)，执行顺序及验收映射见[实施计划](../../../openspec/changes/archive/2026-10-19-storage-multi-connection-management/implementation-plan.md)，具体工作见[任务清单](../../../openspec/changes/archive/2026-10-19-storage-multi-connection-management/tasks.md)。本需求已按P1–P5完成；实际范围见[验收记录](../../../openspec/changes/archive/2026-10-19-storage-multi-connection-management/verification.md)，当前使用见[存储指南](../../STORAGE.md)。云账号/公网仍独立验收。
+
+当前配置与使用方式见[存储指南](../../STORAGE.md)，既有媒体行为见[媒体使用](../../MEDIA.md)和[正式规范](../../../openspec/specs/media-access/spec.md)。长期对象存储方向见[平台能力需求](../../PLATFORM_CAPABILITY_REQUIREMENTS.md#5-object-storage-需求)。本需求不扩大已有云供应商的实测承诺。
 
 ## 1. 背景与目标
 
@@ -185,7 +187,7 @@
 
 ## 6. 验收场景
 
-实施时将下表拆成可闭环 Spec。当前表格不标记通过；缺少云凭据的项目仍使用[云端待验清单](../openspec/changes/storage-cloud-provider-verification/tasks.md)。
+实施时将下表拆成可闭环 Spec。当前表格不标记通过；缺少云凭据的项目仍使用[云端待验清单](../../../openspec/changes/storage-cloud-provider-verification/tasks.md)。
 
 | 编号 | 场景 | 必须观察到的结果 |
 | --- | --- | --- |

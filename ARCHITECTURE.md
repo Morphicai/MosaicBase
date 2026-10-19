@@ -55,7 +55,7 @@ Gateway → 平台／业务服务；CLI 不导入业务 Entity，不绕过 Guard
 同一 target/origin 下各 actor 的短期 Cookie／Bearer 会话独立保存在本机私有文件，报告输出
 实际 HTTP、业务 code、requestId 和脱敏 data。调用的选择与业务结果判定由 Agent 完成，
 CLI 不创建环境、不编排固定验收场景、不接入 CI。设计边界见
-[`docs/OPTIMUS_CLI_DESIGN.md`](docs/OPTIMUS_CLI_DESIGN.md)。
+[`docs/history/cli/OPTIMUS_CLI_DESIGN.md`](docs/history/cli/OPTIMUS_CLI_DESIGN.md)。
 
 CLI 的 JSON 请求模板在进程内解析环境变量引用，凭据不写进模板；Google 的 Plan/Apply
 通过现有控制面 API 完成。真实 OAuth 授权在浏览器完成后，`session import-browser`

@@ -1,6 +1,8 @@
 # Optimus CLI 设计方案
 
-> 状态：首版已实现；实际命令与限制见 [`packages/optimus-cli/README.md`](../packages/optimus-cli/README.md)。2026-09-29。
+> 历史资料：首版已实现并验收（见[CLI初版验收](ACCEPTANCE_2026-09-29.md)），本文保留设计理由；当前命令与限制以 [`packages/optimus-cli/README.md`](../../../packages/optimus-cli/README.md) 为准，命名迁移按[技术命名边界](../../NAMING.md)另行立项。
+
+> 状态：首版已实现；实际命令与限制见 [`packages/optimus-cli/README.md`](../../../packages/optimus-cli/README.md)。2026-09-29。
 
 ## 目的与命名
 
