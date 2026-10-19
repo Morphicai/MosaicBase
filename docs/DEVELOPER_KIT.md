@@ -44,6 +44,8 @@ pnpm build
 
 SDK package提供类型，运行时通过Shell选定MF取得`journal.records`能力，不静态创建默认业务实例。SSR按请求创建Shell、传入当前用户Cookie并dispose；浏览器主体变化时清理旧快照和请求结果。Next消费者固定自己的TypeScript工具链，保留严格声明检查；业务SDK使用kit中的SDK构建工具链，两者不要求使用同一个编译器版本。
 
+选择`platform.storage`时，宿主需要传入storageArea适配器。浏览器模板使用localStorage，由Shell按app/realm/user隔离；Auth切换主体时仍需清理旧用户范围，不能省略适配器或绕过清理。Node模板未选择该能力，不依赖浏览器存储。
+
 ## 部署和登记
 
 生成项目包含Dockerfile、排除私有文件的.dockerignore和registration.json。先生成自己的lock，再docker build。业务容器持久化`/data`；子应用原始端口仅放私网。Next使用自定义server验证Gateway签名，不与Next standalone输出混用；镜像保留生产MF运行依赖。当前仓库外最终镜像/MF业务流程仍按[T17实施清单](../openspec/changes/external-application-delivery/tasks.md)验收，构建通过不等于该项已闭环。

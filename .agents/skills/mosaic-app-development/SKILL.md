@@ -37,6 +37,7 @@ node .agents/skills/mosaic-app-development/scripts/create-app.mjs --key mosaic-j
 - 检查真实Gateway签名/Plane/audience，业务写入继续检查限定身份及业务权限。入口可见不等于写权限；主管理员令牌不能交给子应用。管理页遵守既有source/origin、opaque sandbox与续期协议。
 - 当前registry一行只有一个entryType；页面Zone和嵌入管理入口需要按参考分别登记并指向同一后端。Portal目录发现有TTL，实际Gateway每次重新检查启停。iframe不等于module loader，公开同源Zone也不具备opaque隔离。
 - 交付容器必须验证生产依赖闭包：Next被外置的MF runtime需从应用包直接解析，零构建包的main脚本不能漏装。站点配置在Setup后首次使用加载，安装前失败不能永久缓存；模板或本机node_modules能跑不代表镜像可用。
+- 浏览器映射选择`platform.storage`时必须传入storageArea适配器，参考模板使用localStorage；身份切换会按app/realm/user清理旧范围，不能靠省略适配器或跳过forgetUser掩盖失败。Next页面要提供应用自己的逐请求CSP nonce，实际验证水合与CSR，SSR HTML出现记录不等于客户端已经运行。
 - 应用自有数据库/媒体持久化、安装幂等和重启恢复是应用自己的交付内容。参考安装端点没有远程身份协议，必须限制原始服务端口；不要把它开放成公网管理API。
 
 ## 以实际行为结束任务

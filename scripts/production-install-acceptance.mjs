@@ -413,7 +413,7 @@ try {
     });
     const articleId = String(article.id);
     await request("articles/" + articleId + "/publish", "POST", { commandId: randomUUID(), expectedRevision: article.editRevision, versionId: article.versionId });
-    await check('candidate publication protects referenced Local and RustFS originals from deletion', async () => {
+    await check('candidate publication protects referenced originals in the deployed storage locations from deletion', async () => {
         for (const media of [publicMedia, ...(storageProof ? [storageProof.remote] : [])]) {
             const response = await page.request.delete(origin + '/api/media/' + media.id, { headers: { Origin: origin } });
             assert.equal(response.status(), 409);
