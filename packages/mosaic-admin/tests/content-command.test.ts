@@ -82,6 +82,9 @@ test("permissions are checked before commands or preview ownership reads", async
   assert.equal((await call("articles/9/publish", { commandId: randomUUID(), expectedRevision: 1, versionId: 10 })).status, 403);
   assert.equal((await call("preview-link", { articleId: "9", versionId: 10 })).status, 403);
   assert.deepEqual(writes, []); assert.deepEqual(reads, []);
+  permissions = ["platform:content:write"];
+  assert.equal((await call("articles/9/translations", { commandId: randomUUID(), sourceVersionId: 10, language: "zh-CN" })).status, 403);
+  assert.deepEqual(writes, []); assert.deepEqual(reads, []);
 });
 test("translation retries retain one command intent when the target slug is already occupied", async () => {
   outcome = "translation-slug-retry";

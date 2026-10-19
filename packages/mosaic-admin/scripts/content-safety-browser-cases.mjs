@@ -126,10 +126,23 @@ export async function runContentSafetyCases({ page, context, browser, origin, ap
     await check('translation response loss replays one Core intent despite a slug fallback and later removal of its blocker', async () => {
       assert.equal(translationRetry.status(), 200); assert.equal(translationRetry.request().postDataJSON().commandId, translationCommand);
       assert.equal((await translationRetry.json()).id, translationAck.id);
-      await page.waitForURL(origin + '/articles/editor/' + translationAck.id);
+      await page.waitForURL(url => url.origin === origin && url.pathname === '/articles/editor/' + translationAck.id);
       assert.equal(await page.getByLabel('Slug', { exact: true }).inputValue(), 'content-safety-zh');
       assert.equal((await core(`article/${translationAck.id}/version`)).length, 1);
       assert.equal(await sdk.article.getById(String(translationAck.id), 'zh-CN'), null);
+    });
+    await core(`article/${translationAck.id}`, 'DELETE', { commandId: randomUUID(), expectedRevision: translationAck.editRevision });
+    await page.goto(editorUrl);
+    let removedTranslation;
+    await page.route(`**/api/articles/${initial.id}/translations`, async route => { const response = await route.fetch(); assert.equal(response.status(), 200); removedTranslation = await response.json(); await route.abort(); }, { times: 1 });
+    await page.getByRole('button', { name: 'Create translation', exact: true }).click(); await page.getByRole('alert').getByText('Operation failed', { exact: true }).waitFor();
+    await core(`article/${removedTranslation.id}`, 'DELETE', { commandId: randomUUID(), expectedRevision: removedTranslation.editRevision });
+    await page.getByRole('button', { name: 'Create translation', exact: true }).click();
+    await check('a retried translation whose committed target was deleted reports removal and keeps the source editor', async () => {
+      await page.getByRole('alert').getByText('The command completed, but its article or snapshot was later removed. Check the article list.', { exact: true }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/articles/editor/' + initial.id);
+      assert.equal(await page.getByLabel('Title', { exact: true }).inputValue(), 'Lost save response');
+      assert.equal((await core('article?translationGroup=' + encodeURIComponent(initial.translationGroup))).items.length, 1);
     });
     await command({ action: 'permissions', perms: ['platform:content:read'] }); await second.reload();
     await check('read-only user cannot edit controls or replay a previously valid write', async () => {

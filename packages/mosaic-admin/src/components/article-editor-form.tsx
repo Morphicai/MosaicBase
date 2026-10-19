@@ -222,7 +222,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     if (!sourceId) return;
     setCreatingLanguage(language); setError(""); setNotice("");
     const data = await request(`/api/articles/${sourceId}/translations`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(commandInput("translation:" + language, { language, sourceVersionId: baseline.current.versionId })) });
-    if (!data?.id) { setCreatingLanguage(null); return; }
+    if (!data?.id || !data.available) { if (data?.available === false) setError(text("admin.content.resultremoved")); setCreatingLanguage(null); return; }
     // 新译文在另一篇文章里，跳过去继续编辑；提示通过参数带过去，页面重新加载后不会丢。
     setDirty(false);
     router.push(`/articles/editor/${data.id}?translation=created`);
