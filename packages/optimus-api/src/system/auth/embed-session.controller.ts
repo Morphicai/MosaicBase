@@ -18,9 +18,9 @@ export class EmbedSessionController {
         if (!target) throw new NotFoundException("服务路由不可用");
         const embed = { ownerKey: key, scope: entry.scope, serviceKey: target.serviceKey };
         const user = request.user;
+        const credential = await this.users.mintEmbedToken(request.adminSession, embed);
         return ResultData.ok({
-            token: await this.users.mintEmbedToken(request.adminSession, embed),
-            expiresIn: 120,
+            ...credential,
             entry: { key, scope: entry.scope, trustLevel: entry.trustLevel, url: `/admin/${entry.scope}/` },
             user: { id: String(user.id), account: user.account, fullName: user.fullName },
             perms: Array.isArray(user.perms) ? user.perms : [],

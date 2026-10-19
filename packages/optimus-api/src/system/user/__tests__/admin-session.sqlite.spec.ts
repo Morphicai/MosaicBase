@@ -55,7 +55,7 @@ describe("administrator sessions on isolated SQLite and real HTTP", () => {
             const renewed = await api().post("/api/update/token").set("Authorization", first);
             expect(renewed.body.code).toBe(200);
             expect((await users.verifyToken(renewed.body.data.accessToken)).sid).toBe(identity.sid);
-            const child = await users.mintEmbedToken(identity, { ownerKey: "demo", serviceKey: "demo", scope: "demo" });
+            const { token: child } = await users.mintEmbedToken(identity, { ownerKey: "demo", serviceKey: "demo", scope: "demo" });
             expect(await users.verifyToken(child)).not.toBeNull();
             expect((await api().post("/api/auth/admin/logout").set("Authorization", first)).status).toBe(200);
             for (const value of [first, renewed.body.data.accessToken, child]) expect(await users.verifyToken(value)).toBeNull();
@@ -71,6 +71,16 @@ describe("administrator sessions on isolated SQLite and real HTTP", () => {
         expect(await users.verifyToken(ownerToken)).not.toBeNull();
     });
 
+    it("delegation reports its actual remaining lifetime near parent expiry instead of claiming 120 seconds", async () => {
+        const value = (await login()).body.data.accessToken, parent = await users.verifyToken(value);
+        const time = jest.spyOn(Date, "now").mockReturnValue((parent.exp - 30) * 1000);
+        try {
+            const child = await users.mintEmbedToken(parent, { ownerKey: "demo", serviceKey: "demo", scope: "demo" });
+            expect(child.expiresIn).toBe(30);
+            expect(jwt.decode(child.token)).toMatchObject({ parentSid: parent.sid, exp: parent.exp });
+        } finally { time.mockRestore(); }
+    });
+
     it("state failures are 503 on HTTP, refresh and introspection rather than a signature-only fallback", async () => {
         const token = (await login()).body.data.accessToken;
         const fault = jest.spyOn(atomic, "get").mockRejectedValue(new Error("isolated state failure"));
@@ -79,6 +89,26 @@ describe("administrator sessions on isolated SQLite and real HTTP", () => {
             expect((await api().post("/api/update/token").set("Authorization", token)).status).toBe(503);
             expect((await api().post("/api/auth/introspect").send({ token, type: "admin" })).status).toBe(503);
         } finally { fault.mockRestore(); }
+    });
+
+    it("legacy JWT guard and Passport on the actual category route enforce revocation and propagate state faults", async () => {
+        const signedIn = await api().post("/api/login").send({ account: "session_owner", password });
+        const value = signedIn.body.data.accessToken;
+        expect((await api().get("/api/category").set("Authorization", value)).status).toBe(200);
+        const get = atomic.get.bind(atomic);
+        // One read in UnifiedAuthGuard, then the legacy guard and Passport strategy.
+        for (const failureAt of [2, 3]) {
+            let reads = 0;
+            const fault = jest.spyOn(atomic, "get").mockImplementation((...args) => {
+                if (++reads === failureAt) throw new Error("isolated legacy credential-state failure");
+                return get(...args);
+            });
+            try { expect((await api().get("/api/category").set("Authorization", value)).status).toBe(503); }
+            finally { fault.mockRestore(); }
+        }
+        expect((await api().post("/api/auth/admin/logout").set("Authorization", value)).status).toBe(200);
+        expect((await api().get("/api/category").set("Authorization", value)).status).toBe(401);
+        expect((await api().get("/api/category").set("Authorization", ownerToken)).status).toBe(200);
     });
 
     it("rejects the obsolete sid-less token and permits an expired access token only to revoke its still-live sid", async () => {

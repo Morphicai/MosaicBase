@@ -790,13 +790,13 @@ export class UserService {
     }
 
     /** Short user delegation; never expose the platform's primary session to child code. */
-    async mintEmbedToken(parent: AdminTokenPayload, embed: { ownerKey: string; serviceKey: string; scope: string }): Promise<string> {
+    async mintEmbedToken(parent: AdminTokenPayload, embed: { ownerKey: string; serviceKey: string; scope: string }): Promise<{ token: string; expiresIn: number }> {
         if (parent.mosaicEmbed || parent.purpose !== "normal" || !await this.isCurrentCredential(parent)) throw new UnauthorizedException();
         const record = await this.sessions.read(parent);
         if (!record) throw new UnauthorizedException();
         const expiresIn = Math.min(120, Math.floor((record.expiresAt - Date.now()) / 1000), parent.exp! - Math.floor(Date.now() / 1000));
         if (expiresIn <= 0) throw new UnauthorizedException();
-        return this.jwtService.sign({ id: parent.id, credentialVersion: parent.credentialVersion, purpose: "normal", parentSid: parent.sid, mosaicEmbed: embed }, { expiresIn, audience: `mosaic-embed:${embed.serviceKey}` });
+        return { token: this.jwtService.sign({ id: parent.id, credentialVersion: parent.credentialVersion, purpose: "normal", parentSid: parent.sid, mosaicEmbed: embed }, { expiresIn, audience: `mosaic-embed:${embed.serviceKey}` }), expiresIn };
     }
 
     async isCurrentCredential(payload: AdminTokenPayload): Promise<boolean> {

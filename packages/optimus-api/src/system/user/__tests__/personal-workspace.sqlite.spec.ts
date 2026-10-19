@@ -64,7 +64,7 @@ describe("personal account and credential lifecycle on actual SQLite", () => {
         expect(await users.verifyToken(memberToken)).not.toBeNull();
     });
     it("changing a password revokes master and child identities and never returns credential fields", async () => {
-        const child = await users.mintEmbedToken(await users.verifyToken(memberToken), { ownerKey: "audit-demo", serviceKey: "audit-demo", scope: "audit-demo" });
+        const { token: child } = await users.mintEmbedToken(await users.verifyToken(memberToken), { ownerKey: "audit-demo", serviceKey: "audit-demo", scope: "audit-demo" });
         expect(await users.verifyToken(child)).not.toBeNull();
         const changed = await api().post("/api/changePassword").set("Authorization", memberToken).send({ password, newPassword: "  new-valid-password  " });
         expect(changed.status).toBe(200); expect(changed.body.code).toBe(200); expect(changed.body.data).toBeNull();
