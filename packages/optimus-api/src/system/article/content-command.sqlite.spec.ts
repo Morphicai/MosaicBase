@@ -8,6 +8,7 @@ import { SiteService } from "../site/site.service";
 import { ContentWriteReceipt } from "./entities/content-write-receipt.entity";
 import { storageFixture } from "../oss/test-helpers/storage-fixture";
 import { databaseTransaction } from "../../shared/database/transaction";
+import { ArticleOperationLogEntity } from "./entities/article-operation-log.entity";
 
 describe("content commands with real SQLite, migration and immutable snapshots", () => {
     let fixture: Awaited<ReturnType<typeof storageFixture>>, service: ArticleService, categoryId: number;
@@ -75,6 +76,17 @@ describe("content commands with real SQLite, migration and immutable snapshots",
         await expect(service.create({ ...draft(), commandId: undefined }, "editor-a")).rejects.toThrow("CONTENT_COMMAND_REQUIRED");
         const one = await service.create(draft(), "editor-a");
         await expect(service.update(one.id, { commandId: randomUUID() } as any, "editor-a")).rejects.toThrow("CONTENT_REVISION_REQUIRED");
+    });
+    it("keeps successful schedule history atomic and does not log duplicate retries as new changes", async () => {
+        const one = await service.create(draft(), "editor-a");
+        const input = { ...command(one.editRevision), scheduledAt: new Date(Date.now() + 3600000).toISOString() };
+        const scheduled = await service.updateScheduledTime(one.id, input, "editor-a");
+        expect(await service.updateScheduledTime(one.id, input, "editor-a")).toEqual(scheduled);
+        const history = await fixture.db.getRepository(ArticleOperationLogEntity).find({ articleId: one.id });
+        expect(history).toHaveLength(1); expect(history[0].operationType).toBe("schedule_publish");
+        const cancelled = await service.updateScheduledTime(one.id, { ...command(scheduled.editRevision), scheduledAt: null }, "editor-a");
+        expect((await service.findOne(one.id)).scheduledAt).toBeNull();
+        expect(cancelled.editRevision).toBe(scheduled.editRevision + 1);
     });
     it("coordinates another module's transaction on the same SQLite handle without nesting or rolling back saved content", async () => {
         const validate = fixture.catalog.validateContentReferences.bind(fixture.catalog);

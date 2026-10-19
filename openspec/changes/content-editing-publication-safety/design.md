@@ -54,7 +54,7 @@ SQLite协调见总方案连接级规则。MySQL使用真实条件更新/事务�
 
 ### 4. 仅数据库命令回执
 
-采用小型`op_content_write_receipt`：actorId+commandId唯一、请求digest、articleId、动作、结果版本/修订、完成与过期时间，至少24小时。与内容写入同事务；不存正文、JWT或秘密，不复用对象存储journal，也不引入worker/租约。
+采用小型`op_content_write_receipt`：actorId+commandId唯一、包含动作/目标/意图的请求digest、原提交结果（含articleId和结果版本/修订）、过期时间，至少24小时。与内容写入同事务；不存正文、JWT或秘密，不复用对象存储journal，也不引入worker/租约。
 
 重试先验证当前权限，再读回执；相同命令不同请求409。回执返回原操作确认，不把后来的current版本冒充原保存结果；目标后续已删除/清理时返回已提交的确认及不可再读取状态，不重建内容。过期后的旧前置修订仍不能覆盖新状态。建库字段、唯一约束及过期查询索引通过现有迁移实现并在SQLite/MySQL验证。
 

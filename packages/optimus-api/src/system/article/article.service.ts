@@ -21,6 +21,7 @@ import { FileCatalog } from "../oss/file-catalog.service";
 import { StorageTransactions } from "../oss/storage-transaction.service";
 import { ContentMutationDto, PublishContentDto } from "./dto/content-command.dto";
 import { ContentWriteReceipt, ContentWriteResult } from "./entities/content-write-receipt.entity";
+import { ArticleOperationLogEntity } from "./entities/article-operation-log.entity";
 import { SiteEntity } from "../site/site.entity";
 import { defaultSiteConfig, parseSiteConfig } from "@mosaic-base/site-contract";
 
@@ -1199,12 +1200,15 @@ export class ArticleService {
         return this.contentCommand("schedule", id, input, userId, async (manager, article) => {
             if (article.status !== "draft") throw new BadRequestException("ARTICLE_SCHEDULE_REQUIRES_DRAFT");
             this.validateScheduledTime(input.scheduledAt);
+            const beforeData = { scheduledAt: article.scheduledAt };
             await manager.update(ArticleEntity, id, { scheduledAt: input.scheduledAt ? new Date(input.scheduledAt) : null });
+            await manager.save(ArticleOperationLogEntity, manager.create(ArticleOperationLogEntity, {
+                articleId: id, userId, operationType: input.scheduledAt ? "schedule_publish" : "cancel_schedule",
+                description: input.scheduledAt ? `设置预定发布时间: ${input.scheduledAt}` : "取消预定发布",
+                beforeData, afterData: { scheduledAt: input.scheduledAt }, status: "success",
+            }));
             return this.writeResult(article);
         });
     }
 
-    /**
-     * Cancel scheduled publishing
-     */
 }

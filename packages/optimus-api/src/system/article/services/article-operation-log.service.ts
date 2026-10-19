@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { ArticleOperationLogEntity } from "../entities/article-operation-log.entity";
+import { databaseTransaction } from "../../../shared/database/transaction";
 
 export interface CreateOperationLogDto {
     articleId: number;
@@ -39,7 +40,7 @@ export class ArticleOperationLogService {
                 errorMessage: data.errorMessage,
             });
 
-            return await this.operationLogRepository.save(log);
+            return await databaseTransaction(this.operationLogRepository.manager, manager => manager.save(ArticleOperationLogEntity, log));
         } catch (error) {
             this.logger.error(`Failed to create operation log: ${error.message}`, error.stack);
             // Don't throw error to avoid breaking the main operation

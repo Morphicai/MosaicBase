@@ -195,8 +195,13 @@ export class ArticleController {
     @ApiOperation({ summary: "设置或更新预定发布时间" })
     @ApiResponse({ status: 200, description: "设置预定发布时间成功" })
     async updateSchedule(@Param("id") id: string, @Body() updateScheduleDto: UpdateScheduleDto, @Req() req: any) {
-        const article = await this.articleService.updateScheduledTime(+id, updateScheduleDto, String(req.user.id));
-        return ResultData.ok(article, updateScheduleDto.scheduledAt ? "设置预定发布时间成功" : "取消预定发布成功");
+        try {
+            const article = await this.articleService.updateScheduledTime(+id, updateScheduleDto, String(req.user.id));
+            return ResultData.ok(article, updateScheduleDto.scheduledAt ? "设置预定发布时间成功" : "取消预定发布成功");
+        } catch (error) {
+            await this.operationLogService.createLog({ articleId: +id, userId: String(req.user.id), operationType: updateScheduleDto.scheduledAt ? "schedule_publish" : "cancel_schedule", status: "failed", errorMessage: error.message });
+            throw error;
+        }
     }
 
 

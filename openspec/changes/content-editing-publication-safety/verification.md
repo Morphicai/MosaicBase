@@ -40,3 +40,11 @@ Admin：lib/contracts/core/server-api、ArticleEditorForm、文章与译文页�
 - `perm:snapshot --check`仍受已有多Controller文件扫描缺陷阻塞：`GET /internal/shell/:appId/bootstrap`和`GET /public/site`被扫描成重名。未伪称通过；仅按实际删除的四个内容端点定向更新现有基线，未重写其他角色授权事实。实际只读账号写入403和跨主体命令检查由隔离Core HTTP测试覆盖。
 
 生产源码浏览器已完成比较界面DOM/截图探索，发现在无DialogTrigger情况下Escape焦点不能返回比较按钮，已增加明确焦点恢复；完整浏览器验收仍在运行。所有临时数据库/媒体/账号均由夹具生成，体验库未接触。
+
+## 5. 独立连接媒体与生产源码浏览器
+
+`node scripts/content-database-acceptance.mjs`扩展后10项全部通过：SQLite独立handle/MySQL8.4独立pool各5项。新增真实Local上传、另一连接删除被文章引用时拒绝、指定版本发布及跨连接图片字节一致；删除受理后暂停真实Local删除I/O，另一连接添加引用被拒绝，修订不变，公开内容保持原快照，最终删除对象不可再读。临时MySQL及卷自动删除。新增夹具的Local需显式配置，且macOS临时路径使用realpath以遵守平台既有根目录约束，不放宽运行时存储校验。
+
+`node packages/mosaic-admin/scripts/storage-acceptance.mjs --content --production`通过11组真实浏览器检查。独立临时Core/AppModule/SQLite/Local、生产构建的Admin、默认Portal和Mosaic Site及双端MF；只复制源文件，不包含任何`.env*`。使用真实超管和普通内容编辑账号、独立浏览器上下文。结果覆盖：交错保存/陈旧发布409、原公开字节保持、A预览不随B改变、noindex/no-store/no-opener、比较两份输入/Escape焦点恢复、不采用服务器时不更新基线、明确采用后精确发布、已提交保存/创建响应被丢弃后原命令重试且无多余快照、原预览目标清理后Core410/站点重新生成提示、权限撤回后写入403、中文输入/控件、360px/明暗主题截图。产物位于本次临时`mosaic-storage-ui-McO1FD`，已人工查看桌面比较和手机暗色截图；夹具进程与stage目录均自动清理。未以此代替容器验收。
+
+补回计划时间的文章操作记录：成功记录与状态/回执在同一事务，重复命令不新增记录；失败记录在命令事务结束后单独写入。相关命令/HTTP两套17项通过；controller失败日志补充后仍需最终构建/受影响回归。

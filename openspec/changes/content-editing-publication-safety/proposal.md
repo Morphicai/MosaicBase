@@ -24,4 +24,4 @@
 
 Core文章/版本/预览、Admin/BFF、SDK内部类型、旧后台及脚本调用方；SQLite/MySQL前向迁移与独立生产验收。
 
-调研依据、顺序与非目标见[总方案](../../../docs/public-build/BUSINESS_IMPROVEMENT_PLAN.md)。本变更仅完成方案准备；实现与验收任务保持未勾选。
+调研依据、顺序与非目标见[总方案](../../../docs/public-build/BUSINESS_IMPROVEMENT_PLAN.md)。实施与验收状态以本变更tasks和verification为准。

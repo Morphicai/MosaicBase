@@ -1,6 +1,6 @@
 import "reflect-metadata";
 import { randomUUID } from "crypto";
-import { mkdtempSync, readdirSync, rmSync } from "fs";
+import { mkdtempSync, readdirSync, realpathSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { Connection, createConnection } from "typeorm";
@@ -30,7 +30,7 @@ for (const engine of ["sqlite", "mysql"] as const) {
         const command = (expectedRevision: number) => ({ commandId: randomUUID(), expectedRevision });
         const draft = () => ({ commandId: randomUUID(), title: "Concurrent", content: "<p>original</p>", slug: "race-" + randomUUID(), categoryId });
         beforeAll(async () => {
-            directory = mkdtempSync(join(tmpdir(), "mosaic-content-concurrency-"));
+            directory = realpathSync(mkdtempSync(join(tmpdir(), "mosaic-content-concurrency-")));
             const source: any = engine === "sqlite" ? { type: "better-sqlite3", database: join(directory, "owned.sqlite"), prepareDatabase(db: any) { db.pragma("journal_mode = WAL"); db.pragma("busy_timeout = 10"); } } : {
                 type: "mysql", host: "127.0.0.1", port: Number(process.env.MOSAIC_CONTENT_TEST_MYSQL_PORT), username: "root", password: process.env.MOSAIC_CONTENT_TEST_MYSQL_PASSWORD, database: "content_acceptance",
             };
