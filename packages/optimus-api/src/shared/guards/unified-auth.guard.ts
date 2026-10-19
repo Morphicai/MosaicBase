@@ -5,6 +5,7 @@ import {
   UnauthorizedException,
   ForbiddenException,
   Logger,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
@@ -30,6 +31,7 @@ import { ServiceTokenService } from '../../system/auth/service-token.service';
 import { REQUIRED_GRANT_KEY } from '../decorators/require-grant.decorator';
 import { ANONYMOUS_MODE_KEY, AnonymousMode } from '../decorators/route-classification.decorator';
 import { allowsClientResource, CLIENT_RESOURCE_POLICY_KEY, ClientResourcePolicy } from '../decorators/client-resource-policy.decorator';
+import { ADMIN_SESSION_ACTION, AdminSessionAction } from '../decorators/admin-session.decorator';
 
 /**
  * 统一认证守卫
@@ -256,7 +258,8 @@ export class UnifiedAuthGuard implements CanActivate {
     this.logger.debug('Using admin mode');
 
     // 1. JWT 认证
-    await this.validateJwtToken(request);
+    const action = this.reflector.getAllAndOverride<AdminSessionAction>(ADMIN_SESSION_ACTION, [context.getHandler(), context.getClass()]);
+    await this.validateJwtToken(request, action);
 
     // 2. 角色权限检查
     await this.validateRolePermissions(request, context);
@@ -270,7 +273,7 @@ export class UnifiedAuthGuard implements CanActivate {
   /**
    * 验证 JWT Token
    */
-  private async validateJwtToken(request: Request): Promise<void> {
+  private async validateJwtToken(request: Request, action?: AdminSessionAction): Promise<void> {
     const authorization = request.headers.authorization;
     
     if (!authorization || !authorization.startsWith('Bearer ')) {
@@ -281,28 +284,28 @@ export class UnifiedAuthGuard implements CanActivate {
     
     try {
       // 验证 token
-      const isValid = await this.userService.verifyToken(token);
-      if (!isValid) {
+      const payload = await this.userService.verifyToken(token, { allowPasswordChange: !!action, ignoreExpiration: action === 'logout' });
+      if (!payload) {
         throw new UnauthorizedException('Invalid token');
       }
 
       // 解析 token 获取用户信息
-      const payload = this.jwtService.decode(token) as any;
       if (!payload || !payload.id || payload.mosaicEmbed) {
         throw new UnauthorizedException('Invalid token payload');
       }
 
       // 获取完整用户信息
-      const user = await this.authService.validateUser({ id: payload.id });
+      const user = action ? { id: payload.id } : await this.authService.validateUser({ id: payload.id });
       if (!user) {
         throw new UnauthorizedException('User not found');
       }
 
       // 将用户信息附加到请求
       (request as any).user = user;
+      (request as any).adminSession = payload;
       
     } catch (error) {
-      if (error instanceof UnauthorizedException) {
+      if (error instanceof UnauthorizedException || error instanceof ServiceUnavailableException) {
         throw error;
       }
       throw new UnauthorizedException('Token validation failed');

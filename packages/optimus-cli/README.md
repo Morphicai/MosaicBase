@@ -116,4 +116,6 @@ mx-env run --no-global -- node packages/optimus-cli/bin/optimus.mjs admin reset-
 
 命令优先使用`SQLITE_DATABASE_PATH`，建议设置为绝对路径；否则按当前工作目录下的`DATA_DIR`/`SQLITE_FILENAME`定位，不创建不存在的库。不支持通过该命令恢复远程MySQL/PostgreSQL账号。
 
-成功返回`temporaryPassword`，普通终端输出只显示本次生成的随机临时口令。命令保存新盐/哈希并递增凭据版本，旧管理员身份失效；不自动启用已停用的账号。拿到口令后登录`/personal`改密，避免将终端输出保存到公开日志。随机临时口令没有强制单次使用语义。
+成功返回`temporaryPassword`、`expiresAt`及`requiresPasswordChange:true`，普通终端输出只显示本次生成的随机临时口令。命令保存新盐/哈希、设置 60 分钟期限和强制改密标记，并递增凭据版本，使旧管理员身份失效；拒绝已停用的账号。
+
+拿到口令后在后台登录，系统仅允许进入`/recover`，在最长 15 分钟的受限会话内设置不同的新密码。改密前允许重新登录恢复；首次成功改密消费恢复资格，并撤销旧恢复身份。避免将命令输出保存到公开日志。账号恢复列由 Core 启动迁移建立，应先完成当前版本迁移，命令不会自行创建或兼容旧数据库结构。

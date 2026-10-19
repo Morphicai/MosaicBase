@@ -8,6 +8,7 @@ import { BaseController } from "./base.controller";
 import { UserEntity } from "./user.entity";
 import { UserService } from "./user.service";
 import { LoginProtectionService } from "./login-protection.service";
+import { AdminSessionService } from "./admin-session.service";
 import { UserController } from "./user.controller";
 import { UserRoleEntity } from "./user-role.entity";
 import { RoleEntity } from "../role/entities/role.entity";
@@ -18,7 +19,7 @@ import { RoleEntity } from "../role/entities/role.entity";
         forwardRef(() => AuthModule),
         forwardRef(() => RoleModule),
     ],
-    providers: [LoginProtectionService, UserService],
+    providers: [LoginProtectionService, AdminSessionService, UserService],
     controllers: [BaseController, UserController],
     exports: [UserService],
 })

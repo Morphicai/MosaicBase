@@ -1,6 +1,5 @@
 import { databaseTransaction } from "../../shared/database/transaction";
-import { Injectable, Inject, ForbiddenException, BadRequestException, UnauthorizedException } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
+import { Injectable, Inject, ForbiddenException, BadRequestException, UnauthorizedException, ServiceUnavailableException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, Like, getManager, getConnection, In } from "typeorm";
 import { classToPlain, plainToClass } from "class-transformer";
@@ -9,11 +8,11 @@ import { JwtService } from "@nestjs/jwt";
 import xlsx from "node-xlsx";
 import { validateSync } from "class-validator";
 import { pick as _pick } from "lodash";
-import ms from "ms";
 import { randomBytes } from "crypto";
 
 import { RoleService } from "../role/role.service";
 import { LoginProtectionService } from "./login-protection.service";
+import { AdminSessionService, AdminTokenPayload } from "./admin-session.service";
 import { ResultData } from "../../shared/utils/result";
 import { AppHttpCode } from "../../shared/enums/code.enum";
 import { validPhone, validEmail } from "../../shared/utils/validate";
@@ -28,13 +27,6 @@ import { FindUserListDto } from "./dto/find-user-list.dto";
 import { UpdateUserDto } from "./dto/update-user.dto";
 import { UpdateOwnProfileDto } from "./dto/update-own-profile.dto";
 
-export interface AdminTokenPayload {
-    id: string;
-    credentialVersion: number;
-    exp?: number;
-    mosaicEmbed?: { ownerKey: string; serviceKey: string; scope: string };
-}
-import { CreateTokenDto } from "./dto/create-token.dto";
 import { LoginUser } from "./dto/login-user.dto";
 
 @Injectable()
@@ -48,9 +40,9 @@ export class UserService {
         private readonly roleRepo: Repository<RoleEntity>,
         @Inject(RoleService)
         private readonly roleService: RoleService,
-        private readonly config: ConfigService,
         private readonly protection: LoginProtectionService,
         private readonly jwtService: JwtService,
+        private readonly sessions: AdminSessionService,
     ) {}
 
     async findOneById(id: string): Promise<UserEntity> {
@@ -162,6 +154,8 @@ export class UserService {
                 ])
                 .addSelect("user.password")
                 .addSelect("user.credentialVersion")
+                .addSelect("user.mustChangePassword")
+                .addSelect("user.temporaryPasswordExpiresAt")
                 .getOne();
         };
 
@@ -188,27 +182,51 @@ export class UserService {
             return ResultData.fail(AppHttpCode.USER_ACCOUNT_FORBIDDEN, "您已被禁用，如需正常使用请联系管理员");
         }
 
+        if (user.mustChangePassword && (!user.temporaryPasswordExpiresAt || user.temporaryPasswordExpiresAt <= Date.now())) {
+            return ResultData.fail(AppHttpCode.USER_PASSWORD_INVALID, "Recovery credential expired", { protection: await this.protection.failed(account) });
+        }
         await this.protection.succeeded(account);
-        const data = this.genToken({ id: String(user.id), credentialVersion: user.credentialVersion });
+        const data = await this.sessions.create(String(user.id), user.credentialVersion,
+            user.mustChangePassword ? "password-change" : "normal", user.mustChangePassword ? user.temporaryPasswordExpiresAt : undefined);
         // 获取角色 IDS
-        const roleIds = await this.roleService.findRoleIdsByUserId(user.id);
+        const roleIds = data.session.purpose === "normal" ? await this.roleService.findRoleIdsByUserId(user.id) : [];
 
         await this.userRepo.update(user.id, {
             lastLoginTime: new Date(),
         });
 
-        const { credentialVersion: _credentialVersion, ...safeUser } = user;
+        const { credentialVersion: _credentialVersion, mustChangePassword: _mustChangePassword, temporaryPasswordExpiresAt: _deadline, ...safeUser } = user;
         return ResultData.ok({
             accessToken: data.accessToken,
-            user: Object.assign({ roleIds }, safeUser),
+            session: data.session,
+            ...(data.session.purpose === "normal" ? { user: Object.assign({ roleIds }, safeUser) } : {}),
         });
     }
 
-    async updateToken(userId: string): Promise<ResultData> {
-        const user = await this.findOneById(userId);
-        if (!user?.id) throw new UnauthorizedException();
-        const data = this.genToken({ id: String(user.id), credentialVersion: user.credentialVersion });
-        return ResultData.ok(data);
+    async updateToken(payload: AdminTokenPayload): Promise<ResultData> {
+        if (!await this.isCurrentCredential(payload)) throw new UnauthorizedException();
+        return ResultData.ok(await this.sessions.renew(payload));
+    }
+
+    async sessionStatus(payload: AdminTokenPayload): Promise<ResultData> {
+        const record = await this.sessions.read(payload);
+        if (!record) throw new UnauthorizedException();
+        return ResultData.ok({ purpose: record.purpose, expiresAt: record.expiresAt });
+    }
+
+    async logout(payload: AdminTokenPayload): Promise<ResultData> {
+        if (payload.mosaicEmbed || !payload.sid) throw new UnauthorizedException();
+        await this.sessions.revoke(payload.sid);
+        return ResultData.ok({ revoked: true });
+    }
+
+    async logoutAll(payload: AdminTokenPayload): Promise<ResultData> {
+        if (payload.mosaicEmbed || !await this.isCurrentCredential(payload)) throw new UnauthorizedException();
+        const updated = await this.userRepo.createQueryBuilder().update(UserEntity)
+            .set({ credentialVersion: () => "credential_version + 1" })
+            .where("id = :id AND credential_version = :version AND status = 1 AND is_deleted = 1", { id: payload.id, version: payload.credentialVersion }).execute();
+        if (!updated.affected) throw new UnauthorizedException();
+        return ResultData.ok({ revoked: true });
     }
 
     /**
@@ -447,7 +465,7 @@ export class UserService {
             return ResultData.fail(AppHttpCode.USER_PASSWORD_INVALID, "原始密码不正确");
         }
 
-        if (newPassword.length < 8 || newPassword.length > 128 || !newPassword.trim()) throw new BadRequestException("New password must contain 8 to 128 characters");
+        this.validateNewPassword(newPassword);
         const salt = await genSalt();
         const password = await hash(newPassword, salt);
         const updated = await this.userRepo.createQueryBuilder().update(UserEntity)
@@ -455,6 +473,27 @@ export class UserService {
             .where("id = :id AND credential_version = :version", { id: userId, version: data.credentialVersion }).execute();
         if (!updated.affected) throw new BadRequestException("Credentials changed; sign in again");
         return ResultData.ok();
+    }
+
+    private validateNewPassword(value: string): void {
+        if (typeof value !== "string" || value.length < 8 || Buffer.byteLength(value, "utf8") > 72 || !value.trim())
+            throw new BadRequestException("New password must contain at least 8 characters and at most 72 UTF-8 bytes");
+    }
+
+    async completePasswordRecovery(payload: AdminTokenPayload, newPassword: string): Promise<ResultData> {
+        if (payload.mosaicEmbed || payload.purpose !== "password-change" || !await this.isCurrentCredential(payload)) throw new UnauthorizedException();
+        this.validateNewPassword(newPassword);
+        const { data } = await this._checkUser(payload.id);
+        if (!data || await compare(newPassword, data.password)) throw new BadRequestException("Choose a different password");
+        const salt = await genSalt(), password = await hash(newPassword, salt);
+        const updated = await this.userRepo.createQueryBuilder().update(UserEntity)
+            .set({ password, salt, mustChangePassword: false, temporaryPasswordExpiresAt: null, credentialVersion: () => "credential_version + 1" })
+            .where("id = :id AND credential_version = :version AND must_change_password = :required AND temporary_password_expires_at > :now AND status = 1 AND is_deleted = 1",
+                { id: payload.id, version: payload.credentialVersion, required: true, now: Date.now() }).execute();
+        if (!updated.affected) throw new UnauthorizedException("Recovery credential consumed or expired");
+        // The credential update is committed. Never report an unchanged password if state allocation fails.
+        try { return ResultData.ok({ passwordChanged: true, ...await this.sessions.create(payload.id, payload.credentialVersion + 1) }); }
+        catch { return ResultData.ok({ passwordChanged: true, requiresLogin: true }); }
     }
 
     /** 返回本次随机临时口令；调用方不得将响应写入操作日志。 */
@@ -472,11 +511,14 @@ export class UserService {
         }
 
         const temporaryPassword = randomBytes(24).toString("base64url");
+        const expiresAt = Date.now() + 60 * 60 * 1000;
         const salt = await genSalt();
         const user = {
             salt,
             password: await hash(temporaryPassword, salt),
             credentialVersion: () => "credential_version + 1",
+            mustChangePassword: true,
+            temporaryPasswordExpiresAt: expiresAt,
         };
         const { affected } = await databaseTransaction(getManager(), async (transactionalEntityManager) => {
             return await transactionalEntityManager.update<UserEntity>(UserEntity, userId, user);
@@ -484,7 +526,7 @@ export class UserService {
         if (!affected) {
             return ResultData.fail(AppHttpCode.SERVICE_ERROR, "重置失败，请稍后重试");
         }
-        return ResultData.ok({ temporaryPassword });
+        return ResultData.ok({ temporaryPassword, expiresAt, requiresPasswordChange: true });
     }
 
     /**
@@ -747,38 +789,37 @@ export class UserService {
         return roleIds;
     }
 
-    /**
-     * 生成 token 与 刷新 token
-     * @param payload
-     * @returns
-     */
-    genToken(payload: { id: string; credentialVersion: number }): CreateTokenDto {
-        const accessToken = `Bearer ${this.jwtService.sign(payload)}`;
-        const refreshToken = this.jwtService.sign(payload, {
-            expiresIn: this.config.get("jwt.refreshExpiresIn"),
-        });
-        return { accessToken, refreshToken };
-    }
-
     /** Short user delegation; never expose the platform's primary session to child code. */
-    mintEmbedToken(id: string, embed: { ownerKey: string; serviceKey: string; scope: string }, credentialVersion: number): string {
-        return this.jwtService.sign({ id, credentialVersion, mosaicEmbed: embed }, { expiresIn: 120, audience: `mosaic-embed:${embed.serviceKey}` });
+    async mintEmbedToken(parent: AdminTokenPayload, embed: { ownerKey: string; serviceKey: string; scope: string }): Promise<string> {
+        if (parent.mosaicEmbed || parent.purpose !== "normal" || !await this.isCurrentCredential(parent)) throw new UnauthorizedException();
+        const record = await this.sessions.read(parent);
+        if (!record) throw new UnauthorizedException();
+        const expiresIn = Math.min(120, Math.floor((record.expiresAt - Date.now()) / 1000), parent.exp! - Math.floor(Date.now() / 1000));
+        if (expiresIn <= 0) throw new UnauthorizedException();
+        return this.jwtService.sign({ id: parent.id, credentialVersion: parent.credentialVersion, purpose: "normal", parentSid: parent.sid, mosaicEmbed: embed }, { expiresIn, audience: `mosaic-embed:${embed.serviceKey}` });
     }
 
     async isCurrentCredential(payload: AdminTokenPayload): Promise<boolean> {
         if (!payload?.id || !Number.isSafeInteger(payload.credentialVersion)) return false;
-        const actor = await this.userRepo.findOne({ id: String(payload.id), isDeleted: UserDeleted.NO, status: UserStatus.NORMAL }, { select: ["id", "credentialVersion"] });
-        return !!actor && actor.credentialVersion === payload.credentialVersion;
+        if (!await this.sessions.read(payload)) return false;
+        let actor: UserEntity;
+        try {
+            actor = await this.userRepo.findOne({ id: String(payload.id), isDeleted: UserDeleted.NO, status: UserStatus.NORMAL }, { select: ["id", "credentialVersion", "mustChangePassword", "temporaryPasswordExpiresAt"] });
+        } catch { throw new ServiceUnavailableException("Administrator credential state unavailable"); }
+        return !!actor && actor.credentialVersion === payload.credentialVersion &&
+            (payload.purpose === "password-change" ? actor.mustChangePassword && actor.temporaryPasswordExpiresAt > Date.now() : !actor.mustChangePassword);
     }
 
     /** 校验 token */
-    async verifyToken(token: string): Promise<AdminTokenPayload | null> {
+    async verifyToken(token: string, options: { allowPasswordChange?: boolean; ignoreExpiration?: boolean } = {}): Promise<AdminTokenPayload | null> {
+        let payload: AdminTokenPayload;
         try {
             if (!token) return null;
-            const payload = this.jwtService.verify(token.replace("Bearer ", "")) as AdminTokenPayload;
-            return await this.isCurrentCredential(payload) ? payload : null;
+            payload = this.jwtService.verify(token.replace(/^Bearer\s+/i, ""), { ignoreExpiration: options.ignoreExpiration === true }) as AdminTokenPayload;
         } catch (error) {
             return null;
         }
+        if (payload.purpose === "password-change" && !options.allowPasswordChange) return null;
+        return await this.isCurrentCredential(payload) ? payload : null;
     }
 }

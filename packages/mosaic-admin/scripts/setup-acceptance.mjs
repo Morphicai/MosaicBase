@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import { runAdminSessionAcceptance } from './admin-session-acceptance.mjs';
 
 const root = resolve(import.meta.dirname, '../../..');
 const adminDir = join(root, 'packages/mosaic-admin');
@@ -13,7 +14,7 @@ const apiDir = join(root, 'packages/optimus-api');
 const requireAdmin = createRequire(join(adminDir, 'package.json'));
 const requireApi = createRequire(join(apiDir, 'package.json'));
 const { chromium, expect } = requireAdmin('@playwright/test');
-const artifacts = mkdtempSync(join(tmpdir(), 'mosaic-setup-'));
+const artifacts = realpathSync(mkdtempSync(join(tmpdir(), 'mosaic-setup-')));
 const runtime = join(artifacts, 'runtime');
 mkdirSync(runtime, { mode: 0o700 });
 const buildDir = '.next';
@@ -235,6 +236,12 @@ try {
     await page.screenshot({ path: join(artifacts, 'challenge-zh-dark-mobile.png'), fullPage: true, scale: 'css' });
   });
   await page.screenshot({ path: join(artifacts, 'login-zh-mobile.png'), fullPage: true });
+  await runAdminSessionAcceptance({ browser, origin, apiOrigin, account, password, artifacts, check, expect,
+    restartCore: async () => { await stop(core); core = bootCore(); await ready(apiOrigin + '/api/setup/status', core); },
+    stopCore: async () => { await stop(core); },
+    startCore: async () => { core = bootCore(); await ready(apiOrigin + '/api/setup/status', core); },
+    io: requireApi('socket.io-client').io,
+  });
   assert.deepEqual(errors, []);
   writeFileSync(join(artifacts, 'result.json'), JSON.stringify({ checks, production: true, testBypass: false, artifacts }, null, 2));
   completed = true;

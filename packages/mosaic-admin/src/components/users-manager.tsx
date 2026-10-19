@@ -1,5 +1,5 @@
 "use client";
-import { useInterfaceText } from "@/components/providers";
+import { useInterfaceText, useInterfaceLocale } from "@/components/providers";
 import { useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -25,10 +25,12 @@ type Props = {
 
 export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canWrite }: Props) {
   const text = useInterfaceText();
+  const locale = useInterfaceLocale();
   const router = useRouter();
   const deleteTrigger = useRef<HTMLButtonElement | null>(null);
   const [resetting, setResetting] = useState<AdminUserRow | null>(null);
   const [temporaryPassword, setTemporaryPassword] = useState("");
+  const [temporaryDeadline, setTemporaryDeadline] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const [removing, setRemoving] = useState<AdminUserRow | null>(null);
   const [form, setForm] = useState({ account: "", status: "" });
@@ -96,6 +98,7 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
     try {
       const result = await request(`/api/users/${row.id}/reset-password`, { method: "POST", body: JSON.stringify({}) }, "reset");
       setTemporaryPassword(result.temporaryPassword);
+      setTemporaryDeadline(result.expiresAt);
     } catch (error) { setError(error instanceof Error ? error.message : text("admin.ui.couldnotresetpassword")); }
     finally { setPending(null); }
   }
@@ -270,7 +273,7 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
       <Dialog open={!!resetting} onOpenChange={open => { if (!open && !pending) { setResetting(null); setTemporaryPassword(""); setCopied(false); } }}>
         <DialogContent onInteractOutside={event => pending && event.preventDefault()} onEscapeKeyDown={event => pending && event.preventDefault()}>
           <DialogHeader><DialogTitle>{text("admin.ui.resetpassword")}</DialogTitle><DialogDescription>{text(temporaryPassword ? "admin.users.resetresult" : "admin.users.resetconfirm", { value: resetting?.account })}</DialogDescription></DialogHeader>
-          {temporaryPassword && <div className="space-y-2"><Label htmlFor="temporary-password">{text("admin.users.temporarypassword")}</Label><Input id="temporary-password" readOnly value={temporaryPassword} autoComplete="off" className="font-mono" onFocus={event => event.target.select()} /><Button variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(temporaryPassword); setCopied(true); } catch { setError(text("admin.users.copyfailed")); } }}>{text(copied ? "admin.users.copied" : "admin.users.copy")}</Button></div>}
+          {temporaryPassword && <div className="space-y-2"><Label htmlFor="temporary-password">{text("admin.users.temporarypassword")}</Label><Input id="temporary-password" readOnly value={temporaryPassword} autoComplete="off" className="font-mono" onFocus={event => event.target.select()} />{temporaryDeadline && <p className="text-sm text-muted-foreground">{text("admin.users.recoverydeadline", { time: new Date(temporaryDeadline).toLocaleString(locale) })}</p>}<Button variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(temporaryPassword); setCopied(true); } catch { setError(text("admin.users.copyfailed")); } }}>{text(copied ? "admin.users.copied" : "admin.users.copy")}</Button></div>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter><Button variant="outline" disabled={!!pending} onClick={() => { setResetting(null); setTemporaryPassword(""); }}>{text(temporaryPassword ? "admin.users.close" : "admin.ui.cancel")}</Button>{!temporaryPassword && <Button disabled={!!pending} onClick={() => resetting && resetPassword(resetting)}>{pending && <Loader2 className="size-4 animate-spin" />}{text("admin.users.confirmreset")}</Button>}</DialogFooter>
         </DialogContent>

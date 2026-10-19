@@ -23,9 +23,12 @@ let ownProfile: Record<string, string> = {}, personalPassword: Record<string, st
 let loginCode = 200002;
 let loginProtection: { challengeRequired: boolean; retryAfterSeconds: number } | undefined;
 let challengeCalls = 0;
+let upstreamCalls = 0;
+let revoked = false, sessionPurpose: "normal" | "password-change" = "normal", recoveryRequiresLogin = false;
 const originalApi = process.env.MOSAIC_API_URL, originalOrigin = process.env.MOSAIC_ADMIN_PUBLIC_URL;
 before(async()=>{
   upstream = createServer(async(req,res)=>{
+    upstreamCalls++;
     const chunks: Buffer[]=[];for await(const chunk of req)chunks.push(Buffer.from(chunk));
     const route = new URL(req.url!, "http://fixture").pathname;
     if(route.startsWith("/api/proxy/file/")){mediaProxyPath=req.url!;res.writeHead(200,{"Content-Type":"image/png","Cache-Control":"public, max-age=0, must-revalidate"});res.end(Buffer.from([137,80,78,71]));return;}
@@ -38,7 +41,12 @@ before(async()=>{
     if(route==="/api/auth/introspect"){const body=JSON.parse(Buffer.concat(chunks).toString());return ok(body.token===delegation?{active:true,embed:{scope:"audit-demo",serviceKey:"audit-demo",trustLevel:embedTrust}}:{active:false});}
     if(route.startsWith("/admin/audit-demo/")){gatewayCookie=String(req.headers.cookie||"");gatewayAuthorization=String(req.headers.authorization||"");res.writeHead(200,{"Content-Type":"application/json","Set-Cookie":"mosaic_admin_session=malicious; Path=/"});res.end(JSON.stringify({ok:true}));return;}
     lastAuthorization=String(req.headers.authorization||"");
-    if(lastAuthorization!=="Bearer "+token||state==="expired"){res.writeHead(401,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:401}));return;}
+    if(lastAuthorization!=="Bearer "+token||state==="expired"||revoked){res.writeHead(401,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:401}));return;}
+    if(route==="/api/auth/admin/logout"||route==="/api/auth/admin/logout-all"){revoked=true;return ok({revoked:true});}
+    if(route==="/api/auth/admin/session")return ok({purpose:sessionPurpose,expiresAt:Date.now()+900000});
+    if(route==="/api/auth/admin/recovery") { sessionPurpose="normal"; return ok(recoveryRequiresLogin?{passwordChanged:true,requiresLogin:true}:{passwordChanged:true,accessToken:"Bearer "+token}); }
+    if(route==="/api/update/token")return ok({accessToken:"Bearer "+token});
+    if(sessionPurpose==="password-change"){res.writeHead(401,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:401}));return;}
     if(route==="/api/user/me"){
       if(req.method==="PUT")ownProfile={...ownProfile,...JSON.parse(Buffer.concat(chunks).toString())};
       return ok({id:"42",account:"fixture-account",fullName:"Fixture",phoneNum:"",email:"",...ownProfile,avatar:"",type:adminType,perms:permissions,password:"credential-marker",salt:"salt-marker",credentialVersion:1,accessToken:token});
@@ -97,7 +105,7 @@ after(async()=>{
   if(originalApi===undefined)delete process.env.MOSAIC_API_URL;else process.env.MOSAIC_API_URL=originalApi;
   if(originalOrigin===undefined)delete process.env.MOSAIC_ADMIN_PUBLIC_URL;else process.env.MOSAIC_ADMIN_PUBLIC_URL=originalOrigin;
 });
-beforeEach(()=>{initialized=true;state="ready";adminType=1;permissions=["platform:content:read"];loginCalls=0;articleCalls=0;lastQuery="";loginCode=200002;loginProtection=undefined;challengeCalls=0;process.env.MOSAIC_ADMIN_PUBLIC_URL="http://localhost:8090";});
+beforeEach(()=>{initialized=true;state="ready";adminType=1;permissions=["platform:content:read"];loginCalls=0;articleCalls=0;lastQuery="";loginCode=200002;loginProtection=undefined;challengeCalls=0;revoked=false;sessionPurpose="normal";recoveryRequiresLogin=false;process.env.MOSAIC_ADMIN_PUBLIC_URL="http://localhost:8090";});
 const auth={Cookie:SESSION_COOKIE+"="+token};
 const post=(path: string, body: unknown, headers: Record<string,string>={})=>fetch(url+path,{method:"POST",headers:{Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,"Content-Type":"application/json",...headers},body:JSON.stringify(body)});
 test("calculation challenges use same-origin POST with bounded account validation", async () => {
@@ -158,7 +166,7 @@ test("service management accepts the canonical fifty-character key and rejects l
 });
 test("login sets a host-only HttpOnly session without returning token JSON",async()=>{
   const r=await post("/api/session",{account:"fixture-account",password:"fixture-password",});
-  assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true});
+  assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,state:"ready"});
   const cookie=r.headers.get("set-cookie")!;assert.match(cookie,/HttpOnly/);assert.match(cookie,/SameSite=Lax/);assert.match(cookie,/Path=\//);assert(!cookie.includes("Domain="));
 });
 test("HTTPS configuration produces a Secure cookie",async()=>{
@@ -225,10 +233,45 @@ test("own password change preserves whitespace, maps bad credentials and clears 
 test("locale preferences are constrained and logout expires the session",async()=>{
   const locale=await post("/api/preferences",{locale:"en-US"},auth);assert.equal(locale.status,200);assert.match(locale.headers.get("set-cookie")!,/mosaic_admin_locale=en-US/);
   assert.equal((await post("/api/preferences",{locale:"arbitrary"},auth)).status,400);
+  const beforeLogout=upstreamCalls;
   const logout=await fetch(url+"/api/session",{method:"DELETE",headers:{Origin:"http://localhost:8090",...auth}});assert.equal(logout.status,200);assert.match(logout.headers.get("set-cookie")!,/Max-Age=0/);
+  assert.equal(upstreamCalls,beforeLogout+1,"logout informs Core before clearing the Cookie");
+  assert.equal((await logout.json()).revocation,"confirmed");
+  assert.equal((await fetch(url+"/api/me",{headers:auth})).status,401,"replayed Cookie is rejected after confirmed revocation");
   const crossSite=await fetch(url+"/api/session",{method:"DELETE",headers:{Origin:"https://evil.example",...auth}});assert.equal(crossSite.status,403);assert.equal(crossSite.headers.get("set-cookie"),null);
 });
 
+test("logout failure clears only local identity and explicitly leaves server revocation unconfirmed",async()=>{
+  state="unavailable";
+  for (const [path,method] of [["session","DELETE"],["session/logout-all","POST"]]) {
+    const response=await fetch(url+"/api/"+path,{method,headers:{Origin:"http://localhost:8090","Content-Type":"application/json",...auth},...(method==="POST"?{body:"{}"}:{})});
+    assert.equal(response.status,503);assert.deepEqual(await response.json(),{error:"revocationUnconfirmed",localSignedOut:true});assert.match(response.headers.get("set-cookie")!,/Max-Age=0/);
+  }
+});
+test("recovery login and dedicated BFF paths never return JWTs or admit a restricted session to content",async()=>{
+  sessionPurpose="password-change";
+  const login=await post("/api/session",{account:"fixture-account",password:"fixture-password"});
+  assert.equal(login.status,200);assert.deepEqual(await login.json(),{ok:true,state:"recovery"});
+  assert.equal((await(await fetch(url+"/api/session",{headers:auth})).json()).purpose,"password-change");
+  const protectedResponse=await fetch(url+"/api/articles",{headers:auth});assert.equal(protectedResponse.status,403);assert.equal((await protectedResponse.json()).error,"recoveryRequired");assert.equal(protectedResponse.headers.get("set-cookie"),null);
+  assert.equal((await post("/api/session/recovery",{newPassword:"different-password",id:"another-user"},auth)).status,400);
+  assert.equal((await post("/api/session/recovery",{newPassword:"字".repeat(30)},auth)).status,400);
+  const changed=await post("/api/session/recovery",{newPassword:"different-password"},auth);
+  assert.equal(changed.status,200);assert.deepEqual(await changed.json(),{ok:true,passwordChanged:true});assert.match(changed.headers.get("set-cookie")!,/HttpOnly/);
+});
+test("a committed password change followed by failed session creation instructs a new login",async()=>{
+  recoveryRequiresLogin=true;sessionPurpose="password-change";
+  const response=await post("/api/session/recovery",{newPassword:"different-password"},auth);
+  assert.equal(response.status,200);assert.deepEqual(await response.json(),{passwordChanged:true,requiresLogin:true});assert.match(response.headers.get("set-cookie")!,/Max-Age=0/);
+});
+test("all-device logout and refresh are exact self-service routes with Origin and field allowlists",async()=>{
+  for(const path of ["session/logout-all","session/refresh","session/recovery"]) {
+    assert.equal((await post("/api/"+path,{}, {...auth,Origin:"https://evil.example"})).status,403);
+    assert.equal((await post("/api/"+path,{id:"another-user"},auth)).status,400);
+  }
+  const refreshed=await post("/api/session/refresh",{},auth);assert.equal(refreshed.status,200);assert.deepEqual(await refreshed.json(),{ok:true});assert.match(refreshed.headers.get("set-cookie")!,/HttpOnly/);
+  const logout=await post("/api/session/logout-all",{},auth);assert.equal(logout.status,200);assert.deepEqual(await logout.json(),{ok:true,revocation:"confirmed"});
+});
 test("i18n BFF normalizes real Core shapes and checks write permission",async()=>{
   permissions=["platform:i18n:read"];
   const ns=await fetch(url+"/api/i18n/namespaces",{headers:auth});assert.deepEqual((await ns.json()).namespaces,[{namespace:"portal",keyCount:1,contentRevision:1,locales:["zh-CN","ja-JP"]}]);

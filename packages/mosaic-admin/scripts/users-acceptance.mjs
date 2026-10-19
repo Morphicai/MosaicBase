@@ -11,7 +11,7 @@ export async function runUsersAcceptance({ page, browser, origin, apiPort, root,
   const roleRow = () => page.locator('tr').filter({ hasText: roleName });
   const userRow = () => page.locator('tr').filter({ hasText: account });
   const save = async () => { await dialog().getByRole('button', { name: 'Save', exact: true }).click(); await dialog().waitFor({ state: 'hidden' }); };
-  const signIn = async (target, value) => { await target.goto(origin + '/login'); await target.locator('[name=account]').fill(account); await target.locator('[name=password]').fill(value);  await target.getByRole('button', { name: /^(登录|Sign in)$/ }).click(); await target.waitForURL(origin + '/'); };
+  const signIn = async (target, value, destination = '/') => { await target.goto(origin + '/login'); await target.locator('[name=account]').fill(account); await target.locator('[name=password]').fill(value);  await target.getByRole('button', { name: /^(登录|Sign in)$/ }).click(); await target.waitForURL(origin + destination); };
   await page.goto(origin + '/roles'); await page.getByRole('button', { name: 'New role', exact: true }).click();
   await dialog().getByLabel('Name', { exact: true }).fill(roleName); await dialog().getByRole('button', { name: 'Create', exact: true }).click(); await dialog().waitFor({ state: 'hidden' });
   await check('role creation persists an empty role and editing persists its description', async () => {
@@ -51,8 +51,13 @@ export async function runUsersAcceptance({ page, browser, origin, apiPort, root,
   await userRow().getByRole('button', { name: 'Reset password', exact: true }).click(); await dialog().getByRole('button', { name: 'Confirm reset', exact: true }).click();
   await dialog().getByLabel('Temporary password', { exact: true }).waitFor(); const temporaryPassword = await dialog().getByLabel('Temporary password', { exact: true }).inputValue();
   await check('reset issues a random temporary credential and revokes existing sessions', async () => { assert.equal(/^[A-Za-z0-9_-]{32}$/.test(temporaryPassword), true); assert.equal((await memberPage.request.get(origin + '/api/me')).status(), 401); });
-  await dialog().getByRole('button', { name: 'Close', exact: true }).last().click(); await signIn(memberPage, temporaryPassword);
-  await check('the generated temporary password actually signs in', async () => { assert.equal((await memberPage.request.get(origin + '/api/me')).status(), 200); });
+  await dialog().getByRole('button', { name: 'Close', exact: true }).last().click(); await signIn(memberPage, temporaryPassword, '/recover');
+  await check('the generated temporary password only opens recovery until a different password is saved', async () => {
+    assert.equal((await memberPage.request.get(origin + '/api/me')).status(), 403);
+    await memberPage.locator('[name=newPassword]').fill(password); await memberPage.locator('[name=confirmation]').fill(password);
+    await memberPage.getByRole('button', { name: /^(Save password and continue|保存密码并继续)$/ }).click(); await memberPage.waitForURL(origin + '/');
+    assert.equal((await memberPage.request.get(origin + '/api/me')).status(), 200);
+  });
   await page.screenshot({ path: join(artifacts, 'users-en.png'), fullPage: true }); await page.setViewportSize({ width: 360, height: 780 }); await userRow().getByRole('button', { name: `Edit ${account}`, exact: true }).click();
   await check('role editing fits mobile and keeps keyboard focus in its dialog', async () => { await page.keyboard.press('Tab'); assert(await page.evaluate(() => !!document.activeElement?.closest('[role=dialog]'))); assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); });
   await page.screenshot({ path: join(artifacts, 'user-edit-mobile.png'), fullPage: true }); await page.keyboard.press('Escape'); await page.setViewportSize({ width: 1440, height: 1000 });

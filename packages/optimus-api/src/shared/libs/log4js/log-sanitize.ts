@@ -1,4 +1,4 @@
-const SENSITIVE_KEY = /token|ticket|password|passphrase|credential|^values$|^input$|secret|authorization|cookie|signature|client-sign|email|phone/i;
+const SENSITIVE_KEY = /token|ticket|password|passphrase|credential|^sid$|parentSid|sessionId|^values$|^input$|secret|authorization|cookie|signature|client-sign|email|phone/i;
 const OAUTH_KEY = /^(code|state|ticket|code[_-]?verifier|code[_-]?challenge|flow[_-]?id|supabase_oauth_flow)$/i;
 
 function sensitiveKey(key: string): boolean {

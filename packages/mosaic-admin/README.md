@@ -48,13 +48,15 @@ UI 语言通过本地中英文 JSON 切换，独立于文章内容语言。主�
 
 ## 开发观测与敏感入口
 
-Harness仅在开发模式启用。当前`HarnessScript`接口没有按请求屏蔽正文的配置，`@harness-fe/runtime@4.5.2`的`stop()`也不会移除已安装的浏览器采集hook。共用[观测边界](src/components/development-observation-boundary.tsx)因此对存储、认证、账号、个人改密、登录和Setup入口关闭浏览器采集；从已观测页面进入时通过新文档隔离原运行时，保留其他页面的开发调试。
+Harness仅在开发模式启用。当前`HarnessScript`接口没有按请求屏蔽正文的配置，`@harness-fe/runtime@4.5.2`的`stop()`也不会移除已安装的浏览器采集hook。共用[观测边界](src/components/development-observation-boundary.tsx)因此对存储、认证、账号、个人改密、恢复改密、登录和Setup入口关闭浏览器采集；从已观测页面进入时通过新文档隔离原运行时，保留其他页面的开发调试。
 
 新增会提交或显示秘密的工作区时，同步更新该边界，并验证从普通页面软导航进入后没有旧采集实例。敏感表单使用隔离Playwright会话检验；截图中的密钥字段必须隐藏值，日志和验收产物只记录安全摘要。生产构建不渲染Harness脚本。
 
 ## 会话与权限
 
-浏览器通过本应用的同源 BFF 登录。JWT 只存入 host-only、HttpOnly、SameSite=Lax Cookie，不返回到页面 JSON 或本地存储。当前身份与权限从 Core 的 `user/me` 白名单响应取得，每次受保护请求仍由 Core 验证。停用、删除与过期主体拒绝访问；普通退出清除本浏览器 Cookie；改密、受控重置递增凭据版本，使旧管理员与短期嵌入身份失效。外部自省缓存按 TTL 感知变化。
+浏览器通过本应用的同源 BFF 登录。JWT 只存入 host-only、HttpOnly、SameSite=Lax Cookie，不返回到页面 JSON 或本地存储。每次登录有独立随机 sid，Core 同时检查持久会话、凭据版本及权限。当前退出撤销该 sid，个人页面可在固定有效期内续期或确认退出全部设备。Core 不可达时清本地 Cookie，并明确提示服务器撤销未确认；外部自省缓存按 TTL 感知变化。
+
+重置返回 60 分钟有效的随机临时口令，登录后只进入 `/recover` 设置不同的新密码；受限会话最多 15 分钟，不可访问业务、WS 或嵌入委托。首次改密成功消费恢复资格，并撤销旧恢复身份。完整端点、期限与故障语义见[管理员会话指南](../../docs/ADMIN_LOGIN.md)。
 
 正常登录只需要账号密码；同一账号 15 分钟内累计三次凭据失败后，显示 ALTCHA 自动计算和可重试控件，无需识图。挑战本地运行，跟随中英文和主题。规则及限流边界见[管理员登录保护](../../docs/ADMIN_LOGIN.md)。
 

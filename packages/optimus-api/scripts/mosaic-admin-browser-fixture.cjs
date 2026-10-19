@@ -7,6 +7,10 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
+// Acceptance owns its complete environment; never load a maintainer's dotenv files.
+const { ConfigModule } = require("@nestjs/config");
+const originalForRoot = ConfigModule.forRoot;
+ConfigModule.forRoot = function (options) { return originalForRoot.call(this, { ...options, ignoreEnvFile: true }); };
 const localMedia = true;
 const retainedDirectory = process.env.MOSAIC_ACCEPTANCE_DATA_DIR;
 if (retainedDirectory && (!path.basename(retainedDirectory).startsWith("mosaic-storage-recovery-") || !fs.realpathSync(retainedDirectory).startsWith(fs.realpathSync(os.tmpdir()) + path.sep) || fs.readFileSync(path.join(retainedDirectory, ".acceptance-owner"), "utf8") !== String(process.ppid))) throw Error("Recovery fixture requires its parent's isolated temporary directory");
@@ -218,10 +222,12 @@ async function start(port = 0) {
             } else if (message.action === "expired-embed-token") {
             data = { token: app.get(JwtService).sign({id:String(admin.id),mosaicEmbed:{ownerKey:message.key,serviceKey:message.key,scope:message.scope}}, {expiresIn:-1,audience:'mosaic-embed:'+message.key}) };
             } else if (message.action === "admin-algorithm-fixture") {
-                const identity = { id: String(admin.id), credentialVersion: admin.credentialVersion };
+                const { AdminSessionService } = requireCore("system/user/admin-session.service");
+                const issued = await app.get(AdminSessionService).create(String(admin.id), admin.credentialVersion);
+                const { iat, exp, ...identity } = users.jwtService.decode(issued.accessToken.replace(/^Bearer /, ""));
                 // Only this isolated IPC fixture can use the actual admin signer; no secret is exported.
                 data = {
-                    accepted: users.genToken(identity).accessToken,
+                    accepted: issued.accessToken,
                     differentAlgorithm: "Bearer " + users.jwtService.sign(identity, { algorithm: "HS512" }),
                 };
             } else if (message.action === "expired-client-access") {

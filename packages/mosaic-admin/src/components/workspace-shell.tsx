@@ -47,7 +47,10 @@ export function WorkspaceShell({ applications = [],  user, t, locale, children }
         await fetch("/api/demo", { method: "POST" });
         router.replace("/login"); router.refresh(); return;
       }
-      const response = await fetch("/api/session", { method: "DELETE" }); if (!response.ok) throw Error();
+      const response = await fetch("/api/session", { method: "DELETE" });
+      const result = await response.json();
+      if (result.localSignedOut) { window.location.replace("/login?logout=unconfirmed"); return; }
+      if (!response.ok) throw Error();
       router.replace("/login"); router.refresh();
     } catch { setError(t.unavailable); setPending(false); }
   }

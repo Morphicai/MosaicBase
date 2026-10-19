@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "checks": [
+    "MySQL upgrades existing credentials without rewriting them; recovery fields default to normal and retain the existing auth expiry index",
+    "mysql: independent sid, bounded renewal, logout/refresh race and fresh service instance preserve revocation",
+    "mysql: two restricted recovery sessions race through one credential compare-and-swap",
+    "redis: independent sid, bounded renewal, logout/refresh race and fresh service instance preserve revocation",
+    "redis: two restricted recovery sessions race through one credential compare-and-swap",
+    "Redis outage rejects authentication state with 503 and does not fall back to memory or the database"
+  ],
+  "disposableMySQL": "8.4",
+  "optionalRedis": "7.4.11-alpine",
+  "publicDeployment": false
+}

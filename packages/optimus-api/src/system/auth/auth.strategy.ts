@@ -4,7 +4,8 @@ import { ConfigService } from "@nestjs/config";
 import { UnauthorizedException, Injectable } from "@nestjs/common";
 
 import { AuthService } from "./auth.service";
-import { UserService, AdminTokenPayload } from "../user/user.service";
+import { UserService } from "../user/user.service";
+import { AdminTokenPayload } from "../user/admin-session.service";
 
 @Injectable()
 export class AuthStrategy extends PassportStrategy(Strategy) {
@@ -26,7 +27,7 @@ export class AuthStrategy extends PassportStrategy(Strategy) {
      * 当用户存在时，会将 user 对象添加到 req 中，在之后的 req 对象中，可以使用 req.user 获取当前登录用户。
      */
     async validate(payload: AdminTokenPayload) {
-        if (payload.mosaicEmbed) throw new UnauthorizedException("Scoped child identities cannot access platform APIs");
+        if (payload.mosaicEmbed || payload.purpose !== "normal") throw new UnauthorizedException("Restricted identities cannot access platform APIs");
         if (!await this.users.isCurrentCredential(payload)) throw new UnauthorizedException();
         const userInfo = await this.authService.validateUser(payload);
         // 如果用用户信息，代表 token 没有过期，没有则 token 已失效

@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { AdminSelf } from "@/lib/contracts";
+import { SessionControls } from "./session-controls";
 
 export function PersonalWorkspace({ user }: { user: AdminSelf }) {
   const text = useInterfaceText(), router = useRouter();
@@ -28,6 +29,7 @@ export function PersonalWorkspace({ user }: { user: AdminSelf }) {
   async function changePassword(event: React.FormEvent) {
     event.preventDefault(); setPasswordError("");
     if (passwords.newPassword !== passwords.confirmation) { setPasswordError(text("admin.setup.passwordmismatch")); return; }
+    if (new TextEncoder().encode(passwords.newPassword).length > 72) { setPasswordError(text("admin.recovery.passwordpolicy")); return; }
     setChanging(true);
     try {
       const response = await fetch("/api/me/password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ currentPassword: passwords.currentPassword, newPassword: passwords.newPassword }) });
@@ -56,12 +58,13 @@ export function PersonalWorkspace({ user }: { user: AdminSelf }) {
         <form onSubmit={changePassword} className="space-y-4">
           {passwordError && <Alert variant="destructive"><AlertDescription>{passwordError}</AlertDescription></Alert>}
           <div className="space-y-2"><Label htmlFor="current-password">{text("admin.account.currentpassword")}</Label><Input id="current-password" type="password" required autoComplete="current-password" value={passwords.currentPassword} onChange={e => setPasswords({ ...passwords, currentPassword: e.target.value })} /></div>
-          <div className="space-y-2"><Label htmlFor="new-password">{text("admin.account.newpassword")}</Label><Input id="new-password" type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={passwords.newPassword} onChange={e => setPasswords({ ...passwords, newPassword: e.target.value })} /></div>
-          <div className="space-y-2"><Label htmlFor="confirm-password">{text("admin.setup.confirmpassword")}</Label><Input id="confirm-password" type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={passwords.confirmation} onChange={e => setPasswords({ ...passwords, confirmation: e.target.value })} /></div>
+          <div className="space-y-2"><Label htmlFor="new-password">{text("admin.account.newpassword")}</Label><Input id="new-password" type="password" required minLength={8} maxLength={72} autoComplete="new-password" value={passwords.newPassword} onChange={e => setPasswords({ ...passwords, newPassword: e.target.value })} /></div>
+          <div className="space-y-2"><Label htmlFor="confirm-password">{text("admin.setup.confirmpassword")}</Label><Input id="confirm-password" type="password" required minLength={8} maxLength={72} autoComplete="new-password" value={passwords.confirmation} onChange={e => setPasswords({ ...passwords, confirmation: e.target.value })} /></div>
           <Button type="submit" disabled={changing}>{text(changing ? "admin.account.saving" : "admin.account.changepassword")}</Button>
         </form>
       </CardContent></Card>
     </div>
+    <SessionControls />
     <Card id="help" className="scroll-mt-24"><CardHeader><CardTitle>{text("admin.account.help")}</CardTitle><CardDescription>{text("admin.account.helphint")}</CardDescription></CardHeader><CardContent className="space-y-5 text-sm leading-6">
       <section><h2 className="font-medium">{text("admin.account.sessiontitle")}</h2><p className="mt-1 text-muted-foreground">{text("admin.account.sessionhelp")}</p></section>
       <section><h2 className="font-medium">{text("admin.account.permissiontitle")}</h2><p className="mt-1 text-muted-foreground">{text("admin.account.permissionhelp")}</p></section>

@@ -19,7 +19,7 @@ export class LargeUploadfileGateway implements OnGatewayInit {
         const token = client.handshake.auth?.token;
         if (typeof token !== "string" || token.length > 8192) throw new ForbiddenException("Upload authorization rejected");
         const identity = await this.users.verifyToken(token);
-        if (!identity?.id) throw new ForbiddenException("Upload authorization rejected");
+        if (!identity?.id || identity.mosaicEmbed || identity.purpose !== "normal") throw new ForbiddenException("Upload authorization rejected");
         const actor = await this.users.findOneById(String(identity.id));
         if (!actor?.id) throw new ForbiddenException("Upload authorization rejected");
         const codes = await this.permissions.findUserPermissionCodes(String(actor.id), actor.type);

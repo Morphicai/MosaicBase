@@ -26,7 +26,7 @@ describe("spreadsheet account import (real workbook, migrations and SQLite)", ()
         db = await createConnection({ name: randomUUID(), type: "better-sqlite3", database: ":memory:", entities: [UserEntity], migrations, synchronize: false });
         await db.runMigrations();
         service = new UserService(db.getRepository(UserEntity), {} as any, {} as any, {} as any,
-            { get: () => "retired-shared-password" } as any, {} as any, {} as any);
+            {} as any, {} as any, {} as any);
     });
     beforeEach(async () => { await db.getRepository(UserEntity).clear(); });
     afterAll(async () => { await db?.close(); });

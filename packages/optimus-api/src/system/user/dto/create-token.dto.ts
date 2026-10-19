@@ -1,4 +1,4 @@
 export class CreateTokenDto {
     accessToken: string;
-    refreshToken: string;
+    session: { purpose: "normal" | "password-change"; expiresAt: number };
 }

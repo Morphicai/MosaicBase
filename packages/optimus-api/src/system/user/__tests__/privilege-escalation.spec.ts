@@ -81,10 +81,8 @@ describe("后台账号权力字段不可由请求体注入", () => {
                 {} as any,
                 { findByIds: async (ids: string[]) => ids.map(id => ({ id })) } as any,
                 {} as any,
-                { get: jest.fn() } as any,
                 {} as any,
-                {} as any,
-            );
+                {} as any, {} as any);
             return { svc, saved };
         };
 
@@ -169,10 +167,8 @@ describe("后台账号权力字段不可由请求体注入", () => {
                 { find: jest.fn().mockResolvedValue([]) } as any,
                 { findByIds: async (ids: string[]) => ids.map(id => ({ id })) } as any,
                 {} as any,
-                { get: jest.fn() } as any,
                 {} as any,
-                {} as any,
-            );
+                {} as any, {} as any);
             // update() 里先做角色关联,与本文件要钉的东西无关,打掉
             (svc as any).createOrUpdateUserRole = jest.fn().mockResolvedValue(undefined);
             return { svc, updates };
@@ -259,10 +255,8 @@ describe("超管的提升与降级", () => {
             {} as any,
             {} as any,
             {} as any,
-            { get: jest.fn() } as any,
             {} as any,
-            {} as any,
-        );
+            {} as any, {} as any);
         return { svc, updates, userRepo };
     };
 

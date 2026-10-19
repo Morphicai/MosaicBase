@@ -12,13 +12,17 @@ test('local recovery honors the actual database path, uses random temporary cred
   const database = join(directory, 'actual.sqlite');
   const db = new Database(database);
   try {
-    db.exec('CREATE TABLE op_sys_user (id INTEGER PRIMARY KEY, account TEXT, password TEXT, salt TEXT, is_deleted INTEGER, credential_version INTEGER DEFAULT 0)');
+    db.exec('CREATE TABLE op_sys_user (id INTEGER PRIMARY KEY, account TEXT, password TEXT, salt TEXT, is_deleted INTEGER, status INTEGER DEFAULT 1, credential_version INTEGER DEFAULT 0, must_change_password INTEGER DEFAULT 0, temporary_password_expires_at BIGINT)');
     db.prepare('INSERT INTO op_sys_user (id, account, password, salt, is_deleted) VALUES (?, ?, ?, ?, ?)').run(1, 'owner', 'previous-hash', 'previous-salt', 1);
     const env = { DATABASE_PROVIDER: 'sqlite', SQLITE_DATABASE_PATH: database, DATA_DIR: join(directory, 'wrong-place') };
     const first = await resetAdminPassword(['owner'], { env });
     assert.equal(typeof first.temporaryPassword === 'string' && /^[A-Za-z0-9_-]{32}$/.test(first.temporaryPassword), true);
     const saved = db.prepare('SELECT * FROM op_sys_user WHERE id = 1').get();
     assert.equal(saved.credential_version, 1);
+    assert.equal(saved.must_change_password, 1);
+    assert.equal(saved.temporary_password_expires_at, first.expiresAt);
+    assert.equal(first.requiresPasswordChange, true);
+    assert(first.expiresAt > Date.now() && first.expiresAt <= Date.now() + 3600000);
     assert.equal(await bcrypt.compare(first.temporaryPassword, saved.password), true);
     assert.equal(saved.password === first.temporaryPassword, false);
     const second = await resetAdminPassword(['owner'], { env });

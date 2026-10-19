@@ -59,10 +59,8 @@ const makeService = (heldRoleIds: number[] = []) => {
         userRoleRepo,
         { findByIds: async (ids: string[]) => ids.map(id => ({ id })) } as any,
         {} as any,
-        { get: jest.fn() } as any,
         {} as any,
-        {} as any,
-    );
+        {} as any, {} as any);
     return { svc, saved, deletes };
 };
 

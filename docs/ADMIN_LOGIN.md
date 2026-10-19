@@ -1,4 +1,4 @@
-# 管理员登录保护
+# 管理员登录、会话与恢复
 
 运营后台使用自设账号密码登录，正常登录无需验证码。15 分钟窗口内同一账号累计三次凭据失败后，页面显示 ALTCHA，浏览器自动计算；计算失败、过期或网络恢复后可以重新验证，也支持键盘操作，不需要识别图片。
 
@@ -23,13 +23,39 @@ ALTCHA widget 和校验库均为 MIT 开源依赖，随应用部署，不访问�
 
 ## 浏览器与 API
 
-浏览器通过 Admin 同源 BFF：`POST /api/session` 发送 `{account,password,altcha?}`；要求挑战时使用 `POST /api/login/challenge`，请求体 `{account}`，响应为 ALTCHA 挑战。写入要求 Origin 与后台公开地址完全一致。登录成功只返回 `{ok:true}`，JWT 保存在 HttpOnly Cookie。
+浏览器通过 Admin 同源 BFF：`POST /api/session` 发送 `{account,password,altcha?}`；要求挑战时使用 `POST /api/login/challenge`，请求体 `{account}`，响应为 ALTCHA 挑战。写入要求 Origin 与后台公开地址完全一致。登录成功只返回 `{ok:true,state:"ready"|"recovery"}`，JWT 保存在 HttpOnly Cookie，不返回到页面 JSON 或浏览器持久存储。
 
 Core 对应 `POST /api/login` 和 `POST /api/login/challenge`，沿用 `{code,msg,data}` 信封。凭据错误 `200002`，要求或拒绝证明 `200005`，限流 `200006`；安全反馈仅包含 `data.protection = {challengeRequired,retryAfterSeconds}`。Admin 将其映射为 `invalidLogin` / `challengeRequired` 的 HTTP 400，或 `loginRateLimited` 的 HTTP 429 和 `Retry-After`。
 
 计算完成后提交官方 widget 产生的 Base64 `altcha` payload；服务端验证签名、参数、账号、有效期和原子消费结果，客户端的 verified 状态不能替代校验。切换账号、已消费或过期后需要新挑战。密码保留首尾空格，不对密码做 trim。
 
 CLI `auth admin-login` 自动处理服务端要求的真实计算；用法见[CLI](../packages/optimus-cli/README.md)。图片接口和 `captchaId/verifyCode` 已删除，仓库内消费者使用当前接口。
+
+## 会话与退出
+
+每次登录建立随机独立 sid，认证状态复用 `AUTH_STATE_PROVIDER`，默认数据库持久化、Redis 可选。即使同一账号在同一秒登录，也属于不同会话。JWT 必须同时通过签名、账号凭据版本和持久会话检查；状态存储不可用时返回 503，不退化成仅验签名。
+
+绝对会话期限由 `JWT_REFRESH_EXPIRES_IN` 决定，访问令牌由 `JWT_EXPIRES_IN` 决定并受绝对期限约束。有效访问令牌可通过个人页面续期；续期沿用 sid，不延长绝对期限，过期后重新登录。管理员不再签发未使用的独立 refreshToken；C 端 Realm/Auth SDK 的刷新协议保持独立。
+
+| 操作 | Admin 同源 BFF | Core |
+| --- | --- | --- |
+| 安全状态（purpose、expiresAt） | `GET /api/session` | `GET /api/auth/admin/session` |
+| 续期当前会话 | `POST /api/session/refresh`，空对象 | `POST /api/update/token` |
+| 退出当前会话 | `DELETE /api/session` | `POST /api/auth/admin/logout` |
+| 退出全部设备 | `POST /api/session/logout-all`，空对象 | `POST /api/auth/admin/logout-all` |
+| 首次恢复改密 | `POST /api/session/recovery`，`{newPassword}` | `POST /api/auth/admin/recovery` |
+
+当前退出删除该 sid，既有刷新身份及其 embed 子身份同时失效，其他设备保持。全部退出只推进当前账号凭据版本，使全部已有管理会话与委托身份失效。Core 的 HTTP、Passport、自省和 WS 后续受保护操作均校验会话；子应用自省缓存仍按各自 SDK TTL 感知变化，不承诺所有应用零延迟刷新界面。
+
+退出时 Core 不可达，BFF 可清本地 Cookie，但返回 `revocationUnconfirmed/localSignedOut` 并显示“服务器撤销未确认”。不能把这个结果当作全部设备已经退出。已失效身份可幂等完成本地退出；签名有效但访问令牌过期、sid 尚有效时，当前退出端点仍可撤销该 sid。
+
+## 临时口令与改密
+
+有权限的管理员重置他人账号时生成随机口令，返回 `{temporaryPassword,expiresAt,requiresPasswordChange:true}`，默认 60 分钟有效；拒绝自重置、禁用账号和越权重置超管。页面只展示本次结果，不将明文写入日志或浏览器持久存储。本机 SQLite 的受控恢复命令采用相同状态和期限，见[CLI恢复](../packages/optimus-cli/README.md#本机管理员恢复)。
+
+临时口令登录仅建立最长 15 分钟、且不超过口令截止时间的受限会话，后台引导到 `/recover`。该身份仅可读取恢复状态、设置新密码或退出；不能读取工作区、续期普通身份、获取 embed 委托或访问上传 WS。BFF 拒绝业务调用时保留恢复 Cookie，避免中断改密。
+
+新密码至少 8 个字符、最多 72 个 UTF-8 字节，且必须不同于临时口令。首次成功改密通过条件更新消费恢复资格、清除期限并推进凭据版本；并发请求仅一次成功。临时口令在成功改密前可重复进入恢复流程。密码已修改而新会话建立失败时明确要求用新密码重新登录，不回滚或误报密码未修改。
 
 ## 隔离验收
 

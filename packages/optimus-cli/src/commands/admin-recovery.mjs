@@ -1,6 +1,6 @@
 // 受控管理员恢复（T08）：仅在本机、由能访问 API 数据目录的人执行。
 // 不走 HTTP、不要求已有管理员会话、不设通用密码——产出随机临时密码，打印一次。
-// 部署者拿到后登录应立即修改密码。
+// 口令60分钟有效；登录只进入15分钟内的改密流程。
 
 import { randomBytes } from "node:crypto";
 import path from "node:path";
@@ -29,20 +29,24 @@ export async function resetAdminPassword(positional, { env = process.env } = {})
 
   const db = new Database(databasePath, { readonly: false, fileMustExist: true });
   try {
-    const row = db.prepare("SELECT id FROM op_sys_user WHERE account = ? AND is_deleted = 1 LIMIT 1").get(account);
+    const row = db.prepare("SELECT id FROM op_sys_user WHERE account = ? AND is_deleted = 1 AND status = 1 LIMIT 1").get(account);
     if (!row) throw new Error(`No admin user with account "${account}"`);
 
     const password = randomBytes(24).toString("base64url");
     const salt = await genSalt();
     const hashed = await hash(password, salt);
-    db.prepare("UPDATE op_sys_user SET password = ?, salt = ?, credential_version = credential_version + 1 WHERE id = ?").run(hashed, salt, row.id);
+    const expiresAt = Date.now() + 60 * 60 * 1000;
+    const changed = db.prepare("UPDATE op_sys_user SET password = ?, salt = ?, credential_version = credential_version + 1, must_change_password = 1, temporary_password_expires_at = ? WHERE id = ? AND status = 1 AND is_deleted = 1").run(hashed, salt, expiresAt, row.id);
+    if (changed.changes !== 1) throw new Error("Account is no longer available for recovery");
 
     return {
       ok: true,
       account,
       userId: String(row.id),
       temporaryPassword: password, // printed exactly once; only its hash is persisted
-      hint: "Log in with this password, then change it at /personal",
+      expiresAt,
+      requiresPasswordChange: true,
+      hint: "Log in within 60 minutes. The restricted session opens /recover to set a different password.",
     };
   } finally {
     db.close();

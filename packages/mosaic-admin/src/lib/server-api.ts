@@ -2,7 +2,7 @@ import { embedApi } from "./embed";
 import { serviceManagement } from "./service-management";
 import { authManagement } from "./auth-management";
 import { storageManagement } from "./storage-management";
-import { sitePreviewImpact } from "./core";
+import { sitePreviewImpact, adminSessionStatus } from "./core";
 import { matches } from "@mosaic-base/permission";
 import { core, currentAdmin, publicFile, mediaContent, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, i18nNamespaces, i18nListEntries, i18nGetEntry, i18nPreviewImport, i18nCreateEntry, i18nUpdateEntry, i18nDeleteEntry, i18nListMissing, i18nWriteTranslation, i18nExport, i18nImport, I18N_READ, I18N_WRITE } from "./core";
 const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, { status, headers: { "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) } });
@@ -37,9 +37,22 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     // 媒体库的公开图片/缩略图：<img> 不带会话，必须在鉴权前放行；公开与否由 Core 判定
     const fileMatch = /^proxy\/file\/(.+)$/.exec(route);
     if (fileMatch && method === "GET") return await publicFile(fileMatch[1]);
-    if (route === "session" && method === "DELETE") {
+    if ((route === "session" && method === "DELETE") || (route === "session/logout-all" && method === "POST")) {
       if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
-      return json({ ok: true }, 200, sessionHeader("", 0));
+      if (route === "session/logout-all") { assertJson(request); onlyFields(await readBody(request), []); }
+      const token = readToken(request.headers);
+      const cookie = sessionHeader("", 0);
+      if (!token) return json({ ok: true, revocation: "not-requested" }, 200, cookie);
+      try {
+        const value = await core<{ revoked: boolean }>(route === "session" ? "auth/admin/logout" : "auth/admin/logout-all", token, "POST");
+        if (value?.revoked !== true) throw new CoreError("unavailable");
+        return json({ ok: true, revocation: "confirmed" }, 200, cookie);
+      } catch (error) {
+        if (error instanceof CoreError && error.kind === "unauthenticated") return route === "session"
+          ? json({ ok: true, revocation: "inactive" }, 200, cookie)
+          : json({ error: "unauthenticated" }, 401, cookie);
+        return json({ error: "revocationUnconfirmed", localSignedOut: true }, 503, cookie);
+      }
     }
     if (route === "setup" && method === "POST") {
       if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
@@ -64,15 +77,43 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       if (typeof result.accessToken !== "string") throw new CoreError("unavailable");
       const token = result.accessToken.replace(/^Bearer\s+/i, "");
       if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) throw new CoreError("unavailable");
-      await currentAdmin(token);
+      const session = await adminSessionStatus(token);
+      if (session.purpose === "normal") await currentAdmin(token);
       const age = tokenAge(token);
       if (age <= 0) throw new CoreError("unauthenticated", 401);
-      return json({ ok: true }, 200, sessionHeader(token, age));
+      return json({ ok: true, state: session.purpose === "password-change" ? "recovery" : "ready" }, 200, sessionHeader(token, age));
+    }
+
+    // Dedicated self-service routes precede the normal workspace identity boundary.
+    if (route === "session" && method === "GET") return json(await adminSessionStatus(readToken(request.headers)));
+    if (["session/recovery", "session/refresh"].includes(route) && method === "POST") {
+      if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
+      assertJson(request);
+      const body = await readBody(request, 4096), token = readToken(request.headers);
+      if (!token) throw new CoreError("unauthenticated", 401);
+      onlyFields(body, route === "session/recovery" ? ["newPassword"] : []);
+      if (route === "session/recovery" && (typeof body.newPassword !== "string" || body.newPassword.length < 8 || new TextEncoder().encode(body.newPassword).length > 72)) throw new CoreError("validation", 400);
+      const value = await core<{ accessToken?: string; passwordChanged?: boolean; requiresLogin?: boolean }>(
+        route === "session/recovery" ? "auth/admin/recovery" : "update/token", token, "POST", body);
+      if (value.passwordChanged === true && value.requiresLogin === true) return json({ passwordChanged: true, requiresLogin: true }, 200, sessionHeader("", 0));
+      if (typeof value.accessToken !== "string") throw new CoreError("unavailable");
+      const next = value.accessToken.replace(/^Bearer\s+/i, "");
+      if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(next)) throw new CoreError("unavailable");
+      await currentAdmin(next);
+      return json({ ok: true, ...(value.passwordChanged ? { passwordChanged: true } : {}) }, 200, sessionHeader(next, tokenAge(next)));
     }
 
     // ── 需要认证的读路径 ─────────────────────────────────────────────
     const token = readToken(request.headers);
-    const user = await currentAdmin(token);
+    let user: Awaited<ReturnType<typeof currentAdmin>>;
+    try { user = await currentAdmin(token); }
+    catch (error) {
+      if (error instanceof CoreError && error.kind === "unauthenticated" && token) {
+        const session = await adminSessionStatus(token);
+        if (session.purpose === "password-change") throw new CoreError("recoveryRequired", 403);
+      }
+      throw error;
+    }
     if (route.startsWith("embed/")) return await embedApi(request, route, user, token!);
     if (route === "services" || route.startsWith("services/") || route.startsWith("federation/") || route === "events") return await serviceManagement(request, route, user, token!, publicOrigin());
     if (route.startsWith("auth/")) return await authManagement(request, route, user, token!, publicOrigin());
@@ -224,7 +265,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       return json(await currentAdmin(token!));
     }
     if (route === "me/password" && method === "POST") {
-      if (Object.keys(body).some(key => !["currentPassword", "newPassword"].includes(key)) || typeof body.currentPassword !== "string" || typeof body.newPassword !== "string" || !body.currentPassword || body.newPassword.length < 8 || body.newPassword.length > 128 || !body.newPassword.trim()) throw new CoreError("validation", 400);
+      if (Object.keys(body).some(key => !["currentPassword", "newPassword"].includes(key)) || typeof body.currentPassword !== "string" || typeof body.newPassword !== "string" || !body.currentPassword || body.newPassword.length < 8 || new TextEncoder().encode(body.newPassword).length > 72 || !body.newPassword.trim()) throw new CoreError("validation", 400);
       try { await core("changePassword", token!, "POST", { password: body.currentPassword, newPassword: body.newPassword }); }
       catch (error) { if (error instanceof CoreError && error.kind === "invalidLogin") return json({ error: "wrongPassword" }, 400); throw error; }
       return json({ ok: true }, 200, sessionHeader("", 0));

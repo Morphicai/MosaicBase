@@ -3,7 +3,7 @@ import { parseManagedSite, parseSiteImpact, parseSiteWrite } from "./site-manage
 export const SESSION_COOKIE = "mosaic_admin_session";
 export const LOCALE_COOKIE = "mosaic_admin_locale";
 export type LoginProtection = { challengeRequired: boolean; retryAfterSeconds: number };
-export type CoreFailure = "unavailable" | "unauthenticated" | "forbidden" | "validation" | "invalidLogin" | "challengeRequired" | "loginRateLimited" | "disabledAccount" | "alreadyInstalled" | "notFound";
+export type CoreFailure = "unavailable" | "unauthenticated" | "recoveryRequired" | "forbidden" | "validation" | "invalidLogin" | "challengeRequired" | "loginRateLimited" | "disabledAccount" | "alreadyInstalled" | "notFound";
 export class CoreError extends Error {
   failureCode?: string;
   operationId?: string;
@@ -73,6 +73,13 @@ export async function currentAdmin(token?: string): Promise<AdminSelf> {
   const value = await core<AdminSelf>("user/me", token);
   if (!value?.id || typeof value.account !== "string" || !Array.isArray(value.perms)) throw new CoreError("unavailable");
   return { id: String(value.id), account: value.account, fullName: value.fullName || "", email: value.email || "", phoneNum: value.phoneNum || "", avatar: value.avatar || "", type: value.type, perms: value.perms.filter(p => typeof p === "string") };
+}
+export type AdminSessionState = { purpose: "normal" | "password-change"; expiresAt: number };
+export async function adminSessionStatus(token?: string): Promise<AdminSessionState> {
+  if (!token) throw new CoreError("unauthenticated", 401);
+  const value = await core<AdminSessionState>("auth/admin/session", token);
+  if (!value || !["normal", "password-change"].includes(value.purpose) || !Number.isSafeInteger(value.expiresAt)) throw new CoreError("unavailable");
+  return { purpose: value.purpose, expiresAt: value.expiresAt };
 }
 /** 按 id 取文章当前编辑版本（含 language / translationGroup / currentVersion）。 */
 export async function articleDetail(token: string, id: string): Promise<ArticleDraft> {
@@ -306,7 +313,7 @@ export async function adminUserSetStatus(token: string, id: string, status: 0 | 
   return core<null>("user/status/change", token, "PUT", { id, status });
 }
 export async function adminUserResetPassword(token: string, id: string): Promise<{ temporaryPassword: string }> {
-  return core<{ temporaryPassword: string }>(`user/password/reset/${id}`, token, "PUT");
+  return core<{ temporaryPassword: string; expiresAt: number; requiresPasswordChange: true }>(`user/password/reset/${id}`, token, "PUT");
 }
 export async function adminUserRemove(token: string, id: string): Promise<null> {
   return core<null>(`user/${id}`, token, "DELETE");

@@ -140,6 +140,21 @@ export async function runExternalProductionCases({ external, page, browser, orig
       const tab = await readonly.newPage(); await tab.goto(origin + '/embed/' + key + '-admin');
       await tab.frameLocator('iframe').getByRole('heading', { name: 'Independent publication', exact: true }).waitFor();
       assert.equal(await tab.frameLocator('iframe').locator('#title').isDisabled(), true);
+      await check('T17 administrator renewal retains its parent sid and logout rejects the existing embedded delegation', async () => {
+        const parent = decodeURIComponent((await readonly.cookies()).find(cookie => cookie.name === 'mosaic_admin_session').value);
+        values.push(parent);
+        const claims = token => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+        assert.equal(claims(delegated).parentSid, claims(parent).sid);
+        const refresh = await readonly.request.post(origin + '/api/session/refresh', { headers: { Origin: origin }, data: {} }); assert.equal(refresh.status(), 200);
+        const renewedParent = decodeURIComponent((await readonly.cookies()).find(cookie => cookie.name === 'mosaic_admin_session').value); values.push(renewedParent);
+        assert.equal(claims(renewedParent).sid, claims(parent).sid);
+        const childResponse = await readonly.request.post(origin + '/api/embed/' + key + '-admin/session', { headers: { Origin: origin }, data: {} }); assert.equal(childResponse.status(), 200);
+        const child = (await childResponse.json()).token; values.push(child);
+        assert.equal((await readonly.request.get(adminPath, { headers: { Authorization: 'Bearer ' + child, Origin: origin } })).status(), 200);
+        const logout = await readonly.request.delete(origin + '/api/session', { headers: { Origin: origin } }); assert.equal(logout.status(), 200); assert.equal((await logout.json()).revocation, 'confirmed');
+        for (const token of [delegated, child]) assert.equal((await readonly.request.get(adminPath, { headers: { Authorization: 'Bearer ' + token, Origin: origin } })).status(), 403);
+        assert.equal((await readonly.request.post(origin + '/api/embed/' + key + '-admin/session', { headers: { Origin: origin, Cookie: 'mosaic_admin_session=' + parent }, data: {} })).status(), 401);
+      });
     } finally { await readonly.close(); }
   });
   await check('external browser MF performs real private CRUD; a second identity cannot read, modify or delete another user records', async () => {

@@ -11,6 +11,6 @@ export class ChangePasswordDto {
     @IsString({ message: "newPassword 类型错误" })
     @IsNotEmpty({ message: "新密码不能为空" })
     @MinLength(8)
-    @MaxLength(128)
+    @MaxLength(72)
     readonly newPassword: string;
 }

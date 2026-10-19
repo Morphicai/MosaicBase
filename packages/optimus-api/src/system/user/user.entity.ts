@@ -33,6 +33,15 @@ export class UserEntity {
     @Column({ type: "integer", name: "credential_version", default: 0 })
     public credentialVersion: number;
 
+    @Exclude({ toPlainOnly: true })
+    @Column({ type: "boolean", name: "must_change_password", default: false, select: false })
+    public mustChangePassword: boolean;
+
+    @Exclude({ toPlainOnly: true })
+    @Column({ type: "bigint", name: "temporary_password_expires_at", nullable: true, select: false,
+        transformer: { to: (value: number | null) => value, from: (value: string | number | null) => value === null ? null : Number(value) } })
+    public temporaryPasswordExpiresAt: number | null;
+
     @Column({ type: "varchar", name: "full_name", length: 30, nullable: true })
     public fullName: string;
 

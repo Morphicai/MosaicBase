@@ -49,3 +49,5 @@ pnpm --filter @mosaic-base/reference-site test:documentation
 当前参考站点与 Portal 的职责已分离，部署及完整能力验收按[T16任务](../openspec/changes/archive/2026-10-17-headless-capability-foundation/tasks.md)推进。领域SDK须注入HTTP契约，基础HTTP无固定认证刷新；Auth MF支持真实平台登录、请求级SSR、可写边界续期、退出与身份范围重建，AuthUI显式接收所选实例。独立参考站点已验证 SSR、内容、媒体、文档和跨标签页退出；Notes Zone 用户流程也已通过独立验收，标准生产组合见[自部署指南](SELF_HOSTING.md)，仓库外交付使用开发kit，公网与额外云端组合仍单独验证。
 
 独立[Notes参考](../examples/mosaic-notes/README.md#select-the-shell-and-mf-capabilities)提供业务自有`notes.personal` MF、类型补充和用户CRUD消费；browser明确带同源凭据，Node按请求传递access Cookie，后端独立验证项目/用户归属。新增领域能力不要求修改Shell或Core业务路由。
+
+管理员登录/恢复与 C 端 AuthSDK 的 Realm 会话不同。后台主身份有独立服务端 sid，embed 短期委托绑定父会话；父会话退出或凭据版本变化后，Core 自省拒绝旧委托。业务 SDK 不接收管理员主 Cookie/Token，受限恢复身份也不能获得委托。第三方 SDK 的自省缓存按其 TTL 感知撤销，见[管理员会话指南](ADMIN_LOGIN.md)。

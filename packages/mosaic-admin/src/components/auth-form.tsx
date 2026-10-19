@@ -57,7 +57,7 @@ export function AuthForm({ mode, t, locale }: { mode: "setup" | "login"; t: Dict
         }
         return;
       }
-      router.replace(mode === "setup" ? "/login" : "/");
+      router.replace(mode === "setup" ? "/login" : body.state === "recovery" ? "/recover" : "/");
       router.refresh();
     } catch {
       setError(t.unavailable);

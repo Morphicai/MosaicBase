@@ -1,0 +1,30 @@
+{
+  "checks": [
+    "production empty database is uninstalled without test flags",
+    "anonymous language switch preserves Setup input",
+    "mismatched confirmation never submits installation",
+    "Setup fits a narrow viewport",
+    "a failed Setup request retains names and clears both passwords",
+    "invalid initialization is rejected without installing",
+    "empty optional email and name install a self-chosen administrator",
+    "installation closes and repeated writes return conflict",
+    "ordinary production login needs no image or proof",
+    "cross-origin challenge writes never reach Core",
+    "third credential failure triggers real automatic browser PoW",
+    "refresh cannot bypass the server requirement",
+    "incorrect solution is rejected and valid proof survives a Core restart",
+    "used browser proof cannot be replayed after success",
+    "production restart preserves the installation and administrator",
+    "logout returns to the installed bilingual login page",
+    "Chinese dark mobile challenge supports keyboard and retry without overflow",
+    "production logins create independent server sessions and renewal retains its sid and absolute deadline",
+    "production current logout rejects replay, survives restart, and preserves the other device",
+    "production reset revokes the old device and only permits a bounded recovery session with no business or WS access",
+    "recovery supports English, Chinese, dark theme, 360px and keyboard without persisting credentials",
+    "keyboard recovery saves a different password, consumes the old identity and opens the real workspace",
+    "all-device logout uses the real confirmation dialog and revokes both devices and a second tab",
+    "when production Core is offline logout clears only local state and displays unconfirmed revocation"
+  ],
+  "production": true,
+  "testBypass": false
+}

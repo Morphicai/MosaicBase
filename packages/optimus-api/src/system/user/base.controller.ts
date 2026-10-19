@@ -1,4 +1,4 @@
-import { Body, Controller, Post, Req, HttpCode } from "@nestjs/common";
+import { Body, Controller, Post, Get, Req, HttpCode } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags, ApiExtraModels } from "@nestjs/swagger";
 
 import { ResultData } from "../../shared/utils/result";
@@ -14,6 +14,8 @@ import { LoginUser, LoginChallengeDto } from "./dto/login-user.dto";
 import { ChangePasswordDto } from "./dto/change-password.dto";
 import { CreateUserDto } from "./dto/create-user.dto";
 import { CreateTokenDto } from "./dto/create-token.dto";
+import { AdminSessionAccess } from "../../shared/decorators/admin-session.decorator";
+import { RecoveryPasswordDto } from "./dto/recovery-password.dto";
 
 @ApiTags("登录注册")
 @ApiExtraModels(ResultData, UserEntity, CreateTokenDto)
@@ -61,6 +63,27 @@ export class BaseController {
     @AllowNoPerm()
     @ApiBearerAuth()
     updateToken(@Req() req): Promise<ResultData> {
-        return this.userService.updateToken(req.user.id);
+        return this.userService.updateToken(req.adminSession);
+    }
+
+    @Get("auth/admin/session")
+    @AdminSessionAccess("status")
+    status(@Req() req): Promise<ResultData> { return this.userService.sessionStatus(req.adminSession); }
+
+    @Post("auth/admin/logout")
+    @HttpCode(200)
+    @AdminSessionAccess("logout")
+    logout(@Req() req): Promise<ResultData> { return this.userService.logout(req.adminSession); }
+
+    @Post("auth/admin/logout-all")
+    @HttpCode(200)
+    @AllowNoPerm()
+    logoutAll(@Req() req): Promise<ResultData> { return this.userService.logoutAll(req.adminSession); }
+
+    @Post("auth/admin/recovery")
+    @HttpCode(200)
+    @AdminSessionAccess("recover")
+    recover(@Body() dto: RecoveryPasswordDto, @Req() req): Promise<ResultData> {
+        return this.userService.completePasswordRecovery(req.adminSession, dto.newPassword);
     }
 }
