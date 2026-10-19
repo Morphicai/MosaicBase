@@ -16,6 +16,8 @@ description: 在 Mosaic Base 中创建或扩展独立业务应用，接入平台
 
 ## 创建起点
 
+仓库外开发先读[开发kit指南](../../../docs/DEVELOPER_KIT.md)，使用kit分发的`create-app.mjs`；构建并打包自有`sdk/`后，可用`create-consumer.mjs`生成第二个独立Next消费端。外部安装必须保留根级本地tarball overrides并生成自己的锁，不能借用平台源码/node_modules。kit记录构建来源，最终镜像和MF真实业务仍须单独验收。
+
 需要可运行起点时，从仓库根执行：
 
 ```sh

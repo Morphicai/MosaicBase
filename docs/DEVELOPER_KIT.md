@@ -1,0 +1,55 @@
+# 仓库外开发制品
+
+开发kit用于在Mosaic仓库之外创建独立应用与SDK扩展包。它包含实际SDK tarball、类型、启动胶水、browser/Node MF、生成器、许可与校验清单。当前是本地交付制品，不要求公共npm已有Mosaic包；第三方依赖安装需要访问npm registry。
+
+## 构建和安装
+
+维护者从已安装依赖的仓库根执行，输出必须是新目录：
+
+```sh
+node scripts/build-developer-kit.mjs --out /tmp/mosaic-developer-kit
+```
+
+manifest记录实际源码commit、相关源码是否未提交、构建是否执行、包版本与SHA256/SHA512，以及构建时依赖/许可来源。该来源清单不是消费者的锁文件。正式交付应从已提交源码构建；调试用`--skip-build`不产生可供生成器使用的kit。
+
+开发者仅需要复制kit，在任何非pnpm工作区目录创建新项目：
+
+```sh
+node /tmp/mosaic-developer-kit/create-app.mjs --key my-journal --scope journal --out /tmp/my-journal
+cd /tmp/my-journal
+pnpm install
+pnpm test
+pnpm build
+pnpm typecheck
+pnpm pack:sdk
+```
+
+生成器不会读取环境秘密、登记服务或覆盖已有目标；包key最多33字符、scope最多44字符，使用小写slug。应用自己的`vendor/mosaic`保存内部tarball与完整性清单，根级pnpm overrides确保所有内部依赖取自同套制品，不借用平台node_modules。项目生成自己的pnpm-lock.yaml。不要删除overrides后假定这些版本已经公开发布。
+
+## 自有业务和第二消费者
+
+模板提供自有SQLite表/事务迁移、公开发布记录与用户私有CRUD，是可以替换的业务起点。应用不连接平台数据库。`sdk/`是单独package，构建后包含工厂、声明与browser/Node MF，`pnpm pack:sdk`会在`artifacts/`输出实际tarball。
+
+用上一步实际产出的tarball创建独立Next消费者：
+
+```sh
+node /tmp/mosaic-developer-kit/create-consumer.mjs --key my-reader --scope reader --sdk /tmp/my-journal/artifacts/mosaic-base-my-journal-sdk-0.1.0.tgz --business-scope journal --out /tmp/my-reader
+cd /tmp/my-reader
+pnpm install
+pnpm typecheck
+pnpm build
+```
+
+SDK package提供类型，运行时通过Shell选定MF取得`journal.records`能力，不静态创建默认业务实例。SSR按请求创建Shell、传入当前用户Cookie并dispose；浏览器主体变化时清理旧快照和请求结果。Next消费者固定自己的TypeScript工具链，保留严格声明检查；业务SDK使用kit中的SDK构建工具链，两者不要求使用同一个编译器版本。
+
+## 部署和登记
+
+生成项目包含Dockerfile、排除私有文件的.dockerignore和registration.json。先生成自己的lock，再docker build。业务容器持久化`/data`；子应用原始端口仅放私网。Next使用自定义server验证Gateway签名，不与Next standalone输出混用；镜像保留生产MF运行依赖。当前仓库外最终镜像/MF业务流程仍按[T17实施清单](../openspec/changes/external-application-delivery/tasks.md)验收，构建通过不等于该项已闭环。
+
+通过受保护环境配置生成README所列变量，包括`MOSAIC_<SCOPE>_API_URL`、SERVICE_KEY、IDENTITY_SECRET_FILE、AUTH_REALM；业务应用另有DATABASE_PATH，消费者另有BUSINESS_SCOPE。每个服务只接收自己的派生密钥，不接收平台主密钥。分发边界见[三方接入](THIRD_PARTY_ONBOARDING.md)。
+
+将registration.json地址占位替换为真实私网地址，登记业务Zone和独立管理入口，再登记消费者Zone。后台MF管理为每个应用配置browser/Node Shell、HTTP、Auth和领域能力，设置服务owner并只授予必要grants。业务browser资产通过`/<scope>/mf/{shell,auth,content,records}/mf-manifest.json`访问；Node资产通过私网`/_mosaic/mf/node/{shell,auth,content,records}/mf-manifest.json`访问。Shell导出`./runtime`，HTTP导出`./http`，Auth/领域SDK导出`./sdk`，站点配置导出`./site`。消费者的领域MF来自业务服务，不要求消费者自行部署一份业务实现。
+
+保存地址不等于实际加载成功。缺失manifest/export应明确失败；修改映射后完整刷新浏览器、重启Node宿主，再验证真实用户CRUD与双用户隔离。页面与API通配路由、opaque管理、续期和停用规则继续使用[应用接入指南](APPLICATIONS.md)。
+
+完整制品/生成/独立安装/编译检查：`node scripts/developer-kit-acceptance.mjs`。该检查不需要体验环境或云凭据，不代替独立容器的运行验收。

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -67,7 +67,48 @@ export const serverSdk = OptimusServerSdk;
   const runtime = execFileSync(process.execPath,['--input-type=module','-e',"const a=await import('@mosaic-base/shell/bootstrap');const b=await import('@mosaic-base/shell/node');const c=await import('@mosaic-base/server-sdk');if(typeof a.startShell!=='function'||typeof b.createNodeModuleLoader!=='function'||typeof c.OptimusServerSdk!=='function')throw Error('Missing runtime entry');console.log('SDK runtime entries resolved');"],{cwd:consumer,env:environment,encoding:'utf8'});
   writeFileSync(join(artifacts,'runtime.log'),runtime);
   check('native Node resolves bootstrap glue and server SDK from the independent install',()=>{});
-  writeFileSync(join(artifacts,'verification.json'),JSON.stringify({checks,sourceCommit:manifest.sourceCommit,packages:manifest.packages.map(({name,version,sha256,integrity})=>({name,version,sha256,integrity})),toolchain:manifest.toolchain,scope:'Standalone artifact installation/types/native entrypoints only; application generation, remote execution and container business acceptance remain separate.'},null,2)+'\n');
+  const application=join(artifacts,'journal');
+  const generate=[join(delivery,'create-app.mjs'),'--key','external-journal','--scope','journal','--out',application];
+  execFileSync(process.execPath,generate,{env:environment,encoding:'utf8'});
+  check('the distributed CLI generates an independent business application and separate SDK with no workspace references',()=>{
+    const pkg=JSON.parse(readFileSync(join(application,'package.json'),'utf8'));
+    assert.equal(pkg.name,'@mosaic-base/external-journal');assert(!JSON.stringify(pkg).includes('workspace:'));
+    const sdk=JSON.parse(readFileSync(join(application,'sdk/package.json'),'utf8'));assert.equal(sdk.mosaic.capability,'journal.records');
+    assert(existsSync(join(application,'Dockerfile')));assert(!existsSync(join(application,'.env')));
+    assert.throws(()=>execFileSync(process.execPath,generate,{env:environment,stdio:'pipe'}));
+    assert.equal(JSON.parse(readFileSync(join(application,'mosaic-app.json'))).key,'external-journal');
+    const bad=[...generate];bad[bad.indexOf('external-journal')]='INVALID';assert.throws(()=>execFileSync(process.execPath,bad,{env:environment,stdio:'pipe'}));
+  });
+  const applicationNpmrc=join(application,'.npmrc'),appEnv={...environment,CI:'true',NPM_CONFIG_USERCONFIG:applicationNpmrc};
+  const installed=execFileSync(pnpm,['install','--ignore-scripts'],{cwd:application,env:appEnv,encoding:'utf8'});writeFileSync(join(artifacts,'application-install.log'),installed);
+  for(const task of ['test','build','typecheck','pack:sdk']){
+    const log=execFileSync(pnpm,['run',task],{cwd:application,env:appEnv,encoding:'utf8'});writeFileSync(join(artifacts,'application-'+task.replace(':','-')+'.log'),log);
+  }
+  check('the generated app independently installs, tests its own SQLite model, builds browser/Node MF and checks/produces SDK declarations',()=>{
+    const sdk=JSON.parse(readFileSync(join(application,'sdk/package.json')));
+    assert(!readFileSync(join(application,'pnpm-lock.yaml'),'utf8').includes('workspace:'));
+    for(const target of ['node','browser'])assert(existsSync(join(application,'sdk/dist/mf',target,'mf-manifest.json')));
+    for(const name of Object.keys(JSON.parse(readFileSync(join(application,'package.json'))).dependencies))assert(realpathSync(join(application,'node_modules',name)).startsWith(application+'/'));
+    assert.equal(typeof sdk.exports['.'].types,'string');
+  });
+  const sdkTarballs=readdirSync(join(application,'artifacts')).filter(name=>name.endsWith('.tgz'));assert.equal(sdkTarballs.length,1);
+  const sdkTarball=join(application,'artifacts',sdkTarballs[0]);
+  check('the business SDK is a genuine installable package carrying its factory, public types, license and both MF distributions',()=>{
+    const files=execFileSync('tar',['-tzf',sdkTarball],{encoding:'utf8'});
+    for(const path of ['package/dist/index.mjs','package/dist/index.d.ts','package/LICENSE','package/dist/mf/browser/mf-manifest.json','package/dist/mf/node/mf-manifest.json'])assert(files.includes(path));
+  });
+  const second=join(artifacts,'reader');
+  execFileSync(process.execPath,[join(delivery,'create-consumer.mjs'),'--key','external-reader','--scope','reader','--sdk',sdkTarball,'--business-scope','journal','--out',second],{env:environment,encoding:'utf8'});
+  const secondEnv={...environment,CI:'true',NPM_CONFIG_USERCONFIG:join(second,'.npmrc')};
+  for(const [task,args]of [['install',['install','--ignore-scripts']],['typecheck',['run','typecheck']],['build',['run','build']]]){
+    const log=execFileSync(pnpm,args,{cwd:second,env:secondEnv,encoding:'utf8'});writeFileSync(join(artifacts,'consumer-'+task+'.log'),log);
+  }
+  check('a second independent Next project installs the business SDK tarball and builds strict SSR/client declarations without platform configuration',()=>{
+    const location=realpathSync(join(second,'node_modules/@mosaic-base/external-journal-sdk'));assert(location.startsWith(second+'/'));
+    assert(existsSync(join(second,'.next/BUILD_ID')));assert(!readFileSync(join(second,'pnpm-lock.yaml'),'utf8').includes('workspace:'));
+    assert.equal(JSON.parse(readFileSync(join(location,'package.json'))).mosaic.capability,'journal.records');
+  });
+  writeFileSync(join(artifacts,'verification.json'),JSON.stringify({checks,sourceCommit:manifest.sourceCommit,sourceDirty:manifest.sourceDirty,packages:manifest.packages.map(({name,version,sha256,integrity})=>({name,version,sha256,integrity})),toolchain:manifest.toolchain,sdkTarballSha256:createHash('sha256').update(readFileSync(sdkTarball)).digest('hex'),scope:'Standalone artifact installation/types/native entries, distributed application generation/model/build/SDK packaging and a second Next production build; remote execution and container business acceptance remain separate.'},null,2)+'\n');
   console.log(JSON.stringify({passed:true,checks:checks.length,artifacts}));
 } catch(error) {
   console.log(JSON.stringify({passed:false,checks,artifacts}));

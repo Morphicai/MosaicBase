@@ -1,6 +1,6 @@
 # Tasks
 
-本变更消费[T17要求](../../../docs/public-build/tasks/17-external-developer-extension.md)。当前开始实施制品闭包；仓库外真实安装/部署尚未完成。
+本变更消费[T17要求](../../../docs/public-build/tasks/17-external-developer-extension.md)。仓库外制品安装、应用生成、SDK打包和第二个Next生产构建已验证；实际部署与MF业务验收继续实施。
 
 ## 1. 制品与独立安装
 
@@ -10,7 +10,7 @@
 
 ## 2. 生成与SDK扩展
 
-- [ ] 2.1 将生成器/模板资源变为可分发外部起点，保留workspace调用壳，覆盖新目标/非法标识/拒绝覆盖/无自动登记/不读取秘密。
+- [x] 2.1 将生成器/模板资源变为可分发外部起点，保留workspace调用壳，覆盖新目标/非法标识/拒绝覆盖/无自动登记/不读取秘密。
 - [ ] 2.2 外部业务拥有自有数据与迁移，独立构建自己的SDK扩展package和browser/Node MF；第二个外部消费者通过Shell映射取得实际领域实例，不用静态fallback。
 - [ ] 2.3 独立Next宿主生产构建与最终镜像内SSR/MF加载，校验serverExternalPackages及依赖闭包、React实例和用户请求隔离；缺entry/expose提供真实失败。
 
