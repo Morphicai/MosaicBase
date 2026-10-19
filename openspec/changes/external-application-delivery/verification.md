@@ -42,3 +42,5 @@ Shell提供types/bootstrap/node/react入口与分端MF构建脚本；领域SDK�
 正式平台镜像`9254b18`及独立外部镜像已通过平台自探测、声明拉取与自有安装、真实受控管理创建/失败重试/发布/删除、真实只读账号读与写拒绝、browser自有领域MF的私有CRUD和双用户读写/删除隔离。第二Next容器的Node MF SSR也能读到持久化的实际记录，运行时锁未改写，Shell与宿主React为同一实例。
 
 验收仍未完成：第二Next页面浏览器没有请求领域MF。抓取到React412（Connection closed）和仅有SSR/Loading的真实截图，继续等待没有解决问题；当前应用没有覆盖Core的API CSP，Next水合内联脚本不被允许。已按锁定Next随包CSP指南为应用生成逐请求nonce，并在handle前设置请求/响应策略；生产验收增加nonce/strict-dynamic及真实CSR行为检查。这一模板修订尚待新kit/镜像验证，不把此前SSR、截图或通过的单项当作完整C验收。
+
+边界复核还发现参考安装端点只拒绝Origin，但先于Gateway验签处理，带Gateway上下文且无Origin仍返回200。新增真实子进程/HTTP测试先复现，再将模板来源Notes统一改为拒绝Origin或Gateway上下文/签名，仅原始私网安装可重复成功。自有SQLite模型与边界6项通过，后续最终kit和容器需携带该修订；生产runner增加通过已登记公开Zone的安装拒绝，并在启动时固定脚本哈希，避免验收过程中编辑导致结束时哈希与实际执行不符。

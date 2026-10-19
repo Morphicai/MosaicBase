@@ -14,6 +14,7 @@ import { runConfigurationProductionCases } from './lib/configuration-production-
 import { externalProductionOverlay, runExternalProductionCases } from './lib/external-production-cases.mjs';
 const root = resolve(import.meta.dirname, "..");
 const state = JSON.parse(readFileSync(process.argv[2], "utf8"));
+const acceptanceScriptHashes=Object.fromEntries(['scripts/production-install-acceptance.mjs','scripts/lib/storage-production-cases.mjs','scripts/lib/content-production-cases.mjs','scripts/lib/configuration-production-cases.mjs','scripts/lib/external-production-cases.mjs',...(state.externalApplications?['scripts/external-application-images.mjs']:[])].map(path=>[path,createHash('sha256').update(readFileSync(join(root,path))).digest('hex')]));
 assert(
     existsSync(join(state.artifacts, "build-complete.json")),
     "Finish the selected application images first.",
@@ -711,7 +712,7 @@ try {
                 checks,
                 baseCommit: state.baseCommit,
                 patchHashes: state.hashes,
-                acceptanceScriptHashes: Object.fromEntries(['scripts/production-install-acceptance.mjs', 'scripts/lib/storage-production-cases.mjs', 'scripts/lib/content-production-cases.mjs', 'scripts/lib/configuration-production-cases.mjs', 'scripts/lib/external-production-cases.mjs', ...(state.externalApplications ? ['scripts/external-application-images.mjs'] : [])].map(path => [path, sha(readFileSync(join(root, path)))])),
+                acceptanceScriptHashes,
                 imagePrefix: state.imagePrefix,
                 composeProject: project,
                 platform: (await run(['image', 'inspect', state.imagePrefix + '-core:local', '--format', '{{.Os}}/{{.Architecture}}'])).stdout.trim(),

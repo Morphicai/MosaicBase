@@ -108,7 +108,7 @@ const server = createServer(async (req, res) => {
         if (req.method === "GET" && local === "/.well-known/optimus-manifest")
             return json(res, 200, manifest(managing));
         if (req.method === "POST" && local === "/.well-known/optimus-install") {
-            if (req.headers.origin)
+            if (req.headers.origin || req.headers['x-optimus-gateway-context'] || req.headers['x-optimus-gateway-signature'])
                 return json(res, 403, { error: "Internal installation only." });
             store.migrate();
             return json(res, 200, { schemaVersion: store.version() });

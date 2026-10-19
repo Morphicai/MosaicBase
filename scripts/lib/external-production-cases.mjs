@@ -85,6 +85,11 @@ export async function runExternalProductionCases({ external, page, browser, orig
       assert.equal(services.find(row => row.key === key).installStatus, 'installed');
       const publicPage = await fetch(portalOrigin + '/' + scope); assert.equal(publicPage.status, 200);
     });
+    for(const path of ['/'+scope+privateNode+'records/mf-manifest.json','/api/'+scope+privateNode+'records/mf-manifest.json'])
+      assert.equal((await fetch(portalOrigin+path)).status,404,'Registered Gateway entries must not serve private Node artifacts');
+    const bootstrap=await fetch(portalOrigin+'/api/public/shell/'+consumer.key+'/bootstrap').then(response=>response.json());
+    assert.equal(bootstrap.code,200);assert(!JSON.stringify(bootstrap.data).includes(privateNode));
+    assert.equal((await fetch(portalOrigin+'/'+scope+'/.well-known/optimus-install',{method:'POST'})).status,403,'Gateway must not turn the private installer into a public operation');
   });
   await request('i18n/entries', 'POST', { namespace: scope, key: 'heading', translations: { 'zh-CN': '外部应用词条', 'en-US': 'External managed publication' } });
   await page.goto(origin + '/embed/' + key + '-admin');

@@ -56,6 +56,8 @@ Next页面在渲染前为本次请求创建CSP nonce，同时设置请求与响�
 
 将registration.json地址占位替换为真实私网地址，登记业务Zone和独立管理入口，再登记消费者Zone。后台MF管理为每个应用配置browser/Node Shell、HTTP、Auth和领域能力，设置服务owner并只授予必要grants。业务browser资产通过`/<scope>/mf/{shell,auth,content,records}/mf-manifest.json`访问；Node资产通过私网`/_mosaic/mf/node/{shell,auth,content,records}/mf-manifest.json`访问。Shell导出`./runtime`，HTTP导出`./http`，Auth/领域SDK导出`./sdk`，站点配置导出`./site`。消费者的领域MF来自业务服务，不要求消费者自行部署一份业务实现。
 
+业务安装端点只接受原始私网服务请求，拒绝浏览器Origin和Gateway上下文；不能通过公开Zone绕过限制。平台拉取声明后在私网执行幂等安装。该简单协议没有新增远程安装身份，原始服务端口必须保持私网。
+
 保存地址不等于实际加载成功。缺失manifest/export应明确失败；修改映射后完整刷新浏览器、重启Node宿主，再验证真实用户CRUD与双用户隔离。页面与API通配路由、opaque管理、续期和停用规则继续使用[应用接入指南](APPLICATIONS.md)。
 
 完整制品/生成/独立安装/编译检查：`node scripts/developer-kit-acceptance.mjs`。该检查不需要体验环境或云凭据，不代替独立容器的运行验收。
