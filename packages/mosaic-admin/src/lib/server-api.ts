@@ -115,6 +115,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       throw error;
     }
     if (route.startsWith("embed/")) return await embedApi(request, route, user, token!);
+    if (route === "workbench/summary" && method === "GET") return json(await core("system/workbench/summary", token));
     if (route === "services" || route.startsWith("services/") || route.startsWith("service-applications/") || route.startsWith("federation/") || route === "events") return await serviceManagement(request, route, user, token!, publicOrigin());
     if (route.startsWith("auth/")) return await authManagement(request, route, user, token!, publicOrigin());
     if (route === "storage" || route.startsWith("storage/")) return await storageManagement(request, route, user, token!, publicOrigin());

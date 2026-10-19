@@ -125,5 +125,6 @@ module.exports = {
         "**/site/site-configuration.sqlite.spec.ts",
         "**/site/site-contract.spec.ts",
         "**/site/site.sqlite-integration.spec.ts",
+        "**/workbench/**/*.spec.ts",
     ],
 };

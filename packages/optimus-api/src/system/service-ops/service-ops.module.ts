@@ -40,6 +40,8 @@ import { PublicZoneRoutesController } from "./public-zone-routes.controller";
     // ServiceInstallReconcilerService 导出给 SetupModule:onboard 阶段
     // best-effort 触发(design.md 决策 8)需要在 SetupService 里同步调用
     // fetchOne()+reconcileOne() 这条快路径(与 Discovery_Anchor 复用同一实现)。
-    exports: [ServiceRegistryService, ServiceManifestService, ServiceInstallReconcilerService],
+    // ServiceProbeService 导出给 WorkbenchModule:异常服务来源复用节拍面板,
+    // 不为工作台另起一套探测。
+    exports: [ServiceRegistryService, ServiceManifestService, ServiceInstallReconcilerService, ServiceProbeService],
 })
 export class ServiceOpsModule {}

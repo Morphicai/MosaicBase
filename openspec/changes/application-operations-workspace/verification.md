@@ -66,3 +66,12 @@
 3. 全仓权限快照扫描器重复识别路由、完整MySQL结构对齐和Auth夹具CI仍按[开源准备](../public-build-open-source-readiness/tasks.md)处理，不因本轮定向检查通过而补勾。
 
 顺序为：先收口应用聚合/诊断与单入口控制，再接真实工作台，最后统一完成浏览器与同版生产验收、规范同步和归档。当前不需要用户提供额外凭据；真实云账号和公网部署仍是已明确分开的后续验收。
+
+
+## 工作台 summary 切片（2026-10-19）
+
+- 新增`GET /api/system/workbench/summary`（登录管理端即可，分权在服务内逐来源执行）：content/i18n/storage/service 四来源先验`platform:*:read`再查询；无权来源在响应中完全不出现，不泄漏其存在。每来源`available/unavailable/checkedAt`，失败不当作0、不拖垮其他来源。
+- 真实计数：草稿按文章状态机`draft`；缺译文沿"源语言有文、站点启用语言为空"的既有规则；存储按操作台账 running/pending_cleanup/attention；异常服务合并健康失败/install失败/manifest待裁决或拉取失败（按key去重，列表限5）。
+- 后台首页新增真实待办区（shadcn、中英）：只渲染返回的来源卡片，不可用来源给重试，整体失败给重试；请求代次保护，慢响应被丢弃不回退。草稿卡链到`/articles?status=draft`（该筛选页已存在），缺译文按语言链到`/i18n?locale=`，存储/服务链到对应工作区。
+- BFF：`workbench/summary`登录后可读；`service-applications/*`前缀此前未接入serviceManagement路由，已补上。
+- 验证：workbench.service.spec 3项（无权不出现/通配全量计数合并/失败不当作0）；service-ops+federation+workbench 246项、Admin/BFF 61项、Admin类型检查、Admin next build、Core nest build通过。真实浏览器与生产组合验收（3.3/3.4）未做；应用运维聚合/诊断/影响确认的后台界面未做，本切片不代表整个变更闭环。
