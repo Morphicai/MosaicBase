@@ -4,7 +4,7 @@ export interface SiteCapabilities {
   'site.config': Pick<SiteSDK, 'getConfig'>;
   'content.articles': Pick<ArticleSDK, 'list' | 'getBySlug' | 'getPreview' | 'search'>;
   'content.dynamic': Pick<DynamicContentSDK, 'getText' | 'getHTML' | 'getImage' | 'getURL'>;
-  'i18n.messages': Pick<I18nSDK, 'load' | 't' | 'clearCache'>;
+  'i18n.messages': Pick<I18nSDK, 'load' | 't' | 'clearCache' | 'refresh'>;
 }
 export type BrowserCapabilities = SiteCapabilities & { 'auth.client': AuthClient };
 export type NodeCapabilities = SiteCapabilities & { 'auth.client': ServerAuthClient };

@@ -14,7 +14,7 @@ contributeAgentTools([
     },
     {
         name: "i18n_list_missing",
-        description: "列出某命名空间在指定语言下缺少译文的键,返回每个键的 zh-CN 源文与备注。翻译任务先用它了解要翻什么。",
+        description: "列出某命名空间在指定语言下缺少译文的键，返回entryId、zh-CN源文、备注及rowRevision。写入时使用该修订，冲突后重新读取，不覆盖新值。",
         params: [
             { key: "namespace", type: "string", required: true, description: "命名空间,如 portal" },
             { key: "locale", type: "string", required: true, description: "目标语言代码,如 fr-FR" },
@@ -30,6 +30,8 @@ contributeAgentTools([
             { key: "key", type: "string", required: true, description: "文案键,如 hero.title" },
             { key: "locale", type: "string", required: true, description: "目标语言代码" },
             { key: "text", type: "string", required: true, description: "译文文本" },
+            { key: "entryId", type: "string", required: true, description: "最近读取的entryId，避免写入删除重建的同名键" },
+            { key: "expectedRevision", type: "number", required: true, description: "最近读取的词条rowRevision；旧状态会被拒绝" },
         ],
         method: "PUT",
         path: "/system/i18n/translation",

@@ -60,7 +60,7 @@ reader.clearCache();
 
 In SSR, inject an absolute API URL into a request/operation-scoped Shell; public readers omit identity. The anonymous API is `GET /api/i18n/:namespace?locale=en-US`, returning `{code:200,data:{namespace,locale,messages}}`. Blank or missing target text falls back to `zh-CN`; a blank source omits the key. Missing namespaces return 404. API failures reject so the application can show its built-in copy. Cached data expires after the configured TTL. Languages and namespaces never share cache entries.
 
-The Portal's `/docs/sdk/i18n` contains separate live SSR and CSR examples. Its server reader uses `cacheTtlMs: 0` with request-local memoization; its browser reader uses the default 60-second TTL and an explicit clear/reload action. Saving in the admin does not invalidate caches in other applications. Clearing during an in-flight request prevents its older response from repopulating the new cache; the original caller may still receive its snapshot. See the [translation guide](../../docs/TRANSLATIONS.md).
+The Portal's `/docs/sdk/i18n` contains separate live SSR and CSR examples. Its server reader uses `cacheTtlMs: 0` with request-local memoization; its browser reader uses the default 60-second TTL and a scoped refresh action. Saving in the admin does not invalidate caches in other applications. `refresh(namespace, locale)` bypasses only the selected cache and pending request, leaving other scopes intact. Clearing or refreshing during an in-flight request prevents its older response from repopulating the new cache; the original caller may still receive its snapshot. See the [translation guide](../../docs/TRANSLATIONS.md).
 
 The Portal's [live documentation page](../mosaic-site/src/app/docs/sdk/i18n/page.tsx) demonstrates the same reader as the blog search field. Only selected frontend copy uses managed entries. AI translation is deferred.
 
@@ -70,7 +70,7 @@ Export and import use the same JSON file:
 {"namespace":"portal","entries":{"blog.searchPlaceholder":{"translations":{"zh-CN":"搜索文章…","en-US":"Search articles…"},"remark":"Blog search input"}}}
 ```
 
-`POST /api/system/i18n/import` accepts this file plus `mode: "merge" | "replace"` and requires management write permission. Merge fills blank or missing translations; replace overwrites all translations and the remark of matching keys, leaving unlisted keys unchanged. Whole batches are validated and committed in a transaction.
+Management imports first call `POST /api/system/i18n/import/preview` with the file and explicit `mode: "merge" | "replace"`, then submit the same input to `/import` with the issued `expectedNamespaceRevision`, `previewDigest` and `previewToken`. The server binds actor, purpose, input, mode, revision and actual differences for 15 minutes; stale or altered confirmations reject the entire batch. Both endpoints require management write permission. Merge fills blank or missing translations; replace overwrites all translations and the remark of matching keys, leaving unlisted keys unchanged. Whole batches are validated and committed in a transaction.
 
 Article reads return only published projections with `status: 'published'`. Detail HTTP 404 returns `null`; network errors, other HTTP failures and malformed responses throw. List failures never become empty successful results. Catch errors in the consuming application to show retry feedback.
 

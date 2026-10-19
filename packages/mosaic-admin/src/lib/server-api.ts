@@ -3,7 +3,7 @@ import { serviceManagement } from "./service-management";
 import { authManagement } from "./auth-management";
 import { storageManagement } from "./storage-management";
 import { matches } from "@mosaic-base/permission";
-import { core, currentAdmin, publicFile, mediaContent, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, i18nNamespaces, i18nListEntries, i18nCreateEntry, i18nUpdateEntry, i18nDeleteEntry, i18nListMissing, i18nWriteTranslation, i18nExport, i18nImport, I18N_READ, I18N_WRITE } from "./core";
+import { core, currentAdmin, publicFile, mediaContent, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, i18nNamespaces, i18nListEntries, i18nGetEntry, i18nPreviewImport, i18nCreateEntry, i18nUpdateEntry, i18nDeleteEntry, i18nListMissing, i18nWriteTranslation, i18nExport, i18nImport, I18N_READ, I18N_WRITE } from "./core";
 const json = (data: unknown, status = 200, cookie?: string) => Response.json(data, { status, headers: { "Cache-Control": "no-store", ...(cookie ? { "Set-Cookie": cookie } : {}) } });
 
 const READ = "platform:content:read";
@@ -153,6 +153,11 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       requirePerm(user, "platform:client-user:read");
       return json(await clientUserDetail(token!, clientUserMatch[1]));
     }
+    const i18nEntryMatch = /^i18n\/entries\/([1-9][0-9]{0,19})$/.exec(route);
+    if (i18nEntryMatch && method === "GET") {
+      requirePerm(user, I18N_READ);
+      return json(await i18nGetEntry(token!, i18nEntryMatch[1]));
+    }
     // ── i18n（读） ──────────────────────────────────────────────────
     if (route === "i18n/namespaces" && method === "GET") {
       requirePerm(user, I18N_READ);
@@ -208,8 +213,8 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     }
 
     // Content lifecycle commands now carry the same explicit preconditions as saves.
-    const needsJson = method === "PUT" || method === "POST";
-    const body = (method === "DELETE" || !needsJson) ? {} : (assertJson(request), await readBody(request));
+    const needsJson = method === "PUT" || method === "POST" || (method === "DELETE" && !!i18nEntryMatch);
+    const body = !needsJson ? {} : (assertJson(request), await readBody(request, ["i18n/import", "i18n/import/preview"].includes(route) ? 1024 * 1024 + 8192 : 262144));
 
     if (route === "me" && method === "PUT") {
       const fields = ["fullName", "email", "phoneNum"];
@@ -356,12 +361,12 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     // ── i18n（写） ──────────────────────────────────────────────────
     const I18N_NS_RE = /^[a-z][a-z0-9-]{0,63}$/;
     const I18N_KEY_RE = /^[a-zA-Z][a-zA-Z0-9._-]{0,127}$/;
-    const I18N_LOCALE_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/;
+    const I18N_LOCALE_RE = /^[a-z]{2}(-[A-Z]{2})?$/;
     const isTranslations = (v: unknown): v is Record<string, string> =>
       !!v && typeof v === "object" && !Array.isArray(v) && Object.values(v as Record<string, unknown>).every(x => typeof x === "string");
 
     if (route === "i18n/entries" && method === "POST") {
-      requirePerm(user, I18N_WRITE);
+      requirePerm(user, I18N_WRITE); onlyFields(body, ["namespace", "key", "translations", "remark"]);
       const namespace = typeof body.namespace === "string" ? body.namespace : "";
       const key = typeof body.key === "string" ? body.key : "";
       if (!I18N_NS_RE.test(namespace) || !I18N_KEY_RE.test(key)) throw new CoreError("validation", 400);
@@ -370,10 +375,9 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       if (typeof body.remark === "string") dto.remark = body.remark;
       return json(await i18nCreateEntry(token!, dto));
     }
-    const i18nEntryMatch = /^i18n\/entries\/(\d+)$/.exec(route);
     if (i18nEntryMatch && method === "PUT") {
-      requirePerm(user, I18N_WRITE);
-      const dto: { translations?: Record<string, string>; remark?: string } = {};
+      requirePerm(user, I18N_WRITE); onlyFields(body, ["expectedRevision", "translations", "remark"]);
+      const dto: { expectedRevision: number; translations?: Record<string, string>; remark?: string } = { expectedRevision: requiredRevision(body.expectedRevision) };
       if (body.translations !== undefined) {
         if (!isTranslations(body.translations)) throw new CoreError("validation", 400);
         dto.translations = body.translations;
@@ -383,36 +387,41 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       return json(await i18nUpdateEntry(token!, i18nEntryMatch[1], dto));
     }
     if (i18nEntryMatch && method === "DELETE") {
-      requirePerm(user, I18N_WRITE);
-      await i18nDeleteEntry(token!, i18nEntryMatch[1]);
+      requirePerm(user, I18N_WRITE); onlyFields(body, ["expectedRevision"]);
+      await i18nDeleteEntry(token!, i18nEntryMatch[1], requiredRevision(body.expectedRevision));
       return json({ ok: true });
     }
     if (route === "i18n/translation" && method === "PUT") {
-      requirePerm(user, I18N_WRITE);
+      requirePerm(user, I18N_WRITE); onlyFields(body, ["entryId", "namespace", "key", "locale", "text", "expectedRevision"]);
+      const entryId = typeof body.entryId === "string" ? body.entryId : "";
+      if (!/^[1-9][0-9]{0,19}$/.test(entryId)) throw new CoreError("validation", 400);
       const namespace = typeof body.namespace === "string" ? body.namespace : "";
       const key = typeof body.key === "string" ? body.key : "";
       const locale = typeof body.locale === "string" ? body.locale : "";
       const text = typeof body.text === "string" ? body.text : "";
       if (!I18N_NS_RE.test(namespace) || !I18N_KEY_RE.test(key) || !I18N_LOCALE_RE.test(locale)) throw new CoreError("validation", 400);
       if (!text) throw new CoreError("validation", 400);
-      return json(await i18nWriteTranslation(token!, { namespace, key, locale, text }));
+      return json(await i18nWriteTranslation(token!, { entryId, namespace, key, locale, text, expectedRevision: requiredRevision(body.expectedRevision) }));
     }
-    if (route === "i18n/import" && method === "POST") {
+    if (["i18n/import", "i18n/import/preview"].includes(route) && method === "POST") {
       requirePerm(user, I18N_WRITE);
+      const preview = route.endsWith("/preview");
+      onlyFields(body, ["namespace", "entries", "mode", ...(preview ? [] : ["expectedNamespaceRevision", "previewDigest", "previewToken"])]);
       const namespace = typeof body.namespace === "string" ? body.namespace : "";
-      if (!I18N_NS_RE.test(namespace)) throw new CoreError("validation", 400);
-      if (body.mode !== "merge" && body.mode !== "replace") throw new CoreError("validation", 400);
+      if (!I18N_NS_RE.test(namespace) || (body.mode !== "merge" && body.mode !== "replace")) throw new CoreError("validation", 400);
       const entries = body.entries;
-      if (!entries || typeof entries !== "object" || Array.isArray(entries)) throw new CoreError("validation", 400);
-      for (const [k, v] of Object.entries(entries as Record<string, unknown>)) {
-        if (!I18N_KEY_RE.test(k) || !v || typeof v !== "object" || Array.isArray(v)) throw new CoreError("validation", 400);
-        const translations = (v as Record<string, unknown>).translations;
-        if (!translations || typeof translations !== "object" || Array.isArray(translations)) throw new CoreError("validation", 400);
-        for (const [loc, txt] of Object.entries(translations)) {
-          if (!I18N_LOCALE_RE.test(loc) || typeof txt !== "string") throw new CoreError("validation", 400);
-        }
+      if (!entries || typeof entries !== "object" || Array.isArray(entries) || Object.keys(entries).length > 5000) throw new CoreError("validation", 400);
+      const cleanEntries: Record<string, import("./core").I18nImportEntry> = {};
+      for (const [key, value] of Object.entries(entries)) {
+        if (!I18N_KEY_RE.test(key) || !value || typeof value !== "object" || Array.isArray(value)) throw new CoreError("validation", 400);
+        const entry = value as Record<string, unknown>; onlyFields(entry, ["translations", "remark"]);
+        if (!isTranslations(entry.translations) || Object.keys(entry.translations).some(locale => !I18N_LOCALE_RE.test(locale)) || (entry.remark !== undefined && entry.remark !== null && (typeof entry.remark !== "string" || entry.remark.length > 255))) throw new CoreError("validation", 400);
+        cleanEntries[key] = { translations: entry.translations, ...(typeof entry.remark === "string" ? { remark: entry.remark } : {}) };
       }
-      return json(await i18nImport(token!, { namespace, entries: entries as Record<string, { translations: Record<string, string>; remark?: string }>, mode: body.mode }));
+      const input: import("./core").I18nImportInput = { namespace, entries: cleanEntries, mode: body.mode };
+      if (preview) return json(await i18nPreviewImport(token!, input));
+      if (typeof body.previewDigest !== "string" || !/^[a-f0-9]{64}$/.test(body.previewDigest) || typeof body.previewToken !== "string" || body.previewToken.length < 1 || body.previewToken.length > 2048) throw new CoreError("validation", 400);
+      return json(await i18nImport(token!, { ...input, expectedNamespaceRevision: requiredRevision(body.expectedNamespaceRevision, 0), previewDigest: body.previewDigest, previewToken: body.previewToken }));
     }
 
     throw new CoreError("notFound", 404);
@@ -444,7 +453,7 @@ function assertJson(request: Request) {
 
 async function readBody(request: Request, maxBytes = 262144): Promise<Record<string, unknown>> {
   const raw = await request.text();
-  if (raw.length > maxBytes) throw new CoreError("validation", 400);
+  if (new TextEncoder().encode(raw).byteLength > maxBytes) throw new CoreError("validation", 400);
   let body: unknown;
   try { body = JSON.parse(raw); } catch { throw new CoreError("validation", 400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new CoreError("validation", 400);
@@ -532,5 +541,13 @@ function contentCommand(body: Record<string, unknown>, revision = true): import(
 }
 function positiveVersion(value: unknown): number {
   if (!Number.isSafeInteger(value) || Number(value) < 1) throw new CoreError("validation", 400);
+  return Number(value);
+}
+
+function onlyFields(body: Record<string, unknown>, allowed: string[]): void {
+  if (Object.keys(body).some(key => !allowed.includes(key))) throw new CoreError("validation", 400);
+}
+function requiredRevision(value: unknown, minimum = 1): number {
+  if (!Number.isSafeInteger(value) || Number(value) < minimum || Number(value) >= 2147483647) throw new CoreError("validation", 400);
   return Number(value);
 }

@@ -21,6 +21,7 @@ export interface FederationApplicationInput {
 }
 @Entity("op_sys_federation_module")
 export class FederationModuleEntity implements FederationModuleInput {
+    @Column({ type: "int", name: "row_revision", default: 1 }) rowRevision: number;
     @PrimaryColumn({ type: "varchar", length: 50 }) key: string;
     @Column({ type: "varchar", length: 100 }) name: string;
     @Column({ type: "varchar", length: 10 }) target: FederationTarget;
@@ -30,6 +31,7 @@ export class FederationModuleEntity implements FederationModuleInput {
 }
 @Entity("op_sys_federation_application")
 export class FederationApplicationEntity {
+    @Column({ type: "int", name: "row_revision", default: 1 }) rowRevision: number;
     @PrimaryColumn({ type: "varchar", length: 50 }) appId: string;
     @Column({ type: "simple-json" }) config: FederationApplicationInput;
 }

@@ -193,7 +193,7 @@ export class FederationService {
     private async project(tx: EntityManager, app: FederationApplicationEntity, target: FederationTarget) {
         const part = app.config[target];
         if (!part) throw new NotFoundException("Application target not available");
-        const modules: Record<string, FederationModuleEntity> = {};
+        const modules: Record<string, FederationModuleInput & { key: string }> = {};
         for (const moduleKey of [...new Set([part.shell, ...Object.values(part.bindings)])]) {
             const row = await tx.getRepository(FederationModuleEntity).findOne(moduleKey);
             if (!row || row.target !== target)

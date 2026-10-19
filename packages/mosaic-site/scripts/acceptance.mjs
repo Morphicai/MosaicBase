@@ -177,7 +177,7 @@ try {
     await page.goto(origin + '/docs/sdk/i18n'); await page.getByTestId('sdk-i18n-client-value').filter({ hasText: 'MF search v1' }).waitFor();
     assert.equal(await page.getByTestId('sdk-i18n-value').textContent(), 'MF search v1');
     await api(`system/i18n/entries/${entry.id}`, { method: 'PUT', body: { translations: { 'en-US': 'MF search v2', 'zh-CN': 'MF 搜索更新' } } });
-    await page.getByRole('button', { name: 'Clear cache and reload', exact: true }).click(); await page.getByTestId('sdk-i18n-client-value').filter({ hasText: 'MF search v2' }).waitFor();
+    await page.getByRole('button', { name: 'Refresh current language', exact: true }).click(); await page.getByTestId('sdk-i18n-client-value').filter({ hasText: 'MF search v2' }).waitFor();
     assert((await fetch(origin + '/docs/sdk/i18n').then(r => r.text())).includes('MF search v2'));
     await page.screenshot({ path: resolve(artifacts, 'translations-desktop.png'), fullPage: true });
   });

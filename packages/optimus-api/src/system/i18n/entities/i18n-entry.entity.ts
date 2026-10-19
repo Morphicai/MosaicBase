@@ -3,11 +3,12 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, Update
 /**
  * 多语言键值。translations 里出现什么 locale 就支持什么 locale——
  * 刻意不建语言注册表,加语言就是 json 里多一个键。
- * namespace 也不单独建表:它只是这里的一个列,"建 namespace"=建第一个 key。
+ * namespace没有独立业务注册表:建第一个key才在公开/管理列表出现；内部namespace_state只协调修订，空状态不创建业务命名空间。
  */
 @Entity("op_sys_i18n_entry")
 @Index(["namespace", "key"], { unique: true })
 export class I18nEntryEntity {
+    @Column({ type: "int", name: "row_revision", default: 1 }) rowRevision: number;
     @PrimaryGeneratedColumn({ type: "bigint" })
     id: string;
 

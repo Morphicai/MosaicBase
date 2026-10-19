@@ -7,6 +7,7 @@ import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { I18nService } from "../i18n.service";
 
 const mkRepo = (rows: any[] = []) => ({
+    manager: { getRepository: jest.fn(() => ({ findOne: jest.fn().mockResolvedValue({ contentRevision: 7 }) })) },
     find: jest.fn().mockResolvedValue(rows),
     findOne: jest.fn().mockResolvedValue(null),
     save: jest.fn().mockImplementation(async (r) => r),
@@ -82,7 +83,7 @@ describe("listEntries", () => {
             // page=2, pageSize=10 → skip 10
             expect(qb.skip).toHaveBeenCalledWith(10);
             expect(qb.take).toHaveBeenCalledWith(10);
-            expect(out).toEqual({ list: dbList, total: 1, page: 2, pageSize: 10 });
+            expect(out).toEqual({ list: dbList, total: 1, page: 2, pageSize: 10, namespaceRevision: 7 });
         });
 
         it("默认 page/pageSize 生效(page=1, pageSize=50 → skip 0)", async () => {
@@ -156,45 +157,34 @@ describe("listEntries", () => {
 
 describe("agent 工具端点的业务逻辑", () => {
     const rows = [
-        { key: "a", translations: { "zh-CN": "甲" }, remark: "备注A" },
-        { key: "b", translations: { "zh-CN": "乙", "en-US": "Manual-B" }, remark: null },
+        { key: "a", id: "1", rowRevision: 1, translations: { "zh-CN": "甲" }, remark: "备注A" },
+        { key: "b", id: "2", rowRevision: 1, translations: { "zh-CN": "乙", "en-US": "Manual-B" }, remark: null },
     ];
 
     it("listMissing 只列缺目标语言且有源文的键", async () => {
         const out = await svc(mkRepo(rows)).listMissing("portal", "en-US");
-        expect(out).toEqual([{ key: "a", source: "甲", remark: "备注A" }]);
+        expect(out).toEqual([{ key: "a", source: "甲", remark: "备注A", rowRevision: 1, entryId: "1" }]);
     });
 
     it("空白目标译文算缺失，空白源文不会暴露给公开面", async () => {
         const entries = [
-            { namespace: "portal", key: "blank-target", translations: { "zh-CN": "源文", "en-US": "  " }, remark: null },
+            { namespace: "portal", key: "blank-target", id: "3", rowRevision: 1, translations: { "zh-CN": "源文", "en-US": "  " }, remark: null },
             { namespace: "portal", key: "blank-source", translations: { "zh-CN": "  " }, remark: null },
         ];
         const repo = mkRepo(entries);
-        expect(await svc(repo).listMissing("portal", "en-US")).toEqual([{ key: "blank-target", source: "源文", remark: null }]);
+        expect(await svc(repo).listMissing("portal", "en-US")).toEqual([{ key: "blank-target", source: "源文", remark: null, rowRevision: 1, entryId: "3" }]);
         expect(await svc(repo).publicRead("portal", "en-US")).toEqual({ "blank-target": "源文" });
-        repo.findOne = jest.fn().mockResolvedValue(entries[0]);
-        await svc(repo).writeTranslation("portal", "blank-target", "en-US", "Filled");
-        expect(entries[0].translations["en-US"]).toBe("Filled");
     });
-
-    it("writeTranslation 拒绝覆盖已有译文", async () => {
-        const repo = mkRepo(rows);
-        repo.findOne = jest.fn().mockResolvedValue(rows[1]);
-        await expect(
-            svc(repo).writeTranslation("portal", "b", "en-US", "Overwrite"),
-        ).rejects.toThrow(BadRequestException);
-        expect(rows[1].translations["en-US"]).toBe("Manual-B");
-    });
-
-    it("writeTranslation 补缺失成功", async () => {
-        const repo = mkRepo(rows);
-        const target = { key: "a", translations: { "zh-CN": "甲" }, remark: null };
-        repo.findOne = jest.fn().mockResolvedValue(target);
-        await svc(repo).writeTranslation("portal", "a", "en-US", "Alpha");
-        expect(target.translations["en-US"]).toBe("Alpha");
-    });
-
 
     // 导入导出持久化由 i18n-import.sqlite.spec.ts 的真实仓库验证。
+});
+
+describe("translation input preconditions", () => {
+    it("requires a captured row revision before touching the repository", async () => {
+        await expect(svc(mkRepo()).writeTranslation({ entryId: "1", namespace: "portal", key: "search", locale: "en-US", text: "Search", expectedRevision: undefined as any })).rejects.toThrow("I18N_REVISION_REQUIRED");
+    });
+    it("rejects blank text and malformed locale with a valid revision", async () => {
+        await expect(svc(mkRepo()).writeTranslation({ entryId: "1", namespace: "portal", key: "search", locale: "en-US", text: "  ", expectedRevision: 1 })).rejects.toThrow(BadRequestException);
+        await expect(svc(mkRepo()).writeTranslation({ entryId: "1", namespace: "portal", key: "search", locale: "invalid", text: "Search", expectedRevision: 1 })).rejects.toThrow(BadRequestException);
+    });
 });

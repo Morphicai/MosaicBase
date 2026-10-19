@@ -8,7 +8,7 @@ export const i18nApi = {
     request({ type: "get", url: "/system/i18n/entries", data: { namespace, page, pageSize, keyword } }),
   create: (data) => request({ type: "post", url: "/system/i18n/entries", data, showTip: false }),
   update: (id, data) => request({ type: "put", url: `/system/i18n/entries/${id}`, data, showTip: false }),
-  remove: (id) => request({ type: "delete", url: `/system/i18n/entries/${id}` }),
+  remove: (id, expectedRevision) => request({ type: "delete", url: `/system/i18n/entries/${id}`, data: { expectedRevision } }),
   // AI 补全走 agent-service(翻译只有 Agent 一条实现路径)。
   // 不走全局 axios 实例:agent-service 有自己的鉴权,401 不应触发管理端 token 刷新
   translate: (namespace, targetLocales) =>

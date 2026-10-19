@@ -70,7 +70,7 @@ try {
   await page.waitForFunction(() => document.documentElement.lang === 'en-US');
   await page.getByRole('banner').getByRole('button', { name: 'Sign In', exact: true }).waitFor();
   const request = page.waitForResponse(response => response.url().includes('/api/i18n/portal?locale=en-US'));
-  await page.getByRole('button', { name: 'Clear cache and reload', exact: true }).click();
+  await page.getByRole('button', { name: 'Refresh current language', exact: true }).click();
   assert.equal((await request).status(), 200);
   await page.getByTestId('sdk-i18n-client-value').filter({ hasText: await page.getByTestId('sdk-i18n-value').innerText() }).waitFor();
   await page.screenshot({ path: join(artifacts, 'i18n.en-US.png'), fullPage: true });

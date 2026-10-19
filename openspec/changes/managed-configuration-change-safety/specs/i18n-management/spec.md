@@ -5,7 +5,7 @@
 ### Requirement: 键值管理
 
 系统 SHALL 提供 namespace+key 维度的多语言键值管理（增删改查、分页、关键字过滤），
-(namespace, key) 唯一，translations 为 locale→文本的 json。 更新/删除和单语言写入 SHALL 校验词条修订；其他键的独立编辑不得无故覆盖本键或被本键覆盖。
+(namespace, key) 唯一，translations 为 locale→文本的 json。 更新/删除和单语言写入 SHALL 校验所读词条标识及修订，单语工具同时绑定entryId，不能写入删除重建的另一个同名键；其他键的独立编辑不得无故覆盖本键或被本键覆盖。
 
 #### Scenario: 建键
 - **WHEN** 管理员在 namespace `portal` 下创建 key `hero.title` 并填 zh-CN 文案

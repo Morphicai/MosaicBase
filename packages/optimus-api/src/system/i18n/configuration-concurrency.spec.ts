@@ -1,0 +1,115 @@
+import "reflect-metadata";
+import { randomUUID, randomBytes } from "crypto";
+import { mkdtempSync, readdirSync, realpathSync, rmSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+import { Connection, createConnection, Repository } from "typeorm";
+import { I18nService } from "./i18n.service";
+import { I18nEntryEntity } from "./entities/i18n-entry.entity";
+import { I18nNamespaceState } from "./entities/i18n-namespace-state.entity";
+import { ImportInput } from "./i18n-import";
+import { ManagedConfigurationRevisions1792500000000 } from "../../migrations/1792500000000-ManagedConfigurationRevisions";
+import { SiteEntity } from "../site/site.entity";
+import { FederationModuleEntity, FederationApplicationEntity } from "../federation/federation.entity";
+
+const history = readdirSync(join(__dirname, "../../migrations")).filter(name => /^\d{13}-.+\.ts$/.test(name)).sort().flatMap(name => Object.values(require(join(__dirname, "../../migrations", name)))) as any[];
+for (const engine of ["sqlite", "mysql"] as const) {
+    const suite = engine === "mysql" && !process.env.MOSAIC_CONFIGURATION_TEST_MYSQL_PORT ? describe.skip : describe;
+    suite(`configuration revisions across independent ${engine} connections`, () => {
+        let first: Connection, second: Connection, a: I18nService, b: I18nService, directory: string;
+        const previousSecret = process.env.MOSAIC_PREVIEW_SECRET;
+        beforeAll(async () => {
+            process.env.MOSAIC_PREVIEW_SECRET = randomBytes(32).toString("hex");
+            directory = realpathSync(mkdtempSync(join(tmpdir(), "mosaic-config-concurrency-")));
+            const source: any = engine === "sqlite" ? { type: "better-sqlite3", database: join(directory, "owned.sqlite"), prepareDatabase(db: any) { db.pragma("journal_mode = WAL"); db.pragma("busy_timeout = 10"); } } : { type: "mysql", host: "127.0.0.1", port: Number(process.env.MOSAIC_CONFIGURATION_TEST_MYSQL_PORT), username: "root", password: process.env.MOSAIC_CONFIGURATION_TEST_MYSQL_PASSWORD, database: "configuration_acceptance" };
+            const options = { ...source, synchronize: false, migrations: history, entities: [I18nEntryEntity, I18nNamespaceState, SiteEntity, FederationModuleEntity, FederationApplicationEntity] };
+            first = await createConnection({ ...options, name: randomUUID(), migrations: history.filter(item => item !== ManagedConfigurationRevisions1792500000000) });
+            await first.runMigrations();
+            await first.query("INSERT INTO op_sys_i18n_entry(namespace, `key`, translations, remark) VALUES (?, ?, ?, ?)", ["migrated-ns", "original", JSON.stringify({ "zh-CN": "Existing" }), "Existing context"]);
+            await first.close();
+            first = await createConnection({ ...options, name: randomUUID() }); await first.runMigrations();
+            second = await createConnection({ ...options, name: randomUUID() });
+            a = new I18nService(first.getRepository(I18nEntryEntity)); b = new I18nService(second.getRepository(I18nEntryEntity));
+        }, 120000);
+        afterAll(async () => { await second?.close(); if (first?.isConnected) await first.close(); rmSync(directory, { recursive: true, force: true }); if (previousSecret === undefined) delete process.env.MOSAIC_PREVIEW_SECRET; else process.env.MOSAIC_PREVIEW_SECRET = previousSecret; });
+        const entry = (namespace: string, key = "key") => ({ namespace, key, translations: { "zh-CN": "Original", "en-US": "Original" } });
+        const confirmed = (input: ImportInput, preview: Awaited<ReturnType<I18nService["previewImport"]>>) => ({ ...input, expectedNamespaceRevision: preview.expectedNamespaceRevision, previewDigest: preview.previewDigest, previewToken: preview.previewToken });
+
+        it("migrates current data without rewriting it and enforces the namespace identity", async () => {
+            const row = (await a.listEntries("migrated-ns")).list[0]; expect(row.rowRevision).toBe(1); expect(row.remark).toBe("Existing context");
+            expect((await second.getRepository(I18nNamespaceState).findOneOrFail("migrated-ns")).contentRevision).toBe(1);
+            await expect(second.getRepository(I18nNamespaceState).insert({ namespace: "migrated-ns", contentRevision: 999 })).rejects.toThrow();
+            const runner = first.createQueryRunner();
+            try {
+                await new ManagedConfigurationRevisions1792500000000().up(runner);
+                for (const name of ["op_sys_i18n_entry", "op_sys_site", "op_sys_federation_module", "op_sys_federation_application"]) expect((await runner.getTable(name)).findColumnByName("row_revision").default).toBeDefined();
+            } finally { await runner.release(); }
+            expect((await b.publicRead("migrated-ns", "en-US")).original).toBe("Existing");
+        });
+        it("allows only one same-row baseline to commit and rolls back the losing namespace change", async () => {
+            const row = await a.create(entry("racing-row")), base = (await a.listEntries(row.namespace)).namespaceRevision;
+            const writes = await Promise.allSettled([a.update(String(row.id), { expectedRevision: row.rowRevision, remark: "First" }), b.update(String(row.id), { expectedRevision: row.rowRevision, remark: "Second" })]);
+            expect(writes.filter(result => result.status === "fulfilled")).toHaveLength(1);
+            expect((writes.find(result => result.status === "rejected") as PromiseRejectedResult).reason.getStatus()).toBe(409);
+            expect((await b.findEntry(String(row.id))).rowRevision).toBe(row.rowRevision + 1);
+            expect((await a.listEntries(row.namespace)).namespaceRevision).toBe(base + 1);
+        });
+        it("lets independent keys commit despite a shared namespace revision", async () => {
+            const one = await a.create(entry("independent-keys", "one")), two = await a.create(entry("independent-keys", "two")), base = (await a.listEntries(one.namespace)).namespaceRevision;
+            await Promise.all([a.update(String(one.id), { expectedRevision: one.rowRevision, remark: "First key" }), b.update(String(two.id), { expectedRevision: two.rowRevision, remark: "Second key" })]);
+            expect((await b.findEntry(String(one.id))).remark).toBe("First key"); expect((await a.findEntry(String(two.id))).remark).toBe("Second key");
+            expect((await a.listEntries(one.namespace)).namespaceRevision).toBe(base + 2);
+        });
+        it("commits one of two confirmed imports as a whole batch without mixing their keys", async () => {
+            const input = (key: string): ImportInput => ({ namespace: "parallel-import", mode: "replace", entries: { [key]: { translations: { "zh-CN": key } }, shared: { translations: { "zh-CN": key } } } });
+            const left = input("left"), right = input("right"), leftPreview = await a.previewImport(left, "left-actor"), rightPreview = await b.previewImport(right, "right-actor");
+            const results = await Promise.allSettled([a.importNamespace(confirmed(left, leftPreview), "left-actor"), b.importNamespace(confirmed(right, rightPreview), "right-actor")]);
+            expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
+            expect((results.find(result => result.status === "rejected") as PromiseRejectedResult).reason.getStatus()).toBe(409);
+            const messages = await a.publicRead(left.namespace, "zh-CN"), winner = messages.shared;
+            expect(Object.keys(messages).sort()).toEqual([winner, "shared"].sort());
+            expect((await a.listEntries(left.namespace)).namespaceRevision).toBe(1);
+        });
+        it("preserves metadata across deletion/recreation and rejects the old preview on either connection", async () => {
+            const row = await a.create(entry("cross-connection-aba")), file: ImportInput = { namespace: row.namespace, mode: "replace", entries: { key: { translations: { "zh-CN": "Import" } } } };
+            const preview = await b.previewImport(file, "actor");
+            await b.remove(String(row.id), { expectedRevision: row.rowRevision }); await expect(a.publicRead(row.namespace, "zh-CN")).rejects.toThrow("I18N_NAMESPACE_NOT_FOUND");
+            await a.create(entry(row.namespace));
+            await expect(b.importNamespace(confirmed(file, preview), "actor")).rejects.toThrow("I18N_NAMESPACE_REVISION_CONFLICT");
+            expect((await a.publicRead(row.namespace, "zh-CN")).key).toBe("Original");
+        });
+        it("rolls back both earlier inserts and namespace admission when a later SQL write fails", async () => {
+            const file: ImportInput = { namespace: "rollback-batch", mode: "replace", entries: { first: { translations: { "zh-CN": "First" } }, second: { translations: { "zh-CN": "Second" } } } };
+            const preview = await a.previewImport(file, "actor"), insert = Repository.prototype.insert;
+            let writes = 0;
+            const injected = jest.spyOn(Repository.prototype as any, "insert").mockImplementation(function (this: Repository<any>, value: any) {
+                if (this.metadata.tableName === "op_sys_i18n_entry" && ++writes === 2) throw new Error("INJECTED_ENTRY_INSERT_FAILURE");
+                return insert.call(this, value);
+            });
+            try { await expect(b.importNamespace(confirmed(file, preview), "actor")).rejects.toThrow("INJECTED_ENTRY_INSERT_FAILURE"); }
+            finally { injected.mockRestore(); }
+            expect(await first.getRepository(I18nEntryEntity).count({ namespace: file.namespace })).toBe(0);
+            expect((await a.listEntries(file.namespace)).namespaceRevision).toBe(preview.expectedNamespaceRevision);
+            expect((await a.importNamespace(confirmed(file, preview), "actor")).created).toBe(2);
+        });
+        it("keeps exact key identities consistent between preview and insertion", async () => {
+            await a.create(entry("key-case", "Title"));
+            const file: ImportInput = { namespace: "key-case", mode: "replace", entries: { title: { translations: { "zh-CN": "Distinct" } } } };
+            const preview = await a.previewImport(file, "actor"); expect(preview.created).toBe(1);
+            expect((await b.importNamespace(confirmed(file, preview), "actor")).created).toBe(1);
+            expect(await a.publicRead(file.namespace, "zh-CN")).toEqual({ Title: "Original", title: "Distinct" });
+        });
+        it("does not attach a pending translation to a recreated key with the same row revision", async () => {
+            const original = await a.create({ namespace: "translation-identity", key: "word", translations: { "zh-CN": "Old source" } });
+            const captured = (await a.listMissing(original.namespace, "en-US"))[0];
+            await b.remove(String(original.id), { expectedRevision: original.rowRevision });
+            const current = await a.create({ namespace: original.namespace, key: original.key, translations: { "zh-CN": "New source" } });
+            const input = { entryId: captured.entryId, namespace: original.namespace, key: original.key, locale: "en-US", text: "Pending old translation", expectedRevision: captured.rowRevision };
+            await expect(b.writeTranslation(input)).rejects.toThrow("I18N_ENTRY_NOT_FOUND");
+            expect((await a.findEntry(String(current.id))).rowRevision).toBe(1);
+            await b.writeTranslation({ ...input, entryId: String(current.id), text: "New translation", expectedRevision: current.rowRevision });
+            expect((await a.publicRead(current.namespace, "en-US")).word).toBe("New translation");
+            expect((await a.listEntries(current.namespace)).namespaceRevision).toBe(4);
+        });
+    });
+}

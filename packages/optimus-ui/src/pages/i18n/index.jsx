@@ -67,7 +67,7 @@ const I18nManagement = () => {
     for (const [l, t] of Object.entries(form.translations)) if (t?.trim()) translations[l] = t.trim();
     setSaving(true);
     const res = editing?.id
-      ? await i18nApi.update(editing.id, { translations, remark: form.remark })
+      ? await i18nApi.update(editing.id, { expectedRevision: editing.rowRevision, translations, remark: form.remark })
       : await i18nApi.create({ namespace: ns, key: form.key.trim(), translations, remark: form.remark });
     setSaving(false);
     if (res.success) { message.success('已保存'); setEditing(null); load(); loadNamespaces(); }
@@ -121,7 +121,7 @@ const I18nManagement = () => {
             confirm={{
               title: '删除该键？',
               onConfirm: async () => {
-                const res = await i18nApi.remove(row.id);
+                const res = await i18nApi.remove(row.id, row.rowRevision);
                 if (res.success) { message.success('已删除'); load(); loadNamespaces(); }
               },
             }}

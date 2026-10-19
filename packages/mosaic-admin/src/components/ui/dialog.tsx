@@ -12,7 +12,7 @@ export function DialogContent({ className, children, closeDisabled, ...props }: 
   const text = useInterfaceText();
   return <DialogPrimitive.Dialog.Portal>
     <DialogPrimitive.Dialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
-    <DialogPrimitive.Dialog.Content className={cn("fixed left-1/2 top-1/2 z-50 grid w-[min(92vw,32rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border bg-background p-6 shadow-lg", className)} {...props}>
+    <DialogPrimitive.Dialog.Content className={cn("fixed left-1/2 top-1/2 z-50 grid min-w-0 grid-cols-1 w-[min(92vw,32rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border bg-background p-6 shadow-lg", className)} {...props}>
       {children}
       <DialogPrimitive.Dialog.Close disabled={closeDisabled} className="absolute right-4 top-4 rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40" aria-label={text("admin.ui.close")}>
         <X className="size-4" />

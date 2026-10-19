@@ -7,7 +7,7 @@ declare module '@mosaic-base/shell/contracts' {
   interface SdkRegistry {
     'site.config': Pick<SiteSDK, 'getConfig'>;
     'content.articles': Pick<ArticleSDK, 'list' | 'getBySlug' | 'getPreview' | 'search'>;
-    'i18n.messages': Pick<I18nSDK, 'load' | 't' | 'clearCache'>;
+    'i18n.messages': Pick<I18nSDK, 'load' | 't' | 'clearCache' | 'refresh'>;
     'auth.client': AuthClient | ServerAuthClient;
   }
 }
@@ -55,6 +55,9 @@ export async function readSearchHint(shell: Shell, locale: string) {
   const reader = await shell.getSdk('i18n.messages');
   const messages = await reader.load('portal', locale);
   return messages['blog.searchPlaceholder'] || 'Search articles…';
+}
+export async function refreshTranslations(shell: Shell, locale: string) {
+  return (await shell.getSdk('i18n.messages')).refresh('portal', locale);
 }
 export async function invalidateTranslations(shell: Shell) {
   (await shell.getSdk('i18n.messages')).clearCache();

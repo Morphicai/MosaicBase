@@ -40,3 +40,29 @@ test('an older in-flight response cannot repopulate cache after clearing', async
   replies[0](response('old')); assert.equal((await old).key, 'old');
   assert.equal((await sdk.load('portal', 'en-US')).key, 'new'); assert.equal(replies.length, 2);
 });
+
+test('refresh skips only its selected cache and pending request, leaving other locales/namespaces intact', async () => {
+  const f = fixture(), sdk = new I18nSDK(f.http);
+  await sdk.load('portal', 'en-US'); await sdk.load('portal', 'zh-CN'); await sdk.load('other', 'en-US');
+  f.change();
+  assert.equal((await sdk.refresh('portal', 'en-US')).key, 'twoen-US');
+  assert.equal((await sdk.load('portal', 'zh-CN')).key, 'onezh-CN');
+  assert.equal((await sdk.load('other', 'en-US')).key, 'oneen-US');
+  assert.equal(f.calls(), 4);
+});
+test('a refreshed value wins over an older in-flight response and a failed refresh remains retryable', async () => {
+  const replies: Array<{ yes(value: unknown): void; no(reason: unknown): void }> = [];
+  const sdk = new I18nSDK({ get: () => new Promise((yes, no) => replies.push({ yes, no })) } as any);
+  const response = (value: string) => ({ code: 200, data: { namespace: 'portal', locale: 'en-US', messages: { key: value } } });
+  const old = sdk.load('portal', 'en-US'), fresh = sdk.refresh('portal', 'en-US');
+  replies[1].yes(response('fresh')); assert.equal((await fresh).key, 'fresh');
+  replies[0].yes(response('old')); assert.equal((await old).key, 'old');
+  assert.equal((await sdk.load('portal', 'en-US')).key, 'fresh');
+  const failed = sdk.refresh('portal', 'en-US'); replies[2].no(new Error('offline')); await assert.rejects(failed, /offline/);
+  const retry = sdk.load('portal', 'en-US'); replies[3].yes(response('retry')); assert.equal((await retry).key, 'retry');
+});
+test('missing prototype-shaped keys still produce string fallbacks', async () => {
+  const f = fixture(), sdk = new I18nSDK(f.http);
+  assert.equal(await sdk.t('portal', 'constructor'), 'constructor');
+  assert.equal(await sdk.t('portal', 'toString'), 'toString');
+});

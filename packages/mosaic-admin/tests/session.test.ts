@@ -66,9 +66,9 @@ before(async()=>{
     if(route==="/api/auth/control/summary")return ok({identityDomains:[{identityDomainId:1,domainKey:"fixture",name:"Fixture",linkPolicy:{}}],realms:[{realmId:1,realmKey:"fixture",name:"Fixture",identityDomainId:1,publicConfig:null}],connections:[],bindings:[]});
     if(route==="/api/auth/control/identifier-disputes")return ok([{id:"12",identityDomainId:"1",kind:"email",actorUserId:"actor",ownerUserId:"owner",status:"open",decision:null}]);
     if(route==="/api/auth/control/identifier-disputes/12/review"){disputeReview=JSON.parse(Buffer.concat(chunks).toString());return ok({reviewed:true});}
-    if(route==="/api/system/i18n/namespaces")return ok([{namespace:"portal",count:1,locales:["zh-CN","ja-JP"]}]);
-    if(route==="/api/system/i18n/entries")return ok({list:[{id:"1",namespace:"portal",key:"search",translations:{"zh-CN":"搜索"}}],total:1,page:1,pageSize:50});
-    if(route==="/api/system/i18n/missing")return ok([{key:"search",source:"搜索"}]);
+    if(route==="/api/system/i18n/namespaces")return ok([{namespace:"portal",count:1,contentRevision:1,locales:["zh-CN","ja-JP"]}]);
+    if(route==="/api/system/i18n/entries")return ok({list:[{id:"1",namespace:"portal",key:"search",rowRevision:1,translations:{"zh-CN":"搜索"}}],total:1,page:1,pageSize:50,namespaceRevision:1});
+    if(route==="/api/system/i18n/missing")return ok([{key:"search",source:"搜索",rowRevision:1,entryId:"1"}]);
     res.writeHead(404);res.end();
   });
   await new Promise<void>(resolve=>upstream.listen(0,"127.0.0.1",resolve));
@@ -217,7 +217,7 @@ test("locale preferences are constrained and logout expires the session",async()
 
 test("i18n BFF normalizes real Core shapes and checks write permission",async()=>{
   permissions=["platform:i18n:read"];
-  const ns=await fetch(url+"/api/i18n/namespaces",{headers:auth});assert.deepEqual((await ns.json()).namespaces,[{namespace:"portal",keyCount:1,locales:["zh-CN","ja-JP"]}]);
+  const ns=await fetch(url+"/api/i18n/namespaces",{headers:auth});assert.deepEqual((await ns.json()).namespaces,[{namespace:"portal",keyCount:1,contentRevision:1,locales:["zh-CN","ja-JP"]}]);
   const entries=await fetch(url+"/api/i18n/entries?namespace=portal",{headers:auth});assert.equal((await entries.json()).items[0].key,"search");
   const missing=await fetch(url+"/api/i18n/missing?namespace=portal&locale=en-US",{headers:auth});assert.equal((await missing.json()).total,1);
   const write=await post("/api/i18n/entries",{namespace:"portal",key:"search",translations:{"zh-CN":"test"}},auth);assert.equal(write.status,403);

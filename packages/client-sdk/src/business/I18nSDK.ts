@@ -6,7 +6,6 @@ export interface I18nOptions { cacheTtlMs?: number }
 export class I18nSDK {
   private cache = new Map<string, { messages: Record<string, string>; expiresAt: number }>();
   private pending = new Map<string, Promise<Record<string, string>>>();
-  private revision = 0;
   private readonly ttl: number;
 
   constructor(private readonly http: HttpReader, options: I18nOptions = {}) {
@@ -19,7 +18,6 @@ export class I18nSDK {
     if (hit && hit.expiresAt > Date.now()) return { ...hit.messages };
     let request = this.pending.get(key);
     if (!request) {
-      const revision = this.revision;
       request = this.http.get<{ code: number; data: { namespace: string; locale: string; messages: Record<string, string> } }>(
         `/i18n/${encodeURIComponent(namespace)}?locale=${encodeURIComponent(locale)}`,
         { skipDedup: true },
@@ -29,7 +27,7 @@ export class I18nSDK {
           throw new Error('Invalid i18n response');
         }
         const messages = { ...data.messages };
-        if (this.revision === revision) this.cache.set(key, { messages, expiresAt: Date.now() + this.ttl });
+        if (this.pending.get(key) === request) this.cache.set(key, { messages, expiresAt: Date.now() + this.ttl });
         return messages;
       }).finally(() => { if (this.pending.get(key) === request) this.pending.delete(key); });
       this.pending.set(key, request);
@@ -38,8 +36,16 @@ export class I18nSDK {
   }
 
   async t(namespace: string, key: string, locale = 'zh-CN'): Promise<string> {
-    return (await this.load(namespace, locale))[key] ?? key;
+    const messages = await this.load(namespace, locale);
+    return Object.prototype.hasOwnProperty.call(messages, key) ? messages[key] : key;
   }
 
-  clearCache(): void { this.revision++; this.cache.clear(); this.pending.clear(); }
+  /** Refresh only this namespace/locale; superseded requests cannot replace its cache. */
+  refresh(namespace: string, locale = 'zh-CN'): Promise<Record<string, string>> {
+    const key = `${namespace}:${locale}`;
+    this.cache.delete(key); this.pending.delete(key);
+    return this.load(namespace, locale);
+  }
+
+  clearCache(): void { this.cache.clear(); this.pending.clear(); }
 }

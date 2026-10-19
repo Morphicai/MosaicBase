@@ -21,11 +21,11 @@
 
 使用显式整数CAS检查affected并递增；后台409保留输入，只允许明确加载最新状态。site public API/SiteSDK仍是原ResolvedSiteConfig，不把管理包装或修订泄漏进公开配置。MF控制修订是防旧编辑覆盖，不是运行模块语义版本。
 
-词条采用内部`op_i18n_namespace_state(namespace主键, contentRevision int)`，每次实际变更词条的短事务条件推进命名空间revision，再校验/写入各entry。普通编辑以entry revision判断冲突，其他键变化不使同键以外的编辑无故失败。import则比较整个namespace revision。该元信息保留以防删除/重建后旧预览再次有效；列表和公开未知namespace仍按是否有词条判定，不因元信息行存在而改变404语义。迁移为已有namespace建立元信息，明确是当前模型的元数据初始化，不建立旧名称/配置兼容分支。
+词条采用内部`op_i18n_namespace_state(namespace主键, contentRevision int)`，每次实际变更词条的短事务条件推进命名空间revision，再校验/写入各entry。普通编辑以entryId及entry revision判断冲突；translation工具同时绑定所读entryId，防止同名键删除重建后的ABA写入。普通编辑以entry revision判断冲突，其他键变化不使同键以外的编辑无故失败。import则比较整个namespace revision。该元信息保留以防删除/重建后旧预览再次有效；列表和公开未知namespace仍按是否有词条判定，不因元信息行存在而改变404语义。迁移为已有namespace建立元信息，明确是当前模型的元数据初始化，不建立旧名称/配置兼容分支。
 
 ### 2. 导入先预览，再精确确认
 
-- 新增受保护`POST /api/i18n/import/preview`，输入原导出JSON与mode，按现有1MB/5000键限制规范化。返回namespace、expectedNamespaceRevision、规范化输入digest、逐键逐语言差异、created/updated/skipped统计与服务端签发的previewToken。
+- 新增受保护`POST /api/i18n/import/preview`，输入原导出JSON与mode，按现有1MB/5000键限制规范化。返回namespace、expectedNamespaceRevision、规范化输入digest、包含基线/差异的previewDigest、逐键逐语言差异、created/updated/skipped统计与服务端签发的previewToken。
 - `POST /api/i18n/import`提交同一规范化输入、mode、expectedNamespaceRevision、previewDigest和previewToken。先校验令牌的用途/主体/签名/期限，再在短事务内CAS后重新计算差异与digest，基线或候选不一致409，整批不写；不能相信浏览器传入的计数或“确认=true”。
 - previewToken绑定`aud=i18n-import-preview`、actorId、完整规范化输入digest、mode、namespace、base revision及15分钟期限。复用现有稳定MOSAIC_PREVIEW_SECRET，按aud独立验证并使用定长安全比较；不复用文章凭据、不新增强制部署变量或任意JSON任务表。digest本身不是授权，缺少服务端凭据不能直接提交；当前权限与全部字段仍重新验证，令牌不记录到日志。
 - merge仍只补空值；replace只替换文件所列键的完整译文/备注，未列键保留。预览明确显示replace将清除的语言，避免误解为只补指定语言。
@@ -41,7 +41,7 @@
 
 ### 5. 事务和调用收敛
 
-词条单键更新、translation写入、导入、删除全部走同一namespace协调。站点继续参加媒体引用事务；MF继续原子校验整个映射及引用删除。新CAS只保护各自资源，不复用全局storage配置revision。
+词条HTTP保留原始JSON字典，由业务服务严格校验字段和控制值，不用类实例转换改写合法字典键。词条单键更新、translation写入、导入、删除全部走同一namespace协调。站点继续参加媒体引用事务；MF继续原子校验整个映射及引用删除。新CAS只保护各自资源，不复用全局storage配置revision。
 
 本轮涉及的SQLite写路径必须使用连接级调度，迁移现有StorageTransactions与FederationService各自的队列入口以避免同Connection重入；共享调度只处理驱动能力，不创建统一业务配置引擎。MySQL保持短DB事务和CAS，处理死锁/忙碌的有界重试不得把过期用户revision刷新为最新。操作日志只记录安全差异/标识，不记录Auth或Storage秘密。
 

@@ -27,7 +27,7 @@ export async function core<T>(path: string, token?: string, method = "GET", body
       headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: "Bearer " + token } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}) });
   } catch { throw new CoreError("unavailable"); }
-  let value: { code?: number; data?: T; statusCode?: number; msg?: string | string[]; message?: string | string[] };
+  let value: { code?: number | string; data?: T; statusCode?: number; msg?: string | string[]; message?: string | string[] };
   try { value = await response.json(); } catch { throw new CoreError("unavailable"); }
   if (response.status === 401 || value.code === 401 || value.statusCode === 401) throw new CoreError("unauthenticated", 401);
   if (response.status === 403 || value.code === 403 || value.statusCode === 403) throw new CoreError("forbidden", 403);
@@ -39,17 +39,17 @@ export async function core<T>(path: string, token?: string, method = "GET", body
     if (value.code === 200003) throw new CoreError("disabledAccount", 403);
     // 409 只有在安装接口上才表示「已初始化」；其它资源的 409（如 slug 冲突）要带着 Core 的原因往下走。
     if (response.status === 409 && path.startsWith("setup/")) throw new CoreError("alreadyInstalled", 409);
-    if (path.startsWith("system/storage") || path.startsWith("files/") || path === "article" || path.startsWith("article/")) {
-      const error = new CoreError(response.status >= 500 ? "unavailable" : "validation", response.status >= 400 ? response.status : 502, value.code);
+    if (path.startsWith("system/i18n/") || path.startsWith("system/storage") || path.startsWith("files/") || path === "article" || path.startsWith("article/")) {
+      const error = new CoreError(response.status >= 500 ? "unavailable" : "validation", response.status >= 400 ? response.status : 502, typeof value.code === "number" ? value.code : undefined);
       const detail = value.data && typeof value.data === "object" ? value.data as Record<string, unknown> : {};
-      const reason = detail.code ?? value.msg ?? value.message;
+      const reason = detail.code ?? (typeof value.code === "string" ? value.code : undefined) ?? value.msg ?? value.message;
       if (typeof reason === "string" && /^[A-Z][A-Z0-9_]{2,100}$/.test(reason)) { error.failureCode = reason; error.message = reason; }
       if (typeof detail.operationId === "string" && /^[a-f0-9-]{36}$/.test(detail.operationId)) error.operationId = detail.operationId;
       throw error;
     }
     if (response.status >= 500) throw new CoreError("unavailable");
     // 向下透传 Core 的实际错误 code/msg，便于前端按业务原因提示
-    const err = new CoreError("validation", response.status >= 400 && response.status < 500 ? response.status : 400, value.code);
+    const err = new CoreError("validation", response.status >= 400 && response.status < 500 ? response.status : 400, typeof value.code === "number" ? value.code : undefined);
     const message = value.msg ?? value.message;
     err.message = typeof message === "string" ? message : Array.isArray(message) ? message.join("; ") : "请求未通过校验";
     throw err;
@@ -353,51 +353,68 @@ export async function clientUserSetStatus(token: string, id: string, status: "ac
 
 // ── i18n 词条 ────────────────────────────────────────────────────────────────
 
-export type I18nNamespace = { namespace: string; keyCount: number; locales: string[] };
+export type I18nNamespace = { namespace: string; keyCount: number; locales: string[]; contentRevision: number };
 export type I18nNamespacesPage = { namespaces: I18nNamespace[] };
-export type I18nEntry = { id: string; namespace: string; key: string; translations: Record<string, string>; remark?: string; createDate?: string; updateDate?: string };
-export type I18nEntriesPage = { items: I18nEntry[]; total: number; page: number; pageSize: number; totalPages?: number };
-export type I18nMissingEntry = { key: string; source: string; remark?: string };
+export type I18nEntry = { id: string; namespace: string; key: string; rowRevision: number; translations: Record<string, string>; remark?: string; createDate?: string; updateDate?: string };
+export type I18nEntriesPage = { items: I18nEntry[]; total: number; page: number; pageSize: number; namespaceRevision: number; totalPages?: number };
+export type I18nMissingEntry = { entryId: string; key: string; source: string; remark?: string; rowRevision: number };
 export type I18nMissingPage = { items: I18nMissingEntry[]; total: number };
 export type I18nExportEntry = { key: string; translations: Record<string, string>; remark?: string };
 export type I18nImportEntry = { translations: Record<string, string>; remark?: string };
 export type I18nExportPayload = { namespace: string; entries: Record<string, I18nImportEntry> };
-export type I18nImportResult = { created: number; updated: number; skipped: number };
-
+export type I18nImportInput = I18nExportPayload & { mode: "merge" | "replace" };
+export type I18nImportResult = { created: number; updated: number; skipped: number; namespaceRevision: number };
+export type I18nImportDifference = { key: string; kind: "created" | "updated"; locales: { locale: string; before: string | null; after: string | null; kind: "added" | "changed" | "removed" }[]; remark?: { before: string | null; after: string | null } };
+export type I18nImportPreview = Pick<I18nImportResult, "created" | "updated" | "skipped"> & { namespace: string; expectedNamespaceRevision: number; inputDigest: string; previewDigest: string; previewToken: string; changes: I18nImportDifference[] };
+export type I18nImportConfirmation = Pick<I18nImportPreview, "expectedNamespaceRevision" | "previewDigest" | "previewToken">;
 export const I18N_READ = "platform:i18n:read";
 export const I18N_WRITE = "platform:i18n:write";
-
+function i18nEntry(value: I18nEntry): I18nEntry {
+  if (!value || !/^[1-9][0-9]*$/.test(String(value.id)) || !Number.isSafeInteger(value.rowRevision) || value.rowRevision < 1 || typeof value.namespace !== "string" || typeof value.key !== "string" || !value.translations || typeof value.translations !== "object" || Array.isArray(value.translations) || Object.values(value.translations).some(text => typeof text !== "string")) throw new CoreError("unavailable");
+  return { id: String(value.id), namespace: value.namespace, key: value.key, rowRevision: value.rowRevision, translations: { ...value.translations }, remark: value.remark ?? "", createDate: value.createDate, updateDate: value.updateDate };
+}
 export async function i18nNamespaces(token: string): Promise<I18nNamespacesPage> {
-  const rows = await core<{ namespace: string; count: number; locales: string[] }[]>("system/i18n/namespaces", token);
-  return { namespaces: rows.map(row => ({ namespace: row.namespace, keyCount: row.count, locales: row.locales })) };
+  const rows = await core<{ namespace: string; count: number; locales: string[]; contentRevision: number }[]>("system/i18n/namespaces", token);
+  if (!Array.isArray(rows) || rows.some(row => !Number.isSafeInteger(row.contentRevision) || row.contentRevision < 0 || typeof row.namespace !== "string" || !Array.isArray(row.locales))) throw new CoreError("unavailable");
+  return { namespaces: rows.map(row => ({ namespace: row.namespace, keyCount: row.count, locales: row.locales, contentRevision: row.contentRevision })) };
 }
 export async function i18nListEntries(token: string, query: { namespace: string; page?: number; pageSize?: number; keyword?: string }): Promise<I18nEntriesPage> {
   const params = new URLSearchParams({ namespace: query.namespace, page: String(query.page ?? 1), pageSize: String(query.pageSize ?? 50) });
   if (query.keyword) params.set("keyword", query.keyword);
-  const data = await core<{ list: I18nEntry[]; total: number; page: number; pageSize: number }>(`system/i18n/entries?${params}`, token);
-  return { items: data.list, total: data.total, page: data.page, pageSize: data.pageSize };
+  const data = await core<{ list: I18nEntry[]; total: number; page: number; pageSize: number; namespaceRevision: number }>(`system/i18n/entries?${params}`, token);
+  if (!Array.isArray(data?.list) || !Number.isSafeInteger(data.namespaceRevision) || data.namespaceRevision < 0) throw new CoreError("unavailable");
+  return { items: data.list.map(i18nEntry), total: data.total, page: data.page, pageSize: data.pageSize, namespaceRevision: data.namespaceRevision };
 }
+export async function i18nGetEntry(token: string, id: string): Promise<I18nEntry> { return i18nEntry(await core<I18nEntry>(`system/i18n/entries/${id}`, token)); }
 export async function i18nCreateEntry(token: string, dto: { namespace: string; key: string; translations: Record<string, string>; remark?: string }): Promise<I18nEntry> {
-  return core<I18nEntry>("system/i18n/entries", token, "POST", dto);
+  return i18nEntry(await core<I18nEntry>("system/i18n/entries", token, "POST", dto));
 }
-export async function i18nUpdateEntry(token: string, id: string, dto: { translations?: Record<string, string>; remark?: string }): Promise<I18nEntry> {
-  return core<I18nEntry>(`system/i18n/entries/${id}`, token, "PUT", dto);
+export async function i18nUpdateEntry(token: string, id: string, dto: { expectedRevision: number; translations?: Record<string, string>; remark?: string }): Promise<I18nEntry> {
+  return i18nEntry(await core<I18nEntry>(`system/i18n/entries/${id}`, token, "PUT", dto));
 }
-export async function i18nDeleteEntry(token: string, id: string): Promise<null> {
-  return core<null>(`system/i18n/entries/${id}`, token, "DELETE");
+export async function i18nDeleteEntry(token: string, id: string, expectedRevision: number): Promise<null> {
+  return core<null>(`system/i18n/entries/${id}`, token, "DELETE", { expectedRevision });
 }
 export async function i18nListMissing(token: string, namespace: string, locale: string): Promise<I18nMissingPage> {
   const items = await core<I18nMissingEntry[]>(`system/i18n/missing?namespace=${encodeURIComponent(namespace)}&locale=${encodeURIComponent(locale)}`, token);
+  if (!Array.isArray(items) || items.some(row => typeof row.entryId !== "string" || !/^[1-9][0-9]*$/.test(row.entryId) || !Number.isSafeInteger(row.rowRevision) || row.rowRevision < 1)) throw new CoreError("unavailable");
   return { items, total: items.length };
 }
-export async function i18nWriteTranslation(token: string, dto: { namespace: string; key: string; locale: string; text: string }): Promise<I18nEntry> {
-  return core<I18nEntry>("system/i18n/translation", token, "PUT", dto);
+export async function i18nWriteTranslation(token: string, dto: { entryId: string; namespace: string; key: string; locale: string; text: string; expectedRevision: number }): Promise<I18nEntry> {
+  return i18nEntry(await core<I18nEntry>("system/i18n/translation", token, "PUT", dto));
 }
 export async function i18nExport(token: string, namespace: string): Promise<I18nExportPayload> {
   return core<I18nExportPayload>(`system/i18n/export?namespace=${encodeURIComponent(namespace)}`, token);
 }
-export async function i18nImport(token: string, dto: { namespace: string; entries: Record<string, I18nImportEntry>; mode: "merge" | "replace" }): Promise<I18nImportResult> {
-  return core<I18nImportResult>("system/i18n/import", token, "POST", dto);
+export async function i18nPreviewImport(token: string, input: I18nImportInput): Promise<I18nImportPreview> {
+  const value = await core<I18nImportPreview>("system/i18n/import/preview", token, "POST", input);
+  if (!value || !Array.isArray(value.changes) || !Number.isSafeInteger(value.expectedNamespaceRevision) || value.expectedNamespaceRevision < 0 || !/^[a-f0-9]{64}$/.test(value.previewDigest) || !/^[a-f0-9]{64}$/.test(value.inputDigest) || typeof value.previewToken !== "string" || value.previewToken.length > 2048) throw new CoreError("unavailable");
+  return value;
+}
+export async function i18nImport(token: string, dto: I18nImportInput & I18nImportConfirmation): Promise<I18nImportResult> {
+  const value = await core<I18nImportResult>("system/i18n/import", token, "POST", dto);
+  if (!value || ![value.created, value.updated, value.skipped, value.namespaceRevision].every(number => Number.isSafeInteger(number) && number >= 0)) throw new CoreError("unavailable");
+  return value;
 }
 
 // ── 公开文件代理（媒体缩略图 / 原图） ─────────────────────────────────

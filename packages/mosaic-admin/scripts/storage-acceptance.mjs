@@ -9,6 +9,8 @@ import { basename, join, resolve } from "node:path";
 import { once } from "node:events";
 import { setTimeout as pause } from "node:timers/promises";
 import { provisionReferenceSite } from "../../../scripts/lib/reference-site-fixture.mjs";
+import { runConfigurationBrowserCases } from "./configuration-browser-cases.mjs";
+import { runI18nAcceptance } from "./i18n-acceptance.mjs";
 import { runContentSafetyCases } from "./content-safety-browser-cases.mjs";
 import { runStorageBrowserCases } from "./storage-browser-cases.mjs";
 
@@ -22,6 +24,7 @@ const encryptionKey = randomBytes(32).toString("base64"), pending = new Map(), b
 const internalSecret = randomBytes(32).toString("hex"), previewSecret = randomBytes(32).toString("hex"), identifierKey = randomBytes(32).toString("base64");
 const inspectOnly = process.argv.includes("--inspect"), production = process.argv.includes("--production");
 const contentOnly = process.argv.includes("--content");
+const configurationOnly = process.argv.includes("--configuration");
 const rustfsName = "mosaic-storage-ui-" + process.pid, rustfsVolume = rustfsName + "-data";
 const storageCredentials = { accessKeyId: randomBytes(16).toString("hex"), secretAccessKey: randomBytes(32).toString("base64url") };
 let core, admin, browser, page, origin, apiOrigin, endpoint, s3, portal, application, portalOrigin;
@@ -114,7 +117,7 @@ async function stop(child) {
 }
 
 try {
-  if (!inspectOnly && !contentOnly) await startRustfs();
+  if (!inspectOnly && !contentOnly && !configurationOnly) await startRustfs();
   portalOrigin = `http://127.0.0.1:${await freePort()}`;
   await startCore(); await startAdmin();
   browser = await chromium.launch({ headless: true });
@@ -132,7 +135,44 @@ try {
   await page.evaluate(() => document.fonts.ready);
   if (inspectOnly) console.log((await page.locator("main").ariaSnapshot()).slice(0, 5500));
   await page.screenshot({ path: join(artifacts, "storage-initial-light.png"), fullPage: true });
-  if (contentOnly && !inspectOnly) {
+  if (configurationOnly) {
+    const checks = [];
+    const check = async (name, verify) => { await verify(); checks.push(name); console.log("PASS " + name); };
+    const chooseLanguage = async (target, locale) => {
+      if (await target.locator("html").getAttribute("lang") === locale) return;
+      await target.getByRole("combobox", { name: /Interface language|界面语言/ }).click();
+      const [response] = await Promise.all([target.waitForResponse(value => value.url().endsWith("/api/preferences") && value.request().method() === "POST"), target.getByRole("option", { name: locale === "en-US" ? "English" : "简体中文", exact: true }).click()]);
+      assert.equal(response.status(), 200); await target.waitForFunction(locale => document.documentElement.lang === locale, locale);
+    };
+    if (inspectOnly) {
+      const created = await context.request.post(origin + "/api/i18n/entries", { headers: { Origin: origin }, data: { namespace: "portal", key: "blog.searchPlaceholder", translations: { "zh-CN": "Old source", "en-US": "Old target" } } });
+      assert.equal(created.status(), 200); const entry = await created.json();
+      await page.goto(origin + "/i18n?namespace=portal"); await page.getByRole("button", { name: "Import", exact: true }).click();
+      await page.getByRole("dialog").getByLabel("JSON", { exact: true }).fill(JSON.stringify({ namespace: "portal", entries: { "blog.searchPlaceholder": { translations: { "zh-CN": "New source" } } } }));
+      await page.getByRole("dialog").getByRole("combobox", { name: "Import mode", exact: true }).click(); await page.getByRole("option", { name: "Replace matching keys", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Preview changes", exact: true }).click(); await page.getByRole("dialog").getByRole("button", { name: "Confirm import", exact: true }).waitFor();
+      console.log((await page.getByRole("dialog").ariaSnapshot()).slice(0, 6000));
+      await page.screenshot({ path: join(artifacts, "configuration-preview-inspect.png"), fullPage: true });
+      await context.request.put(origin + "/api/i18n/entries/" + entry.id, { headers: { Origin: origin }, data: { expectedRevision: entry.rowRevision, remark: "Other operator" } });
+      await page.getByRole("dialog").getByRole("button", { name: "Confirm import", exact: true }).click(); await page.getByRole("dialog").getByRole("alert").waitFor();
+      console.log((await page.getByRole("dialog").ariaSnapshot()).slice(0, 4000));
+      await page.screenshot({ path: join(artifacts, "configuration-stale-inspect.png"), fullPage: true });
+      await page.keyboard.press("Escape"); await page.reload();
+      const current = await (await context.request.get(origin + "/api/i18n/entries/" + entry.id)).json();
+      await page.getByRole("button", { name: "Edit", exact: true }).click(); await page.getByRole("dialog").getByLabel("en-US", { exact: true }).fill("Retained local input");
+      await context.request.put(origin + "/api/i18n/entries/" + entry.id, { headers: { Origin: origin }, data: { expectedRevision: current.rowRevision, translations: { "zh-CN": "Old source", "en-US": "New server input" } } });
+      await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click(); await page.getByRole("dialog").getByRole("button", { name: "Review latest values", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Use server version", exact: true }).waitFor();
+      console.log((await page.getByRole("dialog").ariaSnapshot()).slice(0, 6000));
+      await page.screenshot({ path: join(artifacts, "configuration-entry-inspect.png"), fullPage: true });
+    } else {
+      const signedIn = await (await fetch(apiOrigin + "/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account, password }) })).json();
+      await startSite(signedIn.data.accessToken);
+      await runI18nAcceptance({ page, browser, origin, portalOrigin, apiPort: Number(new URL(apiOrigin).port), root, artifacts, password, check, chooseLanguage, command });
+      await runConfigurationBrowserCases({ page, context, browser, origin, portalOrigin, apiOrigin, root, artifacts, password, command, check, chooseLanguage });
+      await writeFile(join(artifacts, "configuration-checks.json"), JSON.stringify({ checks, production, scope: "owned Core/Admin/Portal/Site and selected MF, translation submodule only" }, null, 2), { mode: 0o600 });
+    }
+  } else if (contentOnly && !inspectOnly) {
     await runContentSafetyCases({ page, context, browser, origin, apiOrigin, command, startSite, artifacts, root, account, password });
   } else if (contentOnly) {
     const checks = [];
