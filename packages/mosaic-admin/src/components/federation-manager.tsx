@@ -437,7 +437,7 @@ export function FederationManager({
                     if (!open && !busyRef.current) setModule(null);
                 }}
             >
-                <DialogContent closeDisabled={busy} onCloseAutoFocus={restoreFocus} className={`max-h-[90vh] overflow-y-auto ${latest ? "sm:max-w-3xl" : ""}`}>
+                <DialogContent closeDisabled={busy} onCloseAutoFocus={restoreFocus} className={`max-h-[90vh] overflow-y-auto ${latest ? "w-[min(92vw,48rem)]" : ""}`}>
                     <DialogHeader>
                         <DialogTitle>{moduleDraft?.editing ? t.editModule : t.newModule}</DialogTitle>
                         <DialogDescription>{t.savedHint}</DialogDescription>
@@ -558,7 +558,7 @@ export function FederationManager({
                     if (!open && !busyRef.current) setApp(null);
                 }}
             >
-                <DialogContent closeDisabled={busy} onCloseAutoFocus={restoreFocus} className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+                <DialogContent closeDisabled={busy} onCloseAutoFocus={restoreFocus} className="max-h-[90vh] w-[min(92vw,48rem)] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>{appDraft?.editing ? t.editApplication : t.newApplication}</DialogTitle>
                         <DialogDescription>{t.savedHint}</DialogDescription>
@@ -688,7 +688,7 @@ export function FederationManager({
                     if (!open && !busyRef.current) setRemoving(null);
                 }}
             >
-                <DialogContent closeDisabled={busy} onCloseAutoFocus={restoreFocus} className={`max-h-[90vh] overflow-y-auto ${latest ? "sm:max-w-3xl" : ""}`}>
+                <DialogContent closeDisabled={busy} onCloseAutoFocus={restoreFocus} className={`max-h-[90vh] overflow-y-auto ${latest ? "w-[min(92vw,48rem)]" : ""}`}>
                     <DialogHeader>
                         <DialogTitle>
                             {t.delete} · {removing ? removalId(removing) : ""}
