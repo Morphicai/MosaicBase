@@ -408,6 +408,13 @@ try {
     });
     const articleId = String(article.id);
     await request("articles/" + articleId + "/publish", "POST", { commandId: randomUUID(), expectedRevision: article.editRevision, versionId: article.versionId });
+    await check('candidate publication protects referenced Local and RustFS originals from deletion', async () => {
+        for (const media of [publicMedia, ...(storageProof ? [storageProof.remote] : [])]) {
+            const response = await page.request.delete(origin + '/api/media/' + media.id, { headers: { Origin: origin } });
+            assert.equal(response.status(), 409);
+            assert.equal((await fetch(new URL(media.url, portalOrigin))).status, 200);
+        }
+    });
     await request("i18n/entries", "POST", {
         namespace: "portal",
         key: "blog.searchPlaceholder",
