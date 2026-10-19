@@ -137,24 +137,45 @@ function scanCode() {
         for (const file of walk(src)) {
             const lines = readFileSync(file, "utf8").split("\n");
 
-            let clsPerm = null, clsResource = null, clsKind = null;
-            for (const l of lines) {
-                let m;
-                if ((m = /^@Perm\("([^"]+)"\)/.exec(l))) clsPerm = m[1];
-                if ((m = /^@PermResource\("([^"]+)"\)/.exec(l))) clsResource = m[1];
-                // 类级放行/超管标记：整行未缩进即为类级
-                if (l === l.trimStart()) {
-                    const k = AUTH.kindOf(l);
-                    if (k !== undefined) clsKind = k === "admin" ? null : k;
-                }
-            }
-            if (clsResource) noteResource(clsResource, file);
-            if (clsPerm) noteResource(clsPerm.split(":").slice(0, 2).join(":"), file);
-
-            // kind 初始为 undefined = 没声明(继承类级)。初始成 null 会与"显式要查码"混淆
+            // 一个文件可以有多个 Controller 类（site.controller.ts: SiteController +
+            // PublicSiteController）。类级状态必须按类分段：不分段时第二个类的
+            // @AllowAnonymous 会压住第一个类的 @PermResource，SiteController 的
+            // platform:document:read/write 推导动作整个消失。规则与 perm-snapshot
+            // 一致：列 0 装饰器累计进 pending，export class 提交为当前类上下文。
+            const freshPending = () => ({ perm: null, resource: null, kind: undefined });
+            let pending = freshPending();
+            let current = null;
             let http = null, perm = null, kind = undefined;
+
             for (const l of lines) {
                 const s = l.trim();
+                const col0 = l === l.trimStart();
+
+                if (col0 && (l.startsWith("@") || l.startsWith("export class"))) {
+                    if (l.startsWith("@")) {
+                        // 已有已提交的类上下文 → 下一个类的第一条装饰器
+                        if (current) {
+                            current = null;
+                            pending = freshPending();
+                            http = null; perm = null; kind = undefined;
+                        }
+                        let m;
+                        if ((m = /^@Perm\("([^"]+)"\)/.exec(l))) pending.perm = m[1];
+                        if ((m = /^@PermResource\("([^"]+)"\)/.exec(l))) pending.resource = m[1];
+                        const k = AUTH.kindOf(l);
+                        if (k !== undefined) pending.kind = k === "admin" ? null : k;
+                    } else {
+                        if (pending.resource) noteResource(pending.resource, file);
+                        if (pending.perm) noteResource(pending.perm.split(":").slice(0, 2).join(":"), file);
+                        current = { ...pending };
+                        pending = freshPending();
+                    }
+                    continue;
+                }
+                if (!current) continue;
+
+                const clsPerm = current.perm, clsResource = current.resource, clsKind = current.kind;
+
                 let m;
                 if ((m = /^@(Get|Post|Put|Patch|Delete)\(/.exec(s))) http = m[1].toUpperCase();
                 // 三个正则都锚定行首。见文件头：注释里提到的装饰器不是声明
