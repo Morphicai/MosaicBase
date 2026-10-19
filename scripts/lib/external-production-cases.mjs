@@ -116,7 +116,7 @@ export async function runExternalProductionCases({ external, page, browser, orig
     await page.screenshot({ path: join(artifacts, 'external-admin-publication.png'), fullPage: true });
   });
   await check('an actual read-only operator can enter the external management page but cannot write its data', async () => {
-    const role = await request('roles', 'POST', { name: 'External application reader' });
+    const role = await request('roles', 'POST', { name: 'External reader' });
     await request('roles/' + role.id + '/perms', 'PUT', { menuCodes: [key + ':records:read'] });
     const user = await request('users', 'POST', { account: 'external_readonly', password, fullName: 'Read only operator' });
     await request('users/' + user.id, 'PUT', { roleIds: [String(role.id)] });
@@ -157,10 +157,17 @@ export async function runExternalProductionCases({ external, page, browser, orig
   const readerUrl = portalOrigin + '/' + consumer.scope;
   async function verifyConsumer(suffix = '') {
     const title = personal.title + suffix;
-    const html = await (await api.get(readerUrl)).text();
+    const document=await api.get(readerUrl),html = await document.text();
     assert(html.includes('Server SDK snapshot')); assert(html.includes(title)); assert(html.includes(personal.body));
+    const scriptPolicy=document.headers()['content-security-policy']?.split(';').find(part=>part.trim().startsWith('script-src '));
+    assert(scriptPolicy?.includes("'nonce-")&&scriptPolicy.includes("'strict-dynamic'"));
+    assert(!scriptPolicy.includes("'unsafe-inline'"));assert(/<script[^>]*nonce="[^"]+"/.test(html));
     const tab = await clientContext.newPage();
     const runtimeErrors=[];tab.on('pageerror',error=>runtimeErrors.push(error.message));
+    const network=[];
+    const publicPath=url=>{const parsed=new URL(url);return parsed.origin+parsed.pathname;};
+    tab.on('response',response=>network.push({path:publicPath(response.url()),status:response.status()}));
+    tab.on('requestfailed',request=>network.push({path:publicPath(request.url()),error:request.failure()?.errorText}));
     try {
       const loaded = tab.waitForResponse(r => r.url().includes('/mf/records/remoteEntry.js') && r.ok());
       await tab.goto(readerUrl); await loaded;
@@ -169,7 +176,13 @@ export async function runExternalProductionCases({ external, page, browser, orig
       await tab.waitForFunction(()=>!Array.from(document.querySelectorAll('button')).find(button=>button.textContent==='Refresh records')?.disabled);
       assert.deepEqual(runtimeErrors,[],'The independent React/MF consumer must render without browser runtime errors');
       await tab.screenshot({ path: join(artifacts, suffix ? 'external-next-mf-v2.png' : 'external-next-mf-consumer.png'), fullPage: true });
-    } finally { await tab.close(); }
+    } finally {
+      const diagnostics={runtimeErrors,network,text:await tab.locator('main').innerText({timeout:1000}).catch(()=>'' )};
+      const serialized=values.reduce((result,value)=>result.replaceAll(value,'[REDACTED]'),JSON.stringify(diagnostics,null,2));
+      writeFileSync(join(artifacts,'external-consumer-diagnostics.json'),serialized);
+      await tab.screenshot({path:join(artifacts,'external-consumer-last-state.png'),fullPage:true}).catch(()=>{});
+      await tab.close();
+    }
   }
   await check('the second independent Next container executes the installed business SDK via selected Node MF and browser MF', () => verifyConsumer());
   await check('concurrent SSR requests keep actual users isolated and anonymous clients receive no private snapshot', async () => {

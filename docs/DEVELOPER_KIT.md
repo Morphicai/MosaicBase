@@ -48,6 +48,8 @@ SDK package提供类型，运行时通过Shell选定MF取得`journal.records`能
 
 生成项目包含Dockerfile、排除私有文件的.dockerignore和registration.json。先生成自己的lock，再docker build。业务容器持久化`/data`；子应用原始端口仅放私网。Next使用自定义server验证Gateway签名，不与Next standalone输出混用；镜像保留生产MF运行依赖。当前仓库外最终镜像/MF业务流程仍按[T17实施清单](../openspec/changes/external-application-delivery/tasks.md)验收，构建通过不等于该项已闭环。
 
+Next页面在渲染前为本次请求创建CSP nonce，同时设置请求与响应策略，让Next给水合脚本添加nonce；script-src不允许任意内联脚本。MF脚本沿可信脚本的strict-dynamic加载，manifest/API连接允许当前应用公开MF映射的来源。独立chunk/API来源有变化时调整应用自己的策略，不放宽Core的API策略。不能仅因SSR HTML包含记录就认定浏览器已完成水合和MF执行。
+
 通过受保护环境配置生成README所列变量，包括`MOSAIC_<SCOPE>_API_URL`、SERVICE_KEY、IDENTITY_SECRET_FILE、AUTH_REALM；业务应用另有DATABASE_PATH，消费者另有BUSINESS_SCOPE。每个服务只接收自己的派生密钥，不接收平台主密钥。分发边界见[三方接入](THIRD_PARTY_ONBOARDING.md)。
 
 部署操作者可在已持有主密钥的Core容器内使用现有交付命令，例如`node /app/deploy/runtime/export-identity.mjs my-journal /tmp/my-journal-identity`。它只创建新的0600文件，不打印值；经受保护文件交付或Secret Store交给该服务后删除一次性文件。Next消费者使用自己的service key另行交付，不复用业务服务身份。挂载身份文件时确保容器运行UID可读、其他用户不可读；不得将文件加入镜像或Git，也不要用cat回传到Agent日志。
