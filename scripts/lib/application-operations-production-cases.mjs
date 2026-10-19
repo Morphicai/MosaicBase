@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 /**
- * 应用运维与工作台在真实生产 Compose 组合上的验收(design.md 决策 5 的 3.4 部分):
- * 显式关联、逐维度聚合、有界诊断、影响预览、单条目启停与陈旧基线 409,
- * 以及保留卷重建后关联配置与 CAS 语义不变。
+ * 应用运维与工作台在真实生产 Compose 组合上的验收(design.md 决策 5):
+ * 显式关联、逐维度聚合、有界诊断、影响预览、多入口隔离、单条目启停、
+ * 四类角色 summary 分权,以及保留卷重建后关联配置与 CAS 语义不变。
  */
-export async function runApplicationOperationsProductionCases({ request, check }) {
+export async function runApplicationOperationsProductionCases({ browser, origin, request, check, values }) {
   const suffix = randomUUID().slice(0, 8);
   const ownerKey = 'ops-owner-' + suffix;
   const entryKey = 'ops-entry-' + suffix;
+  const zoneKey = 'ops-zone-' + suffix;
+  const zoneScope = 'opsz' + suffix.replace(/-/g, '');
   const moduleKey = 'ops-shell-' + suffix;
   const appId = 'ops-app-' + suffix;
+  const contexts = [];
   let stale;
 
   await check('production application operations aggregate explicit relations per dimension with bounded diagnose and impact preview', async () => {
@@ -46,6 +49,23 @@ export async function runApplicationOperationsProductionCases({ request, check }
     for (const source of ['content', 'i18n', 'storage', 'service']) assert.equal(summary.sources[source].state, 'available', source);
   });
 
+  await check('production multiple entries of one application stay independent; disabling one leaves the others ready', async () => {
+    await request('services', 'POST', { key: zoneKey, name: 'Ops zone', baseUrl: 'http://portal:8086', healthPath: '/api/health', entryType: 'zone', scope: zoneScope, pathPrefix: '/' + zoneScope });
+    const app = await request('federation/applications/' + appId);
+    await request('federation/applications/' + appId, 'PUT', { name: app.name, enabled: true, ownerServiceKey: ownerKey, entryServiceKeys: [entryKey, zoneKey], expectedRevision: app.rowRevision, browser: app.browser, node: null });
+    let operations = await request('service-applications/' + appId + '/operations');
+    assert.deepEqual(operations.entryServiceKeys, [entryKey, ownerKey, zoneKey].sort());
+    assert.equal(operations.services.find((service) => service.key === zoneKey).configuration, 'ready');
+
+    const zone = (await request('services')).find((row) => row.key === zoneKey);
+    await request('services/' + zoneKey, 'PUT', { name: zone.name, baseUrl: zone.baseUrl, healthPath: zone.healthPath, entryType: 'zone', scope: zoneScope, pathPrefix: '/' + zoneScope, enabled: false, expectedServiceId: zone.id, expectedRevision: zone.configurationRevision });
+    operations = await request('service-applications/' + appId + '/operations');
+    const byKey = new Map(operations.services.map((service) => [service.key, service.configuration]));
+    assert.equal(byKey.get(zoneKey), 'disabled');
+    assert.equal(byKey.get(ownerKey), 'ready');
+    assert.equal(byKey.get(entryKey), 'ready');
+  });
+
   await check('production single-entry disable follows the captured baseline, rejects stale revisions and leaves other entries routable', async () => {
     const entry = (await request('services')).find((row) => row.key === entryKey);
     const disabled = await request('services/' + entryKey, 'PUT', { name: entry.name, baseUrl: entry.baseUrl, healthPath: entry.healthPath, enabled: false, ...stale });
@@ -57,17 +77,42 @@ export async function runApplicationOperationsProductionCases({ request, check }
     assert.equal(operations.services.find((service) => service.key === ownerKey).configuration, 'ready');
   });
 
+  await check('production workbench summary shows each role only its authorized sources and hides the rest', async () => {
+    const scoped = async (perms) => {
+      const account = 'ops_' + randomBytes(4).toString('hex');
+      const password = randomBytes(24).toString('base64url');
+      values.push(password);
+      const role = await request('roles', 'POST', { name: 'ops-' + perms[0] });
+      await request('roles/' + role.id + '/perms', 'PUT', { menuCodes: perms });
+      const user = await request('users', 'POST', { account, password });
+      await request('users/' + user.id, 'PUT', { roleIds: [String(role.id)] });
+      const context = await browser.newContext({ ignoreHTTPSErrors: true });
+      contexts.push(context);
+      const login = await context.request.post(origin + '/api/session', { headers: { Origin: origin }, data: { account, password } });
+      assert.equal(login.status(), 200);
+      const response = await context.request.get(origin + '/api/workbench/summary');
+      assert.equal(response.status(), 200);
+      return (await response.json()).sources;
+    };
+    assert.deepEqual(Object.keys(await scoped(['platform:i18n:read'])), ['i18n']);
+    assert.deepEqual(Object.keys(await scoped(['platform:service:read'])), ['service']);
+    assert.deepEqual(Object.keys(await scoped(['platform:content:read'])), ['content']);
+    assert.deepEqual(Object.keys(await scoped(['platform:dictionary:read'])), []);
+  });
+
   return {
     verifyPersistent: async () => {
       const operations = await request('service-applications/' + appId + '/operations');
       const byKey = new Map(operations.services.map((service) => [service.key, service]));
       assert.equal(byKey.get(entryKey).configuration, 'disabled');
+      assert.equal(byKey.get(zoneKey).configuration, 'disabled');
       assert.equal(byKey.get(entryKey).configurationRevision, stale.expectedRevision + 1);
       const entry = (await request('services')).find((row) => row.key === entryKey);
       const conflict = await request('services/' + entryKey, 'PUT', { name: entry.name, baseUrl: entry.baseUrl, healthPath: entry.healthPath, enabled: true, ...stale }, 409);
       assert(conflict.error || conflict.message);
       const summary = await request('workbench/summary');
       assert.equal(summary.sources.service.state, 'available');
+      for (const context of contexts) await context.close();
     },
   };
 }
