@@ -1,3 +1,4 @@
+import { databaseTransaction } from "../../shared/database/transaction";
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
@@ -100,7 +101,7 @@ export class AccountIdentifierClaimService {
 
         for (let attempt = 0; attempt < 3; attempt++) {
             try {
-                await this.identifiers.manager.transaction(async (manager) => {
+                await databaseTransaction(this.identifiers.manager, async (manager) => {
                     const realm = await manager.getRepository(AuthRealmEntity).findOne({ where: { realmKey, enabled: true } });
                     const user = await manager.getRepository(ClientUserEntity).findOne({ where: { userId, status: UserStatus.ACTIVE } });
                     if (!realm || !user || String(realm.identityDomainId) !== claim.identityDomainId) throw invalidClaim();
@@ -173,7 +174,7 @@ export class AccountIdentifierClaimService {
             throw new ConflictException("At least one login method must remain");
         }
         await this.notifyOldIdentifier(old, "unbind");
-        await this.identifiers.manager.transaction(async (manager) => {
+        await databaseTransaction(this.identifiers.manager, async (manager) => {
             const repository = manager.getRepository(AuthAccountIdentifierEntity);
             const current = await repository.findOne({ where: { accountIdentifierId: identifierId } });
             if (!current || String(current.userId) !== String(userId) || String(current.identityDomainId) !== String(realm.identityDomainId)) {
@@ -226,7 +227,7 @@ export class AccountIdentifierClaimService {
             throw new BadRequestException("Dispute review request is invalid");
         }
         try {
-            await this.audit.manager.transaction(async (manager) => {
+            await databaseTransaction(this.audit.manager, async (manager) => {
                 const repository = manager.getRepository(AuthIdentifierAuditEntity);
                 const dispute = await repository.findOne({ where: { identifierAuditId: disputeId, action: "dispute_opened" } });
                 if (!dispute) throw new NotFoundException("Dispute not found");

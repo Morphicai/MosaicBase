@@ -1,6 +1,6 @@
 import { Controller, Get, Query, Param, NotFoundException, UnauthorizedException, ParseIntPipe } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from "@nestjs/swagger";
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { ArticleService } from "./article.service";
 import { FindAllArticleDto } from "./dto/find-all-article.dto";
 import { PublicArticleDetailDto } from "./dto/public-article-detail.dto";
@@ -102,8 +102,8 @@ export class PublicArticleController {
         if (!token) throw new UnauthorizedException("缺少预览 token");
         const payload = verifyPreviewToken(token);
         if (!payload) throw new UnauthorizedException("预览 token 无效或过期");
-        if (String(id) !== payload.articleId) throw new UnauthorizedException("预览 token 与文章不匹配");
-        const article = await this.articleService.findOneForPublicPreview(id, language);
+        if (String(id) !== payload.articleId || (language !== undefined && language !== payload.language)) throw new UnauthorizedException("预览 token 与文章不匹配");
+        const article = await this.articleService.findOneForPublicPreview(id, payload.versionId, payload.language);
         return ResultData.ok(article, "授权预览成功");
     }
 
@@ -125,8 +125,8 @@ export class PublicArticleController {
     }
 }
 
-/** 预览 token 校验（HMAC payload { articleId, expiresAt }，base64url(json).sig）。与 mosaic-admin 的 createPreviewToken 对称。 */
-function verifyPreviewToken(token: string): { articleId: string } | null {
+/** 预览 token 校验（HMAC payload { aud, articleId, versionId, language, expiresAt }，base64url(json).sig）。与 mosaic-admin 的 createPreviewToken 对称。 */
+function verifyPreviewToken(token: string): { articleId: string; versionId: number; language: string } | null {
     const secret = process.env.MOSAIC_PREVIEW_SECRET || (process.env.NODE_ENV !== "production" ? "mosaic-preview-dev" : "");
     if (!secret) return null;
     try {
@@ -135,12 +135,15 @@ function verifyPreviewToken(token: string): { articleId: string } | null {
         const jsonB64 = token.slice(0, dot);
         const sig = token.slice(dot + 1);
         const json = Buffer.from(jsonB64, "base64url").toString("utf8");
-        const expected = createHmac("sha256", secret).update(json).digest("base64url");
-        if (sig !== expected) return null;
-        const payload = JSON.parse(json) as { articleId?: string; expiresAt?: number };
+        const expected = createHmac("sha256", secret).update(json).digest();
+        if (!/^[A-Za-z0-9_-]{43}$/.test(sig)) return null;
+        const actual = Buffer.from(sig, "base64url");
+        if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
+        const payload = JSON.parse(json);
+        if (payload.aud !== "article-preview" || typeof payload.articleId !== "string" || !/^[1-9][0-9]*$/.test(payload.articleId) || !Number.isSafeInteger(payload.versionId) || payload.versionId < 1 || typeof payload.language !== "string" || !/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(payload.language)) return null;
         if (!payload.articleId || !Number.isFinite(payload.expiresAt)) return null;
         if (Date.now() > payload.expiresAt) return null;
-        return { articleId: String(payload.articleId) };
+        return { articleId: payload.articleId, versionId: payload.versionId, language: payload.language };
     } catch {
         return null;
     }

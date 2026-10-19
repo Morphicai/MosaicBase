@@ -12,10 +12,11 @@ import { SiteModule } from "../site/site.module";
 import { ArticleOperationLogService } from "./services/article-operation-log.service";
 import { ArticleValidationService } from "./services/article-validation.service";
 import { OssModule } from "../oss/oss.module";
+import { ContentWriteReceipt } from "./entities/content-write-receipt.entity";
 
 @Module({
     imports: [
-        TypeOrmModule.forFeature([ArticleEntity, ArticleVersionEntity, CategoryEntity, ArticleOperationLogEntity]),
+        TypeOrmModule.forFeature([ArticleEntity, ArticleVersionEntity, CategoryEntity, ArticleOperationLogEntity, ContentWriteReceipt]),
         UserModule, // Import UserModule to resolve JwtAuthGuard dependencies
         SiteModule, // 语言白名单来自站点配置声明的启用语言
         OssModule,

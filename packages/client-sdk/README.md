@@ -82,4 +82,4 @@ For SSR, configure an absolute API origin per application/request; for CSR, same
 
 Use a process-shared Node MF loader with the application's startup configuration. Each operation/request creates a Shell and disposes it in finally; only auth.client receives a request Cookie. Public factories receive credential-free HTTP. Do not share completed SDK instances or responses across requests. The [reference application](../mosaic-site/README.md) and its compiled `/docs/sdk` examples demonstrate the actual flow.
 
-The article MF also exposes getPreview(id, token, language): an explicit authorized preview, with 401/404 mapped to null and service failures thrown. It does not read visitor cookies or turn drafts into public articles.
+The article MF also exposes getPreview(id, token, language): an explicit authorized preview, with 401/404 mapped to null. Tokens bind an exact article, snapshot and language; later saves do not change that content. A removed snapshot throws HTTP 410 so the host can ask for a new preview link. Service failures also throw. It does not read visitor cookies or turn drafts into public articles.

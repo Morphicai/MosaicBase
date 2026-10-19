@@ -1,9 +1,9 @@
 import { cleanArticleHtml, cleanCoverImages } from "./utils/content-safety";
 import { containsPattern } from "./utils/like-pattern";
-import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException, HttpException } from "@nestjs/common";
+import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException, GoneException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository, Connection, Brackets } from "typeorm";
-import { randomUUID } from "crypto";
+import { Repository, Brackets, EntityManager, LessThanOrEqual } from "typeorm";
+import { createHash, randomUUID } from "crypto";
 import { ArticleEntity } from "./entities/article.entity";
 import { CreateArticleDto } from "./dto/create-article.dto";
 import { UpdateArticleDto } from "./dto/update-article.dto";
@@ -15,11 +15,14 @@ import { ArticleListItemDto } from "./dto/article-list-item.dto";
 import { ArticleVersionEntity } from "../article-version/entities/article-version.entity";
 import { CategoryEntity } from "../category/entities/category.entity";
 import { ArticleHttpCode } from "./enums/article-http-code.enum";
-import { generateSlug, validateSlugFormat, generateUniqueSlug } from "./utils/slug-generator";
-import { ArticleOperationLogService } from "./services/article-operation-log.service";
+import { validateSlugFormat } from "./utils/slug-generator";
 import { SiteService } from "../site/site.service";
 import { FileCatalog } from "../oss/file-catalog.service";
 import { StorageTransactions } from "../oss/storage-transaction.service";
+import { ContentMutationDto, PublishContentDto } from "./dto/content-command.dto";
+import { ContentWriteReceipt, ContentWriteResult } from "./entities/content-write-receipt.entity";
+import { SiteEntity } from "../site/site.entity";
+import { defaultSiteConfig, parseSiteConfig } from "@mosaic-base/site-contract";
 
 @Injectable()
 export class ArticleService {
@@ -32,8 +35,6 @@ export class ArticleService {
         private readonly versionRepository: Repository<ArticleVersionEntity>,
         @InjectRepository(CategoryEntity)
         private readonly categoryRepository: Repository<CategoryEntity>,
-        private readonly connection: Connection,
-        private readonly operationLogService: ArticleOperationLogService,
         private readonly siteService: SiteService,
         private readonly storageTransactions: StorageTransactions,
         private readonly fileCatalog: FileCatalog,
@@ -61,120 +62,23 @@ export class ArticleService {
     /**
      * Create a new article with its first version
      */
-    async create(createArticleDto: CreateArticleDto, userId: string): Promise<ArticleEntity> {
-        const language = await this.resolveLanguage(createArticleDto.language);
-
-        try {
-            const savedId = await this.storageTransactions.run(async manager => {
-                // Verify category exists
-                const category = await manager.findOne(CategoryEntity, {
-                    where: { id: createArticleDto.categoryId },
-                });
-
-                if (!category) {
-                    throw new NotFoundException({
-                        code: ArticleHttpCode.CATEGORY_NOT_FOUND,
-                        message: `分类 ID ${createArticleDto.categoryId} 不存在`,
-                    });
-                }
-
-                // Validate cover images against category config
-                await this.validateCoverImages(createArticleDto.coverImages, category);
-
-                // Validate scheduled time if provided
-                this.validateScheduledTime(createArticleDto.scheduledAt);
-
-                // 译文组：显式传入即加入既有组（新增译文），未传则自成一组。
-                // 组内同一语言只允许一篇译文——这是「一篇文章的某种语言只有一份」
-                // 的落地点，也是 DB 上 `uk_article_translation_language` 的业务前置检查
-                // （先查再写，给出可读错误，而不是把约束冲突抛给调用方）。
-                const translationGroup = createArticleDto.translationGroup?.trim() || randomUUID();
-                if (createArticleDto.translationGroup?.trim()) {
-                    const duplicate = await manager.findOne(ArticleEntity, {
-                        where: { translationGroup, language },
-                    });
-                    if (duplicate) {
-                        throw new BadRequestException({
-                            code: ArticleHttpCode.ARTICLE_TRANSLATION_LANGUAGE_EXISTS,
-                            message: `该译文组已存在 ${language} 译文，请改用编辑而非新增`,
-                        });
-                    }
-                }
-
-                // Validate slug format and uniqueness if provided
-                const slug = createArticleDto.slug?.trim();
-                if (slug && slug.length > 0) {
-                    if (!validateSlugFormat(slug)) {
-                        throw new BadRequestException({
-                            code: ArticleHttpCode.INVALID_SLUG_FORMAT,
-                            message: "slug 格式无效，只能包含小写字母、数字和连字符",
-                        });
-                    }
-
-                    // slug 唯一性只在同一语言内成立：两种语言可以互为对应地使用同一个
-                    // slug（design.md D2）。
-                    const existingArticle = await manager.findOne(ArticleEntity, {
-                        where: { slug, language },
-                    });
-                    if (existingArticle) {
-                        throw new ConflictException({
-                            code: ArticleHttpCode.ARTICLE_SLUG_ALREADY_EXISTS,
-                            message: "该 slug 在当前语言下已被使用，请使用其他标识",
-                        });
-                    }
-                }
-
-                // Create article
-                const article = manager.create(ArticleEntity, {
-                    slug: slug && slug.length > 0 ? slug : null,
-                    language,
-                    translationGroup,
-                    categoryId: createArticleDto.categoryId,
-                    userId,
-                    status: "draft",
-                    scheduledAt: createArticleDto.scheduledAt ? new Date(createArticleDto.scheduledAt) : null,
-                });
-
-                const savedArticle = await manager.save(article);
-
-                // Create first version
-                const version = manager.create(ArticleVersionEntity, {
-                    articleId: savedArticle.id,
-                    versionNumber: 1,
-                    title: createArticleDto.title,
-                    summary: createArticleDto.summary?.trim() || null,
-                    content: cleanArticleHtml(createArticleDto.content),
-                    publicationMeta: { slug: slug || null, categoryId: category.id },
-                    coverImages: cleanCoverImages(createArticleDto.coverImages || []),
-                    sortWeight: createArticleDto.sortWeight || 0,
-                    seoTitle: createArticleDto.seoTitle?.trim() || null,
-                    seoDescription: createArticleDto.seoDescription?.trim() || null,
-                    seoKeywords: createArticleDto.seoKeywords?.trim() || null,
-                    status: "draft",
-                    isCurrent: true,
-                    userId,
-                });
-
-                await this.fileCatalog.validateContentReferences(version.content, version.coverImages, manager);
-                const savedVersion = await manager.save(version);
-
-                // Update article with current version reference
-                await manager.update(ArticleEntity, savedArticle.id, {
-                    currentVersionId: savedVersion.id,
-                });
-
-
-                return savedArticle.id;
-            });
-            return await this.findOne(savedId);
-        } catch (error) {
-            if (error instanceof HttpException) throw error;
-            this.logger.error(`Failed to create article: ${error.message}`, error.stack);
-            throw new BadRequestException({
-                code: ArticleHttpCode.ARTICLE_CREATE_FAILED,
-                message: "创建文章失败",
-            });
-        }
+    async create(input: CreateArticleDto, userId: string): Promise<ContentWriteResult> {
+        return this.contentCommand("create", null, input, userId, async manager => {
+            const site = await this.siteForWrite(manager);
+            const language = input.language?.trim() || site.defaultLanguage;
+            if (!site.enabledLanguages.includes(language)) throw new BadRequestException("ARTICLE_LANGUAGE_NOT_ENABLED");
+            if (!await manager.findOne(CategoryEntity, { id: input.categoryId })) throw new NotFoundException("CATEGORY_NOT_FOUND");
+            if (input.slug?.trim() && await manager.findOne(ArticleEntity, { language, slug: input.slug.trim() })) throw new ConflictException("ARTICLE_SLUG_ALREADY_EXISTS");
+            const translationGroup = input.translationGroup?.trim() || randomUUID();
+            if (input.translationGroup && await manager.findOne(ArticleEntity, { translationGroup, language })) throw new ConflictException("ARTICLE_TRANSLATION_LANGUAGE_EXISTS");
+            this.validateScheduledTime(input.scheduledAt);
+            const article = await manager.save(ArticleEntity, manager.create(ArticleEntity, {
+                slug: input.slug?.trim() || null, language, translationGroup, categoryId: input.categoryId, userId,
+                editRevision: 1, status: "draft", scheduledAt: input.scheduledAt ? new Date(input.scheduledAt) : null,
+            }));
+            await this.appendSnapshot(manager, article, input, userId);
+            return this.writeResult(article);
+        });
     }
 
     /**
@@ -800,42 +704,41 @@ export class ArticleService {
     }
 
     /**
-     * 授权预览：按稳定ID读当前编辑版本（草稿）。token 已由 controller 的 verifyPreviewToken 校验。
-     * 与 findBySlugForPublic 的区别：用 currentVersion（当前编辑版本），不要求已发布，且 translations 按已发布译文返回。
+     * 授权预览：按文章ID和签名快照读取，不随current指针变化。token 已由 controller 的 verifyPreviewToken 校验。
+     * 不要求已发布；正文和publicationMeta来自指定快照，translations仅列已发布译文。
      * 匿名访问/未带 token 都被 controller 拦住，这里只做数据查询。
      */
-    async findOneForPublicPreview(id: number, requestedLanguage?: string): Promise<PublicArticleDetailDto> {
+    async findOneForPublicPreview(id: number, versionId: number, requestedLanguage: string): Promise<PublicArticleDetailDto> {
         const language = await this.resolveLanguage(requestedLanguage);
         const article = await this.articleRepository.findOne({
             where: { id, language },
-            relations: ["category", "currentVersion"],
+            relations: ["category"],
         });
 
         if (!article || article.isDeleted) {
             throw new NotFoundException({ code: ArticleHttpCode.ARTICLE_NOT_FOUND, message: `文章 ID ${id} 不存在` });
         }
-        if (!article.currentVersion) {
-            throw new NotFoundException({ code: ArticleHttpCode.ARTICLE_NOT_FOUND, message: "文章版本不存在" });
-        }
+        const version = await this.versionRepository.findOne({ id: versionId, articleId: id });
+        if (!version) throw new GoneException("CONTENT_VERSION_REMOVED");
 
-        const meta = article.currentVersion.publicationMeta;
+        const meta = version.publicationMeta;
         const category = await this.categoryRepository.findOne({ where: { id: meta.categoryId } });
         const dto: PublicArticleDetailDto = {
             id: article.id,
             slug: meta.slug ?? article.slug,
             language: article.language,
             translations: await this.findPublishedTranslations(article),
-            status: article.currentVersion.status,
+            status: version.status,
             publishedAt: article.publishedAt,
             category,
-            title: article.currentVersion.title,
-            summary: article.currentVersion.summary,
-            content: article.currentVersion.content,
-            coverImages: article.currentVersion.coverImages || [],
-            sortWeight: article.currentVersion.sortWeight,
-            seoTitle: article.currentVersion.seoTitle || "",
-            seoDescription: article.currentVersion.seoDescription || "",
-            seoKeywords: article.currentVersion.seoKeywords || "",
+            title: version.title,
+            summary: version.summary,
+            content: version.content,
+            coverImages: version.coverImages || [],
+            sortWeight: version.sortWeight,
+            seoTitle: version.seoTitle || "",
+            seoDescription: version.seoDescription || "",
+            seoKeywords: version.seoKeywords || "",
             createDate: article.createDate,
             updateDate: article.updateDate,
         };
@@ -845,208 +748,46 @@ export class ArticleService {
     /**
      * Update article by creating a new version
      */
-    async update(id: number, updateArticleDto: UpdateArticleDto, userId: string): Promise<ArticleEntity> {
-        try {
-            const savedId = await this.storageTransactions.run(async manager => {
-                const article = await this.findOne(id);
-
-                if (article.isDeleted) throw new NotFoundException("文章已删除");
-                const categoryId = updateArticleDto.categoryId ?? article.currentVersion.publicationMeta.categoryId;
-                const category = await manager.findOne(CategoryEntity, { where: { id: categoryId } });
-                if (!category) throw new NotFoundException("分类不存在");
-                await this.validateCoverImages(updateArticleDto.coverImages, category);
-                const nextSlug = updateArticleDto.slug !== undefined ? updateArticleDto.slug?.trim() || null : article.currentVersion.publicationMeta.slug;
-                if (nextSlug && !validateSlugFormat(nextSlug)) throw new BadRequestException("slug 格式无效，只能包含小写字母、数字和连字符");
-                if (nextSlug) {
-                    // slug 唯一性只在语言内成立——两种语言互为对应地使用同一个 slug
-                    // 是正常情形（design.md D2），全局比较会让「给英文译文也用中文
-                    // 那个 slug」这种正当操作被误判成冲突。
-                    const existing = await manager.findOne(ArticleEntity, {
-                        where: { slug: nextSlug, language: article.language },
-                    });
-                    if (existing && Number(existing.id) !== Number(id)) throw new ConflictException("该 slug 在当前语言下已被使用");
-                }
-
-                // Update scheduled time if provided
-                if (updateArticleDto.scheduledAt !== undefined) {
-                    // Validate scheduled time if it's being set (not cleared)
-                    if (updateArticleDto.scheduledAt) {
-                        this.validateScheduledTime(updateArticleDto.scheduledAt);
-                    }
-
-                    await manager.update(ArticleEntity, id, {
-                        scheduledAt: updateArticleDto.scheduledAt ? new Date(updateArticleDto.scheduledAt) : null,
-                    });
-                }
-
-                // Create new version with updated content
-                const latestVersion = await manager.findOne(ArticleVersionEntity, {
-                    where: { articleId: id },
-                    order: { versionNumber: "DESC" },
-                });
-
-                const nextVersionNumber = latestVersion ? latestVersion.versionNumber + 1 : 1;
-
-                // Check version limit and cleanup if necessary
-                await this.enforceVersionLimit(id, category, manager);
-
-                const newVersion = manager.create(ArticleVersionEntity, {
-                    articleId: id,
-                    versionNumber: nextVersionNumber,
-                    title: updateArticleDto.title || article.currentVersion.title,
-                    summary:
-                        updateArticleDto.summary !== undefined
-                            ? updateArticleDto.summary?.trim() || null
-                            : article.currentVersion.summary,
-                    content: cleanArticleHtml(updateArticleDto.content ?? article.currentVersion.content),
-                    publicationMeta: { slug: nextSlug, categoryId },
-                    coverImages: cleanCoverImages(updateArticleDto.coverImages ?? article.currentVersion.coverImages ?? []),
-                    sortWeight: updateArticleDto.sortWeight ?? article.currentVersion.sortWeight,
-                    seoTitle:
-                        updateArticleDto.seoTitle !== undefined
-                            ? updateArticleDto.seoTitle?.trim() || null
-                            : article.currentVersion.seoTitle,
-                    seoDescription:
-                        updateArticleDto.seoDescription !== undefined
-                            ? updateArticleDto.seoDescription?.trim() || null
-                            : article.currentVersion.seoDescription,
-                    seoKeywords:
-                        updateArticleDto.seoKeywords !== undefined
-                            ? updateArticleDto.seoKeywords?.trim() || null
-                            : article.currentVersion.seoKeywords,
-                    status: "draft",
-                    isCurrent: true,
-                    userId,
-                });
-
-                await this.fileCatalog.validateContentReferences(newVersion.content, newVersion.coverImages, manager);
-                const savedVersion = await manager.save(newVersion);
-
-                // Update current version flags
-                await manager.update(ArticleVersionEntity, { articleId: id }, { isCurrent: false });
-                await manager.update(ArticleVersionEntity, { id: savedVersion.id }, { isCurrent: true });
-
-                // Update article's current version reference
-                await manager.update(ArticleEntity, id, {
-                    currentVersionId: savedVersion.id,
-                });
-
-
-                return id;
-            });
-            return await this.findOne(savedId);
-        } catch (error) {
-            if (error instanceof HttpException) throw error;
-            this.logger.error(`Failed to update article ${id}: ${error.message}`, error.stack);
-            throw new BadRequestException({
-                code: ArticleHttpCode.ARTICLE_UPDATE_FAILED,
-                message: "更新文章失败",
-            });
-        }
+    async update(id: number, input: UpdateArticleDto, userId: string): Promise<ContentWriteResult> {
+        return this.contentCommand("save", id, input, userId, async (manager, article) => {
+            if (input.language !== undefined && input.language !== article.language) throw new BadRequestException("ARTICLE_LANGUAGE_IMMUTABLE");
+            if (input.translationGroup !== undefined && input.translationGroup !== article.translationGroup) throw new BadRequestException("ARTICLE_GROUP_IMMUTABLE");
+            if (input.scheduledAt !== undefined) {
+                this.validateScheduledTime(input.scheduledAt);
+                article.scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : null;
+                await manager.update(ArticleEntity, id, { scheduledAt: article.scheduledAt });
+            }
+            await this.appendSnapshot(manager, article, input, userId);
+            return this.writeResult(article);
+        });
     }
 
     /**
      * Publish an article
      */
-    async publish(id: number): Promise<ArticleEntity> {
-        const queryRunner = this.connection.createQueryRunner();
-        await queryRunner.connect();
-        await queryRunner.startTransaction();
-
-        try {
-            const article = await this.findOne(id);
-
-            if (article.isDeleted || !article.currentVersion) throw new BadRequestException("没有可发布的版本");
-            const meta = article.currentVersion.publicationMeta;
-            if (!meta.slug) throw new BadRequestException("发布前请填写 URL 标识");
-            // slug 的唯一性作用域是语言，发布时也必须按语言比较：两种语言互为
-            // 对应地使用同一个 slug 是正常情形（design.md D2），全局比较会把
-            // 第二种语言的发布误判成冲突。
-            const existing = await queryRunner.manager.findOne(ArticleEntity, {
-                where: { slug: meta.slug, language: article.language },
-            });
-            if (existing && Number(existing.id) !== Number(id)) throw new ConflictException("该 slug 已被使用");
-            if (!await queryRunner.manager.findOne(CategoryEntity, { where: { id: meta.categoryId } })) throw new NotFoundException("分类不存在");
-            // 如果文章已经是发布状态，更新 publishedVersionId 为当前版本
-            const isAlreadyPublished = article.status === "published";
-
-            // Update article status and published time
-            await queryRunner.manager.update(ArticleEntity, id, {
-                status: "published",
-                publishedAt: isAlreadyPublished ? article.publishedAt : new Date(),
-                publishedVersionId: article.currentVersionId,
-                slug: meta.slug,
-                categoryId: meta.categoryId,
-            });
-
-            // Update current version status to published
-            await queryRunner.manager.update(
-                ArticleVersionEntity,
-                { id: article.currentVersionId },
-                { status: "published" },
-            );
-
-            await queryRunner.commitTransaction();
-
-            this.logger.log(`Published article: ${article.slug} (ID: ${id})`);
-
-            return await this.findOne(id);
-        } catch (error) {
-            await queryRunner.rollbackTransaction();
-            if (error instanceof NotFoundException || error instanceof BadRequestException || error instanceof ConflictException) {
-                throw error;
-            }
-            this.logger.error(`Failed to publish article ${id}: ${error.message}`, error.stack);
-            throw new BadRequestException({
-                code: ArticleHttpCode.ARTICLE_UPDATE_FAILED,
-                message: "发布文章失败",
-            });
-        } finally {
-            await queryRunner.release();
-        }
+    async publish(id: number, input: PublishContentDto, userId: string): Promise<ContentWriteResult> {
+        if (!Number.isSafeInteger(input?.versionId) || input.versionId < 1) throw new BadRequestException("CONTENT_VERSION_REQUIRED");
+        return this.contentCommand("publish", id, input, userId, async (manager, article) => {
+            if (Number(article.currentVersionId) !== input.versionId) throw new ConflictException({ code: "CONTENT_VERSION_CONFLICT", message: "CONTENT_VERSION_CONFLICT", currentRevision: article.editRevision - 1 });
+            const version = article.currentVersion;
+            if (!version?.publicationMeta?.slug) throw new BadRequestException("ARTICLE_SLUG_REQUIRED");
+            await this.checkSnapshot(manager, article, version);
+            await manager.update(ArticleEntity, id, { status: "published", publishedAt: article.publishedAt || new Date(), publishedVersionId: version.id, slug: version.publicationMeta.slug, categoryId: version.publicationMeta.categoryId });
+            await manager.update(ArticleVersionEntity, version.id, { status: "published" });
+            article.status = "published"; article.publishedVersionId = version.id;
+            return this.writeResult(article);
+        });
     }
 
     /**
      * Archive an article
      */
-    async archive(id: number): Promise<ArticleEntity> {
-        const queryRunner = this.connection.createQueryRunner();
-        await queryRunner.connect();
-        await queryRunner.startTransaction();
-
-        try {
-            const article = await this.findOne(id);
-
-            if (article.status === "archived") {
-                throw new BadRequestException({
-                    code: ArticleHttpCode.ARTICLE_UPDATE_FAILED,
-                    message: "文章已经是归档状态",
-                });
-            }
-
-            // Update article status
-            await queryRunner.manager.update(ArticleEntity, id, {
-                status: "archived",
-            });
-
-            await queryRunner.commitTransaction();
-
-            this.logger.log(`Archived article: ${article.slug} (ID: ${id})`);
-
-            return await this.findOne(id);
-        } catch (error) {
-            await queryRunner.rollbackTransaction();
-            if (error instanceof NotFoundException || error instanceof BadRequestException) {
-                throw error;
-            }
-            this.logger.error(`Failed to archive article ${id}: ${error.message}`, error.stack);
-            throw new BadRequestException({
-                code: ArticleHttpCode.ARTICLE_UPDATE_FAILED,
-                message: "归档文章失败",
-            });
-        } finally {
-            await queryRunner.release();
-        }
+    async archive(id: number, input: ContentMutationDto, userId: string): Promise<ContentWriteResult> {
+        return this.contentCommand("archive", id, input, userId, async (manager, article) => {
+            await manager.update(ArticleEntity, id, { status: "archived", scheduledAt: null });
+            article.status = "archived";
+            return this.writeResult(article);
+        });
     }
 
     /**
@@ -1076,57 +817,14 @@ export class ArticleService {
      * - 已发布的文章：软删除（标记为删除，保留数据和操作记录）
      * - 草稿文章：硬删除（物理删除）
      */
-    async remove(id: number, userId: string): Promise<void> {
-        const queryRunner = this.connection.createQueryRunner();
-        await queryRunner.connect();
-        await queryRunner.startTransaction();
-
-        try {
-            const article = await this.findOne(id);
-
-            // 判断是否为已发布的文章
-            const isPublished = article.status === "published" || article.publishedAt !== null;
-
-            if (isPublished) {
-                // 软删除：已发布的文章
-                await queryRunner.manager.update(ArticleEntity, id, {
-                    isDeleted: true,
-                    deletedAt: new Date(),
-                    deletedBy: userId,
-                });
-
-                await queryRunner.commitTransaction();
-                this.logger.log(`Soft deleted article: ${article.slug} (ID: ${id})`);
-            } else {
-                // 硬删除：草稿文章
-                // Step 1: Clear foreign key references in article table
-                await queryRunner.manager.update(ArticleEntity, id, {
-                    currentVersionId: null,
-                    publishedVersionId: null,
-                });
-
-                // Step 2: Delete all versions
-                await queryRunner.manager.delete(ArticleVersionEntity, { articleId: id });
-
-                // Step 3: Delete article
-                await queryRunner.manager.delete(ArticleEntity, id);
-
-                await queryRunner.commitTransaction();
-                this.logger.log(`Hard deleted article: ${article.slug} (ID: ${id})`);
-            }
-        } catch (error) {
-            await queryRunner.rollbackTransaction();
-            if (error instanceof NotFoundException) {
-                throw error;
-            }
-            this.logger.error(`Failed to delete article ${id}: ${error.message}`, error.stack);
-            throw new BadRequestException({
-                code: ArticleHttpCode.ARTICLE_DELETE_FAILED,
-                message: "删除文章失败",
-            });
-        } finally {
-            await queryRunner.release();
-        }
+    async remove(id: number, input: ContentMutationDto, userId: string): Promise<ContentWriteResult> {
+        return this.contentCommand("delete", id, input, userId, async (manager, article) => {
+            const result = { ...this.writeResult(article), available: false };
+            if (article.publishedAt || article.publishedVersionId || article.status === "published") {
+                await manager.update(ArticleEntity, id, { isDeleted: true, deletedAt: new Date(), deletedBy: userId });
+            } else await this.deleteContent(manager, article);
+            return result;
+        });
     }
 
     /**
@@ -1187,46 +885,19 @@ export class ArticleService {
     /**
      * Restore a soft-deleted article
      */
-    async restore(id: number): Promise<ArticleEntity> {
-        try {
-            const article = await this.articleRepository.findOne({
-                where: { id },
-                relations: ["category", "currentVersion", "publishedVersion"],
-            });
-
-            if (!article) {
-                throw new NotFoundException({
-                    code: ArticleHttpCode.ARTICLE_NOT_FOUND,
-                    message: `文章 ID ${id} 不存在`,
-                });
+    async restore(id: number, input: ContentMutationDto, userId: string): Promise<ContentWriteResult> {
+        return this.contentCommand("restore", id, input, userId, async (manager, article) => {
+            if (!article.isDeleted) throw new BadRequestException("ARTICLE_NOT_DELETED");
+            if (article.currentVersion) await this.checkSnapshot(manager, article, article.currentVersion);
+            if (article.publishedVersionId) {
+                const published = await manager.findOne(ArticleVersionEntity, { id: article.publishedVersionId, articleId: id });
+                if (!published) throw new GoneException("CONTENT_VERSION_REMOVED");
+                await this.checkSnapshot(manager, article, published);
             }
-
-            if (!article.isDeleted) {
-                throw new BadRequestException({
-                    code: ArticleHttpCode.ARTICLE_UPDATE_FAILED,
-                    message: "文章未被删除，无需恢复",
-                });
-            }
-
-            await this.articleRepository.update(id, {
-                isDeleted: false,
-                deletedAt: null,
-                deletedBy: null,
-            });
-
-            this.logger.log(`Restored article: ${article.slug} (ID: ${id})`);
-
-            return await this.findOne(id);
-        } catch (error) {
-            if (error instanceof NotFoundException || error instanceof BadRequestException) {
-                throw error;
-            }
-            this.logger.error(`Failed to restore article ${id}: ${error.message}`, error.stack);
-            throw new BadRequestException({
-                code: ArticleHttpCode.ARTICLE_UPDATE_FAILED,
-                message: "恢复文章失败",
-            });
-        }
+            await manager.update(ArticleEntity, id, { isDeleted: false, deletedAt: null, deletedBy: null });
+            article.isDeleted = false;
+            return this.writeResult(article);
+        }, true);
     }
 
     /**
@@ -1260,74 +931,132 @@ export class ArticleService {
      * Permanently delete a soft-deleted article
      * Only for articles that are already soft-deleted and have never been published
      */
-    async permanentlyDelete(id: number): Promise<void> {
-        const queryRunner = this.connection.createQueryRunner();
-        await queryRunner.connect();
-        await queryRunner.startTransaction();
-
-        try {
-            const article = await this.articleRepository.findOne({ where: { id } });
-
-            if (!article) {
-                throw new NotFoundException({
-                    code: ArticleHttpCode.ARTICLE_NOT_FOUND,
-                    message: `文章 ID ${id} 不存在`,
-                });
-            }
-
-            if (!article.isDeleted) {
-                throw new BadRequestException({
-                    code: ArticleHttpCode.ARTICLE_DELETE_FAILED,
-                    message: "只能永久删除已标记为删除的文章",
-                });
-            }
-
-            // 检查文章是否发布过
-            const hasBeenPublished = article.publishedAt !== null || article.publishedVersionId !== null;
-            if (hasBeenPublished) {
-                throw new BadRequestException({
-                    code: ArticleHttpCode.ARTICLE_DELETE_FAILED,
-                    message: "已发布过的文章不支持永久删除，需要保留操作记录",
-                });
-            }
-
-            // Step 1: Clear foreign key references
-            await queryRunner.manager.update(ArticleEntity, id, {
-                currentVersionId: null,
-                publishedVersionId: null,
-            });
-
-            // Step 2: Delete all versions
-            await queryRunner.manager.delete(ArticleVersionEntity, { articleId: id });
-
-            // Step 3: Delete article
-            await queryRunner.manager.delete(ArticleEntity, id);
-
-            await queryRunner.commitTransaction();
-
-            this.logger.log(`Permanently deleted article: ${article.slug} (ID: ${id})`);
-        } catch (error) {
-            await queryRunner.rollbackTransaction();
-            if (error instanceof NotFoundException || error instanceof BadRequestException) {
-                throw error;
-            }
-            this.logger.error(`Failed to permanently delete article ${id}: ${error.message}`, error.stack);
-            throw new BadRequestException({
-                code: ArticleHttpCode.ARTICLE_DELETE_FAILED,
-                message: "永久删除文章失败",
-            });
-        } finally {
-            await queryRunner.release();
-        }
+    async permanentlyDelete(id: number, input: ContentMutationDto, userId: string): Promise<ContentWriteResult> {
+        return this.contentCommand("permanent-delete", id, input, userId, async (manager, article) => {
+            if (!article.isDeleted || article.publishedAt || article.publishedVersionId) throw new BadRequestException("ARTICLE_PERMANENT_DELETE_FORBIDDEN");
+            const result = { ...this.writeResult(article), available: false };
+            await this.deleteContent(manager, article);
+            return result;
+        }, true);
     }
 
     // Helper methods
 
-    private async getExistingSlugs(manager: any): Promise<string[]> {
-        const articles = await manager.find(ArticleEntity, {
-            select: ["slug"],
+    async restoreSnapshot(id: number, versionId: number, input: ContentMutationDto, userId: string): Promise<ContentWriteResult> {
+        return this.contentCommand("restore-snapshot", id, { ...input, versionId }, userId, async (manager, article) => {
+            const source = await manager.findOne(ArticleVersionEntity, { id: versionId, articleId: id });
+            if (!source) throw new NotFoundException("CONTENT_VERSION_NOT_FOUND");
+            const { title, summary, content, coverImages, sortWeight, seoTitle, seoDescription, seoKeywords } = source;
+            await this.appendSnapshot(manager, article, { title, summary, content, coverImages, sortWeight, seoTitle, seoDescription, seoKeywords, slug: source.publicationMeta.slug, categoryId: source.publicationMeta.categoryId }, userId);
+            return this.writeResult(article);
         });
-        return articles.map((a: ArticleEntity) => a.slug);
+    }
+
+    async removeSnapshot(id: number, versionId: number, input: ContentMutationDto, userId: string): Promise<ContentWriteResult> {
+        return this.contentCommand("remove-snapshot", id, { ...input, versionId }, userId, async (manager, article) => {
+            const version = await manager.findOne(ArticleVersionEntity, { id: versionId, articleId: id });
+            if (!version) throw new NotFoundException("CONTENT_VERSION_NOT_FOUND");
+            if ([Number(article.currentVersionId), Number(article.publishedVersionId)].includes(versionId)) throw new ConflictException("CONTENT_VERSION_REFERENCED");
+            await manager.delete(ArticleVersionEntity, { id: versionId, articleId: id });
+            return this.writeResult(article);
+        });
+    }
+
+    async removeDraftSnapshots(id: number, input: ContentMutationDto, userId: string): Promise<ContentWriteResult> {
+        return this.contentCommand("remove-draft-snapshots", id, input, userId, async (manager, article) => {
+            const versions = await manager.find(ArticleVersionEntity, { where: { articleId: id, status: "draft", isCurrent: false } });
+            const ids = versions.filter(version => Number(version.id) !== Number(article.publishedVersionId)).map(version => version.id);
+            if (ids.length) await manager.delete(ArticleVersionEntity, ids);
+            return this.writeResult(article);
+        });
+    }
+
+    private writeResult(article: ArticleEntity): ContentWriteResult {
+        return { id: Number(article.id), versionId: article.currentVersionId ? Number(article.currentVersionId) : null, editRevision: article.editRevision,
+            publishedVersionId: article.publishedVersionId ? Number(article.publishedVersionId) : null, language: article.language,
+            translationGroup: article.translationGroup, status: article.status, available: !article.isDeleted };
+    }
+
+    private async contentCommand(kind: string, id: number | null, input: any, actor: string,
+        work: (manager: EntityManager, article?: ArticleEntity) => Promise<ContentWriteResult>, deleted = false): Promise<ContentWriteResult> {
+        if (typeof actor !== "string" || !actor || actor.length > 64 || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(input?.commandId || "")) throw new BadRequestException("CONTENT_COMMAND_REQUIRED");
+        if (id !== null && (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 1 || input.expectedRevision >= 2147483647)) throw new BadRequestException("CONTENT_REVISION_REQUIRED");
+        const canonical = (value: any): any => Array.isArray(value) ? value.map(canonical) : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).filter(key => value[key] !== undefined && key !== "commandId").sort().map(key => [key, canonical(value[key])])) : value;
+        const fingerprint = createHash("sha256").update(JSON.stringify([kind, id, canonical(input)])).digest("hex"), commandId = input.commandId.toLowerCase();
+        return this.storageTransactions.run(async manager => {
+            const receipts = manager.getRepository(ContentWriteReceipt), now = Date.now();
+            const expired = await receipts.find({ where: { expiresAt: LessThanOrEqual(now) }, take: 100 });
+            if (expired.length) await receipts.delete(expired.map(row => row.receiptId));
+            const previous = await receipts.findOne({ actorId: actor, commandId });
+            if (previous) {
+                if (previous.fingerprint !== fingerprint) throw new ConflictException("CONTENT_COMMAND_CONFLICT");
+                const current = await manager.findOne(ArticleEntity, previous.result.id);
+                const available = !!current && !current.isDeleted && (!previous.result.versionId || !!await manager.findOne(ArticleVersionEntity, { id: previous.result.versionId, articleId: previous.result.id }));
+                return { ...previous.result, available };
+            }
+            let article: ArticleEntity;
+            if (id !== null) {
+                article = await manager.findOne(ArticleEntity, { where: { id }, relations: ["currentVersion"] });
+                if (!article || (article.isDeleted && !deleted)) throw new NotFoundException("ARTICLE_NOT_FOUND");
+                const result = await manager.createQueryBuilder().update(ArticleEntity).set({ editRevision: input.expectedRevision + 1 })
+                    .where("id = :id AND edit_revision = :revision", { id, revision: input.expectedRevision }).execute();
+                if (result.affected !== 1) throw new ConflictException({ code: "CONTENT_REVISION_CONFLICT", message: "CONTENT_REVISION_CONFLICT", currentRevision: article.editRevision });
+                article.editRevision = input.expectedRevision + 1;
+            }
+            const result = await work(manager, article);
+            await receipts.insert({ receiptId: randomUUID(), actorId: actor, commandId, fingerprint, result, expiresAt: now + 24 * 60 * 60 * 1000 });
+            return result;
+        }).catch(error => {
+            const code = error?.driverError?.code || error?.code;
+            if (["ER_DUP_ENTRY", "SQLITE_CONSTRAINT_UNIQUE", "SQLITE_CONSTRAINT_PRIMARYKEY"].includes(code)) throw new ConflictException("CONTENT_IDENTITY_CONFLICT");
+            throw error;
+        });
+    }
+
+    private async siteForWrite(manager: EntityManager) {
+        const row = await manager.findOne(SiteEntity, { key: "main" });
+        return parseSiteConfig(row?.config || defaultSiteConfig(process.env.SITE_PUBLIC_URL || "http://localhost:8086"));
+    }
+
+    private async checkSnapshot(manager: EntityManager, article: ArticleEntity, version: Pick<ArticleVersionEntity, "publicationMeta" | "content" | "coverImages">): Promise<CategoryEntity> {
+        const site = await this.siteForWrite(manager);
+        if (!site.enabledLanguages.includes(article.language)) throw new BadRequestException("ARTICLE_LANGUAGE_NOT_ENABLED");
+        const meta = version.publicationMeta;
+        const category = await manager.findOne(CategoryEntity, { id: meta.categoryId });
+        if (!category) throw new NotFoundException("CATEGORY_NOT_FOUND");
+        if (meta.slug) {
+            if (!validateSlugFormat(meta.slug)) throw new BadRequestException("INVALID_SLUG_FORMAT");
+            const occupied = await manager.findOne(ArticleEntity, { language: article.language, slug: meta.slug });
+            if (occupied && Number(occupied.id) !== Number(article.id)) throw new ConflictException("ARTICLE_SLUG_ALREADY_EXISTS");
+
+        }
+        await this.validateCoverImages(version.coverImages, category);
+        await this.fileCatalog.validateContentReferences(version.content, version.coverImages, manager);
+        return category;
+    }
+
+    private async appendSnapshot(manager: EntityManager, article: ArticleEntity, input: any, userId: string): Promise<void> {
+        const old = article.currentVersion;
+        const fields = ["title", "summary", "content", "coverImages", "sortWeight", "seoTitle", "seoDescription", "seoKeywords"];
+        const values: any = Object.fromEntries(fields.map(key => [key, input[key] !== undefined ? input[key] : old?.[key]]));
+        if (typeof values.title !== "string" || !values.title.trim() || typeof values.content !== "string") throw new BadRequestException("ARTICLE_CONTENT_REQUIRED");
+        values.summary = values.summary?.trim() || null; values.content = cleanArticleHtml(values.content);
+        values.coverImages = cleanCoverImages(values.coverImages || []); values.sortWeight = values.sortWeight ?? 0;
+        for (const key of ["seoTitle", "seoDescription", "seoKeywords"]) values[key] = values[key]?.trim() || null;
+        const publicationMeta = { slug: input.slug !== undefined ? input.slug?.trim() || null : old?.publicationMeta.slug || null, categoryId: input.categoryId ?? old?.publicationMeta.categoryId ?? article.categoryId };
+        const category = await this.checkSnapshot(manager, article, { ...values, publicationMeta });
+        const latest = await manager.findOne(ArticleVersionEntity, { where: { articleId: article.id }, order: { versionNumber: "DESC" } });
+        await this.enforceVersionLimit(article.id, category, manager);
+        const version = await manager.save(ArticleVersionEntity, manager.create(ArticleVersionEntity, { ...values, articleId: article.id, publicationMeta, versionNumber: (latest?.versionNumber || 0) + 1, userId, status: "draft", isCurrent: true }));
+        await manager.createQueryBuilder().update(ArticleVersionEntity).set({ isCurrent: false }).where("article_id = :id AND id != :version", { id: article.id, version: version.id }).execute();
+        await manager.update(ArticleEntity, article.id, { currentVersionId: version.id });
+        article.currentVersionId = version.id; article.currentVersion = version;
+    }
+
+    private async deleteContent(manager: EntityManager, article: ArticleEntity): Promise<void> {
+        await manager.update(ArticleEntity, article.id, { currentVersionId: null, publishedVersionId: null });
+        await manager.delete(ArticleVersionEntity, { articleId: article.id });
+        await manager.delete(ArticleEntity, article.id);
     }
 
     private async getAllSubcategoryIds(categoryId: number): Promise<number[]> {
@@ -1465,93 +1194,17 @@ export class ArticleService {
     /**
      * Update scheduled publish time with operation logging
      */
-    async updateScheduledTime(id: number, scheduledAt: string | null, userId: string): Promise<ArticleEntity> {
-        const queryRunner = this.connection.createQueryRunner();
-        await queryRunner.connect();
-        await queryRunner.startTransaction();
-
-        try {
-            const article = await this.findOne(id);
-
-            // Only draft articles can have scheduled publishing
-            if (article.status !== "draft") {
-                throw new BadRequestException({
-                    code: ArticleHttpCode.ARTICLE_UPDATE_FAILED,
-                    message: "只有草稿状态的文章可以设置预定发布",
-                });
-            }
-
-            const beforeData = {
-                scheduledAt: article.scheduledAt,
-                status: "draft",
-            };
-
-            // Validate scheduled time if it's being set (not cleared)
-            if (scheduledAt) {
-                this.validateScheduledTime(scheduledAt);
-            }
-
-            const newScheduledAt = scheduledAt ? new Date(scheduledAt) : null;
-
-            // Update article scheduled time
-            await queryRunner.manager.update(ArticleEntity, id, {
-                scheduledAt: newScheduledAt,
-            });
-
-            const afterData = {
-                scheduledAt: newScheduledAt,
-                status: "draft",
-            };
-
-            // Log the operation
-            const operationType = scheduledAt ? "schedule_publish" : "cancel_schedule";
-            const description = scheduledAt ? `设置预定发布时间: ${scheduledAt}` : "取消预定发布";
-
-            await this.operationLogService.createLog({
-                articleId: id,
-                operationType,
-                description,
-                beforeData,
-                afterData,
-                userId,
-                status: "success",
-            });
-
-            await queryRunner.commitTransaction();
-
-            this.logger.log(`Updated scheduled time for article ${id}: ${scheduledAt || "cancelled"}`);
-
-            return await this.findOne(id);
-        } catch (error) {
-            await queryRunner.rollbackTransaction();
-
-            // Log the failed operation
-            await this.operationLogService.createLog({
-                articleId: id,
-                operationType: scheduledAt ? "schedule_publish" : "cancel_schedule",
-                description: scheduledAt ? `设置预定发布时间: ${scheduledAt}` : "取消预定发布",
-                userId,
-                status: "failed",
-                errorMessage: error.message,
-            });
-
-            if (error instanceof NotFoundException || error instanceof BadRequestException) {
-                throw error;
-            }
-            this.logger.error(`Failed to update scheduled time for article ${id}: ${error.message}`, error.stack);
-            throw new BadRequestException({
-                code: ArticleHttpCode.ARTICLE_UPDATE_FAILED,
-                message: "更新预定发布时间失败",
-            });
-        } finally {
-            await queryRunner.release();
-        }
+    async updateScheduledTime(id: number, input: ContentMutationDto & { scheduledAt: string | null }, userId: string): Promise<ContentWriteResult> {
+        if (input?.scheduledAt === undefined) throw new BadRequestException("CONTENT_SCHEDULE_REQUIRED");
+        return this.contentCommand("schedule", id, input, userId, async (manager, article) => {
+            if (article.status !== "draft") throw new BadRequestException("ARTICLE_SCHEDULE_REQUIRES_DRAFT");
+            this.validateScheduledTime(input.scheduledAt);
+            await manager.update(ArticleEntity, id, { scheduledAt: input.scheduledAt ? new Date(input.scheduledAt) : null });
+            return this.writeResult(article);
+        });
     }
 
     /**
      * Cancel scheduled publishing
      */
-    async cancelScheduledPublish(id: number, userId: string): Promise<ArticleEntity> {
-        return this.updateScheduledTime(id, null, userId);
-    }
 }

@@ -1,3 +1,4 @@
+import { databaseTransaction } from "../../shared/database/transaction";
 import { AuthAccountSecurityService } from "./auth-account-security.service";
 import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
 import { ConflictException, Inject, forwardRef, Injectable, NotFoundException } from "@nestjs/common";
@@ -70,7 +71,7 @@ export class ClientIdentityDirectoryService {
     }
 
     private async resolveOrCreateOnce(identity: VerifiedClientIdentity): Promise<ClientUserEntity> {
-        return this.identities.manager.transaction(async (manager) => {
+        return databaseTransaction(this.identities.manager, async (manager) => {
             const domain = await this.assertEnabledSource(manager, identity);
             const policy = parseAuthDomainLinkPolicy(domain.linkPolicy);
             const email = trustedEmailCandidate(identity, policy, this.config);
@@ -168,7 +169,7 @@ export class ClientIdentityDirectoryService {
      */
     async linkVerifiedIdentity(currentUserId: string, identity: VerifiedClientIdentity): Promise<AuthExternalIdentityEntity> {
         this.assertIdentity(identity);
-        return this.identities.manager.transaction(async (manager) => {
+        return databaseTransaction(this.identities.manager, async (manager) => {
             const user = await manager.getRepository(ClientUserEntity).findOne({ where: { userId: currentUserId } });
             if (!user || user.status !== UserStatus.ACTIVE) throw new NotFoundException("Current client user not found");
             const domain = await this.assertEnabledSource(manager, identity);

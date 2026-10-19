@@ -1,4 +1,4 @@
-import type { SiteLanguages, AdminSelf, AdminUserCreateInput, AdminUserPage, AdminUserRow, AdminUserUpdateInput, ArticleDraft, ArticleInput, ArticlePage, CategoryInput, CategoryPage, CategoryRow, ClientUserDetail, ClientUserPage, MediaItem, MediaPage, PermCatalogEntry, ResolvedSiteConfig, RoleCreateInput, RolePage, RoleRow, RoleUpdateInput, SiteConfig, SetupStatus } from "./contracts";
+import type { SiteLanguages, AdminSelf, AdminUserCreateInput, AdminUserPage, AdminUserRow, AdminUserUpdateInput, ArticleDraft, ArticleInput, ContentCommand, ContentWriteResult, ArticlePage, CategoryInput, CategoryPage, CategoryRow, ClientUserDetail, ClientUserPage, MediaItem, MediaPage, PermCatalogEntry, ResolvedSiteConfig, RoleCreateInput, RolePage, RoleRow, RoleUpdateInput, SiteConfig, SetupStatus } from "./contracts";
 import { parseSiteConfig } from "@mosaic-base/site-contract";
 export const SESSION_COOKIE = "mosaic_admin_session";
 export const LOCALE_COOKIE = "mosaic_admin_locale";
@@ -39,7 +39,7 @@ export async function core<T>(path: string, token?: string, method = "GET", body
     if (value.code === 200003) throw new CoreError("disabledAccount", 403);
     // 409 只有在安装接口上才表示「已初始化」；其它资源的 409（如 slug 冲突）要带着 Core 的原因往下走。
     if (response.status === 409 && path.startsWith("setup/")) throw new CoreError("alreadyInstalled", 409);
-    if (path.startsWith("system/storage") || path.startsWith("files/")) {
+    if (path.startsWith("system/storage") || path.startsWith("files/") || path === "article" || path.startsWith("article/")) {
       const error = new CoreError(response.status >= 500 ? "unavailable" : "validation", response.status >= 400 ? response.status : 502, value.code);
       const detail = value.data && typeof value.data === "object" ? value.data as Record<string, unknown> : {};
       const reason = detail.code ?? value.msg ?? value.message;
@@ -79,13 +79,13 @@ export async function articleDetail(token: string, id: string): Promise<ArticleD
   const d = await core<ArticleDraft & { currentVersion?: Partial<ArticleDraft> }>(`article/${id}`, token);
   const v = d.currentVersion || {};
   return {
-    id: String(d.id),
+    id: String(d.id), editRevision: Number(d.editRevision), versionId: Number((d as any).currentVersionId), publishedVersionId: (d as any).publishedVersionId ?? null,
     title: v.title ?? d.title ?? "",
     summary: v.summary ?? d.summary ?? "",
     content: v.content ?? d.content ?? "",
     coverImages: Array.isArray(v.coverImages) ? v.coverImages : (Array.isArray(d.coverImages) ? d.coverImages : []),
-    slug: v.slug ?? d.slug ?? "",
-    categoryId: Number(v.categoryId ?? d.categoryId) || 0,
+    slug: (v as any).publicationMeta?.slug ?? d.slug ?? "",
+    categoryId: Number((v as any).publicationMeta?.categoryId ?? d.categoryId) || 0,
     language: d.language || v.language || "zh-CN",
     translationGroup: d.translationGroup,
     seoTitle: v.seoTitle ?? d.seoTitle,
@@ -119,20 +119,22 @@ export async function siteLanguages(): Promise<SiteLanguages> {
  * 标题/摘要/正文复制原文作为翻译起点。SEO 字段不复制——中文的 SEO 标题挂在英文页面上比留空更糟，
  * 留空时由标题与摘要兜底。始终是草稿，不会自动发布。
  */
-export async function articleCreateTranslation(token: string, id: string, language: string): Promise<ArticleDraft> {
+export async function articleCreateTranslation(token: string, id: string, language: string, commandId: string, sourceVersionId: number): Promise<ContentWriteResult> {
   const langs = await siteLanguages();
   if (!langs.enabledLanguages.includes(language)) throw invalid("该语言未在站点启用");
-  const src = await articleDetail(token, id);
+  const article = await articleDetail(token, id);
+  const snapshot = await core<Record<string, any>>(`article/${id}/version/${sourceVersionId}`, token);
+  const src = { ...article, ...snapshot, slug: snapshot.publicationMeta.slug, categoryId: snapshot.publicationMeta.categoryId };
   if (src.language === language) throw invalid("不能为同一种语言创建译文");
   if (!src.translationGroup) throw invalid("这篇文章没有译文组，请先保存后再创建译文");
   const input: ArticleInput = {
     title: src.title, summary: src.summary, content: src.content, coverImages: src.coverImages,
     categoryId: src.categoryId, language, translationGroup: src.translationGroup, sortWeight: src.sortWeight, slug: src.slug,
   };
-  try { return await articleCreate(token, input); }
+  try { return await articleCreate(token, { ...input, commandId }); }
   catch (error) {
     // 目标语言下已有别的文章占了这个 slug：加语言后缀重试一次，仍冲突就把原因交回给编辑者。
-    if (error instanceof CoreError && error.status === 409) return articleCreate(token, { ...input, slug: `${src.slug}-${language.split("-")[0].toLowerCase()}` });
+    if (error instanceof CoreError && error.status === 409 && error.failureCode === "ARTICLE_SLUG_ALREADY_EXISTS") return articleCreate(token, { ...input, commandId, slug: `${src.slug}-${language.split("-")[0].toLowerCase()}` });
     throw error;
   }
 }
@@ -147,23 +149,23 @@ export async function articleByGroup(token: string, group: string): Promise<Arti
 }
 
 /** 创建文章（当前版即草稿）。 */
-export async function articleCreate(token: string, input: ArticleInput): Promise<ArticleDraft> {
-  return core<ArticleDraft>("article", token, "POST", input);
+export async function articleCreate(token: string, input: ArticleInput & { commandId: string }): Promise<ContentWriteResult> {
+  return contentWrite("article", token, "POST", input);
 }
 
 /** 更新文章（按 id；部分字段）。 */
-export async function articleUpdate(token: string, id: string, input: Partial<ArticleInput>): Promise<ArticleDraft> {
-  return core<ArticleDraft>(`article/${id}`, token, "PUT", input);
+export async function articleUpdate(token: string, id: string, input: Partial<ArticleInput> & ContentCommand): Promise<ContentWriteResult> {
+  return contentWrite(`article/${id}`, token, "PUT", input);
 }
 
 /** 发布文章。 */
-export async function articlePublish(token: string, id: string): Promise<ArticleDraft> {
-  return core<ArticleDraft>(`article/${id}/publish`, token, "POST");
+export async function articlePublish(token: string, id: string, input: ContentCommand & { versionId: number }): Promise<ContentWriteResult> {
+  return contentWrite(`article/${id}/publish`, token, "POST", input);
 }
 
 /** 撤下文章。 */
-export async function articleArchive(token: string, id: string): Promise<ArticleDraft> {
-  return core<ArticleDraft>(`article/${id}/archive`, token, "POST");
+export async function articleArchive(token: string, id: string, input: ContentCommand): Promise<ContentWriteResult> {
+  return contentWrite(`article/${id}/archive`, token, "POST", input);
 }
 
 export async function articleList(token: string, query: URLSearchParams): Promise<ArticlePage> {
@@ -470,35 +472,44 @@ function previewSecret(): string {
   throw new CoreError("unavailable");
 }
 
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
-function signPreview(payload: { articleId: string; expiresAt: number }): string {
+function signPreview(payload: { aud: "article-preview"; articleId: string; versionId: number; language: string; expiresAt: number }): string {
   const json = JSON.stringify(payload);
   const hmac = createHmac("sha256", previewSecret()).update(json).digest("base64url");
   return Buffer.from(json).toString("base64url") + "." + hmac;
 }
 
-export function createPreviewToken(articleId: string): string {
-  return signPreview({ articleId: String(articleId), expiresAt: Date.now() + PREVIEW_TTL_MS });
+export function createPreviewToken(articleId: string, versionId: number, language: string): string {
+  return signPreview({ aud: "article-preview", articleId: String(articleId), versionId, language, expiresAt: Date.now() + PREVIEW_TTL_MS });
 }
 
-export function verifyPreviewToken(token: string): { articleId: string } | null {
+export function verifyPreviewToken(token: string): { articleId: string; versionId: number; language: string } | null {
   try {
     const dot = token.lastIndexOf(".");
     if (dot < 1) return null;
     const jsonB64 = token.slice(0, dot);
     const sig = token.slice(dot + 1);
     const json = Buffer.from(jsonB64, "base64url").toString("utf8");
-    const expected = createHmac("sha256", previewSecret()).update(json).digest("base64url");
-    if (sig !== expected) return null;
-    const payload = JSON.parse(json) as { articleId?: string; expiresAt?: number };
+    const expected = createHmac("sha256", previewSecret()).update(json).digest();
+    if (!/^[A-Za-z0-9_-]{43}$/.test(sig)) return null;
+    const actual = Buffer.from(sig, "base64url");
+    if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
+    const payload = JSON.parse(json);
+    if (payload.aud !== "article-preview" || typeof payload.articleId !== "string" || !/^[1-9][0-9]*$/.test(payload.articleId) || !Number.isSafeInteger(payload.versionId) || payload.versionId < 1 || typeof payload.language !== "string" || !/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(payload.language)) return null;
     const expiresAt = Number(payload.expiresAt);
     if (!payload.articleId || !Number.isFinite(expiresAt)) return null;
     if (Date.now() > expiresAt) return null;
-    return { articleId: String(payload.articleId) };
+    return { articleId: payload.articleId, versionId: payload.versionId, language: payload.language };
   } catch { return null; }
 }
 export function tokenAge(token: string) {
   try { const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()); if (!Number.isFinite(payload.exp)) throw new Error(); return Math.max(0, Math.min(86400, Math.floor(payload.exp - Date.now() / 1000))); }
   catch { throw new CoreError("unavailable"); }
+}
+
+async function contentWrite(path: string, token: string, method: string, body: unknown): Promise<ContentWriteResult> {
+  const value = await core<ContentWriteResult>(path, token, method, body);
+  if (!value || !Number.isSafeInteger(value.id) || !Number.isSafeInteger(value.editRevision) || value.editRevision < 1 || (value.versionId !== null && !Number.isSafeInteger(value.versionId)) || typeof value.available !== "boolean" || typeof value.language !== "string" || typeof value.translationGroup !== "string" || typeof value.status !== "string") throw new CoreError("unavailable");
+  return value;
 }

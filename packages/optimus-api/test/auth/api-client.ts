@@ -10,6 +10,7 @@ export interface ApiResponse {
 }
 
 export interface RequestOptions {
+    body?: unknown;
     headers?: Record<string, string>;
     timeout?: number;
     params?: Record<string, any>;
@@ -104,6 +105,7 @@ export class ApiClient {
                 params: options?.params,
             };
 
+            config.data = options?.body;
             const response = await this.axiosInstance.delete(endpoint, config);
             return this.normalizeResponse(response);
         } catch (error) {

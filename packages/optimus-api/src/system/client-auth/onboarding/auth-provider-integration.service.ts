@@ -1,3 +1,4 @@
+import { databaseTransaction } from "../../../shared/database/transaction";
 import { AuthConnectionEntity } from "../entities/auth-connection.entity";
 import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.entity";
 import { validateFields, ProviderInspection, ProviderInspectionContext, assertProviderInspection, assertSafeSettingsOutput } from "@mosaic-base/auth-provider-contract";
@@ -109,7 +110,7 @@ export class AuthProviderIntegrationService {
             mode: AuthIntegrationMode.MANUAL, ownerScope: "system", status: AuthIntegrationStatus.ACTIVE, enabled: true, sessionVersion: 1,
             publicConfig: config, credentialRef: null, credentialVersion: 1, syncStatus: "manual", discoverySnapshot: null });
         const mutations: AuthCredentialMutation[] = [];
-        const row = await this.integrations.manager.transaction(async manager => {
+        const row = await databaseTransaction(this.integrations.manager, async manager => {
             if (input.runtimeSecret) {
                 const mutation = await this.credentials.storeForConnection(manager, null, assertStringMap(input.runtimeSecret), actorId);
                 mutations.push(mutation); draft.credentialRef=mutation.metadata.credentialRef; draft.credentialVersion=mutation.metadata.version;
@@ -137,7 +138,7 @@ export class AuthProviderIntegrationService {
             row.publicConfig = config;
         }
         const mutations:AuthCredentialMutation[]=[];
-        await this.integrations.manager.transaction(async manager=>{
+        await databaseTransaction(this.integrations.manager, async manager=>{
             if(input.runtimeSecret){
                 const prior = row.credentialRef ? await this.credentials.resolve(row.credentialRef) : {};
                 const mutation=await this.credentials.storeForConnection(manager,row.credentialRef,{ ...prior, ...assertStringMap(input.runtimeSecret) },actorId);
@@ -158,7 +159,7 @@ export class AuthProviderIntegrationService {
     }
 
     async deleteIntegration(key: string, actorId?: string) {
-        const result = await this.integrations.manager.transaction(async manager => {
+        const result = await databaseTransaction(this.integrations.manager, async manager => {
             const repo = manager.getRepository(AuthProviderIntegrationEntity);
             const row = await repo.findOne({ where: { integrationKey: key }, ...(manager.connection.options.type === "mysql" ? { lock: { mode: "pessimistic_write" as const } } : {}) });
             if (!row) throw new NotFoundException("认证来源不存在");

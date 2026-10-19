@@ -2,10 +2,11 @@ import { ConflictException, Injectable, ServiceUnavailableException } from "@nes
 import { randomUUID } from "crypto";
 import { Connection, EntityManager } from "typeorm";
 import { StoragePolicy } from "./storage.entity";
+import { setTimeout as pause } from "timers/promises";
+import { serializeSqliteTransaction } from "../../shared/database/transaction";
 
 @Injectable()
 export class StorageTransactions {
-    private sqliteTail: Promise<unknown> = Promise.resolve();
     constructor(private readonly db: Connection) {}
 
     async run<T>(work: (manager: EntityManager, policy: StoragePolicy) => Promise<T>, expectedRevision?: number): Promise<T> {
@@ -31,16 +32,14 @@ export class StorageTransactions {
                     return value;
                 } catch (error) {
                     if (runner.isTransactionActive) await runner.rollbackTransaction();
-                    if (!["SQLITE_BUSY", "SQLITE_BUSY_SNAPSHOT", "ER_LOCK_DEADLOCK", "ER_LOCK_WAIT_TIMEOUT"].includes(error?.code)) throw error;
+                    if (!["SQLITE_BUSY", "SQLITE_BUSY_SNAPSHOT", "ER_LOCK_DEADLOCK", "ER_LOCK_WAIT_TIMEOUT"].includes(error?.driverError?.code || error?.code)) throw error;
+                    // Let the winning connection finish before retrying a fresh transaction.
+                    // Immediate SQLite retries can exhaust the budget while starving its commit.
+                    await pause(5 * (attempt + 1));
                 } finally { await runner.release(); }
             }
             throw new ServiceUnavailableException("STORAGE_BUSY");
         };
-        if (!["sqlite", "better-sqlite3"].includes(this.db.options.type)) return execute();
-        // TypeORM shares a single SQLite handle. This prevents nested transactions on that handle;
-        // correctness across handles/processes still comes from the database CAS above.
-        const pending = this.sqliteTail.then(execute, execute);
-        this.sqliteTail = pending.catch(() => undefined);
-        return pending;
+        return serializeSqliteTransaction(this.db, execute);
     }
 }

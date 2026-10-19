@@ -1,314 +1,63 @@
+import { randomUUID } from "crypto";
 import { createAuthenticatedClient } from "../auth";
 import { getTestServerUrl, waitForTestServer } from "../setup";
 
-describe("Article Management (e2e)", () => {
-    let serverUrl: string;
-    let authClient: any;
-    let testCategoryId: number;
-    let testArticleId: number;
-
-    beforeAll(async () => {
-        await waitForTestServer();
-        serverUrl = getTestServerUrl();
-        console.log(`🧪 Testing Article Management against server: ${serverUrl}`);
-        authClient = createAuthenticatedClient(serverUrl);
+/** Requires a dedicated disposable E2E server. Never run against an experience DB. */
+describe("article commands (HTTP e2e)", () => {
+    let client: ReturnType<typeof createAuthenticatedClient>, categoryId: number, latest: any;
+    const command = () => ({ commandId: randomUUID(), expectedRevision: latest.editRevision });
+    beforeAll(async () => { await waitForTestServer(); client = createAuthenticatedClient(getTestServerUrl()); });
+    afterAll(async () => { if (client) { await client.logout(); client.destroy(); } });
+    it("reads built-in categories and creates a dedicated category", async () => {
+        const builtin = await client.get("/api/category/built-in/list");
+        expect(builtin.data.some((row: any) => row.code === "news")).toBe(true);
+        const created = await client.post("/api/category", { name: "Content commands", code: "content-" + randomUUID(), config: { maxCoverImages: 5, maxVersions: 15 } });
+        expect(created.code).toBe(200); categoryId = Number(created.data.id);
+        expect((await client.get("/api/category")).code).toBe(200);
     });
-
-    describe("Category Management", () => {
-        it("should get built-in categories", async () => {
-            try {
-                const response = await authClient.get("/api/category/built-in/list");
-                expect(response.code).toBe(200);
-                expect(Array.isArray(response.data)).toBe(true);
-                expect(response.data.length).toBeGreaterThan(0);
-
-                const builtInCategory = response.data.find((cat: any) => cat.code === "news");
-                expect(builtInCategory).toBeDefined();
-                expect(builtInCategory.isBuiltIn).toBe(true);
-
-                testCategoryId = Number(builtInCategory.id);
-                console.log("✅ 获取内置分类成功, Category ID:", testCategoryId);
-            } catch (error) {
-                console.log("⚠️  获取内置分类失败:", error.message);
-                throw error;
-            }
-        });
-
-        it("should create custom category", async () => {
-            try {
-                const categoryData = {
-                    name: `测试分类_${Date.now()}`,
-                    code: `test-category-${Date.now()}`,
-                    description: "这是一个测试分类",
-                    config: {
-                        maxCoverImages: 5,
-                        maxVersions: 15,
-                    },
-                };
-
-                const response = await authClient.post("/api/category", categoryData);
-                expect(response.code).toBe(200);
-                expect(response.data).toBeDefined();
-                expect(response.data.name).toBe(categoryData.name);
-                expect(response.data.isBuiltIn).toBe(false);
-
-                console.log("✅ 创建自定义分类成功");
-            } catch (error) {
-                console.log("⚠️  创建自定义分类失败:", error.message);
-            }
-        });
-
-        it("should get all categories", async () => {
-            try {
-                const response = await authClient.get("/api/category");
-                expect(response.code).toBe(200);
-                expect(response.data).toBeDefined();
-
-                console.log("✅ 获取分类列表成功");
-            } catch (error) {
-                console.log("⚠️  获取分类列表失败:", error.message);
-            }
-        });
+    it("creates an article and reads its acknowledged snapshot", async () => {
+        const response = await client.post("/api/article", { commandId: randomUUID(), title: "Content e2e", slug: "content-" + randomUUID(), categoryId, content: "<p>Original</p>" });
+        expect(response.code).toBe(200); latest = response.data;
+        expect(latest.status).toBe("draft"); expect(latest.versionId).toBeGreaterThan(0);
+        const article = await client.get(`/api/article/${latest.id}`);
+        expect(Number(article.data.currentVersionId)).toBe(latest.versionId);
+        expect(article.data.editRevision).toBe(latest.editRevision);
     });
-
-    describe("Article CRUD Operations", () => {
-        it("should create article", async () => {
-            try {
-                const articleData = {
-                    title: `test-article-${Date.now()}`,
-                    summary: "这是一篇测试文章的摘要",
-                    content: "<p>这是测试文章的内容</p>",
-                    categoryId: testCategoryId,
-                    coverImages: ["https://example.com/image1.jpg"],
-                    sortWeight: 10,
-                    seoTitle: "测试文章SEO标题",
-                    seoDescription: "测试文章SEO描述",
-                };
-
-                const response = await authClient.post("/api/article", articleData);
-                expect(response.code).toBe(200);
-                expect(response.data).toBeDefined();
-                expect(response.data.slug).toBeDefined();
-                expect(response.data.status).toBe("draft");
-
-                testArticleId = response.data.id;
-                console.log("✅ 创建文章成功, ID:", testArticleId);
-            } catch (error) {
-                console.log("⚠️  创建文章失败:", error.message);
-                throw error;
-            }
-        });
-
-        it("should get article by ID", async () => {
-            try {
-                const response = await authClient.get(`/api/article/${testArticleId}`);
-                expect(response.code).toBe(200);
-                expect(response.data).toBeDefined();
-                expect(response.data.id).toBe(testArticleId);
-
-                console.log("✅ 获取文章详情成功");
-            } catch (error) {
-                console.log("⚠️  获取文章详情失败:", error.message);
-            }
-        });
-
-        it("should update article", async () => {
-            try {
-                const updateData = {
-                    title: `updated-article-${Date.now()}`,
-                    summary: "更新后的摘要",
-                    content: "<p>更新后的内容</p>",
-                };
-
-                const response = await authClient.put(`/api/article/${testArticleId}`, updateData);
-                expect(response.code).toBe(200);
-                expect(response.data).toBeDefined();
-
-                console.log("✅ 更新文章成功");
-            } catch (error) {
-                console.log("⚠️  更新文章失败:", error.message);
-            }
-        });
-
-        it("should get article list", async () => {
-            try {
-                const response = await authClient.get("/api/article?page=1&limit=10");
-                expect(response.code).toBe(200);
-                expect(response.data).toBeDefined();
-                expect(Array.isArray(response.data.data)).toBe(true);
-
-                console.log("✅ 获取文章列表成功");
-            } catch (error) {
-                console.log("⚠️  获取文章列表失败:", error.message);
-            }
-        });
-
-        it("should search articles", async () => {
-            try {
-                const response = await authClient.get("/api/article/search?keyword=测试");
-                expect(response.code).toBe(200);
-                expect(response.data).toBeDefined();
-
-                console.log("✅ 搜索文章成功");
-            } catch (error) {
-                console.log("⚠️  搜索文章失败:", error.message);
-            }
-        });
+    it("saves by appending a snapshot and replays the command once", async () => {
+        const body = { ...command(), title: "Updated content", content: "<p>Updated</p>" };
+        const previous = latest.versionId;
+        latest = (await client.put(`/api/article/${latest.id}`, body)).data;
+        expect(latest.versionId).not.toBe(previous);
+        expect((await client.put(`/api/article/${latest.id}`, body)).data).toEqual(latest);
+        expect((await client.get("/api/article?page=1&pageSize=10")).data.items).toBeInstanceOf(Array);
+        expect((await client.get("/api/article/search?keyword=Updated")).code).toBe(200);
     });
-
-    describe("Article Status Management", () => {
-        it("should publish article", async () => {
-            try {
-                const response = await authClient.post(`/api/article/${testArticleId}/publish`);
-                expect(response.code).toBe(200);
-                expect(response.data.status).toBe("published");
-
-                console.log("✅ 发布文章成功");
-            } catch (error) {
-                console.log("⚠️  发布文章失败:", error.message);
-            }
-        });
-
-        it("should archive article", async () => {
-            try {
-                const response = await authClient.post(`/api/article/${testArticleId}/archive`);
-                expect(response.code).toBe(200);
-                expect(response.data.status).toBe("archived");
-
-                console.log("✅ 归档文章成功");
-            } catch (error) {
-                console.log("⚠️  归档文章失败:", error.message);
-            }
-        });
-
-        it("should get article statistics", async () => {
-            try {
-                const response = await authClient.get("/api/article/stats/summary");
-                expect(response.code).toBe(200);
-                expect(response.data).toBeDefined();
-                expect(response.data.total).toBeGreaterThanOrEqual(0);
-
-                console.log("✅ 获取文章统计成功");
-            } catch (error) {
-                console.log("⚠️  获取文章统计失败:", error.message);
-            }
-        });
+    it("publishes the acknowledged version and withdraws it", async () => {
+        latest = (await client.post(`/api/article/${latest.id}/publish`, { ...command(), versionId: latest.versionId })).data;
+        expect(latest.status).toBe("published"); expect(latest.publishedVersionId).toBe(latest.versionId);
+        latest = (await client.post(`/api/article/${latest.id}/archive`, command())).data;
+        expect(latest.status).toBe("archived");
+        expect((await client.get("/api/article/stats/summary")).data.total).toBeGreaterThan(0);
     });
-
-    describe("Article Version Management", () => {
-        it("should get article versions", async () => {
-            try {
-                const response = await authClient.get(`/api/article/${testArticleId}/version`);
-                expect(response.code).toBe(200);
-                expect(Array.isArray(response.data)).toBe(true);
-                expect(response.data.length).toBeGreaterThan(0);
-
-                console.log("✅ 获取文章版本列表成功");
-            } catch (error) {
-                console.log("⚠️  获取文章版本列表失败:", error.message);
-            }
-        });
-
-        it("should create new version", async () => {
-            try {
-                const versionData = {
-                    title: `new-version-${Date.now()}`,
-                    summary: "新版本摘要",
-                    content: "<p>新版本内容</p>",
-                    status: "draft",
-                };
-
-                const response = await authClient.post(`/api/article/${testArticleId}/version`, versionData);
-                expect(response.code).toBe(200);
-                expect(response.data).toBeDefined();
-                expect(response.data.versionNumber).toBeGreaterThan(0);
-
-                console.log("✅ 创建新版本成功");
-            } catch (error) {
-                console.log("⚠️  创建新版本失败:", error.message);
-            }
-        });
-
-        it("should get version statistics", async () => {
-            try {
-                const response = await authClient.get(`/api/article/${testArticleId}/version/stats`);
-                expect(response.code).toBe(200);
-                expect(response.data).toBeDefined();
-                expect(response.data.total).toBeGreaterThan(0);
-
-                console.log("✅ 获取版本统计成功");
-            } catch (error) {
-                console.log("⚠️  获取版本统计失败:", error.message);
-            }
-        });
+    it("reads history and restores it into a new snapshot", async () => {
+        const history = (await client.get(`/api/article/${latest.id}/version`)).data;
+        expect(history.length).toBeGreaterThan(1);
+        const old = history[history.length - 1];
+        latest = (await client.post(`/api/article/${latest.id}/version/${old.id}/revert`, command())).data;
+        expect(latest.versionId).not.toBe(Number(old.id));
+        expect((await client.get(`/api/article/${latest.id}/version/stats`)).data.totalVersions).toBeGreaterThan(1);
     });
-
-    describe("Scheduled Publishing", () => {
-        it("should set scheduled publish time", async () => {
-            try {
-                // 创建新文章用于预定发布测试
-                const articleData = {
-                    title: `scheduled-article-${Date.now()}`,
-                    summary: "预定发布测试",
-                    content: "<p>预定发布内容</p>",
-                    categoryId: testCategoryId,
-                };
-
-                const createResponse = await authClient.post("/api/article", articleData);
-                const scheduledArticleId = createResponse.data.id;
-
-                // 设置预定发布时间（1小时后）
-                const scheduledTime = new Date(Date.now() + 3600000).toISOString();
-                const scheduleData = {
-                    scheduledAt: scheduledTime,
-                };
-
-                const response = await authClient.put(`/api/article/${scheduledArticleId}/schedule`, scheduleData);
-                expect(response.code).toBe(200);
-                expect(response.data.scheduledAt).toBeDefined();
-
-                console.log("✅ 设置预定发布时间成功");
-            } catch (error) {
-                console.log("⚠️  设置预定发布时间失败:", error.message);
-            }
-        });
-
-        it("should get pending scheduled articles", async () => {
-            try {
-                const response = await authClient.get("/api/article/scheduled/pending");
-                expect(response.code).toBe(200);
-                expect(Array.isArray(response.data)).toBe(true);
-
-                console.log("✅ 获取待发布文章列表成功");
-            } catch (error) {
-                console.log("⚠️  获取待发布文章列表失败:", error.message);
-            }
-        });
+    it("sets and explicitly cancels a schedule using fresh acknowledgements", async () => {
+        const fresh = (await client.post("/api/article", { commandId: randomUUID(), title: "Scheduled", categoryId, content: "<p>Scheduled</p>" })).data;
+        const scheduledAt = new Date(Date.now() + 3600000).toISOString();
+        let scheduled = (await client.put(`/api/article/${fresh.id}/schedule`, { commandId: randomUUID(), expectedRevision: fresh.editRevision, scheduledAt })).data;
+        expect((await client.get(`/api/article/${fresh.id}`)).data.scheduledAt).toBeTruthy();
+        expect((await client.get("/api/article/scheduled/pending")).data).toBeInstanceOf(Array);
+        scheduled = (await client.put(`/api/article/${fresh.id}/schedule`, { commandId: randomUUID(), expectedRevision: scheduled.editRevision, scheduledAt: null })).data;
+        expect((await client.get(`/api/article/${fresh.id}`)).data.scheduledAt).toBeNull();
+        expect((await client.delete(`/api/article/${fresh.id}`, { body: { commandId: randomUUID(), expectedRevision: scheduled.editRevision } })).code).toBe(200);
     });
-
-    describe("Article Deletion", () => {
-        it("should delete article", async () => {
-            try {
-                const response = await authClient.delete(`/api/article/${testArticleId}`);
-                expect(response.code).toBe(200);
-
-                console.log("✅ 删除文章成功");
-            } catch (error) {
-                console.log("⚠️  删除文章失败:", error.message);
-            }
-        });
-    });
-
-    afterAll(async () => {
-        if (authClient) {
-            try {
-                await authClient.logout();
-                if (typeof authClient.destroy === "function") {
-                    authClient.destroy();
-                }
-            } catch (error) {
-                console.warn("Auth client cleanup warning:", error.message);
-            }
-        }
+    it("deletes the previously published article with its captured baseline", async () => {
+        expect((await client.delete(`/api/article/${latest.id}`, { body: command() })).data.available).toBe(false);
     });
 });

@@ -15,6 +15,7 @@ import {
     ApplicationSelection,
 } from "./federation.entity";
 import { ServiceRegistryEntity } from "../service-ops/service-registry.entity";
+import { serializeSqliteTransaction } from "../../shared/database/transaction";
 
 const slug = /^[a-z][a-z0-9-]{0,49}$/;
 const capability = /^[a-z][a-zA-Z0-9_.-]{0,99}$/;
@@ -101,18 +102,8 @@ function references(config: FederationApplicationInput): string[] {
 @Injectable()
 export class FederationService {
     constructor(private readonly connection: Connection) {}
-    private queue: Promise<unknown> = Promise.resolve();
     private transaction<T>(work: (tx: EntityManager) => Promise<T>): Promise<T> {
-        const execute = () => this.connection.transaction("SERIALIZABLE", work);
-        // SQLite uses one connection; overlapping BEGINs would nest incorrectly.
-        if (this.connection.options.type !== "better-sqlite3" && this.connection.options.type !== "sqlite")
-            return execute();
-        const result = this.queue.then(execute, execute);
-        this.queue = result.then(
-            () => undefined,
-            () => undefined
-        );
-        return result;
+        return serializeSqliteTransaction(this.connection, () => this.connection.transaction("SERIALIZABLE", work));
     }
     listModules() {
         return this.connection.getRepository(FederationModuleEntity).find({ order: { key: "ASC" } });

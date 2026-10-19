@@ -80,6 +80,7 @@ class ArticleService {
     const response = await request({
       type: 'get',
       url: `/article/${id}`,
+      data: command,
       showTip: false
     });
 
@@ -96,10 +97,11 @@ class ArticleService {
    * @param {Object} options - 错误处理选项
    * @returns {Promise}
    */
-  async publish(id, options = {}) {
+  async publish(id, command, options = {}) {
     const response = await request({
       type: 'post',
       url: `/article/${id}/publish`,
+      data: command,
       showTip: false
     });
 
@@ -116,10 +118,11 @@ class ArticleService {
    * @param {Object} options - 错误处理选项
    * @returns {Promise}
    */
-  async archive(id, options = {}) {
+  async archive(id, command, options = {}) {
     const response = await request({
       type: 'post',
       url: `/article/${id}/archive`,
+      data: command,
       showTip: false
     });
 
@@ -136,10 +139,11 @@ class ArticleService {
    * @param {Object} options - 错误处理选项
    * @returns {Promise}
    */
-  async delete(id, options = {}) {
+  async delete(id, command, options = {}) {
     const response = await request({
       type: 'delete',
       url: `/article/${id}`,
+      data: command,
       showTip: false
     });
 

@@ -58,8 +58,6 @@ describe("ArticleVersionService", () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 ArticleVersionService,
-                FileCatalog,
-                StorageTransactions,
                 {
                     provide: getRepositoryToken(ArticleVersionEntity),
                     useValue: mockVersionRepository,
@@ -126,9 +124,9 @@ describe("ArticleVersionService", () => {
                 },
             };
 
-            mockVersionRepository.findOne.mockResolvedValue(mockVersion);
+            mockVersionRepository.findOne.mockResolvedValue({ ...mockVersion, article: { currentVersionId: mockVersion.isCurrent ? 1 : 2, publishedVersionId: mockVersion.status === "published" ? 1 : 2 } });
 
-            const result = await service.canDeleteVersion(1);
+            const result = await service.canDeleteVersion(1, 1);
 
             expect(result.canDelete).toBe(true);
         });
@@ -140,9 +138,9 @@ describe("ArticleVersionService", () => {
                 isCurrent: true,
             };
 
-            mockVersionRepository.findOne.mockResolvedValue(mockVersion);
+            mockVersionRepository.findOne.mockResolvedValue({ ...mockVersion, article: { currentVersionId: mockVersion.isCurrent ? 1 : 2, publishedVersionId: mockVersion.status === "published" ? 1 : 2 } });
 
-            const result = await service.canDeleteVersion(1);
+            const result = await service.canDeleteVersion(1, 1);
 
             expect(result.canDelete).toBe(false);
             expect(result.reason).toBeDefined();
@@ -158,9 +156,9 @@ describe("ArticleVersionService", () => {
                 },
             };
 
-            mockVersionRepository.findOne.mockResolvedValue(mockVersion);
+            mockVersionRepository.findOne.mockResolvedValue({ ...mockVersion, article: { currentVersionId: mockVersion.isCurrent ? 1 : 2, publishedVersionId: mockVersion.status === "published" ? 1 : 2 } });
 
-            const result = await service.canDeleteVersion(1);
+            const result = await service.canDeleteVersion(1, 1);
 
             expect(result.canDelete).toBe(false);
             expect(result.reason).toBeDefined();

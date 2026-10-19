@@ -56,36 +56,16 @@ class VersionService {
    * @param {Object} options - 错误处理选项
    * @returns {Promise}
    */
-  async revert(articleId, versionId, options = {}) {
+  async revert(articleId, versionId, command, options = {}) {
     const response = await request({
       type: 'post',
       url: `/article/${articleId}/version/${versionId}/revert`,
+      data: command,
       showTip: false
     });
 
     if (!isSuccess(response) && options.showError !== false) {
       handleApiError(response, { defaultMessage: '版本回退失败' });
-    }
-
-    return response;
-  }
-
-  /**
-   * 设置为当前版本
-   * @param {number} articleId - 文章ID
-   * @param {number} versionId - 版本ID
-   * @param {Object} options - 错误处理选项
-   * @returns {Promise}
-   */
-  async setCurrent(articleId, versionId, options = {}) {
-    const response = await request({
-      type: 'post',
-      url: `/article/${articleId}/version/${versionId}/set-current`,
-      showTip: false
-    });
-
-    if (!isSuccess(response) && options.showError !== false) {
-      handleApiError(response, { defaultMessage: '设置当前版本失败' });
     }
 
     return response;

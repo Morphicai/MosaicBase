@@ -224,6 +224,7 @@ const ArticleEditor = () => {
               <VersionPanel
                 articleId={id}
                 articleSlug={article?.slug}
+                editRevision={article?.editRevision}
                 currentVersionId={article?.currentVersionId}
                 publishedVersionId={article?.publishedVersionId}
                 category={article?.category}

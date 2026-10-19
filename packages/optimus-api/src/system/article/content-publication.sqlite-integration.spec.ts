@@ -3,6 +3,7 @@ import { Test } from "@nestjs/testing";
 import { INestApplication, ValidationPipe } from "@nestjs/common";
 import { Connection } from "typeorm";
 import request from "supertest";
+import { contentHttp } from "../../shared/testing/content-http";
 import { randomUUID, randomBytes, createHmac } from "crypto";
 import { join } from "path";
 import { tmpdir } from "os";
@@ -12,7 +13,7 @@ import { TEST_ADMIN_ACCOUNT, TEST_ADMIN_PASSWORD } from "../../shared/testing/cr
 const storageTestRoot = require("node:fs").realpathSync(require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "mosaic-test-media-")));
 
 describe("content publication and media HTTP boundary", () => {
-    let app: INestApplication, authorization: string;
+    let app: INestApplication, authorization: string, editorAuthorization: string, readerAuthorization: string;
     const file = join(tmpdir(), `morphix-content-${randomUUID()}.sqlite`);
     const keys = ["DATABASE_PROVIDER", "SQLITE_DATABASE_PATH", "NODE_ENV", "TEST_MODE", "CACHE_PROVIDER", "STORAGE_PROVIDER", "STORAGE_DATA_DIR", "MOSAIC_PREVIEW_SECRET", "JWT_SECRET", "AUTH_SECRET_ENCRYPTION_KEY", "BACKUP_ENCRYPTION_SECRET"];
     const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
@@ -27,9 +28,69 @@ describe("content publication and media HTTP boundary", () => {
         // Captcha bypass is confined to this disposable NODE_ENV=e2e app.
         const login = await request(app.getHttpServer()).post("/api/login").send({ account: TEST_ADMIN_ACCOUNT, password: TEST_ADMIN_PASSWORD,  }).expect(201);
         authorization = login.body.data.accessToken;
+        const createUser = async (account: string, perms: string[]) => {
+            const password = randomBytes(24).toString("base64url");
+            const role = await request(app.getHttpServer()).post("/api/role").set("Authorization", authorization).send({ name: account }).expect(201);
+            await request(app.getHttpServer()).put(`/api/role/${role.body.data.id}/perms`).set("Authorization", authorization).send({ menuCodes: perms }).expect(200);
+            const user = await request(app.getHttpServer()).post("/api/register").set("Authorization", authorization).send({ account, password }).expect(201);
+            await request(app.getHttpServer()).put("/api/user").set("Authorization", authorization).send({ id: String(user.body.data.id), roleIds: [String(role.body.data.id)] }).expect(200);
+            return (await request(app.getHttpServer()).post("/api/login").send({ account, password }).expect(201)).body.data.accessToken;
+        };
+        editorAuthorization = await createUser("content-editor", ["platform:content:read", "platform:content:write"]);
+        readerAuthorization = await createUser("content-reader", ["platform:content:read"]);
     }, 90000);
     afterAll(async () => { await app?.close(); require("node:fs").rmSync(storageTestRoot, { recursive: true, force: true }); for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } for (const suffix of ["", "-wal", "-shm", "-journal"]) rmSync(file + suffix, { force: true }); }, 30000);
-    const http = () => request(app.getHttpServer());
+    const http = () => contentHttp(app.getHttpServer());
+    const command = (expectedRevision: number) => ({ commandId: randomUUID(), expectedRevision });
+    const signSnapshot = (articleId: number, versionId: number, language: string) => {
+        const json = JSON.stringify({ aud: "article-preview", articleId: String(articleId), versionId, language, expiresAt: Date.now() + 60000 });
+        return Buffer.from(json).toString("base64url") + "." + createHmac("sha256", process.env.MOSAIC_PREVIEW_SECRET).update(json).digest("base64url");
+    };
+
+    it("two actual users cannot publish or overwrite another user's interleaved draft; preview stays on the signed snapshot", async () => {
+        const raw = request(app.getHttpServer());
+        const original = (await raw.post("/api/article").set("Authorization", authorization).send({ commandId: randomUUID(), title: "Two users", slug: "two-users", categoryId: 1, content: "<p>v1</p>" }).expect(201)).body.data;
+        const save = { ...command(original.editRevision), content: "<p>A v2</p>" };
+        const a = (await raw.put(`/api/article/${original.id}`).set("Authorization", authorization).send(save).expect(200)).body.data;
+        const token = signSnapshot(original.id, a.versionId, original.language);
+        const b = (await raw.put(`/api/article/${original.id}`).set("Authorization", editorAuthorization).send({ ...command(a.editRevision), content: "<p>B v3</p>" }).expect(200)).body.data;
+        const conflict = await raw.post(`/api/article/${original.id}/publish`).set("Authorization", authorization).send({ ...command(a.editRevision), versionId: a.versionId }).expect(409);
+        expect(JSON.stringify(conflict.body)).toContain("CONTENT_REVISION_CONFLICT");
+        await raw.get(`/api/public/articles/${original.id}`).expect(404);
+        const preview = await raw.get(`/api/public/articles/preview/${original.id}`).query({ token }).expect(200);
+        expect(preview.body.data.content).toBe("<p>A v2</p>");
+        await raw.get(`/api/public/articles/preview/${original.id}`).query({ token, language: original.language === "en-US" ? "zh-CN" : "en-US" }).expect(401);
+        await raw.get(`/api/public/articles/preview/${original.id + 1}`).query({ token }).expect(401);
+        const replay = await raw.put(`/api/article/${original.id}`).set("Authorization", authorization).send(save).expect(200);
+        expect(replay.body.data).toEqual(a);
+        await raw.put(`/api/article/${original.id}`).set("Authorization", editorAuthorization).send(save).expect(409);
+        await raw.put(`/api/article/${original.id}`).set("Authorization", readerAuthorization).send(save).expect(403);
+        await raw.post(`/api/article/${original.id}/publish`).set("Authorization", readerAuthorization).send({ ...command(b.editRevision), versionId: b.versionId }).expect(403);
+        await raw.post(`/api/article/${original.id}/publish`).set("Authorization", editorAuthorization).send({ ...command(b.editRevision), versionId: b.versionId }).expect(201);
+        expect((await raw.get(`/api/public/articles/${original.id}`).expect(200)).body.data.content).toBe("<p>B v3</p>");
+        const history = (await raw.get(`/api/article/${original.id}/version`).set("Authorization", authorization).expect(200)).body.data;
+        expect(history).toHaveLength(3);
+    });
+
+    it("requires explicit schedule intent and reports a removed preview snapshot instead of another draft", async () => {
+        const raw = request(app.getHttpServer());
+        const one = (await http().post("/api/article").set("Authorization", authorization).send({ title: "Removed preview", slug: "removed-preview", categoryId: 1, content: "<p>old snapshot</p>" }).expect(201)).body.data;
+        await raw.put(`/api/article/${one.id}/schedule`).set("Authorization", authorization).send(command(one.editRevision)).expect(400);
+        const two = (await raw.put(`/api/article/${one.id}`).set("Authorization", authorization).send({ ...command(one.editRevision), content: "<p>new snapshot</p>" }).expect(200)).body.data;
+        const token = signSnapshot(one.id, one.versionId, one.language);
+        await raw.delete(`/api/article/${one.id}/version/${one.versionId}`).set("Authorization", authorization).send(command(two.editRevision)).expect(200);
+        await raw.get(`/api/public/articles/preview/${one.id}`).query({ token }).expect(410);
+        expect((await raw.get(`/api/article/${one.id}`).set("Authorization", authorization).expect(200)).body.data.currentVersion.content).toBe("<p>new snapshot</p>");
+    });
+
+    it("requires explicit commands and makes draft snapshots immutable over HTTP", async () => {
+        await request(app.getHttpServer()).post("/api/article").set("Authorization", authorization).send({ title: "Missing command", categoryId: 1, content: "<p>body</p>" }).expect(400);
+        const created = await http().post("/api/article").set("Authorization", authorization).send({ title: "Immutable", slug: "immutable-http", categoryId: 1, content: "<p>snapshot</p>" }).expect(201);
+        const { id, versionId } = created.body.data;
+        await http().patch(`/api/article/${id}/version/${versionId}`).set("Authorization", authorization).send({ content: "<p>mutate</p>" }).expect(404);
+        const version = await http().get(`/api/article/${id}/version/${versionId}`).set("Authorization", authorization).expect(200);
+        expect(version.body.data.content).toBe("<p>snapshot</p>");
+    });
 
     it("built-in category configuration can be edited while identity and protected fields stay server-owned", async () => {
         const update = await http().put("/api/category/1").set("Authorization", authorization).send({ description: "Updated builtin notes", config: { maxCoverImages: 4, maxVersions: 10 } }); expect(update.status).toBe(200);
@@ -55,7 +116,7 @@ describe("content publication and media HTTP boundary", () => {
         await http().get(`/api/article/${id}`).expect(401);
         const preview = (await http().get(`/api/article/${id}`).set("Authorization", authorization).expect(200)).body.data;
         expect(preview.currentVersion.title).toBe("Private draft marker"); expect(preview.currentVersion.content).not.toMatch(/script|onclick|javascript:/i); expect(preview.currentVersion.content).toContain("safe text");
-        const sign = (articleId: string, expiresAt = Date.now() + 60000) => { const value = JSON.stringify({ articleId, expiresAt }); return Buffer.from(value).toString("base64url") + "." + createHmac("sha256", process.env.MOSAIC_PREVIEW_SECRET).update(value).digest("base64url"); };
+        const sign = (articleId: string, expiresAt = Date.now() + 60000) => { const value = JSON.stringify({ aud: "article-preview", articleId, versionId: Number(preview.currentVersionId), language: preview.language, expiresAt }); return Buffer.from(value).toString("base64url") + "." + createHmac("sha256", process.env.MOSAIC_PREVIEW_SECRET).update(value).digest("base64url"); };
         const valid = sign(String(id));
         const missing = await http().get(`/api/public/articles/preview/${id}`);
         const wrong = await http().get(`/api/public/articles/preview/${id}`).query({ token: sign("999999") });
@@ -69,7 +130,7 @@ describe("content publication and media HTTP boundary", () => {
         await http().post(`/api/article/${id}/archive`).set("Authorization", authorization).expect(201);
         await http().get(`/api/public/articles/${id}`).expect(404);
         const archived = (await http().get(`/api/article/${id}`).set("Authorization", authorization)).body.data;
-        await http().patch(`/api/article/${id}/version/${archived.publishedVersionId}`).set("Authorization", authorization).send({ content: "<p>Attempt to mutate published history</p>" }).expect(400);
+        await http().patch(`/api/article/${id}/version/${archived.publishedVersionId}`).set("Authorization", authorization).send({ content: "<p>Attempt to mutate published history</p>" }).expect(404);
     });
 
     it("returns conflicts for occupied slugs without replacing an article", async () => {

@@ -1,3 +1,4 @@
+import { databaseTransaction } from "../../shared/database/transaction";
 import { supabaseGoogleConfig } from "./providers/supabase-google.provider";
 import { betterAuthMethodConfig } from './providers/better-auth-oidc.provider';
 import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
@@ -130,7 +131,7 @@ export class AuthControlPlaneService {
             enabled: true,
         });
         let mutation: Awaited<ReturnType<AuthCredentialService["storeForConnection"]>> | undefined;
-        const row = dto.runtimeSecret ? await this.connections.manager.transaction(async manager => {
+        const row = dto.runtimeSecret ? await databaseTransaction(this.connections.manager, async manager => {
             mutation = await this.credentials.storeForConnection(manager, null, dto.runtimeSecret, actorId);
             input.credentialRef = mutation.metadata.credentialRef; input.credentialVersion = mutation.metadata.version;
             return manager.getRepository(AuthConnectionEntity).save(input);
@@ -304,7 +305,7 @@ export class AuthControlPlaneService {
         let mutation: Awaited<ReturnType<AuthCredentialService["storeForConnection"]>> | undefined;
         let saved: AuthConnectionEntity;
         if (dto.runtimeSecret !== undefined) {
-            saved = await this.connections.manager.transaction(async (manager) => {
+            saved = await databaseTransaction(this.connections.manager, async (manager) => {
                 mutation = await this.credentials.storeForConnection(manager, updated.credentialRef, dto.runtimeSecret, actorId);
                 updated.credentialRef = mutation.metadata.credentialRef;
                 updated.credentialVersion = mutation.metadata.version;

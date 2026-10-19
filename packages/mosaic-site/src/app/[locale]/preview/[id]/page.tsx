@@ -7,6 +7,7 @@ import { buildPageMetadata } from '../../../../lib/seo';
 import { uiText } from '../../../../lib/ui-text';
 
 export const metadata: Metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" };
+export const dynamic = 'force-dynamic';
 
 /**
  * 授权预览页：草稿/当前版本（M4）。
@@ -28,10 +29,14 @@ export default async function PreviewPage({
   const site = await getEnabledSite(locale);
   if (!site) notFound();
 
-  const article = await withPublicSdk('content.articles', sdk => sdk.getPreview(id, token, locale));
-  if (!article) notFound();
-
   const text = uiText(locale);
+  const article = await withPublicSdk('content.articles', sdk => sdk.getPreview(id, token, locale)).catch(error => {
+    if ((error as { status?: number }).status === 410) return 'removed' as const;
+    throw error;
+  });
+  if (!article) notFound();
+  if (article === 'removed') return <main className="mx-auto max-w-2xl px-6 py-24"><p role="status" className="text-sm text-muted-foreground">{text.previewRemoved}</p></main>;
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="border-b bg-amber-50 px-4 py-2 text-center text-xs text-amber-800">

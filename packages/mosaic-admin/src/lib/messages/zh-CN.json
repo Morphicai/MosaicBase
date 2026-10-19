@@ -709,7 +709,19 @@
     "admin.media.uploadconflict": "同一操作的请求内容不同，请重新选择文件作为新上传。",
     "admin.media.newupload": "作为新上传重新选择",
     "admin.media.retryreset": "重试选择已清空。服务器上的待处理操作仍可在存储工作区查看。",
-    "admin.media.writerejected": "存储服务拒绝写入，请联系管理员检查权限或凭据后作为新上传重试。"
+    "admin.media.writerejected": "存储服务拒绝写入，请联系管理员检查权限或凭据后作为新上传重试。",
+    "admin.content.resultremoved": "提交已完成，但该内容或版本随后已被删除。请返回文章列表核对。",
+    "admin.content.conflict": "服务器已有更新，你的输入已保留。请比较最新内容后再决定。",
+    "admin.content.slugconflict": "该语言下的 URL 标识已被使用，请修改后重试。",
+    "admin.content.createunconfirmed": "创建结果尚未确认。当前内容已锁定，请重试原提交以核对结果，避免重复创建。",
+    "admin.content.comparelatest": "比较服务器最新内容",
+    "admin.content.comparetitle": "比较编辑内容",
+    "admin.content.comparehint": "原输入保持不变，可复制需要保留的内容；只有明确采用后才替换表单。",
+    "admin.content.yourinput": "你的输入",
+    "admin.content.serverinput": "服务器最新内容",
+    "admin.content.revision": "服务器修订：{value}",
+    "admin.content.keepinput": "保留我的输入",
+    "admin.content.adoptserver": "采用服务器版本"
   },
   "federationUi": {
     "description": "登记能力模块并为各应用选择实现。保存不会修改已经运行的消费者。",

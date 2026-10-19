@@ -1,3 +1,4 @@
+import { databaseTransaction } from "../../shared/database/transaction";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
@@ -40,13 +41,13 @@ export class AuthCredentialService {
     ) {}
 
     async create(payload: unknown, actorId?: string): Promise<AuthCredentialMetadata> {
-        const mutation = await this.credentials.manager.transaction((manager) => this.storeForConnection(manager, null, payload, actorId));
+        const mutation = await databaseTransaction(this.credentials.manager, (manager) => this.storeForConnection(manager, null, payload, actorId));
         await this.recordMutation(mutation, actorId);
         return mutation.metadata;
     }
 
     async rotate(credentialRef: string, payload: unknown, actorId?: string): Promise<AuthCredentialMetadata> {
-        const mutation = await this.credentials.manager.transaction((manager) => this.storeForConnection(manager, credentialRef, payload, actorId));
+        const mutation = await databaseTransaction(this.credentials.manager, (manager) => this.storeForConnection(manager, credentialRef, payload, actorId));
         await this.recordMutation(mutation, actorId);
         return mutation.metadata;
     }

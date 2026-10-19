@@ -1,3 +1,4 @@
+import { databaseTransaction } from "../../shared/database/transaction";
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
@@ -46,7 +47,7 @@ export class ContactService extends Nodemailer {
             email,
             phoneNum,
         });
-        const result = await getManager().transaction((transactionalEntityManager) => {
+        const result = await databaseTransaction(getManager(), (transactionalEntityManager) => {
             return transactionalEntityManager.save<ContactEntity>(bizData);
         });
         if (!result) {
@@ -88,7 +89,7 @@ export class ContactService extends Nodemailer {
             source: "contact",
             type: "array",
         });
-        const result = await getManager().transaction((transactionalEntityManager) => {
+        const result = await databaseTransaction(getManager(), (transactionalEntityManager) => {
             return transactionalEntityManager.save<FeedbackEntity>(bizData);
         });
         if (!result) {

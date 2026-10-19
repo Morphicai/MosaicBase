@@ -20,6 +20,8 @@ import { ArticleVersionEntity } from "../../article-version/entities/article-ver
 @Index("idx_article_language", ["language"])
 @Index("idx_article_translation_group", ["translationGroup"])
 export class ArticleEntity {
+    @Column({ type: "int", name: "edit_revision", default: 1 })
+    public editRevision: number;
     @ApiProperty({ description: "文章ID" })
     @PrimaryGeneratedColumn({ type: "bigint" })
     public id: number;

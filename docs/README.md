@@ -13,6 +13,7 @@
 | 默认无Redis或启用Redis | [普通缓存、数据库认证状态与可选Redis](CACHE.md) |
 | 从零安装并创建管理员 | [自部署](SELF_HOSTING.md) → Setup → 发布内容与媒体 |
 | 在本地修改项目 | [开发入口](../README.md#开发入口) → [环境配置](ENVIRONMENT.md) → [贡献规则](../CONTRIBUTING.md) |
+| 安全编辑和发布文章 | [修订、快照、冲突与授权预览](CONTENT.md) |
 | 使用内容、词条与身份能力 | [SDK选择与真实安装来源](SDK.md) → 对应包README及可编译示例 |
 | 开发独立应用 | [应用边界](APPLICATIONS.md) → [Notes参考](../examples/mosaic-notes/README.md) → [应用开发Skill](../.agents/skills/mosaic-app-development/SKILL.md) |
 | 了解部署和安全限制 | [基础设施支持矩阵](INFRASTRUCTURE.md) → [安全边界](SECURITY_MODEL.md) |
@@ -30,6 +31,7 @@
 
 - [首个 Public Build 需求与整体任务进度](PUBLIC_BUILD_REQUIREMENTS.md)：首版范围、验收主场景与唯一总进度表，区分实现、模块验收和候选发布。
 - [后台实现与验证清单](public-build/ADMIN_FUNCTION_VERIFICATION.md)：真实工作区实现了什么，哪些是浏览器/API/fixture证据，哪些未验证或未实现。
+- [业务改进方案与调研](public-build/BUSINESS_IMPROVEMENT_PLAN.md)：内容安全、配置/导入、T17外部交付、管理会话及应用运维的五份实施Spec及顺序。
 - [执行计划](public-build/EXECUTION_PLAN.md)：从现在到公开发布要做什么、按什么顺序、哪些需要人决定。
 - [现状总览](public-build/CURRENT_STATE.md)：当前main能力和边界，不以旧基线快照描述后续交付。
 - [Mosaic Base Admin](../packages/mosaic-admin/README.md)：新后台真实页面、运行与接入说明，8090入口。

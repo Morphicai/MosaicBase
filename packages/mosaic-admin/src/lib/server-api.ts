@@ -82,7 +82,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       requirePerm(user, READ);
       return json(await articleList(token!, new URL(request.url).searchParams));
     }
-    const artMatch = /^articles\/([\w-]+)(\/(publish|archive))?$/.exec(route);
+    const artMatch = /^articles\/([1-9][0-9]*)(\/(publish|archive))?$/.exec(route);
     if (artMatch && method === "GET" && !artMatch[3]) {
       requirePerm(user, READ);
       return json(await articleDetail(token!, artMatch[1]));
@@ -207,8 +207,8 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       return json(await mediaRemove(token!, mediaMatch[1]));
     }
 
-    // 需要 JSON body 的动作：POST（非发布/归档/上传）、PUT。publish/archive/DELETE 可空 body
-    const needsJson = method === "PUT" || (method === "POST" && !/publish|archive/.test(route));
+    // Content lifecycle commands now carry the same explicit preconditions as saves.
+    const needsJson = method === "PUT" || method === "POST";
     const body = (method === "DELETE" || !needsJson) ? {} : (assertJson(request), await readBody(request));
 
     if (route === "me" && method === "PUT") {
@@ -231,7 +231,7 @@ export async function handleApi(request: Request, route: string): Promise<Respon
 
     if (route === "articles" && method === "POST") {
       requirePerm(user, WRITE);
-      const input = parseArticleInput(body) as import("./contracts").ArticleInput;
+      const input = { ...parseArticleInput(body), ...contentCommand(body, false) } as import("./contracts").ArticleInput & { commandId: string };
       return json(await articleCreate(token!, input));
     }
     const translationMatch = /^articles\/(\d+)\/translations$/.exec(route);
@@ -239,31 +239,34 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       requirePerm(user, WRITE);
       const language = typeof body.language === "string" ? body.language.trim() : "";
       if (!/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(language)) throw new CoreError("validation", 400);
-      return json(await articleCreateTranslation(token!, translationMatch[1], language));
+      return json(await articleCreateTranslation(token!, translationMatch[1], language, contentCommand(body, false).commandId, positiveVersion(body.sourceVersionId)));
     }
     if (artMatch && !artMatch[3] && method === "PUT") {
       requirePerm(user, WRITE);
-      const input = parseArticleInput(body, true);
+      const input = { ...parseArticleInput(body, true), ...contentCommand(body) };
       return json(await articleUpdate(token!, artMatch[1], input));
     }
     if (route === "preview-link" && method === "POST") {
       requirePerm(user, READ);
       const articleId = typeof body.articleId === "string" || typeof body.articleId === "number" ? String(body.articleId) : "";
-      if (!articleId) throw new CoreError("validation", 400);
+      if (!/^[1-9][0-9]*$/.test(articleId)) throw new CoreError("validation", 400);
+      if (!Number.isSafeInteger(body.versionId) || Number(body.versionId) < 1) throw new CoreError("validation", 400);
       const article = await articleDetail(token!, articleId);
+      // Only a version belonging to this article may be signed; it need not still be current.
+      await core(`article/${articleId}/version/${body.versionId}`, token!);
       const base = new URL(process.env.MOSAIC_PORTAL_PUBLIC_URL || "http://localhost:8086");
       if (!["http:", "https:"].includes(base.protocol) || base.username || base.password || base.pathname !== "/" || base.search || base.hash) throw new CoreError("unavailable");
       const url = new URL(`/${article.language}/preview/${encodeURIComponent(articleId)}`, base);
-      url.searchParams.set("token", createPreviewToken(articleId));
+      url.searchParams.set("token", createPreviewToken(articleId, body.versionId as number, article.language));
       return json({ url: url.toString() });
     }
     if (artMatch && artMatch[3] === "publish" && method === "POST") {
       requirePerm(user, WRITE);
-      return json(await articlePublish(token!, artMatch[1]));
+      return json(await articlePublish(token!, artMatch[1], { ...contentCommand(body), versionId: positiveVersion(body.versionId) }));
     }
     if (artMatch && artMatch[3] === "archive" && method === "POST") {
       requirePerm(user, WRITE);
-      return json(await articleArchive(token!, artMatch[1]));
+      return json(await articleArchive(token!, artMatch[1], contentCommand(body)));
     }
     if (route === "categories" && method === "POST") {
       requirePerm(user, WRITE);
@@ -509,7 +512,7 @@ function parseArticleInput(body: Record<string, unknown>, partial = false): Part
     if (typeof body[k] === "string") input[k] = (body[k] as string).trim();
   }
   if (typeof body.categoryId === "number" && Number.isFinite(body.categoryId) && body.categoryId > 0) input.categoryId = Math.floor(body.categoryId);
-  if (typeof body.language === "string" && ["zh-CN", "en-US"].includes(body.language)) input.language = body.language;
+  if (typeof body.language === "string" && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(body.language)) input.language = body.language;
   if (Array.isArray(body.coverImages)) input.coverImages = body.coverImages.filter((x: unknown) => typeof x === "string") as string[];
   if (typeof body.sortWeight === "number" && Number.isFinite(body.sortWeight)) input.sortWeight = Math.max(0, Math.min(999, Math.floor(body.sortWeight)));
   if (body.scheduledAt === null) input.scheduledAt = null;
@@ -520,4 +523,14 @@ function parseArticleInput(body: Record<string, unknown>, partial = false): Part
     if (typeof input.categoryId !== "number" || !input.categoryId) throw new CoreError("validation", 400);
   }
   return input as Partial<import("./contracts").ArticleInput>;
+}
+
+function contentCommand(body: Record<string, unknown>, revision = true): import("./contracts").ContentCommand {
+  if (typeof body.commandId !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(body.commandId)) throw new CoreError("validation", 400);
+  if (revision && (!Number.isSafeInteger(body.expectedRevision) || Number(body.expectedRevision) < 1)) throw new CoreError("validation", 400);
+  return { commandId: body.commandId, ...(revision ? { expectedRevision: Number(body.expectedRevision) } : {}) } as import("./contracts").ContentCommand;
+}
+function positiveVersion(value: unknown): number {
+  if (!Number.isSafeInteger(value) || Number(value) < 1) throw new CoreError("validation", 400);
+  return Number(value);
 }

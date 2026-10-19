@@ -57,7 +57,8 @@ before(async()=>{
     if(route==="/api/user" && req.method==="PUT"){userWrite=JSON.parse(Buffer.concat(chunks).toString());return ok(null);}
     if(route==="/api/register"){userWrite=JSON.parse(Buffer.concat(chunks).toString());return ok({id:"51",...userWrite});}
     if(route==="/api/user/password/reset/51")return ok({temporaryPassword:"fixture-temporary-value"});
-    if(route==="/api/article/9")return ok({id:9,language:"en-US",title:"Preview source",currentVersion:{title:"Draft preview",slug:"preview"}});
+    if(route==="/api/article/9/version/11")return ok({id:11,articleId:9});
+    if(route==="/api/article/9")return ok({id:9,language:"en-US",title:"Preview source",editRevision:1,currentVersionId:11,currentVersion:{id:11,title:"Draft preview",publicationMeta:{slug:"preview",categoryId:1}}});
     if(route==="/api/article"){articleCalls++;lastQuery=req.url!;return ok({items:[{id:"1",slug:"fixture",status:"draft",language:"zh-CN",currentVersion:{title:"From Core"}}],total:1,page:1,pageSize:10,totalPages:1});}
     if(route==="/api/system/services")return ok([{key:"mosaic-admin",builtin:true,name:"Admin",baseUrl:"http://test"}]);
     if(route==="/api/system/services/status")return ok([]);
@@ -313,7 +314,7 @@ test("preview links use the runtime public origin and actual article language in
   const original=process.env.MOSAIC_PORTAL_PUBLIC_URL;
   try {
     process.env.MOSAIC_PORTAL_PUBLIC_URL="http://preview-one.test:9800";
-    const options={method:"POST",headers:{Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,Cookie:SESSION_COOKIE+"="+token,"Content-Type":"application/json"},body:JSON.stringify({articleId:"9"})};
+    const options={method:"POST",headers:{Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,Cookie:SESSION_COOKIE+"="+token,"Content-Type":"application/json"},body:JSON.stringify({articleId:"9",versionId:11})};
     const first=await fetch(url+"/api/preview-link",options);assert.equal(first.status,200);const data=await first.json();
     assert.equal(new URL(data.url).origin,"http://preview-one.test:9800");assert.equal(new URL(data.url).pathname,"/en-US/preview/9");assert(new URL(data.url).searchParams.get("token"));assert.equal(data.token,undefined);
     process.env.MOSAIC_PORTAL_PUBLIC_URL="https://preview-two.test";const second=await(await fetch(url+"/api/preview-link",options)).json();assert.equal(new URL(second.url).origin,"https://preview-two.test");

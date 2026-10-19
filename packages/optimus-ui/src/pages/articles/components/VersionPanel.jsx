@@ -24,6 +24,7 @@ const VersionPanel = ({
   articleSlug,
   currentVersionId,
   publishedVersionId,
+  editRevision,
   category,
   onRevertSuccess,
   onPublishSuccess
@@ -58,6 +59,7 @@ const VersionPanel = ({
 
   // 回退到指定版本
   const handleRevert = (versionId) => {
+    const command = { commandId: crypto.randomUUID(), expectedRevision: editRevision };
     Modal.confirm({
       title: '确认回退',
       content: '确定要回退到此版本吗？这将创建一个新版本。',
@@ -65,7 +67,7 @@ const VersionPanel = ({
       cancelText: '取消',
       onOk: async () => {
         try {
-          const response = await VersionService.revert(articleId, versionId);
+          const response = await VersionService.revert(articleId, versionId, command);
           if (response.success) {
             message.success('回退成功');
             await loadVersions();
@@ -85,22 +87,22 @@ const VersionPanel = ({
 
   // 发布指定版本
   const handlePublish = (versionId) => {
+    const restoreCommand = { commandId: crypto.randomUUID(), expectedRevision: editRevision };
+    const publishCommandId = crypto.randomUUID();
+    let saved = Number(versionId) === Number(currentVersionId) ? { editRevision, versionId } : null;
     Modal.confirm({
       title: '确认发布',
-      content: '确定要发布此版本吗？这将把该版本设为当前版本并发布。',
+      content: '确定要发布此版本吗？历史内容会复制为新快照，然后发布该快照。',
       okText: '确定',
       cancelText: '取消',
       onOk: async () => {
         try {
-          // 先将版本设为当前版本
-          const setCurrentResponse = await VersionService.setCurrent(articleId, versionId);
-          if (!setCurrentResponse.success) {
-            message.error(setCurrentResponse.msg || '设置当前版本失败');
-            return;
+          if (!saved) {
+            const restored = await VersionService.revert(articleId, versionId, restoreCommand);
+            if (!restored.success) { message.error(restored.msg || '版本恢复失败'); return; }
+            saved = restored.data;
           }
-
-          // 然后发布文章（发布当前版本）
-          const publishResponse = await ArticleService.publish(articleId);
+          const publishResponse = await ArticleService.publish(articleId, { commandId: publishCommandId, expectedRevision: saved.editRevision, versionId: saved.versionId });
           if (publishResponse.success) {
             message.success('发布成功');
             await loadVersions();

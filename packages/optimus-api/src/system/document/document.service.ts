@@ -1,3 +1,4 @@
+import { databaseTransaction } from "../../shared/database/transaction";
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, getConnection, getManager, EntityManager } from "typeorm";
@@ -58,7 +59,7 @@ export class DocumentService {
             userId,
         });
 
-        const result = await getManager().transaction(async (transactionalEntityManager: EntityManager) => {
+        const result = await databaseTransaction(getManager(), async (transactionalEntityManager: EntityManager) => {
             const documentIns = await transactionalEntityManager.save<DocumentEntity>(bizData);
             await createdocumentPermsInTransaction(transactionalEntityManager, documentIns.id, documentParams);
             return documentIns;
@@ -99,7 +100,7 @@ export class DocumentService {
         type && (where.type = type);
 
         // 开启事务
-        const result = await getManager().transaction(async (manager: EntityManager) => {
+        const result = await databaseTransaction(getManager(), async (manager: EntityManager) => {
             const [list = [], count = 0] = await manager.findAndCount<DocumentEntity>(DocumentEntity, {
                 skip: size * page,
                 take: size,
@@ -193,7 +194,7 @@ export class DocumentService {
     }
 
     async remove(id: number): Promise<ResultData> {
-        const done = await getManager().transaction(async (manager) => {
+        const done = await databaseTransaction(getManager(), async (manager) => {
             await manager.delete(DocumentEntity, { id });
             await manager.delete(DocumentPermEntity, { documentId: id });
             return true;
@@ -236,7 +237,7 @@ export class DocumentService {
             }
         }
         // 开启事务
-        const result = await getManager().transaction(async (manager: EntityManager) => {
+        const result = await databaseTransaction(getManager(), async (manager: EntityManager) => {
             const documentIns = await manager.save<DocumentEntity>(
                 plainToClass(DocumentEntity, {
                     ...docDtoFromDB,

@@ -1,3 +1,4 @@
+import { databaseTransaction } from "../../shared/database/transaction";
 import { Injectable, ForbiddenException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, getManager, Transaction, EntityManager, TransactionManager, getConnection } from "typeorm";
@@ -49,7 +50,7 @@ export class RoleService {
      */
     async create(dto: CreateRoleDto): Promise<ResultData> {
         const role = plainToClass(RoleEntity, dto);
-        const res = await getManager().transaction(async (transactionalEntityManager) => {
+        const res = await databaseTransaction(getManager(), async (transactionalEntityManager) => {
             return await transactionalEntityManager.save<RoleEntity>(plainToClass(RoleEntity, role));
         });
         if (!res) {
@@ -63,7 +64,7 @@ export class RoleService {
         if (!currentRole) {
             return ResultData.fail(AppHttpCode.ROLE_NOT_FOUND, "当前角色不存在或已被删除");
         }
-        const { affected } = await getManager().transaction(async (transactionalEntityManager) => {
+        const { affected } = await databaseTransaction(getManager(), async (transactionalEntityManager) => {
             const newRole = Object.assign({}, currentRole);
             if (dto.name) {
                 newRole.name = dto.name;
@@ -151,7 +152,7 @@ export class RoleService {
             }
         }
 
-        await getManager().transaction(async (manager) => {
+        await databaseTransaction(getManager(), async (manager) => {
             await manager.delete(RoleMenuEntity, { roleId });
             if (menuCodes.length) {
                 await manager.save(
@@ -256,7 +257,7 @@ export class RoleService {
         if (existingBindUser) {
             return ResultData.fail(AppHttpCode.ROLE_NOT_DEL, "当前角色还有绑定的用户，需要解除关联后删除");
         }
-        const { affected } = await getManager().transaction(async (transactionalEntityManager) => {
+        const { affected } = await databaseTransaction(getManager(), async (transactionalEntityManager) => {
             // 删除 role - menu 关系
             await transactionalEntityManager.delete(RoleMenuEntity, {
                 roleId: id,
@@ -358,7 +359,7 @@ export class RoleService {
         }
 
         try {
-            const result = await getManager().transaction(async (manager) => {
+            const result = await databaseTransaction(getManager(), async (manager) => {
                 const leaders = dto.leaders.map((userId) => {
                     const leaderIns = new RoleLeaderEntity();
                     leaderIns.roleId = dto.roleId;

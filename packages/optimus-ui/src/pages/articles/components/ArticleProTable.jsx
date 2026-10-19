@@ -16,6 +16,12 @@ import { useCategories } from '../../../shared/contexts/CategoryContext';
 const ArticleProTable = ({ categoryId = null, showCategoryFilter = true }) => {
   const navigate = useNavigate();
   const actionRef = useRef();
+  const commands = useRef(new Map());
+  const command = (kind, record) => {
+    const key = `${kind}:${record.id}:${record.editRevision}`;
+    if (!commands.current.has(key)) commands.current.set(key, crypto.randomUUID());
+    return { commandId: commands.current.get(key), expectedRevision: record.editRevision, ...(kind === "publish" ? { versionId: Number(record.currentVersionId) } : {}) };
+  };
   const { categories } = useCategories();
 
   // 扁平化分类树
@@ -50,7 +56,7 @@ const ArticleProTable = ({ categoryId = null, showCategoryFilter = true }) => {
   // 处理发布
   const handlePublish = async (record) => {
     try {
-      const response = await ArticleService.publish(record.id);
+      const response = await ArticleService.publish(record.id, command("publish", record));
       if (response.success) {
         message.success('文章发布成功');
         actionRef.current?.reload();
@@ -66,7 +72,7 @@ const ArticleProTable = ({ categoryId = null, showCategoryFilter = true }) => {
   // 处理归档
   const handleArchive = async (record) => {
     try {
-      const response = await ArticleService.archive(record.id);
+      const response = await ArticleService.archive(record.id, command("archive", record));
       if (response.success) {
         message.success('文章归档成功');
         actionRef.current?.reload();
@@ -82,7 +88,7 @@ const ArticleProTable = ({ categoryId = null, showCategoryFilter = true }) => {
   // 处理删除
   const handleDelete = async (record) => {
     try {
-      const response = await ArticleService.delete(record.id);
+      const response = await ArticleService.delete(record.id, command("delete", record));
       if (response.success) {
         message.success('文章删除成功');
         actionRef.current?.reload();

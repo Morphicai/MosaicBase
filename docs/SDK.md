@@ -17,6 +17,8 @@ Mosaic Shell按[架构](../openspec/changes/archive/2026-10-17-headless-capabili
 
 ## 构建与验证
 
+文章的管理写协议、冲突处理和固定快照预览见[内容指南](CONTENT.md)；公开ArticleSDK仍只读已发布投影。
+
 文件业务通过现有媒体API与用户委托上传接口访问，无需按RustFS、R2、Supabase、AWS S3或TOS引入浏览器存储SDK。连接、凭据和上传用途规则由Core管理，公开/私有与文章引用规则保持平台统一。`platform-client.uploadFile`显式重试复用同一`uploadId`，只接受实际用户身份；返回确认后的连接身份和认证`contentUrl`，私有字节由`downloadFile`读取。调用方不提交厂商、桶或物理对象键；变量、服务边界和云端待验范围见[文件存储](STORAGE.md)。
 
 使用仓库锁定的Node/pnpm，安装依赖后构建需要的包及其workspace依赖。完整命令与环境区分位于Portal的`/docs/sdk`；现有包的README及导出类型描述精确接口。[参考站点](../packages/mosaic-site/README.md)展示真实消费，[应用接入](APPLICATIONS.md)说明已交付扩展边界。

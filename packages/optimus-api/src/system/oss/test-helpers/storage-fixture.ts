@@ -7,6 +7,7 @@ import { join } from "path";
 import { createConnection } from "typeorm";
 import { OssEntity } from "../oss.entity";
 import { STORAGE_ENTITIES } from "../storage.entity";
+import { ContentWriteReceipt } from "../../article/entities/content-write-receipt.entity";
 import { ArticleEntity } from "../../article/entities/article.entity";
 import { ArticleVersionEntity } from "../../article-version/entities/article-version.entity";
 import { CategoryEntity } from "../../category/entities/category.entity";
@@ -25,7 +26,7 @@ export async function storageFixture(bootstrap = true, databaseFile?: string) {
     const previous = Object.fromEntries(["STORAGE_PROVIDER", "STORAGE_DATA_DIR", "MOSAIC_STORAGE_LOCAL_ROOTS"].map(key => [key, process.env[key]]));
     process.env.STORAGE_PROVIDER = "local"; process.env.STORAGE_DATA_DIR = directory; delete process.env.MOSAIC_STORAGE_LOCAL_ROOTS;
     const history = readdirSync(join(__dirname, "../../../migrations")).filter(name => /^\d{13}-.+\.ts$/.test(name)).sort().flatMap(name => Object.values(require(join(__dirname, "../../../migrations", name)))) as any[];
-    const db = await createConnection({ name: randomUUID(), type: "better-sqlite3", database: databaseFile || ":memory:", synchronize: false, migrations: history, entities: [...STORAGE_ENTITIES, OssEntity, ArticleEntity, ArticleVersionEntity, CategoryEntity, SiteEntity] });
+    const db = await createConnection({ name: randomUUID(), type: "better-sqlite3", database: databaseFile || ":memory:", synchronize: false, migrations: history, entities: [...STORAGE_ENTITIES, OssEntity, ContentWriteReceipt, ArticleEntity, ArticleVersionEntity, CategoryEntity, SiteEntity] });
     await db.runMigrations();
     const tx = new StorageTransactions(db), credentials = new StorageCredentialService(), registry = new StorageRegistry(db, credentials);
     const configuration = new StorageConfigurationService(db, tx, credentials, registry), catalog = new FileCatalog(db), operations = new StorageOperationService(db, tx, registry), files = new FileService(db, tx, configuration, registry, catalog, operations), inventory = new StorageInventoryService(db, tx, registry);

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { message } from 'antd';
 import ArticleService from '../../../services/ArticleService';
 import VersionService from '../../../services/VersionService';
@@ -30,6 +30,17 @@ const useArticleEditor = (articleId) => {
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
 
+  const baseline = useRef(null);
+  const knownId = useRef(articleId);
+  const commands = useRef(new Map());
+  const unknownCreate = useRef(false);
+  const command = (kind, intent) => {
+    const key = JSON.stringify(intent);
+    let previous = commands.current.get(kind);
+    if (!previous || previous.key !== key) { previous = { key, commandId: crypto.randomUUID() }; commands.current.set(kind, previous); }
+    return { ...intent, commandId: previous.commandId };
+  };
+
   // 加载版本列表
   const loadVersions = useCallback(async () => {
     if (!articleId) return;
@@ -37,7 +48,7 @@ const useArticleEditor = (articleId) => {
     try {
       const response = await VersionService.list(articleId);
       if (response.success && response.data) {
-        setVersions(response.data.items || []);
+        setVersions(Array.isArray(response.data) ? response.data : []);
       }
     } catch (error) {
       console.error('加载版本列表失败:', error);
@@ -53,12 +64,15 @@ const useArticleEditor = (articleId) => {
       const response = await ArticleService.getById(articleId);
       if (response.success && response.data) {
         const articleData = response.data;
+        baseline.current = { expectedRevision: articleData.editRevision, versionId: Number(articleData.currentVersionId) };
+        knownId.current = articleData.id;
         const formData = {
           title: articleData.currentVersion?.title || '',
           summary: articleData.currentVersion?.summary || '',
           content: articleData.currentVersion?.content || '',
-          categoryId: articleData.categoryId,
-          slug: articleData.slug || '',
+          categoryId: articleData.currentVersion?.publicationMeta?.categoryId ?? articleData.categoryId,
+          slug: articleData.currentVersion?.publicationMeta?.slug || articleData.slug || '',
+          editRevision: articleData.editRevision,
           coverImages: articleData.currentVersion?.coverImages || [],
           sortWeight: articleData.currentVersion?.sortWeight || 0,
           seoTitle: articleData.currentVersion?.seoTitle || '',
@@ -86,12 +100,13 @@ const useArticleEditor = (articleId) => {
 
   // 处理字段变更
   const handleFieldChange = useCallback((field, value) => {
+    if (saving || unknownCreate.current) return;
     setArticle(prev => {
       const newArticle = { ...prev, [field]: value };
       return newArticle;
     });
     setIsDirty(true);
-  }, []);
+  }, [saving]);
 
   // 表单验证
   const validateForm = useCallback(() => {
@@ -165,15 +180,18 @@ const useArticleEditor = (articleId) => {
       };
 
       let response;
-      if (articleId) {
-        // 更新文章
-        response = await ArticleService.update(articleId, payload);
+      if (knownId.current) {
+        response = await ArticleService.update(knownId.current, command("save", { ...payload, expectedRevision: baseline.current.expectedRevision }));
       } else {
         // 创建文章
-        response = await ArticleService.create(payload);
+        response = await ArticleService.create(command("create", payload));
+        unknownCreate.current = !response.success && (response.code === -100 || response.code >= 500);
       }
 
       if (response.success) {
+        knownId.current = response.data.id;
+        baseline.current = { expectedRevision: response.data.editRevision, versionId: response.data.versionId };
+        setArticle(value => ({ ...value, editRevision: response.data.editRevision, currentVersionId: response.data.versionId }));
         setIsDirty(false);
         setOriginalArticle(article);
         
@@ -200,10 +218,10 @@ const useArticleEditor = (articleId) => {
   const handlePublish = useCallback(async () => {
     setSaving(true);
     try {
-      let targetArticleId = articleId;
+      let targetArticleId = knownId.current;
 
       // 如果是新建文章，先保存
-      if (!articleId) {
+      if (!knownId.current) {
         const savedArticle = await handleSaveDraft();
         if (!savedArticle) {
           setSaving(false);
@@ -222,7 +240,8 @@ const useArticleEditor = (articleId) => {
       }
 
       // 发布文章（将当前版本设为已发布版本）
-      const response = await ArticleService.publish(targetArticleId);
+      const response = await ArticleService.publish(targetArticleId, command("publish", baseline.current));
+      if (response.success) baseline.current = { expectedRevision: response.data.editRevision, versionId: response.data.versionId };
       if (response.success) {
         setIsDirty(false);
         return response.data;

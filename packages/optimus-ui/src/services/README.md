@@ -23,9 +23,9 @@
 - `create(data, options)` - 创建文章
 - `update(id, data, options)` - 更新文章
 - `getById(id, options)` - 获取文章详情
-- `publish(id, options)` - 发布文章
-- `archive(id, options)` - 归档文章
-- `delete(id, options)` - 删除文章
+- `publish(id, command, options)` - 发布文章
+- `archive(id, command, options)` - 归档文章
+- `delete(id, command, options)` - 删除文章
 - `search(keyword, params, options)` - 搜索文章
 - `getStats(params, options)` - 获取统计信息
 
@@ -51,8 +51,7 @@
 
 - `list(articleId, params, options)` - 获取版本列表
 - `getById(articleId, versionId, options)` - 获取版本详情
-- `revert(articleId, versionId, options)` - 回退版本
-- `setCurrent(articleId, versionId, options)` - 把该版本设为当前版本（`POST /article/:articleId/version/:versionId/set-current`）
+- `revert(articleId, versionId, command, options)` - 回退版本
 - `compare(articleId, versionId1, versionId2, options)` - 比较版本
 - `getStats(articleId, options)` - 获取版本统计
 
@@ -125,8 +124,9 @@ function ArticleList() {
     // 错误已自动处理，无需额外代码
   };
 
-  const handleDelete = async (id) => {
-    const response = await ArticleService.delete(id);
+  const handleDelete = async (article) => {
+    const command = { commandId: crypto.randomUUID(), expectedRevision: article.editRevision };
+    const response = await ArticleService.delete(article.id, command);
     
     if (response.success) {
       message.success('删除成功');
@@ -231,7 +231,7 @@ handleBatchErrors(errors);
 
 3. **在需要自定义错误处理时禁用自动提示**
    ```javascript
-   const response = await ArticleService.delete(id, { showError: false });
+   const response = await ArticleService.delete(article.id, command, { showError: false });
    if (!response.success) {
      // 自定义错误处理
    }
@@ -241,7 +241,7 @@ handleBatchErrors(errors);
    ```javascript
    import { ERROR_CODES } from '@/constants/errorCodes';
    
-   const response = await ArticleService.publish(id);
+   const response = await ArticleService.publish(article.id, { commandId: crypto.randomUUID(), expectedRevision: article.editRevision, versionId: Number(article.currentVersionId) });
    if (!response.success) {
      if (response.code === ERROR_CODES.ARTICLE_ALREADY_PUBLISHED) {
        message.warning('文章已经发布过了');

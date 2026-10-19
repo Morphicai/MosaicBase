@@ -1,7 +1,7 @@
 {
   "counts": {
-    "total": 319,
-    "admin": 165,
+    "total": 315,
+    "admin": 161,
     "codes": 41
   },
   "endpoints": [
@@ -35,10 +35,6 @@
     },
     {
       "endpoint": "optimus-api DELETE /article/:id/permanent",
-      "code": "platform:content:write"
-    },
-    {
-      "endpoint": "optimus-api DELETE /article/:id/schedule",
       "code": "platform:content:write"
     },
     {
@@ -346,23 +342,11 @@
       "code": "platform:user:read"
     },
     {
-      "endpoint": "optimus-api PATCH /article/:articleId/version/:versionId",
-      "code": "platform:content:write"
-    },
-    {
       "endpoint": "optimus-api POST /ai/assist",
       "code": "platform:content:write"
     },
     {
       "endpoint": "optimus-api POST /article/:articleId/version/:versionId/revert",
-      "code": "platform:content:write"
-    },
-    {
-      "endpoint": "optimus-api POST /article/:articleId/version/:versionId/set-current",
-      "code": "platform:content:write"
-    },
-    {
-      "endpoint": "optimus-api POST /article/:articleId/version",
       "code": "platform:content:write"
     },
     {
@@ -677,7 +661,6 @@
       "optimus-api DELETE /article/:articleId/version/drafts/bulk",
       "optimus-api DELETE /article/:id",
       "optimus-api DELETE /article/:id/permanent",
-      "optimus-api DELETE /article/:id/schedule",
       "optimus-api DELETE /category/:id",
       "optimus-api DELETE /document/:id",
       "optimus-api DELETE /files/:id",
@@ -753,12 +736,9 @@
       "optimus-api GET /user/:id/role",
       "optimus-api GET /user/list",
       "optimus-api GET /user/one/info",
-      "optimus-api PATCH /article/:articleId/version/:versionId",
       "optimus-api POST /ai/assist",
       "optimus-api POST /article",
-      "optimus-api POST /article/:articleId/version",
       "optimus-api POST /article/:articleId/version/:versionId/revert",
-      "optimus-api POST /article/:articleId/version/:versionId/set-current",
       "optimus-api POST /article/:id/archive",
       "optimus-api POST /article/:id/publish",
       "optimus-api POST /article/:id/restore",
@@ -844,7 +824,6 @@
       "optimus-api DELETE /article/:articleId/version/drafts/bulk",
       "optimus-api DELETE /article/:id",
       "optimus-api DELETE /article/:id/permanent",
-      "optimus-api DELETE /article/:id/schedule",
       "optimus-api DELETE /category/:id",
       "optimus-api DELETE /document/:id",
       "optimus-api DELETE /files/:id",
@@ -908,12 +887,9 @@
       "optimus-api GET /system/short-link",
       "optimus-api GET /system/short-link/:id",
       "optimus-api GET /system/short-link/raw",
-      "optimus-api PATCH /article/:articleId/version/:versionId",
       "optimus-api POST /ai/assist",
       "optimus-api POST /article",
-      "optimus-api POST /article/:articleId/version",
       "optimus-api POST /article/:articleId/version/:versionId/revert",
-      "optimus-api POST /article/:articleId/version/:versionId/set-current",
       "optimus-api POST /article/:id/archive",
       "optimus-api POST /article/:id/publish",
       "optimus-api POST /article/:id/restore",

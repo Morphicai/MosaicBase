@@ -9,6 +9,7 @@ import { Readable } from 'node:stream';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { provisionProductionStorage } from './lib/storage-production-cases.mjs';
+import { runContentProductionCases } from './lib/content-production-cases.mjs';
 const root = resolve(import.meta.dirname, "..");
 const state = JSON.parse(readFileSync(process.argv[2], "utf8"));
 assert(
@@ -396,6 +397,7 @@ try {
         code: "container-articles",
     });
     const article = await request("articles", "POST", {
+        commandId: randomUUID(),
         title: "Container published article",
         slug: "container-published",
         language: "en-US",
@@ -405,7 +407,7 @@ try {
         coverImages: [publicMedia.url],
     });
     const articleId = String(article.id);
-    await request("articles/" + articleId + "/publish", "POST", {});
+    await request("articles/" + articleId + "/publish", "POST", { commandId: randomUUID(), expectedRevision: article.editRevision, versionId: article.versionId });
     await request("i18n/entries", "POST", {
         namespace: "portal",
         key: "blog.searchPlaceholder",
@@ -503,6 +505,7 @@ try {
         }
     });
     await preview.close();
+    const contentProof = await runContentProductionCases({ request, page, origin, portalOrigin, fetch, check });
     await page.goto(origin + "/auth-providers");
     await page
         .getByRole("button", { name: "Connect source", exact: true })
@@ -602,6 +605,7 @@ try {
     const after = await compose(["ps", "-q"]);
     assert.notEqual(before.stdout, after.stdout);
     if (storageProof) await check('retained SQLite, Local marker and RustFS volumes preserve saved policy, private access and actual SDK results after container replacement', () => storageProof.verifyPersistent());
+    await check('retained production volumes preserve content revisions, original command receipts and fixed preview snapshots after container replacement', () => contentProof.verifyPersistent());
     await check(
         "recreated production containers preserve administrator settings translations published version and exact image bytes",
         async () => {

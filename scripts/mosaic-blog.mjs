@@ -92,13 +92,16 @@ async function deliver(batch, mode, expectedOrigin) {
       const current = await request('articles/' + article.id);
       if (current.translationGroup !== input.translationGroup) throw Error('An unrelated article already occupies the editorial slug');
       if (mode === 'draft' && (normalize(current.content) !== input.content || current.title !== input.title || current.summary !== input.summary || current.coverImages?.[0] !== cover.url)) {
-        await request('articles/' + article.id, 'PUT', input); result.changed.push(String(article.id));
+        article = await request('articles/' + article.id, 'PUT', { ...input, commandId: crypto.randomUUID(), expectedRevision: current.editRevision }); result.changed.push(String(article.id));
       }
     } else {
       if (mode !== 'draft') throw Error('Prepare the editorial drafts first');
-      article = await request('articles', 'POST', input); all.push(article); result.changed.push(String(article.id));
+      article = await request('articles', 'POST', { ...input, commandId: crypto.randomUUID() }); all.push(article); result.changed.push(String(article.id));
     }
-    if (mode === 'publish') await request('articles/' + article.id + '/publish', 'POST');
+    if (mode === 'publish') {
+      const confirmed = await request('articles/' + article.id);
+      await request('articles/' + article.id + '/publish', 'POST', { commandId: crypto.randomUUID(), expectedRevision: confirmed.editRevision, versionId: confirmed.versionId });
+    }
     result.articles.push({ id: String(article.id), slug: item.slug, language: item.language, title: input.title });
   }
   if (mode === 'cleanup') {
@@ -110,7 +113,8 @@ async function deliver(batch, mode, expectedOrigin) {
       ['docker-clean-install-1', 'zh-CN', 'Docker Clean Install Article'],
     ];
     for (const article of all.filter(article => retired.some(([slug, language, title]) => article.slug === slug && article.language === language && article.title === title) && article.status === 'published')) {
-      await request('articles/' + article.id + '/archive', 'POST'); result.archived.push(String(article.id));
+      const confirmed = await request('articles/' + article.id);
+      await request('articles/' + article.id + '/archive', 'POST', { commandId: crypto.randomUUID(), expectedRevision: confirmed.editRevision }); result.archived.push(String(article.id));
     }
   }
   return result;
@@ -118,8 +122,8 @@ async function deliver(batch, mode, expectedOrigin) {
 
 async function publishPrepared(item, expectedOrigin) {
   if (location.origin !== expectedOrigin) throw Error('Unexpected administration origin');
-  const request = async (path, method = 'GET') => {
-    const response = await fetch('/api/' + path, { method });
+  const request = async (path, method = 'GET', body) => {
+    const response = await fetch('/api/' + path, { method, ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
     if (!response.ok) throw Error(`Editorial request failed: ${response.status}`);
     return response.json();
   };
@@ -128,7 +132,7 @@ async function publishPrepared(item, expectedOrigin) {
   if (!row) throw Error('Prepared editorial draft is missing');
   const current = await request('articles/' + row.id);
   if (current.title !== item.title || current.translationGroup !== item.group || !current.coverImages[0]?.includes(item.coverName)) throw Error('Prepared draft does not match this editorial collection');
-  await request('articles/' + row.id + '/publish', 'POST');
+  await request('articles/' + row.id + '/publish', 'POST', { commandId: crypto.randomUUID(), expectedRevision: current.editRevision, versionId: current.versionId });
   return { id: String(row.id), slug: item.slug, language: item.language, title: item.title };
 }
 
@@ -159,7 +163,7 @@ if (mode === 'preview') {
   try {
     for (const item of batch) {
       // Signed preview URLs stay inside this process and never enter saved reports or stdout.
-      const url = await evaluate(`(async()=>{const list=await(await fetch('/api/articles?language=${item.language}&keyword=${encodeURIComponent(item.dto.title)}')).json();const article=list.items.find(a=>a.slug===${JSON.stringify(item.slug)});if(!article)throw Error('Draft missing');const response=await fetch('/api/preview-link',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({articleId:article.id})});if(!response.ok)throw Error('Preview unavailable');return (await response.json()).url;})()`);
+      const url = await evaluate(`(async()=>{const list=await(await fetch('/api/articles?language=${item.language}&keyword=${encodeURIComponent(item.dto.title)}')).json();const article=list.items.find(a=>a.slug===${JSON.stringify(item.slug)});if(!article)throw Error('Draft missing');const response=await fetch('/api/preview-link',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({articleId:article.id,versionId:(await(await fetch('/api/articles/'+article.id)).json()).versionId})});if(!response.ok)throw Error('Preview unavailable');return (await response.json()).url;})()`);
       const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
       try {
         await page.goto(url); await page.getByRole('heading', { level: 1, name: item.dto.title, exact: true }).waitFor();

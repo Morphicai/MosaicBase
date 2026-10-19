@@ -46,6 +46,7 @@ export interface UiText {
   tags: string;
   /** 授权预览页顶部横幅。 */
   previewBanner: string;
+  previewRemoved: string;
   /** 登录弹窗：标题与无障碍标签。 */
   createAccount: string;
   signInTitle: string;
@@ -91,6 +92,7 @@ const ZH: UiText = {
   views: '浏览量',
   tags: '标签',
   previewBanner: '授权预览 · 未发布内容 · 过期 1 小时',
+  previewRemoved: '此预览对应的内容版本已清理，请返回管理后台重新生成预览链接。',
   createAccount: '创建账户',
   signInTitle: '登录',
   closeSignInDialog: '关闭登录窗口',
@@ -133,6 +135,7 @@ const EN: UiText = {
   views: 'Views',
   tags: 'Tags',
   previewBanner: 'Authorized preview · Unpublished content · Expires in 1 hour',
+  previewRemoved: 'This preview snapshot has been removed. Generate a new preview link in the administration workspace.',
   createAccount: 'Create account',
   signInTitle: 'Sign in',
   closeSignInDialog: 'Close sign-in dialog',

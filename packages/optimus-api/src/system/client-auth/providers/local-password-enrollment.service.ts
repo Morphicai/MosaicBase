@@ -1,3 +1,4 @@
+import { databaseTransaction } from "../../../shared/database/transaction";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
@@ -70,7 +71,7 @@ export class LocalPasswordEnrollmentService {
         }
         const lookupKey = readAccountIdentifierLookupKey(this.config);
 
-        const user = await this.users.manager.transaction(async (manager) => {
+        const user = await databaseTransaction(this.users.manager, async (manager) => {
             await assertIdentifiersAvailable(manager, realm.identityDomainId, identifiers, lookupKey);
             const userRepo = manager.getRepository(ClientUserEntity);
             const created = await userRepo.save(userRepo.create({

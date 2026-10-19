@@ -709,7 +709,19 @@
     "admin.media.uploadconflict": "This upload ID belongs to different content. Select the file as a new upload.",
     "admin.media.newupload": "Select as a new upload",
     "admin.media.retryreset": "Retry selection cleared. Server-side pending operations remain available in Storage.",
-    "admin.media.writerejected": "Storage rejected the write. Ask an administrator to check permissions or credentials, then start a new upload."
+    "admin.media.writerejected": "Storage rejected the write. Ask an administrator to check permissions or credentials, then start a new upload.",
+    "admin.content.resultremoved": "The command completed, but its article or snapshot was later removed. Check the article list.",
+    "admin.content.conflict": "The server has newer changes. Your input is retained. Compare the latest content before continuing.",
+    "admin.content.slugconflict": "This URL identifier is already used in this language. Choose another and try again.",
+    "admin.content.createunconfirmed": "Creation has not been confirmed. The input is locked; retry the same submission to confirm its result.",
+    "admin.content.comparelatest": "Compare latest content",
+    "admin.content.comparetitle": "Compare edited content",
+    "admin.content.comparehint": "Your input stays unchanged. Copy anything you want to retain; the form changes only when you adopt the server version.",
+    "admin.content.yourinput": "Your input",
+    "admin.content.serverinput": "Latest server content",
+    "admin.content.revision": "Server revision: {value}",
+    "admin.content.keepinput": "Keep my input",
+    "admin.content.adoptserver": "Use server version"
   },
   "federationUi": {
     "description": "Register capability modules and choose implementations for each application. Saving does not change running consumers.",

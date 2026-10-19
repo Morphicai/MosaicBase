@@ -1,3 +1,4 @@
+import { databaseTransaction } from "../../shared/database/transaction";
 import { Injectable, Inject, ForbiddenException, BadRequestException, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
@@ -96,7 +97,7 @@ export class UserService {
             },
             { ignoreDecorators: true },
         );
-        const result = await getManager().transaction(async (transactionalEntityManager) => {
+        const result = await databaseTransaction(getManager(), async (transactionalEntityManager) => {
             return await transactionalEntityManager.save<UserEntity>(user);
         });
         return ResultData.ok(classToPlain(result));
@@ -113,7 +114,7 @@ export class UserService {
             return ResultData.fail(AppHttpCode.USER_NOT_FOUND, "当前用户已被删除或不存在");
         }
         if (String(userId) === String(actor.id) || Number(user.type) === UserType.SUPER_ADMIN) throw new ForbiddenException("当前账号或超级管理员不能删除");
-        await getManager().transaction(async manager => {
+        await databaseTransaction(getManager(), async manager => {
             await manager.delete(UserRoleEntity, { userId });
             await manager.update(UserEntity, userId, { isDeleted: UserDeleted.YES, deletedDate: new Date(), credentialVersion: () => "credential_version + 1" });
         });
@@ -352,7 +353,7 @@ export class UserService {
             v["password"] = encryptPw;
             v["salt"] = salt;
         });
-        const result = await this.userRepo.manager.transaction(async (transactionalEntityManager) => {
+        const result = await databaseTransaction(this.userRepo.manager, async (transactionalEntityManager) => {
             return await transactionalEntityManager.save<UserEntity>(
                 plainToClass(UserEntity, userArr, {
                     ignoreDecorators: true,
@@ -389,7 +390,7 @@ export class UserService {
             const other = await this.userRepo.findOne({ [key]: userInfo[key] });
             if (other && String(other.id) !== String(dto.id)) throw new BadRequestException("Contact information is already in use");
         }
-        await getManager().transaction(async (manager) => {
+        await databaseTransaction(getManager(), async (manager) => {
             if (dto.roleIds !== undefined) {
                 await manager.delete(UserRoleEntity, { userId: dto.id });
                 if (roleIds.length) await manager.save(UserRoleEntity, plainToClass(UserRoleEntity, roleIds.map(roleId => ({ userId: dto.id, roleId }))));
@@ -477,7 +478,7 @@ export class UserService {
             password: await hash(temporaryPassword, salt),
             credentialVersion: () => "credential_version + 1",
         };
-        const { affected } = await getManager().transaction(async (transactionalEntityManager) => {
+        const { affected } = await databaseTransaction(getManager(), async (transactionalEntityManager) => {
             return await transactionalEntityManager.update<UserEntity>(UserEntity, userId, user);
         });
         if (!affected) {
@@ -676,7 +677,7 @@ export class UserService {
         const targets = await this.userRepo.find({ where: { id: In(userIds), isDeleted: UserDeleted.NO } });
         if (targets.length !== new Set(userIds.map(String)).size) throw new BadRequestException("User does not exist");
         if (Number(actor.type) !== UserType.SUPER_ADMIN && targets.some(user => Number(user.type) === UserType.SUPER_ADMIN)) throw new ForbiddenException("只有超级管理员可管理此账号");
-        const res = await getManager().transaction(async (transactionalEntityManager) => {
+        const res = await databaseTransaction(getManager(), async (transactionalEntityManager) => {
             if (createOrCancel === "create") {
                 const dto = plainToClass(
                     UserRoleEntity,

@@ -3,6 +3,7 @@ import { Test } from "@nestjs/testing";
 import { INestApplication, ValidationPipe } from "@nestjs/common";
 import { Connection } from "typeorm";
 import request from "supertest";
+import { contentHttp } from "../../shared/testing/content-http";
 import { randomUUID } from "crypto";
 import { join } from "path";
 import { tmpdir } from "os";
@@ -67,9 +68,9 @@ describe("article localization publish boundary", () => {
         }
         for (const suffix of ["", "-wal", "-shm", "-journal"]) rmSync(file + suffix, { force: true });
     }, 30000);
-    const http = () => request(app.getHttpServer());
+    const http = () => contentHttp(app.getHttpServer());
     // supertest 需要先选定方法才能设置请求头，这里统一走一个 POST helper。
-    const post = (path: string) => request(app.getHttpServer()).post(path).set("Authorization", authorization);
+    const post = (path: string) => http().post(path).set("Authorization", authorization);
 
     it("publishes each language independently and never lets one language fill another", async () => {
         const category = await post("/api/category").send({ name: "Journal", code: "journal" }).expect(201);

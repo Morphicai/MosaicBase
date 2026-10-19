@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { RichEditor, type RichEditorHandle } from "@/components/editor/rich-editor";
-import type { ArticleDraft, ArticleInput, CategoryRow, SiteLanguages } from "@/lib/contracts";
+import type { ArticleDraft, ArticleInput, ContentWriteResult, CategoryRow, SiteLanguages } from "@/lib/contracts";
 
 type Props = {
   mode: "create" | "edit";
@@ -58,6 +58,14 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
   const [confirmation, setConfirmation] = useState<{ message: string; run: () => void } | null>(null);
   const [form, setForm] = useState<ArticleInput>(mode === "edit" && initial ? toInput(initial) : { ...empty, language: languages.defaultLanguage });
   const [error, setError] = useState("");
+  const [conflict, setConflict] = useState(false);
+  const [latest, setLatest] = useState<ArticleDraft | null>(null);
+  const compareTrigger = useRef<HTMLButtonElement>(null);
+  const [unconfirmedCreate, setUnconfirmedCreate] = useState(false);
+  const baseline = useRef({ editRevision: initial?.editRevision ?? 0, versionId: initial?.versionId ?? 0 });
+  const commands = useRef(new Map<string, { intent: string; commandId: string }>());
+  const uncertain = useRef(false);
+  const [currentStatus, setCurrentStatus] = useState(initial?.status || "draft");
   const [notice, setNotice] = useState(initialNotice);
   const [creatingLanguage, setCreatingLanguage] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -76,7 +84,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
   // 发布就静默失败。记住本表单已创建出的 id，之后一律按「更新」处理。
   const createdId = useRef<string | undefined>(undefined);
   const currentId = () => id ?? createdId.current;
-  const status = initial?.status || "draft";
+  const status = currentStatus;
   const busy = saving || publishing || unpublishing || previewing || creatingLanguage !== null;
 
   const flatCategories = useMemo(() => {
@@ -102,28 +110,47 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     setDirty(true);
   }
 
+  function commandInput(kind: string, value: Record<string, unknown>) {
+    const intent = JSON.stringify(value);
+    let command = commands.current.get(kind);
+    if (!command || command.intent !== intent) { command = { intent, commandId: crypto.randomUUID() }; commands.current.set(kind, command); }
+    return { ...value, commandId: command.commandId };
+  }
+
+  function accept(result: ContentWriteResult) {
+    if (!result.available) { setError(text("admin.content.resultremoved")); return false; }
+    baseline.current = { editRevision: result.editRevision, versionId: result.versionId || 0 };
+    createdId.current = String(result.id); setCurrentStatus(result.status); setConflict(false);
+    setForm(value => ({ ...value, language: result.language, translationGroup: result.translationGroup }));
+    return true;
+  }
+
   async function callApi(method: "create" | "update" | "publish" | "archive", input?: ArticleInput) {
     setError(""); setNotice("");
     const url = method === "create" ? "/api/articles" : `/api/articles/${currentId()}`;
-    const httpMethod = method === "create" ? "POST" : method === "update" ? "PUT" : method === "publish" ? "POST" : "POST";
-    const action = method === "create" || method === "update" ? "" : (method === "publish" ? "/publish" : "/archive");
-    return request(url + action, {
-      method: httpMethod,
-      headers: { "Content-Type": "application/json" },
-      body: input ? JSON.stringify(input) : undefined,
-    });
+    const action = method === "publish" ? "/publish" : method === "archive" ? "/archive" : "";
+    const value = method === "create" ? { ...input } : { ...(method === "update" ? input : {}), expectedRevision: baseline.current.editRevision, ...(method === "publish" ? { versionId: baseline.current.versionId } : {}) };
+    const result = await request(url + action, { method: method === "update" ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(commandInput(method, value)) });
+    if (method === "create") setUnconfirmedCreate(!result && uncertain.current);
+    return result && accept(result) ? result as ContentWriteResult : null;
   }
 
   async function request(url: string, options: RequestInit) {
     try {
+      uncertain.current = false;
       const response = await fetch(url, { ...options, signal: options.signal ?? AbortSignal.timeout(15000) });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data || typeof data !== "object") {
-        setError(data?.message || data?.error || text("admin.ui.operationfailed"));
+        uncertain.current = response.status >= 500;
+        const reason = data?.failureCode || data?.message;
+        if (response.status === 409 && ["CONTENT_REVISION_CONFLICT", "CONTENT_VERSION_CONFLICT"].includes(reason)) { setConflict(true); setError(text("admin.content.conflict")); }
+        else if (["ARTICLE_SLUG_ALREADY_EXISTS", "CONTENT_IDENTITY_CONFLICT"].includes(reason)) setError(text("admin.content.slugconflict"));
+        else setError(data?.message || text("admin.ui.operationfailed"));
         return null;
       }
       return data;
     } catch {
+      uncertain.current = true;
       setError(text("admin.ui.operationfailed"));
       return null;
     }
@@ -131,6 +158,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
 
   async function saveDraft() {
     if (!canWrite || busy) return;
+    if (currentId() && !dirty) { setNotice(text("admin.ui.saved")); return; }
     setSaving(true);
     const payload: ArticleInput = { ...form, slug: form.slug || slugify(form.title) };
     const creating = !currentId();
@@ -147,18 +175,17 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
   async function publish() {
     if (!canWrite || busy) return;
     setPublishing(true);
-    // 发布前强制保存一次，保证发布的是最新内容
     const creating = !currentId();
-    const saved = creating ? await callApi("create", { ...form, slug: form.slug || slugify(form.title) }) : await callApi("update", form);
-    if (!saved) { setPublishing(false); return; }
-    if (creating && saved.id) createdId.current = String(saved.id);
-    const targetId = currentId();
-    const data = await request(`/api/articles/${targetId}/publish`, { method: "POST" });
+    if (creating || dirty) {
+      const saved = await callApi(creating ? "create" : "update", { ...form, slug: form.slug || slugify(form.title) });
+      if (!saved) { setPublishing(false); return; }
+      setDirty(false);
+    }
+    const data = await callApi("publish");
     setPublishing(false);
     if (!data) return;
-    setDirty(false);
-    setNotice(text("admin.ui.published"));
-    if (creating) router.replace(`/articles/editor/${targetId}`);
+    setDirty(false); setNotice(text("admin.ui.published"));
+    if (creating) router.replace(`/articles/editor/${currentId()}`);
     else startRefresh(() => router.refresh());
   }
 
@@ -194,7 +221,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     const sourceId = currentId();
     if (!sourceId) return;
     setCreatingLanguage(language); setError(""); setNotice("");
-    const data = await request(`/api/articles/${sourceId}/translations`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language }) });
+    const data = await request(`/api/articles/${sourceId}/translations`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(commandInput("translation:" + language, { language, sourceVersionId: baseline.current.versionId })) });
     if (!data?.id) { setCreatingLanguage(null); return; }
     // 新译文在另一篇文章里，跳过去继续编辑；提示通过参数带过去，页面重新加载后不会丢。
     setDirty(false);
@@ -234,11 +261,13 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
     if (popup) popup.opener = null;
     setPreviewing(true); setError(""); setNotice("");
     try {
-      const saved = await callApi("update", form);
-      if (!saved) { popup?.close(); return; }
-      setDirty(false);
+      if (dirty) {
+        const saved = await callApi("update", form);
+        if (!saved) { popup?.close(); return; }
+        setDirty(false);
+      }
       const data = await request("/api/preview-link", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ articleId: String(articleId) }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ articleId: String(articleId), versionId: baseline.current.versionId }),
       });
       if (!data?.url) { popup?.close(); return; }
       if (popup) popup.location.replace(data.url);
@@ -269,10 +298,23 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
         </div>
       </div>
 
-      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
+      {unconfirmedCreate && <Alert><AlertDescription>{text("admin.content.createunconfirmed")}</AlertDescription></Alert>}
+      {conflict && currentId() && <Button ref={compareTrigger} variant="outline" disabled={busy} onClick={async () => { const value = await request(`/api/articles/${currentId()}`, { method: "GET" }); if (value) setLatest(value); }}>{text("admin.content.comparelatest")}</Button>}
+      <Dialog open={latest !== null} onOpenChange={open => { if (!open) setLatest(null); }}>
+        <DialogContent className="max-h-[85vh] w-[min(92vw,48rem)] overflow-y-auto" onCloseAutoFocus={event => { event.preventDefault(); (compareTrigger.current ?? document.getElementById("a-title"))?.focus(); }}>
+          <DialogHeader><DialogTitle>{text("admin.content.comparetitle")}</DialogTitle><DialogDescription>{text("admin.content.comparehint")}</DialogDescription></DialogHeader>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="min-w-0 space-y-2"><Label htmlFor="local-content">{text("admin.content.yourinput")}</Label><p className="break-words text-sm font-medium">{form.title}</p><Textarea id="local-content" className="h-64 resize-y field-sizing-fixed font-mono text-xs" readOnly value={form.content} /></div>
+            <div className="min-w-0 space-y-2"><Label htmlFor="server-content">{text("admin.content.serverinput")}</Label><p className="break-words text-sm font-medium">{latest?.title}</p><Textarea id="server-content" className="h-64 resize-y field-sizing-fixed font-mono text-xs" readOnly value={latest?.content || ""} /></div>
+          </div>
+          <p className="text-sm text-muted-foreground">{text("admin.content.revision", { value: latest?.editRevision })}</p>
+          <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => setLatest(null)}>{text("admin.content.keepinput")}</Button><Button onClick={() => { if (!latest) return; setForm(toInput(latest)); baseline.current = { editRevision: latest.editRevision, versionId: latest.versionId }; setCurrentStatus(latest.status); setDirty(false); setError(""); setConflict(false); commands.current.clear(); setLatest(null); }}>{text("admin.content.adoptserver")}</Button></div>
+        </DialogContent>
+      </Dialog>
       {notice && <Alert><AlertDescription>{notice}</AlertDescription></Alert>}
 
-      <fieldset disabled={busy || !canWrite} className="grid min-w-0 gap-6 lg:grid-cols-3">
+      <fieldset disabled={busy || unconfirmedCreate || !canWrite} className="grid min-w-0 gap-6 lg:grid-cols-3">
         {/* 左：内容 */}
         <div className="space-y-6 lg:col-span-2">
           <Card>
@@ -293,7 +335,7 @@ export function ArticleEditorForm({ mode, initial, categories, groupPeers = [], 
                     <Button type="button" size="sm" variant="ghost" className="gap-1.5 text-muted-foreground" onClick={() => setPreviewOpen(true)}><Eye className="size-3.5" />{text("admin.ui.renderedpreview")}</Button>
                   </div>
                 </div>
-                <RichEditor ref={editorRef} value={form.content} onChange={html => set("content", html)} readOnly={!canWrite || busy} placeholder={text("admin.ui.writeyourarticle")} />
+                <RichEditor ref={editorRef} value={form.content} onChange={html => set("content", html)} readOnly={!canWrite || busy || unconfirmedCreate} placeholder={text("admin.ui.writeyourarticle")} />
               </div>
             </CardContent>
           </Card>

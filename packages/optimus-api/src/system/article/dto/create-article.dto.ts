@@ -8,9 +8,12 @@ import {
     IsNumber,
     IsDateString,
     ValidateIf,
+    IsUUID,
 } from "class-validator";
 
 export class CreateArticleDto {
+    @IsUUID("4")
+    readonly commandId: string;
     @ApiProperty({ description: "文章标题" })
     @IsString({ message: "title 必须为字符串类型" })
     @IsNotEmpty({ message: "title 不能为空" })

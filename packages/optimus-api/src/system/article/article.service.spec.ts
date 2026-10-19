@@ -1,3 +1,5 @@
+import { FileCatalog } from "../oss/file-catalog.service";
+import { StorageTransactions } from "../oss/storage-transaction.service";
 import { Test, TestingModule } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { Repository, Connection } from "typeorm";
@@ -73,6 +75,8 @@ describe("ArticleService", () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 ArticleService,
+                { provide: FileCatalog, useValue: {} },
+                { provide: StorageTransactions, useValue: {} },
                 {
                     provide: getRepositoryToken(ArticleEntity),
                     useValue: mockArticleRepository,

@@ -1,3 +1,4 @@
+import { databaseTransaction } from "../../shared/database/transaction";
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
@@ -147,7 +148,7 @@ export class I18nService {
             this.validate(namespace, key, entry.translations);
             if (entry.remark !== undefined && (typeof entry.remark !== "string" || entry.remark.length > 255)) throw new BadRequestException("备注最多 255 字符");
         }
-        return this.repo.manager.transaction(async manager => {
+        return databaseTransaction(this.repo.manager, async manager => {
             const repo = manager.getRepository(I18nEntryEntity);
             let created = 0, updated = 0, skipped = 0;
             for (const [key, input] of Object.entries(entries)) {

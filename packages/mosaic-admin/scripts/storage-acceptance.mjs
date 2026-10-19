@@ -9,6 +9,7 @@ import { basename, join, resolve } from "node:path";
 import { once } from "node:events";
 import { setTimeout as pause } from "node:timers/promises";
 import { provisionReferenceSite } from "../../../scripts/lib/reference-site-fixture.mjs";
+import { runContentSafetyCases } from "./content-safety-browser-cases.mjs";
 import { runStorageBrowserCases } from "./storage-browser-cases.mjs";
 
 const root = resolve(import.meta.dirname, "../../.."), adminSource = join(root, "packages/mosaic-admin"), apiSource = join(root, "packages/optimus-api");
@@ -20,6 +21,7 @@ const artifacts = await mkdtemp(join(tmpdir(), "mosaic-storage-ui-")), stage = j
 const encryptionKey = randomBytes(32).toString("base64"), pending = new Map(), browserErrors = [];
 const internalSecret = randomBytes(32).toString("hex"), previewSecret = randomBytes(32).toString("hex"), identifierKey = randomBytes(32).toString("base64");
 const inspectOnly = process.argv.includes("--inspect"), production = process.argv.includes("--production");
+const contentOnly = process.argv.includes("--content");
 const rustfsName = "mosaic-storage-ui-" + process.pid, rustfsVolume = rustfsName + "-data";
 const storageCredentials = { accessKeyId: randomBytes(16).toString("hex"), secretAccessKey: randomBytes(32).toString("base64url") };
 let core, admin, browser, page, origin, apiOrigin, endpoint, s3, portal, application, portalOrigin;
@@ -112,7 +114,7 @@ async function stop(child) {
 }
 
 try {
-  if (!inspectOnly) await startRustfs();
+  if (!inspectOnly && !contentOnly) await startRustfs();
   portalOrigin = `http://127.0.0.1:${await freePort()}`;
   await startCore(); await startAdmin();
   browser = await chromium.launch({ headless: true });
@@ -130,7 +132,24 @@ try {
   await page.evaluate(() => document.fonts.ready);
   if (inspectOnly) console.log((await page.locator("main").ariaSnapshot()).slice(0, 5500));
   await page.screenshot({ path: join(artifacts, "storage-initial-light.png"), fullPage: true });
-  if (!inspectOnly) {
+  if (contentOnly && !inspectOnly) {
+    await runContentSafetyCases({ page, context, browser, origin, apiOrigin, command, startSite, artifacts, root, account, password });
+  } else if (contentOnly) {
+    const checks = [];
+    const check = async (name, verify) => { await verify(); checks.push(name); console.log("PASS " + name); };
+    const send = async (path, method, data) => { const response = await context.request.fetch(origin + "/api/" + path, { method, headers: { Origin: origin }, data }); assert(response.ok(), "Content fixture command must pass"); return response.json(); };
+    const original = await send("articles", "POST", { commandId: randomUUID(), title: "Original title", slug: "content-conflict", language: "en-US", categoryId: 1, content: "<p>Original body</p>" });
+    await page.goto(origin + "/articles/editor/" + original.id);
+    await page.getByLabel("Title", { exact: true }).fill("My retained title");
+    await send("articles/" + original.id, "PUT", { commandId: randomUUID(), expectedRevision: original.editRevision, title: "Other editor title", content: "<p>Other editor body</p>" });
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await page.getByRole("button", { name: "Compare latest content", exact: true }).waitFor();
+    console.log((await page.locator("main").ariaSnapshot()).slice(0, 6000));
+    await page.screenshot({ path: join(artifacts, "content-conflict-inspect.png"), fullPage: true });
+    await page.getByRole("button", { name: "Compare latest content", exact: true }).click();
+    console.log((await page.getByRole("dialog").ariaSnapshot()).slice(0, 4000));
+    await page.screenshot({ path: join(artifacts, "content-compare-inspect.png"), fullPage: true });
+  } else if (!inspectOnly) {
     await runStorageBrowserCases({ page, context, browser, origin, apiOrigin, command, startSite, endpoint, storageCredentials, artifacts, root, password, production });
   } else {
   // Exploratory selectors confirmed with the rendered DOM on 2026-10-19.

@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Body, Put, Param, Delete, UseGuards, Req, Query } from "@nestjs/common";
 import { ApiTags, ApiOperation, ApiResponse } from "@nestjs/swagger";
+import { ContentMutationDto, PublishContentDto } from "./dto/content-command.dto";
 import { ArticleService } from "./article.service";
 import { CreateArticleDto } from "./dto/create-article.dto";
 import { UpdateArticleDto } from "./dto/update-article.dto";
@@ -32,7 +33,7 @@ export class ArticleController {
         recordResponse: true,
     })
     async create(@Body() createArticleDto: CreateArticleDto, @Req() req: any) {
-        const article = await this.articleService.create(createArticleDto, req.user.id);
+        const article = await this.articleService.create(createArticleDto, String(req.user.id));
         return ResultData.ok(article, "文章创建成功");
     }
 
@@ -89,7 +90,7 @@ export class ArticleController {
         recordResponse: true,
     })
     async update(@Param("id") id: string, @Body() updateArticleDto: UpdateArticleDto, @Req() req: any) {
-        const article = await this.articleService.update(+id, updateArticleDto, req.user.id);
+        const article = await this.articleService.update(+id, updateArticleDto, String(req.user.id));
         return ResultData.ok(article, "文章更新成功");
     }
 
@@ -103,8 +104,8 @@ export class ArticleController {
         recordParams: true,
         recordResponse: true,
     })
-    async publish(@Param("id") id: string) {
-        const article = await this.articleService.publish(+id);
+    async publish(@Param("id") id: string, @Body() input: PublishContentDto, @Req() req: any) {
+        const article = await this.articleService.publish(+id, input, String(req.user.id));
         return ResultData.ok(article, "文章发布成功");
     }
 
@@ -118,8 +119,8 @@ export class ArticleController {
         recordParams: true,
         recordResponse: true,
     })
-    async archive(@Param("id") id: string) {
-        const article = await this.articleService.archive(+id);
+    async archive(@Param("id") id: string, @Body() input: ContentMutationDto, @Req() req: any) {
+        const article = await this.articleService.archive(+id, input, String(req.user.id));
         return ResultData.ok(article, "文章归档成功");
     }
 
@@ -133,9 +134,8 @@ export class ArticleController {
         recordParams: true,
         recordResponse: false,
     })
-    async remove(@Param("id") id: string, @Req() req: any) {
-        await this.articleService.remove(+id, req.user.id);
-        return ResultData.ok(null, "文章删除成功");
+    async remove(@Param("id") id: string, @Body() input: ContentMutationDto, @Req() req: any) {
+        return ResultData.ok(await this.articleService.remove(+id, input, String(req.user.id)), "文章删除成功");
     }
 
     @Post(":id/restore")
@@ -148,8 +148,8 @@ export class ArticleController {
         recordParams: true,
         recordResponse: true,
     })
-    async restore(@Param("id") id: string) {
-        const article = await this.articleService.restore(+id);
+    async restore(@Param("id") id: string, @Body() input: ContentMutationDto, @Req() req: any) {
+        const article = await this.articleService.restore(+id, input, String(req.user.id));
         return ResultData.ok(article, "文章恢复成功");
     }
 
@@ -171,9 +171,8 @@ export class ArticleController {
         recordParams: true,
         recordResponse: false,
     })
-    async permanentlyDelete(@Param("id") id: string) {
-        await this.articleService.permanentlyDelete(+id);
-        return ResultData.ok(null, "文章永久删除成功");
+    async permanentlyDelete(@Param("id") id: string, @Body() input: ContentMutationDto, @Req() req: any) {
+        return ResultData.ok(await this.articleService.permanentlyDelete(+id, input, String(req.user.id)), "文章永久删除成功");
     }
 
     @Get("stats/summary")
@@ -196,17 +195,10 @@ export class ArticleController {
     @ApiOperation({ summary: "设置或更新预定发布时间" })
     @ApiResponse({ status: 200, description: "设置预定发布时间成功" })
     async updateSchedule(@Param("id") id: string, @Body() updateScheduleDto: UpdateScheduleDto, @Req() req: any) {
-        const article = await this.articleService.updateScheduledTime(+id, updateScheduleDto.scheduledAt, req.user.id);
+        const article = await this.articleService.updateScheduledTime(+id, updateScheduleDto, String(req.user.id));
         return ResultData.ok(article, updateScheduleDto.scheduledAt ? "设置预定发布时间成功" : "取消预定发布成功");
     }
 
-    @Delete(":id/schedule")
-    @ApiOperation({ summary: "取消预定发布" })
-    @ApiResponse({ status: 200, description: "取消预定发布成功" })
-    async cancelSchedule(@Param("id") id: string, @Req() req: any) {
-        const article = await this.articleService.cancelScheduledPublish(+id, req.user.id);
-        return ResultData.ok(article, "取消预定发布成功");
-    }
 
     @Get(":id/operation-logs")
     @ApiOperation({ summary: "获取文章操作日志" })

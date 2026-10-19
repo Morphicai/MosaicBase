@@ -11,7 +11,12 @@ export type SiteLanguages = { defaultLanguage: string; enabledLanguages: string[
 export type ArticlePage = { items: ArticleRow[]; total: number; page: number; pageSize: number; totalPages: number };
 
 /** 文章当前编辑版本（编辑态读取），对应后端 article.currentVersion。 */
+export type ContentCommand = { commandId: string; expectedRevision: number };
+export type ContentWriteResult = { id: number; versionId: number | null; editRevision: number; publishedVersionId: number | null; language: string; translationGroup: string; status: string; available: boolean };
 export type ArticleDraft = {
+  editRevision: number;
+  versionId: number;
+  publishedVersionId?: number | null;
   id: string;
   title: string;
   summary: string;

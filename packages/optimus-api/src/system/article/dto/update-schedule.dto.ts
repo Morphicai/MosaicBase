@@ -1,13 +1,15 @@
-import { IsDateString, IsOptional } from "class-validator";
+import { IsDateString, ValidateIf } from "class-validator";
 import { ApiProperty } from "@nestjs/swagger";
 
-export class UpdateScheduleDto {
+import { ContentMutationDto } from "./content-command.dto";
+
+export class UpdateScheduleDto extends ContentMutationDto {
     @ApiProperty({
         description: "预定发布时间，设置为null表示取消预定发布",
         example: "2025-11-04T10:00:00Z",
-        required: false,
+        required: true,
     })
     @IsDateString()
-    @IsOptional()
-    readonly scheduledAt?: string | null;
+    @ValidateIf((_, value) => value !== null)
+    readonly scheduledAt!: string | null;
 }
