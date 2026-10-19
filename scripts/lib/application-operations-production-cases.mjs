@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+
+/**
+ * 应用运维与工作台在真实生产 Compose 组合上的验收(design.md 决策 5 的 3.4 部分):
+ * 显式关联、逐维度聚合、有界诊断、影响预览、单条目启停与陈旧基线 409,
+ * 以及保留卷重建后关联配置与 CAS 语义不变。
+ */
+export async function runApplicationOperationsProductionCases({ request, check }) {
+  const suffix = randomUUID().slice(0, 8);
+  const ownerKey = 'ops-owner-' + suffix;
+  const entryKey = 'ops-entry-' + suffix;
+  const moduleKey = 'ops-shell-' + suffix;
+  const appId = 'ops-app-' + suffix;
+  let stale;
+
+  await check('production application operations aggregate explicit relations per dimension with bounded diagnose and impact preview', async () => {
+    await request('services', 'POST', { key: ownerKey, name: 'Ops owner', baseUrl: 'http://core:8084', healthPath: '/api/health' });
+    await request('services', 'POST', { key: entryKey, name: 'Ops entry', baseUrl: 'http://127.0.0.1:9', healthPath: '/health' });
+    await request('federation/modules', 'POST', { key: moduleKey, name: 'Ops shell', target: 'browser', entry: 'https://mf.example/' + suffix + '/mf-manifest.json', expose: './sdk', enabled: true });
+    const app = await request('federation/applications/' + appId, 'PUT', { name: 'Ops app', enabled: true, ownerServiceKey: ownerKey, entryServiceKeys: [entryKey], expectedRevision: 0, browser: { shell: moduleKey, bindings: {} }, node: null });
+    assert.deepEqual(app.entryServiceKeys, [entryKey, ownerKey].sort());
+
+    const operations = await request('service-applications/' + appId + '/operations');
+    const byKey = new Map(operations.services.map((service) => [service.key, service]));
+    assert.equal(byKey.get(ownerKey).relation, 'owner');
+    assert.equal(byKey.get(entryKey).relation, 'entry');
+    assert.equal(byKey.get(ownerKey).loading, 'unobserved');
+    assert.equal(byKey.get(entryKey).loading, 'unobserved');
+    assert(!operations.services.some((service) => service.key === 'optimus-api'));
+
+    const diagnose = await request('service-applications/' + appId + '/diagnose', 'POST');
+    assert.equal(diagnose.budgetMs, 15000);
+    const stages = new Map(diagnose.services.map((service) => [service.key, service.stages]));
+    assert.equal(stages.get(entryKey).health.state, 'failing');
+    assert(stages.get(entryKey).health.next);
+    assert.equal(stages.get(ownerKey).health.state, 'ok');
+
+    const impact = await request('services/' + entryKey + '/impact');
+    assert.deepEqual(impact.referencedBy.applications.map((item) => item.appId), [appId]);
+    stale = { expectedServiceId: impact.service.serviceId, expectedRevision: impact.service.configurationRevision };
+
+    const summary = await request('workbench/summary');
+    for (const source of ['content', 'i18n', 'storage', 'service']) assert.equal(summary.sources[source].state, 'available', source);
+  });
+
+  await check('production single-entry disable follows the captured baseline, rejects stale revisions and leaves other entries routable', async () => {
+    const entry = (await request('services')).find((row) => row.key === entryKey);
+    const disabled = await request('services/' + entryKey, 'PUT', { name: entry.name, baseUrl: entry.baseUrl, healthPath: entry.healthPath, enabled: false, ...stale });
+    assert.equal(disabled.configurationRevision, stale.expectedRevision + 1);
+    const conflict = await request('services/' + entryKey, 'PUT', { name: entry.name, baseUrl: entry.baseUrl, healthPath: entry.healthPath, enabled: true, ...stale }, 409);
+    assert(conflict.error || conflict.message);
+    const operations = await request('service-applications/' + appId + '/operations');
+    assert.equal(operations.services.find((service) => service.key === entryKey).configuration, 'disabled');
+    assert.equal(operations.services.find((service) => service.key === ownerKey).configuration, 'ready');
+  });
+
+  return {
+    verifyPersistent: async () => {
+      const operations = await request('service-applications/' + appId + '/operations');
+      const byKey = new Map(operations.services.map((service) => [service.key, service]));
+      assert.equal(byKey.get(entryKey).configuration, 'disabled');
+      assert.equal(byKey.get(entryKey).configurationRevision, stale.expectedRevision + 1);
+      const entry = (await request('services')).find((row) => row.key === entryKey);
+      const conflict = await request('services/' + entryKey, 'PUT', { name: entry.name, baseUrl: entry.baseUrl, healthPath: entry.healthPath, enabled: true, ...stale }, 409);
+      assert(conflict.error || conflict.message);
+      const summary = await request('workbench/summary');
+      assert.equal(summary.sources.service.state, 'available');
+    },
+  };
+}
