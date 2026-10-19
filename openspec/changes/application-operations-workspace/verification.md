@@ -90,3 +90,15 @@
 - 后台"MF 与应用"应用行新增只读"运维"入口（无写权限也可用）：聚合对话框逐维度展示配置/健康/manifest/安装/Gateway/加载（恒未观测）与 MF 模块缺失；"诊断"按钮触发 Core 有界检查，分阶段回填结果与安全下一步，显示预算与检查时间；请求代次保护。
 - 服务目录的启停/回滚/删除确认框新增影响预览：确认前加载直接引用（关联应用与 Gateway 引用、检查时间），预览失败显示不可用而不伪造为空；提交仍由点击时捕获的 expectedRevision/expectedServiceId 做 CAS，预览后被改按 409 拒绝。
 - 浏览器实证 5/5（Playwright，隔离临时环境）：运维入口可见、双关联服务列出、逐维度与未观测、诊断回填下一步、影响预览列出引用应用。截图 operations-dialog/operations-diagnosed/impact-confirm 人工复核通过。Admin 类型检查与 61 项 BFF 测试通过。
+
+## 生产组合验收（2026-10-19）
+
+默认CMS Compose（Core/Portal/Admin、SQLite/local、无Redis）全新构建+全新卷+保留卷重建，总**37/37 PASS**。本变更新增5项全部通过：
+
+- 应用聚合/有界诊断/影响预览：显式关联逐维度投影、诊断分阶段结果与安全下一步、影响列出关联应用；summary四来源available。
+- 多入口隔离：同一应用再登记Zone入口并加入关联，停用Zone入口后owner与故障入口状态各自独立，不虚报全部停用。
+- 单条目启停CAS：点击时基线成功停用，陈旧基线409且不覆盖；其他入口保持ready。
+- 四类角色summary：i18n/service/content角色各自只见对应来源，无授权角色sources为空，不泄漏存在。
+- 保留卷重建：关联配置、两个停用条目状态、修订与409语义在容器替换后保持。
+
+过程中的真实发现已修复并记录：Core/api/health需内部凭据（探测仅对内置Core自探例外），验收健康目标改用Portal开放健康面；角色名限长2~20。T17独立应用（Notes overlay）运维场景未在本轮运行，Notes自身验收仍由既有harness覆盖；迟到诊断端到端未做，迟到覆盖为真实SQLite/受控网络单测证据（application-operations.sqlite.spec、probe/manifest迟到场景区）。
