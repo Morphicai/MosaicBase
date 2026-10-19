@@ -14,7 +14,7 @@ export default function Consumer({bootstrap,realmKey,businessScope}:{bootstrap:B
     void(async()=>{
       const auth=await loader.load(bootstrap.modules[bootstrap.bindings['auth.client']]) as {createAuthShellHost:typeof createAuthShellHost};
       if(closed)return;
-      host=auth.createAuthShellHost({realmKey,start:subject=>startShell({bootstrap,loader,host:{apiBaseUrl:'/api',subject,httpPolicies:{'auth.client':{credentials:'same-origin'},[capability]:{credentials:'same-origin'}},capabilityOptions:{'auth.client':{realmKey},[capability]:{scope:businessScope}}}}),onPending:clear,onError:()=>{if(closed)return;clear();setPending(false);setError(true);},onReady:async(shell,client)=>{
+      host=auth.createAuthShellHost({realmKey,start:subject=>startShell({bootstrap,loader,host:{apiBaseUrl:'/api',subject,...(bootstrap.bindings['platform.storage']?{storageArea:localStorage}:{}),httpPolicies:{'auth.client':{credentials:'same-origin'},[capability]:{credentials:'same-origin'}},capabilityOptions:{'auth.client':{realmKey},[capability]:{scope:businessScope}}}}),onPending:clear,onError:()=>{if(closed)return;clear();setPending(false);setError(true);},onReady:async(shell,client)=>{
         if(closed)return;const current=++generation.current;
         if(client.getState().status!=='authenticated'){clear();setPending(false);setError(true);return;}
         try{const sdk=await shell.getSdk(capability),values=await sdk.list();if(closed||current!==generation.current)return;active.current={sdk,generation:current};setRows(values);setError(false);setPending(false);}catch{if(!closed&&current===generation.current){setPending(false);setError(true);}}
