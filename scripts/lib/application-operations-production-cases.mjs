@@ -82,7 +82,8 @@ export async function runApplicationOperationsProductionCases({ browser, origin,
       const account = 'ops_' + randomBytes(4).toString('hex');
       const password = randomBytes(24).toString('base64url');
       values.push(password);
-      const role = await request('roles', 'POST', { name: 'ops-' + perms[0].replace(/[^a-z0-9]+/gi, '-') });
+      // 角色名限长 2~20:取资源段做短名
+      const role = await request('roles', 'POST', { name: ('ops-' + perms[0].split(':')[1]).slice(0, 20) });
       await request('roles/' + role.id + '/perms', 'PUT', { menuCodes: perms });
       const user = await request('users', 'POST', { account, password });
       await request('users/' + user.id, 'PUT', { roleIds: [String(role.id)] });
