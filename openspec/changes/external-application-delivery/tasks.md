@@ -1,12 +1,12 @@
 # Tasks
 
-本变更消费[T17要求](../../../docs/public-build/tasks/17-external-developer-extension.md)。当前只有方案；仓库外真实安装/部署未执行。
+本变更消费[T17要求](../../../docs/public-build/tasks/17-external-developer-extension.md)。当前开始实施制品闭包；仓库外真实安装/部署尚未完成。
 
 ## 1. 制品与独立安装
 
-- [ ] 1.1 从当前锁定包/导出/类型及workspace链路生成实际依赖闭包清单，确认Node/browser与必要bootstrap边界；以隔离pack实验为线索，不假定真实包已可安装。
-- [ ] 1.2 实现开发kit构建/pack、内部本地解析、版本/哈希/许可清单和秘密/私有文件排除；无公共发布或用户registry写入。
-- [ ] 1.3 仓库外空目录独立安装/类型构建实际kit，不挂载/软链平台源码和node_modules；证明全部内部依赖从交付制品解析，生成自己的锁文件。
+- [x] 1.1 从当前锁定包/导出/类型及workspace链路生成实际依赖闭包清单，确认Node/browser与必要bootstrap边界；以隔离pack实验为线索，不假定真实包已可安装。
+- [x] 1.2 实现开发kit构建/pack、内部本地解析、版本/哈希/许可清单和秘密/私有文件排除；无公共发布或用户registry写入。
+- [x] 1.3 仓库外空目录独立安装/类型构建实际kit，不挂载/软链平台源码和node_modules；证明全部内部依赖从交付制品解析，生成自己的锁文件。
 
 ## 2. 生成与SDK扩展
 

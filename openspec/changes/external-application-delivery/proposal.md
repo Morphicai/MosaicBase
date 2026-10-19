@@ -25,4 +25,4 @@
 
 应用生成器、制品打包/许可/依赖清单、Shell启动入口、示例模板/独立Docker、文档与Skill；复用现有Gateway/Auth/配置和MF协议。
 
-调研依据、顺序与非目标见[总方案](../../../docs/public-build/BUSINESS_IMPROVEMENT_PLAN.md)。本变更仅完成方案准备；实现与验收任务保持未勾选。
+调研依据、顺序与非目标见[总方案](../../../docs/public-build/BUSINESS_IMPROVEMENT_PLAN.md)。本变更已按任务实施；实际范围见tasks及verification，不以方案代替交付。

@@ -1,0 +1,78 @@
+{
+  "checks": [
+    "actual kit builds SDKs and includes complete internal local tarballs and both MF targets",
+    "a real independent directory installs every internal dependency from copied tarballs and creates its own lock",
+    "the independent consumer compiles actual SDK, React and Node bootstrap declarations without skipping library checks",
+    "native Node resolves bootstrap glue and server SDK from the independent install"
+  ],
+  "sourceCommit": "5f621004b303973a38bffda9b2ad60dd7d3fd0cb",
+  "packages": [
+    {
+      "name": "@mosaic-base/shell",
+      "version": "0.1.0",
+      "sha256": "f2422896208df5c6ea7bff914f833e375ab68da0baef8a572aa65797676a90dd",
+      "integrity": "sha512-QS8pcC8/ACRyfvAmMCTIZIvlsHFGE/1cRXygV7FSp+VhmRB6fTBgMJLiBxh1N8GCEPrvXI8P0nh1YE6mvDLYHg=="
+    },
+    {
+      "name": "@mosaic-base/auth-sdk",
+      "version": "0.1.0",
+      "sha256": "154b8c881aa034e9c8547b87599c657c7e754de39d89bdd1bbd5751b5e06ac4d",
+      "integrity": "sha512-yox2m8kDG9bVuOPYX1UarwAVSL5Vk1Gi2hi6664JnocqJs9Gd0RoODiYRBNH03fUKjl/VnxYujFyl52ucM07Gw=="
+    },
+    {
+      "name": "@mosaic-base/auth-ui",
+      "version": "1.0.0",
+      "sha256": "1c00758ee75bab12df563024e69527979dd43c2b073b380fab64899c18ce7142",
+      "integrity": "sha512-VDfCfsfT3fa9uSh6mlBf2l1+XJfVIXN+64UaHEntXUFT/AciCfUHpiujJhvhTvGCW2ocFgz0JfDMhnXZOWkuHg=="
+    },
+    {
+      "name": "@mosaic-base/brand",
+      "version": "0.1.0",
+      "sha256": "90fd3479738ff98fddb111f40812e3eb8241f902f7e32dd66988a16ae6deb4dd",
+      "integrity": "sha512-9wbLgnL2voo1946RBMIVWXZmxcIWMUceMJ1Vp5Qf5DuCWvieZ8P/CMAK5pb6o2jTff3zt2o1lb0NZkqbEtRjlw=="
+    },
+    {
+      "name": "@mosaic-base/site-contract",
+      "version": "0.1.0",
+      "sha256": "6fe937e4b1c19fb3de908079b9fd4460c20816c6ba717c40553651c2bec7e98e",
+      "integrity": "sha512-ODL8cjA9RHCuNo/sHZrQJCWcZUBR5SHHrulA1RVkeQOuhEjieM428iPTef8Fa7mbDvW+hhsxeTh+TEZCoODVTg=="
+    },
+    {
+      "name": "@mosaic-base/client-sdk",
+      "version": "1.0.0",
+      "sha256": "46d4b6194718da1520640db466d1ce485d050d12786a46ac0164d60853e875bf",
+      "integrity": "sha512-gagK9x89bTr1dvPxUggtY0+EcA1JP+nULY5IgMrVdT3Pm8cG6mivLO1XTz4a4HGDgLWyDeosvUCgNW3xA944VQ=="
+    },
+    {
+      "name": "@mosaic-base/permission",
+      "version": "1.0.0",
+      "sha256": "3bb728ab55659484c5bbd9a21f485312ccbf679b82fba90f131b66247c6d9aab",
+      "integrity": "sha512-GtspQa5/tnXx/gVX5hqK6z/ZbytgGJA7RouYS+TdjrMd0Kibf39Dj+7kXlHd7kpMe0QAAb8ESkglS1T4UNhIow=="
+    },
+    {
+      "name": "@mosaic-base/server-sdk",
+      "version": "1.0.0",
+      "sha256": "7f404732d430b0d06acaf2c513206b9d4daf3e834a44567a5faa8d5583bcb3f6",
+      "integrity": "sha512-hXCbPm7d/8PH+A8MOsLf0YF1FyztnCZOR4QUG1BQaEpvak2CjQ+neXzRdBxAPzYpgr+27mRxBYtcrbcf8XSt1w=="
+    },
+    {
+      "name": "@mosaic-base/admin-embed",
+      "version": "1.0.0",
+      "sha256": "24628e21b698ee9486dd273bdf7a0f0364dc88dcb849af9e9362a10bd4b1ea0b",
+      "integrity": "sha512-6oT9ahJbe1nx18QX4xwnWNemx3dg7Oy0uyq8deRZyY/vMTp+NheZA0NMtJL5y+BRwdaUWClqNLgUEFsD2oCJEA=="
+    }
+  ],
+  "toolchain": {
+    "node": "22.22.1",
+    "pnpm": "9.15.4",
+    "next": "16.3.8",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "webpack": "5.102.1",
+    "typescript": "5.8.3",
+    "@types/node": "22.20.1",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3"
+  },
+  "scope": "Standalone artifact installation/types/native entrypoints only; application generation, remote execution and container business acceptance remain separate."
+}
