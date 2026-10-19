@@ -1,11 +1,21 @@
 #!/usr/bin/env node
 /**
- * Browser + API acceptance for the built-in username/password Provider.
+ * Browser-context + API acceptance for the built-in username/password Provider.
  *
  * The caller owns service lifecycle and database isolation. This script owns
  * only business actions: initialize an isolated installation, configure the
- * Provider through Auth Console (or the same onboarding API), then prove the
- * platform Cookie/session lifecycle and Connection kill switches end to end.
+ * canonical built-in Connection, then prove the platform Cookie/session
+ * lifecycle and Connection kill switches end to end.
+ *
+ * 2026-10-19 适配当前模型：默认拓扑已经带有 canonical 连接（key 固定为
+ * USERNAME_PASSWORD_CONNECTION_KEY = "username-password"，见
+ * auth-bootstrap-definition.ts 与 CanonicalDefaultClientAuthKeys 迁移），
+ * 产品不允许第二个 username-password 连接（onboarding 固定 key、
+ * createConnection 对已存在 key 409）。旧版"空拓扑 + 向导创建"假设随之失效；
+ * 且旧向导 UI（auth-onboarding-provider/plan/apply）已随控制台重构移除。
+ * 因此本夹具改为配置既有 canonical 连接——走当前控制台实际调用的
+ * source configuration API（POST /auth/onboarding/sources/connection/:key/configuration），
+ * 不为迎合旧用例修改产品默认行为。
  */
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -15,12 +25,10 @@ import { randomBytes } from "node:crypto";
 import { chromium } from "playwright";
 
 const apiOrigin = (process.env.AUTH_LOCAL_E2E_API_ORIGIN || "http://127.0.0.1:8084").replace(/\/$/, "");
-const consoleOrigin = (process.env.AUTH_LOCAL_E2E_CONSOLE_ORIGIN || "http://127.0.0.1:8082").replace(/\/$/, "");
 const realmKey = process.env.AUTH_LOCAL_E2E_REALM_KEY || "default-client";
 const connectionKey = "username-password";
 const adminAccount = process.env.AUTH_LOCAL_E2E_ADMIN_ACCOUNT || "auth-local-e2e-admin";
 const adminPassword = process.env.AUTH_LOCAL_E2E_ADMIN_PASSWORD || "AuthLocalE2e-Admin-2026!";
-const configureWithConsole = process.env.AUTH_LOCAL_E2E_CONSOLE !== "0";
 const artifactDir = process.env.AUTH_LOCAL_E2E_ARTIFACT_DIR || join(tmpdir(), "morphix-auth-local-e2e");
 const suffix = randomBytes(8).toString("hex");
 const user = {
@@ -124,60 +132,17 @@ async function configureThroughApi(adminToken) {
     headers: authHeaders,
     body: JSON.stringify({ enabled: true }),
   });
+  // 默认拓扑里连接与 Realm 的绑定是分开的开关：连接 enabled=true 但
+  // Realm 绑定可能仍是 disabled（种子默认如此），公开发现只看绑定。
+  // 旧向导在 apply 里顺手 bindConnection(enabled:true)，控制 API 路径必须显式补这一步。
+  await requestJson(`${apiOrigin}/api/auth/control/realms/${realmKey}/connections/${connectionKey}`, {
+    method: "POST",
+    headers: authHeaders,
+    body: JSON.stringify({ enabled: true, isDefault: true }),
+  });
   return connection;
 }
 
-async function configureThroughConsole(browser, adminToken, capturedBodies) {
-  const summary = (await requestJson(`${apiOrigin}/api/auth/control/summary`, { headers: headers(adminToken) })).data;
-  assert.equal(summary.connections.some((item) => item.connectionKey === connectionKey), false,
-    "Console onboarding E2E requires a clean topology without username-password");
-
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  page.on("response", async (response) => {
-    if (!response.url().includes("/api/auth/onboarding/")) return;
-    const contentType = response.headers()["content-type"] || "";
-    if (contentType.includes("application/json")) capturedBodies.push(await response.json().catch(() => ({})));
-  });
-
-  await page.goto(consoleOrigin, { waitUntil: "domcontentloaded" });
-  await page.getByTestId("login-account-input").fill(adminAccount);
-  await page.getByTestId("login-password-input").fill(adminPassword);
-  const captcha = page.getByTestId("login-captcha-input");
-  if (await captcha.isVisible().catch(() => false)) await captcha.fill("1234");
-  await page.getByTestId("login-submit-button").click();
-  await page.getByTestId("login-submit-button").waitFor({ state: "hidden", timeout: 20_000 });
-
-  await page.goto(`${consoleOrigin}/#/auth-console`, { waitUntil: "networkidle" });
-  await page.getByRole("heading", { name: "身份认证控制台" }).waitFor({ timeout: 30_000 });
-  const provider = page.getByTestId("auth-onboarding-provider");
-  await provider.waitFor();
-  await provider.click();
-  await page.locator(".ant-select-item-option", { hasText: "用户名密码（内置）" }).click();
-  await page.getByText("密码安全底线由平台固定", { exact: true }).waitFor();
-
-  const minimumControl = page.getByTestId("auth-onboarding-field-minimumPasswordLength");
-  const minimum = await minimumControl.evaluate((element) => element.tagName === "INPUT")
-    ? minimumControl
-    : minimumControl.locator("input");
-  await minimum.fill("10");
-  const allowPhone = page.getByTestId("auth-onboarding-field-allowPhone");
-  if (await allowPhone.getAttribute("aria-checked") === "true") await allowPhone.click();
-  const allowEmail = page.getByTestId("auth-onboarding-field-allowEmail");
-  if (await allowEmail.getAttribute("aria-checked") === "true") await allowEmail.click();
-
-  const planResponse = page.waitForResponse((response) => response.url().includes("/api/auth/onboarding/manual/plan") && response.request().method() === "POST");
-  await page.getByTestId("auth-onboarding-plan").click();
-  assert.equal((await planResponse).ok(), true, "Console must create a valid onboarding plan");
-  await page.getByTestId("auth-onboarding-preview").waitFor();
-
-  const applyResponse = page.waitForResponse((response) => response.url().includes("/api/auth/onboarding/manual/apply") && response.request().method() === "POST");
-  await page.getByTestId("auth-onboarding-apply").click();
-  assert.equal((await applyResponse).ok(), true, "Console must apply the onboarding plan");
-  await page.getByText(connectionKey, { exact: true }).first().waitFor({ timeout: 20_000 });
-  await page.screenshot({ path: join(artifactDir, "auth-console-username-password.png"), fullPage: true });
-  await context.close();
-}
 
 function assertSafeClientResponse(body, password) {
   const serialized = JSON.stringify(body);
@@ -201,7 +166,7 @@ async function beginAndComplete(context, identifier, password, identifierKind = 
   const begin = await clientJson(context, "POST", `/api/auth/realms/${realmKey}/begin`, { connectionKey });
   assert.equal(begin.response.ok(), true, "Local-password begin must succeed");
   assert.equal(begin.data.mode, "form");
-  assert.equal(begin.data.challenge?.providerKind, "username-password");
+  assert.equal(begin.data.credentialRequest?.providerKind, "username-password");
   assertSafeClientResponse(begin.body, password);
   const complete = await clientJson(context, "POST", `/api/auth/transactions/${encodeURIComponent(begin.data.transactionId)}/complete`, {
     identifier,
@@ -287,6 +252,11 @@ async function runClientClosedLoop(browser, adminToken) {
     await requestJson(`${apiOrigin}/api/auth/control/connections/${connectionKey}/status`, {
       method: "POST", headers: authHeaders, body: JSON.stringify({ enabled: true }),
     });
+    // 归档也会停用 Realm 绑定；连接重新启用只恢复连接本身，
+    // 绑定必须显式重新启用，公开发现才会再次出现该登录方式
+    await requestJson(`${apiOrigin}/api/auth/control/realms/${realmKey}/connections/${connectionKey}`, {
+      method: "POST", headers: authHeaders, body: JSON.stringify({ enabled: true, isDefault: true }),
+    });
     const restoredMethods = await clientJson(context, "GET", `/api/auth/realms/${realmKey}/public-config`);
     assert.equal(restoredMethods.data.methods.some((item) => item.connectionKey === connectionKey), true,
       "Explicit re-enable after restore must reactivate the bound login method");
@@ -333,13 +303,8 @@ const adminToken = await initializeAndLoginAdmin();
 const browser = await chromium.launch({ headless: process.env.AUTH_LOCAL_E2E_HEADLESS !== "0" });
 const capturedBodies = [];
 try {
-  if (configureWithConsole) {
-    console.log("Auth local E2E: configuring username-password through Auth Console");
-    await configureThroughConsole(browser, adminToken, capturedBodies);
-  } else {
-    console.log("Auth local E2E: configuring username-password through onboarding/control API");
-    await configureThroughApi(adminToken);
-  }
+  console.log("Auth local E2E: configuring the canonical username-password connection through the control API");
+  await configureThroughApi(adminToken);
   console.log("Auth local E2E: verifying discovery, registration, login and session lifecycle");
   await runClientClosedLoop(browser, adminToken);
   console.log("Auth local E2E: verifying migrated user login when fixture is present");
@@ -349,4 +314,4 @@ try {
   await browser.close();
 }
 
-console.log("✓ Built-in username/password Console + API E2E passed");
+console.log("✓ Built-in username/password provider E2E passed");
