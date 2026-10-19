@@ -79,6 +79,9 @@ const routes: Array<[string, string, string]> = [
     ["GET", "services", "system/services"],
     ["GET", "services/status", "system/services/status"],
     ["GET", "services/manifests", "system/services/manifests"],
+    ["GET", `service-applications/${key}/operations`, ""],
+    ["POST", `service-applications/${key}/diagnose`, ""],
+    ["GET", `services/${key}/impact`, ""],
     ["GET", "events", "system/events"],
     ["POST", "services", "system/services"],
     ["POST", "services/discover", "system/services/discover"],
@@ -102,11 +105,14 @@ export async function serviceManagement(
             method === request.method && new RegExp(`^${path}$`).test(route),
     );
     if (!match) throw new CoreError("notFound", 404);
-    const read = request.method === "GET",
+    // 诊断是主动但只读的检查:权限沿 service:read(与 Core 一致),
+    // 但它是 POST,跨站Origin检查不能因为"按读授权"就被跳过
+    const diagnose = request.method === "POST" && new RegExp(`^service-applications/${key}/diagnose$`).test(route);
+    const read = request.method === "GET" || diagnose,
         permission = read ? "platform:service:read" : "platform:service:write";
     if (!user.perms.some((p) => matches(p, permission)))
         throw new CoreError("forbidden", 403);
-    if (!read && request.headers.get("origin") !== origin)
+    if (request.method !== "GET" && request.headers.get("origin") !== origin)
         throw new CoreError("forbidden", 403);
     let body: unknown;
     if (["POST", "PUT", "DELETE"].includes(request.method)) {

@@ -461,6 +461,7 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         }
         this.validate(entry);
         const existing = await this.repo.findOne({ where: { key } });
+        assertServiceBaseline(existing, baseline);
         // entryType 省略时回退到 existing（见下方"六个字段"注释的完整说明）——
         // zone 前缀冲突检查必须用这个解析后的值，不能只看 entry.entryType：
         // 否则一次省略 entryType 的部分更新（现有行已经是 zone）会跳过这条
@@ -555,7 +556,6 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             grants: entry.grants ?? existing?.grants ?? defaultGrantsFor(trustLevel),
             parentKey,
         };
-        assertServiceBaseline(existing, baseline);
         if (existing && !changesServiceConfiguration(existing, fields)) return { key, id: existing.id, configurationRevision: existing.configurationRevision };
         const configurationRevision = existing ? existing.configurationRevision + 1 : 1;
         let id: number;

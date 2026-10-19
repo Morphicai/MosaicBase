@@ -31,6 +31,7 @@ const mkController = (opts: {
         registry as any,
         manifests as any,
         reconciler as any,
+        {} as any, // applications, discover() 不用
     );
     return { controller, registry, manifests, reconciler, row };
 };
@@ -129,18 +130,14 @@ describe("新服务首次拉取的裁决路径(Requirement 5.3)", () => {
         const reconciler: any = { reconcileOne: jest.fn().mockResolvedValue({ key: "new-svc", status: "not_declared", triggered: false }) };
         const registryService: any = { ensureBuiltinSubappsRegistered: jest.fn().mockResolvedValue(undefined) };
 
-        (global as any).fetch = jest.fn().mockResolvedValue({
-            ok: true,
-            status: 200,
-            json: async () => ({
+        (global as any).fetch = jest.fn().mockResolvedValue(new Response(JSON.stringify({
                 manifestVersion: 1,
                 name: "第三方子应用",
                 entryType: "embed",
                 embedUrl: "/embed/new-svc",
                 healthPath: "/health",
                 permissions: {},
-            }),
-        });
+            }),{status:200,headers:{"Content-Type":"application/json"}}));
 
         const svc = new ServiceManifestService(repo, history, reconciler, registryService);
         const outcome = await svc.fetchOne(row);

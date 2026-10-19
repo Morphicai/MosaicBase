@@ -55,7 +55,7 @@ try {
     await startNotes();
     const primary = { key: "mosaic-notes", name: "Mosaic Notes", baseUrl: `http://127.0.0.1:${notesPort}`, scope: "notes", entryType: "zone", pathPrefix: "/notes", enabled: true, healthPath: "/health", trustLevel: "third-party", grants: ["auth:introspect", "shell-config:read"], gatewayTargets: { page: { serviceKey: "mosaic-notes", basePath: "" }, publicApi: { serviceKey: "mosaic-notes", basePath: "/public" }, internal: { serviceKey: "mosaic-notes", basePath: "" } } };
     const admin = { key: "mosaic-notes-admin", name: "Notes administration", baseUrl: primary.baseUrl + "/manage", scope: "notes-admin", entryType: "embed", embedUrl: primary.baseUrl + "/manage/", menuTitle: "Notes", permCode: "mosaic-notes:notes:read", enabled: true, healthPath: "/health", trustLevel: "third-party", grants: [], gatewayTargets: { admin: { serviceKey: "mosaic-notes", basePath: "/manage" } } };
-    await api("system/services", "POST", primary); await api("system/services", "POST", admin);
+    let primaryConfiguration = await api("system/services", "POST", primary); await api("system/services", "POST", admin);
     await provisionNotes({ call: api, serviceKey: primary.key, scope: "notes", origin, nodeOrigin: application.mf.origin });
     await api("system/i18n/entries", "POST", { namespace: "notes", key: "heading", translations: { "en-US": "Independent application notes", "zh-CN": "独立应用笔记" } });
     const source = await api("auth/onboarding/sources", "POST", { providerKind: "username-password", displayName: "Notes sign-in", values: { allowUsername: true, allowEmail: false, allowPhone: false, registrationEnabled: true, minimumPasswordLength: 10, maximumPasswordLength: 128 } });
@@ -214,11 +214,13 @@ try {
     });
     await check("disable rejects cached pages, assets, API and delegated admin; re-enable retains data", async () => {
         const delegated = await api("auth/embed/mosaic-notes-admin/session", "POST", {});
-        await api("system/services/mosaic-notes", "PUT", { ...primary, enabled: false });
+        primaryConfiguration = (await api("system/services")).find(row => row.key === primary.key);
+        assert(primaryConfiguration, "The tested entry must still be registered");
+        primaryConfiguration = await api("system/services/mosaic-notes", "PUT", { ...primary, enabled: false, expectedServiceId: primaryConfiguration.id, expectedRevision: primaryConfiguration.configurationRevision });
         for (const path of ["/notes", "/notes/mine", `/notes/mine/${kept.id}`, "/notes/assets/notes.js", "/api/notes/notes", "/api/notes/mine"]) assert.equal((await a.request.get(origin + path)).status(), 404);
         assert.equal((await a.request.get(`http://127.0.0.1:${corePort}/admin/notes-admin/api/notes`, { headers: { Authorization: `Bearer ${delegated.token}` } })).status(), 404);
         assert.equal((await fetch(origin + "/en-US")).status, 200);
-        await api("system/services/mosaic-notes", "PUT", primary);
+        primaryConfiguration = await api("system/services/mosaic-notes", "PUT", { ...primary, expectedServiceId: primaryConfiguration.id, expectedRevision: primaryConfiguration.configurationRevision });
         assert.equal((await (await a.request.get(origin + `/api/notes/mine/${kept.id}`)).json()).item.body, kept.body);
     });
     assert.deepEqual(errors, []);

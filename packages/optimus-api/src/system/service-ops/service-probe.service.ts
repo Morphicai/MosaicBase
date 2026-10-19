@@ -106,6 +106,15 @@ export class ServiceProbeService implements OnApplicationBootstrap {
     getStatus(): ServiceStatus[] {
         return [...this.statuses.values()];
     }
+
+    /**
+     * 运维诊断的即时检查:与后台节拍同一 probeOne 实现(同寻址、同 3s 上限),
+     * 但**不写回面板**——面板状态仍由 15s 节拍的代次保护唯一写入,
+     * 诊断结果只返回给本次调用方,避免一次手动检查与在飞轮次互相覆盖。
+     */
+    async checkNow(key: string, svc: ServiceEntry): Promise<ServiceStatus> {
+        return this.probeOne(key, svc);
+    }
 }
 
 function gatewayOrigin(): string {

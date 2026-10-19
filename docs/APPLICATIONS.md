@@ -31,6 +31,12 @@ Mosaic Notes拥有自己的SQLite文件和事务迁移。公开列表为无应�
 
 公开Zone与主站同源；不把它当成不可信JS的安全沙箱。第二/第三方管理入口继续使用opaque iframe；凭据、窗口/来源、CSP和续期约束见[嵌入协议](../packages/admin-embed/README.md)。只分发本服务派生密钥，不能分发平台主密钥；内部端口限制与当前安装协议的边界见[三方接入](THIRD_PARTY_ONBOARDING.md)。
 
+## 服务配置写入与运维读取
+
+服务目录的创建仅登记新条目，同名条目已存在时拒绝覆盖。`GET /api/system/services`返回每行的`id`和`configurationRevision`；编辑、启停、删除和Gateway回滚须携带查看时的`expectedServiceId`和`expectedRevision`。写入成功后使用返回的新修订；409时保留输入并重新查看，不能在提交时自动读取最新修订绕过冲突。声明批准/拒绝还须携带查看时的`pendingFingerprint`作为`expectedFingerprint`。健康、拉取时间和安装观察状态本身不推进配置修订。
+
+`GET /api/system/service-applications/:appId/operations`提供受`platform:service:read`保护的应用聚合读取；后台同源BFF路径为`/api/service-applications/:appId/operations`。它按显式关系投影入口、配置修订、最近健康/声明/安装状态和双端MF选择；Gateway的`configured`只表示路由配置可解析，不代表上游请求已成功，MF没有真实消费端反馈时显示`unobserved`。聚合界面、主动诊断、影响确认和整体生产验收仍按[当前变更](../openspec/changes/application-operations-workspace/tasks.md)完成后交付。
+
 ## 新增与验收
 
 仓库外项目使用[开发kit](DEVELOPER_KIT.md)中的实际tarball和分发生成器；安装生成自己的锁文件。workspace内继续使用下述Skill调用壳，不要求外部开发者复制平台源码或挂载其node_modules。

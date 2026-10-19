@@ -98,7 +98,7 @@ describe("集成测试:Discovery_Anchor 端到端(真实 HTTP 服务,Requirement
 
         // ServiceOpsController 构造函数第二个参数是 ServiceProbeService,
         // discover() 不使用它,用一个占位对象即可,不需要真实探测逻辑
-        controller = new ServiceOpsController(events, {} as never, registry, manifests, reconciler);
+        controller = new ServiceOpsController(events, {} as never, registry, manifests, reconciler, {} as never);
     }, 60000);
 
     afterAll(async () => {

@@ -454,7 +454,7 @@ describe("ServiceRegistryService 父子关系校验", () => {
     });
 
     it("parentKey 指向自己 → 拒绝", async () => {
-        await expect(svc(mkRepo([row("a")])).upsert("a", { ...base, parentKey: "a" }, "u", { expectedRevision: 0 })).rejects.toThrow(
+        await expect(svc(mkRepo([row("a")])).upsert("a", { ...base, parentKey: "a" }, "u", { expectedRevision: 1, expectedServiceId: 1 })).rejects.toThrow(
             /不能指向自己/,
         );
     });

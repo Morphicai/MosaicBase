@@ -64,7 +64,7 @@ try {
   mf = await serveNodeMf();
   const appPort = await freePort(), origin = `http://127.0.0.1:${appPort}`;
   const originalHash = createHash('sha256').update(await readFile(resolve(root, 'packages/shell/dist/mf/browser/remoteEntry.js'))).digest('hex');
-  await api('system/services', { method: 'POST', token, body: { key: 'shell-example', name: 'Shell example owner', baseUrl: origin, entryType: 'none', grants: ['shell-config:read'], enabled: true } });
+  let ownerConfiguration = await api('system/services', { method: 'POST', token, body: { key: 'shell-example', name: 'Shell example owner', baseUrl: origin, entryType: 'none', grants: ['shell-config:read'], enabled: true } });
   await api('system/services', { method: 'POST', token, body: { key: 'shell-other', name: 'Other app owner', baseUrl: origin, entryType: 'none', grants: ['shell-config:read'], enabled: true } });
   for (const target of ['browser', 'node']) for (const [key, producer, expose] of [['shell', 'shell', './runtime'], ['http', 'shell', './http'], ['i18n', 'i18n', './sdk'], ['custom', 'custom', './sdk']]) {
     await api('system/federation/modules', { method: 'POST', token, body: { key: `${key}-${target}`, name: `${key} ${target}`, target, entry: `${target === 'browser' ? origin : mf.origin}/mf/${producer}/mf-manifest.json`, expose, enabled: true } });
@@ -142,7 +142,7 @@ try {
     assert(requests.includes('/api/i18n/shell-p1'));
   });
   await check('authenticated management API update reaches later SSR and CSR clear-cache reads', async () => {
-    await api(`system/i18n/entries/${entry.id}`, { method: 'PUT', token, body: { translations: { 'en-US': 'Real platform message v2', 'zh-CN': '真实平台词条 v2' } } });
+    await api(`system/i18n/entries/${entry.id}`, { method: 'PUT', token, body: { expectedRevision: entry.rowRevision, translations: { 'en-US': 'Real platform message v2', 'zh-CN': '真实平台词条 v2' } } });
     assert((await fetch(origin).then(response => response.text())).includes('Real platform message v2'));
     assert.equal(await page.locator('#csr-message').textContent(), 'Real platform message v1');
     await page.getByRole('button', { name: 'Clear cache and reload', exact: true }).click();
@@ -200,9 +200,9 @@ try {
     const publicConfig = await api('public/shell/shell-example/bootstrap');
     assert(Object.values(publicConfig.modules).every(module => module.target === 'browser'));
     assert(!JSON.stringify(publicConfig).includes(mf.origin)); assert(!JSON.stringify(publicConfig).includes(identity.secret));
-    await api('system/services/shell-example', { method: 'PUT', token, body: { name: 'Shell example owner', baseUrl: origin, entryType: 'none', grants: [], enabled: true } });
+    ownerConfiguration = await api('system/services/shell-example', { method: 'PUT', token, body: { expectedServiceId: ownerConfiguration.id, expectedRevision: ownerConfiguration.configurationRevision, name: 'Shell example owner', baseUrl: origin, entryType: 'none', grants: [], enabled: true } });
     await denied('internal/shell/shell-example/bootstrap', { status: 403, token: `Bearer ${owner.getServiceToken()}` });
-    await api('system/services/shell-example', { method: 'PUT', token, body: { name: 'Shell example owner', baseUrl: origin, entryType: 'none', grants: ['shell-config:read'], enabled: true } });
+    ownerConfiguration = await api('system/services/shell-example', { method: 'PUT', token, body: { expectedServiceId: ownerConfiguration.id, expectedRevision: ownerConfiguration.configurationRevision, name: 'Shell example owner', baseUrl: origin, entryType: 'none', grants: ['shell-config:read'], enabled: true } });
   });
   const adminPort = await freePort(), adminOrigin = `http://127.0.0.1:${adminPort}`;
   adminServer = spawn(process.execPath, [requireAdmin.resolve('next/dist/bin/next'), 'start', '-p', String(adminPort), '-H', '127.0.0.1'], {
@@ -336,9 +336,9 @@ try {
     await api('system/federation/applications/shell-example', { method: 'PUT', token, body: { ...current, expectedRevision:currentRevision, enabled: false } });
     await denied('public/shell/shell-example/bootstrap', { status: 404 });
     await api('system/federation/applications/shell-example', { method: 'PUT', token, body: {...current,expectedRevision:currentRevision+1} });
-    await api('system/services/shell-example', { method: 'PUT', token, body: { name: 'Shell example owner', baseUrl: origin, entryType: 'none', grants: ['shell-config:read'], enabled: false } });
+    ownerConfiguration = await api('system/services/shell-example', { method: 'PUT', token, body: { expectedServiceId: ownerConfiguration.id, expectedRevision: ownerConfiguration.configurationRevision, name: 'Shell example owner', baseUrl: origin, entryType: 'none', grants: ['shell-config:read'], enabled: false } });
     await denied('public/shell/shell-example/bootstrap', { status: 404 });
-    await api('system/services/shell-example', { method: 'PUT', token, body: { name: 'Shell example owner', baseUrl: origin, entryType: 'none', grants: ['shell-config:read'], enabled: true } });
+    ownerConfiguration = await api('system/services/shell-example', { method: 'PUT', token, body: { expectedServiceId: ownerConfiguration.id, expectedRevision: ownerConfiguration.configurationRevision, name: 'Shell example owner', baseUrl: origin, entryType: 'none', grants: ['shell-config:read'], enabled: true } });
   });
   await check('Core restart preserves modules, selections, and current public/private projections', async () => {
     const before = await api('system/federation/applications/shell-example', { token });

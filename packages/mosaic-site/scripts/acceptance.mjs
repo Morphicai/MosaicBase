@@ -35,7 +35,7 @@ async function api(path, { method = 'GET', body, token = adminToken } = {}) {
   const response = await fetch(`http://127.0.0.1:${port}/api/${path}`, { method, headers: { ...(token ? { Authorization: token } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
   const result = await response.json(); assert(response.ok && result.code === 200, `${method} ${path}: HTTP ${response.status} ${result.message || result.msg || ''}`); return result.data;
 }
-function signPreview(articleId) { const body = JSON.stringify({ articleId: String(articleId), expiresAt: Date.now() + 60000 }); return Buffer.from(body).toString('base64url') + '.' + createHmac('sha256', previewSecret).update(body).digest('base64url'); }
+function signPreview(article) { const body = JSON.stringify({ aud: 'article-preview', articleId: String(article.id), versionId: article.versionId, language: article.language, expiresAt: Date.now() + 60000 }); return Buffer.from(body).toString('base64url') + '.' + createHmac('sha256', previewSecret).update(body).digest('base64url'); }
 async function buildIsolatedSite() {
   await mkdir(siteDirectory, { recursive: true, mode: 0o700 });
   const source = resolve(root, 'packages/mosaic-site');
@@ -93,7 +93,7 @@ try {
   await new Promise(resolve => zone.listen(0, '127.0.0.1', resolve));
   const zoneConfig = { key: 'site-zone', name: 'Routing-only fixture', baseUrl: `http://127.0.0.1:${zone.address().port}`, entryType: 'zone', scope: 'site-zone', pathPrefix: '/site-zone',
     gatewayTargets: { page: { serviceKey: 'site-zone', basePath: '/site-zone' } }, enabled: true };
-  await api('system/services', { method: 'POST', body: zoneConfig });
+  const zoneConfiguration = await api('system/services', { method: 'POST', body: zoneConfig });
   let siteState = await api('site'); const site = siteState.config; site.publicUrl = origin; site.copy['en-US'].name = 'Mosaic reference v1'; site.copy['zh-CN'].name = '马赛克参考站';
   siteState = await api('site', { method: 'PUT', body: {config:site,expectedRevision:siteState.revision} });
   const entry = await api('system/i18n/entries', { method: 'POST', body: { namespace: 'portal', key: 'blog.searchPlaceholder', translations: { 'en-US': 'MF search v1', 'zh-CN': 'MF 搜索词条' } } });
@@ -119,10 +119,10 @@ try {
     await new Promise(resolve => setTimeout(resolve, 200));
   }
   const publicFile = await upload('public', 'Reference blue.png'), privateFile = await upload('private', 'Reference private.png');
-  const article = await api('article', { method: 'POST', body: { title: 'Layered composition v1', slug: 'layered-composition', categoryId: Number(category.id), language: 'en-US', content: `<p>Real published composition body v1</p><img src="${publicFile.url}" alt="Reference diagram">`, coverImages: [publicFile.url], seoTitle: 'MF composition SEO' } });
-  await api(`article/${article.id}/publish`, { method: 'POST' });
-  const translated = await api('article', { method: 'POST', body: { title: '分层组合设计', slug: 'fenceng-zuhe', categoryId: Number(category.id), language: 'zh-CN', translationGroup: article.translationGroup, content: '<p>真实中文发布正文</p>' } });
-  await api(`article/${translated.id}/publish`, { method: 'POST' });
+  let article = await api('article', { method: 'POST', body: { commandId: randomUUID(), title: 'Layered composition v1', slug: 'layered-composition', categoryId: Number(category.id), language: 'en-US', content: `<p>Real published composition body v1</p><img src="${publicFile.url}" alt="Reference diagram">`, coverImages: [publicFile.url], seoTitle: 'MF composition SEO' } });
+  article = await api(`article/${article.id}/publish`, { method: 'POST', body: { commandId: randomUUID(), expectedRevision: article.editRevision, versionId: article.versionId } });
+  let translated = await api('article', { method: 'POST', body: { commandId: randomUUID(), title: '分层组合设计', slug: 'fenceng-zuhe', categoryId: Number(category.id), language: 'zh-CN', translationGroup: article.translationGroup, content: '<p>真实中文发布正文</p>' } });
+  translated = await api(`article/${translated.id}/publish`, { method: 'POST', body: { commandId: randomUUID(), expectedRevision: translated.editRevision, versionId: translated.versionId } });
   browser = await chromium.launch(); const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
   const firstPageAt = Date.now();
@@ -132,7 +132,7 @@ try {
     assert.equal(response.status, 200); const data = await response.json();
     assert.equal(data.url, '/site-zone/deep/path?filter=one'); assert.equal(data.method, 'POST'); assert.equal(data.body, 'zone request bytes');
     assert.equal(data.gateway, '1'); assert.equal(data.plane, 'page'); assert(!data.cookie.includes('clientRefreshToken')); assert(data.cookie.includes('publicPreference=light'));
-    await api('system/services/site-zone', { method: 'PUT', body: { ...zoneConfig, enabled: false } });
+    await api('system/services/site-zone', { method: 'PUT', body: { ...zoneConfig, enabled: false, expectedServiceId: zoneConfiguration.id, expectedRevision: zoneConfiguration.configurationRevision } });
     assert.equal((await fetch(origin + '/site-zone/deep/path')).status, 404);
   });
   await check('separate Portal and reference application serve real SSR, SEO and public MF without Auth requests', async () => {
@@ -161,22 +161,22 @@ try {
     await page.waitForFunction(() => [...document.images].some(image => image.complete && image.naturalWidth === 96));
   });
   await check('draft edits stay private, selected article MF serves authorized preview, and republishing updates SSR/sitemap', async () => {
-    await api(`article/${article.id}`, { method: 'PUT', body: { title: 'Layered composition v2', content: '<p>Private draft composition v2</p>' } });
+    article = await api(`article/${article.id}`, { method: 'PUT', body: { commandId: randomUUID(), expectedRevision: article.editRevision, title: 'Layered composition v2', content: '<p>Private draft composition v2</p>' } });
     assert((await fetch(origin + '/en-US/blog/layered-composition').then(r => r.text())).includes('Real published composition body v1'));
     assert.equal((await fetch(origin + `/en-US/preview/${article.id}`)).status, 404);
     assert.equal((await fetch(origin + `/en-US/preview/${article.id}?token=invalid`)).status, 404);
-    const preview = await fetch(origin + `/en-US/preview/${article.id}?token=${signPreview(article.id)}`); assert.equal(preview.status, 200); assert((await preview.text()).includes('Private draft composition v2'));
-    await page.goto(origin + `/en-US/preview/${article.id}?token=${signPreview(article.id)}`);
+    const preview = await fetch(origin + `/en-US/preview/${article.id}?token=${signPreview(article)}`); assert.equal(preview.status, 200); assert((await preview.text()).includes('Private draft composition v2'));
+    await page.goto(origin + `/en-US/preview/${article.id}?token=${signPreview(article)}`);
     await page.screenshot({ path: resolve(artifacts, 'authorized-preview.png'), fullPage: true });
-    await api(`article/${article.id}/publish`, { method: 'POST' });
+    article = await api(`article/${article.id}/publish`, { method: 'POST', body: { commandId: randomUUID(), expectedRevision: article.editRevision, versionId: article.versionId } });
     const updated = await fetch(origin + '/en-US/blog/layered-composition').then(r => r.text()); assert(updated.includes('Private draft composition v2')); assert(!updated.includes('Real published composition body v1'));
     const sitemap = await fetch(origin + '/sitemap.xml').then(r => r.text()); assert(sitemap.includes('/en-US/blog/layered-composition')); assert(!sitemap.includes('/preview/'));
-    await api(`article/${translated.id}/archive`, { method: 'POST' }); assert.equal((await fetch(origin + '/zh-CN/blog/fenceng-zuhe')).status, 404);
+    translated = await api(`article/${translated.id}/archive`, { method: 'POST', body: { commandId: randomUUID(), expectedRevision: translated.editRevision } }); assert.equal((await fetch(origin + '/zh-CN/blog/fenceng-zuhe')).status, 404);
   });
   await check('managed translations update real MF SSR/CSR and public readers send no Cookie', async () => {
     await page.goto(origin + '/docs/sdk/i18n'); await page.getByTestId('sdk-i18n-client-value').filter({ hasText: 'MF search v1' }).waitFor();
     assert.equal(await page.getByTestId('sdk-i18n-value').textContent(), 'MF search v1');
-    await api(`system/i18n/entries/${entry.id}`, { method: 'PUT', body: { translations: { 'en-US': 'MF search v2', 'zh-CN': 'MF 搜索更新' } } });
+    await api(`system/i18n/entries/${entry.id}`, { method: 'PUT', body: { expectedRevision: entry.rowRevision, translations: { 'en-US': 'MF search v2', 'zh-CN': 'MF 搜索更新' } } });
     await page.getByRole('button', { name: 'Refresh current language', exact: true }).click(); await page.getByTestId('sdk-i18n-client-value').filter({ hasText: 'MF search v2' }).waitFor();
     assert((await fetch(origin + '/docs/sdk/i18n').then(r => r.text())).includes('MF search v2'));
     await page.screenshot({ path: resolve(artifacts, 'translations-desktop.png'), fullPage: true });

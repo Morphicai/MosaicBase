@@ -12,7 +12,7 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 
 | 变更 | 真实剩余范围 |
 | --- | --- |
-| [应用运维与工作台](openspec/changes/application-operations-workspace/tasks.md) | 实施中：关联与停用边界已盘点并复现覆盖/迟到问题，正在补配置保护、应用诊断与按权限真实待办 |
+| [应用运维与工作台](openspec/changes/application-operations-workspace/tasks.md) | 关系与服务配置CAS已完成SQLite/MySQL验证；聚合/诊断在开发，先收口诊断只读边界、总期限与单入口影响确认，再做按权限真实待办和生产验收 |
 | [开源准备](openspec/changes/public-build-open-source-readiness/tasks.md) | 默认组合安全/分发材料已核验；MySQL结构、权限快照与Auth夹具CI待收口，公开私密报告渠道、公网与同版交付仍需验收 |
 | [云对象存储验证](openspec/changes/storage-cloud-provider-verification/tasks.md) | 用户决定先交付代码/环境变量；R2、Supabase S3、AWS S3与火山引擎TOS的测试桶和真实请求验证留待后续 |
 | [账号标识归属](openspec/changes/auth-account-identifier-ownership/tasks.md) | 真实多供应商 Google 原始主体/证明对照；fixture 不代替实际对照 |

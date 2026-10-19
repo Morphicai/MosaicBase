@@ -6,6 +6,10 @@ import { Connection, createConnection } from "typeorm";
 import { ServiceRegistryEntity } from "../service-registry.entity";
 import { ServiceRegistryService } from "../service-registry.service";
 import { ServiceProbeService } from "../service-probe.service";
+import { ServiceManifestService } from "../manifest/service-manifest.service";
+import { ServiceManifestHistoryEntity } from "../service-manifest-history.entity";
+import { ApplicationOperationsService } from "../application-operations.service";
+import { FederationApplicationEntity, FederationModuleEntity } from "../../federation/federation.entity";
 
 const migrationPath = join(__dirname, "../../../migrations");
 const migrations = readdirSync(migrationPath).filter(name => /^\d{13}-.+\.ts$/.test(name)).sort()
@@ -15,7 +19,7 @@ describe("application operations on isolated migrated SQLite", () => {
     let connection: Connection, registry: ServiceRegistryService;
     const entry = { name: "Original", baseUrl: "http://127.0.0.1:8186", healthPath: "/health", enabled: true };
     beforeEach(async () => {
-        connection = await createConnection({ name: randomUUID(), type: "better-sqlite3", database: ":memory:", entities: [ServiceRegistryEntity], migrations, synchronize: false });
+        connection = await createConnection({ name: randomUUID(), type: "better-sqlite3", database: ":memory:", entities: [ServiceRegistryEntity,ServiceManifestHistoryEntity,FederationApplicationEntity,FederationModuleEntity], migrations, synchronize: false });
         await connection.runMigrations({ transaction: "each" });
         registry = new ServiceRegistryService(connection.getRepository(ServiceRegistryEntity), { emit: async () => undefined } as any);
     });
@@ -61,6 +65,270 @@ describe("application operations on isolated migrated SQLite", () => {
         expect(await registry.resolveGatewayTarget("ops-pages", "page")).toBeNull();
         expect(await registry.resolveGatewayTarget("ops-management", "admin")).toBeNull();
         expect((await registry.resolveGatewayTarget("ops-separate", "admin"))?.serviceKey).toBe("ops-independent");
+    });
+
+    it('a late manifest cannot overwrite a newer successful observation',async()=>{
+        await registry.upsert('ops-example',entry,'fixture',{expectedRevision:0});
+        const row=await registry.getRawByKey('ops-example');
+        const manifests=new ServiceManifestService(connection.getRepository(ServiceRegistryEntity),connection.getRepository(ServiceManifestHistoryEntity),{} as any,registry);
+        const original=global.fetch;let finish:(response:Response)=>void;
+        global.fetch=jest.fn().mockReturnValueOnce(new Promise<Response>(resolve=>{finish=resolve;})).mockResolvedValueOnce(new Response(JSON.stringify({manifestVersion:1,name:'Newer',permissions:{}}),{status:200}));
+        try{
+            const old=manifests.fetchOne({...row});await new Promise(resolve=>setImmediate(resolve));
+            expect((await manifests.fetchOne({...row})).kind).toBe('applied');
+            finish(new Response(JSON.stringify({manifestVersion:1,name:'Older',permissions:{}}),{status:200}));
+            expect((await old).kind).toBe('failed');
+            expect((await registry.getRawByKey('ops-example')).manifest.name).toBe('Newer');
+        }finally{global.fetch=original;}
+    });
+
+    it('a manifest captured before a directory edit cannot replace that configuration',async()=>{
+        const created=await registry.upsert('ops-example',entry,'fixture',{expectedRevision:0});
+        const row=await registry.getRawByKey(created.key);
+        const manifests=new ServiceManifestService(connection.getRepository(ServiceRegistryEntity),connection.getRepository(ServiceManifestHistoryEntity),{} as any,registry);
+        const original=global.fetch;let finish:(response:Response)=>void;
+        global.fetch=jest.fn().mockReturnValue(new Promise<Response>(resolve=>{finish=resolve;}));
+        try{
+            const fetch=manifests.fetchOne(row);await new Promise(resolve=>setImmediate(resolve));
+            await registry.upsert(created.key,{...entry,name:'Current edit'},'fixture',{expectedServiceId:created.id,expectedRevision:created.configurationRevision});
+            finish(new Response(JSON.stringify({manifestVersion:1,name:'Old declaration',permissions:{}}),{status:200}));
+            expect((await fetch).kind).toBe('failed');
+            const stored=await registry.getRawByKey(created.key);expect(stored.name).toBe('Current edit');expect(stored.manifest).toBeNull();
+        }finally{global.fetch=original;}
+    });
+
+    it("approval binds the pending fingerprint and captured row, while observation timestamps do not conflict", async () => {
+        const created = await registry.upsert("ops-example", entry, "fixture", { expectedRevision: 0 });
+        const repository = connection.getRepository(ServiceRegistryEntity);
+        const manifests = new ServiceManifestService(repository, connection.getRepository(ServiceManifestHistoryEntity), {} as any, registry);
+        const baseline = { expectedServiceId: created.id, expectedRevision: created.configurationRevision };
+        const firstFingerprint = "a".repeat(64), newerFingerprint = "b".repeat(64);
+        await repository.update({ key: created.key }, { manifestPending: { name: "Candidate one", permissions: {} }, manifestPendingFingerprint: firstFingerprint });
+        // New pending content is observation data: it changes the approval identity, not the active configuration revision.
+        await repository.update({ key: created.key }, { manifestPending: { name: "Candidate two", permissions: {} }, manifestPendingFingerprint: newerFingerprint, manifestFetchedAt: new Date() });
+        await expect(manifests.approvePending(created.key, { ...baseline, expectedFingerprint: firstFingerprint })).rejects.toMatchObject({ status: 409 });
+        await expect(manifests.rejectPending(created.key, { ...baseline, expectedFingerprint: firstFingerprint })).rejects.toMatchObject({ status: 409 });
+        expect((await repository.findOneOrFail({ key: created.key })).manifestPendingFingerprint).toBe(newerFingerprint);
+        await manifests.approvePending(created.key, { ...baseline, expectedFingerprint: newerFingerprint });
+        const approved = await repository.findOneOrFail({ key: created.key });
+        expect(approved.manifest).toMatchObject({ name: "Candidate two" });
+        expect(approved.configurationRevision).toBe(baseline.expectedRevision + 1);
+        expect(approved.manifestPending).toBeNull();
+        await expect(manifests.approvePending(created.key, { ...baseline, expectedFingerprint: newerFingerprint })).rejects.toMatchObject({ status: 409 });
+    });
+
+    it("aggregates an application's explicit relations with per-dimension facts and never claims observed loading", async () => {
+        const modules = connection.getRepository(FederationModuleEntity);
+        await modules.save([
+            { key: "mf-shell", rowRevision: 1, name: "Shell", target: "browser", entry: "https://mf.example/shell.json", expose: "./sdk", enabled: true },
+            { key: "mf-i18n", rowRevision: 1, name: "I18n", target: "browser", entry: "https://mf.example/i18n.json", expose: "./sdk", enabled: false },
+        ]);
+        await connection.getRepository(FederationApplicationEntity).save({
+            appId: "ops-app",
+            rowRevision: 1,
+            config: {
+                name: "Ops App",
+                enabled: true,
+                ownerServiceKey: "ops-owner",
+                browser: { shell: "mf-shell", bindings: { "i18n.messages": "mf-i18n", "storage.read": "mf-gone" } },
+                node: null,
+            },
+            entryServiceKeys: ["ops-entry", "ops-gone"],
+        });
+        const owner = await registry.upsert(
+            "ops-owner",
+            { ...entry, scope: "ops-pages", entryType: "zone", pathPrefix: "/ops-pages" },
+            "fixture",
+            { expectedRevision: 0 },
+        );
+        await registry.upsert("ops-entry", { ...entry, name: "Managed entry", enabled: false }, "fixture", { expectedRevision: 0 });
+        // 同 baseUrl 但没有任何显式关系:不能按 URL 被归并进这个应用
+        await registry.upsert("ops-independent", { ...entry, name: "Unrelated" }, "fixture", { expectedRevision: 0 });
+        const repository = connection.getRepository(ServiceRegistryEntity);
+        await repository.update({ key: "ops-owner" }, { manifest: { permissions: {} } as any, manifestFetchedAt: new Date() });
+        await repository.update({ key: "ops-entry" }, { installStatus: "failed", installError: "boom" });
+
+        const manifests = new ServiceManifestService(
+            connection.getRepository(ServiceRegistryEntity),
+            connection.getRepository(ServiceManifestHistoryEntity),
+            {} as any,
+            registry,
+        );
+        const probe = {
+            getStatus: () => [
+                { key: "ops-owner", name: "Original", baseUrl: entry.baseUrl, ok: true, latencyMs: 12, checkedAt: "2026-10-19T00:00:00.000Z" },
+            ],
+        };
+        const operations = new ApplicationOperationsService(
+            connection.getRepository(FederationApplicationEntity),
+            modules,
+            registry,
+            probe as any,
+            manifests,
+        );
+
+        const view = await operations.operations("ops-app");
+        expect(view.ownerServiceKey).toBe("ops-owner");
+        expect(view.entryServiceKeys).toEqual(["ops-entry", "ops-gone", "ops-owner"]);
+        expect(view.services.map((service: any) => service.key)).toEqual(["ops-entry", "ops-gone", "ops-owner"]);
+        expect(view.services.some((service: any) => service.key === "ops-independent")).toBe(false);
+
+        const [managed, dangling, owned] = view.services;
+        expect(managed).toMatchObject({ relation: "entry", configuration: "disabled", loading: "unobserved" });
+        expect(managed.health).toEqual({ state: "disabled" });
+        expect(managed.install).toMatchObject({ state: "failed", error: "boom" });
+        expect(dangling).toEqual({ key: "ops-gone", relation: "entry", configuration: "missing" });
+        expect(owned).toMatchObject({ relation: "owner", configuration: "ready", loading: "unobserved" });
+        expect(owned.health).toMatchObject({ state: "ok", checkedAt: "2026-10-19T00:00:00.000Z" });
+        expect(owned.manifest).toMatchObject({ state: "applied" });
+        expect(owned.gateway).toEqual([
+            { plane: "page", configured: true, targetServiceKey: "ops-owner" },
+            { plane: "publicApi", configured: true, targetServiceKey: "ops-owner" },
+            { plane: "admin", configured: true, targetServiceKey: "ops-owner" },
+            { plane: "internal", configured: true, targetServiceKey: "ops-owner" },
+        ]);
+        expect(owned.configurationRevision).toBe(owner.configurationRevision);
+
+        expect(view.mf.browser.loading).toBe("unobserved");
+        expect(view.mf.browser.modules).toEqual([
+            { key: "mf-gone", missing: true },
+            { key: "mf-i18n", enabled: false, target: "browser", rowRevision: 1 },
+            { key: "mf-shell", enabled: true, target: "browser", rowRevision: 1 },
+        ]);
+        expect(view.mf.node).toBeNull();
+
+        await expect(operations.operations("unknown-app")).rejects.toMatchObject({ status: 404 });
+    });
+
+    it("diagnoses only registered related targets with staged bounded results and safe next steps", async () => {
+        await connection.getRepository(FederationApplicationEntity).save({
+            appId: "ops-app",
+            rowRevision: 1,
+            config: {
+                name: "Ops App",
+                enabled: true,
+                ownerServiceKey: "ops-owner",
+                browser: { shell: "mf-shell", bindings: {} },
+                node: null,
+            },
+            entryServiceKeys: ["ops-failing", "ops-disabled", "ops-gone"],
+        });
+        await registry.upsert("ops-owner", { ...entry, name: "Owner" }, "fixture", { expectedRevision: 0 });
+        await registry.upsert("ops-failing", { ...entry, name: "Failing", baseUrl: "http://127.0.0.1:8187" }, "fixture", { expectedRevision: 0 });
+        await registry.upsert("ops-disabled", { ...entry, name: "Disabled", enabled: false }, "fixture", { expectedRevision: 0 });
+
+        const manifests = new ServiceManifestService(
+            connection.getRepository(ServiceRegistryEntity),
+            connection.getRepository(ServiceManifestHistoryEntity),
+            {} as any,
+            registry,
+        );
+        const probe = new ServiceProbeService(registry);
+        const operations = new ApplicationOperationsService(
+            connection.getRepository(FederationApplicationEntity),
+            connection.getRepository(FederationModuleEntity),
+            registry,
+            probe,
+            manifests,
+        );
+
+        const original = global.fetch;
+        const requested: string[] = [];
+        global.fetch = jest.fn().mockImplementation(async (url: any) => {
+            const href = String(url);
+            requested.push(href);
+            if (href.includes("8187")) return { ok: false, status: 503 };
+            if (href.endsWith("/health")) return { ok: true, status: 200 };
+            if (href.includes("/.well-known/")) {
+                return new Response(JSON.stringify({ manifestVersion: 1, name: "Owner", permissions: {} }), { status: 200 });
+            }
+            return { ok: false, status: 404 };
+        }) as any;
+        try {
+            const report = await operations.diagnose("ops-app");
+            expect(report.budgetMs).toBe(15000);
+            const byKey = new Map(report.services.map((service: any) => [service.key, service]));
+            expect([...byKey.keys()].sort()).toEqual(["ops-disabled", "ops-failing", "ops-gone", "ops-owner"]);
+
+            expect(byKey.get("ops-owner").stages.health).toMatchObject({ state: "ok" });
+            expect(byKey.get("ops-owner").stages.manifest).toMatchObject({ state: "ok" });
+            const failing = byKey.get("ops-failing");
+            expect(failing.stages.health).toMatchObject({ state: "failing", error: "health HTTP 503" });
+            expect(failing.stages.health.next).toContain("healthPath");
+            expect(byKey.get("ops-disabled")).toMatchObject({ state: "skipped", reason: "disabled" });
+            expect(byKey.get("ops-gone")).toMatchObject({ configuration: "missing" });
+
+            // 诊断不允许触碰任意 URL:请求只发往目录登记的 8186/8187 两个目标
+            expect(requested.length).toBeGreaterThan(0);
+            expect(requested.every((href) => href.includes("127.0.0.1:818"))).toBe(true);
+            // 即时检查不回写探测面板,面板仍由节拍代次保护唯一写入
+            expect(probe.getStatus()).toEqual([]);
+        } finally {
+            global.fetch = original;
+        }
+        await expect(operations.diagnose("unknown-app")).rejects.toMatchObject({ status: 404 });
+    });
+
+    it("previews single-entry impact with direct references only and a CAS baseline that goes stale on edit", async () => {
+        await connection.getRepository(FederationApplicationEntity).save({
+            appId: "ops-app",
+            rowRevision: 1,
+            config: {
+                name: "Ops App",
+                enabled: true,
+                ownerServiceKey: "ops-owner",
+                browser: { shell: "mf-shell", bindings: {} },
+                node: null,
+            },
+            entryServiceKeys: ["ops-target"],
+        });
+        const created = await registry.upsert("ops-target", { ...entry, name: "Target" }, "fixture", { expectedRevision: 0 });
+        await registry.upsert(
+            "ops-owner",
+            { ...entry, name: "Owner", scope: "ops-pages", gatewayTargets: { page: { serviceKey: "ops-target" } } },
+            "fixture",
+            { expectedRevision: 0 },
+        );
+        await registry.upsert("ops-unrelated", { ...entry, name: "Unrelated" }, "fixture", { expectedRevision: 0 });
+
+        const operations = new ApplicationOperationsService(
+            connection.getRepository(FederationApplicationEntity),
+            connection.getRepository(FederationModuleEntity),
+            registry,
+            { getStatus: () => [] } as any,
+            new ServiceManifestService(
+                connection.getRepository(ServiceRegistryEntity),
+                connection.getRepository(ServiceManifestHistoryEntity),
+                {} as any,
+                registry,
+            ),
+        );
+
+        const impact = await operations.serviceImpact("ops-target");
+        expect(impact.service).toMatchObject({
+            key: "ops-target",
+            serviceId: created.id,
+            configurationRevision: created.configurationRevision,
+        });
+        // 只列直接引用:显式关联的应用与 gatewayTargets 指向它的服务
+        expect(impact.referencedBy.applications).toEqual([
+            { appId: "ops-app", name: "Ops App", enabled: true, relation: "entry" },
+        ]);
+        expect(impact.referencedBy.gatewayReferences).toEqual([
+            { key: "ops-owner", name: "Owner", planes: ["page"] },
+        ]);
+        expect(impact.checkedAt).toBeTruthy();
+
+        // 预览基线之后的真实配置修改使确认按 409 拒绝,且不覆盖新编辑
+        const baseline = { expectedRevision: impact.service.configurationRevision, expectedServiceId: impact.service.serviceId };
+        const target = await registry.getByKey("ops-target");
+        await registry.upsert("ops-target", { ...target, name: "Newer edit" }, "other-editor", baseline);
+        await expect(
+            registry.upsert("ops-target", { ...target, enabled: false }, "stale-editor", baseline),
+        ).rejects.toMatchObject({ status: 409 });
+        expect(await registry.getByKey("ops-target")).toMatchObject({ name: "Newer edit", enabled: true });
+
+        await expect(operations.serviceImpact("unknown-service")).rejects.toMatchObject({ status: 404 });
     });
 });
 

@@ -17,6 +17,7 @@ const mkController = (opts: { row?: any; installOutcome?: any }) => {
         registry as any,
         {} as any, // manifests,retryInstall() 不用
         reconciler as any,
+        {} as any, // applications, retryInstall() 不用
     );
     return { controller, registry, reconciler };
 };

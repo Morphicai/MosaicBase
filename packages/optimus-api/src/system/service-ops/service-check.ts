@@ -24,7 +24,10 @@ export async function serviceCheck(url: string, options: { headers?: Record<stri
                 chunks.push(Buffer.from(part.value));
             }
         } finally { reader.releaseLock(); }
-        return {ok:true,status:response.status,data:JSON.parse(Buffer.concat(chunks).toString("utf8"))};
+        let data:unknown;
+        try {data=JSON.parse(Buffer.concat(chunks).toString("utf8"));}
+        catch {throw new Error("SERVICE_CHECK_INVALID_JSON");}
+        return {ok:true,status:response.status,data};
     } finally {
         clearTimeout(timer);options.signal?.removeEventListener("abort",abort);
     }

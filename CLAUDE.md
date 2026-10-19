@@ -11,7 +11,7 @@
 | L1 | packages/optimus-api，8084 | 平台API、身份/权限、服务目录、Gateway、内容与媒体 |
 | L2 | examples/mosaic-notes及独立应用 | 自有页面、业务数据与迁移，经SDK/HTTP使用平台能力 |
 
-默认生产安装为[CMS Compose](docker-compose.cms.yml)：Core、Portal、Admin与Redis，SQLite/local持久化。单进程本地开发可用memory缓存，生产认证状态要求原子能力且禁止降级。MySQL及云存储是可选组合，PostgreSQL运行时不在当前支持承诺中。
+默认生产安装为[CMS Compose](docker-compose.cms.yml)：Core、Portal、Admin，SQLite/local持久化，无需Redis。默认使用memory缓存与数据库原子认证状态；Redis为可选组合，认证状态不可用时禁止降级。MySQL及云存储是可选组合，PostgreSQL运行时不在当前支持承诺中。
 
 旧optimus-ui、Caddy部署和partner/marketing/order源码保留，但不属于当前最小开发与默认部署组合。不要用dev:all启动全部延期业务。按[根开发入口](README.md#开发入口)和[环境指南](docs/ENVIRONMENT.md)准备配置、构建共享包，只启动本次需要的服务；没有预设通用管理员或免验证码登录保证。
 

@@ -4,6 +4,7 @@ import {
     Controller,
     Delete,
     Get,
+    Header,
     NotFoundException,
     Param,
     Post,
@@ -21,6 +22,7 @@ import { ServiceProbeService } from "./service-probe.service";
 import { ReconcileOutcome, ServiceInstallReconcilerService } from "./service-install-reconciler.service";
 import { ServiceEntry, ServiceRegistryService } from "./service-registry.service";
 import { ServiceConfigurationBaseline } from "./service-configuration";
+import { ApplicationOperationsService } from "./application-operations.service";
 
 /**
  * 服务治理接入面。
@@ -37,9 +39,34 @@ export class ServiceOpsController {
         private readonly registry: ServiceRegistryService,
         private readonly manifests: ServiceManifestService,
         private readonly reconciler: ServiceInstallReconcilerService,
+        private readonly applications: ApplicationOperationsService,
     ) {}
 
+    // ---- 应用运维聚合:只读,按显式 appId 关系,不做 URL 推断 ----
+
+    @Get("service-applications/:appId/operations")
+    @Header("Cache-Control", "no-store")
+    @Perm("platform:service:read")
+    @ApiOperation({ summary: "按业务应用聚合入口/健康/manifest/install/Gateway/MF 选择(只读;加载维度无消费者证据时为未观测)" })
+    async applicationOperations(@Param("appId") appId: string): Promise<ResultData> {
+        return ResultData.ok(await this.applications.operations(appId));
+    }
+
+    @Post("service-applications/:appId/diagnose")
+    @Perm("platform:service:read")
+    @ApiOperation({ summary: "按应用对有界登记目标执行即时 health/manifest 检查(并发与总预算受限;不接受任意 URL,不执行业务写)" })
+    async diagnoseApplication(@Param("appId") appId: string): Promise<ResultData> {
+        return ResultData.ok(await this.applications.diagnose(appId));
+    }
+
     // ---- 服务目录:唯一接入面。注意路由顺序,具名子路径要在 :key 参数路由之前 ----
+
+    @Get("services/:key/impact")
+    @Perm("platform:service:read")
+    @ApiOperation({ summary: "单条目影响预览:显式关联应用与 Gateway 引用(静态投影,含 CAS 基线)" })
+    async serviceImpact(@Param("key") key: string): Promise<ResultData> {
+        return ResultData.ok(await this.applications.serviceImpact(key));
+    }
 
     @Get("services")
     @Perm("platform:service:read")
