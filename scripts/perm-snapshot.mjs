@@ -57,36 +57,67 @@ function controllerFiles(dir, out = []) {
  * 类级装饰器在**列 0**，方法级都有缩进——用这个区分。
  * 注意 `@Perm` 与 `@Controller` 的先后顺序不固定（TS 装饰器不要求顺序），
  * 所以扫全文件而不是只往上看几行。曾经因为只往上看漏判了 30 多个端点。
+ *
+ * 一个文件可以有多个 Controller 类（site.controller.ts 同时有 SiteController
+ * 和 PublicSiteController）。类级状态必须**按类分段**：历史上整个文件共用
+ * 一份类级状态，第二个类的 @Controller("public/site") 会覆盖第一个类的
+ * base，于是 SiteController 的 @Get() 也被拼成 GET /public/site——
+ * 端点标识撞名 ×2，而且 admin 端点的路径整体失真。现在遇到列 0 的类级
+ * 装饰器开始累计 pending 上下文，`export class` 出现时提交为当前类上下文；
+ * 下一个列 0 装饰器即新类的开始。
  */
 function scanController(file, pkg) {
     const lines = readFileSync(file, "utf8").split("\n");
     const rows = [];
 
-    let clsPerm = null;
-    let clsResource = null;
-    let clsKind = null;
-    let base = "";
-    for (const l of lines) {
-        const m = /^@Perm\("([^"]+)"\)/.exec(l);
-        if (m) clsPerm = m[1];
-        const r = /^@PermResource\("([^"]+)"\)/.exec(l);
-        if (r) clsResource = r[1];
-        // 类级装饰器在列 0，所以直接把整行喂进去（未 trim 即代表未缩进）
-        if (l === l.trimStart()) {
-            const k = AUTH.kindOf(l);
-            if (k !== undefined) clsKind = k === "admin" ? null : k;
-        }
-        const c = /^@Controller\(\s*"?([^")]*)/.exec(l);
-        if (c) base = c[1].replace(/"/g, "").trim();
-    }
+    // pending: 正在累计的类级装饰器；current: 已提交（export class 之后）的类上下文
+    const freshPending = () => ({ perm: null, resource: null, kind: undefined, base: "" });
+    let pending = freshPending();
+    let current = null;
 
     let http = null;
     let perm = null;
     // undefined = 这个方法没声明认证模式(继承类级)。**不能初始化成 null**——
     // null 的语义是"显式声明要查码"，两者混淆会让类级的放行标记压不下去
     let kind = undefined;
+
     for (const l of lines) {
         const s = l.trim();
+        const col0 = l === l.trimStart();
+
+        // 类级区域：列 0 的装饰器或 export class
+        if (col0 && (l.startsWith("@") || l.startsWith("export class"))) {
+            if (l.startsWith("@")) {
+                // 已有已提交的类上下文 → 这是下一个类的第一条装饰器
+                if (current) {
+                    current = null;
+                    pending = freshPending();
+                    http = null;
+                    perm = null;
+                    kind = undefined;
+                }
+                const m = /^@Perm\("([^"]+)"\)/.exec(l);
+                if (m) pending.perm = m[1];
+                const r = /^@PermResource\("([^"]+)"\)/.exec(l);
+                if (r) pending.resource = r[1];
+                const k = AUTH.kindOf(l);
+                if (k !== undefined) pending.kind = k === "admin" ? null : k;
+                const c = /^@Controller\(\s*"?([^")]*)/.exec(l);
+                if (c) pending.base = c[1].replace(/"/g, "").trim();
+            } else {
+                // export class：提交 pending 为当前类上下文
+                current = { ...pending };
+                pending = freshPending();
+            }
+            continue;
+        }
+        if (!current) continue;
+
+        const clsPerm = current.perm;
+        const clsResource = current.resource;
+        const clsKind = current.kind;
+        const base = current.base;
+
         const h = /^@(Get|Post|Put|Patch|Delete)\(\s*"?([^")]*)/.exec(s);
         if (h) http = [h[1].toUpperCase(), h[2].replace(/"/g, "").trim()];
         // 三个正则**必须锚定行首**。不锚定就会把文档注释里提到的装饰器当成真声明:
@@ -234,6 +265,7 @@ const NON_ROLE_LANES = [
     ["客户端用户:C端 token", "client"],
     ["服务身份:service token", "service"],
     ["超管专属:type=0", "superadmin"],
+    ["管理会话:限定自助动作", "session"],
 ];
 
 /** 分组打印。角色按码可达，非角色按主体类型——两者口径不同,混在一起印会被误读 */

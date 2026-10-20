@@ -36,6 +36,12 @@ import { join } from "node:path";
  *              `@AllowAnonymous`/`@Public` 是"连登录都不要"。
  *              对基线是同一类：都不消费权限码）
  *   superadmin 守卫在码校验**之前**就判 type=0，持什么码都进不来
+ *   session    `@AdminSessionAccess(action)`：管理会话自助动作
+ *              （status/logout/recover）。它是 applyDecorators 组合
+ *              （SetMetadata + AllowNoPerm），AllowNoPerm 不出现在源码行上，
+ *              行扫描器看不见——不写死就会掉进 unmarked。语义上比
+ *              AllowNoPerm 更严（还要求会话具备对应 action），
+ *              所以不能并进 anon 单列一类
  */
 const FIXED = {
     AllowNoPerm: "anon",
@@ -43,6 +49,7 @@ const FIXED = {
     AnonymousAuth: "anon",
     Public: "anon",
     RequireSuperAdmin: "superadmin",
+    AdminSessionAccess: "session",
 };
 
 /** AuthMode 的每个取值归到哪一类。加新模式必须同步加这里，否则抛错 */
