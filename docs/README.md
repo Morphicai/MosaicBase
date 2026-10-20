@@ -30,6 +30,7 @@
 ## 发布需求
 
 - [首个 Public Build 需求与整体任务进度](PUBLIC_BUILD_REQUIREMENTS.md)：首版范围、验收主场景与唯一总进度表，区分实现、模块验收和候选发布。
+- [迭代方向（2026-10-20）](public-build/ITERATION_DIRECTION_20261020.md)：Public Build 收口、向庄业务、OOS/SSO、部署供应商盘点与长期软件生产方向；会议输入，未实施。
 - [后台实现与验证清单](public-build/ADMIN_FUNCTION_VERIFICATION.md)：真实工作区实现了什么，哪些是浏览器/API/fixture证据，哪些未验证或未实现。
 - [业务改进方案与调研](public-build/BUSINESS_IMPROVEMENT_PLAN.md)：内容安全、配置/导入、T17外部交付、管理会话及应用运维的五份实施Spec及顺序。
 - [执行计划](public-build/EXECUTION_PLAN.md)：从现在到公开发布要做什么、按什么顺序、哪些需要人决定。
