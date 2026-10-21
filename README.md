@@ -20,7 +20,7 @@
 
 当前不依赖已发布的镜像、公共 npm SDK 包或托管演示。源码构建与 SDK 安装来源分别见[部署指南](docs/SELF_HOSTING.md)和[SDK 指南](docs/SDK.md)。
 
-通过Zeabur部署见[专用指南](docs/ZEABUR.md)：三个应用服务分别选择Dockerfile.core/portal/admin，配置私网变量、Core数据卷和两个HTTPS域名，默认无需Redis。
+Zeabur已停止服务,其[历史部署指南](docs/ZEABUR.md)已冻结;当前自托管方向与部署顺序见[迭代方向2026-10-21](docs/public-build/ITERATION_DIRECTION_20261021.md),源码安装以[自部署指南](docs/SELF_HOSTING.md)为准。
 
 ## 开发入口
 

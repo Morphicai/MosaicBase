@@ -8,7 +8,7 @@
 
 按最新顺序，独立 Setup production 进程主链已验收，个人账户、用户权限、内容发布、媒体、通用站点配置、多语言词条SSR/CSR及认证接入也已收口，服务治理与嵌入错误恢复/隔离/回滚也已完成当前验收；[Portal SDK参考应用](../../openspec/changes/archive/2026-10-15-public-build-portal-base-app/verification.md)已完成公开读取和资料/认证接线，[独立持久化应用](../../openspec/changes/archive/2026-10-15-public-build-independent-app/verification.md)与[应用开发Skill](../../openspec/changes/archive/2026-10-15-public-build-app-development-skill/verification.md)也已有真实接入验收；[Docker空卷生产安装与持久化](../../openspec/changes/archive/2026-10-15-public-build-production-install-closure/verification.md)也已验收；当前进入开源资料/安全与统一候选。
 
-当前默认组合的依赖安全处置与分发材料已有[内部验收](../../openspec/changes/public-build-open-source-readiness/verification.md)；发布剩余为公开私密报告渠道、同版公网演示与候选整体验收；额外后台功能按产品范围继续跟踪。具体范围与证据以各板块链接的独立验收记录为准。
+当前默认组合的依赖安全处置、分发材料与CI基线已有[内部验收](../../openspec/changes/archive/2026-10-21-public-build-open-source-readiness/verification.md)；发布剩余为私密报告渠道启用(已选定GitHub Private Vulnerability Reporting)、同版公网演示与候选整体验收，按[部署后置决策](ITERATION_DIRECTION_20261021.md)在最终环节执行；额外后台功能按产品范围继续跟踪。具体范围与证据以各板块链接的独立验收记录为准。
 
 无头基座已按当前[应用接入](../APPLICATIONS.md)交付独立Shell、MF管理、认证、参考站点/服务端Portal及Notes用户CRUD。默认无Redis生产组合、分端资源和本地双HTTPS安装/重建已有[独立验收](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)；仓库外制品、实际公网与整版发布仍单独验证。
 

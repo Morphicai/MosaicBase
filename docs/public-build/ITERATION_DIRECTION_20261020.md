@@ -1,5 +1,7 @@
 # Mosaic Base 迭代方向（2026-10-20）
 
+> **2026-10-21 更新**:OpenZeabur 仅为学习研究材料、不是选型结果;Zeabur 已停服,部署改为自托管多供应商(Coolify 优先)且验证后置;管理端 SSO 优先、C 端 SSO 暂缓(R12 已决策)。以[迭代方向(2026-10-21)](ITERATION_DIRECTION_20261021.md)为准。
+
 状态：**会议输入 / 调研稿，未实施**。本文登记 2026-10-19 会议中归属 Mosaic Base 的 Public Build、向庄业务、身份接入、部署集成和软件生产平台方向。当前能力仍以 [首个 Public Build 需求与整体任务进度](../PUBLIC_BUILD_REQUIREMENTS.md)、[执行计划](EXECUTION_PLAN.md)和[现状总览](CURRENT_STATE.md)为准。
 
 来源：2026-10-19 研发与产品规划会议纪要（本地材料 SHA-256 `b3adeda6df6e81587436bbf4b5e121d0caf847ec62662aa3f5ff3ff7a24debfe`）。本文只保留 Mosaic Base 归属内容，不复制完整会议纪要。

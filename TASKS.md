@@ -4,15 +4,14 @@
 
 ## 当前进行中变更
 
-Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安装/卷重建已有独立验收；当前剩余的开源资料、安全渠道、公网和同版候选范围见[主需求状态表](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)，不重复开发已交付基础。
+Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安装/卷重建已有独立验收；开源准备的许可/安全扫描/CI基线（MySQL结构、权限快照、Auth夹具）已收口并于2026-10-21归档，剩余私密渠道启用、公网与同版候选按T10–T12在最终部署环节验收。当前优先级与部署决策见[迭代方向2026-10-21](docs/public-build/ITERATION_DIRECTION_20261021.md)。
 
 无头Shell/MF、独立参考站点、Notes用户业务和默认生产部署已完成仓库内验收，使用方式见[应用接入](docs/APPLICATIONS.md)与[自部署](docs/SELF_HOSTING.md)。仓库外独立安装、业务SDK和第二Next消费者已通过实际部署验收，接入见[开发kit](docs/DEVELOPER_KIT.md)；管理员会话与应用运维已闭环，剩余变更按下表推进。
 
-恢复开发先读[恢复入口](docs/public-build/EXECUTION_PLAN.md#7-恢复开发入口)和[主需求状态表](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。公开渠道、真实公网及整版候选仍按T10–T12单独验收。
+恢复开发先读[恢复入口](docs/public-build/EXECUTION_PLAN.md#7-恢复开发入口)和[主需求状态表](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。公网演示及整版候选按[部署后置决策](docs/public-build/ITERATION_DIRECTION_20261021.md)在最终环节单独验收。
 
 | 变更 | 真实剩余范围 |
 | --- | --- |
-| [开源准备](openspec/changes/public-build-open-source-readiness/tasks.md) | 默认组合安全/分发材料已核验；MySQL结构、权限快照与Auth夹具CI待收口，公开私密报告渠道、公网与同版交付仍需验收 |
 | [云对象存储验证](openspec/changes/storage-cloud-provider-verification/tasks.md) | 用户决定先交付代码/环境变量；R2、Supabase S3、AWS S3与火山引擎TOS的测试桶和真实请求验证留待后续 |
 | [账号标识归属](openspec/changes/auth-account-identifier-ownership/tasks.md) | 真实多供应商 Google 原始主体/证明对照；fixture 不代替实际对照 |
 | [原生身份方式](openspec/changes/auth-local-identity-providers/tasks.md) | 原生短信厂商、phone OTP/换绑/恢复及投递验收；Supabase OTP 已独立交付 |
@@ -39,7 +38,7 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 - Public Build 部署与整版发布：新后台基础能力已按独立变更验收，Docker/Caddy、公开指南、实际演示和整版候选验收继续按[主需求状态表](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)推进。AI 翻译等待 Agent 基础，备份恢复明确延期。
 - CLI、SDK导出、变量、请求头、状态与身份中的Optimus遗留迁移：自有包scope已统一@mosaic-base/*；其余按[技术标识清单](docs/NAMING.md#后续顺序与验收)建立独立变更，区分显示文案与持久化/密码学影响。
 - order-service 运营角色的 order/product 权限范围需业务决策，不能仅因其他资源成对授权而自动加权。
-- 权限快照扫描器与MySQL结构差异的实际CI问题，统一按上方[开源准备清单](openspec/changes/public-build-open-source-readiness/tasks.md#3-ci基线收口)收口。
+- 权限快照扫描器、MySQL结构差异与Auth夹具CI已于2026-10-20全绿收口，随开源准备变更归档。
 - 旧 RolesGuard 及两个调用点待清理，统一权限链已先执行；按源码实际调用核对。
 - Activity 管理的写按钮与只读 Controller 不一致，需要单独决定写能力或下线入口。
 - 前端死页/备份路由/menuMigration、业务 ArticleSDK 双实现、共享编辑器按钮权限按具体调用检查后处理。

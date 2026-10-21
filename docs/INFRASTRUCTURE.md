@@ -15,7 +15,7 @@
 
 [CMS Compose](../docker-compose.cms.yml)是默认安装组合：Core、Portal 和 mosaic-admin，无需Redis。旧 docker-compose.prod.yml、optimus-ui 和业务服务源码不是当前默认安装步骤。当前实测平台为 Linux arm64；配置工厂支持某个引擎或镜像可以构建，不等于该组合已经完成应用运行验收。
 
-MySQL全量迁移可执行，但当前CI报告实体与迁移结果有291条schema差异，尚未达到结构一致的发布条件；处理范围见[开源准备清单](../openspec/changes/public-build-open-source-readiness/tasks.md#3-ci基线收口)。默认SQLite/RustFS的验收不代替MySQL结构检查。
+MySQL全量迁移可执行,实体与迁移结果的schema差异已通过单一收敛迁移收口,全新库与增量库schema:log均为"up to date",CI已全绿;证据见[开源准备归档](../openspec/changes/archive/2026-10-21-public-build-open-source-readiness/tasks.md#3-ci基线收口)。默认SQLite/RustFS的验收不代替MySQL结构检查。
 
 ## 数据和配置生命周期
 

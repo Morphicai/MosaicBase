@@ -1,4 +1,6 @@
-# 在Zeabur部署Mosaic Base
+# 在Zeabur部署Mosaic Base(已冻结)
+
+**Zeabur已停止服务,本文与`deploy/zeabur/`、`scripts/zeabur-*.mjs`自2026-10-21起冻结为历史资产,不代表可复现的部署路径;物理清理随部署供应商变更处理。** 当前部署方向见[迭代方向2026-10-21](public-build/ITERATION_DIRECTION_20261021.md),可用安装方式见[自部署指南](SELF_HOSTING.md)。
 
 当前 Shell/MF 参考站点需先在后台登记分端模块/应用映射与 owner 服务授权，再配置 Portal 的派生服务身份；新组合的自动登记、镜像网络与干净安装验收属于 P6，尚未完成。源码运行步骤见[参考站点](../packages/mosaic-site/README.md)。
 
