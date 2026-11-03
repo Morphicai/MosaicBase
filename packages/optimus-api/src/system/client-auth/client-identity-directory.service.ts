@@ -20,7 +20,6 @@ import { decryptIdentifierValue, encryptIdentifierValue, lookupDigestV1, normali
 import { AuthDomainLinkPolicy, parseAuthDomainLinkPolicy } from "./auth-domain-link-policy";
 import { linkRequired } from "./auth-link-error";
 import { assertNotSsoEnforcedDomain, loadEnforcedLoginDomains } from "./auth-sso-enforcement";
-import { BUILTIN_APPLICATION_KEYS } from "./entities/auth-application.entity";
 
 /**
  * Provider Runtime 完成密码学/上游验证后才能构造这个值。
@@ -222,14 +221,14 @@ export class ClientIdentityDirectoryService {
     }
 
     /**
-     * 租户级强制 SSO:账号既有已验证邮箱或本次待绑邮箱命中某 client 域 Connection
-     * 声明的 enforced 域名时,仅该 Connection 可建立会话或完成绑定;直查库判定,
+     * 租户级强制 SSO:账号既有已验证邮箱或本次待绑邮箱命中某启用中 Connection
+     * 声明的 enforced 域名时,仅声明方(允许集)可建立会话或完成绑定;直查库判定,
      * 不读发现缓存——任何客户端提交的路由结论都不可伪造。
      */
     private async assertAccountSsoPolicy(manager: EntityManager, identity: VerifiedClientIdentity, userId: string, emailCandidate: string | null): Promise<void> {
-        // enforced 按登录所属应用收敛(identity-application-model):admin-app 的强制不约束
-        // C 端账号,反之亦然;第三应用各自成桶。缺省按 client-app(fail-closed 不进管理桶)。
-        const enforced = await loadEnforcedLoginDomains(manager, identity.applicationKey ?? BUILTIN_APPLICATION_KEYS.client);
+        // enforced 是标识级约束(D10,review H1):取任意应用的已发布声明并集,不按登录
+        // 所属应用收敛——账号目录全局共享,按应用隔离可被换应用入口绕过 ssoRequired。
+        const enforced = await loadEnforcedLoginDomains(manager);
         if (!enforced.size) return;
         assertNotSsoEnforcedDomain(enforced, emailCandidate, identity.connectionId);
         const rows = await manager.getRepository(AuthAccountIdentifierEntity).find({

@@ -5,6 +5,7 @@ describe("AuthSsoDiscoveryService", () => {
         const connections: any[] = [];
         const realms: any[] = [];
         const bindings: any[] = [];
+        const integrations: any[] = [];
         const store = new Map<string, unknown>();
         const state = {
             get: jest.fn(async (_ns: string, key: string) => store.has(key) ? { hit: true, value: store.get(key) } : { hit: false }),
@@ -12,8 +13,8 @@ describe("AuthSsoDiscoveryService", () => {
             delete: jest.fn(async (_ns: string, key: string) => { store.delete(key); }),
         } as any;
         const repo = (rows: any[]) => ({ find: jest.fn(async () => rows) }) as any;
-        const service = new AuthSsoDiscoveryService(repo(connections), repo(realms), repo(bindings), state);
-        return { service, connections, realms, bindings, store, state };
+        const service = new AuthSsoDiscoveryService(repo(connections), repo(realms), repo(bindings), repo(integrations), state);
+        return { service, connections, realms, bindings, integrations, store, state };
     }
 
     const realm = (realmId: string, realmKey: string, enabled = true, applicationKey = "client-app") =>

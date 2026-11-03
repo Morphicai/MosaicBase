@@ -113,6 +113,12 @@ describe("Enforced SSO HTTP → SQLite acceptance", () => {
         const domain = await domains.save(domains.create({ domainKey: "fixture", name: "Fixture", enabled: true,
             linkPolicy: { version: 1, trustedEmailSources: ["google-id-token", "oidc-domain-email"],
                 autoLinkEmailSources: ["google-id-token", "oidc-domain-email"], trustedPhoneSources: [], unverifiedEmailAction: "independent" } }));
+        // 应用行(D4/D9):完成策略按应用行分发,未知归属 fail-closed 拒绝(review M2)——
+        // 夹具必须给出注册应用行,不能再依赖旧的回落 client-jit。
+        const apps = database.getRepository(AuthApplicationEntity);
+        await apps.save(apps.create({ applicationKey: "client-app", name: "站点", sessionIssuerRef: "client-session", completionPolicyRef: "client-jit", enabled: true } as never));
+        await apps.save(apps.create({ applicationKey: "admin-app", name: "管理后台", sessionIssuerRef: "admin-ticket", completionPolicyRef: "admin-prebind", enabled: true } as never));
+        await apps.save(apps.create({ applicationKey: "partner-app", name: "Partner", sessionIssuerRef: "client-session", completionPolicyRef: "client-jit", enabled: true } as never));
         const realms = database.getRepository(AuthRealmEntity);
         const realm = await realms.save(realms.create({ realmKey: "app", identityDomainId: String(domain.identityDomainId),
             name: "Fixture", enabled: true, publicConfig: { completionRedirectUri: "/after-login" } }));
@@ -220,10 +226,11 @@ describe("Enforced SSO HTTP → SQLite acceptance", () => {
         expect(await database.getRepository(AuthAccountIdentifierEntity).count()).toBe(1);
     });
 
-    it("isolates enforcement per application: an admin-app-published method declaring the same enforced domain does not constrain client-app sign-ins", async () => {
-        // 应用间隔离(identity-application-model / D9):方式不持标量归属——同一域名被
-        // 「发布到管理端应用入口」的方式声明并 enforced,不进入 client-app 的 enforced 判定,
-        // C 端任意方式照常登录;同域名跨应用互不冲突。
+    it("keeps unverified-proof sign-ins independent while enforced domains stay locked (D10 identity-level)", async () => {
+        // D10(review H1 裁定):enforced 是标识级约束、全局生效——账号目录跨应用共享,
+        // 判定取任意应用的已发布声明并集。但约束只作用于已验证标识路径:plain-idp 不声明
+        // 域名,不签发邮箱证明,alice/carol 类邮箱建立的是独立账号(不绑定企业邮箱),
+        // 因此照常放行;一旦走已验证证明/绑定路径,非声明方一律 ssoRequired。
         const connections = database.getRepository(AuthConnectionEntity);
         const adminMethod: any = await connections.save(connections.create({
             connectionKey: "admin-corp-idp", displayName: "admin-corp-idp", driverKey: "generic-oidc", methodKind: "federated",
@@ -243,15 +250,15 @@ describe("Enforced SSO HTTP → SQLite acceptance", () => {
         expect(response.status).toBe(302);
         expect(String(response.headers["set-cookie"])).toContain("clientAccessToken=");
         expect(await database.getRepository(ClientUserEntity).count()).toBe(before + 1);
-        // 管理端应用的 enforced 不约束 C 端账号;同时 client-app 内 enforced 判定依旧生效(绕行仍被拒)
+        // enforced 判定依旧生效(已验证证明的绕行仍被拒,允许集含 client/admin 两侧声明方)
         const bypass = await signIn("hint-idp", "hint-bypass-after-admin", "carol@corp.com");
         expect(bypass.status).toBe(403);
         expect(bypass.body).toMatchObject({ code: "ssoRequired" });
     });
 
-    it("scopes enforcement per application: a partner-app enforcing method signs in its own domain (identity-application-model)", async () => {
-        // 按应用隔离(review 修复):第三应用的 enforced 域名只收敛在自己的应用桶——
-        // 此前全局 map 先写者占位,partner 方式的用户会被 client-app 的声明方误拒(403 ssoRequired)。
+    it("accepts any declaring method of the enforced domain from any application (D10 allow-set, no first-writer lockout)", async () => {
+        // 多应用同域名各有声明方时允许集取并集——partner 方式是声明方之一,放行;
+        // 不再是全局 map 先写者占位把 partner 用户误拒(403 ssoRequired)。
         const connections = database.getRepository(AuthConnectionEntity);
         const partnerMethod: any = await connections.save(connections.create({
             connectionKey: "partner-corp-idp", displayName: "partner-corp-idp", driverKey: "generic-oidc", methodKind: "federated",
@@ -266,12 +273,32 @@ describe("Enforced SSO HTTP → SQLite acceptance", () => {
         await database.getRepository(AuthRealmConnectionEntity).save(database.getRepository(AuthRealmConnectionEntity).create({
             realmId: String(partnerRealm.realmId), connectionId: String(partnerMethod.connectionId), enabled: true, isDefault: true, displayOrder: 0,
         } as never));
-        // partner-app 的强制方经自己的入口登录 corp.com 邮箱:本应用的 enforced 判定放行本声明方
+        // partner-app 的声明方经自己的入口登录 corp.com 邮箱:允许集成员放行
         const response = await signIn("partner-corp-idp", "partner-ok", "dana@corp.com", { realmKey: "partner", applicationKey: "partner-app" });
         expect(response.status).toBe(302);
         expect(String(response.headers["set-cookie"])).toContain("clientAccessToken=");
-        // 反向互不约束:partner 的声明不进入 C 端判定,client-app 登录不受影响
+        // 无已验证证明的独立账号不受约束(erin 经 plain-idp 不签发企业邮箱证明)
         const clientSide = await signIn("plain-idp", "plain-after-partner", "erin@corp.com");
         expect(clientSide.status).toBe(302);
+    });
+
+    it("closes the cross-app bypass (D10): an enforced-domain proof is rejected from a partner entry with no enforcement of its own", async () => {
+        // review H1 的失败场景:此前强制按应用收敛,partner 桶内无 enforced 声明时,
+        // hint-idp 的已验证 corp.com 证明会被放行——换个应用入口即绕过 ssoRequired。
+        // D10 后强制是标识级约束(声明方并集),非声明方从任何应用入口都拒绝。
+        const domains = database.getRepository(AuthIdentityDomainEntity);
+        const domain = await domains.findOneOrFail({ where: {} });
+        const realms = database.getRepository(AuthRealmEntity);
+        const openRealm: any = await realms.save(realms.create({ realmKey: "partner-open", identityDomainId: String(domain.identityDomainId),
+            name: "Partner Open", enabled: true, applicationKey: "partner-app", publicConfig: { completionRedirectUri: "/after-login" } } as never));
+        const connections = database.getRepository(AuthConnectionEntity);
+        const hint = await connections.findOneOrFail({ where: { connectionKey: "hint-idp" } });
+        await database.getRepository(AuthRealmConnectionEntity).save(database.getRepository(AuthRealmConnectionEntity).create({
+            realmId: String(openRealm.realmId), connectionId: String(hint.connectionId), enabled: true, isDefault: true, displayOrder: 0,
+        } as never));
+        // hint 声明 corp.com 但非 enforced 声明方:签发已验证邮箱证明 → 必须拒绝
+        const response = await signIn("hint-idp", "hint-partner-bypass", "alice@corp.com", { realmKey: "partner-open", applicationKey: "partner-app" });
+        expect(response.status).toBe(403);
+        expect(response.body).toMatchObject({ code: "ssoRequired" });
     });
 });

@@ -96,7 +96,11 @@ export class AdminSsoCompletionService {
         if (typeof configured !== "string" || !configured.trim()) {
             throw new BadRequestException("管理域 Realm 必须配置 completionRedirectUri 指向管理端控制台 / The admin realm must configure completionRedirectUri");
         }
-        const issued = await this.adminSessions.create(String(user.id), user.credentialVersion, "normal", undefined, { authMethod: "sso", connectionId: String(connection.connectionId), connectionSessionVersion: connection.sessionVersion || 1 });
+        // 会话来源记入会话册(review M5):来源纪元(连接/发布关系/来源)与预绑定行都随会话
+        // 比对——解绑(REVOKED)、解发布、来源 sessionVersion bump 任一发生即失效,与 C 端吊销同构。
+        const issued = await this.adminSessions.create(String(user.id), user.credentialVersion, "normal", undefined, {
+            authMethod: "sso", connectionId: String(connection.connectionId), realmId: String(realm.realmId), adminIdentityId: String(link.adminIdentityId),
+        });
         const ticket = randomBytes(32).toString("base64url");
         const stored = await this.state.putCompletion(secretDigest(ticket), {
             kind: "admin-sso",

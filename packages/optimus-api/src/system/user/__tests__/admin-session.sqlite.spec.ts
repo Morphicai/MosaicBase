@@ -14,6 +14,9 @@ import { JwtService } from "@nestjs/jwt";
 import { ATOMIC_CACHE_SERVICE } from "../../cache/cache.constants";
 import { AdminSessionService } from "../admin-session.service";
 import { AuthControlPlaneService } from "../../client-auth/auth-control-plane.service";
+import { AuthRealmEntity } from "../../client-auth/entities/auth-realm.entity";
+import { AuthRealmConnectionEntity } from "../../client-auth/entities/auth-realm-connection.entity";
+import { AdminAuthIdentityEntity, AdminAuthIdentityStatus } from "../../client-auth/entities/admin-auth-identity.entity";
 
 describe("administrator sessions on isolated SQLite and real HTTP", () => {
     let app: any, connection: Connection, users: UserService, member: UserEntity, ownerToken: string, directory: string, atomic: any, jwt: JwtService;
@@ -207,12 +210,37 @@ describe("administrator sessions on isolated SQLite and real HTTP", () => {
             publicConfig: { appId: "cli_session_fixture", redirectUri: "https://console.example.com/api/auth/callback", subject: "union_id" },
             runtimeSecret: { appSecret: "session-fixture-secret" },
         } as any, String(member.id));
+        // 发布关系 + 预绑定行(review M5):会话来源纪元来自发布关系,预绑定行参与吊销判定。
+        const realms = connection.getRepository(AuthRealmEntity);
+        const realm = await realms.save(realms.create({ realmKey: "console_session", name: "Console", enabled: true,
+            applicationKey: "admin-app", identityDomainId: String((await connection.query(`SELECT identity_domain_id AS d FROM op_auth_identity_domain LIMIT 1`))[0].d),
+            publicConfig: { completionRedirectUri: "https://console.example.com/sso/callback" } } as never) as unknown as AuthRealmEntity);
+        const connectionId = String((created as any).connectionId);
+        const bindings = connection.getRepository(AuthRealmConnectionEntity);
+        const binding = await bindings.save(bindings.create({ realmId: String(realm.realmId), connectionId, enabled: true, isDefault: true, displayOrder: 0 } as never) as unknown as AuthRealmConnectionEntity);
+        const links = connection.getRepository(AdminAuthIdentityEntity);
+        const link = await links.save(links.create({ userId: String(member.id), connectionId,
+            issuer: "https://open.feishu.cn", subject: "ou_session_1", status: AdminAuthIdentityStatus.LINKED, verifiedAt: new Date() } as never) as unknown as AdminAuthIdentityEntity);
+        const source = { authMethod: "sso" as const, connectionId, realmId: String(realm.realmId), adminIdentityId: String(link.adminIdentityId) };
         const passwordToken = (await login()).body.data.accessToken;
-        const sso = await adminSessions.create(String(member.id), member.credentialVersion, "normal", undefined,
-            { authMethod: "sso", connectionId: String((created as any).connectionId), connectionSessionVersion: 1 });
+        const sso = await adminSessions.create(String(member.id), member.credentialVersion, "normal", undefined, source);
         const probe = (token: string) => api().get("/api/auth/admin/session").set("Authorization", token);
         expect((await probe(passwordToken)).status).toBe(200);
         expect((await probe(sso.accessToken)).status).toBe(200);
+
+        // 解除预绑定(review M5):管理会话即时失效,不再等到自然过期。
+        link.status = AdminAuthIdentityStatus.REVOKED;
+        await links.save(link);
+        expect((await probe(sso.accessToken)).status).toBe(401);
+        link.status = AdminAuthIdentityStatus.LINKED;
+        await links.save(link);
+
+        // 解除发布(binding 禁用):等价 revokeByRealmConnection,SSO 会话失效。
+        binding.enabled = false;
+        await bindings.save(binding);
+        expect((await probe(sso.accessToken)).status).toBe(401);
+        binding.enabled = true;
+        await bindings.save(binding);
 
         // 连接停用(revoke 语义,sessionVersion bump):只杀该连接的 SSO 会话,密码会话不受影响。
         await control.setConnectionStatus("session_feishu_admin", false, String(member.id), "revoke");
@@ -221,8 +249,7 @@ describe("administrator sessions on isolated SQLite and real HTTP", () => {
 
         // 全端登出(credential_version bump):SSO 会话与密码会话一并失效。
         await control.setConnectionStatus("session_feishu_admin", true, String(member.id));
-        const renewedSso = await adminSessions.create(String(member.id), member.credentialVersion, "normal", undefined,
-            { authMethod: "sso", connectionId: String((created as any).connectionId), connectionSessionVersion: 2 });
+        const renewedSso = await adminSessions.create(String(member.id), member.credentialVersion, "normal", undefined, source);
         expect((await probe(renewedSso.accessToken)).status).toBe(200);
         expect((await api().post("/api/auth/admin/logout-all").set("Authorization", passwordToken)).status).toBe(200);
         expect((await probe(renewedSso.accessToken)).status).toBe(401);

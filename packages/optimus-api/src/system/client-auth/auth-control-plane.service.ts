@@ -17,7 +17,7 @@ import { readRemoteConfig } from "./providers/remote-provider";
 import { allowedAuthDriverKeys, isAuthDriverKey } from "./auth-control.constants";
 import { AuthEntryDomain, authEntryDomainOf, parseAuthEntryDomain } from "./auth-entry-domain";
 import { authApplicationKeyScalar } from "./auth-application-domain";
-import { AuthApplicationEntity, KNOWN_COMPLETION_POLICY_REFS, KNOWN_SESSION_ISSUER_REFS } from "./entities/auth-application.entity";
+import { AuthApplicationEntity, COMPLETION_POLICY_SESSION_ISSUERS, KNOWN_COMPLETION_POLICY_REFS, KNOWN_SESSION_ISSUER_REFS } from "./entities/auth-application.entity";
 import { BindAuthConnectionDto, CreateAuthConnectionDto, CreateAuthIdentityDomainDto, CreateAuthRealmDto, UpdateAuthConnectionConfigurationDto, UpdateAuthIdentityDomainLinkPolicyDto, UpdateAuthRealmBindingDto, UpdateAuthRealmDto } from "./dto/auth-control.dto";
 import { DEFAULT_AUTH_DOMAIN_LINK_POLICY, parseAuthDomainLinkPolicy } from "./auth-domain-link-policy";
 import { collectLoginDomainClaims, connectionLoginDomains, connectionSsoEnforced, normalizeLoginPolicy, SSO_IDP_LOCKED_FIELDS } from "./auth-login-domains";
@@ -61,6 +61,11 @@ export class AuthControlPlaneService {
         if (await repo.findOne({ where: { applicationKey: dto.applicationKey } })) throw new ConflictException("Application key already exists");
         if (!KNOWN_SESSION_ISSUER_REFS.includes(dto.sessionIssuerRef as never)) throw new BadRequestException(`未知会话签发器: ${dto.sessionIssuerRef}`);
         if (!KNOWN_COMPLETION_POLICY_REFS.includes(dto.completionPolicyRef as never)) throw new BadRequestException(`未知完成策略: ${dto.completionPolicyRef}`);
+        // 组合一致性(review M1):两个 ref 各自合法不代表组合成立——交叉组合(如
+        // admin-ticket + client-jit)会让某个引用形同虚设,注册时即拒绝。
+        if (COMPLETION_POLICY_SESSION_ISSUERS[dto.completionPolicyRef] !== dto.sessionIssuerRef) {
+            throw new BadRequestException(`完成策略 ${dto.completionPolicyRef} 只能搭配会话签发器 ${COMPLETION_POLICY_SESSION_ISSUERS[dto.completionPolicyRef]}`);
+        }
         const row = await repo.save(repo.create({
             applicationKey: dto.applicationKey, name: dto.name.trim(),
             sessionIssuerRef: dto.sessionIssuerRef, completionPolicyRef: dto.completionPolicyRef, enabled: true,

@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from "@nestjs/common";
 import { AdminIdentityLinkService } from "../admin-identity-link.service";
 import { AdminAuthIdentityStatus } from "../entities/admin-auth-identity.entity";
+import { AuthApplicationEntity } from "../entities/auth-application.entity";
 import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.entity";
 import { AuthRealmEntity } from "../entities/auth-realm.entity";
 import { RegisterAdminIdentityDto } from "../dto/auth-control.dto";
@@ -20,14 +21,22 @@ describe("AdminIdentityLinkService (预绑定控制面)", () => {
         const usersRepo: any = {
             findOne: jest.fn(async ({ where }: any) => users.find((row) => String(row.id) === String(where.id)) || null),
         };
-        // D9 发布关系夹具:c9 发布到管理端应用入口,c2 发布到 C 端入口
+        // D9/D11 发布关系夹具:c9 发布到管理端应用入口,c2 发布到 C 端入口,c3 发布到第三应用(admin-prebind 泳道)
         const realms: any[] = [
             { realmId: "r1", realmKey: "app", enabled: true, applicationKey: "client-app" },
             { realmId: "r2", realmKey: "console", enabled: true, applicationKey: "admin-app" },
+            { realmId: "r3", realmKey: "partner-console", enabled: true, applicationKey: "partner-console" },
         ];
         const bindings: any[] = [
             { realmId: "r2", connectionId: "c9", enabled: true },
             { realmId: "r1", connectionId: "c2", enabled: true },
+            { realmId: "r3", connectionId: "c3", enabled: true },
+        ];
+        // 应用行(D4 注册表):泳道由 completionPolicyRef 决定,预绑定门禁按泳道判定(review H2)
+        const applications: any[] = [
+            { applicationKey: "client-app", enabled: true, completionPolicyRef: "client-jit" },
+            { applicationKey: "admin-app", enabled: true, completionPolicyRef: "admin-prebind" },
+            { applicationKey: "partner-console", enabled: true, completionPolicyRef: "admin-prebind" },
         ];
         const connectionsRepo: any = {
             findOne: jest.fn(async ({ where }: any) => connections.find((row) => String(row.connectionKey) === String(where.connectionKey)) || null),
@@ -48,6 +57,15 @@ describe("AdminIdentityLinkService (预绑定控制面)", () => {
                             return ids.length ? realms.filter((row) => ids.map(String).includes(String(row.realmId))) : realms;
                         }),
                     };
+                    if (entity === AuthApplicationEntity) return {
+                        find: jest.fn(async ({ where }: any = {}) => {
+                            const wanted = where?.applicationKey;
+                            const keys: string[] = Array.isArray(wanted) ? wanted.map(String)
+                                : wanted && typeof wanted === "object" && "_value" in wanted ? (wanted as any)._value.map(String)
+                                    : wanted !== undefined ? [String(wanted)] : [];
+                            return keys.length ? applications.filter((row) => keys.includes(String(row.applicationKey))) : applications;
+                        }),
+                    };
                     throw new Error("unexpected repository");
                 }),
             },
@@ -59,11 +77,12 @@ describe("AdminIdentityLinkService (预绑定控制面)", () => {
             users.push({ id: "u8", status: 1, isDeleted: 1, credentialVersion: 1 });
             connections.push({ connectionId: "c9", connectionKey: "feishu-admin", driverKey: "feishu-web", archivedAt: null });
             connections.push({ connectionId: "c2", connectionKey: "portal-feishu", driverKey: "feishu-web", archivedAt: null });
+            connections.push({ connectionId: "c3", connectionKey: "partner-feishu", driverKey: "feishu-web", archivedAt: null });
         };
         const dto = (extra: Partial<RegisterAdminIdentityDto> = {}): RegisterAdminIdentityDto => ({
             userId: "u7", connectionKey: "feishu-admin", issuer: "https://open.feishu.cn", subject: "ou_admin_1", ...extra,
         } as RegisterAdminIdentityDto);
-        return { service, links, users, connections, adminIdentities, connectionsRepo, operationLogs, seed, dto };
+        return { service, links, users, connections, applications, adminIdentities, connectionsRepo, operationLogs, seed, dto };
     }
 
     it("pre-binds an identity for a usable admin on an admin-domain connection and writes audit", async () => {
@@ -73,8 +92,24 @@ describe("AdminIdentityLinkService (预绑定控制面)", () => {
         expect(view).toMatchObject({ userId: "u7", connectionKey: "feishu-admin", driverKey: "feishu-web", issuer: "https://open.feishu.cn", subject: "ou_admin_1", status: AdminAuthIdentityStatus.PENDING });
         expect(links).toHaveLength(1);
         expect(users).toHaveLength(2);
-        expect(connections).toHaveLength(2);
+        expect(connections).toHaveLength(3);
         expect(operationLogs.createLog).toHaveBeenCalledWith(expect.objectContaining({ action: "admin_identity_prebound", userId: "u7", afterData: expect.objectContaining({ connectionKey: "feishu-admin", actorId: "u1" }) }));
+    });
+
+    it("registers identities on a third application's admin-prebind lane (review H2 / spec scenario 3)", async () => {
+        // spec 场景 3「第三应用复用内置 admin-prebind 泳道零代码」:此前预绑定门禁硬编码
+        // admin-app 归属,partner-console 的方式一律被拒——现在按 completionPolicyRef 判定。
+        const { service, links, seed, dto } = setup();
+        seed();
+        const view = await service.register(dto({ connectionKey: "partner-feishu", subject: "ou_partner_1" }), "u1");
+        expect(view).toMatchObject({ connectionKey: "partner-feishu", status: AdminAuthIdentityStatus.PENDING });
+        expect(links).toHaveLength(1);
+    });
+
+    it("still rejects methods published only to client-jit lane applications", async () => {
+        const { service, seed, dto } = setup();
+        seed();
+        await expect(service.register(dto({ connectionKey: "portal-feishu" }), "u1")).rejects.toThrow("管理完成泳道");
     });
 
     it("rejects unusable accounts, unknown or archived or client-domain connections", async () => {

@@ -39,7 +39,7 @@ describe("AdminSsoCompletionService", () => {
         links.push({ adminIdentityId: "1", connectionId: "c9", issuer: "https://feishu.example", subject: "ou_admin_1", status: AdminAuthIdentityStatus.LINKED, userId: "u7", lastAuthenticatedAt: null });
         users.push({ id: "u7", status: 1, isDeleted: 1, credentialVersion: 3 });
         const handoff = await service.establishSession(connection, realm, identity, "10.0.0.8");
-        expect(adminSessions.create).toHaveBeenCalledWith("u7", 3, "normal", undefined, { authMethod: "sso", connectionId: "c9", connectionSessionVersion: 1 });
+        expect(adminSessions.create).toHaveBeenCalledWith("u7", 3, "normal", undefined, { authMethod: "sso", connectionId: "c9", realmId: "r9", adminIdentityId: "1" });
         expect(handoff.redirectUri).toMatch(/^http:\/\/localhost:8090\/login\/sso\?admin_sso_ticket=[A-Za-z0-9_-]{43}$/);
         expect(links[0].lastAuthenticatedAt).toBeInstanceOf(Date);
         expect(operationLogs.createLog).toHaveBeenCalledWith(expect.objectContaining({ action: "admin_sso_login", userId: "u7" }));
@@ -50,7 +50,7 @@ describe("AdminSsoCompletionService", () => {
         links.push({ adminIdentityId: "2", connectionId: "c9", issuer: "https://feishu.example", subject: "ou_admin_1", status: AdminAuthIdentityStatus.PENDING, userId: "u7", verifiedAt: null, lastAuthenticatedAt: null });
         users.push({ id: "u7", status: 1, isDeleted: 1, credentialVersion: 3 });
         const handoff = await service.establishSession(connection, realm, identity);
-        expect(adminSessions.create).toHaveBeenCalledWith("u7", 3, "normal", undefined, { authMethod: "sso", connectionId: "c9", connectionSessionVersion: 1 });
+        expect(adminSessions.create).toHaveBeenCalledWith("u7", 3, "normal", undefined, { authMethod: "sso", connectionId: "c9", realmId: "r9", adminIdentityId: "2" });
         expect(handoff.redirectUri).toContain("admin_sso_ticket=");
         expect(adminIdentities.update).toHaveBeenCalledWith({ adminIdentityId: "2" }, expect.objectContaining({ status: AdminAuthIdentityStatus.LINKED, verifiedAt: expect.any(Date) }));
         expect(operationLogs.createLog).toHaveBeenCalledWith(expect.objectContaining({ action: "admin_sso_link_verified", userId: "u7" }));

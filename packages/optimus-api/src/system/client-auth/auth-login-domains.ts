@@ -72,13 +72,19 @@ export interface LoginDomainClaim {
  * 方式(LoginMethod)层是消费策略的唯一权威:声明只读 Connection 自身 publicConfig,
  * 不向认证来源合并(来源层不承载消费策略)。「是否参与某应用的路由/强制」由调用方按
  * 发布关系(binding→Realm.applicationKey)过滤——方式不持标量归属(D9)。
+ * liveIntegrationIds 提供时,派生方式(integrationId 非空)只有其来源仍在启用清单内才
+ * 参与声明(review M4,spec「来源停用时其派生方式不参与路由与强制」):来源停用或来源行
+ * 缺失即视为死来源,其派生方式的域名声明不参与路由/强制——否则停用来源会把该域名全员
+ * 锁死(强制仍生效但唯一正确入口点不进去)。写入侧域名唯一性不传该参数,声明仍占位。
  */
 export function collectLoginDomainClaims(
     connections: AuthConnectionEntity[],
+    options?: { liveIntegrationIds?: Set<string> },
 ): LoginDomainClaim[] {
     const claims: LoginDomainClaim[] = [];
     for (const connection of connections) {
         if (!connection.enabled || connection.archivedAt) continue;
+        if (options?.liveIntegrationIds && connection.integrationId != null && !options.liveIntegrationIds.has(String(connection.integrationId))) continue;
         const loginDomains = connectionLoginDomains(connection.publicConfig);
         if (!loginDomains.length) continue;
         claims.push({
@@ -92,16 +98,21 @@ export function collectLoginDomainClaims(
 }
 
 /**
- * 发布到指定应用启用中入口的方式 id 集合(D9/按应用隔离):经 enabled binding → enabled Realm
+ * 发布到指定应用启用中入口的方式 id 集合(D9):经 enabled binding → enabled Realm
  * 且 Realm 的原始应用归属与目标应用 key 同值比较(不折叠为二分,注册应用如 partner-app 各自成桶)。
- * 域名路由/强制只作用于目标应用集合内方式的有效声明——同一域名在不同应用互不占位。
+ * 域名唯一性按应用桶判定——同一域名在不同应用互不占位。
+ * applicationKey 省略时取「任意应用」并集:enabled Realm 的 enabled binding 全算,
+ * 供标识级强制判定(review H1/D10)使用——账号目录全局共享,强制约束必须跨应用并集,
+ * 否则换个应用入口即可绕过 ssoRequired。
  */
 export function publishedConnectionIdsFor(
     bindings: Array<{ realmId: unknown; connectionId: unknown; enabled: boolean }>,
     realms: Array<{ realmId: unknown; enabled: boolean; applicationKey?: string | null }>,
-    applicationKey: string,
+    applicationKey?: string,
 ): Set<string> {
-    const appRealms = new Set(realms.filter((realm) => realm.enabled && authApplicationKeyScalar(realm) === applicationKey).map((realm) => String(realm.realmId)));
+    const appRealms = new Set(realms
+        .filter((realm) => realm.enabled && (applicationKey === undefined || authApplicationKeyScalar(realm) === applicationKey))
+        .map((realm) => String(realm.realmId)));
     const ids = new Set<string>();
     for (const binding of bindings) {
         if (binding.enabled && appRealms.has(String(binding.realmId))) ids.add(String(binding.connectionId));

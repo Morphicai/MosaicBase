@@ -88,6 +88,9 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
         const integration = await database.getRepository(AuthProviderIntegrationEntity).save({ integrationKey: "fixture", providerKind: "supabase", displayName: "Fixture", enabled: true, configRevision: 1, sessionVersion: 1 });
         const domain = await domains.save(domains.create({ domainKey: "fixture-domain", name: "Fixture", enabled: true }));
         const realm = await realms.save(realms.create({ realmKey: "fixture", name: "Fixture", identityDomainId: String(domain.identityDomainId), enabled: true }));
+        // 应用行(D4):完成策略按应用行分发,未知归属 fail-closed(review M2)——夹具必须播种。
+        const apps = database.getRepository(AuthApplicationEntity);
+        await apps.save(apps.create({ applicationKey: "client-app", name: "站点", sessionIssuerRef: "client-session", completionPolicyRef: "client-jit", enabled: true }));
         for (const [index, key] of ["email", "email-no-signup", "fixture-otp", "fixture-qr", "fixture-custom", "fixture-actions", "phone"].entries()) {
             const connection = await connections.save(connections.create({ connectionKey: key, integrationId: String(integration.integrationId), upstreamMethodKey: "email", driverKey: key === "phone" ? "supabase-phone-otp" : ["fixture-custom", "fixture-actions"].includes(key) ? "custom-login-example" : key.startsWith("fixture-") ? "fixture-challenge" : "supabase-password", methodKind: key === "phone" ? "phone" : key.startsWith("fixture-") ? "custom" : "password", enabled: true,
                 publicConfig: { issuer, redirectUri: "http://127.0.0.1:8084/api/auth/callback" } }));

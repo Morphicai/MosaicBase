@@ -108,6 +108,9 @@ describe("Google Provider HTTP → SQLite acceptance fixture", () => {
         const realms = database.getRepository(AuthRealmEntity);
         const realm = await realms.save(realms.create({ realmKey: "fixture", identityDomainId: String(domain.identityDomainId),
             name: "Fixture", enabled: true, publicConfig: { completionRedirectUri: "/after-login" } }));
+        // 应用行(D4):完成策略按应用行分发,未知归属 fail-closed(review M2)——夹具必须播种。
+        const apps = database.getRepository(AuthApplicationEntity);
+        await apps.save(apps.create({ applicationKey: "client-app", name: "站点", sessionIssuerRef: "client-session", completionPolicyRef: "client-jit", enabled: true }));
         const connections = database.getRepository(AuthConnectionEntity);
         const bindings = database.getRepository(AuthRealmConnectionEntity);
         for (const [index, key] of ["google-one", "google-two"].entries()) {

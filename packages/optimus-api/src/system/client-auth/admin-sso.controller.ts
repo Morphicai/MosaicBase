@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Req, Res } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Post, Query, Req, Res } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Response } from "express";
 import { AnonymousAuth } from "../../shared/decorators/auth-mode.decorator";
@@ -26,8 +26,9 @@ export class AdminSsoController {
     @Get("public-config")
     @AnonymousAuth("external")
     @ApiOperation({ summary: "管理域 SSO 登录方式(只含展示名与跳转入口,无任何配置细节)" })
-    async publicConfig(): Promise<ResultData> {
-        return ResultData.ok(await this.runtime.adminPublicConfig());
+    async publicConfig(@Query("applicationKey") applicationKey?: string): Promise<ResultData> {
+        // applicationKey 缺省 admin-app;第三应用(admin-prebind 泳道)传自己的 key 列自己的方式(D11)。
+        return ResultData.ok(await this.runtime.adminPublicConfig(applicationKey?.trim() || undefined));
     }
 
     @Post("sso/exchange")

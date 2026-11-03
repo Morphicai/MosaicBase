@@ -6,6 +6,7 @@ import { ATOMIC_CACHE_SERVICE } from "../cache/cache.constants";
 import { AuthConnectionEntity } from "./entities/auth-connection.entity";
 import { AuthRealmConnectionEntity } from "./entities/auth-realm-connection.entity";
 import { AuthRealmEntity } from "./entities/auth-realm.entity";
+import { AuthProviderIntegrationEntity } from "./onboarding/auth-provider-integration.entity";
 import { authApplicationKeyScalar } from "./auth-application-domain";
 import { BUILTIN_APPLICATION_KEYS } from "./entities/auth-application.entity";
 import { collectLoginDomainClaims, loginDomainOfIdentifier, publishedConnectionIdsFor } from "./auth-login-domains";
@@ -33,6 +34,7 @@ export class AuthSsoDiscoveryService {
         @InjectRepository(AuthConnectionEntity) private readonly connections: Repository<AuthConnectionEntity>,
         @InjectRepository(AuthRealmEntity) private readonly realms: Repository<AuthRealmEntity>,
         @InjectRepository(AuthRealmConnectionEntity) private readonly bindings: Repository<AuthRealmConnectionEntity>,
+        @InjectRepository(AuthProviderIntegrationEntity) private readonly integrations: Repository<AuthProviderIntegrationEntity>,
         @Inject(ATOMIC_CACHE_SERVICE) private readonly state: IAtomicCacheService,
     ) {}
 
@@ -67,16 +69,20 @@ export class AuthSsoDiscoveryService {
     }
 
     private async loadDirectory(): Promise<Map<string, LoginDomainRoute>> {
-        const [connections, realms, bindings] = await Promise.all([
-            this.connections.find(), this.realms.find(), this.bindings.find(),
+        const [connections, realms, bindings, integrations] = await Promise.all([
+            this.connections.find(), this.realms.find(), this.bindings.find(), this.integrations.find(),
         ]);
         const enabledRealms = new Map(realms.filter((realm) => realm.enabled).map((realm) => [String(realm.realmId), realm]));
         const connectionById = new Map(connections.map((connection) => [String(connection.connectionId), connection]));
         // 域名路由只作用于发布给 client-app 的方式(D9/identity-application-model):
         // 经 enabled binding → enabled 且归属 client-app 的 Realm(同值比较,第三应用不入本目录)。
         const clientPublished = publishedConnectionIdsFor(bindings, realms, BUILTIN_APPLICATION_KEYS.client);
+        // 来源停用/缺失的派生方式不参与路由(review M4,spec「来源停用时其派生方式不参与路由与强制」):
+        // 否则发现目录会把 corp.com 路由到必然失败的入口(begin 解析来源时抛 NotFound),
+        // 且 enforced 强制仍生效导致该域名全员锁死。
+        const liveIntegrationIds = new Set(integrations.filter((row) => row.enabled).map((row) => String(row.integrationId)));
         const directory = new Map<string, LoginDomainRoute>();
-        for (const claim of collectLoginDomainClaims(connections)) {
+        for (const claim of collectLoginDomainClaims(connections, { liveIntegrationIds })) {
             if (!clientPublished.has(claim.connectionId)) continue;
             const connection = connectionById.get(claim.connectionId)!;
             const route = this.resolveRoute(connection, bindings, enabledRealms, claim.ssoEnforced);

@@ -6,6 +6,13 @@ import { googlePublicConfig } from "../google-preset";
 import { linkRequired } from "../../auth-link-error";
 
 describe("AuthProviderRuntimeService", () => {
+    /** 直接构造 runtime 的夹具共用:应用行查询(completionLane/applicationLane)要有 manager。 */
+    const applicationRows = () => ({
+        manager: { getRepository: jest.fn(() => ({ findOne: jest.fn(async ({ where }: any) => (where?.applicationKey
+            ? { applicationKey: where.applicationKey, enabled: true, completionPolicyRef: where.applicationKey === "admin-app" ? "admin-prebind" : "client-jit" }
+            : null)) })) },
+    });
+
     function setup(untrustedCanonical = false, untrustedEmail = false, untrustedPhone = false) {
         const state = new Map<string, any>();
         const pending = new Map<string, any>();
@@ -128,6 +135,22 @@ describe("AuthProviderRuntimeService", () => {
         expect(completed.tokens).toBeNull();
         // 关卡④:C 端会话路径对 admin 域不可达。
         expect(sessions.issueFor).not.toHaveBeenCalled();
+    });
+
+    it("denies completion when the application row is missing, disabled or carries an unknown policy ref (review M2 fail-closed)", async () => {
+        // 旧实现把未知归属回落 client-jit(最宽松泳道:自动开户+签发 C 端会话)——
+        // 管理端/第三应用的完成会变成开号入口。现在一律拒绝,不落任何会话/开户。
+        for (const row of [null, { applicationKey: "client-app", enabled: false, completionPolicyRef: "client-jit" }, { applicationKey: "client-app", enabled: true, completionPolicyRef: "mystery-lane" }]) {
+            const { service, stateStore, sessions, adminCompletion } = setup();
+            const started = await service.begin("shop");
+            // mock 模拟真查询语义:where 带 enabled:true,停用行与缺行同样查不到
+            (service as any).transactions.manager.getRepository = jest.fn(() => ({ findOne: jest.fn(async () => (row && row.enabled === true ? row : null)) }));
+            expect(await (service as any).applicationLane("client-app")).toBeNull();
+            await expect(service.complete(started.transactionId, {})).rejects.toThrow("completion policy is unavailable");
+            expect(sessions.issueFor).not.toHaveBeenCalled();
+            expect(adminCompletion.establishSession).not.toHaveBeenCalled();
+            expect(stateStore.consumeTransaction).toHaveBeenCalledWith(started.transactionId);
+        }
     });
 
     it("publishes only admin-realm redirect methods as minimal display descriptors", async () => {
@@ -279,7 +302,7 @@ describe("AuthProviderRuntimeService", () => {
             { findOne: jest.fn(async ({ where }: any) => connections.find(row => row.connectionId === where.connectionId)) } as any,
             { findOne: jest.fn(async () => ({ realmId: 'r1', realmKey: 'shop', enabled: true })) } as any,
             { find: jest.fn(async () => bindings) } as any,
-            {} as any, { has: jest.fn(() => true) } as any,
+            applicationRows() as any, { has: jest.fn(() => true) } as any,
             {} as any, {} as any, {} as any, {} as any, fixtureSources({} as any),
             { establishSession: jest.fn() } as any,
         );
@@ -309,7 +332,7 @@ describe("AuthProviderRuntimeService", () => {
             { findOne: jest.fn(async ({ where }: any) => connections.find((row) => row.connectionId === where.connectionId && row.enabled) || null) } as any,
             { findOne: jest.fn(async ({ where }: any) => realms.find((row) => row.realmKey === where.realmKey && row.enabled) || null) } as any,
             { find: jest.fn(async ({ where }: any) => bindings.filter((row) => row.realmId === where.realmId && row.enabled)) } as any,
-            {} as any,
+            applicationRows() as any,
             { has: jest.fn(() => true) } as any,
             {} as any, {} as any, {} as any, {} as any, fixtureSources({} as any),
             { establishSession: jest.fn() } as any,
@@ -358,7 +381,7 @@ describe("AuthProviderRuntimeService", () => {
             { findOne: jest.fn(async ({ where }: any) => where.connectionId === "test-1" ? hidden : local) } as any,
             { findOne: jest.fn(async () => ({ realmId: "r1", realmKey: "shop", identityDomainId: "d1", enabled: true })) } as any,
             { find: jest.fn(async () => [{ realmId: "r1", connectionId: "local-1", enabled: true, displayOrder: 0 }, { realmId: "r1", connectionId: "test-1", enabled: true, displayOrder: 1 }]) } as any,
-            {} as any,
+            applicationRows() as any,
             registry,
             {} as any,
             {} as any,

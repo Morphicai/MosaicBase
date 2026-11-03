@@ -224,7 +224,7 @@ describe("AccountIdentifierClaimService SQLite binding", () => {
         const connections = database.getRepository(AuthConnectionEntity);
         const corp = await connections.save(connections.create({ connectionKey: "corp-idp", driverKey: "generic-oidc", methodKind: "federated", enabled: true,
             publicConfig: { loginDomains: ["corp.com"], ssoEnforced: true } }));
-        // D9:enforced 只覆盖发布到启用中 client-app 入口的方式——补发布记录
+        // D10:enforced 只统计已发布到启用中入口的方式——补发布记录
         const shopRealm = await database.getRepository(AuthRealmEntity).findOneOrFail({ where: { realmKey: "shop" } });
         await database.getRepository(AuthRealmConnectionEntity).save(database.getRepository(AuthRealmConnectionEntity).create({
             realmId: String(shopRealm.realmId), connectionId: String(corp.connectionId), enabled: true, isDefault: false, displayOrder: 0,
@@ -247,5 +247,43 @@ describe("AccountIdentifierClaimService SQLite binding", () => {
         expect(await database.getRepository(AuthAccountIdentifierEntity).count()).toBe(0);
         // 非 enforced 域名不受影响
         await expect(service.begin(userIds[0], "shop", "email", "person@example.com")).resolves.toMatchObject({ claimId: expect.any(String) });
+    });
+
+    it("enforces the constraint at identity level across applications (D10): a partner-app declaration still blocks client-app realm claims", async () => {
+        // review H1 裁定(D10):账号目录全局共享,按应用收敛的强制可被换应用入口绕过。
+        // 域名只被 partner-app 的方式声明 enforced、client-app(shop)无任何声明:换绑仍须拒绝。
+        const connections = database.getRepository(AuthConnectionEntity);
+        const partnerMethod = await connections.save(connections.create({ connectionKey: "partner-corp", driverKey: "generic-oidc", methodKind: "federated", enabled: true,
+            publicConfig: { loginDomains: ["corp.com"], ssoEnforced: true } }));
+        const domain = await database.getRepository(AuthIdentityDomainEntity).findOneOrFail({ where: {} });
+        const partnerRealm = await database.getRepository(AuthRealmEntity).save(database.getRepository(AuthRealmEntity).create({
+            realmKey: "partner", identityDomainId: domain.identityDomainId, name: "Partner", enabled: true,
+            applicationKey: "partner-app", publicConfig: {},
+        } as never) as unknown as AuthRealmEntity);
+        await database.getRepository(AuthRealmConnectionEntity).save(database.getRepository(AuthRealmConnectionEntity).create({
+            realmId: String(partnerRealm.realmId), connectionId: String(partnerMethod.connectionId), enabled: true, isDefault: true, displayOrder: 0,
+        } as never));
+        await expect(service.begin(userIds[0], "shop", "email", "carol@corp.com")).rejects.toThrow("企业身份源登录");
+        await expect(service.begin(userIds[0], "shop", "email", "person@example.com")).resolves.toMatchObject({ claimId: expect.any(String) });
+    });
+
+    it("releases enforcement when the declaring method's integration source is disabled (M4)", async () => {
+        // spec「来源停用时其派生方式不参与路由与强制」:来源停用后 enforced 声明不再生效,
+        // 域名可正常换绑——否则强制仍在而唯一正确入口点不进去,该域名全员锁死。
+        const integrations = database.getRepository(AuthProviderIntegrationEntity);
+        const integration = await integrations.save(integrations.create({ integrationKey: "corp-src", providerKind: "oidc", displayName: "Corp", enabled: true } as never) as unknown as AuthProviderIntegrationEntity);
+        const connections = database.getRepository(AuthConnectionEntity);
+        const corp = await connections.save(connections.create({ connectionKey: "corp-idp", driverKey: "generic-oidc", methodKind: "federated", enabled: true,
+            integrationId: String(integration.integrationId), publicConfig: { loginDomains: ["corp.com"], ssoEnforced: true } }));
+        const shopRealm = await database.getRepository(AuthRealmEntity).findOneOrFail({ where: { realmKey: "shop" } });
+        await database.getRepository(AuthRealmConnectionEntity).save(database.getRepository(AuthRealmConnectionEntity).create({
+            realmId: String(shopRealm.realmId), connectionId: String(corp.connectionId), enabled: true, isDefault: false, displayOrder: 0,
+        }));
+        // 来源启用中:强制生效
+        await expect(service.begin(userIds[0], "shop", "email", "carol@corp.com")).rejects.toThrow("企业身份源登录");
+        // 来源停用:派生方式的声明不参与强制,claim 释放
+        integration.enabled = false;
+        await integrations.save(integration);
+        await expect(service.begin(userIds[0], "shop", "email", "carol@corp.com")).resolves.toMatchObject({ claimId: expect.any(String) });
     });
 });

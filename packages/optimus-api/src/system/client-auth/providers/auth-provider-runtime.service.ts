@@ -242,12 +242,18 @@ export class AuthProviderRuntimeService {
         };
     }
 
-    /** 管理域公开配置:登录页 SSR 渲染 SSO 按钮所需的最小集合,只含展示字段。 */
-    async adminPublicConfig(): Promise<{ methods: { realmKey: string; connectionKey: string; name: string; icon: string; logo?: import("@mosaic-base/auth-provider-contract").AuthMethodLogo; displayOrder: number }[] }> {
+    /**
+     * 管理域公开配置:登录页 SSR 渲染 SSO 按钮所需的最小集合,只含展示字段。
+     * 按目标应用 + 完成泳道过滤(review H2/D11):登录页属于某个 admin-prebind 泳道应用的
+     * 控制台,默认 admin-app;第三应用传自己的 applicationKey 列自己的方式——不按
+     * AuthEntryDomain 字面归属硬编码,与完成分发(completionLane)同一口径。
+     */
+    async adminPublicConfig(applicationKey: string = BUILTIN_APPLICATION_KEYS.admin): Promise<{ methods: { realmKey: string; connectionKey: string; name: string; icon: string; logo?: import("@mosaic-base/auth-provider-contract").AuthMethodLogo; displayOrder: number }[] }> {
         const realms = await this.realms.find({ where: { enabled: true } });
         const methods: { realmKey: string; connectionKey: string; name: string; icon: string; logo?: import("@mosaic-base/auth-provider-contract").AuthMethodLogo; displayOrder: number }[] = [];
+        const lane = await this.applicationLane(applicationKey);
         for (const realm of realms) {
-            if (authEntryDomainOf(realm) !== AuthEntryDomain.ADMIN) continue;
+            if (lane !== "admin-prebind" || authApplicationKeyScalar(realm) !== applicationKey) continue;
             const discovered = await this.discoverMethodsForRealm(realm);
             for (const method of discovered.methods) {
                 // 管理端只接受 redirect 跳转类来源;表单/自定义 UI 模式不进入管理登录页。
@@ -261,8 +267,9 @@ export class AuthProviderRuntimeService {
 
     private async discoverMethods(realmKey: string): Promise<{ realm: AuthRealmEntity; methods: PublicAuthMethodDescriptor[]; defaultConnectionKey: string | null }> {
         const realm = await this.realms.findOne({ where: { realmKey, enabled: true } });
-        // C 端公开配置只列 client 域;admin 域 Realm 对 C 端入口不可见。
-        if (!realm || authEntryDomainOf(realm) !== AuthEntryDomain.CLIENT) throw new NotFoundException("Auth realm not found or disabled");
+        // C 端公开配置只列 client-jit 泳道应用的 Realm(review H2 对称收口):
+        // admin-prebind 泳道应用(含第三应用)的管理方式对 C 端入口不可见。
+        if (!realm || (await this.applicationLane(authApplicationKeyScalar(realm))) !== "client-jit") throw new NotFoundException("Auth realm not found or disabled");
         return this.discoverMethodsForRealm(realm);
     }
 
@@ -538,15 +545,23 @@ export class AuthProviderRuntimeService {
     }
 
     /**
-     * 完成策略泳道注册表(D4):completionPolicyRef → 泳道。应用行持 ref 选择泳道;
-     * 未知归属/未知 ref 一律落 client-jit(fail-closed,管理泳道必须显式注册)。
+     * 完成策略泳道注册表(D4):completionPolicyRef → 泳道。应用行持 ref 选择泳道。
+     * fail-closed(review M2):应用行缺失/停用或 ref 未知时**拒绝完成**(而非回落 client-jit)——
+     * client-jit 是最宽松的泳道(自动开户 + 签发 C 端会话),把它当默认值等于把管理端/第三应用
+     * 的完成变成开号入口。拒绝发生在身份验证之后、任何会话签发/开户/审计落账之前。
      */
     private static readonly COMPLETION_LANES: Record<string, "client-jit" | "admin-prebind"> =
         Object.fromEntries(KNOWN_COMPLETION_POLICY_REFS.map((ref) => [ref, ref]));
-    private async completionLane(applicationKey: string): Promise<"client-jit" | "admin-prebind"> {
+    /** 应用行 → 完成泳道;行缺失/停用/ref 未注册返回 null(查询用软语义,完成侧再拒绝)。 */
+    private async applicationLane(applicationKey: string): Promise<"client-jit" | "admin-prebind" | null> {
         const application = await this.transactions.manager.getRepository(AuthApplicationEntity)
             .findOne({ where: { applicationKey, enabled: true } });
-        return AuthProviderRuntimeService.COMPLETION_LANES[application?.completionPolicyRef ?? ""] ?? "client-jit";
+        return (application ? AuthProviderRuntimeService.COMPLETION_LANES[application.completionPolicyRef] : undefined) ?? null;
+    }
+    private async completionLane(applicationKey: string): Promise<"client-jit" | "admin-prebind"> {
+        const lane = await this.applicationLane(applicationKey);
+        if (!lane) throw new BadRequestException("Auth application completion policy is unavailable");
+        return lane;
     }
 
     async hasPendingLink(linkId: string): Promise<boolean> {

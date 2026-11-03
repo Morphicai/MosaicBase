@@ -61,6 +61,15 @@ describe("Application 注册与发布关系（HTTP 语义的服务层验收）",
         await expect(control.createApplication({ applicationKey: "evil2", name: "x", sessionIssuerRef: "admin-ticket", completionPolicyRef: "custom-policy" })).rejects.toThrow("未知完成策略");
     });
 
+    it("rejects contradictory capability ref combinations at registration (review M1)", async () => {
+        // 两个 ref 各自合法但组合矛盾(完成泳道产出的会话类型对不上签发器)——注册时即拒,
+        // 不留到登录时才暴露为「引用存在但形同虚设」。
+        await expect(control.createApplication({ applicationKey: "evil3", name: "x", sessionIssuerRef: "admin-ticket", completionPolicyRef: "client-jit" }))
+            .rejects.toThrow("只能搭配会话签发器 client-session");
+        await expect(control.createApplication({ applicationKey: "evil4", name: "x", sessionIssuerRef: "client-session", completionPolicyRef: "admin-prebind" }))
+            .rejects.toThrow("只能搭配会话签发器 admin-ticket");
+    });
+
     it("reads applications with their realms and published methods (publish relation, D9)", async () => {
         const domains = database.getRepository(AuthIdentityDomainEntity);
         const domain = await domains.save(domains.create({ domainKey: "members", name: "Members", enabled: true }));

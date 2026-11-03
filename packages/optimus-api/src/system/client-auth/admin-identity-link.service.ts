@@ -2,10 +2,11 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InjectRepository } from "@nestjs/typeorm";
 import { In, Repository } from "typeorm";
 import { AdminAuthIdentityEntity, AdminAuthIdentityStatus } from "./entities/admin-auth-identity.entity";
+import { AuthApplicationEntity } from "./entities/auth-application.entity";
 import { AuthConnectionEntity } from "./entities/auth-connection.entity";
 import { AuthRealmConnectionEntity } from "./entities/auth-realm-connection.entity";
 import { AuthRealmEntity } from "./entities/auth-realm.entity";
-import { authEntryDomainOf, AuthEntryDomain } from "./auth-entry-domain";
+import { authApplicationKeyScalar } from "./auth-application-domain";
 import { UserDeleted, UserEntity } from "../user/user.entity";
 import { UserStatus } from "../../shared/enums/user.enum";
 import { OperationLogService } from "../../shared/services/operation-log.service";
@@ -49,11 +50,14 @@ export class AdminIdentityLinkService {
         if (!connection || connection.archivedAt) {
             throw new NotFoundException("Connection 不存在或已归档 / The auth connection does not exist or is archived");
         }
-        // D9：方式不持标量归属——预绑定只允许落在已发布到管理端应用入口的方式上
-        // （发布记录存在即归属证明;停用绑定同样算数,登记可先于一键启用）。
-        const publishedToAdmin = await this.isPublishedToAdminApp(String(connection.connectionId));
+        // D9：方式不持标量归属——预绑定只允许落在已发布到「管理完成泳道」应用入口的方式上。
+        // D11(review H2 裁定)：按能力引用(completionPolicyRef=admin-prebind)判定,不按
+        // admin-app 字面归属——第三应用引用 admin-prebind 泳道时同样可登记(spec 场景 3),
+        // 否则「零代码新增应用」在该泳道上跑不通。发布记录存在即归属证明;停用绑定同样算数,
+        // 登记可先于一键启用。
+        const publishedToAdmin = await this.isPublishedToPrebindLane(String(connection.connectionId));
         if (!publishedToAdmin) {
-            throw new BadRequestException("只能为已发布到管理端应用的方式登记管理员身份 / Admin identities can only be registered on methods published to the admin application");
+            throw new BadRequestException("只能为已发布到管理端应用(管理完成泳道)的方式登记管理员身份 / Admin identities can only be registered on methods published to the admin completion lane");
         }
         const issuer = dto.issuer.trim();
         const subject = dto.subject.trim();
@@ -118,12 +122,16 @@ export class AdminIdentityLinkService {
         return this.view(row, connection ?? undefined);
     }
 
-    /** 方式是否已发布到管理端应用入口（存在指向 admin-app Realm 的发布记录，含停用）。 */
-    private async isPublishedToAdminApp(connectionId: string): Promise<boolean> {
+    /** 方式是否已发布到 admin-prebind 完成泳道的应用入口（发布记录存在即归属证明，含停用绑定）。 */
+    private async isPublishedToPrebindLane(connectionId: string): Promise<boolean> {
         const bindings = await this.connections.manager.getRepository(AuthRealmConnectionEntity).find({ where: { connectionId: connectionId as never } });
         if (!bindings.length) return false;
         const realms = await this.connections.manager.getRepository(AuthRealmEntity).find({ where: { realmId: In(bindings.map((binding) => binding.realmId)) as never } });
-        return realms.some((realm) => authEntryDomainOf(realm) === AuthEntryDomain.ADMIN);
+        if (!realms.length) return false;
+        const applications = await this.connections.manager.getRepository(AuthApplicationEntity).find({
+            where: { applicationKey: In(realms.map((realm) => authApplicationKeyScalar(realm))) as never, enabled: true },
+        });
+        return applications.some((application) => application.completionPolicyRef === "admin-prebind");
     }
 
     private view(row: AdminAuthIdentityEntity, connection?: AuthConnectionEntity): AdminIdentityView {

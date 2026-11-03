@@ -10,6 +10,17 @@ export const KNOWN_SESSION_ISSUER_REFS = ["client-session", "admin-ticket"] as c
 export const KNOWN_COMPLETION_POLICY_REFS = ["client-jit", "admin-prebind"] as const;
 
 /**
+ * 完成策略 ↔ 会话签发器 的合法组合（review M1）：一条完成泳道只会产出同域会话——
+ * client-jit 签发 C 端会话（client-session），admin-prebind 走票据交接（admin-ticket）。
+ * 两个 ref 各自合法但交叉组合（如 admin-ticket + client-jit）语义矛盾，注册时即拒绝，
+ * 不留到登录时才暴露为「引用存在但形同虚设」。
+ */
+export const COMPLETION_POLICY_SESSION_ISSUERS: Record<string, string> = {
+    "client-jit": "client-session",
+    "admin-prebind": "admin-ticket",
+};
+
+/**
  * Application：身份消费的一等公民。只持有注册语义与能力引用（会话签发器/完成策略），
  * 不持封闭类型枚举；入口配置值（completionRedirectUri 等）存 Realm 行。
  * sessionIssuerRef/completionPolicyRef 引用服务端注册表中的具名能力 handler。

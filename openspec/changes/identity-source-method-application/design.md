@@ -94,6 +94,24 @@ publicConfig 均为 JSON 列，本变更按键归层，杜绝「谁都能写」�
 
 `AdminAuthIdentityEntity` 与票据状态不动，归属语义改为 admin-app 的绑定策略数据；查找键随 D3 由 connectionId 演进为方式引用。
 
+### D10：enforced 是标识级约束、全局生效，按声明方收敛允许集（收尾裁定 H1）
+
+账号目录跨应用共享，而强制判定按应用收敛时，注册第三应用（引用 client-jit）发布一个本地密码方式即可绕过 `ssoRequired`——换应用入口即绕过强制。裁定：
+
+- **enforced 域名的作用域是标识级、全局生效**：判定取「任意应用」已发布声明的**并集**（声明方允许集），不是按登录所属应用分桶、更不是全局 map 先写者占位。
+- 命中 enforced 域名时，仅允许集内 Connection（声明 enforced 的方式）可为账号建立会话或绑定该邮箱；经任何其它方式的登录/注册/换绑在会话签发前拒绝（`ssoRequired`）。
+- 多应用同域名各有声明方时允许集取并集（各声明方都是管理员显式指定的企业身份源）；已验证证明路径与换绑路径同口径。
+- 无已验证证明的路径（如不声明域名的 IdP 建立独立账号）不受约束——强制约束的是**已验证标识**，不是邮箱字符串。
+- spec「强制语义按应用隔离」按此裁定改写：admin-app 的 enforced 同样约束 C 端已验证标识路径，反之亦然。
+
+### D11：预绑定门禁与管理端方式列举按能力泳道判定，不按应用字面归属（收尾裁定 H2）
+
+「第三应用零代码复用 admin-prebind 泳道」此前跑不通：预绑定登记硬编码「发布到 admin-app」，管理端方式列举硬编码「AuthEntryDomain.ADMIN」。裁定：判定口径统一到 `completionPolicyRef`（与完成分发 completionLane 同一口径）——
+
+- 预绑定登记门槛 = 方式已发布到某 `completionPolicyRef=admin-prebind` 的启用应用入口（含第三应用）。
+- `adminPublicConfig(applicationKey)` 列目标应用（缺省 admin-app）admin-prebind 泳道的 redirect 方式；C 端 `publicConfig` 只列 client-jit 泳道应用。两入口对称按泳道过滤。
+- `AuthEntryDomain` 仅保留展示派生语义，不再是行为判定依据。
+
 ### D6：UI 三段式
 
 认证管理界面：「供应商来源 / 登录方式（含发布目标应用与策略）/ 应用」。来源表单无消费策略字段；管理域对话框白名单删除，OIDC 类供应商全域可选。

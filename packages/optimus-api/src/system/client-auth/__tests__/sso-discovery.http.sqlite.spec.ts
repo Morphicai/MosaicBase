@@ -93,7 +93,7 @@ describe("POST /api/auth/discover HTTP → SQLite acceptance", () => {
                 { provide: ATOMIC_CACHE_SERVICE, useValue: state },
                 { provide: AuthSsoDiscoveryService, useValue: new AuthSsoDiscoveryService(
                     database.getRepository(AuthConnectionEntity), database.getRepository(AuthRealmEntity),
-                    database.getRepository(AuthRealmConnectionEntity), state) },
+                    database.getRepository(AuthRealmConnectionEntity), database.getRepository(AuthProviderIntegrationEntity), state) },
                 { provide: LoginProtectionService, useValue: new LoginProtectionService(state, config) },
             ],
         }).compile();
