@@ -28,8 +28,11 @@ Response: ${exceptionMessage}
         // 检查响应是否已经发送，避免重复设置响应头
         if (!response.headersSent) {
             try {
+                // 与 HttpExceptionsFilter 同构:结构化业务码透传,无则回落状态码
+                const payload = exception instanceof HttpException ? exception.getResponse() : null;
+                const businessCode = payload && typeof payload === "object" && typeof (payload as any).code === "string" ? (payload as any).code : status;
                 response.status(status).json({
-                    code: status,
+                    code: businessCode,
                     msg: `Service Error: ${exceptionMessage}`,
                 });
             } catch (responseError) {

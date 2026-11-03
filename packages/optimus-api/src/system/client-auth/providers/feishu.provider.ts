@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
 import axios from "axios";
-import { Logger, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, Logger, ServiceUnavailableException } from "@nestjs/common";
 import {
     AuthProviderBeginResult,
     AuthProviderConnection,
@@ -52,7 +52,7 @@ export class FeishuWebProvider implements AuthProviderDriver {
         // State 绑定发起浏览器的登录流(防 OAuth 登录 CSRF,与 GenericOidcProvider 同构);
         // fail-closed:begin 一定写入 context.state,缺失或不匹配一律拒绝完成。
         const expectedState = transaction.context.state;
-        if (!isNonEmptyString(expectedState) || input.state !== expectedState) throw new Error("Feishu state is invalid");
+        if (!isNonEmptyString(expectedState) || input.state !== expectedState) throw new BadRequestException({ code: "invalid_state", message: "Feishu state is invalid" });
         const code = requiredString(input.code, "Feishu authorization code");
         const config = readConfig(connection, true);
         const appToken = await requestAppAccessToken(config, requiredSecret(connection));

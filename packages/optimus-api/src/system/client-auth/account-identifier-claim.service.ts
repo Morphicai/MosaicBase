@@ -59,13 +59,15 @@ export class AccountIdentifierClaimService {
 
     async begin(userId: string, realmKey: string, kind: ContactIdentifierKind, value: string): Promise<{ claimId: string; expiresInSeconds: number }> {
         if (kind !== "email" && kind !== "phone") throw new BadRequestException("Unsupported identifier kind");
-        if (!this.sender.isReady(kind)) throw new ServiceUnavailableException("Contact verification is unavailable");
         const realm = await this.realms.findOne({ where: { realmKey, enabled: true } });
         const user = await this.users.findOne({ where: { userId, status: UserStatus.ACTIVE } });
         if (!realm || !user) throw new NotFoundException("Auth account is unavailable");
         const normalized = normalizeIdentifier(kind, value);
         const key = readAccountIdentifierLookupKey(this.config);
+        // 策略门禁先于发信通道就绪(review C5 修正):enforced 域名拒绝必须独立于基础设施
+        // 状态可见(403 ssoRequired 不被 503 掩盖);策略拒绝不依赖发信能力,顺序不影响安全面。
         await this.assertClaimedEmailAllowed(normalized, kind, authApplicationKeyScalar(realm));
+        if (!this.sender.isReady(kind)) throw new ServiceUnavailableException("Contact verification is unavailable");
         const lookupDigest = lookupDigestV1(key, kind, normalized);
         const rateKey = `identifier-claim:${realm.identityDomainId}:${userId}:${lookupDigest}`;
         if (await this.state.incrementRateLimit(rateKey, 15 * 60) > CLAIMS_PER_WINDOW) {

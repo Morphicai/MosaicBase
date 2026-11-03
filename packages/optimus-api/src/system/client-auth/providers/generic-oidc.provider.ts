@@ -2,6 +2,7 @@ import { managedIdentity, managedProofSources, readManagedAccount, validateManag
 import { validateReviewedIdentityEvidence } from "./reviewed-identity-evidence";
 import { oidcLibrary, oauthLibrary } from "./federation-libraries";
 import axios from "axios";
+import { BadRequestException } from "@nestjs/common";
 import {
     AuthProviderBeginResult,
     AuthProviderConnection,
@@ -105,8 +106,9 @@ export class GenericOidcProvider implements AuthProviderDriver {
     async complete(connection: AuthProviderConnection, transaction: AuthProviderTransaction, input: AuthProviderInput): Promise<VerifiedExternalIdentity> {
         assertNotExpired(transaction);
         const context = parseContext(transaction.context);
-        if (input.state !== context.state) throw new Error("OIDC state is invalid");
-        if (input.redirectUri !== undefined && input.redirectUri !== context.redirectUri) throw new Error("OIDC redirect URI is invalid");
+        // 客户端输入错误按 400 语义化拒绝(review 修复 C2):裸 Error 会落 5xx 监控、掩盖真实故障
+        if (input.state !== context.state) throw new BadRequestException({ code: "invalid_state", message: "OIDC state is invalid" });
+        if (input.redirectUri !== undefined && input.redirectUri !== context.redirectUri) throw new BadRequestException({ code: "invalid_state", message: "OIDC redirect URI is invalid" });
         const code = stringValue(input.code);
         if (!code) throw new Error("OIDC authorization code is required");
         const oauth = oauthLibrary();

@@ -79,6 +79,22 @@ describe("AccountIdentifierClaimService SQLite binding", () => {
         delete process.env.SQLITE_DATABASE_PATH;
     });
 
+    it("rejects enforced-domain claims with ssoRequired before sender readiness (policy gate first)", async () => {
+        // review C5 修正:策略门禁先于发信通道就绪——enforced 拒绝(403 ssoRequired)必须
+        // 独立于基础设施状态可见,不被 503 掩盖。
+        const connections = database.getRepository(AuthConnectionEntity);
+        const corp = await connections.save(connections.create({ connectionKey: "corp-idp", displayName: "corp-idp", driverKey: "generic-oidc", methodKind: "federated", enabled: true,
+            publicConfig: { loginDomains: ["corp.com"], ssoEnforced: true } }));
+        // 发布到启用 client-app 入口(enforced map 只统计已发布方式,身份应用模型)
+        const shopRealm = await database.getRepository(AuthRealmEntity).findOneOrFail({ where: { realmKey: "shop" } });
+        await database.getRepository(AuthRealmConnectionEntity).save(database.getRepository(AuthRealmConnectionEntity).create({
+            realmId: String(shopRealm.realmId), connectionId: String(corp.connectionId), enabled: true, isDefault: false, displayOrder: 0,
+        }));
+        (sender as any).isReady = () => false; // 发信通道不可用:仍必须先报策略拒绝
+        await expect(service.begin(userIds[0], "shop", "email", "carol@corp.com")).rejects.toThrow("企业身份源");
+        (sender as any).isReady = () => true;
+    });
+
     it("keeps unverified claims out of login lookup and binds two proven emails to one user", async () => {
         const first = await service.begin(userIds[0], "shop", "email", "First@Example.com");
         expect(sender.sent[0].to).toBe("first@example.com");

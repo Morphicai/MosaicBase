@@ -33,8 +33,12 @@ export class HttpExceptionsFilter implements ExceptionFilter {
             }
         }
 
+        // 结构化业务码透传(如 ssoRequired,SDK 按字符串 code 解析):异常负载带 code 时保留,
+        // 否则回落 HTTP 状态码——此前恒取 status 会把规范承诺的稳定业务码抹掉,
+        // 且与无过滤器的测试环境行为不一致。
+        const businessCode = typeof (exceptionResponse as any)?.code === "string" ? (exceptionResponse as any).code : status;
         response.status(status).json({
-            code: status,
+            code: businessCode,
             error: exceptionResponse?.message || exception.message,
             msg: msg,
             data: { requestId },

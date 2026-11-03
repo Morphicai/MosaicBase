@@ -1,5 +1,5 @@
 import { createServer, Server, IncomingMessage } from "http";
-import { Logger, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { AuthProviderConnection, AuthProviderTransaction } from "@mosaic-base/auth-provider-contract";
 import { FeishuWebProvider } from "../feishu.provider";
 
@@ -144,6 +144,11 @@ describe("FeishuWebProvider", () => {
         const provider = new FeishuWebProvider();
         // 攻击者持有的 code 换事务提交,或伪造回调 state:一律拒绝
         await expect(provider.complete(connection(), transaction(), { code: "fs-code", state: "attacker-state" })).rejects.toThrow("Feishu state is invalid");
+        // review C2:结构化 400 拒绝(BadRequestException),不是裸 Error → 500(污染 5xx 监控)
+        const rejected = await provider.complete(connection(), transaction(), { code: "fs-code", state: "attacker-state" }).then(() => null, (e) => e);
+        expect(rejected).toBeInstanceOf(BadRequestException);
+        expect(rejected.getStatus()).toBe(400);
+        expect(rejected.getResponse()).toMatchObject({ code: "invalid_state" });
         await expect(provider.complete(connection(), transaction(), { code: "fs-code" })).rejects.toThrow("Feishu state is invalid");
         const stateless = { ...transaction(), context: {} };
         await expect(provider.complete(connection(), stateless, { code: "fs-code", state: "feishu-state-1" })).rejects.toThrow("Feishu state is invalid");
