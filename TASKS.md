@@ -12,7 +12,7 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 
 | 变更 | 真实剩余范围 |
 | --- | --- |
-| [身份架构重构](openspec/changes/identity-source-method-application/tasks.md) | **当前主线**：P1 消费策略归位与 P2 应用一等公民+统一链已完成并实证（2026-11-02，Keycloak C 端/管理端双线 probe 复跑通过、迁移 sqlite/MySQL 双重重放通过）；P3 中微信 spec 入库与 adapter 契约固化完成。剩余：3.1/3.2 抽 `@mosaic-base/auth` / `auth-providers` 包（工作量大，可单独立项）、3.5 StorageAdapter SPI 为延期期权、4.x 文档与收尾检查 |
+| [身份架构重构](openspec/changes/identity-source-method-application/tasks.md) | **当前主线**：P1 消费策略归位与 P2 应用一等公民+统一链已完成并实证（2026-11-02 Keycloak 双线 probe、迁移 sqlite/MySQL 双重重放；2026-11-03 两轮深度 review 26 条发现处置完毕 + Air/Hermes 独立黑盒 E2E 复验 3 次 21/21 零 flaky，见 [verification](openspec/changes/identity-source-method-application/verification.md) 与 [E2E 归档](docs/history/auth-e2e-2026-11-03/report.md)）；P3 中微信 spec 入库与 adapter 契约固化完成，4.3/4.4 留档与仓库级检查已收口。剩余：3.1/3.2 抽 `@mosaic-base/auth` / `auth-providers` 包（工作量大，可单独立项）、3.5 StorageAdapter SPI 为延期期权、4.1 文档三段式重写 |
 | [租户 SSO 域名路由](openspec/changes/archive/2026-11-02-tenant-sso-domain-routing/tasks.md) | 已交付并归档（2026-11-02）；Keycloak 线真实联调已通过，Entra ID 线待用户侧租户提供后复用同一流程验证 |
 | [云对象存储验证](openspec/changes/storage-cloud-provider-verification/tasks.md) | 用户决定先交付代码/环境变量；R2、Supabase S3、AWS S3与火山引擎TOS的测试桶和真实请求验证留待后续 |
 | [账号标识归属](openspec/changes/archive/2026-11-02-auth-account-identifier-ownership/tasks.md) | 已交付并归档（2026-11-02）；仅余真实多供应商 Google 原始主体/证明对照（3.3，真实租户凭据未就绪，fixture 不代替实际对照） |
