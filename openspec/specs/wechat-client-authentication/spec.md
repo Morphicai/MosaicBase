@@ -1,10 +1,12 @@
-# Spec Delta
+# wechat-client-authentication Specification
 
 ## Purpose
 
 为微信网页和小程序提供服务端 code 交换认证，同时保留微信跨端身份标识的实际边界。
 
-## ADDED Requirements
+本规范随 `identity-source-method-application`（P3/3.3）从延期变更 `auth-local-identity-providers` 盘点入库——微信 Driver 已在统一链注册并随库交付，规范基线在此补齐。
+
+## Requirements
 
 ### Requirement: 微信 code 认证
 

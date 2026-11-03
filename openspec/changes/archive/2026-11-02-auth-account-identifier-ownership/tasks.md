@@ -18,7 +18,7 @@
 
 - [x] 3.1 Realm 可配置手机关闭／可选／首选；首选必须声明独立恢复 Connection，管理后台显示未就绪原因。Identity Domain 维持统一唯一归属和可信证明策略；`public-config` 仍只展示真实就绪的 Google／密码路径，短信投递与 phone-otp Driver 未验收前不发布手机方式，也不要求邮箱／联合登录用户提供手机。
 - [x] 3.2 管理后台提示号码换主风险，手机首选 Realm 要求声明独立恢复 Connection；C端资源可要求强度 2 并拒绝模拟的单因素手机会话。SQLite 验证已认证的另一用户不能凭新短信证明转移被占用号码，争议进入审查；限制和模拟范围见 `docs/AUTH_PHONE_OTP_RISK.md`。真实短信投递和 phone-otp Driver 尚未验收，手机方法保持未发布。
-- [ ] 3.3 在真实 Auth0／Supabase Google 回调中对照已验证 Google `iss + sub`；能证明时验证同一 `userId`，不能证明时验证仅允许主动绑定。
+- [ ] 3.3 在真实 Auth0／Supabase Google 回调中对照已验证 Google `iss + sub`；能证明时验证同一 `userId`，不能证明时验证仅允许主动绑定。——closed at archival 2026-11-02：真实租户凭据未就绪（见 3.4 与 provider-acceptance-2026-09-29.md），移交 TASKS.md 延期清单，不冒充已验证
 - [x] 3.4 对 Auth0 Google 与 Supabase Microsoft 的同邮箱来源证明完成验收判定与记录：SQLite fixture 验证可信双来源可复用同一 `userId`、缺证进入 `link_required`；真实测试租户的 Auth0 Google 上游 OAuth 凭据与 Supabase Azure/Microsoft 尚未就绪，因此**真实验收未通过、该跨供应商能力未交付**，证据与后续条件见 `provider-acceptance-2026-09-29.md`。不把普通 `email_verified` 或 `user_metadata` 当作 `xms_edov`。
 - [x] 3.5 增加管理员创建 Identity Domain 的控制面接口，并建立共享与独立 Domain 的自建 Realm 配置样例（`docs/AUTH_REALM_DOMAIN_EXAMPLES.md`）；测试 Realm 方法清单分别发布且未知 Realm 不回退，Domain 级唯一性与跨 Domain 独立性由迁移 SQLite 约束测试覆盖。
 - [x] 3.6 让受保护资源显式声明可接受的 Realm／Domain 与最低认证强度；未声明的 C端路由 fail-closed。HTTP 场景验证 Realm A 的单因素手机会话不能访问 Realm B 专属或更高强度资源，显式共享资源可访问。当前签发路径均为单因素，强度 2 需未来追加凭据验证后启用。

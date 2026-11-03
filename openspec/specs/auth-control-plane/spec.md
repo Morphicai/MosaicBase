@@ -67,3 +67,42 @@
 #### Scenario: 记录不转移
 - **WHEN** 管理员审查一个开放争议
 - **THEN** 实际争议变为reviewed，既有归属不变，重复请求返回冲突
+
+### Requirement: 管理域 Realm 的控制面管理
+控制面 SHALL 支持创建管理端入口域的 Auth Realm 并绑定同域 Connection,管理域 Realm 的绑定 SHALL 只接受管理端认证请求,C 端 Realm SHALL NOT 被用于建立管理会话。Connection SHALL 按入口域隔离,任一域的配置、凭据与发布变更 SHALL NOT 影响另一域。管理域与 C 端域的配置、发布与审计 SHALL 相互独立;密钥沿用 write-only credential reference,任何读取 API SHALL NOT 返回密钥明文。
+
+#### Scenario: 管理域发布来源
+- **WHEN** 超管将管理域的飞书 Connection 发布到管理域 Realm 并启用
+- **THEN** 管理后台登录页出现对应 SSO 入口,该来源对 C 端入口不可见
+
+#### Scenario: 域隔离
+- **WHEN** 请求以 C 端 Realm 标识发起管理端认证
+- **THEN** 控制面与运行时均拒绝,不产生跨域会话
+
+#### Scenario: 配置域隔离
+- **WHEN** 尝试将 C 端域的 Connection 绑定到管理域 Realm(或反向)
+- **THEN** 绑定被拒绝,两域供应商配置互不可见、互不影响
+
+### Requirement: Connection 登录域名管理
+
+控制面 SHALL 允许受授权的系统管理员在 client 入口域 Connection 上创建、更新登录域名（domains）与 enforced 标记。保存时 SHALL 校验域名格式合法并规范化为小写，校验同入口域内启用且未归档 Connection 之间的域名唯一性，冲突 SHALL 拒绝写入并指明冲突对象。域名与 enforced 属公开配置，SHALL NOT 携带或变相嵌入任何凭据；全部变更 SHALL 记录审计。admin 入口域 Connection SHALL 拒绝保存登录域名。
+
+#### Scenario: 正常保存域名
+- **WHEN** 管理员为某企业 OIDC Connection 保存域名列表与 enforced 标记
+- **THEN** 控制面完成格式与唯一性校验后持久化，并写入审计记录
+
+#### Scenario: 冲突与非法输入拒绝
+- **WHEN** 保存的域名与另一启用中 Connection 重复，或包含通配符、端口、路径等非法成分
+- **THEN** 写入被拒绝，原配置保持不变，错误提示指出冲突或非法的域名
+
+#### Scenario: 管理域不受理域名
+- **WHEN** 管理员尝试为 admin 入口域 Connection 保存登录域名
+- **THEN** 控制面拒绝该写入，提示域名路由仅适用于 client 入口域
+
+#### Scenario: 来源与 Connection 同一不变量
+- **WHEN** 管理员在认证来源（integration）上创建或更新登录域名
+- **THEN** 控制面执行与 Connection 写入相同的格式与有效声明唯一性校验，冲突同样拒绝；来源的写入、启停与删除即刻使发现目录缓存失效
+
+#### Scenario: 强制 SSO 防锁死护栏
+- **WHEN** 管理员为某声明方开启 enforced，但该身份源从未完成过一次成功试登录或真实登录
+- **THEN** 开启被拒绝；enforced 生效期间 issuer/clientId/redirectUri 的变更同样被拒绝，须先关闭 enforced

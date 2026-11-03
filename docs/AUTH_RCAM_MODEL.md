@@ -1,6 +1,6 @@
 # RCAM：Realm–Connection–Account 模型
 
-> RCAM = **Realm–Connection–Account Model**。这是 Optimus Auth 提出的认证与账号归属模型名称，不是已有行业标准，也不是权限控制模型。Domain 级归属、可信 Google 规范身份、按策略的跨 Provider 邮箱候选、一次性旧账号补证、标识生命周期审计、自建 Realm/Domain 与资源会话范围已实施；真实 Google Social/Microsoft 证明及短信 OTP 仍待外部验收。[当前 Auth 事实](AUTH_ARCHITECTURE.md)与[目标架构](history/auth/designs/AUTH_MULTI_PROVIDER_DESIGN.md)应分别阅读。
+> RCAM = **Realm–Connection–Account Model**。这是 Optimus Auth 提出的认证与账号归属模型名称，不是已有行业标准，也不是权限控制模型。Domain 级归属、可信 Google 规范身份、按策略的跨 Provider 邮箱候选、一次性旧账号补证、标识生命周期审计、自建 Realm/Domain 与资源会话范围已实施；Supabase 手机 OTP Driver 已实现（fixture 级验收完成）；真实 Google Social/Microsoft 云授权与真实短信投递仍待外部验收。[当前 Auth 事实](AUTH_ARCHITECTURE.md)与[目标架构](history/auth/designs/AUTH_MULTI_PROVIDER_DESIGN.md)应分别阅读。
 
 ## 一句话定义
 

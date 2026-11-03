@@ -2,6 +2,8 @@
 
 日期：2026-10-03
 
+> 本文是早期需求背景稿；正式规范以 [auth-form-schema](../openspec/specs/auth-form-schema/spec.md) 与[三种方式技术方案](AUTH_LOGIN_MODES_DESIGN.md)为准。
+
 > 当前接入方式统一为 form、redirect、custom-ui，见 [三种方式技术方案](AUTH_LOGIN_MODES_DESIGN.md)。本文描述其中默认表单工具，FormSchema 不要求用于自定义 UI。
 
 ## 1. 目标

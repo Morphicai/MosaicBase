@@ -147,3 +147,18 @@ MF Provider SHALL 只提供经验证的本次认证结果，继续经过平台�
 #### Scenario: 来源停用
 - **WHEN** 管理员停用该认证来源
 - **THEN** 新登录被拒绝，既有会话仍按当前显式撤销和账号安全规则处理
+
+### Requirement: Adapter 注册契约与来源目录形态
+供应商实现 SHALL 以单一 adapter 契约注册进入平台：manifest（providerKind/driverKey/contractVersion、sourcePublicFields/runtimeSecretFields/manualPublicFields/provisioningCredentialFields、capabilities、runtimeMethods、可选 i18n 与 identityEvidenceCapability）+ 行为方法 validateManual/normalizeManual（normalizeSource 可选）/inspect/checkRuntime/describeMethod/describePublicMethod。契约由独立包 `@mosaic-base/auth-provider-contract` 承载；注册即出现在控制面来源目录（catalog）端点，管理界面 SHALL 只按 manifest 的字段声明动态渲染表单，不得为单一供应商硬编码字段。缺 inspect/checkRuntime/describeMethod/describePublicMethod 任一项的 adapter SHALL 被拒绝注册。
+
+#### Scenario: 新供应商注册即上架
+- **WHEN** 平台开发者注册一个满足契约的 adapter（含运行时 Driver）
+- **THEN** 来源目录端点返回其 manifest，管理界面无需代码变更即可创建来源、执行检查并派生登录方式
+
+#### Scenario: 目录不泄露凭据形状之外的信息
+- **WHEN** 管理界面读取来源目录
+- **THEN** 应答只含字段声明（类型/必填/占位/帮助/本地化）、能力与方式声明，不含任何已存凭据值或供应商内部端点细节
+
+#### Scenario: 契约不完整的 adapter
+- **WHEN** 注册的 adapter 缺少运行时检查或方式描述能力
+- **THEN** 平台在注册期拒绝并指出缺失能力，不进入来源目录

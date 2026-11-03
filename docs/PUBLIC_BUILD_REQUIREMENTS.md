@@ -344,6 +344,8 @@ T14理念博客与T15开发者文档已交付。T16已完成仓库内六阶段�
 | 项 | 现状 |
 | --- | --- |
 | C 端与后台接上本版数据层 | C 端数据接线、文章译文与通用站点配置已交付；动态词条由公开 API/I18nSDK 在博客提示和文档页面消费 |
+| 管理端 SSO | 协议栈与 C 端完全同一份；身份架构重构（2026-11-02）后并入统一认证链：应用为一等公民数据行（Realm 持 `applicationKey`、方式经发布记录关联、完成出口按 `admin-prebind` 车道分发），独立 admin-sso begin 端点已删除。登录/票据回跳/首次登录绑定、后台「应用」分区管理域配置与管理员身份预绑定已实现并验收，Keycloak 线在新模型下复跑通过；使用说明见[管理端 SSO](AUTH_ADMIN_SSO.md)；真实飞书自建应用凭据联调待用户侧提供，见[归档任务](../openspec/changes/archive/2026-10-22-admin-sso-identity-providers/tasks.md)与[身份架构重构任务](../openspec/changes/identity-source-method-application/tasks.md) |
+| 租户 SSO 域名路由 | B 端企业客户经 generic-oidc 自带 IdP 接入：邮箱域名路由发现（identifier-first，匿名限流、防枚举）、租户级强制 SSO（统一链服务端拦截 `ssoRequired`，入口层 + 服务端双层）与管理后台域名配置已实现，使用说明见[租户 SSO 域名路由](AUTH_TENANT_SSO.md)；Keycloak 线真实联调已于 2026-11-02 通过（路由、JIT 开户、enforced 放行与拦截），Entra ID 线待用户侧租户提供后复用同一流程验证；变更已归档，见[归档任务](../openspec/changes/archive/2026-11-02-tenant-sso-domain-routing/tasks.md) |
 
 基础服务治理不另混入 T09 备份：`/services` 已完成登记/发现、Gateway 状态、声明审批、安装失败/重试及事件，并保护内置服务；当前编辑/回滚路由、轮询竞争和嵌入恢复已补验，见 [服务扩展验收](../openspec/changes/archive/2026-10-15-public-build-service-extension-closure/verification.md)。子应用宿主沿用该目录，不表示 module 微前端或具体业务服务的全部页面已经迁完。
 

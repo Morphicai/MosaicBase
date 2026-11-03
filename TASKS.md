@@ -12,10 +12,12 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 
 | 变更 | 真实剩余范围 |
 | --- | --- |
+| [身份架构重构](openspec/changes/identity-source-method-application/tasks.md) | **当前主线**：P1 消费策略归位与 P2 应用一等公民+统一链已完成并实证（2026-11-02，Keycloak C 端/管理端双线 probe 复跑通过、迁移 sqlite/MySQL 双重重放通过）；P3 中微信 spec 入库与 adapter 契约固化完成。剩余：3.1/3.2 抽 `@mosaic-base/auth` / `auth-providers` 包（工作量大，可单独立项）、3.5 StorageAdapter SPI 为延期期权、4.x 文档与收尾检查 |
+| [租户 SSO 域名路由](openspec/changes/archive/2026-11-02-tenant-sso-domain-routing/tasks.md) | 已交付并归档（2026-11-02）；Keycloak 线真实联调已通过，Entra ID 线待用户侧租户提供后复用同一流程验证 |
 | [云对象存储验证](openspec/changes/storage-cloud-provider-verification/tasks.md) | 用户决定先交付代码/环境变量；R2、Supabase S3、AWS S3与火山引擎TOS的测试桶和真实请求验证留待后续 |
-| [账号标识归属](openspec/changes/auth-account-identifier-ownership/tasks.md) | 真实多供应商 Google 原始主体/证明对照；fixture 不代替实际对照 |
-| [原生身份方式](openspec/changes/auth-local-identity-providers/tasks.md) | 原生短信厂商、phone OTP/换绑/恢复及投递验收；Supabase OTP 已独立交付 |
-| [Auth Core 独立部署](openspec/changes/auth-service-extraction/tasks.md) | 尚未实施；目前 Core 在 optimus-api，Better Auth 微服务是供应商 |
+| [账号标识归属](openspec/changes/archive/2026-11-02-auth-account-identifier-ownership/tasks.md) | 已交付并归档（2026-11-02）；仅余真实多供应商 Google 原始主体/证明对照（3.3，真实租户凭据未就绪，fixture 不代替实际对照） |
+| [原生身份方式](openspec/changes/auth-local-identity-providers/tasks.md) | 原生短信厂商、phone OTP/换绑/恢复及投递验收；Supabase OTP 已独立交付；微信 Driver 已实现且其 spec 已随身份架构重构（3.3）入主规范 |
+| [Auth Core 独立部署](openspec/changes/auth-service-extraction/tasks.md) | 尚未实施，排期让位于身份架构重构提案；目前 Core 在 optimus-api，Better Auth 微服务是供应商 |
 | [Gateway 收口](openspec/changes/gateway-runtime-hardening/tasks.md) | 真实管理员/非超管交互与合并后路由边界验收 |
 | [订单域拆分](openspec/changes/extract-order-service/tasks.md) | 真实/沙箱支付回调与功能等价性收口，不能把 Mock 支付当真实渠道 |
 | [平台能力闭环](openspec/changes/platform-closed-loop/tasks.md) | 真实 AI/翻译等剩余验收按其清单，不复用过期完成数字 |
@@ -27,6 +29,7 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 - 可选供应商管理 OAuth：标准化 revoke/scope/reauthorization、Supabase 上游配置写入/自动 Key 创建。普通接入不依赖它；旧计划在 [历史计划区](docs/history/retired-changes)。后续按当前插件边界重新立项。
 - 匿名 Runtime 与真实扫码/设备确认供应商尚未实现；协议与自定义组件扩展点不是实际登录能力。
 - 更广的真实云社交、邮件/SMS 投递、跨供应商同邮箱归属分别按配置和证明验收；具体条件见 [验收指南](docs/AUTH_ACCEPTANCE.md)。
+- 管理端 SSO 真实飞书联调：仓库内实现、测试与文档已交付并归档（2026-10-22）；真实飞书自建应用凭据联调待用户侧提供凭据后进行，结果补录归档验收，见 [归档任务](openspec/changes/archive/2026-10-22-admin-sso-identity-providers/tasks.md)。
 - Better Auth 多实例设置同步与密钥轮换方案；当前运行切换主要面向单供应商进程。
 - PostgreSQL：迁移类的临时空库验证不等于应用可启动。Entity datetime 等运行类型仍需统一审计；当前主线为 SQLite/MySQL 同一 TypeORM 迁移。
 - 自定义OTP认证表单曾出现一次HTTP404，独立与完整复跑通过，原因未确认；已补阶段诊断，证据见[分片安全验收](openspec/changes/archive/2026-10-15-public-build-chunk-upload-security/verification.md)。

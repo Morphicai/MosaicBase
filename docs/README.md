@@ -56,6 +56,8 @@
 | 两次不同供应商登录、验证状态变化 | [多次登录流程](AUTH_TWO_PROVIDER_LOGIN_FLOWS.md) |
 | 自建、共享或隔离账号目录 | [Realm / Domain 示例](AUTH_REALM_DOMAIN_EXAMPLES.md) |
 | 认证来源接入、方式管理和项目发布 | [后台配置](AUTH_ADMIN_CONFIGURATION_DESIGN.md)、[目录与暴露](AUTH_ADAPTER_METHOD_EXPOSURE.md) |
+| 管理员经飞书等身份源登录后台 | [管理端 SSO](AUTH_ADMIN_SSO.md) |
+| 企业员工经自有 IdP 登录租户站点 | [租户 SSO 域名路由](AUTH_TENANT_SSO.md) |
 | 实现供应商插件与管理组件 | [适配器协议](AUTH_PROVIDER_EXTENSION_PROTOCOL.md)、[管理组件](AUTH_PROVIDER_ADMIN_COMPONENTS.md) |
 | form / redirect / custom-ui、事务和完成交接 | [三种登录模式](AUTH_LOGIN_MODES_DESIGN.md)、[FormSchema](AUTH_FORM_SCHEMA_REQUIREMENTS.md) |
 | Logo、顶部 Tab、底部图标和自定义展示 | [Auth UI](AUTH_UI_PRESENTATION.md) |
