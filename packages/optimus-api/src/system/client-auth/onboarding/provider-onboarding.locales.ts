@@ -45,6 +45,14 @@ export function withBuiltinOnboardingLocales(adapter: OnboardingAdapter): Onboar
             label: "Public client key",
             help: "Use the project's publishable or valid anon key for public settings and code exchange. No management grant is needed.",
         },
+        loginDomains: {
+            label: "Login domains",
+            help: "One email domain per line. Sign-ins with an email on a declared domain route to this identity source; a domain can be declared by only one enabled source.",
+        },
+        ssoEnforced: {
+            label: "Enforce SSO",
+            help: "Accounts whose email hits a declared domain can only sign in through this identity source. Enabling requires one successful trial sign-in first.",
+        },
         serviceUrl: {
             label: "Better Auth service URL",
             help: "Enter the deployed service origin. The platform derives its OIDC issuer.",

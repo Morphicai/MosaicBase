@@ -16,6 +16,8 @@ import { AuthExternalIdentityEntity } from "./entities/auth-external-identity.en
 import { AuthConnectionEntity } from "./entities/auth-connection.entity";
 import { AuthRealmConnectionEntity } from "./entities/auth-realm-connection.entity";
 import { decryptIdentifierValue, encryptIdentifierValue, lookupDigestV1, normalizeIdentifier, readAccountIdentifierLookupKey } from "./account-identifier-value";
+import { assertNotSsoEnforcedDomain, loadEnforcedLoginDomains } from "./auth-sso-enforcement";
+import { authApplicationKeyScalar } from "./auth-application-domain";
 
 const CLAIM_TTL_SECONDS = 5 * 60;
 const CLAIMS_PER_WINDOW = 5;
@@ -41,7 +43,19 @@ export class AccountIdentifierClaimService {
         private readonly state: AuthStateStoreService,
         private readonly config: ConfigService,
         @Inject(CONTACT_VERIFICATION_SENDER) private readonly sender: ContactVerificationSender,
+        @InjectRepository(AuthConnectionEntity) private readonly connections: Repository<AuthConnectionEntity>,
     ) {}
+
+    /**
+     * 平台验证码换绑不属于任何 Connection:命中 enforced 域名的邮箱一律拒绝。
+     * enforced 按发起换绑的 Realm 所属应用收敛(identity-application-model):admin-app 的
+     * 强制不约束 C 端换绑,反之亦然;缺省按 client-app(fail-closed 不进管理桶)。
+     */
+    private async assertClaimedEmailAllowed(normalized: string, kind: ContactIdentifierKind, applicationKey: string): Promise<void> {
+        if (kind !== "email") return;
+        const enforced = await loadEnforcedLoginDomains(this.connections, applicationKey);
+        assertNotSsoEnforcedDomain(enforced, normalized, null);
+    }
 
     async begin(userId: string, realmKey: string, kind: ContactIdentifierKind, value: string): Promise<{ claimId: string; expiresInSeconds: number }> {
         if (kind !== "email" && kind !== "phone") throw new BadRequestException("Unsupported identifier kind");
@@ -51,6 +65,7 @@ export class AccountIdentifierClaimService {
         if (!realm || !user) throw new NotFoundException("Auth account is unavailable");
         const normalized = normalizeIdentifier(kind, value);
         const key = readAccountIdentifierLookupKey(this.config);
+        await this.assertClaimedEmailAllowed(normalized, kind, authApplicationKeyScalar(realm));
         const lookupDigest = lookupDigestV1(key, kind, normalized);
         const rateKey = `identifier-claim:${realm.identityDomainId}:${userId}:${lookupDigest}`;
         if (await this.state.incrementRateLimit(rateKey, 15 * 60) > CLAIMS_PER_WINDOW) {
@@ -88,6 +103,9 @@ export class AccountIdentifierClaimService {
         const expected = Buffer.from(claim.codeDigest || "", "hex");
         const actual = Buffer.from(digestCode(readAccountIdentifierLookupKey(this.config), claimId, code), "hex");
         if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) throw invalidClaim();
+        const claimRealm = await this.realms.findOne({ where: { realmKey, enabled: true } });
+        if (!claimRealm) throw invalidClaim();
+        await this.assertClaimedEmailAllowed(decryptIdentifierValue(readAccountIdentifierLookupKey(this.config), claim.encryptedValue), claim.kind as ContactIdentifierKind, authApplicationKeyScalar(claimRealm));
 
         let oldIdentifier: AuthAccountIdentifierEntity | null = null;
         if (options?.replaceIdentifierId) {

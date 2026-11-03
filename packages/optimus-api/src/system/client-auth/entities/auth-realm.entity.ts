@@ -17,6 +17,11 @@ export class AuthRealmEntity {
     @Column({ type: "varchar", length: 64, unique: true, name: "realm_key" })
     realmKey: string;
 
+    /** 应用归属（D9）:Realm 是应用内登录入口,一个入口唯一归属一个应用;入口配置值留在本行。 */
+    @Column({ type: "varchar", length: 64, default: "client-app", name: "application_key" })
+    @Index()
+    applicationKey: string;
+
     @Column({ type: "varchar", length: 100 })
     name: string;
 

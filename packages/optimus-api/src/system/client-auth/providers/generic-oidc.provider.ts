@@ -12,6 +12,15 @@ import {
 } from "@mosaic-base/auth-provider-contract";
 import { JwksResolver, normalizeIssuer, verifyJwtWithJwks } from "./jwt-verifier";
 import { auth0GoogleSubject, GOOGLE_DISCOVERY_URL, GOOGLE_ISSUER } from "./google-preset";
+import { connectionLoginDomains, loginDomainOfIdentifier } from "../auth-login-domains";
+
+/**
+ * 企业 OIDC 域名的邮箱证明源。Connection 声明 loginDomains 时,来自该 IdP 的
+ * 邮箱断言(email 域命中声明域)被采信为已验证标识:管理员声明域名 + 试登录护栏
+ * (ssoEnforced 开启前置)共同构成信任锚,等价于 SAML JIT 信任自配置 IdP 的语义。
+ * Entra ID 等 IdP 常不签发 email_verified,此处不以它为门槛。
+ */
+export const OIDC_DOMAIN_EMAIL_SOURCE = "oidc-domain-email";
 
 interface OidcContext {
     state: string;
@@ -30,7 +39,14 @@ interface OidcContext {
 /** Generic Authorization Code + PKCE Driver used by Auth0 and compatible OIDC providers. */
 export class GenericOidcProvider implements AuthProviderDriver {
     readonly driverKey: string = "generic-oidc";
-    identityEvidenceSources(connection: AuthProviderConnection) { const sources = managedProofSources(connection); return { email: ['google-id-token','auth0-google-social','supabase-google-social', ...(sources.email ? [sources.email] : [])], phone: sources.phone ? [sources.phone] : [] }; }
+    identityEvidenceSources(connection: AuthProviderConnection) {
+        const sources = managedProofSources(connection);
+        // 声明了登录域名的企业 IdP 承接待定域名的邮箱证明;未声明的 Connection 不发该源。
+        const declaredDomains = connectionLoginDomains(connection.publicConfig);
+        return { email: ['google-id-token','auth0-google-social','supabase-google-social',
+            ...(declaredDomains.length ? [OIDC_DOMAIN_EMAIL_SOURCE] : []),
+            ...(sources.email ? [sources.email] : [])], phone: sources.phone ? [sources.phone] : [] };
+    }
     supportsAccountSecurity(connection: AuthProviderConnection) { return managedIdentity(connection); }
     readAccountSecurityState(connection: AuthProviderConnection, subject: string) { return readManagedAccount(connection, subject); }
     validateIdentityEvidence(connection, _transaction, identity) { if (managedIdentity(connection)) validateManagedEvidence(connection, identity); else validateReviewedIdentityEvidence(connection, identity); }
@@ -150,6 +166,15 @@ export class GenericOidcProvider implements AuthProviderDriver {
             (typeof verified.claims.hd === "string" && googleEmail.toLowerCase().endsWith(`@${verified.claims.hd.toLowerCase()}`)));
         const auth0Subject = connection.publicConfig.connection === "google-oauth2" && context.issuer !== GOOGLE_ISSUER
             ? auth0GoogleSubject(String(verified.claims.sub)) : null;
+        // 企业 OIDC(非 Google 预设):邮箱域命中本 Connection 声明的 loginDomains 时,
+        // 采信为已验证邮箱证明——信任锚是管理员的域名声明,不要求 IdP 签发 email_verified。
+        const declaredEmail = !context.googleIssuerAliasAllowed && typeof profileClaims.email === "string" && connectionLoginDomains(connection.publicConfig).length
+            ? (() => {
+                const email = String(profileClaims.email);
+                const domain = loginDomainOfIdentifier(email);
+                return domain && connectionLoginDomains(connection.publicConfig).includes(domain) ? email : null;
+            })()
+            : null;
         const identity: VerifiedExternalIdentity = {
             connectionId: connection.connectionId,
             issuer: normalizeIssuer(context.issuer),
@@ -175,6 +200,13 @@ export class GenericOidcProvider implements AuthProviderDriver {
                     value: googleEmail, source: "auth0-google-social", upstreamIssuer: normalizeIssuer(context.issuer),
                     upstreamSubject: String(verified.claims.sub), observedAt: authenticatedAt,
                     method: "auth0-social-email-verified", evidenceRef: "verified-auth0-id-token",
+                },
+            } : {}),
+            ...(declaredEmail ? {
+                verifiedEmail: {
+                    value: declaredEmail, source: OIDC_DOMAIN_EMAIL_SOURCE, upstreamIssuer: normalizeIssuer(context.issuer),
+                    upstreamSubject: String(verified.claims.sub), observedAt: authenticatedAt,
+                    method: "oidc-email-verified", evidenceRef: "verified-oidc-id-token",
                 },
             } : {}),
             profile: pickProfile(profileClaims),

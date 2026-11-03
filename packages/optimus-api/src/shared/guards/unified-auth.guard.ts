@@ -284,7 +284,7 @@ export class UnifiedAuthGuard implements CanActivate {
     
     try {
       // 验证 token
-      const payload = await this.userService.verifyToken(token, { allowPasswordChange: !!action, ignoreExpiration: action === 'logout' });
+      const payload = await this.userService.verifyToken(token, { allowPasswordChange: !!action && action !== 'link', ignoreExpiration: action === 'logout' });
       if (!payload) {
         throw new UnauthorizedException('Invalid token');
       }

@@ -55,6 +55,25 @@ describe("Auth effective source and publication admission",()=>{
         expect(sourceFingerprint(row,{issuer:"x",clientId:"y"})).toBe(sourceFingerprint(row,{clientId:"y",issuer:"x"}));
     });
 
+    it("keeps the fingerprint on protocol keys only: policy changes do not invalidate, protocol changes do",async()=>{
+        const {service,row}=setup();
+        const before=(await service.resolve(row,{trialOnly:true})).configFingerprint;
+        // 纯策略变更(方式层 loginDomains/ssoEnforced)不进入指纹——resolve 内剥离 + 白名单双保险
+        row.publicConfig={...row.publicConfig,loginDomains:["corp.example"],ssoEnforced:true};
+        expect((await service.resolve(row,{trialOnly:true})).configFingerprint).toBe(before);
+        // 协议键变更使指纹失效(scope 属白名单;redirectUri 变更受「不可覆盖来源身份」约束,用 scope 验证)
+        row.publicConfig={...row.publicConfig,scope:"openid email"};
+        expect((await service.resolve(row,{trialOnly:true})).configFingerprint).not.toBe(before);
+        // 非白名单键(任意供应商扩展键)不影响指纹
+        delete row.publicConfig.scope;
+        row.publicConfig={...row.publicConfig,unknownExtensionKey:"x"};
+        expect((await service.resolve(row,{trialOnly:true})).configFingerprint).toBe(before);
+        // sourceFingerprint 直接调用同样过滤白名单外键(纵深防御)
+        const bare:any={driverKey:"generic-oidc",enabled:true,sessionVersion:1};
+        expect(sourceFingerprint(bare,{issuer:"x",clientId:"y",loginDomains:["a.b"],ssoEnforced:true}))
+            .toBe(sourceFingerprint(bare,{issuer:"x",clientId:"y"}));
+    });
+
     it('consumes an adapter-defined public method kind and does not expose an unclassified path', async () => {
         const { service, row } = setup();
         row.methodKind = 'corporate-sso'; row.displayName = 'Company login';

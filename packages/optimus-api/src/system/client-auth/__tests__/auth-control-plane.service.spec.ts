@@ -1,10 +1,15 @@
 import { AuthControlPlaneService } from "../auth-control-plane.service";
+import { AuthApplicationEntity } from "../entities/auth-application.entity";
+import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.entity";
+import { AuthRealmEntity } from "../entities/auth-realm.entity";
 
 describe("AuthControlPlaneService", () => {
     function setup() {
         const connections: any[] = [];
         const realms: any[] = [];
         const bindings: any[] = [];
+        const integrations: any[] = [];
+        const applications: any[] = [];
         const domains: any[] = [{ identityDomainId: "domain-1", domainKey: "legacy", name: "Legacy", ownerScope: "system", enabled: true }];
         const repo = (rows: any[], primaryField: "connectionId" | "realmId" | "realmConnectionId") => {
             const repository: any = {
@@ -24,7 +29,30 @@ describe("AuthControlPlaneService", () => {
                 update: jest.fn(async (where: any, update: any) => { rows.filter((row) => Object.entries(where).every(([key, value]) => row[key] === value)).forEach((row) => Object.assign(row, update)); }),
                 find: jest.fn(async () => rows),
             };
-            repository.manager = { transaction: jest.fn(async (callback: any) => callback({ getRepository: () => repository })) };
+            repository.manager = {
+                transaction: jest.fn(async (callback: any) => callback({ getRepository: () => repository })),
+                getRepository: jest.fn((entity: any) => {
+                    // D9 推导归属要按实体路由：bindings 按 connectionId 过滤,realms 支持 In() 批量查
+                    if (entity === AuthRealmConnectionEntity) return {
+                        find: jest.fn(async ({ where }: any = {}) => where?.connectionId !== undefined
+                            ? bindings.filter((row) => String(row.connectionId) === String(where.connectionId)) : bindings),
+                    };
+                    if (entity === AuthRealmEntity) return {
+                        find: jest.fn(async ({ where }: any = {}) => {
+                            const wanted = where?.realmId;
+                            const ids: unknown[] = wanted && typeof wanted === "object" && "_value" in wanted ? (wanted as any)._value : wanted !== undefined ? [wanted] : [];
+                            return ids.length ? realms.filter((row) => ids.map(String).includes(String(row.realmId))) : realms;
+                        }),
+                    };
+                    if (entity === AuthApplicationEntity) return {
+                        find: jest.fn(async () => applications),
+                        findOne: jest.fn(async ({ where }: any) => applications.find((row) => Object.entries(where).every(([key, value]) => row[key] === value)) || null),
+                        create: jest.fn((input: any) => ({ ...input, applicationId: String(applications.length + 1) })),
+                        save: jest.fn(async (row: any) => { applications.push(row); return row; }),
+                    };
+                    return { find: jest.fn(async () => integrations), findOne: jest.fn(async () => null) };
+                }),
+            };
             return repository;
         };
         const serviceRegistry = { findOne: jest.fn(async () => null) } as any;
@@ -39,6 +67,7 @@ describe("AuthControlPlaneService", () => {
         const providerRegistry = { has: jest.fn(() => true) } as any;
         const sources = { check: jest.fn(async () => ({ configuration: "passed", signIn: "passed" })), resolve: jest.fn(async () => ({})),
             describePublicMethod: jest.fn(async () => ({ kind: 'federated', displayName: 'Fixture login', mode: 'redirect' })) } as any;
+        const discovery = { invalidate: jest.fn(async () => undefined) } as any;
         const service = new AuthControlPlaneService(
             repo(connections, "connectionId"), repo(realms, "realmId"), repo(bindings, "realmConnectionId"),
             {
@@ -51,9 +80,9 @@ describe("AuthControlPlaneService", () => {
             { createLog: jest.fn(async () => null) } as any,
             { revokeByConnection: jest.fn(async () => undefined), revokeByRealmConnection: jest.fn(async () => undefined) } as any,
             credentials,
-            providerRegistry, sources,
+            providerRegistry, sources, discovery,
         );
-        return { service, connections, realms, bindings, domains, sessions: (service as any).sessions, serviceRegistry, credentials, providerRegistry, sources };
+        return { service, connections, realms, bindings, domains, integrations, applications, sessions: (service as any).sessions, serviceRegistry, credentials, providerRegistry, sources, discovery };
     }
 
     it.each([
@@ -148,6 +177,49 @@ describe("AuthControlPlaneService", () => {
         expect(summary.connections).toEqual([expect.objectContaining({ readiness: { ready: false, reason: "trial_optional" } })]);
         expect(summary.bindings[0].connection.readiness).toEqual({ ready: false, reason: "trial_optional" });
         expect(JSON.stringify(summary)).not.toContain("server-only");
+    });
+
+    it("publishes methods to application entries and derives outward domain from publish records (D9)", async () => {
+        const { service, realms } = setup();
+        // 方式不持标量归属:创建时不定域,对外归属按发布关系推导(未发布即 client)
+        const clientConn = await service.createConnection({ connectionKey: "client-oidc", driverKey: "generic-oidc", publicConfig: { issuer: "https://issuer.example" } } as any);
+        expect(clientConn).toMatchObject({ entryDomain: "client", applicationKeys: ["client-app"] });
+        const adminConn = await service.createConnection({ connectionKey: "admin-feishu", driverKey: "generic-oidc", publicConfig: { issuer: "https://issuer.example" } } as any);
+        await service.createRealm({ realmKey: "shop", name: "Shop", identityDomainId: "domain-1" });
+        const consoleRealm = await service.createRealm({ realmKey: "console", name: "Console", identityDomainId: "domain-1", entryDomain: "admin" });
+        expect(consoleRealm).toMatchObject({ entryDomain: "admin", applicationKey: "admin-app" });
+        // 发布规则(关卡②):声明域名或内置密码的方式不能发布到管理端应用入口
+        const domainMethod = await service.createConnection({ connectionKey: "domain-oidc", driverKey: "generic-oidc",
+            publicConfig: { issuer: "https://issuer.example", clientId: "c", redirectUri: "https://app.example/cb", loginDomains: ["corp.com"] } } as any);
+        await expect(service.bindConnection("console", { connectionId: String(domainMethod.connectionId) })).rejects.toThrow("登录域名");
+        const password = await service.createConnection({ connectionKey: "pwd", driverKey: "local-password" } as any);
+        await expect(service.bindConnection("console", { connectionId: String(password.connectionId) })).rejects.toThrow("内置密码");
+        // 普通方式可发布到管理端入口;发布后对外归属推导为 admin
+        await service.bindConnection("console", { connectionId: String(adminConn.connectionId) });
+        await service.bindConnection("shop", { connectionId: String(clientConn.connectionId) });
+        const summary = await service.summary();
+        expect((summary.realms as any[]).find((realm: any) => realm.realmKey === "console")).toMatchObject({ entryDomain: "admin" });
+        expect((summary.realms as any[]).find((realm: any) => realm.realmKey === "shop")).toMatchObject({ entryDomain: "client" });
+        expect((summary.connections as any[]).find((connection: any) => connection.connectionKey === "admin-feishu")).toMatchObject({ entryDomain: "admin", applicationKeys: ["admin-app"] });
+        expect((summary.connections as any[]).find((connection: any) => connection.connectionKey === "client-oidc")).toMatchObject({ entryDomain: "client" });
+        expect(realms).toHaveLength(2);
+    });
+
+    it("keeps the Feishu App Secret write-only: credential store only, never echoed by reads", async () => {
+        const { service, credentials } = setup();
+        // 试图把 App Secret 放进 publicConfig 一律拒绝,只能走 runtimeSecret → op_auth_credential。
+        await expect(service.createConnection({ connectionKey: "feishu-plain", driverKey: "feishu-web", publicConfig: { appId: "cli_x", appSecret: "plain" } } as any)).rejects.toThrow("credentialRef");
+        const created = await service.createConnection({
+            connectionKey: "feishu-admin", driverKey: "feishu-web", methodKind: "feishu",
+            publicConfig: { appId: "cli_x", redirectUri: "http://localhost:8084/api/auth/callback", subject: "union_id" },
+            runtimeSecret: { appSecret: "fs-plain-secret" },
+        } as any);
+        expect(credentials.storeForConnection).toHaveBeenCalled();
+        expect(created).toMatchObject({ driverKey: "feishu-web", credentialRef: "authcred_new" });
+        const summary = await service.summary();
+        const serialized = JSON.stringify([created, summary]);
+        expect(serialized).not.toContain("fs-plain-secret");
+        expect(serialized).not.toContain("server-only");
     });
 
     it("returns only safe Connection metadata and rejects duplicate binding", async () => {
@@ -375,6 +447,7 @@ describe("AuthControlPlaneService", () => {
             discoveryUrl: "https://accounts.google.com/.well-known/openid-configuration",
             scope: "openid profile email", clientId: "direct-google-id",
             redirectUri: publicConfig.redirectUri,
+            connection: null,
         } }, "admin")).rejects.toThrow("身份来源不能通过编辑配置切换");
         expect(connections[0].publicConfig.connection).toBe("google-oauth2");
     });
@@ -398,5 +471,136 @@ describe("AuthControlPlaneService", () => {
             publicConfig: { version: 1, loginIdentifiers: ["email"], registrationEnabled: true, password: { minimumLength: 1, maximumLength: 128 }, recoveryEnabled: false, requireVerifiedIdentifier: false, rateLimitDisabled: true },
         }, "admin")).rejects.toThrow("minimumLength");
         expect(connections[0].publicConfig.password.minimumLength).toBe(12);
+    });
+
+    describe("login domain routing policy", () => {
+        const oidcConfig = (extra: Record<string, unknown> = {}) => ({
+            issuer: "https://idp.example.com", clientId: "client-1",
+            redirectUri: "https://app.example.com/api/auth/callback", ...extra,
+        });
+
+        it("normalizes declared login domains on creation and defaults enforcement off", async () => {
+            const { service, connections } = setup();
+            const created = await service.createConnection({ connectionKey: "corp-idp", driverKey: "generic-oidc",
+                publicConfig: oidcConfig({ loginDomains: ["Corp.COM"] }) } as any);
+            expect(created.publicConfig).toMatchObject({ loginDomains: ["corp.com"], ssoEnforced: false });
+            expect(connections[0].publicConfig.loginDomains).toEqual(["corp.com"]);
+        });
+
+        it("rejects invalid domains, enforcement without domains, and admin-published declarations", async () => {
+            const { service, connections } = setup();
+            await expect(service.createConnection({ connectionKey: "bad-wildcard", driverKey: "generic-oidc",
+                publicConfig: oidcConfig({ loginDomains: ["*.corp.com"] }) } as any)).rejects.toThrow("格式无效");
+            await expect(service.createConnection({ connectionKey: "bad-port", driverKey: "generic-oidc",
+                publicConfig: oidcConfig({ loginDomains: ["corp.com:443"] }) } as any)).rejects.toThrow("格式无效");
+            await expect(service.createConnection({ connectionKey: "enforce-no-domain", driverKey: "generic-oidc",
+                publicConfig: oidcConfig({ ssoEnforced: true }) } as any)).rejects.toThrow("至少声明一个登录域名");
+            await expect(service.createConnection({ connectionKey: "enforce-at-create", driverKey: "generic-oidc",
+                publicConfig: oidcConfig({ loginDomains: ["corp.com"], ssoEnforced: true }) } as any)).rejects.toThrow("不能直接开启强制 SSO");
+            // 管理域拒受理(D9):方式只发布到管理端应用入口后,再写域名声明被拒
+            const adminOnly = await service.createConnection({ connectionKey: "admin-domain", driverKey: "generic-oidc",
+                publicConfig: { issuer: "https://idp.example.com" } } as any);
+            await service.createRealm({ realmKey: "console", name: "Console", identityDomainId: "domain-1", entryDomain: "admin" });
+            await service.bindConnection("console", { connectionId: String(adminOnly.connectionId), enabled: false });
+            await expect(service.updateConnectionConfiguration("admin-domain",
+                { publicConfig: oidcConfig({ loginDomains: ["corp.com"] }) })).rejects.toThrow("仅适用于 client");
+            expect(connections).toHaveLength(1);
+        });
+
+        it("enforces cross-connection uniqueness, releases on disable, and blocks conflicting re-enable", async () => {
+            const { service, connections } = setup();
+            await service.createConnection({ connectionKey: "corp-a", driverKey: "generic-oidc",
+                publicConfig: oidcConfig({ loginDomains: ["corp.com", "mail.corp.com"] }) } as any);
+            await expect(service.createConnection({ connectionKey: "corp-b", driverKey: "generic-oidc",
+                publicConfig: oidcConfig({ loginDomains: ["MAIL.Corp.com"] }) } as any)).rejects.toThrow("corp-a");
+            await service.createConnection({ connectionKey: "corp-b", driverKey: "generic-oidc",
+                publicConfig: oidcConfig({ loginDomains: ["corp-b.com"] }) } as any);
+            await expect(service.updateConnectionConfiguration("corp-b",
+                { publicConfig: oidcConfig({ loginDomains: ["corp.com"] }) }, "admin")).rejects.toThrow("corp-a");
+            const selfEdit = await service.updateConnectionConfiguration("corp-b",
+                { publicConfig: oidcConfig({ loginDomains: ["corp-b.com", "team.corp-b.com"] }) }, "admin");
+            expect((selfEdit.publicConfig as any).loginDomains).toEqual(["corp-b.com", "team.corp-b.com"]);
+            // 停用即释放:同名域名可被其它 Connection 声明
+            await service.setConnectionStatus("corp-a", false, "admin");
+            await service.createConnection({ connectionKey: "corp-c", driverKey: "generic-oidc",
+                publicConfig: oidcConfig({ loginDomains: ["corp.com"] }) } as any);
+            // 重新启用时撞名被拒绝,且原状态不变
+            await expect(service.setConnectionStatus("corp-a", true, "admin")).rejects.toThrow("corp-c");
+            expect(connections.find((row: any) => row.connectionKey === "corp-a").enabled).toBe(false);
+        });
+
+        it("merges configuration updates: omitted keys survive, null deletes (no silent policy wipe)", async () => {
+            const { service, connections } = setup();
+            await service.createConnection({ connectionKey: "corp-merge", driverKey: "generic-oidc",
+                publicConfig: oidcConfig({ loginDomains: ["corp.com"] }) } as any);
+            connections[0].readinessSnapshot = { lastSuccessfulAuthAt: new Date().toISOString(), status: "passed" };
+            await service.updateConnectionConfiguration("corp-merge", { publicConfig: { ssoEnforced: true } }, "admin");
+            // enforced 期间纯策略变更:锁定字段按合并后有效值对比,不误伤(此前全量替换会误报变更)
+            const afterPolicy = await service.updateConnectionConfiguration("corp-merge",
+                { publicConfig: { loginDomains: ["corp.com", "mail.corp.com"] } }, "admin");
+            expect(afterPolicy.publicConfig).toMatchObject({ issuer: "https://idp.example.com", redirectUri: "https://app.example.com/api/auth/callback", clientId: "client-1", loginDomains: ["corp.com", "mail.corp.com"], ssoEnforced: true });
+            // 关闭 enforced 后改协议键:消费策略保留(此前全量替换会静默删掉 loginDomains/ssoEnforced)
+            await service.updateConnectionConfiguration("corp-merge", { publicConfig: { ssoEnforced: false } }, "admin");
+            const afterProtocol = await service.updateConnectionConfiguration("corp-merge",
+                { publicConfig: { clientId: "client-2" } }, "admin");
+            expect(afterProtocol.publicConfig).toMatchObject({ clientId: "client-2", issuer: "https://idp.example.com", loginDomains: ["corp.com", "mail.corp.com"], ssoEnforced: false });
+            // 显式 null 删除键:策略归一为零声明(等效释放域名);协议键不受影响
+            const afterDelete = await service.updateConnectionConfiguration("corp-merge",
+                { publicConfig: { loginDomains: null } }, "admin");
+            expect((afterDelete.publicConfig as any).loginDomains ?? []).toEqual([]);
+            expect((afterDelete.publicConfig as any).issuer).toBe("https://idp.example.com");
+        });
+
+        it("isolates domain uniqueness per application: partner-app and client-app may declare the same domain (identity-application-model)", async () => {
+            const { service, connections } = setup();
+            // client-app 侧方式声明 corp.com(未发布=潜在 client-app 方式,与既有锁定语义一致)
+            await service.createConnection({ connectionKey: "client-corp", driverKey: "generic-oidc",
+                publicConfig: oidcConfig({ loginDomains: ["corp.com"] }) } as any);
+            // 注册第三应用 + 其 Realm;同域名跨应用互不冲突(此前二分实现会误拒/误占位)
+            await service.createApplication({ applicationKey: "partner-app", name: "Partner", sessionIssuerRef: "client-session", completionPolicyRef: "client-jit" }, "admin");
+            await service.createRealm({ realmKey: "partner", name: "Partner", identityDomainId: "domain-1", applicationKey: "partner-app" } as any);
+            const partnerCorp = await service.createConnection({ connectionKey: "partner-corp", driverKey: "generic-oidc",
+                publicConfig: oidcConfig({}) } as any);
+            await service.bindConnection("partner", { connectionId: String(partnerCorp.connectionId), enabled: true }, "admin");
+            const crossApp = await service.updateConnectionConfiguration("partner-corp",
+                { publicConfig: { loginDomains: ["corp.com", "mail.corp.com"] } }, "admin");
+            expect((crossApp.publicConfig as any).loginDomains).toEqual(["corp.com", "mail.corp.com"]);
+            // 同应用内仍然唯一:第二个 partner 方式声明同域名被拒
+            const partner2 = await service.createConnection({ connectionKey: "partner-corp-2", driverKey: "generic-oidc",
+                publicConfig: oidcConfig({}) } as any);
+            await service.bindConnection("partner", { connectionId: String(partner2.connectionId), enabled: true }, "admin");
+            await expect(service.updateConnectionConfiguration("partner-corp-2",
+                { publicConfig: { loginDomains: ["corp.com"] } }, "admin")).rejects.toThrow("corp.com");
+            // 发布期复核:带声明的未发布方式不能经发布绕进有同名声明的应用
+            const orphan = await service.createConnection({ connectionKey: "orphan-corp", driverKey: "generic-oidc",
+                publicConfig: oidcConfig({ loginDomains: ["mail.corp.com"] }) } as any);
+            await expect(service.bindConnection("partner", { connectionId: String(orphan.connectionId), enabled: true }, "admin"))
+                .rejects.toThrow("不能发布到同一应用");
+        });
+
+        it("gates enforcement on a proven successful login and a live check, and locks IdP fields while enforced", async () => {
+            const { service, connections, sources } = setup();
+            await service.createConnection({ connectionKey: "corp-idp", driverKey: "generic-oidc",
+                publicConfig: oidcConfig({ loginDomains: ["corp.com"] }) } as any);
+            const enforcedConfig = { publicConfig: oidcConfig({ loginDomains: ["corp.com"], ssoEnforced: true }) };
+            await expect(service.updateConnectionConfiguration("corp-idp", enforcedConfig, "admin"))
+                .rejects.toThrow("成功的试登录或真实登录");
+            connections[0].readinessSnapshot = { lastSuccessfulAuthAt: new Date().toISOString(), status: "passed" };
+            sources.check.mockResolvedValueOnce({ configuration: "failed", signIn: "unavailable", reasonCode: "oidc_configuration_invalid" });
+            await expect(service.updateConnectionConfiguration("corp-idp", enforcedConfig, "admin"))
+                .rejects.toThrow("oidc_configuration_invalid");
+            const enforced = await service.updateConnectionConfiguration("corp-idp", {
+                publicConfig: oidcConfig({ loginDomains: ["corp.com", "mail.corp.com"], ssoEnforced: true }),
+            }, "admin");
+            expect(enforced.publicConfig).toMatchObject({ ssoEnforced: true, loginDomains: ["corp.com", "mail.corp.com"] });
+            // 生效期间锁定 issuer/clientId/redirectUri;关闭后可自由变更
+            await expect(service.updateConnectionConfiguration("corp-idp", {
+                publicConfig: oidcConfig({ loginDomains: ["corp.com"], ssoEnforced: true, issuer: "https://idp2.example.com" }),
+            }, "admin")).rejects.toThrow("不允许变更");
+            const unlocked = await service.updateConnectionConfiguration("corp-idp", {
+                publicConfig: oidcConfig({ loginDomains: ["corp.com"], ssoEnforced: false, issuer: "https://idp2.example.com" }),
+            }, "admin");
+            expect((unlocked.publicConfig as any).issuer).toBe("https://idp2.example.com");
+        });
     });
 });

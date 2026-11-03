@@ -1,6 +1,6 @@
 {
   "counts": {
-    "total": 379,
+    "total": 388,
     "admin": 190,
     "codes": 45
   },
@@ -1111,6 +1111,7 @@
       "optimus-api DELETE /user-data/:collection/:key",
       "optimus-api GET /",
       "optimus-api GET /api/debug-sentry",
+      "optimus-api GET /auth/admin/public-config",
       "optimus-api GET /auth/callback",
       "optimus-api GET /auth/links/pending",
       "optimus-api GET /auth/realms/:realmKey/public-config",
@@ -1146,6 +1147,8 @@
       "optimus-api GET /user-data/:collection/:key",
       "optimus-api GET /user/me",
       "optimus-api POST /auth/admin/logout-all",
+      "optimus-api POST /auth/admin/sso/exchange",
+      "optimus-api POST /auth/discover",
       "optimus-api POST /auth/embed/:key/session",
       "optimus-api POST /auth/introspect",
       "optimus-api POST /auth/realms/:realmKey/begin",
@@ -1249,6 +1252,8 @@
     ],
     "超管专属:type=0": [
       "optimus-api DELETE /auth/onboarding/integrations/:integrationKey",
+      "optimus-api GET /auth/control/admin-identities",
+      "optimus-api GET /auth/control/applications",
       "optimus-api GET /auth/control/connections/archived",
       "optimus-api GET /auth/control/connections/test",
       "optimus-api GET /auth/control/identifier-disputes",
@@ -1262,6 +1267,9 @@
       "optimus-api GET /auth/onboarding/integrations",
       "optimus-api GET /auth/onboarding/integrations/:integrationKey/methods",
       "optimus-api GET /auth/onboarding/sources/:sourceType/:sourceKey/checks",
+      "optimus-api POST /auth/control/admin-identities",
+      "optimus-api POST /auth/control/admin-identities/:adminIdentityId/revoke",
+      "optimus-api POST /auth/control/applications",
       "optimus-api POST /auth/control/connections",
       "optimus-api POST /auth/control/connections/:connectionKey/archive",
       "optimus-api POST /auth/control/connections/:connectionKey/configuration",
@@ -1296,7 +1304,8 @@
     "管理会话:限定自助动作": [
       "optimus-api GET /auth/admin/session",
       "optimus-api POST /auth/admin/logout",
-      "optimus-api POST /auth/admin/recovery"
+      "optimus-api POST /auth/admin/recovery",
+      "optimus-api POST /auth/admin/sso/link/complete"
     ]
   }
 }

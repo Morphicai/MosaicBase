@@ -20,6 +20,8 @@ export enum AppHttpCode {
     USER_ACCOUNT_FORBIDDEN = 200003,
     LOGIN_CHALLENGE_REQUIRED = 200005,
     LOGIN_RATE_LIMITED = 200006,
+    /** 账号命中租户强制 SSO 域名,必须经对应企业身份源登录 */
+    SSO_REQUIRED = 200007,
     /** 用户状态更改，当前用户 与 修改用户一致 */
     USER_FORBIDDEN_UPDATE = 20004,
     /** 用户不存在 */

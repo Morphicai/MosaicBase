@@ -13,8 +13,12 @@ import { AuthConnectionEntity, AuthConnectionResourceKind, AuthMethodKind } from
 import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.entity";
 import { AuthRealmEntity } from "../entities/auth-realm.entity";
 import { AuthTransactionEntity, AuthTransactionStatus } from "../entities/auth-transaction.entity";
+import { AuthApplicationEntity, BUILTIN_APPLICATION_KEYS, KNOWN_COMPLETION_POLICY_REFS } from "../entities/auth-application.entity";
 import { AuthProviderRegistry } from "./auth-provider-registry.service";
 import { normalizeIssuer } from "./jwt-verifier";
+import { AuthEntryDomain, authEntryDomainOf } from "../auth-entry-domain";
+import { authApplicationKeyScalar } from "../auth-application-domain";
+import { AdminSsoCompletionService } from "../admin-sso-completion.service";
 
 export interface ProviderBeginResponse {
     transactionId: string;
@@ -34,6 +38,8 @@ export interface ProviderCompleteResponse {
     completionRedirectUri: string;
     verificationRequired?: boolean;
     trialOnly?: boolean;
+    /** 管理域事务专用:C 端会话未签发,管理端 BFF 用一次性票据完成交接。 */
+    adminSso?: { redirectUri: string };
 }
 
 export interface PublicAuthMethodDescriptor {
@@ -73,25 +79,37 @@ export class AuthProviderRuntimeService {
         private readonly directory: ClientIdentityDirectoryService,
         private readonly sessions: ClientSessionService,
         private readonly sources: AuthProviderSourceService,
+        private readonly adminCompletion: AdminSsoCompletionService,
     ) {}
 
-    async begin(realmKey: string, connectionKey?: string, operation = "signIn"): Promise<ProviderBeginResponse> {
-        return this.start(realmKey, connectionKey, false, operation);
+    async begin(realmKey: string, connectionKey?: string, operation = "signIn", applicationKey?: string): Promise<ProviderBeginResponse> {
+        // 统一链 begin（D4）：调用方声明目标应用(注册应用 key,缺省 client-app),
+        // 服务端按 Realm 行原始归属同值判定;声明不匹配即 404。
+        const expected = applicationKey === undefined ? AuthEntryDomain.CLIENT : applicationKey;
+        if (!/^[a-z][a-z0-9-]{0,63}$/.test(expected)) throw new BadRequestException("未知的应用归属声明");
+        return this.start(realmKey, connectionKey, false, operation, expected);
     }
     async beginTrial(realmKey: string, connectionKey: string): Promise<ProviderBeginResponse> {
         if (!connectionKey) throw new BadRequestException("Trial requires an explicit connection");
+        // 试登录是超管控制面 QA 工具:不签发任何会话,允许两域,但事务仍按 Realm 行记录域。
         return this.start(realmKey, connectionKey, true);
     }
-    private async start(realmKey: string, connectionKey: string | undefined, trialOnly: boolean, operation = "signIn"): Promise<ProviderBeginResponse> {
+    private async start(realmKey: string, connectionKey: string | undefined, trialOnly: boolean, operation = "signIn", expectedApplication?: string): Promise<ProviderBeginResponse> {
         if (!["signIn", "signUp", "resetPassword"].includes(operation)) throw new BadRequestException("Unsupported auth operation");
         const realm = await this.realms.findOne({ where: { realmKey, enabled: true } });
         if (!realm) throw new NotFoundException("Auth realm not found or disabled");
+        // 入口域关卡(关卡③-1):每个入口面只服务自己应用的 Realm;应用归属按 Realm 行原始
+        // key 同值判定(第三应用各自成桶),声明不匹配的 begin 一律 NotFound(不暴露存在性)。
+        const applicationKey = authApplicationKeyScalar(realm);
+        if (expectedApplication !== undefined && applicationKey !== expectedApplication) throw new NotFoundException("Auth realm not found or disabled");
         const selected = trialOnly ? await this.connections.findOne({ where: { connectionKey } }) : null;
         const binding = trialOnly && selected ? await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId: selected.connectionId } })
             : await this.selectBinding(realm.realmId, connectionKey);
         if (!binding) throw new NotFoundException("Trial connection must belong to the selected Realm");
         const connection = await this.connections.findOne({ where: { connectionId: binding.connectionId, enabled: true } });
         if (!isRuntimeAvailable(connection)) throw new NotFoundException("Auth connection not found or disabled");
+        // 关卡③(begin):发布关系即归属证明——binding 把方式发布到该 Realm(应用入口),
+        // 事务 applicationKey 取自服务端 Realm 行;方式不持标量归属,无第二个事实源可比对(D9)。
         const providerConnection = await this.sources.resolve(connection, { trialOnly, binding });
         const publicMethod = connection.methodKind ? await this.sources.describePublicMethod(connection, providerConnection) : null;
         if (!trialOnly && connection.methodKind && !publicMethod) throw new BadRequestException('Method has no executable public descriptor');
@@ -116,7 +134,7 @@ export class AuthProviderRuntimeService {
             // Drivers must receive the user-directory scope without looking up a
             // Realm by untrusted browser input. OIDC may add state/nonce/PKCE;
             // merge rather than overwrite this invariant below.
-            context: { identityDomainId: String(realm.identityDomainId), configFingerprint: providerConnection.configFingerprint, bindingSessionVersion: binding.sessionVersion || 1, trialOnly, operation,
+            context: { identityDomainId: String(realm.identityDomainId), configFingerprint: providerConnection.configFingerprint, bindingSessionVersion: binding.sessionVersion || 1, trialOnly, operation, applicationKey,
                 allowedOperations: publicMethod?.form?.operations || ['signIn'] },
         };
         const result = await driver.begin(providerConnection, transaction);
@@ -191,6 +209,9 @@ export class AuthProviderRuntimeService {
             const connection = await this.connections.findOne({ where: { connectionId: transaction.connectionId, enabled: true } });
             const realm = await this.realms.findOne({ where: { realmKey: transaction.realmKey, enabled: true } });
             if (!isRuntimeAvailable(connection) || !realm || transaction.expiresAt.getTime() <= Date.now()) throw new BadRequestException("Auth challenge source is unavailable");
+            // 关卡③(challenge):事务归属(冻结自 begin 的 Realm 行)与当前 Realm 行一致;
+            // 下方 binding 查询证明方式已发布到该应用入口——成员资格即「事务 applicationKey ∈ 方式已发布应用集合」。
+            if (authApplicationKeyScalar(realm) !== transactionApplicationKey(transaction)) throw new BadRequestException("Auth challenge source is unavailable");
             const binding = await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId: connection.connectionId, enabled: true } });
             if (!binding || String(realm.identityDomainId) !== transaction.context.identityDomainId || (binding.sessionVersion || 1) !== transaction.context.bindingSessionVersion) throw new BadRequestException("Auth challenge configuration changed");
             const source = await this.sources.resolve(connection, { binding });
@@ -221,9 +242,31 @@ export class AuthProviderRuntimeService {
         };
     }
 
+    /** 管理域公开配置:登录页 SSR 渲染 SSO 按钮所需的最小集合,只含展示字段。 */
+    async adminPublicConfig(): Promise<{ methods: { realmKey: string; connectionKey: string; name: string; icon: string; logo?: import("@mosaic-base/auth-provider-contract").AuthMethodLogo; displayOrder: number }[] }> {
+        const realms = await this.realms.find({ where: { enabled: true } });
+        const methods: { realmKey: string; connectionKey: string; name: string; icon: string; logo?: import("@mosaic-base/auth-provider-contract").AuthMethodLogo; displayOrder: number }[] = [];
+        for (const realm of realms) {
+            if (authEntryDomainOf(realm) !== AuthEntryDomain.ADMIN) continue;
+            const discovered = await this.discoverMethodsForRealm(realm);
+            for (const method of discovered.methods) {
+                // 管理端只接受 redirect 跳转类来源;表单/自定义 UI 模式不进入管理登录页。
+                if (method.mode !== "redirect") continue;
+                methods.push({ realmKey: realm.realmKey, connectionKey: method.connectionKey, name: method.name, icon: method.icon, ...(method.logo ? { logo: method.logo } : {}), displayOrder: method.displayOrder });
+            }
+        }
+        methods.sort((a, b) => a.displayOrder - b.displayOrder || a.connectionKey.localeCompare(b.connectionKey));
+        return { methods };
+    }
+
     private async discoverMethods(realmKey: string): Promise<{ realm: AuthRealmEntity; methods: PublicAuthMethodDescriptor[]; defaultConnectionKey: string | null }> {
         const realm = await this.realms.findOne({ where: { realmKey, enabled: true } });
-        if (!realm) throw new NotFoundException("Auth realm not found or disabled");
+        // C 端公开配置只列 client 域;admin 域 Realm 对 C 端入口不可见。
+        if (!realm || authEntryDomainOf(realm) !== AuthEntryDomain.CLIENT) throw new NotFoundException("Auth realm not found or disabled");
+        return this.discoverMethodsForRealm(realm);
+    }
+
+    private async discoverMethodsForRealm(realm: AuthRealmEntity): Promise<{ realm: AuthRealmEntity; methods: PublicAuthMethodDescriptor[]; defaultConnectionKey: string | null }> {
         const bindings = await this.bindings.find({ where: { realmId: realm.realmId, enabled: true }, order: { displayOrder: "ASC" } as any });
         const methods: PublicAuthMethodDescriptor[] = [];
         let defaultConnectionKey: string | null = null;
@@ -343,7 +386,8 @@ export class AuthProviderRuntimeService {
         const binding = await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId: connection.connectionId, ...(transaction.context.trialOnly === true ? {} : { enabled: true }) } });
         if (!binding) throw new BadRequestException("Auth transaction Connection is no longer bound");
         const source = await this.sources.resolve(connection, { trialOnly: transaction.context.trialOnly === true, binding });
-        if (transaction.context.identityDomainId !== String(realm.identityDomainId) || transaction.context.bindingSessionVersion !== (binding.sessionVersion || 1) || transaction.context.configFingerprint !== source.configFingerprint) throw new BadRequestException("Auth transaction configuration changed");
+        if (transaction.context.identityDomainId !== String(realm.identityDomainId) || transaction.context.bindingSessionVersion !== (binding.sessionVersion || 1) || transaction.context.configFingerprint !== source.configFingerprint
+            || authApplicationKeyScalar(realm) !== transactionApplicationKey(transaction)) throw new BadRequestException("Auth transaction configuration changed");
         return source;
     }
 
@@ -377,7 +421,10 @@ export class AuthProviderRuntimeService {
         const realm = await this.realms.findOne({ where: { realmKey: transaction.realmKey, enabled: true } });
         const connection = await this.connections.findOne({ where: { connectionId: transaction.connectionId, enabled: true } });
         if (!realm || !isRuntimeAvailable(connection) || connection.driverKey !== transaction.driverKey) throw new BadRequestException("Auth transaction source is unavailable");
-        if (transaction.context.identityDomainId !== String(realm.identityDomainId)) {
+        // 关卡③-2:完成时只信事务记录里的应用归属;归属来自服务端 Realm 行,回调请求本身无法声明。
+        // 发布成员资格由下方 binding 查询(realmId×connectionId)证明。
+        if (transaction.context.identityDomainId !== String(realm.identityDomainId)
+            || authApplicationKeyScalar(realm) !== transactionApplicationKey(transaction)) {
             throw new BadRequestException("Auth transaction configuration changed");
         }
         const binding = await this.bindings.findOne({ where: { realmId: realm.realmId, connectionId: connection.connectionId, ...(transaction.context.trialOnly === true ? {} : { enabled: true }) } });
@@ -441,10 +488,20 @@ export class AuthProviderRuntimeService {
                 await this.markTransaction(transactionId, AuthTransactionStatus.CONSUMED);
                 return { trialOnly: true, user: null, tokens: null, completionRedirectUri: "/" };
             }
+            // 唯一分叉点(隔离关卡④):按事务所属应用行的 completionPolicyRef 分发(D4)——
+            // 应用是数据,完成策略是注册表中的具名泳道;新增应用选择既有泳道零代码。
+            // 管理泳道进入预绑定+票据处理器,下方 C 端目录归属与 ClientSessionService 对其不可达。
+            const lane = await this.completionLane(transactionApplicationKey(transaction));
+            if (lane === "admin-prebind") {
+                const admin = await this.adminCompletion.establishSession(connection, realm, identity, typeof transaction.context.clientIp === "string" ? transaction.context.clientIp : undefined);
+                await this.markTransaction(transactionId, AuthTransactionStatus.CONSUMED);
+                return { user: null, tokens: null, completionRedirectUri: admin.redirectUri, adminSso: { redirectUri: admin.redirectUri } };
+            }
             if (connection.sessionPolicy?.requireProviderLease && !identity.expiresAt) throw new BadRequestException("Provider lease is required by this path");
             const verifiedIdentity: VerifiedClientIdentity = {
                 identityDomainId: realm.identityDomainId,
                 connectionId,
+                applicationKey: transactionApplicationKey(transaction),
                 issuer: identity.issuer,
                 subject: identity.subject,
                 authenticatedAt: identity.authenticatedAt,
@@ -478,6 +535,18 @@ export class AuthProviderRuntimeService {
             if (transaction.context.challengeSchema) await this.state.setChallenge(transactionId, { ...(transaction.context.challengeSchema as AuthChallengeSchema), status: "rejected" }, 60);
             throw error;
         }
+    }
+
+    /**
+     * 完成策略泳道注册表(D4):completionPolicyRef → 泳道。应用行持 ref 选择泳道;
+     * 未知归属/未知 ref 一律落 client-jit(fail-closed,管理泳道必须显式注册)。
+     */
+    private static readonly COMPLETION_LANES: Record<string, "client-jit" | "admin-prebind"> =
+        Object.fromEntries(KNOWN_COMPLETION_POLICY_REFS.map((ref) => [ref, ref]));
+    private async completionLane(applicationKey: string): Promise<"client-jit" | "admin-prebind"> {
+        const application = await this.transactions.manager.getRepository(AuthApplicationEntity)
+            .findOne({ where: { applicationKey, enabled: true } });
+        return AuthProviderRuntimeService.COMPLETION_LANES[application?.completionPolicyRef ?? ""] ?? "client-jit";
     }
 
     async hasPendingLink(linkId: string): Promise<boolean> {
@@ -599,12 +668,22 @@ function serializeTransaction(transaction: AuthProviderTransaction): Record<stri
     return { ...transaction, createdAt: transaction.createdAt.toISOString(), expiresAt: transaction.expiresAt.toISOString() };
 }
 
+/**
+ * 事务记录里的应用归属:begin 时冻结的原始应用 key(同值比较基准,保留第三应用
+ * 如 partner-app,不折叠为 client/admin 二分);旧格式事务(无归属)回退 client-app,
+ * fail-closed 不当作管理端。
+ */
+function transactionApplicationKey(transaction: AuthProviderTransaction): string {
+    const key = transaction.context?.applicationKey;
+    return typeof key === "string" && key.trim().length > 0 ? key : BUILTIN_APPLICATION_KEYS.client;
+}
+
 function deserializeTransaction(value: Record<string, unknown>): AuthProviderTransaction {
     if (typeof value.transactionId !== "string" || typeof value.realmKey !== "string" || typeof value.connectionId !== "string" || typeof value.driverKey !== "string" || typeof value.createdAt !== "string" || typeof value.expiresAt !== "string") throw new BadRequestException("Auth transaction state is invalid");
     return { transactionId: value.transactionId, realmKey: value.realmKey, connectionId: value.connectionId, driverKey: value.driverKey, createdAt: new Date(value.createdAt), expiresAt: new Date(value.expiresAt), context: (value.context && typeof value.context === "object" ? value.context : {}) as Record<string, unknown> };
 }
 
-function resolveCompletionRedirect(realm: AuthRealmEntity): string {
+export function resolveCompletionRedirect(realm: AuthRealmEntity): string {
     const configured = realm.publicConfig?.completionRedirectUri;
     if (configured === undefined) return "/";
     if (typeof configured !== "string" || configured.length === 0 || configured.length > 2048) {

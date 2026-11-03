@@ -16,9 +16,11 @@ import { AuthAccountIdentifierEntity } from "./entities/auth-account-identifier.
 import { AuthAccountIdentifierKind } from "./entities/auth-account-identifier.types";
 import { AuthLocalCredentialEntity } from "./entities/auth-local-credential.entity";
 import { AuthIdentifierAuditEntity } from "./entities/auth-identifier-audit.entity";
-import { encryptIdentifierValue, lookupDigestV1, normalizeIdentifier, readAccountIdentifierLookupKey } from "./account-identifier-value";
+import { decryptIdentifierValue, encryptIdentifierValue, lookupDigestV1, normalizeIdentifier, readAccountIdentifierLookupKey } from "./account-identifier-value";
 import { AuthDomainLinkPolicy, parseAuthDomainLinkPolicy } from "./auth-domain-link-policy";
 import { linkRequired } from "./auth-link-error";
+import { assertNotSsoEnforcedDomain, loadEnforcedLoginDomains } from "./auth-sso-enforcement";
+import { BUILTIN_APPLICATION_KEYS } from "./entities/auth-application.entity";
 
 /**
  * Provider Runtime 完成密码学/上游验证后才能构造这个值。
@@ -27,6 +29,8 @@ import { linkRequired } from "./auth-link-error";
 export interface VerifiedClientIdentity {
     identityDomainId: string;
     connectionId: string;
+    /** 登录事务所属应用(原始 key);enforced 判定按此应用收敛——跨应用强制互不约束。 */
+    applicationKey?: string;
     issuer: string;
     subject: string;
     authenticatedAt: Date;
@@ -82,6 +86,8 @@ export class ClientIdentityDirectoryService {
                 relations: ["user"],
             });
             if (found) {
+                // 强制 SSO 判定先于任何写:被拒时事务回滚不留半持久化痕迹。
+                await this.assertAccountSsoPolicy(manager, identity, String(found.user.userId), email?.normalized ?? null);
                 await ensureCanonicalIdentity(manager, identity, found.user);
                 found.lastAuthenticatedAt = identity.authenticatedAt;
                 found.profileSnapshot = { ...profileSnapshot(identity.profile), authLinkingEligible: identity.autoLinkEligible === true, ...(identity.accountSecurity ? { authAccountSecurity: identity.accountSecurity } : {}) };
@@ -122,6 +128,9 @@ export class ClientIdentityDirectoryService {
             }
             let candidateUser: ClientUserEntity | null = null;
             if (!canonical && candidate) {
+                // 强制 SSO 优先于账号关联:企业邮箱经非强制 Connection 命中已绑定账号时,
+                // 直接 ssoRequired,而不是先挂起关联再在绑定阶段拒绝。
+                await this.assertAccountSsoPolicy(manager, identity, String(candidate.user.userId), email?.normalized ?? null);
                 if (!email || !policy.autoLinkEmailSources.includes(email.proof.source) ||
                     !policy.autoLinkEmailSources.includes(candidate.proofSource) ||
                     !await canAutoLinkTo(manager, candidate.user, identity.identityDomainId, this.accountSecurity)) {
@@ -157,6 +166,7 @@ export class ClientIdentityDirectoryService {
                 profileSnapshot: { ...profileSnapshot(identity.profile), authLinkingEligible: identity.autoLinkEligible === true, ...(identity.accountSecurity ? { authAccountSecurity: identity.accountSecurity } : {}) },
             }));
             await ensureCanonicalIdentity(manager, identity, user);
+            await this.assertAccountSsoPolicy(manager, identity, String(user.userId), email?.normalized ?? null);
             if (email) await bindContactIfUnclaimed(manager, identity, user, email);
             if (phone) await bindContactIfUnclaimed(manager, identity, user, phone);
             return user;
@@ -182,6 +192,7 @@ export class ClientIdentityDirectoryService {
                 } });
                 if (owner && String(owner.userId) !== String(currentUserId)) throw new ConflictException("Identifier is unavailable");
             }
+            await this.assertAccountSsoPolicy(manager, identity, String(currentUserId), email?.normalized ?? null);
 
             const identityRepo = manager.getRepository(AuthExternalIdentityEntity);
             const found = await identityRepo.findOne({ where: identityKey(identity) });
@@ -208,6 +219,34 @@ export class ClientIdentityDirectoryService {
             if (phone) await bindContactIfUnclaimed(manager, identity, user, phone);
             return linked;
         });
+    }
+
+    /**
+     * 租户级强制 SSO:账号既有已验证邮箱或本次待绑邮箱命中某 client 域 Connection
+     * 声明的 enforced 域名时,仅该 Connection 可建立会话或完成绑定;直查库判定,
+     * 不读发现缓存——任何客户端提交的路由结论都不可伪造。
+     */
+    private async assertAccountSsoPolicy(manager: EntityManager, identity: VerifiedClientIdentity, userId: string, emailCandidate: string | null): Promise<void> {
+        // enforced 按登录所属应用收敛(identity-application-model):admin-app 的强制不约束
+        // C 端账号,反之亦然;第三应用各自成桶。缺省按 client-app(fail-closed 不进管理桶)。
+        const enforced = await loadEnforcedLoginDomains(manager, identity.applicationKey ?? BUILTIN_APPLICATION_KEYS.client);
+        if (!enforced.size) return;
+        assertNotSsoEnforcedDomain(enforced, emailCandidate, identity.connectionId);
+        const rows = await manager.getRepository(AuthAccountIdentifierEntity).find({
+            where: { userId, identifierKind: AuthAccountIdentifierKind.EMAIL },
+        });
+        if (!rows.length) return;
+        const key = readAccountIdentifierLookupKey(this.config);
+        for (const row of rows) {
+            let value: string | null = null;
+            try {
+                value = row.encryptedValue ? decryptIdentifierValue(key, row.encryptedValue) : null;
+            } catch {
+                // 解密失败的历史行不参与判定(认定仍由当前登录路径重新建立)。
+                value = null;
+            }
+            assertNotSsoEnforcedDomain(enforced, value, identity.connectionId);
+        }
     }
 
     private async assertEnabledSource(manager: EntityManager, identity: VerifiedClientIdentity): Promise<AuthIdentityDomainEntity> {

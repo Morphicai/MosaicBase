@@ -151,6 +151,36 @@ export function withSupabaseInspection(adapter: OnboardingAdapter): OnboardingAd
     } };
 }
 
+export function withFeishuInspection(adapter: OnboardingAdapter): OnboardingAdapter {
+    const checkRuntime = (connection): ProviderRuntimeCheck => {
+        const config = connection.publicConfig || {};
+        if (typeof config.appId !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(config.appId))
+            return { configuration: 'needs_setup', reasonCode: 'feishu_configuration_invalid', message: '请检查飞书 App ID 与平台固定回调。' };
+        try {
+            const callback = safeEndpoint(String(config.redirectUri));
+            if (callback.pathname !== '/api/auth/callback' || callback.search) throw new Error();
+        } catch { return { configuration: 'needs_setup', reasonCode: 'feishu_configuration_invalid', message: '请检查飞书 App ID 与平台固定回调。' }; }
+        if (!connection.secrets?.appSecret) return { configuration: 'needs_setup', reasonCode: 'runtime_app_secret_missing', message: '请填写飞书应用的 App Secret。' };
+        return { configuration: 'passed' };
+    };
+    return { ...adapter, checkRuntime, describeMethod(_context, key) {
+        return key === 'feishu' ? { driverKey: 'feishu-web', methodKind: 'feishu', mode: 'redirect', publicConfig: {} } : null;
+    }, describePublicMethod(connection, info) {
+        if (info.kind !== 'feishu' || connection.driverKey !== 'feishu-web' || checkRuntime(connection).configuration !== 'passed') return null;
+        return { kind: 'feishu', slug: 'feishu', name: info.displayName || '飞书登录', icon: 'custom', mode: 'redirect' };
+    }, async inspect(context) {
+        const result = base(context, false, '本地配置完整性检查;真实凭据联调另行验收(design D6)。', 'https://open.feishu.cn/app');
+        const checked = checkRuntime(source(context));
+        result.methods = [method('feishu', 'feishu', '飞书登录', checked.configuration)];
+        if (checked.configuration !== 'passed') {
+            result.connectionStatus = 'needs_setup'; result.issues.push({ code: checked.reasonCode, message: checked.message }); return result;
+        }
+        result.connectionStatus = 'unknown';
+        result.issues.push({ code: 'feishu_probe_deferred', message: '尚未调用飞书接口验证凭据;真实联调时确认。' });
+        return result;
+    } };
+}
+
 export function withLocalInspection(adapter: OnboardingAdapter): OnboardingAdapter {
     return { ...adapter, describePublicMethod(connection, info) {
         const policy = availableLocalPasswordPolicy(readLocalPasswordPolicy(connection));

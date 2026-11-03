@@ -17,6 +17,7 @@ import { AuthRealmConnectionEntity } from "../../entities/auth-realm-connection.
 import { AuthIdentityDomainEntity } from "../../entities/auth-identity-domain.entity";
 import { AuthCredentialEntity } from "../../entities/auth-credential.entity";
 import { AuthTransactionEntity } from "../../entities/auth-transaction.entity";
+import { AuthApplicationEntity } from "../../entities/auth-application.entity";
 import { AuthProviderIntegrationEntity } from "../auth-provider-integration.entity";
 import { AuthOnboardingRunEntity } from "../auth-onboarding-run.entity";
 import { AuthOnboardingPlanEntity } from "../auth-onboarding-plan.entity";
@@ -39,16 +40,17 @@ describe("Provider inspection HTTP with encrypted SQLite", () => {
     beforeEach(async () => {
         process.env.DATABASE_PROVIDER = "sqlite"; process.env.SQLITE_DATABASE_PATH = ":memory:";
         db = await createConnection({ ...createDatabaseConfig({ entities: [ClientUserEntity, AuthConnectionEntity, AuthExternalIdentityEntity, AuthRealmEntity, AuthRealmConnectionEntity,
-            AuthIdentityDomainEntity, AuthCredentialEntity, AuthProviderIntegrationEntity, AuthOnboardingRunEntity, AuthOnboardingPlanEntity, AuthTransactionEntity, AuthSessionEntity, AuthCanonicalIdentityEntity, ServiceRegistryEntity], synchronize: true }), name: "settings-" + Math.random() } as any);
+            AuthIdentityDomainEntity, AuthCredentialEntity, AuthProviderIntegrationEntity, AuthOnboardingRunEntity, AuthOnboardingPlanEntity, AuthTransactionEntity, AuthApplicationEntity, AuthSessionEntity, AuthCanonicalIdentityEntity, ServiceRegistryEntity], synchronize: true }), name: "settings-" + Math.random() } as any);
         logs = { createLog: jest.fn(async () => undefined) };
         const config: any = { get: (field: string) => field === "AUTH_SECRET_ENCRYPTION_KEY" ? encryptionKey : undefined };
         const encryptionKey = randomBytes(32).toString("base64");
         const credentials = new AuthCredentialService(db.getRepository(AuthCredentialEntity), config, logs);
         sources = new AuthProviderSourceService(db.getRepository(AuthConnectionEntity), db.getRepository(AuthProviderIntegrationEntity), credentials);
         control = new AuthControlPlaneService(db.getRepository(AuthConnectionEntity), db.getRepository(AuthRealmEntity), db.getRepository(AuthRealmConnectionEntity), db.getRepository(AuthIdentityDomainEntity),
-            db.getRepository(ServiceRegistryEntity), logs, { revokeByRealmConnection: async () => undefined, revokeByConnection: async () => undefined } as any, credentials, { has: () => true } as any, sources);
+            db.getRepository(ServiceRegistryEntity), logs, { revokeByRealmConnection: async () => undefined, revokeByConnection: async () => undefined } as any, credentials, { has: () => true } as any, sources,
+            { invalidate: async () => undefined } as any);
         const catalog = new ProviderOnboardingRegistry();
-        managed = new AuthProviderIntegrationService(db.getRepository(AuthProviderIntegrationEntity), db.getRepository(AuthOnboardingRunEntity), db.getRepository(AuthOnboardingPlanEntity), credentials, catalog, control, logs, sources);
+        managed = new AuthProviderIntegrationService(db.getRepository(AuthProviderIntegrationEntity), db.getRepository(AuthOnboardingRunEntity), db.getRepository(AuthOnboardingPlanEntity), credentials, catalog, control, logs, sources, { invalidate: async () => undefined } as any);
         body = { ref: projectRef, external_google_enabled: true, external_google_client_id: "fixture.apps.googleusercontent.com", external_google_secret: "upstream-secret", uri_allow_list: "https://existing.example/callback", smtp_pass: "do-not-expose" };
         writes = []; apiKeys = [{ type: "legacy", name: "anon", api_key: "legacy-anon" }]; keyCreates = []; mode = "ok";
         global.fetch = jest.fn(async (url: any, init: any = {}) => {

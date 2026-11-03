@@ -29,6 +29,8 @@ export class AuthConnectionEntity {
     @Index()
     driverKey: string;
 
+    /** D9：方式不持标量应用归属——方式对应用的关联只经发布关系（op_auth_realm_connection）。 */
+
     /** User-facing method identity; token-exchange-only Drivers may have no public method. */
     @Column({ type: "varchar", length: 32, nullable: true, name: "method_kind" })
     @Index()

@@ -1,9 +1,16 @@
 import { withBuiltinOnboardingLocales } from "./provider-onboarding.locales";
-import { withOidcInspection, withSupabaseInspection, withLocalInspection } from "./provider-inspection.adapters";
+import { withOidcInspection, withSupabaseInspection, withLocalInspection, withFeishuInspection } from "./provider-inspection.adapters";
 import { Injectable } from "@nestjs/common";
 import { OnboardingAdapter, OnboardingAdapterManifest, ProviderExtensionRegistry, validateFields } from "@mosaic-base/auth-provider-contract";
-import { auth0OnboardingAdapter, supabaseOnboardingAdapter, usernamePasswordOnboardingAdapter } from "./provider-onboarding.adapters";
+import { auth0OnboardingAdapter, feishuOnboardingAdapter, supabaseOnboardingAdapter, usernamePasswordOnboardingAdapter } from "./provider-onboarding.adapters";
 import { withBetterAuthManagement } from './better-auth.adapter';
+
+/** OIDC 公开配置归一化:固定 scope;消费策略键(loginDomains/ssoEnforced)不入来源层。 */
+function normalizeOidcPublicConfig(publicConfig: Record<string, unknown>): Record<string, unknown> {
+    const { loginDomains, ssoEnforced, ...rest } = publicConfig;
+    if (loginDomains !== undefined || ssoEnforced !== undefined) throw new Error("登录域名与强制 SSO 是登录方式的消费策略,认证来源不承载");
+    return { ...rest, scope: "openid profile email" };
+}
 
 @Injectable()
 export class ProviderOnboardingRegistry {
@@ -18,6 +25,7 @@ export class ProviderOnboardingRegistry {
         this.register(withBuiltinOnboardingLocales(withOidcInspection(auth0OnboardingAdapter, () => "https://manage.auth0.com/dashboard")));
         this.register(withBuiltinOnboardingLocales(withSupabaseInspection(supabaseOnboardingAdapter)));
         this.register(withBuiltinOnboardingLocales(withLocalInspection(usernamePasswordOnboardingAdapter)));
+        this.register(withBuiltinOnboardingLocales(withFeishuInspection(feishuOnboardingAdapter)));
         const fields = [
             { key: "issuer", label: "Issuer", type: "url" as const, required: true },
             { key: "clientId", label: "Client ID", type: "string" as const, required: true },
@@ -35,9 +43,9 @@ export class ProviderOnboardingRegistry {
                     if(address.pathname!=="/"||address.search||address.hash||address.username||address.password)throw new Error("服务地址只填写 origin，例如 http://127.0.0.1:8106");
                     publicConfig.issuer=address.origin+"/api/auth";
                 }
-                return { publicConfig:{...publicConfig,scope:"openid profile email"},...(clientSecret?{runtimeSecret:{clientSecret:String(clientSecret)}}:{}) };
+                return { publicConfig: normalizeOidcPublicConfig(publicConfig),...(clientSecret?{runtimeSecret:{clientSecret:String(clientSecret)}}:{}) };
             },
-            validateManual: input => validateFields(fields, input), normalizeManual: input => { const { clientSecret, ...publicConfig } = input; return { publicConfig: { ...publicConfig, scope: "openid profile email" }, ...(clientSecret ? { runtimeSecret: { clientSecret: String(clientSecret) } } : {}) }; },
+            validateManual: input => validateFields(fields, input), normalizeManual: input => { const { clientSecret, ...publicConfig } = input; return { publicConfig: normalizeOidcPublicConfig(publicConfig), ...(clientSecret ? { runtimeSecret: { clientSecret: String(clientSecret) } } : {}) }; },
           };
           this.register(withBuiltinOnboardingLocales(providerKind === 'better-auth' ? withBetterAuthManagement(adapter) : withOidcInspection(adapter)));
         }

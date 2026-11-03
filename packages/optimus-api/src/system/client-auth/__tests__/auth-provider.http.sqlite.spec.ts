@@ -15,6 +15,8 @@ import request from "supertest";
 import { Connection, createConnection } from "typeorm";
 import { ClientUserEntity } from "../../../business/client-user/entities/client-user.entity";
 import { AuthProviderController } from "../auth-provider.controller";
+import { AuthSsoDiscoveryService } from "../auth-sso-discovery.service";
+import { LoginProtectionService } from "../../user/login-protection.service";
 import { AuthStateStoreService } from "../auth-state-store.service";
 import { ClientIdentityDirectoryService } from "../client-identity-directory.service";
 import { ClientSessionService } from "../client-session.service";
@@ -29,6 +31,8 @@ import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.ent
 import { AuthRealmEntity } from "../entities/auth-realm.entity";
 import { AuthSessionEntity } from "../entities/auth-session.entity";
 import { AuthTransactionEntity } from "../entities/auth-transaction.entity";
+import { AuthApplicationEntity } from "../entities/auth-application.entity";
+import { AuthProviderIntegrationEntity } from "../onboarding/auth-provider-integration.entity";
 import { LocalPasswordEnrollmentService } from "../providers/local-password-enrollment.service";
 import { AuthProviderRegistry } from "../providers/auth-provider-registry.service";
 import { AuthProviderRuntimeService } from "../providers/auth-provider-runtime.service";
@@ -95,7 +99,7 @@ describe("Google Provider HTTP → SQLite acceptance fixture", () => {
                 ClientUserEntity, AuthIdentityDomainEntity, AuthRealmEntity, AuthConnectionEntity,
                 AuthRealmConnectionEntity, AuthExternalIdentityEntity, AuthCanonicalIdentityEntity,
                 AuthAccountIdentifierEntity, AuthIdentifierAuditEntity, AuthLocalCredentialEntity,
-                AuthTransactionEntity, AuthSessionEntity,
+                AuthTransactionEntity, AuthApplicationEntity, AuthSessionEntity, AuthProviderIntegrationEntity,
             ] }),
             name: `auth-http-sqlite-${Date.now()}`,
         } as never);
@@ -126,7 +130,7 @@ describe("Google Provider HTTP → SQLite acceptance fixture", () => {
         const registry = new AuthProviderRegistry();
         registry.initialize([new GenericOidcProvider(new JwksResolver())]);
         const runtime = new AuthProviderRuntimeService(connections, realms, bindings, database.getRepository(AuthTransactionEntity),
-            registry, state, { resolve: async () => ({ clientSecret: "fixture-secret" }) } as any, directory, sessions, new AuthProviderSourceService(connections, { findOne: async () => null } as any, { resolve: async () => ({ clientSecret: "fixture-secret" }) } as any));
+            registry, state, { resolve: async () => ({ clientSecret: "fixture-secret" }) } as any, directory, sessions, new AuthProviderSourceService(connections, { findOne: async () => null } as any, { resolve: async () => ({ clientSecret: "fixture-secret" }) } as any), { establishSession: jest.fn() } as any);
         const module = await Test.createTestingModule({
             controllers: [AuthProviderController],
             providers: [
@@ -137,6 +141,8 @@ describe("Google Provider HTTP → SQLite acceptance fixture", () => {
                     database.getRepository(ClientUserEntity), sessions, config) },
                 { provide: ClientSessionService, useValue: sessions },
                 { provide: ConfigService, useValue: config },
+            { provide: AuthSsoDiscoveryService, useValue: { discover: async () => ({ mode: "default" }) } },
+            { provide: LoginProtectionService, useValue: { beforeSsoDiscover: async () => 0, beforeAdminSsoBegin: async () => 0 } },
             ],
         }).compile();
         app = module.createNestApplication();

@@ -61,7 +61,7 @@ describe("Provider Runtime fixture E2E", () => {
         const realms: any = { findOne: jest.fn(async () => realm) };
         const bindings: any = { findOne: jest.fn(async ({ where }: any) => ({ realmId: where.realmId, connectionId: activeConnection({ connectionKey: where.connectionId === "supabase-1" ? "supabase" : "oidc" }).connectionId, enabled: true, isDefault: true, displayOrder: 0 })), find: jest.fn(async ({ where }: any) => [{ realmId: where.realmId, connectionId: "oidc-1", enabled: true, isDefault: true, displayOrder: 0 }]) };
         const transactionRows = new Map<string, any>();
-        const transactions: any = { create: jest.fn((input: any) => input), save: jest.fn(async (row: any) => { transactionRows.set(row.transactionId, row); return row; }), findOne: jest.fn(async ({ where }: any) => transactionRows.get(where.transactionId) || null) };
+        const transactions: any = { create: jest.fn((input: any) => input), save: jest.fn(async (row: any) => { transactionRows.set(row.transactionId, row); return row; }), findOne: jest.fn(async ({ where }: any) => transactionRows.get(where.transactionId) || null), manager: { getRepository: jest.fn(() => ({ findOne: jest.fn(async ({ where }: any) => where?.applicationKey ? { applicationKey: where.applicationKey, enabled: true, completionPolicyRef: where.applicationKey === "admin-app" ? "admin-prebind" : "client-jit" } : null) })) } };
         const stateRows = new Map<string, any>();
         const providerStates = new Map<string, string>();
         const state: any = {
@@ -76,7 +76,7 @@ describe("Provider Runtime fixture E2E", () => {
         registry.initialize([new GenericOidcProvider(new JwksResolver()), new SupabaseJwksProvider(new JwksResolver())]);
         const directory: any = { resolveOrCreate: jest.fn(async (identity: any) => ({ userId: identity.subject, username: null, status: "active" })) };
         const sessions: any = { issueFor: jest.fn(async (_user: any, _realm: any, connectionId: string) => ({ accessToken: `platform-${connectionId}`, refreshToken: "refresh", expiresIn: 60, sessionId: `sid-${connectionId}` })) };
-        const service = new AuthProviderRuntimeService(connections, realms, bindings, transactions, registry, state, { resolve: jest.fn(async () => ({})) } as any, directory, sessions, fixtureSources({ resolve: jest.fn(async () => ({})) } as any));
+        const service = new AuthProviderRuntimeService(connections, realms, bindings, transactions, registry, state, { resolve: jest.fn(async () => ({})) } as any, directory, sessions, fixtureSources({ resolve: jest.fn(async () => ({})) } as any), { establishSession: jest.fn() } as any);
 
         const oidcBegin = await service.begin("fixture", "oidc");
         oidcNonce = String((stateRows.get(oidcBegin.transactionId).context as any).nonce);

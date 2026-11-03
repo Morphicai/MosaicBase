@@ -11,6 +11,7 @@ export const AUTH_DRIVER_KEYS = [
     "supabase-phone-otp",
     "wechat-web",
     "wechat-mini",
+    "feishu-web",
     "remote-provider",
 ] as const;
 

@@ -10,6 +10,7 @@ import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.ent
 import { AuthIdentityDomainEntity } from "../entities/auth-identity-domain.entity";
 import { AuthCredentialEntity } from "../entities/auth-credential.entity";
 import { AuthTransactionEntity } from "../entities/auth-transaction.entity";
+import { AuthApplicationEntity } from "../entities/auth-application.entity";
 import { AuthProviderIntegrationEntity } from "../onboarding/auth-provider-integration.entity";
 import { AuthOnboardingRunEntity } from "../onboarding/auth-onboarding-run.entity";
 import { AuthOnboardingPlanEntity } from "../onboarding/auth-onboarding-plan.entity";
@@ -28,16 +29,17 @@ describe("source configuration with actual encrypted SQLite persistence", () => 
     beforeEach(async()=>{
         process.env.DATABASE_PROVIDER="sqlite"; process.env.SQLITE_DATABASE_PATH=":memory:";
         database=await createConnection({...createDatabaseConfig({entities:[ClientUserEntity,AuthConnectionEntity,AuthExternalIdentityEntity,AuthRealmEntity,AuthRealmConnectionEntity,
-            AuthIdentityDomainEntity,AuthCredentialEntity,AuthProviderIntegrationEntity,AuthOnboardingRunEntity,AuthOnboardingPlanEntity,AuthTransactionEntity,ServiceRegistryEntity],synchronize:true}),name:"source-"+Math.random()} as any);
+            AuthIdentityDomainEntity,AuthCredentialEntity,AuthProviderIntegrationEntity,AuthOnboardingRunEntity,AuthOnboardingPlanEntity,AuthTransactionEntity, AuthApplicationEntity,ServiceRegistryEntity],synchronize:true}),name:"source-"+Math.random()} as any);
         const repository=<T>(type:any)=>database.getRepository<T>(type);
         const logs={createLog:jest.fn(async()=>undefined)} as any;
         const encryptionKey=randomBytes(32).toString("base64");
         credentials=new AuthCredentialService(repository(AuthCredentialEntity),{get:()=>encryptionKey} as any,logs);
         sources=new AuthProviderSourceService(repository(AuthConnectionEntity),repository(AuthProviderIntegrationEntity),credentials);
         control=new AuthControlPlaneService(repository(AuthConnectionEntity),repository(AuthRealmEntity),repository(AuthRealmConnectionEntity),repository(AuthIdentityDomainEntity),
-            repository(ServiceRegistryEntity),logs,{revokeByRealmConnection:async()=>undefined,revokeByConnection:async()=>undefined} as any,credentials,{has:()=>true} as any,sources);
+            repository(ServiceRegistryEntity),logs,{revokeByRealmConnection:async()=>undefined,revokeByConnection:async()=>undefined} as any,credentials,{has:()=>true} as any,sources,
+            {invalidate:async()=>undefined} as any);
         managed=new AuthProviderIntegrationService(repository(AuthProviderIntegrationEntity),repository(AuthOnboardingRunEntity),repository(AuthOnboardingPlanEntity),credentials,
-            new ProviderOnboardingRegistry(),control,logs,sources);
+            new ProviderOnboardingRegistry(),control,logs,sources,{invalidate:async()=>undefined} as any);
         const domain=await control.createIdentityDomain({domainKey:"members",name:"Members"});
         for(const realmKey of ["shop","content"])await control.createRealm({realmKey,name:realmKey,identityDomainId:String(domain.identityDomainId)});
     });
@@ -116,6 +118,42 @@ describe("source configuration with actual encrypted SQLite persistence", () => 
         expect(restored.sessionVersion).toBe(archived.sessionVersion);
         await expect(sources.resolve(restored)).resolves.toBeDefined();
         expect(await sources.check(restored)).toMatchObject({signIn:"pending"});
+    });
+
+    it("rejects consumption policy on the source layer and enforces method-level uniqueness and enforced-SSO gating",async()=>{
+        global.fetch=jest.fn(async(url:any)=>{
+            const address=String(url);
+            if(address.endsWith("/jwks"))return{ok:true,json:async()=>({keys:[{kty:"RSA",use:"sig",kid:"fixture"}]})};
+            const issuer=address.replace("/.well-known/openid-configuration","");
+            return{ok:true,json:async()=>({issuer,authorization_endpoint:issuer+"/authorize",token_endpoint:issuer+"/token",jwks_uri:issuer+"/jwks",id_token_signing_alg_values_supported:["RS256"]})};
+        }) as any;
+        const base={issuer:"https://idp-one.example",clientId:"app-one",clientSecret:"secret-one",redirectUri:"http://localhost:8084/api/auth/callback"};
+        // 来源层拒收消费策略(P1/D2):loginDomains/ssoEnforced 在来源字段白名单中已不存在
+        await expect(managed.createSource({providerKind:"oidc",displayName:"租户零",values:{...base,loginDomains:"corp.example"}})).rejects.toThrow("未知字段");
+        await expect(managed.createSource({providerKind:"oidc",displayName:"租户零",values:{...base,ssoEnforced:true}})).rejects.toThrow("未知字段");
+        const first=await managed.createSource({providerKind:"oidc",displayName:"租户一",values:base});
+        const imported=await managed.importMethod(first.sourceKey,"hosted-login",{});
+        const path=await database.getRepository(AuthConnectionEntity).findOneOrFail({where:{connectionKey:imported.connectionKey}});
+        // 方式层声明域名;同一域名不能被第二个启用中的方式声明(管理面按方式层唯一性判定)
+        await control.updateConnectionConfiguration(path.connectionKey,{publicConfig:{loginDomains:["corp.example"]}} as any);
+        await expect(control.createConnection({connectionKey:"manual-idp",displayName:"手工",driverKey:"generic-oidc",methodKind:"federated",
+            publicConfig:{issuer:"https://idp-nine.example",clientId:"app-nine",redirectUri:"http://localhost:8084/api/auth/callback",loginDomains:["corp.example"]}} as any)).rejects.toThrow("corp.example");
+        // 无成功登录记录时开启 enforced 被拒
+        const repository=database.getRepository(AuthConnectionEntity);
+        let current=await repository.findOneOrFail({where:{connectionKey:path.connectionKey}});
+        await expect(control.updateConnectionConfiguration(current.connectionKey,{publicConfig:{loginDomains:["corp.example"],ssoEnforced:true}} as any)).rejects.toThrow("强制 SSO");
+        // 记录一次成功登录后允许开启
+        const fingerprint=(await sources.resolve(current,{trialOnly:true})).configFingerprint;
+        await sources.recordSuccessfulAuth(current,fingerprint);
+        current=await repository.findOneOrFail({where:{connectionKey:path.connectionKey}});
+        await control.updateConnectionConfiguration(current.connectionKey,{publicConfig:{loginDomains:["corp.example"],ssoEnforced:true}} as any);
+        current=await repository.findOneOrFail({where:{connectionKey:path.connectionKey}});
+        expect(current.publicConfig).toMatchObject({loginDomains:["corp.example"],ssoEnforced:true});
+        // enforced 生效期间 redirectUri 锁定(issuer/clientId 属来源行,变更需新建来源;redirectUri 在方式行上被锁)
+        await expect(control.updateConnectionConfiguration(current.connectionKey,{publicConfig:{loginDomains:["corp.example"],ssoEnforced:true,redirectUri:"http://localhost:8084/api/auth/callback-alt"}} as any)).rejects.toThrow("redirectUri");
+        // 策略变更不进入事务指纹:加域名前后指纹一致(D8 白名单)
+        const withPolicy=await repository.findOneOrFail({where:{connectionKey:path.connectionKey}});
+        expect((await sources.resolve(withPolicy)).configFingerprint).toBe(fingerprint);
     });
 
     it("creates native sources, rejects removed direct Google setup, supports metadata edits and omits sensitive transaction metadata",async()=>{

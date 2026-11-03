@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Req, UseInterceptors } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Param, Post, Query, Req, UseInterceptors } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { OperationLog } from "../../shared/decorators/operation-log.decorator";
 import { OperationLogInterceptor } from "../../shared/interceptors/operation-log.interceptor";
@@ -6,7 +6,8 @@ import { RequireSuperAdmin } from "../../shared/decorators/super-admin.decorator
 import { ResultData } from "../../shared/utils/result";
 import { AuthControlPlaneService } from "./auth-control-plane.service";
 import { AccountIdentifierClaimService } from "./account-identifier-claim.service";
-import { BindAuthConnectionDto, CreateAuthConnectionDto, CreateAuthIdentityDomainDto, CreateAuthRealmDto, ReviewAuthIdentifierDisputeDto, SetAuthConnectionStatusDto, UpdateAuthConnectionConfigurationDto, UpdateAuthIdentityDomainLinkPolicyDto, UpdateAuthRealmBindingDto, UpdateAuthRealmDto } from "./dto/auth-control.dto";
+import { AdminIdentityLinkService } from "./admin-identity-link.service";
+import { BindAuthConnectionDto, CreateAuthApplicationDto, CreateAuthConnectionDto, CreateAuthIdentityDomainDto, CreateAuthRealmDto, RegisterAdminIdentityDto, ReviewAuthIdentifierDisputeDto, SetAuthConnectionStatusDto, UpdateAuthConnectionConfigurationDto, UpdateAuthIdentityDomainLinkPolicyDto, UpdateAuthRealmBindingDto, UpdateAuthRealmDto } from "./dto/auth-control.dto";
 
 @ApiTags("Auth 控制面")
 @ApiBearerAuth()
@@ -14,7 +15,7 @@ import { BindAuthConnectionDto, CreateAuthConnectionDto, CreateAuthIdentityDomai
 @UseInterceptors(OperationLogInterceptor)
 @Controller("auth/control")
 export class AuthControlPlaneController {
-    constructor(private readonly control: AuthControlPlaneService, private readonly identifierClaims: AccountIdentifierClaimService) {}
+    constructor(private readonly control: AuthControlPlaneService, private readonly identifierClaims: AccountIdentifierClaimService, private readonly adminIdentityLinks: AdminIdentityLinkService) {}
 
     @Get("identifier-disputes")
     @ApiOperation({ summary: "列出账号标识归属争议审计（仅超管）" })
@@ -27,6 +28,19 @@ export class AuthControlPlaneController {
     @ApiOperation({ summary: "记录争议审查结果，不自动转移标识（仅超管）" })
     async reviewIdentifierDispute(@Param("disputeId") disputeId: string, @Body() dto: ReviewAuthIdentifierDisputeDto, @Req() req: any): Promise<ResultData> {
         return ResultData.ok(await this.identifierClaims.reviewDispute(disputeId, String(req.user?.id ?? ""), dto.decision));
+    }
+
+    @Get("applications")
+    @ApiOperation({ summary: "列出应用及其 Realm 入口与已发布方式（仅超管）" })
+    async listApplications(): Promise<ResultData> {
+        return ResultData.ok(await this.control.listApplications());
+    }
+
+    @Post("applications")
+    @OperationLog({ module: "auth-control", action: "create_application", description: "注册身份消费应用" })
+    @ApiOperation({ summary: "注册新应用（能力引用限已注册泳道；仅超管）" })
+    async createApplication(@Body() dto: CreateAuthApplicationDto, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.control.createApplication(dto, String(req.user?.id ?? "")));
     }
 
     @Post("identity-domains")
@@ -118,6 +132,27 @@ export class AuthControlPlaneController {
     @ApiOperation({ summary: "列出测试 Auth Connection（仅超管）" })
     async testConnections(): Promise<ResultData> {
         return ResultData.ok(await this.control.testConnections());
+    }
+
+    @Get("admin-identities")
+    @ApiOperation({ summary: "列出管理员账号的外部身份链接（仅超管）" })
+    async adminIdentities(@Query("userId") userId: string): Promise<ResultData> {
+        if (!/^\d+$/.test(String(userId ?? ""))) throw new BadRequestException("userId must be a numeric user id / userId 必须是数字用户 id");
+        return ResultData.ok(await this.adminIdentityLinks.listByUser(userId));
+    }
+
+    @Post("admin-identities")
+    @OperationLog({ module: "auth-control", action: "register_admin_identity", description: "预绑定管理员身份源标识" })
+    @ApiOperation({ summary: "为管理员账号登记身份源标识 issuer+subject（仅超管）" })
+    async registerAdminIdentity(@Body() dto: RegisterAdminIdentityDto, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.adminIdentityLinks.register(dto, String(req.user?.id ?? "")));
+    }
+
+    @Post("admin-identities/:adminIdentityId/revoke")
+    @OperationLog({ module: "auth-control", action: "revoke_admin_identity", description: "解除管理员身份源链接" })
+    @ApiOperation({ summary: "解除管理员身份链接；保留审计痕迹（仅超管）" })
+    async revokeAdminIdentity(@Param("adminIdentityId") adminIdentityId: string, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.adminIdentityLinks.revoke(adminIdentityId, String(req.user?.id ?? "")));
     }
 
     @Get("summary")

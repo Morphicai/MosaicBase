@@ -20,6 +20,15 @@ export class AuthProviderSourceService {
     ) {}
 
     async resolve(row: AuthConnectionEntity, options: { trialOnly?: boolean; binding?: AuthRealmConnectionEntity; existingSession?: boolean } = {}): Promise<AuthProviderConnection> {
+        const { source } = await this.resolveSplit(row, options);
+        return source;
+    }
+
+    /**
+     * 两段式解析(D8):protocolConfig 只含来源层协议键,凭据随其回落;policyConfig 是
+     * Connection(方式)层消费策略原文。事务指纹只哈希协议段——纯策略变更不作废在途事务。
+     */
+    async resolveSplit(row: AuthConnectionEntity, options: { trialOnly?: boolean; binding?: AuthRealmConnectionEntity; existingSession?: boolean } = {}): Promise<{ source: AuthProviderConnection; protocolConfig: Record<string, unknown>; policyConfig: Record<string, unknown> }> {
         if ((!row.enabled && !options.existingSession) || row.archivedAt) throw new NotFoundException("Auth connection is disabled or archived");
         const integration = row.integrationId ? await this.integrations.findOne({ where: { integrationId: row.integrationId } }) : null;
         if (row.integrationId && (!integration || !integration.enabled && !options.existingSession)) throw new NotFoundException("Auth integration is disabled or unavailable");
@@ -36,7 +45,12 @@ export class AuthProviderSourceService {
         if (evidenceCapability) publicConfig.identityEvidenceCapability = evidenceCapability;
         const credentialRef = row.credentialRef || integration?.credentialRef;
         const version = row.credentialRef ? row.credentialVersion : integration?.credentialVersion;
-        const fingerprint = sourceFingerprint(row, publicConfig, credentialRef, version, integration?.sessionVersion);
+        // 方式层消费策略键不参与协议段与事务指纹——loginDomains/ssoEnforced 的唯一权威在方式层。
+        const policyConfig = { ...local };
+        const protocolConfig = { ...publicConfig };
+        delete protocolConfig.loginDomains;
+        delete protocolConfig.ssoEnforced;
+        const fingerprint = sourceFingerprint(row, protocolConfig, credentialRef, version, integration?.sessionVersion);
         const snapshot = integration?.discoverySnapshot;
         const method = Array.isArray(snapshot?.methods) ? (snapshot.methods as any[]).find(item => item.methodKey === row.upstreamMethodKey) : null;
         if (!options.existingSession && (method?.upstreamState === "disabled" || method?.upstreamState === "unknown" && method?.lastKnownUpstreamState === "disabled")) throw new BadRequestException("upstream_method_disabled");
@@ -45,9 +59,10 @@ export class AuthProviderSourceService {
             if (!observed || observed < Date.now() - 10*60_000 || snapshot?.connectionStatus !== 'ready' ||
                 snapshot.configRevision !== integrationConfigRevision(integration)) throw new BadRequestException("provider_inspection_stale");
         }
-        return { connectionId: String(row.connectionId), connectionKey: row.connectionKey, driverKey: row.driverKey,
+        const source: AuthProviderConnection = { connectionId: String(row.connectionId), connectionKey: row.connectionKey, driverKey: row.driverKey,
             integrationId: row.integrationId ? String(row.integrationId) : undefined, configFingerprint: fingerprint,
             publicConfig, secrets: credentialRef ? await this.credentials.resolve(credentialRef) : undefined };
+        return { source, protocolConfig, policyConfig };
     }
 
     async recordSuccessfulAuth(row: AuthConnectionEntity, fingerprint: string): Promise<void> {
@@ -94,9 +109,21 @@ export class AuthProviderSourceService {
     }
 }
 
+/**
+ * 事务/配置指纹(D8 白名单条款):publicConfig 入参必须是协议段配置(调用方负责剥离
+ * loginDomains/ssoEnforced 等方式层策略键——resolve 内的 resolveSplit 已保证);本函数再按
+ * 协议键白名单过滤一次作为纵深防御。协议配置(含凭据引用/版本与 SSO_IDP_LOCKED_FIELDS
+ * 所属的 issuer/clientId/redirectUri)变更使在途事务失效;纯策略变更不误伤。
+ */
+const FINGERPRINT_PROTOCOL_KEYS = new Set([
+    "issuer", "clientId", "redirectUri", "scope", "discoveryUrl", "jwksUrl",
+    "audience", "accessTokenAudience", "maxAge", "algorithms", "projectUrl", "projectRef",
+    "provider", "authMethod", "connection",
+]);
 export function sourceFingerprint(row: AuthConnectionEntity, publicConfig = row.publicConfig || {}, credentialRef = row.credentialRef,
     credentialVersion = row.credentialVersion, integrationSessionVersion = 1): string {
-    return createHash("sha256").update(stableJson({ driverKey: row.driverKey, publicConfig, credentialRef: credentialRef || null,
+    const protocolConfig = Object.fromEntries(Object.entries(publicConfig).filter(([key]) => FINGERPRINT_PROTOCOL_KEYS.has(key)));
+    return createHash("sha256").update(stableJson({ driverKey: row.driverKey, publicConfig: protocolConfig, credentialRef: credentialRef || null,
         credentialVersion: credentialVersion || 1, sessionVersion: row.sessionVersion || 1, integrationSessionVersion, sessionPolicy: row.sessionPolicy || null, integrationId: row.integrationId ? String(row.integrationId) : null })).digest("hex");
 }
 export function integrationConfigRevision(row: Pick<AuthProviderIntegrationEntity, 'publicConfig' | 'credentialRef' | 'credentialVersion'> & { discoverySnapshot?: Record<string, unknown> | null }): string {

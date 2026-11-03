@@ -176,6 +176,38 @@ export const usernamePasswordOnboardingAdapter: OnboardingAdapter = {
     },
 };
 
+const feishuPublicFields = [
+    { key: "appId", label: "飞书 App ID", type: "string" as const, required: true, public: true, placeholder: "cli_xxxxxxxx", help: "飞书开放平台 → 企业自建应用 → 凭证与基础信息。" },
+    { key: "redirectUri", label: "平台固定 Callback URL", type: "url" as const, required: true, public: true, placeholder: "https://your-api.example/api/auth/callback" },
+    { key: "subject", label: "身份字段", type: "select" as const, public: true, defaultValue: "union_id", options: [
+        { value: "union_id", label: "union_id(应用组内稳定)" },
+        { value: "open_id", label: "open_id(单应用维度)" },
+    ], help: "默认 union_id;选择 open_id 时 issuer 按应用隔离,不同应用的账号不会合并。" },
+];
+
+/** Feishu web login source: OAuth2-style code flow on Feishu's own endpoints (design D4). */
+export const feishuOnboardingAdapter: OnboardingAdapter = {
+    manifest: {
+        providerKind: "feishu",
+        displayName: "飞书登录", sourceKind: "direct", sourcePublicFields: feishuPublicFields,
+        runtimeMethods: { feishu: { driverKey: "feishu-web", methodKind: "feishu", mode: "redirect" } },
+        driverKey: "feishu-web",
+        contractVersion: "1.0.0",
+        capabilities: ["manual"],
+        manualPublicFields: feishuPublicFields,
+        runtimeSecretFields: [{ key: "appSecret", label: "飞书 App Secret", type: "secret", required: true, help: "企业自建应用的 App Secret,仅写入运行凭据,读取接口不回显。" }],
+        provisioningCredentialFields: [],
+    },
+    validateManual(input): OnboardingValidationResult {
+        return validateFields([...feishuPublicFields, { key: "appSecret", label: "飞书 App Secret", type: "secret" as const, required: true }], input);
+    },
+    normalizeManual(input): OnboardingNormalizedConfig {
+        const { appSecret, ...rest } = input as Record<string, unknown>;
+        const subject = rest.subject === "open_id" ? "open_id" : "union_id";
+        return { publicConfig: { ...rest, subject }, ...(appSecret ? { runtimeSecret: { appSecret: String(appSecret) } } : {}) };
+    },
+};
+
 function localPasswordPolicyFromInput(input: Record<string, unknown>) {
     if (input.policy && typeof input.policy === "object") return input.policy;
     const hasPolicyFields = ["allowUsername", "allowEmail", "allowPhone", "registrationEnabled", "minimumPasswordLength", "maximumPasswordLength"]

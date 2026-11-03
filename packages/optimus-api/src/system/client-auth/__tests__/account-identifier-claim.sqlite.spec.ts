@@ -6,7 +6,9 @@ import { mkdtempSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { ClientUserEntity } from "../../../business/client-user/entities/client-user.entity";
+import { createHmac } from "crypto";
 import { AccountIdentifierClaimService } from "../account-identifier-claim.service";
+import { encryptIdentifierValue } from "../account-identifier-value";
 import { AuthStateStoreService } from "../auth-state-store.service";
 import { ContactVerificationSender } from "../contact-verification.sender";
 import { UnconfiguredContactVerificationSender } from "../contact-verification.sender";
@@ -17,6 +19,7 @@ import { AuthIdentityDomainEntity } from "../entities/auth-identity-domain.entit
 import { AuthIdentifierAuditEntity } from "../entities/auth-identifier-audit.entity";
 import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.entity";
 import { AuthRealmEntity } from "../entities/auth-realm.entity";
+import { AuthProviderIntegrationEntity } from "../onboarding/auth-provider-integration.entity";
 
 describe("AccountIdentifierClaimService SQLite binding", () => {
     let database: Connection;
@@ -36,6 +39,7 @@ describe("AccountIdentifierClaimService SQLite binding", () => {
             ...createDatabaseConfig({ entities: [
                 ClientUserEntity, AuthIdentityDomainEntity, AuthConnectionEntity, AuthExternalIdentityEntity,
                 AuthRealmEntity, AuthRealmConnectionEntity, AuthAccountIdentifierEntity, AuthIdentifierAuditEntity,
+                AuthProviderIntegrationEntity,
             ] }),
             name: `identifier-claim-${Date.now()}-${Math.random()}`,
         } as never);
@@ -63,6 +67,7 @@ describe("AccountIdentifierClaimService SQLite binding", () => {
             state,
             { get: (key: string) => key === "AUTH_IDENTIFIER_LOOKUP_KEY" ? Buffer.alloc(32, 7).toString("base64") : undefined } as any,
             sender,
+            database.getRepository(AuthConnectionEntity),
         );
     });
 
@@ -98,7 +103,7 @@ describe("AccountIdentifierClaimService SQLite binding", () => {
         secondDatabase = await createConnection({
             type: "better-sqlite3",
             database: process.env.SQLITE_DATABASE_PATH,
-            entities: [ClientUserEntity, AuthIdentityDomainEntity, AuthConnectionEntity, AuthExternalIdentityEntity, AuthRealmEntity, AuthRealmConnectionEntity, AuthAccountIdentifierEntity, AuthIdentifierAuditEntity],
+            entities: [ClientUserEntity, AuthIdentityDomainEntity, AuthConnectionEntity, AuthExternalIdentityEntity, AuthRealmEntity, AuthRealmConnectionEntity, AuthAccountIdentifierEntity, AuthIdentifierAuditEntity, AuthProviderIntegrationEntity],
             synchronize: false,
             name: `identifier-claim-second-${Date.now()}-${Math.random()}`,
         });
@@ -110,6 +115,7 @@ describe("AccountIdentifierClaimService SQLite binding", () => {
             state,
             { get: (key: string) => key === "AUTH_IDENTIFIER_LOOKUP_KEY" ? Buffer.alloc(32, 7).toString("base64") : undefined } as any,
             sender,
+            database.getRepository(AuthConnectionEntity),
         );
         const first = await service.begin(userIds[0], "shop", "phone", "+1 415 555 0100");
         const second = await otherService.begin(userIds[1], "shop", "phone", "+14155550100");
@@ -141,6 +147,7 @@ describe("AccountIdentifierClaimService SQLite binding", () => {
             state,
             { get: () => undefined } as any,
             new UnconfiguredContactVerificationSender(),
+            database.getRepository(AuthConnectionEntity),
         );
         await expect(unavailable.begin(userIds[0], "shop", "email", "test@example.com"))
             .rejects.toThrow("Contact verification is unavailable");
@@ -195,5 +202,34 @@ describe("AccountIdentifierClaimService SQLite binding", () => {
         await expect(service.reviewDispute(String(disputes[0].id), "admin-2", "no-transfer")).rejects.toThrow("already reviewed");
         expect(await service.listDisputes()).toEqual([expect.objectContaining({ status: "reviewed", decision: "manual-recovery-required" })]);
         expect(String((await database.getRepository(AuthAccountIdentifierEntity).find())[0].userId)).toBe(userIds[0]);
+    });
+
+    it("refuses to bind or replace an email on an enforced login domain", async () => {
+        const connections = database.getRepository(AuthConnectionEntity);
+        const corp = await connections.save(connections.create({ connectionKey: "corp-idp", driverKey: "generic-oidc", methodKind: "federated", enabled: true,
+            publicConfig: { loginDomains: ["corp.com"], ssoEnforced: true } }));
+        // D9:enforced 只覆盖发布到启用中 client-app 入口的方式——补发布记录
+        const shopRealm = await database.getRepository(AuthRealmEntity).findOneOrFail({ where: { realmKey: "shop" } });
+        await database.getRepository(AuthRealmConnectionEntity).save(database.getRepository(AuthRealmConnectionEntity).create({
+            realmId: String(shopRealm.realmId), connectionId: String(corp.connectionId), enabled: true, isDefault: false, displayOrder: 0,
+        }));
+        // begin 直接拒绝,不发送验证码
+        await expect(service.begin(userIds[0], "shop", "email", "alice@corp.com")).rejects.toThrow("企业身份源登录");
+        expect(sender.sent).toHaveLength(0);
+        // confirm 路径(写入前最后一道判定):直接注入待领 claim,同样被拒且不写标识
+        const realm = await database.getRepository(AuthRealmEntity).findOne({ where: { realmKey: "shop" } });
+        const claimId = "11111111-2222-3333-4444-555555555555";
+        const code = "12345678";
+        const key = Buffer.alloc(32, 7);
+        await state.putIdentifierClaim(claimId, {
+            realmKey: "shop", identityDomainId: String(realm!.identityDomainId), userId: userIds[0], kind: "email",
+            lookupDigest: createHmac("sha256", key).update("optimus-local-identifier-v1:email:alice@corp.com").digest("hex"),
+            encryptedValue: encryptIdentifierValue(key, "alice@corp.com"),
+            codeDigest: createHmac("sha256", key).update(`identifier-claim-v1:${claimId}:${code}`).digest("hex"),
+        } as never, 300);
+        await expect(service.confirm(userIds[0], "shop", claimId, code)).rejects.toThrow("企业身份源登录");
+        expect(await database.getRepository(AuthAccountIdentifierEntity).count()).toBe(0);
+        // 非 enforced 域名不受影响
+        await expect(service.begin(userIds[0], "shop", "email", "person@example.com")).resolves.toMatchObject({ claimId: expect.any(String) });
     });
 });

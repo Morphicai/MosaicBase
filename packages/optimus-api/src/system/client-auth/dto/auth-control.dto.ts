@@ -1,4 +1,8 @@
 import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from "class-validator";
+import { KNOWN_COMPLETION_POLICY_REFS, KNOWN_SESSION_ISSUER_REFS } from "../entities/auth-application.entity";
+
+/** 入口域字面量:client(C 端)| admin(管理端)。两域配置物理分开,默认 client。 */
+export const AUTH_ENTRY_DOMAIN_VALUES = ["client", "admin"] as const;
 
 export class CreateAuthIdentityDomainDto {
     @IsString()
@@ -37,6 +41,36 @@ export class CreateAuthRealmDto {
     @IsObject()
     publicConfig?: Record<string, unknown>;
 
+    /** 入口域:admin 域 Realm 只服务管理端认证;缺省 client。创建后不可更改。 */
+    @IsOptional()
+    @IsIn(AUTH_ENTRY_DOMAIN_VALUES)
+    entryDomain?: "client" | "admin";
+
+    /** 应用归属(优先于 entryDomain):指向已注册应用行(如 partner-app);缺省 client-app。创建后不可更改。 */
+    @IsOptional()
+    @IsString()
+    @Matches(/^[a-z][a-z0-9-]{0,63}$/)
+    applicationKey?: string;
+
+}
+
+/** 应用注册（P2/identity-application-model）：应用是数据行，能力引用必须在注册表内。 */
+export class CreateAuthApplicationDto {
+    @IsString()
+    @Matches(/^[a-z][a-z0-9-]{0,63}$/)
+    applicationKey: string;
+
+    @IsString()
+    @MaxLength(100)
+    name: string;
+
+    @IsString()
+    @IsIn([...KNOWN_SESSION_ISSUER_REFS])
+    sessionIssuerRef: string;
+
+    @IsString()
+    @IsIn([...KNOWN_COMPLETION_POLICY_REFS])
+    completionPolicyRef: string;
 }
 
 /** Realm runtime settings are administrator-owned; browser callers never supply them. */
@@ -81,6 +115,9 @@ export class CreateAuthConnectionDto {
     @IsOptional()
     @IsIn(["standard", "test"])
     resourceKind?: "standard" | "test";
+
+    // D9：方式不持标量应用归属——归属只经发布关系（绑定到应用的 Realm 入口）表达，
+    // 创建时不再接收 entryDomain；「发布到哪个应用」见 bindConnection/updateBinding。
 }
 
 export class BindAuthConnectionDto {
@@ -149,4 +186,26 @@ export class UpdateAuthConnectionConfigurationDto {
     @IsOptional()
     @IsObject()
     runtimeSecret?: Record<string, unknown>;
+}
+
+/** 预绑定登记:issuer/subject 由超管从身份源管理后台(如飞书开放平台)查得后登记。 */
+export class RegisterAdminIdentityDto {
+    @IsString()
+    @Matches(/^\d+$/, { message: "userId must be a numeric user id" })
+    userId: string;
+
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(64)
+    connectionKey: string;
+
+    @IsString()
+    @Matches(/^https?:\/\//, { message: "issuer must be an http(s) URL" })
+    @MaxLength(191)
+    issuer: string;
+
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(191)
+    subject: string;
 }

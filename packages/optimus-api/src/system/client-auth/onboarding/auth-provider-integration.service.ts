@@ -1,6 +1,7 @@
 import { databaseTransaction } from "../../../shared/database/transaction";
 import { AuthConnectionEntity } from "../entities/auth-connection.entity";
 import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.entity";
+import { AuthRealmEntity } from "../entities/auth-realm.entity";
 import { validateFields, ProviderInspection, ProviderInspectionContext, assertProviderInspection, assertSafeSettingsOutput } from "@mosaic-base/auth-provider-contract";
 import { AuthProviderSourceService, integrationConfigRevision } from "../auth-provider-source.service";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
@@ -18,6 +19,7 @@ import { AuthOnboardingRunEntity, AuthOnboardingRunStatus } from "./auth-onboard
 import { AuthProviderIntegrationEntity, AuthIntegrationMode, AuthIntegrationStatus } from "./auth-provider-integration.entity";
 import { ProviderOnboardingRegistry } from "./provider-onboarding.registry";
 import { AuthControlPlaneService } from "../auth-control-plane.service";
+import { AuthSsoDiscoveryService } from "../auth-sso-discovery.service";
 import { OperationLogService } from "../../../shared/services/operation-log.service";
 
 @Injectable()
@@ -31,6 +33,7 @@ export class AuthProviderIntegrationService {
         private readonly control: AuthControlPlaneService,
         private readonly operationLogs: OperationLogService,
         private readonly sources: AuthProviderSourceService,
+        private readonly discovery: AuthSsoDiscoveryService,
     ) {}
 
     async createSource(input: { providerKind: string; displayName: string; values: Record<string,unknown> }, actorId?:string) {
@@ -106,6 +109,7 @@ export class AuthProviderIntegrationService {
         if (input.runtimeSecret) this.validateRuntimeSecret(input.providerKind, input.runtimeSecret);
         if (await this.integrations.findOne({ where: { integrationKey: input.integrationKey } })) throw new ConflictException("Integration key already exists");
         const config = safeRuntimeConfig(input.publicConfig || {}, this.catalog.get(input.providerKind).manifest.runtimePublicFields);
+        assertSourceCarriesNoPolicy(config);
         const draft = this.integrations.create({ integrationKey: input.integrationKey, displayName: input.displayName?.trim() || input.integrationKey, providerKind: input.providerKind,
             mode: AuthIntegrationMode.MANUAL, ownerScope: "system", status: AuthIntegrationStatus.ACTIVE, enabled: true, sessionVersion: 1,
             publicConfig: config, credentialRef: null, credentialVersion: 1, syncStatus: "manual", discoverySnapshot: null });
@@ -119,6 +123,7 @@ export class AuthProviderIntegrationService {
             return manager.getRepository(AuthProviderIntegrationEntity).save(draft);
         });
         for (const mutation of mutations) await this.credentials.recordMutation(mutation, actorId);
+        await this.discovery.invalidate();
         await this.audit("create_integration", row, actorId);
         return safeIntegration(row);
     }
@@ -131,6 +136,7 @@ export class AuthProviderIntegrationService {
         }
         if (input.publicConfig) {
             const config = safeRuntimeConfig(input.publicConfig, this.catalog.get(row.providerKind).manifest.runtimePublicFields);
+            assertSourceCarriesNoPolicy(config);
             const connected = await this.connectionRepository().count({ where: { integrationId: row.integrationId } });
             if (connected && (this.catalog.get(row.providerKind).manifest.identityFields || ["issuer", "clientId"]).some(field => row.publicConfig?.[field] !== config[field])) {
                 throw new ConflictException("身份来源和登录应用已固定，更换时请新建认证来源");
@@ -148,14 +154,16 @@ export class AuthProviderIntegrationService {
             await manager.getRepository(AuthProviderIntegrationEntity).save(row);
         });
         for(const mutation of mutations)await this.credentials.recordMutation(mutation,actorId);
+        await this.discovery.invalidate();
         await this.audit("configure_integration", row, actorId);
         return safeIntegration(row);
     }
     async setIntegrationStatus(key: string, enabled: boolean, sessionAction: "pause" | "revoke", actorId?: string) {
-        const row=await this.requireIntegration(key);row.enabled=enabled;
+        const row=await this.requireIntegration(key);
+        row.enabled=enabled;
         if(!enabled && sessionAction==="revoke")row.sessionVersion=(row.sessionVersion||1)+1;
         row.status=enabled ? row.syncStatus==="failed" ? AuthIntegrationStatus.DEGRADED : AuthIntegrationStatus.ACTIVE : AuthIntegrationStatus.DISABLED;
-        await this.integrations.save(row);await this.audit("integration_"+sessionAction,row,actorId);return safeIntegration(row);
+        await this.integrations.save(row);await this.discovery.invalidate();await this.audit("integration_"+sessionAction,row,actorId);return safeIntegration(row);
     }
 
     async deleteIntegration(key: string, actorId?: string) {
@@ -185,6 +193,7 @@ export class AuthProviderIntegrationService {
             const deletedCredentialRefs = await this.credentials.removeUnreferenced(manager, [row.credentialRef, row.provisioningCredentialRef, ...connections.map(connection => connection.credentialRef)]);
             return { row, deletedCredentialRefs, deletedConnections: connectionIds.length };
         });
+        await this.discovery.invalidate();
         await this.audit("delete_integration", result.row, actorId);
         return { deleted: true, integrationKey: key, deletedCredentialRefs: result.deletedCredentialRefs, deletedConnections: result.deletedConnections };
     }
@@ -269,16 +278,50 @@ export class AuthProviderIntegrationService {
         await this.integrations.update({ integrationId: row.integrationId }, { discoverySnapshot: snapshot });
         return result;
     }
+    /**
+     * 按（上游方式 × 目标应用）派生登录方式（D3）：
+     * - 目标应用经 realmKey 的 Realm 行解析;复用判定限于「同一上游方式 × 同一目标应用」——
+     *   同一来源可向 client-app 与 admin-app 各派生一条方式行,策略互不污染;
+     * - 纯协议方式(未指定 realmKey)全库复用既有派生行;
+     * - 派生行 credentialRef 置空,运行时统一回落来源行凭据(D3,resolve 现有回落);
+     * - 策略键(loginDomains/ssoEnforced)只能从方式层写入,派生不复制来源旧值(来源层已无策略)。
+     */
     async importMethod(key: string, methodKey: string, input: { connectionKey?: string; realmKey?: string; isDefault?: boolean }, actorId?: string) {
         const row = await this.requireIntegration(key), directory = await this.methodDirectory(key);
         const method = directory.methods.find(item => item.methodKey === methodKey);
         if (!method?.supported) throw new BadRequestException('Method is not implemented by a deployed adapter');
-        const existing = await this.connectionRepository().findOne({ where: { integrationId: row.integrationId, upstreamMethodKey: methodKey } });
-        if (existing) return { connectionKey: existing.connectionKey, reused: true };
         const runtime = this.catalog.get(row.providerKind).describeMethod(await this.inspectionContext(row), methodKey);
-            const connection = await this.control.createConnection({ connectionKey: input.connectionKey || sourceKey(`${key}-${method.slug}`), displayName: method.name,
+        const targetRealm = input.realmKey
+            ? await this.connectionRepository().manager.getRepository(AuthRealmEntity).findOne({ where: { realmKey: input.realmKey } })
+            : null;
+        if (input.realmKey && !targetRealm) throw new NotFoundException('Auth realm not found');
+        const targetApp = targetRealm ? (targetRealm.applicationKey || "client-app") : null;
+        // 复用判定:(上游方式 × 目标应用)——目标应用经候选行的发布记录(含停用)推断
+        const derived = await this.connectionRepository().find({ where: { integrationId: row.integrationId, upstreamMethodKey: methodKey } });
+        const bindings = derived.length
+            ? await this.connectionRepository().manager.getRepository(AuthRealmConnectionEntity).find({ where: { connectionId: In(derived.map((item) => item.connectionId)) as never } })
+            : [];
+        const realmById = new Map((await this.connectionRepository().manager.getRepository(AuthRealmEntity).find())
+            .map((realm) => [String(realm.realmId), realm]));
+        const appsOf = (connectionId: unknown) => new Set(bindings.filter((binding) => String(binding.connectionId) === String(connectionId))
+            .map((binding) => realmById.get(String(binding.realmId))?.applicationKey || "client-app"));
+        const existing = targetApp === null
+            ? derived.find((item) => appsOf(item.connectionId).size === 0)
+            : derived.find((item) => appsOf(item.connectionId).has(targetApp));
+        if (existing) {
+            if (input.realmKey && targetRealm) {
+                // 复用幂等:已有该入口的发布记录则不重复绑定
+                const alreadyPublished = bindings.some((binding) => String(binding.connectionId) === String(existing.connectionId)
+                    && String(binding.realmId) === String(targetRealm.realmId));
+                if (!alreadyPublished) {
+                    await this.control.bindConnection(input.realmKey, { connectionId: String(existing.connectionId), enabled: false, isDefault: input.isDefault === true } as any, actorId);
+                }
+            }
+            return { connectionKey: existing.connectionKey, reused: true };
+        }
+        const connection = await this.control.createConnection({ connectionKey: input.connectionKey || sourceKey(`${key}-${method.slug}`), displayName: method.name,
             driverKey: runtime.driverKey, integrationId: String(row.integrationId), upstreamMethodKey: methodKey, methodKind: runtime.methodKind, publicConfig: runtime.publicConfig } as any, actorId);
-        if (input.realmKey) await this.control.bindConnection(input.realmKey, { connectionId: String(connection.connectionId), enabled: false, isDefault: false } as any, actorId);
+        if (input.realmKey) await this.control.bindConnection(input.realmKey, { connectionId: String(connection.connectionId), enabled: false, isDefault: input.isDefault === true } as any, actorId);
         return { connectionKey: connection.connectionKey, reused: false, next: method.configuration === 'needs_setup' ? 'configure_then_publish' : 'publish_when_ready' };
     }
     private async requireIntegration(key: string) {
@@ -308,6 +351,15 @@ function assertStringMap(value: Record<string, string>): Record<string, string> 
 
 function safeIntegration(row: AuthProviderIntegrationEntity) {
     return { displayName: row.displayName, integrationId: row.integrationId, integrationKey: row.integrationKey, providerKind: row.providerKind, mode: row.mode, status: row.status, enabled: row.enabled, sessionVersion: row.sessionVersion, publicConfig: row.publicConfig, credentialRef: row.credentialRef, credentialVersion: row.credentialVersion, failureSummary: row.failureSummary, provisioningCredentialRef: row.provisioningCredentialRef, lastDiscoveredAt: row.lastDiscoveredAt, syncStatus: row.syncStatus, configFingerprint: row.configFingerprint };
+}
+
+/**
+ * 来源层消费策略拒收(P1/D2):loginDomains/ssoEnforced 的唯一权威在方式(LoginMethod)层,
+ * 认证来源不承载消费策略——写入即拒绝,读取侧无合并回退。
+ */
+function assertSourceCarriesNoPolicy(config: Record<string, unknown>): void {
+    if ("loginDomains" in config) throw new BadRequestException("登录域名是登录方式的消费策略,认证来源不承载;请在派生的登录方式上声明");
+    if ("ssoEnforced" in config) throw new BadRequestException("强制 SSO 是登录方式的消费策略,认证来源不承载;请在派生的登录方式上开启");
 }
 
 function safeRuntimeConfig(value:Record<string,unknown>, pluginFields?:string[]):Record<string,unknown>{

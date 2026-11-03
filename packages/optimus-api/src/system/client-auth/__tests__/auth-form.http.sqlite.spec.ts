@@ -18,6 +18,8 @@ import request from "supertest";
 import { Connection, createConnection } from "typeorm";
 import { ClientUserEntity } from "../../../business/client-user/entities/client-user.entity";
 import { AuthProviderController } from "../auth-provider.controller";
+import { AuthSsoDiscoveryService } from "../auth-sso-discovery.service";
+import { LoginProtectionService } from "../../user/login-protection.service";
 import { AuthStateStoreService } from "../auth-state-store.service";
 import { ClientIdentityDirectoryService } from "../client-identity-directory.service";
 import { ClientSessionService } from "../client-session.service";
@@ -33,6 +35,7 @@ import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.ent
 import { AuthRealmEntity } from "../entities/auth-realm.entity";
 import { AuthSessionEntity } from "../entities/auth-session.entity";
 import { AuthTransactionEntity } from "../entities/auth-transaction.entity";
+import { AuthApplicationEntity } from "../entities/auth-application.entity";
 import { LocalPasswordEnrollmentService } from "../providers/local-password-enrollment.service";
 import { AuthProviderRegistry } from "../providers/auth-provider-registry.service";
 import { AuthProviderRuntimeService } from "../providers/auth-provider-runtime.service";
@@ -80,7 +83,7 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
         issuer = `http://127.0.0.1:${(upstream.address() as any).port}/auth/v1`;
         database = await createConnection({ ...createDatabaseConfig({ entities: [ClientUserEntity, AuthIdentityDomainEntity, AuthRealmEntity, AuthConnectionEntity,
             AuthRealmConnectionEntity, AuthExternalIdentityEntity, AuthCanonicalIdentityEntity, AuthAccountIdentifierEntity, AuthIdentifierAuditEntity,
-            AuthLocalCredentialEntity, AuthTransactionEntity, AuthSessionEntity, AuthProviderIntegrationEntity] }), name: `form-http-${Date.now()}` } as never);
+            AuthLocalCredentialEntity, AuthTransactionEntity, AuthApplicationEntity, AuthSessionEntity, AuthProviderIntegrationEntity] }), name: `form-http-${Date.now()}` } as never);
         const domains = database.getRepository(AuthIdentityDomainEntity), realms = database.getRepository(AuthRealmEntity), connections = database.getRepository(AuthConnectionEntity), bindings = database.getRepository(AuthRealmConnectionEntity);
         const integration = await database.getRepository(AuthProviderIntegrationEntity).save({ integrationKey: "fixture", providerKind: "supabase", displayName: "Fixture", enabled: true, configRevision: 1, sessionVersion: 1 });
         const domain = await domains.save(domains.create({ domainKey: "fixture-domain", name: "Fixture", enabled: true }));
@@ -125,10 +128,12 @@ describe("FormSchema Supabase HTTP → SQLite acceptance", () => {
         const source = { resolve: async (row: any) => ({ ...row, connectionId: String(row.connectionId), configFingerprint: "fixture-fixed", secrets: { clientKey: "sb_publishable_fixture" } }),
             describePublicMethod: async (row: any) => row.connectionKey === "phone" ? { kind: "phone", slug: "phone", name: "手机号验证码", icon: "phone", mode: "form", form: supabasePhoneForm(true) } : row.connectionKey === "fixture-actions" ? { kind: "custom-form", slug: "custom", name: "Action form", icon: "custom", mode: "form", form: initialForm } : row.driverKey === "custom-login-example" ? { kind: "custom-login", slug: "custom", name: "Custom component", icon: "custom", mode: "custom-ui", ui: { componentKey: "example-login" } } : row.driverKey === "fixture-challenge" ? { kind: "custom", slug: "custom", name: "Challenge", icon: "custom", mode: "form" } : ({ kind: "password", slug: "email", icon: "email", name: "邮箱和密码", mode: "form", form: supabasePasswordForm(row.connectionKey === "email" ? ["signIn", "signUp"] : ["signIn"]) }),
             recordSuccessfulAuth: async () => undefined } as unknown as AuthProviderSourceService;
-        runtime = new AuthProviderRuntimeService(connections, realms, bindings, database.getRepository(AuthTransactionEntity), registry, state, {} as any, directory, sessions, source);
+        runtime = new AuthProviderRuntimeService(connections, realms, bindings, database.getRepository(AuthTransactionEntity), registry, state, {} as any, directory, sessions, source, { establishSession: jest.fn() } as any);
         const module = await Test.createTestingModule({ controllers: [AuthProviderController], providers: [
             { provide: AuthProviderRuntimeService, useValue: runtime }, { provide: LocalPasswordEnrollmentService, useValue: {} },
             { provide: ClientSessionService, useValue: sessions }, { provide: ConfigService, useValue: config },
+        { provide: AuthSsoDiscoveryService, useValue: { discover: async () => ({ mode: "default" }) } },
+        { provide: LoginProtectionService, useValue: { beforeSsoDiscover: async () => 0, beforeAdminSsoBegin: async () => 0 } },
         ] }).compile();
         app = module.createNestApplication(); app.setGlobalPrefix("api"); app.use(cookieParser()); await app.init();
     });

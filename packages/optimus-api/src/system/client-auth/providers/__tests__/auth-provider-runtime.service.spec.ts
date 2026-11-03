@@ -12,13 +12,21 @@ describe("AuthProviderRuntimeService", () => {
         const realm = { realmId: "r1", realmKey: "shop", identityDomainId: "d1", enabled: true } as any;
         const connection = { connectionId: "c1", connectionKey: "mock", driverKey: "generic-oidc", enabled: true, publicConfig: {} } as any;
         const binding = { realmId: "r1", connectionId: "c1", enabled: true, isDefault: true, displayOrder: 0 } as any;
-        const realms: any = { findOne: jest.fn(async () => realm) };
+        const realms: any = { findOne: jest.fn(async () => realm), find: jest.fn(async () => []) };
         const connections: any = { findOne: jest.fn(async ({ where }: any) => where.connectionKey ? connection : connection) };
         const bindings: any = { find: jest.fn(async () => [binding]), findOne: jest.fn(async () => binding.enabled ? binding : null) };
         const transactions: any = {
             create: jest.fn((input: any) => input),
             save: jest.fn(async (input: any) => input),
             findOne: jest.fn(async ({ where }: any) => ({ transactionId: where.transactionId, status: "pending" })),
+            manager: {
+                // D4:完成策略泳道按应用行的 completionPolicyRef 解析;夹具给出两行内置应用
+                getRepository: jest.fn(() => ({
+                    findOne: jest.fn(async ({ where }: any) => where?.applicationKey
+                        ? { applicationKey: where.applicationKey, enabled: true, completionPolicyRef: where.applicationKey === "admin-app" ? "admin-prebind" : "client-jit" }
+                        : null),
+                })),
+            },
         };
         const registry = new AuthProviderRegistry();
         registry.initialize([{
@@ -41,8 +49,9 @@ describe("AuthProviderRuntimeService", () => {
         const credentials: any = { resolve: jest.fn(async () => ({})) };
         const directory: any = { resolveOrCreate: jest.fn(async () => ({ userId: "u1", status: "active" })), linkVerifiedIdentity: jest.fn(async () => ({ userId: "u1" })) };
         const sessions: any = { issueFor: jest.fn(async () => ({ accessToken: "platform", refreshToken: "refresh", expiresIn: 60, sessionId: "sid" })) };
-        const service = new AuthProviderRuntimeService(connections, realms, bindings, transactions, registry, stateStore, credentials, directory, sessions, fixtureSources(credentials));
-        return { service, stateStore, directory, sessions, connection, binding, credentials };
+        const adminCompletion: any = { establishSession: jest.fn(async () => ({ redirectUri: "https://admin.example/login/sso?admin_sso_ticket=ticket" })), exchangeTicket: jest.fn() };
+        const service = new AuthProviderRuntimeService(connections, realms, bindings, transactions, registry, stateStore, credentials, directory, sessions, fixtureSources(credentials), adminCompletion);
+        return { service, stateStore, directory, sessions, adminCompletion, connection, binding, bindings, realm, credentials };
     }
 
     it("keeps Provider output behind directory and platform session issuance", async () => {
@@ -62,6 +71,91 @@ describe("AuthProviderRuntimeService", () => {
         connection.publicConfig = { issuer: "https://changed.example" };
         await expect(service.complete(started.transactionId, {})).rejects.toThrow("configuration changed");
         expect(sessions.issueFor).not.toHaveBeenCalled();
+    });
+
+    it("keeps in-flight transactions alive across pure policy changes (D8 fingerprint whitelist)", async () => {
+        // 协议配置变更作废在途事务(上一条);纯策略键(loginDomains/ssoEnforced)变更不误伤
+        const { service, connection, sessions } = setup(); const started = await service.begin("shop");
+        connection.publicConfig = { loginDomains: ["corp.example"], ssoEnforced: true };
+        const completed = await service.complete(started.transactionId, {});
+        expect(completed.tokens.accessToken).toBe("platform");
+        expect(sessions.issueFor).toHaveBeenCalled();
+    });
+
+    it("keeps entry domains apart at begin: each surface only serves its own application", async () => {
+        const { service, realm } = setup();
+        realm.applicationKey = "admin-app";
+        await expect(service.begin("shop")).rejects.toThrow("not found or disabled");
+        await expect(service.begin("shop", undefined, "signIn", "admin-app")).resolves.toMatchObject({ mode: "form" });
+        realm.applicationKey = "client-app";
+        await expect(service.begin("shop", undefined, "signIn", "admin-app")).rejects.toThrow("not found or disabled");
+        await expect(service.begin("shop")).resolves.toMatchObject({ mode: "form" });
+    });
+
+    it("locks the realm entry domain into the transaction and rejects drift at completion", async () => {
+        const { service, stateStore, realm, sessions } = setup();
+        const started = await service.begin("shop");
+        expect(stateStore.putTransaction).toHaveBeenCalledWith(started.transactionId,
+            expect.objectContaining({ context: expect.objectContaining({ applicationKey: "client-app" }) }), expect.any(Number));
+        realm.applicationKey = "admin-app";
+        await expect(service.complete(started.transactionId, {})).rejects.toThrow("configuration changed");
+        expect(sessions.issueFor).not.toHaveBeenCalled();
+    });
+
+    it("rejects begin when the method is not published to the realm (no publish record)", async () => {
+        // D9:方式的应用归属只经发布关系;无发布记录即不可见(fail-closed)
+        const { service, bindings, sessions } = setup();
+        bindings.findOne = jest.fn(async () => null);
+        bindings.find = jest.fn(async () => []);
+        await expect(service.begin("shop")).rejects.toThrow("no enabled standard connection");
+        expect(sessions.issueFor).not.toHaveBeenCalled();
+    });
+
+    it("hides admin realms from the C-end public config", async () => {
+        const { service, realm } = setup();
+        realm.applicationKey = "admin-app";
+        await expect(service.publicConfig("shop")).rejects.toThrow("not found or disabled");
+    });
+
+    it("dispatches an admin-app transaction to the admin completion lane and never issues a client session", async () => {
+        const { service, realm, connection, adminCompletion, sessions } = setup();
+        realm.applicationKey = "admin-app";
+        const started = await service.begin("shop", undefined, "signIn", "admin-app");
+        const completed = await service.complete(started.transactionId, {});
+        expect(adminCompletion.establishSession).toHaveBeenCalledWith(
+            connection, realm, expect.objectContaining({ issuer: "https://issuer.test", subject: "subject-1" }), undefined);
+        expect(completed.adminSso).toEqual({ redirectUri: "https://admin.example/login/sso?admin_sso_ticket=ticket" });
+        expect(completed.tokens).toBeNull();
+        // 关卡④:C 端会话路径对 admin 域不可达。
+        expect(sessions.issueFor).not.toHaveBeenCalled();
+    });
+
+    it("publishes only admin-realm redirect methods as minimal display descriptors", async () => {
+        const { service, realm, connection } = setup();
+        const consoleRealm = { realmId: "r2", realmKey: "console", enabled: true, applicationKey: "admin-app" };
+        const legacyRealm = { realmId: "r3", realmKey: "console-legacy", enabled: true, applicationKey: "admin-app" };
+        jest.spyOn((service as any).realms, "find").mockResolvedValue([realm, consoleRealm, legacyRealm]);
+        const redirectConnection = { ...connection, connectionId: "c2", connectionKey: "feishu-admin", applicationKey: "admin-app", methodKind: "corporate-sso" };
+        const formConnection = { ...connection, connectionId: "c3", connectionKey: "legacy-form", applicationKey: "admin-app", methodKind: "custom-form" };
+        jest.spyOn((service as any).connections, "findOne").mockImplementation(async ({ where }: any) =>
+            where.connectionId === "c3" ? formConnection : redirectConnection);
+        jest.spyOn((service as any).bindings, "find").mockImplementation(async ({ where }: any) =>
+            where.realmId === "r3" ? [{ realmId: "r3", connectionId: "c3", enabled: true, displayOrder: 1 }]
+                : where.realmId === "r2" ? [{ realmId: "r2", connectionId: "c2", enabled: true, displayOrder: 0 }]
+                : [{ realmId: "r1", connectionId: "c1", enabled: true, displayOrder: 0 }]);
+        jest.spyOn((service as any).sources, "describePublicMethod").mockImplementation(async (row: any) =>
+            row.connectionKey === "legacy-form"
+                ? { kind: "custom-form", slug: "custom", name: "Legacy form", icon: "custom", mode: "form" }
+                : { kind: "corporate-sso", slug: "corporate-sso", name: "Feishu", icon: "custom", logo: { url: "https://assets.example/feishu.svg" }, mode: "redirect" });
+        const config = await service.adminPublicConfig();
+        // 精确匹配:C 端 Realm 不进入,表单模式不进入,输出只含展示字段(无 issuer/clientId/publicConfig/secrets)。
+        expect(config.methods).toEqual([{ realmKey: "console", connectionKey: "feishu-admin", name: "Feishu", icon: "custom", logo: { url: "https://assets.example/feishu.svg" }, displayOrder: 0 }]);
+    });
+
+    it("returns an empty admin public config when no admin realms exist", async () => {
+        const { service } = setup();
+        jest.spyOn((service as any).realms, "find").mockResolvedValue([]);
+        await expect(service.adminPublicConfig()).resolves.toEqual({ methods: [] });
     });
 
     it("rejects an unclassified OIDC driver's attempted Google canonical identity", async () => {
@@ -187,6 +281,7 @@ describe("AuthProviderRuntimeService", () => {
             { find: jest.fn(async () => bindings) } as any,
             {} as any, { has: jest.fn(() => true) } as any,
             {} as any, {} as any, {} as any, {} as any, fixtureSources({} as any),
+            { establishSession: jest.fn() } as any,
         );
         const first = await runtime.publicConfig('shop');
         expect(first.methods.map(method => method.connectionKey)).toEqual(['apple', 'microsoft', 'company-sso']);
@@ -217,6 +312,7 @@ describe("AuthProviderRuntimeService", () => {
             {} as any,
             { has: jest.fn(() => true) } as any,
             {} as any, {} as any, {} as any, {} as any, fixtureSources({} as any),
+            { establishSession: jest.fn() } as any,
         );
         expect((await runtime.publicConfig("shared-a")).methods.map((method) => method.connectionKey)).toEqual(["password-a"]);
         expect((await runtime.publicConfig("shared-b")).methods.map((method) => method.connectionKey)).toEqual(["password-b"]);
@@ -268,6 +364,7 @@ describe("AuthProviderRuntimeService", () => {
             {} as any,
             {} as any,
             {} as any, fixtureSources({} as any),
+            { establishSession: jest.fn() } as any,
         );
         await expect(service.publicConfig("shop")).resolves.toMatchObject({ methods: [expect.objectContaining({
             connectionKey: "username-password",
@@ -293,12 +390,13 @@ describe("AuthProviderRuntimeService", () => {
             { findOne: jest.fn(async () => connection) } as any,
             { findOne: jest.fn(async () => ({ realmId: "r1", realmKey: "shop", identityDomainId: "domain-1", enabled: true })) } as any,
             { find: jest.fn(async () => [{ realmId: "r1", connectionId: "local-1", enabled: true, isDefault: true }]), findOne: jest.fn(async () => ({ realmId: "r1", connectionId: "local-1", enabled: true, isDefault: true })) } as any,
-            { create: jest.fn((row: any) => row), save: jest.fn(async (row: any) => row), findOne: jest.fn(async () => ({ status: "pending" })) } as any,
+            { create: jest.fn((row: any) => row), save: jest.fn(async (row: any) => row), findOne: jest.fn(async () => ({ status: "pending" })), manager: { getRepository: jest.fn(() => ({ findOne: jest.fn(async ({ where }: any) => where?.applicationKey ? { applicationKey: where.applicationKey, enabled: true, completionPolicyRef: where.applicationKey === "admin-app" ? "admin-prebind" : "client-jit" } : null) })) } } as any,
             registry,
             { getTransaction: jest.fn(async (id: string) => state.get(id) || null), claimTransaction: jest.fn(async () => true), releaseTransaction: jest.fn(async () => undefined), putTransaction: jest.fn(async (id: string, value: any) => { state.set(id, value); return true; }), consumeTransaction: jest.fn(async (id: string) => { const value = state.get(id); state.delete(id); return value || null; }), discardProviderState: jest.fn(async () => undefined) } as any,
             { resolve: jest.fn(async () => ({})) } as any,
             directory,
             sessions, fixtureSources({ resolve: jest.fn(async () => ({})) } as any),
+            { establishSession: jest.fn() } as any,
         );
         const started = await runtime.begin("shop", "username-password");
         expect(started).toMatchObject({ mode: "form", credentialRequest: expect.objectContaining({ providerKind: "username-password" }) });
@@ -331,7 +429,7 @@ describe("AuthProviderRuntimeService", () => {
             { findOne: jest.fn(async () => connection) } as any,
             { findOne: jest.fn(async () => ({ realmId: "realm-1", realmKey: "shop", identityDomainId: "domain-1", enabled: true })) } as any,
             { find: jest.fn(async () => [{ realmId: "realm-1", connectionId: "wechat-1", enabled: true, isDefault: true }]), findOne: jest.fn(async () => ({ realmId: "realm-1", connectionId: "wechat-1", enabled: true })) } as any,
-            { create: jest.fn((row: any) => row), save: jest.fn(async (row: any) => row), findOne: jest.fn(async () => ({ status: "pending" })) } as any,
+            { create: jest.fn((row: any) => row), save: jest.fn(async (row: any) => row), findOne: jest.fn(async () => ({ status: "pending" })), manager: { getRepository: jest.fn(() => ({ findOne: jest.fn(async ({ where }: any) => where?.applicationKey ? { applicationKey: where.applicationKey, enabled: true, completionPolicyRef: where.applicationKey === "admin-app" ? "admin-prebind" : "client-jit" } : null) })) } } as any,
             registry,
             {
                 getTransaction: jest.fn(async (id: string) => stateRows.get(id) || null), claimTransaction: jest.fn(async () => true), releaseTransaction: jest.fn(async () => undefined), putTransaction: jest.fn(async (id: string, value: any) => { stateRows.set(id, value); return true; }),
@@ -344,6 +442,7 @@ describe("AuthProviderRuntimeService", () => {
             { resolve: jest.fn(async () => ({})) } as any,
             { resolveOrCreate: jest.fn(async () => ({ userId: "u1", status: "active" })) } as any,
             { issueFor: jest.fn(async () => ({ accessToken: "platform", refreshToken: "refresh", expiresIn: 60, sessionId: "sid" })) } as any, fixtureSources({ resolve: jest.fn(async () => ({})) } as any),
+            { establishSession: jest.fn() } as any,
         );
         const started = await service.begin("shop");
         await service.complete(started.transactionId, { code: "wx-login-code" });
@@ -360,12 +459,13 @@ describe("AuthProviderRuntimeService", () => {
             { findOne: jest.fn(async () => ({ connectionId: "c1", connectionKey: "auth0", driverKey: "generic-oidc", enabled: true, publicConfig: {} })) } as any,
             { findOne: jest.fn(async () => ({ realmId: "r1", realmKey: "shop", identityDomainId: "d1", enabled: true })) } as any,
             { find: jest.fn(async () => [{ realmId: "r1", connectionId: "c1", enabled: true, isDefault: true }]), findOne: jest.fn(async () => ({ realmId: "r1", connectionId: "c1", enabled: true, isDefault: true })) } as any,
-            { create: jest.fn((row: any) => row), save: jest.fn(async (row: any) => row), findOne: jest.fn(async () => ({ status: "pending" })) } as any,
+            { create: jest.fn((row: any) => row), save: jest.fn(async (row: any) => row), findOne: jest.fn(async () => ({ status: "pending" })), manager: { getRepository: jest.fn(() => ({ findOne: jest.fn(async ({ where }: any) => where?.applicationKey ? { applicationKey: where.applicationKey, enabled: true, completionPolicyRef: where.applicationKey === "admin-app" ? "admin-prebind" : "client-jit" } : null) })) } } as any,
             registry,
             { getTransaction: jest.fn(async (id: string) => state.get(id) || null), claimTransaction: jest.fn(async () => true), releaseTransaction: jest.fn(async () => undefined), putTransaction: jest.fn(async (id: string, value: any) => { state.set(id, value); return true; }), consumeTransaction: jest.fn(async (id: string) => { const value = state.get(id); state.delete(id); return value || null; }), discardProviderState: jest.fn(async () => undefined) } as any,
             { resolve: jest.fn(async () => ({})) } as any,
             { resolveOrCreate: jest.fn(async () => ({ userId: "u1", status: "active" })) } as any,
             { issueFor: jest.fn(async () => ({ accessToken: "platform", refreshToken: "refresh", expiresIn: 60, sessionId: "sid" })) } as any, fixtureSources({ resolve: jest.fn(async () => ({})) } as any),
+            { establishSession: jest.fn() } as any,
         );
         const started = await runtime.begin("shop");
         await runtime.complete(started.transactionId, { accessToken: "auth0-api-token" });

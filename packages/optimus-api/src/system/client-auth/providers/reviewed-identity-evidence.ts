@@ -3,6 +3,8 @@ import { AuthProviderConnection, VerifiedExternalIdentity } from "@mosaic-base/a
 import { AuthMethodKind } from "../entities/auth-connection.entity";
 import { auth0GoogleSubject, GOOGLE_ISSUER } from "./google-preset";
 import { normalizeIssuer } from "./jwt-verifier";
+import { connectionLoginDomains, loginDomainOfIdentifier } from "../auth-login-domains";
+import { OIDC_DOMAIN_EMAIL_SOURCE } from "./generic-oidc.provider";
 
 export function validateReviewedIdentityEvidence(source: AuthProviderConnection, identity: VerifiedExternalIdentity) {
             const auth0Subject = source.publicConfig?.connection === "google-oauth2" && typeof source.publicConfig?.issuer === "string" &&
@@ -28,10 +30,24 @@ export function validateReviewedIdentityEvidence(source: AuthProviderConnection,
                     source.driverKey === "supabase-google" && identity.evidence.protocol === "supabase-google-pkce" && identity.verifiedEmail.source === "supabase-google-social" &&
                     identity.verifiedEmail.method === "supabase-google-userinfo" && identity.verifiedEmail.evidenceRef === "verified-supabase-google-pkce" &&
                     identity.canonicalIdentity?.proof === "supabase-google-userinfo"
-                )
+                ) ||
+                // 企业 OIDC 声明域名的邮箱证明(独立分支,与 Google 预设的 methodKind 收窄无关):
+                // 管理员声明 loginDomains 是信任锚,上游 issuer/subject 一致性 + 邮箱域命中声明域即可采信。
+                source.driverKey === "generic-oidc" && source.publicConfig.methodKind === AuthMethodKind.FEDERATED &&
+                identity.verifiedEmail.source === OIDC_DOMAIN_EMAIL_SOURCE && identity.verifiedEmail.method === "oidc-email-verified" &&
+                identity.verifiedEmail.evidenceRef === "verified-oidc-id-token" &&
+                identity.verifiedEmail.upstreamIssuer === normalizeIssuer(identity.issuer) &&
+                identity.verifiedEmail.upstreamSubject === identity.subject &&
+                oidcDeclaredDomainEmail(source.publicConfig, identity.verifiedEmail.value)
             )) throw new BadRequestException("Provider returned an untrusted email proof");
             if (identity.verifiedPhone && !(source.driverKey === "supabase-phone-otp" && source.publicConfig.methodKind === "phone" &&
                 identity.evidence.protocol === "supabase-phone-otp" && identity.profile?.phoneVerified === true && identity.verifiedPhone.value === identity.profile?.phone &&
                 identity.verifiedPhone.source === "supabase-phone-otp" && identity.verifiedPhone.method === "sms-otp" && identity.verifiedPhone.evidenceRef === "verified-supabase-sms-otp" &&
                 identity.verifiedPhone.upstreamIssuer === identity.issuer && identity.verifiedPhone.upstreamSubject === identity.subject)) throw new BadRequestException("Provider returned an untrusted phone proof");
+}
+
+/** 邮箱的域必须命中该 Connection 声明的登录域名,证明才属于本 Connection 的管辖。 */
+function oidcDeclaredDomainEmail(publicConfig: Record<string, unknown> | null | undefined, email: string): boolean {
+    const domain = loginDomainOfIdentifier(email);
+    return !!domain && connectionLoginDomains(publicConfig).includes(domain);
 }

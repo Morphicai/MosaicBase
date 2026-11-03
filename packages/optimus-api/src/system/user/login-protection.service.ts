@@ -35,6 +35,32 @@ export class LoginProtectionService {
         return { challengeRequired: failures.hit && failures.value >= 3, retryAfterSeconds: 0 };
     }
 
+    /**
+     * 管理域 SSO begin 的匿名限流(无账号概念,按对端地址限额)。每次 begin 都会
+     * 创建一次性事务,放任刷量会污染事务存储;超限返回需等待的秒数,0 表示放行。
+     */
+    async beforeAdminSsoBegin(peer: string): Promise<number> {
+        await this.state.requireHealthy();
+        const key = "sso-begin:peer:" + this.hash(peer);
+        const count = await this.state.increment(NS, key, 60);
+        if (count <= 30) return 0;
+        const ttl = await this.state.ttl(NS, key);
+        return ttl.exists ? Math.ceil(ttl.remainingSeconds) : 1;
+    }
+
+    /**
+     * 登录发现的匿名限流(按对端地址):发现应答虽只含域名路由,仍可能被用来
+     * 探测平台服务企业名单;超限返回需等待的秒数,0 表示放行。
+     */
+    async beforeSsoDiscover(peer: string): Promise<number> {
+        await this.state.requireHealthy();
+        const key = "sso-discover:peer:" + this.hash(peer);
+        const count = await this.state.increment(NS, key, 60);
+        if (count <= 60) return 0;
+        const ttl = await this.state.ttl(NS, key);
+        return ttl.exists ? Math.ceil(ttl.remainingSeconds) : 1;
+    }
+
     private async rateLimit(kind: "login" | "challenge", account: string, peer: string): Promise<number> {
         await this.state.requireHealthy();
         // The socket peer is deliberate: anonymous forwarding headers are never trusted.

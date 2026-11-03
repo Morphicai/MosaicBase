@@ -36,6 +36,9 @@ try {
   const unsupported = render({});
   assert.match(unsupported, /No local renderer is registered/); assert.doesNotMatch(unsupported, /<script|<iframe/);
   assert.match(unsupported, /Use the tenant configured for your account/); assert.match(unsupported, /aria-describedby="[^"]+-field-tenant-help"/);
+  const identifierFirst = render({ identifierFirst: true });
+  assert.match(identifierFirst, /Email sign-in lookup/); assert.match(identifierFirst, /id="[^"]+-lookup"/);
+  assert.doesNotMatch(identifierFirst, /role="tablist"/);
   const custom = render({ style: { padding: 12 }, slots: { header: React.createElement('h1', null, 'Custom heading'), footer: React.createElement('p', null, 'Custom footer') },
     fieldRenderers: { 'custom.captcha': (field, value, onChange, context) => { assert.equal(context.form.version, 1); assert.equal(context.operation, 'signIn'); return React.createElement('input', { name: field.id, 'data-local-renderer': 'captcha' }); } } });
   assert.match(custom, /data-local-renderer="captcha"/); assert.match(custom, /Custom heading/); assert.match(custom, /Custom footer/);
@@ -71,5 +74,5 @@ try {
   assert.match(formFirst, /aria-selected="true"/); assert.match(formFirst, /aria-label="Continue with Google"/);
   const socialButton = formFirst.match(/<button[^>]+class="auth-social-button"[^>]*>([\s\S]*?)<\/button>/);
   assert.ok(socialButton); assert.doesNotMatch(socialButton[1], />Google</);
-  console.log(JSON.stringify({ status: 'passed', checks: ['SSR-without-window', 'local-renderer', 'slots', 'theme', 'unknown-renderer-fallback', 'custom-ui-explicit-selection', 'method-logo', 'icon-override', 'embedded-appearance', 'form-first-tabs', 'social-icon-only-footer'] }));
+  console.log(JSON.stringify({ status: 'passed', checks: ['SSR-without-window', 'local-renderer', 'slots', 'theme', 'unknown-renderer-fallback', 'custom-ui-explicit-selection', 'method-logo', 'icon-override', 'embedded-appearance', 'form-first-tabs', 'identifier-first-lookup', 'social-icon-only-footer'] }));
 } finally { await rm(directory, { recursive: true, force: true }); }

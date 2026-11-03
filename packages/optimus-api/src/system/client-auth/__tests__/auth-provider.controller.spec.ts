@@ -1,4 +1,6 @@
 import { AuthProviderController } from "../auth-provider.controller";
+import { AuthSsoDiscoveryService } from "../auth-sso-discovery.service";
+import { LoginProtectionService } from "../../user/login-protection.service";
 import { linkRequired } from "../auth-link-error";
 
 describe("AuthProviderController", () => {
@@ -27,16 +29,18 @@ describe("AuthProviderController", () => {
             revoke: jest.fn(async () => undefined),
             revokeRefreshToken: jest.fn(async () => undefined),
         };
-        const controller = new AuthProviderController(runtime, enrollment, sessions, { get: jest.fn(() => undefined) } as any);
+        const controller = new AuthProviderController(runtime, enrollment, sessions, { get: jest.fn(() => undefined) } as any,
+            { discover: jest.fn(async () => ({ mode: "default" })) } as any,
+            { beforeSsoDiscover: jest.fn(async () => 0) } as any);
         const response: any = { cookie: jest.fn(), clearCookie: jest.fn(), setHeader: jest.fn(), redirect: jest.fn() };
         return { controller, runtime, enrollment, sessions, response };
     }
 
     it("only accepts bounded realm/transaction inputs and never returns tokens", async () => {
         const { controller, runtime, response } = setup();
-        const started = await controller.begin("shop", { connectionKey: "supabase-main" });
+        const started = await controller.begin("shop", { connectionKey: "supabase-main" }, { socket: { remoteAddress: "127.0.0.1" } } as never);
         expect(started.data).toEqual(expect.objectContaining({ transactionId: "tx-1" }));
-        expect(runtime.begin).toHaveBeenCalledWith("shop", "supabase-main", "signIn");
+        expect(runtime.begin).toHaveBeenCalledWith("shop", "supabase-main", "signIn", undefined);
 
         const completed = await controller.complete("tx-1", { accessToken: "external-token" }, { ip: "127.0.0.1" } as any, response);
         expect(completed.data).toEqual({ user: { userId: "u1", username: "external-user" } });

@@ -6,10 +6,14 @@ import { Request, Response } from "express";
 import { AnonymousAuth } from "../../shared/decorators/auth-mode.decorator";
 import { ResultData } from "../../shared/utils/result";
 import { AuthProviderRuntimeService } from "./providers/auth-provider-runtime.service";
-import { BeginProviderAuthDto, CompleteProviderAuthDto, NativePasswordEnrollmentDto, AuthAdapterActionDto, CancelAuthTransactionDto } from "./dto/auth-provider.dto";
+import { BeginProviderAuthDto, CompleteProviderAuthDto, DiscoverLoginDto, NativePasswordEnrollmentDto, AuthAdapterActionDto, CancelAuthTransactionDto } from "./dto/auth-provider.dto";
 import { LocalPasswordEnrollmentService } from "./providers/local-password-enrollment.service";
 import { ClientSessionService, ClientSessionTokens } from "./client-session.service";
+import { AuthSsoDiscoveryService } from "./auth-sso-discovery.service";
+import { LoginProtectionService } from "../user/login-protection.service";
+import { AppHttpCode } from "../../shared/enums/code.enum";
 import { pendingLinkId, pendingLinkRedirect } from "./auth-link-error";
+import { AuthEntryDomain, parseAuthEntryDomain } from "./auth-entry-domain";
 import { ClientUserAuth } from "../../shared/decorators/auth-mode.decorator";
 import { RequireClientResource } from "../../shared/decorators/client-resource-policy.decorator";
 
@@ -25,15 +29,38 @@ export class AuthProviderController {
         private readonly enrollment: LocalPasswordEnrollmentService,
         private readonly sessions: ClientSessionService,
         private readonly config: ConfigService,
+        private readonly discovery: AuthSsoDiscoveryService,
+        private readonly protection: LoginProtectionService,
     ) {}
 
     @Post("realms/:realmKey/begin")
     @AnonymousAuth("external")
     @HttpCode(200)
-    @ApiOperation({ summary: "开始已绑定 Provider 的认证事务" })
-    async begin(@Param("realmKey") realmKey: string, @Body() dto: BeginProviderAuthDto): Promise<ResultData> {
-        const result = await this.runtime.begin(realmKey, dto.connectionKey, dto.operation || "signIn");
+    @ApiOperation({ summary: "开始已绑定 Provider 的认证事务（applicationKey 声明目标应用,缺省 client-app）" })
+    async begin(@Param("realmKey") realmKey: string, @Body() dto: BeginProviderAuthDto, @Req() request: Request): Promise<ResultData> {
+        // 管理端 begin 限流（原 admin-sso 子系统语义并入统一链）：声明 admin-app 的事务创建
+        // 不能放任刷量。声明与实际归属不符时 runtime 以 404 拒绝,限流方向 fail-closed。
+        if (dto.applicationKey !== undefined && parseAuthEntryDomain(dto.applicationKey) === AuthEntryDomain.ADMIN) {
+            const retryAfterSeconds = await this.protection.beforeAdminSsoBegin(request.socket?.remoteAddress || request.ip || "unknown");
+            if (retryAfterSeconds) {
+                return ResultData.fail(AppHttpCode.LOGIN_RATE_LIMITED, "Login protection required", { protection: { challengeRequired: false, retryAfterSeconds } });
+            }
+        }
+        const result = await this.runtime.begin(realmKey, dto.connectionKey, dto.operation || "signIn", dto.applicationKey);
         return ResultData.ok(result);
+    }
+
+    @Post("discover")
+    @AnonymousAuth("external")
+    @HttpCode(200)
+    @ApiOperation({ summary: "标识符优先登录发现:按邮箱域名路由到企业身份源(按对端地址限流,不泄露账号存在性)" })
+    async discover(@Body() dto: DiscoverLoginDto, @Req() request: Request, @Res({ passthrough: true }) response: Response): Promise<ResultData> {
+        noStore(response);
+        const retryAfterSeconds = await this.protection.beforeSsoDiscover(request.socket?.remoteAddress || request.ip || "unknown");
+        if (retryAfterSeconds) {
+            return ResultData.fail(AppHttpCode.LOGIN_RATE_LIMITED, "Login protection required", { protection: { challengeRequired: false, retryAfterSeconds } });
+        }
+        return ResultData.ok(await this.discovery.discover(dto.identifier));
     }
 
     @Post("trials/realms/:realmKey/begin")
@@ -103,6 +130,8 @@ export class AuthProviderController {
             const result = await this.runtime.complete(transactionId, { ...dto }, request.ip || (request as any).connection?.remoteAddress);
             if (result.trialOnly) return ResultData.ok({ verified: true }, "登录方式验证成功");
             if (result.verificationRequired) return ResultData.ok({ verificationRequired: true, message: "请完成供应商要求的邮箱或手机号验证" }, "需要完成验证");
+            // 管理域事务:不写任何 C 端 Cookie,由管理端 BFF 用票据完成会话交接。
+            if (result.adminSso) return ResultData.ok({ adminSso: true, redirectUri: result.adminSso.redirectUri }, "管理端登录就绪");
             this.writeSessionCookies(response, result.tokens);
             // Platform and external tokens stay in httpOnly cookies / server memory, not JSON.
             return ResultData.ok({ user: await this.sessions.publicProfile(result.user) }, "登录成功");
@@ -152,6 +181,11 @@ export class AuthProviderController {
             const result = await this.runtime.completeByProviderState(state, { state, code });
             if (result.trialOnly) {
                 response.type("html").send("<!doctype html><meta charset=utf-8><title>登录方式已验证</title><p>登录方式已验证，可返回管理后台发布。</p>");
+                return;
+            }
+            // 域分发(关卡③/④):管理域事务带着一次性票据重定向回管理端控制台,不写 C 端 Cookie。
+            if (result.adminSso) {
+                response.redirect(result.adminSso.redirectUri);
                 return;
             }
             this.writeSessionCookies(response, result.tokens);

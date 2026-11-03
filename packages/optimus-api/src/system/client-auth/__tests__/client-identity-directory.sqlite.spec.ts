@@ -13,6 +13,7 @@ import { AuthLocalCredentialEntity } from "../entities/auth-local-credential.ent
 import { AuthIdentifierAuditEntity } from "../entities/auth-identifier-audit.entity";
 import { AuthRealmConnectionEntity } from "../entities/auth-realm-connection.entity";
 import { AuthRealmEntity } from "../entities/auth-realm.entity";
+import { AuthProviderIntegrationEntity } from "../onboarding/auth-provider-integration.entity";
 
 describe("ClientIdentityDirectoryService SQLite ownership", () => {
     let database: Connection;
@@ -35,6 +36,7 @@ describe("ClientIdentityDirectoryService SQLite ownership", () => {
                 AuthAccountIdentifierEntity,
                 AuthLocalCredentialEntity,
                 AuthIdentifierAuditEntity,
+                AuthProviderIntegrationEntity,
             ] }),
             name: `identity-directory-${Date.now()}-${Math.random()}`,
         } as never);

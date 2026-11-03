@@ -13,6 +13,7 @@ import { UserService } from "../user.service";
 import { JwtService } from "@nestjs/jwt";
 import { ATOMIC_CACHE_SERVICE } from "../../cache/cache.constants";
 import { AdminSessionService } from "../admin-session.service";
+import { AuthControlPlaneService } from "../../client-auth/auth-control-plane.service";
 
 describe("administrator sessions on isolated SQLite and real HTTP", () => {
     let app: any, connection: Connection, users: UserService, member: UserEntity, ownerToken: string, directory: string, atomic: any, jwt: JwtService;
@@ -196,5 +197,35 @@ describe("administrator sessions on isolated SQLite and real HTTP", () => {
         expect((await api().get("/api/user/me").set("Authorization", first)).status).toBe(401);
         expect((await api().get("/api/user/me").set("Authorization", second)).status).toBe(200);
         expect((await api().get("/api/user/me").set("Authorization", ownerToken)).status).toBe(200);
+    }, 60000);
+
+    it("SSO sessions die in lockstep with password sessions: connection disable kills only SSO, credential bump kills both (task 5.2)", async () => {
+        const control = app.get(AuthControlPlaneService);
+        const adminSessions = app.get(AdminSessionService);
+        const created = await control.createConnection({
+            connectionKey: "session_feishu_admin", displayName: "飞书管理登录", driverKey: "feishu-web", applicationKey: "admin-app",
+            publicConfig: { appId: "cli_session_fixture", redirectUri: "https://console.example.com/api/auth/callback", subject: "union_id" },
+            runtimeSecret: { appSecret: "session-fixture-secret" },
+        } as any, String(member.id));
+        const passwordToken = (await login()).body.data.accessToken;
+        const sso = await adminSessions.create(String(member.id), member.credentialVersion, "normal", undefined,
+            { authMethod: "sso", connectionId: String((created as any).connectionId), connectionSessionVersion: 1 });
+        const probe = (token: string) => api().get("/api/auth/admin/session").set("Authorization", token);
+        expect((await probe(passwordToken)).status).toBe(200);
+        expect((await probe(sso.accessToken)).status).toBe(200);
+
+        // 连接停用(revoke 语义,sessionVersion bump):只杀该连接的 SSO 会话,密码会话不受影响。
+        await control.setConnectionStatus("session_feishu_admin", false, String(member.id), "revoke");
+        expect((await probe(sso.accessToken)).status).toBe(401);
+        expect((await probe(passwordToken)).status).toBe(200);
+
+        // 全端登出(credential_version bump):SSO 会话与密码会话一并失效。
+        await control.setConnectionStatus("session_feishu_admin", true, String(member.id));
+        const renewedSso = await adminSessions.create(String(member.id), member.credentialVersion, "normal", undefined,
+            { authMethod: "sso", connectionId: String((created as any).connectionId), connectionSessionVersion: 2 });
+        expect((await probe(renewedSso.accessToken)).status).toBe(200);
+        expect((await api().post("/api/auth/admin/logout-all").set("Authorization", passwordToken)).status).toBe(200);
+        expect((await probe(renewedSso.accessToken)).status).toBe(401);
+        expect((await probe(passwordToken)).status).toBe(401);
     }, 60000);
 });
