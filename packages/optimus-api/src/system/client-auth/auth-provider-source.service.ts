@@ -119,6 +119,11 @@ const FINGERPRINT_PROTOCOL_KEYS = new Set([
     "issuer", "clientId", "redirectUri", "scope", "discoveryUrl", "jwksUrl",
     "audience", "accessTokenAudience", "maxAge", "algorithms", "projectUrl", "projectRef",
     "provider", "authMethod", "connection",
+    // 驱动身份锚点(review 修复):feishu/微信等的 appId/subject/apiBaseUrl/credentialKind
+    // 决定「同一个上游身份」的判定(feishu issuer 按 appId 分域、subject 选 union_id/open_id)。
+    // 不入指纹=改这些键不作废在途事务、不被强制 SSO 锁定拦住,可静默改写 issuer/subject
+    // 与既有绑定行的映射;故身份键与协议键同属指纹/锁定白名单。
+    "appId", "subject", "apiBaseUrl", "credentialKind",
 ]);
 export function sourceFingerprint(row: AuthConnectionEntity, publicConfig = row.publicConfig || {}, credentialRef = row.credentialRef,
     credentialVersion = row.credentialVersion, integrationSessionVersion = 1): string {

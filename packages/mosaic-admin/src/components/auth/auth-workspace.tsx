@@ -269,7 +269,7 @@ export function AuthWorkspaceView({
             ?.realmKey || "",
     );
     const [adminPublicMethods, setAdminPublicMethods] = useState<
-            Array<{ connectionKey: string; name: string }>
+            Array<{ connectionKey: string; name: string; realmKey?: string }>
         >([]),
         [adminPublicError, setAdminPublicError] = useState("");
     const [adminConnection, setAdminConnection] = useState<{
@@ -503,12 +503,19 @@ export function AuthWorkspaceView({
         let alive = true;
         setAdminPublicError("");
         setAdminPublicMethods([]);
+        // 管理域公开配置走 admin 端点(review 修复):C 端 realms/:key/public-config 对
+        // admin 入口 fail-closed 404,此前预览恒为空/报错;按所选管理域过滤展示面。
         if (adminRealmKey)
             request<{ methods: typeof adminPublicMethods }>(
-                `realms/${encodeURIComponent(adminRealmKey)}/public-config`,
+                `admin/public-config`,
             )
                 .then((v) => {
-                    if (alive) setAdminPublicMethods(v.methods);
+                    if (alive)
+                        setAdminPublicMethods(
+                            v.methods.filter(
+                                (m) => !m.realmKey || m.realmKey === adminRealmKey,
+                            ),
+                        );
                 })
                 .catch((e) => {
                     if (alive) setAdminPublicError(e.message);
@@ -666,6 +673,7 @@ export function AuthWorkspaceView({
                 <TabsList className="max-w-full">
                     <TabsTrigger value="sources">{t.sources}</TabsTrigger>
                     <TabsTrigger value="methods">{t.methodsTab}</TabsTrigger>
+                    <TabsTrigger value="projects">{t.projectLogin}</TabsTrigger>
                     <TabsTrigger value="applications">{t.applicationsTab}</TabsTrigger>
                     <TabsTrigger value="advanced">{t.advanced}</TabsTrigger>
                 </TabsList>
@@ -1060,7 +1068,7 @@ export function AuthWorkspaceView({
                         </CardContent>
                     </Card>
                 </TabsContent>
-                <TabsContent value="applications" className="space-y-4">
+                <TabsContent value="projects" className="space-y-4">
                     <div className="flex flex-wrap gap-2">
                         <Select
                             value={realmKey || undefined}

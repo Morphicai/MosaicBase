@@ -133,6 +133,25 @@ describe("AuthControlPlaneService", () => {
         await expect(service.createConnection({ connectionKey: "x", driverKey: "generic-oidc", publicConfig: { clientSecret: "leak" } } as any)).rejects.toThrow("credentialRef");
     });
 
+    it('applies the admin-entry publish gate and domain re-check on updateBinding re-enable (no bindConnection bypass)', async () => {
+        const { service, connections, realms, bindings } = setup();
+        // 绕过路径(review 修复 6):双绑定(停用)+ 后补域名声明 + updateBinding 重新启用
+        connections.push({ connectionId: "1", connectionKey: "gate-method", driverKey: "generic-oidc", enabled: true,
+            publicConfig: { issuer: "https://idp.example.com", clientId: "c", redirectUri: "https://app.example/api/auth/callback" } });
+        realms.push({ realmId: "1", realmKey: "app", enabled: true, applicationKey: "client-app" });
+        realms.push({ realmId: "2", realmKey: "console", enabled: true, applicationKey: "admin-app" });
+        await service.bindConnection("app", { connectionId: "1", enabled: false });
+        await service.bindConnection("console", { connectionId: "1", enabled: false });
+        // 声明域名(双绑定下 apps={client-app,admin-app} 非 admin-only,声明被接受)
+        await service.updateConnectionConfiguration("gate-method", { publicConfig: { loginDomains: ["corp.com"] } }, "admin");
+        // 重新启用 admin 绑定 = 重新发布到管理域:域名方式被门禁拒绝,绑定保持停用
+        await expect(service.updateBinding("console", "gate-method", { enabled: true })).rejects.toThrow("仅适用于 client");
+        expect(bindings.find((b: any) => b.realmId === "2").enabled).toBe(false);
+        // 重新启用 client 绑定合法(域名路由本就面向 client-app)
+        await service.updateBinding("app", "gate-method", { enabled: true });
+        expect(bindings.find((b: any) => b.realmId === "1").enabled).toBe(true);
+    });
+
     it('does not expose a verified path when its adapter cannot describe an executable public method', async () => {
         const { service, connections, realms, bindings, sources } = setup();
         connections.push({ connectionId: '1', connectionKey: 'company', driverKey: 'generic-oidc', methodKind: 'corporate-sso', enabled: true });

@@ -74,6 +74,16 @@ describe("Auth effective source and publication admission",()=>{
             .toBe(sourceFingerprint(bare,{issuer:"x",clientId:"y"}));
     });
 
+    it("treats driver identity anchors (appId/subject) as fingerprint keys: edits invalidate in-flight transactions (review fix)",()=>{
+        // feishu/微信的身份锚点:appId 分域 issuer、subject 选 union_id/open_id。
+        // 不入指纹=改键不作废在途事务、不被 enforced 锁定拦住,可静默改写身份映射。
+        const row:any={driverKey:"feishu-web",enabled:true,sessionVersion:1};
+        const base={appId:"cli_a",redirectUri:"https://app/api/auth/callback",subject:"union_id"};
+        expect(sourceFingerprint(row,{...base,appId:"cli_b"})).not.toBe(sourceFingerprint(row,base));
+        expect(sourceFingerprint(row,{...base,subject:"open_id"})).not.toBe(sourceFingerprint(row,base));
+        expect(sourceFingerprint(row,{...base,apiBaseUrl:"https://open.feishu.cn"})).not.toBe(sourceFingerprint(row,base));
+    });
+
     it('consumes an adapter-defined public method kind and does not expose an unclassified path', async () => {
         const { service, row } = setup();
         row.methodKind = 'corporate-sso'; row.displayName = 'Company login';

@@ -77,15 +77,6 @@ describe("AdminSsoCompletionService", () => {
         expect(operationLogs.createLog).toHaveBeenCalledWith(expect.objectContaining({ action: "admin_sso_denied" }));
     });
 
-    it("requires an admin console completion redirect before handing off", async () => {
-        const { service, links, users, realm, connection, identity, adminSessions } = setup();
-        links.push({ adminIdentityId: "1", connectionId: "c9", issuer: "https://feishu.example", subject: "ou_admin_1", status: AdminAuthIdentityStatus.LINKED, userId: "u7" });
-        users.push({ id: "u7", status: 1, isDeleted: 1, credentialVersion: 3 });
-        delete realm.publicConfig.completionRedirectUri;
-        await expect(service.establishSession(connection, realm, identity)).rejects.toThrow("completionRedirectUri");
-        expect(adminSessions.create).toHaveBeenCalled();
-    });
-
     it("exchanges a ticket exactly once and rejects malformed or replayed tickets", async () => {
         const { service, links, users, realm, connection, identity } = setup();
         links.push({ adminIdentityId: "1", connectionId: "c9", issuer: "https://feishu.example", subject: "ou_admin_1", status: AdminAuthIdentityStatus.LINKED, userId: "u7" });
@@ -97,6 +88,18 @@ describe("AdminSsoCompletionService", () => {
         expect(exchanged).toMatchObject({ accessToken: "Bearer admin", session: { purpose: "normal" } });
         await expect(service.exchangeTicket(ticket)).rejects.toThrow("invalid or expired");
         await expect(service.exchangeTicket(randomBytes(32).toString("base64url"))).rejects.toThrow("invalid or expired");
+    });
+
+    it("validates completionRedirectUri before issuing a session, ticket or success audit (no orphan credentials)", async () => {
+        const { service, links, users, adminSessions, state, connection, realm, identity, operationLogs } = setup();
+        links.push({ adminIdentityId: "7", connectionId: "c9", issuer: "https://feishu.example", subject: "ou_admin_1", status: AdminAuthIdentityStatus.LINKED, userId: "u7", lastAuthenticatedAt: null });
+        users.push({ id: "u7", status: 1, isDeleted: 1, credentialVersion: 3 });
+        realm.publicConfig = {}; // completionRedirectUri 缺失
+        await expect(service.establishSession(connection, realm, identity)).rejects.toThrow("completionRedirectUri");
+        // 失败路径不留任何存活凭据与假成功审计(review 修复)
+        expect(adminSessions.create).not.toHaveBeenCalled();
+        expect(state.putCompletion).not.toHaveBeenCalled();
+        expect(operationLogs.createLog).not.toHaveBeenCalledWith(expect.objectContaining({ action: "admin_sso_login" }));
     });
 
     it("keeps first-login binding unreachable when the realm does not enable it (default)", async () => {
@@ -134,18 +137,23 @@ describe("AdminSsoCompletionService", () => {
         users.push({ id: "u7", status: 1, isDeleted: 1, credentialVersion: 3 });
         const sessionHandoff = await service.establishSession(connection, realm, { ...identity, subject: "ou_other" });
         const ticket = new URL(sessionHandoff.redirectUri).searchParams.get("admin_sso_ticket")!;
-        await expect(service.completeLink(ticket, "u8")).rejects.toThrow("invalid or expired");
+        await expect(service.completeLink(ticket, "u8", undefined, { authMethod: "password" })).rejects.toThrow("invalid or expired");
         const strangerHandoff = await service.establishSession(connection, realm, { ...identity, subject: "ou_stranger2" });
         const strangerToken = new URL(strangerHandoff.redirectUri).searchParams.get("admin_sso_link")!;
         await expect(service.exchangeTicket(strangerToken)).rejects.toThrow("invalid or expired");
 
-        const result = await service.completeLink(linkToken, "u8", "10.0.0.9");
+        const result = await service.completeLink(linkToken, "u8", "10.0.0.9", { authMethod: "password" });
         expect(result).toEqual({ linked: true });
         expect(links.at(-1)).toMatchObject({ userId: "u8", connectionId: "c9", issuer: "https://feishu.example", subject: "ou_admin_1", status: AdminAuthIdentityStatus.LINKED, verifiedAt: expect.any(Date), createdBy: "u8" });
         expect(operationLogs.createLog).toHaveBeenCalledWith(expect.objectContaining({ action: "admin_sso_first_login_linked", userId: "u8" }));
-        await expect(service.completeLink(linkToken, "u8")).rejects.toThrow("invalid or expired");
-        await expect(service.completeLink("short", "u8")).rejects.toThrow("invalid or expired");
-        await expect(service.completeLink(randomBytes(32).toString("base64url"), "u8")).rejects.toThrow("invalid or expired");
-        await expect(service.completeLink(randomBytes(32).toString("base64url"), "u404")).rejects.toThrow("invalid or expired");
+        await expect(service.completeLink(linkToken, "u8", undefined, { authMethod: "password" })).rejects.toThrow("invalid or expired");
+        await expect(service.completeLink("short", "u8", undefined, { authMethod: "password" })).rejects.toThrow("invalid or expired");
+        await expect(service.completeLink(randomBytes(32).toString("base64url"), "u8", undefined, { authMethod: "password" })).rejects.toThrow("invalid or expired");
+        await expect(service.completeLink(randomBytes(32).toString("base64url"), "u404", undefined, { authMethod: "password" })).rejects.toThrow("invalid or expired");
+        // 账号所有权由密码证明(红线):SSO 会话与不可读会话一律拒绝,绑定不落库
+        const before = links.length;
+        await expect(service.completeLink(linkToken, "u8", undefined, { authMethod: "sso" })).rejects.toThrow("密码登录");
+        await expect(service.completeLink(linkToken, "u8", undefined, null)).rejects.toThrow("密码登录");
+        expect(links.length).toBe(before);
     });
 });

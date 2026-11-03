@@ -16,7 +16,7 @@ import { ServiceRegistryEntity } from "../service-ops/service-registry.entity";
 import { readRemoteConfig } from "./providers/remote-provider";
 import { allowedAuthDriverKeys, isAuthDriverKey } from "./auth-control.constants";
 import { AuthEntryDomain, authEntryDomainOf, parseAuthEntryDomain } from "./auth-entry-domain";
-import { authApplicationKeyOf, authApplicationKeyScalar } from "./auth-application-domain";
+import { authApplicationKeyScalar } from "./auth-application-domain";
 import { AuthApplicationEntity, KNOWN_COMPLETION_POLICY_REFS, KNOWN_SESSION_ISSUER_REFS } from "./entities/auth-application.entity";
 import { BindAuthConnectionDto, CreateAuthConnectionDto, CreateAuthIdentityDomainDto, CreateAuthRealmDto, UpdateAuthConnectionConfigurationDto, UpdateAuthIdentityDomainLinkPolicyDto, UpdateAuthRealmBindingDto, UpdateAuthRealmDto } from "./dto/auth-control.dto";
 import { DEFAULT_AUTH_DOMAIN_LINK_POLICY, parseAuthDomainLinkPolicy } from "./auth-domain-link-policy";
@@ -321,6 +321,19 @@ export class AuthControlPlaneService {
             binding.bindingConfig = { ...binding.bindingConfig, ...dto.bindingConfig };
         }
         if (dto.enabled === true || dto.isDefault === true) await this.assertPublishable(connection, binding);
+        // 发布门禁与 bindConnection 同构(review 修复):重新启用/设默认=重新发布,
+        // admin 入口拒收域名/密码方式,域名冲突按目标应用复核——updateBinding 不得绕过。
+        if (dto.enabled === true) {
+            if (authEntryDomainOf(realm) === AuthEntryDomain.ADMIN) {
+                if (connectionLoginDomains(connection.publicConfig).length) {
+                    throw new BadRequestException("登录域名路由仅适用于 client-app 入口,发布到管理端应用的方式不能声明登录域名");
+                }
+                if (connection.driverKey === "local-password") {
+                    throw new BadRequestException("管理端应用入口不支持内置密码方式");
+                }
+            }
+            await this.assertPublishableDomains(connection, authApplicationKeyScalar(realm));
+        }
         if (dto.isDefault === true) await this.bindings.update({ realmId: realm.realmId, isDefault: true }, { isDefault: false });
         if (dto.enabled === false && dto.sessionAction !== "pause") binding.sessionVersion = (binding.sessionVersion || 1) + 1;
         if (dto.enabled !== undefined) binding.enabled = dto.enabled;
@@ -508,7 +521,7 @@ export class AuthControlPlaneService {
         const connectionById = new Map(visibleConnections.map((connection, index) => [connection.connectionId, connectionSummaries[index]]));
         return {
             identityDomains: domains.map((domain) => ({ identityDomainId: domain.identityDomainId, domainKey: domain.domainKey, name: domain.name, ownerScope: domain.ownerScope, enabled: domain.enabled, linkPolicy: parseAuthDomainLinkPolicy(domain.linkPolicy) })),
-            realms: realms.map((realm) => ({ realmId: realm.realmId, realmKey: realm.realmKey, name: realm.name, identityDomainId: realm.identityDomainId, entryDomain: authEntryDomainOf(realm) === AuthEntryDomain.ADMIN ? "admin" : "client", applicationKey: authApplicationKeyOf(realm), publicConfig: realm.publicConfig, sessionPolicy: realm.sessionPolicy, enabled: realm.enabled,
+            realms: realms.map((realm) => ({ realmId: realm.realmId, realmKey: realm.realmKey, name: realm.name, identityDomainId: realm.identityDomainId, entryDomain: authEntryDomainOf(realm) === AuthEntryDomain.ADMIN ? "admin" : "client", applicationKey: authApplicationKeyScalar(realm), publicConfig: realm.publicConfig, sessionPolicy: realm.sessionPolicy, enabled: realm.enabled,
                 phoneLogin: {
                     mode: readRealmPhoneMode(realm.publicConfig),
                     ready: false,
@@ -761,7 +774,7 @@ function assertUrlField(config: Record<string, unknown>, field: string): void {
 async function deriveEntryDomain(manager: EntityManager, connectionId: unknown): Promise<{ entryDomain: "admin" | "client"; applicationKeys: string[] }> {
     const bindings = await manager.getRepository(AuthRealmConnectionEntity).find({ where: { connectionId: connectionId as never } });
     const realms = bindings.length ? await manager.getRepository(AuthRealmEntity).find({ where: { realmId: In(bindings.map((binding) => binding.realmId)) as never } }) : [];
-    const apps = new Set(realms.map((realm) => authApplicationKeyOf(realm)));
+    const apps = new Set(realms.map((realm) => authApplicationKeyScalar(realm)));
     const keys = apps.size ? Array.from(apps).sort() : [AuthEntryDomain.CLIENT];
     return { entryDomain: apps.has(AuthEntryDomain.ADMIN) ? "admin" : "client", applicationKeys: keys };
 }

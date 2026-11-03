@@ -90,6 +90,12 @@ export class AdminSsoCompletionService {
             throw new ForbiddenException("管理员账号不可用 / The linked administrator account is unavailable");
         }
         // mustChangePassword 属于密码凭据的恢复流程;SSO 已由身份源+预绑定证明所有权,签发普通会话。
+        // completionRedirectUri 先行校验(review 修复):配置缺失时不得签发会话、不得落票据负载、
+        // 不得写成功审计——否则失败路径留下孤儿会话 + 60 秒存活的 accessToken + 假成功审计。
+        const configured = realm.publicConfig?.completionRedirectUri;
+        if (typeof configured !== "string" || !configured.trim()) {
+            throw new BadRequestException("管理域 Realm 必须配置 completionRedirectUri 指向管理端控制台 / The admin realm must configure completionRedirectUri");
+        }
         const issued = await this.adminSessions.create(String(user.id), user.credentialVersion, "normal", undefined, { authMethod: "sso", connectionId: String(connection.connectionId), connectionSessionVersion: connection.sessionVersion || 1 });
         const ticket = randomBytes(32).toString("base64url");
         const stored = await this.state.putCompletion(secretDigest(ticket), {
@@ -105,10 +111,6 @@ export class AdminSsoCompletionService {
             description: `管理员经 SSO 登录 (${connection.connectionKey})`,
             userId: String(user.id), afterData: { connectionKey: connection.connectionKey, adminIdentityId: String(link.adminIdentityId), sourceIp: sourceIp ?? null },
         });
-        const configured = realm.publicConfig?.completionRedirectUri;
-        if (typeof configured !== "string" || !configured.trim()) {
-            throw new BadRequestException("管理域 Realm 必须配置 completionRedirectUri 指向管理端控制台 / The admin realm must configure completionRedirectUri");
-        }
         return { redirectUri: appendQuery(resolveCompletionRedirect(realm), "admin_sso_ticket", ticket) };
     }
 
@@ -128,7 +130,13 @@ export class AdminSsoCompletionService {
      * (管理端 BFF 在登录页要求密码再认证后转发),令牌 10 分钟内一次性消费。
      * 外部身份所有权由 SSO 验证证明,账号所有权由密码证明,两者齐备才写 LINKED。
      */
-    async completeLink(linkToken: unknown, userId: string, sourceIp?: string): Promise<{ linked: boolean }> {
+    async completeLink(linkToken: unknown, userId: string, sourceIp?: string, session?: { authMethod?: "password" | "sso" } | null): Promise<{ linked: boolean }> {
+        // 账号所有权由密码证明(设计 D2 红线,review 修复):SSO 会话不得完成绑定——否则任何
+        // 存活的 SSO 会话都能把外部身份绑到会话所属账号。会话来源由服务端会话册读出,
+        // 不接受请求体声明;fail-closed:会话不可读或非密码来源一律拒绝。
+        if (!session || session.authMethod === "sso") {
+            throw new ForbiddenException("绑定外部身份需要密码登录的管理会话 / Binding an external identity requires a password-authenticated admin session");
+        }
         if (typeof linkToken !== "string" || !TICKET_PATTERN.test(linkToken)) throw new BadRequestException("Admin SSO link token is invalid or expired");
         const payload = await this.state.consumeCompletion<Record<string, unknown>>(secretDigest(linkToken));
         if (!payload || payload.kind !== "admin-sso-link" || typeof payload.connectionId !== "string"

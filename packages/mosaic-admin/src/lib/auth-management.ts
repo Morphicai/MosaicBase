@@ -211,6 +211,7 @@ const routes: Array<[string, string]> = [
     ["DELETE", `auth/onboarding/integrations/${key}`],
     ["POST", `auth/onboarding/connections/${key}/check`],
     ["GET", `auth/realms/${key}/public-config`],
+    ["GET", "auth/admin/public-config"],
 ];
 export async function authManagement(
     request: Request,

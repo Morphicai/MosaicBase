@@ -6,6 +6,7 @@ import { AdminSessionAccess } from "../../shared/decorators/admin-session.decora
 import { ResultData } from "../../shared/utils/result";
 import { AuthProviderRuntimeService } from "./providers/auth-provider-runtime.service";
 import { AdminSsoCompletionService } from "./admin-sso-completion.service";
+import { AdminSessionService } from "../user/admin-session.service";
 import { AdminSsoExchangeDto, AdminSsoLinkDto } from "./dto/auth-provider.dto";
 
 /**
@@ -19,6 +20,7 @@ export class AdminSsoController {
     constructor(
         private readonly runtime: AuthProviderRuntimeService,
         private readonly adminCompletion: AdminSsoCompletionService,
+        private readonly adminSessions: AdminSessionService,
     ) {}
 
     @Get("public-config")
@@ -43,7 +45,10 @@ export class AdminSsoController {
     @ApiOperation({ summary: "首次登录绑定:当前管理会话(密码再认证)完成外部身份绑定" })
     async completeLink(@Body() dto: AdminSsoLinkDto, @Req() request: any, @Res({ passthrough: true }) response: Response): Promise<ResultData> {
         noStore(response);
-        return ResultData.ok(await this.adminCompletion.completeLink(dto.link, String(request.user?.id ?? ""), request.ip));
+        // 会话来源从服务端会话册读出(守卫已验签的 payload),不由请求声明;
+        // completeLink 侧 fail-closed 要求密码来源会话。
+        const record = await this.adminSessions.read(request.adminSession);
+        return ResultData.ok(await this.adminCompletion.completeLink(dto.link, String(request.user?.id ?? ""), request.ip, record));
     }
 }
 

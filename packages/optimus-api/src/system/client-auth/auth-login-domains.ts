@@ -6,8 +6,13 @@ const LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
 /** 至少两段的合法主机名;通配符、端口、路径、协议成分天然不通过。 */
 const LOGIN_DOMAIN_PATTERN = new RegExp(`^${LABEL}(?:\\.${LABEL})+$`);
 
-/** 强制 SSO 生效期间锁定的 IdP 核心接入字段;变更前必须先关闭 enforced。 */
-export const SSO_IDP_LOCKED_FIELDS = ["issuer", "clientId", "redirectUri"] as const;
+/**
+ * 强制 SSO 生效期间锁定的 IdP 核心接入字段;变更前必须先关闭 enforced。
+ * 含驱动身份锚点(appId/subject 等,review 修复):feishu 的 issuer 按 appId 分域、
+ * subject 选 union_id/open_id,改写它们等于改写身份映射,与 issuer/clientId 同级锁定。
+ * 非对应驱动的字段恒等(undefined===undefined),不影响既有对比。
+ */
+export const SSO_IDP_LOCKED_FIELDS = ["issuer", "clientId", "redirectUri", "appId", "subject"] as const;
 
 /**
  * 规范化登录域名声明: trim + 小写 + 去尾部根点 + 去重。
