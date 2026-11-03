@@ -11,6 +11,10 @@ export type AuthConnection = {
     displayName?: string;
     driverKey: string;
     methodKind: string;
+    /** 对外展示归属(由发布关系推导,D9);applicationKeys 为全量应用归属列表。 */
+    entryDomain?: string;
+    applicationKeys?: string[];
+    resourceKind?: string;
     enabled: boolean;
     archivedAt?: string;
     credentialRef?: string;
@@ -32,6 +36,9 @@ export type AuthRealm = {
     realmKey: string;
     name: string;
     identityDomainId: string;
+    /** 应用归属(Realm 持标量 applicationKey,D9);entryDomain 为兼容展示字段。 */
+    applicationKey?: string;
+    entryDomain?: string;
     publicConfig: Record<string, unknown> | null;
 };
 export type AuthDomain = {
@@ -83,6 +90,20 @@ export type AuthWorkspace = {
     tests: AuthConnection[];
     readiness: AuthReadiness;
     disputes: AuthDispute[];
+};
+/** 管理员身份链接(预绑定)视图;状态与 Core 的 AdminAuthIdentityStatus 一致。 */
+export type AdminIdentity = {
+    adminIdentityId: string;
+    userId: string;
+    connectionId: string;
+    connectionKey: string;
+    driverKey: string;
+    issuer: string;
+    subject: string;
+    status: "pending" | "linked" | "revoked";
+    verifiedAt: string | null;
+    lastAuthenticatedAt: string | null;
+    createdAt: string;
 };
 /** SQLite emits generated integer IDs as numbers; management forms submit string IDs. */
 export function authSnapshot(data: AuthSnapshot): AuthSnapshot {
@@ -139,13 +160,31 @@ export async function authWorkspace(token: string): Promise<AuthWorkspace> {
         disputes,
     };
 }
+/** 用户管理页预绑定下拉用的管理域 Connection 精简列表(只含未归档且启用的来源)。 */
+export async function adminDomainConnections(token: string): Promise<Array<{ connectionKey: string; displayName: string; driverKey: string }>> {
+    const summary = authSnapshot(await core<AuthSnapshot>("auth/control/summary", token));
+    return summary.connections
+        .filter((connection) => connection.entryDomain === "admin" && connection.enabled && !connection.archivedAt)
+        .map((connection) => ({ connectionKey: connection.connectionKey, displayName: connection.displayName || connection.connectionKey, driverKey: connection.driverKey }));
+}
+/** adminIdentityId/userId/connectionId 统一字符串(SQLite 数字主键兼容)。 */
+function adminIdentities(rows: AdminIdentity[]): AdminIdentity[] {
+    return rows.map((row) => ({
+        ...row,
+        adminIdentityId: String(row.adminIdentityId),
+        userId: String(row.userId),
+        connectionId: String(row.connectionId),
+    }));
+}
 const key = "[A-Za-z0-9_-]{1,100}";
 const routes: Array<[string, string]> = [
     [
         "GET",
         "auth/control/(summary|readiness|identifier-disputes|connections/(archived|test))",
     ],
-    ["POST", `auth/control/(identity-domains|connections|realms)`],
+    ["GET", "auth/control/admin-identities"],
+    ["POST", `auth/control/(identity-domains|connections|realms|admin-identities)`],
+    ["POST", `auth/control/admin-identities/${key}/revoke`],
     ["POST", `auth/control/identity-domains/${key}/link-policy`],
     ["POST", "auth/control/identifier-disputes/[1-9][0-9]{0,19}/review"],
     ["POST", `auth/control/realms/${key}(/connections(/${key})?)?`],
@@ -205,10 +244,19 @@ export async function authManagement(
         if (!body || typeof body !== "object" || Array.isArray(body))
             throw new CoreError("validation", 400);
     }
-    const data = await core<unknown>(route, token, request.method, body);
+    let forward = route;
+    if (route === "auth/control/admin-identities" && request.method === "GET") {
+        // userId 为必填数字查询参数;BFF 先拒绝非法值再拼接转发(Core 侧同样校验)。
+        const userId = new URL(request.url).searchParams.get("userId") || "";
+        if (!/^\d+$/.test(userId)) throw new CoreError("validation", 400);
+        forward = `${route}?userId=${userId}`;
+    }
+    const data = await core<unknown>(forward, token, request.method, body);
     return Response.json(
         route === "auth/control/summary"
             ? authSnapshot(data as AuthSnapshot)
-            : data,
+            : route === "auth/control/admin-identities" && request.method === "GET"
+              ? adminIdentities(data as AdminIdentity[])
+              : data,
     );
 }

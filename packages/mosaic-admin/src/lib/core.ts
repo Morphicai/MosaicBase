@@ -32,7 +32,8 @@ export async function core<T>(path: string, token?: string, method = "GET", body
   if (response.status === 401 || value.code === 401 || value.statusCode === 401) throw new CoreError("unauthenticated", 401);
   if (response.status === 403 || value.code === 403 || value.statusCode === 403) throw new CoreError("forbidden", 403);
   if (!response.ok || value.code !== 200) {
-    const protection = ["login", "login/challenge"].includes(path) ? parseLoginProtection(value.data) : undefined;
+    // 200006 限流在 begin/discover 路径也携带 protection(含 retryAfterSeconds),通用解析。
+    const protection = parseLoginProtection(value.data);
     if (value.code === 200002) throw new CoreError("invalidLogin", 400, value.code, protection);
     if (value.code === 200005) throw new CoreError("challengeRequired", 400, value.code, protection);
     if (value.code === 200006) throw new CoreError("loginRateLimited", 429, value.code, protection);
@@ -80,6 +81,22 @@ export async function adminSessionStatus(token?: string): Promise<AdminSessionSt
   const value = await core<AdminSessionState>("auth/admin/session", token);
   if (!value || !["normal", "password-change"].includes(value.purpose) || !Number.isSafeInteger(value.expiresAt)) throw new CoreError("unavailable");
   return { purpose: value.purpose, expiresAt: value.expiresAt };
+}
+
+// ── 管理域 SSO 登录(登录页公开面,只读展示名与跳转入口) ─────────────
+
+export type AdminSsoMethod = { realmKey: string; connectionKey: string; name: string; icon: string; displayOrder: number };
+
+/**
+ * 登录页的管理域 SSO 方式。公开配置匿名可读;读不到(尚未配置、Core 暂不可用)
+ * 时退回空列表——登录页保持纯密码登录,不因 SSO 缺席打不开。
+ */
+export async function adminSsoMethods(): Promise<AdminSsoMethod[]> {
+  try {
+    const value = await core<{ methods?: AdminSsoMethod[] }>("auth/admin/public-config");
+    if (!Array.isArray(value?.methods)) return [];
+    return value.methods.filter((m) => m && typeof m.realmKey === "string" && typeof m.connectionKey === "string" && typeof m.name === "string");
+  } catch { return []; }
 }
 /** 按 id 取文章当前编辑版本（含 language / translationGroup / currentVersion）。 */
 export async function articleDetail(token: string, id: string): Promise<ArticleDraft> {

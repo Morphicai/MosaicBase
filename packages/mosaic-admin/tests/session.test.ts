@@ -3,11 +3,24 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { handleApi } from "../src/lib/server-api";
 import { adminPlaneProxy } from "../src/lib/embed";
+import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { SESSION_COOKIE } from "../src/lib/core";
-import { publicFile } from "../src/lib/core";
+import { adminSsoMethods, publicFile } from "../src/lib/core";
+import { adminSsoCallback } from "../src/lib/sso";
+import { AdminSsoButtons } from "../src/components/admin-sso-buttons";
+import type { Dictionary } from "../src/lib/dictionary";
 import { defaultSiteConfig } from "@mosaic-base/site-contract";
 let siteConfig = defaultSiteConfig(), siteWrites = 0, siteRevision = 1;
 let disputeReview: unknown;
+let adminIdentityRegister: unknown, adminIdentityRevokePath = "";
+let ssoBeginPath = "", ssoBeginBody: unknown, ssoBeginOutcome: "ok" | "form" | "no-url" | "rate" = "ok";
+const ssoBeginUrl = "https://idp.example.com/oauth/authorize?fixture=1";
+let ssoExchangeOutcome: "ok" | "expired" | "empty" = "ok", ssoExchangeTicket = "";
+let ssoLinkOutcome: "ok" | "rejected" | "bad" = "ok", ssoLinkCompleteBody: unknown;
+let ssoPublicConfig: unknown = { methods: [{ realmKey: "fixture-realm", connectionKey: "feishu-admin", name: "飞书", icon: "", displayOrder: 1 }] };
+let adminConnectionCreate: unknown;
 let serviceWritePath="";
 let operationCalls = 0;
 let upstream: ReturnType<typeof createServer>, bff: ReturnType<typeof createServer>, url: string;
@@ -40,10 +53,14 @@ before(async()=>{
     if(route==="/api/login/challenge"){challengeCalls++;return ok({parameters:{algorithm:"PBKDF2/SHA-256"},signature:"signed"});}
     if(route==="/api/login"){loginCalls++;const data=JSON.parse(Buffer.concat(chunks).toString());if(data.password!=="fixture-password"){res.writeHead(201,{"Content-Type":"application/json"});res.end(JSON.stringify({code:loginCode,msg:"invalid",data:loginProtection?{protection:loginProtection,secret:"must-not-leak"}:null}));return;}return ok({accessToken:"Bearer "+token,refreshToken:"never-forward"},201);}
     if(route==="/api/auth/introspect"){const body=JSON.parse(Buffer.concat(chunks).toString());return ok(body.token===delegation?{active:true,embed:{scope:"audit-demo",serviceKey:"audit-demo",trustLevel:embedTrust}}:{active:false});}
+    if(route==="/api/auth/admin/public-config"&&req.method==="GET")return ok(ssoPublicConfig);
+    if(/^\/api\/auth\/realms\/[A-Za-z0-9_-]{1,100}\/begin$/.test(route)&&req.method==="POST"){ssoBeginPath=route;ssoBeginBody=JSON.parse(Buffer.concat(chunks).toString());if(ssoBeginOutcome==="rate"){res.writeHead(429,{"Content-Type":"application/json"});res.end(JSON.stringify({code:200006,data:{protection:{challengeRequired:false,retryAfterSeconds:30}}}));return;}if(ssoBeginOutcome==="form")return ok({mode:"form",authorizationUrl:ssoBeginUrl});if(ssoBeginOutcome==="no-url")return ok({mode:"redirect",authorizationUrl:"javascript:alert(1)"});return ok({mode:"redirect",transactionId:"txn-fixture",expiresAt:"2026-10-22T00:00:00.000Z",authorizationUrl:ssoBeginUrl});}
+    if(route==="/api/auth/admin/sso/exchange"&&req.method==="POST"){ssoExchangeTicket=String(JSON.parse(Buffer.concat(chunks).toString()).ticket);if(ssoExchangeOutcome==="expired"){res.writeHead(401,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:401}));return;}return ok(ssoExchangeOutcome==="empty"?{}:{accessToken:"Bearer "+token});}
     if(route.startsWith("/admin/audit-demo/")){gatewayCookie=String(req.headers.cookie||"");gatewayAuthorization=String(req.headers.authorization||"");res.writeHead(200,{"Content-Type":"application/json","Set-Cookie":"mosaic_admin_session=malicious; Path=/"});res.end(JSON.stringify({ok:true}));return;}
     lastAuthorization=String(req.headers.authorization||"");
     if(lastAuthorization!=="Bearer "+token||state==="expired"||revoked){res.writeHead(401,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:401}));return;}
     if(route==="/api/auth/admin/logout"||route==="/api/auth/admin/logout-all"){revoked=true;return ok({revoked:true});}
+    if(route==="/api/auth/admin/sso/link/complete"&&req.method==="POST"){ssoLinkCompleteBody=JSON.parse(Buffer.concat(chunks).toString());if(ssoLinkOutcome==="rejected"){res.writeHead(401,{"Content-Type":"application/json"});res.end(JSON.stringify({statusCode:401}));return;}return ok(ssoLinkOutcome==="bad"?{linked:false}:{linked:true});}
     if(route==="/api/auth/admin/session")return ok({purpose:sessionPurpose,expiresAt:Date.now()+900000});
     if(route==="/api/auth/admin/recovery") { sessionPurpose="normal"; return ok(recoveryRequiresLogin?{passwordChanged:true,requiresLogin:true}:{passwordChanged:true,accessToken:"Bearer "+token}); }
     if(route==="/api/update/token")return ok({accessToken:"Bearer "+token});
@@ -84,9 +101,13 @@ before(async()=>{
       return ok({ appId: "related-app", route });
     }
     if(/^\/api\/system\/services\/[a-z]+$/.test(route)&&req.method==="PUT"){serviceWritePath=route;return ok({ok:true});}
-    if(route==="/api/auth/control/summary")return ok({identityDomains:[{identityDomainId:1,domainKey:"fixture",name:"Fixture",linkPolicy:{}}],realms:[{realmId:1,realmKey:"fixture",name:"Fixture",identityDomainId:1,publicConfig:null}],connections:[],bindings:[]});
+    if(route==="/api/auth/control/summary")return ok({identityDomains:[{identityDomainId:1,domainKey:"fixture",name:"Fixture",linkPolicy:{}}],realms:[{realmId:1,realmKey:"fixture",name:"Fixture",identityDomainId:1,publicConfig:null},{realmId:2,realmKey:"admin-fixture",name:"Admin Fixture",identityDomainId:1,entryDomain:"admin",publicConfig:{completionRedirectUri:"https://admin.example.com/sso/callback"}}],connections:[{connectionId:9,connectionKey:"feishu-admin",displayName:"Feishu Admin",driverKey:"feishu-web",methodKind:"oidc",entryDomain:"admin",enabled:true,publicConfig:{},check:{configuration:"passed"}}],bindings:[]});
     if(route==="/api/auth/control/identifier-disputes")return ok([{id:"12",identityDomainId:"1",kind:"email",actorUserId:"actor",ownerUserId:"owner",status:"open",decision:null}]);
     if(route==="/api/auth/control/identifier-disputes/12/review"){disputeReview=JSON.parse(Buffer.concat(chunks).toString());return ok({reviewed:true});}
+    if(route==="/api/auth/control/admin-identities"&&req.method==="GET"){lastQuery=req.url!;return ok([{adminIdentityId:7,userId:"42",connectionId:3,connectionKey:"feishu-admin",driverKey:"feishu-web",issuer:"https://open.feishu.cn",subject:"ou_fixture",status:"pending",verifiedAt:null,lastAuthenticatedAt:null,createdAt:"2026-10-22T00:00:00.000Z"}]);}
+    if(route==="/api/auth/control/admin-identities"){adminIdentityRegister=JSON.parse(Buffer.concat(chunks).toString());return ok({adminIdentityId:"8",status:"pending"});}
+    if(route==="/api/auth/control/connections"&&req.method==="POST"){adminConnectionCreate=JSON.parse(Buffer.concat(chunks).toString());return ok({connectionId:"9",connectionKey:"feishu-admin",entryDomain:"admin"});}
+    if(/^\/api\/auth\/control\/admin-identities\/[^/?]+\/revoke$/.test(route)){adminIdentityRevokePath=route;return ok({adminIdentityId:"8",status:"revoked"});}
     if(route==="/api/system/i18n/namespaces")return ok([{namespace:"portal",count:1,contentRevision:1,locales:["zh-CN","ja-JP"]}]);
     if(route==="/api/system/i18n/entries")return ok({list:[{id:"1",namespace:"portal",key:"search",rowRevision:1,translations:{"zh-CN":"搜索"}}],total:1,page:1,pageSize:50,namespaceRevision:1});
     if(route==="/api/system/i18n/missing")return ok([{key:"search",source:"搜索",rowRevision:1,entryId:"1"}]);
@@ -110,7 +131,7 @@ after(async()=>{
   if(originalApi===undefined)delete process.env.MOSAIC_API_URL;else process.env.MOSAIC_API_URL=originalApi;
   if(originalOrigin===undefined)delete process.env.MOSAIC_ADMIN_PUBLIC_URL;else process.env.MOSAIC_ADMIN_PUBLIC_URL=originalOrigin;
 });
-beforeEach(()=>{initialized=true;state="ready";adminType=1;permissions=["platform:content:read"];loginCalls=0;articleCalls=0;lastQuery="";loginCode=200002;loginProtection=undefined;challengeCalls=0;revoked=false;sessionPurpose="normal";recoveryRequiresLogin=false;process.env.MOSAIC_ADMIN_PUBLIC_URL="http://localhost:8090";});
+beforeEach(()=>{initialized=true;state="ready";adminType=1;permissions=["platform:content:read"];loginCalls=0;articleCalls=0;lastQuery="";loginCode=200002;loginProtection=undefined;challengeCalls=0;revoked=false;sessionPurpose="normal";recoveryRequiresLogin=false;adminIdentityRegister=undefined;adminIdentityRevokePath="";ssoBeginPath="";ssoBeginBody=undefined;ssoBeginOutcome="ok";ssoExchangeTicket="";ssoExchangeOutcome="ok";ssoLinkCompleteBody=undefined;ssoLinkOutcome="ok";ssoPublicConfig={methods:[{realmKey:"fixture-realm",connectionKey:"feishu-admin",name:"飞书",icon:"",displayOrder:1}]};adminConnectionCreate=undefined;process.env.MOSAIC_ADMIN_PUBLIC_URL="http://localhost:8090";});
 const auth={Cookie:SESSION_COOKIE+"="+token};
 const post=(path: string, body: unknown, headers: Record<string,string>={})=>fetch(url+path,{method:"POST",headers:{Origin:process.env.MOSAIC_ADMIN_PUBLIC_URL!,"Content-Type":"application/json",...headers},body:JSON.stringify(body)});
 test("calculation challenges use same-origin POST with bounded account validation", async () => {
@@ -162,6 +183,116 @@ test("identifier disputes preserve canonical IDs and review requires a super adm
   assert.equal((await post("/api/auth/control/identifier-disputes/undefined/review",{decision:"no-transfer"},auth)).status,404);assert.equal(disputeReview,undefined);
   assert.equal((await post("/api/auth/control/identifier-disputes/12/review",{decision:"manual-recovery-required"},auth)).status,200);assert.deepEqual(disputeReview,{decision:"manual-recovery-required"});
   adminType=1;disputeReview=undefined;assert.equal((await post("/api/auth/control/identifier-disputes/12/review",{decision:"no-transfer"},auth)).status,403);assert.equal(disputeReview,undefined);
+});
+test("admin identity pre-binding stays super-admin only and validates the userId query before forwarding", async () => {
+  // 非超管:读写在 BFF 就被拦下(adminManagement 的 type=0 闸门)。
+  assert.equal((await fetch(url+"/api/auth/control/admin-identities?userId=42",{headers:auth})).status,403);
+  assert.equal((await post("/api/auth/control/admin-identities",{userId:"42",connectionKey:"feishu-admin",issuer:"https://open.feishu.cn",subject:"ou_fixture"},auth)).status,403);
+  assert.equal(adminIdentityRegister,undefined);
+  adminType=0;
+  // userId 查询参数缺失/非数字:BFF 先拒绝,不产生上游调用。
+  assert.equal((await fetch(url+"/api/auth/control/admin-identities",{headers:auth})).status,400);
+  assert.equal((await fetch(url+"/api/auth/control/admin-identities?userId=abc",{headers:auth})).status,400);
+  assert.equal(lastQuery,"");
+  const rows=await(await fetch(url+"/api/auth/control/admin-identities?userId=42",{headers:auth})).json();
+  assert.equal(rows[0].adminIdentityId,"7");
+  assert.equal(rows[0].connectionId,"3"); // SQLite 数字主键归一为字符串
+  assert.equal(rows[0].status,"pending");
+  assert.equal(lastQuery,"/api/auth/control/admin-identities?userId=42");
+  // 登记:请求体原样转发 Core(Core 侧 DTO 负责校验)。
+  assert.equal((await post("/api/auth/control/admin-identities",{userId:"42",connectionKey:"feishu-admin",issuer:"https://open.feishu.cn",subject:"ou_x"},auth)).status,200);
+  assert.deepEqual(adminIdentityRegister,{userId:"42",connectionKey:"feishu-admin",issuer:"https://open.feishu.cn",subject:"ou_x"});
+  // 解除绑定:白名单 key 字符集之外的路径在 BFF 拒绝,合法路径转发 Core。
+  assert.equal((await post("/api/auth/control/admin-identities/8/revoke/extra",{},auth)).status,404);
+  assert.equal((await post("/api/auth/control/admin-identities/a.b/revoke",{},auth)).status,404);
+  assert.equal(adminIdentityRevokePath,"");
+  assert.equal((await post("/api/auth/control/admin-identities/8/revoke",{},auth)).status,200);
+  assert.equal(adminIdentityRevokePath,"/api/auth/control/admin-identities/8/revoke");
+});
+test("admin SSO begin proxies anonymously and returns only the redirect target",async()=>{
+  const before=upstreamCalls, begin=(body: unknown)=>post("/api/auth/admin/sso/begin",body);
+  // 跨站发起在 BFF 拦下,不触达 Core。
+  const cross=await fetch(url+"/api/auth/admin/sso/begin",{method:"POST",headers:{"Content-Type":"application/json",Origin:"https://evil.example"},body:JSON.stringify({realmKey:"fixture-realm",connectionKey:"feishu-admin"})});
+  assert.equal(cross.status,403);
+  assert.equal(upstreamCalls,before);
+  assert.equal((await begin({realmKey:"fixture-realm/../escape",connectionKey:"x"})).status,400);
+  assert.equal((await begin({realmKey:"fixture-realm",connectionKey:"has space"})).status,400);
+  assert.equal((await begin({realmKey:"fixture-realm",connectionKey:"feishu-admin",transactionId:"forged"})).status,400);
+  assert.equal(upstreamCalls,before);
+  // 成功:仅透传 authorizationUrl,事务 id/过期时间不出 BFF;begin 匿名转发(不带会话)。
+  const response=await begin({realmKey:"fixture-realm",connectionKey:"feishu-admin"});
+  assert.equal(response.status,200);
+  const body=await response.json();
+  assert.deepEqual(Object.keys(body),["authorizationUrl"]);
+  assert.equal(body.authorizationUrl,ssoBeginUrl);
+  assert.equal(ssoBeginPath,"/api/auth/realms/fixture-realm/begin");
+  assert.deepEqual(ssoBeginBody,{connectionKey:"feishu-admin",applicationKey:"admin-app"});
+  // Core 响应形状不达标:一律 503,不把异常数据交给浏览器。
+  ssoBeginOutcome="form";assert.equal((await begin({realmKey:"fixture-realm",connectionKey:"feishu-admin"})).status,503);
+  ssoBeginOutcome="no-url";assert.equal((await begin({realmKey:"fixture-realm",connectionKey:"feishu-admin"})).status,503);
+  // Core 限流(200006)透传为 429 + loginRateLimited,登录页据此展示限流文案。
+  ssoBeginOutcome="rate";
+  const limited=await begin({realmKey:"fixture-realm",connectionKey:"feishu-admin"});
+  assert.equal(limited.status,429);
+  assert.equal((await limited.json()).error,"loginRateLimited");
+});
+test("the SSO callback exchanges tickets for an HttpOnly session and routes link tokens",async()=>{
+  const ticket="t".repeat(43), request=(query: string)=>adminSsoCallback(new Request("http://localhost:8090/sso/callback?"+query));
+  const ok=await request("admin_sso_ticket="+ticket);
+  assert.equal(ok.status,303);
+  assert.equal(ok.headers.get("Location"),"/");
+  const cookie=ok.headers.get("Set-Cookie")||"";
+  assert.ok(cookie.startsWith(SESSION_COOKIE+"="+encodeURIComponent(token)),cookie);
+  assert.match(cookie,/HttpOnly/);
+  assert.equal(ssoExchangeTicket,ticket);
+  // 票据形状不对:不请求 Core,直接回登录页。
+  const before=upstreamCalls;
+  assert.equal((await request("admin_sso_ticket=too-short")).headers.get("Location"),"/login?sso=invalid");
+  assert.equal(upstreamCalls,before);
+  // Core 拒绝(过期/一次性已用):引导重新登录。
+  ssoExchangeOutcome="expired";
+  assert.equal((await request("admin_sso_ticket="+ticket)).headers.get("Location"),"/login?sso=expired");
+  // 兑换结果不含合法会话:通用失败态。
+  ssoExchangeOutcome="empty";
+  assert.equal((await request("admin_sso_ticket="+ticket)).headers.get("Location"),"/login?sso=failed");
+  // 绑定令牌:只转交给 /sso/link,令牌形状校验后编码透传。
+  assert.equal((await request("admin_sso_link="+ticket)).headers.get("Location"),"/sso/link?token="+ticket);
+  assert.equal((await request("admin_sso_link=malformed!")).headers.get("Location"),"/login?sso=invalid");
+  assert.equal((await request("noise=1")).headers.get("Location"),"/login");
+});
+test("first-login link completion requires a password session and forwards the one-time token",async()=>{
+  const link="l".repeat(43), complete=(body: unknown, headers: Record<string,string>={})=>post("/api/sso/link/complete",body,headers);
+  const before=upstreamCalls;
+  assert.equal((await complete({link})).status,401,"no session cookie");
+  assert.equal((await complete({link:"short"},auth)).status,400);
+  assert.equal(upstreamCalls,before);
+  const done=await complete({link},auth);
+  assert.equal(done.status,200);
+  assert.deepEqual(await done.json(),{ok:true,linked:true});
+  assert.deepEqual(ssoLinkCompleteBody,{link});
+  // Core 拒绝(令牌过期/不属于当前账号):401 并清本地会话。
+  ssoLinkOutcome="rejected";
+  const rejected=await complete({link},auth);
+  assert.equal(rejected.status,401);
+  assert.ok((rejected.headers.get("Set-Cookie")||"").startsWith(SESSION_COOKIE+"=;"),"clears the session cookie");
+  // Core 未确认 linked:不给模糊成功,按不可用处理。
+  ssoLinkOutcome="bad";
+  assert.equal((await complete({link},auth)).status,503);
+});
+test("login SSO methods degrade to password-only when the admin public config is absent",async()=>{
+  assert.deepEqual(await adminSsoMethods(),[{realmKey:"fixture-realm",connectionKey:"feishu-admin",name:"飞书",icon:"",displayOrder:1}]);
+  ssoPublicConfig={methods:[{realmKey:"fixture-realm",connectionKey:"feishu-admin",name:"飞书",icon:"",displayOrder:1},{realmKey:"broken"}]};
+  assert.equal((await adminSsoMethods()).length,1,"malformed entries are dropped");
+  ssoPublicConfig={methods:"garbage"};
+  assert.deepEqual(await adminSsoMethods(),[]);
+  state="unavailable";
+  assert.deepEqual(await adminSsoMethods(),[],"Core outage leaves the login page password-only");
+  state="ready";
+  const dictionary=JSON.parse(readFileSync(new URL("../src/lib/messages/zh-CN.json",import.meta.url),"utf8")) as Dictionary;
+  assert.equal(renderToString(createElement(AdminSsoButtons,{methods:[],t:dictionary})),"");
+  const html=renderToString(createElement(AdminSsoButtons,{methods:[{realmKey:"fixture-realm",connectionKey:"feishu-admin",name:"飞书",icon:"",displayOrder:1}],t:dictionary}));
+  assert.match(html,/使用 飞书 继续/);
+  assert.match(html,/role="separator"/);
 });
 test("service management accepts the canonical fifty-character key and rejects longer paths before forwarding",async()=>{
   permissions=["platform:service:write"];serviceWritePath="";
@@ -288,9 +419,19 @@ test("i18n BFF normalizes real Core shapes and checks write permission",async()=
 test("auth management preserves the Core super-admin boundary and explicit route whitelist",async()=>{
   permissions=["platform:auth:read","platform:auth:write"];
   assert.equal((await fetch(url+"/api/auth/control/summary",{headers:auth})).status,403);
+  assert.equal((await post("/api/auth/control/connections",{connectionKey:"feishu-admin",driverKey:"feishu-web",entryDomain:"admin"},auth)).status,403);
   adminType=0;const summary=await fetch(url+"/api/auth/control/summary",{headers:auth});assert.equal(summary.status,200);const data=await summary.json();assert.equal(data.identityDomains[0].identityDomainId,"1");assert.equal(data.realms[0].publicConfig,null);
+  // 管理域分区由 Core 行级 entryDomain 决定,BFF 原样透传给分区界面。
+  assert.equal(data.realms[1].realmKey,"admin-fixture");assert.equal(data.realms[1].entryDomain,"admin");assert.equal(data.realms[1].realmId,"2");
+  assert.equal(data.connections[0].connectionKey,"feishu-admin");assert.equal(data.connections[0].entryDomain,"admin");assert.equal(data.connections[0].connectionId,"9");
   assert.equal((await fetch(url+"/api/auth/control/credentials",{headers:auth})).status,404);
   assert.equal((await post("/api/auth/onboarding/sources",{}, {...auth,Origin:"https://evil.example"})).status,403);
+  // 管理域 Connection 创建沿用白名单代理:跨站拒绝,同源请求体(含 runtimeSecret)原样转发。
+  assert.equal((await post("/api/auth/control/connections",{connectionKey:"feishu-admin",driverKey:"feishu-web",entryDomain:"admin",runtimeSecret:{appSecret:"fixture-secret-value"}},{...auth,Origin:"https://evil.example"})).status,403);
+  assert.equal(adminConnectionCreate,undefined);
+  const created=await post("/api/auth/control/connections",{connectionKey:"feishu-admin",driverKey:"feishu-web",displayName:"飞书管理域",entryDomain:"admin",runtimeSecret:{appSecret:"fixture-secret-value"}},auth);
+  assert.equal(created.status,200);
+  assert.deepEqual(adminConnectionCreate,{connectionKey:"feishu-admin",driverKey:"feishu-web",displayName:"飞书管理域",entryDomain:"admin",runtimeSecret:{appSecret:"fixture-secret-value"}});
 });
 
 test("service reads and writes enforce separate permissions",async()=>{

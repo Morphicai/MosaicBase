@@ -12,8 +12,11 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Loader2, Pencil, Plus, RefreshCcw, Search, KeyRound, Ban, UserCheck, Trash2 } from "lucide-react";
+import { Loader2, Pencil, Plus, RefreshCcw, Search, KeyRound, Ban, UserCheck, Trash2, Fingerprint } from "lucide-react";
 import type { AdminUserPage, AdminUserRow, RoleRow } from "@/lib/contracts";
+import type { AdminIdentity } from "@/lib/auth-management";
+
+type SsoConnectionOption = { connectionKey: string; displayName: string; driverKey: string };
 
 type Props = {
   initial: AdminUserPage;
@@ -21,9 +24,10 @@ type Props = {
   isSuperAdmin: boolean;
   currentUserId: string;
   canWrite: boolean;
+  ssoConnections: SsoConnectionOption[] | null;
 };
 
-export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canWrite }: Props) {
+export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canWrite, ssoConnections }: Props) {
   const text = useInterfaceText();
   const locale = useInterfaceLocale();
   const router = useRouter();
@@ -41,6 +45,9 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [ssoFor, setSsoFor] = useState<AdminUserRow | null>(null);
+  const [ssoList, setSsoList] = useState<AdminIdentity[] | null>(null);
+  const [ssoForm, setSsoForm] = useState({ connectionKey: "", issuer: "", subject: "" });
 
   const items = initial.items;
   const empty = useMemo(() => items.length === 0, [items]);
@@ -117,6 +124,44 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
     setEditing(row);
     setEditForm({ fullName: row.fullName || "", email: row.email || "", phoneNum: row.phoneNum || "", roleIds: row.roles.map(role => String(role.id)) });
     setError(""); setNotice("");
+  }
+
+  // ── 管理域 SSO 身份预绑定(仅超管;登记 issuer+subject,首次 SSO 登录命中即绑定) ──
+  async function loadSsoIdentities(userId: string): Promise<AdminIdentity[]> {
+    const rows = await request(`/api/auth/control/admin-identities?userId=${encodeURIComponent(userId)}`);
+    return Array.isArray(rows) ? rows : [];
+  }
+
+  async function openSsoIdentities(row: AdminUserRow) {
+    setError(""); setNotice("");
+    setSsoFor(row); setSsoList(null);
+    setSsoForm({ connectionKey: ssoConnections?.[0]?.connectionKey || "", issuer: "", subject: "" });
+    try { setSsoList(await loadSsoIdentities(String(row.id))); }
+    catch (loadError) { setError(loadError instanceof Error ? loadError.message : text("admin.users.ssoloadfailed")); }
+  }
+
+  async function registerSsoIdentity() {
+    if (!ssoFor) return;
+    setPending("sso-register"); setError("");
+    try {
+      if (!ssoForm.connectionKey || !/^https?:\/\//.test(ssoForm.issuer.trim()) || !ssoForm.subject.trim()) throw new Error(text("admin.users.ssoinvalid"));
+      await request("/api/auth/control/admin-identities", { method: "POST", body: JSON.stringify({ userId: String(ssoFor.id), connectionKey: ssoForm.connectionKey, issuer: ssoForm.issuer.trim(), subject: ssoForm.subject.trim() }) }, "create");
+      setNotice(text("admin.users.ssoregistered"));
+      setSsoForm({ ...ssoForm, issuer: "", subject: "" });
+      setSsoList(await loadSsoIdentities(String(ssoFor.id)));
+    } catch (registerError) { setError(registerError instanceof Error ? registerError.message : text("admin.users.ssoregisterfailed")); }
+    finally { setPending(null); }
+  }
+
+  async function revokeSsoIdentity(identity: AdminIdentity) {
+    if (!ssoFor) return;
+    setPending("sso-revoke:" + identity.adminIdentityId); setError("");
+    try {
+      await request(`/api/auth/control/admin-identities/${encodeURIComponent(identity.adminIdentityId)}/revoke`, { method: "POST", body: "{}" }, "update");
+      setNotice(text("admin.users.ssorevoked"));
+      setSsoList(await loadSsoIdentities(String(ssoFor.id)));
+    } catch (revokeError) { setError(revokeError instanceof Error ? revokeError.message : text("admin.users.ssorevokefailed")); }
+    finally { setPending(null); }
   }
 
   return (
@@ -203,6 +248,11 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
                             <KeyRound className="size-4" />
                           </Button>
                         )}
+                        {isSuperAdmin && !!ssoConnections?.length && row.status === 1 && (
+                          <Button variant="ghost" size="sm" aria-label={text("admin.users.ssoidentities", { value: row.account })} onClick={() => void openSsoIdentities(row)} disabled={pending !== null} title={text("admin.users.ssoidentities")}>
+                            <Fingerprint className="size-4" />
+                          </Button>
+                        )}
                         {canWrite && row.type !== 0 && String(row.id) !== currentUserId && (
                           <Button variant="ghost" size="sm" onClick={event => { deleteTrigger.current = event.currentTarget; setRemoving(row); }} disabled={pending !== null} title={text("admin.ui.delete3")}>
                             <Trash2 className="size-4 text-destructive" />
@@ -284,6 +334,82 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
           <AlertDialogFooter><AlertDialogCancel disabled={!!pending}>{text("admin.ui.cancel")}</AlertDialogCancel><AlertDialogAction variant="destructive" disabled={!!pending} onClick={event => { event.preventDefault(); if (removing) void removeAccount(removing); }}>{text("admin.ui.delete3")}</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={!!ssoFor} onOpenChange={(open) => { if (!open && !pending) { setSsoFor(null); setSsoList(null); } }}>
+        <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{text("admin.users.ssoidentities")}</DialogTitle>
+            <DialogDescription>{text("admin.users.ssoidentitiesfor", { value: ssoFor?.account })}</DialogDescription>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">{text("admin.users.ssodescription")}</p>
+          <div className="rounded-md border overflow-hidden">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{text("admin.users.ssoconnection")}</TableHead>
+                  <TableHead>Issuer / Subject</TableHead>
+                  <TableHead>{text("admin.ui.status")}</TableHead>
+                  <TableHead className="text-right">{text("admin.ui.actions")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {ssoList === null ? (
+                  <TableRow><TableCell colSpan={4} className="py-6 text-center text-muted-foreground"><Loader2 className="inline size-4 animate-spin" /></TableCell></TableRow>
+                ) : ssoList.length === 0 ? (
+                  <TableRow><TableCell colSpan={4} className="py-6 text-center text-muted-foreground">{text("admin.users.ssoempty")}</TableCell></TableRow>
+                ) : ssoList.map((identity) => (
+                  <TableRow key={identity.adminIdentityId}>
+                    <TableCell className="font-medium">{ssoConnections?.find((option) => option.connectionKey === identity.connectionKey)?.displayName || identity.connectionKey || "-"}</TableCell>
+                    <TableCell className="max-w-72">
+                      <span className="block truncate font-mono text-xs" title={identity.issuer}>{identity.issuer}</span>
+                      <span className="block truncate font-mono text-xs text-muted-foreground" title={identity.subject}>{identity.subject}</span>
+                    </TableCell>
+                    <TableCell>
+                      {identity.status === "linked"
+                        ? <Badge variant="default" className="bg-emerald-500/20 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300">{text("admin.users.ssostatuslinked")}{identity.verifiedAt ? ` · ${new Date(identity.verifiedAt).toLocaleDateString(locale)}` : ""}</Badge>
+                        : identity.status === "pending"
+                          ? <Badge variant="secondary">{text("admin.users.ssostatuspending")}</Badge>
+                          : <Badge variant="outline" className="text-destructive">{text("admin.users.ssostatusrevoked")}</Badge>}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {identity.status !== "revoked" && (
+                        <Button variant="ghost" size="sm" onClick={() => void revokeSsoIdentity(identity)} disabled={pending !== null} title={text("admin.users.ssorevoke")}>
+                          <Trash2 className="size-4 text-destructive" />
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          {ssoConnections?.length ? (
+            <div className="space-y-3">
+              <div className="space-y-2">
+                <Label htmlFor="users-manager-sso-connectionKey">{text("admin.users.ssoconnection")}</Label>
+                <Select value={ssoForm.connectionKey} onValueChange={connectionKey => setSsoForm({ ...ssoForm, connectionKey })}>
+                  <SelectTrigger id="users-manager-sso-connectionKey" aria-label={text("admin.users.ssoconnection")}><SelectValue /></SelectTrigger>
+                  <SelectContent position="popper">
+                    {ssoConnections.map((option) => <SelectItem key={option.connectionKey} value={option.connectionKey}>{option.displayName}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2"><Label htmlFor="users-manager-sso-issuer">{text("admin.users.ssoissuer")}</Label><Input id="users-manager-sso-issuer" placeholder="https://open.feishu.cn" value={ssoForm.issuer} onChange={(e) => setSsoForm({ ...ssoForm, issuer: e.target.value })} maxLength={191} /></div>
+              <div className="space-y-2"><Label htmlFor="users-manager-sso-subject">{text("admin.users.ssosubject")}</Label><Input id="users-manager-sso-subject" placeholder="ou_xxxx / union_id" value={ssoForm.subject} onChange={(e) => setSsoForm({ ...ssoForm, subject: e.target.value })} maxLength={191} /></div>
+            </div>
+          ) : (
+            <p role="alert" className="text-sm text-destructive">{text("admin.users.ssonoconnections")}</p>
+          )}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <DialogFooter>
+            <Button variant="outline" disabled={pending !== null} onClick={() => { setSsoFor(null); setSsoList(null); }}>{text("admin.users.close")}</Button>
+            <Button onClick={registerSsoIdentity} disabled={pending !== null || !ssoConnections?.length}>
+              {pending === "sso-register" && <Loader2 className="size-4 animate-spin" />}
+              {text("admin.users.ssoregister")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

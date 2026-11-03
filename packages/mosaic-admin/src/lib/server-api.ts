@@ -103,6 +103,36 @@ export async function handleApi(request: Request, route: string): Promise<Respon
       return json({ ok: true, ...(value.passwordChanged ? { passwordChanged: true } : {}) }, 200, sessionHeader(next, tokenAge(next)));
     }
 
+    // ── 管理域 SSO(登录页公开入口;事务与票据都在 Core,这里只做受控代理) ──
+    if (route === "auth/admin/sso/begin" && method === "POST") {
+      if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
+      assertJson(request);
+      const body = await readBody(request, 4096);
+      onlyFields(body, ["realmKey", "connectionKey"]);
+      const realmKey = typeof body.realmKey === "string" ? body.realmKey : "";
+      const connectionKey = typeof body.connectionKey === "string" ? body.connectionKey : "";
+      // 转发路径由受控字符集拼接,杜绝注入;begin 限流在 Core(按对端地址,admin-app 声明触发)。
+      // P2 统一链:管理端 begin 收敛为统一端点 + applicationKey=admin-app 声明,旧平行端点已删除。
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(realmKey) || !/^[A-Za-z0-9_-]{1,100}$/.test(connectionKey)) throw new CoreError("validation", 400);
+      const value = await core<{ mode?: string; authorizationUrl?: string }>(`auth/realms/${realmKey}/begin`, undefined, "POST", { connectionKey, applicationKey: "admin-app" });
+      if (value?.mode !== "redirect" || typeof value.authorizationUrl !== "string" || !/^https?:\/\//i.test(value.authorizationUrl)) throw new CoreError("unavailable");
+      // 只透传跳转地址;事务 id、过期时间等细节不出 BFF。
+      return json({ authorizationUrl: value.authorizationUrl });
+    }
+    if (route === "sso/link/complete" && method === "POST") {
+      if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
+      assertJson(request);
+      const body = await readBody(request, 4096);
+      onlyFields(body, ["link"]);
+      const token = readToken(request.headers);
+      if (!token) throw new CoreError("unauthenticated", 401);
+      // 绑定要求密码登录的正常会话:改密临时会话在 Core 侧被拒绝(不承认临时凭据绑定身份)。
+      if (typeof body.link !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(body.link)) throw new CoreError("validation", 400);
+      const value = await core<{ linked?: boolean }>("auth/admin/sso/link/complete", token, "POST", { link: body.link });
+      if (value?.linked !== true) throw new CoreError("unavailable");
+      return json({ ok: true, linked: true });
+    }
+
     // ── 需要认证的读路径 ─────────────────────────────────────────────
     const token = readToken(request.headers);
     let user: Awaited<ReturnType<typeof currentAdmin>>;

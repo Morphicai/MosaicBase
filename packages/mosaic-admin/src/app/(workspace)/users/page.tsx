@@ -4,6 +4,7 @@ import { matches } from "@mosaic-base/permission";
 import { dictionary } from "@/lib/dictionary";
 import { requireAdmin, sessionToken } from "@/lib/session";
 import { adminUserList, roleList, CoreError } from "@/lib/core";
+import { adminDomainConnections } from "@/lib/auth-management";
 import { StatusPanel } from "@/components/status-panel";
 import { UsersManager } from "@/components/users-manager";
 
@@ -21,11 +22,14 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
   let data;
   let roles;
+  let ssoConnections: Awaited<ReturnType<typeof adminDomainConnections>> | null = null;
   try {
     const token = (await sessionToken())!;
-    [data, roles] = await Promise.all([
+    [data, roles, ssoConnections] = await Promise.all([
       adminUserList(token, { page, size: 15, account: account || undefined, status }),
       entry.user.perms.some(p => matches(p, "platform:role:read")) ? roleList(token, { page: 1, size: 100 }) : Promise.resolve(null),
+      // 预绑定入口只对超管开放(控制面 RequireSuperAdmin,BFF 同样只放行 type=0)。
+      entry.user.type === 0 ? adminDomainConnections(token) : Promise.resolve(null),
     ]);
   } catch (error) {
     if (error instanceof CoreError && error.kind === "unauthenticated") redirect("/login");
@@ -33,5 +37,5 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   }
 
   const canWrite = entry.user.perms.some(p => matches(p, "platform:user:write"));
-  return <UsersManager initial={data} roles={roles?.items ?? null} currentUserId={entry.user.id} isSuperAdmin={entry.user.type === 0} canWrite={canWrite} />;
+  return <UsersManager initial={data} roles={roles?.items ?? null} currentUserId={entry.user.id} isSuperAdmin={entry.user.type === 0} canWrite={canWrite} ssoConnections={ssoConnections} />;
 }

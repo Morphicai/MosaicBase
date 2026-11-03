@@ -194,6 +194,14 @@ const safeUrl = (value: unknown) => {
         return null;
     }
 };
+const LOGIN_DOMAIN_LINE = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+/** 本地预检登录域名格式,减少无效往返;权威校验仍在 Core 控制面。 */
+function invalidLoginDomainLines(value: unknown): string[] {
+    if (typeof value !== "string" || !value.trim()) return [];
+    return value.split(/[\n,;]+/).map((item) => item.trim()).filter(Boolean).filter((item) => !LOGIN_DOMAIN_LINE.test(item));
+}
+
 function initialValues(manifest: ProviderManifest, source?: Source) {
     let config = { ...source?.config };
     if (manifest.admin?.panelKey === "better-auth-connect")
@@ -217,7 +225,9 @@ function initialValues(manifest: ProviderManifest, source?: Source) {
     return Object.fromEntries(
         (manifest.sourcePublicFields || []).map((field) => [
             field.key,
-            config[field.key] ??
+            (Array.isArray(config[field.key])
+                ? (config[field.key] as unknown[]).join("\n")
+                : config[field.key]) ??
                 field.defaultValue ??
                 (field.type === "boolean" ? false : ""),
         ]),
@@ -251,16 +261,35 @@ export function AuthWorkspaceView({
         [selected, setSelected] = useState<string>(""),
         [details, setDetails] = useState<Record<string, unknown> | null>(null);
     const [realmKey, setRealmKey] = useState(
-        initial.summary.realms[0]?.realmKey || "",
+        initial.summary.realms.find((r) => r.entryDomain !== "admin")
+            ?.realmKey || initial.summary.realms[0]?.realmKey || "",
     );
+    const [adminRealmKey, setAdminRealmKey] = useState(
+        initial.summary.realms.find((r) => r.entryDomain === "admin")
+            ?.realmKey || "",
+    );
+    const [adminPublicMethods, setAdminPublicMethods] = useState<
+            Array<{ connectionKey: string; name: string }>
+        >([]),
+        [adminPublicError, setAdminPublicError] = useState("");
+    const [adminConnection, setAdminConnection] = useState<{
+        kind: string;
+        connectionKey: string;
+        displayName: string;
+        values: Record<string, unknown>;
+    } | null>(null);
     const [project, setProject] = useState<{
         realmKey?: string;
+        /** true = 管理域 Realm(entryDomain admin,回跳指向 Admin 的 /sso/callback)。 */
+        admin?: boolean;
         name: string;
         domain: string;
         redirect: string;
     } | null>(null);
     const [publishing, setPublishing] = useState<{
         connection: AuthConnection;
+        /** true = 发布到管理域 Realm(无默认方式概念,只按 displayOrder 排序)。 */
+        admin?: boolean;
         name: string;
         order: number;
         isDefault: boolean;
@@ -269,6 +298,13 @@ export function AuthWorkspaceView({
         key?: string;
         name: string;
         policy: string;
+    } | null>(null);
+    /** 方式层消费策略编辑器(review 修复 4):loginDomains/ssoEnforced 的唯一写入口。 */
+    const [methodPolicy, setMethodPolicy] = useState<{
+        connectionKey: string;
+        displayName: string;
+        loginDomains: string;
+        ssoEnforced: boolean;
     } | null>(null);
     const [confirm, setConfirm] = useState<{
             title: string;
@@ -382,7 +418,8 @@ export function AuthWorkspaceView({
             credentialRef: s.credentialRef,
         })),
         ...data.summary.connections
-            .filter((c) => !c.integrationId)
+            // 管理域 Connection 在「管理域登录」分区维护,不进 C 端来源列表。
+            .filter((c) => !c.integrationId && c.entryDomain !== "admin")
             .map((c) => ({
                 type: "connection" as const,
                 key: c.connectionKey,
@@ -400,7 +437,41 @@ export function AuthWorkspaceView({
     ];
     const source = sources.find((s) => `${s.type}:${s.key}` === selected);
     const manifest = catalog.find((m) => m.providerKind === sourceForm?.kind);
+    const adminManifest = catalog.find(
+        (m) => m.providerKind === adminConnection?.kind,
+    );
     const realm = data.summary.realms.find((r) => r.realmKey === realmKey);
+    const adminRealms = data.summary.realms.filter(
+        (r) => (r.applicationKey ?? (r.entryDomain === "admin" ? "admin-app" : "client-app")) === "admin-app",
+    );
+    const adminRealm = adminRealms.find((r) => r.realmKey === adminRealmKey);
+    const adminConnections = data.summary.connections.filter(
+        (c) => ((c.applicationKeys?.includes("admin-app") ?? false) || c.entryDomain === "admin") && !c.archivedAt,
+    );
+    // 登录方式总表(三段式之「方式」段):全部未归档方式 + 各自发布目标(Realm → 应用)
+    const allMethods = data.summary.connections.filter(
+        (c) => !c.archivedAt && c.resourceKind !== "test",
+    );
+    const realmAppOf = (realmKey: string) =>
+        data.summary.realms.find((r) => r.realmKey === realmKey)?.applicationKey ||
+        (data.summary.realms.find((r) => r.realmKey === realmKey)?.entryDomain === "admin" ? "admin-app" : "client-app");
+    const loginPolicyOf = (c: AuthConnection) => {
+        const config = (c.publicConfig ?? {}) as { loginDomains?: unknown; ssoEnforced?: unknown };
+        return {
+            loginDomains: Array.isArray(config.loginDomains)
+                ? config.loginDomains.filter((d): d is string => typeof d === "string")
+                : [],
+            ssoEnforced: config.ssoEnforced === true,
+        };
+    };
+    const publishTargetsOf = (connectionId: string) =>
+        data.summary.bindings
+            .filter((b) => b.connectionId === connectionId)
+            .map((b) => {
+                const rk = data.summary.realms.find((r) => r.realmId === b.realmId)?.realmKey || "";
+                return { realmKey: rk, applicationKey: realmAppOf(rk), enabled: b.enabled };
+            })
+            .filter((target) => target.realmKey);
     const settingsMethod = settings?.methods.find(
         (method) => method.methodKey === settings.method,
     );
@@ -428,6 +499,24 @@ export function AuthWorkspaceView({
             alive = false;
         };
     }, [realmKey, data]);
+    useEffect(() => {
+        let alive = true;
+        setAdminPublicError("");
+        setAdminPublicMethods([]);
+        if (adminRealmKey)
+            request<{ methods: typeof adminPublicMethods }>(
+                `realms/${encodeURIComponent(adminRealmKey)}/public-config`,
+            )
+                .then((v) => {
+                    if (alive) setAdminPublicMethods(v.methods);
+                })
+                .catch((e) => {
+                    if (alive) setAdminPublicError(e.message);
+                });
+        return () => {
+            alive = false;
+        };
+    }, [adminRealmKey, data]);
     function openSource(source?: Source) {
         setError("");
         setDetails(null);
@@ -576,7 +665,8 @@ export function AuthWorkspaceView({
             <Tabs defaultValue="sources">
                 <TabsList className="max-w-full">
                     <TabsTrigger value="sources">{t.sources}</TabsTrigger>
-                    <TabsTrigger value="projects">{t.projectLogin}</TabsTrigger>
+                    <TabsTrigger value="methods">{t.methodsTab}</TabsTrigger>
+                    <TabsTrigger value="applications">{t.applicationsTab}</TabsTrigger>
                     <TabsTrigger value="advanced">{t.advanced}</TabsTrigger>
                 </TabsList>
                 <TabsContent value="sources" className="space-y-4">
@@ -880,7 +970,97 @@ export function AuthWorkspaceView({
                         </Card>
                     )}
                 </TabsContent>
-                <TabsContent value="projects" className="space-y-4">
+                <TabsContent value="methods" className="space-y-4">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>{t.methodsTab}</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            {!allMethods.length ? (
+                                <p className="text-sm text-muted-foreground">
+                                    {t.noMethods}
+                                </p>
+                            ) : (
+                                <div className="overflow-x-auto rounded-md border">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>{t.method}</TableHead>
+                                                <TableHead>{t.provider}</TableHead>
+                                                <TableHead>{t.methodPublishTargets}</TableHead>
+                                                <TableHead>{t.methodPolicy}</TableHead>
+                                                <TableHead>{t.status}</TableHead>
+                                                <TableHead>{t.actions}</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {allMethods.map((c) => (
+                                                <TableRow key={c.connectionKey}>
+                                                    <TableCell>
+                                                        <span className="block font-medium">
+                                                            {c.displayName || c.connectionKey}
+                                                        </span>
+                                                        <span className="text-xs text-muted-foreground">
+                                                            {c.connectionKey}
+                                                        </span>
+                                                    </TableCell>
+                                                    <TableCell>{c.driverKey}</TableCell>
+                                                    <TableCell>
+                                                        <div className="flex flex-wrap gap-1">
+                                                            {publishTargetsOf(c.connectionId).map((target) => (
+                                                                <Badge key={target.realmKey} variant={target.enabled ? "default" : "secondary"}>
+                                                                    {target.applicationKey} · {target.realmKey}
+                                                                </Badge>
+                                                            ))}
+                                                        </div>
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        {(() => {
+                                                            const policy = loginPolicyOf(c);
+                                                            return (
+                                                                <div className="flex flex-wrap gap-1">
+                                                                    {policy.loginDomains.map((domain) => (
+                                                                        <Badge key={domain} variant="outline">{domain}</Badge>
+                                                                    ))}
+                                                                    {policy.ssoEnforced ? <Badge variant="destructive">{t.ssoEnforcedBadge}</Badge> : null}
+                                                                    {!policy.loginDomains.length && !policy.ssoEnforced ? (
+                                                                        <span className="text-xs text-muted-foreground">{t.noMethodPolicy}</span>
+                                                                    ) : null}
+                                                                </div>
+                                                            );
+                                                        })()}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <Badge variant={c.enabled ? "default" : "secondary"}>
+                                                            {c.enabled ? t.enabled : t.paused}
+                                                        </Badge>
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            disabled={busy}
+                                                            onClick={() => setMethodPolicy({
+                                                                connectionKey: c.connectionKey,
+                                                                displayName: c.displayName || c.connectionKey,
+                                                                loginDomains: loginPolicyOf(c).loginDomains.join("\n"),
+                                                                ssoEnforced: loginPolicyOf(c).ssoEnforced,
+                                                            })}
+                                                        >
+                                                            {t.editMethodPolicy}
+                                                        </Button>
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+                <TabsContent value="applications" className="space-y-4">
                     <div className="flex flex-wrap gap-2">
                         <Select
                             value={realmKey || undefined}
@@ -893,14 +1073,16 @@ export function AuthWorkspaceView({
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                {data.summary.realms.map((r) => (
-                                    <SelectItem
-                                        key={r.realmKey}
-                                        value={r.realmKey}
-                                    >
-                                        {r.name}
-                                    </SelectItem>
-                                ))}
+                                {data.summary.realms
+                                    .filter((r) => r.entryDomain !== "admin")
+                                    .map((r) => (
+                                        <SelectItem
+                                            key={r.realmKey}
+                                            value={r.realmKey}
+                                        >
+                                            {r.name}
+                                        </SelectItem>
+                                    ))}
                             </SelectContent>
                         </Select>
                         <Button
@@ -961,7 +1143,12 @@ export function AuthWorkspaceView({
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
-                                        {data.summary.connections.map((c) => {
+                                        {data.summary.connections
+                                            .filter(
+                                                (c) =>
+                                                    c.entryDomain !== "admin",
+                                            )
+                                            .map((c) => {
                                             const binding =
                                                 data.summary.bindings.find(
                                                     (b) =>
@@ -1087,6 +1274,347 @@ export function AuthWorkspaceView({
                                 <p role="alert">{publicError}</p>
                             ) : publicMethods.length ? (
                                 publicMethods.map((m) => (
+                                    <Badge
+                                        key={m.connectionKey}
+                                        variant="outline"
+                                        className="mr-2"
+                                    >
+                                        {m.name || m.connectionKey}
+                                    </Badge>
+                                ))
+                            ) : (
+                                <p className="text-sm text-muted-foreground">
+                                    {t.noAvailableLoginMethods}
+                                </p>
+                            )}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+                <TabsContent value="applications" className="space-y-4">
+                    <div className="flex flex-wrap gap-2">
+                        <Select
+                            value={adminRealmKey || undefined}
+                            onValueChange={setAdminRealmKey}
+                        >
+                            <SelectTrigger
+                                className="w-full sm:w-64"
+                                aria-label={t.adminRealm}
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {adminRealms.map((r) => (
+                                    <SelectItem
+                                        key={r.realmKey}
+                                        value={r.realmKey}
+                                    >
+                                        {r.name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <Button
+                            variant="outline"
+                            onClick={() =>
+                                setProject({
+                                    admin: true,
+                                    name: "",
+                                    domain:
+                                        data.summary.identityDomains[0]
+                                            ?.identityDomainId || "",
+                                    redirect: "",
+                                })
+                            }
+                        >
+                            {t.newAdminRealm}
+                        </Button>
+                        {adminRealm && (
+                            <Button
+                                variant="outline"
+                                onClick={() =>
+                                    setProject({
+                                        admin: true,
+                                        realmKey: adminRealm.realmKey,
+                                        name: adminRealm.name,
+                                        domain: adminRealm.identityDomainId,
+                                        redirect: String(
+                                            adminRealm.publicConfig
+                                                ?.completionRedirectUri || "",
+                                        ),
+                                    })
+                                }
+                            >
+                                {t.setReturnURL}
+                            </Button>
+                        )}
+                    </div>
+                    {adminRealm && (
+                        <p className="text-sm text-muted-foreground">
+                            SDK realmKey: <code>{adminRealm.realmKey}</code> ·{" "}
+                            {t.adminCallbackHint}
+                        </p>
+                    )}
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>{t.adminConnections}</CardTitle>
+                            <CardAction>
+                                <Button
+                                    variant="outline"
+                                    disabled={busy || !adminRealm}
+                                    onClick={() => {
+                                        // 管理域对话框不再白名单过滤:OIDC 类供应商全域可选(P2/D6)
+                                        const first = catalog[0];
+                                        setAdminConnection({
+                                            kind: first?.providerKind || "",
+                                            connectionKey: "",
+                                            displayName: "",
+                                            values: first
+                                                ? initialValues(first)
+                                                : {},
+                                        });
+                                    }}
+                                >
+                                    {t.newAdminConnection}
+                                </Button>
+                            </CardAction>
+                        </CardHeader>
+                        <CardContent>
+                            {!adminRealm ? (
+                                <p className="py-6 text-sm text-muted-foreground">
+                                    {t.adminNoRealm}
+                                </p>
+                            ) : (
+                                <div className="overflow-x-auto rounded-md border">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>{t.source}</TableHead>
+                                                <TableHead>
+                                                    {t.status}
+                                                </TableHead>
+                                                <TableHead>
+                                                    {t.configuration}
+                                                </TableHead>
+                                                <TableHead>
+                                                    {t.publication}
+                                                </TableHead>
+                                                <TableHead>
+                                                    {t.actions}
+                                                </TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {adminConnections.map((c) => {
+                                                const binding =
+                                                    data.summary.bindings.find(
+                                                        (b) =>
+                                                            b.realmId ===
+                                                                adminRealm
+                                                                    ?.realmId &&
+                                                            b.connectionId ===
+                                                                c.connectionId,
+                                                    );
+                                                return (
+                                                    <TableRow
+                                                        key={c.connectionKey}
+                                                    >
+                                                        <TableCell>
+                                                            <span className="block font-medium">
+                                                                {c.displayName ||
+                                                                    c.connectionKey}
+                                                            </span>
+                                                            <span className="text-xs text-muted-foreground">
+                                                                {
+                                                                    c.connectionKey
+                                                                }{" "}
+                                                                ·{" "}
+                                                                {c.driverKey}
+                                                            </span>
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            <Badge
+                                                                variant={
+                                                                    c.enabled
+                                                                        ? "default"
+                                                                        : "secondary"
+                                                                }
+                                                            >
+                                                                {c.enabled
+                                                                    ? t.enabled
+                                                                    : t.paused}
+                                                            </Badge>
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            {c.check
+                                                                ?.configuration ||
+                                                                "—"}
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            {binding?.enabled
+                                                                ? `${
+                                                                      binding
+                                                                          .bindingConfig
+                                                                          ?.displayName ||
+                                                                      c.displayName ||
+                                                                      c.connectionKey
+                                                                  } · ${
+                                                                      binding.displayOrder
+                                                                  }`
+                                                                : t.unpublished}
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            <div className="flex flex-wrap gap-2">
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    disabled={
+                                                                        busy
+                                                                    }
+                                                                    onClick={() =>
+                                                                        run(async () => {
+                                                                            setSelected(
+                                                                                `connection:${c.connectionKey}`,
+                                                                            );
+                                                                            setDetails(
+                                                                                await request(
+                                                                                    `onboarding/connections/${c.connectionKey}/check`,
+                                                                                    "POST",
+                                                                                ),
+                                                                            );
+                                                                        })
+                                                                    }
+                                                                >
+                                                                    {t.check}
+                                                                </Button>
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    disabled={
+                                                                        !adminRealm ||
+                                                                        busy ||
+                                                                        !c.enabled ||
+                                                                        c.check
+                                                                            ?.configuration !==
+                                                                            "passed"
+                                                                    }
+                                                                    onClick={() =>
+                                                                        setPublishing(
+                                                                            {
+                                                                                admin: true,
+                                                                                connection:
+                                                                                    c,
+                                                                                name:
+                                                                                    binding
+                                                                                        ?.bindingConfig
+                                                                                        ?.displayName ||
+                                                                                    c.displayName ||
+                                                                                    c.connectionKey,
+                                                                                order:
+                                                                                    binding?.displayOrder ||
+                                                                                    0,
+                                                                                isDefault:
+                                                                                    binding?.isDefault ||
+                                                                                    false,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    {
+                                                                        t.publishSettings
+                                                                    }
+                                                                </Button>
+                                                                {binding?.enabled && (
+                                                                    <Button
+                                                                        size="sm"
+                                                                        variant="ghost"
+                                                                        disabled={
+                                                                            busy
+                                                                        }
+                                                                        onClick={() =>
+                                                                            manage(
+                                                                                t.adminUnpublish,
+                                                                                (
+                                                                                    mode,
+                                                                                ) =>
+                                                                                    request(
+                                                                                        `control/realms/${
+                                                                                            adminRealm!
+                                                                                                .realmKey
+                                                                                        }/connections/${
+                                                                                            c.connectionKey
+                                                                                        }`,
+                                                                                        "POST",
+                                                                                        {
+                                                                                            enabled:
+                                                                                                false,
+                                                                                            sessionAction:
+                                                                                                mode,
+                                                                                        },
+                                                                                    ),
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        {
+                                                                            t.unpublish
+                                                                        }
+                                                                    </Button>
+                                                                )}
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="ghost"
+                                                                    disabled={
+                                                                        busy
+                                                                    }
+                                                                    onClick={() =>
+                                                                        manage(
+                                                                            c.enabled
+                                                                                ? t.pauseLoginMethod
+                                                                                : t.enableLoginMethod,
+                                                                            (
+                                                                                mode,
+                                                                            ) =>
+                                                                                request(
+                                                                                    `control/connections/${c.connectionKey}/status`,
+                                                                                    "POST",
+                                                                                    {
+                                                                                        enabled:
+                                                                                            !c.enabled,
+                                                                                        sessionAction:
+                                                                                            mode,
+                                                                                    },
+                                                                                ),
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    {c.enabled
+                                                                        ? t.pause
+                                                                        : t.enable}
+                                                                </Button>
+                                                            </div>
+                                                        </TableCell>
+                                                    </TableRow>
+                                                );
+                                            })}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+                            )}
+                            {!adminConnections.length && adminRealm && (
+                                <p className="py-6 text-sm text-muted-foreground">
+                                    {t.noAdminConnections}
+                                </p>
+                            )}
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>{t.publicMethodsPreview}</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            {adminPublicError ? (
+                                <p role="alert">{adminPublicError}</p>
+                            ) : adminPublicMethods.length ? (
+                                adminPublicMethods.map((m) => (
                                     <Badge
                                         key={m.connectionKey}
                                         variant="outline"
@@ -1407,9 +1935,12 @@ export function AuthWorkspaceView({
                             onSubmit={(e) => {
                                 e.preventDefault();
                                 void run(async () => {
+                                    // 来源表单只承载协议与凭据字段(P1);登录域名/强制 SSO 属登录方式层,
+                                    // 旧会话中残留的键在此剥离,防止随来源提交被服务端拒收。
+                                    const { loginDomains: _droppedDomains, ssoEnforced: _droppedEnforced, ...policyFree } = sourceForm.values;
                                     const values = Object.fromEntries(
                                         Object.entries(
-                                            sourceForm.values,
+                                            policyFree,
                                         ).filter(
                                             ([, v]) =>
                                                 v !== "" && v !== undefined,
@@ -1566,7 +2097,9 @@ export function AuthWorkspaceView({
                                             "POST",
                                             {
                                                 publicConfig: {
-                                                    ...realm?.publicConfig,
+                                                    ...(project.admin
+                                                        ? adminRealm?.publicConfig
+                                                        : realm?.publicConfig),
                                                     completionRedirectUri:
                                                         project.redirect,
                                                 },
@@ -1577,10 +2110,16 @@ export function AuthWorkspaceView({
                                             realmKey: string;
                                         }>("control/realms", "POST", {
                                             realmKey:
-                                                "project-" +
+                                                (project.admin
+                                                    ? "admin-"
+                                                    : "project-") +
                                                 crypto.randomUUID().slice(0, 8),
                                             name: project.name,
                                             identityDomainId: project.domain,
+                                            // 管理域 Realm 创建时定域,之后不可改;C 端不传(缺省 client)。
+                                            ...(project.admin
+                                                ? { entryDomain: "admin" }
+                                                : {}),
                                             publicConfig: project.redirect
                                                 ? {
                                                       completionRedirectUri:
@@ -1588,7 +2127,9 @@ export function AuthWorkspaceView({
                                                   }
                                                 : {},
                                         });
-                                        setRealmKey(result.realmKey);
+                                        if (project.admin)
+                                            setAdminRealmKey(result.realmKey);
+                                        else setRealmKey(result.realmKey);
                                     }
                                     setProject(null);
                                     await refresh();
@@ -1671,8 +2212,16 @@ export function AuthWorkspaceView({
             >
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>{t.publishToProject}</DialogTitle>
-                        <DialogDescription>{realm?.name}</DialogDescription>
+                        <DialogTitle>
+                            {publishing?.admin
+                                ? t.adminPublishTo
+                                : t.publishToProject}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {publishing?.admin
+                                ? adminRealm?.name
+                                : realm?.name}
+                        </DialogDescription>
                     </DialogHeader>
                     {publishing && (
                         <form
@@ -1680,15 +2229,21 @@ export function AuthWorkspaceView({
                             onSubmit={(e) => {
                                 e.preventDefault();
                                 void run(async () => {
+                                    const targetRealm = publishing.admin
+                                        ? adminRealm
+                                        : realm;
                                     const existing = data.summary.bindings.find(
                                         (b) =>
-                                            b.realmId === realm?.realmId &&
+                                            b.realmId ===
+                                                targetRealm?.realmId &&
                                             b.connectionId ===
                                                 publishing.connection
                                                     .connectionId,
                                     );
                                     await request(
-                                        `control/realms/${realmKey}/connections${
+                                        `control/realms/${
+                                            targetRealm?.realmKey
+                                        }/connections${
                                             existing
                                                 ? "/" +
                                                   publishing.connection
@@ -1749,22 +2304,233 @@ export function AuthWorkspaceView({
                                     })
                                 }
                             />
-                            <label className="flex gap-2 text-sm">
-                                <Checkbox
-                                    disabled={busy}
-                                    checked={publishing.isDefault}
-                                    onCheckedChange={(checked) =>
-                                        setPublishing({
-                                            ...publishing,
-                                            isDefault: checked === true,
-                                        })
-                                    }
-                                />
-                                {t.defaultLoginMethod}
-                            </label>
+                            {!publishing.admin && (
+                                <label className="flex gap-2 text-sm">
+                                    <Checkbox
+                                        disabled={busy}
+                                        checked={publishing.isDefault}
+                                        onCheckedChange={(checked) =>
+                                            setPublishing({
+                                                ...publishing,
+                                                isDefault: checked === true,
+                                            })
+                                        }
+                                    />
+                                    {t.defaultLoginMethod}
+                                </label>
+                            )}
                             {error && <p role="alert">{error}</p>}
                             <DialogFooter>
                                 <Button disabled={busy}>{t.publish}</Button>
+                            </DialogFooter>
+                        </form>
+                    )}
+                </DialogContent>
+            </Dialog>
+            <Dialog
+                open={!!adminConnection}
+                onOpenChange={(open) => {
+                    if (!open && !busy) setAdminConnection(null);
+                }}
+            >
+                <DialogContent className="max-h-[85vh] overflow-y-auto w-[min(92vw,42rem)]">
+                    <DialogHeader>
+                        <DialogTitle>{t.newAdminConnection}</DialogTitle>
+                        <DialogDescription>
+                            {t.adminConnectionDescription}
+                        </DialogDescription>
+                    </DialogHeader>
+                    {adminConnection && (
+                        <form
+                            className="space-y-4"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                void run(async () => {
+                                    const m = catalog.find(
+                                        (x) =>
+                                            x.providerKind ===
+                                            adminConnection.kind,
+                                    );
+                                    if (!m)
+                                        throw new Error(t.actionFailed);
+                                    if (
+                                        !/^[a-z][a-z0-9-]{0,63}$/.test(
+                                            adminConnection.connectionKey,
+                                        )
+                                    )
+                                        throw new Error(t.invalidConnectionKey);
+                                    const values = Object.fromEntries(
+                                        Object.entries(
+                                            adminConnection.values,
+                                        ).filter(
+                                            ([, v]) =>
+                                                v !== "" && v !== undefined,
+                                        ),
+                                    );
+                                    // 密钥字段进 runtimeSecret,其余进 publicConfig;域固定为 admin。
+                                    const secretKeys = new Set(
+                                        (m.runtimeSecretFields || []).map(
+                                            (f) => f.key,
+                                        ),
+                                    );
+                                    const publicConfig: Record<
+                                        string,
+                                        unknown
+                                    > = {};
+                                    const runtimeSecret: Record<string, string> =
+                                        {};
+                                    for (const [k, v] of Object.entries(
+                                        values,
+                                    )) {
+                                        if (secretKeys.has(k)) {
+                                            if (typeof v === "string")
+                                                runtimeSecret[k] = v;
+                                        } else publicConfig[k] = v;
+                                    }
+                                    // D9：方式不持标量归属——先创建方式，再发布（绑定）到管理端应用入口。
+                                    const created = await request<{
+                                        connectionId: string;
+                                    }>(
+                                        "control/connections",
+                                        "POST",
+                                        {
+                                            connectionKey:
+                                                adminConnection.connectionKey,
+                                            driverKey: m.driverKey,
+                                            displayName:
+                                                adminConnection.displayName,
+                                            ...(Object.keys(publicConfig)
+                                                .length
+                                                ? { publicConfig }
+                                                : {}),
+                                            ...(Object.keys(runtimeSecret)
+                                                .length
+                                                ? { runtimeSecret }
+                                                : {}),
+                                        },
+                                    );
+                                    if (adminRealmKey)
+                                        await request(
+                                            `control/realms/${encodeURIComponent(adminRealmKey)}/connections`,
+                                            "POST",
+                                            {
+                                                connectionId:
+                                                    created.connectionId,
+                                                enabled: true,
+                                                isDefault: true,
+                                            },
+                                        );
+                                    setAdminConnection(null);
+                                    await refresh();
+                                });
+                            }}
+                        >
+                            <Label>{t.provider}</Label>
+                            <Select
+                                disabled={busy}
+                                value={adminConnection.kind}
+                                onValueChange={(kind) => {
+                                    const m = catalog.find(
+                                        (x) => x.providerKind === kind,
+                                    )!;
+                                    setAdminConnection({
+                                        ...adminConnection,
+                                        kind,
+                                        values: initialValues(m),
+                                    });
+                                }}
+                            >
+                                <SelectTrigger aria-label={t.provider}>
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {catalog
+                                        .map((m) => (
+                                            <SelectItem
+                                                key={m.providerKind}
+                                                value={m.providerKind}
+                                            >
+                                                {m.displayName || m.providerKind}
+                                            </SelectItem>
+                                        ))}
+                                </SelectContent>
+                            </Select>
+                            <div className="space-y-2">
+                                <Label htmlFor="admin-connection-key">
+                                    {t.connectionKeyLabel}
+                                </Label>
+                                <Input
+                                    id="admin-connection-key"
+                                    disabled={busy}
+                                    required
+                                    maxLength={64}
+                                    value={adminConnection.connectionKey}
+                                    onChange={(e) =>
+                                        setAdminConnection({
+                                            ...adminConnection,
+                                            connectionKey: e.target.value,
+                                        })
+                                    }
+                                />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="admin-connection-name">
+                                    {t.sourceName}
+                                </Label>
+                                <Input
+                                    id="admin-connection-name"
+                                    disabled={busy}
+                                    maxLength={100}
+                                    value={adminConnection.displayName}
+                                    onChange={(e) =>
+                                        setAdminConnection({
+                                            ...adminConnection,
+                                            displayName: e.target.value,
+                                        })
+                                    }
+                                />
+                            </div>
+                            {adminManifest && (
+                                <ProviderFields
+                                    disabled={busy}
+                                    fields={[
+                                        ...(adminManifest.sourcePublicFields ||
+                                            []),
+                                        ...(adminManifest.runtimeSecretFields ||
+                                            []),
+                                    ]}
+                                    values={adminConnection.values}
+                                    change={(key, value) =>
+                                        setAdminConnection({
+                                            ...adminConnection,
+                                            values: {
+                                                ...adminConnection.values,
+                                                [key]: value,
+                                            },
+                                        })
+                                    }
+                                />
+                            )}
+                            {error && (
+                                <p
+                                    role="alert"
+                                    className="text-sm text-destructive"
+                                >
+                                    {error}
+                                </p>
+                            )}
+                            <DialogFooter>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={busy}
+                                    onClick={() => setAdminConnection(null)}
+                                >
+                                    {t.cancel}
+                                </Button>
+                                <Button disabled={busy}>
+                                    {t.createConnection}
+                                </Button>
                             </DialogFooter>
                         </form>
                     )}
@@ -1862,6 +2628,102 @@ export function AuthWorkspaceView({
                             )}
                             {error && <p role="alert">{error}</p>}
                             <DialogFooter>
+                                <Button disabled={busy}>{t.save}</Button>
+                            </DialogFooter>
+                        </form>
+                    )}
+                </DialogContent>
+            </Dialog>
+            <Dialog
+                open={!!methodPolicy}
+                onOpenChange={(open) => !open && !busy && setMethodPolicy(null)}
+            >
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{t.editMethodPolicy}</DialogTitle>
+                        <DialogDescription>
+                            {t.methodPolicyDescription}
+                        </DialogDescription>
+                    </DialogHeader>
+                    {methodPolicy && (
+                        <form
+                            className="space-y-4"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                void run(async () => {
+                                    // 合并语义(review 修复 2):只提交策略键,协议键漏发保留。
+                                    const invalid = invalidLoginDomainLines(methodPolicy.loginDomains);
+                                    if (invalid.length) {
+                                        throw new Error(
+                                            t.invalidLoginDomains + ": " + invalid.join(", "),
+                                        );
+                                    }
+                                    const loginDomains = methodPolicy.loginDomains
+                                        .split(/[\n,;]+/)
+                                        .map((line) => line.trim().toLowerCase())
+                                        .filter(Boolean);
+                                    await request(
+                                        `control/connections/${methodPolicy.connectionKey}/configuration`,
+                                        "POST",
+                                        {
+                                            publicConfig: {
+                                                loginDomains,
+                                                ssoEnforced: methodPolicy.ssoEnforced,
+                                            },
+                                        },
+                                    );
+                                    setMethodPolicy(null);
+                                    await refresh();
+                                });
+                            }}
+                        >
+                            <div className="space-y-2">
+                                <Label htmlFor="method-policy-domains">
+                                    {t.loginDomainsField}
+                                </Label>
+                                <Textarea
+                                    disabled={busy}
+                                    id="method-policy-domains"
+                                    rows={4}
+                                    placeholder="corp.com"
+                                    value={methodPolicy.loginDomains}
+                                    onChange={(e) =>
+                                        setMethodPolicy({
+                                            ...methodPolicy,
+                                            loginDomains: e.target.value,
+                                        })
+                                    }
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    {t.methodPolicyHint}
+                                </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <Checkbox
+                                    disabled={busy}
+                                    id="method-policy-enforced"
+                                    checked={methodPolicy.ssoEnforced}
+                                    onCheckedChange={(checked) =>
+                                        setMethodPolicy({
+                                            ...methodPolicy,
+                                            ssoEnforced: checked === true,
+                                        })
+                                    }
+                                />
+                                <Label htmlFor="method-policy-enforced">
+                                    {t.ssoEnforcedField}
+                                </Label>
+                            </div>
+                            {error && <p role="alert">{error}</p>}
+                            <DialogFooter>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={busy}
+                                    onClick={() => setMethodPolicy(null)}
+                                >
+                                    {t.cancel}
+                                </Button>
                                 <Button disabled={busy}>{t.save}</Button>
                             </DialogFooter>
                         </form>
