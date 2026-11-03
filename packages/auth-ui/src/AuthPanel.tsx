@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, FormEvent, ChangeEvent, ReactNode } from "react";
-import type { AuthChallengeSchema, AuthError, AuthFormField, AuthFormSchema, AuthMethod, AuthUser, IdentifierKind } from "@mosaic-base/auth-sdk";
+import type { AuthChallengeSchema, AuthError, AuthFormField, AuthFormSchema, AuthLoginDiscovery, AuthMethod, AuthUser, IdentifierKind } from "@mosaic-base/auth-sdk";
 import { QRCodeSVG } from "qrcode.react";
 import { CustomLogin } from "./CustomLogin";
 import { useAuth } from "./AuthProvider";
@@ -25,6 +25,8 @@ export interface AuthPanelProps {
   slots?: { header?: ReactNode; beforeForm?: ReactNode; afterForm?: ReactNode; footer?: ReactNode };
   title?: string;
   initialMode?: "login" | "register";
+  /** Identifier-first entry: ask for an email first and route known enterprise domains to their SSO. */
+  identifierFirst?: boolean;
   onSuccess?: (user: AuthUser) => void;
   onRedirect?: (url: string) => void;
   fieldRenderers?: Record<string, (field: AuthFormField, value: unknown, onChange: (value: unknown) => void, context: AuthFieldRenderContext) => ReactNode>;
@@ -37,7 +39,7 @@ const fieldStyle = field;
 const primary: CSSProperties = { ...field, border: "none", background: "var(--auth-accent-color)", color: "var(--auth-background-color)", fontWeight: 650, cursor: "pointer", marginTop: 8 };
 const secondary: CSSProperties = { ...field, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 12, overflowWrap: "anywhere" };
 const label: CSSProperties = { display: "block", marginBottom: 6, fontSize: 13, fontWeight: 600 };
-export function AuthPanel({ className, style, appearance, renderMethodIcon, connectionKey, slots = {}, title = "Sign in", initialMode = "login", onSuccess, onRedirect, fieldRenderers = {}, renderField }: AuthPanelProps) {
+export function AuthPanel({ className, style, appearance, renderMethodIcon, connectionKey, slots = {}, title = "Sign in", initialMode = "login", identifierFirst = false, onSuccess, onRedirect, fieldRenderers = {}, renderField }: AuthPanelProps) {
   const { client, loginUi, state, config, configError, loadingConfig, reloadConfig } = useAuth();
   const formId = useId();
   const [mode, setMode] = useState<"login" | "register">(initialMode);
@@ -54,6 +56,9 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
   const [formValues, setFormValues] = useState<Record<string, unknown>>({});
   const [clock, setClock] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  const [discovery, setDiscovery] = useState<AuthLoginDiscovery | null>(null);
+  const [discoveryChecked, setDiscoveryChecked] = useState(false);
+  const [discovering, setDiscovering] = useState(false);
   const selectionRevision = useRef(0);
   const methodChoices = useRef<HTMLDivElement>(null);
 
@@ -109,10 +114,11 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
     if (authError.code === "method_unavailable" || authError.status === 404) await reloadConfig();
   };
 
-  const startRedirect = async (connectionKey: string) => {
+  const startRedirect = async (connectionKey: string, realmKey?: string) => {
     if (!client) return;
     setBusy(true); setError(null);
-    const result = await client.begin({ connectionKey });
+    // realmKey 来自服务端发现应答(跨 Realm 企业 SSO);缺省走本入口 Realm。
+    const result = await client.begin({ connectionKey, ...(realmKey ? { realmKey } : {}) });
     if (result.error) {
       setError(result.error.message);
       await refreshIfUnavailable(result.error);
@@ -127,6 +133,26 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
     if (onRedirect) onRedirect(result.data.authorizationUrl);
     else window.location.assign(result.data.authorizationUrl);
   };
+
+  /** 标识符优先发现:服务端只按域名配置应答,本地不缓存、不推断任何路由结论。 */
+  const runDiscovery = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!client || !identifier.trim() || discovering) return;
+    setDiscovering(true); setError(null);
+    const result = await client.discover(identifier.trim());
+    setDiscovering(false);
+    if (result.error) { setError(result.error.message); return; }
+    setDiscovery(result.data); setDiscoveryChecked(true);
+    // enforced 域名:入口层只提供企业 IdP 路由,直接发起跳转,不展示本地凭据表单。
+    if (result.data.mode === "sso" && result.data.enforced === true) await startRedirect(result.data.connectionKey!, result.data.realmKey);
+  };
+
+  const resetDiscovery = () => {
+    setDiscovery(null); setDiscoveryChecked(false); setError(null); setNotice(null);
+  };
+
+  const enforcedSsoRoute = discovery?.mode === "sso" && discovery.enforced === true;
+  const showMethodList = !identifierFirst || (discoveryChecked && !enforcedSsoRoute);
 
   const submitForm = async (event: FormEvent) => {
     event.preventDefault();
@@ -327,7 +353,17 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
         <p>No sign-in methods are enabled for this project.</p>
         <button type="button" onClick={() => { void reloadConfig(); }}>Check again</button>
       </div>}
-      {!configError && contentMethods.length > 0 && <div ref={methodChoices} role="tablist" aria-label="Sign-in methods" className="auth-method-tabs" onKeyDown={event => {
+      {identifierFirst && !discoveryChecked && <form onSubmit={event => { void runDiscovery(event); }} aria-label="Email sign-in lookup">
+        <label htmlFor={`${formId}-lookup`} style={{ ...label, marginTop: 12 }}>Email</label>
+        <input id={`${formId}-lookup`} type="email" value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="email" style={field} required disabled={discovering} />
+        <button type="submit" style={primary} disabled={busy || discovering || !client}>{discovering ? "Please wait…" : "Continue"}</button>
+      </form>}
+      {identifierFirst && discoveryChecked && <div style={{ margin: "12px 0" }}>
+        {discovery?.mode === "sso" && <p role="status" style={{ color: "var(--auth-accent-color)", fontSize: 14, margin: "0 0 6px" }}>Enterprise sign-in: {discovery.displayName}</p>}
+        {discovery?.mode === "sso" && !discovery.enforced && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void startRedirect(discovery.connectionKey!, discovery.realmKey); }}>Continue with {discovery.displayName}</button>}
+        <button type="button" style={{ border: 0, background: "transparent", color: "var(--auth-accent-color)", cursor: "pointer", padding: 0, fontSize: 13 }} onClick={resetDiscovery}>Use a different email</button>
+      </div>}
+      {!configError && showMethodList && contentMethods.length > 0 && <div ref={methodChoices} role="tablist" aria-label="Sign-in methods" className="auth-method-tabs" onKeyDown={event => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
         const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)'));
         if (!tabs.length) return;
@@ -339,8 +375,8 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
           {method.name}
         </button>)}
       </div>}
-      {!configError && selectionMissing && <p role="status">The selected sign-in method is no longer available. Choose another method to continue.</p>}
-      {!configError && selectedMethod && <div role="tabpanel" id={`${formId}-panel`} aria-labelledby={selectedTabId} className="auth-method-content">
+      {!configError && showMethodList && selectionMissing && <p role="status">The selected sign-in method is no longer available. Choose another method to continue.</p>}
+      {!configError && showMethodList && selectedMethod && <div role="tabpanel" id={`${formId}-panel`} aria-labelledby={selectedTabId} className="auth-method-content">
         {selectedMethod?.mode === "form" && selectedMethod.challenge !== undefined && !formTransactionId && <button type="button" style={primary} disabled={busy || !client} onClick={() => { void startChallenge(); }}>Start {selectedMethod.name}</button>}
         {formChallenge && <div aria-live="polite">
           {formChallenge.kind === "qrcode" && formChallenge.payload && !activeSchema?.fields.some(field => field.type === "qrcode") && <QRCodeSVG value={formChallenge.payload} title="Scan to sign in" size={192} marginSize={4} />}
@@ -376,7 +412,7 @@ export function AuthPanel({ className, style, appearance, renderMethodIcon, conn
         </button>}
       </div>}
       {slots.afterForm}
-      {!configError && redirectMethods.length > 0 && <>
+      {!configError && showMethodList && redirectMethods.length > 0 && <>
         {contentMethods.length > 0 && <div className="auth-method-divider"><span>or continue with</span></div>}
         <div role="group" aria-label="Other sign-in methods" className="auth-social-methods">
           {redirectMethods.map(method => <button key={method.connectionKey} type="button" className="auth-social-button" data-auth-connection={method.connectionKey} data-testid={`auth-redirect-${method.connectionKey}`} aria-label={`Continue with ${method.name}`} title={method.name} disabled={busy || !client} onClick={() => { void startRedirect(method.connectionKey); }}>

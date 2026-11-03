@@ -21,6 +21,7 @@ function AuthPageInner() {
         appearance={{ theme: 'system' }}
         title={`Welcome to ${BRAND_NAME}`}
         initialMode={mode}
+        identifierFirst
         onSuccess={() => { window.location.assign(returnTo); }}
         onRedirect={(authorizationUrl) => {
           window.sessionStorage.setItem('optimus:auth:return-to', returnTo);

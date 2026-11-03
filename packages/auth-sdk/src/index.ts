@@ -9,7 +9,7 @@ export type { renewServerSession, SessionHandoff } from './server-session';
 export type {
   AuthLoginMode, AuthCustomUiDescriptor, AuthAdapterResponse,
   AuthClientOptions, AuthError, AuthEvent, AuthHttpRequest, AuthHttpTransport,
-  AuthInvalidationChannel, AuthMethod, AuthPublicConfig, AuthResult, AuthState,
+  AuthInvalidationChannel, AuthLoginDiscovery, AuthMethod, AuthPublicConfig, AuthResult, AuthState,
   AuthStateListener, AuthStatus, AuthUser, AccountIdentifierSummary, ContactIdentifierKind, IdentifierKind, PasswordPolicy,
   PasswordSignInInput, RegistrationInput, AuthFormSchema, AuthFormField, AuthChallengeSchema, AuthChallengeListener,
 } from "./types";

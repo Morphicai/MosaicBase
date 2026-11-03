@@ -1,5 +1,5 @@
 import {
-  AuthClientOptions, AuthError, AuthEvent, AuthHttpRequest, AuthHttpTransport, AuthMethod, AuthPublicConfig,
+  AuthClientOptions, AuthError, AuthEvent, AuthHttpRequest, AuthHttpTransport, AuthLoginDiscovery, AuthMethod, AuthPublicConfig,
   AuthResult, AuthState, AuthStateListener, AuthUser, PasswordSignInInput, RegistrationInput, AuthChallengeSchema, AuthChallengeListener, AuthAdapterResponse, AuthCustomUiDescriptor,
   AccountIdentifierSummary, ContactIdentifierKind,
 } from "./types";
@@ -84,10 +84,38 @@ export class AuthClient {
     return success(config);
   }
 
-  async begin(input: { kind?: AuthMethod["kind"]; connectionKey?: string; operation?: "signIn" | "signUp" | "resetPassword" } = {}): Promise<AuthResult<{ mode: AuthMethod["mode"]; transactionId: string; authorizationUrl?: string; ui?: AuthCustomUiDescriptor; form?: import("./types").AuthFormSchema; challenge?: AuthChallengeSchema }>> {
+  /**
+   * 标识符优先登录发现:按邮箱域名把登录路由到企业身份源(命中即应跳转到 IdP)。
+   * 服务端应答只取决于域名配置;本方法只校验形状,不缓存任何路由结论。
+   */
+  async discover(input: { identifier: string } | string): Promise<AuthResult<AuthLoginDiscovery>> {
+    const identifier = typeof input === "string" ? input : input?.identifier;
+    if (typeof identifier !== "string" || !identifier.trim()) {
+      return failure({ code: "invalid_request", message: "A sign-in identifier is required", status: null, retryable: false });
+    }
+    const result = await this.options.transport.request<AuthLoginDiscovery>({ method: "POST", path: "/auth/discover", body: { identifier: identifier.trim() }, noStore: true });
+    if (result.error) return result;
+    const data = result.data;
+    if (!data || !["default", "sso"].includes(data.mode) ||
+        data.mode === "sso" && (typeof data.realmKey !== "string" || typeof data.connectionKey !== "string" ||
+            typeof data.displayName !== "string" || typeof data.enforced !== "boolean")) {
+      return failure(invalidResponse("Discovery response is invalid"));
+    }
+    return success(data);
+  }
+
+  async begin(input: { kind?: AuthMethod["kind"]; connectionKey?: string; operation?: "signIn" | "signUp" | "resetPassword"; realmKey?: string } = {}): Promise<AuthResult<{ mode: AuthMethod["mode"]; transactionId: string; authorizationUrl?: string; ui?: AuthCustomUiDescriptor; form?: import("./types").AuthFormSchema; challenge?: AuthChallengeSchema }>> {
+    const operation = input.operation || 'signIn';
+    // 发现路由的跨 Realm SSO:realmKey 来自服务端发现应答,方法存在性由服务端发布关系判定,
+    // 不做本地 config 校验(目标 Realm 的方法本就不在本入口公开配置里)。
+    if (input.realmKey && input.realmKey !== this.options.realmKey) {
+      if (!input.connectionKey) return failure({ code: 'invalid_request', message: 'A connection key is required for a cross-realm sign-in route', status: null, retryable: false });
+      const routed = await this.beginConnection(input.connectionKey, input.operation, input.realmKey);
+      if (routed.error) return routed;
+      return success({ mode: routed.data.mode, transactionId: routed.data.transactionId, authorizationUrl: routed.data.authorizationUrl, ui: routed.data.ui, form: routed.data.form, challenge: routed.data.challenge });
+    }
     const method = await this.selectMethod(input.kind, undefined, input.connectionKey);
     if (method.error) return failure(method.error);
-    const operation = input.operation || 'signIn';
     if (operation !== 'signIn' && !method.data.form?.operations?.includes(operation)) return failure({ code: 'operation_unavailable', message: 'This sign-in method does not support the requested operation', status: null, retryable: false });
     const result = await this.beginConnection(method.data.connectionKey, input.operation);
     if (result.error) return result;
@@ -288,9 +316,9 @@ export class AuthClient {
     return success({ success: true });
   }
 
-  private async beginConnection(connectionKey: string, operation?: "signIn" | "signUp" | "resetPassword"): Promise<AuthResult<BeginResponse>> {
+  private async beginConnection(connectionKey: string, operation?: "signIn" | "signUp" | "resetPassword", realmKey?: string): Promise<AuthResult<BeginResponse>> {
     if (this.disposed) return failure(invalidResponse("Auth client has been disposed"));
-    const result = await this.options.transport.request<BeginResponse>({ method: "POST", path: `/auth/realms/${encodeURIComponent(this.options.realmKey)}/begin`,
+    const result = await this.options.transport.request<BeginResponse>({ method: "POST", path: `/auth/realms/${encodeURIComponent(realmKey || this.options.realmKey)}/begin`,
       body: { connectionKey, ...(operation ? { operation } : {}) }, noStore: true });
     if (this.disposed) {
       if (!result.error && result.data?.transactionToken) await this.options.transport.request({ method: "POST", path: `/auth/transactions/${encodeURIComponent(result.data.transactionId)}/cancel`, body: { transactionToken: result.data.transactionToken }, noStore: true });

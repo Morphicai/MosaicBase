@@ -22,6 +22,24 @@ test('unspecified login honors the Realm default while explicit path and kind re
   assert.deepEqual(selected, ['preferred', 'first', 'first']); client.dispose();
 });
 
+test('discovery routes honor the served realmKey and begin against that realm (cross-realm SSO)', async () => {
+  const paths: string[] = [];
+  const client = createAuthClient({ realmKey, initialConfig: { realmKey, name: 'Shop', version: 'default', defaultConnectionKey: 'first', methods: [
+    { connectionKey: 'first', kind: 'google', slug: 'google', name: 'Google', icon: 'google', displayOrder: 0, mode: 'redirect' },
+  ] }, transport: { request: async <T>(request: AuthHttpRequest) => {
+    paths.push(request.path);
+    return ok({ transactionId: 'tx-routed', mode: 'redirect', authorizationUrl: 'https://supplier.example/authorize' }) as AuthResult<T>;
+  } } });
+  // 发现应答的 realmKey 与本入口 Realm 不同:begin 必须打到目标 Realm,且不查本地 config
+  const routed = await client.begin({ connectionKey: 'corp-idp', realmKey: 'corp-app' });
+  assert.equal(routed.error, null);
+  // 同 Realm 声明仍走本入口 Realm
+  const same = await client.begin({ connectionKey: 'first', realmKey });
+  assert.equal(same.error, null);
+  assert.deepEqual(paths, ['/auth/realms/corp-app/begin', '/auth/realms/shop/begin']);
+  client.dispose();
+});
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });
@@ -438,4 +456,28 @@ test("a component-ready notification cannot authenticate without a verified plat
   client.onAuthStateChange(event => events.push(event)); await client.begin({ connectionKey: "custom" });
   assert.equal((await client.finish({ transactionId: "tx", completionTicket: "ticket" })).error?.code, "invalid_response");
   assert.equal(client.getState().user, null); assert.equal(events.includes("SIGNED_IN"), false);
+});
+
+test('discovery routes an enterprise domain and validates the response shape', async () => {
+  const requests: AuthHttpRequest[] = [];
+  const client = createAuthClient({ realmKey, transport: { request: async <T>(request: AuthHttpRequest) => {
+    requests.push(request);
+    return ok({ mode: 'sso', realmKey: 'app', connectionKey: 'corp-idp', displayName: 'Corp SSO', enforced: true }) as AuthResult<T>;
+  } } });
+  const result = await client.discover('alice@corp.com');
+  assert.equal(result.error, null);
+  assert.deepEqual(result.data, { mode: 'sso', realmKey: 'app', connectionKey: 'corp-idp', displayName: 'Corp SSO', enforced: true });
+  assert.deepEqual(requests.map(({ method, path, noStore }) => ({ method, path, noStore })), [{ method: 'POST', path: '/auth/discover', noStore: true }]);
+  // 字符串入参等价
+  assert.equal((await client.discover('bob@corp.com')).error, null);
+  client.dispose();
+});
+
+test('discovery rejects malformed responses and blank identifiers client-side', async () => {
+  const client = createAuthClient({ realmKey, transport: { request: async <T>() => ok({ mode: 'sso', connectionKey: 'x' }) as AuthResult<T> } });
+  const malformed = await client.discover('alice@corp.com');
+  assert.equal(malformed.error?.code, 'invalid_response');
+  const blank = await client.discover('   ');
+  assert.equal(blank.error?.code, 'invalid_request');
+  client.dispose();
 });

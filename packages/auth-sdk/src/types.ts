@@ -81,6 +81,19 @@ export interface AuthPublicConfig {
   methods: AuthMethod[];
 }
 
+/**
+ * 标识符优先登录发现:按邮箱域名路由到企业身份源。
+ * mode=default 表示走该入口现有登录方式;sso 应答只含路由所需的展示字段,
+ * 绝不包含账号存在性信号。
+ */
+export interface AuthLoginDiscovery {
+  mode: "default" | "sso";
+  realmKey?: string;
+  connectionKey?: string;
+  displayName?: string;
+  enforced?: boolean;
+}
+
 export interface AuthHttpRequest {
   method: "GET" | "POST";
   path: string;
