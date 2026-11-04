@@ -92,6 +92,18 @@ export class AuthProviderSourceService {
         } catch (error) { return { configuration: "failed", signIn: "unavailable", reasonCode: error instanceof Error ? error.message : "source_unavailable" }; }
     }
 
+    /**
+     * methodKind 创建期推导(D9  live 验收加固):非集成来源且运行时方法种类唯一的 Driver
+     * (feishu-web 等)可以唯一确定 methodKind;不推导则方式永远发布不了(绑定期才报
+     * 「无公开方法描述符」,创建期无任何提示)。多方法 Driver 返回 null,由调用方显式指定。
+     */
+    defaultMethodKindForDriver(driverKey: string): string | null {
+        const kinds = new Set(this.catalog.list()
+            .filter((item) => item.driverKey === driverKey && item.sourceKind !== "integration")
+            .flatMap((item) => Object.values(item.runtimeMethods || {}).map((method) => method.methodKind)));
+        return kinds.size === 1 ? [...kinds][0]! : null;
+    }
+
     async describePublicMethod(row: AuthConnectionEntity, source: AuthProviderConnection): Promise<ProviderPublicMethod | null> {
         const integration = row.integrationId ? await this.integrations.findOne({ where: { integrationId: row.integrationId } }) : null;
         const candidates = this.catalog.list().filter(item => item.driverKey === row.driverKey && item.sourceKind !== 'integration' &&

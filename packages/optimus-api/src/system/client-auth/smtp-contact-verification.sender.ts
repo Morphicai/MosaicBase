@@ -60,9 +60,13 @@ export class SmtpContactVerificationSender implements ContactVerificationSender,
         const port = Number(this.value("AUTH_EMAIL_SMTP_PORT"));
         if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ServiceUnavailableException("SMTP configuration is invalid");
         const secure = this.value("AUTH_EMAIL_SMTP_SECURE") === "true" || port === 465;
+        // requireTLS 默认跟随 secure(非加密连接强制 STARTTLS 防降级);本地邮件沙箱(Mailpit 等)
+        // 不支持 TLS,用 AUTH_EMAIL_SMTP_REQUIRE_TLS=false 显式豁免——只在运维显式声明时放宽。
+        const requireTLSOverride = this.value("AUTH_EMAIL_SMTP_REQUIRE_TLS");
+        const requireTLS = requireTLSOverride === undefined ? !secure : requireTLSOverride === "true";
         const transporter = nodemailer.createTransport({
             host: this.value("AUTH_EMAIL_SMTP_HOST"), port, secure,
-            requireTLS: !secure,
+            requireTLS,
             disableFileAccess: true,
             disableUrlAccess: true,
             auth: { user: this.value("AUTH_EMAIL_SMTP_USER"), pass: this.value("AUTH_EMAIL_SMTP_PASSWORD") },

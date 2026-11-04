@@ -143,7 +143,9 @@ export class AuthControlPlaneService {
         if (!this.providerRegistry.has(dto.driverKey)) {
             throw new BadRequestException(`Auth Driver 未在当前部署注册: ${dto.driverKey}`);
         }
-        const methodKind = dto.driverKey === "local-password" ? AuthMethodKind.PASSWORD : dto.methodKind ?? (dto.driverKey === "generic-oidc" ? AuthMethodKind.FEDERATED : null);
+        // methodKind 解析顺序:内置密码 > 调用方显式指定 > generic-oidc 缺省 federated >
+        // 按 Driver 清单唯一推导(feishu-web 等单方法 Driver;推导不出才为 null,绑定期再拦)。
+        const methodKind = dto.driverKey === "local-password" ? AuthMethodKind.PASSWORD : dto.methodKind ?? (dto.driverKey === "generic-oidc" ? AuthMethodKind.FEDERATED : this.sources.defaultMethodKindForDriver(dto.driverKey));
         if (methodKind !== null && (typeof methodKind !== 'string' || !/^[a-zA-Z0-9._:-]{1,32}$/.test(methodKind))) throw new BadRequestException('Invalid adapter method kind');
         if (dto.methodKind && dto.methodKind !== methodKind) throw new BadRequestException("Auth methodKind 与 Driver 不匹配");
         const integration = dto.integrationId ? await this.connections.manager.getRepository(AuthProviderIntegrationEntity).findOne({ where: { integrationId: dto.integrationId } }) : null;

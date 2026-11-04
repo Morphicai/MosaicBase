@@ -35,6 +35,23 @@ describe("Contact verification delivery readiness", () => {
             expect(sent[1].text).toContain("unbind");
             expect(sms.sent.map((item) => item.template)).toEqual(["link-phone", "account-change-notice"]);
             expect(close).toHaveBeenCalledTimes(2);
+            // 默认姿势:非 secure 连接强制 STARTTLS(防降级)
+            expect(transport).toHaveBeenCalledWith(expect.objectContaining({ requireTLS: true }));
+        } finally { transport.mockRestore(); }
+    });
+
+    it("honours an explicit AUTH_EMAIL_SMTP_REQUIRE_TLS override for local mail sinks", async () => {
+        const values: Record<string, string> = {
+            AUTH_EMAIL_SMTP_HOST: "127.0.0.1", AUTH_EMAIL_SMTP_PORT: "1025", AUTH_EMAIL_SMTP_USER: "user",
+            AUTH_EMAIL_SMTP_PASSWORD: "secret", AUTH_EMAIL_FROM: "auth@example.test", AUTH_EMAIL_SMTP_REQUIRE_TLS: "false",
+        };
+        const transport = jest.spyOn(nodemailer, "createTransport").mockReturnValue({
+            sendMail: async () => ({ messageId: "mail-2" }), close: jest.fn(),
+        } as any);
+        try {
+            const sender = new SmtpContactVerificationSender({ get: (key: string) => values[key] } as any, new FakeSmsSender());
+            await sender.send({ kind: "email", to: "user@example.com", code: "12345678", expiresInSeconds: 300 });
+            expect(transport).toHaveBeenCalledWith(expect.objectContaining({ requireTLS: false, secure: false, port: 1025 }));
         } finally { transport.mockRestore(); }
     });
 });

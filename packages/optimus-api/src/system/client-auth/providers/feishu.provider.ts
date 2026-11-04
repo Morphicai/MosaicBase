@@ -9,9 +9,13 @@ import {
     AuthProviderTransaction,
     VerifiedExternalIdentity,
 } from "@mosaic-base/auth-provider-contract";
+import { validateReviewedIdentityEvidence } from "./reviewed-identity-evidence";
 
 const FEISHU_OPEN_ORIGIN = "https://open.feishu.cn";
 const logger = new Logger("FeishuWebProvider");
+
+/** 邮箱证明三件套:reviewed-identity-evidence.ts 的飞书分支按同一组值准入,改这里必须同步改那里。 */
+const FEISHU_EMAIL_PROOF = { source: "feishu-tenant-email", method: "feishu-userinfo", evidenceRef: "feishu-userinfo-email" } as const;
 
 interface FeishuConnectionConfig {
     appId: string;
@@ -29,11 +33,22 @@ interface FeishuEnvelope {
     open_id?: string;
     union_id?: string;
     name?: string;
+    /** 需应用开通 contact:user.email:readonly;未开通时字段缺省,接口不报错。 */
+    email?: string;
+    enterprise_email?: string;
+    /** v1 authen 接口(access_token/user_info)把业务字段包在 data 里;auth/v3 平铺。 */
+    data?: FeishuEnvelope;
 }
 
 /** Feishu web login: OAuth2-style authorization code with Feishu's own token + userinfo endpoints (not OIDC). */
 export class FeishuWebProvider implements AuthProviderDriver {
     readonly driverKey = "feishu-web";
+
+    /** 证据能力准入(运行期闸口):本 Driver 只被准入产出租户通讯录邮箱证明(feishu-tenant-email)。 */
+    identityEvidenceSources(_connection: AuthProviderConnection) { return { email: ["feishu-tenant-email"] }; }
+    validateIdentityEvidence(connection: AuthProviderConnection, _transaction: AuthProviderTransaction, identity: VerifiedExternalIdentity) {
+        validateReviewedIdentityEvidence(connection, identity);
+    }
 
     async begin(connection: AuthProviderConnection, _transaction: AuthProviderTransaction): Promise<AuthProviderBeginResult> {
         const config = readConfig(connection, true);
@@ -61,13 +76,29 @@ export class FeishuWebProvider implements AuthProviderDriver {
         const subjectField = config.subject || "union_id";
         const subject = subjectField === "open_id" ? userinfo.open_id : userinfo.union_id;
         if (!isNonEmptyString(subject)) throw unavailable("userinfo subject", `missing_${subjectField}`);
+        const issuer = subjectField === "open_id" ? `${FEISHU_OPEN_ORIGIN}/app/${config.appId}` : FEISHU_OPEN_ORIGIN;
+        const authenticatedAt = new Date();
+        // 邮箱证明(变更 feishu-live-verification,D1):应用开通 contact:user.email:readonly 后,
+        // userinfo 返回的邮箱由飞书保证属于本企业租户成员——信任锚是租户边界,采信与否由
+        // 身份域 trustedEmailSources 白名单显式决定(feishu-tenant-email)。缺权限即无证明,不报错。
+        // 字段在场性诊断(只记有无,不记值):邮箱证明缺失时用来区分「权限未开通/未发版」
+        // 与「租户成员未登记邮箱」——两者现象相同,修复路径完全不同。
+        logger.warn(`飞书 userinfo 字段在场性 email=${isNonEmptyString(userinfo.email)} enterprise_email=${isNonEmptyString(userinfo.enterprise_email)}`);
+        const email = isNonEmptyString(userinfo.email) ? userinfo.email.trim()
+            : isNonEmptyString(userinfo.enterprise_email) ? userinfo.enterprise_email.trim() : null;
         return {
             connectionId: connection.connectionId,
             // union_id is developer-group scoped: shared issuer allows stable identities across apps.
             // open_id is per-app: scope the issuer by app id so different apps never auto-merge subjects.
-            issuer: subjectField === "open_id" ? `${FEISHU_OPEN_ORIGIN}/app/${config.appId}` : FEISHU_OPEN_ORIGIN,
+            issuer,
             subject,
-            authenticatedAt: new Date(),
+            authenticatedAt,
+            ...(email ? {
+                verifiedEmail: {
+                    value: email, ...FEISHU_EMAIL_PROOF, upstreamIssuer: issuer,
+                    upstreamSubject: subject, observedAt: authenticatedAt,
+                },
+            } : {}),
             evidence: { protocol: "feishu-web-code" },
         };
     }
@@ -96,13 +127,14 @@ async function requestUserAccessToken(config: FeishuConnectionConfig, appAccessT
         grant_type: "authorization_code",
         code,
     }, { timeout: 5000, headers: { Authorization: `Bearer ${appAccessToken}` } }));
-    return requiredFeishuField(envelope, "user_access_token exchange", "access_token");
+    return requiredFeishuField(envelope.data ?? envelope, "user_access_token exchange", "access_token");
 }
 
 async function requestUserinfo(config: FeishuConnectionConfig, userAccessToken: string): Promise<FeishuEnvelope> {
-    return feishuCall("userinfo request", () => axios.get<FeishuEnvelope>(`${apiBase(config)}/open-apis/authen/v1/user_info`, {
+    const envelope = await feishuCall("userinfo request", () => axios.get<FeishuEnvelope>(`${apiBase(config)}/open-apis/authen/v1/user_info`, {
         timeout: 5000, headers: { Authorization: `Bearer ${userAccessToken}` },
     }));
+    return envelope.data ?? envelope;
 }
 
 /**
@@ -119,7 +151,9 @@ async function feishuCall<T extends FeishuEnvelope>(step: string, run: () => Pro
     }
     const code = typeof envelope.code === "number" ? envelope.code : -1;
     if (code !== 0) throw unavailable(step, code);
-    return envelope;
+    // 真实联调(feishu-live-verification):v1 authen 响应的业务字段在 data 包裹层
+    // (access_token/user_info),auth/v3 则平铺——统一拍平,两种形态都接受。
+    return envelope.data && typeof envelope.data === "object" ? { ...envelope, ...envelope.data } : envelope;
 }
 
 function requiredFeishuField(envelope: FeishuEnvelope, step: string, field: "app_access_token" | "access_token"): string {

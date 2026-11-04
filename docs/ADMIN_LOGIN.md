@@ -55,6 +55,20 @@ CLI `auth admin-login` 自动处理服务端要求的真实计算；用法见[CL
 
 邀请 token 一次性、默认 7 天有效（`ADMIN_INVITATION_TTL_HOURS` 可配置，范围 1 小时至 30 天），服务端只存哈希；重发会轮换 token 使旧链接立即失效；撤销立即生效。SSO 激活要求 IdP 断言的已验证邮箱与邀请邮箱严格一致（且证明来源在身份域可信白名单内），不一致即拒绝并记录审计，不做自动降级或账号合并。邀请邮件依赖既有 SMTP 通道（`AUTH_EMAIL_SMTP_*`），未配置时创建邀请即明确报错。新建账号默认不授予任何业务角色，由超管事后分配。
 
+### 飞书身份源接入（企业自建应用）
+
+以企业自建应用接入，步骤与前提如下（App Secret 只经管理端密钥表单写入，平台只存不读；文档与日志不出现秘密值）：
+
+1. 飞书开放平台创建企业自建应用，取得 App ID / App Secret。
+2. 应用权限开通 `contact:user.base:readonly` 与 `contact:user.email:readonly`，并**发布应用版本**（权限改动发布后才生效）。
+3. 安全设置的重定向 URL 白名单加入平台回调地址 `<Core 公开地址>/api/auth/callback`（路径固定，开发环境允许 localhost；错路径会在登录时才以通用 503 暴露）。
+4. 受邀人必须是该租户成员，且其**通讯录成员资料**中的邮箱与邀请邮箱一致：飞书「账号与安全」里的登录方式邮箱不对任何 API 暴露，应用读到的是管理员在通讯录维护的成员邮箱（`email`，无则 `enterprise_email`）；成员资料邮箱为空时 SSO 激活按「未绑定」拒绝。
+5. 管理端创建 Connection（Driver `feishu-web`）：公开配置 App ID 与回调地址、主体字段 `union_id`（默认，跨应用稳定），App Secret 走 write-only 凭据；发布到管理完成泳道，并在身份域可信来源白名单显式登记 `feishu-tenant-email`（采信是显式决策，不默认信任）。随后即可按邮箱发出邀请。
+
+钉死完成后登录只认 `(connection, issuer, union_id)`，成员邮箱后续变更不影响登录。
+
+联调排障：Core 日志的「飞书 userinfo 字段在场性」只记录字段有无（不记值）——`email=false` 时先区分是权限未开通/未发版，还是成员资料未登记邮箱。本地邮件沙箱（Mailpit 等无 TLS）需要 `AUTH_EMAIL_SMTP_REQUIRE_TLS=false` 显式豁免，生产环境不要设置该变量。
+
 ## 临时口令与改密
 
 有权限的管理员重置他人账号时生成随机口令，返回 `{temporaryPassword,expiresAt,requiresPasswordChange:true}`，默认 60 分钟有效；拒绝自重置、禁用账号和越权重置超管。页面只展示本次结果，不将明文写入日志或浏览器持久存储。本机 SQLite 的受控恢复命令采用相同状态和期限，见[CLI恢复](../packages/optimus-cli/README.md#本机管理员恢复)。

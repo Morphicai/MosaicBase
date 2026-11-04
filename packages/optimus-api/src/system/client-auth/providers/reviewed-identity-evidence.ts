@@ -38,7 +38,16 @@ export function validateReviewedIdentityEvidence(source: AuthProviderConnection,
                 identity.verifiedEmail.evidenceRef === "verified-oidc-id-token" &&
                 identity.verifiedEmail.upstreamIssuer === normalizeIssuer(identity.issuer) &&
                 identity.verifiedEmail.upstreamSubject === identity.subject &&
-                oidcDeclaredDomainEmail(source.publicConfig, identity.verifiedEmail.value)
+                oidcDeclaredDomainEmail(source.publicConfig, identity.verifiedEmail.value) ||
+                // 飞书企业自建应用的租户成员邮箱证明(feishu-live-verification 实证形态):
+                // 信任锚是租户边界——自建应用只能读到本企业成员的通讯录邮箱,
+                // 上游 issuer/subject 一致性由运行期闸口与本校验共同保证。
+                source.driverKey === "feishu-web" &&
+                identity.verifiedEmail.source === "feishu-tenant-email" &&
+                identity.verifiedEmail.method === "feishu-userinfo" &&
+                identity.verifiedEmail.evidenceRef === "feishu-userinfo-email" &&
+                identity.verifiedEmail.upstreamIssuer === identity.issuer &&
+                identity.verifiedEmail.upstreamSubject === identity.subject
             )) throw new BadRequestException("Provider returned an untrusted email proof");
             if (identity.verifiedPhone && !(source.driverKey === "supabase-phone-otp" && source.publicConfig.methodKind === "phone" &&
                 identity.evidence.protocol === "supabase-phone-otp" && identity.profile?.phoneVerified === true && identity.verifiedPhone.value === identity.profile?.phone &&

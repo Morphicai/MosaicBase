@@ -66,6 +66,7 @@ describe("AuthControlPlaneService", () => {
         } as any;
         const providerRegistry = { has: jest.fn(() => true) } as any;
         const sources = { check: jest.fn(async () => ({ configuration: "passed", signIn: "passed" })), resolve: jest.fn(async () => ({})),
+            defaultMethodKindForDriver: jest.fn((driverKey: string) => driverKey === "feishu-web" ? "feishu" : null),
             describePublicMethod: jest.fn(async () => ({ kind: 'federated', displayName: 'Fixture login', mode: 'redirect' })) } as any;
         const discovery = { invalidate: jest.fn(async () => undefined) } as any;
         const service = new AuthControlPlaneService(
@@ -239,6 +240,24 @@ describe("AuthControlPlaneService", () => {
         const serialized = JSON.stringify([created, summary]);
         expect(serialized).not.toContain("fs-plain-secret");
         expect(serialized).not.toContain("server-only");
+    });
+
+    it("derives methodKind for single-method drivers when omitted (feishu-web → feishu)", async () => {
+        const { service, sources } = setup();
+        // live 验收发现的缺口:onboarding/控制面创建 feishu Connection 不传 methodKind 时
+        // 方式永远发布不了(绑定期才报「无公开方法描述符」);创建期必须按 Driver 清单推导。
+        const created = await service.createConnection({
+            connectionKey: "feishu-derived", driverKey: "feishu-web",
+            publicConfig: { appId: "cli_x", redirectUri: "http://localhost:8084/api/auth/callback" },
+            runtimeSecret: { appSecret: "fs-derived-secret" },
+        } as any);
+        expect(sources.defaultMethodKindForDriver).toHaveBeenCalledWith("feishu-web");
+        expect(created.methodKind).toBe("feishu");
+        // 多方法/未知 Driver 推导为 null 时保持原行为(不捏造种类)
+        const unknown = await service.createConnection({
+            connectionKey: "oidc-plain", driverKey: "generic-oidc", publicConfig: { issuer: "https://issuer.example" },
+        } as any);
+        expect(unknown.methodKind).toBe("federated");
     });
 
     it("returns only safe Connection metadata and rejects duplicate binding", async () => {

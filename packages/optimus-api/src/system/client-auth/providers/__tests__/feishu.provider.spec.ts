@@ -19,6 +19,7 @@ describe("FeishuWebProvider", () => {
     let apiBaseUrl: string;
     let failureStep: "app_token" | "user_token" | "userinfo" | null;
     let omitUnionId: boolean;
+    let emailValue: string | null;
 
     beforeAll(async () => {
         server = createServer(async (request, response) => {
@@ -36,13 +37,14 @@ describe("FeishuWebProvider", () => {
                 const body = await readBody(request);
                 if (body.grant_type !== "authorization_code" || body.code !== "fs-code") { response.statusCode = 400; response.end("{}"); return; }
                 if (failureStep === "user_token") { response.end(JSON.stringify({ code: 20028, msg: "code expired (upstream detail not returned)" })); return; }
-                response.end(JSON.stringify({ code: 0, access_token: "t-user-not-returned" }));
+                // 真实飞书 v1 authen 形态:业务字段包在 data 里(live 验收实证,勿改平铺)。
+                response.end(JSON.stringify({ code: 0, msg: "success", data: { access_token: "t-user-not-returned", token_type: "Bearer", expires_in: 7140 } }));
                 return;
             }
             if (url.pathname === "/open-apis/authen/v1/user_info") {
                 if (request.headers.authorization !== "Bearer t-user-not-returned") { response.statusCode = 401; response.end("{}"); return; }
                 if (failureStep === "userinfo") { response.end(JSON.stringify({ code: 99991672, msg: "token invalid (upstream detail not returned)" })); return; }
-                response.end(JSON.stringify({ code: 0, name: "平台管理员", open_id: "ou_open_1", ...(omitUnionId ? {} : { union_id: "ou_union_1" }) }));
+                response.end(JSON.stringify({ code: 0, msg: "success", data: { name: "平台管理员", open_id: "ou_open_1", ...(omitUnionId ? {} : { union_id: "ou_union_1" }), ...(emailValue ? { email: emailValue } : {}) } }));
                 return;
             }
             response.statusCode = 404;
@@ -54,7 +56,7 @@ describe("FeishuWebProvider", () => {
 
     afterAll(async () => { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); });
 
-    beforeEach(() => { failureStep = null; omitUnionId = false; });
+    beforeEach(() => { failureStep = null; omitUnionId = false; emailValue = null; });
 
     const connection = (extra: Record<string, unknown> = {}): AuthProviderConnection => ({
         connectionId: "feishu-1",
@@ -82,6 +84,44 @@ describe("FeishuWebProvider", () => {
         expect(output).not.toContain("app-secret-not-returned");
         expect(output).not.toContain("t-app-not-returned");
         expect(output).not.toContain("t-user-not-returned");
+    });
+
+    it("emits a verifiedEmail proof when the app is granted email read permission (feishu-live-verification)", async () => {
+        const provider = new FeishuWebProvider();
+        emailValue = "admin@corp.example";
+        const identity = await provider.complete(connection(), transaction(), { code: "fs-code", state: "feishu-state-1" });
+        expect(identity.verifiedEmail).toMatchObject({
+            value: "admin@corp.example",
+            source: "feishu-tenant-email",
+            method: "feishu-userinfo",
+            upstreamIssuer: "https://open.feishu.cn",
+            upstreamSubject: "ou_union_1",
+        });
+        // 证明引用不含任何令牌/凭据
+        expect(JSON.stringify(identity.verifiedEmail)).not.toContain("t-user-not-returned");
+        expect(JSON.stringify(identity.verifiedEmail)).not.toContain("app-secret-not-returned");
+    });
+
+    it("emits no verifiedEmail proof (and no error) when the app lacks email permission", async () => {
+        const provider = new FeishuWebProvider();
+        emailValue = null;
+        const identity = await provider.complete(connection(), transaction(), { code: "fs-code", state: "feishu-state-1" });
+        expect(identity.subject).toBe("ou_union_1");
+        expect(identity.verifiedEmail).toBeUndefined();
+    });
+
+    it("admits its own email proof at the runtime evidence gate and rejects tampered proofs", async () => {
+        const provider = new FeishuWebProvider();
+        emailValue = "admin@corp.example";
+        // 运行期闸口(auth-provider-runtime.service)先查 identityEvidenceSources 再调 validateIdentityEvidence
+        expect(provider.identityEvidenceSources?.(connection())?.email).toContain("feishu-tenant-email");
+        const identity = await provider.complete(connection(), transaction(), { code: "fs-code", state: "feishu-state-1" });
+        expect(() => provider.validateIdentityEvidence(connection(), transaction(), identity)).not.toThrow();
+        // 篡改证明来源/方法/引用任一项即拒(白名单精确形态,不是 substring 放行)
+        for (const patch of [{ source: "oidc-domain-email" }, { method: "feishu-contact-sync" }, { evidenceRef: "forged" }]) {
+            const tampered = { ...identity, verifiedEmail: { ...identity.verifiedEmail!, ...patch } };
+            expect(() => provider.validateIdentityEvidence(connection(), transaction(), tampered)).toThrow("untrusted email proof");
+        }
     });
 
     it("scopes the issuer by app when subject is configured as open_id", async () => {

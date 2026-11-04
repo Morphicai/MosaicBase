@@ -177,8 +177,8 @@ export const usernamePasswordOnboardingAdapter: OnboardingAdapter = {
 };
 
 const feishuPublicFields = [
-    { key: "appId", label: "飞书 App ID", type: "string" as const, required: true, public: true, placeholder: "cli_xxxxxxxx", help: "飞书开放平台 → 企业自建应用 → 凭证与基础信息。" },
-    { key: "redirectUri", label: "平台固定 Callback URL", type: "url" as const, required: true, public: true, placeholder: "https://your-api.example/api/auth/callback" },
+    { key: "appId", label: "飞书 App ID", type: "string" as const, required: true, public: true, placeholder: "cli_xxxxxxxx", help: "飞书开放平台 → 企业自建应用 → 凭证与基础信息。邀请制开通等需要邮箱证明的能力要求应用先开通 contact:user.email:readonly 与 contact:user.base:readonly 权限;未开通时登录照常,但不产出邮箱证明。" },
+    { key: "redirectUri", label: "平台固定 Callback URL", type: "url" as const, required: true, public: true, placeholder: "https://your-api.example/api/auth/callback", help: "须与飞书应用「安全设置 → 重定向 URL」白名单逐项一致;本地联调用 http://localhost:8084/api/auth/callback。" },
     { key: "subject", label: "身份字段", type: "select" as const, public: true, defaultValue: "union_id", options: [
         { value: "union_id", label: "union_id(应用组内稳定)" },
         { value: "open_id", label: "open_id(单应用维度)" },
