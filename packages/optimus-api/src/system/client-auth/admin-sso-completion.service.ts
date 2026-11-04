@@ -6,7 +6,10 @@ import type { VerifiedExternalIdentity } from "@mosaic-base/auth-provider-contra
 import { AuthStateStoreService } from "./auth-state-store.service";
 import { AdminAuthIdentityEntity, AdminAuthIdentityStatus } from "./entities/admin-auth-identity.entity";
 import { AuthConnectionEntity } from "./entities/auth-connection.entity";
+import { AuthIdentityDomainEntity } from "./entities/auth-identity-domain.entity";
 import { AuthRealmEntity } from "./entities/auth-realm.entity";
+import { parseAuthDomainLinkPolicy } from "./auth-domain-link-policy";
+import { AdminInvitationService } from "./admin-invitation.service";
 import { resolveCompletionRedirect } from "./providers/auth-provider-runtime.service";
 import { AdminSessionService } from "../user/admin-session.service";
 import { UserDeleted } from "../user/user.entity";
@@ -35,14 +38,21 @@ export class AdminSsoCompletionService {
     constructor(
         @InjectRepository(AdminAuthIdentityEntity) private readonly adminIdentities: Repository<AdminAuthIdentityEntity>,
         @InjectRepository(UserEntity) private readonly users: Repository<UserEntity>,
+        @InjectRepository(AuthIdentityDomainEntity) private readonly identityDomains: Repository<AuthIdentityDomainEntity>,
         private readonly state: AuthStateStoreService,
         @Inject(forwardRef(() => AdminSessionService)) private readonly adminSessions: AdminSessionService,
+        private readonly adminInvitations: AdminInvitationService,
         private readonly operationLogs: OperationLogService,
     ) {}
 
     async establishSession(connection: AuthConnectionEntity, realm: AuthRealmEntity, identity: VerifiedExternalIdentity, sourceIp?: string): Promise<AdminSsoSessionHandoff> {
         // 链接判定(预授权红线):命中已绑定记录才放行,绝不自动注册管理员。
         let link = await this.adminIdentities.findOne({ where: { connectionId: connection.connectionId, issuer: identity.issuer, subject: identity.subject } });
+        if (!link) {
+            // 邀请制认领(变更 invitation-based-account-onboarding,设计 D4):预绑定 miss 后,
+            // 以 IdP 已验证邮箱为 join key 认领待接受邀请并原子钉死 sub;不命中走既有拒绝路径。
+            link = await this.tryInvitationClaim(connection, realm, identity, sourceIp);
+        }
         if (link && link.status === AdminAuthIdentityStatus.PENDING) {
             // 预绑定首次命中:身份源验证成功即视为确认绑定(设计 D2),不改变预授权语义。
             await this.adminIdentities.update({ adminIdentityId: link.adminIdentityId }, { status: AdminAuthIdentityStatus.LINKED, verifiedAt: new Date() });
@@ -116,6 +126,37 @@ export class AdminSsoCompletionService {
             userId: String(user.id), afterData: { connectionKey: connection.connectionKey, adminIdentityId: String(link.adminIdentityId), sourceIp: sourceIp ?? null },
         });
         return { redirectUri: appendQuery(resolveCompletionRedirect(realm), "admin_sso_ticket", ticket) };
+    }
+
+    /**
+     * 邀请制认领(设计 D3/D4):IdP 邮箱证明可信(proof 存在 + 来源在身份域 trustedEmailSources
+     * 白名单)时交给邀请服务按邮箱 digest 认领;返回新建的 LINKED 预绑定行或 null(不命中)。
+     */
+    private async tryInvitationClaim(connection: AuthConnectionEntity, realm: AuthRealmEntity, identity: VerifiedExternalIdentity, sourceIp?: string): Promise<AdminAuthIdentityEntity | null> {
+        const proof = identity.verifiedEmail;
+        if (!proof?.value) return null;
+        let trusted = true;
+        try {
+            const domain = await this.identityDomains.findOne({ where: { identityDomainId: realm.identityDomainId as never } });
+            const policy = parseAuthDomainLinkPolicy(domain?.linkPolicy ?? null);
+            trusted = policy.trustedEmailSources.includes(proof.source);
+        } catch {
+            trusted = false;
+        }
+        if (!trusted) {
+            await this.operationLogs.createLog({
+                module: "auth-control", action: "admin_invitation_claim_untrusted",
+                description: `邀请认领拒绝:邮箱证明来源不可信 (${connection.connectionKey})`,
+                userId: null, afterData: { connectionKey: connection.connectionKey, issuer: identity.issuer, source: proof.source, sourceIp: sourceIp ?? null },
+            });
+            return null;
+        }
+        const claimed = await this.adminInvitations.claimByEmailProof({
+            connectionId: String(connection.connectionId), connectionKey: connection.connectionKey,
+            issuer: identity.issuer, subject: identity.subject, verifiedEmail: proof.value, sourceIp,
+        });
+        if (!claimed) return null;
+        return this.adminIdentities.findOne({ where: { connectionId: connection.connectionId, issuer: identity.issuer, subject: identity.subject } });
     }
 
     /** 一次性票据换管理会话令牌;仅供管理端 BFF 服务端调用,票据 60 秒内有效且只能消费一次。 */

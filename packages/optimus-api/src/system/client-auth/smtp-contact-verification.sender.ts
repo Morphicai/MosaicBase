@@ -2,11 +2,12 @@ import { Inject, Injectable, ServiceUnavailableException } from "@nestjs/common"
 import { ConfigService } from "@nestjs/config";
 import nodemailer from "nodemailer";
 import { ContactIdentifierKind, ContactVerificationSender } from "./contact-verification.sender";
+import { AdminInvitationSender, AdminInvitationSendInput } from "./admin-invitation.sender";
 import { SMS_SENDER, SmsSender } from "./providers/sms-sender";
 
 /** SMTP and SMS are delivery adapters; account ownership stays in Auth. */
 @Injectable()
-export class SmtpContactVerificationSender implements ContactVerificationSender {
+export class SmtpContactVerificationSender implements ContactVerificationSender, AdminInvitationSender {
     constructor(private readonly config: ConfigService, @Inject(SMS_SENDER) private readonly sms: SmsSender) {}
 
     isReady(kind: ContactIdentifierKind): boolean {
@@ -31,6 +32,28 @@ export class SmtpContactVerificationSender implements ContactVerificationSender 
             return;
         }
         await this.sendEmail(input.to, "Account contact change requested", `A request to ${input.action} this email address was made from your signed-in account. If this was not you, contact support.`);
+    }
+
+    isInvitationReady(): boolean { return this.isReady("email"); }
+
+    /** 邀请投递复用 SMTP 通道;token 只出现在接受链接中,不写日志。 */
+    async sendInvitation(input: AdminInvitationSendInput): Promise<void> {
+        if (!this.isInvitationReady()) throw new ServiceUnavailableException("Admin invitation delivery is unavailable: email channel is not configured");
+        const days = Math.max(1, Math.ceil(input.expiresInSeconds / 86400));
+        const site = input.siteName?.trim() || "Mosaic Base";
+        await this.sendEmail(
+            input.to,
+            `[${site}] 管理后台邀请 / Admin console invitation`,
+            [
+                `你受邀加入 ${site} 管理后台。`,
+                `请在 ${days} 天内打开以下链接完成激活(链接只能使用一次,不要转发):`,
+                input.acceptUrl,
+                ``,
+                `You have been invited to the ${site} admin console.`,
+                `Open the link below within ${days} day(s) to activate your account (single use; do not forward):`,
+                input.acceptUrl,
+            ].join("\n"),
+        );
     }
 
     private async sendEmail(to: string, subject: string, text: string): Promise<void> {

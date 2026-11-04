@@ -1,3 +1,5 @@
+export { AdminInvitationEntity, AdminInvitationStatus } from "./admin-invitation.entity";
+export type { AdminInvitationNewAccountProfile } from "./admin-invitation.entity";
 export { AuthConnectionEntity, AuthConnectionResourceKind } from "./auth-connection.entity";
 export { AuthAccountIdentifierEntity } from "./auth-account-identifier.entity";
 export { AuthIdentifierAuditEntity } from "./auth-identifier-audit.entity";

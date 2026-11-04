@@ -147,6 +147,15 @@ async function probeP0() {
     const adminMethods = await fetchJson("/auth/admin/public-config");
     record("P0.4", "管理端 SSO 方式清单可读", shapePass(adminMethods.status, initializedNow),
         shapeDetail(adminMethods.status, initializedNow, ` methods=${shape(adminMethods.body?.data?.methods)}`));
+
+    // 邀请面(变更 invitation-based-account-onboarding):无效 token 与畸形 token 应答一致(防枚举)
+    const missing = await fetchJson(`/auth/invitations/${"A".repeat(43)}`);
+    const malformed = await fetchJson("/auth/invitations/short");
+    const uniform = missing.status === malformed.status
+        && String(missing.body?.message ?? missing.body?.msg ?? "") === String(malformed.body?.message ?? malformed.body?.msg ?? "");
+    const invitationOk = initializedNow ? (missing.status === 404 && uniform) : (missing.status === 403 && malformed.status === 403);
+    record("P0.6", "邀请公开面防枚举形态", invitationOk,
+        initializedNow ? `missing=${missing.status} malformed=${malformed.status} uniform=${uniform}` : "pre-init(SYSTEM_NOT_INITIALIZED)");
 }
 
 /* ── P1:策略面(需管理员凭据) ──────────────────────────────────── */

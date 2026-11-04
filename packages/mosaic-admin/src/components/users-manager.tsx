@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Loader2, Pencil, Plus, RefreshCcw, Search, KeyRound, Ban, UserCheck, Trash2, Fingerprint } from "lucide-react";
 import type { AdminUserPage, AdminUserRow, RoleRow } from "@/lib/contracts";
-import type { AdminIdentity } from "@/lib/auth-management";
+import type { AdminIdentity, AdminInvitation } from "@/lib/auth-management";
 
 type SsoConnectionOption = { connectionKey: string; displayName: string; driverKey: string };
 
@@ -25,9 +25,10 @@ type Props = {
   currentUserId: string;
   canWrite: boolean;
   ssoConnections: SsoConnectionOption[] | null;
+  invitations: AdminInvitation[] | null;
 };
 
-export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canWrite, ssoConnections }: Props) {
+export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canWrite, ssoConnections, invitations: initialInvitations }: Props) {
   const text = useInterfaceText();
   const locale = useInterfaceLocale();
   const router = useRouter();
@@ -48,6 +49,46 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
   const [ssoFor, setSsoFor] = useState<AdminUserRow | null>(null);
   const [ssoList, setSsoList] = useState<AdminIdentity[] | null>(null);
   const [ssoForm, setSsoForm] = useState({ connectionKey: "", issuer: "", subject: "" });
+  // ── 邀请制开通(仅超管):邮箱为 join key,受邀人验邮箱后 SSO 钉死或本地密码激活 ──
+  const [invitations, setInvitations] = useState<AdminInvitation[] | null>(initialInvitations);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteForm, setInviteForm] = useState({ email: "", target: "new" as "new" | "existing", account: "", fullName: "", targetUserId: "", connectionKey: "" });
+
+  async function loadInvitations(): Promise<void> {
+    const rows = await request("/api/auth/control/admin-invitations");
+    setInvitations(Array.isArray(rows) ? rows : []);
+  }
+
+  async function createInvitation() {
+    setPending("invite-create"); setError("");
+    try {
+      if (!inviteForm.email.trim()) throw new Error(text("admin.invitations.email"));
+      const body: Record<string, unknown> = { email: inviteForm.email.trim() };
+      if (inviteForm.target === "new") {
+        if (inviteForm.account.trim().length < 5) throw new Error(text("admin.ui.accountrequireduptocharacters"));
+        body.newAccount = { account: inviteForm.account.trim(), fullName: inviteForm.fullName.trim() || undefined };
+      } else {
+        if (!inviteForm.targetUserId) throw new Error(text("admin.invitations.target"));
+        body.targetUserId = inviteForm.targetUserId;
+      }
+      if (inviteForm.connectionKey) body.connectionKey = inviteForm.connectionKey;
+      await request("/api/auth/control/admin-invitations", { method: "POST", body: JSON.stringify(body) }, "create");
+      setInviteOpen(false); setInviteForm({ email: "", target: "new", account: "", fullName: "", targetUserId: "", connectionKey: "" });
+      setNotice(text("admin.invitations.created"));
+      await loadInvitations();
+    } catch (createError) { setError(createError instanceof Error ? createError.message : text("admin.invitations.failed")); }
+    finally { setPending(null); }
+  }
+
+  async function invitationAction(row: AdminInvitation, action: "resend" | "revoke") {
+    setPending(`invite-${action}:${row.invitationId}`); setError("");
+    try {
+      await request(`/api/auth/control/admin-invitations/${encodeURIComponent(row.invitationId)}/${action}`, { method: "POST", body: "{}" }, "update");
+      setNotice(text(action === "resend" ? "admin.invitations.resent" : "admin.invitations.revoked"));
+      await loadInvitations();
+    } catch (actionError) { setError(actionError instanceof Error ? actionError.message : text("admin.invitations.failed")); }
+    finally { setPending(null); }
+  }
 
   const items = initial.items;
   const empty = useMemo(() => items.length === 0, [items]);
@@ -275,6 +316,135 @@ export function UsersManager({ initial, roles, currentUserId, isSuperAdmin, canW
           </div>
         </CardContent>
       </Card>
+
+      {isSuperAdmin && invitations !== null && (
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+            <CardTitle className="text-lg">{text("admin.invitations.title")}</CardTitle>
+            <Button size="sm" className="gap-1.5" onClick={() => { setError(""); setNotice(""); setInviteOpen(true); }}>
+              <Plus className="size-4" />{text("admin.invitations.new")}</Button>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">{text("admin.invitations.description")}</p>
+            <div className="rounded-md border overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{text("admin.invitations.email")}</TableHead>
+                    <TableHead>{text("admin.invitations.target")}</TableHead>
+                    <TableHead>{text("admin.invitations.method")}</TableHead>
+                    <TableHead>{text("admin.ui.status")}</TableHead>
+                    <TableHead className="text-right">{text("admin.ui.actions")}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {invitations.length === 0 ? (
+                    <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">{text("admin.invitations.empty")}</TableCell></TableRow>
+                  ) : invitations.map((row) => (
+                    <TableRow key={row.invitationId}>
+                      <TableCell className="font-medium">{row.email}</TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {row.newAccount ? row.newAccount.account : row.targetUserId ? `${text("admin.invitations.targetexisting")} #${row.targetUserId}` : "-"}
+                      </TableCell>
+                      <TableCell>
+                        {row.connectionKey ? (row.connectionDisplayName || row.connectionKey) : text("admin.invitations.methodlocal")}
+                        {row.connectionUnavailable && <Badge variant="outline" className="ml-2 text-destructive">{text("admin.invitations.methodunavailable")}</Badge>}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={row.status === "accepted" ? "default" : row.status === "pending" ? "secondary" : "outline"}
+                          className={row.status === "accepted" ? "bg-emerald-500/20 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300" : undefined}>
+                          {text(`admin.invitations.status.${row.status}` as never)}
+                        </Badge>
+                        <span className="block text-xs text-muted-foreground" title={text("admin.invitations.expiresat", { time: new Date(row.expiresAt).toLocaleString(locale) })}>{new Date(row.expiresAt).toLocaleDateString(locale)}</span>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="inline-flex gap-1">
+                          {(row.status === "pending" || row.status === "delivery_failed") && (
+                            <>
+                              <Button variant="ghost" size="sm" onClick={() => void invitationAction(row, "resend")} disabled={pending !== null} title={text("admin.invitations.resend")}>
+                                <RefreshCcw className="size-4" />
+                              </Button>
+                              <Button variant="ghost" size="sm" onClick={() => void invitationAction(row, "revoke")} disabled={pending !== null} title={text("admin.invitations.revoke")}>
+                                <Trash2 className="size-4 text-destructive" />
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
+        <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{text("admin.invitations.new")}</DialogTitle>
+            <DialogDescription>{text("admin.invitations.description")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-2">
+              <Label htmlFor="users-manager-inviteForm-email">{text("admin.invitations.email")}</Label>
+              <Input id="users-manager-inviteForm-email" type="email" placeholder="bob@corp.com" value={inviteForm.email} onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })} maxLength={255} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="users-manager-inviteForm-target">{text("admin.invitations.target")}</Label>
+              <Select value={inviteForm.target} onValueChange={(target) => setInviteForm({ ...inviteForm, target: target as "new" | "existing" })}>
+                <SelectTrigger id="users-manager-inviteForm-target" aria-label={text("admin.invitations.target")}><SelectValue /></SelectTrigger>
+                <SelectContent position="popper">
+                  <SelectItem value="new">{text("admin.invitations.targetnew")}</SelectItem>
+                  <SelectItem value="existing">{text("admin.invitations.targetexisting")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {inviteForm.target === "new" ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="users-manager-inviteForm-account">{text("admin.invitations.newaccount")}</Label>
+                  <Input id="users-manager-inviteForm-account" value={inviteForm.account} onChange={(e) => setInviteForm({ ...inviteForm, account: e.target.value })} minLength={5} maxLength={20} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="users-manager-inviteForm-fullName">{text("admin.ui.name")}</Label>
+                  <Input id="users-manager-inviteForm-fullName" value={inviteForm.fullName} onChange={(e) => setInviteForm({ ...inviteForm, fullName: e.target.value })} maxLength={30} />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <Label htmlFor="users-manager-inviteForm-targetUserId">{text("admin.invitations.targetexisting")}</Label>
+                <Select value={inviteForm.targetUserId} onValueChange={(targetUserId) => setInviteForm({ ...inviteForm, targetUserId })}>
+                  <SelectTrigger id="users-manager-inviteForm-targetUserId" aria-label={text("admin.invitations.targetexisting")}><SelectValue /></SelectTrigger>
+                  <SelectContent position="popper">
+                    {items.filter((row) => row.status === 1).map((row) => <SelectItem key={row.id} value={String(row.id)}>{row.account}{row.fullName ? `（${row.fullName}）` : ""}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {!!ssoConnections?.length && (
+              <div className="space-y-2">
+                <Label htmlFor="users-manager-inviteForm-connectionKey">{text("admin.invitations.method")}</Label>
+                <Select value={inviteForm.connectionKey || "__local__"} onValueChange={(connectionKey) => setInviteForm({ ...inviteForm, connectionKey: connectionKey === "__local__" ? "" : connectionKey })}>
+                  <SelectTrigger id="users-manager-inviteForm-connectionKey" aria-label={text("admin.invitations.method")}><SelectValue /></SelectTrigger>
+                  <SelectContent position="popper">
+                    <SelectItem value="__local__">{text("admin.invitations.methodlocal")}</SelectItem>
+                    {ssoConnections.map((option) => <SelectItem key={option.connectionKey} value={option.connectionKey}>{option.displayName}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setInviteOpen(false)}>{text("admin.ui.cancel")}</Button>
+            <Button onClick={createInvitation} disabled={pending === "invite-create"}>
+              {pending === "invite-create" && <Loader2 className="size-4 animate-spin" />}
+              {text("admin.invitations.create")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto">

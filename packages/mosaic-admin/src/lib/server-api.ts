@@ -27,6 +27,20 @@ export async function handleApi(request: Request, route: string): Promise<Respon
 
     // ── 无需认证的开路径 ─────────────────────────────────────────────
     if (route === "setup/status" && method === "GET") return json(await setupStatus());
+    // 管理端邀请的受邀人公开入口(token 即凭据;字符集校验后转发,防注入与枚举语义在 Core)。
+    const inviteMatch = /^invitations\/([A-Za-z0-9_-]{43})(\/(begin-verify|confirm-verify|activate-local))?$/.exec(route);
+    if (inviteMatch) {
+      const [, inviteToken, , inviteAction] = inviteMatch;
+      if (method === "GET" && !inviteAction) return json(await core(`auth/invitations/${inviteToken}`));
+      if (method !== "POST" || !inviteAction) throw new CoreError("notFound", 404);
+      if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
+      assertJson(request);
+      const body = await readBody(request, 4096);
+      if (inviteAction === "begin-verify") onlyFields(body, []);
+      if (inviteAction === "confirm-verify") onlyFields(body, ["code"]);
+      if (inviteAction === "activate-local") onlyFields(body, ["password"]);
+      return json(await core(`auth/invitations/${inviteToken}/${inviteAction}`, undefined, "POST", body));
+    }
     if (route === "login/challenge" && method === "POST") {
       if (request.headers.get("origin") !== publicOrigin()) return json({ error: "forbidden" }, 403);
       assertJson(request);

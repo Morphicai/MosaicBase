@@ -7,7 +7,8 @@ import { ResultData } from "../../shared/utils/result";
 import { AuthControlPlaneService } from "./auth-control-plane.service";
 import { AccountIdentifierClaimService } from "./account-identifier-claim.service";
 import { AdminIdentityLinkService } from "./admin-identity-link.service";
-import { BindAuthConnectionDto, CreateAuthApplicationDto, CreateAuthConnectionDto, CreateAuthIdentityDomainDto, CreateAuthRealmDto, RegisterAdminIdentityDto, ReviewAuthIdentifierDisputeDto, SetAuthConnectionStatusDto, UpdateAuthConnectionConfigurationDto, UpdateAuthIdentityDomainLinkPolicyDto, UpdateAuthRealmBindingDto, UpdateAuthRealmDto } from "./dto/auth-control.dto";
+import { AdminInvitationService } from "./admin-invitation.service";
+import { BindAuthConnectionDto, CreateAdminInvitationDto, CreateAuthApplicationDto, CreateAuthConnectionDto, CreateAuthIdentityDomainDto, CreateAuthRealmDto, RegisterAdminIdentityDto, ReviewAuthIdentifierDisputeDto, SetAuthConnectionStatusDto, UpdateAuthConnectionConfigurationDto, UpdateAuthIdentityDomainLinkPolicyDto, UpdateAuthRealmBindingDto, UpdateAuthRealmDto } from "./dto/auth-control.dto";
 
 @ApiTags("Auth 控制面")
 @ApiBearerAuth()
@@ -15,7 +16,7 @@ import { BindAuthConnectionDto, CreateAuthApplicationDto, CreateAuthConnectionDt
 @UseInterceptors(OperationLogInterceptor)
 @Controller("auth/control")
 export class AuthControlPlaneController {
-    constructor(private readonly control: AuthControlPlaneService, private readonly identifierClaims: AccountIdentifierClaimService, private readonly adminIdentityLinks: AdminIdentityLinkService) {}
+    constructor(private readonly control: AuthControlPlaneService, private readonly identifierClaims: AccountIdentifierClaimService, private readonly adminIdentityLinks: AdminIdentityLinkService, private readonly adminInvitationsService: AdminInvitationService) {}
 
     @Get("identifier-disputes")
     @ApiOperation({ summary: "列出账号标识归属争议审计（仅超管）" })
@@ -153,6 +154,33 @@ export class AuthControlPlaneController {
     @ApiOperation({ summary: "解除管理员身份链接；保留审计痕迹（仅超管）" })
     async revokeAdminIdentity(@Param("adminIdentityId") adminIdentityId: string, @Req() req: any): Promise<ResultData> {
         return ResultData.ok(await this.adminIdentityLinks.revoke(adminIdentityId, String(req.user?.id ?? "")));
+    }
+
+    @Get("admin-invitations")
+    @ApiOperation({ summary: "列出管理端邀请（仅超管；邮箱解密展示本身留审计）" })
+    async adminInvitations(): Promise<ResultData> {
+        return ResultData.ok(await this.adminInvitationsService.list());
+    }
+
+    @Post("admin-invitations")
+    @OperationLog({ module: "auth-control", action: "create_admin_invitation", description: "创建管理端邀请" })
+    @ApiOperation({ summary: "按邮箱创建管理端邀请（仅超管）" })
+    async createAdminInvitation(@Body() dto: CreateAdminInvitationDto, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.adminInvitationsService.create(dto, String(req.user?.id ?? "")));
+    }
+
+    @Post("admin-invitations/:invitationId/revoke")
+    @OperationLog({ module: "auth-control", action: "revoke_admin_invitation", description: "撤销管理端邀请" })
+    @ApiOperation({ summary: "撤销管理端邀请（仅超管）" })
+    async revokeAdminInvitation(@Param("invitationId") invitationId: string, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.adminInvitationsService.revoke(invitationId, String(req.user?.id ?? "")));
+    }
+
+    @Post("admin-invitations/:invitationId/resend")
+    @OperationLog({ module: "auth-control", action: "resend_admin_invitation", description: "重发管理端邀请(token 轮换)" })
+    @ApiOperation({ summary: "重发管理端邀请（仅超管）" })
+    async resendAdminInvitation(@Param("invitationId") invitationId: string, @Req() req: any): Promise<ResultData> {
+        return ResultData.ok(await this.adminInvitationsService.resend(invitationId, String(req.user?.id ?? "")));
     }
 
     @Get("summary")

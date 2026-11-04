@@ -27,11 +27,17 @@ describe("AdminSsoCompletionService", () => {
         };
         const adminSessions: any = { create: jest.fn(async () => ({ accessToken: "Bearer admin", session: { purpose: "normal", expiresAt: Date.now() + 3600_000 } })) };
         const operationLogs: any = { createLog: jest.fn(async () => null) };
-        const service = new AdminSsoCompletionService(adminIdentities, usersRepo, state, adminSessions, operationLogs);
+        const domains: any[] = [];
+        const identityDomains: any = {
+            findOne: jest.fn(async ({ where }: any) => domains.find((row) => String(row.identityDomainId) === String(where.identityDomainId)) || null),
+        };
+        // 认领 mock 默认不命中;命中用例里它把新建 LINKED 行推进 links,模拟事务落库。
+        const adminInvitations: any = { claimByEmailProof: jest.fn(async () => null) };
+        const service = new AdminSsoCompletionService(adminIdentities, usersRepo, identityDomains, state, adminSessions, adminInvitations, operationLogs);
         const connection: any = { connectionId: "c9", connectionKey: "feishu-admin", applicationKey: "admin-app", driverKey: "feishu-web", enabled: true };
         const realm: any = { realmId: "r9", realmKey: "console", applicationKey: "admin-app", identityDomainId: "d9", publicConfig: { completionRedirectUri: "http://localhost:8090/login/sso" }, enabled: true };
         const identity: any = { issuer: "https://feishu.example", subject: "ou_admin_1", authenticatedAt: new Date(), evidence: { protocol: "fixture" } };
-        return { service, links, users, state, adminSessions, operationLogs, connection, realm, identity, adminIdentities };
+        return { service, links, users, state, adminSessions, operationLogs, connection, realm, identity, adminIdentities, identityDomains, domains, adminInvitations };
     }
 
     it("establishes an admin session for a linked identity and hands off a one-time ticket", async () => {
@@ -75,6 +81,46 @@ describe("AdminSsoCompletionService", () => {
         await expect(service.establishSession(connection, realm, { ...identity, subject: "ou_stranger" })).rejects.toThrow("未绑定管理员账号");
         expect(adminSessions.create).not.toHaveBeenCalled();
         expect(operationLogs.createLog).toHaveBeenCalledWith(expect.objectContaining({ action: "admin_sso_denied" }));
+    });
+
+    it("claims a pending invitation by trusted IdP email proof and pins the sub (invitation onboarding)", async () => {
+        const { service, links, users, adminSessions, realm, connection, identity, operationLogs, domains, adminInvitations, adminIdentities } = setup();
+        domains.push({ identityDomainId: "d9", linkPolicy: { version: 1, trustedEmailSources: ["oidc"], autoLinkEmailSources: [], trustedPhoneSources: [], unverifiedEmailAction: "pending" } });
+        const invited = { ...identity, verifiedEmail: { value: "Bob@Corp.test ", source: "oidc", upstreamIssuer: identity.issuer, upstreamSubject: identity.subject, observedAt: new Date(), method: "id_token", evidenceRef: "ev1" } };
+        adminInvitations.claimByEmailProof.mockImplementation(async (params: any) => {
+            // 规范化在邀请服务内完成;这里断言调用方传入的是原始证明值。
+            expect(params.verifiedEmail).toBe("Bob@Corp.test ");
+            const row = { adminIdentityId: "inv-1", connectionId: "c9", issuer: identity.issuer, subject: identity.subject, status: AdminAuthIdentityStatus.LINKED, userId: "u9", verifiedAt: new Date(), lastAuthenticatedAt: null };
+            links.push(row);
+            return { user: { id: "u9" }, invitation: { invitationId: "5" } };
+        });
+        users.push({ id: "u9", status: 1, isDeleted: 1, credentialVersion: 0 });
+        const handoff = await service.establishSession(connection, realm, invited, "10.0.0.7");
+        expect(adminInvitations.claimByEmailProof).toHaveBeenCalledWith(expect.objectContaining({ connectionId: "c9", connectionKey: "feishu-admin", issuer: identity.issuer, subject: identity.subject }));
+        expect(adminSessions.create).toHaveBeenCalledWith("u9", 0, "normal", undefined, { authMethod: "sso", connectionId: "c9", realmId: "r9", adminIdentityId: "inv-1" });
+        expect(handoff.redirectUri).toContain("admin_sso_ticket=");
+        expect(adminIdentities.update).toHaveBeenCalledWith({ adminIdentityId: "inv-1" }, expect.objectContaining({ status: AdminAuthIdentityStatus.LINKED }));
+        // 认领成功不再走「未绑定拒绝」审计
+        expect(operationLogs.createLog).not.toHaveBeenCalledWith(expect.objectContaining({ action: "admin_sso_denied" }));
+    });
+
+    it("rejects invitation claim when the email proof source is not trusted by the identity domain", async () => {
+        const { service, adminSessions, realm, connection, identity, operationLogs, domains, adminInvitations } = setup();
+        domains.push({ identityDomainId: "d9", linkPolicy: { version: 1, trustedEmailSources: ["oidc"], autoLinkEmailSources: [], trustedPhoneSources: [], unverifiedEmailAction: "pending" } });
+        const untrusted = { ...identity, verifiedEmail: { value: "bob@corp.test", source: "social-profile", upstreamIssuer: identity.issuer, upstreamSubject: identity.subject, observedAt: new Date(), method: "profile", evidenceRef: "ev2" } };
+        await expect(service.establishSession(connection, realm, untrusted)).rejects.toThrow("未绑定管理员账号");
+        expect(adminInvitations.claimByEmailProof).not.toHaveBeenCalled();
+        expect(operationLogs.createLog).toHaveBeenCalledWith(expect.objectContaining({ action: "admin_invitation_claim_untrusted" }));
+        expect(adminSessions.create).not.toHaveBeenCalled();
+    });
+
+    it("falls through to the deny path when no pending invitation matches the IdP email", async () => {
+        const { service, adminSessions, realm, connection, identity, domains, adminInvitations } = setup();
+        domains.push({ identityDomainId: "d9", linkPolicy: { version: 1, trustedEmailSources: ["oidc"], autoLinkEmailSources: [], trustedPhoneSources: [], unverifiedEmailAction: "pending" } });
+        const invited = { ...identity, verifiedEmail: { value: "stranger@corp.test", source: "oidc", upstreamIssuer: identity.issuer, upstreamSubject: identity.subject, observedAt: new Date(), method: "id_token", evidenceRef: "ev3" } };
+        await expect(service.establishSession(connection, realm, invited)).rejects.toThrow("未绑定管理员账号");
+        expect(adminInvitations.claimByEmailProof).toHaveBeenCalled();
+        expect(adminSessions.create).not.toHaveBeenCalled();
     });
 
     it("exchanges a ticket exactly once and rejects malformed or replayed tickets", async () => {

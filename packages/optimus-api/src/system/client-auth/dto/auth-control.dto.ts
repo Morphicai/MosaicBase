@@ -1,4 +1,4 @@
-import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min } from "class-validator";
+import { IsBoolean, IsEmail, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from "class-validator";
 import { KNOWN_COMPLETION_POLICY_REFS, KNOWN_SESSION_ISSUER_REFS } from "../entities/auth-application.entity";
 
 /** 入口域字面量:client(C 端)| admin(管理端)。两域配置物理分开,默认 client。 */
@@ -208,4 +208,41 @@ export class RegisterAdminIdentityDto {
     @IsNotEmpty()
     @MaxLength(191)
     subject: string;
+}
+
+/** 创建管理端邀请:邮箱为 join key;targetUserId(激活既有账号)与 newAccount(新建账号)二选一。 */
+export class CreateAdminInvitationDto {
+    @IsEmail()
+    @MaxLength(255)
+    email: string;
+
+    @IsOptional()
+    @IsString()
+    @Matches(/^\d+$/, { message: "targetUserId must be a numeric user id" })
+    targetUserId?: string;
+
+    @IsOptional()
+    @IsObject()
+    newAccount?: { account: string; fullName?: string };
+
+    /** 指定 SSO 方式(connectionKey);缺省 = 仅本地密码激活路径。 */
+    @IsOptional()
+    @IsString()
+    @MaxLength(64)
+    connectionKey?: string;
+}
+
+/** 受邀人确认邮箱验证码。 */
+export class ConfirmAdminInvitationVerifyDto {
+    @IsString()
+    @Matches(/^\d{8}$/, { message: "code must be an 8-digit verification code" })
+    code: string;
+}
+
+/** 受邀人本地密码激活。 */
+export class ActivateAdminInvitationLocalDto {
+    @IsString()
+    @MinLength(6, { message: "密码至少6个字符" })
+    @MaxLength(128)
+    password: string;
 }

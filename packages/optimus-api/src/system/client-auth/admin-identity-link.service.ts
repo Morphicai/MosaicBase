@@ -123,7 +123,8 @@ export class AdminIdentityLinkService {
     }
 
     /** 方式是否已发布到 admin-prebind 完成泳道的应用入口（发布记录存在即归属证明，含停用绑定）。 */
-    private async isPublishedToPrebindLane(connectionId: string): Promise<boolean> {
+    /** D11 能力泳道判定:方式是否已发布到管理完成泳道(admin-prebind)。邀请服务复用。 */
+    async isPublishedToPrebindLane(connectionId: string): Promise<boolean> {
         const bindings = await this.connections.manager.getRepository(AuthRealmConnectionEntity).find({ where: { connectionId: connectionId as never } });
         if (!bindings.length) return false;
         const realms = await this.connections.manager.getRepository(AuthRealmEntity).find({ where: { realmId: In(bindings.map((binding) => binding.realmId)) as never } });

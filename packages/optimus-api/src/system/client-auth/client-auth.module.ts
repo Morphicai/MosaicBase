@@ -22,6 +22,10 @@ import { SmtpContactVerificationSender } from "./smtp-contact-verification.sende
 import { AuthCredentialEntity } from "./entities/auth-credential.entity";
 import { AuthAccountIdentifierEntity } from "./entities/auth-account-identifier.entity";
 import { AdminAuthIdentityEntity } from "./entities/admin-auth-identity.entity";
+import { AdminInvitationEntity } from "./entities/admin-invitation.entity";
+import { AdminInvitationService } from "./admin-invitation.service";
+import { AdminInvitationController } from "./admin-invitation.controller";
+import { ADMIN_INVITATION_SENDER } from "./admin-invitation.sender";
 import { AuthCanonicalIdentityEntity } from "./entities/auth-canonical-identity.entity";
 import { AuthIdentifierAuditEntity } from "./entities/auth-identifier-audit.entity";
 import { AuthConnectionEntity } from "./entities/auth-connection.entity";
@@ -77,6 +81,7 @@ import { UserModule } from "../user/user.module";
         }),
     }), TypeOrmModule.forFeature([
         AdminAuthIdentityEntity,
+        AdminInvitationEntity,
         AuthApplicationEntity,
         AuthAccountIdentifierEntity,
         AuthCanonicalIdentityEntity,
@@ -97,12 +102,14 @@ import { UserModule } from "../user/user.module";
         AuthOnboardingRunEntity,
         AuthOnboardingPlanEntity,
     ])],
-    controllers: [AuthCredentialController, AuthControlPlaneController, AuthProviderController, AuthOnboardingController, AccountIdentifierClaimController, AdminSsoController],
+    controllers: [AuthCredentialController, AuthControlPlaneController, AuthProviderController, AuthOnboardingController, AccountIdentifierClaimController, AdminSsoController, AdminInvitationController],
     providers: [AuthAccountSecurityService,
         AuthCredentialService,
         AuthStateStoreService,
         AccountIdentifierClaimService,
         { provide: CONTACT_VERIFICATION_SENDER, useClass: SmtpContactVerificationSender },
+        { provide: ADMIN_INVITATION_SENDER, useClass: SmtpContactVerificationSender },
+        AdminInvitationService,
         ClientIdentityDirectoryService,
         ClientSessionService,
         AuthControlPlaneService,
