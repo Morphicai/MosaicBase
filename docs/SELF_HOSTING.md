@@ -6,7 +6,7 @@ Zeabur已停止服务,[Zeabur部署指南](ZEABUR.md)已冻结为历史资产;�
 
 ## 1. 默认组合与支持边界
 
-[CMS Compose](../docker-compose.cms.yml)定义三个进程：Core(8084)、Portal(8086)、mosaic-admin(8090)，默认无Redis。宿主机默认只绑定loopback的8086/8090，Core在容器网络内；root [Dockerfile](../Dockerfile)提供core/portal/admin及可选notes/cache target；cache基于Redis7.4.11，构建时更新Alpine包并使用上游redis用户，不改变Redis原许可。
+[CMS Compose](../docker-compose.cms.yml)定义三个进程：Core(8084)、Portal(8086)、mosaic-admin(8090)，默认无Redis。宿主机默认只绑定loopback的8084/8086/8090，Core供本机探针与同机消费者直连；root [Dockerfile](../Dockerfile)提供core/portal/admin及可选notes/cache target；cache基于Redis7.4.11，构建时更新Alpine包并使用上游redis用户，不改变Redis原许可。
 
 - 数据库：SQLite，卷`sqlite-data`，`/data/sqlite/optimus.db`。
 - 媒体：local文件系统，卷`media-data`，`/data/media`。
@@ -33,6 +33,14 @@ docker compose -f docker-compose.cms.yml ps
 Core入口建立默认站点的初始MF/应用配置，应用不存在时创建，已保存的模块选择、启停与服务配置保持。Node产物由Core私网的`/_mosaic/mf/node/{producer}/`提供；browser产物由Portal的`/mf/{producer}/`提供，不增加制品服务。设置`MOSAIC_DEFAULT_COMPOSITION=false`可自行管理组合；自定义appId/owner需明确登记并提供对应专属身份。
 
 Core入口在监听前运行TypeORM版本迁移，`DB_SYNCHRONIZE=false`；Portal/Admin等待Core健康。Core健康实际校验数据库connected与API状态，首次未安装仍可健康；前端健康只表示页面服务进程可响应，业务与权限需单独验收。Core探测使用容器内地址；Portal 使用仅返回公开前缀的内部 Zone 目录，仍按现有 OPTIMUS_INTERNAL_CALL_SECRET 协议读取；所选 Node MF 配置由自身服务身份、显式 shell-config:read 和应用 owner 校验，不向 Portal 分发平台主密钥。默认固定production，关闭TEST_MODE和延期备份。Portal与Admin在Setup前可报告存活；站点首次成功读取后持有当前配置，Setup前失败不永久缓存为不可恢复状态。
+
+### 统一启停与验证工具（一键脚本）
+
+不需要逐个服务手动启动：仓库自带 [deploy](../deploy/README.md) 通用工具
+（`stack.sh` 构建/起停/健康等待、`sync.sh` 向另一台主机增量同步、
+`probe.mjs` 自动化验证探针），适用于任何装有 Docker 的主机。首次运行自动生成
+`.env`（600 权限、密钥不回显），更新代码靠 Docker 层缓存增量构建。常驻 Agent
+（如 Air 上的 Hermes）可按该目录 README 自行操作并跑探针判定闭环。
 
 ## 3. 首次Setup与登录
 
@@ -85,9 +93,9 @@ T09完整备份/跨实例恢复明确延期，本指南不把单独打包数据�
 | --- | --- | --- | --- |
 | Portal | 8086 | http://127.0.0.1:8086 | https://site.example.com |
 | Admin | 8090 | http://127.0.0.1:8090 | https://admin.example.com |
-| Core | 8084 | 无宿主端口映射，仅容器私网 | 无需公网域名 |
+| Core | 8084 | http://127.0.0.1:8084 | 无需公网域名（反向代理不暴露） |
 
-公网通常只需开放HTTPS的443端口；80按反向代理的HTTP跳转和证书验证方式启用。8086/8090默认仅绑定宿主机loopback，Core的8084保持容器私网。若反向代理本身也在容器内，应加入相同Compose网络，分别使用`http://portal:8086`和`http://admin:8090`作为上游。
+公网通常只需开放HTTPS的443端口；80按反向代理的HTTP跳转和证书验证方式启用。8084/8086/8090默认仅绑定宿主机loopback；Core不需要公网域名，反向代理只代理Portal与Admin。若反向代理本身也在容器内，应加入相同Compose网络，分别使用`http://portal:8086`和`http://admin:8090`作为上游。
 
 将自己的两个域名解析到服务器，并在`.env`中设置以下非秘密地址（以下为示例，其他必需秘密仍按生产模板填写）：
 
@@ -115,7 +123,7 @@ Compose将`MOSAIC_AUTH_PUBLIC_ORIGIN`传给Core的`AUTH_PUBLIC_ORIGIN`；Zeabur�
 | CACHE_PROVIDER / AUTH_STATE_PROVIDER | 默认memory / database；独立选择Redis见[配置说明](CACHE.md) |
 | MOSAIC_PREVIEW_SECRET | Core与后台共同使用的预览签名秘密 |
 
-MOSAIC_BIND_HOST、MOSAIC_PORTAL_PORT和MOSAIC_ADMIN_PORT控制宿主绑定地址与端口。默认loopback适合本机体验或同机反向代理；本机认证体验使用模板中的localhost入口，生产C端会话保持Secure Cookie，正式域名使用HTTPS，不把HTTP IP下的Cookie行为作为认证支持承诺。公网使用HTTPS时同时设置两个PUBLIC_URL、SITE_PUBLIC_URL和MOSAIC_AUTH_PUBLIC_ORIGIN，并在站点/认证项目维护真实地址。默认MF的browser地址在首次登记时由SITE_PUBLIC_URL确定；后续换域名要在后台MF列表更新相应公开entry并重启Portal/Notes，部署默认值不会覆盖已有选择。
+MOSAIC_BIND_HOST、MOSAIC_CORE_PORT、MOSAIC_PORTAL_PORT和MOSAIC_ADMIN_PORT控制宿主绑定地址与端口。默认loopback适合本机体验或同机反向代理；本机认证体验使用模板中的localhost入口，生产C端会话保持Secure Cookie，正式域名使用HTTPS，不把HTTP IP下的Cookie行为作为认证支持承诺。公网使用HTTPS时同时设置两个PUBLIC_URL、SITE_PUBLIC_URL和MOSAIC_AUTH_PUBLIC_ORIGIN，并在站点/认证项目维护真实地址。默认MF的browser地址在首次登记时由SITE_PUBLIC_URL确定；后续换域名要在后台MF列表更新相应公开entry并重启Portal/Notes，部署默认值不会覆盖已有选择。
 
 云认证、反向代理HTTPS、回调地址、多机与额外存储按独立部署验收。合伙人、营销和订单业务暂不开放，不默认登记；保留源码待后续完善，不作为此安装过程的必填配置。
 

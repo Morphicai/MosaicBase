@@ -68,6 +68,8 @@ services:
       - media-data:/data/media
       - core-logs:/app/logs
       - site-identity:/data/identities/mosaic-site
+    ports:
+      - "${MOSAIC_BIND_HOST:-127.0.0.1}:${MOSAIC_CORE_PORT:-8084}:8084"
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:8084/api/setup/status').then(async r=>{const b=await r.json();process.exit(r.ok&&b.data?.databaseStatus?.connected===true&&b.data?.apiStatus?.status==='ok'?0:1)}).catch(()=>process.exit(1))"]
       interval: 10s
