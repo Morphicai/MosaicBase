@@ -133,7 +133,43 @@ describe("Auth provider drivers", () => {
             });
             const unclassified = await provider.complete({ ...connection, publicConfig: {} }, transaction, { state: "state-auth0", code: "code" });
             expect(unclassified).not.toHaveProperty("canonicalIdentity");
-            expect(unclassified).not.toHaveProperty("verifiedEmail");
+            // slack-oidc-onboarding:未分类连接仍不得产出 Google 系证明(google-id-token/auth0-google-social
+            // 与 canonical 身份),但 IdP 显式签发 email_verified=true 时可产出 oidc-verified-email——
+            // 是否采信由身份域白名单决定,产出本身只是忠实转述 IdP 断言。
+            expect(unclassified.verifiedEmail?.source).toBe("oidc-verified-email");
+        } finally { post.mockRestore(); }
+    });
+
+    it("emits an oidc-verified-email proof only when the IdP asserts email_verified without loginDomains (Slack shape)", async () => {
+        const baseClaims = { iss: issuer, aud: "slack-client", sub: "U123ABC456", exp: Math.floor(Date.now() / 1000) + 300, nonce: "nonce-slack", email: "admin@corp.example" };
+        const post = jest.spyOn(axios, "post");
+        const response = (claims: Record<string, unknown>) => ({ data: { access_token: "fixture-access", token_type: "Bearer", id_token: jwt(keys, claims) } } as any);
+        const provider = new GenericOidcProvider(new JwksResolver());
+        // 管理泳道形态:无 loginDomains(绑定期禁止声明)、非 Google 预设
+        const connection: AuthProviderConnection = { connectionId: "slack-1", connectionKey: "slack-admin", driverKey: "generic-oidc", publicConfig: {} };
+        const transaction: AuthProviderTransaction = { ...tx(), connectionId: "slack-1", context: {
+            state: "state-slack", nonce: "nonce-slack", codeVerifier: "verifier", redirectUri: "https://api.example.com/api/auth/callback", clientId: "slack-client", issuer, authorizationEndpoint: `${issuer}/authorize`, tokenEndpoint: `${issuer}/token`, jwksUrl,
+        } };
+        try {
+            post.mockResolvedValueOnce(response({ ...baseClaims, email_verified: true }));
+            const result = await provider.complete(connection, transaction, { state: "state-slack", code: "code-1" });
+            expect(result).toMatchObject({
+                issuer, subject: "U123ABC456",
+                verifiedEmail: { value: "admin@corp.example", source: "oidc-verified-email", method: "oidc-email-verified", evidenceRef: "verified-oidc-id-token", upstreamIssuer: result.issuer, upstreamSubject: "U123ABC456" },
+            });
+            expect(provider.identityEvidenceSources(connection).email).toContain("oidc-verified-email");
+            // 准入校验:自身产出接受;篡改来源即拒
+            expect(() => provider.validateIdentityEvidence(connection, transaction, result)).not.toThrow();
+            const tampered = { ...result, verifiedEmail: { ...result.verifiedEmail!, source: "feishu-tenant-email" } };
+            expect(() => provider.validateIdentityEvidence(connection, transaction, tampered)).toThrow("untrusted email proof");
+            // IdP 未签发 email_verified(Entra 形态):不产出该源
+            post.mockResolvedValueOnce(response(baseClaims));
+            const unverified = await provider.complete(connection, transaction, { state: "state-slack", code: "code-2" });
+            expect(unverified).not.toHaveProperty("verifiedEmail");
+            // email_verified=false 同样不产出
+            post.mockResolvedValueOnce(response({ ...baseClaims, email_verified: false }));
+            const refused = await provider.complete(connection, transaction, { state: "state-slack", code: "code-3" });
+            expect(refused).not.toHaveProperty("verifiedEmail");
         } finally { post.mockRestore(); }
     });
 

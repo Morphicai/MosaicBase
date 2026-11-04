@@ -4,7 +4,7 @@ import { AuthMethodKind } from "../entities/auth-connection.entity";
 import { auth0GoogleSubject, GOOGLE_ISSUER } from "./google-preset";
 import { normalizeIssuer } from "./jwt-verifier";
 import { connectionLoginDomains, loginDomainOfIdentifier } from "../auth-login-domains";
-import { OIDC_DOMAIN_EMAIL_SOURCE } from "./generic-oidc.provider";
+import { OIDC_DOMAIN_EMAIL_SOURCE, OIDC_VERIFIED_EMAIL_SOURCE } from "./generic-oidc.provider";
 
 export function validateReviewedIdentityEvidence(source: AuthProviderConnection, identity: VerifiedExternalIdentity) {
             const auth0Subject = source.publicConfig?.connection === "google-oauth2" && typeof source.publicConfig?.issuer === "string" &&
@@ -47,6 +47,14 @@ export function validateReviewedIdentityEvidence(source: AuthProviderConnection,
                 identity.verifiedEmail.method === "feishu-userinfo" &&
                 identity.verifiedEmail.evidenceRef === "feishu-userinfo-email" &&
                 identity.verifiedEmail.upstreamIssuer === identity.issuer &&
+                identity.verifiedEmail.upstreamSubject === identity.subject ||
+                // IdP 自证邮箱(slack-oidc-onboarding):Driver 只在 IdP 显式签发 email_verified=true 时
+                // 产出该源;准入校验只认精确形态 + 上游 issuer/subject 一致性(生产侧已卡死 claim)。
+                source.driverKey === "generic-oidc" &&
+                identity.verifiedEmail.source === OIDC_VERIFIED_EMAIL_SOURCE &&
+                identity.verifiedEmail.method === "oidc-email-verified" &&
+                identity.verifiedEmail.evidenceRef === "verified-oidc-id-token" &&
+                identity.verifiedEmail.upstreamIssuer === normalizeIssuer(identity.issuer) &&
                 identity.verifiedEmail.upstreamSubject === identity.subject
             )) throw new BadRequestException("Provider returned an untrusted email proof");
             if (identity.verifiedPhone && !(source.driverKey === "supabase-phone-otp" && source.publicConfig.methodKind === "phone" &&

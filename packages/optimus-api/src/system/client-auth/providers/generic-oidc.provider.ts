@@ -23,6 +23,13 @@ import { connectionLoginDomains, loginDomainOfIdentifier } from "../auth-login-d
  */
 export const OIDC_DOMAIN_EMAIL_SOURCE = "oidc-domain-email";
 
+/**
+ * IdP 自证邮箱的证明源(slack-oidc-onboarding):IdP 在 id_token/userinfo 显式签发
+ * email_verified=true 时采信——信任锚是 IdP 自身的邮箱验证,身份域白名单仍需显式登记。
+ * 供管理域等不允许声明 loginDomains 的泳道使用(Slack 等会签发 email_verified 的 IdP)。
+ */
+export const OIDC_VERIFIED_EMAIL_SOURCE = "oidc-verified-email";
+
 interface OidcContext {
     state: string;
     nonce: string;
@@ -44,7 +51,7 @@ export class GenericOidcProvider implements AuthProviderDriver {
         const sources = managedProofSources(connection);
         // 声明了登录域名的企业 IdP 承接待定域名的邮箱证明;未声明的 Connection 不发该源。
         const declaredDomains = connectionLoginDomains(connection.publicConfig);
-        return { email: ['google-id-token','auth0-google-social','supabase-google-social',
+        return { email: ['google-id-token','auth0-google-social','supabase-google-social', OIDC_VERIFIED_EMAIL_SOURCE,
             ...(declaredDomains.length ? [OIDC_DOMAIN_EMAIL_SOURCE] : []),
             ...(sources.email ? [sources.email] : [])], phone: sources.phone ? [sources.phone] : [] };
     }
@@ -177,6 +184,11 @@ export class GenericOidcProvider implements AuthProviderDriver {
                 return domain && connectionLoginDomains(connection.publicConfig).includes(domain) ? email : null;
             })()
             : null;
+        // IdP 自证邮箱(非 Google 预设、无域名声明时):IdP 显式签发 email_verified=true 才产出
+        // oidc-verified-email 证明——管理域泳道禁止 loginDomains,此路径是其可用的邮箱证明形态。
+        const idpVerifiedEmail = !context.googleIssuerAliasAllowed && !auth0Subject && !declaredEmail
+            && typeof profileClaims.email === "string" && verified.claims.email_verified === true
+            ? String(profileClaims.email) : null;
         const identity: VerifiedExternalIdentity = {
             connectionId: connection.connectionId,
             issuer: normalizeIssuer(context.issuer),
@@ -207,6 +219,13 @@ export class GenericOidcProvider implements AuthProviderDriver {
             ...(declaredEmail ? {
                 verifiedEmail: {
                     value: declaredEmail, source: OIDC_DOMAIN_EMAIL_SOURCE, upstreamIssuer: normalizeIssuer(context.issuer),
+                    upstreamSubject: String(verified.claims.sub), observedAt: authenticatedAt,
+                    method: "oidc-email-verified", evidenceRef: "verified-oidc-id-token",
+                },
+            } : {}),
+            ...(idpVerifiedEmail ? {
+                verifiedEmail: {
+                    value: idpVerifiedEmail, source: OIDC_VERIFIED_EMAIL_SOURCE, upstreamIssuer: normalizeIssuer(context.issuer),
                     upstreamSubject: String(verified.claims.sub), observedAt: authenticatedAt,
                     method: "oidc-email-verified", evidenceRef: "verified-oidc-id-token",
                 },

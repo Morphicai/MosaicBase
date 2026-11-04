@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * 飞书真实租户联调:邀请制开通全链(变更 feishu-live-verification,任务 2.1/3.1)。
+ * 邀请制开通全链真实联调(变更 feishu-live-verification / slack-oidc-onboarding)。
+ * 支持 provider 参数化:E2E_PROVIDER=feishu(默认,飞书自建应用)| slack(generic-oidc 通道)。
  *
  * 前置(人工,飞书开放平台):
  *   1. 创建企业自建应用,拿到 App ID / App Secret
@@ -9,10 +10,11 @@
  *   4. 发布应用版本
  *
  * 凭据从环境读取(建议 .env.auth-e2e.local,git 忽略;值不回显):
+ *   E2E_PROVIDER                                       feishu(默认) | slack
  *   AUTH_E2E_ADMIN_ACCOUNT / AUTH_E2E_ADMIN_PASSWORD   管理端账号
- *   FEISHU_E2E_APP_ID / FEISHU_E2E_APP_SECRET          飞书应用凭据
- *   FEISHU_E2E_INVITE_EMAIL                            受邀邮箱(受邀人在飞书租户内的邮箱)
- *   FEISHU_E2E_INVITE_ACCOUNT                          新建管理员账号名(默认 mosaic-invitee)
+ *   E2E_INVITE_EMAIL / E2E_INVITE_ACCOUNT              受邀邮箱 / 新建管理员账号名
+ *   FEISHU_E2E_APP_ID / FEISHU_E2E_APP_SECRET          飞书应用凭据(provider=feishu)
+ *   SLACK_E2E_CLIENT_ID / SLACK_E2E_CLIENT_SECRET      Slack 应用凭据(provider=slack)
  *
  * 自动化边界:Connection 配置/发布/邀请创建全脚本完成;飞书授权页由受邀人
  * 在浏览器完成(扫码/密码),脚本轮询邀请状态直到钉死完成,然后断言全链。
@@ -34,14 +36,47 @@ const { values: args } = parseArgs({
 });
 const BASE = args.base.replace(/\/+$/, "");
 const TIMEOUT_MS = Number(args.timeout) * 1000;
+// 平台回调地址:Slack 等 IdP 拒绝 http://localhost 重定向时,用本地 TLS 终结代理(https://localhost:8443)覆盖
+const REDIRECT_URI = process.env.E2E_REDIRECT_URI || `${BASE}/auth/callback`;
 
+const PROVIDER_KEY = (process.env.E2E_PROVIDER || "feishu").toLowerCase();
 const ADMIN_ACCOUNT = process.env.AUTH_E2E_ADMIN_ACCOUNT || "";
 const ADMIN_PASSWORD = process.env.AUTH_E2E_ADMIN_PASSWORD || "";
-const APP_ID = process.env.FEISHU_E2E_APP_ID || "";
-const APP_SECRET = process.env.FEISHU_E2E_APP_SECRET || "";
-const INVITE_EMAIL = process.env.FEISHU_E2E_INVITE_EMAIL || "";
-const INVITE_ACCOUNT = process.env.FEISHU_E2E_INVITE_ACCOUNT || "mosaic-invitee";
+const INVITE_EMAIL = process.env.E2E_INVITE_EMAIL || process.env.FEISHU_E2E_INVITE_EMAIL || "";
+const INVITE_ACCOUNT = process.env.E2E_INVITE_ACCOUNT || process.env.FEISHU_E2E_INVITE_ACCOUNT
+    || (PROVIDER_KEY === "slack" ? "mosaic-invitee-slack" : "mosaic-invitee");
 const MAILPIT_API = process.env.MAILPIT_API === "" ? "" : (process.env.MAILPIT_API || "http://127.0.0.1:8025");
+
+/** provider 维度配置(slack-oidc-onboarding D2):Connection 形态、白名单来源、凭据字段按 provider 切换,链路其余步骤不变。 */
+const PROVIDERS = {
+    feishu: {
+        connectionKey: "feishu-admin-live",
+        displayName: "飞书(联调)",
+        driverKey: "feishu-web",
+        emailSource: "feishu-tenant-email",
+        requiredEnvs: ["FEISHU_E2E_APP_ID", "FEISHU_E2E_APP_SECRET"],
+        publicConfig: () => ({ appId: process.env.FEISHU_E2E_APP_ID, redirectUri: REDIRECT_URI, subject: "union_id" }),
+        runtimeSecret: () => ({ appSecret: process.env.FEISHU_E2E_APP_SECRET }),
+    },
+    slack: {
+        connectionKey: "slack-admin-live",
+        displayName: "Slack(联调)",
+        driverKey: "generic-oidc",
+        emailSource: "oidc-verified-email",
+        requiredEnvs: ["SLACK_E2E_CLIENT_ID", "SLACK_E2E_CLIENT_SECRET"],
+        // 管理泳道禁止声明 loginDomains;Slack 签发 email_verified=true,走 oidc-verified-email 证明源
+        publicConfig: () => ({
+            issuer: "https://slack.com", clientId: process.env.SLACK_E2E_CLIENT_ID,
+            redirectUri: REDIRECT_URI,
+        }),
+        runtimeSecret: () => ({ clientSecret: process.env.SLACK_E2E_CLIENT_SECRET }),
+    },
+};
+const provider = PROVIDERS[PROVIDER_KEY];
+if (!provider) {
+    console.error(`未知 E2E_PROVIDER=${PROVIDER_KEY}(支持:${Object.keys(PROVIDERS).join("/")})`);
+    process.exit(1);
+}
 
 /** 轮询 Mailpit 找收件人为 to 的邮件,用 pattern 提取内容(链接 token / 验证码)。
  *  只看 notBefore 之后到的邮件(Mailpit 列表新的在前)——重发会轮换 token,必须排除上一轮旧邮件。 */
@@ -65,12 +100,12 @@ async function waitForMail(apiBase, to, pattern, timeoutMs, notBefore = 0) {
 }
 
 function skip(reason) {
-    console.log(`SKIP feishu 联调:${reason}`);
-    console.log("需要的环境变量:AUTH_E2E_ADMIN_ACCOUNT/AUTH_E2E_ADMIN_PASSWORD/FEISHU_E2E_APP_ID/FEISHU_E2E_APP_SECRET/FEISHU_E2E_INVITE_EMAIL");
+    console.log(`SKIP ${PROVIDER_KEY} 联调:${reason}`);
+    console.log(`需要的环境变量:AUTH_E2E_ADMIN_ACCOUNT/AUTH_E2E_ADMIN_PASSWORD/${provider.requiredEnvs.join("/")}/E2E_INVITE_EMAIL`);
     process.exit(0);
 }
 for (const [name, value] of [["AUTH_E2E_ADMIN_ACCOUNT", ADMIN_ACCOUNT], ["AUTH_E2E_ADMIN_PASSWORD", ADMIN_PASSWORD],
-    ["FEISHU_E2E_APP_ID", APP_ID], ["FEISHU_E2E_APP_SECRET", APP_SECRET], ["FEISHU_E2E_INVITE_EMAIL", INVITE_EMAIL]]) {
+    ...provider.requiredEnvs.map((n) => [n, process.env[n] || ""]), ["E2E_INVITE_EMAIL", INVITE_EMAIL]]) {
     if (!value) skip(`缺少 ${name}`);
 }
 
@@ -106,38 +141,44 @@ async function main() {
     record("管理域 Realm 发现", !!adminRealm, `realm=${adminRealm?.realmKey ?? "none"}`);
     if (!adminRealm || !domain) process.exit(1);
 
-    // 3. 身份域白名单登记 feishu-tenant-email(采信是显式决策)
+    // 3. 身份域白名单登记本 provider 的邮箱证明来源(采信是显式决策)
     const policy = { ...(domain.linkPolicy ?? {}), version: 1 };
     const sources = new Set(Array.isArray(policy.trustedEmailSources) ? policy.trustedEmailSources : []);
-    sources.add("feishu-tenant-email");
+    sources.add(provider.emailSource);
     policy.trustedEmailSources = [...sources];
     if (!Array.isArray(policy.autoLinkEmailSources)) policy.autoLinkEmailSources = [];
     if (!Array.isArray(policy.trustedPhoneSources)) policy.trustedPhoneSources = [];
     if (!policy.unverifiedEmailAction) policy.unverifiedEmailAction = "pending";
     const policyResult = await api(`/auth/control/identity-domains/${domain.domainKey}/link-policy`, { method: "POST", token, body: { policy } });
-    record("身份域白名单登记 feishu-tenant-email", policyResult.status < 300, `status=${policyResult.status}`);
+    record(`身份域白名单登记 ${provider.emailSource}`, policyResult.status < 300, `status=${policyResult.status}`);
 
-    // 4. 创建/复用飞书 Connection(密钥 write-only)
-    const existing = (summary.data?.connections ?? []).find((item) => item.connectionKey === "feishu-admin-live");
+    // 4. 创建/复用 Connection(密钥 write-only)
+    const existing = (summary.data?.connections ?? []).find((item) => item.connectionKey === provider.connectionKey);
     let connectionId = existing ? String(existing.connectionId) : "";
     if (!existing) {
         const created = await api("/auth/control/connections", {
             method: "POST", token,
             body: {
-                connectionKey: "feishu-admin-live", displayName: "飞书(联调)", driverKey: "feishu-web",
-                publicConfig: { appId: APP_ID, redirectUri: "http://localhost:8084/api/auth/callback", subject: "union_id" },
-                runtimeSecret: { appSecret: APP_SECRET },
+                connectionKey: provider.connectionKey, displayName: provider.displayName, driverKey: provider.driverKey,
+                publicConfig: provider.publicConfig(),
+                runtimeSecret: provider.runtimeSecret(),
             },
         });
-        record("飞书 Connection 创建", created.status < 300, `status=${created.status}`);
+        record(`${PROVIDER_KEY} Connection 创建`, created.status < 300, `status=${created.status} message=${String(created.message ?? "").slice(0, 80)}`);
         if (created.status >= 300) process.exit(1);
         connectionId = String(created.data?.connectionId ?? "");
         if (!connectionId) {
             const again = await api("/auth/control/summary", { token });
-            connectionId = String((again.data?.connections ?? []).find((item) => item.connectionKey === "feishu-admin-live")?.connectionId ?? "");
+            connectionId = String((again.data?.connections ?? []).find((item) => item.connectionKey === provider.connectionKey)?.connectionId ?? "");
         }
     } else {
-        record("飞书 Connection 复用", true, "feishu-admin-live");
+        record(`${PROVIDER_KEY} Connection 复用`, true, provider.connectionKey);
+        // 配置收敛:复用时把 publicConfig 同步为当前 env 声明(重定向地址等可能被隧道/代理覆盖)
+        const converge = await api(`/auth/control/connections/${provider.connectionKey}/configuration`, {
+            method: "POST", token, body: { publicConfig: provider.publicConfig() },
+        });
+        record("Connection 配置收敛", converge.status < 300, `status=${converge.status}`);
+        if (converge.status >= 300) process.exit(1);
     }
     // 绑定到管理域 Realm(幂等;绑定 DTO 只认 connectionId)
     const bind = await api(`/auth/control/realms/${adminRealm.realmKey}/connections`, {
@@ -151,7 +192,7 @@ async function main() {
     let invitationId = "";
     const invitation = await api("/auth/control/admin-invitations", {
         method: "POST", token,
-        body: { email: INVITE_EMAIL, newAccount: { account: INVITE_ACCOUNT }, connectionKey: "feishu-admin-live" },
+        body: { email: INVITE_EMAIL, newAccount: { account: INVITE_ACCOUNT }, connectionKey: provider.connectionKey },
     });
     if (invitation.status < 300) {
         invitationId = invitation.data.invitationId;
@@ -199,7 +240,7 @@ async function main() {
         console.log(`受邀邮箱(${digest(INVITE_EMAIL)})将收到邀请邮件。请受邀人:`);
         console.log("  1. 打开邮件中的邀请链接(http://localhost:8090/invite/<token>)");
         console.log("  2. 完成邮箱验证码验证");
-        console.log("  3. 点击「使用 飞书 登录激活」并完成飞书授权");
+        console.log(`  3. 点击「使用 ${provider.displayName} 登录激活」并完成授权`);
     }
     // 6b. 邮箱验证完成后,脚本直接发起 SSO begin,给出飞书授权链接(人工只点这一步)
     if (inviteToken) {
@@ -214,7 +255,7 @@ async function main() {
             if (authUrl) {
                 record("SSO begin(管理泳道)", true, `host=${new URL(authUrl).host}`);
                 console.log("══ 人工环节(仅剩一步)══");
-                console.log("请在已登录飞书租户的浏览器打开授权链接完成激活:");
+                console.log(`请在已登录 ${provider.displayName} 的浏览器打开授权链接完成激活:`);
                 console.log(authUrl);
                 if (process.platform === "darwin") {
                     const { exec } = await import("node:child_process");
@@ -255,7 +296,8 @@ async function main() {
     record("钉死后管理域方式清单可读", inviteeLogin.status === 200, `methods=${Array.isArray(inviteeLogin.data?.methods) ? inviteeLogin.data.methods.length : "absent"}`);
 
     console.log(`\n联调结果:${steps.filter((s) => s.pass).length}/${steps.length} 通过`);
-    console.log("验收记录:把上述 PASS 行抄入 openspec/changes/feishu-live-verification/verification.md(不含任何凭据)");
+    const verificationDoc = PROVIDER_KEY === "slack" ? "slack-oidc-onboarding" : "feishu-live-verification";
+    console.log(`验收记录:把上述 PASS 行抄入 openspec/changes/${verificationDoc}/verification.md(不含任何凭据)`);
     process.exit(steps.every((s) => s.pass) ? 0 : 1);
 }
 
