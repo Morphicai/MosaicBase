@@ -32,7 +32,7 @@ SSO 登录 SHALL NOT 自动创建管理员账号。外部身份 SHALL 链接到�
 - **THEN** 系统将该 (connection, issuer, subject) 回填到该预绑定行并转为已链接,随后按已链接身份建立会话
 
 ### Requirement: feishu-web 身份源驱动
-系统 SHALL 提供飞书网页登录的内置 Driver(授权码 + 用户信息获取的非 OIDC 形态),配置字段、密钥只写不读与启停语义遵循既有 Driver 契约。驱动 SHALL 校验授权响应的防重放参数,身份源错误 SHALL NOT 被当作"身份不存在"返回给登录者,也不在响应中回显上游敏感细节。
+系统 SHALL 提供飞书网页登录的内置 Driver(授权码 + 用户信息获取的非 OIDC 形态),配置字段、密钥只写不读与启停语义遵循既有 Driver 契约。驱动 SHALL 校验授权响应的防重放参数,身份源错误 SHALL NOT 被当作"身份不存在"返回给登录者,也不在响应中回显上游敏感细节。当应用已开通飞书邮箱读取权限且 userinfo 返回邮箱时,驱动 SHALL 产出已验证邮箱证明(proof source `feishu-tenant-email`),供身份域可信来源白名单采信;未开通权限或未返回邮箱时 SHALL NOT 产出该证明,也 SHALL NOT 因此报错。
 
 #### Scenario: 正常飞书登录
 - **WHEN** 管理员在飞书授权页同意并回调平台
@@ -41,6 +41,14 @@ SSO 登录 SHALL NOT 自动创建管理员账号。外部身份 SHALL 链接到�
 #### Scenario: 上游故障
 - **WHEN** 飞书接口不可用或返回错误
 - **THEN** 登录者看到可重试的通用失败反馈,管理端审计记录真实原因
+
+#### Scenario: 已授权邮箱时产出证明
+- **WHEN** 飞书应用开通了邮箱读取权限且 userinfo 返回 email
+- **THEN** 验证身份携带 proof source 为 `feishu-tenant-email` 的已验证邮箱证明,邀请制认领等下游消费方可在身份域白名单采信后使用
+
+#### Scenario: 未授权邮箱权限
+- **WHEN** 飞书应用未开通邮箱读取权限
+- **THEN** 登录照常完成,不产出邮箱证明,不报错;依赖邮箱证明的下游流程(如邀请钉死)按证明缺失处理
 
 ### Requirement: 登录入口展示与配置
 管理后台登录页 SHALL 仅在管理域 Realm 发布了启用的 SSO 来源时展示对应入口,展示名称与顺序来自发布配置。后台认证管理界面 SHALL 支持管理域来源的配置、发布、启停,沿用密钥只写不读与修订冲突(409)语义。配置变更 SHALL 即时生效,不要求重启。
@@ -59,3 +67,22 @@ SSO 登录 SHALL NOT 自动创建管理员账号。外部身份 SHALL 链接到�
 #### Scenario: 来源停用
 - **WHEN** 管理域某身份源被停用并选择吊销会话
 - **THEN** 经该来源建立的管理会话失效,其它来源的会话不受影响
+
+### Requirement: IdP 自证邮箱证明（oidc-verified-email）
+generic-oidc Driver 在 IdP 于 id_token 或 userinfo 显式签发 `email_verified: true` 且携带 `email` 时，SHALL 产出已验证邮箱证明（source `oidc-verified-email`，method `oidc-email-verified`，evidenceRef `verified-oidc-id-token`）；IdP 未签发或签发 `false` 时 SHALL NOT 产出该证明。该证明的采信 SHALL 由身份域可信来源白名单显式决定。管理完成泳道禁止声明登录域名，该证明源是管理域经 generic-oidc 邀请钉死的唯一邮箱证明形态；既有 `oidc-domain-email`（域名声明信任锚）语义不变。
+
+#### Scenario: IdP 签发 email_verified 时产出证明
+- **WHEN** Slack 等 IdP 的 id_token 携带 `email` 且 `email_verified: true`，Connection 未声明 loginDomains
+- **THEN** 完成身份携带 source 为 `oidc-verified-email` 的邮箱证明，邀请认领可采信（白名单登记后）
+
+#### Scenario: IdP 未签发 email_verified 时不产出
+- **WHEN** IdP 的断言携带 `email` 但无 `email_verified` 或其值为 `false`
+- **THEN** 不产出邮箱证明，邀请认领按证明缺失路径拒绝（严格策略下）
+
+#### Scenario: 证明形态精确准入
+- **WHEN** 证明的 source/method/evidenceRef 任一项与约定形态不符，或上游 issuer/subject 与身份不一致
+- **THEN** 运行期准入闸拒绝（400），不进入链接判定
+
+#### Scenario: Google 预设路径不受影响
+- **WHEN** Google 预设连接（含 Auth0 google-oauth2）完成认证
+- **THEN** 邮箱证明仍按既有 `google-id-token`/`auth0-google-social` 分支产出，未分类连接不产出 Google 系证明与 canonical 身份

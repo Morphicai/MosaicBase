@@ -29,8 +29,9 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 - 可选供应商管理 OAuth：标准化 revoke/scope/reauthorization、Supabase 上游配置写入/自动 Key 创建。普通接入不依赖它；旧计划在 [历史计划区](docs/history/retired-changes)。后续按当前插件边界重新立项。
 - 匿名 Runtime 与真实扫码/设备确认供应商尚未实现；协议与自定义组件扩展点不是实际登录能力。
 - 更广的真实云社交、邮件/SMS 投递、跨供应商同邮箱归属分别按配置和证明验收；具体条件见 [验收指南](docs/AUTH_ACCEPTANCE.md)。
-- 管理端 SSO 真实飞书联调：仓库内实现、测试与文档已交付并归档（2026-10-22）；真实飞书自建应用凭据联调待用户侧提供凭据后进行，结果补录归档验收，见 [归档任务](openspec/changes/archive/2026-10-22-admin-sso-identity-providers/tasks.md)。
+- 管理端 SSO 真实联调：飞书（2026-11-04，11/11）与 Slack（2026-11-05，13/13）真实租户/工作区全链已闭环并归档，见 [飞书验收](openspec/changes/archive/2026-11-05-feishu-live-verification/verification.md) 与 [Slack 验收](openspec/changes/archive/2026-11-05-slack-oidc-onboarding/verification.md)。仅余飞书侧负向实测（邮箱不匹配拒绝），待第二个真实飞书成员账号；负向逻辑已由单测覆盖，且同构负向路径已在 Slack 线真实 IdP 下实测。
 - Better Auth 多实例设置同步与密钥轮换方案；当前运行切换主要面向单供应商进程。
+- Mosaic 作为 IdP（对外 OIDC/SAML Provider，供飞书企业 SSO 与自家项目「用 Mosaic 账号登录」）：2026-11-05 探索后用户判断复杂度高、优先级低，明确暂缓。重启前已知事实：平台签发令牌全对称（无 RS256/ES256、JWKS、密钥轮换）；`op_auth_application` 无 OAuth client 概念（无 client_id/secret、redirect URI 白名单）；无平台 hosted 登录/同意页；`auth-provider-better-auth-service` 虽自带 OIDC Provider，但账号库独立、与 Core 身份域/RCAM 链接脱节；飞书企业 SSO 的协议要求（SAML/OIDC）尚未查证。重启时先立项探索，不直接实现。
 - PostgreSQL：迁移类的临时空库验证不等于应用可启动。Entity datetime 等运行类型仍需统一审计；当前主线为 SQLite/MySQL 同一 TypeORM 迁移。
 - 自定义OTP认证表单曾出现一次HTTP404，独立与完整复跑通过，原因未确认；已补阶段诊断，证据见[分片安全验收](openspec/changes/archive/2026-10-15-public-build-chunk-upload-security/verification.md)。
 - API 全库类型检查：现存 Sentry/TypeORM 依赖类型冲突、旧 OSS/装饰器测试引用与部分类型问题。保留独立技术债，不因认证定向测试通过宣称全库通过。

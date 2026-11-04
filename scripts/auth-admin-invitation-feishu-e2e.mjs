@@ -296,8 +296,8 @@ async function main() {
     record("钉死后管理域方式清单可读", inviteeLogin.status === 200, `methods=${Array.isArray(inviteeLogin.data?.methods) ? inviteeLogin.data.methods.length : "absent"}`);
 
     console.log(`\n联调结果:${steps.filter((s) => s.pass).length}/${steps.length} 通过`);
-    const verificationDoc = PROVIDER_KEY === "slack" ? "slack-oidc-onboarding" : "feishu-live-verification";
-    console.log(`验收记录:把上述 PASS 行抄入 openspec/changes/${verificationDoc}/verification.md(不含任何凭据)`);
+    const verificationDoc = PROVIDER_KEY === "slack" ? "2026-11-05-slack-oidc-onboarding" : "2026-11-05-feishu-live-verification";
+    console.log(`验收记录:把上述 PASS 行抄入 openspec/changes/archive/${verificationDoc}/verification.md(不含任何凭据)`);
     process.exit(steps.every((s) => s.pass) ? 0 : 1);
 }
 
