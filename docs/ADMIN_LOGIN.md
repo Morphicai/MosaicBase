@@ -69,6 +69,18 @@ CLI `auth admin-login` 自动处理服务端要求的真实计算；用法见[CL
 
 联调排障：Core 日志的「飞书 userinfo 字段在场性」只记录字段有无（不记值）——`email=false` 时先区分是权限未开通/未发版，还是成员资料未登记邮箱。本地邮件沙箱（Mailpit 等无 TLS）需要 `AUTH_EMAIL_SMTP_REQUIRE_TLS=false` 显式豁免，生产环境不要设置该变量。
 
+### Slack 身份源接入（OIDC 标准通道）
+
+Slack 走通用 OIDC Driver（`generic-oidc`），无需专属 Driver。接入步骤（Client Secret 只经管理端密钥表单写入，平台只存不读）：
+
+1. https://api.slack.com/apps 创建应用（可直接粘贴 manifest：`oauth_config.scopes.user` 为 `openid`/`profile`/`email`，`redirect_urls` 为 `<Core 公开地址>/api/auth/callback`），安装到目标工作区。
+2. **重定向地址必须是 HTTPS**——Slack 拒绝 `http://localhost`（实证）；本地联调可用本机 TLS 终结代理（如 mkcert 本地 CA + 8443 端口转发），生产用 Core 的公开 HTTPS 地址。
+3. 管理端创建 Connection（Driver `generic-oidc`）：`issuer=https://slack.com`、Client ID 与回调地址进公开配置，Client Secret 走 write-only 凭据；发布到管理完成泳道。
+4. 身份域 linkPolicy 的 `trustedEmailSources` 显式登记 `oidc-verified-email`：Slack 在 id_token 显式签发 `email_verified: true`，证明的信任锚是 IdP 自身的邮箱验证；**管理泳道不能声明 `loginDomains`**（登录域名路由仅适用于 C 端），`oidc-domain-email` 不适用于管理域邀请钉死。
+5. 受邀邮箱必须等于受邀人 Slack 账号的资料邮箱；不一致时认领拒绝（403 未绑定 + digest-only 审计），不泄露任何一方邮箱。
+
+钉死完成后登录只认 `(connection, issuer, sub)`（sub 为 Slack 用户 ID），邮箱后续变更不影响登录。
+
 ## 临时口令与改密
 
 有权限的管理员重置他人账号时生成随机口令，返回 `{temporaryPassword,expiresAt,requiresPasswordChange:true}`，默认 60 分钟有效；拒绝自重置、禁用账号和越权重置超管。页面只展示本次结果，不将明文写入日志或浏览器持久存储。本机 SQLite 的受控恢复命令采用相同状态和期限，见[CLI恢复](../packages/optimus-cli/README.md#本机管理员恢复)。
