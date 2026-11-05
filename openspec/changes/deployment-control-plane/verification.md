@@ -198,6 +198,26 @@ node --test scripts/check-docs.test.mjs                                  → 8 p
 5. 启动注册门:coolify-api 注册前先对确定性内存传输跑一致性套件
    (registerVerified 要求报告 passed),不触网。
 
+## Air 阶段验证轮(2026-11-06,commit 35070e5 后)
+
+- 流程:`deploy/sync.sh` → Air `/Users/peng/workspaces/morphixai-cms` →
+  `deploy/stack.sh` 重建 → `deploy/probe.mjs` 判定。
+- **发现构建缺陷(已修复,修复未提交待指令)**:新同步镜像 core 崩溃循环
+  ("Config file not found: prod.yml")。根因链:nest build(nest-cli assets,
+  chokidar 事件流)在构建链 I/O/inotify 压力下**静默丢失配置资产**
+  (exit 0 但 dist/shared/config 为空;单跑必成、notes/MF 构建后丢失可复现)
+  → 运行时 config loader 找不到 prod.yml。修复:`packages/optimus-api/scripts/
+  copy-config-assets.mjs` 构建后确定性同步 src/shared/config/*.yml 到
+  dist/shared/config,prod.yml 缺失即 exit 1(响亮失败,不出坏镜像);
+  build 脚本挂接 `nest build && node scripts/copy-config-assets.mjs`。
+  排障旁证:`pnpm install --prod` 裁剪后 typeorm 双 peer 变体(@types/node
+  16/22 偏斜)会让**事后** typecheck 失败,但不影响出镜像(构建在裁剪前);
+  工作区 @types/node 跨 5 个大版本是遗留债,建议后续统一。
+- 重建后:`core healthy`,三服务全起;探针 **P0 全过(p0Closed=true)**、
+  **P1 管理员登录 201 + accessToken**(统一测试凭据经 env 注入,不回显);
+  total 9/9 passed。P2(企业身份源全链)仍待 IdP 夹具(既有待办)。
+- 临时排障镜像(tmp-*)与探针文件已清理;远端 `.env`/数据卷未触碰。
+
 ### 测试命令汇总(2026-11-05)
 
 ```
