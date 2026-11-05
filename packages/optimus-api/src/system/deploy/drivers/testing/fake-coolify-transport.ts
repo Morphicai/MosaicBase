@@ -1,0 +1,115 @@
+import { HttpTransport, SupplierHttpRequest, SupplierHttpResponse } from "../http-transport";
+
+/**
+ * 内存版 Coolify REST v1:实现 Driver 消费的端点子集。
+ * 双重用途:①一致性套件对 coolify-api Driver 的契约验证;
+ * ②模块启动自检的注册门(不触网)。真实实例实测另行记录,不以此替代。
+ */
+export function fakeCoolifyApi() {
+    interface StoredApp {
+        uuid: string; name: string; domains: string[]; fqdn: string | null;
+        status: string; envs: Record<string, string>;
+        storages: Map<string, { uuid: string; name: string; mount: string }>;
+        logs: string[]; git_repository?: string;
+    }
+    const apps = new Map<string, StoredApp>();
+    const privateKeys = new Map<string, string>();
+    let seq = 0;
+
+    const json = (status: number, body: unknown): SupplierHttpResponse => ({ status, body });
+    const findByName = (name: string) => [...apps.values()].find((a) => a.name === name) ?? null;
+
+    const transport: HttpTransport = async (baseUrl, req: SupplierHttpRequest) => {
+        if (baseUrl.includes("unreachable.test")) throw new Error("ECONNREFUSED");
+        if (req.token !== "tok-123") return json(401, { message: "Unauthenticated." });
+
+        const { method, path } = req;
+        const [pathname, query] = path.split("?");
+        const params = new URLSearchParams(query ?? "");
+
+        if (method === "GET" && pathname === "/api/v1/teams/current") return json(200, { id: 1 });
+
+        if (method === "GET" && pathname === "/api/v1/applications") {
+            return json(200, [...apps.values()].map(({ uuid, name, domains, fqdn, status }) => ({ uuid, name, domains, fqdn, status })));
+        }
+        if (method === "POST" && pathname === "/api/v1/private-keys") {
+            const uuid = `pk-${++seq}`;
+            privateKeys.set(uuid, String((req.body as { private_key?: string }).private_key ?? ""));
+            return json(201, { uuid });
+        }
+        if (method === "POST" && (pathname === "/api/v1/applications/public"
+            || pathname === "/api/v1/applications/private-deploy-key"
+            || pathname === "/api/v1/applications/dockerimage")) {
+            const body = req.body as Record<string, unknown>;
+            const name = String(body.name ?? "");
+            if (findByName(name)) return json(422, { message: "Application name already exists." });
+            const domains = String(body.domains ?? "").split(",").map((d) => d.trim()).filter((d) => d.length > 0);
+            const app: StoredApp = {
+                uuid: `app-${++seq}`, name, domains,
+                fqdn: domains[0] ?? null,
+                status: "exited:stopped", envs: {}, storages: new Map(), logs: [],
+                git_repository: typeof body.git_repository === "string" ? body.git_repository : undefined,
+            };
+            apps.set(app.uuid, app);
+            return json(201, { uuid: app.uuid, name: app.name, domains: app.domains, fqdn: app.fqdn, status: app.status });
+        }
+
+        const appMatch = pathname.match(/^\/api\/v1\/applications\/([^/]+)(\/.*)?$/);
+        if (appMatch) {
+            const app = apps.get(appMatch[1]);
+            const sub = appMatch[2] ?? "";
+            if (!app) return json(404, { message: "Application not found." });
+
+            if (method === "GET" && sub === "") {
+                return json(200, { uuid: app.uuid, name: app.name, domains: app.domains, fqdn: app.fqdn, status: app.status });
+            }
+            if (method === "PATCH" && sub === "") {
+                const body = req.body as { domains?: string };
+                if (typeof body.domains === "string") {
+                    app.domains = body.domains.split(",").map((d) => d.trim()).filter((d) => d.length > 0);
+                    app.fqdn = app.domains[0] ?? null;
+                }
+                return json(200, { uuid: app.uuid });
+            }
+            if (method === "PATCH" && sub === "/envs") {
+                for (const item of req.body as { key: string; value: string }[]) app.envs[item.key] = item.value;
+                return json(200, { count: (req.body as unknown[]).length });
+            }
+            if (method === "GET" && sub === "/storages") {
+                return json(200, [...app.storages.values()].map(({ uuid, name, mount }) => ({ uuid, name, mount_path: mount })));
+            }
+            if (method === "POST" && sub === "/storages") {
+                const body = req.body as { name: string; mount_path: string };
+                const uuid = `st-${++seq}`;
+                app.storages.set(uuid, { uuid, name: body.name, mount: body.mount_path });
+                return json(201, { uuid });
+            }
+            if (method === "GET" && sub === "/logs") {
+                return json(200, { logs: app.logs.join("\n") });
+            }
+            if (method === "POST" && sub === "/stop") {
+                app.status = "exited:stopped";
+                return json(200, { uuid: app.uuid });
+            }
+            if (method === "DELETE" && sub === "") {
+                apps.delete(app.uuid);
+                return json(200, { uuid: app.uuid });
+            }
+        }
+
+        if (method === "POST" && pathname === "/api/v1/deploy") {
+            const app = apps.get(params.get("uuid") ?? "");
+            if (!app) return json(404, { message: "Application not found." });
+            const broken = (app.git_repository ?? "").includes("broken");
+            app.status = broken ? "exited:failed" : "running:healthy";
+            app.logs = broken
+                ? ["Cloning repository...", "npm ERR! code ELIFECYCLE", "npm ERR! Failed at the install stage", "Build failed"]
+                : [];
+            return json(200, { deployment_uuid: `dep-${++seq}` });
+        }
+
+        return json(404, { message: `unhandled ${method} ${pathname}` });
+    };
+
+    return transport;
+}

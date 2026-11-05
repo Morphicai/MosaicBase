@@ -2,6 +2,8 @@ import { embedApi } from "./embed";
 import { serviceManagement } from "./service-management";
 import { authManagement } from "./auth-management";
 import { storageManagement } from "./storage-management";
+import { secretsManagement } from "./secrets-management";
+import { deployManagement } from "./deploy-management";
 import { sitePreviewImpact, adminSessionStatus } from "./core";
 import { matches } from "@mosaic-base/permission";
 import { core, currentAdmin, publicFile, mediaContent, articleCreateTranslation, articleList, articleDetail, articleByGroup, articleCreate, articleUpdate, articlePublish, articleArchive, categoryTree, categoryCreate, categoryUpdate, categoryRemove, mediaList, mediaUpload, mediaRemove, siteGet, siteUpdate, createPreviewToken, CoreError, setupStatus, publicOrigin, readToken, sessionHeader, tokenAge, LOCALE_COOKIE, adminUserList, adminUserCreate, adminUserUpdate, adminUserSetStatus, adminUserResetPassword, adminUserRemove, roleList, rolePerms, roleGrantableCatalog, roleCreate, roleUpdate, roleUpdatePerms, roleRemove, clientUserList, clientUserDetail, clientUserSetStatus, i18nNamespaces, i18nListEntries, i18nGetEntry, i18nPreviewImport, i18nCreateEntry, i18nUpdateEntry, i18nDeleteEntry, i18nListMissing, i18nWriteTranslation, i18nExport, i18nImport, I18N_READ, I18N_WRITE } from "./core";
@@ -163,6 +165,8 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     if (route === "services" || route.startsWith("services/") || route.startsWith("service-applications/") || route.startsWith("federation/") || route === "events") return await serviceManagement(request, route, user, token!, publicOrigin());
     if (route.startsWith("auth/")) return await authManagement(request, route, user, token!, publicOrigin());
     if (route === "storage" || route.startsWith("storage/")) return await storageManagement(request, route, user, token!, publicOrigin());
+    if (route === "secrets" || route.startsWith("secrets/")) return await secretsManagement(request, route, user, token!, publicOrigin());
+    if (route === "deploy" || route.startsWith("deploy/")) return await deployManagement(request, route, user, token!, publicOrigin());
 
     if (route === "me" && method === "GET") return json(user);
     if (route === "articles" && method === "GET") {
@@ -524,6 +528,10 @@ export async function handleApi(request: Request, route: string): Promise<Respon
     if (failure.protection) bodyOut.protection = failure.protection;
     if (failure.failureCode) bodyOut.failureCode = failure.failureCode;
     if (failure.operationId) bodyOut.operationId = failure.operationId;
+    // 结构化载荷透传(失败码/确认清单),不覆盖既有保留字段。
+    if (failure.details) {
+      for (const [k, v] of Object.entries(failure.details)) if (!(k in bodyOut)) bodyOut[k] = v;
+    }
     const backendCode = (error as any)?.code;
     if (backendCode !== undefined) bodyOut.backendCode = backendCode;
     const msg = (error as any)?.message;

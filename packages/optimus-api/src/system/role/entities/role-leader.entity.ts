@@ -2,9 +2,11 @@ import { Entity, PrimaryGeneratedColumn, JoinColumn, Column, ManyToOne } from "t
 import { ApiProperty } from "@nestjs/swagger";
 import { RoleEntity } from "./role.entity";
 
+const PRIMARY_TYPE = process.env.DATABASE_PROVIDER === "sqlite" || (!process.env.DATABASE_PROVIDER && !process.env.DATABASE_HOST) ? "integer" : "bigint";
+
 @Entity("op_sys_role_leader")
 export class RoleLeaderEntity {
-    @PrimaryGeneratedColumn({ type: "bigint" })
+    @PrimaryGeneratedColumn({ type: PRIMARY_TYPE })
     readonly id: number;
 
     @Column({ type: "bigint", name: "role_id", comment: "role id" })

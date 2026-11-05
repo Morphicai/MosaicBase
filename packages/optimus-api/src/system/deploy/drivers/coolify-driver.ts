@@ -1,0 +1,279 @@
+import {
+    DeployHandle, DeployInput, DeploySourceType, DeploySupplierDriver, FailureSummary, HandshakeReport,
+    StatusRead, SupplierCapabilities, SupplierTargetConfig,
+} from "../contract/supplier-contract";
+import { HttpTransport, SupplierHttpRequest, SupplierHttpResponse } from "./http-transport";
+import { fetchTransport } from "./http-transport";
+
+/**
+ * Coolify REST v1 Driver(方案选型首发,openspec deploy-supplier-contract)。
+ *
+ * 端点依据 Coolify 官方 API 文档(api-reference v1):teams/current 探活鉴权、
+ * applications CRUD、deploy 触发、envs/storages 下发、logs 失败摘要、stop/remove。
+ * 实例布局(project/server uuid)来自 Target 的 driverConfigJson,经
+ * SupplierTargetConfig.config 传入;token 由密钥管理解析后经传输层注入。
+ * 真实实例实测记录见 verification.md(一致性套件先对内存传输全量跑)。
+ */
+
+const COOLIFY_CAPABILITIES: SupplierCapabilities = {
+    envInjection: true,
+    healthCheck: true,
+    rollback: true,
+    failureSummary: true,
+    persistentVolumes: true,
+    gitDeployKey: true,
+    prebuiltImage: true,
+    managedCloud: false,
+};
+
+/** 供应商原始状态词 → 归一化(S3:停止/休眠 ≠ 失败)。 */
+export function normalizeCoolifyStatus(raw: string | null | undefined): StatusRead["state"] {
+    const s = (raw ?? "").toLowerCase();
+    if (s.length === 0) return "unknown";
+    if (s.includes("sleep")) return "sleeping";
+    if (s.includes("exited") || s.includes("stopped") || s.includes("stopping")) return "stopped";
+    if (s.includes("degraded") || s.includes("unhealthy")) return "unhealthy";
+    if (s.includes("error") || s.includes("failed") || s.includes("crash")) return "failed";
+    if (s.includes("running") || s.includes("healthy")) return "healthy";
+    return "unknown";
+}
+
+interface CoolifyApplication {
+    uuid: string;
+    name?: string;
+    fqdn?: string | null;
+    domains?: string | string[] | null;
+    status?: string | null;
+    [key: string]: unknown;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+    return (value !== null && typeof value === "object" && !Array.isArray(value))
+        ? value as Record<string, unknown>
+        : {};
+}
+
+export class CoolifyApiDriver implements DeploySupplierDriver {
+    readonly driverKey = "coolify-api";
+    readonly capabilities: SupplierCapabilities = COOLIFY_CAPABILITIES;
+
+    constructor(private readonly transport: HttpTransport = fetchTransport) {}
+
+    async handshake(target: SupplierTargetConfig): Promise<HandshakeReport> {
+        try {
+            const res = await this.call(target, "GET", "/api/v1/teams/current");
+            if (res.status >= 200 && res.status < 300) {
+                return { ok: true, capabilities: { ...this.capabilities } };
+            }
+            return {
+                ok: false,
+                reason: res.status === 401 || res.status === 403 ? "AUTH_FAILED" : `HTTP_${res.status}`,
+                capabilities: this.capabilities,
+            };
+        } catch {
+            return { ok: false, reason: "UNREACHABLE", capabilities: this.capabilities };
+        }
+    }
+
+    async ensureApp(target: SupplierTargetConfig, input: DeployInput): Promise<DeployHandle> {
+        const existing = await this.findByName(target, input.appName);
+        if (existing) return this.toHandle(existing);
+        const created = await this.createApp(target, input);
+        return this.toHandle(created);
+    }
+
+    async deploy(target: SupplierTargetConfig, handle: DeployHandle, input: DeployInput): Promise<{ deploymentRef: string }> {
+        // 部署前把 env/域名/卷对齐到声明(updateConfig 同源),保证「部署即声明」。
+        await this.updateConfig(target, handle, input);
+        const res = await this.call(target, "POST", `/api/v1/deploy?uuid=${encodeURIComponent(handle.supplierAppId)}`);
+        this.assertOk(res, "DEPLOY_FAILED");
+        const body = asRecord(res.body);
+        const ref = typeof body.deployment_uuid === "string" ? body.deployment_uuid
+            : typeof body.uuid === "string" ? body.uuid : null;
+        if (!ref) throw new Error("DEPLOY_REF_MISSING");
+        return { deploymentRef: ref };
+    }
+
+    async readUrl(target: SupplierTargetConfig, handle: DeployHandle): Promise<string | null> {
+        const app = await this.getApp(target, handle);
+        const domains = this.domainList(app);
+        if (domains.length > 0) return domains[0];
+        const fqdn = typeof app.fqdn === "string" ? app.fqdn : null;
+        return fqdn ? fqdn.replace(/^https?:\/\//, "").replace(/\/$/, "") : null;
+    }
+
+    async readStatus(target: SupplierTargetConfig, handle: DeployHandle): Promise<StatusRead> {
+        const app = await this.getApp(target, handle);
+        const raw = typeof app.status === "string" ? app.status : null;
+        return { state: normalizeCoolifyStatus(raw), rawState: raw ?? undefined, checkedAt: new Date() };
+    }
+
+    async readFailureSummary(target: SupplierTargetConfig, handle: DeployHandle, _deploymentRef: string): Promise<FailureSummary | null> {
+        const res = await this.call(target, "GET", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/logs?lines=50`);
+        if (res.status === 404) throw new Error("APP_NOT_FOUND");
+        this.assertOk(res, "FAILURE_SUMMARY_UNAVAILABLE");
+        const body = asRecord(res.body);
+        const raw = typeof body.logs === "string" ? body.logs
+            : Array.isArray(body.lines) ? body.lines.join("\n") : "";
+        const tail = raw.split("\n").map((l) => l.trimEnd()).filter((l) => l.length > 0).slice(-20);
+        if (tail.length === 0) return null;
+        return { tail, fetchedAt: new Date() };
+    }
+
+    async updateConfig(target: SupplierTargetConfig, handle: DeployHandle, input: DeployInput): Promise<void> {
+        // 域名(已批准集合)——只下发声明的域名。
+        const res = await this.call(target, "PATCH", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}`, {
+            domains: input.domains.join(","),
+        });
+        this.assertOk(res, "UPDATE_CONFIG_FAILED");
+
+        // env 注入(S7:注入不回读)。
+        const envBody = Object.entries(input.envs).map(([key, value]) => ({ key, value, is_secret: true }));
+        const envRes = await this.call(target, "PATCH", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/envs`, envBody);
+        this.assertOk(envRes, "UPDATE_ENV_FAILED");
+
+        // 持久卷(S19):补差量,不动供应商侧未纳管的卷。
+        const storageRes = await this.call(target, "GET", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/storages`);
+        if (storageRes.status < 300) {
+            const list = Array.isArray(storageRes.body) ? storageRes.body : [];
+            const existing = new Map<string, string>();
+            for (const item of list) {
+                const rec = asRecord(item);
+                if (typeof rec.name === "string" && typeof rec.uuid === "string") existing.set(rec.name, rec.uuid);
+            }
+            for (const volume of input.volumes) {
+                if (!existing.has(volume.name)) {
+                    const created = await this.call(target, "POST", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/storages`, {
+                        name: volume.name,
+                        mount_path: volume.mount,
+                    });
+                    this.assertOk(created, "CREATE_STORAGE_FAILED");
+                }
+            }
+        }
+    }
+
+    async stop(target: SupplierTargetConfig, handle: DeployHandle): Promise<void> {
+        const res = await this.call(target, "POST", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}/stop`);
+        this.assertOk(res, "STOP_FAILED");
+    }
+
+    async remove(target: SupplierTargetConfig, handle: DeployHandle): Promise<void> {
+        // 供应商侧持久卷默认保留(删除是显式治理动作)。
+        const res = await this.call(
+            target, "DELETE",
+            `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}?delete_configurations=true&delete_volumes=false&docker_cleanup=true&delete_connected_networks=false`,
+        );
+        if (res.status !== 404) this.assertOk(res, "REMOVE_FAILED");
+    }
+
+    // ---- internals ----
+
+    private async createApp(target: SupplierTargetConfig, input: DeployInput): Promise<CoolifyApplication> {
+        const layout = this.layout(target);
+        const base: Record<string, unknown> = {
+            project_uuid: layout.projectUuid,
+            server_uuid: layout.serverUuid,
+            environment_name: input.envName,
+            name: input.appName,
+            build_pack: input.build.pack,
+            ports_exposes: String(input.port ?? 80),
+            domains: input.domains.join(","),
+            is_static: input.build.pack === "static",
+            instant_deploy: false,
+        };
+        if (input.healthCheckPath) {
+            base.health_check_enabled = true;
+            base.health_check_path = input.healthCheckPath;
+        }
+
+        const source = input.source;
+        let path: string;
+        if (source.type === "image") {
+            path = "/api/v1/applications/dockerimage";
+            base.docker_image = source.image;
+        } else if (source.type === "git-deploykey") {
+            // D4:平台生成的 Deploy Key——私钥注册进供应商密钥库,公钥归代码源。
+            const keyUuid = await this.registerDeployKey(target, source, input);
+            path = "/api/v1/applications/private-deploy-key";
+            base.private_key_uuid = keyUuid;
+            base.git_repository = source.url;
+            base.git_branch = source.branch ?? "main";
+        } else {
+            path = "/api/v1/applications/public";
+            base.git_repository = source.url;
+            base.git_branch = source.branch ?? "main";
+        }
+
+        const res = await this.call(target, "POST", path, base);
+        if (res.status >= 200 && res.status < 300) return asRecord(res.body) as CoolifyApplication;
+        if (res.status === 422 && await this.findByName(target, input.appName)) {
+            // 并发创建幂等兜底。
+            const again = await this.findByName(target, input.appName);
+            if (again) return again;
+        }
+        this.assertOk(res, "CREATE_APP_FAILED");
+        throw new Error("CREATE_APP_FAILED");
+    }
+
+    private async registerDeployKey(target: SupplierTargetConfig, source: Extract<DeploySourceType, { type: "git-deploykey" }>, input: DeployInput): Promise<string> {
+        const res = await this.call(target, "POST", "/api/v1/private-keys", {
+            description: `mosaic-${input.appName}-${input.envName}`,
+            private_key: source.privateKey ?? "",
+        });
+        this.assertOk(res, "REGISTER_DEPLOY_KEY_FAILED");
+        const body = asRecord(res.body);
+        if (typeof body.uuid !== "string") throw new Error("REGISTER_DEPLOY_KEY_FAILED");
+        return body.uuid;
+    }
+
+    private async findByName(target: SupplierTargetConfig, name: string): Promise<CoolifyApplication | null> {
+        const res = await this.call(target, "GET", "/api/v1/applications");
+        if (res.status < 200 || res.status >= 300) return null;
+        const list = Array.isArray(res.body) ? res.body : [];
+        for (const item of list) {
+            const rec = asRecord(item);
+            if (rec.name === name && typeof rec.uuid === "string") return rec as CoolifyApplication;
+        }
+        return null;
+    }
+
+    private async getApp(target: SupplierTargetConfig, handle: DeployHandle): Promise<CoolifyApplication> {
+        const res = await this.call(target, "GET", `/api/v1/applications/${encodeURIComponent(handle.supplierAppId)}`);
+        if (res.status === 404) throw new Error("APP_NOT_FOUND");
+        this.assertOk(res, "READ_APP_FAILED");
+        return asRecord(res.body) as CoolifyApplication;
+    }
+
+    private domainList(app: CoolifyApplication): string[] {
+        if (Array.isArray(app.domains)) return app.domains.filter((d): d is string => typeof d === "string");
+        if (typeof app.domains === "string" && app.domains.length > 0) {
+            return app.domains.split(",").map((d) => d.trim()).filter((d) => d.length > 0);
+        }
+        return [];
+    }
+
+    private toHandle(app: CoolifyApplication): DeployHandle {
+        const domains = this.domainList(app);
+        const fqdn = typeof app.fqdn === "string" ? app.fqdn.replace(/^https?:\/\//, "").replace(/\/$/, "") : null;
+        return { supplierAppId: app.uuid, url: domains[0] ?? fqdn };
+    }
+
+    private layout(target: SupplierTargetConfig): { projectUuid: string; serverUuid: string } {
+        const config = target.config ?? {};
+        const projectUuid = typeof config.projectUuid === "string" ? config.projectUuid : "";
+        const serverUuid = typeof config.serverUuid === "string" ? config.serverUuid : "";
+        if (!projectUuid || !serverUuid) throw new Error("TARGET_CONFIG_MISSING_LAYOUT");
+        return { projectUuid, serverUuid };
+    }
+
+    private assertOk(res: SupplierHttpResponse, code: string): void {
+        if (res.status < 200 || res.status >= 300) {
+            throw new Error(res.status === 401 || res.status === 403 ? "AUTH_FAILED" : code);
+        }
+    }
+
+    private call(target: SupplierTargetConfig, method: SupplierHttpRequest["method"], path: string, body?: unknown): Promise<SupplierHttpResponse> {
+        return this.transport(target.baseUrl, { method, path, token: target.token, body });
+    }
+}

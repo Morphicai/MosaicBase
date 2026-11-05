@@ -31,6 +31,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
             message: status >= 500 ? "服务内部错误" : errorInfo.message,
             error: errorInfo.error,
             ...(errorInfo.code ? { code: errorInfo.code } : {}),
+            // 结构化载荷透传(failureCode 与 grants/volumes/errors 等清单字段),
+            // 与 HttpExceptionsFilter 的 data 透传对齐:不能把业务失败码与
+            // 确认清单吞成一句 "Bad Request Exception"。
+            ...(errorInfo.extras ?? {}),
             requestId: String(request.headers["x-optimus-request-id"] || request.headers["x-request-id"] || this.generateRequestId()),
         };
 
@@ -84,15 +88,22 @@ export class GlobalExceptionFilter implements ExceptionFilter {
      * @param exception 异常对象
      * @returns 错误信息
      */
-    private extractErrorInfo(exception: unknown): { message: string; error: string; code?: string } {
+    private extractErrorInfo(exception: unknown): { message: string; error: string; code?: string; extras?: Record<string, unknown> } {
         if (exception instanceof HttpException) {
             const response = exception.getResponse();
             const code = typeof response === "object" && response !== null && typeof (response as any).code === "string"
                 ? (response as any).code : undefined;
+            let extras: Record<string, unknown> | undefined;
+            if (typeof response === "object" && response !== null) {
+                const reserved = new Set(["message", "error", "code", "statusCode", "timestamp", "path", "method", "requestId"]);
+                extras = Object.fromEntries(Object.entries(response as Record<string, unknown>).filter(([key]) => !reserved.has(key)));
+                if (Object.keys(extras).length === 0) extras = undefined;
+            }
             return {
                 message: typeof response === "string" ? response : (response as any).message || exception.message,
                 error: exception.name,
                 code,
+                extras,
             };
         }
 

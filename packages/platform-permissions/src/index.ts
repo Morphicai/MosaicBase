@@ -69,6 +69,14 @@ export const PLATFORM = defineCatalog("platform", {
         purpose: "存储连接、写入位置、密钥修订及操作恢复",
         actions: { read: "derived", write: "derived" },
     },
+    secrets: {
+        purpose: "统一密钥管理:分组/键/按环境值,值 write-only;轮换单独授权",
+        actions: { read: "derived", write: "derived", rotate: "explicit" },
+    },
+    deploy: {
+        purpose: "部署控制面:Target/代码源/应用注册/集成闸/健康;部署触发动态码 deploy:{env}:{app} 另按 permission-codes 例外校验",
+        actions: { read: "derived", write: "derived" },
+    },
     form: {
         purpose: "动态表单定义",
         actions: { read: "derived", write: "derived" },

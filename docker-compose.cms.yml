@@ -131,11 +131,39 @@ services:
     ports:
       - "${MOSAIC_BIND_HOST:-127.0.0.1}:${MOSAIC_ADMIN_PORT:-8090}:8090"
 
+  # 可选内置 forge(Gitea,部署控制面「零外部账号」保底):默认安装不含,
+  # 显式勾选 profile 才起——docker compose --profile forge up -d。
+  # forge 账号独立于平台账号,不打通;无头初始化见 scripts/forge-gitea-init.sh。
+  gitea:
+    image: gitea/gitea:1.22
+    profiles: ["forge"]
+    restart: unless-stopped
+    environment:
+      - USER_UID=1000
+      - USER_GID=1000
+      - GITEA__database__DB_TYPE=sqlite3
+      - GITEA__service__DISABLE_REGISTRATION=true
+      # 无头安装:跳过安装向导,由初始化脚本建管理员
+      - GITEA__security__INSTALL_LOCK=true
+      - GITEA__server__ROOT_URL=${FORGE_ROOT_URL:-http://localhost:3000}/
+      # 同信任域下 forge webhook 可自动注册(指向 Mosaic Core 的 webhook 目标)
+      - GITEA__webhook__ALLOWED_HOST_LIST=private,loopback,link-local
+    volumes:
+      - gitea-data:/data
+    ports:
+      - "${MOSAIC_BIND_HOST:-127.0.0.1}:${MOSAIC_FORGE_PORT:-3000}:3000"
+    healthcheck:
+      test: [CMD-SHELL, "wget -q -O /dev/null http://127.0.0.1:3000/api/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
 volumes:
   sqlite-data:
   media-data:
   core-logs:
   site-identity:
+  gitea-data:
 
 networks:
   cms:

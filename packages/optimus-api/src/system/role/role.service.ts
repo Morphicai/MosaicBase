@@ -14,6 +14,9 @@ import { ServiceManifestService } from "../service-ops/manifest/service-manifest
 
 import { UserRoleEntity } from "../user/user-role.entity";
 import { UserEntity } from "../user/user.entity";
+import { DeployableAppEntity } from "../deploy/entities/deployable-app.entity";
+import { DeployIntegrationEntity } from "../deploy/entities/deploy-integration.entity";
+import { DeploymentEntity } from "../deploy/entities/deployment.entity";
 import { RoleLeaderEntity } from "./entities/role-leader.entity";
 import { RoleEntity } from "./entities/role.entity";
 import { RoleMenuEntity } from "./entities/role-menu.entity";
@@ -150,6 +153,14 @@ export class RoleService {
             if (ns !== "*" && !namespaces.has(ns)) {
                 return ResultData.fail(AppHttpCode.PARAM_INVALID, `权限码的命名空间未登记：${code}`);
             }
+            // 部署触发码例外(permission-codes):deploy:{env}:{app} 的 env/app
+            // 是登记数据,核实真实存在;任一不存在,整份授予不生效。
+            if (ns === "deploy") {
+                const problem = await this.deployTriggerCodeProblem(String(code));
+                if (problem) {
+                    return ResultData.fail(AppHttpCode.PARAM_INVALID, problem);
+                }
+            }
         }
 
         await databaseTransaction(getManager(), async (manager) => {
@@ -194,7 +205,46 @@ export class RoleService {
      */
     private async grantableNamespaces(): Promise<Set<string>> {
         const services = await this.serviceRegistry.list();
-        return new Set(["platform", ...services.map((s) => s.key)]);
+        // "deploy" 是 permission-codes 例外命名空间(登记于 permissions.registry.json,
+        // 归属 optimus-api):部署触发码 deploy:{env}:{app} 的归属判定。
+        return new Set(["platform", "deploy", ...services.map((s) => s.key)]);
+    }
+
+    /**
+     * 部署触发码的存在性校验(permission-codes 例外):
+     * `deploy:{env}:{app}` 中 app 以部署域登记(DeployableApp)为准,
+     * env 以该应用 manifest 的环境声明或已有集成/部署行为准。
+     * 返回错误信息 = 校验不通过(整份授予不生效);null = 通过。
+     */
+    private async deployTriggerCodeProblem(code: string): Promise<string | null> {
+        const segments = code.split(":");
+        if (segments.length !== 3 || !segments[1] || !segments[2]) {
+            return `部署触发码必须是 deploy:{env}:{app} 形态：${code}`;
+        }
+        const [, env, appName] = segments;
+        const app = await getManager().getRepository(DeployableAppEntity).findOne({ where: { name: appName } });
+        if (!app) {
+            return `部署触发码引用的应用不存在：${code}`;
+        }
+        let envDeclared = false;
+        try {
+            const manifest = JSON.parse(app.manifestJson) as { domains?: Record<string, unknown> };
+            envDeclared = Object.keys(manifest.domains ?? {}).includes(env);
+        } catch {
+            envDeclared = false;
+        }
+        if (!envDeclared) {
+            const manager = getManager();
+            const [integrations, deployments] = await Promise.all([
+                manager.getRepository(DeployIntegrationEntity).count({ where: { appId: app.appId, envName: env } }),
+                manager.getRepository(DeploymentEntity).count({ where: { appId: app.appId, envName: env } }),
+            ]);
+            envDeclared = integrations > 0 || deployments > 0;
+        }
+        if (!envDeclared) {
+            return `部署触发码引用的环境未登记：${code}`;
+        }
+        return null;
     }
 
     /**

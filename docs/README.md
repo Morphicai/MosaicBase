@@ -16,6 +16,8 @@
 | 安全编辑和发布文章 | [修订、快照、冲突与授权预览](CONTENT.md) |
 | 使用内容、词条与身份能力 | [SDK选择与真实安装来源](SDK.md) → 对应包README及可编译示例 |
 | 开发独立应用 | [应用边界](APPLICATIONS.md) → [仓库外开发kit](DEVELOPER_KIT.md) → [Notes参考](../examples/mosaic-notes/README.md) → [应用开发Skill](../.agents/skills/mosaic-app-development/SKILL.md) |
+| 声明应用的部署参数 | [mosaic.app.yaml 部署声明规范](DEPLOY_MANIFEST.md) |
+| 外包仓库交付与排错 | [部署控制面外包交付说明](DEPLOY_DELIVERY.md) |
 | 了解部署和安全限制 | [基础设施支持矩阵](INFRASTRUCTURE.md) → [安全边界](SECURITY_MODEL.md) |
 | 准备公开源码或发布版本 | [开源与发布检查](RELEASING.md)、[许可声明](../THIRD_PARTY_NOTICES.md)、[安全报告](../SECURITY.md) |
 

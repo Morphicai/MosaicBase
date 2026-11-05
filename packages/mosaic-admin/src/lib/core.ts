@@ -7,6 +7,8 @@ export type CoreFailure = "unavailable" | "unauthenticated" | "recoveryRequired"
 export class CoreError extends Error {
   failureCode?: string;
   operationId?: string;
+  /** 结构化错误载荷(failureCode/确认清单等),由 API 层透传给前端错误响应。 */
+  details?: Record<string, unknown>;
   constructor(public kind: CoreFailure, public status = 503, public backendCode?: number, public protection?: LoginProtection) { super(kind); }
 }
 export function publicOrigin() {
@@ -53,6 +55,18 @@ export async function core<T>(path: string, token?: string, method = "GET", body
     const err = new CoreError("validation", response.status >= 400 && response.status < 500 ? response.status : 400, typeof value.code === "number" ? value.code : undefined);
     const message = value.msg ?? value.message;
     err.message = typeof message === "string" ? message : Array.isArray(message) ? message.join("; ") : "请求未通过校验";
+    // 结构化载荷透传:全局过滤器把 failureCode 与确认清单(grants/volumes/
+    // errors 等)放在 data(或顶层),这里收进 details 供 API 错误响应携带。
+    const extras: Record<string, unknown> = {};
+    if (value.data && typeof value.data === "object") {
+      for (const [k, v] of Object.entries(value.data as Record<string, unknown>)) {
+        if (k !== "requestId" && k !== "protection") extras[k] = v;
+      }
+    }
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (!["code", "data", "statusCode", "msg", "message"].includes(k)) extras[k] = v;
+    }
+    if (Object.keys(extras).length > 0) err.details = extras;
     throw err;
   }
   // DELETE 或 204 No Content 时 data 可能合法为 null，视为成功

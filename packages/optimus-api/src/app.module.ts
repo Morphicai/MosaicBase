@@ -48,6 +48,8 @@ import { DatabaseBackupModule } from "./system/database-backup/database-backup.m
 import { DeployWebhookModule } from "./system/deploy-webhook/deploy-webhook.module";
 import { DictionaryModule } from "./system/dictionary/dictionary.module";
 import { ShortLinkModule } from "./system/short-link/short-link.module";
+import { SecretsModule } from "./system/secrets/secrets.module";
+import { DeployModule } from "./system/deploy/deploy.module";
 import { ClientUserModule } from "./business/client-user/client-user.module";
 import { SiteModule } from "./system/site/site.module";
 import { SetupModule } from "./system/setup/setup.module";
@@ -220,6 +222,10 @@ import { existsSync } from "fs";
         DictionaryModule,
         // 短链管理模块
         ShortLinkModule,
+        // 统一密钥管理模块
+        SecretsModule,
+        // 部署控制面模块
+        DeployModule,
         // 合伙人计划/积分引擎/外部任务 三个模块已整体迁到独立的 partner-service
         // (openspec/changes/extract-partner-service),这里不再注册
         // C端用户模块

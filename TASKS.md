@@ -22,6 +22,8 @@ Public Build 的后台板块、Portal SDK、独立应用/Skill与Docker干净安
 | [订单域拆分](openspec/changes/extract-order-service/tasks.md) | 真实/沙箱支付回调与功能等价性收口，不能把 Mock 支付当真实渠道 |
 | [平台能力闭环](openspec/changes/platform-closed-loop/tasks.md) | 真实 AI/翻译等剩余验收按其清单，不复用过期完成数字 |
 | [模块微前端](openspec/changes/micro-frontend/tasks.md) | module loader/sharedPeers/mount 生命周期与首个真实模块；iframe/Zone 不等于 module 完成 |
+| [密钥管理](openspec/changes/archive/2026-11-05-secrets-management/tasks.md) | 已完成并归档（2026-11-05，G1/G2 全过）：Secret 分组×键×按环境值版本、write-only、ref 解析 SPI、管理端 /secrets 页；轮换传播与外部 SPI 对接留待二期（见部署控制面） |
+| [部署控制面](openspec/changes/deployment-control-plane/tasks.md) | 实施中(2026-11-05):契约/投影/manifest/编排/集成闸/权限码/巡检告警/交付与安全文档已落地并测试(证据见 change 内 verification.md);待办=真实 Coolify/GitHub/GitLab/SMTP 实证、sidecar 规格实测、九步零账号复演、管理端 UI 验收;push 自动部署与 Dokploy 二期 |
 
 ## 明确延期与实施条件
 

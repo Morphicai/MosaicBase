@@ -27,6 +27,10 @@
     "order-service": {
       "owner": "order-service",
       "purpose": "订单与支付回调。namespace 与服务目录 key 同名"
+    },
+    "deploy": {
+      "owner": "optimus-api",
+      "purpose": "部署触发授权码 deploy:{env}:{app}(三段式例外:env/app 为登记数据,按存在性校验)"
     }
   },
   "exceptions": []

@@ -2,10 +2,12 @@ import { Entity, OneToMany, PrimaryGeneratedColumn, Column, CreateDateColumn, Up
 import { ApiProperty } from "@nestjs/swagger";
 import { RoleLeaderEntity } from "./role-leader.entity";
 
+const PRIMARY_TYPE = process.env.DATABASE_PROVIDER === "sqlite" || (!process.env.DATABASE_PROVIDER && !process.env.DATABASE_HOST) ? "integer" : "bigint";
+
 @Entity("op_sys_role")
 export class RoleEntity {
     @ApiProperty({ description: "id" })
-    @PrimaryGeneratedColumn({ type: "bigint" })
+    @PrimaryGeneratedColumn({ type: PRIMARY_TYPE })
     id: string;
 
     @ApiProperty({ description: "角色名称" })
