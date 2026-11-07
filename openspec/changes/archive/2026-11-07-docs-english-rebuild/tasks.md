@@ -66,4 +66,4 @@
 - [x] 7.3 全仓公开路径中文残留扫描(`perl` CJK 计数,白名单=KEEP-ZH 清单 + zh-CN/ + 品牌中文名);超白名单即返修(GOOGLE_SETUP.md、oss README、GLOSSARY 标题三处已返修,余 12 文件均为白名单例外,见 verification.md)。
 - [x] 7.4 英文 README 语言说明段收口(废除"deep reference docs … being translated progressively")。
 - [x] 7.5 终验:`pnpm check:docs`、`node --test scripts/check-docs.test.mjs`、`pnpm check:packages`、`openspec validate --specs --strict`、`git diff --check` 全绿;结果写入 verification.md(记录日期、范围、实际命令输出)。
-- [ ] 7.6 交付报告:批次证据、归档清单、KEEP-ZH 白名单、剩余风险;本变更按 openspec 流程归档。
+- [x] 7.6 交付报告:批次证据、归档清单、KEEP-ZH 白名单、剩余风险(见 verification.md);本变更按 openspec 流程归档。
