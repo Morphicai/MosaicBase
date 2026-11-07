@@ -217,6 +217,60 @@ node --test scripts/check-docs.test.mjs                                  → 8 p
   **P1 管理员登录 201 + accessToken**(统一测试凭据经 env 注入,不回显);
   total 9/9 passed。P2(企业身份源全链)仍待 IdP 夹具(既有待办)。
 - 临时排障镜像(tmp-*)与探针文件已清理;远端 `.env`/数据卷未触碰。
+- **复验轮(2026-11-06,修复提交 a13b13f 后)**:sync → stack.sh 全链 →
+  探针 P0 8/8(p0Closed=true)、P1 9/9(201+accessToken);期间一次
+  Docker Hub 前端镜像拉取 TLS 超时(基础设施网络抖动,与代码无关),
+  重试即过。
+
+## 真实 Coolify 实测(2026-11-06,一次性实例,已拆除)
+
+在 Air 起一次性 Coolify(compose + prod 覆盖,密钥远端生成不回显)对
+Driver 做真实端点形状核对。**所有端点/字段偏差已修进 `coolify-driver.ts`,
+测试替身与单测对齐后 46/46 绿**(部署域)。实测结论:
+
+1. **端点漂移(文档 vs 真实实例)**:
+   - 私钥注册是 `POST /api/v1/security/keys`(body `private_key`),不存在
+     `/api/v1/private-keys` → Driver 已改。
+   - 服务器更新是 `PATCH /api/v1/servers/{uuid}`(PUT 404)→ 仅影响运维脚本,
+     Driver 未用。
+   - 镜像应用创建是 `POST /api/v1/applications/dockerimage`,字段为
+     `docker_registry_image_name` + `docker_registry_image_tag` 分列
+     (`docker_image` 不在 allowedFields)→ Driver 按 `:` 切分(注意 registry
+     端口歧义,以最后一个 `/` 之后的 `:` 为准,无 tag 默认 latest)。
+   - `environment_name` 必须在项目内已存在(默认仅 "production")→ Driver 新增
+     `ensureEnvironment`(GET `projects/{uuid}/environments` 按名找,没有则 POST
+     `{name}` 补建,幂等),消除 `prod` vs `production` 错位。
+   - `autogenerate_domain` 默认 **true** 会自动补域名(违反「只下发声明域名」)
+     → 创建时显式 `false`。
+   - 部署触发 `POST /api/v1/deploy?uuid=` 有效;envs/storages/logs/stop/delete
+     形状与原实现一致。
+2. **API 开通与令牌**:API 默认关闭(`instanceSettings->is_api_enabled` 需开);
+   根注册窗是 Redis `root-setup-window`(10 分钟 TTL,由 app:init 开),窗口
+   关闭后 `docker restart` 不重开,须 `RootSetupWindow::openIfNoUserExists()`;
+   密码策略要求大小写+数字+符号。以上均为一次性实例的引导细节,不进产品。
+3. **SSH 打通方案(不动 macOS sudoers)**:Coolify `runSsh` 对非 root 服务器用户
+   全部包 `sudo` 密码交互,宿主机 peng 无免密 sudo(不可用 `is_usable`);改用
+   root sshd + docker.sock 容器(`coolify-ssh-target`,127.0.0.1:2222,密钥登录),
+   `PATCH /servers/{uuid}` 到 {user: root, port: 2222} 后
+   `is_reachable=True`、部署落在共享 OrbStack daemon。该容器随临时实例整体拆除。
+4. **产品侧权限链实证**(fail-closed 按设计):目标注册(UI)→ 代码源 →
+   应用注册(demo-web, image 源 nginx:alpine)→ manifest `domains` 未声明
+   `prod` 时授予权限被拒(整份不生效)→ 声明 `prod: demo-web.example.test` 后
+   `deploy:prod:demo-web` 授予 Administrator 成功 → 部署触发无 403。
+5. **真实部署 → healthy 与集成闸审批(范围调整,2026-11-06)**:不再对
+   自建一次性实例跑完整闭环——Coolify 定位为开发者自带的 sidecar,产品不做
+   专属部署处理,验证方也不为其保留常驻实例。本环节的语义覆盖由编排测试
+   10/10(最小闭环/无 diff 不过闸/挂起态)与集成闸 fail-closed 测试承担;
+   真实全闭环(触发 → healthy → 闸审批)留待开发者侧自带 Coolify 的场景复演。
+
+一次性实例承载物已拆除(2026-11-06,同日决策:验收对象转为通用 compose
+开发者式部署):Air 侧 6 容器(coolify、-proxy、-sentinel、-db、-redis、
+-ssh-target)、卷 coolify-db/coolify-redis、网络 coolify、镜像 6 枚
+(coolify-ssh-target、coollabsio/coolify、coollabsio/sentinel、traefik:v3.7、
+postgres:15-alpine、redis:7-alpine)、`/Users/peng/workspaces/coolify-tmp/`
+目录、`authorized_keys` 的 `coolify-deploy` 行(留时间戳备份)逐项核销;
+`morphix-runner` 行属 managed-access 标准身份(Hermes 通道共用)保留。
+进过对话记录的测试密码建议轮换。
 
 ### 测试命令汇总(2026-11-05)
 

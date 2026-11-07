@@ -48,7 +48,7 @@ describe("CoolifyApiDriver", () => {
         expect(down.reason).toBe("UNREACHABLE");
     });
 
-    it("git-deploykey:私钥经 private-keys 注入供应商,应用挂 private_key_uuid", async () => {
+    it("git-deploykey:私钥经 security/keys 注入供应商,应用挂 private_key_uuid", async () => {
         const seen: SupplierHttpRequest[] = [];
         const inner = fakeCoolifyApi();
         const spy: HttpTransport = async (baseUrl, req) => { seen.push(req); return inner(baseUrl, req); };
@@ -58,7 +58,7 @@ describe("CoolifyApiDriver", () => {
             source: { type: "git-deploykey", url: "https://git.example.com/team/priv.git", branch: "main", publicKey: "ssh-ed25519 AAAA", privateKey: "PRIVATE-KEY-PEM" },
         };
         await driver.ensureApp(TARGET, input);
-        const keyCreate = seen.find((r) => r.path === "/api/v1/private-keys");
+        const keyCreate = seen.find((r) => r.path === "/api/v1/security/keys");
         expect(keyCreate?.body).toMatchObject({ private_key: "PRIVATE-KEY-PEM" });
         const appCreate = seen.find((r) => r.path === "/api/v1/applications/private-deploy-key");
         expect(appCreate?.body).toMatchObject({ private_key_uuid: expect.any(String) });

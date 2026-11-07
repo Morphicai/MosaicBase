@@ -14,6 +14,7 @@ export function fakeCoolifyApi() {
     }
     const apps = new Map<string, StoredApp>();
     const privateKeys = new Map<string, string>();
+    const environments = new Map<string, { project: string; name: string }>();
     let seq = 0;
 
     const json = (status: number, body: unknown): SupplierHttpResponse => ({ status, body });
@@ -32,10 +33,21 @@ export function fakeCoolifyApi() {
         if (method === "GET" && pathname === "/api/v1/applications") {
             return json(200, [...apps.values()].map(({ uuid, name, domains, fqdn, status }) => ({ uuid, name, domains, fqdn, status })));
         }
-        if (method === "POST" && pathname === "/api/v1/private-keys") {
+        if (method === "POST" && pathname === "/api/v1/security/keys") {
             const uuid = `pk-${++seq}`;
             privateKeys.set(uuid, String((req.body as { private_key?: string }).private_key ?? ""));
             return json(201, { uuid });
+        }
+        // 真实实例:应用必须落在既有环境;按名补建(2026-11-06 实测对齐)。
+        const envMatch = /^\/api\/v1\/projects\/([^/]+)\/environments$/.exec(pathname);
+        if (envMatch && method === "GET") {
+            return json(200, [...environments.values()].filter((p) => p.project === envMatch[1]));
+        }
+        if (envMatch && method === "POST") {
+            const name = String((req.body as { name?: string }).name ?? "");
+            if (!name) return json(422, { message: "name required" });
+            environments.set(`${envMatch[1]}:${name}`, { project: envMatch[1], name });
+            return json(201, { name });
         }
         if (method === "POST" && (pathname === "/api/v1/applications/public"
             || pathname === "/api/v1/applications/private-deploy-key"

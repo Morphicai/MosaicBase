@@ -174,12 +174,14 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
         const base: Record<string, unknown> = {
             project_uuid: layout.projectUuid,
             server_uuid: layout.serverUuid,
-            environment_name: input.envName,
+            environment_name: await this.ensureEnvironment(target, layout.projectUuid, input.envName),
             name: input.appName,
             build_pack: input.build.pack,
             ports_exposes: String(input.port ?? 80),
             domains: input.domains.join(","),
             is_static: input.build.pack === "static",
+            // 真实实例默认自动补域名,必须显式关掉(只下发声明过的域名)。
+            autogenerate_domain: false,
             instant_deploy: false,
         };
         if (input.healthCheckPath) {
@@ -190,8 +192,12 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
         const source = input.source;
         let path: string;
         if (source.type === "image") {
+            // 真实实例字段是镜像名与 tag 分列(2026-11-06 实测核对);无 tag 视为 latest。
             path = "/api/v1/applications/dockerimage";
-            base.docker_image = source.image;
+            const cut = source.image.lastIndexOf(":");
+            const split = cut > source.image.lastIndexOf("/") ? cut : -1;
+            base.docker_registry_image_name = split > 0 ? source.image.slice(0, split) : source.image;
+            base.docker_registry_image_tag = split > 0 ? source.image.slice(split + 1) : "latest";
         } else if (source.type === "git-deploykey") {
             // D4:平台生成的 Deploy Key——私钥注册进供应商密钥库,公钥归代码源。
             const keyUuid = await this.registerDeployKey(target, source, input);
@@ -217,7 +223,8 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
     }
 
     private async registerDeployKey(target: SupplierTargetConfig, source: Extract<DeploySourceType, { type: "git-deploykey" }>, input: DeployInput): Promise<string> {
-        const res = await this.call(target, "POST", "/api/v1/private-keys", {
+        // 真实实例的密钥端点是 /security/keys(2026-11-06 实测;/private-keys 不存在)。
+        const res = await this.call(target, "POST", "/api/v1/security/keys", {
             description: `mosaic-${input.appName}-${input.envName}`,
             private_key: source.privateKey ?? "",
         });
@@ -225,6 +232,19 @@ export class CoolifyApiDriver implements DeploySupplierDriver {
         const body = asRecord(res.body);
         if (typeof body.uuid !== "string") throw new Error("REGISTER_DEPLOY_KEY_FAILED");
         return body.uuid;
+    }
+
+    /** 真实实例:应用必须落在既有环境(默认只有 production);按名补建,幂等。 */
+    private async ensureEnvironment(target: SupplierTargetConfig, projectUuid: string, envName: string): Promise<string> {
+        const list = await this.call(target, "GET", `/api/v1/projects/${encodeURIComponent(projectUuid)}/environments`);
+        if (list.status < 300) {
+            const body = asRecord(list.body);
+            const items = Array.isArray(list.body) ? list.body : (Array.isArray(body.environments) ? body.environments : []);
+            if (items.some((e) => asRecord(e).name === envName)) return envName;
+        }
+        const created = await this.call(target, "POST", `/api/v1/projects/${encodeURIComponent(projectUuid)}/environments`, { name: envName });
+        this.assertOk(created, "ENSURE_ENV_FAILED");
+        return envName;
     }
 
     private async findByName(target: SupplierTargetConfig, name: string): Promise<CoolifyApplication | null> {
