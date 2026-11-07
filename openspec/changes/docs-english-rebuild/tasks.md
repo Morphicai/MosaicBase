@@ -42,13 +42,13 @@
 
 ## 5. B4 开发扩展、示例、包与 Skill
 
-- [ ] 5.1 docs/APPLICATIONS.md、docs/DEVELOPER_KIT.md、docs/SDK.md、docs/GATEWAY_SCOPE_ROUTING.md、docs/THIRD_PARTY_ONBOARDING.md 英文重构。
-- [ ] 5.2 docs/NAMING.md、docs/BRAND.md 英文重构(命名边界与品牌事实不变)。
-- [ ] 5.3 .agents/skills/mosaic-app-development/SKILL.md 英文重构(frontmatter 结构保留)。
-- [ ] 5.4 examples/{mosaic-shell,mosaic-service,infra-demo,auth-provider-custom-ui}/README.md 英文重构。
-- [ ] 5.5 活跃包 README 英文重构:mosaic-admin(180 行重点)、mosaic-site、optimus-next、shell、admin-embed、client-sdk、server-sdk、auth-ui、permission、platform-client、platform-permissions、common、order-service、marketing-service、partner-service、brand、optimus-cli(低优先);packages/brand/design/mosaic-retained-variants/README.md 说明段。
-- [ ] 5.6 mosaic-site/README.md 锚点 `#配置与启动` 改英文锚点后,更新 README.md 与 zh-CN/README.md 对应引用(两处均标"reference site config")。
-- [ ] 5.7 CHECK-ONLY 清单校对(design CHECK-ONLY 节):事实、链接、术语;顺手修 F4 残留的 (简体中文) 标注。
+- [x] 5.1 docs/APPLICATIONS.md、docs/DEVELOPER_KIT.md、docs/SDK.md、docs/GATEWAY_SCOPE_ROUTING.md、docs/THIRD_PARTY_ONBOARDING.md 英文重构。
+- [x] 5.2 docs/NAMING.md、docs/BRAND.md 英文重构(命名边界与品牌事实不变)。
+- [x] 5.3 .agents/skills/mosaic-app-development/SKILL.md 英文重构(frontmatter 结构保留)。
+- [x] 5.4 examples/{mosaic-shell,mosaic-service,infra-demo,auth-provider-custom-ui}/README.md 英文重构。
+- [x] 5.5 活跃包 README 英文重构:mosaic-admin(180 行重点)、mosaic-site、optimus-next、shell、admin-embed、client-sdk、server-sdk、auth-ui、permission、platform-client、platform-permissions、common、order-service、marketing-service、partner-service、brand、optimus-cli(低优先);packages/brand/design/mosaic-retained-variants/README.md 说明段。
+- [x] 5.6 mosaic-site/README.md 锚点 `#配置与启动` 改英文锚点后,更新 README.md 与 zh-CN/README.md 对应引用(两处均标"reference site config";两处引用随 B1 commit 落盘)。
+- [x] 5.7 CHECK-ONLY 清单校对(design CHECK-ONLY 节):事实、链接、术语;顺手修 F4 残留的 (简体中文) 标注。
 - [ ] 5.8 中文原稿归档;验收 + 中文残留检查。
 
 ## 6. B5 能力、认证与权限

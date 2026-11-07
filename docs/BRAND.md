@@ -1,61 +1,61 @@
-# Mosaic Base 品牌
+# Mosaic Base brand
 
-对外产品名称为 **Mosaic Base**，短名 **Mosaic**，产品独立运营。CMS是首个内置内容应用，不追加到产品名；Morphix Foundation可作为共享技术基础。
+The public product name is **Mosaic Base**, short name **Mosaic**; the product operates independently. The CMS is the first built-in content application and is not appended to the product name. Morphix Foundation may be used as a shared technical foundation.
 
-产品描述：**Self-hosted application platform / 可自部署的应用平台**。平台统一身份、权限与服务接入，内置内容管理；原生Auth Core独立部署、完整module微前端与应用市场按路线图推进，不作为首版已交付能力宣传。
+Product description: **Self-hosted application platform**. The platform unifies identity, permissions and service integration and ships with content management built in; the native Auth Core as a separate deployment, the full module micro-frontend and the application marketplace follow the roadmap and are not advertised as first-release capabilities.
 
-## 名称与部署者品牌
+## Names and deployer branding
 
-产品常量与图形来源在[品牌包](../packages/brand/src/index.ts)。自有包统一使用@mosaic-base/*，根项目名mosaic-base。后台包@mosaic-base/admin、Core包@mosaic-base/core、Portal包@mosaic-base/portal，旧后台为@mosaic-base/legacy-admin；实际源码目录保持原路径。
+Product constants and graphic sources live in the [brand package](../packages/brand/src/index.ts). Owned packages use `@mosaic-base/*` and the root project is `mosaic-base`. The admin package is `@mosaic-base/admin`, Core is `@mosaic-base/core`, Portal is `@mosaic-base/portal`, and the legacy admin is `@mosaic-base/legacy-admin` — source directories keep their real paths.
 
-站点名称、Logo、描述、SEO和语言来自通用站点配置，导航/页脚布局由应用维护。新安装默认产品品牌，已有自定义配置不自动覆盖；网站、图标和安装清单优先使用部署者设置。
+Site name, logo, description, SEO and language come from the general site configuration; navigation and footer layout are owned by the application. New installs use the default product brand, existing custom configuration is never overwritten automatically, and the website, icons and install manifest prefer the deployer's own settings.
 
-## 命名迁移约定
+## Naming migration rules
 
-| 层 | 当前或目标命名 | 实施边界 |
+| Layer | Current or target naming | Implementation boundary |
 | --- | --- | --- |
-| 产品显示名 | Mosaic Base / Mosaic | 产品与默认视觉品牌已采用；旧启动页等剩余文案见技术命名清单 |
-| 自有包 | @mosaic-base/* | 已统一实际清单、导入、依赖、包选择器及锁文件，不保留旧scope委托包；公共npm发布另验 |
-| 根项目 | mosaic-base | package.json的实际名称；Git仓库与源码目录不随包名自动改变 |
-| CLI | 目标mosaic | CLI包已是@mosaic-base/cli，当前bin和根命令仍为optimus，命令迁移单独闭环 |
-| SDK导出 | 目标Mosaic前缀 | 包导入路径已改，现有Optimus类/工厂名尚保留，需与调用方和示例一起迁移 |
-| 环境变量/请求头 | 目标MOSAIC_* / x-mosaic-* | 新配置已采用；存量OPTIMUS_*及协议仍须沿注入、签名、验证和代理链迁移 |
-| 数据与身份 | 表继续op_* | Cookie、服务key、audience、issuer、salt和状态目录单独定义影响，不因包改名重置数据或秘密 |
-| C端基座 | Mosaic Shell | 独立前端基座及MF提供/组装模块名，工程/包已创建（`@mosaic-base/shell`）；服务端入口称Portal / Web Gateway，整体产品仍为Mosaic Base |
-| Foundation / 保留名 | Foundation独立；Morphix Shell保留 | 不将Morphix Shell作为当前产品或外壳名 |
+| Product display name | Mosaic Base / Mosaic | Already adopted by the product and the default visual brand; remaining copy such as the old loading page follows the [technical naming guide](NAMING.md) |
+| Owned packages | `@mosaic-base/*` | Manifests, imports, dependencies, package selectors and lockfiles are already unified; no delegating package under the old scope. Public npm publication is verified separately |
+| Root project | `mosaic-base` | The actual `package.json` name; the Git repository and source directories do not change with the package name |
+| CLI | target `mosaic` | The CLI package is already `@mosaic-base/cli`, but the current bin and root command are still `optimus`; the command migration closes on its own |
+| SDK exports | target `Mosaic` prefix | Package import paths are already changed; the existing Optimus class/factory names remain and migrate together with their callers and examples |
+| Environment variables / headers | target `MOSAIC_*` / `x-mosaic-*` | New configuration already uses them; remaining `OPTIMUS_*` and protocol identifiers must migrate along injection, signing, verification and proxy chains |
+| Data and identity | tables keep `op_*` | Cookie, service key, audience, issuer, salt and state directories each define their own impact; data and secrets are never reset because a package was renamed |
+| Customer-facing foundation | Mosaic Shell | The standalone frontend foundation and MF provider/compositor module name; the project/package is created (`@mosaic-base/shell`). The server-side entry is called Portal / Web Gateway, and the overall product remains Mosaic Base |
+| Foundation / retained names | Foundation is separate; Morphix Shell is retained | Morphix Shell is not used as the current product or shell name |
 
-剩余Optimus位置、目标名和验收顺序见[包名与技术标识](NAMING.md)。新增包直接使用@mosaic-base/*，新增配置与消息协议用Mosaic短名；引用现有接口时使用真实导出，不创建旧名委托层。冻结历史保留原始名称与版本语义。
+Remaining Optimus locations, target names and the acceptance order are in [package and technical identifiers](NAMING.md). New packages use `@mosaic-base/*` directly, and new configuration and message protocols use the Mosaic short name. When referencing existing interfaces, use the real exports — do not create a delegating layer under the old name. Frozen history keeps its original names and version semantics.
 
 ## Logo
 
-当前主 Logo 为 **A：三块俯视图、左宽右窄、横向底座**。上方两个模块宽度约为 6:4，下方完整底座占图形高度的 37.5%。模块组合呼应 Mosaic，底座呼应 Base；图形不对应运行时的技术架构层数。
+The current primary logo is **variant A: a three-block top view — wider on the left, narrower on the right, on a horizontal base**. The two upper blocks are roughly 6:4 in width, and the full base occupies 37.5% of the mark's height. The block composition echoes *Mosaic* and the base echoes *Base*; the graphic does not correspond to the runtime's technical architecture layers.
 
-网站、新旧后台和浏览器图标统一采用 A。主色为纯色紫色 `#7973E8`，浅色与深色背景使用相同轮廓和主色；单色印刷或特殊背景使用黑色、白色版本。字标为 `Mosaic Base`，紧凑场景可显示 `Mosaic`。
+The website, both admin consoles and browser icons all use variant A. The primary color is solid purple `#7973E8`; light and dark backgrounds use the same outline and primary color, with black and white versions for monochrome print or special backgrounds. The wordmark is `Mosaic Base`, and compact contexts may show `Mosaic`.
 
-图形由三个圆角矩形组成，使用 `512×512` 画布：左上模块为 `(64,64,224,224)`，右上模块为 `(304,64,144,224)`，底座为 `(64,304,384,144)`；圆角半径均为 20，模块间距为 16，四边留白为 64。正式 SVG 以三个等价闭合路径表达，不加渐变、阴影或额外层叠，不拉伸或改变模块比例。
+The mark is three rounded rectangles on a `512×512` canvas: top-left block `(64,64,224,224)`, top-right block `(304,64,144,224)`, base `(64,304,384,144)`; corner radius 20 everywhere, block gap 16, margin 64 on all sides. The official SVG expresses this as three equivalent closed paths with no gradients, shadows or extra layers, and no stretching or ratio changes.
 
-几何和颜色的唯一来源是品牌包中的 `BRAND_MARK`。官网、新旧后台使用同源 SVG，PNG、ICO 和安装图标从同一几何导出。部署者自己的站点 Logo 仍优先。
+Geometry and color have a single source of truth: `BRAND_MARK` in the brand package. The site and both admin consoles use the same SVG, and PNG, ICO and install icons are exported from the same geometry. A deployer's own site logo still takes priority.
 
-| 用途 | 资产 |
+| Use | Asset |
 | --- | --- |
-| 正式图形 | [紫色 SVG](../packages/brand/assets/mosaic-base-mark.svg)、[黑色 SVG](../packages/brand/assets/mosaic-base-mark-black.svg)、[白色 SVG](../packages/brand/assets/mosaic-base-mark-white.svg) |
-| 组合字标 | [浅色背景](../packages/brand/assets/mosaic-base-wordmark.svg)、[深色背景](../packages/brand/assets/mosaic-base-wordmark-dark.svg) |
-| 浏览器与安装图标 | [小尺寸 SVG](../packages/brand/assets/mosaic-base-mark-small.svg)、[ICO](../packages/brand/assets/mosaic-base.ico)、[32px PNG](../packages/brand/assets/mosaic-base-32.png)、[192px PNG](../packages/brand/assets/mosaic-base-192.png)、[512px PNG](../packages/brand/assets/mosaic-base-512.png) |
-| 当前视觉预览 | [品牌预览页](../packages/brand/design/preview.html)、[预览图](../packages/brand/design/mosaic-base-approved.png)，包含浅深背景、黑白版本和实际尺寸 |
+| Official mark | [purple SVG](../packages/brand/assets/mosaic-base-mark.svg), [black SVG](../packages/brand/assets/mosaic-base-mark-black.svg), [white SVG](../packages/brand/assets/mosaic-base-mark-white.svg) |
+| Combined wordmark | [light background](../packages/brand/assets/mosaic-base-wordmark.svg), [dark background](../packages/brand/assets/mosaic-base-wordmark-dark.svg) |
+| Browser and install icons | [small-size SVG](../packages/brand/assets/mosaic-base-mark-small.svg), [ICO](../packages/brand/assets/mosaic-base.ico), [32px PNG](../packages/brand/assets/mosaic-base-32.png), [192px PNG](../packages/brand/assets/mosaic-base-192.png), [512px PNG](../packages/brand/assets/mosaic-base-512.png) |
+| Current visual preview | [brand preview page](../packages/brand/design/preview.html), [preview image](../packages/brand/design/mosaic-base-approved.png) — light/dark backgrounds, black/white versions and actual sizes |
 
-图形周围至少保留宽度 1/8 的空白，导出图内已有基础留白。16px 只使用图形，普通界面建议使用 24px 或更大尺寸。所有尺寸使用相同的 A 版几何，不另行改变比例；小尺寸 SVG 与标准 SVG 轮廓一致。字标 SVG 的文字可编辑，采用应用的系统字体栈；需要跨设备完全一致的印刷字形时另行转曲。
+Keep at least one-eighth of the mark's width as clear space around it; exported images already include base padding. At 16px use the mark alone; 24px or larger is recommended for normal interfaces. Every size uses the same variant A geometry with unchanged proportions, and the small-size SVG matches the standard SVG outline. The wordmark SVG keeps its text editable and uses the application's system font stack; convert to outlines only when print output must be pixel-identical across devices.
 
-## 生成与维护
+## Generation and maintenance
 
 ```sh
 pnpm --filter @mosaic-base/brand build
 pnpm --filter @mosaic-base/brand assets
 ```
 
-生成器从 `BRAND_MARK` 导出纯色、黑白 SVG、组合字标、PNG 和包含 16/32/48px 的 ICO，并同步官网、旧后台和 `mosaic-admin` 的默认图标及旧后台 manifest 主色。修改几何或颜色后重新构建品牌包并生成资产，不分别手工编辑各应用的 favicon。
+The generator exports solid-color and black/white SVGs, the combined wordmark, PNGs and an ICO containing 16/32/48px from `BRAND_MARK`, and it syncs the default icons of the site, the legacy admin and `mosaic-admin` plus the legacy admin manifest's primary color. After changing geometry or color, rebuild the brand package and regenerate the assets — never hand-edit each application's favicon.
 
-Next 的默认 favicon 与 Apple touch icon 由 public 目录及站点元信息提供；不保留独立的旧 App Router 图标文件，以免与部署者品牌配置冲突。
+Next's default favicon and Apple touch icon come from the public directory and site metadata; there is no separate legacy App Router icon file, so it cannot conflict with deployer brand configuration.
 
-历史设计探索和[旧层叠变体快照](../packages/brand/design/mosaic-retained-variants/README.md)保留用于追溯，不作为当前品牌。正式资产生成不覆盖这些设计目录；旧间距对照生成器以其保存的 B2 快照为基准，与当前品牌几何隔离。
+Historical design explorations and the [retained layer-variant snapshot](../packages/brand/design/mosaic-retained-variants/README.md) are kept for traceability and are not the current brand. Official asset generation never overwrites those design directories, and the legacy spacing comparison generator stays isolated from current brand geometry against its saved B2 snapshot.
 
-Logo几何与技术标识独立维护；包名已统一，其余命令、配置、协议与身份迁移按上述命名边界和验收处理。
+Logo geometry and technical identifiers are maintained independently: package names are already unified, and the remaining commands, configuration, protocols and identity migrate under the naming boundaries and acceptance rules above.

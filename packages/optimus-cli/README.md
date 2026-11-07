@@ -1,10 +1,10 @@
 # Optimus CLI
 
-供开发者和 Agent 调用当前 dev Gateway 的单包 CLI。Agent 自行组合 API 调用并判断业务结果；本包提供 HTTP、调用身份、Cookie 会话和脱敏输出。
+A single-package CLI for developers and agents that call the current dev Gateway. The package is `@mosaic-base/cli`; `optimus` is its bin. Agents compose API calls and judge the business result themselves — this package supplies the HTTP call, the calling identity, cookie sessions and redacted output.
 
-## 使用
+## Use
 
-Node 22+。工作区安装后先构建依赖：
+Node 22+. After installing the workspace, build its dependencies first:
 
 ```bash
 pnpm --filter @mosaic-base/auth-sdk build
@@ -13,21 +13,21 @@ pnpm --silent optimus api call GET /api/health --json
 pnpm --silent optimus auth methods --realm default-client --json
 ```
 
-命令也可直接执行：`node packages/optimus-cli/bin/optimus.mjs ...`。`optimus` 是包的 bin，源码是 Node ESM，无需编译本包。新增领域命令放在 `src/commands/`，由 `src/cli.mjs` 显式注册。
+The commands also run directly: `node packages/optimus-cli/bin/optimus.mjs ...`. The source is Node ESM, so this package needs no build step. New domain commands belong in `src/commands/` and are registered explicitly by `src/cli.mjs`.
 
-## 目标与身份
+## Target and identity
 
-| 配置 | 默认值／作用 |
-|---|---|
-| `OPTIMUS_CLI_ORIGIN` | `http://localhost:8084`；未配置时也可从 `OPTIMUS_API_URL` 提取 origin |
-| `OPTIMUS_CLI_TARGET` | `dev`，标记调用目标 |
-| `OPTIMUS_CLI_STATE_DIR` | `~/.optimus-cli`，短期本地会话目录 |
-| `--as NAME` | 默认 `anonymous`；不同具名 actor 独立保存会话 |
-| `--bearer-env KEY` | 为本次具名 actor 请求注入 Bearer，不持久保存该注入值 |
+| Configuration | Default / purpose |
+| --- | --- |
+| `OPTIMUS_CLI_ORIGIN` | `http://localhost:8084`; when unset, the origin is taken from `OPTIMUS_API_URL` |
+| `OPTIMUS_CLI_TARGET` | `dev`, the label of the call target |
+| `OPTIMUS_CLI_STATE_DIR` | `~/.optimus-cli`, the short-lived local session directory |
+| `--as NAME` | Defaults to `anonymous`; each named actor keeps its own session |
+| `--bearer-env KEY` | Injects a Bearer for this named actor's request only; the injected value is never persisted |
 
-请求路径以 Gateway origin 为根，例如 `/api/auth/session`、`/admin/order/products`、`/internal/order/health`。API 请求不接受另一 host 的绝对 URL，也不自动跟随 302。Service Bearer 可由现有 server-sdk 签发后通过环境注入；本版没有独立的服务令牌签发命令。
+Request paths are rooted at the Gateway origin — for example `/api/auth/session`, `/admin/order/products`, `/internal/order/health`. API requests never accept an absolute URL for another host and never follow a 302. A service Bearer can be minted by the existing server-sdk and injected through the environment; there is no separate service-token issuance command in this version.
 
-具名 actor 的 Cookie／管理员登录 Bearer 保存在按 **target + origin + actor** 分开的文件里。目录权限为 `0700`，文件为 `0600`；本地会话最长保存 24 小时，并遵守服务器 Cookie 的 domain/path/secure/expiry。相同 actor 的并发命令用文件锁串行访问，等待超过 3 秒返回错误。
+Cookies and admin-login Bearers for named actors are stored in files separated by **target + origin + actor**. The directory mode is `0700`, files are `0600`, local sessions live for at most 24 hours, and the server cookie's domain/path/secure/expiry are respected. Concurrent commands for the same actor serialize through a file lock and error out after 3 seconds of waiting.
 
 ```bash
 pnpm --silent optimus auth session --as user-a --json
@@ -37,24 +37,24 @@ pnpm --silent optimus session clear --as user-a --json
 OPTIMUS_BROWSER_CDP_URL=http://127.0.0.1:9222 pnpm --silent optimus session import-browser --as google-user --json
 ```
 
-`auth logout` 撤销 C 端平台会话；`session clear` 只清理本机 Cookie/Bearer，不代表远端 token 已撤销。进程被强制结束可能遗留同 actor 的 `.lock` 文件；确认原命令已结束后可移除该锁文件再调用。
+`auth logout` revokes the platform session on the server; `session clear` only removes local cookies/Bearer and does not mean the remote token was revoked. A forcibly killed process can leave a `.lock` file behind for that actor — confirm the original command has finished, then delete the lock file and retry.
 
-`session import-browser` 将普通 Chrome 中当前 Gateway 的平台 Cookie 接回 CLI，并向 Gateway 核实身份；只有 `data.imported=true` 才保存新会话，验证失败保留原 actor。它不读取其它站点 Cookie，不读取后台 localStorage Bearer，也不关闭用户浏览器。CDP 地址仅允许 loopback；首版不支持已有无痕上下文。
+`session import-browser` brings the current Gateway platform cookie from a normal Chrome profile back into the CLI and verifies the identity against the Gateway. A session is saved only when `data.imported` is true; a failed verification keeps the previous actor. It never reads other sites' cookies, never reads admin `localStorage` Bearers and never closes the user's browser. The CDP endpoint must be loopback, and incognito contexts are not supported in this version.
 
-## 请求体与 Header
+## Request bodies and headers
 
 ```bash
 pnpm --silent optimus api call POST /api/your-endpoint --as user-a --body-file ./request.json --json
-# 或用 --body-stdin 接收 JSON stdin；--body-env KEY 读取已注入的 JSON 环境变量。
-# --body-template FILE 将 {"$env":"KEY"} 字段替换为进程注入值，模板文件不保存 Secret。
+# or --body-stdin for JSON on stdin; --body-env KEY reads an injected JSON environment variable.
+# --body-template FILE substitutes {"$env":"KEY"} fields with process-injected values; the template file holds no secret.
 pnpm --silent optimus api call GET /api/your-endpoint --header 'X-App-Id=sample' --json
 ```
 
-支持 GET、POST、PUT、PATCH、DELETE、HEAD、OPTIONS；首版请求体为 JSON。Sensitive Header 用 `--header-env NAME=ENV_KEY`；Authorization/Cookie 由调用身份管理。上传文件和 SSE 尚无便捷命令。
+Supported methods: GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS; request bodies are JSON in this version. Sensitive headers go through `--header-env NAME=ENV_KEY`; Authorization and Cookie are managed by the calling identity. There is no convenience command yet for file upload or SSE.
 
-## Auth 便捷调用
+## Auth shortcuts
 
-凭据只通过 morphix-env 注入，CLI 参数引用环境变量名称，不使用 `--password <明文>` 或 `--token <明文>`：
+Credentials are only injected through morphix-env: the CLI takes environment *variable names* and never a plaintext `--password` or `--token`:
 
 ```bash
 mx-env run --no-global -f .env.auth-e2e.local -- node packages/optimus-cli/bin/optimus.mjs \
@@ -71,51 +71,51 @@ pnpm --silent optimus auth refresh --as user-a --json
 pnpm --silent optimus auth begin --realm default-client --connection google-main --as user-a --json
 ```
 
-管理员正常登录仅提交账号密码，服务端要求挑战时 CLI 获取并计算真实 ALTCHA 证明，不使用固定码或环境旁路。`auth password` 复用 Auth SDK 的配置查找、begin、complete、session 流程；报告的 `calls` 保留每一步实际 HTTP 结果。`auth begin` 只发起授权并返回 URL，不代替用户完成真实 Google 登录。
+A normal admin login submits only account and password; when the server demands a challenge, the CLI fetches and computes a real ALTCHA proof — no fixed code and no environment bypass. `auth password` reuses the Auth SDK's config lookup, begin, complete and session flow, and the reported `calls` keep the actual HTTP result of every step. `auth begin` only starts the authorization and returns the URL; it does not complete a real Google login on the user's behalf.
 
-## 结果与退出码
+## Results and exit codes
 
-`--json` 输出 `target/origin/actor/method/path/transportOk/httpStatus/businessCode/requestId/durationMs/data/message/cookieChanges`。组合命令另含 `calls` 和 SDK `error`。输出不包含密码、token、Cookie 值；Cookie 变化只输出名称、动作和安全属性。普通密码长度策略保留；OAuth authorize URL 的公开 state/nonce 保留，回调授权码和签名 URL 的证明值脱敏。
+`--json` prints `target`/`origin`/`actor`/`method`/`path`/`transportOk`/`httpStatus`/`businessCode`/`requestId`/`durationMs`/`data`/`message`/`cookieChanges`. Compound commands add `calls` and the SDK `error`. Output never contains passwords, tokens or cookie values — cookie changes are reported as name, action and security attributes only. Password length policy is preserved, the public `state`/`nonce` of an OAuth authorize URL stay intact, and callback authorization codes and proof values in signed URLs are redacted.
 
-| 退出码 | 含义 |
-|---|---|
-| 0 | HTTP 交换完成，包括服务器返回 4xx/5xx；检查 `businessCode`、`error` 与业务 data 判断实际结果 |
-| 1 | 参数或本地会话读取错误 |
-| 2 | 网络请求未完成或超时 |
-| 3 | 显式 `--expect-status N` 不匹配 |
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The HTTP exchange completed, including a server 4xx/5xx — check `businessCode`, `error` and the business data for the real outcome |
+| 1 | Argument or local session read error |
+| 2 | The network request did not complete or timed out |
+| 3 | An explicit `--expect-status N` did not match |
 
 ```bash
 pnpm --silent optimus api call GET /api/client-user/me --as anonymous --expect-status 401 --json
 ```
 
-CLI 不自动重试写操作、不自动刷新任意请求的失效身份，也不自动创建／删除业务资源。Agent 根据实际响应选择下一步；本包没有固定场景引擎和 CI 门禁。
+The CLI never retries writes automatically, never refreshes an expired identity on an arbitrary request and never creates or deletes business resources on its own. The agent chooses the next step from the actual response; there is no fixed scenario engine or CI gate in this package.
 
-Google 配置、Plan/Apply、真实授权、接回 CLI 与启停验证的完整调用方式见 [GOOGLE_SETUP.md](GOOGLE_SETUP.md)。
+Full setup for Google, plan/apply, real authorization, importing the session back into the CLI and toggling it on and off is in [GOOGLE_SETUP.md](GOOGLE_SETUP.md).
 
-## 本地验证
+## Verify locally
 
-`pnpm --filter @mosaic-base/cli test` 启动受控 HTTP fixture，以多个真实 CLI 子进程验证 Cookie 持久化、actor/target 隔离、管理员 Bearer、HTTP 错误、超时、请求体、重定向、脱敏与本地状态恢复。它验证 CLI 本身，不代表外部 Google 或所有业务 API 已验收。
+`pnpm --filter @mosaic-base/cli test` starts a controlled HTTP fixture and drives several real CLI subprocesses to verify cookie persistence, actor/target isolation, admin Bearer handling, HTTP errors, timeouts, request bodies, redirects, redaction and local state recovery. It validates the CLI itself — not an external Google login or every business API.
 
-## 真实供应商的 Agent 组合验收
+## Acceptance against real providers
 
-现有 scripts/auth-provider-real-e2e.mjs 已改用 CLI 的具名 actor 调平台配置、检查、试登录、发布和会话接口。供应商认证由实际 HTTP/浏览器完成；脚本不自行加载值文件，运行时经 mx-env 注入：
+`scripts/auth-provider-real-e2e.mjs` drives the platform's configuration, check, trial-login, publication and session endpoints through the CLI's named actors. Provider authentication happens over real HTTP and in a real browser; the script does not load value files itself, so inject them at run time with mx-env:
 
 ```sh
 mx-env run --no-global -f .env.auth-e2e.local -f .env.auth-provisioning.local -- node scripts/auth-provider-real-e2e.mjs
 ```
 
-AUTH_E2E_PROVIDERS 可选择 auth0,supabase；测试 RP 默认复用 Secret，显式 AUTH_E2E_ROTATE_AUTH0_SECRET=true 才主动轮换。当前 dev 已通过两者的实际配置→认证→会话→暂停/撤销；Supabase 使用临时用户且清理，token exchange 不作为前台社交按钮。真实 Google 回调另据用户授权，详见 [实际记录](../../docs/history/auth/records/AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md)。
+`AUTH_E2E_PROVIDERS` selects `auth0,supabase`; the test RP reuses the existing secret unless `AUTH_E2E_ROTATE_AUTH0_SECRET=true` rotates it deliberately. Current dev has passed configuration → authentication → session → suspend/revoke for both; Supabase uses a temporary user that is cleaned up, and its token exchange is not the front-end social button flow. Real Google callbacks still depend on user authorization; recorded runs live in [docs/history](../../docs/history/auth/records/AUTH_EXTERNAL_PROVIDER_ACCEPTANCE_2026-10-01.md).
 
-## 本机管理员恢复
+## Local admin password recovery
 
-部署者可以在能访问Core SQLite文件的服务器上执行：
+A deployer can run this on a server that can reach the Core SQLite file:
 
 ```sh
 mx-env run --no-global -- node packages/optimus-cli/bin/optimus.mjs admin reset-password <account>
 ```
 
-命令优先使用`SQLITE_DATABASE_PATH`，建议设置为绝对路径；否则按当前工作目录下的`DATA_DIR`/`SQLITE_FILENAME`定位，不创建不存在的库。不支持通过该命令恢复远程MySQL/PostgreSQL账号。
+The command prefers `SQLITE_DATABASE_PATH` (an absolute path is recommended) and otherwise resolves the database from `DATA_DIR`/`SQLITE_FILENAME` under the current working directory; it never creates a database that does not exist. Remote MySQL/PostgreSQL accounts cannot be recovered this way.
 
-成功返回`temporaryPassword`、`expiresAt`及`requiresPasswordChange:true`，普通终端输出只显示本次生成的随机临时口令。命令保存新盐/哈希、设置 60 分钟期限和强制改密标记，并递增凭据版本，使旧管理员身份失效；拒绝已停用的账号。
+On success it returns `temporaryPassword`, `expiresAt` and `requiresPasswordChange: true`; ordinary terminal output shows only the randomly generated temporary password for this run. The command stores the new salt/hash, applies a 60-minute validity window and the forced-change flag, and increments the credential version so existing admin identities stop working — disabled accounts are refused.
 
-拿到口令后在后台登录，系统仅允许进入`/recover`，在最长 15 分钟的受限会话内设置不同的新密码。改密前允许重新登录恢复；首次成功改密消费恢复资格，并撤销旧恢复身份。避免将命令输出保存到公开日志。账号恢复列由 Core 启动迁移建立，应先完成当前版本迁移，命令不会自行创建或兼容旧数据库结构。
+Sign in to the admin console with that password: the user is routed only to `/recover` and has a restricted session of at most 15 minutes to set a different password. Signing in again is allowed before the change, and the first successful change consumes the recovery grant and revokes the old recovery identity. Do not save command output to a public log. The account recovery column is created by Core's startup migration, so run the current version's migrations first — the command neither creates the schema nor adapts to an old database.

@@ -1,25 +1,30 @@
 # @mosaic-base/auth-ui
 
-基于 Realm 公开配置的 React 登录 UI，支持 form、redirect 和部署代码注册的 custom-ui。
+React sign-in UI built on a Realm's public configuration, supporting `form`, `redirect` and `custom-ui` registered by deployment code.
 
-当前workspace构建来源及SDK分工见[接入入口](../../docs/SDK.md)，不假设公共npm已发布对应版本。Portal `/docs/api/auth` 提供当前中英示例及请求级服务端边界。
+Where the workspace build comes from and how the SDKs divide the work is in the [SDK entry point](../../docs/SDK.md); do not assume a matching version is published to public npm. Portal's `/docs/api/auth` carries the current Chinese and English examples together with the request-scoped server boundary.
 
 ```tsx
 import { AuthProvider, AuthPanel } from '@mosaic-base/auth-ui';
 
-// client comes from the application’s selected Auth MF.
+// client comes from the application's selected Auth MF.
 <AuthProvider realmKey="default-client" client={client}>
   <AuthPanel appearance={{ theme: 'system', variant: 'card' }} />
 </AuthProvider>
 ```
 
-- 品牌图标按 slug 解析，支持适配器 logo、加载失败回退和应用 renderMethodIcon 覆盖。
-- 输入方式使用顶部 Tab，表单在上方，跳转方式以纯图标按钮放在下方；支持键盘切换和窄屏展示。
-- appearance 提供 light/dark/system、card/embedded 及有限 CSS 主题变量。
-- 自定义 React 组件自主控制步骤；Auth UI 负责选择、加载、返回、错误兜底和可信会话交接。
-- AuthProvider 必须显式接收 client（SSR/bootstrap 可为 null），不创建默认 SDK，实例释放由宿主负责。
-- SSR 不创建自定义认证事务；SDK 不依赖 React 或浏览器。
+- Brand icons resolve by slug, with adapter logos, a fallback when loading fails and an application `renderMethodIcon` override.
+- Login methods appear as tabs on top — forms above, redirect methods as icon-only buttons below — with keyboard switching and narrow-screen support.
+- `appearance` covers `light`/`dark`/`system`, `card`/`embedded` and a limited set of CSS theme variables.
+- A custom React component owns its steps; Auth UI keeps control of selection, loading, back navigation, error fallback and the trusted session hand-off.
+- `AuthProvider` must receive `client` explicitly (it may be `null` during SSR/bootstrap); it never creates a default SDK instance, and the host owns disposal.
+- SSR does not create custom authentication transactions, and the SDK does not depend on React or the browser.
 
-完整契约、示例与验收见 [展示与定制](../../docs/AUTH_UI_PRESENTATION.md) 和 [三种登录方式](../../docs/AUTH_LOGIN_MODES_DESIGN.md)。
+The full contract, examples and acceptance are in [presentation and customization](../../docs/AUTH_UI_PRESENTATION.md) and [the three login modes](../../docs/AUTH_LOGIN_MODES_DESIGN.md).
 
-验证：`pnpm --filter @mosaic-base/auth-ui build`、`pnpm --filter @mosaic-base/auth-ui test`。
+Verify with:
+
+```sh
+pnpm --filter @mosaic-base/auth-ui build
+pnpm --filter @mosaic-base/auth-ui test
+```

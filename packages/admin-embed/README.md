@@ -1,10 +1,10 @@
-# 管理子应用嵌入 SDK
+# Admin embed SDK
 
-Mosaic Base 新后台通过服务目录加载 `/embed/{key}`，管理页与管理 API 均走同源 `/admin/{scope}/`。包名和 `optimus:*` 协议字符串沿用当前运行契约。
+The Mosaic Base admin console loads embedded management applications at `/embed/{key}`; both the management page and the management API are same-origin under `/admin/{scope}/`. The package name and the `optimus:*` protocol strings follow the current runtime contract (the naming migration is tracked in [technical identifiers](../../docs/NAMING.md)).
 
-构建来源与其他SDK的分工见[接入入口](../../docs/SDK.md)。Portal `/docs/sdk/server` 提供当前中英管理接入示例；此协议不作为C端Zone身份协议使用。
+Build sources and the division of labor between SDKs are in the [SDK entry point](../../docs/SDK.md). Portal's `/docs/sdk/server` carries the current Chinese and English integration examples. This protocol is never used as a customer-side Zone identity protocol.
 
-## 子应用使用
+## In a sub-application
 
 ```js
 const context = await OptimusAdminEmbed.init({
@@ -21,36 +21,36 @@ const stop = OptimusAdminEmbed.onContextChange(({ locale, theme }) => {
   document.documentElement.lang = locale;
   document.documentElement.dataset.theme = theme;
 });
-// 需要续期时调用；失败必须终止受保护操作。
+// Call this when renewal is needed; a failure must abort the protected operation.
 const token = await OptimusAdminEmbed.requestToken();
-// 卸载消费者回调时调用 stop()。
+// Call stop() when uninstalling the consumer callback.
 ```
 
-也可用模块导出的 `init`、`requestToken`、`onTokenRefresh`、`getContext` 和 `onContextChange`。不要把 token 放入 URL、本地持久化存储或日志。`perms` 用于页面展示；后端仍须对每项业务操作鉴权。
+The module exports `init`, `requestToken`, `onTokenRefresh`, `getContext` and `onContextChange`. Never put a token in a URL, in persistent browser storage or in a log. `perms` exists for page display only — the backend must still authorize every business operation.
 
-## 身份与协议
+## Identity and protocol
 
-宿主先经已登录主会话及目录入口授权签发 120 秒身份。委托绑定目录 owner、实际目标 serviceKey 和 scope，平台管理接口拒绝它。子应用后端通过 server-sdk 自省，固定自身服务 key 作为 admin audience，并授予该服务 `auth:introspect`。目录停用、用户停用或当前权限不再满足时拒绝访问；本地自省缓存可能延迟权限变化，要求立即检查时设 `cacheTtlMs: 0`。
+The host issues a 120-second identity only after the logged-in main session and the catalog entry authorize it. The delegation binds to the catalog owner, the actual target `serviceKey` and the scope, and platform management APIs reject it. The sub-application backend introspects through server-sdk, pins its own service key as the admin audience and is granted `auth:introspect` for that service. Access is rejected when the catalog entry is disabled, the user is disabled or the current permissions no longer match; an introspection cache can delay permission changes, so set `cacheTtlMs: 0` when a check must be immediate.
 
-双方校验具体窗口 source 和 origin。子应用发送 `optimus:ready`，宿主回复版本 1 的 `optimus:handshake`；宿主用 `optimus:host-ready` 处理监听安装时序。宿主在到期前自动续期，子应用也可使用 `optimus:refresh-token` → `optimus:token` 主动续期；身份失败返回 `optimus:error`。宿主语言或主题改变时发送 `optimus:context`，消费者用 `onContextChange` 订阅。
+Both sides verify the concrete window `source` and `origin`. The sub-application sends `optimus:ready` and the host answers with a version-1 `optimus:handshake`; the host uses `optimus:host-ready` to settle listener installation order. The host renews automatically before expiry, and a sub-application may also renew proactively with `optimus:refresh-token` → `optimus:token`. Identity failures return `optimus:error`. When the host's language or theme changes it sends `optimus:context`, which consumers subscribe to with `onContextChange`.
 
-第一方页面按同源信任运行。第二/第三方 iframe 使用 sandbox 并移除 allow-same-origin，父页面认证取得 HTML 后经 srcDoc 加载，以 base URL 解析相对资源。子窗口为 opaque origin，宿主只接受登记 iframe window 的 null origin 消息；发向该具体窗口时使用 `*`。第三方子应用应通过相对 Gateway URL 加 Bearer 访问 API，不依赖 Cookie、浏览器持久化或父页面 DOM。
+First-party pages run under same-origin trust. Second- and third-party iframes use a sandbox without `allow-same-origin`: the parent fetches the authenticated HTML and loads it through `srcDoc`, resolving relative assets against the base URL. The child window has an opaque origin, so the host only accepts messages from the registered iframe window's null origin and uses `*` when addressing that specific window. Third-party sub-applications should reach APIs through relative Gateway URLs with a Bearer token and must not rely on cookies, browser persistence or the parent page's DOM.
 
-代理剥离平台 Cookie 与子服务 Set-Cookie，拒绝跨 scope、过期、伪造和非委托身份。匿名静态资产不注入身份。响应 CSP 对第二/第三方 HTML/SVG 保持隔离；直接打开管理页也不能借它读取平台会话。
+The proxy strips platform cookies and the sub-service's `Set-Cookie`, and rejects cross-scope, expired, forged and non-delegated identities. Anonymous static assets receive no identity. The response CSP keeps second- and third-party HTML/SVG isolated, so opening an admin page directly cannot borrow the platform session through it.
 
-短期委托绑定管理员父会话：续期保持父 sid，父会话退出、全部退出或凭据版本变化后，Core 自省拒绝旧委托；受限恢复会话不能签发委托。子应用继续通过 SDK 自省，不自行解析主身份或接收平台 Cookie。缓存的变化感知受所选 SDK TTL 约束，见[管理员会话](../../docs/ADMIN_LOGIN.md)。
+The short-lived delegation is bound to the administrator's parent session: renewal keeps the parent `sid`, and once that session signs out, signs out everywhere or changes its credential version, Core's introspection rejects the old delegation. A restricted recovery session cannot issue delegations. Sub-applications keep introspecting through the SDK instead of parsing the main identity or accepting platform cookies themselves, and cache freshness is bounded by the SDK TTL — see [admin sessions](../../docs/ADMIN_LOGIN.md).
 
-Mosaic宿主对初始身份、HTML和刷新提供15秒请求上限与重试；失败显示连接不可用，不继续展示成功身份状态。宿主只接受登记Gateway根路径的会话描述，拒绝内部/跨origin URL。续期失败会通知SDK并停止重发旧身份；消费方需捕获`requestToken()`拒绝，显示可重试状态。SDK不替应用吞掉业务错误。
+The Mosaic host caps initial identity, HTML and refresh requests at 15 seconds with retries; on failure it shows the connection as unavailable rather than continuing to display a successful identity state. The host only accepts session descriptions for the registered Gateway root path and rejects internal or cross-origin URLs. A failed renewal notifies the SDK and stops re-sending the old identity; consumers must catch `requestToken()` rejections and show a retryable state. The SDK never swallows business errors on the application's behalf.
 
-## 本地验证
+## Verify locally
 
-可运行的独立示例见 [mosaic-service](../../examples/mosaic-service/README.md)，正式行为见 [嵌入协议](../../openspec/specs/admin-embed-protocol/spec.md)。
+A runnable standalone example is [mosaic-service](../../examples/mosaic-service/README.md), and the formal behavior is specified in the [embed protocol](../../openspec/specs/admin-embed-protocol/spec.md).
 
 ```sh
 node --test packages/admin-embed/tests/*.test.cjs
 MOSAIC_ACCEPTANCE_PHASE=embed MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-global -- node packages/mosaic-admin/scripts/foundation-acceptance.mjs
 ```
 
-验收使用完整 Core、独立 SQLite、真实示例后端及新后台，不写已有开发库。
+The acceptance run uses a complete Core, an isolated SQLite database, a real example backend and the new admin console, and never writes to an existing development database.
 
-仓库内 partner/order/marketing 管理页的 UMD 资产由 `scripts/sync-admin-embed.mjs` 在服务构建前同步；不要维护各自独立的协议实现。服务目录按现有规则仅允许两层分组。
+Inside this repository, the UMD assets of the partner/order/marketing management pages are synced by `scripts/sync-admin-embed.mjs` before the service builds — do not maintain separate protocol implementations per service. The service catalog allows only two levels of grouping.

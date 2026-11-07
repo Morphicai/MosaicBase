@@ -1,20 +1,22 @@
-# Mosaic 微服务接入示例
+# Mosaic microservice integration example
 
-这是独立 Node 后端和管理页，数据属于示例进程，不读取平台数据库。提供 health、真实进程指标、manifest、自身幂等安装和受保护的记录 CRUD。管理页使用 admin-embed SDK，后端使用 server-sdk 验证平台身份。
+A standalone Node backend plus admin page. The data belongs to the example process and reads no platform database. It exposes health, real process metrics, manifest, its own idempotent install and protected record CRUD. The admin page uses the admin-embed SDK, and the backend uses server-sdk to verify platform identity.
 
-## 运行
+## Run
 
-先构建 `@mosaic-base/server-sdk`。通过受保护环境提供：
+Build `@mosaic-base/server-sdk` first, then provide these through a protected environment:
 
-- `MOSAIC_EXAMPLE_SERVICE_KEY`：目录中的服务 key，默认 audit-demo。
-- `MOSAIC_EXAMPLE_API_URL`：平台 API 的绝对地址。
-- `MOSAIC_EXAMPLE_IDENTITY_SECRET`：该服务的专属派生身份密钥，不是平台主密钥。
-- `PORT`：示例监听端口，默认随机空闲端口。
+| Variable | Meaning |
+| --- | --- |
+| `MOSAIC_EXAMPLE_SERVICE_KEY` | Service key in the catalog; default `audit-demo` |
+| `MOSAIC_EXAMPLE_API_URL` | Absolute platform API base |
+| `MOSAIC_EXAMPLE_IDENTITY_SECRET` | This service's dedicated derived identity secret — never the platform master key |
+| `PORT` | Listen port; a random free port when omitted |
 
-通过 `mx-env run --profile <profile> -- node examples/mosaic-service/server.mjs` 启动。目录登记为独立服务，授权 auth:introspect，为 scope 设置 admin/internal target。入口权限使用该服务 manifest 的 records:read，写记录需要 records:write。安装由平台固定路径触发，不能用它修改平台授权。
+Start it with `mx-env run --profile <profile> -- node examples/mosaic-service/server.mjs`. Register the service in the catalog as a standalone service, grant `auth:introspect`, and set the `admin`/`internal` targets for its scope. Entry permission comes from the service's own manifest (`records:read`); writing records requires `records:write`. Installation is triggered by the platform's fixed path and cannot be used to change platform authorization.
 
-`MOSAIC_EXAMPLE_FAIL_INSTALL=true` 仅用于验收失败重试；正式演示默认安装成功。示例记录存于内存，停止进程后清空，不作为生产存储方案。
+`MOSAIC_EXAMPLE_FAIL_INSTALL=true` exists only to exercise acceptance of a failed install and retry; a normal demo installs successfully by default. Example records live in memory and disappear when the process stops — this is not a production storage option.
 
-嵌入管理页以 `document.baseURI` 确定 Gateway 根路径，用 SDK 握手及刷新取得短期委托身份；API 不依赖父页面 Cookie。支持宿主语言/主题的即时通知，后端实时自省并分别检查 records:read/write。协议详见 [admin-embed](../../packages/admin-embed/README.md)。
+The embedded admin page derives the Gateway root from `document.baseURI`, and uses the SDK handshake and refresh to obtain a short-lived delegated identity; its API never depends on the parent page's cookie. Host language/theme changes are announced immediately, and the backend introspects in real time, checking `records:read` and `records:write` separately. Protocol details are in [admin-embed](../../packages/admin-embed/README.md).
 
-身份刷新失败时示例显示重试提示，不留下未捕获的Promise拒绝。此示例用于验证管理子应用协议；应用自有数据持久化、客户前台和独立业务迁移由接入应用负责，不能把内存CRUD视为数据库方案。
+When identity refresh fails, the example shows a retry prompt instead of leaving an unhandled promise rejection. This example exists to verify the admin sub-application protocol: the integrating application owns its own data persistence, customer-facing frontend and independent business migrations — in-memory CRUD is not a database design.

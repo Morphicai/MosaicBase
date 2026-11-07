@@ -1,10 +1,10 @@
 # Minimal Mosaic Shell application
 
-独立Next消费应用，SSR/浏览器通过真实MF读取Core词条，页面不直接导入领域SDK实现。公开页面只消费HTTP与词条，无Auth请求；可选/auth页面消费映射的Auth与storage。样式属于应用示例。
+A standalone Next consumer that reads Core entries through the real MF from both SSR and the browser — pages never import domain SDK implementations directly. Public pages consume only HTTP and entries and make no Auth requests; the optional `/auth` page consumes the mapped Auth and storage modules. Styling belongs to the application example.
 
 ## Build
 
-仓库根执行，Node/pnpm版本沿用根package.json：
+Run from the repository root with the Node/pnpm versions pinned in the root package.json:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -14,72 +14,71 @@ pnpm --filter @mosaic-base/auth-sdk build:mf
 pnpm --filter @mosaic-base/shell-example build
 ```
 
-只将browser MF复制到public；Node制品由独立loopback源或内部制品地址提供。Next页面/RSC本地构建，MF交付SDK。
+Only the browser MF is copied into `public`. Node artifacts are served from a separate loopback source or an internal artifact address. Next pages/RSC build locally; MF delivers the SDKs.
 
 ## Local integration
 
-1. 在已初始化Core中建立namespace portal和相对键greeting，维护中英词条；也可用MOSAIC_SHELL_NAMESPACE选择其他已有namespace。
-2. 执行`node examples/mosaic-shell/scripts/serve-node-mf.mjs`，记下Node MF loopback地址。构建同时提供默认词条MF和示例自定义MF，两者都调用真实Core。
-3. 在后台“服务 → MF 与应用”登记browser/node分端模块：Shell `./runtime`、HTTP `./http`、词条 `./sdk`。browser manifest来自本应用`/mf/shell/`、`/mf/i18n/`、`/mf/custom/`；node来自步骤2相同路径。地址末尾均为mf-manifest.json。
-4. 为本应用登记所属服务并显式授予shell-config:read，创建应用的分端Shell/能力映射（platform.http、i18n.messages）。服务派生密钥由部署者按现有服务身份机制提供，不能在MF表单中填写或发送到浏览器。
-5. 给应用进程提供下表配置，再执行`pnpm --filter @mosaic-base/shell-example start`，打开本地8182；dev命令同端口。缺配置/权限时启动失败，不回退到写死的默认映射。
+1. In an initialized Core, create the `portal` namespace and the relative key `greeting`, with Chinese and English entries maintained. `MOSAIC_SHELL_NAMESPACE` selects another existing namespace instead.
+2. Run `node examples/mosaic-shell/scripts/serve-node-mf.mjs` and note the Node MF loopback address. The build produces both the default entries MF and an example custom MF, and both call the real Core.
+3. In the admin console's **Services → MF & applications**, register the per-surface browser/node modules: Shell `./runtime`, HTTP `./http`, entries `./sdk`. Browser manifests come from this application at `/mf/shell/`, `/mf/i18n/` and `/mf/custom/`; node manifests come from the same paths as step 2. Every address ends with `mf-manifest.json`.
+4. Register the owning service for this application, explicitly grant `shell-config:read`, and create the application's per-surface Shell/capability mappings (`platform.http`, `i18n.messages`). The service's derived key is provided by the deployer through the existing service identity mechanism — it is never typed into an MF form and never sent to a browser.
+5. Give the application process the configuration below, then run `pnpm --filter @mosaic-base/shell-example start` and open local port 8182 (`dev` uses the same port). Startup fails when configuration or permission is missing — there is no fallback to hardcoded default mappings.
 
-| 变量 | 内容 |
+| Variable | Value |
 | --- | --- |
-| `MOSAIC_SHELL_API_URL` | Core绝对API基址，本地如http://127.0.0.1:8084/api，不传浏览器 |
-| `MOSAIC_SHELL_APP_ID` | 后台配置的应用ID，默认shell-example |
-| `MOSAIC_SHELL_SERVICE_KEY` | 与该应用owner一致的已登记服务key |
-| `MOSAIC_SHELL_SERVICE_IDENTITY_SECRET` | 服务自身派生密钥，仅服务端通过受保护配置注入，不放公开变量/MF地址 |
-| `MOSAIC_SHELL_NAMESPACE` | 词条namespace，默认portal |
-| `MOSAIC_SHELL_NODE_MF_PORT` | 可选，Node源监听端口；省略使用随机可用端口 |
+| `MOSAIC_SHELL_API_URL` | Absolute Core API base, e.g. `http://127.0.0.1:8084/api` locally; never sent to the browser |
+| `MOSAIC_SHELL_APP_ID` | Application ID configured in the admin console; default `shell-example` |
+| `MOSAIC_SHELL_SERVICE_KEY` | Registered service key that owns this application |
+| `MOSAIC_SHELL_SERVICE_IDENTITY_SECRET` | The service's own derived secret, injected server-side through protected configuration only — never in public variables or MF addresses |
+| `MOSAIC_SHELL_NAMESPACE` | Entries namespace; default `portal` |
+| `MOSAIC_SHELL_NODE_MF_PORT` | Optional Node source listen port; a random free port is used when omitted |
 
-访问`/`或`/?locale=zh-CN`。SSR区为本次请求快照，浏览器初始复用该数据，切换语言实际调用SDK；Clear cache and reload只刷新浏览器区，SSR在下次请求更新。
+Visit `/` or `/?locale=zh-CN`. The SSR region is a snapshot for the current request, the browser reuses that data initially, and switching language actually calls the SDK. "Clear cache and reload" refreshes only the browser region; SSR updates on the next request.
 
-Node在启动时用服务身份/grant/owner读取正式bootstrap，并保存同批browser投影；SSR刷新后的首次水合继续使用该投影。“Restart application”显式读取最新browser配置，Node端更新须重启宿主。纯浏览器启动可直接读取公开bootstrap。没有发布快照/版本检查或热替换，没有默认站点导航或业务表。可选/auth示例使用真实平台身份，配置方法见下节。
+At startup, Node reads the official bootstrap with the service identity/grant/owner and stores the same batch's browser projection; the first hydration after an SSR refresh still uses that projection. "Restart application" reads the latest browser configuration explicitly — a Node-side update requires restarting the host. A pure browser startup reads the public bootstrap directly. There is no published snapshot/version check, no hot replacement, no default site navigation and no business table. The optional `/auth` example uses real platform identity; configuration is in the next section.
 
 ## Optional Auth example
 
-给同一应用配置browser/node `auth.client` → `/mf/auth/mf-manifest.json` 的 `./sdk`（Node地址仍来自内部MF源）。browser额外选择 `platform.storage` → Shell `./storage`。在管理后台为 `default-client` 项目配置、启用并发布内置用户名密码来源，按项目策略注册自己的测试用户；没有通用账号/密码。重启Next后打开 `/auth`。
+For the same application, map browser/node `auth.client` to the `./sdk` at `/mf/auth/mf-manifest.json` (the Node address still comes from the internal MF source), and additionally select `platform.storage` for the browser → Shell `./storage`. In the admin console, configure, enable and publish the built-in username/password source for the `default-client` project, then register your own test users under that project's policy — there is no shared account or password. Restart Next and open `/auth`.
 
-页面用每请求Node Auth SDK输出服务器身份，再用选定browser实例接续；AuthUI只接收该实例。退出/切换身份重新建立Shell，清旧用户缓存，保留当前应用公共偏好。续期只在 `/auth` 的可写Proxy边界执行，返回的Cookie同时交给本次SSR和浏览器。Auth API代理保留多条Set-Cookie并验证写入Origin。公开 `/` 及词条代理不携带用户凭据，也不调用Auth。
+The page renders the server identity with the per-request Node Auth SDK and continues with the selected browser instance; AuthUI receives only that instance. Signing out or switching identity rebuilds the Shell, clears the old user's cache and keeps this application's public preferences. Renewal happens only at the writable `/auth` proxy boundary, and the returned cookie goes to both this SSR pass and the browser. The Auth API proxy keeps multiple `Set-Cookie` headers and verifies the writing origin. The public `/` and the entries proxy carry no user credentials and never call Auth.
 
-认证适配器/身份范围和失败处理见[AuthSDK](../../packages/auth-sdk/README.md)。[Mosaic Site](../../packages/mosaic-site/README.md) 是基于 Shell 的默认主站；本工程只演示最小接入，不承载官网页面。
+Authentication adapters, identity scope and failure handling are covered by [AuthSDK](../../packages/auth-sdk/README.md). [Mosaic Site](../../packages/mosaic-site/README.md) is the default Shell-based main site; this project demonstrates minimal integration only and does not host marketing pages.
 
 ## Isolated acceptance
 
-Core需有与当前源码对应的编译产物，可先执行其build；已有全库类型债，不能以emit视为无类型错误。脚本复用实际AppModule、迁移、守卫和已有隔离host，**不要启动旧test目录的全量E2E或连接真实MySQL/对象存储**。
+Core must have build output that matches the current source — build it first if needed. The repository has pre-existing type debt, so a successful emit does not mean a type-clean build. The script reuses the real AppModule, migrations, guards and the existing isolated host: **do not start the legacy test suite's full E2E or connect to a real MySQL/object storage.**
 
 ```sh
 node examples/mosaic-shell/scripts/acceptance.mjs
 ```
 
-验收创建独立Core/SQLite、Node MF、Next production消费者及后台，执行Setup/管理员登录、真实词条API、后台登记/替换、新能力、只读拒绝、分端授权、启停和Core/宿主重启。结束关闭自建进程并移除临时SQLite/媒体/日志。Core忽略本机.env，只生成本次测试凭据，管理员登录执行真实保护策略；无固定验证码和登录旁路。不修改体验库/账号/媒体。
+The acceptance creates a standalone Core/SQLite, Node MF, Next production consumer and admin console, then runs Setup/admin sign-in, real entries API, admin registration/replacement, a new capability, read-only denial, per-surface authorization, enable/disable and Core/host restarts. It closes the processes it started and removes its temporary SQLite/media/log files. Core ignores the local `.env`, generates credentials only for this run, and admin sign-in exercises the real protection policy — no fixed verification code and no login bypass. It never touches the demo database, accounts or media.
 
-后台验收需先使用独立输出目录构建，避免覆盖日常开发产物：
+Build the admin console into a separate output directory first so daily development artifacts are not overwritten:
 
 ```sh
 MOSAIC_ADMIN_OUTPUT_DIR=.next/federation-p2 pnpm --filter @mosaic-base/admin build
 node examples/mosaic-shell/scripts/acceptance.mjs
 ```
 
-新配置表的MySQL验证另使用一次性mysql:8.4容器（需Docker及该镜像），脚本生成临时凭据、不打印其值，结束删除容器和卷：
+MySQL behavior of the new configuration tables is checked separately with a throwaway `mysql:8.4` container (Docker and that image required); the script generates temporary credentials, never prints them, and removes the container and volume at the end:
 
 ```sh
 node examples/mosaic-shell/scripts/mysql-acceptance.cjs
 ```
 
-只证明新迁移/配置服务的MySQL行为，不证明整个Core/MySQL生产组合。
+That proves only the new migration/configuration service behavior on MySQL, not the whole Core/MySQL production combination.
 
-结果和桌面/390px截图输出至忽略的artifacts目录，覆盖分端资源、Node登记别名、真实更新、语言竞争、503恢复和水合。类型检查另执行：
+Results and desktop/390px screenshots land in the git-ignored `artifacts` directory, covering per-surface assets, Node registration aliases, real updates, language races, 503 recovery and hydration. Run type checking separately:
 
 ```sh
 pnpm --filter @mosaic-base/shell-example typecheck
 ```
 
-覆盖契约扩展与错误方法/未知能力拒绝。主站、Notes业务和生产组合分别已有[验收记录](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)；仓库外制品与公网部署仍需独立验收。
+It covers contract extensions plus error/unknown-capability rejection. The main site, the Notes business and the production combination each have their own [acceptance records](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md); out-of-repo artifacts and public-network deployment still need their own acceptance.
 
-
-Auth/MF验收使用另一组临时SQLite、账号和会话：
+Auth/MF acceptance uses a separate set of temporary SQLite files, accounts and sessions:
 
 ```sh
 pnpm --filter @mosaic-base/core exec tsc -p tsconfig.build.json
@@ -87,4 +86,4 @@ node examples/mosaic-shell/scripts/build-auth-test-mf.mjs
 node examples/mosaic-shell/scripts/auth-acceptance.mjs
 ```
 
-脚本验证真实本地密码注册/登录、SSR/续期Cookie、双用户/匿名、跨标签退出、受保护API拒绝、旧用户缓存清理，以及部署选定的Node MF Driver进入真实Core事务/Session。测试Driver由独立Node MF构建，默认部署不选择它；其签名证明是本地测试上游，不能当作真实云供应商验收。脚本只向隔离Core注入随机测试签名键，结束清理自己的数据库/媒体/进程，不读取体验环境密钥。验收结果与截图写入 `artifacts/auth-p3`；该目录不进入Git。
+The script verifies real local password registration/sign-in, SSR/renewal cookies, two users and anonymous access, cross-tab sign-out, protected API rejection, old-user cache clearing, and a deployment-selected Node MF driver driving real Core transactions/sessions. The test driver comes from its own Node MF build and is not selected by the default deployment; its signature proves a local test upstream, not a real cloud provider. The script injects only a random test signing key into the isolated Core, cleans up its own database/media/processes at the end, and never reads demo-environment secrets. Results and screenshots go to `artifacts/auth-p3`, which is not committed.

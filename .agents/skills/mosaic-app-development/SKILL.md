@@ -1,55 +1,55 @@
 ---
 name: mosaic-app-development
-description: 在 Mosaic Base 中创建或扩展独立业务应用，接入平台 SDK、Gateway 页面/API、受控管理入口和自有数据迁移，并完成真实功能验收。普通文案、品牌或单页样式修改不需要此流程。
+description: Create or extend an independent business application in Mosaic Base — integrate platform SDKs, Gateway page/API entries, the controlled admin surface and your own data migrations, then verify real functionality. Copy, brand or single-page style changes do not need this workflow.
 ---
 
-# Mosaic 应用开发
+# Mosaic app development
 
-在本仓库开发可独立运行的应用。先读用户业务需求及相关调用方，定位当前基座能力；需要新行为时按仓库 OpenSpec 流程拆成可验收的 change。不要把示例笔记模型当作用户产品的默认需求。
+Build applications that run independently inside this repository. Read the user's business requirements and the relevant callers first, locate the platform capability you need, and split any new behavior into an acceptable change through the repository's OpenSpec process. Never treat the example Notes model as the default requirement for a user's product.
 
-## 先复用当前事实
+## Reuse what already exists
 
-- [接入指南](../../../docs/APPLICATIONS.md)：当前支持的边界与验证入口。
-- [独立参考站点](../../../packages/mosaic-site/README.md)与[服务端Portal](../../../packages/optimus-next/README.md)：MF消费、SSR、请求隔离与Zone续期交接。
-- [持久化参考应用](../../../examples/mosaic-notes/README.md)：独立数据、两条目录入口、私有用户CRUD、自有MF及公开发布。
-- [Gateway契约](../../../docs/GATEWAY_SCOPE_ROUTING.md)、[服务端SDK](../../../packages/server-sdk/README.md)、[管理嵌入SDK](../../../packages/admin-embed/README.md)：按当前合同实现，不复制第二套身份或权限协议。
+- [Application integration](../../../docs/APPLICATIONS.md): the currently supported boundaries and verification entry points.
+- [Reference site](../../../packages/mosaic-site/README.md) and [Portal](../../../packages/optimus-next/README.md): MF consumption, SSR, request isolation and Zone renewal handoff.
+- [Persistent reference application](../../../examples/mosaic-notes/README.md): independent data, two catalog entries, private user CRUD, its own MF and public publishing.
+- [Gateway contract](../../../docs/GATEWAY_SCOPE_ROUTING.md), [server SDK](../../../packages/server-sdk/README.md), [admin embed SDK](../../../packages/admin-embed/README.md): implement against the current contracts; do not copy a second identity or permission protocol.
 
-## 创建起点
+## Create a starting point
 
-仓库外开发先读[开发kit指南](../../../docs/DEVELOPER_KIT.md)，使用kit分发的`create-app.mjs`；构建并打包自有`sdk/`后，可用`create-consumer.mjs`生成第二个独立Next消费端。外部安装必须保留根级本地tarball overrides并生成自己的锁，不能借用平台源码/node_modules。kit记录构建来源，最终镜像和MF真实业务仍须单独验收。
+For work outside the repository, read the [developer kit guide](../../../docs/DEVELOPER_KIT.md) and use the kit's `create-app.mjs`. After building and packing your own `sdk/`, `create-consumer.mjs` generates a second standalone Next consumer. External installs must keep the root-level local tarball overrides and generate their own lockfile — never borrow platform source or `node_modules`. The kit records build provenance, but the final image and real MF business behavior still need their own acceptance.
 
-需要可运行起点时，从仓库根执行：
+For a runnable starting point inside the repository, run from the repository root:
 
 ```sh
 node .agents/skills/mosaic-app-development/scripts/create-app.mjs --key mosaic-journal --scope journal --out packages/mosaic-journal
 ```
 
-生成器只创建新workspace包和登记草案，不注册服务、不写环境秘密、不复制数据库或依赖目录。随后按输出安装/构建，修改应用自己的模型、迁移和页面。参考Node22 SQLite只是一个可验证的起点；采用用户指定框架/数据库时保持相同HTTP与授权边界，管理界面复用应用内官方shadcn，不新建通用UI包。
+The generator only creates a new workspace package and a registration draft. It registers no service, writes no environment secret, and copies no database or dependency directory. Install and build from its output, then replace the application's own model, migrations and pages. The Node 22 SQLite reference is just a verifiable starting point; if the user's framework/database differs, keep the same HTTP and authorization boundaries. The admin UI reuses the application's own official shadcn components — do not create a shared UI package.
 
-生成包包含Shell启动器、browser应用和自有SDK MF构建。依照Notes说明登记分端模块与应用owner，再启动；运行领域SDK经Shell取得，不重新添加静态默认实例。私有用户笔记与管理员发布记录分表，后端按选定Auth MF验证realm/userId并在每条SQL限定归属；不能把query/body里的userId当作授权。
+The generated package contains a Shell launcher, a browser application and its own SDK MF build. Register the per-surface modules and the application owner following the Notes instructions before starting. Domain SDKs are obtained through Shell at runtime — never add a static default instance again. Keep private user notes and administrator-published records in separate tables; the backend verifies realm/userId from the selected Auth MF and scopes every SQL statement to that ownership. A `userId` coming from a query or body is never authorization.
 
-## 不能隐含跳过的接入边界
+## Integration boundaries you cannot skip
 
-- 应用只访问自己的表和迁移，通过SDK/HTTP消费平台能力；不得复制平台Entity、共享平台数据库或逐条向Core添加业务路由。
-- 平台只分发本服务派生密钥。用受保护环境编辑器配置，进程通过`mx-env run`等受保护注入；不要把值输出给Agent、写入代码/文档或传给浏览器。生成登记草案不是对线上写入的授权。
-- 新代码用Mosaic名称；自有包使用`@mosaic-base/*`；Optimus导出与运行协议沿当前真实接口，按[技术命名边界](../../../docs/NAMING.md)迁移，不增加旧名兼容别名。
-- 公开SSR客户端不带用户Cookie，按请求memo；带身份的ServerAuthSDK按请求创建。应用资源要声明自己的项目/目录策略，不因跨项目403而放宽Guard。
-- 检查真实Gateway签名/Plane/audience，业务写入继续检查限定身份及业务权限。入口可见不等于写权限；主管理员令牌不能交给子应用。管理页遵守既有source/origin、opaque sandbox与续期协议。
-- 当前registry一行只有一个entryType；页面Zone和嵌入管理入口需要按参考分别登记并指向同一后端。Portal目录发现有TTL，实际Gateway每次重新检查启停。iframe不等于module loader，公开同源Zone也不具备opaque隔离。
-- 交付容器必须验证生产依赖闭包：Next被外置的MF runtime需从应用包直接解析，零构建包的main脚本不能漏装。站点配置在Setup后首次使用加载，安装前失败不能永久缓存；模板或本机node_modules能跑不代表镜像可用。
-- 浏览器映射选择`platform.storage`时必须传入storageArea适配器，参考模板使用localStorage；身份切换会按app/realm/user清理旧范围，不能靠省略适配器或跳过forgetUser掩盖失败。Next页面要提供应用自己的逐请求CSP nonce，实际验证水合与CSR，SSR HTML出现记录不等于客户端已经运行。
-- 应用自有数据库/媒体持久化、安装幂等和重启恢复是应用自己的交付内容。参考安装端点没有远程身份协议，必须限制原始服务端口；不要把它开放成公网管理API。
+- An application touches only its own tables and migrations and consumes platform capabilities over SDK/HTTP. Do not copy platform entities, share the platform database, or add business routes to Core one by one.
+- The platform distributes only this service's derived key. Configure it in a protected environment editor and inject it into the process with `mx-env run` or equivalent protected injection. Never print the value to an agent, write it into code or docs, or send it to a browser. A generated registration draft is not authorization to write to a live system.
+- New code uses Mosaic names; owned packages use `@mosaic-base/*`. Optimus exports and runtime protocols stay on their current real interfaces and migrate under the [technical naming boundaries](../../../docs/NAMING.md) — add no compatibility aliases under old names.
+- Public SSR clients carry no user cookies and memoize per request; an identified ServerAuthSDK is created per request. Application resources declare their own project/directory policy, and a cross-project 403 never loosens a guard.
+- Verify the real Gateway signature, plane and audience; business writes still check the limited identity and business permissions. Entry visibility is not write permission, and the primary admin token is never handed to a sub-application. Admin pages follow the existing source/origin, opaque sandbox and renewal protocols.
+- The registry currently supports one `entryType` per row. A page Zone and an embedded admin entry must be registered separately, pointing at the same backend, as the reference does. Portal's directory discovery has a TTL, while the actual Gateway re-checks enablement on every request. An iframe is not a module loader, and a public same-origin Zone has no opaque isolation.
+- A delivery container must verify the production dependency closure: an MF runtime externalized by Next has to resolve straight from the application package, and a zero-build package's `main` script must not be missing from the install. Site configuration loads on first use after Setup — an install-time failure must not be cached forever. Working from a template or a local `node_modules` proves nothing about the image.
+- When the browser mapping selects `platform.storage`, a `storageArea` adapter is mandatory (the reference template uses localStorage). An identity switch clears the old scope per app/realm/user; omitting the adapter or skipping `forgetUser` only hides the failure. Next pages must provide the application's own per-request CSP nonce, and hydration/CSR must be verified for real — records in SSR HTML do not mean the client ran.
+- The application owns its own database/media persistence, install idempotency and restart recovery. The reference install endpoint has no remote identity protocol, so the raw service port must stay restricted; never expose it as a public admin API.
 
-## 以实际行为结束任务
+## Finish with real behavior
 
-先运行应用模型/迁移测试，再在独立临时平台环境中执行真实登记→管理CRUD/发布→C端HTML/API读取→权限拒绝→进程重启→停用，保留必要截图和非秘密证据。覆盖用户选择的功能和失败恢复，不把mock、只读页面或存在SKILL.md当成闭环。
+Run the application's model/migration tests first, then in a standalone temporary platform environment execute the real sequence: registration → admin CRUD/publish → public HTML/API reads → permission denial → process restart → disable. Keep necessary screenshots and non-secret evidence. Cover the user's chosen functionality and failure recovery; a mock, a read-only page or the existence of this SKILL.md is not a closed loop.
 
-通用参考可运行：
+The general reference can be run with:
 
 ```sh
 MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_PHASE=app MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-global -- node packages/mosaic-admin/scripts/foundation-acceptance.mjs
 ```
 
-先构建Core和使用的SDK。修改应用业务模型后扩展其实际验收，不假定参考场景已覆盖新业务。最后同步调用方/文档/规范，运行`pnpm check:docs`和`git diff --check`，记录真实限制；完整备份、AI翻译、延期业务和module loader不自动进入本任务范围。
+Build Core and the SDKs you use first. After changing the application's business model, extend its real acceptance instead of assuming the reference scenarios cover new business. Finally sync callers, documentation and specs, run `pnpm check:docs` and `git diff --check`, and record real limitations. Full backup, AI translation, deferred businesses and the module loader are not automatically in scope for this task.
 
-生成流程的独立验收可运行`MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-global -- node scripts/app-skill-acceptance.mjs`；它读取生成器产出的登记草案并只替换实际临时端口，运行后清理自己创建的临时包。
+The generated flow's own acceptance runs with `MOSAIC_ACCEPTANCE_COMPILED=true MOSAIC_ACCEPTANCE_PRODUCTION=true mx-env run --no-global -- node scripts/app-skill-acceptance.mjs`; it reads the generator's registration draft, substitutes only the real temporary ports, and cleans up the temporary packages it created.

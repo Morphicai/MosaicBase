@@ -1,27 +1,27 @@
-# Mosaic Site：基于 Mosaic Shell 的默认主站
+# Mosaic Site — the default site on Mosaic Shell
 
-Mosaic Site 是默认 C 端主站，也是应用接入参考。独立 Next 应用包含首页、双语博客、文档/搜索、媒体展示、预览、SEO 和可选认证界面。它通过当前应用的 Shell/MF 映射取得 SDK，不直接打包默认平台 SDK。Portal 负责服务端接入，两者可以组合为一个进程，也可以分别启动；Shell 本身不要求这些页面或布局。
+Mosaic Site is the default customer-facing site and the reference for how an application plugs into the platform. The package is `@mosaic-base/reference-site` (directory `packages/mosaic-site`), and it runs as a standalone Next application with a home page, a bilingual blog, docs/search, media display, previews, SEO and an optional sign-in UI. It obtains its SDKs through the current application's Shell/MF mappings instead of bundling the default platform SDKs. Portal owns the server-side entry: the two can run as one process or as separate processes, and Shell itself requires neither the pages nor the layouts.
 
-## 能力与职责
+## Capabilities it consumes
 
-| 能力 | 实际消费 |
+| Capability | What the site uses it for |
 | --- | --- |
-| `site.config` | 每次 SSR 的站点品牌、SEO 和语言；浏览器软导航更新页头 |
-| `content.articles` | 已发布列表/详情、明确授权 token 的草稿预览、文档实时示例 |
-| `i18n.messages` | SSR TTL0、博客/404 文案；独立 CSR 示例、按语言缓存与显式清理 |
-| `content.dynamic` | 营销组件读取现有公开字典内容，失败保留页面传入文案 |
-| `auth.client` | 选定 browser/Node Auth MF、登录/资料与真实身份失效订阅 |
-| `platform.http` / `platform.storage` | 选定基础 MF；公开读取无身份，用户缓存按应用/realm/userId 限定 |
+| `site.config` | Site branding, SEO and language on every SSR pass; page headers update on browser soft navigation |
+| `content.articles` | Published lists and detail, draft previews with an explicitly authorized token, live docs examples |
+| `i18n.messages` | SSR with TTL 0, blog and 404 copy; a separate CSR example, per-language caching and explicit clearing |
+| `content.dynamic` | Marketing components reading existing public dictionary content; on failure the page keeps the copy it was given |
+| `auth.client` | The selected browser/Node Auth MF, sign-in/profile and real identity-expiry notifications |
+| `platform.http` / `platform.storage` | The selected base MFs; public reads carry no identity, and user caches are scoped by application/realm/userId |
 
-`src/platform/server.ts` 负责启动时读取受授权的应用映射及请求级 Shell/SDK；`src/platform/browser.tsx` 的 SiteRuntime 负责可选 Auth、身份变化后的重建、领域能力获取和错误恢复。它使用正式 Shell 接口，不是另一份 Shell 实现。保留异步 getSdk 以适配按需能力；通用 ShellProvider/useSdk 适合局部预加载区域，不应让可选模块加载遮挡整页 SSR 正文。
+`src/platform/server.ts` reads the authorized application mapping and the request-scoped Shell/SDK at startup. `src/platform/browser.tsx` (the `SiteRuntime`) handles optional Auth, rebuilding after identity changes, capability acquisition and error recovery — it uses the official Shell interfaces rather than a second Shell implementation. The asynchronous `getSdk` stays available for on-demand capabilities, and the generic `ShellProvider`/`useSdk` suits locally preloaded regions; an optional module must never delay the SSR body of the whole page.
 
-页面、导航、主题 UI、语言 URL 和应用数据展示属于本包。媒体使用实际上传资源 URL，没有另造无消费者的媒体 SDK。公开 SDK 每次读取创建并释放 Shell，React cache 只合并同次渲染；不会跨请求缓存已完成文章/站点。认证按请求隔离。浏览器可选能力失败保留 SSR 正文，提供重试；身份不明时不显示旧私有资料。
+Pages, navigation, theme UI, language URLs and application data display belong to this package. Media uses the URLs of real uploaded assets — there is no separate media SDK without consumers. The public SDK creates and disposes a Shell per read, and React's cache only merges work inside a single render; completed article or site reads are never cached across requests. Authentication is isolated per request. When an optional browser capability fails, the SSR body survives with a retry offered, and no stale private profile is shown while the identity is unknown.
 
-Shell、领域 MF 或可选 Auth 加载失败时，主站显示当前页面语言的安全提示并跟随主题，不把内部异常或远程地址当作界面文案。重新连接期间保留正文、显示进行态并禁止重复重启；恢复后通过所选能力重新读取。普通 API 读取失败继续由对应业务区域处理，主站不会自动重放写操作。
+If the Shell, a domain MF or the optional Auth module fails to load, the site shows a safe message in the current page language that follows the theme — internal exceptions and remote addresses are never used as UI copy. During reconnection the body stays, a progress state is shown and duplicate restarts are suppressed; after recovery the site re-reads through the selected capability. Ordinary API read failures stay with the business region that owns them, and the site never replays writes automatically.
 
-## 构建
+## Build
 
-从仓库根执行：
+From the repository root:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -37,31 +37,31 @@ pnpm --filter @mosaic-base/reference-site build
 pnpm --filter @mosaic-base/portal build
 ```
 
-只把 browser MF 放进 public/mf；Node 制品保留在内部 HTTP 地址。开发可用 `node examples/mosaic-shell/scripts/serve-node-mf.mjs` 启动 loopback Node 源：Shell 在 /mf/shell，内容/词条在 /mf/i18n，认证在 /mf/auth；均以 mf-manifest.json 结尾。标准Compose从Core私网`/_mosaic/mf/node/{producer}/`提供Node制品，无额外制品服务。
+Only browser MF artifacts belong in `public/mf`; Node artifacts stay on internal HTTP addresses. For development you can start a loopback Node source with `node examples/mosaic-shell/scripts/serve-node-mf.mjs`: Shell at `/mf/shell`, content and translations at `/mf/i18n`, auth at `/mf/auth`, each ending in `mf-manifest.json`. The standard Compose setup serves Node artifacts from Core's private network at `/_mosaic/mf/node/{producer}/` and needs no extra artifact service.
 
-## 配置与启动
+## Configuration and startup
 
-标准Compose与Zeabur Core入口为默认站点创建初始分端模块、所属服务及应用映射，保留后台已保存选择。独立开发或自定义组合在管理后台“服务 → MF 与应用”登记。给所属服务显式授予 shell-config:read，服务派生密钥只由部署者放入进程环境，不能进入 MF 表单或公开配置。
+The standard Compose and Zeabur Core entry points create the initial sub-modules, their owning services and the application mapping for the default site, preserving selections already saved in the admin console. For an independent development run or a custom composition, register them under **Services → MF & applications** in the admin console. Grant the owning service `shell-config:read` explicitly; service-derived secrets are placed in the process environment by the deployer only and must never enter an MF form or a public configuration.
 
-| MF 生产者 | expose / 映射 |
+| MF producer | expose / mapping |
 | --- | --- |
-| Shell | ./runtime（分端 Shell）；./http → platform.http；./storage → browser platform.storage |
-| 内容与词条 | ./site → site.config；./articles → content.articles；./sdk → i18n.messages；./dynamic → content.dynamic |
-| Auth | ./sdk → auth.client；配置到 browser/node 各自对应产物 |
+| Shell | `./runtime` (the site Shell); `./http` → `platform.http`; `./storage` → browser `platform.storage` |
+| Content and translations | `./site` → `site.config`; `./articles` → `content.articles`; `./sdk` → `i18n.messages`; `./dynamic` → `content.dynamic` |
+| Auth | `./sdk` → `auth.client`; configured per browser/node artifact |
 
-browser 地址来自本站 `/mf/shell/`、`/mf/content/`、`/mf/auth/`。Node 地址使用内部源，同一应用的 node/browser 映射分别登记。服务端提供 `MOSAIC_API_URL`、`MOSAIC_APP_ID`（默认 mosaic-site）、`MOSAIC_SERVICE_KEY` 与 `MOSAIC_SERVICE_IDENTITY_SECRET`（或仅服务端读取的`MOSAIC_SERVICE_IDENTITY_SECRET_FILE`）；可选 `MOSAIC_AUTH_REALM` 默认 default-client。请使用受保护环境注入实际值。
+Browser addresses come from this site's `/mf/shell/`, `/mf/content/` and `/mf/auth/`. Node addresses use the internal source, and a single application registers its node and browser mappings separately. Server-side, provide `MOSAIC_API_URL`, `MOSAIC_APP_ID` (default `mosaic-site`), `MOSAIC_SERVICE_KEY` and `MOSAIC_SERVICE_IDENTITY_SECRET` (or `MOSAIC_SERVICE_IDENTITY_SECRET_FILE`, read by the server only); `MOSAIC_AUTH_REALM` is optional and defaults to `default-client`. Inject real values through a protected environment.
 
-默认从 Portal 启动，访问 8086：
+By default the site starts from Portal on port 8086:
 
 ```sh
 pnpm --filter @mosaic-base/portal start
 ```
 
-开发使用 Portal 的 dev 命令；独立站点 dev/start 默认 8184，配合 Portal 的 MOSAIC_SITE_URL 使用。`MOSAIC_SITE_OUTPUT_DIR` 可为验收指定独立 Next 输出目录。后台保存不热替换已有实例；Node 重启读取新配置，水合使用该批配置的 browser 投影。
+For development use Portal's dev command; the standalone site's `dev`/`start` defaults to 8184 and is meant to be combined with Portal's `MOSAIC_SITE_URL`. `MOSAIC_SITE_OUTPUT_DIR` points acceptance runs at a separate Next output directory. Admin saves do not hot-swap an existing instance — a Node restart picks up new configuration, and hydration uses the browser projection of that same configuration batch.
 
-认证、Cookie 和回跳边界见[应用认证](docs/AUTH_USAGE.md)。公开页面不因挂有登录入口就自动初始化 Auth；需要登录、进入认证/资料路由或已有服务器验证身份时才装配。匿名移除 Auth 映射仍能读公开内容；资料页需明确配置 Auth。
+Authentication, cookies and redirect boundaries are covered in [application authentication](docs/AUTH_USAGE.md). A public page does not initialize Auth just because a sign-in entry is mounted: the module is assembled only when a login, an authentication/profile route or an already server-verified identity requires it. Removing the Auth mapping still lets anonymous visitors read public content; profile pages need Auth configured explicitly.
 
-## 验证
+## Verify
 
 ```sh
 pnpm --filter @mosaic-base/reference-site typecheck
@@ -71,6 +71,6 @@ pnpm --filter @mosaic-base/core exec tsc -p tsconfig.build.json
 node packages/mosaic-site/scripts/acceptance.mjs
 ```
 
-验收复用真实 Core、实际 Setup/管理员 API、本地密码/Session 和文件存储；脚本将主站源码及 Portal 产物复制到临时白名单目录，在其中构建当前 production 站点并运行默认组合和独立 renderer，Next 不读取体验 .env.local，也不覆盖已有 .next。仅创建本次临时 SQLite/文件/日志/进程，结束清理，不修改体验数据。覆盖发布/撤下/缺译文、授权预览、PNG 字节/私有拒绝、词条 SSR/CSR、登录/续期/跨标签退出、独立 renderer、双语文档及真实 MF 示例。结果与截图位于忽略的 artifacts/site-shell-closure；包含真实能力故障、显式重试、主题和中英文窄屏恢复。
+The acceptance script reuses a real Core with the real Setup/admin API, local password/session handling and file storage. It copies the site source and the Portal build into a temporary whitelisted directory, builds the current production site there and runs both the default composition and the standalone renderer; Next never reads the experience `.env.local` and never overwrites an existing `.next`. It creates only its own temporary SQLite database, files, logs and processes, cleans up afterwards and leaves experience data untouched. Coverage includes publish/withdraw/missing translation, authorized previews, PNG bytes and private denial, translation SSR/CSR, sign-in/renewal/cross-tab sign-out, the standalone renderer, bilingual docs and real MF examples. Results and screenshots land in the ignored `packages/mosaic-site/artifacts/site-shell-closure`, including real capability failures, explicit retries, theme switching and narrow-screen recovery in both languages.
 
-文档展示的 TypeScript 来自 components/docs/examples.ts，同一份代码由 check:doc-examples 编译。运行其真实读取检查时，提供隔离环境的 MOSAIC_API_URL/应用/服务身份。页面内容/目录/搜索来自同一个双语目录，不恢复旧静态样例搜索或占位页面。无实际消费者的旧 SDK 委托和三组过时 API 调试页已移除；文档保留真实接口示例。
+The TypeScript shown in the docs comes from `src/components/docs/examples.ts`, and the same code is compiled by `check:doc-examples`. Run its real-read check with an isolated `MOSAIC_API_URL` plus application and service identity. Page content, directory and search all come from the same bilingual catalog — there is no restored static sample search or placeholder page. Legacy SDK delegations without real consumers and three outdated API debug pages were removed; the docs keep only real interface examples.

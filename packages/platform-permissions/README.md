@@ -1,55 +1,50 @@
 # @mosaic-base/platform-permissions
 
-平台自身（`platform` 命名空间）的权限目录：有哪些资源、每个资源有哪些动作、
-各自是干什么的。
+The permission catalog for the platform's own `platform` namespace: which resources exist, which actions each one has, and what each of them is for.
 
 ```ts
 import { PLATFORM } from "@mosaic-base/platform-permissions";
 
-PLATFORM.order.read            // → "platform:order:read"，拼错编译期就报
-PLATFORM.$all                  // → 全部码，扁平清单
-PLATFORM.$catalog.order.purpose // → "订单"
+PLATFORM.content.read          // → "platform:content:read"; a typo fails at compile time
+PLATFORM.$all                  // → every code, as a flat list
+PLATFORM.$catalog.content.purpose // → why this resource exists, for the authorization UI
 ```
 
-## 为什么单独成包（这是个例外，别照抄）
+## Why this is a separate package (an exception — do not copy it)
 
-规则是**声明与实现同库同版本**——子服务的权限目录必须留在它自己的包里。
+The rule is **declaration and implementation in the same library, at the same version**, so a sub-service's permission catalog must stay inside its own package.
 
-平台是唯一的例外：它的实现横跨两个包，守卫在 `optimus-api`、菜单 `requires` 在
-`optimus-ui`，两边要引用同一份码，而 UI 不该反向依赖 API 源码。目录只能放在
-它们共同的下游，于是有了这个包。
+The platform is the single exception: its implementation spans two packages — the permission guards in Core (`optimus-api`) and the admin console's menu requirements — and both have to reference the same codes, while the UI must not depend on the API's source. The catalog therefore lives in their common downstream, which is this package.
 
-**`partner-service` 这类子服务不适用。** 它们的实现就在同一个库里，
-目录跟着走即可。放到共享包只会让子服务的声明离它的实现更远，
-而"离得近"正是这条规则想要的。
+**Sub-services such as `partner-service` do not qualify.** Their implementation is in the same library as their declaration, so the catalog simply travels with it. Moving it into a shared package would only push a sub-service's declaration further from the implementation it describes — the opposite of what the rule wants.
 
-## 动作的 `source` 是什么
+## What `source` on an action means
 
-| 值 | 含义 |
-|---|---|
-| `explicit` | 代码里显式写了 `@Perm("platform:xxx:yyy")` |
-| `derived` | 由类级 `@PermResource` + HTTP 方法推导：`GET → read`，其余 `→ write` |
+| Value | Meaning |
+| --- | --- |
+| `explicit` | The code was written out in the source, e.g. `@Perm("platform:xxx:yyy")` |
+| `derived` | Inferred from a class-level `@PermResource` plus the HTTP method: `GET → read`, everything else `→ write` |
 
-`derived` 的意思是**没人确认过这个动作的语义**。推导规则会出错——
-一个 `GET /export/all` 触发全量导出却被判成 `read`；一个 `POST /search`
-其实是查询却被判成 `write`。
+`derived` means **nobody has confirmed what that action actually means**. The inference rule is wrong sometimes: a `GET /export/all` that triggers a full export is judged `read`, and a `POST /search` that only queries is judged `write`.
 
-它**不参与判定**（判定只看码），只是「动作粒度该收敛哪些」的待办清单。
-当前 19 个资源里有 28 个动作是 `derived`。
+It takes no part in decisions — decisions look at codes only — so it is a backlog of "which action granularity still needs to be pinned down". Of the 39 actions across the 20 resources in the catalog, 34 are currently `derived`.
 
-## 改这个文件
+## Editing this file
 
-目录是**权威**，不是代码的镜像：
+The catalog is **authoritative**, not a mirror of the code:
 
 ```bash
-pnpm perm:sync --check   # 对账：代码里要求的动作必须都在目录里，不一致非零退出
-pnpm perm:sync --write   # 把差异写进目录，diff 进 git 供人过目
+pnpm check:perm-sync    # reconcile: every action required by code must be in the catalog; non-zero exit on drift
+pnpm perm:sync:write    # write the differences into the catalog so the diff goes to git for review
 ```
 
-**没有「自动同步」那一档。** 新增一个动作必须是有人看过的决定——
-这是「加一个 action 就给所有持通配的角色发一次权限」那个问题的另一半。
+There is no "auto-sync" gear. Adding an action must be a decision a human has looked at — that is the other half of the problem "granting one action hands it to every role holding a wildcard".
 
-工具会出错：`perm-snapshot` 的扫描器曾因正则未锚定行首，把文档注释里
-提到的 `@AllowNoPerm` 当成真声明，让 `POST /backups/trigger` 整条从基线里消失，
-`platform:backup` 差点被写成只有 `read`。所以工具只对账、只生成 diff，
-不自动改这份目录。
+The tool only reconciles and produces a diff; it never rewrites this file on its own, because a scanner can misread declarations (a doc comment mentioning an annotation once counted as a real one and would have dropped an endpoint out of the baseline).
+
+## Verify
+
+```sh
+pnpm --filter @mosaic-base/platform-permissions build
+pnpm --filter @mosaic-base/platform-permissions test
+```

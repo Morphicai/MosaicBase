@@ -1,51 +1,47 @@
-# Gateway Scope Routing 接入说明
+# Gateway scope routing
 
-> 本文档是面向"接入这套 Gateway 的开发者"的 How-to 接入手册。架构总览与权威架构定义
-> 见 `ARCHITECTURE.md` §3-6（Gateway 路由契约 / 认证与权限边界 / 服务间调用），两者
-> 描述同一套 scope/plane/target 模型，如有出入以 `ARCHITECTURE.md` 为准。
+A how-to for developers integrating a service with the Gateway. The architectural overview and the authoritative definitions of the routing model live in [ARCHITECTURE](../ARCHITECTURE.md) (Gateway routing contract, authentication and permission boundaries, service-to-service calls). Both documents describe the same scope/plane/target model; if they ever disagree, ARCHITECTURE wins.
 
-## 一句话
+## The one-line version
 
-子应用只负责写自己的 Controller 路由；平台给应用分配一个 `scope`。用户看到的路径由
-Gateway 自动组合：
+A sub-application only writes its own controller routes. The platform assigns the application a `scope`, and the Gateway composes the paths users actually see:
 
 ```text
-子应用本地 /list
-       + 平台 scope=order
-       = /api/order/list       (C 端 API)
-       = /admin/order/list     (管理端 API)
-       = /internal/order/list  (服务间 API)
+local /list in the sub-application
+       + platform scope=order
+       = /api/order/list        (public API)
+       = /admin/order/list      (admin API)
+       = /internal/order/list   (service-to-service API)
 ```
 
-平台不需要在后台登记 `/list`、`/create` 等每一条业务路由。
+Nothing registers `/list`, `/create` or any other individual business route in the admin console.
 
-## 四个入口
+## The four entries
 
-| 入口 | 路径 | 谁能使用 | 子应用声明 |
-|---|---|---|---|
-| Public Page | `/{scope}/*` | C 端访客/用户 | 页面 Controller 或 Zone 应用 |
-| Public API | `/api/{scope}/*` | 外部匿名或 C 端用户 | `@AllowAnonymous("external")` / `@ClientUserAuth()` |
-| Admin | `/admin/{scope}/*` | 管理用户 | `@Perm` / `@PermResource` |
-| Internal | `/internal/{scope}/*` | 业务服务/平台探测 | `@ServiceAuth()` + `@RequireGrant`，或内部匿名基础接口 |
+| Entry | Path | Who can call it | What the sub-application declares |
+| --- | --- | --- | --- |
+| Public Page | `/{scope}/*` | Public visitors and signed-in users | Page controller or Zone application |
+| Public API | `/api/{scope}/*` | Anonymous external callers or customer users | `@AllowAnonymous("external")` / `@ClientUserAuth()` |
+| Admin | `/admin/{scope}/*` | Admin users | `@Perm` / `@PermResource` |
+| Internal | `/internal/{scope}/*` | Business services and platform probes | `@ServiceAuth()` plus `@RequireGrant`, or an internal anonymous basic endpoint |
 
-同一条本地路径在不同入口必须分别声明语义。例如 `/create` 既可以有 Admin 版本，也可以有
-Service 版本；不能因为其中一个版本是匿名就把另一个版本一起公开。
+The same local path must declare its semantics separately for each entry. `/create` may have an admin version and a service version; one of them being anonymous never makes the other public.
 
-## 新后台治理入口
+## Admin governance surface
 
-Mosaic Base 管理后台 `/services` 提供发现/登记、运行状态、声明裁决、安装重试、Gateway 回滚和事件。读取与写入分别要求 platform:service:read/write。核心服务标记为内置，由部署配置管理，不允许界面改写。
+The admin console's `/services` page provides discovery/registration, run state, declaration adjudication, install retry, Gateway rollback and events. Reads require `platform:service:read`, writes require `platform:service:write`. Built-in core services are marked as such, managed by deployment configuration, and cannot be rewritten from the UI.
 
-健康成功不代表声明拉取成功；拉取失败仍保留上一次有效声明并显示失败时间。声明里的信任级别和服务授权由平台裁决，不因自声明而改变。入口形态、路径前缀和主权限的变化须审查；名称等非敏感文案可直接更新。
+A successful health check does not mean the declaration pull succeeded; a failed pull keeps the last valid declaration and shows when it failed. Trust level and service grants are adjudicated by the platform — a service's self-declaration never changes them. Changes to entry shape, path prefix or primary permissions require review; non-sensitive copy such as names can be updated directly.
 
-key与scope采用最多50字的小写slug。管理接口省略入口权限保留原值，显式`null`清空；非空`permCodes`是入口权限并集，不能用非法空数组或空串权限代替无设置。编辑失败保留输入，写入期间锁定；迟到轮询不会覆盖新快照。回滚没有历史时明确提示，存在历史时恢复版本化目标，仍需实际请求验证路由。
+Keys and scopes are lowercase slugs of at most 50 characters. When editing, omitting the entry permission keeps the current value while an explicit `null` clears it; a non-empty `permCodes` is the union of entry permissions — an invalid empty array or an empty permission string is not a way to express "no setting". A failed edit keeps your input and locks during the write, so a late poll cannot overwrite a newer snapshot. Rollback reports clearly when there is no history, restores the versioned target when there is, and the restored routing still has to be verified with a real request.
 
-HTTP转发按Plane隔离Cookie：admin/internal不转发浏览器Cookie；page/publicApi保留适用的客户端访问及应用Cookie，剥离基座管理员、嵌入、客户端刷新与待关联凭据。上游不能设置平台会话Cookie，admin/internal也不向浏览器透传子服务Set-Cookie。平台Auth自己的入口不经这些业务路由；客户端刷新由平台Auth处理。应用自有Cookie应使用独立名称与合适Path，不借用平台保留名称。
+HTTP forwarding isolates cookies per plane: admin and internal never forward browser cookies; page and public API keep applicable client access and application cookies while stripping platform admin, embed, client-refresh and pending-association credentials. Upstreams cannot set platform session cookies, and admin/internal never pass a sub-service `Set-Cookie` back to a browser. Platform Auth has its own entries and does not travel through these business routes — client refresh is handled by platform Auth. Application-owned cookies should use their own names and an appropriate `Path`, never borrowing platform-reserved names.
 
-平台探测与声明拉取对已有scope使用Internal Gateway并携带平台内部身份；Gateway授权后移除该入口凭据，再向业务服务注入签名上下文。无scope的直接基础设施请求不携带平台内部凭据；唯一例外是key和地址同时匹配受保护部署配置的Core自身健康探测。这些基础设施拉取拒绝重定向；子应用不得依赖重定向接收平台凭据。
+Platform probes and declaration pulls reach an existing scope through the Internal Gateway with platform internal identity; after the Gateway authorizes, it strips that entry credential and injects a signed context into the business service. Direct infrastructure requests without a scope carry no platform internal credential — the single exception is Core's own health probe when both the key and the address match protected deployment configuration. These infrastructure pulls reject redirects, so a sub-application must never rely on a redirect to receive platform credentials.
 
-## 子应用接入步骤
+## Integration steps
 
-### 1. 写本地 Controller
+### 1. Write local controller routes
 
 ```ts
 @Controller()
@@ -56,7 +52,7 @@ export class OrderController {
 }
 ```
 
-管理接口同理：
+Admin endpoints follow the same pattern:
 
 ```ts
 @Controller("admin")
@@ -67,7 +63,7 @@ export class OrderAdminController {
 }
 ```
 
-服务间写接口必须显式声明调用能力：
+Service-to-service write endpoints must declare the capability they call:
 
 ```ts
 @Controller("rewards")
@@ -79,51 +75,39 @@ export class RewardController {
 }
 ```
 
-### 2. 提供应用级 Manifest
+### 2. Expose an application manifest
 
-固定暴露 `GET /.well-known/optimus-manifest`，Manifest 只描述应用名称、版本、健康检查、
-管理入口和权限目录。它不列出完整业务路由，也不能自报 `scope`、target、trustLevel、grants。
-平台主动拉取并记录版本、指纹、失败状态和历史。
+Serve `GET /.well-known/optimus-manifest` at a fixed path. The manifest describes only the application name, version, health check, admin entries and permission catalog. It does not list full business routes, and it cannot report its own `scope`, target, trustLevel or grants. The platform pulls it and records version, fingerprint, failure status and history.
 
-### 3. 由平台登记 scope/target
+### 3. Register scope and target on the platform
 
-管理员在服务治理中填写：
+An administrator fills in the service governance form:
 
-- 服务 `key` 和内部 `baseUrl`；
-- 平台分配的唯一 `scope`；
-- `page/publicApi/admin/internal` 各自的 target 和可选 `basePath`；
-- 是否启用、入口菜单和入口权限；
-- 服务信任级别与最小 grants。
+- service `key` and internal `baseUrl`;
+- the platform-assigned unique `scope`;
+- the target and optional `basePath` for each of `page` / `publicApi` / `admin` / `internal`;
+- enabled state, entry menu and entry permissions;
+- service trust level and minimal grants.
 
-`gatewayTargets` 由平台保存为版本化配置。修改会递增版本并保留上一份配置；回滚必须调用
-受保护的 Gateway rollback 操作，不能手工改 JSON。
+`gatewayTargets` are stored by the platform as versioned configuration. Every change increments the version and keeps the previous one; rollback goes through the protected Gateway rollback operation — never by editing JSON by hand.
 
-## 认证与安全
+## Authentication and security
 
-- `external anonymous` 只允许 Public Plane；`internal anonymous` 只允许 Internal Plane，
-  仅用于 health、metrics、manifest 和发现接口。
-- Gateway 给上游注入签名的 `plane/scope/audience/requestId/traceparent` context；客户端自己
-  发送同名 Header 不会被信任。
-- Admin 的权限码、C 端用户的数据范围、Service 的 grants 和业务幂等均由目标服务判断。
-  菜单/按钮隐藏不能替代后端 Guard。
-- Service Token 的 `sub` 永远是当前服务自身，包含 `iss/sub/aud/iat/exp/jti`；SDK 不接受
-  任意 `serviceKey` 作为冒充参数。
-- 生产环境业务端口不对公网开放；即使意外可达，没有有效 Gateway context 也会被业务服务
-  boundary 拒绝。
+- `external anonymous` is allowed only on the Public plane; `internal anonymous` only on the Internal plane, and only for health, metrics, manifest and discovery endpoints.
+- The Gateway injects a signed `plane/scope/audience/requestId/traceparent` context upstream. A client that sends the same headers itself is not trusted.
+- The target service decides admin permission codes, customer data scope, service grants and business idempotency. Hiding a menu or button never replaces a backend guard.
+- A service token's `sub` is always the calling service itself, with `iss/sub/aud/iat/exp/jti`; the SDK accepts no arbitrary `serviceKey` impersonation parameter.
+- Business ports are never exposed to the public network in production. Even if one were reachable by accident, the business service boundary rejects any request without a valid Gateway context.
 
-## 一方、二方、三方边界
+## First-party, second-party, third-party boundaries
 
-- **一方**：同一平台团队维护的服务，仍然必须走 Gateway 和 Service Client；信任级别只提供
-  默认 grants，不等价于“拥有全部能力”。
-- **二方**：独立团队维护的服务，使用同一套 scope/Manifest/Service Client；数据库和业务
-  领域边界独立，平台只通过明确 grants 授权。
-- **三方（后续）**：只接收源代码，由平台审计、构建、注入专属密钥并部署；不交付平台主密钥，
-  不允许直接使用平台数据库或公网业务端口。三方沙箱和出网限制另立规范，不改变 Gateway 契约。
+- **First-party**: services maintained by the same platform team still go through the Gateway and the Service Client. Trust level only supplies default grants — it is not "owns every capability".
+- **Second-party**: services maintained by a separate team use the same scope/manifest/Service Client contract. Database and business-domain boundaries stay independent, and the platform authorizes only through explicit grants.
+- **Third-party (planned)**: source code only — the platform audits, builds, injects dedicated keys and deploys. No platform master key is delivered, and neither platform databases nor public business ports are available to them. Third-party sandboxing and egress limits are specified separately and do not change the Gateway contract.
 
-## 故障行为
+## Failure behavior
 
-- 未知 scope：Gateway 返回 404，不尝试其它服务。
-- 已停用 scope/不可达 target：fail-closed，返回可关联的错误和 requestId。
-- 已存在的 scope 新增本地路由：目标服务重新发布后自动可达，不需平台逐条配置。
-- 目标服务错误：对外只返回统一错误外形和 requestId，内部地址、堆栈、token 和完整请求体
-  不进入默认日志。
+- Unknown scope: the Gateway returns 404 and never tries another service.
+- Disabled scope or unreachable target: fail-closed, returning a correlatable error and `requestId`.
+- New local route on an existing scope: automatically reachable after the target service republishes — no per-route platform configuration.
+- Target service errors: callers see only the uniform error shape and `requestId`. Internal addresses, stacks, tokens and full request bodies never enter default logs.

@@ -1,8 +1,8 @@
 # Partner Service
 
-当前状态：**敬请期待，暂不开放**。默认安装与启动不登记此业务，管理后台不展示入口。源码和业务数据保留，后续完成独立验收后再接入。
+Current status: **coming soon — not open yet.** A default install and startup do not register this business, and the admin console shows no entry for it. The source and its business data stay in the repository; it joins the platform after its own acceptance passes.
 
-独立合作方业务域，包含 partner、积分引擎和 external-task。平台身份、权限与资料通过共享 SDK/平台接口消费；管理应用通过服务目录和 Gateway 接入。
+An independent partner domain covering partners, the points engine and external tasks. Platform identity, permissions and profile data are consumed through the shared SDKs and platform APIs; the admin application attaches through the service catalog and the Gateway.
 
 ```sh
 pnpm --filter @mosaic-base/partner-service migration:run
@@ -10,6 +10,6 @@ pnpm --filter @mosaic-base/partner-service dev
 pnpm --filter @mosaic-base/partner-service test
 ```
 
-开发端口 `8100`，管理前端槽位 `8101`。环境和结构管理见 [环境指南](../../docs/ENVIRONMENT.md)、[端口登记](../../docs/PORT_ALLOCATION.md)。
+Development port `8100`, admin frontend slot `8101`. Environment and schema management are in the [environment guide](../../docs/ENVIRONMENT.md) and the [port registry](../../docs/PORT_ALLOCATION.md).
 
-[积分引擎](src/business/points-engine/README.md)、[外部任务 API](src/business/external-task/EXTERNAL_TASK_API.md)、[平台架构](../../ARCHITECTURE.md)。
+More: [points engine](src/business/points-engine/README.md) (Chinese), [external task API](src/business/external-task/EXTERNAL_TASK_API.md) (Chinese), [platform architecture](../../ARCHITECTURE.md).

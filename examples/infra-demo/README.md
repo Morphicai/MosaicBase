@@ -1,26 +1,26 @@
-# Cache 集成验证示例
+# Cache integration verification example
 
-这是平台维护者使用的真实Cache集成脚本，不是默认CMS安装步骤。当前覆盖cache-contract/cache-remote与Core的服务缓存接口；早期选型见[历史研究](../../docs/history/research/INFRASTRUCTURE_ABSTRACTION.md)，默认支持矩阵见[当前基础设施](../../docs/INFRASTRUCTURE.md)。
+A real Cache integration script maintained by the platform developers — not a step in the default CMS install. It currently covers `cache-contract`/`cache-remote` against Core's service cache interface. Earlier technology selection is in the [historical research note](../../docs/history/research/INFRASTRUCTURE_ABSTRACTION.md); the default support matrix is in [infrastructure](../../docs/INFRASTRUCTURE.md).
 
-## 运行条件
+## Preconditions
 
-使用独立临时Core与数据，按[开发入口](../../README.zh-CN.md#开发入口)构建并启动；数据库结构由正常迁移管理，不导入旧SQL。该脚本不自动创建平台或登记服务。
+Use a standalone temporary Core with its own data, built and started following the [development entry](../../zh-CN/README.md#%E5%BC%80%E5%8F%91%E5%85%A5%E5%8F%A3). The schema is managed by the normal migrations — no legacy SQL import. The script neither bootstraps the platform nor registers services.
 
-临时目录需登记partner-service和marketing-service两个测试服务标识并授予cache:read/cache:write，另保留脚本的未登记身份；这些测试标识不要求启动或恢复两项延期业务。当前默认CMS不保证存在这些登记，因此新安装不能直接据本脚本宣称缓存验收完成。
+The temporary workspace must register the two test service identities `partner-service` and `marketing-service` with `cache:read`/`cache:write`, plus keep the script's unregistered identity. Starting or reviving the two deferred businesses is not required for those test identities. A default CMS install does not guarantee these registrations exist, so a fresh install cannot claim cache acceptance on the strength of this script alone.
 
-脚本需要与临时Core相同的SERVICE_TOKEN_SECRET以及指向该Core的OPTIMUS_API_URL。它具有平台级签名能力，仅供维护者在隔离验收环境使用；真实子应用只接收自身派生密钥，不共享平台主密钥。配置由受保护环境注入，不放进命令参数或报告。
+The script needs the same `SERVICE_TOKEN_SECRET` as the temporary Core and an `OPTIMUS_API_URL` pointing at that Core. It holds platform-level signing capability, so it is for maintainers in an isolated acceptance environment only: a real sub-application receives only its own derived key and never shares the platform master key. Configuration is injected through a protected environment — never passed as command arguments or written into reports.
 
-## 执行
+## Run
 
-在本次临时工作区的packages/optimus-api/.env.local中准备上述配置，再运行：
+Prepare the values above in `packages/optimus-api/.env.local` of this temporary workspace, then:
 
 ```sh
 pnpm --filter @mosaic-base/cache-remote... build
 mx-env run --no-global -f packages/optimus-api/.env.local -- node examples/infra-demo/run.mjs
 ```
 
-示例直接导入workspace构建产物，不假设这些包已发布到公共npm。使用当前.env.local注入，避免依赖旧pnpm verify:infra-demo入口自动读取的包级.env。
+The example imports workspace build outputs directly and does not assume these packages are published anywhere. It injects from the current `.env.local` rather than relying on the older `pnpm verify:infra-demo` entry, which reads the package-level `.env`.
 
-实际检查set/get/has/delete/TTL、两种服务身份的同名key隔离，以及未登记身份写入被拒绝且无副作用。通过时退出码为0，缺少必要环境变量或断言失败返回非0。检查会读写测试缓存，使用前确认目标；本次文档治理没有执行此真实集成脚本。
+What it actually checks: `set`/`get`/`has`/`delete`/TTL, isolation between the two service identities on identical namespace/key pairs, and that a write from an unregistered identity is rejected server-side (HTTP 403) with no cache side effect at all. Exit code 0 means everything passed; a missing required environment variable (exit code 2) or a failed assertion returns non-zero. The checks read and write a real test cache, so confirm the target before running.
 
-新增场景应扩展现有脚本并单独核对契约、权限和清理范围；存在示例不等于新的基础设施域已经交付。
+New scenarios belong in this same script: add a `runXxxScenarios()` and one more call in `main()`, then verify the contract, permissions and cleanup scope for that scenario separately. An existing example never proves that a new infrastructure domain has shipped.

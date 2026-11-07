@@ -1,18 +1,30 @@
-# 仓库外开发制品
+# Developer kit: build outside the repository
 
-开发kit用于在Mosaic仓库之外创建独立应用与SDK扩展包。它包含实际SDK tarball、类型、启动胶水、browser/Node MF、生成器、许可与校验清单。当前是本地交付制品，不要求公共npm已有Mosaic包；第三方依赖安装需要访问npm registry。
+The developer kit creates standalone applications and SDK extensions without a checkout of the Mosaic repository. It contains real SDK tarballs, type declarations, bootstrap glue, browser/Node MF builds, generators, licenses and an integrity manifest. It is a local delivery artifact: nothing has to exist on public npm for it to work (installing third-party dependencies still needs registry access).
 
-## 构建和安装
+## What you get
 
-维护者从已安装依赖的仓库根执行，输出必须是新目录：
+| Item | Purpose |
+| --- | --- |
+| SDK tarballs + declarations | Shell, AuthSDK/AuthUI, ClientSDK, ServerSDK, admin-embed, brand/site-contract/permission — installed locally by path, never from a registry |
+| `create-app.mjs` | Generates a standalone business application with its own SQLite tables, transactional migrations, public records and private user CRUD |
+| `create-consumer.mjs` | Generates a second, independent Next consumer that installs your packed business SDK |
+| `manifest.json` | Records the source commit, whether the source was dirty, whether a build ran, package versions, SHA-256/SHA-512 digests, and the dependency/license inventory used at build time. It is provenance, not a consumer lockfile — consumers always generate their own `pnpm-lock.yaml`. |
+| `install.json` | Relative tarball paths for direct dependencies, parent-scoped overrides for internal transitive dependencies, plain version ranges for peers. If you copy the kit into a subdirectory of your project, adjust the relative paths; do not turn everything into a global `file:` override, or pnpm writes absolute install paths into peer declarations. |
+
+## Build the kit
+
+Maintainers build it from the repository root with dependencies installed; the output must be a new directory:
 
 ```sh
 node scripts/build-developer-kit.mjs --out /tmp/mosaic-developer-kit
 ```
 
-manifest记录实际源码commit、相关源码是否未提交、构建是否执行、包版本与SHA256/SHA512，以及构建时依赖/许可来源。该来源清单不是消费者的锁文件。正式交付应从已提交源码构建；调试用`--skip-build`不产生可供生成器使用的kit。
+Build from committed source for a real delivery. The debug flag `--skip-build` produces a kit the generators cannot use.
 
-开发者仅需要复制kit，在任何非pnpm工作区目录创建新项目：
+## Generate an application
+
+Copy the kit anywhere and generate the project outside any pnpm workspace:
 
 ```sh
 node /tmp/mosaic-developer-kit/create-app.mjs --key my-journal --scope journal --out /tmp/my-journal
@@ -24,58 +36,77 @@ pnpm typecheck
 pnpm pack:sdk
 ```
 
-生成器不会读取环境秘密、登记服务或覆盖已有目标；包key最多33字符、scope最多44字符，使用小写slug。应用自己的`vendor/mosaic`保存内部tarball与完整性清单，根级pnpm overrides确保所有内部依赖取自同套制品，不借用平台node_modules。项目生成自己的pnpm-lock.yaml。不要删除overrides后假定这些版本已经公开发布。
+The generator reads no environment secrets, registers no service and never overwrites an existing target. Keys and scopes are lowercase slugs: up to 33 characters for the key, up to 44 for the scope.
 
-手动组装项目时参考kit的install.json：直接依赖用相对tarball路径，内部传递依赖按父包限定覆盖，peer仍是版本要求。复制kit到项目子目录时同步调整这些相对路径；不要将所有包设为全局file覆盖，以免pnpm把绝对安装路径写进peer声明。构建用Webpack相关约束也包含在该配置中。
+The generated project keeps the internal tarballs and their integrity manifest in its own `vendor/mosaic` directory, and root-level pnpm overrides make every internal dependency resolve from that one set of artifacts — nothing borrows the platform's `node_modules`. Do not delete the overrides and assume those versions are published anywhere.
 
-## 自有业务和第二消费者
+The template's records model (publications plus user-private records) is a replaceable starting point, not a product requirement. The application never connects to the platform database. Its `sdk/` directory is a separate package: `pnpm pack:sdk` writes the real tarball to `artifacts/`.
 
-模板提供自有SQLite表/事务迁移、公开发布记录与用户私有CRUD，是可以替换的业务起点。应用不连接平台数据库。`sdk/`是单独package，构建后包含工厂、声明与browser/Node MF，`pnpm pack:sdk`会在`artifacts/`输出实际tarball。
+## Build your own SDK and a second consumer
 
-用上一步实际产出的tarball创建独立Next消费者：
+Consume the tarball you just packed to create an independent Next consumer:
 
 ```sh
-node /tmp/mosaic-developer-kit/create-consumer.mjs --key my-reader --scope reader --sdk /tmp/my-journal/artifacts/mosaic-base-my-journal-sdk-0.1.0.tgz --business-scope journal --out /tmp/my-reader
+node /tmp/mosaic-developer-kit/create-consumer.mjs --key my-reader --scope reader \
+  --sdk /tmp/my-journal/artifacts/mosaic-base-my-journal-sdk-0.1.0.tgz \
+  --business-scope journal --out /tmp/my-reader
 cd /tmp/my-reader
 pnpm install
 pnpm typecheck
 pnpm build
 ```
 
-SDK package提供类型，运行时通过Shell选定MF取得`journal.records`能力，不静态创建默认业务实例。SSR按请求创建Shell、传入当前用户Cookie并dispose；浏览器主体变化时清理旧快照和请求结果。Next消费者固定自己的TypeScript工具链，保留严格声明检查；业务SDK使用kit中的SDK构建工具链，两者不要求使用同一个编译器版本。
+The SDK package ships types; at runtime the consumer picks up the `<business-scope>.records` capability through Shell's selected MF instead of instantiating a default business client. SSR creates a Shell per request with the current user's cookies and disposes it afterwards; when the browser principal changes, stale snapshots and request results are cleared. The consumer pins its own TypeScript toolchain and keeps strict checks; the business SDK builds with the kit's toolchain. The two do not have to use the same compiler version.
 
-消费者模板采用同一参考RecordsSdk契约。更换业务模型时同步自己的SDK声明、能力名和消费页面；它不自动推断任意npm包的业务接口。
+The consumer template reuses the same reference Records SDK contract. If you change the business model, update your own SDK declarations, capability name and consuming pages — the template does not infer an arbitrary npm package's interface.
 
-选择`platform.storage`时，宿主需要传入storageArea适配器。浏览器模板使用localStorage，由Shell按app/realm/user隔离；Auth切换主体时仍需清理旧用户范围，不能省略适配器或绕过清理。Node模板未选择该能力，不依赖浏览器存储。
+When `platform.storage` is selected, the host must pass a `storageArea` adapter. The browser template uses the localStorage the Shell isolates per app/realm/user; an identity switch still has to clear the previous user's scope, so neither omitting the adapter nor skipping the cleanup is acceptable. The Node template does not select that capability and does not depend on browser storage.
 
-## 部署和登记
+## Deploy and register
 
-生成项目包含Dockerfile、排除私有文件的.dockerignore和registration.json。先生成自己的lock，再docker build。业务容器持久化`/data`；子应用原始端口仅放私网。Next使用自定义server验证Gateway签名，不与Next standalone输出混用；镜像保留生产MF运行依赖。实际安装、最终镜像、MF业务、保留卷重建和更新停用已验证，交付边界见[验收](../openspec/changes/archive/2026-10-19-external-application-delivery/verification.md)。
+The generated project includes a Dockerfile, a `.dockerignore` that excludes private files, and `registration.json`. Generate your lockfile first, then `docker build`. Business containers persist `/data`; the sub-application's raw port stays on the private network only. Next runs a custom server that verifies Gateway signatures — it is not mixed with Next's standalone output — and the image keeps the production MF runtime dependencies.
 
-Next页面在渲染前为本次请求创建CSP nonce，同时设置请求与响应策略，让Next给水合脚本添加nonce；script-src不允许任意内联脚本。MF脚本沿可信脚本的strict-dynamic加载，manifest/API连接允许当前应用公开MF映射的来源。独立chunk/API来源有变化时调整应用自己的策略，不放宽Core的API策略。不能仅因SSR HTML包含记录就认定浏览器已完成水合和MF执行。
+Next pages create a per-request CSP nonce before rendering and set both request and response policy so hydration scripts receive the nonce; `script-src` never allows arbitrary inline script. MF scripts load from trusted script with `strict-dynamic`, and manifest/API connections allow only the origins the application's own public MF mapping exposes. If your chunk or API origins change, adjust your application's policy — never relax Core's API policy. Records appearing in SSR HTML prove nothing about hydration or MF execution in the browser.
 
-通过受保护环境配置生成README所列变量，包括`MOSAIC_<SCOPE>_API_URL`、SERVICE_KEY、IDENTITY_SECRET_FILE、AUTH_REALM；业务应用另有DATABASE_PATH，消费者另有BUSINESS_SCOPE。每个服务只接收自己的派生密钥，不接收平台主密钥。分发边界见[三方接入](THIRD_PARTY_ONBOARDING.md)。
+Configure these variables through a protected environment (names only — values never appear in docs, code or the browser):
 
-部署操作者可在已持有主密钥的Core容器内使用现有交付命令，例如`node /app/deploy/runtime/export-identity.mjs my-journal /tmp/my-journal-identity`。它只创建新的0600文件，不打印值；经受保护文件交付或Secret Store交给该服务后删除一次性文件。Next消费者使用自己的service key另行交付，不复用业务服务身份。挂载身份文件时确保容器运行UID可读、其他用户不可读；不得将文件加入镜像或Git，也不要用cat回传到Agent日志。
-
-将registration.json地址占位替换为真实私网地址，登记业务Zone和独立管理入口，再登记消费者Zone。后台MF管理为每个应用配置browser/Node Shell、HTTP、Auth和领域能力，设置服务owner并只授予必要grants。业务browser资产通过`/<scope>/mf/{shell,auth,content,records}/mf-manifest.json`访问；Node资产通过私网`/_mosaic/mf/node/{shell,auth,content,records}/mf-manifest.json`访问。Shell导出`./runtime`，HTTP导出`./http`，Auth/领域SDK导出`./sdk`，站点配置导出`./site`。消费者的领域MF来自业务服务，不要求消费者自行部署一份业务实现。
-
-业务安装端点只接受原始私网服务请求，拒绝浏览器Origin和Gateway上下文；不能通过公开Zone绕过限制。平台拉取声明后在私网执行幂等安装。该简单协议没有新增远程安装身份，原始服务端口必须保持私网。
-
-保存地址不等于实际加载成功。缺失manifest/export应明确失败；修改映射后完整刷新浏览器、重启Node宿主，再验证真实用户CRUD与双用户隔离。页面与API通配路由、opaque管理、续期和停用规则继续使用[应用接入指南](APPLICATIONS.md)。
-
-完整制品/生成/独立安装/编译检查：`node scripts/developer-kit-acceptance.mjs`。该检查不需要体验环境或云凭据，不代替独立容器的运行验收。
-
-## 交付矩阵
-
-| 内容 | 当前范围 |
+| Variable | Applies to |
 | --- | --- |
-| 平台包 | Shell、AuthSDK/AuthUI、ClientSDK、ServerSDK、admin-embed及brand/site-contract/permission，共9包；platform-client另行构建 |
-| 自有业务SDK | 独立package、真实tarball、类型补充、注入HTTP的工厂与browser/Node MF |
-| 使用方 | 仓库外业务应用与独立Next消费者，拥有自己的安装、锁、生产构建和容器 |
-| 运行 | Zone/API/受控管理、SSR/CSR与请求身份隔离、缺模块/导出失败及显式恢复 |
-| 更新 | 自有镜像与MF构建、手动映射替换、浏览器刷新/Node重启、保留业务卷与停用隔离 |
-| 已验环境 | 本地双HTTPS、Linux arm64、Node22、SQLite/Local、默认无Redis；消费者无持久业务数据 |
-| 另行范围 | 公共npm/镜像发布、用户服务器/公网Zeabur、额外运行组合及真实云授权，不由本次本地验收代替 |
+| `MOSAIC_<SCOPE>_API_URL` | All generated services: absolute platform API base |
+| `MOSAIC_<SCOPE>_SERVICE_KEY` | The registered service key that owns the application |
+| `MOSAIC_<SCOPE>_IDENTITY_SECRET_FILE` | File path to this service's own derived identity secret (or `MOSAIC_<SCOPE>_IDENTITY_SECRET` in a protected process environment) |
+| `MOSAIC_<SCOPE>_AUTH_REALM` | Login realm used by the application |
+| `MOSAIC_<SCOPE>_DATABASE_PATH` | Business applications only |
+| `MOSAIC_<SCOPE>_BUSINESS_SCOPE` | Consumers only: the business scope they read through MF |
 
-制品检查可执行`node scripts/developer-kit-acceptance.mjs`。维护者需要完整隔离验收时，先运行`node scripts/build-cms-images.mjs`，再将实际输出的项目目录和平台build-state传给`node scripts/external-application-images.mjs`，最后对生成的external build-state运行`node scripts/production-install-acceptance.mjs`。脚本只使用自己的临时环境和凭据，清理本轮容器/卷，保留脱敏报告。
+Each service receives its own derived key and never the platform master key. Distribution rules are in [third-party onboarding](THIRD_PARTY_ONBOARDING.md).
+
+An operator who already holds the master key inside the Core container can run the existing delivery command, for example `node /app/deploy/runtime/export-identity.mjs my-journal /tmp/my-journal-identity`. It only creates a new `0600` file and prints nothing; hand the file over through a protected channel or a Secret Store, then delete the one-time copy. A Next consumer's own service key is delivered separately and does not reuse the business service's identity. When mounting the identity file, make sure the container's runtime UID can read it and other users cannot; never bake it into an image or a Git commit, and never `cat` it into an agent log.
+
+Replace the address placeholder in `registration.json` with the real private address, register the business Zone and the standalone admin entry, then register the consumer's Zone. In the admin console, the MF manager configures each application's browser/Node Shell, HTTP, Auth and domain capabilities, sets the service owner and grants only the grants that are actually needed. Business browser assets are served at `/<scope>/mf/{shell,auth,content,records}/mf-manifest.json`; Node assets at the private `/_mosaic/mf/node/{shell,auth,content,records}/mf-manifest.json`. Shell exports `./runtime`, HTTP exports `./http`, Auth and domain SDKs export `./sdk`, and site configuration exports `./site`. The consumer's domain MF comes from the business service — the consumer does not deploy its own copy.
+
+The business install endpoint accepts only raw private-network service requests: it rejects browser origins and Gateway contexts, and it cannot be reached by bypassing through a public Zone. The platform pulls the declaration and runs the idempotent install on the private network. This simple protocol adds no remote installer identity, so the raw service port must stay private.
+
+Saving an address is not the same as loading successfully. A missing manifest or export must fail loudly. After changing a mapping, fully refresh the browser and restart the Node host, then verify real-user CRUD and two-user isolation. Wildcard page/API routing, opaque admin, renewal and disable rules follow the [application integration guide](APPLICATIONS.md).
+
+## Verification
+
+```sh
+node scripts/developer-kit-acceptance.mjs
+```
+
+This checks the artifacts, generation, standalone install and compilation. It needs no staging environment and no cloud credentials, and it does not replace a runtime acceptance of the standalone containers.
+
+For a full isolated acceptance, maintainers run `node scripts/build-cms-images.mjs`, pass the generated project directory and the platform build-state to `node scripts/external-application-images.mjs`, and then run `node scripts/production-install-acceptance.mjs` against the resulting external build-state. Those scripts use only their own temporary environment and credentials, clean up their containers and volumes, and keep a redacted report.
+
+## Delivery matrix
+
+| Area | Current scope |
+| --- | --- |
+| Platform packages | Shell, AuthSDK/AuthUI, ClientSDK, ServerSDK, admin-embed, plus brand/site-contract/permission — 9 packages; `platform-client` is built separately |
+| Business SDK | Standalone package, real tarball, type declarations, factories that inject HTTP, browser/Node MF |
+| Consumers | Out-of-repo business applications and independent Next consumers, each with its own install, lockfile, production build and container |
+| Runtime | Zone/API/controlled admin, SSR/CSR with request identity isolation, missing module/export failure and explicit recovery |
+| Updates | Own image and MF builds, manual mapping replacement, browser refresh/Node restart, retained business volumes and disable isolation |
+| Verified environments | Local dual HTTPS, Linux arm64, Node 22, SQLite/local storage, no Redis by default; consumers hold no persistent business data |
+| Out of scope for now | Public npm/image releases, customer servers or public Zeabur, additional runtime combinations and real cloud authorization — not covered by the local acceptance above |

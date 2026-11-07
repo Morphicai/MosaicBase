@@ -66,4 +66,16 @@ zh-originals 归档约定(1.3):归档路径为 docs/history/ 下的 zh-originals
 
 验收(实际输出):`pnpm check:docs` → ok:true;`node --test scripts/check-docs.test.mjs` → 8/8;`git diff --check` → clean;12 篇 perl CJK 计数全 0。
 
+### B4 开发扩展、示例、包与 Skill(2026-11-07)
+
+改动:开发扩展 7 篇(APPLICATIONS、DEVELOPER_KIT、SDK、GATEWAY_SCOPE_ROUTING、THIRD_PARTY_ONBOARDING、NAMING、BRAND)+ 应用开发 Skill(正文重写、frontmatter 保留)+ examples 4 篇 + 活跃包 README 17 篇(mosaic-admin/mosaic-site/optimus-next/shell/admin-embed/client-sdk/server-sdk/auth-ui/permission/platform-client/platform-permissions/common/order/marketing/partner/optimus-cli + brand/design/mosaic-retained-variants 说明段)。中文残留:除 packages/client-sdk 的 JSON 示例界面文案"搜索文章…"(界面文案原文,白名单)外全部 0;NAMING/BRAND 的命名与品牌事实逐条保留,只换语言。
+
+锚点与入链:mosaic-site 锚点 `#配置与启动` → `#configuration-and-startup`(README.md、zh-CN/README.md 两处引用随 B1 落盘);THIRD_PARTY_ONBOARDING `#三密钥怎么给` → `#how-the-keys-are-delivered`(examples/mosaic-notes 同批改);NAMING `#后续顺序与验收` → `#follow-up-order-and-acceptance`(TASKS 同批改)。F4 的 "(简体中文)" 残留已随 README 收口。
+
+CHECK-ONLY 校对:已英文的 README/GLOSSARY/CONTRIBUTING/SECURITY/CHANGELOG/THIRD_PARTY_NOTICES/.impeccable、auth-sdk 与 client-sdk 等包 README、examples/mosaic-notes、mosaic-site docs/AUTH_USAGE 与 oss README、content/mosaic-blog、mosaic-admin AGENTS/CLAUDE/UI/vendor 逐项检查;其中 mosaic-notes 的一处锚点在本批修复,oss README 的中文注记与 client-sdk 界面文案留待 B6 全仓扫描时处置(前者返修、后者按界面文案白名单保留),其余无需改动。
+
+文档-代码漂移修正(以代码为准,子代理逐项对源码核对):APPLICATIONS 的 Gateway 状态字段(`configured` → 逐平面 `routed`)与诊断并发/超时参数;DEVELOPER_KIT 环境变量命名(`MOSAIC_<SCOPE>_*`)与 kit 包清单(实际 9 个、无 platform-client);platform-permissions 权限示例与计数(20 资源/34 derived)及脚本名(`pnpm check:perm-sync`);common 的导出与消费方说明;platform-client 新增 user-profile 能力;mosaic-admin 缺失的 /secrets、/deploy-targets、/deployments、/deploy-health 权限路由与 ALTCHA 阈值;shell/admin-embed/server-sdk/optimus-cli 的路由、协议串与退出码;删除旧稿里指向内部过程文档的段落。
+
+验收(实际输出):`pnpm check:docs` → ok:true;`node --test scripts/check-docs.test.mjs` → 8/8;`git diff --check` → clean;perl CJK 计数除上述白名单外全 0。
+
 

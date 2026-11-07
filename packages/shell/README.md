@@ -1,8 +1,8 @@
 # Mosaic Shell
 
-独立无头宿主：按应用映射加载MF SDK，复用当前作用域实例并在结束时释放。基础http/storage可选，领域能力由独立MF提供。Mosaic Site 主站和 Notes 业务已通过 browser/Node MF 消费能力；后台维护模块及应用映射，Portal 提供服务端接入。仓库外制品交付和真实公网部署的边界见[应用接入](../../docs/APPLICATIONS.md)。
+Shell is a standalone headless host: it loads MF SDKs according to the application mapping, reuses the instances of the current scope and disposes them when the scope ends. Base `http`/`storage` are optional; domain capabilities come from separate MFs. The Mosaic Site front end and the Notes example already consume capabilities through the browser/Node MFs — the admin console maintains the modules and application mappings, and Portal provides the server-side entry. The boundaries for delivering artifacts outside the repository and for real public deployments are in [application integration](../../docs/APPLICATIONS.md).
 
-仓库根执行：
+From the repository root:
 
 ```sh
 pnpm --filter @mosaic-base/shell build:mf
@@ -12,52 +12,54 @@ pnpm --filter @mosaic-base/shell-example build
 node examples/mosaic-shell/scripts/acceptance.mjs
 ```
 
-验收前置与数据边界见[最小宿主](../../examples/mosaic-shell/README.md)。没有公共npm/镜像发布承诺。
+Prerequisites and data boundaries for the acceptance run are in the [minimal host example](../../examples/mosaic-shell/README.md). There is no public npm or image publishing commitment.
 
-## 入口
+## Entry points
 
-| 入口 | 用途 |
+| Entry | Purpose |
 | --- | --- |
-| `@mosaic-base/shell` / `contracts` | transport/factory/配置/宿主及可扩展SdkRegistry类型，不导出领域实现 |
-| `@mosaic-base/shell/bootstrap` | browser官方MF适配、startShell及readPublicBootstrap，消费Core当前应用投影 |
-| `@mosaic-base/shell/node` | 原生Node加载适配；生产者Webpack插件不直接注册到无Webpack宿主 |
-| `@mosaic-base/shell/react` | ShellProvider预加载及useSdk，React由宿主提供 |
-| MF `./runtime` / `./http` / `./storage` | 分端factory，构建到dist/mf/browser和dist/mf/node |
+| `@mosaic-base/shell` / `contracts` | Transport, factory, configuration, host and the extensible `SdkRegistry` types; no domain implementations |
+| `@mosaic-base/shell/bootstrap` | The official browser MF adapter, `startShell` and `readPublicBootstrap`, consuming Core's current application projection |
+| `@mosaic-base/shell/node` | The native Node loading adapter; a producer's Webpack plugin does not register itself in a host without Webpack |
+| `@mosaic-base/shell/react` | `ShellProvider` preloading and `useSdk`; React is provided by the host |
+| MF `./runtime` / `./http` / `./storage` | Per-target factories, built into `dist/mf/browser` and `dist/mf/node` |
 
-MF登记key不必等于生产者名称。适配从manifest读取实际producer name，交官方Runtime执行。Node生产者以async-node/Node插件构建，生产输出含压缩代码与异步chunk，不能复制到browser public目录。依据：[MF Runtime](https://module-federation.io/guide/runtime/runtime-api)、[Node插件](https://module-federation.io/plugin/plugins/)。
+An MF registration key does not have to equal the producer name: the adapter reads the real producer name from the manifest and hands it to the official Runtime. Node producers build with the async-node/Node plugin; their production output contains minified code and async chunks and must never be copied into a browser `public` directory. References: [MF Runtime](https://module-federation.io/guide/runtime/runtime-api) and the [Node plugin](https://module-federation.io/plugin/plugins/).
 
-## 消费与范围
+## Consuming and scoping
 
 ```ts
 import { createModuleLoader, startShell } from '@mosaic-base/shell/bootstrap';
 const loader = createModuleLoader({ target: 'browser' });
 const shell = await startShell({ bootstrap, loader, host: { apiBaseUrl: '/api' } });
-// 应用补充领域契约后：
+// After the application declares its domain contracts:
 const messages = await shell.getSdk('i18n.messages');
 await messages.load('portal', 'en-US');
 await shell.dispose();
 ```
 
-领域类型扩展见[宿主契约](../../examples/mosaic-shell/src/contracts.ts)。Node同宿主复用loader，每请求建立Shell/SDK，API基址为绝对URL。公开请求默认无用户凭据，私有headers/credentials由宿主按能力注入。
+Domain type extensions live in the [host contracts](../../examples/mosaic-shell/src/contracts.ts). On Node the same host reuses the loader, creates a Shell/SDK per request and uses an absolute API base URL. Public requests carry no user credentials by default; private headers and credentials are injected by the host per capability.
 
-getSdk复用当前作用域的在途创建/实例，失败后允许显式重试。加载/factory有超时和取消范围；远程JS不能保证中断，迟到结果不进入结束实例。首次远程失败可清相应失败缓存，已成功代码不热替换；同producer地址变化要求刷新/重启。
+`getSdk` reuses in-flight creations and instances of the current scope, and an explicit retry is allowed after a failure. Loading and factory calls have timeouts and cancellation scopes; remote JavaScript cannot be interrupted reliably, so a late result never enters a disposed instance. A first remote failure can clear the corresponding failure cache, successful code is never hot-swapped, and a changed producer address requires a refresh or restart.
 
-storage显式接收适配器，按应用/能力隔离公共偏好，forUser再按realm/userId分区。保留false/0/空串/TTL，失败抛错。身份变化时dispose({forgetUser:true})清旧用户缓存；同用户普通dispose保留。默认实现不保存Session，分区不授予后端访问权。
+`storage` takes an adapter explicitly and isolates public preferences per application/capability; `forUser()` partitions them further by realm/userId. Falsy values (`false`, `0`, `''`) and TTLs are preserved, and failures throw. On identity change `dispose({ forgetUser: true })` clears the previous user's cache; an ordinary `dispose` keeps it for the same user. The default implementation stores no session, and a partition never grants backend access.
 
-React Provider只负责预加载/错误/重试，不拥有Shell销毁权；宿主负责结束实例和旧业务请求。Provider放在交互区域，保留独立SSR正文。Auth领域的身份通知、上下文重建和双标签页接线见[AuthSDK](../auth-sdk/README.md)，Shell不内置Auth协议。
+The React provider only handles preloading, errors and retries — it does not own Shell teardown; the host disposes instances and abandons stale business requests. Place the provider around interactive regions so independent SSR bodies survive. Identity notifications, context rebuilding and two-tab wiring for the Auth domain are in [AuthSDK](../auth-sdk/README.md); Shell does not embed an Auth protocol.
 
-## 后台配置与生效
+## Admin configuration and how it takes effect
 
-服务工作区的MF与应用区域维护条目key/名称/target/manifest/expose/启停和分端能力映射，复用service读写权限；引用中的模块删除返回409。公开`/api/public/shell/:appId/bootstrap`只返回所需browser字段；Node`/api/internal/shell/:appId/bootstrap`要求当前服务身份、显式shell-config:read grant及应用owner一致，同时返回该宿主的node/browser选择。私有密钥不进入模块表单或公开投影。
+The **MF & applications** area of a service workspace maintains each entry's key/name/target/manifest/expose/enabled state and per-target capability mappings, reusing the service read/write permissions; deleting a module that is still referenced returns 409. The public `/api/public/shell/:appId/bootstrap` returns only the browser fields that are needed, while `/api/internal/shell/:appId/bootstrap` requires the current service identity, an explicit `shell-config:read` grant and a matching application owner, and additionally returns that host's node/browser selection. Private secrets never enter a module form or a public projection.
 
-管理API位于`/api/system/federation`，后台BFF使用`/api/federation`。模块与应用的读取含`rowRevision`：模块POST新建仅提交业务字段；模块PUT、模块/应用DELETE必须带编辑时捕获的`expectedRevision`；应用PUT同样必填，不存在时明确为0。应用业务字段为`name/enabled/ownerServiceKey/browser/node`，分端选择为`{shell, bindings}`。删除后保留该key的最后控制修订，重新登记不会让旧页面的基线再次有效。控制修订不存入应用业务映射，也不出现在公开或服务端bootstrap中。
+The management API is `/api/system/federation`; the admin BFF calls it as `/api/federation`. Module and application reads include `rowRevision`: a module `POST` submits business fields only, while module `PUT` and module/application `DELETE` must carry the `expectedRevision` captured at edit time — application `PUT` requires it too, explicitly `0` when it does not exist. Application business fields are `name`/`enabled`/`ownerServiceKey`/`browser`/`node`, and the per-target selection is `{ shell, bindings }`. After a deletion the last control revision of that key is kept, so re-registering the key does not revive an old page's baseline. Control revisions are not stored in the application's business mapping and never appear in a public or server-side bootstrap.
 
-旧基线409保留后台输入，可比较并明确采用服务器值；不自动补最新修订或重试覆盖。应用删除移除映射，随后可删除已无引用的模块；删除也必须比较当前修订。部署组合只初始化缺少的应用和模块，重启保留管理员已保存的选择。修订号用于并发控制，不是MF语义版本或兼容性认证。
+A stale baseline returns 409 and keeps the admin's input, which can be compared and explicitly resolved in favor of the server value — nothing auto-fills the latest revision or retries over it. Deleting an application removes its mappings, after which unreferenced modules can be deleted; deletion also compares the current revision. Deployment compositions only initialize missing applications and modules, so restarts preserve the selections administrators saved. Revisions are concurrency control, not an MF semantic version or a compatibility certification.
 
-Node启动读取一次，SSR每请求创建SDK；首屏水合使用同批browser选择。显式重启browser应用读取最新配置；同producer入口地址变化仍需完整刷新/Node重启，不做热替换。保存、运行加载和服务健康分别表达，停用不能撤回旧JS或代替后端授权。使用步骤见[示例](../../examples/mosaic-shell/README.md)。
+Node reads the configuration once at startup, SSR creates an SDK per request, and first-paint hydration uses the same batch of browser selections. Explicitly restarting a browser application reads the latest configuration; a changed producer entry address still needs a full refresh or a Node restart — no hot swap. Saving, loading at runtime and service health are separate signals: disabling a module cannot retract JavaScript that is already loaded and never replaces backend authorization. Usage steps are in the [example](../../examples/mosaic-shell/README.md).
+
+## Verify
 
 ```sh
 pnpm --filter @mosaic-base/shell test
 ```
 
-单测覆盖范围、迟到factory、重试、取消及逆序释放。完整实现与验收范围见[计划](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/implementation-plan.md)及[任务](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/tasks.md)。
+The unit tests cover scoping, late factories, retries, cancellation and reverse-order disposal.

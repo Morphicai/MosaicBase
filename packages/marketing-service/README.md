@@ -1,8 +1,8 @@
 # Marketing Service
 
-当前状态：**敬请期待，暂不开放**。默认安装与启动不登记此业务，管理后台不展示入口。源码和业务数据保留，后续补齐管理页和独立验收后再接入。
+Current status: **coming soon — not open yet.** A default install and startup do not register this business, and the admin console shows no entry for it. The source and its business data stay in the repository; it joins the platform after its admin pages and independent acceptance are in place.
 
-独立营销业务域，包含活动、预约和相关业务接口。管理页面、权限与 API 通过服务目录和 Gateway 接入，业务能力以服务端 Controller 为准。
+An independent marketing domain with campaigns, appointments and the related business interfaces. Admin pages, permissions and APIs attach through the service catalog and the Gateway, and the business capability is defined by the server-side controllers.
 
 ```sh
 pnpm --filter @mosaic-base/marketing-service migration:run
@@ -10,6 +10,6 @@ pnpm --filter @mosaic-base/marketing-service dev
 pnpm --filter @mosaic-base/marketing-service test
 ```
 
-开发端口 `8102`，管理前端槽位 `8103`。环境和结构管理见 [环境指南](../../docs/ENVIRONMENT.md)、[端口登记](../../docs/PORT_ALLOCATION.md)。
+Development port `8102`, admin frontend slot `8103`. Environment and schema management are in the [environment guide](../../docs/ENVIRONMENT.md) and the [port registry](../../docs/PORT_ALLOCATION.md).
 
-[预约接口](src/business/appointment/API_DOCUMENTATION.md)、[平台架构](../../ARCHITECTURE.md)、[Gateway 契约](../../docs/GATEWAY_SCOPE_ROUTING.md)。
+More: [appointment API](src/business/appointment/API_DOCUMENTATION.md) (Chinese), [platform architecture](../../ARCHITECTURE.md), [Gateway contract](../../docs/GATEWAY_SCOPE_ROUTING.md).
