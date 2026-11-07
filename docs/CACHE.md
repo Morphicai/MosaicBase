@@ -1,49 +1,81 @@
-# 缓存与认证状态
+# Cache and auth state
 
-默认单实例不需要Redis：Core、Portal、Admin三个应用服务即可。普通缓存使用进程内memory，认证短期状态保存在现有数据库中，随SQLite数据卷持久化。配置与认证就绪状态分别报告两者，SDK和业务接口不随存储选择变化。
+A default single-instance deployment needs no Redis: Core, Portal and Admin are enough. Ordinary
+cache lives in process memory; short-lived auth state lives in the existing database and survives
+in the SQLite data volume. Configuration readiness and auth readiness are reported separately,
+and SDK/business interfaces do not change with the storage choice.
 
-| 变量 | 默认值 | 可选值与职责 |
+| Variable | Default | Options and responsibility |
 | --- | --- | --- |
-| CACHE_PROVIDER | memory | memory或redis，保存可重新计算的普通缓存 |
-| AUTH_STATE_PROVIDER | database | database或redis，保存认证事务、管理员登录失败/计算挑战、一次性票据、防重放记录和限流计数 |
+| `CACHE_PROVIDER` | `memory` | `memory` or `redis` — ordinary cache entries that can be recomputed |
+| `AUTH_STATE_PROVIDER` | `database` | `database` or `redis` — auth transactions, admin login failures/computation challenges, one-time tickets, anti-replay records and rate-limit counters |
 
-认证状态不使用普通LRU缓存；数据库及Redis模式都需要原子创建、一次性消费和准确计数。数据库模式按请求检查到期时间，每分钟分批清理已到期记录，不因容量淘汰有效状态。选定后端故障时认证请求明确失败，不静默切换到memory或其他后端。
+Auth state is never an LRU cache: both the database and Redis modes need atomic creation,
+one-time consumption and exact counting. The database mode checks expiry per request and clears
+expired records in small batches each minute, so capacity never evicts live state. When the
+selected backend is unavailable, auth requests fail explicitly — there is no silent fallback to
+memory or another backend.
 
-会话和撤销状态本来就保存在数据库；认证状态存储另外维护短期撤销记录。重建时保留数据库卷和原签名/加密密钥，未到期认证状态与限流计数继续有效。数据库状态表由正常TypeORM版本迁移管理，不手工开synchronize。
+Sessions and revocation already live in the database; the auth-state store additionally maintains
+short-lived revocation records. Keep the database volume and the original signing/encryption keys
+across rebuilds so unexpired auth state and rate-limit counters stay valid. The database state
+tables are managed by normal TypeORM version migrations — never turn on `synchronize` by hand.
 
-## 默认Docker与Zeabur
+## Default deployments
 
-按[自部署](SELF_HOSTING.md)或[Zeabur](ZEABUR.md)指南运行三个应用即可。不需要创建Redis服务、填写Redis密码或开放Redis端口。默认SQLite只运行一个Core实例；更多吞吐量和多实例需要独立验收，不能仅凭选择了Redis就宣称完成水平扩容。
+Run the three application services as described in [SELF_HOSTING](SELF_HOSTING.md): no Redis
+service to create, no Redis password to fill in, no Redis port to open. SQLite runs a single Core
+instance; more throughput and multi-instance operation need their own acceptance — selecting Redis
+alone is not evidence of horizontal scaling.
 
-## 显式启用Redis
+## Enabling Redis explicitly
 
-需要Redis时，保留基础配置并合并[Redis模板](../deploy/cache/redis.env.example)。Core消费REDIS_HOST、REDIS_PORT、REDIS_PASSWORD，REDIS_DB可选且允许0。Portal/Admin不需要Redis凭据。
+Keep the base configuration and merge the [Redis template](../deploy/cache/redis.env.example).
+Core reads `REDIS_HOST`, `REDIS_PORT` and `REDIS_PASSWORD`; `REDIS_DB` is optional and may be `0`.
+Portal and Admin need no Redis credentials.
 
-直接Docker安装可追加[Redis编排](../docker-compose.redis.yml)：
+A direct Docker install can add the [Redis overlay](../docker-compose.redis.yml):
 
 ```sh
 docker compose -f docker-compose.cms.yml -f docker-compose.redis.yml up -d --build
 ```
 
-该编排显式将普通缓存和认证状态都选为redis，增加一个使用独立卷的私网Redis服务。REDIS_PASSWORD必须由受保护配置提供；不设置公共默认口令。可与[对象存储编排](../docker-compose.storage.yml)一起叠加。
+That overlay selects `redis` for both ordinary cache and auth state and adds a private-network
+Redis service with its own volume. `REDIS_PASSWORD` must come from protected configuration —
+never a public default password. It stacks with the
+[storage overlay](../docker-compose.storage.yml).
 
-仓库镜像验收工具`node scripts/build-cms-images.mjs`默认只构建三个应用；需要同时构建可选缓存镜像时增加`--with-redis`。安装验收工具读取同一份构建状态，按所选组合运行。
+The repository's image acceptance tool `node scripts/build-cms-images.mjs` builds the three
+application images by default; add `--with-redis` when the optional cache image is needed too. The
+install acceptance tool reads the same build state and runs against the combination you selected.
 
-本地开发基础设施中的Redis也默认不启动；需要调试时使用`docker compose -f docker-compose.dev.yml --profile redis up -d redis`。该服务仅绑定本机loopback，不作为生产部署入口。
+Local development infrastructure does not start Redis either; for debugging use
+`docker compose -f docker-compose.dev.yml --profile redis up -d redis`. That service binds to
+loopback only and is not a production entry point.
 
-在Zeabur增加同项目Redis服务，将面板显示的私网连接信息填写到Core，并按需选择：
+### Choosing a combination
 
-| 需求 | CACHE_PROVIDER | AUTH_STATE_PROVIDER |
+| Need | `CACHE_PROVIDER` | `AUTH_STATE_PROVIDER` |
 | --- | --- | --- |
-| 默认无Redis | memory | database |
-| 只共享认证状态 | memory | redis |
-| 只缓存普通读取结果 | redis | database |
-| 两者使用Redis | redis | redis |
+| Default, no Redis | `memory` | `database` |
+| Share only auth state | `memory` | `redis` |
+| Cache only ordinary reads | `redis` | `database` |
+| Both in Redis | `redis` | `redis` |
 
-仅选择Redis的组合需要Redis连接变量；未知provider或认证状态选择memory会被拒绝。普通缓存的连接失败可按缓存未命中处理，认证状态的操作失败则必须拒绝请求。
+Only combinations that select Redis need Redis connection variables; an unknown provider, or
+auth state set to `memory`, is rejected. An ordinary cache failure can be treated as a cache miss;
+an auth-state failure must reject the request.
 
-## 切换与支持边界
+## Switching and support boundaries
 
-不同认证状态后端不自动搬运短期事务。切换前暂停新认证入口，处理已有票据、防重放记录及限流窗口后再切换，必要时重新开始登录。不要在认证请求进行中反复修改provider。用户、已保存会话、文章和媒体仍保留在原数据库及存储后端。
+Short-lived transactions are not migrated between auth-state backends. Pause new authentication
+entry points before switching, drain existing tickets, anti-replay records and rate-limit windows,
+then switch — restart the login flow if necessary. Do not flip the provider repeatedly while auth
+requests are in flight. Users, saved sessions, articles and media stay in their original database
+and storage backend.
 
-默认支持边界为持久化SQLite和单Core；数据库状态适配不扩大PostgreSQL整应用支持承诺，也不修复其他模块既有MySQL结构漂移。完整备份恢复、外部云Redis和跨架构部署按独立验收记录，见[整体状态](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。
+The supported baseline is persistent SQLite with a single Core. The database state adapter does
+not widen the whole-application PostgreSQL support promise, and it does not fix pre-existing MySQL
+schema drift in other modules. Full backup/restore, external cloud Redis and cross-architecture
+deployments are accepted separately — see the
+[overall status table](PUBLIC_BUILD_REQUIREMENTS.md) (Chinese).

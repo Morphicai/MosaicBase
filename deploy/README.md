@@ -1,167 +1,198 @@
-# Mosaic CMS · 统一启停与验证工具
+# Mosaic CMS deploy toolkit
 
-> 读者：任何操作者（开发者本机、阶段验证机、常驻 Agent）。目标：一条命令起停
-> CMS 组合，可增量更新，可自动化验证闭环。**不需要逐个服务手动启动。**
-> 本工具是通用的：不针对特定机器，Air 之类的远程主机只是同步目标之一。
+> For any operator — a developer laptop, a staging host, or a resident agent. Goal: start and stop
+> the whole CMS stack with one command, update it incrementally, and verify it automatically.
+> **You never start services one by one.** The toolkit is generic: it is not tied to one machine;
+> remote hosts are simply sync targets.
 
-## 0. 组成
+## 1. What is in the box
 
-| 文件 | 作用 |
+| File | Purpose |
 | --- | --- |
-| `deploy/stack.sh` | 统一启停入口：构建/启动/健康等待/状态/日志/停止（本机运行） |
-| `deploy/sync.sh` | 把源码增量同步到另一台 Docker 主机（rsync，只传构建上下文） |
-| `deploy/probe.mjs` | 自动化验证探针（零依赖 Node，P0/P1/P2 三档，机器可读 JSON） |
+| `deploy/stack.sh` | Single lifecycle entry: build / start / wait for health / status / logs / stop (runs on the host) |
+| `deploy/sync.sh` | Incrementally sync source to another Docker host (rsync, build context only) |
+| `deploy/probe.mjs` | Automated verification probe (zero-dependency Node, P0/P1/P2 levels, machine-readable JSON) |
 
-依赖：Docker + Compose v2（stack.sh）、rsync + SSH（sync.sh）、Node ≥ 18（probe.mjs）。
+Dependencies: Docker + Compose v2 (`stack.sh`), rsync + SSH (`sync.sh`), Node ≥ 18 (`probe.mjs`).
 
-## 1. 三分钟上手（本机）
+## 2. Three-minute quick start (local host)
 
 ```bash
-cd <仓库根目录>
-deploy/stack.sh                        # ★ 唯一日常入口:构建+启动+健康等待+摘要
+cd <repo root>
+deploy/stack.sh                        # ★ the only everyday entry: build + start + health wait + summary
 ```
 
-首次运行会自动生成 `.env`（600 权限，随机密钥，**不回显值**；生产请按
-`.env.cms.example` 填真实域名后再启动）。成功后：
+The first run generates `.env` for you (mode 600, random secrets, **values never echoed**). For
+production, fill in real domains from `.env.cms.example` before starting. On success:
 
-- 管理后台 http://localhost:8090 —— 打开 `/setup` 建管理员账号（或跑探针）
-- Portal http://localhost:8086
-- Core API http://127.0.0.1:8084/api
+- Admin console `http://localhost:8090` — open `/setup` to create the administrator (or run the probe)
+- Portal `http://localhost:8086`
+- Core API `http://127.0.0.1:8084/api`
 
-端口口径：8084 是本机/内网 API 与探针入口；浏览器访问走 8086（C 端）与 8090（后台），
-公网部署经反代把 `/api` 转到 Core（见[端口登记](../docs/PORT_ALLOCATION.md)）。
+Port policy: 8084 is the local/intranet API and probe entry; browsers use 8086 (site) and 8090
+(admin), and a public deployment proxies `/api` to Core through a reverse proxy — see the
+[port registry](../docs/PORT_ALLOCATION.md).
 
-> 构建耗时预期：「三分钟」是热路径口径。依赖层（各 `package.json`/`pnpm-lock.yaml`）
-> 未变时构建是分钟级以内；冷构建（首次，或改了根 `package.json`/锁文件导致依赖层失效）
-> 在小内存机器上可达 ~25 分钟，层全命中时 ~40 秒。改源码只重建应用层。
+> Build-time expectations: "three minutes" describes the warm path. While the dependency layers
+> (each `package.json` / `pnpm-lock.yaml`) are unchanged, builds stay within minutes. A cold build
+> (first run, or after a root `package.json`/lockfile change invalidates the dependency layer) can
+> reach ~25 minutes on a small-memory machine and ~40 seconds when every layer hits the cache.
+> Source changes rebuild only the application layer.
 
-## 2. 常用命令
+## 3. Everyday commands
 
-| 命令 | 作用 |
+| Command | What it does |
 | --- | --- |
-| `deploy/stack.sh` | 构建（增量）+ 启动 + 等健康 + 打摘要 |
-| `deploy/stack.sh status` | 三服务状态与健康码 |
-| `deploy/stack.sh logs core` | 看某个服务日志（core/portal/admin） |
-| `deploy/stack.sh restart admin` | 重启单个服务 |
-| `deploy/stack.sh down` | 停止（**保留**数据卷，下次 up 数据还在） |
-| `deploy/stack.sh doctor` | 环境体检（docker/磁盘/.env） |
-| `deploy/stack.sh env` | 重建 `.env`（破坏性，需输入 yes 确认） |
-| `deploy/stack.sh build` | 只构建镜像不启动（预热缓存；可带服务名） |
+| `deploy/stack.sh` (or `... up`) | Build (incremental) + start + wait for health + print summary |
+| `deploy/stack.sh status` | Status and health code of the three services |
+| `deploy/stack.sh logs core` | Follow logs of one service (`core` / `portal` / `admin`) |
+| `deploy/stack.sh restart admin` | Restart a single service |
+| `deploy/stack.sh down` | Stop (**data volumes kept**; the next `up` sees the same data) |
+| `deploy/stack.sh doctor` | Environment check (docker, disk, `.env`) |
+| `deploy/stack.sh env` | Regenerate `.env` (destructive, requires typing `yes`) |
+| `deploy/stack.sh build [service]` | Build images without starting (warm the cache; accepts a service name) |
 
-## 3. 同步到另一台主机（增量，不慢）
-
-```bash
-# 在开发机的仓库根目录
-deploy/sync.sh peng@some-host /Users/peng/workspaces/morphixai-cms
-# 或 dry-run 先看将传什么
-deploy/sync.sh peng@some-host /Users/peng/workspaces/morphixai-cms --dry-run
-```
-
-然后在**目标主机**上：
+## 4. Sync to another host (incremental)
 
 ```bash
-deploy/stack.sh            # 增量构建:依赖层未变时分钟级
+# In the repo root on your machine
+deploy/sync.sh deploy@server.example /srv/mosaic-base
+# Dry run first to see what would be transferred
+deploy/sync.sh deploy@server.example /srv/mosaic-base --dry-run
 ```
 
-为什么快：rsync 只传源码（排除 node_modules/dist/.git/.env*）；Docker 分层缓存——
-`package.json`/`pnpm-lock.yaml` 没变时依赖层直接命中，只重建应用层。
-
-## 4. 环境变量（已经替你处理好）
-
-- `.env` 由 `stack.sh` 首次生成，**密钥只写文件、不打印、不进日志**。
-- 密钥必须跨重建稳定（`AUTH_SECRET_ENCRYPTION_KEY`/`AUTH_IDENTIFIER_LOOKUP_KEY` 是 32 字节 Base64），
-  否则已加密数据无法解密——**不要删 `.env` 除非接受数据作废**。
-- 本地 `.env*`（含 `.env.auth-e2e.local` 等）**一律不随代码同步**，秘密边界在 `sync.sh` 的排除规则里。
-- 改端口/域名：编辑 `.env` 的 `MOSAIC_BIND_HOST`/`MOSAIC_CORE_PORT`/`MOSAIC_PORTAL_PORT`/`MOSAIC_ADMIN_PORT`/`SITE_DOMAIN` 等，然后 `deploy/stack.sh`。
-
-## 5. 自动化验证闭环
+Then on the **target host**:
 
 ```bash
-node deploy/probe.mjs                   # P0 基础面(无需任何凭据) ★默认
-node deploy/probe.mjs --json            # 机器可读 JSON(自动化判定用)
+deploy/stack.sh            # incremental build: minutes while the dependency layer is unchanged
 ```
 
-三档探针，从易到难：
+Why it is fast: rsync sends source only (excluding `node_modules`, `dist`, `.git`, `.env*`), and
+Docker's layer cache means an unchanged `package.json`/`pnpm-lock.yaml` hits the dependency layer
+directly, rebuilding only the application layer.
 
-| 档 | 验什么 | 前置 |
+## 5. Environment variables (already handled for you)
+
+- `.env` is generated by `stack.sh` on first use; **secrets are written to the file only — never
+  printed, never logged**.
+- Secrets must stay stable across rebuilds (`AUTH_SECRET_ENCRYPTION_KEY` and
+  `AUTH_IDENTIFIER_LOOKUP_KEY` are 32-byte Base64 values), otherwise encrypted data can no longer
+  be decrypted — **do not delete `.env` unless you accept losing the data**.
+- Local `.env*` files (including `.env.auth-e2e.local`) are **never synced with the code**; the
+  secret boundary lives in `sync.sh`'s exclusion rules. `.env*.example` templates are the
+  committable configuration contract and do travel with the code.
+- To change ports or domains, edit `MOSAIC_BIND_HOST`, `MOSAIC_CORE_PORT`, `MOSAIC_PORTAL_PORT`,
+  `MOSAIC_ADMIN_PORT`, `SITE_DOMAIN` and friends in `.env`, then run `deploy/stack.sh`.
+
+## 6. Automated verification loop
+
+```bash
+node deploy/probe.mjs                   # P0 base surface (no credentials needed) ★ default
+node deploy/probe.mjs --json            # machine-readable JSON for automation
+```
+
+Three levels, easiest first:
+
+| Level | What it verifies | Prerequisites |
 | --- | --- | --- |
-| **P0 基础面** | 三服务健康、发现入口形状、登录方式清单、初始化状态 | 无 |
-| **P1 策略面** | 管理员登录端点应答（登录保护/验证码约束下按 4xx 报告） | `--admin-account`/`--admin-password` 或环境变量注入 |
-| **P2 全链** | enforced 域名路由到企业方式 | 企业身份源（见下） |
+| **P0 base surface** | Health of all three services, discovery entry shape, login-method list, initialization state | none |
+| **P1 policy surface** | Admin login endpoint responds (reported as 4xx under login protection / challenge constraints) | `--admin-account` / `--admin-password`, or the matching environment variables |
+| **P2 full chain** | An enforced domain routes to the enterprise method | an enterprise identity source (see below) |
 
-判定闭环：**P0 全过（`p0Closed: true`）= 基础面闭环**；退出码 0=本次执行的检查全过
-（缺前置的 `[SKIP]` 项不计），1=存在未过项，供自动化判定。
+Verdict rules: **all P0 passing (`p0Closed: true`) = base surface closed**. Exit code 0 means
+every check executed in this run passed (items skipped for missing prerequisites do not count),
+1 means something failed — usable directly by automation.
 
-未初始化的新实例也应 P0 全过：此时身份入口应答 `SYSTEM_NOT_INITIALIZED` 契约，
-摘要中 `needsSetup: true`。如需自动化完成初始化，显式加 `--init` 并注入管理员凭据：
+An uninitialized instance must also pass P0: the identity entry answers with the
+`SYSTEM_NOT_INITIALIZED` contract and the summary reports `needsSetup: true`. To initialize
+automatically, add `--init` explicitly and inject administrator credentials:
 
 ```bash
 node deploy/probe.mjs --init --admin-account ... --admin-password ...
 ```
 
-### 全链 SSO（P2，可选，需要企业身份源）
+Other useful flags: `--level p0|p1|p2` to select depth, `--base` / `--portal` / `--admin` to point
+at non-default URLs (defaults `http://127.0.0.1:8084/api`, `http://127.0.0.1:8086`,
+`http://127.0.0.1:8090`, overridable via `MOSAIC_PROBE_BASE`, `MOSAIC_PROBE_PORTAL`,
+`MOSAIC_PROBE_ADMIN_URL`, `MOSAIC_PROBE_ADMIN_ACCOUNT`, `MOSAIC_PROBE_ADMIN_PASSWORD`).
 
-完整链路 `discover → begin → IdP → 回调 → 会话` 需要一个测试 IdP（本仓库开发态用 Keycloak）。
-配好后复用仓库现成探针：
+### Full-chain SSO (P2, optional, needs an enterprise identity source)
+
+The complete `discover → begin → IdP → callback → session` chain requires a test IdP (this
+repository uses Keycloak in its development setup). Once configured, reuse the repository probes:
 
 ```bash
-scripts/auth-sso-probe.sh        # C 端租户 SSO 全链
-scripts/auth-admin-sso-probe.sh  # 管理端 SSO 全链
+scripts/auth-sso-probe.sh        # client-side tenant SSO full chain
+scripts/auth-admin-sso-probe.sh  # admin SSO full chain
 ```
 
-IdP 夹具不属于本部署（Keycloak 编排是独立验收物）；没有 IdP 时 P2 只报告路由形状，不算失败。
+The IdP fixtures are not part of this deployment (the Keycloak orchestration is a separate
+acceptance artifact). Without an IdP, P2 only reports routing shape and does not fail.
 
-## 6. 首次体验动线（手动，约 15 分钟）
+## 7. First-run walkthrough (manual, ~15 minutes)
 
-1. `deploy/stack.sh` 起来 → 看到三服务就绪。
-2. 浏览器开 http://localhost:8090/setup，建管理员（账号/密码/站点名）。
-3. 登录管理后台 → 「身份工作区」三段式：来源 / 登录方式（含发布与策略）/ 应用。
-4. C 端面板 http://localhost:8086 输入邮箱 → 走该邮箱命中的登录方式（当前发布的登录方式在管理端「身份工作区」查看）。
-5. `node deploy/probe.mjs --json` 确认 P0 闭环。
+1. `deploy/stack.sh` — all three services become ready.
+2. Open `http://localhost:8090/setup` in a browser and create the administrator
+   (account / password / site name).
+3. Sign in to the console → the identity workspace in three steps: sources → login methods
+   (publish and policy) → applications.
+4. Open `http://localhost:8086` and enter an email address → it follows the login method that
+   email matches (published methods are visible in the console's identity workspace).
+5. `node deploy/probe.mjs --json` — confirm the P0 verdict.
 
-## 7. 排障
+## 8. Troubleshooting
 
-| 症状 | 处理 |
+| Symptom | Action |
 | --- | --- |
-| `docker: command not found` | 确认 Docker/OrbStack 在跑，PATH 含其安装目录 |
-| 启动超时 | `deploy/stack.sh logs core`；看 `/api/setup/status` 健康码 |
-| 端口被占 | `lsof -nP -iTCP:8084 -iTCP:8086 -iTCP:8090 -sTCP:LISTEN`；改 `.env` 端口后重跑 |
-| 端口被占但占用者是 docker 运行时自身（lsof 指向 OrbStack/Docker Desktop） | 运行时的残留端口转发，宿主内改端口解决不了：重启 docker 运行时（OrbStack：`orbctl restart docker`；Docker Desktop：Restart）再跑 `stack.sh` |
-| 更新没生效 | 确认先 `sync.sh` 再 `stack.sh`；`docker compose -f docker-compose.cms.yml ps` 看镜像创建时间 |
-| 数据想重来 | `docker volume rm mosaic-cms_sqlite-data`（管理员与业务数据一起没了） |
-| 密钥怀疑泄露 | `deploy/stack.sh env` 重建（需 yes 确认，旧密文无法解密） |
+| `docker: command not found` | Make sure Docker/OrbStack is running and its install directory is on `PATH` |
+| Startup timeout | `deploy/stack.sh logs core`; check the `/api/setup/status` health code |
+| Port already in use | `lsof -nP -iTCP:8084 -iTCP:8086 -iTCP:8090 -sTCP:LISTEN`; change the port in `.env` and re-run |
+| Port is held by the docker runtime itself (lsof points at OrbStack/Docker Desktop) | A leftover runtime port forward — changing the host port will not help. Restart the runtime (OrbStack: `orbctl restart docker`; Docker Desktop: Restart) and run `stack.sh` again |
+| Update did not take effect | Run `sync.sh` before `stack.sh`; check image creation time with `docker compose -f docker-compose.cms.yml ps` |
+| Start over with empty data | `docker volume rm mosaic-cms_sqlite-data` (administrator and business data go with it) |
+| A secret may have leaked | `deploy/stack.sh env` to regenerate (requires `yes`; old ciphertext becomes undecryptable) |
 
-## 8. 安全边界（红线）
+## 9. Security boundaries (hard rules)
 
-- `.env` 含密钥：600 权限、不提交仓库、不打印值、不进日志。
-- 服务绑 `127.0.0.1`：不对外暴露；远程/容器层经宿主映射访问（如 OrbStack 的 `host.orb.internal`）。
-- 探针输出只有状态与形状，**不含**密码/令牌/密钥。
-- 探针凭据只经参数或环境变量注入，用完即弃，不落盘；`--init` 会真实创建管理员，只在明确授权时使用。
+- `.env` holds secrets: mode 600, never committed, never printed, never logged.
+- Services bind `127.0.0.1` and are not exposed; remote or container-level access goes through a
+  host mapping (for example OrbStack's `host.orb.internal`).
+- Probe output contains status and shape only — **never** passwords, tokens or keys.
+- Probe credentials are passed as arguments or environment variables, used once and discarded;
+  never written to disk. `--init` really creates an administrator, so use it only with explicit
+  authorization.
 
-## 9. 自动化闭环判定（精确入口）
+## 10. Automation verdict (exact entry points)
 
-判断「能力是否闭环」只需三步，全程无需交互、无需读秘密：
+Deciding "is this capability closed?" takes three steps, fully non-interactive and without reading
+any secret:
 
 ```bash
-cd <仓库根目录>
-deploy/stack.sh                      # ① 确保服务在跑(幂等,增量)
-node deploy/probe.mjs --json         # ② 跑探针,拿机器可读结果
+cd <repo root>
+deploy/stack.sh                      # ① make sure the stack is running (idempotent, incremental)
+node deploy/probe.mjs --json         # ② run the probe, get a machine-readable result
 ```
 
-判定规则（②的 JSON）：
-- `p0Closed: true` 且退出码 0 → **基础面闭环**（服务、发现、方式清单、初始化状态）
-- `needsSetup: true` → 实例尚未初始化，身份入口为 pre-init 契约（属正确形态）
-- `p0Closed: false` → 看 `cases` 里 `pass:false` 的条目，`detail` 给出状态码/形状
-- P1/P2 档需要凭据或 IdP 夹具时记 `skip: true`（控制台 `[SKIP]`）：只报告形状，
-  不计失败、不影响退出码（见第 5 节）
+Judgement rules for the JSON from ②:
 
-报告回来时只带摘要（id/pass/detail），不要带 `.env` 内容、密码或令牌。
+- `p0Closed: true` and exit code 0 → **base surface closed** (services, discovery, method list,
+  initialization state)
+- `needsSetup: true` → the instance is not initialized yet and the identity entry answers with the
+  pre-init contract (a correct shape)
+- `p0Closed: false` → look at `cases` entries with `pass: false`; `detail` carries the status code
+  or shape
+- Prerequisite-dependent checks (credentials or IdP fixtures) are recorded as `skip: true`
+  (console `[SKIP]`): they only report shape, do not count as failures and do not affect the exit
+  code (see section 6)
 
-## 10. 版本与清理
+When reporting back, send only the summary (`id` / `pass` / `detail`) — never `.env` contents,
+passwords or tokens.
+
+## 11. Versions and cleanup
 
 ```bash
-git log --oneline -1           # 代码版本(需 .git;sync.sh 不同步 .git,目标机上看镜像创建时间)
-docker images | grep mosaic    # 镜像版本
-deploy/stack.sh down           # 停用但保留数据
-docker system prune            # 清理无用镜像层(不删数据卷)
+git log --oneline -1           # code version (needs .git; sync.sh does not copy .git — check image age on the target host instead)
+docker images | grep mosaic    # image versions
+deploy/stack.sh down           # stop but keep data
+docker system prune            # reclaim unused image layers (never deletes volumes)
 ```

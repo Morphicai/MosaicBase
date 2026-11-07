@@ -1,6 +1,6 @@
 # 保留的数据库备份模块
 
-完整跨实例备份/恢复按用户决定延期；当前CMS Compose显式设置BACKUP_ENABLED=false。本文解释保留源码，不作为默认SQLite部署的整站恢复操作手册。实际延期边界见[自部署指南](../../../../../docs/SELF_HOSTING.md#5-持久化停止与恢复边界)。
+完整跨实例备份/恢复按用户决定延期；当前CMS Compose显式设置BACKUP_ENABLED=false。本文解释保留源码，不作为默认SQLite部署的整站恢复操作手册。实际延期边界见[自部署指南](../../../../../docs/SELF_HOSTING.md#persistence-stop-and-recovery)。
 
 ## 当前代码边界
 

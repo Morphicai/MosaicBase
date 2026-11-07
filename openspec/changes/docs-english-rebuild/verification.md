@@ -58,4 +58,12 @@ zh-originals 归档约定(1.3):归档路径为 docs/history/ 下的 zh-originals
 
 验收(实际输出):`pnpm check:docs` → ok:true;`node --test scripts/check-docs.test.mjs` → 8/8;`git diff --check` → clean。
 
+### B3 运维与部署(2026-11-07)
+
+改动:12 篇英文重构 — docs/SELF_HOSTING.md、deploy/README.md、docs/ENVIRONMENT.md、docs/STORAGE.md、docs/CACHE.md、docs/INFRASTRUCTURE.md、docs/PORT_ALLOCATION.md、docs/DEPLOY_MANIFEST.md、docs/DEPLOY_DELIVERY.md、docs/RELEASING.md、docs/SECURITY_MODEL.md、docs/SECURITY_FOR_CUSTOMERS.md;中文残留检查 12/12 = 0。另:KEEP-ZH 文件 packages/optimus-api/src/system/database-backup/README.md 只改入链锚点(SELF_HOSTING 英文化后 `#5-持久化停止与恢复边界` → `#persistence-stop-and-recovery`),正文未改写;zh-CN/README.md 指 docs/ENVIRONMENT 的锚点入链随 B1 落盘。
+
+文档-代码漂移修正(以代码为准):deploy/README 补齐 stack.sh 真实子命令(up 默认/build/status/logs/restart/down/doctor/env)与 probe.mjs 的 `--level p0|p1|p2`、`--base/--admin/--portal`、`MOSAIC_PROBE_*`;删除机器私有同步示例(私有 workspace 路径与个人 host,红线);SELF_HOSTING 的 8 个秘密 key 名对 `.env.cms.example`、卷/端口/健康检查对 docker-compose.cms.yml;PORT_ALLOCATION 删除已失效的一次性"破坏性迁移"叙述、曝光列对 config/port-allocation.json 与 docker-compose.prod.yml;ENVIRONMENT 删除不存在的 .codex/config.toml 行、Node/pnpm 下限对 engines;DEPLOY_MANIFEST 字段与正则对 manifest.ts / manifest-diff.ts;STORAGE/CACHE/SELF_HOSTING 移除已停服 Zeabur 内容(B6 归档)与中文锚点片段;默认组合口径(SQLite/local/memory + 数据库认证状态、Redis 可选、不静默降级)与 README/CLAUDE.md 对齐。
+
+验收(实际输出):`pnpm check:docs` → ok:true;`node --test scripts/check-docs.test.mjs` → 8/8;`git diff --check` → clean;12 篇 perl CJK 计数全 0。
+
 

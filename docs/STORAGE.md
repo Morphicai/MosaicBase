@@ -1,138 +1,250 @@
-# 文件存储与对象存储
+# File storage and object storage
 
-默认安装使用`local`，上传文件和缩略图保存在Core的`/data/media`，无需独立对象服务。数据库仍保存在Core的`/data/sqlite`。选择远程存储后，Core仍需自己的数据卷保存SQLite；对象服务使用独立卷或云端私有桶。
+The default install uses `local`: uploads and thumbnails are written to Core's `/data/media`, no
+separate object service required. The database stays in Core's `/data/sqlite`. If you switch to
+remote storage, Core still needs its own data volume for SQLite, while the object service uses its
+own volume or a cloud-private bucket.
 
-## 供应商与配置
+## Providers
 
-连接与文件归属保存在数据库中，可以同时表示多个连接。RustFS、R2、Supabase、AWS S3与TOS复用S3对象驱动；阿里云OSS使用其供应商SDK。每个文件明确记录连接，以及原图/缩略图的实际位置。
+Connections and file ownership live in the database, and several connections can exist at once.
+RustFS, R2, Supabase, AWS S3 and TOS share the S3 object driver; Aliyun OSS uses its vendor SDK.
+Every file records its connection and the real location of the original and its thumbnail.
 
-后台`/storage`集中管理连接、候选配置、上传位置和待处理操作。文件始终属于上传时选定的连接；切换默认不会搬运或重定向历史文件。
+The console's `/storage` page manages connections, candidate configurations, upload locations and
+pending operations in one place. A file always belongs to the connection selected at upload time —
+changing the default never migrates or redirects existing files.
 
-## 在后台接入连接
-
-1. 部署者为Core配置稳定的`MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY`，并把自定义endpoint精确加入`MOSAIC_STORAGE_ALLOWED_ENDPOINTS`后重启。仅使用local时无需配置根密钥。
-2. 使用具有`platform:storage:write`权限的账号进入「存储」，添加连接，填写位置及新凭据。云端桶需预先创建；后台不会创建桶或修改公开策略。
-3. 保存后测试候选配置。测试包含原图/缩略图位置的实际读写和清理；通过后明确应用。单纯保存或测试不会替换当前有效凭据。
-4. 在「上传位置」选择全局默认和按用途的连接。普通媒体、文章图片、站点品牌图与客户端私有媒体可以分别路由；没有设置的用途继承默认位置。
-5. 停止新上传可保留历史读取；停用会使该连接现有文件的新读取失败，需确认影响数量。删除连接要求没有文件、规则、待处理操作或保留中的上传身份依赖。
-
-失败候选保留当前有效配置。并发编辑冲突保留输入，先明确加载最新配置再处理。只有媒体权限的编辑者可继续上传/选择图片，不获得存储管理权限；`platform:storage:read`可只读查看。
-
-| STORAGE_PROVIDER | 服务 | Endpoint | Region | 默认寻址 |
+| `STORAGE_PROVIDER` | Service | Endpoint | Region | Default addressing |
 | --- | --- | --- | --- | --- |
-| local | Core本地文件 | 无 | 无 | 本地目录 |
-| rustfs | 自部署RustFS | http://实际私网hostname:9000 | us-east-1 | path-style |
-| r2 | Cloudflare R2 | https://实际account-id.r2.cloudflarestorage.com | 驱动固定auto | path-style |
-| supabase | Supabase Storage S3 | https://实际project-ref.storage.supabase.co/storage/v1/s3 | 项目实际region | path-style |
-| s3 | AWS S3或其他S3兼容服务 | AWS可省略，由SDK按region生成；其他服务填实际地址 | 实际region | virtual-hosted |
-| tos | 火山引擎TOS | 例如https://tos-s3-cn-beijing.volces.com | 例如cn-beijing | virtual-hosted |
-| aliyun | 阿里云OSS | 使用ALIYUN_OSS_*配置 | OSS实际region | 供应商SDK |
+| `local` | Core's local filesystem | none | none | local directory |
+| `rustfs` | self-hosted RustFS | `http://<private-hostname>:9000` | `us-east-1` | path-style |
+| `r2` | Cloudflare R2 | `https://<account-id>.r2.cloudflarestorage.com` | driver-fixed `auto` | path-style |
+| `supabase` | Supabase Storage S3 | `https://<project-ref>.storage.supabase.co/storage/v1/s3` | the project's real region | path-style |
+| `s3` | AWS S3 or another S3-compatible service | AWS may be omitted (the SDK derives it from the region); other services take their real address | the real region | virtual-hosted |
+| `tos` | Volcano Engine TOS | for example `https://tos-s3-cn-beijing.volces.com` | for example `cn-beijing` | virtual-hosted |
+| `aliyun` | Aliyun OSS | configured with `ALIYUN_OSS_*` | the OSS region | vendor SDK |
 
-Endpoint与region以对应控制台为准，示例里的hostname必须替换。TOS需要**S3兼容入口**；Supabase需要带`/storage/v1/s3`的S3入口。云端生产endpoint使用HTTPS；RustFS在同项目私网内可使用HTTP。
+Endpoints and regions come from the respective console; example hostnames must be replaced. TOS
+requires its **S3-compatible endpoint**; Supabase requires the S3 endpoint that includes
+`/storage/v1/s3`. Use HTTPS for cloud production endpoints — RustFS may use plain HTTP inside a
+private project network.
 
-配置存在不代表云账号已验收。按用户当前决定，四家云服务先交付代码与变量，真实测试桶/凭据验收留到后续。具体范围以[整体状态](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)及[云端待验清单](../openspec/changes/storage-cloud-provider-verification/tasks.md)为准；RustFS本地结果不代替云实测。
+The presence of configuration does not mean a cloud account has been accepted. By current
+decision, the four cloud services ship code and variables first, while real test buckets and
+credentials are verified later: see the
+[overall status table](PUBLIC_BUILD_REQUIREMENTS.md) (Chinese) and the
+[cloud verification backlog](../openspec/changes/storage-cloud-provider-verification/tasks.md).
+Local RustFS results do not substitute for cloud runs.
 
-## S3环境变量
+## Adding a connection in the console
 
-以下变量只用于**空实例首次引导**，不是动态连接的运行时来源。引导后可移除Core的厂商访问密钥；数据库中的加密凭据、独立根密钥和部署允许列表必须保留。也可以先用local完成安装，再通过后台添加远程连接。[无秘密值模板](../deploy/storage/s3.env.example)保留原有数据库、认证状态与站点配置。
+1. Give Core a stable `MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY` and add each custom endpoint exactly
+   to `MOSAIC_STORAGE_ALLOWED_ENDPOINTS`, then restart. Pure `local` needs no root key.
+2. With an account that holds `platform:storage:write`, open **Storage**, add a connection and
+   fill in the location and fresh credentials. Cloud buckets must already exist — the console
+   never creates buckets or changes public bucket policy.
+3. Save, then test the candidate configuration. The test performs real reads, writes and cleanup
+   for both the original and the thumbnail; apply it explicitly once it passes. Saving or testing
+   alone never replaces the active credentials.
+4. Under **Upload locations**, choose the global default and per-purpose connections. Regular
+   media, article images, site brand images and client private media can be routed separately;
+   purposes without a rule inherit the default.
+5. Stopping new uploads keeps existing reads working; disabling a connection makes new reads of its
+   existing files fail, so confirm the affected count first. Deleting a connection requires that no
+   file, rule, pending operation or retained upload identity depends on it.
 
-| 变量 | 含义 |
+A failed candidate keeps the current active configuration. Concurrent-edit conflicts keep your
+input: load the latest configuration explicitly before resolving. Editors with media permission
+can keep uploading and selecting images without gaining storage management rights;
+`platform:storage:read` gives read-only visibility.
+
+## Bootstrap variables (S3)
+
+These variables are used **only to bootstrap an empty instance** — they are not the runtime source
+of truth for dynamic connections. After bootstrap, Core's vendor access keys can be removed; the
+encrypted credentials in the database, the dedicated root key and the deployment allow-list must
+stay. You can also install with `local` first and add a remote connection later in the console. The
+[no-secret template](../deploy/storage/s3.env.example) keeps the existing database, auth state and
+site configuration.
+
+| Variable | Meaning |
 | --- | --- |
-| STORAGE_PROVIDER | 空实例首次引导的provider，默认local；不会覆盖已有数据库策略 |
-| MOSAIC_S3_ENDPOINT | S3 API地址，含协议及必要路径；AWS原生入口可省略 |
-| MOSAIC_S3_REGION | 供应商实际region；RustFS默认us-east-1，R2固定auto |
-| MOSAIC_S3_BUCKET | 已创建的私有桶，同桶保存原图与缩略图 |
-| MOSAIC_S3_ACCESS_KEY_ID | 后端S3访问密钥ID |
-| MOSAIC_S3_SECRET_ACCESS_KEY | 对应后端秘密 |
-| MOSAIC_S3_SESSION_TOKEN | 可选的临时凭据会话令牌 |
-| MOSAIC_S3_FORCE_PATH_STYLE | 可选true/false；按上表默认。Supabase必须为true |
-| MOSAIC_S3_CREATE_BUCKET | 默认false；仅RustFS允许显式设为true，以创建缺失的私有桶 |
+| `STORAGE_PROVIDER` | Bootstrap provider for an empty instance, default `local`; never overrides an existing database policy |
+| `MOSAIC_S3_ENDPOINT` | S3 API address including scheme and any required path; may be omitted for native AWS |
+| `MOSAIC_S3_REGION` | The provider's real region; `us-east-1` by default for RustFS, fixed `auto` for R2 |
+| `MOSAIC_S3_BUCKET` | An existing private bucket; originals and thumbnails share it |
+| `MOSAIC_S3_ACCESS_KEY_ID` | Backend S3 access key ID |
+| `MOSAIC_S3_SECRET_ACCESS_KEY` | The matching backend secret |
+| `MOSAIC_S3_SESSION_TOKEN` | Optional session token for temporary credentials |
+| `MOSAIC_S3_FORCE_PATH_STYLE` | Optional `true`/`false`; follow the table above. Must be `true` for Supabase |
+| `MOSAIC_S3_CREATE_BUCKET` | Default `false`; only RustFS may set it to `true` to create a missing private bucket |
 
-云端桶应预先创建，权限至少覆盖所需桶探测、对象读写/删除与列表。驱动不设置公开ACL或修改桶公开策略，不能将公开桶当作平台媒体授权的替代。
+Create cloud buckets in advance, with permissions covering the bucket probe, object
+read/write/delete and listing. The driver never sets public ACLs or modifies bucket policy, and a
+public bucket is not a substitute for platform media authorization.
 
-Supabase使用Storage设置中生成的**S3访问密钥对**，不是anon/publishable/service_role API key。该S3密钥绕过RLS，只能放在Core；用户权限仍由Mosaic检查。当前接入不包含Supabase原生TUS、浏览器RLS直传或图片变换。[Supabase认证规则](https://supabase.com/docs/guides/storage/s3/authentication)
+Supabase uses the **S3 access key pair** generated in its Storage settings — not the anon /
+publishable / service_role API keys. That S3 key bypasses RLS, so it may only live in Core; user
+permissions are still enforced by Mosaic. The current integration does not include Supabase's
+native TUS, browser-side RLS uploads or image transforms:
+[Supabase S3 authentication](https://supabase.com/docs/guides/storage/s3/authentication).
 
-阿里云OSS继续使用ALIYUN_OSS_REGION、ALIYUN_OSS_ACCESS_KEY_ID、ALIYUN_OSS_ACCESS_KEY_SECRET、ALIYUN_OSS_BUCKET及ALIYUN_OSS_THUMBNAIL_BUCKET，CDN/endpoint为可选；它不使用MOSAIC_S3_*凭据。
+Aliyun OSS keeps using `ALIYUN_OSS_REGION`, `ALIYUN_OSS_ACCESS_KEY_ID`,
+`ALIYUN_OSS_ACCESS_KEY_SECRET`, `ALIYUN_OSS_BUCKET` and `ALIYUN_OSS_THUMBNAIL_BUCKET`, with an
+optional CDN/endpoint; it does not use the `MOSAIC_S3_*` credentials.
 
-## Docker中的RustFS
+## RustFS in Docker
 
-默认[CMS Compose](../docker-compose.cms.yml)默认是三个应用服务，无需Redis。需要自部署对象存储时追加[存储编排](../docker-compose.storage.yml)：
+The default [CMS Compose](../docker-compose.cms.yml) runs three application services and needs no
+Redis. To self-host object storage, add the
+[storage overlay](../docker-compose.storage.yml):
 
 ```sh
-# 先按自部署指南填写基础配置，再填写S3访问密钥对；不使用公共默认口令。
+# Fill in the base configuration from the self-hosting guide first, then an S3 key pair.
+# Never use public default credentials.
 docker compose -f docker-compose.cms.yml -f docker-compose.storage.yml up -d --build
 docker compose -f docker-compose.cms.yml -f docker-compose.storage.yml ps
 ```
 
-存储编排用MOSAIC_S3_ACCESS_KEY_ID/SECRET_ACCESS_KEY初始化RustFS及空实例的Core连接，必须另提供稳定的MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY，编排明确允许`http://rustfs:9000`。首次创建一个私有桶；数据库已有策略时不会用环境覆盖它，可以继续以local或后台选择的连接为默认。原图和缩略图默认同桶，也可在后台创建连接时指定独立缩略图桶。
+The overlay initializes RustFS and the empty-instance Core connection from
+`MOSAIC_S3_ACCESS_KEY_ID` / `MOSAIC_S3_SECRET_ACCESS_KEY`, requires a separate stable
+`MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY`, and explicitly allows `http://rustfs:9000`. It creates one
+private bucket on first start; when the database already holds a policy, the environment never
+overrides it, so `local` or the console-selected connection remains the default. Originals and
+thumbnails share one bucket by default, though a separate thumbnail bucket can be chosen when
+creating a connection in the console.
 
-该叠加文件同时为RustFS服务提供启动凭据，因此保持这两个Compose输入变量；若撤回Core的引导凭据，需要只移除Core侧映射，保留RustFS自己的值。后台轮换客户端凭据不会修改RustFS服务端身份。更多自定义endpoint需在部署叠加文件中扩展允许列表。
+The same overlay also supplies RustFS's own startup credentials, so keep both Compose inputs. If
+you withdraw Core's bootstrap credentials, remove only Core's mapping and keep RustFS's own values;
+rotating client credentials in the console does not change RustFS's server identity. Additional
+custom endpoints must be added to the allow-list in your deployment overlay.
 
-[Dockerfile.rustfs](../Dockerfile.rustfs)固定RustFS 1.0.1，准备空卷权限后以UID10001运行主进程。RustFS的`/data`与Core的`/data`是**两个独立卷**。默认只使用私网API，控制台关闭，不向公网开放对象服务或提供公共读桶。
+[Dockerfile.rustfs](../Dockerfile.rustfs) pins RustFS 1.0.1, prepares permissions on an empty
+volume and runs the main process as UID 10001. RustFS's `/data` and Core's `/data` are **two
+separate volumes**. Only the private-network API is used, the console is disabled, and neither the
+object service nor a public-read bucket is opened to the internet.
 
-停止时保留命名卷，不使用`down -v`。这验证单节点重建后的对象保留，不代表集群HA或跨实例备份恢复。旧开发编排只提供基础数据库/Redis/管理工具，不因默认local而要求RustFS凭据。
+On shutdown, keep the named volumes — never use `down -v`. This proves object retention across a
+single-node rebuild; it says nothing about cluster HA or cross-instance backup. The legacy
+development overlay only provides basic database/Redis/admin tooling and does not require RustFS
+credentials just because storage defaults to `local`.
 
-## Zeabur中的选择
+## Application, SDK and file lifecycle
 
-- 使用local：按[Zeabur指南](ZEABUR.md)部署Core、Portal、Admin即可，Redis按需启用。
-- 使用云存储：仍是这三个服务，先配置Core独立存储根密钥和允许列表，再从后台登记连接；也可用S3变量首次引导，不另部署RustFS。
-- 使用RustFS：增加一个关联同仓库根的服务，选`Dockerfile.rustfs`，首次启动前挂载它自己的`/data`；按照[rustfs.env.example](../deploy/storage/rustfs.env.example)填写变量。Core的S3访问密钥与该服务对应，endpoint使用面板显示的RustFS私网hostname，先等RustFS健康再启动Core。
+Applications keep using the [media API](MEDIA.md) and the
+[existing SDK](SDK.md) — there is no per-cloud browser SDK. An upload returns the platform file
+key plus an API proxy URL; administrators can read their own private files, and anonymous clients
+only read media registered as public together with its thumbnails.
 
-Core启动校验只读SQLite中的策略/媒体存在状态和托管凭据存在状态，不执行迁移或读取秘密。只有需要首次引导时才要求对应厂商变量；已有托管秘密始终要求根密钥。数据库不能读取时明确失败。Portal/Admin不需要存储访问密钥；它们通过Core API访问媒体。
+The new backend keeps upload validation, public/private visibility, MIME and size checks,
+thumbnails, article-reference protection and deletion semantics. Vendor errors and 403s are never
+treated as "file not found"; reads resolve through the registered connection and object location,
+and a provider in the URL takes no part in routing. The generic S3 integration does not claim
+support for every vendor's ACLs, object versioning, lifecycle rules or native direct-upload
+features.
 
-## 业务、SDK与文件生命周期
+Switching provider, bucket or endpoint never migrates files automatically. Existing MinIO
+configuration is no longer supported: an old MinIO data directory is not mounted into RustFS and
+old records are not rewritten. If you still run a MinIO instance, plan object copying,
+metadata/article-reference handling and byte-level verification separately; existing local
+experience data is not cleaned up in this round.
 
-业务继续使用[媒体接口](MEDIA.md)和[现有SDK](SDK.md)，无需按云厂商选择浏览器SDK。上传结果是平台文件key与API代理URL；管理员可读取本人私有文件，匿名只允许读取已登记public的媒体及其缩略图。
+## Connection configuration and stable access
 
-新后端保留上传校验、公开/私有、MIME、字节、缩略图、文章引用保护和删除语义。供应商错误/403不会被当作文件不存在，读取按已登记的连接和对象定位，URL中的provider不参与路由。通用S3接入不宣称支持所有供应商的ACL、对象版本、生命周期管理或原生直传功能。
+The control API is `/api/system/storage` and requires the separate `platform:storage:read` /
+`platform:storage:write` permissions. After creating a connection, test the exact candidate
+revision, then commit the active revision, status, default connection and purpose mapping
+together through `configuration/commit`. A connection's provider, endpoint, region, bucket,
+`rootId` and prefix are immutable — a location change means a new connection. Stale
+`expectedConfigRevision` / `expectedRowRevision` values return 409.
 
-切换provider、桶或endpoint不会自动搬运文件。已有MinIO配置不再支持，也不会把旧MinIO数据目录直接挂给RustFS或自动改写旧记录。若有旧MinIO实例，需要单独规划对象复制、元数据/文章引用与字节核对；本轮不清理现有local体验数据。
+Purposes are fixed to `media`, `article-image`, `site-brand` and `client-media`; entry points and
+permissions are validated server-side, and `business` is only a classification label. The default
+location can be cleared explicitly: with no matching rule, uploads stop — there is no fallback to
+`local`. `draining` stops new uploads, `disabled` rejects new reads of platform objects; bytes
+already issued and signed URLs are not recalled instantly.
 
-## 后续云端验收
+| Deployment constraint | Purpose |
+| --- | --- |
+| `MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY` | Base64 of 32 random bytes: an independent AES-256-GCM storage root key. Not needed for `local`; remote hosted credentials require it and it must stay stable |
+| `MOSAIC_STORAGE_LOCAL_ROOTS` | Optional secret-free JSON mapping `rootId` → absolute directory; when unset, only the `default` root behind `STORAGE_DATA_DIR` exists |
+| `MOSAIC_STORAGE_ALLOWED_ENDPOINTS` | Secret-free JSON array of URLs; custom endpoints from the console must match exactly, and Supabase includes the `/storage/v1/s3` path |
 
-为每个服务准备独立私有测试桶，通过[环境配置](ENVIRONMENT.md)的mx-env界面填写S3变量，密钥不进入Git、对话或浏览器。构建Core后可运行：
+Credentials are written through an authorized POST; read-back exposes only configured state and
+revision identity — never the key. Deployment variables bootstrap an empty instance only; existing
+connections use encrypted snapshots, so changing an environment variable is not an online
+rotation. Inject the root key through a protected environment — see [ENVIRONMENT](ENVIRONMENT.md).
+
+When the database already holds hosted credentials, a missing or wrong storage root key refuses
+Core startup instead of starting an instance that cannot read its objects. A scheduled health
+check updates its timestamp and health projection every five minutes; it never rewrites connection
+state, default locations or purpose rules.
+
+The `.mosaic-storage-root` marker in a `local` root directory is generated when the connection is
+created and confirms that the same dataset is mounted; keep it with the media volume. If the
+marker is missing or does not match, file operations fail explicitly and the directory is never
+re-initialized, while other Core modules keep running. The console accepts neither arbitrary
+paths nor hand-typed root identities.
+
+Public URLs stay at `/api/proxy/file/:fileKey` and never expose the physical bucket or object key.
+Authenticated admin reads use `/api/files/:id/content`, clients use `/api/files/:id/client-content`;
+both support `variant=thumbnail`. Private content checks owner type, realm and user, and responses
+are `no-store`. SDK: [platform-client](../packages/platform-client/README.md).
+
+Pending operations are listed through `GET /api/system/storage/operations` with `storageId`,
+`status`, `page` and `pageSize`, returning `items` / `total` / `page` / `pageSize` / `totalPages`.
+`status=unfinished` queries unfinished items directly, so old failures are not hidden by newer
+successful records. Recovery of a disabled connection stays paused until the connection is
+re-enabled. When an upstream write or delete outcome is unknown, the operation enters `attention`
+— no implicit SDK retry and no silent connection switch.
+
+A confirmed upload identity is retained for at least 24 hours: even if the file is deleted in the
+meantime, deleting the connection cannot destroy the idempotency record. After an explicitly
+cleaned-up failure, the same `uploadId` and request can resend the bytes and still target the
+original connection/revision; media that succeeded and was later deleted by a user is not
+recreated by a resend.
+
+## Converting ownership of existing media
+
+Structural migrations never guess the ownership of old records. Unowned media makes file
+operations report `STORAGE_SETUP_REQUIRED` while other business modules keep running. Configure
+and verify the source connection first, then run from a protected process:
+
+```sh
+# Build Core first and pass the existing database's DATABASE_PROVIDER plus its connection variables.
+# The command loads no .env, runs no migration, seed or Core bootstrap.
+mx-env run --profile deployment -- node packages/optimus-api/scripts/storage-inventory.cjs inventory
+mx-env run --profile deployment -- node packages/optimus-api/scripts/storage-inventory.cjs apply manifest.json --apply
+```
+
+The manifest is an explicit `FileMapping` array defined in
+[storage-inventory.service.ts](../packages/optimus-api/src/system/oss/storage-inventory.service.ts):
+each entry carries `fileId`, the inventoried `recordFingerprint`, `storageId`,
+`ownerKind` / `ownerRealm`, plus the original/thumbnail variant, platform `fileKey`, real
+`objectKey`, `locationKind`, MIME, size and SHA256. Every object is HEAD-checked and byte-verified
+before it is registered in one short transaction; ambiguous platform keys, unknown locations or
+verification mismatches reject the whole batch — no renaming, no partial writes. Original media
+IDs and URLs are preserved.
+
+## Cloud acceptance
+
+Prepare an independent private test bucket per service, enter the S3 variables through the
+mx-env interface described in [ENVIRONMENT](ENVIRONMENT.md) — keys never enter Git, chat or the
+browser. After building Core you can run:
 
 ```sh
 mx-env run --profile storage-r2 -- node scripts/storage-provider-acceptance.mjs
 ```
 
-profile名称是示例，需在自己的mx-env配置中创建。该[验收脚本](../scripts/storage-provider-acceptance.mjs)不创建/删除桶，只在本次随机前缀内上传少量字节，校验实际流读取、签名读取、大小与匿名拒绝，再删除自己创建的对象。脚本不会输出密钥或签名URL；真实应用中的媒体/文章流程另按候选版本验收。
+The profile name is an example — create it in your own mx-env configuration. The
+[acceptance script](../scripts/storage-provider-acceptance.mjs) creates and deletes no buckets: it
+uploads a few bytes under a random prefix for this run, verifies real stream reads, signed reads,
+size and anonymous denial, then removes only the objects it created. It never prints keys or
+signed URLs. Media and article flows in a real application are accepted separately against the
+candidate release.
 
-参考：[RustFS Docker](https://docs.rustfs.com/en/installation/container/docker)、[R2 AWS SDK v3](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-js-v3/)、[Supabase兼容矩阵](https://supabase.com/docs/guides/storage/s3/compatibility)、[TOS S3 SDK](https://docs.volcengine.com/docs/TorchObjectStorage/AccessingTOSUsingAWSS3SDK?lang=zh)。
-
-## 连接配置与稳定访问
-
-控制API位于`/api/system/storage`，要求独立的`platform:storage:read/write`。创建连接后，先测试确切候选修订，再通过`configuration/commit`整体提交活动修订、状态、默认连接与用途映射。连接的provider、endpoint、region、桶、rootId、prefix不可变；位置变化需要新连接。陈旧`expectedConfigRevision/expectedRowRevision`返回409。
-
-用途固定为`media`、`article-image`、`site-brand`与`client-media`，由服务端验证入口和权限；`business`只用于归类。默认位置可明确清空，没有匹配规则时停止上传，不回退到local。`draining`停止新上传，`disabled`拒绝新平台对象读取；已发出的字节和签名URL不承诺即时撤回。
-
-| 部署约束 | 用途 |
-| --- | --- |
-| MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY | Base64编码32随机字节，独立AES-256-GCM存储根密钥；local无需此值，远程托管凭据需要稳定保留 |
-| MOSAIC_STORAGE_LOCAL_ROOTS | 可选无秘密JSON，rootId到绝对目录的映射；未设置时只有STORAGE_DATA_DIR对应的default |
-| MOSAIC_STORAGE_ALLOWED_ENDPOINTS | 无秘密JSON URL数组；后台提供的自定义endpoint必须精确命中，Supabase包含/storage/v1/s3路径 |
-
-凭据通过授权POST写入，回读只提供已配置状态和修订身份；不回显密钥。部署变量仅用于空实例引导，已有连接使用加密快照。更换环境变量不等于在线轮换。根密钥应通过受保护环境注入，见[环境管理](ENVIRONMENT.md)。
-
-数据库已有托管凭据时，缺失或错误的存储根密钥会拒绝Core启动，避免启动一个无法读取已有对象的实例。定时健康检查每5分钟更新检查时间和健康投影，不自动改写连接状态、默认位置或用途规则。
-
-local根目录的`.mosaic-storage-root`由创建连接时自动生成，用于确认挂载的是同一数据集，需随媒体卷一同保留。标记缺失或不匹配时，文件操作明确失败且不重新初始化空目录，Core其他模块仍可运行。后台不接受任意路径或手填根标记身份。
-
-公开URL保持`/api/proxy/file/:fileKey`，不暴露物理bucket/objectKey。管理端认证读取为`/api/files/:id/content`；客户端为`/api/files/:id/client-content`，都支持`variant=thumbnail`。私有内容校验owner类型、realm和用户，响应为no-store。SDK见[platform-client](../packages/platform-client/README.md)。
-
-待处理操作通过`GET /api/system/storage/operations`按`storageId`、`status`、`page/pageSize`查看，返回`items/total/page/pageSize/totalPages`；`status=unfinished`直接查询未完成项，不会因新的完成记录而隐藏旧故障。对已停用连接的恢复保持暂停，恢复连接后再重试。上游写入/删除结果未知时进入attention，不进行隐式SDK重试或自动换连接。
-
-确认完成的上传身份至少保留24小时；期间即使文件已删除，也不能通过删连接丢失幂等记录。失败上传明确清理后，可携带同一uploadId和相同请求重新发送字节，仍固定到原连接/修订；已经成功后由用户删除的媒体不会被重传自动重建。
-
-## 已有媒体的明确归属转换
-
-结构迁移不会猜测旧记录归属。未归属媒体使文件操作报告`STORAGE_SETUP_REQUIRED`，其他业务模块仍能运行。先配置并验证源连接，再用受保护进程运行：
-
-```sh
-# 先构建Core，显式提供已有数据库的DATABASE_PROVIDER及数据库连接变量。
-# 命令不加载.env，不执行迁移、种子或Core引导。
-mx-env run --profile deployment -- node packages/optimus-api/scripts/storage-inventory.cjs inventory
-mx-env run --profile deployment -- node packages/optimus-api/scripts/storage-inventory.cjs apply manifest.json --apply
-```
-
-manifest是显式FileMapping数组，定义见[转换协议](../packages/optimus-api/src/system/oss/storage-inventory.service.ts)：每条包含fileId、盘点得到的recordFingerprint、storageId、ownerKind/ownerRealm，以及原图/缩略图的variant、平台fileKey、实际objectKey、locationKind、MIME、size及SHA256。所有对象先进行HEAD和字节验证，再在一个短事务内登记；同平台键歧义、位置未知或校验不符均拒绝整批，不重命名或部分写入。原媒体id与原URL保留。
+References: [RustFS Docker](https://docs.rustfs.com/en/installation/container/docker),
+[R2 AWS SDK v3](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-js-v3/),
+[Supabase compatibility matrix](https://supabase.com/docs/guides/storage/s3/compatibility),
+[TOS S3 SDK](https://docs.volcengine.com/docs/TorchObjectStorage/AccessingTOSUsingAWSS3SDK?lang=zh).

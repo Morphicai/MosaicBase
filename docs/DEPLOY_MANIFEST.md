@@ -1,82 +1,97 @@
-# mosaic.app.yaml 部署声明规范
+# `mosaic.app.yaml` — deployment manifest contract
 
-应用仓库根目录的 `mosaic.app.yaml` 是人、code agent 与控制面三方共享的仓内声明式部署契约:声明驱动部署参数、域名治理与集成再审批。部署哪个 commit 就用哪个 commit 的声明,可回溯、可 diff。它不管运行配置值、不存秘密、不是 CI 配置。
+`mosaic.app.yaml` at the root of an application repository is the in-repo deployment contract
+shared by humans, code agents and the control plane. It declares deployment parameters, domain
+governance and integration re-approval. The declaration deployed is the one stored with the
+commit — traceable and diffable. It does not hold runtime configuration values, does not store
+secrets and is not CI configuration.
 
-解析实现见 `packages/optimus-api/src/system/deploy/manifest/`;解析按不可信输入严格校验,非法声明以稳定错误(字段路径 + 原因)拒绝。
+The parser lives in `packages/optimus-api/src/system/deploy/manifest/`. It treats the file as
+untrusted input: validation is strict, and an invalid declaration is rejected with stable errors
+(field path + reason).
 
-## 完整示例
+## Complete example
 
 ```yaml
 # mosaic.app.yaml
 name: store-survey
-domains:                       # 按环境声明域名;注册时全实例唯一性预检;
-  prod: survey.example.com     # 未批准的域名变更不下发供应商
+domains:                       # per-environment domains; uniqueness is pre-checked per instance
+  prod: survey.example.com     # an unapproved domain change is never sent to the provider
   staging: [staging.survey.example.com, preview.survey.example.com]
-services:                      # 数组(MVP 恰好 1 个元素;二期多服务 web + worker)
+services:                      # array (exactly 1 element in the MVP; web + worker later)
   - key: web
     source: { type: git, branch: main }
     build: { pack: dockerfile }
     port: 3100
     healthCheck: /healthz
-    volumes:                   # 持久卷:SQLite/上传件的家;删减触发部署前强制确认
+    volumes:                   # persistent volumes: home for SQLite/uploads; removal forces a pre-deploy confirmation
       - { name: data, mount: /app/data }
 env:
-  DATABASE_URL:     { kind: secret, required: true, note: "应用自有 PG 连接串" }
-  INTERNAL_TOKEN:   { kind: generate }       # 部署时自动生成,不需人填
+  DATABASE_URL:     { kind: secret, required: true, note: "the app's own PG connection string" }
+  INTERNAL_TOKEN:   { kind: generate }       # generated at deploy time, nobody fills it in
   SURVEY_PAGE_SIZE: { kind: value, default: "20" }
   OPENAI_API_KEY:   { kind: ref, name: "ai-providers/OPENAI_API_KEY" }
 grants:
   - code: auth:introspect
-    reason: "识别微信登录顾客与门店经理身份"   # 用途说明:审批依据,不能为空
+    reason: "identify WeChat-login shoppers and store managers"   # approval basis; must not be empty
 ```
 
-## 字段语义
+## Field reference
 
-### 顶层
+### Top level
 
-| 字段 | 必填 | 语义 |
+| Field | Required | Meaning |
 | --- | --- | --- |
-| `name` | ✔ | 应用标识,小写字母/数字/连字符 slug,≤64 |
-| `domains` | ✔ | 「环境 → 域名」映射。每环境一个域名或域名数组;环境名与域名都严格校验。部署即暴露:只把已批准的域名声明下发供应商,未批准的变更根本不下发 |
-| `services` | ✔ | 服务数组。**MVP 校验恰好 1 个元素**,两个及以上以「MVP 仅支持单服务」拒绝 |
-| `env` | — | 「变量名 → 条目」映射,env 四态见下 |
-| `grants` | — | 申请的平台能力数组,每项必须带非空 `reason` |
+| `name` | yes | Application identifier: lowercase letters/digits/hyphen slug, ≤ 64 chars |
+| `domains` | yes | Environment → domain map. One domain or an array of domains per environment; environment names and domains are strictly validated. Deployment exposes: only approved domain declarations are sent to the provider — an unapproved change is never sent |
+| `services` | yes | Service array. **The MVP validates exactly 1 element**; two or more are rejected with "single service only" |
+| `env` | no | Variable name → entry map; the four `env` kinds are below |
+| `grants` | no | Array of requested platform capabilities; every entry needs a non-empty `reason` |
 
-未知字段一律拒绝(严格校验,面向不可信输入)。
+Unknown fields are always rejected — the validation is strict because the file is untrusted input.
 
-### services[i]
+### `services[i]`
 
-| 字段 | 必填 | 语义 |
+| Field | Required | Meaning |
 | --- | --- | --- |
-| `key` | ✔ | 服务标识 slug |
-| `source` | ✔ | 来源:`{ type: git, url?, branch? }` / `{ type: git-deploykey, url?, branch? }` / `{ type: image, image }`。GitHub/GitLab 接入后选仓生成 url;通用形态手贴 git URL 或镜像地址。Deploy Key 由平台生成下发,不在声明里出现 |
-| `build` | ✔ | `{ pack }`,pack ∈ nixpacks / railpack / dockerfile / dockercompose / static |
-| `port` | — | 1–65535 整数 |
-| `healthCheck` | — | 以 `/` 开头的健康检查路径 |
-| `volumes` | — | `{ name, mount }` 数组;mount 为绝对路径。**删减持久卷触发部署前强制确认** |
+| `key` | yes | Service identifier slug |
+| `source` | yes | Origin: `{ type: git, url?, branch? }`, `{ type: git-deploykey, url?, branch? }` or `{ type: image, image }`. After a GitHub/GitLab integration you pick a repository and the URL is generated; for the generic form paste a git URL or an image address. The deploy key is generated and issued by the platform and never appears in the declaration |
+| `build` | yes | `{ pack }`, pack ∈ nixpacks / railpack / dockerfile / dockercompose / static |
+| `port` | no | Integer 1–65535 |
+| `healthCheck` | no | Health-check path starting with `/` |
+| `volumes` | no | Array of `{ name, mount }`; `mount` is an absolute path. **Removing a persistent volume forces a confirmation before the deploy** |
 
-### env 四态
+### The four `env` kinds
 
-| kind | 语义 | 允许的附加字段 |
+| kind | Meaning | Additional fields allowed |
 | --- | --- | --- |
-| `secret` | 管理员在平台侧按环境填值(进密钥管理,write-only) | `required`、`note` |
-| `generate` | 部署时自动生成,不需人填 | `note` |
-| `value` | 普通值(可带默认值) | `required`、`default`、`note` |
-| `ref` | 引用密钥管理的「分组/键」,部署时经解析 SPI 只注入被引用的键,不分发同组其它键 | `name`(`分组/键`,必填)、`note` |
+| `secret` | The administrator fills a value per environment on the platform side (goes into secret management, write-only) | `required`, `note` |
+| `generate` | Generated at deploy time; nobody fills it in | `note` |
+| `value` | A plain value (optionally with a default) | `required`, `default`, `note` |
+| `ref` | References a `group/key` in secret management; only the referenced key is injected through the resolution SPI at deploy time — no other key of that group is distributed | `name` (`group/key`, required), `note` |
 
-**声明文件不包含任何秘密明文**:secret 值由管理员在平台密钥管理中按环境维护;声明里出现明文值字段会被严格校验拒绝。MVP 密钥轮换语义 = 改值后触发引用方重新部署生效。
+**The declaration never contains a plaintext secret.** Secret values are maintained per
+environment in the platform's secret management; a plaintext value field in the file is rejected
+by strict validation. MVP secret rotation semantics: changing a value triggers a redeploy of the
+referencing application.
 
-### grants[i]
+### `grants[i]`
 
-| 字段 | 必填 | 语义 |
+| Field | Required | Meaning |
 | --- | --- | --- |
-| `code` | ✔ | 冒号分段的能力码(如 `auth:introspect`) |
-| `reason` | ✔ | 非空用途说明——集成审批的依据,缺了整个声明被拒 |
+| `code` | yes | Colon-separated capability code (for example `auth:introspect`) |
+| `reason` | yes | Non-empty statement of purpose — the basis for integration approval; without it the whole declaration is rejected |
 
-## 声明 diff 与集成再审批
+## Declaration diff and integration re-approval
 
-控制面计算相邻部署间的声明 diff,**仅当 grants 或 domains 声明变化时**,应用 × 环境重新进入待审批;构建、env、volumes 等其它字段变化不触发再审批。
+The control plane computes a declaration diff between adjacent deployments. **Only changes to
+`grants` or `domains`** put the application × environment back into pending approval; changes to
+build, `env`, `volumes` and other fields do not.
 
-- grant 身份 = (code, reason) 全文;用途说明改动视为声明变化(fail-closed,审批依据变了要人再看一眼)。
-- 域名按「环境:域名」全集比对,增、删都触发。
-- 挂起态:grant 增加 → 新增部分未批不生效、已批保持;grant 减少 → 随下一次部署拆线,部署前显式确认。
+- A grant's identity is the full `(code, reason)` text. Editing the purpose statement counts as a
+  declaration change (fail-closed: the approval basis changed, so a human looks again).
+- Domains are compared as the full set of `environment:domain` pairs; additions and removals both
+  trigger.
+- While pending: adding a grant means the new part has no effect until approved while already
+  approved grants keep working; removing a grant takes effect with the next deployment, behind an
+  explicit confirmation.

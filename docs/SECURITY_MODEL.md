@@ -1,57 +1,119 @@
-# 当前安全边界
+# Current security boundaries
 
-本文说明当前实现的身份、授权和部署边界，不承诺所有部署组合或依赖风险均已解决。报告漏洞的方式见根[安全政策](../SECURITY.md)，公开交付前的检查见[发布指南](RELEASING.md)。
+What the current implementation actually guarantees for identity, authorization and deployment —
+not a claim that every deployment combination or dependency risk is solved. Report vulnerabilities
+through the root [security policy](../SECURITY.md); pre-publication checks are in
+[RELEASING](RELEASING.md).
 
-## 入口与身份
+## Entry points and identity
 
-默认 CMS 部署只向浏览器暴露 Portal 与 mosaic-admin，Core、可选Redis和独立业务服务置于内部网络。该边界依赖[实际 Compose](../docker-compose.cms.yml)与部署网络，应用代码不能阻止操作者额外暴露内部端口。
+The default CMS deployment exposes only Portal and mosaic-admin to browsers; Core, optional Redis
+and standalone business services sit on the internal network. That boundary depends on the real
+[Compose file](../docker-compose.cms.yml) and the deployment network — application code cannot
+stop an operator from exposing extra internal ports.
 
-| 调用方 | 当前边界 | 实现或协议 |
+| Caller | Current boundary | Implementation or protocol |
 | --- | --- | --- |
-| 管理员 | 后台通过 BFF/HttpOnly Cookie 处理会话；Core 校验身份与具体操作权限，菜单显隐不能替代服务端授权 | [统一守卫](../packages/optimus-api/src/shared/guards/unified-auth.guard.ts)、[后台说明](../packages/mosaic-admin/README.md) |
-| C 端用户 | 平台验证会话，资源声明自己的项目/目录策略；业务还需校验用户可操作的数据范围 | [认证架构](AUTH_ARCHITECTURE.md)、[AuthSDK](../packages/auth-sdk/README.md) |
-| 独立服务 | 每个 serviceKey 使用派生密钥；接收方验证服务身份、启停状态及需要的 grant | [服务身份](../packages/optimus-api/src/system/auth/service-token.service.ts)、[服务能力守卫](../packages/optimus-api/src/shared/guards/service-grant.guard.ts) |
-| 嵌入管理页 | 服务限定的短期管理身份、实时自省、来源/窗口与握手校验；业务读写权限仍分别检查 | [嵌入协议](../packages/admin-embed/README.md)、[ServerSDK](../packages/server-sdk/README.md) |
-| 匿名访客 | 读取公开配置、已发布内容和公开媒体；草稿预览与私有媒体使用另外的授权路径 | [媒体](MEDIA.md)、[内容发布规范](../openspec/specs/content-publication/spec.md) |
+| Administrator | The console handles sessions through a BFF/HttpOnly cookie; Core verifies identity and the specific operation permission — hiding a menu item is not authorization | [unified auth guard](../packages/optimus-api/src/shared/guards/unified-auth.guard.ts), [admin README](../packages/mosaic-admin/README.md) |
+| Client-side user | The platform verifies the session; resources declare their own project/directory policy, and business code still checks which data the user may act on | [auth architecture](AUTH_ARCHITECTURE.md), [Auth SDK](../packages/auth-sdk/README.md) |
+| Standalone service | Each `serviceKey` uses a derived key; the receiver verifies service identity, enabled state and the required grant | [service identity](../packages/optimus-api/src/system/auth/service-token.service.ts), [service grant guard](../packages/optimus-api/src/shared/guards/service-grant.guard.ts) |
+| Embedded admin page | A service-scoped short-lived admin identity with real-time introspection plus origin/window/handshake checks; business read/write permissions are still checked separately | [embed protocol](../packages/admin-embed/README.md), [Server SDK](../packages/server-sdk/README.md) |
+| Anonymous visitor | Public configuration, published content and public media; draft previews and private media use a separate authorization path | [media](MEDIA.md), [content publication spec](../openspec/specs/content-publication/spec.md) |
 
-未声明权限语义的管理接口默认拒绝；服务能力接口要求明确 grant。Gateway 的路径可达性与目标应用的身份/业务授权是两层检查，不能只做其中一层。失效时限还受具体会话和 SDK 缓存契约影响，不将某个即时回读验收扩称为所有消费者零延迟撤销。
+Admin interfaces with no declared permission semantics deny by default; service capability
+interfaces require an explicit grant. Gateway path reachability and the target application's
+identity/business authorization are two separate checks — one never substitutes for the other.
+Expiry also depends on each session and SDK cache contract: one verified instant read-back is not
+a claim of zero-delay revocation for every consumer.
 
-## 代码和数据隔离
+## Code and data isolation
 
-业务应用持有自己的数据库与迁移，经 SDK/HTTP 使用平台能力。这个约定需要独立数据库凭据、文件权限和内部网络配合；平台不会自动阻止操作者把数据库或主密钥共享给其它应用。
+Business applications own their databases and migrations and consume platform capabilities
+through the SDK/HTTP. That convention needs separate database credentials, file permissions and
+network isolation — the platform does not stop an operator from sharing a database or the master
+key with another application.
 
-公开 Zone 与主站同源，不能作为不可信 JavaScript 的安全沙箱。第三方管理 iframe 的 opaque origin、CSP、握手与短期身份约束见嵌入协议。iframe 隔离不等于任意第三方服务代码可安全运行，也不等于完整 module 微前端已实现。
+The public Zone is same-origin with the main site and is not a security sandbox for untrusted
+JavaScript. The opaque origin, CSP, handshake and short-lived identity constraints for third-party
+admin iframes are specified by the embed protocol. iframe isolation does not mean arbitrary
+third-party service code can run safely, nor that a complete module micro-frontend exists.
 
-只向子应用分发自己的派生身份秘密，不分发平台主密钥。服务目录不存签发该类服务身份的主密钥，但平台数据库仍含用户、会话和加密凭据等敏感数据；不能声称“整个数据库泄露无影响”。
+Only each sub-application's own derived identity secret is distributed — never the platform master
+key. The service catalog holds no master key for issuing such identities, but the platform database
+still contains users, sessions and encrypted credentials: "a full database leak would be harmless"
+is not a claim we make.
 
-## 密钥管理
+## Key management
 
-统一密钥管理（分组 × 键 × 按环境值版本）的值以服务端 AES-256-GCM 加密存储（密钥来自 `AUTH_SECRET_ENCRYPTION_KEY` 环境变量），与身份线凭据同一套 cipher。已知差异写明如下：
+The unified key management store (group × key × per-environment value versions) is encrypted
+server-side with AES-256-GCM (key from the `AUTH_SECRET_ENCRYPTION_KEY` environment variable) —
+the same cipher family as identity credentials. Known differences, stated explicitly:
 
-- **服务端加密，不是端到端加密（E2EE）**：密文与解密能力都在服务器侧，操作者与主密钥可读明文；防拖库靠加密存储与密钥保护环境变量缓解，浏览器端 E2EE（服务端永不见明文）不在承诺范围。
-- **值 write-only**：任何管理 API、界面与审计记录都不回读明文；清单只露名称、环境值状态、轮换时间等元数据。
-- **MVP 轮换语义**：改值即追加新版本（历史保留），已注入运行环境的旧值**不**自动失效——生效靠消费方重新部署（部署控制面 MVP 期手动触发）。泄露场景下须手动触发全部引用方重新部署；自动传播（config-stale）为二期。
-- **引用解析是服务端内部 SPI**：`分组/键` + 环境的解析只在站内服务间发生，不经 HTTP 路由；每次解析（含失败）留审计，不记值。
+- **Server-side encryption, not end-to-end encryption (E2EE):** ciphertext and decryption capability
+  both live on the server; operators with the master key can read plaintext. Database theft is
+  mitigated by encrypted storage plus a protected key environment; browser-side E2EE (the server
+  never sees plaintext) is out of scope.
+- **Values are write-only:** no admin API, UI or audit record reads plaintext back — lists expose
+  only names, per-environment value status, rotation time and similar metadata.
+- **MVP rotation semantics:** changing a value appends a new version (history is kept), but values
+  already injected into running environments do **not** expire automatically — they take effect
+  when the consumer redeploys (manually triggered during the control-plane MVP). In a leak, every
+  referencing consumer must be redeployed by hand; automatic propagation is phase two.
+- **Reference resolution is an internal server-side SPI:** resolving `group/key` + environment
+  happens only between services in the site, never over an HTTP route; every resolution (including
+  failures) is audited without the value.
 
-## 部署控制面
+## Deployment control plane
 
-- **代码源凭据不过供应商的手**：供应商拉私有代码统一走平台生成并下发的 Deploy Key（私钥经供应商密钥库注入，公钥注册到代码宿主）；GitHub App 私钥、GitLab token 等代码源凭据只存密钥管理（write-only），供应商侧配置里不存在这些凭据。
-- **GitHub 权限明细**：Deploy Key 自动下发需要 GitHub App 持有 **Administration:write**（仓库管理密钥）；webhook 注册需要相应管理权限。App 私钥与 webhook secret 在 App 创建阶段回传进密钥管理，不在界面或日志回显。
-- **gitlab.com 免费档限制**：Project/Group Access Token 需要 Premium；免费档主路径是 OAuth application，PAT 兜底——PAT 绑定个人账号，人走权失，组织使用推荐 OAuth（见[部署声明规范](DEPLOY_MANIFEST.md)与代码源接入说明）。
-- **MVP 密钥轮换语义**（同密钥管理节）：Target token / Deploy Key / 代码源凭据轮换 = 密钥管理追加新版本 + 手动触发引用方重新部署生效；自动传播为二期。Target token 轮换为 write-only 操作，任何 API 均不回显。
-- **webhook 验签必执行**：Gitea（HMAC-SHA256）、GitHub（X-Hub-Signature-256）、GitLab（X-Gitlab-Token）三种形态均常数时间比较，无签名/验签失败一律拒绝，不降级放行。
-- **暴露面治理**：部署即暴露，域名是 manifest 按环境声明；注册时全实例唯一性预检，未批准的域名变更不下发供应商，TLS 终止归供应商。集成闸守平台能力（自省/授权/路由），不假装守暴露面。
+- **Code-source credentials never pass through the provider:** the provider pulls private code
+  exclusively through platform-generated deploy keys (the private key is injected via the
+  provider's key vault, the public key registered on the code host). GitHub App private keys,
+  GitLab tokens and other code-source credentials live only in write-only secret management and
+  are absent from provider-side configuration.
+- **GitHub permission detail:** automatic deploy-key issuance requires the GitHub App to hold
+  **Administration:write** (repository management keys); webhook registration needs the matching
+  admin permission. The App private key and webhook secret are handed back into secret management
+  at App creation and never echoed in the UI or logs.
+- **gitlab.com free-tier limits:** project/group access tokens require Premium; the free-tier main
+  path is an OAuth application, with a PAT as fallback. A PAT is bound to a personal account
+  (leave the person, lose the access), so organizations should use OAuth — see the
+  [deployment manifest contract](DEPLOY_MANIFEST.md).
+- **MVP secret rotation semantics (as in key management):** rotating a target token, deploy key or
+  code-source credential means appending a version in secret management plus a manual redeploy of
+  referencing consumers; automatic propagation is phase two. Target-token rotation is write-only —
+  no API ever returns it.
+- **Webhook signature verification is mandatory:** Gitea (HMAC-SHA256), GitHub
+  (X-Hub-Signature-256) and GitLab (X-Gitlab-Token) are all compared in constant time; a missing or
+  invalid signature is always rejected, never downgraded to "allow".
+- **Exposure governance:** deployment exposes the service, and domains are declared per
+  environment in the manifest; uniqueness is pre-checked per instance at registration, unapproved
+  domain changes are never sent to the provider, and TLS terminates at the provider. The
+  integration gate guards platform capability (introspection, authorization, routing) — it does not
+  pretend to guard the exposure surface.
 
-## 部署者需要维护的边界
+## Boundaries the operator maintains
 
-1. 为当前配置生成独立持久秘密，不使用文档中的示例值作为生产凭据；配置规则见[环境指南](ENVIRONMENT.md)。
-2. 生产关闭测试认证绕过，设置真实 origin 和 HTTPS，限制 Core、可选Redis与业务端口的网络访问。
-3. 保持数据库、媒体、认证配置和秘密的访问权限，按实际候选验证升级和容器重建。
-4. 根据最终安装包与镜像复核依赖风险，区分默认可达路径、可选配置和已延期模块；依赖告警不能简单归零或直接等同于可利用漏洞。
-5. 使用测试身份和独立临时数据验证匿名、越权、停用及故障路径，不在已有运营数据上执行破坏性验收。
+1. Generate independent persistent secrets for the current configuration; never use documentation
+   examples as production credentials. Configuration rules: [ENVIRONMENT](ENVIRONMENT.md).
+2. Disable test authentication bypasses in production, set real origins and HTTPS, and restrict
+   network access to Core, optional Redis and business ports.
+3. Keep access control over the database, media, auth configuration and secrets; verify upgrades
+   and container rebuilds against the real candidate.
+4. Re-check dependency risk against the final install package and image, distinguishing default
+   reachable paths, optional configuration and deferred modules — an advisory count is neither
+   zeroed nor automatically equal to an exploitable vulnerability.
+5. Verify anonymous, over-authorization, disabled and failure paths with test identities and
+   separate temporary data; never run destructive acceptance against existing operational data.
 
-## 尚未承诺的能力
+## Capabilities not yet promised
 
-完整跨实例备份恢复、平台主密钥轮换、多实例供应商设置同步、任意第三方代码沙箱、所有云认证/投递与所有数据库/CPU 组合不在当前已验证默认能力中。C 端完整 Zone 用户流程和仓库外应用交付仍按 T16/T17推进。
+Full cross-instance backup/restore, platform master-key rotation, multi-instance provider setting
+sync, an arbitrary third-party code sandbox, all cloud auth/delivery paths and all database/CPU
+combinations are not part of the currently verified default. The full client-side Zone user flow
+and out-of-repository application delivery are tracked as T16/T17.
 
-当前范围与验收依据见[主需求状态表](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)及[认证验收](AUTH_ACCEPTANCE.md)。[早期安全模型](history/auth/designs/SECURITY_MODEL_2026-09-05.md)保留当时攻击树与设计取舍，不作为当前上线或全覆盖保证。
+Current scope and acceptance basis: the
+[overall status table](PUBLIC_BUILD_REQUIREMENTS.md) (Chinese) and
+[AUTH_ACCEPTANCE](AUTH_ACCEPTANCE.md) (Chinese). The
+[early security model](history/auth/designs/SECURITY_MODEL_2026-09-05.md) preserves that point in
+time's attack tree and design trade-offs; it is not a current guarantee.

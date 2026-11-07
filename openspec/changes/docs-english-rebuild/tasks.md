@@ -34,10 +34,10 @@
 
 ## 4. B3 运维与部署
 
-- [ ] 4.1 docs/SELF_HOSTING.md、deploy/README.md 英文重构(命令逐条对 deploy/stack.sh、probe.mjs 核对)。
-- [ ] 4.2 docs/ENVIRONMENT.md、docs/PORT_ALLOCATION.md、docs/DEPLOY_MANIFEST.md、docs/DEPLOY_DELIVERY.md 英文重构(变量只写 key 名与契约)。
-- [ ] 4.3 docs/STORAGE.md、docs/CACHE.md、docs/INFRASTRUCTURE.md 英文重构(默认组合 SQLite/local/memory 与可选组合口径与 CLAUDE.md/README 一致)。
-- [ ] 4.4 docs/RELEASING.md、docs/SECURITY_MODEL.md、docs/SECURITY_FOR_CUSTOMERS.md 英文重构。
+- [x] 4.1 docs/SELF_HOSTING.md、deploy/README.md 英文重构(命令逐条对 deploy/stack.sh、probe.mjs 核对)。
+- [x] 4.2 docs/ENVIRONMENT.md、docs/PORT_ALLOCATION.md、docs/DEPLOY_MANIFEST.md、docs/DEPLOY_DELIVERY.md 英文重构(变量只写 key 名与契约)。
+- [x] 4.3 docs/STORAGE.md、docs/CACHE.md、docs/INFRASTRUCTURE.md 英文重构(默认组合 SQLite/local/memory 与可选组合口径与 CLAUDE.md/README 一致)。
+- [x] 4.4 docs/RELEASING.md、docs/SECURITY_MODEL.md、docs/SECURITY_FOR_CUSTOMERS.md 英文重构。
 - [ ] 4.5 中文原稿归档;验收 + 中文残留检查。
 
 ## 5. B4 开发扩展、示例、包与 Skill

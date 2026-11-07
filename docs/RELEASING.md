@@ -1,39 +1,61 @@
-# 开源准备与版本发布
+# Open-source preparation and version releases
 
-源码可以在明确 alpha 范围和限制的前提下开源，不要求先完成全部路线图；公开源码、提供公网演示和发布可安装版本分别需要自己的验收。整体状态只在[Public Build §9](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)维护，本文定义重复使用的检查流程。
+Source can be published with an explicit alpha scope and limitations — completing the whole
+roadmap first is not a prerequisite. Publishing the source, running a public demo and shipping an
+installable version are three separate acceptances. Overall status is maintained only in the
+[overall status table](PUBLIC_BUILD_REQUIREMENTS.md) (Chinese); this document defines the
+reusable check process.
 
-## 公开源码前
+## Before publishing the source
 
-| 检查 | 完成判据 |
+| Check | Done when |
 | --- | --- |
-| 产品入口 | README说明产品用途、当前功能、默认组合、安装/开发入口和未交付能力，不依赖私有笔记或历史交接 |
-| 安装与使用 | 从有权限获取的干净源码开始，按公开指南构建、Setup、登录、发布内容/真实媒体，并完成适用 API/SDK 读取 |
-| 许可与资产 | Morphix MIT、自有包元数据、第三方组件/字体/图像与容器分发声明一致；保留原第三方许可 |
-| 安全材料 | 对候选源码、Git历史、产物与镜像做脱敏扫描；复核依赖告警及默认运行可达性，记录风险处置与限制 |
-| 安全报告 | 根SECURITY.md提供实际可用的私密报告渠道；维护者配置并验证后再填写，不虚构联系地址 |
-| 文档一致性 | 当前指南、SDK示例和正式规范一致，检查命令通过；历史/调研/旧后台材料有清楚的使用边界 |
-| 反馈与贡献 | Issue模板、贡献规则和问题定位信息可用，不要求上报真实密码、令牌或个人数据 |
+| Product entry | The README explains what the product does, its current features, the default combination, install/development entry points and undelivered capabilities — without relying on private notes or old handover docs |
+| Install and use | Starting from a clean checkout you are entitled to, the public guides build, complete Setup, log in, publish content and real media, and exercise the applicable API/SDK reads |
+| License and assets | Morphix MIT, own package metadata, and third-party component/font/image/container distribution notices are consistent; original third-party licenses are preserved |
+| Security material | The candidate source, Git history, artifacts and images are scrubbed; dependency advisories and default runtime reachability are re-checked, with risk handling and limitations recorded |
+| Security reporting | The root SECURITY.md provides a working private reporting channel — maintainers configure and verify it before filling it in; never invent a contact address |
+| Documentation consistency | Current guides, SDK examples and normative specs agree, and the check commands pass; history/research/legacy-console material has a clear boundary of use |
+| Feedback and contribution | Issue templates, contribution rules and debugging information are usable, and nothing asks reporters to send real passwords, tokens or personal data |
 
-这张表是公开前的判据，不表示每项已经完成。当前仓库可见性、安全渠道、同版验收和分发状态需要维护者以实际目标核对；任何历史测试不能代替本次检查。不要为满足表格而将未执行项补勾。
+This table is the bar before going public; it does not state that each item is already done.
+Repository visibility, the security channel, same-version acceptance and distribution status must
+be checked by maintainers against their actual target, and no historical test substitutes for
+this run. Never tick an unexecuted row just to satisfy the table.
 
-## 准备版本候选
+## Preparing a release candidate
 
-1. 固定候选提交、目标版本和支持矩阵，确认工作区干净；不发布模糊的“最新源码”验收结果。
-2. 安装锁定依赖并构建本轮需要的SDK/应用。按实际行为运行定向测试、SDK共享示例编译和文档检查。
-3. 从同一提交构建Core、Portal、Admin及所选Notes/Redis等可选镜像，核对runtime依赖/许可清单、生产配置、非root卷权限和健康语义。
-4. 使用空卷完成Setup与真实账号密码/计算验证登录、内容/媒体/词条/身份操作，匿名与越权拒绝、保留卷重建；按适用A-01–A-12保留脱敏证据。
-5. 需要公网演示时验证真实域名、TLS、origin、回调和演示数据边界；运营管理账号不公开，依T11只提供后台截图/视频。
-6. 检查本次范围的OpenSpec是否已同步/归档，更新CHANGELOG的实际版本内容，保留所有延期与未验限制。
+1. Pin the candidate commit, target version and support matrix, and confirm a clean working tree.
+   Never publish an acceptance result that refers to a vague "latest source".
+2. Install locked dependencies and build the SDKs and applications this round needs. Run targeted
+   tests, compile the SDK shared examples and run the documentation checks against real behaviour.
+3. Build Core, Portal, Admin and the selected optional images (Notes, Redis, …) from the same
+   commit; review runtime dependency/license lists, production configuration, non-root volume
+   permissions and health semantics.
+4. On empty volumes, complete Setup plus a real account/password and challenge-based login, then
+   content, media, dictionary and identity operations, anonymous and over-authorization denials,
+   and a rebuild with volumes kept — retaining scrubbed evidence for the applicable A-01–A-12.
+5. If a public demo is required, verify real domains, TLS, origins, callbacks and demo-data
+   boundaries. Operations/admin accounts are never public; per T11 only console screenshots or
+   videos are provided.
+6. Confirm the OpenSpec changes in this scope are synced and archived, update CHANGELOG with the
+   real version contents, and keep every deferred and unverified limitation listed.
 
-当前SDK制品来源见[SDK指南](SDK.md)。公共npm发布、跨架构镜像和稳定兼容策略必须实际交付后才能写成支持，不因package.json存在或构建成功自动成立。
+Current SDK artifact sources are described in [SDK](SDK.md). Public npm publishing,
+cross-architecture images and a stability/compatibility policy may only be written as supported
+after they actually ship — a `package.json` entry or a successful build does not establish them.
 
-## 发布及发布后核对
+## Release and post-release checks
 
-经本轮授权后，将Git tag、Release说明、源码归档、镜像标签/摘要、文档和演示版本对应到同一候选。实际发布SDK时核对exports、类型与独立消费者；不能只检查workspace链接。
+With this round's authorization, map the Git tag, release notes, source archive, image tags and
+digests, documentation and demo version onto the same candidate. When SDKs are actually published,
+verify exports, types and an independent consumer — a workspace link is not enough.
 
-发布后从对外入口重新核对下载、镜像拉取、安装文档、报告渠道和版本信息。没有实际发布tag/镜像时，CHANGELOG保持Unreleased，不编造版本历史或安装命令。
+After release, re-verify downloads, image pulls, install docs, the reporting channel and version
+information from the public entry points. Without a real tag or image, CHANGELOG stays at
+Unreleased: never invent version history or install commands.
 
-## 仓库内的常规检查
+## Routine repository checks
 
 ```sh
 pnpm check:docs
@@ -46,4 +68,8 @@ openspec validate --specs --strict
 git diff --check
 ```
 
-这些检查覆盖文档引用、许可元数据、端口约定和正式规范结构，不代替真实安装、认证供应商、媒体字节、依赖可利用性或公网验收。功能检查从[后台清单](public-build/ADMIN_FUNCTION_VERIFICATION.md)、包级README和对应OpenSpec选择。
+These cover documentation references, license metadata, port conventions and normative spec
+structure. They do not replace a real install, auth-provider runs, media byte checks, dependency
+exploitability review or public-network acceptance. Functional checks start from the
+[console checklist](public-build/ADMIN_FUNCTION_VERIFICATION.md) (Chinese), the package-level
+READMEs and the corresponding OpenSpec change.

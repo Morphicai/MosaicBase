@@ -1,35 +1,57 @@
-# 部署控制面:外包仓库交付说明
+# Deployment control plane: delivering a client repository
 
-面向外包团队与甲方交接:业务应用以仓库交付,部署能力由甲方设施上的 Mosaic Base 控制面驱动。仓内协作(PR / Issue / review)在代码托管原生界面完成,不在平台内实现。
+For outsourcing teams handing over to a client: business applications are delivered as
+repositories, while deployment capability is driven by the Mosaic Base control plane on the
+client's infrastructure. Repository collaboration (PRs, issues, review) happens in the code
+host's native UI — it is not implemented inside the platform.
 
-## 甲方设施前提(交付成立的条件)
+## Prerequisites on the client's side (what makes this delivery possible)
 
-1. **从第一天用甲方设施开发部署**——实例级导出不在当前范围,在外包自己服务器上开发、事后迁移不是受支持路径。
-2. 甲方提供:一台运行 Mosaic Base 的主机(CMS Compose,可选 forge profile)、代码仓(甲方 GitHub / GitLab 组织仓,或内置 Gitea 仓)、DNS 把应用域名 A 记录指向该主机、一个部署环境(如 `prod`)。
-3. 甲方有部署权限的联系人代为触发部署(当前无 push 自动部署,二期提供);外包**全程不需要 Mosaic 账号**。
-4. 平台自备份已启用(Mosaic 库 + forge 数据目录定时快照),保证交付资产不随单机故障消失——见 `scripts/platform-backup.sh`。
+1. **Development and deployment use the client's infrastructure from day one.** Instance-level
+   export is out of scope; developing on the contractor's own server and migrating afterwards is
+   not a supported path.
+2. The client provides: a host running Mosaic Base (CMS Compose, optionally with the `forge`
+   profile), a code repository (the client's GitHub/GitLab organization, or the built-in Gitea
+   repository), DNS pointing the application domain's A record at that host, and one deployment
+   environment (for example `prod`).
+3. A client contact with deployment rights triggers the deploy (there is no push-to-deploy yet —
+   it is planned for the second phase). **The contractor needs no Mosaic account at any point.**
+4. Platform self-backup is enabled (scheduled snapshots of the Mosaic database and the forge data
+   directory), so delivery assets do not disappear with a single machine failure — see
+   `scripts/platform-backup.sh`.
 
-## 外包交付物
+## What the contractor delivers
 
-1. 仓库与提交历史(推到甲方代码宿主)。
-2. 仓库根目录的 `mosaic.app.yaml` 声明——规范见[mosaic.app.yaml 部署声明规范](DEPLOY_MANIFEST.md)。声明文件不存任何秘密明文;secret 态的值由甲方管理员在平台密钥管理中按环境填写。
-3. 应用自身持久化数据方案(自有数据库/SQLite + volumes 声明,不依赖平台业务表)。
+1. The repository and its commit history, pushed to the client's code host.
+2. A `mosaic.app.yaml` declaration at the repository root — contract in
+   [mosaic.app.yaml deployment manifest](DEPLOY_MANIFEST.md). The declaration never stores a
+   plaintext secret; `secret`-kind values are filled in per environment by a client administrator
+   in the platform's secret management.
+3. The application's own persistence plan (its own database, or SQLite plus declared volumes) —
+   it must not depend on platform business tables.
 
-## 部署与排错路径(失败摘要)
+## Deploying and debugging (failure summary)
 
-构建失败时,部署记录提供**失败阶段尾部摘要**(非全量日志),典型排错路径:
+When a build fails, the deployment record provides the **tail of the failing stage** (not the full
+log). Typical debugging paths:
 
-| 摘要特征 | 常见原因 | 处理 |
+| Summary signature | Common cause | Action |
 | --- | --- | --- |
-| `npm ERR! code ELIFECYCLE` / 依赖安装报错 | 依赖声明或 lockfile 问题 | 修依赖后重新触发部署 |
-| 构建命令非零退出 | build pack 与项目形态不匹配 | 核对 `build.pack` 声明(dockerfile/nixpacks/static 等) |
-| 启动后健康检查不过 | `healthCheck` 路径或 `port` 声明错误 | 核对服务可达性后重新部署 |
-| 拉代码失败 | Deploy Key 未在代码宿主注册,或仓库地址/分支错误 | 甲方管理员在代码宿主补公钥,核对 `source` 声明 |
+| `npm ERR! code ELIFECYCLE` or a dependency-install error | Broken dependency declaration or lockfile | Fix dependencies and re-trigger the deploy |
+| Build command exits non-zero | The build pack does not match the project shape | Check the declared `build.pack` (dockerfile / nixpacks / static …) |
+| Health check fails after startup | Wrong `healthCheck` path or `port` declaration | Verify service reachability, then redeploy |
+| Source checkout fails | The deploy key is not registered on the code host, or the repository URL/branch is wrong | A client administrator adds the public key on the code host; check the `source` declaration |
 
-完整构建日志、容器运行日志与回滚**深链供应商控制台**(部署即暴露,TLS 归供应商);排错收尾在供应商侧完成,失败摘要只解决「看一眼就知道哪里错了」。
+Full build logs, container logs and rollback are **deep links into the provider console**
+(deployment exposes the service; TLS belongs to the provider). Final troubleshooting happens on
+the provider side — the failure summary only answers "one look and I know where it broke".
 
-## 治理边界(外包视角)
+## Governance boundary (contractor's view)
 
-- 集成审批由甲方管理员执行:应用声明的平台能力(grant)与域名变化才触发再审批,日常迭代不等待审批。
-- 甲方侧授权粒度到「环境 × 应用」(`deploy:{env}:{app}`),外包收失败摘要反馈,不持有平台凭据。
-- 秘密值经平台密钥管理下发(部署时注入),外包不在仓库、聊天或工单中传递生产凭据。
+- Integration approval is performed by client administrators: only changes to declared platform
+  capabilities (grants) and domains re-trigger approval; day-to-day iteration never waits for one.
+- Authorization on the client's side is scoped per `environment × application`
+  (`deploy:{env}:{app}`); the contractor receives failure summaries and holds no platform
+  credentials.
+- Secret values are delivered through platform secret management (injected at deploy time). The
+  contractor never passes production credentials through repositories, chats or tickets.

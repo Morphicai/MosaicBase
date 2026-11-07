@@ -1,30 +1,46 @@
-# 部署者与使用者的安全说明
+# Security notes for deployers and users
 
-Mosaic Base 仍处于首次公开 alpha 准备阶段，没有已发布的稳定支持窗口。本文描述当前默认组合的职责和限制，不将规划功能写成已上线承诺。
+Mosaic Base is still preparing its first public alpha; there is no released support window yet.
+This page describes the responsibilities and limits of the current default combination — planned
+features are never written as shipped promises.
 
-## 平台负责什么
+## What the platform handles
 
-| 范围 | 当前行为 |
+| Area | Current behaviour |
 | --- | --- |
-| 管理访问 | 服务端校验管理员身份、角色与具体操作权限；隐藏菜单不是唯一防线 |
-| 内容与媒体 | 匿名接口只公开已发布内容与公开文件；草稿预览和私有媒体需要授权 |
-| 用户身份 | 平台管理用户和会话，外部供应商提供登录证明，业务仍需检查自己的数据权限 |
-| 服务接入 | 登记服务使用限定身份和能力授权，启停影响 Gateway 访问；嵌入管理使用短期身份 |
-| 数据归属 | 独立应用维护自身数据库与迁移，通过 API/SDK 使用平台能力 |
+| Admin access | The server verifies administrator identity, role and the specific operation permission; a hidden menu is never the only defence |
+| Content and media | Anonymous endpoints expose only published content and public files; draft previews and private media require authorization |
+| User identity | The platform manages users and sessions, external providers supply login assertions, and business code still checks its own data permissions |
+| Service integration | Registered services use scoped identities and capability grants; enable/disable affects Gateway access; embedded admin uses short-lived identities |
+| Data ownership | Standalone applications keep their own databases and migrations and use platform capabilities through the API/SDK |
 
-## 部署者负责什么
+## What the deployer handles
 
-生产环境需要独立秘密、真实 HTTPS/origin、内部端口隔离、数据库/媒体访问权限，以及按所用版本进行升级和风险复核。当前默认安装组合与步骤见[自部署指南](SELF_HOSTING.md)。
+Production needs independent secrets, real HTTPS/origins, internal port isolation, controlled
+access to database and media, and upgrades plus risk review for the version you actually run. The
+default install combination and steps are in [SELF_HOSTING](SELF_HOSTING.md).
 
-公开 Zone 与主站同源；只接入你信任并已审查的应用。管理 iframe 的隔离不能替代对服务代码、网络和数据权限的审查。平台不会自动创建任意业务的隔离数据库，也不保证部署配置错误时仍然隔离。
+The public Zone is same-origin with the main site: only integrate applications you trust and have
+reviewed. iframe isolation never substitutes for reviewing a service's code, network and data
+permissions. The platform does not automatically create an isolated database for arbitrary
+business code, and it does not guarantee isolation when the deployment is misconfigured.
 
-## 使用前需要知道的限制
+## Limits to know before using it
 
-- 完整跨实例备份恢复尚未交付；保留卷重建只能证明相应持久化场景。
-- 云登录、短信/邮件投递和额外数据库/存储组合按实际配置验收，不能从示例或接口存在推断全部可用。
-- 平台不承诺任意第三方代码沙箱、全链路审计覆盖、所有依赖漏洞已解决或所有权限撤销对全部缓存消费者零延迟生效。
-- 合伙人、营销、订单和 AI 翻译等延期业务不属于当前默认开放功能；不把权益发放等早期设计作为当前产品保证。
+- Full cross-instance backup/restore is not delivered; keeping volumes across a rebuild only proves
+  that specific persistence scenario.
+- Cloud login, SMS/email delivery and extra database/storage combinations are accepted per real
+  configuration — do not infer broad availability from an example or the existence of an interface.
+- The platform does not promise an arbitrary third-party code sandbox, full end-to-end audit
+  coverage, that every dependency vulnerability is fixed, or that permission revocation reaches
+  every cached consumer with zero delay.
+- The partner, marketing, order and AI-translation businesses are deferred and not currently open
+  by default; early designs such as benefit issuance are not product guarantees today.
 
-详细实现见[安全边界](SECURITY_MODEL.md)，功能范围见[交付状态](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。报告安全问题请按[安全政策](../SECURITY.md)提供脱敏信息；公开分发前维护者仍需建立并验证私密报告渠道。
+Implementation detail: [SECURITY_MODEL](SECURITY_MODEL.md). Feature scope:
+[overall status table](PUBLIC_BUILD_REQUIREMENTS.md) (Chinese). To report a security issue, follow
+the [security policy](../SECURITY.md) with scrubbed information — maintainers still need to
+establish and verify a private reporting channel before public distribution.
 
-[2026-09-05 的安全说明](history/auth/designs/SECURITY_FOR_CUSTOMERS_2026-09-05.md)保留为历史设计背景，不能用于当前版本的对外承诺。
+The [2026-09-05 security notes](history/auth/designs/SECURITY_FOR_CUSTOMERS_2026-09-05.md) are
+kept as historical design background and must not be used as a promise for the current version.
