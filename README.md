@@ -85,7 +85,9 @@ The first run generates `.env` with independent random secrets (values are never
 
 For production configuration (real domains, managed secrets), raw `docker compose` steps and the
 support matrix, follow the [Self-hosting guide](docs/SELF_HOSTING.md). Day-to-day commands:
-[deploy/README](deploy/README.md).
+[deploy/README](deploy/README.md). The former Zeabur deployment path is retired and
+[frozen as a historical asset](docs/ZEABUR.md); the current self-hosting direction is the
+[iteration direction 2026-10-21](docs/public-build/ITERATION_DIRECTION_20261021.md).
 
 ## Develop & extend
 
@@ -97,6 +99,15 @@ To work on the platform itself you need **Node 22, pnpm 9.15.4 and `mx-env`**
 pnpm install --frozen-lockfile
 pnpm --filter '@mosaic-base/core^...' --filter '@mosaic-base/portal^...' --filter '@mosaic-base/admin^...' build
 pnpm dev:cms             # core + portal + admin in one terminal
+```
+
+Equivalent per-terminal commands:
+
+```sh
+mx-env run --no-global -f packages/optimus-api/.env.local -- pnpm dev:api
+# start the two page services in separate terminals
+mx-env run --no-global -- pnpm dev:next
+mx-env run --no-global -- pnpm dev:admin
 ```
 
 Note: `dev:cms` starts the C-site entry on 8086 only — the full C-site experience (MF composition)
@@ -119,9 +130,18 @@ Task-oriented navigation lives in the [docs index](docs/README.md). Suggested re
 newcomers: [Glossary](docs/GLOSSARY.md) → [Architecture](ARCHITECTURE.md) →
 [Self-hosting](docs/SELF_HOSTING.md) → [deploy toolkit](deploy/README.md).
 
+- [Docs index](docs/README.md): current architecture, interfaces, integration and usage guides.
+- [Architecture](ARCHITECTURE.md) · [Auth architecture](docs/AUTH_ARCHITECTURE.md).
+- [Roadmap](ROADMAP.md) · [Tasks](TASKS.md): open and explicitly deferred work only.
+- [Normative specs](openspec/specs) · [In-flight changes](openspec/changes).
+- [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Releasing](docs/RELEASING.md).
+- [History](docs/history/README.md): dated acceptance records, research and old plans — not
+  current operating instructions.
+
 Developer entry pages are English-first; deep reference docs are currently maintained in
 Simplified Chinese and are being translated progressively — pages state their language and
-last-verified date as translation proceeds.
+last-verified date as translation proceeds. Docs maintenance rules:
+[DOCUMENTATION](docs/DOCUMENTATION.md); run `pnpm check:docs` to validate document references.
 
 ## Status & limitations
 
@@ -134,9 +154,14 @@ last-verified date as translation proceeds.
   businesses, and the full module micro-frontend scope (the standalone Shell/MF composition,
   reference site and Notes user flows are already delivered). Keeping data volumes is not disaster
   recovery.
+- Cloud auth, email/SMS delivery, extra databases/storage and additional CPU platforms are
+  verified per combination, not implied by the default.
 - No pre-seeded admin account and no passwordless login: every instance initializes via `/setup`.
 - Product name is **Mosaic Base** (short **Mosaic**); packages use `@mosaic-base/*`. Directory
-  names are legacy — see [NAMING](docs/NAMING.md) and [BRAND](docs/BRAND.md).
+  names are legacy — see [NAMING](docs/NAMING.md) and [BRAND](docs/BRAND.md). Interfaces are not
+  yet stable: changes update callers, SDK, docs, examples and tests together — see
+  [AGENTS.md](AGENTS.md). Open-source readiness and version release are accepted separately per
+  [RELEASING](docs/RELEASING.md); open work lives in [ROADMAP](ROADMAP.md) and [TASKS](TASKS.md).
 
 ## License
 
