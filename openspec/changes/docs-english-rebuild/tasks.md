@@ -9,17 +9,17 @@
 
 ## 1. B0 基线与归档接线
 
-- [ ] 1.1 复跑基线留底:`pnpm check:docs`(预期 `{"ok":true,…}`)、`node --test scripts/check-docs.test.mjs`(预期全过)、`openspec validate --specs --strict`;记录到本变更 verification.md。
-- [ ] 1.2 F1 修复 docs/history 子模块接线(独立小提交):三面对账(主仓快照 / 工作树 / mosaic-doc HEAD)→ 有漂移先提交进 mosaic-doc → `git rm --cached -r docs/history` 后重新 `git add docs/history` 收敛为 gitlink → 验证 `git ls-tree HEAD:docs` 出现 `160000 commit`、`git submodule status` 输出该行、check:docs 仍绿。
-- [ ] 1.3 确认 zh-originals 归档约定:`docs/history/zh-originals/<原路径>.md`,只增不改。
+- [x] 1.1 复跑基线留底:`pnpm check:docs`(预期 `{"ok":true,…}`)、`node --test scripts/check-docs.test.mjs`(预期全过)、`openspec validate --specs --strict`;记录到本变更 verification.md。
+- [x] 1.2 F1 修复 docs/history 子模块接线(独立小提交):三面对账(主仓快照 / 工作树 / mosaic-doc HEAD)→ 有漂移先提交进 mosaic-doc → `git rm --cached -r docs/history` 后重新 `git add docs/history` 收敛为 gitlink → 验证 `git ls-tree HEAD:docs` 出现 `160000 commit`、`git submodule status` 输出该行、check:docs 仍绿。
+- [x] 1.3 确认 zh-originals 归档约定:`docs/history/zh-originals/<原路径>.md`,只增不改。
 
 ## 2. B1 README 双语落位 + 语言政策
 
-- [ ] 2.1 `git mv README.zh-CN.md zh-CN/README.md`;内容保持"定位速览 + 快速开始 + 开发入口"三节,`#开发入口` 锚点保留;语言切换行改为双语指向——中文页的英文入口指向 `../README.md`,保持 "English / 简体中文" 切换样式。
-- [ ] 2.2 英文 README.md 语言切换行的中文入口改为 `zh-CN/README.md`;`README.zh-CN.md#开发入口` 引用改 `zh-CN/README.md#开发入口`。
-- [ ] 2.3 更新全部入链:以 `rg -n 'README\.zh-CN' -g '!docs/history/**'` 收口(已知 docs/ENVIRONMENT.md、docs/README.md、docs/DOCUMENTATION.md、docs/public-build/EXECUTION_PLAN.md、CLAUDE.md、examples/infra-demo/README.md);scripts/check-docs.mjs:8 roots 清单 `README.zh-CN.md` → `zh-CN/README.md`。
-- [ ] 2.4 docs/DOCUMENTATION.md 语言策略段改写为终态:英文是全部公开文档的规范语言;zh-CN/ 承载中文 README 导览;内部规划文档允许中文(列清单);废除"深层参考文档以简体中文维护、逐步补充英文"临时态。
-- [ ] 2.5 验收:check:docs + check-docs.test 绿;`rg -n 'README\.zh-CN' -g '!docs/history/**'` 零命中(除历史区)。
+- [x] 2.1 `git mv README.zh-CN.md zh-CN/README.md`;内容保持"定位速览 + 快速开始 + 开发入口"三节,`#开发入口` 锚点保留;语言切换行改为双语指向——中文页的英文入口指向 `../README.md`,保持 "English / 简体中文" 切换样式。
+- [x] 2.2 英文 README.md 语言切换行的中文入口改为 `zh-CN/README.md`;`README.zh-CN.md#开发入口` 引用改 `zh-CN/README.md#开发入口`。
+- [x] 2.3 更新全部入链:以 `rg -n 'README\.zh-CN' -g '!docs/history/**'` 收口(已知 docs/ENVIRONMENT.md、docs/README.md、docs/DOCUMENTATION.md、docs/public-build/EXECUTION_PLAN.md、CLAUDE.md、examples/infra-demo/README.md);scripts/check-docs.mjs:8 roots 清单 `README.zh-CN.md` → `zh-CN/README.md`。
+- [x] 2.4 docs/DOCUMENTATION.md 语言策略段改写为终态:英文是全部公开文档的规范语言;zh-CN/ 承载中文 README 导览;内部规划文档允许中文(列清单);废除"深层参考文档以简体中文维护、逐步补充英文"临时态。
+- [x] 2.5 验收:check:docs + check-docs.test 绿;`rg -n 'README\.zh-CN' -g '!docs/history/**'` 零命中(除历史区)。
 
 ## 3. B2 门面与全局文档
 

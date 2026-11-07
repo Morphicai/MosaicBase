@@ -14,7 +14,7 @@ on one shared base.</p>
 <a href="docs/RELEASING.md">Releasing</a>
 </p>
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](zh-CN/README.md)
 
 ![AI-native business platform base — business capability grows as tiles on one shared base](docs/assets/base-tiles.svg)
 
@@ -137,8 +137,8 @@ mx-env run --no-global -- pnpm dev:admin
 
 Note: `dev:cms` starts the C-site entry on 8086 only — the full C-site experience (MF composition)
 additionally needs the reference-site MF setup
-([reference site config (简体中文)](packages/mosaic-site/README.md#配置与启动)).
-Full local setup: [development entry (简体中文)](README.zh-CN.md#开发入口). Then pick your track:
+([reference site config](packages/mosaic-site/README.md#configuration-and-startup)).
+Full local setup: [development entry (简体中文)](zh-CN/README.md#开发入口). Then pick your track:
 
 - **Build a standalone business app** (orders, store, CRM, …) —
   [application integration](docs/APPLICATIONS.md) →
