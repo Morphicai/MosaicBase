@@ -53,7 +53,7 @@ deploy/stack.sh          # 构建 + 启动 + 等到健康 + 打摘要
 3. 机器可读地验证基础面：`node deploy/probe.mjs --json`（P0 全过 = 基础面闭环）。
 
 生产配置（真实域名、受管秘密）、原始 `docker compose` 步骤与支持矩阵见[自部署指南](../docs/SELF_HOSTING.md)；
-日常命令见 [deploy/README](../deploy/README.md)。Zeabur 已停止服务，其[历史部署指南](../docs/ZEABUR.md)
+日常命令见 [deploy/README](../deploy/README.md)。Zeabur 已停止服务，其[历史部署指南](../docs/history/ZEABUR.md)
 冻结存档；当前自托管方向见[迭代方向 2026-10-21](../docs/public-build/ITERATION_DIRECTION_20261021.md)。
 
 ## 开发入口

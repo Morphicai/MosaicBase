@@ -4,7 +4,7 @@ The permission decision core. It collapses "can this person or this service do t
 
 It has zero runtime dependencies and touches no Node built-in module: it runs in a browser and can be installed on its own outside the platform.
 
-> The full design (current state, four viewpoints and the explicit non-goals) is in the [permission model](../../docs/PERMISSION_MODEL.html).
+> The full design (current state, four viewpoints and the explicit non-goals) is in the [permission model](../../docs/PERMISSION_MODEL.md).
 
 ## Permission codes
 

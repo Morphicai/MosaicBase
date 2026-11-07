@@ -88,4 +88,43 @@ F6 合并去重:AUTH_ARCHITECTURE 的"三种登录模式"整节(含流程图)折
 
 验收(实际输出):`pnpm check:docs` → ok:true;`node --test scripts/check-docs.test.mjs` → 8/8;`git diff --check` → clean;22 篇 perl CJK 计数全 0。
 
+### B6 归档与收尾(2026-11-07)
+
+**归档(mosaic-doc 子模块 commit `e3a34ba`,已 push origin/main)**
+
+- `docs/history/zh-originals/`:70 篇 EN-REBUILD 中文原稿,按主仓原路径成文(根目录、docs/、examples/、packages/、.agents/skills/ 各级路径完整保留),只增不改。内容取自主仓基线 `git show`(8aa3f1e/ea913df 的已提交版本),CLAUDE.md 与 AGENTS.md 两篇经 `git show ea913df:` 逐字比对一致。
+- 冻结/被取代素材整篇迁入(迁移前路径 docs/ZEABUR.md、docs/ARCHITECTURE.html、docs/PERMISSION_GUIDE.html、docs/PERMISSION_MODEL.html,现位于 docs/history/ 下同名文件):`docs/history/ZEABUR.md`、`docs/history/ARCHITECTURE.html`(F2 旧品牌图页)、`docs/history/PERMISSION_GUIDE.html`、`docs/history/PERMISSION_MODEL.html`(转 MD 后归档原件)——主仓 `git rm`,子模块新增,原版本语义不变。
+
+**主仓入链改指(KEEP-ZH 文档仅改路径,正文未改写)**:README.md(ZEABUR → docs/history)、docs/README.md(ZEABUR、ARCHITECTURE.html)、ARCHITECTURE.md(拓扑图)、zh-CN/README.md、docs/public-build/EXECUTION_PLAN.md、docs/public-build/ITERATION_DIRECTION_20261021.md(反引号路径)、docs/public-build/tasks/04-admin-workspace.md(PERMISSION_MODEL → 新 MD)、packages/permission/README.md(PERMISSION_MODEL → 新 MD)。docs/PERMISSIONS.md 与 docs/PERMISSION_MODEL.md 已在 B5 建立并被导航引用。
+
+**7.4 语言说明收口**:英文 README 的文档地图段改为终态表述(全部公开文档以英文维护,中文 README 为导览并深链英文正文,内部规划文档保留中文并标 (Chinese)),删除 "deep reference docs … being translated progressively"。
+
+**7.3 全仓中文残留扫描**(git ls-files 的 .md/.html,白名单外):见下"白名单与例外"。超白名单返修 3 处:packages/optimus-cli/GOOGLE_SETUP.md(扫描新发现,处置表未列,按 7.3 返修为英文)、packages/mosaic-site/src/components/oss/README.md(CHECK-ONLY 文件内的中文注记英文化)、docs/GLOSSARY.md 标题 `# Glossary · 术语表` → `# Glossary`(全仓无入链,已 rg 确认)。
+
+**KEEP-ZH 白名单确认(未翻译、未改写)**:docs/public-build/**、docs/PUBLIC_BUILD_REQUIREMENTS.md、docs/PLATFORM_CAPABILITY_REQUIREMENTS.md、docs/AUTH_ACCEPTANCE.md、packages/optimus-ui/**、marketing/partner/order 的 src/business 与遗留说明、packages/optimus-api 的保留模块与 test/README、packages/brand/design/**、openspec/changes|specs 全部;zh-CN/README.md 保留为中文导览。仅有的例外是必要的入链/锚点路径修正(EXECUTION_PLAN、ITERATION_DIRECTION_20261021、04-admin-workspace、database-backup README 等),均为单点路径/锚点替换,正文未改写。
+
+**中文残留白名单外的例外(记录口径)**:被引用锚点必须保持不变(TASKS 18、docs/README 16、ROADMAP 12、README 12 个 CJK,全部是链接进 KEEP-ZH 中文标题的锚点,README 另含语言名"简体中文");界面文案原文(static/loading.html、auth-provider-better-auth-service/public/*.html、order/marketing/partner 的 admin-app 与 public/admin/index.html);代码值示例(packages/client-sdk/README.md 的 JSON 示例"搜索文章…");AGENTS.md birdview 托管块内示例"改前先看图"(逐字保留,红线)。
+
+**批次 commit 清单(主仓 main)**:ea913df0 docs(history) B0/F1 → 4fbf2d91 docs(i18n) B1 → f4eb37b4 docs(en) B2 → 954e1071 docs(en) B3 → e73153de docs(en) B4 → ef8f0c1a docs(en) B5 → 本批 B6。子模块 mosaic-doc:a801443 → e3a34ba。全部 push origin main,无 force push,未动其他分支。
+
+**未做事项与剩余风险**:
+
+1. packages/permission/src/index.ts 第 14 行源码注释仍指向 docs/PERMISSION_MODEL.html(已归档)。"代码零改动"红线内不改,建议后续随手更新注释。
+2. 本变更按批次分批提交与 push,中间 push 时其提交树尚未包含后续批次文件,文档 CI 对该次 push 的结果不代表终态;终态见下方终验。
+3. Quick start 的 clone URL 文档写 `Morphicai/morphixai-cms.git`(README、zh-CN 与界面文案一致),本机 remote 为 `Morphicai/mosica-base.git`(更名重定向);两者未认证均不可访问,无法判定权威值,按"文档内部一致"保持现状未改。
+4. 处置表列出的 `packages/brand/README.md` 在仓库中不存在,未创建(仅 design/mosaic-retained-variants/README.md 存在并已处理)。
+5. design 处置表未覆盖 packages/optimus-cli/GOOGLE_SETUP.md 与 mosaic-site oss README,按任务 7.3"超白名单即返修"处理,超出原表范围,记录在案。
+6. 中文原稿归档按 design 允许的"B6 一次性入库"执行(3.8/4.5/5.8/6.5 同口径),未逐批入库。
+
+**终验(2026-11-07,范围=本变更全部改动 + 子模块 gitlink,实际命令输出)**:
+
+- `pnpm check:docs` → `{"ok":true,"documents":291,"references":1121}`
+- `node --test scripts/check-docs.test.mjs` → tests 8 / pass 8 / fail 0
+- `pnpm check:packages` → `{"ok":true,"packages":38,"unnamedMetadata":1}`
+- `openspec validate --specs --strict` → `Totals: 89 passed, 0 failed (89 items)`
+- `git diff --check` → clean
+- 全仓 CJK 扫描(git ls-files 的 .md/.html,白名单外)→ 12 个文件,全部落在已记录的例外类别:界面文案原文 7 个(static/loading.html、auth-provider-better-auth-service/public/*.html、order/marketing/partner 的 admin-app 与 public/admin/index.html)、指向 KEEP-ZH 中文标题的被引用锚点 4 个(TASKS.md 18、docs/README.md 16、ROADMAP.md 12、README.md 12,README 另含语言名"简体中文")、代码值示例 1 个(packages/client-sdk/README.md 的 JSON 界面文案)。超白名单的 GOOGLE_SETUP.md、oss README、GLOSSARY 标题已返修为 0。
+
+**批次验收汇总(每批提交前均复跑 check:docs / check-docs.test / git diff --check,并跑该批文件的 perl CJK 计数)**:B0 `ea913df0`(check:docs 由 F1 单点失败转 `ok:true,292/1163`)、B1 `4fbf2d91`(295/1174)、B2 `f4eb37b4`、B3 `954e1071`、B4 `e73153de`、B5 `ef8f0c1a`、B6 本批;子模块 mosaic-doc `a801443 → e3a34ba`。全部 push origin main,无 force push,未动 CI、密钥、remote 与 ~/.hermes 配置。
+
 

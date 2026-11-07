@@ -22,7 +22,7 @@ record the difference. Historical records are never current implementation instr
 | Run with no Redis, or add Redis | [Local cache, database auth state and optional Redis](CACHE.md) |
 | Understand deployment and security limits | [Infrastructure support matrix](INFRASTRUCTURE.md) → [security boundaries](SECURITY_MODEL.md) |
 | Hand a repository to a contractor and debug delivery | [Deployment control-plane delivery notes](DEPLOY_DELIVERY.md) |
-| Deploy on Zeabur (service retired — frozen archive, not a reproducible path) | [Services, Dockerfiles, variables, volumes and domains](ZEABUR.md) (Chinese) |
+| Deploy on Zeabur (service retired — frozen archive, not a reproducible path) | [Services, Dockerfiles, variables, volumes and domains](history/ZEABUR.md) (Chinese) |
 
 ### Understand the project
 
@@ -191,7 +191,7 @@ Package-level usage: [Auth SDK](../packages/auth-sdk/README.md),
 - [Permission usage guide](PERMISSIONS.md), [permission technical design](PERMISSION_MODEL.md).
 - [Product to purchase](history/ORDER_PURCHASE_LOOP.md), [Optimus CLI](history/cli/OPTIMUS_CLI_DESIGN.md).
 
-Visual material: [platform topology diagram](ARCHITECTURE.html). The diagram carries its own
+Visual material: [platform topology diagram](history/ARCHITECTURE.html). The diagram carries its own
 version and baseline; results from a historical diagram are never acceptance for today's code.
 Birdview process-review artifacts are archived under [history/birdview](history/birdview/README.md)
 and are not proof of current capability.

@@ -1,7 +1,7 @@
 # Mosaic Base Architecture
 
 > Last updated: 2026-11-07. This document is the written entry point to the architecture as it is
-> implemented today; the visual topology lives in [`docs/ARCHITECTURE.html`](docs/ARCHITECTURE.html)
+> implemented today; the visual topology lives in [`docs/history/ARCHITECTURE.html`](docs/history/ARCHITECTURE.html)
 > and the hand-drawn overview in the [README](README.md). For the current implementation state run
 > `openspec list`. If you are new, start with the [README](README.md) and the
 > [glossary](docs/GLOSSARY.md).

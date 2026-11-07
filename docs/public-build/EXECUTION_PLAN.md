@@ -106,4 +106,4 @@ T16仓库内实施已完成并归档，当前接口以[应用指南](../APPLICAT
 
 AI翻译继续等待Agent基础；完整跨实例备份恢复、合伙人/营销/订单、旧技术命名统一迁移及完整module微前端保持各自延期边界。已有安装沿用本地数据与受保护配置，恢复服务按[开发入口](../../zh-CN/README.md#开发入口)与[环境说明](../ENVIRONMENT.md)，不以重新Setup或重置体验数据作为恢复步骤。
 
-当前部署方向为自托管多供应商（Coolify/Dokploy 优先、部署后置，见[迭代方向2026-10-21](ITERATION_DIRECTION_20261021.md)）：从源码构建并按[自部署指南](../SELF_HOSTING.md)安装；历史 Zeabur 形态已冻结（[ZEABUR](../ZEABUR.md)）。文件与本地检查不代替实际项目、持久卷、认证回调和公网的T11/T12验收。
+当前部署方向为自托管多供应商（Coolify/Dokploy 优先、部署后置，见[迭代方向2026-10-21](ITERATION_DIRECTION_20261021.md)）：从源码构建并按[自部署指南](../SELF_HOSTING.md)安装；历史 Zeabur 形态已冻结（[ZEABUR](../history/ZEABUR.md)）。文件与本地检查不代替实际项目、持久卷、认证回调和公网的T11/T12验收。

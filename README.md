@@ -106,7 +106,7 @@ The first run generates `.env` with independent random secrets (values are never
 For production configuration (real domains, managed secrets), raw `docker compose` steps and the
 support matrix, follow the [Self-hosting guide](docs/SELF_HOSTING.md). Day-to-day commands:
 [deploy/README](deploy/README.md). The former Zeabur deployment path is retired and
-[frozen as a historical asset](docs/ZEABUR.md); the current self-hosting direction is the
+[frozen as a historical asset](docs/history/ZEABUR.md); the current self-hosting direction is the
 [iteration direction 2026-10-21](docs/public-build/ITERATION_DIRECTION_20261021.md).
 
 ## Develop & extend
@@ -164,9 +164,11 @@ newcomers: [Glossary](docs/GLOSSARY.md) → [Architecture](ARCHITECTURE.md) →
 - [History](docs/history/README.md): dated acceptance records, research and old plans — not
   current operating instructions.
 
-English is the canonical documentation language; the Chinese README is a concise guide (quick
-start and development entry) and deep reference docs are currently maintained in Simplified
-Chinese, being translated progressively. Docs maintenance rules:
+English is the canonical documentation language for every public document: this README, the deep
+guides in docs/, the deploy toolkit, examples, package READMEs and the app-development skill are all
+maintained in English. The Chinese README is a concise navigation guide (positioning snapshot, quick
+start, development entry) that deep-links into the English sections; internal planning documents stay
+in Chinese and are marked (Chinese) where this index links to them. Docs maintenance rules:
 [DOCUMENTATION](docs/DOCUMENTATION.md); run `pnpm check:docs` to validate document references.
 
 ## Status & limitations

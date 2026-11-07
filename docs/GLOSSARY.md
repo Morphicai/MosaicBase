@@ -1,4 +1,4 @@
-# Glossary · 术语表
+# Glossary
 
 New to Mosaic Base? These are the terms the docs assume you know. Platform layers and routing
 contracts are defined in [ARCHITECTURE](../ARCHITECTURE.md); naming rules in [NAMING](NAMING.md).
