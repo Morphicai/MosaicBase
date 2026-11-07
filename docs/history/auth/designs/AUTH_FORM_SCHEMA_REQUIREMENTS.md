@@ -2,9 +2,9 @@
 
 日期：2026-10-03
 
-> 本文是早期需求背景稿；正式规范以 [auth-form-schema](../openspec/specs/auth-form-schema/spec.md) 与[三种方式技术方案](AUTH_LOGIN_MODES_DESIGN.md)为准。
+> 本文是早期需求背景稿；正式规范以 [auth-form-schema](../../../../openspec/specs/auth-form-schema/spec.md) 与[三种方式技术方案](../../../AUTH_LOGIN_MODES_DESIGN.md)为准。
 
-> 当前接入方式统一为 form、redirect、custom-ui，见 [三种方式技术方案](AUTH_LOGIN_MODES_DESIGN.md)。本文描述其中默认表单工具，FormSchema 不要求用于自定义 UI。
+> 当前接入方式统一为 form、redirect、custom-ui，见 [三种方式技术方案](../../../AUTH_LOGIN_MODES_DESIGN.md)。本文描述其中默认表单工具，FormSchema 不要求用于自定义 UI。
 
 ## 1. 目标
 
@@ -175,4 +175,4 @@ FormSchema.actions 可声明 `{ key, label, fieldIds?, availableAt? }`，schema 
 
 默认 UI 显示适配器字段 `help` 并关联输入框的可访问描述；适配器的可纠正校验错误用安全 form.notice 返回。错误表单只保留仍存在的非敏感输入，密码和 OTP 清除。字段格式和国家区号要求由适配器决定，平台不自动推断。
 
-Supabase SMS OTP 的发送／重发／错误重试、真实平台 Cookie 会话、CLI 持久化与手机号归属冲突验收见 [手机号技术文档](AUTH_SUPABASE_PHONE_OTP.md)。检查来源只读取公开 settings，不发送短信；真实短信接收无需 Admin Secret Key。
+Supabase SMS OTP 的发送／重发／错误重试、真实平台 Cookie 会话、CLI 持久化与手机号归属冲突验收见 [手机号技术文档](../../../AUTH_SUPABASE_PHONE_OTP.md)。检查来源只读取公开 settings，不发送短信；真实短信接收无需 Admin Secret Key。

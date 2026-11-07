@@ -131,7 +131,7 @@ form 字段、规则、动作与步骤由适配器提供；Challenge 是可选�
 
 标准 OIDC 采用固定 issuer、PKCE/state/nonce 与签名核验；远程凭据证明按部署信任和独立签名准入，不要求所有 IdP 实现平台私有流程。
 
-接口与安全生命周期见 [三模式协议](AUTH_LOGIN_MODES_DESIGN.md)、[FormSchema](AUTH_FORM_SCHEMA_REQUIREMENTS.md)、[插件协议](AUTH_PROVIDER_EXTENSION_PROTOCOL.md)。
+接口与安全生命周期见 [三模式协议](AUTH_LOGIN_MODES_DESIGN.md)、[FormSchema](history/auth/designs/AUTH_FORM_SCHEMA_REQUIREMENTS.md)、[插件协议](AUTH_PROVIDER_EXTENSION_PROTOCOL.md)。
 
 ## 统一链事务状态机
 

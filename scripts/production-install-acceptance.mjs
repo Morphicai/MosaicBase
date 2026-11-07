@@ -726,7 +726,7 @@ try {
                 storage: storageProof ? 'local + current RustFS image, two connections and three buckets' : 'local',
                 testBypass: false,
                 debugConnections,
-                ingress: 'Two local HTTPS origins through isolated reverse proxies and a test-only trusted certificate; not a public Zeabur deployment',
+                ingress: 'Two local HTTPS origins through isolated reverse proxies and a test-only trusted certificate; not a public managed-platform deployment',
                 withNotes: !!state.withNotes,
                 externalApplications: externalProof?.evidence || null,
                 reusedPlatformImages: state.reusedPlatformImages || null,

@@ -48,7 +48,7 @@
     "dev:admin": "pnpm --filter @mosaic-base/admin dev",
     "check:admin-ui": "node scripts/check-admin-ui.mjs",
     "check:packages": "node scripts/check-package-names.mjs",
-    "check:zeabur": "node scripts/zeabur-dockerfiles.mjs && node --test scripts/zeabur-deployment.test.mjs"
+    "check:deploy-files": "node scripts/gen-dockerfiles.mjs && node --test scripts/deploy-files.test.mjs"
   },
   "devDependencies": {
     "@infisical/sdk": "^4.0.4",

@@ -1,4 +1,4 @@
-name: Zeabur deployment files
+name: Deployment files
 
 on:
   pull_request:
@@ -19,9 +19,9 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 9.15.4
-      # zeabur-deployment.test.mjs 以 packages/optimus-api 为根 require
+      # deploy-files.test.mjs 以 packages/optimus-api 为根 require
       # better-sqlite3（84c23cc 起的 read-only preflight 用例），干净环境
       # 必须先安装依赖，否则 MODULE_NOT_FOUND。
       - run: pnpm install --frozen-lockfile
-      - run: node scripts/zeabur-dockerfiles.mjs
-      - run: node --test scripts/zeabur-deployment.test.mjs
+      - run: node scripts/gen-dockerfiles.mjs
+      - run: node --test scripts/deploy-files.test.mjs

@@ -43,7 +43,7 @@ Retired clients reject requests and ignore late results. Their state/config acce
 
 `await subscribeChallenge(transactionId, listener, { onError })` returns a cancellation function. Cancel when switching methods or unmounting; `dispose()` cancels all subscriptions. Status only describes progress. For display-only QR/device approval, complete with empty values after confirmed; the server independently verifies proof and sets this client's platform cookies. OTP completes with its adapter-owned input fields. Keep the private transaction ID separate from any public QR payload.
 
-The real supplier password flow and the generic OTP/QR test-adapter flows have separate evidence. See [requirements and acceptance](../../docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md).
+The real supplier password flow and the generic OTP/QR test-adapter flows have separate evidence. See [requirements and acceptance](../../docs/history/auth/designs/AUTH_FORM_SCHEMA_REQUIREMENTS.md).
 
 
 ## Supplier-owned UI handoff

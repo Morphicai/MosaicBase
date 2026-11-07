@@ -28,4 +28,4 @@
 
 暂停不删除发布关系。取消发布停止该项目的新登录并保留既有会话；停止并结束会话是明确的撤销动作。删除来源需确认没有真实身份/账号/会话依赖。
 
-输入型方法由现有 FormSchema/三模式协议实现；Supabase 邮箱密码和手机 OTP 已有 Driver，匿名 Runtime 仍未实现。交互与组件见 [三种模式](AUTH_LOGIN_MODES_DESIGN.md)、[UI 展示](AUTH_UI_PRESENTATION.md)，操作细节见 [后台配置](AUTH_ADMIN_CONFIGURATION_DESIGN.md)。
+输入型方法由现有 FormSchema/三模式协议实现；Supabase 邮箱密码和手机 OTP 已有 Driver，匿名 Runtime 仍未实现。交互与组件见 [三种模式](AUTH_LOGIN_MODES_DESIGN.md)、[UI 展示](AUTH_UI_PRESENTATION.md)，操作细节见 [后台配置](history/auth/designs/AUTH_ADMIN_CONFIGURATION_DESIGN.md)。

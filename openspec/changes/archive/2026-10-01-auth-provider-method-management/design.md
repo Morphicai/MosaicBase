@@ -28,4 +28,4 @@ SQLite/MySQL 同 QueryRunner 迁移，在 SQLite/MySQL 验证统一结构变更�
 
 ## 已确认的后台流程
 
-采用 [后台配置方案](../../../../docs/AUTH_ADMIN_CONFIGURATION_DESIGN.md)：认证来源→方式与验证→项目发布。统一来源创建与编辑，补显示名称和 provider 表单描述，移除重复旧后台入口。来源导入与 Realm 发布分离，提供可复制稳定 key；状态使用中文原因而非原始 reasonCode。
+采用 [后台配置方案](../../../../docs/history/auth/designs/AUTH_ADMIN_CONFIGURATION_DESIGN.md)：认证来源→方式与验证→项目发布。统一来源创建与编辑，补显示名称和 provider 表单描述，移除重复旧后台入口。来源导入与 Realm 发布分离，提供可复制稳定 key；状态使用中文原因而非原始 reasonCode。

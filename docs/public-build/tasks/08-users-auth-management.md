@@ -29,7 +29,7 @@
 ## 5. 现有实现与说明
 
 - [认证架构](../../AUTH_ARCHITECTURE.md)。
-- [后台认证配置](../../AUTH_ADMIN_CONFIGURATION_DESIGN.md)。
+- [后台认证配置](../../history/auth/designs/AUTH_ADMIN_CONFIGURATION_DESIGN.md)。
 - [管理组件协议](../../AUTH_PROVIDER_ADMIN_COMPONENTS.md)。
 - [Auth SDK](../../../packages/auth-sdk/README.md)。
 - [Auth UI](../../../packages/auth-ui/README.md)。

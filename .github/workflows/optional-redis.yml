@@ -28,4 +28,4 @@ jobs:
           src/system/client-auth/__tests__/auth-state-store.spec.ts
           src/system/client-auth/__tests__/client-session.service.spec.ts
           src/system/cache/__tests__/cache.module.spec.ts
-      - run: pnpm check:zeabur
+      - run: pnpm check:deploy-files

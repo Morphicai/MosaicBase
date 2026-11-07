@@ -36,7 +36,7 @@
 ## 本轮验收状态（2026-10-03）
 
 - 已复现并修复 Portal 从用户名切到 Supabase 邮箱时不渲染表单：真实页面截图 `.dev/auth-acceptance/form-ui/email-switch-fixed.png`。
-- 后端定向测试、Contract、SDK、CLI、浏览器 fixture 和 SSR renderer 验收通过；详见 `docs/AUTH_FORM_SCHEMA_REQUIREMENTS.md` 的验收记录。
+- 后端定向测试、Contract、SDK、CLI、浏览器 fixture 和 SSR renderer 验收通过；详见 `docs/history/auth/designs/AUTH_FORM_SCHEMA_REQUIREMENTS.md` 的验收记录。
 - 当前仍没有真实 Supabase phone OTP、短信厂商、扫码或设备审批 Driver。本变更完成通用协议、状态读取、UI 本地二维码与扩展点，并以测试适配器验证；不表示这些外部产品已经接通。
 - 无数据库迁移或旧测试数据回填；没有修改供应商凭据、管理员密码或清理已有账号。
 

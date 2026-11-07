@@ -1,3 +1,9 @@
+> **仓库说明**：本仓库是 Mosaic Base 的**归档库**，以 git submodule 形式挂载在主仓库
+> `docs/history` 路径（[morphixai-cms](https://github.com/Morphicai/morphixai-cms)）。
+> 下方索引中的相对链接在主仓挂载视角下有效；在本仓库单独浏览时仅作历史追溯。
+
+---
+
 # 历史文档索引
 
 此处保存验收事实、研究/评审、旧进度和被替代计划。它们不能作为当前接口、配置步骤或完成状态的依据；当前入口见 [文档导航](../README.md)。

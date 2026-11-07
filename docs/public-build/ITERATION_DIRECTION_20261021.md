@@ -4,7 +4,7 @@
 
 ## 部署相关决策
 
-1. **Zeabur 已停止服务**,不再是任何环境的目标平台;`deploy/zeabur/`、`docs/ZEABUR.md`、`scripts/zeabur-*.mjs`、CI `zeabur-deployment.yml` 与 `check:zeabur` 冻结为历史资产,物理清理随部署供应商变更一并处理。Zeabur 相关历史验收保留为时点证据,不代表当前可复现部署。
+1. **Zeabur 已停止服务**,不再是任何环境的目标平台;`docs/ZEABUR.md` 保留为历史指南;原 `deploy/zeabur/`、`scripts/zeabur-*.mjs`、CI `zeabur-deployment.yml` 与 `check:zeabur` 已于 2026-11-07 物理清理并中性化改名(`deploy/entrypoint/`、`scripts/gen-dockerfiles.mjs`、CI `deployment-files.yml`、`check:deploy-files`),现役构建/运行工具与 Zeabur 解绑。Zeabur 相关历史验收保留为时点证据,不代表当前可复现部署。
 2. **OpenZeabur 仅为学习研究材料**,不是选型结果,也不是自有项目;2026-10-20 稿中将其作为集成对象的描述作废。
 3. **部署平台按多供应商抽象设计**,复用存储多连接(T18)骨架:驱动接口 + 连接登记 + 管控后台动态配置(先测试候选修订、再整体提交,CAS 防陈旧)。Mosaic Base 持有 Project/Environment/Release/Deployment 引用模型,供应商侧只保存执行所需数据;集成通过公开 API 完成,不共享数据库。
 4. **内置供应商顺序:Coolify 优先(已有实例可直接对接),Dokploy 第二**(其 tRPC API 形态用于验证抽象的供应商包容性)。

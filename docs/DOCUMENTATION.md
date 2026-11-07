@@ -11,13 +11,15 @@
 | 正在执行的变更 | openspec/changes 下非 archive 目录 | proposal/design/specs/tasks；真实未完成项保持未勾 |
 | 跨模块待办和延期事项 | TASKS | 仅索引，详细清单复用对应变更 |
 | 完成交付记录 | openspec/changes/archive | 同步正式规范后归档 |
-| 验收、研究、评审及历史进度 | docs/history | 标记日期、范围和当前替代入口 |
+| 验收、研究、评审及历史进度 | docs/history（[mosaic-doc](https://github.com/Morphicai/mosaic-doc) 子模块） | 只增不改：沉淀后不回改内容；新归档进子模块并提交推送后更新主仓 gitlink |
 | 已替代/停止的未完计划 | docs/history/retired-changes | 保留原勾选，不称为全部完成，不自动同步旧 delta |
 | 早期工具实施计划 | docs/history/legacy-specs | 保留原任务勾选和元数据，当前执行使用OpenSpec |
 | 旧后台源码旁的说明 | packages/optimus-ui | 只解释保留代码；显式标注旧后台范围，不作为当前默认功能/样式/部署指南 |
 | 品牌设计研究 | packages/brand/design | 冻结的探索素材，当前品牌约定只在docs/BRAND维护 |
 
 ROADMAP 描述阶段、依赖和目标；TASKS 只保留当前问题及索引。完成记录写入归档，避免多个地方重复维护进度。
+
+归档库约定：`docs/history` 是 [mosaic-doc](https://github.com/Morphicai/mosaic-doc) 的 git submodule（私有）。克隆后跑文档检查前先 `git submodule update --init`；归档沉淀只进子模块、不进主仓工作树。
 
 语言策略：开发者入口（README、术语表、任务导航）英文优先；深层参考文档当前以简体中文维护，逐步补充英文。README 两版逐节对应、内容等量互译：一版改动即同步另一版，不允许出现「一边有、一边没有」的事实；不把同主题的两份不同内容当作语言版本。翻译滞后时在页面标注语言与最后核对日期，不静默机翻。
 

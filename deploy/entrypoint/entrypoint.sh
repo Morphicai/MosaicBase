@@ -2,7 +2,7 @@
 set -eu
 role="$1"
 shift
-node /usr/local/lib/mosaic-zeabur/check-env.mjs "$role"
+node /usr/local/lib/mosaic-entry/check-env.mjs "$role"
 
 if [ "$role" = core ] || [ "$role" = notes ]; then
     if [ "$(id -u)" = 0 ]; then

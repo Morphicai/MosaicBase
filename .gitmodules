@@ -1,0 +1,3 @@
+[submodule "docs/history"]
+	path = docs/history
+	url = https://github.com/Morphicai/mosaic-doc.git

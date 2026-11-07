@@ -1,6 +1,6 @@
 # 在Zeabur部署Mosaic Base(已冻结)
 
-**Zeabur已停止服务,本文与`deploy/zeabur/`、`scripts/zeabur-*.mjs`自2026-10-21起冻结为历史资产,不代表可复现的部署路径;物理清理随部署供应商变更处理。** 当前部署方向见[迭代方向2026-10-21](public-build/ITERATION_DIRECTION_20261021.md),可用安装方式见[自部署指南](SELF_HOSTING.md)。
+**Zeabur已停止服务,本文自2026-10-21起冻结为历史资产,不代表可复现的部署路径。原`deploy/zeabur/`、`scripts/zeabur-*.mjs`等工具已于2026-11-07物理清理并中性化改名(现`deploy/entrypoint/`、`scripts/gen-dockerfiles.mjs`),与Zeabur解绑后仍为现役构建/运行工具。** 当前部署方向见[迭代方向2026-10-21](public-build/ITERATION_DIRECTION_20261021.md),可用安装方式见[自部署指南](SELF_HOSTING.md)。
 
 当前 Shell/MF 参考站点需先在后台登记分端模块/应用映射与 owner 服务授权，再配置 Portal 的派生服务身份；新组合的自动登记、镜像网络与干净安装验收属于 P6，尚未完成。源码运行步骤见[参考站点](../packages/mosaic-site/README.md)。
 
@@ -65,9 +65,9 @@ MOSAIC_PORTAL_PUBLIC_URL=https://site.example.com
 
 三个不含秘密值的模板可逐项照填到面板；不要提交填写后的副本，也不要将真实值放进Issue、截图或日志。平台变量引用使用`${VARIABLE}`，已由其它服务暴露的变量以面板实际名称为准。[变量及引用规则](https://zeabur.com/docs/en-US/deploy/config/environment-variables)
 
-- Core：[core.env.example](../deploy/zeabur/core.env.example)。
-- Portal：[portal.env.example](../deploy/zeabur/portal.env.example)。
-- Admin：[admin.env.example](../deploy/zeabur/admin.env.example)。
+- Core：[core.env.example](../deploy/entrypoint/core.env.example)。
+- Portal：[portal.env.example](../deploy/entrypoint/portal.env.example)。
+- Admin：[admin.env.example](../deploy/entrypoint/admin.env.example)。
 
 模板中的尖括号必须替换成实际hostname/域名，空秘密必须在面板生成/填写；不能原样粘贴后视为配置完成。不要把必需秘密放进Dockerfile的ARG或构建命令。
 
@@ -116,7 +116,7 @@ mx-env run --no-global -- node deploy/runtime/export-identity.mjs mosaic-site "$
 
 ### 可选独立 Notes
 
-需要用户业务示例时增加第四个Git服务，选择`Dockerfile.notes`，使用[Notes变量模板](../deploy/zeabur/notes.env.example)，首次启动前挂载自己的`/data`卷，不配置公网域名。Core增加`MOSAIC_NOTES_BASE_URL=http://实际Notes私网hostname:8186`后重启，会初次登记Notes Zone、管理入口及双端业务MF。为`mosaic-notes`按上述方式另派生专属身份，填写Notes的`MOSAIC_NOTES_IDENTITY_SECRET`；Portal不获得此值。
+需要用户业务示例时增加第四个Git服务，选择`Dockerfile.notes`，使用[Notes变量模板](../deploy/entrypoint/notes.env.example)，首次启动前挂载自己的`/data`卷，不配置公网域名。Core增加`MOSAIC_NOTES_BASE_URL=http://实际Notes私网hostname:8186`后重启，会初次登记Notes Zone、管理入口及双端业务MF。为`mosaic-notes`按上述方式另派生专属身份，填写Notes的`MOSAIC_NOTES_IDENTITY_SECRET`；Portal不获得此值。
 
 访问仍使用原来的两个公网入口：C端`/notes`、`/notes/mine`和后台`/embed/mosaic-notes-admin`。后台发布C端认证来源后再体验私有CRUD。数据属于Notes卷；停用服务不会清理记录。该参考使用Node22实验SQLite的单进程模式，不承诺多实例扩容。
 

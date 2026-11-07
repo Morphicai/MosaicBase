@@ -5,8 +5,8 @@ import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
-import { zeaburDockerfile, roles } from './zeabur-dockerfiles.mjs';
-import { configurationIssues, storageMetadata } from '../deploy/zeabur/check-env.mjs';
+import { generateDockerfile, roles } from './gen-dockerfiles.mjs';
+import { configurationIssues, storageMetadata } from '../deploy/entrypoint/check-env.mjs';
 
 const secret = 'synthetic-runtime-only-secret-value-1234567890';
 const valid = () => ({
@@ -29,24 +29,24 @@ const valid = () => ({
 test('selected Dockerfiles preserve canonical stages and expose only their application', () => {
   const source = readFileSync('Dockerfile', 'utf8');
   for (const role of roles) {
-    const generated = zeaburDockerfile(source, role);
+    const generated = generateDockerfile(source, role);
     assert.equal(readFileSync('Dockerfile.' + role, 'utf8'), generated);
     assert.equal([...generated.matchAll(/^EXPOSE /gm)].length, 1);
     assert.match(generated, new RegExp('EXPOSE ' + { core: 8084, portal: 8086, admin: 8090, notes: 8186 }[role]));
-    assert(generated.includes(`ENTRYPOINT ["/usr/local/bin/mosaic-zeabur", "${role}"]`));
+    assert(generated.includes(`ENTRYPOINT ["/usr/local/bin/mosaic-entry", "${role}"]`));
     for (const other of roles.filter(name => name !== role)) assert(!generated.includes('FROM runtime-base AS ' + other));
     assert(!/^ARG .*SECRET/m.test(generated));
   }
 });
 
 test('unknown role or incomplete canonical source fails rather than silently choosing Admin', () => {
-  assert.throws(() => zeaburDockerfile('', 'portal'), /stage missing/);
-  assert.throws(() => zeaburDockerfile('', 'other'), /Unknown/);
+  assert.throws(() => generateDockerfile('', 'portal'), /stage missing/);
+  assert.throws(() => generateDockerfile('', 'other'), /Unknown/);
 });
 
 test('dashboard templates accept completed placeholders and provider-issued Redis passwords', () => {
   for (const role of roles) {
-    const template = readFileSync(`deploy/zeabur/${role}.env.example`, 'utf8');
+    const template = readFileSync(`deploy/entrypoint/${role}.env.example`, 'utf8');
     const env = Object.fromEntries(template.split('\n').filter(line => line && !line.startsWith('#')).map(line => {
       const split = line.indexOf('=');
       const key = line.slice(0, split), value = line.slice(split + 1);
@@ -111,7 +111,7 @@ test('read-only preflight detects fresh, conversion and managed SQLite states an
       db.exec("CREATE TABLE op_storage_policy (id TEXT PRIMARY KEY); INSERT INTO op_storage_policy VALUES ('main'); CREATE TABLE op_storage_credential (id TEXT PRIMARY KEY); INSERT INTO op_storage_credential VALUES ('synthetic')");
       assert.deepEqual(inspect(), { bootstrap: false, managedCredentials: true });
     } finally { db.close(); }
-    const installed = resolve(directory, 'check-env.mjs'); copyFileSync(resolve('deploy/zeabur/check-env.mjs'), installed);
+    const installed = resolve(directory, 'check-env.mjs'); copyFileSync(resolve('deploy/entrypoint/check-env.mjs'), installed);
     const result = spawnSync(process.execPath, ['--input-type=module', '-e', `import { storageMetadata } from ${JSON.stringify(new URL('file://' + installed).href)}; console.log(JSON.stringify(storageMetadata(process.env)))`], { cwd: resolve('packages/optimus-api'), env, encoding: 'utf8' });
     assert.equal(result.status, 0); assert.deepEqual(JSON.parse(result.stdout), { bootstrap: false, managedCredentials: true });
     writeFileSync(path, 'invalid SQLite file');
@@ -134,16 +134,16 @@ test('missing secrets, unsafe origin and altered data profile are explicit key-o
 
 test('CLI failure exits nonzero without leaking supplied environment values', () => {
   const env = valid(); delete env.MOSAIC_PREVIEW_SECRET;
-  const result = spawnSync(process.execPath, [resolve('deploy/zeabur/check-env.mjs'), 'admin'], { env, encoding: 'utf8' });
+  const result = spawnSync(process.execPath, [resolve('deploy/entrypoint/check-env.mjs'), 'admin'], { env, encoding: 'utf8' });
   assert.equal(result.status, 1);
   assert(result.stderr.includes('MOSAIC_PREVIEW_SECRET'));
   assert(!result.stderr.includes(secret));
-  assert.equal(spawnSync(process.execPath, [resolve('deploy/zeabur/check-env.mjs'), 'admin'], { env: valid() }).status, 0);
+  assert.equal(spawnSync(process.execPath, [resolve('deploy/entrypoint/check-env.mjs'), 'admin'], { env: valid() }).status, 0);
 });
 
 test('entrypoint is valid shell and preserves exec with an explicit privilege drop', () => {
-  assert.equal(spawnSync('sh', ['-n', 'deploy/zeabur/entrypoint.sh']).status, 0);
-  const source = readFileSync('deploy/zeabur/entrypoint.sh', 'utf8');
+  assert.equal(spawnSync('sh', ['-n', 'deploy/entrypoint/entrypoint.sh']).status, 0);
+  const source = readFileSync('deploy/entrypoint/entrypoint.sh', 'utf8');
   assert(source.includes('exec su-exec node'));
   assert(source.includes('export APP_PORT="$PORT"'));
   assert(!source.includes('chown -R'));
