@@ -1,7 +1,7 @@
 # Auth 整体架构 Review：需求、覆盖和交付缺口
 
 > 2026-09-30；只读审查与设计整理，没有实现新能力或执行真实供应商验收。
-> 基准提交 `e6e7991f40584d3f5fa22c9cee97ff4179d56c95`；[当前事实图](../../../../.birdview/auth-current-20260928.html)与[目标架构图](../../../../.birdview/auth-multi-provider-target.html)分别阅读。
+> 基准提交 `e6e7991f40584d3f5fa22c9cee97ff4179d56c95`；[当前事实图](../../birdview/auth-current-20260928.html)与[目标架构图](../../birdview/auth-multi-provider-target.html)分别阅读。
 > 本文保留实施前评审基点；之后的协议/Better Auth 路线修订与基础代码状态见 [采纳记录](AUTH_BROKER_REVIEW_RESPONSE_2026-09-30.md)。旧私有 flow/scoped Adapter 建议已被替代。
 > 当前有效方案：[Auth Broker 最终架构](../designs/AUTH_BROKER_FINAL_DESIGN.md)。
 

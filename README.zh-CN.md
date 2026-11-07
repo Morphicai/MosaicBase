@@ -1,5 +1,7 @@
 # Mosaic Base
 
+<p align="center"><img src="packages/brand/assets/mosaic-base-mark.svg" alt="Mosaic Base logo" width="140"></p>
+
 [English](README.md) · **简体中文**
 
 可自部署的应用平台，带内置 CMS：管理后台、C 端入口、认证与权限、服务目录和 API Gateway。
@@ -59,6 +61,31 @@ Mosaic Base 把成熟分层组合在同一个契约之后，而不是交付一�
 成熟基础设施被有意放在 Provider/Adapter 边界之后——CMS 形态参考 Directus/Payload，基础能力
 参考 Appwrite/Supabase，应用 Manifest 与授权参考 Saleor/Shopify，Gateway 概念参考 Kong/APISIX，
 身份协议参考 Keycloak。
+
+## 标识与设计理念
+
+![Mosaic Base 标识](packages/brand/assets/mosaic-base-mark.svg)
+
+主标识为 **A：三块俯视图——上方两块模块（宽度约 6:4）落在一块完整横向底座上**
+（底座占图形高度 37.5%）。模块组合呼应 **Mosaic**——业务应用如拼块可替换、可拼装；
+底座呼应 **Base**——统一的平台基座。图形直接表达产品承诺：**业务能力像马赛克拼块一样
+生长在公共基座上**。
+
+```mermaid
+flowchart TB
+  subgraph tiles["Mosaic · 拼块即业务应用"]
+    T1["CMS(内置)"]
+    T2["Notes 示例 / 你的应用"]
+  end
+  subgraph base["Base · 共享平台基座"]
+    B["身份 · 权限 · 内容 · 媒体 · 多语言<br/>服务目录 · Gateway · 存储"]
+  end
+  tiles --- base
+```
+
+- 图形是产品隐喻，**不**对应运行时架构层数——运行时分层为 L0/L1/L2，见[平台架构](ARCHITECTURE.md)。
+- 主色 `#7973E8`；单色印刷用黑/白变体。几何与全部资产（SVG/PNG/ICO、字标）由品牌包唯一生成，
+  完整规范见[品牌](docs/BRAND.md)。
 
 ## 快速开始——跑起来
 

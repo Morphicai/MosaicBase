@@ -2,7 +2,7 @@
 
 ## Context
 
-服务目录、探测、manifest/install、Gateway状态/回滚、事件和MF控制面已经存在；本变更改善任务组织而非再实现治理。读取依赖以[总方案](../../../docs/public-build/BUSINESS_IMPROVEMENT_PLAN.md)和前序T17真实应用为基线。
+服务目录、探测、manifest/install、Gateway状态/回滚、事件和MF控制面已经存在；本变更改善任务组织而非再实现治理。读取依赖以[总方案](../../../docs/history/research/BUSINESS_IMPROVEMENT_PLAN_2026-10-19.md)和前序T17真实应用为基线。
 
 ## Goals / Non-Goals
 

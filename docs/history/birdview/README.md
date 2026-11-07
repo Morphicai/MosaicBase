@@ -41,7 +41,7 @@
 在当前项目的 Agent 会话中显式调用 Birdview；例如：
 
 ```text
-$birdview 复用 .birdview/architecture-auth-current-20260928.json，
+$birdview 复用 docs/history/birdview/architecture-auth-current-20260928.json，
 对照当前源码核对 C 端 Auth 架构和约束，更新预览；不改产品代码。
 ```
 
@@ -70,14 +70,14 @@ Skill 位于本机 `~/.agents/skills/birdview`，当前为 v0.3.1；仓库只保
 
 ```sh
 node ~/.agents/skills/birdview/scripts/validate.mjs \
-  .birdview/architecture-auth-session-race-plan.json \
-  .birdview/activity-auth-session-race-plan.jsonl --authoring
+  docs/history/birdview/architecture-auth-session-race-plan.json \
+  docs/history/birdview/activity-auth-session-race-plan.jsonl --authoring
 
 node ~/.agents/skills/birdview/scripts/render.mjs \
-  .birdview/architecture-auth-session-race-plan.json \
-  .birdview/auth-session-race-plan.html \
-  .birdview/activity-auth-session-race-plan.jsonl \
-  --constraints .birdview/constraints.auth-session-race-plan.reviewed.json \
+  docs/history/birdview/architecture-auth-session-race-plan.json \
+  docs/history/birdview/auth-session-race-plan.html \
+  docs/history/birdview/activity-auth-session-race-plan.jsonl \
+  --constraints docs/history/birdview/constraints.auth-session-race-plan.reviewed.json \
   --repo "$PWD"
 ```
 

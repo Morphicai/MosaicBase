@@ -5,7 +5,7 @@ import { readFileSync, existsSync, statSync } from 'node:fs';
 import { dirname, resolve, relative, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const roots = new Set(['README.md', 'README.zh-CN.md', 'ARCHITECTURE.md', 'ROADMAP.md', 'TASKS.md', 'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md', '.birdview/README.md']);
+const roots = new Set(['README.md', 'README.zh-CN.md', 'ARCHITECTURE.md', 'ROADMAP.md', 'TASKS.md', 'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md', 'docs/history/birdview/README.md']);
 export function isMaintained(file) {
   if (file.startsWith('docs/history/') || file.startsWith('openspec/changes/archive/') || file.startsWith('packages/brand/design/')) return false;
   if (file.endsWith('.html')) return file.startsWith('docs/');
@@ -53,7 +53,7 @@ export function checkDocumentation(root) {
     for (const match of body.matchAll(/\[[^\]\n]*\]\((<[^>]+>|[^)\n]+)\)/g)) check(file, match[1]);
     for (const match of body.matchAll(/^\s*\[[^\]\n]+\]:\s*(<[^>]+>|\S+)/gm)) check(file, match[1]);
     for (const match of body.matchAll(/<(?:a|img|link|script|source)\b[^>]*?\b(?:href|src)=["']([^"']+)["']/gi)) check(file, match[1].replaceAll('&amp;', '&'));
-    for (const match of source.matchAll(/`((?:docs|openspec|\.birdview)\/[^`\n]+)`/g)) {
+    for (const match of source.matchAll(/`((?:docs|openspec)\/[^`\n]+)`/g)) {
       if (/\s/.test(match[1])) continue;
       check(file, match[1], true);
     }

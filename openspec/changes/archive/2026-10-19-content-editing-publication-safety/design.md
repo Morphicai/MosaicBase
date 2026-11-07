@@ -2,7 +2,7 @@
 
 ## Context
 
-基准与证据见[总方案](../../../../docs/public-build/BUSINESS_IMPROVEMENT_PLAN.md#2-调研结论)。现有currentVersionId/publishedVersionId已经隔离草稿和公开内容；新增能力应保留这条链路。当前版本PATCH、版本创建/恢复/切换、文章保存/发布/撤下/删除/定时设置是同一文章状态的潜在写方，不能只修改编辑器按钮。
+基准与证据见[总方案](../../../../docs/history/research/BUSINESS_IMPROVEMENT_PLAN_2026-10-19.md#2-调研结论)。现有currentVersionId/publishedVersionId已经隔离草稿和公开内容；新增能力应保留这条链路。当前版本PATCH、版本创建/恢复/切换、文章保存/发布/撤下/删除/定时设置是同一文章状态的潜在写方，不能只修改编辑器按钮。
 
 ## Goals / Non-Goals
 

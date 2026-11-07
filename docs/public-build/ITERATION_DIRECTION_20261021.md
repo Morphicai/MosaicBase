@@ -1,6 +1,6 @@
 # Mosaic Base 迭代方向(2026-10-21)
 
-状态:**已决策方向,实施按优先级清单推进**。本文在[2026-10-20 会议输入](ITERATION_DIRECTION_20261020.md)基础上记录 2026-10-21 的产品决策;当前能力与进度仍以[首个 Public Build 需求与整体任务进度](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)为准。
+状态:**已决策方向,实施按优先级清单推进**。本文在[2026-10-20 会议输入（已归档）](../history/research/ITERATION_DIRECTION_20261020.md)基础上记录 2026-10-21 的产品决策;当前能力与进度仍以[首个 Public Build 需求与整体任务进度](../PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)为准。
 
 ## 部署相关决策
 

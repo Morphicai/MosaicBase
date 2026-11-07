@@ -15,7 +15,7 @@
 4. **别名在 Domain 内唯一**：正式绑定的邮箱、手机号、用户名按 `(domain, kind, normalized-value)` 唯一指向一个 `userId`，不含 Connection。同一账号可绑定多个不同的已验证邮箱；一个人可持有多个邮箱或多个账号，平台不判断自然人唯一性。待验证值不占正式登录别名。手机号是当前登录别名，号码换主时短信 OTP 单因素无法证明仍是原持有人。
 5. **会话与业务授权**：平台自行签发携带 Realm／Domain／认证方式的会话；浏览器只持有平台 Cookie。两个 Realm 共享账号并不自动授权访问彼此的专属业务资源，资源要显式校验可接受的 Realm／Domain 和认证强度。
 
-数据表关系、一个用户的示例记录及多个 Realm 的可选拓扑见[账号标识技术设计](../../../AUTH_ACCOUNT_IDENTIFIER_MODEL.md)；模块与数据流见[可交互目标架构图](../../../../.birdview/auth-multi-provider-target.html)。
+数据表关系、一个用户的示例记录及多个 Realm 的可选拓扑见[账号标识技术设计](../../../AUTH_ACCOUNT_IDENTIFIER_MODEL.md)；模块与数据流见[可交互目标架构图](../../birdview/auth-multi-provider-target.html)。
 
 ## 1. 目的与要求回顾
 
@@ -274,5 +274,5 @@ Auth0 的登录 Application 是否启用了某 Connection，应使用[专用 Con
 
 ## 可视化架构图
 
-- [多供应商 Auth 目标架构图](../../../../.birdview/auth-multi-provider-target.html)：Birdview 可交互页面，虚线与问号表示规划路径或未验收上游；点击节点或连线可查看仓库证据与设计依据。
-- [当前 Auth 事实图](../../../../.birdview/auth-current-20260928.html)：已实现模块的独立快照；目标图不代表这些新路径已经交付。
+- [多供应商 Auth 目标架构图](../../birdview/auth-multi-provider-target.html)：Birdview 可交互页面，虚线与问号表示规划路径或未验收上游；点击节点或连线可查看仓库证据与设计依据。
+- [当前 Auth 事实图](../../birdview/auth-current-20260928.html)：已实现模块的独立快照；目标图不代表这些新路径已经交付。

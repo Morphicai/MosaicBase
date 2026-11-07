@@ -1,5 +1,7 @@
 # Mosaic Base
 
+<p align="center"><img src="packages/brand/assets/mosaic-base-mark.svg" alt="Mosaic Base logo" width="140"></p>
+
 **English** · [简体中文](README.zh-CN.md)
 
 Self-hostable application platform with a built-in CMS: admin console, user-facing site,
@@ -64,6 +66,33 @@ Mosaic Base composes proven layers behind one contract instead of shipping one n
 Mature infrastructure is deliberately kept behind Provider/Adapter boundaries — CMS patterns from
 Directus/Payload, base capabilities from Appwrite/Supabase, app manifests & grants from
 Saleor/Shopify, gateway concepts from Kong/APISIX, identity protocols from Keycloak.
+
+## Logo & design
+
+![Mosaic Base mark](packages/brand/assets/mosaic-base-mark.svg)
+
+The mark is a **three-piece top view — two modules (widths ≈ 6:4) resting on one full-width base**
+(base height = 37.5% of the figure). The modules speak for **Mosaic** — business apps as
+interchangeable tiles; the base speaks for **Base** — one shared platform foundation. The figure
+states the product promise directly: **business capability grows as tiles on a common base**.
+
+```mermaid
+flowchart TB
+  subgraph tiles["Mosaic · business apps as tiles"]
+    T1["CMS (built-in)"]
+    T2["Notes example / your apps"]
+  end
+  subgraph base["Base · shared platform foundation"]
+    B["identity · permissions · content · media · i18n<br/>service catalog · Gateway · storage"]
+  end
+  tiles --- base
+```
+
+- The graphic is the product metaphor, **not** a runtime architecture diagram — runtime layers are
+  L0/L1/L2, see [Architecture](ARCHITECTURE.md).
+- Primary color `#7973E8`; black/white variants for mono print. Geometry and all assets
+  (SVG/PNG/ICO, wordmark) are single-sourced from the brand package — full spec in
+  [BRAND](docs/BRAND.md).
 
 ## Quick start — run it
 

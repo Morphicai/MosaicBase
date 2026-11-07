@@ -74,7 +74,7 @@
 
 - [首个 Public Build 需求与整体任务进度](PUBLIC_BUILD_REQUIREMENTS.md)：首版范围、验收主场景与唯一总进度表，区分实现、模块验收和候选发布。
 - [迭代方向（2026-10-21）](public-build/ITERATION_DIRECTION_20261021.md)：Zeabur停服后的自托管多供应商部署决策、部署后置顺序、OOS管理端SSO优先与当前优先级清单；已决策方向。
-- [迭代方向（2026-10-20）](public-build/ITERATION_DIRECTION_20261020.md)：Public Build 收口、向庄业务、OOS/SSO、部署供应商盘点与长期软件生产方向；会议输入，其中 OpenZeabur 集成描述已被 2026-10-21 稿作废。
+- [迭代方向（2026-10-20，已归档）](history/research/ITERATION_DIRECTION_20261020.md)：会议输入与调研稿，OpenZeabur 描述已被 2026-10-21 稿作废；仅作历史追溯。
 - [后台实现与验证清单](public-build/ADMIN_FUNCTION_VERIFICATION.md)：真实工作区实现了什么，哪些是浏览器/API/fixture证据，哪些未验证或未实现。
 - [业务改进方案与调研（已归档）](history/research/BUSINESS_IMPROVEMENT_PLAN_2026-10-19.md)：内容安全、配置/导入、T17外部交付、管理会话及应用运维的五份实施Spec及顺序；A–E 已闭环，保留调研与取舍记录。
 - [执行计划](public-build/EXECUTION_PLAN.md)：从现在到公开发布要做什么、按什么顺序、哪些需要人决定。
@@ -132,7 +132,7 @@
 - [权限使用说明](PERMISSION_GUIDE.html)、[权限技术设计](PERMISSION_MODEL.html)。
 - [商品到购买](ORDER_PURCHASE_LOOP.md)、[Optimus CLI](history/cli/OPTIMUS_CLI_DESIGN.md)。
 
-可视化资料：[平台结构图](ARCHITECTURE.html)、[Birdview 索引](../.birdview/README.md)。图与活动记录有自己的版本及基准，不能把历史图的检查结果当作今天代码的验收。
+可视化资料：[平台结构图](ARCHITECTURE.html)。图有自己的版本及基准，不能把历史图的检查结果当作今天代码的验收。Birdview 过程评审产物已归档至 [history/birdview](history/birdview/README.md)，不作为当前能力证明。
 
 - [后台界面与组件审计](public-build/ADMIN_UI_COMPONENT_AUDIT.md)：中英文覆盖、标准控件、表格留白与检查命令。
 - [开源与版本发布](RELEASING.md)：公开源码、候选构建、公网演示与发布资产分别验收。

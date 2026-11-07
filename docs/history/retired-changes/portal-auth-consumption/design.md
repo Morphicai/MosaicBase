@@ -5,7 +5,7 @@
 Auth API 已提供 Realm method discovery、begin/complete、内置密码注册、session refresh 与统一
 Profile View。Portal 仍有已删除旧端点调用，`auth-ui` 直接调用旧登录 URL；
 `@optimus/client-sdk` 的 Auth 面与业务 SDK 同包。当前 C 端 Auth 地图见
-`.birdview/architecture.json`，它只描述已实现事实，本设计中新增的包和接口尚未实现。
+`docs/history/birdview/architecture.json`，它只描述已实现事实，本设计中新增的包和接口尚未实现。
 
 ## Goals / Non-Goals
 

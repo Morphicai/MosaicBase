@@ -28,4 +28,4 @@
 
 词条/站点/Federation模型、BFF、shadcn表单、I18nSDK、安装种子和仓库脚本；不扩展数据库/云供应商支持声明。
 
-调研依据、顺序与非目标见[总方案](../../../../docs/public-build/BUSINESS_IMPROVEMENT_PLAN.md)。本变更仅完成方案准备；实现与验收任务保持未勾选。
+调研依据、顺序与非目标见[总方案](../../../../docs/history/research/BUSINESS_IMPROVEMENT_PLAN_2026-10-19.md)。本变更仅完成方案准备；实现与验收任务保持未勾选。

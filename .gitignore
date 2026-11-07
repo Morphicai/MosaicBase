@@ -144,3 +144,6 @@ temp/
 skills-lock.json
 
 ormlogs.log
+
+# Local Infisical CLI workspace pointer (machine-specific).
+.infisical.json

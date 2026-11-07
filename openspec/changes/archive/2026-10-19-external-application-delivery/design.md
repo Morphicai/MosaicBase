@@ -2,7 +2,7 @@
 
 ## Context
 
-需求以[T17](../../../../docs/public-build/tasks/17-external-developer-extension.md)为准，锁定来源和实验见[总方案](../../../../docs/public-build/BUSINESS_IMPROVEMENT_PLAN.md)。现有Shell是MF提供者/组装者，Portal仅为服务端接入；Notes/Site是复用基础，不作为外部安装已完成的证明。
+需求以[T17](../../../../docs/public-build/tasks/17-external-developer-extension.md)为准，锁定来源和实验见[总方案](../../../../docs/history/research/BUSINESS_IMPROVEMENT_PLAN_2026-10-19.md)。现有Shell是MF提供者/组装者，Portal仅为服务端接入；Notes/Site是复用基础，不作为外部安装已完成的证明。
 
 ## Goals / Non-Goals
 

@@ -12,7 +12,7 @@
 
 无头基座已按当前[应用接入](../APPLICATIONS.md)交付独立Shell、MF管理、认证、参考站点/服务端Portal及Notes用户CRUD。默认无Redis生产组合、分端资源和本地双HTTPS安装/重建已有[独立验收](../../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)；仓库外制品、实际公网与整版发布仍单独验证。
 
-文章编辑/发布安全与词条、站点、MF配置安全已完成当前验收，详见[业务改进方案](BUSINESS_IMPROVEMENT_PLAN.md)。仓库外应用/package/MF制品、管理员会话与受限恢复、按应用运维与真实工作台也已闭环归档（含同版--with-notes生产组合42/42与迟到诊断端到端），验收记录见[执行计划](EXECUTION_PLAN.md)与[OpenSpec归档](../../openspec/changes/archive)；不以仓库内示例代替外部交付。
+文章编辑/发布安全与词条、站点、MF配置安全已完成当前验收，详见[业务改进方案](../history/research/BUSINESS_IMPROVEMENT_PLAN_2026-10-19.md)。仓库外应用/package/MF制品、管理员会话与受限恢复、按应用运维与真实工作台也已闭环归档（含同版--with-notes生产组合42/42与迟到诊断端到端），验收记录见[执行计划](EXECUTION_PLAN.md)与[OpenSpec归档](../../openspec/changes/archive)；不以仓库内示例代替外部交付。
 
 ## 当前后台与 C 端
 

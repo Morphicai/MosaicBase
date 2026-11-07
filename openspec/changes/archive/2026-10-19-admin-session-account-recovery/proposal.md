@@ -25,4 +25,4 @@
 
 UserService/UserEntity、共享认证守卫与自省/WS/embed、AtomicAuthState、Admin登录/改密/退出、SQLite恢复CLI及测试；秘密不得回显或持久化到浏览器。
 
-调研依据、顺序与非目标见[总方案](../../../../docs/public-build/BUSINESS_IMPROVEMENT_PLAN.md)。实施结果与限制见[验证记录](verification.md)，完成范围见[任务清单](tasks.md)。
+调研依据、顺序与非目标见[总方案](../../../../docs/history/research/BUSINESS_IMPROVEMENT_PLAN_2026-10-19.md)。实施结果与限制见[验证记录](verification.md)，完成范围见[任务清单](tasks.md)。

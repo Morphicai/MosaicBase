@@ -27,4 +27,4 @@
 
 Federation应用管理元数据、服务工作区/只读聚合、权限投影、Dashboard；以T17独立业务和已有内置服务验收。
 
-调研依据、顺序与非目标见[总方案](../../../docs/public-build/BUSINESS_IMPROVEMENT_PLAN.md)。本变更仅完成方案准备；实现与验收任务保持未勾选。
+调研依据、顺序与非目标见[总方案](../../../docs/history/research/BUSINESS_IMPROVEMENT_PLAN_2026-10-19.md)。本变更仅完成方案准备；实现与验收任务保持未勾选。
