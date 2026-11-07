@@ -70,8 +70,6 @@ Saleor/Shopify, gateway concepts from Kong/APISIX, identity protocols from Keycl
 
 ## Logo & design
 
-![Mosaic Base mark](packages/brand/assets/mosaic-base-mark.svg)
-
 The mark is a **three-piece top view — two modules (widths ≈ 6:4) resting on one full-width base**
 (base height = 37.5% of the figure). The modules speak for **Mosaic** — business apps as
 interchangeable tiles; the base speaks for **Base** — one shared platform foundation. The figure
