@@ -48,4 +48,14 @@ zh-originals 归档约定(1.3):归档路径为 docs/history/ 下的 zh-originals
 
 验收(实际输出):`pnpm check:docs` → `{"ok":true,"documents":295,"references":1174}`;`node --test scripts/check-docs.test.mjs` → 8/8 pass;`git diff --check` → clean;`rg -n 'README\.zh-CN' -g '!docs/history/**' -g '!openspec/**'` → 零命中(仅 openspec 变更文档内为引用性提及,按 KEEP-ZH 不改)。中文残留:zh-CN/README.md 按白名单保留;README.md 保留 "简体中文" 语言名与 `#开发入口` 被引用锚点(计 12 个 CJK 字符,属白名单)。
 
+### B2 门面与全局文档(2026-11-07)
+
+改动(7 篇英文重构):ARCHITECTURE.md(9 节深读版,拓扑图标签全英文,L0/L1/L2 术语与依赖方向对齐 README,互指 README 手绘图与 GLOSSARY)、ROADMAP.md、TASKS.md(精简为未完成与延期索引,状态按现有证据改写为英文)、docs/README.md(按任务动线重排六个 Start-here 表 + 参考清单,内部中文文档链接标 `(Chinese)`)、docs/DOCUMENTATION.md(分工表/归档规则/对外质量/检查命令全英文,含语言策略终态与 D2 的"ROADMAP/TASKS 此后英文维护")。AGENTS.md 三节与 CLAUDE.md 全文为用户侧(Pro 会话)撰写、经本任务树落盘,本任务未改其内容;AGENTS.md 的 birdview 托管块逐字未动(diff 起于托管块之后),CLAUDE.md 的 `zh-CN/README.md#开发入口` 入链已在其中。
+
+中文残留(白名单内):ARCHITECTURE.md 0;docs/DOCUMENTATION.md 0;AGENTS.md 5(仅 birdview 托管块内示例"改前先看图",按逐字保留规则);CLAUDE.md 16(仅 `#开发入口` 与指向 KEEP-ZH 文档的被引用锚点);ROADMAP.md 12、TASKS.md 25、docs/README.md 16(均为指向 KEEP-ZH 中文文档的锚点)。
+
+锚点重命名的入链修复:docs/NAMING.md 英文化后 `#后续顺序与验收` → `#follow-up-order-and-acceptance`(TASKS.md 同批改)。事实抽查:ARCHITECTURE 端口/平面/装饰器名与 optimus-api 源码一致;TASKS 各变更的完成/延期口径沿用原证据链接未放大。
+
+验收(实际输出):`pnpm check:docs` → ok:true;`node --test scripts/check-docs.test.mjs` → 8/8;`git diff --check` → clean。
+
 

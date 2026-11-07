@@ -1,142 +1,209 @@
-# Mosaic Base 文档
+# Mosaic Base Documentation
 
-本目录中的指南描述当前约定与接入方式。正式行为规范在 [openspec/specs](../openspec/specs)，接口细节以包导出类型与服务端实现核对；发现不一致时修正或记录差异。历史记录不作为当前实现指令。
+The guides in this directory describe the current conventions and integration paths. Normative
+behavior lives in [openspec/specs](../openspec/specs); interface details are checked against the
+packages' exported types and the server implementation — when they disagree, fix one side and
+record the difference. Historical records are never current implementation instructions.
 
-> 语言说明：开发者主入口（[README](../README.md)）与[术语表](GLOSSARY.md)英文优先；深层参考文档与本页导航当前为简体中文。新读者建议阅读顺序：[术语表](GLOSSARY.md) → [平台架构](../ARCHITECTURE.md) → [自部署](SELF_HOSTING.md) → [deploy 工具](../deploy/README.md)。
+> **Language.** English is the canonical language of all public documentation: this index, the deep
+> guides below, the package READMEs and the examples. Internal planning documents stay in Chinese
+> and are marked **(Chinese)** where this index links to them. Suggested reading order for newcomers:
+> [glossary](GLOSSARY.md) → [architecture](../ARCHITECTURE.md) → [self-hosting](SELF_HOSTING.md) →
+> [deploy toolkit](../deploy/README.md).
 
-## 从这里开始（按任务）
+## Start here (by task)
 
-### 运行与部署
+### Run and deploy
 
-| 你想做什么 | 从这里开始 |
+| What you want to do | Start here |
 | --- | --- |
-| 从零安装并创建管理员 | [自部署](SELF_HOSTING.md) → Setup → 发布内容与媒体 |
-| 选择本地或云端文件存储 | [RustFS、R2、Supabase、AWS S3、TOS与媒体访问](STORAGE.md) |
-| 默认无Redis或启用Redis | [普通缓存、数据库认证状态与可选Redis](CACHE.md) |
-| 了解部署和安全限制 | [基础设施支持矩阵](INFRASTRUCTURE.md) → [安全边界](SECURITY_MODEL.md) |
-| 外包仓库交付与排错 | [部署控制面外包交付说明](DEPLOY_DELIVERY.md) |
-| 在Zeabur部署（已停服——冻结存档，不代表可复现路径） | [服务划分、Dockerfile、变量、数据卷与域名](ZEABUR.md) |
+| Install from zero and create the first administrator | [Self-hosting](SELF_HOSTING.md) → Setup → publish content and media |
+| Choose local or cloud file storage | [RustFS, R2, Supabase, AWS S3, TOS and media access](STORAGE.md) |
+| Run with no Redis, or add Redis | [Local cache, database auth state and optional Redis](CACHE.md) |
+| Understand deployment and security limits | [Infrastructure support matrix](INFRASTRUCTURE.md) → [security boundaries](SECURITY_MODEL.md) |
+| Hand a repository to a contractor and debug delivery | [Deployment control-plane delivery notes](DEPLOY_DELIVERY.md) |
+| Deploy on Zeabur (service retired — frozen archive, not a reproducible path) | [Services, Dockerfiles, variables, volumes and domains](ZEABUR.md) (Chinese) |
 
-### 理解项目
+### Understand the project
 
-| 你想做什么 | 从这里开始 |
+| What you want to do | Start here |
 | --- | --- |
-| 快速理解术语与概念 | [术语表](GLOSSARY.md) → [平台架构](../ARCHITECTURE.md) |
-| 了解项目定位、能做什么、与同类项目的区别 | [README](../README.md)（英文）→ [平台能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md) |
-| 了解整体进度与剩余范围 | [主需求状态表](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度) |
+| Learn the terminology quickly | [Glossary](GLOSSARY.md) → [architecture](../ARCHITECTURE.md) |
+| Understand the positioning, capabilities and differentiation | [README](../README.md) → [platform capability requirements](PLATFORM_CAPABILITY_REQUIREMENTS.md) (Chinese) |
+| Understand overall progress and what is left | [main requirements status table](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度) (Chinese) |
 
-### 内容与运营
+### Content and operations
 
-| 你想做什么 | 从这里开始 |
+| What you want to do | Start here |
 | --- | --- |
-| 安全编辑和发布文章 | [修订、快照、冲突与授权预览](CONTENT.md) |
-| 上传和使用媒体 | [媒体使用](MEDIA.md) |
-| 维护品牌、SEO 与语言 | [通用站点配置](SITE_CONFIGURATION.md) |
-| 多语言词条管理 | [人工管理与 SSR/CSR 接入](TRANSLATIONS.md) |
+| Edit and publish articles safely | [Revisions, snapshots, conflict handling and authorized preview](CONTENT.md) |
+| Upload and use media | [Media usage](MEDIA.md) |
+| Maintain branding, SEO and languages | [Shared site configuration](SITE_CONFIGURATION.md) |
+| Manage translation entries | [Manual management and SSR/CSR consumption](TRANSLATIONS.md) |
 
-### 身份、安全与账号
+### Identity, security and accounts
 
-| 你想做什么 | 从这里开始 |
+| What you want to do | Start here |
 | --- | --- |
-| 管理员登录、会话与恢复（含免识图验证） | [登录保护指南](ADMIN_LOGIN.md) |
-| 认证体系、身份源与 SSO | [认证分区](#认证) |
-| 面向部署者与使用者的安全说明 | [安全说明](SECURITY_FOR_CUSTOMERS.md) → [安全边界](SECURITY_MODEL.md) |
+| Administrator login, sessions and recovery (including the image-free login option) | [Console login protection](ADMIN_LOGIN.md) |
+| Authentication system, identity sources and SSO | [Authentication section](#authentication) |
+| Security notes for deployers and operators | [Security for customers](SECURITY_FOR_CUSTOMERS.md) → [security model](SECURITY_MODEL.md) |
 
-### 开发与扩展
+### Develop and extend
 
-| 你想做什么 | 从这里开始 |
+| What you want to do | Start here |
 | --- | --- |
-| 在本地修改项目 | [开发入口](../README.zh-CN.md#开发入口) → [环境配置](ENVIRONMENT.md) → [贡献规则](../CONTRIBUTING.md) |
-| 使用内容、词条与身份能力 | [SDK选择与真实安装来源](SDK.md) → 对应包README及可编译示例 |
-| 开发独立应用 | [应用边界](APPLICATIONS.md) → [仓库外开发kit](DEVELOPER_KIT.md) → [Notes参考](../examples/mosaic-notes/README.md) → [应用开发Skill](../.agents/skills/mosaic-app-development/SKILL.md) |
-| 声明应用的部署参数 | [mosaic.app.yaml 部署声明规范](DEPLOY_MANIFEST.md) |
-| 接入 Gateway 或三方服务 | [Gateway 路由](GATEWAY_SCOPE_ROUTING.md)、[第三方服务接入](THIRD_PARTY_ONBOARDING.md) |
+| Modify the project locally | [development entry (Chinese)](../zh-CN/README.md#开发入口) → [environment](ENVIRONMENT.md) → [contributing rules](../CONTRIBUTING.md) |
+| Consume content, dictionary and identity capabilities | [SDK selection and real install sources](SDK.md) → the corresponding package README and compilable examples |
+| Build a standalone application | [application boundaries](APPLICATIONS.md) → [out-of-repo developer kit](DEVELOPER_KIT.md) → [Notes example](../examples/mosaic-notes/README.md) → [app-development skill](../.agents/skills/mosaic-app-development/SKILL.md) |
+| Declare deployment parameters for an app | [mosaic.app.yaml manifest specification](DEPLOY_MANIFEST.md) |
+| Connect to the Gateway or a third party | [Gateway routing](GATEWAY_SCOPE_ROUTING.md), [third-party onboarding](THIRD_PARTY_ONBOARDING.md) |
 
-### 治理与发布
+### Governance and release
 
-| 你想做什么 | 从这里开始 |
+| What you want to do | Start here |
 | --- | --- |
-| 准备公开源码或发布版本 | [开源与发布检查](RELEASING.md)、[许可声明](../THIRD_PARTY_NOTICES.md)、[安全报告](../SECURITY.md) |
-| 命名与品牌 | [包名与技术标识](NAMING.md)、[Mosaic Base 品牌](BRAND.md) |
-| 文档维护规则 | [文档治理](DOCUMENTATION.md) |
+| Prepare open-sourcing or a version release | [release checklist](RELEASING.md), [license notices](../THIRD_PARTY_NOTICES.md), [security reporting](../SECURITY.md) |
+| Naming and brand | [package and technical identifiers](NAMING.md), [Mosaic Base brand](BRAND.md) |
+| Documentation maintenance rules | [documentation governance](DOCUMENTATION.md) |
 
-当前没有已发布的公共SDK包、镜像标签或托管演示。默认安装从源码构建；现有功能、T17与公开交付的剩余范围以[主需求状态表](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)为准。旧后台的组件说明只适用保留的optimus-ui，不能作为mosaic-admin开发规范。
+There are no published public SDK packages, image tags or hosted demos yet. Default installs build
+from source; the remaining scope of existing features, T17 and the public delivery is tracked in the
+[main requirements status table](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度) (Chinese). Component
+notes for the legacy console apply to the retained optimus-ui only and are never a development
+standard for mosaic-admin.
 
-以下分区是带说明的**参考清单**；上面的任务表是快速入口，同一文档允许被两处收录。
+The sections below are annotated **reference lists**; the task tables above are the quick entry
+points, and one document may appear in both.
 
-## 品牌
+## Brand
 
-- [包名与技术标识](NAMING.md)：@mosaic-base实际包名、Optimus遗留位置、目标名与迁移验收。
+- [Package and technical identifiers](NAMING.md): real `@mosaic-base/*` package names, Optimus
+  legacy locations, target names and migration acceptance.
+- [Mosaic Base brand](BRAND.md): the current A-version three-piece top-view mark, wordmark, favicon,
+  deployer branding and the technical naming migration boundary.
 
-- [Mosaic Base 品牌](BRAND.md)：当前 A 版三块俯视 Logo、字标、浏览器图标、部署者品牌及技术命名迁移边界。
+## Release requirements
 
-## 发布需求
+- [First public build requirements and overall task progress](PUBLIC_BUILD_REQUIREMENTS.md)
+  (Chinese): first-version scope, acceptance scenarios and the single progress table, separating
+  implementation, module acceptance and release candidates.
+- [Iteration direction 2026-10-21](public-build/ITERATION_DIRECTION_20261021.md) (Chinese):
+  self-hosted multi-vendor deployment decisions after Zeabur's shutdown, the postponed deployment
+  order, OOS console SSO priority and the current priority list — a decided direction.
+- [Iteration direction 2026-10-20 (archived)](history/research/ITERATION_DIRECTION_20261020.md):
+  meeting input and research; the OpenZeabur description was superseded by the 2026-10-21 document.
+  Historical tracing only.
+- [Console implementation and verification list](public-build/ADMIN_FUNCTION_VERIFICATION.md)
+  (Chinese): what the real workspace implements, which items rest on browser/API/fixture evidence,
+  and what is unverified or unimplemented.
+- [Business improvement plan and research (archived)](history/research/BUSINESS_IMPROVEMENT_PLAN_2026-10-19.md):
+  five implementation specs and their order covering content security, configuration/import, T17
+  external delivery, console sessions and application operations; A–E are closed, the research and
+  trade-offs are kept for reference.
+- [Execution plan](public-build/EXECUTION_PLAN.md) (Chinese): what has to happen between now and the
+  public release, in which order, and what needs a human decision.
+- [Current state overview](public-build/CURRENT_STATE.md) (Chinese): capabilities and boundaries of
+  the current main branch; older baseline snapshots never describe later deliveries.
+- [Mosaic Base Admin](../packages/mosaic-admin/README.md): the real console pages, how to run them
+  and how to integrate — entry point 8090.
+- [Self-hosting guide](SELF_HOSTING.md): current Compose/images, first install, persistence and
+  supported combinations; the public network and the same-version candidate still need their own
+  acceptance.
+- [Public Build process and evidence index](history/public-build/README.md): v1/v2, later deliveries
+  and trade-offs, acceptance environments and stale states — not current startup instructions.
+- [v1 deliverable docs (retired)](history/public-build-v1-deliverables/): the previous version's
+  technical baseline, Docker self-hosting, brand notes, console, content/media and site Portal
+  documents. Their visuals and UI were rejected — **do not implement from them**; what still applies
+  are the requirements and acceptance criteria in the main requirements document.
+- [Platform capability requirements](PLATFORM_CAPABILITY_REQUIREMENTS.md) (Chinese): long-term
+  platform goals, maintained separately from the first release scope.
 
-- [首个 Public Build 需求与整体任务进度](PUBLIC_BUILD_REQUIREMENTS.md)：首版范围、验收主场景与唯一总进度表，区分实现、模块验收和候选发布。
-- [迭代方向（2026-10-21）](public-build/ITERATION_DIRECTION_20261021.md)：Zeabur停服后的自托管多供应商部署决策、部署后置顺序、OOS管理端SSO优先与当前优先级清单；已决策方向。
-- [迭代方向（2026-10-20，已归档）](history/research/ITERATION_DIRECTION_20261020.md)：会议输入与调研稿，OpenZeabur 描述已被 2026-10-21 稿作废；仅作历史追溯。
-- [后台实现与验证清单](public-build/ADMIN_FUNCTION_VERIFICATION.md)：真实工作区实现了什么，哪些是浏览器/API/fixture证据，哪些未验证或未实现。
-- [业务改进方案与调研（已归档）](history/research/BUSINESS_IMPROVEMENT_PLAN_2026-10-19.md)：内容安全、配置/导入、T17外部交付、管理会话及应用运维的五份实施Spec及顺序；A–E 已闭环，保留调研与取舍记录。
-- [执行计划](public-build/EXECUTION_PLAN.md)：从现在到公开发布要做什么、按什么顺序、哪些需要人决定。
-- [现状总览](public-build/CURRENT_STATE.md)：当前main能力和边界，不以旧基线快照描述后续交付。
-- [Mosaic Base Admin](../packages/mosaic-admin/README.md)：新后台真实页面、运行与接入说明，8090入口。
-- [自部署指南](SELF_HOSTING.md)：当前Compose/镜像、首次安装、持久化和支持组合；公网与同版候选仍需相应验收。
-- [Public Build过程与证据索引](history/public-build/README.md)：v1/v2、后续交付与取舍、验收环境和过期状态；不作为当前启动指令。
-- [v1 交付文档（已废弃）](history/public-build-v1-deliverables/)：上一版本的技术基线、Docker 自部署、品牌规范、后台、内容媒体、站点 Portal 六份说明。其视觉与界面已被否决，**不要据此实现**；仍有效的是需求与验收标准，见主需求文档。
-- [平台能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md)：长期平台目标，与首版发布范围分开维护。
+## Applications and SDK
 
-- [应用接入](APPLICATIONS.md)：Portal SDK参考、自有持久化应用与仓库应用开发Skill。
-- [无头SDK组合规范](../openspec/specs/shell-sdk-composition/spec.md)、[应用接入](APPLICATIONS.md)与[生产部署](SELF_HOSTING.md)：独立Shell、参考站点、Notes及双端MF；[设计记录](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md)和[验收](../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)说明范围，仓库外与公开交付仍单独验证。
-- [SDK接入入口](SDK.md)：当前包的职责、真实安装来源、浏览器/服务端边界及可运行的文档示例检查。
+- [Application integration](APPLICATIONS.md): Portal SDK reference, own-persistence applications and
+  the out-of-repo development skill.
+- [Headless SDK composition spec](../openspec/specs/shell-sdk-composition/spec.md),
+  [application integration](APPLICATIONS.md) and [production deployment](SELF_HOSTING.md): the
+  standalone Shell, reference site, Notes and dual-side MF; the
+  [design record](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md)
+  and [acceptance](../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)
+  define the scope, while out-of-repo and public deliveries are verified separately.
+- [SDK entry point](SDK.md): each package's responsibility, real install sources, browser/server
+  boundary and the runnable documentation example check.
 
-## 认证
+## Authentication
 
-| 要解决的问题 | 当前文档 |
+| Problem to solve | Current document |
 | --- | --- |
-| 整体边界、模型、供应商和交付范围 | [认证架构](AUTH_ARCHITECTURE.md) |
-| RCAM 抽象、身份归属与业务授权的关系 | [RCAM 模型](AUTH_RCAM_MODEL.md) |
-| 数据表、唯一键、证明和冲突 | [账号标识模型](AUTH_ACCOUNT_IDENTIFIER_MODEL.md) |
-| 两次不同供应商登录、验证状态变化 | [多次登录流程](AUTH_TWO_PROVIDER_LOGIN_FLOWS.md) |
-| 自建、共享或隔离账号目录 | [Realm / Domain 示例](AUTH_REALM_DOMAIN_EXAMPLES.md) |
-| 认证来源接入、方式管理和项目发布 | [后台配置](history/auth/designs/AUTH_ADMIN_CONFIGURATION_DESIGN.md)、[目录与暴露](AUTH_ADAPTER_METHOD_EXPOSURE.md) |
-| 管理员经飞书等身份源登录后台 | [管理端 SSO](AUTH_ADMIN_SSO.md) |
-| 企业员工经自有 IdP 登录租户站点 | [租户 SSO 域名路由](AUTH_TENANT_SSO.md) |
-| 实现供应商插件与管理组件 | [适配器协议](AUTH_PROVIDER_EXTENSION_PROTOCOL.md)、[管理组件](AUTH_PROVIDER_ADMIN_COMPONENTS.md) |
-| form / redirect / custom-ui、事务和完成交接 | [三种登录模式](AUTH_LOGIN_MODES_DESIGN.md)、[FormSchema](history/auth/designs/AUTH_FORM_SCHEMA_REQUIREMENTS.md) |
-| Logo、顶部 Tab、底部图标和自定义展示 | [Auth UI](AUTH_UI_PRESENTATION.md) |
-| 配置自部署默认供应商 | [Better Auth 管理](AUTH_BETTER_AUTH_MANAGEMENT.md) |
-| 使用供应商短信验证码 | [Supabase 手机 OTP](AUTH_SUPABASE_PHONE_OTP.md)、[手机号风险边界](AUTH_PHONE_OTP_RISK.md) |
-| 自动化与真实供应商验收边界 | [验收指南](AUTH_ACCEPTANCE.md) |
+| Overall boundary, model, providers and delivery scope | [Authentication architecture](AUTH_ARCHITECTURE.md) |
+| The RCAM abstraction, identity ownership and how it relates to business authorization | [RCAM model](AUTH_RCAM_MODEL.md) |
+| Tables, unique keys, proofs and conflicts | [Account identifier model](AUTH_ACCOUNT_IDENTIFIER_MODEL.md) |
+| Signing in twice with different providers, verification state changes | [Two-provider login flows](AUTH_TWO_PROVIDER_LOGIN_FLOWS.md) |
+| Own, shared or isolated account directories | [Realm / domain examples](AUTH_REALM_DOMAIN_EXAMPLES.md) |
+| Connecting identity sources, managing methods and publishing projects | [console configuration](history/auth/designs/AUTH_ADMIN_CONFIGURATION_DESIGN.md), [catalog and exposure](AUTH_ADAPTER_METHOD_EXPOSURE.md) |
+| Administrators signing in through Feishu and other identity sources | [Console SSO](AUTH_ADMIN_SSO.md) |
+| Employees signing into a tenant site through their own IdP | [Tenant SSO domain routing](AUTH_TENANT_SSO.md) |
+| Implementing a provider plugin and its console components | [adapter protocol](AUTH_PROVIDER_EXTENSION_PROTOCOL.md), [console components](AUTH_PROVIDER_ADMIN_COMPONENTS.md) |
+| form / redirect / custom-ui, transactions and completion handoff | [three login modes](AUTH_LOGIN_MODES_DESIGN.md), [FormSchema](history/auth/designs/AUTH_FORM_SCHEMA_REQUIREMENTS.md) |
+| Logo, top tabs, bottom icons and custom presentation | [Auth UI](AUTH_UI_PRESENTATION.md) |
+| Configuring the default provider for self-hosting | [Better Auth management](AUTH_BETTER_AUTH_MANAGEMENT.md) |
+| Using a provider's SMS codes | [Supabase phone OTP](AUTH_SUPABASE_PHONE_OTP.md), [phone risk boundaries](AUTH_PHONE_OTP_RISK.md) |
+| Automation and real-provider acceptance boundaries | [acceptance guide](AUTH_ACCEPTANCE.md) (Chinese) |
 
-包级用法：[Auth SDK](../packages/auth-sdk/README.md)、[Auth UI](../packages/auth-ui/README.md)、[Better Auth 服务](../packages/auth-provider-better-auth-service/README.md)、[Portal 接入](../packages/mosaic-site/docs/AUTH_USAGE.md)。
+Package-level usage: [Auth SDK](../packages/auth-sdk/README.md),
+[Auth UI](../packages/auth-ui/README.md),
+[Better Auth service](../packages/auth-provider-better-auth-service/README.md),
+[Portal integration](../packages/mosaic-site/docs/AUTH_USAGE.md).
 
-## 多语言词条
+## Translations and dictionary
 
-- [人工管理与 SSR/CSR 接入](TRANSLATIONS.md)：支持语言、源文回退、导入导出、缓存与两个独立演示。
-- [词条 API 与 SDK 接入](../packages/client-sdk/README.md#managed-translation-entries)：人工管理、公开读取、缓存、回退和导入格式。
-- [C 端演示文档](../packages/mosaic-site/src/app/docs/sdk/i18n/page.tsx)：`/docs/sdk/i18n` 使用与博客相同的 SDK 读取器。
+- [Manual management and SSR/CSR consumption](TRANSLATIONS.md): supported languages, source-text
+  fallback, import/export, caching and the two separate demos.
+- [Dictionary API and SDK integration](../packages/client-sdk/README.md#managed-translation-entries):
+  manual management, public reads, caching, fallback and the import format.
+- [C-site demo page](../packages/mosaic-site/src/app/docs/sdk/i18n/page.tsx): `/docs/sdk/i18n` uses
+  the same SDK reader as the blog.
 
-## 内容与媒体
+## Content and media
 
-- [媒体使用](MEDIA.md)：默认本地存储、公开/私有访问、预览与复制、引用删除及文章 SDK 消费。
-- [多存储连接与动态配置需求](history/public-build/STORAGE_MANAGEMENT_REQUIREMENTS.md)：连接管理、上传路由、历史文件归属与验收范围；[方案与实施计划](../openspec/changes/archive/2026-10-19-storage-multi-connection-management/design.md)及[实际验收](../openspec/changes/archive/2026-10-19-storage-multi-connection-management/verification.md)已归档；当前使用见[存储指南](STORAGE.md)。
-- [通用站点配置](SITE_CONFIGURATION.md)：品牌、SEO、语言、权限、文案回退与公开 API/SDK。
+- [Media usage](MEDIA.md): default local storage, public/private access, preview and copy, reference
+  deletion and article SDK consumption.
+- [Multi-storage connections and dynamic configuration requirements](history/public-build/STORAGE_MANAGEMENT_REQUIREMENTS.md):
+  connection management, upload routing, historical file ownership and acceptance scope;
+  [design and implementation plan](../openspec/changes/archive/2026-10-19-storage-multi-connection-management/design.md)
+  and [actual acceptance](../openspec/changes/archive/2026-10-19-storage-multi-connection-management/verification.md)
+  are archived; current usage is in the [storage guide](STORAGE.md).
+- [Shared site configuration](SITE_CONFIGURATION.md): branding, SEO, languages, permissions, copy
+  fallback and the public API/SDK.
 
-## 平台与业务
+## Platform and business
 
-- [平台架构](../ARCHITECTURE.md)、[路线图](../ROADMAP.md)、[能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md)。
-- [当前基础设施与支持矩阵](INFRASTRUCTURE.md)、[环境](ENVIRONMENT.md)、[端口](PORT_ALLOCATION.md)。长期目标与早期研究分别见平台需求及历史区。
-- [管理子应用接入](../packages/admin-embed/README.md)：动态菜单、服务限定身份、第三方隔离及 SDK 协议。
-- [Gateway 路由](GATEWAY_SCOPE_ROUTING.md)、[第三方服务接入](THIRD_PARTY_ONBOARDING.md)。
-- [安全模型](SECURITY_MODEL.md)、[面向使用者的安全说明](SECURITY_FOR_CUSTOMERS.md)。
-- [权限使用说明](PERMISSION_GUIDE.html)、[权限技术设计](PERMISSION_MODEL.html)。
-- [商品到购买](history/ORDER_PURCHASE_LOOP.md)、[Optimus CLI](history/cli/OPTIMUS_CLI_DESIGN.md)。
+- [Architecture](../ARCHITECTURE.md), [roadmap](../ROADMAP.md),
+  [capability requirements](PLATFORM_CAPABILITY_REQUIREMENTS.md) (Chinese).
+- [Current infrastructure and support matrix](INFRASTRUCTURE.md), [environment](ENVIRONMENT.md),
+  [ports](PORT_ALLOCATION.md). Long-term goals and early research live in the platform requirements
+  document and the history area respectively.
+- [Admin sub-application integration](../packages/admin-embed/README.md): dynamic menus,
+  service-scoped identities, third-party isolation and the SDK contract.
+- [Gateway routing](GATEWAY_SCOPE_ROUTING.md), [third-party onboarding](THIRD_PARTY_ONBOARDING.md).
+- [Security model](SECURITY_MODEL.md), [security for customers](SECURITY_FOR_CUSTOMERS.md).
+- [Permission usage guide](PERMISSIONS.md), [permission technical design](PERMISSION_MODEL.md).
+- [Product to purchase](history/ORDER_PURCHASE_LOOP.md), [Optimus CLI](history/cli/OPTIMUS_CLI_DESIGN.md).
 
-可视化资料：[平台结构图](ARCHITECTURE.html)。图有自己的版本及基准，不能把历史图的检查结果当作今天代码的验收。Birdview 过程评审产物已归档至 [history/birdview](history/birdview/README.md)，不作为当前能力证明。
+Visual material: [platform topology diagram](ARCHITECTURE.html). The diagram carries its own
+version and baseline; results from a historical diagram are never acceptance for today's code.
+Birdview process-review artifacts are archived under [history/birdview](history/birdview/README.md)
+and are not proof of current capability.
 
-- [后台界面与组件审计](public-build/ADMIN_UI_COMPONENT_AUDIT.md)：中英文覆盖、标准控件、表格留白与检查命令。
-- [开源与版本发布](RELEASING.md)：公开源码、候选构建、公网演示与发布资产分别验收。
+- [Console UI and component audit](public-build/ADMIN_UI_COMPONENT_AUDIT.md) (Chinese): bilingual
+  coverage, standard controls, table spacing and check commands.
+- [Open-sourcing and version release](RELEASING.md): public source, candidate builds, public demos
+  and release assets are accepted separately.
 
-## 状态与维护
+## Status and maintenance
 
-[TASKS.md](../TASKS.md) 索引当前待办；具体执行清单在对应进行中变更。已完成变更在 [OpenSpec 归档](../openspec/changes/archive)，验收与旧方案在 [历史区](history/README.md)。维护规则见 [DOCUMENTATION.md](DOCUMENTATION.md)。
+[TASKS.md](../TASKS.md) indexes the current open work; the detailed execution lists live in the
+corresponding in-flight change. Completed changes are in the
+[OpenSpec archive](../openspec/changes/archive); acceptance records and old designs are in the
+[history area](history/README.md). Maintenance rules: [DOCUMENTATION.md](DOCUMENTATION.md).

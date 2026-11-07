@@ -1,53 +1,100 @@
-# 文档治理规则
+# Documentation governance
 
-## 文档分工
+## Division of work
 
-| 类型 | 位置 | 维护方式 |
+| Type | Location | How it is maintained |
 | --- | --- | --- |
-| 项目入口与平台结构 | README（英文）、README.zh-CN、ARCHITECTURE | 保持精简，链接当前指南；英文 README 是完整事实源，README.zh-CN 是中文导览（定位速览、快速开始、开发入口），不逐节翻译；事实变更同步英文版，中文入口涉及的操作步骤同步修订 |
-| 发布需求与整体任务进度 | docs/PUBLIC_BUILD_REQUIREMENTS | 唯一维护本次发布的任务包状态、依赖与证据/提交/归档链接；任务说明定义范围与验收 |
-| 当前接入、接口和运行说明 | docs、包级 README/docs | 随实现更新，不追加迭代流水 |
-| 正式行为约定 | openspec/specs | 与当前实现核对，保留可验证场景 |
-| 正在执行的变更 | openspec/changes 下非 archive 目录 | proposal/design/specs/tasks；真实未完成项保持未勾 |
-| 跨模块待办和延期事项 | TASKS | 仅索引，详细清单复用对应变更 |
-| 完成交付记录 | openspec/changes/archive | 同步正式规范后归档 |
-| 验收、研究、评审及历史进度 | docs/history（[mosaic-doc](https://github.com/Morphicai/mosaic-doc) 子模块） | 只增不改：沉淀后不回改内容；新归档进子模块并提交推送后更新主仓 gitlink |
-| 已替代/停止的未完计划 | docs/history/retired-changes | 保留原勾选，不称为全部完成，不自动同步旧 delta |
-| 早期工具实施计划 | docs/history/legacy-specs | 保留原任务勾选和元数据，当前执行使用OpenSpec |
-| 旧后台源码旁的说明 | packages/optimus-ui | 只解释保留代码；显式标注旧后台范围，不作为当前默认功能/样式/部署指南 |
-| 品牌设计研究 | packages/brand/design | 冻结的探索素材，当前品牌约定只在docs/BRAND维护 |
+| Project entry and platform structure | README (English), zh-CN/README (Chinese navigation), ARCHITECTURE | Keep them slim and link the current guides; the English README is the complete source of truth, zh-CN/README is the Chinese navigation guide (positioning snapshot, quick start, development entry) and is never a section-by-section translation; factual changes go to the English version first, and the operational steps reachable from the Chinese entry are updated too |
+| Release requirements and overall task progress | docs/PUBLIC_BUILD_REQUIREMENTS | The single place that maintains this release's task package status, dependencies and evidence/commit/archive links; task descriptions define scope and acceptance |
+| Current integration, interface and runtime notes | docs, package READMEs/docs | Updated with the implementation; no iteration logs are appended |
+| Normative behavior contracts | openspec/specs | Checked against the current implementation, keeping verifiable scenarios |
+| Changes currently in flight | openspec/changes, non-archive directories | proposal/design/specs/tasks; genuinely unfinished items stay unchecked |
+| Cross-module todos and deferred work | TASKS | Index only; detailed lists are reused from the corresponding change |
+| Completed delivery records | openspec/changes/archive | Archived after the normative specifications are synced |
+| Acceptance, research, reviews and historical progress | docs/history (the [mosaic-doc](https://github.com/Morphicai/mosaic-doc) submodule) | Append-only: once deposited, content is never rewritten; new archives go into the submodule, and after committing and pushing there the main repository gitlink is updated |
+| Retired or superseded unfinished plans | docs/history/retired-changes | Original checkboxes are kept, nothing is called "all done", and old deltas are not synced automatically |
+| Early tooling implementation plans | docs/history/legacy-specs | Original task checkboxes and metadata are kept; current execution uses OpenSpec |
+| Notes next to the legacy console source | packages/optimus-ui | Explains retained code only; explicitly scoped to the legacy console, never a guide for current defaults, styling or deployment |
+| Brand design research | packages/brand/design | Frozen exploration material; current brand conventions are maintained only in docs/BRAND.md |
 
-ROADMAP 描述阶段、依赖和目标；TASKS 只保留当前问题及索引。完成记录写入归档，避免多个地方重复维护进度。
+ROADMAP describes phases, dependencies and goals; TASKS keeps only current open questions and
+indexes. Completion records go to the archive so progress is never maintained in several places.
 
-归档库约定：`docs/history` 是 [mosaic-doc](https://github.com/Morphicai/mosaic-doc) 的 git submodule（私有）。克隆后跑文档检查前先 `git submodule update --init`；归档沉淀只进子模块、不进主仓工作树。
+Archive repository convention: `docs/history` is a git submodule of
+[mosaic-doc](https://github.com/Morphicai/mosaic-doc) (private). After cloning, run
+`git submodule update --init` before the documentation checks; archive deposits go into the
+submodule and never into the main repository worktree.
 
-语言策略：英文是文档的规范语言。英文 README 维护完整内容（定位、能力、差异、闭环、状态与限制）；README.zh-CN 是中文导览，只保留定位速览、快速开始与开发入口，不再逐节等量互译，深链指向英文版对应章节。深层参考文档当前以简体中文维护，逐步补充英文；翻译滞后时在页面标注语言与最后核对日期，不静默机翻。
+**Language policy (final).** English is the canonical language of all public documentation. The
+English README holds the complete content (positioning, capabilities, differentiation, the
+deploy→extend loop, status and limits); zh-CN/README.md is the Chinese navigation guide — quick
+start and development entry only, never an equal-weight translation, with deep links pointing at the
+matching English sections. Every deep guide on the public path (docs/ guides, deploy, examples,
+package READMEs, the app-development skill) is maintained in English as a restructure, not a
+sentence-by-sentence translation. Documents that are allowed to stay Chinese: docs/public-build/**,
+docs/PUBLIC_BUILD_REQUIREMENTS.md, docs/PLATFORM_CAPABILITY_REQUIREMENTS.md, docs/AUTH_ACCEPTANCE.md,
+the legacy console docs under packages/optimus-ui, source-adjacent notes of the deferred business
+packages and retained modules, and openspec/changes plus openspec/specs in full; when the English
+navigation links to one of them it is marked (Chinese). Frozen Chinese originals live in
+docs/history. ROADMAP and TASKS are maintained in English from this change onwards — status updates
+are written in English. The old temporary policy ("deep reference docs are maintained in Simplified
+Chinese and translated progressively") is retired; nothing is machine-translated silently.
 
-发布总需求按用户要求维护整体任务进度；它是整体状态入口，不追加逐次工作流水。任务说明不另维护状态或实施勾选，技术方案与具体执行清单在各任务开始时创建独立 OpenSpec。任务闭环后更新总表，链接实际验收、提交和归档；文档准备不计功能完成。
+Release requirements are maintained as the overall task status entry per user request; they do not
+accumulate per-session work logs. Task descriptions do not maintain status or implementation
+checkboxes on their own — technical designs and concrete execution lists are created as independent
+OpenSpec changes when a task starts. After a change closes, the master table is updated with links to
+the real acceptance, commits and archive; documentation work never counts as feature completion.
 
-## 对外文档质量
+## External documentation quality
 
-- README先说明使用者能做什么，再提供安装、SDK/扩展和贡献入口；限制与支持矩阵写明，不要求新使用者先读Public Build过程记录。
-- 当前产品名使用Mosaic Base；技术标识按真实导出/命令填写，不把尚未完成的命名迁移伪装成已可安装的包。
-- 安装命令使用实际仓库与构建入口；公共npm、镜像、tag和演示只有实际发布后才提供相应安装或访问承诺。准备本地配置的步骤不能依赖维护者私有笔记。
-- 当前指南不保留默认通用密码、机器私有路径、凭据值或测试验证码绕过建议。内部验收例子需声明权限、数据范围和前置条件。
-- 源码公开与版本发布按[发布指南](RELEASING.md)分别核对。开源alpha可以明确延期功能，但公开范围必须能按其文档实际使用，不能以文档完整代替功能与安全验收。
+- README first explains what a user can do, then provides installation, SDK/extension and
+  contribution entry points; limits and the support matrix are stated, and new users are never
+  required to read the Public Build process records first.
+- The current product name is Mosaic Base; technical identifiers follow real exports and commands,
+  and a naming migration that is not finished is never presented as an installable package.
+- Installation commands use the real repository and build entry points; public npm, image mirrors,
+  tags and demos are only promised once they actually exist. Preparing a local configuration must
+  not depend on maintainer-private notes.
+- Current guides never keep default generic passwords, machine-private paths, credential values or
+  test verification-code bypasses. Internal acceptance examples state their permissions, data scope
+  and preconditions.
+- Source publication and version release are checked separately per the
+  [release guide](RELEASING.md). An open-source alpha may defer features explicitly, but the public
+  scope must actually work as its documentation describes — documentation completeness never
+  substitutes for feature and security acceptance.
 
-## 更新与归档
+## Updating and archiving
 
-1. 先读对应实现、调用方和正式规范，再修改当前指南。接口变动同步更新仓库内消费者、示例和测试，不增加旧接口别名。
-2. 已完成变更核对任务与验收范围，再按依赖/实施顺序同步和归档，避免旧 delta 覆盖后续约定。
-3. 全部任务完成且正式规范可同步时使用 `openspec archive <name> --yes`。仅规划产物齐全、剩余任务被推迟或有 fixture，不等于真实能力已全部验收。
-4. 旧计划停止或被替代时，移到历史计划区，写清替代方案与真实剩余工作。不要把未完成项补勾，也不要把未来要求写成已实现规范。
-5. 当前指南不保留当时账号、临时来源 key、测试数量、失败排查流水和“待实施”旧状态。必要历史证据归档；重复内容直接删除，Git 保留修改历史。
-6. 移动文档时修正相对链接、源码/文档中的明确引用和当前入口，不用旧路径占位或兼容副本。历史代码路径按当时 Git 基准追溯，不伪装为当前文件。
-7. 不重写 Birdview 的历史地图/活动及其版本绑定。当前说明链接到文档索引；历史记录只证明当时范围，不自动获得今天的有效性。
+1. Read the corresponding implementation, its callers and the normative specification before
+   changing a current guide. Interface changes update in-repository consumers, examples and tests
+   together; no aliases for old interfaces are added.
+2. When a change completes, check its tasks and acceptance scope first, then sync and archive in
+   dependency/implementation order so an old delta never overrides a later convention.
+3. When all tasks are complete and the normative specifications can be synced, run
+   `openspec archive <name> --yes`. Planning artifacts alone, deferred tasks or fixtures never mean
+   the real capability has been accepted.
+4. When an old plan stops or is superseded, move it to the historical plan area and state the
+   replacement and the real remaining work. Never check off unfinished items, and never write future
+   requirements as already-implemented specifications.
+5. Current guides never keep the accounts of the day, temporary source keys, test counts,
+   troubleshooting logs or stale "to be implemented" states. Necessary historical evidence is
+   archived; duplicated content is deleted outright — Git keeps the history.
+6. When a document moves, fix relative links, explicit references in source/docs and the current
+   entry points. No old-path placeholders or compatibility copies. Historical code paths are traced
+   against their own Git baseline and are never dressed up as current files.
+7. Birdview's historical maps/activities and their version bindings are never rewritten. Current
+   instructions link to the documentation index; historical records only prove the scope of their
+   time and never gain today's validity automatically.
 
-## 验收记录
+## Acceptance records
 
-记录实际日期、代码/配置范围、真实请求或 fixture、结果与影响。未执行的真实云授权、短信/邮件投递及支付回调单独列出。秘密值、密码、令牌和 Cookie 不进入文档；部署配置使用受保护环境或管理界面。
+Record the real date, the code/configuration scope, the real request or fixture, and the result and
+its impact. Cloud authorizations, SMS/email deliveries and payment callbacks that were never
+executed are listed separately. Secret values, passwords, tokens and cookies never enter
+documentation; deployment configuration uses protected environments or the management interface.
 
-## 检查
+## Checks
 
 ```sh
 pnpm check:docs
@@ -59,6 +106,15 @@ openspec validate --specs --strict
 git diff --check
 ```
 
-引用检查覆盖当前Markdown/HTML指南、包级与源码旁的Markdown、示例、应用Skill、正式规范及进行中变更；校验本地链接/锚点、HTML资源、引用式链接和不可移植的文件链接。零依赖[文档CI](../.github/workflows/documentation.yml)在PR与main推送时运行检查和回归用例。
+The reference check covers current Markdown/HTML guides, package-level and source-adjacent Markdown,
+examples, the application skill, normative specifications and in-flight changes; it validates local
+links and anchors, HTML assets, reference-style links and non-portable file links. The zero-dependency
+[documentation CI](../.github/workflows/documentation.yml) runs the checks and regression tests on
+pull requests and pushes to main.
 
-历史区、品牌设计研究和历史图保留其版本语义，不要求所有当时源码引用在当前工作区存在；归档入口和当前指南指向它们的链接仍必须有效。需要追溯原路径时使用Git基准与归档索引，不修改冻结内容来伪装当前有效性。检查不验证外部网站、语义正确性、业务实现或真实供应商验收。
+The history area, brand design research and historical diagrams keep their version semantics: not
+every source reference they made at the time has to exist in the current worktree, but links from
+archive entry points and current guides to them must still be valid. When an original path is needed,
+trace it through the Git baseline and the archive index — never modify frozen content to fake current
+validity. The check does not verify external websites, semantic correctness, business
+implementation or real vendor acceptance.

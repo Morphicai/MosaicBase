@@ -10,14 +10,14 @@ Planning alone does not authorize code edits or fabricated activity. A one-task 
 This is agent guidance, not a filesystem write interceptor. Preserve all instructions outside this managed block.
 <!-- birdview:mode:end -->
 
-## 迭代期接口规则
+## Interface rules during active development
 
-项目尚未上线。开发中的 API、SDK 与组件接口不承担向后兼容承诺；改动接口时同步修改仓库内调用方、文档与测试，并删除仅为旧调用形式存在的端点、别名和委托层。不要为假设中的外部消费者增加兼容代码。数据迁移、密钥和身份安全仍按各自约束处理；上线前再明确稳定接口与兼容策略。
+The project has not launched. APIs, SDKs and component interfaces under development carry no backward-compatibility promise. When changing an interface, update the in-repo callers, documentation and tests in the same change, and delete endpoints, aliases and delegation layers that exist only for legacy call forms. Do not add compatibility code for hypothetical external consumers. Data migrations, keys and identity security keep their own constraints. Stable interfaces and the compatibility policy are decided before launch.
 
-## 开发测试数据规则
+## Development test-data rules
 
-项目尚未上线，历史测试数据不构成兼容要求。模型调整可以清理对应模块的旧测试数据并重建当前模型的测试基线；不要为保留旧测试配置、账号或会话增加回填、旧名称转换和运行时兼容分支。清理要明确模块范围，使用现有数据库结构管理机制，并记录实际影响。
+The project has not launched, and historical test data carries no compatibility requirement. A model change may clear the affected module's old test data and rebuild the current test baseline. Do not add backfills, legacy-name conversions or runtime compatibility branches to keep old test configurations, accounts or sessions working. Scope every cleanup by module, use the existing database schema management mechanisms, and record the actual impact.
 
-## 文档治理
+## Documentation governance
 
-当前入口为 `docs/README.md`，维护规则见 `docs/DOCUMENTATION.md`。当前指南不追加迭代流水；TASKS 只索引未完成和延期工作。已完成变更同步主规范后归档，已替代/停止的计划保留原未完成事实。历史验收和 Birdview 版本记录不作为当前能力证明；移动文档要修正当前引用，不创建旧路径占位。接口及文档变动完成后运行 `pnpm check:docs`。
+The documentation entry point is `docs/README.md`; maintenance rules live in `docs/DOCUMENTATION.md`. Guides do not accrue iteration logs; TASKS indexes only open and deferred work. A completed change syncs to the main specs and is then archived; superseded or stopped plans keep their original open facts. Historical acceptance records and Birdview version records are not evidence of current capability. When moving a document, fix the current references and do not create old-path placeholders. Run `pnpm check:docs` after interface or documentation changes.

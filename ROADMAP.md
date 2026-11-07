@@ -1,43 +1,79 @@
-# Mosaic Base 路线图
+# Mosaic Base Roadmap
 
-## 目标与分工
+## Goals and scope
 
-平台以管理后台和 C 端入口承载可扩展的业务域，统一认证、权限、服务目录、Gateway 与共享基础能力。当前结构见 [ARCHITECTURE](ARCHITECTURE.md)，行为约定在 [主规范](openspec/specs)，执行范围见 [TASKS](TASKS.md)。本文件不维护逐次提交、测试计数或临时分支状态。
+The platform serves extensible business domains through the admin console and the public site entry,
+with unified authentication, permissions, a service catalog, the Gateway and shared foundation
+capabilities. Current structure: [Architecture](ARCHITECTURE.md); behavior contracts:
+[specifications](openspec/specs); execution scope: [Tasks](TASKS.md). This file does not track
+commits, test counts or temporary branch state.
 
-## 当前基线
+## Current baseline
 
-- L0：mosaic-admin管理后台、独立Shell/MF宿主、参考站点及仅服务端Portal、通用站点配置和已发布内容；后台采用应用内官方shadcn与本地中英文，embed/Zone接入机制已有实现。
-- L1：平台 API、管理员认证、C 端 Broker/RCAM/Session、权限、服务目录与 Gateway；Auth SDK/UI已独立包化，领域运行SDK由所选MF交付。
-- L2：partner、marketing、order源码保留但业务延期，暂不开放、不默认登记、不在后台展示；后续逐个验收再接入。
-- Better Auth 是独立供应商服务，平台身份模型仍归 Core；Core 独立部署尚未实施。
-- 数据结构由各服务 TypeORM 迁移维护。当前 SQLite/MySQL 主线，PostgreSQL 运行时还有缺口。
-- 保留的订单代码有商品→订单→Mock支付→演示履约链路，不作为当前开放能力；真实支付与云供应商能力按各自验收，不把Mock/fixture扩展成生产结论。
+- **L0** — the mosaic-admin console, the standalone Shell/MF host, the reference site and the
+  server-side-only Portal, plus shared site configuration and published content. The console uses
+  the in-app official shadcn components with a bilingual Chinese/English UI; embed and Zone
+  integration are implemented.
+- **L1** — platform API, admin authentication, C-site broker/RCAM/session, permissions, service
+  catalog and Gateway. Auth SDK and Auth UI ship as separate packages; domain runtime SDKs come
+  from the selected micro-frontend.
+- **L2** — partner, marketing and order source code is retained, but the businesses themselves are
+  deferred: not open, not registered by default, not shown in the console. Each one reconnects only
+  after its own acceptance.
+- Better Auth runs as a standalone provider service; the platform identity model stays in Core.
+  Deploying Core as an independent service is not implemented yet.
+- Data schemas are maintained by per-service TypeORM migrations. The mainline is SQLite/MySQL; the
+  PostgreSQL runtime still has gaps.
+- The retained order code contains a product → order → mock payment → demo fulfillment chain. It is
+  not an open capability. Real payment and cloud-provider capabilities are verified per
+  combination — mock and fixture results never stand in for production conclusions.
 
-已完成变更归档在 [OpenSpec history](openspec/changes/archive)；过程快照在 [文档历史](docs/history/README.md)。
+Completed changes are archived in the [OpenSpec history](openspec/changes/archive); process
+snapshots live in the [document history](docs/history/README.md).
 
-## 阶段与完成判据
+## Phases and completion criteria
 
-| 阶段 | 内容 | 完成判据 |
+| Phase | Scope | Completion criteria |
 | --- | --- | --- |
-| 平台契约 | 权限、目录、Gateway、账号/会话与 SDK 边界 | 合法访问和拒绝路径可验证，调用方与文档一致 |
-| 独立业务服务 | partner/marketing/order 与管理 embed | 独立启动、注册、鉴权、业务闭环和部署路径成立 |
-| 认证供应商 | 插件连接→能力→项目发布→认证→会话 | Runtime 真实可执行；云授权/投递单独留证；不强制管理 OAuth |
-| 真实渠道 | 支付、邮件/SMS、外部社交及 AI 等 | 必要凭据和服务具备，真实/沙箱业务请求形成证据 |
-| 部署与扩展 | Auth Core 独立、共享状态、模块前端 | 专门变更验证隔离/故障/权限边界，不提前宣称目标已实施 |
+| Platform contract | Permissions, catalog, Gateway, accounts/sessions and SDK boundaries | Allowed and denied paths are verifiable, and callers match the documentation |
+| Independent business services | partner/marketing/order and admin embeds | Each starts, registers, authenticates, closes a business loop and has a deployment path |
+| Auth providers | Plugin connect → capability → project publish → authentication → session | The runtime really executes; cloud authorization and delivery are evidenced separately; console OAuth management is not required |
+| Real channels | Payment, email/SMS, external social sign-in, AI, … | Required credentials and services are in place, and real or sandbox requests produce evidence |
+| Deployment and extension | Auth Core extraction, shared state, module frontends | Dedicated changes verify isolation, failure and permission boundaries; no target is claimed as implemented early |
 
-当前Public Build的后续开发与公开交付顺序见[执行计划](docs/public-build/EXECUTION_PLAN.md#7-恢复开发入口)。项目状态见[现状总览](docs/public-build/CURRENT_STATE.md)，逐功能证据见[后台清单](docs/public-build/ADMIN_FUNCTION_VERIFICATION.md)，唯一发布进度见[主需求§9](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)。已有模块不重复开发，当前源码可公开性与版本发布按[发布指南](docs/RELEASING.md)分别核对。
+The order of the remaining Public Build work and public delivery is defined by the
+[execution plan](docs/public-build/EXECUTION_PLAN.md#7-恢复开发入口). Current project state:
+[current state overview](docs/public-build/CURRENT_STATE.md); per-feature evidence:
+[console verification list](docs/public-build/ADMIN_FUNCTION_VERIFICATION.md); the single release
+progress table: [main requirements §9](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度).
+Delivered modules are not rebuilt; whether the source can be published and whether a version can be
+released are checked separately per the [release guide](docs/RELEASING.md).
 
-## 持续约束
+## Standing constraints
 
-1. 平台拥有业务账号/会话和授权；供应商提供证明，业务服务不能获得平台根签名秘密。
-2. 服务接入通过明确 scope、manifest、Gateway target 和允许的 grants；资源权限仍由服务端校验。
-3. 一方数据库配置复用共享机制，三方服务遵循独立数据库/密钥边界；不得混同。
-4. 本项目尚未上线，接口/测试数据不为旧形状增加兼容分支；变动同步调用方，结构管理走迁移。
-5. 发布、探测、真实认证和验收分开；部分目录/未执行场景如实标记，不用数字或绿色状态掩盖缺口。
-6. CI、测试、Agent/CLI 是不同工具；CLI 提供稳定调用，不定义固定业务验收引擎。
+1. The platform owns business accounts, sessions and authorization; providers supply proof; business
+   services never receive platform root signing secrets.
+2. Services integrate through an explicit scope, manifest, Gateway target and granted permissions;
+   resource permissions are still enforced server-side.
+3. First-party database configuration reuses the shared mechanism; third-party services keep
+   independent database and credential boundaries. The two must not be conflated.
+4. The project is not yet launched: interfaces and test data get no compatibility branches for old
+   shapes. Changes update callers together, and schema changes go through migrations.
+5. Release, probing, real authentication and acceptance stay separate. Partial coverage and
+   unexecuted scenarios are marked as such — never hidden behind numbers or green status.
+6. CI, tests and Agent/CLI tooling are different things. The CLI provides a stable invocation
+   surface; it does not define a fixed business acceptance engine.
 
-## 延期范围
+## Deferred scope
 
-三项业务、AI翻译和完整备份恢复明确延期；原生SMS、匿名/扫码扩展、可选供应商OAuth管理、Auth Core独立部署、PostgreSQL运行时、真实渠道与module微前端均需明确实施条件。备份延期与原发布门槛需显式对齐，不将未验恢复写成已完成。详细待办见[TASKS](TASKS.md)。
+The three businesses, AI translation and full backup/restore are explicitly deferred. Native SMS,
+anonymous and scan-code extensions, optional provider OAuth management, standalone Auth Core
+deployment, the PostgreSQL runtime, real channels and the module micro-frontend all need explicit
+implementation conditions before they start. The backup deferral must be aligned with the original
+release gate in writing; an unverified recovery is never reported as done. Details:
+[Tasks](TASKS.md).
 
-参考目标：[平台能力需求](docs/PLATFORM_CAPABILITY_REQUIREMENTS.md)、[基础设施目标](docs/INFRASTRUCTURE.md)、[当前文档入口](docs/README.md)。研究与早期方案保留在历史区，不作为默认实施要求。
+Reference targets: [platform capability requirements](docs/PLATFORM_CAPABILITY_REQUIREMENTS.md),
+[infrastructure goals](docs/INFRASTRUCTURE.md),
+[current documentation entry](docs/README.md). Research and early designs stay in the history area
+and are not default implementation requirements.

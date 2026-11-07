@@ -1,34 +1,34 @@
-# Mosaic Base 开发指引
+# Mosaic Base Development Guide
 
-项目与接口规则以[AGENTS.md](AGENTS.md)为准。当前文档入口为[docs/README.md](docs/README.md)，维护规则见[DOCUMENTATION](docs/DOCUMENTATION.md)。修改前阅读相关实现、调用方与正式规范，不从历史交接或旧测试数量推断当前能力。
+Project and interface rules are governed by [AGENTS.md](AGENTS.md). The documentation entry point is [docs/README.md](docs/README.md); maintenance rules live in [DOCUMENTATION](docs/DOCUMENTATION.md). Before changing anything, read the relevant implementation, its callers and the applicable specs — never infer current capability from historical handoffs or old test counts.
 
-## 默认运行组合
+## Default runtime composition
 
-| 层 | 当前入口 | 职责 |
+| Layer | Current entry | Responsibility |
 | --- | --- | --- |
-| L0管理 | packages/mosaic-admin，8090 | Next、应用内官方shadcn、中英文、BFF与HttpOnly会话 |
-| L0站点 | packages/optimus-next，8086 | Next参考应用、固定导航、SSR/SEO、公开SDK与Zone入口 |
-| L1 | packages/optimus-api，8084 | 平台API、身份/权限、服务目录、Gateway、内容与媒体 |
-| L2 | examples/mosaic-notes及独立应用 | 自有页面、业务数据与迁移，经SDK/HTTP使用平台能力 |
+| L0 admin | packages/mosaic-admin, 8090 | Next.js, in-app official shadcn, bilingual (zh/en), BFF with HttpOnly sessions |
+| L0 site | packages/optimus-next, 8086 | Next.js reference site, fixed navigation, SSR/SEO, public SDK & Zone entries |
+| L1 | packages/optimus-api, 8084 | Platform API, identity & permissions, service catalog, Gateway, content & media |
+| L2 | examples/mosaic-notes and standalone apps | Own pages, business data and migrations; consume platform capabilities via SDK/HTTP |
 
-默认生产安装为[CMS Compose](docker-compose.cms.yml)：Core、Portal、Admin，SQLite/local持久化，无需Redis。默认使用memory缓存与数据库原子认证状态；Redis为可选组合，认证状态不可用时禁止降级。MySQL及云存储是可选组合，PostgreSQL运行时不在当前支持承诺中。
+The default production install is [CMS Compose](docker-compose.cms.yml): Core, Portal and Admin with SQLite/local persistence — no Redis required. The default cache is in-memory and auth state is database-backed with atomic updates; Redis is an optional combination, and when the auth-state store is unavailable the system must not silently degrade. MySQL and cloud storage are optional combinations; PostgreSQL is outside the current support commitment.
 
-旧optimus-ui、Caddy部署和partner/marketing/order源码保留，但不属于当前最小开发与默认部署组合。不要用dev:all启动全部延期业务。按[根开发入口](README.zh-CN.md#开发入口)和[环境指南](docs/ENVIRONMENT.md)准备配置、构建共享包，只启动本次需要的服务；没有预设通用管理员或免验证码登录保证。
+The legacy optimus-ui codebase, the Caddy deployment and the partner/marketing/order sources are retained, but they are not part of the minimal development or default deployment combination. Do not bring up every deferred service with dev:all. Follow the [root development entry](zh-CN/README.md#开发入口) and the [environment guide](docs/ENVIRONMENT.md) to prepare configuration and build the shared packages, and start only the services the current task needs. There is no pre-seeded universal admin and no guaranteed passwordless login.
 
-## 实施边界
+## Implementation boundaries
 
-- 产品名为Mosaic Base，新代码按[品牌命名](docs/BRAND.md)处理；自有包已统一@mosaic-base/*；CLI、SDK导出、变量和协议按[技术命名边界](docs/NAMING.md)另行迁移。
-- 接口稳定性承诺、旧调用形态清理与开发测试数据规则按 [AGENTS.md](AGENTS.md) 执行，不在本文重复。
-- 管理界面使用应用内官方shadcn，不创建新的共享UI包；后台中英文、主题、留白、键盘和错误态按[界面约定](docs/public-build/ADMIN_UI_COMPONENT_AUDIT.md)维护。
-- 业务应用拥有自己的数据库与迁移，不导入Core Entity或共享平台业务表；用[应用接入](docs/APPLICATIONS.md)、[SDK](docs/SDK.md)和[应用开发Skill](.agents/skills/mosaic-app-development/SKILL.md)扩展。
-- 平台路由复用服务目录的scope/target；应用本地路由由应用声明，不为每个业务接口增加Core路由。菜单可见不等于业务授权。
-- 身份校验和权限在服务端执行，复用统一守卫、资源策略和服务能力grant，不能用手写perms.includes替代通配权限匹配。
-- 数据结构通过各服务的TypeORM迁移维护，运行时DB_SYNCHRONIZE=false。数据库/秘密/身份安全依各自约束处理，不为旧测试账号或配置增加兼容分支。
-- 配置通过受保护环境注入；不打印.env、密钥、密码、Cookie或签名预览URL。示例只描述key名和配置契约。
+- The product name is Mosaic Base; handle new code per [BRAND](docs/BRAND.md). Our own packages are unified under @mosaic-base/*; CLI names, SDK exports, variables and protocols migrate separately per the [technical naming boundary](docs/NAMING.md).
+- Interface stability promises, cleanup of legacy call forms and development test-data rules follow [AGENTS.md](AGENTS.md) and are not repeated here.
+- The admin UI uses the in-app official shadcn; do not create a new shared UI package. Admin bilingual behavior, theming, whitespace, keyboard and error states follow the [UI conventions](docs/public-build/ADMIN_UI_COMPONENT_AUDIT.md).
+- Business apps own their databases and migrations; they must not import Core entities or share platform business tables. Extend through [application integration](docs/APPLICATIONS.md), the [SDK](docs/SDK.md) and the [app-development skill](.agents/skills/mosaic-app-development/SKILL.md).
+- Platform routes reuse the service catalog's scope/target; app-local routes are declared by the app itself — do not add a Core route for every business endpoint. Menu visibility is not business authorization.
+- Identity verification and permission checks run server-side, reusing the shared guards, resource policies and service capability grants — never replace wildcard permission matching with handwritten perms.includes.
+- Data structures evolve through each service's TypeORM migrations; runtime DB_SYNCHRONIZE=false. Handle database, secrets and identity security per their respective constraints; do not add compatibility branches for legacy test accounts or configurations.
+- Configuration is injected through protected environment variables. Never print .env files, keys, passwords, cookies or signed preview URLs. Examples describe key names and configuration contracts only.
 
-## 验证与交付
+## Verification & delivery
 
-先建立可复现失败或具体需求，完成真实适用检查，报告实际结果和限制。生产构建与定向测试不等于API全库tsc或全仓测试通过。验收写入使用明确范围的临时数据，不重置已有体验站。
+Establish a reproducible failure or a concrete requirement first, run the checks that genuinely apply, and report actual results and limitations. A passing production build plus targeted tests does not mean the whole API type-checks or the entire repo test suite is green. Acceptance runs write clearly-scoped temporary data and must not reset an existing experience site.
 
 ```sh
 pnpm check:docs
@@ -39,8 +39,8 @@ openspec validate --specs --strict
 git diff --check
 ```
 
-按改动选择包级测试与构建，命令见包README。文档SDK共享示例用pnpm --filter @mosaic-base/portal check:doc-examples编译/读取；需要本地Core的命令先确认服务就绪。SDK在仓库外的制品安装与部署尚按T17验收，不写成公共npm已发布。
+Choose package-level tests and builds according to the change; commands live in each package README. Compile and read the documentation/SDK shared examples with pnpm --filter @mosaic-base/portal check:doc-examples; commands that need a local Core must confirm the service is ready first. SDK artifact installation and deployment outside this repository is still accepted per T17 — do not describe it as published to public npm.
 
-整体状态只更新[主需求§9](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)；文档治理细则（TASKS 索引口径、归档与历史证据规则）见 [AGENTS.md](AGENTS.md) 与[文档治理规则](docs/DOCUMENTATION.md)，不在本文重复。恢复开发入口见[执行计划](docs/public-build/EXECUTION_PLAN.md#7-恢复开发入口)。
+Overall status is updated only in [main requirements §9](docs/PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度); documentation governance details (TASKS index scope, archiving and historical-evidence rules) live in [AGENTS.md](AGENTS.md) and the [documentation governance rules](docs/DOCUMENTATION.md), not here. The recovery development entry is in the [execution plan](docs/public-build/EXECUTION_PLAN.md#7-恢复开发入口).
 
-源码公开与版本发布按[发布指南](docs/RELEASING.md)分开验收，不能以文档检查通过宣称依赖全部安全或整版已公开发布。
+Source-code openness and version release are accepted separately per the [release guide](docs/RELEASING.md); passing documentation checks does not mean all dependencies are safe or a full release has happened.
