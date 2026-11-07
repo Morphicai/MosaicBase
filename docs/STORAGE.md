@@ -98,13 +98,13 @@ optional CDN/endpoint; it does not use the `MOSAIC_S3_*` credentials.
 
 The default [CMS Compose](../docker-compose.cms.yml) runs three application services and needs no
 Redis. To self-host object storage, add the
-[storage overlay](../docker-compose.storage.yml):
+[storage overlay](../examples/docker-compose.storage.yml):
 
 ```sh
 # Fill in the base configuration from the self-hosting guide first, then an S3 key pair.
 # Never use public default credentials.
-docker compose -f docker-compose.cms.yml -f docker-compose.storage.yml up -d --build
-docker compose -f docker-compose.cms.yml -f docker-compose.storage.yml ps
+docker compose -f docker-compose.cms.yml -f examples/docker-compose.storage.yml up -d --build
+docker compose -f docker-compose.cms.yml -f examples/docker-compose.storage.yml ps
 ```
 
 The overlay initializes RustFS and the empty-instance Core connection from

@@ -1,7 +1,7 @@
 name: mosaic-cms
 
 # 默认 CMS 组合：SQLite（文件）+ Core + Portal + Admin（mosaic-admin），无需Redis。
-# 默认存储：内置本地文件系统（local provider，落命名卷）。MySQL / S3兼容对象存储为可选（见docker-compose.storage.yml）。
+# 默认存储：内置本地文件系统（local provider，落命名卷）。MySQL / S3兼容对象存储为可选（见 examples/docker-compose.storage.yml）。
 # 启动：docker compose -f docker-compose.cms.yml up -d --build
 
 x-common: &common

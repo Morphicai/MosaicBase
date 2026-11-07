@@ -34,16 +34,16 @@ Keep the base configuration and merge the [Redis template](../deploy/cache/redis
 Core reads `REDIS_HOST`, `REDIS_PORT` and `REDIS_PASSWORD`; `REDIS_DB` is optional and may be `0`.
 Portal and Admin need no Redis credentials.
 
-A direct Docker install can add the [Redis overlay](../docker-compose.redis.yml):
+A direct Docker install can add the [Redis overlay](../examples/docker-compose.redis.yml):
 
 ```sh
-docker compose -f docker-compose.cms.yml -f docker-compose.redis.yml up -d --build
+docker compose -f docker-compose.cms.yml -f examples/docker-compose.redis.yml up -d --build
 ```
 
 That overlay selects `redis` for both ordinary cache and auth state and adds a private-network
 Redis service with its own volume. `REDIS_PASSWORD` must come from protected configuration —
 never a public default password. It stacks with the
-[storage overlay](../docker-compose.storage.yml).
+[storage overlay](../examples/docker-compose.storage.yml).
 
 The repository's image acceptance tool `node scripts/build-cms-images.mjs` builds the three
 application images by default; add `--with-redis` when the optional cache image is needed too. The

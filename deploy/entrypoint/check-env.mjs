@@ -2,6 +2,7 @@ import { resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { isPlaceholder, fixHint, originIssue, resolveAlias, configurationNotices } from './env-contract.mjs';
 
 // Read flags/counts only, before migrations. Never load dotenv, connection payloads or secrets.
 // Resolve from the Core working directory as well as this file's source location: hosted
@@ -33,30 +34,45 @@ const signing = ['JWT_SECRET', 'CLIENT_USER_JWT_SECRET', 'CRYPTO_SECRET', 'SERVI
 export function configurationIssues(role, env, storage = { bootstrap: true, managedCredentials: false }) {
   if (!['core', 'portal', 'admin', 'notes'].includes(role)) return ['Unknown service role'];
   const issues = [];
-  const required = key => { if (!env[key]?.trim()) issues.push(key + ': required'); };
-  const secret = key => {
-    required(key);
-    if (env[key] && (env[key].length < 32 || /^(?:change[-_ ]?me|replace[-_ ]?me|your[-_])/i.test(env[key]))) issues.push(key + ': use an independent random secret of at least 32 characters');
+  // Required keys name only field names and fix actions; placeholder values ("待填") are
+  // identified as such instead of being judged illegal. Values are never echoed.
+  const required = (key, type = 'plain') => {
+    if (!env[key]?.trim()) { issues.push(key + ': required — fix: fill ' + key + ' in the deployment config (root template .env.cms.example)'); return false; }
+    if (isPlaceholder(env[key])) { issues.push(key + ': placeholder (待填) — ' + fixHint(key, type)); return false; }
+    return true;
   };
+  const secret = key => {
+    if (!required(key, 'secret')) return;
+    if (env[key].length < 32) issues.push(key + ': use an independent random secret of at least 32 characters');
+  };
+  // Origin policy (env-contract): a public origin must be https unless its host is local
+  // (localhost/127.0.0.1/::1) — generated local values and remote production values then
+  // pass through one rule instead of contradicting each other.
   const url = (key, https, originOnly) => {
-    required(key);
-    if (!env[key]) return;
+    if (!required(key, https ? 'origin' : 'url')) return;
+    if (https) { const issue = originIssue(env[key], { originOnly }); if (issue) issues.push(key + ': ' + issue); return; }
     try {
       const value = new URL(env[key]);
-      if (!(https ? value.protocol === 'https:' : ['http:', 'https:'].includes(value.protocol)) || value.username || value.password || value.hash || value.search || (originOnly && value.pathname !== '/')) throw Error();
-    } catch { issues.push(key + ': invalid ' + (https ? 'HTTPS ' : '') + (originOnly ? 'origin' : 'URL')); }
+      if (!['http:', 'https:'].includes(value.protocol) || value.username || value.password || value.hash || value.search || (originOnly && value.pathname !== '/')) throw Error();
+    } catch { issues.push(key + ': invalid ' + (originOnly ? 'origin' : 'URL')); }
   };
+  // Read-compatible legacy names (docs/ENVIRONMENT.md "Naming transition"): the canonical
+  // name wins when both are set; legacy-only configurations still validate their value.
+  const aliasedUrl = (canonical, https, originOnly) => { const { key } = resolveAlias(env, canonical); url(key, https, originOnly); };
   if (env.NODE_ENV !== 'production') issues.push('NODE_ENV: must be production');
-  if (!/^\d+$/.test(env.PORT || '') || +env.PORT < 1 || +env.PORT > 65535) issues.push('PORT: expected 1–65535');
+  const listenPort = resolveAlias(env, 'PORT');
+  if (!/^\d+$/.test(listenPort.value || '') || +listenPort.value < 1 || +listenPort.value > 65535) issues.push(listenPort.key + ': expected 1–65535');
   if (role === 'core') {
     signing.forEach(secret);
     for (const key of ['AUTH_SECRET_ENCRYPTION_KEY', 'AUTH_IDENTIFIER_LOOKUP_KEY']) {
       required(key);
       if (env[key] && (!/^[A-Za-z0-9+/]{43}=$/.test(env[key]) || Buffer.from(env[key], 'base64').length !== 32)) issues.push(key + ': expected Base64 encoding of 32 random bytes');
     }
-    for (const [key, value] of Object.entries({ DATABASE_PROVIDER: 'sqlite', SQLITE_DATABASE_PATH: '/data/sqlite/optimus.db', STORAGE_DATA_DIR: '/data/media', DB_SYNCHRONIZE: 'false', TEST_MODE: 'false', BACKUP_ENABLED: 'false' })) {
+    for (const [key, value] of Object.entries({ DATABASE_PROVIDER: 'sqlite', SQLITE_DATABASE_PATH: '/data/sqlite/optimus.db', STORAGE_DATA_DIR: '/data/media', TEST_MODE: 'false', BACKUP_ENABLED: 'false' })) {
       if (env[key] !== value) issues.push(key + ': does not match the hosted SQLite profile');
     }
+    const schemaSync = resolveAlias(env, 'DATABASE_SYNCHRONIZE');
+    if (schemaSync.value !== 'false') issues.push(schemaSync.key + ': does not match the hosted SQLite profile');
     const provider = storage.bootstrap ? (env.STORAGE_PROVIDER || 'local') : 'local';
     const s3 = ['s3', 'rustfs', 'r2', 'supabase', 'tos'];
     if (!['local', 'aliyun', ...s3].includes(provider)) issues.push('STORAGE_PROVIDER: unsupported provider');
@@ -108,25 +124,29 @@ export function configurationIssues(role, env, storage = { bootstrap: true, mana
       if (!/^\d+$/.test(env.REDIS_PORT || '') || +env.REDIS_PORT < 1 || +env.REDIS_PORT > 65535) issues.push('REDIS_PORT: expected 1–65535');
       if (env.REDIS_DB !== undefined && (!/^\d+$/.test(env.REDIS_DB) || !Number.isSafeInteger(+env.REDIS_DB))) issues.push('REDIS_DB: expected a nonnegative integer');
     }
-    for (const key of ['MOSAIC_ADMIN_BASE_URL', 'OPTIMUS_NEXT_BASE_URL', 'OPTIMUS_API_BASE_URL', 'OPTIMUS_API_URL', 'GATEWAY_PUBLIC_ORIGIN']) url(key, false, !key.includes('API'));
+    for (const key of ['MOSAIC_ADMIN_BASE_URL', 'OPTIMUS_NEXT_BASE_URL', 'GATEWAY_PUBLIC_ORIGIN']) url(key, false, !key.includes('API'));
+    aliasedUrl('MOSAIC_API_URL', false, false);
     for (const key of ['SITE_PUBLIC_URL', 'SITE_DOMAIN', 'AUTH_PUBLIC_ORIGIN']) url(key, true, true);
   } else if (role === 'portal') {
-    secret('MOSAIC_SERVICE_IDENTITY_SECRET'); secret('OPTIMUS_INTERNAL_CALL_SECRET'); url('MOSAIC_API_URL', false, false); required('MOSAIC_APP_ID'); required('MOSAIC_SERVICE_KEY');
+    secret('MOSAIC_SERVICE_IDENTITY_SECRET'); secret('OPTIMUS_INTERNAL_CALL_SECRET'); aliasedUrl('MOSAIC_API_URL', false, false); required('MOSAIC_APP_ID'); required('MOSAIC_SERVICE_KEY');
   } else if (role === 'notes') {
     secret('MOSAIC_NOTES_IDENTITY_SECRET'); url('MOSAIC_NOTES_API_URL', false, false);
     if (env.MOSAIC_NOTES_DATABASE_PATH !== '/data/notes/notes.sqlite') issues.push('MOSAIC_NOTES_DATABASE_PATH: expected durable Notes profile');
     if (env.MOSAIC_NOTES_LISTEN_HOST !== '0.0.0.0') issues.push('MOSAIC_NOTES_LISTEN_HOST: expected 0.0.0.0');
   } else {
-    secret('MOSAIC_PREVIEW_SECRET'); url('MOSAIC_API_URL', false, false);
+    secret('MOSAIC_PREVIEW_SECRET'); aliasedUrl('MOSAIC_API_URL', false, false);
     url('MOSAIC_ADMIN_PUBLIC_URL', true, true); url('MOSAIC_PORTAL_PUBLIC_URL', true, true);
   }
   return issues;
 }
 
+export { configurationNotices };
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const role = process.argv[2];
     const storage = role === 'core' ? storageMetadata(process.env) : undefined;
+    for (const notice of configurationNotices(process.env)) console.error('Mosaic deployment configuration: ' + notice);
     const issues = configurationIssues(role, process.env, storage);
     if (issues.length) { console.error('Mosaic deployment configuration:\n' + issues.join('\n')); process.exitCode = 1; }
   } catch { console.error('Mosaic deployment configuration: STORAGE_METADATA_UNAVAILABLE (check SQLite volume access)'); process.exitCode = 1; }

@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { generateDockerfile, roles } from './gen-dockerfiles.mjs';
 import { configurationIssues, storageMetadata } from '../deploy/entrypoint/check-env.mjs';
+import { composeRequiredKeys, keyTypes, aliasGroups, configurationNotices } from '../deploy/entrypoint/env-contract.mjs';
 
 const secret = 'synthetic-runtime-only-secret-value-1234567890';
 const valid = () => ({
@@ -112,6 +113,7 @@ test('read-only preflight detects fresh, conversion and managed SQLite states an
       assert.deepEqual(inspect(), { bootstrap: false, managedCredentials: true });
     } finally { db.close(); }
     const installed = resolve(directory, 'check-env.mjs'); copyFileSync(resolve('deploy/entrypoint/check-env.mjs'), installed);
+    copyFileSync(resolve('deploy/entrypoint/env-contract.mjs'), resolve(directory, 'env-contract.mjs'));
     const result = spawnSync(process.execPath, ['--input-type=module', '-e', `import { storageMetadata } from ${JSON.stringify(new URL('file://' + installed).href)}; console.log(JSON.stringify(storageMetadata(process.env)))`], { cwd: resolve('packages/optimus-api'), env, encoding: 'utf8' });
     assert.equal(result.status, 0); assert.deepEqual(JSON.parse(result.stdout), { bootstrap: false, managedCredentials: true });
     writeFileSync(path, 'invalid SQLite file');
@@ -147,4 +149,85 @@ test('entrypoint is valid shell and preserves exec with an explicit privilege dr
   assert(source.includes('exec su-exec node'));
   assert(source.includes('export APP_PORT="$PORT"'));
   assert(!source.includes('chown -R'));
+});
+
+test('env contract matches the compose required keys and covers the root template', () => {
+  const compose = readFileSync('docker-compose.cms.yml', 'utf8');
+  const composeKeys = [...new Set([...compose.matchAll(/\$\{([A-Z0-9_]+):\?/g)].map(match => match[1]))].sort();
+  assert.deepEqual(composeKeys, [...composeRequiredKeys].sort());
+  const templateKeys = [...readFileSync('.env.cms.example', 'utf8').matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map(match => match[1]);
+  for (const key of templateKeys) assert(key in keyTypes, key + ' missing from the env contract');
+});
+
+test('stack.sh generated values pass the very checker they feed (no generator/validator mutual exclusion)', () => {
+  const script = readFileSync('deploy/stack.sh', 'utf8');
+  const block = script.split('cat > "$ENV_FILE" <<EOF')[1].split('\nEOF')[0];
+  const generated = Object.fromEntries(block.split('\n').map(line => line.trim()).filter(line => /^[A-Z0-9_]+=/.test(line)).map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+  for (const [key, value] of Object.entries(generated)) {
+    if (value === '$(rand base64url)') generated[key] = 'x'.repeat(43);
+    if (value === '$(rand base64)') generated[key] = Buffer.alloc(32, 7).toString('base64');
+  }
+  assert.equal(generated.SITE_DOMAIN, 'http://localhost:8090');
+  assert.deepEqual(configurationIssues('core', { ...valid(), ...generated, AUTH_PUBLIC_ORIGIN: generated.MOSAIC_AUTH_PUBLIC_ORIGIN }), []);
+  assert.deepEqual(configurationIssues('admin', { ...valid(), ...generated }), []);
+  assert.deepEqual(configurationIssues('portal', { ...valid(), ...generated }), []);
+});
+
+test('remote http origins are rejected while generated local http origins pass', () => {
+  assert(configurationIssues('core', { ...valid(), SITE_PUBLIC_URL: 'http://site.example.com' }).some(issue => issue.startsWith('SITE_PUBLIC_URL:')));
+  assert(configurationIssues('admin', { ...valid(), MOSAIC_ADMIN_PUBLIC_URL: 'http://admin.example.com' }).some(issue => issue.startsWith('MOSAIC_ADMIN_PUBLIC_URL:')));
+  assert(configurationIssues('core', { ...valid(), AUTH_PUBLIC_ORIGIN: 'https://site.example.com/nope' }).some(issue => issue.startsWith('AUTH_PUBLIC_ORIGIN:')));
+});
+
+test('legacy names stay read-compatible with deprecation notices; the canonical name wins', () => {
+  const legacyOnly = { ...valid() }; delete legacyOnly.MOSAIC_API_URL; delete legacyOnly.OPTIMUS_API_BASE_URL;
+  assert.deepEqual(configurationIssues('portal', legacyOnly), []);
+  assert(configurationNotices(legacyOnly).some(line => line.startsWith('OPTIMUS_API_URL: deprecated') && line.includes('MOSAIC_API_URL')));
+  const preferred = { ...valid(), OPTIMUS_API_URL: 'not a url', OPTIMUS_API_BASE_URL: 'also not a url' };
+  assert.deepEqual(configurationIssues('admin', preferred), []);
+  assert(configurationNotices(preferred).some(line => line.includes('takes precedence')));
+  const port = { ...valid() }; delete port.PORT; port.APP_PORT = '8084';
+  assert.deepEqual(configurationIssues('portal', port), []);
+  assert(configurationNotices(port).some(line => line.startsWith('APP_PORT: deprecated') && line.includes('PORT')));
+  const schema = { ...valid() }; delete schema.DB_SYNCHRONIZE; delete schema.OPTIMUS_API_URL; delete schema.OPTIMUS_API_BASE_URL; schema.DATABASE_SYNCHRONIZE = 'false';
+  assert.deepEqual(configurationIssues('core', schema), []);
+  assert.deepEqual(configurationNotices(schema), []);
+});
+
+test('placeholders are identified as 待填 with fix guidance and no value echo', () => {
+  const issues = configurationIssues('core', { ...valid(), JWT_SECRET: 'change-me-jwt', MOSAIC_PREVIEW_SECRET: '<secret>' });
+  assert(issues.some(issue => issue.startsWith('JWT_SECRET: placeholder (待填)') && issue.includes('fix:')));
+  assert(issues.some(issue => issue.startsWith('MOSAIC_PREVIEW_SECRET: placeholder (待填)')));
+  assert(!issues.join('\n').includes('change-me-jwt'));
+  assert(configurationIssues('admin', { ...valid(), MOSAIC_PREVIEW_SECRET: '' }).some(issue => issue.startsWith('MOSAIC_PREVIEW_SECRET: required') && issue.includes('fix:')));
+});
+
+test('templates and the generation script write only canonical names', () => {
+  for (const group of aliasGroups) for (const name of group.legacy) {
+    for (const file of ['.env.cms.example', 'deploy/stack.sh']) {
+      assert(!new RegExp('^\\s*' + name + '=', 'm').test(readFileSync(file, 'utf8')), file + ' writes the legacy name ' + name);
+    }
+  }
+});
+
+test('three template tiers keep one name per configuration key', () => {
+  const rootKeys = new Set([...readFileSync('.env.cms.example', 'utf8').matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map(match => match[1]));
+  for (const key of composeRequiredKeys) assert(rootKeys.has(key), key + ' missing from the root template');
+  for (const role of roles) {
+    const template = readFileSync(`deploy/entrypoint/${role}.env.example`, 'utf8');
+    const keys = [...template.matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map(match => match[1]);
+    for (const key of keys) if (key in keyTypes) assert(rootKeys.has(key), `${role}.env.example uses the contract key ${key} that the root template does not cover`);
+    for (const group of aliasGroups) {
+      const assigned = [group.canonical, ...group.legacy].filter(name => keys.includes(name));
+      assert(assigned.length <= 1, `${role}.env.example mixes names of one key: ${assigned.join(', ')}`);
+    }
+  }
+  for (const pkg of ['packages/optimus-api/.env.example', 'packages/auth-provider-better-auth-service/.env.example']) {
+    const template = readFileSync(pkg, 'utf8');
+    const keys = [...template.matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map(match => match[1]);
+    for (const group of aliasGroups) {
+      const legacyAssigned = group.legacy.filter(name => keys.includes(name));
+      if (legacyAssigned.length) assert(/deprecated/i.test(template), pkg + ' must mark ' + legacyAssigned.join(', ') + ' as deprecated');
+    }
+  }
 });

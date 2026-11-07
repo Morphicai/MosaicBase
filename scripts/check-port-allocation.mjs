@@ -73,26 +73,6 @@ function assertMatch(errors, path, expression, message) {
     if (!expression.test(read(path))) errors.push(`${path}: ${message}`);
 }
 
-export function serviceBlockFrom(compose, service) {
-    const start = compose.indexOf(`  ${service}:\n`);
-    if (start === -1) throw new Error(`missing ${service} in docker-compose.prod.yml`);
-    const rest = compose.slice(start + 1);
-    const next = rest.search(/\n  [A-Za-z0-9_-]+:\n|\nvolumes:\n|\nnetworks:\n/);
-    return next === -1 ? rest : rest.slice(0, next);
-}
-
-export function validateProductionCompose(compose) {
-    const errors = [];
-    const caddy = serviceBlockFrom(compose, "caddy");
-    const core = serviceBlockFrom(compose, "optimus-core");
-    if (!/\$\{ADMIN_PORT:-8080\}:8080/.test(caddy)) errors.push("caddy must be the only admin host mapping on 8080");
-    if (!/\$\{NEXT_PUBLIC_PORT:-8086\}:8086/.test(core)) errors.push("optimus-core must publish the C-end entry on 8086");
-    for (const service of ["partner-service", "order-service"]) {
-        if (/^    ports:/m.test(serviceBlockFrom(compose, service))) errors.push(`${service} must not publish a host port`);
-    }
-    return errors;
-}
-
 function assertNoLegacyPort(errors, path, port) {
     if (new RegExp(`(?:localhost:|127\\.0\\.0\\.1:|APP_PORT=|EXPOSE |port: | -p )${port}(?:\\D|$)`).test(read(path))) {
         errors.push(`${path}: legacy port ${port} remains in owned configuration`);
@@ -140,12 +120,6 @@ export function collectConfigurationErrors() {
     assertMatch(errors, "packages/optimus-api/db/service_ops_tables.sql", new RegExp(`'zone-activity'[\\s\\S]{0,200}localhost:${zone.runtimePort}`), `must retain the zone registry fallback at ${zone.runtimePort}`);
 
     assertMatch(errors, "docker-compose.dev.yml", /8200:8080/, "must publish Adminer as 8200:8080");
-    const productionCompose = read("docker-compose.prod.yml");
-    if (!/APP_PORT:\s*8100/.test(serviceBlockFrom(productionCompose, "partner-service"))) errors.push("docker-compose.prod.yml: partner-service must explicitly configure APP_PORT=8100");
-    if (!/APP_PORT:\s*8104/.test(serviceBlockFrom(productionCompose, "order-service"))) errors.push("docker-compose.prod.yml: order-service must explicitly configure APP_PORT=8104");
-    errors.push(...validateProductionCompose(productionCompose).map((error) => `docker-compose.prod.yml: ${error}`));
-    assertMatch(errors, "docker-compose.prod.yml", /\$\{ADMIN_PORT:-8080\}:8080/, "must publish only Caddy on 8080");
-    assertMatch(errors, "docker-compose.prod.yml", /\$\{NEXT_PUBLIC_PORT:-8086\}:8086/, "must publish only C-end entry on 8086");
 
     for (const [path, port] of [
         ["packages/agent-service/src/server.ts", 8087],

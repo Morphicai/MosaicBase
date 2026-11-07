@@ -17,6 +17,7 @@ export function generateDockerfile(source, role) {
     (['core', 'notes'].includes(role) ? 'USER root\nRUN apk add --no-cache su-exec\n' : '') +
     'COPY --chmod=755 deploy/entrypoint/entrypoint.sh /usr/local/bin/mosaic-entry\n' +
     'COPY deploy/entrypoint/check-env.mjs /usr/local/lib/mosaic-entry/check-env.mjs\n' +
+    'COPY deploy/entrypoint/env-contract.mjs /usr/local/lib/mosaic-entry/env-contract.mjs\n' +
     `ENV PORT=${port} HOSTNAME=0.0.0.0\n` +
     (role === 'core' ? 'ENV APP_PORT=8084 APP_LISTEN_HOST=0.0.0.0 DATABASE_PROVIDER=sqlite SQLITE_DATABASE_PATH=/data/sqlite/optimus.db STORAGE_PROVIDER=local STORAGE_DATA_DIR=/data/media CACHE_PROVIDER=memory AUTH_STATE_PROVIDER=database LOG_DIR=/app/logs DB_SYNCHRONIZE=false TEST_MODE=false BACKUP_ENABLED=false\n' : '') +
     (role === 'notes' ? 'ENV MOSAIC_NOTES_DATABASE_PATH=/data/notes/notes.sqlite MOSAIC_NOTES_LISTEN_HOST=0.0.0.0\n' : '') +

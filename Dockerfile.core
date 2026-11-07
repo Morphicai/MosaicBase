@@ -96,6 +96,7 @@ USER root
 RUN apk add --no-cache su-exec
 COPY --chmod=755 deploy/entrypoint/entrypoint.sh /usr/local/bin/mosaic-entry
 COPY deploy/entrypoint/check-env.mjs /usr/local/lib/mosaic-entry/check-env.mjs
+COPY deploy/entrypoint/env-contract.mjs /usr/local/lib/mosaic-entry/env-contract.mjs
 ENV PORT=8084 HOSTNAME=0.0.0.0
 ENV APP_PORT=8084 APP_LISTEN_HOST=0.0.0.0 DATABASE_PROVIDER=sqlite SQLITE_DATABASE_PATH=/data/sqlite/optimus.db STORAGE_PROVIDER=local STORAGE_DATA_DIR=/data/media CACHE_PROVIDER=memory AUTH_STATE_PROVIDER=database LOG_DIR=/app/logs DB_SYNCHRONIZE=false TEST_MODE=false BACKUP_ENABLED=false
 ENTRYPOINT ["/usr/local/bin/mosaic-entry", "core"]

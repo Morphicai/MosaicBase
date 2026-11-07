@@ -97,6 +97,7 @@ USER root
 RUN apk add --no-cache su-exec
 COPY --chmod=755 deploy/entrypoint/entrypoint.sh /usr/local/bin/mosaic-entry
 COPY deploy/entrypoint/check-env.mjs /usr/local/lib/mosaic-entry/check-env.mjs
+COPY deploy/entrypoint/env-contract.mjs /usr/local/lib/mosaic-entry/env-contract.mjs
 ENV PORT=8186 HOSTNAME=0.0.0.0
 ENV MOSAIC_NOTES_DATABASE_PATH=/data/notes/notes.sqlite MOSAIC_NOTES_LISTEN_HOST=0.0.0.0
 ENTRYPOINT ["/usr/local/bin/mosaic-entry", "notes"]

@@ -93,6 +93,6 @@ docker compose -f docker-compose.cms.yml config --quiet
 ```
 
 [CMS Compose](../docker-compose.cms.yml) publishes only 8086 and 8090 and binds them to loopback
-by default; the reserved `docker-compose.prod.yml` publishes 8080 and 8086. The registry describes
+by default. The registry describes
 application slots — actual exposure is decided by the Compose file you choose. L2 services must not
 bypass the Gateway through host port mappings.

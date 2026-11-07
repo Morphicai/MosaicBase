@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { validateAllocation, validateProductionCompose } from "./check-port-allocation.mjs";
+import { validateAllocation } from "./check-port-allocation.mjs";
 
 const valid = {
     policy: { productionPublicPorts: [8080] },
@@ -44,25 +44,4 @@ test("rejects an L2 service outside the L2 range and an unexpected public port",
     const errors = validateAllocation(broken).join("\n");
     assert.match(errors, /outside l2 range/);
     assert.match(errors, /productionPublicPorts must exactly match/);
-});
-
-const composeFixture = `services:
-  optimus-core:
-    ports:
-      - "\${NEXT_PUBLIC_PORT:-8086}:8086"
-  partner-service:
-    environment:
-      APP_PORT: 8100
-  order-service:
-    environment:
-      APP_PORT: 8104
-  caddy:
-    ports:
-      - "\${ADMIN_PORT:-8080}:8080"
-`;
-
-test("accepts Gateway-only production exposure and rejects an L2 host mapping", () => {
-    assert.deepEqual(validateProductionCompose(composeFixture), []);
-    const broken = composeFixture.replace("  order-service:\n    environment:", "  order-service:\n    ports:\n      - \"8104:8104\"\n    environment:");
-    assert.match(validateProductionCompose(broken).join("\n"), /order-service must not publish a host port/);
 });

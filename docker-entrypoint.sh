@@ -134,7 +134,7 @@ if [ $WAIT_COUNT -ge $MAX_WAIT ]; then
     echo "----------------------------------------"
 fi
 
-# 本容器【不再启动 Caddy】。网关是 docker-compose.prod.yml 里的独立 caddy 容器,
+# 本容器【不再启动 Caddy】。网关曾是旧生产拓扑里的独立 caddy 容器(该拓扑已随配置收口移除),
 # 它的 Caddyfile 用容器名(optimus-api / optimus-ui / partner-service)寻址——
 # 在本容器内跑那份配置会解析不了,而且会和独立网关容器抢 8080。
 #

@@ -118,7 +118,7 @@ const base = [
     "/dev/null",
     "-f",
     join(state.context, "docker-compose.cms.yml"),
-    ...(state.withRedis ? ["-f", join(state.context, "docker-compose.redis.yml")] : []),
+    ...(state.withRedis ? ["-f", join(state.context, "examples", "docker-compose.redis.yml")] : []),
     ...(state.withNotes ? ["-f", join(state.context, "docker-compose.notes.yml")] : []),
     "-f",
     overrides,
@@ -150,7 +150,7 @@ const run = (args, { input, allowFailure = false } = {}) =>
         });
         child.stdin.end(input);
     });
-const compose = (args, options) => run([...(storageEnabled ? [...base.slice(0, -2), '-f', join(state.context, 'docker-compose.storage.yml'), ...base.slice(-2)] : base), ...args], options);
+const compose = (args, options) => run([...(storageEnabled ? [...base.slice(0, -2), '-f', join(state.context, 'examples', 'docker-compose.storage.yml'), ...base.slice(-2)] : base), ...args], options);
 async function enableStorage() {
     for (const key of ['MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY', 'MOSAIC_S3_ACCESS_KEY_ID', 'MOSAIC_S3_SECRET_ACCESS_KEY']) { env[key] = key === 'MOSAIC_S3_ACCESS_KEY_ID' ? randomBytes(16).toString('hex') : secret(); values.push(env[key]); }
     // Keys supplied only through process environment. Core intentionally receives no bootstrap

@@ -17,8 +17,9 @@ implementation status in the [overall status table](PUBLIC_BUILD_REQUIREMENTS.md
 | Application data | Each application's own database and migrations | Notes is a standalone SQLite reference; it never reads platform tables directly | [Notes](../examples/mosaic-notes/README.md) |
 
 [CMS Compose](../docker-compose.cms.yml) is the default installation: Core, Portal and
-mosaic-admin, no Redis. The legacy `docker-compose.prod.yml`, `optimus-ui` and the business-service
-sources are not part of the current default install. The platform actually tested today is Linux
+mosaic-admin, no Redis. The legacy `optimus-ui` and the business-service
+sources are not part of the current default install; the stale legacy production topology was
+removed during configuration cleanup (Git history keeps the original). The platform actually tested today is Linux
 arm64: a configuration factory supporting an engine or an image building successfully does not
 mean that combination has passed application-level acceptance.
 

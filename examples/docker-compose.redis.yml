@@ -1,11 +1,11 @@
-# Optional: docker compose -f docker-compose.cms.yml -f docker-compose.redis.yml up -d --build
+# Optional: docker compose -f docker-compose.cms.yml -f examples/docker-compose.redis.yml up -d --build
 services:
   redis:
     restart: unless-stopped
     networks: [cms]
     image: mosaic-base-cache:local
     build:
-      context: .
+      context: ..
       target: cache
     command: [sh, -c, 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
     environment:

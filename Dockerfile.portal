@@ -95,5 +95,6 @@ CMD ["node", "dist/main.js"]
 
 COPY --chmod=755 deploy/entrypoint/entrypoint.sh /usr/local/bin/mosaic-entry
 COPY deploy/entrypoint/check-env.mjs /usr/local/lib/mosaic-entry/check-env.mjs
+COPY deploy/entrypoint/env-contract.mjs /usr/local/lib/mosaic-entry/env-contract.mjs
 ENV PORT=8086 HOSTNAME=0.0.0.0
 ENTRYPOINT ["/usr/local/bin/mosaic-entry", "portal"]

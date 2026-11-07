@@ -14,7 +14,7 @@ services:
     networks:
       - optimus-dev-network
 
-  # 可选RustFS使用docker-compose.storage.yml或Dockerfile.rustfs；基础开发不需要对象存储。
+  # 可选RustFS使用 examples/docker-compose.storage.yml 或 Dockerfile.rustfs；基础开发不需要对象存储。
 
   # 可选Redis调试服务：docker compose -f docker-compose.dev.yml --profile redis up -d
   redis:
