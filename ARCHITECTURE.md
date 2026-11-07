@@ -1,7 +1,8 @@
 # Mosaic Base 架构
 
-> 最后更新：2026-10-17。本文是当前已实现架构的文字入口；可视化拓扑见
+> 最后更新：2026-11-07。本文是当前已实现架构的文字入口；可视化拓扑见
 > [`docs/ARCHITECTURE.html`](docs/ARCHITECTURE.html)。具体实施进度以 `openspec list` 为准。
+> 英文读者可先读 [README](README.md) 与[术语表](docs/GLOSSARY.md)。
 
 Mosaic Shell是独立MF提供者与组装者，基础http/storage可选，应用按能力名称取得所选领域SDK。参考站点在`packages/mosaic-site`，Portal在`packages/optimus-next`且仅负责服务端接入；管理端维护MF模块和每个应用的browser/Node映射。设计边界见[无头基座设计](openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md)，当前接入见[应用指南](docs/APPLICATIONS.md)。
 
@@ -85,7 +86,7 @@ L0 不保存业务事实、不判定业务权限、不选择业务服务 host/po
 核心成员：`optimus-api`（平台Controller + Gateway）、服务目录、简单MF/应用映射、用户/角色/权限、
 认证自省、日志/错误、存储与通用 SDK。
 
-职责：维护服务目录事实源；解析 `plane + scope + localPath`；识别五类入口；签发/验证身份；
+职责：维护服务目录事实源；解析 `plane + scope + localPath`；识别四类平面入口与五类身份声明（§4）；签发/验证身份；
 注入 Gateway context；输出 requestId/traceparent、访问日志、安全审计和 Gateway 错误。
 
 L1 不注入 order/marketing/partner 的 Entity，不在 Gateway 内复制 CASL 或业务数据范围判断。
@@ -208,6 +209,7 @@ traceparent、错误归一和幂等键。非幂等写请求不得自动重试。
 
 ## 9. 当前实现边界
 
-本变更已实现 Gateway Module、scope target、四类入口、匿名分级、Service Client、服务端口生产
-边界、Next/Caddy/Embed 入口收敛以及订单/合伙人/营销的真实多进程路由验证。独立 Gateway 进程、
-mTLS/非对称 context、集中式日志库和第三方源码沙箱属于后续演进，不改变本路由契约。
+当前已实现 Gateway Module、scope target、四类入口、匿名分级、Service Client、服务端口生产
+边界、Next/Embed 入口收敛以及订单/合伙人/营销的真实多进程路由验证（Caddy 入口形态已随旧部署
+退役，仅存历史参考）。独立 Gateway 进程、mTLS/非对称 context、集中式日志库和第三方源码沙箱
+属于后续演进，不改变本路由契约。

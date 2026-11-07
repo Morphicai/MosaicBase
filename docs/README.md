@@ -2,26 +2,67 @@
 
 本目录中的指南描述当前约定与接入方式。正式行为规范在 [openspec/specs](../openspec/specs)，接口细节以包导出类型与服务端实现核对；发现不一致时修正或记录差异。历史记录不作为当前实现指令。
 
-管理员登录与无需识图的计算验证见[登录保护指南](ADMIN_LOGIN.md)。
+> 语言说明：开发者主入口（[README](../README.md)）与[术语表](GLOSSARY.md)英文优先；深层参考文档与本页导航当前为简体中文。新读者建议阅读顺序：[术语表](GLOSSARY.md) → [平台架构](../ARCHITECTURE.md) → [自部署](SELF_HOSTING.md) → [deploy 工具](../deploy/README.md)。
 
-## 按任务开始
+## 从这里开始（按任务）
+
+### 运行与部署
 
 | 你想做什么 | 从这里开始 |
 | --- | --- |
-| 在Zeabur部署（已停服——冻结存档，不代表可复现路径） | [服务划分、Dockerfile、变量、数据卷与域名](ZEABUR.md) |
+| 从零安装并创建管理员 | [自部署](SELF_HOSTING.md) → Setup → 发布内容与媒体 |
 | 选择本地或云端文件存储 | [RustFS、R2、Supabase、AWS S3、TOS与媒体访问](STORAGE.md) |
 | 默认无Redis或启用Redis | [普通缓存、数据库认证状态与可选Redis](CACHE.md) |
-| 从零安装并创建管理员 | [自部署](SELF_HOSTING.md) → Setup → 发布内容与媒体 |
-| 在本地修改项目 | [开发入口](../README.md#开发入口) → [环境配置](ENVIRONMENT.md) → [贡献规则](../CONTRIBUTING.md) |
+| 了解部署和安全限制 | [基础设施支持矩阵](INFRASTRUCTURE.md) → [安全边界](SECURITY_MODEL.md) |
+| 外包仓库交付与排错 | [部署控制面外包交付说明](DEPLOY_DELIVERY.md) |
+| 在Zeabur部署（已停服——冻结存档，不代表可复现路径） | [服务划分、Dockerfile、变量、数据卷与域名](ZEABUR.md) |
+
+### 理解项目
+
+| 你想做什么 | 从这里开始 |
+| --- | --- |
+| 快速理解术语与概念 | [术语表](GLOSSARY.md) → [平台架构](../ARCHITECTURE.md) |
+| 了解项目定位、能做什么、与同类项目的区别 | [README](../README.md)（英文）→ [平台能力需求](PLATFORM_CAPABILITY_REQUIREMENTS.md) |
+| 了解整体进度与剩余范围 | [主需求状态表](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度) |
+
+### 内容与运营
+
+| 你想做什么 | 从这里开始 |
+| --- | --- |
 | 安全编辑和发布文章 | [修订、快照、冲突与授权预览](CONTENT.md) |
+| 上传和使用媒体 | [媒体使用](MEDIA.md) |
+| 维护品牌、SEO 与语言 | [通用站点配置](SITE_CONFIGURATION.md) |
+| 多语言词条管理 | [人工管理与 SSR/CSR 接入](TRANSLATIONS.md) |
+
+### 身份、安全与账号
+
+| 你想做什么 | 从这里开始 |
+| --- | --- |
+| 管理员登录、会话与恢复（含免识图验证） | [登录保护指南](ADMIN_LOGIN.md) |
+| 认证体系、身份源与 SSO | [认证分区](#认证) |
+| 面向部署者与使用者的安全说明 | [安全说明](SECURITY_FOR_CUSTOMERS.md) → [安全边界](SECURITY_MODEL.md) |
+
+### 开发与扩展
+
+| 你想做什么 | 从这里开始 |
+| --- | --- |
+| 在本地修改项目 | [开发入口](../README.zh-CN.md#开发入口) → [环境配置](ENVIRONMENT.md) → [贡献规则](../CONTRIBUTING.md) |
 | 使用内容、词条与身份能力 | [SDK选择与真实安装来源](SDK.md) → 对应包README及可编译示例 |
 | 开发独立应用 | [应用边界](APPLICATIONS.md) → [仓库外开发kit](DEVELOPER_KIT.md) → [Notes参考](../examples/mosaic-notes/README.md) → [应用开发Skill](../.agents/skills/mosaic-app-development/SKILL.md) |
 | 声明应用的部署参数 | [mosaic.app.yaml 部署声明规范](DEPLOY_MANIFEST.md) |
-| 外包仓库交付与排错 | [部署控制面外包交付说明](DEPLOY_DELIVERY.md) |
-| 了解部署和安全限制 | [基础设施支持矩阵](INFRASTRUCTURE.md) → [安全边界](SECURITY_MODEL.md) |
+| 接入 Gateway 或三方服务 | [Gateway 路由](GATEWAY_SCOPE_ROUTING.md)、[第三方服务接入](THIRD_PARTY_ONBOARDING.md) |
+
+### 治理与发布
+
+| 你想做什么 | 从这里开始 |
+| --- | --- |
 | 准备公开源码或发布版本 | [开源与发布检查](RELEASING.md)、[许可声明](../THIRD_PARTY_NOTICES.md)、[安全报告](../SECURITY.md) |
+| 命名与品牌 | [包名与技术标识](NAMING.md)、[Mosaic Base 品牌](BRAND.md) |
+| 文档维护规则 | [文档治理](DOCUMENTATION.md) |
 
 当前没有已发布的公共SDK包、镜像标签或托管演示。默认安装从源码构建；现有功能、T17与公开交付的剩余范围以[主需求状态表](PUBLIC_BUILD_REQUIREMENTS.md#9-整体任务进度)为准。旧后台的组件说明只适用保留的optimus-ui，不能作为mosaic-admin开发规范。
+
+以下分区是带说明的**参考清单**；上面的任务表是快速入口，同一文档允许被两处收录。
 
 ## 品牌
 
@@ -35,7 +76,7 @@
 - [迭代方向（2026-10-21）](public-build/ITERATION_DIRECTION_20261021.md)：Zeabur停服后的自托管多供应商部署决策、部署后置顺序、OOS管理端SSO优先与当前优先级清单；已决策方向。
 - [迭代方向（2026-10-20）](public-build/ITERATION_DIRECTION_20261020.md)：Public Build 收口、向庄业务、OOS/SSO、部署供应商盘点与长期软件生产方向；会议输入，其中 OpenZeabur 集成描述已被 2026-10-21 稿作废。
 - [后台实现与验证清单](public-build/ADMIN_FUNCTION_VERIFICATION.md)：真实工作区实现了什么，哪些是浏览器/API/fixture证据，哪些未验证或未实现。
-- [业务改进方案与调研](public-build/BUSINESS_IMPROVEMENT_PLAN.md)：内容安全、配置/导入、T17外部交付、管理会话及应用运维的五份实施Spec及顺序。
+- [业务改进方案与调研（已归档）](history/research/BUSINESS_IMPROVEMENT_PLAN_2026-10-19.md)：内容安全、配置/导入、T17外部交付、管理会话及应用运维的五份实施Spec及顺序；A–E 已闭环，保留调研与取舍记录。
 - [执行计划](public-build/EXECUTION_PLAN.md)：从现在到公开发布要做什么、按什么顺序、哪些需要人决定。
 - [现状总览](public-build/CURRENT_STATE.md)：当前main能力和边界，不以旧基线快照描述后续交付。
 - [Mosaic Base Admin](../packages/mosaic-admin/README.md)：新后台真实页面、运行与接入说明，8090入口。

@@ -29,7 +29,7 @@ pnpm --filter @mosaic-base/portal test
 
 | 模块 | 名称与技术标识 | 职责 |
 | --- | --- | --- |
-| 独立C端基座 | Mosaic Shell；规划`@mosaic-base/shell`、`packages/shell`，尚未创建 | MF提供/组装、默认基础能力、统一SDK入口与应用接入；展示按需选择 |
+| 独立C端基座 | Mosaic Shell；`@mosaic-base/shell`、`packages/shell`（workspace 包已创建；公开分发未验收） | MF提供/组装、默认基础能力、统一SDK入口与应用接入；展示按需选择 |
 | 服务端Web入口 | Portal Server / Web Gateway；现有`@mosaic-base/portal`沿用 | 同源API代理、Cookie交接、页面/资源分流；从当前混合Next工程分离C端职责 |
 | Core内服务入口 | Core Gateway，当前为Core内部模块 | 依据服务目录解析scope/Plane/target，执行入口治理 |
 
