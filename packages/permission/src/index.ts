@@ -11,7 +11,7 @@
  * 本包**只判定，不获取**：codes 从哪来（introspect / embed 握手 / 服务目录）
  * 是消费方的事。这条边界让它可以在没有网络的地方被测试和使用。
  *
- * 完整设计见 docs/PERMISSION_MODEL.html。
+ * 完整设计见 docs/PERMISSION_MODEL.md。
  */
 
 /** 码的三段与每段的约束。小写 slug——大小写敏感的权限码是排障噩梦 */
