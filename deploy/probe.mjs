@@ -19,7 +19,9 @@
  * (needsSetup=true);初始化后应答真实发现/方式清单形态。两种都是 PASS,摘要区分。
  *
  * 安全:密码/令牌/密钥只从参数或环境变量读取,绝不写进输出;JSON 摘要只有结果与形状。
- * 退出码:P0 全过为 0,否则 1(供自动化判定闭环)。
+ * 退出码:本次执行的检查全部通过为 0,否则 1(供自动化判定)。
+ * 缺前置(凭据/IdP 夹具)的检查记 skip:true(控制台 [SKIP]),不计失败、
+ * 不影响退出码;跳过项在 JSON 摘要的 skipped 计数与 cases 里可见。
  */
 import { parseArgs } from "node:util";
 
@@ -44,9 +46,10 @@ const results = [];
 const quiet = args.json;
 let needsSetup = false;
 
-function record(id, title, pass, detail = "") {
-    results.push({ id, title, pass: !!pass, detail });
-    if (!quiet) console.log(`[${pass ? "PASS" : "FAIL"}] ${id} ${title}${detail ? ` :: ${detail}` : ""}`);
+function record(id, title, pass, detail = "", skip = false) {
+    results.push({ id, title, pass: !!pass, detail, ...(skip ? { skip: true } : {}) });
+    const tag = skip ? "SKIP" : pass ? "PASS" : "FAIL";
+    if (!quiet) console.log(`[${tag}] ${id} ${title}${detail ? ` :: ${detail}` : ""}`);
 }
 
 async function fetchJson(path, init = {}) {
@@ -163,7 +166,7 @@ async function probeP1() {
     const account = args["admin-account"];
     const password = args["admin-password"];
     if (!account || !password) {
-        record("P1.0", "P1 管理员凭据", false, "缺少 --admin-account/--admin-password(或环境变量),跳过 P1");
+        record("P1.0", "P1 管理员凭据", false, "缺少 --admin-account/--admin-password(或环境变量),跳过 P1", true);
         return;
     }
     // 登录受验证码/登录保护约束时按 4xx 报告,不猜测绕过
@@ -183,7 +186,7 @@ async function probeP2() {
     record("P2.1", "enforced 域名路由到企业方式", data?.mode === "sso" && !!data?.connectionKey,
         `mode=${data?.mode} enforced=${data?.enforced}`);
     record("P2.2", "企业方式可发起统一链", false,
-        "需 IdP 夹具:配好后跑 scripts/auth-sso-probe.sh");
+        "需 IdP 夹具:配好后跑 scripts/auth-sso-probe.sh", true);
 }
 
 const level = String(args.level || "p0").toLowerCase();
@@ -193,6 +196,7 @@ if (level !== "p0") await probeP1();
 if (level === "p2") await probeP2();
 
 const passed = results.filter((r) => r.pass).length;
+const skipped = results.filter((r) => r.skip).length;
 const p0Failures = results.filter((r) => r.id.startsWith("P0") && !r.pass).length;
 const summary = {
     base: BASE,
@@ -200,13 +204,14 @@ const summary = {
     needsSetup,
     total: results.length,
     passed,
-    failed: results.length - passed,
+    skipped,
+    failed: results.length - passed - skipped,
     p0Closed: p0Failures === 0,
-    cases: results.map(({ id, title, pass, detail }) => ({ id, title, pass, detail })),
+    cases: results.map(({ id, title, pass, detail, skip }) => ({ id, title, pass, detail, ...(skip ? { skip: true } : {}) })),
 };
 if (quiet) console.log(JSON.stringify(summary));
 else {
-    console.log(`\n总计 ${passed}/${results.length} 通过 · P0 基础面${summary.p0Closed ? "闭环 ✓" : "未闭环 ✗"}`
+    console.log(`\n总计 ${passed} 通过 / ${skipped} 跳过 / ${summary.failed} 未过 · P0 基础面${summary.p0Closed ? "闭环 ✓" : "未闭环 ✗"}`
         + (needsSetup ? " · needsSetup=true(未初始化,身份入口为 pre-init 契约)" : ""));
 }
-process.exit(summary.p0Closed ? 0 : 1);
+process.exit(results.every((r) => r.pass || r.skip) ? 0 : 1);

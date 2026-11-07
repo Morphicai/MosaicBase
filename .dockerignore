@@ -51,6 +51,10 @@ openspec
 **/.DS_Store
 
 # Developer-only assets.
+# Deployment stays out of image builds; only the runtime entrypoints re-enter.
+deploy/*
+!deploy/zeabur
+!deploy/runtime
 docs
 **/*.md
 **/test

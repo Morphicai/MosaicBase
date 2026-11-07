@@ -28,6 +28,10 @@ deploy/stack.sh                        # ★ 唯一日常入口:构建+启动+�
 - Portal http://localhost:8086
 - Core API http://127.0.0.1:8084/api
 
+> 构建耗时预期：「三分钟」是热路径口径。依赖层（各 `package.json`/`pnpm-lock.yaml`）
+> 未变时构建是分钟级以内；冷构建（首次，或改了根 `package.json`/锁文件导致依赖层失效）
+> 在小内存机器上可达 ~25 分钟，层全命中时 ~40 秒。改源码只重建应用层。
+
 ## 2. 常用命令
 
 | 命令 | 作用 |
@@ -81,7 +85,8 @@ node deploy/probe.mjs --json            # 机器可读 JSON(自动化判定用)
 | **P1 策略面** | 管理员登录端点应答（登录保护/验证码约束下按 4xx 报告） | `--admin-account`/`--admin-password` 或环境变量注入 |
 | **P2 全链** | enforced 域名路由到企业方式 | 企业身份源（见下） |
 
-判定闭环：**P0 全过（`p0Closed: true`）= 基础面闭环**；退出码 0/1 供自动化判定。
+判定闭环：**P0 全过（`p0Closed: true`）= 基础面闭环**；退出码 0=本次执行的检查全过
+（缺前置的 `[SKIP]` 项不计），1=存在未过项，供自动化判定。
 
 未初始化的新实例也应 P0 全过：此时身份入口应答 `SYSTEM_NOT_INITIALIZED` 契约，
 摘要中 `needsSetup: true`。如需自动化完成初始化，显式加 `--init` 并注入管理员凭据：
@@ -117,6 +122,7 @@ IdP 夹具不属于本部署（Keycloak 编排是独立验收物）；没有 IdP
 | `docker: command not found` | 确认 Docker/OrbStack 在跑，PATH 含其安装目录 |
 | 启动超时 | `deploy/stack.sh logs core`；看 `/api/setup/status` 健康码 |
 | 端口被占 | `lsof -nP -iTCP:8084 -iTCP:8086 -iTCP:8090 -sTCP:LISTEN`；改 `.env` 端口后重跑 |
+| 端口被占但占用者是 docker 运行时自身（lsof 指向 OrbStack/Docker Desktop） | 运行时的残留端口转发，宿主内改端口解决不了：重启 docker 运行时（OrbStack：`orbctl restart docker`；Docker Desktop：Restart）再跑 `stack.sh` |
 | 更新没生效 | 确认先 `sync.sh` 再 `stack.sh`；`docker compose -f docker-compose.cms.yml ps` 看镜像创建时间 |
 | 数据想重来 | `docker volume rm mosaic-cms_sqlite-data`（管理员与业务数据一起没了） |
 | 密钥怀疑泄露 | `deploy/stack.sh env` 重建（需 yes 确认，旧密文无法解密） |
@@ -142,14 +148,15 @@ node deploy/probe.mjs --json         # ② 跑探针,拿机器可读结果
 - `p0Closed: true` 且退出码 0 → **基础面闭环**（服务、发现、方式清单、初始化状态）
 - `needsSetup: true` → 实例尚未初始化，身份入口为 pre-init 契约（属正确形态）
 - `p0Closed: false` → 看 `cases` 里 `pass:false` 的条目，`detail` 给出状态码/形状
-- P1/P2 档需要凭据或 IdP 夹具时，只报告形状不计失败（见第 5 节）
+- P1/P2 档需要凭据或 IdP 夹具时记 `skip: true`（控制台 `[SKIP]`）：只报告形状，
+  不计失败、不影响退出码（见第 5 节）
 
 报告回来时只带摘要（id/pass/detail），不要带 `.env` 内容、密码或令牌。
 
 ## 10. 版本与清理
 
 ```bash
-git log --oneline -1           # 当前代码版本
+git log --oneline -1           # 代码版本(需 .git;sync.sh 不同步 .git,目标机上看镜像创建时间)
 docker images | grep mosaic    # 镜像版本
 deploy/stack.sh down           # 停用但保留数据
 docker system prune            # 清理无用镜像层(不删数据卷)

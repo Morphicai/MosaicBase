@@ -22,7 +22,7 @@ pids=()
 
 cleanup() {
   trap - INT TERM EXIT
-  for pid in "${pids[@]}"; do
+  for pid in ${pids[@]+"${pids[@]}"}; do
     kill "$pid" 2>/dev/null || true
   done
   wait 2>/dev/null || true
@@ -47,12 +47,12 @@ if [ -z "$pnpm_bin" ]; then
   echo "pnpm is required for the Auth dev services; set PNPM_BIN to its path." >&2
   exit 1
 fi
-"$mx_env_bin" run --no-global "${api_env_files[@]}" -- \
+"$mx_env_bin" run --no-global ${api_env_files[@]+"${api_env_files[@]}"} -- \
   "$pnpm_bin" --filter @mosaic-base/core dev & pids+=("$!")
 "$pnpm_bin" --filter @mosaic-base/legacy-admin dev & pids+=("$!")
 portal_env_files=()
 if [ -f packages/optimus-next/.env.local ]; then portal_env_files+=(-f packages/optimus-next/.env.local); fi
-"$mx_env_bin" run --no-global "${portal_env_files[@]}" -- \
+"$mx_env_bin" run --no-global ${portal_env_files[@]+"${portal_env_files[@]}"} -- \
   "$pnpm_bin" --filter @mosaic-base/portal dev & pids+=("$!")
 "$mx_env_bin" run --no-global -f packages/auth-provider-better-auth-service/.env.local -- \
   "$pnpm_bin" --filter @mosaic-base/auth-provider-better-auth-service dev & pids+=("$!")

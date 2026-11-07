@@ -15,7 +15,7 @@
 
 ## 本地启动
 
-本地命令使用Node22、pnpm9.15.4与`morphix-env`。未安装环境组装工具时先执行`pnpm add --global morphix-env`并以`mx-env --version`确认；它是开发工具，不是应用运行时依赖，容器安装无需它。
+本地命令使用Node22、pnpm9.15.4与`morphix-env`。未安装环境组装工具时先执行`pnpm add --global morphix-env`并以`mx-env --version`确认（pnpm 9 报 `ERR_PNPM_NO_GLOBAL_BIN_DIR` 时先运行 `pnpm setup` 并重开终端，或改用 `npm install --global morphix-env`）；它是开发工具，不是应用运行时依赖，容器安装无需它。
 
 首次从仓库根目录复制模板；已有配置直接沿用，不覆盖：
 
@@ -33,7 +33,7 @@ cp packages/mosaic-admin/.env.example packages/mosaic-admin/.env.local
 - 明确 MySQL：复制 packages/optimus-api/.env.mysql.local.example 为
   .env.mysql.local，填写连接信息后运行 pnpm dev:api:mysql。
 - 源码C端还需[参考站点](../packages/mosaic-site/README.md#配置与启动)中的MF构建、内部Node源与应用映射/专属身份。Docker部署入口会初次创建默认配置，普通Core开发入口不隐式登记。
-- C 端与管理端分别运行 `mx-env run --no-global -- pnpm dev:next` 和 `mx-env run --no-global -- pnpm dev:admin`，入口为 8086/8090。共享包的首次构建见[根入口](../README.md)。旧 optimus-ui 不属于最小开发组合。
+- C 端与管理端分别运行 `mx-env run --no-global -- pnpm dev:next` 和 `mx-env run --no-global -- pnpm dev:admin`，入口为 8086/8090；三个服务一条命令并起用 `pnpm dev:cms`（[根入口](../README.md#开发入口)）。共享包的首次构建见[根入口](../README.md)。旧 optimus-ui 不属于最小开发组合。
 
 SQLite 的 -wal 与 -shm 是同一数据库的事务文件。重置本地数据前必须先停止 API，
 然后将三个文件一起移动到备份目录；不要只删除其中一个文件。保留

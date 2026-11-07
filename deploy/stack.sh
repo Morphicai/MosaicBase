@@ -77,6 +77,13 @@ health_url() {
     esac
 }
 
+# curl 失败时 %{http_code} 仍会输出 000,不能再 || echo 000 拼接(曾打印 000000)。
+health_code() {
+    local c
+    c=$(curl -s -m 3 -o /dev/null -w '%{http_code}' "$(health_url "$1")" 2>/dev/null) || true
+    echo "${c:-000}"
+}
+
 wait_healthy() {
     local deadline=$(( $(date +%s) + WAIT_SECS ))
     local svc code
@@ -84,7 +91,7 @@ wait_healthy() {
     while [ "$(date +%s)" -lt "$deadline" ]; do
         local all=1
         for svc in core portal admin; do
-            code=$(curl -s -m 3 -o /dev/null -w '%{http_code}' "$(health_url "$svc")" || echo 000)
+            code=$(health_code "$svc")
             [ "$code" = "200" ] || { all=0; printf '[stack]   %s … %s\n' "$svc" "$code"; }
         done
         if [ "$all" = "1" ]; then log "三个服务全部就绪"; return 0; fi
@@ -151,7 +158,7 @@ case "$cmd" in
         need_tools
         $COMPOSE ps
         for svc in core portal admin; do
-            printf '%-7s %s\n' "$svc" "$(curl -s -m 3 -o /dev/null -w '%{http_code}' "$(health_url "$svc")" || echo 000)"
+            printf '%-7s %s\n' "$svc" "$(health_code "$svc")"
         done
         ;;
     logs)

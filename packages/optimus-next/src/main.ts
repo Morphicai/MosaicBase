@@ -42,4 +42,4 @@ async function main() {
     server.closeAllConnections(); server.close(() => { void close?.().finally(() => process.exit(0)); if (!close) process.exit(0); });
   });
 }
-void main().catch(() => { console.error('Mosaic Portal startup failed; check API, application configuration and renderer deployment'); process.exitCode = 1; });
+void main().catch((error) => { console.error('Mosaic Portal startup failed; check API, application configuration and renderer deployment'); console.error(error); process.exitCode = 1; });

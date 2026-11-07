@@ -28,7 +28,13 @@ Zeabur已停止服务,其[历史部署指南](docs/ZEABUR.md)已冻结;当前自
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm --filter '@mosaic-base/core^...' --filter @mosaic-base/client-sdk... --filter @mosaic-base/auth-ui... build
+pnpm --filter '@mosaic-base/core^...' --filter '@mosaic-base/portal^...' --filter '@mosaic-base/admin^...' build
+pnpm dev:cms
+```
+
+`pnpm dev:cms` 一条命令并起三个服务(core/portal/admin),Ctrl+C 一并退出;需要分终端单独启动时用等价命令：
+
+```sh
 mx-env run --no-global -f packages/optimus-api/.env.local -- pnpm dev:api
 # 在另外两个终端启动页面服务
 mx-env run --no-global -- pnpm dev:next

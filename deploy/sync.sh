@@ -9,7 +9,8 @@
 #   deploy/sync.sh user@host --dry-run          # 只看将传什么
 #
 # 秘密边界:本地 .env*(含 .env.auth-e2e.local)一律不传;远端 .env 由
-# deploy/stack.sh 首次生成,不随代码更新覆盖。
+# deploy/stack.sh 首次生成,不随代码更新覆盖。例外:`.env*.example` 是
+# 可提交的配置契约模板(.gitignore 显式保留),必须随代码同步。
 set -euo pipefail
 
 SSH_HOST="${1:-${MOSAIC_DEPLOY_SSH:-}}"
@@ -43,6 +44,7 @@ rsync -az --delete $DRY_FLAG \
   --exclude 'data/' \
   --exclude 'backups/' \
   --exclude '*.sqlite' \
+  --include '.env*.example' \
   --exclude '.env' \
   --exclude '.env.*' \
   --exclude '.env-*' \
