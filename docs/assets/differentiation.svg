@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 660" font-family="-apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+  <defs>
+    <filter id="hand" x="-2%" y="-2%" width="104%" height="104%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.013" numOctaves="2" seed="47" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+
+  <rect width="960" height="660" rx="28" fill="#F6F7FB"/>
+
+  <!-- ============ shapes ============ -->
+  <g filter="url(#hand)" fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <!-- column headers -->
+    <g stroke="#C9C4E8" stroke-width="2" fill="#FFFFFF">
+      <rect x="54" y="116" width="192" height="56" rx="14"/>
+      <rect x="286" y="116" width="192" height="56" rx="14"/>
+      <rect x="518" y="116" width="192" height="56" rx="14"/>
+    </g>
+    <rect x="750" y="116" width="192" height="56" rx="14" fill="#ECEAFA" stroke="#7973E8" stroke-width="2.6"/>
+
+    <!-- classic CMS stack -->
+    <g stroke-width="2">
+      <rect x="54" y="212" width="192" height="70" rx="12" fill="#FBEEE3" stroke="#D97B53"/>
+      <rect x="54" y="296" width="192" height="44" rx="10" fill="#F2F3F7" stroke="#C6C9D4" stroke-dasharray="6 5"/>
+      <rect x="54" y="346" width="192" height="44" rx="10" fill="#ECEAFA" stroke="#7973E8"/>
+      <rect x="54" y="396" width="192" height="44" rx="10" fill="#F2F3F7" stroke="#C6C9D4" stroke-dasharray="6 5"/>
+      <rect x="54" y="446" width="192" height="44" rx="10" fill="#ECEAFA" stroke="#7973E8"/>
+      <rect x="54" y="496" width="192" height="44" rx="10" fill="#FBEEE3" stroke="#D97B53"/>
+    </g>
+
+    <!-- headless CMS stack -->
+    <g stroke-width="2">
+      <rect x="286" y="212" width="192" height="70" rx="12" fill="#FBEEE3" stroke="#D97B53"/>
+      <rect x="286" y="296" width="192" height="44" rx="10" fill="#FBEEE3" stroke="#D97B53"/>
+      <rect x="286" y="346" width="192" height="44" rx="10" fill="#FBEEE3" stroke="#D97B53"/>
+      <rect x="286" y="396" width="192" height="44" rx="10" fill="#FBEEE3" stroke="#D97B53"/>
+      <rect x="286" y="446" width="192" height="44" rx="10" fill="#ECEAFA" stroke="#7973E8"/>
+      <rect x="286" y="496" width="192" height="44" rx="10" fill="#F2F3F7" stroke="#C6C9D4" stroke-dasharray="6 5"/>
+    </g>
+
+    <!-- self-assembled stack -->
+    <g stroke-width="2">
+      <rect x="518" y="212" width="192" height="70" rx="12" fill="#F2F3F7" stroke="#C6C9D4" stroke-dasharray="6 5"/>
+      <rect x="518" y="296" width="192" height="44" rx="10" fill="#F2F3F7" stroke="#C6C9D4" stroke-dasharray="6 5"/>
+      <rect x="518" y="346" width="192" height="44" rx="10" fill="#F2F3F7" stroke="#C6C9D4" stroke-dasharray="6 5"/>
+      <rect x="518" y="396" width="192" height="44" rx="10" fill="#F2F3F7" stroke="#C6C9D4" stroke-dasharray="6 5"/>
+      <rect x="518" y="446" width="192" height="44" rx="10" fill="#F2F3F7" stroke="#C6C9D4" stroke-dasharray="6 5"/>
+      <rect x="518" y="496" width="192" height="44" rx="10" fill="#F2F3F7" stroke="#C6C9D4" stroke-dasharray="6 5"/>
+    </g>
+
+    <!-- mosaic base stack -->
+    <g stroke-width="2">
+      <rect x="750" y="212" width="192" height="70" rx="12" fill="#E2F3EC" stroke="#2F9E76"/>
+      <rect x="750" y="296" width="192" height="44" rx="10" fill="#ECEAFA" stroke="#7973E8"/>
+      <rect x="750" y="346" width="192" height="44" rx="10" fill="#ECEAFA" stroke="#7973E8"/>
+      <rect x="750" y="396" width="192" height="44" rx="10" fill="#ECEAFA" stroke="#7973E8"/>
+      <rect x="750" y="446" width="192" height="44" rx="10" fill="#ECEAFA" stroke="#7973E8"/>
+      <rect x="750" y="496" width="192" height="44" rx="10" fill="#ECEAFA" stroke="#7973E8"/>
+    </g>
+
+    <!-- legend pills -->
+    <g stroke="none">
+      <rect x="54" y="588" width="14" height="14" rx="4" fill="#ECEAFA"/>
+      <rect x="206" y="588" width="14" height="14" rx="4" fill="#FBEEE3"/>
+      <rect x="366" y="588" width="14" height="14" rx="4" fill="#F2F3F7"/>
+      <rect x="512" y="588" width="14" height="14" rx="4" fill="#E2F3EC"/>
+    </g>
+  </g>
+
+  <!-- ============ text ============ -->
+  <text x="48" y="62" font-size="27" font-weight="700" fill="#2B2740">What you get vs. what you assemble</text>
+  <text x="48" y="90" font-size="14.5" fill="#6B6880">every approach needs the same layers — the question is how many ship with the platform</text>
+
+  <!-- headers -->
+  <g font-size="15" font-weight="700" text-anchor="middle">
+    <text x="150" y="141" fill="#2B2740">Classic CMS</text>
+    <text x="382" y="141" fill="#2B2740">Headless CMS</text>
+    <text x="614" y="141" fill="#2B2740">Self-assembled</text>
+    <text x="846" y="141" fill="#4A42C4">Mosaic Base</text>
+  </g>
+  <g font-size="10" fill="#6B6880" text-anchor="middle">
+    <text x="150" y="159">WordPress / Ghost · plugins</text>
+    <text x="382" y="159">Strapi / Directus · build the rest</text>
+    <text x="614" y="159">Supabase/Auth0 + own admin · glue</text>
+    <text x="846" y="159">this project — the app is yours</text>
+  </g>
+
+  <!-- top blocks -->
+  <g text-anchor="middle">
+    <text x="150" y="242" font-size="13.5" font-weight="700" fill="#A85A2E">themes + plugins</text>
+    <text x="150" y="264" font-size="10" fill="#A85A2E">business logic as plugin hacks</text>
+    <text x="382" y="242" font-size="13.5" font-weight="700" fill="#A85A2E">your app + glue</text>
+    <text x="382" y="264" font-size="10" fill="#A85A2E">frontend · auth · admin all yours</text>
+    <text x="614" y="242" font-size="13.5" font-weight="700" fill="#8B8FA8">everything</text>
+    <text x="614" y="264" font-size="10" fill="#8B8FA8">you build &amp; maintain the stack</text>
+    <text x="846" y="238" font-size="13.5" font-weight="700" fill="#22785A">your business app</text>
+    <text x="846" y="257" font-size="10" fill="#22785A">orders · store · CRM apps</text>
+    <text x="846" y="273" font-size="10" fill="#22785A">the only code you write</text>
+  </g>
+
+  <!-- row labels (inside blocks) -->
+  <g text-anchor="middle">
+    <!-- row: SDKs & providers -->
+    <text x="150" y="313" font-size="11.5" font-weight="600" fill="#8B8FA8">SDKs &amp; providers</text>
+    <text x="150" y="330" font-size="10" fill="#8B8FA8">not included</text>
+    <text x="382" y="313" font-size="11.5" font-weight="600" fill="#A85A2E">SDKs &amp; providers</text>
+    <text x="382" y="330" font-size="10" fill="#A85A2E">content SDK only</text>
+    <text x="614" y="313" font-size="11.5" font-weight="600" fill="#8B8FA8">SDKs &amp; providers</text>
+    <text x="614" y="330" font-size="10" fill="#8B8FA8">pick &amp; glue each one</text>
+    <text x="846" y="313" font-size="11.5" font-weight="600" fill="#4A42C4">SDKs &amp; providers</text>
+    <text x="846" y="330" font-size="10" fill="#4A42C4">business / auth / server SDKs</text>
+
+    <!-- row: admin & BFF -->
+    <text x="150" y="363" font-size="11.5" font-weight="600" fill="#4A42C4">Admin &amp; BFF</text>
+    <text x="150" y="380" font-size="10" fill="#4A42C4">built-in</text>
+    <text x="382" y="363" font-size="11.5" font-weight="600" fill="#A85A2E">Admin &amp; BFF</text>
+    <text x="382" y="380" font-size="10" fill="#A85A2E">editor only · no app admin</text>
+    <text x="614" y="363" font-size="11.5" font-weight="600" fill="#8B8FA8">Admin &amp; BFF</text>
+    <text x="614" y="380" font-size="10" fill="#8B8FA8">build it</text>
+    <text x="846" y="363" font-size="11.5" font-weight="600" fill="#4A42C4">Admin &amp; BFF</text>
+    <text x="846" y="380" font-size="10" fill="#4A42C4">admin console · zones</text>
+
+    <!-- row: gateway & routes -->
+    <text x="150" y="413" font-size="11.5" font-weight="600" fill="#8B8FA8">Gateway &amp; scope routes</text>
+    <text x="150" y="430" font-size="10" fill="#8B8FA8">plugin routes only</text>
+    <text x="382" y="413" font-size="11.5" font-weight="600" fill="#A85A2E">Gateway &amp; scope routes</text>
+    <text x="382" y="430" font-size="10" fill="#A85A2E">public API, no app planes</text>
+    <text x="614" y="413" font-size="11.5" font-weight="600" fill="#8B8FA8">Gateway &amp; scope routes</text>
+    <text x="614" y="430" font-size="10" fill="#8B8FA8">glue it</text>
+    <text x="846" y="413" font-size="11.5" font-weight="600" fill="#4A42C4">Gateway &amp; scope routes</text>
+    <text x="846" y="430" font-size="10" fill="#4A42C4">page / publicApi / admin / internal</text>
+
+    <!-- row: content -->
+    <text x="150" y="463" font-size="11.5" font-weight="600" fill="#4A42C4">Content · media · i18n</text>
+    <text x="150" y="480" font-size="10" fill="#4A42C4">built-in</text>
+    <text x="382" y="463" font-size="11.5" font-weight="600" fill="#4A42C4">Content · media · i18n</text>
+    <text x="382" y="480" font-size="10" fill="#4A42C4">built-in · the core strength</text>
+    <text x="614" y="463" font-size="11.5" font-weight="600" fill="#8B8FA8">Content · media · i18n</text>
+    <text x="614" y="480" font-size="10" fill="#8B8FA8">build it</text>
+    <text x="846" y="463" font-size="11.5" font-weight="600" fill="#4A42C4">Content · media · i18n</text>
+    <text x="846" y="480" font-size="10" fill="#4A42C4">built-in · first-class</text>
+
+    <!-- row: identity -->
+    <text x="150" y="513" font-size="11.5" font-weight="600" fill="#A85A2E">Identity &amp; permissions</text>
+    <text x="150" y="530" font-size="10" fill="#A85A2E">basic users only</text>
+    <text x="382" y="513" font-size="11.5" font-weight="600" fill="#8B8FA8">Identity &amp; permissions</text>
+    <text x="382" y="530" font-size="10" fill="#8B8FA8">bring your own</text>
+    <text x="614" y="513" font-size="11.5" font-weight="600" fill="#8B8FA8">Identity &amp; permissions</text>
+    <text x="614" y="530" font-size="10" fill="#8B8FA8">glue it</text>
+    <text x="846" y="513" font-size="11.5" font-weight="600" fill="#4A42C4">Identity &amp; permissions</text>
+    <text x="846" y="530" font-size="10" fill="#4A42C4">RCAM · grants · SSO-ready</text>
+  </g>
+
+  <!-- legend -->
+  <g font-size="11.5" fill="#6B6880">
+    <text x="76" y="599">ships with the platform</text>
+    <text x="228" y="599">you assemble</text>
+    <text x="388" y="599">not included</text>
+    <text x="534" y="599">your code</text>
+    <text x="480" y="632" font-size="12" fill="#4A42C4" font-weight="600" text-anchor="middle">only Mosaic Base ships the whole platform stack — business apps stay first-class, not plugin hacks</text>
+  </g>
+</svg>

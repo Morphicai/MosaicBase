@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 660" font-family="-apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+  <defs>
+    <filter id="hand" x="-2%" y="-2%" width="104%" height="104%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.013" numOctaves="2" seed="21" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+
+  <rect width="960" height="660" rx="28" fill="#F6F7FB"/>
+
+  <!-- ============ shapes ============ -->
+  <g filter="url(#hand)" fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <!-- capability cards row 1 -->
+    <g stroke="#C9C4E8" stroke-width="2" fill="#FFFFFF">
+      <rect x="48" y="120" width="204" height="112" rx="14"/>
+      <rect x="268" y="120" width="204" height="112" rx="14"/>
+      <rect x="488" y="120" width="204" height="112" rx="14"/>
+      <rect x="708" y="120" width="204" height="112" rx="14"/>
+    </g>
+    <!-- capability cards row 2 -->
+    <g stroke="#C9C4E8" stroke-width="2" fill="#FFFFFF">
+      <rect x="48" y="248" width="204" height="112" rx="14"/>
+      <rect x="268" y="248" width="204" height="112" rx="14"/>
+      <rect x="488" y="248" width="204" height="112" rx="14"/>
+      <rect x="708" y="248" width="204" height="112" rx="14"/>
+    </g>
+    <!-- icon chips -->
+    <g stroke="none">
+      <rect x="64" y="136" width="32" height="32" rx="9" fill="#7973E8"/>
+      <rect x="284" y="136" width="32" height="32" rx="9" fill="#6C63D8"/>
+      <rect x="504" y="136" width="32" height="32" rx="9" fill="#5B8DEF"/>
+      <rect x="724" y="136" width="32" height="32" rx="9" fill="#8B7CF0"/>
+      <rect x="64" y="264" width="32" height="32" rx="9" fill="#2F9E76"/>
+      <rect x="284" y="264" width="32" height="32" rx="9" fill="#D97B53"/>
+      <rect x="504" y="264" width="32" height="32" rx="9" fill="#4A90D9"/>
+      <rect x="724" y="264" width="32" height="32" rx="9" fill="#2B2740"/>
+    </g>
+
+    <!-- pluggable boundary bar -->
+    <rect x="48" y="416" width="864" height="60" rx="18" fill="#ECEAFA" stroke="#7973E8" stroke-width="2.2" stroke-dasharray="9 7"/>
+
+    <!-- provider slots -->
+    <g stroke="#C0BAE8" stroke-width="2" fill="#FFFFFF">
+      <rect x="48" y="516" width="272" height="104" rx="14"/>
+      <rect x="344" y="516" width="272" height="104" rx="14"/>
+      <rect x="640" y="516" width="272" height="104" rx="14"/>
+    </g>
+    <!-- connector dots between bar and slots -->
+    <g stroke="#8B84C8" stroke-width="2">
+      <path d="M 184 476 L 184 512"/>
+      <path d="M 480 476 L 480 512"/>
+      <path d="M 776 476 L 776 512"/>
+    </g>
+    <g fill="#FFFFFF" stroke="#8B84C8" stroke-width="2">
+      <circle cx="184" cy="476" r="5"/>
+      <circle cx="480" cy="476" r="5"/>
+      <circle cx="776" cy="476" r="5"/>
+      <circle cx="184" cy="512" r="5"/>
+      <circle cx="480" cy="512" r="5"/>
+      <circle cx="776" cy="512" r="5"/>
+    </g>
+  </g>
+
+  <!-- ============ glyph strokes ============ -->
+  <g filter="url(#hand)" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+    <!-- identity: person -->
+    <circle cx="80" cy="147" r="4.5"/>
+    <path d="M 73 161 c 1 -5 3.5 -7 7 -7 c 3.5 0 6 2 7 7"/>
+    <!-- permissions: shield -->
+    <path d="M 300 142 l 8 -3 l 8 3 v 8 c 0 4 -4 7 -8 9 c -4 -2 -8 -5 -8 -9 z"/>
+    <!-- content: doc -->
+    <rect x="512" y="142" width="16" height="20" rx="3"/>
+    <path d="M 516 148 h 8 M 516 153 h 8 M 516 158 h 5"/>
+    <!-- media: image -->
+    <rect x="732" y="142" width="16" height="20" rx="3"/>
+    <circle cx="738" cy="148" r="2.2"/>
+    <path d="M 733 159 l 5 -5 l 3 3 l 2 -2 l 3 4"/>
+    <!-- i18n: globe -->
+    <circle cx="80" cy="280" r="8.5"/>
+    <path d="M 72 280 h 16 M 80 271 c 3 3 3 15 0 18 M 80 271 c -3 3 -3 15 0 18"/>
+    <!-- storage: box -->
+    <path d="M 293 273 l 9 -4 l 9 4 v 10 l -9 4 l -9 -4 z"/>
+    <path d="M 293 273 l 9 4 l 9 -4 M 302 277 v 10"/>
+    <!-- gateway: arrows -->
+    <path d="M 512 275 h 12 M 512 275 l 3 -3 M 512 275 l 3 3"/>
+    <path d="M 528 285 h -12 M 528 285 l -3 -3 M 528 285 l -3 3"/>
+    <!-- sdk: brackets -->
+    <path d="M 734 272 l -4 8 l 4 8 M 746 272 l 4 8 l -4 8"/>
+  </g>
+
+  <!-- ============ text ============ -->
+  <text x="48" y="62" font-size="27" font-weight="700" fill="#2B2740">Batteries included, providers pluggable</text>
+  <text x="48" y="90" font-size="14.5" fill="#6B6880">one capability contract on top — swap storage, auth or cache underneath without touching apps</text>
+
+  <!-- capability titles -->
+  <g font-size="14.5" font-weight="700" fill="#2B2740">
+    <text x="110" y="158">Identity</text>
+    <text x="330" y="158">Permissions</text>
+    <text x="550" y="158">Content</text>
+    <text x="770" y="158">Media</text>
+    <text x="110" y="286">i18n</text>
+    <text x="330" y="286">Storage</text>
+    <text x="550" y="286">API Gateway</text>
+    <text x="770" y="286">SDKs</text>
+  </g>
+  <!-- capability sub -->
+  <g font-size="11.5" fill="#6B6880">
+    <text x="64" y="192">multi-source login · admin SSO</text>
+    <text x="64" y="210">invitations · RCAM ownership</text>
+    <text x="284" y="192">roles · resource policies</text>
+    <text x="284" y="210">service grants</text>
+    <text x="504" y="192">draft / publish · revisions</text>
+    <text x="504" y="210">authorized preview · SEO</text>
+    <text x="724" y="192">upload · public / private</text>
+    <text x="724" y="210">reference protection</text>
+    <text x="64" y="320">managed dictionary</text>
+    <text x="64" y="338">SSR / CSR consumption</text>
+    <text x="284" y="320">local · RustFS · R2 · S3</text>
+    <text x="284" y="338">TOS · dynamic connections</text>
+    <text x="504" y="320">scope routes · 4 planes</text>
+    <text x="504" y="338">service catalog</text>
+    <text x="724" y="320">business / auth / server</text>
+    <text x="724" y="338">compilable doc examples</text>
+  </g>
+
+  <!-- boundary bar text -->
+  <text x="480" y="442" font-size="14" font-weight="700" fill="#4A42C4" text-anchor="middle">Provider / Adapter boundary — the pluggable layer</text>
+  <text x="480" y="464" font-size="11.5" fill="#6B6880" text-anchor="middle">default SQLite + local disk + memory cache work out of the box; everything below is optional and swappable</text>
+
+  <!-- provider slot text -->
+  <g font-size="14" font-weight="700" fill="#2B2740">
+    <text x="72" y="552">Storage providers</text>
+    <text x="368" y="552">Database &amp; cache</text>
+    <text x="664" y="552">Auth providers</text>
+  </g>
+  <g font-size="11.5" fill="#6B6880">
+    <text x="72" y="578">local disk (default) · RustFS · R2</text>
+    <text x="72" y="596">S3 · TOS · connect &amp; switch at runtime</text>
+    <text x="368" y="578">SQLite (default) · MySQL optional</text>
+    <text x="368" y="596">memory cache · Redis optional</text>
+    <text x="664" y="578">built-in credentials (default)</text>
+    <text x="664" y="596">Better Auth (opt-in) · Supabase OTP</text>
+  </g>
+</svg>

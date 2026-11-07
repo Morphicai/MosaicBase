@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" font-family="-apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+  <defs>
+    <filter id="hand" x="-2%" y="-2%" width="104%" height="104%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.013" numOctaves="2" seed="59" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <g id="mark">
+      <path d="M84 64 H268 A20 20 0 0 1 288 84 V268 A20 20 0 0 1 268 288 H84 A20 20 0 0 1 64 268 V84 A20 20 0 0 1 84 64 Z"/>
+      <path d="M324 64 H428 A20 20 0 0 1 448 84 V268 A20 20 0 0 1 428 288 H324 A20 20 0 0 1 304 268 V84 A20 20 0 0 1 324 64 Z"/>
+      <path d="M84 304 H428 A20 20 0 0 1 448 324 V428 A20 20 0 0 1 428 448 H84 A20 20 0 0 1 64 428 V324 A20 20 0 0 1 84 304 Z"/>
+    </g>
+  </defs>
+
+  <rect width="960" height="540" rx="28" fill="#F6F7FB"/>
+
+  <!-- ============ shapes ============ -->
+  <g filter="url(#hand)" fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <!-- leader lines -->
+    <g stroke="#8B84C8" stroke-width="2" stroke-dasharray="6 6">
+      <path d="M 386 252 L 470 252"/>
+      <path d="M 386 396 L 470 396"/>
+    </g>
+    <g fill="#FFFFFF" stroke="#8B84C8" stroke-width="2">
+      <circle cx="386" cy="252" r="5"/>
+      <circle cx="386" cy="396" r="5"/>
+    </g>
+
+    <!-- metaphor cards -->
+    <g stroke="#C9C4E8" stroke-width="2" fill="#FFFFFF">
+      <rect x="478" y="196" width="434" height="112" rx="14"/>
+      <rect x="478" y="340" width="434" height="144" rx="14"/>
+    </g>
+
+    <!-- pills -->
+    <g stroke="#C0BAE8" stroke-width="1.8" fill="#FFFFFF">
+      <rect x="502" y="262" width="104" height="28" rx="14"/>
+      <rect x="614" y="262" width="62" height="28" rx="14"/>
+      <rect x="684" y="262" width="54" height="28" rx="14"/>
+      <rect x="746" y="262" width="50" height="28" rx="14"/>
+      <rect x="804" y="262" width="80" height="28" rx="14"/>
+      <rect x="502" y="406" width="66" height="28" rx="14"/>
+      <rect x="576" y="406" width="86" height="28" rx="14"/>
+      <rect x="670" y="406" width="62" height="28" rx="14"/>
+      <rect x="740" y="406" width="52" height="28" rx="14"/>
+      <rect x="502" y="442" width="42" height="28" rx="14"/>
+      <rect x="552" y="442" width="58" height="28" rx="14"/>
+      <rect x="618" y="442" width="58" height="28" rx="14"/>
+      <rect x="684" y="442" width="106" height="28" rx="14"/>
+    </g>
+
+    <!-- width dimension line under tiles -->
+    <g stroke="#8B84C8" stroke-width="1.8">
+      <path d="M 118 484 L 286 484"/>
+      <path d="M 118 478 L 118 490"/>
+      <path d="M 286 478 L 286 490"/>
+      <path d="M 298 484 L 406 484"/>
+      <path d="M 298 478 L 298 490"/>
+      <path d="M 406 478 L 406 490"/>
+    </g>
+  </g>
+
+  <!-- ============ the mark ============ -->
+  <g transform="translate(60 130) scale(0.72)" fill="#7973E8">
+    <use href="#mark"/>
+  </g>
+
+  <!-- ============ text ============ -->
+  <text x="48" y="62" font-size="27" font-weight="700" fill="#2B2740">The mark states the product promise</text>
+  <text x="48" y="90" font-size="14.5" fill="#6B6880">two modules resting on one full-width base — business capability grows as tiles on a common base</text>
+
+  <!-- dimension labels -->
+  <text x="202" y="476" font-size="11.5" fill="#6B6880" text-anchor="middle">≈ 6</text>
+  <text x="352" y="476" font-size="11.5" fill="#6B6880" text-anchor="middle">≈ 4</text>
+  <text x="262" y="512" font-size="11.5" fill="#8B8FA8" text-anchor="middle">tile widths ≈ 6 : 4 · base height = 37.5% of the figure · primary #7973E8</text>
+
+  <!-- metaphor card text -->
+  <text x="502" y="230" font-size="15.5" font-weight="700" fill="#2B2740">modules → Mosaic</text>
+  <text x="502" y="252" font-size="11.5" fill="#6B6880">business apps as interchangeable tiles</text>
+  <g font-size="11.5" fill="#4A42C4" text-anchor="middle" font-weight="600">
+    <text x="554" y="281">CMS · built-in</text>
+    <text x="645" y="281">Orders</text>
+    <text x="711" y="281">Store</text>
+    <text x="771" y="281">CRM</text>
+    <text x="844" y="281">Your apps</text>
+  </g>
+
+  <text x="502" y="374" font-size="15.5" font-weight="700" fill="#2B2740">base → Base</text>
+  <text x="502" y="396" font-size="11.5" fill="#6B6880">one shared platform foundation every tile stands on</text>
+  <g font-size="11.5" fill="#4A42C4" text-anchor="middle" font-weight="600">
+    <text x="535" y="425">identity</text>
+    <text x="619" y="425">permissions</text>
+    <text x="701" y="425">content</text>
+    <text x="766" y="425">media</text>
+    <text x="523" y="461">i18n</text>
+    <text x="581" y="461">storage</text>
+    <text x="647" y="461">gateway</text>
+    <text x="737" y="461">service catalog</text>
+  </g>
+</svg>

@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 660" font-family="-apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+  <defs>
+    <filter id="hand" x="-2%" y="-2%" width="104%" height="104%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.014" numOctaves="2" seed="11" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.6" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+
+  <rect width="960" height="660" rx="28" fill="#F6F7FB"/>
+
+  <!-- ============ shapes (hand-drawn filter) ============ -->
+  <g filter="url(#hand)" fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <!-- tile cards -->
+    <g stroke="#C9C4E8" stroke-width="2" fill="#FFFFFF">
+      <rect x="44" y="124" width="160" height="178" rx="14"/>
+      <rect x="222" y="124" width="160" height="178" rx="14"/>
+      <rect x="400" y="124" width="160" height="178" rx="14"/>
+      <rect x="578" y="124" width="160" height="178" rx="14"/>
+      <rect x="756" y="124" width="160" height="178" rx="14"/>
+    </g>
+
+    <!-- icon chips -->
+    <g stroke="none">
+      <rect x="58" y="138" width="38" height="38" rx="11" fill="#7973E8"/>
+      <rect x="236" y="138" width="38" height="38" rx="11" fill="#6C63D8"/>
+      <rect x="414" y="138" width="38" height="38" rx="11" fill="#5B8DEF"/>
+      <rect x="592" y="138" width="38" height="38" rx="11" fill="#8B7CF0"/>
+      <rect x="770" y="138" width="38" height="38" rx="11" fill="#2F9E76"/>
+    </g>
+
+    <!-- pills -->
+    <g stroke="none">
+      <rect x="132" y="140" width="58" height="22" rx="11" fill="#E4E1FA"/>
+      <rect x="310" y="140" width="58" height="22" rx="11" fill="#EEF0F6"/>
+      <rect x="488" y="140" width="58" height="22" rx="11" fill="#EEF0F6"/>
+      <rect x="666" y="140" width="58" height="22" rx="11" fill="#EEF0F6"/>
+      <rect x="844" y="140" width="58" height="22" rx="11" fill="#E2F3EC"/>
+    </g>
+
+    <!-- base slab -->
+    <rect x="44" y="304" width="872" height="182" rx="18" fill="#ECEAFA" stroke="#7973E8" stroke-width="2.4"/>
+
+    <!-- capability pills on base -->
+    <g stroke="#C0BAE8" stroke-width="1.8" fill="#FFFFFF">
+      <rect x="68" y="388" width="150" height="32" rx="16"/>
+      <rect x="230" y="388" width="118" height="32" rx="16"/>
+      <rect x="360" y="388" width="96" height="32" rx="16"/>
+      <rect x="468" y="388" width="88" height="32" rx="16"/>
+      <rect x="568" y="388" width="76" height="32" rx="16"/>
+      <rect x="68" y="430" width="94" height="32" rx="16"/>
+      <rect x="174" y="430" width="126" height="32" rx="16"/>
+      <rect x="312" y="430" width="146" height="32" rx="16"/>
+    </g>
+
+    <!-- AI note card -->
+    <rect x="44" y="512" width="872" height="100" rx="16" fill="#FFFFFF" stroke="#B9B3E8" stroke-width="2" stroke-dasharray="7 6"/>
+    <rect x="66" y="532" width="38" height="38" rx="11" fill="#2B2740"/>
+
+    <!-- dashed arrow AI card -> your-apps tile -->
+    <path d="M 916 540 C 952 500 956 300 930 224" stroke="#8B84C8" stroke-width="2" stroke-dasharray="6 6"/>
+    <path d="M 936 208 L 912 224 L 936 240" stroke="#8B84C8" stroke-width="2"/>
+  </g>
+
+  <!-- ============ glyph strokes ============ -->
+  <g filter="url(#hand)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- CMS: document -->
+    <rect x="68" y="146" width="18" height="22" rx="3"/>
+    <path d="M 72 153 h 10 M 72 159 h 10 M 72 165 h 6"/>
+    <!-- Orders: box -->
+    <path d="M 245 150 l 10 -5 l 10 5 v 12 l -10 5 l -10 -5 z"/>
+    <path d="M 245 150 l 10 5 l 10 -5 M 255 155 v 12"/>
+    <!-- Store: shop -->
+    <path d="M 423 152 h 20 v 14 h -20 z M 420 152 l 3 -6 h 14 l 3 6"/>
+    <path d="M 430 166 v -7"/>
+    <!-- CRM: person -->
+    <circle cx="611" cy="151" r="5"/>
+    <path d="M 603 166 c 1 -6 4 -8 8 -8 c 4 0 7 2 8 8"/>
+    <!-- Your apps: brackets -->
+    <path d="M 782 150 l -4 7 l 4 7 M 796 150 l 4 7 l -4 7"/>
+    <!-- AI spark on the dark chip -->
+    <path d="M 85 542 l 2.8 6.2 l 6.2 2.8 l -6.2 2.8 l -2.8 6.2 l -2.8 -6.2 l -6.2 -2.8 l 6.2 -2.8 z" stroke="#FFFFFF"/>
+  </g>
+
+  <!-- ============ text (crisp, no filter) ============ -->
+  <text x="48" y="62" font-size="27" font-weight="700" fill="#2B2740">AI-native business platform base</text>
+  <text x="48" y="90" font-size="14.5" fill="#6B6880">Mosaic Base · business capability grows as tiles on one shared base</text>
+
+  <!-- tile text -->
+  <g font-size="11.5" fill="#6B6880" text-anchor="middle">
+    <text x="161" y="155" fill="#5B4FD6" font-size="11" font-weight="600">built-in</text>
+    <text x="339" y="155" font-size="11" font-weight="600">e.g.</text>
+    <text x="517" y="155" font-size="11" font-weight="600">e.g.</text>
+    <text x="695" y="155" font-size="11" font-weight="600">e.g.</text>
+    <text x="873" y="155" fill="#2F8F6E" font-size="11" font-weight="600">yours</text>
+  </g>
+  <g fill="#2B2740" font-size="16.5" font-weight="700">
+    <text x="58" y="228">CMS</text>
+    <text x="236" y="228">Orders</text>
+    <text x="414" y="228">Store</text>
+    <text x="592" y="228">CRM</text>
+    <text x="770" y="228">Your apps</text>
+  </g>
+  <g fill="#6B6880" font-size="11.5">
+    <text x="58" y="252">content · media · i18n</text>
+    <text x="58" y="270">the first built-in app</text>
+    <text x="236" y="252">cart · payment</text>
+    <text x="236" y="270">fulfillment</text>
+    <text x="414" y="252">catalog · checkout</text>
+    <text x="414" y="270">promotions</text>
+    <text x="592" y="252">customers · deals</text>
+    <text x="592" y="270">pipeline</text>
+    <text x="770" y="252">SDK / HTTP</text>
+    <text x="770" y="270">own DB &amp; migrations</text>
+  </g>
+
+  <!-- base text -->
+  <text x="68" y="344" font-size="18" font-weight="700" fill="#4A42C4">Base · shared platform foundation</text>
+  <text x="68" y="368" font-size="12.5" fill="#6B6880">one security boundary · one contract · one deploy stack</text>
+  <g font-size="12.5" fill="#4A42C4" text-anchor="middle" font-weight="600">
+    <text x="143" y="409">identity (RCAM)</text>
+    <text x="289" y="409">permissions</text>
+    <text x="408" y="409">content</text>
+    <text x="512" y="409">media</text>
+    <text x="606" y="409">i18n</text>
+    <text x="115" y="451">storage</text>
+    <text x="237" y="451">API Gateway</text>
+    <text x="385" y="451">service catalog</text>
+  </g>
+
+  <!-- AI note text -->
+  <text x="120" y="551" font-size="15" font-weight="700" fill="#2B2740">AI-native development</text>
+  <text x="120" y="574" font-size="12.5" fill="#6B6880">agents scaffold, wire and extend apps through the same SDKs, manifests and grants —</text>
+  <text x="120" y="594" font-size="12.5" fill="#6B6880">the app-development skill ships in-repo</text>
+</svg>

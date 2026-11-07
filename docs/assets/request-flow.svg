@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 700" font-family="-apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+  <defs>
+    <filter id="hand" x="-2%" y="-2%" width="104%" height="104%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.014" numOctaves="2" seed="5" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.6" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+
+  <rect width="960" height="700" rx="28" fill="#F6F7FB"/>
+
+  <!-- ============ shapes ============ -->
+  <g filter="url(#hand)" fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <!-- request box -->
+    <rect x="715" y="84" width="190" height="52" rx="12" fill="#EDEEF3" stroke="#A8ADBC" stroke-width="2"/>
+
+    <!-- L0 boxes -->
+    <rect x="80" y="152" width="370" height="92" rx="14" fill="#FFFFFF" stroke="#C9C4E8" stroke-width="2"/>
+    <rect x="510" y="152" width="370" height="92" rx="14" fill="#FFFFFF" stroke="#C9C4E8" stroke-width="2"/>
+    <g stroke="none">
+      <rect x="100" y="172" width="34" height="34" rx="10" fill="#5B8DEF"/>
+      <rect x="530" y="172" width="34" height="34" rx="10" fill="#8B7CF0"/>
+    </g>
+
+    <!-- L1 core -->
+    <rect x="80" y="316" width="800" height="124" rx="16" fill="#ECEAFA" stroke="#7973E8" stroke-width="2.6"/>
+    <g stroke="#C0BAE8" stroke-width="1.8" fill="#FFFFFF">
+      <rect x="112" y="382" width="96" height="30" rx="15"/>
+      <rect x="220" y="382" width="128" height="30" rx="15"/>
+      <rect x="360" y="382" width="110" height="30" rx="15"/>
+      <rect x="482" y="382" width="126" height="30" rx="15"/>
+      <rect x="620" y="382" width="86" height="30" rx="15"/>
+      <rect x="718" y="382" width="84" height="30" rx="15"/>
+    </g>
+
+    <!-- L2 boxes -->
+    <rect x="80" y="512" width="370" height="96" rx="14" fill="#FFFFFF" stroke="#C9C4E8" stroke-width="2"/>
+    <rect x="510" y="512" width="370" height="96" rx="14" fill="#FFFFFF" stroke="#C9C4E8" stroke-width="2"/>
+    <g stroke="none">
+      <rect x="100" y="532" width="34" height="34" rx="10" fill="#2F9E76"/>
+      <rect x="530" y="532" width="34" height="34" rx="10" fill="#6C63D8"/>
+    </g>
+
+    <!-- arrows -->
+    <g stroke="#7973E8" stroke-width="2.4">
+      <path d="M 715 116 C 610 138 420 132 276 144"/>
+      <path d="M 254 133 L 268 150 L 284 138"/>
+      <path d="M 810 136 L 810 150"/>
+      <path d="M 800 140 L 810 152 L 820 140"/>
+      <path d="M 265 244 L 265 312"/>
+      <path d="M 255 298 L 265 316 L 275 298"/>
+      <path d="M 695 244 L 695 312"/>
+      <path d="M 685 298 L 695 316 L 705 298"/>
+      <path d="M 265 440 L 265 508"/>
+      <path d="M 255 494 L 265 512 L 275 494"/>
+      <path d="M 695 440 L 695 508"/>
+      <path d="M 685 494 L 695 512 L 705 494"/>
+    </g>
+
+    <!-- service client link between L2 -->
+    <path d="M 450 572 C 470 572 490 572 508 572" stroke="#8B84C8" stroke-width="2.2" stroke-dasharray="7 6"/>
+    <path d="M 462 563 L 448 572 L 462 581" stroke="#8B84C8" stroke-width="2.2" fill="none"/>
+  </g>
+
+  <!-- ============ text ============ -->
+  <text x="48" y="62" font-size="27" font-weight="700" fill="#2B2740">How a request reaches your business</text>
+  <text x="48" y="90" font-size="14.5" fill="#6B6880">one Gateway as the security boundary — business services are never exposed to the browser</text>
+
+  <text x="810" y="116" font-size="14.5" font-weight="600" fill="#5A6072" text-anchor="middle">Request from user</text>
+
+  <!-- L0 text -->
+  <text x="150" y="188" font-size="15.5" font-weight="700" fill="#2B2740">Portal + reference site</text>
+  <text x="150" y="210" font-size="11.5" fill="#6B6880">L0 · server-side entry · SSR / SEO</text>
+  <text x="150" y="228" font-size="11.5" fill="#8B8FA8">page / publicApi</text>
+  <text x="580" y="188" font-size="15.5" font-weight="700" fill="#2B2740">Admin console</text>
+  <text x="580" y="210" font-size="11.5" fill="#6B6880">L0 · management UI + BFF</text>
+  <text x="580" y="228" font-size="11.5" fill="#8B8FA8">admin plane</text>
+
+  <!-- L1 text -->
+  <text x="112" y="352" font-size="17.5" font-weight="700" fill="#4A42C4">Core · L1 — Gateway &amp; platform capabilities</text>
+  <text x="112" y="374" font-size="12" fill="#6B6880">every call authenticates here — permission codes, data scope and grants are enforced in the target service</text>
+  <g font-size="11.5" fill="#4A42C4" text-anchor="middle" font-weight="600">
+    <text x="160" y="402">identity</text>
+    <text x="284" y="402">permissions (RCAM)</text>
+    <text x="415" y="402">content · media</text>
+    <text x="545" y="402">i18n · storage</text>
+    <text x="663" y="402">catalog</text>
+    <text x="760" y="402">SDKs</text>
+  </g>
+
+  <!-- edge labels -->
+  <text x="278" y="285" font-size="11.5" fill="#8B8FA8">API / scope routes</text>
+  <text x="708" y="285" font-size="11.5" fill="#8B8FA8">BFF → admin / api</text>
+  <text x="278" y="482" font-size="11.5" fill="#8B8FA8">scope routes ·</text>
+  <text x="278" y="498" font-size="11.5" fill="#8B8FA8">page / publicApi / admin / internal</text>
+
+  <!-- L2 text -->
+  <text x="150" y="548" font-size="15.5" font-weight="700" fill="#2B2740">Business apps</text>
+  <text x="150" y="570" font-size="11.5" fill="#6B6880">L2 · Notes example · e.g. orders / store / CRM</text>
+  <text x="150" y="588" font-size="11.5" fill="#6B6880">own pages · data · migrations</text>
+  <text x="580" y="548" font-size="15.5" font-weight="700" fill="#2B2740">Your apps</text>
+  <text x="580" y="570" font-size="11.5" fill="#6B6880">L2 · SDK / HTTP</text>
+  <text x="580" y="588" font-size="11.5" fill="#6B6880">own DB · register scope/target once</text>
+
+  <!-- service client label -->
+  <text x="480" y="642" font-size="11.5" fill="#8B84C8" text-anchor="middle" font-weight="600">service client · internal plane (service-to-service only)</text>
+</svg>

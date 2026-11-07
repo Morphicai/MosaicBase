@@ -2,11 +2,21 @@
 
 <p align="center"><img src="packages/brand/assets/mosaic-base-mark.svg" alt="Mosaic Base logo" width="140"></p>
 
+<p align="center"><strong>AI-native business platform base</strong> — self-hostable, with a built-in CMS,
+identity &amp; permissions and an API Gateway. Business apps (orders, store, CRM, …) grow as tiles
+on one shared base.</p>
+
+<p align="center">
+<a href="docs/README.md">Docs</a> ·
+<a href="docs/SELF_HOSTING.md">Self-hosting</a> ·
+<a href="docs/SDK.md">SDK</a> ·
+<a href="CONTRIBUTING.md">Contributing</a> ·
+<a href="docs/RELEASING.md">Releasing</a>
+</p>
+
 **English** · [简体中文](README.zh-CN.md)
 
-Self-hostable application platform with a built-in CMS: admin console, user-facing site,
-authentication & permissions, service catalog and an API Gateway. Standalone business apps keep
-their own pages, data and migrations, and compose platform capabilities through SDKs and HTTP.
+![AI-native business platform base — business capability grows as tiles on one shared base](docs/assets/base-tiles.svg)
 
 > Status: preparing the first public alpha. The repository is still private and there are no
 > published images or npm packages yet — installs build from source. See
@@ -19,16 +29,7 @@ security boundary, a **Manifest** as the application contract, **permissions** a
 control, shared capabilities (identity, content, media, i18n, storage), and independent apps
 carrying the business. The CMS is simply the first built-in app.
 
-```mermaid
-flowchart TB
-  Browser["Browser"] --> Portal["Portal + reference site · L0<br/>server-side entry, SSR/SEO"]
-  Browser --> Admin["Admin console · L0<br/>management UI + BFF"]
-  Portal -->|"API / scope routes"| GW["Core · L1<br/>Gateway · service catalog · identity<br/>permissions · content · media · i18n"]
-  Admin -->|"BFF → admin / api"| GW
-  GW -->|"scope routes · page/publicApi/admin/internal"| Notes["Notes example · L2<br/>own data & migrations"]
-  GW -->|"scope routes · page/publicApi/admin/internal"| Apps["Your apps · L2<br/>SDK / HTTP · own DB"]
-  Notes <-->|"service client · internal plane"| Apps
-```
+![How a request reaches your business — L0 access and rendering, L1 Core capabilities, L2 business apps](docs/assets/request-flow.svg)
 
 - Browser traffic only reaches **Portal** and the **Admin console**; business services are never
   directly exposed — the Gateway is the single security boundary. Browser flows into L2 travel
@@ -41,27 +42,27 @@ flowchart TB
 
 ## What it can do
 
+![Batteries included, providers pluggable — platform capabilities above the Provider/Adapter boundary](docs/assets/capabilities-pluggable.svg)
+
 | Area | Capability |
 | --- | --- |
 | Content & blog | categories, rich text, draft/publish isolation, authorized preview, article translations, SSR & SEO |
 | Media | upload, preview, copy link, article image picker, public/private access, reference protection |
 | i18n | bilingual admin UI, manual dictionary management, import/export, SSR/CSR consumption via API/SDK |
 | Accounts & governance | `/setup`, accounts & roles, identity workspace (sources → login methods with publish & policy → applications), service catalog, controlled embeds |
-| App development | business, auth and server SDKs, independent-persistence Notes example, app-development skill |
+| App development | business, auth and server SDKs, app-development skill, and an independent-persistence Notes example to learn from |
+
+Business apps are first-class citizens, not plugins: an **orders**, **store** or **CRM** app keeps
+its own pages, data and migrations, and composes identity, permissions, content, media, i18n and
+storage from the base through SDKs and HTTP contracts.
 
 ## How it is different
+
+![What you get vs. what you assemble — Mosaic Base against classic CMS, headless CMS and self-assembled stacks](docs/assets/differentiation.svg)
 
 No single product covers this positioning (see the
 [competitor & architecture research](docs/history/research/COMPETITOR_REFERENCE_RESEARCH.md)):
 Mosaic Base composes proven layers behind one contract instead of shipping one narrow tool.
-
-| | Mosaic Base | Classic CMS (WordPress/Ghost) | Headless CMS (Strapi/Directus) | Self-assembled (Supabase/Auth0 + own admin) |
-| --- | --- | --- | --- | --- |
-| Content & media | built-in | built-in | API-first | build it yourself |
-| Admin console | full platform console: users/roles, identity workspace, services | content-focused | content-focused | build it yourself |
-| Identity & permissions | multi-source login, admin SSO, invitations, RCAM ownership model | plugin ecosystem | basic RBAC out of the box | one vendor per concern |
-| Business apps | first-class: own DB & migrations, Gateway scope routing, manifests, grants | plugins/themes | plugins | everything is glue |
-| Deployment | one Compose stack, SQLite by default, self-hosted | simple | simple | many moving parts |
 
 Mature infrastructure is deliberately kept behind Provider/Adapter boundaries — CMS patterns from
 Directus/Payload, base capabilities from Appwrite/Supabase, app manifests & grants from
@@ -76,17 +77,7 @@ The mark is a **three-piece top view — two modules (widths ≈ 6:4) resting on
 interchangeable tiles; the base speaks for **Base** — one shared platform foundation. The figure
 states the product promise directly: **business capability grows as tiles on a common base**.
 
-```mermaid
-flowchart TB
-  subgraph tiles["Mosaic · business apps as tiles"]
-    T1["CMS (built-in)"]
-    T2["Notes example / your apps"]
-  end
-  subgraph base["Base · shared platform foundation"]
-    B["identity · permissions · content · media · i18n<br/>service catalog · Gateway · storage"]
-  end
-  tiles --- base
-```
+![The mark states the product promise — modules are Mosaic tiles, the base is the shared platform foundation](docs/assets/logo-anatomy.svg)
 
 - The graphic is the product metaphor, **not** a runtime architecture diagram — runtime layers are
   L0/L1/L2, see [Architecture](ARCHITECTURE.md).
@@ -120,6 +111,11 @@ support matrix, follow the [Self-hosting guide](docs/SELF_HOSTING.md). Day-to-da
 
 ## Develop & extend
 
+Development is one closed loop: deploy the stack, operate the built-in capabilities, extend with a
+business app, ship it through the Gateway — then iterate.
+
+![Deploy to extend closed loop — deploy, operate, extend, ship, iterate without rebuilding the base](docs/assets/deploy-extend-loop.svg)
+
 To work on the platform itself you need **Node 22, pnpm 9.15.4 and `mx-env`**
 (`pnpm add --global morphix-env`), plus the three package-level `.env.local` files — details in the
 [environment guide](docs/ENVIRONMENT.md). Then:
@@ -144,7 +140,8 @@ additionally needs the reference-site MF setup
 ([reference site config (简体中文)](packages/mosaic-site/README.md#配置与启动)).
 Full local setup: [development entry (简体中文)](README.zh-CN.md#开发入口). Then pick your track:
 
-- **Build a standalone business app** — [application integration](docs/APPLICATIONS.md) →
+- **Build a standalone business app** (orders, store, CRM, …) —
+  [application integration](docs/APPLICATIONS.md) →
   [developer kit](docs/DEVELOPER_KIT.md) → [Notes example](examples/mosaic-notes/README.md) →
   [app-development skill](.agents/skills/mosaic-app-development/SKILL.md)
 - **Consume platform capabilities from SDKs** — [SDK guide](docs/SDK.md);
@@ -167,9 +164,9 @@ newcomers: [Glossary](docs/GLOSSARY.md) → [Architecture](ARCHITECTURE.md) →
 - [History](docs/history/README.md): dated acceptance records, research and old plans — not
   current operating instructions.
 
-Developer entry pages are English-first; deep reference docs are currently maintained in
-Simplified Chinese and are being translated progressively — pages state their language and
-last-verified date as translation proceeds. Docs maintenance rules:
+English is the canonical documentation language; the Chinese README is a concise guide (quick
+start and development entry) and deep reference docs are currently maintained in Simplified
+Chinese, being translated progressively. Docs maintenance rules:
 [DOCUMENTATION](docs/DOCUMENTATION.md); run `pnpm check:docs` to validate document references.
 
 ## Status & limitations
