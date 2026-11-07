@@ -43,6 +43,7 @@ deploy/stack.sh                        # ★ 唯一日常入口:构建+启动+�
 | `deploy/stack.sh down` | 停止（**保留**数据卷，下次 up 数据还在） |
 | `deploy/stack.sh doctor` | 环境体检（docker/磁盘/.env） |
 | `deploy/stack.sh env` | 重建 `.env`（破坏性，需输入 yes 确认） |
+| `deploy/stack.sh build` | 只构建镜像不启动（预热缓存；可带服务名） |
 
 ## 3. 同步到另一台主机（增量，不慢）
 

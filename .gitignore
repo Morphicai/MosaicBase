@@ -134,7 +134,12 @@ temp/
 
 # Local agent integrations and installed skill copies. They are per-machine
 # tooling, not product source or deployable runtime configuration.
-.agents/
+# Exception: the app-development skill is a tracked deliverable (see docs),
+# so its subtree must stay visible to git — new files included.
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/mosaic-app-development/
 .impeccable.md
 skills-lock.json
 
