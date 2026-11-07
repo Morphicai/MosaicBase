@@ -189,7 +189,7 @@ Package-level usage: [Auth SDK](../packages/auth-sdk/README.md),
 - [Gateway routing](GATEWAY_SCOPE_ROUTING.md), [third-party onboarding](THIRD_PARTY_ONBOARDING.md).
 - [Security model](SECURITY_MODEL.md), [security for customers](SECURITY_FOR_CUSTOMERS.md).
 - [Permission usage guide](PERMISSIONS.md), [permission technical design](PERMISSION_MODEL.md).
-- [Product to purchase](history/ORDER_PURCHASE_LOOP.md), [Optimus CLI](history/cli/OPTIMUS_CLI_DESIGN.md).
+- [Product purchase loop](history/ORDER_PURCHASE_LOOP.md), [Optimus CLI](history/cli/OPTIMUS_CLI_DESIGN.md).
 
 Visual material: [platform topology diagram](history/ARCHITECTURE.html). The diagram carries its own
 version and baseline; results from a historical diagram are never acceptance for today's code.
