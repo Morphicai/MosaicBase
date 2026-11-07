@@ -63,7 +63,7 @@ record the difference. Historical records are never current implementation instr
 
 | What you want to do | Start here |
 | --- | --- |
-| Prepare open-sourcing or a version release | [release checklist](RELEASING.md), [license notices](../THIRD_PARTY_NOTICES.md), [security reporting](../SECURITY.md) |
+| Prepare open-sourcing or a version release | [release checklist](RELEASING.md), [changelog](../CHANGELOG.md), [license notices](../THIRD_PARTY_NOTICES.md), [security reporting](../SECURITY.md) |
 | Naming and brand | [package and technical identifiers](NAMING.md), [Mosaic Base brand](BRAND.md) |
 | Documentation maintenance rules | [documentation governance](DOCUMENTATION.md) |
 
