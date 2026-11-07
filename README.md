@@ -185,8 +185,8 @@ in Chinese and are marked (Chinese) where this index links to them. Docs mainten
 - No pre-seeded admin account and no passwordless login: every instance initializes via `/setup`.
 - Product name is **Mosaic Base** (short **Mosaic**); packages use `@mosaic-base/*`. Directory
   names are legacy — see [NAMING](docs/NAMING.md) and [BRAND](docs/BRAND.md). Interfaces are not
-  yet stable: changes update callers, SDK, docs, examples and tests together — see
-  [AGENTS.md](AGENTS.md). Open-source readiness and version release are accepted separately per
+  yet stable: changes update callers, SDK, docs, examples and tests together — see the
+  [development guide](CLAUDE.md). Open-source readiness and version release are accepted separately per
   [RELEASING](docs/RELEASING.md); open work lives in [ROADMAP](ROADMAP.md) and [TASKS](TASKS.md).
 
 ## License

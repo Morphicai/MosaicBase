@@ -193,7 +193,7 @@ Package-level usage: [Auth SDK](../packages/auth-sdk/README.md),
 
 Visual material: [platform topology diagram](history/ARCHITECTURE.html). The diagram carries its own
 version and baseline; results from a historical diagram are never acceptance for today's code.
-Birdview process-review artifacts are archived under [history/birdview](history/birdview/README.md)
+Historical process-review artifacts are archived under [history/birdview](history/birdview/README.md)
 and are not proof of current capability.
 
 - [Console UI and component audit](public-build/ADMIN_UI_COMPONENT_AUDIT.md) (Chinese): bilingual

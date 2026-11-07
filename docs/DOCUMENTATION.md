@@ -83,7 +83,7 @@ the real acceptance, commits and archive; documentation work never counts as fea
 6. When a document moves, fix relative links, explicit references in source/docs and the current
    entry points. No old-path placeholders or compatibility copies. Historical code paths are traced
    against their own Git baseline and are never dressed up as current files.
-7. Birdview's historical maps/activities and their version bindings are never rewritten. Current
+7. Historical process maps/activities and their version bindings are never rewritten. Current
    instructions link to the documentation index; historical records only prove the scope of their
    time and never gain today's validity automatically.
 

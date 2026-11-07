@@ -5,7 +5,7 @@ import { readFileSync, existsSync, statSync } from 'node:fs';
 import { dirname, resolve, relative, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const roots = new Set(['README.md', 'zh-CN/README.md', 'ARCHITECTURE.md', 'ROADMAP.md', 'TASKS.md', 'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md', 'docs/history/birdview/README.md']);
+const roots = new Set(['README.md', 'zh-CN/README.md', 'ARCHITECTURE.md', 'ROADMAP.md', 'TASKS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md']);
 export function isMaintained(file) {
   if (file.startsWith('docs/history/') || file.startsWith('openspec/changes/archive/') || file.startsWith('packages/brand/design/')) return false;
   if (file.endsWith('.html')) return file.startsWith('docs/');
