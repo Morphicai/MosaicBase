@@ -5,6 +5,7 @@
 | 层 | 文件 | 作用 | Git |
 |---|---|---|---|
 | 可提交契约 | *.env.example | 字段说明与安全默认值 | 提交 |
+| 容器部署运行 | 仓库根 `.env` | `stack.sh` 首次生成或由 `.env.cms.example` 复制，compose 注入三服务 | 忽略 |
 | API 本地运行 | packages/optimus-api/.env.local | SQLite、持久 Auth cipher key、Cookie/开发服务配置 | 忽略 |
 | API MySQL profile | packages/optimus-api/.env.mysql.local | 仅在显式 MySQL 启动时加载的数据库连接信息 | 忽略 |
 | C 端本地运行 | packages/optimus-next/.env.local | API 地址与浏览器公开 Provider 配置 | 忽略 |
@@ -15,7 +16,7 @@
 
 ## 本地启动
 
-本地命令使用Node22、pnpm9.15.4与`morphix-env`。未安装环境组装工具时先执行`pnpm add --global morphix-env`并以`mx-env --version`确认（pnpm 9 报 `ERR_PNPM_NO_GLOBAL_BIN_DIR` 时先运行 `pnpm setup` 并重开终端，或改用 `npm install --global morphix-env`）；它是开发工具，不是应用运行时依赖，容器安装无需它。
+本地命令使用Node22、pnpm9.15.4与`morphix-env`。它把 `-f` 指定的配置文件注入命令环境再执行（`mx-env run --no-global -f <env文件> -- <命令>`；`--no-global` 不加载本机的全局 mx-env 配置），是开发工具而非应用运行时依赖，容器安装无需它。未安装时先执行`pnpm add --global morphix-env`并以`mx-env --version`确认（pnpm 9 报 `ERR_PNPM_NO_GLOBAL_BIN_DIR` 时先运行 `pnpm setup` 并重开终端，或改用 `npm install --global morphix-env`）。
 
 首次从仓库根目录复制模板；已有配置直接沿用，不覆盖：
 

@@ -40,7 +40,9 @@ Core入口在监听前运行TypeORM版本迁移，`DB_SYNCHRONIZE=false`；Porta
 （`stack.sh` 构建/起停/健康等待、`sync.sh` 向另一台主机增量同步、
 `probe.mjs` 自动化验证探针），适用于任何装有 Docker 的主机。首次运行自动生成
 `.env`（600 权限、密钥不回显），更新代码靠 Docker 层缓存增量构建。常驻 Agent
-（如 Air 上的 Hermes）可按该目录 README 自行操作并跑探针判定闭环。
+（如 Air 上的 Hermes）可按该目录 README 自行操作并跑探针判定闭环。脚本首次生成的
+`.env` 覆盖全部 8 项必需秘密（独立随机值），开发与体验即开即用；生产仍须以受管
+秘密替换真实值并配置真实域名/origin。
 
 ## 3. 首次Setup与登录
 

@@ -8,7 +8,7 @@
 
 | 你想做什么 | 从这里开始 |
 | --- | --- |
-| 在Zeabur部署 | [服务划分、Dockerfile、变量、数据卷与域名](ZEABUR.md) |
+| 在Zeabur部署（已停服——冻结存档，不代表可复现路径） | [服务划分、Dockerfile、变量、数据卷与域名](ZEABUR.md) |
 | 选择本地或云端文件存储 | [RustFS、R2、Supabase、AWS S3、TOS与媒体访问](STORAGE.md) |
 | 默认无Redis或启用Redis | [普通缓存、数据库认证状态与可选Redis](CACHE.md) |
 | 从零安装并创建管理员 | [自部署](SELF_HOSTING.md) → Setup → 发布内容与媒体 |

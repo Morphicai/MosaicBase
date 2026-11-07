@@ -28,6 +28,9 @@ deploy/stack.sh                        # ★ 唯一日常入口:构建+启动+�
 - Portal http://localhost:8086
 - Core API http://127.0.0.1:8084/api
 
+端口口径：8084 是本机/内网 API 与探针入口；浏览器访问走 8086（C 端）与 8090（后台），
+公网部署经反代把 `/api` 转到 Core（见[端口登记](../docs/PORT_ALLOCATION.md)）。
+
 > 构建耗时预期：「三分钟」是热路径口径。依赖层（各 `package.json`/`pnpm-lock.yaml`）
 > 未变时构建是分钟级以内；冷构建（首次，或改了根 `package.json`/锁文件导致依赖层失效）
 > 在小内存机器上可达 ~25 分钟，层全命中时 ~40 秒。改源码只重建应用层。
@@ -113,7 +116,7 @@ IdP 夹具不属于本部署（Keycloak 编排是独立验收物）；没有 IdP
 1. `deploy/stack.sh` 起来 → 看到三服务就绪。
 2. 浏览器开 http://localhost:8090/setup，建管理员（账号/密码/站点名）。
 3. 登录管理后台 → 「身份工作区」三段式：来源 / 登录方式（含发布与策略）/ 应用。
-4. C 端面板 http://localhost:8086 输入任意邮箱 → 走默认登录方式。
+4. C 端面板 http://localhost:8086 输入邮箱 → 走该邮箱命中的登录方式（当前发布的登录方式在管理端「身份工作区」查看）。
 5. `node deploy/probe.mjs --json` 确认 P0 闭环。
 
 ## 7. 排障

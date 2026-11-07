@@ -41,7 +41,7 @@ mx-env run --no-global -- pnpm dev:next
 mx-env run --no-global -- pnpm dev:admin
 ```
 
-管理后台 `http://localhost:8090`、API `http://localhost:8084`、C 端 `http://localhost:8086`。首次通过后台`/setup`创建管理员。源码开发不会自动执行Docker的默认组合入口：按[参考站点配置](packages/mosaic-site/README.md#配置与启动)构建MF、启动内部Node产物源、登记映射并提供服务自身身份，再体验C端。旧后台 8082 和可选 Better Auth 服务不属于以上最小开发组合，全部应用端口见[端口登记](docs/PORT_ALLOCATION.md)。
+管理后台 `http://localhost:8090`、API `http://localhost:8084`、C 端 `http://localhost:8086`（目录名、包名与服务名对照见[技术标识](docs/NAMING.md)）。首次通过后台`/setup`创建管理员。**源码路径默认不带完整 C 端组合**：`dev:cms` 起的 8086 只有 C 端入口，完整 C 端体验（MF 模块组合）还需按[参考站点配置](packages/mosaic-site/README.md#配置与启动)构建MF、启动内部Node产物源、登记映射并提供服务自身身份。`pnpm dev:auth` 会另起旧后台 8082 与 Better Auth 服务 8106，它们不属于最小开发组合。全部应用端口见[端口登记](docs/PORT_ALLOCATION.md)。
 
 后台运行与操作见 [Admin](packages/mosaic-admin/README.md)，C 端页面与 SDK 消费见 [参考站点](packages/mosaic-site/README.md)，服务端接入见 [Portal](packages/optimus-next/README.md)。自由扩展使用[应用接入指南](docs/APPLICATIONS.md)、[独立持久化应用](examples/mosaic-notes/README.md)及[应用开发 Skill](.agents/skills/mosaic-app-development/SKILL.md)。
 
