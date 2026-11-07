@@ -1,197 +1,314 @@
-# C 端认证架构
+# Client authentication architecture
 
-## 目标与边界
+This document is the map of Mosaic's client-side authentication: what the platform owns, what a
+provider owns, how a login becomes a platform session, and where each deeper guide lives.
 
-平台是认证 Broker：供应商证明本次认证主体，平台拥有业务账号、身份归属和业务 Session。业务外键只引用稳定的 `ClientUser.userId` UUID，不引用供应商账号 ID。
+Three statements set the direction for the whole cluster:
 
-| 模块 | 负责 |
+- **Built-in account and password login is the default.** The platform ships its own credential
+  provider (`local-password`) and users can sign in without any external service.
+- **Better Auth is an optional external provider service.** It is a separate process that a
+  deployment may run to gain a hosted method catalog (OTP, passkeys, social sign-in). It is not
+  the platform's identity core and no platform capability depends on it.
+- **The identity model lives in Core.** Accounts, identity domains, sessions and the RCAM
+  ownership rules are implemented in `packages/optimus-api` (package `@mosaic-base/core`,
+  directory name `optimus-api` is legacy).
+
+## Scope and responsibilities
+
+The platform is an authentication **broker**: a provider attests *who just authenticated*, while
+the platform owns the business account, the ownership of that identity, and the business session.
+Business foreign keys reference only the stable `ClientUser.userId` UUID — never a provider
+account id.
+
+| Module | Owns |
 | --- | --- |
-| 供应商插件/Driver | 接入字段、供应商范围、探测和方法目录、认证交互、供应商证明核验 |
-| 平台控制面 | 权限、Credential 隔离、Integration/Connection、本地开关、Realm 发布与排序 |
-| Runtime | 固定认证上下文、一次性事务、并发/重放保护、证明准入 |
-| RCAM 与身份目录 | Domain 内稳定归属、可信别名、补证和冲突 |
-| 平台 Session | HttpOnly Cookie、刷新/退出、撤销和账号安全状态检查 |
-| Auth SDK / UI | 公开配置、精确路径调用、可信用户查询和订阅；默认与本地自定义展示 |
+| Provider plugins / drivers | Connection fields, provider scope, inspection and method catalog, authentication interaction, verification of provider proofs |
+| Platform control plane | Permissions, credential isolation, integrations/connections, local switches, Realm publication and ordering |
+| Runtime | Fixed authentication context, single-use transactions, concurrency and replay protection, admission of proofs |
+| RCAM and identity directory | Stable ownership inside a domain, trusted aliases, evidence upgrades, conflicts |
+| Platform session | HttpOnly cookie, refresh/logout, revocation, account-security checks |
+| Auth SDK / UI | Public configuration, exact-path calls, trusted-user queries and subscriptions; default presentation plus local customization |
 
-管理员认证与 C 端认证共用同一条统一认证链与同一协议栈；隔离不靠分支代码，靠数据表达——Realm 持 `applicationKey` 标量归属应用（内置 `client-app` / `admin-app` 为数据行，非类型），方式只经发布记录关联应用，完成出口由应用行的 `completionPolicyRef` 车道决定。核心目前仍部署在 `optimus-api`；Better Auth 是独立的供应商微服务，不是已经迁出的平台 Auth Core。
+Administrative sign-in and client sign-in share **one** unified auth chain and **one** protocol
+stack. The separation is expressed in data, not in a second code path: a Realm carries a scalar
+`applicationKey` that assigns it to an application (the built-in `client-app` and `admin-app` are
+data rows, not types), a login method reaches an application only through a publication record,
+and the completion step is chosen by the application row's `completionPolicyRef` lane.
 
-## 设计哲学
+## Design rules
 
-六条规则统摄全篇；任何一层越界即为 bug 或设计违规。
+Six rules govern everything below. A layer that steps outside its cell is a bug, not a style
+violation.
 
-1. **平台是 Broker，不是 IdP**——供应商证明「这次认证的是谁」，平台拥有业务账号、身份归属与会话。企业的密码永远到不了我们这里。
-2. **每层只做一格的事**——应用不识协议、SDK 不识策略、编排层不识 IdP 方言、插件不识应用。依赖单向向下，反向一律禁止。
-3. **注册与消费分离**——供应商配置只负责「这个 IdP 在哪、凭据是什么」；「谁能用、什么策略」是消费侧的事。一处配置、多处消费，凭据零重复。
-4. **应用是数据，不是分支**——新增应用 = 管理员插入一行数据，不是代码里的枚举扩展或 if 分支。行为差异来自行内的能力引用，不来自类型判断。
-5. **不可信输入，快照基线**——事务创建时冻结 {域, 配置指纹, 绑定版本}，完成时两处全量比对；浏览器回调能篡改一切，所以域、配置、归属都以事务内服务端记录为准。一次性消费，终态不可逆。
-6. **安全边界用数据表达**——管理端与 C 端的隔离不靠「小心调用」，靠 fail-closed 的归属判定：不属于本应用事务的方式，物理上无法为它建立会话。
+1. **The platform is a broker, not an IdP.** Providers answer "who authenticated this time"; the
+   platform owns accounts, identity ownership and sessions. An enterprise password never reaches
+   us.
+2. **Each layer does one job.** Applications do not know protocols, the SDK does not know policy,
+   the orchestration layer does not speak any particular IdP dialect, and plugins do not know
+   applications. Dependencies point downward only.
+3. **Registration and consumption are separate.** A provider configuration only answers "where is
+   this IdP and what are its credentials". "Who may use it, under what policy" belongs to the
+   consumption side. One configuration, many consumers, no duplicated credentials.
+4. **Applications are data, not branches.** Adding an application means an authorized
+   administrator inserts a row — not an enum extension or an `if` branch. Behavioural differences
+   come from capability references on that row, never from type checks.
+5. **Untrusted input, snapshot baseline.** At `begin` the transaction freezes {domain, config
+   fingerprint, binding version} and compares both places again at completion. A browser callback
+   can tamper with anything, so domain, configuration and ownership are whatever the
+   server-side transaction record says. Single use, irreversible terminal states.
+6. **Security boundaries are data.** Admin and client isolation does not rely on "calling
+   carefully"; it relies on fail-closed ownership. A method that does not belong to this
+   application's transaction cannot produce a session for it.
 
-## 分层架构与依赖关系
+## Layers and dependency direction
 
-依赖单向向下：上方是消费方，下方是被依赖的能力方；下层不得反向依赖上层。每层只做自己一格的事——应用不识协议、SDK 不识策略、编排层不识 IdP 方言、插件不识应用。
+Dependencies flow one way downward: upper layers consume, lower layers provide, and a lower layer
+never imports an upper one.
 
 ```mermaid
 flowchart TD
-    subgraph L2["应用层（L2 · 消费方）"]
-        Site["mosaic-site / portal（内置前端）"]
-        Biz["业务应用（Mosaic 使用者）<br>SDK 消费 · 零身份配置"]
-        Admin["mosaic-admin（管理员侧消费 + 控制面驾驶室）"]
+    subgraph L2["Application layer (L2 · consumers)"]
+        Site["mosaic-site / Portal (built-in front end)"]
+        Biz["Business apps (Mosaic users)<br/>SDK consumers · zero identity config"]
+        Admin["mosaic-admin (console consumer + control plane)"]
     end
-    subgraph SDK["SDK 层"]
-        AuthUI["auth-ui 登录面板组件"]
-        AuthSDK["auth-sdk 前端客户端"]
-        ServerSDK["server-sdk 服务身份 / 登录态自省"]
+    subgraph SDK["SDK layer"]
+        AuthUI["auth-ui login panel"]
+        AuthSDK["auth-sdk browser client"]
+        ServerSDK["server-sdk service identity / session introspection"]
     end
-    subgraph Core["编排层（Core client-auth）"]
-        Chain["统一认证链<br>事务 / begin / callback / complete"]
-        Control["控制面 API<br>来源 / 方式 / 应用注册与发布 · 审计"]
-        Store["三实体存储<br>来源 · 方式 · 应用"]
+    subgraph Core["Orchestration layer (Core client-auth)"]
+        Chain["Unified auth chain<br/>transactions / begin / callback / complete"]
+        Control["Control-plane API<br/>sources / methods / application registration and publication · audit"]
+        Store["Three-entity store<br/>sources · methods · applications"]
     end
-    subgraph Providers["供应商实现层"]
+    subgraph Providers["Provider implementations"]
         Registry["OnboardingRegistry + adapters"]
-        Drivers["Drivers（generic-oidc / local-password / feishu …）"]
+        Drivers["Drivers (generic-oidc / local-password / feishu …)"]
     end
-    subgraph Contract["契约层（纯类型）"]
+    subgraph Contract["Contract layer (pure types)"]
         Pkg["@mosaic-base/auth-provider-contract"]
     end
 
-    L2 -->|"只经 SDK 组合面板与会话<br>不识 IdP 协议"| SDK
-    SDK -->|"HTTP 调统一链公开端点 + 控制面端点"| Core
-    Core -->|"按 driverKey 取 driver 执行<br>启动时经 registry 注册"| Providers
-    Providers -->|"implements<br>（MF loader 为部署期逃生门）"| Contract
+    L2 -->|"compose panels and sessions through the SDK only<br/>no IdP protocol knowledge"| SDK
+    SDK -->|"HTTP to public chain endpoints + control-plane endpoints"| Core
+    Core -->|"resolve driver by driverKey<br/>registered at startup through the registry"| Providers
+    Providers -->|"implements<br/>(the MF loader is a deployment escape hatch)"| Contract
 ```
 
-- 当前物理形态：编排层与供应商实现均内嵌在 `optimus-api`；SDK/契约已是独立包。`identity-source-method-application` 变更（P3a）把编排层与供应商实现迁为 `@mosaic-base/auth` + `auth-providers` 两包，层序与依赖方向不变，只是包边界落地。
-- 应用层与 SDK 层是消费面，对外形状在变更高内承诺稳定；改动面集中在编排层与 Admin 界面。
+Current physical shape: the orchestration layer and the provider implementations both live inside
+`optimus-api`; the SDK and contract packages are already independent. The application and SDK
+layers are the consumption surface — their shape is expected to stay stable — so changes
+concentrate in the orchestration layer and the Admin console.
 
-## 配置与数据关系
+## Configuration and data relationships
 
 ```mermaid
 flowchart TD
-    Catalog[部署代码与能力目录] --> Integration[供应商来源 Integration<br>纯注册：协议配置 + 凭据]
-    Integration --> Directory[适配器方法目录]
-    Directory --> Connection[登录方式 Connection<br>消费句柄：策略承载层]
-    Connection --> Binding[发布记录 Binding<br>方式 × 应用入口 Realm]
-    Realm[应用入口 Realm<br>持 applicationKey 标量] --> Binding
-    Realm --> App[应用 Application<br>能力引用：会话签发 + 完成策略]
-    Realm --> Domain[身份目录 Identity Domain]
-    Domain --> Account[平台 ClientUser UUID]
-    Account --> External[ExternalIdentity：路径内主体]
-    Account --> Canonical[CanonicalIdentity：受信锚点]
-    Account --> Identifier[AccountIdentifier：正式别名]
-    Account --> Session[平台业务 Session]
+    Catalog["Deployment code and capability catalog"] --> Integration["Provider source (Integration)<br/>pure registration: protocol config + credentials"]
+    Integration --> Directory["Adapter method catalog"]
+    Directory --> Connection["Login method (Connection)<br/>consumption handle: the policy carrier"]
+    Connection --> Binding["Publication record (Binding)<br/>method × application entry Realm"]
+    Realm["Application entry Realm<br/>holds the applicationKey scalar"] --> Binding
+    Realm --> App["Application<br/>capability refs: session issuance + completion policy"]
+    Realm --> Domain["Identity Domain"]
+    Domain --> Account["Platform ClientUser UUID"]
+    Account --> External["ExternalIdentity: in-path subject"]
+    Account --> Canonical["CanonicalIdentity: trusted anchor"]
+    Account --> Identifier["AccountIdentifier: formal alias"]
+    Account --> Session["Platform business session"]
 ```
 
-- Realm 决定应用公开哪些路径；Domain 决定邮箱、手机号、用户名的唯一归属范围。名称和规则由管理员定义，没有地域预设。
-- Integration 表示真实供应商实例，只承载「这个 IdP 在哪、凭据是什么」；Connection 是消费句柄，承载 loginDomains / ssoEnforced 等消费策略。同一实例可派生多种方式，同一品牌可来自多个实例；派生方式 credentialRef 置空时回落来源行。
-- 应用（Application）是数据行：内置 `client-app` / `admin-app` 之外，新增应用 = 受授权管理员插入一行（`sessionIssuerRef` / `completionPolicyRef` 引用注册表能力），不需要代码分支。Realm 以标量 `applicationKey` 归属应用；方式不持应用标量，方式对应用的关联只经发布记录。
-- Binding 即「方式 × 应用入口」发布记录，决定方式在哪个 Realm 公开及展示设置。新发现不自动发布，未发布不进入该 Realm 的 `public-config`；统一链关卡③按发布集合判定方式可为哪个应用的事务服务。
-- ExternalIdentity 固定路径、issuer、subject；CanonicalIdentity 保存准入锚点；AccountIdentifier 保存已证明、当前可用于查找的别名。
+- A **Realm** decides which paths an application exposes; an **Identity Domain** decides the
+  unique-ownership scope for email, phone and username. Names and rules are administrator-defined;
+  there are no built-in regions.
+- An **Integration** is a real provider instance and carries only "where is this IdP, what are its
+  credentials". A **Connection** is the consumption handle and carries login policy
+  (`loginDomains`, `ssoEnforced`). One instance can yield several methods, and one brand can come
+  from several instances; a derived method with an empty `credentialRef` falls back to its source
+  row.
+- An **Application** is a data row. Beyond the built-in `client-app` / `admin-app`, adding an
+  application is an authorized administrator inserting a row whose `sessionIssuerRef` /
+  `completionPolicyRef` reference registered capabilities — no code branch. A Realm belongs to an
+  application through its scalar `applicationKey`; methods never carry an application scalar, so a
+  method reaches an application only through a publication record.
+- A **Binding** is the "method × application entry" publication record. It decides which Realm
+  exposes the method and how it is presented. Newly discovered methods are not published
+  automatically; unpublished methods are absent from that Realm's `public-config`, and the unified
+  chain's ownership gate decides which applications a method may serve.
+- `ExternalIdentity` fixes path, issuer and subject; `CanonicalIdentity` stores the admitted
+  anchor; `AccountIdentifier` stores proven aliases that are currently usable for lookup.
 
-唯一键与冲突见 [账号标识模型](AUTH_ACCOUNT_IDENTIFIER_MODEL.md)、[RCAM](AUTH_RCAM_MODEL.md)、[多次登录流程](AUTH_TWO_PROVIDER_LOGIN_FLOWS.md)。共享或隔离 Domain 见 [配置示例](AUTH_REALM_DOMAIN_EXAMPLES.md)。
+Unique keys and conflicts are specified in [Account identifier model](AUTH_ACCOUNT_IDENTIFIER_MODEL.md),
+the abstractions in [RCAM](AUTH_RCAM_MODEL.md), and the sign-in orderings in
+[Repeated sign-ins across providers](AUTH_TWO_PROVIDER_LOGIN_FLOWS.md). Shared versus isolated
+domains are shown in [Realm and Domain examples](AUTH_REALM_DOMAIN_EXAMPLES.md).
 
-## 接入、探测与发布
+## Onboarding, probing, and publication
 
-后台流程为 **认证来源 → 登录方式 → 应用发布**。插件拥有供应商字段、缺项说明和官方后台链接，平台消费安全结果。普通接入不要求管理 OAuth，也不在平台重复配置 Supabase/Auth0 上游第三方应用。
+The console flow is **source → login method → application publication**. A plugin owns the
+provider fields, the missing-configuration hints and the official console link; the platform
+consumes the safety result. Ordinary onboarding never requires managing OAuth inside the
+platform, and never re-configures an upstream third-party application that already lives in
+Supabase or Auth0.
 
-Probe 读取公开设置或协议元数据，不发起登录，不创建用户/Session；报告范围、时间、配置版本和未知项。目录 ready 不证明所有方法可用，公开开关不证明回调、邮件或短信能实际完成。
+A **probe** reads public settings or protocol metadata. It starts no login, creates no user and
+no session, and reports scope, observation time, config version and unknowns. A ready catalog does
+not prove every method works, and a public switch does not prove that callbacks, email or SMS can
+actually be delivered.
 
-发布依据部署支持、配置检查、本地许可、明确禁用证据和 Realm Binding。试登录是可选开发验收，不是发布前提。默认探测失败不单独撤销独立有效的 Runtime；严格新鲜度策略需显式配置。
+Publication depends on deployment support, configuration checks, local licensing, explicit
+disable evidence and the Realm binding. A trial sign-in is optional development verification, not
+a publication prerequisite. By default a failed probe does not revoke an independently valid
+runtime; strict freshness policies must be configured explicitly.
 
-| 管控动作 | 新登录 | 既有会话 |
+| Control action | New sign-ins | Effect on existing sessions / dependencies |
 | --- | --- | --- |
-| 暂停来源/方式或取消发布 | 对应范围拒绝 | 保留，仍受会话/账号安全策略约束 |
-| 停用并结束已有会话 | 对应范围拒绝 | 按撤销版本/状态失效 |
-| 删除无用户消费的来源 | 清理本地配置及独占依赖 | 存在身份、锚点或会话依赖时拒绝 |
+| Pause a source/method or unpublish it | Denied for that scope | Kept, still subject to session and account-security policy |
+| Disable and end existing sessions | Denied for that scope | Invalidated per revocation version/status |
+| Delete a source with no user consumption | Local config and exclusive dependencies cleaned up | Deletion is refused while any identity, anchor or session dependency exists |
 
-名称与排序不改变身份归属。已使用的来源不能借编辑 issuer/实例范围重新解释为另一个来源；更换来源需新实例与明确关联。
+Names and ordering never change identity ownership. A source that is already in use cannot be
+re-interpreted as a different source by editing its issuer or instance scope; replacing a source
+requires a new instance and an explicit link.
 
-## 三种登录模式
+## Login modes
 
-公开方式使用 `mode: form | redirect | custom-ui`，返回 `name/slug/icon`、可选 `logo` 与精确 `connectionKey`。slug/Logo 用于展示，不授予身份信任。
+Public methods expose `mode: form | redirect | custom-ui` together with `name/slug/icon`, an
+optional `logo`, and an exact `connectionKey`. Slug and logo drive presentation only; they grant
+no identity trust.
 
-```mermaid
-flowchart TD
-    Config[Realm public-config] --> Method[精确 connectionKey]
-    Method --> Begin[begin：固定来源/Domain/版本/nonce]
-    Begin --> Mode{mode}
-    Mode -->|redirect| Redirect[供应商跳转与服务端回调]
-    Mode -->|form| Form[适配器表单与 actions]
-    Mode -->|custom-ui| Custom[本地注册组件]
-    Form --> Proof[服务端认证与证明核验]
-    Custom --> Proof
-    Redirect --> Proof
-    Proof --> Admission[部署能力与 Domain 准入]
-    Admission --> RCAM[账号归属/补证/冲突]
-    RCAM --> Session[平台 Session]
-    Session --> SDK[查询可信用户并通知]
-```
+| Mode | Interaction |
+| --- | --- |
+| `form` | Adapter-owned fields, rules, actions and steps rendered by the default renderer |
+| `redirect` | The provider's real authorization URL and server-side callback (OIDC code/state + PKCE) |
+| `custom-ui` | A component registered in deployment code that receives the transaction through a bridge |
 
-form 字段、规则、动作与步骤由适配器提供；Challenge 是可选工具，不是第四种模式。custom-ui 自主管理内容，通过事务 bridge 交接票据，没有统一 `useAuthFlow`。前端 success、用户声明和进度 confirmed 都不能创建会话。
+All three converge on the same server-side proof verification, then capability and domain
+admission, RCAM resolution and the platform session. Front-end success flags, user claims and a
+`confirmed` progress state never create a session by themselves. `Challenge` polling is an
+optional aid, not a fourth mode.
 
-标准 OIDC 采用固定 issuer、PKCE/state/nonce 与签名核验；远程凭据证明按部署信任和独立签名准入，不要求所有 IdP 实现平台私有流程。
+The interface contract, endpoints, custom-component registration and security lifecycle are
+specified in [Three login modes](AUTH_LOGIN_MODES_DESIGN.md).
 
-接口与安全生命周期见 [三模式协议](AUTH_LOGIN_MODES_DESIGN.md)、[FormSchema](history/auth/designs/AUTH_FORM_SCHEMA_REQUIREMENTS.md)、[插件协议](AUTH_PROVIDER_EXTENSION_PROTOCOL.md)。
+## Unified auth chain: transaction state machine
 
-## 统一链事务状态机
-
-统一认证链是一台五步状态机。持久化状态只有两样：事务审计行（`op_auth_transaction`，状态四值）与事务 context（存认证状态后端，DB 原子或 Redis）；会话在终态才签发。
+The chain is a five-step state machine. Only two things are persisted: the transaction audit row
+(`op_auth_transaction`, four statuses) and the transaction context (authentication state store —
+DB-atomic or Redis). A session is issued only in a terminal state.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Pending: begin 成功<br>（先校验后写状态，三键落库失败全回滚）
-    Pending --> Pending: challenge 轮询<br>（同款四点校验；confirmed ≠ 已认证）
-    Pending --> Expired: TTL 到期未消费
-    Pending --> Consumed: complete 成功<br>（原子 consumeTransaction，防重放）
-    Pending --> Failed: 任一关卡校验失败
-    Consumed --> ClientSession: C 端出口<br>resolveOrCreate + issueFor
-    Consumed --> AdminTicket: 管理端出口<br>预绑定命中 → 一次性票据 → BFF 换会话
-    Consumed --> PendingLink: 身份可绑定<br>（≤300s 寄存，等旧账号确认）
-    Consumed --> VerificationRequired: 需补证（OTP 等）
+    [*] --> Pending: begin succeeds<br/>(validate first, then persist; all three keys roll back together)
+    Pending --> Pending: challenge polling<br/>(same four-point checks; confirmed ≠ authenticated)
+    Pending --> Expired: TTL elapsed before consumption
+    Pending --> Consumed: complete succeeds<br/>(atomic consumeTransaction, replay-proof)
+    Pending --> Failed: any gate check fails
+    Consumed --> ClientSession: client exit<br/>resolveOrCreate + issueFor
+    Consumed --> AdminTicket: admin exit<br/>prebind hit → one-time ticket → BFF exchanges it
+    Consumed --> PendingLink: identity linkable<br/>(≤300s hold, waiting for the old account to confirm)
+    Consumed --> VerificationRequired: evidence upgrade needed (OTP …)
     Expired --> [*]
     Failed --> [*]
     ClientSession --> [*]
     AdminTicket --> [*]
 ```
 
-**完成时的关卡序列**（顺序即安全语义）：
+**Gate sequence at completion** (the order *is* the security semantics):
 
-1. 原子消费事务（重放直接拒绝）→ 时效检查；
-2. 来源可用性：realm/connection 仍 enabled、driverKey 未变；
-3. 应用归属（关卡③）：事务 `applicationKey` ∈ 方式已发布应用集合（存在方式 × 应用入口发布记录），且 `realm.applicationKey === 事务 applicationKey`（realm 漂移检查），identityDomainId 一致——归属在 begin 时由服务端数据冻结，回调请求无法声明应用；
-4. 快照基线比对：configFingerprint 与 binding.sessionVersion 必须与 begin 时的冻结值一致。指纹只哈希协议键白名单（issuer/clientId/redirectUri 等）——协议配置变更使在途事务作废，纯策略变更（loginDomains/ssoEnforced）不误伤在途事务；driver 执行完毕后再全量复查一遍；
-5. 协议验证由 driver 完成（OIDC 验 state/nonce/PKCE/签名），输出经净化校验（无敏感字段、connectionId 匹配、contact proof 60s 时间窗 + driver 证据能力）。
+1. Atomically consume the transaction (replay is rejected outright), then check freshness.
+2. Source availability: realm and connection are still `enabled` and `driverKey` is unchanged.
+3. **Application ownership (gate 3)**: the transaction's `applicationKey` must be a member of the
+   method's published application set (a method × application-entry publication record must
+   exist), and `realm.applicationKey` must equal the transaction's application key (realm-drift
+   check), and `identityDomainId` must match. Ownership is frozen from server-side data at `begin`;
+   the callback request cannot declare an application.
+4. **Snapshot baseline**: `configFingerprint` and `binding.sessionVersion` must equal the values
+   frozen at `begin`. The fingerprint hashes only a protocol key allowlist (issuer, clientId,
+   redirectUri …), so a protocol change invalidates in-flight transactions while a pure policy
+   change (`loginDomains`/`ssoEnforced`) does not. The whole set is re-checked once more after the
+   driver returns.
+5. Protocol verification is the driver's job (OIDC checks state/nonce/PKCE/signature), and its
+   output is sanitised: no sensitive fields, `connectionId` matches, contact proofs fall inside a
+   60-second window and carry driver evidence capability.
 
-**三条不变量**：事务一次性消费、终态不可逆；begin 冻结基线、complete 两处比对；完成出口只看事务记录的应用归属——由该应用行的 `completionPolicyRef` 车道分发（C 端 `client-jit` 出会话、管理端 `admin-prebind` 出一次性票据），无按 key 值的代码分支，浏览器全程无法伪造。
+**Three invariants**: a transaction is consumed exactly once and terminal states are irreversible;
+`begin` freezes the baseline and `complete` compares it in two places; the completion exit looks
+only at the application ownership recorded on the transaction and dispatches through that
+application row's `completionPolicyRef` lane (client → `client-jit` issues a session, admin →
+`admin-prebind` issues a one-time ticket). There is no branch on an application key value
+anywhere, and the browser cannot forge any of it.
 
-接口实现见 `packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts` 的 `start()` / `challengeStatus()` / `completeTransaction()`。
+Implementation: `packages/optimus-api/src/system/client-auth/providers/auth-provider-runtime.service.ts`
+(`start()`, `challengeStatus()`, `completeTransaction()`).
 
-## SDK、UI 与 SSR
+## SDK, UI and SSR
 
-依赖方向为 `auth-ui → auth-sdk → 平台 Auth API`；业务 `client-sdk` 不承担认证。SDK 使用注入 transport，不依赖 React、DOM 或供应商 SDK。明确路径不可用时返回错误，不把凭据或回调转给另一供应商。
+The dependency direction is `auth-ui → auth-sdk → platform Auth API`; the business `client-sdk`
+does not implement authentication. The SDK uses an injected transport and depends on neither
+React, the DOM nor any provider SDK. An unavailable explicit path returns an error — it never
+forwards credentials or a callback to a different provider.
 
-`onAuthStateChange` 通知初始化、登录、退出、刷新和用户更新。跨标签只传播失效通知，再查询 Session；网络失败与未登录分开。SSR 每请求创建客户端、隔离 Cookie、使用 no-store；可写响应边界负责透传刷新 Cookie。
+`onAuthStateChange` reports initialization, sign-in, sign-out, refresh and user updates. Across
+tabs only invalidation notifications propagate, followed by a session re-query; network failure
+and "not signed in" stay separate. SSR creates a client per request, isolates cookies and uses
+`no-store`; the writable response boundary is responsible for forwarding refresh cookies.
 
-默认 UI 为顶部输入 Tab、中间 form/custom 内容、底部跳转图标。Logo 按应用覆盖、适配器图片、标准 slug、本地图标和通用图标解析。组件来自部署代码注册表，不执行供应商 JSON 指向的代码。详见 [UI 定制](AUTH_UI_PRESENTATION.md)、[SDK 用法](../packages/auth-sdk/README.md)。当前没有 auth-next/auth-native 和 Native token 交付。
+The default UI is an input tab on top, form/custom content in the middle and redirect icons at
+the bottom. Logos resolve in this order: application `renderMethodIcon` override, adapter logo,
+standard slug icon, local icon key, generic icon. Components come from a deployment-code registry
+— no code pointed at by supplier JSON is ever executed. See [UI presentation](AUTH_UI_PRESENTATION.md)
+and the [auth-sdk usage guide](../packages/auth-sdk/README.md). There is no `auth-next` /
+`auth-native` package and no native token delivery.
 
-## 当前供应商能力
+## Current provider capability matrix
 
-| 来源 | 当前实现 | 使用条件/边界 |
+| Source | Current implementation | Conditions and limits |
 | --- | --- | --- |
-| 平台内置凭据 | 原生用户名/密码策略与平台账号 | 公开 Policy 决定入口；预留手机号结构不等于原生短信登录 |
-| Auth0 / 标准 OIDC | 既有应用托管认证、准确配置的受信路径 | 协议探测不枚举全部内部 Connection；上游应用在供应商后台配置 |
-| Supabase | 已配置跳转第三方、邮箱密码、手机 OTP | 项目 URL 与公共 Key；投递/第三方配置由上游维护；匿名 Runtime 未实现 |
-| Better Auth | 独立服务、常用方式目录、后台设置、精确 OIDC | SMTP/SMS/第三方应用需配置；方式就绪与项目发布分开 |
-| 企业 OIDC（租户 SSO） | 标准 OIDC 直连企业 IdP：邮箱域名路由发现（identifier-first）、租户级强制 SSO、JIT 开户与声明域名邮箱采信 | 精确域名匹配、发现限流防枚举、enforced 有防锁死护栏；SAML/SCIM 为明确延期的未来立项。见[租户 SSO 域名路由](AUTH_TENANT_SSO.md) |
-| 管理端 SSO | 管理后台经企业身份源登录：预绑定 issuer+subject、不自动注册、一次性票据换会话 | 与 C 端同一条统一链，隔离由数据表达（Realm `applicationKey` + 发布记录 + `admin-prebind` 完成车道）；管理端对话框已放开 OIDC 类供应商，标准 OIDC 与飞书均可界面接入。见[管理端 SSO](AUTH_ADMIN_SSO.md) |
-| 第三方扩展 | 部署登记的 Config/Inspection/Runtime 与组件 | 真实执行和证明能力必须准入，目录自声明不能扩大信任 |
+| Built-in platform credentials | Native username/password policy and platform accounts | The public policy decides whether the entry is shown; a reserved phone field is not native SMS login |
+| Auth0 / standard OIDC | Hosted authentication for an existing application, trusted path with correct configuration | Protocol inspection does not enumerate internal connections; the upstream application is configured in the provider's own console |
+| Supabase | Configured redirect social sign-in, email+password, phone OTP | Project URL and public/anon key; delivery and third-party configuration are maintained upstream; the anonymous runtime is not implemented |
+| Better Auth | Separate service, hosted method catalog, settings console, exact OIDC | SMTP/SMS/third-party applications must be configured; method readiness and project publication are separate decisions |
+| Enterprise OIDC (tenant SSO) | Standard OIDC straight to the enterprise IdP: email-domain discovery (identifier-first), tenant-enforced SSO, JIT account creation and admission of declared-domain emails | Exact domain match, rate-limited discovery against enumeration, lock-out guards on `enforced`; SAML and SCIM are explicitly deferred. See [Tenant SSO domain routing](AUTH_TENANT_SSO.md) |
+| Admin SSO | Enterprise identity sources for the console: pre-bound `issuer + subject`, no auto-registration, one-time ticket exchanged for a session | Same chain as client sign-in; isolation is data (Realm `applicationKey` + publication records + the `admin-prebind` completion lane). Both OIDC-class providers and Feishu can be configured in the UI. See [Admin SSO](AUTH_ADMIN_SSO.md) |
+| Third-party extensions | Deployment-registered Config/Inspection/Runtime plus components | Real execution and proof capability must be admitted; a self-declared catalog cannot widen trust |
 
-Google 等由供应商目录提供，后台不提供直连来源。Better Auth 的 24 种目录项与条件见 [管理指南](AUTH_BETTER_AUTH_MANAGEMENT.md)，Supabase 手机流程见 [OTP 指南](AUTH_SUPABASE_PHONE_OTP.md)。
+There is no direct Google source in the console catalog — Google sign-in arrives through a
+provider catalog instead (Better Auth or Supabase). Better Auth's 24 catalog entries and their
+prerequisites are listed in [Better Auth management](AUTH_BETTER_AUTH_MANAGEMENT.md); the Supabase
+phone flow is in [Supabase phone OTP](AUTH_SUPABASE_PHONE_OTP.md).
 
-## 验收与剩余工作
+## Deployment and persistence
 
-Fixture、真实本地服务、真实云授权分别记录。二维码/设备确认可扩展，但没有实际扫码供应商；云社交、投递和跨供应商证明对照按各自条件验收，不能由目录开关推断完成。
+Structure is maintained by each service's unified TypeORM migrations. The default single-instance
+setup uses a persistent SQLite file with database-atomic authentication state and an ordinary
+in-memory cache; Redis is an optional backend. Production authentication state requires atomic
+semantics, explicit failure behaviour and a separate key boundary — see
+[Cache and authentication state](CACHE.md). Readiness reports actual database persistence,
+atomic state and instance limits separately; satisfying those conditions does not stand in for
+deployment, HTTPS, persistence or provider acceptance.
 
-结构由各服务统一 TypeORM 迁移维护。默认单实例采用持久化SQLite文件与数据库原子认证状态，普通缓存使用memory。Redis是可选后端；生产认证状态要求原子语义、明确故障和独立密钥边界，配置见[缓存与认证状态](CACHE.md)。readiness分别报告实际数据库持久化、原子状态和实例限制，条件满足不代替部署、HTTPS、持久化或供应商验收。Auth Core 独立部署、原生 SMS、PostgreSQL 运行时适配等仍在 [待办索引](../TASKS.md)。
+## Verification boundary
 
-[验收指南](AUTH_ACCEPTANCE.md) 提供可复用入口，日期、失败原因与影响在 [历史区](history/README.md)。正式约定见 [OpenSpec 主规范](../openspec/specs)，实现与相关导出类型/源码核对。
+Acceptance is recorded per evidence class: fixtures, real local services, and real cloud
+authorization. QR-code and device-confirmation flows are extensible, but no scanned-code provider
+exists in the repo. Cloud social sign-in, message delivery, and cross-provider proof comparison
+are **unverified** and must be accepted per provider under their own conditions — they cannot be
+inferred from a catalog switch. The reusable entry point is the
+[acceptance guide (Chinese)](AUTH_ACCEPTANCE.md); normative behaviour is defined under
+[openspec/specs](../openspec/specs) and implementation details are checked against the exported
+types and source.
+
+## Related documents
+
+| If you want to… | Read |
+| --- | --- |
+| Understand the ownership model | [RCAM model](AUTH_RCAM_MODEL.md) |
+| Check tables, unique keys, proofs and conflicts | [Account identifier model](AUTH_ACCOUNT_IDENTIFIER_MODEL.md) |
+| See what happens on repeated sign-ins | [Repeated sign-ins across providers](AUTH_TWO_PROVIDER_LOGIN_FLOWS.md) |
+| Configure realms and domains | [Realm / Domain examples](AUTH_REALM_DOMAIN_EXAMPLES.md) |
+| Build against the three modes | [Three login modes](AUTH_LOGIN_MODES_DESIGN.md) |
+| Customize the panel | [UI presentation](AUTH_UI_PRESENTATION.md) |
+| Implement a provider plugin | [Provider extension protocol](AUTH_PROVIDER_EXTENSION_PROTOCOL.md) |

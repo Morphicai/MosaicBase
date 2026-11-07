@@ -1,41 +1,90 @@
-# 文章编辑与发布
+# Articles: editing, publishing and preview
 
-后台文章管理需要`platform:content:read`和`platform:content:write`；匿名站点通过[业务SDK](SDK.md)读取已发布内容。草稿保存不会更新公开版本。分类和启用语言取自当前平台配置，媒体遵循[文件存储](STORAGE.md)的公开访问及引用保护。
+Managing articles in the Admin requires `platform:content:read` and `platform:content:write`.
+Anonymous sites read published content through the [business SDK](SDK.md). Saving a draft never
+changes the public version. Categories and enabled languages come from the current platform
+configuration; media follows the access and reference rules in [Storage](STORAGE.md).
 
-## 编辑命令
+Paths below are relative to Core's `/api`. The Admin's same-origin BFF exposes the same operations
+under `/api/articles` with the same field requirements — a caller must not let the BFF read the
+latest revision on its behalf and then force a submit.
 
-下表路径相对Core的`/api`。Admin同源BFF使用`/api/articles`，字段要求相同；调用方不能让BFF替自己读取最新修订后强制提交。
+## Editing commands
 
-| 操作 | 接口 | 必需控制字段 |
+| Operation | Endpoint | Required control fields |
 | --- | --- | --- |
-| 创建草稿 | `POST /article` | UUID v4 `commandId`，以及正文、标题和分类 |
-| 创建另一语言的译文草稿 | `POST /article/:id/translations` | `commandId`、`sourceVersionId`、目标`language`；原文不变 |
-| 保存新快照 | `PUT /article/:id` | `commandId`、`expectedRevision`及修改字段 |
-| 发布确认快照 | `POST /article/:id/publish` | `commandId`、`expectedRevision`、`versionId` |
-| 撤下/删除/恢复 | `POST /article/:id/archive`、`DELETE /article/:id`、`POST /article/:id/restore` | `commandId`、`expectedRevision` |
-| 永久删除未发布文章 | `DELETE /article/:id/permanent` | `commandId`、`expectedRevision` |
-| 设置/取消计划时间 | `PUT /article/:id/schedule` | `commandId`、`expectedRevision`、明确的`scheduledAt`；取消传`null` |
-| 复制历史内容为新草稿 | `POST /article/:id/version/:versionId/revert` | `commandId`、`expectedRevision` |
-| 清理非引用历史 | `DELETE /article/:id/version/:versionId`或`DELETE /article/:id/version/drafts/bulk` | `commandId`、`expectedRevision` |
+| Create a draft | `POST /article` | UUID v4 `commandId`, plus body, title and category |
+| Create a draft translation in another language | `POST /article/:id/translations` | `commandId`, `sourceVersionId`, target `language`; the source stays untouched |
+| Save a new snapshot | `PUT /article/:id` | `commandId`, `expectedRevision`, changed fields |
+| Confirm and publish a snapshot | `POST /article/:id/publish` | `commandId`, `expectedRevision`, `versionId` |
+| Unpublish / delete / restore | `POST /article/:id/archive`, `DELETE /article/:id`, `POST /article/:id/restore` | `commandId`, `expectedRevision` |
+| Permanently delete an unpublished article | `DELETE /article/:id/permanent` | `commandId`, `expectedRevision` |
+| Set or clear a scheduled time | `PUT /article/:id/schedule` | `commandId`, `expectedRevision`, an explicit `scheduledAt`; pass `null` to cancel |
+| Reopen historical content as a new draft | `POST /article/:id/version/:versionId/revert` | `commandId`, `expectedRevision` |
+| Remove unreferenced history | `DELETE /article/:id/version/:versionId` or `DELETE /article/:id/version/drafts/bulk` | `commandId`, `expectedRevision` |
 
-文章读取返回`editRevision/currentVersionId/publishedVersionId`。保留编辑开始时的修订；保存确认后采用响应中的新修订和`versionId`，发布明确指定该版本。发布只接受当前修订及当前确认快照，另一人插入修改后返回409 `CONTENT_REVISION_CONFLICT`，不发布另一人的草稿。控制字段缺失或非法返回400。
+Version listings, reads and comparisons stay available on `GET /article/:id/version` and its
+sub-resources. The old create-version, `PATCH` and `set-current` endpoints are gone.
 
-所有写入返回确认：`id/versionId/editRevision/publishedVersionId/language/translationGroup/status/available`。正文快照追加写，历史恢复也创建新版本。版本列表、读取和比较仍可使用；原版本创建、PATCH和`set-current`端点已移除。
+## Revisions and conflicts
 
-译文创建也由Core使用一个稳定命令处理：复制指定快照，保留译文组，目标语言的slug冲突时尝试语言后缀，不自动发布。源快照后来被清理或源文章被删除，已提交的译文命令仍可回读原确认；目标被删除时返回`available:false`。BFF不拆成不同内容的创建请求重试。
+An article read returns `editRevision`, `currentVersionId` and `publishedVersionId`. Keep the
+revision from the moment editing started; after a successful save, adopt the new revision and
+`versionId` from the response, and publish that version explicitly. Publishing accepts only the
+current revision and a snapshot confirmed in this session — if someone else saved in between, the
+request fails with `409 CONTENT_REVISION_CONFLICT` instead of publishing their draft. Missing or
+malformed control fields return `400`.
 
-## 失败和重试
+Every write returns an acknowledgement:
+`id/versionId/editRevision/publishedVersionId/language/translationGroup/status/available`.
+Body snapshots are append-only, so restoring history creates a new version rather than rewriting
+one.
 
-每次用户意图生成一个UUID命令，网络失败或响应丢失后保留请求原文和同一个`commandId`重试。服务端按当前管理员及命令身份保存至少24小时的提交回执，不存正文或认证秘密。相同命令不同请求返回409 `CONTENT_COMMAND_CONFLICT`。其他管理员不能取得该命令的回执。
+## Translations
 
-回执返回原提交确认，不以之后的当前草稿冒充结果。目标后续被删除或版本已清理时，原确认带`available:false`；重试不重建文章。超过回执保留期不保证创建命令仍可回读，已有文章的陈旧修订仍会被拒绝。
+Creating a translation is one stable Core command: it copies the chosen snapshot, keeps the
+translation group, and on a slug collision tries a language-suffixed slug. Translations are never
+published automatically. If the source snapshot is later pruned or the source article is deleted,
+an already-committed translation command still reads back its original acknowledgement; if the
+target itself is gone the acknowledgement carries `available: false`. The BFF does not split the
+request into a different create call and retry it.
 
-后台冲突时保留输入，可比较当前服务器内容；只有明确选择“使用服务器版本”才采用新内容与修订。首次创建结果不明确时暂时锁定输入，允许重试原请求，避免误建第二篇文章。SDK读取仍保持公开版本隔离。
+## Failure and retry
 
-## 授权预览
+Generate one UUID `commandId` per user intent. If the network fails or the response is lost, retry
+the identical body with the same `commandId`. The server keeps a commit receipt for at least
+24 hours, keyed by the current administrator and the command identity — never the body or any
+credential. Reusing a `commandId` with a different body returns `409 CONTENT_COMMAND_CONFLICT`,
+and no other administrator can read your receipt.
 
-有读取权限的编辑者向Admin的`POST /api/preview-link`提交`articleId/versionId`。BFF验证文章和版本归属，再签发绑定`articleId/versionId/language`、独立受众及期限的短时凭据；URL不包含管理员会话。未保存的表单应先保存并采用实际确认版本。
+A receipt replays the original acknowledgement; it never substitutes the current draft for the
+result. If the target was deleted or a version pruned afterwards, the replayed acknowledgement
+carries `available: false` and a retry does not recreate the article. Past the receipt window a
+create command is no longer guaranteed to be readable, while stale revisions on existing articles
+are still rejected.
 
-预览只读取签发时的快照。后续保存或发布不改变其正文；签名错误、期限过期或跨文章/语言使用被拒绝。版本被清理时Core返回410，参考站点提示重新生成，绝不回退到当前草稿。页面保持`no-store/noindex`。旧的仅含文章ID的预览格式不再接受。
+On a conflict, the Admin keeps your input and can show the current server version — the new
+content and revision are adopted only when you explicitly choose it. If the first creation result
+is unknown, the form locks so you can retry the original request instead of accidentally creating
+a second article. SDK reads stay isolated from drafts.
 
-计划时间管理保留现有接口范围，不据此承诺定时发布调度已交付。默认生产组合与部署边界见[部署指南](SELF_HOSTING.md)。
+## Authorized preview
+
+An editor with read permission posts `articleId` and `versionId` to the Admin's
+`POST /api/preview-link`. The BFF checks that the article and version exist and that the version belongs to the article (it
+need not still be current), then issues a short-lived credential bound to `articleId`, `versionId`
+and `language` with its own audience and expiry. The URL contains no administrator session. Save an
+unsaved form first so the link points at the version actually stored.
+
+A preview reads the snapshot captured when the credential was issued: later saves or publishes do
+not change it. A bad signature, an expired credential, or use against another article or language
+is rejected. When the version has been pruned, Core returns `410` and the reference site asks for
+a new link — it never falls back to the current draft. Preview pages are served with
+`no-store`/`noindex`. The old article-ID-only preview format is no longer accepted.
+
+## Related
+
+- Scheduling endpoints exist (`PUT /article/:id/schedule`, `GET /article/scheduled/pending`);
+  treat them as an API surface, not as a promise that end-to-end scheduled publishing is
+  delivered.
+- Default production composition and deployment boundaries: [Self-hosting](SELF_HOSTING.md).

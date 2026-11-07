@@ -78,4 +78,14 @@ CHECK-ONLY 校对:已英文的 README/GLOSSARY/CONTRIBUTING/SECURITY/CHANGELOG/T
 
 验收(实际输出):`pnpm check:docs` → ok:true;`node --test scripts/check-docs.test.mjs` → 8/8;`git diff --check` → clean;perl CJK 计数除上述白名单外全 0。
 
+### B5 能力、认证与权限(2026-11-07)
+
+改动:内容/能力 5 篇(CONTENT、MEDIA、SITE_CONFIGURATION、TRANSLATIONS、ADMIN_LOGIN)+ AUTH 簇 15 篇 + optimus-api 源码旁 2 篇(guards README、INITIALIZATION_GUARD)+ 新建 docs/PERMISSIONS.md 与 docs/PERMISSION_MODEL.md(PERMISSION_GUIDE.html / PERMISSION_MODEL.html 的英文精编转写)。中文残留:22 篇全部 0。
+
+F6 合并去重:AUTH_ARCHITECTURE 的"三种登录模式"整节(含流程图)折叠为三行表并指向 AUTH_LOGIN_MODES_DESIGN;AUTH_TWO_PROVIDER_LOGIN_FLOWS 改写为场景走查、判定函数与表归 RCAM;AUTH_RCAM_MODEL 删除实现/待办状态段(状态只留在 ARCHITECTURE 的能力矩阵与验收边界);AUTH_BETTER_AUTH_MANAGEMENT 剔除交付记录与过期待办,只留当前态配置。统一口径:内置账号密码为默认,Better Auth 为可选独立供应商服务,平台身份模型归 Core。
+
+文档-代码漂移修正(以代码为准):Core 全局前缀 `/api`(旧稿写 `/auth/…`)、`:realm` → `:realmKey`;providerPanels.register 只存在于旧 optimus-ui → 改写为 mosaic-admin 的 ProviderFields/sourcePublicFields/manifest.admin.panelKey 真实路径;Supabase 面板的 callback/URL Configuration 说法不存在 → 改为 redirects.ensure-platform-callback;Apple client secret 有效期 24h;identifierFirst 仅参考站点启用;googleOnboardingAdapter 已导出但未注册(后台目录无直连 Google);guards README 的鉴权模式由三种改四种、`@AnonymousAuth()` 需显式 external/internal、权限码为 namespace:resource:action、`PERM_ROUTER_WHITELIST` 实为配置键 `perm.router.whitelist`、删除不存在的 CASL 短路说法,并统一"权限在目标服务执行、Gateway 只做认证与平面准入"的口径(与 README/request-flow.svg 一致);ADMIN_LOGIN 的邀请有效期上限、恢复会话 900s、ALTCHA 与限流参数对源码;PERMISSIONS/PERMISSION_MODEL 用当前 mosaic-admin 流程与 `perm-snapshot`/`perm:audit` 命令替换冻结的角色计数与旧后台 UI 描述,品牌名改 Mosaic Base。无法核实的断言(2 MiB diff 预览上限等)按删除处理,未执行的云授权/投递/跨供应商对照一律标注为未验证。
+
+验收(实际输出):`pnpm check:docs` → ok:true;`node --test scripts/check-docs.test.mjs` → 8/8;`git diff --check` → clean;22 篇 perl CJK 计数全 0。
+
 

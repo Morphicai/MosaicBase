@@ -53,10 +53,10 @@
 
 ## 6. B5 能力、认证与权限
 
-- [ ] 6.1 docs/CONTENT.md、docs/MEDIA.md、docs/SITE_CONFIGURATION.md、docs/TRANSLATIONS.md、docs/ADMIN_LOGIN.md 英文重构。
-- [ ] 6.2 AUTH 簇 15 篇英文重构(F6 合并:AUTH_ARCHITECTURE / AUTH_LOGIN_MODES_DESIGN / AUTH_TWO_PROVIDER_LOGIN_FLOWS 重叠段落合并去重;AUTH_BETTER_AUTH_MANAGEMENT 剔除过程流水只留当前态配置;口径:内置账号密码默认、Better Auth 可选)。
-- [ ] 6.3 packages/optimus-api/src/shared/guards/README.md、INITIALIZATION_GUARD.md 英文重构(权限执行在目标服务、Gateway 认证与平面准入的口径与 README/request-flow.svg 一致)。
-- [ ] 6.4 HTML 转 MD:docs/PERMISSION_GUIDE.html → docs/PERMISSIONS.md、PERMISSION_MODEL.html → docs/PERMISSION_MODEL.md(英文精编,可删减;UnifiedAuthGuard/RCAM 术语与 GLOSSARY 一致);原 HTML 归档;docs/README.md 与相关引用改指新 MD。
+- [x] 6.1 docs/CONTENT.md、docs/MEDIA.md、docs/SITE_CONFIGURATION.md、docs/TRANSLATIONS.md、docs/ADMIN_LOGIN.md 英文重构。
+- [x] 6.2 AUTH 簇 15 篇英文重构(F6 合并:AUTH_ARCHITECTURE / AUTH_LOGIN_MODES_DESIGN / AUTH_TWO_PROVIDER_LOGIN_FLOWS 重叠段落合并去重;AUTH_BETTER_AUTH_MANAGEMENT 剔除过程流水只留当前态配置;口径:内置账号密码默认、Better Auth 可选)。
+- [x] 6.3 packages/optimus-api/src/shared/guards/README.md、INITIALIZATION_GUARD.md 英文重构(权限执行在目标服务、Gateway 认证与平面准入的口径与 README/request-flow.svg 一致)。
+- [x] 6.4 HTML 转 MD:docs/PERMISSION_GUIDE.html → docs/PERMISSIONS.md(精编)、PERMISSION_MODEL.html → docs/PERMISSION_MODEL.md(英文精编,可删减;UnifiedAuthGuard/RCAM 术语与 GLOSSARY 一致);原 HTML 归档与入链改指随 B6 一并执行;docs/README.md 与相关引用改指新 MD(已落盘)。
 - [ ] 6.5 中文原稿归档;验收 + 中文残留检查。
 
 ## 7. B6 归档与收尾

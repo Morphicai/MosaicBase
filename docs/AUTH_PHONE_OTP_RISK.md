@@ -1,18 +1,34 @@
-# 手机 OTP 的归属与恢复边界
+# Phone OTP: ownership and recovery boundaries
 
-手机号是可变的登录别名，不是自然人或永久主键。Supabase 手机 OTP Driver 已实现；是否可使用取决于上游开关、短信通道、适配器配置和项目发布。平台原生 SMS 与标识投递器是不同能力，未配置不能冒充可用。
+A phone number is a mutable login alias — not a person and not a permanent primary key. The
+Supabase phone OTP driver is implemented; whether it is usable depends on the upstream switch, the
+SMS channel, adapter configuration and project publication. Platform-native SMS and identifier
+delivery are different capabilities: an unconfigured one must never be presented as available.
 
-## 单因素与号码回收
+## Single factor and number recycling
 
-运营商回收号码 P 后，新持有人能接收验证码。仅凭 OTP 无法判断其是否还是原账号持有人。若供应商仍返回原账号的稳定 subject，平台会复用该稳定账号，不能从短信证明识别换主。
+After a carrier recycles number P, the new holder can receive codes. An OTP alone cannot tell
+whether that person is still the original account owner. If the provider still returns the original
+account's stable subject, the platform reuses that stable account — SMS evidence cannot reveal a
+change of hands.
 
-这与已登录用户 B 试图绑定 A 的号码不同：正式唯一键不从 A 自动转移到 B。新身份仅凭已占用号码也不能自动接管旧账号，需独立账号证明。稳定身份登录与显式标识绑定是两条不同链路。
+This differs from a signed-in user B trying to bind A's number: the formal unique key never moves
+from A to B automatically. A new identity cannot take over an old account on the strength of an
+occupied number either — independent account proof is required. Signing in through a stable
+identity and explicitly binding an identifier are two separate chains.
 
-## 恢复与敏感资源
+## Recovery and sensitive resources
 
-- 项目若采用手机主入口，应配置独立恢复路径；恢复不依赖同一号码再次发 OTP。
-- 换绑/解绑需新近认证、新号码证明及所需通知通道；未配置时拒绝执行。
-- 资源按 Realm/Domain 与认证强度授权，不能从方式名称推断已完成追加验证；未交付的 step-up 不宣称可用。
-- 归属争议只记录处置，不自动合并用户或业务数据。
+- A project that uses phone as its primary entry point should configure an independent recovery
+  path that does not depend on sending another OTP to the same number.
+- Rebinding or unbinding requires a recent authentication, proof of the new number and the
+  configured notification channels; without them the operation is refused.
+- Resources are authorized by Realm/Domain and authentication strength. A completed extra step can
+  never be inferred from a method's name, and an undelivered step-up flow is not claimed to exist.
+- Ownership disputes record their disposition only — no user or business data is merged
+  automatically.
 
-源码中的唯一索引防止一条正式号码映射到两个用户，不解决自然人识别。实际短信投递与恢复按 [验收指南](AUTH_ACCEPTANCE.md) 单独留证，接入见 [Supabase OTP](AUTH_SUPABASE_PHONE_OTP.md)。
+The unique index in the source prevents one formal number from mapping to two users; it does not
+identify humans. Real SMS delivery and recovery are evidenced separately in the
+[acceptance guide (Chinese)](AUTH_ACCEPTANCE.md), and setup is in
+[Supabase phone OTP](AUTH_SUPABASE_PHONE_OTP.md).

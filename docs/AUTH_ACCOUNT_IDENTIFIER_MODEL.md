@@ -1,12 +1,17 @@
-# Auth 账号、身份与标识模型
+# Account, identity and identifier model
 
-## 唯一性到底约束什么
+## What uniqueness actually constrains
 
-平台业务用户只有稳定的 UUID `ClientUser.userId`。唯一性指同一 Identity Domain 内一条正式标识或受信身份锚点至多归属一个用户，不代表一个自然人、一个展示邮箱必然只对应一个用户。
+A platform business user is only ever the stable UUID `ClientUser.userId`. Uniqueness means that
+inside one Identity Domain a formal identifier or a trusted identity anchor belongs to at most one
+user. It does **not** mean one human or one display email maps to exactly one user.
 
-Realm 是登录入口，Domain 是归属边界；管理员自建并选择共享或隔离，不内置地区。邮箱、手机号、用户名是可分别开放的登录别名，不要求用户同时具备三项，也不是三个数据库主键。
+A Realm is the login entry point; a Domain is the ownership boundary. Administrators create both
+and choose whether domains are shared or isolated — no region is built in. Email, phone and
+username are independently optional login aliases: a user is never required to hold all three, and
+they are not three database primary keys.
 
-## 数据关系
+## Data relationships
 
 ```mermaid
 erDiagram
@@ -32,48 +37,88 @@ erDiagram
     }
 ```
 
-| 表/对象 | 核心关系 |
+| Table / object | Core relationship |
 | --- | --- |
-| op_biz_client_user | 稳定 user_id，业务外键只引用它 |
-| op_auth_identity_domain / op_auth_realm | Domain 的 linkPolicy；Realm 选择 Domain 和入口 |
-| Integration / Connection / Realm Binding | 供应商实例、执行路径与项目发布 |
-| op_auth_external_identity | Domain + Connection + issuer + subject → userId |
-| op_auth_canonical_identity | Domain + 受信 issuer/subject 锚点 → userId |
-| op_auth_account_identifier | Domain + kind + 标准化值的 HMAC 摘要 → userId |
-| claim/challenge 与标识审计 | 待验证、过期、换绑/解绑历史；不占正式查找键 |
-| op_auth_session | 用户、Realm、路径、认证时间、撤销及账号安全上下文 |
+| `op_biz_client_user` | Stable `user_id`; every business foreign key points here |
+| `op_auth_identity_domain` / `op_auth_realm` | The Domain's `linkPolicy`; the Realm selects a Domain and an entry point |
+| Integration / Connection / Realm binding | Provider instance, execution path and project publication |
+| `op_auth_external_identity` | Domain + Connection + issuer + subject → `userId` |
+| `op_auth_canonical_identity` | Domain + trusted issuer/subject anchor → `userId` |
+| `op_auth_account_identifier` | Domain + kind + HMAC digest of the normalised value → `userId` |
+| claim/challenge rows and identifier audit | Pending, expired, rebind/unbind history; they never occupy a formal lookup key |
+| `op_auth_session` | User, Realm, path, authentication time, revocation and account-security context |
 
-实体与实现：[标识](../packages/optimus-api/src/system/client-auth/entities/auth-account-identifier.entity.ts)、[外部身份](../packages/optimus-api/src/system/client-auth/entities/auth-external-identity.entity.ts)、[锚点](../packages/optimus-api/src/system/client-auth/entities/auth-canonical-identity.entity.ts)、[归属服务](../packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts)。
+Entities and services:
+[identifiers](../packages/optimus-api/src/system/client-auth/entities/auth-account-identifier.entity.ts),
+[external identities](../packages/optimus-api/src/system/client-auth/entities/auth-external-identity.entity.ts),
+[anchors](../packages/optimus-api/src/system/client-auth/entities/auth-canonical-identity.entity.ts),
+[ownership service](../packages/optimus-api/src/system/client-auth/client-identity-directory.service.ts).
 
-## 数据库约束
+## Database constraints
 
-- `UNIQUE(identity_domain_id, identifier_kind, lookup_digest)`：正式邮箱/手机/用户名在 Domain 内唯一；不包含 Connection，所以不为每个供应商复制别名归属。
-- `UNIQUE(identity_domain_id, connection_id, issuer, subject)`：同一外部主体不会指向两个用户。
-- `UNIQUE(identity_domain_id, canonical_issuer, canonical_subject)`：受信锚点在 Domain 内唯一，可连接不同路径。
+- `UNIQUE(identity_domain_id, identifier_kind, lookup_digest)` — a formal email/phone/username is
+  unique inside its Domain. The key excludes the Connection, so alias ownership is not copied once
+  per provider.
+- `UNIQUE(identity_domain_id, connection_id, issuer, subject)` — one external subject can never
+  point at two users.
+- `UNIQUE(identity_domain_id, canonical_issuer, canonical_subject)` — a trusted anchor is unique
+  within the Domain and can join different paths.
 
-标识值由统一标准化函数处理，查找用带密钥摘要，必要展示值加密保存；不能用普通 profile.email 字段、昵称或客户端成功声明替代归属索引。一个用户可有多个正式别名。
+Identifier values pass through one normalisation function; lookup uses a keyed digest and stored
+display values are encrypted where needed. A plain `profile.email` column, a nickname or a
+front-end "success" claim can never stand in for the ownership index. One user may hold several
+formal aliases.
 
-## 当前归属判定顺序
+## Ownership resolution order
 
-1. Runtime 先验证本次身份、声明来源及时间，Directory 读取该 Domain 的策略。
-2. **准确 ExternalIdentity 已存在**：返回原用户，更新安全展示资料；新联系值只在未占用时绑定，不夺走他人的别名。
-3. **受信锚点已有归属**：复用稳定用户；多个锚点指向不同用户时冲突，不静默合并。
-4. **新的身份带可信邮箱**：按正式别名找候选；只有新旧证明来源都允许自动关联、现有账号也满足安全条件时复用。存在本地密码或不满足条件的候选要求独立旧账号再认证。
-5. **新的身份只有已有手机号候选**：没有稳定锚点时要求独立账号证明，不能仅靠当前号码控制权接管旧账号。
-6. 没有候选时按准入/注册策略建立用户与稳定身份；未验证声明不抢正式唯一键。没有稳定锚点的未验证邮箱可按 pending 策略要求补证。
+1. The runtime first verifies this identity, its claimed source and its timestamp; the directory
+   then reads that Domain's policy.
+2. **Exact `ExternalIdentity` already exists** → return that user and refresh display profile data.
+   A new contact value binds only if it is still unoccupied — it never takes an alias from
+   someone else.
+3. **A trusted anchor is already owned** → reuse the stable user. When several anchors point at
+   different users it is a conflict, never a silent merge.
+4. **The new identity carries a trusted email** → look for a formal-alias candidate. It is reused
+   only when both proof sources permit auto-link *and* the existing account meets the security
+   conditions. A candidate with a local password, or one that fails those conditions, requires an
+   independent old-account re-authentication.
+5. **The new identity only has a phone-number candidate** → without a stable anchor, independent
+   account proof is required. Control of the current number alone cannot take over an old account.
+6. **No candidate** → create the user and its stable identity under the admission/registration
+   policy. Unverified claims never grab a formal unique key, and an unverified email without a
+   stable anchor may be held for evidence under a `pending` policy.
 
-并发首次认证由事务和唯一索引收敛，不能只靠应用层先查询再插入。
+Concurrent first sign-ins converge through transactions and unique indexes — never through a
+read-then-insert at the application layer.
 
-## 邮箱变化与后来验证
+## Email changes and late verification
 
-稳定主体优先于邮箱：GitHub 等上游修改主邮箱后，同一已绑定 issuer/subject 仍进入原 userId。新邮箱验证与占用另行处理；若新邮箱已属于另一用户，当前实现保留原账号并不转移别名，也不自动合并两人的业务数据。
+Stable subjects outrank email: when an upstream such as GitHub changes the primary address, the
+same bound issuer/subject still lands on the original `userId`. Verification and occupation of the
+new address are handled separately; if that address already belongs to another user, the current
+implementation keeps the original account, does not move the alias, and does not merge anyone's
+business data.
 
-两个未绑定身份若都能提供 Domain 允许的可信同邮箱证明，可以进入同一账号。若某身份已先绑定到另一个账号，后来验证邮箱不会自动改写那个稳定映射。这个区别见 [两次登录流程](AUTH_TWO_PROVIDER_LOGIN_FLOWS.md)。
+Two unbound identities that can each prove a trusted, Domain-allowed email may end up on one
+account. If one of them was already bound to a different account, verifying the email later does
+not rewrite that stable mapping. The worked branches are in
+[Repeated sign-ins across providers](AUTH_TWO_PROVIDER_LOGIN_FLOWS.md).
 
-Google/Microsoft 等名称不构成证明。额外 upstream 锚点或 verifiedEmail/verifiedPhone 必须由已准入 Driver 核验；仅有普通 email/email_verified、用户可编辑 metadata 或前端值不足以自动关联。未提供该能力的具体适配器不能宣称已支持所有跨供应商合并。
+Brand names such as Google or Microsoft are not proof. Any additional upstream anchor or
+`verifiedEmail`/`verifiedPhone` must be checked by an admitted driver: an ordinary `email` /
+`email_verified` claim, user-editable metadata or a front-end value is never enough to auto-link.
+An adapter that does not ship the capability cannot claim cross-provider merging support.
 
-## 管理、绑定与恢复
+## Management, binding and recovery
 
-Domain 可选择允许的邮箱/手机号证明来源及自动关联策略；Realm 发布登录方式与 Domain 归属策略是两个决定。换绑/解绑要当前账号的新近认证、新标识证明及所需通知通道，未配置投递器时相关操作拒绝执行。
+A Domain chooses which email/phone proof sources it trusts and which auto-link policies it allows.
+Publishing login methods on a Realm and choosing a Domain's ownership policy are two separate
+decisions. Rebinding or unbinding requires a recent authentication of the current account, proof
+of the new identifier, and the configured notification channels — when no delivery channel is
+configured those operations are refused.
 
-已归属他人的标识返回受控冲突，不泄露其资料、不抢占。争议只记录处置，不自动迁移用户或业务表。跨 Domain 不因字符串相同自动关联。手机号回收与单因素限制见 [风险边界](AUTH_PHONE_OTP_RISK.md)。
+An identifier already owned by someone else returns a controlled conflict: no profile data is
+leaked and nothing is seized. Disputes only record their disposition — no user or business table
+is migrated automatically. Identical strings across different Domains never link anything.
+Number recycling and single-factor limits are covered in
+[Phone OTP risk boundaries](AUTH_PHONE_OTP_RISK.md).

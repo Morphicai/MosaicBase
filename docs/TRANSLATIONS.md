@@ -1,49 +1,73 @@
-# 人工词条、API 与 SDK
+# Translation entries: management, API and SDK
 
-后台 `/i18n` 按 `namespace + key` 维护应用文案。运营账号需要 `platform:i18n:read` 查看/导出、`platform:i18n:write` 增改删/预览确认导入。后台界面自己的中英JSON独立维护。AI翻译等待后续Agent能力。
+The Admin's `/i18n` page maintains application copy by `namespace + key`. Viewing and exporting
+require `platform:i18n:read`; creating, editing, deleting and the preview-then-confirm import
+require `platform:i18n:write`. The Admin interface's own Chinese/English strings are maintained
+separately, and AI translation is not available yet.
 
-## 语言与回退
+## Languages and fallback
 
-- 语言代码支持 `zh-CN`、`en-US`、`ja-JP` 等 `xx` 或 `xx-YY`。编辑器包含站点启用语言和命名空间已保存语言，可手动添加。
-- 目标译文为空或纯空白时使用该键的`zh-CN`源文，源文也空则省略该键；此规则独立于站点默认语言。省略locale使用`zh-CN`，应用应明确传入当前语言。
-- key按精确名称区分：`Title`和`title`是不同键，`constructor`等合法名称也可导出/回导。命名空间使用小写slug；key无需重复添加`portal.`前缀。
-- `I18nSDK.load()`返回map，`t()`对不存在的键返回键名字符串。应用负责显示内置文案及加载/故障反馈。
-- 可保存某语言代码不等于所有Portal页面和后台界面均已翻译。当前界面语言基线为中文、英文。
+- Language codes are `xx` or `xx-YY` forms such as `zh-CN`, `en-US` and `ja-JP`. The editor lists
+  the site's enabled languages plus languages already used in the namespace, and accepts manual
+  additions.
+- When a target translation is empty or blank, the `zh-CN` source text for that key is used; if
+  the source is empty too, the key is omitted. This rule is independent of the site default
+  language. An omitted locale means `zh-CN` — applications should pass their current language
+  explicitly.
+- Keys are case-sensitive and exact: `Title` and `title` are different keys, and legitimate names
+  such as `constructor` can be exported and re-imported. Namespaces use lowercase slugs; keys do
+  not repeat the `portal.` prefix.
+- `I18nSDK.load()` returns a map, and `t()` returns the key string itself for a missing key. The
+  application is responsible for built-in copy and for loading/failure feedback.
+- Being able to store a language code does not mean every Portal page and Admin screen is
+  translated; the current interface language baseline is Chinese and English.
 
-## 编辑与冲突
+## Editing and conflicts
 
-创建第一条词条后，命名空间才出现在列表。编辑起点携带`id/rowRevision`；更新、删除必须提交当时的`expectedRevision`。同一词条旧页面返回409并保留输入，可比较服务器最新值，明确采用后才切换基线。其他键的独立编辑不会使本键产生假冲突。提交时输入锁定，失败后允许重试。
+A namespace appears in the list only after its first entry is created. An edit starts from a read
+that carries `id` and `rowRevision`; updates and deletes must submit the `expectedRevision` from
+that read. A stale page gets `409` and keeps your input — compare the server's current value and
+adopt it explicitly before switching your baseline. Independent edits to other keys never create a
+false conflict on this key. Input is locked during submit and retryable after a failure.
 
-管理路径相对Core的`/api/system/i18n`；Admin同源BFF使用`/api/i18n`：
+Management paths are relative to Core's `/api/system/i18n`; the Admin's same-origin BFF uses
+`/api/i18n`:
 
-| 操作 | 路径与控制字段 |
+| Operation | Path and control fields |
 | --- | --- |
-| 列表与编辑读取 | `GET /entries?namespace=portal`、`GET /entries/:id`返回词条修订；列表另含namespaceRevision |
-| 创建 | `POST /entries`仅接受namespace/key/translations/remark，标识及修订归服务端所有 |
-| 修改/删除 | `PUT /entries/:id`、`DELETE /entries/:id`携带expectedRevision；不在提交时自动读取最新修订代填 |
-| 缺译文与单语补缺 | `GET /missing`返回entryId/rowRevision；`PUT /translation`同时携带entryId、namespace、key、locale、text、expectedRevision，已有译文拒绝覆盖 |
-| 导出 | `GET /export?namespace=portal`返回可移植文件，无数据库ID/修订 |
+| List and read one entry | `GET /entries?namespace=portal`, `GET /entries/:id` — reads return the entry revision, lists also return `namespaceRevision` |
+| Create | `POST /entries` accepts only `namespace`, `key`, `translations` and `remark`; identifiers and revisions belong to the server |
+| Update / delete | `PUT /entries/:id`, `DELETE /entries/:id` carry `expectedRevision`; the latest revision is never auto-filled at submit time |
+| Missing translations and single-language fill | `GET /missing` returns `entryId`/`rowRevision`; `PUT /translation` carries `entryId`, `namespace`, `key`, `locale`, `text` and `expectedRevision`, and refuses to overwrite an existing translation |
+| Export | `GET /export?namespace=portal` returns a portable file with no database IDs or revisions |
 
-单语工具绑定实际entryId；同名键删除重建后，旧标识和修订不能写入新行。最后一个词条删除后修订元信息仍保留，公开空命名空间返回404。
+Single-language tools bind to the real `entryId`: after a same-named key is deleted and recreated,
+the old identifier and revision cannot write into the new row. Revision metadata survives the
+deletion of the last entry, while reading an empty namespace returns `404`.
 
-## 先预览，再导入
+## Preview before importing
 
-导出和输入文件使用同一格式：
+Export and input files share one format:
 
 ```json
-{"namespace":"portal","entries":{"blog.searchPlaceholder":{"translations":{"zh-CN":"搜索文章…","en-US":"Search articles…"},"remark":"Blog search input"}}}
+{"namespace":"portal","entries":{"blog.searchPlaceholder":{"translations":{"en-US":"Search articles...","fr-FR":"Rechercher des articles..."},"remark":"Blog search input"}}}
 ```
 
-后台选择merge/replace并预览逐键逐语言的新增、替换、清除及备注变化，明确确认后才写入。输入上限1MiB/5000键；预览差异文本上限2MiB，超限需拆批。
+The Admin asks for `merge` or `replace` and previews the additions, replacements, clears and remark
+changes per key and per language; nothing is written until you confirm. Input is limited to 1 MiB
+or 5000 keys — split larger batches.
 
-- merge只补空白/缺少的译文与备注，保留现有值。
-- replace替换文件所列同名键的全部译文和备注；文件没保留的语言会清除，未列键保持。
-- 预览后namespace有任何实际增改删，或输入/模式改变，必须重新预览。批次校验或SQL写入失败不会留下部分修改。清空命名空间后，可用原文件重新预览并恢复。
+- `merge` fills only blank or missing translations and remarks, keeping existing values.
+- `replace` replaces every translation and remark of the listed keys: languages the file does not
+  keep are cleared, unlisted keys are untouched.
+- Any actual change to the namespace after the preview, or a change of input or mode, requires a
+  new preview. A failed batch validation or SQL write leaves no partial modification. After
+  emptying a namespace you can re-preview with the original file to restore it.
 
-API调用同样分两步：
+The API follows the same two steps:
 
 ```ts
-// managementCall由宿主提供已认证的管理请求；不用于匿名业务SDK。
+// managementCall is the host's authenticated management request; never the anonymous business SDK.
 const input = { ...exportedFile, mode: 'replace' };
 const preview = await managementCall('import/preview', 'POST', input);
 const result = await managementCall('import', 'POST', {
@@ -54,24 +78,46 @@ const result = await managementCall('import', 'POST', {
 });
 ```
 
-确认凭据由服务端签发，有效15分钟，绑定用途、当前操作者、模式、输入、基线和实际差异。单独计算digest或传入浏览器计数不能绕过预览。确认时仍检查当前权限；凭据不写入日志。提交响应丢失后，重复提交可能提示基线已改变，保留文件重新预览可核对已提交结果。
+The confirmation credential is issued by the server, valid for 15 minutes, and bound to the
+purpose, the current operator, the mode, the input, the baseline and the actual diff. Computing a
+digest yourself or passing a browser-side count cannot bypass the preview, permissions are checked
+again at confirmation time, and the credential is never written to logs. If the response to a
+submit is lost, a repeat submission may report that the baseline changed — re-preview with the
+same file to inspect what was already committed.
 
-## 公开消费与刷新
+## Public consumption and refresh
 
-`GET /api/i18n/portal?locale=en-US`匿名按IP限频，返回`{code:200,data:{namespace,locale,messages}}`。未知命名空间404，非法语言/命名空间400，限频429；公开形状不带管理修订。
+`GET /api/i18n/portal?locale=en-US` is anonymous, rate-limited to 120 requests per minute per IP,
+and returns `{code:200,data:{namespace,locale,messages}}`. An unknown namespace returns `404`, an
+invalid locale or namespace `400`, and a breached rate limit `429`. The public shape carries no
+management revisions.
 
-应用从所选MF取得能力：
+Applications obtain the capability from their selected Module Federation module:
 
 ```ts
 const reader = await shell.getSdk('i18n.messages');
 const messages = await reader.load('portal', locale);
 const hint = messages['blog.searchPlaceholder'] ?? 'Search articles…';
 const latest = await reader.refresh('portal', locale);
-// 有意清理全部已加载范围时使用reader.clearCache()。
+// Use reader.clearCache() only when you intentionally drop every loaded scope.
 ```
 
-默认缓存按namespace/locale隔离，TTL60秒，合并相同在途读取；可配置`cacheTtlMs`。`refresh(namespace, locale)`只刷新指定范围，跳过旧缓存及旧在途复用；其他范围保持。旧调用仍可能取得自己的快照，但不能覆盖刷新后的缓存。异常和网络失败抛出，不缓存为空成功。
+The default cache is isolated per namespace/locale with a 60-second TTL and merges identical
+in-flight reads; `cacheTtlMs` overrides it. `refresh(namespace, locale)` reloads only that scope,
+bypassing both the stale cache and any stale in-flight reuse, and leaves other scopes alone. Older
+calls may still receive their own snapshot but cannot overwrite a refreshed cache. Errors and
+network failures throw; an empty result is never cached as a success.
 
-服务器按请求/操作创建Shell，并配置绝对API地址及`'i18n.messages': {cacheTtlMs: 0}`；结束时dispose。参考站点使用TTL0与请求内memo，新的SSR请求读取当前文案。浏览器示例使用默认TTL，提供“刷新当前语言”；后台保存不会向所有已打开应用推送更新。装配入口见[SDK指南](SDK.md)。
+The server creates a Shell per request or operation with an absolute API address and
+`'i18n.messages': {cacheTtlMs: 0}`, disposing it at the end. The reference site uses TTL 0 with
+request-local memoization, so a new SSR request reads the current copy. The browser example uses
+the default TTL and offers a "refresh current language" action; an Admin save does not push updates
+to every open application. See the [SDK guide](SDK.md) for assembly.
 
-访问`/docs/sdk/i18n?locale=en-US`（中文使用zh-CN）：SSR文字在原始HTML中；CSR独立匿名读取、切语言、刷新及重试。博客搜索提示也消费同一namespace。见[文档案例](../packages/mosaic-site/src/app/docs/sdk/i18n/page.tsx)、[CSR案例](../packages/mosaic-site/src/app/docs/sdk/i18n/i18n-client-demo.tsx)、[SSR读取器](../packages/mosaic-site/src/lib/cms-text.ts)和[包文档](../packages/client-sdk/README.md)。
+Visit `/docs/sdk/i18n?locale=en-US` (use `zh-CN` for Chinese): the SSR text is in the raw HTML,
+while the CSR page performs its own anonymous read, language switch, refresh and retry. The blog
+search hint consumes the same namespace. See the
+[SSR page](../packages/mosaic-site/src/app/docs/sdk/i18n/page.tsx),
+[CSR demo](../packages/mosaic-site/src/app/docs/sdk/i18n/i18n-client-demo.tsx),
+[SSR reader](../packages/mosaic-site/src/lib/cms-text.ts) and the
+[package README](../packages/client-sdk/README.md).

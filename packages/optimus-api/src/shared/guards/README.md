@@ -1,102 +1,147 @@
-# 鉴权与权限（UnifiedAuthGuard）
+# Authentication and authorization (UnifiedAuthGuard)
 
-`UnifiedAuthGuard` 在 `app.module.ts` 里全局注册，所有接口都要过它。它先判**认证模式**
-（你是谁），ADMIN 模式再判**权限码**（你能做什么）。
+`UnifiedAuthGuard` is registered globally in `app.module.ts`, so every endpoint passes through it.
+It first resolves the **authentication mode** (who is calling); in `ADMIN` mode it then resolves
+the **permission code** (what this caller may do).
 
-## 一、认证模式（三选一）
+The Gateway in front of Core authenticates the request and admits it to a routing plane
+(`page` / `publicApi` / `admin` / `internal`), then signs a request context and forwards to the
+target service. **Authorization is enforced in the target service**: permission codes, data scope
+and grants are checked here, not at the Gateway. The Gateway's own job is authentication and plane
+admission only.
 
-用 `src/shared/decorators/auth-mode.decorator.ts` 里的装饰器声明，不声明默认 ADMIN。
+The guard runs after `InitializationGuard`, which blocks endpoints until the system is
+initialized — see [Initialization guard](../../../INITIALIZATION_GUARD.md).
 
-| 装饰器 | 模式 | 凭据 |
-|---|---|---|
-| `@AdminAuth()` | 管理员（默认） | 管理员 JWT，`Authorization: Bearer` |
-| `@ClientUserAuth()` | C 端用户 | `clientAccessToken` httpOnly cookie，或同一 token 走 Bearer |
-| `@AnonymousAuth()` | 匿名 | 无 |
+## 1. Authentication modes (choose one)
 
-**C 端是 JWT，不是签名。** `handleClientUserMode` 取 Bearer 头或
-`clientAccessToken` cookie，交给 `ClientUserService.verifyToken()` 验，
-全程没有签名逻辑。
+Declare the mode with a decorator from `src/shared/decorators/auth-mode.decorator.ts`; with no
+declaration the mode is `ADMIN`.
 
-> 早期曾有一套 HMAC Header 鉴权（client-uid / client-sign /
-> client-timestamp 三个头 + CLIENT_USER_SIGN_KEY）；该实现已删除。
-> @ClientUserAuth() 始终只走平台 session，不走 HMAC Header。
+| Decorator | Mode | Credential |
+| --- | --- | --- |
+| `@AdminAuth()` | Administrator (default) | Administrator JWT via `Authorization: Bearer <jwt>` |
+| `@ClientUserAuth()` | Customer-facing user | `clientAccessToken` HttpOnly cookie, or the same token sent as a Bearer token |
+| `@AnonymousAuth(mode)` | Anonymous | None — but the source must be explicit: `'external'` or `'internal'` |
+| `@ServiceAuth()` | Service identity | Service token; capabilities come from `@RequireGrant` |
 
-每个 `@ClientUserAuth()` 资源还必须标注 `@RequireClientResource({ realmKeys, identityDomainKeys, minimumStrength })`。
-统一守卫从服务端会话记录核实 Realm、Domain 和认证强度；缺少资源声明、Realm/Domain 不符或强度不足均拒绝。当前实际签发的会话强度均为 1，强度 2 须在未来的追加凭据验证完成后才可签发。
-通用“当前账号”操作可以明确使用 `realmKeys: ["*"]`、`identityDomainKeys: ["*"]`，仍须由服务按当前会话的 Realm/Domain 核对归属；具体业务资源应列出实际允许的范围。
+**Customer users are JWT, not signatures.** `handleClientUserMode` takes the Bearer header or the
+`clientAccessToken` cookie and verifies it through `ClientUserService.verifyTokenDetails()`; no
+signing logic is involved. (An earlier HMAC header scheme — `client-uid` / `client-sign` /
+`client-timestamp` plus `CLIENT_USER_SIGN_KEY` — has been deleted; `@ClientUserAuth()` always uses
+the platform session.)
 
-## 二、权限码：ADMIN 模式默认拒绝（fail-closed）
+Every `@ClientUserAuth()` resource must also declare
+`@RequireClientResource({ realmKeys, identityDomainKeys, minimumStrength })`. The guard checks
+Realm, identity domain and authentication strength against the server-side session record; a
+missing resource policy, a realm/domain mismatch or insufficient strength is rejected. Sessions
+issued today always carry strength `1` — strength `2` can only be issued after the planned step-up
+verification. Generic "current account" operations may use `realmKeys: ["*"]` and
+`identityDomainKeys: ["*"]`, but the service must still verify ownership against the session's own
+realm/domain; concrete business resources should list their actual allowed scope.
 
-**这是最容易踩的一条。** 2026-08-24 起，ADMIN 模式接口如果三个装饰器一个都没挂，
-一律 403，不是放行：
+Anonymous routes must state their source. External anonymous (`'external'`) is admitted only on the
+public planes — a Gateway context on the `admin` or `internal` plane is refused. Internal anonymous
+(`'internal'`) requires a valid signed Gateway context on the internal plane, or the shared
+`OPTIMUS_INTERNAL_CALL_SECRET` presented in `x-optimus-internal-secret`, or a loopback peer when
+`NODE_ENV` is not `production`. A request carrying the Gateway marker without a verifiable context
+is rejected.
 
-```
-接口未声明权限语义，拒绝访问
-```
+**Service mode** only answers "which service are you": an unrecognizable token is `401`, and an
+endpoint that declares no grant is `403` with a logged error — the same fail-closed stance as an
+unannotated admin endpoint. Grants are re-read from the service catalog by `ServiceGrantGuard` on
+every call. The two guards deliberately verify the token independently: `ServiceGrantGuard` is also
+used for direct service-to-service calls that bypass the Gateway, so neither side may assume the
+other already authenticated.
 
-必须三选一：
+## 2. Permission codes: ADMIN mode is fail-closed
 
-| 装饰器 | 含义 | 何时用 |
-|---|---|---|
-| `@Perm("XxxManagement")` | 需要指定权限码 | 绝大多数管理接口 |
-| `@AllowNoPerm()` | 登录即可，不查权限码 | 自服务型接口（读写自己的数据） |
-| `@RequireSuperAdmin()` | 仅超管 | 危险操作：清数据、直接改余额、纯调试接口 |
+**This is the rule people trip over.** Since 2026-08-24, an ADMIN-mode endpoint that declares none
+of the decorators below is rejected with `403` ("route does not declare permission semantics") —
+it is not allowed through. Forgetting a declaration must produce an error, never a silent pass.
 
-权限码与前端菜单显隐共用同一套 `op_sys_role_menu.permission_code`，
-类级和方法级都能挂，**方法级优先**。
+| Decorator | Meaning | When to use |
+| --- | --- | --- |
+| `@Perm("namespace:resource:action")` | Requires this exact permission code | Override on a method when the derived action would be wrong (for example a query implemented as `POST`) |
+| `@PermResource("namespace:resource")` | Declares the resource for the controller; the action is derived from the HTTP method (`GET` → `read`, everything else → `write`) | The default for controllers — one class-level declaration covers the whole controller |
+| `@AllowNoPerm()` | Login required, no code check | Self-service endpoints that only touch the caller's own data |
+| `@RequireSuperAdmin()` | Super administrators only | Dangerous operations: wiping data, direct balance edits, pure debugging endpoints |
 
-⚠️ `@AllowNoPerm()` 在 guard 里的判定**早于**超管检查，方法级挂它会盖掉类级的
-`@Perm`。历史上 database-backup 全员挂 `@AllowNoPerm` 却在注释里宣称"仅超管"，
-结果任何登录账号都能拖走整库备份——挂之前先想清楚。
+Permission codes are the same strings the Admin menu uses (`op_sys_role_menu.permission_code`).
+Decorators work at class and method level, and **method level wins**. User permission codes are
+preloaded during `validateUser` — the guard does not query the database again.
 
-### 为什么翻成 fail-closed
+> ⚠️ `@AllowNoPerm()` is evaluated **before** the super-admin check, so putting it on a method
+> overrides a class-level `@Perm`. A historical `database-backup` controller carried
+> `@AllowNoPerm` everywhere while its comments claimed "super admins only", which let any signed-in
+> account pull a full database backup. Think before adding it.
 
-那次审计发现好几个 ADMIN 接口靠"没挂 @Perm 就放行"这条默认规则裸奔：直接改积分
-余额、清空数据、读全量订单，全都没有权限码。**忘记声明的后果应该是报错，不应该是
-放行。**
+### Why it flipped to fail-closed
 
-## 三、写一个新接口
+An audit found several ADMIN endpoints riding the old "no `@Perm` means allow" default: changing
+credit balances, wiping data, reading full order lists — none had a permission code. A missing
+declaration should be a bug report, not an opening.
+
+## 3. Writing a new endpoint
 
 ```typescript
 @Controller("biz/example")
-@Perm("ExampleManagement")          // 类级：整个 controller 的默认要求
+@PermResource("platform:example")          // class level: default requirement for the controller
 export class ExampleController {
 
-    @Get("list")                     // 继承类级 @Perm
+    @Get("list")                           // inherits the class-level requirement → platform:example:read
     async list() {}
 
     @Post("dangerous")
-    @RequireSuperAdmin()             // 方法级覆盖：这个更危险
+    @RequireSuperAdmin()                   // method level overrides: this one is dangerous
     async dangerous() {}
 
     @Get("public-stats")
-    @AnonymousAuth()                 // 换认证模式，不再走权限码
+    @AnonymousAuth("external")             // switches auth mode; permission codes no longer apply
     async publicStats() {}
 }
 ```
 
-C 端接口：
+A customer-facing endpoint:
 
 ```typescript
 @Get("me")
-@ClientUserAuth()                    // 换成 C 端模式，用 req.clientUser
+@ClientUserAuth()
+@RequireClientResource({ realmKeys: ["*"], identityDomainKeys: ["*"], minimumStrength: 1 })
 async me(@Req() req) {
     const userId = req.clientUser?.userId;
 }
 ```
 
-## 四、白名单
+A service-to-service endpoint:
 
-`perm.router.whitelist`（环境变量 `PERM_ROUTER_WHITELIST`）里的路由跳过权限校验，
-用于少数确实不能走常规鉴权的路径。加之前先确认没有别的办法。
+```typescript
+@Get("basic/:userId")
+@ServiceAuth()
+@RequireGrant("user-profile:read-basic")   // checked by ServiceGrantGuard against the service catalog
+async basic(@Param("userId") userId: string) {}
+```
 
-## 五、相关文件
+## 4. Route whitelist
 
-- `unified-auth.guard.ts` —— 本守卫实现，fail-closed 逻辑在 `handleAdminMode` 里
-- `../decorators/auth-mode.decorator.ts` —— 三个认证模式装饰器
-- `../decorators/perm.decorator.ts` —— `@Perm` / `@AllowNoPerm`
-- `../decorators/super-admin.decorator.ts` —— `@RequireSuperAdmin`
-- `initialization.guard.ts` —— 系统未初始化时的拦截，见[初始化守卫](../../../INITIALIZATION_GUARD.md)
+Routes listed under the `perm.router.whitelist` configuration key skip the permission-code check.
+They are configured per environment in `src/shared/config/{dev,prod,e2e}.yml` as a list of
+`{ path, method }` entries (`method: "*"` matches any method; `path` is matched with
+`path-to-regexp`). Use them only for the few paths that genuinely cannot go through the regular
+check, and confirm there is no other way before adding one.
 
-> CASL（`@UseAbility` / `PoliciesGuard`）在本项目**目前零使用**，
-> `validateAbilityPermissions` 永远短路返回。真正生效的是上面的权限码机制。
+## 5. Related files
+
+- `unified-auth.guard.ts` — this guard; the fail-closed logic lives in `handleAdminMode`
+- `../decorators/auth-mode.decorator.ts` — `@AdminAuth` / `@ClientUserAuth` / `@AnonymousAuth` / `@ServiceAuth`
+- `../decorators/perm.decorator.ts` — `@Perm`, `@PermResource`, `@AllowNoPerm`
+- `../decorators/super-admin.decorator.ts` — `@RequireSuperAdmin`
+- `../decorators/client-resource-policy.decorator.ts` — `@RequireClientResource`
+- `../decorators/require-grant.decorator.ts` — `@RequireGrant`
+- `service-grant.guard.ts` — re-reads grants from the service catalog for service calls
+- `initialization.guard.ts` — blocks access until the system is initialized, see
+  [Initialization guard](../../../INITIALIZATION_GUARD.md)
+
+> CASL (`@UseAbility` / `PoliciesGuard`) currently has **zero call sites** in this project and
+> `validateAbilityPermissions` returns immediately when no policy handlers are declared. The
+> mechanism that is actually in effect is the permission-code check above.

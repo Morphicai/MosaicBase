@@ -1,34 +1,51 @@
-# Auth 三种接入方式与适配器登录组件
+# Three login modes and the adapter login component
 
-当前接口见本文、`openspec/specs/auth-login-modes` 与导出类型；历史实施变更已归档。
+The normative interface is the exported types plus `openspec/specs/auth-login-modes`. This page
+is the working reference for the three modes, the runtime endpoints and the security lifecycle.
 
-## 1. 目标与职责
+## 1. Responsibilities
 
-只支持 `mode: form | redirect | custom-ui`。验证码、Magic Link、二维码是供应商认证能力，不是新增顶层模式。没有统一 useAuthFlow；各适配器拥有登录步骤和字段语义。
+Only `mode: form | redirect | custom-ui` exists. OTP codes, magic links and QR codes are provider
+authentication capabilities, not additional top-level modes. There is no shared `useAuthFlow`;
+each adapter owns its login steps and field semantics.
 
-| 层 | 负责 |
+| Layer | Owns |
 | --- | --- |
-| 服务端适配器 | 返回模式／表单／本地组件 key；执行供应商动作；验证身份证明 |
-| 登录组件 | 自主管理输入、步骤、重试、等待、取消及自身布局 |
-| Auth UI | 方法选择、默认表单、加载已注册组件、当前事务生命周期与可信完成通知 |
-| SDK | 配置、开始、invoke、finish、cancel、可信用户查询及状态订阅；无 React/DOM/供应商 SDK |
-| 平台 Runtime | 固定 Realm/Domain/Connection、准入和并发保护、验证完成凭据、RCAM 与平台 Session |
+| Server-side adapter | Returning the mode / form / local component key; running provider actions; verifying identity proofs |
+| Login component | Its own input, steps, retry, waiting, cancellation and layout |
+| Auth UI | Method selection, default form, loading registered components, current transaction lifecycle, trusted completion notifications |
+| SDK | Configuration, begin, invoke, finish, cancel, trusted-user queries and state subscriptions — no React, no DOM, no provider SDK |
+| Platform runtime | Fixing Realm/Domain/Connection, admission and concurrency protection, verifying completed credentials, RCAM and the platform session |
 
-FormSchema 是默认渲染器的工具，不要求 custom-ui 提供它。供应商可使用自己的组件、Hook 或内部状态机；原生密码的 CredentialRequest Policy 继续负责其真实策略，不作为其他供应商的表单模型。
+`FormSchema` is a tool for the default renderer; it is never required from a `custom-ui`
+component. A provider may use its own components, hooks or internal state machine. The native
+password `credentialRequest` policy stays the authority for its own real policy and is not a form
+model for other providers. The full field and action schema is specified in the
+[FormSchema requirements (Chinese)](history/auth/designs/AUTH_FORM_SCHEMA_REQUIREMENTS.md).
 
-## 2. 三种方式
+## 2. The three modes
 
 ```ts
 type AuthLoginMode = 'form' | 'redirect' | 'custom-ui';
 ```
 
-- form：静态 form 用于 SSR；begin 的动态 form 优先。普通凭据可直接 complete(values)。需要多步时 form.actions 声明 key/label/fieldIds/availableAt，UI 调 invoke 并显示适配器返回的下一份 form／challenge 和安全 notice。动作列表、冷却与供应商步骤由适配器控制，SDK 不识别动作名称；服务器执行 availableAt 限制。
-- redirect：使用实际供应商 authorization URL 和 OIDC code/state + PKCE；平台回调验证后设置 Cookie。标准 IdP 不实现私有证明协议。
-- custom-ui：使用 ui.componentKey 加载部署代码中注册的组件。组件调用限定事务的 bridge，返回完成票据给 onReady；不依赖统一字段或步骤。
+- **form** — a static form is used for SSR; a dynamic form returned by `begin` wins. Ordinary
+  credentials can go straight to `complete(values)`. When steps are needed, `form.actions`
+  declares `key`/`label`/`fieldIds`/`availableAt`, the UI calls `invoke`, and displays the next
+  form or challenge plus a safe notice returned by the adapter. The adapter controls the action
+  list, cooldowns and provider steps; the SDK does not interpret action names, and the server
+  enforces `availableAt`.
+- **redirect** — the provider's real authorization URL with OIDC `code`/`state` + PKCE. The
+  platform callback verifies and sets the cookie. Standard IdPs never implement a private proof
+  protocol.
+- **custom-ui** — `ui.componentKey` loads a component registered in deployment code. The component
+  calls a transaction-scoped bridge and hands a completion ticket to `onReady`; it shares no
+  field or step contract with the other modes.
 
-FormSchema 中的 OTP、二维码展示、Challenge 和 polling 仍是可选描述工具，不表示已有真实供应商的扫码认证。
+`FormSchema` OTP fields, QR display, `Challenge` and polling remain optional description tools.
+They do not imply that any scanned-code provider exists.
 
-## 3. 自定义 UI 注册与接口
+## 3. Registering a custom UI
 
 ```tsx
 import { AuthProvider, AuthPanel, createLoginUiRegistry } from '@mosaic-base/auth-ui';
@@ -42,7 +59,7 @@ loginUi.register('supplier.login', SupplierLogin);
 </AuthProvider>
 ```
 
-组件 props：
+Component props:
 
 ```ts
 interface ProviderLoginProps {
@@ -56,50 +73,81 @@ interface ProviderLoginProps {
 }
 ```
 
-注册表支持本地组件与 React.lazy；同 key 重复注册、URL key 被拒绝。SSR 显示可见入口；用户选择 custom-ui 后，客户端取得事务再加载组件。组件未安装会明确不可用，不静默换 Connection。Web 与未来 Native 分别注册组件；本轮不增加 auth-next/auth-native。Logo、外观、自定义内容区域与正常取消体验见 [Auth UI 展示与定制](AUTH_UI_PRESENTATION.md)。
+The registry accepts local components and `React.lazy`. Duplicate registration under the same key
+and URL-supplied keys are rejected. SSR shows the visible entries; once the user picks a
+`custom-ui` method the client fetches the transaction and then loads the component. A component
+that is not installed is reported as unavailable — the panel never silently switches Connection.
+Web and future native targets register their own components; there is no `auth-next` /
+`auth-native` in this release. Logo, appearance, custom content areas and cancellation behaviour
+are covered in [Auth UI presentation](AUTH_UI_PRESENTATION.md).
 
-`CustomLogin` 只管理事务生命期，不编排供应商步骤。切换方式或卸载后失效的回调被忽略；等待中的动作返回后会再次取消旧事务。进入最终完成时选择器禁用。取消被并发锁拒绝时，不会宣称服务器已取消。
+`CustomLogin` only manages the transaction lifecycle; it does not orchestrate provider steps.
+Callbacks invalidated by a mode switch or unmount are ignored, and an action that returns while a
+newer transaction is pending cancels the stale one again. The picker is disabled once final
+completion starts. When a cancel attempt is rejected by the concurrency lock, the UI does not
+claim the server cancelled anything.
 
-## 4. 服务端动作与完成交接
+## 4. Server actions and the completion hand-off
 
 ```text
-begin → 适配器组件／默认表单
-  → invoke(action, values) → 适配器自己的任意步骤
-  → Driver 返回已验证 identity
-  → Core 返回短期 completionTicket
-  → finish → 来源重验与身份准入 → RCAM → 平台 Cookie Session
-  → SDK 查询可信 Session → SIGNED_IN
+begin → adapter component / default form
+  → invoke(action, values) → the adapter's own steps
+  → Driver returns a verified identity
+  → Core returns a short-lived completionTicket
+  → finish → source re-verification and identity admission → RCAM → platform cookie session
+  → SDK reads the trusted session → SIGNED_IN
 ```
 
-运行接口：
+Runtime endpoints (Core serves them under the `/api` global prefix):
 
-| 接口 | 输入／结果 |
+| Endpoint | Input / result |
 | --- | --- |
-| POST /api/auth/realms/:realm/begin | 固定 connectionKey；返回三种 mode、公开描述和发起端 transactionToken |
-| POST /api/auth/transactions/:id/actions/:action | transactionToken + opaque values；返回安全 data、可选 form/challenge 或完成票据 |
-| POST /api/auth/transactions/:id/complete | form 的 values，或 transactionToken + completionTicket；只返回平台用户／待验证，不返回 token |
-| POST /api/auth/transactions/:id/cancel | transactionToken；原子失效事务与待完成票据 |
-| GET /api/auth/transactions/:id/status | 原有可选 Challenge 进度，不能凭 confirmed 创建 Session |
+| `POST /api/auth/realms/:realmKey/begin` | Fixed `connectionKey`; returns the three modes, public description and the initiating `transactionToken` |
+| `POST /api/auth/transactions/:transactionId/actions/:action` | `transactionToken` + opaque values; returns safe `data`, an optional form/challenge, or a completion ticket |
+| `POST /api/auth/transactions/:transactionId/complete` | Form `values`, or `transactionToken` + `completionTicket`; returns only the platform user or a pending-verification state, never a token |
+| `POST /api/auth/transactions/:transactionId/cancel` | `transactionToken`; atomically invalidates the transaction and any pending ticket |
+| `GET /api/auth/transactions/:transactionId/status` | Optional challenge progress — a `confirmed` state never creates a session |
 
-SDK.begin 不把 transactionToken 传给组件；它仅保存在实例私有 Map。invoke/finish/cancel 自动携带 owner token；另一个 SDK 实例不能兑换。SDK 的用户状态、SSR 初始数据和订阅事件不包含 owner、票据或输入值。
+`SDK.begin` never passes `transactionToken` to a component; it stays in an instance-private map.
+`invoke`/`finish`/`cancel` attach the owner token automatically, so another SDK instance cannot
+redeem it. User state, SSR initial data and subscription events never contain the owner, tickets
+or input values.
 
-Driver 可提供 `invoke(connection, transaction, action, values)`，返回安全 data、可选 form/challenge、私有 state 或已验证 identity。Core 将私有 state 存为 adapterState，把 identity 存在私有 Cache；只有完成票据返回客户端。纯 custom-ui/action-form Driver 不必提供一个虚假的 complete；传统 form/redirect 的 complete 继续完成实际证明验证。
+A driver may implement `invoke(connection, transaction, action, values)` and return safe `data`,
+an optional form/challenge, private state, or a verified identity. Core stores the private state
+as `adapterState` and keeps the identity in a private cache; only the completion ticket goes back
+to the client. A pure `custom-ui`/action-form driver does not have to fake a `complete` —
+traditional form/redirect drivers keep verifying real proofs in `complete`.
 
-## 5. 安全与生命周期
+## 5. Security and lifecycle
 
-- 固定 来源／Realm／Domain／绑定版本／配置指纹；输入不能指定 Driver、issuer、JWKS 或替换登录路径。
-- 动作只允许部署 Driver 的用户认证能力。form 模式的当前 actions 和 fieldIds 有服务器校验；custom-ui 的动作语义由适配器决定。
-- begin owner 使用随机 32 字节；完成票据绑定原事务，仅保存摘要，最长 60 秒且不超过事务有效期。
-- 动作、完成、取消共用原子锁；每事务至多 60 次动作；JSON 有大小、深度和结构限制。过期、错误 owner、跨事务、重放、停用或配置变化均不签 Session。
-- data 不允许密码、供应商 token、Cookie、用户证明等材料；日志与 CLI 将不透明 values/input、owner、票据脱敏。凭据保留在组件局部输入与服务端验证调用中。
-- 前端通知／用户 ID／success 标志不能建立平台会话；SDK 成功事件以 Session 查询为准。
-- 原始规范身份、可信邮箱和手机号的准入规则仍由平台控制。自定义 UI 不获得扩大信任来源的权限。
+- Realm, Domain, Connection, binding version and config fingerprint are fixed at `begin`. Input
+  cannot select a driver, issuer, JWKS or an alternative login path.
+- Actions are limited to the deployed driver's authentication capabilities. In `form` mode the
+  current `actions` and `fieldIds` are validated server-side; in `custom-ui` the action semantics
+  belong to the adapter.
+- The `begin` owner token is 32 random bytes. A completion ticket is bound to its transaction,
+  only a digest is stored, and it lives at most 60 seconds and never longer than the transaction.
+- Actions, completion and cancellation share one atomic lock. At most 60 actions per transaction;
+  JSON payloads are bounded in size, depth and structure. Expiry, a wrong owner, cross-transaction
+  use, replay, a disabled source or a configuration change all refuse to issue a session.
+- `data` never carries passwords, provider tokens, cookies or user proofs. Logs and the CLI mask
+  opaque values/inputs, owners and tickets. Credentials stay in the component's local input and
+  in server-side verification calls.
+- Front-end notifications, user ids and success flags cannot establish a platform session; SDK
+  success events are always derived from a session query.
+- Admission rules for canonical identity, trusted email and trusted phone stay under platform
+  control. A custom UI gains no extra trust.
 
-## 6. 示例与验证
+## 6. Example and verification
 
-示例：`examples/auth-provider-custom-ui`，分别提供 server verifier 工厂和 React UI。示例验证器必须由部署代码注入，不能把前端用户声明当作验证结果。Portal `/examples/auth-custom-ui` 本地注册这个 UI，仍读取真实 Realm 方法目录；测试中才注入 custom-ui fixture 方法，不创建生产登录路径。
+The runnable example lives in `examples/auth-provider-custom-ui` and ships both a server verifier
+factory and a React UI. The example verifier must be injected by deployment code — a front-end
+user claim is never treated as a verification result. The Portal page `/examples/auth-custom-ui`
+registers that UI locally and still reads the real Realm method catalog; a `custom-ui` fixture
+method is injected only in tests and never becomes a production login path.
 
-验收脚本：
+Commands (from the repository root):
 
 ```sh
 pnpm --filter @mosaic-base/auth-provider-contract test
@@ -112,6 +160,9 @@ node scripts/auth-login-modes-ui-e2e.mjs
 node scripts/auth-form-ssr-check.mjs
 ```
 
-浏览器自定义 UI 验收使用明确标记的 API fixture；HTTP/SQLite 验收使用真实 Controller、原子 Cache、RCAM、Cookie Session 和测试供应商；实际 dev 邮箱表单检查直接读取真实公开 API。各类证据不能互相冒充真实外部供应商联调。
-
-历史交付结果见 [记录](history/auth/records/AUTH_LOGIN_MODES_delivery-record_2026-10-03.md) 及对应归档 tasks；真实短信与云授权按供应商分别验收。
+Browser acceptance for custom UI uses explicitly labelled API fixtures; the HTTP/SQLite suites use
+real controllers, the atomic state store, RCAM, cookie sessions and test providers; a live dev
+email form check reads the real public API. These evidence classes do not substitute for each
+other, and none of them is a real external-provider integration test. Real SMS delivery and real
+cloud authorization are accepted separately per provider — see the
+[acceptance guide (Chinese)](AUTH_ACCEPTANCE.md).

@@ -1,31 +1,54 @@
-# 供应商目录与项目登录暴露
+# Provider catalog versus project login exposure
 
-## 两个目录
+## Two different directories
 
-供应商方法目录由适配器提供，表示已观察的方式、范围、配置与执行支持。项目 `public-config` 表示该 Realm 实际可调用的已发布路径；两者不能混成一张清单。
+The **provider method catalog** comes from the adapter and records the observed methods, their
+scope, configuration and execution support. A project's **`public-config`** lists the published
+paths a given Realm can actually invoke. They must never be merged into a single list.
 
-- 插件用 listed 决定默认展示；Supabase 展示已开启方式及已保存路径，未配置项通过官方入口引导。
-- 未部署执行支持的目录项不能发布；部分观察、网络失败或未知不自动证明上游关闭。
-- 平台不按 Google 等名称构造能力，不把内部 driverKey 暴露给 SDK/UI。
+- A plugin uses `listed` to decide default presentation. Supabase shows the methods that are
+  enabled and the paths that are already saved; unconfigured items are guided through the
+  provider's official console.
+- A catalog entry without deployed execution support cannot be published. Partial observation, a
+  network failure or an unknown state never proves that the upstream turned something off.
+- The platform never derives capability from a brand name such as Google, and it never exposes an
+  internal `driverKey` to the SDK or UI.
 
-## 唯一标识和展示
+## Identifiers and presentation
 
-| 字段 | 含义 |
+| Field | Meaning |
 | --- | --- |
-| methodKey | 当前供应商实例的目录键 |
-| connectionKey | 平台稳定执行路径，SDK 精确调用使用它 |
-| slug | 跨供应商通用的登录品牌/方式，用于展示，不是证明 |
-| name/icon/logo | 适配器名称、本地图标 key 与可选安全图片 |
-| mode | form / redirect / custom-ui；决定交互工具，不包含供应商名称 |
+| `methodKey` | Catalog key inside one provider instance |
+| `connectionKey` | The platform's stable execution path; this is what the SDK calls exactly |
+| `slug` | Cross-provider login brand/method used for presentation only — it is not a proof |
+| `name` / `icon` / `logo` | Adapter-supplied name, local icon key and an optional safe image |
+| `mode` | `form` / `redirect` / `custom-ui`; it selects the interaction tool and carries no provider name |
 
-同一个 google slug 可以有多条不同 connectionKey，独立启停和发布。Binding 可覆盖名称及排序，不能重新解释身份源或把凭据发送到另一条路径。SDK 不可用时不回退。
+One `google` slug can back several distinct `connectionKey` values, each enabled, ordered and
+published independently. A binding may override the display name and ordering; it can never
+re-interpret the identity source or send credentials down a different path. There is no fallback
+when the SDK cannot reach a method.
 
-## 发布与管理
+## Publication and management
 
-发布管理维护 Realm Binding，固定哪些路径进入该项目 API/SDK。配置检查和部署执行准入是条件；试登录是可选开发验收。新发现不自动发布，发布到多个项目不复制供应商配置。
+Publication management maintains Realm bindings and fixes which paths enter a project's API and
+SDK. Configuration checks and deployment-time execution admission are prerequisites; a trial
+sign-in is optional development verification. Newly discovered methods are never published
+automatically, and publishing to several projects does not duplicate provider configuration.
 
-项目列表、来源发布摘要和 C 端目录使用同一平台绑定事实。已发布时显示项目数量/名称，主操作为管理发布；保存展示不重复创建/启用绑定，未改变内容不重复提交。
+The project list, the source-publication summary and the client directory all read the same
+platform binding facts. While a method is published the UI shows the project count and names, and
+the primary action is to manage publications — saving presentation data never re-creates or
+re-enables a binding, and unchanged content is not re-submitted.
 
-暂停不删除发布关系。取消发布停止该项目的新登录并保留既有会话；停止并结束会话是明确的撤销动作。删除来源需确认没有真实身份/账号/会话依赖。
+Pausing never deletes the publication relationship. Unpublishing stops new sign-ins for that
+project and keeps existing sessions; "stop and end sessions" is a separate, explicit revocation
+action. Deleting a source requires confirmation that no real identity, account or session depends
+on it.
 
-输入型方法由现有 FormSchema/三模式协议实现；Supabase 邮箱密码和手机 OTP 已有 Driver，匿名 Runtime 仍未实现。交互与组件见 [三种模式](AUTH_LOGIN_MODES_DESIGN.md)、[UI 展示](AUTH_UI_PRESENTATION.md)，操作细节见 [后台配置](history/auth/designs/AUTH_ADMIN_CONFIGURATION_DESIGN.md)。
+Input-based methods are implemented by the existing `FormSchema` and the three-mode protocol;
+Supabase email/password and phone OTP already have drivers, and the anonymous runtime is not
+implemented. Interaction and components are covered in
+[Three login modes](AUTH_LOGIN_MODES_DESIGN.md) and
+[Auth UI presentation](AUTH_UI_PRESENTATION.md); the admin-side walkthrough is in the
+[account directory examples](AUTH_REALM_DOMAIN_EXAMPLES.md).

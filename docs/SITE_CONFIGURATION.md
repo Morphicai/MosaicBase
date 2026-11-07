@@ -1,40 +1,91 @@
-# 通用站点配置
+# Shared site configuration
 
-后台 `/site` 维护一份站点配置，品牌、SEO和语言共用同一套契约。运营账号需要 `platform:document:read` 查看、`platform:document:write` 保存。媒体选择另需文件读权限，上传另需文件写权限；公开读取无需登录。
+The Admin's `/site` page maintains a single site configuration that branding, SEO and languages
+share. Viewing requires `platform:document:read`, saving requires `platform:document:write`.
+Selecting media additionally requires file read permission, uploading requires file write
+permission, and the public read needs no login.
 
-| 区域 | 字段 | 用途 |
+| Area | Field | Purpose |
 | --- | --- | --- |
-| 品牌 | 公开地址 | 完整HTTP(S) origin，用于canonical、分享链接及站点索引；不带路径、查询或凭据 |
-| 品牌 | Logo | 各语言共用；可选已登记公开图片或合法公开图片URL |
-| 品牌 | 各语言名称和描述 | 站点展示名称、首页描述及SEO默认文案 |
-| SEO | 各语言标题和描述 | 搜索与分享信息；留空时采用该语言站点名称/描述 |
-| SEO | 共享图片 | 各语言共用的分享图片 |
-| 语言 | 默认和启用语言 | 未指定语言时的公开配置、内容入口重定向，以及语言URL是否可访问 |
+| Branding | Public origin | Full HTTP(S) origin used for canonical URLs, share links and site indexing — no path, query or credentials |
+| Branding | Logo | Shared by every language; either a registered public image or a valid public image URL |
+| Branding | Name and description per language | Display name, homepage description and SEO defaults |
+| SEO | Title and description per language | Search and share metadata; empty values fall back to that language's site name/description |
+| SEO | Share image | One image shared by all languages |
+| Languages | Default and enabled languages | The public configuration, content-entry redirects and which language URLs are reachable when no language is specified |
 
-表单可维护启用语言的全部文案，首版提供中英开关，并显示已配置的其他语言。至少保留一种语言，默认语言必须启用且有名称。停用语言会移除它的站点文案配置，文章和词条仍保留；再次启用后可重新填写。
+The form maintains copy for every enabled language: the first release ships Chinese and English
+toggles and shows other languages that have been configured. Keep at least one language; the
+default language must be enabled and named. Disabling a language removes its site copy — articles
+and dictionary entries stay — and re-enabling it lets you fill the copy in again.
 
-非默认语言的名称、描述和SEO全部留空时，不创建空文案；公开面采用默认语言并返回 `copyMissing: true` 和实际 `language`。填写该语言任意文案后，需填写名称。回退是整份语言文案的回退，不逐字段拼接不同语言。未启用语言请求返回400，Portal对应页面返回404。
+When a non-default language has every name, description and SEO field blank, no empty copy is
+created: the public side serves the default language and returns `copyMissing: true` together with
+the actual `language`. As soon as any copy for that language exists, a name becomes mandatory.
+Fallback is a whole-language fallback, never a per-field mix of languages. Requesting a language
+that is not enabled returns `400`, and the corresponding Portal page returns `404`.
 
-保存失败保留输入；旧编辑基线返回409，可比较当前值，明确采用服务器版本后再调整提交，不能直接覆盖另一操作者的修改。成功后使用服务端规范化值。后台界面语言与站点内容语言独立，改站点默认语言不会改变运营界面语言。
+A failed save keeps your input. A stale edit baseline returns `409`: compare the current values,
+explicitly adopt the server version, then adjust and resubmit — you cannot overwrite another
+operator's change by saving blindly. After a successful save, use the server-normalized values.
+The Admin interface language is independent of the site content language: changing the site
+default does not change the language operators work in.
 
-停用语言时，保存前展示当前已发布文章数量、受影响语言路径和将移除的站点文案。确认只对同一操作者、当前配置修订、候选和影响有效，15分钟后过期。预览后又发布内容等影响发生变化时，提交被拒绝，需要重新预览。文章与词条不删除，被停用语言的页面不可访问，不回退为其他语言；重新启用可恢复保留的文章访问，但需重新填写已移除的站点文案。尚未保存时关闭再开启语言，会保留表单内刚编辑的文案。
+### Disabling a language
 
-## API 与 SDK
+Before saving, the form shows the current published article count, the affected language paths and
+the site copy that will be removed. The confirmation is valid only for the same operator, the
+current configuration revision, the candidate and that impact, and it expires after 15 minutes. If
+the impact changes after the preview — publishing content, for example — the submit is rejected and
+you must preview again. Articles and dictionary entries are not deleted; pages in the disabled
+language become inaccessible rather than falling back to another language. Re-enabling restores
+access to the retained articles but the removed site copy has to be filled in again. Closing and
+reopening the language toggle before saving keeps the copy you just edited in the form.
 
-- Core管理端：`GET /api/site` 返回 `{config, revision}`，`config` 含各语言 `copy`。保存为 `PUT /api/site`，请求 `{config, expectedRevision, confirmation?}`；`expectedRevision` 必须来自编辑时的读取，资源尚未保存时明确为0，不能省略或在提交时自动补最新值。
-- 语言影响：`POST /api/site/language-impact/preview`，请求 `{config, expectedRevision}`；响应含 `impact`、候选/影响摘要和限定用途的 `confirmation`。影响需要确认时，将同一候选、基线和凭据提交到PUT；普通品牌/SEO编辑无需额外人工确认。凭据不能代替当前写权限。
-- Core公开端：`GET /api/public/site?language=en-US`，返回单语言展示配置；省略语言使用站点默认值。
-- 后台同源BFF提供相同的管理读写和语言影响预览路径，使用HttpOnly管理员会话；公开接口及SiteSDK保持单语言展示形状，不含管理包装或修订号。
-- 使用者：[client-sdk](../packages/client-sdk/README.md) 的 `client.site.getConfig(language?)`，返回契约校验过的配置，接口失败抛错。
+## API and SDK
+
+- **Core management side:** `GET /api/site` returns `{config, revision}`, where `config` holds
+  per-language `copy`. Saving is `PUT /api/site` with `{config, expectedRevision, confirmation?}`.
+  `expectedRevision` must come from the read you edited from, and is explicitly `0` when the
+  resource has never been saved — it cannot be omitted or backfilled with the latest value at
+  submit time.
+- **Language impact:** `POST /api/site/language-impact/preview` takes `{config, expectedRevision}`
+  and answers with `impact`, a candidate/impact summary and a purpose-bound `confirmation`. When
+  the impact needs confirmation, submit the same candidate, baseline and credential to the `PUT`;
+  ordinary branding and SEO edits need no extra confirmation. The credential never substitutes for
+  the current write permission.
+- **Core public side:** `GET /api/public/site?language=en-US` returns a single-language display
+  configuration; omitting `language` uses the site default.
+- **Admin BFF:** the same-origin BFF exposes the same management read/write and language-impact
+  preview paths over the HttpOnly administrator session. Public endpoints and the SiteSDK keep the
+  single-language display shape, without a management wrapper or revision numbers.
+- **Client SDK:** [client-sdk](../packages/client-sdk/README.md) `client.site.getConfig(language?)`
+  returns a contract-validated configuration and throws when the interface fails.
 
 ```ts
 const site = await client.site.getConfig('en-US');
 const title = site.seo.title || site.name;
-// site.language 是实际文案语言；site.copyMissing 表明是否回退。
+// site.language is the language actually served; site.copyMissing reports the fallback.
 ```
 
-SSR需要给SDK配置完整API基址；浏览器可使用应用同源 `/api` 代理。SDK仅合并进行中的相同请求，不缓存已完成的站点结果。Portal页面读取当前配置；无语言前缀的内容入口以307/no-store跳到当前默认语言，并只在配置服务故障时使用上次成功语言作为降级。
+SSR must configure the SDK with an absolute API base URL; browsers can use the application's
+same-origin `/api` proxy. The SDK only merges identical in-flight requests and never caches a
+completed site result. Portal pages read the current configuration: content entries without a
+language prefix redirect with `307`/`no-store` to the current default language, and only fall back
+to the last successful language when the configuration service itself fails.
 
-Portal页头与页脚首屏使用SSR配置；浏览器切换语言时通过同源SDK重新读取该语言的站点名称和Logo，菜单、登录文案与内容链接同步跟随URL，无需整页刷新。站点名称缺少译文时允许回退，但不改变已启用的页面语言；快速切换时，上一语言的迟到响应不会覆盖当前选择。后台保存词条不会向已打开的应用自动推送，动态词条的刷新规则见[多语言指南](TRANSLATIONS.md)。
+The Portal header and footer render from the SSR configuration on first paint. When the browser
+switches language it re-reads that language's site name and logo through the same-origin SDK, and
+menus, login copy and content links follow the URL without a full page reload. A missing
+translation for the site name may fall back, but it never changes the enabled page language, and a
+late response from the previous language cannot override the current choice during a fast switch.
+Saving dictionary entries in the Admin does not push to already-open applications — see the
+[translations guide](TRANSLATIONS.md) for refresh rules.
 
-演示站导航、首页功能条目及页脚由应用维护。个性化内容可通过独立内容契约和SDK扩展；通用站点配置不承担页面编排。图片访问与引用删除见[媒体指南](MEDIA.md)。实际域名/HTTPS和容器部署按[自部署指南](SELF_HOSTING.md)验证。
+## Related
+
+- Demo-site navigation, homepage feature entries and footer are maintained by the application.
+  Personalization goes through a separate content contract and SDK; the shared site configuration
+  does not orchestrate pages.
+- Image access and reference-based deletion: [Media](MEDIA.md).
+- Real domains, HTTPS and container deployment: [Self-hosting](SELF_HOSTING.md).
