@@ -10,7 +10,7 @@ createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');
   const path=new URL(req.url,'http://local').pathname;
   if(req.method==='GET'&&['/health','/metrics-lite','/.well-known/optimus-manifest'].includes(path)){
-    const value=path==='/health'?{status:'ok'}:path==='/metrics-lite'?{uptime:process.uptime()}:{manifestVersion:1,name:appId,entryType:'zone',pathPrefix:'/__MOSAIC_SCOPE__',healthPath:'/health',metricsPath:'/metrics-lite',permissions:{}};
+    const value=path==='/health'?{status:'ok'}:path==='/metrics-lite'?{uptime:process.uptime()}:{manifestVersion:1,name:appId,entryType:'zone',pathPattern:'/__MOSAIC_SCOPE__/*',healthPath:'/health',metricsPath:'/metrics-lite',permissions:{}};
     res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});return res.end(JSON.stringify(value));
   }
   const context=verifyGatewayContext({context:req.headers['x-optimus-gateway-context'],signature:req.headers['x-optimus-gateway-signature']},secret,{audience:appId});

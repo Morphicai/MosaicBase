@@ -83,7 +83,7 @@ export function toBuiltinCoreServiceRow(cfg: BuiltinCoreServiceConfig): ServiceR
         menuTitle: null,
         menuIcon: null,
         permCode: null,
-        pathPrefix: null,
+        pathPattern: null,
         apiPathPrefixes: null,
         trustLevel: "first-party",
         grants: DEFAULT_GRANTS_BY_TRUST_LEVEL["first-party"], // 复用现有 service-trust.constants 常量,不重复字面量

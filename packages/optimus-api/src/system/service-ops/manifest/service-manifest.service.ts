@@ -56,7 +56,7 @@ interface DeclaredManifest {
     permissions?: Record<string, { purpose?: string; actions?: Record<string, unknown> }>;
 }
 
-type ReviewField = "entryType" | "pathPrefix" | "permCode" | "permissions";
+type ReviewField = "entryType" | "pathPattern" | "permCode" | "permissions";
 type PendingField = { field: ReviewField; from: unknown; to: unknown; reason: string };
 
 /** 一个服务的 manifest 状态，服务状态页消费 */
@@ -90,7 +90,7 @@ export type FetchOutcome =
 
 const REVIEW_FIELDS: Array<{ field: ReviewField; reason: string }> = [
     { field: "entryType", reason: "入口形态变化会改变服务是否出现在管理端或 C 端" },
-    { field: "pathPrefix", reason: "页面路由前缀影响线上分流且必须全局唯一" },
+    { field: "pathPattern", reason: "页面命名空间 pattern 影响线上分流且必须全局唯一" },
     { field: "permCode", reason: "入口权限码变化可能改变既有角色的可达性" },
 ];
 
@@ -129,7 +129,7 @@ function registryValue(row: ServiceRegistryEntity, field: ReviewField): unknown 
  *
  * 只把 manifest 拉回来存进 `manifest` 列 + 留一条历史。把自声明字段真正应用到
  * `path_prefix` / `perm_code` / `api_path_prefixes` 等列上是**变更分档**的事
- * （组 7）：其中一部分必须先经管理员裁决——`pathPrefix` 有唯一索引，
+ * （组 7）：其中一部分必须先经管理员裁决——`pathPattern` 有唯一索引，
  * 声明 `/` 就能劫持全站 C 端分流，那不能是拉取的副作用。
  */
 @Injectable()

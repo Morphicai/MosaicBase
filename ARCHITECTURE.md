@@ -110,7 +110,7 @@ Dependencies on L1:
 - `optimus-next` provides API/Zone/Cookie and renderer integration only; `mosaic-site` owns pages,
   SSR/SEO and language rules and consumes the selected MF through Shell. By default both run in one
   process; an external renderer can be deployed separately. The Zone catalog returns
-  `key/pathPrefix` only — never internal addresses.
+  `key/pathPattern` only — never internal addresses.
 - `mosaic-admin` builds console entry points from the service catalog; menu and button visibility
   is experience optimization only.
 - Login state travels through the existing HttpOnly cookie/admin identity; the Auth MF adapts to

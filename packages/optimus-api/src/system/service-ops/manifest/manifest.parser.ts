@@ -51,7 +51,7 @@ export const SELF_DECLARED_FIELDS = [
     "menuTitle",
     "menuIcon",
     "permCode",
-    "pathPrefix",
+    "pathPattern",
     "permissions",
     "install", // Install_Declaration:{ required: boolean, version?: number }
 ] as const;

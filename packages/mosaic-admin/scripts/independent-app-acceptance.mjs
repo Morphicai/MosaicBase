@@ -101,7 +101,7 @@ export async function runIndependentAppAcceptance({
             baseUrl,
             scope,
             entryType: "zone",
-            pathPrefix: "/" + scope,
+            pathPattern: "/" + scope + "/*",
             enabled: true,
             healthPath: "/health",
             trustLevel: "third-party",

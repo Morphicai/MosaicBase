@@ -2,9 +2,9 @@ import type { NextConfig } from "next";
 
 /**
  * zone 应用的全部微前端配置:
- * - basePath:本 zone 的页面都挂在 /activity 下,与目录登记的 pathPrefix 一致
+ * - basePath:本 zone 的页面都挂在 /activity 下,与目录登记的 pathPattern(/activity/*)一致
  * - assetPrefix:静态资产走 /activity-static,与其他 zone 的资产互不冲突。
- *   约定 = pathPrefix + "-static",主 zone 生成 rewrites 时依赖这个约定
+ *   约定 = 命名空间根 + "-static"(pattern 去尾部通配、末段接 -static/*),主 zone 分发依赖这个约定
  * - rewrites 的 well-known 例外:manifest 拉取器按协议 v1 固定路径拼
  *   `baseUrl + /.well-known/optimus-manifest`,baseUrl 是 zone 的裸源站
  *   （不含 /activity 前缀）。basePath 默认会把站内所有路径都套上前缀，

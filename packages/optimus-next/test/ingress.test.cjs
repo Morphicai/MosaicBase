@@ -30,7 +30,7 @@ test('Portal preserves multipart bytes, compressed replies, status and independe
 test('Zone paths/queries use Core while a replacement renderer and independent liveness remain usable', async () => {
   let enabled = true;
   const upstream = createServer((req, res) => {
-    if (req.url === '/api/public/zone-routes') return res.end(JSON.stringify({ code: 200, data: enabled ? [{ pathPrefix: '/notes' }] : [] }));
+    if (req.url === '/api/public/zone-routes') return res.end(JSON.stringify({ code: 200, data: enabled ? [{ key: 'notes', pathPattern: '/notes/*' }] : [] }));
     res.end(req.url);
   });
   const base = await listen(upstream), portal = createPortal({ apiBaseUrl: base + '/api', zoneTtlMs: 0, render: (_req, res) => { res.end('replacement application'); } }), origin = await listen(portal);
@@ -42,10 +42,28 @@ test('Zone paths/queries use Core while a replacement renderer and independent l
     assert.equal((await fetch(origin + '/api/health').then(r => r.json())).role, 'portal');
   } finally { await close(portal); await close(upstream); }
 });
+test('Namespace dispatch ranks specificity and never claims shell reserved routes', async () => {
+  const upstream = createServer((req, res) => {
+    if (req.url === '/api/public/zone-routes') return res.end(JSON.stringify({ code: 200, data: [
+      { key: 'fallback', pathPattern: '/*' },
+      { key: 'docs', pathPattern: '/docs/*' },
+      { key: 'fresh', pathPattern: '/docs/new' },
+    ] }));
+    res.end(req.url);
+  });
+  const base = await listen(upstream), portal = createPortal({ apiBaseUrl: base + '/api', zoneTtlMs: 0, render: (_req, res) => { res.end('shell'); } }), origin = await listen(portal);
+  try {
+    assert.equal(await fetch(origin + '/docs/new').then(r => r.text()), '/docs/new');
+    assert.equal(await fetch(origin + '/docs/guide').then(r => r.text()), '/docs/guide');
+    assert.equal(await fetch(origin + '/anything').then(r => r.text()), '/anything');
+    assert.equal(await fetch(origin + '/auth/callback').then(r => r.text()), 'shell');
+    assert.equal(await fetch(origin + '/profile').then(r => r.text()), 'shell');
+  } finally { await close(portal); await close(upstream); }
+});
 test('Zone document renewal precedes forwarding; writes and API requests are never renewed or replayed', async () => {
   let renewals = 0, writes = 0;
   const upstream = createServer((req, res) => {
-    if (req.url === '/api/public/zone-routes') return res.end(JSON.stringify({ code: 200, data: [{ pathPrefix: '/notes' }] }));
+    if (req.url === '/api/public/zone-routes') return res.end(JSON.stringify({ code: 200, data: [{ key: 'notes', pathPattern: '/notes/*' }] }));
     if (req.method === 'POST') writes++;
     res.end(req.headers.cookie);
   });

@@ -3,6 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { createHash } from "node:crypto";
 import { validate as validatePermissionCode } from "@mosaic-base/permission";
+import { parseRoutePattern, isReservedRootedPattern, ROUTE_PATTERN_MAX_LENGTH } from "@mosaic-base/common";
 import { ServiceRegistryEntity } from "./service-registry.entity";
 import { ServiceEventService } from "./service-event.service";
 import {
@@ -37,8 +38,8 @@ export interface ServiceEntry {
     permCodes?: string[] | null;
     /** Agent 工具声明端点(相对路径) */
     toolsPath?: string;
-    /** zone 专用:该 zone 负责的 URL 前缀(全域唯一),主 zone 据此生成 rewrites */
-    pathPrefix?: string;
+    /** zone 专用:该 zone 负责的页面命名空间 pattern(静态段/:param/结尾 *,全域唯一),主 zone 据此分发 */
+    pathPattern?: string;
     /** Plane → target service/basePath；未配某个 Plane 时默认使用当前 service。 */
     gatewayTargets?: Record<string, { serviceKey: string; basePath?: string }>;
     /** 只读治理信息；写入时由平台递增，不接受请求体覆盖。 */
@@ -67,11 +68,9 @@ export interface EmbedMenuNode {
 }
 
 const KEY_RE = /^[a-z][a-z0-9-]{0,49}$/;
-// 单段小写前缀:/activity 合法,/a/b 不合法——zone 边界是业务域,一段足矣,
-// 多段前缀会让 assetPrefix 约定(prefix + "-static")和唯一性判断复杂化
-const PREFIX_RE = /^\/[a-z][a-z0-9-]{0,49}$/;
-// 主站自身占用的一级路径,zone 前缀撞上会把主站流量劫走(proxy 里 zone 匹配先于页面路由)
-const RESERVED_PREFIXES = ["/api", "/auth", "/embed"];
+// 页面命名空间 pattern(见 @mosaic-base/common 的 route-pattern):静态段/:param/结尾 *。
+// 语法、形状唯一性与保留路由拒绝都收口到共享引擎——注册侧校验与 Portal 分发、管理台试配
+// 必须是同一套判定。保留路由清单(/api /auth /embed /profile)是单一来源,注册永不抢占。
 const SCOPE_RE = /^[a-z][a-z0-9-]{0,49}$/;
 const RESERVED_SCOPES = new Set([
     "api",
@@ -131,7 +130,7 @@ function toEntry(row: ServiceRegistryEntity): { key: string; sortOrder: number }
         scope: row.scope ?? undefined,
         permCode: row.permCode ?? undefined,
         permCodes: Array.isArray(row.permCodes) ? row.permCodes : row.permCode ? [row.permCode] : undefined,
-        pathPrefix: row.pathPrefix ?? undefined,
+        pathPattern: row.pathPattern ?? undefined,
         gatewayTargets: row.gatewayTargets ?? undefined,
         gatewayConfigVersion: row.gatewayConfigVersion ?? 1,
         gatewayConfigRevision: row.gatewayConfigRevision ?? undefined,
@@ -443,12 +442,12 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             .map(({ key, baseUrl, toolsPath }) => ({ key, baseUrl, toolsPath: toolsPath! }));
     }
 
-    /** zone 路由表(主 zone 的 proxy 按 TTL 拉取;匿名接口消费,只出这三个字段) */
-    async listZoneRoutes(): Promise<Array<{ key: string; pathPrefix: string }>> {
+    /** zone 路由表(主 zone 的分发按 TTL 拉取;匿名接口消费,只出这两个字段) */
+    async listZoneRoutes(): Promise<Array<{ key: string; pathPattern: string }>> {
         return (await this.rows())
             .map(toEntry)
-            .filter((e) => e.enabled !== false && e.entryType === "zone" && e.pathPrefix)
-            .map(({ key, pathPrefix }) => ({ key, pathPrefix: pathPrefix! }));
+            .filter((e) => e.enabled !== false && e.entryType === "zone" && e.pathPattern)
+            .map(({ key, pathPattern }) => ({ key, pathPattern: pathPattern! }));
     }
 
     async upsert(key: string, entry: ServiceEntry, by: string, baseline: ServiceConfigurationBaseline): Promise<{ key: string; id: number; configurationRevision: number }> {
@@ -468,13 +467,24 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         // 冲突检查，DB 唯一索引仍会兜底拒绝，但报错会变成不友好的约束异常
         // 而不是这里明确的业务错误信息。
         const resolvedEntryType = entry.entryType !== undefined ? entry.entryType : existing?.entryType ?? "none";
-        const resolvedPathPrefix = entry.pathPrefix !== undefined ? entry.pathPrefix : existing?.pathPrefix ?? null;
-        // zone 前缀全域唯一:两个 zone 抢同一段路径,路由只会命中一个,另一个静默失效。
-        // 应用层先查是为了报出占用者;DB 唯一索引兜底并发窗口
-        if (resolvedEntryType === "zone" && resolvedPathPrefix) {
-            const clash = await this.repo.findOne({ where: { pathPrefix: resolvedPathPrefix } });
+        const resolvedPathPattern = entry.pathPattern !== undefined ? entry.pathPattern : existing?.pathPattern ?? null;
+        // pattern 全域唯一:两个 zone 抢同一命名空间,路由只会命中一个,另一个静默失效。
+        // 应用层先查是为了报出占用者;DB 唯一索引兜底并发窗口。同形状(参数仅按位置计)
+        // 也是同一请求集合,同样拒绝——/a/:x 与 /a/:y 不能各挂一个 target。
+        if (resolvedEntryType === "zone" && resolvedPathPattern) {
+            const clash = await this.repo.findOne({ where: { pathPattern: resolvedPathPattern } });
             if (clash && clash.key !== key) {
-                throw new BadRequestException(`pathPrefix ${resolvedPathPrefix} 已被 ${clash.key} 占用`);
+                throw new BadRequestException(`pathPattern ${resolvedPathPattern} 已被 ${clash.key} 占用`);
+            }
+            const parsed = parseRoutePattern(resolvedPathPattern);
+            if (parsed) {
+                for (const row of await this.repo.find()) {
+                    if (row.key === key || row.entryType !== "zone" || !row.pathPattern) continue;
+                    const other = parseRoutePattern(row.pathPattern);
+                    if (other && other.shape === parsed.shape && other.raw !== parsed.raw) {
+                        throw new BadRequestException(`pathPattern ${resolvedPathPattern} 与 ${row.key} 的 ${row.pathPattern} 同形(参数仅按位置计),只会有一个生效`);
+                    }
+                }
             }
         }
         // 空串/纯空白按"顶层"处理。后台表单用空串表达"不归组",而 `?? null` 只挡
@@ -537,8 +547,8 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             menuIcon,
             permCode,
             permCodes,
-            // 非 zone 条目前缀强制置空,否则残留值会一直占着唯一索引
-            pathPrefix: entryType === "zone" ? resolvedPathPrefix! : null,
+            // 非 zone 条目 pattern 强制置空,否则残留值会一直占着唯一索引
+            pathPattern: entryType === "zone" ? resolvedPathPattern! : null,
             gatewayTargets,
             gatewayConfigVersion,
             gatewayConfigRevision,
@@ -705,12 +715,15 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             if (entry.embedUrl) this.assertUrl(entry.embedUrl, "embedUrl");
         }
         if (entry.entryType === "zone") {
-            if (!entry.pathPrefix) throw new BadRequestException("entryType=zone 时 pathPrefix 必填");
-            if (!PREFIX_RE.test(entry.pathPrefix)) {
-                throw new BadRequestException("pathPrefix 需为单段小写路径,如 /activity");
+            if (!entry.pathPattern) throw new BadRequestException("entryType=zone 时 pathPattern 必填");
+            if (!parseRoutePattern(entry.pathPattern)) {
+                throw new BadRequestException(
+                    `pathPattern 需为 / 开头的命名空间 pattern(静态段 / :param / 结尾 *,≤${ROUTE_PATTERN_MAX_LENGTH} 字),如 /blog/* 或 /products/:id`,
+                );
             }
-            if (RESERVED_PREFIXES.includes(entry.pathPrefix)) {
-                throw new BadRequestException(`pathPrefix ${entry.pathPrefix} 为主站保留路径`);
+            const reservedRoot = isReservedRootedPattern(entry.pathPattern);
+            if (reservedRoot) {
+                throw new BadRequestException(`pathPattern ${entry.pathPattern} 以壳保留路由 ${reservedRoot} 为根,注册被拒绝`);
             }
         }
         for (const f of ["healthPath", "metricsPath", "toolsPath"] as const) {

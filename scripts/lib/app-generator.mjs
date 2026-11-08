@@ -93,7 +93,7 @@ export function createApplication({key,scope,out,templateRoot,workspaceRoot,kit}
       cpSync(kitFile(kit,'LICENSE'),join(temporary,'LICENSE'));
     }
     writeFileSync(join(temporary,'server.mjs'),server);writeFileSync(join(temporary,'package.json'),JSON.stringify(pkg,null,2)+'\n');
-    const primary={key,name:key,baseUrl:'http://127.0.0.1:REPLACE_PORT',scope,entryType:'zone',pathPrefix:'/'+scope,enabled:true,healthPath:'/health',trustLevel:'third-party',grants:['auth:introspect','shell-config:read'],gatewayTargets:{page:{serviceKey:key,basePath:''},publicApi:{serviceKey:key,basePath:'/public'},internal:{serviceKey:key,basePath:''}}};
+    const primary={key,name:key,baseUrl:'http://127.0.0.1:REPLACE_PORT',scope,entryType:'zone',pathPattern:'/'+scope+'/*',enabled:true,healthPath:'/health',trustLevel:'third-party',grants:['auth:introspect','shell-config:read'],gatewayTargets:{page:{serviceKey:key,basePath:''},publicApi:{serviceKey:key,basePath:'/public'},internal:{serviceKey:key,basePath:''}}};
     const admin={key:key+'-admin',name:key+' administration',baseUrl:'http://127.0.0.1:REPLACE_PORT/manage',scope:scope+'-admin',entryType:'embed',embedUrl:'http://127.0.0.1:REPLACE_PORT/manage/',menuTitle:key,permCode:key+':'+(kit?'records':'notes')+':read',enabled:true,healthPath:'/health',trustLevel:'third-party',grants:[],gatewayTargets:{admin:{serviceKey:key,basePath:'/manage'}}};
     writeFileSync(join(temporary,'registration.json'),JSON.stringify({primary,admin},null,2)+'\n');
     writeFileSync(join(temporary,'mosaic-app.json'),JSON.stringify({key,scope,envPrefix:prefix,...(kit?{capability,sdkPackage:'@mosaic-base/'+key+'-sdk',privateNodeAssets:'/_mosaic/mf/node/'}:{})},null,2)+'\n');

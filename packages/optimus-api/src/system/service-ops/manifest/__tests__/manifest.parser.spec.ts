@@ -85,12 +85,12 @@ describe("6.1/6.2 平台裁决字段被忽略，且给出原因", () => {
 });
 
 describe("6.3 必须裁决的字段仍然进 declared（裁决不等于忽略）", () => {
-    // 这条容易写反:`pathPrefix: "/"` 要"进入裁决流程",不是"被忽略"。
+    // 这条容易写反:`pathPattern: "/"` 要"进入裁决流程",不是"被忽略"。
     // 忽略掉的话管理员根本不知道有人想抢根路径
-    it('pathPrefix "/" 被解析出来（交给上层裁决），不是丢掉', () => {
-        const m = ok({ ...base(), pathPrefix: "/" });
-        expect(m.declared.pathPrefix).toBe("/");
-        expect(m.ignored.find((i) => i.field === "pathPrefix")).toBeUndefined();
+    it('pathPattern "/" 被解析出来（交给上层裁决），不是丢掉', () => {
+        const m = ok({ ...base(), pathPattern: "/" });
+        expect(m.declared.pathPattern).toBe("/");
+        expect(m.ignored.find((i) => i.field === "pathPattern")).toBeUndefined();
     });
 
     it("entryType 同理——从 none 改 embed 等于自开后台入口，要裁决不是忽略", () => {

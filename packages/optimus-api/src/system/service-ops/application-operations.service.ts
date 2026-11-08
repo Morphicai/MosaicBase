@@ -74,7 +74,7 @@ export class ApplicationOperationsService {
                 configurationRevision: row.configurationRevision,
                 serviceId: row.id,
                 entryType: row.entryType,
-                pathPrefix: row.pathPrefix ?? null,
+                pathPattern: row.pathPattern ?? null,
                 scope: row.scope ?? null,
                 health: row.enabled === false
                     ? { state: "disabled" }

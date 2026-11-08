@@ -561,27 +561,27 @@ describe("listStatus:面板数据源", () => {
 
 describe("manifest 变更裁决", () => {
     it("路由前缀变化进入 pending,不直接改线上登记字段", async () => {
-        stubFetch(() => jsonOk(validManifest({ pathPrefix: "/new" })));
+        stubFetch(() => jsonOk(validManifest({ pathPattern: "/new" })));
         const repo = mkRepo([]);
         const row = mkRow({
-            pathPrefix: "/old",
-            manifest: { ...validManifest(), pathPrefix: "/old" },
+            pathPattern: "/old",
+            manifest: { ...validManifest(), pathPattern: "/old" },
             manifestFingerprint: "old-fingerprint",
         });
         await svc(repo, mkHistory()).fetchOne(row);
         const patch = repo.update.mock.calls[0][1];
-        expect(patch.pathPrefix).toBeUndefined();
-        expect(patch.manifestPending.pathPrefix).toBe("/new");
+        expect(patch.pathPattern).toBeUndefined();
+        expect(patch.manifestPending.pathPattern).toBe("/new");
         expect(patch.manifestPendingFields).toEqual([
-            expect.objectContaining({ field: "pathPrefix", from: "/old", to: "/new" }),
+            expect.objectContaining({ field: "pathPattern", from: "/old", to: "/new" }),
         ]);
     });
 
     it("批准 pending 后才把路由字段写入目录", async () => {
         const row = mkRow({
-            pathPrefix: "/old",
-            manifest: { ...validManifest(), pathPrefix: "/old" },
-            manifestPending: { ...validManifest(), pathPrefix: "/new" },
+            pathPattern: "/old",
+            manifest: { ...validManifest(), pathPattern: "/old" },
+            manifestPending: { ...validManifest(), pathPattern: "/new" },
             manifestPendingFingerprint: "f".repeat(64),
         });
         const repo: any = {
@@ -592,7 +592,7 @@ describe("manifest 变更裁决", () => {
         const result = await svc(repo, history).approvePending("partner-service", {expectedServiceId:row.id,expectedRevision:row.configurationRevision,expectedFingerprint:row.manifestPendingFingerprint});
         expect(result.approved).toBe(true);
         expect(repo.update.mock.calls[0][1]).toEqual(expect.objectContaining({
-            pathPrefix: "/new",
+            pathPattern: "/new",
             manifestPending: null,
         }));
         expect(history.update).toHaveBeenCalledWith(

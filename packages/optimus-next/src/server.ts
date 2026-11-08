@@ -1,6 +1,7 @@
 import { createServer, request as httpRequest, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { pipeline } from 'node:stream';
+import { findBestRouteMatch, parseRoutePattern, type RouteEntryLike } from '@mosaic-base/common';
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
 export interface PortalOptions {
@@ -44,14 +45,17 @@ export function proxyHttp(req: IncomingMessage, res: ServerResponse, origin: str
 /** No pages, locale rules, layout or React dependency in the ingress. */
 export function createPortal(options: PortalOptions) {
   const api = new URL(options.apiBaseUrl), fetcher = options.fetch || fetch;
-  let zones: Array<{ pathPrefix: string }> = [], checkedAt = 0, pending: Promise<void> | undefined;
+  let zones: RouteEntryLike[] = [], checkedAt = 0, pending: Promise<void> | undefined;
   async function routes() {
     if (Date.now() - checkedAt < (options.zoneTtlMs ?? 60_000)) return zones;
     pending ??= (async () => {
       const response = await fetcher(`${options.apiBaseUrl.replace(/\/$/, '')}/public/zone-routes`, { headers: options.directoryHeaders, credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(3000) });
       const body = await response.json();
       if (!response.ok || body?.code !== 200 || !Array.isArray(body.data)) throw new Error('Zone directory unavailable');
-      zones = body.data.filter((row: any) => typeof row.pathPrefix === 'string' && /^\/[a-z][a-z0-9-]*$/.test(row.pathPrefix));
+      // 只收合法 pattern 行;匹配与优先级走共享引擎(与注册校验、管理台试配同一实现)
+      zones = body.data
+        .filter((row: any) => typeof row?.pathPattern === 'string' && parseRoutePattern(row.pathPattern) !== null)
+        .map((row: any) => ({ key: String(row.key), pathPattern: String(row.pathPattern) }));
       checkedAt = Date.now();
     })().catch(() => {}).finally(() => { pending = undefined; });
     await pending; return zones;
@@ -72,7 +76,9 @@ export function createPortal(options: PortalOptions) {
         } catch { /* No new identity is asserted; the application verifies the unchanged Cookie. */ }
         res.setHeader('Cache-Control', 'private, no-store');
       }
-      if (!asset && (await routes()).some(zone => path === zone.pathPrefix || path.startsWith(zone.pathPrefix + '/') || path.startsWith(zone.pathPrefix + '-static/'))) {
+      // 命名空间分发:壳保留路由(/api /auth /embed /profile)永不被注册 pattern 抢占;
+      // 未命中落壳(siteUrl/render)。pattern 语义与优先级见 @mosaic-base/common 的 route-pattern。
+      if (!asset && findBestRouteMatch(path, await routes())) {
         proxyHttp(req, res, api.origin); return;
       }
       if (options.siteUrl) { proxyHttp(req, res, options.siteUrl); return; }

@@ -71,7 +71,7 @@ const manifest = (admin) => ({
               menuTitle: "Notes",
               permCode: `${serviceKey}:notes:read`,
           }
-        : { pathPrefix: `/${scope}` }),
+        : { pathPattern: `/${scope}/*` }),
     healthPath: "/health",
     metricsPath: "/metrics-lite",
     permissions: {

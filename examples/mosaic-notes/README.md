@@ -29,7 +29,7 @@ The current registry has one entry type per row. Register the public Zone and it
 ```json
 {
   "key":"mosaic-notes","name":"Mosaic Notes","baseUrl":"http://127.0.0.1:8186",
-  "scope":"notes","entryType":"zone","pathPrefix":"/notes","enabled":true,
+  "scope":"notes","entryType":"zone","pathPattern":"/notes/*","enabled":true,
   "healthPath":"/health","trustLevel":"third-party","grants":["auth:introspect","shell-config:read"],
   "gatewayTargets":{
     "page":{"serviceKey":"mosaic-notes","basePath":""},

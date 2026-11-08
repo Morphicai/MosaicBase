@@ -91,7 +91,7 @@ try {
     });
   });
   await new Promise(resolve => zone.listen(0, '127.0.0.1', resolve));
-  const zoneConfig = { key: 'site-zone', name: 'Routing-only fixture', baseUrl: `http://127.0.0.1:${zone.address().port}`, entryType: 'zone', scope: 'site-zone', pathPrefix: '/site-zone',
+  const zoneConfig = { key: 'site-zone', name: 'Routing-only fixture', baseUrl: `http://127.0.0.1:${zone.address().port}`, entryType: 'zone', scope: 'site-zone', pathPattern: '/site-zone/*',
     gatewayTargets: { page: { serviceKey: 'site-zone', basePath: '/site-zone' } }, enabled: true };
   const zoneConfiguration = await api('system/services', { method: 'POST', body: zoneConfig });
   let siteState = await api('site'); const site = siteState.config; site.publicUrl = origin; site.copy['en-US'].name = 'Mosaic reference v1'; site.copy['zh-CN'].name = '马赛克参考站';

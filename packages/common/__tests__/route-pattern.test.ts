@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+    parseRoutePattern,
+    matchRoutePattern,
+    compareRouteSpecificity,
+    findBestRouteMatch,
+    simulateRouteMatch,
+    routePatternsOverlap,
+    matchShellReservedRoute,
+    isReservedRootedPattern,
+} from "../utils/route-pattern";
+
+const parse = (raw: string) => {
+    const parsed = parseRoutePattern(raw);
+    assert.ok(parsed, `pattern 应可解析: ${raw}`);
+    return parsed!;
+};
+
+test("语法:静态/参数/通配/根可解析,非法形态拒绝", () => {
+    assert.equal(parseRoutePattern("/blog")?.shape, "/blog");
+    assert.equal(parseRoutePattern("/products/:id")?.shape, "/products/:p1");
+    assert.equal(parse("/blog/*").segments[1].kind, "wildcard");
+    assert.equal(parse("/").segments.length, 0);
+    assert.equal(parseRoutePattern("/blog/*/x"), null); // 通配非结尾
+    assert.equal(parseRoutePattern("/Blog"), null); // 大写
+    assert.equal(parseRoutePattern("blog"), null); // 无前导斜杠
+    assert.equal(parseRoutePattern("/blog/"), null); // 尾斜杠不收
+    assert.equal(parseRoutePattern("/a//b"), null); // 空段
+    assert.equal(parseRoutePattern(`/${"x".repeat(201)}`), null); // 超长
+});
+
+test("形状归一:参数名不参与唯一性", () => {
+    assert.equal(parse("/:locale/blog/*").shape, parse("/:lang/blog/*").shape);
+    assert.notEqual(parse("/:a/x").shape, parse("/:a/y").shape);
+});
+
+test("资产伴生:通配命名空间得 /*-static/*,精确条目无伴生", () => {
+    assert.equal(parse("/blog/*").assetCompanion, "/blog-static/*");
+    assert.equal(parse("/:locale/blog/*").assetCompanion, "/:locale/blog-static/*");
+    assert.equal(parse("/blog").assetCompanion, null);
+    assert.equal(parse("/*").assetCompanion, null);
+});
+
+test("匹配:通配零段或更多,参数单段,静态逐字", () => {
+    const namespace = parse("/blog/*");
+    assert.ok(matchRoutePattern(namespace, "/blog"));
+    assert.ok(matchRoutePattern(namespace, "/blog/a/b"));
+    assert.ok(!matchRoutePattern(namespace, "/blogx"));
+    assert.ok(matchRoutePattern(parse("/products/:id"), "/products/42"));
+    assert.ok(!matchRoutePattern(parse("/products/:id"), "/products/42/x"));
+    assert.ok(matchRoutePattern(parse("/"), "/"));
+    assert.ok(matchRoutePattern(parse("/*"), "/anything/deep"));
+});
+
+test("优先级:静态 > 参数 > 通配,精确压过同形 /* 扩展", () => {
+    assert.ok(compareRouteSpecificity(parse("/blog/new"), parse("/blog/:slug")) > 0);
+    assert.ok(compareRouteSpecificity(parse("/blog/:slug"), parse("/blog/*")) > 0);
+    assert.ok(compareRouteSpecificity(parse("/blog/*"), parse("/*")) > 0);
+    assert.ok(compareRouteSpecificity(parse("/blog"), parse("/blog/*")) > 0);
+    assert.ok(compareRouteSpecificity(parse("/blog/:slug/comments"), parse("/blog/:slug/*")) > 0);
+});
+
+test("spec 场景:具体度裁决", () => {
+    const entries = [
+        { key: "ns", pathPattern: "/blog/*" },
+        { key: "slug", pathPattern: "/blog/:slug" },
+        { key: "fresh", pathPattern: "/blog/new" },
+    ];
+    assert.equal(findBestRouteMatch("/blog/new", entries)?.key, "fresh");
+    assert.equal(findBestRouteMatch("/blog/abc", entries)?.key, "slug");
+    assert.equal(findBestRouteMatch("/blog/a/b", entries)?.key, "ns");
+});
+
+test("spec 场景:通配不吞具体条目与保留路由", () => {
+    const entries = [
+        { key: "fallback", pathPattern: "/*" },
+        { key: "docs", pathPattern: "/docs/*" },
+    ];
+    assert.equal(findBestRouteMatch("/docs/x", entries)?.key, "docs");
+    assert.equal(findBestRouteMatch("/auth/callback", entries), null); // 保留路由压过 /*
+    assert.equal(findBestRouteMatch("/profile", entries), null);
+    assert.equal(findBestRouteMatch("/whatever", entries)?.key, "fallback");
+});
+
+test("spec 场景:组合达成默认目标", () => {
+    const entries = [
+        { key: "custom", pathPattern: "/*" },
+        { key: "docs", pathPattern: "/docs/*" },
+    ];
+    assert.equal(findBestRouteMatch("/docs/guide", entries)?.key, "docs");
+    assert.equal(findBestRouteMatch("/pricing", entries)?.key, "custom");
+    assert.equal(findBestRouteMatch("/", entries)?.key, "custom"); // 无 home 精确条目时 /* 兜住根
+    assert.equal(findBestRouteMatch("/", [{ key: "home", pathPattern: "/" }, ...entries])?.key, "home"); // home 精确条目胜出
+});
+
+test("保留路由清单:段边界前缀,注册侧拒绝保留根", () => {
+    assert.equal(matchShellReservedRoute("/auth/callback"), "/auth");
+    assert.equal(matchShellReservedRoute("/api/x"), "/api");
+    assert.equal(matchShellReservedRoute("/authx"), null);
+    assert.equal(isReservedRootedPattern("/profile"), "/profile");
+    assert.equal(isReservedRootedPattern("/auth/*"), "/auth");
+    assert.equal(isReservedRootedPattern("/*"), null);
+    assert.equal(isReservedRootedPattern("/:id"), null);
+});
+
+test("资产伴生在分发中生效", () => {
+    const entries = [{ key: "blog", pathPattern: "/blog/*" }];
+    assert.equal(findBestRouteMatch("/blog-static/logo.png", entries)?.key, "blog");
+    assert.equal(findBestRouteMatch("/blog-static/logo.png", entries)?.viaAsset, true);
+});
+
+test("试配:命中链与分发一致,保留路由标注", () => {
+    const entries = [
+        { key: "fallback", pathPattern: "/*" },
+        { key: "docs", pathPattern: "/docs/*" },
+    ];
+    const chain = simulateRouteMatch("/docs/x", entries);
+    assert.equal(chain.matchedKey, "docs");
+    assert.equal(chain.considered.length, 2);
+    assert.ok(chain.considered.some((item) => item.key === "fallback" && item.shadowed));
+    const reserved = simulateRouteMatch("/auth/callback", entries);
+    assert.equal(reserved.reserved, "/auth");
+    assert.equal(reserved.matchedKey, null);
+});
+
+test("遮蔽判定:结构化重叠", () => {
+    assert.ok(routePatternsOverlap("/blog", "/blog/*"));
+    assert.ok(routePatternsOverlap("/blog/new", "/blog/:slug"));
+    assert.ok(routePatternsOverlap("/*", "/docs/*"));
+    assert.ok(routePatternsOverlap("/:locale/blog/*", "/zh/blog/*"));
+    assert.ok(!routePatternsOverlap("/blog", "/blog/:slug"));
+    assert.ok(!routePatternsOverlap("/blog/a", "/blog/b"));
+    assert.ok(!routePatternsOverlap("/blog/:x", "/blog/a/b"));
+});

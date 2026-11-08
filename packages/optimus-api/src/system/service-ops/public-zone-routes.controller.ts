@@ -6,8 +6,8 @@ import { ResultData } from "../../shared/utils/result";
 import { ServiceRegistryService } from "./service-registry.service";
 
 /**
- * zone 路由表的内部读口:主 zone(optimus-next)按 TTL 拉取可用 scope 的页面前缀。
- * 只返回 key/pathPrefix，不返回 target 地址；页面实际请求仍必须重新经过 Gateway。
+ * zone 路由表的内部读口:主 zone(optimus-next)按 TTL 拉取可用 scope 的页面命名空间 pattern。
+ * 只返回 key/pathPattern，不返回 target 地址；页面实际请求仍必须重新经过 Gateway。
  * 匿名不代表公网开放，生产入口只允许 Internal Plane/内网基础设施访问。
  */
 const READ_LIMIT_PER_MINUTE = 30;

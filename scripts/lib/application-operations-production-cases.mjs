@@ -51,7 +51,7 @@ export async function runApplicationOperationsProductionCases({ browser, origin,
   });
 
   await check('production multiple entries of one application stay independent; disabling one leaves the others ready', async () => {
-    await request('services', 'POST', { key: zoneKey, name: 'Ops zone', baseUrl: 'http://portal:8086', healthPath: '/api/health', entryType: 'zone', scope: zoneScope, pathPrefix: '/' + zoneScope });
+    await request('services', 'POST', { key: zoneKey, name: 'Ops zone', baseUrl: 'http://portal:8086', healthPath: '/api/health', entryType: 'zone', scope: zoneScope, pathPattern: '/' + zoneScope + '/*' });
     const app = await request('federation/applications/' + appId);
     await request('federation/applications/' + appId, 'PUT', { name: app.name, enabled: true, ownerServiceKey: ownerKey, entryServiceKeys: [entryKey, zoneKey], expectedRevision: app.rowRevision, browser: app.browser, node: null });
     let operations = await request('service-applications/' + appId + '/operations');
@@ -59,7 +59,7 @@ export async function runApplicationOperationsProductionCases({ browser, origin,
     assert.equal(operations.services.find((service) => service.key === zoneKey).configuration, 'ready');
 
     const zone = (await request('services')).find((row) => row.key === zoneKey);
-    await request('services/' + zoneKey, 'PUT', { name: zone.name, baseUrl: zone.baseUrl, healthPath: zone.healthPath, entryType: 'zone', scope: zoneScope, pathPrefix: '/' + zoneScope, enabled: false, expectedServiceId: zone.id, expectedRevision: zone.configurationRevision });
+    await request('services/' + zoneKey, 'PUT', { name: zone.name, baseUrl: zone.baseUrl, healthPath: zone.healthPath, entryType: 'zone', scope: zoneScope, pathPattern: '/' + zoneScope + '/*', enabled: false, expectedServiceId: zone.id, expectedRevision: zone.configurationRevision });
     operations = await request('service-applications/' + appId + '/operations');
     const byKey = new Map(operations.services.map((service) => [service.key, service.configuration]));
     assert.equal(byKey.get(zoneKey), 'disabled');

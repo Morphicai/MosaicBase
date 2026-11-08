@@ -20,6 +20,7 @@
     "@harness-fe/runtime": "^4.5.2",
     "@mosaic-base/auth-provider-contract": "workspace:*",
     "@mosaic-base/brand": "workspace:*",
+    "@mosaic-base/common": "workspace:*",
     "@mosaic-base/permission": "workspace:*",
     "@mosaic-base/site-contract": "workspace:*",
     "@tiptap/extension-image": "^3.31.4",

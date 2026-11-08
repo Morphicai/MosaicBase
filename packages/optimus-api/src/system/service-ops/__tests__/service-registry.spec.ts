@@ -154,56 +154,73 @@ describe("ServiceRegistryService 校验", () => {
 describe("ServiceRegistryService zone 校验", () => {
     const ok = { name: "Z", baseUrl: "http://z:1" };
 
-    it("zone 必填 pathPrefix,且需为单段小写路径", async () => {
+    it("zone 必填 pathPattern,且需为合法命名空间 pattern", async () => {
         const s = svc();
         await expect(s.upsert("z", { ...ok, entryType: "zone" } as any, "u", { expectedRevision: 0 })).rejects.toThrow(BadRequestException);
-        await expect(s.upsert("z", { ...ok, entryType: "zone", pathPrefix: "/a/b" } as any, "u", { expectedRevision: 0 })).rejects.toThrow(
-            BadRequestException,
-        );
-        await expect(s.upsert("z", { ...ok, entryType: "zone", pathPrefix: "activity" } as any, "u", { expectedRevision: 0 })).rejects.toThrow(
-            BadRequestException,
-        );
-    });
-
-    it("主站保留路径不可登记为 zone 前缀", async () => {
-        const s = svc();
-        for (const p of ["/api", "/auth", "/embed"]) {
-            await expect(s.upsert("z", { ...ok, entryType: "zone", pathPrefix: p } as any, "u", { expectedRevision: 0 })).rejects.toThrow(
-                /保留/,
+        for (const p of ["blog", "/Blog", "/blog/*/x", "/blog/", "/a//b"]) {
+            await expect(s.upsert("z", { ...ok, entryType: "zone", pathPattern: p } as any, "u", { expectedRevision: 0 })).rejects.toThrow(
+                BadRequestException,
+            );
+        }
+        // 多段、参数与结尾通配都是合法 pattern(spec: 语法子集);形状互不相同
+        for (const p of ["/a/b", "/blog/*", "/products/:id", "/:locale/blog/*", "/"]) {
+            const key = `z${p.replace(/\W+/g, "") || "root"}`;
+            await expect(s.upsert(key, { ...ok, entryType: "zone", pathPattern: p } as any, "u", { expectedRevision: 0 })).resolves.toHaveProperty(
+                "configurationRevision",
             );
         }
     });
 
-    it("pathPrefix 全域唯一,撞车报被谁占用", async () => {
+    it("壳保留路由不可登记为根;通配与参数 pattern 不特殊、可注册", async () => {
+        const s = svc();
+        for (const p of ["/api", "/auth", "/embed", "/profile", "/auth/*", "/api/foo"]) {
+            await expect(s.upsert("z", { ...ok, entryType: "zone", pathPattern: p } as any, "u", { expectedRevision: 0 })).rejects.toThrow(
+                /保留/,
+            );
+        }
+        for (const p of ["/*", "/:id"]) {
+            const key = `w${p.replace(/\W+/g, "")}`;
+            await expect(s.upsert(key, { ...ok, entryType: "zone", pathPattern: p } as any, "u", { expectedRevision: 0 })).resolves.toHaveProperty(
+                "configurationRevision",
+            );
+        }
+    });
+
+    it("pathPattern 全域唯一(含同形拒绝),撞车报被谁占用", async () => {
         const taken = [
-            { key: "other", sortOrder: 0, name: "O", baseUrl: "http://o", entryType: "zone", pathPrefix: "/activity" },
+            { key: "other", sortOrder: 0, name: "O", baseUrl: "http://o", entryType: "zone", pathPattern: "/activity/*" },
+            { key: "shaped", sortOrder: 1, name: "S", baseUrl: "http://s", entryType: "zone", pathPattern: "/:a/x/*" },
         ];
         const repo = mkRepo(taken), s = svc(repo);
-        await expect(s.upsert("z", { ...ok, entryType: "zone", pathPrefix: "/activity" } as any, "u", { expectedRevision: 0 })).rejects.toThrow(
+        await expect(s.upsert("z", { ...ok, entryType: "zone", pathPattern: "/activity/*" } as any, "u", { expectedRevision: 0 })).rejects.toThrow(
             /other/,
+        );
+        // 同形状(参数仅按位置计)是同一请求集合,同样拒绝
+        await expect(s.upsert("z", { ...ok, entryType: "zone", pathPattern: "/:b/x/*" } as any, "u", { expectedRevision: 0 })).rejects.toThrow(
+            /shaped/,
         );
         // 同 key 更新自己不算撞车
         await expect(
-            s.upsert("other", { ...ok, entryType: "zone", pathPrefix: "/activity" } as any, "u", repo.baseline("other")),
+            s.upsert("other", { ...ok, entryType: "zone", pathPattern: "/activity/*" } as any, "u", repo.baseline("other")),
         ).resolves.toHaveProperty("configurationRevision");
     });
 
     it("listZoneRoutes 只出 enabled 的 zone 条目", async () => {
         const mixed = [
-            { key: "z1", sortOrder: 0, name: "Z1", baseUrl: "http://z1", entryType: "zone", pathPrefix: "/activity" },
+            { key: "z1", sortOrder: 0, name: "Z1", baseUrl: "http://z1", entryType: "zone", pathPattern: "/activity/*" },
             {
                 key: "z2",
                 sortOrder: 1,
                 name: "Z2",
                 baseUrl: "http://z2",
                 entryType: "zone",
-                pathPrefix: "/blog",
+                pathPattern: "/blog/*",
                 enabled: false,
             },
             { key: "e1", sortOrder: 2, name: "E1", baseUrl: "http://e1", entryType: "embed", embedUrl: "http://e1" },
         ];
         const out = await svc(mkRepo(mixed)).listZoneRoutes();
-        expect(out).toEqual([{ key: "z1", pathPrefix: "/activity" }]);
+        expect(out).toEqual([{ key: "z1", pathPattern: "/activity/*" }]);
     });
 });
 
@@ -720,14 +737,14 @@ describe("ServiceRegistryService upsert() 部分字段更新不清空既有值",
         );
     });
 
-    it("省略 entryType 更新一个已是 zone 的行,pathPrefix 冲突检查仍然生效", async () => {
+    it("省略 entryType 更新一个已是 zone 的行,pathPattern 冲突检查仍然生效", async () => {
         const zoneRow = {
             key: "z1",
             sortOrder: 0,
             name: "Z1",
             baseUrl: "http://z1",
             entryType: "zone",
-            pathPrefix: "/activity",
+            pathPattern: "/activity",
         };
         const clashRow = {
             key: "z2",
@@ -735,13 +752,13 @@ describe("ServiceRegistryService upsert() 部分字段更新不清空既有值",
             name: "Z2",
             baseUrl: "http://z2",
             entryType: "zone",
-            pathPrefix: "/other",
+            pathPattern: "/other",
         };
         const repo = mkRepo([{ ...zoneRow }, { ...clashRow }]);
-        // 省略 entryType,但现有行本来就是 zone,resolvedPathPrefix 取 existing 的 "/activity"
+        // 省略 entryType,但现有行本来就是 zone,resolvedPathPattern 取 existing 的 "/activity"
         // 不会撞上 clashRow 的 "/other",应正常写入成功
         await expect(svc(repo).upsert("z1", { name: "Z1", baseUrl: "http://z1" }, "admin", repo.baseline("z1"))).resolves.toHaveProperty("configurationRevision");
-        expect(repo.mutation).toHaveBeenCalledWith(expect.objectContaining({ entryType: "zone", pathPrefix: "/activity" }));
+        expect(repo.mutation).toHaveBeenCalledWith(expect.objectContaining({ entryType: "zone", pathPattern: "/activity" }));
     });
 });
 

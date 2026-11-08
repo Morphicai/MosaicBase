@@ -57,7 +57,7 @@ describe("application operations on isolated migrated SQLite", () => {
     });
 
     it("Gateway impact follows explicit owner/targets; an independent same-URL entry remains available", async () => {
-        const created=await registry.upsert("ops-owner", { ...entry, scope: "ops-pages", entryType: "zone", pathPrefix: "/ops-pages" }, "fixture",{expectedRevision:0});
+        const created=await registry.upsert("ops-owner", { ...entry, scope: "ops-pages", entryType: "zone", pathPattern: "/ops-pages" }, "fixture",{expectedRevision:0});
         await registry.upsert("ops-managed", { ...entry, scope: "ops-management", entryType: "embed", gatewayTargets: { admin: { serviceKey: "ops-owner" } } }, "fixture",{expectedRevision:0});
         await registry.upsert("ops-independent", { ...entry, scope: "ops-separate", entryType: "embed" }, "fixture",{expectedRevision:0});
         expect((await registry.resolveGatewayTarget("ops-management", "admin"))?.serviceKey).toBe("ops-owner");
@@ -138,7 +138,7 @@ describe("application operations on isolated migrated SQLite", () => {
         });
         const owner = await registry.upsert(
             "ops-owner",
-            { ...entry, scope: "ops-pages", entryType: "zone", pathPrefix: "/ops-pages" },
+            { ...entry, scope: "ops-pages", entryType: "zone", pathPattern: "/ops-pages" },
             "fixture",
             { expectedRevision: 0 },
         );

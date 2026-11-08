@@ -25,7 +25,7 @@ INSERT IGNORE INTO `op_sys_role_menu` (`id`, `role_id`, `permission_code`) VALUE
 -- 服务目录专表:探测/动态菜单/Agent 工具/zone 路由四个消费者的唯一事实源。
 -- 曾复用字典集合行,但字典页(DataCollections 权限)一个删除就能端掉整个目录——
 -- 基础设施数据与业务数据物理隔离,本表只有 ServiceOps 门后的接口能写。
--- path_prefix 唯一索引兜底 zone 前缀撞车(MySQL 多个 NULL 不冲突)
+-- path_pattern 唯一索引兜底 zone 命名空间撞车(MySQL 多个 NULL 不冲突)
 -- ----------------------------
 CREATE TABLE IF NOT EXISTS `op_sys_service_registry` (
   `id` int NOT NULL AUTO_INCREMENT,
@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS `op_sys_service_registry` (
   `menu_icon` varchar(50) DEFAULT NULL,
   `perm_code` varchar(50) DEFAULT NULL,
   `perm_codes` json DEFAULT NULL COMMENT '应用入口可见权限码数组,任一命中即可',
-  `path_prefix` varchar(50) DEFAULT NULL COMMENT 'zone 专用 URL 前缀,全域唯一',
+  `path_pattern` varchar(200) DEFAULT NULL COMMENT 'zone 专用页面命名空间 pattern(静态段/:param/结尾 *),全域唯一',
   `api_path_prefixes` json DEFAULT NULL COMMENT '已废弃，历史迁移列；Gateway 使用 scope + gateway_targets',
   `gateway_targets` json DEFAULT NULL COMMENT 'Gateway Plane 到目标服务/本地挂载前缀的映射',
   `gateway_config_version` int NOT NULL DEFAULT 1 COMMENT 'scope/target 配置版本，由平台递增',
@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS `op_sys_service_registry` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_key` (`key`),
-  UNIQUE KEY `uk_path_prefix` (`path_prefix`)
+  UNIQUE KEY `uk_path_pattern` (`path_pattern`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='服务目录(基础设施,勿手工删改)';
 
 -- ----------------------------
@@ -109,7 +109,7 @@ SET @first_party_grants = JSON_ARRAY(
   'cache:read', 'cache:write', 'order:create'
 );
 INSERT IGNORE INTO `op_sys_service_registry`
-  (`key`, `scope`, `name`, `base_url`, `health_path`, `metrics_path`, `tools_path`, `enabled`, `entry_type`, `embed_url`, `menu_title`, `menu_icon`, `perm_code`, `perm_codes`, `path_prefix`, `api_path_prefixes`, `gateway_targets`, `trust_level`, `grants`, `sort_order`) VALUES
+  (`key`, `scope`, `name`, `base_url`, `health_path`, `metrics_path`, `tools_path`, `enabled`, `entry_type`, `embed_url`, `menu_title`, `menu_icon`, `perm_code`, `perm_codes`, `path_pattern`, `api_path_prefixes`, `gateway_targets`, `trust_level`, `grants`, `sort_order`) VALUES
   ('optimus-api', NULL, 'Platform API (optimus-api)', 'http://localhost:8084/api', '/health', '/metrics-lite', '/system/agent/tools', 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 0),
   ('agent-service', NULL, 'Agent service (agent-service)', 'http://localhost:8088', '/health', '/metrics-lite', NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 10),
   ('optimus-ui', NULL, 'Legacy administration (optimus-ui)', 'http://localhost:8082', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 20),

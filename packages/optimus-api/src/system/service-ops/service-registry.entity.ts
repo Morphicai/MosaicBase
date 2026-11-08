@@ -6,7 +6,7 @@ import { ServiceTrustLevel } from "./service-trust.constants";
  * 持 DataCollections 权限的人在数据集合页一个删除就能把整个服务目录端掉,
  * zone 路由/动态菜单/agent 工具发现全部失联。基础设施数据必须物理隔离:
  * 这张表只有 ServiceOps 门后的接口能碰,字典侧的任何操作都够不着它。
- * 字段列化而非 JSON 包:pathPrefix 的唯一性下沉到 DB 兜底,应用层校验挂了也撞不进来。
+ * 字段列化而非 JSON 包:pathPattern 的唯一性下沉到 DB 兜底,应用层校验挂了也撞不进来。
  */
 @Entity("op_sys_service_registry")
 export class ServiceRegistryEntity {
@@ -64,10 +64,10 @@ export class ServiceRegistryEntity {
     @Column({ name: "perm_codes", type: "simple-json", nullable: true })
     permCodes: string[] | null;
 
-    /** zone 专用 URL 前缀(页面路由)。DB 唯一索引兜底(MySQL 下多个 NULL 不冲突,非 zone 条目留空) */
+    /** zone 专用页面命名空间 pattern(静态段/:param/结尾 *)。DB 唯一索引兜底(MySQL 下多个 NULL 不冲突,非 zone 条目留空) */
     @Index({ unique: true })
-    @Column({ name: "path_prefix", length: 50, nullable: true })
-    pathPrefix: string | null;
+    @Column({ name: "path_pattern", length: 200, nullable: true })
+    pathPattern: string | null;
 
     /**
      * 已废弃的迁移列。历史数据保留以便回滚审计，但运行时不再读取或写入；

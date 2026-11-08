@@ -36,6 +36,7 @@ import { Badge } from "@/components/ui/badge";
 import zhMessages from "@/lib/messages/zh-CN.json";
 import enMessages from "@/lib/messages/en-US.json";
 import type { ServiceEntry, ServiceWorkspace } from "@/lib/service-management";
+import { parseRoutePattern, isReservedRootedPattern, routePatternsOverlap, simulateRouteMatch } from "@mosaic-base/common";
 const lines = (text: string) =>
     text
         .split(/[\n,]/)
@@ -67,7 +68,7 @@ const editable = (s: ServiceEntry) =>
             "enabled",
             "entryType",
             "embedUrl",
-            "pathPrefix",
+            "pathPattern",
             "parentKey",
             "menuTitle",
             "menuIcon",
@@ -103,6 +104,7 @@ export function ServicesManager({
             "saved" | "done" | "discovered" | "rollbackUnavailable" | null
         >(null);
     const [pollError, setPollError] = useState(false);
+    const [probePath, setProbePath] = useState("");
     const busyRef = useRef(false),
         generationRef = useRef(0);
     const [confirmation, setConfirmation] = useState<{
@@ -426,7 +428,7 @@ export function ServicesManager({
                                                     <span className="block text-xs text-muted-foreground">
                                                         {row.menuTitle ||
                                                             row.parentKey ||
-                                                            row.pathPrefix}
+                                                            row.pathPattern}
                                                     </span>
                                                 </TableCell>
                                                 <TableCell>
@@ -1007,8 +1009,149 @@ export function ServicesManager({
                                     </Select>
                                     {draft.data.entryType === "embed" &&
                                         textField("embedUrl", t.adminEntryUrl)}
-                                    {draft.data.entryType === "zone" &&
-                                        textField("pathPrefix", t.pagePrefix)}
+                                    {draft.data.entryType === "zone" && (
+                                        <div className="space-y-2">
+                                            {textField("pathPattern", t.pagePrefix)}
+                                            <p className="text-xs text-muted-foreground">
+                                                {t.patternHint}
+                                            </p>
+                                            {(() => {
+                                                const pattern =
+                                                    draft.data.pathPattern?.trim() ||
+                                                    "";
+                                                if (!pattern) return null;
+                                                const invalid =
+                                                    !parseRoutePattern(pattern);
+                                                const reservedRoot =
+                                                    isReservedRootedPattern(
+                                                        pattern,
+                                                    );
+                                                const shadowed =
+                                                    data.entries.filter(
+                                                        (row) =>
+                                                            row.key !==
+                                                                draft.data
+                                                                    .key &&
+                                                            row.pathPattern &&
+                                                            routePatternsOverlap(
+                                                                pattern,
+                                                                row.pathPattern,
+                                                            ),
+                                                    );
+                                                return (
+                                                    <>
+                                                        {invalid && (
+                                                            <p className="text-xs text-destructive">
+                                                                {
+                                                                    t.patternHint
+                                                                }
+                                                            </p>
+                                                        )}
+                                                        {reservedRoot && (
+                                                            <p className="text-xs text-destructive">
+                                                                {
+                                                                    t.patternReserved
+                                                                }{" "}
+                                                                {reservedRoot}
+                                                            </p>
+                                                        )}
+                                                        {shadowed.length >
+                                                            0 && (
+                                                            <p className="text-xs text-amber-600">
+                                                                {
+                                                                    t.shadowWarning
+                                                                }{" "}
+                                                                {shadowed
+                                                                    .map(
+                                                                        (
+                                                                            row,
+                                                                        ) =>
+                                                                            `${row.key}(${row.pathPattern})`,
+                                                                    )
+                                                                    .join(
+                                                                        ", ",
+                                                                    )}
+                                                            </p>
+                                                        )}
+                                                    </>
+                                                );
+                                            })()}
+                                            <div className="space-y-1">
+                                                <Input
+                                                    disabled={busy}
+                                                    aria-label={t.routeProbe}
+                                                    placeholder={t.routeProbe}
+                                                    value={probePath}
+                                                    onChange={(e) =>
+                                                        setProbePath(
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                />
+                                                {probePath
+                                                    .trim()
+                                                    .startsWith("/") && (
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {(() => {
+                                                            const simulation =
+                                                                simulateRouteMatch(
+                                                                    probePath.trim(),
+                                                                    [
+                                                                        ...data.entries
+                                                                            .filter(
+                                                                                (
+                                                                                    row,
+                                                                                ) =>
+                                                                                    row.key !==
+                                                                                    draft
+                                                                                        .data
+                                                                                        .key,
+                                                                            )
+                                                                            .map(
+                                                                                (
+                                                                                    row,
+                                                                                ) =>
+                                                                                    ({
+                                                                                        key: row.key,
+                                                                                        pathPattern:
+                                                                                            row.pathPattern ??
+                                                                                            "",
+                                                                                    }),
+                                                                            ),
+                                                                        {
+                                                                            key:
+                                                                                draft
+                                                                                    .data
+                                                                                    .key ||
+                                                                                "(draft)",
+                                                                            pathPattern:
+                                                                                draft
+                                                                                    .data
+                                                                                    .pathPattern ??
+                                                                                "",
+                                                                        },
+                                                                    ].filter(
+                                                                        (
+                                                                            row,
+                                                                        ) =>
+                                                                            row.pathPattern,
+                                                                    ),
+                                                                );
+                                                            if (
+                                                                simulation.reserved
+                                                            )
+                                                                return `${t.probeReserved}: ${simulation.reserved}`;
+                                                            if (
+                                                                !simulation.matchedKey
+                                                            )
+                                                                return t.probeNone;
+                                                            return `${t.probeMatched}: ${simulation.matchedKey}(${simulation.matchedPattern}${simulation.viaAsset ? " -static" : ""})`;
+                                                        })()}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
                                     <Label>{t.codeTrust}</Label>
                                     <Select
                                         disabled={busy}

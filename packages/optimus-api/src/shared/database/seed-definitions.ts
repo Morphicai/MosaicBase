@@ -570,7 +570,7 @@ export interface ServiceRegistrySeedRow {
     menuIcon: string | null;
     permCode: string | null;
     permCodes: string[] | null;
-    pathPrefix: string | null;
+    pathPattern: string | null;
     gatewayTargets: Record<string, { serviceKey: string; basePath?: string }> | null;
     trustLevel: "first-party" | "second-party" | "third-party";
     grants: string[] | null;
@@ -608,7 +608,7 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
             menuIcon: null,
             permCode: null,
             permCodes: null,
-            pathPrefix: null,
+            pathPattern: null,
             gatewayTargets: null,
             trustLevel: "first-party",
             grants: FIRST_PARTY_GRANTS,
@@ -631,7 +631,7 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
             menuIcon: null,
             permCode: null,
             permCodes: null,
-            pathPrefix: null,
+            pathPattern: null,
             gatewayTargets: null,
             trustLevel: "first-party",
             grants: FIRST_PARTY_GRANTS,
@@ -652,7 +652,7 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
             menuIcon: null,
             permCode: null,
             permCodes: null,
-            pathPrefix: null,
+            pathPattern: null,
             gatewayTargets: null,
             trustLevel: "first-party",
             grants: FIRST_PARTY_GRANTS,
@@ -673,7 +673,7 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
             menuIcon: null,
             permCode: null,
             permCodes: null,
-            pathPrefix: null,
+            pathPattern: null,
             gatewayTargets: null,
             trustLevel: "first-party",
             grants: FIRST_PARTY_GRANTS,
@@ -694,7 +694,7 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
             menuIcon: null,
             permCode: null,
             permCodes: null,
-            pathPrefix: null,
+            pathPattern: null,
             gatewayTargets: {
                 page: { serviceKey: "zone-activity", basePath: "/activity" },
             },

@@ -6,7 +6,7 @@ import { Column, Entity, Index, PrimaryGeneratedColumn, CreateDateColumn } from 
  * ## 为什么要留历史
  *
  * manifest 变更是**分档**的:改菜单标题直接生效,新增资源生效但产生「谁该获得它」
- * 的待决,改 `pathPrefix` / `permCode` 必须裁决。管理员批准或驳回的对象就是
+ * 的待决,改 `pathPattern` / `permCode` 必须裁决。管理员批准或驳回的对象就是
  * 某一次具体修订——没有历史,「他上周声明的是什么」查不到,裁决也无从复核。
  *
  * ## 为什么没有 UNIQUE(serviceKey, fingerprint)

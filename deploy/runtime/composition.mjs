@@ -7,7 +7,7 @@ export function defaultComposition(env) {
     function application(appId, baseUrl, publicPath, personal = false) {
         const service = { key: appId, name: personal ? "Mosaic Notes" : "Mosaic reference site", baseUrl,
             enabled: true, entryType: personal ? "zone" : "none", grants: ["shell-config:read", ...(personal ? ["auth:introspect"] : [])],
-            ...(personal ? { scope: "notes", pathPrefix: "/notes", healthPath: "/health", trustLevel: "third-party", gatewayTargets: {
+            ...(personal ? { scope: "notes", pathPattern: "/notes/*", healthPath: "/health", trustLevel: "third-party", gatewayTargets: {
                 page: { serviceKey: appId, basePath: "" }, publicApi: { serviceKey: appId, basePath: "/public" }, internal: { serviceKey: appId, basePath: "" },
             } } : {}),
         };

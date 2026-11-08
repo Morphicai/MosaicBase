@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@mosaic-base/shell": "workspace:*",
+    "@mosaic-base/common": "workspace:*",
     "@mosaic-base/server-sdk": "workspace:*",
     "@mosaic-base/reference-site": "workspace:*"
   },

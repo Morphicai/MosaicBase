@@ -11,7 +11,7 @@ export type ServiceEntry = {
     enabled?: boolean;
     entryType?: "none" | "embed" | "zone";
     embedUrl?: string;
-    pathPrefix?: string;
+    pathPattern?: string;
     parentKey?: string;
     menuTitle?: string;
     menuIcon?: string;

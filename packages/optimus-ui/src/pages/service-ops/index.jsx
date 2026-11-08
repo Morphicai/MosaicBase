@@ -235,10 +235,10 @@ const RegistryModal = ({ open, initial, registry, onClose, onSaved }) => {
           </Form.Item>
           <Form.Item noStyle shouldUpdate={(p, c) => p.entryType !== c.entryType}>
             {({ getFieldValue }) => getFieldValue('entryType') === 'zone' && (
-              <Form.Item name="pathPrefix" label="旧 Zone 前缀(迁移中)" rules={[
-                { required: true, pattern: /^\/[a-z][a-z0-9-]{0,49}$/, message: '单段小写路径,如 /activity' },
+              <Form.Item name="pathPattern" label="页面命名空间 pattern" rules={[
+                { required: true, pattern: /^\/[^\s]*$/, message: '需 / 开头的命名空间 pattern,如 /activity/*' },
               ]} style={{ flex: 1, marginLeft: 8 }}>
-                <Input placeholder="如 /activity,全域唯一" />
+                <Input placeholder="如 /activity/*,全域唯一" />
               </Form.Item>
             )}
           </Form.Item>
@@ -375,7 +375,7 @@ const ServiceOps = () => {
                     {row.parentKey && <Tooltip title={`归在 ${row.parentKey} 之下`}><Tag color="cyan">↳{row.parentKey}</Tag></Tooltip>}
                   </Space>
                 );
-                if (v === 'zone') return <Tooltip title={row.baseUrl}><Tag color="orange">zone {row.pathPrefix}</Tag></Tooltip>;
+                if (v === 'zone') return <Tooltip title={row.baseUrl}><Tag color="orange">zone {row.pathPattern}</Tag></Tooltip>;
                 return <Typography.Text type="secondary">-</Typography.Text>;
               },
             },
