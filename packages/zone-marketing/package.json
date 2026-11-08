@@ -5,11 +5,12 @@
   "private": true,
   "description": "Mosaic Base marketing zone: products, use cases, pricing and component showcase pages mounted through the service registry",
   "scripts": {
-    "dev": "next dev -p 8112",
-    "build": "next build",
+    "dev": "pnpm prepare:mf && next dev -p 8112",
+    "build": "pnpm prepare:mf && next build",
     "start": "next start -p 8112",
     "typecheck": "tsc --noEmit",
-    "test": "echo \"covered by zone acceptance\" && exit 0"
+    "test": "echo \"covered by zone acceptance\" && exit 0",
+    "prepare:mf": "node scripts/prepare-mf.mjs"
   },
   "dependencies": {
     "@mosaic-base/auth-sdk": "workspace:*",

@@ -3,13 +3,15 @@ import { GatewayService } from "./gateway.service";
 describe("GatewayService", () => {
     const resolveGatewayTarget = jest.fn();
     const hasGatewayScope = jest.fn();
+    const matchZonePage = jest.fn();
     let gateway: GatewayService;
 
     beforeEach(() => {
         jest.clearAllMocks();
         process.env.GATEWAY_CONTEXT_SECRET = "gateway-test-secret";
-        gateway = new GatewayService({ resolveGatewayTarget, hasGatewayScope } as any);
+        gateway = new GatewayService({ resolveGatewayTarget, hasGatewayScope, matchZonePage } as any);
         hasGatewayScope.mockResolvedValue(false);
+        matchZonePage.mockResolvedValue(null);
     });
 
     afterAll(() => {
@@ -164,5 +166,54 @@ describe("GatewayService", () => {
             "admin",
             "internal",
         ]);
+    });
+});
+
+describe("GatewayService 页面命名空间(pattern 优先)", () => {
+    const resolveGatewayTarget = jest.fn();
+    const hasGatewayScope = jest.fn();
+    const matchZonePage = jest.fn();
+    let gateway: GatewayService;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        process.env.GATEWAY_CONTEXT_SECRET = "gateway-test-secret";
+        gateway = new GatewayService({ resolveGatewayTarget, hasGatewayScope, matchZonePage } as any);
+        hasGatewayScope.mockResolvedValue(false);
+    });
+
+    it("首段非 scope 的路径(/:locale/blog/*)按 pattern 命中并透传全路径", async () => {
+        matchZonePage.mockResolvedValue({
+            key: "zone-content", scope: "content", entryType: "zone", serviceKey: "zone-content",
+            baseUrl: "http://blog:8108", basePath: "", mountRoot: "", rest: "/en-US/blog/x",
+        });
+        await expect(gateway.resolve("/en-US/blog/x?q=1", "req-1")).resolves.toMatchObject({
+            plane: "page", scope: "content", serviceKey: "zone-content",
+            localPath: "/en-US/blog/x?q=1", externalPrefix: "",
+        });
+    });
+
+    it("静态头 + basePath 的行按 joinPath 重建(/activity 行约定)", async () => {
+        matchZonePage.mockResolvedValue({
+            key: "zone-content-docs", scope: "docs-zone", entryType: "zone", serviceKey: "zone-content",
+            baseUrl: "http://content:8108", basePath: "/docs", mountRoot: "/docs", rest: "/guide",
+        });
+        await expect(gateway.resolve("/docs/guide")).resolves.toMatchObject({
+            localPath: "/docs/guide", targetBasePath: "/docs", externalPrefix: "/docs",
+        });
+    });
+
+    it("停用行 fail-closed 为 404,不落平台回退", async () => {
+        matchZonePage.mockResolvedValue("disabled");
+        await expect(gateway.resolve("/pricing")).resolves.toMatchObject({ kind: "unavailable", reason: "disabled" });
+    });
+
+    it("未命中 pattern 时回落 scope 首段模型", async () => {
+        matchZonePage.mockResolvedValue(null);
+        resolveGatewayTarget.mockResolvedValue({
+            scope: "marketing", plane: "page", serviceKey: "marketing-service",
+            baseUrl: "http://service", basePath: "/biz", entryType: "none",
+        });
+        await expect(gateway.resolve("/marketing/invite")).resolves.toMatchObject({ scope: "marketing", serviceKey: "marketing-service" });
     });
 });

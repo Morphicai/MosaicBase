@@ -12,7 +12,13 @@ import type { NextConfig } from "next";
  */
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  async headers() {
+    // 浏览器侧 MF 远程模块是跨源加载的:manifest 拉取需要 CORS(资产本身经 script 标签加载)
+    return [{ source: "/mf/:path*", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] }];
+  },
   skipProxyUrlNormalize: true,
+  // Next Multi-Zones:资产前缀 = 命名空间根 + '-static'(与平台 zone 资产伴生约定一致)
+  assetPrefix: '/products-static',
   serverExternalPackages: ['@mosaic-base/shell', '@module-federation/enhanced', '@module-federation/node'],
   async rewrites() {
     return [

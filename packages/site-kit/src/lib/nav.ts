@@ -46,11 +46,14 @@ export function navItemsFromZoneRoutes(rows: ReadonlyArray<ZoneRouteRow>, text: 
     for (const row of rows) {
         const root = namespaceRoot(row.pathPattern);
         if (!root || seen.has(root)) continue;
-        seen.add(root);
         const key = LABEL_BY_ROOT[root];
         const translated = key ? text[key] : undefined;
+        const custom = row.menuTitle?.trim();
+        // 导航意愿 = menuTitle 声明或已知命名空间根;两者皆无 = 仅分发不进导航(如 preview 内部路由)
+        if (typeof translated !== 'string' && !custom) continue;
+        seen.add(root);
         items.push({
-            item: { href: `/${root}`, label: (typeof translated === 'string' && translated) || row.menuTitle?.trim() || root },
+            item: { href: `/${root}`, label: (typeof translated === 'string' && translated) || custom! },
             order: row.sortOrder ?? 100,
             root,
         });

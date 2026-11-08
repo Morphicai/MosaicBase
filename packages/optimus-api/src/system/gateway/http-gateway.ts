@@ -67,7 +67,9 @@ export function mountGateway(expressApp: Express, gatewayService: GatewayService
                 const basePath = route.targetBasePath || "";
                 if (location === basePath || (basePath && location.startsWith(`${basePath}/`))) {
                     const externalPrefix =
-                        route.plane === "page"
+                        route.externalPrefix !== undefined
+                            ? route.externalPrefix
+                            : route.plane === "page"
                             ? `/${route.scope}`
                             : `/${route.plane === "publicApi" ? "api" : route.plane}/${route.scope}`;
                     proxyRes.headers.location = `${externalPrefix}${location.slice(basePath.length) || "/"}`;

@@ -82,25 +82,6 @@ async function bootstrap() {
     const prefix = config.get("app.prefix") as string;
     app.setGlobalPrefix(prefix);
 
-    // web 安全，防常见漏洞。生产中的管理页与 Gateway 都经 Caddy 同源，
-    // 继续使用 SAMEORIGIN；本地开发的管理台(:8082)需要 iframe Gateway
-    // (:8084)，所以仅 development 移除 X-Frame-Options，避免浏览器把
-    // `/admin/{scope}/` 直接替换成 chrome-error:// 页面。
-    app.use(
-        helmet({
-            frameguard: process.env.NODE_ENV === "development" ? false : { action: "sameorigin" },
-            contentSecurityPolicy: {
-                directives: {
-                    defaultSrc: ["'self'"],
-                    styleSrc: ["'self'", "'unsafe-inline'"],
-                    scriptSrc: ["'self'"],
-                    // 允许加载来自任何 HTTPS 源的图片（包括对象存储等）
-                    imgSrc: ["'self'", "data:", "https:"],
-                },
-            },
-        }),
-    );
-
     const swaggerOptions = new DocumentBuilder()
         .setTitle("Optimus App")
         .setDescription("Optimus App 接口文档")
@@ -138,6 +119,29 @@ async function bootstrap() {
     const expressApp = app.getHttpAdapter().getInstance();
 
     mountGateway(expressApp, app.get(GatewayService));
+
+    // web 安全，防常见漏洞。生产中的管理页与 Gateway 都经 Caddy 同源，
+    // 继续使用 SAMEORIGIN；本地开发的管理台(:8082)需要 iframe Gateway
+    // (:8084)，所以仅 development 移除 X-Frame-Options，避免浏览器把
+    // `/admin/{scope}/` 直接替换成 chrome-error:// 页面。
+    //
+    // 必须注册在 mountGateway 之后:被 Gateway 代理转发的页面响应由上游应用
+    // 自己持有安全头(Next 页面需要内联 flight 脚本,平台 CSP 的 script-src 'self'
+    // 会把代理页的水合整个拦死——白屏)。helmet 只覆盖平台自产响应(Nest 路由/回退)。
+    app.use(
+        helmet({
+            frameguard: process.env.NODE_ENV === "development" ? false : { action: "sameorigin" },
+            contentSecurityPolicy: {
+                directives: {
+                    defaultSrc: ["'self'"],
+                    styleSrc: ["'self'", "'unsafe-inline'"],
+                    scriptSrc: ["'self'"],
+                    // 允许加载来自任何 HTTPS 源的图片（包括对象存储等）
+                    imgSrc: ["'self'", "data:", "https:"],
+                },
+            },
+        }),
+    );
 
     // 匹配所有剩余的非 Gateway 请求并代理到管理基座 UI
     expressApp.use((req, res, next) => {

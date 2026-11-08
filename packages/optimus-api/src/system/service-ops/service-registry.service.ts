@@ -3,7 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { createHash } from "node:crypto";
 import { validate as validatePermissionCode } from "@mosaic-base/permission";
-import { parseRoutePattern, isReservedRootedPattern, ROUTE_PATTERN_MAX_LENGTH } from "@mosaic-base/common";
+import { parseRoutePattern, isReservedRootedPattern, matchRoutePattern, compareRouteSpecificity, ROUTE_PATTERN_MAX_LENGTH, type ParsedRoutePattern } from "@mosaic-base/common";
 import { ServiceRegistryEntity } from "./service-registry.entity";
 import { ServiceEventService } from "./service-event.service";
 import {
@@ -452,6 +452,88 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
                 menuTitle: row.menuTitle ?? null,
                 sortOrder: row.sortOrder ?? null,
             }));
+    }
+
+    /**
+     * 页面命名空间的 Gateway 侧裁决(spec: c-end-page-namespace)。
+     * Portal 用同一 pattern 引擎把 zone 流量送进 Gateway,这里再按注册表自行匹配出
+     * 目标行——安全边界不信任门面的判定。返回:
+     * - `null`:未命中任何注册(走 scope 首段模型或平台回退);
+     * - `'disabled'`:仅被停用行命中(fail-closed,不得静默落回平台 UI);
+     * - 匹配行:附 mountRoot(pattern 静态头)与 rest(去头后路径),供
+     *   joinPath(basePath) 按既有约定转发(zone 全路径 / notes 去前缀)。
+     */
+    async matchZonePage(pathname: string): Promise<
+        | null
+        | "disabled"
+        | {
+              key: string;
+              scope: string | null;
+              entryType: "none" | "embed" | "zone";
+              serviceKey: string;
+              baseUrl: string;
+              basePath: string;
+              mountRoot: string;
+              rest: string;
+          }
+    > {
+        const rows = (await this.rows()).filter((row) => row.entryType === "zone" && row.pathPattern);
+        let best: { row: ServiceRegistryEntity; parsed: ParsedRoutePattern; viaAsset: boolean } | null = null;
+        let disabledHit = false;
+        for (const row of rows) {
+            const parsed = parseRoutePattern(row.pathPattern!);
+            if (!parsed) continue;
+            // 资产伴生(/{根}-static/*,Next Multi-Zones 的 assetPrefix 约定):同属该行,全路径转发
+            const companion = parsed.assetCompanion ? parseRoutePattern(parsed.assetCompanion) : null;
+            const selfMatch = matchRoutePattern(parsed, pathname);
+            const assetMatch = companion ? matchRoutePattern(companion, pathname) : false;
+            if (!selfMatch && !assetMatch) continue;
+            if (row.enabled === false) {
+                disabledHit = true;
+                continue;
+            }
+            const candidate = { row, parsed: selfMatch ? parsed : companion!, viaAsset: !selfMatch };
+            if (!best || (candidate.viaAsset === best.viaAsset ? compareRouteSpecificity(candidate.parsed, best.parsed) > 0 : !candidate.viaAsset)) {
+                best = candidate;
+            }
+        }
+        if (!best) return disabledHit ? "disabled" : null;
+        if (best.viaAsset) {
+            const configuredAsset = best.row.gatewayTargets?.page;
+            const targetAsset = configuredAsset?.serviceKey ? await this.repo.findOne({ where: { key: configuredAsset.serviceKey } }) : best.row;
+            if (!targetAsset || targetAsset.enabled === false) return "disabled";
+            return {
+                key: best.row.key,
+                scope: best.row.scope ?? null,
+                entryType: best.row.entryType,
+                serviceKey: targetAsset.key,
+                baseUrl: targetAsset.baseUrl,
+                basePath: "",
+                mountRoot: "",
+                rest: pathname,
+            };
+        }
+        const head: string[] = [];
+        for (const segment of best.parsed.segments) {
+            if (segment.kind !== "static") break;
+            head.push(segment.value!);
+        }
+        const mountRoot = head.join("/");
+        const root = `/${mountRoot}`;
+        const rest = mountRoot && pathname !== root && pathname.startsWith(`${root}/`) ? pathname.slice(root.length) || "/" : pathname === root ? "/" : pathname;
+        const configured = best.row.gatewayTargets?.page;
+        const target = configured?.serviceKey ? await this.repo.findOne({ where: { key: configured.serviceKey } }) : best.row;
+        if (!target || target.enabled === false) return "disabled";
+        return {
+            key: best.row.key,
+            scope: best.row.scope ?? null,
+            entryType: best.row.entryType,
+            serviceKey: target.key,
+            baseUrl: target.baseUrl,
+            basePath: configured?.basePath ?? "",
+            mountRoot: mountRoot ? root : "",
+            rest,
+        };
     }
 
     async upsert(key: string, entry: ServiceEntry, by: string, baseline: ServiceConfigurationBaseline): Promise<{ key: string; id: number; configurationRevision: number }> {

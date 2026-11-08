@@ -16,6 +16,8 @@ export interface GatewayRouteMatch {
     traceparent: string;
     context: string;
     signature: string;
+    /** pattern 匹配行的对外根(如 /blog);Location 回写用它替代 scope 前缀 */
+    externalPrefix?: string;
 }
 
 export interface GatewayRouteUnavailable {
@@ -62,6 +64,52 @@ export class GatewayService {
         source?: GatewayRequestSource,
     ): Promise<GatewayResolution> {
         const parsed = this.parse(pathname);
+        const queryIndex = pathname.indexOf("?");
+        const pathOnly = queryIndex === -1 ? pathname : pathname.slice(0, queryIndex);
+        const query = queryIndex === -1 ? "" : pathname.slice(queryIndex);
+        // 页面命名空间先走 pathPattern 裁决(spec: c-end-page-namespace)——注册表
+        // 自行判定,不信任 Portal 门面;`/:locale/…` 这类首段非 scope 的路径只有这里能命中。
+        const reservedEntrypoint = pathOnly === "/api" || pathOnly === "/admin" || pathOnly === "/internal" ||
+            pathOnly.startsWith("/api/") || pathOnly.startsWith("/admin/") || pathOnly.startsWith("/internal/");
+        if (!reservedEntrypoint && (!parsed || parsed.plane === "page")) {
+            const zone = await this.registry.matchZonePage(pathOnly);
+            if (zone === "disabled") {
+                return {
+                    kind: "unavailable",
+                    plane: "page",
+                    scope: "zone",
+                    requestId: requestId && /^[A-Za-z0-9._:-]{1,128}$/.test(requestId) ? requestId : randomUUID(),
+                    reason: "disabled",
+                };
+            }
+            if (zone) {
+                const resolvedRequestId = requestId && /^[A-Za-z0-9._:-]{1,128}$/.test(requestId) ? requestId : randomUUID();
+                const resolvedTraceparent = isTraceparent(traceparent) ? traceparent! : makeTraceparent();
+                const scope = zone.scope || zone.mountRoot.replace(/^\//, "") || "zone";
+                const context: GatewayContext = {
+                    plane: "page",
+                    scope,
+                    audience: zone.serviceKey,
+                    requestId: resolvedRequestId,
+                    traceparent: resolvedTraceparent,
+                    issuedAt: Math.floor(Date.now() / 1000),
+                };
+                const encoded = Buffer.from(JSON.stringify(context), "utf8").toString("base64url");
+                return {
+                    plane: "page",
+                    scope,
+                    serviceKey: zone.serviceKey,
+                    baseUrl: zone.baseUrl,
+                    targetBasePath: zone.basePath,
+                    localPath: `${joinPath(zone.basePath, zone.rest, zone.entryType)}${query}`,
+                    requestId: resolvedRequestId,
+                    traceparent: resolvedTraceparent,
+                    context: encoded,
+                    signature: createHmac("sha256", this.contextSecret(zone.serviceKey)).update(encoded).digest("base64url"),
+                    externalPrefix: zone.mountRoot,
+                };
+            }
+        }
         if (!parsed) return null;
 
         const target = await this.registry.resolveGatewayTarget(parsed.scope, parsed.plane);
