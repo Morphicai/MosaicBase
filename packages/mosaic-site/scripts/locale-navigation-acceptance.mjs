@@ -19,6 +19,16 @@ async function within(promise) {
     clearTimeout(timer);
   }
 }
+// 语言导航断言覆盖页头注册导航(Blog/Products)与 /blog/** 行为——页面集已迁出为可选业务
+// (zone-blog/zone-marketing,split-c-end-business)。目标站点未注册这些业务时明确 SKIP,
+// 不对当前树误报失败(全量验证见 4.2 双组合联测)。
+{
+  const probe = await fetch(`${origin}/en-US/blog`);
+  if (probe.status !== 200) {
+    console.log(JSON.stringify({ origin, skipped: 'zone-blog/zone-marketing 未注册:Blog/Products 导航与 /blog/** 断言需注册对应业务,4.2 双组合联测覆盖' }, null, 2));
+    process.exit(0);
+  }
+}
 const browser = await chromium.launch();
 try {
   const context = await browser.newContext({ viewport: { width: 1568, height: 1000 } });

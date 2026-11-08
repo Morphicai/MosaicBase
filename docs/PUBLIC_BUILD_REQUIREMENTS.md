@@ -271,7 +271,7 @@
 | --- | --- | --- |
 | 后台 | [mosaic-admin](../packages/mosaic-admin/README.md)，Next与官方shadcn；Setup、个人、用户权限、内容、媒体、站点、词条、认证及服务扩展已有独立闭环 | Portal SDK、独立持久化扩展及Skill已有验收；Docker主链已验，同版候选/公开交付继续；`/demo`不计实际功能 |
 | 内容与媒体 | 版本隔离/译文/Tiptap、local原图与缩略图字节/权限/选择/引用删除、SDK及匿名图片有当前模块证据 | Docker卷重建和媒体字节已验；同一最终候选复验与完整版本恢复另行处理 |
-| 官网/博客 | [SSR博客](../packages/mosaic-site/src/app/[locale]/blog/page.tsx)、[sitemap](../packages/mosaic-site/src/app/sitemap.ts)、SDK动态文案示例 | 当前部署后的域名/HTTPS、更新时限、完整页面可用性与公开资料一致性 |
+| 官网/博客 | [SSR博客](../packages/zone-blog/src/app/[locale]/blog/page.tsx)、[sitemap](../packages/mosaic-site/src/app/sitemap.ts)、SDK动态文案示例 | 当前部署后的域名/HTTPS、更新时限、完整页面可用性与公开资料一致性 |
 | 安装 | [Dockerfile](../Dockerfile)已有core/portal/admin target，[CMS Compose](../docker-compose.cms.yml)为SQLite+local+数据库认证状态+三端，Redis可选 | [当前production空卷Setup/构建隔离/依赖与卷重建](../openspec/changes/archive/2026-10-15-public-build-production-install-closure/verification.md)已验；公网与最终候选另验 |
 | 恢复 | 旧备份模块和可信服务器CLI恢复入口保留 | T09明确延期，尚无完整跨实例恢复；不把卷重建当成整套恢复 |
 | 认证 | 来源/项目/目录/策略/争议及真实本地供应商设置、Portal/AuthSDK和会话生命周期有当前证据 | 云授权、投递、真实云轮换、多实例同步分项验收；不扩充为全供应商发布门槛 |

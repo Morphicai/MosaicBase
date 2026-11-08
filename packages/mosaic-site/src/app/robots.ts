@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
-import { getLanguagesWithCopy, getSite } from '../lib/public-content';
-import { buildRobots } from '../lib/robots';
+import { getLanguagesWithCopy, getSite } from '@mosaic-base/site-kit/server';
+import { buildRobots } from '@mosaic-base/site-kit/server';
 
 // 站点配置每次都要现取：运营者改了公开地址或语言，robots 要跟着变。
 export const dynamic = 'force-dynamic';

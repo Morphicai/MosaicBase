@@ -1,11 +1,7 @@
 import type { Metadata } from 'next';
-import { FeatureGrid, Hero } from '../../components/marketing';
-import { uiText } from '../../lib/ui-text';
-import { localHref } from '../../lib/locale';
-import { cmsText, resolvePortalText } from '../../lib/cms-text';
-import { getDefaultLanguage, getEnabledSite, getLanguagesWithCopy, getSite } from '../../lib/public-content';
-import { buildPageMetadata } from '../../lib/seo';
-import { siteIcon } from '../../lib/site-icons';
+import Link from 'next/link';
+import { buildPageMetadata, getDefaultLanguage, getEnabledSite, getLanguagesWithCopy, withPublicSdk } from '@mosaic-base/site-kit/server';
+import { uiText } from '@mosaic-base/site-kit';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
@@ -22,58 +18,88 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   });
 }
 
-/** home-highlights 是产品内置的固定三项，不在站点配置里——站点配置只管通用（站点名、logo、SEO、语言）。 */
-const HIGHLIGHTS: { icon: string; title: { zh: string; en: string }; description: { zh: string; en: string } }[] = [
-  {
-    icon: 'FileText',
-    title: { zh: '文章与多语言', en: 'Articles & languages' },
-    description: { zh: '编辑正文、发布到两种语言；接口索引同步处理。', en: 'Draft content and publish in both languages; indexing follows.' },
-  },
-  {
-    icon: 'Shield',
-    title: { zh: '内容权限', en: 'Permissions' },
-    description: { zh: '按角色管用户、见用户，秘密不泄漏。', en: 'Users and roles with scoped access; nothing sensitive leaks out.' },
-  },
-  {
-    icon: 'Zap',
-    title: { zh: '可自部署', en: 'Self-hostable' },
-    description: { zh: '单容器直接起，默认内置本地存储，不依赖对象存储。', en: 'One container to get started; local storage by default, no OSS needed.' },
-  },
-];
+interface HomeBlocks {
+  heroTitle: string;
+  heroSubtitle: string;
+  ctaLabel: string;
+  ctaHref: string;
+  introHtml: string;
+  highlights: Array<{ title: string; description: string }>;
+}
+
+/**
+ * 壳兜底首页渲染器(spec: c-end-page-namespace)。
+ *
+ * 首页不再是编译内置的营销页:内容全部来自站点配置与动态词条(home.* 键),
+ * 后台改词条即改首页,零重编译。未配置词条时给引导态,提示去后台配置——
+ * 部署者也可以注册 `/` 精确条目让业务镜像整页接管首页,那就不走这里。
+ */
+async function readHomeBlocks(): Promise<HomeBlocks> {
+  const [heroTitle, heroSubtitle, ctaLabel, ctaHref, introHtml] = await withPublicSdk('content.dynamic', async (sdk) =>
+    Promise.all([
+      sdk.getText('home.hero.title', ''),
+      sdk.getText('home.hero.subtitle', ''),
+      sdk.getText('home.hero.ctaLabel', ''),
+      sdk.getText('home.hero.ctaHref', ''),
+      sdk.getHTML('home.intro.html', ''),
+    ]),
+  );
+  const highlights = await withPublicSdk('content.dynamic', async (sdk) =>
+    Promise.all(
+      [1, 2, 3, 4].map(async (index) => ({
+        title: await sdk.getText(`home.highlights.${index}.title`, ''),
+        description: await sdk.getText(`home.highlights.${index}.description`, ''),
+      })),
+    ),
+  );
+  return {
+    heroTitle: heroTitle || '',
+    heroSubtitle: heroSubtitle || '',
+    ctaLabel: ctaLabel || '',
+    ctaHref: ctaHref || '',
+    introHtml: introHtml || '',
+    highlights: highlights.filter((item) => item.title || item.description),
+  };
+}
 
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
-  const [site, cms] = await Promise.all([getSite(locale), cmsText(locale)]);
-  const isZh = locale.startsWith('zh');
-  const portal = resolvePortalText(cms, uiText(locale));
-
-  const features = HIGHLIGHTS.map((item, index) => {
-    const Icon = siteIcon(item.icon as never);
-    return {
-      id: `highlight-${index}`,
-      icon: <Icon className="w-12 h-12" />,
-      title: isZh ? item.title.zh : item.title.en,
-      description: isZh ? item.description.zh : item.description.en,
-    };
-  });
+  const site = await getEnabledSite(locale);
+  if (!site) return null;
+  const text = uiText(locale);
+  const blocks = await readHomeBlocks().catch(() => null);
+  const empty = !blocks || (!blocks.heroTitle && !blocks.introHtml && blocks.highlights.length === 0);
 
   return (
-    <div className="min-h-screen bg-white">
-      <Hero
-        variant="centered"
-        title={site.name}
-        subtitle={site.description || undefined}
-        ctaPrimaryText={uiText(locale).blog}
-        ctaPrimaryHref={localHref('/blog', locale)}
-        ctaSecondaryText={portal.viewDocs}
-        ctaSecondaryHref={`/docs?locale=${isZh ? 'zh-CN' : 'en-US'}`}
-      />
-
-      {features.length > 0 && (
-        <section className="py-24 sm:py-32 bg-white">
-          <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
-            <FeatureGrid features={features} columns={3} variant="card" />
-          </div>
+    <div className="mx-auto max-w-5xl px-4 py-16 space-y-12">
+      <section className="text-center space-y-4">
+        <h1 className="text-4xl font-bold tracking-tight">{blocks?.heroTitle || site.name}</h1>
+        {blocks?.heroSubtitle && <p className="text-xl text-muted-foreground">{blocks.heroSubtitle}</p>}
+        {blocks?.ctaLabel && blocks.ctaHref && (
+          <p>
+            <Link href={blocks.ctaHref} className="inline-flex items-center rounded-md bg-primary px-6 py-3 text-primary-foreground">
+              {blocks.ctaLabel}
+            </Link>
+          </p>
+        )}
+      </section>
+      {blocks?.introHtml && (
+        <section className="prose prose-neutral dark:prose-invert mx-auto" dangerouslySetInnerHTML={{ __html: blocks.introHtml }} />
+      )}
+      {blocks && blocks.highlights.length > 0 && (
+        <section className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {blocks.highlights.map((item, index) => (
+            <div key={index} className="rounded-lg border p-6 space-y-2">
+              <h2 className="text-lg font-semibold">{item.title}</h2>
+              <p className="text-muted-foreground">{item.description}</p>
+            </div>
+          ))}
+        </section>
+      )}
+      {empty && (
+        <section className="rounded-lg border border-dashed p-10 text-center space-y-3">
+          <p className="text-muted-foreground">{text.homeEmptyHint}</p>
+          <p className="text-sm text-muted-foreground">{text.homeEmptyKeysHint}</p>
         </section>
       )}
     </div>

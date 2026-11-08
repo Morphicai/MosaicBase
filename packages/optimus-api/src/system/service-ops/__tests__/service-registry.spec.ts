@@ -220,7 +220,7 @@ describe("ServiceRegistryService zone 校验", () => {
             { key: "e1", sortOrder: 2, name: "E1", baseUrl: "http://e1", entryType: "embed", embedUrl: "http://e1" },
         ];
         const out = await svc(mkRepo(mixed)).listZoneRoutes();
-        expect(out).toEqual([{ key: "z1", pathPattern: "/activity/*" }]);
+        expect(out).toEqual([{ key: "z1", pathPattern: "/activity/*", menuTitle: null, sortOrder: 0 }]);
     });
 });
 

@@ -1,9 +1,8 @@
 'use client';
 
-import { Container, Grid, Flex, ThemeToggle, useTheme, useBreakpoint } from '../../design-system';
-import Button from '../../components/Button';
-import Card from '../../components/Card';
-import { Section, Stack, VStack, HStack, Spacer, Divider, AspectRatio } from '../../components/layout';
+import { Container, Grid, Flex, ThemeToggle, useTheme, useBreakpoint } from '@mosaic-base/site-kit/ui';
+import { Button, Card } from '@mosaic-base/site-kit/ui';
+import { Section, Stack, VStack, HStack, Spacer, Divider, AspectRatio } from '@mosaic-base/site-kit/ui';
 
 export default function DesignSystemDemo() {
   const { theme, resolvedTheme, tokens } = useTheme();

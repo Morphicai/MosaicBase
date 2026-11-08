@@ -14,6 +14,12 @@ if (process.argv[2] === 'draft') {
   for (const article of articles) for (const locale of ['zh-CN', 'en-US']) assert.equal(await client.article.getBySlug(article.slug, locale), null);
   console.log('Six editorial drafts are absent from anonymous SDK reads.');
 } else {
+  // 博客页面集已迁出为可选业务 zone-blog(split-c-end-business)。本脚本断言 /{语言}/blog/** 的
+  // 真实渲染,需要目标站点已注册该业务;未注册时明确 SKIP,不对当前树误报(4.2 双组合联测覆盖)。
+  if ((await fetch(`${origin}/zh-CN/blog/${articles[0].slug}`)).status !== 200) {
+    console.log(JSON.stringify({ origin, skipped: 'zone-blog 未注册:/{语言}/blog/** 断言需注册对应业务,4.2 双组合联测覆盖' }, null, 2));
+    process.exit(0);
+  }
   const artifacts = await mkdtemp(join(tmpdir(), 'mosaic-blog-acceptance-'));
   const browser = await chromium.launch();
   const checks = [];

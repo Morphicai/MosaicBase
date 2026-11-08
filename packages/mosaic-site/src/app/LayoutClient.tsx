@@ -2,20 +2,23 @@
 
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { useSiteRuntime } from '../platform/browser';
+import { useSiteRuntime } from '@mosaic-base/site-kit/browser';
 import type { ResolvedSiteConfig } from '@mosaic-base/site-contract';
-import Header from '../components/layout/Header';
-import Footer from '../components/layout/Footer';
-import { pageLanguage, pickServedLanguage } from '../lib/locale';
+import { Header, Footer } from '@mosaic-base/site-kit/ui';
+import { pageLanguage, pickServedLanguage } from '@mosaic-base/site-kit';
+import type { NavItem } from '@mosaic-base/site-kit';
 
 
 export default function LayoutClient({
   children,
   site,
+  nav,
 }: {
   children: React.ReactNode;
   /** 页头页脚用的站点配置；读不到时为 null，两者各自降级。 */
   site: ResolvedSiteConfig | null;
+  /** 注册数据驱动的全局导航(服务端取好传入,随业务启停联动)。 */
+  nav?: NavItem[];
 }) {
   const { getSdk, epoch } = useSiteRuntime();
   const pathname = usePathname();
@@ -54,7 +57,7 @@ export default function LayoutClient({
 
   return (
     <>
-      <Header site={chromeSite} language={language} />
+      <Header site={chromeSite} language={language} nav={nav} />
       <main className="flex-1">
         {children}
       </main>

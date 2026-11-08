@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { OssImage, RichTextContent } from '@/components/oss';
+import { OssImage, RichTextContent } from '@mosaic-base/site-kit/ui';
 
 /**
  * OSS 组件示例页面
@@ -275,7 +275,7 @@ export default function OssComponentsDemo() {
                   <h4 className="font-semibold mb-1">导入组件</h4>
                   <p className="text-sm">
                     <code className="bg-white px-2 py-1 rounded">
-                      import {'{ OssImage, RichTextContent }'} from '@/components/oss'
+                      import {'{ OssImage, RichTextContent }'} from '@mosaic-base/site-kit/ui'
                     </code>
                   </p>
                 </div>

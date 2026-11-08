@@ -501,7 +501,7 @@ importers:
         version: 3.0.2
       ts-jest:
         specifier: ^27.1.5
-        version: 27.1.5(@babel/core@7.28.5)(@types/jest@27.5.2)(babel-jest@27.5.1(@babel/core@7.28.5))(jest@27.5.1)(typescript@4.9.5)
+        version: 27.1.5(@babel/core@7.28.5)(@types/jest@27.5.2)(babel-jest@27.5.1(@babel/core@7.28.5))(jest@27.5.1(ts-node@10.9.2(@types/node@16.18.126)(typescript@4.9.5)))(typescript@4.9.5)
       typescript:
         specifier: ^4.5.4
         version: 4.9.5
@@ -644,6 +644,9 @@ importers:
       '@mosaic-base/site-contract':
         specifier: workspace:*
         version: link:../site-contract
+      '@mosaic-base/site-kit':
+        specifier: workspace:*
+        version: link:../site-kit
       axios:
         specifier: ^1.6.0
         version: 1.13.2
@@ -951,7 +954,7 @@ importers:
         version: 8.2.8
       '@nestjs/schematics':
         specifier: ^8.0.5
-        version: 8.0.11(chokidar@3.5.3)(typescript@4.9.5)
+        version: 8.0.11(chokidar@3.6.0)(typescript@4.9.5)
       '@nestjs/testing':
         specifier: ^8.4.7
         version: 8.4.7(@nestjs/common@8.4.7(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.1.14)(rxjs@7.8.2))(@nestjs/core@8.4.7)(@nestjs/platform-express@8.4.7)
@@ -1065,10 +1068,10 @@ importers:
         version: 6.3.4
       ts-jest:
         specifier: ^27.1.5
-        version: 27.1.5(@babel/core@7.28.5)(@types/jest@27.5.2)(babel-jest@27.5.1(@babel/core@7.28.5))(jest@27.5.1)(typescript@4.9.5)
+        version: 27.1.5(@babel/core@7.28.5)(@types/jest@27.5.2)(babel-jest@27.5.1(@babel/core@7.28.5))(jest@27.5.1(ts-node@10.9.2(@types/node@16.18.126)(typescript@4.9.5)))(typescript@4.9.5)
       ts-loader:
         specifier: ^9.2.6
-        version: 9.5.4(typescript@4.9.5)(webpack@5.73.0)
+        version: 9.5.4(typescript@4.9.5)(webpack@5.102.1)
       ts-node:
         specifier: ^10.4.0
         version: 10.9.2(@types/node@16.18.126)(typescript@4.9.5)
@@ -1341,7 +1344,7 @@ importers:
         version: 3.0.2
       ts-jest:
         specifier: ^27.1.5
-        version: 27.1.5(@babel/core@7.28.5)(@types/jest@27.5.2)(babel-jest@27.5.1(@babel/core@7.28.5))(jest@27.5.1)(typescript@4.9.5)
+        version: 27.1.5(@babel/core@7.28.5)(@types/jest@27.5.2)(babel-jest@27.5.1(@babel/core@7.28.5))(jest@27.5.1(ts-node@10.9.2(@types/node@16.18.126)(typescript@4.9.5)))(typescript@4.9.5)
       typescript:
         specifier: ^4.5.4
         version: 4.9.5
@@ -1447,7 +1450,7 @@ importers:
         version: 3.0.2
       ts-jest:
         specifier: ^27.1.5
-        version: 27.1.5(@babel/core@7.28.5)(@types/jest@27.5.2)(babel-jest@27.5.1(@babel/core@7.28.5))(jest@27.5.1)(typescript@4.9.5)
+        version: 27.1.5(@babel/core@7.28.5)(@types/jest@27.5.2)(babel-jest@27.5.1(@babel/core@7.28.5))(jest@27.5.1(ts-node@10.9.2(@types/node@16.18.126)(typescript@4.9.5)))(typescript@4.9.5)
       typescript:
         specifier: ^4.5.4
         version: 4.9.5
@@ -1583,6 +1586,64 @@ importers:
         specifier: ^5.0.0
         version: 5.8.3
 
+  packages/site-kit:
+    dependencies:
+      '@mosaic-base/auth-sdk':
+        specifier: workspace:*
+        version: link:../auth-sdk
+      '@mosaic-base/auth-ui':
+        specifier: workspace:*
+        version: link:../auth-ui
+      '@mosaic-base/brand':
+        specifier: workspace:*
+        version: link:../brand
+      '@mosaic-base/client-sdk':
+        specifier: workspace:*
+        version: link:../client-sdk
+      '@mosaic-base/common':
+        specifier: workspace:*
+        version: link:../common
+      '@mosaic-base/server-sdk':
+        specifier: workspace:*
+        version: link:../server-sdk
+      '@mosaic-base/shell':
+        specifier: workspace:*
+        version: link:../shell
+      '@mosaic-base/site-contract':
+        specifier: workspace:*
+        version: link:../site-contract
+      class-variance-authority:
+        specifier: ^0.7.1
+        version: 0.7.1
+      clsx:
+        specifier: ^2.1.1
+        version: 2.1.1
+      lucide-react:
+        specifier: ^0.454.0
+        version: 0.454.0(react@19.2.3)
+      tailwind-merge:
+        specifier: ^3.4.0
+        version: 3.4.0
+    devDependencies:
+      '@types/node':
+        specifier: ^20
+        version: 20.19.27
+      '@types/react':
+        specifier: ^19
+        version: 19.2.7
+      next:
+        specifier: 16.3.8
+        version: 16.3.8(@opentelemetry/api@1.9.0)(@playwright/test@1.56.1)(@types/node@20.19.27)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(sass@1.93.2)
+      react:
+        specifier: 19.2.3
+        version: 19.2.3
+      react-dom:
+        specifier: 19.2.3
+        version: 19.2.3(react@19.2.3)
+      typescript:
+        specifier: ^5
+        version: 5.8.3
+
   packages/zone-activity:
     dependencies:
       next:
@@ -1601,6 +1662,156 @@ importers:
       '@types/react':
         specifier: ^19
         version: 19.2.7
+      typescript:
+        specifier: ^5
+        version: 5.8.3
+
+  packages/zone-blog:
+    dependencies:
+      '@mosaic-base/auth-sdk':
+        specifier: workspace:*
+        version: link:../auth-sdk
+      '@mosaic-base/brand':
+        specifier: workspace:*
+        version: link:../brand
+      '@mosaic-base/client-sdk':
+        specifier: workspace:*
+        version: link:../client-sdk
+      '@mosaic-base/site-contract':
+        specifier: workspace:*
+        version: link:../site-contract
+      '@mosaic-base/site-kit':
+        specifier: workspace:*
+        version: link:../site-kit
+      lucide-react:
+        specifier: ^0.454.0
+        version: 0.454.0(react@19.2.3)
+      next:
+        specifier: 16.3.8
+        version: 16.3.8(@opentelemetry/api@1.9.0)(@playwright/test@1.56.1)(@types/node@20.19.27)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(sass@1.93.2)
+      react:
+        specifier: 19.2.3
+        version: 19.2.3
+      react-dom:
+        specifier: 19.2.3
+        version: 19.2.3(react@19.2.3)
+      sharp:
+        specifier: 0.35.5
+        version: 0.35.5(@types/node@20.19.27)
+    devDependencies:
+      '@tailwindcss/postcss':
+        specifier: ^4
+        version: 4.1.18
+      '@types/node':
+        specifier: ^20
+        version: 20.19.27
+      '@types/react':
+        specifier: ^19
+        version: 19.2.7
+      '@types/react-dom':
+        specifier: ^19
+        version: 19.2.3(@types/react@19.2.7)
+      tailwindcss:
+        specifier: ^4
+        version: 4.1.18
+      typescript:
+        specifier: ^5
+        version: 5.8.3
+
+  packages/zone-docs:
+    dependencies:
+      '@mosaic-base/auth-sdk':
+        specifier: workspace:*
+        version: link:../auth-sdk
+      '@mosaic-base/brand':
+        specifier: workspace:*
+        version: link:../brand
+      '@mosaic-base/site-contract':
+        specifier: workspace:*
+        version: link:../site-contract
+      '@mosaic-base/site-kit':
+        specifier: workspace:*
+        version: link:../site-kit
+      lucide-react:
+        specifier: ^0.454.0
+        version: 0.454.0(react@19.2.3)
+      next:
+        specifier: 16.3.8
+        version: 16.3.8(@opentelemetry/api@1.9.0)(@playwright/test@1.56.1)(@types/node@20.19.27)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(sass@1.93.2)
+      react:
+        specifier: 19.2.3
+        version: 19.2.3
+      react-dom:
+        specifier: 19.2.3
+        version: 19.2.3(react@19.2.3)
+      sharp:
+        specifier: 0.35.5
+        version: 0.35.5(@types/node@20.19.27)
+    devDependencies:
+      '@tailwindcss/postcss':
+        specifier: ^4
+        version: 4.1.18
+      '@types/node':
+        specifier: ^20
+        version: 20.19.27
+      '@types/react':
+        specifier: ^19
+        version: 19.2.7
+      '@types/react-dom':
+        specifier: ^19
+        version: 19.2.3(@types/react@19.2.7)
+      tailwindcss:
+        specifier: ^4
+        version: 4.1.18
+      typescript:
+        specifier: ^5
+        version: 5.8.3
+
+  packages/zone-marketing:
+    dependencies:
+      '@mosaic-base/auth-sdk':
+        specifier: workspace:*
+        version: link:../auth-sdk
+      '@mosaic-base/brand':
+        specifier: workspace:*
+        version: link:../brand
+      '@mosaic-base/site-contract':
+        specifier: workspace:*
+        version: link:../site-contract
+      '@mosaic-base/site-kit':
+        specifier: workspace:*
+        version: link:../site-kit
+      lucide-react:
+        specifier: ^0.454.0
+        version: 0.454.0(react@19.2.3)
+      next:
+        specifier: 16.3.8
+        version: 16.3.8(@opentelemetry/api@1.9.0)(@playwright/test@1.56.1)(@types/node@20.19.27)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(sass@1.93.2)
+      react:
+        specifier: 19.2.3
+        version: 19.2.3
+      react-dom:
+        specifier: 19.2.3
+        version: 19.2.3(react@19.2.3)
+      sharp:
+        specifier: 0.35.5
+        version: 0.35.5(@types/node@20.19.27)
+    devDependencies:
+      '@tailwindcss/postcss':
+        specifier: ^4
+        version: 4.1.18
+      '@types/node':
+        specifier: ^20
+        version: 20.19.27
+      '@types/react':
+        specifier: ^19
+        version: 19.2.7
+      '@types/react-dom':
+        specifier: ^19
+        version: 19.2.3(@types/react@19.2.7)
+      tailwindcss:
+        specifier: ^4
+        version: 4.1.18
       typescript:
         specifier: ^5
         version: 5.8.3
@@ -18178,17 +18389,6 @@ snapshots:
     transitivePeerDependencies:
       - chokidar
 
-  '@nestjs/schematics@8.0.11(chokidar@3.5.3)(typescript@4.9.5)':
-    dependencies:
-      '@angular-devkit/core': 13.3.5(chokidar@3.5.3)
-      '@angular-devkit/schematics': 13.3.5(chokidar@3.5.3)
-      fs-extra: 10.1.0
-      jsonc-parser: 3.0.0
-      pluralize: 8.0.0
-      typescript: 4.9.5
-    transitivePeerDependencies:
-      - chokidar
-
   '@nestjs/schematics@8.0.11(chokidar@3.6.0)(typescript@4.9.5)':
     dependencies:
       '@angular-devkit/core': 13.3.5(chokidar@3.6.0)
@@ -21378,7 +21578,7 @@ snapshots:
       debug: 4.4.3
       globby: 11.1.0
       is-glob: 4.0.3
-      semver: 7.7.3
+      semver: 7.8.5
       tsutils: 3.21.0(typescript@4.9.5)
     optionalDependencies:
       typescript: 4.9.5
@@ -21410,7 +21610,7 @@ snapshots:
       '@typescript-eslint/typescript-estree': 5.62.0(typescript@4.9.5)
       eslint: 8.57.1
       eslint-scope: 5.1.1
-      semver: 7.7.3
+      semver: 7.8.5
     transitivePeerDependencies:
       - supports-color
       - typescript
@@ -21425,7 +21625,7 @@ snapshots:
       '@typescript-eslint/typescript-estree': 5.62.0(typescript@4.9.5)
       eslint: 9.39.2(jiti@1.21.7)
       eslint-scope: 5.1.1
-      semver: 7.7.3
+      semver: 7.8.5
     transitivePeerDependencies:
       - supports-color
       - typescript
@@ -22430,7 +22630,7 @@ snapshots:
 
   browserslist@4.27.0:
     dependencies:
-      baseline-browser-mapping: 2.8.20
+      baseline-browser-mapping: 2.11.28
       caniuse-lite: 1.0.30001751
       electron-to-chromium: 1.5.241
       node-releases: 2.0.26
@@ -22919,7 +23119,7 @@ snapshots:
       postcss-modules-scope: 3.2.1(postcss@8.5.29)
       postcss-modules-values: 4.0.0(postcss@8.5.29)
       postcss-value-parser: 4.2.0
-      semver: 7.7.3
+      semver: 7.8.5
     optionalDependencies:
       webpack: 5.102.1
 
@@ -23644,7 +23844,7 @@ snapshots:
       eslint: 9.39.2(jiti@2.6.1)
       eslint-import-resolver-node: 0.3.9
       eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.50.0(eslint@9.39.2(jiti@2.6.1))(typescript@5.8.3))(eslint@9.39.2(jiti@2.6.1)))(eslint@9.39.2(jiti@2.6.1))
-      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.50.0(eslint@9.39.2(jiti@2.6.1))(typescript@5.8.3))(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.2(jiti@2.6.1))
+      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.50.0(eslint@9.39.2(jiti@2.6.1))(typescript@5.8.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.50.0(eslint@9.39.2(jiti@2.6.1))(typescript@5.8.3))(eslint@9.39.2(jiti@2.6.1)))(eslint@9.39.2(jiti@2.6.1)))(eslint@9.39.2(jiti@2.6.1))
       eslint-plugin-jsx-a11y: 6.10.2(eslint@9.39.2(jiti@2.6.1))
       eslint-plugin-react: 7.37.5(eslint@9.39.2(jiti@2.6.1))
       eslint-plugin-react-hooks: 7.0.1(eslint@9.39.2(jiti@2.6.1))
@@ -23708,7 +23908,7 @@ snapshots:
       tinyglobby: 0.2.15
       unrs-resolver: 1.11.1
     optionalDependencies:
-      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.50.0(eslint@9.39.2(jiti@2.6.1))(typescript@5.8.3))(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.2(jiti@2.6.1))
+      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.50.0(eslint@9.39.2(jiti@2.6.1))(typescript@5.8.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.50.0(eslint@9.39.2(jiti@2.6.1))(typescript@5.8.3))(eslint@9.39.2(jiti@2.6.1)))(eslint@9.39.2(jiti@2.6.1)))(eslint@9.39.2(jiti@2.6.1))
     transitivePeerDependencies:
       - supports-color
 
@@ -23770,7 +23970,7 @@ snapshots:
       - eslint-import-resolver-webpack
       - supports-color
 
-  eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.50.0(eslint@9.39.2(jiti@2.6.1))(typescript@5.8.3))(eslint-import-resolver-typescript@3.10.1)(eslint@9.39.2(jiti@2.6.1)):
+  eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.50.0(eslint@9.39.2(jiti@2.6.1))(typescript@5.8.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.50.0(eslint@9.39.2(jiti@2.6.1))(typescript@5.8.3))(eslint@9.39.2(jiti@2.6.1)))(eslint@9.39.2(jiti@2.6.1)))(eslint@9.39.2(jiti@2.6.1)):
     dependencies:
       '@rtsao/scc': 1.1.0
       array-includes: 3.1.9
@@ -25667,7 +25867,7 @@ snapshots:
       jest-util: 27.5.1
       natural-compare: 1.4.0
       pretty-format: 27.5.1
-      semver: 7.7.3
+      semver: 7.8.5
     transitivePeerDependencies:
       - supports-color
 
@@ -26490,7 +26690,7 @@ snapshots:
 
   node-abi@3.96.0:
     dependencies:
-      semver: 7.7.3
+      semver: 7.8.5
 
   node-addon-api@7.1.1:
     optional: true
@@ -27074,7 +27274,7 @@ snapshots:
       cosmiconfig: 7.1.0
       klona: 2.0.6
       postcss: 8.5.6
-      semver: 7.7.3
+      semver: 7.8.5
       webpack: 5.102.1
 
   postcss-logical@5.0.4(postcss@8.5.6):
@@ -27343,7 +27543,7 @@ snapshots:
     dependencies:
       nanoid: 3.3.18
       picocolors: 1.1.1
-      source-map-js: 1.2.1
+      source-map-js: 1.2.2
 
   postcss@8.5.23:
     dependencies:
@@ -27367,7 +27567,7 @@ snapshots:
     dependencies:
       nanoid: 3.3.18
       picocolors: 1.1.1
-      source-map-js: 1.2.1
+      source-map-js: 1.2.2
 
   postgres-array@2.0.0: {}
 
@@ -29027,7 +29227,7 @@ snapshots:
     dependencies:
       abab: 2.0.6
       iconv-lite: 0.6.3
-      source-map-js: 1.2.1
+      source-map-js: 1.2.2
       webpack: 5.102.1
 
   source-map-support@0.5.21:
@@ -29314,7 +29514,7 @@ snapshots:
       methods: 1.1.2
       mime: 2.6.0
       qs: 6.16.1
-      semver: 7.7.3
+      semver: 7.8.5
     transitivePeerDependencies:
       - supports-color
 
@@ -29575,7 +29775,7 @@ snapshots:
 
   ts-interface-checker@0.1.13: {}
 
-  ts-jest@27.1.5(@babel/core@7.28.5)(@types/jest@27.5.2)(babel-jest@27.5.1(@babel/core@7.28.5))(jest@27.5.1)(typescript@4.9.5):
+  ts-jest@27.1.5(@babel/core@7.28.5)(@types/jest@27.5.2)(babel-jest@27.5.1(@babel/core@7.28.5))(jest@27.5.1(ts-node@10.9.2(@types/node@16.18.126)(typescript@4.9.5)))(typescript@4.9.5):
     dependencies:
       bs-logger: 0.2.6
       fast-json-stable-stringify: 2.1.0
@@ -29592,7 +29792,7 @@ snapshots:
       '@types/jest': 27.5.2
       babel-jest: 27.5.1(@babel/core@7.28.5)
 
-  ts-loader@9.5.4(typescript@4.9.5)(webpack@5.73.0):
+  ts-loader@9.5.4(typescript@4.9.5)(webpack@5.102.1):
     dependencies:
       chalk: 4.1.2
       enhanced-resolve: 5.18.3
@@ -29600,7 +29800,7 @@ snapshots:
       semver: 7.7.3
       source-map: 0.7.6
       typescript: 4.9.5
-      webpack: 5.73.0
+      webpack: 5.102.1
 
   ts-node@10.9.2(@types/node@16.18.126)(typescript@4.9.5):
     dependencies:

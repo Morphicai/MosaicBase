@@ -1,10 +1,10 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { Home } from 'lucide-react';
-import { localHref, pickServedLanguage } from '../lib/locale';
-import { getChromeSite } from '../lib/site-chrome';
-import { cmsText, resolvePortalText } from '../lib/cms-text';
-import { uiText } from '../lib/ui-text';
+import { localHref, pickServedLanguage } from '@mosaic-base/site-kit';
+import { getChromeSite } from '@mosaic-base/site-kit/server';
+import { cmsText, resolvePortalText } from '@mosaic-base/site-kit/server';
+import { uiText } from '@mosaic-base/site-kit';
 
 /**
  * 404 页。访客的语言取自 proxy 写入的 `x-mosaic-locale`；没有语言前缀的路径没有这个头，

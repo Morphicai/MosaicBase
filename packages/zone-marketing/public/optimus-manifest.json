@@ -1,0 +1,23 @@
+{
+  "$comment": [
+    "zone-marketing 的 manifest:营销页集(Mosaic 自有业务)是可选业务 zone,",
+    "注册四行后由 Portal 分发(见 packages/zone-marketing/README.md 的注册契约)。",
+    "",
+    "entryType/pathPattern 是自声明字段,按协议会被平台记录展示;实际生效的",
+    "entry_type/path_pattern 是管理台登记的那份(op_sys_service_registry),",
+    "manifest 拉取不回写。这里声明主 pattern `/products/*`;其余三条",
+    "(/use-cases/*、/pricing/*、/components/*)是同一镜像的另外三条注册行。",
+    "",
+    "permissions 是空对象:营销页只读公开内容能力,没有自己的受权限码保护的接口。"
+  ],
+
+  "manifestVersion": 1,
+  "revision": 1,
+
+  "name": "Marketing pages (zone)",
+
+  "entryType": "zone",
+  "pathPattern": "/products/*",
+
+  "permissions": {}
+}

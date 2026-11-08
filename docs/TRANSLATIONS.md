@@ -117,7 +117,7 @@ to every open application. See the [SDK guide](SDK.md) for assembly.
 Visit `/docs/sdk/i18n?locale=en-US` (use `zh-CN` for Chinese): the SSR text is in the raw HTML,
 while the CSR page performs its own anonymous read, language switch, refresh and retry. The blog
 search hint consumes the same namespace. See the
-[SSR page](../packages/mosaic-site/src/app/docs/sdk/i18n/page.tsx),
-[CSR demo](../packages/mosaic-site/src/app/docs/sdk/i18n/i18n-client-demo.tsx),
-[SSR reader](../packages/mosaic-site/src/lib/cms-text.ts) and the
+[SSR page](../packages/zone-docs/src/app/docs/sdk/i18n/page.tsx),
+[CSR demo](../packages/zone-docs/src/app/docs/sdk/i18n/i18n-client-demo.tsx),
+[SSR reader](../packages/site-kit/src/lib/cms-text.ts) and the
 [package README](../packages/client-sdk/README.md).

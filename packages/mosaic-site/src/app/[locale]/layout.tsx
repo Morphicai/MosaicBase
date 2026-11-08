@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
-import HtmlLangSync from '../../components/layout/HtmlLangSync';
-import { isLanguageSegment } from '../../lib/locale';
-import { getSite, PublicContentError } from '../../lib/public-content';
+import { HtmlLangSync } from '@mosaic-base/site-kit/ui';
+import { isLanguageSegment } from '@mosaic-base/site-kit';
+import { getSite, PublicContentError } from '@mosaic-base/site-kit/server';
 
 /**
  * 语言前缀路由（`/{xx-XX}/…`）的入口：语言必须是站点启用的语言，否则 404。

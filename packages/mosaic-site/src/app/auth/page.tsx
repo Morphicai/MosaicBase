@@ -4,8 +4,8 @@ import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AuthPanel } from '@mosaic-base/auth-ui';
 import { BRAND_NAME } from "@mosaic-base/brand";
-import { Logo } from '../../components/Logo';
-import { safeReturnPath } from '@/lib/auth-return-path';
+import { Logo } from '@mosaic-base/site-kit/ui';
+import { safeReturnPath } from '@mosaic-base/site-kit';
 
 function AuthPageInner() {
   const searchParams = useSearchParams();

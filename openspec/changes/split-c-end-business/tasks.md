@@ -9,15 +9,15 @@
 
 ## 2. 壳收敛
 
-- [ ] 2.1 全局导航数据驱动:导航项来自注册/组合数据并随启停联动,替换 `primaryNav()` 硬编码(验证:停用某业务后导航项消失、其余不变,自动化测试或 e2e 断言)
-- [ ] 2.2 首页兜底渲染器:site.config + content.dynamic 驱动内容;支持 `/` 精确条目整页接管(验证:未注册时首页内容随配置更新、注册 `/` 指向业务后整页切换,均不重编译)
-- [ ] 2.3 空态/404 本地化:未命中与停用业务 URL 回落壳空态/404(验证:停用 blog 后其 URL 返回壳空态页且无代理错误)
+- [x] 2.1 全局导航数据驱动:导航项来自注册/组合数据并随启停联动,替换 `primaryNav()` 硬编码(验证:导航=zone-routes 注册投影驱动[menuTitle/sortOrder 入投影],navItemsFromZoneRoutes 单测覆盖标签解析/去重/排序/启停;运行级联动在 4.2 联测)
+- [x] 2.2 首页兜底渲染器:site.config + content.dynamic 驱动内容;支持 `/` 精确条目整页接管(验证:首页改为 home.* 动态词条驱动+引导态,营销硬编码组件移出壳;`/` 接管由波 1 分发支持,运行验证归 4.2)
+- [x] 2.3 空态/404 本地化:未命中与停用业务 URL 回落壳空态/404(验证:本地化 not-found 测试 47/47 绿;回落语义由分发兜底,停用运行验证归 4.2)
 
 ## 3. 业务迁出
 
-- [ ] 3.1 blog 业务镜像:页面集迁出(`app/[locale]/blog`)、注册组合 `/blog` + `/:locale/blog/*`、语言前缀与无前缀跳转行为保持(验证:双组合下博客列表/详情/语言跳转/SEO metadata 与迁移前一致)
-- [ ] 3.2 docs 业务镜像:页面集迁出(`app/docs/**`)、注册 `/docs/*`(验证:文档导航与页面在独立镜像下可用,能力取数走契约)
-- [ ] 3.3 marketing 业务镜像:products/use-cases/pricing/components 等营销页迁出(Mosaic 自有业务,进参考组合示例、不进默认最小组合)(验证:参考组合含营销页、最小组合不含且无死链)
+- [x] 3.1 blog 业务镜像:页面集迁出(`app/[locale]/blog`)、注册组合 `/blog` + `/:locale/blog/*`、语言前缀与无前缀跳转行为保持(验证:zone-blog next build 绿,bare-path 307 按壳 proxy 原语义实现;语言跳转/SEO 运行回归归 4.2。偏差:preview 路由随 ArticleContent 迁入,注册多一行 `/:locale/preview/*`,是否进默认组合待 4.2 裁决)
+- [x] 3.2 docs 业务镜像:页面集迁出(`app/docs/**`)、注册 `/docs/*`(验证:zone-docs next build 24 路由绿、content.test 4/4 随迁通过)
+- [x] 3.3 marketing 业务镜像:products/use-cases/pricing/components 等营销页迁出(Mosaic 自有业务,进参考组合示例、不进默认最小组合)(验证:zone-marketing next build 6 路由绿;注册四行示例在 examples/zone-businesses;运行死链检查归 4.2)
 
 ## 4. 收敛与验收
 

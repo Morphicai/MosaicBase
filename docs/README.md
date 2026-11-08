@@ -162,7 +162,7 @@ Package-level usage: [Auth SDK](../packages/auth-sdk/README.md),
   fallback, import/export, caching and the two separate demos.
 - [Dictionary API and SDK integration](../packages/client-sdk/README.md#managed-translation-entries):
   manual management, public reads, caching, fallback and the import format.
-- [C-site demo page](../packages/mosaic-site/src/app/docs/sdk/i18n/page.tsx): `/docs/sdk/i18n` uses
+- [C-site demo page](../packages/zone-docs/src/app/docs/sdk/i18n/page.tsx): `/docs/sdk/i18n` uses
   the same SDK reader as the blog.
 
 ## Content and media

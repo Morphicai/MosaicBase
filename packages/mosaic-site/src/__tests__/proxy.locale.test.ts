@@ -1,7 +1,7 @@
 /**
  * @jest-environment <rootDir>/jest.environment.web.cjs
  */
-jest.mock('../platform/server', () => ({ withPublicSdk: async (_key: string, read: (sdk: unknown) => unknown) => read({ getConfig: async () => { const response = await fetch('http://fixture.test/api/public/site'); return (await response.json()).data; } }) }));
+jest.mock('@mosaic-base/site-kit/server', () => ({ withPublicSdk: async (_key: string, read: (sdk: unknown) => unknown) => read({ getConfig: async () => { const response = await fetch('http://fixture.test/api/public/site'); return (await response.json()).data; } }) }));
 import { NextRequest } from "next/server";
 
 /**

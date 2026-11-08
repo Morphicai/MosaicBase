@@ -1,0 +1,59 @@
+import type { UiText } from './ui-text';
+
+/**
+ * 全局导航 = 注册数据驱动(spec: c-end-page-namespace / portal-content-rendering)。
+ * 项来自服务目录的 enabled zone 行,随启停联动——业务停用后其入口不再出现。
+ *
+ * 标签解析顺序:
+ * 1. 已知命名空间根的产品文案键(products/use-cases/blog/docs 保持既有双语标签);
+ * 2. 注册时填写的 menuTitle(第三方业务的自定义名);
+ * 3. 命名空间根本身。
+ *
+ * href 只给命名空间根(`/{根}`);是否加语言前缀由渲染侧 localHref 决定,与既有契约一致。
+ */
+
+export interface ZoneRouteRow {
+    key: string;
+    pathPattern: string;
+    menuTitle?: string | null;
+    sortOrder?: number | null;
+}
+
+export interface NavItem {
+    href: string;
+    label: string;
+}
+
+const LABEL_BY_ROOT: Record<string, keyof UiText> = {
+    products: 'navProducts',
+    'use-cases': 'navUseCases',
+    blog: 'blog',
+    docs: 'navDocs',
+};
+
+/** 命名空间根:pattern 的首个静态段(跳过首段参数,如 /:locale/blog/* → blog);纯参数/通配条目(如 /* 整站接管)不进导航 */
+export function namespaceRoot(pathPattern: string): string | null {
+    for (const segment of pathPattern.split('/').filter(Boolean)) {
+        if (segment === '*' || segment.startsWith(':')) continue;
+        return segment;
+    }
+    return null;
+}
+
+export function navItemsFromZoneRoutes(rows: ReadonlyArray<ZoneRouteRow>, text: UiText): NavItem[] {
+    const seen = new Set<string>();
+    const items: Array<{ item: NavItem; order: number; root: string }> = [];
+    for (const row of rows) {
+        const root = namespaceRoot(row.pathPattern);
+        if (!root || seen.has(root)) continue;
+        seen.add(root);
+        const key = LABEL_BY_ROOT[root];
+        const translated = key ? text[key] : undefined;
+        items.push({
+            item: { href: `/${root}`, label: (typeof translated === 'string' && translated) || row.menuTitle?.trim() || root },
+            order: row.sortOrder ?? 100,
+            root,
+        });
+    }
+    return items.sort((a, b) => a.order - b.order || a.root.localeCompare(b.root)).map((entry) => entry.item);
+}

@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { initializeSiteHost, readRequestAuth } from '../platform/server';
+import { initializeSiteHost, readRequestAuth } from '@mosaic-base/site-kit/server';
 import type { AuthState } from "@mosaic-base/auth-sdk";
 import "./globals.css";
 import { HarnessScript } from '@harness-fe/next';
-import { SiteRuntime } from '../platform/browser';
-import { ThemeProvider } from '../design-system';
+import { SiteRuntime } from '@mosaic-base/site-kit/browser';
+import { ThemeProvider } from '@mosaic-base/site-kit/ui';
 import LayoutClient from './LayoutClient';
-import { getChromeSite } from '../lib/site-chrome';
-import { buildRootMetadata } from '../lib/seo';
+import { getChromeSite } from '@mosaic-base/site-kit/server';
+import { buildRootMetadata } from '@mosaic-base/site-kit/server';
+import { fetchZoneNav } from '@mosaic-base/site-kit/server';
+import { uiText } from '@mosaic-base/site-kit';
 import { BRAND_NAME } from "@mosaic-base/brand";
 
 /**
@@ -48,6 +50,8 @@ export default async function RootLayout({
   const htmlLang = locale || 'en';
   // 页头页脚的站点配置：有语言前缀的页面用该语言，其余页面用默认语言。读不到时为 null，不抛错。
   const site = await getChromeSite(locale);
+  // 全局导航 = 注册数据驱动(随业务启停联动);目录不可用时降级为空导航,不阻断渲染。
+  const nav = await fetchZoneNav(uiText(locale)).catch(() => []);
 
   return (
     <html lang={htmlLang} suppressHydrationWarning>
@@ -59,7 +63,7 @@ export default async function RootLayout({
         />}
         <ThemeProvider defaultTheme="auto" storageKey="optimus-theme">
           <SiteRuntime bootstrap={bootstrap} realmKey={realmKey} initialState={initialState} initialConfig={publicConfig?.data || undefined} defaultLanguage={site?.language}>
-            <LayoutClient site={site}>
+            <LayoutClient site={site} nav={nav}>
               {children}
             </LayoutClient>
           </SiteRuntime>

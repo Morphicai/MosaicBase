@@ -1,0 +1,63 @@
+{
+  "name": "@mosaic-base/site-kit",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Mosaic C 端站点共享原语:平台取数桥、站点 chrome、设计系统与纯工具(shell 与业务镜像共用)",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    },
+    "./ui": {
+      "types": "./dist/ui.d.ts",
+      "default": "./dist/ui.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "clean": "rimraf dist",
+    "test": "jest --config jest.config.cjs --passWithNoTests"
+  },
+  "dependencies": {
+    "@mosaic-base/auth-sdk": "workspace:*",
+    "@mosaic-base/auth-ui": "workspace:*",
+    "@mosaic-base/brand": "workspace:*",
+    "@mosaic-base/client-sdk": "workspace:*",
+    "@mosaic-base/common": "workspace:*",
+    "@mosaic-base/server-sdk": "workspace:*",
+    "@mosaic-base/shell": "workspace:*",
+    "@mosaic-base/site-contract": "workspace:*",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.454.0",
+    "tailwind-merge": "^3.4.0"
+  },
+  "peerDependencies": {
+    "next": ">=15",
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "next": "16.3.8",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "typescript": "^5"
+  }
+}

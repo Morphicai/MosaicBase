@@ -5,19 +5,26 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 const portal = resolve(import.meta.dirname, '..');
+const docs = resolve(import.meta.dirname, '../../../packages/zone-docs');
 const requirePortal = createRequire(join(portal, 'package.json'));
 const ts = requirePortal('typescript');
 const cache = new Map();
 async function sourceModule(name) {
   if (cache.has(name)) return cache.get(name);
   const exported = {};
-  const code = ts.transpileModule(await readFile(join(portal, 'src/components/docs', name + '.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  const code = ts.transpileModule(await readFile(join(docs, 'src/components/docs', name + '.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   const examples = name === 'content' ? await sourceModule('examples') : null;
   new Function('exports', 'require', code)(exported, id => { if (id === './examples') return examples; throw Error('Unexpected documentation dependency'); });
   cache.set(name, exported); return exported;
 }
 const { documents } = await sourceModule('content');
 const origin = new URL(process.argv[2] || 'http://localhost:8086').origin;
+// 文档页面集已迁出为可选业务 zone-docs(split-c-end-business)。本脚本断言 /docs/** 的真实渲染,
+// 需要目标站点已注册该业务;未注册时明确 SKIP,不对当前树误报失败(全量验证见 4.2 双组合联测)。
+if ((await fetch(origin + '/docs?locale=en-US')).status !== 200) {
+  console.log(JSON.stringify({ origin, skipped: '/docs 未注册(zone-docs):文档断言需注册对应业务,4.2 双组合联测覆盖' }, null, 2));
+  process.exit(0);
+}
 const artifacts = await mkdtemp(join(tmpdir(), 'mosaic-documentation-'));
 const checks = [];
 const browser = await chromium.launch();

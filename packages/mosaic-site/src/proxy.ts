@@ -1,9 +1,9 @@
 import { NextResponse, NextRequest } from 'next/server';
-import { FALLBACK_LANGUAGE, isContentPath, pageLanguage, legacyContentPath, withLanguage } from './lib/locale';
-import { DEBUG_PREFIXES } from './lib/private-paths';
+import { FALLBACK_LANGUAGE, isContentPath, pageLanguage, legacyContentPath, withLanguage } from '@mosaic-base/site-kit';
+import { DEBUG_PREFIXES } from '@mosaic-base/site-kit';
 
 /** Reference application's URL and development-route policy. Web ingress lives in Portal. */
-import { withPublicSdk } from './platform/server';
+import { withPublicSdk } from '@mosaic-base/site-kit/server';
 
 async function getDefaultLanguage(): Promise<string> {
   try { return (await withPublicSdk('site.config', sdk => sdk.getConfig())).language; }

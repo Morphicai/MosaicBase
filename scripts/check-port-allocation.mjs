@@ -116,6 +116,10 @@ export function collectConfigurationErrors() {
     assertMatch(errors, "packages/zone-activity/package.json", new RegExp(`-p ${zone.runtimePort}`), `must use ${zone.runtimePort}`);
     assertMatch(errors, "packages/zone-activity/Dockerfile", new RegExp(`EXPOSE ${zone.runtimePort}`), `must expose ${zone.runtimePort}`);
     assertMatch(errors, "packages/zone-activity/next.config.ts", new RegExp(`\\|\\| ${zone.runtimePort}`), `must use ${zone.runtimePort}`);
+    for (const [entry, packageName] of [[app("zone-blog"), "zone-blog"], [app("zone-docs"), "zone-docs"], [app("zone-marketing"), "zone-marketing"]]) {
+        assertMatch(errors, `packages/${packageName}/package.json`, new RegExp(`-p ${entry.runtimePort}`), `must use ${entry.runtimePort}`);
+        assertMatch(errors, `packages/${packageName}/Dockerfile`, new RegExp(`EXPOSE ${entry.runtimePort}`), `must expose ${entry.runtimePort}`);
+    }
     assertMatch(errors, "packages/optimus-api/src/shared/database/seed-definitions.ts", new RegExp(`key: "zone-activity"[\\s\\S]{0,400}localhost:${zone.runtimePort}`), `must seed zone-activity at ${zone.runtimePort}`);
     assertMatch(errors, "packages/optimus-api/db/service_ops_tables.sql", new RegExp(`'zone-activity'[\\s\\S]{0,200}localhost:${zone.runtimePort}`), `must retain the zone registry fallback at ${zone.runtimePort}`);
 

@@ -1,4 +1,4 @@
-jest.mock('../../lib/cms-text', () => ({ cmsText: async () => () => undefined, resolvePortalText: (_cms: unknown, ui: unknown) => ui }));
+jest.mock('@mosaic-base/site-kit/server', () => ({ cmsText: async () => () => undefined, resolvePortalText: (_cms: unknown, ui: unknown) => ui, getChromeSite: (...args: unknown[]) => (getChromeSite as any)(...args) }));
 /**
  * 404 页：文案与"返回首页"链接都跟着访客的语言（P2）。
  * mock `next/headers` 给出 proxy 写入的 `x-mosaic-locale`，mock 站点配置读取。
@@ -15,7 +15,6 @@ const getChromeSite = jest.fn(async () => site);
 jest.mock("next/headers", () => ({
     headers: async () => ({ get: (name: string) => (name === "x-mosaic-locale" ? locale : null) }),
 }));
-jest.mock("../../lib/site-chrome", () => ({ getChromeSite: (...args: unknown[]) => (getChromeSite as any)(...args) }));
 
 /** 把元素树压成文本：只保留 props（`type` 是组件对象，含循环引用，不序列化）。 */
 function flatten(node: unknown): string {

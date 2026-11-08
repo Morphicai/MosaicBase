@@ -96,6 +96,27 @@
       "productionPublished": false
     },
     {
+      "key": "zone-blog",
+      "class": "l2",
+      "runtimePort": 8108,
+      "reservedPort": 8109,
+      "productionPublished": false
+    },
+    {
+      "key": "zone-docs",
+      "class": "l2",
+      "runtimePort": 8110,
+      "reservedPort": 8111,
+      "productionPublished": false
+    },
+    {
+      "key": "zone-marketing",
+      "class": "l2",
+      "runtimePort": 8112,
+      "reservedPort": 8113,
+      "productionPublished": false
+    },
+    {
       "key": "mosaic-reference-site",
       "class": "demo",
       "runtimePort": 8184,

@@ -38,14 +38,14 @@ pnpm --filter @mosaic-base/reference-site test:documentation
 ```
 
 - `--compile-only` compiles the shared examples and needs no running Core.
-- The plain `check:doc-examples` also compiles the [shared documentation code](../packages/mosaic-site/src/components/docs/examples.ts) and runs the applicable public API / anonymous-session reads; it needs an isolated Core plus explicit service identity configuration for that application.
+- The plain `check:doc-examples` also compiles the [shared documentation code](../packages/zone-docs/src/components/docs/examples.ts) and runs the applicable public API / anonymous-session reads; it needs an isolated Core plus explicit service identity configuration for that application.
 - `test:documentation` checks the real bilingual docs, table of contents, search, SSR/CSR and narrow-screen/theme rendering; it needs Portal and Core running. None of these commands perform real cloud authorization, SMS/email delivery or arbitrary business writes.
 
 Public SSR uses an absolute API URL and never puts user cookies or `Authorization` headers into a shared client. Browsers use same-origin `/api`. The ServerAuthSDK is created per request, and server-side secrets are used only inside protected process environments.
 
 ## Content and runtime rules
 
-- Public documentation content, sidebar, search and on-page table of contents all read the same [bilingual catalog](../packages/mosaic-site/src/components/docs/content.ts). New pages must be added there — do not maintain separate fake search data.
+- Public documentation content, sidebar, search and on-page table of contents all read the same [bilingual catalog](../packages/zone-docs/src/components/docs/content.ts). New pages must be added there — do not maintain separate fake search data.
 - Documentation defaults to English and is selected with `?locale=zh-CN` or `?locale=en-US`. Documentation language is managed separately from article/site language settings.
 - Article and site SDKs merge only in-flight reads; the entries SDK caches with a 60-second TTL by default. Saving in the admin console does not push updates to every open application — see the [entries guide](TRANSLATIONS.md).
 - Documentation covers the delivered Shell/MF, Zone/Notes user flows and the app skill. Out-of-repo artifacts and deployments come from the developer kit. Public npm releases and local artifact delivery are tracked separately.

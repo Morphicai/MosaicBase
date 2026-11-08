@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
-import { getAllArticles, getArticle, getLanguagesWithCopy, getSite } from '../lib/public-content';
-import { buildSitemap, type SitemapArticle } from '../lib/sitemap';
+import { getAllArticles, getArticle, getLanguagesWithCopy, getSite } from '@mosaic-base/site-kit/server';
+import { buildSitemap, type SitemapArticle } from '@mosaic-base/site-kit/server';
 
 // 站点配置与文章每次都要现取：发布 / 撤下之后 sitemap 要跟着变。
 export const dynamic = 'force-dynamic';

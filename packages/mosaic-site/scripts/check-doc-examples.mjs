@@ -4,9 +4,11 @@ import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 const root = resolve(import.meta.dirname, '../../..');
 const portal = resolve(root, 'packages/mosaic-site');
+const docs = resolve(root, 'packages/zone-docs');
 const requirePortal = createRequire(join(portal, 'package.json'));
 const ts = requirePortal('typescript');
-const source = await readFile(join(portal, 'src/components/docs/examples.ts'), 'utf8');
+// 文档内容已随 split-c-end-business 迁入 zone-docs;示例编译校验跟着内容走。
+const source = await readFile(join(docs, 'src/components/docs/examples.ts'), 'utf8');
 const exported = {};
 new Function('exports', ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(exported);
 const directory = await mkdtemp(join(portal, '.doc-examples-'));

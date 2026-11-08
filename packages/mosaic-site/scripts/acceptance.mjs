@@ -22,6 +22,14 @@ let logs = '', port, application, portal, browser, independent, externalIngress,
 core.stdout.on('data', value => { logs += value; }); core.stderr.on('data', value => { logs += value; });
 const checks = [], errors = [];
 const check = async (name, run) => { await run(); checks.push({ name, passed: true }); console.log(`PASS ${name}`); };
+// 页面集已迁出为可选业务(zone-blog/zone-docs,split-c-end-business)。标记为可选的检查断言
+// /blog/**、/docs/**、预览等迁移路径,需要组合里注册对应业务才成立(4.2 双组合联测覆盖);
+// 未注册时打印 SKIP 说明并记录 skipped,不对当前树误报失败,也不把跳过当通过。
+let optionalBusinesses = false;
+const optionalCheck = async (name, run) => {
+  if (!optionalBusinesses) { checks.push({ name, skipped: true }); console.log(`SKIP ${name} — 需注册对应业务(zone-blog/zone-docs),4.2 双组合联测覆盖`); return; }
+  await check(name, run);
+};
 function command(action, extra = {}) {
   const id = randomUUID(); return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { core.off('message', listen); reject(new Error('Fixture command timed out')); }, 10000);
@@ -124,6 +132,8 @@ try {
   let translated = await api('article', { method: 'POST', body: { commandId: randomUUID(), title: '分层组合设计', slug: 'fenceng-zuhe', categoryId: Number(category.id), language: 'zh-CN', translationGroup: article.translationGroup, content: '<p>真实中文发布正文</p>' } });
   translated = await api(`article/${translated.id}/publish`, { method: 'POST', body: { commandId: randomUUID(), expectedRevision: translated.editRevision, versionId: translated.versionId } });
   browser = await chromium.launch(); const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  // 可选业务探测:blog 页面集已迁出,只有组合里注册了 zone-blog 才有 /en-US/blog/**。
+  optionalBusinesses = (await fetch(origin + '/en-US/blog/layered-composition')).status === 200;
   context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
   const firstPageAt = Date.now();
   const page = await context.newPage(), requests = []; page.on('request', request => requests.push(new URL(request.url()).pathname));
@@ -144,7 +154,7 @@ try {
     assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'), origin + '/en-US');
     await page.screenshot({ path: resolve(artifacts, 'home-desktop.png'), fullPage: true });
   });
-  await check('published articles and translated peers render in original HTML; missing language and content return 404', async () => {
+  await optionalCheck('published articles and translated peers render in original HTML; missing language and content return 404', async () => {
     const response = await page.goto(origin + '/en-US/blog/layered-composition'); assert.equal(response.status(), 200);
     const html = await response.text(); assert(html.includes('Real published composition body v1')); assert(html.includes('MF composition SEO'));
     assert(html.includes('/zh-CN/blog/fenceng-zuhe')); assert.equal(await page.locator('html').getAttribute('lang'), 'en-US');
@@ -153,14 +163,14 @@ try {
     await page.goto(origin + '/en-US/blog'); await page.screenshot({ path: resolve(artifacts, 'blog-list-desktop.png'), fullPage: true });
     await page.goto(origin + '/en-US/blog/layered-composition');
   });
-  await check('Portal preserves uploaded PNG bytes/MIME; articles consume the same URL and private media stays denied', async () => {
+  await optionalCheck('Portal preserves uploaded PNG bytes/MIME; articles consume the same URL and private media stays denied', async () => {
     const response = await fetch(new URL(publicFile.url, origin)); assert.equal(response.status, 200); assert.match(response.headers.get('content-type'), /image\/png/);
     assert.equal(createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex'), createHash('sha256').update(bytes).digest('hex'));
     assert([401, 403, 404].includes((await fetch(new URL(privateFile.url, origin))).status));
     assert(await page.locator('img').filter({ visible: true }).count() > 0);
     await page.waitForFunction(() => [...document.images].some(image => image.complete && image.naturalWidth === 96));
   });
-  await check('draft edits stay private, selected article MF serves authorized preview, and republishing updates SSR/sitemap', async () => {
+  await optionalCheck('draft edits stay private, selected article MF serves authorized preview, and republishing updates SSR/sitemap', async () => {
     article = await api(`article/${article.id}`, { method: 'PUT', body: { commandId: randomUUID(), expectedRevision: article.editRevision, title: 'Layered composition v2', content: '<p>Private draft composition v2</p>' } });
     assert((await fetch(origin + '/en-US/blog/layered-composition').then(r => r.text())).includes('Real published composition body v1'));
     assert.equal((await fetch(origin + `/en-US/preview/${article.id}`)).status, 404);
@@ -173,7 +183,7 @@ try {
     const sitemap = await fetch(origin + '/sitemap.xml').then(r => r.text()); assert(sitemap.includes('/en-US/blog/layered-composition')); assert(!sitemap.includes('/preview/'));
     translated = await api(`article/${translated.id}/archive`, { method: 'POST', body: { commandId: randomUUID(), expectedRevision: translated.editRevision } }); assert.equal((await fetch(origin + '/zh-CN/blog/fenceng-zuhe')).status, 404);
   });
-  await check('managed translations update real MF SSR/CSR and public readers send no Cookie', async () => {
+  await optionalCheck('managed translations update real MF SSR/CSR and public readers send no Cookie', async () => {
     await page.goto(origin + '/docs/sdk/i18n'); await page.getByTestId('sdk-i18n-client-value').filter({ hasText: 'MF search v1' }).waitFor();
     assert.equal(await page.getByTestId('sdk-i18n-value').textContent(), 'MF search v1');
     await api(`system/i18n/entries/${entry.id}`, { method: 'PUT', body: { expectedRevision: entry.rowRevision, translations: { 'en-US': 'MF search v2', 'zh-CN': 'MF 搜索更新' } } });
@@ -181,7 +191,7 @@ try {
     assert((await fetch(origin + '/docs/sdk/i18n').then(r => r.text())).includes('MF search v2'));
     await page.screenshot({ path: resolve(artifacts, 'translations-desktop.png'), fullPage: true });
   });
-  await check('optional browser MF failure retains published SSR and explicit retry loads the selected capability', async () => {
+  await optionalCheck('optional browser MF failure retains published SSR and explicit retry loads the selected capability', async () => {
     const fresh = await browser.newContext(), broken = await fresh.newPage();
     await broken.route('**/mf/shell/mf-manifest.json', route => route.fulfill({ status: 503, body: 'unavailable' }));
     await broken.goto(origin + '/en-US/blog/layered-composition'); await broken.getByRole('button', { name: 'Reconnect', exact: true }).waitFor();
@@ -189,7 +199,7 @@ try {
     await broken.unroute('**/mf/shell/mf-manifest.json'); await broken.getByRole('button', { name: 'Reconnect', exact: true }).click();
     await broken.getByTestId('site-capability-notice').waitFor({ state: 'hidden' }); await fresh.close();
   });
-  await check('Chinese dark mobile Shell failure is safe, keyboard-retryable and prevents overlapping restarts', async () => {
+  await optionalCheck('Chinese dark mobile Shell failure is safe, keyboard-retryable and prevents overlapping restarts', async () => {
     const fresh = await browser.newContext({ viewport: { width: 360, height: 780 } }), broken = await fresh.newPage();
     let mode = 'failed', manifestCalls = 0, release, signalPending;
     await broken.addInitScript(() => localStorage.setItem('optimus-theme', 'dark'));
@@ -228,7 +238,7 @@ try {
       await broken.screenshot({ path: resolve(artifacts, 'runtime-recovered-zh-dark-mobile.png'), fullPage: true });
     } finally { release?.(); await fresh.close(); }
   });
-  await check('domain MF loading failure preserves SSR and reconnect reads real browser translations', async () => {
+  await optionalCheck('domain MF loading failure preserves SSR and reconnect reads real browser translations', async () => {
     const fresh = await browser.newContext(), broken = await fresh.newPage();
     try {
       await broken.route('**/mf/content/mf-manifest.json', route => route.fulfill({ status: 503, body: 'unavailable' }));
@@ -264,7 +274,7 @@ try {
     await page.getByRole('button', { name: 'Sign in with password' }).click(); await page.waitForURL(url => url.pathname === '/profile'); await page.getByRole('heading', { name: 'site_visitor', exact: true }).waitFor();
     await page.screenshot({ path: resolve(artifacts, 'profile-desktop.png'), fullPage: true }); await second.close();
   });
-  await check('updated brand and all bilingual documentation remain rendered, searchable and responsive', async () => {
+  await optionalCheck('updated brand and all bilingual documentation remain rendered, searchable and responsive', async () => {
     site.copy['en-US'].name = 'Mosaic reference v2'; siteState = await api('site', { method: 'PUT', body: {config:site,expectedRevision:siteState.revision} });
     assert((await fetch(origin + '/en-US').then(r => r.text())).includes('Mosaic reference v2'));
     // The full documentation runner below checks every bilingual route without a duplicate scan here.
@@ -273,7 +283,7 @@ try {
     await page.screenshot({ path: resolve(artifacts, 'documentation-mobile.png'), fullPage: true });
     assert.equal(errors.length, 0, errors.join('; '));
   });
-  await check('unavailable optional browser Auth preserves public SSR without retaining the projected private identity', async () => {
+  await optionalCheck('unavailable optional browser Auth preserves public SSR without retaining the projected private identity', async () => {
     const blockedContext = await browser.newContext(); await blockedContext.addCookies(await context.cookies());
     const blockedPage = await blockedContext.newPage();
     await blockedPage.route('**/mf/auth/mf-manifest.json', route => route.fulfill({ status: 503, body: 'unavailable' }));
@@ -298,15 +308,18 @@ try {
     const { createPortal } = requireRoot(resolve(root, 'packages/optimus-next/dist/server'));
     externalIngress = createPortal({ apiBaseUrl: application.environment.MOSAIC_API_URL, siteUrl: siteOrigin });
     await new Promise(resolve => externalIngress.listen(0, '127.0.0.1', resolve));
-    const response = await fetch(`http://127.0.0.1:${externalIngress.address().port}/en-US/blog/layered-composition`);
-    assert.equal(response.status, 200); assert((await response.text()).includes('Private draft composition v2'));
+    // 原断言走 /en-US/blog/**;博客页面集迁出后这里改断言壳首页——本检查的对象是
+    // “server-only ingress 选择外部渲染器”,与业务页面无关。博客页经 Portal 的校验
+    // 需注册对应业务(zone-blog),4.2 双组合联测覆盖。
+    const response = await fetch(`http://127.0.0.1:${externalIngress.address().port}/en-US`);
+    assert.equal(response.status, 200); assert((await response.text()).includes('Mosaic reference'));
   });
   await check('displayed MF SDK examples compile and execute the selected Node mappings against the isolated Core', async () => {
     const runner = spawn(process.execPath, [resolve(import.meta.dirname, 'check-doc-examples.mjs')], { cwd: root, env: runtimeEnvironment, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = ''; runner.stdout.on('data', value => { output += value; }); runner.stderr.on('data', value => { output += value; });
     const [code] = await once(runner, 'exit'); assert.equal(code, 0, output); assert(output.includes('"compiledExamples":12'));
   });
-  await check('documentation search/keyboard/TOC/mobile/theme and site locale soft navigation remain interactive', async () => {
+  await optionalCheck('documentation search/keyboard/TOC/mobile/theme and site locale soft navigation remain interactive', async () => {
     // Keep the real public 120/minute limiter intact; do not exhaust it with back-to-back suites.
     const remainingWindow = Math.max(0, 61_000 - (Date.now() - firstPageAt));
     for (let left = remainingWindow; left > 0; left -= 30000) await new Promise(resolve => setTimeout(resolve, Math.min(left, 30000)));

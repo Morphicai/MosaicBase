@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '@mosaic-base/auth-ui';
-import { safeReturnPath } from '@/lib/auth-return-path';
+import { safeReturnPath } from '@mosaic-base/site-kit';
 
 /**
  * Fixed Portal return target for an administrator-configured Realm callback.

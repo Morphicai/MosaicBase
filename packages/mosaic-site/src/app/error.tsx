@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { languageFromPathname } from '../lib/locale';
+import { languageFromPathname } from '@mosaic-base/site-kit';
 
 /**
  * 页面渲染失败的反馈（典型原因：内容服务不可用）。

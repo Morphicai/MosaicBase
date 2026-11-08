@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { readRequestAuth } from '../../platform/server';
-import { getSite } from "../../lib/public-content";
+import { readRequestAuth } from '@mosaic-base/site-kit/server';
+import { getSite } from "@mosaic-base/site-kit/server";
 import ProfileClient, { type ProfileUser } from "./ProfileClient";
 
 export const dynamic = "force-dynamic";

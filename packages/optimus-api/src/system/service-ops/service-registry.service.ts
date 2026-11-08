@@ -442,12 +442,16 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
             .map(({ key, baseUrl, toolsPath }) => ({ key, baseUrl, toolsPath: toolsPath! }));
     }
 
-    /** zone 路由表(主 zone 的分发按 TTL 拉取;匿名接口消费,只出这两个字段) */
-    async listZoneRoutes(): Promise<Array<{ key: string; pathPattern: string }>> {
+    /** zone 路由表(主 zone 的分发与全局导航按 TTL 拉取;匿名接口消费,只出这四个字段,不出 target 地址) */
+    async listZoneRoutes(): Promise<Array<{ key: string; pathPattern: string; menuTitle: string | null; sortOrder: number | null }>> {
         return (await this.rows())
-            .map(toEntry)
-            .filter((e) => e.enabled !== false && e.entryType === "zone" && e.pathPattern)
-            .map(({ key, pathPattern }) => ({ key, pathPattern: pathPattern! }));
+            .filter((row) => row.enabled !== false && row.entryType === "zone" && row.pathPattern)
+            .map((row) => ({
+                key: row.key,
+                pathPattern: row.pathPattern!,
+                menuTitle: row.menuTitle ?? null,
+                sortOrder: row.sortOrder ?? null,
+            }));
     }
 
     async upsert(key: string, entry: ServiceEntry, by: string, baseline: ServiceConfigurationBaseline): Promise<{ key: string; id: number; configurationRevision: number }> {

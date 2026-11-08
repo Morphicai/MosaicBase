@@ -1,0 +1,22 @@
+{
+  "$comment": [
+    "zone-docs 的 manifest:开发者文档是一个可选业务 zone,注册一行后由 Portal 分发",
+    "(见 packages/zone-docs/README.md 的注册契约)。",
+    "",
+    "entryType/pathPattern 是自声明字段,按协议会被平台记录展示;实际生效的",
+    "entry_type/path_pattern 是管理台登记的那份(op_sys_service_registry),",
+    "manifest 拉取不回写。",
+    "",
+    "permissions 是空对象:文档页面集只读公开内容能力,没有自己的受权限码保护的接口。"
+  ],
+
+  "manifestVersion": 1,
+  "revision": 1,
+
+  "name": "Documentation (zone)",
+
+  "entryType": "zone",
+  "pathPattern": "/docs/*",
+
+  "permissions": {}
+}
