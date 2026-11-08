@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+import { isPrivatePath } from './private-paths';
 
 /**
  * sitemap 条目的生成（纯函数；取数在 `app/sitemap.ts`）。
@@ -51,6 +52,13 @@ export interface SitemapInput {
   /** 站点默认语言：用于 `x-default`。不给就不写 `x-default`。 */
   defaultLanguage?: string;
   staticPaths?: string[];
+  /**
+   * 注册投影里"公开入口"的命名空间根（导航同源,如 `/docs`、`/products`）。
+   * 给定后:静态页按根启停联动——根未注册,根与其子页都不列;新注册的根自动补列。
+   * 不给则退回旧行为(staticPaths 照单全收),便于纯函数单测。
+   * `/blog` 与私有/调试图径在内部剔除:前者按语言前缀已列,后者 robots 屏蔽、不进 sitemap。
+   */
+  zoneRoots?: string[];
 }
 
 /** slug 可能已被百分号编码，也可能没有；统一成编码一次。 */
@@ -62,11 +70,23 @@ function encodeSlug(slug: string): string {
   }
 }
 
-export function buildSitemap({ publicUrl, languages, articles, defaultLanguage, staticPaths = STATIC_PATHS }: SitemapInput): MetadataRoute.Sitemap {
+export function buildSitemap({ publicUrl, languages, articles, defaultLanguage, staticPaths = STATIC_PATHS, zoneRoots }: SitemapInput): MetadataRoute.Sitemap {
   const origin = publicUrl.replace(/\/+$/, '');
   const served = new Set(languages);
   const seen = new Set<string>();
   const entries: MetadataRoute.Sitemap = [];
+
+  // 注册根聚合:静态页按根启停(根未注册,根与其子页都不列;新注册的根自动补列)。
+  // `/blog` 与私有/调试图径不进 sitemap——前者按语言前缀已列,后者 robots 屏蔽。
+  let effectiveStaticPaths = staticPaths;
+  if (zoneRoots) {
+    const roots = zoneRoots.filter((root) => root && root !== '/blog' && !isPrivatePath(root));
+    const rootOf = (path: string) => `/${path.split('/')[1] ?? ''}`;
+    effectiveStaticPaths = [
+      ...roots,
+      ...staticPaths.filter((path) => roots.includes(rootOf(path))),
+    ];
+  }
 
   const add = (entry: MetadataRoute.Sitemap[number]) => {
     if (seen.has(entry.url)) return;
@@ -120,7 +140,7 @@ export function buildSitemap({ publicUrl, languages, articles, defaultLanguage, 
     });
   }
 
-  for (const path of staticPaths) {
+  for (const path of effectiveStaticPaths) {
     add({
       url: `${origin}${path}`,
       changeFrequency: 'weekly',

@@ -16,7 +16,7 @@
     "@mosaic-base/shell": "workspace:*",
     "@mosaic-base/common": "workspace:*",
     "@mosaic-base/server-sdk": "workspace:*",
-    "@mosaic-base/reference-site": "workspace:*"
+    "@mosaic-base/default-site": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22",

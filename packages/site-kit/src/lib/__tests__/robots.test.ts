@@ -9,8 +9,13 @@ describe("buildRobots", () => {
         expect(r.userAgent).toBe("*");
         expect(r.allow).toEqual(expect.arrayContaining(["/", "/zh-CN/", "/en-US/"]));
         expect(r.disallow).toEqual(
-            expect.arrayContaining(["/api/", "/admin/", "/auth/", "/profile/", "/debug-login/", "/components/"]),
+            expect.arrayContaining(["/api/", "/admin/", "/auth/", "/profile/", "/debug-login/"]),
         );
+    });
+
+    it("keeps the registered marketing pages indexable (components is not a debug page)", () => {
+        const r = rule(buildRobots({ publicUrl: "https://example.test", languages: ["zh-CN"] }));
+        expect(r.disallow).not.toContain("/components/");
     });
 
     it("points at this site's own sitemap, never at a placeholder host", () => {

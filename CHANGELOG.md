@@ -8,7 +8,7 @@ Implemented and independently verified: simple Setup, personal account and admin
 
 The Portal consumes verified platform SDKs. An independent application owns its SQLite database and migrations and demonstrates actual public-page/API publication, controlled administration, permission denial and persistence across a process restart. The application-development Skill has been exercised by generating and registering another application through the real platform.
 
-The reference site includes bilingual developer documentation with typed SDK examples and optional Mosaic editorial sources published through the CMS. Documentation distinguishes current installation and supported features from historical design material, future Zone user workflows, and external application/package delivery. Public npm packages and released container tags are not assumed.
+The default site includes bilingual developer documentation with typed SDK examples and optional Mosaic editorial sources published through the CMS. Documentation distinguishes current installation and supported features from historical design material, future Zone user workflows, and external application/package delivery. Public npm packages and released container tags are not assumed.
 
 Production Docker clean installation and persistence have also been independently verified. Current release work includes source/dependency security review, public distribution materials, a same-version candidate, and a public read-only demonstration. These entries are not release notes for an already published tag or image.
 

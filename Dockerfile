@@ -28,7 +28,7 @@ COPY packages/database-config/package.json packages/database-config/
 COPY packages/mosaic-admin/package.json packages/mosaic-admin/
 COPY packages/optimus-api/package.json packages/optimus-api/
 COPY packages/optimus-next/package.json packages/optimus-next/
-COPY packages/mosaic-site/package.json packages/mosaic-site/
+COPY packages/default-site/package.json packages/default-site/
 COPY packages/shell/package.json packages/shell/
 COPY packages/server-sdk/package.json packages/server-sdk/
 COPY packages/permission/package.json packages/permission/
@@ -64,7 +64,7 @@ RUN pnpm --filter @mosaic-base/common run build \
     && pnpm --filter @mosaic-base/client-sdk run build:mf \
     && pnpm --filter @mosaic-base/notes-example run build \
     && pnpm --filter @mosaic-base/core run build \
-    && pnpm --filter @mosaic-base/reference-site run build \
+    && pnpm --filter @mosaic-base/default-site run build \
     && pnpm --filter @mosaic-base/portal run build \
     && pnpm --filter @mosaic-base/admin run build
 

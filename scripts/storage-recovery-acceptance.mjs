@@ -19,7 +19,7 @@ const pending = new Map(), checks = [];
 async function start() {
     const port = await new Promise((yes, no) => {
         const timer = setTimeout(() => no(new Error("Recovery Core startup timed out")), 60000);
-        core = fork(join(root, "examples/mosaic-shell/scripts/isolated-core.cjs"), [], { cwd: join(root, "packages/optimus-api"), stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...process.env, MOSAIC_ACCEPTANCE_DATA_DIR: directory } });
+        core = fork(join(root, "examples/shell-consumer/scripts/isolated-core.cjs"), [], { cwd: join(root, "packages/optimus-api"), stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...process.env, MOSAIC_ACCEPTANCE_DATA_DIR: directory } });
         core.on("message", message => {
             if (message.type === "ready") { clearTimeout(timer); yes(message.port); }
             else if (message.type === "failure") { clearTimeout(timer); no(new Error("Recovery Core startup failed: " + message.error)); }

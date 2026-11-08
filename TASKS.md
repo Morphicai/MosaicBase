@@ -15,7 +15,7 @@ same-version release candidate remain to be accepted in the final deployment ste
 Current priorities and deployment decisions:
 [iteration direction 2026-10-21](docs/public-build/ITERATION_DIRECTION_20261021.md).
 
-The headless Shell/MF, the standalone reference site, the Notes user flows and the default
+The headless Shell/MF, the standalone default site, the Notes user flows and the default
 production deployment passed in-repo acceptance — usage in
 [application integration](docs/APPLICATIONS.md) and [self-hosting](docs/SELF_HOSTING.md). Out-of-repo
 installation, the business SDK and a second Next consumer were accepted through real deployments —
@@ -42,7 +42,7 @@ and the full-version candidate are accepted separately at the end, per the
 | [Micro-frontend](openspec/changes/micro-frontend/tasks.md) | Module loader/sharedPeers/mount lifecycle and the first real module. iframe and Zone are not a module |
 | [Secrets management](openspec/changes/archive/2026-11-05-secrets-management/tasks.md) | Delivered and archived (2026-11-05, G1/G2 green): secret group × key × per-environment value versioning, write-only access, ref-resolution SPI and the console `/secrets` page. Rotation propagation and external SPI integration wait for phase two (see the deployment control plane) |
 | [Deployment control plane](openspec/changes/deployment-control-plane/tasks.md) | In progress (2026-11-05): contract, projection, manifest, orchestration, integration gate, permission codes, inspection alerts, and delivery/security docs are implemented and tested (evidence in the change's verification.md). Outstanding: real GitHub/GitLab/SMTP evidence, sidecar spec measurement, the nine-step zero-account replay, console UI acceptance. The real Coolify full loop became a developer-supplied sidecar replay (scope change 2026-11-06; orchestration tests and the integration gate carry the semantic coverage). Push auto-deploy and Dokploy are phase two |
-| [C-end business split](openspec/changes/split-c-end-business/tasks.md) | Waves 1–3 implemented (2026-11-08): shared pattern engine + `pathPattern` contract + portal dispatch + admin probe (1.1–1.4); `@mosaic-base/site-kit` shared primitives, data-driven nav, dynamic home renderer (2.1–2.3); blog/docs/marketing extracted to `zone-blog`/`zone-docs`/`zone-marketing` independent apps with registration combos (3.1–3.3, registration examples in examples/zone-businesses). Remaining: content-MF verdict on real regression (4.1), dual-combination acceptance with bare-path 307/SEO/nav-enablement checks (4.2), doc prose sync + archive (4.3). Open: sitemap aggregation, zone-blog-preview default-combination membership, Docker images unbuilt |
+| [C-end business split](openspec/changes/split-c-end-business/tasks.md) | Waves 1–3 implemented (2026-11-08): shared pattern engine + `pathPattern` contract + portal dispatch + admin probe (1.1–1.4); `@mosaic-base/site-kit` shared primitives, data-driven nav, dynamic home renderer (2.1–2.3); blog/docs/marketing extracted with registration combos (3.1–3.3); consolidated per consolidate-c-end-apps: `zone-content` (blog+docs+demos+activity, one app many namespaces) + `zone-marketing`, default-site renamed from `mosaic-site`. Remaining: content-MF verdict on real regression (4.1), dual-combination acceptance with bare-path 307/SEO/nav-enablement checks (4.2), doc prose sync + archive (4.3). Open: sitemap aggregation, zone-content-preview default-combination membership, Docker images unbuilt |
 
 ## Explicitly deferred items and their conditions
 

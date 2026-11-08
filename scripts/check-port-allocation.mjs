@@ -89,16 +89,15 @@ export function collectConfigurationErrors() {
         }
     }
     const agent = app("agent-service");
-    const reference = app('mosaic-reference-site');
-    const referencePackage = JSON.parse(read('packages/mosaic-site/package.json'));
+    const reference = app('mosaic-default-site');
+    const referencePackage = JSON.parse(read('packages/default-site/package.json'));
     for (const script of ['dev', 'start']) if (!referencePackage.scripts?.[script]?.includes(`-p ${reference.runtimePort}`))
-        errors.push(`packages/mosaic-site/package.json: ${script} must use ${reference.runtimePort}`);
+        errors.push(`packages/default-site/package.json: ${script} must use ${reference.runtimePort}`);
     assertMatch(errors, 'packages/optimus-next/src/main.ts', new RegExp(`process.env.PORT \\|\\| ${app('optimus-next').runtimePort}`), 'Portal must retain its allocated default port');
     assertMatch(errors, 'examples/mosaic-notes/server.mjs', new RegExp(`process.env.PORT \\|\\| ${app('mosaic-notes').runtimePort}`), 'Notes must retain its allocated default port');
     const partner = app("partner-service");
     const marketing = app("marketing-service");
     const order = app("order-service");
-    const zone = app("zone-activity");
 
     assertMatch(errors, "packages/agent-service/src/server.ts", new RegExp(`AGENT_SERVICE_PORT \\|\\| ${agent.runtimePort}`), `must default to ${agent.runtimePort}`);
     assertMatch(errors, "packages/agent-service/Dockerfile", new RegExp(`EXPOSE ${agent.runtimePort}`), `must expose ${agent.runtimePort}`);
@@ -113,15 +112,10 @@ export function collectConfigurationErrors() {
         assertMatch(errors, `packages/${packageName}/admin-app/vite.config.js`, new RegExp(`port:\\s*${entry.localFrontendPort}`), `must use Vite port ${entry.localFrontendPort}`);
     }
 
-    assertMatch(errors, "packages/zone-activity/package.json", new RegExp(`-p ${zone.runtimePort}`), `must use ${zone.runtimePort}`);
-    assertMatch(errors, "packages/zone-activity/Dockerfile", new RegExp(`EXPOSE ${zone.runtimePort}`), `must expose ${zone.runtimePort}`);
-    assertMatch(errors, "packages/zone-activity/next.config.ts", new RegExp(`\\|\\| ${zone.runtimePort}`), `must use ${zone.runtimePort}`);
-    for (const [entry, packageName] of [[app("zone-blog"), "zone-blog"], [app("zone-docs"), "zone-docs"], [app("zone-marketing"), "zone-marketing"]]) {
+    for (const [entry, packageName] of [[app("zone-content"), "zone-content"], [app("zone-marketing"), "zone-marketing"]]) {
         assertMatch(errors, `packages/${packageName}/package.json`, new RegExp(`-p ${entry.runtimePort}`), `must use ${entry.runtimePort}`);
         assertMatch(errors, `packages/${packageName}/Dockerfile`, new RegExp(`EXPOSE ${entry.runtimePort}`), `must expose ${entry.runtimePort}`);
     }
-    assertMatch(errors, "packages/optimus-api/src/shared/database/seed-definitions.ts", new RegExp(`key: "zone-activity"[\\s\\S]{0,400}localhost:${zone.runtimePort}`), `must seed zone-activity at ${zone.runtimePort}`);
-    assertMatch(errors, "packages/optimus-api/db/service_ops_tables.sql", new RegExp(`'zone-activity'[\\s\\S]{0,200}localhost:${zone.runtimePort}`), `must retain the zone registry fallback at ${zone.runtimePort}`);
 
     assertMatch(errors, "docker-compose.dev.yml", /8200:8080/, "must publish Adminer as 8200:8080");
 
@@ -130,7 +124,7 @@ export function collectConfigurationErrors() {
         ["packages/partner-service/src/main.ts", 8089],
         ["packages/marketing-service/src/main.ts", 8090],
         ["packages/order-service/src/main.ts", 8091],
-        ["packages/zone-activity/package.json", 8088],
+        ["packages/zone-content/package.json", 8088],
     ]) assertNoLegacyPort(errors, path, port);
 
     return errors;

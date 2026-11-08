@@ -40,7 +40,7 @@ contracts are defined in [ARCHITECTURE](../ARCHITECTURE.md); naming rules in [NA
 | **MF** | Module Federation: runtime composition of independently built frontend modules. |
 | **Shell** | The headless MF host (`packages/shell`): loads MF modules per the admin-maintained mappings and injects request/storage context. |
 | **Zone** | An embedded, separately-documented frontend surface routed by Portal (path prefix). Independent from MF modules. |
-| **Reference site** | `packages/mosaic-site`: the public-facing site consuming platform capabilities via Shell/MF — the working example of an L0 consumer. |
+| **Default site** | `packages/default-site`: the public-facing site consuming platform capabilities via Shell/MF — the working example of an L0 consumer. |
 
 ## Identity (RCAM)
 

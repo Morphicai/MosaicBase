@@ -2,11 +2,11 @@
 
 Mosaic Base carries independent applications through SDK/HTTP contracts and the service catalog. Three shipped references show what that looks like in practice:
 
-- [Reference site](../packages/mosaic-site/README.md) — an existing site consuming platform capabilities.
+- [Default site](../packages/default-site/README.md) — an existing site consuming platform capabilities.
 - [Notes example](../examples/mosaic-notes/README.md) — an application that owns its data, its migrations and a controlled admin surface.
 - [App-development skill](../.agents/skills/mosaic-app-development/SKILL.md) — how an agent creates an extension that follows the rules on this page.
 
-Mosaic Shell is the MF provider/compositor and the single SDK entry point; the [architecture](../openspec/changes/archive/2026-10-17-headless-capability-foundation/architecture.md) and [design](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md) records define that boundary. The standalone [minimal host](../examples/mosaic-shell/README.md), the [reference site](../packages/mosaic-site/README.md) and Notes already consume the shipped per-surface configuration and MF. The standard deployment combination is described in [self-hosting](SELF_HOSTING.md); Notes joins it as an optional compose overlay.
+Mosaic Shell is the MF provider/compositor and the single SDK entry point; the [architecture](../openspec/changes/archive/2026-10-17-headless-capability-foundation/architecture.md) and [design](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md) records define that boundary. The standalone [minimal host](../examples/shell-consumer/README.md), the [default site](../packages/default-site/README.md) and Notes already consume the shipped per-surface configuration and MF. The standard deployment combination is described in [self-hosting](SELF_HOSTING.md); Notes joins it as an optional compose overlay.
 
 The default main site is Mosaic Site, and its pages consume capabilities through Mosaic Shell. Notes demonstrates an independent business with its own data, and Shell Example demonstrates the minimal host — neither replaces the main site. Portal is the server-side entry: it owns page/API/Zone access and writable-cookie handoff, serves no business pages of its own, and runs either in the same process as the main site or as a separate renderer.
 
@@ -29,7 +29,7 @@ The authoritative interfaces are the [business SDK](../packages/client-sdk/READM
 
 ## What is runnable today
 
-The reference site carries home/blog/docs pages, SSR/SEO, published media, i18n and identity, and picks up its selected MF SDKs through Shell. Applications never connect to the platform database. The deferred business examples exist for development only and are not public features.
+The default site carries home/blog/docs pages, SSR/SEO, published media, i18n and identity, and picks up its selected MF SDKs through Shell. Applications never connect to the platform database. The deferred business examples exist for development only and are not public features.
 
 Mosaic Notes runs with its own SQLite file and transactional migrations. Its public list is server-rendered HTML with no application script and shows only records an administrator published; its private page consumes the application's own `notes.personal` MF and gives real users CRUD. Private data is scoped by the verified realm/userId in every query and stored in separate tables from published records. The admin page keeps controlled CRUD/publish, inherits the host theme and language, and the backend verifies the signed Gateway context plus the limited identity. The Node 22 experimental SQLite driver belongs to this single-process reference only; it does not widen the platform's supported deployment matrix.
 

@@ -2,7 +2,7 @@
 
 Business SDK for Mosaic Base: articles, site configuration, collections, dynamic content, i18n and HTTP requests. Authentication is provided by the independent `@mosaic-base/auth-sdk`; this package does not expose an Auth client or Provider bridge.
 
-Current source/build availability and package selection are documented in the [SDK guide](../../docs/SDK.md). Do not assume a public npm release exists for this source version. Portal's `/docs/sdk` provides bilingual capability examples; the displayed snippets are compiled and exercised by `pnpm --filter @mosaic-base/reference-site check:doc-examples`.
+Current source/build availability and package selection are documented in the [SDK guide](../../docs/SDK.md). Do not assume a public npm release exists for this source version. Portal's `/docs/sdk` provides bilingual capability examples; the displayed snippets are compiled and exercised by `pnpm --filter @mosaic-base/default-site check:doc-examples`.
 
 Runtime domain SDKs are delivered by the selected browser/Node MF. The package organizes implementation and types; new business pages obtain instances through Shell, rather than constructing a default aggregate. Build with `pnpm --filter @mosaic-base/client-sdk build:mf`.
 
@@ -45,7 +45,7 @@ Site configuration includes common branding, SEO and enabled languages. A missin
 
 Browser requests use the platform's HttpOnly Cookie through the host's API proxy when the host enables credentials. `BaseHttpService` has no fixed refresh endpoint: a 401 normally rejects. A host may supply an explicit `refreshSession` callback for a single GET retry; writes are never automatically replayed. Authentication and session notifications remain in `@mosaic-base/auth-sdk` / `@mosaic-base/auth-ui`.
 
-Domain constructors require an injected structural `HttpReader` or `HttpClient`; they no longer create a default HTTP implementation. The aggregate remains only for other staged consumers and implementation tests; the [reference site](../mosaic-site/README.md) consumes selected MFs. No implementation fallback is used when a module fails. Build the Shell contracts before this package, or use the workspace's topological build.
+Domain constructors require an injected structural `HttpReader` or `HttpClient`; they no longer create a default HTTP implementation. The aggregate remains only for other staged consumers and implementation tests; the [default site](../default-site/README.md) consumes selected MFs. No implementation fallback is used when a module fails. Build the Shell contracts before this package, or use the workspace's topological build.
 
 ## Managed translation entries
 
@@ -62,7 +62,7 @@ In SSR, inject an absolute API URL into a request/operation-scoped Shell; public
 
 The Portal's `/docs/sdk/i18n` contains separate live SSR and CSR examples. Its server reader uses `cacheTtlMs: 0` with request-local memoization; its browser reader uses the default 60-second TTL and a scoped refresh action. Saving in the admin does not invalidate caches in other applications. `refresh(namespace, locale)` bypasses only the selected cache and pending request, leaving other scopes intact. Clearing or refreshing during an in-flight request prevents its older response from repopulating the new cache; the original caller may still receive its snapshot. See the [translation guide](../../docs/TRANSLATIONS.md).
 
-The Portal's [live documentation page](../zone-docs/src/app/docs/sdk/i18n/page.tsx) demonstrates the same reader as the blog search field. Only selected frontend copy uses managed entries. AI translation is deferred.
+The Portal's [live documentation page](<../zone-content/src/app/(docs)/docs/sdk/i18n/page.tsx>) demonstrates the same reader as the blog search field. Only selected frontend copy uses managed entries. AI translation is deferred.
 
 Export and import use the same JSON file:
 
@@ -80,6 +80,6 @@ For SSR, configure an absolute API origin per application/request; for CSR, same
 
 ## Public server rendering
 
-Use a process-shared Node MF loader with the application's startup configuration. Each operation/request creates a Shell and disposes it in finally; only auth.client receives a request Cookie. Public factories receive credential-free HTTP. Do not share completed SDK instances or responses across requests. The [reference application](../mosaic-site/README.md) and its compiled `/docs/sdk` examples demonstrate the actual flow.
+Use a process-shared Node MF loader with the application's startup configuration. Each operation/request creates a Shell and disposes it in finally; only auth.client receives a request Cookie. Public factories receive credential-free HTTP. Do not share completed SDK instances or responses across requests. The [default application](../default-site/README.md) and its compiled `/docs/sdk` examples demonstrate the actual flow.
 
 The article MF also exposes getPreview(id, token, language): an explicit authorized preview, with 401/404 mapped to null. Tokens bind an exact article, snapshot and language; later saves do not change that content. A removed snapshot throws HTTP 410 so the host can ask for a new preview link. Service failures also throw. It does not read visitor cookies or turn drafts into public articles.

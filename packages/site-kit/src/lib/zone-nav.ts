@@ -1,6 +1,6 @@
 import { cache } from 'react';
 import { apiBaseUrl } from '../platform/server';
-import { navItemsFromZoneRoutes, type NavItem, type ZoneRouteRow } from './nav';
+import { navItemsFromZoneRoutes, namespaceRoot, type NavItem, type ZoneRouteRow } from './nav';
 
 /**
  * 从 Core 的 zone 路由投影读取导航数据(与 Portal 分发同一数据源)。
@@ -25,3 +25,13 @@ async function readZoneRoutes(): Promise<ZoneRouteRow[]> {
 export const fetchZoneNav = cache(async (text: Parameters<typeof navItemsFromZoneRoutes>[1]): Promise<NavItem[]> =>
     navItemsFromZoneRoutes(await readZoneRoutes(), text),
 );
+
+/** sitemap 聚合用:启用注册的命名空间根(与 Portal 分发同一投影);目录不可用时抛错由调用方决定降级。 */
+export const fetchZoneRoots = cache(async (): Promise<string[]> => {
+    const roots = new Set<string>();
+    for (const row of await readZoneRoutes()) {
+        const root = namespaceRoot(row.pathPattern);
+        if (root) roots.add(`/${root}`);
+    }
+    return [...roots];
+});

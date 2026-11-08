@@ -134,8 +134,8 @@ mx-env run --no-global -- pnpm dev:admin
 ```
 
 Note: `dev:cms` starts the C-site entry on 8086 only — the full C-site experience (MF composition)
-additionally needs the reference-site MF setup
-([reference site config](packages/mosaic-site/README.md#configuration-and-startup)).
+additionally needs the default-site MF setup
+([default site config](packages/default-site/README.md#configuration-and-startup)).
 Full local setup: [development entry (简体中文)](zh-CN/README.md#开发入口). Then pick your track:
 
 - **Build a standalone business app** (orders, store, CRM, …) —
@@ -178,7 +178,7 @@ in Chinese and are marked (Chinese) where this index links to them. Docs mainten
   combinations.
 - Deferred by decision: full cross-instance backup/restore, AI translation, partner/marketing/order
   businesses, and the full module micro-frontend scope (the standalone Shell/MF composition,
-  reference site and Notes user flows are already delivered). Keeping data volumes is not disaster
+  default site and Notes user flows are already delivered). Keeping data volumes is not disaster
   recovery.
 - Cloud auth, email/SMS delivery, extra databases/storage and additional CPU platforms are
   verified per combination, not implied by the default.

@@ -10,8 +10,8 @@ Build applications that run independently inside this repository. Read the user'
 ## Reuse what already exists
 
 - [Application integration](../../../docs/APPLICATIONS.md): the currently supported boundaries and verification entry points.
-- [Reference site](../../../packages/mosaic-site/README.md) and [Portal](../../../packages/optimus-next/README.md): MF consumption, SSR, request isolation and Zone renewal handoff.
-- [Persistent reference application](../../../examples/mosaic-notes/README.md): independent data, two catalog entries, private user CRUD, its own MF and public publishing.
+- [Default site](../../../packages/default-site/README.md) and [Portal](../../../packages/optimus-next/README.md): MF consumption, SSR, request isolation and Zone renewal handoff.
+- [Persistent default application](../../../examples/mosaic-notes/README.md): independent data, two catalog entries, private user CRUD, its own MF and public publishing.
 - [Gateway contract](../../../docs/GATEWAY_SCOPE_ROUTING.md), [server SDK](../../../packages/server-sdk/README.md), [admin embed SDK](../../../packages/admin-embed/README.md): implement against the current contracts; do not copy a second identity or permission protocol.
 
 ## Create a starting point

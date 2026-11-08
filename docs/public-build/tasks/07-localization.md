@@ -30,4 +30,4 @@
 
 - [文章版本模型](../../../packages/optimus-api/src/system/article-version/entities/article-version.entity.ts)。
 - [客户端 SDK](../../../packages/client-sdk/README.md)。
-- [当前 sitemap](../../../packages/mosaic-site/src/app/sitemap.ts)。
+- [当前 sitemap](../../../packages/default-site/src/app/sitemap.ts)。

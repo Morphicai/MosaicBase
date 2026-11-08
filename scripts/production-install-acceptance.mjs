@@ -214,7 +214,7 @@ try {
         const verify = `const fs=require('node:fs');if(process.getuid()===0)throw Error('Root runtime');const root='/app';let bad=[];function walk(path){for(const entry of fs.readdirSync(path,{withFileTypes:true})){if(entry.isSymbolicLink())continue;const p=path+'/'+entry.name;if(entry.name==='node_modules'||entry.name==='.next')continue;if(entry.name.startsWith('.env')||entry.name.includes('context-private')||entry.name.endsWith('.sqlite')||entry.name.endsWith('.db'))bad.push(p);if(entry.isDirectory())walk(p);}}walk(root);if(bad.length)throw Error('Private runtime file present');if(!fs.readFileSync(root+'/LICENSE','utf8').includes('Copyright (c) 2026 Morphix'))throw Error('Missing owned license');for(const p of ['THIRD_PARTY_NOTICES.md','packages/mosaic-admin/src/components/ui/LICENSE.md','packages/mosaic-admin/vendor/SHADCN_LICENSE.md'])if(!fs.statSync(root+'/'+p).isFile())throw Error('Missing third-party notice');const packages=JSON.parse(fs.readFileSync('/app/runtime-packages.json'));if(!packages.length)throw Error('Missing dependency inventory');const notices=JSON.parse(fs.readFileSync(root+'/third-party/notices.json'));if(!notices.length)throw Error('Missing dependency notices');for(const n of notices)for(const f of n.files)fs.accessSync(root+'/'+f);fs.accessSync(root+'/licenses/redis-7.4.11/LICENSE.txt');if(packages.some(p=>['jest','ts-jest','@nestjs/cli','@nestjs/schematics'].includes(p.name)))throw Error('Orphan build/test tooling shipped');${
             target === "core"
                 ? "require('better-sqlite3');require('@mosaic-base/database-config');require('sharp');"
-                : target === 'portal' ? "fs.accessSync('dist/main.js');require('@mosaic-base/reference-site/package.json');"
+                : target === 'portal' ? "fs.accessSync('dist/main.js');require('@mosaic-base/default-site/package.json');"
                 : target === 'notes' ? "fs.accessSync('server.mjs');require('node:sqlite');"
                 : "require('next');fs.accessSync('server.js');"
         }console.log(JSON.stringify({uid:process.getuid(),packages:packages.length,privateFiles:bad.length}));`;
@@ -298,7 +298,7 @@ try {
     });
     await page.getByRole("combobox", { name: "界面语言", exact: true }).click();
     await page.getByRole("option", { name: "English", exact: true }).click();
-    await page.locator("[name=siteName]").fill("Container reference site");
+    await page.locator("[name=siteName]").fill("Container default site");
     await page.locator("[name=account]").fill(account);
     await page.locator("[name=password]").fill(password);
     await page.locator("[name=confirmPassword]").fill(password);

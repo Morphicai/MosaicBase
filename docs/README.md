@@ -125,7 +125,7 @@ points, and one document may appear in both.
   the out-of-repo development skill.
 - [Headless SDK composition spec](../openspec/specs/shell-sdk-composition/spec.md),
   [application integration](APPLICATIONS.md) and [production deployment](SELF_HOSTING.md): the
-  standalone Shell, reference site, Notes and dual-side MF; the
+  standalone Shell, default site, Notes and dual-side MF; the
   [design record](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md)
   and [acceptance](../openspec/changes/archive/2026-10-17-headless-capability-foundation/verification-p6.md)
   define the scope, while out-of-repo and public deliveries are verified separately.
@@ -154,7 +154,7 @@ points, and one document may appear in both.
 Package-level usage: [Auth SDK](../packages/auth-sdk/README.md),
 [Auth UI](../packages/auth-ui/README.md),
 [Better Auth service](../packages/auth-provider-better-auth-service/README.md),
-[Portal integration](../packages/mosaic-site/docs/AUTH_USAGE.md).
+[Portal integration](../packages/default-site/docs/AUTH_USAGE.md).
 
 ## Translations and dictionary
 
@@ -162,7 +162,7 @@ Package-level usage: [Auth SDK](../packages/auth-sdk/README.md),
   fallback, import/export, caching and the two separate demos.
 - [Dictionary API and SDK integration](../packages/client-sdk/README.md#managed-translation-entries):
   manual management, public reads, caching, fallback and the import format.
-- [C-site demo page](../packages/zone-docs/src/app/docs/sdk/i18n/page.tsx): `/docs/sdk/i18n` uses
+- [C-site demo page](<../packages/zone-content/src/app/(docs)/docs/sdk/i18n/page.tsx>): `/docs/sdk/i18n` uses
   the same SDK reader as the blog.
 
 ## Content and media

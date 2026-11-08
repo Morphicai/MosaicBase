@@ -109,7 +109,7 @@ calls may still receive their own snapshot but cannot overwrite a refreshed cach
 network failures throw; an empty result is never cached as a success.
 
 The server creates a Shell per request or operation with an absolute API address and
-`'i18n.messages': {cacheTtlMs: 0}`, disposing it at the end. The reference site uses TTL 0 with
+`'i18n.messages': {cacheTtlMs: 0}`, disposing it at the end. The default site uses TTL 0 with
 request-local memoization, so a new SSR request reads the current copy. The browser example uses
 the default TTL and offers a "refresh current language" action; an Admin save does not push updates
 to every open application. See the [SDK guide](SDK.md) for assembly.
@@ -117,7 +117,7 @@ to every open application. See the [SDK guide](SDK.md) for assembly.
 Visit `/docs/sdk/i18n?locale=en-US` (use `zh-CN` for Chinese): the SSR text is in the raw HTML,
 while the CSR page performs its own anonymous read, language switch, refresh and retry. The blog
 search hint consumes the same namespace. See the
-[SSR page](../packages/zone-docs/src/app/docs/sdk/i18n/page.tsx),
-[CSR demo](../packages/zone-docs/src/app/docs/sdk/i18n/i18n-client-demo.tsx),
+[SSR page](<../packages/zone-content/src/app/(docs)/docs/sdk/i18n/page.tsx>),
+[CSR demo](<../packages/zone-content/src/app/(docs)/docs/sdk/i18n/i18n-client-demo.tsx>),
 [SSR reader](../packages/site-kit/src/lib/cms-text.ts) and the
 [package README](../packages/client-sdk/README.md).

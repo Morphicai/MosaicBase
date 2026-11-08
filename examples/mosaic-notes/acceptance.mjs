@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { once } from "node:events";
 import { randomBytes, randomUUID } from "node:crypto";
-import { provisionReferenceSite } from "../../scripts/lib/reference-site-fixture.mjs";
+import { provisionDefaultSite } from "../../scripts/lib/default-site-fixture.mjs";
 import { provisionNotes } from "../../scripts/lib/notes-fixture.mjs";
 import { startShell } from "@mosaic-base/shell/bootstrap";
 import { createNodeModuleLoader } from "@mosaic-base/shell/node";
@@ -19,7 +19,7 @@ await mkdir(artifacts, { recursive: true });
 const storage = await mkdtemp(join(tmpdir(), "mosaic-notes-p5-"));
 const { chromium } = createRequire(join(root, "package.json"))("playwright");
 const env = { ...Object.fromEntries(["PATH", "HOME", "TMPDIR", "LANG"].filter(key => process.env[key]).map(key => [key, process.env[key]])), OPTIMUS_INTERNAL_CALL_SECRET: randomBytes(32).toString("hex") };
-const core = fork(join(root, "examples/mosaic-shell/scripts/isolated-core.cjs"), [], { cwd: join(root, "packages/optimus-api"), env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
+const core = fork(join(root, "examples/shell-consumer/scripts/isolated-core.cjs"), [], { cwd: join(root, "packages/optimus-api"), env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
 let logs = "", corePort, notesPort, notes, portal, application, browser, token, identity, externalMf;
 const checks = [], errors = [], notesRequests = [];
 function capture(child) { child.stdout?.on("data", value => { logs += value; }); child.stderr?.on("data", value => { logs += value; }); }
@@ -50,7 +50,7 @@ try {
     const login = await api("login", "POST", { account: "admin", password,  });
     token = login.accessToken.startsWith("Bearer ") ? login.accessToken : `Bearer ${login.accessToken}`;
     const origin = `http://127.0.0.1:${await freePort()}`;
-    application = await provisionReferenceSite({ apiUrl: `http://127.0.0.1:${corePort}/api`, token, origin, getIdentity: serviceKey => command("service-identity", { serviceKey }) });
+    application = await provisionDefaultSite({ apiUrl: `http://127.0.0.1:${corePort}/api`, token, origin, getIdentity: serviceKey => command("service-identity", { serviceKey }) });
     identity = await command("service-identity", { serviceKey: "mosaic-notes" });
     await startNotes();
     const primary = { key: "mosaic-notes", name: "Mosaic Notes", baseUrl: `http://127.0.0.1:${notesPort}`, scope: "notes", entryType: "zone", pathPattern: "/notes/*", enabled: true, healthPath: "/health", trustLevel: "third-party", grants: ["auth:introspect", "shell-config:read"], gatewayTargets: { page: { serviceKey: "mosaic-notes", basePath: "" }, publicApi: { serviceKey: "mosaic-notes", basePath: "/public" }, internal: { serviceKey: "mosaic-notes", basePath: "" } } };

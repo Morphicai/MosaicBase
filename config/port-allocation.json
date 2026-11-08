@@ -75,14 +75,7 @@
       "productionPublished": false
     },
     {
-      "key": "zone-activity",
-      "class": "demo",
-      "runtimePort": 8180,
-      "reservedPort": 8181,
-      "productionPublished": false
-    },
-    {
-      "key": "mosaic-shell-example",
+      "key": "mosaic-shell-consumer-example",
       "class": "demo",
       "runtimePort": 8182,
       "reservedPort": 8183,
@@ -96,17 +89,10 @@
       "productionPublished": false
     },
     {
-      "key": "zone-blog",
+      "key": "zone-content",
       "class": "l2",
       "runtimePort": 8108,
       "reservedPort": 8109,
-      "productionPublished": false
-    },
-    {
-      "key": "zone-docs",
-      "class": "l2",
-      "runtimePort": 8110,
-      "reservedPort": 8111,
       "productionPublished": false
     },
     {
@@ -117,7 +103,7 @@
       "productionPublished": false
     },
     {
-      "key": "mosaic-reference-site",
+      "key": "mosaic-default-site",
       "class": "demo",
       "runtimePort": 8184,
       "reservedPort": 8185,

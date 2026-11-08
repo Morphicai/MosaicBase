@@ -8,7 +8,7 @@
 
 Mosaic Shell is a standalone micro-frontend provider and assembler; HTTP and storage are optional
 capabilities, and applications obtain the domain SDK they need by capability name. The reference
-site lives in `packages/mosaic-site`; the Portal lives in `packages/optimus-next` and is
+site lives in `packages/default-site`; the Portal lives in `packages/optimus-next` and is
 server-side entry only; the admin console owns MF modules and each application's browser/Node
 mapping. Design boundaries are recorded in the
 [headless capability foundation change](openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md);
@@ -92,7 +92,7 @@ Google sites. The path from configuration to a usable setup:
 
 ### L0 — access and rendering
 
-Members: `mosaic-site` (standalone reference site), `shell` (headless MF host),
+Members: `default-site` (the platform default site), `shell` (headless MF host),
 `optimus-next` (server-side Portal only), `mosaic-admin`, Zone apps and controlled admin iframes;
 the legacy `optimus-ui` keeps the historical business it alone covers. Module/wujie/native runtime
 shapes are delivered by their own changes — the existence of a protocol never means it is
@@ -107,9 +107,9 @@ host/port.
 
 Dependencies on L1:
 
-- `optimus-next` provides API/Zone/Cookie and renderer integration only; `mosaic-site` owns pages,
-  SSR/SEO and language rules and consumes the selected MF through Shell. By default both run in one
-  process; an external renderer can be deployed separately. The Zone catalog returns
+- `optimus-next` (Portal) provides API/Zone/Cookie and renderer integration only; `default-site` owns
+  pages, SSR/SEO and language rules and consumes the selected MF through Shell. By default both run
+  in one process; an external renderer can be deployed separately. The Zone catalog returns
   `key/pathPattern` only — never internal addresses.
 - `mosaic-admin` builds console entry points from the service catalog; menu and button visibility
   is experience optimization only.
@@ -120,6 +120,23 @@ Dependencies on L1:
 - The default deployment serves Node MF artifacts from Core's private network and only browser
   artifacts from the public site; initial deployment mappings never overwrite an administrator's
   saved choices, and secrets are distributed per service and never stored in MF forms.
+
+Request-level responsibilities (single owner each):
+
+| Concern | Owner | Note |
+| --- | --- | --- |
+| Route decision (who serves this request) | Portal, then Core Gateway re-check | one shared pattern engine in `@mosaic-base/common` |
+| Route data (which routes exist) | service catalog (admin-managed `pathPattern` rows) | enable/disable is a data change |
+| Page rendering | `default-site` + registered zone apps | unclaimed traffic falls to the default site |
+| Session renewal | Portal (apps only verify the cookie) | GET/HEAD document boundary |
+| Capabilities | Core + MF contracts (capability names) | rendering app is interchangeable per name |
+
+Reserved roots `/api`, `/auth`, `/embed`, `/profile` can never be claimed by a registration row and
+always fall to the default site. `/embed` is reserved for the admin embed/callback surface and has
+no page yet — reserved, not broken. MF browser artifacts are published per application origin
+(`/{app}/mf/*`, CORS-open); each app hosts its own copy — there is no single asset host. The Shell
+package (`@mosaic-base/shell`) is the in-process MF runtime/capability assembler, not a deployable
+service; "默认站" (`packages/default-site`) is the default page application, not the Shell.
 
 L0 has no compile-time dependency on L2. A new L2 service only registers `scope/target` with the
 platform — L0 never registers business routes one by one.

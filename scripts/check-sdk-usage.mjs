@@ -223,7 +223,7 @@ function scanWholeTree() {
 
 /**
  * 增量扫描：只看 diff 里的**新增行**。
- * 存量违规（partner-service 的 optimus-api-client.ts、zone-activity 的 api.ts）
+ * 存量违规（partner-service 的 optimus-api-client.ts、zone-content 的 activity-api.ts）
  * 只要没被改动就不会出现在 diff 里——堵新增和清存量是两件事，混在一起会让
  * 规则上线当天就被整体关掉。
  */

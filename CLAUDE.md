@@ -7,7 +7,9 @@ Project and interface rules live in this guide. The documentation entry point is
 | Layer | Current entry | Responsibility |
 | --- | --- | --- |
 | L0 admin | packages/mosaic-admin, 8090 | Next.js, in-app official shadcn, bilingual (zh/en), BFF with HttpOnly sessions |
-| L0 site | packages/optimus-next, 8086 | Next.js reference site, fixed navigation, SSR/SEO, public SDK & Zone entries |
+| L0 portal | packages/optimus-next, 8086 | Server-only ingress: pathPattern dispatch, session renewal, proxy — no pages |
+| L0 site | packages/default-site, 8184 | Default site: home/auth/profile/404, sitemap/robots, MF asset shelves, registration-driven nav |
+| L0 zones | packages/zone-content, zone-marketing | Registered page namespaces (blog/docs/demos, marketing) — URL set via service catalog rows |
 | L1 | packages/optimus-api, 8084 | Platform API, identity & permissions, service catalog, Gateway, content & media |
 | L2 | examples/mosaic-notes and standalone apps | Own pages, business data and migrations; consume platform capabilities via SDK/HTTP |
 

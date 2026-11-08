@@ -1,4 +1,4 @@
-import { provisionReferenceSite } from '../../../scripts/lib/reference-site-fixture.mjs';
+import { provisionDefaultSite } from '../../../scripts/lib/default-site-fixture.mjs';
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -523,7 +523,7 @@ export async function runBetterAuthAcceptance({
         );
         const cookie = (await page.context().cookies()).find(item => item.name === 'mosaic_admin_session');
         const raw = decodeURIComponent(cookie.value), token = raw.startsWith('Bearer ') ? raw : 'Bearer ' + raw;
-        siteFixture = await provisionReferenceSite({ apiUrl: apiOrigin + '/api', token, origin: portalOrigin, serviceKey: 'supplier-reference-site',
+        siteFixture = await provisionDefaultSite({ apiUrl: apiOrigin + '/api', token, origin: portalOrigin, serviceKey: 'supplier-default-site',
             getIdentity: serviceKey => command({ action: 'service-identity', serviceKey }) });
         portal = spawn(process.execPath, [join(root, 'packages/optimus-next/dist/main.js'), '--dev'], {
             cwd: root, env: { ...process.env, ...siteFixture.environment, PORT: String(portalPort), MOSAIC_LISTEN_HOST: '127.0.0.1', MOSAIC_AUTH_REALM: portalRealmKey,

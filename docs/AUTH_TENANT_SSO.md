@@ -10,7 +10,7 @@ enforced SSO. SAML 2.0 and SCIM are explicitly deferred future work.
 ## Sign-in flow (identifier-first)
 
 1. The login panel asks for an email first — the `identifierFirst` step of auth-ui's `AuthPanel`,
-   enabled on the reference site's sign-in page — and calls the anonymous, peer-address
+   enabled on the default site's sign-in page — and calls the anonymous, peer-address
    rate-limited Core endpoint `POST /api/auth/discover`.
 2. Core matches the email's domain **exactly** against the `loginDomains` declared by Connections
    that are enabled, not archived, and published to an enabled Realm of the `client-app`

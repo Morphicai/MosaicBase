@@ -78,7 +78,7 @@ unsaved form first so the link points at the version actually stored.
 
 A preview reads the snapshot captured when the credential was issued: later saves or publishes do
 not change it. A bad signature, an expired credential, or use against another article or language
-is rejected. When the version has been pruned, Core returns `410` and the reference site asks for
+is rejected. When the version has been pruned, Core returns `410` and the default site asks for
 a new link — it never falls back to the current draft. Preview pages are served with
 `no-store`/`noindex`. The old article-ID-only preview format is no longer accepted.
 

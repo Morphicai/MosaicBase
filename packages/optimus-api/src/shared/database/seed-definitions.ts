@@ -16,7 +16,7 @@ import { BRAND_NAME } from "@mosaic-base/brand";
  * 记录"这个环境最初使用了哪个模板"，不是已有环境的自动升级开关；已有数据的修复
  * 或迁移仍必须使用 TypeORM migration。
  */
-export const BOOTSTRAP_DATA_REVISION = "2026-10-11.3";
+export const BOOTSTRAP_DATA_REVISION = "2026-11-08.1";
 
 /**
  * 单张表的种子数据描述。
@@ -679,29 +679,6 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
             grants: FIRST_PARTY_GRANTS,
             sortOrder: 30,
         },
-        {
-            key: "zone-activity",
-            scope: "activity",
-            name: "Activity center (zone)",
-            baseUrl: "http://localhost:8180",
-            healthPath: "/activity",
-            metricsPath: null,
-            toolsPath: null,
-            enabled: true,
-            entryType: "zone",
-            embedUrl: null,
-            menuTitle: null,
-            menuIcon: null,
-            permCode: null,
-            permCodes: null,
-            pathPattern: null,
-            gatewayTargets: {
-                page: { serviceKey: "zone-activity", basePath: "/activity" },
-            },
-            trustLevel: "first-party",
-            grants: FIRST_PARTY_GRANTS,
-            sortOrder: 50,
-        },
     ],
 };
 
@@ -712,7 +689,7 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
  * - `dictionaryCollectionSeed` 先于 `dictionarySeed`（后者的 `collection` 引用前者的 `name`）
  * - `serviceRegistrySeed` 无跨表依赖，放在最后
  *
- * 当前共 128 条记录。需要运行时解析外键的 Auth baseline 另由
+ * 当前共 127 条记录。需要运行时解析外键的 Auth baseline 另由
  * `auth-bootstrap-seed.ts` 定义并在同一个 SeedRunner 事务内执行，不能靠硬编码
  * 自增 ID 塞进本数组。
  *

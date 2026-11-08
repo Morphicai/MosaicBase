@@ -8,11 +8,11 @@ From the repository root:
 pnpm --filter @mosaic-base/shell build:mf
 pnpm --filter @mosaic-base/client-sdk build:mf
 pnpm --filter @mosaic-base/auth-sdk build:mf
-pnpm --filter @mosaic-base/shell-example build
-node examples/mosaic-shell/scripts/acceptance.mjs
+pnpm --filter @mosaic-base/shell-consumer-example build
+node examples/shell-consumer/scripts/acceptance.mjs
 ```
 
-Prerequisites and data boundaries for the acceptance run are in the [minimal host example](../../examples/mosaic-shell/README.md). There is no public npm or image publishing commitment.
+Prerequisites and data boundaries for the acceptance run are in the [minimal host example](../../examples/shell-consumer/README.md). There is no public npm or image publishing commitment.
 
 ## Entry points
 
@@ -38,7 +38,7 @@ await messages.load('portal', 'en-US');
 await shell.dispose();
 ```
 
-Domain type extensions live in the [host contracts](../../examples/mosaic-shell/src/contracts.ts). On Node the same host reuses the loader, creates a Shell/SDK per request and uses an absolute API base URL. Public requests carry no user credentials by default; private headers and credentials are injected by the host per capability.
+Domain type extensions live in the [host contracts](../../examples/shell-consumer/src/contracts.ts). On Node the same host reuses the loader, creates a Shell/SDK per request and uses an absolute API base URL. Public requests carry no user credentials by default; private headers and credentials are injected by the host per capability.
 
 `getSdk` reuses in-flight creations and instances of the current scope, and an explicit retry is allowed after a failure. Loading and factory calls have timeouts and cancellation scopes; remote JavaScript cannot be interrupted reliably, so a late result never enters a disposed instance. A first remote failure can clear the corresponding failure cache, successful code is never hot-swapped, and a changed producer address requires a refresh or restart.
 
@@ -54,7 +54,7 @@ The management API is `/api/system/federation`; the admin BFF calls it as `/api/
 
 A stale baseline returns 409 and keeps the admin's input, which can be compared and explicitly resolved in favor of the server value — nothing auto-fills the latest revision or retries over it. Deleting an application removes its mappings, after which unreferenced modules can be deleted; deletion also compares the current revision. Deployment compositions only initialize missing applications and modules, so restarts preserve the selections administrators saved. Revisions are concurrency control, not an MF semantic version or a compatibility certification.
 
-Node reads the configuration once at startup, SSR creates an SDK per request, and first-paint hydration uses the same batch of browser selections. Explicitly restarting a browser application reads the latest configuration; a changed producer entry address still needs a full refresh or a Node restart — no hot swap. Saving, loading at runtime and service health are separate signals: disabling a module cannot retract JavaScript that is already loaded and never replaces backend authorization. Usage steps are in the [example](../../examples/mosaic-shell/README.md).
+Node reads the configuration once at startup, SSR creates an SDK per request, and first-paint hydration uses the same batch of browser selections. Explicitly restarting a browser application reads the latest configuration; a changed producer entry address still needs a full refresh or a Node restart — no hot swap. Saving, loading at runtime and service health are separate signals: disabling a module cannot retract JavaScript that is already loaded and never replaces backend authorization. Usage steps are in the [example](../../examples/shell-consumer/README.md).
 
 ## Verify
 

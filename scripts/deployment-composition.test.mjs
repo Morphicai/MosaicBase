@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { defaultComposition } from '../deploy/runtime/composition.mjs';
 import { deriveIdentity } from '../deploy/runtime/export-identity.mjs';
 const env = { SITE_PUBLIC_URL: 'https://site.example', OPTIMUS_API_URL: 'http://core:8084/api', OPTIMUS_NEXT_BASE_URL: 'http://portal:8086' };
-test('default deployment maps only the reference site, with public browser and private Node sources', () => {
+test('default deployment maps only the default site, with public browser and private Node sources', () => {
     const config = defaultComposition(env);
     assert.equal(config.services.length, 1); assert.equal(config.applications.length, 1);
     const app = config.applications[0];

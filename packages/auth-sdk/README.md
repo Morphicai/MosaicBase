@@ -4,7 +4,7 @@ Framework-neutral client for the platform's Auth API. Construct one client for e
 
 Use the current workspace/build artifacts described in the [SDK guide](../../docs/SDK.md); a public registry release is not assumed. Portal's `/docs/api/auth` contains current bilingual browser, server and React integration examples.
 
-The selected Auth MF exposes `createSdk` at `./sdk` in separate browser/Node manifests. Build with `pnpm --filter @mosaic-base/auth-sdk build:mf`; factories reuse AuthClient/ServerAuthClient and require injected `platform.http` plus `capabilityOptions['auth.client'].realmKey`. No Auth implementation is bundled into AuthUI. The independent reference site uses the selected MF instances in SSR, browser AuthUI and the Portal writable response boundary.
+The selected Auth MF exposes `createSdk` at `./sdk` in separate browser/Node manifests. Build with `pnpm --filter @mosaic-base/auth-sdk build:mf`; factories reuse AuthClient/ServerAuthClient and require injected `platform.http` plus `capabilityOptions['auth.client'].realmKey`. No Auth implementation is bundled into AuthUI. The independent default site uses the selected MF instances in SSR, browser AuthUI and the Portal writable response boundary.
 
 ```ts
 import type { AuthClient } from '@mosaic-base/auth-sdk';
@@ -20,7 +20,7 @@ const result = await auth.signInWithPassword({
 if (result.error) throw new Error(result.error.message);
 ```
 
-The host explicitly supplies `httpPolicies['auth.client']`: browser uses `credentials: 'same-origin'`; Node uses only this incoming request's Cookie header. Public capabilities retain their own policy and forward no credentials. The HTTP bridge unwraps platform envelopes, preserves failures and never retries a write. Node's selected SDK is read-only (`getConfig`, `getUser`, `dispose`). See the [real consumer](../../examples/mosaic-shell/README.md).
+The host explicitly supplies `httpPolicies['auth.client']`: browser uses `credentials: 'same-origin'`; Node uses only this incoming request's Cookie header. Public capabilities retain their own policy and forward no credentials. The HTTP bridge unwraps platform envelopes, preserves failures and never retries a write. Node's selected SDK is read-only (`getConfig`, `getUser`, `dispose`). See the [real consumer](../../examples/shell-consumer/README.md).
 
 Read `getConfig().data.methods` and call `begin({ connectionKey: selected.connectionKey })` to choose an exact published path. The returned `mode` tells the host whether to render a default form, redirect, or locally installed custom UI. Method kinds are adapter-defined display labels. The core flow uses `mode` (`form`, `redirect`, or `custom-ui`) and does not branch on provider names. An optional kind filter may select the first matching method, but it is not required when selecting by ID. The host navigates to `authorizationUrl`. After the fixed backend callback, call `getUser()` to verify the platform session. Password sign-in and registration likewise accept an optional `connectionKey`; omitting it selects the first available password method.
 

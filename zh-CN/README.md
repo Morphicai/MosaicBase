@@ -77,7 +77,7 @@ mx-env run --no-global -- pnpm dev:admin
 ```
 
 注意：`dev:cms` 起的 8086 只有 C 端入口——完整 C 端体验（MF 模块组合）还需按
-[参考站点配置](../packages/mosaic-site/README.md#configuration-and-startup)构建 MF、启动内部 Node 产物源、
+[默认站配置](../packages/default-site/README.md#configuration-and-startup)构建 MF、启动内部 Node 产物源、
 登记映射并提供服务自身身份。`pnpm dev:auth` 会另起旧后台 8082 与 Better Auth 服务 8106，
 它们不属于最小开发组合。全部应用端口见[端口登记](../docs/PORT_ALLOCATION.md)；
 目录名、包名与服务名对照见[技术标识](../docs/NAMING.md)。完整本地配置见
@@ -93,7 +93,7 @@ mx-env run --no-global -- pnpm dev:admin
 - **声明应用部署参数** —— [mosaic.app.yaml](../docs/DEPLOY_MANIFEST.md)；
   外包/三方交付：[三方服务接入](../docs/THIRD_PARTY_ONBOARDING.md)
 - **参与平台开发** —— [贡献指南](../CONTRIBUTING.md)；
-  后台运行见 [Admin](../packages/mosaic-admin/README.md)、C 端见 [参考站点](../packages/mosaic-site/README.md)、
+  后台运行见 [Admin](../packages/mosaic-admin/README.md)、C 端见 [默认站](../packages/default-site/README.md)、
   服务端接入见 [Portal](../packages/optimus-next/README.md)
 
 ## 更多

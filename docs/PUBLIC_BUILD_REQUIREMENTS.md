@@ -271,7 +271,7 @@
 | --- | --- | --- |
 | 后台 | [mosaic-admin](../packages/mosaic-admin/README.md)，Next与官方shadcn；Setup、个人、用户权限、内容、媒体、站点、词条、认证及服务扩展已有独立闭环 | Portal SDK、独立持久化扩展及Skill已有验收；Docker主链已验，同版候选/公开交付继续；`/demo`不计实际功能 |
 | 内容与媒体 | 版本隔离/译文/Tiptap、local原图与缩略图字节/权限/选择/引用删除、SDK及匿名图片有当前模块证据 | Docker卷重建和媒体字节已验；同一最终候选复验与完整版本恢复另行处理 |
-| 官网/博客 | [SSR博客](../packages/zone-blog/src/app/[locale]/blog/page.tsx)、[sitemap](../packages/mosaic-site/src/app/sitemap.ts)、SDK动态文案示例 | 当前部署后的域名/HTTPS、更新时限、完整页面可用性与公开资料一致性 |
+| 官网/博客 | [SSR博客](<../packages/zone-content/src/app/(site)/[locale]/blog/page.tsx>)、[sitemap](../packages/default-site/src/app/sitemap.ts)、SDK动态文案示例 | 当前部署后的域名/HTTPS、更新时限、完整页面可用性与公开资料一致性 |
 | 安装 | [Dockerfile](../Dockerfile)已有core/portal/admin target，[CMS Compose](../docker-compose.cms.yml)为SQLite+local+数据库认证状态+三端，Redis可选 | [当前production空卷Setup/构建隔离/依赖与卷重建](../openspec/changes/archive/2026-10-15-public-build-production-install-closure/verification.md)已验；公网与最终候选另验 |
 | 恢复 | 旧备份模块和可信服务器CLI恢复入口保留 | T09明确延期，尚无完整跨实例恢复；不把卷重建当成整套恢复 |
 | 认证 | 来源/项目/目录/策略/争议及真实本地供应商设置、Portal/AuthSDK和会话生命周期有当前证据 | 云授权、投递、真实云轮换、多实例同步分项验收；不扩充为全供应商发布门槛 |
@@ -309,7 +309,7 @@ P1 候选：版本记录查看与取回、多人并发编辑冲突保护、站�
 
 AI翻译等待Agent基础；T09备份恢复和三项业务服务按用户决定延期。模块验收通过不等于整版发布通过，不计算缺乏统一权重的“完成百分比”。
 
-T14理念博客与T15开发者文档已交付。T16已完成仓库内六阶段闭环：独立Shell/MF、简单登记与应用映射、认证生命周期、独立参考站点/服务端Portal、Notes用户流程及生产容器安装/重建。T17已完成本地仓库外应用/package/MF制品、独立部署与升级验收。版本/兼容/依赖和复杂发布治理仍延期。Zeabur已停服，真实公网部署改按[自托管多供应商决策](public-build/ITERATION_DIRECTION_20261021.md)在最终部署环节验收；当前本地双HTTPS与ARM64/SQLite/local验收不代替公网部署、其它运行组合或T10–T12整版公开交付。
+T14理念博客与T15开发者文档已交付。T16已完成仓库内六阶段闭环：独立Shell/MF、简单登记与应用映射、认证生命周期、独立默认站/服务端Portal、Notes用户流程及生产容器安装/重建。T17已完成本地仓库外应用/package/MF制品、独立部署与升级验收。版本/兼容/依赖和复杂发布治理仍延期。Zeabur已停服，真实公网部署改按[自托管多供应商决策](public-build/ITERATION_DIRECTION_20261021.md)在最终部署环节验收；当前本地双HTTPS与ARM64/SQLite/local验收不代替公网部署、其它运行组合或T10–T12整版公开交付。
 
 | 任务 | 可交付结果 | 依赖 | 当前状态 | 剩余范围 / 限制 | 依据 |
 | --- | --- | --- | --- | --- | --- |

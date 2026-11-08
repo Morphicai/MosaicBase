@@ -16,7 +16,7 @@ Shared utilities for front and back end. **In practice this package exports its 
 import { CryptoUtil, encryptPasswordFields } from "@mosaic-base/common";
 ```
 
-It is a declared workspace dependency of `@mosaic-base/core` and `@mosaic-base/reference-site`, and the Docker images build it before those packages. Core's provider-secret cipher deliberately does **not** use `CryptoUtil` (it needs its own derivation), so read the consumer before assuming a helper is in use.
+It is a declared workspace dependency of `@mosaic-base/core` and `@mosaic-base/default-site`, and the Docker images build it before those packages. Core's provider-secret cipher deliberately does **not** use `CryptoUtil` (it needs its own derivation), so read the consumer before assuming a helper is in use.
 
 ## Build
 

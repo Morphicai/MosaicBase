@@ -10,7 +10,6 @@ export const DEBUG_PREFIXES = [
   '/business-demo',
   '/auth-modal-demo',
   '/design-system-demo',
-  '/components',
   '/examples',
 ];
 

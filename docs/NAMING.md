@@ -10,6 +10,8 @@ The product is Mosaic Base (short: Mosaic) and the copyright holder is Morphix. 
 | nest-service | @mosaic-base/core | [Core](../packages/optimus-api/package.json) |
 | optimus-next | @mosaic-base/portal | [Portal](../packages/optimus-next/package.json) |
 | optimus-ui | @mosaic-base/legacy-admin | [retained legacy admin](../packages/optimus-ui/package.json) |
+| reference-site (packages/mosaic-site) | @mosaic-base/default-site (packages/default-site) | [default site](../packages/default-site/package.json) — the platform default front end, not a sample |
+| shell-example (examples/mosaic-shell) | @mosaic-base/shell-consumer-example (examples/shell-consumer) | [Shell consumer example](../examples/shell-consumer/package.json) — "Shell" alone refers to @mosaic-base/shell, the MF runtime library |
 | `@optimus/` suffix | `@mosaic-base/` with the same suffix | shared SDKs, providers, services and nested admin apps keep their suffix |
 
 The existing `@mosaic-base/admin` and `@mosaic-base/notes-example` keep their names. Source imports, workspace/file dependencies, pnpm/npm lockfiles, package selectors and current documentation all use the new names; there is no delegating package under the old scope. Legacy E2E metadata that is `type=module` only is not a named workspace package.
@@ -25,7 +27,7 @@ pnpm --filter @mosaic-base/portal test
 
 ## Module names in the headless foundation design
 
-These names correspond to the [design record](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md). Mosaic Shell already has its own project/package plus browser and Node MF runtime entries, and the reference site and Notes consume SDKs through it; out-of-repo and public delivery are still verified separately.
+These names correspond to the [design record](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md). Mosaic Shell already has its own project/package plus browser and Node MF runtime entries, and the default site and Notes consume SDKs through it; out-of-repo and public delivery are still verified separately.
 
 | Module | Name and technical identifiers | Responsibility |
 | --- | --- | --- |

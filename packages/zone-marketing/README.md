@@ -1,6 +1,6 @@
 # @mosaic-base/zone-marketing
 
-可选业务 zone:营销页集(产品 / 用例 / 定价 / 组件展示)。Mosaic 自有业务,从参考站壳(`@mosaic-base/reference-site`)迁出的独立 Next 应用,页面通过服务目录注册的 `pathPattern` 由 Portal 分发——属于参考组合示例,不进默认最小组合。
+可选业务 zone:营销页集(产品 / 用例 / 定价 / 组件展示)。Mosaic 自有业务,从参考站壳(`@mosaic-base/default-site`)迁出的独立 Next 应用,页面通过服务目录注册的 `pathPattern` 由 Portal 分发——属于参考组合示例,不进默认最小组合。
 
 ## 注册契约
 

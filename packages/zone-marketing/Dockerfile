@@ -1,6 +1,6 @@
-# zone-marketing 独立镜像(可选业务,各自独立交付;目录结构仿 packages/zone-activity/Dockerfile)。
+# zone-marketing 独立镜像(可选业务,各自独立交付;目录结构仿 packages/zone-content/Dockerfile)。
 #
-# 与 zone-activity 不同,本包依赖 workspace 包(site-kit 及其闭包),所以:
+# 与纯示例应用不同,本包依赖 workspace 包(site-kit 及其闭包),所以:
 # - 依赖层复制闭包内全部 package.json(--filter A... 按 manifest 解析依赖图);
 # - 构建层先编译 workspace 闭包(common → brand → permission → site-contract →
 #   shell → server-sdk → auth-sdk → auth-ui → client-sdk → site-kit),再构建本包;

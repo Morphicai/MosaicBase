@@ -9,5 +9,5 @@ export * from './lib/cms-text';
 export * from './lib/site-chrome';
 export * from './lib/sitemap';
 export * from './lib/robots';
-export { fetchZoneNav } from './lib/zone-nav';
+export { fetchZoneNav, fetchZoneRoots } from './lib/zone-nav';
 export { navItemsFromZoneRoutes, type NavItem, type ZoneRouteRow } from './lib/nav';

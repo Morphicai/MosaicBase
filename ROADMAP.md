@@ -10,7 +10,7 @@ commits, test counts or temporary branch state.
 
 ## Current baseline
 
-- **L0** — the mosaic-admin console, the standalone Shell/MF host, the reference site and the
+- **L0** — the mosaic-admin console, the standalone Shell/MF host, the default site and the
   server-side-only Portal, plus shared site configuration and published content. The console uses
   the in-app official shadcn components with a bilingual Chinese/English UI; embed and Zone
   integration are implemented.

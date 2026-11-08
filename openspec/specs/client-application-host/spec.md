@@ -1,7 +1,7 @@
 # client-application-host Specification
 
 ## Purpose
-定义独立C端基座Mosaic Shell的工程、运行和应用接入边界，使浏览器能力装配与服务端Portal接入分别交付，参考站点成为可替换消费者；保留既有站点SSR与用户体验，不把服务器静态托管或旧工程重命名等同于独立前端宿主。
+定义独立C端基座Mosaic Shell的工程、运行和应用接入边界，使浏览器能力装配与服务端Portal接入分别交付，默认站成为可替换消费者；保留既有站点SSR与用户体验，不把服务器静态托管或旧工程重命名等同于独立前端宿主。
 
 ## Requirements
 
@@ -12,11 +12,11 @@ C端基座 SHALL 具有独立工程/构建、最小运行宿主及browser/Node M
 - **WHEN** 开发者构建并启动一个最小C端基座组合
 - **THEN** 能通过公开接入契约使用所选能力，不要求将前端代码写入Portal服务端工程或加载默认官网页面
 
-### Requirement: 参考站点是基座的消费者
+### Requirement: 默认站是基座的消费者
 首页、博客、文档和资料等页面 SHALL 作为独立C端基座上的参考应用交付，使用者 SHALL 能替换/裁剪页面及布局。C端基座 SHALL 不要求固定导航、登录界面、主题UI或某个业务模型，Zone SHALL 保持独立页面与数据边界。
 
-#### Scenario: 替换参考站点
-- **WHEN** 使用者选择不同页面组合并移除参考站点页面
+#### Scenario: 替换默认站
+- **WHEN** 使用者选择不同页面组合并移除默认站页面
 - **THEN** C端基座仍可启动、装配能力及进入已接入应用，无需修改Portal服务端业务代码
 
 ### Requirement: SSR与服务端入口职责分离
@@ -27,7 +27,7 @@ C端基座 SHALL 具有独立工程/构建、最小运行宿主及browser/Node M
 - **THEN** 原始HTML含真实发布内容和SEO，API经服务端入口到目标服务，浏览器不获得服务器秘密或内部服务地址
 
 ### Requirement: 最小宿主验证实际框架接续
-独立最小宿主 SHALL 在真实Next生产构建/运行中通过Node MF取得公开数据并生成原始HTML，浏览器 SHALL 使用安全初始配置接续交互。完整参考站点迁移前 SHALL 验证该接入成立，不以普通Node拼接HTML或只有开发模式成功代替。
+独立最小宿主 SHALL 在真实Next生产构建/运行中通过Node MF取得公开数据并生成原始HTML，浏览器 SHALL 使用安全初始配置接续交互。完整默认站迁移前 SHALL 验证该接入成立，不以普通Node拼接HTML或只有开发模式成功代替。
 
 #### Scenario: production最小页面
 - **WHEN** 构建启动最小Next宿主并访问含真实词条的页面，再在浏览器切换语言
@@ -38,7 +38,7 @@ C端基座 SHALL 具有独立工程/构建、最小运行宿主及browser/Node M
 
 #### Scenario: 空卷安装与真实使用
 - **WHEN** 从空卷启动生产镜像并完成Setup、自设管理员和真实验证码登录
-- **THEN** 后台能够发布内容/图片/词条，参考站点通过公开browser和内部Node MF实际读取；安装前的存活检查不依赖已完成Setup
+- **THEN** 后台能够发布内容/图片/词条，默认站通过公开browser和内部Node MF实际读取；安装前的存活检查不依赖已完成Setup
 
 #### Scenario: 保留卷重建
 - **WHEN** 使用相同候选镜像、稳定秘密和已有持久卷重建容器

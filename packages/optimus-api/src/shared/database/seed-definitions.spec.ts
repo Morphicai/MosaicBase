@@ -14,15 +14,15 @@ describe("clean-install seed inventory", () => {
         op_sys_article_version: 2,
         op_sys_dictionary_collection: 0,
         op_sys_dictionary: 0,
-        op_sys_service_registry: 5,
+        op_sys_service_registry: 4,
     };
 
-    it("documents the current 10-table, 87-row template", () => {
-        expect(BOOTSTRAP_DATA_REVISION).toBe("2026-10-11.3");
+    it("documents the current 10-table, 86-row template", () => {
+        expect(BOOTSTRAP_DATA_REVISION).toBe("2026-11-08.1");
         expect(SEED_DEFINITIONS).toHaveLength(10);
         expect(Object.fromEntries(SEED_DEFINITIONS.map((definition) => [definition.table, definition.rows.length])))
             .toEqual(expectedRowsByTable);
-        expect(SEED_DEFINITIONS.reduce((count, definition) => count + definition.rows.length, 0)).toBe(87);
+        expect(SEED_DEFINITIONS.reduce((count, definition) => count + definition.rows.length, 0)).toBe(86);
     });
 
     it("does not bootstrap deferred business services, including when their addresses are configured", () => {

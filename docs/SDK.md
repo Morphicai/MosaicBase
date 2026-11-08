@@ -15,7 +15,7 @@ Out-of-repo installs use the [developer kit](DEVELOPER_KIT.md). Its first intern
 | User-delegated uploads, short links, environment reads | [platform-client](../packages/platform-client/README.md) | Node server side; identity requirements follow each API — a service identity never substitutes for a user identity |
 | Controlled admin page handshake, context and identity renewal | [admin-embed](../packages/admin-embed/README.md) | Admin sub-application browser pages; not a customer-facing identity protocol |
 
-Mosaic Shell provides the runtime MF SDKs described in the [architecture](../openspec/changes/archive/2026-10-17-headless-capability-foundation/architecture.md) and [design](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md) records. The reference site already consumes the site, article, entry and Auth MFs through the current application mapping; Portal owns only server-side access.
+Mosaic Shell provides the runtime MF SDKs described in the [architecture](../openspec/changes/archive/2026-10-17-headless-capability-foundation/architecture.md) and [design](../openspec/changes/archive/2026-10-17-headless-capability-foundation/design.md) records. The default site already consumes the site, article, entry and Auth MFs through the current application mapping; Portal owns only server-side access.
 
 At runtime, domain SDKs always come from Shell's current mapping. The workspace packages in the table above organize the production implementation, types and adapters — they are not a second set of static default clients to fall back on.
 
@@ -32,29 +32,29 @@ Files go through the existing media API and the user-delegated upload interface 
 Documentation examples are compiled by these commands from the repository root:
 
 ```sh
-pnpm --filter @mosaic-base/reference-site check:doc-examples --compile-only
-pnpm --filter @mosaic-base/reference-site check:doc-examples
-pnpm --filter @mosaic-base/reference-site test:documentation
+pnpm --filter @mosaic-base/default-site check:doc-examples --compile-only
+pnpm --filter @mosaic-base/default-site check:doc-examples
+pnpm --filter @mosaic-base/default-site test:documentation
 ```
 
 - `--compile-only` compiles the shared examples and needs no running Core.
-- The plain `check:doc-examples` also compiles the [shared documentation code](../packages/zone-docs/src/components/docs/examples.ts) and runs the applicable public API / anonymous-session reads; it needs an isolated Core plus explicit service identity configuration for that application.
+- The plain `check:doc-examples` also compiles the [shared documentation code](../packages/zone-content/src/components/docs/examples.ts) and runs the applicable public API / anonymous-session reads; it needs an isolated Core plus explicit service identity configuration for that application.
 - `test:documentation` checks the real bilingual docs, table of contents, search, SSR/CSR and narrow-screen/theme rendering; it needs Portal and Core running. None of these commands perform real cloud authorization, SMS/email delivery or arbitrary business writes.
 
 Public SSR uses an absolute API URL and never puts user cookies or `Authorization` headers into a shared client. Browsers use same-origin `/api`. The ServerAuthSDK is created per request, and server-side secrets are used only inside protected process environments.
 
 ## Content and runtime rules
 
-- Public documentation content, sidebar, search and on-page table of contents all read the same [bilingual catalog](../packages/zone-docs/src/components/docs/content.ts). New pages must be added there — do not maintain separate fake search data.
+- Public documentation content, sidebar, search and on-page table of contents all read the same [bilingual catalog](../packages/zone-content/src/components/docs/content.ts). New pages must be added there — do not maintain separate fake search data.
 - Documentation defaults to English and is selected with `?locale=zh-CN` or `?locale=en-US`. Documentation language is managed separately from article/site language settings.
 - Article and site SDKs merge only in-flight reads; the entries SDK caches with a 60-second TTL by default. Saving in the admin console does not push updates to every open application — see the [entries guide](TRANSLATIONS.md).
 - Documentation covers the delivered Shell/MF, Zone/Notes user flows and the app skill. Out-of-repo artifacts and deployments come from the developer kit. Public npm releases and local artifact delivery are tracked separately.
 
 ## Shell / MF integration
 
-Standalone [Mosaic Shell](../packages/shell/README.md) and the [minimal Next consumer](../examples/mosaic-shell/README.md) provide the base host, per-surface MF, structured HTTP/storage and real entries. Admin registration and application mapping are wired to the real bootstrap; admin permission, Node service authorization/owner and public projections are verified separately. Business applications obtain their SDK by capability name; React uses `useSdk` with preloading, and the examples include real SSR/CSR.
+Standalone [Mosaic Shell](../packages/shell/README.md) and the [minimal Next consumer](../examples/shell-consumer/README.md) provide the base host, per-surface MF, structured HTTP/storage and real entries. Admin registration and application mapping are wired to the real bootstrap; admin permission, Node service authorization/owner and public projections are verified separately. Business applications obtain their SDK by capability name; React uses `useSdk` with preloading, and the examples include real SSR/CSR.
 
-Domain SDKs must take an injected HTTP contract — base HTTP has no built-in auth refresh. The Auth MF supports real platform login, per-request SSR, writable-boundary renewal, logout and identity-scope rebuild, and AuthUI explicitly receives the selected instance. The reference site has verified SSR, content, media, documentation and cross-tab logout; the Notes Zone user flow passed its own acceptance. The standard production combination is in [self-hosting](SELF_HOSTING.md), out-of-repo delivery uses the developer kit, and public-network/extra cloud combinations are verified separately.
+Domain SDKs must take an injected HTTP contract — base HTTP has no built-in auth refresh. The Auth MF supports real platform login, per-request SSR, writable-boundary renewal, logout and identity-scope rebuild, and AuthUI explicitly receives the selected instance. The default site has verified SSR, content, media, documentation and cross-tab logout; the Notes Zone user flow passed its own acceptance. The standard production combination is in [self-hosting](SELF_HOSTING.md), out-of-repo delivery uses the developer kit, and public-network/extra cloud combinations are verified separately.
 
 The standalone [Notes reference](../examples/mosaic-notes/README.md#select-the-shell-and-mf-capabilities) ships its own `notes.personal` MF, type declarations and user CRUD consumption: the browser explicitly sends same-origin credentials, Node forwards the access cookie per request, and the backend independently verifies project/user ownership. Adding a new domain capability never requires changing Shell or Core business routes.
 

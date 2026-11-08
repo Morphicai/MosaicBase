@@ -44,7 +44,7 @@ try {
     for (const Bucket of ["mosaic-first", "mosaic-first-thumbnails", "mosaic-second"]) await s3.send(new CreateBucketCommand({ Bucket }));
     const ready = new Promise((yes, no) => {
         const timer = setTimeout(() => no(new Error("Isolated Core startup timed out")), 60000);
-        core = fork(join(root, "examples/mosaic-shell/scripts/isolated-core.cjs"), [], { cwd: join(root, "packages/optimus-api"), stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...process.env, MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY: encryptionKey, MOSAIC_STORAGE_ALLOWED_ENDPOINTS: JSON.stringify([endpoint]) } });
+        core = fork(join(root, "examples/shell-consumer/scripts/isolated-core.cjs"), [], { cwd: join(root, "packages/optimus-api"), stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...process.env, MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY: encryptionKey, MOSAIC_STORAGE_ALLOWED_ENDPOINTS: JSON.stringify([endpoint]) } });
         core.on("message", message => {
             if (message.type === "ready") { clearTimeout(timer); yes(message.port); }
             else if (message.type === "failure") { clearTimeout(timer); no(new Error("Isolated Core startup failed: " + message.error)); }

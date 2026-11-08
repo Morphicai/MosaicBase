@@ -1,4 +1,4 @@
-import { provisionReferenceSite } from '../../../scripts/lib/reference-site-fixture.mjs';
+import { provisionDefaultSite } from '../../../scripts/lib/default-site-fixture.mjs';
 import { fork, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
@@ -45,7 +45,7 @@ async function chooseLanguage(page,language){await page.getByRole('combobox',{na
 async function startSiteFixture(portalOrigin, apiPort, context) {
   const cookie = (await context.cookies()).find(item => item.name === 'mosaic_admin_session');
   const raw = decodeURIComponent(cookie.value), token = raw.startsWith('Bearer ') ? raw : 'Bearer ' + raw;
-  siteFixture = await provisionReferenceSite({ apiUrl: `http://127.0.0.1:${apiPort}/api`, token, origin: portalOrigin,
+  siteFixture = await provisionDefaultSite({ apiUrl: `http://127.0.0.1:${apiPort}/api`, token, origin: portalOrigin,
     getIdentity: serviceKey => command({ action: 'service-identity', serviceKey }) });
   portal = spawn(process.execPath, [join(root, 'packages/optimus-next/dist/main.js'), '--dev'], {
     cwd: root, env: { ...process.env, ...siteFixture.environment, PORT: new URL(portalOrigin).port, MOSAIC_LISTEN_HOST: '127.0.0.1', MOSAIC_SITE_OUTPUT_DIR: outputFolder }, stdio: ['ignore', 'pipe', 'pipe'],

@@ -50,9 +50,8 @@ Further L2 services take the next free even slot.
 
 | Application | Main port | Reserved port |
 | --- | ---: | ---: |
-| zone-activity | 8180 | 8181 |
-| mosaic-shell-example | 8182 | 8183 |
-| mosaic-reference-site (standalone) | 8184 | 8185 |
+| mosaic-shell-consumer-example | 8182 | 8183 |
+| mosaic-default-site (standalone) | 8184 | 8185 |
 | mosaic-notes | 8186 | 8187 |
 
 ### Development tools and infrastructure

@@ -3,7 +3,7 @@ import { fork } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { serveNodeMf } from "../../../examples/mosaic-shell/scripts/serve-node-mf.mjs";
+import { serveNodeMf } from "../../../examples/shell-consumer/scripts/serve-node-mf.mjs";
 import { provisionNotes } from "../../../scripts/lib/notes-fixture.mjs";
 
 export async function runIndependentAppAcceptance({

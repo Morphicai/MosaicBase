@@ -154,7 +154,7 @@ export function buildDeveloperKit({ out, repository = root, build = true }) {
       if (entries.some(entry => !entry.startsWith('package/') || entry.split('/').includes('..') || blocked.test(entry))) throw new Error('Unexpected private content in ' + pkg.name);
       packages.push({ ...metadata, tarball, sha256: digest(bytes), integrity: 'sha512-' + digest(bytes, 'sha512'), bytes: bytes.length });
     }
-    const toolchainSources = { next: 'packages/mosaic-site', react: 'packages/mosaic-site', 'react-dom': 'packages/mosaic-site', webpack: 'packages/shell', typescript: 'packages/shell', '@types/node': 'packages/shell', '@types/react': 'packages/mosaic-site', '@types/react-dom': 'packages/mosaic-site' };
+    const toolchainSources = { next: 'packages/default-site', react: 'packages/default-site', 'react-dom': 'packages/default-site', webpack: 'packages/shell', typescript: 'packages/shell', '@types/node': 'packages/shell', '@types/react': 'packages/default-site', '@types/react-dom': 'packages/default-site' };
     const tools = Object.fromEntries(Object.entries(toolchainSources).map(([name, owner]) => [name, packageDirectory(join(repository, owner), name)]));
     const toolchain = { node: process.versions.node, pnpm: execFileSync(pnpm, ['--version'], { env: environment, encoding: 'utf8' }).trim(), ...Object.fromEntries(Object.entries(tools).map(([name, directory]) => [name, json(join(directory, 'package.json')).version])) };
     toolchain.containerNodeImage = /^FROM (node:[^\s]+) AS base$/m.exec(readFileSync(join(repository,'Dockerfile'),'utf8'))?.[1];

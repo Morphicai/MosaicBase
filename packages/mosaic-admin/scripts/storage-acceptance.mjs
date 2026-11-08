@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { once } from "node:events";
 import { setTimeout as pause } from "node:timers/promises";
-import { provisionReferenceSite } from "../../../scripts/lib/reference-site-fixture.mjs";
+import { provisionDefaultSite } from "../../../scripts/lib/default-site-fixture.mjs";
 import { runConfigurationBrowserCases } from "./configuration-browser-cases.mjs";
 import { runSiteAcceptance } from "./site-acceptance.mjs";
 import { runSiteMfSafetyCases } from "./site-mf-safety-browser-cases.mjs";
@@ -48,7 +48,7 @@ async function startRustfs() {
 async function startCore() {
   const port = await new Promise((yes, no) => {
     const timer = setTimeout(() => no(new Error("Isolated UI Core startup timed out")), 60000);
-    core = fork(join(root, "examples/mosaic-shell/scripts/isolated-core.cjs"), [], { cwd: apiSource, detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...safeEnv, OPTIMUS_INTERNAL_CALL_SECRET: internalSecret, MOSAIC_PREVIEW_SECRET: previewSecret, AUTH_IDENTIFIER_LOOKUP_KEY: identifierKey, SITE_PUBLIC_URL: portalOrigin, MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY: encryptionKey, MOSAIC_STORAGE_ALLOWED_ENDPOINTS: JSON.stringify(endpoint ? [endpoint] : []) } });
+    core = fork(join(root, "examples/shell-consumer/scripts/isolated-core.cjs"), [], { cwd: apiSource, detached: true, stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...safeEnv, OPTIMUS_INTERNAL_CALL_SECRET: internalSecret, MOSAIC_PREVIEW_SECRET: previewSecret, AUTH_IDENTIFIER_LOOKUP_KEY: identifierKey, SITE_PUBLIC_URL: portalOrigin, MOSAIC_STORAGE_SECRET_ENCRYPTION_KEY: encryptionKey, MOSAIC_STORAGE_ALLOWED_ENDPOINTS: JSON.stringify(endpoint ? [endpoint] : []) } });
     core.on("message", message => {
       if (message.type === "ready") { clearTimeout(timer); yes(message.port); }
       else if (message.type === "failure") { clearTimeout(timer); no(new Error("Isolated UI Core failed: " + message.error)); }
@@ -87,10 +87,10 @@ async function buildNext(directory, environment, name) {
 }
 async function startSite(token) {
   portalOrigin ||= `http://127.0.0.1:${await freePort()}`;
-  application = await provisionReferenceSite({ apiUrl: apiOrigin + "/api", token, origin: portalOrigin, getIdentity: serviceKey => command({ action: "service-identity", serviceKey }) });
-  const consumerStage = stage + "-consumer", siteStage = join(consumerStage, "packages/mosaic-site"), portalStage = join(consumerStage, "packages/optimus-next"), source = join(root, "packages/mosaic-site"), portalSource = join(root, "packages/optimus-next");
+  application = await provisionDefaultSite({ apiUrl: apiOrigin + "/api", token, origin: portalOrigin, getIdentity: serviceKey => command({ action: "service-identity", serviceKey }) });
+  const consumerStage = stage + "-consumer", siteStage = join(consumerStage, "packages/default-site"), portalStage = join(consumerStage, "packages/optimus-next"), source = join(root, "packages/default-site"), portalSource = join(root, "packages/optimus-next");
   additionalStages.push(consumerStage); await mkdir(siteStage, { recursive: true });
-  // Preserve the reference site's repository-relative, compiled developer examples.
+  // Preserve the default site's repository-relative, compiled developer examples.
   await cp(join(root, "examples/auth-provider-custom-ui"), join(consumerStage, "examples/auth-provider-custom-ui"), { recursive: true, filter: file => !basename(file).startsWith(".env") && basename(file) !== "node_modules" });
   await symlink(join(source, "node_modules"), join(consumerStage, "examples/auth-provider-custom-ui/node_modules"), "dir");
   for (const name of ["src", "package.json"]) await cp(join(root, "packages/auth-ui", name), join(consumerStage, "packages/auth-ui", name), { recursive: true });
@@ -104,7 +104,7 @@ async function startSite(token) {
   await mkdir(join(portalStage, "node_modules/@mosaic-base"), { recursive: true });
   for (const name of ["dist", "package.json"]) await cp(join(portalSource, name), join(portalStage, name), { recursive: true });
   for (const entry of await readdir(join(portalSource, "node_modules"))) if (entry !== "@mosaic-base") await symlink(join(portalSource, "node_modules", entry), join(portalStage, "node_modules", entry), "dir");
-  for (const entry of await readdir(join(portalSource, "node_modules/@mosaic-base"))) await symlink(entry === "reference-site" ? siteStage : join(portalSource, "node_modules/@mosaic-base", entry), join(portalStage, "node_modules/@mosaic-base", entry), "dir");
+  for (const entry of await readdir(join(portalSource, "node_modules/@mosaic-base"))) await symlink(entry === "default-site" ? siteStage : join(portalSource, "node_modules/@mosaic-base", entry), join(portalStage, "node_modules/@mosaic-base", entry), "dir");
   portal = spawn(process.execPath, [join(portalStage, "dist/main.js")], { cwd: siteStage, detached: true, env: environment, stdio: ["ignore", "pipe", "pipe"] });
   let output = ""; portal.stdout.on("data", data => { output += data; }); portal.stderr.on("data", data => { output += data; });
   for (let count = 0; count < 100; count++) { if (portal.exitCode !== null) break; try { if ((await fetch(portalOrigin + "/api/health", { signal: AbortSignal.timeout(3000) })).ok) return portalOrigin; } catch {} await pause(300); }

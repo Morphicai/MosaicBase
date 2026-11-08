@@ -4,9 +4,9 @@
 
 动机与范围见 proposal.md。现状四层与关键接缝(全部为本次调研核实):
 
-- 服务入口:`@mosaic-base/portal`(packages/optimus-next)以 `next({dir: reference-site})` 托管 C 端 Next 应用(main.ts:25-27),服务层已按服务目录 zone-routes 动态分发——轮询 `/public/zone-routes`(TTL 60s),`pathPrefix` 命中即代理到 target,含 `pathPrefix-static/` 资产约定(server.ts:47-75)。**注册制代理的机制今天已在工作,只是 blog/docs 没用它**。
+- 服务入口:`@mosaic-base/portal`(packages/optimus-next)以 `next({dir: default-site})` 托管 C 端 Next 应用(main.ts:25-27),服务层已按服务目录 zone-routes 动态分发——轮询 `/public/zone-routes`(TTL 60s),`pathPrefix` 命中即代理到 target,含 `pathPrefix-static/` 资产约定(server.ts:47-75)。**注册制代理的机制今天已在工作,只是 blog/docs 没用它**。
 - 注册数据:服务目录 `service-registry` 的 `pathPrefix` 列化唯一(service-registry.entity.ts:9),校验 `PREFIX_RE = /^\/[a-z][a-z0-9-]{0,49}$/` 与 `RESERVED_PREFIXES = ["/api", "/auth", "/embed"]`(service-registry.service.ts:72-74);manifest 申请修改 pathPrefix 必须管理员裁决(service-manifest.service.ts:59,93);管理台服务管理已可编辑 entryType/pathPrefix(services-manager.tsx)。
-- UI 壳:packages/mosaic-site 是编译为一体的应用——`app/[locale]/blog`、`app/docs/**`、products/use-cases/pricing/components 等与壳同构建;全局导航硬编码(primary-nav.ts:10)。
+- UI 壳:packages/default-site 是编译为一体的应用——`app/[locale]/blog`、`app/docs/**`、products/use-cases/pricing/components 等与壳同构建;全局导航硬编码(primary-nav.ts:10)。
 - 能力取数:4 能力名契约(site.config / content.articles / content.dynamic / i18n.messages,platform/contracts.ts)已收敛;浏览器侧经 MF(`mosaic_i18n` 单产物暴露 ./sdk ./site ./articles ./dynamic)。
 
 既有 spec 约束:`openspec/specs/portal-content-rendering/spec.md` 要求内容页 `/{语言}/…` URL 契约、参考组合保留首页/博客/文档、"内核与 C 端基座不要求首页、博客、文档、登录面板、导航或主题 UI"、Portal 仅承担服务端接入。

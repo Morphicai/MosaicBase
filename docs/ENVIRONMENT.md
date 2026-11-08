@@ -88,7 +88,7 @@ goes to Git. Install dependencies and build the shared packages first via the
 - **Explicit MySQL:** copy `packages/optimus-api/.env.mysql.local.example` to
   `.env.mysql.local`, fill in the connection details and run `pnpm dev:api:mysql`.
 - **Source-built site:** additionally follow the
-  [reference site](../packages/mosaic-site/README.md) guide (Chinese) for MF builds,
+  [default site](../packages/default-site/README.md) guide (Chinese) for MF builds,
   the internal Node source and the application mapping/dedicated identity. The Docker deployment
   entry point creates the default configuration on first boot; the plain Core development entry
   point does not register it implicitly.

@@ -121,11 +121,54 @@ describe("buildSitemap", () => {
         expect(list).not.toContain("https://example.test/blog");
     });
 
-    it("does not list pages that do not exist or are blocked in production", () => {
+    it("does not list pages that do not exist or language-prefixed entries", () => {
         expect(STATIC_PATHS).not.toContain("/news");
-        expect(STATIC_PATHS).not.toContain("/components");
         expect(STATIC_PATHS).not.toContain("");
         expect(STATIC_PATHS).not.toContain("/blog");
+    });
+
+    it("聚合注册根:启用的根与子页列出,停用的根连子页一起消失", () => {
+        // 含 /docs:/docs 根与 staticPaths 里的文档子页都列出;/products 未注册,不列。
+        const enabled = buildSitemap({
+            ...base,
+            languages: ["zh-CN"],
+            articles: [],
+            staticPaths: ["/products", "/docs", "/docs/getting-started"],
+            zoneRoots: ["/docs"],
+        });
+        expect(urls(enabled)).toContain("https://example.test/docs");
+        expect(urls(enabled)).toContain("https://example.test/docs/getting-started");
+        expect(urls(enabled)).not.toContain("https://example.test/products");
+
+        // 不含 /docs:根与其子页都不列;/products 注册后自动补列。
+        const disabled = buildSitemap({
+            ...base,
+            languages: ["zh-CN"],
+            articles: [],
+            staticPaths: ["/products", "/docs", "/docs/getting-started"],
+            zoneRoots: ["/products"],
+        });
+        expect(urls(disabled)).not.toContain("https://example.test/docs");
+        expect(urls(disabled)).not.toContain("https://example.test/docs/getting-started");
+        expect(urls(disabled)).toContain("https://example.test/products");
+    });
+
+    it("注册根聚合不列 /blog 与私有/调试图径", () => {
+        const entries = buildSitemap({
+            ...base,
+            languages: ["zh-CN"],
+            articles: [],
+            staticPaths: [],
+            zoneRoots: ["/blog", "/docs", "/debug-login", "/auth-modal-demo", "/components", "/activity"],
+        });
+        const list = urls(entries);
+        expect(list).toContain("https://example.test/docs");
+        // /components 是 zone-marketing 正式页(已移出 DEBUG_PREFIXES),/activity 是 zone-content 演示行——都是注册根,照常列出。
+        expect(list).toContain("https://example.test/components");
+        expect(list).toContain("https://example.test/activity");
+        expect(list).not.toContain("https://example.test/blog");
+        expect(list).not.toContain("https://example.test/debug-login");
+        expect(list).not.toContain("https://example.test/auth-modal-demo");
     });
 
     it("strips a trailing slash from the public URL", () => {

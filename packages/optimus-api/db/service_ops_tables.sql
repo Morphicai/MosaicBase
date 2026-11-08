@@ -113,8 +113,7 @@ INSERT IGNORE INTO `op_sys_service_registry`
   ('optimus-api', NULL, 'Platform API (optimus-api)', 'http://localhost:8084/api', '/health', '/metrics-lite', '/system/agent/tools', 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 0),
   ('agent-service', NULL, 'Agent service (agent-service)', 'http://localhost:8088', '/health', '/metrics-lite', NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 10),
   ('optimus-ui', NULL, 'Legacy administration (optimus-ui)', 'http://localhost:8082', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 20),
-  ('optimus-next', NULL, 'Portal (optimus-next)', 'http://localhost:8086', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 30),
-  ('zone-activity', 'activity', 'Activity center (zone)', 'http://localhost:8180', '/activity', NULL, NULL, 1, 'zone', NULL, NULL, NULL, NULL, NULL, NULL, NULL, JSON_OBJECT('page', JSON_OBJECT('serviceKey', 'zone-activity', 'basePath', '/activity')), 'first-party', @first_party_grants, 50);
+  ('optimus-next', NULL, 'Portal (optimus-next)', 'http://localhost:8086', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 30);
 COMMIT;
 
 -- DatabaseBackup 权限码:备份接口曾全员 @AllowNoPerm 裸奔(任何登录账号可下载整库备份),

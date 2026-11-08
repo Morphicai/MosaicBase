@@ -64,3 +64,6 @@ pnpm-debug.log*
 .pm2
 .env.local
 .env.production
+
+# 生成产物(prepare-mf 从 producer dist 复制,同 default-site 约定)
+/public/mf/

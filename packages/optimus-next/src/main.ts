@@ -22,7 +22,7 @@ async function main() {
   let render: Parameters<typeof createPortal>[0]['render'], close: (() => Promise<void>) | undefined;
   if (!process.env.MOSAIC_SITE_URL) {
     const require = createRequire(__filename);
-    const directory = dirname(require.resolve('@mosaic-base/reference-site/package.json'));
+    const directory = dirname(require.resolve('@mosaic-base/default-site/package.json'));
     const next = createRequire(directory + '/package.json')('next');
     const app = next({ dir: directory, dev: process.argv.includes('--dev'), hostname, port, webpack: true });
     await app.prepare(); render = app.getRequestHandler(); close = () => app.close();
