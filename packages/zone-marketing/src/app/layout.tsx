@@ -52,6 +52,15 @@ export default async function RootLayout({
   return (
     <html lang={htmlLang} suppressHydrationWarning>
       <body className="antialiased min-h-screen flex flex-col bg-background text-foreground">
+        {/*
+          白屏修复(rel=expect + cross-document View Transitions 配套):
+          href 的目标刻意不放任何元素——按 HTML 规范,rel=expect 的渲染阻塞在
+          "目标被解析"或"文档解析完成"二者之一解除;这里利用后者,让首绘与过渡
+          快照等到 React 流式输出全部到达、$RC 把 Suspense 内容换入 DOM 之后。
+          若将来要改成显式标记,标记必须落在最后一个流式 chunk(不能放在布局的
+          children 之后——那会随 shell 提前解析,重新放行出白屏快照)。
+        */}
+        <link rel="expect" href="#mosaic-content-ready" blocking="render" />
         <ThemeProvider defaultTheme="auto" storageKey="optimus-theme">
           <SiteRuntime bootstrap={bootstrap} realmKey={realmKey} initialState={initialState} defaultLanguage={site?.language}>
             {/* 本应用服务的命名空间根:products/use-cases/pricing/components。AppLink 靠它区分软导航与整页加载。 */}

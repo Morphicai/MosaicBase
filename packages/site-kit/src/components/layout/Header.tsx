@@ -88,7 +88,11 @@ export default function Header({ site, language, nav = [] }: { site: ResolvedSit
   };
 
   return (
-    <header className="sticky top-0 z-50 bg-white/90 dark:bg-slate-900/90 backdrop-blur-lg supports-[backdrop-filter]:bg-white/70 dark:supports-[backdrop-filter]:bg-slate-900/70 border-b border-gray-200/50 dark:border-slate-700/50">
+    <header
+      className="sticky top-0 z-50 bg-white/90 dark:bg-slate-900/90 backdrop-blur-lg supports-[backdrop-filter]:bg-white/70 dark:supports-[backdrop-filter]:bg-slate-900/70 border-b border-gray-200/50 dark:border-slate-700/50"
+      /* 跨文档 View Transitions:页头按命名元素做形变,整页切换时保持站头连贯。 */
+      style={{ viewTransitionName: 'site-header' }}
+    >
       <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12">
         <div className="flex justify-between items-center h-20">
           {/* Platform mark; a configured site logo takes precedence. */}

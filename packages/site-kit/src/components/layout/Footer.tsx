@@ -13,7 +13,11 @@ export default function Footer({ site, language }: { site: ResolvedSiteConfig | 
   const year = new Date().getFullYear();
 
   return (
-    <footer className="bg-[#161616] text-gray-300">
+    <footer
+      className="bg-[#161616] text-gray-300"
+      /* 跨文档 View Transitions:页脚按命名元素做形变,整页切换时保持站脚连贯。 */
+      style={{ viewTransitionName: 'site-footer' }}
+    >
       <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-12 py-12">
         <AppLink href={localHref('/', language ?? site.language)} className="mb-6 flex items-center space-x-3">
           {site.logoUrl ? (

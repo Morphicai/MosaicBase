@@ -21,6 +21,59 @@ interface ThemeProviderProps {
   storageKey?: string;
 }
 
+// 亮/暗两套语义变量。与 :root/.dark 的 CSS 静态值职责不同:JS 应用的是运行时
+// 主题真值(首屏脚本与下面的应用 effect 共用同一份,保证 hydration 前后一致)。
+const THEME_CSS_VARS: Record<'light' | 'dark', Record<string, string>> = {
+  light: {
+    '--background': '#ffffff',
+    '--foreground': '#171717',
+    '--muted': '#f5f5f5',
+    '--muted-foreground': '#737373',
+    '--border': '#e5e5e5',
+    '--input': '#ffffff',
+    '--card': '#ffffff',
+    '--card-foreground': '#171717',
+    '--popover': '#ffffff',
+    '--popover-foreground': '#171717',
+  },
+  dark: {
+    '--background': '#0a0a0a',
+    '--foreground': '#ededed',
+    '--muted': '#262626',
+    '--muted-foreground': '#a3a3a3',
+    '--border': '#404040',
+    '--input': '#262626',
+    '--card': '#171717',
+    '--card-foreground': '#ededed',
+    '--popover': '#171717',
+    '--popover-foreground': '#ededed',
+  },
+};
+
+function themeCssVars(resolved: 'light' | 'dark'): Record<string, string> {
+  return { ...generateCSSVariables(designTokens), ...THEME_CSS_VARS[resolved] };
+}
+
+// 绘制前主题初始化脚本:在首帧之前根据 localStorage/系统偏好确定主题,
+// 等价于 hydration 后的应用 effect。没有它,去掉防闪烁包裹层会引入
+// "静态变量底色 -> JS 变量"的颜色跳变;有了它,SSR 内容可以立即可见,
+// 跨文档视图过渡捕获到的新快照也包含真实内容(而不是空白页)。
+function buildThemeInitScript(storageKey: string, defaultTheme: Theme): string {
+  const vars = JSON.stringify({ light: themeCssVars('light'), dark: themeCssVars('dark') });
+  return (
+    '(function(){try{' +
+    `var k=${JSON.stringify(storageKey)},d=${JSON.stringify(defaultTheme)};` +
+    'var t=localStorage.getItem(k);' +
+    "if(t!=='light'&&t!=='dark'&&t!=='auto')t=d;" +
+    "var r=t==='auto'?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;" +
+    'var root=document.documentElement;' +
+    "root.classList.remove('light','dark');root.classList.add(r);" +
+    `var v=${vars}[r];` +
+    'for(var p in v){root.style.setProperty(p,v[p]);}' +
+    '}catch(e){}})();'
+  );
+}
+
 export function ThemeProvider({
   children,
   defaultTheme = 'auto',
@@ -29,6 +82,7 @@ export function ThemeProvider({
   const [theme, setThemeState] = useState<Theme>(defaultTheme);
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
   const [mounted, setMounted] = useState(false);
+  const themeInitScript = buildThemeInitScript(storageKey, defaultTheme);
 
   // 从 localStorage 读取主题设置
   useEffect(() => {
@@ -67,48 +121,22 @@ export function ThemeProvider({
     }
   }, [theme]);
 
-  // 应用主题到 DOM
+  // 应用主题到 DOM(与首屏脚本共用 THEME_CSS_VARS;主题切换时由此更新)
   useEffect(() => {
     if (!mounted) return;
 
     const root = document.documentElement;
-    
+
     // 移除之前的主题类
     root.classList.remove('light', 'dark');
-    
+
     // 添加当前主题类
     root.classList.add(resolvedTheme);
 
-    // 生成并应用 CSS 变量
-    const cssVars = generateCSSVariables(designTokens);
-    Object.entries(cssVars).forEach(([property, value]) => {
+    // 应用设计令牌与语义变量(首屏脚本已设置过一次,这里幂等重放并覆盖)
+    Object.entries(themeCssVars(resolvedTheme)).forEach(([property, value]) => {
       root.style.setProperty(property, value);
     });
-
-    // 设置主题相关的 CSS 变量
-    if (resolvedTheme === 'dark') {
-      root.style.setProperty('--background', '#0a0a0a');
-      root.style.setProperty('--foreground', '#ededed');
-      root.style.setProperty('--muted', '#262626');
-      root.style.setProperty('--muted-foreground', '#a3a3a3');
-      root.style.setProperty('--border', '#404040');
-      root.style.setProperty('--input', '#262626');
-      root.style.setProperty('--card', '#171717');
-      root.style.setProperty('--card-foreground', '#ededed');
-      root.style.setProperty('--popover', '#171717');
-      root.style.setProperty('--popover-foreground', '#ededed');
-    } else {
-      root.style.setProperty('--background', '#ffffff');
-      root.style.setProperty('--foreground', '#171717');
-      root.style.setProperty('--muted', '#f5f5f5');
-      root.style.setProperty('--muted-foreground', '#737373');
-      root.style.setProperty('--border', '#e5e5e5');
-      root.style.setProperty('--input', '#ffffff');
-      root.style.setProperty('--card', '#ffffff');
-      root.style.setProperty('--card-foreground', '#171717');
-      root.style.setProperty('--popover', '#ffffff');
-      root.style.setProperty('--popover-foreground', '#171717');
-    }
   }, [resolvedTheme, mounted]);
 
   const setTheme = (newTheme: Theme) => {
@@ -138,17 +166,12 @@ export function ThemeProvider({
     toggleTheme,
   };
 
-  // 防止服务端渲染时的闪烁
-  if (!mounted) {
-    return (
-      <ThemeContext.Provider value={contextValue}>
-        <div style={{ visibility: 'hidden' }}>{children}</div>
-      </ThemeContext.Provider>
-    );
-  }
-
+  // 主题在首屏脚本里确定,内容不再需要防闪烁包裹层——SSR 输出即最终可见形态。
+  // (包裹层 visibility:hidden 会让跨文档视图过渡捕获的新快照变成空白页。)
   return (
     <ThemeContext.Provider value={contextValue}>
+      {/* 阻塞首绘的主题初始化:等价于 hydration 后的应用 effect,保证前后一致 */}
+      <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       {children}
     </ThemeContext.Provider>
   );

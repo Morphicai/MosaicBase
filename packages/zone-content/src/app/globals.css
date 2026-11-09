@@ -315,3 +315,10 @@ body {
     padding-right: 5rem;
   }
 }
+
+/* 跨文档 View Transitions 选择加入:整页切换时旧页→新页交叉淡入,配合根布局的
+   rel=expect(等流式内容全部到达才放行首绘/快照)——快照里是完整内容而不是空白,
+   见各根布局的 <link rel="expect"> 注释。不支持的浏览器忽略本规则,退回普通整页加载。 */
+@view-transition {
+  navigation: auto;
+}
