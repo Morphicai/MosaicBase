@@ -88,24 +88,16 @@ export function collectConfigurationErrors() {
             errors.push(`packages/mosaic-admin/package.json: ${script} must use ${admin.runtimePort}`);
         }
     }
-    const agent = app("agent-service");
     const reference = app('mosaic-default-site');
     const referencePackage = JSON.parse(read('packages/default-site/package.json'));
     for (const script of ['dev', 'start']) if (!referencePackage.scripts?.[script]?.includes(`-p ${reference.runtimePort}`))
         errors.push(`packages/default-site/package.json: ${script} must use ${reference.runtimePort}`);
     assertMatch(errors, 'packages/optimus-next/src/main.ts', new RegExp(`process.env.PORT \\|\\| ${app('optimus-next').runtimePort}`), 'Portal must retain its allocated default port');
     assertMatch(errors, 'examples/mosaic-notes/server.mjs', new RegExp(`process.env.PORT \\|\\| ${app('mosaic-notes').runtimePort}`), 'Notes must retain its allocated default port');
-    const partner = app("partner-service");
     const marketing = app("marketing-service");
     const order = app("order-service");
 
-    assertMatch(errors, "packages/agent-service/src/server.ts", new RegExp(`AGENT_SERVICE_PORT \\|\\| ${agent.runtimePort}`), `must default to ${agent.runtimePort}`);
-    assertMatch(errors, "packages/agent-service/Dockerfile", new RegExp(`EXPOSE ${agent.runtimePort}`), `must expose ${agent.runtimePort}`);
-    assertMatch(errors, "packages/optimus-api/src/system/service-ops/builtin-services.config.ts", new RegExp(`localhost:${agent.runtimePort}`), `must register agent-service at ${agent.runtimePort}`);
-    assertMatch(errors, "packages/optimus-api/src/shared/database/seed-definitions.ts", new RegExp(`key: "agent-service"[\\s\\S]{0,400}localhost:${agent.runtimePort}`), `must seed agent-service at ${agent.runtimePort}`);
-    assertMatch(errors, "packages/optimus-api/db/service_ops_tables.sql", new RegExp(`'agent-service'[\\s\\S]{0,200}localhost:${agent.runtimePort}`), `must retain the agent registry fallback at ${agent.runtimePort}`);
-
-    for (const [entry, packageName] of [[partner, "partner-service"], [marketing, "marketing-service"], [order, "order-service"]]) {
+    for (const [entry, packageName] of [[marketing, "marketing-service"], [order, "order-service"]]) {
         assertMatch(errors, `packages/${packageName}/src/main.ts`, new RegExp(`\\|\\| ${entry.runtimePort}`), `must default to ${entry.runtimePort}`);
         assertMatch(errors, `packages/${packageName}/.env.example`, new RegExp(`APP_PORT=${entry.runtimePort}`), `must declare APP_PORT=${entry.runtimePort}`);
         assertMatch(errors, `packages/${packageName}/Dockerfile`, new RegExp(`EXPOSE ${entry.runtimePort}`), `must expose ${entry.runtimePort}`);
@@ -120,8 +112,6 @@ export function collectConfigurationErrors() {
     assertMatch(errors, "docker-compose.dev.yml", /8200:8080/, "must publish Adminer as 8200:8080");
 
     for (const [path, port] of [
-        ["packages/agent-service/src/server.ts", 8087],
-        ["packages/partner-service/src/main.ts", 8089],
         ["packages/marketing-service/src/main.ts", 8090],
         ["packages/order-service/src/main.ts", 8091],
         ["packages/zone-content/package.json", 8088],

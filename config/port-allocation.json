@@ -37,25 +37,10 @@
       "productionPublished": true
     },
     {
-      "key": "agent-service",
-      "class": "platform",
-      "runtimePort": 8088,
-      "reservedPort": 8089,
-      "productionPublished": false
-    },
-    {
       "key": "mosaic-admin",
       "class": "platform",
       "runtimePort": 8090,
       "reservedPort": 8091,
-      "productionPublished": false
-    },
-    {
-      "key": "partner-service",
-      "class": "l2",
-      "runtimePort": 8100,
-      "reservedPort": 8101,
-      "localFrontendPort": 8101,
       "productionPublished": false
     },
     {

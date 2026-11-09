@@ -32,14 +32,12 @@
 | optimus-ui | 8082 | 8083 | not exposed directly |
 | optimus-api / Gateway | 8084 | 8085 | not exposed directly (loopback, probes and same-host consumers) |
 | optimus-next | 8086 | 8087 | 8086 |
-| agent-service | 8088 | 8089 | not exposed directly |
 | mosaic-admin | 8090 | 8091 | 8090, loopback by default |
 
 ### L2 business services: 8100–8179
 
 | Service | API / runtime port | Local Vite admin app | Exposure in production |
 | --- | ---: | ---: | --- |
-| partner-service | 8100 | 8101 | not exposed directly |
 | marketing-service | 8102 | 8103 | not exposed directly |
 | order-service | 8104 | 8105 | not exposed directly |
 | auth-provider-better-auth-service | 8106 | 8107 | not exposed directly |
@@ -69,13 +67,10 @@ The repository does not track `.env`, so local overrides are yours to manage. Se
 to the values in their `.env.example` and to the code defaults when no override is set:
 
 ```dotenv
-AGENT_SERVICE_PORT=8088
-PARTNER_SERVICE_BASE_URL=http://localhost:8100
 MARKETING_SERVICE_BASE_URL=http://localhost:8102
 ORDER_SERVICE_BASE_URL=http://localhost:8104
 
 # Each business service's own .env
-APP_PORT=8100 # partner-service
 APP_PORT=8102 # marketing-service
 APP_PORT=8104 # order-service
 ```
