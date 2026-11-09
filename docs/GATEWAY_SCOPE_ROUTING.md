@@ -66,12 +66,12 @@ export class OrderAdminController {
 Service-to-service write endpoints must declare the capability they call:
 
 ```ts
-@Controller("rewards")
-export class RewardController {
-  @Post("grant")
+@Controller("cache")
+export class CacheController {
+  @Post("set")
   @ServiceAuth()
-  @RequireGrant("points:grant")
-  grant() {}
+  @RequireGrant("cache:write")
+  set() {}
 }
 ```
 

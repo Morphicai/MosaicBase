@@ -10,9 +10,9 @@
 指向另一条记录，表示前者是后者的子菜单。
 
 #### Scenario: 登记一个带子菜单的服务
-- **WHEN** 团队为一个逻辑服务登记一条父记录（如 `key: "partner"`）和两条
-  `parentKey` 指向该父记录的子记录（如 `key: "partner-admin"`、
-  `key: "partner-external-task"`）
+- **WHEN** 团队为一个逻辑服务登记一条父记录（如 `key: "marketing"`）和两条
+  `parentKey` 指向该父记录的子记录（如 `key: "marketing-admin"`、
+  `key: "marketing-task"`）
 - **THEN** 服务目录成功保存这三条记录及其分组关系
 
 ### Requirement: 动态菜单渲染为多级结构

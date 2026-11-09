@@ -20,8 +20,8 @@ Gateway SHALL 识别平台自身 API 的一级路径并将其交给平台服务�
 `admin-embed.js` 和代表性 Admin API SHALL 通过 `/admin/{scope}/*` 可达。
 
 #### Scenario: 根路径 API 服务挂载 Admin 静态资源
-- **WHEN** partner-service 的 Admin 入口请求 `/admin/partner/` 及其相对资源
-- **THEN** 页面、静态资源和 `/admin/partner/dashboard` SHALL 均能通过 Gateway 到达目标服务
+- **WHEN** marketing-service 的 Admin 入口请求 `/admin/marketing/` 及其相对资源
+- **THEN** 页面、静态资源和 `/admin/marketing/dashboard` SHALL 均能通过 Gateway 到达目标服务
 
 #### Scenario: Admin controller 已带本地前缀
 - **WHEN** order-service 的本地 Admin API 位于 `/admin/*`
@@ -38,7 +38,7 @@ Service Token 或平台内部共享密钥；认证失败的请求 SHALL 不得�
 - **THEN** Gateway SHALL 返回 403 或 404，且目标服务 SHALL 收不到该请求
 
 #### Scenario: Service Token audience 不匹配
-- **WHEN** partner-service 的 Service Token 访问 `/internal/order/health`
+- **WHEN** marketing-service 的 Service Token 访问 `/internal/order/health`
 - **THEN** Gateway SHALL 拒绝该请求
 
 #### Scenario: 合法 Service Token 访问 Internal Plane

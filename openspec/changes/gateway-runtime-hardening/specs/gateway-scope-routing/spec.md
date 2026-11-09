@@ -57,7 +57,7 @@ Gateway SHALL 为通过入口认证的转发请求注入经过 Gateway 保护的
 - **THEN** Gateway 或目标服务 SHALL 拒绝伪造值，不能把外部请求当成内部请求
 
 #### Scenario: Internal Service Token audience 不匹配
-- **WHEN** 合法但 audience 为 `partner-service` 的 Service Token 请求 `/internal/order/health`
+- **WHEN** 合法但 audience 为 `marketing-service` 的 Service Token 请求 `/internal/order/health`
 - **THEN** Gateway SHALL 拒绝该请求，不得为 order-service 签发 context
 
 #### Scenario: 同一 localPath 的不同入口

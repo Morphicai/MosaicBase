@@ -9,8 +9,7 @@
 
 ## What Changes
 
-- 新建独立 Nest 服务 `packages/order-service`（参照 `partner-service`/
-  `marketing-service` 的项目结构），承载 order 模块的全部对外接口
+- 新建独立 Nest 服务 `packages/order-service`（参照 `marketing-service` 的项目结构），承载 order 模块的全部对外接口
 - 落地前修复：`order.module.ts` 中声明但从未实际使用的 `UserModule` 导入
   （全库搜索确认 `UserService` 在 order 模块内零调用点）予以清理
 - 鉴权改为 introspect 模式
@@ -35,7 +34,7 @@
 ## Impact
 
 - `packages/optimus-api`：删除 `src/business/order`，`app.module.ts` 移除对应注册
-- `packages/order-service`：新建，结构参照 `partner-service`/`marketing-service`
+- `packages/order-service`：新建，结构参照 `marketing-service`
 - `optimus-ui`：订单相关管理页面菜单从静态路由改为动态 embed 入口
 - 依赖：`platform-client-sdk`（SDK 强约束）、`platform-gateway-topology`
   （网关能正确路由到本服务是拆分后能被访问的前提，且本变更 embed 管理页

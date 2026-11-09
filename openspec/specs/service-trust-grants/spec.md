@@ -25,7 +25,7 @@ SHALL NOT 作为运行时授权判据本身——运行时判据始终是该条�
 - **THEN** 系统 SHALL 为其填入默认授权集，且该默认值 SHALL 可被逐项覆盖
 
 ### Requirement: 可配置的能力授权
-服务目录条目 SHALL 支持逐项配置该服务被允许访问的平台能力（grants），取值为 `<资源>:<动作>` 形式的 grant code（如 `user-profile:read-basic`、`points:grant`、`identity:assert`）。
+服务目录条目 SHALL 支持逐项配置该服务被允许访问的平台能力（grants），取值为 `<资源>:<动作>` 形式的 grant code（如 `user-profile:read-basic`、`cache:write`、`identity:assert`）。
 
 grants SHALL 是与用户权限码（`permCode`）**平行且独立**的体系：服务身份的授权 SHALL NOT 通过借用某个用户的权限来获得。`identity:assert` 仅允许被显式登记为 Remote Provider 的受信服务使用，且只允许其向 auth-service 返回已验证外部身份。
 
@@ -46,7 +46,7 @@ L1 平台能力中需要授权的接口 SHALL 在**被调用方**校验调用者
 SHALL NOT 依赖网关或代理层做前置拦截。
 
 #### Scenario: 缺少 grant 的调用被拒绝
-- **WHEN** 一个服务以有效 service token 调用某个需要 `points:grant` 的接口，
+- **WHEN** 一个服务以有效 service token 调用某个需要 `cache:read` 的接口，
   但其 grants 中不含该项
 - **THEN** 接口 SHALL 返回权限错误，且该拒绝 SHALL 发生在被调用的服务内部
 

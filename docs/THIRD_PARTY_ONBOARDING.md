@@ -48,7 +48,7 @@ Before marking a service `enabled`, confirm every item:
 - [ ] Every browser page/API goes through `/{scope}/*`, `/api/{scope}/*` and `/admin/{scope}/*` — no direct port access
 - [ ] The deployment location is settled: image delivery, **platform-side deployment** (recommended), or another arrangement confirmed in writing
 - [ ] Integration uses the redacted dataset
-- [ ] A closed-loop verification script has been delivered (model: `packages/partner-service/scripts/verify-closed-loop.mjs`)
+- [ ] A closed-loop verification script has been delivered (model: `packages/marketing-service/scripts/verify-closed-loop.mjs`)
 
 ## Acceptance criterion
 

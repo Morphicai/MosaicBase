@@ -22,6 +22,6 @@ Portal → Core(注册表/Gateway)→ zone 应用;默认站兜底;`@mosaic-base/
 ## 边界(明确不做)
 
 - 不动 `@mosaic-base/shell`、site-kit、Core Gateway 机制、MF 能力契约与 producer 名;
-- 不动 `zone-marketing`(留可选并入位)、`optimus-ui`(波 C)、`agent-service`(挂起);
+- 不动 `zone-marketing`(留可选并入位)、`optimus-ui`(波 C);`agent-service` 原为挂起,已随 release 删减整体移除;
 - 不做目录级 `optimus-*` 改名(NAMING.md 既定:独立迁移);
 - docs/history 冻结不改;openspec/changes/split-c-end-business 的历史叙述不回写。

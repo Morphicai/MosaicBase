@@ -33,8 +33,8 @@ Internal Plane 入口时存在运行时边界问题：平台验证码/登录路�
 ## Impact
 
 - `packages/optimus-api` Gateway、ServiceOps、ServiceToken 集成和路由单元测试。
-- `packages/order-service`、`packages/partner-service`、`packages/marketing-service` 的静态资源挂载
-  和服务启动配置。
+- `packages/order-service`、`packages/marketing-service`（实施期还包括 `partner-service`，
+  已随 release 删减移除）的静态资源挂载和服务启动配置。
 - 当前接入示例为 `examples/mosaic-service`；旧演示活动已退役。
 - 服务注册表中的 `gatewayTargets` 配置及其 SQL 初始化/迁移文件。
 - 后续营销活动、订单服务正式收口和 CI 验收流程；不包含真实支付渠道接入或三方沙箱。

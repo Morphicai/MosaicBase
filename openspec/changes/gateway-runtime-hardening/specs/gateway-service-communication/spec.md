@@ -12,7 +12,7 @@
   通过 Internal Plane 转发请求
 
 #### Scenario: 未认证 Internal 请求
-- **WHEN** 一个公网请求不带 Service Token 或内部共享密钥访问 `/internal/partner/service-check`
+- **WHEN** 一个公网请求不带 Service Token 或内部共享密钥访问 `/internal/order/health`
 - **THEN** Gateway SHALL 拒绝请求，目标服务 SHALL 不收到该请求
 
 #### Scenario: 直接访问目标端口被拒绝
@@ -31,7 +31,7 @@ Internal Plane SHALL 能识别调用服务，并校验目标服务是否允许�
 - **THEN** Gateway 和目标服务 SHALL 识别调用方为 marketing-service 并继续执行目标服务授权
 
 #### Scenario: 冒充其它服务
-- **WHEN** marketing-service 尝试构造 sub=order-service 的 service token，或使用 partner audience
+- **WHEN** marketing-service 尝试构造 sub=order-service 的 service token，或使用 `order-service` audience
   访问 order Internal Plane
 - **THEN** 自省、Gateway 或目标服务 SHALL 拒绝该身份
 

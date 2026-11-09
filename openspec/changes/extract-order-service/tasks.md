@@ -17,7 +17,7 @@
 
 ## 2. order-service 骨架
 
-- [x] 2.1 建 `packages/order-service`（参照 `partner-service`/`marketing-service`
+- [x] 2.1 建 `packages/order-service`（参照 `marketing-service`
       项目结构），已能独立编译启动并暴露 manifest。
 - [x] 2.2 数据库连接配置（同一 MySQL 实例，`synchronize:false`），并通过真实启动
       验证 TypeORM 连接与实体加载。

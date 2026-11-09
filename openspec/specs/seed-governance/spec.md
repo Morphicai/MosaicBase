@@ -101,11 +101,11 @@ New installations SHALL use English for platform-owned role labels, notes, defau
 
 ### Requirement: Deferred business applications are absent from the active platform
 
-The platform SHALL NOT automatically register partner-service, marketing-service or order-service during startup or Setup while these businesses are deferred. Upgrades SHALL remove their registry and manifest-history records so they are absent from administration menus, service listings and Gateway routing. Other service registrations, business data and existing role grants SHALL remain intact. Documentation SHALL describe these applications as coming soon; the administration workspace SHALL NOT add placeholder entries for them.
+The platform SHALL NOT automatically register partner-service, marketing-service or order-service during startup or Setup: partner-service is removed from the product, while marketing/order stay deferred. Upgrades SHALL remove their registry and manifest-history records so they are absent from administration menus, service listings and Gateway routing. Other service registrations, business data and existing role grants SHALL remain intact. Documentation SHALL describe the deferred applications as coming soon and the removed one as removed; the administration workspace SHALL NOT add placeholder entries for them.
 
 #### Scenario: Fresh installation and restart
 - **WHEN** the platform starts, completes Setup or restarts with business-service addresses configured
-- **THEN** none of the three deferred applications is automatically registered or exposed in the administration menu
+- **THEN** none of the three applications is automatically registered or exposed in the administration menu
 
 #### Scenario: Existing registration cleanup
 - **WHEN** an installed instance applies the deferral migration

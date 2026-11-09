@@ -26,7 +26,7 @@ MUST 属于某个已登记的应用（`belongsTo`）。任一项不通过，整�
 - **THEN** 角色授权端点拒绝，`op_sys_role_menu` 不产生通配记录
 
 #### Scenario: 服务身份 grants 可以保持独立通配
-- **WHEN** 服务目录为服务身份配置 `points:grant` 范围内的 grants
+- **WHEN** 服务目录为服务身份配置 `cache:read` 等 grants
 - **THEN** 该字段按信任模型处理，不被角色授权的具体码规则误伤
 
 #### Scenario: 存量通配只允许清理，不允许新增
@@ -42,8 +42,8 @@ MUST 属于某个已登记的应用（`belongsTo`）。任一项不通过，整�
 - **THEN** 命名空间为 `platform`
 
 #### Scenario: 子服务资源
-- **WHEN** 码守护 partner-service 的资源
-- **THEN** 命名空间为 `partner-service`，与服务目录的 key 一致
+- **WHEN** 码守护 marketing-service 的资源
+- **THEN** 命名空间为 `marketing-service`，与服务目录的 key 一致
 
 ### Requirement: action 段区分读写
 `action` SHALL 至少区分 `read` 与 `write`。派生规则：`GET` 为 `read`，
@@ -71,7 +71,7 @@ MUST 属于某个已登记的应用（`belongsTo`）。任一项不通过，整�
 
 #### Scenario: 三处消费同一个包
 - **WHEN** 检查 `@mosaic-base/permission` 的引用
-- **THEN** optimus-api 守卫、partner-service 守卫、optimus-ui 均在其中
+- **THEN** optimus-api 守卫、marketing-service/order-service 守卫、optimus-ui 均在其中
 
 #### Scenario: 超管通过通配规则放行而非特判
 - **WHEN** 主体持有 `*`
@@ -106,7 +106,7 @@ MUST 属于某个已登记的应用（`belongsTo`）。任一项不通过，整�
 一个包 SHALL NOT 声明不属于自己命名空间的码。
 
 #### Scenario: 子服务不得声明平台命名空间
-- **WHEN** partner-service 的 controller 声明 `platform:backup` 下的码
+- **WHEN** marketing-service 的 controller 声明 `platform:backup` 下的码
 - **THEN** 静态检查失败，并指出该命名空间属于 optimus-api
 
 #### Scenario: 归属规则是数据而非代码
@@ -159,7 +159,7 @@ SHALL NOT 从前端静态菜单推导——后者读不到子应用的资源。
 界面 SHALL 展示每个资源的用途描述。
 
 #### Scenario: 子应用的资源可被授权
-- **WHEN** `partner-service` 的 manifest 已被平台接受
+- **WHEN** `marketing-service` 的 manifest 已被平台接受
 - **THEN** 管理员在授权界面能看到它的资源并配给角色，
   无需平台改代码或改种子数据
 

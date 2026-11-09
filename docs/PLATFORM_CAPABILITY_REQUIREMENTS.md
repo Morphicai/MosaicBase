@@ -56,11 +56,16 @@ Mosaic Base 的核心产品不是内置多少业务模块，而是提供一套�
     L2 扩展层
     ├── order-service
     ├── marketing-service
-    ├── partner-service
     ├── Auth Provider
     ├── Storage Provider
     ├── Notification Provider
     └── 业务扩展应用
+
+> **删减记录（D8，明确损失不是延期）**：原 L2 的 `agent-service`（智能助理执行器，
+> 承载 AI 补全/翻译等工具能力）与 `partner-service`（合伙人/积分/外部任务）已随
+> release 删减整体移除。对应能力——智能助理控制台、任务执行轨迹、AI 补全/翻译执行器、
+> 合伙人/积分账本/外部任务——**不再提供**，且当前路线图不承诺恢复；若未来重新提供，
+> 须另行立项，不视为本文件既有需求的未完成项。
 
 ## 3. 统一概念
 
@@ -101,7 +106,7 @@ Connector 负责配置、密钥引用、启停、健康检查和能力发现，�
 
 ### 3.4 Scope 与 Tenant
 
-当前 Scope 主要是 order、marketing、partner 等服务域。未来云化时必须允许 Scope 组合为：
+当前 Scope 主要是 order、marketing 等服务域。未来云化时必须允许 Scope 组合为：
 
     tenant + service + capability
 
@@ -289,7 +294,6 @@ L2 服务 SHALL 只能访问自己的 Database Profile：
     optimus-api       control database
     order-service     order database
     marketing-service marketing database
-    partner-service   partner database
 
 不得跨服务注入 Entity、JOIN 表或共享 Repository。
 

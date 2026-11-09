@@ -30,5 +30,5 @@ iframe、Wujie 和 native 容器的页面、相对静态资源与 API SHALL 使�
 - **THEN** 目标服务 SHALL 返回 403；菜单隐藏不能替代后端校验
 
 #### Scenario: 管理页资源与 API 同时可达
-- **WHEN** 用户打开 `/admin/partner/` 并加载其相对 JS/CSS，同时请求 `/admin/partner/dashboard`
-- **THEN** 页面资源和 API SHALL 到达 partner-service，不能一个到 `/admin` 目录、另一个到错误的本地前缀
+- **WHEN** 用户打开 `/admin/marketing/` 并加载其相对 JS/CSS，同时请求 `/admin/marketing/dashboard`
+- **THEN** 页面资源和 API SHALL 到达 marketing-service，不能一个到 `/admin` 目录、另一个到错误的本地前缀

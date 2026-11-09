@@ -46,7 +46,7 @@ Admin 外部入口始终是 `/admin/{scope}/*`，但目标服务本地实现可�
 - 如果 API controller 本地已经位于 `/admin/*`，target `basePath` 使用 `/admin`，例如
   order-service。
 - 如果 API controller 本地位于根路径，target `basePath` 保持空值，同时把构建后的 admin
-  静态目录挂载到目标根路径，例如 partner-service、marketing-service。
+  静态目录挂载到目标根路径，例如 marketing-service。
 
 这样不需要为同一服务拆出一个页面 target 和一个 API target，也不要求平台维护子应用的
 每条路由。数据库中的 `gatewayTargets.admin.basePath` 必须和目标服务本地实现成对变更。

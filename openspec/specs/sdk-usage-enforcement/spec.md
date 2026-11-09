@@ -15,8 +15,8 @@
 - **THEN** CI 检查失败，提交无法合并，并提示应改用对应的官方 SDK 方法
 
 #### Scenario: 已知存量违规不被追溯拦截
-- **WHEN** 检查规则上线时，代码库中已存在的裸写调用（如 partner-service 现有的
-  `optimus-api-client.ts`）未发生变更
+- **WHEN** 检查规则上线时，代码库中已存在的裸写调用（如 zone-content 现有的
+  `activity-api.ts`）未发生变更
 - **THEN** CI 检查不因这些未修改的存量代码而失败，只对新增/修改的代码生效
 
 ### Requirement: CI 拦截跨业务域直连数据

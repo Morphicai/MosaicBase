@@ -29,7 +29,7 @@ MUST 属于某个已登记的应用（`belongsTo`）。任一项不通过，整�
 
 #### Scenario: 服务身份 grants 可以保持独立通配
 
-- **WHEN** 服务目录为服务身份配置 `points:grant` 范围内的 grants
+- **WHEN** 服务目录为服务身份配置 `cache:read` 等 grants
 - **THEN** 该字段按信任模型处理，不被角色授权的具体码规则误伤
 
 #### Scenario: 存量通配只允许清理，不允许新增
