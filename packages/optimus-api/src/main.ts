@@ -101,7 +101,10 @@ async function bootstrap() {
     const uiProxy = createProxyMiddleware({
         target: `http://localhost:${uiPort}`,
         changeOrigin: true,
-        ws: true, // 支持WebSocket升级
+        // WebSocket/HTTP Upgrade 一律由 Gateway 的 upgrade 隧道按注册表接管(http-gateway.ts)。
+        // 这里绝不能开 ws:true:HPM 会懒挂全局 upgrade 监听,把所有升级请求拖进 http-proxy
+        // 的 ws 通道代理到 UI 端口,握手失败时还会 end 掉客户端 socket,表现为 HMR 水合被卡死。
+        ws: false,
         logLevel: "info",
         onProxyReq: (proxyReq, req, res) => {
             // 只在开发环境记录静态资源代理日志，生产环境隐藏以减少日志噪音
@@ -118,7 +121,7 @@ async function bootstrap() {
     // 获取Express实例并添加代理中间件
     const expressApp = app.getHttpAdapter().getInstance();
 
-    mountGateway(expressApp, app.get(GatewayService));
+    mountGateway(expressApp, app.get(GatewayService), app.getHttpServer());
 
     // web 安全，防常见漏洞。生产中的管理页与 Gateway 都经 Caddy 同源，
     // 继续使用 SAMEORIGIN；本地开发的管理台(:8082)需要 iframe Gateway

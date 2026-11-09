@@ -102,3 +102,47 @@ test('writable Cookie handoff reaches the same renderer response, and SSE reache
     await reader.cancel();
   } finally { finish?.(); await close(portal); await close(upstream); }
 });
+
+function upgradeHandshake(port, path) {
+  return new Promise((resolve, reject) => {
+    const net = require('node:net');
+    const socket = net.connect(port, '127.0.0.1', () => {
+      socket.write(`GET ${path} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: Zml4dHVyZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+    });
+    let buf = Buffer.alloc(0), settled = false;
+    socket.on('data', (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      const idx = buf.indexOf('\r\n\r\n');
+      if (idx !== -1 && !settled) { settled = true; resolve({ socket, head: buf.slice(0, idx + 4).toString(), rest: buf.slice(idx + 4) }); }
+    });
+    socket.on('error', reject);
+  });
+}
+
+test('WebSocket upgrades tunnel to the site upstream and reach the embedded handler otherwise', async () => {
+  const held = [];
+  const upstream = createServer();
+  upstream.on('upgrade', (req, socket, head) => {
+    held.push(socket);
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nX-Fixture: upstream\r\n\r\n');
+    if (head?.length) socket.write(head);
+    socket.on('data', (chunk) => socket.write(Buffer.concat([Buffer.from('echo:'), chunk])));
+  });
+  const base = await listen(upstream);
+  const portal = createPortal({ apiBaseUrl: base + '/api', siteUrl: base });
+  const embedded = createPortal({ apiBaseUrl: base + '/api', upgrade: (req, socket) => { held.push(socket); socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nX-Fixture: embedded\r\n\r\n'); } });
+  const origin = await listen(portal), embeddedOrigin = await listen(embedded);
+  try {
+    const tunnel = await upgradeHandshake(new URL(origin).port, '/_next/hmr?id=1');
+    held.push(tunnel.socket);
+    assert.match(tunnel.head, /101 Switching Protocols/); assert.match(tunnel.head, /x-fixture: upstream/i);
+    const echoed = await new Promise((resolve) => { tunnel.socket.on('data', resolve); tunnel.socket.write('ping'); });
+    assert.equal(echoed.toString(), 'echo:ping');
+    const direct = await upgradeHandshake(new URL(embeddedOrigin).port, '/_next/hmr?id=2');
+    held.push(direct.socket);
+    assert.match(direct.head, /101 Switching Protocols/); assert.match(direct.head, /x-fixture: embedded/i);
+  } finally {
+    for (const socket of held) socket.destroy();
+    await close(portal); await close(embedded); await close(upstream);
+  }
+});

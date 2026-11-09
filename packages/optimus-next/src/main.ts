@@ -19,15 +19,15 @@ async function main() {
     return configuration;
   }
   const port = Number(process.env.PORT || 8086), hostname = process.env.MOSAIC_LISTEN_HOST || '0.0.0.0';
-  let render: Parameters<typeof createPortal>[0]['render'], close: (() => Promise<void>) | undefined;
+  let render: Parameters<typeof createPortal>[0]['render'], upgrade: Parameters<typeof createPortal>[0]['upgrade'], close: (() => Promise<void>) | undefined;
   if (!process.env.MOSAIC_SITE_URL) {
     const require = createRequire(__filename);
     const directory = dirname(require.resolve('@mosaic-base/default-site/package.json'));
     const next = createRequire(directory + '/package.json')('next');
     const app = next({ dir: directory, dev: process.argv.includes('--dev'), hostname, port, webpack: true });
-    await app.prepare(); render = app.getRequestHandler(); close = () => app.close();
+    await app.prepare(); render = app.getRequestHandler(); upgrade = app.getUpgradeHandler(); close = () => app.close();
   }
-  const server = createPortal({ apiBaseUrl, siteUrl: process.env.MOSAIC_SITE_URL, render,
+  const server = createPortal({ apiBaseUrl, siteUrl: process.env.MOSAIC_SITE_URL, render, upgrade,
     directoryHeaders: process.env.OPTIMUS_INTERNAL_CALL_SECRET ? { 'X-Optimus-Internal-Secret': process.env.OPTIMUS_INTERNAL_CALL_SECRET } : undefined,
     ...(sdk ? { renew: async (requestHeaders: Headers) => {
       const config = await nodeConfig();

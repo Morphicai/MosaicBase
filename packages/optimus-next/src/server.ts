@@ -1,6 +1,6 @@
 import { createServer, request as httpRequest, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { pipeline } from 'node:stream';
+import { pipeline, type Duplex } from 'node:stream';
 import { findBestRouteMatch, parseRoutePattern, type RouteEntryLike } from '@mosaic-base/common';
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
@@ -12,6 +12,8 @@ export interface PortalOptions {
   fetch?: typeof fetch;
   zoneTtlMs?: number;
   directoryHeaders?: Readonly<Record<string, string>>;
+  /** 内嵌渲染器的 HTTP Upgrade 出口(Next getUpgradeHandler);siteUrl 模式下由 proxyUpgrade 隧道到上游 */
+  upgrade?: (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
 }
 const HOP_HEADERS = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade'];
 
@@ -42,6 +44,47 @@ export function proxyHttp(req: IncomingMessage, res: ServerResponse, origin: str
   pipeline(req, outgoing, () => {});
 }
 
+/** WebSocket 等 HTTP Upgrade 的双向隧道:101 握手头原样回传,之后原始字节对拷。 */
+export function proxyUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer, origin: string) {
+  socket.on('error', () => { /* 客户端提前断开等情形,吞掉避免无主 error 事件打崩进程 */ });
+  const target = new URL(origin);
+  // Upgrade 头(Connection/Upgrade/Sec-WebSocket-*)必须原样带给上游,不做 HOP 剥离。
+  const headers: OutgoingHttpHeaders = { ...req.headers, host: target.host };
+  const outgoing = (target.protocol === 'https:' ? httpsRequest : httpRequest)({
+    hostname: target.hostname,
+    port: target.port || (target.protocol === 'https:' ? 443 : 80),
+    path: req.url,
+    method: req.method,
+    headers,
+  agent: false,  // upgrade 请求禁用 keep-alive 连接池:复用池化 socket 会让握手随机失效
+    });
+  outgoing.on('upgrade', (upRes, upSocket, upHead) => {
+    upSocket.on('error', () => socket.destroy());
+    socket.on('error', () => upSocket.destroy());
+    const lines = [`HTTP/1.1 ${upRes.statusCode || 101} ${upRes.statusMessage || 'Switching Protocols'}`];
+    for (const [key, value] of Object.entries(upRes.headers)) {
+      if (value !== undefined) lines.push(`${key}: ${Array.isArray(value) ? value.join(', ') : value}`);
+    }
+    socket.write(`${lines.join('\r\n')}\r\n\r\n`);
+    if (upHead?.length) socket.write(upHead);
+    if (head?.length) upSocket.write(head);
+    upSocket.on('error', () => socket.destroy());
+    socket.on('error', () => upSocket.destroy());
+    upSocket.on('close', () => socket.destroy());
+    socket.on('close', () => upSocket.destroy());
+    upSocket.pipe(socket);
+    socket.pipe(upSocket);
+  });
+  outgoing.on('response', (upRes) => {
+    // 上游拒绝升级(如 404):状态行原样回给客户端后关闭;end() 保证送达,
+    // write+destroy 会把缓冲字节丢掉(表现为"握手前连接被关闭")。
+    socket.end(`HTTP/1.1 ${upRes.statusCode || 502} ${upRes.statusMessage || 'Bad Gateway'}\r\nConnection: close\r\n\r\n`);
+    upRes.resume();
+  });
+  outgoing.on('error', (error) => { console.log(JSON.stringify({ event: 'portal_tunnel_error', origin, error: String(error) })); socket.destroy(); });
+  outgoing.end();
+}
+
 /** No pages, locale rules, layout or React dependency in the ingress. */
 export function createPortal(options: PortalOptions) {
   const api = new URL(options.apiBaseUrl), fetcher = options.fetch || fetch;
@@ -60,7 +103,7 @@ export function createPortal(options: PortalOptions) {
     })().catch(() => {}).finally(() => { pending = undefined; });
     await pending; return zones;
   }
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     try {
       const path = new URL(req.url || '/', 'http://portal.local').pathname;
       if (path === '/api/health') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ status: 'ok', role: 'portal' })); return; }
@@ -86,4 +129,24 @@ export function createPortal(options: PortalOptions) {
       res.writeHead(404); res.end('No page application selected');
     } catch { if (!res.headersSent) { res.writeHead(503, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end('Application temporarily unavailable'); } else res.destroy(); }
   });
+  // HTTP Upgrade(WebSocket 等)与请求路由同语义:API/zone 落 Core,资产与页面落 siteUrl;
+  // 内嵌渲染模式交给 Next 的 upgrade handler(否则 dev HMR 永远连不上,水合会被卡死)。
+  server.on('upgrade', (req, socket, head) => {
+    socket.on('error', () => {});
+    (socket as any).setTimeout?.(0);
+    void (async () => {
+      try {
+        const path = new URL(req.url || '/', 'http://portal.local').pathname;
+        const isApi = path === '/api' || path.startsWith('/api/');
+        const asset = path.startsWith('/_next/') || path.startsWith('/mf/') || path === '/favicon.ico';
+        const hit = !isApi && !asset && findBestRouteMatch(path, await routes());
+        const origin = isApi || hit ? api.origin : options.siteUrl;
+        console.log(JSON.stringify({ event: 'portal_upgrade', path, isApi, asset, hit: !!hit, origin: origin || null }));
+        if (origin) { proxyUpgrade(req, socket, head, origin); return; }
+        if (options.upgrade) { options.upgrade(req, socket, head); return; }
+        socket.destroy();
+      } catch (error) { console.log(JSON.stringify({ event: 'portal_upgrade_error', error: String(error) })); socket.destroy(); }
+    })();
+  });
+  return server;
 }
