@@ -72,14 +72,17 @@ pnpm dev:cms             # 一终端并起 core + portal + admin,Ctrl+C 一并�
 ```sh
 mx-env run --no-global -f packages/optimus-api/.env.local -- pnpm dev:api
 # 在另外两个终端启动页面服务
-mx-env run --no-global -- pnpm dev:next
+mx-env run --no-global -f packages/optimus-next/.env.local -- pnpm dev:next
 mx-env run --no-global -- pnpm dev:admin
 ```
 
 注意：`dev:cms` 起的 8086 只有 C 端入口——完整 C 端体验（MF 模块组合）还需按
 [默认站配置](../packages/default-site/README.md#configuration-and-startup)构建 MF、启动内部 Node 产物源、
-登记映射并提供服务自身身份。`pnpm dev:auth` 会另起旧后台 8082 与 Better Auth 服务 8106，
-它们不属于最小开发组合。全部应用端口见[端口登记](../docs/PORT_ALLOCATION.md)；
+登记映射并提供服务自身身份。全量 C 端组合（core + portal + admin + 壳 + zone 双镜像 +
+node MF 源，共 7 个进程）可用 `pnpm dev:c-end` 一键启动：脚本会校验构建产物、
+分层探活（进程存活 vs 登记层分发），`pnpm dev:c-end -- --check` 只检查不启动；
+一次性登记配方见 [zone 注册配方](../examples/zone-businesses/README.md)。`pnpm dev:auth` 会另起旧后台 8082
+与 Better Auth 服务 8106，它们不属于最小开发组合。全部应用端口见[端口登记](../docs/PORT_ALLOCATION.md)；
 目录名、包名与服务名对照见[技术标识](../docs/NAMING.md)。完整本地配置见
 [环境指南](../docs/ENVIRONMENT.md#local-startup)。
 

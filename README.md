@@ -129,13 +129,18 @@ Equivalent per-terminal commands:
 ```sh
 mx-env run --no-global -f packages/optimus-api/.env.local -- pnpm dev:api
 # start the two page services in separate terminals
-mx-env run --no-global -- pnpm dev:next
+mx-env run --no-global -f packages/optimus-next/.env.local -- pnpm dev:next
 mx-env run --no-global -- pnpm dev:admin
 ```
 
 Note: `dev:cms` starts the C-site entry on 8086 only — the full C-site experience (MF composition)
 additionally needs the default-site MF setup
 ([default site config](packages/default-site/README.md#configuration-and-startup)).
+For the full C-end dev topology — core + portal + admin + the shell, both zone images and the
+internal Node MF source (7 processes) — run `pnpm dev:c-end` after the builds and the one-time
+[zone registration recipe](examples/zone-businesses/README.md); it fails fast on missing build
+artifacts, probes service health and registry dispatch separately (`pnpm dev:c-end -- --check`
+runs the checks without starting anything).
 Full local setup: [development entry (简体中文)](zh-CN/README.md#开发入口). Then pick your track:
 
 - **Build a standalone business app** (orders, store, CRM, …) —

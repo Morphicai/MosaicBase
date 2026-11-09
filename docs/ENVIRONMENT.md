@@ -92,11 +92,17 @@ goes to Git. Install dependencies and build the shared packages first via the
   the internal Node source and the application mapping/dedicated identity. The Docker deployment
   entry point creates the default configuration on first boot; the plain Core development entry
   point does not register it implicitly.
-- Run the site and the console with `mx-env run --no-global -- pnpm dev:next` and
+- Run the site and the console with `mx-env run --no-global -f packages/optimus-next/.env.local -- pnpm dev:next` and
   `mx-env run --no-global -- pnpm dev:admin` (entries 8086 and 8090), or start all three services
   with one command: `pnpm dev:cms` (see the [Chinese README](../zh-CN/README.md)).
   First build of the shared packages is described there too. The legacy `optimus-ui` package is
   not part of the minimal development set.
+- The full C-end dev topology — core + portal + admin + the default site, both zone images and the
+  internal Node MF source (7 processes) — starts with `pnpm dev:c-end`. The script verifies the
+  shared/MF build artifacts up front, then probes process health and Portal registry dispatch as
+  two separate layers (`pnpm dev:c-end -- --check` runs the checks without starting anything).
+  One-time registration (service rows, federation modules, service identity) stays manual per the
+  [zone registration recipe](../examples/zone-businesses/README.md).
 
 ### SQLite transaction files
 

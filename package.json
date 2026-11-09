@@ -19,6 +19,7 @@
     "dev:all": "pnpm -r --parallel run dev",
     "dev:auth": "bash scripts/dev-auth.sh",
     "dev:cms": "bash scripts/dev-cms.sh",
+    "dev:c-end": "bash scripts/dev-c-end.sh",
     "dev:next": "pnpm --filter @mosaic-base/portal dev",
     "dev:site": "pnpm --filter @mosaic-base/default-site dev",
     "dev:api": "pnpm --filter @mosaic-base/core start:local",
@@ -59,8 +60,14 @@
   "pnpm": {
     "packageExtensions": {
       "@harness-fe/react-jsx@4.0.0": {
-        "peerDependencies": { "@types/react": "*" },
-        "peerDependenciesMeta": { "@types/react": { "optional": true } }
+        "peerDependencies": {
+          "@types/react": "*"
+        },
+        "peerDependenciesMeta": {
+          "@types/react": {
+            "optional": true
+          }
+        }
       }
     },
     "overrides": {
@@ -100,6 +107,9 @@
       "nanoid@>=3.0.0 <3.3.18": "3.3.18",
       "@opentelemetry/core@>=2.0.0 <2.8.0": "2.8.0",
       "mysql2@<3.23.4": "3.23.4"
+    },
+    "patchedDependencies": {
+      "@harness-fe/next@4.0.0": "patches/@harness-fe__next@4.0.0.patch"
     }
   }
 }

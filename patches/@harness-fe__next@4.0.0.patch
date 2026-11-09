@@ -1,0 +1,43 @@
+diff --git a/dist/HarnessScriptClient.js b/dist/HarnessScriptClient.js
+index 9488c7bfa2a84b076c87ab5f84a50de7eba0b9ce..735a907c237cb3d0443563f33dbfac2373c40be8 100644
+--- a/dist/HarnessScriptClient.js
++++ b/dist/HarnessScriptClient.js
+@@ -19,9 +19,8 @@ export function HarnessScriptClient(props) {
+         if (window.__HARNESS_FE_NEXT_BOOTED__)
+             return;
+         window.__HARNESS_FE_NEXT_BOOTED__ = true;
+-        // Adopt the server-seeded sessionId if present; the runtime client
+-        // reads it from window.__HARNESS_FE__.sessionId via tryAdoptServerSeed().
+-        const seed = window.__HARNESS_FE_SEED__;
++        // [local patch] sessionId 由服务端经 props 传入(种子脚本已移除,见 script.js);
++        // runtime client 仍从 window.__HARNESS_FE__.sessionId 读取(tryAdoptServerSeed())。
+         window.__HARNESS_FE__ = {
+             projectId: props.projectId,
+             parentProjectId: props.parentProjectId,
+@@ -29,7 +28,7 @@ export function HarnessScriptClient(props) {
+             mcpUrl: props.mcpUrl ?? 'ws://127.0.0.1:47729',
+             buildId: props.buildId,
+             userId: props.userId,
+-            sessionId: seed?.sessionId,
++            sessionId: props.sessionId,
+             overlay: props.overlay ?? true,
+             consent: props.consent,
+         };
+diff --git a/dist/script.js b/dist/script.js
+index 3ff5246385902ac00609870a27a85623d62f10a7..6633e8829f55eae1a92a85899b3471eeeffcdf23 100644
+--- a/dist/script.js
++++ b/dist/script.js
+@@ -58,9 +58,9 @@ export async function HarnessScript(props) {
+     const { getSessionId } = await import('./sessionId.js');
+     const { HarnessScriptClient } = await import('./HarnessScriptClient.js');
+     const sessionId = getSessionId();
+-    // The seed script runs synchronously before React hydration so the
+-    // runtime client can read the sessionId immediately on DOMContentLoaded.
+-    const seedScript = `window.__HARNESS_FE_SEED__=${JSON.stringify({ sessionId })};`;
+-    return (_jsxs(_Fragment, { children: [_jsx("script", { id: "__hfe_seed__", dangerouslySetInnerHTML: { __html: seedScript } }), _jsx(HarnessScriptClient, { ...props, mcpUrl: mcpUrl })] }));
++    // [local patch] 不在 React 树里渲染裸 <script>:React 19 在客户端渲染阶段
++    // 遇到组件树里的 script 标签会报 "Encountered a script tag..." 错误。sessionId
++    // 改走 props 传给 HarnessScriptClient(唯一消费方,在其 useEffect 中读取,时序等价)。
++    return (_jsx(HarnessScriptClient, { ...props, mcpUrl: mcpUrl, sessionId: sessionId }));
+ }
+ //# sourceMappingURL=script.js.map

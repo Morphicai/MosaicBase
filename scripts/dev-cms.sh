@@ -43,21 +43,37 @@ pids=()
 cleanup() {
   trap - INT TERM EXIT
   for pid in ${pids[@]+"${pids[@]}"}; do
-    kill "$pid" 2>/dev/null || true
+    kill_tree "$pid"
   done
   wait 2>/dev/null || true
 }
+# 递归杀进程树:服务命令经 mx-env→pnpm→node 多层派生,只杀直接子进程会把
+# node 主进程留成孤儿(交互终端 Ctrl+C 杀的是整个前台进程组,故这个坑不易暴露)。
+kill_tree() {
+  local target="$1" child
+  for child in $(pgrep -P "$target" 2>/dev/null); do
+    kill_tree "$child"
+  done
+  kill "$target" 2>/dev/null || true
+}
 trap cleanup INT TERM EXIT
 
+# 服务端包(optimus-api/optimus-next)自身不加载 .env.local:mx-env 从仓库根
+# 启动时只注入 -f 指定的文件,包内本地配置必须显式送入。admin 是 Next 应用,
+# 会自行加载包内 .env.local,无需 -f。
 api_env_files=()
 if [ -f packages/optimus-api/.env.local ]; then
   api_env_files+=(-f packages/optimus-api/.env.local)
+fi
+portal_env_files=()
+if [ -f packages/optimus-next/.env.local ]; then
+  portal_env_files+=(-f packages/optimus-next/.env.local)
 fi
 # ${arr[@]+"${arr[@]}"}:macOS 自带 bash 3.2 在 set -u 下展开空数组会报
 # unbound variable 并只杀死当前命令;该写法在空数组时安全展开为空。
 "$mx_env_bin" run --no-global ${api_env_files[@]+"${api_env_files[@]}"} -- \
   "$pnpm_bin" dev:api & pids+=("$!")
-"$mx_env_bin" run --no-global -- \
+"$mx_env_bin" run --no-global ${portal_env_files[@]+"${portal_env_files[@]}"} -- \
   "$pnpm_bin" dev:next & pids+=("$!")
 "$mx_env_bin" run --no-global -- \
   "$pnpm_bin" dev:admin & pids+=("$!")
