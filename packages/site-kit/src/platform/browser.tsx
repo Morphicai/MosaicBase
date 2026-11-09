@@ -40,8 +40,18 @@ export function SiteRuntime({ bootstrap, realmKey, initialState, initialConfig, 
   const pending = useRef<ReturnType<typeof deferred> | null>(null);
   pending.current ??= deferred();
   const getSdk = useCallback(async <K extends keyof BrowserCapabilities>(key: K): Promise<BrowserCapabilities[K]> => {
-    const shell = await pending.current!.promise;
-    return (shell.getSdk as (key: string) => Promise<BrowserCapabilities[K]>)(key);
+    // 宿主重建(auth 状态翻转/StrictMode 双挂载)会 reject 在途读取("Application
+    // scope retired");这不是调用方的错误——等下一代宿主就绪后重试,只有当前代
+    // 自身失败或重试耗尽才抛出。
+    for (let attempt = 0; ; attempt++) {
+      const target = pending.current!;
+      try {
+        const shell = await target.promise;
+        return (shell.getSdk as (key: string) => Promise<BrowserCapabilities[K]>)(key);
+      } catch (error) {
+        if (attempt >= 2 || pending.current === target) throw error;
+      }
+    }
   }, []);
   useEffect(() => { if (pathname.startsWith('/auth') || pathname === '/profile') enable(true); }, [pathname]);
   useEffect(() => {
