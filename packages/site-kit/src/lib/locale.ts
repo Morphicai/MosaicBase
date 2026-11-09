@@ -130,11 +130,24 @@ export function pickServedLanguage(
     return fallback || undefined;
 }
 
-/** 语言用它自己的名字显示（"中文（中国）"、"English (United States)"），访客不必认识当前界面语言。 */
+/**
+ * 语言自称对照表：语言用它自己的名字显示（"中文（中国）"、"English (United States)"），
+ * 访客不必认识当前界面语言。
+ *
+ * 自称来自**固定表**而不是 `Intl.DisplayNames`：这些文字由客户端组件在 SSR 与水合
+ * 两条路径上各渲染一次，必须逐字一致；`Intl.DisplayNames` 的输出取决于运行时自带的
+ * CLDR 数据版本，实测 Node 22 对 en-US 返回 "American English" 而部分浏览器返回
+ * "English (United States)"，两端不同就触发水合失败（React 重建整棵树）。
+ * 表里没有的语言退回语言代码本身——给站点新增语言时把自称补进表里。
+ */
+const NATIVE_LANGUAGE_NAMES: Readonly<Record<string, string>> = {
+    "en": "English",
+    "en-US": "English (United States)",
+    "zh": "中文",
+    "zh-CN": "中文（中国）",
+};
+
+/** 语言用它自己的名字显示；表里没有的语言退回语言代码本身。 */
 export function nativeLanguageName(code: string): string {
-    try {
-        return new Intl.DisplayNames([code], { type: "language" }).of(code) ?? code;
-    } catch {
-        return code;
-    }
+    return NATIVE_LANGUAGE_NAMES[code] ?? code;
 }

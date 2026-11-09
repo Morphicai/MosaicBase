@@ -146,13 +146,14 @@ describe("switchLanguageHref", () => {
 });
 
 describe("nativeLanguageName", () => {
-    it("names a language in that language", () => {
-        expect(nativeLanguageName("en-US")).toContain("English");
-        expect(nativeLanguageName("zh-CN")).toContain("中文");
+    it("names a language in that language, from the fixed table (deterministic across runtimes)", () => {
+        expect(nativeLanguageName("en-US")).toBe("English (United States)");
+        expect(nativeLanguageName("zh-CN")).toBe("中文（中国）");
     });
 
-    it("falls back to the code when the runtime cannot name it", () => {
+    it("falls back to the code for languages outside the table", () => {
         expect(nativeLanguageName("not a language")).toBe("not a language");
+        expect(nativeLanguageName("ja-JP")).toBe("ja-JP");
     });
 });
 
