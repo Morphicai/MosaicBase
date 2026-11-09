@@ -1,5 +1,5 @@
 /** Shipped applications eligible for automatic onboarding.
- * Partner, marketing and order are deferred; the current build has no active business subapps.
+ * Marketing and order are deferred; the current build has no active business subapps.
  * Restore entries only after each business has completed its own acceptance.
  */
 export interface BuiltinSubappConfig {

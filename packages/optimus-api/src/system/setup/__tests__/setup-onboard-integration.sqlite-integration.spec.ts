@@ -22,28 +22,28 @@ describe("Setup excludes deferred business apps (real SQLite and reachable endpo
     let app: INestApplication;
     let module: TestingModule;
     let sqliteDbPath: string;
-    let partnerServer: http.Server;
-    let partnerServerBaseUrl: string;
+    let standinServer: http.Server;
+    let standinServerBaseUrl: string;
     let businessRequests = 0;
 
     const adminAccount = TEST_ADMIN_ACCOUNT;
     const adminPassword = TEST_ADMIN_PASSWORD;
 
     beforeAll(async () => {
-        partnerServer = http.createServer((req, res) => {
+        standinServer = http.createServer((req, res) => {
             businessRequests++;
             if (req.url === "/.well-known/optimus-manifest" && req.method === "GET") {
                 res.writeHead(200, { "Content-Type": "application/json" });
-                res.end(JSON.stringify({ manifestVersion: 1, name: "partner-service(集成测试替身)" }));
+                res.end(JSON.stringify({ manifestVersion: 1, name: "marketing-service(集成测试替身)" }));
                 return;
             }
             res.writeHead(404);
             res.end();
         });
-        await new Promise<void>((resolve) => partnerServer.listen(0, "127.0.0.1", resolve));
-        const address = partnerServer.address();
+        await new Promise<void>((resolve) => standinServer.listen(0, "127.0.0.1", resolve));
+        const address = standinServer.address();
         const port = typeof address === "object" && address ? address.port : 0;
-        partnerServerBaseUrl = `http://127.0.0.1:${port}`;
+        standinServerBaseUrl = `http://127.0.0.1:${port}`;
 
         // fetch polyfill(见头注释):最小实现,覆盖 GET/POST + res.ok/status/json()
         const minimalFetchPolyfill = (
@@ -85,9 +85,8 @@ describe("Setup excludes deferred business apps (real SQLite and reachable endpo
         process.env.CACHE_PROVIDER = "memory";
         process.env.STORAGE_PROVIDER = "local";
         process.env.STORAGE_DATA_DIR = storageTestRoot;
-        process.env.PARTNER_SERVICE_BASE_URL = partnerServerBaseUrl;
-        process.env.MARKETING_SERVICE_BASE_URL = partnerServerBaseUrl;
-        process.env.ORDER_SERVICE_BASE_URL = partnerServerBaseUrl;
+        process.env.MARKETING_SERVICE_BASE_URL = standinServerBaseUrl;
+        process.env.ORDER_SERVICE_BASE_URL = standinServerBaseUrl;
 
         // eslint-disable-next-line @typescript-eslint/no-var-requires
         const { AppModule } = require("../../../app.module") as { AppModule: typeof AppModuleType };
@@ -118,7 +117,7 @@ describe("Setup excludes deferred business apps (real SQLite and reachable endpo
             await app.close();
             require("node:fs").rmSync(storageTestRoot, { recursive: true, force: true });
         }
-        await new Promise<void>((resolve) => partnerServer.close(() => resolve()));
+        await new Promise<void>((resolve) => standinServer.close(() => resolve()));
 
         delete process.env.DATABASE_PROVIDER;
         delete process.env.SQLITE_DATABASE_PATH;
@@ -126,7 +125,6 @@ describe("Setup excludes deferred business apps (real SQLite and reachable endpo
         delete process.env.TEST_MODE;
         delete process.env.CACHE_PROVIDER;
         delete process.env.STORAGE_PROVIDER;
-        delete process.env.PARTNER_SERVICE_BASE_URL;
         delete process.env.MARKETING_SERVICE_BASE_URL;
         delete process.env.ORDER_SERVICE_BASE_URL;
         delete (global as any).fetch;
@@ -145,7 +143,7 @@ describe("Setup excludes deferred business apps (real SQLite and reachable endpo
         expect(response.body.code).toBe(200);
         expect(response.body.data.builtinSubapps).toEqual([]);
         const rows = await app.get(Connection).query("SELECT key FROM op_sys_service_registry");
-        for (const key of ["partner-service", "marketing-service", "order-service"]) {
+        for (const key of ["marketing-service", "order-service"]) {
             expect(rows.map(row => row.key)).not.toContain(key);
         }
         expect(businessRequests).toBe(0);

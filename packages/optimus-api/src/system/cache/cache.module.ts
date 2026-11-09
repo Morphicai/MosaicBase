@@ -12,7 +12,7 @@ import { CacheServiceController } from "./cache-service.controller";
  * 环境变量创建一个可通过 DI 取到的 `ICacheService` 单例（实际组装逻辑见
  * `cache.factory.ts`，抽成独立函数是为了能脱离 NestJS DI 容器直接单测）；
  * 随后新增的 `CacheServiceController` 把这个**同一个本地实例**再暴露成一个
- * 跨服务的 HTTP 能力，供 partner-service/marketing-service 等 L2 服务经
+ * 跨服务的 HTTP 能力，供 marketing-service/order-service 等 L2 服务经
  * `@mosaic-base/cache-remote` 消费——这两件事共用一个模块，因为暴露的是同一份
  * 本地实例，不是两套东西。
  *

@@ -2,7 +2,7 @@
  * IntrospectAuthGuard 单测：钉住"管理端接口经 introspect 鉴权，fail-closed"和
  * "C 端接口经 introspect 鉴权"这两类场景。fetch 直接 mock 掉，不打真实网络请求。
  *
- * 迁移自 order-service/partner-service/marketing-service 三份逐字节相同的测试
+ * 迁移自各业务微服务此前逐字节相同的测试
  * （原三份内容完全一致，只迁移一份到共享包）。原测试直接引用各服务本地
  * auth.decorators.ts 里的 KEY 常量，迁移后改用一份固定的 AuthDecoratorKeys 测试夹具
  * （key 字符串本身不影响被测逻辑，Guard 只是把 reflector.getAllAndOverride 的调用

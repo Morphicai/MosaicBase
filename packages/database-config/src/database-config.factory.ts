@@ -8,8 +8,8 @@ import { fixupSqliteAutoIncrementPrimaryKeyTypes } from "./database-config.sqlit
  * `createDatabaseConfig()` 的调用方入参。
  *
  * 设计原则（design.md「方向 (a)：Database_Config_Factory」一节）：工厂
- * 绝不替调用方决定这些字段的值——三个服务（optimus-api/partner-service/
- * marketing-service）在这些字段上的现状本来就不同，共享包假设一个通用
+ * 绝不替调用方决定这些字段的值——三个服务（optimus-api/marketing-service/
+ * order-service）在这些字段上的现状本来就不同，共享包假设一个通用
  * 逻辑会导致迁移后行为回归（Requirement 5.3）。
  */
 export interface DatabaseConfigOptions {
@@ -18,8 +18,8 @@ export interface DatabaseConfigOptions {
     /**
      * 该服务自己的 migration 文件路径（`database-migration-mechanism`
      * 变更新增）。各服务必须显式传入自己的路径，工厂不做任何跨服务假设——
-     * 与 `entities` 字段的现有设计原则一致：四个服务（optimus-api/
-     * order-service/partner-service/marketing-service）各自维护独立的
+     * 与 `entities` 字段的现有设计原则一致：三个服务（optimus-api/
+     * order-service/marketing-service）各自维护独立的
      * migrations 目录，互不干扰，不做集中管理。
      *
      * SQLite 也使用同一组 TypeORM migration。配置 migrations 时默认关闭
@@ -32,7 +32,7 @@ export interface DatabaseConfigOptions {
      * 是否自动同步 entity 定义到数据库 schema。必须由调用方显式传入，
      * 不由 Database_Config_Factory 内部决定——三个服务现状对这个值的
      * 决策逻辑完全不同（optimus-api 按环境变量+环境区分默认值，
-     * partner-service/marketing-service 硬编码 false），共享包不能
+     * marketing-service/order-service 硬编码 false），共享包不能
      * 假设一个通用逻辑，否则会导致迁移后行为回归（Requirement 1.7）。
      *
      * mysql/postgresql 分支下未传时默认 false（Requirement 1.8），这是

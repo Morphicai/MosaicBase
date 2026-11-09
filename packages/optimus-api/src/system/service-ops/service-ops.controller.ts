@@ -27,8 +27,8 @@ import { ApplicationOperationsService } from "./application-operations.service";
 /**
  * 服务治理接入面。
  * 读(状态/事件流)是运维视角,门是 ServiceOps;
- * 写事件的门是 AgentConsole——当前唯一事件源就是 agent run,发起人必有这个码,
- * 不为发事件单造一个权限。将来有非 agent 的事件源再议。
+ * 写事件同属服务治理(与读对称挂 platform:service)——事件源随
+ * agent-service 删减后由服务治理侧自行产生,不再借用智能助理权限码。
  */
 @ApiTags("服务治理")
 @Controller("system")
@@ -124,13 +124,6 @@ export class ServiceOpsController {
         return ResultData.ok(await this.registry.listEmbedEntries());
     }
 
-    @Get("services/tool-providers")
-    @Perm("platform:agent:read")
-    @ApiOperation({ summary: "Agent 工具提供方(最小披露:key/baseUrl/toolsPath)" })
-    async toolProviders(): Promise<ResultData> {
-        return ResultData.ok(await this.registry.listToolProviders());
-    }
-
     @Post("services")
     @Perm("platform:service:write")
     @ApiOperation({ summary: "登记服务" })
@@ -214,7 +207,7 @@ export class ServiceOpsController {
     }
 
     @Post("events")
-    @Perm("platform:agent:write")
+    @Perm("platform:service:write")
     @ApiOperation({ summary: "发布服务事件(outbox 写入)" })
     async emit(
         @Body() body: { source?: string; type?: string; payload?: unknown },

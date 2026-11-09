@@ -23,8 +23,8 @@ const FIXED_REQUIRED_TRUE_FP = require("crypto")
 
 const mkRow = (over: Record<string, unknown> = {}) =>
     ({
-        key: "partner-service",
-        name: "合伙人服务",
+        key: "marketing-service",
+        name: "营销服务",
         baseUrl: "http://svc:8100",
         enabled: true,
         entryType: "embed",

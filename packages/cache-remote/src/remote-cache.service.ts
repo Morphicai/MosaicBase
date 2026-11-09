@@ -14,7 +14,7 @@ import {
 export interface RemoteCacheConfig {
     /** optimus-api 地址，如 http://optimus-api:8084/api */
     baseUrl: string;
-    /** 本服务在服务目录里的 key（如 "partner-service"），用于本地签发 service token */
+    /** 本服务在服务目录里的 key（如 "marketing-service"），用于本地签发 service token */
     serviceKey: string;
     /** 服务身份主密钥，未传时读取 process.env.SERVICE_TOKEN_SECRET（与 OptimusServerSdk 一致） */
     serviceTokenSecret?: string;

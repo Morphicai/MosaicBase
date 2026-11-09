@@ -58,7 +58,6 @@ describe('可见顺序与启用排序前逐项一致（固化钉桩）', () => {
     'form_management',
     'data_collections',
     'i18n_management',
-    'agent_console',
     'service_ops',
     'auth_console',
     'content_management',

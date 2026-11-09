@@ -16,10 +16,6 @@
       "owner": "optimus-api",
       "purpose": "平台基础能力。只有主服务能声明"
     },
-    "partner-service": {
-      "owner": "partner-service",
-      "purpose": "合伙人/积分/外部任务。namespace 与服务目录 key 同名"
-    },
     "marketing-service": {
       "owner": "marketing-service",
       "purpose": "营销活动/预约/奖励发放。namespace 与服务目录 key 同名"

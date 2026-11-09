@@ -13,7 +13,7 @@ import { CacheKeyDto, CacheSetDto, CacheSetManyDto } from "./dto/cache-service.d
  * 跨服务缓存能力。**服务对服务**的接口，不给浏览器用。
  *
  * 把 optimus-api 自己在跑的本地 `ICacheService` 实例（`CacheModule` 装配出的
- * 那一个，`memory` 或 `redis`）暴露给 partner-service/marketing-service 等
+ * 那一个，`memory` 或 `redis`）暴露给 marketing-service/order-service 等
  * L2 服务，让它们不用各自实例化、各自管连接信息/环境变量——那些只有
  * optimus-api 这一处需要关心（详见 `docs/history/legacy-specs/cache-provider-abstraction/`
  * 之后的架构讨论）。

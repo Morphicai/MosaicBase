@@ -434,14 +434,6 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
         return undefined;
     }
 
-    /** 工具提供方(AgentConsole 门,最小披露:只给工具发现需要的三个字段) */
-    async listToolProviders(): Promise<Array<{ key: string; baseUrl: string; toolsPath: string }>> {
-        return (await this.rows())
-            .map(toEntry)
-            .filter((e) => e.enabled !== false && e.toolsPath)
-            .map(({ key, baseUrl, toolsPath }) => ({ key, baseUrl, toolsPath: toolsPath! }));
-    }
-
     /** zone 路由表(主 zone 的分发与全局导航按 TTL 拉取;匿名接口消费,只出这四个字段,不出 target 地址) */
     async listZoneRoutes(): Promise<Array<{ key: string; pathPattern: string; menuTitle: string | null; sortOrder: number | null }>> {
         return (await this.rows())
@@ -873,8 +865,8 @@ export class ServiceRegistryService implements OnApplicationBootstrap {
     }
 
     /**
-     * 合并视图:数据库行 + Builtin_Core_Service 配置声明。6 个消费方法
-     * (list/getByKey/listEmbedEntries/listToolProviders/listZoneRoutes/
+     * 合并视图:数据库行 + Builtin_Core_Service 配置声明。5 个消费方法
+     * (list/getByKey/listEmbedEntries/listZoneRoutes/
      * listApiRoutes)全部走这一处,天然获得合并视图(design.md 决策 4)。
      *
      * 用 Map 按 key 后写覆盖先写:先填数据库行,再用配置声明的伪 entity

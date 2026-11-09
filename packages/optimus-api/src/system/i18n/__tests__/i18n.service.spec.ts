@@ -1,7 +1,7 @@
 /**
  * i18n service 单测:mock repo,钉住核心约束——
  * 公开读的 zh-CN 回退、writeTranslation 只补缺失、(namespace,key) 入参校验。
- * (AI 翻译已全部走 agent-service,单轮批量翻译与其测试一并退役)
+ * (AI 翻译执行器曾由 agent-service 承担,随 release 删减退役;单轮批量翻译与其测试一并退役)
  */
 import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { I18nService } from "../i18n.service";
@@ -155,7 +155,7 @@ describe("listEntries", () => {
     });
 });
 
-describe("agent 工具端点的业务逻辑", () => {
+describe("listMissing 补缺查询", () => {
     const rows = [
         { key: "a", id: "1", rowRevision: 1, translations: { "zh-CN": "甲" }, remark: "备注A" },
         { key: "b", id: "2", rowRevision: 1, translations: { "zh-CN": "乙", "en-US": "Manual-B" }, remark: null },

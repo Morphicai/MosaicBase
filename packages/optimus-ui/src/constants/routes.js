@@ -78,7 +78,6 @@ export const COMPONENT_MAP = {
   FormManagement: React.lazy(() => import('../pages/form')), // 表单管理
   DataCollectionManagement: React.lazy(() => import('../pages/data-collection')), // 数据集合
   I18nManagement: React.lazy(() => import('../pages/i18n')), // 多语言管理(CMS 自己的文案存储)
-  AgentConsole: React.lazy(() => import('../pages/agent')), // 智能助理(agent-service 控制台)
   ServiceOps: React.lazy(() => import('../pages/service-ops')), // 服务状态(探测面板+事件流+目录登记)
   AuthConsole: React.lazy(() => import('../pages/auth-console')), // Auth Realm/Connection/Credential 控制面
   EmbedApp: React.lazy(() => import('../pages/embed')), // 服务目录动态入口宿主(/embed/:serviceKey)
@@ -274,20 +273,6 @@ export const SYSTEM_ROUTES = [
     exact: true,
     description: 'namespace/key 维度的多语言文案,支持 AI 补全缺失语言',
   },
-  // 智能助理:agent-service(独立进程)的控制台,工具由业务服务在代码里注册
-  {
-    id: 'agent_console',
-    name: '智能助理',
-    requires: ['platform:agent:read'],
-    type: MENU_TYPES.MENU,
-    path: '/agent',
-    component: 'AgentConsole',
-    icon: 'RobotOutlined',
-    orderNum: 70,
-    parentId: null,
-    exact: true,
-    description: '给目标,Agent 自主调用平台工具完成任务;基座零业务,工具注册即能力',
-  },
   // 服务状态:注册服务的探测面板 + outbox 事件流。清单在 services-registry 集合维护
   {
     id: 'service_ops',
@@ -300,7 +285,7 @@ export const SYSTEM_ROUTES = [
     orderNum: 80,
     parentId: null,
     exact: true,
-    description: '各服务健康与轻量指标,事件流(agent.run.finished 等)',
+    description: '各服务健康与轻量指标,事件流(service.install.reconciled 等)',
   },
   {
     id: 'auth_console',

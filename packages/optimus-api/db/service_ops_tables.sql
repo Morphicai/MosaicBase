@@ -8,7 +8,7 @@
 CREATE TABLE IF NOT EXISTS `op_sys_service_event` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID,兼作消费游标',
   `source` varchar(50) NOT NULL COMMENT '事件来源服务(slug)',
-  `type` varchar(100) NOT NULL COMMENT '事件类型,如 agent.run.finished',
+  `type` varchar(100) NOT NULL COMMENT '事件类型,如 service.install.reconciled',
   `payload` json DEFAULT NULL COMMENT '事件载荷',
   `by` varchar(50) DEFAULT NULL COMMENT '发起人账号(服务端记录)',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -110,8 +110,7 @@ SET @first_party_grants = JSON_ARRAY(
 );
 INSERT IGNORE INTO `op_sys_service_registry`
   (`key`, `scope`, `name`, `base_url`, `health_path`, `metrics_path`, `tools_path`, `enabled`, `entry_type`, `embed_url`, `menu_title`, `menu_icon`, `perm_code`, `perm_codes`, `path_pattern`, `api_path_prefixes`, `gateway_targets`, `trust_level`, `grants`, `sort_order`) VALUES
-  ('optimus-api', NULL, 'Platform API (optimus-api)', 'http://localhost:8084/api', '/health', '/metrics-lite', '/system/agent/tools', 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 0),
-  ('agent-service', NULL, 'Agent service (agent-service)', 'http://localhost:8088', '/health', '/metrics-lite', NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 10),
+  ('optimus-api', NULL, 'Platform API (optimus-api)', 'http://localhost:8084/api', '/health', '/metrics-lite', NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 0),
   ('optimus-ui', NULL, 'Legacy administration (optimus-ui)', 'http://localhost:8082', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 20),
   ('optimus-next', NULL, 'Portal (optimus-next)', 'http://localhost:8086', '/', NULL, NULL, 1, 'none', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'first-party', @first_party_grants, 30);
 COMMIT;

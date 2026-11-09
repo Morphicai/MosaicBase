@@ -43,7 +43,7 @@ export class ShortLinkController {
         return ResultData.ok(result);
     }
 
-    // 类级 @Perm("platform:short-link:read") 只认管理员——拆出去的业务子服务(如 partner-service
+    // 类级 @Perm("platform:short-link:read") 只认管理员——拆出去的业务子服务(如 marketing-service
     // 的推广渠道生成)代 client 用户生成短链时没有管理员身份,单独开一个走 client 会话的口子。
     // 方法级 @ClientUserAuth() 覆盖类级权限模式
     @Post("client-shorten")

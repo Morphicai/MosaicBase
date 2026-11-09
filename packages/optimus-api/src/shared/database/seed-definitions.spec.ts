@@ -8,30 +8,30 @@ describe("clean-install seed inventory", () => {
         op_sys_role: 3,
         op_sys_document: 0,
         op_sys_document_perm: 0,
-        op_sys_role_menu: 72,
+        op_sys_role_menu: 58,
         op_sys_category: 3,
         op_sys_article: 2,
         op_sys_article_version: 2,
         op_sys_dictionary_collection: 0,
         op_sys_dictionary: 0,
-        op_sys_service_registry: 4,
+        op_sys_service_registry: 3,
     };
 
-    it("documents the current 10-table, 86-row template", () => {
-        expect(BOOTSTRAP_DATA_REVISION).toBe("2026-11-08.1");
+    it("documents the current 10-table, 71-row template", () => {
+        expect(BOOTSTRAP_DATA_REVISION).toBe("2026-11-09.1");
         expect(SEED_DEFINITIONS).toHaveLength(10);
         expect(Object.fromEntries(SEED_DEFINITIONS.map((definition) => [definition.table, definition.rows.length])))
             .toEqual(expectedRowsByTable);
-        expect(SEED_DEFINITIONS.reduce((count, definition) => count + definition.rows.length, 0)).toBe(86);
+        expect(SEED_DEFINITIONS.reduce((count, definition) => count + definition.rows.length, 0)).toBe(71);
     });
 
     it("does not bootstrap deferred business services, including when their addresses are configured", () => {
-        const keys = ["PARTNER_SERVICE_BASE_URL", "MARKETING_SERVICE_BASE_URL", "ORDER_SERVICE_BASE_URL"];
+        const keys = ["MARKETING_SERVICE_BASE_URL", "ORDER_SERVICE_BASE_URL"];
         const previous = keys.map(key => process.env[key]);
         try {
             for (const key of keys) process.env[key] = "http://configured-service.example";
             expect(builtinSubapps()).toEqual([]);
-            for (const key of ["partner-service", "marketing-service", "order-service"]) expect(serviceRegistrySeed.rows.map(row => row.key)).not.toContain(key);
+            for (const key of ["marketing-service", "order-service"]) expect(serviceRegistrySeed.rows.map(row => row.key)).not.toContain(key);
         } finally {
             keys.forEach((key, index) => { if (previous[index] === undefined) delete process.env[key]; else process.env[key] = previous[index]; });
         }

@@ -2,7 +2,7 @@
  * 授权界面(PermissionModal)的数据源 —— `subapp-manifest-registration` 9.1。
  *
  * 旧实现从前端静态菜单树推导,子应用没有对应管理页的资源(如
- * `partner-service:cache`,只有一个 POST 接口)永远进不了授权界面,
+ * `marketing-service:cache`,只有一个 POST 接口)永远进不了授权界面,
  * 只能作为「不认识的孤儿码」原样带走。这里测的是新数据源本身——
  * 平台目录 + 各子应用 manifest 汇总——而不是前端怎么消费它。
  */
@@ -37,20 +37,20 @@ describe("grantableCatalog", () => {
     it("子应用资源来自 manifest 拉取结果,dynamic=true —— 这是本次要修的缺口本身", async () => {
         const svc = mkService([
             {
-                key: "partner-service",
+                key: "marketing-service",
                 resources: [
-                    { resource: "partner-service:partner", purpose: "合伙人档案", actions: ["read", "write"] },
+                    { resource: "marketing-service:marketing", purpose: "营销档案", actions: ["read", "write"] },
                     // 这条没有任何管理页、没有独立菜单 requires——旧实现(从菜单树推导)
                     // 永远看不见它,只能在角色已持有时显示成"不认识的孤儿码"
-                    { resource: "partner-service:cache", purpose: "积分缓存刷新", actions: ["write"] },
+                    { resource: "marketing-service:cache", purpose: "活动缓存刷新", actions: ["write"] },
                 ],
             },
         ]);
         const result = await svc.grantableCatalog();
-        const cache = result.find((r) => r.resource === "partner-service:cache");
+        const cache = result.find((r) => r.resource === "marketing-service:cache");
         expect(cache).toEqual({
-            resource: "partner-service:cache",
-            purpose: "积分缓存刷新",
+            resource: "marketing-service:cache",
+            purpose: "活动缓存刷新",
             actions: ["write"],
             dynamic: true,
         });

@@ -17,7 +17,6 @@ export interface BuiltinCoreServiceConfig {
     baseUrl: string;
     healthPath?: string;
     metricsPath?: string;
-    toolsPath?: string;
     sortOrder: number;
 }
 
@@ -30,16 +29,7 @@ export function builtinCoreServices(): BuiltinCoreServiceConfig[] {
             baseUrl: process.env.OPTIMUS_API_BASE_URL || "http://localhost:8084/api",
             healthPath: "/health",
             metricsPath: "/metrics-lite",
-            toolsPath: "/system/agent/tools",
             sortOrder: 0,
-        },
-        {
-            key: "agent-service",
-            name: "Agent service (agent-service)",
-            baseUrl: process.env.AGENT_SERVICE_BASE_URL || "http://localhost:8088",
-            healthPath: "/health",
-            metricsPath: "/metrics-lite",
-            sortOrder: 10,
         },
         {
             key: "optimus-ui",
@@ -76,7 +66,7 @@ export function toBuiltinCoreServiceRow(cfg: BuiltinCoreServiceConfig): ServiceR
         baseUrl: cfg.baseUrl,
         healthPath: cfg.healthPath ?? null,
         metricsPath: cfg.metricsPath ?? null,
-        toolsPath: cfg.toolsPath ?? null,
+        toolsPath: null,
         enabled: true,
         entryType: "none",
         embedUrl: null,

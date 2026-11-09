@@ -83,10 +83,10 @@ describe("UnifiedAuthGuard 路由级权限码校验", () => {
     });
 
     // 通配是**后缀**通配。命名空间边界是整套设计的安全支点:一个服务只能声明
-    // 自己 namespace 下的码。`platform:*` 不该漏进 partner-service 的命名空间。
+    // 自己 namespace 下的码。`platform:*` 不该漏进 marketing-service 的命名空间。
     it("命名空间通配不跨命名空间", async () => {
         await expect(
-            run(ordinary(["platform:*"]), { perm: "partner-service:partner:read" }),
+            run(ordinary(["platform:*"]), { perm: "marketing-service:marketing:read" }),
         ).rejects.toThrow(ForbiddenException);
     });
 

@@ -123,26 +123,6 @@
       "permissionCode": "platform:dictionary:write"
     },
     {
-      "id": 66,
-      "roleId": 1,
-      "permissionCode": "platform:agent:read"
-    },
-    {
-      "id": 1000,
-      "roleId": 1,
-      "permissionCode": "platform:agent:write"
-    },
-    {
-      "id": 67,
-      "roleId": 2,
-      "permissionCode": "platform:agent:read"
-    },
-    {
-      "id": 1001,
-      "roleId": 2,
-      "permissionCode": "platform:agent:write"
-    },
-    {
       "id": 64,
       "roleId": 1,
       "permissionCode": "platform:i18n:read"
@@ -241,56 +221,6 @@
       "id": 83,
       "roleId": 2,
       "permissionCode": "marketing-service:activity:read"
-    },
-    {
-      "id": 84,
-      "roleId": 1,
-      "permissionCode": "partner-service:partner:read"
-    },
-    {
-      "id": 1019,
-      "roleId": 1,
-      "permissionCode": "partner-service:partner:write"
-    },
-    {
-      "id": 85,
-      "roleId": 2,
-      "permissionCode": "partner-service:partner:read"
-    },
-    {
-      "id": 1020,
-      "roleId": 2,
-      "permissionCode": "partner-service:partner:write"
-    },
-    {
-      "id": 86,
-      "roleId": 1,
-      "permissionCode": "partner-service:cache:write"
-    },
-    {
-      "id": 87,
-      "roleId": 2,
-      "permissionCode": "partner-service:cache:write"
-    },
-    {
-      "id": 88,
-      "roleId": 1,
-      "permissionCode": "partner-service:external-task:read"
-    },
-    {
-      "id": 1021,
-      "roleId": 1,
-      "permissionCode": "partner-service:external-task:write"
-    },
-    {
-      "id": 89,
-      "roleId": 2,
-      "permissionCode": "partner-service:external-task:read"
-    },
-    {
-      "id": 1022,
-      "roleId": 2,
-      "permissionCode": "partner-service:external-task:write"
     },
     {
       "id": 90,

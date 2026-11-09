@@ -49,7 +49,7 @@ const makeService = (opts: { memberOf?: string[]; services?: string[]; before?: 
         findOne: jest.fn(async ({ where }: any) => (memberOf.has(where.roleId) ? { id: "x" } : undefined)),
     } as any;
     const serviceRegistry = {
-        list: jest.fn().mockResolvedValue((opts.services ?? ["partner-service"]).map((key) => ({ key }))),
+        list: jest.fn().mockResolvedValue((opts.services ?? ["marketing-service"]).map((key) => ({ key }))),
     } as any;
 
     (getManager as jest.Mock).mockReturnValue({
@@ -176,7 +176,7 @@ describe("落库前校验", () => {
     });
 
     it("未登记的命名空间被拒", async () => {
-        const { svc } = makeService({ services: ["partner-service"] });
+        const { svc } = makeService({ services: ["marketing-service"] });
         const res: any = await svc.updatePerms("2", ["unknown-service:foo:read"], normal());
         expect(res.code).not.toBe(200);
         expect(res.msg).toContain("命名空间");
@@ -196,8 +196,8 @@ describe("落库前校验", () => {
     });
 
     it("已登记子服务的码可以授予", async () => {
-        const { svc, written } = makeService({ services: ["partner-service"] });
-        const res: any = await svc.updatePerms("2", ["partner-service:partner:read"], normal());
+        const { svc, written } = makeService({ services: ["marketing-service"] });
+        const res: any = await svc.updatePerms("2", ["marketing-service:marketing:read"], normal());
         expect(res.code).toBe(200);
         expect(written).toHaveLength(1);
     });

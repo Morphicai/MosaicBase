@@ -86,10 +86,10 @@ describe("AuthIntrospectController", () => {
 
     it("service token 有效返回服务身份，含信任级别与授权", async () => {
         const c = mkController({
-            verifyService: jest.fn().mockReturnValue({ sub: "partner-service", type: "service" }),
+            verifyService: jest.fn().mockReturnValue({ sub: "marketing-service", type: "service" }),
             getService: jest.fn().mockResolvedValue({
-                key: "partner-service",
-                name: "合伙人服务",
+                key: "marketing-service",
+                name: "营销服务",
                 enabled: true,
                 trustLevel: "first-party",
                 grants: ["points:grant"],
@@ -100,8 +100,8 @@ describe("AuthIntrospectController", () => {
             active: true,
             type: "service",
             service: {
-                key: "partner-service",
-                name: "合伙人服务",
+                key: "marketing-service",
+                name: "营销服务",
                 trustLevel: "first-party",
                 grants: ["points:grant"],
             },
@@ -126,8 +126,8 @@ describe("AuthIntrospectController", () => {
 
     it("service 对应服务已下线时返回 inactive", async () => {
         const c = mkController({
-            verifyService: jest.fn().mockReturnValue({ sub: "partner-service", type: "service" }),
-            getService: jest.fn().mockResolvedValue({ key: "partner-service", name: "合伙人服务", enabled: false }),
+            verifyService: jest.fn().mockReturnValue({ sub: "marketing-service", type: "service" }),
+            getService: jest.fn().mockResolvedValue({ key: "marketing-service", name: "营销服务", enabled: false }),
         });
         const res = await c.introspect({ token: "st", type: "service" }, mkReq());
         expect(res.data).toEqual({ active: false });

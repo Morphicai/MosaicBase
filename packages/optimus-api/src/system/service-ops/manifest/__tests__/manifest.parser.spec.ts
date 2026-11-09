@@ -28,12 +28,12 @@ type Fail = Extract<ParseResult, { ok: false }>;
 const base = () => ({
     manifestVersion: 1,
     revision: "2026-09-07.1",
-    name: "合伙人服务",
+    name: "营销服务",
     healthPath: "/health",
     entryType: "embed",
     embedPath: "/admin/",
     permissions: {
-        partner: { purpose: "合伙人档案", actions: { read: { source: "explicit" } } },
+        marketing: { purpose: "营销档案", actions: { read: { source: "explicit" } } },
     },
 });
 
@@ -60,7 +60,7 @@ describe("6.1/6.2 平台裁决字段被忽略，且给出原因", () => {
         ["key", "some-other-service"],
         ["enabled", true],
         ["baseUrl", "http://evil"],
-        ["parentKey", "partner-group"],
+        ["parentKey", "marketing-group"],
         ["sortOrder", 1],
     ])("自称 %s → 忽略并说明", (field, value) => {
         const m = ok({ ...base(), [field]: value });
@@ -100,7 +100,7 @@ describe("6.3 必须裁决的字段仍然进 declared（裁决不等于忽略）
 
 describe("6.4 越界码 → 整份不生效", () => {
     it("合法码通过", () => {
-        expect(validateOwnership("partner-service", base().permissions as any)).toEqual({ ok: true });
+        expect(validateOwnership("marketing-service", base().permissions as any)).toEqual({ ok: true });
     });
 
     // 10 个码里塞 1 个越界,另外 9 个**也不能生效**。放过其余 9 个等于让一次
@@ -109,11 +109,11 @@ describe("6.4 越界码 → 整份不生效", () => {
         const actions: Record<string, { source: "explicit" }> = {};
         for (let i = 0; i < 9; i++) actions[`act${i}`] = { source: "explicit" };
         const perms: any = {
-            partner: { actions },
+            marketing: { actions },
             // 资源名里带冒号 = 试图跨命名空间声明
             "platform:user": { actions: { read: { source: "explicit" } } },
         };
-        const r = validateOwnership("partner-service", perms) as { ok: false; offending: string[] };
+        const r = validateOwnership("marketing-service", perms) as { ok: false; offending: string[] };
         expect(r.ok).toBe(false);
         expect(r.offending.length).toBeGreaterThan(0);
     });
@@ -127,7 +127,7 @@ describe("6.4 越界码 → 整份不生效", () => {
     });
 
     it("permissions 未声明时归属校验通过（没声明不是错）", () => {
-        expect(validateOwnership("partner-service", undefined)).toEqual({ ok: true });
+        expect(validateOwnership("marketing-service", undefined)).toEqual({ ok: true });
     });
 });
 
@@ -177,7 +177,7 @@ describe("6.5/6.6 版本策略", () => {
 describe("6.7/6.8/6.9 指纹", () => {
     it("6.7 改内容不改 revision → 指纹变（平台仍认出变更）", () => {
         const a = ok(base());
-        const b = ok({ ...base(), name: "合伙人服务（改名）" });
+        const b = ok({ ...base(), name: "营销服务（改名）" });
         expect(fingerprint(a.declared)).not.toBe(fingerprint(b.declared));
     });
 
@@ -216,8 +216,8 @@ describe("6.7/6.8/6.9 指纹", () => {
     });
 
     it("6.9 嵌套对象的键序也不影响指纹", () => {
-        const p1 = { partner: { purpose: "p", actions: { read: { source: "explicit" }, write: { source: "derived" } } } };
-        const p2 = { partner: { actions: { write: { source: "derived" }, read: { source: "explicit" } }, purpose: "p" } };
+        const p1 = { marketing: { purpose: "p", actions: { read: { source: "explicit" }, write: { source: "derived" } } } };
+        const p2 = { marketing: { actions: { write: { source: "derived" }, read: { source: "explicit" } }, purpose: "p" } };
         expect(fingerprint(ok({ ...base(), permissions: p1 }).declared)).toBe(
             fingerprint(ok({ ...base(), permissions: p2 }).declared),
         );
@@ -275,8 +275,8 @@ describe("6.7/6.8/6.9 指纹", () => {
 
     // source 参与指纹:显式改推导意味着语义确定性变了,是一次真实变更,应当留痕
     it("source 从 explicit 改 derived → 指纹变", () => {
-        const a = ok({ ...base(), permissions: { partner: { actions: { read: { source: "explicit" } } } } });
-        const b = ok({ ...base(), permissions: { partner: { actions: { read: { source: "derived" } } } } });
+        const a = ok({ ...base(), permissions: { marketing: { actions: { read: { source: "explicit" } } } } });
+        const b = ok({ ...base(), permissions: { marketing: { actions: { read: { source: "derived" } } } } });
         expect(fingerprint(a.declared)).not.toBe(fingerprint(b.declared));
     });
 
@@ -290,12 +290,12 @@ describe("形状校验：读不懂的权限声明整份不生效", () => {
     // 而缺口① 展开通配时正是拿它当权威 —— 那时少一个动作就是静默收权
     it.each([
         ["permissions 不是对象", { permissions: [] }],
-        ["资源定义不是对象", { permissions: { partner: "x" } }],
-        ["缺 actions", { permissions: { partner: { purpose: "p" } } }],
-        ["actions 为空", { permissions: { partner: { actions: {} } } }],
-        ["动作名不合法", { permissions: { partner: { actions: { "Read!": { source: "explicit" } } } } }],
-        ["source 缺失", { permissions: { partner: { actions: { read: {} } } } }],
-        ["source 取值非法", { permissions: { partner: { actions: { read: { source: "guessed" } } } } }],
+        ["资源定义不是对象", { permissions: { marketing: "x" } }],
+        ["缺 actions", { permissions: { marketing: { purpose: "p" } } }],
+        ["actions 为空", { permissions: { marketing: { actions: {} } } }],
+        ["动作名不合法", { permissions: { marketing: { actions: { "Read!": { source: "explicit" } } } } }],
+        ["source 缺失", { permissions: { marketing: { actions: { read: {} } } } }],
+        ["source 取值非法", { permissions: { marketing: { actions: { read: { source: "guessed" } } } } }],
     ])("%s → 拒绝", (_label, patch) => {
         expect(parseManifest({ ...base(), ...patch }).ok).toBe(false);
     });

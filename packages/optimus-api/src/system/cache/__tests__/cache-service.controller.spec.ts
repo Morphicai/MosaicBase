@@ -10,9 +10,9 @@ describe("CacheServiceController", () => {
         const cache: Partial<ICacheService> = { get: jest.fn().mockResolvedValue({ hit: false }) };
         const controller = new CacheServiceController(cache as ICacheService);
 
-        await controller.get(mkService("partner-service"), { namespace: "route-table", key: "k1" });
+        await controller.get(mkService("order-service"), { namespace: "route-table", key: "k1" });
 
-        expect(cache.get).toHaveBeenCalledWith(buildCacheKey("partner-service", "route-table"), "k1");
+        expect(cache.get).toHaveBeenCalledWith(buildCacheKey("order-service", "route-table"), "k1");
     });
 
     // 回归测试：`ResultData` 的构造函数是 `data || null`，`has()` 一旦直接返回裸
@@ -24,7 +24,7 @@ describe("CacheServiceController", () => {
         const cache: Partial<ICacheService> = { has: jest.fn().mockResolvedValue(false) };
         const controller = new CacheServiceController(cache as ICacheService);
 
-        const result = await controller.has(mkService("partner-service"), { namespace: "ns", key: "k" });
+        const result = await controller.has(mkService("order-service"), { namespace: "ns", key: "k" });
 
         expect(result.data).toEqual({ exists: false });
     });
@@ -33,7 +33,7 @@ describe("CacheServiceController", () => {
         const cache: Partial<ICacheService> = { has: jest.fn().mockResolvedValue(true) };
         const controller = new CacheServiceController(cache as ICacheService);
 
-        const result = await controller.has(mkService("partner-service"), { namespace: "ns", key: "k" });
+        const result = await controller.has(mkService("order-service"), { namespace: "ns", key: "k" });
 
         expect(result.data).toEqual({ exists: true });
     });
@@ -60,16 +60,16 @@ describe("CacheServiceController", () => {
             get: jest.fn(fakeGet),
         } as unknown as ICacheService;
         const controller = new CacheServiceController(cache as ICacheService);
-        const partner = mkService("partner-service");
+        const order = mkService("order-service");
         const marketing = mkService("marketing-service");
 
-        await controller.set(partner, { namespace: "shared-name", key: "k", value: "from-partner" });
+        await controller.set(order, { namespace: "shared-name", key: "k", value: "from-order" });
 
         const marketingRead = await controller.get(marketing, { namespace: "shared-name", key: "k" });
         expect(marketingRead.data).toEqual({ hit: false });
 
-        const partnerRead = await controller.get(partner, { namespace: "shared-name", key: "k" });
-        expect(partnerRead.data).toEqual({ hit: true, value: "from-partner" });
+        const orderRead = await controller.get(order, { namespace: "shared-name", key: "k" });
+        expect(orderRead.data).toEqual({ hit: true, value: "from-order" });
     });
 
     it("set() 遇到不可序列化的值时，把 CacheSerializationError 映射成 400 而不是 500", async () => {
@@ -79,7 +79,7 @@ describe("CacheServiceController", () => {
         const controller = new CacheServiceController(cache as ICacheService);
 
         await expect(
-            controller.set(mkService("partner-service"), { namespace: "ns", key: "k", value: {} }),
+            controller.set(mkService("order-service"), { namespace: "ns", key: "k", value: {} }),
         ).rejects.toThrow(BadRequestException);
     });
 
@@ -93,7 +93,7 @@ describe("CacheServiceController", () => {
         const cache: Partial<ICacheService> = { set: jest.fn(fakeSet) };
         const controller = new CacheServiceController(cache as ICacheService);
 
-        await controller.setMany(mkService("partner-service"), {
+        await controller.setMany(mkService("order-service"), {
             entries: [
                 { namespace: "ns1", key: "a", value: 1 },
                 { namespace: "ns2", key: "b", value: 2 },
@@ -101,8 +101,8 @@ describe("CacheServiceController", () => {
         });
 
         expect(calls).toEqual([
-            [buildCacheKey("partner-service", "ns1"), "a"],
-            [buildCacheKey("partner-service", "ns2"), "b"],
+            [buildCacheKey("order-service", "ns1"), "a"],
+            [buildCacheKey("order-service", "ns2"), "b"],
         ]);
     });
 });

@@ -28,12 +28,12 @@ A service signs short-lived tokens locally at startup with **its own derived sec
 ```ts
 const sdk = new OptimusServerSdk({
   baseUrl: process.env.OPTIMUS_API_URL!,
-  serviceKey: "partner-service",
+  serviceKey: "marketing-service",
   serviceIdentitySecret: process.env.SERVICE_IDENTITY_SECRET!,
   serviceTokenExpiresIn: "5m",
 });
 
-// The argument is the target audience, not the issuer; `sub` is always partner-service.
+// The argument is the target audience, not the issuer; `sub` is always the calling service.
 const token = sdk.getServiceToken("points-service");
 const identity = await sdk.verifyServiceToken(token);
 if (!identity.active) throw new Error("invalid service token or service is offline");

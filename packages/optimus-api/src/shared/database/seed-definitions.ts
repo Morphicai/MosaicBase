@@ -16,7 +16,7 @@ import { BRAND_NAME } from "@mosaic-base/brand";
  * 记录"这个环境最初使用了哪个模板"，不是已有环境的自动升级开关；已有数据的修复
  * 或迁移仍必须使用 TypeORM migration。
  */
-export const BOOTSTRAP_DATA_REVISION = "2026-11-08.1";
+export const BOOTSTRAP_DATA_REVISION = "2026-11-09.1";
 
 /**
  * 单张表的种子数据描述。
@@ -150,8 +150,8 @@ export interface RoleMenuSeedRow {
  * 不影响本 spec Requirement 1 的写入实现），但它们的授权结果是生产环境
  * 里角色真实持有的权限码集合的一部分。`optimus-ui` 的
  * `routes.perm-consistency.test.js` 断言的是"角色权限 × 菜单可达性"的
- * 完整一致性，必须看到角色的完整持码集合，否则会把 `platform:agent:*`/
- * `platform:backup:*`/`platform:form:*`/`platform:short-link:*` 等真实
+ * 完整一致性，必须看到角色的完整持码集合，否则会把 `platform:backup:*`/
+ * `platform:form:*`/`platform:short-link:*` 等真实
  * 存在、真实被授权的码误判为"无人可用"（Requirement 5.2 的回归要求：
  * 改造后 `loadSeedRoles()` 解析结果必须与改造前对全部 `db/*.sql` 解析
  * 结果完全一致）。`perm_three_segment_20260906.sql`/
@@ -188,11 +188,6 @@ export const roleMenuSeed: SeedTableDefinition<RoleMenuSeedRow> = {
         { id: 1013, roleId: 1, permissionCode: "platform:dictionary:write" },
         { id: 61, roleId: 2, permissionCode: "platform:dictionary:read" },
         { id: 1014, roleId: 2, permissionCode: "platform:dictionary:write" },
-        // agent_seed.sql：智能助理控制台权限码
-        { id: 66, roleId: 1, permissionCode: "platform:agent:read" },
-        { id: 1000, roleId: 1, permissionCode: "platform:agent:write" },
-        { id: 67, roleId: 2, permissionCode: "platform:agent:read" },
-        { id: 1001, roleId: 2, permissionCode: "platform:agent:write" },
         // i18n_tables.sql：多语言管理菜单权限码
         { id: 64, roleId: 1, permissionCode: "platform:i18n:read" },
         { id: 1003, roleId: 1, permissionCode: "platform:i18n:write" },
@@ -219,20 +214,6 @@ export const roleMenuSeed: SeedTableDefinition<RoleMenuSeedRow> = {
         { id: 1018, roleId: 2, permissionCode: "marketing-service:reward-claim:write" },
         { id: 82, roleId: 1, permissionCode: "marketing-service:activity:read" },
         { id: 83, roleId: 2, permissionCode: "marketing-service:activity:read" },
-        { id: 84, roleId: 1, permissionCode: "partner-service:partner:read" },
-        { id: 1019, roleId: 1, permissionCode: "partner-service:partner:write" },
-        { id: 85, roleId: 2, permissionCode: "partner-service:partner:read" },
-        { id: 1020, roleId: 2, permissionCode: "partner-service:partner:write" },
-        // PartnerDataManagement 迁移后的码：没有对应页面（合伙人页面已迁 embed），
-        // 但仍是活的接口码——守着 partner-service 的
-        // POST /biz/partner/admin/cache/refresh，删掉会导致除超管外没人能刷新
-        // 积分缓存（见 perm_hardening_20260824.sql 原始注释）
-        { id: 86, roleId: 1, permissionCode: "partner-service:cache:write" },
-        { id: 87, roleId: 2, permissionCode: "partner-service:cache:write" },
-        { id: 88, roleId: 1, permissionCode: "partner-service:external-task:read" },
-        { id: 1021, roleId: 1, permissionCode: "partner-service:external-task:write" },
-        { id: 89, roleId: 2, permissionCode: "partner-service:external-task:read" },
-        { id: 1022, roleId: 2, permissionCode: "partner-service:external-task:write" },
         { id: 90, roleId: 1, permissionCode: "platform:operation-log:read" },
         { id: 91, roleId: 2, permissionCode: "platform:operation-log:read" },
         // service_ops_tables.sql：ServiceOps/DatabaseBackup/ContentShortLink 权限码
@@ -546,12 +527,12 @@ export const dictionarySeed: SeedTableDefinition<DictionarySeedRow> = {
 
 // ============================================================================
 // op_sys_service_registry（对应 db/service_ops_tables.sql 的 INSERT IGNORE 段，
-// 5 行默认数据；延期业务不随默认安装登记）
+// 3 行默认数据；延期业务不随默认安装登记）
 // ============================================================================
 
 /**
- * 当前默认服务目录包含四条旧平台登记与一个 zone 示例。
- * 合伙人、营销和订单应用暂不开放，既不进入此种子，也不进入自动接入清单。
+ * 当前默认服务目录包含三条平台登记(optimus-api/optimus-ui/optimus-next)。
+ * 营销和订单应用暂不开放，既不进入此种子，也不进入自动接入清单。
  * 业务数据与已有授权保留，后续通过独立验收再显式接入。
  * JSON 字段由 SeedRunner 通过 Entity 元数据序列化，SQLite/MySQL/PostgreSQL 共用定义。
  */
@@ -600,7 +581,7 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
             baseUrl: "http://localhost:8084/api",
             healthPath: "/health",
             metricsPath: "/metrics-lite",
-            toolsPath: "/system/agent/tools",
+            toolsPath: null,
             enabled: true,
             entryType: "none",
             embedUrl: null,
@@ -614,29 +595,8 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
             grants: FIRST_PARTY_GRANTS,
             sortOrder: 0,
         },
-        // Deferred partner/marketing/order applications are not registered by setup or startup.
-        // Keep their business code and grants for later acceptance; only the five platform/zone rows ship here.
-        {
-            key: "agent-service",
-            scope: null,
-            name: "Agent service (agent-service)",
-            baseUrl: "http://localhost:8088",
-            healthPath: "/health",
-            metricsPath: "/metrics-lite",
-            toolsPath: null,
-            enabled: true,
-            entryType: "none",
-            embedUrl: null,
-            menuTitle: null,
-            menuIcon: null,
-            permCode: null,
-            permCodes: null,
-            pathPattern: null,
-            gatewayTargets: null,
-            trustLevel: "first-party",
-            grants: FIRST_PARTY_GRANTS,
-            sortOrder: 10,
-        },
+        // Deferred marketing/order applications are not registered by setup or startup.
+        // Keep their business code and grants for later acceptance; only the three platform rows ship here.
         {
             key: "optimus-ui",
             scope: null,
@@ -689,7 +649,7 @@ export const serviceRegistrySeed: SeedTableDefinition<ServiceRegistrySeedRow> = 
  * - `dictionaryCollectionSeed` 先于 `dictionarySeed`（后者的 `collection` 引用前者的 `name`）
  * - `serviceRegistrySeed` 无跨表依赖，放在最后
  *
- * 当前共 127 条记录。需要运行时解析外键的 Auth baseline 另由
+ * 当前共 71 条记录。需要运行时解析外键的 Auth baseline 另由
  * `auth-bootstrap-seed.ts` 定义并在同一个 SeedRunner 事务内执行，不能靠硬编码
  * 自增 ID 塞进本数组。
  *

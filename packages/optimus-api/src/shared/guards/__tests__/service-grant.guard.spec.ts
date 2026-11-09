@@ -25,7 +25,7 @@ const mkGuard = (opts: {
     return new ServiceGrantGuard(reflector, tokenService, registry);
 };
 
-const validToken = jest.fn().mockReturnValue({ sub: "partner-service", type: "service" });
+const validToken = jest.fn().mockReturnValue({ sub: "marketing-service", type: "service" });
 
 describe("ServiceGrantGuard", () => {
     it("未声明 @RequireGrant 的接口直接放行", async () => {
@@ -39,8 +39,8 @@ describe("ServiceGrantGuard", () => {
             requiredGrant: "points:grant",
             verify: validToken,
             getByKey: jest.fn().mockResolvedValue({
-                key: "partner-service",
-                name: "合伙人服务",
+                key: "marketing-service",
+                name: "营销服务",
                 enabled: true,
                 trustLevel: "first-party",
                 grants: ["points:grant", "oss:upload"],
@@ -48,7 +48,7 @@ describe("ServiceGrantGuard", () => {
         });
 
         await expect(guard.canActivate(ctx)).resolves.toBe(true);
-        expect(request.service).toMatchObject({ key: "partner-service", trustLevel: "first-party" });
+        expect(request.service).toMatchObject({ key: "marketing-service", trustLevel: "first-party" });
     });
 
     it("未被授予该 grant 时拒绝", async () => {
@@ -57,8 +57,8 @@ describe("ServiceGrantGuard", () => {
             requiredGrant: "user-profile:read-full",
             verify: validToken,
             getByKey: jest.fn().mockResolvedValue({
-                key: "partner-service",
-                name: "合伙人服务",
+                key: "marketing-service",
+                name: "营销服务",
                 enabled: true,
                 grants: ["points:grant"],
             }),
@@ -90,8 +90,8 @@ describe("ServiceGrantGuard", () => {
             requiredGrant: "user-profile:read-full",
             verify: validToken,
             getByKey: jest.fn().mockResolvedValue({
-                key: "partner-service",
-                name: "合伙人服务",
+                key: "marketing-service",
+                name: "营销服务",
                 enabled: true,
                 grants: ["points:grant", "oss:upload"],
             }),
@@ -107,8 +107,8 @@ describe("ServiceGrantGuard", () => {
             requiredGrant: "points:grant",
             verify: validToken,
             getByKey: jest.fn().mockResolvedValue({
-                key: "partner-service",
-                name: "合伙人服务",
+                key: "marketing-service",
+                name: "营销服务",
                 enabled: false,
                 grants: ["points:grant"],
             }),

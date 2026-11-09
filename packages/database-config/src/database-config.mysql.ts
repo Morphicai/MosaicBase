@@ -13,13 +13,13 @@ import type { TypeOrmModuleOptions } from "@nestjs/typeorm";
  * `synchronize` 的值完全来自调用方传入的 `synchronize` 参数——本函数内部
  * 绝不读取 `DB_SYNCHRONIZE` 环境变量或任何 YAML 配置来决定这个值。三个服务
  * 现状对这个值的决策逻辑完全不同（optimus-api 按环境变量+环境区分默认值，
- * partner-service/marketing-service 硬编码 false），共享包假设一个通用
+ * marketing-service/order-service 硬编码 false），共享包假设一个通用
  * 逻辑会导致迁移后行为回归（Requirement 1.7）。未传时默认 false，这是最
  * 安全的默认值（Requirement 1.8）。
  *
  * 连接参数读取的环境变量名（`DATABASE_HOST`/`DATABASE_PORT`/
  * `DATABASE_USERNAME`/`DATABASE_PASSWORD`/`DATABASE_NAME`）与默认值取自
- * partner-service 现状实现——三个服务本来就共用同一套变量名，这不是本次
+ * marketing-service 现状实现——各服务本来就共用同一套变量名，这不是本次
  * 新引入的命名约定。
  */
 export function buildMysqlConfig(synchronize?: boolean, migrations?: TypeOrmModuleOptions["migrations"]): TypeOrmModuleOptions {

@@ -48,23 +48,23 @@ describe("ServiceTokenService", () => {
 
     it("签发 service token 时包含正确的身份 payload，且用派生密钥签名", () => {
         const service = makeService();
-        const token = service.issue("partner-service");
+        const token = service.issue("order-service");
 
-        const payload = new JwtService({ secret: derive(MASTER, "partner-service") }).verify(token) as any;
-        expect(payload).toMatchObject({ iss: "optimus", sub: "partner-service", aud: "optimus-internal", type: "service" });
+        const payload = new JwtService({ secret: derive(MASTER, "order-service") }).verify(token) as any;
+        expect(payload).toMatchObject({ iss: "optimus", sub: "order-service", aud: "optimus-internal", type: "service" });
         expect(payload.jti).toEqual(expect.any(String));
         expect(payload.exp - payload.iat).toBe(300);
     });
 
     it("主密钥本身不能直接签出可用的 token", () => {
-        const forged = new JwtService({ secret: MASTER }).sign({ sub: "partner-service", type: "service" });
+        const forged = new JwtService({ secret: MASTER }).sign({ sub: "order-service", type: "service" });
         expect(makeService().verify(forged)).toBeNull();
     });
 
     it("持有某服务密钥也无法冒充其它服务", () => {
-        // 攻击者持有 partner-service 的派生密钥，试图签发 sub=marketing-service 的 token。
+        // 攻击者持有 order-service 的派生密钥，试图签发 sub=marketing-service 的 token。
         // 验签用的是 sub 所指服务的密钥，与签名者手里的对不上。
-        const attackerSecret = derive(MASTER, "partner-service");
+        const attackerSecret = derive(MASTER, "order-service");
         const forged = new JwtService({ secret: attackerSecret }).sign({
             sub: "marketing-service",
             type: "service",
@@ -74,30 +74,30 @@ describe("ServiceTokenService", () => {
     });
 
     it("自己的密钥签自己仍然有效（确认上一条不是因为全都验不过）", () => {
-        const ownSecret = derive(MASTER, "partner-service");
+        const ownSecret = derive(MASTER, "order-service");
         const token = new JwtService({ secret: ownSecret }).sign(
-            { sub: "partner-service", type: "service" },
+            { sub: "order-service", type: "service" },
             { issuer: "optimus", audience: "optimus-internal", jwtid: "test-jti" },
         );
 
-        expect(makeService().verify(token)).toMatchObject({ sub: "partner-service", type: "service" });
+        expect(makeService().verify(token)).toMatchObject({ sub: "order-service", type: "service" });
     });
 
     it("错误签名、错误类型和过期 token 都无法通过验证", () => {
         const service = makeService();
-        const own = new JwtService({ secret: derive(MASTER, "partner-service") });
+        const own = new JwtService({ secret: derive(MASTER, "order-service") });
         const wrongSecret = new JwtService({ secret: "wrong-secret" });
 
-        expect(service.verify(wrongSecret.sign({ sub: "partner-service", type: "service" }))).toBeNull();
-        expect(service.verify(own.sign({ sub: "partner-service", type: "admin" }))).toBeNull();
-        expect(service.verify(own.sign({ sub: "partner-service", type: "service" }, { expiresIn: -1 }))).toBeNull();
+        expect(service.verify(wrongSecret.sign({ sub: "order-service", type: "service" }))).toBeNull();
+        expect(service.verify(own.sign({ sub: "order-service", type: "admin" }))).toBeNull();
+        expect(service.verify(own.sign({ sub: "order-service", type: "service" }, { expiresIn: -1 }))).toBeNull();
     });
 
     it("sub 不是合法 service key 的 token 直接拒绝", () => {
         const service = makeService();
         const jwt = new JwtService({ secret: MASTER });
 
-        expect(service.verify(jwt.sign({ sub: "Partner Service", type: "service" }))).toBeNull();
+        expect(service.verify(jwt.sign({ sub: "Order Service", type: "service" }))).toBeNull();
         expect(service.verify(jwt.sign({ type: "service" }))).toBeNull();
         expect(service.verify("not-a-jwt")).toBeNull();
         expect(service.verify("")).toBeNull();
@@ -105,19 +105,19 @@ describe("ServiceTokenService", () => {
 
     it("接受 Bearer 前缀", () => {
         const service = makeService();
-        expect(service.verify(`Bearer ${service.issue("partner-service")}`)).toMatchObject({
-            sub: "partner-service",
+        expect(service.verify(`Bearer ${service.issue("order-service")}`)).toMatchObject({
+            sub: "order-service",
         });
     });
 
-    it("校验 audience，面向 points 的 token 不能调用 order", () => {
+    it("校验 audience，面向 marketing 的 token 不能调用 order", () => {
         const service = makeService();
-        const token = service.issue("partner-service", "points-service");
-        expect(service.verify(token, "points-service")).toMatchObject({ aud: "points-service" });
+        const token = service.issue("order-service", "marketing-service");
+        expect(service.verify(token, "marketing-service")).toMatchObject({ aud: "marketing-service" });
         expect(service.verify(token, "order-service")).toBeNull();
     });
 
     it("不接受非法 service key", () => {
-        expect(() => makeService().issue("Partner Service")).toThrow();
+        expect(() => makeService().issue("Order Service")).toThrow();
     });
 });

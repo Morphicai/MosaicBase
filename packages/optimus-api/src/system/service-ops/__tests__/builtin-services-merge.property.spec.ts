@@ -67,7 +67,6 @@ describe("Feature: subapp-lifecycle-protocol, Property 8: Builtin_Core_Service é
                     expect(found).toBeTruthy();
                     expect(found!.name).toBe(cfg.name);
                     expect(found!.baseUrl).toBe(cfg.baseUrl);
-                    expect(found!.toolsPath).toBe(cfg.toolsPath);
                     expect(found!.sortOrder).toBe(cfg.sortOrder);
                 }
 

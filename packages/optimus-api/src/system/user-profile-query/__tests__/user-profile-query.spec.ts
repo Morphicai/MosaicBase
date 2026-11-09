@@ -124,10 +124,10 @@ describe("UnifiedAuthGuard · SERVICE 模式", () => {
         const guard = mkGuard({
             authMode: AuthMode.SERVICE,
             requiredGrant: "user-profile:read-basic",
-            verify: jest.fn().mockReturnValue({ sub: "partner-service", type: "service" }),
+            verify: jest.fn().mockReturnValue({ sub: "marketing-service", type: "service" }),
         });
         await expect(guard.canActivate(ctx)).resolves.toBe(true);
-        expect(request.serviceIdentity).toEqual({ key: "partner-service" });
+        expect(request.serviceIdentity).toEqual({ key: "marketing-service" });
     });
 
     it("未携带 token 报 401（问题是'你是谁'没答上来，不是'你不能做'）", async () => {
@@ -150,7 +150,7 @@ describe("UnifiedAuthGuard · SERVICE 模式", () => {
     // 只挂 @ServiceAuth() 等于"任何登记过的服务都能调",而漏挂从外部看不出来
     it("服务接口漏挂 @RequireGrant 时拒绝，且在验 token 之前就拒", async () => {
         const { ctx } = mkContext("Bearer st");
-        const verify = jest.fn().mockReturnValue({ sub: "partner-service", type: "service" });
+        const verify = jest.fn().mockReturnValue({ sub: "marketing-service", type: "service" });
         const guard = mkGuard({ authMode: AuthMode.SERVICE, requiredGrant: undefined, verify });
         await expect(guard.canActivate(ctx)).rejects.toThrow(ForbiddenException);
         expect(verify).not.toHaveBeenCalled();

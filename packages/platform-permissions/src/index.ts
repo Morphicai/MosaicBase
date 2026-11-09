@@ -29,10 +29,6 @@ import { defineCatalog } from "@mosaic-base/permission";
  * 新增一个动作必须是有人看过的决定。
  */
 export const PLATFORM = defineCatalog("platform", {
-    agent: {
-        purpose: "智能助理:工具清单与运行。service-ops 里的 agent 事件接口同属此资源",
-        actions: { read: "derived", write: "explicit" },
-    },
     auth: {
         purpose: "身份供应商、认证方式配置与发布；后台另要求系统超管",
         actions: { read: "derived", write: "derived" },

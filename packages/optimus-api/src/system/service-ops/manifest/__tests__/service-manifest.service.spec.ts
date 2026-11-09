@@ -14,10 +14,10 @@ import { SUPPORTED_MANIFEST_VERSIONS } from "../manifest.parser";
 /** 一份最小的合法 manifest（自声明字段齐、命名空间正确） */
 const validManifest = (over: Record<string, unknown> = {}) => ({
     manifestVersion: 1,
-    name: "合伙人服务",
+    name: "营销服务",
     healthPath: "/health",
     permissions: {
-        partner: { purpose: "合伙人档案", actions: { read: { source: "explicit" } } },
+        marketing: { purpose: "营销档案", actions: { read: { source: "explicit" } } },
     },
     ...over,
 });
@@ -26,12 +26,12 @@ const mkRow = (over: Record<string, unknown> = {}) =>
     ({
         id: 1,
         configurationRevision: 1,
-        key: "partner-service",
-        name: "合伙人服务",
+        key: "marketing-service",
+        name: "营销服务",
         baseUrl: "http://svc:8100",
         enabled: true,
         // 拉取范围按 entry_type 收窄后，默认值必须是真的会被拉的那一档；
-        // partner-service 本来就是 embed
+        // marketing-service 本来就是 embed
         entryType: "embed",
         manifest: null,
         manifestVersion: null,
@@ -168,8 +168,8 @@ describe("拉取路径", () => {
         process.env.GATEWAY_PUBLIC_ORIGIN = 'http://gateway-fixture:8084';
         try {
             stubFetch(() => jsonOk(validManifest()));
-            await svc(mkRepo([]), mkHistory()).fetchOne(mkRow({ scope: 'partner' }));
-            expect((global as any).fetch).toHaveBeenCalledWith('http://gateway-fixture:8084/internal/partner' + MANIFEST_PATH, expect.objectContaining({ headers: { 'X-Optimus-Internal-Secret': 'owned-internal-fixture' }, redirect: 'error' }));
+            await svc(mkRepo([]), mkHistory()).fetchOne(mkRow({ scope: 'marketing' }));
+            expect((global as any).fetch).toHaveBeenCalledWith('http://gateway-fixture:8084/internal/marketing' + MANIFEST_PATH, expect.objectContaining({ headers: { 'X-Optimus-Internal-Secret': 'owned-internal-fixture' }, redirect: 'error' }));
             (global as any).fetch.mockClear();
             await svc(mkRepo([mkRow()]), mkHistory()).fetchOne(mkRow());
             expect((global as any).fetch).toHaveBeenCalledWith('http://svc:8100' + MANIFEST_PATH, expect.objectContaining({ headers: undefined, redirect: 'error' }));
@@ -328,7 +328,7 @@ describe("幂等", () => {
         const r = await svc(repo, history).fetchOne({...row});
         expect(r.kind).toBe("applied");
         expect(history.insert).toHaveBeenCalledTimes(1);
-        expect(history.insert.mock.calls[0][0]).toMatchObject({ applied: true, serviceKey: "partner-service" });
+        expect(history.insert.mock.calls[0][0]).toMatchObject({ applied: true, serviceKey: "marketing-service" });
     });
 });
 
@@ -388,7 +388,7 @@ describe("失败不清现状", () => {
             jsonOk(
                 validManifest({
                     permissions: {
-                        partner: { purpose: "自己的", actions: { read: { source: "explicit" } } },
+                        marketing: { purpose: "自己的", actions: { read: { source: "explicit" } } },
                         // 声明了别人命名空间下的资源名（带冒号）
                         "platform:backup": { purpose: "偷的", actions: { write: { source: "explicit" } } },
                     },
@@ -436,7 +436,7 @@ describe("单个服务失败不掀翻整轮", () => {
         await expect(svc(repo, history).fetchAll()).resolves.toBeUndefined();
         // 好的那个仍然落库了
         expect(history.insert).toHaveBeenCalledTimes(1);
-        expect(history.insert.mock.calls[0][0].serviceKey).toBe("partner-service");
+        expect(history.insert.mock.calls[0][0].serviceKey).toBe("marketing-service");
     });
 });
 
@@ -449,10 +449,10 @@ describe("单个服务失败不掀翻整轮", () => {
  */
 describe("listStatus:面板数据源", () => {
     const declared = {
-        name: "合伙人服务",
+        name: "营销服务",
         permissions: {
-            partner: { purpose: "合伙人档案", actions: { read: {}, write: {} } },
-            cache: { purpose: "积分缓存", actions: { write: {} } },
+            marketing: { purpose: "营销档案", actions: { read: {}, write: {} } },
+            cache: { purpose: "活动缓存", actions: { write: {} } },
         },
     };
 
@@ -481,8 +481,8 @@ describe("listStatus:面板数据源", () => {
         const repo = mkRepo([mkRow({ manifest: declared, manifestVersion: 1 })]);
         const [s] = await svc(repo, mkHistory()).listStatus();
         expect(s.resources).toEqual([
-            { resource: "partner-service:partner", purpose: "合伙人档案", actions: ["read", "write"] },
-            { resource: "partner-service:cache", purpose: "积分缓存", actions: ["write"] },
+            { resource: "marketing-service:marketing", purpose: "营销档案", actions: ["read", "write"] },
+            { resource: "marketing-service:cache", purpose: "活动缓存", actions: ["write"] },
         ]);
     });
 
@@ -528,7 +528,7 @@ describe("listStatus:面板数据源", () => {
         const history = mkHistory([
             {
                 id: 1,
-                serviceKey: "partner-service",
+                serviceKey: "marketing-service",
                 fingerprint: fp,
                 ignoredFields: [
                     { field: "trustLevel", reason: "自称信任级别等于自己发信任凭证" },
@@ -546,8 +546,8 @@ describe("listStatus:面板数据源", () => {
         const repo = mkRepo([mkRow({ manifest: declared, manifestVersion: 1, manifestFingerprint: cur })]);
         // 最新一行是一次被拒的尝试(指纹空串),它的 ignored 不描述现在生效的这份
         const history = mkHistory([
-            { id: 1, serviceKey: "partner-service", fingerprint: cur, ignoredFields: [{ field: "grants", reason: "r" }] },
-            { id: 2, serviceKey: "partner-service", fingerprint: "", ignoredFields: [{ field: "baseUrl", reason: "r" }] },
+            { id: 1, serviceKey: "marketing-service", fingerprint: cur, ignoredFields: [{ field: "grants", reason: "r" }] },
+            { id: 2, serviceKey: "marketing-service", fingerprint: "", ignoredFields: [{ field: "baseUrl", reason: "r" }] },
         ]);
         const [s] = await svc(repo, history).listStatus();
         expect(s.ignoredFields.map((x) => x.field)).toEqual(["grants"]);
@@ -589,14 +589,14 @@ describe("manifest 变更裁决", () => {
             update: jest.fn().mockResolvedValue({ affected: 1 }),
         };
         const history: any = { update: jest.fn().mockResolvedValue({ affected: 1 }) };
-        const result = await svc(repo, history).approvePending("partner-service", {expectedServiceId:row.id,expectedRevision:row.configurationRevision,expectedFingerprint:row.manifestPendingFingerprint});
+        const result = await svc(repo, history).approvePending("marketing-service", {expectedServiceId:row.id,expectedRevision:row.configurationRevision,expectedFingerprint:row.manifestPendingFingerprint});
         expect(result.approved).toBe(true);
         expect(repo.update.mock.calls[0][1]).toEqual(expect.objectContaining({
             pathPattern: "/new",
             manifestPending: null,
         }));
         expect(history.update).toHaveBeenCalledWith(
-            { serviceKey: "partner-service", fingerprint: "f".repeat(64), applied: false },
+            { serviceKey: "marketing-service", fingerprint: "f".repeat(64), applied: false },
             { applied: true, rejectReason: null },
         );
     });
@@ -604,7 +604,7 @@ describe("manifest 变更裁决", () => {
     it("新增权限资源立即进入授权清单,同时产生待处理提醒", async () => {
         const incoming = validManifest({
             permissions: {
-                partner: { purpose: "合伙人档案", actions: { read: { source: "explicit" } } },
+                marketing: { purpose: "营销档案", actions: { read: { source: "explicit" } } },
                 cache: { purpose: "缓存刷新", actions: { write: { source: "explicit" } } },
             },
         });

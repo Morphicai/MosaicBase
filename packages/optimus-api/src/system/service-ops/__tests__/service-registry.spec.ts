@@ -7,7 +7,7 @@ import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { ServiceRegistryService } from "../service-registry.service";
 
 const rows = [
-    { key: "api", sortOrder: 0, name: "API", baseUrl: "http://a/api", toolsPath: "/system/agent/tools" },
+    { key: "api", sortOrder: 0, name: "API", baseUrl: "http://a/api", toolsPath: null },
     {
         key: "app",
         sortOrder: 10,
@@ -83,7 +83,7 @@ describe("ServiceRegistryService 校验", () => {
     it("permCode 必须是具体三段权限码", async () => {
         const s = svc();
         await expect(s.upsert("a", { ...ok, permCode: "PartnerManagement" }, "u", { expectedRevision: 0 })).rejects.toThrow(/具体三段权限码/);
-        await expect(s.upsert("a", { ...ok, permCode: "partner-service:partner:read" }, "u", { expectedRevision: 0 })).resolves.toHaveProperty("configurationRevision");
+        await expect(s.upsert("a", { ...ok, permCode: "marketing-service:marketing:read" }, "u", { expectedRevision: 0 })).resolves.toHaveProperty("configurationRevision");
     });
 
     it("permCodes 支持入口权限并集,并把首项同步为旧字段", async () => {
@@ -232,7 +232,7 @@ describe("ServiceRegistryService 旧 API 前缀迁移", () => {
                 {
                     name: "P",
                     baseUrl: "http://p:1",
-                    apiPathPrefixes: ["/biz/partner"],
+                    apiPathPrefixes: ["/biz/marketing"],
                 } as any,
                 "u", { expectedRevision: 0 }),
         ).rejects.toThrow(/已废弃/);
@@ -246,19 +246,6 @@ describe("ServiceRegistryService 消费视图", () => {
         await expect(service.getByKey("api")).resolves.toMatchObject({ key: "api", name: "API" });
         await expect(service.getByKey("missing")).resolves.toBeNull();
         expect(repository.findOne).toHaveBeenCalledWith({ where: { key: "missing" } });
-    });
-
-    it("listToolProviders 只出 enabled 且有 toolsPath 的,最小披露三字段", async () => {
-        // rows() 现在是数据库行 + Builtin_Core_Service 配置声明的合并视图,
-        // 后者(optimus-api)同样声明了 toolsPath,断言时用 key 过滤掉配置声明项,
-        // 只钂数据库行(key: "api")本身的过滤/披露语义,不断言配置声明项的存在
-        // (那是 builtin-services-merge.property.spec.ts / 7.2 单测的职责)
-        const out = await svc().listToolProviders();
-        expect(out.find((p) => p.key === "api")).toEqual({
-            key: "api",
-            baseUrl: "http://a/api",
-            toolsPath: "/system/agent/tools",
-        });
     });
 
     it("listEmbedEntries 只出 enabled 且 entryType=embed 的,menuTitle 缺省用 name", async () => {
@@ -389,13 +376,13 @@ describe("ServiceRegistryService embed 菜单分组", () => {
     it("单层分组:子条目挂到父的 children 下,不再出现在顶层", async () => {
         const out = await svc(
             mkRepo([
-                embed("partner"),
-                embed("partner-admin", { parentKey: "partner" }),
-                embed("partner-task", { parentKey: "partner" }),
+                embed("marketing"),
+                embed("marketing-admin", { parentKey: "marketing" }),
+                embed("marketing-task", { parentKey: "marketing" }),
             ]),
         ).listEmbedEntries();
-        expect(out.map((n) => n.key)).toEqual(["partner"]);
-        expect(out[0].children?.map((c) => c.key)).toEqual(["partner-admin", "partner-task"]);
+        expect(out.map((n) => n.key)).toEqual(["marketing"]);
+        expect(out[0].children?.map((c) => c.key)).toEqual(["marketing-admin", "marketing-task"]);
     });
 
     it("父节点可以是纯分组条目(没有 embedUrl,因此点击不跳转)", async () => {
@@ -404,7 +391,7 @@ describe("ServiceRegistryService embed 菜单分组", () => {
                 {
                     key: "grp",
                     sortOrder: 0,
-                    name: "合伙人",
+                    name: "营销",
                     baseUrl: "http://g",
                     entryType: "none",
                     menuIcon: "TeamOutlined",
@@ -413,7 +400,7 @@ describe("ServiceRegistryService embed 菜单分组", () => {
             ]),
         ).listEmbedEntries();
         expect(out).toHaveLength(1);
-        expect(out[0]).toMatchObject({ key: "grp", menuTitle: "合伙人", menuIcon: "TeamOutlined" });
+        expect(out[0]).toMatchObject({ key: "grp", menuTitle: "营销", menuIcon: "TeamOutlined" });
         expect(out[0].embedUrl).toBeUndefined();
         expect(out[0].children?.map((c) => c.key)).toEqual(["grp-a"]);
     });
@@ -428,9 +415,9 @@ describe("ServiceRegistryService embed 菜单分组", () => {
     // 让一条 enabled 的记录静默不可达是更糟的失败——会以为服务坏了
     it("父被禁用时,子节点提升到顶层而不是一起消失", async () => {
         const out = await svc(
-            mkRepo([embed("partner", { enabled: false }), embed("partner-admin", { parentKey: "partner" })]),
+            mkRepo([embed("marketing", { enabled: false }), embed("marketing-admin", { parentKey: "marketing" })]),
         ).listEmbedEntries();
-        expect(out.map((n) => n.key)).toEqual(["partner-admin"]);
+        expect(out.map((n) => n.key)).toEqual(["marketing-admin"]);
         expect(out[0].children).toBeUndefined();
     });
 
@@ -586,7 +573,7 @@ describe("ServiceRegistryService.list (治理视角扩展)", () => {
                 sortOrder: 0,
                 name: "API",
                 baseUrl: "http://a/api",
-                toolsPath: "/system/agent/tools",
+                toolsPath: null,
                 installStatus: "installed",
                 installFingerprint: "fp-1",
                 installedAt: new Date("2026-01-01T00:00:00Z"),

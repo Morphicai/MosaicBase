@@ -1,8 +1,8 @@
 {
   "counts": {
-    "total": 388,
-    "admin": 190,
-    "codes": 45
+    "total": 377,
+    "admin": 202,
+    "codes": 43
   },
   "endpoints": [
     {
@@ -62,6 +62,18 @@
       "code": "platform:role:write"
     },
     {
+      "endpoint": "optimus-api DELETE /system/deploy/apps/:id",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /system/deploy/code-sources/:id",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /system/deploy/targets/:id",
+      "code": "platform:deploy:write"
+    },
+    {
       "endpoint": "optimus-api DELETE /system/dictionary-collection/:id",
       "code": "platform:dictionary:write"
     },
@@ -80,6 +92,14 @@
     {
       "endpoint": "optimus-api DELETE /system/i18n/entries/:id",
       "code": "platform:i18n:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /system/secrets/groups/:name/secrets/:key",
+      "code": "platform:secrets:write"
+    },
+    {
+      "endpoint": "optimus-api DELETE /system/secrets/groups/:name",
+      "code": "platform:secrets:write"
     },
     {
       "endpoint": "optimus-api DELETE /system/services/:key",
@@ -278,8 +298,28 @@
       "code": "platform:document:read"
     },
     {
-      "endpoint": "optimus-api GET /system/agent/tools",
-      "code": "platform:agent:read"
+      "endpoint": "optimus-api GET /system/deploy/apps/:id/integration",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/deploy/apps",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/deploy/code-sources",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/deploy/deployments",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/deploy/health/overview",
+      "code": "platform:deploy:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/deploy/targets",
+      "code": "platform:deploy:read"
     },
     {
       "endpoint": "optimus-api GET /system/dictionary-collection/:name",
@@ -342,6 +382,18 @@
       "code": "platform:i18n:read"
     },
     {
+      "endpoint": "optimus-api GET /system/secrets/groups/:name/secrets/:key",
+      "code": "platform:secrets:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/secrets/groups/:name/secrets",
+      "code": "platform:secrets:read"
+    },
+    {
+      "endpoint": "optimus-api GET /system/secrets/groups",
+      "code": "platform:secrets:read"
+    },
+    {
       "endpoint": "optimus-api GET /system/service-applications/:appId/operations",
       "code": "platform:service:read"
     },
@@ -356,10 +408,6 @@
     {
       "endpoint": "optimus-api GET /system/services/status",
       "code": "platform:service:read"
-    },
-    {
-      "endpoint": "optimus-api GET /system/services/tool-providers",
-      "code": "platform:agent:read"
     },
     {
       "endpoint": "optimus-api GET /system/services",
@@ -490,6 +538,66 @@
       "code": "platform:document:write"
     },
     {
+      "endpoint": "optimus-api POST /system/deploy/apps/:id/env-overrides",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/deploy/apps/:id/integration/approve",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/deploy/apps/:id/integration/reject",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/deploy/apps/:id/secret-env",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/deploy/apps/preview",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/deploy/apps",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/deploy/code-sources/deploy-keys",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/deploy/code-sources",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/deploy/deployments/:id/refresh",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/deploy/health/probe",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/deploy/targets/:id/disable",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/deploy/targets/:id/enable",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/deploy/targets/:id/probe",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/deploy/targets/:id/rotate-token",
+      "code": "platform:deploy:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/deploy/targets",
+      "code": "platform:deploy:write"
+    },
+    {
       "endpoint": "optimus-api POST /system/dictionary-collection",
       "code": "platform:dictionary:write"
     },
@@ -499,7 +607,7 @@
     },
     {
       "endpoint": "optimus-api POST /system/events",
-      "code": "platform:agent:write"
+      "code": "platform:service:write"
     },
     {
       "endpoint": "optimus-api POST /system/federation/modules",
@@ -516,6 +624,22 @@
     {
       "endpoint": "optimus-api POST /system/i18n/import",
       "code": "platform:i18n:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/secrets/groups/:name/secrets/:key/rotate",
+      "code": "platform:secrets:rotate"
+    },
+    {
+      "endpoint": "optimus-api POST /system/secrets/groups/:name/secrets/:key/values",
+      "code": "platform:secrets:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/secrets/groups/:name/secrets",
+      "code": "platform:secrets:write"
+    },
+    {
+      "endpoint": "optimus-api POST /system/secrets/groups",
+      "code": "platform:secrets:write"
     },
     {
       "endpoint": "optimus-api POST /system/service-applications/:appId/diagnose",
@@ -610,6 +734,10 @@
       "code": "platform:document:write"
     },
     {
+      "endpoint": "optimus-api PUT /system/deploy/apps/:id/manifest",
+      "code": "platform:deploy:write"
+    },
+    {
       "endpoint": "optimus-api PUT /system/dictionary-collection/:id",
       "code": "platform:dictionary:write"
     },
@@ -684,86 +812,6 @@
     {
       "endpoint": "order-service PUT /admin/products/:id",
       "code": "order-service:product:write"
-    },
-    {
-      "endpoint": "partner-service GET /admin/:partnerId",
-      "code": "partner-service:partner:read"
-    },
-    {
-      "endpoint": "partner-service GET /dashboard",
-      "code": "partner-service:partner:read"
-    },
-    {
-      "endpoint": "partner-service GET /external-task/statistics",
-      "code": "partner-service:external-task:read"
-    },
-    {
-      "endpoint": "partner-service GET /external-task/submissions/:id",
-      "code": "partner-service:external-task:read"
-    },
-    {
-      "endpoint": "partner-service GET /external-task/submissions",
-      "code": "partner-service:external-task:read"
-    },
-    {
-      "endpoint": "partner-service GET /partners/:partnerId/analyze-invite-tasks",
-      "code": "partner-service:partner:read"
-    },
-    {
-      "endpoint": "partner-service GET /partners/:partnerId/channels",
-      "code": "partner-service:partner:read"
-    },
-    {
-      "endpoint": "partner-service GET /partners/:partnerId/points",
-      "code": "partner-service:partner:read"
-    },
-    {
-      "endpoint": "partner-service GET /partners/:partnerId/task-logs",
-      "code": "partner-service:partner:read"
-    },
-    {
-      "endpoint": "partner-service GET /partners/:partnerId/team",
-      "code": "partner-service:partner:read"
-    },
-    {
-      "endpoint": "partner-service GET /partners/:partnerId",
-      "code": "partner-service:partner:read"
-    },
-    {
-      "endpoint": "partner-service GET /partners",
-      "code": "partner-service:partner:read"
-    },
-    {
-      "endpoint": "partner-service POST /cache/refresh",
-      "code": "partner-service:cache:write"
-    },
-    {
-      "endpoint": "partner-service POST /external-task/submissions/:id/approve",
-      "code": "partner-service:external-task:write"
-    },
-    {
-      "endpoint": "partner-service POST /external-task/submissions/:id/reject",
-      "code": "partner-service:external-task:write"
-    },
-    {
-      "endpoint": "partner-service POST /partners/:partnerId/correct-uplink",
-      "code": "partner-service:partner:write"
-    },
-    {
-      "endpoint": "partner-service POST /partners/:partnerId/fix-invite-tasks",
-      "code": "partner-service:partner:write"
-    },
-    {
-      "endpoint": "partner-service PUT /partners/:partnerId/freeze",
-      "code": "partner-service:partner:write"
-    },
-    {
-      "endpoint": "partner-service PUT /partners/:partnerId/remark",
-      "code": "partner-service:partner:write"
-    },
-    {
-      "endpoint": "partner-service PUT /partners/:partnerId/unfreeze",
-      "code": "partner-service:partner:write"
     }
   ],
   "access": {
@@ -833,7 +881,6 @@
       "optimus-api GET /role/list",
       "optimus-api GET /role/one/:id/perms",
       "optimus-api GET /site",
-      "optimus-api GET /system/agent/tools",
       "optimus-api GET /system/dictionary",
       "optimus-api GET /system/dictionary-collection",
       "optimus-api GET /system/dictionary-collection/:name",
@@ -854,7 +901,6 @@
       "optimus-api GET /system/services/:key/impact",
       "optimus-api GET /system/services/manifests",
       "optimus-api GET /system/services/status",
-      "optimus-api GET /system/services/tool-providers",
       "optimus-api GET /system/short-link",
       "optimus-api GET /system/short-link/:id",
       "optimus-api GET /system/short-link/raw",
@@ -926,27 +972,7 @@
       "order-service PATCH /admin/products/:id/status",
       "order-service POST /admin/:orderNo/fulfillment/retry",
       "order-service POST /admin/products",
-      "order-service PUT /admin/products/:id",
-      "partner-service GET /admin/:partnerId",
-      "partner-service GET /dashboard",
-      "partner-service GET /external-task/statistics",
-      "partner-service GET /external-task/submissions",
-      "partner-service GET /external-task/submissions/:id",
-      "partner-service GET /partners",
-      "partner-service GET /partners/:partnerId",
-      "partner-service GET /partners/:partnerId/analyze-invite-tasks",
-      "partner-service GET /partners/:partnerId/channels",
-      "partner-service GET /partners/:partnerId/points",
-      "partner-service GET /partners/:partnerId/task-logs",
-      "partner-service GET /partners/:partnerId/team",
-      "partner-service POST /cache/refresh",
-      "partner-service POST /external-task/submissions/:id/approve",
-      "partner-service POST /external-task/submissions/:id/reject",
-      "partner-service POST /partners/:partnerId/correct-uplink",
-      "partner-service POST /partners/:partnerId/fix-invite-tasks",
-      "partner-service PUT /partners/:partnerId/freeze",
-      "partner-service PUT /partners/:partnerId/remark",
-      "partner-service PUT /partners/:partnerId/unfreeze"
+      "order-service PUT /admin/products/:id"
     ],
     "2:Content editor": [
       "marketing-service DELETE /reward-claim-record",
@@ -1005,7 +1031,6 @@
       "optimus-api GET /operation-log/statistics",
       "optimus-api GET /operation-log/user/:userId",
       "optimus-api GET /site",
-      "optimus-api GET /system/agent/tools",
       "optimus-api GET /system/dictionary",
       "optimus-api GET /system/dictionary-collection",
       "optimus-api GET /system/dictionary-collection/:name",
@@ -1026,7 +1051,6 @@
       "optimus-api GET /system/services/:key/impact",
       "optimus-api GET /system/services/manifests",
       "optimus-api GET /system/services/status",
-      "optimus-api GET /system/services/tool-providers",
       "optimus-api GET /system/short-link",
       "optimus-api GET /system/short-link/:id",
       "optimus-api GET /system/short-link/raw",
@@ -1076,27 +1100,7 @@
       "optimus-api PUT /system/short-link/:id",
       "order-service GET /admin/:orderNo",
       "order-service GET /admin/list",
-      "order-service GET /admin/stats",
-      "partner-service GET /admin/:partnerId",
-      "partner-service GET /dashboard",
-      "partner-service GET /external-task/statistics",
-      "partner-service GET /external-task/submissions",
-      "partner-service GET /external-task/submissions/:id",
-      "partner-service GET /partners",
-      "partner-service GET /partners/:partnerId",
-      "partner-service GET /partners/:partnerId/analyze-invite-tasks",
-      "partner-service GET /partners/:partnerId/channels",
-      "partner-service GET /partners/:partnerId/points",
-      "partner-service GET /partners/:partnerId/task-logs",
-      "partner-service GET /partners/:partnerId/team",
-      "partner-service POST /cache/refresh",
-      "partner-service POST /external-task/submissions/:id/approve",
-      "partner-service POST /external-task/submissions/:id/reject",
-      "partner-service POST /partners/:partnerId/correct-uplink",
-      "partner-service POST /partners/:partnerId/fix-invite-tasks",
-      "partner-service PUT /partners/:partnerId/freeze",
-      "partner-service PUT /partners/:partnerId/remark",
-      "partner-service PUT /partners/:partnerId/unfreeze"
+      "order-service GET /admin/stats"
     ],
     "3:Member": [],
     "匿名:无凭据": [
@@ -1113,6 +1117,7 @@
       "optimus-api GET /api/debug-sentry",
       "optimus-api GET /auth/admin/public-config",
       "optimus-api GET /auth/callback",
+      "optimus-api GET /auth/invitations/:token",
       "optimus-api GET /auth/links/pending",
       "optimus-api GET /auth/realms/:realmKey/public-config",
       "optimus-api GET /auth/session",
@@ -1151,6 +1156,9 @@
       "optimus-api POST /auth/discover",
       "optimus-api POST /auth/embed/:key/session",
       "optimus-api POST /auth/introspect",
+      "optimus-api POST /auth/invitations/:token/activate-local",
+      "optimus-api POST /auth/invitations/:token/begin-verify",
+      "optimus-api POST /auth/invitations/:token/confirm-verify",
       "optimus-api POST /auth/realms/:realmKey/begin",
       "optimus-api POST /auth/realms/:realmKey/connections/:connectionKey/register",
       "optimus-api POST /auth/session/logout",
@@ -1169,6 +1177,7 @@
       "optimus-api POST /perm/user/verify",
       "optimus-api POST /public/form/:slug/entries",
       "optimus-api POST /setup/initialize",
+      "optimus-api POST /system/deploy/apps/:id/deploy",
       "optimus-api POST /update/token",
       "optimus-api PUT /dictionary/:collection/:key",
       "optimus-api PUT /user-data/:collection/:key",
@@ -1179,11 +1188,7 @@
       "order-service GET /products",
       "order-service GET /products/:productId/params",
       "order-service POST /.well-known/optimus-install",
-      "order-service POST /payment-callback",
-      "partner-service GET /.well-known/optimus-manifest",
-      "partner-service GET /health",
-      "partner-service GET /metrics-lite",
-      "partner-service POST /.well-known/optimus-install"
+      "order-service POST /payment-callback"
     ],
     "客户端用户:C端 token": [
       "marketing-service GET /appointment/status",
@@ -1210,30 +1215,7 @@
       "order-service POST /:orderNo/confirm",
       "order-service POST /:orderNo/mock-payment",
       "order-service POST /:orderNo/pay",
-      "order-service POST /create-with-auth",
-      "partner-service GET /channels",
-      "partner-service GET /channels/:channelId/statistics",
-      "partner-service GET /channels/summary",
-      "partner-service GET /external-task/my-submissions",
-      "partner-service GET /external-task/task-list",
-      "partner-service GET /external-task/types",
-      "partner-service GET /me",
-      "partner-service GET /monthly-summary",
-      "partner-service GET /overview",
-      "partner-service GET /profile",
-      "partner-service GET /team",
-      "partner-service GET /team/:partnerId",
-      "partner-service GET /team/members-with-stats",
-      "partner-service GET /team/statistics",
-      "partner-service POST /channels",
-      "partner-service POST /external-task/submit",
-      "partner-service POST /external-task/upload-proof",
-      "partner-service POST /join",
-      "partner-service POST /notify",
-      "partner-service POST /set-uplink",
-      "partner-service PUT /channels/:channelId/disable",
-      "partner-service PUT /external-task/submissions/:id",
-      "partner-service PUT /team-name"
+      "order-service POST /create-with-auth"
     ],
     "服务身份:service token": [
       "marketing-service GET /chain-check",
@@ -1247,12 +1229,12 @@
       "optimus-api POST /service/cache/set",
       "optimus-api POST /service/cache/set-many",
       "optimus-api POST /service/cache/ttl",
-      "order-service POST /create-order",
-      "partner-service GET /service-check"
+      "order-service POST /create-order"
     ],
     "超管专属:type=0": [
       "optimus-api DELETE /auth/onboarding/integrations/:integrationKey",
       "optimus-api GET /auth/control/admin-identities",
+      "optimus-api GET /auth/control/admin-invitations",
       "optimus-api GET /auth/control/applications",
       "optimus-api GET /auth/control/connections/archived",
       "optimus-api GET /auth/control/connections/test",
@@ -1269,6 +1251,9 @@
       "optimus-api GET /auth/onboarding/sources/:sourceType/:sourceKey/checks",
       "optimus-api POST /auth/control/admin-identities",
       "optimus-api POST /auth/control/admin-identities/:adminIdentityId/revoke",
+      "optimus-api POST /auth/control/admin-invitations",
+      "optimus-api POST /auth/control/admin-invitations/:invitationId/resend",
+      "optimus-api POST /auth/control/admin-invitations/:invitationId/revoke",
       "optimus-api POST /auth/control/applications",
       "optimus-api POST /auth/control/connections",
       "optimus-api POST /auth/control/connections/:connectionKey/archive",
@@ -1295,11 +1280,7 @@
       "optimus-api POST /auth/onboarding/sources",
       "optimus-api POST /auth/onboarding/sources/:sourceType/:sourceKey/configuration",
       "optimus-api POST /auth/trials/realms/:realmKey/begin",
-      "optimus-api PUT /user/:id/super-admin",
-      "partner-service DELETE /partners/:partnerId/clear-data",
-      "partner-service DELETE /partners/clear-all-data",
-      "partner-service GET /cache/stats",
-      "partner-service POST /cache/invalidate/:partnerId"
+      "optimus-api PUT /user/:id/super-admin"
     ],
     "管理会话:限定自助动作": [
       "optimus-api GET /auth/admin/session",

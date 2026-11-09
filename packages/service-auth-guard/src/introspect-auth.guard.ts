@@ -50,7 +50,7 @@ export interface IntrospectAuthGuardOptions {
  * 这里通过 @mosaic-base/server-sdk 调平台 introspect：token 换身份的活交给 optimus-api，
  * fail-closed 的判定逻辑(没声明权限语义就拒绝)在本地复刻,和主服务保持同一套心智模型。
  *
- * 提取自 order-service/partner-service/marketing-service 三份逐字节相同的实现——
+ * 提取自各业务微服务此前逐字节相同的实现（现 order-service/marketing-service 消费）——
  * 三份手工同步时曾经把 serviceKey 兜底默认值错写成别的服务名（因为环境变量始终配置
  * 正确，这个 bug 从未真正触发），这正是复制粘贴维护三份同一逻辑的真实代价。
  */

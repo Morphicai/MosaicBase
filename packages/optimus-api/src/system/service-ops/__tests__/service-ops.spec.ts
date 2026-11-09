@@ -19,7 +19,7 @@ describe("ServiceEventService", () => {
         await expect(svc.emit("Bad Source", "x.y", null)).rejects.toThrow(BadRequestException);
         await expect(svc.emit("ok", "Bad Type!", null)).rejects.toThrow(BadRequestException);
         await expect(svc.emit("ok", "a.b", { big: "x".repeat(5000) })).rejects.toThrow(BadRequestException);
-        await expect(svc.emit("agent-service", "agent.run.finished", { status: "success" }, "admin")).resolves.toMatchObject({ id: 1 });
+        await expect(svc.emit("marketing-service", "service.install.reconciled", { status: "success" }, "admin")).resolves.toMatchObject({ id: 1 });
     });
 
     it("带 after 是游标语义:id 升序;不带是面板语义:id 降序", async () => {

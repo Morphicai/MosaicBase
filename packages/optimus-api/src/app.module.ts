@@ -36,7 +36,6 @@ import { FormModule } from "./system/form/form.module";
 import { I18nModule } from "./system/i18n/i18n.module";
 import { EnvironmentModule } from "./system/environment/environment.module";
 import { CacheModule } from "./system/cache/cache.module";
-import { AgentToolsModule } from "./system/agent-tools/agent-tools.module";
 import { ServiceOpsModule } from "./system/service-ops/service-ops.module";
 import { FederationModule } from "./system/federation/federation.module";
 import { UserProfileQueryModule } from "./system/user-profile-query/user-profile-query.module";
@@ -204,7 +203,6 @@ import { existsSync } from "fs";
         I18nModule,
         EnvironmentModule,
         CacheModule,
-        AgentToolsModule,
         ServiceOpsModule,
         FederationModule,
         UserProfileQueryModule,
@@ -226,8 +224,8 @@ import { existsSync } from "fs";
         SecretsModule,
         // 部署控制面模块
         DeployModule,
-        // 合伙人计划/积分引擎/外部任务 三个模块已整体迁到独立的 partner-service
-        // (openspec/changes/extract-partner-service),这里不再注册
+        // 合伙人计划/积分引擎/外部任务 的业务实现已随 partner-service/agent-service
+        // 整体删减(release 删减),这里不再注册
         // C端用户模块
         ClientUserModule,
         // C 端 Auth 控制面、Provider Registry 与 Provider Runtime

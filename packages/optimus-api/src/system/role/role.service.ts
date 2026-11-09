@@ -192,9 +192,9 @@ export class RoleService {
      * 登记谁能接入是运行期的事实。见 tasks 5.1。
      *
      * ⚠️ **运行期比 CI 松。** 这里接受服务目录里的每个 key，而
-     * `permissions.registry.json` 登记了 platform / partner-service /
-     * marketing-service / order-service 四个命名空间。差集（optimus-api / optimus-ui / optimus-next /
-     * agent-service / zone-content）在这里会被放过，于是超管能存下
+     * `permissions.registry.json` 登记了 platform /
+     * marketing-service / order-service 三个命名空间。差集（optimus-api / optimus-ui / optimus-next /
+     * zone-content）在这里会被放过，于是超管能存下
      * `optimus-api:foo:read` 这类**匹配不到任何端点的死码**——是脏数据，
      * 但不构成提权（`isNonDelegatable` 仍拦命名空间级）。要收紧就得让运行期
      * 也能读到那份清单，那是 `subapp-manifest-registration` 的事。
@@ -253,8 +253,8 @@ export class RoleService {
      * 这是 `subapp-manifest-registration` 9.1：**取代前端从静态菜单树推导**。
      * 旧实现（`optimus-ui/routes.js` 的 `getGrantableCodes`）只能看见当前管理端
      * 菜单 `requires` 里出现过的资源——子应用没有对应管理页的资源（如
-     * `partner-service:cache`、`partner-service:external-task`，只有一个
-     * `POST` 接口/一个 iframe 内部 tab，没有独立的 optimus-ui 路由）永远不会
+     * 只有一个 `POST` 接口/一个 iframe 内部 tab、没有独立 optimus-ui 路由的
+     * 子应用资源）永远不会
      * 出现在授权界面，只能作为「不认识的孤儿码」原样带走，管理员看不出它是什么、
      * 也没法从空白开始把它配给一个新角色。
      *
