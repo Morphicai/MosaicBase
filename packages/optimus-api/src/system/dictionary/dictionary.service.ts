@@ -13,6 +13,11 @@ import {
     DictionaryCollectionResponseDto,
 } from "./dto/dictionary.dto";
 
+/** 返回值附加 _key 只合并进对象值;字符串等原始值原样返回(纯字符串录入是受支持形态,展开会被打成字符索引对象)。 */
+function withKey(value: any, key: string): any {
+    return value !== null && typeof value === "object" ? { ...value, _key: key } : value;
+}
+
 /**
  * 字典服务
  */
@@ -146,7 +151,7 @@ export class DictionaryService {
             collection,
             items: items.map((item) => ({
                 key: item.key,
-                value: { ...item.value, _key: item.key },
+                value: withKey(item.value, item.key),
                 sortOrder: item.sortOrder,
             })),
             total: items.length,
@@ -165,7 +170,7 @@ export class DictionaryService {
             throw new NotFoundException(`字典项不存在: ${collection}.${key}`);
         }
 
-        return { ...dictionary.value, _key: key };
+        return withKey(dictionary.value, key);
     }
 
     /**
@@ -491,7 +496,7 @@ export class DictionaryService {
             collection,
             items: items.map((item) => ({
                 key: item.key,
-                value: { ...item.value, _key: item.key },
+                value: withKey(item.value, item.key),
                 sortOrder: item.sortOrder,
             })),
             total: items.length,
@@ -512,7 +517,7 @@ export class DictionaryService {
             throw new NotFoundException(`数据不存在: ${collection}.${key}`);
         }
 
-        return { ...dictionary.value, _key: key };
+        return withKey(dictionary.value, key);
     }
 
     /**

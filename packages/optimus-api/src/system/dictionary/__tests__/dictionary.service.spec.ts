@@ -137,3 +137,27 @@ describe("DictionaryService.validateUniqueness (经 create/update 间接触发)"
         expect(ok.value).toEqual({ qty: 6 });
     });
 });
+
+describe("_key 附加只作用于对象值(字符串原样返回)", () => {
+    const rows = () => [
+        { id: 1, collection: "dynamic-content", key: "home.hero.title", value: "纯字符串标题", status: "active", sortOrder: 0 },
+        { id: 2, collection: "dynamic-content", key: "home.intro.html", value: { type: "html", value: "<p>x</p>" }, status: "active", sortOrder: 1 },
+    ];
+
+    it("getValue:字符串值不被展开成字符索引对象", async () => {
+        const service = svc(mkDictionaryRepo(rows()), mkCollectionRepo({}));
+        await expect(service.getValue("dynamic-content", "home.hero.title")).resolves.toBe("纯字符串标题");
+    });
+
+    it("getValue:对象值附加 _key", async () => {
+        const service = svc(mkDictionaryRepo(rows()), mkCollectionRepo({}));
+        await expect(service.getValue("dynamic-content", "home.intro.html")).resolves.toEqual({ type: "html", value: "<p>x</p>", _key: "home.intro.html" });
+    });
+
+    it("findByCollection:列表同样只对对象值合并 _key", async () => {
+        const service = svc(mkDictionaryRepo(rows()), mkCollectionRepo({}));
+        const list = await service.findByCollection("dynamic-content");
+        expect(list.items[0].value).toBe("纯字符串标题");
+        expect(list.items[1].value).toEqual({ type: "html", value: "<p>x</p>", _key: "home.intro.html" });
+    });
+});
