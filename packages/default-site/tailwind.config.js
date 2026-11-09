@@ -7,6 +7,8 @@ module.exports = {
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
     './src/app/**/*.{js,ts,jsx,tsx,mdx}',
     './src/design-system/**/*.{js,ts,jsx,tsx,mdx}',
+    // 共享 UI 组件(site-kit)源码在包外:必须显式纳入扫描,否则其独有的工具类不生成(样式无声丢失)。
+    '../site-kit/src/**/*.{ts,tsx}',
   ],
   darkMode: 'class',
   theme: {
